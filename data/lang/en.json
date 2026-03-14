@@ -1,0 +1,31 @@
+{
+  "app_name": "Sector-Tail",
+  "nav": {
+    "dashboard": "Dashboard",
+    "servers": "Servers",
+    "analytics": "Analytics",
+    "scheduler": "Scheduler",
+    "users": "Users",
+    "audit": "Audit Logs",
+    "settings": "Settings"
+  },
+  "server": {
+    "status": {
+      "running": "Running",
+      "stopped": "Stopped",
+      "starting": "Starting",
+      "stopping": "Stopping",
+      "crashed": "Crashed"
+    }
+  },
+  "common": {
+    "save": "Save",
+    "cancel": "Cancel",
+    "delete": "Delete",
+    "add": "Add",
+    "create": "Create",
+    "loading": "Loading...",
+    "error": "An error occurred",
+    "success": "Success"
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "app_name": "Sector-Tail",
+  "nav": {
+    "dashboard": "ダッシュボード",
+    "servers": "サーバー管理",
+    "analytics": "アナリティクス",
+    "scheduler": "スケジューラ",
+    "users": "ユーザー管理",
+    "audit": "監査ログ",
+    "settings": "全体設定"
+  },
+  "server": {
+    "status": {
+      "running": "稼働中",
+      "stopped": "停止中",
+      "starting": "起動中",
+      "stopping": "停止処理中",
+      "crashed": "クラッシュ"
+    },
+    "type": {
+      "vanilla": "バニラ",
+      "paper": "Paper",
+      "spigot": "Spigot",
+      "forge": "Forge",
+      "fabric": "Fabric",
+      "bedrock": "Bedrock"
+    }
+  },
+  "common": {
+    "save": "保存",
+    "cancel": "キャンセル",
+    "delete": "削除",
+    "add": "追加",
+    "create": "作成",
+    "loading": "読み込み中...",
+    "error": "エラーが発生しました",
+    "success": "成功しました"
+  }
+}

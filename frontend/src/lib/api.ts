@@ -1,0 +1,173 @@
+import axios from 'axios'
+import Cookies from 'js-cookie'
+
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:11443'
+
+const api = axios.create({
+  baseURL: `${API_BASE}/api`,
+  timeout: 30000,
+})
+
+api.interceptors.request.use((config) => {
+  const token = Cookies.get('token')
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`
+  }
+  return config
+})
+
+api.interceptors.response.use(
+  (res) => res,
+  (err) => {
+    if (err.response?.status === 401) {
+      Cookies.remove('token')
+      if (typeof window !== 'undefined') {
+        window.location.href = '/'
+      }
+    }
+    return Promise.reject(err)
+  }
+)
+
+// ── Auth ──────────────────────────────────
+export const authApi = {
+  login: (username: string, password: string) => {
+    const form = new URLSearchParams()
+    form.append('username', username)
+    form.append('password', password)
+    return api.post('/auth/login', form, { headers: { 'Content-Type': 'application/x-www-form-urlencoded' } })
+  },
+  me: () => api.get('/auth/me'),
+  logout: () => api.post('/auth/logout'),
+}
+
+// ── Servers ───────────────────────────────
+export const serverApi = {
+  list: () => api.get('/servers/'),
+  get: (id: string) => api.get(`/servers/${id}`),
+  create: (data: any) => api.post('/servers/', data),
+  update: (id: string, data: any) => api.patch(`/servers/${id}`, data),
+  delete: (id: string) => api.delete(`/servers/${id}`),
+  start: (id: string) => api.post(`/servers/${id}/start`),
+  stop: (id: string) => api.post(`/servers/${id}/stop`),
+  restart: (id: string) => api.post(`/servers/${id}/restart`),
+  forceKill: (id: string) => api.post(`/servers/${id}/force-kill`),
+  acceptEula: (id: string) => api.post(`/servers/${id}/eula`),
+  status: (id: string) => api.get(`/servers/${id}/status`),
+  systemInfo: () => api.get('/servers/system/info'),
+  broadcast: (id: string, message: string) => api.post(`/servers/${id}/broadcast`, { message }),
+}
+
+// ── Console ───────────────────────────────
+export const consoleApi = {
+  sendCommand: (id: string, command: string) =>
+    api.post(`/console/${id}/command`, { command }),
+  getLogs: (id: string, lines = 200) =>
+    api.get(`/console/${id}/logs`, { params: { lines } }),
+}
+
+// ── Files ─────────────────────────────────
+export const fileApi = {
+  list: (serverId: string, path = '') =>
+    api.get(`/files/${serverId}/list`, { params: { path } }),
+  read: (serverId: string, path: string) =>
+    api.get(`/files/${serverId}/read`, { params: { path } }),
+  write: (serverId: string, path: string, content: string) =>
+    api.post(`/files/${serverId}/write`, { path, content }),
+  delete: (serverId: string, path: string) =>
+    api.delete(`/files/${serverId}/delete`, { params: { path } }),
+  move: (serverId: string, src: string, dst: string) =>
+    api.post(`/files/${serverId}/move`, { src, dst }),
+  copy: (serverId: string, src: string, dst: string) =>
+    api.post(`/files/${serverId}/copy`, { src, dst }),
+  mkdir: (serverId: string, path: string) =>
+    api.post(`/files/${serverId}/mkdir`, { path }),
+  upload: (serverId: string, file: File, path = '') => {
+    const form = new FormData()
+    form.append('file', file)
+    return api.post(`/files/${serverId}/upload`, form, { params: { path } })
+  },
+  downloadUrl: (serverId: string, path: string) =>
+    `${API_BASE}/api/files/${serverId}/download?path=${encodeURIComponent(path)}&token=${Cookies.get('token')}`,
+}
+
+// ── Backup ────────────────────────────────
+export const backupApi = {
+  list: (serverId: string) => api.get(`/backup/${serverId}/list`),
+  create: (serverId: string, name = '') =>
+    api.post(`/backup/${serverId}/create`, { name }),
+  restore: (serverId: string, path: string) =>
+    api.post(`/backup/${serverId}/restore`, { path }),
+  delete: (serverId: string, path: string) =>
+    api.delete(`/backup/${serverId}/delete`, { data: { path } }),
+}
+
+// ── Players ───────────────────────────────
+export const playerApi = {
+  online: (serverId: string) => api.get(`/players/${serverId}/online`),
+  whitelist: (serverId: string) => api.get(`/players/${serverId}/whitelist`),
+  whitelistAdd: (serverId: string, player: string) =>
+    api.post(`/players/${serverId}/whitelist/add`, { player }),
+  whitelistRemove: (serverId: string, player: string) =>
+    api.post(`/players/${serverId}/whitelist/remove`, { player }),
+  banned: (serverId: string) => api.get(`/players/${serverId}/banned`),
+  ban: (serverId: string, player: string, reason = '') =>
+    api.post(`/players/${serverId}/ban`, { player, reason }),
+  unban: (serverId: string, player: string) =>
+    api.post(`/players/${serverId}/unban`, { player }),
+  op: (serverId: string, player: string) =>
+    api.post(`/players/${serverId}/op`, { player }),
+  deop: (serverId: string, player: string) =>
+    api.post(`/players/${serverId}/deop`, { player }),
+  kick: (serverId: string, player: string, reason = '') =>
+    api.post(`/players/${serverId}/kick`, { player, reason }),
+}
+
+// ── Metrics ───────────────────────────────
+export const metricsApi = {
+  get: (serverId: string, hours = 24) =>
+    api.get(`/metrics/${serverId}`, { params: { hours } }),
+}
+
+// ── Users ─────────────────────────────────
+export const userApi = {
+  list: () => api.get('/users/'),
+  create: (data: any) => api.post('/users/', data),
+  update: (id: string, data: any) => api.patch(`/users/${id}`, data),
+  delete: (id: string) => api.delete(`/users/${id}`),
+}
+
+// ── Audit Logs ────────────────────────────
+export const auditApi = {
+  list: (limit = 100) => api.get('/audit/', { params: { limit } }),
+}
+
+// ── Scheduler ─────────────────────────────
+export const schedulerApi = {
+  list: () => api.get('/scheduler/'),
+  create: (data: any) => api.post('/scheduler/', data),
+  toggle: (id: string) => api.patch(`/scheduler/${id}/toggle`),
+  delete: (id: string) => api.delete(`/scheduler/${id}`),
+}
+
+// ── Transfer ──────────────────────────────
+export const transferApi = {
+  transfer: (data: any) => api.post('/transfer/', data),
+}
+
+// ── Java ──────────────────────────────────
+export const javaApi = {
+  installed: () => api.get('/java/installed'),
+  download: (version: number) => api.post('/java/download', { version }),
+  required: (mc_version: string) => api.get('/java/required', { params: { mc_version } }),
+}
+
+// ── Discord ───────────────────────────────
+export const discordApi = {
+  startBot: (serverId: string) => api.post(`/discord/${serverId}/start`),
+  stopBot: (serverId: string) => api.post(`/discord/${serverId}/stop`),
+  notify: (serverId: string, message: string) =>
+    api.post(`/discord/${serverId}/notify`, { message }),
+}
+
+export default api
