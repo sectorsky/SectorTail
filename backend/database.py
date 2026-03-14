@@ -6,7 +6,6 @@ import logging
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 from sqlalchemy.orm import DeclarativeBase
 from core.config import settings
-from core.security import hash_password
 
 logger = logging.getLogger(__name__)
 
@@ -45,6 +44,9 @@ async def create_default_admin():
     """初期管理者ユーザー admin/admin を作成"""
     from models import User
     from sqlalchemy import select
+    # 循環参照回避のため、関数内でインポート
+    from core.security import hash_password 
+
     async with AsyncSessionLocal() as db:
         result = await db.execute(select(User).where(User.username == "admin"))
         if result.scalar_one_or_none() is None:
