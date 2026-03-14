@@ -32,7 +32,6 @@ yarn-error.log*
 data/*.db
 
 # Minecraft Server Data
-servers/
 *.jar
 eula.txt
 server.properties

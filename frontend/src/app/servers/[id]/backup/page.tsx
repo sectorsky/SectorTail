@@ -1,0 +1,104 @@
+'use client'
+import { useEffect, useState, useCallback } from 'react'
+import { useParams } from 'next/navigation'
+import AppLayout from '@/components/layout/AppLayout'
+import { backupApi } from '@/lib/api'
+import { Archive, Plus, RotateCcw, Trash2 } from 'lucide-react'
+import { formatBytes, formatDate } from '@/lib/utils'
+import toast from 'react-hot-toast'
+import { motion } from 'framer-motion'
+
+export default function BackupPage() {
+  const params = useParams()
+  const serverId = params.id as string
+  const [backups, setBackups] = useState<any[]>([])
+  const [loading, setLoading] = useState(true)
+  const [creating, setCreating] = useState(false)
+
+  const load = useCallback(async () => {
+    try {
+      const res = await backupApi.list(serverId)
+      setBackups(res.data.backups)
+    } catch {} finally { setLoading(false) }
+  }, [serverId])
+
+  useEffect(() => { load() }, [load])
+
+  const create = async () => {
+    setCreating(true)
+    try {
+      await backupApi.create(serverId)
+      toast.success('バックアップを開始しました')
+      setTimeout(load, 2000)
+    } catch {
+      toast.error('バックアップに失敗しました')
+    } finally { setCreating(false) }
+  }
+
+  const restore = async (path: string) => {
+    if (!confirm('このバックアップからリストアしますか？サーバーを停止してから実行してください。')) return
+    try {
+      await backupApi.restore(serverId, path)
+      toast.success('リストアが完了しました')
+    } catch {
+      toast.error('リストアに失敗しました')
+    }
+  }
+
+  const del = async (path: string) => {
+    if (!confirm('このバックアップを削除しますか？')) return
+    await backupApi.delete(serverId, path)
+    toast.success('削除しました')
+    load()
+  }
+
+  return (
+    <AppLayout title="バックアップ管理">
+      <div className="space-y-4">
+        <div className="flex items-center justify-between">
+          <p className="text-sm text-gray-500 font-semibold">{backups.length} 件のバックアップ</p>
+          <motion.button
+            whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}
+            onClick={create} disabled={creating}
+            className="btn-puffy px-4 py-2.5 text-gray-700 font-bold text-sm flex items-center gap-2 disabled:opacity-70"
+          >
+            <Plus size={14} /> {creating ? '作成中...' : 'バックアップを作成'}
+          </motion.button>
+        </div>
+
+        <div className="card-puffy p-4">
+          {loading ? (
+            <div className="text-center py-10 text-gray-400">読み込み中...</div>
+          ) : backups.length === 0 ? (
+            <div className="text-center py-16">
+              <Archive size={48} className="mx-auto mb-3 text-gray-300" />
+              <p className="font-semibold text-gray-400">バックアップがありません</p>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {backups.map((b) => (
+                <div key={b.path} className="flex items-center justify-between p-4 bg-pastel-blue/10 dark:bg-dream-surface rounded-2xl">
+                  <div className="flex items-center gap-3">
+                    <Archive size={18} className="text-blue-400" />
+                    <div>
+                      <p className="font-bold text-gray-700 dark:text-white">{b.name}</p>
+                      <p className="text-xs text-gray-400">{formatDate(b.created_at)} · {formatBytes(b.size_bytes)}</p>
+                    </div>
+                  </div>
+                  <div className="flex gap-2">
+                    <button onClick={() => restore(b.path)} className="p-2 rounded-xl hover:bg-blue-100 text-blue-500" title="リストア">
+                      <RotateCcw size={16} />
+                    </button>
+                    <button onClick={() => del(b.path)} className="p-2 rounded-xl hover:bg-red-100 text-red-400" title="削除">
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </AppLayout>
+  )
+}
