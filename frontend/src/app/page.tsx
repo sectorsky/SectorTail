@@ -8,13 +8,24 @@ import toast from 'react-hot-toast'
 export default function LoginPage() {
   const { login, user, isLoading } = useAuth()
   const router = useRouter()
-  const [username, setUsername] = useState('')
-  const [password, setPassword] = useState('')
+  const [username, setUsername]   = useState('')
+  const [password, setPassword]   = useState('')
   const [submitting, setSubmitting] = useState(false)
+  // ⑤修正: クライアント側でマウントされたかどうかを追跡し、
+  //         SSR 時にフォームを描画しないようにする（ハイドレーションエラー回避）
+  const [mounted, setMounted] = useState(false)
 
   useEffect(() => {
-    if (!isLoading && user) router.push('/dashboard')
-  }, [user, isLoading, router])
+    setMounted(true)
+  }, [])
+
+  // ⑤修正: ログイン済みなら /dashboard へ。
+  //         isLoading 中はリダイレクトしない（ホワイトスクリーン防止）
+  useEffect(() => {
+    if (mounted && !isLoading && user) {
+      router.replace('/dashboard')
+    }
+  }, [mounted, user, isLoading, router])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -22,13 +33,30 @@ export default function LoginPage() {
     try {
       await login(username, password)
       toast.success('ログイン成功！🎉')
-      router.push('/dashboard')
+      router.replace('/dashboard')
     } catch {
       toast.error('ユーザー名またはパスワードが間違っています')
     } finally {
       setSubmitting(false)
     }
   }
+
+  // ⑤修正: マウント前またはローディング中はスプラッシュ表示（ホワイトスクリーン防止）
+  if (!mounted || isLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gradient-light dark:bg-gradient-dark">
+        <div className="text-center">
+          <div className="w-16 h-16 mx-auto mb-4 bg-gradient-to-br from-pastel-blue to-pastel-pink rounded-3xl shadow-puffy flex items-center justify-center text-3xl animate-bounce">
+            🌿
+          </div>
+          <p className="font-bold text-gray-500">読み込み中...</p>
+        </div>
+      </div>
+    )
+  }
+
+  // ログイン済みならリダイレクト待ち（フォームを見せない）
+  if (user) return null
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-light dark:bg-gradient-dark relative overflow-hidden">
@@ -43,13 +71,8 @@ export default function LoginPage() {
         className="relative z-10 w-full max-w-md mx-4"
       >
         <div className="card-puffy p-10">
-          {/* Logo */}
+          {/* ロゴ */}
           <div className="text-center mb-8">
-            {/* 
-              AI Image Prompt: "3D puffy icon of a cute green grass block from Minecraft, 
-              soft clay style, pastel colors, glossy finish, isometric, isolated on white background"
-              Place image at: /public/images/logo.png
-            */}
             <div className="w-20 h-20 mx-auto mb-4 bg-gradient-to-br from-pastel-blue to-pastel-pink rounded-3xl shadow-puffy flex items-center justify-center text-4xl">
               🌿
             </div>
@@ -72,6 +95,7 @@ export default function LoginPage() {
                 onChange={e => setUsername(e.target.value)}
                 placeholder="admin"
                 required
+                autoComplete="username"
                 className="w-full px-4 py-3 rounded-2xl border-2 border-pastel-blue/50 bg-white/80 dark:bg-dream-surface dark:border-dream-border dark:text-white focus:outline-none focus:border-pastel-blue dark:focus:border-dream-neon-blue font-semibold transition-colors"
               />
             </div>
@@ -85,6 +109,7 @@ export default function LoginPage() {
                 onChange={e => setPassword(e.target.value)}
                 placeholder="••••••••"
                 required
+                autoComplete="current-password"
                 className="w-full px-4 py-3 rounded-2xl border-2 border-pastel-blue/50 bg-white/80 dark:bg-dream-surface dark:border-dream-border dark:text-white focus:outline-none focus:border-pastel-blue dark:focus:border-dream-neon-blue font-semibold transition-colors"
               />
             </div>

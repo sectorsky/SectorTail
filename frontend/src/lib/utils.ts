@@ -23,7 +23,17 @@ export function formatUptime(seconds: number): string {
 }
 
 export function formatDate(iso: string): string {
-  return new Date(iso).toLocaleString('ja-JP')
+  // ⑥修正: Asia/Tokyo タイムゾーンで表示し、UTCのまま見える問題を解消
+  if (!iso) return ''
+  try {
+    return new Date(iso).toLocaleString('ja-JP', {
+      timeZone: 'Asia/Tokyo',
+      year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', second: '2-digit',
+    })
+  } catch {
+    return new Date(iso).toLocaleString('ja-JP')
+  }
 }
 
 export const SERVER_TYPE_LABELS: Record<string, string> = {

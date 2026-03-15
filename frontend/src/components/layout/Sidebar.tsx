@@ -1,12 +1,13 @@
 'use client'
-import { useEffect, useState, useRef, useCallback } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { usePathname } from 'next/navigation'
 import Link from 'next/link'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   LayoutDashboard, Server, BarChart3, Settings,
   Users, FileText, Calendar, Menu, X, LogOut,
-  ArrowLeftRight, Package, Moon, Sun
+  ArrowLeftRight, Package, Moon, Sun,
+  FolderOpen,   // ②③修正: ファイルマネージャーアイコン
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 
@@ -18,18 +19,20 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { href: '/dashboard',  label: 'ダッシュボード', icon: LayoutDashboard },
-  { href: '/servers',    label: 'サーバー管理',   icon: Server },
+  { href: '/dashboard',  label: 'ダッシュボード',  icon: LayoutDashboard },
+  { href: '/servers',    label: 'サーバー管理',    icon: Server },
   { href: '/analytics',  label: '分析・メトリクス', icon: BarChart3 },
-  { href: '/mods',       label: 'Mod/Plugin',     icon: Package },
-  { href: '/transfer',   label: 'ファイル転送',   icon: ArrowLeftRight },
+  { href: '/mods',       label: 'Mod/Plugin',      icon: Package },
+  // ②修正: 全体用ファイルマネージャーへの導線をサイドバーに追加
+  { href: '/files',      label: 'ファイル管理',    icon: FolderOpen },
+  { href: '/transfer',   label: 'ファイル転送',    icon: ArrowLeftRight },
 ]
 
 const ADMIN_NAV: NavItem[] = [
-  { href: '/admin/users',     label: 'ユーザー管理', icon: Users,       adminOnly: true },
-  { href: '/admin/audit',     label: '監査ログ',     icon: FileText,    adminOnly: true },
-  { href: '/admin/scheduler', label: 'スケジューラ', icon: Calendar,    adminOnly: true },
-  { href: '/admin/settings',  label: '全体設定',     icon: Settings,    adminOnly: true },
+  { href: '/admin/users',     label: 'ユーザー管理', icon: Users,    adminOnly: true },
+  { href: '/admin/audit',     label: '監査ログ',     icon: FileText, adminOnly: true },
+  { href: '/admin/scheduler', label: 'スケジューラ', icon: Calendar, adminOnly: true },
+  { href: '/admin/settings',  label: '全体設定',     icon: Settings, adminOnly: true },
 ]
 
 function NavLink({
@@ -61,12 +64,10 @@ function NavLink({
 export default function Sidebar() {
   const pathname = usePathname()
   const { user, logout } = useAuth()
-  // Bug Fix: モバイルサイドバーの状態を外部クリックで閉じる
   const [open, setOpen] = useState(false)
   const sidebarRef = useRef<HTMLDivElement>(null)
   const [dark, setDark] = useState(false)
 
-  // ダークモード初期化
   useEffect(() => {
     const saved = localStorage.getItem('theme')
     if (saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
@@ -82,10 +83,8 @@ export default function Sidebar() {
     localStorage.setItem('theme', next ? 'dark' : 'light')
   }
 
-  // ページ遷移時にモバイルサイドバーを閉じる
   useEffect(() => { setOpen(false) }, [pathname])
 
-  // Bug Fix: 外部クリックでモバイルサイドバーを閉じる
   useEffect(() => {
     if (!open) return
     const handler = (e: MouseEvent) => {
@@ -137,7 +136,6 @@ export default function Sidebar() {
 
       {/* フッター */}
       <div className="px-3 py-4 border-t border-pastel-blue/20 dark:border-dream-border space-y-2">
-        {/* ダークモード切替 */}
         <button
           onClick={toggleDark}
           className="w-full flex items-center gap-3 px-4 py-2.5 rounded-2xl font-bold text-sm text-gray-600 dark:text-gray-300 hover:bg-pastel-blue/20 dark:hover:bg-dream-surface transition-all"
@@ -145,7 +143,6 @@ export default function Sidebar() {
           {dark ? <Sun size={18} className="text-yellow-400" /> : <Moon size={18} className="text-blue-400" />}
           {dark ? 'ライトモード' : 'ダークモード'}
         </button>
-        {/* ユーザー情報 */}
         <div className="flex items-center gap-3 px-4 py-2.5">
           <div className="w-8 h-8 rounded-full bg-gradient-to-br from-pastel-blue to-pastel-pink flex items-center justify-center text-sm font-black text-white flex-shrink-0">
             {user?.display_name?.charAt(0) || user?.username?.charAt(0) || '?'}
@@ -170,13 +167,13 @@ export default function Sidebar() {
 
   return (
     <>
-      {/* ── デスクトップ固定サイドバー ─────────────────────────────── */}
+      {/* デスクトップ固定サイドバー */}
       <aside className="hidden lg:flex w-64 flex-shrink-0 bg-white/80 dark:bg-dream-surface/80 backdrop-blur-md border-r border-pastel-blue/20 dark:border-dream-border h-screen sticky top-0 flex-col">
         <SidebarContent />
       </aside>
 
-      {/* ── モバイル: ハンバーガーボタン ─────────────────────────────── */}
-      <div className="lg:hidden fixed top-4 left-4 z-50">
+      {/* モバイル: ハンバーガーボタン */}
+      <div className="lg:hidden fixed top-3 left-3 z-50">
         <button
           onClick={() => setOpen(true)}
           className="p-2.5 rounded-2xl bg-white/90 dark:bg-dream-surface/90 shadow-puffy backdrop-blur-md"
@@ -186,11 +183,10 @@ export default function Sidebar() {
         </button>
       </div>
 
-      {/* ── モバイル: ドロワーサイドバー ──────────────────────────────── */}
+      {/* モバイル: ドロワーサイドバー */}
       <AnimatePresence>
         {open && (
           <>
-            {/* オーバーレイ */}
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -198,7 +194,6 @@ export default function Sidebar() {
               className="fixed inset-0 bg-black/30 z-40 lg:hidden"
               onClick={() => setOpen(false)}
             />
-            {/* ドロワー本体 */}
             <motion.div
               ref={sidebarRef}
               initial={{ x: -280 }}
