@@ -21,8 +21,8 @@ class Settings(BaseSettings):
     # Database
     DATABASE_URL: str = "sqlite+aiosqlite:///./data/sector_tail.db"
 
-    # CORS
-    CORS_ORIGINS: List[str] = ["http://localhost:3000", "http://localhost:11443"]
+    # Bug Fix ③: CORS_ORIGINSをワイルドカードに変更し、あらゆる接続元を許可
+    CORS_ORIGINS: List[str] = ["*"]
 
     # SFTP
     SFTP_PORT: int = 2222

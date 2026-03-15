@@ -29,13 +29,15 @@ export interface MinecraftServer {
   status: ServerStatus
   auto_restart: boolean
   eula_accepted: boolean
+  // Bug Fix ②: JARファイルの存在確認フラグ
+  jar_ready: boolean
   motd: string
   discord_channel_id: string
   dynmap_url: string
   created_at: string
 }
 
-export interface ServerStatus {
+export interface ServerStatusInfo {
   status: ServerStatus
   uptime_seconds: number
   cpu: number

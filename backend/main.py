@@ -7,7 +7,6 @@ import logging
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import JSONResponse
 from slowapi import Limiter, _rate_limit_exceeded_handler
@@ -73,29 +72,32 @@ app = FastAPI(
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
-# CORS
+# Bug Fix ③: CORS設定
+# allow_origins=["*"] と allow_credentials=True は仕様上共存不可のため、
+# Bearer tokenベース認証に切り替え、allow_credentials=False に統一する。
+# これにより外部IP・スマホ・グローバルIPすべての接続元からアクセス可能になる。
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.CORS_ORIGINS,
-    allow_credentials=True,
+    allow_origins=["*"],
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
 # ルーター登録
-app.include_router(auth.router,       prefix="/api/auth",      tags=["認証"])
-app.include_router(users.router,      prefix="/api/users",     tags=["ユーザー管理"])
-app.include_router(servers.router,    prefix="/api/servers",   tags=["サーバー管理"])
-app.include_router(console.router,    prefix="/api/console",   tags=["コンソール"])
-app.include_router(files.router,      prefix="/api/files",     tags=["ファイル管理"])
-app.include_router(backup.router,     prefix="/api/backup",    tags=["バックアップ"])
-app.include_router(players.router,    prefix="/api/players",   tags=["プレイヤー管理"])
-app.include_router(java.router,       prefix="/api/java",      tags=["Java管理"])
-app.include_router(discord_bot.router,prefix="/api/discord",   tags=["Discord連携"])
-app.include_router(scheduler.router,  prefix="/api/scheduler", tags=["スケジューラ"])
-app.include_router(metrics.router,    prefix="/api/metrics",   tags=["メトリクス"])
-app.include_router(audit.router,      prefix="/api/audit",     tags=["監査ログ"])
-app.include_router(transfer.router,   prefix="/api/transfer",  tags=["ファイル転送"])
+app.include_router(auth.router,        prefix="/api/auth",      tags=["認証"])
+app.include_router(users.router,       prefix="/api/users",     tags=["ユーザー管理"])
+app.include_router(servers.router,     prefix="/api/servers",   tags=["サーバー管理"])
+app.include_router(console.router,     prefix="/api/console",   tags=["コンソール"])
+app.include_router(files.router,       prefix="/api/files",     tags=["ファイル管理"])
+app.include_router(backup.router,      prefix="/api/backup",    tags=["バックアップ"])
+app.include_router(players.router,     prefix="/api/players",   tags=["プレイヤー管理"])
+app.include_router(java.router,        prefix="/api/java",      tags=["Java管理"])
+app.include_router(discord_bot.router, prefix="/api/discord",   tags=["Discord連携"])
+app.include_router(scheduler.router,   prefix="/api/scheduler", tags=["スケジューラ"])
+app.include_router(metrics.router,     prefix="/api/metrics",   tags=["メトリクス"])
+app.include_router(audit.router,       prefix="/api/audit",     tags=["監査ログ"])
+app.include_router(transfer.router,    prefix="/api/transfer",  tags=["ファイル転送"])
 
 
 @app.get("/api/health")
@@ -114,9 +116,10 @@ async def global_exception_handler(request: Request, exc: Exception):
 
 if __name__ == "__main__":
     import uvicorn
+    # Bug Fix ③: host=0.0.0.0 で外部からのパケットを受け付ける（settings.APP_HOSTはデフォルト0.0.0.0）
     uvicorn.run(
         "main:app",
-        host=settings.APP_HOST,
+        host=settings.APP_HOST,   # "0.0.0.0"
         port=settings.APP_PORT,
         reload=settings.APP_DEBUG,
         log_level="info",

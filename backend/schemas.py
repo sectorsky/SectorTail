@@ -87,6 +87,8 @@ class ServerOut(BaseModel):
     status: str
     auto_restart: bool
     eula_accepted: bool
+    # Bug Fix ②: JARファイルの実在フラグ（DBカラムではなく computed field）
+    jar_ready: bool = False
     motd: str
     discord_channel_id: str
     dynmap_url: str
