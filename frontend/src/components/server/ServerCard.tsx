@@ -1,10 +1,11 @@
 'use client'
+import { useState } from 'react'
 import { motion } from 'framer-motion'
 import { MinecraftServer } from '@/types'
 import { serverApi } from '@/lib/api'
 import {
   Play, Square, RotateCcw, Zap, Settings, Terminal,
-  FolderOpen, Archive, Users, Globe
+  FolderOpen, Archive, Users, Globe, Download, CheckCircle
 } from 'lucide-react'
 import Link from 'next/link'
 import toast from 'react-hot-toast'
@@ -22,7 +23,10 @@ const SERVER_EMOJI: Record<string, string> = {
 
 export default function ServerCard({ server, onRefresh }: ServerCardProps) {
   const isRunning = server.status === 'running'
+  // Bug Fix ①: starting/stopping中だけprocessingとし、stopped/crashed は起動可能とする
   const isProcessing = ['starting', 'stopping'].includes(server.status)
+  const [downloading, setDownloading] = useState(false)
+  const [acceptingEula, setAcceptingEula] = useState(false)
 
   const action = async (fn: () => Promise<any>, msg: string) => {
     try {
@@ -33,6 +37,38 @@ export default function ServerCard({ server, onRefresh }: ServerCardProps) {
       toast.error(e.response?.data?.detail || 'エラーが発生しました')
     }
   }
+
+  // Bug Fix ②: JARダウンロード処理
+  const handleDownloadJar = async () => {
+    setDownloading(true)
+    try {
+      await serverApi.downloadJar(server.id)
+      toast.success('サーバーJARのダウンロードを開始しました。完了後に起動できます。')
+      setTimeout(onRefresh, 3000)
+    } catch (e: any) {
+      toast.error(e.response?.data?.detail || 'ダウンロードに失敗しました')
+    } finally {
+      setDownloading(false)
+    }
+  }
+
+  // Bug Fix ①: EULA同意処理
+  const handleAcceptEula = async () => {
+    setAcceptingEula(true)
+    try {
+      await serverApi.acceptEula(server.id)
+      toast.success('EULAに同意しました！')
+      onRefresh()
+    } catch (e: any) {
+      toast.error(e.response?.data?.detail || 'エラーが発生しました')
+    } finally {
+      setAcceptingEula(false)
+    }
+  }
+
+  // Bug Fix ①: 起動可能かどうかの判定
+  // eula_acceptedがtrueで、処理中でなければ起動ボタンを有効にする
+  const canStart = server.eula_accepted && !isProcessing
 
   return (
     <motion.div
@@ -82,15 +118,59 @@ export default function ServerCard({ server, onRefresh }: ServerCardProps) {
         ))}
       </div>
 
+      {/* Bug Fix ②: JARファイルが未ダウンロードの場合の案内バナー */}
+      {!server.jar_ready && !isRunning && (
+        <div className="flex items-center gap-2 bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-700 rounded-xl px-3 py-2">
+          <span className="text-yellow-600 text-xs font-bold flex-1">
+            📦 サーバーJARが未ダウンロードです
+          </span>
+          <motion.button
+            whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}
+            disabled={downloading}
+            onClick={handleDownloadJar}
+            className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-yellow-400 text-white font-bold text-xs shadow-btn disabled:opacity-50"
+          >
+            <Download size={12} />
+            {downloading ? 'DL中...' : 'ダウンロード'}
+          </motion.button>
+        </div>
+      )}
+
+      {/* Bug Fix ①: EULAが未同意の場合の案内バナー */}
+      {!server.eula_accepted && !isRunning && (
+        <div className="flex items-center gap-2 bg-pink-50 dark:bg-pink-900/20 border border-pink-200 dark:border-pink-700 rounded-xl px-3 py-2">
+          <span className="text-pink-600 text-xs font-bold flex-1">
+            📜 起動前にEULAへの同意が必要です
+          </span>
+          <motion.button
+            whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}
+            disabled={acceptingEula}
+            onClick={handleAcceptEula}
+            className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-pink-400 text-white font-bold text-xs shadow-btn disabled:opacity-50"
+          >
+            <CheckCircle size={12} />
+            {acceptingEula ? '処理中...' : '同意する'}
+          </motion.button>
+        </div>
+      )}
+
       {/* Actions */}
       <div className="flex items-center gap-2 flex-wrap">
         {!isRunning ? (
           <motion.button
-            whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}
-            disabled={isProcessing || !server.eula_accepted}
+            whileHover={{ scale: canStart ? 1.05 : 1 }}
+            whileTap={{ scale: canStart ? 0.95 : 1 }}
+            // Bug Fix ①: eula_accepted=true かつ 処理中でない場合のみ有効化
+            disabled={!canStart}
             onClick={() => action(() => serverApi.start(server.id), '起動しました！')}
-            className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-2xl bg-green-400 text-white font-bold shadow-btn text-sm disabled:opacity-50"
-            title={!server.eula_accepted ? 'EULAへの同意が必要です' : ''}
+            className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-2xl bg-green-400 text-white font-bold shadow-btn text-sm disabled:opacity-40 disabled:cursor-not-allowed"
+            title={
+              !server.eula_accepted
+                ? 'EULAへの同意が必要です'
+                : isProcessing
+                ? '処理中です'
+                : ''
+            }
           >
             <Play size={14} fill="currentColor" /> 起動
           </motion.button>
