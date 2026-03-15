@@ -2,8 +2,18 @@
 import { useEffect, useState } from 'react'
 import AppLayout from '@/components/layout/AppLayout'
 import { serverApi, metricsApi } from '@/lib/api'
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, AreaChart, Area } from 'recharts'
-import { format } from 'date-fns'
+import {
+  LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip,
+  ResponsiveContainer, AreaChart, Area
+} from 'recharts'
+import { formatInTimeZone } from 'date-fns-tz'
+
+// 障害④修正: タイムゾーンをAsia/Tokyoに統一
+const TZ = 'Asia/Tokyo'
+
+function toJstLabel(isoStr: string, showDate: boolean): string {
+  return formatInTimeZone(new Date(isoStr), TZ, showDate ? 'MM/dd HH:mm' : 'HH:mm')
+}
 
 export default function AnalyticsPage() {
   const [servers, setServers] = useState<any[]>([])
@@ -23,7 +33,8 @@ export default function AnalyticsPage() {
     metricsApi.get(selectedServer, hours).then(res => {
       setMetrics(res.data.metrics.map((m: any) => ({
         ...m,
-        time: format(new Date(m.timestamp), hours > 24 ? 'MM/dd HH:mm' : 'HH:mm'),
+        // 障害④修正: UTCタイムスタンプをJSTに変換してラベル化
+        time: toJstLabel(m.timestamp, hours > 24),
       })))
     }).catch(() => {})
   }, [selectedServer, hours])
@@ -31,6 +42,7 @@ export default function AnalyticsPage() {
   return (
     <AppLayout title="アナリティクス">
       <div className="space-y-6">
+        {/* フィルタ行 */}
         <div className="flex items-center gap-4 flex-wrap">
           <select
             value={selectedServer}
@@ -49,14 +61,21 @@ export default function AnalyticsPage() {
               <button
                 key={value}
                 onClick={() => setHours(value)}
-                className={`px-3 py-2 rounded-xl text-sm font-bold transition-colors ${hours === value ? 'bg-pastel-blue text-gray-700 shadow-btn' : 'bg-white dark:bg-dream-surface text-gray-500 hover:bg-pastel-blue/20'}`}
+                className={`px-3 py-2 rounded-xl text-sm font-bold transition-colors ${
+                  hours === value
+                    ? 'bg-pastel-blue text-gray-700 shadow-btn'
+                    : 'bg-white dark:bg-dream-surface text-gray-500 hover:bg-pastel-blue/20'
+                }`}
               >
                 {label}
               </button>
             ))}
           </div>
+          {/* 障害④修正: JSTであることを明示 */}
+          <span className="text-xs text-gray-400 font-semibold">📍 表示: JST (日本時間)</span>
         </div>
 
+        {/* CPU */}
         <div className="card-puffy p-6">
           <h2 className="font-black text-gray-800 dark:text-white mb-4">🖥️ CPU使用率</h2>
           <ResponsiveContainer width="100%" height={250}>
@@ -70,12 +89,13 @@ export default function AnalyticsPage() {
               <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
               <XAxis dataKey="time" tick={{ fontSize: 11 }} />
               <YAxis tick={{ fontSize: 11 }} domain={[0, 100]} />
-              <Tooltip contentStyle={{ borderRadius: '12px' }} formatter={(v: any) => [`${v.toFixed(1)}%`, 'CPU']} />
+              <Tooltip contentStyle={{ borderRadius: '12px' }} formatter={(v: any) => [`${Number(v).toFixed(1)}%`, 'CPU']} />
               <Area type="monotone" dataKey="cpu_percent" stroke="#BDE0FE" fill="url(#cpuGrad)" strokeWidth={2} />
             </AreaChart>
           </ResponsiveContainer>
         </div>
 
+        {/* メモリ */}
         <div className="card-puffy p-6">
           <h2 className="font-black text-gray-800 dark:text-white mb-4">💾 メモリ使用量</h2>
           <ResponsiveContainer width="100%" height={250}>
@@ -89,12 +109,13 @@ export default function AnalyticsPage() {
               <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
               <XAxis dataKey="time" tick={{ fontSize: 11 }} />
               <YAxis tick={{ fontSize: 11 }} />
-              <Tooltip contentStyle={{ borderRadius: '12px' }} formatter={(v: any) => [`${v.toFixed(0)}MB`, 'メモリ']} />
+              <Tooltip contentStyle={{ borderRadius: '12px' }} formatter={(v: any) => [`${Number(v).toFixed(0)}MB`, 'メモリ']} />
               <Area type="monotone" dataKey="memory_mb" stroke="#FFC8DD" fill="url(#memGrad)" strokeWidth={2} />
             </AreaChart>
           </ResponsiveContainer>
         </div>
 
+        {/* プレイヤー */}
         <div className="card-puffy p-6">
           <h2 className="font-black text-gray-800 dark:text-white mb-4">👥 プレイヤー数</h2>
           <ResponsiveContainer width="100%" height={200}>
