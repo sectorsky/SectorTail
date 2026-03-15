@@ -5,8 +5,9 @@ Controls server start/stop/restart, reads logs via WebSocket
 import asyncio
 import logging
 import os
+import platform
+import stat
 import signal
-import subprocess
 import sys
 from datetime import datetime, timezone
 from typing import Dict, Optional, List, Set
@@ -18,7 +19,7 @@ logger = logging.getLogger(__name__)
 
 
 class MinecraftProcess:
-    """個別サーバーのプロセス管理"""
+    """Java版サーバーのプロセス管理"""
 
     def __init__(self, server_id: str, server_dir: str, jar_file: str,
                  java_path: str, min_mem: str, max_mem: str, jvm_args: str):
@@ -42,7 +43,6 @@ class MinecraftProcess:
     def subscribe(self) -> asyncio.Queue:
         q: asyncio.Queue = asyncio.Queue(maxsize=1000)
         self.log_subscribers.add(q)
-        # 過去のバッファを流す
         for line in self.log_buffer[-200:]:
             q.put_nowait(line)
         return q
@@ -112,12 +112,11 @@ class MinecraftProcess:
             return False
 
     async def _watch_process(self):
-        """プロセス終了監視"""
         if self.process:
             await self.process.wait()
             if self.status == "running":
                 self.status = "crashed"
-                await self._broadcast(f"[Sector-Tail] ⚠️ サーバーが異常終了しました")
+                await self._broadcast("[Sector-Tail] ⚠️ サーバーが異常終了しました")
             elif self.status not in ("stopped", "stopping"):
                 self.status = "crashed"
 
@@ -162,6 +161,106 @@ class MinecraftProcess:
             }
         except (psutil.NoSuchProcess, psutil.AccessDenied):
             return {"cpu": 0.0, "memory_mb": 0.0}
+
+
+class BedrockProcess(MinecraftProcess):
+    """
+    障害⑤修正: Bedrock Dedicated Server 専用プロセス管理
+    - Java不要、bedrock_server バイナリを直接実行
+    - Linux: chmod +x が必要、LD_LIBRARY_PATH の設定が必要
+    - Windows: bedrock_server.exe を実行
+    """
+
+    def __init__(self, server_id: str, server_dir: str):
+        # BedrockはJava不要なのでダミー値を設定
+        super().__init__(
+            server_id=server_id,
+            server_dir=server_dir,
+            jar_file="",
+            java_path="",
+            min_mem="",
+            max_mem="",
+            jvm_args="",
+        )
+
+    def _get_executable(self) -> str:
+        """OSに応じたbedrock_serverの実行ファイルパスを返す"""
+        if platform.system().lower() == "windows":
+            exe = os.path.join(self.server_dir, "bedrock_server.exe")
+        else:
+            exe = os.path.join(self.server_dir, "bedrock_server")
+        return exe
+
+    def _ensure_executable(self, exe_path: str):
+        """障害⑤修正: Linuxでは実行権限を付与"""
+        if platform.system().lower() != "windows" and os.path.exists(exe_path):
+            st = os.stat(exe_path)
+            if not (st.st_mode & stat.S_IEXEC):
+                os.chmod(exe_path, st.st_mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH)
+                logger.info(f"chmod +x applied to {exe_path}")
+
+    async def start(self) -> bool:
+        if self.process and self.process.returncode is None:
+            return False
+
+        exe = self._get_executable()
+        if not os.path.exists(exe):
+            logger.error(f"Bedrock executable not found: {exe}")
+            self.status = "crashed"
+            return False
+
+        # 障害⑤修正: 実行権限を確実に付与
+        self._ensure_executable(exe)
+
+        # 障害⑤修正: Linuxで依存ライブラリ（libssl等）を解決するためLD_LIBRARY_PATH設定
+        env = os.environ.copy()
+        if platform.system().lower() == "linux":
+            existing = env.get("LD_LIBRARY_PATH", "")
+            env["LD_LIBRARY_PATH"] = f"{self.server_dir}:{existing}" if existing else self.server_dir
+
+        try:
+            self.process = await asyncio.create_subprocess_exec(
+                exe,
+                stdin=asyncio.subprocess.PIPE,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.STDOUT,
+                cwd=self.server_dir,
+                env=env,
+            )
+            self.pid = self.process.pid
+            self.started_at = datetime.now(timezone.utc)
+            self.status = "running"
+            asyncio.create_task(self._read_output())
+            asyncio.create_task(self._watch_process())
+            logger.info(f"Bedrock server {self.server_id} started (PID={self.pid})")
+            return True
+        except Exception as e:
+            logger.error(f"Failed to start Bedrock server {self.server_id}: {e}")
+            self.status = "crashed"
+            return False
+
+    async def send_command(self, command: str) -> bool:
+        """Bedrockはstdinでコマンドを受け付ける"""
+        if not self.process or self.process.stdin is None:
+            return False
+        try:
+            self.process.stdin.write((command + "\n").encode())
+            await self.process.stdin.drain()
+            return True
+        except Exception as e:
+            logger.error(f"Bedrock command send error: {e}")
+            return False
+
+    async def stop(self) -> bool:
+        self.status = "stopping"
+        await self.send_command("stop")
+        try:
+            await asyncio.wait_for(self.process.wait(), timeout=30)
+        except asyncio.TimeoutError:
+            await self.force_kill()
+        self.status = "stopped"
+        self.started_at = None
+        return True
 
 
 class MinecraftManager:

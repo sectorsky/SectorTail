@@ -50,6 +50,7 @@ export const STATUS_COLORS: Record<string, string> = {
   starting: 'text-yellow-500',
   stopping: 'text-orange-500',
   crashed: 'text-red-500',
+  lost: 'text-orange-400',
 }
 
 export const STATUS_LABELS: Record<string, string> = {
@@ -58,4 +59,5 @@ export const STATUS_LABELS: Record<string, string> = {
   starting: '起動中',
   stopping: '停止処理中',
   crashed: 'クラッシュ',
+  lost: '紛失',
 }

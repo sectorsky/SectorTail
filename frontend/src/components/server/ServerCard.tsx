@@ -4,16 +4,17 @@ import { motion } from 'framer-motion'
 import { MinecraftServer } from '@/types'
 import { serverApi } from '@/lib/api'
 import {
-  Play, Square, RotateCcw, Zap, Settings, Terminal,
-  FolderOpen, Archive, Users, Globe, Download, CheckCircle
+  Play, Square, RotateCcw, Settings, Terminal,
+  FolderOpen, Archive, Download, CheckCircle, Trash2, AlertTriangle,
 } from 'lucide-react'
 import Link from 'next/link'
 import toast from 'react-hot-toast'
-import { cn, STATUS_COLORS, STATUS_LABELS, SERVER_TYPE_LABELS, SERVER_TYPE_COLORS, formatUptime } from '@/lib/utils'
+import { cn, STATUS_COLORS, STATUS_LABELS, SERVER_TYPE_LABELS, SERVER_TYPE_COLORS } from '@/lib/utils'
 
 interface ServerCardProps {
   server: MinecraftServer
   onRefresh: () => void
+  onDelete?: () => void   // 機能①: 削除トリガー
 }
 
 const SERVER_EMOJI: Record<string, string> = {
@@ -21,11 +22,11 @@ const SERVER_EMOJI: Record<string, string> = {
   forge: '⚙️', fabric: '🧵', bedrock: '🪨',
 }
 
-export default function ServerCard({ server, onRefresh }: ServerCardProps) {
-  const isRunning = server.status === 'running'
-  // Bug Fix ①: starting/stopping中だけprocessingとし、stopped/crashed は起動可能とする
+export default function ServerCard({ server, onRefresh, onDelete }: ServerCardProps) {
+  const isRunning  = server.status === 'running'
+  const isGhost    = (server as any).ghost === true || server.status === 'lost'
   const isProcessing = ['starting', 'stopping'].includes(server.status)
-  const [downloading, setDownloading] = useState(false)
+  const [downloading, setDownloading]   = useState(false)
   const [acceptingEula, setAcceptingEula] = useState(false)
 
   const action = async (fn: () => Promise<any>, msg: string) => {
@@ -38,12 +39,11 @@ export default function ServerCard({ server, onRefresh }: ServerCardProps) {
     }
   }
 
-  // Bug Fix ②: JARダウンロード処理
   const handleDownloadJar = async () => {
     setDownloading(true)
     try {
       await serverApi.downloadJar(server.id)
-      toast.success('サーバーJARのダウンロードを開始しました。完了後に起動できます。')
+      toast.success('ダウンロードを開始しました。完了後に起動できます。')
       setTimeout(onRefresh, 3000)
     } catch (e: any) {
       toast.error(e.response?.data?.detail || 'ダウンロードに失敗しました')
@@ -52,7 +52,6 @@ export default function ServerCard({ server, onRefresh }: ServerCardProps) {
     }
   }
 
-  // Bug Fix ①: EULA同意処理
   const handleAcceptEula = async () => {
     setAcceptingEula(true)
     try {
@@ -66,9 +65,61 @@ export default function ServerCard({ server, onRefresh }: ServerCardProps) {
     }
   }
 
-  // Bug Fix ①: 起動可能かどうかの判定
-  // eula_acceptedがtrueで、処理中でなければ起動ボタンを有効にする
-  const canStart = server.eula_accepted && !isProcessing
+  const canStart = !isGhost && server.eula_accepted && !isProcessing && (server as any).jar_ready
+
+  // 機能②: ゴーストサーバーは特別なカード表示
+  if (isGhost) {
+    return (
+      <motion.div
+        layout
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        className="card-puffy p-5 flex flex-col gap-4 border-2 border-orange-200 dark:border-orange-800/40 bg-orange-50/50 dark:bg-orange-900/10"
+      >
+        <div className="flex items-start justify-between">
+          <div className="flex items-center gap-3">
+            <div className="w-12 h-12 bg-orange-100 dark:bg-orange-900/30 rounded-2xl flex items-center justify-center text-2xl">
+              👻
+            </div>
+            <div>
+              <h3 className="font-black text-gray-700 dark:text-white text-lg leading-tight">
+                {server.display_name || server.name}
+              </h3>
+              <div className="flex items-center gap-2 mt-1">
+                <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-orange-100 text-orange-600">
+                  ゴーストサーバー
+                </span>
+              </div>
+            </div>
+          </div>
+          {onDelete && (
+            <button
+              onClick={onDelete}
+              className="p-2 rounded-xl hover:bg-red-100 dark:hover:bg-red-900/20 text-red-400 transition-colors"
+              title="削除"
+            >
+              <Trash2 size={16} />
+            </button>
+          )}
+        </div>
+        <div className="flex items-start gap-2 bg-orange-100 dark:bg-orange-900/20 rounded-xl px-3 py-2.5">
+          <AlertTriangle size={15} className="text-orange-500 flex-shrink-0 mt-0.5" />
+          <p className="text-xs text-orange-600 dark:text-orange-400 font-semibold">
+            サーバーディレクトリが見つかりません。ファイルが外部から削除された可能性があります。
+            DBのレコードのみ残っています。
+          </p>
+        </div>
+        {onDelete && (
+          <button
+            onClick={onDelete}
+            className="w-full py-2.5 rounded-2xl border-2 border-red-200 dark:border-red-800 text-red-400 font-bold text-sm hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors flex items-center justify-center gap-2"
+          >
+            <Trash2 size={14} /> DBから削除する
+          </button>
+        )}
+      </motion.div>
+    )
+  }
 
   return (
     <motion.div
@@ -98,9 +149,19 @@ export default function ServerCard({ server, onRefresh }: ServerCardProps) {
         </div>
         <div className="flex items-center gap-2">
           <span className={cn('status-dot', server.status)} />
-          <span className={cn('text-sm font-bold', STATUS_COLORS[server.status])}>
-            {STATUS_LABELS[server.status]}
+          <span className={cn('text-sm font-bold', STATUS_COLORS[server.status] ?? 'text-gray-400')}>
+            {STATUS_LABELS[server.status] ?? server.status}
           </span>
+          {/* 機能①: 削除ボタン */}
+          {onDelete && (
+            <button
+              onClick={onDelete}
+              className="p-1.5 rounded-xl hover:bg-red-100 dark:hover:bg-red-900/20 text-red-300 hover:text-red-500 transition-colors"
+              title="サーバーを削除"
+            >
+              <Trash2 size={14} />
+            </button>
+          )}
         </div>
       </div>
 
@@ -109,7 +170,7 @@ export default function ServerCard({ server, onRefresh }: ServerCardProps) {
         {[
           { label: 'ポート', value: `:${server.port}` },
           { label: 'メモリ', value: server.max_memory },
-          { label: 'Java', value: `JDK${server.java_version}` },
+          { label: 'Java', value: server.server_type === 'bedrock' ? 'Bedrock' : `JDK${server.java_version}` },
         ].map(({ label, value }) => (
           <div key={label} className="bg-pastel-blue/10 dark:bg-dream-surface rounded-xl px-3 py-2 text-center">
             <p className="text-xs text-gray-400">{label}</p>
@@ -118,11 +179,11 @@ export default function ServerCard({ server, onRefresh }: ServerCardProps) {
         ))}
       </div>
 
-      {/* Bug Fix ②: JARファイルが未ダウンロードの場合の案内バナー */}
-      {!server.jar_ready && !isRunning && (
+      {/* JAR未ダウンロードバナー */}
+      {!(server as any).jar_ready && !isRunning && (
         <div className="flex items-center gap-2 bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-700 rounded-xl px-3 py-2">
           <span className="text-yellow-600 text-xs font-bold flex-1">
-            📦 サーバーJARが未ダウンロードです
+            📦 実行ファイルが未ダウンロードです
           </span>
           <motion.button
             whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}
@@ -136,8 +197,8 @@ export default function ServerCard({ server, onRefresh }: ServerCardProps) {
         </div>
       )}
 
-      {/* Bug Fix ①: EULAが未同意の場合の案内バナー */}
-      {!server.eula_accepted && !isRunning && (
+      {/* EULA未同意バナー（Bedrockはスキップ） */}
+      {!server.eula_accepted && !isRunning && server.server_type !== 'bedrock' && (
         <div className="flex items-center gap-2 bg-pink-50 dark:bg-pink-900/20 border border-pink-200 dark:border-pink-700 rounded-xl px-3 py-2">
           <span className="text-pink-600 text-xs font-bold flex-1">
             📜 起動前にEULAへの同意が必要です
@@ -154,23 +215,15 @@ export default function ServerCard({ server, onRefresh }: ServerCardProps) {
         </div>
       )}
 
-      {/* Actions */}
+      {/* 操作ボタン */}
       <div className="flex items-center gap-2 flex-wrap">
         {!isRunning ? (
           <motion.button
             whileHover={{ scale: canStart ? 1.05 : 1 }}
             whileTap={{ scale: canStart ? 0.95 : 1 }}
-            // Bug Fix ①: eula_accepted=true かつ 処理中でない場合のみ有効化
             disabled={!canStart}
             onClick={() => action(() => serverApi.start(server.id), '起動しました！')}
             className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-2xl bg-green-400 text-white font-bold shadow-btn text-sm disabled:opacity-40 disabled:cursor-not-allowed"
-            title={
-              !server.eula_accepted
-                ? 'EULAへの同意が必要です'
-                : isProcessing
-                ? '処理中です'
-                : ''
-            }
           >
             <Play size={14} fill="currentColor" /> 起動
           </motion.button>
@@ -194,13 +247,13 @@ export default function ServerCard({ server, onRefresh }: ServerCardProps) {
         )}
       </div>
 
-      {/* Detail links */}
+      {/* 詳細リンク */}
       <div className="grid grid-cols-4 gap-2">
         {[
-          { href: `/servers/${server.id}/console`, icon: Terminal, label: 'コンソール' },
+          { href: `/servers/${server.id}/console`, icon: Terminal,   label: 'コンソール' },
           { href: `/servers/${server.id}/files`,   icon: FolderOpen, label: 'ファイル' },
-          { href: `/servers/${server.id}/backup`,  icon: Archive,  label: 'バックアップ' },
-          { href: `/servers/${server.id}/settings`,icon: Settings, label: '設定' },
+          { href: `/servers/${server.id}/backup`,  icon: Archive,    label: 'バックアップ' },
+          { href: `/servers/${server.id}/settings`,icon: Settings,   label: '設定' },
         ].map(({ href, icon: Icon, label }) => (
           <Link key={href} href={href}>
             <motion.div

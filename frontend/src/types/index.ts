@@ -12,7 +12,7 @@ export interface User {
 }
 
 export type ServerType = 'vanilla' | 'paper' | 'spigot' | 'forge' | 'fabric' | 'bedrock'
-export type ServerStatus = 'running' | 'stopped' | 'starting' | 'stopping' | 'crashed'
+export type ServerStatus = 'running' | 'stopped' | 'starting' | 'stopping' | 'crashed' | 'lost'
 
 export interface MinecraftServer {
   id: string
