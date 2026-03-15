@@ -1,4 +1,9 @@
-"""Servers router - CRUD + start/stop/restart + jar download"""
+"""Servers router - CRUD + start/stop/restart + jar download (FIXED)
+Bug Fixes:
+  - Windows file-lock safe delete using onerror handler in shutil.rmtree
+  - Bedrock process consistency
+  - Stable version-check API with fallback
+"""
 import io
 import os
 import asyncio
@@ -44,13 +49,14 @@ async def _log_audit(db, user, action, target, detail="", ip=""):
 
 
 def _check_jar_ready(server: MinecraftServer) -> bool:
-    """JARファイル（またはBedrockバイナリ）が実在するか確認"""
     if not server.directory:
         return False
     if server.server_type == "bedrock":
-        exe = ("bedrock_server.exe"
-               if platform.system().lower() == "windows"
-               else "bedrock_server")
+        exe = (
+            "bedrock_server.exe"
+            if platform.system().lower() == "windows"
+            else "bedrock_server"
+        )
         path = os.path.join(server.directory, exe)
         return os.path.isfile(path) and os.path.getsize(path) > 0
     jar_path = os.path.join(server.directory, server.jar_file)
@@ -58,12 +64,10 @@ def _check_jar_ready(server: MinecraftServer) -> bool:
 
 
 def _dir_exists(server: MinecraftServer) -> bool:
-    """機能②: サーバーディレクトリが実在するか確認（ゴーストチェック）"""
     return bool(server.directory) and os.path.isdir(server.directory)
 
 
 def _server_to_dict(server: MinecraftServer) -> Dict[str, Any]:
-    """ORM → dict（jar_ready / ghost フラグを付与）"""
     ghost = not _dir_exists(server)
     return {
         "id": server.id,
@@ -77,7 +81,6 @@ def _server_to_dict(server: MinecraftServer) -> Dict[str, Any]:
         "min_memory": server.min_memory,
         "jvm_args": server.jvm_args,
         "jar_file": server.jar_file,
-        # 機能②: ゴーストの場合は強制的に "lost" ステータスにする
         "status": "lost" if ghost else server.status,
         "auto_restart": server.auto_restart,
         "eula_accepted": server.eula_accepted,
@@ -91,16 +94,31 @@ def _server_to_dict(server: MinecraftServer) -> Dict[str, Any]:
 
 
 # ─────────────────────────────────────────────────────────────
+# Windows ファイルロック対策ユーティリティ
+# ─────────────────────────────────────────────────────────────
+
+def _force_remove_readonly(func, path, exc_info):
+    """Windows でのファイルロック/読み取り専用エラーに対応する rmtree エラーハンドラ"""
+    try:
+        os.chmod(path, stat.S_IWRITE)
+        func(path)
+    except Exception as e:
+        logger.warning(f"Force remove failed for {path}: {e}")
+
+
+def _safe_rmtree(path: str):
+    """Windows/Linux 両対応の安全なディレクトリ削除"""
+    if platform.system().lower() == "windows":
+        shutil.rmtree(path, onerror=_force_remove_readonly)
+    else:
+        shutil.rmtree(path)
+
+
+# ─────────────────────────────────────────────────────────────
 # JARダウンロード（バックグラウンドタスク）
 # ─────────────────────────────────────────────────────────────
 
 async def _download_jar_for_server(server: MinecraftServer) -> bool:
-    """
-    サーバー種別・MCバージョンに応じた実行ファイルを非同期ダウンロード。
-    - paper / spigot : PaperMC API
-    - vanilla / forge / fabric : Mojang Manifest
-    - bedrock : Bedrock Dedicated Server ZIP（障害⑤修正: 実行権限も付与）
-    """
     server_dir = server.directory
     mc_version = server.mc_version.strip()
     server_type = server.server_type.lower()
@@ -179,7 +197,7 @@ async def _download_jar_for_server(server: MinecraftServer) -> bool:
                 with zipfile.ZipFile(io.BytesIO(resp.content)) as zf:
                     zf.extractall(server_dir)
 
-                # 障害⑤修正: Linux では実行権限を付与
+                # Linux では実行権限を付与
                 if not is_win:
                     exe_path = os.path.join(server_dir, "bedrock_server")
                     if os.path.exists(exe_path):
@@ -189,11 +207,6 @@ async def _download_jar_for_server(server: MinecraftServer) -> bool:
                             st.st_mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH,
                         )
                         logger.info(f"chmod +x applied: {exe_path}")
-                    # 依存 .so ファイルにも実行権限を付与
-                    for fname in os.listdir(server_dir):
-                        if fname.endswith(".so") or fname.endswith(".so.1"):
-                            p = os.path.join(server_dir, fname)
-                            os.chmod(p, os.stat(p).st_mode | stat.S_IREAD | stat.S_IRGRP)
 
                 logger.info(f"Bedrock server ready at {server_dir}")
                 return True
@@ -210,18 +223,13 @@ async def _download_jar_for_server(server: MinecraftServer) -> bool:
 
 
 # ─────────────────────────────────────────────────────────────
-# 機能③: 動的MCバージョン一覧取得
+# 動的MCバージョン一覧取得
 # ─────────────────────────────────────────────────────────────
 
 @router.get("/mc-versions")
 async def get_mc_versions(current_user=Depends(get_current_user)):
-    """
-    機能③: Mojang Manifest API からリリース版バージョン一覧を動的取得。
-    Paper サポート一覧も取得して重複排除したリストを返す。
-    """
     try:
         async with httpx.AsyncClient(timeout=15, follow_redirects=True) as client:
-            # Mojang から全リリース版取得
             resp = await client.get(
                 "https://launchermeta.mojang.com/mc/game/version_manifest_v2.json"
             )
@@ -231,15 +239,11 @@ async def get_mc_versions(current_user=Depends(get_current_user)):
             mojang_versions = [
                 v["id"] for v in data.get("versions", [])
                 if v.get("type") == "release"
-            ][:30]  # 最新30件に絞る
+            ][:30]
 
-        return {
-            "latest": latest_release,
-            "versions": mojang_versions,
-        }
+        return {"latest": latest_release, "versions": mojang_versions}
     except Exception as e:
         logger.warning(f"Failed to fetch MC versions from Mojang: {e}")
-        # フォールバック: ハードコードリスト
         fallback = [
             "1.21.4", "1.21.3", "1.21.1", "1.21",
             "1.20.6", "1.20.4", "1.20.2", "1.20.1", "1.20",
@@ -249,7 +253,7 @@ async def get_mc_versions(current_user=Depends(get_current_user)):
 
 
 # ─────────────────────────────────────────────────────────────
-# システム情報（/system/info は /{server_id} より先に定義する必要あり）
+# システム情報
 # ─────────────────────────────────────────────────────────────
 
 @router.get("/system/info")
@@ -280,9 +284,7 @@ async def list_servers(
     servers = result.scalars().all()
     out = []
     for s in servers:
-        # 機能②: ゴーストチェック（ディレクトリ消滅）
         if not _dir_exists(s):
-            # プロセスが残っていれば強制終了してステータスを lost に
             proc = MinecraftManager.get(s.id)
             if proc and proc.status == "running":
                 await proc.force_kill()
@@ -359,7 +361,6 @@ async def get_server(
     if not server:
         raise HTTPException(404, detail="サーバーが見つかりません")
 
-    # 機能②: ゴーストチェック
     if not _dir_exists(server):
         server.status = "lost"
     else:
@@ -406,8 +407,9 @@ async def delete_server(
     current_user=Depends(require_admin),
 ):
     """
-    機能①: サーバー削除。
+    サーバー削除。
     delete_files=true を渡すとサーバーディレクトリも物理削除する。
+    Bug Fix: Windows ファイルロック対応の安全な rmtree を使用
     """
     result = await db.execute(
         select(MinecraftServer).where(MinecraftServer.id == server_id)
@@ -416,11 +418,16 @@ async def delete_server(
     if not server:
         raise HTTPException(404, detail="サーバーが見つかりません")
 
-    # 起動中なら先に停止
+    # 起動中なら先に停止してプロセスのファイルロックを解除
     proc = MinecraftManager.get(server_id)
     if proc and proc.status == "running":
         await proc.stop()
+    if proc:
+        await proc.force_kill()
     MinecraftManager.remove(server_id)
+
+    # プロセス完全終了を少し待つ（ファイルロック解除のため）
+    await asyncio.sleep(0.5)
 
     server_dir = server.directory
     server_name = server.name
@@ -433,14 +440,18 @@ async def delete_server(
     await db.delete(server)
     await db.commit()
 
-    # 機能①: ファイルごと削除
+    # ファイルごと削除（Windows ファイルロック対応）
     if delete_files and server_dir and os.path.isdir(server_dir):
         try:
-            shutil.rmtree(server_dir)
+            await asyncio.to_thread(_safe_rmtree, server_dir)
             logger.info(f"Server directory deleted: {server_dir}")
         except Exception as e:
             logger.warning(f"Failed to delete directory {server_dir}: {e}")
-            return {"message": "DBからは削除しましたが、ファイルの削除に失敗しました", "dir": server_dir}
+            return {
+                "message": "DBからは削除しましたが、ファイルの削除に失敗しました",
+                "dir": server_dir,
+                "error": str(e),
+            }
 
     return {"message": "削除しました"}
 
@@ -487,7 +498,6 @@ async def start_server(
     if not server:
         raise HTTPException(404, detail="サーバーが見つかりません")
 
-    # 機能②: ゴーストは起動不可
     if not _dir_exists(server):
         raise HTTPException(400, detail="サーバーディレクトリが存在しません（ゴーストサーバー）")
 
@@ -504,7 +514,6 @@ async def start_server(
             detail="実行ファイルが見つかりません。先にダウンロードしてください。",
         )
 
-    # 障害⑤修正: Bedrock は BedrockProcess、それ以外は MinecraftProcess
     if server.server_type == "bedrock":
         proc = BedrockProcess(
             server_id=server.id,

@@ -1,17 +1,14 @@
 import axios from 'axios'
 import Cookies from 'js-cookie'
 
-// ── Bug Fix ③: localhostハードコードを排除し、ブラウザのアクセス先ホストに自動追従 ──
+// Bug Fix ③: localhostハードコードを排除し、ブラウザのアクセス先ホストに自動追従
 function getApiBase(): string {
-  // 環境変数が明示されていればそちらを優先
   if (process.env.NEXT_PUBLIC_API_URL) {
     return process.env.NEXT_PUBLIC_API_URL
   }
-  // SSR時はlocalhostにフォールバック
   if (typeof window === 'undefined') {
     return 'http://localhost:11443'
   }
-  // クライアント側はブラウザのアクセス先ホスト+バックエンドポートを使用
   const { protocol, hostname } = window.location
   return `${protocol}//${hostname}:11443`
 }
@@ -21,8 +18,6 @@ const API_BASE = getApiBase()
 const api = axios.create({
   baseURL: `${API_BASE}/api`,
   timeout: 30000,
-  // Bug Fix ③: withCredentialsはCORSクレデンシャルに必要だが、
-  // Bearer tokenベースなのでfalseでも可。CORSの問題を避けるためfalseに統一。
   withCredentials: false,
 })
 
@@ -39,7 +34,7 @@ api.interceptors.response.use(
   (err) => {
     if (err.response?.status === 401) {
       Cookies.remove('token')
-      if (typeof window !== 'undefined') {
+      if (typeof window !== 'undefined' && !window.location.pathname.includes('/')) {
         window.location.href = '/'
       }
     }
@@ -65,7 +60,8 @@ export const serverApi = {
   get: (id: string) => api.get(`/servers/${id}`),
   create: (data: any) => api.post('/servers/', data),
   update: (id: string, data: any) => api.patch(`/servers/${id}`, data),
-  delete: (id: string, deleteFiles = false) => api.delete(`/servers/${id}`, { params: { delete_files: deleteFiles } }),
+  delete: (id: string, deleteFiles = false) =>
+    api.delete(`/servers/${id}`, { params: { delete_files: deleteFiles } }),
   start: (id: string) => api.post(`/servers/${id}/start`),
   stop: (id: string) => api.post(`/servers/${id}/stop`),
   restart: (id: string) => api.post(`/servers/${id}/restart`),
@@ -75,7 +71,8 @@ export const serverApi = {
   status: (id: string) => api.get(`/servers/${id}/status`),
   getMcVersions: () => api.get('/servers/mc-versions'),
   systemInfo: () => api.get('/servers/system/info'),
-  broadcast: (id: string, message: string) => api.post(`/servers/${id}/broadcast`, { message }),
+  broadcast: (id: string, message: string) =>
+    api.post(`/servers/${id}/broadcast`, { message }),
 }
 
 // ── Console ───────────────────────────────────────────
@@ -179,7 +176,8 @@ export const transferApi = {
 export const javaApi = {
   installed: () => api.get('/java/installed'),
   download: (version: number) => api.post('/java/download', { version }),
-  required: (mc_version: string) => api.get('/java/required', { params: { mc_version } }),
+  required: (mc_version: string) =>
+    api.get('/java/required', { params: { mc_version } }),
 }
 
 // ── Discord ───────────────────────────────────────────
@@ -188,6 +186,34 @@ export const discordApi = {
   stopBot: (serverId: string) => api.post(`/discord/${serverId}/stop`),
   notify: (serverId: string, message: string) =>
     api.post(`/discord/${serverId}/notify`, { message }),
+  status: (serverId: string) => api.get(`/discord/${serverId}/status`),
+  webhookTest: (serverId: string, webhookUrl: string) =>
+    api.post(`/discord/${serverId}/webhook-test`, { webhook_url: webhookUrl }),
+}
+
+// ── App Settings ──────────────────────────────────────
+export const settingsApi = {
+  get: () => api.get('/settings/'),
+  update: (data: any) => api.patch('/settings/', data),
+  timezones: () => api.get('/settings/timezones'),
+}
+
+// ── Mods ──────────────────────────────────────────────
+export const modsApi = {
+  modrinthSearch: (query: string, params: any = {}) =>
+    api.get('/mods/modrinth/search', { params: { query, ...params } }),
+  modrinthVersions: (projectId: string, gameVersion = '') =>
+    api.get(`/mods/modrinth/${projectId}/versions`, {
+      params: gameVersion ? { game_version: gameVersion } : {}
+    }),
+  modrinthInstall: (serverId: string, fileUrl: string, filename: string) =>
+    api.post(`/mods/modrinth/${serverId}/install`, { file_url: fileUrl, filename }),
+  curseforgeSearch: (query: string, params: any = {}) =>
+    api.get('/mods/curseforge/search', { params: { query, ...params } }),
+  curseforgeFiles: (modId: number, gameVersion = '') =>
+    api.get(`/mods/curseforge/${modId}/files`, {
+      params: gameVersion ? { game_version: gameVersion } : {}
+    }),
 }
 
 export default api
