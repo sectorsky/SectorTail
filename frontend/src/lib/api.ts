@@ -65,7 +65,7 @@ export const serverApi = {
   get: (id: string) => api.get(`/servers/${id}`),
   create: (data: any) => api.post('/servers/', data),
   update: (id: string, data: any) => api.patch(`/servers/${id}`, data),
-  delete: (id: string) => api.delete(`/servers/${id}`),
+  delete: (id: string, deleteFiles = false) => api.delete(`/servers/${id}`, { params: { delete_files: deleteFiles } }),
   start: (id: string) => api.post(`/servers/${id}/start`),
   stop: (id: string) => api.post(`/servers/${id}/stop`),
   restart: (id: string) => api.post(`/servers/${id}/restart`),
@@ -73,6 +73,7 @@ export const serverApi = {
   acceptEula: (id: string) => api.post(`/servers/${id}/eula`),
   downloadJar: (id: string) => api.post(`/servers/${id}/download-jar`),
   status: (id: string) => api.get(`/servers/${id}/status`),
+  getMcVersions: () => api.get('/servers/mc-versions'),
   systemInfo: () => api.get('/servers/system/info'),
   broadcast: (id: string, message: string) => api.post(`/servers/${id}/broadcast`, { message }),
 }
