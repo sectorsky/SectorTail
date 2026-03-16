@@ -21,3 +21,4 @@ pydantic-settings==2.3.0
 requests==2.32.2
 packaging==24.0
 slowapi==0.1.9
+pytz==2024.1

@@ -1,5 +1,5 @@
 'use client'
-import { Moon, Sun, Bell } from 'lucide-react'
+import { Moon, Sun } from 'lucide-react'
 import { useState, useEffect } from 'react'
 
 interface HeaderProps {
@@ -8,8 +8,11 @@ interface HeaderProps {
 
 export default function Header({ title }: HeaderProps) {
   const [dark, setDark] = useState(false)
+  // ④修正: SSR/CSR の不一致を防ぐためマウント後にのみテーマを読み込む
+  const [mounted, setMounted] = useState(false)
 
   useEffect(() => {
+    setMounted(true)
     const saved = localStorage.getItem('theme')
     if (saved === 'dark') {
       document.documentElement.classList.add('dark')
@@ -20,25 +23,35 @@ export default function Header({ title }: HeaderProps) {
   const toggleTheme = () => {
     const next = !dark
     setDark(next)
-    if (next) {
-      document.documentElement.classList.add('dark')
-      localStorage.setItem('theme', 'dark')
-    } else {
-      document.documentElement.classList.remove('dark')
-      localStorage.setItem('theme', 'light')
-    }
+    document.documentElement.classList.toggle('dark', next)
+    localStorage.setItem('theme', next ? 'dark' : 'light')
   }
 
   return (
-    <header className="sticky top-0 z-30 flex items-center justify-between px-6 py-4 bg-white/80 dark:bg-dream-surface/80 backdrop-blur-md border-b border-pastel-blue/20 dark:border-dream-border">
-      <h1 className="text-xl font-black text-gray-800 dark:text-white">{title || 'Sector-Tail'}</h1>
-      <div className="flex items-center gap-2">
-        <button
-          onClick={toggleTheme}
-          className="p-2.5 rounded-xl hover:bg-pastel-blue/20 dark:hover:bg-dream-surface transition-colors"
-        >
-          {dark ? <Sun size={18} className="text-dream-neon-yellow" /> : <Moon size={18} className="text-gray-500" />}
-        </button>
+    <header className="sticky top-0 z-30 flex items-center justify-between px-4 lg:px-6 py-3 lg:py-4 bg-white/80 dark:bg-dream-surface/80 backdrop-blur-md border-b border-pastel-blue/20 dark:border-dream-border min-h-[56px]">
+      {/*
+        ④修正: モバイル時はハンバーガーボタン(fixed top-4 left-4, 約 56px) 分だけ
+        タイトルに左マージンを付与して重なりを防ぐ。
+        デスクトップ (lg以上) はサイドバーが固定表示されるのでマージン不要。
+      */}
+      <h1 className="text-lg lg:text-xl font-black text-gray-800 dark:text-white ml-12 lg:ml-0 truncate">
+        {title || 'Sector-Tail'}
+      </h1>
+
+      <div className="flex items-center gap-2 flex-shrink-0">
+        {/* ④修正: マウント前はボタンを非表示にしてハイドレーション差分を排除 */}
+        {mounted && (
+          <button
+            onClick={toggleTheme}
+            className="p-2.5 rounded-xl hover:bg-pastel-blue/20 dark:hover:bg-dream-surface transition-colors"
+            aria-label={dark ? 'ライトモードに切り替え' : 'ダークモードに切り替え'}
+          >
+            {dark
+              ? <Sun size={18} className="text-yellow-400" />
+              : <Moon size={18} className="text-gray-500" />
+            }
+          </button>
+        )}
       </div>
     </header>
   )

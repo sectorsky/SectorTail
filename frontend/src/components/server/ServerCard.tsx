@@ -1,270 +1,177 @@
+// src/components/server/ServerCard.tsx - Enhanced with icons and delete
 'use client'
-import { useState } from 'react'
+import Link from 'next/link'
 import { motion } from 'framer-motion'
 import { MinecraftServer } from '@/types'
+import { Play, Square, RotateCcw, Trash2, Settings, Terminal } from 'lucide-react'
 import { serverApi } from '@/lib/api'
-import {
-  Play, Square, RotateCcw, Settings, Terminal,
-  FolderOpen, Archive, Download, CheckCircle, Trash2, AlertTriangle,
-} from 'lucide-react'
-import Link from 'next/link'
 import toast from 'react-hot-toast'
-import { cn, STATUS_COLORS, STATUS_LABELS, SERVER_TYPE_LABELS, SERVER_TYPE_COLORS } from '@/lib/utils'
+import Image from 'next/image'
 
-interface ServerCardProps {
+interface Props {
   server: MinecraftServer
   onRefresh: () => void
-  onDelete?: () => void   // 機能①: 削除トリガー
 }
 
-const SERVER_EMOJI: Record<string, string> = {
-  vanilla: '🌿', paper: '📄', spigot: '🔧',
-  forge: '⚙️', fabric: '🧵', bedrock: '🪨',
+const STATUS_LABELS: Record<string, { label: string; color: string }> = {
+  running:  { label: '稼働中',   color: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' },
+  stopped:  { label: '停止中',   color: 'bg-gray-100 text-gray-500 dark:bg-dream-surface dark:text-gray-400' },
+  starting: { label: '起動中',   color: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400' },
+  stopping: { label: '停止処理中', color: 'bg-orange-100 text-orange-600 dark:bg-orange-900/30 dark:text-orange-400' },
+  crashed:  { label: 'クラッシュ', color: 'bg-red-100 text-red-600 dark:bg-red-900/30 dark:text-red-400' },
+  lost:     { label: 'ロスト',   color: 'bg-purple-100 text-purple-600 dark:bg-purple-900/30 dark:text-purple-400' },
 }
 
-export default function ServerCard({ server, onRefresh, onDelete }: ServerCardProps) {
-  const isRunning  = server.status === 'running'
-  const isGhost    = (server as any).ghost === true || server.status === 'lost'
-  const isProcessing = ['starting', 'stopping'].includes(server.status)
-  const [downloading, setDownloading]   = useState(false)
-  const [acceptingEula, setAcceptingEula] = useState(false)
+const TYPE_ICONS: Record<string, string> = {
+  vanilla: '/images/icon-vanilla.svg',
+  paper:   '/images/icon-paper.svg',
+  spigot:  '/images/icon-paper.svg',
+  forge:   '/images/icon-forge.svg',
+  fabric:  '/images/icon-fabric.svg',
+  bedrock: '/images/icon-bedrock.svg',
+}
 
-  const action = async (fn: () => Promise<any>, msg: string) => {
+export default function ServerCard({ server, onRefresh }: Props) {
+  const statusInfo = STATUS_LABELS[server.status] || STATUS_LABELS.stopped
+  const iconSrc = TYPE_ICONS[server.server_type] || '/images/icon-grass.svg'
+
+  const start = async (e: React.MouseEvent) => {
+    e.preventDefault()
     try {
-      await fn()
-      toast.success(msg)
-      setTimeout(onRefresh, 1000)
-    } catch (e: any) {
-      toast.error(e.response?.data?.detail || 'エラーが発生しました')
+      await serverApi.start(server.id)
+      toast.success('起動リクエストを送信しました')
+      setTimeout(onRefresh, 1500)
+    } catch (err: any) {
+      toast.error(err?.response?.data?.detail || '起動に失敗しました')
     }
   }
 
-  const handleDownloadJar = async () => {
-    setDownloading(true)
+  const stop = async (e: React.MouseEvent) => {
+    e.preventDefault()
     try {
-      await serverApi.downloadJar(server.id)
-      toast.success('ダウンロードを開始しました。完了後に起動できます。')
-      setTimeout(onRefresh, 3000)
-    } catch (e: any) {
-      toast.error(e.response?.data?.detail || 'ダウンロードに失敗しました')
-    } finally {
-      setDownloading(false)
+      await serverApi.stop(server.id)
+      toast.success('停止リクエストを送信しました')
+      setTimeout(onRefresh, 1500)
+    } catch (err: any) {
+      toast.error(err?.response?.data?.detail || '停止に失敗しました')
     }
   }
 
-  const handleAcceptEula = async () => {
-    setAcceptingEula(true)
+  const restart = async (e: React.MouseEvent) => {
+    e.preventDefault()
+    if (!confirm('再起動しますか？')) return
     try {
-      await serverApi.acceptEula(server.id)
-      toast.success('EULAに同意しました！')
-      onRefresh()
-    } catch (e: any) {
-      toast.error(e.response?.data?.detail || 'エラーが発生しました')
-    } finally {
-      setAcceptingEula(false)
+      await serverApi.restart(server.id)
+      toast.success('再起動リクエストを送信しました')
+      setTimeout(onRefresh, 1500)
+    } catch (err: any) {
+      toast.error(err?.response?.data?.detail || '再起動に失敗しました')
     }
-  }
-
-  const canStart = !isGhost && server.eula_accepted && !isProcessing && (server as any).jar_ready
-
-  // 機能②: ゴーストサーバーは特別なカード表示
-  if (isGhost) {
-    return (
-      <motion.div
-        layout
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="card-puffy p-5 flex flex-col gap-4 border-2 border-orange-200 dark:border-orange-800/40 bg-orange-50/50 dark:bg-orange-900/10"
-      >
-        <div className="flex items-start justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 bg-orange-100 dark:bg-orange-900/30 rounded-2xl flex items-center justify-center text-2xl">
-              👻
-            </div>
-            <div>
-              <h3 className="font-black text-gray-700 dark:text-white text-lg leading-tight">
-                {server.display_name || server.name}
-              </h3>
-              <div className="flex items-center gap-2 mt-1">
-                <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-orange-100 text-orange-600">
-                  ゴーストサーバー
-                </span>
-              </div>
-            </div>
-          </div>
-          {onDelete && (
-            <button
-              onClick={onDelete}
-              className="p-2 rounded-xl hover:bg-red-100 dark:hover:bg-red-900/20 text-red-400 transition-colors"
-              title="削除"
-            >
-              <Trash2 size={16} />
-            </button>
-          )}
-        </div>
-        <div className="flex items-start gap-2 bg-orange-100 dark:bg-orange-900/20 rounded-xl px-3 py-2.5">
-          <AlertTriangle size={15} className="text-orange-500 flex-shrink-0 mt-0.5" />
-          <p className="text-xs text-orange-600 dark:text-orange-400 font-semibold">
-            サーバーディレクトリが見つかりません。ファイルが外部から削除された可能性があります。
-            DBのレコードのみ残っています。
-          </p>
-        </div>
-        {onDelete && (
-          <button
-            onClick={onDelete}
-            className="w-full py-2.5 rounded-2xl border-2 border-red-200 dark:border-red-800 text-red-400 font-bold text-sm hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors flex items-center justify-center gap-2"
-          >
-            <Trash2 size={14} /> DBから削除する
-          </button>
-        )}
-      </motion.div>
-    )
   }
 
   return (
     <motion.div
-      layout
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
-      whileHover={{ y: -2 }}
-      className="card-puffy p-5 flex flex-col gap-4"
+      className="card-puffy p-5 hover:shadow-puffy-dark transition-shadow"
     >
-      {/* Header */}
-      <div className="flex items-start justify-between">
-        <div className="flex items-center gap-3">
-          <div className="w-12 h-12 bg-gradient-to-br from-pastel-blue to-pastel-pink rounded-2xl flex items-center justify-center text-2xl shadow-btn">
-            {SERVER_EMOJI[server.server_type] || '🌿'}
+      <Link href={`/servers/${server.id}`} className="block">
+        <div className="flex items-start gap-4">
+          {/* アイコン */}
+          <div className="w-14 h-14 rounded-2xl overflow-hidden bg-pastel-blue/20 flex items-center justify-center flex-shrink-0 shadow-btn">
+            <img
+              src={iconSrc}
+              alt={server.server_type}
+              width={56}
+              height={56}
+              className="w-full h-full object-cover"
+              onError={(e) => { (e.target as HTMLImageElement).style.display='none' }}
+            />
           </div>
-          <div>
-            <h3 className="font-black text-gray-800 dark:text-white text-lg leading-tight">
-              {server.display_name || server.name}
-            </h3>
-            <div className="flex items-center gap-2 mt-1">
-              <span className={cn('text-xs font-bold px-2 py-0.5 rounded-full', SERVER_TYPE_COLORS[server.server_type])}>
-                {SERVER_TYPE_LABELS[server.server_type]}
+
+          <div className="flex-1 min-w-0">
+            <div className="flex items-start justify-between gap-2 flex-wrap">
+              <div>
+                <h3 className="font-black text-gray-800 dark:text-white text-lg leading-none truncate">
+                  {server.display_name || server.name}
+                </h3>
+                <p className="text-xs text-gray-400 mt-0.5 font-mono">
+                  {server.server_type} {server.mc_version && `· ${server.mc_version}`} · :{server.port}
+                </p>
+              </div>
+              <span className={`text-xs font-bold px-3 py-1 rounded-full flex items-center gap-1.5 flex-shrink-0 ${statusInfo.color}`}>
+                <span className={`w-1.5 h-1.5 rounded-full ${server.status === 'running' ? 'bg-green-500 animate-pulse' : server.status === 'crashed' ? 'bg-red-500 animate-pulse' : 'bg-current'}`} />
+                {statusInfo.label}
               </span>
-              <span className="text-xs text-gray-400">{server.mc_version}</span>
             </div>
+
+            {/* ステータスバー */}
+            {server.status === 'running' && (
+              <div className="mt-2 flex items-center gap-3 text-xs text-gray-500">
+                <span>📍 ポート {server.port}</span>
+                <span>💾 {server.max_memory}</span>
+              </div>
+            )}
+
+            {/* Ghost / EULA 警告 */}
+            {server.status === 'lost' && (
+              <p className="mt-1 text-xs text-purple-500 font-semibold">⚠️ ディレクトリが見つかりません</p>
+            )}
+            {!server.eula_accepted && server.status !== 'lost' && (
+              <p className="mt-1 text-xs text-orange-500 font-semibold">⚠️ EULA未同意</p>
+            )}
+            {!server.jar_ready && server.status === 'stopped' && server.status !== 'lost' && (
+              <p className="mt-1 text-xs text-yellow-600 font-semibold">⏳ JAR ダウンロード中...</p>
+            )}
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          <span className={cn('status-dot', server.status)} />
-          <span className={cn('text-sm font-bold', STATUS_COLORS[server.status] ?? 'text-gray-400')}>
-            {STATUS_LABELS[server.status] ?? server.status}
-          </span>
-          {/* 機能①: 削除ボタン */}
-          {onDelete && (
-            <button
-              onClick={onDelete}
-              className="p-1.5 rounded-xl hover:bg-red-100 dark:hover:bg-red-900/20 text-red-300 hover:text-red-500 transition-colors"
-              title="サーバーを削除"
-            >
-              <Trash2 size={14} />
-            </button>
-          )}
-        </div>
-      </div>
+      </Link>
 
-      {/* Info row */}
-      <div className="grid grid-cols-3 gap-3">
-        {[
-          { label: 'ポート', value: `:${server.port}` },
-          { label: 'メモリ', value: server.max_memory },
-          { label: 'Java', value: server.server_type === 'bedrock' ? 'Bedrock' : `JDK${server.java_version}` },
-        ].map(({ label, value }) => (
-          <div key={label} className="bg-pastel-blue/10 dark:bg-dream-surface rounded-xl px-3 py-2 text-center">
-            <p className="text-xs text-gray-400">{label}</p>
-            <p className="text-sm font-bold text-gray-700 dark:text-white">{value}</p>
-          </div>
-        ))}
-      </div>
-
-      {/* JAR未ダウンロードバナー */}
-      {!(server as any).jar_ready && !isRunning && (
-        <div className="flex items-center gap-2 bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-700 rounded-xl px-3 py-2">
-          <span className="text-yellow-600 text-xs font-bold flex-1">
-            📦 実行ファイルが未ダウンロードです
-          </span>
-          <motion.button
-            whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}
-            disabled={downloading}
-            onClick={handleDownloadJar}
-            className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-yellow-400 text-white font-bold text-xs shadow-btn disabled:opacity-50"
+      {/* アクションボタン */}
+      <div className="flex items-center gap-2 mt-4 flex-wrap">
+        {server.status === 'stopped' || server.status === 'crashed' ? (
+          <button
+            onClick={start}
+            disabled={!server.jar_ready || !server.eula_accepted || server.status === 'lost'}
+            className="flex items-center gap-1.5 px-4 py-2 btn-puffy btn-puffy-green text-gray-700 font-bold text-sm rounded-2xl disabled:opacity-50"
           >
-            <Download size={12} />
-            {downloading ? 'DL中...' : 'ダウンロード'}
-          </motion.button>
-        </div>
-      )}
-
-      {/* EULA未同意バナー（Bedrockはスキップ） */}
-      {!server.eula_accepted && !isRunning && server.server_type !== 'bedrock' && (
-        <div className="flex items-center gap-2 bg-pink-50 dark:bg-pink-900/20 border border-pink-200 dark:border-pink-700 rounded-xl px-3 py-2">
-          <span className="text-pink-600 text-xs font-bold flex-1">
-            📜 起動前にEULAへの同意が必要です
-          </span>
-          <motion.button
-            whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}
-            disabled={acceptingEula}
-            onClick={handleAcceptEula}
-            className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-pink-400 text-white font-bold text-xs shadow-btn disabled:opacity-50"
-          >
-            <CheckCircle size={12} />
-            {acceptingEula ? '処理中...' : '同意する'}
-          </motion.button>
-        </div>
-      )}
-
-      {/* 操作ボタン */}
-      <div className="flex items-center gap-2 flex-wrap">
-        {!isRunning ? (
-          <motion.button
-            whileHover={{ scale: canStart ? 1.05 : 1 }}
-            whileTap={{ scale: canStart ? 0.95 : 1 }}
-            disabled={!canStart}
-            onClick={() => action(() => serverApi.start(server.id), '起動しました！')}
-            className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-2xl bg-green-400 text-white font-bold shadow-btn text-sm disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            <Play size={14} fill="currentColor" /> 起動
-          </motion.button>
-        ) : (
+            <Play size={14} /> 起動
+          </button>
+        ) : server.status === 'running' ? (
           <>
-            <motion.button
-              whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}
-              onClick={() => action(() => serverApi.stop(server.id), '停止しました')}
-              className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-2xl bg-red-400 text-white font-bold shadow-btn text-sm"
+            <button
+              onClick={stop}
+              className="flex items-center gap-1.5 px-4 py-2 btn-puffy btn-puffy-pink text-gray-700 font-bold text-sm rounded-2xl"
             >
-              <Square size={14} fill="currentColor" /> 停止
-            </motion.button>
-            <motion.button
-              whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}
-              onClick={() => action(() => serverApi.restart(server.id), '再起動しました')}
-              className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-2xl bg-yellow-400 text-white font-bold shadow-btn text-sm"
+              <Square size={14} /> 停止
+            </button>
+            <button
+              onClick={restart}
+              className="flex items-center gap-1.5 px-4 py-2 btn-puffy text-gray-700 font-bold text-sm rounded-2xl"
             >
               <RotateCcw size={14} /> 再起動
-            </motion.button>
+            </button>
           </>
+        ) : (
+          <span className="text-xs text-gray-400 font-semibold px-2 animate-pulse">処理中...</span>
         )}
-      </div>
 
-      {/* 詳細リンク */}
-      <div className="grid grid-cols-4 gap-2">
-        {[
-          { href: `/servers/${server.id}/console`, icon: Terminal,   label: 'コンソール' },
-          { href: `/servers/${server.id}/files`,   icon: FolderOpen, label: 'ファイル' },
-          { href: `/servers/${server.id}/backup`,  icon: Archive,    label: 'バックアップ' },
-          { href: `/servers/${server.id}/settings`,icon: Settings,   label: '設定' },
-        ].map(({ href, icon: Icon, label }) => (
-          <Link key={href} href={href}>
-            <motion.div
-              whileHover={{ scale: 1.05 }}
-              className="flex flex-col items-center gap-1 p-2 rounded-xl hover:bg-pastel-blue/20 dark:hover:bg-dream-surface transition-colors cursor-pointer"
-            >
-              <Icon size={16} className="text-gray-500 dark:text-gray-400" />
-              <span className="text-xs text-gray-500 dark:text-gray-400 font-semibold">{label}</span>
-            </motion.div>
+        <div className="ml-auto flex gap-1">
+          <Link
+            href={`/servers/${server.id}/console`}
+            className="p-2 rounded-xl hover:bg-pastel-blue/20 transition-colors"
+            title="コンソール"
+          >
+            <Terminal size={16} className="text-gray-500" />
           </Link>
-        ))}
+          <Link
+            href={`/servers/${server.id}/settings`}
+            className="p-2 rounded-xl hover:bg-pastel-blue/20 transition-colors"
+            title="設定"
+          >
+            <Settings size={16} className="text-gray-500" />
+          </Link>
+        </div>
       </div>
     </motion.div>
   )
