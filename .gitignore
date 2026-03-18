@@ -43,6 +43,7 @@ usercache.json
 world/
 world_nether/
 world_the_end/
+/backend/servers/
 
 # Logs
 logs/
@@ -78,6 +79,8 @@ Thumbs.db
 .env.development.local
 .env.test.local
 .env.production.local
+package-lock.json
+frontend/next-env.d.ts
 
 # SSL Certificates
 *.pem
