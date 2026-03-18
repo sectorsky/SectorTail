@@ -6,11 +6,13 @@ import React, {
 import Cookies from 'js-cookie'
 import { authApi } from '@/lib/api'
 
-interface AuthUser {
+export interface AuthUser {
   id: string
   username: string
   display_name: string
   role: string
+  /** DB に保存されたユーザーの言語設定。空文字はブラウザ言語自動検知を意味する */
+  language_preference: string
 }
 
 interface AuthContextType {
@@ -19,21 +21,26 @@ interface AuthContextType {
   login: (username: string, password: string) => Promise<void>
   logout: () => void
   isLoading: boolean
+  /** ログイン後に /auth/me を再取得して user を更新する（言語設定変更後に使用） */
+  refreshUser: () => Promise<void>
 }
 
 const AuthContext = createContext<AuthContextType | null>(null)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser]       = useState<AuthUser | null>(null)
-  const [token, setToken]     = useState<string | null>(null)
-  // ⑤修正: 初期値を true にすることでサーバー側レンダリング時に
-  //         「未確認」状態を維持し、クライアント hydration 後に正しく評価する
+  const [user,      setUser]      = useState<AuthUser | null>(null)
+  const [token,     setToken]     = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(true)
-  // ⑤修正: マウント済みフラグで SSR → クライアント の二重実行を防ぐ
   const mounted = useRef(false)
 
+  const refreshUser = async () => {
+    try {
+      const res = await authApi.me()
+      setUser(res.data as AuthUser)
+    } catch {}
+  }
+
   useEffect(() => {
-    // 既にマウント済みなら二重実行しない
     if (mounted.current) return
     mounted.current = true
 
@@ -41,9 +48,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (t) {
       setToken(t)
       authApi.me()
-        .then(res => { setUser(res.data) })
+        .then(res => { setUser(res.data as AuthUser) })
         .catch(() => {
-          // トークン無効 → クリア
           Cookies.remove('token')
           setToken(null)
           setUser(null)
@@ -57,26 +63,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = async (username: string, password: string) => {
     const res = await authApi.login(username, password)
     const { access_token } = res.data
-    // ⑤修正: sameSite='lax' で IP アクセス時のクッキー送信を保証
-    Cookies.set('token', access_token, {
-      expires: 1,
-      sameSite: 'lax',
-    })
+    Cookies.set('token', access_token, { expires: 1, sameSite: 'lax' })
     setToken(access_token)
     const meRes = await authApi.me()
-    setUser(meRes.data)
+    setUser(meRes.data as AuthUser)
   }
 
   const logout = () => {
     Cookies.remove('token')
     setToken(null)
     setUser(null)
-    // ⑤修正: router.push ではなく location.replace でリダイレクトループを防ぐ
     window.location.replace('/')
   }
 
   return (
-    <AuthContext.Provider value={{ user, token, login, logout, isLoading }}>
+    <AuthContext.Provider value={{ user, token, login, logout, isLoading, refreshUser }}>
       {children}
     </AuthContext.Provider>
   )

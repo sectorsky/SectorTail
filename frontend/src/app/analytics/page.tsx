@@ -7,15 +7,20 @@ import {
   ResponsiveContainer, AreaChart, Area
 } from 'recharts'
 import { formatInTimeZone } from 'date-fns-tz'
+import { useI18n } from '@/contexts/I18nContext'
+import { useAppSettings } from '@/contexts/SettingsContext'
 
-// 障害④修正: タイムゾーンをAsia/Tokyoに統一
-const TZ = 'Asia/Tokyo'
-
-function toJstLabel(isoStr: string, showDate: boolean): string {
-  return formatInTimeZone(new Date(isoStr), TZ, showDate ? 'MM/dd HH:mm' : 'HH:mm')
+function toTzLabel(isoStr: string, tz: string, showDate: boolean): string {
+  try {
+    return formatInTimeZone(new Date(isoStr), tz, showDate ? 'MM/dd HH:mm' : 'HH:mm')
+  } catch {
+    return isoStr
+  }
 }
 
 export default function AnalyticsPage() {
+  const { t } = useI18n()
+  const { timezone } = useAppSettings()
   const [servers, setServers] = useState<any[]>([])
   const [selectedServer, setSelectedServer] = useState<string>('')
   const [metrics, setMetrics] = useState<any[]>([])
@@ -33,14 +38,21 @@ export default function AnalyticsPage() {
     metricsApi.get(selectedServer, hours).then(res => {
       setMetrics(res.data.metrics.map((m: any) => ({
         ...m,
-        // 障害④修正: UTCタイムスタンプをJSTに変換してラベル化
-        time: toJstLabel(m.timestamp, hours > 24),
+        // タイムゾーン設定に従いラベル化
+        time: toTzLabel(m.timestamp, timezone, hours > 24),
       })))
     }).catch(() => {})
-  }, [selectedServer, hours])
+  }, [selectedServer, hours, timezone])
+
+  const PERIODS = [
+    { label: t('analytics.period_1h'),  value: 1   },
+    { label: t('analytics.period_24h'), value: 24  },
+    { label: t('analytics.period_7d'),  value: 168 },
+    { label: t('analytics.period_30d'), value: 720 },
+  ]
 
   return (
-    <AppLayout title="アナリティクス">
+    <AppLayout title={t('analytics.title')}>
       <div className="space-y-6">
         {/* フィルタ行 */}
         <div className="flex items-center gap-4 flex-wrap">
@@ -52,12 +64,7 @@ export default function AnalyticsPage() {
             {servers.map(s => <option key={s.id} value={s.id}>{s.display_name || s.name}</option>)}
           </select>
           <div className="flex gap-2">
-            {[
-              { label: '1時間', value: 1 },
-              { label: '24時間', value: 24 },
-              { label: '7日間', value: 168 },
-              { label: '30日間', value: 720 },
-            ].map(({ label, value }) => (
+            {PERIODS.map(({ label, value }) => (
               <button
                 key={value}
                 onClick={() => setHours(value)}
@@ -71,18 +78,17 @@ export default function AnalyticsPage() {
               </button>
             ))}
           </div>
-          {/* 障害④修正: JSTであることを明示 */}
-          <span className="text-xs text-gray-400 font-semibold">📍 表示: JST (日本時間)</span>
+          <span className="text-xs text-gray-400 font-semibold">📍 {timezone}</span>
         </div>
 
         {/* CPU */}
         <div className="card-puffy p-6">
-          <h2 className="font-black text-gray-800 dark:text-white mb-4">🖥️ CPU使用率</h2>
+          <h2 className="font-black text-gray-800 dark:text-white mb-4">{t('analytics.cpu')}</h2>
           <ResponsiveContainer width="100%" height={250}>
             <AreaChart data={metrics}>
               <defs>
                 <linearGradient id="cpuGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#BDE0FE" stopOpacity={0.6} />
+                  <stop offset="5%"  stopColor="#BDE0FE" stopOpacity={0.6} />
                   <stop offset="95%" stopColor="#BDE0FE" stopOpacity={0} />
                 </linearGradient>
               </defs>
@@ -97,19 +103,19 @@ export default function AnalyticsPage() {
 
         {/* メモリ */}
         <div className="card-puffy p-6">
-          <h2 className="font-black text-gray-800 dark:text-white mb-4">💾 メモリ使用量</h2>
+          <h2 className="font-black text-gray-800 dark:text-white mb-4">{t('analytics.memory')}</h2>
           <ResponsiveContainer width="100%" height={250}>
             <AreaChart data={metrics}>
               <defs>
                 <linearGradient id="memGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#FFC8DD" stopOpacity={0.6} />
+                  <stop offset="5%"  stopColor="#FFC8DD" stopOpacity={0.6} />
                   <stop offset="95%" stopColor="#FFC8DD" stopOpacity={0} />
                 </linearGradient>
               </defs>
               <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
               <XAxis dataKey="time" tick={{ fontSize: 11 }} />
               <YAxis tick={{ fontSize: 11 }} />
-              <Tooltip contentStyle={{ borderRadius: '12px' }} formatter={(v: any) => [`${Number(v).toFixed(0)}MB`, 'メモリ']} />
+              <Tooltip contentStyle={{ borderRadius: '12px' }} formatter={(v: any) => [`${Number(v).toFixed(0)}MB`, t('analytics.memory')]} />
               <Area type="monotone" dataKey="memory_mb" stroke="#FFC8DD" fill="url(#memGrad)" strokeWidth={2} />
             </AreaChart>
           </ResponsiveContainer>
@@ -117,12 +123,12 @@ export default function AnalyticsPage() {
 
         {/* プレイヤー */}
         <div className="card-puffy p-6">
-          <h2 className="font-black text-gray-800 dark:text-white mb-4">👥 プレイヤー数</h2>
+          <h2 className="font-black text-gray-800 dark:text-white mb-4">{t('analytics.players')}</h2>
           <ResponsiveContainer width="100%" height={200}>
             <AreaChart data={metrics}>
               <defs>
                 <linearGradient id="playerGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#CDB4DB" stopOpacity={0.6} />
+                  <stop offset="5%"  stopColor="#CDB4DB" stopOpacity={0.6} />
                   <stop offset="95%" stopColor="#CDB4DB" stopOpacity={0} />
                 </linearGradient>
               </defs>
@@ -130,7 +136,7 @@ export default function AnalyticsPage() {
               <XAxis dataKey="time" tick={{ fontSize: 11 }} />
               <YAxis tick={{ fontSize: 11 }} allowDecimals={false} />
               <Tooltip contentStyle={{ borderRadius: '12px' }} />
-              <Area type="monotone" dataKey="player_count" name="プレイヤー数" stroke="#CDB4DB" fill="url(#playerGrad)" strokeWidth={2} />
+              <Area type="monotone" dataKey="player_count" name={t('analytics.players')} stroke="#CDB4DB" fill="url(#playerGrad)" strokeWidth={2} />
             </AreaChart>
           </ResponsiveContainer>
         </div>

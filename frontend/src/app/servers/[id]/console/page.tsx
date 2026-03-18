@@ -5,6 +5,7 @@ import AppLayout from '@/components/layout/AppLayout'
 import BackButton from '@/components/BackButton'
 import Cookies from 'js-cookie'
 import { Send, Terminal, Trash2, Download } from 'lucide-react'
+import { useI18n } from '@/contexts/I18nContext'
 
 function getWsBase(): string {
   if (typeof window === 'undefined') return 'ws://localhost:11443'
@@ -38,6 +39,7 @@ const RECONNECT_DELAY_MS = 3000
 export default function ConsolePage() {
   const params    = useParams()
   const serverId  = params.id as string
+  const { t } = useI18n()
   const [logs,        setLogs]        = useState<string[]>([])
   const [cmd,         setCmd]         = useState('')
   const [cmdHistory,  setCmdHistory]  = useState<string[]>([])
@@ -127,30 +129,29 @@ export default function ConsolePage() {
   }
 
   return (
-    <AppLayout title="コンソール">
+    <AppLayout title={t('console.title')}>
       <div className="space-y-4">
 
-        {/* ⑧ 戻るボタン */}
         <BackButton serverId={serverId} />
 
         {/* ヘッダー */}
         <div className="flex items-center justify-between flex-wrap gap-2">
           <div className="flex items-center gap-3">
             <Terminal size={20} className="text-gray-500" />
-            <h2 className="font-black text-gray-800 dark:text-white">サーバーコンソール</h2>
+            <h2 className="font-black text-gray-800 dark:text-white">{t('console.title')}</h2>
             <span className={`flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full ${connected ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' : 'bg-gray-100 text-gray-500 dark:bg-dream-surface dark:text-gray-400'}`}>
               <span className={`w-1.5 h-1.5 rounded-full ${connected ? 'bg-green-500 animate-pulse' : 'bg-gray-400'}`} />
-              {connected ? 'WebSocket接続中' : '再接続中...'}
+              {connected ? t('console.connected') : t('console.reconnecting')}
             </span>
           </div>
           <div className="flex gap-2">
             <button onClick={downloadLogs} disabled={logs.length === 0}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-gray-400 hover:bg-gray-100 dark:hover:bg-dream-surface transition-colors disabled:opacity-50">
-              <Download size={13} /> ログ保存
+              <Download size={13} /> {t('console.save_logs')}
             </button>
             <button onClick={() => setLogs([])}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-gray-400 hover:bg-gray-100 dark:hover:bg-dream-surface transition-colors">
-              <Trash2 size={13} /> クリア
+              <Trash2 size={13} /> {t('console.clear')}
             </button>
           </div>
         </div>
@@ -165,7 +166,9 @@ export default function ConsolePage() {
             }}
           >
             {logs.length === 0 ? (
-              <p className="text-gray-600">{connected ? 'サーバーログが表示されます...' : 'WebSocketに接続中...'}</p>
+              <p className="text-gray-600">
+                {connected ? t('console.no_logs_connected') : t('console.no_logs_connecting')}
+              </p>
             ) : (
               logs.map((line, i) => (
                 <div key={i} className={`leading-relaxed whitespace-pre-wrap break-all ${lineColor(line)}`}>{line}</div>
@@ -179,19 +182,19 @@ export default function ConsolePage() {
         <form onSubmit={sendCommand} className="flex gap-3">
           <input
             value={cmd} onChange={e => setCmd(e.target.value)} onKeyDown={handleKeyDown}
-            placeholder="コマンドを入力... (↑↓ で履歴) 例: say Hello!"
+            placeholder={t('console.placeholder')}
             disabled={!connected}
             className="flex-1 px-4 py-3 rounded-2xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white font-mono font-semibold focus:outline-none focus:border-pastel-blue bg-white disabled:opacity-60"
           />
           <button type="submit" disabled={!connected}
             className="px-6 py-3 btn-puffy text-gray-700 font-bold rounded-2xl flex items-center gap-2 disabled:opacity-50">
-            <Send size={16} /> 送信
+            <Send size={16} /> {t('common.send')}
           </button>
         </form>
 
         {cmdHistory.length > 0 && (
           <div className="flex flex-wrap gap-2">
-            <span className="text-xs text-gray-400 font-semibold">履歴:</span>
+            <span className="text-xs text-gray-400 font-semibold">{t('console.history')}</span>
             {cmdHistory.slice(0, 5).map((c, i) => (
               <button key={i} onClick={() => setCmd(c)}
                 className="text-xs px-3 py-1 rounded-full bg-pastel-blue/20 text-blue-600 dark:text-blue-300 hover:bg-pastel-blue/40 font-mono transition-colors">

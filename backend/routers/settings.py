@@ -1,5 +1,5 @@
 """
-Settings router - アプリ全体設定（タイムゾーン・Discord Webhook等）の取得・更新
+Settings router - アプリ全体設定（タイムゾーン・言語・Discord Webhook等）の取得・更新
 """
 import pytz
 from fastapi import APIRouter, Depends, HTTPException
@@ -13,11 +13,15 @@ router = APIRouter()
 
 _DEFAULTS = {
     "timezone": "Asia/Tokyo",
+    "language": "ja_JP",
     "discord_webhook_url": "",
     "backup_max_count": "10",
     "metrics_interval_seconds": "10",
     "auto_restart_on_crash": "true",
 }
+
+# 有効な言語コードパターン (ファイルが存在するもの)
+_VALID_LANG_RE = __import__("re").compile(r'^[a-zA-Z]{2,3}_[a-zA-Z]{2,3}$')
 
 
 async def _get_setting(db: AsyncSession, key: str) -> str:
@@ -62,13 +66,17 @@ async def update_settings(
     allowed = set(_DEFAULTS.keys())
     for key, value in body.items():
         if key not in allowed:
-            raise HTTPException(400, detail=f"不明な設定キー: {key}")
+            raise HTTPException(400, detail=f"Unknown setting key: {key}")
         # タイムゾーンの妥当性チェック
         if key == "timezone":
             if value not in pytz.all_timezones_set:
-                raise HTTPException(400, detail=f"無効なタイムゾーン: {value}")
+                raise HTTPException(400, detail=f"Invalid timezone: {value}")
+        # 言語コードの妥当性チェック
+        if key == "language":
+            if not _VALID_LANG_RE.match(str(value)):
+                raise HTTPException(400, detail=f"Invalid language code: {value}")
         await _set_setting(db, key, str(value))
-    return {"message": "設定を保存しました"}
+    return {"message": "Settings saved"}
 
 
 @router.get("/timezones")

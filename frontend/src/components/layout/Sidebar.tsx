@@ -10,38 +10,41 @@ import {
   FolderOpen,
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
+import { useI18n } from '@/contexts/I18nContext'
 
 interface NavItem {
   href: string
-  label: string
+  labelKey: string
   icon: React.ComponentType<{ size?: number; className?: string }>
   adminOnly?: boolean
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { href: '/dashboard',  label: 'ダッシュボード',  icon: LayoutDashboard },
-  { href: '/servers',    label: 'サーバー管理',    icon: Server },
-  { href: '/analytics',  label: '分析・メトリクス', icon: BarChart3 },
-  { href: '/mods',       label: 'Mod/Plugin',      icon: Package },
-  { href: '/files',      label: 'ファイル管理',    icon: FolderOpen },
-  { href: '/transfer',   label: 'ファイル転送',    icon: ArrowLeftRight },
+  { href: '/dashboard',  labelKey: 'nav.dashboard',  icon: LayoutDashboard },
+  { href: '/servers',    labelKey: 'nav.servers',     icon: Server },
+  { href: '/analytics',  labelKey: 'nav.analytics',   icon: BarChart3 },
+  { href: '/mods',       labelKey: 'nav.mods',        icon: Package },
+  { href: '/files',      labelKey: 'nav.files',       icon: FolderOpen },
+  { href: '/transfer',   labelKey: 'nav.transfer',    icon: ArrowLeftRight },
 ]
 
 const ADMIN_NAV: NavItem[] = [
-  { href: '/admin/users',     label: 'ユーザー管理', icon: Users,    adminOnly: true },
-  { href: '/admin/audit',     label: '監査ログ',     icon: FileText, adminOnly: true },
-  { href: '/admin/scheduler', label: 'スケジューラ', icon: Calendar, adminOnly: true },
-  { href: '/admin/settings',  label: '全体設定',     icon: Settings, adminOnly: true },
+  { href: '/admin/users',     labelKey: 'nav.users',     icon: Users,    adminOnly: true },
+  { href: '/admin/audit',     labelKey: 'nav.audit',     icon: FileText, adminOnly: true },
+  { href: '/admin/scheduler', labelKey: 'nav.scheduler', icon: Calendar, adminOnly: true },
+  { href: '/admin/settings',  labelKey: 'nav.settings',  icon: Settings, adminOnly: true },
 ]
 
 function NavLink({
   item,
   pathname,
   onClick,
+  label,
 }: {
   item: NavItem
   pathname: string
   onClick?: () => void
+  label: string
 }) {
   const active = pathname === item.href || pathname.startsWith(item.href + '/')
   return (
@@ -55,7 +58,7 @@ function NavLink({
       }`}
     >
       <item.icon size={18} className={active ? 'text-blue-700' : ''} />
-      {item.label}
+      {label}
     </Link>
   )
 }
@@ -63,6 +66,7 @@ function NavLink({
 export default function Sidebar() {
   const pathname = usePathname()
   const { user, logout } = useAuth()
+  const { t } = useI18n()
   const [open, setOpen] = useState(false)
   const sidebarRef = useRef<HTMLDivElement>(null)
   const [dark, setDark] = useState(false)
@@ -118,16 +122,28 @@ export default function Sidebar() {
       {/* ナビゲーション */}
       <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
         {NAV_ITEMS.map(item => (
-          <NavLink key={item.href} item={item} pathname={pathname} onClick={onClose} />
+          <NavLink
+            key={item.href}
+            item={item}
+            pathname={pathname}
+            onClick={onClose}
+            label={t(item.labelKey)}
+          />
         ))}
 
         {user?.role === 'admin' && (
           <>
             <div className="pt-4 pb-2 px-4">
-              <p className="text-xs font-black text-gray-400 uppercase tracking-wider">管理者</p>
+              <p className="text-xs font-black text-gray-400 uppercase tracking-wider">{t('nav.admin_section')}</p>
             </div>
             {ADMIN_NAV.map(item => (
-              <NavLink key={item.href} item={item} pathname={pathname} onClick={onClose} />
+              <NavLink
+                key={item.href}
+                item={item}
+                pathname={pathname}
+                onClick={onClose}
+                label={t(item.labelKey)}
+              />
             ))}
           </>
         )}
@@ -140,7 +156,7 @@ export default function Sidebar() {
           className="w-full flex items-center gap-3 px-4 py-2.5 rounded-2xl font-bold text-sm text-gray-600 dark:text-gray-300 hover:bg-pastel-blue/20 dark:hover:bg-dream-surface transition-all"
         >
           {dark ? <Sun size={18} className="text-yellow-400" /> : <Moon size={18} className="text-blue-400" />}
-          {dark ? 'ライトモード' : 'ダークモード'}
+          {dark ? t('nav.light_mode') : t('nav.dark_mode')}
         </button>
         <div className="flex items-center gap-3 px-4 py-2.5">
           <div className="w-8 h-8 rounded-full bg-gradient-to-br from-pastel-blue to-pastel-pink flex items-center justify-center text-sm font-black text-white flex-shrink-0">
@@ -155,7 +171,7 @@ export default function Sidebar() {
           <button
             onClick={logout}
             className="p-1.5 rounded-xl hover:bg-red-50 dark:hover:bg-red-900/30 text-gray-400 hover:text-red-400 transition-colors flex-shrink-0"
-            title="ログアウト"
+            title={t('nav.logout')}
           >
             <LogOut size={16} />
           </button>
@@ -166,11 +182,7 @@ export default function Sidebar() {
 
   return (
     <>
-      {/*
-        ① 修正: デスクトップ固定サイドバー
-        - flex レイアウト親の中で w-64 flex-shrink-0 で固定幅を確保
-        - h-screen sticky top-0 でスクロール時も固定
-      */}
+      {/* デスクトップ固定サイドバー */}
       <aside className="hidden lg:flex w-64 flex-shrink-0 bg-white/80 dark:bg-dream-surface/80 backdrop-blur-md border-r border-pastel-blue/20 dark:border-dream-border h-screen sticky top-0 flex-col">
         <SidebarContent />
       </aside>
@@ -180,7 +192,7 @@ export default function Sidebar() {
         <button
           onClick={() => setOpen(true)}
           className="p-2.5 rounded-2xl bg-white/90 dark:bg-dream-surface/90 shadow-puffy backdrop-blur-md"
-          aria-label="メニューを開く"
+          aria-label={t('nav.dashboard')}
         >
           <Menu size={22} className="text-gray-700 dark:text-white" />
         </button>

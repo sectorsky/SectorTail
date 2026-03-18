@@ -23,15 +23,17 @@ export function formatUptime(seconds: number): string {
 }
 
 /**
- * ③ JST 修正:
- * ISO 8601 文字列を Asia/Tokyo タイムゾーンで表示する。
- * バックエンドは UTC で返すため、フロント側で変換して一致させる。
+ * ISO 8601 文字列を指定タイムゾーンでフォーマットする。
+ * timezone を省略した場合は Asia/Tokyo をデフォルトにする。
+ *
+ * ※ コンポーネント内では SettingsContext の formatDateTZ() を優先使用してください。
+ *   このユーティリティは、Context が使えない箇所（型定義ファイル等）向けです。
  */
-export function formatDate(iso: string): string {
+export function formatDate(iso: string, timezone: string = 'Asia/Tokyo'): string {
   if (!iso) return ''
   try {
     return new Date(iso).toLocaleString('ja-JP', {
-      timeZone: 'Asia/Tokyo',
+      timeZone: timezone,
       year:   'numeric',
       month:  '2-digit',
       day:    '2-digit',
@@ -45,11 +47,11 @@ export function formatDate(iso: string): string {
 }
 
 /** 短縮形: MM/DD HH:mm のみ */
-export function formatDateShort(iso: string): string {
+export function formatDateShort(iso: string, timezone: string = 'Asia/Tokyo'): string {
   if (!iso) return ''
   try {
     return new Date(iso).toLocaleString('ja-JP', {
-      timeZone: 'Asia/Tokyo',
+      timeZone: timezone,
       month:  '2-digit',
       day:    '2-digit',
       hour:   '2-digit',
@@ -87,6 +89,12 @@ export const STATUS_COLORS: Record<string, string> = {
   lost:     'text-orange-400',
 }
 
+/**
+ * STATUS_LABELS は i18n 対応のため削除しています。
+ * コンポーネント側で useI18n() の t('server.status.{status}') を使用してください。
+ *
+ * 後方互換のために残す場合はフォールバック用の日本語値を保持します。
+ */
 export const STATUS_LABELS: Record<string, string> = {
   running:  '稼働中',
   stopped:  '停止中',

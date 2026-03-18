@@ -152,6 +152,9 @@ export const userApi = {
   create: (data: any) => api.post('/users/', data),
   update: (id: string, data: any) => api.patch(`/users/${id}`, data),
   delete: (id: string) => api.delete(`/users/${id}`),
+  /** ログイン中ユーザー自身の言語設定を DB に保存 */
+  updateMyLanguage: (language_preference: string) =>
+    api.patch('/users/me/language', { language_preference }),
 }
 
 // ── Audit Logs ────────────────────────────────────────
