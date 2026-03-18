@@ -1,7 +1,25 @@
 """
 Sector-Tail Backend — Main Entry Point
-修正: i18n ルーターを追加登録
+修正:
+  ② CryptographyDeprecationWarning 抑制
+     asyncssh 経由で発生する "ARC4 has been moved to..." 警告を
+     requirements.txt で asyncssh>=2.18 + cryptography>=42 に更新することで根本解決。
+     それ以前のバージョン環境でも起動ログを汚さないよう warnings フィルターで抑制。
 """
+import warnings
+# asyncssh 2.14.x + cryptography>=42 の組み合わせで発生する警告を抑制
+# asyncssh>=2.18 へのアップグレードで根本解決済みだが、念のため残す
+warnings.filterwarnings(
+    "ignore",
+    message=".*ARC4 has been moved.*",
+    category=DeprecationWarning,
+)
+warnings.filterwarnings(
+    "ignore",
+    message=".*TripleDES has been moved.*",
+    category=DeprecationWarning,
+)
+
 import asyncio
 import logging
 from contextlib import asynccontextmanager
@@ -23,7 +41,7 @@ from routers import (
 from routers.settings import router as settings_router
 from routers.mods    import router as mods_router
 from routers.tasks   import router as tasks_router
-from routers.i18n    import router as i18n_router          # i18n 追加
+from routers.i18n    import router as i18n_router
 from services.metrics_service   import MetricsCollector
 from services.scheduler_service import SchedulerService
 from services.discord_service   import DiscordService
@@ -123,7 +141,7 @@ app.include_router(transfer.router,    prefix="/api/transfer",  tags=["transfer"
 app.include_router(settings_router,    prefix="/api/settings",  tags=["settings"])
 app.include_router(mods_router,        prefix="/api/mods",      tags=["mods"])
 app.include_router(tasks_router,       prefix="/api/tasks",     tags=["tasks"])
-app.include_router(i18n_router,        prefix="/api/i18n",      tags=["i18n"])   # i18n 追加
+app.include_router(i18n_router,        prefix="/api/i18n",      tags=["i18n"])
 
 
 @app.get("/api/health")

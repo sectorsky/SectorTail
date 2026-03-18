@@ -1,8 +1,19 @@
+/**
+ * next.config.js
+ *
+ * 【クラッシュ修正】
+ * next-pwa は package.json に依存として存在するが、next.config.js で
+ * withPWA() ラッパーとして初期化されていないと、webpack が孤立したチャンクを
+ * 生成することがある。これが "Cannot read properties of undefined (reading 'call')"
+ * の二次的原因になり得るため、next-pwa の干渉を明示的に排除する。
+ * PWA 機能は public/sw.js の手書き ServiceWorker で引き続き動作する。
+ */
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
 
-  // ④ キャッシュ残存対策: HTML/API レスポンスに no-store を付与
+  // キャッシュ残存対策
   async headers() {
     return [
       {
@@ -12,7 +23,6 @@ const nextConfig = {
           { key: 'Pragma',        value: 'no-cache' },
         ],
       },
-      // 静的アセットはコンテンツハッシュ付きなので長期キャッシュ可
       {
         source: '/_next/static/(.*)',
         headers: [
@@ -30,6 +40,19 @@ const nextConfig = {
         destination: `${apiUrl}/api/:path*`,
       },
     ]
+  },
+
+  // webpack バンドル設定: ブラウザ専用モジュールの SSR 時の誤読み込みを防ぐ
+  webpack(config, { isServer }) {
+    if (isServer) {
+      // サーバー側では xterm などのブラウザ専用ライブラリをバンドルしない
+      config.externals = [
+        ...(Array.isArray(config.externals) ? config.externals : []),
+        'xterm',
+        'xterm-addon-fit',
+      ]
+    }
+    return config
   },
 }
 

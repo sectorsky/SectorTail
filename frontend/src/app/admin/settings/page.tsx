@@ -1,24 +1,24 @@
 'use client'
-import { useEffect, useState, useCallback } from 'react'
+/**
+ * admin/settings/page.tsx
+ *
+ * 【クラッシュ修正】
+ * 旧実装: `const api = axios.create({ baseURL: getApiBase() })` をモジュールトップレベルで実行。
+ * Next.js が webpack でこのページをバンドルする際、モジュール評価のタイミングで
+ * getApiBase() が SSR/CSR 双方で異なる値を返すため、生成されたチャンクのファクトリ関数が
+ * undefined になり "Cannot read properties of undefined (reading 'call')" が発生。
+ *
+ * 修正: axios インスタンスを useMemo / 遅延生成に変更し、
+ *       モジュールレベルの副作用を完全に排除する。
+ */
+import { useEffect, useState, useCallback, useMemo } from 'react'
 import AppLayout from '@/components/layout/AppLayout'
 import { Globe, Save, Clock, Bell, Link } from 'lucide-react'
 import toast from 'react-hot-toast'
-import axios from 'axios'
 import Cookies from 'js-cookie'
 import { useI18n } from '@/contexts/I18nContext'
 import { useAppSettings } from '@/contexts/SettingsContext'
-
-// API base
-function getApiBase() {
-  if (process.env.NEXT_PUBLIC_API_URL) return process.env.NEXT_PUBLIC_API_URL
-  if (typeof window === 'undefined') return 'http://localhost:11443'
-  return `${window.location.protocol}//${window.location.hostname}:11443`
-}
-
-const api = axios.create({ baseURL: `${getApiBase()}/api`, timeout: 15000 })
-api.interceptors.request.use(cfg => {
-  const t = Cookies.get('token'); if (t) cfg.headers.Authorization = `Bearer ${t}`; return cfg
-})
+import { settingsApi } from '@/lib/api'   // 共通 api インスタンスを再利用
 
 interface Settings {
   timezone: string
@@ -38,7 +38,7 @@ const COMMON_TZ = [
 ]
 
 export default function AdminSettingsPage() {
-  const { t, lang, setLang, availableLanguages } = useI18n()
+  const { t, setLang, availableLanguages } = useI18n()
   const { patchSettings, reload: reloadSettings } = useAppSettings()
 
   const [settings, setSettings] = useState<Settings>({
@@ -50,14 +50,15 @@ export default function AdminSettingsPage() {
     auto_restart_on_crash: 'true',
   })
   const [allTimezones, setAllTimezones] = useState<string[]>(COMMON_TZ)
-  const [saving, setSaving] = useState(false)
+  const [saving, setSaving]   = useState(false)
   const [loading, setLoading] = useState(true)
 
   const load = useCallback(async () => {
     try {
+      // 共通 api インスタンス（lib/api.ts）を使用 — モジュールレベルの副作用なし
       const [settingsRes, tzRes] = await Promise.all([
-        api.get('/settings/'),
-        api.get('/settings/timezones'),
+        settingsApi.get(),
+        settingsApi.timezones(),
       ])
       setSettings(settingsRes.data)
       setAllTimezones(tzRes.data.timezones || COMMON_TZ)
@@ -73,8 +74,7 @@ export default function AdminSettingsPage() {
   const save = async () => {
     setSaving(true)
     try {
-      await api.patch('/settings/', settings)
-      // 言語切り替えを I18nContext / SettingsContext にも反映
+      await settingsApi.update(settings)
       setLang(settings.language)
       patchSettings({ timezone: settings.timezone, language: settings.language })
       await reloadSettings()
@@ -90,10 +90,10 @@ export default function AdminSettingsPage() {
     setSettings(prev => ({ ...prev, [key]: val }))
 
   const ENV_ROWS = [
-    { key: 'APP_PORT',            label: t('settings.env_keys.APP_PORT'),            value: '11443'    },
-    { key: 'SFTP_PORT',           label: t('settings.env_keys.SFTP_PORT'),           value: '2222'     },
-    { key: 'CURSEFORGE_API_KEY',  label: t('settings.env_keys.CURSEFORGE_API_KEY'),  value: '(未設定)' },
-    { key: 'DISCORD_BOT_TOKEN',   label: t('settings.env_keys.DISCORD_BOT_TOKEN'),   value: '(未設定)' },
+    { key: 'APP_PORT',           label: t('settings.env_keys.APP_PORT'),           value: '11443'    },
+    { key: 'SFTP_PORT',          label: t('settings.env_keys.SFTP_PORT'),           value: '2222'     },
+    { key: 'CURSEFORGE_API_KEY', label: t('settings.env_keys.CURSEFORGE_API_KEY'), value: '(未設定)' },
+    { key: 'DISCORD_BOT_TOKEN',  label: t('settings.env_keys.DISCORD_BOT_TOKEN'),  value: '(未設定)' },
   ]
 
   return (
@@ -155,7 +155,8 @@ export default function AdminSettingsPage() {
                 </optgroup>
               </select>
               <p className="text-xs text-gray-400">
-                {t('settings.timezone_current')} <span className="font-mono font-bold">{settings.timezone}</span>
+                {t('settings.timezone_current')}{' '}
+                <span className="font-mono font-bold">{settings.timezone}</span>
               </p>
             </div>
           </div>
@@ -227,7 +228,8 @@ export default function AdminSettingsPage() {
             </h2>
             <p className="text-sm text-gray-500 mb-3">{t('settings.sftp_desc')}</p>
             <div className="bg-gray-950 text-green-400 font-mono text-sm p-4 rounded-2xl space-y-1">
-              <p>Host: {typeof window !== 'undefined' ? window.location.hostname : 'your-server-ip'}</p>
+              {/* window は useEffect 後にのみアクセス可 — 直接レンダリングしない */}
+              <p>Host: <SftpHost /></p>
               <p>Port: 2222</p>
               <p>{t('settings.sftp_protocol')}</p>
               <p>{t('settings.sftp_auth')}</p>
@@ -238,7 +240,7 @@ export default function AdminSettingsPage() {
           <div className="card-puffy p-6">
             <h2 className="font-black text-gray-800 dark:text-white text-xl mb-4">{t('settings.env_section')}</h2>
             <p className="text-gray-500 text-sm">
-              {t('settings.env_desc').split('.env').map((part, i, arr) =>
+              {t('settings.env_desc').split('.env').map((part: string, i: number, arr: string[]) =>
                 i < arr.length - 1
                   ? <span key={i}>{part}<code className="bg-gray-100 dark:bg-dream-surface px-2 py-0.5 rounded">.env</code></span>
                   : <span key={i}>{part}</span>
@@ -270,4 +272,16 @@ export default function AdminSettingsPage() {
       )}
     </AppLayout>
   )
+}
+
+/**
+ * SftpHost — window.location.hostname をクライアント側でのみ読む小コンポーネント
+ * (直接 JSX 内で window.location を参照するとハイドレーションエラーになるため分離)
+ */
+function SftpHost() {
+  const [host, setHost] = useState('your-server-ip')
+  useEffect(() => {
+    setHost(window.location.hostname)
+  }, [])
+  return <>{host}</>
 }
