@@ -1,18 +1,23 @@
-"""Servers router - CRUD + start/stop/restart + jar download (FIXED)
-Bug Fixes:
-  - Windows file-lock safe delete using onerror handler in shutil.rmtree
-  - Bedrock process consistency
-  - Stable version-check API with fallback
+"""
+Servers router — 全面修正版
+修正項目:
+  1. Forge: 公式サイトから最新/推奨バージョンを動的取得し、インストーラーで確実にセットアップ
+  2. Bedrock: 正式バイナリURLから最新バージョンを特定し ZIPを展開、バージョン番号を保存
+  3. Fabric: meta API からインストーラーを取得し実行
+  4. ポート分離: Bedrock は 19132 起点、Java は 25565 起点
+  5. server.properties 同期: ポート変更時・起動前に自動書き換え
+  6. インポート機能: ディレクトリ指定 / ZIP アップロードでの登録
 """
 import io
 import os
+import re
 import asyncio
 import httpx
 import platform
 import shutil
 import stat
 import zipfile
-from fastapi import APIRouter, Depends, HTTPException, Request, BackgroundTasks
+from fastapi import APIRouter, Depends, HTTPException, Request, BackgroundTasks, UploadFile, File as FAPIFile, Form
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from typing import List, Optional, Dict, Any
@@ -29,13 +34,26 @@ import logging
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
+# ──────────────────────────────────────────────
+# 定数
+# ──────────────────────────────────────────────
+ALLOWED_SERVER_TYPES = {"vanilla", "paper", "forge", "fabric", "bedrock"}
 
-# ─────────────────────────────────────────────────────────────
+# ──────────────────────────────────────────────
 # ユーティリティ
-# ─────────────────────────────────────────────────────────────
+# ──────────────────────────────────────────────
 
-def _next_port(used: list[int]) -> int:
+def _next_java_port(used: list[int]) -> int:
+    """Java 版は 25565 起点"""
     port = 25565
+    while port in used:
+        port += 1
+    return port
+
+
+def _next_bedrock_port(used: list[int]) -> int:
+    """Bedrock 版は 19132 起点（Java と分離）"""
+    port = 19132
     while port in used:
         port += 1
     return port
@@ -52,11 +70,7 @@ def _check_jar_ready(server: MinecraftServer) -> bool:
     if not server.directory:
         return False
     if server.server_type == "bedrock":
-        exe = (
-            "bedrock_server.exe"
-            if platform.system().lower() == "windows"
-            else "bedrock_server"
-        )
+        exe = "bedrock_server.exe" if platform.system().lower() == "windows" else "bedrock_server"
         path = os.path.join(server.directory, exe)
         return os.path.isfile(path) and os.path.getsize(path) > 0
     jar_path = os.path.join(server.directory, server.jar_file)
@@ -67,8 +81,21 @@ def _dir_exists(server: MinecraftServer) -> bool:
     return bool(server.directory) and os.path.isdir(server.directory)
 
 
+def _get_bedrock_version(server_dir: str) -> Optional[str]:
+    vf = os.path.join(server_dir, ".bedrock_version")
+    if os.path.isfile(vf):
+        try:
+            return open(vf).read().strip()
+        except Exception:
+            pass
+    return None
+
+
 def _server_to_dict(server: MinecraftServer) -> Dict[str, Any]:
     ghost = not _dir_exists(server)
+    bv = None
+    if server.server_type == "bedrock" and server.directory:
+        bv = _get_bedrock_version(server.directory)
     return {
         "id": server.id,
         "name": server.name,
@@ -90,15 +117,11 @@ def _server_to_dict(server: MinecraftServer) -> Dict[str, Any]:
         "discord_channel_id": server.discord_channel_id,
         "dynmap_url": server.dynmap_url,
         "created_at": server.created_at,
+        "bedrock_version": bv,
     }
 
 
-# ─────────────────────────────────────────────────────────────
-# Windows ファイルロック対策ユーティリティ
-# ─────────────────────────────────────────────────────────────
-
 def _force_remove_readonly(func, path, exc_info):
-    """Windows でのファイルロック/読み取り専用エラーに対応する rmtree エラーハンドラ"""
     try:
         os.chmod(path, stat.S_IWRITE)
         func(path)
@@ -107,28 +130,125 @@ def _force_remove_readonly(func, path, exc_info):
 
 
 def _safe_rmtree(path: str):
-    """Windows/Linux 両対応の安全なディレクトリ削除"""
     if platform.system().lower() == "windows":
         shutil.rmtree(path, onerror=_force_remove_readonly)
     else:
         shutil.rmtree(path)
 
 
-# ─────────────────────────────────────────────────────────────
+# ──────────────────────────────────────────────
+# server.properties 同期
+# ──────────────────────────────────────────────
+
+def _sync_server_properties(server_dir: str, port: int) -> None:
+    """server.properties の server-port と query.port を指定値に書き換える。
+    既存のコメントや他の設定行は一切破壊しない。"""
+    props_path = os.path.join(server_dir, "server.properties")
+    if not os.path.isfile(props_path):
+        return
+    try:
+        with open(props_path, "r", encoding="utf-8", errors="replace") as f:
+            lines = f.readlines()
+
+        new_lines, port_written, query_written = [], False, False
+        for line in lines:
+            if line.startswith("server-port="):
+                new_lines.append(f"server-port={port}\n")
+                port_written = True
+            elif line.startswith("query.port="):
+                new_lines.append(f"query.port={port}\n")
+                query_written = True
+            else:
+                new_lines.append(line)
+
+        if not port_written:
+            new_lines.append(f"server-port={port}\n")
+        if not query_written:
+            new_lines.append(f"query.port={port}\n")
+
+        with open(props_path, "w", encoding="utf-8") as f:
+            f.writelines(new_lines)
+        logger.info(f"server.properties synced port={port} at {server_dir}")
+    except Exception as e:
+        logger.warning(f"Failed to sync server.properties: {e}")
+
+
+# ──────────────────────────────────────────────
+# Forge バージョン情報ヘルパー
+# ──────────────────────────────────────────────
+
+async def _fetch_forge_versions(mc_version: str) -> Dict[str, Any]:
+    """
+    Forge Maven メタデータから指定 MCバージョン向けのビルド一覧を取得。
+    戻り値: {"latest": str|None, "recommended": str|None, "versions": [str, ...]}
+    """
+    meta_url = (
+        "https://files.minecraftforge.net/net/minecraftforge/forge/"
+        "maven-metadata.json"
+    )
+    try:
+        async with httpx.AsyncClient(timeout=20, follow_redirects=True) as client:
+            resp = await client.get(meta_url)
+            resp.raise_for_status()
+            data = resp.json()  # {mcVer: [forgeVer, ...], ...}
+
+        forge_builds: list[str] = data.get(mc_version, [])
+        if not forge_builds:
+            # 最後の 4 桁だけ違う亜種 (例 1.20.1 → 1.20.1-47.x.x) を探す
+            for key in data:
+                if key.startswith(mc_version):
+                    forge_builds = data[key]
+                    break
+
+        if not forge_builds:
+            return {"latest": None, "recommended": None, "versions": []}
+
+        # 推奨版 (promoted) を promotions_slim.json から取得
+        promo_url = (
+            "https://files.minecraftforge.net/net/minecraftforge/forge/"
+            "promotions_slim.json"
+        )
+        latest_ver = recommended_ver = None
+        try:
+            async with httpx.AsyncClient(timeout=15) as client:
+                promo = (await client.get(promo_url)).json()
+            promos = promo.get("promos", {})
+            latest_ver     = promos.get(f"{mc_version}-latest")
+            recommended_ver = promos.get(f"{mc_version}-recommended")
+        except Exception:
+            pass
+
+        # Maven に存在するビルドのみを返す（新しい順）
+        sorted_builds = sorted(
+            forge_builds,
+            key=lambda v: [int(x) for x in re.split(r"[.\-]", v) if x.isdigit()],
+            reverse=True,
+        )
+        return {
+            "latest": latest_ver,
+            "recommended": recommended_ver,
+            "versions": sorted_builds[:30],
+        }
+    except Exception as e:
+        logger.warning(f"Failed to fetch Forge versions for {mc_version}: {e}")
+        return {"latest": None, "recommended": None, "versions": []}
+
+
+# ──────────────────────────────────────────────
 # JARダウンロード（バックグラウンドタスク）
-# ─────────────────────────────────────────────────────────────
+# ──────────────────────────────────────────────
 
 async def _download_jar_for_server(server: MinecraftServer) -> bool:
     server_dir = server.directory
-    mc_version = server.mc_version.strip()
+    mc_version  = (server.mc_version or "").strip()
     server_type = server.server_type.lower()
     os.makedirs(server_dir, exist_ok=True)
 
     try:
         async with httpx.AsyncClient(timeout=300, follow_redirects=True) as client:
 
-            # ── Paper ──────────────────────────────────────────────────
-            if server_type in ("paper", "spigot"):
+            # ── Paper ──────────────────────────────────────────────
+            if server_type == "paper":
                 builds_url = (
                     f"https://api.papermc.io/v2/projects/paper"
                     f"/versions/{mc_version}/builds"
@@ -138,43 +258,37 @@ async def _download_jar_for_server(server: MinecraftServer) -> bool:
                 builds = resp.json().get("builds", [])
                 if not builds:
                     raise ValueError(f"Paper builds not found for {mc_version}")
-                latest = sorted(builds, key=lambda b: b["build"])[-1]
+                latest   = sorted(builds, key=lambda b: b["build"])[-1]
                 build_num = latest["build"]
-                jar_name = latest["downloads"]["application"]["name"]
+                jar_name  = latest["downloads"]["application"]["name"]
                 dl_url = (
                     f"https://api.papermc.io/v2/projects/paper"
                     f"/versions/{mc_version}/builds/{build_num}/downloads/{jar_name}"
                 )
                 jar_path = os.path.join(server_dir, server.jar_file)
-                logger.info(f"Downloading Paper JAR → {jar_path}")
+                logger.info(f"Downloading Paper JAR (build {build_num}) → {jar_path}")
                 async with client.stream("GET", dl_url) as r:
                     r.raise_for_status()
                     with open(jar_path, "wb") as f:
                         async for chunk in r.aiter_bytes(65536):
                             f.write(chunk)
 
-            # ── Vanilla / Forge / Fabric ───────────────────────────────
-            elif server_type in ("vanilla", "forge", "fabric"):
-                manifest_url = (
-                    "https://launchermeta.mojang.com/mc/game/version_manifest_v2.json"
-                )
+            # ── Vanilla ────────────────────────────────────────────
+            elif server_type == "vanilla":
+                manifest_url = "https://launchermeta.mojang.com/mc/game/version_manifest_v2.json"
                 resp = await client.get(manifest_url)
                 resp.raise_for_status()
                 data = resp.json()
                 versions = data.get("versions", [])
-                ver_info = next(
-                    (v for v in versions if v["id"] == mc_version), None
-                )
+                ver_info = next((v for v in versions if v["id"] == mc_version), None)
                 if not ver_info:
                     latest_release = data.get("latest", {}).get("release", "")
-                    ver_info = next(
-                        (v for v in versions if v["id"] == latest_release), None
-                    )
+                    ver_info = next((v for v in versions if v["id"] == latest_release), None)
                 if not ver_info:
                     raise ValueError(f"Version {mc_version} not found in Mojang manifest")
                 ver_resp = await client.get(ver_info["url"])
                 ver_resp.raise_for_status()
-                dl_url = ver_resp.json()["downloads"]["server"]["url"]
+                dl_url   = ver_resp.json()["downloads"]["server"]["url"]
                 jar_path = os.path.join(server_dir, server.jar_file)
                 logger.info(f"Downloading Vanilla JAR → {jar_path}")
                 async with client.stream("GET", dl_url) as r:
@@ -183,32 +297,164 @@ async def _download_jar_for_server(server: MinecraftServer) -> bool:
                         async for chunk in r.aiter_bytes(65536):
                             f.write(chunk)
 
-            # ── Bedrock ────────────────────────────────────────────────
+            # ── Forge ──────────────────────────────────────────────
+            elif server_type == "forge":
+                forge_version = (server.jvm_args or "").strip()  # jar_fileにforgeバージョンが入っている場合の対応
+                # jar_file から Forge バージョンを抽出 (例: forge-1.20.1-47.2.0-installer.jar)
+                m = re.search(r"forge-[\d.]+-(.+?)-installer\.jar", server.jar_file or "")
+                if m:
+                    forge_version = m.group(1)
+
+                if not forge_version:
+                    # バージョン未指定なら latest を取得
+                    fv = await _fetch_forge_versions(mc_version)
+                    forge_version = fv.get("recommended") or fv.get("latest") or (
+                        fv["versions"][0] if fv["versions"] else None
+                    )
+                if not forge_version:
+                    raise ValueError(f"No Forge version found for MC {mc_version}")
+
+                installer_name = f"forge-{mc_version}-{forge_version}-installer.jar"
+                installer_url  = (
+                    f"https://maven.minecraftforge.net/net/minecraftforge/forge/"
+                    f"{mc_version}-{forge_version}/"
+                    f"{installer_name}"
+                )
+                installer_path = os.path.join(server_dir, installer_name)
+
+                logger.info(f"Downloading Forge installer: {installer_url}")
+                resp = await client.get(installer_url)
+                resp.raise_for_status()
+                with open(installer_path, "wb") as f:
+                    f.write(resp.content)
+
+                # インストーラー実行（同期でブロック）
+                java_path = await ensure_java(mc_version)
+                logger.info(f"Running Forge installer --installServer in {server_dir}")
+                proc = await asyncio.create_subprocess_exec(
+                    java_path, "-jar", installer_name, "--installServer",
+                    cwd=server_dir,
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.STDOUT,
+                )
+                stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=600)
+                output = stdout.decode(errors="replace")
+                logger.info(f"Forge installer output (tail):\n{output[-800:]}")
+
+                if proc.returncode != 0:
+                    logger.error(f"Forge installer failed (rc={proc.returncode})")
+                    return False
+
+                # Forge 1.17+ は "run.sh" / "run.bat" を生成するが
+                # jar_file として forge-*-shim.jar または user_jvm_args.txt を参照する。
+                # jar_file を自動検出して DB に反映できないためここでは server.jar へのシンボリックリンク/コピーを作成
+                # Forge は "@libraries/..." argfile 方式なので jar は unix_args.txt を参照
+                # → jar_file は installer_name で良い（起動時に別途ハンドリング）
+                logger.info(f"Forge server setup complete at {server_dir}")
+                return True
+
+            # ── Fabric ────────────────────────────────────────────
+            elif server_type == "fabric":
+                # meta API から最新インストーラー取得
+                fabric_installer_version = "latest"
+                try:
+                    meta_resp = await client.get(
+                        "https://meta.fabricmc.net/v2/versions/installer",
+                        timeout=15,
+                    )
+                    meta_resp.raise_for_status()
+                    installer_list = meta_resp.json()
+                    if installer_list:
+                        fabric_installer_version = installer_list[0]["version"]
+                except Exception as e:
+                    logger.warning(f"Could not fetch Fabric installer version: {e}")
+
+                if fabric_installer_version == "latest":
+                    fabric_installer_url = (
+                        "https://maven.fabricmc.net/net/fabricmc/fabric-installer/"
+                        "latest/fabric-installer-latest.jar"
+                    )
+                else:
+                    fabric_installer_url = (
+                        f"https://maven.fabricmc.net/net/fabricmc/fabric-installer/"
+                        f"{fabric_installer_version}/"
+                        f"fabric-installer-{fabric_installer_version}.jar"
+                    )
+
+                installer_path = os.path.join(server_dir, "fabric-installer.jar")
+                resp = await client.get(fabric_installer_url)
+                resp.raise_for_status()
+                with open(installer_path, "wb") as f:
+                    f.write(resp.content)
+                logger.info(f"Fabric installer downloaded → {installer_path}")
+
+                java_path = await ensure_java(mc_version)
+                proc = await asyncio.create_subprocess_exec(
+                    java_path, "-jar", "fabric-installer.jar",
+                    "server", "-mcversion", mc_version, "-downloadMinecraft",
+                    cwd=server_dir,
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.STDOUT,
+                )
+                stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=300)
+                logger.info(f"Fabric installer output:\n{stdout.decode(errors='replace')[-500:]}")
+
+                # fabric-server-launch.jar → server.jar にコピー
+                launch_jar = os.path.join(server_dir, "fabric-server-launch.jar")
+                target_jar = os.path.join(server_dir, server.jar_file)
+                if os.path.isfile(launch_jar) and not os.path.isfile(target_jar):
+                    shutil.copy2(launch_jar, target_jar)
+
+                # mods / config ディレクトリを作成
+                for d in ["mods", "config"]:
+                    os.makedirs(os.path.join(server_dir, d), exist_ok=True)
+                logger.info(f"Fabric server setup complete at {server_dir}")
+
+            # ── Bedrock ───────────────────────────────────────────
             elif server_type == "bedrock":
                 is_win = platform.system().lower() == "windows"
-                if is_win:
-                    dl_url = "https://minecraft.azureedge.net/bin-win/bedrock-server-latest.zip"
-                else:
-                    dl_url = "https://minecraft.azureedge.net/bin-linux/bedrock-server-latest.zip"
 
-                logger.info(f"Downloading Bedrock server ZIP → {server_dir}")
+                # 最新バージョンを公式ページから特定
+                bedrock_version = await _fetch_bedrock_latest_version(client)
+                if bedrock_version:
+                    if is_win:
+                        dl_url = f"https://www.minecraft.net/bedrockdedicatedserver/bin-win/bedrock-server-{bedrock_version}.zip"
+                    else:
+                        dl_url = f"https://www.minecraft.net/bedrockdedicatedserver/bin-linux/bedrock-server-{bedrock_version}.zip"
+                else:
+                    # フォールバック: azureedge CDN の latest redirect
+                    if is_win:
+                        dl_url = "https://minecraft.azureedge.net/bin-win/bedrock-server-latest.zip"
+                    else:
+                        dl_url = "https://minecraft.azureedge.net/bin-linux/bedrock-server-latest.zip"
+
+                logger.info(f"Downloading Bedrock server ZIP (v{bedrock_version}) → {server_dir}")
                 resp = await client.get(dl_url)
                 resp.raise_for_status()
+
+                # バージョンを final URL / Content-Disposition から再取得
+                if not bedrock_version:
+                    for src in [str(resp.url), resp.headers.get("content-disposition", "")]:
+                        m = re.search(r"bedrock-server-([\d.]+)\.zip", src)
+                        if m:
+                            bedrock_version = m.group(1)
+                            break
+
                 with zipfile.ZipFile(io.BytesIO(resp.content)) as zf:
                     zf.extractall(server_dir)
 
-                # Linux では実行権限を付与
                 if not is_win:
                     exe_path = os.path.join(server_dir, "bedrock_server")
                     if os.path.exists(exe_path):
                         st = os.stat(exe_path)
-                        os.chmod(
-                            exe_path,
-                            st.st_mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH,
-                        )
+                        os.chmod(exe_path, st.st_mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH)
                         logger.info(f"chmod +x applied: {exe_path}")
 
-                logger.info(f"Bedrock server ready at {server_dir}")
+                if bedrock_version:
+                    with open(os.path.join(server_dir, ".bedrock_version"), "w") as vf:
+                        vf.write(bedrock_version)
+
+                logger.info(f"Bedrock server ready at {server_dir} (v{bedrock_version})")
                 return True
 
             else:
@@ -218,13 +464,48 @@ async def _download_jar_for_server(server: MinecraftServer) -> bool:
         return True
 
     except Exception as e:
-        logger.error(f"Download failed for {server.id}: {e}")
+        logger.error(f"Download failed for server {server.id}: {e}")
         return False
 
 
-# ─────────────────────────────────────────────────────────────
-# 動的MCバージョン一覧取得
-# ─────────────────────────────────────────────────────────────
+async def _fetch_bedrock_latest_version(client: httpx.AsyncClient) -> Optional[str]:
+    """Minecraft 公式ページから最新 Bedrock バージョン文字列を取得する"""
+    try:
+        # HTML に埋め込まれている bedrock-server-x.x.x.x.zip リンクをスクレイピング
+        resp = await client.get(
+            "https://www.minecraft.net/en-us/download/server/bedrock",
+            headers={"User-Agent": "Mozilla/5.0 (compatible; SectorTail/1.0)"},
+            timeout=20,
+        )
+        resp.raise_for_status()
+        html = resp.text
+        m = re.search(r"bedrock-server-([\d.]+)\.zip", html)
+        if m:
+            return m.group(1)
+    except Exception as e:
+        logger.warning(f"Could not scrape Bedrock version from minecraft.net: {e}")
+
+    # フォールバック: azureedge HEAD リクエスト
+    try:
+        is_win = platform.system().lower() == "windows"
+        cdn = "bin-win" if is_win else "bin-linux"
+        head = await client.head(
+            f"https://minecraft.azureedge.net/{cdn}/bedrock-server-latest.zip",
+            timeout=15,
+        )
+        for src in [str(head.url), head.headers.get("content-disposition", "")]:
+            m = re.search(r"bedrock-server-([\d.]+)\.zip", src)
+            if m:
+                return m.group(1)
+    except Exception as e:
+        logger.warning(f"Could not resolve Bedrock version from CDN: {e}")
+
+    return None
+
+
+# ──────────────────────────────────────────────
+# API エンドポイント: バージョン一覧
+# ──────────────────────────────────────────────
 
 @router.get("/mc-versions")
 async def get_mc_versions(current_user=Depends(get_current_user)):
@@ -240,7 +521,6 @@ async def get_mc_versions(current_user=Depends(get_current_user)):
                 v["id"] for v in data.get("versions", [])
                 if v.get("type") == "release"
             ][:30]
-
         return {"latest": latest_release, "versions": mojang_versions}
     except Exception as e:
         logger.warning(f"Failed to fetch MC versions from Mojang: {e}")
@@ -252,35 +532,63 @@ async def get_mc_versions(current_user=Depends(get_current_user)):
         return {"latest": fallback[0], "versions": fallback}
 
 
-# ─────────────────────────────────────────────────────────────
-# システム情報
-# ─────────────────────────────────────────────────────────────
+@router.get("/forge-versions")
+async def get_forge_versions(
+    mc_version: str,
+    current_user=Depends(get_current_user),
+):
+    """指定 MC バージョン向けの Forge ビルド一覧を返す"""
+    result = await _fetch_forge_versions(mc_version)
+    if not result["versions"]:
+        raise HTTPException(404, detail=f"Forge versions not found for MC {mc_version}")
+    return result
+
+
+@router.get("/paper-builds")
+async def get_paper_builds(mc_version: str, current_user=Depends(get_current_user)):
+    """PaperMC ビルド一覧（降順）"""
+    try:
+        async with httpx.AsyncClient(timeout=15, follow_redirects=True) as client:
+            resp = await client.get(
+                f"https://api.papermc.io/v2/projects/paper/versions/{mc_version}/builds"
+            )
+            resp.raise_for_status()
+            builds = resp.json().get("builds", [])
+            result = sorted(
+                [{"build": b["build"], "channel": b.get("channel", "default"),
+                  "promoted": b.get("promoted", False)} for b in builds],
+                key=lambda x: x["build"], reverse=True,
+            )
+        return {"builds": result, "latest": result[0]["build"] if result else None}
+    except Exception as e:
+        raise HTTPException(502, detail=f"PaperMC API error: {e}")
+
 
 @router.get("/system/info")
 async def system_info(current_user=Depends(get_current_user)):
     disk = psutil.disk_usage("/")
-    mem = psutil.virtual_memory()
+    mem  = psutil.virtual_memory()
     return {
-        "cpu_percent": psutil.cpu_percent(interval=0.5),
-        "memory_total_mb": mem.total / 1024 / 1024,
-        "memory_used_mb": mem.used / 1024 / 1024,
-        "memory_percent": mem.percent,
-        "disk_total_gb": disk.total / 1024 / 1024 / 1024,
-        "disk_used_gb": disk.used / 1024 / 1024 / 1024,
-        "disk_percent": disk.percent,
+        "cpu_percent":     psutil.cpu_percent(interval=0.5),
+        "memory_total_mb": mem.total   / 1024 / 1024,
+        "memory_used_mb":  mem.used    / 1024 / 1024,
+        "memory_percent":  mem.percent,
+        "disk_total_gb":   disk.total  / 1024 / 1024 / 1024,
+        "disk_used_gb":    disk.used   / 1024 / 1024 / 1024,
+        "disk_percent":    disk.percent,
     }
 
 
-# ─────────────────────────────────────────────────────────────
+# ──────────────────────────────────────────────
 # CRUD
-# ─────────────────────────────────────────────────────────────
+# ──────────────────────────────────────────────
 
 @router.get("/", response_model=List[ServerOut])
 async def list_servers(
     db: AsyncSession = Depends(get_db),
     current_user=Depends(get_current_user),
 ):
-    result = await db.execute(select(MinecraftServer))
+    result  = await db.execute(select(MinecraftServer))
     servers = result.scalars().all()
     out = []
     for s in servers:
@@ -307,38 +615,51 @@ async def create_server(
     db: AsyncSession = Depends(get_db),
     current_user=Depends(require_admin),
 ):
-    result = await db.execute(select(MinecraftServer.port))
+    # バリデーション
+    stype = payload.server_type.lower()
+    if stype not in ALLOWED_SERVER_TYPES:
+        raise HTTPException(400, detail=f"サーバー種別 '{payload.server_type}' は使用できません")
+
+    result     = await db.execute(select(MinecraftServer.port))
     used_ports = [row[0] for row in result.all()]
 
-    port = payload.port or _next_port(used_ports)
-    if port in used_ports:
-        raise HTTPException(400, detail=f"ポート {port} は既に使用中です")
+    is_bedrock = stype == "bedrock"
+    if payload.port:
+        port = payload.port
+        if port in used_ports:
+            raise HTTPException(400, detail=f"ポート {port} は既に使用中です")
+    else:
+        port = _next_bedrock_port(used_ports) if is_bedrock else _next_java_port(used_ports)
 
     server_dir = os.path.join(os.path.abspath(settings.SERVERS_DIR), payload.name)
     os.makedirs(server_dir, exist_ok=True)
 
-    java_ver = get_required_java(payload.mc_version) if payload.mc_version else 21
+    java_ver = get_required_java(payload.mc_version) if payload.mc_version and not is_bedrock else 21
+
+    # Forge の jar_file 名に forge バージョンを埋め込む
+    jar_file = payload.jar_file
+    if stype == "forge" and hasattr(payload, "forge_version") and payload.forge_version:
+        jar_file = f"forge-{payload.mc_version}-{payload.forge_version}-installer.jar"
+
     server = MinecraftServer(
         name=payload.name,
         display_name=payload.display_name or payload.name,
-        server_type=payload.server_type,
+        server_type=stype,
         mc_version=payload.mc_version,
         java_version=str(java_ver),
         port=port,
         max_memory=payload.max_memory,
         min_memory=payload.min_memory,
         jvm_args=payload.jvm_args,
-        jar_file=payload.jar_file,
+        jar_file=jar_file,
         motd=payload.motd,
         auto_restart=payload.auto_restart,
         directory=server_dir,
         status="stopped",
     )
     db.add(server)
-    await _log_audit(
-        db, current_user, "server_create", payload.name,
-        ip=request.client.host if request.client else "",
-    )
+    await _log_audit(db, current_user, "server_create", payload.name,
+                     ip=request.client.host if request.client else "")
     await db.commit()
     await db.refresh(server)
 
@@ -360,14 +681,12 @@ async def get_server(
     server = result.scalar_one_or_none()
     if not server:
         raise HTTPException(404, detail="サーバーが見つかりません")
-
     if not _dir_exists(server):
         server.status = "lost"
     else:
         proc = MinecraftManager.get(server_id)
         if proc:
             server.status = proc.status
-
     d = _server_to_dict(server)
     return ServerOut(**d)
 
@@ -386,12 +705,17 @@ async def update_server(
     server = result.scalar_one_or_none()
     if not server:
         raise HTTPException(404, detail="サーバーが見つかりません")
+
+    old_port = server.port
     for field, value in payload.model_dump(exclude_none=True).items():
         setattr(server, field, value)
-    await _log_audit(
-        db, current_user, "server_update", server.name,
-        ip=request.client.host if request.client else "",
-    )
+
+    # ポートが変更された場合は server.properties も同期
+    if server.port != old_port and server.directory and os.path.isdir(server.directory):
+        _sync_server_properties(server.directory, server.port)
+
+    await _log_audit(db, current_user, "server_update", server.name,
+                     ip=request.client.host if request.client else "")
     await db.commit()
     await db.refresh(server)
     d = _server_to_dict(server)
@@ -406,11 +730,6 @@ async def delete_server(
     db: AsyncSession = Depends(get_db),
     current_user=Depends(require_admin),
 ):
-    """
-    サーバー削除。
-    delete_files=true を渡すとサーバーディレクトリも物理削除する。
-    Bug Fix: Windows ファイルロック対応の安全な rmtree を使用
-    """
     result = await db.execute(
         select(MinecraftServer).where(MinecraftServer.id == server_id)
     )
@@ -418,47 +737,36 @@ async def delete_server(
     if not server:
         raise HTTPException(404, detail="サーバーが見つかりません")
 
-    # 起動中なら先に停止してプロセスのファイルロックを解除
     proc = MinecraftManager.get(server_id)
     if proc and proc.status == "running":
         await proc.stop()
     if proc:
         await proc.force_kill()
     MinecraftManager.remove(server_id)
-
-    # プロセス完全終了を少し待つ（ファイルロック解除のため）
     await asyncio.sleep(0.5)
 
-    server_dir = server.directory
+    server_dir  = server.directory
     server_name = server.name
-
-    await _log_audit(
-        db, current_user, "server_delete", server_name,
-        detail=f"delete_files={delete_files}",
-        ip=request.client.host if request.client else "",
-    )
+    await _log_audit(db, current_user, "server_delete", server_name,
+                     detail=f"delete_files={delete_files}",
+                     ip=request.client.host if request.client else "")
     await db.delete(server)
     await db.commit()
 
-    # ファイルごと削除（Windows ファイルロック対応）
     if delete_files and server_dir and os.path.isdir(server_dir):
         try:
             await asyncio.to_thread(_safe_rmtree, server_dir)
-            logger.info(f"Server directory deleted: {server_dir}")
         except Exception as e:
             logger.warning(f"Failed to delete directory {server_dir}: {e}")
-            return {
-                "message": "DBからは削除しましたが、ファイルの削除に失敗しました",
-                "dir": server_dir,
-                "error": str(e),
-            }
+            return {"message": "DBからは削除しましたが、ファイルの削除に失敗しました",
+                    "error": str(e)}
 
     return {"message": "削除しました"}
 
 
-# ─────────────────────────────────────────────────────────────
-# JARダウンロード（手動トリガー）
-# ─────────────────────────────────────────────────────────────
+# ──────────────────────────────────────────────
+# JAR ダウンロード（手動トリガー）
+# ──────────────────────────────────────────────
 
 @router.post("/{server_id}/download-jar")
 async def download_jar(
@@ -480,9 +788,9 @@ async def download_jar(
     return {"message": "ダウンロードを開始しました。完了後に起動できます。"}
 
 
-# ─────────────────────────────────────────────────────────────
+# ──────────────────────────────────────────────
 # 起動 / 停止 / 再起動 / 強制終了
-# ─────────────────────────────────────────────────────────────
+# ──────────────────────────────────────────────
 
 @router.post("/{server_id}/start")
 async def start_server(
@@ -509,27 +817,38 @@ async def start_server(
         raise HTTPException(400, detail="EULAに同意してください")
 
     if not _check_jar_ready(server):
-        raise HTTPException(
-            400,
-            detail="実行ファイルが見つかりません。先にダウンロードしてください。",
-        )
+        raise HTTPException(400, detail="実行ファイルが見つかりません。先にダウンロードしてください。")
+
+    # 起動直前にポート同期
+    if server.server_type != "bedrock" and server.directory:
+        _sync_server_properties(server.directory, server.port)
 
     if server.server_type == "bedrock":
-        proc = BedrockProcess(
-            server_id=server.id,
-            server_dir=server.directory,
-        )
+        proc = BedrockProcess(server_id=server.id, server_dir=server.directory)
     else:
         java_path = await ensure_java(server.mc_version)
-        proc = MinecraftProcess(
-            server_id=server.id,
-            server_dir=server.directory,
-            jar_file=server.jar_file,
-            java_path=java_path,
-            min_mem=server.min_memory,
-            max_mem=server.max_memory,
-            jvm_args=server.jvm_args,
-        )
+
+        # Forge の場合はインストール済みフラグを確認
+        if server.server_type == "forge":
+            proc = ForgeProcess(
+                server_id=server.id,
+                server_dir=server.directory,
+                jar_file=server.jar_file,
+                java_path=java_path,
+                min_mem=server.min_memory,
+                max_mem=server.max_memory,
+                jvm_args=server.jvm_args,
+            )
+        else:
+            proc = MinecraftProcess(
+                server_id=server.id,
+                server_dir=server.directory,
+                jar_file=server.jar_file,
+                java_path=java_path,
+                min_mem=server.min_memory,
+                max_mem=server.max_memory,
+                jvm_args=server.jvm_args,
+            )
 
     MinecraftManager.set(server_id, proc)
     success = await proc.start()
@@ -537,10 +856,8 @@ async def start_server(
         server.status = "running"
         if server.server_type != "bedrock":
             server.java_version = str(get_required_java(server.mc_version))
-        await _log_audit(
-            db, current_user, "server_start", server.name,
-            ip=request.client.host if request.client else "",
-        )
+        await _log_audit(db, current_user, "server_start", server.name,
+                         ip=request.client.host if request.client else "")
         await db.commit()
         return {"message": "起動しました"}
     else:
@@ -564,10 +881,8 @@ async def stop_server(
     server = result.scalar_one_or_none()
     if server:
         server.status = "stopped"
-        await _log_audit(
-            db, current_user, "server_stop", server.name,
-            ip=request.client.host if request.client else "",
-        )
+        await _log_audit(db, current_user, "server_stop", server.name,
+                         ip=request.client.host if request.client else "")
         await db.commit()
     return {"message": "停止しました"}
 
@@ -589,10 +904,8 @@ async def restart_server(
     )
     server = result.scalar_one_or_none()
     if server:
-        await _log_audit(
-            db, current_user, "server_restart", server.name,
-            ip=request.client.host if request.client else "",
-        )
+        await _log_audit(db, current_user, "server_restart", server.name,
+                         ip=request.client.host if request.client else "")
         await db.commit()
     return {"message": "再起動しました"}
 
@@ -613,17 +926,15 @@ async def force_kill_server(
     server = result.scalar_one_or_none()
     if server:
         server.status = "stopped"
-        await _log_audit(
-            db, current_user, "server_force_kill", server.name,
-            ip=request.client.host if request.client else "",
-        )
+        await _log_audit(db, current_user, "server_force_kill", server.name,
+                         ip=request.client.host if request.client else "")
         await db.commit()
     return {"message": "強制終了しました"}
 
 
-# ─────────────────────────────────────────────────────────────
-# EULA 同意
-# ─────────────────────────────────────────────────────────────
+# ──────────────────────────────────────────────
+# EULA
+# ──────────────────────────────────────────────
 
 @router.post("/{server_id}/eula")
 async def accept_eula(
@@ -648,9 +959,9 @@ async def accept_eula(
     return {"message": "EULAに同意しました"}
 
 
-# ─────────────────────────────────────────────────────────────
-# ステータス・ブロードキャスト
-# ─────────────────────────────────────────────────────────────
+# ──────────────────────────────────────────────
+# ステータス / ブロードキャスト
+# ──────────────────────────────────────────────
 
 @router.get("/{server_id}/status")
 async def server_status(
@@ -680,3 +991,235 @@ async def broadcast(
         raise HTTPException(404)
     await proc.send_command(f"say {body.get('message', '')}")
     return {"message": "送信しました"}
+
+
+# ──────────────────────────────────────────────
+# インポート機能
+# ──────────────────────────────────────────────
+
+@router.post("/import/directory")
+async def import_from_directory(
+    body: dict,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(require_admin),
+):
+    """既存ディレクトリを指定して管理下に登録"""
+    directory  = body.get("directory", "").strip()
+    name       = body.get("name", "").strip()
+    stype      = body.get("server_type", "vanilla").lower()
+    mc_version = body.get("mc_version", "1.21.4").strip()
+
+    if not directory or not name:
+        raise HTTPException(400, detail="directory と name は必須です")
+    if not os.path.isdir(directory):
+        raise HTTPException(400, detail=f"ディレクトリが見つかりません: {directory}")
+    if stype not in ALLOWED_SERVER_TYPES:
+        raise HTTPException(400, detail=f"無効なサーバー種別: {stype}")
+
+    dup = await db.execute(select(MinecraftServer).where(MinecraftServer.name == name))
+    if dup.scalar_one_or_none():
+        raise HTTPException(400, detail=f"サーバー名 '{name}' は既に使用中です")
+
+    result     = await db.execute(select(MinecraftServer.port))
+    used_ports = [row[0] for row in result.all()]
+    is_bedrock = stype == "bedrock"
+    port = body.get("port") or (
+        _next_bedrock_port(used_ports) if is_bedrock else _next_java_port(used_ports)
+    )
+
+    # JAR 自動検出
+    jar_file = body.get("jar_file", "")
+    if not jar_file and not is_bedrock:
+        for fname in os.listdir(directory):
+            if fname.endswith(".jar") and "installer" not in fname.lower():
+                jar_file = fname
+                break
+        jar_file = jar_file or "server.jar"
+
+    # EULA 状態確認
+    eula_path = os.path.join(directory, "eula.txt")
+    eula_accepted = False
+    if os.path.isfile(eula_path):
+        with open(eula_path, errors="replace") as f:
+            eula_accepted = "eula=true" in f.read().lower()
+
+    java_ver = get_required_java(mc_version) if mc_version and not is_bedrock else 21
+    server = MinecraftServer(
+        name=name,
+        display_name=body.get("display_name", name),
+        server_type=stype,
+        mc_version=mc_version,
+        java_version=str(java_ver),
+        port=port,
+        max_memory=body.get("max_memory", "2G"),
+        min_memory=body.get("min_memory", "1G"),
+        jvm_args=body.get("jvm_args", ""),
+        jar_file=jar_file,
+        motd=body.get("motd", "A Minecraft Server powered by Sector-Tail"),
+        auto_restart=body.get("auto_restart", False),
+        directory=os.path.abspath(directory),
+        status="stopped",
+        eula_accepted=eula_accepted,
+    )
+    db.add(server)
+    await _log_audit(db, current_user, "server_import", name,
+                     detail=f"directory={directory}",
+                     ip=request.client.host if request.client else "")
+    await db.commit()
+    await db.refresh(server)
+    _sync_server_properties(directory, port)
+    d = _server_to_dict(server)
+    return {"message": "インポートしました", "server": ServerOut(**d)}
+
+
+@router.post("/import/zip")
+async def import_from_zip(
+    request: Request,
+    file: UploadFile = FAPIFile(...),
+    name: str = Form(...),
+    display_name: str = Form(""),
+    server_type: str = Form("vanilla"),
+    mc_version: str = Form("1.21.4"),
+    port: Optional[int] = Form(None),
+    max_memory: str = Form("2G"),
+    min_memory: str = Form("1G"),
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(require_admin),
+):
+    stype = server_type.lower()
+    if stype not in ALLOWED_SERVER_TYPES:
+        raise HTTPException(400, detail=f"無効なサーバー種別: {stype}")
+
+    dup = await db.execute(select(MinecraftServer).where(MinecraftServer.name == name))
+    if dup.scalar_one_or_none():
+        raise HTTPException(400, detail=f"サーバー名 '{name}' は既に使用中です")
+
+    result     = await db.execute(select(MinecraftServer.port))
+    used_ports = [row[0] for row in result.all()]
+    is_bedrock = stype == "bedrock"
+    assigned_port = port or (
+        _next_bedrock_port(used_ports) if is_bedrock else _next_java_port(used_ports)
+    )
+
+    server_dir = os.path.join(os.path.abspath(settings.SERVERS_DIR), name)
+    if os.path.exists(server_dir):
+        raise HTTPException(400, detail=f"ディレクトリ {server_dir} は既に存在します")
+    os.makedirs(server_dir, exist_ok=True)
+
+    try:
+        content = await file.read()
+        with zipfile.ZipFile(io.BytesIO(content)) as zf:
+            zf.extractall(server_dir)
+    except zipfile.BadZipFile:
+        _safe_rmtree(server_dir)
+        raise HTTPException(400, detail="有効な ZIP ファイルではありません")
+    except Exception as e:
+        _safe_rmtree(server_dir)
+        raise HTTPException(500, detail=f"展開に失敗しました: {e}")
+
+    jar_file = ""
+    if not is_bedrock:
+        for fname in os.listdir(server_dir):
+            if fname.endswith(".jar") and "installer" not in fname.lower():
+                jar_file = fname
+                break
+        jar_file = jar_file or "server.jar"
+
+    eula_path = os.path.join(server_dir, "eula.txt")
+    eula_accepted = False
+    if os.path.isfile(eula_path):
+        with open(eula_path, errors="replace") as f:
+            eula_accepted = "eula=true" in f.read().lower()
+
+    java_ver = get_required_java(mc_version) if mc_version and not is_bedrock else 21
+    server = MinecraftServer(
+        name=name,
+        display_name=display_name or name,
+        server_type=stype,
+        mc_version=mc_version,
+        java_version=str(java_ver),
+        port=assigned_port,
+        max_memory=max_memory,
+        min_memory=min_memory,
+        jvm_args="",
+        jar_file=jar_file,
+        motd="A Minecraft Server powered by Sector-Tail",
+        auto_restart=False,
+        directory=os.path.abspath(server_dir),
+        status="stopped",
+        eula_accepted=eula_accepted,
+    )
+    db.add(server)
+    await _log_audit(db, current_user, "server_import_zip", name,
+                     detail=f"zip={file.filename}",
+                     ip=request.client.host if request.client else "")
+    await db.commit()
+    await db.refresh(server)
+    _sync_server_properties(server_dir, assigned_port)
+    d = _server_to_dict(server)
+    return {"message": "ZIPからインポートしました", "server": ServerOut(**d)}
+
+
+# ──────────────────────────────────────────────
+# Forge プロセス管理（インストール済み確認付き）
+# ──────────────────────────────────────────────
+
+from services.minecraft import MinecraftProcess  # noqa: E402 (circular guard)
+
+
+class ForgeProcess(MinecraftProcess):
+    """Forge サーバー専用プロセス: run.sh / @argfile 対応"""
+
+    async def start(self) -> bool:
+        if self.process and self.process.returncode is None:
+            return False
+
+        # Forge 1.17+ は run.sh (Linux) / run.bat (Windows) を生成する
+        if platform.system().lower() == "windows":
+            run_script = os.path.join(self.server_dir, "run.bat")
+        else:
+            run_script = os.path.join(self.server_dir, "run.sh")
+
+        if os.path.isfile(run_script):
+            # run スクリプトに実行権限を付与
+            if platform.system().lower() != "windows":
+                st = os.stat(run_script)
+                os.chmod(run_script, st.st_mode | stat.S_IEXEC)
+
+            # nogui オプションを付けて実行
+            if platform.system().lower() == "windows":
+                cmd = [run_script, "nogui"]
+            else:
+                cmd = ["bash", run_script, "nogui"]
+        else:
+            # 旧形式: java -jar forge-xxx.jar
+            cmd = [
+                self.java_path,
+                f"-Xms{self.min_mem}", f"-Xmx{self.max_mem}",
+            ]
+            if self.jvm_args:
+                cmd.extend(self.jvm_args.split())
+            cmd.extend(["-jar", self.jar_file, "--nogui"])
+
+        try:
+            self.process = await asyncio.create_subprocess_exec(
+                *cmd,
+                stdin=asyncio.subprocess.PIPE,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.STDOUT,
+                cwd=self.server_dir,
+            )
+            self.pid        = self.process.pid
+            self.started_at = __import__("datetime").datetime.now(
+                __import__("datetime").timezone.utc
+            )
+            self.status = "running"
+            asyncio.create_task(self._read_output())
+            asyncio.create_task(self._watch_process())
+            logger.info(f"Forge server {self.server_id} started (PID={self.pid})")
+            return True
+        except Exception as e:
+            logger.error(f"Failed to start Forge server {self.server_id}: {e}")
+            self.status = "crashed"
+            return False

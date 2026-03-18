@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation'
 import { useAuth } from '@/contexts/AuthContext'
 import Sidebar from '@/components/layout/Sidebar'
 import Header from '@/components/layout/Header'
+import TaskOverlay from '@/components/TaskOverlay'
 
 interface AppLayoutProps {
   children: ReactNode
@@ -22,7 +23,7 @@ export default function AppLayout({ children, title }: AppLayoutProps) {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-light dark:bg-gradient-dark">
+      <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-dream-bg">
         <div className="text-center">
           <div className="w-16 h-16 mx-auto mb-4 bg-gradient-to-br from-pastel-blue to-pastel-pink rounded-3xl shadow-puffy flex items-center justify-center text-3xl animate-bounce">
             🌿
@@ -36,22 +37,26 @@ export default function AppLayout({ children, title }: AppLayoutProps) {
   if (!user) return null
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-dream-bg">
+    /*
+      ④ PC レイアウト修正:
+      flex にしてサイドバー (w-64 flex-shrink-0) と
+      メインコンテンツ (flex-1 min-w-0) を横並びにする。
+      lg:ml-[272px] の margin 方式は hidden/block の干渉でコンテンツが消えるため廃止。
+    */
+    <div className="min-h-screen bg-gray-50 dark:bg-dream-bg flex">
       <Sidebar />
-      {/*
-        障害②修正:
-        - モバイル (< lg): ml-0 でサイドバーに余白不要（ドロワー式）
-        - デスクトップ (>= lg): ml-[272px] で固定サイドバー分を確保
-        - モバイル時はヘッダー左端にハンバーガー分の余白を付与
-      */}
-      <div className="lg:ml-[272px]">
+      <div className="flex-1 flex flex-col min-w-0">
         <Header title={title} />
-        {/* モバイル時はハンバーガーボタン（top-4 left-4）と重ならないよう pt を確保 */}
-        <main className="p-4 lg:p-6 pt-16 lg:pt-6">{children}</main>
+        {/* モバイル時はハンバーガーボタン (top-3 left-3) と重ならないよう pt-14 */}
+        <main className="flex-1 p-4 lg:p-6 pt-14 lg:pt-6">
+          {children}
+        </main>
         <footer className="text-center py-4 text-xs text-gray-400">
           © 2026 Shimarisu All Rights Reserved.
         </footer>
       </div>
+      {/* ⑤ 全画面共通タスク進捗オーバーレイ */}
+      <TaskOverlay />
     </div>
   )
 }

@@ -9,7 +9,6 @@ from pydantic import BaseModel, Field
 # ── Auth ──────────────────────────────────────────────
 class LoginRequest(BaseModel):
     username: str
-    password: str
 
 class TokenResponse(BaseModel):
     access_token: str
@@ -55,6 +54,10 @@ class ServerCreate(BaseModel):
     jar_file: str = "server.jar"
     motd: str = "A Minecraft Server"
     auto_restart: bool = False
+    # Forge 専用: バージョンを別フィールドで受け取る
+    forge_version: Optional[str] = None
+    # Paper 専用: ビルド番号
+    paper_build: Optional[int] = None
 
 class ServerUpdate(BaseModel):
     display_name: Optional[str] = None
@@ -87,13 +90,14 @@ class ServerOut(BaseModel):
     status: str
     auto_restart: bool
     eula_accepted: bool
-    # Bug Fix ②: JARファイルの実在フラグ（DBカラムではなく computed field）
     jar_ready: bool = False
     ghost: bool = False
     motd: str
     discord_channel_id: str
     dynmap_url: str
     created_at: datetime
+    # Bedrock バージョン表示用
+    bedrock_version: Optional[str] = None
     class Config:
         from_attributes = True
 

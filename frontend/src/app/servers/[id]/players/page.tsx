@@ -2,18 +2,18 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
 import AppLayout from '@/components/layout/AppLayout'
+import BackButton from '@/components/BackButton'
 import { playerApi } from '@/lib/api'
-import { Users, ShieldBan, Star, Footprints, Plus } from 'lucide-react'
+import { Users, ShieldBan, Star } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { motion } from 'framer-motion'
 
 export default function PlayersPage() {
-  const params = useParams()
+  const params   = useParams()
   const serverId = params.id as string
-  const [online, setOnline] = useState<string[]>([])
-  const [whitelist, setWhitelist] = useState<any[]>([])
-  const [banned, setBanned] = useState<any[]>([])
-  const [tab, setTab] = useState<'online' | 'whitelist' | 'banned'>('online')
+  const [online,      setOnline]      = useState<string[]>([])
+  const [whitelist,   setWhitelist]   = useState<any[]>([])
+  const [banned,      setBanned]      = useState<any[]>([])
+  const [tab,         setTab]         = useState<'online' | 'whitelist' | 'banned'>('online')
   const [playerInput, setPlayerInput] = useState('')
 
   useEffect(() => {
@@ -23,25 +23,27 @@ export default function PlayersPage() {
   }, [serverId])
 
   const act = async (fn: () => Promise<any>, msg: string) => {
-    try { await fn(); toast.success(msg) } catch { toast.error('エラーが発生しました') }
+    try { await fn(); toast.success(msg) }
+    catch { toast.error('エラーが発生しました') }
   }
 
   const TABS = [
-    { key: 'online', label: 'オンライン', icon: Users },
-    { key: 'whitelist', label: 'ホワイトリスト', icon: Star },
-    { key: 'banned', label: 'BAN一覧', icon: ShieldBan },
+    { key: 'online',    label: 'オンライン',      icon: Users },
+    { key: 'whitelist', label: 'ホワイトリスト',  icon: Star },
+    { key: 'banned',    label: 'BAN一覧',          icon: ShieldBan },
   ] as const
 
   return (
     <AppLayout title="プレイヤー管理">
       <div className="space-y-4">
-        <div className="flex gap-2">
+
+        {/* ⑧ 戻るボタン */}
+        <BackButton serverId={serverId} />
+
+        <div className="flex gap-2 flex-wrap">
           {TABS.map(t => (
-            <button
-              key={t.key}
-              onClick={() => setTab(t.key)}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl font-bold text-sm transition-colors ${tab === t.key ? 'bg-pastel-blue text-gray-700 shadow-btn' : 'bg-white dark:bg-dream-surface text-gray-500 hover:bg-pastel-blue/20'}`}
-            >
+            <button key={t.key} onClick={() => setTab(t.key)}
+              className={`flex items-center gap-2 px-4 py-2 rounded-xl font-bold text-sm transition-colors ${tab === t.key ? 'bg-pastel-blue text-gray-700 shadow-btn' : 'bg-white dark:bg-dream-surface text-gray-500 hover:bg-pastel-blue/20'}`}>
               <t.icon size={14} /> {t.label}
             </button>
           ))}
@@ -81,10 +83,10 @@ export default function PlayersPage() {
           {tab === 'whitelist' && (
             <div>
               <div className="flex gap-2 mb-4">
-                <input value={playerInput} onChange={e => setPlayerInput(e.target.value)}
-                  placeholder="プレイヤー名を入力"
+                <input value={playerInput} onChange={e => setPlayerInput(e.target.value)} placeholder="プレイヤー名を入力"
                   className="flex-1 px-3 py-2.5 rounded-xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white font-semibold focus:outline-none" />
-                <button onClick={() => act(() => playerApi.whitelistAdd(serverId, playerInput), '追加しました')} className="btn-puffy px-4 py-2 text-gray-700 font-bold text-sm">追加</button>
+                <button onClick={() => act(() => playerApi.whitelistAdd(serverId, playerInput), '追加しました')}
+                  className="btn-puffy px-4 py-2 text-gray-700 font-bold text-sm">追加</button>
               </div>
               {whitelist.length === 0 ? (
                 <p className="text-center text-gray-400 py-6">ホワイトリストは空です</p>
@@ -93,7 +95,8 @@ export default function PlayersPage() {
                   {whitelist.map((p: any) => (
                     <div key={p.uuid || p.name} className="flex items-center justify-between px-4 py-3 bg-pastel-blue/10 dark:bg-dream-surface rounded-xl">
                       <span className="font-bold text-gray-700 dark:text-white">{p.name}</span>
-                      <button onClick={() => act(() => playerApi.whitelistRemove(serverId, p.name), '削除しました')} className="text-xs px-3 py-1 rounded-lg bg-red-100 text-red-700 font-bold">削除</button>
+                      <button onClick={() => act(() => playerApi.whitelistRemove(serverId, p.name), '削除しました')}
+                        className="text-xs px-3 py-1 rounded-lg bg-red-100 text-red-700 font-bold">削除</button>
                     </div>
                   ))}
                 </div>
@@ -113,7 +116,8 @@ export default function PlayersPage() {
                         <span className="font-bold text-gray-700 dark:text-white">{p.name}</span>
                         {p.reason && <p className="text-xs text-gray-400">理由: {p.reason}</p>}
                       </div>
-                      <button onClick={() => act(() => playerApi.unban(serverId, p.name), 'BAN解除しました')} className="text-xs px-3 py-1 rounded-lg bg-green-100 text-green-700 font-bold">BAN解除</button>
+                      <button onClick={() => act(() => playerApi.unban(serverId, p.name), 'BAN解除しました')}
+                        className="text-xs px-3 py-1 rounded-lg bg-green-100 text-green-700 font-bold">BAN解除</button>
                     </div>
                   ))}
                 </div>

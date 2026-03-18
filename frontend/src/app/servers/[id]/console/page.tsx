@@ -2,10 +2,10 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
 import { useParams } from 'next/navigation'
 import AppLayout from '@/components/layout/AppLayout'
+import BackButton from '@/components/BackButton'
 import Cookies from 'js-cookie'
 import { Send, Terminal, Trash2, Download } from 'lucide-react'
 
-// Bug Fix ①: WebSocketのURLをブラウザのhostnameから自動生成
 function getWsBase(): string {
   if (typeof window === 'undefined') return 'ws://localhost:11443'
   const proto = window.location.protocol === 'https:' ? 'wss' : 'ws'
@@ -36,45 +36,36 @@ const MAX_LOGS = 2000
 const RECONNECT_DELAY_MS = 3000
 
 export default function ConsolePage() {
-  const params = useParams()
-  const serverId = params.id as string
-  const [logs, setLogs] = useState<string[]>([])
-  const [cmd, setCmd] = useState('')
-  const [cmdHistory, setCmdHistory] = useState<string[]>([])
-  const [historyIdx, setHistoryIdx] = useState(-1)
-  const [connected, setConnected] = useState(false)
-  const wsRef = useRef<WebSocket | null>(null)
-  const logsEndRef = useRef<HTMLDivElement>(null)
-  const reconnectTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const unmountedRef = useRef(false)
-  const autoScroll = useRef(true)
+  const params    = useParams()
+  const serverId  = params.id as string
+  const [logs,        setLogs]        = useState<string[]>([])
+  const [cmd,         setCmd]         = useState('')
+  const [cmdHistory,  setCmdHistory]  = useState<string[]>([])
+  const [historyIdx,  setHistoryIdx]  = useState(-1)
+  const [connected,   setConnected]   = useState(false)
+  const wsRef           = useRef<WebSocket | null>(null)
+  const logsEndRef      = useRef<HTMLDivElement>(null)
+  const reconnectTimer  = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const unmountedRef    = useRef(false)
+  const autoScroll      = useRef(true)
 
   const connect = useCallback(() => {
     if (unmountedRef.current) return
-    const token = Cookies.get('token') || ''
+    const token  = Cookies.get('token') || ''
     const wsBase = getWsBase()
-    const url = `${wsBase}/api/console/${serverId}/ws?token=${token}`
-
-    const ws = new WebSocket(url)
+    const url    = `${wsBase}/api/console/${serverId}/ws?token=${token}`
+    const ws     = new WebSocket(url)
     wsRef.current = ws
 
-    ws.onopen = () => {
-      if (!unmountedRef.current) {
-        setConnected(true)
-      }
-    }
-
+    ws.onopen = () => { if (!unmountedRef.current) setConnected(true) }
     ws.onclose = () => {
       if (unmountedRef.current) return
       setConnected(false)
-      // Bug Fix ①: 自動再接続（3秒後）
       reconnectTimer.current = setTimeout(() => {
         if (!unmountedRef.current) connect()
       }, RECONNECT_DELAY_MS)
     }
-
     ws.onerror = () => { ws.close() }
-
     ws.onmessage = (e) => {
       try {
         const data = JSON.parse(e.data)
@@ -99,11 +90,8 @@ export default function ConsolePage() {
     }
   }, [connect])
 
-  // 自動スクロール（autoScrollがtrueのときのみ）
   useEffect(() => {
-    if (autoScroll.current) {
-      logsEndRef.current?.scrollIntoView({ behavior: 'smooth' })
-    }
+    if (autoScroll.current) logsEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [logs])
 
   const sendCommand = (e: React.FormEvent) => {
@@ -120,23 +108,20 @@ export default function ConsolePage() {
     if (e.key === 'ArrowUp') {
       e.preventDefault()
       const idx = Math.min(historyIdx + 1, cmdHistory.length - 1)
-      setHistoryIdx(idx)
-      setCmd(cmdHistory[idx] || '')
+      setHistoryIdx(idx); setCmd(cmdHistory[idx] || '')
     } else if (e.key === 'ArrowDown') {
       e.preventDefault()
       const idx = Math.max(historyIdx - 1, -1)
-      setHistoryIdx(idx)
-      setCmd(idx === -1 ? '' : cmdHistory[idx] || '')
+      setHistoryIdx(idx); setCmd(idx === -1 ? '' : cmdHistory[idx] || '')
     }
   }
 
   const downloadLogs = () => {
-    const text = logs.join('\n')
-    const blob = new Blob([text], { type: 'text/plain' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `console_${serverId}_${new Date().toISOString().slice(0,10)}.log`
+    const blob = new Blob([logs.join('\n')], { type: 'text/plain' })
+    const url  = URL.createObjectURL(blob)
+    const a    = document.createElement('a')
+    a.href     = url
+    a.download = `console_${serverId}_${new Date().toISOString().slice(0, 10)}.log`
     a.click()
     URL.revokeObjectURL(url)
   }
@@ -144,6 +129,10 @@ export default function ConsolePage() {
   return (
     <AppLayout title="コンソール">
       <div className="space-y-4">
+
+        {/* ⑧ 戻るボタン */}
+        <BackButton serverId={serverId} />
+
         {/* ヘッダー */}
         <div className="flex items-center justify-between flex-wrap gap-2">
           <div className="flex items-center gap-3">
@@ -155,17 +144,12 @@ export default function ConsolePage() {
             </span>
           </div>
           <div className="flex gap-2">
-            <button
-              onClick={downloadLogs}
-              disabled={logs.length === 0}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-gray-400 hover:bg-gray-100 dark:hover:bg-dream-surface transition-colors disabled:opacity-50"
-            >
+            <button onClick={downloadLogs} disabled={logs.length === 0}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-gray-400 hover:bg-gray-100 dark:hover:bg-dream-surface transition-colors disabled:opacity-50">
               <Download size={13} /> ログ保存
             </button>
-            <button
-              onClick={() => setLogs([])}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-gray-400 hover:bg-gray-100 dark:hover:bg-dream-surface transition-colors"
-            >
+            <button onClick={() => setLogs([])}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-gray-400 hover:bg-gray-100 dark:hover:bg-dream-surface transition-colors">
               <Trash2 size={13} /> クリア
             </button>
           </div>
@@ -181,14 +165,10 @@ export default function ConsolePage() {
             }}
           >
             {logs.length === 0 ? (
-              <p className="text-gray-600">
-                {connected ? 'サーバーログが表示されます...' : 'WebSocketに接続中...'}
-              </p>
+              <p className="text-gray-600">{connected ? 'サーバーログが表示されます...' : 'WebSocketに接続中...'}</p>
             ) : (
               logs.map((line, i) => (
-                <div key={i} className={`leading-relaxed whitespace-pre-wrap break-all ${lineColor(line)}`}>
-                  {line}
-                </div>
+                <div key={i} className={`leading-relaxed whitespace-pre-wrap break-all ${lineColor(line)}`}>{line}</div>
               ))
             )}
             <div ref={logsEndRef} />
@@ -198,32 +178,23 @@ export default function ConsolePage() {
         {/* コマンド入力 */}
         <form onSubmit={sendCommand} className="flex gap-3">
           <input
-            value={cmd}
-            onChange={e => setCmd(e.target.value)}
-            onKeyDown={handleKeyDown}
+            value={cmd} onChange={e => setCmd(e.target.value)} onKeyDown={handleKeyDown}
             placeholder="コマンドを入力... (↑↓ で履歴) 例: say Hello!"
             disabled={!connected}
             className="flex-1 px-4 py-3 rounded-2xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white font-mono font-semibold focus:outline-none focus:border-pastel-blue bg-white disabled:opacity-60"
           />
-          <button
-            type="submit"
-            disabled={!connected}
-            className="px-6 py-3 btn-puffy text-gray-700 font-bold rounded-2xl flex items-center gap-2 disabled:opacity-50"
-          >
+          <button type="submit" disabled={!connected}
+            className="px-6 py-3 btn-puffy text-gray-700 font-bold rounded-2xl flex items-center gap-2 disabled:opacity-50">
             <Send size={16} /> 送信
           </button>
         </form>
 
-        {/* コマンド履歴（最近5件） */}
         {cmdHistory.length > 0 && (
           <div className="flex flex-wrap gap-2">
             <span className="text-xs text-gray-400 font-semibold">履歴:</span>
             {cmdHistory.slice(0, 5).map((c, i) => (
-              <button
-                key={i}
-                onClick={() => setCmd(c)}
-                className="text-xs px-3 py-1 rounded-full bg-pastel-blue/20 text-blue-600 dark:text-blue-300 hover:bg-pastel-blue/40 font-mono transition-colors"
-              >
+              <button key={i} onClick={() => setCmd(c)}
+                className="text-xs px-3 py-1 rounded-full bg-pastel-blue/20 text-blue-600 dark:text-blue-300 hover:bg-pastel-blue/40 font-mono transition-colors">
                 {c}
               </button>
             ))}
