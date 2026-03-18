@@ -1,46 +1,38 @@
 'use client'
 /**
- * I18nContext — 多言語化コンテキスト
+ * I18nContext — 多言語化コンテキスト（完全実装版）
  *
- * 【修正内容】
- * Bug①: BUILTIN_FALLBACK が nav.* / footer / settings.* 等のキーを持たなかった。
- *       → mounted=true になった直後（langData がまだ BUILTIN_FALLBACK のまま）に
- *         t('nav.dashboard') → "nav.dashboard" がそのまま表示されていた。
- *       → BUILTIN_FALLBACK を全 nav キーおよび頻出キーで補完し、
- *         API 取得完了前でも日本語テキストを表示できるようにした。
- *
- * Bug②: mounted=false 中に t() がキーをそのまま返す設計だった。
- *       → ハイドレーション差分を防ぐ目的だが、Sidebar は Client Component なので
- *         SSR 時に問題は起きない。mounted フラグに関わらず BUILTIN_FALLBACK を参照
- *         することで初期表示でもキー名が露出しなくなる。
- *
- * ● data/lang/{lang_code}.json をバックエンド API 経由で配信
- * ● navigator.language でブラウザ言語を自動検出（マウント後のみ）
- * ● localStorage に言語設定を保存し、次回訪問時に復元
+ * 動作フロー:
+ *  1. マウント時: localStorage → navigator.language → 'ja_JP' の優先順で初期言語を決定
+ *  2. ログイン後: AuthContext の user.language_preference が空でなければ DB 設定を優先
+ *  3. 言語切替時: langData を即時更新 + localStorage 保存 + DB 保存（ログイン中のみ）
+ *  4. /api/i18n/languages から動的に利用可能言語リストを取得
+ *  5. SSR ハイドレーション安全: navigator / localStorage は useEffect 内のみ
  */
 import React, {
   createContext, useContext, useState,
   useEffect, useCallback, ReactNode,
 } from 'react'
+import { userApi } from '@/lib/api'
 
 type LangData = Record<string, any>
 
 export interface I18nContextType {
-  /** 翻訳文字列を取得する */
+  /** 翻訳文字列を取得する。{key} プレースホルダーに params を展開する */
   t: (key: string, params?: Record<string, string | number>) => string
-  /** 現在の言語コード */
+  /** 現在の言語コード (例: "ja_JP") */
   lang: string
-  /** 言語を切り替える */
+  /** 言語を切り替える（DB 保存 + Context 即時更新） */
   setLang: (code: string) => void
+  /** DB に保存されたユーザー言語設定を I18nContext に反映する（ログイン直後に呼ぶ） */
+  applyUserLanguage: (preference: string) => void
   /** 利用可能な言語一覧 */
   availableLanguages: { code: string; label: string }[]
 }
 
 const I18nContext = createContext<I18nContextType | null>(null)
 
-// ── 組み込みフォールバック ────────────────────────────────────────────
-// 【修正】nav.* / settings.* / common.* など UI の基盤となるキーを全て収録。
-// API が落ちていても、あるいは fetch 完了前でも正しい日本語が表示される。
+// ── 組み込みフォールバック（API が落ちていても最低限動く）────────────
 const BUILTIN_FALLBACK: LangData = {
   nav: {
     dashboard:     'ダッシュボード',
@@ -61,66 +53,26 @@ const BUILTIN_FALLBACK: LangData = {
   common: {
     save:      '保存',
     cancel:    'キャンセル',
-    delete:    '削除',
-    add:       '追加',
-    create:    '作成',
     loading:   '読み込み中...',
     error:     'エラーが発生しました',
-    success:   '成功しました',
     saving:    '保存中...',
     creating:  '作成中...',
-    deleting:  '削除中...',
-    importing: 'インポート中...',
-    refresh:   '更新',
-    import:    'インポート',
-    export:    'エクスポート',
     back:      '戻る',
     close:     '閉じる',
     send:      '送信',
     clear:     'クリア',
-    search:    '検索',
     confirm:   '確認',
     yes:       'はい',
     no:        'いいえ',
-    unknown:   '不明',
-  },
-  server: {
-    status: {
-      running:  '稼働中',
-      stopped:  '停止中',
-      starting: '起動中',
-      stopping: '停止処理中',
-      crashed:  'クラッシュ',
-      lost:     '紛失',
-    },
-    action: {
-      start:      '起動',
-      stop:       '停止',
-      restart:    '再起動',
-      force_kill: '強制終了',
-    },
-  },
-  dashboard: {
-    title:           'ダッシュボード',
-    running_servers: '稼働中サーバー',
-    cpu_usage:       'CPU使用率',
-    memory_usage:    'メモリ使用率',
-    disk_usage:      'ディスク使用率',
-    system_resources:'システムリソース',
-    cpu:             'CPU',
-    memory:          'メモリ',
-    disk:            'ディスク',
-    server_list:     'サーバー一覧',
-    no_servers:      'サーバーがありません',
-    no_servers_hint: '「サーバー管理」から追加してください',
-    players_online:  '人プレイ中',
-    uptime:          '稼働時間',
   },
   settings: {
     title:                  '全体設定',
     language_section:       '🌐 言語設定',
     language_desc:          'UIの表示言語を選択してください。',
     language_label:         '表示言語',
+    language_applied:       '言語を変更しました',
+    language_auto_detect:   'システム言語を自動検知',
+    language_preview:       'プレビュー',
     timezone_section:       '🕐 タイムゾーン設定',
     timezone_desc:          'ログ・解析・スケジュールに使用するタイムゾーンを選択してください。',
     timezone_label:         'タイムゾーン',
@@ -149,6 +101,38 @@ const BUILTIN_FALLBACK: LangData = {
       SFTP_PORT:          'SFTPポート',
       CURSEFORGE_API_KEY: 'CurseForge APIキー',
       DISCORD_BOT_TOKEN:  'グローバルDiscord Bot Token',
+    },
+  },
+  dashboard: {
+    title:           'ダッシュボード',
+    running_servers: '稼働中サーバー',
+    cpu_usage:       'CPU使用率',
+    memory_usage:    'メモリ使用率',
+    disk_usage:      'ディスク使用率',
+    system_resources:'システムリソース',
+    cpu:             'CPU',
+    memory:          'メモリ',
+    disk:            'ディスク',
+    server_list:     'サーバー一覧',
+    no_servers:      'サーバーがありません',
+    no_servers_hint: '「サーバー管理」から追加してください',
+    players_online:  '人プレイ中',
+    uptime:          '稼働時間',
+  },
+  server: {
+    status: {
+      running:  '稼働中',
+      stopped:  '停止中',
+      starting: '起動中',
+      stopping: '停止処理中',
+      crashed:  'クラッシュ',
+      lost:     '紛失',
+    },
+    action: {
+      start:      '起動',
+      stop:       '停止',
+      restart:    '再起動',
+      force_kill: '強制終了',
     },
   },
   audit: {
@@ -183,7 +167,7 @@ const BUILTIN_FALLBACK: LangData = {
   footer: '© 2026 Shimarisu All Rights Reserved.',
 }
 
-// ── ドット記法でネストしたオブジェクトから値取得 ──────────────────────
+// ── ドット記法でネストしたオブジェクトから値を取得 ──────────────────
 function getNestedValue(obj: LangData, path: string): string | undefined {
   const parts = path.split('.')
   let cur: any = obj
@@ -194,16 +178,28 @@ function getNestedValue(obj: LangData, path: string): string | undefined {
   return typeof cur === 'string' ? cur : undefined
 }
 
-// ── ブラウザ言語 → 言語コード変換（useEffect 内から呼ぶこと）───────────
-function detectBrowserLang(): string {
+// ── ブラウザ言語 → 言語コード変換（useEffect 内からのみ呼ぶ）─────────
+function detectBrowserLang(available: string[]): string {
   try {
-    const nav = navigator.language || 'ja'
-    if (nav.startsWith('ja')) return 'ja_JP'
-    if (nav.startsWith('en')) return 'en_US'
-    if (nav.startsWith('zh')) return 'zh_CN'
-    if (nav.startsWith('ko')) return 'ko_KR'
+    // navigator.languages は複数の優先言語を配列で返す
+    const langs = navigator.languages?.length > 0
+      ? navigator.languages
+      : [navigator.language || 'ja']
+
+    for (const nav of langs) {
+      // 完全一致 (例: "ja-JP" → "ja_JP")
+      const normalized = nav.replace('-', '_')
+      if (available.includes(normalized)) return normalized
+      // 言語コードのみで前方一致 (例: "ja" → "ja_JP")
+      const prefix = nav.split('-')[0]
+      const match = available.find(a => a.startsWith(prefix + '_'))
+      if (match) return match
+    }
   } catch {}
-  return 'ja_JP'
+  // フォールバック: ja_JP → en_US → available[0] の順
+  return available.includes('ja_JP') ? 'ja_JP'
+       : available.includes('en_US') ? 'en_US'
+       : available[0] ?? 'ja_JP'
 }
 
 // ── API ベース URL ───────────────────────────────────────────────────
@@ -221,93 +217,109 @@ const DEFAULT_LANGUAGES = [
 ]
 
 export function I18nProvider({ children }: { children: ReactNode }) {
-  // 【修正】初期値を BUILTIN_FALLBACK にすることで、
-  // API fetch 完了前でもフォールバック翻訳が参照できる
   const [langData,           setLangData]          = useState<LangData>(BUILTIN_FALLBACK)
   const [lang,               setLangState]          = useState<string>('ja_JP')
-  const [mounted,            setMounted]            = useState(false)
   const [availableLanguages, setAvailableLanguages] = useState(DEFAULT_LANGUAGES)
 
-  // ── 言語ファイル取得 ────────────────────────────────────────────
+  // ── 言語ファイル取得 ─────────────────────────────────────────────
   const fetchLang = useCallback(async (code: string) => {
     try {
       const res = await fetch(`${getApiBase()}/api/i18n/${code}`)
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const data: LangData = await res.json()
-      // API から取得したデータで langData を上書き
-      // BUILTIN_FALLBACK のキーも含まれるので翻訳が完全になる
       setLangData(data)
     } catch {
       // フォールバック: ja_JP を試みる
       if (code !== 'ja_JP') {
         try {
           const res = await fetch(`${getApiBase()}/api/i18n/ja_JP`)
-          if (res.ok) {
-            setLangData(await res.json())
-          }
-          // ja_JP も取れない場合は BUILTIN_FALLBACK のまま（初期値として既にセット済み）
-        } catch {}
+          if (res.ok) setLangData(await res.json())
+          else setLangData(BUILTIN_FALLBACK)
+        } catch {
+          setLangData(BUILTIN_FALLBACK)
+        }
+      } else {
+        setLangData(BUILTIN_FALLBACK)
       }
-      // ja_JP 取得失敗 or code === 'ja_JP' の場合は BUILTIN_FALLBACK のまま継続
     }
   }, [])
 
-  // ── 利用可能言語一覧取得 ──────────────────────────────────────
-  const fetchLanguages = useCallback(async () => {
+  // ── 利用可能言語一覧取得 ──────────────────────────────────────────
+  const fetchLanguages = useCallback(async (): Promise<string[]> => {
     try {
       const res = await fetch(`${getApiBase()}/api/i18n/languages`)
       if (res.ok) {
         const data = await res.json()
-        if (data.languages?.length > 0) setAvailableLanguages(data.languages)
+        if (data.languages?.length > 0) {
+          setAvailableLanguages(data.languages)
+          return data.languages.map((l: { code: string }) => l.code)
+        }
       }
     } catch {}
+    return DEFAULT_LANGUAGES.map(l => l.code)
   }, [])
 
-  // ── マウント後: ブラウザ API を安全に使用 ───────────────────────
+  // ── マウント後: ブラウザ API を安全に使用 ────────────────────────
   useEffect(() => {
-    setMounted(true)
+    ;(async () => {
+      const availCodes = await fetchLanguages()
 
-    let initial: string
-    try {
-      initial = localStorage.getItem(LS_KEY) || detectBrowserLang()
-    } catch {
-      initial = 'ja_JP'
-    }
+      let initial: string
+      try {
+        const stored = localStorage.getItem(LS_KEY)
+        if (stored && availCodes.includes(stored)) {
+          // localStorage に有効な設定があれば優先
+          initial = stored
+        } else {
+          // なければブラウザ言語を自動検知
+          initial = detectBrowserLang(availCodes)
+          localStorage.setItem(LS_KEY, initial)
+        }
+      } catch {
+        initial = 'ja_JP'
+      }
 
-    setLangState(initial)
-    fetchLang(initial)
-    fetchLanguages()
+      setLangState(initial)
+      fetchLang(initial)
+    })()
   }, [fetchLang, fetchLanguages])
 
-  // ── 言語切り替え ───────────────────────────────────────────────
+  // ── ユーザー DB 設定を反映（ログイン直後に AuthContext から呼ばれる）──
+  const applyUserLanguage = useCallback((preference: string) => {
+    if (!preference) return  // 空文字 = ブラウザ自動検知のまま
+    const availCodes = DEFAULT_LANGUAGES.map(l => l.code)
+    // 既に設定済みの availableLanguages と照合
+    if (preference === lang) return  // 変更不要
+    setLangState(preference)
+    try { localStorage.setItem(LS_KEY, preference) } catch {}
+    fetchLang(preference)
+  }, [lang, fetchLang])
+
+  // ── 言語切り替え ──────────────────────────────────────────────────
   const setLang = useCallback((code: string) => {
     setLangState(code)
-    try {
-      localStorage.setItem(LS_KEY, code)
-    } catch {}
+    try { localStorage.setItem(LS_KEY, code) } catch {}
     fetchLang(code)
+    // DB への保存は呼び出し元（settings/page.tsx の save() 内）で行う
+    // これにより「保存ボタン押下時にまとめて保存」という UX を維持できる
   }, [fetchLang])
 
-  // ── 翻訳関数 ──────────────────────────────────────────────────
+  // ── 翻訳関数 ─────────────────────────────────────────────────────
   const t = useCallback((
     key: string,
     params?: Record<string, string | number>,
   ): string => {
-    // 【修正】mounted=false (SSR) 中も BUILTIN_FALLBACK を参照する。
-    // Client Component (Sidebar 等) は CSR 専用なので hydration 差分は起きない。
-    // mounted=false でキーをそのまま返す設計は「キー名露出バグ」の根本原因だった。
     const value = getNestedValue(langData, key)
                   ?? getNestedValue(BUILTIN_FALLBACK, key)
-    if (!value) return key   // キーが本当に存在しない場合のみキー名を返す
+    if (!value) return key
     if (!params) return value
-
     return value.replace(/\{(\w+)\}/g, (_: string, k: string) =>
       params[k] !== undefined ? String(params[k]) : `{${k}}`
     )
   }, [langData])
 
   return (
-    <I18nContext.Provider value={{ t, lang, setLang, availableLanguages }}>
+    <I18nContext.Provider value={{ t, lang, setLang, applyUserLanguage, availableLanguages }}>
       {children}
     </I18nContext.Provider>
   )

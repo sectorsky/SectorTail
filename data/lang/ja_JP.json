@@ -210,7 +210,9 @@
       "SFTP_PORT": "SFTPポート",
       "CURSEFORGE_API_KEY": "CurseForge APIキー",
       "DISCORD_BOT_TOKEN": "グローバルDiscord Bot Token"
-    }
+    },
+    "language_auto_detect": "システム言語を自動検知",
+    "language_preview": "プレビュー中"
   },
   "login": {
     "title": "おかえりなさい！",

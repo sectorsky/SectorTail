@@ -210,7 +210,9 @@
       "SFTP_PORT": "SFTP Port",
       "CURSEFORGE_API_KEY": "CurseForge API Key",
       "DISCORD_BOT_TOKEN": "Global Discord Bot Token"
-    }
+    },
+    "language_auto_detect": "Auto-detect system language",
+    "language_preview": "Preview active"
   },
   "login": {
     "title": "Welcome back!",
