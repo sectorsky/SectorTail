@@ -81,6 +81,7 @@ Thumbs.db
 .env.production.local
 package-lock.json
 frontend/next-env.d.ts
+/backend/data/
 
 # SSL Certificates
 *.pem
