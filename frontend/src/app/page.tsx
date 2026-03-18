@@ -3,24 +3,20 @@ import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { motion } from 'framer-motion'
 import { useAuth } from '@/contexts/AuthContext'
+import { useI18n } from '@/contexts/I18nContext'
 import toast from 'react-hot-toast'
 
 export default function LoginPage() {
   const { login, user, isLoading } = useAuth()
+  const { t } = useI18n()
   const router = useRouter()
-  const [username, setUsername]   = useState('')
-  const [password, setPassword]   = useState('')
+  const [username,   setUsername]   = useState('')
+  const [password,   setPassword]   = useState('')
   const [submitting, setSubmitting] = useState(false)
-  // ⑤修正: クライアント側でマウントされたかどうかを追跡し、
-  //         SSR 時にフォームを描画しないようにする（ハイドレーションエラー回避）
-  const [mounted, setMounted] = useState(false)
+  const [mounted,    setMounted]    = useState(false)
 
-  useEffect(() => {
-    setMounted(true)
-  }, [])
+  useEffect(() => { setMounted(true) }, [])
 
-  // ⑤修正: ログイン済みなら /dashboard へ。
-  //         isLoading 中はリダイレクトしない（ホワイトスクリーン防止）
   useEffect(() => {
     if (mounted && !isLoading && user) {
       router.replace('/dashboard')
@@ -32,16 +28,15 @@ export default function LoginPage() {
     setSubmitting(true)
     try {
       await login(username, password)
-      toast.success('ログイン成功！🎉')
+      toast.success(t('login.success'))
       router.replace('/dashboard')
     } catch {
-      toast.error('ユーザー名またはパスワードが間違っています')
+      toast.error(t('login.error'))
     } finally {
       setSubmitting(false)
     }
   }
 
-  // ⑤修正: マウント前またはローディング中はスプラッシュ表示（ホワイトスクリーン防止）
   if (!mounted || isLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gradient-light dark:bg-gradient-dark">
@@ -49,18 +44,16 @@ export default function LoginPage() {
           <div className="w-16 h-16 mx-auto mb-4 bg-gradient-to-br from-pastel-blue to-pastel-pink rounded-3xl shadow-puffy flex items-center justify-center text-3xl animate-bounce">
             🌿
           </div>
-          <p className="font-bold text-gray-500">読み込み中...</p>
+          <p className="font-bold text-gray-500">{t('common.loading')}</p>
         </div>
       </div>
     )
   }
 
-  // ログイン済みならリダイレクト待ち（フォームを見せない）
   if (user) return null
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-light dark:bg-gradient-dark relative overflow-hidden">
-      {/* Decorative blobs */}
       <div className="absolute top-20 left-20 w-64 h-64 bg-pastel-pink/40 rounded-full blur-3xl animate-float" />
       <div className="absolute bottom-20 right-20 w-80 h-80 bg-pastel-blue/40 rounded-full blur-3xl animate-float" style={{ animationDelay: '1.5s' }} />
 
@@ -87,7 +80,7 @@ export default function LoginPage() {
           <form onSubmit={handleSubmit} className="space-y-5">
             <div>
               <label className="block text-sm font-bold text-gray-600 dark:text-gray-300 mb-2">
-                ユーザー名
+                {t('login.username')}
               </label>
               <input
                 type="text"
@@ -101,7 +94,7 @@ export default function LoginPage() {
             </div>
             <div>
               <label className="block text-sm font-bold text-gray-600 dark:text-gray-300 mb-2">
-                パスワード
+                {t('login.password')}
               </label>
               <input
                 type="password"
@@ -121,12 +114,12 @@ export default function LoginPage() {
               whileTap={{ scale: 0.98 }}
               className="w-full btn-puffy py-4 text-lg text-gray-700 font-black rounded-2xl disabled:opacity-70 disabled:cursor-not-allowed"
             >
-              {submitting ? '🔄 ログイン中...' : '🚀 ログイン'}
+              {submitting ? t('login.submitting') : t('login.submit_btn')}
             </motion.button>
           </form>
 
           <p className="text-center text-xs text-gray-400 mt-6">
-            初期ログイン情報: admin / admin
+            {t('login.hint')}
           </p>
         </div>
       </motion.div>

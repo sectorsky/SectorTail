@@ -3,12 +3,13 @@ import { useEffect, useState, useCallback } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Activity, X, CheckCircle2, Loader2, AlertCircle, ChevronDown, ChevronUp } from 'lucide-react'
 import api from '@/lib/api'
+import { useI18n } from '@/contexts/I18nContext'
 
 interface BgTask {
   id: string
   label: string
   type: string
-  progress: number        // 0–100
+  progress: number
   status: 'running' | 'done' | 'error'
   detail?: string
   created_at: string
@@ -32,6 +33,7 @@ function ProgressBar({ progress, status }: { progress: number; status: BgTask['s
 }
 
 export default function TaskOverlay() {
+  const { t } = useI18n()
   const [tasks,     setTasks]     = useState<BgTask[]>([])
   const [open,      setOpen]      = useState(false)
   const [collapsed, setCollapsed] = useState(false)
@@ -40,13 +42,13 @@ export default function TaskOverlay() {
     try {
       const res = await api.get('/tasks/')
       setTasks(res.data.tasks ?? [])
-    } catch { /* silent — backend may not have the endpoint yet */ }
+    } catch {}
   }, [])
 
   useEffect(() => {
     poll()
-    const t = setInterval(poll, 2000)
-    return () => clearInterval(t)
+    const timer = setInterval(poll, 2000)
+    return () => clearInterval(timer)
   }, [poll])
 
   const running = tasks.filter(t => t.status === 'running').length
@@ -65,10 +67,10 @@ export default function TaskOverlay() {
             ? 'bg-gradient-to-r from-pastel-blue to-pastel-pink text-gray-700'
             : 'bg-white dark:bg-dream-surface border-2 border-pastel-blue/30 text-gray-500 dark:text-gray-300',
         ].join(' ')}
-        title="バックグラウンドタスク"
+        title={t('tasks.title')}
       >
         <Activity size={15} className={running > 0 ? 'animate-pulse' : ''} />
-        タスク
+        {t('tasks.button')}
         {running > 0 && (
           <span className="w-5 h-5 bg-blue-500 text-white rounded-full text-xs flex items-center justify-center font-black leading-none">
             {running}
@@ -97,18 +99,24 @@ export default function TaskOverlay() {
               <div className="flex items-center justify-between px-5 py-4 border-b border-pastel-blue/20 dark:border-dream-border">
                 <div className="flex items-center gap-2">
                   <Activity size={17} className={running > 0 ? 'text-blue-400 animate-pulse' : 'text-gray-400'} />
-                  <h3 className="font-black text-gray-800 dark:text-white">バックグラウンドタスク</h3>
+                  <h3 className="font-black text-gray-800 dark:text-white">{t('tasks.title')}</h3>
                   {running > 0 && (
                     <span className="px-2 py-0.5 bg-blue-100 text-blue-600 rounded-full text-xs font-black">
-                      {running} 実行中
+                      {t('tasks.running_count', { count: running })}
                     </span>
                   )}
                 </div>
                 <div className="flex items-center gap-1">
-                  <button onClick={() => setCollapsed(v => !v)} className="p-1.5 rounded-xl hover:bg-gray-100 dark:hover:bg-dream-bg text-gray-400">
+                  <button
+                    onClick={() => setCollapsed(v => !v)}
+                    className="p-1.5 rounded-xl hover:bg-gray-100 dark:hover:bg-dream-bg text-gray-400"
+                  >
                     {collapsed ? <ChevronDown size={15} /> : <ChevronUp size={15} />}
                   </button>
-                  <button onClick={() => setOpen(false)} className="p-1.5 rounded-xl hover:bg-gray-100 dark:hover:bg-dream-bg text-gray-400">
+                  <button
+                    onClick={() => setOpen(false)}
+                    className="p-1.5 rounded-xl hover:bg-gray-100 dark:hover:bg-dream-bg text-gray-400"
+                  >
                     <X size={15} />
                   </button>
                 </div>
@@ -127,7 +135,7 @@ export default function TaskOverlay() {
                       {tasks.length === 0 ? (
                         <div className="text-center py-8 text-gray-400">
                           <CheckCircle2 size={28} className="mx-auto mb-2 opacity-30" />
-                          <p className="text-sm font-semibold">実行中のタスクはありません</p>
+                          <p className="text-sm font-semibold">{t('tasks.empty')}</p>
                         </div>
                       ) : tasks.map(task => (
                         <motion.div

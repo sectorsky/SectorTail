@@ -1,17 +1,17 @@
 'use client'
 import Link from 'next/link'
 import { ChevronLeft } from 'lucide-react'
+import { useI18n } from '@/contexts/I18nContext'
 
 interface Props {
   serverId: string
   label?: string
 }
 
-/**
- * サーバー詳細画面へ戻るボタン（全サブページ共通）
- * 既存のぷっくり質感を維持
- */
-export default function BackButton({ serverId, label = 'サーバー詳細に戻る' }: Props) {
+export default function BackButton({ serverId, label }: Props) {
+  const { t } = useI18n()
+  const displayLabel = label ?? t('common.back_to_server')
+
   return (
     <Link href={`/servers/${serverId}`}>
       <span className={[
@@ -22,7 +22,7 @@ export default function BackButton({ serverId, label = 'サーバー詳細に戻
         'transition-all duration-150',
       ].join(' ')}>
         <ChevronLeft size={15} className="text-blue-400" />
-        {label}
+        {displayLabel}
       </span>
     </Link>
   )
