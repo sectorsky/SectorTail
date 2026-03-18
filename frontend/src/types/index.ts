@@ -11,7 +11,7 @@ export interface User {
   last_login?: string
 }
 
-export type ServerType = 'vanilla' | 'paper' | 'spigot' | 'forge' | 'fabric' | 'bedrock'
+export type ServerType = 'vanilla' | 'paper' | 'forge' | 'fabric' | 'bedrock'
 export type ServerStatus = 'running' | 'stopped' | 'starting' | 'stopping' | 'crashed' | 'lost'
 
 export interface MinecraftServer {
@@ -29,12 +29,14 @@ export interface MinecraftServer {
   status: ServerStatus
   auto_restart: boolean
   eula_accepted: boolean
-  // Bug Fix ②: JARファイルの存在確認フラグ
   jar_ready: boolean
+  ghost?: boolean
   motd: string
   discord_channel_id: string
   dynmap_url: string
   created_at: string
+  // Bedrock バージョン表示用（バックエンドが .bedrock_version ファイルから返す）
+  bedrock_version?: string | null
 }
 
 export interface ServerStatusInfo {
@@ -104,4 +106,16 @@ export interface FileItem {
 export interface TokenResponse {
   access_token: string
   token_type: string
+}
+
+// タスク進捗オーバーレイ用
+export interface BgTask {
+  id: string
+  label: string
+  type: string
+  progress: number
+  status: 'running' | 'done' | 'error'
+  detail?: string
+  created_at: string
+  server_id?: string | null
 }

@@ -7,7 +7,7 @@ import {
   LayoutDashboard, Server, BarChart3, Settings,
   Users, FileText, Calendar, Menu, X, LogOut,
   ArrowLeftRight, Package, Moon, Sun,
-  FolderOpen,   // ②③修正: ファイルマネージャーアイコン
+  FolderOpen,
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 
@@ -23,7 +23,6 @@ const NAV_ITEMS: NavItem[] = [
   { href: '/servers',    label: 'サーバー管理',    icon: Server },
   { href: '/analytics',  label: '分析・メトリクス', icon: BarChart3 },
   { href: '/mods',       label: 'Mod/Plugin',      icon: Package },
-  // ②修正: 全体用ファイルマネージャーへの導線をサイドバーに追加
   { href: '/files',      label: 'ファイル管理',    icon: FolderOpen },
   { href: '/transfer',   label: 'ファイル転送',    icon: ArrowLeftRight },
 ]
@@ -167,7 +166,11 @@ export default function Sidebar() {
 
   return (
     <>
-      {/* デスクトップ固定サイドバー */}
+      {/*
+        ① 修正: デスクトップ固定サイドバー
+        - flex レイアウト親の中で w-64 flex-shrink-0 で固定幅を確保
+        - h-screen sticky top-0 でスクロール時も固定
+      */}
       <aside className="hidden lg:flex w-64 flex-shrink-0 bg-white/80 dark:bg-dream-surface/80 backdrop-blur-md border-r border-pastel-blue/20 dark:border-dream-border h-screen sticky top-0 flex-col">
         <SidebarContent />
       </aside>
