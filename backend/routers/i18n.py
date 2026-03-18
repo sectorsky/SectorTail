@@ -1,6 +1,6 @@
 """
-i18n router - data/lang/ ディレクトリから言語ファイルを配信する
-JSONファイルを追加するだけで言語を拡張可能
+i18n router - data/lang/ から言語ファイルを配信する
+JSON ファイルを追加するだけで言語を拡張可能
 """
 import json
 import os
@@ -12,10 +12,23 @@ from fastapi.responses import JSONResponse
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
-# 言語ファイルのディレクトリ (バックエンドのカレントディレクトリから相対パス)
-_LANG_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data", "lang")
+# ── 言語ファイルのディレクトリ ────────────────────────────────────────
+# 【修正】旧実装: os.path.dirname(os.path.dirname(__file__)) = backend/
+#          → os.path.join(..., "data", "lang") = backend/data/lang  ← 存在しない
+#
+# 正しい構成:
+#   backend/routers/i18n.py   (__file__)
+#   backend/routers/           dirname(__file__)
+#   backend/                   dirname(dirname(__file__))
+#   <project-root>/            dirname(dirname(dirname(__file__)))
+#   <project-root>/data/lang/  ← 実際のファイル置き場
+#
+# backend/ を cwd として起動するため __file__ は絶対パスで解決する。
+_LANG_DIR = os.path.abspath(
+    os.path.join(os.path.dirname(__file__), "..", "..", "data", "lang")
+)
 
-# 安全なファイル名パターン: 言語コード_国コード.json (例: ja_JP, en_US)
+# 安全なファイル名パターン: 言語コード_国コード (例: ja_JP, en_US)
 _SAFE_LANG_RE = re.compile(r'^[a-zA-Z]{2,3}_[a-zA-Z]{2,3}$')
 
 
@@ -26,6 +39,7 @@ def _load_lang_file(lang_code: str) -> dict:
 
     file_path = os.path.join(_LANG_DIR, f"{lang_code}.json")
     if not os.path.isfile(file_path):
+        logger.warning(f"Language file not found: {file_path} (LANG_DIR={_LANG_DIR})")
         raise HTTPException(status_code=404, detail=f"Language '{lang_code}' not found")
 
     try:
@@ -40,6 +54,7 @@ def _load_lang_file(lang_code: str) -> dict:
 async def list_languages():
     """利用可能な言語コードと表示名の一覧を返す"""
     if not os.path.isdir(_LANG_DIR):
+        logger.error(f"Language directory not found: {_LANG_DIR}")
         return {"languages": []}
 
     languages = []
@@ -48,7 +63,6 @@ async def list_languages():
             lang_code = fname[:-5]
             try:
                 data = _load_lang_file(lang_code)
-                # 言語ファイル内に display_name があれば使用、なければコードをそのまま返す
                 label = data.get("display_name", lang_code)
                 languages.append({"code": lang_code, "label": label})
             except Exception:
