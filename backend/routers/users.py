@@ -6,7 +6,7 @@ from typing import List
 from database import get_db
 from models import User
 from schemas import UserCreate, UserUpdate, UserOut
-from core.security import require_admin, hash_password
+from core.security import require_admin, get_current_user, hash_password
 
 router = APIRouter()
 
@@ -21,18 +21,36 @@ async def list_users(db: AsyncSession = Depends(get_db), current_user=Depends(re
 async def create_user(payload: UserCreate, db: AsyncSession = Depends(get_db), current_user=Depends(require_admin)):
     result = await db.execute(select(User).where(User.username == payload.username))
     if result.scalar_one_or_none():
-        raise HTTPException(400, detail="このユーザー名は既に使用されています")
+        raise HTTPException(400, detail="Username already in use")
     user = User(
         username=payload.username,
         hashed_password=hash_password(payload.password),
         display_name=payload.display_name,
         role=payload.role,
         allowed_servers=payload.allowed_servers,
+        language_preference=payload.language_preference,
     )
     db.add(user)
     await db.commit()
     await db.refresh(user)
     return user
+
+
+@router.patch("/me/language", response_model=UserOut)
+async def update_my_language(
+    body: dict,
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(get_current_user),
+):
+    """ログイン中のユーザー自身の言語設定を更新する"""
+    lang = body.get("language_preference", "")
+    import re
+    if lang and not re.match(r'^[a-zA-Z]{2,3}_[a-zA-Z]{2,3}$', lang):
+        raise HTTPException(400, detail=f"Invalid language code: {lang}")
+    current_user.language_preference = lang
+    await db.commit()
+    await db.refresh(current_user)
+    return current_user
 
 
 @router.patch("/{user_id}", response_model=UserOut)
@@ -63,7 +81,7 @@ async def delete_user(user_id: str, db: AsyncSession = Depends(get_db), current_
     if not user:
         raise HTTPException(404)
     if user.username == "admin":
-        raise HTTPException(400, detail="adminユーザーは削除できません")
+        raise HTTPException(400, detail="Cannot delete admin user")
     await db.delete(user)
     await db.commit()
-    return {"message": "削除しました"}
+    return {"message": "Deleted"}

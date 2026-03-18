@@ -25,6 +25,8 @@ class User(Base):
     role: Mapped[str] = mapped_column(String(16), default="user")  # admin / user
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     allowed_servers: Mapped[str] = mapped_column(Text, default="*")  # JSON list or "*"
+    # i18n: ユーザーごとの言語設定 (例: "ja_JP", "en_US")
+    language_preference: Mapped[str] = mapped_column(String(16), default="", server_default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     last_login: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 

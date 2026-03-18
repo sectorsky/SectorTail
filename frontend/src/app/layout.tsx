@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from 'next'
 import { Nunito } from 'next/font/google'
 import './globals.css'
 import { AuthProvider } from '@/contexts/AuthContext'
+import { I18nProvider } from '@/contexts/I18nContext'
+import { SettingsProvider } from '@/contexts/SettingsContext'
 import { Toaster } from 'react-hot-toast'
 
 const nunito = Nunito({
@@ -35,19 +37,29 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <link rel="apple-touch-icon" href="/images/icon-192.png" />
       </head>
       <body className={`${nunito.variable} font-sans antialiased`}>
-        <AuthProvider>
-          {children}
-          <Toaster
-            position="top-right"
-            toastOptions={{
-              style: {
-                borderRadius: '16px',
-                fontFamily: 'var(--font-nunito)',
-                fontWeight: '600',
-              },
-            }}
-          />
-        </AuthProvider>
+        {/*
+          Provider の順序:
+          1. I18nProvider   — 言語ファイルを配信 (最外側)
+          2. SettingsProvider — タイムゾーン等のアプリ設定
+          3. AuthProvider   — 認証状態
+        */}
+        <I18nProvider>
+          <SettingsProvider>
+            <AuthProvider>
+              {children}
+              <Toaster
+                position="top-right"
+                toastOptions={{
+                  style: {
+                    borderRadius: '16px',
+                    fontFamily: 'var(--font-nunito)',
+                    fontWeight: '600',
+                  },
+                }}
+              />
+            </AuthProvider>
+          </SettingsProvider>
+        </I18nProvider>
         <script dangerouslySetInnerHTML={{
           __html: `
             if ('serviceWorker' in navigator) {

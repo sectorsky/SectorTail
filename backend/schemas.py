@@ -21,6 +21,7 @@ class UserCreate(BaseModel):
     display_name: str = ""
     role: str = "user"
     allowed_servers: str = "*"
+    language_preference: str = ""
 
 class UserUpdate(BaseModel):
     display_name: Optional[str] = None
@@ -28,6 +29,7 @@ class UserUpdate(BaseModel):
     is_active: Optional[bool] = None
     allowed_servers: Optional[str] = None
     password: Optional[str] = None
+    language_preference: Optional[str] = None
 
 class UserOut(BaseModel):
     id: str
@@ -36,6 +38,7 @@ class UserOut(BaseModel):
     role: str
     is_active: bool
     allowed_servers: str
+    language_preference: str
     created_at: datetime
     last_login: Optional[datetime]
     class Config:

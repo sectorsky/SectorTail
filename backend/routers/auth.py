@@ -17,13 +17,13 @@ async def login(request: Request, form: OAuth2PasswordRequestForm = Depends(), d
     result = await db.execute(select(User).where(User.username == form.username))
     user = result.scalar_one_or_none()
     if not user or not verify_password(form.password, user.hashed_password):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="ユーザー名またはパスワードが間違っています")
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid username or password")
     if not user.is_active:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="アカウントが無効です")
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account is disabled")
 
     token = create_access_token({"sub": user.username})
 
-    # 最終ログイン時刻更新
+    # 最終ログイン時刻更新 (UTC で保存)
     await db.execute(update(User).where(User.id == user.id).values(last_login=datetime.now(timezone.utc)))
     # 監査ログ
     ip = request.client.host if request.client else "unknown"
@@ -40,9 +40,10 @@ async def me(current_user=Depends(get_current_user)):
         "username": current_user.username,
         "display_name": current_user.display_name,
         "role": current_user.role,
+        "language_preference": current_user.language_preference or "",
     }
 
 
 @router.post("/logout")
 async def logout():
-    return {"message": "ログアウトしました"}
+    return {"message": "Logged out"}

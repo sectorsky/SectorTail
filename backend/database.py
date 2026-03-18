@@ -5,6 +5,7 @@ import os
 import logging
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 from sqlalchemy.orm import DeclarativeBase
+from sqlalchemy import text
 from core.config import settings
 
 logger = logging.getLogger(__name__)
@@ -32,11 +33,31 @@ class Base(DeclarativeBase):
     pass
 
 
+async def _run_migrations(conn):
+    """
+    既存DBに対して新カラムを安全に追加するマイグレーション。
+    SQLite は ALTER TABLE ADD COLUMN のみサポート（DROP/RENAME 不可）。
+    カラムが既に存在する場合は OperationalError を無視する。
+    """
+    migrations = [
+        # i18n: ユーザーごとの言語設定カラム
+        "ALTER TABLE users ADD COLUMN language_preference VARCHAR(16) NOT NULL DEFAULT ''",
+    ]
+    for stmt in migrations:
+        try:
+            await conn.execute(text(stmt))
+            logger.info(f"Migration applied: {stmt[:60]}...")
+        except Exception:
+            # カラムが既に存在する場合など — 無視して続行
+            pass
+
+
 async def init_db():
-    """テーブル作成"""
+    """テーブル作成 + マイグレーション"""
     import models  # noqa: F401 - models must be imported before create_all
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        await _run_migrations(conn)
     logger.info("Database initialized")
 
 
@@ -45,7 +66,7 @@ async def create_default_admin():
     from models import User
     from sqlalchemy import select
     # 循環参照回避のため、関数内でインポート
-    from core.security import hash_password 
+    from core.security import hash_password
 
     async with AsyncSessionLocal() as db:
         result = await db.execute(select(User).where(User.username == "admin"))

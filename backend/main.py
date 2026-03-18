@@ -1,6 +1,6 @@
 """
 Sector-Tail Backend — Main Entry Point
-修正: tasks ルーターを追加登録
+修正: i18n ルーターを追加登録
 """
 import asyncio
 import logging
@@ -22,7 +22,8 @@ from routers import (
 )
 from routers.settings import router as settings_router
 from routers.mods    import router as mods_router
-from routers.tasks   import router as tasks_router          # ⑩ 追加
+from routers.tasks   import router as tasks_router
+from routers.i18n    import router as i18n_router          # i18n 追加
 from services.metrics_service   import MetricsCollector
 from services.scheduler_service import SchedulerService
 from services.discord_service   import DiscordService
@@ -106,22 +107,23 @@ app.add_middleware(
 )
 
 # ── ルーター登録 ──────────────────────────────────────────
-app.include_router(auth.router,        prefix="/api/auth",      tags=["認証"])
-app.include_router(users.router,       prefix="/api/users",     tags=["ユーザー管理"])
-app.include_router(servers.router,     prefix="/api/servers",   tags=["サーバー管理"])
-app.include_router(console.router,     prefix="/api/console",   tags=["コンソール"])
-app.include_router(files.router,       prefix="/api/files",     tags=["ファイル管理"])
-app.include_router(backup.router,      prefix="/api/backup",    tags=["バックアップ"])
-app.include_router(players.router,     prefix="/api/players",   tags=["プレイヤー管理"])
-app.include_router(java.router,        prefix="/api/java",      tags=["Java管理"])
-app.include_router(discord_bot.router, prefix="/api/discord",   tags=["Discord連携"])
-app.include_router(scheduler.router,   prefix="/api/scheduler", tags=["スケジューラ"])
-app.include_router(metrics.router,     prefix="/api/metrics",   tags=["メトリクス"])
-app.include_router(audit.router,       prefix="/api/audit",     tags=["監査ログ"])
-app.include_router(transfer.router,    prefix="/api/transfer",  tags=["ファイル転送"])
-app.include_router(settings_router,    prefix="/api/settings",  tags=["アプリ設定"])
-app.include_router(mods_router,        prefix="/api/mods",      tags=["Mod管理"])
-app.include_router(tasks_router,       prefix="/api/tasks",     tags=["タスク管理"])   # ⑩ 追加
+app.include_router(auth.router,        prefix="/api/auth",      tags=["auth"])
+app.include_router(users.router,       prefix="/api/users",     tags=["users"])
+app.include_router(servers.router,     prefix="/api/servers",   tags=["servers"])
+app.include_router(console.router,     prefix="/api/console",   tags=["console"])
+app.include_router(files.router,       prefix="/api/files",     tags=["files"])
+app.include_router(backup.router,      prefix="/api/backup",    tags=["backup"])
+app.include_router(players.router,     prefix="/api/players",   tags=["players"])
+app.include_router(java.router,        prefix="/api/java",      tags=["java"])
+app.include_router(discord_bot.router, prefix="/api/discord",   tags=["discord"])
+app.include_router(scheduler.router,   prefix="/api/scheduler", tags=["scheduler"])
+app.include_router(metrics.router,     prefix="/api/metrics",   tags=["metrics"])
+app.include_router(audit.router,       prefix="/api/audit",     tags=["audit"])
+app.include_router(transfer.router,    prefix="/api/transfer",  tags=["transfer"])
+app.include_router(settings_router,    prefix="/api/settings",  tags=["settings"])
+app.include_router(mods_router,        prefix="/api/mods",      tags=["mods"])
+app.include_router(tasks_router,       prefix="/api/tasks",     tags=["tasks"])
+app.include_router(i18n_router,        prefix="/api/i18n",      tags=["i18n"])   # i18n 追加
 
 
 @app.get("/api/health")
