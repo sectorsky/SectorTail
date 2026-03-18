@@ -1,24 +1,12 @@
 """
-Sector-Tail Backend — Main Entry Point
-修正:
-  ② CryptographyDeprecationWarning 抑制
-     asyncssh 経由で発生する "ARC4 has been moved to..." 警告を
-     requirements.txt で asyncssh>=2.18 + cryptography>=42 に更新することで根本解決。
-     それ以前のバージョン環境でも起動ログを汚さないよう warnings フィルターで抑制。
+Sector-Tail Backend -- Main Entry Point
 """
+# Suppress deprecation warnings from asyncssh/cryptography version mismatch.
+# Root fix: asyncssh==2.18.0 + cryptography==42.0.8 in requirements.txt.
+# This filter is a safety net for older installed environments.
 import warnings
-# asyncssh 2.14.x + cryptography>=42 の組み合わせで発生する警告を抑制
-# asyncssh>=2.18 へのアップグレードで根本解決済みだが、念のため残す
-warnings.filterwarnings(
-    "ignore",
-    message=".*ARC4 has been moved.*",
-    category=DeprecationWarning,
-)
-warnings.filterwarnings(
-    "ignore",
-    message=".*TripleDES has been moved.*",
-    category=DeprecationWarning,
-)
+warnings.filterwarnings("ignore", message=".*ARC4 has been moved.*",    category=DeprecationWarning)
+warnings.filterwarnings("ignore", message=".*TripleDES has been moved.*", category=DeprecationWarning)
 
 import asyncio
 import logging
@@ -39,9 +27,9 @@ from routers import (
     metrics, users, audit, transfer
 )
 from routers.settings import router as settings_router
-from routers.mods    import router as mods_router
-from routers.tasks   import router as tasks_router
-from routers.i18n    import router as i18n_router
+from routers.mods     import router as mods_router
+from routers.tasks    import router as tasks_router
+from routers.i18n     import router as i18n_router
 from services.metrics_service   import MetricsCollector
 from services.scheduler_service import SchedulerService
 from services.discord_service   import DiscordService
@@ -54,7 +42,7 @@ limiter = Limiter(key_func=get_remote_address)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    logger.info("🚀 Sector-Tail Backend starting up...")
+    logger.info("Sector-Tail Backend starting up...")
     await init_db()
     await create_default_admin()
 
@@ -93,10 +81,10 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.warning(f"SFTP server could not start: {e}")
 
-    logger.info("✅ Sector-Tail Backend ready!")
+    logger.info("Sector-Tail Backend ready!")
     yield
 
-    logger.info("🛑 Sector-Tail Backend shutting down...")
+    logger.info("Sector-Tail Backend shutting down...")
     metrics_collector.stop()
     scheduler_service.stop()
     await discord_service.close()
@@ -124,7 +112,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# ── ルーター登録 ──────────────────────────────────────────
 app.include_router(auth.router,        prefix="/api/auth",      tags=["auth"])
 app.include_router(users.router,       prefix="/api/users",     tags=["users"])
 app.include_router(servers.router,     prefix="/api/servers",   tags=["servers"])

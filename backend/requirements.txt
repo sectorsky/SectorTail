@@ -12,8 +12,6 @@ httpx==0.27.0
 aiofiles==23.2.1
 psutil==5.9.8
 paramiko==3.4.0
-# asyncssh 2.18+ は cryptography>=42 の新 ARC4 配置に対応済み
-# 旧 2.14.2 では "ARC4 has been moved to..." 警告が発生していた
 asyncssh==2.18.0
 apscheduler==3.10.4
 discord.py==2.3.2
@@ -24,5 +22,4 @@ requests==2.32.2
 packaging==24.0
 slowapi==0.1.9
 pytz==2024.1
-# cryptography は asyncssh/paramiko 共有依存。42.x 以降で ARC4 が移動した
 cryptography==42.0.8
