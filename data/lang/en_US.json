@@ -136,7 +136,14 @@
     "import_btn": "Import",
     "import_error": "Import failed",
     "import_no_zip": "Please select a ZIP file",
-    "ghost_warning": "Directory not found"
+    "ghost_warning": "Directory not found",
+    "fabric_loader_version": "Fabric Loader Version",
+    "fabric_installer_version": "Fabric Installer Version",
+    "fabric_loader_hint": "Select a MC version to see loader options",
+    "fabric_installer_hint": "Select a MC version to see installer options",
+    "bedrock_binary_loading": "Binary Loading...",
+    "bedrock_binary_ready": "Binary Ready",
+    "bedrock_binary_hint": "Bedrock uses a dedicated binary instead of a JAR file"
   },
   "console": {
     "title": "Server Console",

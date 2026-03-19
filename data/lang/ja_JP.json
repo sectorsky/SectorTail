@@ -136,7 +136,14 @@
     "import_btn": "インポートする",
     "import_error": "インポートに失敗しました",
     "import_no_zip": "ZIPファイルを選択してください",
-    "ghost_warning": "ディレクトリが見つかりません"
+    "ghost_warning": "ディレクトリが見つかりません",
+    "fabric_loader_version": "Fabric Loader バージョン",
+    "fabric_installer_version": "Fabric Installer バージョン",
+    "fabric_loader_hint": "MCバージョンを選択するとLoader一覧が表示されます",
+    "fabric_installer_hint": "MCバージョンを選択するとInstaller一覧が表示されます",
+    "bedrock_binary_loading": "バイナリ準備中...",
+    "bedrock_binary_ready": "バイナリ準備完了",
+    "bedrock_binary_hint": "Bedrock版はJARではなく専用バイナリを使用します"
   },
   "console": {
     "title": "サーバーコンソール",

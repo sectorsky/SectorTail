@@ -355,60 +355,85 @@ async def _download_jar_for_server(server: MinecraftServer) -> bool:
 
             # ── Fabric ────────────────────────────────────────────
             elif server_type == "fabric":
-                # meta API から最新インストーラー取得
-                fabric_installer_version = "latest"
-                try:
-                    meta_resp = await client.get(
-                        "https://meta.fabricmc.net/v2/versions/installer",
-                        timeout=15,
-                    )
-                    meta_resp.raise_for_status()
-                    installer_list = meta_resp.json()
-                    if installer_list:
-                        fabric_installer_version = installer_list[0]["version"]
-                except Exception as e:
-                    logger.warning(f"Could not fetch Fabric installer version: {e}")
+                # [Fabric 刷新] meta.fabricmc.net/v2 から
+                #   1. mc_version 対応 loader 一覧を取得
+                #   2. installer 一覧を取得
+                #   3. server/jar の直接 URL を生成してダウンロード
+                #
+                # server に埋め込まれた fabric_loader_version / fabric_installer_version を
+                # jvm_args に "loader=X installer=Y" 形式で保存しているため読み出す。
+                # （フロントが create 時に jvm_args 代わりに使う慣習を維持）
+                def _parse_fabric_args(jvm_args_str: str):
+                    loader = installer = None
+                    for part in (jvm_args_str or "").split():
+                        if part.startswith("fabric_loader="):
+                            loader = part.split("=", 1)[1]
+                        elif part.startswith("fabric_installer="):
+                            installer = part.split("=", 1)[1]
+                    return loader, installer
 
-                if fabric_installer_version == "latest":
-                    fabric_installer_url = (
-                        "https://maven.fabricmc.net/net/fabricmc/fabric-installer/"
-                        "latest/fabric-installer-latest.jar"
-                    )
-                else:
-                    fabric_installer_url = (
-                        f"https://maven.fabricmc.net/net/fabricmc/fabric-installer/"
-                        f"{fabric_installer_version}/"
-                        f"fabric-installer-{fabric_installer_version}.jar"
+                fabric_loader_ver, fabric_installer_ver = _parse_fabric_args(server.jvm_args)
+
+                # loader バージョン解決
+                if not fabric_loader_ver:
+                    try:
+                        r = await client.get(
+                            f"https://meta.fabricmc.net/v2/versions/loader/{mc_version}",
+                            timeout=15,
+                        )
+                        r.raise_for_status()
+                        loaders = r.json()
+                        if loaders:
+                            fabric_loader_ver = loaders[0]["loader"]["version"]
+                    except Exception as ex:
+                        logger.warning(f"Fabric loader list error: {ex}")
+
+                # installer バージョン解決
+                if not fabric_installer_ver:
+                    try:
+                        r = await client.get(
+                            "https://meta.fabricmc.net/v2/versions/installer",
+                            timeout=15,
+                        )
+                        r.raise_for_status()
+                        installers = r.json()
+                        if installers:
+                            fabric_installer_ver = installers[0]["version"]
+                    except Exception as ex:
+                        logger.warning(f"Fabric installer list error: {ex}")
+
+                if not fabric_loader_ver or not fabric_installer_ver:
+                    raise ValueError(
+                        f"Could not resolve Fabric versions for MC {mc_version}: "
+                        f"loader={fabric_loader_ver!r} installer={fabric_installer_ver!r}"
                     )
 
-                installer_path = os.path.join(server_dir, "fabric-installer.jar")
-                resp = await client.get(fabric_installer_url)
-                resp.raise_for_status()
-                with open(installer_path, "wb") as f:
-                    f.write(resp.content)
-                logger.info(f"Fabric installer downloaded → {installer_path}")
-
-                java_path = await ensure_java(mc_version)
-                proc = await asyncio.create_subprocess_exec(
-                    java_path, "-jar", "fabric-installer.jar",
-                    "server", "-mcversion", mc_version, "-downloadMinecraft",
-                    cwd=server_dir,
-                    stdout=asyncio.subprocess.PIPE,
-                    stderr=asyncio.subprocess.STDOUT,
+                # 直接 server jar をダウンロード（インストーラー実行不要）
+                fabric_jar_url = (
+                    f"https://meta.fabricmc.net/v2/versions/loader"
+                    f"/{mc_version}/{fabric_loader_ver}/{fabric_installer_ver}/server/jar"
                 )
-                stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=300)
-                logger.info(f"Fabric installer output:\n{stdout.decode(errors='replace')[-500:]}")
+                logger.info(f"Downloading Fabric server jar from: {fabric_jar_url}")
+                resp = await client.get(fabric_jar_url, timeout=120)
+                resp.raise_for_status()
 
-                # fabric-server-launch.jar → server.jar にコピー
-                launch_jar = os.path.join(server_dir, "fabric-server-launch.jar")
-                target_jar = os.path.join(server_dir, server.jar_file)
-                if os.path.isfile(launch_jar) and not os.path.isfile(target_jar):
-                    shutil.copy2(launch_jar, target_jar)
+                target_jar = os.path.join(server_dir, server.jar_file or "fabric-server.jar")
+                with open(target_jar, "wb") as fh:
+                    fh.write(resp.content)
+                logger.info(f"Fabric server jar saved → {target_jar}")
 
                 # mods / config ディレクトリを作成
                 for d in ["mods", "config"]:
                     os.makedirs(os.path.join(server_dir, d), exist_ok=True)
-                logger.info(f"Fabric server setup complete at {server_dir}")
+
+                # バージョン情報をファイルに保存（デバッグ/表示用）
+                with open(os.path.join(server_dir, ".fabric_versions"), "w") as fh:
+                    fh.write(f"{mc_version},{fabric_loader_ver},{fabric_installer_ver}\n")
+
+                logger.info(
+                    f"Fabric server setup complete at {server_dir} "
+                    f"(mc={mc_version} loader={fabric_loader_ver} installer={fabric_installer_ver})"
+                )
 
             # ── Bedrock ───────────────────────────────────────────
             elif server_type == "bedrock":
@@ -472,11 +497,26 @@ async def _fetch_bedrock_latest_version(client: httpx.AsyncClient) -> Optional[s
     """Minecraft 公式ページから最新 Bedrock バージョン文字列を取得する"""
     try:
         # HTML に埋め込まれている bedrock-server-x.x.x.x.zip リンクをスクレイピング
-        resp = await client.get(
+        # ja-jp / en-us の両方を試す
+        bedrock_page_urls = [
+            "https://www.minecraft.net/ja-jp/download/server/bedrock",
             "https://www.minecraft.net/en-us/download/server/bedrock",
-            headers={"User-Agent": "Mozilla/5.0 (compatible; SectorTail/1.0)"},
-            timeout=20,
-        )
+        ]
+        html = ""
+        for page_url in bedrock_page_urls:
+            try:
+                resp = await client.get(
+                    page_url,
+                    headers={"User-Agent": "Mozilla/5.0 (compatible; SectorTail/1.0)"},
+                    timeout=20,
+                )
+                if resp.status_code == 200:
+                    html = resp.text
+                    break
+            except Exception:
+                continue
+        resp = type("FakeResp", (), {"raise_for_status": lambda self: None, "text": html})()
+        resp.raise_for_status()
         resp.raise_for_status()
         html = resp.text
         m = re.search(r"bedrock-server-([\d.]+)\.zip", html)
@@ -564,6 +604,59 @@ async def get_paper_builds(mc_version: str, current_user=Depends(get_current_use
         raise HTTPException(502, detail=f"PaperMC API error: {e}")
 
 
+@router.get("/fabric-versions")
+async def get_fabric_versions(
+    mc_version: str,
+    current_user=Depends(get_current_user),
+):
+    """
+    Fabric バージョン情報を返す。
+    Response: { loaders: [...], installers: [...] }
+    フロントエンドがサーバー作成モーダルで3つのバージョンを選択できるようにする。
+    """
+    try:
+        async with httpx.AsyncClient(timeout=15, follow_redirects=True) as client:
+            # loader バージョン一覧（指定 MC バージョン対応のみ）
+            loaders_resp = await client.get(
+                f"https://meta.fabricmc.net/v2/versions/loader/{mc_version}",
+            )
+            loaders_resp.raise_for_status()
+            raw_loaders = loaders_resp.json()
+            loaders = [
+                {
+                    "version": item["loader"]["version"],
+                    "stable":  item["loader"].get("stable", True),
+                }
+                for item in raw_loaders
+                if item.get("loader", {}).get("version")
+            ]
+
+            # installer バージョン一覧（全バージョン共通）
+            installers_resp = await client.get(
+                "https://meta.fabricmc.net/v2/versions/installer",
+            )
+            installers_resp.raise_for_status()
+            raw_installers = installers_resp.json()
+            installers = [
+                {
+                    "version": item["version"],
+                    "stable":  item.get("stable", True),
+                }
+                for item in raw_installers
+                if item.get("version")
+            ]
+
+        return {
+            "mc_version": mc_version,
+            "loaders":    loaders,
+            "installers": installers,
+        }
+    except httpx.HTTPStatusError as e:
+        raise HTTPException(502, detail=f"Fabric meta API error: {e}")
+    except Exception as e:
+        raise HTTPException(502, detail=f"Failed to fetch Fabric versions: {e}")
+
+
 @router.get("/system/info")
 async def system_info(current_user=Depends(get_current_user)):
     disk = psutil.disk_usage("/")
@@ -641,6 +734,21 @@ async def create_server(
     if stype == "forge" and hasattr(payload, "forge_version") and payload.forge_version:
         jar_file = f"forge-{payload.mc_version}-{payload.forge_version}-installer.jar"
 
+    # Fabric の loader/installer バージョンを jvm_args に埋め込む
+    # _download_jar_for_server() が "fabric_loader=X fabric_installer=Y" を読み出す
+    extra_jvm = ""
+    if stype == "fabric":
+        loader_ver    = getattr(payload, "fabric_loader_version",    None) or ""
+        installer_ver = getattr(payload, "fabric_installer_version", None) or ""
+        parts = []
+        if loader_ver:
+            parts.append(f"fabric_loader={loader_ver}")
+        if installer_ver:
+            parts.append(f"fabric_installer={installer_ver}")
+        extra_jvm = " ".join(parts)
+        if not jar_file or jar_file == "server.jar":
+            jar_file = "fabric-server.jar"
+
     server = MinecraftServer(
         name=payload.name,
         display_name=payload.display_name or payload.name,
@@ -650,7 +758,7 @@ async def create_server(
         port=port,
         max_memory=payload.max_memory,
         min_memory=payload.min_memory,
-        jvm_args=payload.jvm_args,
+        jvm_args=" ".join(filter(None, [payload.jvm_args, extra_jvm])),
         jar_file=jar_file,
         motd=payload.motd,
         auto_restart=payload.auto_restart,
