@@ -1,9 +1,41 @@
 """
 Pydantic schemas for request/response validation
+
+[TZ FIX] Root cause of 9-hour offset bug:
+  SQLite stores DateTime(timezone=True) as plain text without offset info.
+  SQLAlchemy reads it back as a *naive* datetime (no tzinfo).
+  Pydantic serializes naive datetime as "2024-01-01T12:00:00" (no offset).
+  JavaScript's new Date("2024-01-01T12:00:00") interprets that as LOCAL time.
+  In a UTC+9 browser this adds 9h, then SettingsContext adds another 9h → +18h.
+
+  Fix: custom Pydantic serializer that ensures every datetime field is
+       returned with explicit UTC offset (+00:00 / Z), so JS always treats
+       it as UTC and only the frontend display layer applies the user's TZ.
 """
-from datetime import datetime
-from typing import Optional, List
-from pydantic import BaseModel, Field
+from datetime import datetime, timezone
+from typing import Optional, List, Annotated
+from pydantic import BaseModel, Field, field_serializer
+
+
+def _ensure_utc_iso(dt: datetime | None) -> str | None:
+    """
+    Convert a datetime to an ISO-8601 string with explicit UTC offset.
+
+    - If dt is None → return None
+    - If dt is timezone-aware (e.g. already UTC) → convert to UTC and format
+    - If dt is naive (SQLite artifact) → assume UTC, attach +00:00
+
+    Result is always "YYYY-MM-DDTHH:MM:SS+00:00" so that
+    JavaScript's new Date(...) unambiguously parses it as UTC.
+    """
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        # Naive datetime from SQLite — treat as UTC
+        dt = dt.replace(tzinfo=timezone.utc)
+    else:
+        dt = dt.astimezone(timezone.utc)
+    return dt.isoformat()
 
 
 # ── Auth ──────────────────────────────────────────────
@@ -41,6 +73,15 @@ class UserOut(BaseModel):
     language_preference: str
     created_at: datetime
     last_login: Optional[datetime]
+
+    @field_serializer("created_at")
+    def _ser_created_at(self, v: datetime) -> str:
+        return _ensure_utc_iso(v)
+
+    @field_serializer("last_login")
+    def _ser_last_login(self, v: Optional[datetime]) -> Optional[str]:
+        return _ensure_utc_iso(v)
+
     class Config:
         from_attributes = True
 
@@ -57,9 +98,7 @@ class ServerCreate(BaseModel):
     jar_file: str = "server.jar"
     motd: str = "A Minecraft Server"
     auto_restart: bool = False
-    # Forge 専用: バージョンを別フィールドで受け取る
     forge_version: Optional[str] = None
-    # Paper 専用: ビルド番号
     paper_build: Optional[int] = None
 
 class ServerUpdate(BaseModel):
@@ -99,8 +138,12 @@ class ServerOut(BaseModel):
     discord_channel_id: str
     dynmap_url: str
     created_at: datetime
-    # Bedrock バージョン表示用
     bedrock_version: Optional[str] = None
+
+    @field_serializer("created_at")
+    def _ser_created_at(self, v: datetime) -> str:
+        return _ensure_utc_iso(v)
+
     class Config:
         from_attributes = True
 
@@ -120,6 +163,11 @@ class BackupOut(BaseModel):
     size_bytes: int
     status: str
     created_at: datetime
+
+    @field_serializer("created_at")
+    def _ser_created_at(self, v: datetime) -> str:
+        return _ensure_utc_iso(v)
+
     class Config:
         from_attributes = True
 
@@ -142,6 +190,15 @@ class TaskOut(BaseModel):
     is_enabled: bool
     last_run: Optional[datetime]
     created_at: datetime
+
+    @field_serializer("last_run")
+    def _ser_last_run(self, v: Optional[datetime]) -> Optional[str]:
+        return _ensure_utc_iso(v)
+
+    @field_serializer("created_at")
+    def _ser_created_at(self, v: datetime) -> str:
+        return _ensure_utc_iso(v)
+
     class Config:
         from_attributes = True
 
@@ -152,6 +209,11 @@ class MetricOut(BaseModel):
     memory_mb: float
     player_count: int
     tps: float
+
+    @field_serializer("timestamp")
+    def _ser_timestamp(self, v: datetime) -> str:
+        return _ensure_utc_iso(v)
+
     class Config:
         from_attributes = True
 
@@ -164,6 +226,11 @@ class AuditLogOut(BaseModel):
     detail: str
     ip_address: str
     timestamp: datetime
+
+    @field_serializer("timestamp")
+    def _ser_timestamp(self, v: datetime) -> str:
+        return _ensure_utc_iso(v)
+
     class Config:
         from_attributes = True
 
