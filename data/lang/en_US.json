@@ -217,7 +217,11 @@
     "apply_lang_btn": "Apply Language",
     "applying_lang_btn": "Applying...",
     "lang_search_placeholder": "Search language...",
-    "language_pending": "Pending"
+    "language_pending": "Pending",
+    "tz_search_placeholder": "Search city, region, or UTC offset...",
+    "tz_search_hint": "e.g. Tokyo, +9, America, London",
+    "tz_no_results": "No matching timezones found",
+    "tz_count_suffix": "timezones"
   },
   "login": {
     "title": "Welcome back!",
