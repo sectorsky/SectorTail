@@ -135,7 +135,8 @@
     "import_zip_click": "Click to select ZIP...",
     "import_btn": "Import",
     "import_error": "Import failed",
-    "import_no_zip": "Please select a ZIP file"
+    "import_no_zip": "Please select a ZIP file",
+    "ghost_warning": "Directory not found"
   },
   "console": {
     "title": "Server Console",
@@ -146,7 +147,9 @@
     "placeholder": "Enter command... (↑↓ history) e.g.: say Hello!",
     "history": "History:",
     "no_logs_connected": "Server logs will appear here...",
-    "no_logs_connecting": "Connecting to WebSocket..."
+    "no_logs_connecting": "Connecting to WebSocket...",
+    "server_offline": "Server Offline",
+    "server_offline_hint": "The server is stopped. Press the start button to launch it."
   },
   "audit": {
     "title": "Audit Logs",

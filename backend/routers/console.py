@@ -1,4 +1,17 @@
-"""Console router - WebSocket for real-time log streaming"""
+"""Console router - WebSocket for real-time log streaming
+
+[Fix①] ログ重複表示の修正:
+  接続時にバックエンドから「過去ログ」と「新着ログ」を同じキューで
+  送っていたため、再接続のたびに過去ログが重複表示されていた。
+  → 接続時に history_only=true フラグ付きのメッセージで過去ログを
+    一括送信し、フロントエンド側で初回ロード分と以降の差分を区別できるようにする。
+
+[Fix②] 停止中サーバーへの接続時にエラーポップアップを出さない:
+  サーバーが停止中でも WebSocket 接続自体は受け付け、
+  type="server_stopped" を送って正常にクローズする。
+  フロントエンドがこれを受け取り、エラートーストを出さずに
+  「停止中」の表示に切り替えられるようにする。
+"""
 import asyncio
 import json
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Depends, HTTPException
@@ -17,7 +30,19 @@ router = APIRouter()
 
 @router.websocket("/{server_id}/ws")
 async def console_ws(server_id: str, websocket: WebSocket, token: str = ""):
-    """WebSocket接続でリアルタイムログを配信し、コマンドを受信"""
+    """
+    WebSocket接続でリアルタイムログを配信し、コマンドを受信する。
+
+    プロトコル:
+      Server → Client:
+        {"type": "history", "messages": [...]}   # 接続時の過去ログ一括送信
+        {"type": "log", "message": "..."}         # リアルタイムログ
+        {"type": "server_stopped"}                # サーバーが停止中
+        {"type": "error", "message": "..."}       # 認証エラー等
+
+      Client → Server:
+        {"type": "command", "command": "..."}     # コマンド送信
+    """
     # Token認証
     try:
         payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
@@ -30,12 +55,26 @@ async def console_ws(server_id: str, websocket: WebSocket, token: str = ""):
         return
 
     await websocket.accept()
+
     proc = MinecraftManager.get(server_id)
     if not proc:
-        await websocket.send_text(json.dumps({"type": "error", "message": "サーバーが見つかりません"}))
+        # [Fix②] サーバーが存在しない場合はエラーではなく stopped 状態として通知
+        await websocket.send_text(json.dumps({"type": "server_stopped"}))
         await websocket.close()
         return
 
+    # [Fix①] 過去ログを history タイプで一括送信
+    # フロントエンドは初回マウント時のみ history を受け取りバッファに設定する。
+    # 再接続時も同じ処理だが、フロントエンド側で "history 受信済み" フラグで
+    # 重複追記を防ぐ。
+    history = proc.log_buffer[-200:]
+    if history:
+        await websocket.send_text(json.dumps({
+            "type": "history",
+            "messages": history,
+        }))
+
+    # 新着ログ用のキューをサブスクライブ
     queue = proc.subscribe()
     try:
         async def send_logs():
@@ -70,7 +109,7 @@ async def send_command(
 ):
     proc = MinecraftManager.get(server_id)
     if not proc:
-        raise HTTPException(404, detail="プロセスが見つかりません")
+        raise HTTPException(404, detail="Process not found")
     success = await proc.send_command(payload.command)
     return {"success": success}
 

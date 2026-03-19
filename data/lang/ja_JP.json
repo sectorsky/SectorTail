@@ -135,7 +135,8 @@
     "import_zip_click": "クリックして ZIP を選択...",
     "import_btn": "インポートする",
     "import_error": "インポートに失敗しました",
-    "import_no_zip": "ZIPファイルを選択してください"
+    "import_no_zip": "ZIPファイルを選択してください",
+    "ghost_warning": "ディレクトリが見つかりません"
   },
   "console": {
     "title": "サーバーコンソール",
@@ -146,7 +147,9 @@
     "placeholder": "コマンドを入力... (↑↓ で履歴) 例: say Hello!",
     "history": "履歴:",
     "no_logs_connected": "サーバーログが表示されます...",
-    "no_logs_connecting": "WebSocketに接続中..."
+    "no_logs_connecting": "WebSocketに接続中...",
+    "server_offline": "サーバー停止中",
+    "server_offline_hint": "サーバーが停止しています。起動ボタンを押してください。"
   },
   "audit": {
     "title": "監査ログ",

@@ -1,6 +1,13 @@
 """
 Minecraft Process Management Service
 Controls server start/stop/restart, reads logs via WebSocket
+
+[Fix②] 文字化けとエラーポップアップの修正:
+  - _read_output() でマルチエンコーディング対応
+    (utf-8 → cp932 → latin-1 の順で試行)
+  - _watch_process() で正常終了 (stopped/stopping) 時は
+    クラッシュメッセージを出さないよう修正
+  - プロセス終了コード 0 はクラッシュではなく正常終了として扱う
 """
 import asyncio
 import logging
@@ -16,6 +23,21 @@ import psutil
 from core.config import settings
 
 logger = logging.getLogger(__name__)
+
+
+def _decode_line(raw: bytes) -> str:
+    """
+    [Fix②] バイト列をデコードする。
+    Java / Windows サーバー (Forge 等) は cp932 / Shift-JIS を出力することがあるため、
+    utf-8 → cp932 → latin-1 の順で試行する。
+    """
+    for enc in ("utf-8", "cp932", "latin-1"):
+        try:
+            return raw.decode(enc)
+        except (UnicodeDecodeError, LookupError):
+            continue
+    # 全て失敗した場合は utf-8 で errors='replace' にフォールバック
+    return raw.decode("utf-8", errors="replace")
 
 
 class MinecraftProcess:
@@ -61,20 +83,25 @@ class MinecraftProcess:
                 pass
 
     async def _read_output(self):
+        """
+        [Fix②] プロセスの標準出力を読み取り、ログバッファに追記する。
+        マルチエンコーディング対応 (_decode_line) で文字化けを防ぐ。
+        """
         self._reading = True
         while self._reading and self.process and self.process.stdout:
             try:
-                line = await asyncio.wait_for(
+                raw = await asyncio.wait_for(
                     self.process.stdout.readline(), timeout=1.0
                 )
-                if not line:
+                if not raw:
                     break
-                decoded = line.decode("utf-8", errors="replace").rstrip()
-                await self._broadcast(decoded)
+                decoded = _decode_line(raw).rstrip()
+                if decoded:
+                    await self._broadcast(decoded)
             except asyncio.TimeoutError:
                 continue
             except Exception as e:
-                logger.warning(f"Log read error: {e}")
+                logger.warning(f"Log read error [{self.server_id}]: {e}")
                 break
         self._reading = False
 
@@ -112,13 +139,33 @@ class MinecraftProcess:
             return False
 
     async def _watch_process(self):
-        if self.process:
-            await self.process.wait()
-            if self.status == "running":
-                self.status = "crashed"
-                await self._broadcast("[Sector-Tail] ⚠️ サーバーが異常終了しました")
-            elif self.status not in ("stopped", "stopping"):
-                self.status = "crashed"
+        """
+        [Fix②] プロセス終了を監視する。
+        - status が 'running' のまま終了した場合のみクラッシュとして扱う
+        - stop() / force_kill() から呼ばれた場合 (status == 'stopping'/'stopped') は
+          クラッシュメッセージを出さない
+        - 終了コード 0 は正常終了として扱う
+        """
+        if not self.process:
+            return
+        returncode = await self.process.wait()
+
+        # 正常な停止フロー (stop() が先に status を変更済み)
+        if self.status in ("stopped", "stopping"):
+            self.status = "stopped"
+            return
+
+        # 終了コード 0 = 正常終了 (管理外から /stop 等で止まった場合)
+        if returncode == 0:
+            logger.info(f"Server {self.server_id} exited normally (code=0)")
+            self.status = "stopped"
+            return
+
+        # それ以外はクラッシュ
+        if self.status == "running":
+            self.status = "crashed"
+            logger.warning(f"Server {self.server_id} crashed (code={returncode})")
+            await self._broadcast(f"[Sector-Tail] ⚠️ Server crashed (exit code: {returncode})")
 
     async def send_command(self, command: str) -> bool:
         if not self.process or self.process.stdin is None:
@@ -165,14 +212,13 @@ class MinecraftProcess:
 
 class BedrockProcess(MinecraftProcess):
     """
-    障害⑤修正: Bedrock Dedicated Server 専用プロセス管理
+    Bedrock Dedicated Server 専用プロセス管理
     - Java不要、bedrock_server バイナリを直接実行
     - Linux: chmod +x が必要、LD_LIBRARY_PATH の設定が必要
     - Windows: bedrock_server.exe を実行
     """
 
     def __init__(self, server_id: str, server_dir: str):
-        # BedrockはJava不要なのでダミー値を設定
         super().__init__(
             server_id=server_id,
             server_dir=server_dir,
@@ -184,7 +230,6 @@ class BedrockProcess(MinecraftProcess):
         )
 
     def _get_executable(self) -> str:
-        """OSに応じたbedrock_serverの実行ファイルパスを返す"""
         if platform.system().lower() == "windows":
             exe = os.path.join(self.server_dir, "bedrock_server.exe")
         else:
@@ -192,7 +237,6 @@ class BedrockProcess(MinecraftProcess):
         return exe
 
     def _ensure_executable(self, exe_path: str):
-        """障害⑤修正: Linuxでは実行権限を付与"""
         if platform.system().lower() != "windows" and os.path.exists(exe_path):
             st = os.stat(exe_path)
             if not (st.st_mode & stat.S_IEXEC):
@@ -209,10 +253,8 @@ class BedrockProcess(MinecraftProcess):
             self.status = "crashed"
             return False
 
-        # 障害⑤修正: 実行権限を確実に付与
         self._ensure_executable(exe)
 
-        # 障害⑤修正: Linuxで依存ライブラリ（libssl等）を解決するためLD_LIBRARY_PATH設定
         env = os.environ.copy()
         if platform.system().lower() == "linux":
             existing = env.get("LD_LIBRARY_PATH", "")
@@ -240,7 +282,6 @@ class BedrockProcess(MinecraftProcess):
             return False
 
     async def send_command(self, command: str) -> bool:
-        """Bedrockはstdinでコマンドを受け付ける"""
         if not self.process or self.process.stdin is None:
             return False
         try:

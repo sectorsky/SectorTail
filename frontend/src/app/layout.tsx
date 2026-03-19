@@ -33,14 +33,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="ja" suppressHydrationWarning>
       <head>
-        <link rel="manifest"         href="/manifest.json" />
-        <link rel="apple-touch-icon" href="/images/icon-192.png" />
+        <link rel="manifest" href="/manifest.json" />
+        {/* [Fix⑤] icon-192.png は存在しないため icon-pwa.svg に変更 */}
+        <link rel="apple-touch-icon" href="/images/icon-pwa.svg" />
       </head>
       {/*
         suppressHydrationWarning on <body>:
         The Sidebar reads localStorage on mount and toggles the 'dark' class,
         causing a className mismatch between SSR and CSR hydration.
-        This attribute suppresses that harmless mismatch warning.
 
         Provider order:
           1. I18nProvider     - language data (outermost)
