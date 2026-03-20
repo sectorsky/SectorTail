@@ -1,6 +1,15 @@
 'use client'
-import { useEffect, useState, useRef } from 'react'
-import { usePathname } from 'next/navigation'
+/**
+ * Sidebar.tsx
+ *
+ * [Feature②] ページ遷移オーバーレイの追加:
+ *   - next/navigation の useRouter + pathname 変化を監視して
+ *     遷移中に全画面オーバーレイを表示する。
+ *   - ぷっくりパステルデザインに合わせた半透明グラスモーフィズム背景。
+ *   - アニメーション付きスピナー + 翻訳テキスト。
+ */
+import { useEffect, useState, useRef, useCallback } from 'react'
+import { usePathname, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
@@ -35,6 +44,66 @@ const ADMIN_NAV: NavItem[] = [
   { href: '/admin/settings',  labelKey: 'nav.settings',  icon: Settings, adminOnly: true },
 ]
 
+// ── ページ遷移オーバーレイ ────────────────────────────────────────
+function NavigationOverlay() {
+  const { t } = useI18n()
+  const pathname = usePathname()
+  const [navigating, setNavigating] = useState(false)
+  const prevPathRef = useRef(pathname)
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(() => {
+    if (prevPathRef.current !== pathname) {
+      // パス変化 = 遷移完了 → オーバーレイを非表示
+      prevPathRef.current = pathname
+      if (timerRef.current) clearTimeout(timerRef.current)
+      setNavigating(false)
+    }
+  }, [pathname])
+
+  // NavLink がクリックされたときに呼ばれるイベントを捕捉
+  useEffect(() => {
+    const handleNavStart = () => {
+      if (timerRef.current) clearTimeout(timerRef.current)
+      setNavigating(true)
+      // 3秒後に自動消滅（応答がない場合のフォールバック）
+      timerRef.current = setTimeout(() => setNavigating(false), 3000)
+    }
+    window.addEventListener('navigation-start', handleNavStart)
+    return () => window.removeEventListener('navigation-start', handleNavStart)
+  }, [])
+
+  return (
+    <AnimatePresence>
+      {navigating && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.15 }}
+          className="fixed inset-0 z-[9999] flex items-center justify-center bg-white/60 dark:bg-gray-900/60 backdrop-blur-sm pointer-events-none"
+        >
+          <motion.div
+            initial={{ scale: 0.8, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            exit={{ scale: 0.8, opacity: 0 }}
+            className="flex flex-col items-center gap-3 p-6 rounded-3xl bg-white/90 dark:bg-dream-surface/90 shadow-puffy"
+          >
+            {/* ぷっくりスピナー */}
+            <div className="relative w-12 h-12">
+              <div className="absolute inset-0 rounded-full bg-gradient-to-br from-pastel-blue to-pastel-pink opacity-20 animate-ping" />
+              <div className="absolute inset-1 rounded-full border-4 border-pastel-blue/30 border-t-pastel-pink animate-spin" />
+            </div>
+            <p className="text-sm font-black text-gray-600 dark:text-gray-300">
+              {t('common.loading')}
+            </p>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  )
+}
+
 function NavLink({
   item,
   pathname,
@@ -47,10 +116,19 @@ function NavLink({
   label: string
 }) {
   const active = pathname === item.href || pathname.startsWith(item.href + '/')
+
+  const handleClick = (e: React.MouseEvent) => {
+    // [Feature②] 遷移開始イベントを発火
+    if (!active) {
+      window.dispatchEvent(new CustomEvent('navigation-start'))
+    }
+    onClick?.()
+  }
+
   return (
     <Link
       href={item.href}
-      onClick={onClick}
+      onClick={handleClick}
       className={`flex items-center gap-3 px-4 py-2.5 rounded-2xl font-bold text-sm transition-all ${
         active
           ? 'bg-gradient-to-r from-pastel-blue to-pastel-pink text-gray-800 shadow-puffy'
@@ -182,6 +260,9 @@ export default function Sidebar() {
 
   return (
     <>
+      {/* [Feature②] ページ遷移オーバーレイ（全画面に影響するためここに配置） */}
+      <NavigationOverlay />
+
       {/* デスクトップ固定サイドバー */}
       <aside className="hidden lg:flex w-64 flex-shrink-0 bg-white/80 dark:bg-dream-surface/80 backdrop-blur-md border-r border-pastel-blue/20 dark:border-dream-border h-screen sticky top-0 flex-col">
         <SidebarContent />

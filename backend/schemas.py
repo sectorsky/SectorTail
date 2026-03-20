@@ -100,6 +100,9 @@ class ServerCreate(BaseModel):
     auto_restart: bool = False
     forge_version: Optional[str] = None
     paper_build: Optional[int] = None
+    # Fabric: loader / installer バージョンを直接指定
+    fabric_loader_version: Optional[str] = None
+    fabric_installer_version: Optional[str] = None
 
 class ServerUpdate(BaseModel):
     display_name: Optional[str] = None

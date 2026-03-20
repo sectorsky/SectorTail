@@ -13,12 +13,13 @@ import { useI18n } from '@/contexts/I18nContext'
 const SERVER_TYPES = ['vanilla', 'paper', 'forge', 'fabric', 'bedrock'] as const
 const INPUT_CLS = 'w-full px-3 py-2.5 rounded-xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white font-semibold focus:outline-none focus:border-pastel-blue text-sm'
 
+// ────────────────────────────── DeleteModal ──────────────────────────────────
 function DeleteModal({ server, onClose, onDeleted }: {
   server: MinecraftServer; onClose: () => void; onDeleted: () => void
 }) {
   const { t } = useI18n()
   const [deleteFiles, setDeleteFiles] = useState(false)
-  const [loading,     setLoading]     = useState(false)
+  const [loading, setLoading] = useState(false)
 
   const handleDelete = async () => {
     setLoading(true)
@@ -69,6 +70,7 @@ function DeleteModal({ server, onClose, onDeleted }: {
   )
 }
 
+// ────────────────────────────── CreateModal ──────────────────────────────────
 function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
   const { t } = useI18n()
   const [form, setForm] = useState({
@@ -77,20 +79,33 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
     port: '', motd: 'A Minecraft Server powered by Sector-Tail',
     auto_restart: false,
   })
-  const [loading, setLoading]               = useState(false)
-  const [mcVersions, setMcVersions]         = useState<string[]>([])
+  const [loading, setLoading]                 = useState(false)
+  const [mcVersions, setMcVersions]           = useState<string[]>([])
   const [versionsLoading, setVersionsLoading] = useState(true)
-  const [forgeVersions, setForgeVersions]   = useState<{ latest: string | null; recommended: string | null; versions: string[] }>({ latest: null, recommended: null, versions: [] })
-  const [forgeVersion, setForgeVersion]     = useState('')
-  const [forgeLoading, setForgeLoading]     = useState(false)
-  const [paperBuilds, setPaperBuilds]       = useState<{ build: number; channel: string; promoted: boolean }[]>([])
-  const [paperBuild, setPaperBuild]         = useState('')
-  const [paperLoading, setPaperLoading]     = useState(false)
+
+  // Forge
+  const [forgeVersions, setForgeVersions] = useState<{ latest: string | null; recommended: string | null; versions: string[] }>({ latest: null, recommended: null, versions: [] })
+  const [forgeVersion, setForgeVersion]   = useState('')
+  const [forgeLoading, setForgeLoading]   = useState(false)
+
+  // Paper
+  const [paperBuilds, setPaperBuilds] = useState<{ build: number; channel: string; promoted: boolean }[]>([])
+  const [paperBuild, setPaperBuild]   = useState('')
+  const [paperLoading, setPaperLoading] = useState(false)
+
+  // Fabric — 3-tier version selection
+  const [fabricLoaders,    setFabricLoaders]    = useState<{ version: string; stable: boolean }[]>([])
+  const [fabricInstallers, setFabricInstallers] = useState<{ version: string; stable: boolean }[]>([])
+  const [fabricLoaderVer,    setFabricLoaderVer]    = useState('')
+  const [fabricInstallerVer, setFabricInstallerVer] = useState('')
+  const [fabricLoading, setFabricLoading] = useState(false)
 
   const isBedrock = form.server_type === 'bedrock'
   const isForge   = form.server_type === 'forge'
   const isPaper   = form.server_type === 'paper'
+  const isFabric  = form.server_type === 'fabric'
 
+  // MC バージョン一覧
   useEffect(() => {
     serverApi.getMcVersions()
       .then(res => {
@@ -106,6 +121,7 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
       .finally(() => setVersionsLoading(false))
   }, [])
 
+  // Forge バージョン一覧
   useEffect(() => {
     if (!isForge || !form.mc_version) return
     setForgeLoading(true)
@@ -118,6 +134,7 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
       .finally(() => setForgeLoading(false))
   }, [isForge, form.mc_version])
 
+  // Paper ビルド一覧
   useEffect(() => {
     if (!isPaper || !form.mc_version) return
     setPaperLoading(true)
@@ -129,6 +146,32 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
       .catch(() => setPaperBuilds([]))
       .finally(() => setPaperLoading(false))
   }, [isPaper, form.mc_version])
+
+  // Fabric バージョン一覧（MC バージョン変更時に再取得）
+  useEffect(() => {
+    if (!isFabric || !form.mc_version) return
+    setFabricLoading(true)
+    setFabricLoaders([])
+    setFabricInstallers([])
+    setFabricLoaderVer('')
+    setFabricInstallerVer('')
+    api.get(`/servers/fabric-versions?mc_version=${form.mc_version}`)
+      .then(res => {
+        const { loaders, installers } = res.data
+        setFabricLoaders(loaders || [])
+        setFabricInstallers(installers || [])
+        // デフォルト: stable な最新を選択
+        const stableLoader = (loaders || []).find((l: any) => l.stable) || loaders?.[0]
+        const stableInstaller = (installers || []).find((i: any) => i.stable) || installers?.[0]
+        if (stableLoader)    setFabricLoaderVer(stableLoader.version)
+        if (stableInstaller) setFabricInstallerVer(stableInstaller.version)
+      })
+      .catch(() => {
+        setFabricLoaders([])
+        setFabricInstallers([])
+      })
+      .finally(() => setFabricLoading(false))
+  }, [isFabric, form.mc_version])
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -142,6 +185,11 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
       if (isPaper && paperBuild) {
         payload.paper_build = Number(paperBuild)
         payload.jar_file = `paper-${form.mc_version}-${paperBuild}.jar`
+      }
+      if (isFabric) {
+        payload.fabric_loader_version    = fabricLoaderVer
+        payload.fabric_installer_version = fabricInstallerVer
+        payload.jar_file = 'fabric-server.jar'
       }
       await serverApi.create(payload)
       toast.success(t('servers.create_success'))
@@ -160,6 +208,7 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
         <button onClick={onClose} className="absolute top-4 right-4 p-2 rounded-xl hover:bg-gray-100 dark:hover:bg-dream-surface"><X size={18} /></button>
         <h2 className="text-2xl font-black text-gray-800 dark:text-white mb-6">{t('servers.create_modal_title')}</h2>
         <form onSubmit={submit} className="space-y-4">
+          {/* サーバー名 / 表示名 */}
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="text-xs font-bold text-gray-500 mb-1 block">{t('servers.server_name')} *</label>
@@ -171,6 +220,7 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
             </div>
           </div>
 
+          {/* 種別 / MCバージョン */}
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="text-xs font-bold text-gray-500 mb-1 block">{t('servers.server_type')}</label>
@@ -195,6 +245,7 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
             </div>
           </div>
 
+          {/* Forge バージョン */}
           {isForge && (
             <div>
               <label className="text-xs font-bold text-gray-500 mb-1 block">
@@ -216,6 +267,7 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
             </div>
           )}
 
+          {/* Paper ビルド */}
           {isPaper && (
             <div>
               <label className="text-xs font-bold text-gray-500 mb-1 block">
@@ -235,6 +287,64 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
             </div>
           )}
 
+          {/* ── Fabric 3-tier バージョン選択 ───────────────────────── */}
+          {isFabric && (
+            <div className="space-y-3 p-3 rounded-2xl bg-pastel-blue/5 border-2 border-pastel-blue/20">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-black text-pastel-blue uppercase tracking-wide">Fabric</span>
+                {fabricLoading && (
+                  <span className="text-xs text-gray-400 flex items-center gap-1">
+                    <RefreshCw size={10} className="animate-spin" /> {t('servers.version_loading')}
+                  </span>
+                )}
+              </div>
+
+              {/* Loader バージョン */}
+              <div>
+                <label className="text-xs font-bold text-gray-500 mb-1 block">{t('servers.fabric_loader_version')}</label>
+                {fabricLoaders.length > 0 ? (
+                  <select value={fabricLoaderVer} onChange={e => setFabricLoaderVer(e.target.value)} className={INPUT_CLS}>
+                    {fabricLoaders.map(l => (
+                      <option key={l.version} value={l.version}>
+                        {l.version}{l.stable ? '' : ' (unstable)'}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <div className="px-3 py-2.5 rounded-xl bg-pastel-blue/10 text-gray-400 text-sm">
+                    {fabricLoading ? t('servers.version_loading') : t('servers.fabric_loader_hint')}
+                  </div>
+                )}
+              </div>
+
+              {/* Installer バージョン */}
+              <div>
+                <label className="text-xs font-bold text-gray-500 mb-1 block">{t('servers.fabric_installer_version')}</label>
+                {fabricInstallers.length > 0 ? (
+                  <select value={fabricInstallerVer} onChange={e => setFabricInstallerVer(e.target.value)} className={INPUT_CLS}>
+                    {fabricInstallers.map(i => (
+                      <option key={i.version} value={i.version}>
+                        {i.version}{i.stable ? '' : ' (unstable)'}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <div className="px-3 py-2.5 rounded-xl bg-pastel-blue/10 text-gray-400 text-sm">
+                    {fabricLoading ? t('servers.version_loading') : t('servers.fabric_installer_hint')}
+                  </div>
+                )}
+              </div>
+
+              {/* URL プレビュー */}
+              {fabricLoaderVer && fabricInstallerVer && form.mc_version && (
+                <div className="text-xs font-mono text-gray-400 bg-gray-100 dark:bg-dream-bg rounded-xl px-3 py-2 break-all">
+                  {`https://meta.fabricmc.net/v2/versions/loader/${form.mc_version}/${fabricLoaderVer}/${fabricInstallerVer}/server/jar`}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* メモリ / ポート */}
           <div className="grid grid-cols-3 gap-4">
             {!isBedrock && <>
               <div>
@@ -261,7 +371,8 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
             </div>
           )}
 
-          <motion.button type="submit" disabled={loading || versionsLoading}
+          <motion.button type="submit"
+            disabled={loading || versionsLoading || (isFabric && fabricLoading)}
             whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
             className="w-full btn-puffy py-3 font-black text-gray-700 disabled:opacity-70">
             {loading ? t('common.creating') : t('servers.create_btn')}
@@ -272,9 +383,10 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
   )
 }
 
+// ────────────────────────────── ImportModal ──────────────────────────────────
 function ImportModal({ onClose, onImported }: { onClose: () => void; onImported: () => void }) {
   const { t } = useI18n()
-  const [mode,    setMode]    = useState<'directory' | 'zip'>('directory')
+  const [mode, setMode]     = useState<'directory' | 'zip'>('directory')
   const [loading, setLoading] = useState(false)
   const [zipFile, setZipFile] = useState<File | null>(null)
   const [form, setForm] = useState({
@@ -392,13 +504,14 @@ function ImportModal({ onClose, onImported }: { onClose: () => void; onImported:
   )
 }
 
+// ────────────────────────────── ServersPage ──────────────────────────────────
 export default function ServersPage() {
   const { t } = useI18n()
-  const [servers,      setServers]      = useState<MinecraftServer[]>([])
-  const [showCreate,   setShowCreate]   = useState(false)
-  const [showImport,   setShowImport]   = useState(false)
+  const [servers, setServers]           = useState<MinecraftServer[]>([])
+  const [showCreate, setShowCreate]     = useState(false)
+  const [showImport, setShowImport]     = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<MinecraftServer | null>(null)
-  const [loading,      setLoading]      = useState(true)
+  const [loading, setLoading]           = useState(true)
 
   const load = useCallback(async () => {
     try {

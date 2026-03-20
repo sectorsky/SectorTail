@@ -70,6 +70,7 @@ export const serverApi = {
   downloadJar: (id: string) => api.post(`/servers/${id}/download-jar`),
   status: (id: string) => api.get(`/servers/${id}/status`),
   getMcVersions: () => api.get('/servers/mc-versions'),
+  getFabricVersions: (mcVersion: string) => api.get(`/servers/fabric-versions?mc_version=${mcVersion}`),
   systemInfo: () => api.get('/servers/system/info'),
   broadcast: (id: string, message: string) =>
     api.post(`/servers/${id}/broadcast`, { message }),

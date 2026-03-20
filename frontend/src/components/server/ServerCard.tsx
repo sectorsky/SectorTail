@@ -1,11 +1,20 @@
 'use client'
+/**
+ * ServerCard.tsx
+ *
+ * [Feature①] 起動・停止・再起動ボタンの Optimistic UI:
+ *   - クリック瞬間に actionLoading state を設定して即座に disabled / Loading 表示。
+ *   - バックエンドの応答完了後に actionLoading をリセット。
+ *   - 処理中はスピナーアイコンを表示し、「受け付けた」ことを視覚的に伝える。
+ */
 import Link from 'next/link'
 import { motion } from 'framer-motion'
 import { MinecraftServer } from '@/types'
-import { Play, Square, RotateCcw, Settings, Terminal } from 'lucide-react'
+import { Play, Square, RotateCcw, Settings, Terminal, RefreshCw } from 'lucide-react'
 import { serverApi } from '@/lib/api'
 import toast from 'react-hot-toast'
 import { useI18n } from '@/contexts/I18nContext'
+import { useState } from 'react'
 
 interface Props {
   server: MinecraftServer
@@ -37,37 +46,51 @@ export default function ServerCard({ server, onRefresh, onDelete }: Props) {
   const statusLabel = t(`server.status.${server.status}`) || server.status
   const iconSrc = TYPE_ICONS[server.server_type] || '/images/icon-grass.svg'
 
+  // [Feature①] Optimistic UI state
+  const [actionLoading, setActionLoading] = useState<'start' | 'stop' | 'restart' | null>(null)
+
   const start = async (e: React.MouseEvent) => {
     e.preventDefault()
+    if (actionLoading) return
+    setActionLoading('start')
     try {
       await serverApi.start(server.id)
-      toast.success(t('server_detail.start_success') || '起動リクエストを送信しました')
+      toast.success(t('server_detail.start_success'))
       setTimeout(onRefresh, 1500)
     } catch (err: any) {
       toast.error(err?.response?.data?.detail || t('server_detail.action_error'))
+    } finally {
+      setActionLoading(null)
     }
   }
 
   const stop = async (e: React.MouseEvent) => {
     e.preventDefault()
+    if (actionLoading) return
+    setActionLoading('stop')
     try {
       await serverApi.stop(server.id)
-      toast.success(t('server_detail.stop_success') || '停止リクエストを送信しました')
+      toast.success(t('server_detail.stop_success'))
       setTimeout(onRefresh, 1500)
     } catch (err: any) {
       toast.error(err?.response?.data?.detail || t('server_detail.action_error'))
+    } finally {
+      setActionLoading(null)
     }
   }
 
   const restart = async (e: React.MouseEvent) => {
     e.preventDefault()
-    if (!confirm(t('server.action.restart') + '?')) return
+    if (actionLoading) return
+    setActionLoading('restart')
     try {
       await serverApi.restart(server.id)
-      toast.success(t('server_detail.restart_success') || '再起動リクエストを送信しました')
+      toast.success(t('server_detail.restart_success'))
       setTimeout(onRefresh, 1500)
     } catch (err: any) {
       toast.error(err?.response?.data?.detail || t('server_detail.action_error'))
+    } finally {
+      setActionLoading(null)
     }
   }
 
@@ -120,37 +143,52 @@ export default function ServerCard({ server, onRefresh, onDelete }: Props) {
               <p className="mt-1 text-xs text-purple-500 font-semibold">⚠️ {t('servers.ghost_warning') || 'ディレクトリが見つかりません'}</p>
             )}
             {!server.eula_accepted && server.status !== 'lost' && (
-              <p className="mt-1 text-xs text-orange-500 font-semibold">⚠️ EULA{t('server_detail.eula_status_no') || '未同意'}</p>
+              <p className="mt-1 text-xs text-orange-500 font-semibold">⚠️ EULA{t('server_detail.eula_status_no')}</p>
             )}
             {!server.jar_ready && server.status === 'stopped' && server.status !== 'lost' && (
-              <p className="mt-1 text-xs text-yellow-600 font-semibold">⏳ JAR {t('common.loading') || 'ダウンロード中...'}</p>
+              <p className="mt-1 text-xs text-yellow-600 font-semibold">⏳ JAR {t('common.loading')}</p>
             )}
           </div>
         </div>
       </Link>
 
       <div className="flex items-center gap-2 mt-4 flex-wrap">
+        {/* [Feature①] 各ボタンは actionLoading 時に即座に disabled + スピナー表示 */}
         {(server.status === 'stopped' || server.status === 'crashed') ? (
           <button
             onClick={start}
-            disabled={!server.jar_ready || !server.eula_accepted || server.status === 'lost'}
-            className="flex items-center gap-1.5 px-4 py-2 btn-puffy btn-puffy-green text-gray-700 font-bold text-sm rounded-2xl disabled:opacity-50"
+            disabled={!!actionLoading || !server.jar_ready || !server.eula_accepted || server.status === 'lost'}
+            className="flex items-center gap-1.5 px-4 py-2 btn-puffy btn-puffy-green text-gray-700 font-bold text-sm rounded-2xl disabled:opacity-50 min-w-[80px] justify-center"
           >
-            <Play size={14} /> {t('server.action.start')}
+            {actionLoading === 'start'
+              ? <RefreshCw size={14} className="animate-spin" />
+              : <Play size={14} />
+            }
+            {actionLoading === 'start' ? t('server_detail.processing') : t('server.action.start')}
           </button>
         ) : server.status === 'running' ? (
           <>
             <button
               onClick={stop}
-              className="flex items-center gap-1.5 px-4 py-2 btn-puffy btn-puffy-pink text-gray-700 font-bold text-sm rounded-2xl"
+              disabled={!!actionLoading}
+              className="flex items-center gap-1.5 px-4 py-2 btn-puffy btn-puffy-pink text-gray-700 font-bold text-sm rounded-2xl disabled:opacity-50 min-w-[80px] justify-center"
             >
-              <Square size={14} /> {t('server.action.stop')}
+              {actionLoading === 'stop'
+                ? <RefreshCw size={14} className="animate-spin" />
+                : <Square size={14} />
+              }
+              {actionLoading === 'stop' ? t('server_detail.processing') : t('server.action.stop')}
             </button>
             <button
               onClick={restart}
-              className="flex items-center gap-1.5 px-4 py-2 btn-puffy text-gray-700 font-bold text-sm rounded-2xl"
+              disabled={!!actionLoading}
+              className="flex items-center gap-1.5 px-4 py-2 btn-puffy text-gray-700 font-bold text-sm rounded-2xl disabled:opacity-50 min-w-[90px] justify-center"
             >
-              <RotateCcw size={14} /> {t('server.action.restart')}
+              {actionLoading === 'restart'
+                ? <RefreshCw size={14} className="animate-spin" />
+                : <RotateCcw size={14} />
+              }
+              {actionLoading === 'restart' ? t('server_detail.processing') : t('server.action.restart')}
             </button>
           </>
         ) : (
