@@ -132,7 +132,7 @@ export default function SchedulerPage() {
         </div>
 
         {loading ? (
-          <div className="text-center py-20 text-gray-400">{t('common.loading')}</div>
+          <LoadingSpinner className="py-20" />
         ) : tasks.length === 0 ? (
           <div className="card-puffy p-10 text-center text-gray-400">
             <Clock size={48} className="mx-auto mb-3 opacity-30" />

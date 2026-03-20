@@ -143,7 +143,9 @@
     "fabric_installer_hint": "Select a MC version to see installer options",
     "bedrock_binary_loading": "Binary Loading...",
     "bedrock_binary_ready": "Binary Ready",
-    "bedrock_binary_hint": "Bedrock uses a dedicated binary instead of a JAR file"
+    "bedrock_binary_hint": "Bedrock uses a dedicated binary instead of a JAR file",
+    "bedrock_dl_url_label": "Download URL:",
+    "bedrock_dl_url_fallback": "Resolving URL..."
   },
   "console": {
     "title": "Server Console",
@@ -543,7 +545,8 @@
     "restart_success": "Server restarted",
     "action_error": "An error occurred",
     "processing": "Processing...",
-    "eula_description": "To start a Minecraft server, you must agree to the Minecraft EULA. Agreeing will automatically generate eula.txt."
+    "eula_description": "To start a Minecraft server, you must agree to the Minecraft EULA. Agreeing will automatically generate eula.txt.",
+    "bedrock_dl_attempting": "Attempting download..."
   },
   "server_settings": {
     "title": "Server Settings",

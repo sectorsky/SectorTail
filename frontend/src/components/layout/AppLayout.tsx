@@ -5,6 +5,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import Sidebar from '@/components/layout/Sidebar'
 import Header from '@/components/layout/Header'
 import TaskOverlay from '@/components/TaskOverlay'
+import LoadingSpinner from '@/components/LoadingSpinner'
 import { useI18n } from '@/contexts/I18nContext'
 
 interface AppLayoutProps {
@@ -24,16 +25,7 @@ export default function AppLayout({ children, title }: AppLayoutProps) {
   }, [user, isLoading, router])
 
   if (isLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-dream-bg">
-        <div className="text-center">
-          <div className="w-16 h-16 mx-auto mb-4 bg-gradient-to-br from-pastel-blue to-pastel-pink rounded-3xl shadow-puffy flex items-center justify-center text-3xl animate-bounce">
-            🌿
-          </div>
-          <p className="font-bold text-gray-600 dark:text-gray-300">{t('common.loading')}</p>
-        </div>
-      </div>
-    )
+    return <LoadingSpinner fullPage />
   }
 
   if (!user) return null

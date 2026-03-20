@@ -429,7 +429,7 @@ export default function AdminSettingsPage() {
   return (
     <AppLayout title={t('settings.title')}>
       {loading ? (
-        <div className="text-center py-20 text-gray-400">{t('common.loading')}</div>
+        <LoadingSpinner className="py-20" />
       ) : (
         <div className="max-w-2xl space-y-6">
 

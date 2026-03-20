@@ -26,7 +26,7 @@ from models import MinecraftServer, AuditLog
 from schemas import ServerCreate, ServerUpdate, ServerOut
 from core.security import get_current_user, require_admin
 from core.config import settings
-from services.minecraft import MinecraftProcess, BedrockProcess, MinecraftManager
+from services.minecraft import MinecraftProcess, BedrockProcess, MinecraftManager, FabricProcess
 from services.java_manager import ensure_java, get_required_java
 import psutil
 import logging
@@ -939,6 +939,18 @@ async def start_server(
         # Forge の場合はインストール済みフラグを確認
         if server.server_type == "forge":
             proc = ForgeProcess(
+                server_id=server.id,
+                server_dir=server.directory,
+                jar_file=server.jar_file,
+                java_path=java_path,
+                min_mem=server.min_memory,
+                max_mem=server.max_memory,
+                jvm_args=server.jvm_args,
+            )
+        elif server.server_type == "fabric":
+            # [Fix①] FabricProcess を使うことで jvm_args の fabric_loader= / fabric_installer=
+            # トークンが -jar の前に渡されて ClassNotFoundException になるバグを解消
+            proc = FabricProcess(
                 server_id=server.id,
                 server_dir=server.directory,
                 jar_file=server.jar_file,

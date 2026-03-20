@@ -304,6 +304,77 @@ class BedrockProcess(MinecraftProcess):
         return True
 
 
+
+class FabricProcess(MinecraftProcess):
+    """
+    Fabric サーバー専用プロセス管理。
+
+    [Fix①] ClassNotFoundException の根本修正:
+      MinecraftProcess は jvm_args をそのまま split() して
+        java -Xms... -Xmx... [jvm_args...] -jar server.jar --nogui
+      の形で展開する。
+      Fabric は jvm_args に "fabric_loader=0.18.4 fabric_installer=1.0.1" という
+      メタ情報を保存しているため、それが -jar の前に展開されると
+      Java がこれをクラス名として解釈して ClassNotFoundException が発生する。
+
+      修正: start() をオーバーライドし、
+        1. jvm_args から fabric_loader=X / fabric_installer=Y トークンを除外
+        2. 残った通常の JVM オプションだけを展開する
+    """
+
+    # メタ情報プレフィックス (これらは JVM に渡さない)
+    _META_PREFIXES = ("fabric_loader=", "fabric_installer=")
+
+    def _clean_jvm_args(self) -> list[str]:
+        """jvm_args から Fabric メタトークンを除いた JVM オプションリストを返す"""
+        result = []
+        for token in (self.jvm_args or "").split():
+            if not any(token.startswith(p) for p in self._META_PREFIXES):
+                result.append(token)
+        return result
+
+    async def start(self) -> bool:
+        if self.process and self.process.returncode is None:
+            return False
+
+        # Fabric server jar は直接 -jar で起動できる (インストーラー不要)
+        cmd = [
+            self.java_path,
+            f"-Xms{self.min_mem}",
+            f"-Xmx{self.max_mem}",
+        ]
+
+        # fabric_loader= / fabric_installer= を除いた JVM オプションのみ追加
+        clean_args = self._clean_jvm_args()
+        if clean_args:
+            cmd.extend(clean_args)
+
+        cmd.extend(["-jar", self.jar_file, "--nogui"])
+
+        try:
+            self.process = await asyncio.create_subprocess_exec(
+                *cmd,
+                stdin=asyncio.subprocess.PIPE,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.STDOUT,
+                cwd=self.server_dir,
+            )
+            self.pid = self.process.pid
+            self.started_at = datetime.now(timezone.utc)
+            self.status = "running"
+            asyncio.create_task(self._read_output())
+            asyncio.create_task(self._watch_process())
+            logger.info(
+                f"Fabric server {self.server_id} started (PID={self.pid}) "
+                f"cmd={cmd!r}"
+            )
+            return True
+        except Exception as e:
+            logger.error(f"Failed to start Fabric server {self.server_id}: {e}")
+            self.status = "crashed"
+            return False
+
+
 class MinecraftManager:
     """全サーバーのプロセスを一元管理"""
     _processes: Dict[str, MinecraftProcess] = {}

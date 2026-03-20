@@ -143,7 +143,9 @@
     "fabric_installer_hint": "MCバージョンを選択するとInstaller一覧が表示されます",
     "bedrock_binary_loading": "バイナリ準備中...",
     "bedrock_binary_ready": "バイナリ準備完了",
-    "bedrock_binary_hint": "Bedrock版はJARではなく専用バイナリを使用します"
+    "bedrock_binary_hint": "Bedrock版はJARではなく専用バイナリを使用します",
+    "bedrock_dl_url_label": "ダウンロードURL:",
+    "bedrock_dl_url_fallback": "URLを解決中..."
   },
   "console": {
     "title": "サーバーコンソール",
@@ -544,7 +546,8 @@
     "restart_success": "再起動しました",
     "action_error": "エラーが発生しました",
     "processing": "処理中...",
-    "eula_description": "Minecraftサーバーを起動するには Minecraft EULA に同意する必要があります。同意すると eula.txt が自動生成されます。"
+    "eula_description": "Minecraftサーバーを起動するには Minecraft EULA に同意する必要があります。同意すると eula.txt が自動生成されます。",
+    "bedrock_dl_attempting": "ダウンロード試行中..."
   },
   "server_settings": {
     "title": "サーバー設定",

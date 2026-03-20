@@ -83,7 +83,7 @@ export default function ServerSettingsPage() {
 
   const INPUT_CLS = 'w-full px-4 py-2.5 rounded-2xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white focus:outline-none focus:border-pastel-blue bg-white'
 
-  if (loading) return <AppLayout title={t('server_settings.title')}><div className="text-center py-20 text-gray-400">{t('common.loading')}</div></AppLayout>
+  if (loading) return <AppLayout title={t('server_settings.title')}><LoadingSpinner className="py-20" /></AppLayout>
   if (!server) return <AppLayout title={t('server_settings.title')}><div className="text-center py-20 text-red-400">{t('server_settings.not_found')}</div></AppLayout>
 
   return (

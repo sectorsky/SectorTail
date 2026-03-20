@@ -74,7 +74,7 @@ export default function BackupPage() {
 
         <div className="card-puffy p-4">
           {loading ? (
-            <div className="text-center py-10 text-gray-400">{t('common.loading')}</div>
+            <LoadingSpinner className="py-10" />
           ) : backups.length === 0 ? (
             <div className="text-center py-16">
               <Archive size={48} className="mx-auto mb-3 text-gray-300" />
