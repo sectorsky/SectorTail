@@ -145,7 +145,9 @@
     "bedrock_binary_ready": "Binary Ready",
     "bedrock_binary_hint": "Bedrock uses a dedicated binary instead of a JAR file",
     "bedrock_dl_url_label": "Download URL:",
-    "bedrock_dl_url_fallback": "Resolving URL..."
+    "bedrock_dl_url_fallback": "Resolving URL...",
+    "bedrock_fetch_failed": "Failed to fetch Bedrock binary",
+    "bedrock_fetch_retry": "Please check the URL manually"
   },
   "console": {
     "title": "Server Console",
@@ -492,7 +494,9 @@
     "status_error": "An error occurred",
     "download_url": "URL:",
     "downloading": "Downloading...",
-    "extracting": "Extracting..."
+    "extracting": "Extracting...",
+    "bedrock_downloading": "Bedrock binary downloading...",
+    "bedrock_extracting": "Bedrock binary extracting..."
   },
   "server_detail": {
     "title": "Server Detail",

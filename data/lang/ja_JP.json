@@ -145,7 +145,9 @@
     "bedrock_binary_ready": "バイナリ準備完了",
     "bedrock_binary_hint": "Bedrock版はJARではなく専用バイナリを使用します",
     "bedrock_dl_url_label": "ダウンロードURL:",
-    "bedrock_dl_url_fallback": "URLを解決中..."
+    "bedrock_dl_url_fallback": "URLを解決中...",
+    "bedrock_fetch_failed": "Bedrockバイナリの取得に失敗しました",
+    "bedrock_fetch_retry": "手動でURLを確認してください"
   },
   "console": {
     "title": "サーバーコンソール",
@@ -493,7 +495,9 @@
     "status_error": "エラーが発生しました",
     "download_url": "URL:",
     "downloading": "ダウンロード中...",
-    "extracting": "展開中..."
+    "extracting": "展開中...",
+    "bedrock_downloading": "Bedrockバイナリ ダウンロード中...",
+    "bedrock_extracting": "Bedrockバイナリ 展開中..."
   },
   "server_detail": {
     "title": "サーバー詳細",
