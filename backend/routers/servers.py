@@ -592,7 +592,7 @@ async def _fetch_bedrock_latest_version(client: httpx.AsyncClient) -> Optional[s
         if resp.status_code == 200:
             html = resp.text
             # bin-win / bin-linux の ZIP URL を全量抽出
-            pattern = rf'https://[^"'\s]+/{re.escape(cdn_key)}/[^"'\s]+\.zip'
+            pattern = rf"https://[^\s\"']+/{re.escape(cdn_key)}/[^\s\"']+\.zip"
             urls = re.findall(pattern, html)
             if urls:
                 # バージョン番号でソート（packaging が使えない場合はタプル比較）
@@ -631,7 +631,7 @@ async def _fetch_bedrock_latest_version(client: httpx.AsyncClient) -> Optional[s
                     continue
                 html = r.text
                 # bin-win / bin-linux ZIP URL を抽出
-                pattern = rf'https://[^"'\s]+/{re.escape(cdn_key)}/[^"'\s]+\.zip'
+                pattern = rf"https://[^\s\"']+/{re.escape(cdn_key)}/[^\s\"']+\.zip"
                 urls = re.findall(pattern, html)
                 if urls:
                     def _ver_key2(url: str):

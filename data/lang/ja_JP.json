@@ -358,7 +358,8 @@
     "disable_title": "無効化",
     "disabled_badge": "無効",
     "last_run_label": "最終実行: {date}",
-    "target_label": "対象: {server}"
+    "target_label": "対象: {server}",
+    "create_error": "タスクの作成に失敗しました"
   },
   "players": {
     "title": "プレイヤー管理",

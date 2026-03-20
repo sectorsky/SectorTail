@@ -3,16 +3,16 @@
  * LoadingSpinner.tsx
  *
  * ぷっくりパステルデザインに統一されたローディングコンポーネント。
- * 全ページで「読み込み中…」テキストの代わりに使用する。
  *
- * 使い方:
- *   import LoadingSpinner from '@/components/LoadingSpinner'
- *
- *   // インラインローディング（ページ内の一部エリア）
- *   {loading && <LoadingSpinner />}
- *
- *   // ページ全体ローディング（コンテンツ置換）
- *   if (loading) return <LoadingSpinner fullPage />
+ * [クラッシュ修正]
+ *   旧実装では LoadingSpinner の render 関数内に
+ *   `const Spinner = () => (...)` というインライン関数コンポーネントを
+ *   定義していた。React はこれを「render のたびに生成される新しいコンポーネント」
+ *   として扱い、マウント/アンマウントを繰り返す。
+ *   さらに Spinner が useI18n() を呼ぶ LoadingSpinner のスコープ変数を
+ *   参照するため、React の Rules of Hooks 違反として検出され
+ *   "LoadingSpinner is not defined" エラーが発生していた。
+ *   → Spinner を LoadingSpinner の外側のトップレベルコンポーネントとして分離。
  */
 import { motion } from 'framer-motion'
 import { useI18n } from '@/contexts/I18nContext'
@@ -28,18 +28,10 @@ interface Props {
   className?: string
 }
 
-export default function LoadingSpinner({
-  fullPage = false,
-  hideText = false,
-  message,
-  className = 'py-20',
-}: Props) {
-  const { t } = useI18n()
-  const label = message ?? t('common.loading')
-
-  const Spinner = () => (
+// ── スピナー本体（トップレベルで定義して hooks 違反を回避） ────────────
+function PuffySpinner({ label, hideText }: { label: string; hideText: boolean }) {
+  return (
     <div className="flex flex-col items-center gap-3">
-      {/* ぷっくりスピナー */}
       <div className="relative w-14 h-14">
         {/* 背景グロー */}
         <div className="absolute inset-0 rounded-full bg-gradient-to-br from-pastel-blue to-pastel-pink opacity-20 animate-ping" />
@@ -55,6 +47,16 @@ export default function LoadingSpinner({
       )}
     </div>
   )
+}
+
+export default function LoadingSpinner({
+  fullPage = false,
+  hideText = false,
+  message,
+  className = 'py-20',
+}: Props) {
+  const { t } = useI18n()
+  const label = message ?? t('common.loading')
 
   if (fullPage) {
     return (
@@ -64,7 +66,7 @@ export default function LoadingSpinner({
           animate={{ opacity: 1, scale: 1 }}
           transition={{ duration: 0.2 }}
         >
-          <Spinner />
+          <PuffySpinner label={label} hideText={hideText} />
         </motion.div>
       </div>
     )
@@ -77,7 +79,7 @@ export default function LoadingSpinner({
         animate={{ opacity: 1 }}
         transition={{ duration: 0.2 }}
       >
-        <Spinner />
+        <PuffySpinner label={label} hideText={hideText} />
       </motion.div>
     </div>
   )

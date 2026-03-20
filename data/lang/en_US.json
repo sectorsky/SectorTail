@@ -358,7 +358,8 @@
     "disable_title": "Disable",
     "disabled_badge": "Disabled",
     "last_run_label": "Last run: {date}",
-    "target_label": "Target: {server}"
+    "target_label": "Target: {server}",
+    "create_error": "Failed to create task"
   },
   "players": {
     "title": "Player Management",
