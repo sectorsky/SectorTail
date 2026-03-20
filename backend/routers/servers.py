@@ -481,17 +481,16 @@ async def _download_jar_for_server(server: MinecraftServer) -> bool:
 
                 # 最新バージョンを公式ページから特定
                 bedrock_version = await _fetch_bedrock_latest_version(client)
-                if bedrock_version:
-                    if is_win:
-                        dl_url = f"https://www.minecraft.net/bedrockdedicatedserver/bin-win/bedrock-server-{bedrock_version}.zip"
-                    else:
-                        dl_url = f"https://www.minecraft.net/bedrockdedicatedserver/bin-linux/bedrock-server-{bedrock_version}.zip"
+                if not bedrock_version:
+                    raise ValueError(
+                        "Could not determine latest Bedrock version. "
+                        "Tried minecraft.wiki and minecraft.net. "
+                        "Please check your network or try again later."
+                    )
+                if is_win:
+                    dl_url = f"https://www.minecraft.net/bedrockdedicatedserver/bin-win/bedrock-server-{bedrock_version}.zip"
                 else:
-                    # フォールバック: azureedge CDN の latest redirect
-                    if is_win:
-                        dl_url = "https://minecraft.azureedge.net/bin-win/bedrock-server-latest.zip"
-                    else:
-                        dl_url = "https://minecraft.azureedge.net/bin-linux/bedrock-server-latest.zip"
+                    dl_url = f"https://www.minecraft.net/bedrockdedicatedserver/bin-linux/bedrock-server-{bedrock_version}.zip"
 
                 logger.info(f"Downloading Bedrock server ZIP (v{bedrock_version}) → {server_dir}")
                 task = TaskManager.create(
@@ -566,53 +565,101 @@ async def _download_jar_for_server(server: MinecraftServer) -> bool:
 
 
 async def _fetch_bedrock_latest_version(client: httpx.AsyncClient) -> Optional[str]:
-    """Minecraft 公式ページから最新 Bedrock バージョン文字列を取得する"""
+    """
+    minecraft.wiki から最新 Bedrock Dedicated Server の DL URL とバージョンを取得する。
+
+    [刷新ロジック]
+    1. https://minecraft.wiki/w/Bedrock_Dedicated_Server の HTML を取得
+    2. 正規表現で bin-win / bin-linux のZIPリンクを全量抽出
+    3. バージョン番号（x.x.x.x）を packaging.version でパースし降順ソート
+    4. 最新版の URL を返す
+
+    フォールバック: 公式 minecraft.net ja-jp / en-us ページのスクレイピング
+    """
+    import platform as _platform
+
+    is_win = _platform.system().lower() == "windows"
+    cdn_key = "bin-win" if is_win else "bin-linux"
+
+    # ── 1st try: minecraft.wiki ──────────────────────────────────────
     try:
-        # HTML に埋め込まれている bedrock-server-x.x.x.x.zip リンクをスクレイピング
-        # ja-jp / en-us の両方を試す
-        bedrock_page_urls = [
+        wiki_url = "https://minecraft.wiki/w/Bedrock_Dedicated_Server"
+        resp = await client.get(
+            wiki_url,
+            headers={"User-Agent": "Mozilla/5.0 (compatible; SectorTail/1.0)"},
+            timeout=20,
+        )
+        if resp.status_code == 200:
+            html = resp.text
+            # bin-win / bin-linux の ZIP URL を全量抽出
+            pattern = rf'https://[^"'\s]+/{re.escape(cdn_key)}/[^"'\s]+\.zip'
+            urls = re.findall(pattern, html)
+            if urls:
+                # バージョン番号でソート（packaging が使えない場合はタプル比較）
+                def _ver_key(url: str):
+                    m = re.search(r"bedrock-server-([\d.]+)\.zip", url)
+                    if not m:
+                        return (0, 0, 0, 0)
+                    try:
+                        return tuple(int(x) for x in m.group(1).split("."))
+                    except Exception:
+                        return (0, 0, 0, 0)
+
+                best_url = sorted(urls, key=_ver_key, reverse=True)[0]
+                m = re.search(r"bedrock-server-([\d.]+)\.zip", best_url)
+                if m:
+                    logger.info(f"Bedrock version resolved from minecraft.wiki: {m.group(1)} ({best_url})")
+                    return m.group(1)
+            else:
+                logger.warning(f"minecraft.wiki: no {cdn_key} ZIP URLs found in HTML")
+    except Exception as e:
+        logger.warning(f"minecraft.wiki scrape failed: {e}")
+
+    # ── 2nd try: minecraft.net 公式ページ (ja-jp → en-us) ──────────
+    try:
+        for page_url in [
             "https://www.minecraft.net/ja-jp/download/server/bedrock",
             "https://www.minecraft.net/en-us/download/server/bedrock",
-        ]
-        html = ""
-        for page_url in bedrock_page_urls:
+        ]:
             try:
-                resp = await client.get(
+                r = await client.get(
                     page_url,
                     headers={"User-Agent": "Mozilla/5.0 (compatible; SectorTail/1.0)"},
                     timeout=20,
                 )
-                if resp.status_code == 200:
-                    html = resp.text
-                    break
+                if r.status_code != 200:
+                    continue
+                html = r.text
+                # bin-win / bin-linux ZIP URL を抽出
+                pattern = rf'https://[^"'\s]+/{re.escape(cdn_key)}/[^"'\s]+\.zip'
+                urls = re.findall(pattern, html)
+                if urls:
+                    def _ver_key2(url: str):
+                        m = re.search(r"bedrock-server-([\d.]+)\.zip", url)
+                        if not m:
+                            return (0, 0, 0, 0)
+                        try:
+                            return tuple(int(x) for x in m.group(1).split("."))
+                        except Exception:
+                            return (0, 0, 0, 0)
+                    best_url = sorted(urls, key=_ver_key2, reverse=True)[0]
+                    m = re.search(r"bedrock-server-([\d.]+)\.zip", best_url)
+                    if m:
+                        logger.info(f"Bedrock version from minecraft.net: {m.group(1)}")
+                        return m.group(1)
+                # フォールバック: 旧パターン（バージョンなしリンク）
+                m = re.search(r"bedrock-server-([\d.]+)\.zip", html)
+                if m:
+                    logger.info(f"Bedrock version (legacy pattern) from {page_url}: {m.group(1)}")
+                    return m.group(1)
             except Exception:
                 continue
-        resp = type("FakeResp", (), {"raise_for_status": lambda self: None, "text": html})()
-        resp.raise_for_status()
-        resp.raise_for_status()
-        html = resp.text
-        m = re.search(r"bedrock-server-([\d.]+)\.zip", html)
-        if m:
-            return m.group(1)
     except Exception as e:
         logger.warning(f"Could not scrape Bedrock version from minecraft.net: {e}")
 
-    # フォールバック: azureedge HEAD リクエスト
-    try:
-        is_win = platform.system().lower() == "windows"
-        cdn = "bin-win" if is_win else "bin-linux"
-        head = await client.head(
-            f"https://minecraft.azureedge.net/{cdn}/bedrock-server-latest.zip",
-            timeout=15,
-        )
-        for src in [str(head.url), head.headers.get("content-disposition", "")]:
-            m = re.search(r"bedrock-server-([\d.]+)\.zip", src)
-            if m:
-                return m.group(1)
-    except Exception as e:
-        logger.warning(f"Could not resolve Bedrock version from CDN: {e}")
-
+    logger.warning("All Bedrock version fetch methods failed. No download URL available.")
     return None
+
 
 
 # ──────────────────────────────────────────────

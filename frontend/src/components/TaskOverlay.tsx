@@ -70,11 +70,8 @@ export default function TaskOverlay() {
       const res = await api.get('/tasks/')
       const newTasks: BgTask[] = res.data.tasks ?? []
       setTasks(newTasks)
-      // 実行中タスクが出現したら自動オープン
-      if (newTasks.some(t => t.status === 'running')) {
-        setOpen(true)
-        setCollapsed(false)
-      }
+      // [UX改善] 実行中タスクが出現しても自動展開しない（ユーザーの作業を阻害するため）
+      // 代わりにサイドバーのバッジで件数を通知する
     } catch {}
   }, [])
 

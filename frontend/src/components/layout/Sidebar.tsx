@@ -2,30 +2,35 @@
 /**
  * Sidebar.tsx
  *
- * [Feature②] ページ遷移オーバーレイの追加:
- *   - next/navigation の useRouter + pathname 変化を監視して
- *     遷移中に全画面オーバーレイを表示する。
- *   - ぷっくりパステルデザインに合わせた半透明グラスモーフィズム背景。
- *   - アニメーション付きスピナー + 翻訳テキスト。
+ * [UX改善] タスクバッジの実装:
+ *   - バックグラウンドタスクの実行中件数をサイドバーの「タスク」アイコン横に表示
+ *   - TaskOverlay の自動展開廃止と連動し、バッジで非侵襲的に通知する
+ *   - デザイン: ぷっくりパステル (from-pastel-blue to-pastel-pink) バッジ
+ *   - 件数が 0 になったらバッジを非表示
+ *
+ * [Feature②] ページ遷移オーバーレイ（既存実装を維持）
  */
 import { useEffect, useState, useRef, useCallback } from 'react'
-import { usePathname, useRouter } from 'next/navigation'
+import { usePathname } from 'next/navigation'
 import Link from 'next/link'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   LayoutDashboard, Server, BarChart3, Settings,
   Users, FileText, Calendar, Menu, X, LogOut,
   ArrowLeftRight, Package, Moon, Sun,
-  FolderOpen,
+  FolderOpen, Activity,
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
+import api from '@/lib/api'
 
 interface NavItem {
   href: string
   labelKey: string
   icon: React.ComponentType<{ size?: number; className?: string }>
   adminOnly?: boolean
+  /** true の場合、タスクバッジを表示する対象 */
+  showTaskBadge?: boolean
 }
 
 const NAV_ITEMS: NavItem[] = [
@@ -54,19 +59,16 @@ function NavigationOverlay() {
 
   useEffect(() => {
     if (prevPathRef.current !== pathname) {
-      // パス変化 = 遷移完了 → オーバーレイを非表示
       prevPathRef.current = pathname
       if (timerRef.current) clearTimeout(timerRef.current)
       setNavigating(false)
     }
   }, [pathname])
 
-  // NavLink がクリックされたときに呼ばれるイベントを捕捉
   useEffect(() => {
     const handleNavStart = () => {
       if (timerRef.current) clearTimeout(timerRef.current)
       setNavigating(true)
-      // 3秒後に自動消滅（応答がない場合のフォールバック）
       timerRef.current = setTimeout(() => setNavigating(false), 3000)
     }
     window.addEventListener('navigation-start', handleNavStart)
@@ -89,7 +91,6 @@ function NavigationOverlay() {
             exit={{ scale: 0.8, opacity: 0 }}
             className="flex flex-col items-center gap-3 p-6 rounded-3xl bg-white/90 dark:bg-dream-surface/90 shadow-puffy"
           >
-            {/* ぷっくりスピナー */}
             <div className="relative w-12 h-12">
               <div className="absolute inset-0 rounded-full bg-gradient-to-br from-pastel-blue to-pastel-pink opacity-20 animate-ping" />
               <div className="absolute inset-1 rounded-full border-4 border-pastel-blue/30 border-t-pastel-pink animate-spin" />
@@ -104,21 +105,51 @@ function NavigationOverlay() {
   )
 }
 
+// ── タスクバッジ ──────────────────────────────────────────────────
+/**
+ * ぷっくりパステルバッジ。
+ * running task count > 0 のときのみ表示。
+ * アニメーション付きで件数変化を視覚的に通知。
+ */
+function TaskBadge({ count }: { count: number }) {
+  if (count === 0) return null
+  return (
+    <motion.span
+      key={count}
+      initial={{ scale: 0.5, opacity: 0 }}
+      animate={{ scale: 1, opacity: 1 }}
+      exit={{ scale: 0.5, opacity: 0 }}
+      transition={{ type: 'spring', damping: 15, stiffness: 400 }}
+      className={[
+        'flex-shrink-0 min-w-[18px] h-[18px] px-1',
+        'rounded-full text-[10px] font-black leading-none',
+        'flex items-center justify-center',
+        'bg-gradient-to-br from-pastel-blue to-pastel-pink',
+        'text-white shadow-btn',
+        count > 0 ? 'animate-pulse' : '',
+      ].join(' ')}
+    >
+      {count > 9 ? '9+' : count}
+    </motion.span>
+  )
+}
+
 function NavLink({
   item,
   pathname,
   onClick,
   label,
+  taskCount = 0,
 }: {
   item: NavItem
   pathname: string
   onClick?: () => void
   label: string
+  taskCount?: number
 }) {
   const active = pathname === item.href || pathname.startsWith(item.href + '/')
 
-  const handleClick = (e: React.MouseEvent) => {
-    // [Feature②] 遷移開始イベントを発火
+  const handleClick = () => {
     if (!active) {
       window.dispatchEvent(new CustomEvent('navigation-start'))
     }
@@ -136,7 +167,13 @@ function NavLink({
       }`}
     >
       <item.icon size={18} className={active ? 'text-blue-700' : ''} />
-      {label}
+      <span className="flex-1 min-w-0 truncate">{label}</span>
+      {/* タスクバッジ — このナビ項目にバッジを紐付ける場合のみ表示 */}
+      <AnimatePresence>
+        {item.showTaskBadge && taskCount > 0 && (
+          <TaskBadge count={taskCount} />
+        )}
+      </AnimatePresence>
     </Link>
   )
 }
@@ -148,6 +185,26 @@ export default function Sidebar() {
   const [open, setOpen] = useState(false)
   const sidebarRef = useRef<HTMLDivElement>(null)
   const [dark, setDark] = useState(false)
+
+  // [UX改善] バックグラウンドタスクの実行中件数をポーリング
+  const [runningTaskCount, setRunningTaskCount] = useState(0)
+
+  const pollTasks = useCallback(async () => {
+    try {
+      const res = await api.get('/tasks/')
+      const tasks = res.data.tasks ?? []
+      const running = tasks.filter((t: any) => t.status === 'running').length
+      setRunningTaskCount(running)
+    } catch {
+      // ネットワークエラーは無視
+    }
+  }, [])
+
+  useEffect(() => {
+    pollTasks()
+    const timer = setInterval(pollTasks, 3000)
+    return () => clearInterval(timer)
+  }, [pollTasks])
 
   useEffect(() => {
     const saved = localStorage.getItem('theme')
@@ -177,6 +234,13 @@ export default function Sidebar() {
     return () => document.removeEventListener('mousedown', handler)
   }, [open])
 
+  // タスクバッジを表示するアイテムを定義（サーバー管理ページ）
+  // タスクはサーバーのビルド・ダウンロードなのでサーバー管理に紐付ける
+  const navItemsWithBadge = NAV_ITEMS.map(item => ({
+    ...item,
+    showTaskBadge: item.href === '/servers',
+  }))
+
   const SidebarContent = ({ onClose }: { onClose?: () => void }) => (
     <div className="flex flex-col h-full">
       {/* ブランドヘッダー */}
@@ -199,13 +263,14 @@ export default function Sidebar() {
 
       {/* ナビゲーション */}
       <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
-        {NAV_ITEMS.map(item => (
+        {navItemsWithBadge.map(item => (
           <NavLink
             key={item.href}
             item={item}
             pathname={pathname}
             onClick={onClose}
             label={t(item.labelKey)}
+            taskCount={runningTaskCount}
           />
         ))}
 
@@ -221,6 +286,7 @@ export default function Sidebar() {
                 pathname={pathname}
                 onClick={onClose}
                 label={t(item.labelKey)}
+                taskCount={0}
               />
             ))}
           </>
@@ -260,7 +326,7 @@ export default function Sidebar() {
 
   return (
     <>
-      {/* [Feature②] ページ遷移オーバーレイ（全画面に影響するためここに配置） */}
+      {/* ページ遷移オーバーレイ */}
       <NavigationOverlay />
 
       {/* デスクトップ固定サイドバー */}
@@ -272,10 +338,23 @@ export default function Sidebar() {
       <div className="lg:hidden fixed top-3 left-3 z-50">
         <button
           onClick={() => setOpen(true)}
-          className="p-2.5 rounded-2xl bg-white/90 dark:bg-dream-surface/90 shadow-puffy backdrop-blur-md"
+          className="p-2.5 rounded-2xl bg-white/90 dark:bg-dream-surface/90 shadow-puffy backdrop-blur-md relative"
           aria-label={t('nav.dashboard')}
         >
           <Menu size={22} className="text-gray-700 dark:text-white" />
+          {/* モバイルハンバーガーにもバッジ */}
+          <AnimatePresence>
+            {runningTaskCount > 0 && (
+              <motion.span
+                initial={{ scale: 0 }}
+                animate={{ scale: 1 }}
+                exit={{ scale: 0 }}
+                className="absolute -top-1 -right-1 w-4 h-4 bg-gradient-to-br from-pastel-blue to-pastel-pink rounded-full text-[9px] font-black text-white flex items-center justify-center shadow-btn"
+              >
+                {runningTaskCount > 9 ? '9+' : runningTaskCount}
+              </motion.span>
+            )}
+          </AnimatePresence>
         </button>
       </div>
 
