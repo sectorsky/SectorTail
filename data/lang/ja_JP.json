@@ -487,7 +487,12 @@
     "title": "バックグラウンドタスク",
     "button": "タスク",
     "running_count": "{count} 実行中",
-    "empty": "実行中のタスクはありません"
+    "empty": "実行中のタスクはありません",
+    "status_done": "完了",
+    "status_error": "エラーが発生しました",
+    "download_url": "URL:",
+    "downloading": "ダウンロード中...",
+    "extracting": "展開中..."
   },
   "server_detail": {
     "title": "サーバー詳細",

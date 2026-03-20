@@ -28,6 +28,7 @@ from core.security import get_current_user, require_admin
 from core.config import settings
 from services.minecraft import MinecraftProcess, BedrockProcess, MinecraftManager, FabricProcess
 from services.java_manager import ensure_java, get_required_java
+from services.task_manager import TaskManager
 import psutil
 import logging
 
@@ -267,11 +268,24 @@ async def _download_jar_for_server(server: MinecraftServer) -> bool:
                 )
                 jar_path = os.path.join(server_dir, server.jar_file)
                 logger.info(f"Downloading Paper JAR (build {build_num}) → {jar_path}")
+                task = TaskManager.create(
+                    label=f"Paper {mc_version} build-{build_num}",
+                    task_type="download",
+                    server_id=server.id,
+                    detail=dl_url,
+                )
                 async with client.stream("GET", dl_url) as r:
                     r.raise_for_status()
+                    total = int(r.headers.get("content-length", 0))
+                    downloaded = 0
                     with open(jar_path, "wb") as f:
                         async for chunk in r.aiter_bytes(65536):
                             f.write(chunk)
+                            downloaded += len(chunk)
+                            if total > 0:
+                                pct = int(downloaded * 100 / total)
+                                TaskManager.update(task.id, pct, dl_url)
+                TaskManager.done(task.id)
 
             # ── Vanilla ────────────────────────────────────────────
             elif server_type == "vanilla":
@@ -291,11 +305,24 @@ async def _download_jar_for_server(server: MinecraftServer) -> bool:
                 dl_url   = ver_resp.json()["downloads"]["server"]["url"]
                 jar_path = os.path.join(server_dir, server.jar_file)
                 logger.info(f"Downloading Vanilla JAR → {jar_path}")
+                task = TaskManager.create(
+                    label=f"Vanilla {mc_version}",
+                    task_type="download",
+                    server_id=server.id,
+                    detail=dl_url,
+                )
                 async with client.stream("GET", dl_url) as r:
                     r.raise_for_status()
+                    total = int(r.headers.get("content-length", 0))
+                    downloaded = 0
                     with open(jar_path, "wb") as f:
                         async for chunk in r.aiter_bytes(65536):
                             f.write(chunk)
+                            downloaded += len(chunk)
+                            if total > 0:
+                                pct = int(downloaded * 100 / total)
+                                TaskManager.update(task.id, pct, dl_url)
+                TaskManager.done(task.id)
 
             # ── Forge ──────────────────────────────────────────────
             elif server_type == "forge":
@@ -414,12 +441,25 @@ async def _download_jar_for_server(server: MinecraftServer) -> bool:
                     f"/{mc_version}/{fabric_loader_ver}/{fabric_installer_ver}/server/jar"
                 )
                 logger.info(f"Downloading Fabric server jar from: {fabric_jar_url}")
-                resp = await client.get(fabric_jar_url, timeout=120)
-                resp.raise_for_status()
-
-                target_jar = os.path.join(server_dir, server.jar_file or "fabric-server.jar")
-                with open(target_jar, "wb") as fh:
-                    fh.write(resp.content)
+                task_fab = TaskManager.create(
+                    label=f"Fabric {mc_version} loader-{fabric_loader_ver}",
+                    task_type="download",
+                    server_id=server.id,
+                    detail=fabric_jar_url,
+                )
+                async with client.stream("GET", fabric_jar_url, timeout=120) as r_fab:
+                    r_fab.raise_for_status()
+                    total_fab = int(r_fab.headers.get("content-length", 0))
+                    downloaded_fab = 0
+                    target_jar = os.path.join(server_dir, server.jar_file or "fabric-server.jar")
+                    with open(target_jar, "wb") as fh:
+                        async for chunk in r_fab.aiter_bytes(65536):
+                            fh.write(chunk)
+                            downloaded_fab += len(chunk)
+                            if total_fab > 0:
+                                pct = int(downloaded_fab * 100 / total_fab)
+                                TaskManager.update(task_fab.id, pct, fabric_jar_url)
+                TaskManager.done(task_fab.id)
                 logger.info(f"Fabric server jar saved → {target_jar}")
 
                 # mods / config ディレクトリを作成
@@ -454,8 +494,32 @@ async def _download_jar_for_server(server: MinecraftServer) -> bool:
                         dl_url = "https://minecraft.azureedge.net/bin-linux/bedrock-server-latest.zip"
 
                 logger.info(f"Downloading Bedrock server ZIP (v{bedrock_version}) → {server_dir}")
-                resp = await client.get(dl_url)
-                resp.raise_for_status()
+                task = TaskManager.create(
+                    label=f"Bedrock {bedrock_version or 'latest'}",
+                    task_type="download",
+                    server_id=server.id,
+                    detail=dl_url,
+                )
+                TaskManager.update(task.id, 5, dl_url)
+                async with client.stream("GET", dl_url) as r:
+                    r.raise_for_status()
+                    total = int(r.headers.get("content-length", 0))
+                    downloaded = 0
+                    chunks_list = []
+                    async for chunk in r.aiter_bytes(65536):
+                        chunks_list.append(chunk)
+                        downloaded += len(chunk)
+                        if total > 0:
+                            pct = max(5, int(downloaded * 95 / total))
+                            TaskManager.update(task.id, pct, dl_url)
+                resp_content = b"".join(chunks_list)
+                TaskManager.update(task.id, 96, dl_url)
+                # resp.content の代わりに resp_content を使う
+                class _FakeResp:
+                    content = resp_content
+                    headers = r.headers
+                    url = r.url
+                resp = _FakeResp()
 
                 # バージョンを final URL / Content-Disposition から再取得
                 if not bedrock_version:
@@ -465,8 +529,10 @@ async def _download_jar_for_server(server: MinecraftServer) -> bool:
                             bedrock_version = m.group(1)
                             break
 
+                TaskManager.update(task.id, 97, dl_url)
                 with zipfile.ZipFile(io.BytesIO(resp.content)) as zf:
                     zf.extractall(server_dir)
+                TaskManager.update(task.id, 99, dl_url)
 
                 if not is_win:
                     exe_path = os.path.join(server_dir, "bedrock_server")
@@ -480,6 +546,8 @@ async def _download_jar_for_server(server: MinecraftServer) -> bool:
                         vf.write(bedrock_version)
 
                 logger.info(f"Bedrock server ready at {server_dir} (v{bedrock_version})")
+                if 'task' in dir():
+                    TaskManager.done(task.id)
                 return True
 
             else:
@@ -490,6 +558,10 @@ async def _download_jar_for_server(server: MinecraftServer) -> bool:
 
     except Exception as e:
         logger.error(f"Download failed for server {server.id}: {e}")
+        # 実行中のタスクをエラー状態にする
+        for t in TaskManager.list_all():
+            if t.server_id == server.id and t.status == "running":
+                TaskManager.error(t.id, str(e)[:200])
         return False
 
 

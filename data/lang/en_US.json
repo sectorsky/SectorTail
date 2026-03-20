@@ -486,7 +486,12 @@
     "title": "Background Tasks",
     "button": "Tasks",
     "running_count": "{count} Running",
-    "empty": "No tasks running"
+    "empty": "No tasks running",
+    "status_done": "Done",
+    "status_error": "An error occurred",
+    "download_url": "URL:",
+    "downloading": "Downloading...",
+    "extracting": "Extracting..."
   },
   "server_detail": {
     "title": "Server Detail",

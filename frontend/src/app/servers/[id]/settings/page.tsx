@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useParams } from 'next/navigation'
 import AppLayout from '@/components/layout/AppLayout'
+import LoadingSpinner from '@/components/LoadingSpinner'
 import BackButton from '@/components/BackButton'
 import { serverApi } from '@/lib/api'
 import { MinecraftServer } from '@/types'
