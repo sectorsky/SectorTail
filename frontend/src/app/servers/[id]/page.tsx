@@ -4,6 +4,7 @@ import { useParams } from 'next/navigation'
 import Link from 'next/link'
 import { motion } from 'framer-motion'
 import AppLayout from '@/components/layout/AppLayout'
+import LoadingSpinner from '@/components/LoadingSpinner'
 import { serverApi, backupApi, metricsApi } from '@/lib/api'
 import { MinecraftServer } from '@/types'
 import { Terminal, FolderOpen, Archive, Settings, Users, Play, Square, RotateCcw, CheckSquare, Download, RefreshCw } from 'lucide-react'
@@ -119,7 +120,7 @@ export default function ServerDetailPage() {
   if (loadingServer) {
     return (
       <AppLayout title={t('server_detail.title')}>
-        <div className="flex items-center justify-center py-20 text-gray-400">{t('server_detail.loading')}</div>
+        <LoadingSpinner className="py-20" />
       </AppLayout>
     )
   }

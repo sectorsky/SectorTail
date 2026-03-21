@@ -1,7 +1,16 @@
 'use client'
+/**
+ * TaskOverlay.tsx — 機能強化版
+ *
+ * [機能改善] ダウンロード進捗の可視化:
+ *   - type="download" のタスクで detail が URL の場合、URLを省略表示する
+ *   - プログレスバーに数値%を重ねて表示
+ *   - detail が "done"/"error" のときは i18n キーに変換して表示
+ *   - 実行中タスクが存在する場合はボタンを自動展開（open=true）
+ */
 import { useEffect, useState, useCallback } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Activity, X, CheckCircle2, Loader2, AlertCircle, ChevronDown, ChevronUp } from 'lucide-react'
+import { Activity, X, CheckCircle2, Loader2, AlertCircle, ChevronDown, ChevronUp, Link } from 'lucide-react'
 import api from '@/lib/api'
 import { useI18n } from '@/contexts/I18nContext'
 
@@ -12,6 +21,7 @@ interface BgTask {
   progress: number
   status: 'running' | 'done' | 'error'
   detail?: string
+  server_id?: string
   created_at: string
 }
 
@@ -21,7 +31,7 @@ function ProgressBar({ progress, status }: { progress: number; status: BgTask['s
     status === 'error' ? 'from-red-300 to-red-400' :
     'from-pastel-blue to-pastel-pink'
   return (
-    <div className="w-full h-1.5 bg-gray-100 dark:bg-dream-bg rounded-full overflow-hidden">
+    <div className="relative w-full h-2 bg-gray-100 dark:bg-dream-bg rounded-full overflow-hidden">
       <motion.div
         initial={{ width: 0 }}
         animate={{ width: `${progress}%` }}
@@ -30,6 +40,23 @@ function ProgressBar({ progress, status }: { progress: number; status: BgTask['s
       />
     </div>
   )
+}
+
+/** URL かどうかを判定 */
+function isUrl(s: string): boolean {
+  return s.startsWith('http://') || s.startsWith('https://')
+}
+
+/** URL を省略表示 (ドメイン + 末尾ファイル名) */
+function shortenUrl(url: string): string {
+  try {
+    const u = new URL(url)
+    const parts = u.pathname.split('/').filter(Boolean)
+    const filename = parts[parts.length - 1] || ''
+    return `${u.hostname}/…/${filename}`
+  } catch {
+    return url.length > 60 ? url.slice(0, 57) + '…' : url
+  }
 }
 
 export default function TaskOverlay() {
@@ -41,7 +68,10 @@ export default function TaskOverlay() {
   const poll = useCallback(async () => {
     try {
       const res = await api.get('/tasks/')
-      setTasks(res.data.tasks ?? [])
+      const newTasks: BgTask[] = res.data.tasks ?? []
+      setTasks(newTasks)
+      // [UX改善] 実行中タスクが出現しても自動展開しない（ユーザーの作業を阻害するため）
+      // 代わりにサイドバーのバッジで件数を通知する
     } catch {}
   }, [])
 
@@ -52,6 +82,17 @@ export default function TaskOverlay() {
   }, [poll])
 
   const running = tasks.filter(t => t.status === 'running').length
+
+  /** detail テキストの表示用変換 */
+  const formatDetail = (task: BgTask): string | null => {
+    if (!task.detail) return null
+    // "done" / "error" は i18n キーに変換
+    if (task.detail === 'done')  return t('tasks.status_done')
+    if (task.detail === 'error') return t('tasks.status_error')
+    // URL はそのまま shortenUrl で表示（別途 URL 行で表示するためここでは null）
+    if (isUrl(task.detail)) return null
+    return task.detail
+  }
 
   return (
     <>
@@ -102,7 +143,7 @@ export default function TaskOverlay() {
                   <h3 className="font-black text-gray-800 dark:text-white">{t('tasks.title')}</h3>
                   {running > 0 && (
                     <span className="px-2 py-0.5 bg-blue-100 text-blue-600 rounded-full text-xs font-black">
-                      {t('tasks.running_count', { count: running })}
+                      {t('tasks.running_count').replace('{count}', String(running))}
                     </span>
                   )}
                 </div>
@@ -131,35 +172,64 @@ export default function TaskOverlay() {
                     exit={{ height: 0 }}
                     className="overflow-hidden"
                   >
-                    <div className="max-h-72 overflow-y-auto px-4 py-3 space-y-3">
+                    <div className="max-h-80 overflow-y-auto px-4 py-3 space-y-3">
                       {tasks.length === 0 ? (
                         <div className="text-center py-8 text-gray-400">
                           <CheckCircle2 size={28} className="mx-auto mb-2 opacity-30" />
                           <p className="text-sm font-semibold">{t('tasks.empty')}</p>
                         </div>
-                      ) : tasks.map(task => (
-                        <motion.div
-                          key={task.id}
-                          layout
-                          initial={{ opacity: 0, y: 6 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          className="bg-pastel-blue/10 dark:bg-dream-bg rounded-2xl p-3 space-y-1.5"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-1.5 min-w-0">
-                              {task.status === 'running' && <Loader2 size={13} className="animate-spin text-blue-400 flex-shrink-0" />}
-                              {task.status === 'done'    && <CheckCircle2 size={13} className="text-green-400 flex-shrink-0" />}
-                              {task.status === 'error'   && <AlertCircle  size={13} className="text-red-400 flex-shrink-0" />}
-                              <span className="font-bold text-sm text-gray-700 dark:text-white truncate">{task.label}</span>
+                      ) : tasks.map(task => {
+                        const detailText = formatDetail(task)
+                        const urlDetail  = task.detail && isUrl(task.detail) ? task.detail : null
+
+                        return (
+                          <motion.div
+                            key={task.id}
+                            layout
+                            initial={{ opacity: 0, y: 6 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            className="bg-pastel-blue/10 dark:bg-dream-bg rounded-2xl p-3 space-y-2"
+                          >
+                            {/* タスク名 + ステータスアイコン + % */}
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                {task.status === 'running' && <Loader2 size={13} className="animate-spin text-blue-400 flex-shrink-0" />}
+                                {task.status === 'done'    && <CheckCircle2 size={13} className="text-green-400 flex-shrink-0" />}
+                                {task.status === 'error'   && <AlertCircle  size={13} className="text-red-400 flex-shrink-0" />}
+                                <span className="font-bold text-sm text-gray-700 dark:text-white truncate">{task.label}</span>
+                              </div>
+                              <span className="text-xs font-black text-gray-500 flex-shrink-0">{task.progress}%</span>
                             </div>
-                            <span className="text-xs font-black text-gray-500 flex-shrink-0">{task.progress}%</span>
-                          </div>
-                          <ProgressBar progress={task.progress} status={task.status} />
-                          {task.detail && (
-                            <p className="text-xs text-gray-400 truncate">{task.detail}</p>
-                          )}
-                        </motion.div>
-                      ))}
+
+                            {/* プログレスバー */}
+                            <ProgressBar progress={task.progress} status={task.status} />
+
+                            {/* ダウンロード URL 表示（type=download かつ detail が URL の場合） */}
+                            {urlDetail && (
+                              <div className="flex items-start gap-1.5 mt-0.5">
+                                <Link size={10} className="text-gray-400 flex-shrink-0 mt-0.5" />
+                                <p
+                                  className="text-xs text-blue-400 font-mono truncate"
+                                  title={urlDetail}
+                                >
+                                  {shortenUrl(urlDetail)}
+                                </p>
+                              </div>
+                            )}
+
+                            {/* その他の詳細テキスト */}
+                            {detailText && (
+                              <p className={`text-xs truncate ${
+                                task.status === 'error' ? 'text-red-400' :
+                                task.status === 'done'  ? 'text-green-500' :
+                                'text-gray-400'
+                              }`}>
+                                {detailText}
+                              </p>
+                            )}
+                          </motion.div>
+                        )
+                      })}
                     </div>
                   </motion.div>
                 )}

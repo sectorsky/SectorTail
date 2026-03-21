@@ -10,6 +10,7 @@
  */
 import { useEffect, useState, useCallback, useMemo } from 'react'
 import AppLayout from '@/components/layout/AppLayout'
+import LoadingSpinner from '@/components/LoadingSpinner'
 import {
   Globe, Save, Clock, Bell, Link,
   Check, Search, X, RefreshCw, ChevronDown,
@@ -429,7 +430,7 @@ export default function AdminSettingsPage() {
   return (
     <AppLayout title={t('settings.title')}>
       {loading ? (
-        <div className="text-center py-20 text-gray-400">{t('common.loading')}</div>
+        <LoadingSpinner className="py-20" />
       ) : (
         <div className="max-w-2xl space-y-6">
 

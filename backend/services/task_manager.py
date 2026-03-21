@@ -56,7 +56,7 @@ class TaskManager:
                 task.detail = detail
 
     @classmethod
-    def done(cls, task_id: str, detail: str = "完了") -> None:
+    def done(cls, task_id: str, detail: str = "done") -> None:
         task = cls._tasks.get(task_id)
         if task:
             task.progress = 100
@@ -65,7 +65,7 @@ class TaskManager:
         cls._gc()
 
     @classmethod
-    def error(cls, task_id: str, detail: str = "エラーが発生しました") -> None:
+    def error(cls, task_id: str, detail: str = "error") -> None:
         task = cls._tasks.get(task_id)
         if task:
             task.status = "error"

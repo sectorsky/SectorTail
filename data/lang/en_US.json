@@ -143,7 +143,18 @@
     "fabric_installer_hint": "Select a MC version to see installer options",
     "bedrock_binary_loading": "Binary Loading...",
     "bedrock_binary_ready": "Binary Ready",
-    "bedrock_binary_hint": "Bedrock uses a dedicated binary instead of a JAR file"
+    "bedrock_binary_hint": "Bedrock uses a dedicated binary instead of a JAR file",
+    "bedrock_dl_url_label": "Download URL:",
+    "bedrock_dl_url_fallback": "Resolving URL...",
+    "bedrock_fetch_failed": "Failed to fetch Bedrock binary",
+    "bedrock_fetch_retry": "Please check the URL manually",
+    "bedrock_use_manual": "Enter URL manually",
+    "bedrock_hide_manual": "Back to auto",
+    "bedrock_manual_title": "Manual Download URL",
+    "bedrock_manual_hint": "If auto-detection fails, get the URL from the official site and enter it here",
+    "bedrock_manual_placeholder": "https://www.minecraft.net/bedrockdedicatedserver/bin-win/bedrock-server-x.x.x.zip",
+    "bedrock_manual_example": "e.g. https://www.minecraft.net/bedrockdedicatedserver/bin-win/bedrock-server-1.21.31.1.zip",
+    "bedrock_manual_ready": "URL is set — will download from this URL when creating"
   },
   "console": {
     "title": "Server Console",
@@ -356,7 +367,8 @@
     "disable_title": "Disable",
     "disabled_badge": "Disabled",
     "last_run_label": "Last run: {date}",
-    "target_label": "Target: {server}"
+    "target_label": "Target: {server}",
+    "create_error": "Failed to create task"
   },
   "players": {
     "title": "Player Management",
@@ -484,7 +496,14 @@
     "title": "Background Tasks",
     "button": "Tasks",
     "running_count": "{count} Running",
-    "empty": "No tasks running"
+    "empty": "No tasks running",
+    "status_done": "Done",
+    "status_error": "An error occurred",
+    "download_url": "URL:",
+    "downloading": "Downloading...",
+    "extracting": "Extracting...",
+    "bedrock_downloading": "Bedrock binary downloading...",
+    "bedrock_extracting": "Bedrock binary extracting..."
   },
   "server_detail": {
     "title": "Server Detail",
@@ -543,7 +562,8 @@
     "restart_success": "Server restarted",
     "action_error": "An error occurred",
     "processing": "Processing...",
-    "eula_description": "To start a Minecraft server, you must agree to the Minecraft EULA. Agreeing will automatically generate eula.txt."
+    "eula_description": "To start a Minecraft server, you must agree to the Minecraft EULA. Agreeing will automatically generate eula.txt.",
+    "bedrock_dl_attempting": "Attempting download..."
   },
   "server_settings": {
     "title": "Server Settings",

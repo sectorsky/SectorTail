@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useState, useCallback } from 'react'
 import AppLayout from '@/components/layout/AppLayout'
+import LoadingSpinner from '@/components/LoadingSpinner'
 import { schedulerApi, serverApi } from '@/lib/api'
 import { ScheduledTask, MinecraftServer } from '@/types'
 import { Plus, Trash2, ToggleLeft, ToggleRight, Clock } from 'lucide-react'
@@ -132,7 +133,7 @@ export default function SchedulerPage() {
         </div>
 
         {loading ? (
-          <div className="text-center py-20 text-gray-400">{t('common.loading')}</div>
+          <LoadingSpinner className="py-20" />
         ) : tasks.length === 0 ? (
           <div className="card-puffy p-10 text-center text-gray-400">
             <Clock size={48} className="mx-auto mb-3 opacity-30" />

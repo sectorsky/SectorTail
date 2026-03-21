@@ -146,7 +146,12 @@ export default function ServerCard({ server, onRefresh, onDelete }: Props) {
               <p className="mt-1 text-xs text-orange-500 font-semibold">⚠️ EULA{t('server_detail.eula_status_no')}</p>
             )}
             {!server.jar_ready && server.status === 'stopped' && server.status !== 'lost' && (
-              <p className="mt-1 text-xs text-yellow-600 font-semibold">⏳ JAR {t('common.loading')}</p>
+              <p className="mt-1 text-xs text-yellow-600 font-semibold">
+                {server.server_type === 'bedrock'
+                  ? `⏳ ${t('servers.bedrock_binary_loading')}`
+                  : `⏳ JAR ${t('common.loading')}`
+                }
+              </p>
             )}
           </div>
         </div>

@@ -1,4 +1,29 @@
-"""Security utilities: JWT, password hashing, RBAC"""
+"""Security utilities: JWT, password hashing, RBAC
+
+[Fix①] bcrypt / passlib 互換性パッチ:
+  passlib 1.7.4 は bcrypt の内部属性 bcrypt.__about__.__version__ を参照するが、
+  bcrypt 4.x 系ではこの属性が削除されたため AttributeError が発生する。
+  起動時に warnings として表示されるが機能自体は動作する。
+  根本修正は requirements.txt で bcrypt==4.0.1 に固定することだが、
+  既存環境への対応として __about__ を持たない場合にダミー属性を注入するパッチを追加。
+"""
+import types
+import warnings
+
+# ── bcrypt.__about__ 互換性パッチ ──────────────────────────────────────
+# passlib 1.7.4 が参照する bcrypt.__about__.__version__ を安全に注入する。
+# これにより "AttributeError: module 'bcrypt' has no attribute '__about__'"
+# の WARNING/ERROR が起動ログに出力されなくなる。
+try:
+    import bcrypt as _bcrypt
+    if not hasattr(_bcrypt, '__about__'):
+        _about = types.ModuleType('bcrypt.__about__')
+        _about.__version__ = getattr(_bcrypt, '__version__', '4.0.1')
+        _bcrypt.__about__ = _about  # type: ignore[attr-defined]
+except ImportError:
+    pass
+# ──────────────────────────────────────────────────────────────────────
+
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 from jose import JWTError, jwt
@@ -32,12 +57,10 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -
 async def get_current_user(
     token: str = Depends(oauth2_scheme),
 ):
-    # 循環参照回避のため、関数内でインポート
     from database import get_db
     from models import User
     from sqlalchemy import select
 
-    # get_db() はジェネレータ（async generator）なので、直接利用
     async for db in get_db():
         credentials_exception = HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

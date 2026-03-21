@@ -100,6 +100,10 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
   const [fabricInstallerVer, setFabricInstallerVer] = useState('')
   const [fabricLoading, setFabricLoading] = useState(false)
 
+  // Bedrock — manual URL fallback
+  const [bedrockManualUrl, setBedrockManualUrl] = useState('')
+  const [showBedrockManual, setShowBedrockManual] = useState(false)
+
   const isBedrock = form.server_type === 'bedrock'
   const isForge   = form.server_type === 'forge'
   const isPaper   = form.server_type === 'paper'
@@ -191,6 +195,9 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
         payload.fabric_installer_version = fabricInstallerVer
         payload.jar_file = 'fabric-server.jar'
       }
+      if (isBedrock && bedrockManualUrl.trim()) {
+        payload.bedrock_manual_url = bedrockManualUrl.trim()
+      }
       await serverApi.create(payload)
       toast.success(t('servers.create_success'))
       onCreated(); onClose()
@@ -234,7 +241,7 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
                 {isBedrock && <span className="text-blue-400 ml-1">{t('servers.bedrock_auto')}</span>}
               </label>
               {isBedrock ? (
-                <div className="px-3 py-2.5 rounded-xl border-2 border-pastel-blue/20 bg-pastel-blue/10 text-gray-400 text-sm">{t('servers.bedrock_auto_download')}</div>
+                <div className="px-3 py-2.5 rounded-xl border-2 border-pastel-blue/20 bg-pastel-blue/10 text-gray-400 text-sm flex items-center justify-between gap-2"><span>{t('servers.bedrock_auto_download')}</span><button type="button" onClick={() => setShowBedrockManual(v => !v)} className="text-xs font-bold text-pastel-pink hover:text-pink-600 underline underline-offset-2 flex-shrink-0">{showBedrockManual ? t('servers.bedrock_hide_manual') : t('servers.bedrock_use_manual')}</button></div>
               ) : mcVersions.length > 0 ? (
                 <select value={form.mc_version} onChange={e => setForm({ ...form, mc_version: e.target.value })} className={INPUT_CLS}>
                   {mcVersions.map(v => <option key={v} value={v}>{v}</option>)}
@@ -244,6 +251,34 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
               )}
             </div>
           </div>
+
+          {/* Bedrock 手動 URL 入力フォールバック */}
+          {isBedrock && showBedrockManual && (
+            <div className="space-y-2 p-4 rounded-2xl border-2 border-pastel-pink/30 bg-pastel-pink/5">
+              <div className="flex items-center gap-2 mb-1">
+                <span className="text-xs font-black text-pastel-pink uppercase tracking-wide">
+                  {t('servers.bedrock_manual_title')}
+                </span>
+              </div>
+              <p className="text-xs text-gray-400">{t('servers.bedrock_manual_hint')}</p>
+              <input
+                type="url"
+                value={bedrockManualUrl}
+                onChange={e => setBedrockManualUrl(e.target.value)}
+                placeholder={t('servers.bedrock_manual_placeholder')}
+                className={INPUT_CLS + ' font-mono text-xs'}
+              />
+              <p className="text-xs text-gray-400 opacity-70">
+                {t('servers.bedrock_manual_example')}
+              </p>
+              {bedrockManualUrl.trim() && (
+                <div className="flex items-center gap-1.5 text-xs text-green-600 dark:text-green-400 font-semibold">
+                  <span className="w-1.5 h-1.5 rounded-full bg-green-500" />
+                  {t('servers.bedrock_manual_ready')}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Forge バージョン */}
           {isForge && (

@@ -103,6 +103,8 @@ class ServerCreate(BaseModel):
     # Fabric: loader / installer バージョンを直接指定
     fabric_loader_version: Optional[str] = None
     fabric_installer_version: Optional[str] = None
+    # Bedrock 専用: 自動取得失敗時のフォールバック DL URL
+    bedrock_manual_url: Optional[str] = None
 
 class ServerUpdate(BaseModel):
     display_name: Optional[str] = None

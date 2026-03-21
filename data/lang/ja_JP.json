@@ -143,7 +143,18 @@
     "fabric_installer_hint": "MCバージョンを選択するとInstaller一覧が表示されます",
     "bedrock_binary_loading": "バイナリ準備中...",
     "bedrock_binary_ready": "バイナリ準備完了",
-    "bedrock_binary_hint": "Bedrock版はJARではなく専用バイナリを使用します"
+    "bedrock_binary_hint": "Bedrock版はJARではなく専用バイナリを使用します",
+    "bedrock_dl_url_label": "ダウンロードURL:",
+    "bedrock_dl_url_fallback": "URLを解決中...",
+    "bedrock_fetch_failed": "Bedrockバイナリの取得に失敗しました",
+    "bedrock_fetch_retry": "手動でURLを確認してください",
+    "bedrock_use_manual": "手動でURLを入力",
+    "bedrock_hide_manual": "自動取得に戻す",
+    "bedrock_manual_title": "手動ダウンロードURL",
+    "bedrock_manual_hint": "自動取得に失敗した場合、公式サイトからURLを取得して入力してください",
+    "bedrock_manual_placeholder": "https://www.minecraft.net/bedrockdedicatedserver/bin-win/bedrock-server-x.x.x.zip",
+    "bedrock_manual_example": "例: https://www.minecraft.net/bedrockdedicatedserver/bin-win/bedrock-server-1.21.31.1.zip",
+    "bedrock_manual_ready": "URL が設定されました — 作成時にこのURLからダウンロードします"
   },
   "console": {
     "title": "サーバーコンソール",
@@ -356,7 +367,8 @@
     "disable_title": "無効化",
     "disabled_badge": "無効",
     "last_run_label": "最終実行: {date}",
-    "target_label": "対象: {server}"
+    "target_label": "対象: {server}",
+    "create_error": "タスクの作成に失敗しました"
   },
   "players": {
     "title": "プレイヤー管理",
@@ -485,7 +497,14 @@
     "title": "バックグラウンドタスク",
     "button": "タスク",
     "running_count": "{count} 実行中",
-    "empty": "実行中のタスクはありません"
+    "empty": "実行中のタスクはありません",
+    "status_done": "完了",
+    "status_error": "エラーが発生しました",
+    "download_url": "URL:",
+    "downloading": "ダウンロード中...",
+    "extracting": "展開中...",
+    "bedrock_downloading": "Bedrockバイナリ ダウンロード中...",
+    "bedrock_extracting": "Bedrockバイナリ 展開中..."
   },
   "server_detail": {
     "title": "サーバー詳細",
@@ -544,7 +563,8 @@
     "restart_success": "再起動しました",
     "action_error": "エラーが発生しました",
     "processing": "処理中...",
-    "eula_description": "Minecraftサーバーを起動するには Minecraft EULA に同意する必要があります。同意すると eula.txt が自動生成されます。"
+    "eula_description": "Minecraftサーバーを起動するには Minecraft EULA に同意する必要があります。同意すると eula.txt が自動生成されます。",
+    "bedrock_dl_attempting": "ダウンロード試行中..."
   },
   "server_settings": {
     "title": "サーバー設定",

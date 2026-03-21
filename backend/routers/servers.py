@@ -26,8 +26,9 @@ from models import MinecraftServer, AuditLog
 from schemas import ServerCreate, ServerUpdate, ServerOut
 from core.security import get_current_user, require_admin
 from core.config import settings
-from services.minecraft import MinecraftProcess, BedrockProcess, MinecraftManager
+from services.minecraft import MinecraftProcess, BedrockProcess, MinecraftManager, FabricProcess
 from services.java_manager import ensure_java, get_required_java
+from services.task_manager import TaskManager
 import psutil
 import logging
 
@@ -245,7 +246,17 @@ async def _download_jar_for_server(server: MinecraftServer) -> bool:
     os.makedirs(server_dir, exist_ok=True)
 
     try:
-        async with httpx.AsyncClient(timeout=300, follow_redirects=True) as client:
+        async with httpx.AsyncClient(
+        timeout=300,
+        follow_redirects=True,
+        headers={
+            "User-Agent": (
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                "AppleWebKit/537.36 (KHTML, like Gecko) "
+                "Chrome/122.0.0.0 Safari/537.36"
+            ),
+        },
+    ) as client:
 
             # ── Paper ──────────────────────────────────────────────
             if server_type == "paper":
@@ -267,11 +278,24 @@ async def _download_jar_for_server(server: MinecraftServer) -> bool:
                 )
                 jar_path = os.path.join(server_dir, server.jar_file)
                 logger.info(f"Downloading Paper JAR (build {build_num}) → {jar_path}")
+                task = TaskManager.create(
+                    label=f"Paper {mc_version} build-{build_num}",
+                    task_type="download",
+                    server_id=server.id,
+                    detail=dl_url,
+                )
                 async with client.stream("GET", dl_url) as r:
                     r.raise_for_status()
+                    total = int(r.headers.get("content-length", 0))
+                    downloaded = 0
                     with open(jar_path, "wb") as f:
                         async for chunk in r.aiter_bytes(65536):
                             f.write(chunk)
+                            downloaded += len(chunk)
+                            if total > 0:
+                                pct = int(downloaded * 100 / total)
+                                TaskManager.update(task.id, pct, dl_url)
+                TaskManager.done(task.id)
 
             # ── Vanilla ────────────────────────────────────────────
             elif server_type == "vanilla":
@@ -291,11 +315,24 @@ async def _download_jar_for_server(server: MinecraftServer) -> bool:
                 dl_url   = ver_resp.json()["downloads"]["server"]["url"]
                 jar_path = os.path.join(server_dir, server.jar_file)
                 logger.info(f"Downloading Vanilla JAR → {jar_path}")
+                task = TaskManager.create(
+                    label=f"Vanilla {mc_version}",
+                    task_type="download",
+                    server_id=server.id,
+                    detail=dl_url,
+                )
                 async with client.stream("GET", dl_url) as r:
                     r.raise_for_status()
+                    total = int(r.headers.get("content-length", 0))
+                    downloaded = 0
                     with open(jar_path, "wb") as f:
                         async for chunk in r.aiter_bytes(65536):
                             f.write(chunk)
+                            downloaded += len(chunk)
+                            if total > 0:
+                                pct = int(downloaded * 100 / total)
+                                TaskManager.update(task.id, pct, dl_url)
+                TaskManager.done(task.id)
 
             # ── Forge ──────────────────────────────────────────────
             elif server_type == "forge":
@@ -414,12 +451,25 @@ async def _download_jar_for_server(server: MinecraftServer) -> bool:
                     f"/{mc_version}/{fabric_loader_ver}/{fabric_installer_ver}/server/jar"
                 )
                 logger.info(f"Downloading Fabric server jar from: {fabric_jar_url}")
-                resp = await client.get(fabric_jar_url, timeout=120)
-                resp.raise_for_status()
-
-                target_jar = os.path.join(server_dir, server.jar_file or "fabric-server.jar")
-                with open(target_jar, "wb") as fh:
-                    fh.write(resp.content)
+                task_fab = TaskManager.create(
+                    label=f"Fabric {mc_version} loader-{fabric_loader_ver}",
+                    task_type="download",
+                    server_id=server.id,
+                    detail=fabric_jar_url,
+                )
+                async with client.stream("GET", fabric_jar_url, timeout=120) as r_fab:
+                    r_fab.raise_for_status()
+                    total_fab = int(r_fab.headers.get("content-length", 0))
+                    downloaded_fab = 0
+                    target_jar = os.path.join(server_dir, server.jar_file or "fabric-server.jar")
+                    with open(target_jar, "wb") as fh:
+                        async for chunk in r_fab.aiter_bytes(65536):
+                            fh.write(chunk)
+                            downloaded_fab += len(chunk)
+                            if total_fab > 0:
+                                pct = int(downloaded_fab * 100 / total_fab)
+                                TaskManager.update(task_fab.id, pct, fabric_jar_url)
+                TaskManager.done(task_fab.id)
                 logger.info(f"Fabric server jar saved → {target_jar}")
 
                 # mods / config ディレクトリを作成
@@ -439,23 +489,61 @@ async def _download_jar_for_server(server: MinecraftServer) -> bool:
             elif server_type == "bedrock":
                 is_win = platform.system().lower() == "windows"
 
-                # 最新バージョンを公式ページから特定
-                bedrock_version = await _fetch_bedrock_latest_version(client)
-                if bedrock_version:
+                # ── 手動 URL が指定されている場合はスクレイピングをスキップ ──
+                # jvm_args に "bedrock_manual_url=<URL>" として保存している慣習を利用
+                _manual_url = None
+                for _part in (server.jvm_args or "").split():
+                    if _part.startswith("bedrock_manual_url="):
+                        _manual_url = _part.split("=", 1)[1]
+                        break
+
+                if _manual_url:
+                    dl_url = _manual_url
+                    # URL からバージョンを抽出（取得できない場合は "manual"）
+                    _m = re.search(r"bedrock-server-([\d.]+)\.zip", dl_url)
+                    bedrock_version = _m.group(1) if _m else "manual"
+                    logger.info(f"Bedrock: using manual URL: {dl_url}")
+                else:
+                    # 自動取得を試みる
+                    bedrock_version = await _fetch_bedrock_latest_version(client)
+                    if not bedrock_version:
+                        raise ValueError(
+                            "Could not determine latest Bedrock version automatically. "
+                            "Tried minecraft.wiki (403 Cloudflare block) and minecraft.net. "
+                            "Please retry or enter the download URL manually in the server creation form."
+                        )
                     if is_win:
                         dl_url = f"https://www.minecraft.net/bedrockdedicatedserver/bin-win/bedrock-server-{bedrock_version}.zip"
                     else:
                         dl_url = f"https://www.minecraft.net/bedrockdedicatedserver/bin-linux/bedrock-server-{bedrock_version}.zip"
-                else:
-                    # フォールバック: azureedge CDN の latest redirect
-                    if is_win:
-                        dl_url = "https://minecraft.azureedge.net/bin-win/bedrock-server-latest.zip"
-                    else:
-                        dl_url = "https://minecraft.azureedge.net/bin-linux/bedrock-server-latest.zip"
 
                 logger.info(f"Downloading Bedrock server ZIP (v{bedrock_version}) → {server_dir}")
-                resp = await client.get(dl_url)
-                resp.raise_for_status()
+                task = TaskManager.create(
+                    label=f"Bedrock {bedrock_version or 'latest'}",
+                    task_type="download",
+                    server_id=server.id,
+                    detail=dl_url,
+                )
+                TaskManager.update(task.id, 5, dl_url)
+                async with client.stream("GET", dl_url) as r:
+                    r.raise_for_status()
+                    total = int(r.headers.get("content-length", 0))
+                    downloaded = 0
+                    chunks_list = []
+                    async for chunk in r.aiter_bytes(65536):
+                        chunks_list.append(chunk)
+                        downloaded += len(chunk)
+                        if total > 0:
+                            pct = max(5, int(downloaded * 95 / total))
+                            TaskManager.update(task.id, pct, dl_url)
+                resp_content = b"".join(chunks_list)
+                TaskManager.update(task.id, 96, dl_url)
+                # resp.content の代わりに resp_content を使う
+                class _FakeResp:
+                    content = resp_content
+                    headers = r.headers
+                    url = r.url
+                resp = _FakeResp()
 
                 # バージョンを final URL / Content-Disposition から再取得
                 if not bedrock_version:
@@ -465,8 +553,10 @@ async def _download_jar_for_server(server: MinecraftServer) -> bool:
                             bedrock_version = m.group(1)
                             break
 
+                TaskManager.update(task.id, 97, dl_url)
                 with zipfile.ZipFile(io.BytesIO(resp.content)) as zf:
                     zf.extractall(server_dir)
+                TaskManager.update(task.id, 99, dl_url)
 
                 if not is_win:
                     exe_path = os.path.join(server_dir, "bedrock_server")
@@ -480,6 +570,8 @@ async def _download_jar_for_server(server: MinecraftServer) -> bool:
                         vf.write(bedrock_version)
 
                 logger.info(f"Bedrock server ready at {server_dir} (v{bedrock_version})")
+                if 'task' in dir():
+                    TaskManager.done(task.id)
                 return True
 
             else:
@@ -490,58 +582,181 @@ async def _download_jar_for_server(server: MinecraftServer) -> bool:
 
     except Exception as e:
         logger.error(f"Download failed for server {server.id}: {e}")
+        # 実行中のタスクをエラー状態にする
+        for t in TaskManager.list_all():
+            if t.server_id == server.id and t.status == "running":
+                TaskManager.error(t.id, str(e)[:200])
         return False
 
 
-async def _fetch_bedrock_latest_version(client: httpx.AsyncClient) -> Optional[str]:
-    """Minecraft 公式ページから最新 Bedrock バージョン文字列を取得する"""
+async def _fetch_bedrock_latest_version(
+    client: httpx.AsyncClient,
+) -> Optional[str]:
+    """
+    minecraft.wiki から最新 Bedrock Dedicated Server の ZIP URL を取得する。
+
+    [Cloudflare 403 対策]
+    minecraft.wiki は Cloudflare の Bot 管理下にある。
+    TLS fingerprint / JA3 ハッシュを回避するため HTTP/2 + 完全ブラウザヘッダーを使用する。
+    ※ httpx は http2=True かつ h2 パッケージがインストール済みの場合に HTTP/2 を使用する。
+
+    [抽出ロジック]
+    1. wiki HTML から https://[^"]+/bin-win/[^"]+.zip / bin-linux を全量抽出
+    2. バージョン番号 (x.x.x.x) でタプル降順ソートして最新 URL を選択
+    3. URL からバージョン文字列を返す
+
+    [フォールバック]
+    minecraft.net 公式ページ → HTML 内のリンクを同様のパターンで抽出
+    """
+    import platform as _platform
+
+    is_win = _platform.system().lower() == "windows"
+    cdn_key = "bin-win" if is_win else "bin-linux"
+
+    # ──────────────────────────────────────────────────────────────────────
+    # 完全ブラウザ模倣ヘッダー
+    # Chrome 124 / Windows 11 の実際のリクエストヘッダーをベースに構成。
+    # Cloudflare は sec-ch-ua / sec-fetch-* が存在しないリクエストを bot と判定する。
+    # ──────────────────────────────────────────────────────────────────────
+    FULL_BROWSER_HEADERS = {
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) "
+            "Chrome/124.0.0.0 Safari/537.36"
+        ),
+        "Accept": (
+            "text/html,application/xhtml+xml,application/xml;"
+            "q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,"
+            "application/signed-exchange;v=b3;q=0.7"
+        ),
+        "Accept-Language": "ja,en-US;q=0.9,en;q=0.8",
+        "Accept-Encoding": "gzip, deflate, br",
+        "Connection": "keep-alive",
+        "Upgrade-Insecure-Requests": "1",
+        "Sec-Fetch-Dest": "document",
+        "Sec-Fetch-Mode": "navigate",
+        "Sec-Fetch-Site": "none",
+        "Sec-Fetch-User": "?1",
+        "sec-ch-ua": '"Chromium";v="124", "Google Chrome";v="124", "Not-A.Brand";v="99"',
+        "sec-ch-ua-mobile": "?0",
+        "sec-ch-ua-platform": '"Windows"',
+        "Cache-Control": "max-age=0",
+    }
+
+    # Referer を付ける場合のヘッダー（minecraft.wiki の内部リンク経由に見せる）
+    WIKI_REFERER_HEADERS = {
+        **FULL_BROWSER_HEADERS,
+        "Referer": "https://minecraft.wiki/",
+        "Sec-Fetch-Site": "same-origin",
+    }
+
+    def _ver_key(url: str):
+        m = re.search(r"bedrock-server-([\d.]+)\.zip", url)
+        if not m:
+            return (0, 0, 0, 0)
+        try:
+            return tuple(int(x) for x in m.group(1).split("."))
+        except Exception:
+            return (0, 0, 0, 0)
+
+    def _extract_best_url_from_html(html: str) -> Optional[str]:
+        """HTML から OS に合致する最新版 Bedrock ZIP URL を抽出する"""
+        pattern = rf'https://[^"]+/{cdn_key}/[^"]+\.zip'
+        urls = re.findall(pattern, html)
+        if not urls:
+            return None
+        best_url = sorted(urls, key=_ver_key, reverse=True)[0]
+        return best_url
+
+    # ── 1st try: HTTP/2 + 完全ブラウザ模倣で minecraft.wiki にアクセス ──────
+    # http2=True を使うことで TLS/ALPN ネゴシエーションが HTTP/2 になり
+    # Cloudflare の bot 判定をより確実に回避できる。
+    # h2 パッケージがない場合は自動で HTTP/1.1 にフォールバックする。
     try:
-        # HTML に埋め込まれている bedrock-server-x.x.x.x.zip リンクをスクレイピング
-        # ja-jp / en-us の両方を試す
-        bedrock_page_urls = [
-            "https://www.minecraft.net/ja-jp/download/server/bedrock",
-            "https://www.minecraft.net/en-us/download/server/bedrock",
-        ]
-        html = ""
-        for page_url in bedrock_page_urls:
-            try:
-                resp = await client.get(
-                    page_url,
-                    headers={"User-Agent": "Mozilla/5.0 (compatible; SectorTail/1.0)"},
-                    timeout=20,
+        wiki_url = "https://minecraft.wiki/w/Bedrock_Dedicated_Server"
+        logger.info(f"Fetching Bedrock version from minecraft.wiki (HTTP/2 attempt)...")
+
+        # HTTP/2 対応クライアントを別途生成（既存 client は HTTP/1.1 の可能性がある）
+        try:
+            async with httpx.AsyncClient(
+                http2=True,
+                follow_redirects=True,
+                timeout=30,
+            ) as h2_client:
+                resp = await h2_client.get(wiki_url, headers=WIKI_REFERER_HEADERS)
+        except Exception as h2_err:
+            logger.warning(f"HTTP/2 client failed ({h2_err}), retrying with HTTP/1.1...")
+            resp = await client.get(
+                wiki_url, headers=WIKI_REFERER_HEADERS,
+                follow_redirects=True, timeout=30,
+            )
+
+        logger.info(f"minecraft.wiki response: HTTP {resp.status_code}")
+
+        if resp.status_code == 200:
+            html = resp.text
+            best_url = _extract_best_url_from_html(html)
+            logger.info(f"minecraft.wiki: extracted URL = {best_url!r}")
+            if best_url:
+                m = re.search(r"bedrock-server-([\d.]+)\.zip", best_url)
+                if m:
+                    logger.info(f"Bedrock version from minecraft.wiki: {m.group(1)}")
+                    return m.group(1)
+            else:
+                logger.warning(
+                    f"minecraft.wiki: no {cdn_key} URLs found "
+                    f"(HTML={len(html)} chars, "
+                    f"proto={'h2' if getattr(resp, 'http_version', '') == 'HTTP/2' else 'h1'})"
                 )
-                if resp.status_code == 200:
-                    html = resp.text
-                    break
-            except Exception:
+        else:
+            logger.warning(
+                f"minecraft.wiki HTTP {resp.status_code}. "
+                f"Possible Cloudflare block. Body: {resp.text[:300]!r}"
+            )
+    except Exception as e:
+        logger.warning(f"minecraft.wiki fetch error: {type(e).__name__}: {e}")
+
+    # ── 2nd try: minecraft.net 公式ページ ────────────────────────────────
+    logger.info("Falling back to minecraft.net...")
+    for page_url in [
+        "https://www.minecraft.net/ja-jp/download/server/bedrock",
+        "https://www.minecraft.net/en-us/download/server/bedrock",
+    ]:
+        try:
+            r = await client.get(
+                page_url,
+                headers={**FULL_BROWSER_HEADERS, "Referer": "https://www.minecraft.net/"},
+                follow_redirects=True,
+                timeout=20,
+            )
+            if r.status_code != 200:
+                logger.warning(f"minecraft.net {page_url} → HTTP {r.status_code}")
                 continue
-        resp = type("FakeResp", (), {"raise_for_status": lambda self: None, "text": html})()
-        resp.raise_for_status()
-        resp.raise_for_status()
-        html = resp.text
-        m = re.search(r"bedrock-server-([\d.]+)\.zip", html)
-        if m:
-            return m.group(1)
-    except Exception as e:
-        logger.warning(f"Could not scrape Bedrock version from minecraft.net: {e}")
 
-    # フォールバック: azureedge HEAD リクエスト
-    try:
-        is_win = platform.system().lower() == "windows"
-        cdn = "bin-win" if is_win else "bin-linux"
-        head = await client.head(
-            f"https://minecraft.azureedge.net/{cdn}/bedrock-server-latest.zip",
-            timeout=15,
-        )
-        for src in [str(head.url), head.headers.get("content-disposition", "")]:
-            m = re.search(r"bedrock-server-([\d.]+)\.zip", src)
+            html = r.text
+            best_url = _extract_best_url_from_html(html)
+            if best_url:
+                m = re.search(r"bedrock-server-([\d.]+)\.zip", best_url)
+                if m:
+                    logger.info(f"Bedrock version from minecraft.net: {m.group(1)}")
+                    return m.group(1)
+
+            # data-* 属性や script 内のパターン探索
+            m = re.search(r"bedrock-server-([\d.]+)\.zip", html)
             if m:
+                logger.info(f"Bedrock version (legacy pattern) from {page_url}: {m.group(1)}")
                 return m.group(1)
-    except Exception as e:
-        logger.warning(f"Could not resolve Bedrock version from CDN: {e}")
 
+        except Exception as e:
+            logger.warning(f"minecraft.net {page_url}: {type(e).__name__}: {e}")
+            continue
+
+    logger.error(
+        "All automatic Bedrock version fetch methods failed. "
+        "Wiki returned 403 (Cloudflare). minecraft.net has no download links in HTML. "
+        "User should provide a manual download URL."
+    )
     return None
-
 
 # ──────────────────────────────────────────────
 # API エンドポイント: バージョン一覧
@@ -748,6 +963,11 @@ async def create_server(
         extra_jvm = " ".join(parts)
         if not jar_file or jar_file == "server.jar":
             jar_file = "fabric-server.jar"
+    elif stype == "bedrock":
+        # 手動 URL が指定されている場合は jvm_args に埋め込む
+        manual_url = getattr(payload, "bedrock_manual_url", None) or ""
+        if manual_url:
+            extra_jvm = f"bedrock_manual_url={manual_url}"
 
     server = MinecraftServer(
         name=payload.name,
@@ -939,6 +1159,18 @@ async def start_server(
         # Forge の場合はインストール済みフラグを確認
         if server.server_type == "forge":
             proc = ForgeProcess(
+                server_id=server.id,
+                server_dir=server.directory,
+                jar_file=server.jar_file,
+                java_path=java_path,
+                min_mem=server.min_memory,
+                max_mem=server.max_memory,
+                jvm_args=server.jvm_args,
+            )
+        elif server.server_type == "fabric":
+            # [Fix①] FabricProcess を使うことで jvm_args の fabric_loader= / fabric_installer=
+            # トークンが -jar の前に渡されて ClassNotFoundException になるバグを解消
+            proc = FabricProcess(
                 server_id=server.id,
                 server_dir=server.directory,
                 jar_file=server.jar_file,
