@@ -154,7 +154,8 @@
     "bedrock_manual_hint": "If auto-detection fails, get the URL from the official site and enter it here",
     "bedrock_manual_placeholder": "https://www.minecraft.net/bedrockdedicatedserver/bin-win/bedrock-server-x.x.x.zip",
     "bedrock_manual_example": "e.g. https://www.minecraft.net/bedrockdedicatedserver/bin-win/bedrock-server-1.21.31.1.zip",
-    "bedrock_manual_ready": "URL is set — will download from this URL when creating"
+    "bedrock_manual_ready": "URL is set — will download from this URL when creating",
+    "bedrock_official_link": "Get URL from official site"
   },
   "console": {
     "title": "Server Console",

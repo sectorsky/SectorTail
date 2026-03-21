@@ -595,29 +595,27 @@ async def _fetch_bedrock_latest_version(
     """
     minecraft.wiki から最新 Bedrock Dedicated Server の ZIP URL を取得する。
 
-    [Cloudflare 403 対策]
-    minecraft.wiki は Cloudflare の Bot 管理下にある。
-    TLS fingerprint / JA3 ハッシュを回避するため HTTP/2 + 完全ブラウザヘッダーを使用する。
-    ※ httpx は http2=True かつ h2 パッケージがインストール済みの場合に HTTP/2 を使用する。
+    Multi-Layer Fetch:
+      Layer 1: httpx HTTP/2 + full browser headers
+      Layer 2: subprocess curl (OS curl has real TLS fingerprint)
+      Layer 3: minecraft.net official page
 
-    [抽出ロジック]
-    1. wiki HTML から https://[^"]+/bin-win/[^"]+.zip / bin-linux を全量抽出
-    2. バージョン番号 (x.x.x.x) でタプル降順ソートして最新 URL を選択
-    3. URL からバージョン文字列を返す
-
-    [フォールバック]
-    minecraft.net 公式ページ → HTML 内のリンクを同様のパターンで抽出
+    Extraction uses flexible regex patterns (see _extract_best_url).
+    Debug HTML saved to log/wiki_debug.html.
+    # TODO: DEBUG ONLY - REMOVE LATER
     """
     import platform as _platform
+    import subprocess as _subprocess
 
     is_win = _platform.system().lower() == "windows"
     cdn_key = "bin-win" if is_win else "bin-linux"
 
-    # ──────────────────────────────────────────────────────────────────────
-    # 完全ブラウザ模倣ヘッダー
-    # Chrome 124 / Windows 11 の実際のリクエストヘッダーをベースに構成。
-    # Cloudflare は sec-ch-ua / sec-fetch-* が存在しないリクエストを bot と判定する。
-    # ──────────────────────────────────────────────────────────────────────
+    WIKI_URL = "https://minecraft.wiki/w/Bedrock_Dedicated_Server"
+
+    # ──────────────────────────────────────────────────────────────
+    # 完全ブラウザ模倣ヘッダー (Cloudflare TLS fingerprint 回避)
+    # sec-ch-ua / Sec-Fetch-* が存在しないと bot 判定される
+    # ──────────────────────────────────────────────────────────────
     FULL_BROWSER_HEADERS = {
         "User-Agent": (
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -642,15 +640,16 @@ async def _fetch_bedrock_latest_version(
         "sec-ch-ua-platform": '"Windows"',
         "Cache-Control": "max-age=0",
     }
-
-    # Referer を付ける場合のヘッダー（minecraft.wiki の内部リンク経由に見せる）
     WIKI_REFERER_HEADERS = {
         **FULL_BROWSER_HEADERS,
         "Referer": "https://minecraft.wiki/",
         "Sec-Fetch-Site": "same-origin",
     }
 
+    # ── ヘルパー関数 ────────────────────────────────────────────────
+
     def _ver_key(url: str):
+        """URL末尾のバージョン番号をタプルに変換（降順ソート用）"""
         m = re.search(r"bedrock-server-([\d.]+)\.zip", url)
         if not m:
             return (0, 0, 0, 0)
@@ -659,65 +658,166 @@ async def _fetch_bedrock_latest_version(
         except Exception:
             return (0, 0, 0, 0)
 
-    def _extract_best_url_from_html(html: str) -> Optional[str]:
-        """HTML から OS に合致する最新版 Bedrock ZIP URL を抽出する"""
-        pattern = rf'https://[^"]+/{cdn_key}/[^"]+\.zip'
-        urls = re.findall(pattern, html)
-        if not urls:
+    def _extract_best_url(html: str) -> Optional[str]:
+        """
+        HTML から OS に合致する最新版 Bedrock ZIP URL を抽出する。
+
+        仕様変更に強い3パターンの正規表現を順に適用し、
+        全 URL をバージョン番号で降順ソートして最新版を返す。
+        """
+        all_urls: list = []
+
+        # Pattern 1: href 属性値 (最も信頼性が高い)
+        # href="https://...bin-win/bedrock-server-x.x.x.x.zip"
+        p1 = re.findall(
+            r'href="(https://[^"]+/bin-(?:win|linux)/[^"]+\.zip)"',
+            html,
+        )
+        all_urls.extend([u for u in p1 if cdn_key in u])
+
+        # Pattern 2: ダブルクォート区切り (href 以外の属性 / JSON 値も含む)
+        p2 = re.findall(
+            r'https://[^"\s]+/bin-(?:win|linux)/[^"\s]+\.zip',
+            html,
+        )
+        all_urls.extend([u for u in p2 if cdn_key in u])
+
+        # Pattern 3: シングルクォート区切り
+        p3 = re.findall(
+            r"https://[^'\s]+/bin-(?:win|linux)/[^'\s]+\.zip",
+            html,
+        )
+        all_urls.extend([u for u in p3 if cdn_key in u])
+
+        # 重複除去して最新版を選択
+        unique_urls = list(dict.fromkeys(all_urls))
+        logger.info(
+            f"_extract_best_url: cdn={cdn_key}, "
+            f"p1={len(p1)} p2={len(p2)} p3={len(p3)} → total={len(unique_urls)}"
+        )
+        if not unique_urls:
             return None
-        best_url = sorted(urls, key=_ver_key, reverse=True)[0]
-        return best_url
+        return sorted(unique_urls, key=_ver_key, reverse=True)[0]
 
-    # ── 1st try: HTTP/2 + 完全ブラウザ模倣で minecraft.wiki にアクセス ──────
-    # http2=True を使うことで TLS/ALPN ネゴシエーションが HTTP/2 になり
-    # Cloudflare の bot 判定をより確実に回避できる。
-    # h2 パッケージがない場合は自動で HTTP/1.1 にフォールバックする。
+    def _save_debug_html(html: str, source: str = "unknown") -> None:
+        """
+        デバッグ用: 取得した生 HTML を log/wiki_debug.html に保存する。
+        # TODO: DEBUG ONLY - REMOVE LATER
+        """
+        try:
+            # servers.py の2階層上 (backend/routers/ → backend/ → project root)
+            project_root = os.path.dirname(
+                os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+            )
+            log_dir = os.path.join(project_root, "log")
+            os.makedirs(log_dir, exist_ok=True)  # log/ が存在しない場合は自動作成
+            debug_path = os.path.join(log_dir, "wiki_debug.html")
+            with open(debug_path, "w", encoding="utf-8") as _fh:
+                _fh.write(f"<!-- source: {source} | length: {len(html)} chars -->\n")
+                _fh.write(html)
+            logger.info(
+                f"[DEBUG] HTML saved → {debug_path} ({len(html)} chars)  "
+                f"# TODO: DEBUG ONLY - REMOVE LATER"
+            )
+        except Exception as _e:
+            logger.warning(f"[DEBUG] Failed to save debug HTML: {_e}")
+
+    def _try_extract(html: str, source: str) -> Optional[str]:
+        """HTML を保存・抽出してバージョン文字列を返す。失敗時は None。"""
+        _save_debug_html(html, source)  # TODO: DEBUG ONLY - REMOVE LATER
+        best_url = _extract_best_url(html)
+        logger.info(f"[{source}] best_url = {best_url!r}")
+        if not best_url:
+            return None
+        m = re.search(r"bedrock-server-([\d.]+)\.zip", best_url)
+        if m:
+            logger.info(f"Bedrock version [{source}]: {m.group(1)}")
+            return m.group(1)
+        return None
+
+    # ── Layer 1: httpx HTTP/2 + 完全ブラウザ模倣 ────────────────────
     try:
-        wiki_url = "https://minecraft.wiki/w/Bedrock_Dedicated_Server"
-        logger.info(f"Fetching Bedrock version from minecraft.wiki (HTTP/2 attempt)...")
-
-        # HTTP/2 対応クライアントを別途生成（既存 client は HTTP/1.1 の可能性がある）
+        logger.info("Bedrock Layer1: httpx (HTTP/2 attempt) ...")
         try:
             async with httpx.AsyncClient(
                 http2=True,
                 follow_redirects=True,
                 timeout=30,
             ) as h2_client:
-                resp = await h2_client.get(wiki_url, headers=WIKI_REFERER_HEADERS)
+                resp = await h2_client.get(WIKI_URL, headers=WIKI_REFERER_HEADERS)
         except Exception as h2_err:
-            logger.warning(f"HTTP/2 client failed ({h2_err}), retrying with HTTP/1.1...")
+            logger.warning(f"HTTP/2 unavailable ({h2_err}), retrying HTTP/1.1...")
             resp = await client.get(
-                wiki_url, headers=WIKI_REFERER_HEADERS,
-                follow_redirects=True, timeout=30,
+                WIKI_URL,
+                headers=WIKI_REFERER_HEADERS,
+                follow_redirects=True,
+                timeout=30,
             )
-
-        logger.info(f"minecraft.wiki response: HTTP {resp.status_code}")
-
+        logger.info(f"Layer1: HTTP {resp.status_code}")
         if resp.status_code == 200:
-            html = resp.text
-            best_url = _extract_best_url_from_html(html)
-            logger.info(f"minecraft.wiki: extracted URL = {best_url!r}")
-            if best_url:
-                m = re.search(r"bedrock-server-([\d.]+)\.zip", best_url)
-                if m:
-                    logger.info(f"Bedrock version from minecraft.wiki: {m.group(1)}")
-                    return m.group(1)
-            else:
-                logger.warning(
-                    f"minecraft.wiki: no {cdn_key} URLs found "
-                    f"(HTML={len(html)} chars, "
-                    f"proto={'h2' if getattr(resp, 'http_version', '') == 'HTTP/2' else 'h1'})"
-                )
+            result = _try_extract(resp.text, "httpx")
+            if result:
+                return result
+            logger.warning("Layer1: 200 OK but no Bedrock ZIP URLs found in HTML")
         else:
             logger.warning(
-                f"minecraft.wiki HTTP {resp.status_code}. "
-                f"Possible Cloudflare block. Body: {resp.text[:300]!r}"
+                f"Layer1: HTTP {resp.status_code} — "
+                f"{resp.text[:300]!r}"
             )
     except Exception as e:
-        logger.warning(f"minecraft.wiki fetch error: {type(e).__name__}: {e}")
+        logger.warning(f"Layer1 failed: {type(e).__name__}: {e}")
 
-    # ── 2nd try: minecraft.net 公式ページ ────────────────────────────────
-    logger.info("Falling back to minecraft.net...")
+    # ── Layer 2: subprocess curl ─────────────────────────────────────
+    # OS の curl コマンドは本物の TLS fingerprint を持つため
+    # Cloudflare のボット検知を回避できる可能性が高い
+    try:
+        logger.info("Bedrock Layer2: subprocess curl ...")
+        curl_cmd = [
+            "curl", "-s", "-L",
+            "--max-time", "30",
+            "--compressed",
+            "-H", f"User-Agent: {FULL_BROWSER_HEADERS['User-Agent']}",
+            "-H", f"Accept: {FULL_BROWSER_HEADERS['Accept']}",
+            "-H", "Accept-Language: ja,en-US;q=0.9,en;q=0.8",
+            "-H", "Referer: https://minecraft.wiki/",
+            "-H", "sec-ch-ua: " + FULL_BROWSER_HEADERS["sec-ch-ua"],
+            "-H", "sec-ch-ua-mobile: ?0",
+            "-H", "Sec-Fetch-Dest: document",
+            "-H", "Sec-Fetch-Mode: navigate",
+            "-H", "Sec-Fetch-Site: same-origin",
+            WIKI_URL,
+        ]
+        loop = asyncio.get_event_loop()
+        proc = await loop.run_in_executor(
+            None,
+            lambda: _subprocess.run(
+                curl_cmd,
+                capture_output=True,
+                timeout=35,
+            ),
+        )
+        if proc.returncode == 0:
+            curl_html = proc.stdout.decode("utf-8", errors="replace")
+            logger.info(f"Layer2: curl OK ({len(curl_html)} chars)")
+            result = _try_extract(curl_html, "curl")
+            if result:
+                return result
+            logger.warning(
+                f"Layer2: curl succeeded but no Bedrock ZIP URLs found "
+                f"(HTML length={len(curl_html)})"
+            )
+        else:
+            stderr_out = proc.stderr.decode("utf-8", errors="replace")[:300]
+            logger.warning(
+                f"Layer2: curl exit code {proc.returncode}: {stderr_out}"
+            )
+    except FileNotFoundError:
+        logger.warning("Layer2: curl command not found on this system")
+    except Exception as e:
+        logger.warning(f"Layer2 failed: {type(e).__name__}: {e}")
+
+    # ── Layer 3: minecraft.net 公式ページ ────────────────────────────
+    logger.info("Bedrock Layer3: minecraft.net fallback ...")
     for page_url in [
         "https://www.minecraft.net/ja-jp/download/server/bedrock",
         "https://www.minecraft.net/en-us/download/server/bedrock",
@@ -725,67 +825,34 @@ async def _fetch_bedrock_latest_version(
         try:
             r = await client.get(
                 page_url,
-                headers={**FULL_BROWSER_HEADERS, "Referer": "https://www.minecraft.net/"},
+                headers={
+                    **FULL_BROWSER_HEADERS,
+                    "Referer": "https://www.minecraft.net/",
+                    "Sec-Fetch-Site": "same-origin",
+                },
                 follow_redirects=True,
                 timeout=20,
             )
             if r.status_code != 200:
-                logger.warning(f"minecraft.net {page_url} → HTTP {r.status_code}")
+                logger.warning(f"Layer3: {page_url} → HTTP {r.status_code}")
                 continue
-
-            html = r.text
-            best_url = _extract_best_url_from_html(html)
-            if best_url:
-                m = re.search(r"bedrock-server-([\d.]+)\.zip", best_url)
-                if m:
-                    logger.info(f"Bedrock version from minecraft.net: {m.group(1)}")
-                    return m.group(1)
-
-            # data-* 属性や script 内のパターン探索
-            m = re.search(r"bedrock-server-([\d.]+)\.zip", html)
+            result = _try_extract(r.text, f"minecraft.net")
+            if result:
+                return result
+            # Legacy fallback: バージョン文字列だけ拾う
+            m = re.search(r"bedrock-server-([\d.]+)\.zip", r.text)
             if m:
-                logger.info(f"Bedrock version (legacy pattern) from {page_url}: {m.group(1)}")
+                logger.info(f"Layer3 legacy pattern: {m.group(1)}")
                 return m.group(1)
-
         except Exception as e:
-            logger.warning(f"minecraft.net {page_url}: {type(e).__name__}: {e}")
-            continue
+            logger.warning(f"Layer3 {page_url}: {type(e).__name__}: {e}")
 
     logger.error(
-        "All automatic Bedrock version fetch methods failed. "
-        "Wiki returned 403 (Cloudflare). minecraft.net has no download links in HTML. "
-        "User should provide a manual download URL."
+        "All Bedrock fetch layers failed "
+        "[httpx-HTTP/2 → curl → minecraft.net]. "
+        "Please provide a manual download URL."
     )
     return None
-
-# ──────────────────────────────────────────────
-# API エンドポイント: バージョン一覧
-# ──────────────────────────────────────────────
-
-@router.get("/mc-versions")
-async def get_mc_versions(current_user=Depends(get_current_user)):
-    try:
-        async with httpx.AsyncClient(timeout=15, follow_redirects=True) as client:
-            resp = await client.get(
-                "https://launchermeta.mojang.com/mc/game/version_manifest_v2.json"
-            )
-            resp.raise_for_status()
-            data = resp.json()
-            latest_release = data.get("latest", {}).get("release", "")
-            mojang_versions = [
-                v["id"] for v in data.get("versions", [])
-                if v.get("type") == "release"
-            ][:30]
-        return {"latest": latest_release, "versions": mojang_versions}
-    except Exception as e:
-        logger.warning(f"Failed to fetch MC versions from Mojang: {e}")
-        fallback = [
-            "1.21.4", "1.21.3", "1.21.1", "1.21",
-            "1.20.6", "1.20.4", "1.20.2", "1.20.1", "1.20",
-            "1.19.4", "1.19.2", "1.18.2", "1.17.1", "1.16.5",
-        ]
-        return {"latest": fallback[0], "versions": fallback}
-
 
 @router.get("/forge-versions")
 async def get_forge_versions(
