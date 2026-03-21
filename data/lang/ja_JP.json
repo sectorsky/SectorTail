@@ -147,7 +147,14 @@
     "bedrock_dl_url_label": "ダウンロードURL:",
     "bedrock_dl_url_fallback": "URLを解決中...",
     "bedrock_fetch_failed": "Bedrockバイナリの取得に失敗しました",
-    "bedrock_fetch_retry": "手動でURLを確認してください"
+    "bedrock_fetch_retry": "手動でURLを確認してください",
+    "bedrock_use_manual": "手動でURLを入力",
+    "bedrock_hide_manual": "自動取得に戻す",
+    "bedrock_manual_title": "手動ダウンロードURL",
+    "bedrock_manual_hint": "自動取得に失敗した場合、公式サイトからURLを取得して入力してください",
+    "bedrock_manual_placeholder": "https://www.minecraft.net/bedrockdedicatedserver/bin-win/bedrock-server-x.x.x.zip",
+    "bedrock_manual_example": "例: https://www.minecraft.net/bedrockdedicatedserver/bin-win/bedrock-server-1.21.31.1.zip",
+    "bedrock_manual_ready": "URL が設定されました — 作成時にこのURLからダウンロードします"
   },
   "console": {
     "title": "サーバーコンソール",
