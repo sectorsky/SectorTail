@@ -208,10 +208,15 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
       toast.error(detail)
       // Bedrock の場合、バージョン取得失敗エラーを検知して手動入力へ自動遷移
       if (isBedrock && !bedrockManualUrl.trim()) {
+        // GitHub Bedrock-OSS フェッチ失敗 / バージョン未取得 のエラーを検知
+        const d = detail.toLowerCase()
         const isVersionFetchErr =
-          detail.toLowerCase().includes('bedrock') ||
-          detail.toLowerCase().includes('could not') ||
-          detail.toLowerCase().includes('version')
+          d.includes('bedrock') ||
+          d.includes('could not') ||
+          d.includes('version') ||
+          d.includes('github') ||
+          d.includes('phase') ||
+          d.includes('manual')
         if (isVersionFetchErr) {
           setBedrockFetchFailed(true)
           setShowBedrockManual(true)

@@ -509,8 +509,8 @@ async def _download_jar_for_server(server: MinecraftServer) -> bool:
                     if not bedrock_version:
                         raise ValueError(
                             "Could not determine latest Bedrock version automatically. "
-                            "Tried minecraft.wiki (403 Cloudflare block) and minecraft.net. "
-                            "Please retry or enter the download URL manually in the server creation form."
+                            "Tried GitHub Bedrock-OSS JSON (Phase1=httpx, Phase2=curl). "
+                            "Please retry or enter the download URL manually."
                         )
                     if is_win:
                         dl_url = f"https://www.minecraft.net/bedrockdedicatedserver/bin-win/bedrock-server-{bedrock_version}.zip"
@@ -593,92 +593,63 @@ async def _fetch_bedrock_latest_version(
     client: httpx.AsyncClient,
 ) -> Optional[str]:
     """
-    minecraft.wiki から最新 Bedrock Dedicated Server の ZIP URL を取得する。
+    Bedrock-OSS GitHub JSON からバージョン情報を取得する。
+    公式サイト/Wiki への直接アクセスは Cloudflare に阻まれるため廃止。
 
-    Phase 1: httpx + HTTP/2 + 完全ブラウザ模倣 → log/phase1_httpx.html
-    Phase 2: subprocess curl (OS の TLS fingerprint) → log/phase2_curl.html
-    取得先: https://minecraft.wiki/w/Bedrock_Dedicated_Server のみ。
+    取得ソース:
+      https://raw.githubusercontent.com/Bedrock-OSS/BDS-Versions/main/versions.json
+
+    JSON 構造例:
+      { "cdn_root": "https://www.minecraft.net/bedrockdedicatedserver",
+        "windows": { "stable": "1.26.3.1", ... },
+        "linux":   { "stable": "1.26.3.1", ... } }
+
+    Phase 1: httpx で GitHub raw URL を取得 → log/phase1_github_api.json
+    Phase 2: subprocess curl で同 URL を取得 → log/phase2_github_curl.html
+
+    返り値: stable バージョン文字列、失敗時は None
     """
     import platform as _platform
     import subprocess as _subprocess
+    import json as _json
 
     is_win = _platform.system().lower() == "windows"
-    cdn_key = "bin-win" if is_win else "bin-linux"
-    WIKI_URL = "https://minecraft.wiki/w/Bedrock_Dedicated_Server"
+    os_key = "windows" if is_win else "linux"
 
-    FULL_BROWSER_HEADERS = {
-        "User-Agent": (
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-            "AppleWebKit/537.36 (KHTML, like Gecko) "
-            "Chrome/124.0.0.0 Safari/537.36"
-        ),
-        "Accept": (
-            "text/html,application/xhtml+xml,application/xml;"
-            "q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,"
-            "application/signed-exchange;v=b3;q=0.7"
-        ),
-        "Accept-Language": "ja,en-US;q=0.9,en;q=0.8",
-        "Accept-Encoding": "gzip, deflate, br",
-        "Connection": "keep-alive",
-        "Upgrade-Insecure-Requests": "1",
-        "Sec-Fetch-Dest": "document",
-        "Sec-Fetch-Mode": "navigate",
-        "Sec-Fetch-Site": "none",
-        "Sec-Fetch-User": "?1",
-        "sec-ch-ua": '"Chromium";v="124", "Google Chrome";v="124", "Not-A.Brand";v="99"',
-        "sec-ch-ua-mobile": "?0",
-        "sec-ch-ua-platform": '"Windows"',
-        "Cache-Control": "max-age=0",
-    }
-    WIKI_REFERER_HEADERS = {
-        **FULL_BROWSER_HEADERS,
-        "Referer": "https://minecraft.wiki/",
-        "Sec-Fetch-Site": "same-origin",
+    GITHUB_JSON_URL = (
+        "https://raw.githubusercontent.com/Bedrock-OSS/"
+        "BDS-Versions/main/versions.json"
+    )
+    GITHUB_HEADERS = {
+        "User-Agent": "SectorTail-Server-Manager/1.0",
+        "Accept":     "application/json,text/plain,*/*",
     }
 
-    def _ver_key(url: str):
-        m = re.search(r"bedrock-server-([\d.]+)\.zip", url)
-        if not m:
-            return (0, 0, 0, 0)
+    def _parse_version(json_data: dict) -> Optional[str]:
+        """
+        BDS-Versions の JSON から stable バージョン文字列を抽出する。
+        """
         try:
-            return tuple(int(x) for x in m.group(1).split("."))
-        except Exception:
-            return (0, 0, 0, 0)
-
-    def _extract_best_url(html: str) -> Optional[str]:
-        """
-        HTML から OS 対応の最新 Bedrock ZIP URL を抽出する。
-        仕様変更に強い3パターンの正規表現でワイルドカード抽出。
-        Pattern 1: href 属性内  href="https://[^"]+/bin-(win|linux)/[^"]+.zip"
-        Pattern 2: ダブルクォート区切り (JSON・data属性対応)
-        Pattern 3: シングルクォート区切り
-        """
-        all_urls: list = []
-        p1 = re.findall(
-            r'href="(https://[^"]+/bin-(?:win|linux)/[^"]+\.zip)"',
-            html,
-        )
-        all_urls.extend([u for u in p1 if cdn_key in u])
-        p2 = re.findall(
-            r'https://[^"\s]+/bin-(?:win|linux)/[^"\s]+\.zip',
-            html,
-        )
-        all_urls.extend([u for u in p2 if cdn_key in u])
-        p3 = re.findall(
-            r"https://[^'\s]+/bin-(?:win|linux)/[^'\s]+\.zip",
-            html,
-        )
-        all_urls.extend([u for u in p3 if cdn_key in u])
-        unique_urls = list(dict.fromkeys(all_urls))
-        logger.info(
-            f"_extract_best_url: cdn={cdn_key} | "
-            f"p1={len(p1)} p2={len(p2)} p3={len(p3)} -> {len(unique_urls)} unique"
-        )
-        if not unique_urls:
+            os_section = json_data.get(os_key, {})
+            if not isinstance(os_section, dict):
+                logger.warning(f"Unexpected JSON: {os_key!r} not a dict")
+                return None
+            stable = os_section.get("stable")
+            if not stable:
+                versions = os_section.get("versions", [])
+                if isinstance(versions, list) and versions:
+                    stable = versions[-1]
+            if not stable or not str(stable).strip():
+                logger.warning(f"No stable version for os_key={os_key!r}")
+                return None
+            version_str = str(stable).strip()
+            logger.info(f"Stable version [{os_key}]: {version_str}")
+            return version_str
+        except Exception as _e:
+            logger.warning(f"_parse_version error: {_e}")
             return None
-        return sorted(unique_urls, key=_ver_key, reverse=True)[0]
 
-    def _save_phase_html(html: str, phase_filename: str, source_label: str) -> None:
+    def _save_debug_file(content: str, filename: str, label: str) -> None:
         # TODO: DEBUG ONLY - REMOVE LATER
         try:
             project_root = os.path.dirname(
@@ -686,99 +657,88 @@ async def _fetch_bedrock_latest_version(
             )
             log_dir = os.path.join(project_root, "log")
             os.makedirs(log_dir, exist_ok=True)
-            out_path = os.path.join(log_dir, phase_filename)
-            with open(out_path, "w", encoding="utf-8") as _fh:
-                _fh.write(f"<!-- source={source_label} | chars={len(html)} -->\n")
-                _fh.write(html)
+            with open(os.path.join(log_dir, filename), "w", encoding="utf-8") as _fh:
+                _fh.write(content)
             logger.info(
-                f"[DEBUG] {phase_filename} saved ({len(html)} chars)  "
+                f"[DEBUG] {filename} saved ({len(content)} chars) [{label}]  "
                 f"# TODO: DEBUG ONLY - REMOVE LATER"
             )
         except Exception as _e:
-            logger.warning(f"[DEBUG] save {phase_filename} failed: {_e}")
+            logger.warning(f"[DEBUG] save {filename} failed: {_e}")
 
-    def _try_extract(html: str, phase_filename: str, source_label: str) -> Optional[str]:
-        _save_phase_html(html, phase_filename, source_label)  # TODO: DEBUG ONLY - REMOVE LATER
-        best_url = _extract_best_url(html)
-        logger.info(f"[{source_label}] best_url = {best_url!r}")
-        if not best_url:
-            return None
-        m = re.search(r"bedrock-server-([\d.]+)\.zip", best_url)
-        if m:
-            logger.info(f"Bedrock version [{source_label}]: {m.group(1)}")
-            return m.group(1)
-        return None
-
-    # ── Phase 1: httpx + HTTP/2 ── HTML を phase1_httpx.html に保存
+    # ── Phase 1: httpx で GitHub JSON を取得 ─────────────────────────
+    # log/phase1_github_api.json に保存する。
     # TODO: DEBUG ONLY - REMOVE LATER
     try:
-        logger.info("Bedrock Phase1: httpx (HTTP/2 attempt)...")
-        try:
-            async with httpx.AsyncClient(
-                http2=True, follow_redirects=True, timeout=30,
-            ) as h2_client:
-                resp = await h2_client.get(WIKI_URL, headers=WIKI_REFERER_HEADERS)
-        except Exception as h2_err:
-            logger.warning(f"HTTP/2 unavailable ({h2_err}), retrying HTTP/1.1...")
-            resp = await client.get(
-                WIKI_URL, headers=WIKI_REFERER_HEADERS,
-                follow_redirects=True, timeout=30,
-            )
+        logger.info(f"Bedrock Phase1: httpx → {GITHUB_JSON_URL}")
+        resp = await client.get(
+            GITHUB_JSON_URL,
+            headers=GITHUB_HEADERS,
+            follow_redirects=True,
+            timeout=20,
+        )
         logger.info(f"Phase1: HTTP {resp.status_code}")
+        _save_debug_file(  # TODO: DEBUG ONLY - REMOVE LATER
+            resp.text,
+            "phase1_github_api.json",
+            f"httpx-{resp.status_code}",
+        )
         if resp.status_code == 200:
-            result = _try_extract(resp.text, "phase1_httpx.html", "httpx")
-            if result:
-                return result
-            logger.warning("Phase1: 200 OK but no Bedrock ZIP URLs found")
+            try:
+                json_data = resp.json()
+            except Exception as json_err:
+                logger.warning(f"Phase1: JSON parse error: {json_err}")
+                json_data = {}
+            version = _parse_version(json_data)
+            if version:
+                logger.info(f"Phase1 success: version={version}")
+                return version
+            logger.warning("Phase1: JSON OK but no stable version found")
         else:
-            _save_phase_html(  # TODO: DEBUG ONLY - REMOVE LATER
-                resp.text, "phase1_httpx.html", f"httpx-{resp.status_code}"
-            )
-            logger.warning(
-                f"Phase1: HTTP {resp.status_code} (Cloudflare?) "
-                f"body={resp.text[:200]!r}"
-            )
+            logger.warning(f"Phase1: HTTP {resp.status_code}")
     except Exception as e:
         logger.warning(f"Phase1 failed: {type(e).__name__}: {e}")
 
-    # ── Phase 2: curl サブプロセス ── HTML を phase2_curl.html に保存
+    # ── Phase 2: curl サブプロセスで GitHub JSON を取得 ──────────────
+    # log/phase2_github_curl.html に保存する。
     # TODO: DEBUG ONLY - REMOVE LATER
     try:
-        logger.info("Bedrock Phase2: subprocess curl...")
+        logger.info(f"Bedrock Phase2: curl → {GITHUB_JSON_URL}")
         curl_cmd = [
-            "curl", "-s", "-L", "--max-time", "30", "--compressed",
-            "-H", f"User-Agent: {FULL_BROWSER_HEADERS['User-Agent']}",
-            "-H", f"Accept: {FULL_BROWSER_HEADERS['Accept']}",
-            "-H", "Accept-Language: ja,en-US;q=0.9,en;q=0.8",
-            "-H", "Referer: https://minecraft.wiki/",
-            "-H", "sec-ch-ua: " + FULL_BROWSER_HEADERS["sec-ch-ua"],
-            "-H", "sec-ch-ua-mobile: ?0",
-            "-H", "Sec-Fetch-Dest: document",
-            "-H", "Sec-Fetch-Mode: navigate",
-            "-H", "Sec-Fetch-Site: same-origin",
-            WIKI_URL,
+            "curl", "-s", "-L", "--max-time", "25",
+            "-H", f"User-Agent: {GITHUB_HEADERS['User-Agent']}",
+            "-H", f"Accept: {GITHUB_HEADERS['Accept']}",
+            GITHUB_JSON_URL,
         ]
         loop = asyncio.get_event_loop()
         proc = await loop.run_in_executor(
             None,
-            lambda: _subprocess.run(curl_cmd, capture_output=True, timeout=35),
+            lambda: _subprocess.run(curl_cmd, capture_output=True, timeout=30),
         )
         if proc.returncode == 0:
-            curl_html = proc.stdout.decode("utf-8", errors="replace")
-            logger.info(f"Phase2: curl OK ({len(curl_html)} chars)")
-            result = _try_extract(curl_html, "phase2_curl.html", "curl")
-            if result:
-                return result
-            logger.warning(
-                f"Phase2: curl OK but no Bedrock ZIP URLs found "
-                f"(HTML={len(curl_html)} chars)"
+            curl_output = proc.stdout.decode("utf-8", errors="replace")
+            logger.info(f"Phase2: curl OK ({len(curl_output)} chars)")
+            _save_debug_file(  # TODO: DEBUG ONLY - REMOVE LATER
+                curl_output,
+                "phase2_github_curl.html",
+                "curl-ok",
             )
+            try:
+                json_data = _json.loads(curl_output)
+            except Exception as json_err:
+                logger.warning(f"Phase2: JSON parse error: {json_err}")
+                json_data = {}
+            version = _parse_version(json_data)
+            if version:
+                logger.info(f"Phase2 success: version={version}")
+                return version
+            logger.warning("Phase2: JSON OK but no stable version found")
         else:
             stderr_out = proc.stderr.decode("utf-8", errors="replace")[:300]
             logger.warning(f"Phase2: curl exit {proc.returncode}: {stderr_out}")
-            _save_phase_html(  # TODO: DEBUG ONLY - REMOVE LATER
+            _save_debug_file(  # TODO: DEBUG ONLY - REMOVE LATER
                 f"<!-- exit={proc.returncode} -->\n{stderr_out}",
-                "phase2_curl.html",
+                "phase2_github_curl.html",
                 f"curl-error-{proc.returncode}",
             )
     except FileNotFoundError:
@@ -786,33 +746,12 @@ async def _fetch_bedrock_latest_version(
     except Exception as e:
         logger.warning(f"Phase2 failed: {type(e).__name__}: {e}")
 
-    # Phase 3 (minecraft.net) は要件により廃止
     logger.error(
-        "Bedrock fetch failed: Phase1 (httpx) and Phase2 (curl) both failed. "
-        "Target: https://minecraft.wiki/w/Bedrock_Dedicated_Server. "
+        "Bedrock fetch failed: both Phase1 (httpx) and Phase2 (curl) failed. "
+        f"Source: {GITHUB_JSON_URL}. "
         "Please provide a manual download URL."
     )
     return None
-
-@router.get("/paper-builds")
-async def get_paper_builds(mc_version: str, current_user=Depends(get_current_user)):
-    """PaperMC ビルド一覧（降順）"""
-    try:
-        async with httpx.AsyncClient(timeout=15, follow_redirects=True) as client:
-            resp = await client.get(
-                f"https://api.papermc.io/v2/projects/paper/versions/{mc_version}/builds"
-            )
-            resp.raise_for_status()
-            builds = resp.json().get("builds", [])
-            result = sorted(
-                [{"build": b["build"], "channel": b.get("channel", "default"),
-                  "promoted": b.get("promoted", False)} for b in builds],
-                key=lambda x: x["build"], reverse=True,
-            )
-        return {"builds": result, "latest": result[0]["build"] if result else None}
-    except Exception as e:
-        raise HTTPException(502, detail=f"PaperMC API error: {e}")
-
 
 @router.get("/fabric-versions")
 async def get_fabric_versions(
