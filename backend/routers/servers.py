@@ -595,27 +595,17 @@ async def _fetch_bedrock_latest_version(
     """
     minecraft.wiki から最新 Bedrock Dedicated Server の ZIP URL を取得する。
 
-    Multi-Layer Fetch:
-      Layer 1: httpx HTTP/2 + full browser headers
-      Layer 2: subprocess curl (OS curl has real TLS fingerprint)
-      Layer 3: minecraft.net official page
-
-    Extraction uses flexible regex patterns (see _extract_best_url).
-    Debug HTML saved to log/wiki_debug.html.
-    # TODO: DEBUG ONLY - REMOVE LATER
+    Phase 1: httpx + HTTP/2 + 完全ブラウザ模倣 → log/phase1_httpx.html
+    Phase 2: subprocess curl (OS の TLS fingerprint) → log/phase2_curl.html
+    取得先: https://minecraft.wiki/w/Bedrock_Dedicated_Server のみ。
     """
     import platform as _platform
     import subprocess as _subprocess
 
     is_win = _platform.system().lower() == "windows"
     cdn_key = "bin-win" if is_win else "bin-linux"
-
     WIKI_URL = "https://minecraft.wiki/w/Bedrock_Dedicated_Server"
 
-    # ──────────────────────────────────────────────────────────────
-    # 完全ブラウザ模倣ヘッダー (Cloudflare TLS fingerprint 回避)
-    # sec-ch-ua / Sec-Fetch-* が存在しないと bot 判定される
-    # ──────────────────────────────────────────────────────────────
     FULL_BROWSER_HEADERS = {
         "User-Agent": (
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -646,10 +636,7 @@ async def _fetch_bedrock_latest_version(
         "Sec-Fetch-Site": "same-origin",
     }
 
-    # ── ヘルパー関数 ────────────────────────────────────────────────
-
     def _ver_key(url: str):
-        """URL末尾のバージョン番号をタプルに変換（降順ソート用）"""
         m = re.search(r"bedrock-server-([\d.]+)\.zip", url)
         if not m:
             return (0, 0, 0, 0)
@@ -660,122 +647,106 @@ async def _fetch_bedrock_latest_version(
 
     def _extract_best_url(html: str) -> Optional[str]:
         """
-        HTML から OS に合致する最新版 Bedrock ZIP URL を抽出する。
-
-        仕様変更に強い3パターンの正規表現を順に適用し、
-        全 URL をバージョン番号で降順ソートして最新版を返す。
+        HTML から OS 対応の最新 Bedrock ZIP URL を抽出する。
+        仕様変更に強い3パターンの正規表現でワイルドカード抽出。
+        Pattern 1: href 属性内  href="https://[^"]+/bin-(win|linux)/[^"]+.zip"
+        Pattern 2: ダブルクォート区切り (JSON・data属性対応)
+        Pattern 3: シングルクォート区切り
         """
         all_urls: list = []
-
-        # Pattern 1: href 属性値 (最も信頼性が高い)
-        # href="https://...bin-win/bedrock-server-x.x.x.x.zip"
         p1 = re.findall(
             r'href="(https://[^"]+/bin-(?:win|linux)/[^"]+\.zip)"',
             html,
         )
         all_urls.extend([u for u in p1 if cdn_key in u])
-
-        # Pattern 2: ダブルクォート区切り (href 以外の属性 / JSON 値も含む)
         p2 = re.findall(
             r'https://[^"\s]+/bin-(?:win|linux)/[^"\s]+\.zip',
             html,
         )
         all_urls.extend([u for u in p2 if cdn_key in u])
-
-        # Pattern 3: シングルクォート区切り
         p3 = re.findall(
             r"https://[^'\s]+/bin-(?:win|linux)/[^'\s]+\.zip",
             html,
         )
         all_urls.extend([u for u in p3 if cdn_key in u])
-
-        # 重複除去して最新版を選択
         unique_urls = list(dict.fromkeys(all_urls))
         logger.info(
-            f"_extract_best_url: cdn={cdn_key}, "
-            f"p1={len(p1)} p2={len(p2)} p3={len(p3)} → total={len(unique_urls)}"
+            f"_extract_best_url: cdn={cdn_key} | "
+            f"p1={len(p1)} p2={len(p2)} p3={len(p3)} -> {len(unique_urls)} unique"
         )
         if not unique_urls:
             return None
         return sorted(unique_urls, key=_ver_key, reverse=True)[0]
 
-    def _save_debug_html(html: str, source: str = "unknown") -> None:
-        """
-        デバッグ用: 取得した生 HTML を log/wiki_debug.html に保存する。
+    def _save_phase_html(html: str, phase_filename: str, source_label: str) -> None:
         # TODO: DEBUG ONLY - REMOVE LATER
-        """
         try:
-            # servers.py の2階層上 (backend/routers/ → backend/ → project root)
             project_root = os.path.dirname(
                 os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
             )
             log_dir = os.path.join(project_root, "log")
-            os.makedirs(log_dir, exist_ok=True)  # log/ が存在しない場合は自動作成
-            debug_path = os.path.join(log_dir, "wiki_debug.html")
-            with open(debug_path, "w", encoding="utf-8") as _fh:
-                _fh.write(f"<!-- source: {source} | length: {len(html)} chars -->\n")
+            os.makedirs(log_dir, exist_ok=True)
+            out_path = os.path.join(log_dir, phase_filename)
+            with open(out_path, "w", encoding="utf-8") as _fh:
+                _fh.write(f"<!-- source={source_label} | chars={len(html)} -->\n")
                 _fh.write(html)
             logger.info(
-                f"[DEBUG] HTML saved → {debug_path} ({len(html)} chars)  "
+                f"[DEBUG] {phase_filename} saved ({len(html)} chars)  "
                 f"# TODO: DEBUG ONLY - REMOVE LATER"
             )
         except Exception as _e:
-            logger.warning(f"[DEBUG] Failed to save debug HTML: {_e}")
+            logger.warning(f"[DEBUG] save {phase_filename} failed: {_e}")
 
-    def _try_extract(html: str, source: str) -> Optional[str]:
-        """HTML を保存・抽出してバージョン文字列を返す。失敗時は None。"""
-        _save_debug_html(html, source)  # TODO: DEBUG ONLY - REMOVE LATER
+    def _try_extract(html: str, phase_filename: str, source_label: str) -> Optional[str]:
+        _save_phase_html(html, phase_filename, source_label)  # TODO: DEBUG ONLY - REMOVE LATER
         best_url = _extract_best_url(html)
-        logger.info(f"[{source}] best_url = {best_url!r}")
+        logger.info(f"[{source_label}] best_url = {best_url!r}")
         if not best_url:
             return None
         m = re.search(r"bedrock-server-([\d.]+)\.zip", best_url)
         if m:
-            logger.info(f"Bedrock version [{source}]: {m.group(1)}")
+            logger.info(f"Bedrock version [{source_label}]: {m.group(1)}")
             return m.group(1)
         return None
 
-    # ── Layer 1: httpx HTTP/2 + 完全ブラウザ模倣 ────────────────────
+    # ── Phase 1: httpx + HTTP/2 ── HTML を phase1_httpx.html に保存
+    # TODO: DEBUG ONLY - REMOVE LATER
     try:
-        logger.info("Bedrock Layer1: httpx (HTTP/2 attempt) ...")
+        logger.info("Bedrock Phase1: httpx (HTTP/2 attempt)...")
         try:
             async with httpx.AsyncClient(
-                http2=True,
-                follow_redirects=True,
-                timeout=30,
+                http2=True, follow_redirects=True, timeout=30,
             ) as h2_client:
                 resp = await h2_client.get(WIKI_URL, headers=WIKI_REFERER_HEADERS)
         except Exception as h2_err:
             logger.warning(f"HTTP/2 unavailable ({h2_err}), retrying HTTP/1.1...")
             resp = await client.get(
-                WIKI_URL,
-                headers=WIKI_REFERER_HEADERS,
-                follow_redirects=True,
-                timeout=30,
+                WIKI_URL, headers=WIKI_REFERER_HEADERS,
+                follow_redirects=True, timeout=30,
             )
-        logger.info(f"Layer1: HTTP {resp.status_code}")
+        logger.info(f"Phase1: HTTP {resp.status_code}")
         if resp.status_code == 200:
-            result = _try_extract(resp.text, "httpx")
+            result = _try_extract(resp.text, "phase1_httpx.html", "httpx")
             if result:
                 return result
-            logger.warning("Layer1: 200 OK but no Bedrock ZIP URLs found in HTML")
+            logger.warning("Phase1: 200 OK but no Bedrock ZIP URLs found")
         else:
+            _save_phase_html(  # TODO: DEBUG ONLY - REMOVE LATER
+                resp.text, "phase1_httpx.html", f"httpx-{resp.status_code}"
+            )
             logger.warning(
-                f"Layer1: HTTP {resp.status_code} — "
-                f"{resp.text[:300]!r}"
+                f"Phase1: HTTP {resp.status_code} (Cloudflare?) "
+                f"body={resp.text[:200]!r}"
             )
     except Exception as e:
-        logger.warning(f"Layer1 failed: {type(e).__name__}: {e}")
+        logger.warning(f"Phase1 failed: {type(e).__name__}: {e}")
 
-    # ── Layer 2: subprocess curl ─────────────────────────────────────
-    # OS の curl コマンドは本物の TLS fingerprint を持つため
-    # Cloudflare のボット検知を回避できる可能性が高い
+    # ── Phase 2: curl サブプロセス ── HTML を phase2_curl.html に保存
+    # TODO: DEBUG ONLY - REMOVE LATER
     try:
-        logger.info("Bedrock Layer2: subprocess curl ...")
+        logger.info("Bedrock Phase2: subprocess curl...")
         curl_cmd = [
-            "curl", "-s", "-L",
-            "--max-time", "30",
-            "--compressed",
+            "curl", "-s", "-L", "--max-time", "30", "--compressed",
             "-H", f"User-Agent: {FULL_BROWSER_HEADERS['User-Agent']}",
             "-H", f"Accept: {FULL_BROWSER_HEADERS['Accept']}",
             "-H", "Accept-Language: ja,en-US;q=0.9,en;q=0.8",
@@ -790,81 +761,38 @@ async def _fetch_bedrock_latest_version(
         loop = asyncio.get_event_loop()
         proc = await loop.run_in_executor(
             None,
-            lambda: _subprocess.run(
-                curl_cmd,
-                capture_output=True,
-                timeout=35,
-            ),
+            lambda: _subprocess.run(curl_cmd, capture_output=True, timeout=35),
         )
         if proc.returncode == 0:
             curl_html = proc.stdout.decode("utf-8", errors="replace")
-            logger.info(f"Layer2: curl OK ({len(curl_html)} chars)")
-            result = _try_extract(curl_html, "curl")
+            logger.info(f"Phase2: curl OK ({len(curl_html)} chars)")
+            result = _try_extract(curl_html, "phase2_curl.html", "curl")
             if result:
                 return result
             logger.warning(
-                f"Layer2: curl succeeded but no Bedrock ZIP URLs found "
-                f"(HTML length={len(curl_html)})"
+                f"Phase2: curl OK but no Bedrock ZIP URLs found "
+                f"(HTML={len(curl_html)} chars)"
             )
         else:
             stderr_out = proc.stderr.decode("utf-8", errors="replace")[:300]
-            logger.warning(
-                f"Layer2: curl exit code {proc.returncode}: {stderr_out}"
+            logger.warning(f"Phase2: curl exit {proc.returncode}: {stderr_out}")
+            _save_phase_html(  # TODO: DEBUG ONLY - REMOVE LATER
+                f"<!-- exit={proc.returncode} -->\n{stderr_out}",
+                "phase2_curl.html",
+                f"curl-error-{proc.returncode}",
             )
     except FileNotFoundError:
-        logger.warning("Layer2: curl command not found on this system")
+        logger.warning("Phase2: curl not found on this system")
     except Exception as e:
-        logger.warning(f"Layer2 failed: {type(e).__name__}: {e}")
+        logger.warning(f"Phase2 failed: {type(e).__name__}: {e}")
 
-    # ── Layer 3: minecraft.net 公式ページ ────────────────────────────
-    logger.info("Bedrock Layer3: minecraft.net fallback ...")
-    for page_url in [
-        "https://www.minecraft.net/ja-jp/download/server/bedrock",
-        "https://www.minecraft.net/en-us/download/server/bedrock",
-    ]:
-        try:
-            r = await client.get(
-                page_url,
-                headers={
-                    **FULL_BROWSER_HEADERS,
-                    "Referer": "https://www.minecraft.net/",
-                    "Sec-Fetch-Site": "same-origin",
-                },
-                follow_redirects=True,
-                timeout=20,
-            )
-            if r.status_code != 200:
-                logger.warning(f"Layer3: {page_url} → HTTP {r.status_code}")
-                continue
-            result = _try_extract(r.text, f"minecraft.net")
-            if result:
-                return result
-            # Legacy fallback: バージョン文字列だけ拾う
-            m = re.search(r"bedrock-server-([\d.]+)\.zip", r.text)
-            if m:
-                logger.info(f"Layer3 legacy pattern: {m.group(1)}")
-                return m.group(1)
-        except Exception as e:
-            logger.warning(f"Layer3 {page_url}: {type(e).__name__}: {e}")
-
+    # Phase 3 (minecraft.net) は要件により廃止
     logger.error(
-        "All Bedrock fetch layers failed "
-        "[httpx-HTTP/2 → curl → minecraft.net]. "
+        "Bedrock fetch failed: Phase1 (httpx) and Phase2 (curl) both failed. "
+        "Target: https://minecraft.wiki/w/Bedrock_Dedicated_Server. "
         "Please provide a manual download URL."
     )
     return None
-
-@router.get("/forge-versions")
-async def get_forge_versions(
-    mc_version: str,
-    current_user=Depends(get_current_user),
-):
-    """指定 MC バージョン向けの Forge ビルド一覧を返す"""
-    result = await _fetch_forge_versions(mc_version)
-    if not result["versions"]:
-        raise HTTPException(404, detail=f"Forge versions not found for MC {mc_version}")
-    return result
-
 
 @router.get("/paper-builds")
 async def get_paper_builds(mc_version: str, current_user=Depends(get_current_user)):

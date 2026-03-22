@@ -100,9 +100,11 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
   const [fabricInstallerVer, setFabricInstallerVer] = useState('')
   const [fabricLoading, setFabricLoading] = useState(false)
 
-  // Bedrock — manual URL fallback
+  // Bedrock — manual URL fallback + auto-transition on fetch failure
   const [bedrockManualUrl, setBedrockManualUrl] = useState('')
   const [showBedrockManual, setShowBedrockManual] = useState(false)
+  // 自動取得が失敗した際に true になり、手動入力を強調表示する
+  const [bedrockFetchFailed, setBedrockFetchFailed] = useState(false)
 
   const isBedrock = form.server_type === 'bedrock'
   const isForge   = form.server_type === 'forge'
@@ -202,7 +204,19 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
       toast.success(t('servers.create_success'))
       onCreated(); onClose()
     } catch (e: any) {
-      toast.error(e.response?.data?.detail || t('common.error'))
+      const detail: string = e.response?.data?.detail || t('common.error')
+      toast.error(detail)
+      // Bedrock の場合、バージョン取得失敗エラーを検知して手動入力へ自動遷移
+      if (isBedrock && !bedrockManualUrl.trim()) {
+        const isVersionFetchErr =
+          detail.toLowerCase().includes('bedrock') ||
+          detail.toLowerCase().includes('could not') ||
+          detail.toLowerCase().includes('version')
+        if (isVersionFetchErr) {
+          setBedrockFetchFailed(true)
+          setShowBedrockManual(true)
+        }
+      }
     } finally { setLoading(false) }
   }
 
@@ -241,23 +255,28 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
                 {isBedrock && <span className="text-blue-400 ml-1">{t('servers.bedrock_auto')}</span>}
               </label>
               {isBedrock ? (
-                <div className="px-4 py-3 rounded-2xl border-2 border-pastel-blue/30 bg-pastel-blue/10 dark:bg-dream-surface/60 dark:border-dream-border text-sm flex items-center justify-between gap-3 shadow-[inset_0_2px_6px_rgba(189,224,254,0.15)]">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="text-lg flex-shrink-0">📦</span>
-                    <span className="text-gray-500 dark:text-gray-400 text-xs font-semibold">{t('servers.bedrock_auto_download')}</span>
+                <div className="h-10 px-3 rounded-2xl border-2 border-pastel-blue/30 bg-pastel-blue/10 dark:bg-dream-surface/60 dark:border-dream-border flex items-center justify-between gap-2 shadow-[inset_0_2px_6px_rgba(189,224,254,0.15)] overflow-hidden">
+                  <div className="flex items-center gap-1.5 min-w-0 flex-1 overflow-hidden">
+                    <span className="text-sm flex-shrink-0">📦</span>
+                    <span className="text-gray-500 dark:text-gray-400 text-xs font-semibold truncate">{t('servers.bedrock_auto_download')}</span>
+                    {bedrockFetchFailed && (
+                      <span className="text-[10px] font-bold text-red-400 flex-shrink-0">⚠️</span>
+                    )}
                   </div>
                   <button
                     type="button"
-                    onClick={() => setShowBedrockManual(v => !v)}
+                    onClick={() => { setShowBedrockManual(v => !v); setBedrockFetchFailed(false) }}
                     className={[
-                      'flex items-center gap-1.5 text-xs font-black px-3 py-1.5 rounded-xl flex-shrink-0 transition-all',
+                      'flex items-center gap-1 text-[11px] font-black px-2.5 py-1 rounded-xl flex-shrink-0 transition-all',
                       showBedrockManual
-                        ? 'bg-gray-100 dark:bg-dream-bg text-gray-600 dark:text-gray-300 shadow-[inset_0_2px_4px_rgba(0,0,0,0.1)]'
-                        : 'bg-gradient-to-r from-pastel-pink/90 to-pastel-blue/90 dark:from-[#ff9ec4] dark:to-[#84c1ff] text-gray-800 shadow-btn hover:shadow-puffy-pink active:translate-y-px',
+                        ? 'bg-gray-100 dark:bg-dream-bg text-gray-600 dark:text-gray-300 shadow-[inset_0_1px_3px_rgba(0,0,0,0.1)]'
+                        : bedrockFetchFailed
+                          ? 'bg-gradient-to-r from-red-400/80 to-pastel-pink text-white shadow-btn animate-pulse'
+                          : 'bg-gradient-to-r from-pastel-pink/90 to-pastel-blue/90 dark:from-[#ff9ec4] dark:to-[#84c1ff] text-gray-800 shadow-btn hover:shadow-puffy-pink active:translate-y-px',
                     ].join(' ')}
                   >
                     <span>{showBedrockManual ? '✕' : '🔗'}</span>
-                    <span>{showBedrockManual ? t('servers.bedrock_hide_manual') : t('servers.bedrock_use_manual')}</span>
+                    <span>{showBedrockManual ? t('servers.bedrock_hide_manual') : bedrockFetchFailed ? t('servers.bedrock_fetch_failed_short') : t('servers.bedrock_use_manual')}</span>
                   </button>
                 </div>
               ) : mcVersions.length > 0 ? (
@@ -280,6 +299,16 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
               shadow-[0_8px_32px_rgba(255,200,221,0.25),0_2px_8px_rgba(0,0,0,0.08)]
               dark:shadow-[0_8px_32px_rgba(255,150,200,0.12),0_2px_8px_rgba(0,0,0,0.5)]
             ">
+              {/* 自動取得失敗バナー */}
+              {bedrockFetchFailed && (
+                <div className="flex items-start gap-2 px-3 py-2.5 rounded-2xl bg-red-50 dark:bg-red-900/20 border border-red-200/60 dark:border-red-700/40">
+                  <span className="text-sm flex-shrink-0">⚠️</span>
+                  <div>
+                    <p className="text-xs font-black text-red-600 dark:text-red-400 leading-tight">{t('servers.bedrock_fetch_failed')}</p>
+                    <p className="text-[10px] text-red-400 dark:text-red-500 mt-0.5">{t('servers.bedrock_fetch_retry')}</p>
+                  </div>
+                </div>
+              )}
               {/* 装飾: 右上コーナーのグロー */}
               <div className="
                 absolute -top-8 -right-8 w-32 h-32 rounded-full opacity-20
