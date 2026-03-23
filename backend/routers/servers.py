@@ -51,7 +51,6 @@ def _next_java_port(used: list[int]) -> int:
         port += 1
     return port
 
-
 def _next_bedrock_port(used: list[int]) -> int:
     """Bedrock 版は 19132 起点（Java と分離）"""
     port = 19132
@@ -59,13 +58,11 @@ def _next_bedrock_port(used: list[int]) -> int:
         port += 1
     return port
 
-
 async def _log_audit(db, user, action, target, detail="", ip=""):
     db.add(AuditLog(
         user_id=user.id, action=action, target=target,
         detail=detail, ip_address=ip
     ))
-
 
 def _check_jar_ready(server: MinecraftServer) -> bool:
     if not server.directory:
@@ -77,10 +74,8 @@ def _check_jar_ready(server: MinecraftServer) -> bool:
     jar_path = os.path.join(server.directory, server.jar_file)
     return os.path.isfile(jar_path) and os.path.getsize(jar_path) > 0
 
-
 def _dir_exists(server: MinecraftServer) -> bool:
     return bool(server.directory) and os.path.isdir(server.directory)
-
 
 def _get_bedrock_version(server_dir: str) -> Optional[str]:
     vf = os.path.join(server_dir, ".bedrock_version")
@@ -90,7 +85,6 @@ def _get_bedrock_version(server_dir: str) -> Optional[str]:
         except Exception:
             pass
     return None
-
 
 def _server_to_dict(server: MinecraftServer) -> Dict[str, Any]:
     ghost = not _dir_exists(server)
@@ -121,7 +115,6 @@ def _server_to_dict(server: MinecraftServer) -> Dict[str, Any]:
         "bedrock_version": bv,
     }
 
-
 def _force_remove_readonly(func, path, exc_info):
     try:
         os.chmod(path, stat.S_IWRITE)
@@ -129,13 +122,11 @@ def _force_remove_readonly(func, path, exc_info):
     except Exception as e:
         logger.warning(f"Force remove failed for {path}: {e}")
 
-
 def _safe_rmtree(path: str):
     if platform.system().lower() == "windows":
         shutil.rmtree(path, onerror=_force_remove_readonly)
     else:
         shutil.rmtree(path)
-
 
 # ──────────────────────────────────────────────
 # server.properties 同期
@@ -172,7 +163,6 @@ def _sync_server_properties(server_dir: str, port: int) -> None:
         logger.info(f"server.properties synced port={port} at {server_dir}")
     except Exception as e:
         logger.warning(f"Failed to sync server.properties: {e}")
-
 
 # ──────────────────────────────────────────────
 # Forge バージョン情報ヘルパー
@@ -233,7 +223,6 @@ async def _fetch_forge_versions(mc_version: str) -> Dict[str, Any]:
     except Exception as e:
         logger.warning(f"Failed to fetch Forge versions for {mc_version}: {e}")
         return {"latest": None, "recommended": None, "versions": []}
-
 
 # ──────────────────────────────────────────────
 # JARダウンロード（バックグラウンドタスク）
@@ -367,7 +356,7 @@ async def _download_jar_for_server(server: MinecraftServer) -> bool:
 
                 # インストーラー実行（同期でブロック）
                 java_path = await ensure_java(mc_version)
-                logger.info(f"Running Forge installer --installServer in {server_dir}")
+                logger.info(f"Running Forge --installServer in {server_dir}")
                 proc = await asyncio.create_subprocess_exec(
                     java_path, "-jar", installer_name, "--installServer",
                     cwd=server_dir,
@@ -376,18 +365,44 @@ async def _download_jar_for_server(server: MinecraftServer) -> bool:
                 )
                 stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=600)
                 output = stdout.decode(errors="replace")
-                logger.info(f"Forge installer output (tail):\n{output[-800:]}")
+                logger.info(f"Forge installer output (tail):\n{output[-1200:]}")
 
                 if proc.returncode != 0:
                     logger.error(f"Forge installer failed (rc={proc.returncode})")
                     return False
 
-                # Forge 1.17+ は "run.sh" / "run.bat" を生成するが
-                # jar_file として forge-*-shim.jar または user_jvm_args.txt を参照する。
-                # jar_file を自動検出して DB に反映できないためここでは server.jar へのシンボリックリンク/コピーを作成
-                # Forge は "@libraries/..." argfile 方式なので jar は unix_args.txt を参照
-                # → jar_file は installer_name で良い（起動時に別途ハンドリング）
-                logger.info(f"Forge server setup complete at {server_dir}")
+                # ── インストール成功確認 ──────────────────────────────────
+                # Forge 1.17+ は run.sh / run.bat を生成する
+                run_script_win = os.path.join(server_dir, "run.bat")
+                run_script_linux = os.path.join(server_dir, "run.sh")
+                libraries_dir = os.path.join(server_dir, "libraries")
+
+                has_run_script = (
+                    os.path.isfile(run_script_win) or
+                    os.path.isfile(run_script_linux)
+                )
+                has_libraries = os.path.isdir(libraries_dir)
+
+                if not has_run_script and not has_libraries:
+                    logger.error(
+                        f"Forge installer ran but neither run script nor libraries dir found. "
+                        f"Installation may have failed. Contents: {os.listdir(server_dir)}"
+                    )
+                    return False
+
+                # run.sh に実行権限を付与
+                if os.path.isfile(run_script_linux):
+                    try:
+                        st = os.stat(run_script_linux)
+                        os.chmod(run_script_linux, st.st_mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH)
+                        logger.info(f"chmod +x applied to {run_script_linux}")
+                    except Exception as e:
+                        logger.warning(f"chmod failed: {e}")
+
+                logger.info(
+                    f"Forge server setup complete at {server_dir} "
+                    f"(run_script={has_run_script}, libraries={has_libraries})"
+                )
                 return True
 
             # ── Fabric ────────────────────────────────────────────
@@ -588,230 +603,345 @@ async def _download_jar_for_server(server: MinecraftServer) -> bool:
                 TaskManager.error(t.id, str(e)[:200])
         return False
 
-
 async def _fetch_bedrock_latest_version(
     client: httpx.AsyncClient,
 ) -> Optional[str]:
     """
-    minecraft.wiki から最新 Bedrock Dedicated Server の ZIP URL を取得する。
-
-    Phase 1: httpx + HTTP/2 + 完全ブラウザ模倣 → log/phase1_httpx.html
-    Phase 2: subprocess curl (OS の TLS fingerprint) → log/phase2_curl.html
-    取得先: https://minecraft.wiki/w/Bedrock_Dedicated_Server のみ。
+    Bedrock-OSS GitHub JSON から stable バージョン文字列を取得する。
+    取得ソース: https://raw.githubusercontent.com/Bedrock-OSS/BDS-Versions/main/versions.json
+    Phase 1: httpx、Phase 2: subprocess curl
     """
     import platform as _platform
     import subprocess as _subprocess
+    import json as _json
 
     is_win = _platform.system().lower() == "windows"
-    cdn_key = "bin-win" if is_win else "bin-linux"
-    WIKI_URL = "https://minecraft.wiki/w/Bedrock_Dedicated_Server"
-
-    FULL_BROWSER_HEADERS = {
-        "User-Agent": (
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-            "AppleWebKit/537.36 (KHTML, like Gecko) "
-            "Chrome/124.0.0.0 Safari/537.36"
-        ),
-        "Accept": (
-            "text/html,application/xhtml+xml,application/xml;"
-            "q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,"
-            "application/signed-exchange;v=b3;q=0.7"
-        ),
-        "Accept-Language": "ja,en-US;q=0.9,en;q=0.8",
-        "Accept-Encoding": "gzip, deflate, br",
-        "Connection": "keep-alive",
-        "Upgrade-Insecure-Requests": "1",
-        "Sec-Fetch-Dest": "document",
-        "Sec-Fetch-Mode": "navigate",
-        "Sec-Fetch-Site": "none",
-        "Sec-Fetch-User": "?1",
-        "sec-ch-ua": '"Chromium";v="124", "Google Chrome";v="124", "Not-A.Brand";v="99"',
-        "sec-ch-ua-mobile": "?0",
-        "sec-ch-ua-platform": '"Windows"',
-        "Cache-Control": "max-age=0",
-    }
-    WIKI_REFERER_HEADERS = {
-        **FULL_BROWSER_HEADERS,
-        "Referer": "https://minecraft.wiki/",
-        "Sec-Fetch-Site": "same-origin",
+    os_key = "windows" if is_win else "linux"
+    GITHUB_JSON_URL = (
+        "https://raw.githubusercontent.com/Bedrock-OSS/"
+        "BDS-Versions/main/versions.json"
+    )
+    GITHUB_HEADERS = {
+        "User-Agent": "SectorTail-Server-Manager/1.0",
+        "Accept":     "application/json,text/plain,*/*",
     }
 
-    def _ver_key(url: str):
-        m = re.search(r"bedrock-server-([\d.]+)\.zip", url)
-        if not m:
-            return (0, 0, 0, 0)
+    def _parse_version(json_data: dict) -> Optional[str]:
         try:
-            return tuple(int(x) for x in m.group(1).split("."))
-        except Exception:
-            return (0, 0, 0, 0)
-
-    def _extract_best_url(html: str) -> Optional[str]:
-        """
-        HTML から OS 対応の最新 Bedrock ZIP URL を抽出する。
-        仕様変更に強い3パターンの正規表現でワイルドカード抽出。
-        Pattern 1: href 属性内  href="https://[^"]+/bin-(win|linux)/[^"]+.zip"
-        Pattern 2: ダブルクォート区切り (JSON・data属性対応)
-        Pattern 3: シングルクォート区切り
-        """
-        all_urls: list = []
-        p1 = re.findall(
-            r'href="(https://[^"]+/bin-(?:win|linux)/[^"]+\.zip)"',
-            html,
-        )
-        all_urls.extend([u for u in p1 if cdn_key in u])
-        p2 = re.findall(
-            r'https://[^"\s]+/bin-(?:win|linux)/[^"\s]+\.zip',
-            html,
-        )
-        all_urls.extend([u for u in p2 if cdn_key in u])
-        p3 = re.findall(
-            r"https://[^'\s]+/bin-(?:win|linux)/[^'\s]+\.zip",
-            html,
-        )
-        all_urls.extend([u for u in p3 if cdn_key in u])
-        unique_urls = list(dict.fromkeys(all_urls))
-        logger.info(
-            f"_extract_best_url: cdn={cdn_key} | "
-            f"p1={len(p1)} p2={len(p2)} p3={len(p3)} -> {len(unique_urls)} unique"
-        )
-        if not unique_urls:
-            return None
-        return sorted(unique_urls, key=_ver_key, reverse=True)[0]
-
-    def _save_phase_html(html: str, phase_filename: str, source_label: str) -> None:
-        # TODO: DEBUG ONLY - REMOVE LATER
-        try:
-            project_root = os.path.dirname(
-                os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-            )
-            log_dir = os.path.join(project_root, "log")
-            os.makedirs(log_dir, exist_ok=True)
-            out_path = os.path.join(log_dir, phase_filename)
-            with open(out_path, "w", encoding="utf-8") as _fh:
-                _fh.write(f"<!-- source={source_label} | chars={len(html)} -->\n")
-                _fh.write(html)
-            logger.info(
-                f"[DEBUG] {phase_filename} saved ({len(html)} chars)  "
-                f"# TODO: DEBUG ONLY - REMOVE LATER"
-            )
+            os_section = json_data.get(os_key, {})
+            if not isinstance(os_section, dict):
+                return None
+            stable = os_section.get("stable")
+            if not stable:
+                versions = os_section.get("versions", [])
+                if isinstance(versions, list) and versions:
+                    stable = versions[-1]
+            if not stable:
+                return None
+            version_str = str(stable).strip()
+            logger.info(f"Bedrock stable [{os_key}]: {version_str}")
+            return version_str
         except Exception as _e:
-            logger.warning(f"[DEBUG] save {phase_filename} failed: {_e}")
-
-    def _try_extract(html: str, phase_filename: str, source_label: str) -> Optional[str]:
-        _save_phase_html(html, phase_filename, source_label)  # TODO: DEBUG ONLY - REMOVE LATER
-        best_url = _extract_best_url(html)
-        logger.info(f"[{source_label}] best_url = {best_url!r}")
-        if not best_url:
+            logger.warning(f"_parse_version error: {_e}")
             return None
-        m = re.search(r"bedrock-server-([\d.]+)\.zip", best_url)
-        if m:
-            logger.info(f"Bedrock version [{source_label}]: {m.group(1)}")
-            return m.group(1)
-        return None
 
-    # ── Phase 1: httpx + HTTP/2 ── HTML を phase1_httpx.html に保存
-    # TODO: DEBUG ONLY - REMOVE LATER
+    # ── Phase 1: httpx ───────────────────────────────────────────────
     try:
-        logger.info("Bedrock Phase1: httpx (HTTP/2 attempt)...")
-        try:
-            async with httpx.AsyncClient(
-                http2=True, follow_redirects=True, timeout=30,
-            ) as h2_client:
-                resp = await h2_client.get(WIKI_URL, headers=WIKI_REFERER_HEADERS)
-        except Exception as h2_err:
-            logger.warning(f"HTTP/2 unavailable ({h2_err}), retrying HTTP/1.1...")
-            resp = await client.get(
-                WIKI_URL, headers=WIKI_REFERER_HEADERS,
-                follow_redirects=True, timeout=30,
-            )
+        logger.info(f"Bedrock Phase1: httpx → {GITHUB_JSON_URL}")
+        resp = await client.get(
+            GITHUB_JSON_URL, headers=GITHUB_HEADERS,
+            follow_redirects=True, timeout=20,
+        )
         logger.info(f"Phase1: HTTP {resp.status_code}")
         if resp.status_code == 200:
-            result = _try_extract(resp.text, "phase1_httpx.html", "httpx")
-            if result:
-                return result
-            logger.warning("Phase1: 200 OK but no Bedrock ZIP URLs found")
+            try:
+                json_data = resp.json()
+            except Exception:
+                json_data = {}
+            version = _parse_version(json_data)
+            if version:
+                return version
+            logger.warning("Phase1: JSON OK but no stable version found")
         else:
-            _save_phase_html(  # TODO: DEBUG ONLY - REMOVE LATER
-                resp.text, "phase1_httpx.html", f"httpx-{resp.status_code}"
-            )
-            logger.warning(
-                f"Phase1: HTTP {resp.status_code} (Cloudflare?) "
-                f"body={resp.text[:200]!r}"
-            )
+            logger.warning(f"Phase1: HTTP {resp.status_code}")
     except Exception as e:
         logger.warning(f"Phase1 failed: {type(e).__name__}: {e}")
 
-    # ── Phase 2: curl サブプロセス ── HTML を phase2_curl.html に保存
-    # TODO: DEBUG ONLY - REMOVE LATER
+    # ── Phase 2: curl ────────────────────────────────────────────────
     try:
-        logger.info("Bedrock Phase2: subprocess curl...")
+        logger.info(f"Bedrock Phase2: curl → {GITHUB_JSON_URL}")
         curl_cmd = [
-            "curl", "-s", "-L", "--max-time", "30", "--compressed",
-            "-H", f"User-Agent: {FULL_BROWSER_HEADERS['User-Agent']}",
-            "-H", f"Accept: {FULL_BROWSER_HEADERS['Accept']}",
-            "-H", "Accept-Language: ja,en-US;q=0.9,en;q=0.8",
-            "-H", "Referer: https://minecraft.wiki/",
-            "-H", "sec-ch-ua: " + FULL_BROWSER_HEADERS["sec-ch-ua"],
-            "-H", "sec-ch-ua-mobile: ?0",
-            "-H", "Sec-Fetch-Dest: document",
-            "-H", "Sec-Fetch-Mode: navigate",
-            "-H", "Sec-Fetch-Site: same-origin",
-            WIKI_URL,
+            "curl", "-s", "-L", "--max-time", "25",
+            "-H", f"User-Agent: {GITHUB_HEADERS['User-Agent']}",
+            "-H", f"Accept: {GITHUB_HEADERS['Accept']}",
+            GITHUB_JSON_URL,
         ]
         loop = asyncio.get_event_loop()
         proc = await loop.run_in_executor(
             None,
-            lambda: _subprocess.run(curl_cmd, capture_output=True, timeout=35),
+            lambda: _subprocess.run(curl_cmd, capture_output=True, timeout=30),
         )
         if proc.returncode == 0:
-            curl_html = proc.stdout.decode("utf-8", errors="replace")
-            logger.info(f"Phase2: curl OK ({len(curl_html)} chars)")
-            result = _try_extract(curl_html, "phase2_curl.html", "curl")
-            if result:
-                return result
-            logger.warning(
-                f"Phase2: curl OK but no Bedrock ZIP URLs found "
-                f"(HTML={len(curl_html)} chars)"
-            )
+            curl_output = proc.stdout.decode("utf-8", errors="replace")
+            logger.info(f"Phase2: curl OK ({len(curl_output)} chars)")
+            try:
+                json_data = _json.loads(curl_output)
+            except Exception:
+                json_data = {}
+            version = _parse_version(json_data)
+            if version:
+                return version
+            logger.warning("Phase2: JSON OK but no stable version found")
         else:
-            stderr_out = proc.stderr.decode("utf-8", errors="replace")[:300]
+            stderr_out = proc.stderr.decode("utf-8", errors="replace")[:200]
             logger.warning(f"Phase2: curl exit {proc.returncode}: {stderr_out}")
-            _save_phase_html(  # TODO: DEBUG ONLY - REMOVE LATER
-                f"<!-- exit={proc.returncode} -->\n{stderr_out}",
-                "phase2_curl.html",
-                f"curl-error-{proc.returncode}",
-            )
     except FileNotFoundError:
-        logger.warning("Phase2: curl not found on this system")
+        logger.warning("Phase2: curl not found")
     except Exception as e:
         logger.warning(f"Phase2 failed: {type(e).__name__}: {e}")
 
-    # Phase 3 (minecraft.net) は要件により廃止
     logger.error(
         "Bedrock fetch failed: Phase1 (httpx) and Phase2 (curl) both failed. "
-        "Target: https://minecraft.wiki/w/Bedrock_Dedicated_Server. "
+        f"Source: {GITHUB_JSON_URL}. "
         "Please provide a manual download URL."
     )
     return None
 
-@router.get("/paper-builds")
-async def get_paper_builds(mc_version: str, current_user=Depends(get_current_user)):
-    """PaperMC ビルド一覧（降順）"""
+@router.get("/mc-versions")
+async def get_mc_versions(current_user=Depends(get_current_user)):
+    """
+    Mojang version_manifest_v2.json から全 MC バージョン一覧を取得する。
+    type フィールド（release/snapshot）付きで返し、フロントで表示制御できるようにする。
+    """
     try:
         async with httpx.AsyncClient(timeout=15, follow_redirects=True) as client:
             resp = await client.get(
-                f"https://api.papermc.io/v2/projects/paper/versions/{mc_version}/builds"
+                "https://launchermeta.mojang.com/mc/game/version_manifest_v2.json"
             )
             resp.raise_for_status()
-            builds = resp.json().get("builds", [])
-            result = sorted(
-                [{"build": b["build"], "channel": b.get("channel", "default"),
-                  "promoted": b.get("promoted", False)} for b in builds],
-                key=lambda x: x["build"], reverse=True,
+            data = resp.json()
+        latest = data.get("latest", {})
+        versions = [
+            {
+                "id":   v["id"],
+                "type": v.get("type", "release"),
+                "url":  v.get("url", ""),
+            }
+            for v in data.get("versions", [])
+        ]
+        return {
+            "latest_release":  latest.get("release", ""),
+            "latest_snapshot": latest.get("snapshot", ""),
+            "versions": versions,  # 全量（バージョン数に上限なし）
+        }
+    except Exception as e:
+        logger.warning(f"Failed to fetch Mojang versions: {e}")
+        # フォールバック: API 呼び出し失敗時も UI を動作させるため最低限を返す
+        fallback = [
+            "1.21.11","1.21.10","1.21.8","1.21.7","1.21.4","1.21.3",
+            "1.21.1","1.21","1.20.6","1.20.4","1.20.2","1.20.1",
+            "1.20","1.19.4","1.19.2","1.18.2","1.17.1","1.16.5",
+            "1.15.2","1.14.4","1.13.2","1.12.2","1.11.2","1.10.2",
+            "1.9.4","1.8.9","1.7.10",
+        ]
+        return {
+            "latest_release":  fallback[0],
+            "latest_snapshot": "",
+            "versions": [{"id": v, "type": "release", "url": ""} for v in fallback],
+        }
+
+
+@router.get("/mc-versions/{version}/download-url")
+async def get_vanilla_download_url(
+    version: str,
+    current_user=Depends(get_current_user),
+):
+    """
+    Vanilla 特定バージョンの server.jar ダウンロード URL を Mojang から取得する。
+    version_manifest_v2.json で url を特定し、その JSON から downloads.server.url を返す。
+    """
+    try:
+        async with httpx.AsyncClient(timeout=20, follow_redirects=True) as client:
+            manifest_resp = await client.get(
+                "https://launchermeta.mojang.com/mc/game/version_manifest_v2.json"
             )
-        return {"builds": result, "latest": result[0]["build"] if result else None}
+            manifest_resp.raise_for_status()
+            manifest = manifest_resp.json()
+            ver_info = next(
+                (v for v in manifest.get("versions", []) if v["id"] == version),
+                None,
+            )
+            if not ver_info:
+                raise HTTPException(404, detail=f"Version {version} not found in Mojang manifest")
+            ver_resp = await client.get(ver_info["url"])
+            ver_resp.raise_for_status()
+            ver_data = ver_resp.json()
+            dl_url = ver_data.get("downloads", {}).get("server", {}).get("url")
+            if not dl_url:
+                raise HTTPException(404, detail=f"No server download found for {version}")
+        return {"version": version, "url": dl_url}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(502, detail=f"Mojang API error: {e}")
+
+
+@router.get("/paper-versions")
+async def get_paper_versions(current_user=Depends(get_current_user)):
+    """
+    PaperMC の全バージョン一覧を fill.papermc.io/v3 から取得する。
+    paper.json 構造: { "versions": { "1.21": ["1.21.11", ...], ... } }
+    """
+    try:
+        async with httpx.AsyncClient(timeout=15, follow_redirects=True) as client:
+            resp = await client.get("https://fill.papermc.io/v3/projects/paper")
+            resp.raise_for_status()
+            data = resp.json()
+        # versions は dict { "1.21": ["1.21.11", ...], ... }
+        versions_dict = data.get("versions", {})
+        if isinstance(versions_dict, dict):
+            # フラットな配列に展開して最新順にソート
+            all_versions: list[str] = []
+            for group_versions in versions_dict.values():
+                all_versions.extend(group_versions)
+            # stable っぽいもの（RC/pre 含まない）を先頭に
+            stable = [v for v in all_versions if not any(
+                x in v for x in ["-rc", "-pre", "-snapshot"]
+            )]
+            # バージョン文字列でソート（降順）
+            def ver_sort(v: str):
+                parts = v.replace("-", ".").split(".")
+                result = []
+                for p in parts:
+                    try: result.append(int(p))
+                    except: result.append(0)
+                return result
+            stable.sort(key=ver_sort, reverse=True)
+            all_versions_sorted = sorted(all_versions, key=ver_sort, reverse=True)
+            return {
+                "versions": all_versions_sorted,
+                "stable_versions": stable,
+                "latest": stable[0] if stable else (all_versions_sorted[0] if all_versions_sorted else ""),
+            }
+        elif isinstance(versions_dict, list):
+            # 旧 API 形式（フラット配列）
+            return {
+                "versions": versions_dict,
+                "stable_versions": versions_dict,
+                "latest": versions_dict[0] if versions_dict else "",
+            }
     except Exception as e:
         raise HTTPException(502, detail=f"PaperMC API error: {e}")
+
+
+@router.get("/paper-builds")
+async def get_paper_builds(mc_version: str, current_user=Depends(get_current_user)):
+    """
+    指定 MC バージョンの PaperMC ビルド一覧を fill.papermc.io/v3 から取得する。
+    f_txt.json 構造: { "version": {...}, "builds": [127, 126, ...] }
+    127.json 構造:  { "id": 127, "downloads": { "server:default": { "url": "...", "name": "..." } } }
+    """
+    try:
+        async with httpx.AsyncClient(timeout=20, follow_redirects=True) as client:
+            # ビルド一覧取得
+            builds_resp = await client.get(
+                f"https://fill.papermc.io/v3/projects/paper/versions/{mc_version}"
+            )
+            builds_resp.raise_for_status()
+            builds_data = builds_resp.json()
+            build_ids = builds_data.get("builds", [])
+            if not build_ids:
+                return {"builds": [], "latest": None}
+            # builds は降順（新しい順）で返ってくる
+            build_ids_sorted = sorted(build_ids, reverse=True)
+            latest_build_id = build_ids_sorted[0]
+            # 最新ビルドの詳細を取得してダウンロード URL を確認
+            build_detail_resp = await client.get(
+                f"https://fill.papermc.io/v3/projects/paper/versions/{mc_version}"
+                f"/builds/{latest_build_id}"
+            )
+            build_detail_resp.raise_for_status()
+            build_detail = build_detail_resp.json()
+            downloads = build_detail.get("downloads", {})
+            # "server:default" キーを探す
+            dl_info = downloads.get("server:default", downloads.get("application", {}))
+            dl_url  = dl_info.get("url", "")
+            dl_name = dl_info.get("name", f"paper-{mc_version}-{latest_build_id}.jar")
+
+        return {
+            "builds": [
+                {"build": b, "channel": "default", "promoted": (b == latest_build_id)}
+                for b in build_ids_sorted
+            ],
+            "latest": latest_build_id,
+            "latest_download_url": dl_url,
+            "latest_jar_name":     dl_name,
+        }
+    except Exception as e:
+        raise HTTPException(502, detail=f"PaperMC API error: {e}")
+
+
+@router.get("/forge-versions")
+async def get_forge_versions(
+    mc_version: str,
+    current_user=Depends(get_current_user),
+):
+    """
+    Forge バージョン一覧を maven-metadata.xml から取得する。
+    XML 構造: <versions><version>1.21-51.0.33</version>...</versions>
+    指定 mc_version に合致するビルドをフィルタし、降順で返す。
+    """
+    try:
+        async with httpx.AsyncClient(timeout=20, follow_redirects=True) as client:
+            resp = await client.get(
+                "https://maven.minecraftforge.net/net/minecraftforge/forge/maven-metadata.xml"
+            )
+            resp.raise_for_status()
+            xml_text = resp.text
+
+        import xml.etree.ElementTree as ET
+        root = ET.fromstring(xml_text)
+        # versioning/versions/version
+        versioning = root.find("versioning")
+        if versioning is None:
+            raise ValueError("No <versioning> in maven-metadata.xml")
+        versions_el = versioning.find("versions")
+        all_versions = [v.text for v in versions_el.findall("version") if v.text]
+
+        # フォーマット: "{mc_version}-{build}" 例: "1.21-51.0.33"
+        def _ver_key(full: str) -> tuple:
+            parts = full.split("-", 1)
+            if len(parts) < 2:
+                return (0, 0, 0, 0)
+            build = parts[1]
+            try:
+                return tuple(int(x) for x in build.split("."))
+            except Exception:
+                return (0, 0, 0, 0)
+
+        # mc_version に合致するもの抽出（完全一致 + 前方一致）
+        matched = [
+            v for v in all_versions
+            if v == f"{mc_version}-" or v.startswith(f"{mc_version}-")
+        ]
+        matched.sort(key=_ver_key, reverse=True)
+
+        if not matched:
+            return {"versions": [], "latest": None, "recommended": None}
+
+        latest = matched[0]
+        # build 番号部分のみ返す (例: "1.21-51.0.33" → "51.0.33")
+        def _build_only(full: str) -> str:
+            parts = full.split("-", 1)
+            return parts[1] if len(parts) == 2 else full
+
+        return {
+            "versions": [_build_only(v) for v in matched],
+            "latest":   _build_only(latest),
+            "recommended": _build_only(matched[-1]) if len(matched) > 1 else _build_only(latest),
+        }
+    except Exception as e:
+        raise HTTPException(502, detail=f"Forge metadata fetch error: {e}")
 
 
 @router.get("/fabric-versions")
@@ -820,51 +950,41 @@ async def get_fabric_versions(
     current_user=Depends(get_current_user),
 ):
     """
-    Fabric バージョン情報を返す。
-    Response: { loaders: [...], installers: [...] }
-    フロントエンドがサーバー作成モーダルで3つのバージョンを選択できるようにする。
+    Fabric loader / installer バージョン一覧を meta.fabricmc.net から取得する。
+    stable フラグでフィルタリング可能。
     """
     try:
-        async with httpx.AsyncClient(timeout=15, follow_redirects=True) as client:
-            # loader バージョン一覧（指定 MC バージョン対応のみ）
+        async with httpx.AsyncClient(timeout=20, follow_redirects=True) as client:
             loaders_resp = await client.get(
                 f"https://meta.fabricmc.net/v2/versions/loader/{mc_version}",
             )
             loaders_resp.raise_for_status()
             raw_loaders = loaders_resp.json()
-            loaders = [
-                {
-                    "version": item["loader"]["version"],
-                    "stable":  item["loader"].get("stable", True),
-                }
-                for item in raw_loaders
-                if item.get("loader", {}).get("version")
-            ]
 
-            # installer バージョン一覧（全バージョン共通）
-            installers_resp = await client.get(
+            installer_resp = await client.get(
                 "https://meta.fabricmc.net/v2/versions/installer",
             )
-            installers_resp.raise_for_status()
-            raw_installers = installers_resp.json()
-            installers = [
-                {
-                    "version": item["version"],
-                    "stable":  item.get("stable", True),
-                }
-                for item in raw_installers
-                if item.get("version")
-            ]
+            installer_resp.raise_for_status()
+            raw_installers = installer_resp.json()
 
-        return {
-            "mc_version": mc_version,
-            "loaders":    loaders,
-            "installers": installers,
-        }
-    except httpx.HTTPStatusError as e:
-        raise HTTPException(502, detail=f"Fabric meta API error: {e}")
+        loaders = [
+            {
+                "version": entry["loader"]["version"],
+                "stable":  entry["loader"].get("stable", True),
+            }
+            for entry in raw_loaders
+            if "loader" in entry
+        ]
+        installers = [
+            {
+                "version": i["version"],
+                "stable":  i.get("stable", True),
+            }
+            for i in raw_installers
+        ]
+        return {"loaders": loaders, "installers": installers}
     except Exception as e:
-        raise HTTPException(502, detail=f"Failed to fetch Fabric versions: {e}")
+        raise HTTPException(502, detail=f"Fabric API error: {e}")
 
 
 @router.get("/system/info")
@@ -880,7 +1000,6 @@ async def system_info(current_user=Depends(get_current_user)):
         "disk_used_gb":    disk.used   / 1024 / 1024 / 1024,
         "disk_percent":    disk.percent,
     }
-
 
 # ──────────────────────────────────────────────
 # CRUD
@@ -908,7 +1027,6 @@ async def list_servers(
         d = _server_to_dict(s)
         out.append(ServerOut(**d))
     return out
-
 
 @router.post("/", response_model=ServerOut)
 async def create_server(
@@ -991,7 +1109,6 @@ async def create_server(
     d = _server_to_dict(server)
     return ServerOut(**d)
 
-
 @router.get("/{server_id}", response_model=ServerOut)
 async def get_server(
     server_id: str,
@@ -1012,7 +1129,6 @@ async def get_server(
             server.status = proc.status
     d = _server_to_dict(server)
     return ServerOut(**d)
-
 
 @router.patch("/{server_id}", response_model=ServerOut)
 async def update_server(
@@ -1043,7 +1159,6 @@ async def update_server(
     await db.refresh(server)
     d = _server_to_dict(server)
     return ServerOut(**d)
-
 
 @router.delete("/{server_id}")
 async def delete_server(
@@ -1086,7 +1201,6 @@ async def delete_server(
 
     return {"message": "削除しました"}
 
-
 # ──────────────────────────────────────────────
 # JAR ダウンロード（手動トリガー）
 # ──────────────────────────────────────────────
@@ -1109,7 +1223,6 @@ async def download_jar(
         raise HTTPException(400, detail="稼働中のサーバーは更新できません")
     background_tasks.add_task(_download_jar_for_server, server)
     return {"message": "ダウンロードを開始しました。完了後に起動できます。"}
-
 
 # ──────────────────────────────────────────────
 # 起動 / 停止 / 再起動 / 強制終了
@@ -1198,7 +1311,6 @@ async def start_server(
     else:
         raise HTTPException(500, detail="起動に失敗しました")
 
-
 @router.post("/{server_id}/stop")
 async def stop_server(
     server_id: str,
@@ -1220,7 +1332,6 @@ async def stop_server(
                          ip=request.client.host if request.client else "")
         await db.commit()
     return {"message": "停止しました"}
-
 
 @router.post("/{server_id}/restart")
 async def restart_server(
@@ -1244,7 +1355,6 @@ async def restart_server(
         await db.commit()
     return {"message": "再起動しました"}
 
-
 @router.post("/{server_id}/force-kill")
 async def force_kill_server(
     server_id: str,
@@ -1265,7 +1375,6 @@ async def force_kill_server(
                          ip=request.client.host if request.client else "")
         await db.commit()
     return {"message": "強制終了しました"}
-
 
 # ──────────────────────────────────────────────
 # EULA
@@ -1293,7 +1402,6 @@ async def accept_eula(
     await db.commit()
     return {"message": "EULAに同意しました"}
 
-
 # ──────────────────────────────────────────────
 # ステータス / ブロードキャスト
 # ──────────────────────────────────────────────
@@ -1314,7 +1422,6 @@ async def server_status(
         uptime = int((datetime.now(timezone.utc) - proc.started_at).total_seconds())
     return {"status": proc.status, "uptime_seconds": uptime, **usage}
 
-
 @router.post("/{server_id}/broadcast")
 async def broadcast(
     server_id: str,
@@ -1326,7 +1433,6 @@ async def broadcast(
         raise HTTPException(404)
     await proc.send_command(f"say {body.get('message', '')}")
     return {"message": "送信しました"}
-
 
 # ──────────────────────────────────────────────
 # インポート機能
@@ -1406,7 +1512,6 @@ async def import_from_directory(
     _sync_server_properties(directory, port)
     d = _server_to_dict(server)
     return {"message": "インポートしました", "server": ServerOut(**d)}
-
 
 @router.post("/import/zip")
 async def import_from_zip(
@@ -1495,13 +1600,11 @@ async def import_from_zip(
     d = _server_to_dict(server)
     return {"message": "ZIPからインポートしました", "server": ServerOut(**d)}
 
-
 # ──────────────────────────────────────────────
 # Forge プロセス管理（インストール済み確認付き）
 # ──────────────────────────────────────────────
 
 from services.minecraft import MinecraftProcess  # noqa: E402 (circular guard)
-
 
 class ForgeProcess(MinecraftProcess):
     """Forge サーバー専用プロセス: run.sh / @argfile 対応"""

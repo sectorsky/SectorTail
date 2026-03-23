@@ -88,7 +88,9 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
   const [forgeVersion, setForgeVersion]   = useState('')
   const [forgeLoading, setForgeLoading]   = useState(false)
 
-  // Paper
+  // Paper — バージョン選択 + ビルド選択
+  const [paperVersions, setPaperVersions] = useState<string[]>([])
+  const [paperVersionsLoading, setPaperVersionsLoading] = useState(false)
   const [paperBuilds, setPaperBuilds] = useState<{ build: number; channel: string; promoted: boolean }[]>([])
   const [paperBuild, setPaperBuild]   = useState('')
   const [paperLoading, setPaperLoading] = useState(false)
@@ -97,6 +99,11 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
   const [fabricLoaders,    setFabricLoaders]    = useState<{ version: string; stable: boolean }[]>([])
   const [fabricInstallers, setFabricInstallers] = useState<{ version: string; stable: boolean }[]>([])
   const [fabricLoaderVer,    setFabricLoaderVer]    = useState('')
+  // Vanilla: スナップショット表示トグル
+  const [showSnapshot, setShowSnapshot] = useState(false)
+  const [allMcVersions, setAllMcVersions] = useState<{id: string; type: string}[]>([])
+  // Fabric: 不安定版表示トグル
+  const [showFabricUnstable, setShowFabricUnstable] = useState(false)
   const [fabricInstallerVer, setFabricInstallerVer] = useState('')
   const [fabricLoading, setFabricLoading] = useState(false)
 
@@ -111,43 +118,81 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
   const isPaper   = form.server_type === 'paper'
   const isFabric  = form.server_type === 'fabric'
 
-  // MC バージョン一覧
+  // MC バージョン一覧（Mojang version_manifest_v2 から全バージョン取得）
   useEffect(() => {
     serverApi.getMcVersions()
       .then(res => {
-        const { versions, latest } = res.data
-        setMcVersions(versions)
-        setForm(f => ({ ...f, mc_version: latest || versions[0] || '1.21.4' }))
+        const { versions, latest_release } = res.data
+        // 全バージョン保持（snapshot含む）
+        setAllMcVersions(versions || [])
+        // 初期は release のみ
+        const releases = (versions || []).filter((v: any) => v.type === 'release').map((v: any) => v.id)
+        setMcVersions(releases.length > 0 ? releases : ['1.21.11', '1.21.4', '1.21.1', '1.20.4'])
+        setForm(f => ({ ...f, mc_version: latest_release || releases[0] || '1.21.11' }))
       })
       .catch(() => {
-        const fallback = ['1.21.4', '1.21.1', '1.20.4', '1.20.1', '1.19.4', '1.18.2']
+        const fallback = ['1.21.11', '1.21.4', '1.21.1', '1.20.4', '1.20.1', '1.19.4', '1.18.2']
+        setAllMcVersions(fallback.map(id => ({ id, type: 'release' })))
         setMcVersions(fallback)
         setForm(f => ({ ...f, mc_version: fallback[0] }))
       })
       .finally(() => setVersionsLoading(false))
   }, [])
 
-  // Forge バージョン一覧
+  // snapshot トグル時にバージョンリストを更新
+  useEffect(() => {
+    if (allMcVersions.length === 0) return
+    const filtered = showSnapshot
+      ? allMcVersions.map((v: any) => v.id)
+      : allMcVersions.filter((v: any) => v.type === 'release').map((v: any) => v.id)
+    setMcVersions(filtered)
+    if (!filtered.includes(form.mc_version)) {
+      setForm(f => ({ ...f, mc_version: filtered[0] || '' }))
+    }
+  }, [showSnapshot, allMcVersions])
+
+  // Paper バージョン一覧（一度だけ取得）
+  useEffect(() => {
+    if (!isPaper) return
+    if (paperVersions.length > 0) return  // 取得済みなら再取得しない
+    setPaperVersionsLoading(true)
+    api.get('/servers/paper-versions')
+      .then(res => {
+        const versions = res.data.stable_versions || res.data.versions || []
+        setPaperVersions(versions)
+        // MC バージョンを最新の Paper 対応版に初期化
+        if (versions.length > 0 && !form.mc_version) {
+          setForm(f => ({ ...f, mc_version: versions[0] }))
+        }
+      })
+      .catch(() => setPaperVersions([]))
+      .finally(() => setPaperVersionsLoading(false))
+  }, [isPaper])
+
+  // Forge バージョン一覧 (maven-metadata.xml 由来のビルド番号)
   useEffect(() => {
     if (!isForge || !form.mc_version) return
     setForgeLoading(true)
     api.get(`/servers/forge-versions?mc_version=${form.mc_version}`)
       .then(res => {
         setForgeVersions(res.data)
-        setForgeVersion(res.data.recommended || res.data.latest || res.data.versions[0] || '')
+        setForgeVersion(res.data.latest || res.data.versions[0] || '')
       })
       .catch(() => setForgeVersions({ latest: null, recommended: null, versions: [] }))
       .finally(() => setForgeLoading(false))
   }, [isForge, form.mc_version])
 
-  // Paper ビルド一覧
+  // Paper ビルド一覧（選択中バージョンが変わるたびに再取得）
   useEffect(() => {
     if (!isPaper || !form.mc_version) return
     setPaperLoading(true)
+    setPaperBuilds([])
     api.get(`/servers/paper-builds?mc_version=${form.mc_version}`)
       .then(res => {
-        setPaperBuilds(res.data.builds || [])
-        setPaperBuild(String(res.data.latest || ''))
+        const builds = res.data.builds || []
+        setPaperBuilds(builds)
+        if (res.data.latest) setPaperBuild(String(res.data.latest))
+        else if (builds.length > 0) setPaperBuild(String(builds[0].build))
       })
       .catch(() => setPaperBuilds([]))
       .finally(() => setPaperLoading(false))
@@ -251,8 +296,23 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
             </div>
             <div>
               <label className="text-xs font-bold text-gray-500 mb-1 block">
-                {t('servers.mc_version')} {versionsLoading && <span className="text-gray-300 ml-1">{t('servers.version_loading')}</span>}
-                {isBedrock && <span className="text-blue-400 ml-1">{t('servers.bedrock_auto')}</span>}
+                <span className="flex items-center justify-between gap-2">
+                  <span>
+                    {t('servers.mc_version')} {versionsLoading && <span className="text-gray-300 ml-1">{t('servers.version_loading')}</span>}
+                    {isBedrock && <span className="text-blue-400 ml-1">{t('servers.bedrock_auto')}</span>}
+                  </span>
+                  {!isBedrock && !isForge && (
+                    <label className="flex items-center gap-1 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={showSnapshot}
+                        onChange={e => setShowSnapshot(e.target.checked)}
+                        className="w-3 h-3 rounded accent-pastel-pink"
+                      />
+                      <span className="text-[10px] text-gray-400 font-normal">{t('servers.show_snapshot')}</span>
+                    </label>
+                  )}
+                </span>
               </label>
               {isBedrock ? (
                 <div className="h-10 px-3 rounded-2xl border-2 border-pastel-blue/30 bg-pastel-blue/10 dark:bg-dream-surface/60 dark:border-dream-border flex items-center justify-between gap-2 shadow-[inset_0_2px_6px_rgba(189,224,254,0.15)] overflow-hidden">
@@ -279,12 +339,23 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
                     <span>{showBedrockManual ? t('servers.bedrock_hide_manual') : bedrockFetchFailed ? t('servers.bedrock_fetch_failed_short') : t('servers.bedrock_use_manual')}</span>
                   </button>
                 </div>
+              ) : isPaper ? (
+                // Paper: fill.papermc.io/v3 から取得した全バージョンを表示
+                paperVersions.length > 0 ? (
+                  <select value={form.mc_version} onChange={e => setForm({ ...form, mc_version: e.target.value })} className={INPUT_CLS}>
+                    {paperVersions.map(v => <option key={v} value={v}>{v}</option>)}
+                  </select>
+                ) : (
+                  <div className="px-3 py-2.5 rounded-xl bg-pastel-blue/10 text-gray-400 text-sm">
+                    {paperVersionsLoading ? t('servers.version_loading') : t('servers.paper_hint')}
+                  </div>
+                )
               ) : mcVersions.length > 0 ? (
                 <select value={form.mc_version} onChange={e => setForm({ ...form, mc_version: e.target.value })} className={INPUT_CLS}>
                   {mcVersions.map(v => <option key={v} value={v}>{v}</option>)}
                 </select>
               ) : (
-                <input value={form.mc_version} onChange={e => setForm({ ...form, mc_version: e.target.value })} placeholder="1.21.4" className={INPUT_CLS} />
+                <input value={form.mc_version} onChange={e => setForm({ ...form, mc_version: e.target.value })} placeholder="1.21.11" className={INPUT_CLS} />
               )}
             </div>
           </div>
@@ -423,7 +494,7 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
                 <select value={forgeVersion} onChange={e => setForgeVersion(e.target.value)} className={INPUT_CLS}>
                   {forgeVersions.versions.map(v => (
                     <option key={v} value={v}>
-                      {v}{v === forgeVersions.recommended ? ' ⭐推奨' : ''}{v === forgeVersions.latest && v !== forgeVersions.recommended ? ' 最新' : ''}
+                      {v}{v === forgeVersions.recommended ? ` ⭐${t('servers.forge_recommended')}` : ''}{v === forgeVersions.latest && v !== forgeVersions.recommended ? ` ${t('servers.forge_latest')}` : ''}
                     </option>
                   ))}
                 </select>
@@ -444,7 +515,7 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
               {paperBuilds.length > 0 ? (
                 <select value={paperBuild} onChange={e => setPaperBuild(e.target.value)} className={INPUT_CLS}>
                   {paperBuilds.map(b => (
-                    <option key={b.build} value={String(b.build)}>#{b.build}{b.promoted ? ' ★推奨' : ''} [{b.channel}]</option>
+                    <option key={b.build} value={String(b.build)}>#{b.build}{b.promoted ? ` ★${t('servers.paper_recommended')}` : ''} [{b.channel}]</option>
                   ))}
                 </select>
               ) : (
@@ -469,10 +540,21 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
 
               {/* Loader バージョン */}
               <div>
-                <label className="text-xs font-bold text-gray-500 mb-1 block">{t('servers.fabric_loader_version')}</label>
+                <label className="text-xs font-bold text-gray-500 mb-1 block flex items-center justify-between">
+                  <span>{t('servers.fabric_loader_version')}</span>
+                  <label className="flex items-center gap-1 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={showFabricUnstable}
+                      onChange={e => setShowFabricUnstable(e.target.checked)}
+                      className="w-3 h-3 rounded accent-pastel-pink"
+                    />
+                    <span className="text-[10px] text-gray-400 font-normal">{t('servers.show_unstable')}</span>
+                  </label>
+                </label>
                 {fabricLoaders.length > 0 ? (
                   <select value={fabricLoaderVer} onChange={e => setFabricLoaderVer(e.target.value)} className={INPUT_CLS}>
-                    {fabricLoaders.map(l => (
+                    {fabricLoaders.filter(l => showFabricUnstable || l.stable).map(l => (
                       <option key={l.version} value={l.version}>
                         {l.version}{l.stable ? '' : ' (unstable)'}
                       </option>

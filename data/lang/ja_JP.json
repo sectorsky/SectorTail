@@ -156,7 +156,15 @@
     "bedrock_manual_example": "例: https://www.minecraft.net/bedrockdedicatedserver/bin-win/bedrock-server-1.21.31.1.zip",
     "bedrock_manual_ready": "URL が設定されました — 作成時にこのURLからダウンロードします",
     "bedrock_official_link": "公式サイトでURLを確認する",
-    "bedrock_fetch_failed_short": "取得失敗 — URL入力"
+    "bedrock_fetch_failed_short": "取得失敗 — URL入力",
+    "show_snapshot": "スナップショットを表示",
+    "show_unstable": "開発版を表示",
+    "forge_recommended": "推奨",
+    "forge_latest": "最新",
+    "paper_recommended": "推奨",
+    "forge_install_running": "Forgeインストーラー実行中...",
+    "forge_install_done": "Forgeセットアップ完了",
+    "forge_install_failed": "Forgeインストーラーが失敗しました"
   },
   "console": {
     "title": "サーバーコンソール",
@@ -190,7 +198,7 @@
     }
   },
   "analytics": {
-    "title": "アナリティクス",
+    "title": "分析・メトリクス",
     "timezone_badge": "📍 表示: 設定タイムゾーン",
     "cpu": "🖥️ CPU使用率",
     "memory": "💾 メモリ使用量",

@@ -117,10 +117,20 @@ export default function ServerDetailPage() {
     } catch { toast.error(t('server_detail.restore_error')) }
   }
 
+  // [Fix] ちらつき防止: loadingServer 中は title='' を渡してHeader非表示にし
+  // スケルトン表示。サーバー名取得後のみサーバー名を表示する。
   if (loadingServer) {
     return (
-      <AppLayout title={t('server_detail.title')}>
-        <LoadingSpinner className="py-20" />
+      <AppLayout title="">
+        <div className="space-y-4 animate-pulse">
+          <div className="h-8 bg-pastel-blue/20 rounded-2xl w-48" />
+          <div className="card-puffy p-6 space-y-3">
+            <div className="h-4 bg-gray-200 dark:bg-dream-surface rounded-xl w-3/4" />
+            <div className="h-4 bg-gray-200 dark:bg-dream-surface rounded-xl w-1/2" />
+            <div className="h-4 bg-gray-200 dark:bg-dream-surface rounded-xl w-2/3" />
+          </div>
+          <div className="card-puffy p-6 h-32 bg-gray-50 dark:bg-dream-surface/50 rounded-3xl" />
+        </div>
       </AppLayout>
     )
   }
