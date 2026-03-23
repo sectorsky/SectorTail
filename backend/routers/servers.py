@@ -356,7 +356,7 @@ async def _download_jar_for_server(server: MinecraftServer) -> bool:
 
                 # インストーラー実行（同期でブロック）
                 java_path = await ensure_java(mc_version)
-                logger.info(f"Running Forge installer --installServer in {server_dir}")
+                logger.info(f"Running Forge --installServer in {server_dir}")
                 proc = await asyncio.create_subprocess_exec(
                     java_path, "-jar", installer_name, "--installServer",
                     cwd=server_dir,
@@ -365,18 +365,44 @@ async def _download_jar_for_server(server: MinecraftServer) -> bool:
                 )
                 stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=600)
                 output = stdout.decode(errors="replace")
-                logger.info(f"Forge installer output (tail):\n{output[-800:]}")
+                logger.info(f"Forge installer output (tail):\n{output[-1200:]}")
 
                 if proc.returncode != 0:
                     logger.error(f"Forge installer failed (rc={proc.returncode})")
                     return False
 
-                # Forge 1.17+ は "run.sh" / "run.bat" を生成するが
-                # jar_file として forge-*-shim.jar または user_jvm_args.txt を参照する。
-                # jar_file を自動検出して DB に反映できないためここでは server.jar へのシンボリックリンク/コピーを作成
-                # Forge は "@libraries/..." argfile 方式なので jar は unix_args.txt を参照
-                # → jar_file は installer_name で良い（起動時に別途ハンドリング）
-                logger.info(f"Forge server setup complete at {server_dir}")
+                # ── インストール成功確認 ──────────────────────────────────
+                # Forge 1.17+ は run.sh / run.bat を生成する
+                run_script_win = os.path.join(server_dir, "run.bat")
+                run_script_linux = os.path.join(server_dir, "run.sh")
+                libraries_dir = os.path.join(server_dir, "libraries")
+
+                has_run_script = (
+                    os.path.isfile(run_script_win) or
+                    os.path.isfile(run_script_linux)
+                )
+                has_libraries = os.path.isdir(libraries_dir)
+
+                if not has_run_script and not has_libraries:
+                    logger.error(
+                        f"Forge installer ran but neither run script nor libraries dir found. "
+                        f"Installation may have failed. Contents: {os.listdir(server_dir)}"
+                    )
+                    return False
+
+                # run.sh に実行権限を付与
+                if os.path.isfile(run_script_linux):
+                    try:
+                        st = os.stat(run_script_linux)
+                        os.chmod(run_script_linux, st.st_mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH)
+                        logger.info(f"chmod +x applied to {run_script_linux}")
+                    except Exception as e:
+                        logger.warning(f"chmod failed: {e}")
+
+                logger.info(
+                    f"Forge server setup complete at {server_dir} "
+                    f"(run_script={has_run_script}, libraries={has_libraries})"
+                )
                 return True
 
             # ── Fabric ────────────────────────────────────────────
@@ -680,6 +706,50 @@ async def _fetch_bedrock_latest_version(
         "Please provide a manual download URL."
     )
     return None
+
+@router.get("/mc-versions")
+async def get_mc_versions(current_user=Depends(get_current_user)):
+    """
+    Mojang version_manifest_v2.json から全 MC バージョン一覧を取得する。
+    type フィールド（release/snapshot）付きで返し、フロントで表示制御できるようにする。
+    """
+    try:
+        async with httpx.AsyncClient(timeout=15, follow_redirects=True) as client:
+            resp = await client.get(
+                "https://launchermeta.mojang.com/mc/game/version_manifest_v2.json"
+            )
+            resp.raise_for_status()
+            data = resp.json()
+        latest = data.get("latest", {})
+        versions = [
+            {
+                "id":   v["id"],
+                "type": v.get("type", "release"),
+                "url":  v.get("url", ""),
+            }
+            for v in data.get("versions", [])
+        ]
+        return {
+            "latest_release":  latest.get("release", ""),
+            "latest_snapshot": latest.get("snapshot", ""),
+            "versions": versions,  # 全量（バージョン数に上限なし）
+        }
+    except Exception as e:
+        logger.warning(f"Failed to fetch Mojang versions: {e}")
+        # フォールバック: API 呼び出し失敗時も UI を動作させるため最低限を返す
+        fallback = [
+            "1.21.11","1.21.10","1.21.8","1.21.7","1.21.4","1.21.3",
+            "1.21.1","1.21","1.20.6","1.20.4","1.20.2","1.20.1",
+            "1.20","1.19.4","1.19.2","1.18.2","1.17.1","1.16.5",
+            "1.15.2","1.14.4","1.13.2","1.12.2","1.11.2","1.10.2",
+            "1.9.4","1.8.9","1.7.10",
+        ]
+        return {
+            "latest_release":  fallback[0],
+            "latest_snapshot": "",
+            "versions": [{"id": v, "type": "release", "url": ""} for v in fallback],
+        }
+
 
 @router.get("/mc-versions/{version}/download-url")
 async def get_vanilla_download_url(

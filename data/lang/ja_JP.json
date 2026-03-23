@@ -161,7 +161,10 @@
     "show_unstable": "開発版を表示",
     "forge_recommended": "推奨",
     "forge_latest": "最新",
-    "paper_recommended": "推奨"
+    "paper_recommended": "推奨",
+    "forge_install_running": "Forgeインストーラー実行中...",
+    "forge_install_done": "Forgeセットアップ完了",
+    "forge_install_failed": "Forgeインストーラーが失敗しました"
   },
   "console": {
     "title": "サーバーコンソール",

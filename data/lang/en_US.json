@@ -161,7 +161,10 @@
     "show_unstable": "Show unstable",
     "forge_recommended": "recommended",
     "forge_latest": "latest",
-    "paper_recommended": "recommended"
+    "paper_recommended": "recommended",
+    "forge_install_running": "Running Forge installer...",
+    "forge_install_done": "Forge setup complete",
+    "forge_install_failed": "Forge installer failed"
   },
   "console": {
     "title": "Server Console",

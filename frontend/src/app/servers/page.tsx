@@ -88,7 +88,9 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
   const [forgeVersion, setForgeVersion]   = useState('')
   const [forgeLoading, setForgeLoading]   = useState(false)
 
-  // Paper
+  // Paper — バージョン選択 + ビルド選択
+  const [paperVersions, setPaperVersions] = useState<string[]>([])
+  const [paperVersionsLoading, setPaperVersionsLoading] = useState(false)
   const [paperBuilds, setPaperBuilds] = useState<{ build: number; channel: string; promoted: boolean }[]>([])
   const [paperBuild, setPaperBuild]   = useState('')
   const [paperLoading, setPaperLoading] = useState(false)
@@ -149,6 +151,24 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
     }
   }, [showSnapshot, allMcVersions])
 
+  // Paper バージョン一覧（一度だけ取得）
+  useEffect(() => {
+    if (!isPaper) return
+    if (paperVersions.length > 0) return  // 取得済みなら再取得しない
+    setPaperVersionsLoading(true)
+    api.get('/servers/paper-versions')
+      .then(res => {
+        const versions = res.data.stable_versions || res.data.versions || []
+        setPaperVersions(versions)
+        // MC バージョンを最新の Paper 対応版に初期化
+        if (versions.length > 0 && !form.mc_version) {
+          setForm(f => ({ ...f, mc_version: versions[0] }))
+        }
+      })
+      .catch(() => setPaperVersions([]))
+      .finally(() => setPaperVersionsLoading(false))
+  }, [isPaper])
+
   // Forge バージョン一覧 (maven-metadata.xml 由来のビルド番号)
   useEffect(() => {
     if (!isForge || !form.mc_version) return
@@ -162,14 +182,17 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
       .finally(() => setForgeLoading(false))
   }, [isForge, form.mc_version])
 
-  // Paper ビルド一覧
+  // Paper ビルド一覧（選択中バージョンが変わるたびに再取得）
   useEffect(() => {
     if (!isPaper || !form.mc_version) return
     setPaperLoading(true)
+    setPaperBuilds([])
     api.get(`/servers/paper-builds?mc_version=${form.mc_version}`)
       .then(res => {
-        setPaperBuilds(res.data.builds || [])
-        setPaperBuild(String(res.data.latest || ''))
+        const builds = res.data.builds || []
+        setPaperBuilds(builds)
+        if (res.data.latest) setPaperBuild(String(res.data.latest))
+        else if (builds.length > 0) setPaperBuild(String(builds[0].build))
       })
       .catch(() => setPaperBuilds([]))
       .finally(() => setPaperLoading(false))
@@ -316,12 +339,23 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
                     <span>{showBedrockManual ? t('servers.bedrock_hide_manual') : bedrockFetchFailed ? t('servers.bedrock_fetch_failed_short') : t('servers.bedrock_use_manual')}</span>
                   </button>
                 </div>
+              ) : isPaper ? (
+                // Paper: fill.papermc.io/v3 から取得した全バージョンを表示
+                paperVersions.length > 0 ? (
+                  <select value={form.mc_version} onChange={e => setForm({ ...form, mc_version: e.target.value })} className={INPUT_CLS}>
+                    {paperVersions.map(v => <option key={v} value={v}>{v}</option>)}
+                  </select>
+                ) : (
+                  <div className="px-3 py-2.5 rounded-xl bg-pastel-blue/10 text-gray-400 text-sm">
+                    {paperVersionsLoading ? t('servers.version_loading') : t('servers.paper_hint')}
+                  </div>
+                )
               ) : mcVersions.length > 0 ? (
                 <select value={form.mc_version} onChange={e => setForm({ ...form, mc_version: e.target.value })} className={INPUT_CLS}>
                   {mcVersions.map(v => <option key={v} value={v}>{v}</option>)}
                 </select>
               ) : (
-                <input value={form.mc_version} onChange={e => setForm({ ...form, mc_version: e.target.value })} placeholder="1.21.4" className={INPUT_CLS} />
+                <input value={form.mc_version} onChange={e => setForm({ ...form, mc_version: e.target.value })} placeholder="1.21.11" className={INPUT_CLS} />
               )}
             </div>
           </div>
