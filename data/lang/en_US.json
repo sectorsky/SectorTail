@@ -4,7 +4,7 @@
   "nav": {
     "dashboard": "Dashboard",
     "servers": "Servers",
-    "analytics": "Analytics",
+    "analytics": "Analytics & Metrics",
     "mods": "Mod/Plugin",
     "files": "File Manager",
     "transfer": "File Transfer",
@@ -146,17 +146,22 @@
     "bedrock_binary_hint": "Bedrock uses a dedicated binary instead of a JAR file",
     "bedrock_dl_url_label": "Download URL:",
     "bedrock_dl_url_fallback": "Resolving URL...",
-    "bedrock_fetch_failed": "Failed to auto-fetch Bedrock version info",
-    "bedrock_fetch_retry": "Please get the URL from the official site and enter it manually",
+    "bedrock_fetch_failed": "Failed to fetch Bedrock binary",
+    "bedrock_fetch_retry": "Please check the URL manually",
     "bedrock_use_manual": "Enter URL manually",
     "bedrock_hide_manual": "Back to auto",
     "bedrock_manual_title": "Manual Download URL",
     "bedrock_manual_hint": "If auto-detection fails, get the URL from the official site and enter it here",
-    "bedrock_manual_placeholder": "https://www.minecraft.net/bedrockdedicatedserver/bin-win/bedrock-server-1.26.3.1.zip",
-    "bedrock_manual_example": "e.g. https://www.minecraft.net/bedrockdedicatedserver/bin-win/bedrock-server-1.26.3.1.zip",
+    "bedrock_manual_placeholder": "https://www.minecraft.net/bedrockdedicatedserver/bin-win/bedrock-server-x.x.x.zip",
+    "bedrock_manual_example": "e.g. https://www.minecraft.net/bedrockdedicatedserver/bin-win/bedrock-server-1.21.31.1.zip",
     "bedrock_manual_ready": "URL is set — will download from this URL when creating",
     "bedrock_official_link": "Get URL from official site",
-    "bedrock_fetch_failed_short": "Fetch failed — Enter URL"
+    "bedrock_fetch_failed_short": "Fetch failed — Enter URL",
+    "show_snapshot": "Show snapshots",
+    "show_unstable": "Show unstable",
+    "forge_recommended": "recommended",
+    "forge_latest": "latest",
+    "paper_recommended": "recommended"
   },
   "console": {
     "title": "Server Console",
@@ -190,7 +195,7 @@
     }
   },
   "analytics": {
-    "title": "Analytics",
+    "title": "Analytics & Metrics",
     "timezone_badge": "📍 Displayed in configured timezone",
     "cpu": "🖥️ CPU Usage",
     "memory": "💾 Memory Usage",

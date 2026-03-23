@@ -3,24 +3,15 @@ import { useEffect, useState } from 'react'
 import AppLayout from '@/components/layout/AppLayout'
 import { serverApi, metricsApi } from '@/lib/api'
 import {
-  LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip,
-  ResponsiveContainer, AreaChart, Area
+  AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip,
+  ResponsiveContainer,
 } from 'recharts'
-import { formatInTimeZone } from 'date-fns-tz'
 import { useI18n } from '@/contexts/I18nContext'
 import { useAppSettings } from '@/contexts/SettingsContext'
 
-function toTzLabel(isoStr: string, tz: string, showDate: boolean): string {
-  try {
-    return formatInTimeZone(new Date(isoStr), tz, showDate ? 'MM/dd HH:mm' : 'HH:mm')
-  } catch {
-    return isoStr
-  }
-}
-
 export default function AnalyticsPage() {
   const { t } = useI18n()
-  const { timezone } = useAppSettings()
+  const { formatDateTZ, timezone } = useAppSettings()
   const [servers, setServers] = useState<any[]>([])
   const [selectedServer, setSelectedServer] = useState<string>('')
   const [metrics, setMetrics] = useState<any[]>([])
@@ -36,13 +27,21 @@ export default function AnalyticsPage() {
   useEffect(() => {
     if (!selectedServer) return
     metricsApi.get(selectedServer, hours).then(res => {
+      const showDate = hours > 24
       setMetrics(res.data.metrics.map((m: any) => ({
         ...m,
-        // タイムゾーン設定に従いラベル化
-        time: toTzLabel(m.timestamp, timezone, hours > 24),
+        // 監査ログと同一の formatDateTZ を使用（タイムゾーン二重変換を防止）
+        time: formatDateTZ(m.timestamp, {
+          timeZone: timezone,
+          month:  '2-digit',
+          day:    '2-digit',
+          hour:   '2-digit',
+          minute: '2-digit',
+          ...(showDate ? {} : { month: undefined, day: undefined }),
+        }),
       })))
     }).catch(() => {})
-  }, [selectedServer, hours, timezone])
+  }, [selectedServer, hours, timezone, formatDateTZ])
 
   const PERIODS = [
     { label: t('analytics.period_1h'),  value: 1   },
