@@ -500,7 +500,10 @@
     "no_url_error": "ダウンロードURLが見つかりません",
     "install_success": "{filename} のインストールを開始しました",
     "install_error": "インストールに失敗しました",
-    "type_resourcepack": "リソースパック"
+    "type_resourcepack": "リソースパック",
+    "type_mod": "Mod",
+    "type_plugin": "プラグイン",
+    "install_btn": "インストール"
   },
   "footer": "© 2026 Shimarisu All Rights Reserved.",
   "tasks": {
@@ -514,7 +517,9 @@
     "downloading": "ダウンロード中...",
     "extracting": "展開中...",
     "bedrock_downloading": "Bedrockバイナリ ダウンロード中...",
-    "bedrock_extracting": "Bedrockバイナリ 展開中..."
+    "bedrock_extracting": "Bedrockバイナリ 展開中...",
+    "phase_downloading": "ダウンロード中",
+    "phase_installing": "インストール中"
   },
   "server_detail": {
     "title": "サーバー詳細",
@@ -574,7 +579,8 @@
     "action_error": "エラーが発生しました",
     "processing": "処理中...",
     "eula_description": "Minecraftサーバーを起動するには Minecraft EULA に同意する必要があります。同意すると eula.txt が自動生成されます。",
-    "bedrock_dl_attempting": "ダウンロード試行中..."
+    "bedrock_dl_attempting": "ダウンロード試行中...",
+    "installing_lock": "インストール中は起動できません"
   },
   "server_settings": {
     "title": "サーバー設定",

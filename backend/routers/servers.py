@@ -377,8 +377,18 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                                 pct = max(1, int(forge_downloaded * 95 / forge_total))
                                 TaskManager.update(forge_task.id, pct, installer_url)
                 TaskManager.update(forge_task.id, 96, installer_url)
+                TaskManager.done(forge_task.id)  # DL フェーズ完了
 
-                # インストーラー実行（同期でブロック）
+                # ── インストールフェーズ ──────────────────────────────────
+                # type="install" で新規タスクを登録してフロントに「インストール中」を通知
+                install_task = TaskManager.create(
+                    label=f"Forge {mc_version}-{forge_version}",
+                    task_type="install",
+                    server_id=server.id,
+                    detail="installing",
+                )
+                TaskManager.update(install_task.id, 1, "installing")
+
                 java_path = await ensure_java(mc_version)
                 logger.info(f"Running Forge --installServer in {server_dir}")
                 proc = await asyncio.create_subprocess_exec(
@@ -393,8 +403,7 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
 
                 if proc.returncode != 0:
                     logger.error(f"Forge installer failed (rc={proc.returncode})")
-                    if "forge_task" in dir():
-                        TaskManager.error(forge_task.id, f"Installer exit code: {proc.returncode}")
+                    TaskManager.error(install_task.id, f"exit code: {proc.returncode}")
                     return False
 
                 # ── インストール成功確認 ──────────────────────────────────
@@ -429,8 +438,7 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                     f"Forge server setup complete at {server_dir} "
                     f"(run_script={has_run_script}, libraries={has_libraries})"
                 )
-                if "forge_task" in dir():
-                    TaskManager.done(forge_task.id)
+                TaskManager.done(install_task.id)
                 return True
 
             # ── Fabric ────────────────────────────────────────────
