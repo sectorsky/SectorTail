@@ -228,11 +228,15 @@ async def _fetch_forge_versions(mc_version: str) -> Dict[str, Any]:
 # JARダウンロード（バックグラウンドタスク）
 # ──────────────────────────────────────────────
 
-async def _download_jar_for_server(server: MinecraftServer) -> bool:
+async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str = "") -> bool:
     server_dir = server.directory
     mc_version  = (server.mc_version or "").strip()
     server_type = server.server_type.lower()
     os.makedirs(server_dir, exist_ok=True)
+
+    # 呼び出し元から渡された初期タスクを即座に「準備中」に更新
+    if initial_task_id:
+        TaskManager.update(initial_task_id, 1, f"Preparing {server_type}...")
 
     try:
         async with httpx.AsyncClient(
@@ -349,10 +353,26 @@ async def _download_jar_for_server(server: MinecraftServer) -> bool:
                 installer_path = os.path.join(server_dir, installer_name)
 
                 logger.info(f"Downloading Forge installer: {installer_url}")
-                resp = await client.get(installer_url)
-                resp.raise_for_status()
-                with open(installer_path, "wb") as f:
-                    f.write(resp.content)
+                # Forge インストーラーDLの進捗を TaskManager に即時登録
+                forge_task = TaskManager.create(
+                    label=f"Forge {mc_version}-{forge_version}",
+                    task_type="download",
+                    server_id=server.id,
+                    detail=installer_url,
+                )
+                TaskManager.update(forge_task.id, 1, installer_url)
+                async with client.stream("GET", installer_url) as forge_stream:
+                    forge_stream.raise_for_status()
+                    forge_total = int(forge_stream.headers.get("content-length", 0))
+                    forge_downloaded = 0
+                    with open(installer_path, "wb") as f:
+                        async for chunk in forge_stream.aiter_bytes(65536):
+                            f.write(chunk)
+                            forge_downloaded += len(chunk)
+                            if forge_total > 0:
+                                pct = max(1, int(forge_downloaded * 95 / forge_total))
+                                TaskManager.update(forge_task.id, pct, installer_url)
+                TaskManager.update(forge_task.id, 96, installer_url)
 
                 # インストーラー実行（同期でブロック）
                 java_path = await ensure_java(mc_version)
@@ -369,6 +389,8 @@ async def _download_jar_for_server(server: MinecraftServer) -> bool:
 
                 if proc.returncode != 0:
                     logger.error(f"Forge installer failed (rc={proc.returncode})")
+                    if "forge_task" in dir():
+                        TaskManager.error(forge_task.id, f"Installer exit code: {proc.returncode}")
                     return False
 
                 # ── インストール成功確認 ──────────────────────────────────
@@ -403,6 +425,8 @@ async def _download_jar_for_server(server: MinecraftServer) -> bool:
                     f"Forge server setup complete at {server_dir} "
                     f"(run_script={has_run_script}, libraries={has_libraries})"
                 )
+                if "forge_task" in dir():
+                    TaskManager.done(forge_task.id)
                 return True
 
             # ── Fabric ────────────────────────────────────────────
@@ -1104,9 +1128,17 @@ async def create_server(
     await db.commit()
     await db.refresh(server)
 
-    background_tasks.add_task(_download_jar_for_server, server)
+    # タスクを即時登録してフロントエンドが即座にポーリングできるようにする
+    initial_task = TaskManager.create(
+        label=server.display_name or server.name,
+        task_type="download",
+        server_id=str(server.id),
+        detail="Starting...",
+    )
+    background_tasks.add_task(_download_jar_for_server, server, initial_task.id)
 
     d = _server_to_dict(server)
+    d["task_id"] = initial_task.id  # フロントへタスクIDを返す
     return ServerOut(**d)
 
 @router.get("/{server_id}", response_model=ServerOut)

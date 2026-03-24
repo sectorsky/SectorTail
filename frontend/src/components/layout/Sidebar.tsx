@@ -203,7 +203,16 @@ export default function Sidebar() {
   useEffect(() => {
     pollTasks()
     const timer = setInterval(pollTasks, 3000)
-    return () => clearInterval(timer)
+    // サーバー作成直後の即時バッジ更新
+    const handleTaskStarted = () => {
+      pollTasks()
+      setTimeout(pollTasks, 800)
+    }
+    window.addEventListener('task-started', handleTaskStarted)
+    return () => {
+      clearInterval(timer)
+      window.removeEventListener('task-started', handleTaskStarted)
+    }
   }, [pollTasks])
 
   useEffect(() => {

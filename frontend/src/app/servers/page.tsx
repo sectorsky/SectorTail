@@ -247,6 +247,9 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
       }
       await serverApi.create(payload)
       toast.success(t('servers.create_success'))
+      // タスクが即座に表示されるようカスタムイベントを発火
+      // TaskOverlay と Sidebar がこれを受け取り即時ポーリングを行う
+      window.dispatchEvent(new CustomEvent('task-started'))
       onCreated(); onClose()
     } catch (e: any) {
       const detail: string = e.response?.data?.detail || t('common.error')
@@ -301,7 +304,7 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
                     {t('servers.mc_version')} {versionsLoading && <span className="text-gray-300 ml-1">{t('servers.version_loading')}</span>}
                     {isBedrock && <span className="text-blue-400 ml-1">{t('servers.bedrock_auto')}</span>}
                   </span>
-                  {!isBedrock && !isForge && (
+                  {!isBedrock && !isForge && !isPaper && (
                     <label className="flex items-center gap-1 cursor-pointer">
                       <input
                         type="checkbox"

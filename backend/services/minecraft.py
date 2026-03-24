@@ -182,8 +182,10 @@ class MinecraftProcess:
         self.status = "stopping"
         await self.send_command("stop")
         try:
-            await asyncio.wait_for(self.process.wait(), timeout=30)
+            # Forge は world 保存に時間がかかるため 60 秒待機する
+            await asyncio.wait_for(self.process.wait(), timeout=60)
         except asyncio.TimeoutError:
+            logger.warning(f"Server {self.server_id} did not stop within 60s, force killing")
             await self.force_kill()
         self.status = "stopped"
         self.started_at = None
@@ -296,8 +298,10 @@ class BedrockProcess(MinecraftProcess):
         self.status = "stopping"
         await self.send_command("stop")
         try:
-            await asyncio.wait_for(self.process.wait(), timeout=30)
+            # Forge は world 保存に時間がかかるため 60 秒待機する
+            await asyncio.wait_for(self.process.wait(), timeout=60)
         except asyncio.TimeoutError:
+            logger.warning(f"Server {self.server_id} did not stop within 60s, force killing")
             await self.force_kill()
         self.status = "stopped"
         self.started_at = None

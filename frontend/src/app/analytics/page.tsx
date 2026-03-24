@@ -9,9 +9,33 @@ import {
 import { useI18n } from '@/contexts/I18nContext'
 import { useAppSettings } from '@/contexts/SettingsContext'
 
+/**
+ * タイムスタンプを指定タイムゾーンでフォーマットする。
+ *
+ * 【修正: 監査ログと同一ロジック】
+ * - new Date(iso) は ISO 8601 末尾に +00:00 が付いていれば UTC として正しく解釈する
+ * - Intl.DateTimeFormat の timeZone オプションで変換するため二重変換は起きない
+ * - undefined を渡すと "12月" 等が混入するため、表示する項目のみ明示的に指定する
+ */
+function formatMetricTime(
+  iso: string,
+  timezone: string,
+  showDate: boolean,
+): string {
+  if (!iso) return ''
+  try {
+    const opts: Intl.DateTimeFormatOptions = showDate
+      ? { timeZone: timezone, month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }
+      : { timeZone: timezone, hour: '2-digit', minute: '2-digit' }
+    return new Intl.DateTimeFormat('ja-JP', opts).format(new Date(iso))
+  } catch {
+    return iso
+  }
+}
+
 export default function AnalyticsPage() {
   const { t } = useI18n()
-  const { formatDateTZ, timezone } = useAppSettings()
+  const { timezone } = useAppSettings()
   const [servers, setServers] = useState<any[]>([])
   const [selectedServer, setSelectedServer] = useState<string>('')
   const [metrics, setMetrics] = useState<any[]>([])
@@ -26,22 +50,14 @@ export default function AnalyticsPage() {
 
   useEffect(() => {
     if (!selectedServer) return
+    const showDate = hours > 24
     metricsApi.get(selectedServer, hours).then(res => {
-      const showDate = hours > 24
       setMetrics(res.data.metrics.map((m: any) => ({
         ...m,
-        // 監査ログと同一の formatDateTZ を使用（タイムゾーン二重変換を防止）
-        time: formatDateTZ(m.timestamp, {
-          timeZone: timezone,
-          month:  '2-digit',
-          day:    '2-digit',
-          hour:   '2-digit',
-          minute: '2-digit',
-          ...(showDate ? {} : { month: undefined, day: undefined }),
-        }),
+        time: formatMetricTime(m.timestamp, timezone, showDate),
       })))
     }).catch(() => {})
-  }, [selectedServer, hours, timezone, formatDateTZ])
+  }, [selectedServer, hours, timezone])
 
   const PERIODS = [
     { label: t('analytics.period_1h'),  value: 1   },
