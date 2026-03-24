@@ -15,9 +15,18 @@ import { useI18n } from '@/contexts/I18nContext'
 import { useAppSettings } from '@/contexts/SettingsContext'
 
 function toTzLabel(iso: string, tz: string): string {
+  // 監査ログと同一ロジック: Intl.DateTimeFormat で一段階変換のみ行う
+  // new Date(iso).toLocaleString() は環境のローカル時刻を挟むため使用しない
+  if (!iso) return ''
   try {
-    return new Date(iso).toLocaleString('ja-JP', { timeZone: tz, hour: '2-digit', minute: '2-digit' })
-  } catch { return iso.slice(11, 16) }
+    return new Intl.DateTimeFormat('ja-JP', {
+      timeZone: tz,
+      hour:     '2-digit',
+      minute:   '2-digit',
+    }).format(new Date(iso))
+  } catch {
+    return iso.slice(11, 16)
+  }
 }
 
 export default function ServerDetailPage() {

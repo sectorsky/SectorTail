@@ -361,6 +361,10 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                     detail=installer_url,
                 )
                 TaskManager.update(forge_task.id, 1, installer_url)
+                # initial_task_id (Preparing forge... 1%) を即座に完了させて
+                # フロントに残存しないようにする
+                if initial_task_id and initial_task_id != forge_task.id:
+                    TaskManager.done(initial_task_id)
                 async with client.stream("GET", installer_url) as forge_stream:
                     forge_stream.raise_for_status()
                     forge_total = int(forge_stream.headers.get("content-length", 0))

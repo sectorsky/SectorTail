@@ -70,7 +70,14 @@ export default function ModsPage() {
   const loadServers = useCallback(async () => {
     try {
       const [sr, vr] = await Promise.all([serverApi.list(), serverApi.getMcVersions()])
-      setServers(sr.data); setMcVersions(vr.data.versions || [])
+      setServers(sr.data)
+      // versions は [{id, type, url}] のオブジェクト配列なので .id を抽出し
+      // release のみを文字列配列として保持する
+      const rawVersions: any[] = vr.data.versions || []
+      const versionIds: string[] = rawVersions
+        .filter((v: any) => typeof v === 'string' || v?.type === 'release')
+        .map((v: any) => (typeof v === 'string' ? v : v.id))
+      setMcVersions(versionIds)
     } catch {}
   }, [])
   useEffect(() => { loadServers() }, [loadServers])
