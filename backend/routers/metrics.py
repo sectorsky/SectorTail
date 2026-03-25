@@ -27,15 +27,28 @@ async def get_metrics(
         .order_by(ServerMetric.timestamp)
     )
     metrics = result.scalars().all()
+    def _to_utc_iso(dt: datetime) -> str:
+        """
+        naive datetime (SQLite artifact) を UTC ISO-8601 に変換する。
+        末尾に +00:00 を付与することで JavaScript の new Date() が
+        ローカル時刻として誤解釈しないようにする。
+        """
+        if dt.tzinfo is None:
+            # naive → UTC と見なして tzinfo を付与
+            dt = dt.replace(tzinfo=timezone.utc)
+        else:
+            dt = dt.astimezone(timezone.utc)
+        return dt.isoformat()  # → "2024-01-01T12:00:00+00:00"
+
     return {
         "server_id": server_id,
         "metrics": [
             {
-                "timestamp": m.timestamp.isoformat(),
+                "timestamp":   _to_utc_iso(m.timestamp),
                 "cpu_percent": m.cpu_percent,
-                "memory_mb": m.memory_mb,
+                "memory_mb":   m.memory_mb,
                 "player_count": m.player_count,
-                "tps": m.tps,
+                "tps":         m.tps,
             }
             for m in metrics
         ],

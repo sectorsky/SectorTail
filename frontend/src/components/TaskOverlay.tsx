@@ -78,7 +78,18 @@ export default function TaskOverlay() {
   useEffect(() => {
     poll()
     const timer = setInterval(poll, 2000)
-    return () => clearInterval(timer)
+    // サーバー作成直後に task-started イベントが発火されたら即時ポーリング
+    const handleTaskStarted = () => {
+      poll()
+      // さらに 500ms 後にも再ポーリング（バックグラウンド登録の遅延を吸収）
+      setTimeout(poll, 500)
+      setTimeout(poll, 1500)
+    }
+    window.addEventListener('task-started', handleTaskStarted)
+    return () => {
+      clearInterval(timer)
+      window.removeEventListener('task-started', handleTaskStarted)
+    }
   }, [poll])
 
   const running = tasks.filter(t => t.status === 'running').length

@@ -499,7 +499,10 @@
     "no_url_error": "Download URL not found",
     "install_success": "Started installing {filename}",
     "install_error": "Installation failed",
-    "type_resourcepack": "Resource Pack"
+    "type_resourcepack": "Resource Pack",
+    "type_mod": "Mod",
+    "type_plugin": "Plugin",
+    "install_btn": "Install"
   },
   "footer": "© 2026 Shimarisu All Rights Reserved.",
   "tasks": {
@@ -513,7 +516,9 @@
     "downloading": "Downloading...",
     "extracting": "Extracting...",
     "bedrock_downloading": "Bedrock binary downloading...",
-    "bedrock_extracting": "Bedrock binary extracting..."
+    "bedrock_extracting": "Bedrock binary extracting...",
+    "phase_downloading": "Downloading",
+    "phase_installing": "Installing"
   },
   "server_detail": {
     "title": "Server Detail",
@@ -573,7 +578,8 @@
     "action_error": "An error occurred",
     "processing": "Processing...",
     "eula_description": "To start a Minecraft server, you must agree to the Minecraft EULA. Agreeing will automatically generate eula.txt.",
-    "bedrock_dl_attempting": "Attempting download..."
+    "bedrock_dl_attempting": "Attempting download...",
+    "installing_lock": "Cannot start while installing"
   },
   "server_settings": {
     "title": "Server Settings",

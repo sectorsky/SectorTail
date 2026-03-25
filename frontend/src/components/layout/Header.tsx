@@ -35,7 +35,7 @@ export default function Header({ title }: HeaderProps) {
         デスクトップ (lg以上) はサイドバーが固定表示されるのでマージン不要。
       */}
       <h1 className="text-lg lg:text-xl font-black text-gray-800 dark:text-white ml-12 lg:ml-0 truncate">
-        {title || 'Sector-Tail'}
+        {title !== undefined && title !== '' ? title : title === undefined ? 'Sector-Tail' : ''}
       </h1>
 
       <div className="flex items-center gap-2 flex-shrink-0">

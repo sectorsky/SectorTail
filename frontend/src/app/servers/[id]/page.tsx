@@ -13,11 +13,21 @@ import { cn, STATUS_LABELS, STATUS_COLORS, SERVER_TYPE_LABELS, SERVER_TYPE_COLOR
 import toast from 'react-hot-toast'
 import { useI18n } from '@/contexts/I18nContext'
 import { useAppSettings } from '@/contexts/SettingsContext'
+import api from '@/lib/api'
 
 function toTzLabel(iso: string, tz: string): string {
+  // 監査ログと同一ロジック: Intl.DateTimeFormat で一段階変換のみ行う
+  // new Date(iso).toLocaleString() は環境のローカル時刻を挟むため使用しない
+  if (!iso) return ''
   try {
-    return new Date(iso).toLocaleString('ja-JP', { timeZone: tz, hour: '2-digit', minute: '2-digit' })
-  } catch { return iso.slice(11, 16) }
+    return new Intl.DateTimeFormat('ja-JP', {
+      timeZone: tz,
+      hour:     '2-digit',
+      minute:   '2-digit',
+    }).format(new Date(iso))
+  } catch {
+    return iso.slice(11, 16)
+  }
 }
 
 export default function ServerDetailPage() {
@@ -36,6 +46,8 @@ export default function ServerDetailPage() {
   const [eulaAccepting,  setEulaAccepting]  = useState(false)
   const [creatingBackup, setCreatingBackup] = useState(false)
   const [downloading,    setDownloading]    = useState(false)
+  // Forge インストール中の起動ロック
+  const [runningTasks,   setRunningTasks]   = useState<any[]>([])
 
   const loadServer = useCallback(async () => {
     try {
@@ -51,6 +63,26 @@ export default function ServerDetailPage() {
       setMetrics(res.data.metrics.map((m: any) => ({ ...m, time: toTzLabel(m.timestamp, tz) })))
     } catch {}
   }, [serverId, tz])
+
+  // Forge インストール中の起動ロック: このサーバーの download/install タスクを監視
+  useEffect(() => {
+    const pollTasks = async () => {
+      try {
+        const res = await api.get('/tasks/')
+        const tasks: any[] = res.data.tasks ?? []
+        const serverTasks = tasks.filter(
+          (t: any) =>
+            t.server_id === serverId &&
+            t.status === 'running' &&
+            (t.type === 'download' || t.type === 'install'),
+        )
+        setRunningTasks(serverTasks)
+      } catch {}
+    }
+    pollTasks()
+    const timer = setInterval(pollTasks, 2000)
+    return () => clearInterval(timer)
+  }, [serverId])
 
   const loadBackups = useCallback(async () => {
     try {
@@ -198,10 +230,10 @@ export default function ServerDetailPage() {
             <div className="flex gap-2 flex-wrap">
               {isStopped && (
                 <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}
-                  disabled={!server.eula_accepted || !server.jar_ready}
+                  disabled={!server.eula_accepted || !server.jar_ready || runningTasks.length > 0}
                   onClick={() => serverAction(() => serverApi.start(serverId), t('server_detail.start_success'))}
                   className="flex items-center gap-1.5 px-4 py-2 rounded-2xl bg-green-400 text-white font-bold text-sm shadow-btn disabled:opacity-40 disabled:cursor-not-allowed"
-                  title={!server.eula_accepted ? t('server_detail.eula_title') : !server.jar_ready ? t('server_detail.jar_missing_java') : ''}>
+                  title={runningTasks.length > 0 ? t('server_detail.installing_lock') : !server.eula_accepted ? t('server_detail.eula_title') : !server.jar_ready ? t('server_detail.jar_missing_java') : ''}>
                   <Play size={14} fill="currentColor" /> {t('server.action.start')}
                 </motion.button>
               )}
