@@ -628,6 +628,13 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
             else:
                 raise ValueError(f"Unknown server type: {server_type}")
 
+        # initial_task_id（Preparing xxx...）を確実にクリーンアップ
+        # Forge は forge_task 作成時に完了させるため、その他のエディション用
+        if initial_task_id:
+            t_init = TaskManager.get(initial_task_id)
+            if t_init and t_init.status == "running":
+                TaskManager.done(initial_task_id)
+
         logger.info(f"Download complete: {server_dir}")
         return True
 

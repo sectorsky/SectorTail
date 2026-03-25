@@ -161,8 +161,12 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
         const versions = res.data.stable_versions || res.data.versions || []
         setPaperVersions(versions)
         // MC バージョンを最新の Paper 対応版に初期化
-        if (versions.length > 0 && !form.mc_version) {
-          setForm(f => ({ ...f, mc_version: versions[0] }))
+        // !form.mc_version だけでなく、現在の mc_version が Paper 未対応版の場合も更新
+        if (versions.length > 0) {
+          const isInPaper = versions.includes(form.mc_version)
+          if (!isInPaper) {
+            setForm(f => ({ ...f, mc_version: versions[0] }))
+          }
         }
       })
       .catch(() => setPaperVersions([]))
@@ -182,7 +186,9 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
       .finally(() => setForgeLoading(false))
   }, [isForge, form.mc_version])
 
-  // Paper ビルド一覧（選択中バージョンが変わるたびに再取得）
+  // Paper ビルド一覧（バージョン変更時 + バージョン一覧取得完了時に再取得）
+  // paperVersions を依存に含めることで、バージョン一覧がロードされた直後にも
+  // ビルド一覧フェッチが走るようにする（初期表示問題の修正）
   useEffect(() => {
     if (!isPaper || !form.mc_version) return
     setPaperLoading(true)
@@ -196,7 +202,9 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
       })
       .catch(() => setPaperBuilds([]))
       .finally(() => setPaperLoading(false))
-  }, [isPaper, form.mc_version])
+  // paperVersions を追加: バージョン一覧が揃った直後に mc_version が確定するため
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isPaper, form.mc_version, paperVersions.length])
 
   // Fabric バージョン一覧（MC バージョン変更時に再取得）
   useEffect(() => {

@@ -46,6 +46,8 @@ export default function ServerDetailPage() {
   const [eulaAccepting,  setEulaAccepting]  = useState(false)
   const [creatingBackup, setCreatingBackup] = useState(false)
   const [downloading,    setDownloading]    = useState(false)
+  // Forge インストール中の起動ロック
+  const [runningTasks,   setRunningTasks]   = useState<any[]>([])
 
   const loadServer = useCallback(async () => {
     try {
