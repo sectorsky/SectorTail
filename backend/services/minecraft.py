@@ -65,8 +65,7 @@ class MinecraftProcess:
     def subscribe(self) -> asyncio.Queue:
         q: asyncio.Queue = asyncio.Queue(maxsize=1000)
         self.log_subscribers.add(q)
-        for line in self.log_buffer[-200:]:
-            q.put_nowait(line)
+        # 過去ログは history イベントとして別途送信するため、ここではキューに入れない
         return q
 
     def unsubscribe(self, q: asyncio.Queue):

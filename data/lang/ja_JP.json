@@ -177,7 +177,15 @@
     "no_logs_connected": "サーバーログが表示されます...",
     "no_logs_connecting": "WebSocketに接続中...",
     "server_offline": "サーバー停止中",
-    "server_offline_hint": "サーバーが停止しています。起動ボタンを押してください。"
+    "server_offline_hint": "サーバーが停止しています。起動ボタンを押してください。",
+    "command_placeholder": "コマンドを入力...",
+    "history_hint": "矢印ボタンで履歴を表示できます",
+    "search_placeholder": "ログを検索...",
+    "search_next": "次へ",
+    "search_prev": "前へ",
+    "search_no_results": "一致なし",
+    "jump_top": "一番上へ",
+    "jump_bottom": "一番下へ"
   },
   "audit": {
     "title": "監査ログ",
