@@ -1,22 +1,4 @@
 'use client'
-/**
- * console/page.tsx — 統合修正版
- *
- * [Fix③] ログ重複表示の完全修正:
- *   - historyLoadedRef を useRef(false) で保持し、マウント時のみ false にリセット。
- *   - connect() の依存配列から serverStopped を除去することで、
- *     serverStopped 変化のたびに connect が再生成→useEffect 再実行→
- *     historyLoadedRef が再リセット→ history が再適用される問題を解消。
- *   - serverStopped は ref でも管理し、クロージャ内で常に最新値を参照できるようにする。
- *
- * [Fix④] ボタン状態同期の修正:
- *   - serverApi.get() で 3 秒ごとにサーバー状態をポーリングする。
- *   - WebSocket の server_stopped イベントに加え、API ポーリングでも
- *     serverStatus を更新することで、サーバー再起動後に「起動中 → 停止中」
- *     表示がスタックするバグを解消。
- *   - serverStatus ('running'|'stopped'|'starting'|'stopping'|'crashed'|null) を
- *     状態管理し、ボタン表示をこれに連動させる。
- */
 import { useEffect, useRef, useState, useCallback } from 'react'
 import { useParams } from 'next/navigation'
 import AppLayout from '@/components/layout/AppLayout'
@@ -27,7 +9,7 @@ import {
   Play, Square, RotateCcw, RefreshCw,
 } from 'lucide-react'
 import { useI18n } from '@/contexts/I18nContext'
-import { serverApi } from '@/lib/api'
+import { serverApi, consoleApi } from '@/lib/api'
 import toast from 'react-hot-toast'
 
 type ServerStatus = 'running' | 'stopped' | 'starting' | 'stopping' | 'crashed' | 'lost' | null
@@ -72,7 +54,6 @@ export default function ConsolePage() {
   const [cmdHistory,   setCmdHistory]   = useState<string[]>([])
   const [historyIdx,   setHistoryIdx]   = useState(-1)
   const [connected,    setConnected]    = useState(false)
-  // [Fix④] サーバー状態を API ポーリングで管理
   const [serverStatus, setServerStatus] = useState<ServerStatus>(null)
   const [actionLoading, setActionLoading] = useState<'start'|'stop'|'restart'|null>(null)
 
@@ -83,17 +64,13 @@ export default function ConsolePage() {
   const unmountedRef   = useRef(false)
   const autoScroll     = useRef(true)
 
-  // [Fix③] history メッセージフラグ — useEffect の依存配列に影響しない ref で管理
   const historyLoadedRef  = useRef(false)
-  // [Fix③] serverStopped を ref でも保持してクロージャから最新値を参照できるようにする
   const serverStoppedRef  = useRef(false)
 
-  // serverStatus から導出する boolean
   const serverStopped = serverStatus !== null &&
     (serverStatus === 'stopped' || serverStatus === 'crashed' || serverStatus === 'lost')
   const serverRunning = serverStatus === 'running'
 
-  // [Fix④] API ポーリングでサーバー状態を同期
   const pollStatus = useCallback(async () => {
     if (unmountedRef.current) return
     try {
@@ -101,7 +78,6 @@ export default function ConsolePage() {
       const status: ServerStatus = res.data?.status ?? null
       setServerStatus(status)
 
-      // stopped/crashed になったら WebSocket 再接続タイマーも止める
       const isStopped = status === 'stopped' || status === 'crashed' || status === 'lost'
       serverStoppedRef.current = isStopped
       if (isStopped && reconnectTimer.current) {
@@ -109,15 +85,12 @@ export default function ConsolePage() {
         reconnectTimer.current = null
       }
     } catch {
-      // API エラーは無視（サーバー落ちている可能性もある）
     }
   }, [serverId])
 
-  // [Fix③] connect の依存配列から serverStopped を除去
-  // serverStoppedRef.current を参照することでクロージャ問題を回避
   const connect = useCallback(() => {
     if (unmountedRef.current) return
-    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) return
+    if (wsRef.current && (wsRef.current.readyState === WebSocket.OPEN || wsRef.current.readyState === WebSocket.CONNECTING)) return
 
     const token  = Cookies.get('token') || ''
     const wsBase = getWsBase()
@@ -133,7 +106,6 @@ export default function ConsolePage() {
     ws.onclose = () => {
       if (unmountedRef.current) return
       setConnected(false)
-      // [Fix③] serverStoppedRef で最新値を参照（クロージャの古い値問題を解消）
       if (!serverStoppedRef.current) {
         reconnectTimer.current = setTimeout(() => {
           if (!unmountedRef.current) connect()
@@ -149,8 +121,6 @@ export default function ConsolePage() {
         const data = JSON.parse(e.data)
 
         if (data.type === 'history') {
-          // [Fix③] historyLoadedRef が false のときのみ history を適用
-          // connect() が再生成されても ref は変わらないため重複適用されない
           if (!historyLoadedRef.current) {
             historyLoadedRef.current = true
             setLogs(data.messages ?? [])
@@ -167,7 +137,6 @@ export default function ConsolePage() {
         }
 
         if (data.type === 'server_stopped') {
-          // WebSocket からの停止通知も状態に反映
           serverStoppedRef.current = true
           setServerStatus('stopped')
           setConnected(false)
@@ -179,18 +148,16 @@ export default function ConsolePage() {
         }
       } catch {}
     }
-  }, [serverId])  // [Fix③] serverStopped を依存配列から除去
+  }, [serverId])
 
   useEffect(() => {
     unmountedRef.current = false
-    // [Fix③] マウント時のみ historyLoadedRef をリセット
     historyLoadedRef.current = false
     serverStoppedRef.current = false
 
     connect()
     pollStatus()
 
-    // [Fix④] 定期的に API でサーバー状態をポーリング
     pollTimer.current = setInterval(pollStatus, STATUS_POLL_MS)
 
     return () => {
@@ -238,7 +205,13 @@ export default function ConsolePage() {
     URL.revokeObjectURL(url)
   }
 
-  // [Fix④] 操作ハンドラ — 完了後に pollStatus を呼んで即座にボタン状態を同期
+  const clearLogs = async () => {
+    setLogs([])
+    try {
+      await consoleApi.clearLogs(serverId)
+    } catch {}
+  }
+
   const handleStart = async (e: React.MouseEvent) => {
     e.preventDefault()
     if (actionLoading) return
@@ -248,7 +221,6 @@ export default function ConsolePage() {
       await serverApi.start(serverId)
       toast.success(t('server_detail.start_success'))
       serverStoppedRef.current = false
-      // 起動後に WS 再接続 + 状態ポーリング
       setTimeout(() => {
         historyLoadedRef.current = false
         connect()
@@ -256,7 +228,7 @@ export default function ConsolePage() {
       }, 2000)
     } catch (err: any) {
       toast.error(err?.response?.data?.detail || t('server_detail.action_error'))
-      await pollStatus()  // 失敗時も状態を復元
+      await pollStatus()
     } finally {
       setActionLoading(null)
     }
@@ -297,7 +269,6 @@ export default function ConsolePage() {
     }
   }
 
-  // ボタン表示ロジック — serverStatus に基づく
   const isTransitioning = serverStatus === 'starting' || serverStatus === 'stopping'
 
   return (
@@ -306,13 +277,11 @@ export default function ConsolePage() {
 
         <BackButton serverId={serverId} />
 
-        {/* ── ヘッダー ── */}
         <div className="flex items-center justify-between flex-wrap gap-2">
           <div className="flex items-center gap-3 flex-wrap">
             <Terminal size={20} className="text-gray-500" />
             <h2 className="font-black text-gray-800 dark:text-white">{t('console.title')}</h2>
 
-            {/* [Fix④] ステータスバッジ — serverStatus 連動 */}
             {serverStopped ? (
               <span className="flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full bg-gray-100 text-gray-500 dark:bg-dream-surface dark:text-gray-400">
                 <span className="w-1.5 h-1.5 rounded-full bg-gray-400" />
@@ -338,7 +307,6 @@ export default function ConsolePage() {
           </div>
 
           <div className="flex gap-2 flex-wrap">
-            {/* [Fix④] ボタン — serverStatus に完全連動 */}
             {serverStopped ? (
               <button
                 onClick={handleStart}
@@ -391,7 +359,7 @@ export default function ConsolePage() {
               <Download size={13} /> {t('console.save_logs')}
             </button>
             <button
-              onClick={() => setLogs([])}
+              onClick={clearLogs}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-gray-400 hover:bg-gray-100 dark:hover:bg-dream-surface transition-colors"
             >
               <Trash2 size={13} /> {t('console.clear')}
@@ -399,7 +367,6 @@ export default function ConsolePage() {
           </div>
         </div>
 
-        {/* ── コンソールウィンドウ ── */}
         <div className="card-puffy p-0 overflow-hidden">
           <div
             className="bg-gray-950 rounded-3xl p-4 min-h-96 max-h-[600px] overflow-y-auto font-mono text-sm"
@@ -428,7 +395,6 @@ export default function ConsolePage() {
           </div>
         </div>
 
-        {/* ── コマンド入力 ── */}
         <form onSubmit={sendCommand} className="flex gap-3">
           <input
             value={cmd}

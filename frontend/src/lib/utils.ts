@@ -22,13 +22,6 @@ export function formatUptime(seconds: number): string {
   return `${mins}分`
 }
 
-/**
- * ISO 8601 文字列を指定タイムゾーンでフォーマットする。
- * timezone を省略した場合は Asia/Tokyo をデフォルトにする。
- *
- * ※ コンポーネント内では SettingsContext の formatDateTZ() を優先使用してください。
- *   このユーティリティは、Context が使えない箇所（型定義ファイル等）向けです。
- */
 export function formatDate(iso: string, timezone: string = 'Asia/Tokyo'): string {
   if (!iso) return ''
   try {
@@ -46,7 +39,6 @@ export function formatDate(iso: string, timezone: string = 'Asia/Tokyo'): string
   }
 }
 
-/** 短縮形: MM/DD HH:mm のみ */
 export function formatDateShort(iso: string, timezone: string = 'Asia/Tokyo'): string {
   if (!iso) return ''
   try {
@@ -60,6 +52,17 @@ export function formatDateShort(iso: string, timezone: string = 'Asia/Tokyo'): s
   } catch {
     return ''
   }
+}
+
+export function extractErrorMessage(e: any, fallback: string): string {
+  const detail = e?.response?.data?.detail
+  if (Array.isArray(detail)) {
+    return detail.map((d: any) => d.msg || JSON.stringify(d)).join(', ')
+  }
+  if (typeof detail === 'string') {
+    return detail
+  }
+  return fallback
 }
 
 export const SERVER_TYPE_LABELS: Record<string, string> = {
@@ -89,12 +92,6 @@ export const STATUS_COLORS: Record<string, string> = {
   lost:     'text-orange-400',
 }
 
-/**
- * STATUS_LABELS は i18n 対応のため削除しています。
- * コンポーネント側で useI18n() の t('server.status.{status}') を使用してください。
- *
- * 後方互換のために残す場合はフォールバック用の日本語値を保持します。
- */
 export const STATUS_LABELS: Record<string, string> = {
   running:  '稼働中',
   stopped:  '停止中',

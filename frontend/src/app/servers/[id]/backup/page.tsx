@@ -6,7 +6,7 @@ import BackButton from '@/components/BackButton'
 import LoadingSpinner from '@/components/LoadingSpinner'
 import { backupApi } from '@/lib/api'
 import { Archive, Plus, RotateCcw, Trash2 } from 'lucide-react'
-import { formatBytes, formatDate } from '@/lib/utils'
+import { formatBytes, formatDate, extractErrorMessage } from '@/lib/utils'
 import toast from 'react-hot-toast'
 import { motion } from 'framer-motion'
 import { useI18n } from '@/contexts/I18nContext'
@@ -33,17 +33,19 @@ export default function BackupPage() {
     try {
       await backupApi.create(serverId)
       toast.success(t('backup.create_success'))
+      window.dispatchEvent(new CustomEvent('task-started'))
       setTimeout(load, 2000)
-    } catch { toast.error(t('backup.create_error')) }
+    } catch (e: any) { toast.error(extractErrorMessage(e, t('backup.create_error'))) }
     finally   { setCreating(false) }
   }
 
   const restore = async (path: string) => {
     if (!confirm(t('backup.restore_confirm'))) return
     try {
+      window.dispatchEvent(new CustomEvent('task-started'))
       await backupApi.restore(serverId, path)
       toast.success(t('backup.restore_success'))
-    } catch { toast.error(t('backup.restore_error')) }
+    } catch (e: any) { toast.error(extractErrorMessage(e, t('backup.restore_error'))) }
   }
 
   const del = async (path: string) => {

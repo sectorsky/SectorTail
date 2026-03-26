@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import AppLayout from '@/components/layout/AppLayout'
 import { userApi } from '@/lib/api'
 import { Plus, Trash2, X } from 'lucide-react'
-import { formatDate } from '@/lib/utils'
+import { formatDate, extractErrorMessage } from '@/lib/utils'
 import toast from 'react-hot-toast'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useI18n } from '@/contexts/I18nContext'
@@ -18,7 +18,7 @@ function CreateUserModal({ onClose, onCreated }: any) {
       toast.success(t('users.create_success'))
       onCreated(); onClose()
     } catch (e: any) {
-      toast.error(e.response?.data?.detail || t('users.create_error'))
+      toast.error(extractErrorMessage(e, t('users.create_error')))
     }
   }
   const FIELDS = [

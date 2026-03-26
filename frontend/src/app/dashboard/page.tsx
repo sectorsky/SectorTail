@@ -33,7 +33,7 @@ export default function DashboardPage() {
   const [servers, setServers] = useState<MinecraftServer[]>([])
   const [sysInfo, setSysInfo] = useState<SystemInfo | null>(null)
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (silent = false) => {
     try {
       const [sv, sys] = await Promise.all([serverApi.list(), serverApi.systemInfo()])
       setServers(sv.data)
@@ -42,8 +42,8 @@ export default function DashboardPage() {
   }, [])
 
   useEffect(() => {
-    load()
-    const timer = setInterval(load, 10000)
+    load(false)
+    const timer = setInterval(() => load(true), 10000)
     return () => clearInterval(timer)
   }, [load])
 

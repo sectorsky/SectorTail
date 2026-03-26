@@ -1,4 +1,3 @@
-"""Backup router"""
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
@@ -42,8 +41,16 @@ async def create_backup(
     db.add(AuditLog(user_id=current_user.id, action="backup_create", target=server.name))
     await db.commit()
 
+    from services.task_manager import TaskManager
+    task = TaskManager.create(
+        label=f"Backup {backup_obj.name}",
+        task_type="backup",
+        server_id=server_id,
+        detail="Starting backup..."
+    )
+
     async def run_backup():
-        res = await backup_service.create_backup(server_id, server.directory, payload.name)
+        res = await backup_service.create_backup(server_id, server.directory, backup_obj.name, task.id)
         from database import AsyncSessionLocal
         from sqlalchemy import update
         async with AsyncSessionLocal() as sess:
@@ -74,7 +81,17 @@ async def restore_backup(
         raise HTTPException(404)
 
     backup_path = body.get("path", "")
-    res = await backup_service.restore_backup(server_id, server.directory, backup_path)
+    
+    from services.task_manager import TaskManager
+    import os
+    task = TaskManager.create(
+        label=f"Restore {os.path.basename(backup_path)}",
+        task_type="restore",
+        server_id=server_id,
+        detail="Starting restore..."
+    )
+
+    res = await backup_service.restore_backup(server_id, server.directory, backup_path, task.id)
     db.add(AuditLog(user_id=current_user.id, action="backup_restore", target=server.name, detail=backup_path))
     await db.commit()
     return res
