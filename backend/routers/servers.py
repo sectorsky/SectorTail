@@ -7,6 +7,7 @@ Servers router — 全面修正版
   4. ポート分離: Bedrock は 19132 起点、Java は 25565 起点
   5. server.properties 同期: ポート変更時・起動前に自動書き換え
   6. インポート機能: ディレクトリ指定 / ZIP アップロードでの登録
+  7. Forge 26.1+ Java 25 要件対応
 """
 import io
 import os
@@ -728,7 +729,22 @@ async def start_server(
     if server.server_type == "bedrock":
         proc = BedrockProcess(server_id=server.id, server_dir=server.directory)
     else:
-        java_path = await ensure_java(server.mc_version)
+        java_ver_to_request = server.mc_version
+        if server.server_type == "forge":
+            m = re.search(r"forge-[\d.]+-(.+?)(?:-installer)?\.jar", server.jar_file)
+            if m:
+                forge_ver_str = m.group(1)
+                parts = forge_ver_str.split('.')
+                if len(parts) >= 2:
+                    try:
+                        major = int(parts[0])
+                        minor = int(parts[1])
+                        if major > 26 or (major == 26 and minor >= 1):
+                            java_ver_to_request = "26.1"  # MC_JAVA_MAP で 25 にマッピングされる
+                    except ValueError:
+                        pass
+
+        java_path = await ensure_java(java_ver_to_request)
 
         # Forge の場合はインストール済みフラグを確認
         if server.server_type == "forge":

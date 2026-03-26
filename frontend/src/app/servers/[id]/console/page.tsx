@@ -34,6 +34,7 @@ export default function ConsolePage() {
   const [logs,         setLogs]         = useState<string[]>([])
   const [connected,    setConnected]    = useState(false)
   const [serverStatus, setServerStatus] = useState<ServerStatus>(null)
+  const [serverType,   setServerType]   = useState<string>('vanilla')
   const [actionLoading, setActionLoading] = useState<'start'|'stop'|'restart'|null>(null)
 
   const wsRef          = useRef<WebSocket | null>(null)
@@ -116,6 +117,7 @@ export default function ConsolePage() {
       const res = await serverApi.get(serverId)
       const status: ServerStatus = res.data?.status ?? null
       setServerStatus(status)
+      setServerType(res.data?.server_type ?? 'vanilla')
 
       const isStopped = status === 'stopped' || status === 'crashed' || status === 'lost'
       serverStoppedRef.current = isStopped
@@ -123,6 +125,11 @@ export default function ConsolePage() {
       // ステータスが stopped -> starting に変わった場合、再接続を試みる
       if (prevStatusRef.current && prevStatusRef.current !== 'starting' && status === 'starting') {
          historyLoadedRef.current = false
+         setLogs([]) // ログをクリア
+         if (wsRef.current) {
+           wsRef.current.close()
+           wsRef.current = null
+         }
          connect()
       }
       prevStatusRef.current = status
@@ -185,8 +192,13 @@ export default function ConsolePage() {
       await serverApi.start(serverId)
       toast.success(t('server_detail.start_success'))
       serverStoppedRef.current = false
+      setLogs([])
+      historyLoadedRef.current = false
+      if (wsRef.current) {
+        wsRef.current.close()
+        wsRef.current = null
+      }
       setTimeout(() => {
-        historyLoadedRef.current = false
         connect()
         pollStatus()
       }, 2000)
@@ -224,7 +236,16 @@ export default function ConsolePage() {
       await serverApi.restart(serverId)
       toast.success(t('server_detail.restart_success'))
       serverStoppedRef.current = false
-      setTimeout(pollStatus, 3000)
+      setLogs([])
+      historyLoadedRef.current = false
+      if (wsRef.current) {
+        wsRef.current.close()
+        wsRef.current = null
+      }
+      setTimeout(() => {
+        connect()
+        pollStatus()
+      }, 3000)
     } catch (err: any) {
       toast.error(err?.response?.data?.detail || t('server_detail.action_error'))
       await pollStatus()
@@ -331,7 +352,7 @@ export default function ConsolePage() {
           </div>
         </div>
 
-        <ConsoleViewer logs={logs} serverStopped={serverStopped} connected={connected} />
+        <ConsoleViewer logs={logs} serverStopped={serverStopped} connected={connected} serverType={serverType} />
 
         <ConsoleInput onSendCommand={handleSendCommand} connected={connected} />
 
