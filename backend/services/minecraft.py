@@ -88,6 +88,16 @@ class MinecraftProcess:
         マルチエンコーディング対応 (_decode_line) で文字化けを防ぐ。
         """
         self._reading = True
+        crash_keywords = [
+            "java.lang.UnsupportedClassVersionError",
+            "Exception in thread \"main\"",
+            "Crash report saved to",
+            "A fatal error has been detected by the Java Runtime Environment",
+            "Failed to start the minecraft server",
+            "Could not load provided class",
+            "Segmentation fault",
+            "Failed to open",
+        ]
         while self._reading and self.process and self.process.stdout:
             try:
                 raw = await asyncio.wait_for(
@@ -98,6 +108,18 @@ class MinecraftProcess:
                 decoded = _decode_line(raw).rstrip()
                 if decoded:
                     await self._broadcast(decoded)
+                    
+                    if self.status == "running":
+                        for kw in crash_keywords:
+                            if kw in decoded:
+                                logger.warning(f"Server {self.server_id} crashed (keyword detected: {kw})")
+                                self.status = "crashed"
+                                await self._broadcast(f"[Sector-Tail] ⚠️ Server crashed (keyword detected: {kw})")
+                                try:
+                                    self.process.kill()
+                                except Exception:
+                                    pass
+                                break
             except asyncio.TimeoutError:
                 continue
             except Exception as e:
@@ -150,18 +172,18 @@ class MinecraftProcess:
             return
         returncode = await self.process.wait()
 
-        # 正常な停止フロー (stop() が先に status を変更済み)
         if self.status in ("stopped", "stopping"):
             self.status = "stopped"
             return
+            
+        if self.status == "crashed":
+            return
 
-        # 終了コード 0 = 正常終了 (管理外から /stop 等で止まった場合)
         if returncode == 0:
             logger.info(f"Server {self.server_id} exited normally (code=0)")
             self.status = "stopped"
             return
 
-        # それ以外はクラッシュ
         if self.status == "running":
             self.status = "crashed"
             logger.warning(f"Server {self.server_id} crashed (code={returncode})")
@@ -375,6 +397,61 @@ class FabricProcess(MinecraftProcess):
             return True
         except Exception as e:
             logger.error(f"Failed to start Fabric server {self.server_id}: {e}")
+            self.status = "crashed"
+            return False
+
+
+class ForgeProcess(MinecraftProcess):
+    """Forge サーバー専用プロセス: run.sh / @argfile 対応"""
+
+    async def start(self) -> bool:
+        if self.process and self.process.returncode is None:
+            return False
+
+        # Forge 1.17+ は run.sh (Linux) / run.bat (Windows) を生成する
+        if platform.system().lower() == "windows":
+            run_script = os.path.join(self.server_dir, "run.bat")
+        else:
+            run_script = os.path.join(self.server_dir, "run.sh")
+
+        if os.path.isfile(run_script):
+            # run スクリプトに実行権限を付与
+            if platform.system().lower() != "windows":
+                st = os.stat(run_script)
+                os.chmod(run_script, st.st_mode | stat.S_IEXEC)
+
+            # nogui オプションを付けて実行
+            if platform.system().lower() == "windows":
+                cmd = [run_script, "nogui"]
+            else:
+                cmd = ["bash", run_script, "nogui"]
+        else:
+            # 旧形式: java -jar forge-xxx.jar
+            cmd = [
+                self.java_path,
+                f"-Xms{self.min_mem}", f"-Xmx{self.max_mem}",
+            ]
+            if self.jvm_args:
+                cmd.extend(self.jvm_args.split())
+            cmd.extend(["-jar", self.jar_file, "--nogui"])
+
+        try:
+            self.process = await asyncio.create_subprocess_exec(
+                *cmd,
+                stdin=asyncio.subprocess.PIPE,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.STDOUT,
+                cwd=self.server_dir,
+            )
+            self.pid        = self.process.pid
+            self.started_at = datetime.now(timezone.utc)
+            self.status = "running"
+            asyncio.create_task(self._read_output())
+            asyncio.create_task(self._watch_process())
+            logger.info(f"Forge server {self.server_id} started (PID={self.pid})")
+            return True
+        except Exception as e:
+            logger.error(f"Failed to start Forge server {self.server_id}: {e}")
             self.status = "crashed"
             return False
 
