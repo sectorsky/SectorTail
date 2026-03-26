@@ -19,6 +19,8 @@ ADOPTIUM_API = "https://api.adoptium.net/v3"
 
 # Minecraft version → required Java version mapping
 MC_JAVA_MAP = {
+    "26.": 25, "1.26": 25,
+    "1.25": 21, "1.24": 21, "1.23": 21, "1.22": 21, "1.21": 21,
     "1.20": 21, "1.19": 17, "1.18": 17, "1.17": 16,
     "1.16": 11, "1.15": 8,  "1.14": 8,  "1.13": 8,
     "1.12": 8,  "1.11": 8,  "1.8": 8,
@@ -30,7 +32,7 @@ def get_required_java(mc_version: str) -> int:
     for prefix, java_ver in sorted(MC_JAVA_MAP.items(), reverse=True):
         if mc_version.startswith(prefix):
             return java_ver
-    return 21  # default latest
+    return 25  # default latest
 
 
 def get_os_arch() -> tuple[str, str]:
