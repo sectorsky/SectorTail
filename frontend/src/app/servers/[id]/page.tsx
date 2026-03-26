@@ -9,15 +9,13 @@ import { serverApi, backupApi, metricsApi } from '@/lib/api'
 import { MinecraftServer } from '@/types'
 import { Terminal, FolderOpen, Archive, Settings, Users, Play, Square, RotateCcw, CheckSquare, Download, RefreshCw } from 'lucide-react'
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts'
-import { cn, STATUS_LABELS, STATUS_COLORS, SERVER_TYPE_LABELS, SERVER_TYPE_COLORS, formatBytes, formatDate } from '@/lib/utils'
+import { cn, SERVER_TYPE_LABELS, SERVER_TYPE_COLORS, formatBytes, formatDate, extractErrorMessage } from '@/lib/utils'
 import toast from 'react-hot-toast'
 import { useI18n } from '@/contexts/I18nContext'
 import { useAppSettings } from '@/contexts/SettingsContext'
 import api from '@/lib/api'
 
 function toTzLabel(iso: string, tz: string): string {
-  // 監査ログと同一ロジック: Intl.DateTimeFormat で一段階変換のみ行う
-  // new Date(iso).toLocaleString() は環境のローカル時刻を挟むため使用しない
   if (!iso) return ''
   try {
     return new Intl.DateTimeFormat('ja-JP', {
@@ -28,6 +26,15 @@ function toTzLabel(iso: string, tz: string): string {
   } catch {
     return iso.slice(11, 16)
   }
+}
+
+const STATUS_COLORS: Record<string, string> = {
+  running:  'text-green-500',
+  stopped:  'text-gray-400',
+  starting: 'text-yellow-500',
+  stopping: 'text-orange-500',
+  crashed:  'text-red-500',
+  lost:     'text-orange-400',
 }
 
 export default function ServerDetailPage() {
@@ -46,14 +53,15 @@ export default function ServerDetailPage() {
   const [eulaAccepting,  setEulaAccepting]  = useState(false)
   const [creatingBackup, setCreatingBackup] = useState(false)
   const [downloading,    setDownloading]    = useState(false)
-  // Forge インストール中の起動ロック
   const [runningTasks,   setRunningTasks]   = useState<any[]>([])
 
-  const loadServer = useCallback(async () => {
+  const loadServer = useCallback(async (silent = false) => {
     try {
       const res = await serverApi.get(serverId)
       setServer(res.data)
-    } catch { toast.error(t('server_detail.fetch_error')) }
+    } catch { 
+      if (!silent) toast.error(t('server_detail.fetch_error')) 
+    }
     finally   { setLoadingServer(false) }
   }, [serverId, t])
 
@@ -64,7 +72,6 @@ export default function ServerDetailPage() {
     } catch {}
   }, [serverId, tz])
 
-  // Forge インストール中の起動ロック: このサーバーの download/install タスクを監視
   useEffect(() => {
     const pollTasks = async () => {
       try {
@@ -92,8 +99,8 @@ export default function ServerDetailPage() {
   }, [serverId])
 
   useEffect(() => {
-    loadServer(); loadMetrics(); loadBackups()
-    const timer = setInterval(() => { loadServer(); loadMetrics() }, 10000)
+    loadServer(false); loadMetrics(); loadBackups()
+    const timer = setInterval(() => { loadServer(true); loadMetrics() }, 10000)
     return () => clearInterval(timer)
   }, [loadServer, loadMetrics, loadBackups])
 
@@ -103,9 +110,9 @@ export default function ServerDetailPage() {
     try {
       await serverApi.acceptEula(serverId)
       toast.success(t('server_detail.eula_success'))
-      loadServer()
+      loadServer(false)
     } catch (e: any) {
-      toast.error(e.response?.data?.detail || t('server_detail.eula_error'))
+      toast.error(extractErrorMessage(e, t('server_detail.eula_error')))
     } finally { setEulaAccepting(false) }
   }
 
@@ -116,18 +123,18 @@ export default function ServerDetailPage() {
       toast.success(server?.server_type === 'bedrock'
         ? t('server_detail.dl_success_bedrock')
         : t('server_detail.dl_success_java'))
-      setTimeout(loadServer, 3000)
+      setTimeout(() => loadServer(false), 3000)
     } catch (e: any) {
-      toast.error(e.response?.data?.detail || t('server_detail.dl_error'))
+      toast.error(extractErrorMessage(e, t('server_detail.dl_error')))
     } finally { setDownloading(false) }
   }
 
   const serverAction = async (fn: () => Promise<any>, msg: string) => {
     try {
       await fn(); toast.success(msg)
-      setTimeout(loadServer, 1500)
+      setTimeout(() => loadServer(false), 1500)
     } catch (e: any) {
-      toast.error(e.response?.data?.detail || t('server_detail.action_error'))
+      toast.error(extractErrorMessage(e, t('server_detail.action_error')))
     }
   }
 
@@ -136,21 +143,21 @@ export default function ServerDetailPage() {
     try {
       await backupApi.create(serverId)
       toast.success(t('server_detail.backup_started'))
+      window.dispatchEvent(new CustomEvent('task-started'))
       setTimeout(loadBackups, 2000)
-    } catch { toast.error(t('server_detail.backup_error')) }
+    } catch (e: any) { toast.error(extractErrorMessage(e, t('server_detail.backup_error'))) }
     finally   { setCreatingBackup(false) }
   }
 
   const restoreBackup = async (path: string) => {
     if (!confirm(t('server_detail.restore_confirm'))) return
     try {
+      window.dispatchEvent(new CustomEvent('task-started'))
       await backupApi.restore(serverId, path)
       toast.success(t('server_detail.restore_success'))
-    } catch { toast.error(t('server_detail.restore_error')) }
+    } catch (e: any) { toast.error(extractErrorMessage(e, t('server_detail.restore_error'))) }
   }
 
-  // [Fix] ちらつき防止: loadingServer 中は title='' を渡してHeader非表示にし
-  // スケルトン表示。サーバー名取得後のみサーバー名を表示する。
   if (loadingServer) {
     return (
       <AppLayout title="">
@@ -201,7 +208,6 @@ export default function ServerDetailPage() {
     <AppLayout title={server.display_name || server.name}>
       <div className="space-y-6">
 
-        {/* ステータスカード */}
         <div className="card-puffy p-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-center gap-4">
@@ -221,7 +227,7 @@ export default function ServerDetailPage() {
                     : <span className="text-xs text-gray-400">{server.mc_version}</span>
                   }
                   <span className={cn('text-xs font-bold', STATUS_COLORS[server.status])}>
-                    ● {STATUS_LABELS[server.status] ?? server.status}
+                    ● {t(`server.status.${server.status}`) || server.status}
                   </span>
                 </div>
               </div>
@@ -269,7 +275,6 @@ export default function ServerDetailPage() {
           </div>
         </div>
 
-        {/* EULA */}
         {!server.eula_accepted && (
           <div className="card-puffy p-6 border-2 border-pink-200 dark:border-pink-800/40">
             <h3 className="font-black text-gray-800 dark:text-white text-lg mb-3 flex items-center gap-2">
@@ -298,7 +303,6 @@ export default function ServerDetailPage() {
           </div>
         )}
 
-        {/* JAR ダウンロード */}
         {!server.jar_ready && (
           <div className="card-puffy p-5 border-2 border-yellow-200 dark:border-yellow-800/40 flex items-center gap-4">
             <div className="flex-1">
@@ -317,7 +321,6 @@ export default function ServerDetailPage() {
           </div>
         )}
 
-        {/* クイックリンク */}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
           {QUICK_LINKS.map(({ href, icon: Icon, label, color }) => (
             <Link key={href} href={href}>
@@ -332,7 +335,6 @@ export default function ServerDetailPage() {
           ))}
         </div>
 
-        {/* バックアップパネル */}
         <div className="card-puffy p-6">
           <div className="flex items-center justify-between mb-4">
             <h3 className="font-black text-gray-800 dark:text-white flex items-center gap-2">
@@ -390,7 +392,6 @@ export default function ServerDetailPage() {
           )}
         </div>
 
-        {/* メトリクスグラフ */}
         <div className="card-puffy p-6">
           <h3 className="font-black text-gray-800 dark:text-white mb-4">{t('server_detail.metrics_title')}</h3>
           {metrics.length === 0 ? (

@@ -1,12 +1,4 @@
 'use client'
-/**
- * ServerCard.tsx
- *
- * [Feature①] 起動・停止・再起動ボタンの Optimistic UI:
- *   - クリック瞬間に actionLoading state を設定して即座に disabled / Loading 表示。
- *   - バックエンドの応答完了後に actionLoading をリセット。
- *   - 処理中はスピナーアイコンを表示し、「受け付けた」ことを視覚的に伝える。
- */
 import Link from 'next/link'
 import { motion } from 'framer-motion'
 import { MinecraftServer } from '@/types'
@@ -46,7 +38,6 @@ export default function ServerCard({ server, onRefresh, onDelete }: Props) {
   const statusLabel = t(`server.status.${server.status}`) || server.status
   const iconSrc = TYPE_ICONS[server.server_type] || '/images/icon-grass.svg'
 
-  // [Feature①] Optimistic UI state
   const [actionLoading, setActionLoading] = useState<'start' | 'stop' | 'restart' | null>(null)
 
   const start = async (e: React.MouseEvent) => {
@@ -120,7 +111,7 @@ export default function ServerCard({ server, onRefresh, onDelete }: Props) {
                   {server.display_name || server.name}
                 </h3>
                 <p className="text-xs text-gray-400 mt-0.5 font-mono">
-                  {server.server_type} {server.mc_version && `· ${server.mc_version}`} · :{server.port}
+                  {server.server_type} {server.server_type === 'bedrock' ? (server.bedrock_version ? `· v${server.bedrock_version}` : `· ${t('server_detail.bedrock_latest') || 'Latest'}`) : (server.mc_version && `· ${server.mc_version}`)} · :{server.port}
                 </p>
               </div>
               <span className={`text-xs font-bold px-3 py-1 rounded-full flex items-center gap-1.5 flex-shrink-0 ${statusColor}`}>
@@ -158,7 +149,6 @@ export default function ServerCard({ server, onRefresh, onDelete }: Props) {
       </Link>
 
       <div className="flex items-center gap-2 mt-4 flex-wrap">
-        {/* [Feature①] 各ボタンは actionLoading 時に即座に disabled + スピナー表示 */}
         {(server.status === 'stopped' || server.status === 'crashed') ? (
           <button
             onClick={start}

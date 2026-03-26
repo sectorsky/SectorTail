@@ -9,6 +9,7 @@ import { MinecraftServer } from '@/types'
 import { Plus, RefreshCw, X, Trash2, AlertTriangle, HardDriveDownload, FolderOpen, Upload } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useI18n } from '@/contexts/I18nContext'
+import { extractErrorMessage } from '@/lib/utils'
 
 const SERVER_TYPES = ['vanilla', 'paper', 'forge', 'fabric', 'bedrock'] as const
 const INPUT_CLS = 'w-full px-3 py-2.5 rounded-xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white font-semibold focus:outline-none focus:border-pastel-blue text-sm'
@@ -28,7 +29,7 @@ function DeleteModal({ server, onClose, onDeleted }: {
       toast.success(`「${server.display_name || server.name}」${t('servers.delete_success')}`)
       onDeleted(); onClose()
     } catch (e: any) {
-      toast.error(e.response?.data?.detail || t('servers.delete_error'))
+      toast.error(extractErrorMessage(e, t('servers.delete_error')))
     } finally { setLoading(false) }
   }
 
@@ -260,7 +261,7 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
       window.dispatchEvent(new CustomEvent('task-started'))
       onCreated(); onClose()
     } catch (e: any) {
-      const detail: string = e.response?.data?.detail || t('common.error')
+      const detail = extractErrorMessage(e, t('common.error'))
       toast.error(detail)
       // Bedrock の場合、バージョン取得失敗エラーを検知して手動入力へ自動遷移
       if (isBedrock && !bedrockManualUrl.trim()) {
@@ -664,7 +665,7 @@ function ImportModal({ onClose, onImported }: { onClose: () => void; onImported:
       toast.success(t('servers.import_success'))
       onImported(); onClose()
     } catch (e: any) {
-      toast.error(e.response?.data?.detail || t('servers.import_error'))
+      toast.error(extractErrorMessage(e, t('servers.import_error')))
     } finally { setLoading(false) }
   }
 
@@ -680,7 +681,7 @@ function ImportModal({ onClose, onImported }: { onClose: () => void; onImported:
       toast.success(t('servers.import_zip_success'))
       onImported(); onClose()
     } catch (e: any) {
-      toast.error(e.response?.data?.detail || t('servers.import_error'))
+      toast.error(extractErrorMessage(e, t('servers.import_error')))
     } finally { setLoading(false) }
   }
 
@@ -774,16 +775,18 @@ export default function ServersPage() {
   const [deleteTarget, setDeleteTarget] = useState<MinecraftServer | null>(null)
   const [loading, setLoading]           = useState(true)
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (silent = false) => {
     try {
       const res = await serverApi.list()
       setServers(res.data)
-    } catch {} finally { setLoading(false) }
-  }, [])
+    } catch { 
+      if (!silent) toast.error(t('servers.load_error') || 'Failed to load servers') 
+    } finally { setLoading(false) }
+  }, [t])
 
   useEffect(() => {
-    load()
-    const timer = setInterval(load, 8000)
+    load(false)
+    const timer = setInterval(() => load(true), 8000)
     return () => clearInterval(timer)
   }, [load])
 
@@ -802,7 +805,7 @@ export default function ServersPage() {
             )}
           </div>
           <div className="flex gap-2 flex-wrap">
-            <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} onClick={load}
+            <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} onClick={() => load(false)}
               className="p-2.5 rounded-xl bg-white dark:bg-dream-surface border border-pastel-blue/30 shadow-sm">
               <RefreshCw size={16} className="text-gray-500" />
             </motion.button>
@@ -838,7 +841,7 @@ export default function ServersPage() {
           <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4">
             <AnimatePresence>
               {servers.map(s => (
-                <ServerCard key={s.id} server={s} onRefresh={load} onDelete={() => setDeleteTarget(s)} />
+                <ServerCard key={s.id} server={s} onRefresh={() => load(true)} onDelete={() => setDeleteTarget(s)} />
               ))}
             </AnimatePresence>
           </div>
@@ -846,9 +849,9 @@ export default function ServersPage() {
       </div>
 
       <AnimatePresence>
-        {showCreate   && <CreateModal onClose={() => setShowCreate(false)} onCreated={load} />}
-        {showImport   && <ImportModal onClose={() => setShowImport(false)} onImported={load} />}
-        {deleteTarget && <DeleteModal server={deleteTarget} onClose={() => setDeleteTarget(null)} onDeleted={load} />}
+        {showCreate   && <CreateModal onClose={() => setShowCreate(false)} onCreated={() => load(false)} />}
+        {showImport   && <ImportModal onClose={() => setShowImport(false)} onImported={() => load(false)} />}
+        {deleteTarget && <DeleteModal server={deleteTarget} onClose={() => setDeleteTarget(null)} onDeleted={() => load(false)} />}
       </AnimatePresence>
     </AppLayout>
   )
