@@ -1,5 +1,18 @@
 """
 SQLAlchemy ORM Models
+
+[Fix③] サーバー削除 IntegrityError の修正:
+  不具合: DELETE servers WHERE id=? を実行すると
+           SQLAlchemy が関連テーブル (server_metrics, backups 等) の
+           server_id を NULL に UPDATE しようとして
+           NOT NULL 制約違反が起きていた。
+
+  原因: relationship に cascade が未指定だったため
+         SQLAlchemy のデフォルト動作 (SET NULL) が適用されていた。
+
+  修正: MinecraftServer の全リレーションに
+         cascade="all, delete-orphan" を追加。
+         親レコード削除時に子レコードも連鎖削除されるようになる。
 """
 import uuid
 from datetime import datetime, timezone
@@ -25,6 +38,8 @@ class User(Base):
     role: Mapped[str] = mapped_column(String(16), default="user")  # admin / user
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     allowed_servers: Mapped[str] = mapped_column(Text, default="*")  # JSON list or "*"
+    # i18n: ユーザーごとの言語設定 (例: "ja_JP", "en_US")
+    language_preference: Mapped[str] = mapped_column(String(16), default="", server_default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     last_login: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
@@ -37,7 +52,7 @@ class MinecraftServer(Base):
     id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     name: Mapped[str] = mapped_column(String(128))
     display_name: Mapped[str] = mapped_column(String(128), default="")
-    server_type: Mapped[str] = mapped_column(String(32), default="vanilla")  # vanilla/paper/forge/fabric/bedrock
+    server_type: Mapped[str] = mapped_column(String(32), default="vanilla")
     mc_version: Mapped[str] = mapped_column(String(32), default="")
     java_version: Mapped[str] = mapped_column(String(32), default="")
     port: Mapped[int] = mapped_column(Integer, default=25565)
@@ -45,7 +60,7 @@ class MinecraftServer(Base):
     min_memory: Mapped[str] = mapped_column(String(16), default="1G")
     jvm_args: Mapped[str] = mapped_column(Text, default="")
     jar_file: Mapped[str] = mapped_column(String(256), default="server.jar")
-    status: Mapped[str] = mapped_column(String(16), default="stopped")  # running/stopped/starting/stopping/crashed
+    status: Mapped[str] = mapped_column(String(16), default="stopped")
     auto_restart: Mapped[bool] = mapped_column(Boolean, default=False)
     eula_accepted: Mapped[bool] = mapped_column(Boolean, default=False)
     directory: Mapped[str] = mapped_column(String(512), default="")
@@ -56,9 +71,21 @@ class MinecraftServer(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
-    backups = relationship("Backup", back_populates="server", lazy="select")
-    scheduled_tasks = relationship("ScheduledTask", back_populates="server", lazy="select")
-    metrics = relationship("ServerMetric", back_populates="server", lazy="select")
+    # [Fix③] cascade="all, delete-orphan" を追加
+    # 親 (MinecraftServer) 削除時に子レコードも連鎖削除し、
+    # SQLAlchemy が server_id を NULL に UPDATE しようとする動作を防ぐ。
+    backups = relationship(
+        "Backup", back_populates="server", lazy="select",
+        cascade="all, delete-orphan",
+    )
+    scheduled_tasks = relationship(
+        "ScheduledTask", back_populates="server", lazy="select",
+        cascade="all, delete-orphan",
+    )
+    metrics = relationship(
+        "ServerMetric", back_populates="server", lazy="select",
+        cascade="all, delete-orphan",
+    )
 
 
 class Backup(Base):
@@ -69,7 +96,7 @@ class Backup(Base):
     name: Mapped[str] = mapped_column(String(256))
     path: Mapped[str] = mapped_column(String(512))
     size_bytes: Mapped[int] = mapped_column(Integer, default=0)
-    status: Mapped[str] = mapped_column(String(16), default="pending")  # pending/running/done/failed
+    status: Mapped[str] = mapped_column(String(16), default="pending")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     server = relationship("MinecraftServer", back_populates="backups")
@@ -81,9 +108,9 @@ class ScheduledTask(Base):
     id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     server_id: Mapped[str | None] = mapped_column(String, ForeignKey("minecraft_servers.id"), nullable=True)
     name: Mapped[str] = mapped_column(String(128))
-    task_type: Mapped[str] = mapped_column(String(32))  # backup/restart/command/broadcast
+    task_type: Mapped[str] = mapped_column(String(32))
     cron_expression: Mapped[str] = mapped_column(String(64))
-    payload: Mapped[str] = mapped_column(Text, default="{}")  # JSON
+    payload: Mapped[str] = mapped_column(Text, default="{}")
     is_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     last_run: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

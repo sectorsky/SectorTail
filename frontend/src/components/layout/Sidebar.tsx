@@ -1,92 +1,396 @@
 'use client'
-import Link from 'next/link'
+/**
+ * Sidebar.tsx
+ *
+ * [UX改善] タスクバッジの実装:
+ *   - バックグラウンドタスクの実行中件数をサイドバーの「タスク」アイコン横に表示
+ *   - TaskOverlay の自動展開廃止と連動し、バッジで非侵襲的に通知する
+ *   - デザイン: ぷっくりパステル (from-pastel-blue to-pastel-pink) バッジ
+ *   - 件数が 0 になったらバッジを非表示
+ *
+ * [Feature②] ページ遷移オーバーレイ（既存実装を維持）
+ */
+import { useEffect, useState, useRef, useCallback } from 'react'
 import { usePathname } from 'next/navigation'
-import { motion } from 'framer-motion'
-import { useAuth } from '@/contexts/AuthContext'
+import Link from 'next/link'
+import { motion, AnimatePresence } from 'framer-motion'
 import {
-  LayoutDashboard, Server, HardDrive, Calendar, Users,
-  ClipboardList, Settings, LogOut, ChevronRight, Activity,
-  Globe
+  LayoutDashboard, Server, BarChart3, Settings,
+  Users, FileText, Calendar, Menu, X, LogOut,
+  ArrowLeftRight, Package, Moon, Sun,
+  FolderOpen, Activity,
 } from 'lucide-react'
-import { cn } from '@/lib/utils'
+import { useAuth } from '@/contexts/AuthContext'
+import { useI18n } from '@/contexts/I18nContext'
+import api from '@/lib/api'
 
-const navItems = [
-  { href: '/dashboard',       icon: LayoutDashboard, label: 'ダッシュボード' },
-  { href: '/servers',          icon: Server,          label: 'サーバー管理' },
-  { href: '/analytics',        icon: Activity,        label: 'アナリティクス' },
-  { href: '/admin/scheduler',  icon: Calendar,        label: 'スケジューラ',   adminOnly: true },
-  { href: '/admin/users',      icon: Users,           label: 'ユーザー管理',   adminOnly: true },
-  { href: '/admin/audit',      icon: ClipboardList,   label: '監査ログ',       adminOnly: true },
-  { href: '/admin/settings',   icon: Settings,        label: '全体設定',       adminOnly: true },
+interface NavItem {
+  href: string
+  labelKey: string
+  icon: React.ComponentType<{ size?: number; className?: string }>
+  adminOnly?: boolean
+  /** true の場合、タスクバッジを表示する対象 */
+  showTaskBadge?: boolean
+}
+
+const NAV_ITEMS: NavItem[] = [
+  { href: '/dashboard',  labelKey: 'nav.dashboard',  icon: LayoutDashboard },
+  { href: '/servers',    labelKey: 'nav.servers',     icon: Server },
+  { href: '/analytics',  labelKey: 'nav.analytics',   icon: BarChart3 },
+  { href: '/mods',       labelKey: 'nav.mods',        icon: Package },
+  { href: '/files',      labelKey: 'nav.files',       icon: FolderOpen },
+  { href: '/transfer',   labelKey: 'nav.transfer',    icon: ArrowLeftRight },
 ]
+
+const ADMIN_NAV: NavItem[] = [
+  { href: '/admin/users',     labelKey: 'nav.users',     icon: Users,    adminOnly: true },
+  { href: '/admin/audit',     labelKey: 'nav.audit',     icon: FileText, adminOnly: true },
+  { href: '/admin/scheduler', labelKey: 'nav.scheduler', icon: Calendar, adminOnly: true },
+  { href: '/admin/settings',  labelKey: 'nav.settings',  icon: Settings, adminOnly: true },
+]
+
+// ── ページ遷移オーバーレイ ────────────────────────────────────────
+function NavigationOverlay() {
+  const { t } = useI18n()
+  const pathname = usePathname()
+  const [navigating, setNavigating] = useState(false)
+  const prevPathRef = useRef(pathname)
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(() => {
+    if (prevPathRef.current !== pathname) {
+      prevPathRef.current = pathname
+      if (timerRef.current) clearTimeout(timerRef.current)
+      setNavigating(false)
+    }
+  }, [pathname])
+
+  useEffect(() => {
+    const handleNavStart = () => {
+      if (timerRef.current) clearTimeout(timerRef.current)
+      setNavigating(true)
+      timerRef.current = setTimeout(() => setNavigating(false), 3000)
+    }
+    window.addEventListener('navigation-start', handleNavStart)
+    return () => window.removeEventListener('navigation-start', handleNavStart)
+  }, [])
+
+  return (
+    <AnimatePresence>
+      {navigating && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.15 }}
+          className="fixed inset-0 z-[9999] flex items-center justify-center bg-white/60 dark:bg-gray-900/60 backdrop-blur-sm pointer-events-none"
+        >
+          <motion.div
+            initial={{ scale: 0.8, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            exit={{ scale: 0.8, opacity: 0 }}
+            className="flex flex-col items-center gap-3 p-6 rounded-3xl bg-white/90 dark:bg-dream-surface/90 shadow-puffy"
+          >
+            <div className="relative w-12 h-12">
+              <div className="absolute inset-0 rounded-full bg-gradient-to-br from-pastel-blue to-pastel-pink opacity-20 animate-ping" />
+              <div className="absolute inset-1 rounded-full border-4 border-pastel-blue/30 border-t-pastel-pink animate-spin" />
+            </div>
+            <p className="text-sm font-black text-gray-600 dark:text-gray-300">
+              {t('common.loading')}
+            </p>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  )
+}
+
+// ── タスクバッジ ──────────────────────────────────────────────────
+/**
+ * ぷっくりパステルバッジ。
+ * running task count > 0 のときのみ表示。
+ * アニメーション付きで件数変化を視覚的に通知。
+ */
+function TaskBadge({ count }: { count: number }) {
+  if (count === 0) return null
+  return (
+    <motion.span
+      key={count}
+      initial={{ scale: 0.5, opacity: 0 }}
+      animate={{ scale: 1, opacity: 1 }}
+      exit={{ scale: 0.5, opacity: 0 }}
+      transition={{ type: 'spring', damping: 15, stiffness: 400 }}
+      className={[
+        'flex-shrink-0 min-w-[18px] h-[18px] px-1',
+        'rounded-full text-[10px] font-black leading-none',
+        'flex items-center justify-center',
+        'bg-gradient-to-br from-pastel-blue to-pastel-pink',
+        'text-white shadow-btn',
+        count > 0 ? 'animate-pulse' : '',
+      ].join(' ')}
+    >
+      {count > 9 ? '9+' : count}
+    </motion.span>
+  )
+}
+
+function NavLink({
+  item,
+  pathname,
+  onClick,
+  label,
+  taskCount = 0,
+}: {
+  item: NavItem
+  pathname: string
+  onClick?: () => void
+  label: string
+  taskCount?: number
+}) {
+  const active = pathname === item.href || pathname.startsWith(item.href + '/')
+
+  const handleClick = () => {
+    if (!active) {
+      window.dispatchEvent(new CustomEvent('navigation-start'))
+    }
+    onClick?.()
+  }
+
+  return (
+    <Link
+      href={item.href}
+      onClick={handleClick}
+      className={`flex items-center gap-3 px-4 py-2.5 rounded-2xl font-bold text-sm transition-all ${
+        active
+          ? 'bg-gradient-to-r from-pastel-blue to-pastel-pink text-gray-800 shadow-puffy'
+          : 'text-gray-600 dark:text-gray-300 hover:bg-pastel-blue/20 dark:hover:bg-dream-surface'
+      }`}
+    >
+      <item.icon size={18} className={active ? 'text-blue-700' : ''} />
+      <span className="flex-1 min-w-0 truncate">{label}</span>
+      {/* タスクバッジ — このナビ項目にバッジを紐付ける場合のみ表示 */}
+      <AnimatePresence>
+        {item.showTaskBadge && taskCount > 0 && (
+          <TaskBadge count={taskCount} />
+        )}
+      </AnimatePresence>
+    </Link>
+  )
+}
 
 export default function Sidebar() {
   const pathname = usePathname()
   const { user, logout } = useAuth()
+  const { t } = useI18n()
+  const [open, setOpen] = useState(false)
+  const sidebarRef = useRef<HTMLDivElement>(null)
+  const [dark, setDark] = useState(false)
 
-  return (
-    <aside className="fixed left-0 top-0 h-full w-64 z-40">
-      <div className="h-full card-puffy m-3 rounded-3xl flex flex-col overflow-hidden">
-        {/* Brand */}
-        <div className="p-6 pb-4">
-          <Link href="/dashboard" className="flex items-center gap-3">
-            <div className="w-12 h-12 bg-gradient-to-br from-pastel-blue to-pastel-pink rounded-2xl shadow-btn flex items-center justify-center text-2xl">
-              🌿
-            </div>
-            <div>
-              <h1 className="text-xl font-black text-gray-800 dark:text-white">Sector-Tail</h1>
-              <p className="text-xs text-gray-400">Server Manager</p>
-            </div>
-          </Link>
+  // [UX改善] バックグラウンドタスクの実行中件数をポーリング
+  const [runningTaskCount, setRunningTaskCount] = useState(0)
+
+  const pollTasks = useCallback(async () => {
+    try {
+      const res = await api.get('/tasks/')
+      const tasks = res.data.tasks ?? []
+      const running = tasks.filter((t: any) => t.status === 'running').length
+      setRunningTaskCount(running)
+    } catch {
+      // ネットワークエラーは無視
+    }
+  }, [])
+
+  useEffect(() => {
+    pollTasks()
+    const timer = setInterval(pollTasks, 3000)
+    // サーバー作成直後の即時バッジ更新
+    const handleTaskStarted = () => {
+      pollTasks()
+      setTimeout(pollTasks, 800)
+    }
+    window.addEventListener('task-started', handleTaskStarted)
+    return () => {
+      clearInterval(timer)
+      window.removeEventListener('task-started', handleTaskStarted)
+    }
+  }, [pollTasks])
+
+  useEffect(() => {
+    const saved = localStorage.getItem('theme')
+    if (saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+      document.documentElement.classList.add('dark')
+      setDark(true)
+    }
+  }, [])
+
+  const toggleDark = () => {
+    const next = !dark
+    setDark(next)
+    document.documentElement.classList.toggle('dark', next)
+    localStorage.setItem('theme', next ? 'dark' : 'light')
+  }
+
+  useEffect(() => { setOpen(false) }, [pathname])
+
+  useEffect(() => {
+    if (!open) return
+    const handler = (e: MouseEvent) => {
+      if (sidebarRef.current && !sidebarRef.current.contains(e.target as Node)) {
+        setOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handler)
+    return () => document.removeEventListener('mousedown', handler)
+  }, [open])
+
+  // タスクバッジを表示するアイテムを定義（サーバー管理ページ）
+  // タスクはサーバーのビルド・ダウンロードなのでサーバー管理に紐付ける
+  const navItemsWithBadge = NAV_ITEMS.map(item => ({
+    ...item,
+    showTaskBadge: item.href === '/servers',
+  }))
+
+  const SidebarContent = ({ onClose }: { onClose?: () => void }) => (
+    <div className="flex flex-col h-full">
+      {/* ブランドヘッダー */}
+      <div className="px-4 py-5 border-b border-pastel-blue/20 dark:border-dream-border">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-pastel-blue to-pastel-pink flex items-center justify-center shadow-btn">
+            <span className="text-xl">🚀</span>
+          </div>
+          <div>
+            <h1 className="font-black text-gray-800 dark:text-white text-lg leading-none">Sector-Tail</h1>
+            <p className="text-xs text-gray-400 font-semibold mt-0.5">MC Server Manager</p>
+          </div>
+          {onClose && (
+            <button onClick={onClose} className="ml-auto p-1.5 rounded-xl hover:bg-gray-100 dark:hover:bg-dream-surface">
+              <X size={18} className="text-gray-500" />
+            </button>
+          )}
         </div>
+      </div>
 
-        {/* Nav */}
-        <nav className="flex-1 px-3 py-2 space-y-1 overflow-y-auto">
-          {navItems.map((item) => {
-            if (item.adminOnly && user?.role !== 'admin') return null
-            const active = pathname === item.href || pathname.startsWith(item.href + '/')
-            return (
-              <Link key={item.href} href={item.href}>
-                <motion.div
-                  whileHover={{ x: 3 }}
-                  className={cn(
-                    'flex items-center gap-3 px-4 py-3 rounded-2xl font-semibold transition-colors cursor-pointer',
-                    active
-                      ? 'bg-gradient-to-r from-pastel-blue to-pastel-pink text-gray-700 shadow-btn'
-                      : 'text-gray-500 dark:text-gray-400 hover:bg-pastel-blue/20 dark:hover:bg-dream-surface'
-                  )}
-                >
-                  <item.icon size={18} />
-                  <span>{item.label}</span>
-                  {active && <ChevronRight size={14} className="ml-auto" />}
-                </motion.div>
-              </Link>
-            )
-          })}
-        </nav>
+      {/* ナビゲーション */}
+      <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
+        {navItemsWithBadge.map(item => (
+          <NavLink
+            key={item.href}
+            item={item}
+            pathname={pathname}
+            onClick={onClose}
+            label={t(item.labelKey)}
+            taskCount={runningTaskCount}
+          />
+        ))}
 
-        {/* User info */}
-        <div className="p-4 border-t border-pastel-blue/20 dark:border-dream-border">
-          <div className="flex items-center gap-3 mb-3">
-            <div className="w-9 h-9 bg-gradient-to-br from-pastel-pink to-pastel-purple rounded-xl flex items-center justify-center font-black text-white text-sm">
-              {user?.display_name?.[0] || user?.username?.[0] || '?'}
+        {user?.role === 'admin' && (
+          <>
+            <div className="pt-4 pb-2 px-4">
+              <p className="text-xs font-black text-gray-400 uppercase tracking-wider">{t('nav.admin_section')}</p>
             </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-bold text-gray-700 dark:text-white truncate">
-                {user?.display_name || user?.username}
-              </p>
-              <p className="text-xs text-gray-400 capitalize">{user?.role}</p>
-            </div>
+            {ADMIN_NAV.map(item => (
+              <NavLink
+                key={item.href}
+                item={item}
+                pathname={pathname}
+                onClick={onClose}
+                label={t(item.labelKey)}
+                taskCount={0}
+              />
+            ))}
+          </>
+        )}
+      </nav>
+
+      {/* フッター */}
+      <div className="px-3 py-4 border-t border-pastel-blue/20 dark:border-dream-border space-y-2">
+        <button
+          onClick={toggleDark}
+          className="w-full flex items-center gap-3 px-4 py-2.5 rounded-2xl font-bold text-sm text-gray-600 dark:text-gray-300 hover:bg-pastel-blue/20 dark:hover:bg-dream-surface transition-all"
+        >
+          {dark ? <Sun size={18} className="text-yellow-400" /> : <Moon size={18} className="text-blue-400" />}
+          {dark ? t('nav.light_mode') : t('nav.dark_mode')}
+        </button>
+        <div className="flex items-center gap-3 px-4 py-2.5">
+          <div className="w-8 h-8 rounded-full bg-gradient-to-br from-pastel-blue to-pastel-pink flex items-center justify-center text-sm font-black text-white flex-shrink-0">
+            {user?.display_name?.charAt(0) || user?.username?.charAt(0) || '?'}
+          </div>
+          <div className="flex-1 min-w-0">
+            <p className="font-bold text-sm text-gray-800 dark:text-white truncate">
+              {user?.display_name || user?.username}
+            </p>
+            <p className="text-xs text-gray-400 capitalize">{user?.role}</p>
           </div>
           <button
             onClick={logout}
-            className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-sm font-semibold text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
+            className="p-1.5 rounded-xl hover:bg-red-50 dark:hover:bg-red-900/30 text-gray-400 hover:text-red-400 transition-colors flex-shrink-0"
+            title={t('nav.logout')}
           >
-            <LogOut size={15} />
-            ログアウト
+            <LogOut size={16} />
           </button>
         </div>
       </div>
-    </aside>
+    </div>
+  )
+
+  return (
+    <>
+      {/* ページ遷移オーバーレイ */}
+      <NavigationOverlay />
+
+      {/* デスクトップ固定サイドバー */}
+      <aside className="hidden lg:flex w-64 flex-shrink-0 bg-white/80 dark:bg-dream-surface/80 backdrop-blur-md border-r border-pastel-blue/20 dark:border-dream-border h-screen sticky top-0 flex-col">
+        <SidebarContent />
+      </aside>
+
+      {/* モバイル: ハンバーガーボタン */}
+      <div className="lg:hidden fixed top-3 left-3 z-50">
+        <button
+          onClick={() => setOpen(true)}
+          className="p-2.5 rounded-2xl bg-white/90 dark:bg-dream-surface/90 shadow-puffy backdrop-blur-md relative"
+          aria-label={t('nav.dashboard')}
+        >
+          <Menu size={22} className="text-gray-700 dark:text-white" />
+          {/* モバイルハンバーガーにもバッジ */}
+          <AnimatePresence>
+            {runningTaskCount > 0 && (
+              <motion.span
+                initial={{ scale: 0 }}
+                animate={{ scale: 1 }}
+                exit={{ scale: 0 }}
+                className="absolute -top-1 -right-1 w-4 h-4 bg-gradient-to-br from-pastel-blue to-pastel-pink rounded-full text-[9px] font-black text-white flex items-center justify-center shadow-btn"
+              >
+                {runningTaskCount > 9 ? '9+' : runningTaskCount}
+              </motion.span>
+            )}
+          </AnimatePresence>
+        </button>
+      </div>
+
+      {/* モバイル: ドロワーサイドバー */}
+      <AnimatePresence>
+        {open && (
+          <>
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 bg-black/30 z-40 lg:hidden"
+              onClick={() => setOpen(false)}
+            />
+            <motion.div
+              ref={sidebarRef}
+              initial={{ x: -280 }}
+              animate={{ x: 0 }}
+              exit={{ x: -280 }}
+              transition={{ type: 'spring', damping: 25, stiffness: 300 }}
+              className="fixed top-0 left-0 h-full w-72 bg-white dark:bg-dream-surface shadow-2xl z-50 lg:hidden flex flex-col"
+            >
+              <SidebarContent onClose={() => setOpen(false)} />
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
+    </>
   )
 }

@@ -1,126 +1,250 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useCallback } from 'react'
 import AppLayout from '@/components/layout/AppLayout'
+import LoadingSpinner from '@/components/LoadingSpinner'
 import { schedulerApi, serverApi } from '@/lib/api'
-import { Plus, Trash2, ToggleLeft, ToggleRight, X } from 'lucide-react'
-import { formatDate } from '@/lib/utils'
+import { ScheduledTask, MinecraftServer } from '@/types'
+import { Plus, Trash2, ToggleLeft, ToggleRight, Clock } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { motion, AnimatePresence } from 'framer-motion'
-
-function CreateTaskModal({ onClose, onCreated, servers }: any) {
-  const [form, setForm] = useState({
-    name: '', task_type: 'backup', cron_expression: '0 3 * * *',
-    server_id: '', payload: '{}', is_enabled: true,
-  })
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    try {
-      await schedulerApi.create({ ...form, server_id: form.server_id || null })
-      toast.success('タスクを作成しました'); onCreated(); onClose()
-    } catch { toast.error('エラーが発生しました') }
-  }
-  return (
-    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4"
-      onClick={e => e.target === e.currentTarget && onClose()}>
-      <motion.div initial={{ scale: 0.9 }} animate={{ scale: 1 }} className="card-puffy w-full max-w-md p-8 relative">
-        <button onClick={onClose} className="absolute top-4 right-4 p-2 rounded-xl hover:bg-gray-100"><X size={18} /></button>
-        <h2 className="text-xl font-black text-gray-800 dark:text-white mb-5">📅 タスクを追加</h2>
-        <form onSubmit={submit} className="space-y-4">
-          <div>
-            <label className="block text-xs font-bold text-gray-500 mb-1">タスク名 *</label>
-            <input required value={form.name} onChange={e => setForm({ ...form, name: e.target.value })}
-              className="w-full px-3 py-2.5 rounded-xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white font-semibold focus:outline-none" />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-bold text-gray-500 mb-1">種別</label>
-              <select value={form.task_type} onChange={e => setForm({ ...form, task_type: e.target.value })}
-                className="w-full px-3 py-2.5 rounded-xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white font-semibold focus:outline-none">
-                <option value="backup">バックアップ</option>
-                <option value="restart">再起動</option>
-                <option value="command">コマンド</option>
-                <option value="broadcast">ブロードキャスト</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-gray-500 mb-1">サーバー</label>
-              <select value={form.server_id} onChange={e => setForm({ ...form, server_id: e.target.value })}
-                className="w-full px-3 py-2.5 rounded-xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white font-semibold focus:outline-none">
-                <option value="">全サーバー</option>
-                {servers.map((s: any) => <option key={s.id} value={s.id}>{s.display_name || s.name}</option>)}
-              </select>
-            </div>
-          </div>
-          <div>
-            <label className="block text-xs font-bold text-gray-500 mb-1">Cron式</label>
-            <input value={form.cron_expression} onChange={e => setForm({ ...form, cron_expression: e.target.value })}
-              placeholder="0 3 * * *"
-              className="w-full px-3 py-2.5 rounded-xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white font-mono font-semibold focus:outline-none" />
-            <p className="text-xs text-gray-400 mt-1">例: 0 3 * * * (毎日3時)</p>
-          </div>
-          <button type="submit" className="w-full btn-puffy py-3 text-gray-700 font-black">作成</button>
-        </form>
-      </motion.div>
-    </motion.div>
-  )
-}
+import { format } from 'date-fns'
+import { ja } from 'date-fns/locale'
+import { useI18n } from '@/contexts/I18nContext'
 
 export default function SchedulerPage() {
-  const [tasks, setTasks] = useState<any[]>([])
-  const [servers, setServers] = useState<any[]>([])
-  const [showCreate, setShowCreate] = useState(false)
+  const { t } = useI18n()
 
-  const load = () => {
-    schedulerApi.list().then(r => setTasks(r.data)).catch(() => {})
-    serverApi.list().then(r => setServers(r.data)).catch(() => {})
+  const TASK_TYPES = [
+    { value: 'backup',    label: t('scheduler.task_type_backup') },
+    { value: 'restart',   label: t('scheduler.task_type_restart') },
+    { value: 'command',   label: t('scheduler.task_type_command') },
+    { value: 'broadcast', label: t('scheduler.task_type_broadcast') },
+  ]
+
+  const CRON_PRESETS = [
+    { label: t('scheduler.preset_daily_3am'),   value: '0 3 * * *' },
+    { label: t('scheduler.preset_weekly_mon'),  value: '0 3 * * 1' },
+    { label: t('scheduler.preset_every_6h'),    value: '0 */6 * * *' },
+    { label: t('scheduler.preset_hourly'),      value: '0 * * * *' },
+    { label: t('scheduler.preset_every_30m'),   value: '*/30 * * * *' },
+  ]
+
+  const [tasks,      setTasks]      = useState<ScheduledTask[]>([])
+  const [servers,    setServers]    = useState<MinecraftServer[]>([])
+  const [showCreate, setShowCreate] = useState(false)
+  const [loading,    setLoading]    = useState(true)
+  const [form, setForm] = useState({
+    name: '', task_type: 'backup', server_id: '',
+    cron_expression: '0 3 * * *', payload: '{}', is_enabled: true,
+  })
+
+  const load = useCallback(async () => {
+    try {
+      const [tr, sr] = await Promise.all([schedulerApi.list(), serverApi.list()])
+      setTasks(tr.data); setServers(sr.data)
+    } catch {
+      toast.error(t('scheduler.load_error'))
+    } finally { setLoading(false) }
+  }, [t])
+
+  useEffect(() => { load() }, [load])
+
+  const create = async () => {
+    if (!form.name.trim()) { toast.error(t('scheduler.name_required')); return }
+    if (!form.cron_expression.trim()) { toast.error(t('scheduler.cron_required')); return }
+    try { JSON.parse(form.payload || '{}') } catch { toast.error(t('scheduler.payload_invalid')); return }
+    try {
+      await schedulerApi.create({ ...form, server_id: form.server_id || null })
+      toast.success(t('scheduler.create_success'))
+      setShowCreate(false)
+      setForm({ name: '', task_type: 'backup', server_id: '', cron_expression: '0 3 * * *', payload: '{}', is_enabled: true })
+      load()
+    } catch { toast.error(t('scheduler.create_error')) }
   }
-  useEffect(load, [])
 
   const toggle = async (id: string) => {
-    await schedulerApi.toggle(id); load()
-  }
-  const del = async (id: string) => {
-    if (!confirm('削除しますか？')) return
-    await schedulerApi.delete(id); toast.success('削除しました'); load()
+    try {
+      const res = await schedulerApi.toggle(id)
+      setTasks(prev => prev.map(t2 => t2.id === id ? { ...t2, is_enabled: res.data.is_enabled } : t2))
+      toast.success(res.data.is_enabled ? t('scheduler.toggle_enable_success') : t('scheduler.toggle_disable_success'))
+    } catch { toast.error(t('scheduler.toggle_error')) }
   }
 
-  const TASK_LABELS: Record<string, string> = { backup: '💾 バックアップ', restart: '🔄 再起動', command: '⌨️ コマンド', broadcast: '📢 ブロードキャスト' }
+  const remove = async (id: string) => {
+    if (!confirm(t('scheduler.delete_confirm'))) return
+    try {
+      await schedulerApi.delete(id)
+      setTasks(prev => prev.filter(t2 => t2.id !== id))
+      toast.success(t('scheduler.delete_success'))
+    } catch { toast.error(t('scheduler.delete_error')) }
+  }
+
+  const getPayloadFields = () => {
+    switch (form.task_type) {
+      case 'backup': return (
+        <div>
+          <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1">{t('scheduler.backup_name_label')}</label>
+          <input
+            value={(() => { try { return JSON.parse(form.payload).name || '' } catch { return '' } })()}
+            onChange={e => setForm(f => ({ ...f, payload: JSON.stringify({ name: e.target.value }) }))}
+            placeholder="weekly-backup"
+            className="w-full px-4 py-2.5 rounded-2xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white focus:outline-none bg-white"
+          />
+        </div>
+      )
+      case 'command': return (
+        <div>
+          <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1">{t('scheduler.command_label')}</label>
+          <input
+            value={(() => { try { return JSON.parse(form.payload).command || '' } catch { return '' } })()}
+            onChange={e => setForm(f => ({ ...f, payload: JSON.stringify({ command: e.target.value }) }))}
+            placeholder="say Server maintenance in 5 minutes"
+            className="w-full px-4 py-2.5 rounded-2xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white focus:outline-none bg-white font-mono text-sm"
+          />
+        </div>
+      )
+      case 'broadcast': return (
+        <div>
+          <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1">{t('scheduler.message_label')}</label>
+          <input
+            value={(() => { try { return JSON.parse(form.payload).message || '' } catch { return '' } })()}
+            onChange={e => setForm(f => ({ ...f, payload: JSON.stringify({ message: e.target.value }) }))}
+            className="w-full px-4 py-2.5 rounded-2xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white focus:outline-none bg-white"
+          />
+        </div>
+      )
+      default: return null
+    }
+  }
 
   return (
-    <AppLayout title="タスクスケジューラ">
+    <AppLayout title={t('nav.scheduler')}>
       <div className="space-y-4">
-        <div className="flex justify-end">
-          <button onClick={() => setShowCreate(true)} className="btn-puffy px-4 py-2.5 text-gray-700 font-bold text-sm flex items-center gap-2">
-            <Plus size={14} /> タスクを追加
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <Clock size={20} className="text-gray-500" />
+            <h2 className="font-black text-gray-800 dark:text-white">
+              {t('scheduler.page_title', { count: tasks.length })}
+            </h2>
+          </div>
+          <button onClick={() => setShowCreate(true)} className="btn-puffy px-4 py-2.5 text-gray-700 font-bold flex items-center gap-2">
+            <Plus size={16} /> {t('scheduler.add_btn')}
           </button>
         </div>
-        <div className="card-puffy p-4 space-y-2">
-          {tasks.length === 0 ? (
-            <div className="text-center py-10 text-gray-400">スケジュールされたタスクがありません</div>
-          ) : tasks.map(t => (
-            <div key={t.id} className="flex items-center justify-between p-4 bg-pastel-blue/10 dark:bg-dream-surface rounded-2xl">
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="font-bold text-gray-700 dark:text-white">{t.name}</span>
-                  <span className="text-xs font-bold px-2 py-0.5 bg-white dark:bg-dream-bg rounded-lg text-gray-500">{TASK_LABELS[t.task_type] || t.task_type}</span>
+
+        {loading ? (
+          <LoadingSpinner className="py-20" />
+        ) : tasks.length === 0 ? (
+          <div className="card-puffy p-10 text-center text-gray-400">
+            <Clock size={48} className="mx-auto mb-3 opacity-30" />
+            <p className="font-semibold">{t('scheduler.no_tasks')}</p>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {tasks.map(task => {
+              const serverName = servers.find(s => s.id === task.server_id)?.display_name
+                || servers.find(s => s.id === task.server_id)?.name
+                || t('scheduler.all_servers')
+              const typeInfo = TASK_TYPES.find(t2 => t2.value === task.task_type)
+              return (
+                <motion.div key={task.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
+                  className={`card-puffy p-4 ${!task.is_enabled ? 'opacity-60' : ''}`}>
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h3 className="font-black text-gray-800 dark:text-white truncate">{task.name}</h3>
+                        <span className="text-xs bg-pastel-blue/20 text-blue-600 dark:text-blue-300 px-2 py-0.5 rounded-full font-semibold">
+                          {typeInfo?.label || task.task_type}
+                        </span>
+                        {!task.is_enabled && (
+                          <span className="text-xs bg-gray-100 text-gray-500 px-2 py-0.5 rounded-full">{t('scheduler.disabled_badge')}</span>
+                        )}
+                      </div>
+                      <div className="text-sm text-gray-500 mt-1 space-y-0.5">
+                        <p>🕐 <span className="font-mono">{task.cron_expression}</span> ・ {t('scheduler.target_label', { server: serverName })}</p>
+                        {task.last_run && (
+                          <p className="text-xs text-gray-400">
+                            {t('scheduler.last_run_label', { date: format(new Date(task.last_run), 'yyyy/MM/dd HH:mm', { locale: ja }) })}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 flex-shrink-0">
+                      <button onClick={() => toggle(task.id)} className="p-2 rounded-xl hover:bg-gray-100 dark:hover:bg-dream-surface transition-colors"
+                        title={task.is_enabled ? t('scheduler.disable_title') : t('scheduler.enable_title')}>
+                        {task.is_enabled
+                          ? <ToggleRight size={22} className="text-green-500" />
+                          : <ToggleLeft size={22} className="text-gray-400" />
+                        }
+                      </button>
+                      <button onClick={() => remove(task.id)} className="p-2 rounded-xl hover:bg-red-50 dark:hover:bg-red-900/30 transition-colors text-red-400">
+                        <Trash2 size={16} />
+                      </button>
+                    </div>
+                  </div>
+                </motion.div>
+              )
+            })}
+          </div>
+        )}
+
+        <AnimatePresence>
+          {showCreate && (
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+              className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4"
+              onClick={e => e.target === e.currentTarget && setShowCreate(false)}>
+              <motion.div initial={{ scale: 0.9, y: 20 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.9, y: 20 }}
+                className="card-puffy p-6 w-full max-w-lg max-h-[90vh] overflow-y-auto">
+                <h3 className="font-black text-xl text-gray-800 dark:text-white mb-4">{t('scheduler.modal_title')}</h3>
+                <div className="space-y-4">
+                  <div>
+                    <label className="block text-sm font-bold mb-1 text-gray-700 dark:text-white">{t('scheduler.task_name_label')}</label>
+                    <input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
+                      placeholder={t('scheduler.task_name_placeholder')}
+                      className="w-full px-4 py-2.5 rounded-2xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white focus:outline-none focus:border-pastel-blue bg-white" />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-bold mb-1 text-gray-700 dark:text-white">{t('scheduler.task_type_label')}</label>
+                    <select value={form.task_type} onChange={e => setForm(f => ({ ...f, task_type: e.target.value, payload: '{}' }))}
+                      className="w-full px-4 py-2.5 rounded-2xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white focus:outline-none bg-white">
+                      {TASK_TYPES.map(tt => <option key={tt.value} value={tt.value}>{tt.label}</option>)}
+                    </select>
+                  </div>
+                  {form.task_type !== 'broadcast' && (
+                    <div>
+                      <label className="block text-sm font-bold mb-1 text-gray-700 dark:text-white">{t('scheduler.target_server_label')}</label>
+                      <select value={form.server_id} onChange={e => setForm(f => ({ ...f, server_id: e.target.value }))}
+                        className="w-full px-4 py-2.5 rounded-2xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white focus:outline-none bg-white">
+                        <option value="">{t('scheduler.select_server')}</option>
+                        {servers.map(s => <option key={s.id} value={s.id}>{s.display_name || s.name}</option>)}
+                      </select>
+                    </div>
+                  )}
+                  <div>
+                    <label className="block text-sm font-bold mb-1 text-gray-700 dark:text-white">{t('scheduler.cron_label')}</label>
+                    <input value={form.cron_expression} onChange={e => setForm(f => ({ ...f, cron_expression: e.target.value }))}
+                      placeholder="0 3 * * *"
+                      className="w-full px-4 py-2.5 rounded-2xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white focus:outline-none focus:border-pastel-blue bg-white font-mono" />
+                    <div className="flex flex-wrap gap-2 mt-2">
+                      {CRON_PRESETS.map(p => (
+                        <button key={p.value} onClick={() => setForm(f => ({ ...f, cron_expression: p.value }))}
+                          className="text-xs px-3 py-1 rounded-full bg-pastel-blue/20 text-blue-600 dark:text-blue-300 hover:bg-pastel-blue/40 transition-colors">
+                          {p.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  {getPayloadFields()}
                 </div>
-                <p className="text-xs text-gray-400 font-mono mt-1">{t.cron_expression}</p>
-                {t.last_run && <p className="text-xs text-gray-400">最終実行: {formatDate(t.last_run)}</p>}
-              </div>
-              <div className="flex items-center gap-2">
-                <button onClick={() => toggle(t.id)} className={t.is_enabled ? 'text-green-500' : 'text-gray-400'}>
-                  {t.is_enabled ? <ToggleRight size={28} /> : <ToggleLeft size={28} />}
-                </button>
-                <button onClick={() => del(t.id)} className="p-2 rounded-xl hover:bg-red-100 text-red-400"><Trash2 size={15} /></button>
-              </div>
-            </div>
-          ))}
-        </div>
+                <div className="flex gap-3 mt-6">
+                  <button onClick={create} className="flex-1 btn-puffy py-3 text-gray-700 font-bold">{t('scheduler.create_btn')}</button>
+                  <button onClick={() => setShowCreate(false)} className="flex-1 py-3 rounded-2xl border-2 border-gray-300 text-gray-600 font-bold hover:bg-gray-50">{t('common.cancel')}</button>
+                </div>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
-      <AnimatePresence>
-        {showCreate && <CreateTaskModal onClose={() => setShowCreate(false)} onCreated={load} servers={servers} />}
-      </AnimatePresence>
     </AppLayout>
   )
 }
