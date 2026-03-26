@@ -177,7 +177,15 @@
     "no_logs_connected": "Server logs will appear here...",
     "no_logs_connecting": "Connecting to WebSocket...",
     "server_offline": "Server Offline",
-    "server_offline_hint": "The server is stopped. Press the start button to launch it."
+    "server_offline_hint": "The server is stopped. Press the start button to launch it.",
+    "command_placeholder": "Enter command...",
+    "history_hint": "Use arrow buttons for history",
+    "search_placeholder": "Search logs...",
+    "search_next": "Next",
+    "search_prev": "Prev",
+    "search_no_results": "No results",
+    "jump_top": "Scroll to top",
+    "jump_bottom": "Scroll to bottom"
   },
   "audit": {
     "title": "Audit Logs",

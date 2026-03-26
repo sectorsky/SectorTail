@@ -4,13 +4,12 @@ import { useParams } from 'next/navigation'
 import AppLayout from '@/components/layout/AppLayout'
 import BackButton from '@/components/BackButton'
 import Cookies from 'js-cookie'
-import {
-  Send, Terminal, Trash2, Download,
-  Play, Square, RotateCcw, RefreshCw,
-} from 'lucide-react'
+import { Terminal, Trash2, Download, Play, Square, RotateCcw, RefreshCw } from 'lucide-react'
 import { useI18n } from '@/contexts/I18nContext'
 import { serverApi, consoleApi } from '@/lib/api'
 import toast from 'react-hot-toast'
+import ConsoleViewer from '@/components/console/ConsoleViewer'
+import ConsoleInput from '@/components/console/ConsoleInput'
 
 type ServerStatus = 'running' | 'stopped' | 'starting' | 'stopping' | 'crashed' | 'lost' | null
 
@@ -23,23 +22,6 @@ function getWsBase(): string {
   return host
 }
 
-const LOG_COLORS: Array<[RegExp, string]> = [
-  [/\[ERROR\]|error/i,        'text-red-400'],
-  [/\[WARN\]|warn/i,          'text-yellow-400'],
-  [/\[INFO\]|info/i,          'text-green-400'],
-  [/\[Sector-Tail\]/,         'text-cyan-400'],
-  [/joined the game/,         'text-emerald-400'],
-  [/left the game/,           'text-orange-300'],
-  [/issued server command/,   'text-purple-300'],
-]
-
-function lineColor(line: string): string {
-  for (const [re, cls] of LOG_COLORS) {
-    if (re.test(line)) return cls
-  }
-  return 'text-gray-300'
-}
-
 const MAX_LOGS = 2000
 const RECONNECT_DELAY_MS = 4000
 const STATUS_POLL_MS     = 3000
@@ -50,43 +32,21 @@ export default function ConsolePage() {
   const { t } = useI18n()
 
   const [logs,         setLogs]         = useState<string[]>([])
-  const [cmd,          setCmd]          = useState('')
-  const [cmdHistory,   setCmdHistory]   = useState<string[]>([])
-  const [historyIdx,   setHistoryIdx]   = useState(-1)
   const [connected,    setConnected]    = useState(false)
   const [serverStatus, setServerStatus] = useState<ServerStatus>(null)
   const [actionLoading, setActionLoading] = useState<'start'|'stop'|'restart'|null>(null)
 
   const wsRef          = useRef<WebSocket | null>(null)
-  const logsEndRef     = useRef<HTMLDivElement>(null)
   const reconnectTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pollTimer      = useRef<ReturnType<typeof setInterval> | null>(null)
   const unmountedRef   = useRef(false)
-  const autoScroll     = useRef(true)
 
   const historyLoadedRef  = useRef(false)
   const serverStoppedRef  = useRef(false)
+  const prevStatusRef     = useRef<ServerStatus>(null)
 
   const serverStopped = serverStatus !== null &&
     (serverStatus === 'stopped' || serverStatus === 'crashed' || serverStatus === 'lost')
-  const serverRunning = serverStatus === 'running'
-
-  const pollStatus = useCallback(async () => {
-    if (unmountedRef.current) return
-    try {
-      const res = await serverApi.get(serverId)
-      const status: ServerStatus = res.data?.status ?? null
-      setServerStatus(status)
-
-      const isStopped = status === 'stopped' || status === 'crashed' || status === 'lost'
-      serverStoppedRef.current = isStopped
-      if (isStopped && reconnectTimer.current) {
-        clearTimeout(reconnectTimer.current)
-        reconnectTimer.current = null
-      }
-    } catch {
-    }
-  }, [serverId])
 
   const connect = useCallback(() => {
     if (unmountedRef.current) return
@@ -150,6 +110,31 @@ export default function ConsolePage() {
     }
   }, [serverId])
 
+  const pollStatus = useCallback(async () => {
+    if (unmountedRef.current) return
+    try {
+      const res = await serverApi.get(serverId)
+      const status: ServerStatus = res.data?.status ?? null
+      setServerStatus(status)
+
+      const isStopped = status === 'stopped' || status === 'crashed' || status === 'lost'
+      serverStoppedRef.current = isStopped
+
+      // ステータスが stopped -> starting に変わった場合、再接続を試みる
+      if (prevStatusRef.current && prevStatusRef.current !== 'starting' && status === 'starting') {
+         historyLoadedRef.current = false
+         connect()
+      }
+      prevStatusRef.current = status
+
+      if (isStopped && reconnectTimer.current) {
+        clearTimeout(reconnectTimer.current)
+        reconnectTimer.current = null
+      }
+    } catch {
+    }
+  }, [serverId, connect])
+
   useEffect(() => {
     unmountedRef.current = false
     historyLoadedRef.current = false
@@ -169,30 +154,9 @@ export default function ConsolePage() {
     }
   }, [connect, pollStatus])
 
-  useEffect(() => {
-    if (autoScroll.current) logsEndRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [logs])
-
-  const sendCommand = (e: React.FormEvent) => {
-    e.preventDefault()
-    const trimmed = cmd.trim()
-    if (!trimmed || !wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) return
-    wsRef.current.send(JSON.stringify({ type: 'command', command: trimmed }))
-    setCmdHistory(prev => [trimmed, ...prev.slice(0, 49)])
-    setHistoryIdx(-1)
-    setCmd('')
-  }
-
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'ArrowUp') {
-      e.preventDefault()
-      const idx = Math.min(historyIdx + 1, cmdHistory.length - 1)
-      setHistoryIdx(idx); setCmd(cmdHistory[idx] || '')
-    } else if (e.key === 'ArrowDown') {
-      e.preventDefault()
-      const idx = Math.max(historyIdx - 1, -1)
-      setHistoryIdx(idx); setCmd(idx === -1 ? '' : cmdHistory[idx] || '')
-    }
+  const handleSendCommand = (cmd: string) => {
+    if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) return
+    wsRef.current.send(JSON.stringify({ type: 'command', command: cmd }))
   }
 
   const downloadLogs = () => {
@@ -367,66 +331,10 @@ export default function ConsolePage() {
           </div>
         </div>
 
-        <div className="card-puffy p-0 overflow-hidden">
-          <div
-            className="bg-gray-950 rounded-3xl p-4 min-h-96 max-h-[600px] overflow-y-auto font-mono text-sm"
-            onScroll={e => {
-              const el = e.currentTarget
-              autoScroll.current = el.scrollHeight - el.scrollTop - el.clientHeight < 100
-            }}
-          >
-            {serverStopped && logs.length === 0 ? (
-              <p className="text-gray-500">{t('console.server_offline_hint')}</p>
-            ) : logs.length === 0 ? (
-              <p className="text-gray-600">
-                {connected ? t('console.no_logs_connected') : t('console.no_logs_connecting')}
-              </p>
-            ) : (
-              logs.map((line, i) => (
-                <div
-                  key={i}
-                  className={`leading-relaxed whitespace-pre-wrap break-all ${lineColor(line)}`}
-                >
-                  {line}
-                </div>
-              ))
-            )}
-            <div ref={logsEndRef} />
-          </div>
-        </div>
+        <ConsoleViewer logs={logs} serverStopped={serverStopped} connected={connected} />
 
-        <form onSubmit={sendCommand} className="flex gap-3">
-          <input
-            value={cmd}
-            onChange={e => setCmd(e.target.value)}
-            onKeyDown={handleKeyDown}
-            placeholder={t('console.placeholder')}
-            disabled={!connected}
-            className="flex-1 px-4 py-3 rounded-2xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white font-mono font-semibold focus:outline-none focus:border-pastel-blue bg-white disabled:opacity-60"
-          />
-          <button
-            type="submit"
-            disabled={!connected}
-            className="px-6 py-3 btn-puffy text-gray-700 font-bold rounded-2xl flex items-center gap-2 disabled:opacity-50"
-          >
-            <Send size={16} /> {t('common.send')}
-          </button>
-        </form>
+        <ConsoleInput onSendCommand={handleSendCommand} connected={connected} />
 
-        {cmdHistory.length > 0 && (
-          <div className="flex flex-wrap gap-2">
-            <span className="text-xs text-gray-400 font-semibold">{t('console.history')}</span>
-            {cmdHistory.slice(0, 5).map((c, i) => (
-              <button
-                key={i}
-                onClick={() => setCmd(c)}
-                className="text-xs px-3 py-1 rounded-full bg-pastel-blue/20 text-blue-600 dark:text-blue-300 hover:bg-pastel-blue/40 font-mono transition-colors"
-              >
-                {c}
-              </button>
-            ))}
-          </div>
-        )}
       </div>
     </AppLayout>
   )

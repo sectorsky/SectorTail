@@ -1,0 +1,82 @@
+'use client'
+import { useState } from 'react'
+import { Send, ArrowUp, ArrowDown } from 'lucide-react'
+import { useI18n } from '@/contexts/I18nContext'
+
+interface Props {
+  onSendCommand: (cmd: string) => void
+  connected: boolean
+}
+
+export default function ConsoleInput({ onSendCommand, connected }: Props) {
+  const { t } = useI18n()
+  const [cmd, setCmd] = useState('')
+  const [cmdHistory, setCmdHistory] = useState<string[]>([])
+  const [historyIdx, setHistoryIdx] = useState(-1)
+
+  const sendCommand = (e: React.FormEvent) => {
+    e.preventDefault()
+    const trimmed = cmd.trim()
+    if (!trimmed || !connected) return
+    onSendCommand(trimmed)
+    setCmdHistory(prev => [trimmed, ...prev.slice(0, 49)])
+    setHistoryIdx(-1)
+    setCmd('')
+  }
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'ArrowUp') {
+      e.preventDefault()
+      navigateHistory('up')
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault()
+      navigateHistory('down')
+    }
+  }
+
+  const navigateHistory = (dir: 'up' | 'down') => {
+    if (dir === 'up') {
+      const idx = Math.min(historyIdx + 1, cmdHistory.length - 1)
+      setHistoryIdx(idx)
+      setCmd(cmdHistory[idx] || '')
+    } else {
+      const idx = Math.max(historyIdx - 1, -1)
+      setHistoryIdx(idx)
+      setCmd(idx === -1 ? '' : cmdHistory[idx] || '')
+    }
+  }
+
+  return (
+    <div className="space-y-2">
+      <form onSubmit={sendCommand} className="flex gap-2 sm:gap-3">
+        <div className="flex-1 relative flex items-center">
+          <input
+            value={cmd}
+            onChange={e => setCmd(e.target.value)}
+            onKeyDown={handleKeyDown}
+            placeholder={t('console.command_placeholder')}
+            disabled={!connected}
+            className="w-full px-4 py-3 pr-20 rounded-2xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white font-mono font-semibold focus:outline-none focus:border-pastel-blue bg-white disabled:opacity-60"
+          />
+          {/* モバイル向け履歴ボタン */}
+          <div className="absolute right-2 flex gap-1">
+            <button type="button" onClick={() => navigateHistory('up')} disabled={!connected || cmdHistory.length === 0} className="p-1.5 rounded-lg bg-gray-100 dark:bg-gray-800 text-gray-500 hover:bg-pastel-blue/30 disabled:opacity-30 transition-colors">
+              <ArrowUp size={16} />
+            </button>
+            <button type="button" onClick={() => navigateHistory('down')} disabled={!connected || cmdHistory.length === 0} className="p-1.5 rounded-lg bg-gray-100 dark:bg-gray-800 text-gray-500 hover:bg-pastel-blue/30 disabled:opacity-30 transition-colors">
+              <ArrowDown size={16} />
+            </button>
+          </div>
+        </div>
+        <button
+          type="submit"
+          disabled={!connected || !cmd.trim()}
+          className="px-4 sm:px-6 py-3 btn-puffy text-gray-700 font-bold rounded-2xl flex items-center gap-2 disabled:opacity-50"
+        >
+          <Send size={16} /> <span className="hidden sm:inline">{t('common.send')}</span>
+        </button>
+      </form>
+      <p className="text-xs text-gray-400 pl-2">{t('console.history_hint')}</p>
+    </div>
+  )
+}
