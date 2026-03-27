@@ -1,7 +1,9 @@
 'use client'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useMemo } from 'react'
 import { Search, ChevronUp, ChevronDown, ArrowUpToLine, ArrowDownToLine } from 'lucide-react'
 import { useI18n } from '@/contexts/I18nContext'
+import ConsoleFilter from './ConsoleFilter'
+import { getClassifier } from '@/lib/logClassifier'
 
 const LOG_COLORS: Array<[RegExp, string]> = [
   [/\[ERROR\]|error/i,        'text-red-500 dark:text-red-400'],
@@ -40,9 +42,10 @@ interface Props {
   logs: string[]
   serverStopped: boolean
   connected: boolean
+  serverType: string
 }
 
-export default function ConsoleViewer({ logs, serverStopped, connected }: Props) {
+export default function ConsoleViewer({ logs, serverStopped, connected, serverType }: Props) {
   const { t } = useI18n()
   const containerRef = useRef<HTMLDivElement>(null)
   const logsEndRef = useRef<HTMLDivElement>(null)
@@ -53,6 +56,17 @@ export default function ConsoleViewer({ logs, serverStopped, connected }: Props)
   const [currentMatchIdx, setCurrentMatchIdx] = useState(-1)
   const lineRefs = useRef<(HTMLDivElement | null)[]>([])
 
+  const [selectedCategories, setSelectedCategories] = useState<string[]>([])
+  const classifier = useMemo(() => getClassifier(serverType), [serverType])
+
+  const filteredLogs = useMemo(() => {
+    if (selectedCategories.length === 0) return logs
+    return logs.filter(line => {
+      const cats = classifier.getCategories(line)
+      return selectedCategories.some(c => cats.includes(c))
+    })
+  }, [logs, selectedCategories, classifier])
+
   // 検索処理
   useEffect(() => {
     if (!searchQuery) {
@@ -61,7 +75,7 @@ export default function ConsoleViewer({ logs, serverStopped, connected }: Props)
       return
     }
     const lowerQuery = searchQuery.toLowerCase()
-    const indices = logs.reduce((acc, line, idx) => {
+    const indices = filteredLogs.reduce((acc, line, idx) => {
       if (line.toLowerCase().includes(lowerQuery)) acc.push(idx)
       return acc
     }, [] as number[])
@@ -72,7 +86,7 @@ export default function ConsoleViewer({ logs, serverStopped, connected }: Props)
     } else {
       setCurrentMatchIdx(-1)
     }
-  }, [searchQuery, logs.length])
+  }, [searchQuery, filteredLogs])
 
   const scrollToLine = (index: number) => {
     const el = lineRefs.current[index]
@@ -104,9 +118,13 @@ export default function ConsoleViewer({ logs, serverStopped, connected }: Props)
 
   useEffect(() => {
     if (autoScroll.current) {
-      logsEndRef.current?.scrollIntoView({ behavior: 'auto' })
+      requestAnimationFrame(() => {
+        setTimeout(() => {
+          logsEndRef.current?.scrollIntoView({ behavior: 'auto' })
+        }, 0)
+      })
     }
-  }, [logs])
+  }, [filteredLogs])
 
   const scrollToTop = () => {
     containerRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
@@ -120,8 +138,9 @@ export default function ConsoleViewer({ logs, serverStopped, connected }: Props)
 
   return (
     <div className="card-puffy p-0 overflow-hidden flex flex-col relative">
-      {/* 検索ツールバー */}
+      {/* 検索・フィルタツールバー */}
       <div className="flex items-center gap-2 p-3 bg-pastel-blue/10 dark:bg-dream-surface border-b border-pastel-blue/20 dark:border-dream-border">
+        <ConsoleFilter serverType={serverType} selectedCategories={selectedCategories} onChange={setSelectedCategories} />
         <div className="flex items-center gap-2 bg-white dark:bg-gray-900 px-3 py-1.5 rounded-xl flex-1 border border-pastel-blue/30 dark:border-gray-700">
           <Search size={14} className="text-gray-400" />
           <input
@@ -155,14 +174,14 @@ export default function ConsoleViewer({ logs, serverStopped, connected }: Props)
         onScroll={handleScroll}
         className="bg-white/50 dark:bg-gray-950 p-4 min-h-96 max-h-[600px] overflow-y-auto font-mono text-sm relative"
       >
-        {serverStopped && logs.length === 0 ? (
+        {serverStopped && filteredLogs.length === 0 ? (
           <p className="text-gray-500">{t('console.server_offline_hint')}</p>
-        ) : logs.length === 0 ? (
+        ) : filteredLogs.length === 0 ? (
           <p className="text-gray-500 dark:text-gray-600">
             {connected ? t('console.no_logs_connected') : t('console.no_logs_connecting')}
           </p>
         ) : (
-          logs.map((line, i) => {
+          filteredLogs.map((line, i) => {
             const isMatch = matchIndices.includes(i)
             const isCurrentMatch = matchIndices[currentMatchIdx] === i
             return (
