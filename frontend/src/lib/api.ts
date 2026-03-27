@@ -103,6 +103,20 @@ export const fileApi = {
   },
   downloadUrl: (serverId: string, path: string) =>
     `${API_BASE}/api/files/${serverId}/download?path=${encodeURIComponent(path)}&token=${Cookies.get('token')}`,
+  rename: (serverId: string, oldPath: string, newName: string) =>
+    api.post(`/files/${serverId}/rename`, { old_path: oldPath, new_name: newName }),
+  compress: (serverId: string, paths: string[], destName: string) =>
+    api.post(`/files/${serverId}/compress`, { paths, dest_name: destName }),
+  extract: (serverId: string, path: string) =>
+    api.post(`/files/${serverId}/extract`, { path }),
+  batchDelete: (serverId: string, paths: string[]) =>
+    api.post(`/files/${serverId}/batch-delete`, { paths }),
+  batchMove: (serverId: string, paths: string[], dstDir: string) =>
+    api.post(`/files/${serverId}/batch-move`, { paths, dst_dir: dstDir }),
+  batchCopy: (serverId: string, paths: string[], dstDir: string) =>
+    api.post(`/files/${serverId}/batch-copy`, { paths, dst_dir: dstDir }),
+  batchDownload: (serverId: string, paths: string[]) =>
+    api.post(`/files/${serverId}/batch-download`, { paths }, { responseType: 'blob' }),
 }
 
 export const backupApi = {
