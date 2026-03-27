@@ -2,7 +2,7 @@ import { useState, useRef } from 'react'
 import { FileItem } from '@/types'
 import { ViewMode, SortKey, SortDirection } from '@/hooks/useFileManager'
 import FileRow from './FileRow'
-import { UploadCloud, ArrowDown, ArrowUp } from 'lucide-react'
+import { Folder, UploadCloud, ArrowDown, ArrowUp } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 
 interface Props {
