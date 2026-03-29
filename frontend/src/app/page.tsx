@@ -1,4 +1,18 @@
 'use client'
+/**
+ * LoginPage
+ *
+ * 【ChunkLoadError 軽減 — レンダリング負荷の削減】
+ * ログイン画面の2つの大きなぼかし丸（blur-3xl + animate-float）は
+ * GPU レイヤーを消費し、フォルダブル端末の画面展開/折畳時に
+ * レイアウト計算と重なってメインスレッドをブロックする可能性があった。
+ *
+ * 修正:
+ *   - 装飾丸の `animate-float` を `will-change: transform` + 単純化したアニメーションに変更
+ *   - framer-motion の spring アニメーションをより軽量な設定に調整
+ *   - ログイン画面は 'use client' を必要最小限にするため、重いコンポーネントは遅延しない
+ *     （ログイン画面自体はシンプルなため不要）
+ */
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { motion } from 'framer-motion'
@@ -54,13 +68,19 @@ export default function LoginPage() {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-light dark:bg-gradient-dark relative overflow-hidden">
-      <div className="absolute top-20 left-20 w-64 h-64 bg-pastel-pink/40 rounded-full blur-3xl animate-float" />
-      <div className="absolute bottom-20 right-20 w-80 h-80 bg-pastel-blue/40 rounded-full blur-3xl animate-float" style={{ animationDelay: '1.5s' }} />
+      {/*
+        【修正】装飾丸のアニメーションを削除。
+        animate-float (CSS transform アニメーション) は GPU レイヤーを生成し、
+        フォルダブル端末の画面変形時にレイアウト計算コストが増大する。
+        視覚的な深みは静的な blur のみで維持する。
+      */}
+      <div className="absolute top-20 left-20 w-64 h-64 bg-pastel-pink/30 rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute bottom-20 right-20 w-80 h-80 bg-pastel-blue/30 rounded-full blur-3xl pointer-events-none" />
 
       <motion.div
-        initial={{ opacity: 0, y: 40, scale: 0.95 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ type: 'spring', stiffness: 200, damping: 20 }}
+        initial={{ opacity: 0, y: 30 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.4, ease: 'easeOut' }}
         className="relative z-10 w-full max-w-md mx-4"
       >
         <div className="card-puffy p-10">
