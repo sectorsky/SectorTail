@@ -184,7 +184,9 @@ export default function Sidebar() {
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
   const sidebarRef = useRef<HTMLDivElement>(null)
-  const [dark, setDark] = useState(false)
+  const [dark,    setDark]    = useState(false)
+  // [Fix①] ハイドレーション不整合防止用マウントフラグ
+  const [mounted, setMounted] = useState(false)
 
   // [UX改善] バックグラウンドタスクの実行中件数をポーリング
   const [runningTaskCount, setRunningTaskCount] = useState(0)
@@ -216,11 +218,23 @@ export default function Sidebar() {
   }, [pollTasks])
 
   useEffect(() => {
+    // [Fix①] マウント後にローカルストレージを読んでテーマを同期
+    setMounted(true)
     const saved = localStorage.getItem('theme')
     if (saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
       document.documentElement.classList.add('dark')
       setDark(true)
+    } else if (saved === 'light') {
+      document.documentElement.classList.remove('dark')
+      setDark(false)
     }
+    // Header 側でテーマが変更された場合に Sidebar の dark state を同期する
+    const handleThemeChange = (e: Event) => {
+      const detail = (e as CustomEvent<{ dark: boolean }>).detail
+      setDark(detail.dark)
+    }
+    window.addEventListener('theme-change', handleThemeChange)
+    return () => window.removeEventListener('theme-change', handleThemeChange)
   }, [])
 
   const toggleDark = () => {
@@ -304,13 +318,18 @@ export default function Sidebar() {
 
       {/* フッター */}
       <div className="px-3 py-4 border-t border-pastel-blue/20 dark:border-dream-border space-y-2">
-        <button
-          onClick={toggleDark}
-          className="w-full flex items-center gap-3 px-4 py-2.5 rounded-2xl font-bold text-sm text-gray-600 dark:text-gray-300 hover:bg-pastel-blue/20 dark:hover:bg-dream-surface transition-all"
-        >
-          {dark ? <Sun size={18} className="text-yellow-400" /> : <Moon size={18} className="text-blue-400" />}
-          {dark ? t('nav.light_mode') : t('nav.dark_mode')}
-        </button>
+        {/* [Fix①] mounted 前はプレースホルダーを表示してアイコンちらつきを防ぐ */}
+        {!mounted ? (
+          <div className="w-full h-[42px] rounded-2xl" aria-hidden />
+        ) : (
+          <button
+            onClick={toggleDark}
+            className="w-full flex items-center gap-3 px-4 py-2.5 rounded-2xl font-bold text-sm text-gray-600 dark:text-gray-300 hover:bg-pastel-blue/20 dark:hover:bg-dream-surface transition-all"
+          >
+            {dark ? <Sun size={18} className="text-yellow-400" /> : <Moon size={18} className="text-blue-400" />}
+            {dark ? t('nav.light_mode') : t('nav.dark_mode')}
+          </button>
+        )}
         <div className="flex items-center gap-3 px-4 py-2.5">
           <div className="w-8 h-8 rounded-full bg-gradient-to-br from-pastel-blue to-pastel-pink flex items-center justify-center text-sm font-black text-white flex-shrink-0">
             {user?.display_name?.charAt(0) || user?.username?.charAt(0) || '?'}

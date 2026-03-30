@@ -4,7 +4,6 @@ import { useRouter } from 'next/navigation'
 import { useAuth } from '@/contexts/AuthContext'
 import Sidebar from '@/components/layout/Sidebar'
 import Header from '@/components/layout/Header'
-import TaskOverlay from '@/components/TaskOverlay'
 import LoadingSpinner from '@/components/LoadingSpinner'
 import { useI18n } from '@/contexts/I18nContext'
 
@@ -34,6 +33,12 @@ export default function AppLayout({ children, title }: AppLayoutProps) {
     <div className="min-h-screen bg-gray-50 dark:bg-dream-bg flex">
       <Sidebar />
       <div className="flex-1 flex flex-col min-w-0">
+        {/*
+          [タスク②] タスクボタンとポップアップは Header が一元管理するため
+          TaskOverlay は AppLayout から削除する。
+          Header 内の useTaskPoller がタスクをポーリングし、
+          ヘッダーアイコンからポップアップを開閉する。
+        */}
         <Header title={title} />
         {/* モバイル時はハンバーガーボタン (top-3 left-3) と重ならないよう pt-14 */}
         <main className="flex-1 p-4 lg:p-6 pt-14 lg:pt-6">
@@ -43,8 +48,6 @@ export default function AppLayout({ children, title }: AppLayoutProps) {
           {t('footer')}
         </footer>
       </div>
-      {/* 全画面共通タスク進捗オーバーレイ */}
-      <TaskOverlay />
     </div>
   )
 }

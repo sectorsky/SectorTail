@@ -1,6 +1,6 @@
 """Files router - Web file manager"""
 import os
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Query
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Query, BackgroundTasks
 from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
@@ -126,6 +126,7 @@ async def upload_file(
     current_user=Depends(get_current_user),
 ):
     base = await _get_server_dir(server_id, db)
+    # webkitdirectory でのアップロード時は file.filename に相対パスが含まれる
     safe = file_service.safe_path(base, os.path.join(path, file.filename))
     os.makedirs(os.path.dirname(safe), exist_ok=True)
     content = await file.read()
@@ -138,11 +139,121 @@ async def upload_file(
 async def download_file(
     server_id: str,
     path: str = Query(...),
+    background_tasks: BackgroundTasks = BackgroundTasks(),
     db: AsyncSession = Depends(get_db),
     current_user=Depends(get_current_user),
 ):
     base = await _get_server_dir(server_id, db)
     full_path = file_service.safe_path(base, path)
-    if not os.path.isfile(full_path):
+    if not os.path.exists(full_path):
         raise HTTPException(404, detail="ファイルが見つかりません")
+    
+    if os.path.isdir(full_path):
+        temp_zip = await file_service.create_batch_download_zip(base, [path])
+        background_tasks.add_task(os.remove, temp_zip)
+        return FileResponse(temp_zip, filename=f"{os.path.basename(full_path)}.zip")
+        
     return FileResponse(full_path, filename=os.path.basename(full_path))
+
+
+@router.post("/{server_id}/rename")
+async def rename_file(
+    server_id: str,
+    body: dict,
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(get_current_user),
+):
+    base = await _get_server_dir(server_id, db)
+    ok = await file_service.rename_path(base, body["old_path"], body["new_name"])
+    if not ok: raise HTTPException(400, detail="リネームに失敗しました")
+    return {"success": True}
+
+
+@router.post("/{server_id}/compress")
+async def compress_files(
+    server_id: str,
+    body: dict,
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(get_current_user),
+):
+    base = await _get_server_dir(server_id, db)
+    ok = await file_service.compress_paths(base, body["paths"], body["dest_name"])
+    if not ok: raise HTTPException(400, detail="圧縮に失敗しました")
+    return {"success": True}
+
+
+@router.post("/{server_id}/extract")
+async def extract_file(
+    server_id: str,
+    body: dict,
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(get_current_user),
+):
+    base = await _get_server_dir(server_id, db)
+    ok = await file_service.extract_archive(base, body["path"])
+    if not ok: raise HTTPException(400, detail="解凍に失敗しました")
+    return {"success": True}
+
+
+@router.post("/{server_id}/batch-delete")
+async def batch_delete(
+    server_id: str,
+    body: dict,
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(get_current_user),
+):
+    base = await _get_server_dir(server_id, db)
+    for p in body.get("paths",[]):
+        await file_service.delete_path(base, p)
+    return {"success": True}
+
+
+@router.post("/{server_id}/batch-move")
+async def batch_move(
+    server_id: str,
+    body: dict,
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(get_current_user),
+):
+    base = await _get_server_dir(server_id, db)
+    dst_dir = body.get("dst_dir", "")
+    for p in body.get("paths",[]):
+        dst = os.path.join(dst_dir, os.path.basename(p))
+        await file_service.move_path(base, p, dst)
+    return {"success": True}
+
+
+@router.post("/{server_id}/batch-copy")
+async def batch_copy(
+    server_id: str,
+    body: dict,
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(get_current_user),
+):
+    base = await _get_server_dir(server_id, db)
+    dst_dir = body.get("dst_dir", "")
+    for p in body.get("paths",[]):
+        dst = os.path.join(dst_dir, os.path.basename(p))
+        await file_service.copy_path(base, p, dst)
+    return {"success": True}
+
+
+@router.post("/{server_id}/batch-download")
+async def batch_download(
+    server_id: str,
+    body: dict,
+    background_tasks: BackgroundTasks,
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(get_current_user),
+):
+    base = await _get_server_dir(server_id, db)
+    paths = body.get("paths",[])
+    if not paths: raise HTTPException(400, detail="パスが指定されていません")
+    
+    if len(paths) == 1 and os.path.isfile(file_service.safe_path(base, paths[0])):
+        full_path = file_service.safe_path(base, paths[0])
+        return FileResponse(full_path, filename=os.path.basename(full_path))
+        
+    temp_zip = await file_service.create_batch_download_zip(base, paths)
+    background_tasks.add_task(os.remove, temp_zip)
+    return FileResponse(temp_zip, filename="selected_files.zip")
