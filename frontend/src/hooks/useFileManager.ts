@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo } from 'react'
+import { useState, useCallback, useMemo, useEffect } from 'react'
 import { fileApi } from '@/lib/api'
 import { FileItem } from '@/types'
 import toast from 'react-hot-toast'
@@ -10,9 +10,11 @@ export type SortDirection = 'asc' | 'desc'
 export function useFileManager(serverId: string, t: (key: string) => string) {
   const [items, setItems] = useState<FileItem[]>([])
   const [currentPath, setCurrentPath] = useState('')
-  const [loading, setLoading] = useState(false)
+  // [Fix②] 初期値を true にすることで、最初の loadDir 完了前に
+  // 「空のディレクトリです」が表示されるのを防ぐ
+  const [loading, setLoading] = useState(true)
   const [viewMode, setViewMode] = useState<ViewMode>('table')
-  const[sortKey, setSortKey] = useState<SortKey>('name')
+  const [sortKey, setSortKey] = useState<SortKey>('name')
   const [sortDirection, setSortDirection] = useState<SortDirection>('asc')
 
   const loadDir = useCallback(async (path?: string) => {
@@ -28,6 +30,13 @@ export function useFileManager(serverId: string, t: (key: string) => string) {
       setLoading(false)
     }
   }, [serverId, currentPath, t])
+
+  // [Fix②] マウント時にルートディレクトリを自動ロードする
+  // serverId が変わった場合も再ロードする
+  useEffect(() => {
+    loadDir('')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [serverId])
 
   const handleSort = (key: SortKey) => {
     if (sortKey === key) {
