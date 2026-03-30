@@ -1,4 +1,5 @@
 import { useState, useCallback } from 'react'
+import { useRouter } from 'next/navigation'
 import { FileItem } from '@/types'
 import { useFileManager } from '@/hooks/useFileManager'
 import { useFileSelection } from '@/hooks/useFileSelection'
@@ -14,7 +15,6 @@ import FileList from './FileList'
 import FileActionBar from './FileActionBar'
 import FileContextMenu, { ContextMenuState } from './FileContextMenu'
 import RenameModal from './RenameModal'
-import FileEditorModal from './FileEditorModal'
 
 interface Props {
   serverId: string
@@ -26,6 +26,7 @@ const EDITABLE_EXTS = new Set(['txt','json','yml','yaml','properties','cfg','con
 function isEditable(name: string) { return EDITABLE_EXTS.has(name.split('.').pop()?.toLowerCase() || '') }
 
 export default function FileManager({ serverId, serverName, t }: Props) {
+  const router = useRouter()
   const { formatDateTZ } = useAppSettings()
   const {
     items, currentPath, loading, viewMode, setViewMode,
@@ -42,10 +43,9 @@ export default function FileManager({ serverId, serverName, t }: Props) {
 
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null)
   const [renameTarget, setRenameTarget] = useState<FileItem | null>(null)
-  const [editingFile, setEditingFile] = useState<{ path: string; content: string } | null>(null)
 
   const handleContextMenuAction = (action: string, item: FileItem) => {
-    const paths = selectedPaths.has(item.path) ? Array.from(selectedPaths) : [item.path]
+    const paths = selectedPaths.has(item.path) ? Array.from(selectedPaths) :[item.path]
 
     switch (action) {
       case 'open':
@@ -80,25 +80,9 @@ export default function FileManager({ serverId, serverName, t }: Props) {
     }
   }
 
-  const openEditor = async (path: string) => {
-    const tid = toast.loading(t('common.loading'))
-    try {
-      const res = await fileApi.read(serverId, path)
-      setEditingFile({ path, content: res.data.content })
-      toast.dismiss(tid)
-    } catch {
-      toast.error(t('files.open_error'), { id: tid })
-    }
-  }
-
-  const saveEditor = async (content: string) => {
-    if (!editingFile) return
-    try {
-      await fileApi.write(serverId, editingFile.path, content)
-      toast.success(t('files.saved'))
-    } catch {
-      toast.error(t('files.save_error'))
-    }
+  const openEditor = (path: string) => {
+    // 新しいエディタページへ遷移
+    router.push(`/servers/${serverId}/edit?file=${encodeURIComponent(path)}`)
   }
 
   const handleNewFolder = async () => {
@@ -187,15 +171,6 @@ export default function FileManager({ serverId, serverName, t }: Props) {
             initialName={renameTarget.name}
             onRename={(newName) => handleRename(renameTarget.path, newName)}
             onClose={() => setRenameTarget(null)}
-            t={t}
-          />
-        )}
-        {editingFile && (
-          <FileEditorModal
-            path={editingFile.path}
-            initialContent={editingFile.content}
-            onSave={saveEditor}
-            onClose={() => setEditingFile(null)}
             t={t}
           />
         )}
