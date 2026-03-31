@@ -7,6 +7,7 @@ import { useI18n } from '@/contexts/I18nContext'
 import { useEditorState } from '@/hooks/useEditorState'
 import { useFileTree } from '@/hooks/useFileTree'
 import { useAutoSave } from '@/hooks/useAutoSave'
+import { useVisualViewport } from '@/hooks/useVisualViewport'
 
 import EditorToolbar from './EditorToolbar'
 import EditorSidebar from './EditorSidebar'
@@ -16,43 +17,52 @@ import MonacoEditorWrapper from './MonacoEditorWrapper'
 import MonacoDiffWrapper from './MonacoDiffWrapper'
 import BackupConfirmModal from './BackupConfirmModal'
 import UnsavedConfirmModal from './UnsavedConfirmModal'
+import LoadingSpinner from '../LoadingSpinner'
 
 interface Props {
   serverId: string
   initialPath: string
   isDark: boolean
+  onToggleTheme: () => void
 }
 
-export default function EditorContainer({ serverId, initialPath, isDark }: Props) {
+export default function EditorContainer({ serverId, initialPath, isDark, onToggleTheme }: Props) {
   const { t } = useI18n()
   const router = useRouter()
   
   const {
     tabs, activePath, activeTab,
-    openFile, closeFile, updateContent, markSaved, toggleReadOnly
-  } = useEditorState()
+    openFile, closeFile, updateContent, markSaved, toggleReadOnly, isLoaded
+  } = useEditorState(serverId)
 
   const { tree, loading: treeLoading, loadRoot, toggleNode } = useFileTree(serverId)
+  const viewportHeight = useVisualViewport()
 
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
   const [isWrap, setIsWrap] = useState(false)
-  const[isAutoSave, setIsAutoSave] = useState(false)
+  const [isAutoSave, setIsAutoSave] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [showDiff, setShowDiff] = useState(false)
-  const[showBackupModal, setShowBackupModal] = useState(false)
-  const [pendingSavePath, setPendingSavePath] = useState<string | null>(null)
+  const [showBackupModal, setShowBackupModal] = useState(false)
+  const[pendingSavePath, setPendingSavePath] = useState<string | null>(null)
   
   // 未保存確認モーダルの対象 ('exit' = エディタ全体終了, string = 特定のファイルパス)
-  const [confirmTarget, setConfirmTarget] = useState<string | 'exit' | null>(null)
+  const[confirmTarget, setConfirmTarget] = useState<string | 'exit' | null>(null)
 
   const editorRef = useRef<any>(null)
 
   // 初期ロード
   useEffect(() => {
     loadRoot()
-    if (initialPath) handleOpenFile(initialPath, initialPath.split('/').pop() || initialPath)
+    if (initialPath && isLoaded) {
+      // ドラフトに既に存在する場合は開かない
+      const exists = tabs.some(t => t.path === initialPath)
+      if (!exists) {
+        handleOpenFile(initialPath, initialPath.split('/').pop() || initialPath)
+      }
+    }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [serverId, initialPath])
+  }, [serverId, initialPath, isLoaded])
 
   // キーボードショートカット (Ctrl+S)
   useEffect(() => {
@@ -92,7 +102,6 @@ export default function EditorContainer({ serverId, initialPath, isDark }: Props
   }
 
   const handleSaveRequest = (path: string) => {
-    // 実際の運用ではバックアップ確認を挟むことも可能
     performSave(path, tabs.find(t => t.path === path)?.content || '')
   }
 
@@ -109,7 +118,6 @@ export default function EditorContainer({ serverId, initialPath, isDark }: Props
     }
   }
 
-  // タブを閉じるリクエスト
   const handleCloseRequest = (path: string) => {
     const tab = tabs.find(t => t.path === path)
     if (tab?.isDirty) {
@@ -119,7 +127,6 @@ export default function EditorContainer({ serverId, initialPath, isDark }: Props
     }
   }
 
-  // エディタを終了するリクエスト
   const handleExitRequest = () => {
     const hasDirty = tabs.some(t => t.isDirty)
     if (hasDirty) {
@@ -129,7 +136,6 @@ export default function EditorContainer({ serverId, initialPath, isDark }: Props
     }
   }
 
-  // モーダル: 保存して閉じる
   const handleConfirmSaveAndClose = async () => {
     if (confirmTarget && confirmTarget !== 'exit') {
       const tab = tabs.find(t => t.path === confirmTarget)
@@ -141,9 +147,10 @@ export default function EditorContainer({ serverId, initialPath, isDark }: Props
     setConfirmTarget(null)
   }
 
-  // モーダル: 保存せずに閉じる
   const handleConfirmCloseWithoutSaving = () => {
     if (confirmTarget === 'exit') {
+      // ドラフトを破棄して終了
+      localStorage.removeItem(`sector-tail-draft-${serverId}`)
       router.push(`/servers/${serverId}/files`)
     } else if (confirmTarget) {
       closeFile(confirmTarget)
@@ -169,8 +176,15 @@ export default function EditorContainer({ serverId, initialPath, isDark }: Props
     }
   }
 
+  if (!isLoaded) {
+    return <LoadingSpinner fullPage />
+  }
+
   return (
-    <div className="flex h-[100dvh] w-full bg-gray-50 dark:bg-dream-bg overflow-hidden">
+    <div 
+      className="flex w-full bg-gray-50 dark:bg-dream-bg overflow-hidden"
+      style={{ height: viewportHeight > 0 ? `${viewportHeight}px` : '100dvh' }}
+    >
       
       <EditorSidebar
         isOpen={isSidebarOpen}
@@ -195,6 +209,8 @@ export default function EditorContainer({ serverId, initialPath, isDark }: Props
           onCloseRequest={handleCloseRequest}
           onToggleSidebar={() => setIsSidebarOpen(!isSidebarOpen)}
           onExit={handleExitRequest}
+          onToggleTheme={onToggleTheme}
+          isDark={isDark}
         />
 
         {activeTab ? (
@@ -216,7 +232,7 @@ export default function EditorContainer({ serverId, initialPath, isDark }: Props
               onToggleReadOnly={() => toggleReadOnly(activeTab.path)}
             />
 
-            <div className="flex-1 relative min-h-0">
+            <div className="flex-1 relative min-h-0 p-2 sm:p-4">
               {showDiff ? (
                 <MonacoDiffWrapper
                   path={activeTab.path}
@@ -240,7 +256,7 @@ export default function EditorContainer({ serverId, initialPath, isDark }: Props
               {activeTab.isDirty && !showDiff && (
                 <button
                   onClick={() => setShowDiff(true)}
-                  className="absolute bottom-4 right-4 px-4 py-2 rounded-full bg-pastel-blue text-blue-800 font-bold text-xs shadow-puffy hover:scale-105 transition-transform z-10"
+                  className="absolute bottom-6 right-6 px-4 py-2 rounded-full bg-pastel-blue text-blue-800 font-bold text-xs shadow-puffy hover:scale-105 transition-transform z-10"
                 >
                   {t('editor.diff')}
                 </button>
@@ -248,7 +264,7 @@ export default function EditorContainer({ serverId, initialPath, isDark }: Props
               {showDiff && (
                 <button
                   onClick={() => setShowDiff(false)}
-                  className="absolute bottom-4 right-4 px-4 py-2 rounded-full bg-gray-800 text-white font-bold text-xs shadow-puffy hover:scale-105 transition-transform z-10"
+                  className="absolute bottom-6 right-6 px-4 py-2 rounded-full bg-gray-800 text-white font-bold text-xs shadow-puffy hover:scale-105 transition-transform z-10"
                 >
                   {t('common.back')}
                 </button>

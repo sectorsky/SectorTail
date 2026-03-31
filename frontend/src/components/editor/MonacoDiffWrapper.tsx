@@ -15,7 +15,7 @@ export default function MonacoDiffWrapper({ path, original, modified, isDark }: 
   const language = getLanguageFromPath(path)
 
   return (
-    <div className="w-full h-full relative">
+    <div className="w-full h-full rounded-3xl overflow-hidden shadow-puffy border-2 border-pastel-blue/30 dark:border-dream-border bg-white dark:bg-dream-surface p-1 sm:p-2">
       <DiffEditor
         height="100%"
         language={language}
@@ -33,7 +33,7 @@ export default function MonacoDiffWrapper({ path, original, modified, isDark }: 
           scrollBeyondLastLine: false,
         }}
         loading={
-          <div className="flex items-center justify-center h-full w-full bg-gray-50 dark:bg-dream-bg">
+          <div className="flex items-center justify-center h-full w-full bg-transparent">
             <div className="w-8 h-8 rounded-full border-4 border-pastel-blue/30 border-t-pastel-pink animate-spin" />
           </div>
         }
