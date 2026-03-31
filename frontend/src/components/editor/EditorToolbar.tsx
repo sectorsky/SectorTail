@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion'
-import { Save, Undo2, Redo2, WrapText, AlignLeft, FileClock, Code2, Search, ArrowRightToLine, Lock, Unlock } from 'lucide-react'
+import { Save, Undo2, Redo2, WrapText, AlignLeft, Code2, Search, ArrowRightToLine, Lock, Unlock } from 'lucide-react'
 import { useI18n } from '@/contexts/I18nContext'
 
 interface Props {
@@ -27,8 +27,8 @@ export default function EditorToolbar({
   const { t } = useI18n()
 
   return (
-    <div className="flex items-center justify-between px-4 py-2 bg-white/80 dark:bg-dream-surface/80 backdrop-blur-md border-b border-pastel-blue/20 dark:border-dream-border overflow-x-auto no-scrollbar">
-      <div className="flex items-center gap-2 flex-shrink-0">
+    <div className="flex items-center justify-between px-4 py-2 bg-white/80 dark:bg-dream-surface/80 backdrop-blur-md border-b border-pastel-blue/20 dark:border-dream-border flex-wrap gap-3">
+      <div className="flex items-center gap-2 flex-wrap flex-shrink-0">
         <motion.button
           whileHover={{ scale: 1.05 }}
           whileTap={{ scale: 0.95 }}
@@ -44,7 +44,7 @@ export default function EditorToolbar({
           {isSaving ? t('editor.saving') : t('editor.save')}
         </motion.button>
 
-        <div className="w-px h-5 bg-gray-200 dark:bg-dream-border mx-1" />
+        <div className="w-px h-5 bg-gray-200 dark:bg-dream-border mx-1 hidden sm:block" />
 
         <button onClick={onUndo} disabled={isReadOnly} className="p-1.5 rounded-lg text-gray-500 hover:bg-pastel-blue/20 dark:hover:bg-dream-bg disabled:opacity-30 transition-colors" title={t('editor.undo')}>
           <Undo2 size={16} />
@@ -53,7 +53,7 @@ export default function EditorToolbar({
           <Redo2 size={16} />
         </button>
 
-        <div className="w-px h-5 bg-gray-200 dark:bg-dream-border mx-1" />
+        <div className="w-px h-5 bg-gray-200 dark:bg-dream-border mx-1 hidden sm:block" />
 
         <button onClick={onToggleWrap} className={`p-1.5 rounded-lg transition-colors ${isWrap ? 'bg-pastel-blue/30 text-blue-600 dark:text-blue-400' : 'text-gray-500 hover:bg-pastel-blue/20 dark:hover:bg-dream-bg'}`} title={isWrap ? t('editor.no_wrap') : t('editor.wrap')}>
           {isWrap ? <AlignLeft size={16} /> : <WrapText size={16} />}
@@ -63,7 +63,7 @@ export default function EditorToolbar({
           <Code2 size={16} />
         </button>
 
-        <div className="w-px h-5 bg-gray-200 dark:bg-dream-border mx-1" />
+        <div className="w-px h-5 bg-gray-200 dark:bg-dream-border mx-1 hidden sm:block" />
 
         <button onClick={onSearch} className="p-1.5 rounded-lg text-gray-500 hover:bg-pastel-blue/20 dark:hover:bg-dream-bg transition-colors" title={t('editor.search')}>
           <Search size={16} />
@@ -73,7 +73,7 @@ export default function EditorToolbar({
         </button>
       </div>
 
-      <div className="flex items-center gap-3 flex-shrink-0 ml-4">
+      <div className="flex items-center gap-3 flex-wrap flex-shrink-0 ml-auto">
         <button
           onClick={onToggleReadOnly}
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${

@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { AnimatePresence } from 'framer-motion'
 import { fileApi } from '@/lib/api'
@@ -15,6 +15,7 @@ import EditorStatusBar from './EditorStatusBar'
 import MonacoEditorWrapper from './MonacoEditorWrapper'
 import MonacoDiffWrapper from './MonacoDiffWrapper'
 import BackupConfirmModal from './BackupConfirmModal'
+import UnsavedConfirmModal from './UnsavedConfirmModal'
 
 interface Props {
   serverId: string
@@ -34,12 +35,15 @@ export default function EditorContainer({ serverId, initialPath, isDark }: Props
   const { tree, loading: treeLoading, loadRoot, toggleNode } = useFileTree(serverId)
 
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
-  const[isWrap, setIsWrap] = useState(false)
-  const [isAutoSave, setIsAutoSave] = useState(false)
+  const [isWrap, setIsWrap] = useState(false)
+  const[isAutoSave, setIsAutoSave] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
-  const[showDiff, setShowDiff] = useState(false)
-  const [showBackupModal, setShowBackupModal] = useState(false)
+  const [showDiff, setShowDiff] = useState(false)
+  const[showBackupModal, setShowBackupModal] = useState(false)
   const [pendingSavePath, setPendingSavePath] = useState<string | null>(null)
+  
+  // 未保存確認モーダルの対象 ('exit' = エディタ全体終了, string = 特定のファイルパス)
+  const [confirmTarget, setConfirmTarget] = useState<string | 'exit' | null>(null)
 
   const editorRef = useRef<any>(null)
 
@@ -47,6 +51,7 @@ export default function EditorContainer({ serverId, initialPath, isDark }: Props
   useEffect(() => {
     loadRoot()
     if (initialPath) handleOpenFile(initialPath, initialPath.split('/').pop() || initialPath)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [serverId, initialPath])
 
   // キーボードショートカット (Ctrl+S)
@@ -87,9 +92,7 @@ export default function EditorContainer({ serverId, initialPath, isDark }: Props
   }
 
   const handleSaveRequest = (path: string) => {
-    // 初回保存時にバックアップ確認を出すロジック（簡易実装として常に確認を出すか、フラグ管理するか）
-    // ここではデモとして、特定の拡張子や条件で出すことも可能ですが、今回は常に保存処理へ進めます。
-    // 実際の運用では localStorage 等で「次回から表示しない」を管理します。
+    // 実際の運用ではバックアップ確認を挟むことも可能
     performSave(path, tabs.find(t => t.path === path)?.content || '')
   }
 
@@ -104,6 +107,48 @@ export default function EditorContainer({ serverId, initialPath, isDark }: Props
     } finally {
       setIsSaving(false)
     }
+  }
+
+  // タブを閉じるリクエスト
+  const handleCloseRequest = (path: string) => {
+    const tab = tabs.find(t => t.path === path)
+    if (tab?.isDirty) {
+      setConfirmTarget(path)
+    } else {
+      closeFile(path)
+    }
+  }
+
+  // エディタを終了するリクエスト
+  const handleExitRequest = () => {
+    const hasDirty = tabs.some(t => t.isDirty)
+    if (hasDirty) {
+      setConfirmTarget('exit')
+    } else {
+      router.push(`/servers/${serverId}/files`)
+    }
+  }
+
+  // モーダル: 保存して閉じる
+  const handleConfirmSaveAndClose = async () => {
+    if (confirmTarget && confirmTarget !== 'exit') {
+      const tab = tabs.find(t => t.path === confirmTarget)
+      if (tab) {
+        await performSave(tab.path, tab.content)
+        closeFile(tab.path)
+      }
+    }
+    setConfirmTarget(null)
+  }
+
+  // モーダル: 保存せずに閉じる
+  const handleConfirmCloseWithoutSaving = () => {
+    if (confirmTarget === 'exit') {
+      router.push(`/servers/${serverId}/files`)
+    } else if (confirmTarget) {
+      closeFile(confirmTarget)
+    }
+    setConfirmTarget(null)
   }
 
   const handleFormat = () => {
@@ -125,7 +170,7 @@ export default function EditorContainer({ serverId, initialPath, isDark }: Props
   }
 
   return (
-    <div className="flex h-screen w-full bg-gray-50 dark:bg-dream-bg overflow-hidden">
+    <div className="flex h-[100dvh] w-full bg-gray-50 dark:bg-dream-bg overflow-hidden">
       
       <EditorSidebar
         isOpen={isSidebarOpen}
@@ -135,6 +180,7 @@ export default function EditorContainer({ serverId, initialPath, isDark }: Props
         onToggleNode={toggleNode}
         onOpenFile={handleOpenFile}
         activePath={activePath}
+        onExit={handleExitRequest}
       />
 
       <div className="flex-1 flex flex-col min-w-0 h-full relative">
@@ -146,8 +192,9 @@ export default function EditorContainer({ serverId, initialPath, isDark }: Props
             const tab = tabs.find(t => t.path === path)
             if (tab) openFile(tab.path, tab.name, tab.content, tab.isReadOnly)
           }}
-          onClose={closeFile}
+          onCloseRequest={handleCloseRequest}
           onToggleSidebar={() => setIsSidebarOpen(!isSidebarOpen)}
+          onExit={handleExitRequest}
         />
 
         {activeTab ? (
@@ -169,7 +216,7 @@ export default function EditorContainer({ serverId, initialPath, isDark }: Props
               onToggleReadOnly={() => toggleReadOnly(activeTab.path)}
             />
 
-            <div className="flex-1 relative">
+            <div className="flex-1 relative min-h-0">
               {showDiff ? (
                 <MonacoDiffWrapper
                   path={activeTab.path}
@@ -203,7 +250,7 @@ export default function EditorContainer({ serverId, initialPath, isDark }: Props
                   onClick={() => setShowDiff(false)}
                   className="absolute bottom-4 right-4 px-4 py-2 rounded-full bg-gray-800 text-white font-bold text-xs shadow-puffy hover:scale-105 transition-transform z-10"
                 >
-                  エディタに戻る
+                  {t('common.back')}
                 </button>
               )}
             </div>
@@ -219,7 +266,7 @@ export default function EditorContainer({ serverId, initialPath, isDark }: Props
           <div className="flex-1 flex flex-col items-center justify-center text-gray-400">
             <div className="text-6xl mb-4 opacity-20">🌿</div>
             <p className="font-bold">{t('editor.file_not_found')}</p>
-            <button onClick={() => router.back()} className="mt-4 px-4 py-2 rounded-xl border-2 border-pastel-blue/30 hover:bg-pastel-blue/10 transition-colors text-sm font-bold">
+            <button onClick={handleExitRequest} className="mt-4 px-4 py-2 rounded-xl border-2 border-pastel-blue/30 hover:bg-pastel-blue/10 transition-colors text-sm font-bold">
               {t('common.back')}
             </button>
           </div>
@@ -231,7 +278,6 @@ export default function EditorContainer({ serverId, initialPath, isDark }: Props
           <BackupConfirmModal
             path={pendingSavePath}
             onConfirm={() => {
-              // バックアップ作成APIを呼ぶ想定
               setShowBackupModal(false)
               performSave(pendingSavePath, tabs.find(t => t.path === pendingSavePath)?.content || '')
             }}
@@ -240,6 +286,15 @@ export default function EditorContainer({ serverId, initialPath, isDark }: Props
               performSave(pendingSavePath, tabs.find(t => t.path === pendingSavePath)?.content || '')
             }}
             onClose={() => setShowBackupModal(false)}
+          />
+        )}
+        
+        {confirmTarget && (
+          <UnsavedConfirmModal
+            fileName={confirmTarget === 'exit' ? null : tabs.find(t => t.path === confirmTarget)?.name}
+            onSaveAndClose={confirmTarget === 'exit' ? undefined : handleConfirmSaveAndClose}
+            onCloseWithoutSaving={handleConfirmCloseWithoutSaving}
+            onCancel={() => setConfirmTarget(null)}
           />
         )}
       </AnimatePresence>

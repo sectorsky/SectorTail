@@ -32,10 +32,12 @@ export default function EditorPage() {
   },[])
 
   return (
-    <EditorContainer
-      serverId={serverId}
-      initialPath={initialPath}
-      isDark={isDark}
-    />
+    <div className="h-[100dvh] w-full overflow-hidden bg-gray-50 dark:bg-dream-bg">
+      <EditorContainer
+        serverId={serverId}
+        initialPath={initialPath}
+        isDark={isDark}
+      />
+    </div>
   )
 }
