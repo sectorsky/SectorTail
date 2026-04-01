@@ -89,7 +89,8 @@ export function TaskPopup({ open, onClose, tasks }: Props) {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-50 flex items-end sm:items-start sm:justify-end p-4 sm:p-4 sm:pt-[64px] bg-black/30 backdrop-blur-sm"
+          // モバイルでもヘッダー直下に表示されるよう items-start に統一
+          className="fixed inset-0 z-50 flex items-start justify-end p-4 pt-[64px] bg-black/30 backdrop-blur-sm"
           onClick={e => e.target === e.currentTarget && onClose()}
         >
           <motion.div
@@ -219,7 +220,7 @@ export function useTaskPoller() {
       const res = await api.get('/tasks/')
       setTasks(res.data.tasks ?? [])
     } catch {}
-  }, [])
+  },[])
 
   useEffect(() => {
     poll()

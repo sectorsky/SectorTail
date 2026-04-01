@@ -8,6 +8,9 @@ Controls server start/stop/restart, reads logs via WebSocket
   - _watch_process() で正常終了 (stopped/stopping) 時は
     クラッシュメッセージを出さないよう修正
   - プロセス終了コード 0 はクラッシュではなく正常終了として扱う
+[Fix④] 幽霊プロセス対策:
+  - get_resource_usage() 呼び出し時に psutil.pid_exists で生存確認を行い、
+    死んでいれば status を 'stopped' にリセットする。
 """
 import asyncio
 import logging
@@ -55,7 +58,7 @@ class MinecraftProcess:
 
         self.process: Optional[asyncio.subprocess.Process] = None
         self.pid: Optional[int] = None
-        self.log_buffer: List[str] = []
+        self.log_buffer: List[str] =[]
         self.log_subscribers: Set[asyncio.Queue] = set()
         self.started_at: Optional[datetime] = None
         self._reading = False
@@ -82,12 +85,11 @@ class MinecraftProcess:
                 pass
 
     async def _read_output(self):
-        """
-        [Fix②] プロセスの標準出力を読み取り、ログバッファに追記する。
+        """[Fix②] プロセスの標準出力を読み取り、ログバッファに追記する。
         マルチエンコーディング対応 (_decode_line) で文字化けを防ぐ。
         """
         self._reading = True
-        crash_keywords = [
+        crash_keywords =[
             "java.lang.UnsupportedClassVersionError",
             "Exception in thread \"main\"",
             "Crash report saved to",
@@ -130,7 +132,7 @@ class MinecraftProcess:
         if self.process and self.process.returncode is None:
             return False
 
-        cmd = [
+        cmd =[
             self.java_path,
             f"-Xms{self.min_mem}",
             f"-Xmx{self.max_mem}",
@@ -221,8 +223,22 @@ class MinecraftProcess:
         self.status = "stopped"
 
     def get_resource_usage(self) -> dict:
+        """
+        [Fix④] リソース取得時にプロセスの生存確認を行う。
+        プロセスが死んでいればステータスを 'stopped' にリセットする。
+        """
         if not self.pid:
             return {"cpu": 0.0, "memory_mb": 0.0}
+        
+        # 生存確認
+        if not psutil.pid_exists(self.pid):
+            if self.status in ("running", "starting", "stopping"):
+                logger.warning(f"Process {self.pid} for server {self.server_id} is dead. Resetting status to stopped.")
+                self.status = "stopped"
+                self.pid = None
+                self.process = None
+            return {"cpu": 0.0, "memory_mb": 0.0}
+
         try:
             proc = psutil.Process(self.pid)
             return {
@@ -230,6 +246,10 @@ class MinecraftProcess:
                 "memory_mb": proc.memory_info().rss / 1024 / 1024,
             }
         except (psutil.NoSuchProcess, psutil.AccessDenied):
+            if self.status in ("running", "starting", "stopping"):
+                self.status = "stopped"
+                self.pid = None
+                self.process = None
             return {"cpu": 0.0, "memory_mb": 0.0}
 
 
@@ -352,7 +372,7 @@ class FabricProcess(MinecraftProcess):
 
     def _clean_jvm_args(self) -> list[str]:
         """jvm_args から Fabric メタトークンを除いた JVM オプションリストを返す"""
-        result = []
+        result =[]
         for token in (self.jvm_args or "").split():
             if not any(token.startswith(p) for p in self._META_PREFIXES):
                 result.append(token)
@@ -363,7 +383,7 @@ class FabricProcess(MinecraftProcess):
             return False
 
         # Fabric server jar は直接 -jar で起動できる (インストーラー不要)
-        cmd = [
+        cmd =[
             self.java_path,
             f"-Xms{self.min_mem}",
             f"-Xmx{self.max_mem}",
@@ -426,7 +446,7 @@ class ForgeProcess(MinecraftProcess):
                 cmd = ["bash", run_script, "nogui"]
         else:
             # 旧形式: java -jar forge-xxx.jar
-            cmd = [
+            cmd =[
                 self.java_path,
                 f"-Xms{self.min_mem}", f"-Xmx{self.max_mem}",
             ]

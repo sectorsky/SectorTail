@@ -8,6 +8,7 @@ Servers router — 全面修正版
   5. server.properties 同期: ポート変更時・起動前に自動書き換え
   6. インポート機能: ディレクトリ指定 / ZIP アップロードでの登録
   7. Forge 26.1+ Java 25 要件対応
+  8. [Fix④] 幽霊プロセス対策: get_server, list_servers 時にプロセスの生存確認を呼び出し、死んでいればステータスをリセットする。
 """
 import io
 import os
@@ -144,7 +145,7 @@ def _sync_server_properties(server_dir: str, port: int) -> None:
         with open(props_path, "r", encoding="utf-8", errors="replace") as f:
             lines = f.readlines()
 
-        new_lines, port_written, query_written = [], False, False
+        new_lines, port_written, query_written =[], False, False
         for line in lines:
             if line.startswith("server-port="):
                 new_lines.append(f"server-port={port}\n")
@@ -186,7 +187,7 @@ async def get_mc_versions(current_user=Depends(get_current_user)):
                 "type": v.get("type", "release"),
                 "url":  v.get("url", ""),
             }
-            for v in data.get("versions", [])
+            for v in data.get("versions",[])
         ]
         return {
             "latest_release":  latest.get("release", ""),
@@ -196,7 +197,7 @@ async def get_mc_versions(current_user=Depends(get_current_user)):
     except Exception as e:
         logger.warning(f"Failed to fetch Mojang versions: {e}")
         # フォールバック: API 呼び出し失敗時も UI を動作させるため最低限を返す
-        fallback = [
+        fallback =[
             "1.21.11","1.21.10","1.21.8","1.21.7","1.21.4","1.21.3",
             "1.21.1","1.21","1.20.6","1.20.4","1.20.2","1.20.1",
             "1.20","1.19.4","1.19.2","1.18.2","1.17.1","1.16.5",
@@ -206,7 +207,7 @@ async def get_mc_versions(current_user=Depends(get_current_user)):
         return {
             "latest_release":  fallback[0],
             "latest_snapshot": "",
-            "versions": [{"id": v, "type": "release", "url": ""} for v in fallback],
+            "versions":[{"id": v, "type": "release", "url": ""} for v in fallback],
         }
 
 
@@ -227,7 +228,7 @@ async def get_vanilla_download_url(
             manifest_resp.raise_for_status()
             manifest = manifest_resp.json()
             ver_info = next(
-                (v for v in manifest.get("versions", []) if v["id"] == version),
+                (v for v in manifest.get("versions",[]) if v["id"] == version),
                 None,
             )
             if not ver_info:
@@ -260,17 +261,17 @@ async def get_paper_versions(current_user=Depends(get_current_user)):
         versions_dict = data.get("versions", {})
         if isinstance(versions_dict, dict):
             # フラットな配列に展開して最新順にソート
-            all_versions: list[str] = []
+            all_versions: list[str] =[]
             for group_versions in versions_dict.values():
                 all_versions.extend(group_versions)
             # stable っぽいもの（RC/pre 含まない）を先頭に
-            stable = [v for v in all_versions if not any(
-                x in v for x in ["-rc", "-pre", "-snapshot"]
+            stable =[v for v in all_versions if not any(
+                x in v for x in["-rc", "-pre", "-snapshot"]
             )]
             # バージョン文字列でソート（降順）
             def ver_sort(v: str):
                 parts = v.replace("-", ".").split(".")
-                result = []
+                result =[]
                 for p in parts:
                     try: result.append(int(p))
                     except: result.append(0)
@@ -308,9 +309,9 @@ async def get_paper_builds(mc_version: str, current_user=Depends(get_current_use
             )
             builds_resp.raise_for_status()
             builds_data = builds_resp.json()
-            build_ids = builds_data.get("builds", [])
+            build_ids = builds_data.get("builds",[])
             if not build_ids:
-                return {"builds": [], "latest": None}
+                return {"builds":[], "latest": None}
             # builds は降順（新しい順）で返ってくる
             build_ids_sorted = sorted(build_ids, reverse=True)
             latest_build_id = build_ids_sorted[0]
@@ -328,7 +329,7 @@ async def get_paper_builds(mc_version: str, current_user=Depends(get_current_use
             dl_name = dl_info.get("name", f"paper-{mc_version}-{latest_build_id}.jar")
 
         return {
-            "builds": [
+            "builds":[
                 {"build": b, "channel": "default", "promoted": (b == latest_build_id)}
                 for b in build_ids_sorted
             ],
@@ -379,14 +380,14 @@ async def get_forge_versions(
                 return (0, 0, 0, 0)
 
         # mc_version に合致するもの抽出（完全一致 + 前方一致）
-        matched = [
+        matched =[
             v for v in all_versions
             if v == f"{mc_version}-" or v.startswith(f"{mc_version}-")
         ]
         matched.sort(key=_ver_key, reverse=True)
 
         if not matched:
-            return {"versions": [], "latest": None, "recommended": None}
+            return {"versions":[], "latest": None, "recommended": None}
 
         latest = matched[0]
         # build 番号部分のみ返す (例: "1.21-51.0.33" → "51.0.33")
@@ -471,7 +472,7 @@ async def list_servers(
 ):
     result  = await db.execute(select(MinecraftServer))
     servers = result.scalars().all()
-    out = []
+    out =[]
     for s in servers:
         if not _dir_exists(s):
             proc = MinecraftManager.get(s.id)
@@ -482,6 +483,8 @@ async def list_servers(
         else:
             proc = MinecraftManager.get(s.id)
             if proc:
+                # [Fix④] 幽霊プロセス対策: get_resource_usage() を呼んで生存確認をトリガー
+                proc.get_resource_usage()
                 s.status = proc.status
         d = _server_to_dict(s)
         out.append(ServerOut(**d))
@@ -527,7 +530,7 @@ async def create_server(
     if stype == "fabric":
         loader_ver    = getattr(payload, "fabric_loader_version",    None) or ""
         installer_ver = getattr(payload, "fabric_installer_version", None) or ""
-        parts = []
+        parts =[]
         if loader_ver:
             parts.append(f"fabric_loader={loader_ver}")
         if installer_ver:
@@ -550,7 +553,7 @@ async def create_server(
         port=port,
         max_memory=payload.max_memory,
         min_memory=payload.min_memory,
-        jvm_args=" ".join(filter(None, [payload.jvm_args, extra_jvm])),
+        jvm_args=" ".join(filter(None,[payload.jvm_args, extra_jvm])),
         jar_file=jar_file,
         motd=payload.motd,
         auto_restart=payload.auto_restart,
@@ -593,6 +596,8 @@ async def get_server(
     else:
         proc = MinecraftManager.get(server_id)
         if proc:
+            #[Fix④] 幽霊プロセス対策: get_resource_usage() を呼んで生存確認をトリガー
+            proc.get_resource_usage()
             server.status = proc.status
     d = _server_to_dict(server)
     return ServerOut(**d)

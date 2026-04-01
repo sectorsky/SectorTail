@@ -33,11 +33,11 @@ export default function FileActionBar({
             // PC (md以上): ヘッダー直下・水平中央。max-width で見切れ防止。
             'md:bottom-auto md:top-[64px]',
             'md:left-1/2 md:-translate-x-1/2',
-            'md:w-auto md:max-w-3xl',
+            'md:w-auto md:max-w-max', // 広がりすぎないように max-w-max に変更
             'px-3',
             // [タスク④] セーフエリア対応 padding
             'pb-[max(12px,env(safe-area-inset-bottom))]',
-            'md:pb-3',
+            'md:pb-0', // md以上は下部padding不要
           ].join(' ')}
         >
           <div className="card-puffy shadow-[0_10px_40px_rgba(0,0,0,0.2)] border-2 border-pastel-blue">
@@ -60,7 +60,7 @@ export default function FileActionBar({
               [タスク④] flex-wrap で狭い画面でも折り返す。
               ボタン群は2段に折り返し可能。
             */}
-            <div className="flex flex-wrap items-center gap-1 px-3 pb-3 pt-2 justify-center md:justify-end">
+            <div className="flex flex-wrap items-center gap-2 px-4 pb-3 pt-2 justify-center">
               <ActionButton
                 icon={Copy}
                 label={t('files.copy')}
@@ -114,7 +114,7 @@ function ActionButton({ icon: Icon, label, onClick, color }: {
       whileTap={{ scale: 0.95 }}
       onClick={onClick}
       // [タスク③] モバイルでテキストを表示するため flex-col でアイコン + テキストを縦並び
-      // [タスク④] flex-shrink-0 で縮まない、min-w-[52px] でタップ領域確保
+      //[タスク④] flex-shrink-0 で縮まない、min-w-[52px] でタップ領域確保
       className={`flex flex-col items-center justify-center gap-0.5 px-3 py-2 rounded-xl hover:bg-gray-100 dark:hover:bg-dream-bg transition-colors flex-shrink-0 min-w-[52px] ${color}`}
       title={label}
     >
