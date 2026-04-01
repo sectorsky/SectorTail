@@ -15,8 +15,7 @@ export function useMonacoTheme(isDark: boolean) {
           [/\[[0-9:\-\s]+\]/, 'custom-date'],
           [/\[.*?\/INFO\]/, 'custom-info'],
           [/\[.*?\/WARN(?:ING)?\]/, 'custom-warn'],
-          [/\[.*?\/(?:ERROR|FATAL)\]/, 'custom-error'],
-          [/<.*?>/, 'custom-player'],
+          [/\[.*?\/(?:ERROR|FATAL)\]/, 'custom-error'],[/<.*?>/, 'custom-player'],
           [/joined the game|left the game/, 'custom-action'],
         ]
       }
@@ -35,11 +34,14 @@ export function useMonacoTheme(isDark: boolean) {
         { token: 'custom-action', foreground: '8b5cf6' },
       ],
       colors: {
-        'editor.background': '#f8fbff',
+        'editor.background': '#ffffff',
         'editor.lineHighlightBackground': '#BDE0FE33',
         'editorLineNumber.foreground': '#BDE0FE',
         'editorLineNumber.activeForeground': '#FFC8DD',
         'editor.selectionBackground': '#FFC8DD66',
+        'editorCursor.foreground': '#FFC8DD',
+        'editorIndentGuide.background': '#BDE0FE33',
+        'editorIndentGuide.activeBackground': '#BDE0FE88',
       }
     })
 
@@ -56,11 +58,14 @@ export function useMonacoTheme(isDark: boolean) {
         { token: 'custom-action', foreground: 'a78bfa' },
       ],
       colors: {
-        'editor.background': '#1A1B41',
-        'editor.lineHighlightBackground': '#29174988',
+        'editor.background': '#2B2D42',
+        'editor.lineHighlightBackground': '#3D3F5A88',
         'editorLineNumber.foreground': '#5A5C7A',
         'editorLineNumber.activeForeground': '#FF85A1',
         'editor.selectionBackground': '#C085FF66',
+        'editorCursor.foreground': '#FF85A1',
+        'editorIndentGuide.background': '#5A5C7A33',
+        'editorIndentGuide.activeBackground': '#5A5C7A88',
       }
     })
 

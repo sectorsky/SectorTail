@@ -1,4 +1,4 @@
-import { X, FileText, Menu, ArrowLeft } from 'lucide-react'
+import { X, FileText, Menu, ArrowLeft, Sun, Moon } from 'lucide-react'
 import { EditorTab } from '@/hooks/useEditorState'
 import { useI18n } from '@/contexts/I18nContext'
 
@@ -9,9 +9,11 @@ interface Props {
   onCloseRequest: (path: string) => void
   onToggleSidebar: () => void
   onExit: () => void
+  onToggleTheme: () => void
+  isDark: boolean
 }
 
-export default function EditorTabs({ tabs, activePath, onSelect, onCloseRequest, onToggleSidebar, onExit }: Props) {
+export default function EditorTabs({ tabs, activePath, onSelect, onCloseRequest, onToggleSidebar, onExit, onToggleTheme, isDark }: Props) {
   const { t } = useI18n()
 
   return (
@@ -62,6 +64,17 @@ export default function EditorTabs({ tabs, activePath, onSelect, onCloseRequest,
             </div>
           )
         })}
+      </div>
+
+      {/* テーマ切り替えボタン */}
+      <div className="flex items-center border-l border-pastel-blue/20 dark:border-dream-border flex-shrink-0 px-1">
+        <button
+          onClick={onToggleTheme}
+          className="p-2.5 text-gray-500 hover:bg-gray-200 dark:hover:bg-dream-surface transition-colors rounded-xl"
+          title={isDark ? t('nav.light_mode') : t('nav.dark_mode')}
+        >
+          {isDark ? <Sun size={16} className="text-yellow-400" /> : <Moon size={16} className="text-blue-400" />}
+        </button>
       </div>
     </div>
   )

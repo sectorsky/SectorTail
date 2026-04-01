@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect } from 'react'
 
 export interface EditorTab {
   path: string
@@ -9,9 +9,45 @@ export interface EditorTab {
   isReadOnly: boolean
 }
 
-export function useEditorState() {
+export function useEditorState(serverId: string) {
   const[tabs, setTabs] = useState<EditorTab[]>([])
   const [activePath, setActivePath] = useState<string | null>(null)
+  const [isLoaded, setIsLoaded] = useState(false)
+
+  const draftKey = `sector-tail-draft-${serverId}`
+
+  // 初期ロード時にドラフトを復元
+  useEffect(() => {
+    try {
+      const draft = localStorage.getItem(draftKey)
+      if (draft) {
+        const parsedTabs = JSON.parse(draft) as EditorTab[]
+        if (parsedTabs.length > 0) {
+          setTabs(parsedTabs)
+          setActivePath(parsedTabs[parsedTabs.length - 1].path)
+        }
+      }
+    } catch (e) {
+      console.error('Failed to load draft', e)
+    } finally {
+      setIsLoaded(true)
+    }
+  }, [draftKey])
+
+  // tabsが変更されたらドラフトを保存（isLoaded以降）
+  useEffect(() => {
+    if (!isLoaded) return
+    try {
+      const dirtyTabs = tabs.filter(t => t.isDirty)
+      if (dirtyTabs.length > 0) {
+        localStorage.setItem(draftKey, JSON.stringify(dirtyTabs))
+      } else {
+        localStorage.removeItem(draftKey)
+      }
+    } catch (e) {
+      console.error('Failed to save draft', e)
+    }
+  }, [tabs, isLoaded, draftKey])
 
   const activeTab = tabs.find(t => t.path === activePath) || null
 
@@ -65,6 +101,7 @@ export function useEditorState() {
     updateContent,
     markSaved,
     toggleReadOnly,
-    setTabs
+    setTabs,
+    isLoaded
   }
 }

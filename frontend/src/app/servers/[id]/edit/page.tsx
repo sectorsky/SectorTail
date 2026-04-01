@@ -17,26 +17,47 @@ export default function EditorPage() {
   const initialPath = searchParams.get('file') || ''
   
   const [isDark, setIsDark] = useState(false)
+  const[mounted, setMounted] = useState(false)
 
   useEffect(() => {
-    // テーマの初期化と監視
-    const checkTheme = () => {
-      setIsDark(document.documentElement.classList.contains('dark'))
+    setMounted(true)
+    // テーマの初期化
+    const saved = localStorage.getItem('theme')
+    if (saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+      document.documentElement.classList.add('dark')
+      setIsDark(true)
+    } else {
+      document.documentElement.classList.remove('dark')
+      setIsDark(false)
     }
-    checkTheme()
     
-    const observer = new MutationObserver(checkTheme)
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
+    // 他のコンポーネントからのテーマ変更イベントを監視
+    const handleThemeChange = (e: Event) => {
+      const detail = (e as CustomEvent<{ dark: boolean }>).detail
+      setIsDark(detail.dark)
+    }
+    window.addEventListener('theme-change', handleThemeChange)
     
-    return () => observer.disconnect()
+    return () => window.removeEventListener('theme-change', handleThemeChange)
   },[])
 
+  const toggleTheme = () => {
+    const next = !isDark
+    setIsDark(next)
+    document.documentElement.classList.toggle('dark', next)
+    localStorage.setItem('theme', next ? 'dark' : 'light')
+    window.dispatchEvent(new CustomEvent('theme-change', { detail: { dark: next } }))
+  }
+
+  if (!mounted) return <LoadingSpinner fullPage />
+
   return (
-    <div className="h-[100dvh] w-full overflow-hidden bg-gray-50 dark:bg-dream-bg">
+    <div className="w-full overflow-hidden bg-gray-50 dark:bg-dream-bg">
       <EditorContainer
         serverId={serverId}
         initialPath={initialPath}
         isDark={isDark}
+        onToggleTheme={toggleTheme}
       />
     </div>
   )

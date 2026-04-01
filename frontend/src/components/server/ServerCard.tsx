@@ -38,7 +38,7 @@ export default function ServerCard({ server, onRefresh, onDelete }: Props) {
   const statusLabel = t(`server.status.${server.status}`) || server.status
   const iconSrc = TYPE_ICONS[server.server_type] || '/images/icon-grass.svg'
 
-  const [actionLoading, setActionLoading] = useState<'start' | 'stop' | 'restart' | null>(null)
+  const[actionLoading, setActionLoading] = useState<'start' | 'stop' | 'restart' | null>(null)
 
   const start = async (e: React.MouseEvent) => {
     e.preventDefault()
@@ -50,6 +50,8 @@ export default function ServerCard({ server, onRefresh, onDelete }: Props) {
       setTimeout(onRefresh, 1500)
     } catch (err: any) {
       toast.error(err?.response?.data?.detail || t('server_detail.action_error'))
+      // [Fix④] 失敗時にフロントエンド側でも状態を自己修復する
+      onRefresh()
     } finally {
       setActionLoading(null)
     }
@@ -65,6 +67,7 @@ export default function ServerCard({ server, onRefresh, onDelete }: Props) {
       setTimeout(onRefresh, 1500)
     } catch (err: any) {
       toast.error(err?.response?.data?.detail || t('server_detail.action_error'))
+      onRefresh()
     } finally {
       setActionLoading(null)
     }
@@ -80,6 +83,7 @@ export default function ServerCard({ server, onRefresh, onDelete }: Props) {
       setTimeout(onRefresh, 1500)
     } catch (err: any) {
       toast.error(err?.response?.data?.detail || t('server_detail.action_error'))
+      onRefresh()
     } finally {
       setActionLoading(null)
     }
@@ -89,6 +93,9 @@ export default function ServerCard({ server, onRefresh, onDelete }: Props) {
     <motion.div
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
+      // [Fix⑤] サーバーカードのクリックアニメーション追加
+      whileHover={{ y: -4, scale: 1.02 }}
+      whileTap={{ scale: 0.96 }}
       className="card-puffy p-5 hover:shadow-puffy-dark transition-shadow"
     >
       <Link href={`/servers/${server.id}`} className="block">

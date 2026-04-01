@@ -135,6 +135,8 @@ export default function ServerDetailPage() {
       setTimeout(() => loadServer(false), 1500)
     } catch (e: any) {
       toast.error(extractErrorMessage(e, t('server_detail.action_error')))
+      // [Fix④] プロセス不在エラー等で失敗した場合、フロントエンド側でも状態を自己修復する
+      setServer(prev => prev ? { ...prev, status: 'stopped' } : null)
     }
   }
 
