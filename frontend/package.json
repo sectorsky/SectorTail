@@ -6,7 +6,7 @@
     "dev": "next dev --webpack -p 3000",
     "build": "next build --webpack",
     "start": "next start -p 3000",
-    "lint": "eslint src --ext .ts,.tsx"
+    "lint": "eslint src"
   },
   "dependencies": {
     "@monaco-editor/react": "4.7.0",
@@ -34,7 +34,7 @@
     "@types/node": "25.5.0",
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
-    "eslint": "10.1.0",
+    "eslint": "9.29.0",
     "eslint-config-next": "16.2.2",
     "postcss": "8.5.8",
     "serwist": "9.5.7",

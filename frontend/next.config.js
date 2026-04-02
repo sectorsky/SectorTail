@@ -13,18 +13,20 @@ const nextConfig = {
   async headers() {
     return [
       {
-        source: '/((?!_next/static).*)',
+        // [Fix②] /_next/static/(.*) へのカスタム Cache-Control を削除。
+        // Next.js 16 は開発中の静的チャンクのキャッシュを内部で管理しており、
+        // 上書きすると "Custom Cache-Control headers detected" 警告が発生し
+        // HMR やチャンクのロードに悪影響を与える。
+        // 静的チャンク以外のページ・API レスポンスに対してのみ no-store を適用する。
+        source: '/((?!_next/static|_next/image|favicon.ico).*)',
         headers: [
+          // ページ・API レスポンスは常に最新を返す（キャッシュ最小化方針）
           { key: 'Cache-Control', value: 'no-store, must-revalidate' },
-          { key: 'Pragma', value: 'no-cache' },
+          { key: 'Pragma',        value: 'no-cache' },
         ],
       },
-      {
-        source: '/_next/static/(.*)',
-        headers: [
-          { key: 'Cache-Control', value: 'public, max-age=31536000, immutable' },
-        ],
-      },
+      // [Fix②] /_next/static のヘッダールールを削除。
+      // Next.js が自動で適切なキャッシュ設定（max-age=31536000, immutable）を付与する。
     ]
   },
 

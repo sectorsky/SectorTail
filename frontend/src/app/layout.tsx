@@ -83,31 +83,27 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 window.addEventListener('load', function() {
                   navigator.serviceWorker.register('/sw.js')
                     .then(function(reg) {
-                      if (reg.waiting) {
-                        reg.waiting.postMessage({ type: 'SKIP_WAITING' });
-                      }
-                      reg.addEventListener('updatefound', function() {
-                        var newWorker = reg.installing;
-                        if (newWorker) {
-                          newWorker.addEventListener('statechange', function() {
-                            if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
-                              newWorker.postMessage({ type: 'SKIP_WAITING' });
-                            }
-                          });
-                        }
-                      });
+                      /*
+                       * [Fix③] controllerchange → location.reload() のループ排除。
+                       *
+                       * 旧実装の問題:
+                       *   sw.ts に skipWaiting:true + clientsClaim:true が設定されており、
+                       *   SW がインストールされるたびに即座に制御を奪う。
+                       *   その際 controllerchange が発火 → location.reload() を実行 →
+                       *   リロード後に再度 SW が「新しい」と判断されて制御を奪う →
+                       *   controllerchange → reload → … の無限ループが発生していた。
+                       *   これが GET / の連続ログ（大量リクエスト）の根本原因。
+                       *
+                       * 修正:
+                       *   controllerchange での自動リロードを完全に削除する。
+                       *   SW の更新は自然なタイミング（ユーザーが次に訪問したとき）に
+                       *   適用されれば十分であり、強制リロードは不要。
+                       *   SKIP_WAITING も削除し、SW の標準ライフサイクルに委ねる。
+                       */
                     })
                     .catch(function(err) {
                       console.warn('[SW] Registration failed:', err);
                     });
-
-                  var refreshing = false;
-                  navigator.serviceWorker.addEventListener('controllerchange', function() {
-                    if (!refreshing) {
-                      refreshing = true;
-                      window.location.reload();
-                    }
-                  });
                 });
               }
             `,
