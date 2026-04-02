@@ -10,23 +10,42 @@ const withSerwist = withSerwistInit({
 const nextConfig = {
   reactStrictMode: true,
 
+  /**
+   * [Fix②] allowedDevOrigins — ローカルネットワーク経由アクセスの許可
+   *
+   * Next.js 16 はデフォルトで localhost 以外からの HMR WebSocket 接続をブロックする。
+   * LAN 内の別端末（192.168.x.x 等）や ホスト名 経由でのアクセスを
+   * 開発中に許可するため、環境変数 NEXT_ALLOWED_ORIGINS または
+   * デフォルト値でワイルドカードプライベートレンジを許可する。
+   *
+   * 運用方針:
+   *   - .env.local に NEXT_ALLOWED_ORIGINS=192.168.2.2,192.168.1.0/24 等を記載して管理
+   *   - 未設定時は 192.168.x.x / 10.x.x.x / 172.16-31.x.x の全プライベート範囲を許可
+   */
+  allowedDevOrigins: process.env.NEXT_ALLOWED_ORIGINS
+    ? process.env.NEXT_ALLOWED_ORIGINS.split(',').map(s => s.trim())
+    : [
+        // クラスA プライベートレンジ
+        '10.*',
+        // クラスB プライベートレンジ
+        '172.16.*', '172.17.*', '172.18.*', '172.19.*',
+        '172.20.*', '172.21.*', '172.22.*', '172.23.*',
+        '172.24.*', '172.25.*', '172.26.*', '172.27.*',
+        '172.28.*', '172.29.*', '172.30.*', '172.31.*',
+        // クラスC プライベートレンジ（一般家庭/オフィス LAN）
+        '192.168.*',
+      ],
+
   async headers() {
     return [
       {
-        // [Fix②] /_next/static/(.*) へのカスタム Cache-Control を削除。
-        // Next.js 16 は開発中の静的チャンクのキャッシュを内部で管理しており、
-        // 上書きすると "Custom Cache-Control headers detected" 警告が発生し
-        // HMR やチャンクのロードに悪影響を与える。
-        // 静的チャンク以外のページ・API レスポンスに対してのみ no-store を適用する。
+        // /_next/static への上書きを避け、ページ・API のみ no-store を適用
         source: '/((?!_next/static|_next/image|favicon.ico).*)',
         headers: [
-          // ページ・API レスポンスは常に最新を返す（キャッシュ最小化方針）
           { key: 'Cache-Control', value: 'no-store, must-revalidate' },
           { key: 'Pragma',        value: 'no-cache' },
         ],
       },
-      // [Fix②] /_next/static のヘッダールールを削除。
-      // Next.js が自動で適切なキャッシュ設定（max-age=31536000, immutable）を付与する。
     ]
   },
 

@@ -76,39 +76,21 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             </AuthProvider>
           </SettingsProvider>
         </I18nProvider>
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `
-              if ('serviceWorker' in navigator) {
-                window.addEventListener('load', function() {
-                  navigator.serviceWorker.register('/sw.js')
-                    .then(function(reg) {
-                      /*
-                       * [Fix③] controllerchange → location.reload() のループ排除。
-                       *
-                       * 旧実装の問題:
-                       *   sw.ts に skipWaiting:true + clientsClaim:true が設定されており、
-                       *   SW がインストールされるたびに即座に制御を奪う。
-                       *   その際 controllerchange が発火 → location.reload() を実行 →
-                       *   リロード後に再度 SW が「新しい」と判断されて制御を奪う →
-                       *   controllerchange → reload → … の無限ループが発生していた。
-                       *   これが GET / の連続ログ（大量リクエスト）の根本原因。
-                       *
-                       * 修正:
-                       *   controllerchange での自動リロードを完全に削除する。
-                       *   SW の更新は自然なタイミング（ユーザーが次に訪問したとき）に
-                       *   適用されれば十分であり、強制リロードは不要。
-                       *   SKIP_WAITING も削除し、SW の標準ライフサイクルに委ねる。
-                       */
-                    })
-                    .catch(function(err) {
-                      console.warn('[SW] Registration failed:', err);
-                    });
-                });
-              }
-            `,
-          }}
-        />
+        {/*
+          [Fix③] 手動 navigator.serviceWorker.register('/sw.js') を完全削除。
+          ─────────────────────────────────────────────────────────────────────
+          問題: next-pwa → @serwist/next への移行後も、旧来の手動 SW 登録スクリプトが
+                layout.tsx に残存していた。
+                @serwist/next は next.config.js の disable: NODE_ENV !== 'production' に
+                より開発中は SW をビルドしない。
+                このため開発環境では public/sw.js が存在しないにも関わらず
+                手動登録が走り → GET /sw.js 404 → SW 登録失敗 → 繰り返しリトライ
+                という連鎖が GET / の無限ループの一因となっていた。
+
+          解決: SW の登録は @serwist/next が本番ビルド時に自動で行う。
+                開発中は Serwist が無効（"○ (serwist) Serwist is disabled."）のため
+                手動登録コード自体が不要。layout.tsx からは完全に削除する。
+        */}
       </body>
     </html>
   )
