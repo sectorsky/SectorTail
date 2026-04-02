@@ -143,7 +143,7 @@ export default function ServerCard({ server, onRefresh, onDelete }: Props) {
             {!server.eula_accepted && server.status !== 'lost' && (
               <p className="mt-1 text-xs text-orange-500 font-semibold">⚠️ EULA{t('server_detail.eula_status_no')}</p>
             )}
-            {!server.jar_ready && server.status === 'stopped' && server.status !== 'lost' && (
+            {!server.jar_ready && server.status === 'stopped' && (
               <p className="mt-1 text-xs text-yellow-600 font-semibold">
                 {server.server_type === 'bedrock'
                   ? `⏳ ${t('servers.bedrock_binary_loading')}`
@@ -159,7 +159,7 @@ export default function ServerCard({ server, onRefresh, onDelete }: Props) {
         {(server.status === 'stopped' || server.status === 'crashed') ? (
           <button
             onClick={start}
-            disabled={!!actionLoading || !server.jar_ready || !server.eula_accepted || server.status === 'lost'}
+            disabled={!!actionLoading || !server.jar_ready || !server.eula_accepted}
             className="flex items-center gap-1.5 px-4 py-2 btn-puffy btn-puffy-green text-gray-700 font-bold text-sm rounded-2xl disabled:opacity-50 min-w-[80px] justify-center"
           >
             {actionLoading === 'start'

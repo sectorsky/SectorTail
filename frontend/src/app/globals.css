@@ -1,92 +1,179 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
 
-/* === Sector-Tail Global Styles === */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-pastel-blue: #bde0fe;
+  --color-pastel-pink: #ffc8dd;
+  --color-pastel-purple: #cdb4db;
+  --color-pastel-green: #b9f0c0;
+  --color-pastel-yellow: #fdffb6;
+
+  --color-dream-bg: #2b2d42;
+  --color-dream-surface: #3d3f5a;
+  --color-dream-border: #5a5c7a;
+  --color-dream-neon-pink: #ff85a1;
+  --color-dream-neon-blue: #85c1ff;
+  --color-dream-neon-purple: #c085ff;
+  --color-dream-neon-green: #85ffca;
+  --color-dream-neon-yellow: #ffe085;
+
+  --font-sans: var(--font-nunito), Nunito, sans-serif;
+
+  --radius-4xl: 2rem;
+  --radius-5xl: 2.5rem;
+
+  --shadow-puffy: 0 8px 32px rgba(189, 224, 254, 0.4), 0 2px 8px rgba(0, 0, 0, 0.08);
+  --shadow-puffy-pink: 0 8px 32px rgba(255, 200, 221, 0.4), 0 2px 8px rgba(0, 0, 0, 0.08);
+  --shadow-puffy-dark: 0 8px 32px rgba(132, 193, 255, 0.15), 0 2px 8px rgba(0, 0, 0, 0.4);
+  --shadow-btn: 0 4px 0 rgba(0, 0, 0, 0.15), 0 8px 20px rgba(0, 0, 0, 0.1);
+  --shadow-btn-dark: 0 4px 0 rgba(0, 0, 0, 0.5), 0 8px 20px rgba(132, 193, 255, 0.2);
+
+  --animate-bounce-soft: bounce-soft 2s infinite;
+  --animate-pulse-glow: pulse-glow 2s infinite;
+  --animate-float: float 3s ease-in-out infinite;
+}
+
+@utility bg-gradient-light {
+  background-image: linear-gradient(135deg, #bde0fe 0%, #ffc8dd 100%);
+}
+
+@utility bg-gradient-dark {
+  background-image: linear-gradient(135deg, #2b2d42 0%, #3d3f5a 100%);
+}
+
+@keyframes bounce-soft {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes pulse-glow {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.6;
+  }
+}
+
+@keyframes float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
 
 :root {
-  --color-primary: #BDE0FE;
-  --color-secondary: #FFC8DD;
+  --color-primary: #bde0fe;
+  --color-secondary: #ffc8dd;
   --color-bg: #f8fbff;
 }
 
 .dark {
-  --color-bg: #2B2D42;
+  --color-bg: #2b2d42;
 }
 
 body {
   background-color: var(--color-bg);
 }
 
-/* Puffy card style */
 .card-puffy {
-  @apply bg-white rounded-3xl shadow-puffy border border-pastel-blue/30;
+  @apply rounded-3xl border border-pastel-blue/30 bg-white shadow-puffy;
   background: linear-gradient(145deg, #ffffff, #f0f8ff);
 }
 
 .dark .card-puffy {
-  @apply bg-dream-surface border-dream-border;
-  background: linear-gradient(145deg, #3D3F5A, #2B2D42);
-  box-shadow: 0 8px 32px rgba(132, 193, 255, 0.1), 0 2px 8px rgba(0,0,0,0.4);
+  @apply border-dream-border bg-dream-surface;
+  background: linear-gradient(145deg, #3d3f5a, #2b2d42);
+  box-shadow: 0 8px 32px rgba(132, 193, 255, 0.1), 0 2px 8px rgba(0, 0, 0, 0.4);
 }
 
-/* Puffy button */
 .btn-puffy {
   @apply px-6 py-3 rounded-2xl font-bold text-white shadow-btn transition-all duration-150 active:translate-y-0.5 active:shadow-sm;
-  background: linear-gradient(135deg, #BDE0FE, #a0d4fc);
+  background: linear-gradient(135deg, #bde0fe, #a0d4fc);
 }
 
 .btn-puffy:hover {
   transform: translateY(-1px);
-  box-shadow: 0 6px 2px rgba(0,0,0,0.1), 0 10px 24px rgba(0,0,0,0.12);
+  box-shadow: 0 6px 2px rgba(0, 0, 0, 0.1), 0 10px 24px rgba(0, 0, 0, 0.12);
 }
 
 .btn-puffy-pink {
-  background: linear-gradient(135deg, #FFC8DD, #ffaecf);
+  background: linear-gradient(135deg, #ffc8dd, #ffaecf);
 }
 
 .btn-puffy-danger {
-  background: linear-gradient(135deg, #FF8FA3, #ff6b8a);
+  background: linear-gradient(135deg, #ff8fa3, #ff6b8a);
 }
 
 .btn-puffy-green {
-  background: linear-gradient(135deg, #B9F0C0, #95e8a0);
+  background: linear-gradient(135deg, #b9f0c0, #95e8a0);
 }
 
 .btn-puffy-dark {
-  background: linear-gradient(135deg, #85C1FF, #6aafff);
+  background: linear-gradient(135deg, #85c1ff, #6aafff);
 }
 
-/* Status dot */
 .status-dot {
-  @apply inline-block w-2.5 h-2.5 rounded-full;
+  @apply inline-block h-2.5 w-2.5 rounded-full;
 }
 
-.status-dot.running  { @apply bg-green-400 animate-pulse; }
-.status-dot.stopped  { @apply bg-gray-300; }
-.status-dot.starting { @apply bg-yellow-400 animate-pulse; }
-.status-dot.stopping { @apply bg-orange-400 animate-pulse; }
-.status-dot.crashed  { @apply bg-red-500 animate-pulse; }
+.status-dot.running {
+  @apply animate-pulse bg-green-400;
+}
 
-/* Console */
+.status-dot.stopped {
+  @apply bg-gray-300;
+}
+
+.status-dot.starting {
+  @apply animate-pulse bg-yellow-400;
+}
+
+.status-dot.stopping {
+  @apply animate-pulse bg-orange-400;
+}
+
+.status-dot.crashed {
+  @apply animate-pulse bg-red-500;
+}
+
 .console-window {
-  @apply bg-gray-950 text-green-400 font-mono text-sm rounded-2xl p-4 overflow-y-auto;
+  @apply rounded-2xl bg-gray-950 p-4 font-mono text-sm text-green-400 overflow-y-auto;
   min-height: 320px;
   max-height: 500px;
 }
 
-/* Progress bar */
 .progress-bar {
   @apply h-3 rounded-full bg-gradient-to-r from-pastel-blue to-pastel-pink;
 }
 
-/* Scrollbar */
-::-webkit-scrollbar { width: 6px; height: 6px; }
-::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { @apply bg-pastel-blue rounded-full; }
-.dark ::-webkit-scrollbar-thumb { @apply bg-dream-border; }
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
 
-/* Neon glow for dark mode */
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  @apply rounded-full bg-pastel-blue;
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  @apply bg-dream-border;
+}
+
 .dark .neon-text {
   text-shadow: 0 0 10px currentColor, 0 0 20px currentColor;
 }

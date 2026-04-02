@@ -21,6 +21,7 @@ node_modules/
 .next/
 out/
 .vercel/
+frontend/public/sw*
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*

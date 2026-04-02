@@ -1,57 +1,56 @@
-"""Security utilities: JWT, password hashing, RBAC
-
-[Fix①] bcrypt / passlib 互換性パッチ:
-  passlib 1.7.4 は bcrypt の内部属性 bcrypt.__about__.__version__ を参照するが、
-  bcrypt 4.x 系ではこの属性が削除されたため AttributeError が発生する。
-  起動時に warnings として表示されるが機能自体は動作する。
-  根本修正は requirements.txt で bcrypt==4.0.1 に固定することだが、
-  既存環境への対応として __about__ を持たない場合にダミー属性を注入するパッチを追加。
-"""
-import types
-import warnings
-
-# ── bcrypt.__about__ 互換性パッチ ──────────────────────────────────────
-# passlib 1.7.4 が参照する bcrypt.__about__.__version__ を安全に注入する。
-# これにより "AttributeError: module 'bcrypt' has no attribute '__about__'"
-# の WARNING/ERROR が起動ログに出力されなくなる。
-try:
-    import bcrypt as _bcrypt
-    if not hasattr(_bcrypt, '__about__'):
-        _about = types.ModuleType('bcrypt.__about__')
-        _about.__version__ = getattr(_bcrypt, '__version__', '4.0.1')
-        _bcrypt.__about__ = _about  # type: ignore[attr-defined]
-except ImportError:
-    pass
-# ──────────────────────────────────────────────────────────────────────
-
+"""Security utilities: JWT, password hashing, RBAC."""
 from datetime import datetime, timedelta, timezone
-from typing import Optional
-from jose import JWTError, jwt
-from passlib.context import CryptContext
+from typing import Any
+
+from argon2 import PasswordHasher
+from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
-from sqlalchemy.ext.asyncio import AsyncSession
+from joserfc import jwt
+from joserfc.errors import ClaimError, DecodeError, InvalidPayloadError
+from joserfc.jwk import import_key
+from joserfc.jwt import JWTClaimsRegistry
 from core.config import settings
 
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+password_hasher = PasswordHasher()
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
 
 
+def _get_jwt_key():
+    return import_key(settings.SECRET_KEY, key_type="oct")
+
+
+def decode_access_token(token: str) -> dict[str, Any]:
+    token_obj = jwt.decode(token, _get_jwt_key())
+    claims = dict(token_obj.claims)
+    JWTClaimsRegistry(
+        sub={"essential": True},
+        exp={"essential": True},
+    ).validate(claims)
+    return claims
+
+
 def hash_password(password: str) -> str:
-    return pwd_context.hash(password)
+    return password_hasher.hash(password)
 
 
 def verify_password(plain: str, hashed: str) -> bool:
-    return pwd_context.verify(plain, hashed)
+    try:
+        return password_hasher.verify(hashed, plain)
+    except (VerifyMismatchError, VerificationError, InvalidHashError):
+        return False
 
 
-def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
+def create_access_token(data: dict[str, Any], expires_delta: timedelta | None = None) -> str:
     to_encode = data.copy()
     expire = datetime.now(timezone.utc) + (
         expires_delta or timedelta(minutes=settings.JWT_EXPIRE_MINUTES)
     )
-    to_encode.update({"exp": expire})
-    return jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
+    to_encode.update({
+        "iat": int(datetime.now(timezone.utc).timestamp()),
+        "exp": int(expire.timestamp()),
+    })
+    return jwt.encode({"alg": settings.JWT_ALGORITHM}, to_encode, _get_jwt_key())
 
 
 async def get_current_user(
@@ -68,11 +67,11 @@ async def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
         try:
-            payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
-            username: str = payload.get("sub")
-            if username is None:
+            claims = decode_access_token(token)
+            username = claims.get("sub")
+            if not username:
                 raise credentials_exception
-        except JWTError:
+        except (DecodeError, ClaimError, InvalidPayloadError):
             raise credentials_exception
 
         result = await db.execute(select(User).where(User.username == username))
