@@ -3,9 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "dev": "next dev --webpack -p 3000",
-    "build": "next build --webpack",
-    "start": "next start -p 3000",
+    "dev": "dotenv -e ../.env -- cross-env-shell \"next dev --webpack -p $FRONTEND_PORT\"",
+    "build": "dotenv -e ../.env -- next build --webpack",
+    "start": "dotenv -e ../.env -- cross-env-shell \"next start -p $FRONTEND_PORT\"",
     "lint": "eslint src"
   },
   "dependencies": {
@@ -34,6 +34,8 @@
     "@types/node": "25.5.0",
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
+    "cross-env": "^7.0.3",
+    "dotenv-cli": "^7.4.1",
     "eslint": "9.29.0",
     "eslint-config-next": "16.2.2",
     "postcss": "8.5.8",
@@ -42,7 +44,7 @@
     "typescript": "6.0.2"
   },
   "overrides": {
-    "source-map": "0.7.4",
-    "glob": "^11.0.0"
+    "source-map": "0.7.6",
+    "glob": "13.0.6"
   }
 }

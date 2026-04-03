@@ -24,7 +24,7 @@ const nextConfig = {
    */
   allowedDevOrigins: process.env.NEXT_ALLOWED_ORIGINS
     ? process.env.NEXT_ALLOWED_ORIGINS.split(',').map(s => s.trim())
-    : [
+    :[
         // クラスA プライベートレンジ
         '10.*',
         // クラスB プライベートレンジ
@@ -37,11 +37,11 @@ const nextConfig = {
       ],
 
   async headers() {
-    return [
+    return[
       {
         // /_next/static への上書きを避け、ページ・API のみ no-store を適用
         source: '/((?!_next/static|_next/image|favicon.ico).*)',
-        headers: [
+        headers:[
           { key: 'Cache-Control', value: 'no-store, must-revalidate' },
           { key: 'Pragma',        value: 'no-cache' },
         ],
@@ -51,7 +51,7 @@ const nextConfig = {
 
   async rewrites() {
     const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:11443'
-    return [
+    return[
       {
         source: '/api/:path*',
         destination: `${apiUrl}/api/:path*`,
@@ -61,7 +61,7 @@ const nextConfig = {
 
   webpack(config, { isServer }) {
     if (isServer) {
-      config.externals = [
+      config.externals =[
         ...(Array.isArray(config.externals) ? config.externals : []),
         '@xterm/xterm',
         '@xterm/addon-fit',
