@@ -295,7 +295,7 @@
     "language_preview": "Preview active",
     "apply_lang_btn": "Apply Language",
     "applying_lang_btn": "Applying...",
-    "lang_search_placeholder": "Search language...",
+    "lang_search_placeholder": "Search language name or code...",
     "language_pending": "Pending",
     "tz_search_placeholder": "Search city, region, or UTC offset...",
     "tz_search_hint": "e.g. Tokyo, +9, America, London",

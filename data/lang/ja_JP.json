@@ -295,7 +295,7 @@
     "language_preview": "プレビュー中",
     "apply_lang_btn": "設定を適用",
     "applying_lang_btn": "適用中...",
-    "lang_search_placeholder": "都市名・地域名・UTC±オフセットで検索...",
+    "lang_search_placeholder": "言語名やコードで検索...",
     "language_pending": "適用待ち",
     "tz_search_placeholder": "都市名・地域名・UTC±オフセットで検索...",
     "tz_search_hint": "例: Tokyo, +9, America, London",

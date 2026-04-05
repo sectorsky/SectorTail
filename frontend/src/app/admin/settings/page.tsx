@@ -37,15 +37,29 @@ interface TzEntry {
   offset_minutes: number
 }
 
-/** 言語コード → 国旗絵文字 */
+/** 
+ * [Fix⑥] 言語コード → 国旗絵文字 
+ * 任意の言語コード（例: fr_FR, en_US, ja）から正しく国旗絵文字を生成するよう堅牢化
+ */
 function langToFlag(code: string): string {
-  const country = code.split('_')[1]?.toUpperCase() ?? ''
-  if (!country || country.length !== 2) return '🌐'
-  const offset = 0x1F1E6 - 65
-  return String.fromCodePoint(
-    offset + country.charCodeAt(0),
-    offset + country.charCodeAt(1),
-  )
+  try {
+    const match = code.match(/_([a-zA-Z]{2})$/)
+    let country = match ? match[1].toUpperCase() : code.substring(0, 2).toUpperCase()
+    
+    // 特殊なマッピング（言語コードと国コードが一致しない場合等）
+    if (country === 'EN') country = 'US'
+    if (country === 'JA') country = 'JP'
+    
+    if (country.length !== 2) return '🌐'
+    
+    const offset = 0x1F1E6 - 65
+    return String.fromCodePoint(
+      offset + country.charCodeAt(0),
+      offset + country.charCodeAt(1)
+    )
+  } catch {
+    return '🌐'
+  }
 }
 
 // ── 検索付き言語セレクターモーダル ─────────────────────────────────
@@ -256,7 +270,7 @@ function TzSearchModal({
                   >
                     {/* UTC オフセットバッジ */}
                     <span className={[
-                      'flex-shrink-0 text-xs font-black font-mono px-2 py-0.5 rounded-lg min-w-[56px] text-center',
+                      'flex-shrink-0 text-xs font-black font-mono px-2.5 py-1 rounded-lg min-w-[56px] text-center',
                       tz.offset_minutes > 0
                         ? 'bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-300'
                         : tz.offset_minutes < 0

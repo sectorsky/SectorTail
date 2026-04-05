@@ -162,7 +162,6 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
         const versions = res.data.stable_versions || res.data.versions || []
         setPaperVersions(versions)
         // MC バージョンを最新の Paper 対応版に初期化
-        // !form.mc_version だけでなく、現在の mc_version が Paper 未対応版の場合も更新
         if (versions.length > 0) {
           const isInPaper = versions.includes(form.mc_version)
           if (!isInPaper) {
@@ -188,8 +187,6 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
   }, [isForge, form.mc_version])
 
   // Paper ビルド一覧（バージョン変更時 + バージョン一覧取得完了時に再取得）
-  // paperVersions を依存に含めることで、バージョン一覧がロードされた直後にも
-  // ビルド一覧フェッチが走るようにする（初期表示問題の修正）
   useEffect(() => {
     if (!isPaper || !form.mc_version) return
     setPaperLoading(true)
@@ -203,7 +200,6 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
       })
       .catch(() => setPaperBuilds([]))
       .finally(() => setPaperLoading(false))
-  // paperVersions を追加: バージョン一覧が揃った直後に mc_version が確定するため
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isPaper, form.mc_version, paperVersions.length])
 
@@ -257,7 +253,6 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
       await serverApi.create(payload)
       toast.success(t('servers.create_success'))
       // タスクが即座に表示されるようカスタムイベントを発火
-      // TaskOverlay と Sidebar がこれを受け取り即時ポーリングを行う
       window.dispatchEvent(new CustomEvent('task-started'))
       onCreated(); onClose()
     } catch (e: any) {
@@ -302,7 +297,21 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="text-xs font-bold text-gray-500 mb-1 block">{t('servers.server_type')}</label>
-              <select value={form.server_type} onChange={e => setForm({ ...form, server_type: e.target.value })} className={INPUT_CLS}>
+              <select 
+                value={form.server_type} 
+                onChange={e => {
+                  const newType = e.target.value;
+                  let newVersion = form.mc_version;
+                  // [Fix③] エディション切替時にバージョンを適切なデフォルトにリセット
+                  if (newType === 'paper' && paperVersions.length > 0) {
+                    newVersion = paperVersions[0];
+                  } else if (newType !== 'paper' && mcVersions.length > 0) {
+                    newVersion = mcVersions[0];
+                  }
+                  setForm(f => ({ ...f, server_type: newType, mc_version: newVersion }));
+                }} 
+                className={INPUT_CLS}
+              >
                 {SERVER_TYPES.map(t2 => <option key={t2} value={t2}>{t2}</option>)}
               </select>
             </div>
@@ -352,7 +361,6 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
                   </button>
                 </div>
               ) : isPaper ? (
-                // Paper: fill.papermc.io/v3 から取得した全バージョンを表示
                 paperVersions.length > 0 ? (
                   <select value={form.mc_version} onChange={e => setForm({ ...form, mc_version: e.target.value })} className={INPUT_CLS}>
                     {paperVersions.map(v => <option key={v} value={v}>{v}</option>)}

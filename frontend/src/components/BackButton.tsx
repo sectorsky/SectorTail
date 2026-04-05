@@ -20,6 +20,7 @@ export default function BackButton({ serverId, label }: Props) {
         'text-gray-600 dark:text-gray-300 shadow-btn',
         'hover:bg-pastel-blue/10 hover:-translate-y-0.5 active:translate-y-0 active:shadow-sm',
         'transition-all duration-150',
+        'mb-4 sm:mb-0' // [Fix④] モバイル表示時の下部余白を追加
       ].join(' ')}>
         <ChevronLeft size={15} className="text-blue-400" />
         {displayLabel}

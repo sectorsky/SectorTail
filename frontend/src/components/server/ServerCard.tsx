@@ -7,6 +7,7 @@ import { serverApi } from '@/lib/api'
 import toast from 'react-hot-toast'
 import { useI18n } from '@/contexts/I18nContext'
 import { useState } from 'react'
+import { useTaskPoller } from '@/components/TaskOverlay'
 
 interface Props {
   server: MinecraftServer
@@ -34,11 +35,22 @@ const TYPE_ICONS: Record<string, string> = {
 
 export default function ServerCard({ server, onRefresh, onDelete }: Props) {
   const { t } = useI18n()
-  const statusColor = STATUS_COLORS[server.status] ?? STATUS_COLORS.stopped
-  const statusLabel = t(`server.status.${server.status}`) || server.status
-  const iconSrc = TYPE_ICONS[server.server_type] || '/images/icon-grass.svg'
+  const { tasks } = useTaskPoller()
+  const [actionLoading, setActionLoading] = useState<'start' | 'stop' | 'restart' | null>(null)
 
-  const[actionLoading, setActionLoading] = useState<'start' | 'stop' | 'restart' | null>(null)
+  // [Fix②] インストール・ダウンロード中のタスクがあるか確認
+  const runningTask = tasks.find(t => t.server_id === server.id && t.status === 'running' && (t.type === 'download' || t.type === 'install'))
+  const isInstalling = !!runningTask
+
+  const statusColor = isInstalling 
+    ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400' 
+    : (STATUS_COLORS[server.status] ?? STATUS_COLORS.stopped)
+    
+  const statusLabel = isInstalling
+    ? (runningTask.type === 'install' ? t('tasks.phase_installing') : t('tasks.phase_downloading'))
+    : (t(`server.status.${server.status}`) || server.status)
+
+  const iconSrc = TYPE_ICONS[server.server_type] || '/images/icon-grass.svg'
 
   const start = async (e: React.MouseEvent) => {
     e.preventDefault()
@@ -93,7 +105,6 @@ export default function ServerCard({ server, onRefresh, onDelete }: Props) {
     <motion.div
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
-      // [Fix⑤] サーバーカードのクリックアニメーション追加
       whileHover={{ y: -4, scale: 1.02 }}
       whileTap={{ scale: 0.96 }}
       className="card-puffy p-5 hover:shadow-puffy-dark transition-shadow"
@@ -123,14 +134,14 @@ export default function ServerCard({ server, onRefresh, onDelete }: Props) {
               </div>
               <span className={`text-xs font-bold px-3 py-1 rounded-full flex items-center gap-1.5 flex-shrink-0 ${statusColor}`}>
                 <span className={`w-1.5 h-1.5 rounded-full ${
-                  server.status === 'running' ? 'bg-green-500 animate-pulse' :
+                  server.status === 'running' || isInstalling ? 'bg-green-500 animate-pulse' :
                   server.status === 'crashed' ? 'bg-red-500 animate-pulse' : 'bg-current'
                 }`} />
                 {statusLabel}
               </span>
             </div>
 
-            {server.status === 'running' && (
+            {server.status === 'running' && !isInstalling && (
               <div className="mt-2 flex items-center gap-3 text-xs text-gray-500">
                 <span>📍 {t('server_detail.port')} {server.port}</span>
                 <span>💾 {server.max_memory}</span>
@@ -143,7 +154,7 @@ export default function ServerCard({ server, onRefresh, onDelete }: Props) {
             {!server.eula_accepted && server.status !== 'lost' && (
               <p className="mt-1 text-xs text-orange-500 font-semibold">⚠️ EULA{t('server_detail.eula_status_no')}</p>
             )}
-            {!server.jar_ready && server.status === 'stopped' && (
+            {!server.jar_ready && server.status === 'stopped' && !isInstalling && (
               <p className="mt-1 text-xs text-yellow-600 font-semibold">
                 {server.server_type === 'bedrock'
                   ? `⏳ ${t('servers.bedrock_binary_loading')}`
@@ -156,7 +167,7 @@ export default function ServerCard({ server, onRefresh, onDelete }: Props) {
       </Link>
 
       <div className="flex items-center gap-2 mt-4 flex-wrap">
-        {(server.status === 'stopped' || server.status === 'crashed') ? (
+        {(server.status === 'stopped' || server.status === 'crashed') && !isInstalling ? (
           <button
             onClick={start}
             disabled={!!actionLoading || !server.jar_ready || !server.eula_accepted}
@@ -168,7 +179,7 @@ export default function ServerCard({ server, onRefresh, onDelete }: Props) {
             }
             {actionLoading === 'start' ? t('server_detail.processing') : t('server.action.start')}
           </button>
-        ) : server.status === 'running' ? (
+        ) : server.status === 'running' && !isInstalling ? (
           <>
             <button
               onClick={stop}
@@ -195,7 +206,7 @@ export default function ServerCard({ server, onRefresh, onDelete }: Props) {
           </>
         ) : (
           <span className="text-xs text-gray-400 font-semibold px-2 animate-pulse">
-            {t('server_detail.processing')}
+            {isInstalling ? t('server_detail.processing') : t('server_detail.processing')}
           </span>
         )}
 
