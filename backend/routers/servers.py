@@ -250,14 +250,14 @@ async def get_vanilla_download_url(
 async def get_paper_versions(current_user=Depends(get_current_user)):
     """
     PaperMC の全バージョン一覧を fill.papermc.io/v3 から取得する。
-    paper.json 構造: { "versions": { "1.21": ["1.21.11", ...], ... } }
+    paper.json 構造: { "versions": { "1.21":["1.21.11", ...], ... } }
     """
     try:
         async with httpx.AsyncClient(timeout=15, follow_redirects=True) as client:
             resp = await client.get("https://fill.papermc.io/v3/projects/paper")
             resp.raise_for_status()
             data = resp.json()
-        # versions は dict { "1.21": ["1.21.11", ...], ... }
+        # versions は dict { "1.21":["1.21.11", ...], ... }
         versions_dict = data.get("versions", {})
         if isinstance(versions_dict, dict):
             # フラットな配列に展開して最新順にソート
@@ -366,7 +366,7 @@ async def get_forge_versions(
         if versioning is None:
             raise ValueError("No <versioning> in maven-metadata.xml")
         versions_el = versioning.find("versions")
-        all_versions = [v.text for v in versions_el.findall("version") if v.text]
+        all_versions =[v.text for v in versions_el.findall("version") if v.text]
 
         # フォーマット: "{mc_version}-{build}" 例: "1.21-51.0.33"
         def _ver_key(full: str) -> tuple:
@@ -396,7 +396,7 @@ async def get_forge_versions(
             return parts[1] if len(parts) == 2 else full
 
         return {
-            "versions": [_build_only(v) for v in matched],
+            "versions":[_build_only(v) for v in matched],
             "latest":   _build_only(latest),
             "recommended": _build_only(matched[-1]) if len(matched) > 1 else _build_only(latest),
         }
@@ -427,7 +427,7 @@ async def get_fabric_versions(
             installer_resp.raise_for_status()
             raw_installers = installer_resp.json()
 
-        loaders = [
+        loaders =[
             {
                 "version": entry["loader"]["version"],
                 "stable":  entry["loader"].get("stable", True),
@@ -735,19 +735,6 @@ async def start_server(
         proc = BedrockProcess(server_id=server.id, server_dir=server.directory)
     else:
         java_ver_to_request = server.mc_version
-        if server.server_type == "forge":
-            m = re.search(r"forge-[\d.]+-(.+?)(?:-installer)?\.jar", server.jar_file)
-            if m:
-                forge_ver_str = m.group(1)
-                parts = forge_ver_str.split('.')
-                if len(parts) >= 2:
-                    try:
-                        major = int(parts[0])
-                        minor = int(parts[1])
-                        if major > 26 or (major == 26 and minor >= 1):
-                            java_ver_to_request = "26.1"  # MC_JAVA_MAP で 25 にマッピングされる
-                    except ValueError:
-                        pass
 
         java_path = await ensure_java(java_ver_to_request)
 
@@ -763,7 +750,7 @@ async def start_server(
                 jvm_args=server.jvm_args,
             )
         elif server.server_type == "fabric":
-            # [Fix①] FabricProcess を使うことで jvm_args の fabric_loader= / fabric_installer=
+            #[Fix①] FabricProcess を使うことで jvm_args の fabric_loader= / fabric_installer=
             # トークンが -jar の前に渡されて ClassNotFoundException になるバグを解消
             proc = FabricProcess(
                 server_id=server.id,

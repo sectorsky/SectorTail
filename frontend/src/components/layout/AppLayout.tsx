@@ -14,6 +14,7 @@
  *
  * 修正:
  *   page.tsx と同様に routerRef パターンを採用し、router を安定化させる。
+ *   また、ヘッダー下の不要な隙間を削除するため、main タグの pt-14 lg:pt-6 を削除。
  */
 import { ReactNode, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
@@ -32,7 +33,7 @@ export default function AppLayout({ children, title }: AppLayoutProps) {
   const { user, isLoading } = useAuth()
   const { t } = useI18n()
   const router = useRouter()
-  // [Fix②] router を ref で安定化する。
+  //[Fix②] router を ref で安定化する。
   // useRouter() は毎レンダリングで同一オブジェクトを返すとは限らないため
   // 依存配列には含めず、ref 経由で安全に参照する。
   const routerRef = useRef(router)
@@ -57,8 +58,8 @@ export default function AppLayout({ children, title }: AppLayoutProps) {
       <Sidebar />
       <div className="flex-1 flex flex-col min-w-0">
         <Header title={title} />
-        {/* モバイル時はハンバーガーボタン (top-3 left-3) と重ならないよう pt-14 */}
-        <main className="flex-1 p-4 lg:p-6 pt-14 lg:pt-6">
+        {/* [追加修正] ヘッダー下の不要な隙間を削除するため、pt-14 lg:pt-6 を削除 */}
+        <main className="flex-1 p-4 lg:p-6">
           {children}
         </main>
         <footer className="text-center py-4 text-xs text-gray-400">

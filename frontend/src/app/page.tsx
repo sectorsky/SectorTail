@@ -15,6 +15,8 @@
  *     これにより router 参照の変化で effect が再実行されなくなる。
  *   - `mounted` も依存から除外（mount 後に一度だけ確認すれば十分）。
  *   - 実際にリダイレクトを起こす条件（user 確定 + isLoading 完了）のみを依存に残す。
+ *   - [追加修正] ダッシュボードのレンダリング停止を防ぐため、`router.replace` ではなく
+ *     `window.location.replace` を使用し、コンテキストをクリーンな状態で再初期化させる。
  */
 import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
@@ -27,14 +29,14 @@ export default function LoginPage() {
   const { login, user, isLoading } = useAuth()
   const { t } = useI18n()
   const router = useRouter()
-  // [Fix③] router を ref で安定化する。useRouter() は毎レンダリングで
+  //[Fix③] router を ref で安定化する。useRouter() は毎レンダリングで
   // 同一オブジェクトを返すとは限らないため、依存配列には含めない。
   const routerRef = useRef(router)
   useEffect(() => { routerRef.current = router }, [router])
 
   const [username,   setUsername]   = useState('')
   const [password,   setPassword]   = useState('')
-  const [submitting, setSubmitting] = useState(false)
+  const[submitting, setSubmitting] = useState(false)
   const [mounted,    setMounted]    = useState(false)
 
   useEffect(() => { setMounted(true) }, [])
@@ -44,7 +46,9 @@ export default function LoginPage() {
   useEffect(() => {
     if (!mounted) return
     if (!isLoading && user) {
-      routerRef.current.replace('/dashboard')
+      // [追加修正] クライアントサイドナビゲーションによる状態の不整合を防ぐため、
+      // ブラウザレベルでリロードを伴う遷移を行う
+      window.location.replace('/dashboard')
     }
   }, [mounted, user, isLoading])
   // 意図的に router/routerRef を依存から外している（ref の変化は副作用を引き起こさない）
@@ -56,7 +60,9 @@ export default function LoginPage() {
     try {
       await login(username, password)
       toast.success(t('login.success'))
-      routerRef.current.replace('/dashboard')
+      // [追加修正] クライアントサイドナビゲーションによる状態の不整合を防ぐため、
+      // ブラウザレベルでリロードを伴う遷移を行う
+      window.location.replace('/dashboard')
     } catch {
       toast.error(t('login.error'))
     } finally {
