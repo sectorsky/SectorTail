@@ -13,17 +13,8 @@ router = APIRouter()
 logger = logging.getLogger(__name__)
 
 # ── 言語ファイルのディレクトリ ────────────────────────────────────────
-# 【修正】旧実装: os.path.dirname(os.path.dirname(__file__)) = backend/
-#          → os.path.join(..., "data", "lang") = backend/data/lang  ← 存在しない
-#
-# 正しい構成:
-#   backend/routers/i18n.py   (__file__)
-#   backend/routers/           dirname(__file__)
-#   backend/                   dirname(dirname(__file__))
-#   <project-root>/            dirname(dirname(dirname(__file__)))
-#   <project-root>/data/lang/  ← 実際のファイル置き場
-#
-# backend/ を cwd として起動するため __file__ は絶対パスで解決する。
+# backend/routers/i18n.py から見て ../../data/lang を指すように絶対パスを解決
+# これにより、実行時のカレントディレクトリに依存せず確実にプロジェクトルートの data/lang を参照します。
 _LANG_DIR = os.path.abspath(
     os.path.join(os.path.dirname(__file__), "..", "..", "data", "lang")
 )
@@ -57,7 +48,7 @@ async def list_languages():
         logger.error(f"Language directory not found: {_LANG_DIR}")
         return {"languages": []}
 
-    languages = []
+    languages =[]
     for fname in sorted(os.listdir(_LANG_DIR)):
         if fname.endswith(".json") and _SAFE_LANG_RE.match(fname[:-5]):
             lang_code = fname[:-5]

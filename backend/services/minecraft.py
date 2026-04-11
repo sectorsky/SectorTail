@@ -19,11 +19,13 @@ import platform
 import stat
 import signal
 import sys
+import re
 from datetime import datetime, timezone
 from typing import Dict, Optional, List, Set
 import psutil
 
 from core.config import settings
+from services.java_manager import ensure_java
 
 logger = logging.getLogger(__name__)
 
@@ -427,6 +429,17 @@ class ForgeProcess(MinecraftProcess):
         if self.process and self.process.returncode is None:
             return False
 
+        # Forge 26.1+ requires Java 25
+        # Extract forge version from jar_file (e.g., forge-1.21.4-51.0.33-installer.jar)
+        forge_version = ""
+        m = re.search(r"forge-[\d.]+-(.+?)-installer\.jar", self.jar_file or "")
+        if m:
+            forge_version = m.group(1)
+        
+        if forge_version and (forge_version.startswith("26.1") or forge_version.startswith("26.")):
+            logger.info(f"Forge version {forge_version} detected, ensuring Java 25...")
+            self.java_path = await ensure_java("26.1")
+
         # Forge 1.17+ は run.sh (Linux) / run.bat (Windows) を生成する
         if platform.system().lower() == "windows":
             run_script = os.path.join(self.server_dir, "run.bat")
@@ -441,7 +454,7 @@ class ForgeProcess(MinecraftProcess):
 
             # nogui オプションを付けて実行
             if platform.system().lower() == "windows":
-                cmd = [run_script, "nogui"]
+                cmd =[run_script, "nogui"]
             else:
                 cmd = ["bash", run_script, "nogui"]
         else:
@@ -454,6 +467,14 @@ class ForgeProcess(MinecraftProcess):
                 cmd.extend(self.jvm_args.split())
             cmd.extend(["-jar", self.jar_file, "--nogui"])
 
+        # 環境変数を設定して、run.sh/run.bat 内の java コマンドが指定の Java を使うようにする
+        env = os.environ.copy()
+        if self.java_path and self.java_path != "java":
+            java_bin_dir = os.path.dirname(self.java_path)
+            java_home_dir = os.path.dirname(java_bin_dir)
+            env["JAVA_HOME"] = java_home_dir
+            env["PATH"] = f"{java_bin_dir}{os.pathsep}{env.get('PATH', '')}"
+
         try:
             self.process = await asyncio.create_subprocess_exec(
                 *cmd,
@@ -461,6 +482,7 @@ class ForgeProcess(MinecraftProcess):
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.STDOUT,
                 cwd=self.server_dir,
+                env=env,
             )
             self.pid        = self.process.pid
             self.started_at = datetime.now(timezone.utc)

@@ -27,7 +27,7 @@ async def _fetch_forge_versions(mc_version: str) -> Dict[str, Any]:
             resp.raise_for_status()
             data = resp.json()
 
-        forge_builds: list[str] = data.get(mc_version, [])
+        forge_builds: list[str] = data.get(mc_version,[])
         if not forge_builds:
             for key in data:
                 if key.startswith(mc_version):
@@ -35,7 +35,7 @@ async def _fetch_forge_versions(mc_version: str) -> Dict[str, Any]:
                     break
 
         if not forge_builds:
-            return {"latest": None, "recommended": None, "versions": []}
+            return {"latest": None, "recommended": None, "versions":[]}
 
         promo_url = (
             "https://files.minecraftforge.net/net/minecraftforge/forge/"
@@ -53,7 +53,7 @@ async def _fetch_forge_versions(mc_version: str) -> Dict[str, Any]:
 
         sorted_builds = sorted(
             forge_builds,
-            key=lambda v: [int(x) for x in re.split(r"[.\-]", v) if x.isdigit()],
+            key=lambda v:[int(x) for x in re.split(r"[.\-]", v) if x.isdigit()],
             reverse=True,
         )
         return {
@@ -63,7 +63,7 @@ async def _fetch_forge_versions(mc_version: str) -> Dict[str, Any]:
         }
     except Exception as e:
         logger.warning(f"Failed to fetch Forge versions for {mc_version}: {e}")
-        return {"latest": None, "recommended": None, "versions": []}
+        return {"latest": None, "recommended": None, "versions":[]}
 
 async def _fetch_bedrock_latest_version(
     client: httpx.AsyncClient,
@@ -125,7 +125,7 @@ async def _fetch_bedrock_latest_version(
 
     try:
         logger.info(f"Bedrock Phase2: curl → {GITHUB_JSON_URL}")
-        curl_cmd = [
+        curl_cmd =[
             "curl", "-s", "-L", "--max-time", "25",
             "-H", f"User-Agent: {GITHUB_HEADERS['User-Agent']}",
             "-H", f"Accept: {GITHUB_HEADERS['Accept']}",
@@ -185,22 +185,36 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
     ) as client:
 
             if server_type == "paper":
-                builds_url = (
-                    f"https://api.papermc.io/v2/projects/paper"
-                    f"/versions/{mc_version}/builds"
-                )
-                resp = await client.get(builds_url)
-                resp.raise_for_status()
-                builds = resp.json().get("builds", [])
-                if not builds:
-                    raise ValueError(f"Paper builds not found for {mc_version}")
-                latest   = sorted(builds, key=lambda b: b["build"])[-1]
-                build_num = latest["build"]
-                jar_name  = latest["downloads"]["application"]["name"]
-                dl_url = (
-                    f"https://api.papermc.io/v2/projects/paper"
-                    f"/versions/{mc_version}/builds/{build_num}/downloads/{jar_name}"
-                )
+                # Extract build number from jar_file if possible (e.g., paper-1.21.4-127.jar)
+                build_num = None
+                m = re.search(r"paper-[\d.]+-(.+?)\.jar", server.jar_file or "")
+                if m and m.group(1).isdigit():
+                    build_num = int(m.group(1))
+
+                if not build_num:
+                    # Fallback to latest build using v3 API
+                    builds_url = f"https://fill.papermc.io/v3/projects/paper/versions/{mc_version}"
+                    resp = await client.get(builds_url)
+                    resp.raise_for_status()
+                    builds_data = resp.json()
+                    build_ids = builds_data.get("builds",[])
+                    if not build_ids:
+                        raise ValueError(f"Paper builds not found for {mc_version}")
+                    build_num = sorted(build_ids, reverse=True)[0]
+
+                # Get build details
+                build_detail_url = f"https://fill.papermc.io/v3/projects/paper/versions/{mc_version}/builds/{build_num}"
+                detail_resp = await client.get(build_detail_url)
+                detail_resp.raise_for_status()
+                build_detail = detail_resp.json()
+                
+                downloads = build_detail.get("downloads", {})
+                dl_info = downloads.get("server:default", downloads.get("application", {}))
+                dl_url = dl_info.get("url")
+                
+                if not dl_url:
+                    raise ValueError(f"Download URL not found for Paper {mc_version} build {build_num}")
+
                 jar_path = os.path.join(server_dir, server.jar_file)
                 logger.info(f"Downloading Paper JAR (build {build_num}) → {jar_path}")
                 task = TaskManager.create(
@@ -490,7 +504,7 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                     r.raise_for_status()
                     total = int(r.headers.get("content-length", 0))
                     downloaded = 0
-                    chunks_list = []
+                    chunks_list =[]
                     async for chunk in r.aiter_bytes(65536):
                         chunks_list.append(chunk)
                         downloaded += len(chunk)
@@ -507,7 +521,7 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                 resp = _FakeResp()
 
                 if not bedrock_version:
-                    for src in [str(resp.url), resp.headers.get("content-disposition", "")]:
+                    for src in[str(resp.url), resp.headers.get("content-disposition", "")]:
                         m = re.search(r"bedrock-server-([\d.]+)\.zip", src)
                         if m:
                             bedrock_version = m.group(1)

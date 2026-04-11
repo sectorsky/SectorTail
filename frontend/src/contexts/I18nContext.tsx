@@ -18,7 +18,6 @@ import React, {
   createContext, useContext, useState,
   useEffect, useCallback, ReactNode,
 } from 'react'
-import { userApi } from '@/lib/api'
 
 type LangData = Record<string, any>
 
@@ -115,7 +114,7 @@ function getApiBase(): string {
 
 const LS_KEY = 'sector-tail-lang'
 
-const DEFAULT_LANGUAGES = [
+const DEFAULT_LANGUAGES =[
   { code: 'ja_JP', label: '日本語' },
   { code: 'en_US', label: 'English' },
 ]
@@ -123,7 +122,7 @@ const DEFAULT_LANGUAGES = [
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [langData,           setLangData]          = useState<LangData>(BUILTIN_FALLBACK)
   const [lang,               setLang]               = useState<string>('ja_JP')
-  const [availableLanguages, setAvailableLanguages] = useState(DEFAULT_LANGUAGES)
+  const[availableLanguages, setAvailableLanguages] = useState(DEFAULT_LANGUAGES)
 
   // 言語ファイル取得
   const fetchLang = useCallback(async (code: string) => {
@@ -142,7 +141,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
         setLangData(BUILTIN_FALLBACK)
       }
     }
-  }, [])
+  },[])
 
   // 利用可能言語一覧取得
   const fetchLanguages = useCallback(async (): Promise<string[]> => {
@@ -155,9 +154,13 @@ export function I18nProvider({ children }: { children: ReactNode }) {
           return data.languages.map((l: { code: string }) => l.code)
         }
       }
-    } catch {}
+    } catch (e) {
+      console.error("Failed to fetch languages", e)
+    }
+    // エラー時や空の場合はフォールバックを確実にセット
+    setAvailableLanguages(DEFAULT_LANGUAGES)
     return DEFAULT_LANGUAGES.map(l => l.code)
-  }, [])
+  },[])
 
   // マウント後初期化
   useEffect(() => {
@@ -174,7 +177,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       setLang(initial)
       fetchLang(initial)
     })()
-  }, [fetchLang, fetchLanguages])
+  },[fetchLang, fetchLanguages])
 
   /**
    * 言語を確定・適用する。
