@@ -274,7 +274,7 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
 
             elif server_type == "forge":
                 forge_version = (server.jvm_args or "").strip()
-                m = re.search(r"forge-[\d.]+-(.+?)-installer\.jar", server.jar_file or "")
+                m = re.search(r"(?:neo)?forge-[\d.]+-(.+?)-installer\.jar", server.jar_file or "")
                 if m:
                     forge_version = m.group(1)
 
@@ -327,10 +327,26 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                 TaskManager.update(install_task.id, 1, "installing")
 
                 java_path = await ensure_java(mc_version)
+                
+                # 環境変数を設定して、インストーラー実行時も指定の Java を使うようにする
+                env = os.environ.copy()
+                if java_path and java_path != "java":
+                    java_bin_dir = os.path.dirname(java_path)
+                    java_home_dir = os.path.dirname(java_bin_dir)
+                    env["JAVA_HOME"] = java_home_dir
+                    
+                    path_key = "PATH"
+                    for k in env.keys():
+                        if k.upper() == "PATH":
+                            path_key = k
+                            break
+                    env[path_key] = f"{java_bin_dir}{os.pathsep}{env.get(path_key, '')}"
+
                 logger.info(f"Running Forge --installServer in {server_dir}")
                 proc = await asyncio.create_subprocess_exec(
                     java_path, "-jar", installer_name, "--installServer",
                     cwd=server_dir,
+                    env=env,
                     stdout=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.STDOUT,
                 )
