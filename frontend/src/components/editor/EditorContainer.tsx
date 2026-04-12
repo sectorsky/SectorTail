@@ -39,7 +39,7 @@ export default function EditorContainer({ serverId, initialPath, isDark, onToggl
   const viewportHeight = useVisualViewport()
 
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
-  const[isWrap, setIsWrap] = useState(false)
+  const [isWrap, setIsWrap] = useState(false)
   const [isAutoSave, setIsAutoSave] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [showDiff, setShowDiff] = useState(false)
@@ -53,6 +53,18 @@ export default function EditorContainer({ serverId, initialPath, isDark, onToggl
   const [isOpening, setIsOpening] = useState(false)
 
   const editorRef = useRef<any>(null)
+
+  // [Fix①] Monaco Editor の非同期キャンセルエラーを握りつぶす
+  useEffect(() => {
+    const handleUnhandledRejection = (event: PromiseRejectionEvent) => {
+      const reason = event.reason?.message || event.reason?.toString() || ''
+      if (reason.includes('operation is manually canceled') || reason.includes('coerceError')) {
+        event.preventDefault() // エラーを握りつぶす
+      }
+    }
+    window.addEventListener('unhandledrejection', handleUnhandledRejection)
+    return () => window.removeEventListener('unhandledrejection', handleUnhandledRejection)
+  }, [])
 
   // 初期ロード
   useEffect(() => {
@@ -68,7 +80,7 @@ export default function EditorContainer({ serverId, initialPath, isDark, onToggl
       }
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[serverId, initialPath, isLoaded])
+  }, [serverId, initialPath, isLoaded])
 
   // キーボードショートカット (Ctrl+S)
   useEffect(() => {

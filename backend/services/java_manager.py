@@ -91,8 +91,13 @@ async def download_java(java_ver: int, target_dir: str) -> bool:
     os_name, arch_name = get_os_arch()
     ext = "zip" if os_name == "windows" else "tar.gz"
 
-    url = (
+    url_ga = (
         f"{ADOPTIUM_API}/binary/latest/{java_ver}/ga"
+        f"/{os_name}/{arch_name}/jdk/hotspot/normal/eclipse"
+        f"?project=jdk"
+    )
+    url_ea = (
+        f"{ADOPTIUM_API}/binary/latest/{java_ver}/ea"
         f"/{os_name}/{arch_name}/jdk/hotspot/normal/eclipse"
         f"?project=jdk"
     )
@@ -102,10 +107,23 @@ async def download_java(java_ver: int, target_dir: str) -> bool:
 
     try:
         async with httpx.AsyncClient(timeout=300, follow_redirects=True) as client:
-            async with client.stream("GET", url) as resp:
+            try:
+                resp = await client.get(url_ga)
                 resp.raise_for_status()
+                url_to_use = url_ga
+            except httpx.HTTPStatusError as e:
+                if e.response.status_code == 404:
+                    logger.info(f"Java {java_ver} GA not found, trying EA...")
+                    resp = await client.get(url_ea)
+                    resp.raise_for_status()
+                    url_to_use = url_ea
+                else:
+                    raise
+
+            async with client.stream("GET", url_to_use) as stream_resp:
+                stream_resp.raise_for_status()
                 with open(archive_path, "wb") as f:
-                    async for chunk in resp.aiter_bytes(chunk_size=65536):
+                    async for chunk in stream_resp.aiter_bytes(chunk_size=65536):
                         f.write(chunk)
 
         # 展開
@@ -134,7 +152,7 @@ async def download_java(java_ver: int, target_dir: str) -> bool:
 
 
 async def list_installed_javas() -> list:
-    result = []
+    result =[]
     base = Path(settings.JAVA_DIR)
     if not base.exists():
         return result

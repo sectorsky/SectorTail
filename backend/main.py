@@ -46,6 +46,19 @@ async def lifespan(app: FastAPI):
     await init_db()
     await create_default_admin()
 
+    # 幽霊プロセスのステータスをクリーンアップ
+    from database import AsyncSessionLocal
+    from models import MinecraftServer
+    from sqlalchemy import update
+    async with AsyncSessionLocal() as db:
+        await db.execute(
+            update(MinecraftServer)
+            .where(MinecraftServer.status.in_(["running", "starting", "stopping"]))
+            .values(status="stopped")
+        )
+        await db.commit()
+    logger.info("Cleaned up ghost server statuses.")
+
     metrics_collector = MetricsCollector()
     app.state.metrics_collector = metrics_collector
     asyncio.create_task(metrics_collector.start())

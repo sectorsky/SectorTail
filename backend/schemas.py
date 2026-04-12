@@ -13,8 +13,9 @@ Pydantic schemas for request/response validation
        it as UTC and only the frontend display layer applies the user's TZ.
 """
 from datetime import datetime, timezone
-from typing import Optional, List, Annotated
-from pydantic import BaseModel, Field, field_serializer
+from typing import Optional
+
+from pydantic import BaseModel, ConfigDict, Field, field_serializer
 
 
 def _ensure_utc_iso(dt: datetime | None) -> str | None:
@@ -31,22 +32,21 @@ def _ensure_utc_iso(dt: datetime | None) -> str | None:
     if dt is None:
         return None
     if dt.tzinfo is None:
-        # Naive datetime from SQLite — treat as UTC
         dt = dt.replace(tzinfo=timezone.utc)
     else:
         dt = dt.astimezone(timezone.utc)
     return dt.isoformat()
 
 
-# ── Auth ──────────────────────────────────────────────
 class LoginRequest(BaseModel):
     username: str
+
 
 class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
 
-# ── User ──────────────────────────────────────────────
+
 class UserCreate(BaseModel):
     username: str = Field(..., min_length=3, max_length=64)
     password: str = Field(..., min_length=6)
@@ -54,6 +54,7 @@ class UserCreate(BaseModel):
     role: str = "user"
     allowed_servers: str = "*"
     language_preference: str = ""
+
 
 class UserUpdate(BaseModel):
     display_name: Optional[str] = None
@@ -63,7 +64,10 @@ class UserUpdate(BaseModel):
     password: Optional[str] = None
     language_preference: Optional[str] = None
 
+
 class UserOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: str
     username: str
     display_name: str
@@ -82,10 +86,7 @@ class UserOut(BaseModel):
     def _ser_last_login(self, v: Optional[datetime]) -> Optional[str]:
         return _ensure_utc_iso(v)
 
-    class Config:
-        from_attributes = True
 
-# ── Server ────────────────────────────────────────────
 class ServerCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=128)
     display_name: str = ""
@@ -100,11 +101,10 @@ class ServerCreate(BaseModel):
     auto_restart: bool = False
     forge_version: Optional[str] = None
     paper_build: Optional[int] = None
-    # Fabric: loader / installer バージョンを直接指定
     fabric_loader_version: Optional[str] = None
     fabric_installer_version: Optional[str] = None
-    # Bedrock 専用: 自動取得失敗時のフォールバック DL URL
     bedrock_manual_url: Optional[str] = None
+
 
 class ServerUpdate(BaseModel):
     display_name: Optional[str] = None
@@ -122,7 +122,10 @@ class ServerUpdate(BaseModel):
     discord_bot_token: Optional[str] = None
     dynmap_url: Optional[str] = None
 
+
 class ServerOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: str
     name: str
     display_name: str
@@ -149,18 +152,18 @@ class ServerOut(BaseModel):
     def _ser_created_at(self, v: datetime) -> str:
         return _ensure_utc_iso(v)
 
-    class Config:
-        from_attributes = True
 
-# ── Console ───────────────────────────────────────────
 class ConsoleCommand(BaseModel):
     command: str
 
-# ── Backup ────────────────────────────────────────────
+
 class BackupCreate(BaseModel):
     name: str = ""
 
+
 class BackupOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: str
     server_id: str
     name: str
@@ -173,10 +176,7 @@ class BackupOut(BaseModel):
     def _ser_created_at(self, v: datetime) -> str:
         return _ensure_utc_iso(v)
 
-    class Config:
-        from_attributes = True
 
-# ── Scheduled Task ────────────────────────────────────
 class TaskCreate(BaseModel):
     server_id: Optional[str] = None
     name: str
@@ -185,7 +185,10 @@ class TaskCreate(BaseModel):
     payload: str = "{}"
     is_enabled: bool = True
 
+
 class TaskOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: str
     server_id: Optional[str]
     name: str
@@ -204,11 +207,10 @@ class TaskOut(BaseModel):
     def _ser_created_at(self, v: datetime) -> str:
         return _ensure_utc_iso(v)
 
-    class Config:
-        from_attributes = True
 
-# ── Metrics ───────────────────────────────────────────
 class MetricOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     timestamp: datetime
     cpu_percent: float
     memory_mb: float
@@ -219,11 +221,10 @@ class MetricOut(BaseModel):
     def _ser_timestamp(self, v: datetime) -> str:
         return _ensure_utc_iso(v)
 
-    class Config:
-        from_attributes = True
 
-# ── Audit Log ─────────────────────────────────────────
 class AuditLogOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     user_id: Optional[str]
     action: str
@@ -236,13 +237,10 @@ class AuditLogOut(BaseModel):
     def _ser_timestamp(self, v: datetime) -> str:
         return _ensure_utc_iso(v)
 
-    class Config:
-        from_attributes = True
 
-# ── File Transfer ─────────────────────────────────────
 class FileTransferRequest(BaseModel):
     source_server_id: str
     destination_server_id: str
     source_path: str
     destination_path: str
-    operation: str = "copy"  # copy / move
+    operation: str = "copy"

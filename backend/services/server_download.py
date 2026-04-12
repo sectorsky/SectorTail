@@ -17,10 +17,6 @@ from services.java_manager import ensure_java
 logger = logging.getLogger(__name__)
 
 async def _fetch_forge_versions(mc_version: str) -> Dict[str, Any]:
-    """
-    Forge Maven メタデータから指定 MCバージョン向けのビルド一覧を取得。
-    戻り値: {"latest": str|None, "recommended": str|None, "versions": [str, ...]}
-    """
     meta_url = (
         "https://files.minecraftforge.net/net/minecraftforge/forge/"
         "maven-metadata.json"
@@ -29,20 +25,18 @@ async def _fetch_forge_versions(mc_version: str) -> Dict[str, Any]:
         async with httpx.AsyncClient(timeout=20, follow_redirects=True) as client:
             resp = await client.get(meta_url)
             resp.raise_for_status()
-            data = resp.json()  # {mcVer: [forgeVer, ...], ...}
+            data = resp.json()
 
-        forge_builds: list[str] = data.get(mc_version, [])
+        forge_builds: list[str] = data.get(mc_version,[])
         if not forge_builds:
-            # 最後の 4 桁だけ違う亜種 (例 1.20.1 → 1.20.1-47.x.x) を探す
             for key in data:
                 if key.startswith(mc_version):
                     forge_builds = data[key]
                     break
 
         if not forge_builds:
-            return {"latest": None, "recommended": None, "versions": []}
+            return {"latest": None, "recommended": None, "versions":[]}
 
-        # 推奨版 (promoted) を promotions_slim.json から取得
         promo_url = (
             "https://files.minecraftforge.net/net/minecraftforge/forge/"
             "promotions_slim.json"
@@ -57,10 +51,9 @@ async def _fetch_forge_versions(mc_version: str) -> Dict[str, Any]:
         except Exception:
             pass
 
-        # Maven に存在するビルドのみを返す（新しい順）
         sorted_builds = sorted(
             forge_builds,
-            key=lambda v: [int(x) for x in re.split(r"[.\-]", v) if x.isdigit()],
+            key=lambda v:[int(x) for x in re.split(r"[.\-]", v) if x.isdigit()],
             reverse=True,
         )
         return {
@@ -70,16 +63,11 @@ async def _fetch_forge_versions(mc_version: str) -> Dict[str, Any]:
         }
     except Exception as e:
         logger.warning(f"Failed to fetch Forge versions for {mc_version}: {e}")
-        return {"latest": None, "recommended": None, "versions": []}
+        return {"latest": None, "recommended": None, "versions":[]}
 
 async def _fetch_bedrock_latest_version(
     client: httpx.AsyncClient,
 ) -> Optional[str]:
-    """
-    Bedrock-OSS GitHub JSON から stable バージョン文字列を取得する。
-    取得ソース: https://raw.githubusercontent.com/Bedrock-OSS/BDS-Versions/main/versions.json
-    Phase 1: httpx、Phase 2: subprocess curl
-    """
     import platform as _platform
     import subprocess as _subprocess
     import json as _json
@@ -114,7 +102,6 @@ async def _fetch_bedrock_latest_version(
             logger.warning(f"_parse_version error: {_e}")
             return None
 
-    # ── Phase 1: httpx ───────────────────────────────────────────────
     try:
         logger.info(f"Bedrock Phase1: httpx → {GITHUB_JSON_URL}")
         resp = await client.get(
@@ -136,10 +123,9 @@ async def _fetch_bedrock_latest_version(
     except Exception as e:
         logger.warning(f"Phase1 failed: {type(e).__name__}: {e}")
 
-    # ── Phase 2: curl ────────────────────────────────────────────────
     try:
         logger.info(f"Bedrock Phase2: curl → {GITHUB_JSON_URL}")
-        curl_cmd = [
+        curl_cmd =[
             "curl", "-s", "-L", "--max-time", "25",
             "-H", f"User-Agent: {GITHUB_HEADERS['User-Agent']}",
             "-H", f"Accept: {GITHUB_HEADERS['Accept']}",
@@ -182,7 +168,6 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
     server_type = server.server_type.lower()
     os.makedirs(server_dir, exist_ok=True)
 
-    # 呼び出し元から渡された初期タスクを即座に「準備中」に更新
     if initial_task_id:
         TaskManager.update(initial_task_id, 1, f"Preparing {server_type}...")
 
@@ -199,24 +184,37 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
         },
     ) as client:
 
-            # ── Paper ──────────────────────────────────────────────
             if server_type == "paper":
-                builds_url = (
-                    f"https://api.papermc.io/v2/projects/paper"
-                    f"/versions/{mc_version}/builds"
-                )
-                resp = await client.get(builds_url)
-                resp.raise_for_status()
-                builds = resp.json().get("builds", [])
-                if not builds:
-                    raise ValueError(f"Paper builds not found for {mc_version}")
-                latest   = sorted(builds, key=lambda b: b["build"])[-1]
-                build_num = latest["build"]
-                jar_name  = latest["downloads"]["application"]["name"]
-                dl_url = (
-                    f"https://api.papermc.io/v2/projects/paper"
-                    f"/versions/{mc_version}/builds/{build_num}/downloads/{jar_name}"
-                )
+                # Extract build number from jar_file if possible (e.g., paper-1.21.4-127.jar)
+                build_num = None
+                m = re.search(r"paper-[\d.]+-(.+?)\.jar", server.jar_file or "")
+                if m and m.group(1).isdigit():
+                    build_num = int(m.group(1))
+
+                if not build_num:
+                    # Fallback to latest build using v3 API
+                    builds_url = f"https://fill.papermc.io/v3/projects/paper/versions/{mc_version}"
+                    resp = await client.get(builds_url)
+                    resp.raise_for_status()
+                    builds_data = resp.json()
+                    build_ids = builds_data.get("builds",[])
+                    if not build_ids:
+                        raise ValueError(f"Paper builds not found for {mc_version}")
+                    build_num = sorted(build_ids, reverse=True)[0]
+
+                # Get build details
+                build_detail_url = f"https://fill.papermc.io/v3/projects/paper/versions/{mc_version}/builds/{build_num}"
+                detail_resp = await client.get(build_detail_url)
+                detail_resp.raise_for_status()
+                build_detail = detail_resp.json()
+                
+                downloads = build_detail.get("downloads", {})
+                dl_info = downloads.get("server:default", downloads.get("application", {}))
+                dl_url = dl_info.get("url")
+                
+                if not dl_url:
+                    raise ValueError(f"Download URL not found for Paper {mc_version} build {build_num}")
+
                 jar_path = os.path.join(server_dir, server.jar_file)
                 logger.info(f"Downloading Paper JAR (build {build_num}) → {jar_path}")
                 task = TaskManager.create(
@@ -238,7 +236,6 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                                 TaskManager.update(task.id, pct, dl_url)
                 TaskManager.done(task.id)
 
-            # ── Vanilla ────────────────────────────────────────────
             elif server_type == "vanilla":
                 manifest_url = "https://launchermeta.mojang.com/mc/game/version_manifest_v2.json"
                 resp = await client.get(manifest_url)
@@ -275,16 +272,13 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                                 TaskManager.update(task.id, pct, dl_url)
                 TaskManager.done(task.id)
 
-            # ── Forge ──────────────────────────────────────────────
             elif server_type == "forge":
-                forge_version = (server.jvm_args or "").strip()  # jar_fileにforgeバージョンが入っている場合の対応
-                # jar_file から Forge バージョンを抽出 (例: forge-1.20.1-47.2.0-installer.jar)
-                m = re.search(r"forge-[\d.]+-(.+?)-installer\.jar", server.jar_file or "")
+                forge_version = (server.jvm_args or "").strip()
+                m = re.search(r"(?:neo)?forge-[\d.]+-(.+?)-installer\.jar", server.jar_file or "")
                 if m:
                     forge_version = m.group(1)
 
                 if not forge_version:
-                    # バージョン未指定なら latest を取得
                     fv = await _fetch_forge_versions(mc_version)
                     forge_version = fv.get("recommended") or fv.get("latest") or (
                         fv["versions"][0] if fv["versions"] else None
@@ -301,7 +295,6 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                 installer_path = os.path.join(server_dir, installer_name)
 
                 logger.info(f"Downloading Forge installer: {installer_url}")
-                # Forge インストーラーDLの進捗を TaskManager に即時登録
                 forge_task = TaskManager.create(
                     label=f"Forge {mc_version}-{forge_version}",
                     task_type="download",
@@ -309,8 +302,6 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                     detail=installer_url,
                 )
                 TaskManager.update(forge_task.id, 1, installer_url)
-                # initial_task_id (Preparing forge... 1%) を即座に完了させて
-                # フロントに残存しないようにする
                 if initial_task_id and initial_task_id != forge_task.id:
                     TaskManager.done(initial_task_id)
                 async with client.stream("GET", installer_url) as forge_stream:
@@ -325,10 +316,8 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                                 pct = max(1, int(forge_downloaded * 95 / forge_total))
                                 TaskManager.update(forge_task.id, pct, installer_url)
                 TaskManager.update(forge_task.id, 96, installer_url)
-                TaskManager.done(forge_task.id)  # DL フェーズ完了
+                TaskManager.done(forge_task.id)
 
-                # ── インストールフェーズ ──────────────────────────────────
-                # type="install" で新規タスクを登録してフロントに「インストール中」を通知
                 install_task = TaskManager.create(
                     label=f"Forge {mc_version}-{forge_version}",
                     task_type="install",
@@ -338,24 +327,46 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                 TaskManager.update(install_task.id, 1, "installing")
 
                 java_path = await ensure_java(mc_version)
+                
+                # 環境変数を設定して、インストーラー実行時も指定の Java を使うようにする
+                env = os.environ.copy()
+                if java_path and java_path != "java":
+                    java_bin_dir = os.path.dirname(java_path)
+                    java_home_dir = os.path.dirname(java_bin_dir)
+                    env["JAVA_HOME"] = java_home_dir
+                    
+                    path_key = "PATH"
+                    for k in env.keys():
+                        if k.upper() == "PATH":
+                            path_key = k
+                            break
+                    env[path_key] = f"{java_bin_dir}{os.pathsep}{env.get(path_key, '')}"
+
                 logger.info(f"Running Forge --installServer in {server_dir}")
                 proc = await asyncio.create_subprocess_exec(
                     java_path, "-jar", installer_name, "--installServer",
                     cwd=server_dir,
+                    env=env,
                     stdout=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.STDOUT,
                 )
-                stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=600)
-                output = stdout.decode(errors="replace")
-                logger.info(f"Forge installer output (tail):\n{output[-1200:]}")
+                
+                async def _read_install_output():
+                    while True:
+                        line = await proc.stdout.readline()
+                        if not line:
+                            break
+                        decoded = line.decode(errors="replace").strip()
+                        if decoded:
+                            TaskManager.update(install_task.id, 50, decoded[:60])
+                
+                await asyncio.gather(_read_install_output(), proc.wait())
 
                 if proc.returncode != 0:
                     logger.error(f"Forge installer failed (rc={proc.returncode})")
                     TaskManager.error(install_task.id, f"exit code: {proc.returncode}")
                     return False
 
-                # ── インストール成功確認 ──────────────────────────────────
-                # Forge 1.17+ は run.sh / run.bat を生成する
                 run_script_win = os.path.join(server_dir, "run.bat")
                 run_script_linux = os.path.join(server_dir, "run.sh")
                 libraries_dir = os.path.join(server_dir, "libraries")
@@ -373,7 +384,6 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                     )
                     return False
 
-                # run.sh に実行権限を付与
                 if os.path.isfile(run_script_linux):
                     try:
                         st = os.stat(run_script_linux)
@@ -386,19 +396,11 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                     f"Forge server setup complete at {server_dir} "
                     f"(run_script={has_run_script}, libraries={has_libraries})"
                 )
+                TaskManager.update(install_task.id, 100, "Done")
                 TaskManager.done(install_task.id)
                 return True
 
-            # ── Fabric ────────────────────────────────────────────
             elif server_type == "fabric":
-                # [Fabric 刷新] meta.fabricmc.net/v2 から
-                #   1. mc_version 対応 loader 一覧を取得
-                #   2. installer 一覧を取得
-                #   3. server/jar の直接 URL を生成してダウンロード
-                #
-                # server に埋め込まれた fabric_loader_version / fabric_installer_version を
-                # jvm_args に "loader=X installer=Y" 形式で保存しているため読み出す。
-                # （フロントが create 時に jvm_args 代わりに使う慣習を維持）
                 def _parse_fabric_args(jvm_args_str: str):
                     loader = installer = None
                     for part in (jvm_args_str or "").split():
@@ -410,7 +412,6 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
 
                 fabric_loader_ver, fabric_installer_ver = _parse_fabric_args(server.jvm_args)
 
-                # loader バージョン解決
                 if not fabric_loader_ver:
                     try:
                         r = await client.get(
@@ -424,7 +425,6 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                     except Exception as ex:
                         logger.warning(f"Fabric loader list error: {ex}")
 
-                # installer バージョン解決
                 if not fabric_installer_ver:
                     try:
                         r = await client.get(
@@ -444,7 +444,6 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                         f"loader={fabric_loader_ver!r} installer={fabric_installer_ver!r}"
                     )
 
-                # 直接 server jar をダウンロード（インストーラー実行不要）
                 fabric_jar_url = (
                     f"https://meta.fabricmc.net/v2/versions/loader"
                     f"/{mc_version}/{fabric_loader_ver}/{fabric_installer_ver}/server/jar"
@@ -471,11 +470,9 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                 TaskManager.done(task_fab.id)
                 logger.info(f"Fabric server jar saved → {target_jar}")
 
-                # mods / config ディレクトリを作成
                 for d in ["mods", "config"]:
                     os.makedirs(os.path.join(server_dir, d), exist_ok=True)
 
-                # バージョン情報をファイルに保存（デバッグ/表示用）
                 with open(os.path.join(server_dir, ".fabric_versions"), "w") as fh:
                     fh.write(f"{mc_version},{fabric_loader_ver},{fabric_installer_ver}\n")
 
@@ -484,12 +481,9 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                     f"(mc={mc_version} loader={fabric_loader_ver} installer={fabric_installer_ver})"
                 )
 
-            # ── Bedrock ───────────────────────────────────────────
             elif server_type == "bedrock":
                 is_win = platform.system().lower() == "windows"
 
-                # ── 手動 URL が指定されている場合はスクレイピングをスキップ ──
-                # jvm_args に "bedrock_manual_url=<URL>" として保存している慣習を利用
                 _manual_url = None
                 for _part in (server.jvm_args or "").split():
                     if _part.startswith("bedrock_manual_url="):
@@ -498,12 +492,10 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
 
                 if _manual_url:
                     dl_url = _manual_url
-                    # URL からバージョンを抽出（取得できない場合は "manual"）
                     _m = re.search(r"bedrock-server-([\d.]+)\.zip", dl_url)
                     bedrock_version = _m.group(1) if _m else "manual"
                     logger.info(f"Bedrock: using manual URL: {dl_url}")
                 else:
-                    # 自動取得を試みる
                     bedrock_version = await _fetch_bedrock_latest_version(client)
                     if not bedrock_version:
                         raise ValueError(
@@ -528,34 +520,45 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                     r.raise_for_status()
                     total = int(r.headers.get("content-length", 0))
                     downloaded = 0
-                    chunks_list = []
+                    chunks_list =[]
                     async for chunk in r.aiter_bytes(65536):
                         chunks_list.append(chunk)
                         downloaded += len(chunk)
                         if total > 0:
-                            pct = max(5, int(downloaded * 95 / total))
+                            pct = max(5, int(downloaded * 90 / total))
                             TaskManager.update(task.id, pct, dl_url)
                 resp_content = b"".join(chunks_list)
-                TaskManager.update(task.id, 96, dl_url)
-                # resp.content の代わりに resp_content を使う
+                TaskManager.update(task.id, 95, dl_url)
+                
                 class _FakeResp:
                     content = resp_content
                     headers = r.headers
                     url = r.url
                 resp = _FakeResp()
 
-                # バージョンを final URL / Content-Disposition から再取得
                 if not bedrock_version:
-                    for src in [str(resp.url), resp.headers.get("content-disposition", "")]:
+                    for src in[str(resp.url), resp.headers.get("content-disposition", "")]:
                         m = re.search(r"bedrock-server-([\d.]+)\.zip", src)
                         if m:
                             bedrock_version = m.group(1)
                             break
 
-                TaskManager.update(task.id, 97, dl_url)
-                with zipfile.ZipFile(io.BytesIO(resp.content)) as zf:
-                    zf.extractall(server_dir)
-                TaskManager.update(task.id, 99, dl_url)
+                TaskManager.update(task.id, 96, "Extracting...")
+                
+                def _extract_bedrock_zip(content_bytes, dest_dir, task_id):
+                    with zipfile.ZipFile(io.BytesIO(content_bytes)) as zf:
+                        members = zf.infolist()
+                        total = len(members)
+                        current = 0
+                        for member in members:
+                            zf.extract(member, dest_dir)
+                            current += 1
+                            if current % max(1, total // 20) == 0:
+                                pct = 96 + int((current / total) * 3)
+                                TaskManager.update(task_id, pct, f"Extracting... {current}/{total}")
+
+                await asyncio.to_thread(_extract_bedrock_zip, resp.content, server_dir, task.id)
+                TaskManager.update(task.id, 99, "Finalizing...")
 
                 if not is_win:
                     exe_path = os.path.join(server_dir, "bedrock_server")
@@ -570,13 +573,12 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
 
                 logger.info(f"Bedrock server ready at {server_dir} (v{bedrock_version})")
                 if 'task' in locals():
+                    TaskManager.update(task.id, 100, "Done")
                     TaskManager.done(task.id)
 
             else:
                 raise ValueError(f"Unknown server type: {server_type}")
 
-        # initial_task_id（Preparing xxx...）を確実にクリーンアップ
-        # Forge は forge_task 作成時に完了させるため、その他のエディション用
         if initial_task_id:
             t_init = TaskManager.get(initial_task_id)
             if t_init and t_init.status == "running":
@@ -587,7 +589,6 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
 
     except Exception as e:
         logger.error(f"Download failed for server {server.id}: {e}")
-        # 実行中のタスクをエラー状態にする
         for t in TaskManager.list_all():
             if t.server_id == server.id and t.status == "running":
                 TaskManager.error(t.id, str(e)[:200])

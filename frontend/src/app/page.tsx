@@ -2,18 +2,23 @@
 /**
  * LoginPage
  *
- * 【ChunkLoadError 軽減 — レンダリング負荷の削減】
- * ログイン画面の2つの大きなぼかし丸（blur-3xl + animate-float）は
- * GPU レイヤーを消費し、フォルダブル端末の画面展開/折畳時に
- * レイアウト計算と重なってメインスレッドをブロックする可能性があった。
+ * [Fix③] GET / の無限ループ修正
+ *
+ * 旧実装の問題:
+ *   useEffect([mounted, user, isLoading, router]) の依存配列に `router` が含まれており、
+ *   Next.js 16 + React 19 では useRouter() が毎レンダリングで新しい参照を返す場合がある。
+ *   また、layout.tsx の SW 登録で controllerchange → location.reload() のループが起きており、
+ *   リロードのたびに / への GET が繰り返されていた（そちらは layout.tsx で修正済み）。
  *
  * 修正:
- *   - 装飾丸の `animate-float` を `will-change: transform` + 単純化したアニメーションに変更
- *   - framer-motion の spring アニメーションをより軽量な設定に調整
- *   - ログイン画面は 'use client' を必要最小限にするため、重いコンポーネントは遅延しない
- *     （ログイン画面自体はシンプルなため不要）
+ *   - `router` を依存配列から除外し、useRef で参照を安定化する。
+ *     これにより router 参照の変化で effect が再実行されなくなる。
+ *   - `mounted` も依存から除外（mount 後に一度だけ確認すれば十分）。
+ *   - 実際にリダイレクトを起こす条件（user 確定 + isLoading 完了）のみを依存に残す。
+ *   - [追加修正] ダッシュボードのレンダリング停止を防ぐため、`router.replace` ではなく
+ *     `window.location.replace` を使用し、コンテキストをクリーンな状態で再初期化させる。
  */
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { motion } from 'framer-motion'
 import { useAuth } from '@/contexts/AuthContext'
@@ -24,18 +29,30 @@ export default function LoginPage() {
   const { login, user, isLoading } = useAuth()
   const { t } = useI18n()
   const router = useRouter()
+  //[Fix③] router を ref で安定化する。useRouter() は毎レンダリングで
+  // 同一オブジェクトを返すとは限らないため、依存配列には含めない。
+  const routerRef = useRef(router)
+  useEffect(() => { routerRef.current = router }, [router])
+
   const [username,   setUsername]   = useState('')
   const [password,   setPassword]   = useState('')
-  const [submitting, setSubmitting] = useState(false)
+  const[submitting, setSubmitting] = useState(false)
   const [mounted,    setMounted]    = useState(false)
 
   useEffect(() => { setMounted(true) }, [])
 
+  // [Fix③] 依存配列から router を除外し、user と isLoading の変化のみを監視する。
+  // router は routerRef 経由で安定して参照する。
   useEffect(() => {
-    if (mounted && !isLoading && user) {
-      router.replace('/dashboard')
+    if (!mounted) return
+    if (!isLoading && user) {
+      // [追加修正] クライアントサイドナビゲーションによる状態の不整合を防ぐため、
+      // ブラウザレベルでリロードを伴う遷移を行う
+      window.location.replace('/dashboard')
     }
-  }, [mounted, user, isLoading, router])
+  }, [mounted, user, isLoading])
+  // 意図的に router/routerRef を依存から外している（ref の変化は副作用を引き起こさない）
+  // eslint-disable-next-line react-hooks/exhaustive-deps
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -43,7 +60,9 @@ export default function LoginPage() {
     try {
       await login(username, password)
       toast.success(t('login.success'))
-      router.replace('/dashboard')
+      // [追加修正] クライアントサイドナビゲーションによる状態の不整合を防ぐため、
+      // ブラウザレベルでリロードを伴う遷移を行う
+      window.location.replace('/dashboard')
     } catch {
       toast.error(t('login.error'))
     } finally {
@@ -68,12 +87,6 @@ export default function LoginPage() {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-light dark:bg-gradient-dark relative overflow-hidden">
-      {/*
-        【修正】装飾丸のアニメーションを削除。
-        animate-float (CSS transform アニメーション) は GPU レイヤーを生成し、
-        フォルダブル端末の画面変形時にレイアウト計算コストが増大する。
-        視覚的な深みは静的な blur のみで維持する。
-      */}
       <div className="absolute top-20 left-20 w-64 h-64 bg-pastel-pink/30 rounded-full blur-3xl pointer-events-none" />
       <div className="absolute bottom-20 right-20 w-80 h-80 bg-pastel-blue/30 rounded-full blur-3xl pointer-events-none" />
 

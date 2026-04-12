@@ -7,10 +7,9 @@ from sqlalchemy import select
 from database import get_db
 from models import MinecraftServer
 from schemas import ConsoleCommand
-from core.security import get_current_user
+from core.security import decode_access_token, get_current_user
 from services.minecraft import MinecraftManager
-from jose import JWTError, jwt
-from core.config import settings
+from joserfc.errors import ClaimError, DecodeError, InvalidPayloadError
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -19,12 +18,12 @@ logger = logging.getLogger(__name__)
 @router.websocket("/{server_id}/ws")
 async def console_ws(server_id: str, websocket: WebSocket, token: str = ""):
     try:
-        payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
-        username = payload.get("sub")
+        claims = decode_access_token(token)
+        username = claims.get("sub")
         if not username:
             await websocket.close(code=4001)
             return
-    except JWTError:
+    except (DecodeError, ClaimError, InvalidPayloadError):
         await websocket.close(code=4001)
         return
 

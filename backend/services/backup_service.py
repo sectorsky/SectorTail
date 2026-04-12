@@ -34,10 +34,16 @@ async def create_backup(server_id: str, server_dir: str, backup_name: str = "", 
             TaskManager.update(task_id, 10, "Zipping files...")
 
         try:
-            await asyncio.to_thread(_zip_directory, server_dir, zip_path)
+            def progress_cb(current: int, total: int):
+                if task_id and total > 0:
+                    pct = 10 + int((current / total) * 80)
+                    TaskManager.update(task_id, pct, f"Zipping... {current}/{total}")
+
+            await asyncio.to_thread(_zip_directory, server_dir, zip_path, progress_cb)
             size = os.path.getsize(zip_path)
             logger.info(f"Backup created: {zip_path} ({size} bytes)")
             if task_id:
+                TaskManager.update(task_id, 100, "Done")
                 TaskManager.done(task_id)
             return {"success": True, "path": zip_path, "size_bytes": size, "name": name}
         except Exception as e:
@@ -47,14 +53,25 @@ async def create_backup(server_id: str, server_dir: str, backup_name: str = "", 
             return {"success": False, "error": str(e)}
 
 
-def _zip_directory(src: str, dest: str):
+def _zip_directory(src: str, dest: str, progress_cb=None):
+    all_files = []
+    for root, dirs, files in os.walk(src):
+        dirs[:] = [d for d in dirs if d != "backups"]
+        for file in files:
+            all_files.append(os.path.join(root, file))
+            
+    total = len(all_files)
+    current = 0
+    
     with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED) as zf:
-        for root, dirs, files in os.walk(src):
-            dirs[:] = [d for d in dirs if d != "backups"]
-            for file in files:
-                file_path = os.path.join(root, file)
-                arcname = os.path.relpath(file_path, src)
-                zf.write(file_path, arcname)
+        for file_path in all_files:
+            arcname = os.path.relpath(file_path, src)
+            zf.write(file_path, arcname)
+            current += 1
+            if progress_cb and current % max(1, total // 100) == 0:
+                progress_cb(current, total)
+        if progress_cb:
+            progress_cb(total, total)
 
 
 async def restore_backup(server_id: str, server_dir: str, backup_path: str, task_id: str = "") -> dict:
@@ -72,12 +89,20 @@ async def restore_backup(server_id: str, server_dir: str, backup_path: str, task
             shutil.move(server_dir, temp)
 
             os.makedirs(server_dir, exist_ok=True)
-            if task_id: TaskManager.update(task_id, 50, "Extracting files...")
-            await asyncio.to_thread(_unzip, backup_path, server_dir)
+            if task_id: TaskManager.update(task_id, 20, "Extracting files...")
+            
+            def progress_cb(current: int, total: int):
+                if task_id and total > 0:
+                    pct = 20 + int((current / total) * 70)
+                    TaskManager.update(task_id, pct, f"Extracting... {current}/{total}")
+
+            await asyncio.to_thread(_unzip, backup_path, server_dir, progress_cb)
 
             shutil.rmtree(temp, ignore_errors=True)
             logger.info(f"Restore complete: {backup_path} → {server_dir}")
-            if task_id: TaskManager.done(task_id)
+            if task_id: 
+                TaskManager.update(task_id, 100, "Done")
+                TaskManager.done(task_id)
             return {"success": True}
         except Exception as e:
             logger.error(f"Restore failed: {e}")
@@ -88,9 +113,18 @@ async def restore_backup(server_id: str, server_dir: str, backup_path: str, task
             return {"success": False, "error": str(e)}
 
 
-def _unzip(src: str, dest: str):
+def _unzip(src: str, dest: str, progress_cb=None):
     with zipfile.ZipFile(src, "r") as zf:
-        zf.extractall(dest)
+        members = zf.infolist()
+        total = len(members)
+        current = 0
+        for member in members:
+            zf.extract(member, dest)
+            current += 1
+            if progress_cb and current % max(1, total // 100) == 0:
+                progress_cb(current, total)
+        if progress_cb:
+            progress_cb(total, total)
 
 
 async def list_backups(server_id: str) -> list:
