@@ -258,9 +258,6 @@ class MinecraftProcess:
 class BedrockProcess(MinecraftProcess):
     """
     Bedrock Dedicated Server 専用プロセス管理
-    - Java不要、bedrock_server バイナリを直接実行
-    - Linux: chmod +x が必要、LD_LIBRARY_PATH の設定が必要
-    - Windows: bedrock_server.exe を実行
     """
 
     def __init__(self, server_id: str, server_dir: str):
@@ -355,18 +352,6 @@ class BedrockProcess(MinecraftProcess):
 class FabricProcess(MinecraftProcess):
     """
     Fabric サーバー専用プロセス管理。
-
-    [Fix①] ClassNotFoundException の根本修正:
-      MinecraftProcess は jvm_args をそのまま split() して
-        java -Xms... -Xmx... [jvm_args...] -jar server.jar --nogui
-      の形で展開する。
-      Fabric は jvm_args に "fabric_loader=0.18.4 fabric_installer=1.0.1" という
-      メタ情報を保存しているため、それが -jar の前に展開されると
-      Java がこれをクラス名として解釈して ClassNotFoundException が発生する。
-
-      修正: start() をオーバーライドし、
-        1. jvm_args から fabric_loader=X / fabric_installer=Y トークンを除外
-        2. 残った通常の JVM オプションだけを展開する
     """
 
     # メタ情報プレフィックス (これらは JVM に渡さない)
@@ -430,15 +415,19 @@ class ForgeProcess(MinecraftProcess):
             return False
 
         # Forge 26.1+ requires Java 25
-        # Extract mc_version from jar_file (e.g., forge-26.1.1-51.0.33-installer.jar or neoforge-26.1-installer.jar)
+        # 修正: mc_version または forge_version のどちらかが "26." で始まっていれば Java 25 を要求する
         mc_version = ""
+        forge_version = ""
         m = re.search(r"(?:neo)?forge-([\d.]+)(?:-(.+?))?-installer\.jar", self.jar_file or "")
         if m:
             mc_version = m.group(1)
+            if m.group(2):
+                forge_version = m.group(2)
         
-        if mc_version and (mc_version.startswith("26.1") or mc_version.startswith("26.")):
-            logger.info(f"Minecraft version {mc_version} detected for Forge, ensuring Java 25...")
-            self.java_path = await ensure_java(mc_version)
+        if (mc_version and mc_version.startswith("26.")) or (forge_version and forge_version.startswith("26.")):
+            logger.info(f"Minecraft {mc_version} or Forge {forge_version} detected, ensuring Java 25...")
+            # 確実に Java 25 のパスを返すようにする ("26.1" を利用して MC_JAVA_MAP の判定を通す)
+            self.java_path = await ensure_java("26.1")
 
         # Forge 1.17+ は run.sh (Linux) / run.bat (Windows) を生成する
         if platform.system().lower() == "windows":
