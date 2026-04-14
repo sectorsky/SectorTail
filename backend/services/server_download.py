@@ -90,13 +90,13 @@ async def _fetch_bedrock_latest_version(
                 return None
             stable = os_section.get("stable")
             if not stable:
-                versions = os_section.get("versions", [])
+                versions = os_section.get("versions",[])
                 if isinstance(versions, list) and versions:
                     stable = versions[-1]
             if not stable:
                 return None
             version_str = str(stable).strip()
-            logger.info(f"Bedrock stable [{os_key}]: {version_str}")
+            logger.info(f"Bedrock stable[{os_key}]: {version_str}")
             return version_str
         except Exception as _e:
             logger.warning(f"_parse_version error: {_e}")
@@ -241,7 +241,7 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                 resp = await client.get(manifest_url)
                 resp.raise_for_status()
                 data = resp.json()
-                versions = data.get("versions", [])
+                versions = data.get("versions",[])
                 ver_info = next((v for v in versions if v["id"] == mc_version), None)
                 if not ver_info:
                     latest_release = data.get("latest", {}).get("release", "")
@@ -326,7 +326,12 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                 )
                 TaskManager.update(install_task.id, 1, "installing")
 
-                java_path = await ensure_java(mc_version)
+                # Forgeインストーラー実行時もバージョンを正しく判定してJava 25を要求する
+                java_ver_to_use = mc_version
+                if (mc_version and mc_version.startswith("26.")) or (forge_version and forge_version.startswith("26.")):
+                    java_ver_to_use = "26.1"
+                
+                java_path = await ensure_java(java_ver_to_use)
                 
                 # 環境変数を設定して、インストーラー実行時も指定の Java を使うようにする
                 env = os.environ.copy()
@@ -342,7 +347,7 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                             break
                     env[path_key] = f"{java_bin_dir}{os.pathsep}{env.get(path_key, '')}"
 
-                logger.info(f"Running Forge --installServer in {server_dir}")
+                logger.info(f"Running Forge --installServer in {server_dir} with Java {java_path}")
                 proc = await asyncio.create_subprocess_exec(
                     java_path, "-jar", installer_name, "--installServer",
                     cwd=server_dir,

@@ -10,6 +10,7 @@ Servers router — 全面修正版
   7. Forge 26.1+ Java 25 要件対応
   8. [Fix④] 幽霊プロセス対策: get_server, list_servers 時にプロセスの生存確認を呼び出し、死んでいればステータスをリセットする。
 """
+import glob
 import io
 import os
 import re
@@ -74,6 +75,29 @@ def _check_jar_ready(server: MinecraftServer) -> bool:
         exe = "bedrock_server.exe" if platform.system().lower() == "windows" else "bedrock_server"
         path = os.path.join(server.directory, exe)
         return os.path.isfile(path) and os.path.getsize(path) > 0
+    if server.server_type == "forge":
+        jar_path = os.path.join(server.directory, server.jar_file)
+        if os.path.isfile(jar_path) and os.path.getsize(jar_path) > 0:
+            return True
+
+        arg_name = "win_args.txt" if platform.system().lower() == "windows" else "unix_args.txt"
+        argfiles = glob.glob(
+            os.path.join(
+                server.directory,
+                "libraries",
+                "net",
+                "minecraftforge",
+                "forge",
+                "*",
+                arg_name,
+            )
+        )
+        if argfiles:
+            return True
+
+        run_script = "run.bat" if platform.system().lower() == "windows" else "run.sh"
+        return os.path.isfile(os.path.join(server.directory, run_script))
+
     jar_path = os.path.join(server.directory, server.jar_file)
     return os.path.isfile(jar_path) and os.path.getsize(jar_path) > 0
 

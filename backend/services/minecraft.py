@@ -13,6 +13,7 @@ Controls server start/stop/restart, reads logs via WebSocket
     死んでいれば status を 'stopped' にリセットする。
 """
 import asyncio
+import glob
 import logging
 import os
 import platform
@@ -258,9 +259,6 @@ class MinecraftProcess:
 class BedrockProcess(MinecraftProcess):
     """
     Bedrock Dedicated Server 専用プロセス管理
-    - Java不要、bedrock_server バイナリを直接実行
-    - Linux: chmod +x が必要、LD_LIBRARY_PATH の設定が必要
-    - Windows: bedrock_server.exe を実行
     """
 
     def __init__(self, server_id: str, server_dir: str):
@@ -355,18 +353,6 @@ class BedrockProcess(MinecraftProcess):
 class FabricProcess(MinecraftProcess):
     """
     Fabric サーバー専用プロセス管理。
-
-    [Fix①] ClassNotFoundException の根本修正:
-      MinecraftProcess は jvm_args をそのまま split() して
-        java -Xms... -Xmx... [jvm_args...] -jar server.jar --nogui
-      の形で展開する。
-      Fabric は jvm_args に "fabric_loader=0.18.4 fabric_installer=1.0.1" という
-      メタ情報を保存しているため、それが -jar の前に展開されると
-      Java がこれをクラス名として解釈して ClassNotFoundException が発生する。
-
-      修正: start() をオーバーライドし、
-        1. jvm_args から fabric_loader=X / fabric_installer=Y トークンを除外
-        2. 残った通常の JVM オプションだけを展開する
     """
 
     # メタ情報プレフィックス (これらは JVM に渡さない)
@@ -423,58 +409,126 @@ class FabricProcess(MinecraftProcess):
 
 
 class ForgeProcess(MinecraftProcess):
-    """Forge サーバー専用プロセス: run.sh / @argfile 対応"""
+    """Forge サーバー専用プロセス: argfile を優先して直接 Java を起動する。"""
+
+    def _detect_forge_runtime_version(self) -> str:
+        """
+        Forge 1.17+ のランタイム識別子 (例: ``26.1.2-64.0.1``) を返す。
+        まず jar_file 名から推定し、取れなければ libraries 以下を走査する。
+        """
+        m = re.search(r"(?:neo)?forge-([\d.]+-[\d.]+(?:\.[\d.]+)*)-installer\.jar", self.jar_file or "")
+        if m:
+            return m.group(1)
+
+        matches = sorted(
+            p for p in glob.glob(os.path.join(self.server_dir, "libraries", "net", "minecraftforge", "forge", "*"))
+            if os.path.isdir(p)
+        )
+        if matches:
+            return os.path.basename(matches[-1])
+        return ""
+
+    def _detect_mc_version(self) -> str:
+        runtime_version = self._detect_forge_runtime_version()
+        if not runtime_version:
+            return ""
+        return runtime_version.split("-", 1)[0]
+
+    def _to_rel_argfile(self, path: str) -> str:
+        rel = os.path.relpath(path, self.server_dir)
+        return rel.replace(os.sep, "/")
+
+    def _find_forge_argfile(self) -> Optional[str]:
+        arg_name = "win_args.txt" if platform.system().lower() == "windows" else "unix_args.txt"
+        runtime_version = self._detect_forge_runtime_version()
+
+        if runtime_version:
+            candidate = os.path.join(
+                self.server_dir,
+                "libraries",
+                "net",
+                "minecraftforge",
+                "forge",
+                runtime_version,
+                arg_name,
+            )
+            if os.path.isfile(candidate):
+                return candidate
+
+        pattern = os.path.join(
+            self.server_dir,
+            "libraries",
+            "net",
+            "minecraftforge",
+            "forge",
+            "*",
+            arg_name,
+        )
+        matches = sorted(glob.glob(pattern))
+        return matches[-1] if matches else None
+
+    def _build_direct_launch_cmd(self, argfile_path: str) -> list[str]:
+        """
+        Forge 1.17+ の推奨起動形式。
+        run.bat / run.sh を経由せず、Java を直接起動することで
+        Windows の .bat 実行差異やシェル依存を回避する。
+        """
+        cmd = [
+            self.java_path,
+            f"-Xms{self.min_mem}",
+            f"-Xmx{self.max_mem}",
+        ]
+        if self.jvm_args:
+            cmd.extend(self.jvm_args.split())
+
+        user_jvm_args = os.path.join(self.server_dir, "user_jvm_args.txt")
+        if os.path.isfile(user_jvm_args):
+            cmd.append(f"@{self._to_rel_argfile(user_jvm_args)}")
+
+        cmd.append(f"@{self._to_rel_argfile(argfile_path)}")
+        cmd.append("nogui")
+        return cmd
 
     async def start(self) -> bool:
         if self.process and self.process.returncode is None:
             return False
 
-        # Forge 26.1+ requires Java 25
-        # Extract mc_version from jar_file (e.g., forge-26.1.1-51.0.33-installer.jar or neoforge-26.1-installer.jar)
-        mc_version = ""
-        m = re.search(r"(?:neo)?forge-([\d.]+)(?:-(.+?))?-installer\.jar", self.jar_file or "")
-        if m:
-            mc_version = m.group(1)
-        
-        if mc_version and (mc_version.startswith("26.1") or mc_version.startswith("26.")):
-            logger.info(f"Minecraft version {mc_version} detected for Forge, ensuring Java 25...")
-            self.java_path = await ensure_java(mc_version)
+        mc_version = self._detect_mc_version()
+        if mc_version.startswith("26."):
+            logger.info(f"Forge runtime {mc_version} detected, ensuring Java 25...")
+            self.java_path = await ensure_java("26.1")
 
-        # Forge 1.17+ は run.sh (Linux) / run.bat (Windows) を生成する
-        if platform.system().lower() == "windows":
-            run_script = os.path.join(self.server_dir, "run.bat")
+        argfile_path = self._find_forge_argfile()
+
+        if argfile_path:
+            cmd = self._build_direct_launch_cmd(argfile_path)
         else:
-            run_script = os.path.join(self.server_dir, "run.sh")
+            run_script = "run.bat" if platform.system().lower() == "windows" else "run.sh"
+            run_script_path = os.path.join(self.server_dir, run_script)
 
-        if os.path.isfile(run_script):
-            # run スクリプトに実行権限を付与
-            if platform.system().lower() != "windows":
-                st = os.stat(run_script)
-                os.chmod(run_script, st.st_mode | stat.S_IEXEC)
-
-            # nogui オプションを付けて実行
-            if platform.system().lower() == "windows":
-                cmd =[run_script, "nogui"]
+            if os.path.isfile(run_script_path):
+                if platform.system().lower() != "windows":
+                    st = os.stat(run_script_path)
+                    os.chmod(run_script_path, st.st_mode | stat.S_IEXEC)
+                    cmd = ["bash", run_script, "nogui"]
+                else:
+                    cmd = ["cmd.exe", "/d", "/c", run_script, "nogui"]
             else:
-                cmd = ["bash", run_script, "nogui"]
-        else:
-            # 旧形式: java -jar forge-xxx.jar
-            cmd =[
-                self.java_path,
-                f"-Xms{self.min_mem}", f"-Xmx{self.max_mem}",
-            ]
-            if self.jvm_args:
-                cmd.extend(self.jvm_args.split())
-            cmd.extend(["-jar", self.jar_file, "--nogui"])
+                cmd = [
+                    self.java_path,
+                    f"-Xms{self.min_mem}",
+                    f"-Xmx{self.max_mem}",
+                ]
+                if self.jvm_args:
+                    cmd.extend(self.jvm_args.split())
+                cmd.extend(["-jar", self.jar_file, "--nogui"])
 
-        # 環境変数を設定して、run.sh/run.bat 内の java コマンドが指定の Java を使うようにする
         env = os.environ.copy()
         if self.java_path and self.java_path != "java":
             java_bin_dir = os.path.dirname(self.java_path)
             java_home_dir = os.path.dirname(java_bin_dir)
             env["JAVA_HOME"] = java_home_dir
-            
-            # WindowsのPATH大文字小文字問題に対応
+
             path_key = "PATH"
             for k in env.keys():
                 if k.upper() == "PATH":
@@ -496,7 +550,10 @@ class ForgeProcess(MinecraftProcess):
             self.status = "running"
             asyncio.create_task(self._read_output())
             asyncio.create_task(self._watch_process())
-            logger.info(f"Forge server {self.server_id} started (PID={self.pid})")
+            logger.info(
+                f"Forge server {self.server_id} started (PID={self.pid}) "
+                f"mode={'argfile' if argfile_path else 'fallback'}"
+            )
             return True
         except Exception as e:
             logger.error(f"Failed to start Forge server {self.server_id}: {e}")
