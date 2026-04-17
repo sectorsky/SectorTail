@@ -1,6 +1,3 @@
-"""
-Database setup with SQLAlchemy async
-"""
 import os
 import logging
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
@@ -10,7 +7,6 @@ from core.config import settings
 
 logger = logging.getLogger(__name__)
 
-# データディレクトリ作成
 os.makedirs(settings.DATA_DIR, exist_ok=True)
 os.makedirs(settings.SERVERS_DIR, exist_ok=True)
 os.makedirs(settings.BACKUP_DIR, exist_ok=True)
@@ -28,44 +24,31 @@ AsyncSessionLocal = async_sessionmaker(
     expire_on_commit=False,
 )
 
-
 class Base(DeclarativeBase):
     pass
 
-
 async def _run_migrations(conn):
-    """
-    既存DBに対して新カラムを安全に追加するマイグレーション。
-    SQLite は ALTER TABLE ADD COLUMN のみサポート（DROP/RENAME 不可）。
-    カラムが既に存在する場合は OperationalError を無視する。
-    """
-    migrations = [
-        # i18n: ユーザーごとの言語設定カラム
+    migrations =[
         "ALTER TABLE users ADD COLUMN language_preference VARCHAR(16) NOT NULL DEFAULT ''",
+        "ALTER TABLE backups ADD COLUMN profile_id VARCHAR",
     ]
     for stmt in migrations:
         try:
             await conn.execute(text(stmt))
             logger.info(f"Migration applied: {stmt[:60]}...")
         except Exception:
-            # カラムが既に存在する場合など — 無視して続行
             pass
 
-
 async def init_db():
-    """テーブル作成 + マイグレーション"""
-    import models  # noqa: F401 - models must be imported before create_all
+    import models  # noqa: F401
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
         await _run_migrations(conn)
     logger.info("Database initialized")
 
-
 async def create_default_admin():
-    """初期管理者ユーザー admin/admin を作成"""
     from models import User
     from sqlalchemy import select
-    # 循環参照回避のため、関数内でインポート
     from core.security import hash_password
 
     async with AsyncSessionLocal() as db:
@@ -81,7 +64,6 @@ async def create_default_admin():
             db.add(admin)
             await db.commit()
             logger.info("Default admin user created (admin/admin)")
-
 
 async def get_db():
     async with AsyncSessionLocal() as session:

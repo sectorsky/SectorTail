@@ -35,25 +35,25 @@ export interface MinecraftServer {
   discord_channel_id: string
   dynmap_url: string
   created_at: string
-  // Bedrock バージョン表示用（バックエンドが .bedrock_version ファイルから返す）
   bedrock_version?: string | null
 }
 
-export interface ServerStatusInfo {
-  status: ServerStatus
-  uptime_seconds: number
-  cpu: number
-  memory_mb: number
-}
-
-export interface SystemInfo {
-  cpu_percent: number
-  memory_total_mb: number
-  memory_used_mb: number
-  memory_percent: number
-  disk_total_gb: number
-  disk_used_gb: number
-  disk_percent: number
+export interface BackupProfile {
+  id: string
+  server_id: string
+  name: string
+  target_include: string
+  target_exclude: string
+  max_keep_count: number
+  max_keep_bytes: number
+  max_keep_days: number
+  format: string
+  compression_level: number
+  pre_tasks: string
+  post_tasks: string
+  storage_id?: string
+  encryption_password?: string
+  created_at: string
 }
 
 export interface Backup {
@@ -106,16 +106,4 @@ export interface FileItem {
 export interface TokenResponse {
   access_token: string
   token_type: string
-}
-
-// タスク進捗オーバーレイ用
-export interface BgTask {
-  id: string
-  label: string
-  type: string
-  progress: number
-  status: 'running' | 'done' | 'error'
-  detail?: string
-  created_at: string
-  server_id?: string | null
 }

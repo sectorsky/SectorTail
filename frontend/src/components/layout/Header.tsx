@@ -1,18 +1,8 @@
 'use client'
-/**
- * Header.tsx
- *
- * [タスク②] バックグラウンドタスクボタンをヘッダーに移動。
- * 旧実装では TaskOverlay が fixed bottom-5 right-5 にフローティングボタンを持っていたが、
- * ファイルマネージャーのアクションバーと被るため、ヘッダーアイコン列に統合する。
- *
- * useTaskPoller フックでタスク一覧をポーリングし、
- * TaskPopup コンポーネントでドロップダウン表示する。
- */
-import { Moon, Sun, Activity } from 'lucide-react'
+import { Moon, Sun, Bell } from 'lucide-react'
 import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { TaskPopup, useTaskPoller } from '@/components/TaskOverlay'
+import { NotificationCenter, useNotificationPoller } from '@/components/NotificationCenter'
 import { useI18n } from '@/contexts/I18nContext'
 
 interface HeaderProps {
@@ -21,12 +11,11 @@ interface HeaderProps {
 
 export default function Header({ title }: HeaderProps) {
   const { t } = useI18n()
-  const [dark,        setDark]        = useState(false)
+  const[dark,        setDark]        = useState(false)
   const [mounted,     setMounted]     = useState(false)
   const [taskOpen,    setTaskOpen]    = useState(false)
 
-  // タスクポーリング（Header が一元管理）
-  const { tasks, runningCount } = useTaskPoller()
+  const { notifications, runningCount } = useNotificationPoller()
 
   useEffect(() => {
     setMounted(true)
@@ -44,7 +33,7 @@ export default function Header({ title }: HeaderProps) {
         setDark(true)
       }
     }
-  }, [])
+  },[])
 
   const toggleTheme = () => {
     const next = !dark
@@ -57,19 +46,11 @@ export default function Header({ title }: HeaderProps) {
   return (
     <>
       <header className="sticky top-0 z-30 flex items-center justify-between px-4 lg:px-6 py-3 lg:py-4 bg-white/80 dark:bg-dream-surface/80 backdrop-blur-md border-b border-pastel-blue/20 dark:border-dream-border min-h-[56px]">
-        {/*
-          モバイル時はハンバーガーボタン(fixed top-4 left-4, 約 56px) 分だけ
-          タイトルに左マージンを付与して重なりを防ぐ。
-          デスクトップ (lg以上) はサイドバーが固定表示されるのでマージン不要。
-        */}
         <h1 className="text-lg lg:text-xl font-black text-gray-800 dark:text-white ml-12 lg:ml-0 truncate">
           {title !== undefined && title !== '' ? title : title === undefined ? 'Sector-Tail' : ''}
         </h1>
 
-        {/* ヘッダーアイコン群 */}
         <div className="flex items-center gap-1 flex-shrink-0">
-
-          {/* [タスク②] バックグラウンドタスクボタン */}
           {mounted && (
             <div className="relative">
               <motion.button
@@ -83,14 +64,13 @@ export default function Header({ title }: HeaderProps) {
                     ? 'bg-gradient-to-r from-pastel-blue/80 to-pastel-pink/80 text-gray-700 shadow-btn'
                     : 'hover:bg-pastel-blue/20 dark:hover:bg-dream-surface text-gray-500 dark:text-gray-300',
                 ].join(' ')}
-                aria-label={t('tasks.title')}
-                title={t('tasks.title')}
+                aria-label={t('notifications.title')}
+                title={t('notifications.title')}
               >
-                <Activity
+                <Bell
                   size={16}
                   className={runningCount > 0 ? 'animate-pulse text-blue-600' : ''}
                 />
-                {/* 実行中件数バッジ */}
                 <AnimatePresence>
                   {runningCount > 0 && (
                     <motion.span
@@ -109,7 +89,6 @@ export default function Header({ title }: HeaderProps) {
             </div>
           )}
 
-          {/* テーマトグルボタン */}
           {!mounted ? (
             <div className="p-2.5 w-[38px] h-[38px]" aria-hidden />
           ) : (
@@ -127,11 +106,10 @@ export default function Header({ title }: HeaderProps) {
         </div>
       </header>
 
-      {/* タスクポップアップ（ヘッダーの下にドロップダウン表示） */}
-      <TaskPopup
+      <NotificationCenter
         open={taskOpen}
         onClose={() => setTaskOpen(false)}
-        tasks={tasks}
+        notifications={notifications}
       />
     </>
   )

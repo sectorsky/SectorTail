@@ -15,7 +15,8 @@
     "admin_section": "管理者",
     "light_mode": "ライトモード",
     "dark_mode": "ダークモード",
-    "logout": "ログアウト"
+    "logout": "ログアウト",
+    "notifications": "通知"
   },
   "common": {
     "save": "保存",
@@ -42,7 +43,9 @@
     "yes": "はい",
     "no": "いいえ",
     "unknown": "不明",
-    "back_to_server": "サーバー詳細に戻る"
+    "back_to_server": "サーバー詳細に戻る",
+    "retry": "再試行",
+    "none": "なし"
   },
   "server": {
     "status": {
@@ -338,7 +341,39 @@
     "create_error": "バックアップに失敗しました",
     "restore_success": "リストアが完了しました",
     "restore_error": "リストアに失敗しました",
-    "delete_success": "削除しました"
+    "delete_success": "削除しました",
+    "profiles": "プロファイル",
+    "create_profile": "プロファイル作成",
+    "edit_profile": "プロファイル編集",
+    "no_profiles": "プロファイルがありません",
+    "run_now": "今すぐ実行",
+    "history": "バックアップ履歴",
+    "tab_basic": "基本",
+    "tab_target": "対象",
+    "tab_advanced": "高度",
+    "profile_name": "プロファイル名",
+    "max_count": "保持件数",
+    "max_gb": "最大容量(GB)",
+    "max_days": "保持日数",
+    "format": "フォーマット",
+    "compression": "圧縮レベル",
+    "preset_all": "全量",
+    "preset_world": "ワールドのみ",
+    "include_paths": "対象パス",
+    "exclude_paths": "除外パス",
+    "encryption_pass": "暗号化パスワード",
+    "pre_tasks": "事前タスク",
+    "post_tasks": "事後タスク",
+    "task_stop": "サーバー停止",
+    "task_start": "サーバー起動",
+    "restore_title": "高度なリストア",
+    "preview_files": "ファイルプレビュー",
+    "preview_hint": "チェックを入れたファイル・フォルダのみを復元します（部分復元）。何も選択しない場合は全量リストアになります。",
+    "restore_options": "リストアオプション",
+    "opt_overwrite": "既存のファイルを上書きする（チェックを外すと削除してから復元します）",
+    "opt_auto_stop": "サーバーが起動中の場合は自動的に停止する",
+    "opt_force": "サーバーが応答しない場合でも強制的に続行する",
+    "execute_restore": "リストアを実行"
   },
   "users": {
     "title": "ユーザー管理",
@@ -426,7 +461,15 @@
     "disabled_badge": "無効",
     "last_run_label": "最終実行: {date}",
     "target_label": "対象: {server}",
-    "create_error": "タスクの作成に失敗しました"
+    "create_error": "タスクの作成に失敗しました",
+    "create_profile": "プロファイル作成",
+    "edit_profile": "プロファイル編集",
+    "no_profiles": "プロファイルがありません",
+    "tab_basic": "基本",
+    "tab_trigger": "トリガー",
+    "tab_tasks": "タスク",
+    "profile_name": "プロファイル名",
+    "trigger_type": "トリガータイプ"
   },
   "players": {
     "title": "プレイヤー管理",
@@ -522,7 +565,8 @@
     "execute": "実行",
     "success": "転送が完了しました",
     "page_title": "サーバー間ファイル転送",
-    "description": "サーバー間でファイルやフォルダをコピー・移動できます。\nワールドデータ・プラグイン設定の共有に活用できます。",
+    "description": "サーバー間でファイルやフォルダをコピー・移動できます。
+ワールドデータ・プラグイン設定の共有に活用できます。",
     "load_error": "サーバー一覧の取得に失敗しました",
     "src_label": "📦 転送元",
     "dst_label": "📥 転送先",
@@ -538,7 +582,7 @@
     "no_servers_error": "転送元と転送先のサーバーを選択してください",
     "no_src_path_error": "転送元パスを入力してください",
     "no_dst_path_error": "転送先パスを入力してください",
-    "same_error": "転送元と転送先が同じです",
+    "same_error": "Source and destination are the same",
     "copy_success": "コピーが完了しました",
     "move_success": "移動が完了しました",
     "transfer_error": "転送に失敗しました",
@@ -591,6 +635,15 @@
     "bedrock_extracting": "Bedrockバイナリ 展開中...",
     "phase_downloading": "ダウンロード中",
     "phase_installing": "インストール中"
+  },
+  "notifications": {
+    "title": "通知センター",
+    "empty": "通知はありません",
+    "view_all": "すべての通知を見る",
+    "filter_all_types": "すべてのタイプ",
+    "filter_all_status": "すべてのステータス",
+    "filter_all_servers": "すべてのサーバー",
+    "load_more": "さらに読み込む"
   },
   "server_detail": {
     "title": "サーバー詳細",

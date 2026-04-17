@@ -2,14 +2,9 @@ import axios from 'axios'
 import Cookies from 'js-cookie'
 
 function getApiBase(): string {
-  if (process.env.NEXT_PUBLIC_API_URL) {
-    return process.env.NEXT_PUBLIC_API_URL
-  }
-  if (typeof window === 'undefined') {
-    return 'http://localhost:11443'
-  }
-  const { protocol, hostname } = window.location
-  return `${protocol}//${hostname}:11443`
+  if (process.env.NEXT_PUBLIC_API_URL) return process.env.NEXT_PUBLIC_API_URL
+  if (typeof window === 'undefined') return 'http://localhost:11443'
+  return `${window.location.protocol}//${window.location.hostname}:11443`
 }
 
 const API_BASE = getApiBase()
@@ -17,14 +12,11 @@ const API_BASE = getApiBase()
 const api = axios.create({
   baseURL: `${API_BASE}/api`,
   timeout: 30000,
-  withCredentials: false,
 })
 
 api.interceptors.request.use((config) => {
   const token = Cookies.get('token')
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`
-  }
+  if (token) config.headers.Authorization = `Bearer ${token}`
   return config
 })
 
@@ -57,8 +49,7 @@ export const serverApi = {
   get: (id: string) => api.get(`/servers/${id}`),
   create: (data: any) => api.post('/servers/', data),
   update: (id: string, data: any) => api.patch(`/servers/${id}`, data),
-  delete: (id: string, deleteFiles = false) =>
-    api.delete(`/servers/${id}`, { params: { delete_files: deleteFiles } }),
+  delete: (id: string, deleteFiles = false) => api.delete(`/servers/${id}`, { params: { delete_files: deleteFiles } }),
   start: (id: string) => api.post(`/servers/${id}/start`),
   stop: (id: string) => api.post(`/servers/${id}/stop`),
   restart: (id: string) => api.post(`/servers/${id}/restart`),
@@ -69,89 +60,70 @@ export const serverApi = {
   getMcVersions: () => api.get('/servers/mc-versions'),
   getFabricVersions: (mcVersion: string) => api.get(`/servers/fabric-versions?mc_version=${mcVersion}`),
   systemInfo: () => api.get('/servers/system/info'),
-  broadcast: (id: string, message: string) =>
-    api.post(`/servers/${id}/broadcast`, { message }),
+  broadcast: (id: string, message: string) => api.post(`/servers/${id}/broadcast`, { message }),
 }
 
 export const consoleApi = {
-  sendCommand: (id: string, command: string) =>
-    api.post(`/console/${id}/command`, { command }),
-  getLogs: (id: string, lines = 200) =>
-    api.get(`/console/${id}/logs`, { params: { lines } }),
+  sendCommand: (id: string, command: string) => api.post(`/console/${id}/command`, { command }),
+  getLogs: (id: string, lines = 200) => api.get(`/console/${id}/logs`, { params: { lines } }),
   clearLogs: (id: string) => api.delete(`/console/${id}/logs`),
 }
 
 export const fileApi = {
-  list: (serverId: string, path = '') =>
-    api.get(`/files/${serverId}/list`, { params: { path } }),
-  read: (serverId: string, path: string) =>
-    api.get(`/files/${serverId}/read`, { params: { path } }),
-  write: (serverId: string, path: string, content: string) =>
-    api.post(`/files/${serverId}/write`, { path, content }),
-  delete: (serverId: string, path: string) =>
-    api.delete(`/files/${serverId}/delete`, { params: { path } }),
-  move: (serverId: string, src: string, dst: string) =>
-    api.post(`/files/${serverId}/move`, { src, dst }),
-  copy: (serverId: string, src: string, dst: string) =>
-    api.post(`/files/${serverId}/copy`, { src, dst }),
-  mkdir: (serverId: string, path: string) =>
-    api.post(`/files/${serverId}/mkdir`, { path }),
+  list: (serverId: string, path = '') => api.get(`/files/${serverId}/list`, { params: { path } }),
+  read: (serverId: string, path: string) => api.get(`/files/${serverId}/read`, { params: { path } }),
+  write: (serverId: string, path: string, content: string) => api.post(`/files/${serverId}/write`, { path, content }),
+  delete: (serverId: string, path: string) => api.delete(`/files/${serverId}/delete`, { params: { path } }),
+  move: (serverId: string, src: string, dst: string) => api.post(`/files/${serverId}/move`, { src, dst }),
+  copy: (serverId: string, src: string, dst: string) => api.post(`/files/${serverId}/copy`, { src, dst }),
+  mkdir: (serverId: string, path: string) => api.post(`/files/${serverId}/mkdir`, { path }),
   upload: (serverId: string, file: File, path = '') => {
     const form = new FormData()
     form.append('file', file)
     return api.post(`/files/${serverId}/upload`, form, { params: { path } })
   },
-  downloadUrl: (serverId: string, path: string) =>
-    `${API_BASE}/api/files/${serverId}/download?path=${encodeURIComponent(path)}&token=${Cookies.get('token')}`,
-  rename: (serverId: string, oldPath: string, newName: string) =>
-    api.post(`/files/${serverId}/rename`, { old_path: oldPath, new_name: newName }),
-  compress: (serverId: string, paths: string[], destName: string) =>
-    api.post(`/files/${serverId}/compress`, { paths, dest_name: destName }),
-  extract: (serverId: string, path: string) =>
-    api.post(`/files/${serverId}/extract`, { path }),
-  batchDelete: (serverId: string, paths: string[]) =>
-    api.post(`/files/${serverId}/batch-delete`, { paths }),
-  batchMove: (serverId: string, paths: string[], dstDir: string) =>
-    api.post(`/files/${serverId}/batch-move`, { paths, dst_dir: dstDir }),
-  batchCopy: (serverId: string, paths: string[], dstDir: string) =>
-    api.post(`/files/${serverId}/batch-copy`, { paths, dst_dir: dstDir }),
-  batchDownload: (serverId: string, paths: string[]) =>
-    api.post(`/files/${serverId}/batch-download`, { paths }, { responseType: 'blob' }),
+  downloadUrl: (serverId: string, path: string) => `${API_BASE}/api/files/${serverId}/download?path=${encodeURIComponent(path)}&token=${Cookies.get('token')}`,
+  rename: (serverId: string, oldPath: string, newName: string) => api.post(`/files/${serverId}/rename`, { old_path: oldPath, new_name: newName }),
+  compress: (serverId: string, paths: string[], destName: string) => api.post(`/files/${serverId}/compress`, { paths, dest_name: destName }),
+  extract: (serverId: string, path: string) => api.post(`/files/${serverId}/extract`, { path }),
+  batchDelete: (serverId: string, paths: string[]) => api.post(`/files/${serverId}/batch-delete`, { paths }),
+  batchMove: (serverId: string, paths: string[], dstDir: string) => api.post(`/files/${serverId}/batch-move`, { paths, dst_dir: dstDir }),
+  batchCopy: (serverId: string, paths: string[], dstDir: string) => api.post(`/files/${serverId}/batch-copy`, { paths, dst_dir: dstDir }),
+  batchDownload: (serverId: string, paths: string[]) => api.post(`/files/${serverId}/batch-download`, { paths }, { responseType: 'blob' }),
 }
 
 export const backupApi = {
+  listProfiles: (serverId: string) => api.get(`/backup/${serverId}/profiles`),
+  createProfile: (serverId: string, data: any) => api.post(`/backup/${serverId}/profiles`, data),
+  updateProfile: (serverId: string, profileId: string, data: any) => api.patch(`/backup/${serverId}/profiles/${profileId}`, data),
+  deleteProfile: (serverId: string, profileId: string) => api.delete(`/backup/${serverId}/profiles/${profileId}`),
+  runProfile: (serverId: string, profileId: string) => api.post(`/backup/${serverId}/profiles/${profileId}/run`),
   list: (serverId: string) => api.get(`/backup/${serverId}/list`),
-  create: (serverId: string, name = '') =>
-    api.post(`/backup/${serverId}/create`, { name }),
-  restore: (serverId: string, path: string) =>
-    api.post(`/backup/${serverId}/restore`, { path }),
-  delete: (serverId: string, path: string) =>
-    api.delete(`/backup/${serverId}/delete`, { data: { path } }),
+  preview: (serverId: string, path: string) => api.post(`/backup/${serverId}/preview`, { path }),
+  restore: (serverId: string, path: string, options: any = {}) => api.post(`/backup/${serverId}/restore`, { path, options }),
+  delete: (serverId: string, path: string) => api.delete(`/backup/${serverId}/delete`, { data: { path } }),
+  upload: (serverId: string, file: File) => {
+    const form = new FormData()
+    form.append('file', file)
+    return api.post(`/backup/${serverId}/upload`, form)
+  }
 }
 
 export const playerApi = {
   online: (serverId: string) => api.get(`/players/${serverId}/online`),
   whitelist: (serverId: string) => api.get(`/players/${serverId}/whitelist`),
-  whitelistAdd: (serverId: string, player: string) =>
-    api.post(`/players/${serverId}/whitelist/add`, { player }),
-  whitelistRemove: (serverId: string, player: string) =>
-    api.post(`/players/${serverId}/whitelist/remove`, { player }),
+  whitelistAdd: (serverId: string, player: string) => api.post(`/players/${serverId}/whitelist/add`, { player }),
+  whitelistRemove: (serverId: string, player: string) => api.post(`/players/${serverId}/whitelist/remove`, { player }),
   banned: (serverId: string) => api.get(`/players/${serverId}/banned`),
-  ban: (serverId: string, player: string, reason = '') =>
-    api.post(`/players/${serverId}/ban`, { player, reason }),
-  unban: (serverId: string, player: string) =>
-    api.post(`/players/${serverId}/unban`, { player }),
-  op: (serverId: string, player: string) =>
-    api.post(`/players/${serverId}/op`, { player }),
-  deop: (serverId: string, player: string) =>
-    api.post(`/players/${serverId}/deop`, { player }),
-  kick: (serverId: string, player: string, reason = '') =>
-    api.post(`/players/${serverId}/kick`, { player, reason }),
+  ban: (serverId: string, player: string, reason = '') => api.post(`/players/${serverId}/ban`, { player, reason }),
+  unban: (serverId: string, player: string) => api.post(`/players/${serverId}/unban`, { player }),
+  op: (serverId: string, player: string) => api.post(`/players/${serverId}/op`, { player }),
+  deop: (serverId: string, player: string) => api.post(`/players/${serverId}/deop`, { player }),
+  kick: (serverId: string, player: string, reason = '') => api.post(`/players/${serverId}/kick`, { player, reason }),
 }
 
 export const metricsApi = {
-  get: (serverId: string, hours = 24) =>
-    api.get(`/metrics/${serverId}`, { params: { hours } }),
+  get: (serverId: string, hours = 24) => api.get(`/metrics/${serverId}`, { params: { hours } }),
 }
 
 export const userApi = {
@@ -159,8 +131,7 @@ export const userApi = {
   create: (data: any) => api.post('/users/', data),
   update: (id: string, data: any) => api.patch(`/users/${id}`, data),
   delete: (id: string) => api.delete(`/users/${id}`),
-  updateMyLanguage: (language_preference: string) =>
-    api.patch('/users/me/language', { language_preference }),
+  updateMyLanguage: (language_preference: string) => api.patch('/users/me/language', { language_preference }),
 }
 
 export const auditApi = {
@@ -168,10 +139,11 @@ export const auditApi = {
 }
 
 export const schedulerApi = {
-  list: () => api.get('/scheduler/'),
-  create: (data: any) => api.post('/scheduler/', data),
-  toggle: (id: string) => api.patch(`/scheduler/${id}/toggle`),
-  delete: (id: string) => api.delete(`/scheduler/${id}`),
+  listProfiles: (serverId?: string) => api.get('/scheduler/profiles', { params: serverId ? { server_id: serverId } : {} }),
+  createProfile: (data: any, serverId?: string) => api.post('/scheduler/profiles', data, { params: serverId ? { server_id: serverId } : {} }),
+  updateProfile: (profileId: string, data: any) => api.patch(`/scheduler/profiles/${profileId}`, data),
+  deleteProfile: (profileId: string) => api.delete(`/scheduler/profiles/${profileId}`),
+  toggleProfile: (profileId: string) => api.patch(`/scheduler/profiles/${profileId}/toggle`),
 }
 
 export const transferApi = {
@@ -181,18 +153,15 @@ export const transferApi = {
 export const javaApi = {
   installed: () => api.get('/java/installed'),
   download: (version: number) => api.post('/java/download', { version }),
-  required: (mc_version: string) =>
-    api.get('/java/required', { params: { mc_version } }),
+  required: (mc_version: string) => api.get('/java/required', { params: { mc_version } }),
 }
 
 export const discordApi = {
   startBot: (serverId: string) => api.post(`/discord/${serverId}/start`),
   stopBot: (serverId: string) => api.post(`/discord/${serverId}/stop`),
-  notify: (serverId: string, message: string) =>
-    api.post(`/discord/${serverId}/notify`, { message }),
+  notify: (serverId: string, message: string) => api.post(`/discord/${serverId}/notify`, { message }),
   status: (serverId: string) => api.get(`/discord/${serverId}/status`),
-  webhookTest: (serverId: string, webhookUrl: string) =>
-    api.post(`/discord/${serverId}/webhook-test`, { webhook_url: webhookUrl }),
+  webhookTest: (serverId: string, webhookUrl: string) => api.post(`/discord/${serverId}/webhook-test`, { webhook_url: webhookUrl }),
 }
 
 export const settingsApi = {
@@ -202,20 +171,16 @@ export const settingsApi = {
 }
 
 export const modsApi = {
-  modrinthSearch: (query: string, params: any = {}) =>
-    api.get('/mods/modrinth/search', { params: { query, ...params } }),
-  modrinthVersions: (projectId: string, gameVersion = '') =>
-    api.get(`/mods/modrinth/${projectId}/versions`, {
-      params: gameVersion ? { game_version: gameVersion } : {}
-    }),
-  modrinthInstall: (serverId: string, fileUrl: string, filename: string) =>
-    api.post(`/mods/modrinth/${serverId}/install`, { file_url: fileUrl, filename }),
-  curseforgeSearch: (query: string, params: any = {}) =>
-    api.get('/mods/curseforge/search', { params: { query, ...params } }),
-  curseforgeFiles: (modId: number, gameVersion = '') =>
-    api.get(`/mods/curseforge/${modId}/files`, {
-      params: gameVersion ? { game_version: gameVersion } : {}
-    }),
+  modrinthSearch: (query: string, params: any = {}) => api.get('/mods/modrinth/search', { params: { query, ...params } }),
+  modrinthVersions: (projectId: string, gameVersion = '') => api.get(`/mods/modrinth/${projectId}/versions`, { params: gameVersion ? { game_version: gameVersion } : {} }),
+  modrinthInstall: (serverId: string, fileUrl: string, filename: string) => api.post(`/mods/modrinth/${serverId}/install`, { file_url: fileUrl, filename }),
+  curseforgeSearch: (query: string, params: any = {}) => api.get('/mods/curseforge/search', { params: { query, ...params } }),
+  curseforgeFiles: (modId: number, gameVersion = '') => api.get(`/mods/curseforge/${modId}/files`, { params: gameVersion ? { game_version: gameVersion } : {} }),
+}
+
+export const notificationApi = {
+  list: (params: any) => api.get('/notifications/', { params }),
+  export: (params: any) => api.get('/notifications/export', { params, responseType: 'blob' }),
 }
 
 export default api

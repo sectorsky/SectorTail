@@ -1,107 +1,88 @@
-"""Scheduler router - FIXED: reload tasks into APScheduler after create/toggle/delete"""
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
-from typing import List
+from typing import List, Optional
 import json
 from database import get_db
-from models import ScheduledTask
-from schemas import TaskCreate, TaskOut
-from core.security import require_admin
+from models import SchedulerProfile
+from schemas import SchedulerProfileCreate, SchedulerProfileOut
+from core.security import require_admin, get_current_user
 
 router = APIRouter()
 
-
-@router.get("/", response_model=List[TaskOut])
-async def list_tasks(
+@router.get("/profiles", response_model=List[SchedulerProfileOut])
+async def list_profiles(
+    server_id: Optional[str] = None,
     db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_admin),
+    current_user=Depends(get_current_user),
 ):
-    result = await db.execute(select(ScheduledTask).order_by(ScheduledTask.created_at.desc()))
+    stmt = select(SchedulerProfile)
+    if server_id:
+        stmt = stmt.where(SchedulerProfile.server_id == server_id)
+    else:
+        stmt = stmt.where(SchedulerProfile.server_id == None)
+    result = await db.execute(stmt.order_by(SchedulerProfile.created_at.desc()))
     return result.scalars().all()
 
+@router.post("/profiles", response_model=SchedulerProfileOut)
+async def create_profile(
+    payload: SchedulerProfileCreate,
+    request: Request,
+    server_id: Optional[str] = None,
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(get_current_user),
+):
+    profile = SchedulerProfile(**payload.model_dump(), server_id=server_id)
+    db.add(profile)
+    await db.commit()
+    await db.refresh(profile)
+    await request.app.state.scheduler.reload_from_db()
+    return profile
 
-@router.post("/", response_model=TaskOut)
-async def create_task(
-    payload: TaskCreate,
+@router.patch("/profiles/{profile_id}", response_model=SchedulerProfileOut)
+async def update_profile(
+    profile_id: str,
+    payload: SchedulerProfileCreate,
     request: Request,
     db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_admin),
+    current_user=Depends(get_current_user),
 ):
-    task = ScheduledTask(**payload.model_dump())
-    db.add(task)
+    result = await db.execute(select(SchedulerProfile).where(SchedulerProfile.id == profile_id))
+    profile = result.scalar_one_or_none()
+    if not profile: raise HTTPException(404)
+    for k, v in payload.model_dump().items():
+        setattr(profile, k, v)
     await db.commit()
-    await db.refresh(task)
+    await db.refresh(profile)
+    await request.app.state.scheduler.reload_from_db()
+    return profile
 
-    # スケジューラに即時登録
-    if task.is_enabled:
-        try:
-            sched = request.app.state.scheduler
-            payload_dict = json.loads(task.payload) if task.payload else {}
-            sched.add_task(
-                task_id=task.id,
-                cron_expr=task.cron_expression,
-                task_type=task.task_type,
-                server_id=task.server_id,
-                payload=payload_dict,
-            )
-        except Exception as e:
-            pass  # スケジューラ登録失敗はDBには影響しない
-
-    return task
-
-
-@router.patch("/{task_id}/toggle")
-async def toggle_task(
-    task_id: str,
+@router.delete("/profiles/{profile_id}")
+async def delete_profile(
+    profile_id: str,
     request: Request,
     db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_admin),
+    current_user=Depends(get_current_user),
 ):
-    result = await db.execute(select(ScheduledTask).where(ScheduledTask.id == task_id))
-    task = result.scalar_one_or_none()
-    if not task:
-        raise HTTPException(404)
-    task.is_enabled = not task.is_enabled
+    result = await db.execute(select(SchedulerProfile).where(SchedulerProfile.id == profile_id))
+    profile = result.scalar_one_or_none()
+    if not profile: raise HTTPException(404)
+    await db.delete(profile)
     await db.commit()
+    await request.app.state.scheduler.reload_from_db()
+    return {"message": "Deleted"}
 
-    sched = request.app.state.scheduler
-    if task.is_enabled:
-        try:
-            payload_dict = json.loads(task.payload) if task.payload else {}
-            sched.add_task(
-                task_id=task.id,
-                cron_expr=task.cron_expression,
-                task_type=task.task_type,
-                server_id=task.server_id,
-                payload=payload_dict,
-            )
-        except Exception:
-            pass
-    else:
-        sched.remove_task(task.id)
-
-    return {"is_enabled": task.is_enabled}
-
-
-@router.delete("/{task_id}")
-async def delete_task(
-    task_id: str,
+@router.patch("/profiles/{profile_id}/toggle")
+async def toggle_profile(
+    profile_id: str,
     request: Request,
     db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_admin),
+    current_user=Depends(get_current_user),
 ):
-    result = await db.execute(select(ScheduledTask).where(ScheduledTask.id == task_id))
-    task = result.scalar_one_or_none()
-    if not task:
-        raise HTTPException(404)
-    await db.delete(task)
+    result = await db.execute(select(SchedulerProfile).where(SchedulerProfile.id == profile_id))
+    profile = result.scalar_one_or_none()
+    if not profile: raise HTTPException(404)
+    profile.is_enabled = not profile.is_enabled
     await db.commit()
-
-    # スケジューラからも削除
-    try:
-        request.app.state.scheduler.remove_task(task_id)
-    except Exception:
-        pass
-
-    return {"message": "削除しました"}
+    await request.app.state.scheduler.reload_from_db()
+    return {"is_enabled": profile.is_enabled}

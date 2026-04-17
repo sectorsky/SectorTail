@@ -15,7 +15,8 @@
     "admin_section": "Admin",
     "light_mode": "Light Mode",
     "dark_mode": "Dark Mode",
-    "logout": "Logout"
+    "logout": "Logout",
+    "notifications": "Notifications"
   },
   "common": {
     "save": "Save",
@@ -42,7 +43,9 @@
     "yes": "Yes",
     "no": "No",
     "unknown": "Unknown",
-    "back_to_server": "Back to Server Detail"
+    "back_to_server": "Back to Server Detail",
+    "retry": "Retry",
+    "none": "None"
   },
   "server": {
     "status": {
@@ -80,7 +83,7 @@
     "disk": "Disk",
     "server_list": "Server List",
     "no_servers": "No servers found",
-    "no_servers_hint": "Add a server from \"Servers\"",
+    "no_servers_hint": "Add a server from "Servers"",
     "players_online": "players online",
     "uptime": "Uptime"
   },
@@ -89,7 +92,7 @@
     "add_server": "Add Server",
     "import_server": "Import",
     "no_servers": "No servers yet",
-    "no_servers_hint": "Click \"Add Server\" to get started",
+    "no_servers_hint": "Click "Add Server" to get started",
     "add_first": "+ Add First Server",
     "import_existing": "📦 Import Existing",
     "ghost_servers": "ghost servers",
@@ -338,7 +341,39 @@
     "create_error": "Backup failed",
     "restore_success": "Restore complete",
     "restore_error": "Restore failed",
-    "delete_success": "Deleted"
+    "delete_success": "Deleted",
+    "profiles": "Profiles",
+    "create_profile": "Create Profile",
+    "edit_profile": "Edit Profile",
+    "no_profiles": "No profiles found",
+    "run_now": "Run Now",
+    "history": "Backup History",
+    "tab_basic": "Basic",
+    "tab_target": "Target",
+    "tab_advanced": "Advanced",
+    "profile_name": "Profile Name",
+    "max_count": "Max Count",
+    "max_gb": "Max Size(GB)",
+    "max_days": "Max Days",
+    "format": "Format",
+    "compression": "Compression",
+    "preset_all": "All",
+    "preset_world": "World Only",
+    "include_paths": "Include Paths",
+    "exclude_paths": "Exclude Paths",
+    "encryption_pass": "Encryption Password",
+    "pre_tasks": "Pre Tasks",
+    "post_tasks": "Post Tasks",
+    "task_stop": "Stop Server",
+    "task_start": "Start Server",
+    "restore_title": "Advanced Restore",
+    "preview_files": "File Preview",
+    "preview_hint": "Only checked files/folders will be restored (Partial Restore). If nothing is selected, a full restore will be performed.",
+    "restore_options": "Restore Options",
+    "opt_overwrite": "Overwrite existing files (if unchecked, files will be deleted before restore)",
+    "opt_auto_stop": "Automatically stop the server if it is running",
+    "opt_force": "Force continue even if the server is unresponsive",
+    "execute_restore": "Execute Restore"
   },
   "users": {
     "title": "User Management",
@@ -426,7 +461,15 @@
     "disabled_badge": "Disabled",
     "last_run_label": "Last run: {date}",
     "target_label": "Target: {server}",
-    "create_error": "Failed to create task"
+    "create_error": "Failed to create task",
+    "create_profile": "Create Profile",
+    "edit_profile": "Edit Profile",
+    "no_profiles": "No profiles found",
+    "tab_basic": "Basic",
+    "tab_trigger": "Trigger",
+    "tab_tasks": "Tasks",
+    "profile_name": "Profile Name",
+    "trigger_type": "Trigger Type"
   },
   "players": {
     "title": "Player Management",
@@ -522,7 +565,8 @@
     "execute": "Execute",
     "success": "Transfer completed",
     "page_title": "Inter-Server File Transfer",
-    "description": "サーバー間でファイルやフォルダをコピー・移動できます。\nワールドデータ・プラグイン設定の共有に活用できます。",
+    "description": "サーバー間でファイルやフォルダをコピー・移動できます。
+ワールドデータ・プラグイン設定の共有に活用できます。",
     "load_error": "Failed to fetch server list",
     "src_label": "📦 Source",
     "dst_label": "📥 Destination",
@@ -591,6 +635,15 @@
     "bedrock_extracting": "Bedrock binary extracting...",
     "phase_downloading": "Downloading",
     "phase_installing": "Installing"
+  },
+  "notifications": {
+    "title": "Notification Center",
+    "empty": "No notifications",
+    "view_all": "View all notifications",
+    "filter_all_types": "All Types",
+    "filter_all_status": "All Status",
+    "filter_all_servers": "All Servers",
+    "load_more": "Load More"
   },
   "server_detail": {
     "title": "Server Detail",
@@ -684,12 +737,12 @@
     "danger_delete_btn": "Delete this server",
     "danger_warning": "⚠️ This action cannot be undone.",
     "danger_delete_files": "Also delete server files (irreversible)",
-    "danger_confirm_label": "Type the server name \"{name}\" to confirm:",
+    "danger_confirm_label": "Type the server name "{name}" to confirm:",
     "danger_execute": "Execute Delete",
     "danger_cancel": "Cancel",
     "danger_delete_success": "Server deleted",
     "danger_delete_error": "Failed to delete",
-    "danger_confirm_error": "Please type the server name \"{name}\" to confirm"
+    "danger_confirm_error": "Please type the server name "{name}" to confirm"
   },
   "editor": {
     "title": "Editor",
@@ -732,7 +785,7 @@
     "loading": "Loading...",
     "close_editor": "Close Editor",
     "unsaved_confirm_title": "Unsaved Changes",
-    "unsaved_confirm_desc": "\"{name}\" has unsaved changes. Do you want to save before closing?",
+    "unsaved_confirm_desc": ""{name}" has unsaved changes. Do you want to save before closing?",
     "save_and_close": "Save & Close",
     "close_without_saving": "Close without Saving",
     "unsaved_all_confirm_desc": "There are unsaved files. Are you sure you want to exit the editor?",

@@ -1,9 +1,3 @@
-"""
-Sector-Tail Backend -- Main Entry Point
-"""
-# Suppress deprecation warnings from asyncssh/cryptography version mismatch.
-# Root fix: asyncssh==2.18.0 + cryptography==42.0.8 in requirements.txt.
-# This filter is a safety net for older installed environments.
 import warnings
 warnings.filterwarnings("ignore", message=".*ARC4 has been moved.*",    category=DeprecationWarning)
 warnings.filterwarnings("ignore", message=".*TripleDES has been moved.*", category=DeprecationWarning)
@@ -24,7 +18,7 @@ from database import init_db, create_default_admin
 from routers import (
     auth, servers, console, files, backup,
     players, java, discord_bot, scheduler,
-    metrics, users, audit, transfer
+    metrics, users, audit, transfer, notifications
 )
 from routers.settings import router as settings_router
 from routers.mods     import router as mods_router
@@ -39,14 +33,12 @@ logger = logging.getLogger(__name__)
 
 limiter = Limiter(key_func=get_remote_address)
 
-
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("Sector-Tail Backend starting up...")
     await init_db()
     await create_default_admin()
 
-    # 幽霊プロセスのステータスをクリーンアップ
     from database import AsyncSessionLocal
     from models import MinecraftServer
     from sqlalchemy import update
@@ -104,7 +96,6 @@ async def lifespan(app: FastAPI):
     if hasattr(app.state, "sftp"):
         await app.state.sftp.stop()
 
-
 app = FastAPI(
     title="Sector-Tail API",
     description="Minecraft Server Management Platform",
@@ -138,22 +129,20 @@ app.include_router(scheduler.router,   prefix="/api/scheduler", tags=["scheduler
 app.include_router(metrics.router,     prefix="/api/metrics",   tags=["metrics"])
 app.include_router(audit.router,       prefix="/api/audit",     tags=["audit"])
 app.include_router(transfer.router,    prefix="/api/transfer",  tags=["transfer"])
+app.include_router(notifications.router, prefix="/api/notifications", tags=["notifications"])
 app.include_router(settings_router,    prefix="/api/settings",  tags=["settings"])
 app.include_router(mods_router,        prefix="/api/mods",      tags=["mods"])
 app.include_router(tasks_router,       prefix="/api/tasks",     tags=["tasks"])
 app.include_router(i18n_router,        prefix="/api/i18n",      tags=["i18n"])
 
-
 @app.get("/api/health")
 async def health_check():
     return {"status": "ok", "app": "Sector-Tail", "version": "1.2.0"}
-
 
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
     logger.error(f"Unhandled exception: {exc}", exc_info=True)
     return JSONResponse(status_code=500, content={"detail": "Internal server error"})
-
 
 if __name__ == "__main__":
     import uvicorn

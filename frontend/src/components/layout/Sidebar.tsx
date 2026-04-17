@@ -1,15 +1,4 @@
 'use client'
-/**
- * Sidebar.tsx
- *
- * [UX改善] タスクバッジの実装:
- *   - バックグラウンドタスクの実行中件数をサイドバーの「タスク」アイコン横に表示
- *   - TaskOverlay の自動展開廃止と連動し、バッジで非侵襲的に通知する
- *   - デザイン: ぷっくりパステル (from-pastel-blue to-pastel-pink) バッジ
- *   - 件数が 0 になったらバッジを非表示
- *
- * [Feature②] ページ遷移オーバーレイ（既存実装を維持）
- */
 import { useEffect, useState, useRef, useCallback } from 'react'
 import { usePathname } from 'next/navigation'
 import Link from 'next/link'
@@ -18,7 +7,7 @@ import {
   LayoutDashboard, Server, BarChart3, Settings,
   Users, FileText, Calendar, Menu, X, LogOut,
   ArrowLeftRight, Package, Moon, Sun,
-  FolderOpen, Activity,
+  FolderOpen, Bell,
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
@@ -29,31 +18,30 @@ interface NavItem {
   labelKey: string
   icon: React.ComponentType<{ size?: number; className?: string }>
   adminOnly?: boolean
-  /** true の場合、タスクバッジを表示する対象 */
   showTaskBadge?: boolean
 }
 
-const NAV_ITEMS: NavItem[] = [
+const NAV_ITEMS: NavItem[] =[
   { href: '/dashboard',  labelKey: 'nav.dashboard',  icon: LayoutDashboard },
-  { href: '/servers',    labelKey: 'nav.servers',     icon: Server },
+  { href: '/servers',    labelKey: 'nav.servers',     icon: Server, showTaskBadge: true },
   { href: '/analytics',  labelKey: 'nav.analytics',   icon: BarChart3 },
   { href: '/mods',       labelKey: 'nav.mods',        icon: Package },
   { href: '/files',      labelKey: 'nav.files',       icon: FolderOpen },
   { href: '/transfer',   labelKey: 'nav.transfer',    icon: ArrowLeftRight },
+  { href: '/notifications', labelKey: 'nav.notifications', icon: Bell },
 ]
 
-const ADMIN_NAV: NavItem[] = [
+const ADMIN_NAV: NavItem[] =[
   { href: '/admin/users',     labelKey: 'nav.users',     icon: Users,    adminOnly: true },
   { href: '/admin/audit',     labelKey: 'nav.audit',     icon: FileText, adminOnly: true },
   { href: '/admin/scheduler', labelKey: 'nav.scheduler', icon: Calendar, adminOnly: true },
   { href: '/admin/settings',  labelKey: 'nav.settings',  icon: Settings, adminOnly: true },
 ]
 
-// ── ページ遷移オーバーレイ ────────────────────────────────────────
 function NavigationOverlay() {
   const { t } = useI18n()
   const pathname = usePathname()
-  const [navigating, setNavigating] = useState(false)
+  const[navigating, setNavigating] = useState(false)
   const prevPathRef = useRef(pathname)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -73,7 +61,7 @@ function NavigationOverlay() {
     }
     window.addEventListener('navigation-start', handleNavStart)
     return () => window.removeEventListener('navigation-start', handleNavStart)
-  }, [])
+  },[])
 
   return (
     <AnimatePresence>
@@ -105,12 +93,6 @@ function NavigationOverlay() {
   )
 }
 
-// ── タスクバッジ ──────────────────────────────────────────────────
-/**
- * ぷっくりパステルバッジ。
- * running task count > 0 のときのみ表示。
- * アニメーション付きで件数変化を視覚的に通知。
- */
 function TaskBadge({ count }: { count: number }) {
   if (count === 0) return null
   return (
@@ -168,7 +150,6 @@ function NavLink({
     >
       <item.icon size={18} className={active ? 'text-blue-700' : ''} />
       <span className="flex-1 min-w-0 truncate">{label}</span>
-      {/* タスクバッジ — このナビ項目にバッジを紐付ける場合のみ表示 */}
       <AnimatePresence>
         {item.showTaskBadge && taskCount > 0 && (
           <TaskBadge count={taskCount} />
@@ -182,43 +163,28 @@ export default function Sidebar() {
   const pathname = usePathname()
   const { user, logout } = useAuth()
   const { t } = useI18n()
-  const [open, setOpen] = useState(false)
+  const[open, setOpen] = useState(false)
   const sidebarRef = useRef<HTMLDivElement>(null)
   const [dark,    setDark]    = useState(false)
-  // [Fix①] ハイドレーション不整合防止用マウントフラグ
-  const [mounted, setMounted] = useState(false)
-
-  // [UX改善] バックグラウンドタスクの実行中件数をポーリング
+  const[mounted, setMounted] = useState(false)
   const [runningTaskCount, setRunningTaskCount] = useState(0)
 
   const pollTasks = useCallback(async () => {
     try {
-      const res = await api.get('/tasks/')
-      const tasks = res.data.tasks ?? []
+      const res = await api.get('/notifications/')
+      const tasks = res.data ??[]
       const running = tasks.filter((t: any) => t.status === 'running').length
       setRunningTaskCount(running)
-    } catch {
-      // ネットワークエラーは無視
-    }
-  }, [])
+    } catch {}
+  },[])
 
   useEffect(() => {
     pollTasks()
     const timer = setInterval(pollTasks, 3000)
-    // サーバー作成直後の即時バッジ更新
-    const handleTaskStarted = () => {
-      pollTasks()
-      setTimeout(pollTasks, 800)
-    }
-    window.addEventListener('task-started', handleTaskStarted)
-    return () => {
-      clearInterval(timer)
-      window.removeEventListener('task-started', handleTaskStarted)
-    }
+    return () => clearInterval(timer)
   }, [pollTasks])
 
   useEffect(() => {
-    // [Fix①] マウント後にローカルストレージを読んでテーマを同期
     setMounted(true)
     const saved = localStorage.getItem('theme')
     if (saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
@@ -228,14 +194,13 @@ export default function Sidebar() {
       document.documentElement.classList.remove('dark')
       setDark(false)
     }
-    // Header 側でテーマが変更された場合に Sidebar の dark state を同期する
     const handleThemeChange = (e: Event) => {
       const detail = (e as CustomEvent<{ dark: boolean }>).detail
       setDark(detail.dark)
     }
     window.addEventListener('theme-change', handleThemeChange)
     return () => window.removeEventListener('theme-change', handleThemeChange)
-  }, [])
+  },[])
 
   const toggleDark = () => {
     const next = !dark
@@ -257,16 +222,8 @@ export default function Sidebar() {
     return () => document.removeEventListener('mousedown', handler)
   }, [open])
 
-  // タスクバッジを表示するアイテムを定義（サーバー管理ページ）
-  // タスクはサーバーのビルド・ダウンロードなのでサーバー管理に紐付ける
-  const navItemsWithBadge = NAV_ITEMS.map(item => ({
-    ...item,
-    showTaskBadge: item.href === '/servers',
-  }))
-
   const SidebarContent = ({ onClose }: { onClose?: () => void }) => (
     <div className="flex flex-col h-full">
-      {/* ブランドヘッダー */}
       <div className="px-4 py-5 border-b border-pastel-blue/20 dark:border-dream-border">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-pastel-blue to-pastel-pink flex items-center justify-center shadow-btn">
@@ -284,9 +241,8 @@ export default function Sidebar() {
         </div>
       </div>
 
-      {/* ナビゲーション */}
       <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
-        {navItemsWithBadge.map(item => (
+        {NAV_ITEMS.map(item => (
           <NavLink
             key={item.href}
             item={item}
@@ -316,9 +272,7 @@ export default function Sidebar() {
         )}
       </nav>
 
-      {/* フッター */}
       <div className="px-3 py-4 border-t border-pastel-blue/20 dark:border-dream-border space-y-2">
-        {/* [Fix①] mounted 前はプレースホルダーを表示してアイコンちらつきを防ぐ */}
         {!mounted ? (
           <div className="w-full h-[42px] rounded-2xl" aria-hidden />
         ) : (
@@ -354,15 +308,10 @@ export default function Sidebar() {
 
   return (
     <>
-      {/* ページ遷移オーバーレイ */}
       <NavigationOverlay />
-
-      {/* デスクトップ固定サイドバー */}
       <aside className="hidden lg:flex w-64 flex-shrink-0 bg-white/80 dark:bg-dream-surface/80 backdrop-blur-md border-r border-pastel-blue/20 dark:border-dream-border h-screen sticky top-0 flex-col">
         <SidebarContent />
       </aside>
-
-      {/* モバイル: ハンバーガーボタン */}
       <div className="lg:hidden fixed top-3 left-3 z-50">
         <button
           onClick={() => setOpen(true)}
@@ -370,7 +319,6 @@ export default function Sidebar() {
           aria-label={t('nav.dashboard')}
         >
           <Menu size={22} className="text-gray-700 dark:text-white" />
-          {/* モバイルハンバーガーにもバッジ */}
           <AnimatePresence>
             {runningTaskCount > 0 && (
               <motion.span
@@ -385,8 +333,6 @@ export default function Sidebar() {
           </AnimatePresence>
         </button>
       </div>
-
-      {/* モバイル: ドロワーサイドバー */}
       <AnimatePresence>
         {open && (
           <>

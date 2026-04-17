@@ -7,7 +7,7 @@ import AppLayout from '@/components/layout/AppLayout'
 import LoadingSpinner from '@/components/LoadingSpinner'
 import { serverApi, backupApi, metricsApi } from '@/lib/api'
 import { MinecraftServer } from '@/types'
-import { Terminal, FolderOpen, Archive, Settings, Users, Play, Square, RotateCcw, CheckSquare, Download, RefreshCw } from 'lucide-react'
+import { Terminal, FolderOpen, Archive, Settings, Users, Play, Square, RotateCcw, CheckSquare, Download, RefreshCw, Calendar } from 'lucide-react'
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts'
 import { cn, SERVER_TYPE_LABELS, SERVER_TYPE_COLORS, formatBytes, formatDate, extractErrorMessage } from '@/lib/utils'
 import toast from 'react-hot-toast'
@@ -46,12 +46,12 @@ export default function ServerDetailPage() {
 
   const [server,         setServer]         = useState<MinecraftServer | null>(null)
   const [metrics,        setMetrics]        = useState<any[]>([])
-  const [backups,        setBackups]        = useState<any[]>([])
-  const [loadingServer,  setLoadingServer]  = useState(true)
+  const[backups,        setBackups]        = useState<any[]>([])
+  const[loadingServer,  setLoadingServer]  = useState(true)
   const [loadingBackups, setLoadingBackups] = useState(true)
   const [eulaChecked,    setEulaChecked]    = useState(false)
   const [eulaAccepting,  setEulaAccepting]  = useState(false)
-  const [creatingBackup, setCreatingBackup] = useState(false)
+  const[creatingBackup, setCreatingBackup] = useState(false)
   const [downloading,    setDownloading]    = useState(false)
   const [runningTasks,   setRunningTasks]   = useState<any[]>([])
 
@@ -76,7 +76,7 @@ export default function ServerDetailPage() {
     const pollTasks = async () => {
       try {
         const res = await api.get('/tasks/')
-        const tasks: any[] = res.data.tasks ?? []
+        const tasks: any[] = res.data.tasks ??[]
         const serverTasks = tasks.filter(
           (t: any) =>
             t.server_id === serverId &&
@@ -135,7 +135,6 @@ export default function ServerDetailPage() {
       setTimeout(() => loadServer(false), 1500)
     } catch (e: any) {
       toast.error(extractErrorMessage(e, t('server_detail.action_error')))
-      // [Fix④] プロセス不在エラー等で失敗した場合、フロントエンド側でも状態を自己修復する
       setServer(prev => prev ? { ...prev, status: 'stopped' } : null)
     }
   }
@@ -186,10 +185,10 @@ export default function ServerDetailPage() {
 
   const isRunning    = server.status === 'running'
   const isStopped    = server.status === 'stopped' || server.status === 'crashed'
-  const isProcessing = ['starting', 'stopping'].includes(server.status)
+  const isProcessing =['starting', 'stopping'].includes(server.status)
   const isBedrock    = server.server_type === 'bedrock'
 
-  const infoItems = [
+  const infoItems =[
     { label: t('server_detail.port'),       value: `:${server.port}` },
     { label: t('server_detail.max_memory'), value: server.max_memory },
     isBedrock
@@ -198,10 +197,11 @@ export default function ServerDetailPage() {
     { label: 'EULA', value: server.eula_accepted ? t('server_detail.eula_status_yes') : t('server_detail.eula_status_no') },
   ]
 
-  const QUICK_LINKS = [
+  const QUICK_LINKS =[
     { href: `/servers/${serverId}/console`,  icon: Terminal,   label: t('server_detail.link_console'),  color: 'from-blue-400 to-cyan-400' },
     { href: `/servers/${serverId}/files`,    icon: FolderOpen, label: t('server_detail.link_files'),    color: 'from-yellow-400 to-orange-400' },
     { href: `/servers/${serverId}/backup`,   icon: Archive,    label: t('server_detail.link_backup'),   color: 'from-purple-400 to-pink-400' },
+    { href: `/servers/${serverId}/scheduler`,icon: Calendar,   label: t('nav.scheduler'),               color: 'from-yellow-400 to-amber-400' },
     { href: `/servers/${serverId}/players`,  icon: Users,      label: t('server_detail.link_players'),  color: 'from-green-400 to-teal-400' },
     { href: `/servers/${serverId}/settings`, icon: Settings,   label: t('server_detail.link_settings'), color: 'from-gray-400 to-slate-400' },
   ]
@@ -323,7 +323,7 @@ export default function ServerDetailPage() {
           </div>
         )}
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
           {QUICK_LINKS.map(({ href, icon: Icon, label, color }) => (
             <Link key={href} href={href}>
               <motion.div whileHover={{ y: -3, scale: 1.03 }} whileTap={{ scale: 0.97 }}
