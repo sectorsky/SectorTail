@@ -565,8 +565,7 @@
     "execute": "実行",
     "success": "転送が完了しました",
     "page_title": "サーバー間ファイル転送",
-    "description": "サーバー間でファイルやフォルダをコピー・移動できます。
-ワールドデータ・プラグイン設定の共有に活用できます。",
+    "description": "サーバー間でファイルやフォルダをコピー・移動できます。\nワールドデータ・プラグイン設定の共有に活用できます。",
     "load_error": "サーバー一覧の取得に失敗しました",
     "src_label": "📦 転送元",
     "dst_label": "📥 転送先",
@@ -582,7 +581,7 @@
     "no_servers_error": "転送元と転送先のサーバーを選択してください",
     "no_src_path_error": "転送元パスを入力してください",
     "no_dst_path_error": "転送先パスを入力してください",
-    "same_error": "Source and destination are the same",
+    "same_error": "転送元と転送先が同じです",
     "copy_success": "コピーが完了しました",
     "move_success": "移動が完了しました",
     "transfer_error": "転送に失敗しました",

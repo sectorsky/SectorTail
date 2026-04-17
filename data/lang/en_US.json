@@ -83,7 +83,7 @@
     "disk": "Disk",
     "server_list": "Server List",
     "no_servers": "No servers found",
-    "no_servers_hint": "Add a server from "Servers"",
+    "no_servers_hint": "Add a server from \"Servers\"",
     "players_online": "players online",
     "uptime": "Uptime"
   },
@@ -92,7 +92,7 @@
     "add_server": "Add Server",
     "import_server": "Import",
     "no_servers": "No servers yet",
-    "no_servers_hint": "Click "Add Server" to get started",
+    "no_servers_hint": "Click \"Add Server\" to get started",
     "add_first": "+ Add First Server",
     "import_existing": "📦 Import Existing",
     "ghost_servers": "ghost servers",
@@ -565,8 +565,7 @@
     "execute": "Execute",
     "success": "Transfer completed",
     "page_title": "Inter-Server File Transfer",
-    "description": "サーバー間でファイルやフォルダをコピー・移動できます。
-ワールドデータ・プラグイン設定の共有に活用できます。",
+    "description": "You can copy and move files and folders between servers.\nIt can be used to share world data and plugin settings.",
     "load_error": "Failed to fetch server list",
     "src_label": "📦 Source",
     "dst_label": "📥 Destination",
@@ -737,12 +736,12 @@
     "danger_delete_btn": "Delete this server",
     "danger_warning": "⚠️ This action cannot be undone.",
     "danger_delete_files": "Also delete server files (irreversible)",
-    "danger_confirm_label": "Type the server name "{name}" to confirm:",
+    "danger_confirm_label": "Type the server name \"{name}\" to confirm:",
     "danger_execute": "Execute Delete",
     "danger_cancel": "Cancel",
     "danger_delete_success": "Server deleted",
     "danger_delete_error": "Failed to delete",
-    "danger_confirm_error": "Please type the server name "{name}" to confirm"
+    "danger_confirm_error": "Please type the server name \"{name}\" to confirm"
   },
   "editor": {
     "title": "Editor",
@@ -785,7 +784,7 @@
     "loading": "Loading...",
     "close_editor": "Close Editor",
     "unsaved_confirm_title": "Unsaved Changes",
-    "unsaved_confirm_desc": ""{name}" has unsaved changes. Do you want to save before closing?",
+    "unsaved_confirm_desc": "\"{name}\" has unsaved changes. Do you want to save before closing?",
     "save_and_close": "Save & Close",
     "close_without_saving": "Close without Saving",
     "unsaved_all_confirm_desc": "There are unsaved files. Are you sure you want to exit the editor?",
