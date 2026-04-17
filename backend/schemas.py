@@ -1,20 +1,19 @@
 from datetime import datetime, timezone
-from typing import Optional, List, Dict, Any
+from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, ConfigDict, Field, field_serializer
-
 def _ensure_utc_iso(dt: datetime | None) -> str | None:
-    if dt is None: return None
-    if dt.tzinfo is None: dt = dt.replace(tzinfo=timezone.utc)
-    else: dt = dt.astimezone(timezone.utc)
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    else:
+        dt = dt.astimezone(timezone.utc)
     return dt.isoformat()
-
 class LoginRequest(BaseModel):
     username: str
-
 class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
-
 class UserCreate(BaseModel):
     username: str = Field(..., min_length=3, max_length=64)
     password: str = Field(..., min_length=6)
@@ -22,7 +21,6 @@ class UserCreate(BaseModel):
     role: str = "user"
     allowed_servers: str = "*"
     language_preference: str = ""
-
 class UserUpdate(BaseModel):
     display_name: Optional[str] = None
     role: Optional[str] = None
@@ -30,7 +28,6 @@ class UserUpdate(BaseModel):
     allowed_servers: Optional[str] = None
     password: Optional[str] = None
     language_preference: Optional[str] = None
-
 class UserOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: str
@@ -43,10 +40,11 @@ class UserOut(BaseModel):
     created_at: datetime
     last_login: Optional[datetime]
     @field_serializer("created_at")
-    def _ser_created_at(self, v: datetime) -> str: return _ensure_utc_iso(v)
+    def _ser_created_at(self, value: datetime) -> str:
+        return _ensure_utc_iso(value)
     @field_serializer("last_login")
-    def _ser_last_login(self, v: Optional[datetime]) -> Optional[str]: return _ensure_utc_iso(v)
-
+    def _ser_last_login(self, value: Optional[datetime]) -> Optional[str]:
+        return _ensure_utc_iso(value)
 class ServerCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=128)
     display_name: str = ""
@@ -64,7 +62,6 @@ class ServerCreate(BaseModel):
     fabric_loader_version: Optional[str] = None
     fabric_installer_version: Optional[str] = None
     bedrock_manual_url: Optional[str] = None
-
 class ServerUpdate(BaseModel):
     display_name: Optional[str] = None
     server_type: Optional[str] = None
@@ -80,7 +77,6 @@ class ServerUpdate(BaseModel):
     discord_channel_id: Optional[str] = None
     discord_bot_token: Optional[str] = None
     dynmap_url: Optional[str] = None
-
 class ServerOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: str
@@ -105,27 +101,30 @@ class ServerOut(BaseModel):
     created_at: datetime
     bedrock_version: Optional[str] = None
     @field_serializer("created_at")
-    def _ser_created_at(self, v: datetime) -> str: return _ensure_utc_iso(v)
-
+    def _ser_server_created_at(self, value: datetime) -> str:
+        return _ensure_utc_iso(value)
 class ConsoleCommand(BaseModel):
     command: str
-
 class BackupCreate(BaseModel):
     name: str = ""
-
 class BackupOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: str
     server_id: str
     profile_id: Optional[str]
+    profile_name: str = ""
     name: str
     path: str
+    format: str = "zip"
     size_bytes: int
     status: str
+    checksum_md5: str = ""
+    checksum_sha256: str = ""
+    checksum_verified: bool = False
     created_at: datetime
     @field_serializer("created_at")
-    def _ser_created_at(self, v: datetime) -> str: return _ensure_utc_iso(v)
-
+    def _ser_backup_created_at(self, value: datetime) -> str:
+        return _ensure_utc_iso(value)
 class BackupProfileCreate(BaseModel):
     name: str
     target_include: str = "[]"
@@ -134,27 +133,30 @@ class BackupProfileCreate(BaseModel):
     max_keep_bytes: int = 0
     max_keep_days: int = 0
     format: str = "zip"
+    compression_mode: str = "preset"
+    compression_preset: str = "medium"
     compression_level: int = 6
     pre_tasks: str = "[]"
     post_tasks: str = "[]"
+    storage_path: str = ""
+    storage_targets: str = "[]"
+    retry_limit: int = 2
     storage_id: Optional[str] = None
     encryption_password: str = ""
-
 class BackupProfileOut(BackupProfileCreate):
     model_config = ConfigDict(from_attributes=True)
     id: str
     server_id: str
     created_at: datetime
     @field_serializer("created_at")
-    def _ser_created_at(self, v: datetime) -> str: return _ensure_utc_iso(v)
-
+    def _ser_profile_created_at(self, value: datetime) -> str:
+        return _ensure_utc_iso(value)
 class SchedulerProfileCreate(BaseModel):
     name: str
     trigger_type: str = "cron"
     trigger_config: str = "{}"
     tasks: str = "[]"
     is_enabled: bool = True
-
 class SchedulerProfileOut(SchedulerProfileCreate):
     model_config = ConfigDict(from_attributes=True)
     id: str
@@ -162,24 +164,24 @@ class SchedulerProfileOut(SchedulerProfileCreate):
     last_run: Optional[datetime]
     created_at: datetime
     @field_serializer("last_run")
-    def _ser_last_run(self, v: Optional[datetime]) -> Optional[str]: return _ensure_utc_iso(v)
+    def _ser_last_run(self, value: Optional[datetime]) -> Optional[str]:
+        return _ensure_utc_iso(value)
     @field_serializer("created_at")
-    def _ser_created_at(self, v: datetime) -> str: return _ensure_utc_iso(v)
-
+    def _ser_scheduler_created_at(self, value: datetime) -> str:
+        return _ensure_utc_iso(value)
 class StorageConfigCreate(BaseModel):
     name: str
     storage_type: str
     credentials: str = "{}"
     is_enabled: bool = True
     priority: int = 0
-
 class StorageConfigOut(StorageConfigCreate):
     model_config = ConfigDict(from_attributes=True)
     id: str
     created_at: datetime
     @field_serializer("created_at")
-    def _ser_created_at(self, v: datetime) -> str: return _ensure_utc_iso(v)
-
+    def _ser_storage_created_at(self, value: datetime) -> str:
+        return _ensure_utc_iso(value)
 class NotificationOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: str
@@ -195,10 +197,11 @@ class NotificationOut(BaseModel):
     created_at: datetime
     completed_at: Optional[datetime]
     @field_serializer("created_at")
-    def _ser_created_at(self, v: datetime) -> str: return _ensure_utc_iso(v)
+    def _ser_notification_created_at(self, value: datetime) -> str:
+        return _ensure_utc_iso(value)
     @field_serializer("completed_at")
-    def _ser_completed_at(self, v: Optional[datetime]) -> Optional[str]: return _ensure_utc_iso(v)
-
+    def _ser_completed_at(self, value: Optional[datetime]) -> Optional[str]:
+        return _ensure_utc_iso(value)
 class TaskCreate(BaseModel):
     server_id: Optional[str] = None
     name: str
@@ -206,7 +209,6 @@ class TaskCreate(BaseModel):
     cron_expression: str
     payload: str = "{}"
     is_enabled: bool = True
-
 class TaskOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: str
@@ -219,10 +221,11 @@ class TaskOut(BaseModel):
     last_run: Optional[datetime]
     created_at: datetime
     @field_serializer("last_run")
-    def _ser_last_run(self, v: Optional[datetime]) -> Optional[str]: return _ensure_utc_iso(v)
+    def _ser_task_last_run(self, value: Optional[datetime]) -> Optional[str]:
+        return _ensure_utc_iso(value)
     @field_serializer("created_at")
-    def _ser_created_at(self, v: datetime) -> str: return _ensure_utc_iso(v)
-
+    def _ser_task_created_at(self, value: datetime) -> str:
+        return _ensure_utc_iso(value)
 class MetricOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     timestamp: datetime
@@ -231,8 +234,8 @@ class MetricOut(BaseModel):
     player_count: int
     tps: float
     @field_serializer("timestamp")
-    def _ser_timestamp(self, v: datetime) -> str: return _ensure_utc_iso(v)
-
+    def _ser_metric_timestamp(self, value: datetime) -> str:
+        return _ensure_utc_iso(value)
 class AuditLogOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int
@@ -243,8 +246,8 @@ class AuditLogOut(BaseModel):
     ip_address: str
     timestamp: datetime
     @field_serializer("timestamp")
-    def _ser_timestamp(self, v: datetime) -> str: return _ensure_utc_iso(v)
-
+    def _ser_audit_timestamp(self, value: datetime) -> str:
+        return _ensure_utc_iso(value)
 class FileTransferRequest(BaseModel):
     source_server_id: str
     destination_server_id: str

@@ -1,5 +1,3 @@
-// TypeScript types for Sector-Tail
-
 export interface User {
   id: string
   username: string
@@ -13,6 +11,8 @@ export interface User {
 
 export type ServerType = 'vanilla' | 'paper' | 'forge' | 'fabric' | 'bedrock'
 export type ServerStatus = 'running' | 'stopped' | 'starting' | 'stopping' | 'crashed' | 'lost'
+export type BackupStorageType = 'google_drive' | 's3' | 'onedrive' | 'dropbox' | 'ftp' | 'ftps' | 'sftp' | 'smb' | 'cifs'
+export type BackupCompressionPreset = 'none' | 'low' | 'medium' | 'high' | 'max' | 'store'
 
 export interface MinecraftServer {
   id: string
@@ -38,6 +38,21 @@ export interface MinecraftServer {
   bedrock_version?: string | null
 }
 
+export interface BackupTaskItem {
+  type: 'stop_server' | 'start_server' | 'restart_server' | 'command'
+  command?: string
+}
+
+export interface BackupStorageTarget {
+  id: string
+  name: string
+  storage_type: BackupStorageType
+  remote_path: string
+  priority: number
+  is_enabled: boolean
+  credentials_json: string
+}
+
 export interface BackupProfile {
   id: string
   server_id: string
@@ -47,21 +62,32 @@ export interface BackupProfile {
   max_keep_count: number
   max_keep_bytes: number
   max_keep_days: number
-  format: string
+  format: 'zip' | 'tar.gz' | '7z'
+  compression_mode: 'preset' | 'custom'
+  compression_preset: BackupCompressionPreset
   compression_level: number
   pre_tasks: string
   post_tasks: string
-  storage_id?: string
+  storage_path: string
+  storage_targets: string
+  retry_limit: number
+  storage_id?: string | null
   encryption_password?: string
   created_at: string
 }
 
 export interface Backup {
   id?: string
+  profile_id?: string | null
+  profile_name?: string
   name: string
   path: string
+  format?: string
   size_bytes: number
   status: string
+  checksum_md5?: string
+  checksum_sha256?: string
+  checksum_verified?: boolean
   created_at: string
 }
 
@@ -83,6 +109,16 @@ export interface Metric {
   memory_mb: number
   player_count: number
   tps: number
+}
+
+export interface SystemInfo {
+  cpu_percent: number
+  memory_percent: number
+  memory_used_mb: number
+  memory_total_mb: number
+  disk_percent: number
+  disk_used_gb: number
+  disk_total_gb: number
 }
 
 export interface AuditLog {

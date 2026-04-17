@@ -1,156 +1,143 @@
-import { useState, useEffect } from 'react'
-import { motion } from 'framer-motion'
-import { X, Save, Settings, Shield, HardDrive, Play } from 'lucide-react'
+'use client'
+import { useEffect, useMemo, useState } from 'react'
+import { AnimatePresence, motion } from 'framer-motion'
+import { HardDrive, Save, Settings, Shield, X } from 'lucide-react'
+
+import BackupPathTree from '@/components/backup/BackupPathTree'
+import BackupStorageTargetsEditor from '@/components/backup/BackupStorageTargetsEditor'
+import BackupTaskEditor from '@/components/backup/BackupTaskEditor'
 import { useI18n } from '@/contexts/I18nContext'
-import { BackupProfile } from '@/types'
+import { BackupCompressionPreset, BackupProfile, BackupStorageTarget, BackupTaskItem } from '@/types'
 
 interface Props {
+  serverId: string
   profile?: BackupProfile | null
   onSave: (data: any) => void
   onClose: () => void
 }
 
-export default function BackupProfileModal({ profile, onSave, onClose }: Props) {
+type Tab = 'basic' | 'target' | 'advanced'
+const INPUT = 'w-full rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-2.5 text-sm text-gray-700 outline-none focus:border-pastel-pink/60 dark:border-dream-border dark:bg-dream-bg dark:text-white'
+const PRESETS: BackupCompressionPreset[] = ['none', 'low', 'medium', 'high', 'max']
+const emptyTarget = (): BackupStorageTarget => ({ id: crypto.randomUUID(), name: 'target-1', storage_type: 's3', remote_path: '', priority: 1, is_enabled: true, credentials_json: '{\n  \n}' })
+const parseJson = <T,>(raw: string | undefined, fallback: T): T => { try { return raw ? JSON.parse(raw) : fallback } catch { return fallback } }
+const normalizePreset = (preset?: BackupCompressionPreset) => preset === 'store' ? 'none' : (preset || 'medium')
+
+export default function BackupProfileModal({ serverId, profile, onSave, onClose }: Props) {
   const { t } = useI18n()
-  const [tab, setTab] = useState<'basic' | 'target' | 'advanced'>('basic')
-  
-  const [form, setForm] = useState({
-    name: '',
-    target_include: '',
-    target_exclude: '',
-    max_keep_count: 0,
-    max_keep_bytes: 0,
-    max_keep_days: 0,
-    format: 'zip',
-    compression_level: 6,
-    pre_tasks: '[]',
-    post_tasks: '[]',
-    encryption_password: ''
-  })
+  const [tab, setTab] = useState<Tab>('basic')
+  const [name, setName] = useState('')
+  const [includePaths, setIncludePaths] = useState<string[]>([])
+  const [excludePaths, setExcludePaths] = useState<string[]>([])
+  const [maxKeepCount, setMaxKeepCount] = useState(0)
+  const [maxKeepBytes, setMaxKeepBytes] = useState(0)
+  const [maxKeepDays, setMaxKeepDays] = useState(0)
+  const [format, setFormat] = useState<'zip' | 'tar.gz' | '7z'>('zip')
+  const [compressionMode, setCompressionMode] = useState<'preset' | 'custom'>('preset')
+  const [compressionPreset, setCompressionPreset] = useState<BackupCompressionPreset>('medium')
+  const [compressionLevel, setCompressionLevel] = useState(6)
+  const [preTasks, setPreTasks] = useState<BackupTaskItem[]>([])
+  const [postTasks, setPostTasks] = useState<BackupTaskItem[]>([])
+  const [storagePath, setStoragePath] = useState('')
+  const [storageTargets, setStorageTargets] = useState<BackupStorageTarget[]>([emptyTarget()])
+  const [retryLimit, setRetryLimit] = useState(2)
+  const [encryptionPassword, setEncryptionPassword] = useState('')
 
   useEffect(() => {
-    if (profile) {
-      setForm({
-        name: profile.name,
-        target_include: JSON.parse(profile.target_include || '[]').join('\n'),
-        target_exclude: JSON.parse(profile.target_exclude || '[]').join('\n'),
-        max_keep_count: profile.max_keep_count,
-        max_keep_bytes: profile.max_keep_bytes / (1024 * 1024 * 1024),
-        max_keep_days: profile.max_keep_days,
-        format: profile.format,
-        compression_level: profile.compression_level,
-        pre_tasks: profile.pre_tasks,
-        post_tasks: profile.post_tasks,
-        encryption_password: profile.encryption_password || ''
-      })
+    if (!profile) {
+      setName('')
+      setIncludePaths([])
+      setExcludePaths([])
+      setMaxKeepCount(0)
+      setMaxKeepBytes(0)
+      setMaxKeepDays(0)
+      setFormat('zip')
+      setCompressionMode('preset')
+      setCompressionPreset('medium')
+      setCompressionLevel(6)
+      setPreTasks([])
+      setPostTasks([])
+      setStoragePath('')
+      setStorageTargets([emptyTarget()])
+      setRetryLimit(2)
+      setEncryptionPassword('')
+      return
     }
+    setName(profile.name)
+    setIncludePaths(parseJson(profile.target_include, []))
+    setExcludePaths(parseJson(profile.target_exclude, []))
+    setMaxKeepCount(profile.max_keep_count)
+    setMaxKeepBytes(Math.floor(profile.max_keep_bytes / (1024 ** 3)))
+    setMaxKeepDays(profile.max_keep_days)
+    setFormat(profile.format)
+    setCompressionMode(profile.compression_mode || 'preset')
+    setCompressionPreset(normalizePreset(profile.compression_preset))
+    setCompressionLevel(profile.compression_level)
+    setPreTasks(parseJson(profile.pre_tasks, []))
+    setPostTasks(parseJson(profile.post_tasks, []))
+    setStoragePath(profile.storage_path || '')
+    setStorageTargets(parseJson(profile.storage_targets, []).length ? parseJson(profile.storage_targets, []) : [emptyTarget()])
+    setRetryLimit(profile.retry_limit ?? 2)
+    setEncryptionPassword(profile.encryption_password || '')
   }, [profile])
 
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault()
-    const payload = {
-      ...form,
-      target_include: JSON.stringify(form.target_include.split('\n').filter(Boolean)),
-      target_exclude: JSON.stringify(form.target_exclude.split('\n').filter(Boolean)),
-      max_keep_bytes: form.max_keep_bytes * 1024 * 1024 * 1024
-    }
-    onSave(payload)
-  }
+  const tabs = useMemo(() => ([
+    { id: 'basic' as const, label: t('backup.tab_basic'), icon: Settings },
+    { id: 'target' as const, label: t('backup.tab_target'), icon: HardDrive },
+    { id: 'advanced' as const, label: t('backup.tab_advanced'), icon: Shield },
+  ]), [t])
 
-  const applyPreset = (type: string) => {
-    if (type === 'all') {
-      setForm(f => ({ ...f, target_include: '', target_exclude: '' }))
-    } else if (type === 'world') {
-      setForm(f => ({ ...f, target_include: 'world\nworld_nether\nworld_the_end', target_exclude: '' }))
-    }
+  const submit = (event: React.FormEvent) => {
+    event.preventDefault()
+    onSave({
+      name,
+      target_include: JSON.stringify(includePaths),
+      target_exclude: JSON.stringify(excludePaths),
+      max_keep_count: maxKeepCount,
+      max_keep_bytes: maxKeepBytes * 1024 * 1024 * 1024,
+      max_keep_days: maxKeepDays,
+      format,
+      compression_mode: compressionMode,
+      compression_preset: compressionPreset,
+      compression_level: compressionLevel,
+      pre_tasks: JSON.stringify(preTasks),
+      post_tasks: JSON.stringify(postTasks),
+      storage_path: storagePath,
+      storage_targets: JSON.stringify(storageTargets),
+      retry_limit: retryLimit,
+      encryption_password: encryptionPassword,
+    })
   }
-
-  const INPUT_CLS = "w-full px-4 py-2.5 rounded-2xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white focus:outline-none focus:border-pastel-blue bg-white"
 
   return (
-    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4" onClick={e => e.target === e.currentTarget && onClose()}>
-      <motion.div initial={{ scale: 0.9, y: 20 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.9, y: 20 }} className="card-puffy w-full max-w-2xl p-6 relative max-h-[90vh] flex flex-col">
-        <button onClick={onClose} className="absolute top-4 right-4 p-2 rounded-xl hover:bg-gray-100 dark:hover:bg-dream-surface"><X size={18} /></button>
-        <h2 className="text-xl font-black text-gray-800 dark:text-white mb-4">{profile ? t('backup.edit_profile') : t('backup.create_profile')}</h2>
-
-        <div className="flex gap-2 mb-4 border-b border-pastel-blue/20 pb-2">
-          <button onClick={() => setTab('basic')} className={`px-4 py-2 rounded-xl font-bold text-sm ${tab === 'basic' ? 'bg-pastel-blue text-blue-800' : 'text-gray-500 hover:bg-gray-100'}`}><Settings size={14} className="inline mr-1"/> {t('backup.tab_basic')}</button>
-          <button onClick={() => setTab('target')} className={`px-4 py-2 rounded-xl font-bold text-sm ${tab === 'target' ? 'bg-pastel-blue text-blue-800' : 'text-gray-500 hover:bg-gray-100'}`}><HardDrive size={14} className="inline mr-1"/> {t('backup.tab_target')}</button>
-          <button onClick={() => setTab('advanced')} className={`px-4 py-2 rounded-xl font-bold text-sm ${tab === 'advanced' ? 'bg-pastel-blue text-blue-800' : 'text-gray-500 hover:bg-gray-100'}`}><Shield size={14} className="inline mr-1"/> {t('backup.tab_advanced')}</button>
-        </div>
-
-        <form onSubmit={submit} className="flex-1 overflow-y-auto pr-2 space-y-4">
-          {tab === 'basic' && (
-            <div className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-gray-500 mb-1">{t('backup.profile_name')} *</label>
-                <input required value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} className={INPUT_CLS} placeholder="Daily Backup" />
+    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm" onClick={(event) => event.target === event.currentTarget && onClose()}>
+      <motion.div initial={{ scale: 0.92, y: 20 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.92, y: 20 }} className="card-puffy relative flex max-h-[92vh] w-full max-w-5xl flex-col p-6">
+        <button onClick={onClose} className="absolute right-4 top-4 rounded-2xl p-2 text-gray-400 transition hover:bg-white/60 dark:hover:bg-dream-surface"><X size={18} /></button>
+        <h2 className="mb-4 text-xl font-black text-gray-800 dark:text-white">{profile ? t('backup.edit_profile') : t('backup.create_profile')}</h2>
+        <div className="mb-4 flex flex-wrap gap-2">{tabs.map(({ id, label, icon: Icon }) => <button key={id} type="button" onClick={() => setTab(id)} className={`rounded-2xl px-4 py-2 text-sm font-black transition ${tab === id ? 'bg-gradient-to-r from-pastel-blue to-pastel-pink text-gray-800 shadow-btn dark:text-white' : 'bg-white/70 text-gray-500 hover:bg-pastel-blue/20 dark:bg-dream-surface dark:text-gray-300'}`}><Icon size={14} className="mr-2 inline" />{label}</button>)}</div>
+        <form onSubmit={submit} className="flex-1 space-y-4 overflow-y-auto pr-1">
+          <AnimatePresence mode="wait">
+            {tab === 'basic' && <motion.div key="basic" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} className="space-y-4">
+              <label className="block"><span className="mb-1 block text-xs font-bold text-gray-500">{t('backup.profile_name')}</span><input required value={name} onChange={(event) => setName(event.target.value)} className={INPUT} placeholder={t('backup.profile_name_placeholder')} /></label>
+              <div className="grid gap-3 md:grid-cols-3">
+                <label className="block"><span className="mb-1 block text-xs font-bold text-gray-500">{t('backup.max_count')}</span><input type="number" min="0" value={maxKeepCount} onChange={(event) => setMaxKeepCount(Number(event.target.value))} className={INPUT} /></label>
+                <label className="block"><span className="mb-1 block text-xs font-bold text-gray-500">{t('backup.max_gb')}</span><input type="number" min="0" value={maxKeepBytes} onChange={(event) => setMaxKeepBytes(Number(event.target.value))} className={INPUT} /></label>
+                <label className="block"><span className="mb-1 block text-xs font-bold text-gray-500">{t('backup.max_days')}</span><input type="number" min="0" value={maxKeepDays} onChange={(event) => setMaxKeepDays(Number(event.target.value))} className={INPUT} /></label>
               </div>
-              <div className="grid grid-cols-3 gap-3">
-                <div><label className="block text-xs font-bold text-gray-500 mb-1">{t('backup.max_count')}</label><input type="number" value={form.max_keep_count} onChange={e => setForm(f => ({ ...f, max_keep_count: Number(e.target.value) }))} className={INPUT_CLS} /></div>
-                <div><label className="block text-xs font-bold text-gray-500 mb-1">{t('backup.max_gb')}</label><input type="number" value={form.max_keep_bytes} onChange={e => setForm(f => ({ ...f, max_keep_bytes: Number(e.target.value) }))} className={INPUT_CLS} /></div>
-                <div><label className="block text-xs font-bold text-gray-500 mb-1">{t('backup.max_days')}</label><input type="number" value={form.max_keep_days} onChange={e => setForm(f => ({ ...f, max_keep_days: Number(e.target.value) }))} className={INPUT_CLS} /></div>
+              <p className="rounded-2xl bg-pastel-yellow/40 px-4 py-3 text-xs font-semibold text-gray-600 dark:bg-dream-bg dark:text-gray-300">{t('backup.unlimited_note')}</p>
+              <div className="grid gap-3 md:grid-cols-2">
+                <label className="block"><span className="mb-1 block text-xs font-bold text-gray-500">{t('backup.format')}</span><select value={format} onChange={(event) => setFormat(event.target.value as 'zip' | 'tar.gz' | '7z')} className={INPUT}><option value="zip">ZIP</option><option value="tar.gz">TAR.GZ</option><option value="7z">7Z</option></select></label>
+                <label className="block"><span className="mb-1 block text-xs font-bold text-gray-500">{t('backup.local_storage_path')}</span><input value={storagePath} onChange={(event) => setStoragePath(event.target.value)} className={INPUT} placeholder={t('backup.local_storage_path_placeholder')} /></label>
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-gray-500 mb-1">{t('backup.format')}</label>
-                  <select value={form.format} onChange={e => setForm(f => ({ ...f, format: e.target.value }))} className={INPUT_CLS}>
-                    <option value="zip">ZIP</option>
-                    <option value="tar.gz">TAR.GZ</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-gray-500 mb-1">{t('backup.compression')} (0-9)</label>
-                  <input type="number" min="0" max="9" value={form.compression_level} onChange={e => setForm(f => ({ ...f, compression_level: Number(e.target.value) }))} className={INPUT_CLS} />
-                </div>
+              <div className="grid gap-3 md:grid-cols-2">
+                <label className="block"><span className="mb-1 block text-xs font-bold text-gray-500">{t('backup.compression_mode')}</span><select value={compressionMode} onChange={(event) => setCompressionMode(event.target.value as 'preset' | 'custom')} className={INPUT}><option value="preset">{t('backup.compression_mode_preset')}</option><option value="custom">{t('backup.compression_mode_custom')}</option></select></label>
+                {compressionMode === 'preset' ? <label className="block"><span className="mb-1 block text-xs font-bold text-gray-500">{t('backup.compression')}</span><select value={compressionPreset} onChange={(event) => setCompressionPreset(event.target.value as BackupCompressionPreset)} className={INPUT}>{PRESETS.map((preset) => <option key={preset} value={preset}>{t(`backup.compression_preset_${preset}`)}</option>)}</select></label> : <label className="block"><span className="mb-1 block text-xs font-bold text-gray-500">{t('backup.compression_level')}</span><div className="space-y-2 rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-3 dark:border-dream-border dark:bg-dream-bg"><input type="range" min="0" max="9" value={compressionLevel} onChange={(event) => setCompressionLevel(Number(event.target.value))} className="w-full accent-pink-500" /><input type="number" min="0" max="9" value={compressionLevel} onChange={(event) => setCompressionLevel(Number(event.target.value))} className={INPUT} /></div></label>}
               </div>
-            </div>
-          )}
-
-          {tab === 'target' && (
-            <div className="space-y-4">
-              <div className="flex gap-2">
-                <button type="button" onClick={() => applyPreset('all')} className="px-3 py-1.5 bg-gray-100 rounded-lg text-xs font-bold">{t('backup.preset_all')}</button>
-                <button type="button" onClick={() => applyPreset('world')} className="px-3 py-1.5 bg-gray-100 rounded-lg text-xs font-bold">{t('backup.preset_world')}</button>
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-gray-500 mb-1">{t('backup.include_paths')} (1行1パス)</label>
-                <textarea value={form.target_include} onChange={e => setForm(f => ({ ...f, target_include: e.target.value }))} className={`${INPUT_CLS} h-24 font-mono text-sm`} placeholder="world&#10;plugins" />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-gray-500 mb-1">{t('backup.exclude_paths')} (1行1パス)</label>
-                <textarea value={form.target_exclude} onChange={e => setForm(f => ({ ...f, target_exclude: e.target.value }))} className={`${INPUT_CLS} h-24 font-mono text-sm`} placeholder="plugins/dynmap/web" />
-              </div>
-            </div>
-          )}
-
-          {tab === 'advanced' && (
-            <div className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-gray-500 mb-1">{t('backup.encryption_pass')}</label>
-                <input type="password" value={form.encryption_password} onChange={e => setForm(f => ({ ...f, encryption_password: e.target.value }))} className={INPUT_CLS} placeholder="AES-256 Encryption" />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-gray-500 mb-1">{t('backup.pre_tasks')}</label>
-                <select value={form.pre_tasks} onChange={e => setForm(f => ({ ...f, pre_tasks: e.target.value }))} className={INPUT_CLS}>
-                  <option value="[]">{t('common.none')}</option>
-                  <option value='["stop_server"]'>{t('backup.task_stop')}</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-gray-500 mb-1">{t('backup.post_tasks')}</label>
-                <select value={form.post_tasks} onChange={e => setForm(f => ({ ...f, post_tasks: e.target.value }))} className={INPUT_CLS}>
-                  <option value="[]">{t('common.none')}</option>
-                  <option value='["start_server"]'>{t('backup.task_start')}</option>
-                </select>
-              </div>
-            </div>
-          )}
-
-          <div className="pt-4 flex gap-3">
-            <button type="button" onClick={onClose} className="flex-1 py-3 rounded-2xl border-2 border-gray-200 text-gray-500 font-bold hover:bg-gray-50">{t('common.cancel')}</button>
-            <button type="submit" className="flex-1 btn-puffy py-3 text-gray-700 font-bold"><Save size={16} className="inline mr-2"/>{t('common.save')}</button>
-          </div>
+            </motion.div>}
+            {tab === 'target' && <motion.div key="target" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} className="grid gap-4 xl:grid-cols-2"><BackupPathTree serverId={serverId} mode="include" selected={includePaths} onChange={setIncludePaths} /><BackupPathTree serverId={serverId} mode="exclude" selected={excludePaths} onChange={setExcludePaths} /></motion.div>}
+            {tab === 'advanced' && <motion.div key="advanced" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} className="space-y-4"><div className="grid gap-4 xl:grid-cols-2"><BackupTaskEditor label={t('backup.pre_tasks')} tasks={preTasks} onChange={setPreTasks} /><BackupTaskEditor label={t('backup.post_tasks')} tasks={postTasks} onChange={setPostTasks} /></div><div className="grid gap-3 md:grid-cols-2"><label className="block"><span className="mb-1 block text-xs font-bold text-gray-500">{t('backup.retry_limit')}</span><input type="number" min="0" max="10" value={retryLimit} onChange={(event) => setRetryLimit(Number(event.target.value))} className={INPUT} /></label><label className="block"><span className="mb-1 block text-xs font-bold text-gray-500">{t('backup.encryption_pass')}</span><input type="password" value={encryptionPassword} onChange={(event) => setEncryptionPassword(event.target.value)} className={INPUT} placeholder={t('backup.encryption_placeholder')} /></label></div><BackupStorageTargetsEditor value={storageTargets} onChange={setStorageTargets} /></motion.div>}
+          </AnimatePresence>
+          <div className="flex gap-3 pt-2"><button type="button" onClick={onClose} className="flex-1 rounded-2xl border-2 border-gray-200 py-3 font-bold text-gray-500 transition hover:bg-gray-50">{t('common.cancel')}</button><button type="submit" className="btn-puffy flex-1 py-3 font-bold text-gray-700"><Save size={16} className="mr-2 inline" />{t('common.save')}</button></div>
         </form>
       </motion.div>
     </motion.div>

@@ -30,7 +30,7 @@ api.interceptors.response.use(
       }
     }
     return Promise.reject(err)
-  }
+  },
 )
 
 export const authApi = {
@@ -106,7 +106,7 @@ export const backupApi = {
     const form = new FormData()
     form.append('file', file)
     return api.post(`/backup/${serverId}/upload`, form)
-  }
+  },
 }
 
 export const playerApi = {

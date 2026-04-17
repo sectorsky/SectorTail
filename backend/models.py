@@ -1,14 +1,15 @@
 import uuid
 from datetime import datetime, timezone
-from sqlalchemy import (
-    String, Integer, Boolean, DateTime, Text, Float,
-    ForeignKey, JSON, Enum as SAEnum
-)
+
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+
 from database import Base
+
 
 def utcnow():
     return datetime.now(timezone.utc)
+
 
 class User(Base):
     __tablename__ = "users"
@@ -23,6 +24,7 @@ class User(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     last_login: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     audit_logs = relationship("AuditLog", back_populates="user", lazy="select")
+
 
 class MinecraftServer(Base):
     __tablename__ = "minecraft_servers"
@@ -53,6 +55,7 @@ class MinecraftServer(Base):
     backup_profiles = relationship("BackupProfile", back_populates="server", lazy="select", cascade="all, delete-orphan")
     scheduler_profiles = relationship("SchedulerProfile", back_populates="server", lazy="select", cascade="all, delete-orphan")
 
+
 class StorageConfig(Base):
     __tablename__ = "storage_configs"
     id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
@@ -62,6 +65,7 @@ class StorageConfig(Base):
     is_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     priority: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
 
 class BackupProfile(Base):
     __tablename__ = "backup_profiles"
@@ -74,25 +78,38 @@ class BackupProfile(Base):
     max_keep_bytes: Mapped[int] = mapped_column(Integer, default=0)
     max_keep_days: Mapped[int] = mapped_column(Integer, default=0)
     format: Mapped[str] = mapped_column(String(16), default="zip")
+    compression_mode: Mapped[str] = mapped_column(String(16), default="preset")
+    compression_preset: Mapped[str] = mapped_column(String(16), default="medium")
     compression_level: Mapped[int] = mapped_column(Integer, default=6)
     pre_tasks: Mapped[str] = mapped_column(Text, default="[]")
     post_tasks: Mapped[str] = mapped_column(Text, default="[]")
+    storage_path: Mapped[str] = mapped_column(String(512), default="")
+    storage_targets: Mapped[str] = mapped_column(Text, default="[]")
+    retry_limit: Mapped[int] = mapped_column(Integer, default=2)
     storage_id: Mapped[str | None] = mapped_column(String, ForeignKey("storage_configs.id"), nullable=True)
     encryption_password: Mapped[str] = mapped_column(String(256), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     server = relationship("MinecraftServer", back_populates="backup_profiles")
+
 
 class Backup(Base):
     __tablename__ = "backups"
     id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     server_id: Mapped[str] = mapped_column(String, ForeignKey("minecraft_servers.id"))
     profile_id: Mapped[str | None] = mapped_column(String, ForeignKey("backup_profiles.id"), nullable=True)
+    profile_name: Mapped[str] = mapped_column(String(128), default="")
     name: Mapped[str] = mapped_column(String(256))
     path: Mapped[str] = mapped_column(String(512))
+    format: Mapped[str] = mapped_column(String(16), default="zip")
     size_bytes: Mapped[int] = mapped_column(Integer, default=0)
     status: Mapped[str] = mapped_column(String(16), default="pending")
+    checksum_md5: Mapped[str] = mapped_column(String(64), default="")
+    checksum_sha256: Mapped[str] = mapped_column(String(64), default="")
+    checksum_verified: Mapped[bool] = mapped_column(Boolean, default=False)
+    verification_log: Mapped[str] = mapped_column(Text, default="{}")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     server = relationship("MinecraftServer", back_populates="backups")
+
 
 class SchedulerProfile(Base):
     __tablename__ = "scheduler_profiles"
@@ -106,6 +123,7 @@ class SchedulerProfile(Base):
     last_run: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     server = relationship("MinecraftServer", back_populates="scheduler_profiles")
+
 
 class Notification(Base):
     __tablename__ = "notifications"
@@ -122,6 +140,7 @@ class Notification(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
+
 class ScheduledTask(Base):
     __tablename__ = "scheduled_tasks"
     id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
@@ -135,6 +154,7 @@ class ScheduledTask(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     server = relationship("MinecraftServer", back_populates="scheduled_tasks")
 
+
 class ServerMetric(Base):
     __tablename__ = "server_metrics"
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -146,6 +166,7 @@ class ServerMetric(Base):
     tps: Mapped[float] = mapped_column(Float, default=20.0)
     server = relationship("MinecraftServer", back_populates="metrics")
 
+
 class AuditLog(Base):
     __tablename__ = "audit_logs"
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -156,6 +177,7 @@ class AuditLog(Base):
     ip_address: Mapped[str] = mapped_column(String(64), default="")
     timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
     user = relationship("User", back_populates="audit_logs")
+
 
 class AppSetting(Base):
     __tablename__ = "app_settings"
