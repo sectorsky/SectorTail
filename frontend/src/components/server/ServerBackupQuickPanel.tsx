@@ -58,7 +58,13 @@ export default function ServerBackupQuickPanel({ backups, creatingBackup, loadin
             {t('server_detail.backup_panel_title')}
           </h3>
           <div className="flex gap-2">
-            <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} onClick={openModal} disabled={creatingBackup} className="min-h-11 rounded-[24px] bg-gradient-to-r from-slate-700 via-fuchsia-500 to-sky-500 px-4 py-2 text-xs font-black text-white shadow-btn disabled:opacity-70 dark:from-[#232b4d] dark:via-dream-neon-pink dark:to-dream-neon-blue">
+            <motion.button
+              whileHover={{ scale: 1.05, y: -1 }}
+              whileTap={{ scale: 0.96 }}
+              onClick={openModal}
+              disabled={creatingBackup}
+              className="min-h-11 rounded-[24px] border border-white/60 bg-gradient-to-r from-pastel-blue via-pastel-pink to-pastel-yellow px-4 py-2 text-xs font-black text-slate-700 shadow-[0_14px_28px_rgba(255,182,193,0.35)] transition disabled:opacity-70 dark:border-white/10 dark:from-[#35406d] dark:via-[#5c4f93] dark:to-[#3a88b8] dark:text-white"
+            >
               <Play size={13} className="mr-1.5 inline" />
               {creatingBackup ? t('backup.creating') : t('server_detail.backup_create_btn')}
             </motion.button>

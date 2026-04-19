@@ -15,7 +15,7 @@ import { backupApi } from '@/lib/api'
 import { extractErrorMessage, formatBytes, formatDate } from '@/lib/utils'
 import { Backup, BackupProfile } from '@/types'
 
-const FILTER = 'min-w-[11rem] rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-2.5 text-sm text-gray-700 outline-none focus:border-pastel-pink/60 dark:border-dream-border dark:bg-dream-surface dark:text-white'
+const FILTER = 'w-full min-w-0 rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-2.5 text-sm text-gray-700 outline-none focus:border-pastel-pink/60 dark:border-dream-border dark:bg-dream-surface dark:text-white sm:min-w-[10.5rem]'
 const normalizePreset = (preset?: string) => preset === 'store' ? 'none' : (preset || 'medium')
 
 export default function BackupPage() {
@@ -125,15 +125,100 @@ export default function BackupPage() {
     <AppLayout title={t('backup.management_title')}>
       <div className="space-y-6">
         <BackButton serverId={serverId} />
-        <div className="flex flex-wrap items-center justify-between gap-4"><div className="flex items-center gap-3"><Archive size={20} className="text-purple-400" /><h2 className="font-black text-gray-800 dark:text-white">{t('backup.profiles')}</h2></div><motion.button whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.96 }} onClick={() => { setEditProfile(null); setShowModal(true) }} className="btn-puffy px-5 py-3 text-sm font-black text-gray-700"><Plus size={14} className="mr-2 inline" />{t('backup.create_profile')}</motion.button></div>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <Archive size={20} className="text-purple-400" />
+            <h2 className="font-black text-gray-800 dark:text-white">{t('backup.profiles')}</h2>
+          </div>
+          <motion.button whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.96 }} onClick={() => { setEditProfile(null); setShowModal(true) }} className="btn-puffy px-5 py-3 text-sm font-black text-gray-700">
+            <Plus size={14} className="mr-2 inline" />
+            {t('backup.create_profile')}
+          </motion.button>
+        </div>
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {profiles.map((profile) => <div key={profile.id} className="card-puffy flex flex-col p-5"><div className="mb-3 flex items-start justify-between gap-3"><div><h3 className="font-black text-gray-800 dark:text-white">{profile.name}</h3><p className="mt-1 text-xs text-gray-400">{t('backup.format_label')}: {profile.format} · {t(`backup.compression_preset_${normalizePreset(profile.compression_preset)}`)}</p></div><div className="flex gap-2"><button onClick={() => { setEditProfile(profile); setShowModal(true) }} className="min-h-12 min-w-12 rounded-2xl p-3 text-gray-500 transition hover:bg-pastel-blue/20 dark:hover:bg-dream-bg"><Settings size={20} /></button><button onClick={() => handleDeleteProfile(profile.id)} className="min-h-12 min-w-12 rounded-2xl p-3 text-red-400 transition hover:bg-red-50 dark:hover:bg-red-500/10"><Trash2 size={20} /></button></div></div><div className="mb-4 flex-1 space-y-1 text-xs text-gray-500 dark:text-gray-300"><p>{t('backup.keep_label')}: {profile.max_keep_count || '∞'} / {profile.max_keep_days || '∞'} / {Math.floor(profile.max_keep_bytes / (1024 ** 3)) || '∞'} GB</p><p>{t('backup.local_storage_path')}: {profile.storage_path || t('backup.default_destination')}</p></div><button onClick={() => runProfile(profile.id)} className="min-h-12 rounded-[24px] bg-gradient-to-r from-slate-700 via-fuchsia-500 to-sky-500 px-4 py-3 text-sm font-black text-white shadow-btn transition hover:-translate-y-0.5 dark:from-[#232b4d] dark:via-dream-neon-pink dark:to-dream-neon-blue"><Play size={14} className="mr-2 inline" />{t('backup.run_now')}</button></div>)}
+          {profiles.map((profile) => (
+            <div key={profile.id} className="card-puffy flex flex-col p-5">
+              <div className="mb-3 flex items-start justify-between gap-3">
+                <div>
+                  <h3 className="font-black text-gray-800 dark:text-white">{profile.name}</h3>
+                  <p className="mt-1 text-xs text-gray-400">{t('backup.format_label')}: {profile.format} · {t(`backup.compression_preset_${normalizePreset(profile.compression_preset)}`)}</p>
+                </div>
+                <div className="flex gap-2">
+                  <button onClick={() => { setEditProfile(profile); setShowModal(true) }} className="min-h-12 min-w-12 rounded-2xl p-3 text-gray-500 transition hover:bg-pastel-blue/20 dark:hover:bg-dream-bg"><Settings size={20} /></button>
+                  <button onClick={() => handleDeleteProfile(profile.id)} className="min-h-12 min-w-12 rounded-2xl p-3 text-red-400 transition hover:bg-red-50 dark:hover:bg-red-500/10"><Trash2 size={20} /></button>
+                </div>
+              </div>
+              <div className="mb-4 flex-1 space-y-1 text-xs text-gray-500 dark:text-gray-300">
+                <p>{t('backup.keep_label')}: {profile.max_keep_count || '∞'} / {profile.max_keep_days || '∞'} / {Math.floor(profile.max_keep_bytes / (1024 ** 3)) || '∞'} GB</p>
+                <p>{t('backup.local_storage_path')}: {profile.storage_path || t('backup.default_destination')}</p>
+              </div>
+              <button onClick={() => runProfile(profile.id)} className="min-h-12 rounded-[24px] border border-white/70 bg-gradient-to-r from-pastel-blue via-pastel-pink to-pastel-yellow px-4 py-3 text-sm font-black text-slate-700 shadow-[0_16px_32px_rgba(255,182,193,0.3)] transition hover:-translate-y-0.5 dark:border-white/10 dark:from-[#35406d] dark:via-[#5c4f93] dark:to-[#3a88b8] dark:text-white">
+                <Play size={14} className="mr-2 inline" />
+                {t('backup.run_now')}
+              </button>
+            </div>
+          ))}
           {profiles.length === 0 && !loading && <div className="col-span-full rounded-[32px] border-2 border-dashed border-pastel-blue/30 py-12 text-center text-gray-400 dark:border-dream-border">{t('backup.no_profiles')}</div>}
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="font-black text-gray-800 dark:text-white">{t('backup.history')}</h2><div className="flex flex-wrap items-center gap-2"><select value={profileFilter} onChange={(event) => setProfileFilter(event.target.value)} className={FILTER}><option value="all">{t('backup.filter_all_profiles')}</option>{profiles.map((profile) => <option key={profile.id} value={profile.id}>{profile.name}</option>)}</select><div className="flex items-center gap-2 rounded-[24px] border border-pastel-blue/30 bg-white/70 px-3 py-2 dark:border-dream-border dark:bg-dream-surface/80"><CalendarRange size={16} className="text-pink-400" /><input type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} className={FILTER} /><span className="text-xs font-black text-gray-400">→</span><input type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} className={FILTER} /></div><label className="btn-puffy cursor-pointer px-4 py-3 text-sm font-black text-gray-700"><Upload size={14} className="mr-2 inline" />{uploading ? t('common.loading') : t('common.add')}<input type="file" accept=".zip,.tar.gz,.tgz,.7z" className="hidden" onChange={handleUpload} disabled={uploading} /></label></div></div>
-        <div className="card-puffy p-4">{loading ? <LoadingSpinner className="py-10" /> : filteredBackups.length === 0 ? <div className="py-16 text-center text-gray-400"><Archive size={48} className="mx-auto mb-3 opacity-30" />{t('backup.no_backups')}</div> : <div className="space-y-3">{filteredBackups.map((backup) => <div key={backup.path} className="flex flex-wrap items-center justify-between gap-3 rounded-[28px] bg-pastel-blue/10 p-4 dark:bg-dream-surface"><div className="min-w-0 flex-1"><p className="truncate font-black text-gray-700 dark:text-white">{backup.name}</p><p className="text-xs text-gray-400">{backup.profile_name || t('backup.no_profile')} · {formatDate(backup.created_at)} · {formatBytes(backup.size_bytes)}</p><p className="mt-1 text-[11px] text-gray-400">MD5: {backup.checksum_md5 || '-'} · SHA: {backup.checksum_sha256 || '-'}</p></div><div className="flex gap-2"><button onClick={() => setRestoreTarget(backup)} className="rounded-2xl bg-blue-50 px-4 py-3 text-sm font-black text-blue-600 transition hover:bg-blue-100 dark:bg-blue-500/10 dark:text-blue-300">{t('backup.restore')}</button><button onClick={() => deleteBackup(backup.path)} className="rounded-2xl bg-red-50 px-4 py-3 text-sm font-black text-red-500 transition hover:bg-red-100 dark:bg-red-500/10 dark:text-red-300">{t('backup.delete')}</button></div></div>)}</div>}</div>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-black text-gray-800 dark:text-white">{t('backup.history')}</h2>
+          <div className="flex w-full flex-wrap items-stretch gap-2 xl:w-auto xl:justify-end">
+            <select value={profileFilter} onChange={(event) => setProfileFilter(event.target.value)} className={FILTER}>
+              <option value="all">{t('backup.filter_all_profiles')}</option>
+              {profiles.map((profile) => <option key={profile.id} value={profile.id}>{profile.name}</option>)}
+            </select>
+            <div className="flex w-full flex-col gap-2 rounded-[24px] border border-pastel-blue/30 bg-white/70 px-3 py-2 sm:flex-row sm:items-center dark:border-dream-border dark:bg-dream-surface/80 xl:w-auto">
+              <div className="flex items-center gap-2 px-1 text-xs font-black text-gray-500">
+                <CalendarRange size={16} className="text-pink-400" />
+                <span>{t('backup.date_range')}</span>
+              </div>
+              <div className="flex flex-1 flex-wrap items-center gap-2">
+                <input type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} className={`${FILTER} flex-1 basis-[11rem] sm:min-w-[9rem]`} />
+                <span className="px-1 text-center text-xs font-black text-gray-400">→</span>
+                <input type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} className={`${FILTER} flex-1 basis-[11rem] sm:min-w-[9rem]`} />
+              </div>
+            </div>
+            <label className="btn-puffy flex cursor-pointer items-center justify-center px-4 py-3 text-sm font-black text-gray-700 xl:self-center">
+              <Upload size={14} className="mr-2 inline" />
+              {uploading ? t('common.loading') : t('common.add')}
+              <input type="file" accept=".zip,.tar.gz,.tgz,.7z" className="hidden" onChange={handleUpload} disabled={uploading} />
+            </label>
+          </div>
+        </div>
+        <div className="card-puffy p-4">
+          {loading ? (
+            <LoadingSpinner className="py-10" />
+          ) : filteredBackups.length === 0 ? (
+            <div className="py-16 text-center text-gray-400">
+              <Archive size={48} className="mx-auto mb-3 opacity-30" />
+              {t('backup.no_backups')}
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {filteredBackups.map((backup) => (
+                <div key={backup.path} className="flex flex-wrap items-center justify-between gap-3 rounded-[28px] bg-pastel-blue/10 p-4 dark:bg-dream-surface">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-black text-gray-700 dark:text-white">{backup.name}</p>
+                    <p className="text-xs text-gray-400">{backup.profile_name || t('backup.no_profile')} · {formatDate(backup.created_at)} · {formatBytes(backup.size_bytes)}</p>
+                    <div className="mt-2 space-y-1 text-[11px] text-gray-400">
+                      <p className="break-all"><span className="font-black">{t('backup.checksum_md5')}:</span> {backup.checksum_md5 || '-'}</p>
+                      <p className="break-all"><span className="font-black">{t('backup.checksum_sha256')}:</span> {backup.checksum_sha256 || '-'}</p>
+                    </div>
+                  </div>
+                  <div className="flex gap-2">
+                    <button onClick={() => setRestoreTarget(backup)} className="rounded-2xl bg-blue-50 px-4 py-3 text-sm font-black text-blue-600 transition hover:bg-blue-100 dark:bg-blue-500/10 dark:text-blue-300">{t('backup.restore')}</button>
+                    <button onClick={() => deleteBackup(backup.path)} className="rounded-2xl bg-red-50 px-4 py-3 text-sm font-black text-red-500 transition hover:bg-red-100 dark:bg-red-500/10 dark:text-red-300">{t('backup.delete')}</button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
-      <AnimatePresence>{showModal && <BackupProfileModal serverId={serverId} profile={editProfile} onSave={handleSaveProfile} onClose={() => setShowModal(false)} />}{restoreTarget && <RestoreModal serverId={serverId} backupPath={restoreTarget.path} backupName={restoreTarget.name} onRestore={handleRestore} onClose={() => setRestoreTarget(null)} />}</AnimatePresence>
+      <AnimatePresence>
+        {showModal && <BackupProfileModal serverId={serverId} profile={editProfile} onSave={handleSaveProfile} onClose={() => setShowModal(false)} />}
+        {restoreTarget && <RestoreModal serverId={serverId} backupPath={restoreTarget.path} backupName={restoreTarget.name} onRestore={handleRestore} onClose={() => setRestoreTarget(null)} />}
+      </AnimatePresence>
     </AppLayout>
   )
 }

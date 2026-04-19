@@ -407,7 +407,10 @@
     "keep_label": "保持",
     "default_destination": "既定のバックアップ保存先",
     "filter_all_profiles": "すべてのプロファイル",
-    "no_profile": "プロファイルなし"
+    "no_profile": "プロファイルなし",
+    "date_range": "期間指定",
+    "checksum_md5": "MD5",
+    "checksum_sha256": "SHA-256"
   },
   "users": {
     "title": "ユーザー管理",
@@ -455,7 +458,10 @@
       "backup": "バックアップ",
       "restart": "再起動",
       "command": "コマンド実行",
-      "broadcast": "アナウンス"
+      "broadcast": "アナウンス",
+      "start": "サーバー起動",
+      "stop": "サーバー停止",
+      "wait": "待機"
     },
     "create_success": "タスクを作成しました",
     "delete_success": "削除しました",
@@ -503,7 +509,22 @@
     "tab_trigger": "トリガー",
     "tab_tasks": "タスク",
     "profile_name": "プロファイル名",
-    "trigger_type": "トリガータイプ"
+    "trigger_type": "トリガータイプ",
+    "scope_global": "（グローバル）",
+    "profile_name_placeholder": "例: 毎日のメンテナンス",
+    "trigger_type_cron": "CRON（時刻ベース）",
+    "trigger_type_resource": "リソース（CPU / RAM）",
+    "resource_metric": "監視メトリクス",
+    "resource_threshold": "しきい値",
+    "resource_metric_cpu": "CPU使用率 (%)",
+    "resource_metric_ram": "RAM使用量 (MB)",
+    "trigger_summary_cron": "CRON: {cron}",
+    "trigger_summary_resource": "リソース: {metric} >= {threshold}",
+    "task_count": "設定済みタスク {count} 件",
+    "select_backup_profile": "バックアッププロファイルを選択",
+    "command_placeholder": "例: say Hello",
+    "wait_seconds_placeholder": "待機秒数",
+    "broadcast_placeholder": "メッセージ"
   },
   "players": {
     "title": "プレイヤー管理",

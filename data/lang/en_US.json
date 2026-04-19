@@ -407,7 +407,10 @@
     "keep_label": "Keep",
     "default_destination": "Default backup directory",
     "filter_all_profiles": "All Profiles",
-    "no_profile": "No profile"
+    "no_profile": "No profile",
+    "date_range": "Date Range",
+    "checksum_md5": "MD5",
+    "checksum_sha256": "SHA-256"
   },
   "users": {
     "title": "User Management",
@@ -455,7 +458,10 @@
       "backup": "Backup",
       "restart": "Restart",
       "command": "Run Command",
-      "broadcast": "Broadcast"
+      "broadcast": "Broadcast",
+      "start": "Start Server",
+      "stop": "Stop Server",
+      "wait": "Wait"
     },
     "create_success": "Task created",
     "delete_success": "Deleted",
@@ -503,7 +509,22 @@
     "tab_trigger": "Trigger",
     "tab_tasks": "Tasks",
     "profile_name": "Profile Name",
-    "trigger_type": "Trigger Type"
+    "trigger_type": "Trigger Type",
+    "scope_global": "(Global)",
+    "profile_name_placeholder": "e.g. Daily Maintenance",
+    "trigger_type_cron": "CRON (Time based)",
+    "trigger_type_resource": "Resource (CPU / RAM)",
+    "resource_metric": "Metric",
+    "resource_threshold": "Threshold",
+    "resource_metric_cpu": "CPU Usage (%)",
+    "resource_metric_ram": "RAM Usage (MB)",
+    "trigger_summary_cron": "CRON: {cron}",
+    "trigger_summary_resource": "Resource: {metric} >= {threshold}",
+    "task_count": "{count} tasks configured",
+    "select_backup_profile": "Select Backup Profile",
+    "command_placeholder": "e.g. say Hello",
+    "wait_seconds_placeholder": "Seconds",
+    "broadcast_placeholder": "Message"
   },
   "players": {
     "title": "Player Management",

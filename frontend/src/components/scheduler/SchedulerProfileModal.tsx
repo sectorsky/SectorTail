@@ -1,7 +1,9 @@
-import { useState, useEffect } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { motion } from 'framer-motion'
 import { X, Save, Settings, Clock, ListOrdered, Plus, Trash2, ArrowUp, ArrowDown } from 'lucide-react'
+
 import { useI18n } from '@/contexts/I18nContext'
+import { schedulerTaskNeedsServer, schedulerTaskTypeOptions } from '@/lib/schedulerUi'
 
 interface Props {
   profile?: any
@@ -12,100 +14,125 @@ interface Props {
   onClose: () => void
 }
 
+type SchedulerTask = {
+  type: string
+  command?: string
+  server_id?: string
+  profile_id?: string
+  seconds?: number
+  message?: string
+}
+
+const INPUT_CLS = 'w-full rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-2.5 text-sm text-gray-700 outline-none focus:border-pastel-blue dark:border-dream-border dark:bg-dream-surface dark:text-white'
+const TAB_ACTIVE = 'bg-gradient-to-r from-pastel-blue to-pastel-pink text-gray-800 shadow-btn dark:text-white'
+const TAB_IDLE = 'bg-white/70 text-gray-500 hover:bg-pastel-blue/20 dark:bg-dream-surface dark:text-gray-300'
+const ICON_BTN = 'flex h-10 w-10 items-center justify-center rounded-2xl text-gray-500 transition hover:-translate-y-0.5 hover:bg-pastel-blue/20 disabled:opacity-30 dark:text-gray-300 dark:hover:bg-dream-bg'
+const ACTION_BTN = 'flex h-11 w-11 items-center justify-center rounded-2xl border border-white/60 bg-white/80 text-gray-500 shadow-sm transition hover:-translate-y-0.5 hover:bg-pastel-blue/20 dark:border-white/10 dark:bg-dream-bg/80 dark:text-gray-200 dark:hover:bg-dream-surface'
+
 export default function SchedulerProfileModal({ profile, serverId, servers, backupProfiles, onSave, onClose }: Props) {
   const { t } = useI18n()
   const [tab, setTab] = useState<'basic' | 'trigger' | 'tasks'>('basic')
-  
   const [form, setForm] = useState({
     name: '',
     trigger_type: 'cron',
     trigger_config: '{"cron": "0 3 * * *"}',
     tasks: '[]',
-    is_enabled: true
+    is_enabled: true,
   })
-
-  const[tasks, setTasks] = useState<any[]>([])
+  const [tasks, setTasks] = useState<SchedulerTask[]>([])
   const [cronExpr, setCronExpr] = useState('0 3 * * *')
   const [resourceConfig, setResourceConfig] = useState({ metric: 'cpu', threshold: 90 })
 
   useEffect(() => {
-    if (profile) {
+    if (!profile) {
       setForm({
-        name: profile.name,
-        trigger_type: profile.trigger_type,
-        trigger_config: profile.trigger_config,
-        tasks: profile.tasks,
-        is_enabled: profile.is_enabled
+        name: '',
+        trigger_type: 'cron',
+        trigger_config: '{"cron": "0 3 * * *"}',
+        tasks: '[]',
+        is_enabled: true,
       })
-      setTasks(JSON.parse(profile.tasks || '[]'))
-      try {
-        const cfg = JSON.parse(profile.trigger_config || '{}')
-        if (profile.trigger_type === 'cron') setCronExpr(cfg.cron || '0 3 * * *')
-        else setResourceConfig({ metric: cfg.metric || 'cpu', threshold: cfg.threshold || 90 })
-      } catch {}
+      setTasks([])
+      setCronExpr('0 3 * * *')
+      setResourceConfig({ metric: 'cpu', threshold: 90 })
+      return
     }
-  },[profile])
+
+    setForm({
+      name: profile.name,
+      trigger_type: profile.trigger_type,
+      trigger_config: profile.trigger_config,
+      tasks: profile.tasks,
+      is_enabled: profile.is_enabled,
+    })
+    setTasks(JSON.parse(profile.tasks || '[]'))
+    try {
+      const cfg = JSON.parse(profile.trigger_config || '{}')
+      if (profile.trigger_type === 'cron') setCronExpr(cfg.cron || '0 3 * * *')
+      else setResourceConfig({ metric: cfg.metric || 'cpu', threshold: cfg.threshold || 90 })
+    } catch {}
+  }, [profile])
+
+  const taskOptions = useMemo(() => schedulerTaskTypeOptions(t), [t])
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault()
-    const trigger_config = form.trigger_type === 'cron' 
+    const trigger_config = form.trigger_type === 'cron'
       ? JSON.stringify({ cron: cronExpr })
       : JSON.stringify(resourceConfig)
-      
+
     onSave({
       ...form,
       trigger_config,
-      tasks: JSON.stringify(tasks)
+      tasks: JSON.stringify(tasks),
     })
   }
 
   const addTask = () => {
-    setTasks([...tasks, { type: 'command', command: 'say Hello' }])
+    setTasks((prev) => [...prev, { type: 'command', command: 'say Hello' }])
   }
 
-  const updateTask = (index: number, data: any) => {
-    const newTasks = [...tasks]
-    newTasks[index] = { ...newTasks[index], ...data }
-    setTasks(newTasks)
+  const updateTask = (index: number, data: Partial<SchedulerTask>) => {
+    setTasks((prev) => prev.map((task, taskIndex) => (taskIndex === index ? { ...task, ...data } : task)))
   }
 
   const removeTask = (index: number) => {
-    setTasks(tasks.filter((_, i) => i !== index))
+    setTasks((prev) => prev.filter((_, taskIndex) => taskIndex !== index))
   }
 
   const moveTask = (index: number, dir: number) => {
     if (index + dir < 0 || index + dir >= tasks.length) return
-    const newTasks = [...tasks]
-    const temp = newTasks[index]
-    newTasks[index] = newTasks[index + dir]
-    newTasks[index + dir] = temp
-    setTasks(newTasks)
+    const next = [...tasks]
+    const temp = next[index]
+    next[index] = next[index + dir]
+    next[index + dir] = temp
+    setTasks(next)
   }
 
-  const INPUT_CLS = "w-full px-4 py-2.5 rounded-2xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white focus:outline-none focus:border-pastel-blue bg-white"
+  const getBackupProfilesForTask = (task: SchedulerTask) => backupProfiles.filter((bp) => !serverId || bp.server_id === serverId || bp.server_id === task.server_id)
 
   return (
-    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4" onClick={e => e.target === e.currentTarget && onClose()}>
-      <motion.div initial={{ scale: 0.9, y: 20 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.9, y: 20 }} className="card-puffy w-full max-w-2xl p-6 relative max-h-[90vh] flex flex-col">
-        <button onClick={onClose} className="absolute top-4 right-4 p-2 rounded-xl hover:bg-gray-100 dark:hover:bg-dream-surface"><X size={18} /></button>
-        <h2 className="text-xl font-black text-gray-800 dark:text-white mb-4">{profile ? t('scheduler.edit_profile') : t('scheduler.create_profile')}</h2>
+    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <motion.div initial={{ scale: 0.9, y: 20 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.9, y: 20 }} className="card-puffy relative flex max-h-[90vh] w-full max-w-3xl flex-col p-6">
+        <button onClick={onClose} className="absolute right-4 top-4 rounded-2xl p-2 text-gray-400 transition hover:bg-white/70 dark:hover:bg-dream-surface"><X size={18} /></button>
+        <h2 className="mb-4 text-xl font-black text-gray-800 dark:text-white">{profile ? t('scheduler.edit_profile') : t('scheduler.create_profile')}</h2>
 
-        <div className="flex gap-2 mb-4 border-b border-pastel-blue/20 pb-2">
-          <button type="button" onClick={() => setTab('basic')} className={`px-4 py-2 rounded-xl font-bold text-sm ${tab === 'basic' ? 'bg-pastel-blue text-blue-800' : 'text-gray-500 hover:bg-gray-100'}`}><Settings size={14} className="inline mr-1"/> {t('scheduler.tab_basic')}</button>
-          <button type="button" onClick={() => setTab('trigger')} className={`px-4 py-2 rounded-xl font-bold text-sm ${tab === 'trigger' ? 'bg-pastel-blue text-blue-800' : 'text-gray-500 hover:bg-gray-100'}`}><Clock size={14} className="inline mr-1"/> {t('scheduler.tab_trigger')}</button>
-          <button type="button" onClick={() => setTab('tasks')} className={`px-4 py-2 rounded-xl font-bold text-sm ${tab === 'tasks' ? 'bg-pastel-blue text-blue-800' : 'text-gray-500 hover:bg-gray-100'}`}><ListOrdered size={14} className="inline mr-1"/> {t('scheduler.tab_tasks')}</button>
+        <div className="mb-4 flex flex-wrap gap-2 border-b border-pastel-blue/20 pb-3 dark:border-dream-border">
+          <button type="button" onClick={() => setTab('basic')} className={`rounded-2xl px-4 py-2 text-sm font-black transition ${tab === 'basic' ? TAB_ACTIVE : TAB_IDLE}`}><Settings size={14} className="mr-1 inline" /> {t('scheduler.tab_basic')}</button>
+          <button type="button" onClick={() => setTab('trigger')} className={`rounded-2xl px-4 py-2 text-sm font-black transition ${tab === 'trigger' ? TAB_ACTIVE : TAB_IDLE}`}><Clock size={14} className="mr-1 inline" /> {t('scheduler.tab_trigger')}</button>
+          <button type="button" onClick={() => setTab('tasks')} className={`rounded-2xl px-4 py-2 text-sm font-black transition ${tab === 'tasks' ? TAB_ACTIVE : TAB_IDLE}`}><ListOrdered size={14} className="mr-1 inline" /> {t('scheduler.tab_tasks')}</button>
         </div>
 
-        <form onSubmit={submit} className="flex-1 overflow-y-auto pr-2 space-y-4">
+        <form onSubmit={submit} className="flex-1 space-y-4 overflow-y-auto pr-2">
           {tab === 'basic' && (
             <div className="space-y-4">
               <div>
-                <label className="block text-xs font-bold text-gray-500 mb-1">{t('scheduler.profile_name')} *</label>
-                <input required value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} className={INPUT_CLS} placeholder="Daily Maintenance" />
+                <label className="mb-1 block text-xs font-bold text-gray-500">{t('scheduler.profile_name')} *</label>
+                <input required value={form.name} onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))} className={INPUT_CLS} placeholder={t('scheduler.profile_name_placeholder')} />
               </div>
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input type="checkbox" checked={form.is_enabled} onChange={e => setForm(f => ({ ...f, is_enabled: e.target.checked }))} className="w-4 h-4 accent-blue-500" />
-                <span className="text-sm font-bold text-gray-700 dark:text-gray-300">{t('scheduler.enabled')}</span>
+              <label className="flex cursor-pointer items-center gap-3 rounded-[24px] border border-pastel-blue/30 bg-white/70 px-4 py-3 text-sm font-bold text-gray-700 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200">
+                <input type="checkbox" checked={form.is_enabled} onChange={(e) => setForm((prev) => ({ ...prev, is_enabled: e.target.checked }))} className="h-5 w-5 accent-pink-500" />
+                <span>{t('scheduler.enabled')}</span>
               </label>
             </div>
           )}
@@ -113,34 +140,34 @@ export default function SchedulerProfileModal({ profile, serverId, servers, back
           {tab === 'trigger' && (
             <div className="space-y-4">
               <div>
-                <label className="block text-xs font-bold text-gray-500 mb-1">{t('scheduler.trigger_type')}</label>
-                <select value={form.trigger_type} onChange={e => setForm(f => ({ ...f, trigger_type: e.target.value }))} className={INPUT_CLS}>
-                  <option value="cron">CRON (Time based)</option>
-                  <option value="resource">Resource (CPU/RAM)</option>
+                <label className="mb-1 block text-xs font-bold text-gray-500">{t('scheduler.trigger_type')}</label>
+                <select value={form.trigger_type} onChange={(e) => setForm((prev) => ({ ...prev, trigger_type: e.target.value }))} className={INPUT_CLS}>
+                  <option value="cron">{t('scheduler.trigger_type_cron')}</option>
+                  <option value="resource">{t('scheduler.trigger_type_resource')}</option>
                 </select>
               </div>
-              
+
               {form.trigger_type === 'cron' ? (
                 <div>
-                  <label className="block text-xs font-bold text-gray-500 mb-1">CRON Expression</label>
-                  <input value={cronExpr} onChange={e => setCronExpr(e.target.value)} className={`${INPUT_CLS} font-mono`} placeholder="0 3 * * *" />
-                  <div className="flex flex-wrap gap-2 mt-2">
-                    <button type="button" onClick={() => setCronExpr('0 3 * * *')} className="text-xs px-3 py-1 bg-gray-100 rounded-lg">Daily 3AM</button>
-                    <button type="button" onClick={() => setCronExpr('0 * * * *')} className="text-xs px-3 py-1 bg-gray-100 rounded-lg">Hourly</button>
+                  <label className="mb-1 block text-xs font-bold text-gray-500">{t('scheduler.cron_label')}</label>
+                  <input value={cronExpr} onChange={(e) => setCronExpr(e.target.value)} className={`${INPUT_CLS} font-mono`} placeholder="0 3 * * *" />
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <button type="button" onClick={() => setCronExpr('0 3 * * *')} className="rounded-2xl bg-pastel-blue/15 px-3 py-2 text-xs font-black text-gray-700 transition hover:bg-pastel-blue/30 dark:bg-dream-surface dark:text-gray-200">{t('scheduler.preset_daily_3am')}</button>
+                    <button type="button" onClick={() => setCronExpr('0 * * * *')} className="rounded-2xl bg-pastel-pink/15 px-3 py-2 text-xs font-black text-gray-700 transition hover:bg-pastel-pink/30 dark:bg-dream-surface dark:text-gray-200">{t('scheduler.preset_hourly')}</button>
                   </div>
                 </div>
               ) : (
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid gap-3 md:grid-cols-2">
                   <div>
-                    <label className="block text-xs font-bold text-gray-500 mb-1">Metric</label>
-                    <select value={resourceConfig.metric} onChange={e => setResourceConfig(r => ({ ...r, metric: e.target.value }))} className={INPUT_CLS}>
-                      <option value="cpu">CPU Usage (%)</option>
-                      <option value="ram">RAM Usage (MB)</option>
+                    <label className="mb-1 block text-xs font-bold text-gray-500">{t('scheduler.resource_metric')}</label>
+                    <select value={resourceConfig.metric} onChange={(e) => setResourceConfig((prev) => ({ ...prev, metric: e.target.value }))} className={INPUT_CLS}>
+                      <option value="cpu">{t('scheduler.resource_metric_cpu')}</option>
+                      <option value="ram">{t('scheduler.resource_metric_ram')}</option>
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-gray-500 mb-1">Threshold</label>
-                    <input type="number" value={resourceConfig.threshold} onChange={e => setResourceConfig(r => ({ ...r, threshold: Number(e.target.value) }))} className={INPUT_CLS} />
+                    <label className="mb-1 block text-xs font-bold text-gray-500">{t('scheduler.resource_threshold')}</label>
+                    <input type="number" value={resourceConfig.threshold} onChange={(e) => setResourceConfig((prev) => ({ ...prev, threshold: Number(e.target.value) }))} className={INPUT_CLS} />
                   </div>
                 </div>
               )}
@@ -149,52 +176,49 @@ export default function SchedulerProfileModal({ profile, serverId, servers, back
 
           {tab === 'tasks' && (
             <div className="space-y-3">
-              {tasks.map((task, i) => (
-                <div key={i} className="p-3 bg-pastel-blue/10 dark:bg-dream-surface rounded-2xl flex items-start gap-3">
-                  <div className="flex flex-col gap-1 mt-1">
-                    <button type="button" onClick={() => moveTask(i, -1)} disabled={i === 0} className="p-1 text-gray-400 hover:text-gray-600 disabled:opacity-30"><ArrowUp size={14}/></button>
-                    <button type="button" onClick={() => moveTask(i, 1)} disabled={i === tasks.length - 1} className="p-1 text-gray-400 hover:text-gray-600 disabled:opacity-30"><ArrowDown size={14}/></button>
+              {tasks.map((task, index) => (
+                <div key={`${task.type}-${index}`} className="flex items-start gap-3 rounded-[28px] bg-gradient-to-br from-pastel-blue/15 via-white to-pastel-pink/15 p-4 dark:from-dream-bg dark:via-dream-surface dark:to-dream-bg">
+                  <div className="mt-1 flex flex-col gap-2">
+                    <button type="button" onClick={() => moveTask(index, -1)} disabled={index === 0} className={ICON_BTN}><ArrowUp size={16} /></button>
+                    <button type="button" onClick={() => moveTask(index, 1)} disabled={index === tasks.length - 1} className={ICON_BTN}><ArrowDown size={16} /></button>
                   </div>
                   <div className="flex-1 space-y-2">
-                    <div className="flex gap-2">
-                      <select value={task.type} onChange={e => updateTask(i, { type: e.target.value })} className="flex-1 px-3 py-1.5 rounded-xl border-2 border-pastel-blue/40 text-sm focus:outline-none dark:bg-dream-bg dark:text-white">
-                        <option value="command">Command</option>
-                        <option value="start">Start Server</option>
-                        <option value="stop">Stop Server</option>
-                        <option value="restart">Restart Server</option>
-                        <option value="backup">Backup</option>
-                        <option value="wait">Wait</option>
-                        <option value="broadcast">Broadcast</option>
+                    <div className="flex flex-col gap-2 lg:flex-row">
+                      <select value={task.type} onChange={(e) => updateTask(index, { type: e.target.value })} className={`${INPUT_CLS} lg:flex-1`}>
+                        {taskOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                       </select>
-                      {!serverId && task.type !== 'wait' && task.type !== 'broadcast' && (
-                        <select value={task.server_id || ''} onChange={e => updateTask(i, { server_id: e.target.value })} className="flex-1 px-3 py-1.5 rounded-xl border-2 border-pastel-blue/40 text-sm focus:outline-none dark:bg-dream-bg dark:text-white">
-                          <option value="">Select Server</option>
-                          {servers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                      {!serverId && schedulerTaskNeedsServer(task.type) && (
+                        <select value={task.server_id || ''} onChange={(e) => updateTask(index, { server_id: e.target.value })} className={`${INPUT_CLS} lg:flex-1`}>
+                          <option value="">{t('scheduler.select_server')}</option>
+                          {servers.map((server) => <option key={server.id} value={server.id}>{server.name}</option>)}
                         </select>
                       )}
                     </div>
-                    {task.type === 'command' && <input value={task.command || ''} onChange={e => updateTask(i, { command: e.target.value })} placeholder="say Hello" className="w-full px-3 py-1.5 rounded-xl border-2 border-pastel-blue/40 text-sm font-mono dark:bg-dream-bg dark:text-white" />}
-                    {task.type === 'wait' && <input type="number" value={task.seconds || 5} onChange={e => updateTask(i, { seconds: Number(e.target.value) })} placeholder="Seconds" className="w-full px-3 py-1.5 rounded-xl border-2 border-pastel-blue/40 text-sm dark:bg-dream-bg dark:text-white" />}
-                    {task.type === 'broadcast' && <input value={task.message || ''} onChange={e => updateTask(i, { message: e.target.value })} placeholder="Message" className="w-full px-3 py-1.5 rounded-xl border-2 border-pastel-blue/40 text-sm dark:bg-dream-bg dark:text-white" />}
+                    {task.type === 'command' && <input value={task.command || ''} onChange={(e) => updateTask(index, { command: e.target.value })} placeholder={t('scheduler.command_placeholder')} className={`${INPUT_CLS} font-mono`} />}
+                    {task.type === 'wait' && <input type="number" value={task.seconds || 5} onChange={(e) => updateTask(index, { seconds: Number(e.target.value) })} placeholder={t('scheduler.wait_seconds_placeholder')} className={INPUT_CLS} />}
+                    {task.type === 'broadcast' && <input value={task.message || ''} onChange={(e) => updateTask(index, { message: e.target.value })} placeholder={t('scheduler.broadcast_placeholder')} className={INPUT_CLS} />}
                     {task.type === 'backup' && (
-                      <select value={task.profile_id || ''} onChange={e => updateTask(i, { profile_id: e.target.value })} className="w-full px-3 py-1.5 rounded-xl border-2 border-pastel-blue/40 text-sm dark:bg-dream-bg dark:text-white">
-                        <option value="">Select Backup Profile</option>
-                        {backupProfiles.filter(bp => !serverId || bp.server_id === serverId || bp.server_id === task.server_id).map(bp => <option key={bp.id} value={bp.id}>{bp.name}</option>)}
+                      <select value={task.profile_id || ''} onChange={(e) => updateTask(index, { profile_id: e.target.value })} className={INPUT_CLS}>
+                        <option value="">{t('scheduler.select_backup_profile')}</option>
+                        {getBackupProfilesForTask(task).map((backupProfile) => <option key={backupProfile.id} value={backupProfile.id}>{backupProfile.name}</option>)}
                       </select>
                     )}
                   </div>
-                  <button type="button" onClick={() => removeTask(i)} className="p-2 text-red-400 hover:bg-red-50 rounded-xl"><Trash2 size={16}/></button>
+                  <button type="button" onClick={() => removeTask(index)} className={`${ACTION_BTN} text-red-400 hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-500/10`} title={t('common.delete')}>
+                    <Trash2 size={18} />
+                  </button>
                 </div>
               ))}
-              <button type="button" onClick={addTask} className="w-full py-2 border-2 border-dashed border-pastel-blue/50 rounded-2xl text-blue-500 font-bold flex items-center justify-center gap-2 hover:bg-pastel-blue/10">
-                <Plus size={16} /> Add Task
+              {tasks.length === 0 && <div className="rounded-[28px] border-2 border-dashed border-pastel-blue/30 px-4 py-10 text-center text-sm text-gray-400 dark:border-dream-border">{t('scheduler.no_tasks')}</div>}
+              <button type="button" onClick={addTask} className="flex w-full items-center justify-center gap-2 rounded-[24px] border border-white/70 bg-gradient-to-r from-pastel-blue via-pastel-pink to-pastel-yellow px-4 py-3 text-sm font-black text-slate-700 shadow-[0_12px_24px_rgba(255,182,193,0.25)] transition hover:-translate-y-0.5 dark:border-white/10 dark:from-[#35406d] dark:via-[#5c4f93] dark:to-[#3a88b8] dark:text-white">
+                <Plus size={18} /> {t('scheduler.add_task')}
               </button>
             </div>
           )}
 
-          <div className="pt-4 flex gap-3 mt-auto">
-            <button type="button" onClick={onClose} className="flex-1 py-3 rounded-2xl border-2 border-gray-200 text-gray-500 font-bold hover:bg-gray-50">{t('common.cancel')}</button>
-            <button type="submit" className="flex-1 btn-puffy py-3 text-gray-700 font-bold"><Save size={16} className="inline mr-2"/>{t('common.save')}</button>
+          <div className="mt-auto flex gap-3 pt-4">
+            <button type="button" onClick={onClose} className="flex-1 rounded-2xl border-2 border-gray-200 py-3 font-bold text-gray-500 transition hover:bg-gray-50">{t('common.cancel')}</button>
+            <button type="submit" className="btn-puffy flex-1 py-3 font-bold text-gray-700"><Save size={16} className="mr-2 inline" />{t('common.save')}</button>
           </div>
         </form>
       </motion.div>

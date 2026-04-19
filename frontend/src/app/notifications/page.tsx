@@ -1,50 +1,40 @@
 'use client'
 import { useEffect, useState, useCallback } from 'react'
+import { Download, Search, Bell, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react'
+import { motion } from 'framer-motion'
+import toast from 'react-hot-toast'
+
 import AppLayout from '@/components/layout/AppLayout'
-import { notificationApi, serverApi } from '@/lib/api'
 import { NotificationItem } from '@/components/NotificationCenter'
 import { useI18n } from '@/contexts/I18nContext'
 import { useAppSettings } from '@/contexts/SettingsContext'
-import { Download, Search, Filter, Bell, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react'
-import { motion } from 'framer-motion'
-import toast from 'react-hot-toast'
+import { notificationApi, serverApi } from '@/lib/api'
 
 export default function NotificationsPage() {
   const { t } = useI18n()
   const { formatDateTZ } = useAppSettings()
-  const[notifications, setNotifications] = useState<NotificationItem[]>([])
+  const [notifications, setNotifications] = useState<NotificationItem[]>([])
   const [servers, setServers] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
-  const[hasMore, setHasMore] = useState(true)
-  
-  const [filters, setFilters] = useState({
-    type: '',
-    status: '',
-    server_id: '',
-    keyword: ''
-  })
+  const [hasMore, setHasMore] = useState(true)
+  const [filters, setFilters] = useState({ type: '', status: '', server_id: '', keyword: '' })
 
   const loadServers = useCallback(async () => {
     try {
       const res = await serverApi.list()
       setServers(res.data)
     } catch {}
-  },[])
+  }, [])
 
-  const loadNotifications = useCallback(async (isLoadMore = false) => {
+  const loadNotifications = useCallback(async (isLoadMore = false, offsetOverride = 0) => {
     if (isLoadMore) setLoadingMore(true)
     else setLoading(true)
-    
+
     try {
-      const offset = isLoadMore ? notifications.length : 0
-      const res = await notificationApi.list({ ...filters, limit: 50, offset })
-      
-      if (isLoadMore) {
-        setNotifications(prev => [...prev, ...res.data])
-      } else {
-        setNotifications(res.data)
-      }
+      const res = await notificationApi.list({ ...filters, limit: 50, offset: isLoadMore ? offsetOverride : 0 })
+      if (isLoadMore) setNotifications((prev) => [...prev, ...res.data])
+      else setNotifications(res.data)
       setHasMore(res.data.length === 50)
     } catch {
       toast.error(t('common.error'))
@@ -52,7 +42,7 @@ export default function NotificationsPage() {
       setLoading(false)
       setLoadingMore(false)
     }
-  }, [filters, notifications.length, t])
+  }, [filters, t])
 
   useEffect(() => {
     loadServers()
@@ -60,7 +50,7 @@ export default function NotificationsPage() {
 
   useEffect(() => {
     loadNotifications(false)
-  },[filters])
+  }, [loadNotifications])
 
   const handleExport = async () => {
     try {
@@ -81,7 +71,7 @@ export default function NotificationsPage() {
     switch (status) {
       case 'running': return <Loader2 size={16} className="animate-spin text-blue-400" />
       case 'success': return <CheckCircle2 size={16} className="text-green-500" />
-      case 'failed':  return <AlertCircle size={16} className="text-red-500" />
+      case 'failed': return <AlertCircle size={16} className="text-red-500" />
       default: return <Bell size={16} className="text-gray-400" />
     }
   }
@@ -89,74 +79,74 @@ export default function NotificationsPage() {
   return (
     <AppLayout title={t('nav.notifications')}>
       <div className="space-y-4">
-        <div className="flex items-center justify-between flex-wrap gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <Bell size={20} className="text-pastel-pink" />
-            <h2 className="font-black text-gray-800 dark:text-white text-xl">{t('nav.notifications')}</h2>
+            <h2 className="text-xl font-black text-gray-800 dark:text-white">{t('nav.notifications')}</h2>
           </div>
-          <button onClick={handleExport} className="btn-puffy px-4 py-2 text-gray-700 font-bold text-sm flex items-center gap-2">
+          <button onClick={handleExport} className="btn-puffy flex items-center gap-2 px-4 py-2 text-sm font-bold text-gray-700">
             <Download size={16} /> {t('common.export')} CSV
           </button>
         </div>
 
-        <div className="card-puffy p-4 flex flex-wrap gap-3">
-          <div className="flex-1 min-w-[200px] relative">
+        <div className="card-puffy flex flex-wrap gap-3 p-4">
+          <div className="relative min-w-[200px] flex-1">
             <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-            <input 
-              value={filters.keyword} 
-              onChange={e => setFilters(f => ({ ...f, keyword: e.target.value }))}
+            <input
+              value={filters.keyword}
+              onChange={(e) => setFilters((f) => ({ ...f, keyword: e.target.value }))}
               placeholder={t('common.search')}
-              className="w-full pl-9 pr-4 py-2.5 rounded-xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white focus:outline-none"
+              className="w-full rounded-xl border-2 border-pastel-blue/40 py-2.5 pl-9 pr-4 focus:outline-none dark:border-dream-border dark:bg-dream-surface dark:text-white"
             />
           </div>
-          <select value={filters.type} onChange={e => setFilters(f => ({ ...f, type: e.target.value }))} className="px-4 py-2.5 rounded-xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white focus:outline-none">
+          <select value={filters.type} onChange={(e) => setFilters((f) => ({ ...f, type: e.target.value }))} className="rounded-xl border-2 border-pastel-blue/40 px-4 py-2.5 focus:outline-none dark:border-dream-border dark:bg-dream-surface dark:text-white">
             <option value="">{t('notifications.filter_all_types')}</option>
             <option value="backup">Backup</option>
             <option value="restore">Restore</option>
             <option value="schedule">Schedule</option>
             <option value="server">Server</option>
           </select>
-          <select value={filters.status} onChange={e => setFilters(f => ({ ...f, status: e.target.value }))} className="px-4 py-2.5 rounded-xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white focus:outline-none">
+          <select value={filters.status} onChange={(e) => setFilters((f) => ({ ...f, status: e.target.value }))} className="rounded-xl border-2 border-pastel-blue/40 px-4 py-2.5 focus:outline-none dark:border-dream-border dark:bg-dream-surface dark:text-white">
             <option value="">{t('notifications.filter_all_status')}</option>
             <option value="running">Running</option>
             <option value="success">Success</option>
             <option value="failed">Failed</option>
           </select>
-          <select value={filters.server_id} onChange={e => setFilters(f => ({ ...f, server_id: e.target.value }))} className="px-4 py-2.5 rounded-xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white focus:outline-none">
+          <select value={filters.server_id} onChange={(e) => setFilters((f) => ({ ...f, server_id: e.target.value }))} className="rounded-xl border-2 border-pastel-blue/40 px-4 py-2.5 focus:outline-none dark:border-dream-border dark:bg-dream-surface dark:text-white">
             <option value="">{t('notifications.filter_all_servers')}</option>
-            {servers.map(s => <option key={s.id} value={s.id}>{s.display_name || s.name}</option>)}
+            {servers.map((server) => <option key={server.id} value={server.id}>{server.display_name || server.name}</option>)}
           </select>
         </div>
 
         <div className="card-puffy p-4">
           {loading ? (
-            <div className="text-center py-10 text-gray-400">{t('common.loading')}</div>
+            <div className="py-10 text-center text-gray-400">{t('common.loading')}</div>
           ) : notifications.length === 0 ? (
-            <div className="text-center py-10 text-gray-400">
+            <div className="py-10 text-center text-gray-400">
               <Bell size={40} className="mx-auto mb-2 opacity-30" />
               <p>{t('notifications.empty')}</p>
             </div>
           ) : (
             <div className="space-y-2">
-              {notifications.map(n => (
-                <motion.div key={n.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="flex items-start gap-3 p-4 bg-pastel-blue/10 dark:bg-dream-surface rounded-2xl">
-                  <div className="mt-1">{getIcon(n.status)}</div>
-                  <div className="flex-1 min-w-0">
+              {notifications.map((notification) => (
+                <motion.div key={notification.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="flex items-start gap-3 rounded-2xl bg-pastel-blue/10 p-4 dark:bg-dream-surface">
+                  <div className="mt-1">{getIcon(notification.status)}</div>
+                  <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">
-                      <h4 className="font-bold text-gray-800 dark:text-white truncate">{n.title}</h4>
-                      <span className="text-xs text-gray-400 whitespace-nowrap">{formatDateTZ(n.created_at)}</span>
+                      <h4 className="truncate font-bold text-gray-800 dark:text-white">{notification.title}</h4>
+                      <span className="whitespace-nowrap text-xs text-gray-400">{formatDateTZ(notification.created_at)}</span>
                     </div>
-                    <p className="text-sm text-gray-600 dark:text-gray-300 mt-1">{n.message}</p>
-                    {n.detail && n.detail !== "{}" && (
-                      <div className="mt-2 p-2 bg-white/50 dark:bg-black/20 rounded-xl text-xs font-mono text-gray-500 overflow-x-auto">
-                        {n.detail}
+                    <p className="mt-1 break-all text-sm text-gray-600 dark:text-gray-300">{notification.message}</p>
+                    {notification.detail && notification.detail !== '{}' && (
+                      <div className="mt-2 rounded-xl bg-white/50 p-2 text-xs font-mono text-gray-500 break-all whitespace-pre-wrap dark:bg-black/20">
+                        {notification.detail}
                       </div>
                     )}
                   </div>
                 </motion.div>
               ))}
               {hasMore && (
-                <button onClick={() => loadNotifications(true)} disabled={loadingMore} className="w-full py-3 mt-4 rounded-xl border-2 border-pastel-blue/30 text-gray-500 font-bold hover:bg-pastel-blue/10 transition-colors">
+                <button onClick={() => loadNotifications(true, notifications.length)} disabled={loadingMore} className="mt-4 w-full rounded-xl border-2 border-pastel-blue/30 py-3 font-bold text-gray-500 transition-colors hover:bg-pastel-blue/10">
                   {loadingMore ? t('common.loading') : t('notifications.load_more')}
                 </button>
               )}

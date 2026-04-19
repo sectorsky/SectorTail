@@ -1,5 +1,6 @@
 'use client'
 import { Cloud, Plus, Trash2 } from 'lucide-react'
+import { v4 as uuidv4 } from 'uuid'
 
 import { BackupStorageTarget, BackupStorageType } from '@/types'
 import { useI18n } from '@/contexts/I18nContext'
@@ -23,7 +24,7 @@ export default function BackupStorageTargetsEditor({ value, onChange }: Props) {
     onChange([
       ...value,
       {
-        id: crypto.randomUUID(),
+        id: uuidv4(),
         name: `target-${value.length + 1}`,
         storage_type: 's3',
         remote_path: '',
@@ -44,14 +45,16 @@ export default function BackupStorageTargetsEditor({ value, onChange }: Props) {
           <p className="text-xs text-gray-400">{t('backup.storage_targets_hint')}</p>
         </div>
         <button type="button" onClick={add} className="btn-puffy px-4 py-2 text-sm font-bold text-gray-700">
-          <Plus size={14} className="mr-1 inline" />{t('backup.add_storage_target')}
+          <Plus size={14} className="mr-1 inline" />
+          {t('backup.add_storage_target')}
         </button>
       </div>
       {value.map((target) => (
         <div key={target.id} className="space-y-3 rounded-[28px] border border-pastel-pink/30 bg-gradient-to-br from-white to-pastel-pink/10 p-4 dark:border-dream-border dark:from-dream-surface dark:to-dream-bg">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2 text-sm font-black text-gray-700 dark:text-white">
-              <Cloud size={16} className="text-pink-400" />{target.name || t('backup.storage_target')}
+              <Cloud size={16} className="text-pink-400" />
+              {target.name || t('backup.storage_target')}
             </div>
             <button type="button" onClick={() => remove(target.id)} className="rounded-2xl p-3 text-red-400 transition hover:bg-red-50 dark:hover:bg-red-500/10">
               <Trash2 size={16} />
