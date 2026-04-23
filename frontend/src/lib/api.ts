@@ -109,6 +109,39 @@ export const backupApi = {
   },
 }
 
+/**
+ * バックアップ保存先 (destination) 専用 API クライアント。
+ *
+ * - 型一覧の取得
+ * - 未保存設定での接続確認・フォルダ一覧取得
+ * - OAuth 認可フロー (start / callback / refresh)
+ * - プロファイルに紐付いた保存先の接続確認・フォルダ一覧・ルート選択・アップロード・並べ替え
+ */
+export const backupDestApi = {
+  types: () => api.get('/backup/destinations/types'),
+  testConnection: (payload: any) => api.post('/backup/destinations/test-connection', payload),
+  browse: (payload: any) => api.post('/backup/destinations/browse', payload),
+  oauthStart: (payload: any) => api.post('/backup/destinations/oauth/start', payload),
+  oauthCallback: (payload: any) => api.post('/backup/destinations/oauth/callback', payload),
+  oauthRefresh: (payload: any) => api.post('/backup/destinations/oauth/refresh', payload),
+
+  list: (serverId: string, profileId: string) =>
+    api.get(`/backup/${serverId}/profiles/${profileId}/destinations`),
+  testSaved: (serverId: string, profileId: string, targetId: string) =>
+    api.post(`/backup/${serverId}/profiles/${profileId}/destinations/${targetId}/test-connection`),
+  browseSaved: (serverId: string, profileId: string, targetId: string, payload: any) =>
+    api.post(`/backup/${serverId}/profiles/${profileId}/destinations/${targetId}/browse`, payload),
+  selectRoot: (serverId: string, profileId: string, targetId: string, remote_path: string) =>
+    api.post(`/backup/${serverId}/profiles/${profileId}/destinations/${targetId}/select-root`, { remote_path }),
+  uploadTo: (serverId: string, profileId: string, targetId: string, file: File) => {
+    const form = new FormData()
+    form.append('file', file)
+    return api.post(`/backup/${serverId}/profiles/${profileId}/destinations/${targetId}/upload`, form)
+  },
+  reorder: (serverId: string, profileId: string, order: string[]) =>
+    api.post(`/backup/${serverId}/profiles/${profileId}/destinations/reorder`, { order }),
+}
+
 export const playerApi = {
   online: (serverId: string) => api.get(`/players/${serverId}/online`),
   whitelist: (serverId: string) => api.get(`/players/${serverId}/whitelist`),

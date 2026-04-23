@@ -1,16 +1,104 @@
+"""
+StorageService — 保存先設定の正規化、直列アップロード、UI 連携 API。
+
+- 保存先は BackupProfile.storage_targets に JSON 文字列で保持される。
+- `priority` 昇順で並び替え、`is_enabled=true` のみを対象に **直列** でアップロードする（並列不可）。
+- 認証情報は可能な場合のみ暗号化して保存する（先頭が "gAAAA" 以外の値は平文として扱い後方互換）。
+"""
+from __future__ import annotations
+
 import asyncio
+import fnmatch
 import json
 import logging
+import time
+import uuid
+from dataclasses import asdict
 from typing import Any, Dict, List
 
-from services.storage_adapters import ADAPTERS, UploadResult
+from services.storage import (
+    ADAPTERS,
+    SUPPORTED_TYPES,
+    BrowseResult,
+    ConnectionTestResult,
+    UploadResult,
+    resolve_adapter,
+)
+from core.crypto import decrypt_dict, encrypt_dict
 
 logger = logging.getLogger(__name__)
 
 
+# ---------------------------------------------------------------------------
+# Helpers: credential cryptography (opt-in, backwards compatible)
+# ---------------------------------------------------------------------------
+_ENCRYPTED_PREFIX = "enc:v1:"
+
+
+def _maybe_encrypt_credentials(raw: Any) -> str:
+    """保存用に認証情報を文字列化（可能なら暗号化）する。"""
+    if not raw:
+        return ""
+    if isinstance(raw, str):
+        # 既に暗号化済みならそのまま
+        if raw.startswith(_ENCRYPTED_PREFIX):
+            return raw
+        # 平文 JSON とみなして dict 化してから暗号化
+        try:
+            data = json.loads(raw)
+        except (json.JSONDecodeError, TypeError):
+            return raw
+    elif isinstance(raw, dict):
+        data = raw
+    else:
+        return ""
+    if not data:
+        return ""
+    return _ENCRYPTED_PREFIX + encrypt_dict(data)
+
+
+def _decrypt_credentials(stored: Any) -> dict[str, Any]:
+    """DB に格納された認証情報を dict に復号。"""
+    if not stored:
+        return {}
+    if isinstance(stored, dict):
+        return stored
+    if isinstance(stored, str):
+        if stored.startswith(_ENCRYPTED_PREFIX):
+            token = stored[len(_ENCRYPTED_PREFIX):]
+            return decrypt_dict(token)
+        try:
+            return json.loads(stored)
+        except (json.JSONDecodeError, TypeError):
+            return {}
+    return {}
+
+
+def _redact_credentials(creds: dict[str, Any]) -> dict[str, Any]:
+    """UI に返すためにシークレットをマスクする。"""
+    masked: dict[str, Any] = {}
+    secret_keys = {
+        "password", "passphrase", "secret_access_key", "access_token",
+        "refresh_token", "client_secret", "private_key", "host_key", "app_secret",
+    }
+    for key, value in creds.items():
+        if key in secret_keys and value:
+            masked[key] = "•" * 8
+        else:
+            masked[key] = value
+    return masked
+
+
+# ---------------------------------------------------------------------------
+# Main service
+# ---------------------------------------------------------------------------
 class StorageService:
+    # ------------------------------------------------------------------
+    # Normalisation
+    # ------------------------------------------------------------------
     @staticmethod
     def normalize_targets(raw_targets: str | list[dict[str, Any]] | None) -> List[dict[str, Any]]:
+        """保存先リストを正規化し、`priority` 昇順にソートする。"""
         if not raw_targets:
             return []
         if isinstance(raw_targets, str):
@@ -20,28 +108,134 @@ class StorageService:
                 return []
         else:
             targets = raw_targets
+        if not isinstance(targets, list):
+            return []
+
         normalized: list[dict[str, Any]] = []
         for index, target in enumerate(targets):
             if not isinstance(target, dict):
                 continue
+            storage_type = str(target.get("storage_type") or target.get("type") or "s3")
+            if storage_type not in SUPPORTED_TYPES:
+                # 未知の保存先種別は読み込み時にスキップせず保持はするが、実行時に弾かれる
+                logger.warning("Unknown storage type in profile: %s", storage_type)
+            stored_credentials = target.get("credentials_json") or target.get("credentials") or ""
+            credentials = _decrypt_credentials(stored_credentials)
             normalized.append(
                 {
-                    "id": target.get("id") or f"target-{index}",
-                    "name": target.get("name") or target.get("storage_type", "storage"),
-                    "storage_type": target.get("storage_type", "s3"),
-                    "remote_path": target.get("remote_path", ""),
+                    "id": target.get("id") or f"target-{uuid.uuid4().hex[:8]}",
+                    "name": target.get("name") or storage_type,
+                    "storage_type": storage_type,
+                    "remote_path": target.get("remote_path", "") or target.get("root_path_or_id", ""),
+                    "root_path_or_id": target.get("root_path_or_id") or target.get("remote_path") or "",
                     "priority": int(target.get("priority", index + 1)),
                     "is_enabled": bool(target.get("is_enabled", True)),
-                    "credentials_json": target.get("credentials_json", "{}"),
+                    "auth_state": target.get("auth_state", "configured"),
+                    "last_test_at": target.get("last_test_at"),
+                    "last_test_status": target.get("last_test_status", "unknown"),
+                    "last_test_message": target.get("last_test_message", ""),
+                    "credentials": credentials,
+                    "credentials_json": stored_credentials if isinstance(stored_credentials, str) else "",
                 }
             )
-        return sorted(normalized, key=lambda item: (item["priority"], item["name"]))
+        return sorted(normalized, key=lambda item: (int(item["priority"]), str(item["name"])))
 
+    @staticmethod
+    def to_storage_json(targets: List[dict[str, Any]]) -> str:
+        """保存先リストを profile.storage_targets 用の JSON に整形する（暗号化込み）。"""
+        storable: list[dict[str, Any]] = []
+        for target in targets:
+            credentials = target.get("credentials")
+            if credentials is None:
+                credentials = target.get("credentials_json")
+            storable.append(
+                {
+                    "id": target.get("id"),
+                    "name": target.get("name"),
+                    "storage_type": target.get("storage_type"),
+                    "remote_path": target.get("remote_path", ""),
+                    "root_path_or_id": target.get("root_path_or_id") or target.get("remote_path", ""),
+                    "priority": int(target.get("priority", 1)),
+                    "is_enabled": bool(target.get("is_enabled", True)),
+                    "auth_state": target.get("auth_state", "configured"),
+                    "last_test_at": target.get("last_test_at"),
+                    "last_test_status": target.get("last_test_status", "unknown"),
+                    "last_test_message": target.get("last_test_message", ""),
+                    "credentials_json": _maybe_encrypt_credentials(credentials),
+                }
+            )
+        return json.dumps(storable, ensure_ascii=False)
+
+    @staticmethod
+    def public_view(target: dict[str, Any]) -> dict[str, Any]:
+        """UI 向けのシークレットマスク済みビュー。"""
+        creds = target.get("credentials") or _decrypt_credentials(target.get("credentials_json"))
+        view = {k: v for k, v in target.items() if k not in {"credentials", "credentials_json"}}
+        view["credentials"] = _redact_credentials(creds or {})
+        return view
+
+    # ------------------------------------------------------------------
+    # Search helpers
+    # ------------------------------------------------------------------
+    @staticmethod
+    def search_entries(entries: list[Any], query: str) -> list[Any]:
+        if not query:
+            return entries
+        q = query.strip().lower()
+        if not q:
+            return entries
+        # Wildcard / prefix match ("abc*" or plain substring)
+        results: list[Any] = []
+        pattern = q if any(ch in q for ch in "*?[") else f"*{q}*"
+        for entry in entries:
+            name = (entry.name if hasattr(entry, "name") else entry.get("name", "")) or ""
+            if fnmatch.fnmatch(name.lower(), pattern):
+                results.append(entry)
+        return results
+
+    # ------------------------------------------------------------------
+    # Connection / browse / upload (single destination)
+    # ------------------------------------------------------------------
+    @staticmethod
+    async def test_connection(target: dict[str, Any]) -> ConnectionTestResult:
+        storage_type = target.get("storage_type")
+        if storage_type not in ADAPTERS:
+            return ConnectionTestResult(False, f"unsupported storage type: {storage_type}", 0, "error")
+        adapter = resolve_adapter(storage_type, target)
+        try:
+            return await adapter.test_connection()
+        except Exception as exc:  # noqa: BLE001
+            logger.exception("test_connection failed")
+            return ConnectionTestResult(False, str(exc), 0, "error")
+
+    @staticmethod
+    async def browse(target: dict[str, Any], path: str | None = None, search: str | None = None) -> dict[str, Any]:
+        storage_type = target.get("storage_type")
+        if storage_type not in ADAPTERS:
+            raise ValueError(f"unsupported storage type: {storage_type}")
+        adapter = resolve_adapter(storage_type, target)
+        result: BrowseResult = await adapter.list_directory(path)
+        payload = result.to_dict()
+        if search:
+            payload["entries"] = [e.to_dict() if hasattr(e, "to_dict") else e for e in
+                                  StorageService.search_entries(result.entries, search)]
+        return payload
+
+    @staticmethod
+    async def single_upload(file_path: str, target: dict[str, Any], checksums: Dict[str, str]) -> dict[str, Any]:
+        return await StorageService._upload_once(file_path, target, checksums)
+
+    # ------------------------------------------------------------------
+    # Serial upload (priority ordered, strictly sequential)
+    # ------------------------------------------------------------------
     @staticmethod
     async def upload_serial(file_path: str, targets: List[dict[str, Any]], checksums: Dict[str, str]) -> List[dict[str, Any]]:
         results: list[dict[str, Any]] = []
-        queue = [target for target in targets if target.get("is_enabled")]
-        for target in queue:
+        enabled = [t for t in targets if t.get("is_enabled")]
+        # 念のためここでも priority 昇順を保証
+        enabled.sort(key=lambda item: (int(item.get("priority", 0)), str(item.get("name", ""))))
+        for target in enabled:
+            # 並列実行を防ぐために await で必ず直列化する
             result = await StorageService._upload_once(file_path, target, checksums)
             results.append(result)
         return results
@@ -54,9 +248,16 @@ class StorageService:
             return StorageService._result_dict(target, UploadResult(False, "", False, "unsupported-storage-type"))
         try:
             adapter = adapter_cls(target)
-            result = await adapter.upload_file(file_path, checksums["md5"], checksums["sha256"])
+            # OAuth トークンが間もなく失効する場合は事前に refresh を試みる
+            expires_at = (target.get("credentials") or {}).get("expires_at") if isinstance(target.get("credentials"), dict) else None
+            if expires_at and int(expires_at) - int(time.time()) < 60:
+                try:
+                    await adapter.refresh_auth()
+                except Exception:  # noqa: BLE001
+                    pass
+            result = await adapter.upload_file(file_path, checksums.get("md5", ""), checksums.get("sha256", ""))
             return StorageService._result_dict(target, result)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             logger.error("Storage upload failed for %s: %s", target.get("name"), exc)
             return StorageService._result_dict(target, UploadResult(False, "", False, str(exc)))
 
@@ -72,6 +273,9 @@ class StorageService:
             "detail": result.detail,
         }
 
+    # ------------------------------------------------------------------
+    # Legacy helper (single target)
+    # ------------------------------------------------------------------
     @staticmethod
     async def upload(file_path: str, storage_config: dict) -> bool:
         targets = StorageService.normalize_targets([storage_config])
@@ -80,3 +284,6 @@ class StorageService:
         checksums = storage_config.get("checksums") or {"md5": "", "sha256": ""}
         result = await StorageService.upload_serial(file_path, targets, checksums)
         return all(item.get("success") for item in result)
+
+
+__all__ = ["StorageService"]

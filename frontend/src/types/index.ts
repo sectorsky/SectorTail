@@ -11,8 +11,32 @@ export interface User {
 
 export type ServerType = 'vanilla' | 'paper' | 'forge' | 'fabric' | 'bedrock'
 export type ServerStatus = 'running' | 'stopped' | 'starting' | 'stopping' | 'crashed' | 'lost'
-export type BackupStorageType = 'google_drive' | 's3' | 'onedrive' | 'dropbox' | 'ftp' | 'ftps' | 'sftp' | 'smb' | 'cifs'
+
+/**
+ * バックアップ保存先の種別。
+ * SMB と CIFS は UI 上は同一カテゴリ (`smb`) として扱う (CIFS は旧称)。
+ */
+export type BackupStorageType =
+  | 'local'
+  | 'google_drive'
+  | 's3'
+  | 'onedrive'
+  | 'dropbox'
+  | 'ftp'
+  | 'ftps'
+  | 'sftp'
+  | 'smb'
+  | 'cifs'
+
 export type BackupCompressionPreset = 'none' | 'low' | 'medium' | 'high' | 'max' | 'store'
+
+/** 保存先の認証状態。UI に表示するとともに API ステップも切り替わる。 */
+export type BackupDestinationAuthState =
+  | 'not_configured'
+  | 'configured'
+  | 'authenticated'
+  | 'expired'
+  | 'error'
 
 export interface MinecraftServer {
   id: string
@@ -43,14 +67,31 @@ export interface BackupTaskItem {
   command?: string
 }
 
+/**
+ * 外部ストレージ保存先 1 件分。
+ *
+ * フロントでは `credentials` (= 平文 JSON) を編集する。
+ * サーバーに送出する際は `credentials_json` としてシリアライズする。
+ * サーバーから取得する際、シークレットはマスクされた状態で返ってくる。
+ */
 export interface BackupStorageTarget {
   id: string
   name: string
   storage_type: BackupStorageType
+  /** 互換のために残す。実質は root_path_or_id のエイリアス。 */
   remote_path: string
+  /** 選択された保存先のフォルダパス or アイテム ID。 */
+  root_path_or_id?: string
   priority: number
   is_enabled: boolean
+  /** 入力フォームで扱う認証情報 JSON (文字列)。サーバー送信時の互換用。 */
   credentials_json: string
+  /** 編集中に展開した認証情報 (UI 状態)。 */
+  credentials?: Record<string, any>
+  auth_state?: BackupDestinationAuthState
+  last_test_at?: string | null
+  last_test_status?: 'unknown' | 'success' | 'failure'
+  last_test_message?: string
 }
 
 export interface BackupProfile {
@@ -142,4 +183,28 @@ export interface FileItem {
 export interface TokenResponse {
   access_token: string
   token_type: string
+}
+
+/** 保存先のファイルマネージャー風 UI で扱うエントリ。 */
+export interface RemoteEntry {
+  name: string
+  /** クラウド系ではアイテム ID、ファイル系ではパス。 */
+  path: string
+  is_dir: boolean
+  size: number
+  modified?: number
+  display_path?: string
+}
+
+export interface BrowseResult {
+  current: string
+  parent: string | null
+  entries: RemoteEntry[]
+}
+
+export interface ConnectionTestResult {
+  success: boolean
+  message: string
+  latency_ms: number
+  auth_state: BackupDestinationAuthState
 }
