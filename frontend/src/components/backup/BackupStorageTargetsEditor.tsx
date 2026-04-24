@@ -13,6 +13,16 @@
  *  - 認証状態バッジ / 接続結果バッジ
  *
  * 優先順位は `priority` 昇順でソートされ、バックアップ実行時にも昇順で **直列** にコピーされる。
+ *
+ * OAuth フロー:
+ *   - `window.open()` で認可ウィンドウを開き、ユーザーが Google / OneDrive / Dropbox で許可する。
+ *   - 認可サーバーは `redirect_uri=<origin>/oauth/callback?code=...&state=...` に戻る。
+ *   - `/oauth/callback` ページ (新規追加) は `window.opener.postMessage(...)` で
+ *     親ウィンドウ (この編集 UI) に code と state を通知してくる。
+ *   - ここでは `message` を `Promise` で待ち受け、受け取り次第バックエンドの
+ *     `/api/backup/destinations/oauth/callback` に code を送ってトークン交換する。
+ *   - postMessage が届かない古い環境向けに、`window.prompt` での手動貼り付けを
+ *     フォールバックとして残してある。
  */
 import { useCallback, useMemo, useState } from 'react'
 import {
@@ -77,6 +87,68 @@ function emptyTarget(index: number): BackupStorageTarget {
     auth_state: 'configured',
     last_test_status: 'unknown',
   }
+}
+
+/**
+ * ポップアップからの `postMessage` を待ち受け、`code` / `state` を取得する。
+ *
+ * - 期限 (ms): `timeoutMs`
+ * - 期待される state (認可開始時に受け取ったもの) と突き合わせる
+ * - 同一 origin のメッセージだけ受け付ける
+ * - ポップアップが閉じられた場合は早期にリジェクト
+ *
+ * 解決しない (postMessage が届かない) 場合は reject される。
+ */
+function waitForOAuthMessage(
+  expectedState: string,
+  popup: Window | null,
+  timeoutMs = 5 * 60 * 1000,
+): Promise<{ code: string; state: string }> {
+  return new Promise((resolve, reject) => {
+    if (typeof window === 'undefined') {
+      reject(new Error('window is not available'))
+      return
+    }
+    let settled = false
+    const cleanup = () => {
+      window.removeEventListener('message', onMessage)
+      window.clearInterval(popupTimer)
+      window.clearTimeout(timeoutTimer)
+    }
+    const onMessage = (event: MessageEvent) => {
+      // 必ず同一 origin のみ許可する
+      if (event.origin !== window.location.origin) return
+      const data = event.data
+      if (!data || typeof data !== 'object') return
+      if (data.source !== 'sector-tail-oauth') return
+      if (data.type === 'error') {
+        settled = true
+        cleanup()
+        reject(new Error(data.error_description || data.error || 'OAuth failed'))
+        return
+      }
+      if (typeof data.code !== 'string' || !data.code) return
+      if (expectedState && data.state && data.state !== expectedState) return
+      settled = true
+      cleanup()
+      resolve({ code: data.code, state: data.state || expectedState })
+    }
+    const popupTimer = window.setInterval(() => {
+      if (popup && popup.closed && !settled) {
+        settled = true
+        cleanup()
+        reject(new Error('popup closed'))
+      }
+    }, 700)
+    const timeoutTimer = window.setTimeout(() => {
+      if (!settled) {
+        settled = true
+        cleanup()
+        reject(new Error('timeout'))
+      }
+    }, timeoutMs)
+    window.addEventListener('message', onMessage)
+  })
 }
 
 export default function BackupStorageTargetsEditor({ value, onChange }: Props) {
@@ -175,8 +247,10 @@ export default function BackupStorageTargetsEditor({ value, onChange }: Props) {
    * OAuth 認可を開始する (Google Drive / OneDrive / Dropbox 向け)。
    *
    * - client_id / redirect_uri が未入力の場合はユーザーに注意する。
-   * - 認可 URL が返れば別ウィンドウで開き、ユーザーは認可後に発行された code を手動で貼り付ける。
-   * - その後 callback エンドポイントにトークン交換リクエストを送る。
+   * - 認可 URL が返れば別ウィンドウで開き、
+   *   `/oauth/callback` に戻ってきたページからの postMessage を待つ。
+   * - postMessage が届かない環境では window.prompt に手動で貼り付けてもらう (後方互換)。
+   * - 取得した code は backend の `/api/backup/destinations/oauth/callback` に送ってトークンに交換する。
    */
   const startOAuth = async (target: BackupStorageTarget) => {
     const creds = parseCredentials(target)
@@ -184,8 +258,12 @@ export default function BackupStorageTargetsEditor({ value, onChange }: Props) {
       toast.error('Client ID を先に入力してください')
       return
     }
+    // ※ redirect_uri は GCP 側で登録した URI と完全一致させる必要がある。
+    //   既定値は `<origin>/oauth/callback` (例: http://localhost:3002/oauth/callback)。
+    //   このパスには Next.js 側でページを用意してあるため 404 にはならない。
     const redirect_uri = creds.redirect_uri || window.location.origin + '/oauth/callback'
     setOauthingId(target.id)
+    let popup: Window | null = null
     try {
       const start = await backupDestApi.oauthStart({
         type: target.storage_type,
@@ -194,16 +272,41 @@ export default function BackupStorageTargetsEditor({ value, onChange }: Props) {
         scope: creds.scope,
       })
       const { auth_url, state } = start.data as { auth_url: string; state: string }
-      window.open(auth_url, '_blank', 'width=640,height=720')
-      const code = window.prompt('認可後に表示された code を貼り付けてください:') || ''
-      if (!code) {
-        toast('認可コード未入力のためキャンセルしました')
+
+      popup = window.open(auth_url, 'sector-tail-oauth', 'width=640,height=720')
+      if (!popup) {
+        toast.error('ポップアップがブロックされました。許可してから再試行してください。')
         return
       }
+
+      // まず postMessage を待つ。届けば code と state が自動で取得できる。
+      let code = ''
+      let receivedState = state
+      try {
+        const result = await waitForOAuthMessage(state, popup)
+        code = result.code
+        receivedState = result.state
+      } catch (err: any) {
+        // postMessage が来なかった/ブロックされた場合は手動貼り付けにフォールバック
+        const reason = err?.message || ''
+        if (reason === 'popup closed') {
+          // 明示的にユーザーが閉じた場合は prompt でリトライ可能に
+        }
+        const manual = window.prompt(
+          'ポップアップからコードを自動取得できませんでした。\n' +
+            '認可後の URL に表示された code= の値を貼り付けてください:',
+        ) || ''
+        if (!manual) {
+          toast('認可コード未入力のためキャンセルしました')
+          return
+        }
+        code = manual
+      }
+
       const token = await backupDestApi.oauthCallback({
         type: target.storage_type,
         code,
-        state,
+        state: receivedState,
         client_id: creds.client_id,
         client_secret: creds.client_secret || '',
         redirect_uri,
@@ -226,6 +329,14 @@ export default function BackupStorageTargetsEditor({ value, onChange }: Props) {
       toast.error(msg)
     } finally {
       setOauthingId(null)
+      // 成功時にポップアップ側が自動で閉じる想定だが、残っていた場合は明示的に閉じる
+      if (popup && !popup.closed) {
+        try {
+          popup.close()
+        } catch {
+          /* noop */
+        }
+      }
     }
   }
 
