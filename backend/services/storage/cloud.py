@@ -5,6 +5,16 @@
 - ディレクトリ列挙 (ファイルマネージャー風 UI 用)
 - OAuth トークン更新
 - 接続確認
+
+修正:
+  - OAuth 系 (Google Drive / OneDrive / Dropbox) で access_token が無いまま
+    list_directory / upload_file / upload_temp_file が呼ばれた場合、
+    KeyError('access_token') が発生し、そのまま `/api/backup/destinations/browse` の
+    HTTPException detail として `'access_token'` という文言だけが UI に漏れる問題があった。
+    → 各所で明示的に `ValueError("OAuth access_token is not set...")` を raise。
+    → auth_state が `not_configured` / `expired` と判定できるよう、
+      `test_connection` も認証情報欠落時に丁寧な状態値を返す。
+  - 401 応答時は `auth_state="expired"` を返して UI で再ログインを促せるようにする。
 """
 from __future__ import annotations
 
@@ -27,6 +37,24 @@ from services.storage.base import (
     UploadResult,
     ValidationResult,
 )
+
+
+# 修正: OAuth 系で access_token 欠落を検知したときに出す共通メッセージ。
+_NO_ACCESS_TOKEN_MSG = (
+    "OAuth access_token is not set. Please complete OAuth login "
+    "and save the destination configuration first."
+)
+
+
+def _require_access_token(credentials: dict) -> str:
+    """OAuth 系アダプタで access_token の存在を担保する。"""
+    token = credentials.get("access_token")
+    if not token:
+        # ValueError は /destinations/browse 側で HTTPException(400) に包まれる。
+        # UI では humanizeBackendError で「アクセストークンが見つかりません...」
+        # という日本語に置換される。
+        raise ValueError(_NO_ACCESS_TOKEN_MSG)
+    return token
 
 
 # ---------------------------------------------------------------------------
@@ -53,9 +81,11 @@ class S3StorageAdapter(BaseStorageAdapter):
     # ------------------------------------------------------------------
     async def test_connection(self) -> ConnectionTestResult:
         start = time.monotonic()
+        # 修正: 必須 credential が抜けている場合は not_configured を返す
+        for key in self.required_credentials:
+            if not self.credentials.get(key):
+                return ConnectionTestResult(False, f"missing credential: {key}", 0, "not_configured")
         bucket = self.credentials.get("bucket")
-        if not bucket:
-            return ConnectionTestResult(False, "missing bucket", 0, "not_configured")
 
         def _check() -> str:
             client = self._client()
@@ -73,6 +103,10 @@ class S3StorageAdapter(BaseStorageAdapter):
             return ConnectionTestResult(False, str(exc), 0, "error")
 
     async def list_directory(self, path: str | None = None) -> BrowseResult:
+        # 修正: 必須 credential 欠落時は ValueError にして上位で 400 Bad Request にする
+        for key in self.required_credentials:
+            if not self.credentials.get(key):
+                raise ValueError(f"S3 credential is missing: {key}")
         bucket = self.credentials["bucket"]
         prefix = (path or "").strip("/")
         if prefix:
@@ -200,7 +234,8 @@ class DriveStorageAdapter(BaseStorageAdapter):
         return ConnectionTestResult(True, "drive folder reachable", latency, "authenticated")
 
     async def list_directory(self, path: str | None = None) -> BrowseResult:
-        token = self.credentials["access_token"]
+        # 修正: アクセストークン欠落時は丁寧なメッセージを投げる。
+        token = _require_access_token(self.credentials)
         parent = path or self.credentials.get("folder_id") or "root"
         q = f"'{parent}' in parents and trashed=false"
         url = "https://www.googleapis.com/drive/v3/files"
@@ -210,6 +245,9 @@ class DriveStorageAdapter(BaseStorageAdapter):
                 params={"q": q, "fields": "files(id,name,mimeType,size,modifiedTime)", "pageSize": 200},
                 headers={"Authorization": f"Bearer {token}"},
             )
+        # 修正: 401 はトークン期限切れとして扱う
+        if r.status_code == 401:
+            raise ValueError("Google Drive token expired (401). Please re-login.")
         r.raise_for_status()
         files = r.json().get("files", [])
         entries: list[RemoteEntry] = []
@@ -228,7 +266,10 @@ class DriveStorageAdapter(BaseStorageAdapter):
         return BrowseResult(current=parent, parent=None, entries=entries)
 
     async def upload_file(self, file_path: str, md5: str, sha256: str) -> UploadResult:
-        token = self.credentials["access_token"]
+        # 修正: トークン欠落で UploadResult.success=False を返す
+        token = self.credentials.get("access_token")
+        if not token:
+            return UploadResult(False, "", False, _NO_ACCESS_TOKEN_MSG)
         folder_id = self.credentials.get("folder_id") or (self.remote_path if self.remote_path else None)
         name = os.path.basename(file_path)
         mime = mimetypes.guess_type(name)[0] or "application/octet-stream"
@@ -284,7 +325,10 @@ class DriveStorageAdapter(BaseStorageAdapter):
             return r
 
     async def upload_temp_file(self, temp_path: str, directory: str) -> None:
-        token = self.credentials["access_token"]
+        # 修正: トークン欠落時は静かに何もしない (チェックサムマニフェスト保存は best-effort)
+        token = self.credentials.get("access_token")
+        if not token:
+            return
         with open(temp_path, "rb") as fh:
             async with httpx.AsyncClient(timeout=120) as client:
                 await client.post(
@@ -355,7 +399,8 @@ class OneDriveStorageAdapter(BaseStorageAdapter):
         return ConnectionTestResult(True, "onedrive ok", latency, "authenticated")
 
     async def list_directory(self, path: str | None = None) -> BrowseResult:
-        token = self.credentials["access_token"]
+        # 修正: access_token 欠落時の KeyError を ValueError に変更
+        token = _require_access_token(self.credentials)
         parent = path or self.credentials.get("folder_id") or ""
         if parent:
             url = f"https://graph.microsoft.com/v1.0/me/drive/items/{parent}/children"
@@ -364,6 +409,9 @@ class OneDriveStorageAdapter(BaseStorageAdapter):
         async with httpx.AsyncClient(timeout=30) as client:
             r = await client.get(url, headers={"Authorization": f"Bearer {token}"},
                                  params={"$top": 200, "$select": "id,name,size,folder,lastModifiedDateTime,parentReference"})
+        # 修正: 401 もフレンドリーに
+        if r.status_code == 401:
+            raise ValueError("OneDrive token expired (401). Please re-login.")
         r.raise_for_status()
         items = r.json().get("value", [])
         entries: list[RemoteEntry] = []
@@ -384,7 +432,10 @@ class OneDriveStorageAdapter(BaseStorageAdapter):
         return BrowseResult(current=parent or "root", parent=parent_id, entries=entries)
 
     async def upload_file(self, file_path: str, md5: str, sha256: str) -> UploadResult:
-        token = self.credentials["access_token"]
+        # 修正: アクセストークン欠落チェック
+        token = self.credentials.get("access_token")
+        if not token:
+            return UploadResult(False, "", False, _NO_ACCESS_TOKEN_MSG)
         size = os.path.getsize(file_path)
         name = os.path.basename(file_path)
         folder_id = self.credentials.get("folder_id")
@@ -439,7 +490,10 @@ class OneDriveStorageAdapter(BaseStorageAdapter):
                 return r
 
     async def upload_temp_file(self, temp_path: str, directory: str) -> None:
-        token = self.credentials["access_token"]
+        # 修正: token 欠落時は何もしない (best-effort)
+        token = self.credentials.get("access_token")
+        if not token:
+            return
         remote = posixpath.join((self.remote_path or "").strip("/"), directory.strip("/"), os.path.basename(temp_path)).strip("/")
         url = f"https://graph.microsoft.com/v1.0/me/drive/root:/{remote}:/content"
         async with httpx.AsyncClient(timeout=120) as client:
@@ -494,7 +548,8 @@ class DropboxStorageAdapter(BaseStorageAdapter):
         return ConnectionTestResult(True, "dropbox ok", latency, "authenticated")
 
     async def list_directory(self, path: str | None = None) -> BrowseResult:
-        token = self.credentials["access_token"]
+        # 修正: access_token 欠落時の KeyError を ValueError に変更
+        token = _require_access_token(self.credentials)
         folder = path if path is not None else (self.credentials.get("folder_path") or self.remote_path or "")
         folder = folder.strip("/")
         dbx_path = "" if not folder else "/" + folder
@@ -504,6 +559,8 @@ class DropboxStorageAdapter(BaseStorageAdapter):
                 headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
                 json={"path": dbx_path, "recursive": False},
             )
+        if r.status_code == 401:
+            raise ValueError("Dropbox token expired (401). Please re-login.")
         r.raise_for_status()
         items = r.json().get("entries", [])
         entries: list[RemoteEntry] = []
@@ -523,7 +580,10 @@ class DropboxStorageAdapter(BaseStorageAdapter):
         return BrowseResult(current=folder, parent=parent, entries=entries)
 
     async def upload_file(self, file_path: str, md5: str, sha256: str) -> UploadResult:
-        token = self.credentials["access_token"]
+        # 修正: アクセストークン欠落チェック
+        token = self.credentials.get("access_token")
+        if not token:
+            return UploadResult(False, "", False, _NO_ACCESS_TOKEN_MSG)
         size = os.path.getsize(file_path)
         name = os.path.basename(file_path)
         remote = "/" + posixpath.join((self.remote_path or "").strip("/"), name).strip("/")
@@ -595,7 +655,10 @@ class DropboxStorageAdapter(BaseStorageAdapter):
             raise RuntimeError("Dropbox session upload did not finish")
 
     async def upload_temp_file(self, temp_path: str, directory: str) -> None:
-        token = self.credentials["access_token"]
+        # 修正: token 欠落時は何もしない (best-effort)
+        token = self.credentials.get("access_token")
+        if not token:
+            return
         remote = "/" + posixpath.join((self.remote_path or "").strip("/"), directory.strip("/"), os.path.basename(temp_path)).strip("/")
         async with httpx.AsyncClient(timeout=120) as client:
             await client.post(

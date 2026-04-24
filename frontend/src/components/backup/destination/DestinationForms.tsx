@@ -14,8 +14,27 @@
  *   onCredentialsChange: パッチ適用コールバック
  *   remotePath   : 現在の保存先ルート (表示用途、書き換えはフォルダピッカー経由が基本)
  *   onRootBrowseRequest?: フォームからフォルダピッカーを開くためのフック
+ *   authState?  : 認証状態 (未設定 / 設定済み / 認証済み / 期限切れ / エラー)
+ *   authHint?   : 認証状態に対するヒントテキスト
+ *   onStartOAuth?   : OAuth ログインを開始する
+ *   onRefreshOAuth? : refresh_token で再取得する
+ *   onTestConnection?: 接続確認を実行する
+ *
+ * 修正: 各フォームの下部に `<DestinationAuthFooter>` を差し込み、
+ *       保存先ごとの認証状態をラベル + 色 + 次アクションヒントで可視化する。
  */
-import { Folder, KeyRound, Lock, Server, Shield } from 'lucide-react'
+import {
+  Folder,
+  KeyRound,
+  Lock,
+  RefreshCw,
+  Server,
+  Shield,
+  Wifi,
+} from 'lucide-react'
+import AuthStateBadge from '@/components/backup/destination/AuthStateBadge'
+import { BackupDestinationAuthState, BackupStorageType } from '@/types'
+import { isOAuthType, nextActionHint } from '@/lib/authState'
 
 export const INPUT =
   'w-full rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-2.5 text-sm text-gray-700 outline-none focus:border-pastel-pink/60 dark:border-dream-border dark:bg-dream-bg dark:text-white'
@@ -26,6 +45,15 @@ export interface FormProps {
   remotePath: string
   onRemotePathChange?: (path: string) => void
   onRootBrowseRequest?: () => void
+
+  /** 修正: 認証状態とヒント、操作フックを共通 Props として追加 */
+  authState?: BackupDestinationAuthState
+  authHint?: string
+  onStartOAuth?: () => void
+  onRefreshOAuth?: () => void
+  onTestConnection?: () => void
+  /** 非同期中に各種ボタンを抑止するためのフラグ */
+  busy?: boolean
 }
 
 function Label({ children, hint }: { children: React.ReactNode; hint?: string }) {
@@ -38,7 +66,9 @@ function Label({ children, hint }: { children: React.ReactNode; hint?: string })
 }
 
 function Field({
-  label, hint, children,
+  label,
+  hint,
+  children,
 }: {
   label: string
   hint?: string
@@ -52,7 +82,91 @@ function Field({
   )
 }
 
-function RootPathField({ remotePath, onRemotePathChange, onRootBrowseRequest, placeholder }: FormProps & { placeholder?: string }) {
+// ---------------------------------------------------------------------------
+// 修正: 全保存先タイプ共通の「認証状態フッター」。
+// フォーム下部に差し込み、現在の auth_state と、次に取るべきアクションを描画する。
+// ---------------------------------------------------------------------------
+function DestinationAuthFooter({
+  type,
+  state,
+  hint,
+  onStartOAuth,
+  onRefreshOAuth,
+  onTestConnection,
+  hasRefreshToken,
+  busy,
+}: {
+  type: BackupStorageType
+  state: BackupDestinationAuthState | undefined
+  hint?: string
+  onStartOAuth?: () => void
+  onRefreshOAuth?: () => void
+  onTestConnection?: () => void
+  hasRefreshToken: boolean
+  busy?: boolean
+}) {
+  const s = state || 'not_configured'
+  const tipText = hint || nextActionHint(type, s)
+  const oauth = isOAuthType(type)
+  return (
+    <div className="space-y-2 rounded-2xl border border-dashed border-pastel-blue/40 bg-white/60 px-3 py-3 dark:border-dream-border dark:bg-dream-bg/40">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <AuthStateBadge state={s} variant="inline" hint={tipText} />
+      </div>
+      {(onStartOAuth || onRefreshOAuth || onTestConnection) && (
+        <div className="flex flex-wrap items-center gap-2">
+          {oauth && onStartOAuth && (
+            <button
+              type="button"
+              onClick={onStartOAuth}
+              disabled={busy}
+              className="inline-flex items-center gap-1 rounded-2xl bg-gradient-to-r from-pastel-blue to-pastel-pink px-3 py-1.5 text-xs font-black text-gray-700 shadow-btn disabled:opacity-40"
+            >
+              <KeyRound size={13} />
+              {s === 'authenticated' ? '再ログイン' : 'OAuth ログイン'}
+            </button>
+          )}
+          {oauth && onRefreshOAuth && hasRefreshToken && (
+            <button
+              type="button"
+              onClick={onRefreshOAuth}
+              disabled={busy}
+              className="inline-flex items-center gap-1 rounded-2xl border-2 border-pastel-blue/40 bg-white px-3 py-1.5 text-xs font-black text-gray-700 disabled:opacity-40 dark:border-dream-border dark:bg-dream-bg dark:text-gray-100"
+            >
+              <RefreshCw size={13} />
+              トークン更新
+            </button>
+          )}
+          {!oauth && onTestConnection && (
+            <button
+              type="button"
+              onClick={onTestConnection}
+              disabled={busy}
+              className="inline-flex items-center gap-1 rounded-2xl border-2 border-pastel-blue/40 bg-white px-3 py-1.5 text-xs font-black text-gray-700 disabled:opacity-40 dark:border-dream-border dark:bg-dream-bg dark:text-gray-100"
+            >
+              <Wifi size={13} />
+              接続確認
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function RootPathField({
+  credentials: _cred,
+  remotePath,
+  onRemotePathChange,
+  onRootBrowseRequest,
+  placeholder,
+  browseDisabled,
+  browseDisabledReason,
+}: FormProps & {
+  placeholder?: string
+  browseDisabled?: boolean
+  browseDisabledReason?: string
+}) {
   return (
     <Field label="保存先ルート (フォルダパス / ID)" hint="フォルダ選択から指定するのを推奨">
       <div className="flex items-stretch gap-2">
@@ -65,13 +179,19 @@ function RootPathField({ remotePath, onRemotePathChange, onRootBrowseRequest, pl
         <button
           type="button"
           onClick={onRootBrowseRequest}
-          disabled={!onRootBrowseRequest}
+          disabled={!onRootBrowseRequest || browseDisabled}
+          title={browseDisabled ? browseDisabledReason || 'まだ利用できません' : 'フォルダを選択'}
           className="rounded-2xl border-2 border-pastel-blue/40 bg-pastel-blue/30 px-4 py-2.5 text-sm font-black text-gray-700 transition hover:bg-pastel-blue/50 disabled:opacity-40 dark:border-dream-border dark:bg-dream-bg dark:text-gray-100"
         >
           <Folder size={14} className="mr-1 inline" />
           フォルダ選択
         </button>
       </div>
+      {browseDisabled && browseDisabledReason && (
+        <p className="mt-1 text-[11px] font-semibold text-amber-600">
+          {browseDisabledReason}
+        </p>
+      )}
     </Field>
   )
 }
@@ -80,7 +200,7 @@ function RootPathField({ remotePath, onRemotePathChange, onRootBrowseRequest, pl
 // Local Disk
 // ---------------------------------------------------------------------------
 export function LocalForm(props: FormProps) {
-  const { credentials, onCredentialsChange, remotePath, onRemotePathChange } = props
+  const { credentials, onCredentialsChange, remotePath, onRemotePathChange, authState, authHint } = props
   return (
     <div className="space-y-3">
       <Field label="保存先パス (絶対パス)" hint="例: /srv/backups/server1">
@@ -104,6 +224,14 @@ export function LocalForm(props: FormProps) {
         <Shield size={12} className="mr-1 inline" />
         パスに「..」を含めることはできません (トラバーサル防止)。
       </p>
+      <DestinationAuthFooter
+        type="local"
+        state={authState}
+        hint={authHint}
+        onTestConnection={props.onTestConnection}
+        hasRefreshToken={false}
+        busy={props.busy}
+      />
     </div>
   )
 }
@@ -112,7 +240,8 @@ export function LocalForm(props: FormProps) {
 // S3 (S3 compatible)
 // ---------------------------------------------------------------------------
 export function S3Form(props: FormProps) {
-  const { credentials, onCredentialsChange } = props
+  const { credentials, onCredentialsChange, authState, authHint } = props
+  const browseDisabled = !(credentials.access_key_id && credentials.secret_access_key && credentials.bucket)
   return (
     <div className="grid gap-3 md:grid-cols-2">
       <Field label="Access Key ID">
@@ -157,7 +286,22 @@ export function S3Form(props: FormProps) {
         />
       </Field>
       <div className="md:col-span-2">
-        <RootPathField {...props} placeholder="backups/prod/" />
+        <RootPathField
+          {...props}
+          placeholder="backups/prod/"
+          browseDisabled={browseDisabled}
+          browseDisabledReason={browseDisabled ? 'Access Key / Secret / Bucket を先に入力してください' : undefined}
+        />
+      </div>
+      <div className="md:col-span-2">
+        <DestinationAuthFooter
+          type="s3"
+          state={authState}
+          hint={authHint}
+          onTestConnection={props.onTestConnection}
+          hasRefreshToken={false}
+          busy={props.busy}
+        />
       </div>
     </div>
   )
@@ -209,6 +353,8 @@ function OAuthCommonFields({ credentials, onCredentialsChange }: FormProps) {
 }
 
 export function GoogleDriveForm(props: FormProps) {
+  const { credentials, authState, authHint } = props
+  const browseDisabled = !credentials.access_token
   return (
     <div className="space-y-3">
       <OAuthCommonFields {...props} />
@@ -220,12 +366,32 @@ export function GoogleDriveForm(props: FormProps) {
           placeholder="1AbCDefGhIjKlMnOp..."
         />
       </Field>
-      <RootPathField {...props} placeholder="フォルダ選択ボタンから選んでください" />
+      <RootPathField
+        {...props}
+        placeholder="フォルダ選択ボタンから選んでください"
+        browseDisabled={browseDisabled}
+        browseDisabledReason={
+          browseDisabled
+            ? 'OAuth ログインが必要です。Client ID / Secret 入力後、[OAuth ログイン] を実行してください。'
+            : undefined
+        }
+      />
+      <DestinationAuthFooter
+        type="google_drive"
+        state={authState}
+        hint={authHint}
+        onStartOAuth={props.onStartOAuth}
+        onRefreshOAuth={props.onRefreshOAuth}
+        hasRefreshToken={!!credentials.refresh_token}
+        busy={props.busy}
+      />
     </div>
   )
 }
 
 export function OneDriveForm(props: FormProps) {
+  const { credentials, authState, authHint } = props
+  const browseDisabled = !credentials.access_token
   return (
     <div className="space-y-3">
       <OAuthCommonFields {...props} />
@@ -237,16 +403,54 @@ export function OneDriveForm(props: FormProps) {
           placeholder="01ABCDEFG..."
         />
       </Field>
-      <RootPathField {...props} placeholder="フォルダ選択ボタンから選んでください" />
+      <RootPathField
+        {...props}
+        placeholder="フォルダ選択ボタンから選んでください"
+        browseDisabled={browseDisabled}
+        browseDisabledReason={
+          browseDisabled
+            ? 'OAuth ログインが必要です。Client ID 入力後、[OAuth ログイン] を実行してください。'
+            : undefined
+        }
+      />
+      <DestinationAuthFooter
+        type="onedrive"
+        state={authState}
+        hint={authHint}
+        onStartOAuth={props.onStartOAuth}
+        onRefreshOAuth={props.onRefreshOAuth}
+        hasRefreshToken={!!credentials.refresh_token}
+        busy={props.busy}
+      />
     </div>
   )
 }
 
 export function DropboxForm(props: FormProps) {
+  const { credentials, authState, authHint } = props
+  const browseDisabled = !credentials.access_token
   return (
     <div className="space-y-3">
       <OAuthCommonFields {...props} />
-      <RootPathField {...props} placeholder="/Backups/SectorTail" />
+      <RootPathField
+        {...props}
+        placeholder="/Backups/SectorTail"
+        browseDisabled={browseDisabled}
+        browseDisabledReason={
+          browseDisabled
+            ? 'OAuth ログインが必要です。Client ID 入力後、[OAuth ログイン] を実行してください。'
+            : undefined
+        }
+      />
+      <DestinationAuthFooter
+        type="dropbox"
+        state={authState}
+        hint={authHint}
+        onStartOAuth={props.onStartOAuth}
+        onRefreshOAuth={props.onRefreshOAuth}
+        hasRefreshToken={!!credentials.refresh_token}
+        busy={props.busy}
+      />
     </div>
   )
 }
@@ -305,6 +509,8 @@ function FtpCommonFields(props: FormProps & { tls?: boolean }) {
 }
 
 export function FtpForm(props: FormProps) {
+  const { credentials, authState, authHint } = props
+  const browseDisabled = !credentials.host
   return (
     <div className="space-y-3">
       <p className="rounded-2xl bg-amber-100 px-4 py-3 text-xs font-bold text-amber-700 dark:bg-amber-500/10 dark:text-amber-200">
@@ -312,13 +518,27 @@ export function FtpForm(props: FormProps) {
         FTP は通信が暗号化されません。FTPS / SFTP の利用を推奨します。
       </p>
       <FtpCommonFields {...props} />
-      <RootPathField {...props} placeholder="/backups" />
+      <RootPathField
+        {...props}
+        placeholder="/backups"
+        browseDisabled={browseDisabled}
+        browseDisabledReason={browseDisabled ? 'ホスト/ユーザー名を先に入力してください' : undefined}
+      />
+      <DestinationAuthFooter
+        type="ftp"
+        state={authState}
+        hint={authHint}
+        onTestConnection={props.onTestConnection}
+        hasRefreshToken={false}
+        busy={props.busy}
+      />
     </div>
   )
 }
 
 export function FtpsForm(props: FormProps) {
-  const { credentials, onCredentialsChange } = props
+  const { credentials, onCredentialsChange, authState, authHint } = props
+  const browseDisabled = !credentials.host
   return (
     <div className="space-y-3">
       <FtpCommonFields {...props} tls />
@@ -342,14 +562,28 @@ export function FtpsForm(props: FormProps) {
           TLS 証明書を検証する
         </label>
       </div>
-      <RootPathField {...props} placeholder="/backups" />
+      <RootPathField
+        {...props}
+        placeholder="/backups"
+        browseDisabled={browseDisabled}
+        browseDisabledReason={browseDisabled ? 'ホスト/ユーザー名を先に入力してください' : undefined}
+      />
+      <DestinationAuthFooter
+        type="ftps"
+        state={authState}
+        hint={authHint}
+        onTestConnection={props.onTestConnection}
+        hasRefreshToken={false}
+        busy={props.busy}
+      />
     </div>
   )
 }
 
 export function SftpForm(props: FormProps) {
-  const { credentials, onCredentialsChange } = props
+  const { credentials, onCredentialsChange, authState, authHint } = props
   const authMethod = credentials.auth_method || (credentials.private_key ? 'key' : 'password')
+  const browseDisabled = !credentials.host || !credentials.username
   return (
     <div className="space-y-3">
       <div className="grid gap-3 md:grid-cols-2">
@@ -450,13 +684,27 @@ export function SftpForm(props: FormProps) {
           />
         </Field>
       </div>
-      <RootPathField {...props} placeholder="/home/user/backups" />
+      <RootPathField
+        {...props}
+        placeholder="/home/user/backups"
+        browseDisabled={browseDisabled}
+        browseDisabledReason={browseDisabled ? 'ホスト/ユーザー名を先に入力してください' : undefined}
+      />
+      <DestinationAuthFooter
+        type="sftp"
+        state={authState}
+        hint={authHint}
+        onTestConnection={props.onTestConnection}
+        hasRefreshToken={false}
+        busy={props.busy}
+      />
     </div>
   )
 }
 
 export function SmbForm(props: FormProps) {
-  const { credentials, onCredentialsChange } = props
+  const { credentials, onCredentialsChange, authState, authHint } = props
+  const browseDisabled = !(credentials.server && credentials.share)
   return (
     <div className="space-y-3">
       <div className="grid gap-3 md:grid-cols-2">
@@ -502,7 +750,20 @@ export function SmbForm(props: FormProps) {
           />
         </Field>
       </div>
-      <RootPathField {...props} placeholder="subfolder/server1" />
+      <RootPathField
+        {...props}
+        placeholder="subfolder/server1"
+        browseDisabled={browseDisabled}
+        browseDisabledReason={browseDisabled ? 'サーバー/共有名を先に入力してください' : undefined}
+      />
+      <DestinationAuthFooter
+        type="smb"
+        state={authState}
+        hint={authHint}
+        onTestConnection={props.onTestConnection}
+        hasRefreshToken={false}
+        busy={props.busy}
+      />
     </div>
   )
 }
@@ -510,22 +771,27 @@ export function SmbForm(props: FormProps) {
 // ---------------------------------------------------------------------------
 // Dispatcher
 // ---------------------------------------------------------------------------
-import { BackupStorageType } from '@/types'
-
-export function DestinationForm({
-  type, ...rest
-}: FormProps & { type: BackupStorageType }) {
+export function DestinationForm({ type, ...rest }: FormProps & { type: BackupStorageType }) {
   switch (type) {
-    case 'local':        return <LocalForm {...rest} />
-    case 's3':           return <S3Form {...rest} />
-    case 'google_drive': return <GoogleDriveForm {...rest} />
-    case 'onedrive':     return <OneDriveForm {...rest} />
-    case 'dropbox':      return <DropboxForm {...rest} />
-    case 'ftp':          return <FtpForm {...rest} />
-    case 'ftps':         return <FtpsForm {...rest} />
-    case 'sftp':         return <SftpForm {...rest} />
+    case 'local':
+      return <LocalForm {...rest} />
+    case 's3':
+      return <S3Form {...rest} />
+    case 'google_drive':
+      return <GoogleDriveForm {...rest} />
+    case 'onedrive':
+      return <OneDriveForm {...rest} />
+    case 'dropbox':
+      return <DropboxForm {...rest} />
+    case 'ftp':
+      return <FtpForm {...rest} />
+    case 'ftps':
+      return <FtpsForm {...rest} />
+    case 'sftp':
+      return <SftpForm {...rest} />
     case 'smb':
-    case 'cifs':         return <SmbForm {...rest} />
+    case 'cifs':
+      return <SmbForm {...rest} />
     default:
       return (
         <div className="rounded-2xl bg-red-50 px-4 py-3 text-sm font-bold text-red-600 dark:bg-red-500/10">
@@ -551,5 +817,13 @@ export const STORAGE_TYPE_LABELS: Record<string, string> = {
 }
 
 export const ALL_STORAGE_TYPES: BackupStorageType[] = [
-  'local', 'google_drive', 's3', 'onedrive', 'dropbox', 'ftp', 'ftps', 'sftp', 'smb',
+  'local',
+  'google_drive',
+  's3',
+  'onedrive',
+  'dropbox',
+  'ftp',
+  'ftps',
+  'sftp',
+  'smb',
 ]

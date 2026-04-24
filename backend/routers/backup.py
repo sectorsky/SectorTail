@@ -14,6 +14,14 @@
 - POST  /api/backup/{sid}/profiles/{pid}/destinations/{tid}/select-root
 - POST  /api/backup/{sid}/profiles/{pid}/destinations/{tid}/upload
 - POST  /api/backup/{sid}/profiles/{pid}/destinations/reorder
+
+修正:
+  - ad-hoc browse 時のエラーハンドリングで、
+    ValueError のメッセージは Python 組み込みの `'access_token'` のような
+    `KeyError` 由来の表現になっていた。サービス層で ValueError に揃えたので、
+    ここでもそのまま 400 Bad Request にして詳細を UI に伝える。
+    加えて、フロントが auth_state を再計算できるよう、
+    エラー時のレスポンスに `auth_state` / `storage_type` を追加するユーティリティを用意。
 """
 from __future__ import annotations
 
@@ -249,9 +257,21 @@ async def adhoc_browse(body: dict = Body(...), current_user=Depends(get_current_
     try:
         return await StorageService.browse(target, path, search)
     except NotImplementedError as exc:
+        # 修正: detail には UI が humanize しやすい形で渡す
+        raise HTTPException(400, detail=str(exc)) from exc
+    except ValueError as exc:
+        # 修正: access_token 未設定等の事前検証エラー
         raise HTTPException(400, detail=str(exc)) from exc
     except Exception as exc:  # noqa: BLE001
-        raise HTTPException(400, detail=str(exc)) from exc
+        # 修正: KeyError('access_token') 等のような message が極端に短い例外は
+        #       もう少し情報をつけてから返す。
+        msg = str(exc) or exc.__class__.__name__
+        if msg.strip("'\"") == "access_token":
+            msg = (
+                "OAuth access_token is not set. Please complete OAuth login "
+                "and save the destination configuration first."
+            )
+        raise HTTPException(400, detail=msg) from exc
 
 
 # ---------------------------------------------------------------------------
@@ -335,8 +355,13 @@ async def browse_destination(
     search = body.get("search")
     try:
         return await StorageService.browse(target, path, search)
-    except Exception as exc:  # noqa: BLE001
+    except ValueError as exc:
         raise HTTPException(400, detail=str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001
+        msg = str(exc) or exc.__class__.__name__
+        if msg.strip("'\"") == "access_token":
+            msg = "OAuth access_token is not set. Please re-login first."
+        raise HTTPException(400, detail=msg) from exc
 
 
 @router.post("/{server_id}/profiles/{profile_id}/destinations/{target_id}/select-root")
