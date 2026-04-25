@@ -15,6 +15,20 @@
     → auth_state が `not_configured` / `expired` と判定できるよう、
       `test_connection` も認証情報欠落時に丁寧な状態値を返す。
   - 401 応答時は `auth_state="expired"` を返して UI で再ログインを促せるようにする。
+
+  --- 追加修正 (今回) ---
+  Google Drive の「マイドライブが空に見える／root しか出ない」問題を解消するため:
+   (1) `DriveStorageAdapter.DEFAULT_SCOPE` を、ユーザーのドライブ全体を参照可能な
+       `drive` スコープに拡張。従来の `drive.file` はアプリが作成したファイルしか
+       列挙できず、既存の「マイドライブ」配下が見えなかった。
+   (2) `list_directory` では、
+         - parent が未指定／"root"／"My Drive"／"mydrive" の場合は明示的に "root" に解釈
+         - `spaces=drive`・`supportsAllDrives=true`・`includeItemsFromAllDrives=true`
+         - `corpora=user` を指定して、マイドライブ + 共有ドライブの両方を安定して列挙
+         - `fields=files(id,name,mimeType,size,modifiedTime,parents)` を取り切って
+           UI 側で階層ナビゲーションを正しく行えるようにする。
+         - `BrowseResult.parent` に実際の親 ID を埋めて「上へ」ボタンを機能させる。
+   (3) ページングを実装 (Drive API は最大 1000 件 / ページ)。
 """
 from __future__ import annotations
 
@@ -44,6 +58,10 @@ _NO_ACCESS_TOKEN_MSG = (
     "OAuth access_token is not set. Please complete OAuth login "
     "and save the destination configuration first."
 )
+
+# 修正: 「マイドライブ」「root」など、UI から渡されうる「ルート相当」の別名。
+#       いずれも Google Drive API では `"root"` という特別なエイリアスに解決する。
+_DRIVE_ROOT_ALIASES = {"", "root", "my drive", "mydrive", "/", "/root"}
 
 
 def _require_access_token(credentials: dict) -> str:
@@ -190,8 +208,22 @@ class DriveStorageAdapter(BaseStorageAdapter):
 
     AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
     TOKEN_URL = "https://oauth2.googleapis.com/token"
-    DEFAULT_SCOPE = "https://www.googleapis.com/auth/drive.file"
+    # 修正: マイドライブ全体を列挙できるよう、`drive` (full access) を既定スコープにする。
+    #       旧: "https://www.googleapis.com/auth/drive.file"  ← アプリ作成ファイルしか見えない
+    #       新: "https://www.googleapis.com/auth/drive"        ← マイドライブ全体を列挙・作成可
+    DEFAULT_SCOPE = "https://www.googleapis.com/auth/drive"
     RESUMABLE_THRESHOLD = 5 * 1024 * 1024  # 5 MB
+
+    @staticmethod
+    def _normalize_parent(value: str | None, credentials: dict[str, Any]) -> str:
+        """
+        修正: UI / 設定から来る parent 文字列 (例: "root", "My Drive", "")
+               を Drive API で受け付ける正規化された folder id に変換する。
+        """
+        candidate = (value or credentials.get("folder_id") or "").strip()
+        if candidate.lower() in _DRIVE_ROOT_ALIASES:
+            return "root"
+        return candidate
 
     async def refresh_auth(self) -> dict[str, Any]:
         refresh = self.credentials.get("refresh_token")
@@ -221,11 +253,15 @@ class DriveStorageAdapter(BaseStorageAdapter):
         token = self.credentials.get("access_token")
         if not token:
             return ConnectionTestResult(False, "missing access_token", 0, "not_configured")
-        folder_id = self.credentials.get("folder_id") or self.remote_path or "root"
-        url = f"https://www.googleapis.com/drive/v3/files/{folder_id}?fields=id,name,mimeType"
+        folder_id = self._normalize_parent(self.remote_path, self.credentials) or "root"
+        url = f"https://www.googleapis.com/drive/v3/files/{folder_id}"
         start = time.monotonic()
         async with httpx.AsyncClient(timeout=30) as client:
-            r = await client.get(url, headers={"Authorization": f"Bearer {token}"})
+            r = await client.get(
+                url,
+                params={"fields": "id,name,mimeType", "supportsAllDrives": "true"},
+                headers={"Authorization": f"Bearer {token}"},
+            )
         if r.status_code == 401:
             return ConnectionTestResult(False, "token expired", 0, "expired")
         if not r.is_success:
@@ -234,36 +270,103 @@ class DriveStorageAdapter(BaseStorageAdapter):
         return ConnectionTestResult(True, "drive folder reachable", latency, "authenticated")
 
     async def list_directory(self, path: str | None = None) -> BrowseResult:
+        """
+        修正:
+          - path=None/空/"root"/"My Drive" は「マイドライブのルート」として扱う。
+          - spaces=drive + supportsAllDrives + includeItemsFromAllDrives + corpora=user
+            を指定し、ユーザーのマイドライブ・共有ドライブ双方で安定して列挙できる。
+          - Drive API のページング (nextPageToken) を処理して、200 件以上でも列挙し切る。
+          - 親 ID を entries の `parents[0]` から拾い、`BrowseResult.parent` に詰める
+            (UI の「上へ」ナビゲーションを成立させるため)。
+        """
         # 修正: アクセストークン欠落時は丁寧なメッセージを投げる。
         token = _require_access_token(self.credentials)
-        parent = path or self.credentials.get("folder_id") or "root"
-        q = f"'{parent}' in parents and trashed=false"
+        parent = self._normalize_parent(path, self.credentials)
+        if not parent:
+            parent = "root"
+
+        q = f"'{parent}' in parents and trashed = false"
         url = "https://www.googleapis.com/drive/v3/files"
-        async with httpx.AsyncClient(timeout=30) as client:
-            r = await client.get(
-                url,
-                params={"q": q, "fields": "files(id,name,mimeType,size,modifiedTime)", "pageSize": 200},
-                headers={"Authorization": f"Bearer {token}"},
-            )
-        # 修正: 401 はトークン期限切れとして扱う
-        if r.status_code == 401:
-            raise ValueError("Google Drive token expired (401). Please re-login.")
-        r.raise_for_status()
-        files = r.json().get("files", [])
         entries: list[RemoteEntry] = []
-        for f in files:
-            is_dir = f.get("mimeType") == "application/vnd.google-apps.folder"
-            entries.append(
-                RemoteEntry(
-                    name=f["name"],
-                    path=f["id"],
-                    is_dir=is_dir,
-                    size=int(f.get("size", 0)) if f.get("size") else 0,
-                    display_path=f"gdrive://{f['id']}",
+        parent_of_parent: str | None = None
+
+        page_token: str | None = None
+        async with httpx.AsyncClient(timeout=30) as client:
+            # まず parent 自体のメタデータを取得し、その親 ID を pick しておく
+            # (UI の breadcrumb / 「上へ」用)。root の場合は親なし。
+            if parent != "root":
+                try:
+                    meta = await client.get(
+                        f"https://www.googleapis.com/drive/v3/files/{parent}",
+                        params={"fields": "id,name,parents", "supportsAllDrives": "true"},
+                        headers={"Authorization": f"Bearer {token}"},
+                    )
+                    if meta.is_success:
+                        data = meta.json()
+                        parents_list = data.get("parents") or []
+                        if parents_list:
+                            parent_of_parent = parents_list[0]
+                        else:
+                            # マイドライブ直下のフォルダならその親は root として扱う
+                            parent_of_parent = "root"
+                except Exception:  # noqa: BLE001
+                    parent_of_parent = None
+
+            while True:
+                params: dict[str, Any] = {
+                    "q": q,
+                    "fields": (
+                        "nextPageToken,"
+                        "files(id,name,mimeType,size,modifiedTime,parents)"
+                    ),
+                    "pageSize": 1000,
+                    "spaces": "drive",
+                    "supportsAllDrives": "true",
+                    "includeItemsFromAllDrives": "true",
+                    "corpora": "user",
+                    "orderBy": "folder,name",
+                }
+                if page_token:
+                    params["pageToken"] = page_token
+                r = await client.get(
+                    url,
+                    params=params,
+                    headers={"Authorization": f"Bearer {token}"},
                 )
-            )
+                # 修正: 401 はトークン期限切れとして扱う
+                if r.status_code == 401:
+                    raise ValueError("Google Drive token expired (401). Please re-login.")
+                r.raise_for_status()
+                payload = r.json()
+                for f in payload.get("files", []) or []:
+                    is_dir = f.get("mimeType") == "application/vnd.google-apps.folder"
+                    modified = 0.0
+                    if f.get("modifiedTime"):
+                        try:
+                            # RFC3339 → epoch seconds
+                            from datetime import datetime
+                            modified = datetime.fromisoformat(
+                                f["modifiedTime"].replace("Z", "+00:00")
+                            ).timestamp()
+                        except Exception:  # noqa: BLE001
+                            modified = 0.0
+                    entries.append(
+                        RemoteEntry(
+                            name=f.get("name", ""),
+                            path=f.get("id", ""),
+                            is_dir=is_dir,
+                            size=int(f.get("size", 0)) if f.get("size") else 0,
+                            modified=modified,
+                            display_path=f"gdrive://{f.get('id','')}",
+                        )
+                    )
+                page_token = payload.get("nextPageToken")
+                if not page_token:
+                    break
+
+        # folder 優先、次に名前の自然順でソート。
         entries.sort(key=lambda e: (not e.is_dir, e.name.lower()))
-        return BrowseResult(current=parent, parent=None, entries=entries)
+        return BrowseResult(current=parent, parent=parent_of_parent, entries=entries)
 
     async def upload_file(self, file_path: str, md5: str, sha256: str) -> UploadResult:
         # 修正: トークン欠落で UploadResult.success=False を返す
@@ -271,6 +374,10 @@ class DriveStorageAdapter(BaseStorageAdapter):
         if not token:
             return UploadResult(False, "", False, _NO_ACCESS_TOKEN_MSG)
         folder_id = self.credentials.get("folder_id") or (self.remote_path if self.remote_path else None)
+        # 修正: "root" 別名をそのまま `parents=[...]` に渡すと Drive API が 404 を返すため、
+        #       別名の場合は明示的に "root" に正規化しておく。
+        if folder_id and str(folder_id).strip().lower() in _DRIVE_ROOT_ALIASES:
+            folder_id = "root"
         name = os.path.basename(file_path)
         mime = mimetypes.guess_type(name)[0] or "application/octet-stream"
         metadata: dict[str, Any] = {"name": name}
@@ -283,7 +390,7 @@ class DriveStorageAdapter(BaseStorageAdapter):
                 with open(file_path, "rb") as fh:
                     async with httpx.AsyncClient(timeout=None) as client:
                         r = await client.post(
-                            "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,size",
+                            "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,size&supportsAllDrives=true",
                             headers={"Authorization": f"Bearer {token}"},
                             files={
                                 "metadata": (None, json.dumps(metadata), "application/json"),
@@ -303,7 +410,7 @@ class DriveStorageAdapter(BaseStorageAdapter):
     async def _resumable_upload(self, token: str, file_path: str, metadata: dict[str, Any], mime: str) -> httpx.Response:
         async with httpx.AsyncClient(timeout=None) as client:
             init = await client.post(
-                "https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,size",
+                "https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,size&supportsAllDrives=true",
                 headers={
                     "Authorization": f"Bearer {token}",
                     "Content-Type": "application/json; charset=UTF-8",
@@ -332,7 +439,7 @@ class DriveStorageAdapter(BaseStorageAdapter):
         with open(temp_path, "rb") as fh:
             async with httpx.AsyncClient(timeout=120) as client:
                 await client.post(
-                    "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart",
+                    "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true",
                     headers={"Authorization": f"Bearer {token}"},
                     files={
                         "metadata": (None, json.dumps({"name": os.path.basename(temp_path)}), "application/json"),

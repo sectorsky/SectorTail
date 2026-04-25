@@ -15,26 +15,31 @@
  *   remotePath   : 現在の保存先ルート (表示用途、書き換えはフォルダピッカー経由が基本)
  *   onRootBrowseRequest?: フォームからフォルダピッカーを開くためのフック
  *   authState?  : 認証状態 (未設定 / 設定済み / 認証済み / 期限切れ / エラー)
- *   authHint?   : 認証状態に対するヒントテキスト
- *   onStartOAuth?   : OAuth ログインを開始する
- *   onRefreshOAuth? : refresh_token で再取得する
- *   onTestConnection?: 接続確認を実行する
+ *   authHint?   : 認証状態に対するヒントテキスト (翻訳済み文字列)
+ *   onStartOAuth?   : (削除済み) OAuth ボタンは親の BackupStorageTargetsEditor に一本化
+ *   onRefreshOAuth? : (削除済み) 同上
+ *   onTestConnection?: (削除済み) 同上
  *
- * 修正: 各フォームの下部に `<DestinationAuthFooter>` を差し込み、
- *       保存先ごとの認証状態をラベル + 色 + 次アクションヒントで可視化する。
+ * 修正:
+ *   (1) 画面に OAuth ログイン/フォルダ選択/接続確認ボタンが 2 重表示される問題を解消。
+ *       各フォームの下部フッター (旧 DestinationAuthFooter) からアクションボタン群を除去し、
+ *       **認証状態ラベルとヒントだけ** を残す形にリファクタ。
+ *       実アクションボタンは親 (BackupStorageTargetsEditor) の下段アクション行に一本化。
+ *   (2) すべてのラベル・プレースホルダ・ノートを i18n キーでラップ。
+ *   (3) バックエンドが `••••••••` マスクで返す「登録済みシークレット」を
+ *       そのまま `value` に入れる。ユーザーが変更したい時だけ上書き入力する UX にする。
+ *       プレースホルダには「(登録済み・変更する場合は入力してください)」ヒントを出す。
  */
 import {
   Folder,
-  KeyRound,
   Lock,
-  RefreshCw,
   Server,
   Shield,
-  Wifi,
 } from 'lucide-react'
 import AuthStateBadge from '@/components/backup/destination/AuthStateBadge'
 import { BackupDestinationAuthState, BackupStorageType } from '@/types'
-import { isOAuthType, nextActionHint } from '@/lib/authState'
+import { useI18n } from '@/contexts/I18nContext'
+import { SECRET_MASK } from '@/lib/authState'
 
 export const INPUT =
   'w-full rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-2.5 text-sm text-gray-700 outline-none focus:border-pastel-pink/60 dark:border-dream-border dark:bg-dream-bg dark:text-white'
@@ -46,9 +51,15 @@ export interface FormProps {
   onRemotePathChange?: (path: string) => void
   onRootBrowseRequest?: () => void
 
-  /** 修正: 認証状態とヒント、操作フックを共通 Props として追加 */
+  /** 認証状態と翻訳済みヒント (表示専用) */
   authState?: BackupDestinationAuthState
   authHint?: string
+
+  /**
+   * 修正: OAuth / 接続確認などのアクションコールバックはフォーム内で使わない。
+   * すべて親側 (BackupStorageTargetsEditor の下段アクション行) に集約する。
+   * 旧 API の型互換のために受け取るが、ここでは使わない。
+   */
   onStartOAuth?: () => void
   onRefreshOAuth?: () => void
   onTestConnection?: () => void
@@ -84,74 +95,35 @@ function Field({
 
 // ---------------------------------------------------------------------------
 // 修正: 全保存先タイプ共通の「認証状態フッター」。
-// フォーム下部に差し込み、現在の auth_state と、次に取るべきアクションを描画する。
+//       旧実装ではここに OAuth ログイン / 接続確認 ボタンが入っていたが、
+//       親の BackupStorageTargetsEditor でも同じボタンをレンダリングしていたため
+//       「保存先種別ごとに 2 つずつボタンが見える」重複表示になっていた。
+//       本修正では **バッジとヒントだけ** を表示する純粋な状態表示コンポーネントに変更。
 // ---------------------------------------------------------------------------
 function DestinationAuthFooter({
-  type,
   state,
   hint,
-  onStartOAuth,
-  onRefreshOAuth,
-  onTestConnection,
-  hasRefreshToken,
-  busy,
 }: {
-  type: BackupStorageType
   state: BackupDestinationAuthState | undefined
   hint?: string
-  onStartOAuth?: () => void
-  onRefreshOAuth?: () => void
-  onTestConnection?: () => void
-  hasRefreshToken: boolean
-  busy?: boolean
 }) {
   const s = state || 'not_configured'
-  const tipText = hint || nextActionHint(type, s)
-  const oauth = isOAuthType(type)
   return (
-    <div className="space-y-2 rounded-2xl border border-dashed border-pastel-blue/40 bg-white/60 px-3 py-3 dark:border-dream-border dark:bg-dream-bg/40">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <AuthStateBadge state={s} variant="inline" hint={tipText} />
-      </div>
-      {(onStartOAuth || onRefreshOAuth || onTestConnection) && (
-        <div className="flex flex-wrap items-center gap-2">
-          {oauth && onStartOAuth && (
-            <button
-              type="button"
-              onClick={onStartOAuth}
-              disabled={busy}
-              className="inline-flex items-center gap-1 rounded-2xl bg-gradient-to-r from-pastel-blue to-pastel-pink px-3 py-1.5 text-xs font-black text-gray-700 shadow-btn disabled:opacity-40"
-            >
-              <KeyRound size={13} />
-              {s === 'authenticated' ? '再ログイン' : 'OAuth ログイン'}
-            </button>
-          )}
-          {oauth && onRefreshOAuth && hasRefreshToken && (
-            <button
-              type="button"
-              onClick={onRefreshOAuth}
-              disabled={busy}
-              className="inline-flex items-center gap-1 rounded-2xl border-2 border-pastel-blue/40 bg-white px-3 py-1.5 text-xs font-black text-gray-700 disabled:opacity-40 dark:border-dream-border dark:bg-dream-bg dark:text-gray-100"
-            >
-              <RefreshCw size={13} />
-              トークン更新
-            </button>
-          )}
-          {!oauth && onTestConnection && (
-            <button
-              type="button"
-              onClick={onTestConnection}
-              disabled={busy}
-              className="inline-flex items-center gap-1 rounded-2xl border-2 border-pastel-blue/40 bg-white px-3 py-1.5 text-xs font-black text-gray-700 disabled:opacity-40 dark:border-dream-border dark:bg-dream-bg dark:text-gray-100"
-            >
-              <Wifi size={13} />
-              接続確認
-            </button>
-          )}
-        </div>
-      )}
+    <div className="rounded-2xl border border-dashed border-pastel-blue/40 bg-white/60 px-3 py-3 dark:border-dream-border dark:bg-dream-bg/40">
+      <AuthStateBadge state={s} variant="inline" hint={hint} />
     </div>
   )
+}
+
+/**
+ * 修正: バックエンドから返ってきたマスク値 (`••••••••`) は
+ *       「値が保存済み」を示すサイン。そのまま value に入れる。
+ *       ユーザーが文字を打てば上書きされ、変更扱いになる。
+ */
+function maskPlaceholder(credentials: Record<string, any>, key: string, savedLabel: string): string | undefined {
+  // すでにマスク or 実値がフォームに入っている時は placeholder は空でよい。
+  if (credentials[key]) return undefined
+  return savedLabel
 }
 
 function RootPathField({
@@ -167,8 +139,9 @@ function RootPathField({
   browseDisabled?: boolean
   browseDisabledReason?: string
 }) {
+  const { t } = useI18n()
   return (
-    <Field label="保存先ルート (フォルダパス / ID)" hint="フォルダ選択から指定するのを推奨">
+    <Field label={t('backup.destination.rootLabel')} hint={t('backup.destination.rootHint')}>
       <div className="flex items-stretch gap-2">
         <input
           value={remotePath}
@@ -180,11 +153,15 @@ function RootPathField({
           type="button"
           onClick={onRootBrowseRequest}
           disabled={!onRootBrowseRequest || browseDisabled}
-          title={browseDisabled ? browseDisabledReason || 'まだ利用できません' : 'フォルダを選択'}
+          title={
+            browseDisabled
+              ? browseDisabledReason || t('backup.destination.rootSelectDisabled')
+              : t('googleDrive.button.folderSelect')
+          }
           className="rounded-2xl border-2 border-pastel-blue/40 bg-pastel-blue/30 px-4 py-2.5 text-sm font-black text-gray-700 transition hover:bg-pastel-blue/50 disabled:opacity-40 dark:border-dream-border dark:bg-dream-bg dark:text-gray-100"
         >
           <Folder size={14} className="mr-1 inline" />
-          フォルダ選択
+          {t('googleDrive.button.folderSelect')}
         </button>
       </div>
       {browseDisabled && browseDisabledReason && (
@@ -201,14 +178,15 @@ function RootPathField({
 // ---------------------------------------------------------------------------
 export function LocalForm(props: FormProps) {
   const { credentials, onCredentialsChange, remotePath, onRemotePathChange, authState, authHint } = props
+  const { t } = useI18n()
   return (
     <div className="space-y-3">
-      <Field label="保存先パス (絶対パス)" hint="例: /srv/backups/server1">
+      <Field label={t('backup.destination.localPathLabel')} hint={t('backup.destination.localPathHint')}>
         <input
           value={remotePath}
           onChange={(ev) => onRemotePathChange?.(ev.target.value)}
           className={INPUT}
-          placeholder="/srv/backups/server1"
+          placeholder={t('backup.destination.localPathPlaceholder')}
         />
       </Field>
       <label className="flex items-center gap-2 text-sm font-bold text-gray-600 dark:text-gray-300">
@@ -218,20 +196,13 @@ export function LocalForm(props: FormProps) {
           onChange={(ev) => onCredentialsChange({ auto_create: ev.target.checked })}
           className="h-4 w-4 accent-pink-500"
         />
-        存在しない場合は自動的にディレクトリを作成する
+        {t('backup.destination.localAutoCreate')}
       </label>
       <p className="rounded-2xl bg-pastel-yellow/40 px-4 py-3 text-xs font-semibold text-gray-600 dark:bg-dream-bg dark:text-gray-300">
         <Shield size={12} className="mr-1 inline" />
-        パスに「..」を含めることはできません (トラバーサル防止)。
+        {t('backup.destination.localTraversalWarning')}
       </p>
-      <DestinationAuthFooter
-        type="local"
-        state={authState}
-        hint={authHint}
-        onTestConnection={props.onTestConnection}
-        hasRefreshToken={false}
-        busy={props.busy}
-      />
+      <DestinationAuthFooter state={authState} hint={authHint} />
     </div>
   )
 }
@@ -241,67 +212,64 @@ export function LocalForm(props: FormProps) {
 // ---------------------------------------------------------------------------
 export function S3Form(props: FormProps) {
   const { credentials, onCredentialsChange, authState, authHint } = props
+  const { t } = useI18n()
   const browseDisabled = !(credentials.access_key_id && credentials.secret_access_key && credentials.bucket)
   return (
     <div className="grid gap-3 md:grid-cols-2">
-      <Field label="Access Key ID">
+      <Field label={t('s3.form.accessKeyId')}>
         <input
           value={credentials.access_key_id || ''}
           onChange={(ev) => onCredentialsChange({ access_key_id: ev.target.value })}
           className={INPUT}
-          placeholder="AKIA..."
+          placeholder={t('s3.form.accessKeyIdPlaceholder')}
         />
       </Field>
-      <Field label="Secret Access Key">
+      <Field label={t('s3.form.secretAccessKey')}>
         <input
           type="password"
           value={credentials.secret_access_key || ''}
           onChange={(ev) => onCredentialsChange({ secret_access_key: ev.target.value })}
           className={INPUT}
-          placeholder="••••••••"
+          placeholder={
+            maskPlaceholder(credentials, 'secret_access_key', t('googleDrive.help.savedSecretPlaceholder'))
+            ?? SECRET_MASK
+          }
         />
       </Field>
-      <Field label="Region">
+      <Field label={t('s3.form.region')}>
         <input
           value={credentials.region || ''}
           onChange={(ev) => onCredentialsChange({ region: ev.target.value })}
           className={INPUT}
-          placeholder="ap-northeast-1"
+          placeholder={t('s3.form.regionPlaceholder')}
         />
       </Field>
-      <Field label="Endpoint (任意 / S3互換時)">
+      <Field label={t('s3.form.endpoint')}>
         <input
           value={credentials.endpoint_url || ''}
           onChange={(ev) => onCredentialsChange({ endpoint_url: ev.target.value })}
           className={INPUT}
-          placeholder="https://s3.example.com"
+          placeholder={t('s3.form.endpointPlaceholder')}
         />
       </Field>
-      <Field label="Bucket">
+      <Field label={t('s3.form.bucket')}>
         <input
           value={credentials.bucket || ''}
           onChange={(ev) => onCredentialsChange({ bucket: ev.target.value })}
           className={INPUT}
-          placeholder="my-backup-bucket"
+          placeholder={t('s3.form.bucketPlaceholder')}
         />
       </Field>
       <div className="md:col-span-2">
         <RootPathField
           {...props}
-          placeholder="backups/prod/"
+          placeholder={t('s3.form.rootPlaceholder')}
           browseDisabled={browseDisabled}
-          browseDisabledReason={browseDisabled ? 'Access Key / Secret / Bucket を先に入力してください' : undefined}
+          browseDisabledReason={browseDisabled ? t('s3.help.credentialsRequired') : undefined}
         />
       </div>
       <div className="md:col-span-2">
-        <DestinationAuthFooter
-          type="s3"
-          state={authState}
-          hint={authHint}
-          onTestConnection={props.onTestConnection}
-          hasRefreshToken={false}
-          busy={props.busy}
-        />
+        <DestinationAuthFooter state={authState} hint={authHint} />
       </div>
     </div>
   )
@@ -311,41 +279,45 @@ export function S3Form(props: FormProps) {
 // OAuth 系共通: Client ID / Secret / Access Token / Refresh Token 入力
 // ---------------------------------------------------------------------------
 function OAuthCommonFields({ credentials, onCredentialsChange }: FormProps) {
+  const { t } = useI18n()
+  // 修正: マスク値プレースホルダ — DB から引き戻された時に
+  //       「登録済み・変更する場合は入力してください」を hint として表示する。
+  const savedHint = t('googleDrive.help.savedSecretPlaceholder')
   return (
     <div className="grid gap-3 md:grid-cols-2">
-      <Field label="Client ID">
+      <Field label={t('googleDrive.form.clientId')}>
         <input
           value={credentials.client_id || ''}
           onChange={(ev) => onCredentialsChange({ client_id: ev.target.value })}
           className={INPUT}
-          placeholder="OAuth Client ID"
+          placeholder={t('googleDrive.form.clientIdPlaceholder')}
         />
       </Field>
-      <Field label="Client Secret">
+      <Field label={t('googleDrive.form.clientSecret')} hint={credentials.client_secret === SECRET_MASK ? savedHint : undefined}>
         <input
           type="password"
           value={credentials.client_secret || ''}
           onChange={(ev) => onCredentialsChange({ client_secret: ev.target.value })}
           className={INPUT}
-          placeholder="••••••••"
+          placeholder={t('googleDrive.form.clientSecretPlaceholder')}
         />
       </Field>
-      <Field label="Access Token">
+      <Field label={t('googleDrive.form.accessToken')} hint={credentials.access_token === SECRET_MASK ? savedHint : undefined}>
         <input
           type="password"
           value={credentials.access_token || ''}
           onChange={(ev) => onCredentialsChange({ access_token: ev.target.value })}
           className={INPUT}
-          placeholder="OAuth で自動取得"
+          placeholder={t('googleDrive.form.autoAcquired')}
         />
       </Field>
-      <Field label="Refresh Token">
+      <Field label={t('googleDrive.form.refreshToken')} hint={credentials.refresh_token === SECRET_MASK ? savedHint : undefined}>
         <input
           type="password"
           value={credentials.refresh_token || ''}
           onChange={(ev) => onCredentialsChange({ refresh_token: ev.target.value })}
           className={INPUT}
-          placeholder="OAuth で自動取得"
+          placeholder={t('googleDrive.form.autoAcquired')}
         />
       </Field>
     </div>
@@ -354,103 +326,79 @@ function OAuthCommonFields({ credentials, onCredentialsChange }: FormProps) {
 
 export function GoogleDriveForm(props: FormProps) {
   const { credentials, authState, authHint } = props
+  const { t } = useI18n()
   const browseDisabled = !credentials.access_token
   return (
     <div className="space-y-3">
       <OAuthCommonFields {...props} />
-      <Field label="Drive フォルダ ID (任意 / 手入力)">
+      <Field label={t('googleDrive.form.folderId')}>
         <input
           value={props.credentials.folder_id || ''}
           onChange={(ev) => props.onCredentialsChange({ folder_id: ev.target.value })}
           className={INPUT}
-          placeholder="1AbCDefGhIjKlMnOp..."
+          placeholder={t('googleDrive.form.folderIdPlaceholder')}
         />
       </Field>
+      <p className="rounded-2xl bg-pastel-yellow/20 px-4 py-2 text-[11px] font-semibold text-gray-500 dark:bg-dream-bg dark:text-gray-300">
+        {t('googleDrive.help.scopeNote')}
+      </p>
       <RootPathField
         {...props}
-        placeholder="フォルダ選択ボタンから選んでください"
+        placeholder={t('googleDrive.form.folderIdPlaceholder')}
         browseDisabled={browseDisabled}
         browseDisabledReason={
-          browseDisabled
-            ? 'OAuth ログインが必要です。Client ID / Secret 入力後、[OAuth ログイン] を実行してください。'
-            : undefined
+          browseDisabled ? t('googleDrive.help.credentialsRequired') : undefined
         }
       />
-      <DestinationAuthFooter
-        type="google_drive"
-        state={authState}
-        hint={authHint}
-        onStartOAuth={props.onStartOAuth}
-        onRefreshOAuth={props.onRefreshOAuth}
-        hasRefreshToken={!!credentials.refresh_token}
-        busy={props.busy}
-      />
+      <DestinationAuthFooter state={authState} hint={authHint} />
     </div>
   )
 }
 
 export function OneDriveForm(props: FormProps) {
   const { credentials, authState, authHint } = props
+  const { t } = useI18n()
   const browseDisabled = !credentials.access_token
   return (
     <div className="space-y-3">
       <OAuthCommonFields {...props} />
-      <Field label="Drive アイテム ID (任意 / 手入力)">
+      <Field label={t('oneDrive.form.folderId')}>
         <input
           value={props.credentials.folder_id || ''}
           onChange={(ev) => props.onCredentialsChange({ folder_id: ev.target.value })}
           className={INPUT}
-          placeholder="01ABCDEFG..."
+          placeholder={t('oneDrive.form.folderIdPlaceholder')}
         />
       </Field>
       <RootPathField
         {...props}
-        placeholder="フォルダ選択ボタンから選んでください"
+        placeholder={t('oneDrive.form.folderIdPlaceholder')}
         browseDisabled={browseDisabled}
         browseDisabledReason={
-          browseDisabled
-            ? 'OAuth ログインが必要です。Client ID 入力後、[OAuth ログイン] を実行してください。'
-            : undefined
+          browseDisabled ? t('oneDrive.help.credentialsRequired') : undefined
         }
       />
-      <DestinationAuthFooter
-        type="onedrive"
-        state={authState}
-        hint={authHint}
-        onStartOAuth={props.onStartOAuth}
-        onRefreshOAuth={props.onRefreshOAuth}
-        hasRefreshToken={!!credentials.refresh_token}
-        busy={props.busy}
-      />
+      <DestinationAuthFooter state={authState} hint={authHint} />
     </div>
   )
 }
 
 export function DropboxForm(props: FormProps) {
   const { credentials, authState, authHint } = props
+  const { t } = useI18n()
   const browseDisabled = !credentials.access_token
   return (
     <div className="space-y-3">
       <OAuthCommonFields {...props} />
       <RootPathField
         {...props}
-        placeholder="/Backups/SectorTail"
+        placeholder={t('dropbox.form.rootPlaceholder')}
         browseDisabled={browseDisabled}
         browseDisabledReason={
-          browseDisabled
-            ? 'OAuth ログインが必要です。Client ID 入力後、[OAuth ログイン] を実行してください。'
-            : undefined
+          browseDisabled ? t('dropbox.help.credentialsRequired') : undefined
         }
       />
-      <DestinationAuthFooter
-        type="dropbox"
-        state={authState}
-        hint={authHint}
-        onStartOAuth={props.onStartOAuth}
-        onRefreshOAuth={props.onRefreshOAuth}
-        hasRefreshToken={!!credentials.refresh_token}
-        busy={props.busy}
-      />
+      <DestinationAuthFooter state={authState} hint={authHint} />
     </div>
   )
 }
@@ -460,17 +408,18 @@ export function DropboxForm(props: FormProps) {
 // ---------------------------------------------------------------------------
 function FtpCommonFields(props: FormProps & { tls?: boolean }) {
   const { credentials, onCredentialsChange, tls } = props
+  const { t } = useI18n()
   return (
     <div className="grid gap-3 md:grid-cols-2">
-      <Field label="ホスト">
+      <Field label={t('ftp.form.host')}>
         <input
           value={credentials.host || ''}
           onChange={(ev) => onCredentialsChange({ host: ev.target.value })}
           className={INPUT}
-          placeholder="ftp.example.com"
+          placeholder={t('ftp.form.hostPlaceholder')}
         />
       </Field>
-      <Field label="ポート" hint={tls ? 'Explicit 21 / Implicit 990' : '既定 21'}>
+      <Field label={t('ftp.form.port')} hint={tls ? t('ftp.form.portHintTls') : t('ftp.form.portHintPlain')}>
         <input
           type="number"
           value={credentials.port ?? (tls ? 21 : 21)}
@@ -478,21 +427,21 @@ function FtpCommonFields(props: FormProps & { tls?: boolean }) {
           className={INPUT}
         />
       </Field>
-      <Field label="ユーザー名">
+      <Field label={t('ftp.form.username')}>
         <input
           value={credentials.username || ''}
           onChange={(ev) => onCredentialsChange({ username: ev.target.value })}
           className={INPUT}
-          placeholder="user"
+          placeholder={t('ftp.form.usernamePlaceholder')}
         />
       </Field>
-      <Field label="パスワード">
+      <Field label={t('ftp.form.password')}>
         <input
           type="password"
           value={credentials.password || ''}
           onChange={(ev) => onCredentialsChange({ password: ev.target.value })}
           className={INPUT}
-          placeholder="••••••••"
+          placeholder={t('ftp.form.passwordPlaceholder')}
         />
       </Field>
       <label className="flex items-center gap-2 text-sm font-bold text-gray-600 dark:text-gray-300 md:col-span-2">
@@ -502,7 +451,7 @@ function FtpCommonFields(props: FormProps & { tls?: boolean }) {
           onChange={(ev) => onCredentialsChange({ active_mode: ev.target.checked })}
           className="h-4 w-4 accent-pink-500"
         />
-        アクティブモードで接続する (既定はパッシブ)
+        {t('ftp.form.activeMode')}
       </label>
     </div>
   )
@@ -510,34 +459,29 @@ function FtpCommonFields(props: FormProps & { tls?: boolean }) {
 
 export function FtpForm(props: FormProps) {
   const { credentials, authState, authHint } = props
+  const { t } = useI18n()
   const browseDisabled = !credentials.host
   return (
     <div className="space-y-3">
       <p className="rounded-2xl bg-amber-100 px-4 py-3 text-xs font-bold text-amber-700 dark:bg-amber-500/10 dark:text-amber-200">
         <Lock size={12} className="mr-1 inline" />
-        FTP は通信が暗号化されません。FTPS / SFTP の利用を推奨します。
+        {t('ftp.form.insecureNote')}
       </p>
       <FtpCommonFields {...props} />
       <RootPathField
         {...props}
-        placeholder="/backups"
+        placeholder={t('ftp.form.rootPlaceholder')}
         browseDisabled={browseDisabled}
-        browseDisabledReason={browseDisabled ? 'ホスト/ユーザー名を先に入力してください' : undefined}
+        browseDisabledReason={browseDisabled ? t('ftp.help.hostRequired') : undefined}
       />
-      <DestinationAuthFooter
-        type="ftp"
-        state={authState}
-        hint={authHint}
-        onTestConnection={props.onTestConnection}
-        hasRefreshToken={false}
-        busy={props.busy}
-      />
+      <DestinationAuthFooter state={authState} hint={authHint} />
     </div>
   )
 }
 
 export function FtpsForm(props: FormProps) {
   const { credentials, onCredentialsChange, authState, authHint } = props
+  const { t } = useI18n()
   const browseDisabled = !credentials.host
   return (
     <div className="space-y-3">
@@ -550,7 +494,7 @@ export function FtpsForm(props: FormProps) {
             onChange={(ev) => onCredentialsChange({ implicit_tls: ev.target.checked })}
             className="h-4 w-4 accent-pink-500"
           />
-          Implicit FTPS を使う (既定: Explicit)
+          {t('ftp.form.implicitTls')}
         </label>
         <label className="flex items-center gap-2 text-sm font-bold text-gray-600 dark:text-gray-300">
           <input
@@ -559,35 +503,29 @@ export function FtpsForm(props: FormProps) {
             onChange={(ev) => onCredentialsChange({ tls_verify: ev.target.checked })}
             className="h-4 w-4 accent-pink-500"
           />
-          TLS 証明書を検証する
+          {t('ftp.form.tlsVerify')}
         </label>
       </div>
       <RootPathField
         {...props}
-        placeholder="/backups"
+        placeholder={t('ftp.form.rootPlaceholder')}
         browseDisabled={browseDisabled}
-        browseDisabledReason={browseDisabled ? 'ホスト/ユーザー名を先に入力してください' : undefined}
+        browseDisabledReason={browseDisabled ? t('ftp.help.hostRequired') : undefined}
       />
-      <DestinationAuthFooter
-        type="ftps"
-        state={authState}
-        hint={authHint}
-        onTestConnection={props.onTestConnection}
-        hasRefreshToken={false}
-        busy={props.busy}
-      />
+      <DestinationAuthFooter state={authState} hint={authHint} />
     </div>
   )
 }
 
 export function SftpForm(props: FormProps) {
   const { credentials, onCredentialsChange, authState, authHint } = props
+  const { t } = useI18n()
   const authMethod = credentials.auth_method || (credentials.private_key ? 'key' : 'password')
   const browseDisabled = !credentials.host || !credentials.username
   return (
     <div className="space-y-3">
       <div className="grid gap-3 md:grid-cols-2">
-        <Field label="ホスト">
+        <Field label={t('ftp.form.host')}>
           <input
             value={credentials.host || ''}
             onChange={(ev) => onCredentialsChange({ host: ev.target.value })}
@@ -595,7 +533,7 @@ export function SftpForm(props: FormProps) {
             placeholder="sftp.example.com"
           />
         </Field>
-        <Field label="ポート" hint="既定 22">
+        <Field label={t('ftp.form.port')} hint={t('ftp.form.portHintSftp')}>
           <input
             type="number"
             value={credentials.port ?? 22}
@@ -603,53 +541,53 @@ export function SftpForm(props: FormProps) {
             className={INPUT}
           />
         </Field>
-        <Field label="ユーザー名">
+        <Field label={t('ftp.form.username')}>
           <input
             value={credentials.username || ''}
             onChange={(ev) => onCredentialsChange({ username: ev.target.value })}
             className={INPUT}
-            placeholder="user"
+            placeholder={t('ftp.form.usernamePlaceholder')}
           />
         </Field>
-        <Field label="認証方式">
+        <Field label={t('sftp.form.authMethod')}>
           <select
             value={authMethod}
             onChange={(ev) => onCredentialsChange({ auth_method: ev.target.value })}
             className={INPUT}
           >
-            <option value="password">パスワード認証</option>
-            <option value="key">秘密鍵認証</option>
+            <option value="password">{t('sftp.form.authPassword')}</option>
+            <option value="key">{t('sftp.form.authKey')}</option>
           </select>
         </Field>
       </div>
       {authMethod === 'password' ? (
-        <Field label="パスワード">
+        <Field label={t('ftp.form.password')}>
           <input
             type="password"
             value={credentials.password || ''}
             onChange={(ev) => onCredentialsChange({ password: ev.target.value })}
             className={INPUT}
-            placeholder="••••••••"
+            placeholder={t('ftp.form.passwordPlaceholder')}
           />
         </Field>
       ) : (
         <div className="grid gap-3 md:grid-cols-2">
-          <Field label="秘密鍵 (OpenSSH 形式)" hint="貼り付けまたはファイル選択">
+          <Field label={t('sftp.form.privateKey')} hint={t('sftp.form.privateKeyHint')}>
             <textarea
               value={credentials.private_key || ''}
               onChange={(ev) => onCredentialsChange({ private_key: ev.target.value })}
               className={`${INPUT} h-28 font-mono`}
-              placeholder={'-----BEGIN OPENSSH PRIVATE KEY-----\n...\n-----END OPENSSH PRIVATE KEY-----'}
+              placeholder={t('sftp.form.privateKeyPlaceholder')}
             />
           </Field>
           <div className="space-y-3">
-            <Field label="Passphrase (任意)">
+            <Field label={t('sftp.form.passphrase')}>
               <input
                 type="password"
                 value={credentials.passphrase || ''}
                 onChange={(ev) => onCredentialsChange({ passphrase: ev.target.value })}
                 className={INPUT}
-                placeholder="秘密鍵のパスフレーズ"
+                placeholder={t('sftp.form.passphrasePlaceholder')}
               />
             </Field>
             <input
@@ -673,75 +611,69 @@ export function SftpForm(props: FormProps) {
             onChange={(ev) => onCredentialsChange({ strict_host_key: ev.target.checked })}
             className="h-4 w-4 accent-pink-500"
           />
-          known_hosts を厳格に検証する
+          {t('sftp.form.strictHostKey')}
         </label>
-        <Field label="Host Key (任意)" hint="`ssh-keyscan` 出力など">
+        <Field label={t('sftp.form.hostKey')} hint={t('sftp.form.hostKeyHint')}>
           <input
             value={credentials.host_key || ''}
             onChange={(ev) => onCredentialsChange({ host_key: ev.target.value })}
             className={INPUT}
-            placeholder="sftp.example.com ssh-rsa AAAA..."
+            placeholder={t('sftp.form.hostKeyPlaceholder')}
           />
         </Field>
       </div>
       <RootPathField
         {...props}
-        placeholder="/home/user/backups"
+        placeholder={t('sftp.form.rootPlaceholder')}
         browseDisabled={browseDisabled}
-        browseDisabledReason={browseDisabled ? 'ホスト/ユーザー名を先に入力してください' : undefined}
+        browseDisabledReason={browseDisabled ? t('ftp.help.hostRequired') : undefined}
       />
-      <DestinationAuthFooter
-        type="sftp"
-        state={authState}
-        hint={authHint}
-        onTestConnection={props.onTestConnection}
-        hasRefreshToken={false}
-        busy={props.busy}
-      />
+      <DestinationAuthFooter state={authState} hint={authHint} />
     </div>
   )
 }
 
 export function SmbForm(props: FormProps) {
   const { credentials, onCredentialsChange, authState, authHint } = props
+  const { t } = useI18n()
   const browseDisabled = !(credentials.server && credentials.share)
   return (
     <div className="space-y-3">
       <div className="grid gap-3 md:grid-cols-2">
-        <Field label="サーバー (ホスト)">
+        <Field label={t('smb.form.server')}>
           <input
             value={credentials.server || ''}
             onChange={(ev) => onCredentialsChange({ server: ev.target.value })}
             className={INPUT}
-            placeholder="nas.example.local"
+            placeholder={t('smb.form.serverPlaceholder')}
           />
         </Field>
-        <Field label="共有名 (Share)">
+        <Field label={t('smb.form.share')}>
           <input
             value={credentials.share || ''}
             onChange={(ev) => onCredentialsChange({ share: ev.target.value })}
             className={INPUT}
-            placeholder="backup"
+            placeholder={t('smb.form.sharePlaceholder')}
           />
         </Field>
-        <Field label="ユーザー名">
+        <Field label={t('ftp.form.username')}>
           <input
             value={credentials.username || ''}
             onChange={(ev) => onCredentialsChange({ username: ev.target.value })}
             className={INPUT}
-            placeholder="WORKGROUP\\user"
+            placeholder={t('smb.form.usernamePlaceholder')}
           />
         </Field>
-        <Field label="パスワード">
+        <Field label={t('ftp.form.password')}>
           <input
             type="password"
             value={credentials.password || ''}
             onChange={(ev) => onCredentialsChange({ password: ev.target.value })}
             className={INPUT}
-            placeholder="••••••••"
+            placeholder={t('ftp.form.passwordPlaceholder')}
           />
         </Field>
-        <Field label="ポート" hint="既定 445">
+        <Field label={t('ftp.form.port')} hint={t('ftp.form.portHintSmb')}>
           <input
             type="number"
             value={credentials.port ?? 445}
@@ -752,18 +684,11 @@ export function SmbForm(props: FormProps) {
       </div>
       <RootPathField
         {...props}
-        placeholder="subfolder/server1"
+        placeholder={t('smb.form.rootPlaceholder')}
         browseDisabled={browseDisabled}
-        browseDisabledReason={browseDisabled ? 'サーバー/共有名を先に入力してください' : undefined}
+        browseDisabledReason={browseDisabled ? t('smb.help.serverRequired') : undefined}
       />
-      <DestinationAuthFooter
-        type="smb"
-        state={authState}
-        hint={authHint}
-        onTestConnection={props.onTestConnection}
-        hasRefreshToken={false}
-        busy={props.busy}
-      />
+      <DestinationAuthFooter state={authState} hint={authHint} />
     </div>
   )
 }
@@ -796,13 +721,18 @@ export function DestinationForm({ type, ...rest }: FormProps & { type: BackupSto
       return (
         <div className="rounded-2xl bg-red-50 px-4 py-3 text-sm font-bold text-red-600 dark:bg-red-500/10">
           <Server size={14} className="mr-1 inline" />
-          未知の保存先種別: {type}
+          Unknown destination type: {type}
         </div>
       )
   }
 }
 
-/** 保存先種別の表示ラベル */
+/**
+ * 保存先種別の表示ラベル。
+ * 修正: i18n バックエンドで翻訳ファイルから拾えるよう、
+ *       `backup.destination.typeLabels.*` を参照する `storageTypeLabel` フックを
+ *       併設した。既存の静的な `STORAGE_TYPE_LABELS` も後方互換で残す。
+ */
 export const STORAGE_TYPE_LABELS: Record<string, string> = {
   local: 'Local Disk',
   google_drive: 'Google Drive',
@@ -814,6 +744,12 @@ export const STORAGE_TYPE_LABELS: Record<string, string> = {
   sftp: 'SFTP',
   smb: 'SMB / CIFS',
   cifs: 'SMB / CIFS',
+}
+
+export function useStorageTypeLabel() {
+  const { t } = useI18n()
+  return (type: BackupStorageType): string =>
+    t(`backup.destination.typeLabels.${type}`) || STORAGE_TYPE_LABELS[type] || type
 }
 
 export const ALL_STORAGE_TYPES: BackupStorageType[] = [

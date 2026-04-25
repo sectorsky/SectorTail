@@ -10,13 +10,21 @@
  *   - 確定はフォルダに対してのみ。ファイルは選択不可 (表示はしてよい)。
  *
  * 修正:
- *   - OAuth 型 (google_drive / onedrive / dropbox) で access_token が無いまま
- *     browse を呼ぶとバックエンドの KeyError メッセージ `'access_token'` が
- *     そのまま画面に表示されてしまう問題に対し、
- *     **モーダル内で事前チェック** し、フレンドリーなエラー画面と
- *     「ウィンドウを閉じる」ボタンのみを出す。
- *   - バックエンドからのエラーメッセージが `'access_token'` 等の
- *     ぞんざいな文言だった場合、日本語の補足メッセージに置き換える。
+ *   (1) OAuth 型 (google_drive / onedrive / dropbox) で access_token が無いまま
+ *       browse を呼ぶとバックエンドの KeyError メッセージ `'access_token'` が
+ *       そのまま画面に表示されてしまう問題に対し、
+ *       **モーダル内で事前チェック** し、フレンドリーなエラー画面と
+ *       「ウィンドウを閉じる」ボタンのみを出す。
+ *   (2) バックエンドからのエラーメッセージが `'access_token'` 等の
+ *       ぞんざいな文言だった場合、翻訳済みの日本語/英語メッセージに置き換える。
+ *   (3) **最重要** — 旧実装では検索 UI を `<form onSubmit={...}>` で作っていたが、
+ *       このモーダルは親モーダル (BackupProfileModal) の `<form>` の子孫として
+ *       レンダリングされるため、React/Next.js が
+ *         "In HTML, <form> cannot be a descendant of <form>"
+ *       という hydration 警告を出し、結果としてモーダルが一瞬で閉じる挙動が発生。
+ *       → 検索 UI を `<form>` から **`<div>` + onKeyDown(Enter)** に変更。
+ *          送信ボタンは `type="button"` の普通のボタンで `handleSearchSubmit` を呼ぶ。
+ *   (4) すべてのハードコード文言を i18n キー経由 (`t(...)`) に置換。
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
@@ -38,6 +46,8 @@ import toast from 'react-hot-toast'
 import { backupDestApi } from '@/lib/api'
 import { BackupStorageType, BrowseResult, RemoteEntry } from '@/types'
 import { canBrowseDestination, isOAuthType } from '@/lib/authState'
+import { useI18n } from '@/contexts/I18nContext'
+import { useStorageTypeLabel } from '@/components/backup/destination/DestinationForms'
 
 interface Props {
   open: boolean
@@ -52,21 +62,20 @@ interface Props {
 const INPUT =
   'w-full rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-2.5 text-sm text-gray-700 outline-none focus:border-pastel-pink/60 dark:border-dream-border dark:bg-dream-bg dark:text-white'
 
-/** バックエンドの生エラーを日本語にソフト化する。 */
-function humanizeBackendError(raw: string, storageType: BackupStorageType): string {
+/** バックエンドの生エラーを翻訳可能なキーへソフト化する。 */
+function humanizeBackendErrorKey(raw: string, storageType: BackupStorageType): string {
   const s = (raw || '').toString().trim()
-  if (!s) return 'ディレクトリ一覧の取得に失敗しました'
-  // サーバー側で KeyError がそのまま出た場合
+  if (!s) return 'backup.destination.browserFetchFail'
   if (s === "'access_token'" || s.includes('access_token')) {
-    return 'アクセストークンが見つかりません。OAuth ログインをやり直してください。'
+    return 'backup.destination.browserAccessTokenMissing'
   }
   if (s.includes('token expired') || s.includes('401')) {
-    return '認証トークンが期限切れです。[トークン更新] または [再ログイン] を実行してください。'
+    return 'backup.destination.browserTokenExpired'
   }
   if (isOAuthType(storageType) && s.includes('401')) {
-    return 'OAuth 認証に失敗しました。再ログインしてください。'
+    return 'backup.destination.browserOauthFail'
   }
-  return s
+  return ''
 }
 
 export default function DestinationBrowserModal({
@@ -78,6 +87,8 @@ export default function DestinationBrowserModal({
   initialPath = '',
   title,
 }: Props) {
+  const { t } = useI18n()
+  const storageTypeLabel = useStorageTypeLabel()
   const [path, setPath] = useState<string>(initialPath || '')
   const [data, setData] = useState<BrowseResult | null>(null)
   const [loading, setLoading] = useState(false)
@@ -92,15 +103,15 @@ export default function DestinationBrowserModal({
     if (!open) return ''
     if (!canBrowseDestination(storageType, credentials)) {
       if (isOAuthType(storageType)) {
-        return 'アクセストークンが未取得です。モーダルを閉じ、保存先カードの [OAuth ログイン] を実行してください。'
+        return t('backup.destination.browserOauthMissingToken')
       }
       if (storageType === 's3') {
-        return 'Access Key / Secret / Bucket が未入力です。入力後にもう一度お試しください。'
+        return t('backup.destination.browserS3Missing')
       }
-      return '必須の接続情報が未入力です。入力後にもう一度お試しください。'
+      return t('backup.destination.browserGenericMissing')
     }
     return ''
-  }, [open, storageType, credentials])
+  }, [open, storageType, credentials, t])
 
   const load = useCallback(
     async (target: string, searchText = '') => {
@@ -117,14 +128,15 @@ export default function DestinationBrowserModal({
         })
         setData(res.data as BrowseResult)
       } catch (exc: any) {
-        const raw = exc?.response?.data?.detail || exc?.message || 'ディレクトリ一覧の取得に失敗しました'
-        setError(humanizeBackendError(String(raw), storageType))
+        const raw = exc?.response?.data?.detail || exc?.message || t('backup.destination.browserFetchFail')
+        const key = humanizeBackendErrorKey(String(raw), storageType)
+        setError(key ? t(key) : String(raw))
         setData({ current: target, parent: null, entries: [] })
       } finally {
         setLoading(false)
       }
     },
-    [credentials, initialPath, storageType, preflightError],
+    [credentials, initialPath, storageType, preflightError, t],
   )
 
   // 初回および path 変更時に再読込
@@ -168,15 +180,16 @@ export default function DestinationBrowserModal({
   }
 
   const handleRefresh = () => load(path, search)
-  const handleSearchSubmit = (ev: React.FormEvent) => {
-    ev.preventDefault()
+  // 修正: もはや <form onSubmit> で起動しないため、
+  //       (a) 検索ボタン onClick と (b) 入力欄の onKeyDown="Enter" から呼ぶ。
+  const handleSearchSubmit = () => {
     load(path, search)
   }
 
   const handleConfirm = () => {
     const finalPath = selected || path
     if (!finalPath) {
-      toast.error('フォルダを選択してください')
+      toast.error(t('backup.destination.browserSelectFirst'))
       return
     }
     onConfirm(finalPath)
@@ -207,10 +220,10 @@ export default function DestinationBrowserModal({
             <FolderOpen size={18} className="text-pink-400" />
             <div>
               <h3 className="text-base font-black text-gray-800 dark:text-white">
-                {title || '保存先フォルダを選択'}
+                {title || t('backup.destination.browserTitle')}
               </h3>
               <p className="text-xs text-gray-400">
-                {storageTypeLabel(storageType)} から保存先フォルダを選んでください
+                {t('backup.destination.browserSubtitle', { type: storageTypeLabel(storageType) })}
               </p>
             </div>
           </div>
@@ -227,7 +240,7 @@ export default function DestinationBrowserModal({
           <div className="flex flex-1 flex-col items-center justify-center px-6 py-16 text-center">
             <ShieldAlert size={36} className="mb-3 text-amber-500" />
             <h4 className="mb-2 text-base font-black text-gray-800 dark:text-white">
-              この保存先はまだ利用できません
+              {t('backup.destination.browserUnavailable')}
             </h4>
             <p className="max-w-md text-sm text-gray-600 dark:text-gray-300">{preflightError}</p>
             <button
@@ -235,54 +248,68 @@ export default function DestinationBrowserModal({
               onClick={onClose}
               className="mt-6 inline-flex items-center gap-1 rounded-2xl bg-gradient-to-r from-pastel-blue to-pastel-pink px-5 py-2.5 text-sm font-black text-gray-700 shadow-btn"
             >
-              閉じる
+              {t('backup.destination.browserClose')}
             </button>
           </div>
         ) : (
           <>
             {/* Toolbar */}
+            {/* 修正: 旧実装の <form onSubmit=...> を撤去し、<div> 化。
+                  親モーダル (BackupProfileModal) の <form> と入れ子にならないよう、
+                  Enter キーは onKeyDown で拾い、検索ボタンは普通の button にする。 */}
             <div className="flex flex-wrap items-center gap-2 border-b border-pastel-blue/20 px-6 py-3 dark:border-dream-border">
               <button
                 type="button"
                 onClick={handleUp}
                 className="inline-flex items-center gap-1 rounded-2xl border-2 border-pastel-blue/40 bg-white px-3 py-2 text-xs font-black text-gray-600 transition hover:bg-pastel-blue/20 dark:border-dream-border dark:bg-dream-bg dark:text-gray-100"
-                title="一階層上へ"
+                title={t('backup.destination.browserUp')}
               >
                 <ArrowUp size={14} />
-                上へ
+                {t('backup.destination.browserUp')}
               </button>
               <button
                 type="button"
                 onClick={handleRefresh}
                 className="inline-flex items-center gap-1 rounded-2xl border-2 border-pastel-blue/40 bg-white px-3 py-2 text-xs font-black text-gray-600 transition hover:bg-pastel-blue/20 dark:border-dream-border dark:bg-dream-bg dark:text-gray-100"
-                title="再読み込み"
+                title={t('backup.destination.browserRefresh')}
               >
                 <RefreshCcw size={14} />
-                更新
+                {t('backup.destination.browserRefresh')}
               </button>
 
-              <form onSubmit={handleSearchSubmit} className="flex flex-1 items-center gap-2 min-w-[12rem]">
+              <div className="flex flex-1 items-center gap-2 min-w-[12rem]" role="search">
                 <div className="relative flex-1">
                   <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
                   <input
                     value={search}
                     onChange={(ev) => setSearch(ev.target.value)}
-                    placeholder="名前で検索 (ワイルドカード *, ? も可)"
+                    onKeyDown={(ev) => {
+                      if (ev.key === 'Enter') {
+                        // 修正: 親 form の onSubmit を絶対に発火させない
+                        ev.preventDefault()
+                        ev.stopPropagation()
+                        handleSearchSubmit()
+                      }
+                    }}
+                    placeholder={t('backup.destination.browserSearchPlaceholder')}
                     className={`${INPUT} pl-9`}
                   />
                 </div>
                 <button
-                  type="submit"
+                  type="button"
+                  onClick={handleSearchSubmit}
                   className="rounded-2xl bg-gradient-to-r from-pastel-blue to-pastel-pink px-4 py-2 text-xs font-black text-gray-700 shadow-btn"
                 >
-                  検索
+                  {t('backup.destination.browserSearch')}
                 </button>
-              </form>
+              </div>
             </div>
 
             {/* Breadcrumb */}
             <div className="flex flex-wrap items-center gap-1 border-b border-pastel-blue/20 px-6 py-2 text-xs text-gray-500 dark:border-dream-border dark:text-gray-300">
-              <span className="font-black text-gray-600 dark:text-gray-200">パス:</span>
+              <span className="font-black text-gray-600 dark:text-gray-200">
+                {t('backup.destination.browserPathLabel')}
+              </span>
               {breadcrumbs.length === 0 ? (
                 <span className="font-mono break-all">{data?.current || '/'}</span>
               ) : (
@@ -311,7 +338,7 @@ export default function DestinationBrowserModal({
               {loading ? (
                 <div className="flex items-center justify-center gap-2 py-16 text-sm text-gray-400">
                   <Loader2 size={18} className="animate-spin" />
-                  読み込み中...
+                  {t('backup.destination.browserLoading')}
                 </div>
               ) : error ? (
                 <div className="mx-4 my-6 rounded-2xl bg-red-50 px-4 py-3 text-sm font-bold text-red-600 dark:bg-red-500/10">
@@ -320,7 +347,7 @@ export default function DestinationBrowserModal({
               ) : !data || data.entries.length === 0 ? (
                 <div className="py-16 text-center text-sm text-gray-400">
                   <Folder size={40} className="mx-auto mb-3 opacity-30" />
-                  空のディレクトリです
+                  {t('backup.destination.browserEmpty')}
                 </div>
               ) : (
                 <ul className="grid grid-cols-1 gap-1 sm:grid-cols-2 lg:grid-cols-3">
@@ -368,9 +395,11 @@ export default function DestinationBrowserModal({
             {/* Footer */}
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-pastel-blue/30 px-6 py-4 dark:border-dream-border">
               <div className="min-w-0 flex-1">
-                <p className="text-[10px] font-black uppercase tracking-wide text-gray-400">選択中</p>
+                <p className="text-[10px] font-black uppercase tracking-wide text-gray-400">
+                  {t('backup.destination.browserSelected')}
+                </p>
                 <p className="truncate font-mono text-sm text-gray-700 dark:text-gray-100">
-                  {selected || '(未選択)'}
+                  {selected || t('backup.destination.browserUnselected')}
                 </p>
               </div>
               <div className="flex gap-2">
@@ -379,7 +408,7 @@ export default function DestinationBrowserModal({
                   onClick={onClose}
                   className="rounded-2xl border-2 border-gray-200 px-5 py-2.5 text-sm font-bold text-gray-500 transition hover:bg-gray-50 dark:border-dream-border dark:hover:bg-dream-surface"
                 >
-                  キャンセル
+                  {t('backup.destination.browserCancel')}
                 </button>
                 <button
                   type="button"
@@ -388,7 +417,7 @@ export default function DestinationBrowserModal({
                   className="inline-flex items-center gap-1 rounded-2xl bg-gradient-to-r from-pastel-blue to-pastel-pink px-5 py-2.5 text-sm font-black text-gray-700 shadow-btn transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <Check size={14} />
-                  このフォルダに決定
+                  {t('backup.destination.browserConfirm')}
                 </button>
               </div>
             </div>
@@ -422,30 +451,4 @@ function buildBreadcrumbs(path: string): { label: string; path: string }[] {
     crumbs.push({ label: p, path: cursor.replace(/^\/+/, '/') })
   })
   return crumbs
-}
-
-function storageTypeLabel(type: BackupStorageType) {
-  switch (type) {
-    case 'local':
-      return 'Local Disk'
-    case 'google_drive':
-      return 'Google Drive'
-    case 's3':
-      return 'Amazon S3 / 互換'
-    case 'onedrive':
-      return 'OneDrive'
-    case 'dropbox':
-      return 'Dropbox'
-    case 'ftp':
-      return 'FTP'
-    case 'ftps':
-      return 'FTPS'
-    case 'sftp':
-      return 'SFTP'
-    case 'smb':
-    case 'cifs':
-      return 'SMB / CIFS'
-    default:
-      return type
-  }
 }

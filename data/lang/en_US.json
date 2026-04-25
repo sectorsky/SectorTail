@@ -410,7 +410,89 @@
     "no_profile": "No profile",
     "date_range": "Date Range",
     "checksum_md5": "MD5",
-    "checksum_sha256": "SHA-256"
+    "checksum_sha256": "SHA-256",
+    "destination": {
+      "displayName": "Display name",
+      "typeLabel": "Type",
+      "priorityLabel": "Priority (lower runs first)",
+      "priorityUpTitle": "Raise priority",
+      "priorityDownTitle": "Lower priority",
+      "removeTitle": "Delete",
+      "rootLabel": "Destination root (path / folder ID)",
+      "rootHint": "Prefer selecting via folder picker",
+      "rootSelectDisabled": "Not available yet",
+      "localPathLabel": "Destination path (absolute)",
+      "localPathHint": "e.g. /srv/backups/server1",
+      "localPathPlaceholder": "/srv/backups/server1",
+      "localAutoCreate": "Automatically create the directory if missing",
+      "localTraversalWarning": "Paths must not contain `..` (traversal prevention).",
+      "connectOk": "Connection OK ({message})",
+      "connectFail": "Connection failed: {message}",
+      "connectOkShort": "Connection OK",
+      "connectFailShort": "Connection failed",
+      "testing": "Testing...",
+      "authOauthFirst": "Please complete OAuth login to acquire an access token first",
+      "authInputsFirst": "Please fill the required fields and run [Test connection] first",
+      "oauthPopupBlocked": "Popup was blocked. Please allow popups and retry.",
+      "oauthClientIdRequired": "Please enter Client ID first",
+      "oauthRefreshMissing": "refresh_token and client_id are required",
+      "oauthSuccess": "OAuth authentication succeeded",
+      "oauthFailed": "OAuth failed",
+      "oauthManualPrompt": "Could not auto-capture the code from the popup.\nPaste the `code=` value from the redirected URL below:",
+      "oauthManualCancelled": "Cancelled because no authorization code was entered",
+      "tokenRefreshed": "Token refreshed",
+      "tokenRefreshFailed": "Token refresh failed",
+      "testFailed": "Connection test failed",
+      "rootUpdated": "Destination folder updated",
+      "browserTitle": "Select destination folder",
+      "browserSubtitle": "Pick a destination folder on {type}",
+      "browserUnavailable": "This destination is not yet available",
+      "browserClose": "Close",
+      "browserUp": "Up",
+      "browserRefresh": "Refresh",
+      "browserSearchPlaceholder": "Search by name (wildcards *, ? allowed)",
+      "browserSearch": "Search",
+      "browserPathLabel": "Path:",
+      "browserLoading": "Loading...",
+      "browserEmpty": "This folder is empty",
+      "browserSelected": "Selected",
+      "browserUnselected": "(none)",
+      "browserCancel": "Cancel",
+      "browserConfirm": "Use this folder",
+      "browserSelectFirst": "Please select a folder",
+      "browserFetchFail": "Failed to fetch directory listing",
+      "browserAccessTokenMissing": "Access token not found. Please re-login with OAuth.",
+      "browserTokenExpired": "Auth token expired. Please use [Refresh token] or [Re-login].",
+      "browserOauthFail": "OAuth failed. Please re-login.",
+      "browserOauthMissingToken": "No access token. Close this modal and click [OAuth login] on the destination card.",
+      "browserS3Missing": "Access Key / Secret / Bucket not entered. Please fill them and retry.",
+      "browserGenericMissing": "Required connection fields are missing. Please fill them and retry.",
+      "hint": {
+        "authenticated": "Ready to pick a folder",
+        "expiredOauth": "OAuth token expired. Refresh the token or re-login.",
+        "expiredGeneric": "Authentication expired. Please reconnect.",
+        "error": "Previous connection/auth failed. Please review settings.",
+        "configuredOauth": "Please run OAuth login.",
+        "configuredGeneric": "Please run connection test.",
+        "notConfiguredOauth": "Enter Client ID / Client Secret and run OAuth login.",
+        "notConfiguredS3": "Enter Access Key / Secret / Bucket and run Test connection.",
+        "notConfiguredFtp": "Enter host / username, then Test connection.",
+        "notConfiguredSmb": "Enter server / share, then Test connection.",
+        "notConfiguredGeneric": "Please fill in the required fields."
+      },
+      "typeLabels": {
+        "local": "Local Disk",
+        "google_drive": "Google Drive",
+        "s3": "Amazon S3 / compatible",
+        "onedrive": "OneDrive",
+        "dropbox": "Dropbox",
+        "ftp": "FTP",
+        "ftps": "FTPS",
+        "sftp": "SFTP",
+        "smb": "SMB / CIFS",
+        "cifs": "SMB / CIFS"
+      }
+    }
   },
   "users": {
     "title": "User Management",
@@ -844,5 +926,127 @@
     "close_without_saving": "Close without Saving",
     "unsaved_all_confirm_desc": "There are unsaved files. Are you sure you want to exit the editor?",
     "exit_editor": "Exit"
+  },
+  "googleDrive": {
+    "auth": {
+      "notConfigured": "Not authenticated (login required)",
+      "configured": "Configured (not yet authenticated)",
+      "authenticated": "Authenticated ✅",
+      "expired": "Authenticated (expired) ⚠️",
+      "error": "Error ❌"
+    },
+    "help": {
+      "oauthLoginRequired": "Please complete OAuth login before selecting a folder.",
+      "credentialsRequired": "Enter Client ID / Client Secret before signing in with OAuth.",
+      "savedSecretPlaceholder": "(saved — enter to change)",
+      "scopeNote": "Uses the `drive` scope to browse your entire My Drive."
+    },
+    "form": {
+      "clientId": "Client ID",
+      "clientSecret": "Client Secret",
+      "clientIdPlaceholder": "OAuth Client ID",
+      "clientSecretPlaceholder": "••••••••",
+      "accessToken": "Access Token",
+      "refreshToken": "Refresh Token",
+      "autoAcquired": "Acquired by OAuth",
+      "folderId": "Drive folder ID (optional, manual)",
+      "folderIdPlaceholder": "1AbCDefGhIjKlMnOp..."
+    },
+    "button": {
+      "oauthLogin": "Sign in with OAuth",
+      "reLogin": "Re-login",
+      "refreshToken": "Refresh token",
+      "folderSelect": "Select folder",
+      "testConnection": "Test connection"
+    }
+  },
+  "oneDrive": {
+    "help": {
+      "credentialsRequired": "Enter Client ID before signing in with OAuth.",
+      "oauthLoginRequired": "Please complete OAuth login before selecting a folder."
+    },
+    "form": {
+      "folderId": "Drive item ID (optional, manual)",
+      "folderIdPlaceholder": "01ABCDEFG..."
+    }
+  },
+  "dropbox": {
+    "help": {
+      "credentialsRequired": "Enter Client ID before signing in with OAuth.",
+      "oauthLoginRequired": "Please complete OAuth login before selecting a folder."
+    },
+    "form": {
+      "rootPlaceholder": "/Backups/SectorTail"
+    }
+  },
+  "s3": {
+    "form": {
+      "accessKeyId": "Access Key ID",
+      "accessKeyIdPlaceholder": "AKIA...",
+      "secretAccessKey": "Secret Access Key",
+      "region": "Region",
+      "regionPlaceholder": "ap-northeast-1",
+      "endpoint": "Endpoint (optional / S3-compatible)",
+      "endpointPlaceholder": "https://s3.example.com",
+      "bucket": "Bucket",
+      "bucketPlaceholder": "my-backup-bucket",
+      "rootPlaceholder": "backups/prod/"
+    },
+    "help": {
+      "credentialsRequired": "Please enter Access Key / Secret / Bucket first"
+    }
+  },
+  "ftp": {
+    "form": {
+      "host": "Host",
+      "hostPlaceholder": "ftp.example.com",
+      "port": "Port",
+      "portHintPlain": "Default 21",
+      "portHintTls": "Explicit 21 / Implicit 990",
+      "portHintSftp": "Default 22",
+      "portHintSmb": "Default 445",
+      "username": "Username",
+      "usernamePlaceholder": "user",
+      "password": "Password",
+      "passwordPlaceholder": "••••••••",
+      "activeMode": "Use active mode (default is passive)",
+      "implicitTls": "Use Implicit FTPS (default: Explicit)",
+      "tlsVerify": "Verify TLS certificate",
+      "rootPlaceholder": "/backups",
+      "insecureNote": "FTP is not encrypted. FTPS / SFTP is recommended."
+    },
+    "help": {
+      "hostRequired": "Please enter host / username first"
+    }
+  },
+  "sftp": {
+    "form": {
+      "authMethod": "Auth method",
+      "authPassword": "Password",
+      "authKey": "Private key",
+      "privateKey": "Private key (OpenSSH)",
+      "privateKeyHint": "paste or pick a file",
+      "privateKeyPlaceholder": "-----BEGIN OPENSSH PRIVATE KEY-----\n...\n-----END OPENSSH PRIVATE KEY-----",
+      "passphrase": "Passphrase (optional)",
+      "passphrasePlaceholder": "Passphrase for the private key",
+      "strictHostKey": "Strictly verify known_hosts",
+      "hostKey": "Host Key (optional)",
+      "hostKeyHint": "e.g. `ssh-keyscan` output",
+      "hostKeyPlaceholder": "sftp.example.com ssh-rsa AAAA...",
+      "rootPlaceholder": "/home/user/backups"
+    }
+  },
+  "smb": {
+    "form": {
+      "server": "Server (host)",
+      "serverPlaceholder": "nas.example.local",
+      "share": "Share",
+      "sharePlaceholder": "backup",
+      "usernamePlaceholder": "WORKGROUP\\user",
+      "rootPlaceholder": "subfolder/server1"
+    },
+    "help": {
+      "serverRequired": "Please enter server / share first"
+    }
   }
 }

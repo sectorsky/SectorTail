@@ -410,7 +410,89 @@
     "no_profile": "プロファイルなし",
     "date_range": "期間指定",
     "checksum_md5": "MD5",
-    "checksum_sha256": "SHA-256"
+    "checksum_sha256": "SHA-256",
+    "destination": {
+      "displayName": "表示名",
+      "typeLabel": "種別",
+      "priorityLabel": "優先順位 (小さいほど先に実行)",
+      "priorityUpTitle": "優先度を上げる",
+      "priorityDownTitle": "優先度を下げる",
+      "removeTitle": "削除",
+      "rootLabel": "保存先ルート (フォルダパス / ID)",
+      "rootHint": "フォルダ選択から指定するのを推奨",
+      "rootSelectDisabled": "まだ利用できません",
+      "localPathLabel": "保存先パス (絶対パス)",
+      "localPathHint": "例: /srv/backups/server1",
+      "localPathPlaceholder": "/srv/backups/server1",
+      "localAutoCreate": "存在しない場合は自動的にディレクトリを作成する",
+      "localTraversalWarning": "パスに「..」を含めることはできません (トラバーサル防止)。",
+      "connectOk": "接続 OK ({message})",
+      "connectFail": "接続失敗: {message}",
+      "connectOkShort": "接続 OK",
+      "connectFailShort": "接続失敗",
+      "testing": "確認中...",
+      "authOauthFirst": "先に OAuth ログインしてアクセストークンを取得してください",
+      "authInputsFirst": "保存先の必須項目を入力してから [接続確認] を実行してください",
+      "oauthPopupBlocked": "ポップアップがブロックされました。許可してから再試行してください。",
+      "oauthClientIdRequired": "Client ID を先に入力してください",
+      "oauthRefreshMissing": "refresh_token と client_id が必要です",
+      "oauthSuccess": "OAuth 認証に成功しました",
+      "oauthFailed": "OAuth に失敗しました",
+      "oauthManualPrompt": "ポップアップからコードを自動取得できませんでした。\n認可後の URL に表示された code= の値を貼り付けてください:",
+      "oauthManualCancelled": "認可コード未入力のためキャンセルしました",
+      "tokenRefreshed": "トークンを更新しました",
+      "tokenRefreshFailed": "トークン更新に失敗しました",
+      "testFailed": "接続確認に失敗しました",
+      "rootUpdated": "保存先フォルダを更新しました",
+      "browserTitle": "保存先フォルダを選択",
+      "browserSubtitle": "{type} から保存先フォルダを選んでください",
+      "browserUnavailable": "この保存先はまだ利用できません",
+      "browserClose": "閉じる",
+      "browserUp": "上へ",
+      "browserRefresh": "更新",
+      "browserSearchPlaceholder": "名前で検索 (ワイルドカード *, ? も可)",
+      "browserSearch": "検索",
+      "browserPathLabel": "パス:",
+      "browserLoading": "読み込み中...",
+      "browserEmpty": "空のディレクトリです",
+      "browserSelected": "選択中",
+      "browserUnselected": "(未選択)",
+      "browserCancel": "キャンセル",
+      "browserConfirm": "このフォルダに決定",
+      "browserSelectFirst": "フォルダを選択してください",
+      "browserFetchFail": "ディレクトリ一覧の取得に失敗しました",
+      "browserAccessTokenMissing": "アクセストークンが見つかりません。OAuth ログインをやり直してください。",
+      "browserTokenExpired": "認証トークンが期限切れです。[トークン更新] または [再ログイン] を実行してください。",
+      "browserOauthFail": "OAuth 認証に失敗しました。再ログインしてください。",
+      "browserOauthMissingToken": "アクセストークンが未取得です。モーダルを閉じ、保存先カードの [OAuth ログイン] を実行してください。",
+      "browserS3Missing": "Access Key / Secret / Bucket が未入力です。入力後にもう一度お試しください。",
+      "browserGenericMissing": "必須の接続情報が未入力です。入力後にもう一度お試しください。",
+      "hint": {
+        "authenticated": "フォルダ選択が可能です",
+        "expiredOauth": "OAuth トークンが期限切れです。トークン更新または再ログインしてください。",
+        "expiredGeneric": "認証が期限切れです。再接続してください。",
+        "error": "直前の接続/認証に失敗しました。設定を見直してください。",
+        "configuredOauth": "OAuth ログインを実行してください。",
+        "configuredGeneric": "接続確認を実行してください。",
+        "notConfiguredOauth": "Client ID / Client Secret を入力してから OAuth ログインしてください。",
+        "notConfiguredS3": "Access Key / Secret / Bucket を入力してから接続確認してください。",
+        "notConfiguredFtp": "ホスト・ユーザー名などを入力してから接続確認してください。",
+        "notConfiguredSmb": "サーバー・共有名などを入力してから接続確認してください。",
+        "notConfiguredGeneric": "必要な設定項目を入力してください。"
+      },
+      "typeLabels": {
+        "local": "Local Disk",
+        "google_drive": "Google Drive",
+        "s3": "Amazon S3 / S3 互換",
+        "onedrive": "OneDrive",
+        "dropbox": "Dropbox",
+        "ftp": "FTP",
+        "ftps": "FTPS",
+        "sftp": "SFTP",
+        "smb": "SMB / CIFS",
+        "cifs": "SMB / CIFS"
+      }
+    }
   },
   "users": {
     "title": "ユーザー管理",
@@ -844,5 +926,127 @@
     "close_without_saving": "保存せずに閉じる",
     "unsaved_all_confirm_desc": "未保存のファイルがあります。本当にエディタを終了しますか？",
     "exit_editor": "終了する"
+  },
+  "googleDrive": {
+    "auth": {
+      "notConfigured": "認証されていません（ログインが必要です）",
+      "configured": "設定済み（未認証）",
+      "authenticated": "認証済み ✅",
+      "expired": "認証済み（期限切れ） ⚠️",
+      "error": "エラー発生 ❌"
+    },
+    "help": {
+      "oauthLoginRequired": "フォルダを選択する前に OAuth ログインを完了してください。",
+      "credentialsRequired": "Client ID / Client Secret を入力してから OAuth ログインしてください。",
+      "savedSecretPlaceholder": "(登録済み・変更する場合は入力してください)",
+      "scopeNote": "マイドライブ全体を参照するため、drive スコープでログインします。"
+    },
+    "form": {
+      "clientId": "Client ID",
+      "clientSecret": "Client Secret",
+      "clientIdPlaceholder": "OAuth Client ID",
+      "clientSecretPlaceholder": "••••••••",
+      "accessToken": "Access Token",
+      "refreshToken": "Refresh Token",
+      "autoAcquired": "OAuth で自動取得",
+      "folderId": "Drive フォルダ ID (任意 / 手入力)",
+      "folderIdPlaceholder": "1AbCDefGhIjKlMnOp..."
+    },
+    "button": {
+      "oauthLogin": "OAuth でログイン",
+      "reLogin": "再ログイン",
+      "refreshToken": "トークン更新",
+      "folderSelect": "フォルダを選択",
+      "testConnection": "接続確認"
+    }
+  },
+  "oneDrive": {
+    "help": {
+      "credentialsRequired": "Client ID を入力してから OAuth ログインしてください。",
+      "oauthLoginRequired": "フォルダを選択する前に OAuth ログインを完了してください。"
+    },
+    "form": {
+      "folderId": "Drive アイテム ID (任意 / 手入力)",
+      "folderIdPlaceholder": "01ABCDEFG..."
+    }
+  },
+  "dropbox": {
+    "help": {
+      "credentialsRequired": "Client ID を入力してから OAuth ログインしてください。",
+      "oauthLoginRequired": "フォルダを選択する前に OAuth ログインを完了してください。"
+    },
+    "form": {
+      "rootPlaceholder": "/Backups/SectorTail"
+    }
+  },
+  "s3": {
+    "form": {
+      "accessKeyId": "Access Key ID",
+      "accessKeyIdPlaceholder": "AKIA...",
+      "secretAccessKey": "Secret Access Key",
+      "region": "Region",
+      "regionPlaceholder": "ap-northeast-1",
+      "endpoint": "Endpoint (任意 / S3 互換時)",
+      "endpointPlaceholder": "https://s3.example.com",
+      "bucket": "Bucket",
+      "bucketPlaceholder": "my-backup-bucket",
+      "rootPlaceholder": "backups/prod/"
+    },
+    "help": {
+      "credentialsRequired": "Access Key / Secret / Bucket を先に入力してください"
+    }
+  },
+  "ftp": {
+    "form": {
+      "host": "ホスト",
+      "hostPlaceholder": "ftp.example.com",
+      "port": "ポート",
+      "portHintPlain": "既定 21",
+      "portHintTls": "Explicit 21 / Implicit 990",
+      "portHintSftp": "既定 22",
+      "portHintSmb": "既定 445",
+      "username": "ユーザー名",
+      "usernamePlaceholder": "user",
+      "password": "パスワード",
+      "passwordPlaceholder": "••••••••",
+      "activeMode": "アクティブモードで接続する (既定はパッシブ)",
+      "implicitTls": "Implicit FTPS を使う (既定: Explicit)",
+      "tlsVerify": "TLS 証明書を検証する",
+      "rootPlaceholder": "/backups",
+      "insecureNote": "FTP は通信が暗号化されません。FTPS / SFTP の利用を推奨します。"
+    },
+    "help": {
+      "hostRequired": "ホスト/ユーザー名を先に入力してください"
+    }
+  },
+  "sftp": {
+    "form": {
+      "authMethod": "認証方式",
+      "authPassword": "パスワード認証",
+      "authKey": "秘密鍵認証",
+      "privateKey": "秘密鍵 (OpenSSH 形式)",
+      "privateKeyHint": "貼り付けまたはファイル選択",
+      "privateKeyPlaceholder": "-----BEGIN OPENSSH PRIVATE KEY-----\n...\n-----END OPENSSH PRIVATE KEY-----",
+      "passphrase": "Passphrase (任意)",
+      "passphrasePlaceholder": "秘密鍵のパスフレーズ",
+      "strictHostKey": "known_hosts を厳格に検証する",
+      "hostKey": "Host Key (任意)",
+      "hostKeyHint": "`ssh-keyscan` 出力など",
+      "hostKeyPlaceholder": "sftp.example.com ssh-rsa AAAA...",
+      "rootPlaceholder": "/home/user/backups"
+    }
+  },
+  "smb": {
+    "form": {
+      "server": "サーバー (ホスト)",
+      "serverPlaceholder": "nas.example.local",
+      "share": "共有名 (Share)",
+      "sharePlaceholder": "backup",
+      "usernamePlaceholder": "WORKGROUP\\user",
+      "rootPlaceholder": "subfolder/server1"
+    },
+    "help": {
+      "serverRequired": "サーバー/共有名を先に入力してください"
+    }
   }
 }

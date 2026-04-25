@@ -11,6 +11,13 @@
  * - 「OAuth 済み or 接続テスト成功」  → `authenticated`
  * - 「OAuth 期限切れ」 → `expired`
  * - 「直近の接続テストが失敗 / API エラー」 → `error`
+ *
+ * 修正 (今回):
+ *   - `nextActionHint` は直接テキストを返さず、**翻訳キー** を返すように変更。
+ *     呼び出し側で `t(key)` を適用することで、en/ja 両方に対応できるようにする。
+ *     併せて既定英語/日本語のラベルを返す `nextActionHintKey` も公開する。
+ *   - マスク (`••••••••`) で DB から引き戻された Client Secret / Access Token を
+ *     「値あり」として扱うかどうかの判定を `isSecretPresent` にまとめる。
  */
 import { BackupDestinationAuthState, BackupStorageType, BackupStorageTarget } from '@/types'
 
@@ -32,6 +39,18 @@ export const REQUIRED_CREDS: Record<BackupStorageType, string[]> = {
   sftp: ['host', 'username'],
   smb: ['server', 'share'],
   cifs: ['server', 'share'],
+}
+
+/**
+ * 修正: バックエンドから返される「登録済みを示すマスク値」 `••••••••` は
+ *       値が存在するものとして扱う。`isSecretPresent` を使って両方を許容。
+ */
+export const SECRET_MASK = '••••••••'
+export function isSecretPresent(value: any): boolean {
+  if (value === null || value === undefined) return false
+  if (typeof value !== 'string') return !!value
+  if (value.length === 0) return false
+  return true
 }
 
 function nowSec(): number {
@@ -62,12 +81,12 @@ export function deriveAuthState(
   }
 
   const required = REQUIRED_CREDS[type] || []
-  const missing = required.filter((key) => !credentials?.[key])
+  const missing = required.filter((key) => !isSecretPresent(credentials?.[key]))
   if (missing.length > 0) return 'not_configured'
 
   // OAuth 系: access_token の有無と有効期限で判定
   if (isOAuthType(type)) {
-    const hasToken = !!credentials.access_token
+    const hasToken = isSecretPresent(credentials?.access_token)
     if (!hasToken) return 'configured'
     const expiresAt = Number(credentials.expires_at || 0)
     if (expiresAt && expiresAt > 0 && expiresAt < nowSec() - 5) return 'expired'
@@ -97,14 +116,52 @@ export function readCredentials(target: BackupStorageTarget | null | undefined):
 
 /** フォルダ選択ボタンを押してよいか (OAuth 必須型はトークンが無ければ不可) */
 export function canBrowseDestination(type: BackupStorageType, credentials: Record<string, any>): boolean {
-  if (isOAuthType(type) && !credentials?.access_token) return false
-  if (type === 's3' && !(credentials?.access_key_id && credentials?.bucket)) return false
+  if (isOAuthType(type) && !isSecretPresent(credentials?.access_token)) return false
+  if (type === 's3' && !(isSecretPresent(credentials?.access_key_id) && credentials?.bucket)) return false
   if ((type === 'ftp' || type === 'ftps' || type === 'sftp') && !credentials?.host) return false
   if ((type === 'smb' || type === 'cifs') && !(credentials?.server && credentials?.share)) return false
   return true
 }
 
-/** 保存先種別ごとの、次に取るべきアクションヒント (UI 補助) */
+/**
+ * 修正: 保存先種別ごとの、次に取るべきアクションヒントを **翻訳キー** で返す。
+ *       UI 側で `t(nextActionHintKey(...))` として使うことで、en/ja 両対応になる。
+ */
+export function nextActionHintKey(type: BackupStorageType, state: BackupDestinationAuthState): string {
+  if (state === 'authenticated') return 'backup.destination.hint.authenticated'
+  if (state === 'expired') {
+    if (isOAuthType(type)) return 'backup.destination.hint.expiredOauth'
+    return 'backup.destination.hint.expiredGeneric'
+  }
+  if (state === 'error') return 'backup.destination.hint.error'
+  if (state === 'not_configured') {
+    switch (type) {
+      case 'google_drive':
+      case 'onedrive':
+      case 'dropbox':
+        return 'backup.destination.hint.notConfiguredOauth'
+      case 's3':
+        return 'backup.destination.hint.notConfiguredS3'
+      case 'ftp':
+      case 'ftps':
+      case 'sftp':
+        return 'backup.destination.hint.notConfiguredFtp'
+      case 'smb':
+      case 'cifs':
+        return 'backup.destination.hint.notConfiguredSmb'
+      default:
+        return 'backup.destination.hint.notConfiguredGeneric'
+    }
+  }
+  // configured
+  if (isOAuthType(type)) return 'backup.destination.hint.configuredOauth'
+  return 'backup.destination.hint.configuredGeneric'
+}
+
+/**
+ * 互換のため、旧来の直接文字列返却 API も残す。
+ * (i18n コンテキストを持たない所から呼ぶ場合のフォールバック。)
+ */
 export function nextActionHint(type: BackupStorageType, state: BackupDestinationAuthState): string {
   if (state === 'authenticated') return 'フォルダ選択が可能です'
   if (state === 'expired') {

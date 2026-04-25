@@ -25,7 +25,7 @@
  *     フォールバックとして残してある。
  *
  * ──────────────────────────────────────────────────────────────────────
- * 修正の主旨:
+ * 修正の主旨 (本リビジョン):
  *   1. OAuth 成功時に、`patchCredentials` と `updateOne` を **別々に** 呼んでいたため、
  *      useCallback にキャプチャされた `value` が stale になり、
  *      credentials の更新が auth_state の更新で巻き戻されていた。
@@ -40,8 +40,21 @@
  *   3. OAuth 型でアクセストークンが無いまま「フォルダ選択」を押した場合は、
  *      モーダルを開かず toast でガイドする (以前は空モーダル + 謎の
  *      `'access_token'` エラー表示だった)。
- *   4. 各保存先フォームに `authState` / `onStartOAuth` / `onTestConnection`
- *      などを渡し、フォーム下部にも認証状態ラベルを常時表示する。
+ *   4. **ボタン重複表示の解消**:
+ *      各保存先フォームの下部 (旧 DestinationAuthFooter) にも OAuth/接続確認
+ *      ボタンがあり、かつここ (下段アクション行) にも同じボタン群があったため、
+ *      1 保存先につきボタンが 2 個ずつ表示されていた。
+ *      → フォーム側は badge + hint だけに縮退し、
+ *         **ここの action row を唯一の操作ポイント** とする。
+ *      加えて action row は保存先種別に応じて出し分ける:
+ *        - OAuth 系 (google_drive/onedrive/dropbox):
+ *            [OAuth ログイン / 再ログイン] + [トークン更新(ある場合のみ)] + [フォルダ選択]
+ *        - S3 / FTP / FTPS / SFTP / SMB: [接続確認] + [フォルダ選択]
+ *        - Local: 何も出さない (フォームの値で完結)
+ *   5. すべての文言は i18n キー (`t(...)`) を介して描画する。
+ *   6. バックエンドがマスクして返した `••••••••` は「登録済みシークレット」を示すため、
+ *      deriveAuthState / canBrowseDestination ともにマスクを「値あり」として扱う
+ *      (`isSecretPresent`)。再編集時に強制再入力を求めない。
  * ──────────────────────────────────────────────────────────────────────
  */
 import { useCallback, useMemo, useState } from 'react'
@@ -74,13 +87,16 @@ import {
   DestinationForm,
   INPUT,
   STORAGE_TYPE_LABELS,
+  useStorageTypeLabel,
 } from '@/components/backup/destination/DestinationForms'
 import DestinationBrowserModal from '@/components/backup/destination/DestinationBrowserModal'
 import {
+  SECRET_MASK,
   canBrowseDestination,
   deriveAuthState,
   isOAuthType,
-  nextActionHint,
+  isSecretPresent,
+  nextActionHintKey,
   readCredentials,
 } from '@/lib/authState'
 
@@ -105,7 +121,7 @@ function emptyTarget(index: number): BackupStorageTarget {
     is_enabled: true,
     credentials: { auto_create: true },
     credentials_json: JSON.stringify({ auto_create: true }),
-    // 修正: 初期状態は "not_configured" にして、入力が揃い次第 derive で昇格させる
+    // 初期状態は "not_configured" にして、入力が揃い次第 derive で昇格させる
     auth_state: 'not_configured',
     last_test_status: 'unknown',
   }
@@ -167,13 +183,13 @@ function waitForOAuthMessage(
 
 export default function BackupStorageTargetsEditor({ value, onChange }: Props) {
   const { t } = useI18n()
+  const storageTypeLabel = useStorageTypeLabel()
   const [browserFor, setBrowserFor] = useState<BackupStorageTarget | null>(null)
   const [testingId, setTestingId] = useState<string | null>(null)
   const [oauthingId, setOauthingId] = useState<string | null>(null)
 
   // 優先順位昇順でソートし、さらに auth_state をフィールド状態から **毎レンダリングで派生**。
-  // 修正: deriveAuthState によって「OAuth 前なら configured」「トークンあれば authenticated」など、
-  //       ユーザーの入力変化にそのまま UI が追随するようになる。
+  // ユーザーの入力変化にそのまま UI が追随するようになる。
   const sorted = useMemo(
     () =>
       [...value]
@@ -211,13 +227,13 @@ export default function BackupStorageTargetsEditor({ value, onChange }: Props) {
   )
 
   /**
-   * 修正: 1 ターゲットに対する「target フィールドのパッチ」と
-   *       「credentials 内のパッチ」を **1 回の commit** にまとめる。
+   * 1 ターゲットに対する「target フィールドのパッチ」と
+   * 「credentials 内のパッチ」を **1 回の commit** にまとめる。
    *
-   *       旧実装では patchCredentials と updateOne を連続で呼んでいたが、
-   *       useCallback に束ねた `value` クロージャが古く、
-   *       OAuth 後に credentials が auth_state 更新で巻き戻される致命的バグがあった。
-   *       (ユーザー報告: フォルダ選択で「'access_token'」だけが表示される)
+   * 旧実装では patchCredentials と updateOne を連続で呼んでいたが、
+   * useCallback に束ねた `value` クロージャが古く、
+   * OAuth 後に credentials が auth_state 更新で巻き戻される致命的バグがあった。
+   * (ユーザー報告: フォルダ選択で「'access_token'」だけが表示される)
    */
   const applyTargetPatch = useCallback(
     (id: string, targetPatch: Partial<BackupStorageTarget> = {}, credsPatch?: Record<string, any>) => {
@@ -241,16 +257,6 @@ export default function BackupStorageTargetsEditor({ value, onChange }: Props) {
     [value, commit],
   )
 
-  // 互換のために残しておく (旧 API 呼び出し元があれば動くように)
-  const updateOne = useCallback(
-    (id: string, patch: Partial<BackupStorageTarget>) => applyTargetPatch(id, patch),
-    [applyTargetPatch],
-  )
-  const patchCredentials = useCallback(
-    (id: string, patch: Record<string, any>) => applyTargetPatch(id, {}, patch),
-    [applyTargetPatch],
-  )
-
   const add = () => commit([...value, emptyTarget(value.length)])
   const remove = (id: string) => commit(value.filter((target) => target.id !== id))
 
@@ -269,9 +275,12 @@ export default function BackupStorageTargetsEditor({ value, onChange }: Props) {
   const testConnection = async (target: BackupStorageTarget) => {
     setTestingId(target.id)
     try {
+      // 修正: サーバーに送る credentials ではマスク値は送信しない
+      //       (バックエンドは既に DB に保存済みの値で復号テストを行う)
+      const sendCreds = stripMaskedSecrets(parseCredentials(target))
       const res = await backupDestApi.testConnection({
         type: target.storage_type,
-        credentials: parseCredentials(target),
+        credentials: sendCreds,
         remote_path: target.remote_path || target.root_path_or_id || '',
       })
       const payload = res.data as {
@@ -279,17 +288,19 @@ export default function BackupStorageTargetsEditor({ value, onChange }: Props) {
         message: string
         auth_state?: BackupDestinationAuthState
       }
-      // 修正: 一括パッチで反映
       applyTargetPatch(target.id, {
         auth_state: payload.auth_state || (payload.success ? 'authenticated' : 'error'),
         last_test_status: payload.success ? 'success' : 'failure',
         last_test_message: payload.message,
         last_test_at: new Date().toISOString(),
       })
-      if (payload.success) toast.success(`接続 OK (${payload.message})`)
-      else toast.error(`接続失敗: ${payload.message}`)
+      if (payload.success) {
+        toast.success(t('backup.destination.connectOk', { message: payload.message }))
+      } else {
+        toast.error(t('backup.destination.connectFail', { message: payload.message }))
+      }
     } catch (exc: any) {
-      const msg = exc?.response?.data?.detail || exc?.message || '接続確認に失敗しました'
+      const msg = exc?.response?.data?.detail || exc?.message || t('backup.destination.testFailed')
       applyTargetPatch(target.id, {
         auth_state: 'error',
         last_test_status: 'failure',
@@ -304,7 +315,7 @@ export default function BackupStorageTargetsEditor({ value, onChange }: Props) {
   /**
    * OAuth 認可を開始する (Google Drive / OneDrive / Dropbox 向け)。
    *
-   * 修正: 旧実装では
+   * 旧実装では
    *   patchCredentials(id, { access_token, ... })
    *   updateOne(id, { auth_state: 'authenticated' })
    * を別々に呼んでおり、後者の stale closure で前者の credentials が
@@ -315,7 +326,14 @@ export default function BackupStorageTargetsEditor({ value, onChange }: Props) {
   const startOAuth = async (target: BackupStorageTarget) => {
     const creds = parseCredentials(target)
     if (!creds.client_id) {
-      toast.error('Client ID を先に入力してください')
+      toast.error(t('backup.destination.oauthClientIdRequired'))
+      return
+    }
+    // 修正: マスク済み client_secret はそのままサーバーに送らない
+    //       (client_secret=`••••••••` だと Google が reject するため、
+    //        クライアント側の state が mask しかない場合は改めて入力を促す)
+    if (creds.client_secret === SECRET_MASK) {
+      toast.error(t('backup.destination.oauthClientIdRequired'))
       return
     }
     const redirect_uri = creds.redirect_uri || window.location.origin + '/oauth/callback'
@@ -332,7 +350,7 @@ export default function BackupStorageTargetsEditor({ value, onChange }: Props) {
 
       popup = window.open(auth_url, 'sector-tail-oauth', 'width=640,height=720')
       if (!popup) {
-        toast.error('ポップアップがブロックされました。許可してから再試行してください。')
+        toast.error(t('backup.destination.oauthPopupBlocked'))
         return
       }
 
@@ -344,12 +362,9 @@ export default function BackupStorageTargetsEditor({ value, onChange }: Props) {
         receivedState = result.state
       } catch (err: any) {
         const manual =
-          window.prompt(
-            'ポップアップからコードを自動取得できませんでした。\n' +
-              '認可後の URL に表示された code= の値を貼り付けてください:',
-          ) || ''
+          window.prompt(t('backup.destination.oauthManualPrompt')) || ''
         if (!manual) {
-          toast('認可コード未入力のためキャンセルしました')
+          toast(t('backup.destination.oauthManualCancelled'))
           return
         }
         code = manual
@@ -369,8 +384,8 @@ export default function BackupStorageTargetsEditor({ value, onChange }: Props) {
         expires_at?: number
       }
 
-      // 修正: credentials (access_token / refresh_token / expires_at) と
-      //       auth_state (='authenticated') を "同じ commit" で反映。
+      // credentials (access_token / refresh_token / expires_at) と
+      // auth_state (='authenticated') を "同じ commit" で反映。
       applyTargetPatch(
         target.id,
         {
@@ -385,9 +400,9 @@ export default function BackupStorageTargetsEditor({ value, onChange }: Props) {
           expires_at: payload.expires_at,
         },
       )
-      toast.success('OAuth 認証に成功しました')
+      toast.success(t('backup.destination.oauthSuccess'))
     } catch (exc: any) {
-      const msg = exc?.response?.data?.detail || exc?.message || 'OAuth に失敗しました'
+      const msg = exc?.response?.data?.detail || exc?.message || t('backup.destination.oauthFailed')
       applyTargetPatch(target.id, { auth_state: 'error', last_test_message: msg })
       toast.error(msg)
     } finally {
@@ -405,7 +420,13 @@ export default function BackupStorageTargetsEditor({ value, onChange }: Props) {
   const refreshOAuth = async (target: BackupStorageTarget) => {
     const creds = parseCredentials(target)
     if (!creds.refresh_token || !creds.client_id) {
-      toast.error('refresh_token と client_id が必要です')
+      toast.error(t('backup.destination.oauthRefreshMissing'))
+      return
+    }
+    if (creds.refresh_token === SECRET_MASK || creds.client_secret === SECRET_MASK) {
+      // 修正: マスク値ではサーバー側でも復号できないため、ここから呼ばない。
+      //       バックエンドでは DB から復号して refresh するエンドポイントが必要。
+      toast.error(t('backup.destination.oauthRefreshMissing'))
       return
     }
     setOauthingId(target.id)
@@ -426,22 +447,22 @@ export default function BackupStorageTargetsEditor({ value, onChange }: Props) {
           expires_at: payload.expires_at,
         },
       )
-      toast.success('トークンを更新しました')
+      toast.success(t('backup.destination.tokenRefreshed'))
     } catch (exc: any) {
-      toast.error(exc?.response?.data?.detail || exc?.message || 'トークン更新に失敗しました')
+      toast.error(exc?.response?.data?.detail || exc?.message || t('backup.destination.tokenRefreshFailed'))
     } finally {
       setOauthingId(null)
     }
   }
 
-  /** 修正: フォルダ選択を開く前の事前チェック */
+  /** フォルダ選択を開く前の事前チェック */
   const openFolderPicker = (target: BackupStorageTarget) => {
     const creds = parseCredentials(target)
     if (!canBrowseDestination(target.storage_type, creds)) {
       if (isOAuthType(target.storage_type)) {
-        toast.error('先に OAuth ログインしてアクセストークンを取得してください')
+        toast.error(t('backup.destination.authOauthFirst'))
       } else {
-        toast.error('保存先の必須項目を入力してから [接続確認] を実行してください')
+        toast.error(t('backup.destination.authInputsFirst'))
       }
       return
     }
@@ -467,8 +488,13 @@ export default function BackupStorageTargetsEditor({ value, onChange }: Props) {
 
       {sorted.map((target, index) => {
         const creds = target.credentials || {}
-        const hint = nextActionHint(target.storage_type, target.auth_state as BackupDestinationAuthState)
+        const hintKey = nextActionHintKey(target.storage_type, target.auth_state as BackupDestinationAuthState)
+        const hint = t(hintKey)
         const cannotBrowse = !canBrowseDestination(target.storage_type, creds)
+        const oauth = isOAuthType(target.storage_type)
+        const hasRefreshToken = isSecretPresent(creds.refresh_token) && creds.refresh_token !== SECRET_MASK
+        // 修正: Local はアクション行を描画しない (フォームの値だけで完結)。
+        const showActionRow = target.storage_type !== 'local'
         return (
           <div
             key={target.id}
@@ -480,7 +506,7 @@ export default function BackupStorageTargetsEditor({ value, onChange }: Props) {
                 <Cloud size={16} className="text-pink-400" />
                 <span>{target.name || t('backup.storage_target')}</span>
                 <span className="rounded-full bg-pastel-blue/30 px-2 py-0.5 text-[10px] font-black text-gray-500 dark:bg-dream-bg dark:text-gray-200">
-                  {STORAGE_TYPE_LABELS[target.storage_type] || target.storage_type}
+                  {storageTypeLabel(target.storage_type)}
                 </span>
                 <AuthStateBadge state={target.auth_state} />
                 <ConnectionResultBadge
@@ -494,7 +520,7 @@ export default function BackupStorageTargetsEditor({ value, onChange }: Props) {
                   onClick={() => move(target.id, -1)}
                   disabled={index === 0}
                   className="rounded-2xl p-2 text-gray-500 transition hover:bg-pastel-blue/20 disabled:opacity-30 dark:hover:bg-dream-bg"
-                  title="優先度を上げる"
+                  title={t('backup.destination.priorityUpTitle')}
                 >
                   <ArrowUp size={16} />
                 </button>
@@ -503,7 +529,7 @@ export default function BackupStorageTargetsEditor({ value, onChange }: Props) {
                   onClick={() => move(target.id, 1)}
                   disabled={index === sorted.length - 1}
                   className="rounded-2xl p-2 text-gray-500 transition hover:bg-pastel-blue/20 disabled:opacity-30 dark:hover:bg-dream-bg"
-                  title="優先度を下げる"
+                  title={t('backup.destination.priorityDownTitle')}
                 >
                   <ArrowDown size={16} />
                 </button>
@@ -511,7 +537,7 @@ export default function BackupStorageTargetsEditor({ value, onChange }: Props) {
                   type="button"
                   onClick={() => remove(target.id)}
                   className="rounded-2xl p-2 text-red-400 transition hover:bg-red-50 dark:hover:bg-red-500/10"
-                  title="削除"
+                  title={t('backup.destination.removeTitle')}
                 >
                   <Trash2 size={16} />
                 </button>
@@ -521,7 +547,7 @@ export default function BackupStorageTargetsEditor({ value, onChange }: Props) {
             {/* Basic meta */}
             <div className="grid gap-3 md:grid-cols-3">
               <label className="block md:col-span-1">
-                <span className="mb-1 block text-xs font-bold text-gray-500">表示名</span>
+                <span className="mb-1 block text-xs font-bold text-gray-500">{t('backup.destination.displayName')}</span>
                 <input
                   value={target.name}
                   onChange={(ev) => applyTargetPatch(target.id, { name: ev.target.value })}
@@ -530,7 +556,7 @@ export default function BackupStorageTargetsEditor({ value, onChange }: Props) {
                 />
               </label>
               <label className="block md:col-span-1">
-                <span className="mb-1 block text-xs font-bold text-gray-500">種別</span>
+                <span className="mb-1 block text-xs font-bold text-gray-500">{t('backup.destination.typeLabel')}</span>
                 <select
                   value={target.storage_type}
                   onChange={(ev) =>
@@ -546,14 +572,14 @@ export default function BackupStorageTargetsEditor({ value, onChange }: Props) {
                 >
                   {ALL_STORAGE_TYPES.map((item) => (
                     <option key={item} value={item}>
-                      {STORAGE_TYPE_LABELS[item] || item}
+                      {storageTypeLabel(item)}
                     </option>
                   ))}
                 </select>
               </label>
               <label className="block md:col-span-1">
                 <span className="mb-1 block text-xs font-bold text-gray-500">
-                  優先順位 (小さいほど先に実行)
+                  {t('backup.destination.priorityLabel')}
                 </span>
                 <input
                   type="number"
@@ -579,7 +605,7 @@ export default function BackupStorageTargetsEditor({ value, onChange }: Props) {
               {t('backup.storage_enabled')}
             </label>
 
-            {/* Type-specific form (下部に認証状態ラベルを含む) */}
+            {/* Type-specific form (下部には認証状態ラベルのみ) */}
             <DestinationForm
               type={target.storage_type}
               credentials={creds}
@@ -591,70 +617,93 @@ export default function BackupStorageTargetsEditor({ value, onChange }: Props) {
               onRootBrowseRequest={() => openFolderPicker(target)}
               authState={target.auth_state as BackupDestinationAuthState}
               authHint={hint}
-              onStartOAuth={isOAuthType(target.storage_type) ? () => startOAuth(target) : undefined}
-              onRefreshOAuth={
-                isOAuthType(target.storage_type) && creds.refresh_token
-                  ? () => refreshOAuth(target)
-                  : undefined
-              }
-              onTestConnection={() => testConnection(target)}
               busy={testingId === target.id || oauthingId === target.id}
             />
 
-            {/* Action row */}
-            <div className="flex flex-wrap items-center gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => testConnection(target)}
-                disabled={testingId === target.id}
-                className="inline-flex items-center gap-1 rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-2 text-xs font-black text-gray-700 transition hover:bg-pastel-blue/20 disabled:opacity-40 dark:border-dream-border dark:bg-dream-bg dark:text-gray-100"
-              >
-                <Wifi size={14} />
-                {testingId === target.id ? '確認中...' : '接続確認'}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => openFolderPicker(target)}
-                disabled={cannotBrowse}
-                title={cannotBrowse ? hint : 'フォルダを選択'}
-                className="inline-flex items-center gap-1 rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-2 text-xs font-black text-gray-700 transition hover:bg-pastel-blue/20 disabled:opacity-40 dark:border-dream-border dark:bg-dream-bg dark:text-gray-100"
-              >
-                <FolderOpen size={14} />
-                フォルダ選択
-              </button>
-
-              {isOAuthType(target.storage_type) && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => startOAuth(target)}
-                    disabled={oauthingId === target.id}
-                    className="inline-flex items-center gap-1 rounded-2xl bg-gradient-to-r from-pastel-blue to-pastel-pink px-4 py-2 text-xs font-black text-gray-700 shadow-btn disabled:opacity-40"
-                  >
-                    <KeyRound size={14} />
-                    {target.auth_state === 'authenticated' ? '再ログイン' : 'OAuth ログイン'}
-                  </button>
-                  {creds.refresh_token && (
+            {/*
+              修正: **唯一の** アクション行。
+              保存先種別に応じて OAuth ログイン / 接続確認 / フォルダ選択 を出し分ける。
+              旧来は各フォーム下にも同じボタンが並んでおり、種別ごとに 2 つずつ
+              ボタンが出ていたが、フォーム側をバッジ+ヒントだけにした上で
+              action row をここに一本化した。
+            */}
+            {showActionRow && (
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                {oauth ? (
+                  // --- OAuth 系: [OAuth ログイン] + [トークン更新] + [フォルダ選択] ---
+                  <>
                     <button
+                      key={`oauth-login-${target.id}`}
                       type="button"
-                      onClick={() => refreshOAuth(target)}
+                      onClick={() => startOAuth(target)}
                       disabled={oauthingId === target.id}
-                      className="inline-flex items-center gap-1 rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-2 text-xs font-black text-gray-700 disabled:opacity-40 dark:border-dream-border dark:bg-dream-bg dark:text-gray-100"
+                      className="inline-flex items-center gap-1 rounded-2xl bg-gradient-to-r from-pastel-blue to-pastel-pink px-4 py-2 text-xs font-black text-gray-700 shadow-btn disabled:opacity-40"
                     >
-                      <RefreshCw size={14} />
-                      トークン更新
+                      <KeyRound size={14} />
+                      {target.auth_state === 'authenticated'
+                        ? t('googleDrive.button.reLogin')
+                        : t('googleDrive.button.oauthLogin')}
                     </button>
-                  )}
-                </>
-              )}
+                    {hasRefreshToken && (
+                      <button
+                        key={`oauth-refresh-${target.id}`}
+                        type="button"
+                        onClick={() => refreshOAuth(target)}
+                        disabled={oauthingId === target.id}
+                        className="inline-flex items-center gap-1 rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-2 text-xs font-black text-gray-700 disabled:opacity-40 dark:border-dream-border dark:bg-dream-bg dark:text-gray-100"
+                      >
+                        <RefreshCw size={14} />
+                        {t('googleDrive.button.refreshToken')}
+                      </button>
+                    )}
+                    <button
+                      key={`folder-select-${target.id}`}
+                      type="button"
+                      onClick={() => openFolderPicker(target)}
+                      disabled={cannotBrowse}
+                      title={cannotBrowse ? hint : t('googleDrive.button.folderSelect')}
+                      className="inline-flex items-center gap-1 rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-2 text-xs font-black text-gray-700 transition hover:bg-pastel-blue/20 disabled:opacity-40 dark:border-dream-border dark:bg-dream-bg dark:text-gray-100"
+                    >
+                      <FolderOpen size={14} />
+                      {t('googleDrive.button.folderSelect')}
+                    </button>
+                  </>
+                ) : (
+                  // --- 非 OAuth 系 (S3/FTP/FTPS/SFTP/SMB): [接続確認] + [フォルダ選択] ---
+                  <>
+                    <button
+                      key={`test-${target.id}`}
+                      type="button"
+                      onClick={() => testConnection(target)}
+                      disabled={testingId === target.id}
+                      className="inline-flex items-center gap-1 rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-2 text-xs font-black text-gray-700 transition hover:bg-pastel-blue/20 disabled:opacity-40 dark:border-dream-border dark:bg-dream-bg dark:text-gray-100"
+                    >
+                      <Wifi size={14} />
+                      {testingId === target.id
+                        ? t('backup.destination.testing')
+                        : t('googleDrive.button.testConnection')}
+                    </button>
+                    <button
+                      key={`folder-select-${target.id}`}
+                      type="button"
+                      onClick={() => openFolderPicker(target)}
+                      disabled={cannotBrowse}
+                      title={cannotBrowse ? hint : t('googleDrive.button.folderSelect')}
+                      className="inline-flex items-center gap-1 rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-2 text-xs font-black text-gray-700 transition hover:bg-pastel-blue/20 disabled:opacity-40 dark:border-dream-border dark:bg-dream-bg dark:text-gray-100"
+                    >
+                      <FolderOpen size={14} />
+                      {t('googleDrive.button.folderSelect')}
+                    </button>
+                  </>
+                )}
 
-              {target.last_test_message && (
-                <span className="ml-auto max-w-xs truncate text-[11px] text-gray-400">
-                  {target.last_test_message}
-                </span>
-              )}
-            </div>
+                {target.last_test_message && (
+                  <span className="ml-auto max-w-xs truncate text-[11px] text-gray-400">
+                    {target.last_test_message}
+                  </span>
+                )}
+              </div>
+            )}
           </div>
         )
       })}
@@ -672,13 +721,27 @@ export default function BackupStorageTargetsEditor({ value, onChange }: Props) {
           storageType={browserFor.storage_type}
           credentials={parseCredentials(browserFor)}
           initialPath={browserFor.remote_path || browserFor.root_path_or_id || ''}
-          title={`${STORAGE_TYPE_LABELS[browserFor.storage_type] || browserFor.storage_type} の保存先フォルダを選択`}
+          title={`${storageTypeLabel(browserFor.storage_type)} — ${t('backup.destination.browserTitle')}`}
           onConfirm={(path) => {
             applyTargetPatch(browserFor.id, { remote_path: path, root_path_or_id: path })
-            toast.success('保存先フォルダを更新しました')
+            toast.success(t('backup.destination.rootUpdated'))
           }}
         />
       )}
     </div>
   )
+}
+
+/**
+ * 修正: バックエンドに送る credentials のうち、`••••••••` マスク値は送信前に除外する。
+ *       マスクは「DB の値を維持」の意思表示なので、サーバー側のテスト用 adhoc endpoint
+ *       にそのまま送ってしまうと Access Key やトークンとして利用できない。
+ */
+function stripMaskedSecrets(creds: Record<string, any>): Record<string, any> {
+  const out: Record<string, any> = {}
+  for (const [k, v] of Object.entries(creds)) {
+    if (v === SECRET_MASK) continue
+    out[k] = v
+  }
+  return out
 }

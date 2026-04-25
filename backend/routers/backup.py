@@ -22,6 +22,14 @@
     ここでもそのまま 400 Bad Request にして詳細を UI に伝える。
     加えて、フロントが auth_state を再計算できるよう、
     エラー時のレスポンスに `auth_state` / `storage_type` を追加するユーティリティを用意。
+
+  - 追加修正 (今回):
+    プロファイルを一覧/取得する API で、`storage_targets` を
+    **復号 + シークレットマスク** した JSON で返すように変更。
+    これにより、UI は Client ID / Access Token 等の「非シークレット値」を
+    入力欄に事前表示でき、シークレットは `••••••••` のマスクで
+    「登録済み・未変更」であることを示せる。
+    プロファイル更新時はマスク値を受け取ったら元値を保持 (merge) する。
 """
 from __future__ import annotations
 
@@ -61,18 +69,212 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
+# 修正: UI で「登録済み・未変更」を示すために返すマスク文字列。
+#       保存要求でこれと同じ値が届いた場合は、DB 上の元値を維持する。
+_MASK_PLACEHOLDER = "••••••••"
+
+# 修正: マスク対象のシークレットキー。
+#       storage_service._redact_credentials の secret_keys と同じもの。
+_SECRET_KEYS = {
+    "password",
+    "passphrase",
+    "secret_access_key",
+    "access_token",
+    "refresh_token",
+    "client_secret",
+    "private_key",
+    "host_key",
+    "app_secret",
+}
+
+
+def _build_ui_targets_json(storage_targets_raw: str | None) -> str:
+    """
+    修正: DB に暗号化 JSON で格納された storage_targets を復号し、
+          シークレットをマスクした UI 表示用 JSON に整形して返す。
+
+          フロントはこの文字列を `profile.storage_targets` として受け取り、
+          `BackupStorageTarget[]` にパースする。
+          credentials は「非シークレット値はそのまま」「シークレットは `••••••••`」
+          という形になり、UI は Client ID や OAuth 済みフラグを復元できる。
+    """
+    try:
+        targets = StorageService.normalize_targets(storage_targets_raw)
+    except Exception:  # noqa: BLE001
+        logger.exception("failed to normalize storage_targets for UI")
+        return "[]"
+    ui_view: list[dict[str, Any]] = []
+    for t in targets:
+        creds = dict(t.get("credentials") or {})
+        masked_creds: dict[str, Any] = {}
+        for key, value in creds.items():
+            if key in _SECRET_KEYS and value:
+                masked_creds[key] = _MASK_PLACEHOLDER
+            else:
+                masked_creds[key] = value
+        # UI 側で「シークレットが登録済みかどうか」を判定できるようにフラグを追加。
+        saved_flags = {key: True for key in _SECRET_KEYS if creds.get(key)}
+        ui_view.append({
+            "id": t.get("id"),
+            "name": t.get("name"),
+            "storage_type": t.get("storage_type"),
+            "remote_path": t.get("remote_path", ""),
+            "root_path_or_id": t.get("root_path_or_id") or t.get("remote_path", ""),
+            "priority": int(t.get("priority", 1)),
+            "is_enabled": bool(t.get("is_enabled", True)),
+            "auth_state": t.get("auth_state", "not_configured"),
+            "last_test_at": t.get("last_test_at"),
+            "last_test_status": t.get("last_test_status", "unknown"),
+            "last_test_message": t.get("last_test_message", ""),
+            "credentials": masked_creds,
+            # 旧クライアント互換のためマスク済み JSON 文字列も同梱。
+            "credentials_json": json.dumps(masked_creds, ensure_ascii=False),
+            # UI が「(登録済み)」プレースホルダを出すためのフラグ一覧。
+            "_saved_secret_keys": list(saved_flags.keys()),
+        })
+    return json.dumps(ui_view, ensure_ascii=False)
+
+
+def _restore_masked_secrets(
+    incoming_targets_raw: str | None,
+    existing_targets_raw: str | None,
+) -> list[dict[str, Any]]:
+    """
+    修正: 保存要求で credentials の一部が `••••••••` (マスク) のまま届いたら、
+          それは「ユーザーは値を変更しておらず、DB 側の元値を維持してほしい」
+          という意図だと解釈して復元する。
+
+          - incoming: クライアント送信値 (マスク混在)
+          - existing: DB に保存されている現在値 (暗号化された保存先リスト)
+
+          返り値は **dict のリスト** (credentials は復号済み平文)。
+          呼び出し側で StorageService.to_storage_json() に渡して再暗号化する。
+    """
+    incoming_items = parse_targets_raw(incoming_targets_raw) if incoming_targets_raw else []
+    existing_items = StorageService.normalize_targets(existing_targets_raw)
+    existing_by_id: dict[str, dict[str, Any]] = {
+        str(item.get("id")): item for item in existing_items if item.get("id")
+    }
+
+    merged: list[dict[str, Any]] = []
+    for inc in incoming_items:
+        if not isinstance(inc, dict):
+            continue
+        tid = str(inc.get("id") or "")
+        # incoming credentials は { key: value } の dict か、文字列 JSON のどちらか。
+        inc_creds_raw = inc.get("credentials") or inc.get("credentials_json") or {}
+        if isinstance(inc_creds_raw, str):
+            try:
+                inc_creds = json.loads(inc_creds_raw) if inc_creds_raw else {}
+            except json.JSONDecodeError:
+                inc_creds = {}
+        elif isinstance(inc_creds_raw, dict):
+            inc_creds = dict(inc_creds_raw)
+        else:
+            inc_creds = {}
+
+        prev = existing_by_id.get(tid) or {}
+        prev_creds = dict(prev.get("credentials") or {})
+
+        # マスク値は元値へ差し戻す。それ以外はクライアント値を優先。
+        final_creds: dict[str, Any] = {}
+        for k, v in inc_creds.items():
+            if k in _SECRET_KEYS and (v == _MASK_PLACEHOLDER or v == ""):
+                if k in prev_creds and prev_creds[k]:
+                    final_creds[k] = prev_creds[k]
+                # 値がなければ入れない
+            else:
+                final_creds[k] = v
+        # クライアントが送っていない既存のシークレットも保持する
+        for k, v in prev_creds.items():
+            if k not in final_creds and k in _SECRET_KEYS and v:
+                final_creds[k] = v
+        # 「_saved_secret_keys」など UI 専用フィールドは持ち越さない
+        clean_inc = {k: v for k, v in inc.items() if not k.startswith("_") and k != "credentials_json"}
+        clean_inc["credentials"] = final_creds
+        merged.append(clean_inc)
+    return merged
+
+
+def _rewrite_targets_for_save(incoming_raw: Any, existing_raw: str | None) -> str:
+    """
+    修正: プロファイル作成/更新の共通正規化。
+      - マスク値は既存値で復元
+      - 暗号化してから DB に保存
+    """
+    if incoming_raw is None:
+        return "[]"
+    if isinstance(incoming_raw, str):
+        incoming_str = incoming_raw.strip()
+        if not incoming_str:
+            return "[]"
+    else:
+        # list/dict の場合は JSON 化してから統一処理
+        try:
+            incoming_str = json.dumps(incoming_raw, ensure_ascii=False)
+        except (TypeError, ValueError):
+            return "[]"
+    merged = _restore_masked_secrets(incoming_str, existing_raw)
+    if not merged:
+        return "[]"
+    # StorageService.to_storage_json が credentials を暗号化して保存形式に整える。
+    normalized = StorageService.normalize_targets(merged)
+    return StorageService.to_storage_json(normalized)
+
+
+def _profile_to_ui_dict(profile: BackupProfile) -> dict[str, Any]:
+    """
+    修正: BackupProfile モデルを、UI 表示用 dict (storage_targets を復号+マスク済みで) に整形。
+          BackupProfileOut の `from_attributes=True` では attr をそのまま渡してしまうため、
+          本ヘルパーで手動に dict 化する。
+    """
+    data: dict[str, Any] = {
+        "id": profile.id,
+        "server_id": profile.server_id,
+        "name": profile.name,
+        "target_include": profile.target_include or "[]",
+        "target_exclude": profile.target_exclude or "[]",
+        "max_keep_count": profile.max_keep_count,
+        "max_keep_bytes": profile.max_keep_bytes,
+        "max_keep_days": profile.max_keep_days,
+        "format": profile.format,
+        "compression_mode": getattr(profile, "compression_mode", "preset"),
+        "compression_preset": getattr(profile, "compression_preset", "medium"),
+        "compression_level": getattr(profile, "compression_level", 6),
+        "pre_tasks": profile.pre_tasks or "[]",
+        "post_tasks": profile.post_tasks or "[]",
+        "storage_path": profile.storage_path or "",
+        "storage_targets": _build_ui_targets_json(profile.storage_targets),
+        "retry_limit": getattr(profile, "retry_limit", 2),
+        "storage_id": getattr(profile, "storage_id", None),
+        "encryption_password": getattr(profile, "encryption_password", "") or "",
+        "created_at": _iso(profile.created_at),
+    }
+    return data
+
+
+def _iso(value: datetime | None) -> str | None:
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc).isoformat()
+
+
 # ---------------------------------------------------------------------------
 # Profile CRUD
 # ---------------------------------------------------------------------------
-@router.get("/{server_id}/profiles", response_model=list[BackupProfileOut])
+@router.get("/{server_id}/profiles")
 async def list_profiles(server_id: str, db: AsyncSession = Depends(get_db), current_user=Depends(get_current_user)):
+    # 修正: response_model を外し、storage_targets を復号+マスクした dict を返す。
     result = await db.execute(
         select(BackupProfile).where(BackupProfile.server_id == server_id).order_by(BackupProfile.created_at.desc())
     )
-    return result.scalars().all()
+    profiles = result.scalars().all()
+    return [_profile_to_ui_dict(p) for p in profiles]
 
 
-@router.post("/{server_id}/profiles", response_model=BackupProfileOut)
+@router.post("/{server_id}/profiles")
 async def create_profile(
     server_id: str,
     payload: BackupProfileCreate,
@@ -80,15 +282,16 @@ async def create_profile(
     current_user=Depends(get_current_user),
 ):
     data = payload.model_dump()
-    data["storage_targets"] = _rewrite_targets_json(data.get("storage_targets"))
+    # 修正: 新規作成時は既存値 None の merge で始まる。
+    data["storage_targets"] = _rewrite_targets_for_save(data.get("storage_targets"), None)
     profile = BackupProfile(server_id=server_id, **data)
     db.add(profile)
     await db.commit()
     await db.refresh(profile)
-    return profile
+    return _profile_to_ui_dict(profile)
 
 
-@router.patch("/{server_id}/profiles/{profile_id}", response_model=BackupProfileOut)
+@router.patch("/{server_id}/profiles/{profile_id}")
 async def update_profile(
     server_id: str,
     profile_id: str,
@@ -98,12 +301,16 @@ async def update_profile(
 ):
     profile = await _get_profile(db, server_id, profile_id)
     data = payload.model_dump()
-    data["storage_targets"] = _rewrite_targets_json(data.get("storage_targets"))
+    # 修正: 送信されたマスク値は DB の元値で復元してから保存する。
+    data["storage_targets"] = _rewrite_targets_for_save(
+        data.get("storage_targets"),
+        profile.storage_targets,
+    )
     for key, value in data.items():
         setattr(profile, key, value)
     await db.commit()
     await db.refresh(profile)
-    return profile
+    return _profile_to_ui_dict(profile)
 
 
 @router.delete("/{server_id}/profiles/{profile_id}")
@@ -446,29 +653,6 @@ def _target_from_body(body: dict[str, Any]) -> dict[str, Any]:
         "root_path_or_id": remote_path,
         "is_enabled": True,
     }
-
-
-def _rewrite_targets_json(raw: Any) -> str:
-    """作成・更新時、送られてきた storage_targets をサーバー側でも再正規化する。
-
-    - 認証情報は可能な限り暗号化
-    - priority をクライアント指定値で尊重しつつサーバー側でも昇順を維持
-    """
-    if not raw:
-        return "[]"
-    if isinstance(raw, str):
-        if not raw.strip():
-            return "[]"
-        try:
-            items = json.loads(raw)
-        except json.JSONDecodeError:
-            return "[]"
-    else:
-        items = raw
-    if not isinstance(items, list):
-        return "[]"
-    normalized = StorageService.normalize_targets(items)
-    return StorageService.to_storage_json(normalized)
 
 
 async def _persist_test_result(db: AsyncSession, profile: BackupProfile, target_id: str, result: dict[str, Any]) -> None:

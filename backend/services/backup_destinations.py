@@ -7,6 +7,13 @@
 
 OAuth クライアント ID / シークレットはリクエストに含めて渡してもらう形を
 基本とし、サーバーはあくまで仲介役 (state 検証・トークン交換・暗号化保存) に徹する。
+
+修正:
+  - Google Drive の既定スコープを `drive.file` から `drive` に変更。
+    旧スコープではアプリが作成したファイルのみが列挙対象となり、
+    UI のフォルダ選択で「マイドライブ配下のフォルダが何も見えない」状態だった。
+    新スコープでは、ユーザーのマイドライブ全体 (+共有ドライブ) を列挙できる。
+    (スコープの変更は認可 URL 生成側と、storage/cloud.py 側の両方で揃える。)
 """
 from __future__ import annotations
 
@@ -71,10 +78,13 @@ def build_oauth_start(request: dict[str, Any]) -> dict[str, Any]:
             "client_id": client_id,
             "redirect_uri": redirect_uri,
             "response_type": "code",
-            "scope": scope or "https://www.googleapis.com/auth/drive.file",
+            # 修正: マイドライブ全体のフォルダ列挙・作成を可能にするため `drive` を既定に。
+            #       必要に応じてクライアントが上書きできる。
+            "scope": scope or "https://www.googleapis.com/auth/drive",
             "access_type": "offline",
             "prompt": "consent",
             "state": state,
+            "include_granted_scopes": "true",
         }
         return {"auth_url": f"https://accounts.google.com/o/oauth2/v2/auth?{urlencode(params)}", "state": state}
     if storage_type == "onedrive":
@@ -155,6 +165,8 @@ async def exchange_oauth_callback(request: dict[str, Any]) -> dict[str, Any]:
         raise ValueError(f"token exchange failed: {r.text}")
     payload = r.json()
     expires_at = int(time.time()) + int(payload.get("expires_in", 3600))
+    # 修正: client_secret はレスポンスに入れない (UI が扱い方を誤らないように)。
+    #       代わりに UI 側の state で保持している値を引き続き利用してもらう。
     return {
         "access_token": payload.get("access_token"),
         "refresh_token": payload.get("refresh_token"),
@@ -162,7 +174,6 @@ async def exchange_oauth_callback(request: dict[str, Any]) -> dict[str, Any]:
         "expires_at": expires_at,
         "scope": payload.get("scope"),
         "client_id": client_id,
-        "client_secret": client_secret,
     }
 
 
