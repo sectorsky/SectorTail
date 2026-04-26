@@ -107,6 +107,13 @@ export const backupApi = {
     form.append('file', file)
     return api.post(`/backup/${serverId}/upload`, form)
   },
+  /**
+   * 修正: ローカル保存済みバックアップをダウンロードするための URL を返す。
+   *       aタグや window.open で使うことを想定して token をクエリパラメータとして付与しない。
+   *       Authorization ヘッダーでのストリーム取得 (axios.get) を推奨。
+   */
+  downloadStream: (serverId: string, path: string) =>
+    api.get(`/backup/${serverId}/download`, { params: { path }, responseType: 'blob' }),
 }
 
 /**

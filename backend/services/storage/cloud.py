@@ -34,14 +34,22 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import mimetypes
 import os
 import posixpath
 import time
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote as urlquote
 
 import httpx
+
+logger = logging.getLogger(__name__)
+
+# Google Drive ルートの表示名 (UI 侧で上書き可能だが、
+# サーバー返しの display_path に含めるべース名)
+_DRIVE_ROOT_DISPLAY_NAME = "My Drive"
 
 from services.storage.base import (
     BaseStorageAdapter,
@@ -62,6 +70,34 @@ _NO_ACCESS_TOKEN_MSG = (
 # 修正: 「マイドライブ」「root」など、UI から渡されうる「ルート相当」の別名。
 #       いずれも Google Drive API では `"root"` という特別なエイリアスに解決する。
 _DRIVE_ROOT_ALIASES = {"", "root", "my drive", "mydrive", "/", "/root"}
+
+# 修正: Google Drive folder ID として使える文字は
+#       Base64-url セーフな ASCII のみ。
+#       以前の保存データ上、うっかり表示パスや日本語フォルダ名が
+#       remote_path / folder_id に動いていると、httpx が URL パスを
+#       latin-1 にコーデックしようとして 'ascii' codec can't encode エラーを
+#       起こす。safe な parent ID かどうかを事前チェックし、
+#       不正なら root にフォールバックさせる。
+import re as _re
+_DRIVE_ID_SAFE_RE = _re.compile(r"^[A-Za-z0-9_\-]+$")
+
+
+def _is_safe_drive_id(value: str | None) -> bool:
+    if not value:
+        return False
+    s = value.strip()
+    if not s:
+        return False
+    return bool(_DRIVE_ID_SAFE_RE.match(s))
+
+
+def _safe_url_segment(value: str) -> str:
+    """
+    修正: URL パスセグメントにユニコードをそのまま挿入した際に httpx が
+          'ascii' codec エラーを出さないよう、パーセントエンコードして返す。
+          主に Google Drive folder ID セグメントに対して使う。
+    """
+    return urlquote(str(value or ""), safe="")
 
 
 def _require_access_token(credentials: dict) -> str:
@@ -219,11 +255,80 @@ class DriveStorageAdapter(BaseStorageAdapter):
         """
         修正: UI / 設定から来る parent 文字列 (例: "root", "My Drive", "")
                を Drive API で受け付ける正規化された folder id に変換する。
+
+        追加修正 (今回): folder ID として不正 (日本語やスペースを含む) 値が
+               設定に混入していた場合、httpx が URL エンコード時に
+               'ascii' codec エラーを起こしてしまうため、
+               unsafe な値は "root" にフォールバックする。
         """
         candidate = (value or credentials.get("folder_id") or "").strip()
         if candidate.lower() in _DRIVE_ROOT_ALIASES:
             return "root"
+        if not _is_safe_drive_id(candidate):
+            # 以前保存された display_path (例: "My Drive / backups / サーバ1") が
+            # 誤って folder_id フィールドに流れ込んだケースや、
+            # 日本語フォルダ名がセットされていたケースに備えて、
+            # ここで root に退避させる。
+            logger.warning(
+                "Google Drive parent identifier looks unsafe (\"%s\") - falling back to root",
+                candidate[:40],
+            )
+            return "root"
         return candidate
+
+    @staticmethod
+    async def _resolve_display_chain(
+        client: httpx.AsyncClient,
+        token: str,
+        file_id: str,
+        cache: dict[str, dict[str, Any]] | None = None,
+        max_depth: int = 32,
+    ) -> list[str]:
+        """
+        修正: 指定された folder/file ID からroot までの "name chain" を返す。
+               UI の「人間が読める保存先パス」に使う。
+        キャッシュ: 1 リクエスト中に同じ ID を何度も参照しないよう dict で受け取る。
+        長さ 0 は root、それ以外は [root_name, ..., target_name] を返す。
+        """
+        cache = cache if cache is not None else {}
+        chain: list[str] = []
+        current = (file_id or "").strip()
+        if not current or current.lower() in _DRIVE_ROOT_ALIASES:
+            return [_DRIVE_ROOT_DISPLAY_NAME]
+        for _ in range(max_depth):
+            if not _is_safe_drive_id(current):
+                # サニタイズして中断
+                break
+            cached = cache.get(current)
+            if cached is None:
+                try:
+                    r = await client.get(
+                        f"https://www.googleapis.com/drive/v3/files/{_safe_url_segment(current)}",
+                        params={"fields": "id,name,parents", "supportsAllDrives": "true"},
+                        headers={"Authorization": f"Bearer {token}"},
+                    )
+                except Exception as exc:  # noqa: BLE001
+                    logger.warning("resolve display chain: GET files/%s failed: %s", current[:20], exc)
+                    break
+                if r.status_code == 401:
+                    # トークン期限切れは上位で処理されるので、ここでは表示チェーンを諸訲しない
+                    break
+                if not r.is_success:
+                    break
+                data = r.json()
+                cached = {
+                    "name": data.get("name") or current,
+                    "parents": list(data.get("parents") or []),
+                }
+                cache[current] = cached
+            chain.append(cached["name"])
+            parents = cached["parents"]
+            if not parents:
+                break
+            current = parents[0]
+        chain.append(_DRIVE_ROOT_DISPLAY_NAME)
+        chain.reverse()
+        return chain
 
     async def refresh_auth(self) -> dict[str, Any]:
         refresh = self.credentials.get("refresh_token")
@@ -254,7 +359,9 @@ class DriveStorageAdapter(BaseStorageAdapter):
         if not token:
             return ConnectionTestResult(False, "missing access_token", 0, "not_configured")
         folder_id = self._normalize_parent(self.remote_path, self.credentials) or "root"
-        url = f"https://www.googleapis.com/drive/v3/files/{folder_id}"
+        # 修正: folder_id に万一ユニコードが混ざると httpx が
+        #       'ascii' codec エラーを起こすため、パーセントエンコードしておく。
+        url = f"https://www.googleapis.com/drive/v3/files/{_safe_url_segment(folder_id)}"
         start = time.monotonic()
         async with httpx.AsyncClient(timeout=30) as client:
             r = await client.get(
@@ -291,13 +398,17 @@ class DriveStorageAdapter(BaseStorageAdapter):
         parent_of_parent: str | None = None
 
         page_token: str | None = None
+        # 修正: 表示用パスと親の表示パスを両方計算するためのキャッシュ。
+        chain_cache: dict[str, dict[str, Any]] = {}
+        current_display_path = _DRIVE_ROOT_DISPLAY_NAME
+        parent_display_path = ""
         async with httpx.AsyncClient(timeout=30) as client:
             # まず parent 自体のメタデータを取得し、その親 ID を pick しておく
             # (UI の breadcrumb / 「上へ」用)。root の場合は親なし。
             if parent != "root":
                 try:
                     meta = await client.get(
-                        f"https://www.googleapis.com/drive/v3/files/{parent}",
+                        f"https://www.googleapis.com/drive/v3/files/{_safe_url_segment(parent)}",
                         params={"fields": "id,name,parents", "supportsAllDrives": "true"},
                         headers={"Authorization": f"Bearer {token}"},
                     )
@@ -309,8 +420,31 @@ class DriveStorageAdapter(BaseStorageAdapter):
                         else:
                             # マイドライブ直下のフォルダならその親は root として扱う
                             parent_of_parent = "root"
+                        # キャッシュに詰めておく
+                        chain_cache[parent] = {
+                            "name": data.get("name") or parent,
+                            "parents": parents_list,
+                        }
                 except Exception:  # noqa: BLE001
                     parent_of_parent = None
+                # current の表示パスを解決 (チェーン取得)
+                try:
+                    chain = await self._resolve_display_chain(client, token, parent, chain_cache)
+                    if chain:
+                        current_display_path = " / ".join(chain)
+                except Exception as exc:  # noqa: BLE001
+                    logger.warning("failed to resolve display chain: %s", exc)
+                # parent の表示パス (= current のひとつ上)
+                if parent_of_parent and parent_of_parent != "root":
+                    try:
+                        pchain = await self._resolve_display_chain(
+                            client, token, parent_of_parent, chain_cache
+                        )
+                        parent_display_path = " / ".join(pchain)
+                    except Exception:  # noqa: BLE001
+                        parent_display_path = _DRIVE_ROOT_DISPLAY_NAME
+                elif parent_of_parent == "root":
+                    parent_display_path = _DRIVE_ROOT_DISPLAY_NAME
 
             while True:
                 params: dict[str, Any] = {
@@ -350,14 +484,21 @@ class DriveStorageAdapter(BaseStorageAdapter):
                             ).timestamp()
                         except Exception:  # noqa: BLE001
                             modified = 0.0
+                    # 修正: 子エントリの display_path は
+                    #       「<current_display_path> / <name>」 として UI に出し、
+                    #       フォルダ ID そのものは path として伝える。
+                    name = f.get("name", "")
+                    display_path = (
+                        f"{current_display_path} / {name}" if current_display_path else name
+                    )
                     entries.append(
                         RemoteEntry(
-                            name=f.get("name", ""),
+                            name=name,
                             path=f.get("id", ""),
                             is_dir=is_dir,
                             size=int(f.get("size", 0)) if f.get("size") else 0,
                             modified=modified,
-                            display_path=f"gdrive://{f.get('id','')}",
+                            display_path=display_path,
                         )
                     )
                 page_token = payload.get("nextPageToken")
@@ -366,18 +507,37 @@ class DriveStorageAdapter(BaseStorageAdapter):
 
         # folder 優先、次に名前の自然順でソート。
         entries.sort(key=lambda e: (not e.is_dir, e.name.lower()))
-        return BrowseResult(current=parent, parent=parent_of_parent, entries=entries)
+        return BrowseResult(
+            current=parent,
+            parent=parent_of_parent,
+            entries=entries,
+            current_display_path=current_display_path,
+            parent_display_path=parent_display_path,
+        )
 
     async def upload_file(self, file_path: str, md5: str, sha256: str) -> UploadResult:
         # 修正: トークン欠落で UploadResult.success=False を返す
         token = self.credentials.get("access_token")
         if not token:
+            logger.warning("google_drive upload skipped: missing access_token")
             return UploadResult(False, "", False, _NO_ACCESS_TOKEN_MSG)
+        # 修正: 保存先 folder_id の取得順位を明確化。
+        #       1) credentials.folder_id (明示的に手入力されたフォルダ ID)
+        #       2) target.remote_path / root_path_or_id (フォルダ選択 UI で選んだフォルダ ID)
         folder_id = self.credentials.get("folder_id") or (self.remote_path if self.remote_path else None)
         # 修正: "root" 別名をそのまま `parents=[...]` に渡すと Drive API が 404 を返すため、
         #       別名の場合は明示的に "root" に正規化しておく。
         if folder_id and str(folder_id).strip().lower() in _DRIVE_ROOT_ALIASES:
             folder_id = "root"
+        # 修正: 万一 folder_id に unsafe な値 (日本語 display_path など) が残っていた場合は
+        #       システムトレースを付けてエラーを明示し、アップロードを中断する。
+        if folder_id and folder_id != "root" and not _is_safe_drive_id(str(folder_id)):
+            msg = (
+                "Google Drive folder_id is not a valid identifier. "
+                "Re-select the destination folder via the picker."
+            )
+            logger.warning("%s value=%r", msg, str(folder_id)[:40])
+            return UploadResult(False, "", False, msg)
         name = os.path.basename(file_path)
         mime = mimetypes.guess_type(name)[0] or "application/octet-stream"
         metadata: dict[str, Any] = {"name": name}

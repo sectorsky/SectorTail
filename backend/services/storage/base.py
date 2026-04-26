@@ -66,11 +66,18 @@ class BrowseResult:
     current: str
     parent: str | None
     entries: list[RemoteEntry] = field(default_factory=list)
+    # 修正: Google Drive など folder ID ベースの保存先で「人間が読めるパス」
+    #       (例: "My Drive / backups / server1") を UI に伝えるためのフィールド。
+    #       未対応アダプタでは空文字のまま。
+    current_display_path: str = ""
+    parent_display_path: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "current": self.current,
             "parent": self.parent,
+            "current_display_path": self.current_display_path,
+            "parent_display_path": self.parent_display_path,
             "entries": [entry.to_dict() for entry in self.entries],
         }
 

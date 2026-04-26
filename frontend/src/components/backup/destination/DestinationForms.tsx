@@ -31,7 +31,6 @@
  *       プレースホルダには「(登録済み・変更する場合は入力してください)」ヒントを出す。
  */
 import {
-  Folder,
   Lock,
   Server,
   Shield,
@@ -50,6 +49,11 @@ export interface FormProps {
   remotePath: string
   onRemotePathChange?: (path: string) => void
   onRootBrowseRequest?: () => void
+  /**
+   * 修正: Google Drive など ID ベース保存先の「人間が読めるパス」。
+   *       (例: "My Drive / backups / server1")。フォームで表示に使う。
+   */
+  rootDisplayPath?: string
 
   /** 認証状態と翻訳済みヒント (表示専用) */
   authState?: BackupDestinationAuthState
@@ -126,11 +130,17 @@ function maskPlaceholder(credentials: Record<string, any>, key: string, savedLab
   return savedLabel
 }
 
+/**
+ * 修正 (今回): 「フォルダを選択」ボタンがフォーム内 (RootPathField) と
+ *       親のアクション行の両方に存在し、どの保存先種別でも 2 個表示されていた。
+ *       このフィールドではパス表示 + テキスト入力のみに縮退し、
+ *       フォルダ選択ボタンは BackupStorageTargetsEditor のアクション行に一本化する。
+ *       (以前はここにもボタンがあったため重複表示の原因になっていた)
+ */
 function RootPathField({
-  credentials: _cred,
   remotePath,
+  rootDisplayPath,
   onRemotePathChange,
-  onRootBrowseRequest,
   placeholder,
   browseDisabled,
   browseDisabledReason,
@@ -149,21 +159,12 @@ function RootPathField({
           className={`${INPUT} flex-1`}
           placeholder={placeholder || '/backups'}
         />
-        <button
-          type="button"
-          onClick={onRootBrowseRequest}
-          disabled={!onRootBrowseRequest || browseDisabled}
-          title={
-            browseDisabled
-              ? browseDisabledReason || t('backup.destination.rootSelectDisabled')
-              : t('googleDrive.button.folderSelect')
-          }
-          className="rounded-2xl border-2 border-pastel-blue/40 bg-pastel-blue/30 px-4 py-2.5 text-sm font-black text-gray-700 transition hover:bg-pastel-blue/50 disabled:opacity-40 dark:border-dream-border dark:bg-dream-bg dark:text-gray-100"
-        >
-          <Folder size={14} className="mr-1 inline" />
-          {t('googleDrive.button.folderSelect')}
-        </button>
       </div>
+      {rootDisplayPath && (
+        <p className="mt-1 text-[11px] font-semibold text-gray-500 dark:text-gray-300">
+          {t('backup.destination.rootSelectedDisplay', { path: rootDisplayPath })}
+        </p>
+      )}
       {browseDisabled && browseDisabledReason && (
         <p className="mt-1 text-[11px] font-semibold text-amber-600">
           {browseDisabledReason}
@@ -752,8 +753,13 @@ export function useStorageTypeLabel() {
     t(`backup.destination.typeLabels.${type}`) || STORAGE_TYPE_LABELS[type] || type
 }
 
+/**
+ * 修正 (今回): ローカルディスクは「基本タブ」側で設定されるため、
+ *       高度設定の "種別" 一覧からは除外する。
+ *       既存データで storage_type='local' のターゲットがある場合は
+ *       LocalForm が表示されるが、新規選択肢には出現しない。
+ */
 export const ALL_STORAGE_TYPES: BackupStorageType[] = [
-  'local',
   'google_drive',
   's3',
   'onedrive',

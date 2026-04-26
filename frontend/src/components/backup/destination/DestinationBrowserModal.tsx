@@ -359,6 +359,7 @@ export default function DestinationBrowserModal({
                         onClick={() => {
                           if (entry.is_dir) {
                             setSelected(entry.path)
+                            setSelectedDisplay(entry.display_path || entry.name || '')
                           }
                         }}
                         className={`flex w-full items-center gap-3 rounded-2xl border-2 px-3 py-2.5 text-left text-sm transition ${

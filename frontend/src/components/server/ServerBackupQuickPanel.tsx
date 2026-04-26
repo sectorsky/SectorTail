@@ -7,7 +7,8 @@ import toast from 'react-hot-toast'
 
 import BackupRunProfileModal from '@/components/backup/BackupRunProfileModal'
 import { backupApi } from '@/lib/api'
-import { extractErrorMessage, formatBytes, formatDate } from '@/lib/utils'
+import { extractErrorMessage, formatBytes } from '@/lib/utils'
+import { useAppSettings } from '@/contexts/SettingsContext'
 import { Backup, BackupProfile } from '@/types'
 
 interface Props {
@@ -24,6 +25,8 @@ export default function ServerBackupQuickPanel({ backups, creatingBackup, loadin
   const [profiles, setProfiles] = useState<BackupProfile[]>([])
   const [showModal, setShowModal] = useState(false)
   const hasProfiles = useMemo(() => profiles.length > 0, [profiles])
+  // 修正: 全体設定のタイムゾーンを使って日付を表示する。
+  const { formatDateTZ } = useAppSettings()
 
   const openModal = async () => {
     setCreatingBackup(true)
@@ -58,12 +61,13 @@ export default function ServerBackupQuickPanel({ backups, creatingBackup, loadin
             {t('server_detail.backup_panel_title')}
           </h3>
           <div className="flex gap-2">
+            {/* 修正: 共通 btn-puffy スタイルに揃える */}
             <motion.button
-              whileHover={{ scale: 1.05, y: -1 }}
+              whileHover={{ scale: 1.04, y: -1 }}
               whileTap={{ scale: 0.96 }}
               onClick={openModal}
               disabled={creatingBackup}
-              className="min-h-11 rounded-[24px] border border-white/60 bg-gradient-to-r from-pastel-blue via-pastel-pink to-pastel-yellow px-4 py-2 text-xs font-black text-slate-700 shadow-[0_14px_28px_rgba(255,182,193,0.35)] transition disabled:opacity-70 dark:border-white/10 dark:from-[#35406d] dark:via-[#5c4f93] dark:to-[#3a88b8] dark:text-white"
+              className="btn-puffy px-4 py-2 text-xs font-black text-gray-700 disabled:opacity-70"
             >
               <Play size={13} className="mr-1.5 inline" />
               {creatingBackup ? t('backup.creating') : t('server_detail.backup_create_btn')}
@@ -91,7 +95,7 @@ export default function ServerBackupQuickPanel({ backups, creatingBackup, loadin
                   <Archive size={16} className="shrink-0 text-blue-400" />
                   <div className="min-w-0">
                     <p className="truncate text-sm font-bold text-gray-700 dark:text-white">{backup.name}</p>
-                    <p className="text-xs text-gray-400">{formatDate(backup.created_at)} · {formatBytes(backup.size_bytes)}</p>
+                    <p className="text-xs text-gray-400">{formatDateTZ(backup.created_at)} · {formatBytes(backup.size_bytes)}</p>
                   </div>
                 </div>
                 <motion.button whileHover={{ scale: 1.08 }} whileTap={{ scale: 0.95 }} onClick={() => onRestore(backup.path)} className="ml-2 flex shrink-0 items-center gap-1 rounded-xl bg-blue-50 px-3 py-1.5 text-xs font-bold text-blue-500 transition-colors hover:bg-blue-100 dark:bg-blue-900/30 dark:text-blue-300">

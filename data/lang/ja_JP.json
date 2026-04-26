@@ -491,8 +491,32 @@
         "sftp": "SFTP",
         "smb": "SMB / CIFS",
         "cifs": "SMB / CIFS"
-      }
-    }
+      },
+      "rootDisplayLabel": "保存先 (表示パス)",
+      "rootDisplayHint": "My Drive 配下のフォルダ名を表示します",
+      "gdriveRootName": "My Drive",
+      "rootSelectedDisplay": "選択中フォルダ: {path}",
+      "rootIdHint": "内部 ID: {id}"
+    },
+    "compression_preset_low": "低",
+    "compression_preset_medium": "中",
+    "compression_preset_high": "高",
+    "compression_preset_max": "最大",
+    "task_none": "なし",
+    "task_select_label": "実行するタスク",
+    "task_command_lines_hint": "1 行に 1 コマンド。上から順に実行されます。",
+    "target_mode_label": "選択モード",
+    "target_mode_include": "対象を選択する",
+    "target_mode_exclude": "除外対象を選択する",
+    "target_mode_hint": "対象モードと除外モードのどちらか一方のみ設定できます。",
+    "target_mode_disabled_hint": "もう一方のモードを選択中のため無効化されています。",
+    "download": "ダウンロード",
+    "download_started": "ダウンロードを開始しました",
+    "download_error": "ダウンロードに失敗しました",
+    "gdrive_upload_started": "Google Drive へのアップロードを開始",
+    "gdrive_upload_success": "Google Drive へのアップロードが完了しました",
+    "gdrive_upload_failed": "Google Drive へのアップロードに失敗: {message}",
+    "storage_upload_partial_failures": "一部の外部ストレージへのアップロードに失敗しました"
   },
   "users": {
     "title": "ユーザー管理",
@@ -779,7 +803,11 @@
     "filter_all_types": "すべてのタイプ",
     "filter_all_status": "すべてのステータス",
     "filter_all_servers": "すべてのサーバー",
-    "load_more": "さらに読み込む"
+    "load_more": "さらに読み込む",
+    "upload_started": "アップロードを開始しました",
+    "upload_progress": "アップロード中...",
+    "upload_success": "アップロードが完了しました",
+    "upload_failed": "アップロードに失敗しました"
   },
   "server_detail": {
     "title": "サーバー詳細",

@@ -1,4 +1,20 @@
 'use client'
+/**
+ * バックアッププロファイル編集モーダル。
+ *
+ * 修正 (今回):
+ *  1. 「対象」タブで `include` か `exclude` の **どちらか一方** だけを編集できるようにする。
+ *     UI 上にモード選択 (`backup.target_mode_label`) を出し、選ばれていない側のツリーは disabled。
+ *     既存データで両方設定済みの場合は include を優先し、exclude は表示上クリアする
+ *     (DB 上の値はユーザーが保存するまで変わらない)。
+ *  2. 高度タブで destination が **自動追加されない** ようにする。
+ *     新規プロファイル時の初期 storageTargets を `[]` にする。
+ *     既存プロファイルでも `parseJson(...)` の結果が空配列ならそのまま空配列として扱う。
+ *  3. (子コンポーネント `BackupStorageTargetsEditor` 側で対応)
+ *     新規 destination の既定種別は `google_drive`、Local Disk は種別選択肢から除外。
+ *  4. 圧縮プリセットの翻訳キー (`backup.compression_preset_*`) は i18n に追加済み。
+ *  5. すべての文言は i18n キー (`t(...)`) 経由。
+ */
 import { useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { HardDrive, Save, Settings, Shield, X } from 'lucide-react'
@@ -18,19 +34,10 @@ interface Props {
 }
 
 type Tab = 'basic' | 'target' | 'advanced'
+type TargetMode = 'include' | 'exclude'
 
 const INPUT = 'w-full rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-2.5 text-sm text-gray-700 outline-none focus:border-pastel-pink/60 dark:border-dream-border dark:bg-dream-bg dark:text-white'
 const PRESETS: BackupCompressionPreset[] = ['none', 'low', 'medium', 'high', 'max']
-
-const emptyTarget = (): BackupStorageTarget => ({
-  id: uuidv4(),
-  name: 'target-1',
-  storage_type: 's3',
-  remote_path: '',
-  priority: 1,
-  is_enabled: true,
-  credentials_json: '{\n  \n}',
-})
 
 const parseJson = <T,>(raw: string | undefined, fallback: T): T => {
   try {
@@ -48,6 +55,8 @@ export default function BackupProfileModal({ serverId, profile, onSave, onClose 
   const [name, setName] = useState('')
   const [includePaths, setIncludePaths] = useState<string[]>([])
   const [excludePaths, setExcludePaths] = useState<string[]>([])
+  // 修正: 対象モード (include / exclude) の単一選択
+  const [targetMode, setTargetMode] = useState<TargetMode>('include')
   const [maxKeepCount, setMaxKeepCount] = useState(0)
   const [maxKeepBytes, setMaxKeepBytes] = useState(0)
   const [maxKeepDays, setMaxKeepDays] = useState(0)
@@ -58,7 +67,8 @@ export default function BackupProfileModal({ serverId, profile, onSave, onClose 
   const [preTasks, setPreTasks] = useState<BackupTaskItem[]>([])
   const [postTasks, setPostTasks] = useState<BackupTaskItem[]>([])
   const [storagePath, setStoragePath] = useState('')
-  const [storageTargets, setStorageTargets] = useState<BackupStorageTarget[]>([emptyTarget()])
+  // 修正: 自動初期 destination を作らない (`[]`)
+  const [storageTargets, setStorageTargets] = useState<BackupStorageTarget[]>([])
   const [retryLimit, setRetryLimit] = useState(2)
   const [encryptionPassword, setEncryptionPassword] = useState('')
 
@@ -67,6 +77,7 @@ export default function BackupProfileModal({ serverId, profile, onSave, onClose 
       setName('')
       setIncludePaths([])
       setExcludePaths([])
+      setTargetMode('include')
       setMaxKeepCount(0)
       setMaxKeepBytes(0)
       setMaxKeepDays(0)
@@ -77,15 +88,31 @@ export default function BackupProfileModal({ serverId, profile, onSave, onClose 
       setPreTasks([])
       setPostTasks([])
       setStoragePath('')
-      setStorageTargets([emptyTarget()])
+      // 修正: 新規作成時に空の destination 行を 1 件作らない
+      setStorageTargets([])
       setRetryLimit(2)
       setEncryptionPassword('')
       return
     }
 
     setName(profile.name)
-    setIncludePaths(parseJson(profile.target_include, []))
-    setExcludePaths(parseJson(profile.target_exclude, []))
+    const includes = parseJson<string[]>(profile.target_include, [])
+    const excludes = parseJson<string[]>(profile.target_exclude, [])
+    // 修正: 既存データで両方設定済みなら include を優先し、exclude を画面上クリア。
+    //       (保存ボタンを押すまで DB 側は変更されない)
+    if (includes.length > 0 && excludes.length > 0) {
+      setIncludePaths(includes)
+      setExcludePaths([])
+      setTargetMode('include')
+    } else if (excludes.length > 0) {
+      setIncludePaths([])
+      setExcludePaths(excludes)
+      setTargetMode('exclude')
+    } else {
+      setIncludePaths(includes)
+      setExcludePaths(excludes)
+      setTargetMode('include')
+    }
     setMaxKeepCount(profile.max_keep_count)
     setMaxKeepBytes(Math.floor(profile.max_keep_bytes / (1024 ** 3)))
     setMaxKeepDays(profile.max_keep_days)
@@ -96,7 +123,8 @@ export default function BackupProfileModal({ serverId, profile, onSave, onClose 
     setPreTasks(parseJson(profile.pre_tasks, []))
     setPostTasks(parseJson(profile.post_tasks, []))
     setStoragePath(profile.storage_path || '')
-    setStorageTargets(parseJson(profile.storage_targets, []).length ? parseJson(profile.storage_targets, []) : [emptyTarget()])
+    // 修正: 既存値が空配列なら空のまま (auto add しない)
+    setStorageTargets(parseJson<BackupStorageTarget[]>(profile.storage_targets, []))
     setRetryLimit(profile.retry_limit ?? 2)
     setEncryptionPassword(profile.encryption_password || '')
   }, [profile])
@@ -107,12 +135,24 @@ export default function BackupProfileModal({ serverId, profile, onSave, onClose 
     { id: 'advanced' as const, label: t('backup.tab_advanced'), icon: Shield },
   ]), [t])
 
+  // 修正: モードが切り替わったタイミングで反対側を自動でクリアする。
+  const handleTargetModeChange = (next: TargetMode) => {
+    if (next === targetMode) return
+    if (next === 'include') {
+      setExcludePaths([])
+    } else {
+      setIncludePaths([])
+    }
+    setTargetMode(next)
+  }
+
   const submit = (event: React.FormEvent) => {
     event.preventDefault()
     onSave({
       name,
-      target_include: JSON.stringify(includePaths),
-      target_exclude: JSON.stringify(excludePaths),
+      // 修正: 選択中モード以外の側は空配列で送信し、データ上もどちらか一方のみになるようにする
+      target_include: JSON.stringify(targetMode === 'include' ? includePaths : []),
+      target_exclude: JSON.stringify(targetMode === 'exclude' ? excludePaths : []),
       max_keep_count: maxKeepCount,
       max_keep_bytes: maxKeepBytes * 1024 * 1024 * 1024,
       max_keep_days: maxKeepDays,
@@ -227,9 +267,50 @@ export default function BackupProfileModal({ serverId, profile, onSave, onClose 
               </motion.div>
             )}
             {tab === 'target' && (
-              <motion.div key="target" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} className="grid gap-4 xl:grid-cols-2">
-                <BackupPathTree serverId={serverId} mode="include" selected={includePaths} onChange={setIncludePaths} />
-                <BackupPathTree serverId={serverId} mode="exclude" selected={excludePaths} onChange={setExcludePaths} />
+              <motion.div key="target" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} className="space-y-4">
+                {/* 修正: include / exclude のモード選択 (single select) */}
+                <div className="flex flex-wrap items-center gap-3 rounded-[28px] border border-pastel-blue/30 bg-white/60 px-4 py-3 dark:border-dream-border dark:bg-dream-surface/70">
+                  <span className="text-xs font-black text-gray-500 dark:text-gray-300">{t('backup.target_mode_label')}:</span>
+                  <label className="flex items-center gap-2 text-sm font-bold text-gray-600 dark:text-gray-200">
+                    <input
+                      type="radio"
+                      name="target-mode"
+                      value="include"
+                      checked={targetMode === 'include'}
+                      onChange={() => handleTargetModeChange('include')}
+                      className="h-4 w-4 accent-pink-500"
+                    />
+                    {t('backup.target_mode_include')}
+                  </label>
+                  <label className="flex items-center gap-2 text-sm font-bold text-gray-600 dark:text-gray-200">
+                    <input
+                      type="radio"
+                      name="target-mode"
+                      value="exclude"
+                      checked={targetMode === 'exclude'}
+                      onChange={() => handleTargetModeChange('exclude')}
+                      className="h-4 w-4 accent-pink-500"
+                    />
+                    {t('backup.target_mode_exclude')}
+                  </label>
+                  <span className="ml-auto text-[11px] text-gray-400">{t('backup.target_mode_hint')}</span>
+                </div>
+                <div className="grid gap-4 xl:grid-cols-2">
+                  <BackupPathTree
+                    serverId={serverId}
+                    mode="include"
+                    selected={includePaths}
+                    onChange={setIncludePaths}
+                    disabled={targetMode !== 'include'}
+                  />
+                  <BackupPathTree
+                    serverId={serverId}
+                    mode="exclude"
+                    selected={excludePaths}
+                    onChange={setExcludePaths}
+                    disabled={targetMode !== 'exclude'}
+                  />
+                </div>
               </motion.div>
             )}
             {tab === 'advanced' && (

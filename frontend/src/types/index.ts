@@ -82,6 +82,12 @@ export interface BackupStorageTarget {
   remote_path: string
   /** 選択された保存先のフォルダパス or アイテム ID。 */
   root_path_or_id?: string
+  /**
+   * 修正: Google Drive など ID ベース保存先の「人間が読めるパス」。
+   *       例: "My Drive / backups / server1"。
+   *       内部処理では remote_path (folder ID) を使い、画面表示だけこちらを使う。
+   */
+  root_display_path?: string
   priority: number
   is_enabled: boolean
   /** 入力フォームで扱う認証情報 JSON (文字列)。サーバー送信時の互換用。 */
@@ -199,6 +205,13 @@ export interface RemoteEntry {
 export interface BrowseResult {
   current: string
   parent: string | null
+  /**
+   * 修正: 人間が読める現ディレクトリ・親ディレクトリのパス。
+   *       Google Drive など folder ID ベースの保存先に、
+   *       UI の breadcrumb / フッター表示で使う。
+   */
+  current_display_path?: string
+  parent_display_path?: string
   entries: RemoteEntry[]
 }
 

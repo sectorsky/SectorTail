@@ -491,8 +491,32 @@
         "sftp": "SFTP",
         "smb": "SMB / CIFS",
         "cifs": "SMB / CIFS"
-      }
-    }
+      },
+      "rootDisplayLabel": "Destination (display path)",
+      "rootDisplayHint": "Human-readable folder name inside My Drive",
+      "gdriveRootName": "My Drive",
+      "rootSelectedDisplay": "Selected folder: {path}",
+      "rootIdHint": "Internal id: {id}"
+    },
+    "compression_preset_low": "Low",
+    "compression_preset_medium": "Medium",
+    "compression_preset_high": "High",
+    "compression_preset_max": "Max",
+    "task_none": "None",
+    "task_select_label": "Task to run",
+    "task_command_lines_hint": "One command per line. Executed sequentially from top.",
+    "target_mode_label": "Selection mode",
+    "target_mode_include": "Select files to include",
+    "target_mode_exclude": "Select files to exclude",
+    "target_mode_hint": "Either include or exclude may be configured at a time.",
+    "target_mode_disabled_hint": "Disabled because the opposite mode is currently active.",
+    "download": "Download",
+    "download_started": "Download started",
+    "download_error": "Failed to download",
+    "gdrive_upload_started": "Starting Google Drive upload",
+    "gdrive_upload_success": "Google Drive upload completed",
+    "gdrive_upload_failed": "Google Drive upload failed: {message}",
+    "storage_upload_partial_failures": "Some external storage uploads failed"
   },
   "users": {
     "title": "User Management",
@@ -779,7 +803,11 @@
     "filter_all_types": "All Types",
     "filter_all_status": "All Status",
     "filter_all_servers": "All Servers",
-    "load_more": "Load More"
+    "load_more": "Load More",
+    "upload_started": "Upload started",
+    "upload_progress": "Uploading...",
+    "upload_success": "Upload completed",
+    "upload_failed": "Upload failed"
   },
   "server_detail": {
     "title": "Server Detail",

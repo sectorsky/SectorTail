@@ -1,8 +1,20 @@
 'use client'
+/**
+ * バックアップ管理ページ。
+ *
+ * 修正 (今回):
+ *  1. 「今すぐ実行」ボタンを `btn-puffy` 共通スタイルに揃える (見た目が他と違っていた問題)。
+ *  2. バックアップ履歴の各行に「ダウンロード」ボタンを追加。
+ *     `backupApi.downloadStream` で署名付きストリームを取得して Blob 経由でダウンロード。
+ *  3. 「ローカルから追加」アップロードを通知センター対象に統合 (バックエンド側で Notification を発行)。
+ *     アップロード成功ポップアップは API レスポンス受信 **後** にのみ表示する。
+ *  4. 履歴の表示日時を `useAppSettings().formatDateTZ` に変更し、全体設定タイムゾーンを反映する。
+ *  5. 文言はすべて i18n キー (`t(...)`) 経由。
+ */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useParams } from 'next/navigation'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Archive, CalendarRange, Play, Plus, Settings, Trash2, Upload } from 'lucide-react'
+import { Archive, CalendarRange, Download, Play, Plus, Settings, Trash2, Upload } from 'lucide-react'
 import toast from 'react-hot-toast'
 
 import BackButton from '@/components/BackButton'
@@ -11,8 +23,9 @@ import RestoreModal from '@/components/backup/RestoreModal'
 import AppLayout from '@/components/layout/AppLayout'
 import LoadingSpinner from '@/components/LoadingSpinner'
 import { useI18n } from '@/contexts/I18nContext'
+import { useAppSettings } from '@/contexts/SettingsContext'
 import { backupApi } from '@/lib/api'
-import { extractErrorMessage, formatBytes, formatDate } from '@/lib/utils'
+import { extractErrorMessage, formatBytes } from '@/lib/utils'
 import { Backup, BackupProfile } from '@/types'
 
 const FILTER = 'w-full min-w-0 rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-2.5 text-sm text-gray-700 outline-none focus:border-pastel-pink/60 dark:border-dream-border dark:bg-dream-surface dark:text-white sm:min-w-[10.5rem]'
@@ -20,6 +33,7 @@ const normalizePreset = (preset?: string) => preset === 'store' ? 'none' : (pres
 
 export default function BackupPage() {
   const { t } = useI18n()
+  const { formatDateTZ } = useAppSettings()
   const params = useParams()
   const serverId = params.id as string
   const [profiles, setProfiles] = useState<BackupProfile[]>([])
@@ -32,6 +46,8 @@ export default function BackupPage() {
   const [profileFilter, setProfileFilter] = useState('all')
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
+  // 修正: ダウンロード処理中の uid セット (二重押下抑止)
+  const [downloadingPath, setDownloadingPath] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     try {
@@ -73,6 +89,8 @@ export default function BackupPage() {
   const runProfile = async (id: string) => {
     try {
       await backupApi.runProfile(serverId, id)
+      // 通知センター更新トリガ
+      window.dispatchEvent(new CustomEvent('task-started'))
       toast.success(t('backup.create_success'))
     } catch (error: any) {
       toast.error(extractErrorMessage(error, t('backup.create_error')))
@@ -95,14 +113,42 @@ export default function BackupPage() {
     if (!file) return
     setUploading(true)
     try {
-      await backupApi.upload(serverId, file)
-      toast.success(t('common.success'))
+      // 修正: バックエンドが notification を発行するため、UI 側はレスポンス受信後に成功 toast を出す。
+      const res = await backupApi.upload(serverId, file)
+      // 通知センターの即時更新トリガ
+      window.dispatchEvent(new CustomEvent('task-started'))
+      if (res?.data?.notification_id) {
+        toast.success(t('notifications.upload_success'))
+      } else {
+        toast.success(t('common.success'))
+      }
       load()
-    } catch {
-      toast.error(t('common.error'))
+    } catch (error: any) {
+      toast.error(extractErrorMessage(error, t('notifications.upload_failed')))
     } finally {
       setUploading(false)
       event.target.value = ''
+    }
+  }
+
+  const downloadBackup = async (backup: Backup) => {
+    setDownloadingPath(backup.path)
+    try {
+      const res = await backupApi.downloadStream(serverId, backup.path)
+      const blob = new Blob([res.data])
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = backup.name + (backup.format ? `.${backup.format === 'tar.gz' ? 'tar.gz' : backup.format}` : '')
+      document.body.appendChild(link)
+      link.click()
+      document.body.removeChild(link)
+      URL.revokeObjectURL(url)
+      toast.success(t('backup.download_started'))
+    } catch (error: any) {
+      toast.error(extractErrorMessage(error, t('backup.download_error')))
+    } finally {
+      setDownloadingPath(null)
     }
   }
 
@@ -152,10 +198,16 @@ export default function BackupPage() {
                 <p>{t('backup.keep_label')}: {profile.max_keep_count || '∞'} / {profile.max_keep_days || '∞'} / {Math.floor(profile.max_keep_bytes / (1024 ** 3)) || '∞'} GB</p>
                 <p>{t('backup.local_storage_path')}: {profile.storage_path || t('backup.default_destination')}</p>
               </div>
-              <button onClick={() => runProfile(profile.id)} className="min-h-12 rounded-[24px] border border-white/70 bg-gradient-to-r from-pastel-blue via-pastel-pink to-pastel-yellow px-4 py-3 text-sm font-black text-slate-700 shadow-[0_16px_32px_rgba(255,182,193,0.3)] transition hover:-translate-y-0.5 dark:border-white/10 dark:from-[#35406d] dark:via-[#5c4f93] dark:to-[#3a88b8] dark:text-white">
+              {/* 修正: 共通 btn-puffy スタイルに揃える */}
+              <motion.button
+                whileHover={{ scale: 1.03, y: -1 }}
+                whileTap={{ scale: 0.97 }}
+                onClick={() => runProfile(profile.id)}
+                className="btn-puffy w-full py-3 text-sm font-black text-gray-700"
+              >
                 <Play size={14} className="mr-2 inline" />
                 {t('backup.run_now')}
-              </button>
+              </motion.button>
             </div>
           ))}
           {profiles.length === 0 && !loading && <div className="col-span-full rounded-[32px] border-2 border-dashed border-pastel-blue/30 py-12 text-center text-gray-400 dark:border-dream-border">{t('backup.no_profiles')}</div>}
@@ -199,13 +251,23 @@ export default function BackupPage() {
                 <div key={backup.path} className="flex flex-wrap items-center justify-between gap-3 rounded-[28px] bg-pastel-blue/10 p-4 dark:bg-dream-surface">
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-black text-gray-700 dark:text-white">{backup.name}</p>
-                    <p className="text-xs text-gray-400">{backup.profile_name || t('backup.no_profile')} · {formatDate(backup.created_at)} · {formatBytes(backup.size_bytes)}</p>
+                    {/* 修正: 全体設定の TZ を反映 */}
+                    <p className="text-xs text-gray-400">{backup.profile_name || t('backup.no_profile')} · {formatDateTZ(backup.created_at)} · {formatBytes(backup.size_bytes)}</p>
                     <div className="mt-2 space-y-1 text-[11px] text-gray-400">
                       <p className="break-all"><span className="font-black">{t('backup.checksum_md5')}:</span> {backup.checksum_md5 || '-'}</p>
                       <p className="break-all"><span className="font-black">{t('backup.checksum_sha256')}:</span> {backup.checksum_sha256 || '-'}</p>
                     </div>
                   </div>
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
+                    {/* 修正: ダウンロードボタン (新規追加) */}
+                    <button
+                      onClick={() => downloadBackup(backup)}
+                      disabled={downloadingPath === backup.path}
+                      className="rounded-2xl bg-emerald-50 px-4 py-3 text-sm font-black text-emerald-600 transition hover:bg-emerald-100 disabled:opacity-50 dark:bg-emerald-500/10 dark:text-emerald-300"
+                    >
+                      <Download size={14} className="mr-1 inline" />
+                      {downloadingPath === backup.path ? t('common.loading') : t('backup.download')}
+                    </button>
                     <button onClick={() => setRestoreTarget(backup)} className="rounded-2xl bg-blue-50 px-4 py-3 text-sm font-black text-blue-600 transition hover:bg-blue-100 dark:bg-blue-500/10 dark:text-blue-300">{t('backup.restore')}</button>
                     <button onClick={() => deleteBackup(backup.path)} className="rounded-2xl bg-red-50 px-4 py-3 text-sm font-black text-red-500 transition hover:bg-red-100 dark:bg-red-500/10 dark:text-red-300">{t('backup.delete')}</button>
                   </div>

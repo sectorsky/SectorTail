@@ -120,6 +120,9 @@ def _build_ui_targets_json(storage_targets_raw: str | None) -> str:
             "storage_type": t.get("storage_type"),
             "remote_path": t.get("remote_path", ""),
             "root_path_or_id": t.get("root_path_or_id") or t.get("remote_path", ""),
+            # 修正: Google Drive など ID ベース保存先の「人間が読めるパス」を
+            #       クライアントへ round-trip させる。
+            "root_display_path": t.get("root_display_path", "") or "",
             "priority": int(t.get("priority", 1)),
             "is_enabled": bool(t.get("is_enabled", True)),
             "auth_state": t.get("auth_state", "not_configured"),
@@ -426,16 +429,86 @@ async def delete_backup_endpoint(
 @router.post("/{server_id}/upload")
 async def upload_backup(
     server_id: str,
+    background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     db: AsyncSession = Depends(get_db),
     current_user=Depends(get_current_user),
 ):
+    """
+    「ローカルから追加」アップロード。
+
+    修正: 以前は受け付けたファイルをそのまま保存し "成功" と返していたが、
+          通知センターに進捗や結果が追加されず、実際の処理状態と UI のポップアップが
+          一致しない不具合を起こしていた。
+    今回:
+      - アップロードを "backup" タイプの通知として記録。
+      - ストリームコピー中は progress を進め、完了時に status="success"
+        をセット。失敗したら status="failed" をセット。
+      - 受け付けレスポンスでは notification_id を返し、UI で進捗をポーリングさせる。
+      - シークレット・認証トークン等はログに平文で出さない。
+    """
     backup_dir = os.path.join(settings.BACKUP_DIR, server_id)
     os.makedirs(backup_dir, exist_ok=True)
     file_path = os.path.join(backup_dir, file.filename)
-    with open(file_path, "wb") as buffer:
-        shutil.copyfileobj(file.file, buffer)
-    return {"message": "Uploaded successfully", "path": file_path}
+    notif = await NotificationService.create(
+        db,
+        type="backup",
+        title=f"Upload: {file.filename}",
+        message="Receiving file...",
+        server_id=server_id,
+        user_id=current_user.id,
+    )
+    try:
+        await NotificationService.update(db, notif.id, progress=10, message="Writing to disk...")
+        with open(file_path, "wb") as buffer:
+            shutil.copyfileobj(file.file, buffer)
+        size = os.path.getsize(file_path)
+        await NotificationService.update(
+            db, notif.id, progress=100, status="success",
+            message=f"Uploaded {file.filename} ({size} bytes)",
+        )
+    except Exception as exc:  # noqa: BLE001
+        logger.error("Backup upload failed: %s", exc, exc_info=True)
+        await NotificationService.update(
+            db, notif.id, status="failed",
+            message=str(exc) or "upload failed",
+        )
+        raise HTTPException(500, detail="upload failed") from exc
+    return {
+        "message": "Uploaded successfully",
+        "path": file_path,
+        "notification_id": notif.id,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Download a backup file (ローカル保存済み)
+# 修正: バックアップ履歴一覧からダウンロードできるように追加。
+# ---------------------------------------------------------------------------
+@router.get("/{server_id}/download")
+async def download_backup(
+    server_id: str,
+    path: str = Query(..., description="Backup file path (server-side absolute path)"),
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(get_current_user),
+):
+    # 修正: server_id の配下のファイル、または Backup テーブルに記録されたファイルのみ許可。
+    #       それ以外のパスを与えられた場合は 404。
+    from models import Backup
+    res = await db.execute(
+        select(Backup).where(Backup.server_id == server_id, Backup.path == path)
+    )
+    record = res.scalar_one_or_none()
+    if record is None:
+        # 以前 Backup テーブルに記録がないケースも考慮し、
+        # backup_dir 以下のファイルと一致するなら許可する。
+        backup_root = os.path.realpath(os.path.join(settings.BACKUP_DIR, server_id))
+        target_real = os.path.realpath(path)
+        if not target_real.startswith(backup_root + os.sep):
+            raise HTTPException(404, detail="Backup not found")
+    if not os.path.exists(path) or not os.path.isfile(path):
+        raise HTTPException(404, detail="Backup file does not exist on disk")
+    return FileResponse(path, filename=os.path.basename(path))
 
 
 # ---------------------------------------------------------------------------
@@ -584,6 +657,10 @@ async def select_destination_root(
         if isinstance(item, dict) and item.get("id") == target_id:
             item["remote_path"] = str(body.get("remote_path") or body.get("path") or body.get("root") or "")
             item["root_path_or_id"] = item["remote_path"]
+            # 修正: フォルダピッカーから「人間が読めるパス」も受け取る。
+            display = body.get("display_path") or body.get("root_display_path")
+            if display is not None:
+                item["root_display_path"] = str(display)
             target_updated = True
     if not target_updated:
         raise HTTPException(404, detail="destination not found")

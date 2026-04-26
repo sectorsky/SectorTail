@@ -17,7 +17,42 @@ from services.minecraft import MinecraftManager
 from services.notification_service import NotificationService
 from services.storage_service import StorageService
 
+try:
+    from zoneinfo import ZoneInfo  # Python 3.9+
+except Exception:  # noqa: BLE001
+    ZoneInfo = None  # type: ignore[assignment]
+
 logger = logging.getLogger(__name__)
+
+
+# 修正: 全体設定の timezone を DB から読んで、
+#       バックアップ履歴・ファイル名のタイムスタンプを TZ ありにするためのヘルパー。
+#       デフォルトは Asia/Tokyo (UTC 足し込みは避け、記録は UTC だが名前だけタイムゾーン付与)。
+
+_DEFAULT_TIMEZONE = "Asia/Tokyo"
+
+
+async def _get_app_timezone(db) -> str:
+    """AppSetting テーブルから timezone を読む。未設定/例外時はデフォルト。"""
+    try:
+        from models import AppSetting
+        result = await db.execute(select(AppSetting).where(AppSetting.key == "timezone"))
+        row = result.scalar_one_or_none()
+        if row and row.value:
+            return str(row.value)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("failed to load timezone setting: %s", exc)
+    return _DEFAULT_TIMEZONE
+
+
+def _stamp_in_tz(tz_name: str) -> str:
+    """YYYYMMDD_HHMMSS 形式のタイムスタンプを指定 TZ で返す。"""
+    if ZoneInfo is None:
+        return datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+    try:
+        return datetime.now(ZoneInfo(tz_name)).strftime("%Y%m%d_%H%M%S")
+    except Exception:  # noqa: BLE001
+        return datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
 
 
 def parse_json_list(raw: str | None) -> list[str]:
@@ -74,7 +109,10 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
             )
             if not items:
                 raise ValueError("No files matched the backup target settings.")
-            stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+            # 修正: 全体設定のタイムゾーンを使ってタイムスタンプを生成し、
+            #       バックアップファイル名に反映させる。
+            tz_name = await _get_app_timezone(db)
+            stamp = _stamp_in_tz(tz_name)
             fmt = profile.format if profile.format in {"zip", "tar.gz", "7z"} else "zip"
             archive_name = f"{profile.name}_{stamp}"
             archive_path = str(resolve_backup_dir(profile, server.id) / f"{archive_name}.{archive_ext(fmt)}")
@@ -101,15 +139,43 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
             db.add(record)
             await db.commit()
             await db.refresh(record)
-            await NotificationService.update(db, notif_id, progress=82, message="Uploading to storage targets...")
-            results = await StorageService.upload_serial(archive_path, StorageService.normalize_targets(profile.storage_targets), checksums)
+            # 修正: 各保存先について「開始 → 完了 / 失敗」を通知センターで追跡可能にする。
+            normalized_targets = StorageService.normalize_targets(profile.storage_targets)
+            results = await _upload_with_progress_notifications(
+                db, notif_id, archive_path, normalized_targets, checksums,
+            )
             record.verification_log = json.dumps({"local": "md5+sha256 verified", "storage": results})
             await db.commit()
             await NotificationService.update(db, notif_id, progress=90, message="Running post-tasks...")
             await execute_tasks(proc, parse_tasks(profile.post_tasks))
             await NotificationService.update(db, notif_id, progress=95, message="Cleaning up old backups...")
             await cleanup_old_backups(db, server.id, profile)
-            await NotificationService.update(db, notif_id, progress=100, status="success", message=f"Backup completed. MD5={checksums['md5']} SHA256={checksums['sha256']}")
+            # 修正: 外部ストレージ転送の一部/全体失敗をステータスに反映。
+            failed_targets = [r for r in results if not r.get("success")]
+            if results and len(failed_targets) == len(results):
+                # ローカル保存は成功しているので success 扱いだが、メッセージで警告を出す。
+                detail = "; ".join(
+                    f"{r.get('name')}({r.get('storage_type')}): {r.get('detail') or ''}"
+                    for r in failed_targets
+                )
+                await NotificationService.update(
+                    db, notif_id, progress=100, status="success",
+                    message=f"Backup completed locally. External storage upload failed: {detail}",
+                )
+            elif failed_targets:
+                detail = "; ".join(
+                    f"{r.get('name')}({r.get('storage_type')}): {r.get('detail') or ''}"
+                    for r in failed_targets
+                )
+                await NotificationService.update(
+                    db, notif_id, progress=100, status="success",
+                    message=f"Backup completed (some external uploads failed: {detail}).",
+                )
+            else:
+                await NotificationService.update(
+                    db, notif_id, progress=100, status="success",
+                    message=f"Backup completed. MD5={checksums['md5']} SHA256={checksums['sha256']}",
+                )
             return True
         except Exception as exc:
             logger.error("Profile backup failed: %s", exc, exc_info=True)
@@ -120,6 +186,54 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
                 await db.commit()
             await NotificationService.update(db, notif_id, status="failed", message=str(exc))
             return False
+
+
+async def _upload_with_progress_notifications(
+    db, notif_id: str, archive_path: str, targets: list[dict], checksums: dict,
+) -> list[dict]:
+    """
+    修正: 外部ストレージ転送を逆シリアルで実行し、途中の進捗・成否を通知するラッパー。
+    「ターゲット名 / 種別 / 開始 / 完了 / 失敗」を逐一 NotificationService.update で
+    progress / message に反映させる。UI の通知センターから追跡できるようにする。
+    """
+    if not targets:
+        return []
+    enabled = [t for t in targets if t.get("is_enabled")]
+    enabled.sort(key=lambda item: (int(item.get("priority", 0)), str(item.get("name", ""))))
+    if not enabled:
+        return []
+    total = len(enabled)
+    results: list[dict] = []
+    base_progress = 82
+    span = 8  # 82-90 % の間で外部アップロード進捗を割り当てる
+    for index, target in enumerate(enabled):
+        type_name = target.get("storage_type", "")
+        name = target.get("name") or type_name
+        await NotificationService.update(
+            db, notif_id,
+            progress=base_progress + int((index / total) * span),
+            message=f"Uploading to {name} ({type_name})...",
+        )
+        result = await StorageService.single_upload(archive_path, target, checksums)
+        results.append(result)
+        if result.get("success"):
+            await NotificationService.update(
+                db, notif_id,
+                progress=base_progress + int(((index + 1) / total) * span),
+                message=f"Uploaded to {name} ({type_name}): {result.get('location') or 'ok'}",
+            )
+        else:
+            # silent fail にしない — メッセージを明示する。
+            await NotificationService.update(
+                db, notif_id,
+                progress=base_progress + int(((index + 1) / total) * span),
+                message=f"Upload failed: {name} ({type_name}): {result.get('detail') or 'unknown error'}",
+            )
+            logger.warning(
+                "backup upload failed for target=%s type=%s detail=%s",
+                name, type_name, result.get("detail"),
+            )
+    return results
 
 
 async def execute_tasks(proc, tasks: list[dict[str, str]]) -> None:

@@ -111,16 +111,18 @@ function parseCredentials(target: BackupStorageTarget): Record<string, any> {
 }
 
 function emptyTarget(index: number): BackupStorageTarget {
+  // 修正: ローカルディスクは「基本タブ」で扱うため、
+  //       高度設定の初期 external destination は Google Drive を採用する。
   return {
     id: uuidv4(),
     name: `target-${index + 1}`,
-    storage_type: 'local',
+    storage_type: 'google_drive',
     remote_path: '',
     root_path_or_id: '',
     priority: index + 1,
     is_enabled: true,
-    credentials: { auto_create: true },
-    credentials_json: JSON.stringify({ auto_create: true }),
+    credentials: {},
+    credentials_json: JSON.stringify({}),
     // 初期状態は "not_configured" にして、入力が揃い次第 derive で昇格させる
     auth_state: 'not_configured',
     last_test_status: 'unknown',
@@ -611,6 +613,7 @@ export default function BackupStorageTargetsEditor({ value, onChange }: Props) {
               credentials={creds}
               onCredentialsChange={(patch) => applyTargetPatch(target.id, {}, patch)}
               remotePath={target.remote_path || target.root_path_or_id || ''}
+              rootDisplayPath={target.root_display_path || ''}
               onRemotePathChange={(p) =>
                 applyTargetPatch(target.id, { remote_path: p, root_path_or_id: p })
               }
@@ -722,8 +725,14 @@ export default function BackupStorageTargetsEditor({ value, onChange }: Props) {
           credentials={parseCredentials(browserFor)}
           initialPath={browserFor.remote_path || browserFor.root_path_or_id || ''}
           title={`${storageTypeLabel(browserFor.storage_type)} — ${t('backup.destination.browserTitle')}`}
-          onConfirm={(path) => {
-            applyTargetPatch(browserFor.id, { remote_path: path, root_path_or_id: path })
+          onConfirm={(path, displayPath) => {
+            // 修正: Google Drive など ID ベース保存先は「人間が読めるパス」も一緒に保存し、
+            //       プロファイル表示やピッカー再読込時に folder ID 生文字列が見えないようにする。
+            applyTargetPatch(browserFor.id, {
+              remote_path: path,
+              root_path_or_id: path,
+              root_display_path: displayPath || '',
+            })
             toast.success(t('backup.destination.rootUpdated'))
           }}
         />

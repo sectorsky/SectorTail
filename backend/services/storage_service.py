@@ -128,6 +128,10 @@ class StorageService:
                     "storage_type": storage_type,
                     "remote_path": target.get("remote_path", "") or target.get("root_path_or_id", ""),
                     "root_path_or_id": target.get("root_path_or_id") or target.get("remote_path") or "",
+                    # 修正: Google Drive など ID ベース保存先の
+                    #       「人間が読めるパス」 (例: "My Drive / backups / server1")
+                    #       を round-trip させる。
+                    "root_display_path": target.get("root_display_path", "") or "",
                     "priority": int(target.get("priority", index + 1)),
                     "is_enabled": bool(target.get("is_enabled", True)),
                     "auth_state": target.get("auth_state", "configured"),
@@ -155,6 +159,8 @@ class StorageService:
                     "storage_type": target.get("storage_type"),
                     "remote_path": target.get("remote_path", ""),
                     "root_path_or_id": target.get("root_path_or_id") or target.get("remote_path", ""),
+                    # 修正: Google Drive など ID ベース保存先の表示パスを永続化。
+                    "root_display_path": target.get("root_display_path", "") or "",
                     "priority": int(target.get("priority", 1)),
                     "is_enabled": bool(target.get("is_enabled", True)),
                     "auth_state": target.get("auth_state", "configured"),
