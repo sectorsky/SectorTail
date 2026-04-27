@@ -3,15 +3,18 @@
  * バックアップ管理ページ。
  *
  * 修正 (今回):
- *  1. 「今すぐ実行」ボタンを `btn-puffy` 共通スタイルに揃える (見た目が他と違っていた問題)。
- *  2. バックアップ履歴の各行に「ダウンロード」ボタンを追加。
- *     `backupApi.downloadStream` で署名付きストリームを取得して Blob 経由でダウンロード。
- *  3. 「ローカルから追加」アップロードを通知センター対象に統合 (バックエンド側で Notification を発行)。
- *     アップロード成功ポップアップは API レスポンス受信 **後** にのみ表示する。
- *  4. 履歴の表示日時を `useAppSettings().formatDateTZ` に変更し、全体設定タイムゾーンを反映する。
- *  5. 文言はすべて i18n キー (`t(...)`) 経由。
+ *   - 不具合 ④ : 「今すぐ実行」したバックアップが
+ *       リロードしないと履歴に出ない問題を解消。
+ *       (a) `task-started` イベントで polling を開始 (約 4 秒間隔)。
+ *       (b) `task-completed` イベント (NotificationCenter が dispatch) を受信したら
+ *           即時履歴を再取得。
+ *       (c) 絞り込み (profileFilter / dateFrom / dateTo) は従来通り memo で適用するため
+ *           リアルタイム更新でも維持される。
+ *   - 不具合 ⑤ : 「追加」アップロード後の即時 reload は元から呼ばれているが、
+ *       バックエンド側で Backup レコードを作るようになったため
+ *       履歴に確実に反映される。
  */
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useParams } from 'next/navigation'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Archive, CalendarRange, Download, Play, Plus, Settings, Trash2, Upload } from 'lucide-react'
@@ -46,7 +49,6 @@ export default function BackupPage() {
   const [profileFilter, setProfileFilter] = useState('all')
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
-  // 修正: ダウンロード処理中の uid セット (二重押下抑止)
   const [downloadingPath, setDownloadingPath] = useState<string | null>(null)
 
   const load = useCallback(async () => {
@@ -62,6 +64,54 @@ export default function BackupPage() {
   }, [serverId, t])
 
   useEffect(() => { load() }, [load])
+
+  // ---------------------------------------------------------------------
+  // 修正 (不具合 ④): リアルタイム履歴反映
+  //   - task-started: ジョブ開始トリガを受信 → 短い間隔で履歴をポーリング。
+  //   - task-completed: 完了 / 失敗 / キャンセルのトリガを受信 → 即時 reload。
+  //   - 絞り込みは filteredBackups で適用するため、リアルタイム更新でも
+  //     現在の絞り込み条件は維持される。
+  // ---------------------------------------------------------------------
+  const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const pollExpiryRef = useRef<number>(0)
+
+  const startPolling = useCallback((durationMs = 5 * 60 * 1000) => {
+    pollExpiryRef.current = Date.now() + durationMs
+    if (pollTimerRef.current) return
+    pollTimerRef.current = setInterval(() => {
+      if (Date.now() > pollExpiryRef.current) {
+        if (pollTimerRef.current) {
+          clearInterval(pollTimerRef.current)
+          pollTimerRef.current = null
+        }
+        return
+      }
+      load()
+    }, 4000)
+  }, [load])
+
+  useEffect(() => {
+    const onStarted = () => startPolling()
+    const onCompleted = () => {
+      // 即時取得 + 短時間追加ポーリング (DB コミット遅延の保険)
+      load()
+      startPolling(15 * 1000)
+    }
+    if (typeof window !== 'undefined') {
+      window.addEventListener('task-started', onStarted as any)
+      window.addEventListener('task-completed', onCompleted as any)
+    }
+    return () => {
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('task-started', onStarted as any)
+        window.removeEventListener('task-completed', onCompleted as any)
+      }
+      if (pollTimerRef.current) {
+        clearInterval(pollTimerRef.current)
+        pollTimerRef.current = null
+      }
+    }
+  }, [load, startPolling])
 
   const handleSaveProfile = async (data: any) => {
     try {
@@ -89,9 +139,12 @@ export default function BackupPage() {
   const runProfile = async (id: string) => {
     try {
       await backupApi.runProfile(serverId, id)
-      // 通知センター更新トリガ
+      // 通知センター更新トリガ + 履歴ポーリング開始
       window.dispatchEvent(new CustomEvent('task-started'))
+      startPolling()
       toast.success(t('backup.create_success'))
+      // 即時 1 回再読込しておく (進行中エントリ表示のため)
+      load()
     } catch (error: any) {
       toast.error(extractErrorMessage(error, t('backup.create_error')))
     }
@@ -113,15 +166,14 @@ export default function BackupPage() {
     if (!file) return
     setUploading(true)
     try {
-      // 修正: バックエンドが notification を発行するため、UI 側はレスポンス受信後に成功 toast を出す。
       const res = await backupApi.upload(serverId, file)
-      // 通知センターの即時更新トリガ
       window.dispatchEvent(new CustomEvent('task-started'))
       if (res?.data?.notification_id) {
         toast.success(t('notifications.upload_success'))
       } else {
         toast.success(t('common.success'))
       }
+      // 修正 (不具合 ⑤): バックエンドで Backup row が作成されるので、即時 reload で履歴反映。
       load()
     } catch (error: any) {
       toast.error(extractErrorMessage(error, t('notifications.upload_failed')))
@@ -198,7 +250,6 @@ export default function BackupPage() {
                 <p>{t('backup.keep_label')}: {profile.max_keep_count || '∞'} / {profile.max_keep_days || '∞'} / {Math.floor(profile.max_keep_bytes / (1024 ** 3)) || '∞'} GB</p>
                 <p>{t('backup.local_storage_path')}: {profile.storage_path || t('backup.default_destination')}</p>
               </div>
-              {/* 修正: 共通 btn-puffy スタイルに揃える */}
               <motion.button
                 whileHover={{ scale: 1.03, y: -1 }}
                 whileTap={{ scale: 0.97 }}
@@ -247,13 +298,6 @@ export default function BackupPage() {
             </div>
           ) : (
             <div className="space-y-3">
-              {/* 修正 (不具合 ⑥):
-                  モバイルでは「flex-wrap + flex-1」と「break-all」の組み合わせで
-                  md5/sha-256 が 1 文字ずつ改行されていた。
-                  今回は flex-col / sm:flex-row レイアウトに切り替え、
-                  モバイルではボタン群を下段にスタックさせる。
-                  ハッシュ表示は狭い領域でも読めるよう、monospace + break-all + min-w-0
-                  の組み合わせで 1 行 1 要素とし、ボタンとの庅を取り合いさせない。 */}
               {filteredBackups.map((backup) => (
                 <div
                   key={backup.path}
@@ -261,14 +305,19 @@ export default function BackupPage() {
                 >
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-black text-gray-700 dark:text-white">{backup.name}</p>
-                    {/* 修正: 全体設定の TZ を反映 */}
-                    <p className="truncate text-xs text-gray-400">{backup.profile_name || t('backup.no_profile')} · {formatDateTZ(backup.created_at)} · {formatBytes(backup.size_bytes)}</p>
+                    <p className="truncate text-xs text-gray-400">
+                      {backup.profile_name || t('backup.no_profile')}
+                      {' · '}
+                      {/* 修正 (不具合 ③): 全体設定の TZ を反映した日時を表示。 */}
+                      {formatDateTZ(backup.created_at)}
+                      {' · '}
+                      {formatBytes(backup.size_bytes)}
+                      {/* 修正 (不具合 ⑤): バックアップ status (cancelled/failed) のバッジ */}
+                      {backup.status && backup.status !== 'done' && (
+                        <>{' · '}<span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-black text-amber-700 dark:bg-amber-500/20 dark:text-amber-200">{t(`backup.status.${backup.status}`) || backup.status}</span></>
+                      )}
+                    </p>
                     <div className="mt-2 space-y-1 text-[11px] text-gray-400">
-                      {/* 修正 (⑥): 狭い画面でもハッシュが 1 文字ずつ折り返さないように、
-                          親を min-w-0 で狭わし、子要素を monospace + break-all で表示し、
-                          不足分は改行させる (文字間にスペースもそうだが、ハッシュには
-                          スペースがないため break-all を使う)。
-                          ボタン群は下段に退避させたため、この領域は画面幅より狭くならない。 */}
                       <p className="flex flex-col sm:flex-row sm:items-baseline sm:gap-2">
                         <span className="font-black shrink-0">{t('backup.checksum_md5')}:</span>
                         <span className="font-mono break-all">{backup.checksum_md5 || '-'}</span>
@@ -279,9 +328,6 @@ export default function BackupPage() {
                       </p>
                     </div>
                   </div>
-                  {/* 修正 (⑥): モバイルではボタン群が下段、デスクトップでは右側。
-                       さらにタップしやすさのため、モバイルではボタンを grid-cols-3 で主要アクションを横並びにし、
-                       デスクトップでは flex 並びとして表示させる。 */}
                   <div className="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-2">
                     <button
                       onClick={() => downloadBackup(backup)}

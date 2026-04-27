@@ -1,22 +1,42 @@
 'use client'
-import { useState, useEffect, useCallback } from 'react'
+/**
+ * 通知センター。
+ *
+ * 修正 (今回):
+ *   - 不具合 ⑨ : `i18n:<key>?param=value&...` 形式で来た message を
+ *       多言語化する。 `t(key, params)` で実際の表示文字列に変換。
+ *       バックエンドは状態値・コードのみを送り、翻訳はフロントが担当する。
+ *   - 不具合 ⑧ : 実行中バックアップ通知に `キャンセル` ボタンを表示。
+ *       押下で `backupApi.cancelJob()` を呼び、status を即時 `cancelling` に更新。
+ *       cancelling / cancelled もバッジ・進捗色で表現する。
+ */
+import { useEffect, useState, useCallback, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Bell, X, CheckCircle2, Loader2, AlertCircle, ChevronDown, ChevronUp, ExternalLink, Download, Play, Archive, Server, Calendar } from 'lucide-react'
+import {
+  Bell, X, CheckCircle2, Loader2, AlertCircle, Ban, ChevronDown, ChevronUp,
+  ExternalLink, Download, Play, Archive, Server, Calendar,
+} from 'lucide-react'
 import Link from 'next/link'
+import toast from 'react-hot-toast'
 
-import { notificationApi } from '@/lib/api'
+import { backupApi, notificationApi } from '@/lib/api'
 import { useI18n } from '@/contexts/I18nContext'
 
 export interface NotificationItem {
   id: string
   type: string
-  status: 'running' | 'success' | 'failed'
+  /**
+   * 修正 (不具合 ⑧): キャンセル状態を反映するため `cancelling` / `cancelled` を追加。
+   *   旧型は { 'running' | 'success' | 'failed' } のみ。
+   */
+  status: 'running' | 'success' | 'failed' | 'cancelling' | 'cancelled'
   title: string
   message: string
   detail: string
   group_id: string
   progress: number
   created_at: string
+  server_id?: string | null
 }
 
 export function useNotificationPoller() {
@@ -25,7 +45,29 @@ export function useNotificationPoller() {
   const poll = useCallback(async () => {
     try {
       const res = await notificationApi.list({ limit: 50 })
-      setNotifications(res.data)
+      // 修正 (不具合 ④): 通知が completed → backup-completed イベントを dispatch し、
+      //   バックアップ管理画面の履歴一覧をリアルタイムで更新するトリガにする。
+      setNotifications((prev) => {
+        const next = res.data as NotificationItem[]
+        try {
+          if (typeof window !== 'undefined') {
+            const wasRunning = new Set(
+              prev.filter((n) => n.status === 'running' || n.status === 'cancelling').map((n) => n.id),
+            )
+            const justCompleted = next.filter(
+              (n) => wasRunning.has(n.id) && (
+                n.status === 'success' || n.status === 'failed' || n.status === 'cancelled'
+              ),
+            )
+            if (justCompleted.length > 0) {
+              window.dispatchEvent(new CustomEvent('task-completed', { detail: { items: justCompleted } }))
+            }
+          }
+        } catch {
+          /* noop */
+        }
+        return next
+      })
     } catch {}
   }, [])
 
@@ -35,13 +77,18 @@ export function useNotificationPoller() {
     return () => clearInterval(timer)
   }, [poll])
 
-  return { notifications, runningCount: notifications.filter((n) => n.status === 'running').length }
+  return {
+    notifications,
+    runningCount: notifications.filter((n) => n.status === 'running' || n.status === 'cancelling').length,
+  }
 }
 
 function ProgressBar({ progress, status }: { progress: number; status: string }) {
   const color =
     status === 'success' ? 'from-green-300 to-green-400' :
     status === 'failed' ? 'from-red-300 to-red-400' :
+    status === 'cancelled' ? 'from-gray-300 to-gray-400' :
+    status === 'cancelling' ? 'from-amber-300 to-amber-400' :
     'from-pastel-blue to-pastel-pink'
 
   return (
@@ -67,8 +114,13 @@ export function NotificationCenter({ open, onClose, notifications }: Props) {
   const [collapsed, setCollapsed] = useState(false)
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set())
   const [expandedDetails, setExpandedDetails] = useState<Set<string>>(new Set())
+  /** 修正 (不具合 ⑧): キャンセル要求送信中の二重押下防止 */
+  const [cancellingIds, setCancellingIds] = useState<Set<string>>(new Set())
 
-  const running = notifications.filter((n) => n.status === 'running').length
+  const running = useMemo(
+    () => notifications.filter((n) => n.status === 'running' || n.status === 'cancelling').length,
+    [notifications],
+  )
 
   const grouped = notifications.reduce((acc, notif) => {
     const key = notif.group_id || notif.id
@@ -102,6 +154,78 @@ export function NotificationCenter({ open, onClose, notifications }: Props) {
       case 'schedule': return <Calendar size={14} className="text-yellow-500" />
       case 'server': return <Server size={14} className="text-green-500" />
       default: return <Bell size={14} className="text-gray-500" />
+    }
+  }
+
+  /**
+   * 修正 (不具合 ⑨): `i18n:<key>?<encoded params>` 形式の文字列を翻訳する。
+   *   それ以外の文字列はそのまま返す (後方互換)。
+   */
+  const translateNotifText = useCallback(
+    (raw: string): string => {
+      if (!raw) return ''
+      if (!raw.startsWith('i18n:')) return raw
+      const body = raw.slice('i18n:'.length)
+      const qIndex = body.indexOf('?')
+      const key = qIndex >= 0 ? body.slice(0, qIndex) : body
+      const params: Record<string, string | number> = {}
+      if (qIndex >= 0) {
+        const qs = body.slice(qIndex + 1)
+        try {
+          const sp = new URLSearchParams(qs)
+          sp.forEach((value, name) => {
+            params[name] = value
+          })
+        } catch {
+          /* noop */
+        }
+      }
+      const translated = t(key, params)
+      // t() がキーをそのまま返した場合 (未定義) は、英語 fallback として key 自体を出す。
+      return translated || key
+    },
+    [t],
+  )
+
+  /**
+   * 修正 (不具合 ⑧): 実行中ジョブをキャンセルする。
+   *   notif.server_id と notif.id が必要。バックアップ系のみ対象。
+   */
+  const handleCancel = async (notif: NotificationItem) => {
+    if (notif.type !== 'backup' && notif.type !== 'restore') return
+    if (!notif.server_id) {
+      toast.error(t('notifications.cancel_failed_no_server'))
+      return
+    }
+    if (cancellingIds.has(notif.id)) return
+    setCancellingIds((prev) => {
+      const n = new Set(prev)
+      n.add(notif.id)
+      return n
+    })
+    try {
+      await backupApi.cancelJob(notif.server_id, notif.id)
+      toast.success(t('notifications.cancel_requested'))
+    } catch (exc: any) {
+      toast.error(exc?.response?.data?.detail || exc?.message || t('notifications.cancel_failed'))
+    } finally {
+      setCancellingIds((prev) => {
+        const n = new Set(prev)
+        n.delete(notif.id)
+        return n
+      })
+    }
+  }
+
+  /** 修正 (不具合 ⑨): ステータスバッジテキストも翻訳する。 */
+  const statusBadgeLabel = (status: string): string => {
+    switch (status) {
+      case 'running': return t('notifications.status_running')
+      case 'success': return t('notifications.status_success')
+      case 'failed': return t('notifications.status_failed')
+      case 'cancelling': return t('notifications.status_cancelling')
+      case 'cancelled': return t('notifications.status_cancelled')
+      default: return status
     }
   }
 
@@ -156,12 +280,16 @@ export function NotificationCenter({ open, onClose, notifications }: Props) {
                         <div key={groupId} className="space-y-2">
                           {isGroup && (
                             <div className="flex cursor-pointer items-center justify-between rounded-lg px-2 py-1 hover:bg-gray-50 dark:hover:bg-dream-bg" onClick={() => toggleGroup(groupId)}>
-                              <span className="text-xs font-bold text-gray-500">{items[0].title} ({items.length})</span>
+                              <span className="text-xs font-bold text-gray-500">{translateNotifText(items[0].title)} ({items.length})</span>
                               {isExpanded ? <ChevronUp size={14} className="text-gray-400" /> : <ChevronDown size={14} className="text-gray-400" />}
                             </div>
                           )}
                           {displayItems.map((notif) => {
                             const detailExpanded = expandedDetails.has(notif.id)
+                            const isCancellable =
+                              (notif.status === 'running')
+                              && (notif.type === 'backup' || notif.type === 'restore')
+                              && !!notif.server_id
                             return (
                               <motion.div
                                 key={notif.id}
@@ -171,6 +299,8 @@ export function NotificationCenter({ open, onClose, notifications }: Props) {
                                 className={`space-y-2 rounded-2xl border p-3 ${
                                   notif.status === 'failed' ? 'border-red-200 bg-red-50 dark:border-red-900/30 dark:bg-red-900/10' :
                                   notif.status === 'success' ? 'border-green-200 bg-green-50 dark:border-green-900/30 dark:bg-green-900/10' :
+                                  notif.status === 'cancelled' ? 'border-gray-200 bg-gray-50 dark:border-gray-700/30 dark:bg-gray-700/20' :
+                                  notif.status === 'cancelling' ? 'border-amber-200 bg-amber-50 dark:border-amber-900/30 dark:bg-amber-900/10' :
                                   'border-pastel-blue/20 bg-pastel-blue/10 dark:border-dream-border dark:bg-dream-bg'
                                 }`}
                               >
@@ -178,20 +308,45 @@ export function NotificationCenter({ open, onClose, notifications }: Props) {
                                   <div className="flex min-w-0 items-center gap-2">
                                     {getIcon(notif.type)}
                                     {notif.status === 'running' && <Loader2 size={13} className="shrink-0 animate-spin text-blue-400" />}
+                                    {notif.status === 'cancelling' && <Loader2 size={13} className="shrink-0 animate-spin text-amber-500" />}
                                     {notif.status === 'success' && <CheckCircle2 size={13} className="shrink-0 text-green-500" />}
                                     {notif.status === 'failed' && <AlertCircle size={13} className="shrink-0 text-red-500" />}
-                                    <span className="truncate text-sm font-bold text-gray-700 dark:text-white">{notif.title}</span>
+                                    {notif.status === 'cancelled' && <Ban size={13} className="shrink-0 text-gray-400" />}
+                                    <span className="truncate text-sm font-bold text-gray-700 dark:text-white">{translateNotifText(notif.title)}</span>
                                   </div>
-                                  <span className="shrink-0 text-xs font-black text-gray-500">{notif.progress}%</span>
+                                  <div className="shrink-0 flex items-center gap-2">
+                                    <span className="rounded-full bg-white/70 px-2 py-0.5 text-[10px] font-black uppercase text-gray-500 dark:bg-dream-surface dark:text-gray-300">
+                                      {statusBadgeLabel(notif.status)}
+                                    </span>
+                                    <span className="text-xs font-black text-gray-500">{notif.progress}%</span>
+                                  </div>
                                 </div>
 
                                 <ProgressBar progress={notif.progress} status={notif.status} />
 
-                                {notif.message && <p className="break-all text-xs text-gray-500 dark:text-gray-400">{notif.message}</p>}
+                                {notif.message && (
+                                  <p className="break-all text-xs text-gray-500 dark:text-gray-400">
+                                    {translateNotifText(notif.message)}
+                                  </p>
+                                )}
 
                                 {detailExpanded && notif.detail && notif.detail !== '{}' && (
                                   <div className="mt-2 rounded-xl bg-white/50 p-2 text-xs font-mono text-gray-600 break-all whitespace-pre-wrap dark:bg-black/20 dark:text-gray-300">
                                     {notif.detail}
+                                  </div>
+                                )}
+
+                                {/* 修正 (不具合 ⑧): キャンセルボタン */}
+                                {isCancellable && (
+                                  <div className="flex gap-2 pt-1">
+                                    <button
+                                      type="button"
+                                      onClick={(ev) => { ev.stopPropagation(); handleCancel(notif) }}
+                                      disabled={cancellingIds.has(notif.id)}
+                                      className="flex items-center gap-1 rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-amber-600 shadow-sm hover:bg-amber-50 disabled:opacity-40 dark:bg-gray-800 dark:text-amber-300"
+                                    >
+                                      <Ban size={12} /> {t('notifications.cancel')}
+                                    </button>
                                   </div>
                                 )}
 

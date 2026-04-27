@@ -1,35 +1,15 @@
 """
 バックアップ API ルーター。
 
-保存先 (destination) 関連で追加したエンドポイント:
-
-- GET   /api/backup/destinations/types             : 対応する保存先種別一覧
-- POST  /api/backup/destinations/test-connection   : 任意設定で接続確認 (保存不要)
-- POST  /api/backup/destinations/browse            : 任意設定でディレクトリ一覧取得
-- POST  /api/backup/destinations/oauth/start       : OAuth 認可 URL 生成
-- POST  /api/backup/destinations/oauth/callback    : 認可コード → トークン交換
-- POST  /api/backup/destinations/oauth/refresh     : リフレッシュトークンで再発行
-- POST  /api/backup/{sid}/profiles/{pid}/destinations/{tid}/test-connection
-- POST  /api/backup/{sid}/profiles/{pid}/destinations/{tid}/browse
-- POST  /api/backup/{sid}/profiles/{pid}/destinations/{tid}/select-root
-- POST  /api/backup/{sid}/profiles/{pid}/destinations/{tid}/upload
-- POST  /api/backup/{sid}/profiles/{pid}/destinations/reorder
-
-修正:
-  - ad-hoc browse 時のエラーハンドリングで、
-    ValueError のメッセージは Python 組み込みの `'access_token'` のような
-    `KeyError` 由来の表現になっていた。サービス層で ValueError に揃えたので、
-    ここでもそのまま 400 Bad Request にして詳細を UI に伝える。
-    加えて、フロントが auth_state を再計算できるよう、
-    エラー時のレスポンスに `auth_state` / `storage_type` を追加するユーティリティを用意。
-
-  - 追加修正 (今回):
-    プロファイルを一覧/取得する API で、`storage_targets` を
-    **復号 + シークレットマスク** した JSON で返すように変更。
-    これにより、UI は Client ID / Access Token 等の「非シークレット値」を
-    入力欄に事前表示でき、シークレットは `••••••••` のマスクで
-    「登録済み・未変更」であることを示せる。
-    プロファイル更新時はマスク値を受け取ったら元値を保持 (merge) する。
+修正 (今回):
+  - 不具合 ⑤ : 「ローカルから追加」アップロードを `Backup` 履歴に必ず登録する。
+                 既存命名規則に合わない / プロファイル不明なファイルは
+                 自動生成される `その他` プロファイルに紐付ける。
+                 `その他` プロファイルは重複生成しない。
+  - 不具合 ⑧ : ジョブキャンセル API を追加。`POST /backup/{server_id}/jobs/{notif_id}/cancel`
+                 通知センターから実行中バックアップを安全に中断できる。
+  - 不具合 ⑥ : `run_profile_backup` の通知メッセージを i18n キー化 (フロント翻訳)。
+  - 不具合: `FileResponse` 未 import を修正 (`download_backup` が以前から壊れていた)。
 """
 from __future__ import annotations
 
@@ -42,14 +22,15 @@ from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import APIRouter, BackgroundTasks, Body, Depends, File, HTTPException, Query, UploadFile
+from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.config import settings
 from core.security import get_current_user
 from database import get_db
-from models import BackupProfile, MinecraftServer
-from schemas import BackupProfileCreate, BackupProfileOut
+from models import Backup, BackupProfile, MinecraftServer
+from schemas import BackupProfileCreate
 from services import backup_service
 from services.backup_archiver import calculate_hashes
 from services.backup_destinations import (
@@ -62,6 +43,7 @@ from services.backup_destinations import (
     refresh_oauth,
     reorder_targets,
 )
+from services.backup_state import request_cancel
 from services.notification_service import NotificationService
 from services.storage_service import StorageService
 
@@ -69,12 +51,8 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
-# 修正: UI で「登録済み・未変更」を示すために返すマスク文字列。
-#       保存要求でこれと同じ値が届いた場合は、DB 上の元値を維持する。
 _MASK_PLACEHOLDER = "••••••••"
 
-# 修正: マスク対象のシークレットキー。
-#       storage_service._redact_credentials の secret_keys と同じもの。
 _SECRET_KEYS = {
     "password",
     "passphrase",
@@ -87,17 +65,14 @@ _SECRET_KEYS = {
     "app_secret",
 }
 
+# 修正 (不具合 ⑤): 手動アップロードファイルを紐付ける既定プロファイル名。
+#   このプロファイルは「履歴を持つだけ」のシンク役で、命名規則に合わないファイルや
+#   どのプロファイルにも該当しないファイルがここに集約される。
+OTHER_PROFILE_NAME = "その他"
+
 
 def _build_ui_targets_json(storage_targets_raw: str | None) -> str:
-    """
-    修正: DB に暗号化 JSON で格納された storage_targets を復号し、
-          シークレットをマスクした UI 表示用 JSON に整形して返す。
-
-          フロントはこの文字列を `profile.storage_targets` として受け取り、
-          `BackupStorageTarget[]` にパースする。
-          credentials は「非シークレット値はそのまま」「シークレットは `••••••••`」
-          という形になり、UI は Client ID や OAuth 済みフラグを復元できる。
-    """
+    """DB に暗号化 JSON で格納された storage_targets を復号し、UI 用にマスクして整形。"""
     try:
         targets = StorageService.normalize_targets(storage_targets_raw)
     except Exception:  # noqa: BLE001
@@ -112,28 +87,55 @@ def _build_ui_targets_json(storage_targets_raw: str | None) -> str:
                 masked_creds[key] = _MASK_PLACEHOLDER
             else:
                 masked_creds[key] = value
-        # UI 側で「シークレットが登録済みかどうか」を判定できるようにフラグを追加。
-        saved_flags = {key: True for key in _SECRET_KEYS if creds.get(key)}
+        # 修正 (不具合 ①): UI が「保存済み」「認証済み」を判定するための
+        #   metadata。token 平文は返さない。
+        saved_secret_keys = [key for key in _SECRET_KEYS if creds.get(key)]
+        has_client_secret = bool(creds.get("client_secret"))
+        has_access_token = bool(creds.get("access_token"))
+        has_refresh_token = bool(creds.get("refresh_token"))
+        # auth_state の再判定: refresh_token が保存済みなら、access_token の
+        # expires_at が過ぎていてもサーバー側で再取得できるため `authenticated` 相当。
+        ui_auth_state = t.get("auth_state") or "not_configured"
+        if t.get("storage_type") in {"google_drive", "onedrive", "dropbox"}:
+            if has_refresh_token and has_access_token:
+                # 期限切れでも refresh_token があれば実行系で復元可能なので authenticated。
+                ui_auth_state = "authenticated"
+            elif has_access_token and not has_refresh_token:
+                # access_token のみで refresh が無いケース。expires_at で判定。
+                exp = int(creds.get("expires_at") or 0)
+                if exp and exp > 0:
+                    import time as _t
+                    if exp < int(_t.time()) - 5:
+                        ui_auth_state = "expired"
+                    else:
+                        ui_auth_state = "authenticated"
+                else:
+                    ui_auth_state = "authenticated"
+            elif has_client_secret:
+                ui_auth_state = "configured"
+            else:
+                ui_auth_state = "not_configured"
         ui_view.append({
             "id": t.get("id"),
             "name": t.get("name"),
             "storage_type": t.get("storage_type"),
             "remote_path": t.get("remote_path", ""),
             "root_path_or_id": t.get("root_path_or_id") or t.get("remote_path", ""),
-            # 修正: Google Drive など ID ベース保存先の「人間が読めるパス」を
-            #       クライアントへ round-trip させる。
             "root_display_path": t.get("root_display_path", "") or "",
             "priority": int(t.get("priority", 1)),
             "is_enabled": bool(t.get("is_enabled", True)),
-            "auth_state": t.get("auth_state", "not_configured"),
+            "auth_state": ui_auth_state,
             "last_test_at": t.get("last_test_at"),
             "last_test_status": t.get("last_test_status", "unknown"),
             "last_test_message": t.get("last_test_message", ""),
             "credentials": masked_creds,
-            # 旧クライアント互換のためマスク済み JSON 文字列も同梱。
             "credentials_json": json.dumps(masked_creds, ensure_ascii=False),
-            # UI が「(登録済み)」プレースホルダを出すためのフラグ一覧。
-            "_saved_secret_keys": list(saved_flags.keys()),
+            # 修正 (不具合 ①): UI が「保存済み・認証済み・期限切れ」を判定するための metadata。
+            "_saved_secret_keys": saved_secret_keys,
+            "has_client_secret": has_client_secret,
+            "has_access_token": has_access_token,
+            "has_refresh_token": has_refresh_token,
+            "expires_at": creds.get("expires_at") or None,
         })
     return json.dumps(ui_view, ensure_ascii=False)
 
@@ -142,17 +144,7 @@ def _restore_masked_secrets(
     incoming_targets_raw: str | None,
     existing_targets_raw: str | None,
 ) -> list[dict[str, Any]]:
-    """
-    修正: 保存要求で credentials の一部が `••••••••` (マスク) のまま届いたら、
-          それは「ユーザーは値を変更しておらず、DB 側の元値を維持してほしい」
-          という意図だと解釈して復元する。
-
-          - incoming: クライアント送信値 (マスク混在)
-          - existing: DB に保存されている現在値 (暗号化された保存先リスト)
-
-          返り値は **dict のリスト** (credentials は復号済み平文)。
-          呼び出し側で StorageService.to_storage_json() に渡して再暗号化する。
-    """
+    """マスク値で送られてきた credentials を DB の元値で復元する。"""
     incoming_items = parse_targets_raw(incoming_targets_raw) if incoming_targets_raw else []
     existing_items = StorageService.normalize_targets(existing_targets_raw)
     existing_by_id: dict[str, dict[str, Any]] = {
@@ -164,7 +156,6 @@ def _restore_masked_secrets(
         if not isinstance(inc, dict):
             continue
         tid = str(inc.get("id") or "")
-        # incoming credentials は { key: value } の dict か、文字列 JSON のどちらか。
         inc_creds_raw = inc.get("credentials") or inc.get("credentials_json") or {}
         if isinstance(inc_creds_raw, str):
             try:
@@ -179,11 +170,6 @@ def _restore_masked_secrets(
         prev = existing_by_id.get(tid) or {}
         prev_creds = dict(prev.get("credentials") or {})
 
-        # マスク値は元値へ差し戻す。それ以外はクライアント値を優先。
-        # 修正 (今回):
-        #   　シークレットキーに対して None / 空文字 / MASK を送られた場合は
-        #   　これを「ユーザーは値を変更していない」と見なし、既存値で上書きされないようにする。
-        #   　これにより「保存したら token が消える」類のバグ (bug ①) を防ぐ。
         def _is_blanklike(value: Any) -> bool:
             return value is None or value == "" or value == _MASK_PLACEHOLDER
 
@@ -192,26 +178,23 @@ def _restore_masked_secrets(
             if k in _SECRET_KEYS and _is_blanklike(v):
                 if k in prev_creds and prev_creds[k]:
                     final_creds[k] = prev_creds[k]
-                # 値がなければ入れない
             else:
                 final_creds[k] = v
-        # クライアントが送っていない既存のシークレットも保持する
         for k, v in prev_creds.items():
             if k not in final_creds and k in _SECRET_KEYS and v:
                 final_creds[k] = v
-        # 「_saved_secret_keys」など UI 専用フィールドは持ち越さない
-        clean_inc = {k: v for k, v in inc.items() if not k.startswith("_") and k != "credentials_json"}
+        # UI 専用フィールドは持ち越さない (prefix `_` は internal、また保存形に不要なフラグ)
+        clean_inc = {
+            k: v for k, v in inc.items()
+            if not k.startswith("_")
+            and k not in {"credentials_json", "has_client_secret", "has_access_token", "has_refresh_token"}
+        }
         clean_inc["credentials"] = final_creds
         merged.append(clean_inc)
     return merged
 
 
 def _rewrite_targets_for_save(incoming_raw: Any, existing_raw: str | None) -> str:
-    """
-    修正: プロファイル作成/更新の共通正規化。
-      - マスク値は既存値で復元
-      - 暗号化してから DB に保存
-    """
     if incoming_raw is None:
         return "[]"
     if isinstance(incoming_raw, str):
@@ -219,7 +202,6 @@ def _rewrite_targets_for_save(incoming_raw: Any, existing_raw: str | None) -> st
         if not incoming_str:
             return "[]"
     else:
-        # list/dict の場合は JSON 化してから統一処理
         try:
             incoming_str = json.dumps(incoming_raw, ensure_ascii=False)
         except (TypeError, ValueError):
@@ -227,17 +209,11 @@ def _rewrite_targets_for_save(incoming_raw: Any, existing_raw: str | None) -> st
     merged = _restore_masked_secrets(incoming_str, existing_raw)
     if not merged:
         return "[]"
-    # StorageService.to_storage_json が credentials を暗号化して保存形式に整える。
     normalized = StorageService.normalize_targets(merged)
     return StorageService.to_storage_json(normalized)
 
 
 def _profile_to_ui_dict(profile: BackupProfile) -> dict[str, Any]:
-    """
-    修正: BackupProfile モデルを、UI 表示用 dict (storage_targets を復号+マスク済みで) に整形。
-          BackupProfileOut の `from_attributes=True` では attr をそのまま渡してしまうため、
-          本ヘルパーで手動に dict 化する。
-    """
     data: dict[str, Any] = {
         "id": profile.id,
         "server_id": profile.server_id,
@@ -276,7 +252,6 @@ def _iso(value: datetime | None) -> str | None:
 # ---------------------------------------------------------------------------
 @router.get("/{server_id}/profiles")
 async def list_profiles(server_id: str, db: AsyncSession = Depends(get_db), current_user=Depends(get_current_user)):
-    # 修正: response_model を外し、storage_targets を復号+マスクした dict を返す。
     result = await db.execute(
         select(BackupProfile).where(BackupProfile.server_id == server_id).order_by(BackupProfile.created_at.desc())
     )
@@ -292,7 +267,6 @@ async def create_profile(
     current_user=Depends(get_current_user),
 ):
     data = payload.model_dump()
-    # 修正: 新規作成時は既存値 None の merge で始まる。
     data["storage_targets"] = _rewrite_targets_for_save(data.get("storage_targets"), None)
     profile = BackupProfile(server_id=server_id, **data)
     db.add(profile)
@@ -311,7 +285,6 @@ async def update_profile(
 ):
     profile = await _get_profile(db, server_id, profile_id)
     data = payload.model_dump()
-    # 修正: 送信されたマスク値は DB の元値で復元してから保存する。
     data["storage_targets"] = _rewrite_targets_for_save(
         data.get("storage_targets"),
         profile.storage_targets,
@@ -337,7 +310,7 @@ async def delete_profile(
 
 
 # ---------------------------------------------------------------------------
-# Backup listing, restore, upload (existing)
+# Backup listing, restore, upload
 # ---------------------------------------------------------------------------
 @router.get("/{server_id}/list")
 async def list_backups(server_id: str, db: AsyncSession = Depends(get_db), current_user=Depends(get_current_user)):
@@ -361,7 +334,8 @@ async def run_profile_backup(
         db,
         type="backup",
         title=f"Backup: {profile.name}",
-        message="Starting backup...",
+        # 修正 (不具合 ⑨): 開始メッセージは i18n キーで返す。
+        message="i18n:backup.notif.starting",
         server_id=server_id,
         user_id=current_user.id,
     )
@@ -382,6 +356,33 @@ async def run_profile_backup(
 
     background_tasks.add_task(_run)
     return {"message": "Backup started", "notification_id": notif.id}
+
+
+# ---------------------------------------------------------------------------
+# 修正 (不具合 ⑧): 実行中バックアップのキャンセル API
+# ---------------------------------------------------------------------------
+@router.post("/{server_id}/jobs/{notif_id}/cancel")
+async def cancel_backup_job(
+    server_id: str,
+    notif_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(get_current_user),
+):
+    """
+    実行中のバックアップ (notif_id 単位) にキャンセル要求を送る。
+    協調的キャンセルのため即時停止しないが、次のステップ境界で安全に中断される。
+    UI には `status="cancelling"` を即時反映する。
+    """
+    accepted = request_cancel(notif_id)
+    if not accepted:
+        # ジョブが見つからない (既に完了 or 別プロセス) 場合は 404 ではなく 409 で
+        # 「キャンセル不可」を伝える。これにより UI は再描画して停止できる。
+        raise HTTPException(status_code=409, detail="job is not running or cannot be cancelled")
+    await NotificationService.update(
+        db, notif_id, status="cancelling",
+        message="i18n:backup.notif.cancelling",
+    )
+    return {"message": "cancellation requested", "notification_id": notif_id}
 
 
 @router.post("/{server_id}/preview")
@@ -433,6 +434,88 @@ async def delete_backup_endpoint(
     return {"success": await backup_service.delete_backup(db, body.get("path", ""))}
 
 
+# ---------------------------------------------------------------------------
+# 修正 (不具合 ⑤): 「ローカルから追加」アップロードを履歴に登録する。
+#   命名規則に一致するプロファイルがあればそれに紐付け、無ければ
+#   「その他」プロファイルを find-or-create して紐付ける。
+# ---------------------------------------------------------------------------
+async def _ensure_other_profile(db: AsyncSession, server_id: str) -> BackupProfile:
+    """`その他` プロファイルを find-or-create する。重複作成しないよう name で検索。"""
+    result = await db.execute(
+        select(BackupProfile).where(
+            BackupProfile.server_id == server_id,
+            BackupProfile.name == OTHER_PROFILE_NAME,
+        )
+    )
+    profile = result.scalar_one_or_none()
+    if profile:
+        return profile
+    profile = BackupProfile(
+        server_id=server_id,
+        name=OTHER_PROFILE_NAME,
+        target_include="[]",
+        target_exclude="[]",
+        max_keep_count=0,
+        max_keep_bytes=0,
+        max_keep_days=0,
+        format="zip",
+        compression_mode="preset",
+        compression_preset="medium",
+        compression_level=6,
+        pre_tasks="[]",
+        post_tasks="[]",
+        storage_path="",
+        storage_targets="[]",
+        retry_limit=0,
+        encryption_password="",
+    )
+    db.add(profile)
+    await db.commit()
+    await db.refresh(profile)
+    return profile
+
+
+def _detect_format_from_filename(filename: str) -> str:
+    name = filename.lower()
+    if name.endswith(".tar.gz") or name.endswith(".tgz"):
+        return "tar.gz"
+    if name.endswith(".7z"):
+        return "7z"
+    return "zip"
+
+
+def _strip_archive_ext(filename: str) -> str:
+    name = filename
+    for ext in (".tar.gz", ".tgz", ".7z", ".zip"):
+        if name.lower().endswith(ext):
+            return name[: -len(ext)]
+    return name
+
+
+async def _match_profile_for_filename(db: AsyncSession, server_id: str, filename: str) -> BackupProfile | None:
+    """
+    手動アップロードファイル名に「<profile_name>_YYYYMMDD_HHMMSS.<ext>」のような
+    自動命名規則に一致するプロファイルがあれば返す。なければ None。
+    """
+    base = _strip_archive_ext(filename)
+    result = await db.execute(
+        select(BackupProfile).where(BackupProfile.server_id == server_id)
+    )
+    profiles = result.scalars().all()
+    # プロファイル名長でソート (長いものから優先) し、prefix 一致を見る。
+    profiles.sort(key=lambda p: len(p.name or ""), reverse=True)
+    import re
+    for p in profiles:
+        if not p.name:
+            continue
+        if base.startswith(p.name + "_"):
+            tail = base[len(p.name) + 1 :]
+            # YYYYMMDD_HHMMSS のフォーマットに合致するか一応チェック (緩い)
+            if re.match(r"^\d{8}_\d{6}$", tail):
+                return p
+    return None
+
+
 @router.post("/{server_id}/upload")
 async def upload_backup(
     server_id: str,
@@ -444,15 +527,11 @@ async def upload_backup(
     """
     「ローカルから追加」アップロード。
 
-    修正: 以前は受け付けたファイルをそのまま保存し "成功" と返していたが、
-          通知センターに進捗や結果が追加されず、実際の処理状態と UI のポップアップが
-          一致しない不具合を起こしていた。
-    今回:
-      - アップロードを "backup" タイプの通知として記録。
-      - ストリームコピー中は progress を進め、完了時に status="success"
-        をセット。失敗したら status="failed" をセット。
-      - 受け付けレスポンスでは notification_id を返し、UI で進捗をポーリングさせる。
-      - シークレット・認証トークン等はログに平文で出さない。
+    修正 (不具合 ⑤):
+      - 受け入れたファイルを `Backup` テーブルへ追加する。
+      - ファイル名がプロファイルの自動命名規則に一致すればそのプロファイルに紐付ける。
+      - 一致しない場合は `その他` プロファイル (find-or-create) に紐付ける。
+      - 通知センターに進捗・結果を反映する。
     """
     backup_dir = os.path.join(settings.BACKUP_DIR, server_id)
     os.makedirs(backup_dir, exist_ok=True)
@@ -461,24 +540,60 @@ async def upload_backup(
         db,
         type="backup",
         title=f"Upload: {file.filename}",
-        message="Receiving file...",
+        message="i18n:backup.notif.upload_start",
         server_id=server_id,
         user_id=current_user.id,
     )
     try:
-        await NotificationService.update(db, notif.id, progress=10, message="Writing to disk...")
+        await NotificationService.update(
+            db, notif.id, progress=10,
+            message="i18n:backup.notif.upload_writing",
+        )
         with open(file_path, "wb") as buffer:
             shutil.copyfileobj(file.file, buffer)
         size = os.path.getsize(file_path)
+
+        # プロファイル決定: 命名規則一致 -> 該当プロファイル、無ければ "その他"。
+        matched = await _match_profile_for_filename(db, server_id, file.filename)
+        if matched is None:
+            matched = await _ensure_other_profile(db, server_id)
+
+        # チェックサム計算 (失敗してもアップロード成功扱いを優先)
+        try:
+            checksums = calculate_hashes(file_path)
+        except Exception:  # noqa: BLE001
+            checksums = {"md5": "", "sha256": ""}
+
+        fmt = _detect_format_from_filename(file.filename)
+        record = Backup(
+            server_id=server_id,
+            profile_id=matched.id,
+            profile_name=matched.name,
+            name=_strip_archive_ext(file.filename),
+            path=file_path,
+            format=fmt,
+            size_bytes=size,
+            status="done",
+            checksum_md5=checksums.get("md5", ""),
+            checksum_sha256=checksums.get("sha256", ""),
+            checksum_verified=bool(checksums.get("md5") and checksums.get("sha256")),
+            verification_log=json.dumps({"manual_upload": True}),
+        )
+        db.add(record)
+        await db.commit()
+
         await NotificationService.update(
             db, notif.id, progress=100, status="success",
-            message=f"Uploaded {file.filename} ({size} bytes)",
+            message=(
+                "i18n:backup.notif.upload_done?"
+                f"name={file.filename}&size={size}&profile={matched.name}"
+            ),
         )
     except Exception as exc:  # noqa: BLE001
         logger.error("Backup upload failed: %s", exc, exc_info=True)
         await NotificationService.update(
             db, notif.id, status="failed",
-            message=str(exc) or "upload failed",
+            message=f"i18n:backup.notif.upload_failed?error={exc}",
         )
         raise HTTPException(500, detail="upload failed") from exc
     return {
@@ -490,7 +605,6 @@ async def upload_backup(
 
 # ---------------------------------------------------------------------------
 # Download a backup file (ローカル保存済み)
-# 修正: バックアップ履歴一覧からダウンロードできるように追加。
 # ---------------------------------------------------------------------------
 @router.get("/{server_id}/download")
 async def download_backup(
@@ -499,16 +613,11 @@ async def download_backup(
     db: AsyncSession = Depends(get_db),
     current_user=Depends(get_current_user),
 ):
-    # 修正: server_id の配下のファイル、または Backup テーブルに記録されたファイルのみ許可。
-    #       それ以外のパスを与えられた場合は 404。
-    from models import Backup
     res = await db.execute(
         select(Backup).where(Backup.server_id == server_id, Backup.path == path)
     )
     record = res.scalar_one_or_none()
     if record is None:
-        # 以前 Backup テーブルに記録がないケースも考慮し、
-        # backup_dir 以下のファイルと一致するなら許可する。
         backup_root = os.path.realpath(os.path.join(settings.BACKUP_DIR, server_id))
         target_real = os.path.realpath(path)
         if not target_real.startswith(backup_root + os.sep):
@@ -523,13 +632,11 @@ async def download_backup(
 # ---------------------------------------------------------------------------
 @router.get("/destinations/types")
 async def list_destination_types(current_user=Depends(get_current_user)):
-    """UI 用に保存先種別の一覧を返す。"""
     return {"types": DESTINATION_TYPES}
 
 
 @router.post("/destinations/test-connection")
 async def adhoc_test_connection(body: dict = Body(...), current_user=Depends(get_current_user)):
-    """設定保存前の接続確認。body には { type, credentials, remote_path } を入れる。"""
     target = _target_from_body(body)
     result = await StorageService.test_connection(target)
     return result.to_dict()
@@ -537,21 +644,16 @@ async def adhoc_test_connection(body: dict = Body(...), current_user=Depends(get
 
 @router.post("/destinations/browse")
 async def adhoc_browse(body: dict = Body(...), current_user=Depends(get_current_user)):
-    """設定保存前のフォルダ列挙。body には { type, credentials, remote_path, path?, search? }"""
     target = _target_from_body(body)
     path = body.get("path")
     search = body.get("search")
     try:
         return await StorageService.browse(target, path, search)
     except NotImplementedError as exc:
-        # 修正: detail には UI が humanize しやすい形で渡す
         raise HTTPException(400, detail=str(exc)) from exc
     except ValueError as exc:
-        # 修正: access_token 未設定等の事前検証エラー
         raise HTTPException(400, detail=str(exc)) from exc
     except Exception as exc:  # noqa: BLE001
-        # 修正: KeyError('access_token') 等のような message が極端に短い例外は
-        #       もう少し情報をつけてから返す。
         msg = str(exc) or exc.__class__.__name__
         if msg.strip("'\"") == "access_token":
             msg = (
@@ -562,7 +664,7 @@ async def adhoc_browse(body: dict = Body(...), current_user=Depends(get_current_
 
 
 # ---------------------------------------------------------------------------
-# OAuth lifecycle (not bound to a specific destination record)
+# OAuth lifecycle
 # ---------------------------------------------------------------------------
 @router.post("/destinations/oauth/start")
 async def oauth_start(body: dict = Body(...), current_user=Depends(get_current_user)):
@@ -625,7 +727,6 @@ async def test_destination(
     profile = await _get_profile(db, server_id, profile_id)
     target = _resolve_destination(profile, target_id)
     result = await StorageService.test_connection(target)
-    # 結果を保存
     await _persist_test_result(db, profile, target_id, result.to_dict())
     return result.to_dict()
 
@@ -636,6 +737,13 @@ async def browse_destination(
     body: dict = Body(default_factory=dict),
     db: AsyncSession = Depends(get_db), current_user=Depends(get_current_user),
 ):
+    """
+    修正 (不具合 ① / ②): 保存済み destination を「DB 上の真の credentials」で
+    ブラウズする。フロントが masked credentials を送ってきても、それは無視して
+    DB から復号した値を使う。これにより
+      - `Authorization: Bearer ••••••••` で起きる httpx ASCII codec エラーを防ぐ。
+      - access_token の保存有無を UI が正確に判断できる。
+    """
     profile = await _get_profile(db, server_id, profile_id)
     target = _resolve_destination(profile, target_id)
     path = body.get("path")
@@ -664,7 +772,6 @@ async def select_destination_root(
         if isinstance(item, dict) and item.get("id") == target_id:
             item["remote_path"] = str(body.get("remote_path") or body.get("path") or body.get("root") or "")
             item["root_path_or_id"] = item["remote_path"]
-            # 修正: フォルダピッカーから「人間が読めるパス」も受け取る。
             display = body.get("display_path") or body.get("root_display_path")
             if display is not None:
                 item["root_display_path"] = str(display)
@@ -684,7 +791,6 @@ async def upload_to_destination(
 ):
     profile = await _get_profile(db, server_id, profile_id)
     target = _resolve_destination(profile, target_id)
-    # いったんローカルに保存し、チェックサムを計算してからアップロード
     with tempfile.TemporaryDirectory(prefix="sector-tail-dst-") as tmpdir:
         local_path = os.path.join(tmpdir, file.filename)
         with open(local_path, "wb") as dst:
@@ -728,6 +834,15 @@ def _target_from_body(body: dict[str, Any]) -> dict[str, Any]:
             credentials = json.loads(credentials) if credentials else {}
         except json.JSONDecodeError as exc:
             raise HTTPException(400, detail=f"invalid credentials JSON: {exc}") from exc
+    # 修正 (不具合 ①): フロントが UI 表示用マスク (`••••••••`) をそのまま
+    # 送ってきた場合に、httpx が `Authorization: Bearer ••••••••` を
+    # latin-1 エンコードしようとして 'ascii' codec エラーを起こす。
+    # 受け取った段階でマスクを除去 (= 「未指定」扱い) する。
+    if isinstance(credentials, dict):
+        credentials = {
+            k: v for k, v in credentials.items()
+            if not (isinstance(v, str) and v == _MASK_PLACEHOLDER)
+        }
     remote_path = body.get("remote_path") or body.get("root_path_or_id") or ""
     return {
         "storage_type": storage_type,

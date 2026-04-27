@@ -45,7 +45,9 @@
     "unknown": "Unknown",
     "back_to_server": "Back to Server Detail",
     "retry": "Retry",
-    "none": "None"
+    "none": "None",
+    "cancelling": "Cancelling…",
+    "cancelled": "Cancelled"
   },
   "server": {
     "status": {
@@ -330,7 +332,9 @@
       "pending": "Pending",
       "running": "Running",
       "done": "Done",
-      "failed": "Failed"
+      "failed": "Failed",
+      "cancelling": "Cancelling",
+      "cancelled": "Cancelled"
     },
     "management_title": "Backup Management",
     "count": "{count} items",
@@ -418,8 +422,8 @@
       "priorityUpTitle": "Raise priority",
       "priorityDownTitle": "Lower priority",
       "removeTitle": "Delete",
-      "rootLabel": "Destination root (path / folder ID)",
-      "rootHint": "Prefer selecting via folder picker",
+      "rootLabel": "Destination root",
+      "rootHint": "Prefer selecting via the folder picker",
       "rootSelectDisabled": "Not available yet",
       "localPathLabel": "Destination path (absolute)",
       "localPathHint": "e.g. /srv/backups/server1",
@@ -500,7 +504,19 @@
       "credentialsKept": "Existing credentials are preserved",
       "credentialsRestored": "Credentials from the previous save have been loaded",
       "savedTokenHint": "Saved tokens are shown as \"●\"",
-      "gdriveTokenLost": "Google Drive token not found. Please re-login."
+      "gdriveTokenLost": "Google Drive token not found. Please re-login.",
+      "rootHelperGoogleDrive": "Google Drive folder",
+      "rootHelperOneDrive": "OneDrive folder",
+      "rootHelperDropbox": "Dropbox folder",
+      "rootHelperS3": "S3 prefix",
+      "rootHelperFtp": "Remote directory",
+      "rootHelperSmb": "Subfolder under the share",
+      "rootHelperLocal": "Local path",
+      "rootIdBasedPlaceholder": "Click [Select folder] to choose a destination",
+      "savedClientSecret": "Client Secret saved",
+      "savedAccessToken": "Access Token saved",
+      "savedRefreshToken": "Refresh Token saved",
+      "oauthClientSecretReentry": "Cannot start OAuth with the masked client secret. Please re-enter Client Secret first."
     },
     "compression_preset_low": "Low",
     "compression_preset_medium": "Medium",
@@ -525,7 +541,34 @@
     "notif_local_done": "Local backup saved",
     "notif_gdrive_start": "Starting Google Drive upload",
     "notif_gdrive_success": "Google Drive upload completed",
-    "notif_gdrive_failed": "Google Drive upload failed: {message}"
+    "notif_gdrive_failed": "Google Drive upload failed: {message}",
+    "other_profile": "Other",
+    "manual_upload_label": "Manual upload",
+    "notif": {
+      "starting": "Starting backup…",
+      "pre_tasks": "Running pre-tasks…",
+      "collecting": "Collecting target files…",
+      "archiving": "Creating archive… ({index}/{total})",
+      "verifying": "Verifying MD5 / SHA-256…",
+      "encrypting": "Encrypting archive…",
+      "local_saved": "Local backup saved. Starting external storage uploads…",
+      "uploading": "Uploading to {name} ({type})…",
+      "uploading_gdrive": "Uploading to Google Drive… ({name})",
+      "uploaded": "Uploaded to {name} ({type}): {location}",
+      "uploaded_gdrive": "Google Drive upload completed ({name})",
+      "upload_failed": "File upload failed: {error}",
+      "post_tasks": "Running post-tasks…",
+      "cleanup_old": "Cleaning up old backups…",
+      "completed_ok": "Backup completed. MD5={md5} SHA256={sha256}",
+      "completed_external_partial": "Backup completed (some external uploads failed: {detail})",
+      "completed_external_all_failed": "Backup completed locally, but all external storage uploads failed: {detail}",
+      "failed": "Backup failed: {error}",
+      "cancelled": "Backup was cancelled",
+      "cancelling": "Cancelling…",
+      "upload_start": "Receiving uploaded file…",
+      "upload_writing": "Writing to disk…",
+      "upload_done": "Added {name} to profile {profile} ({size} bytes)"
+    }
   },
   "users": {
     "title": "User Management",
@@ -816,7 +859,16 @@
     "upload_started": "Upload started",
     "upload_progress": "Uploading...",
     "upload_success": "Upload completed",
-    "upload_failed": "Upload failed"
+    "upload_failed": "Upload failed",
+    "status_running": "Running",
+    "status_success": "Done",
+    "status_failed": "Failed",
+    "status_cancelling": "Cancelling",
+    "status_cancelled": "Cancelled",
+    "cancel": "Cancel",
+    "cancel_requested": "Cancellation requested",
+    "cancel_failed": "Failed to request cancellation",
+    "cancel_failed_no_server": "Cannot cancel — server context is missing"
   },
   "server_detail": {
     "title": "Server Detail",

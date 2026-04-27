@@ -12,10 +12,6 @@ export interface User {
 export type ServerType = 'vanilla' | 'paper' | 'forge' | 'fabric' | 'bedrock'
 export type ServerStatus = 'running' | 'stopped' | 'starting' | 'stopping' | 'crashed' | 'lost'
 
-/**
- * バックアップ保存先の種別。
- * SMB と CIFS は UI 上は同一カテゴリ (`smb`) として扱う (CIFS は旧称)。
- */
 export type BackupStorageType =
   | 'local'
   | 'google_drive'
@@ -30,7 +26,6 @@ export type BackupStorageType =
 
 export type BackupCompressionPreset = 'none' | 'low' | 'medium' | 'high' | 'max' | 'store'
 
-/** 保存先の認証状態。UI に表示するとともに API ステップも切り替わる。 */
 export type BackupDestinationAuthState =
   | 'not_configured'
   | 'configured'
@@ -70,34 +65,43 @@ export interface BackupTaskItem {
 /**
  * 外部ストレージ保存先 1 件分。
  *
- * フロントでは `credentials` (= 平文 JSON) を編集する。
- * サーバーに送出する際は `credentials_json` としてシリアライズする。
- * サーバーから取得する際、シークレットはマスクされた状態で返ってくる。
+ * 修正 (不具合 ①):
+ *   平文 token を UI に返さない設計のため、保存済み有無を表す
+ *   `has_*` 系フラグ・`expires_at`・`_saved_secret_keys` を追加。
+ *   フロントの `deriveAuthState` はこれらを参照して認証状態を再計算する。
  */
 export interface BackupStorageTarget {
   id: string
   name: string
   storage_type: BackupStorageType
-  /** 互換のために残す。実質は root_path_or_id のエイリアス。 */
   remote_path: string
-  /** 選択された保存先のフォルダパス or アイテム ID。 */
   root_path_or_id?: string
   /**
-   * 修正: Google Drive など ID ベース保存先の「人間が読めるパス」。
-   *       例: "My Drive / backups / server1"。
-   *       内部処理では remote_path (folder ID) を使い、画面表示だけこちらを使う。
+   * 修正 (不具合 ②):
+   *   Google Drive など ID ベース保存先の「人間が読めるパス」。
+   *   例: "My Drive / backups / server1"。UI 表示専用。
    */
   root_display_path?: string
   priority: number
   is_enabled: boolean
-  /** 入力フォームで扱う認証情報 JSON (文字列)。サーバー送信時の互換用。 */
   credentials_json: string
-  /** 編集中に展開した認証情報 (UI 状態)。 */
   credentials?: Record<string, any>
   auth_state?: BackupDestinationAuthState
   last_test_at?: string | null
   last_test_status?: 'unknown' | 'success' | 'failure'
   last_test_message?: string
+
+  // ── 修正 (不具合 ①): 保存済みシークレットの metadata (バックエンドが返す) ──
+  /** 保存済みシークレットキー一覧 (例: ["client_secret","access_token","refresh_token"]) */
+  _saved_secret_keys?: string[]
+  /** Client Secret が保存済みかどうか */
+  has_client_secret?: boolean
+  /** Access Token が保存済みかどうか (実値はマスクで返ってくる) */
+  has_access_token?: boolean
+  /** Refresh Token が保存済みかどうか — true なら期限切れでも自動更新可能 */
+  has_refresh_token?: boolean
+  /** access_token の有効期限 (UNIX 秒) */
+  expires_at?: number | null
 }
 
 export interface BackupProfile {
@@ -191,10 +195,8 @@ export interface TokenResponse {
   token_type: string
 }
 
-/** 保存先のファイルマネージャー風 UI で扱うエントリ。 */
 export interface RemoteEntry {
   name: string
-  /** クラウド系ではアイテム ID、ファイル系ではパス。 */
   path: string
   is_dir: boolean
   size: number
@@ -205,11 +207,6 @@ export interface RemoteEntry {
 export interface BrowseResult {
   current: string
   parent: string | null
-  /**
-   * 修正: 人間が読める現ディレクトリ・親ディレクトリのパス。
-   *       Google Drive など folder ID ベースの保存先に、
-   *       UI の breadcrumb / フッター表示で使う。
-   */
   current_display_path?: string
   parent_display_path?: string
   entries: RemoteEntry[]

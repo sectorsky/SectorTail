@@ -2,60 +2,24 @@
 /**
  * バックアップ保存先 (BackupStorageTarget[]) を編集する UI。
  *
- * 機能:
- *  - 保存先の追加・削除
- *  - 保存先種別 (Local / Google Drive / S3 / OneDrive / Dropbox / FTP / FTPS / SFTP / SMB・CIFS) ごとのフォーム表示
- *  - 有効 / 無効 トグル
- *  - 優先順位の指定 (数値入力 + 上下ボタン)
- *  - ファイルマネージャー風 UI による保存先ディレクトリ選択
- *  - 接続確認 (未保存状態でも動作する)
- *  - OAuth 「再ログイン」「再接続」のハンドリング (クライアント情報はフォームで入力)
- *  - 認証状態バッジ / 接続結果バッジ
- *
- * 優先順位は `priority` 昇順でソートされ、バックアップ実行時にも昇順で **直列** にコピーされる。
- *
- * OAuth フロー:
- *   - `window.open()` で認可ウィンドウを開き、ユーザーが Google / OneDrive / Dropbox で許可する。
- *   - 認可サーバーは `redirect_uri=<origin>/oauth/callback?code=...&state=...` に戻る。
- *   - `/oauth/callback` ページは `window.opener.postMessage(...)` で
- *     親ウィンドウ (この編集 UI) に code と state を通知してくる。
- *   - ここでは `message` を `Promise` で待ち受け、受け取り次第バックエンドの
- *     `/api/backup/destinations/oauth/callback` に code を送ってトークン交換する。
- *   - postMessage が届かない古い環境向けに、`window.prompt` での手動貼り付けを
- *     フォールバックとして残してある。
- *
- * ──────────────────────────────────────────────────────────────────────
- * 修正の主旨 (本リビジョン):
- *   1. OAuth 成功時に、`patchCredentials` と `updateOne` を **別々に** 呼んでいたため、
- *      useCallback にキャプチャされた `value` が stale になり、
- *      credentials の更新が auth_state の更新で巻き戻されていた。
- *      → `applyTargetPatch(id, patch, credsPatch)` を 1 回で完結させる実装に変更。
- *   2. `auth_state` を、ユーザー入力変化に合わせて毎レンダリングで再導出する
- *      (`deriveAuthState` を利用)。これにより:
- *        - Client ID / Client Secret が未入力なら `not_configured`
- *        - 入力済みでも OAuth 前なら `configured`
- *        - access_token があれば `authenticated`
- *        - expires_at を過ぎていれば `expired`
- *      が自動で反映される。
- *   3. OAuth 型でアクセストークンが無いまま「フォルダ選択」を押した場合は、
- *      モーダルを開かず toast でガイドする (以前は空モーダル + 謎の
- *      `'access_token'` エラー表示だった)。
- *   4. **ボタン重複表示の解消**:
- *      各保存先フォームの下部 (旧 DestinationAuthFooter) にも OAuth/接続確認
- *      ボタンがあり、かつここ (下段アクション行) にも同じボタン群があったため、
- *      1 保存先につきボタンが 2 個ずつ表示されていた。
- *      → フォーム側は badge + hint だけに縮退し、
- *         **ここの action row を唯一の操作ポイント** とする。
- *      加えて action row は保存先種別に応じて出し分ける:
- *        - OAuth 系 (google_drive/onedrive/dropbox):
- *            [OAuth ログイン / 再ログイン] + [トークン更新(ある場合のみ)] + [フォルダ選択]
- *        - S3 / FTP / FTPS / SFTP / SMB: [接続確認] + [フォルダ選択]
- *        - Local: 何も出さない (フォームの値で完結)
- *   5. すべての文言は i18n キー (`t(...)`) を介して描画する。
- *   6. バックエンドがマスクして返した `••••••••` は「登録済みシークレット」を示すため、
- *      deriveAuthState / canBrowseDestination ともにマスクを「値あり」として扱う
- *      (`isSecretPresent`)。再編集時に強制再入力を求めない。
- * ──────────────────────────────────────────────────────────────────────
+ * 修正 (今回):
+ *   - 不具合 ① :
+ *       `deriveAuthState` に target metadata (`has_refresh_token` 等) を渡し、
+ *       refresh_token が保存済みなら期限切れでも `authenticated` 表示にする。
+ *   - 不具合 ② :
+ *       フォルダピッカーから返る `displayPath` を `root_display_path` に保存。
+ *       (旧実装: 1 引数しか受け取っていなかった。)
+ *   - 不具合 ① :
+ *       保存済み destination では DestinationBrowserModal に
+ *       `serverId / profileId / targetId` を渡し、
+ *       backend の `browseSaved` 端点で DB の真の credentials を使うようにする。
+ *       これにより `Authorization: Bearer ••••••••` で起きる ASCII codec エラーを防ぐ。
+ *   - 不具合 ⑥ :
+ *       OAuth ログイン開始前に、現在の編集中フォーム状態を sessionStorage に
+ *       退避する。ポップアップが利用できず親ウィンドウが OAuth プロバイダへ
+ *       遷移してしまった場合でも、戻ってきた `/oauth/callback` 経由で
+ *       入力途中だったプロファイルを復元できるようにする。
+ *       (実復元は BackupProfileModal 側で行う)。
  */
 import { useCallback, useMemo, useState } from 'react'
 import {
@@ -103,16 +67,21 @@ import {
 interface Props {
   value: BackupStorageTarget[]
   onChange: (targets: BackupStorageTarget[]) => void
+  /** 修正 (不具合 ① / ⑥): 保存済みプロファイルでは serverId / profileId が渡される。 */
+  serverId?: string
+  profileId?: string | null
+  /**
+   * 修正 (不具合 ⑥): OAuth ログイン直前にフォーム状態を保存するためのコールバック。
+   *   親 (BackupProfileModal) が sessionStorage に書き出す責務を持つ。
+   */
+  onPersistDraftBeforeOAuth?: () => void
 }
 
-/** 生の credentials_json 文字列 <-> オブジェクトの往復を隠蔽。 */
 function parseCredentials(target: BackupStorageTarget): Record<string, any> {
   return readCredentials(target)
 }
 
 function emptyTarget(index: number): BackupStorageTarget {
-  // 修正: ローカルディスクは「基本タブ」で扱うため、
-  //       高度設定の初期 external destination は Google Drive を採用する。
   return {
     id: uuidv4(),
     name: `target-${index + 1}`,
@@ -123,15 +92,11 @@ function emptyTarget(index: number): BackupStorageTarget {
     is_enabled: true,
     credentials: {},
     credentials_json: JSON.stringify({}),
-    // 初期状態は "not_configured" にして、入力が揃い次第 derive で昇格させる
     auth_state: 'not_configured',
     last_test_status: 'unknown',
   }
 }
 
-/**
- * ポップアップからの `postMessage` を待ち受け、`code` / `state` を取得する。
- */
 function waitForOAuthMessage(
   expectedState: string,
   popup: Window | null,
@@ -183,15 +148,19 @@ function waitForOAuthMessage(
   })
 }
 
-export default function BackupStorageTargetsEditor({ value, onChange }: Props) {
+export default function BackupStorageTargetsEditor({
+  value,
+  onChange,
+  serverId,
+  profileId,
+  onPersistDraftBeforeOAuth,
+}: Props) {
   const { t } = useI18n()
   const storageTypeLabel = useStorageTypeLabel()
   const [browserFor, setBrowserFor] = useState<BackupStorageTarget | null>(null)
   const [testingId, setTestingId] = useState<string | null>(null)
   const [oauthingId, setOauthingId] = useState<string | null>(null)
 
-  // 優先順位昇順でソートし、さらに auth_state をフィールド状態から **毎レンダリングで派生**。
-  // ユーザーの入力変化にそのまま UI が追随するようになる。
   const sorted = useMemo(
     () =>
       [...value]
@@ -202,6 +171,7 @@ export default function BackupStorageTargetsEditor({ value, onChange }: Props) {
             credentials,
             target.auth_state,
             target.remote_path || target.root_path_or_id || '',
+            target,
           )
           return {
             ...target,
@@ -228,15 +198,6 @@ export default function BackupStorageTargetsEditor({ value, onChange }: Props) {
     [onChange],
   )
 
-  /**
-   * 1 ターゲットに対する「target フィールドのパッチ」と
-   * 「credentials 内のパッチ」を **1 回の commit** にまとめる。
-   *
-   * 旧実装では patchCredentials と updateOne を連続で呼んでいたが、
-   * useCallback に束ねた `value` クロージャが古く、
-   * OAuth 後に credentials が auth_state 更新で巻き戻される致命的バグがあった。
-   * (ユーザー報告: フォルダ選択で「'access_token'」だけが表示される)
-   */
   const applyTargetPatch = useCallback(
     (id: string, targetPatch: Partial<BackupStorageTarget> = {}, credsPatch?: Record<string, any>) => {
       const next = value.map((target) => {
@@ -277,8 +238,6 @@ export default function BackupStorageTargetsEditor({ value, onChange }: Props) {
   const testConnection = async (target: BackupStorageTarget) => {
     setTestingId(target.id)
     try {
-      // 修正: サーバーに送る credentials ではマスク値は送信しない
-      //       (バックエンドは既に DB に保存済みの値で復号テストを行う)
       const sendCreds = stripMaskedSecrets(parseCredentials(target))
       const res = await backupDestApi.testConnection({
         type: target.storage_type,
@@ -314,30 +273,28 @@ export default function BackupStorageTargetsEditor({ value, onChange }: Props) {
     }
   }
 
-  /**
-   * OAuth 認可を開始する (Google Drive / OneDrive / Dropbox 向け)。
-   *
-   * 旧実装では
-   *   patchCredentials(id, { access_token, ... })
-   *   updateOne(id, { auth_state: 'authenticated' })
-   * を別々に呼んでおり、後者の stale closure で前者の credentials が
-   * 巻き戻される不具合があった。
-   * 本修正で applyTargetPatch で一括更新する形に書き換え、
-   * access_token が確実に state に残るようにしている。
-   */
   const startOAuth = async (target: BackupStorageTarget) => {
     const creds = parseCredentials(target)
     if (!creds.client_id) {
       toast.error(t('backup.destination.oauthClientIdRequired'))
       return
     }
-    // 修正: マスク済み client_secret はそのままサーバーに送らない
-    //       (client_secret=`••••••••` だと Google が reject するため、
-    //        クライアント側の state が mask しかない場合は改めて入力を促す)
     if (creds.client_secret === SECRET_MASK) {
-      toast.error(t('backup.destination.oauthClientIdRequired'))
+      // 修正 (不具合 ①): client_secret がマスク状態 (= 保存済み) なのに
+      //   平文を送れない ad-hoc OAuth 開始は実行できない。
+      //   既存 client_secret を再入力するようガイド。
+      toast.error(t('backup.destination.oauthClientSecretReentry'))
       return
     }
+
+    // 修正 (不具合 ⑥): OAuth に飛ぶ前に、編集途中フォームを sessionStorage へ退避。
+    //   ポップアップが阻止された場合や同一ウィンドウ遷移になった場合の保険。
+    try {
+      onPersistDraftBeforeOAuth?.()
+    } catch {
+      /* noop */
+    }
+
     const redirect_uri = creds.redirect_uri || window.location.origin + '/oauth/callback'
     setOauthingId(target.id)
     let popup: Window | null = null
@@ -386,11 +343,6 @@ export default function BackupStorageTargetsEditor({ value, onChange }: Props) {
         expires_at?: number
       }
 
-      // credentials (access_token / refresh_token / expires_at) と
-      // auth_state (='authenticated') を "同じ commit" で反映。
-      // 修正 (今回): Google は二回目以降の認可で refresh_token を返さないことがある。
-      // 　　payload.refresh_token が未取得なら、既存の refresh_token を保持し
-      // 　　クライアント状態も上書きしないようにする。
       const credsPatch: Record<string, any> = {
         access_token: payload.access_token,
         expires_at: payload.expires_at,
@@ -405,6 +357,10 @@ export default function BackupStorageTargetsEditor({ value, onChange }: Props) {
           last_test_status: 'success',
           last_test_message: 'OAuth authenticated',
           last_test_at: new Date().toISOString(),
+          // OAuth 直後はフロント上で has_* も真に揃える (refresh_token 未取得は据え置き)。
+          has_access_token: true,
+          has_client_secret: true,
+          has_refresh_token: !!payload.refresh_token || target.has_refresh_token,
         },
         credsPatch,
       )
@@ -432,8 +388,6 @@ export default function BackupStorageTargetsEditor({ value, onChange }: Props) {
       return
     }
     if (creds.refresh_token === SECRET_MASK || creds.client_secret === SECRET_MASK) {
-      // 修正: マスク値ではサーバー側でも復号できないため、ここから呼ばない。
-      //       バックエンドでは DB から復号して refresh するエンドポイントが必要。
       toast.error(t('backup.destination.oauthRefreshMissing'))
       return
     }
@@ -446,8 +400,6 @@ export default function BackupStorageTargetsEditor({ value, onChange }: Props) {
         client_secret: creds.client_secret || '',
       })
       const payload = res.data as { access_token: string; refresh_token?: string; expires_at?: number }
-      // 修正 (今回): refresh レスポンスで refresh_token が返らないことを考慮し、
-      //       返ってきたときだけ credentials 上書きする。
       const refreshPatch: Record<string, any> = {
         access_token: payload.access_token,
         expires_at: payload.expires_at,
@@ -468,10 +420,9 @@ export default function BackupStorageTargetsEditor({ value, onChange }: Props) {
     }
   }
 
-  /** フォルダ選択を開く前の事前チェック */
   const openFolderPicker = (target: BackupStorageTarget) => {
     const creds = parseCredentials(target)
-    if (!canBrowseDestination(target.storage_type, creds)) {
+    if (!canBrowseDestination(target.storage_type, creds, target)) {
       if (isOAuthType(target.storage_type)) {
         toast.error(t('backup.destination.authOauthFirst'))
       } else {
@@ -503,17 +454,17 @@ export default function BackupStorageTargetsEditor({ value, onChange }: Props) {
         const creds = target.credentials || {}
         const hintKey = nextActionHintKey(target.storage_type, target.auth_state as BackupDestinationAuthState)
         const hint = t(hintKey)
-        const cannotBrowse = !canBrowseDestination(target.storage_type, creds)
+        const cannotBrowse = !canBrowseDestination(target.storage_type, creds, target)
         const oauth = isOAuthType(target.storage_type)
+        // 修正 (不具合 ①): refresh ボタンの可視判定はマスクされた refresh_token も考慮しない
+        //   (refresh は実値要求なので)。ただし「保存済み」表示自体は metadata で出す。
         const hasRefreshToken = isSecretPresent(creds.refresh_token) && creds.refresh_token !== SECRET_MASK
-        // 修正: Local はアクション行を描画しない (フォームの値だけで完結)。
         const showActionRow = target.storage_type !== 'local'
         return (
           <div
             key={target.id}
             className="space-y-3 rounded-[28px] border border-pastel-pink/30 bg-gradient-to-br from-white to-pastel-pink/10 p-4 dark:border-dream-border dark:from-dream-surface dark:to-dream-bg"
           >
-            {/* Header row */}
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2 text-sm font-black text-gray-700 dark:text-white">
                 <Cloud size={16} className="text-pink-400" />
@@ -557,7 +508,6 @@ export default function BackupStorageTargetsEditor({ value, onChange }: Props) {
               </div>
             </div>
 
-            {/* Basic meta */}
             <div className="grid gap-3 md:grid-cols-3">
               <label className="block md:col-span-1">
                 <span className="mb-1 block text-xs font-bold text-gray-500">{t('backup.destination.displayName')}</span>
@@ -575,7 +525,6 @@ export default function BackupStorageTargetsEditor({ value, onChange }: Props) {
                   onChange={(ev) =>
                     applyTargetPatch(target.id, {
                       storage_type: ev.target.value as BackupStorageType,
-                      // 種別変更時は auth_state / test 履歴をリセット
                       auth_state: 'not_configured',
                       last_test_status: 'unknown',
                       last_test_message: '',
@@ -618,7 +567,6 @@ export default function BackupStorageTargetsEditor({ value, onChange }: Props) {
               {t('backup.storage_enabled')}
             </label>
 
-            {/* Type-specific form (下部には認証状態ラベルのみ) */}
             <DestinationForm
               type={target.storage_type}
               credentials={creds}
@@ -634,17 +582,22 @@ export default function BackupStorageTargetsEditor({ value, onChange }: Props) {
               busy={testingId === target.id || oauthingId === target.id}
             />
 
-            {/*
-              修正: **唯一の** アクション行。
-              保存先種別に応じて OAuth ログイン / 接続確認 / フォルダ選択 を出し分ける。
-              旧来は各フォーム下にも同じボタンが並んでおり、種別ごとに 2 つずつ
-              ボタンが出ていたが、フォーム側をバッジ+ヒントだけにした上で
-              action row をここに一本化した。
-            */}
+            {/* 修正 (不具合 ①): 保存済みクレデンシャルの metadata バナー。 */}
+            {(target.has_access_token || target.has_refresh_token || target.has_client_secret) && (
+              <div className="rounded-2xl border border-pastel-blue/40 bg-pastel-blue/10 px-3 py-2 text-[11px] text-gray-600 dark:border-dream-border dark:bg-dream-bg/40 dark:text-gray-300">
+                {t('backup.destination.credentialsKept')}
+                {' · '}
+                {target.has_client_secret ? t('backup.destination.savedClientSecret') : null}
+                {target.has_client_secret && (target.has_access_token || target.has_refresh_token) ? ' · ' : ''}
+                {target.has_access_token ? t('backup.destination.savedAccessToken') : null}
+                {target.has_access_token && target.has_refresh_token ? ' · ' : ''}
+                {target.has_refresh_token ? t('backup.destination.savedRefreshToken') : null}
+              </div>
+            )}
+
             {showActionRow && (
               <div className="flex flex-wrap items-center gap-2 pt-1">
                 {oauth ? (
-                  // --- OAuth 系: [OAuth ログイン] + [トークン更新] + [フォルダ選択] ---
                   <>
                     <button
                       key={`oauth-login-${target.id}`}
@@ -683,7 +636,6 @@ export default function BackupStorageTargetsEditor({ value, onChange }: Props) {
                     </button>
                   </>
                 ) : (
-                  // --- 非 OAuth 系 (S3/FTP/FTPS/SFTP/SMB): [接続確認] + [フォルダ選択] ---
                   <>
                     <button
                       key={`test-${target.id}`}
@@ -736,9 +688,15 @@ export default function BackupStorageTargetsEditor({ value, onChange }: Props) {
           credentials={parseCredentials(browserFor)}
           initialPath={browserFor.remote_path || browserFor.root_path_or_id || ''}
           title={`${storageTypeLabel(browserFor.storage_type)} — ${t('backup.destination.browserTitle')}`}
+          // 修正 (不具合 ① / ②): 保存済みプロファイル所属ターゲットなら DB credentials 経由で
+          //   ブラウズする (browseSaved)。これにより `Authorization: Bearer ••••••••` 由来の
+          //   ASCII codec エラーを回避し、表示パスもサーバー側で組み立てられる。
+          serverId={serverId}
+          profileId={profileId || undefined}
+          targetId={browserFor.id}
+          target={browserFor}
           onConfirm={(path, displayPath) => {
-            // 修正: Google Drive など ID ベース保存先は「人間が読めるパス」も一緒に保存し、
-            //       プロファイル表示やピッカー再読込時に folder ID 生文字列が見えないようにする。
+            // 修正 (不具合 ②): displayPath を root_display_path として保存。
             applyTargetPatch(browserFor.id, {
               remote_path: path,
               root_path_or_id: path,
@@ -752,11 +710,6 @@ export default function BackupStorageTargetsEditor({ value, onChange }: Props) {
   )
 }
 
-/**
- * 修正: バックエンドに送る credentials のうち、`••••••••` マスク値は送信前に除外する。
- *       マスクは「DB の値を維持」の意思表示なので、サーバー側のテスト用 adhoc endpoint
- *       にそのまま送ってしまうと Access Key やトークンとして利用できない。
- */
 function stripMaskedSecrets(creds: Record<string, any>): Record<string, any> {
   const out: Record<string, any> = {}
   for (const [k, v] of Object.entries(creds)) {

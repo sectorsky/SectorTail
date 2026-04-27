@@ -2,29 +2,27 @@
 /**
  * 保存先ディレクトリ選択のためのファイルマネージャー風モーダル。
  *
- * 要件:
- *   - 保存先プロトコルごとに、接続情報を元にフォルダ一覧を取得して階層表示する。
- *   - 既存の Sector-Tail ファイルマネージャー (`FileManager`) と視覚的・操作的に揃える。
- *   - 狭いモーダルではなく、独立した「エクスプローラー風」ポップアップを表示する。
- *   - パンくず / 上位ディレクトリへの戻り / 名前検索 / フォルダ選択 / 選択・キャンセル のボタン群を含める。
- *   - 確定はフォルダに対してのみ。ファイルは選択不可 (表示はしてよい)。
+ * 修正 (今回):
+ *  (A) 不具合 ② / Google Drive のパスが folderId のままになる:
+ *      - サーバーから返る `current_display_path` / `parent_display_path` を使い、
+ *        パンくず・現在位置・選択済みフォルダを **人間可読** にする。
+ *      - `onConfirm(path, displayPath)` で表示パスも親へ返す
+ *        (以前は path のみを渡していたため `root_display_path` が永続化できなかった)。
+ *      - 子要素の display_path をクリック時に保持する `selectedDisplayPath` を追加。
+ *        以前は未宣言の `setSelectedDisplay(...)` を呼んで JS ランタイムエラーで
+ *        モーダルが壊れていた。
  *
- * 修正:
- *   (1) OAuth 型 (google_drive / onedrive / dropbox) で access_token が無いまま
- *       browse を呼ぶとバックエンドの KeyError メッセージ `'access_token'` が
- *       そのまま画面に表示されてしまう問題に対し、
- *       **モーダル内で事前チェック** し、フレンドリーなエラー画面と
- *       「ウィンドウを閉じる」ボタンのみを出す。
- *   (2) バックエンドからのエラーメッセージが `'access_token'` 等の
- *       ぞんざいな文言だった場合、翻訳済みの日本語/英語メッセージに置き換える。
- *   (3) **最重要** — 旧実装では検索 UI を `<form onSubmit={...}>` で作っていたが、
- *       このモーダルは親モーダル (BackupProfileModal) の `<form>` の子孫として
- *       レンダリングされるため、React/Next.js が
- *         "In HTML, <form> cannot be a descendant of <form>"
- *       という hydration 警告を出し、結果としてモーダルが一瞬で閉じる挙動が発生。
- *       → 検索 UI を `<form>` から **`<div>` + onKeyDown(Enter)** に変更。
- *          送信ボタンは `type="button"` の普通のボタンで `handleSearchSubmit` を呼ぶ。
- *   (4) すべてのハードコード文言を i18n キー経由 (`t(...)`) に置換。
+ *  (B) 不具合 ① / フォルダ選択の ASCII codec エラー:
+ *      - 編集画面では credentials がマスク (`••••••••`) になっているため、
+ *        adhoc browse に送ると httpx 側で
+ *        `Authorization: Bearer ••••••••` を作って ASCII codec エラーを起こす。
+ *      - serverId / profileId / targetId が指定されている場合は、
+ *        **保存済み destination 用の browse 端点 (`browseSaved`) を使用** し、
+ *        DB の真の credentials でブラウズする。
+ *      - 新規 (profileId 不明) の場合は従来どおり adhoc browse、
+ *        ただしマスク済みクレデンシャルは送信前に除去する。
+ *
+ *  (C) 不具合 ⑨ 関連: 文言は i18n キー化。
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
@@ -44,25 +42,33 @@ import {
 import toast from 'react-hot-toast'
 
 import { backupDestApi } from '@/lib/api'
-import { BackupStorageType, BrowseResult, RemoteEntry } from '@/types'
-import { canBrowseDestination, isOAuthType } from '@/lib/authState'
+import { BackupStorageType, BackupStorageTarget, BrowseResult, RemoteEntry } from '@/types'
+import { canBrowseDestination, isOAuthType, SECRET_MASK } from '@/lib/authState'
 import { useI18n } from '@/contexts/I18nContext'
 import { useStorageTypeLabel } from '@/components/backup/destination/DestinationForms'
 
 interface Props {
   open: boolean
   onClose: () => void
-  onConfirm: (path: string) => void
+  /** path = folder ID (実体)、displayPath = 人間可読パス */
+  onConfirm: (path: string, displayPath?: string) => void
   storageType: BackupStorageType
   credentials: Record<string, any>
   initialPath?: string
   title?: string
+
+  /** 修正: 保存済みプロファイル所属ターゲットの場合、これらが渡されると
+   *        adhoc browse ではなく `browseSaved` で DB credentials を使う。 */
+  serverId?: string
+  profileId?: string
+  targetId?: string
+  /** target metadata (has_access_token 等の判定に使う) */
+  target?: BackupStorageTarget
 }
 
 const INPUT =
   'w-full rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-2.5 text-sm text-gray-700 outline-none focus:border-pastel-pink/60 dark:border-dream-border dark:bg-dream-bg dark:text-white'
 
-/** バックエンドの生エラーを翻訳可能なキーへソフト化する。 */
 function humanizeBackendErrorKey(raw: string, storageType: BackupStorageType): string {
   const s = (raw || '').toString().trim()
   if (!s) return 'backup.destination.browserFetchFail'
@@ -75,7 +81,24 @@ function humanizeBackendErrorKey(raw: string, storageType: BackupStorageType): s
   if (isOAuthType(storageType) && s.includes('401')) {
     return 'backup.destination.browserOauthFail'
   }
+  // ASCII codec エラーが UI に漏れた場合の救済表示
+  if (s.toLowerCase().includes('ascii') && s.toLowerCase().includes('codec')) {
+    return 'backup.destination.browserAccessTokenMissing'
+  }
   return ''
+}
+
+/**
+ * 修正 (不具合 ①): credentials から `••••••••` マスクを取り除く。
+ * adhoc browse はマスクを実値として送ってしまうと破滅するため、サーバーへ送る前に除去する。
+ */
+function stripMaskedSecrets(creds: Record<string, any>): Record<string, any> {
+  const out: Record<string, any> = {}
+  for (const [k, v] of Object.entries(creds || {})) {
+    if (v === SECRET_MASK) continue
+    out[k] = v
+  }
+  return out
 }
 
 export default function DestinationBrowserModal({
@@ -86,6 +109,10 @@ export default function DestinationBrowserModal({
   credentials,
   initialPath = '',
   title,
+  serverId,
+  profileId,
+  targetId,
+  target,
 }: Props) {
   const { t } = useI18n()
   const storageTypeLabel = useStorageTypeLabel()
@@ -95,13 +122,21 @@ export default function DestinationBrowserModal({
   const [error, setError] = useState<string>('')
   const [search, setSearch] = useState('')
   const [selected, setSelected] = useState<string>(initialPath || '')
+  /**
+   * 修正: フォルダ選択中の human-readable path を保持する。
+   * 以前は同名 setter (`setSelectedDisplay`) が未宣言で ReferenceError を起こしていた。
+   */
+  const [selectedDisplayPath, setSelectedDisplayPath] = useState<string>('')
   const historyRef = useRef<string[]>([])
 
-  // 修正: 事前チェック。OAuth 必須型で access_token が無い時は
-  //       API を叩かずフレンドリーエラー画面を出す。
+  /** 「DB から読める保存済み」とみなせるか — has_access_token があれば picker を許可する。 */
+  const useSaved = !!(serverId && profileId && targetId)
+
   const preflightError = useMemo<string>(() => {
     if (!open) return ''
-    if (!canBrowseDestination(storageType, credentials)) {
+    // useSaved の場合はサーバー側で credentials を組み立てるので skip 可。
+    if (useSaved) return ''
+    if (!canBrowseDestination(storageType, credentials, target)) {
       if (isOAuthType(storageType)) {
         return t('backup.destination.browserOauthMissingToken')
       }
@@ -111,43 +146,52 @@ export default function DestinationBrowserModal({
       return t('backup.destination.browserGenericMissing')
     }
     return ''
-  }, [open, storageType, credentials, t])
+  }, [open, storageType, credentials, target, useSaved, t])
 
   const load = useCallback(
-    async (target: string, searchText = '') => {
+    async (targetPath: string, searchText = '') => {
       if (preflightError) return
       setLoading(true)
       setError('')
       try {
-        const res = await backupDestApi.browse({
-          type: storageType,
-          credentials,
-          remote_path: initialPath || '',
-          path: target || null,
-          search: searchText || null,
-        })
+        let res: any
+        if (useSaved && serverId && profileId && targetId) {
+          res = await backupDestApi.browseSaved(serverId, profileId, targetId, {
+            path: targetPath || null,
+            search: searchText || null,
+          })
+        } else {
+          // 修正 (不具合 ①): adhoc にマスクは送らない。
+          const safeCreds = stripMaskedSecrets(credentials)
+          res = await backupDestApi.browse({
+            type: storageType,
+            credentials: safeCreds,
+            remote_path: initialPath || '',
+            path: targetPath || null,
+            search: searchText || null,
+          })
+        }
         setData(res.data as BrowseResult)
       } catch (exc: any) {
         const raw = exc?.response?.data?.detail || exc?.message || t('backup.destination.browserFetchFail')
         const key = humanizeBackendErrorKey(String(raw), storageType)
         setError(key ? t(key) : String(raw))
-        setData({ current: target, parent: null, entries: [] })
+        setData({ current: targetPath, parent: null, entries: [] })
       } finally {
         setLoading(false)
       }
     },
-    [credentials, initialPath, storageType, preflightError, t],
+    [credentials, initialPath, storageType, preflightError, useSaved, serverId, profileId, targetId, t],
   )
 
-  // 初回および path 変更時に再読込
   useEffect(() => {
     if (!open) return
     setPath(initialPath || '')
     setSelected(initialPath || '')
+    setSelectedDisplayPath('')
     historyRef.current = []
     if (!preflightError) load(initialPath || '')
     else {
-      // 事前エラー時は空の状態を用意しておく
       setData({ current: '', parent: null, entries: [] })
       setLoading(false)
       setError('')
@@ -160,6 +204,7 @@ export default function DestinationBrowserModal({
     historyRef.current.push(path)
     setPath(entry.path)
     setSelected(entry.path)
+    setSelectedDisplayPath(entry.display_path || entry.name || '')
     setSearch('')
     load(entry.path)
   }
@@ -170,18 +215,19 @@ export default function DestinationBrowserModal({
       historyRef.current.push(path)
       setPath(parent)
       setSelected(parent)
+      // 親への display path はサーバー側 `parent_display_path` を採用
+      setSelectedDisplayPath(data?.parent_display_path || '')
       load(parent)
     } else if (historyRef.current.length > 0) {
       const prev = historyRef.current.pop()!
       setPath(prev)
       setSelected(prev)
+      setSelectedDisplayPath('')
       load(prev)
     }
   }
 
   const handleRefresh = () => load(path, search)
-  // 修正: もはや <form onSubmit> で起動しないため、
-  //       (a) 検索ボタン onClick と (b) 入力欄の onKeyDown="Enter" から呼ぶ。
   const handleSearchSubmit = () => {
     load(path, search)
   }
@@ -192,11 +238,23 @@ export default function DestinationBrowserModal({
       toast.error(t('backup.destination.browserSelectFirst'))
       return
     }
-    onConfirm(finalPath)
+    // 修正 (不具合 ②): displayPath を呼び出し元に渡す。
+    //   selectedDisplayPath が空のときは current_display_path を使う。
+    const displayPath = selectedDisplayPath || data?.current_display_path || ''
+    onConfirm(finalPath, displayPath)
     onClose()
   }
 
-  const breadcrumbs = useMemo(() => buildBreadcrumbs(data?.current || path), [data?.current, path])
+  /**
+   * 修正 (不具合 ②): パンくずは display_path 優先で組み立てる。
+   *   `current_display_path` が "My Drive / backups / server1" のような形で来るので
+   *   " / " 区切りで分解する (Google Drive 表示用)。
+   *   それ以外 (FTP/SMB/Local 等) は従来の `/` ベースで組み立てる。
+   */
+  const breadcrumbs = useMemo(
+    () => buildBreadcrumbs(data?.current_display_path || '', data?.current || path),
+    [data?.current_display_path, data?.current, path],
+  )
 
   if (!open) return null
 
@@ -214,7 +272,6 @@ export default function DestinationBrowserModal({
         exit={{ scale: 0.94, y: 16 }}
         className="card-puffy relative flex max-h-[88vh] w-full max-w-4xl flex-col p-0"
       >
-        {/* Header */}
         <div className="flex items-center justify-between gap-3 border-b border-pastel-blue/30 px-6 py-4 dark:border-dream-border">
           <div className="flex items-center gap-3">
             <FolderOpen size={18} className="text-pink-400" />
@@ -236,7 +293,6 @@ export default function DestinationBrowserModal({
         </div>
 
         {preflightError ? (
-          // 修正: 事前エラー画面。API を叩く前にフレンドリーに案内する。
           <div className="flex flex-1 flex-col items-center justify-center px-6 py-16 text-center">
             <ShieldAlert size={36} className="mb-3 text-amber-500" />
             <h4 className="mb-2 text-base font-black text-gray-800 dark:text-white">
@@ -253,10 +309,6 @@ export default function DestinationBrowserModal({
           </div>
         ) : (
           <>
-            {/* Toolbar */}
-            {/* 修正: 旧実装の <form onSubmit=...> を撤去し、<div> 化。
-                  親モーダル (BackupProfileModal) の <form> と入れ子にならないよう、
-                  Enter キーは onKeyDown で拾い、検索ボタンは普通の button にする。 */}
             <div className="flex flex-wrap items-center gap-2 border-b border-pastel-blue/20 px-6 py-3 dark:border-dream-border">
               <button
                 type="button"
@@ -285,7 +337,6 @@ export default function DestinationBrowserModal({
                     onChange={(ev) => setSearch(ev.target.value)}
                     onKeyDown={(ev) => {
                       if (ev.key === 'Enter') {
-                        // 修正: 親 form の onSubmit を絶対に発火させない
                         ev.preventDefault()
                         ev.stopPropagation()
                         handleSearchSubmit()
@@ -311,29 +362,21 @@ export default function DestinationBrowserModal({
                 {t('backup.destination.browserPathLabel')}
               </span>
               {breadcrumbs.length === 0 ? (
-                <span className="font-mono break-all">{data?.current || '/'}</span>
+                <span className="break-all">
+                  {data?.current_display_path || data?.current || '/'}
+                </span>
               ) : (
                 breadcrumbs.map((crumb, i) => (
-                  <span key={`${crumb.path}-${i}`} className="flex items-center gap-1">
+                  <span key={`${crumb.label}-${i}`} className="flex items-center gap-1">
                     {i > 0 && <ChevronRight size={12} className="text-gray-300" />}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        historyRef.current.push(path)
-                        setPath(crumb.path)
-                        setSelected(crumb.path)
-                        load(crumb.path)
-                      }}
-                      className="rounded-lg px-1 font-mono text-gray-600 transition hover:bg-pastel-blue/20 dark:text-gray-200"
-                    >
+                    <span className="rounded-lg px-1 text-gray-600 dark:text-gray-200">
                       {crumb.label || '/'}
-                    </button>
+                    </span>
                   </span>
                 ))
               )}
             </div>
 
-            {/* List */}
             <div className="flex-1 overflow-y-auto px-4 py-2">
               {loading ? (
                 <div className="flex items-center justify-center gap-2 py-16 text-sm text-gray-400">
@@ -359,7 +402,8 @@ export default function DestinationBrowserModal({
                         onClick={() => {
                           if (entry.is_dir) {
                             setSelected(entry.path)
-                            setSelectedDisplay(entry.display_path || entry.name || '')
+                            // 修正: human-readable path を確実に保持
+                            setSelectedDisplayPath(entry.display_path || entry.name || '')
                           }
                         }}
                         className={`flex w-full items-center gap-3 rounded-2xl border-2 px-3 py-2.5 text-left text-sm transition ${
@@ -393,15 +437,23 @@ export default function DestinationBrowserModal({
               )}
             </div>
 
-            {/* Footer */}
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-pastel-blue/30 px-6 py-4 dark:border-dream-border">
               <div className="min-w-0 flex-1">
                 <p className="text-[10px] font-black uppercase tracking-wide text-gray-400">
                   {t('backup.destination.browserSelected')}
                 </p>
-                <p className="truncate font-mono text-sm text-gray-700 dark:text-gray-100">
-                  {selected || t('backup.destination.browserUnselected')}
+                {/* 修正 (不具合 ②): 選択中の表示は人間可読パスを優先する。
+                     folder ID は内部識別子として小さく併記。 */}
+                <p className="truncate text-sm font-bold text-gray-700 dark:text-gray-100">
+                  {selectedDisplayPath
+                    || data?.current_display_path
+                    || (selected ? selected : t('backup.destination.browserUnselected'))}
                 </p>
+                {selected && (selectedDisplayPath || data?.current_display_path) && (
+                  <p className="truncate text-[10px] font-mono text-gray-400">
+                    {t('backup.destination.rootIdHint', { id: selected })}
+                  </p>
+                )}
               </div>
               <div className="flex gap-2">
                 <button
@@ -429,7 +481,22 @@ export default function DestinationBrowserModal({
   )
 }
 
-function buildBreadcrumbs(path: string): { label: string; path: string }[] {
+/**
+ * 修正: パンくずビルダー。
+ *  - displayPath が指定されていれば " / " 区切りで分解する (Google Drive 用)。
+ *  - 無ければ従来通り `/` または `\\` ベースで分解する。
+ */
+function buildBreadcrumbs(displayPath: string, fallbackPath: string): { label: string; path: string }[] {
+  if (displayPath) {
+    const parts = displayPath.split(/\s*\/\s*/).filter(Boolean)
+    let cursor = ''
+    return parts.map((label, index) => {
+      cursor = cursor ? `${cursor} / ${label}` : label
+      // path は表示用なので、ここでは ID を持たず label を返す。
+      return { label, path: cursor }
+    })
+  }
+  const path = fallbackPath || ''
   if (!path) return []
   const isUnc = path.startsWith('\\\\')
   if (isUnc) {

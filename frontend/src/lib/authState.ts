@@ -2,22 +2,14 @@
  * 保存先の認証状態 (BackupDestinationAuthState) を
  * フロントで一貫して導出するためのユーティリティ。
  *
- * 新規追加: Google Drive / S3 / OneDrive / Dropbox / FTP / FTPS / SFTP / SMB・CIFS の
- * 認証状態を、編集中の credentials と過去の接続テスト結果 (last_test_status /
- * auth_state) から決定論的に再計算する。
- *
- * - 「設定が欠けている」  → `not_configured`
- * - 「必要項目は入ったが OAuth ログイン/接続テスト前」 → `configured`
- * - 「OAuth 済み or 接続テスト成功」  → `authenticated`
- * - 「OAuth 期限切れ」 → `expired`
- * - 「直近の接続テストが失敗 / API エラー」 → `error`
- *
- * 修正 (今回):
- *   - `nextActionHint` は直接テキストを返さず、**翻訳キー** を返すように変更。
- *     呼び出し側で `t(key)` を適用することで、en/ja 両方に対応できるようにする。
- *     併せて既定英語/日本語のラベルを返す `nextActionHintKey` も公開する。
- *   - マスク (`••••••••`) で DB から引き戻された Client Secret / Access Token を
- *     「値あり」として扱うかどうかの判定を `isSecretPresent` にまとめる。
+ * 修正 (不具合 ①):
+ *   - 編集画面で保存後に毎回「認証済み(期限切れ)」になっていた問題を修正。
+ *     原因は `deriveAuthState` が単純に `expires_at < now` だけで `expired`
+ *     と判定していたこと。実行系では refresh_token を用いて自動再取得できるため、
+ *     UI 上も `refresh_token` 保存済み (= server-side で更新可能) なら
+ *     `authenticated` を返すようにする。
+ *   - バックエンドが `has_refresh_token` / `has_access_token` / `has_client_secret`
+ *     metadata を返すようになったため、`target` 経由でそれらも参照する。
  */
 import { BackupDestinationAuthState, BackupStorageType, BackupStorageTarget } from '@/types'
 
@@ -29,7 +21,7 @@ export function isOAuthType(type: BackupStorageType): boolean {
 
 /** 保存先種別ごとの必須 credential 項目 (未入力なら not_configured 扱い) */
 export const REQUIRED_CREDS: Record<BackupStorageType, string[]> = {
-  local: [], // remote_path (= 保存先パス) で判定する
+  local: [],
   google_drive: ['client_id', 'client_secret'],
   onedrive: ['client_id'],
   dropbox: ['client_id'],
@@ -43,7 +35,7 @@ export const REQUIRED_CREDS: Record<BackupStorageType, string[]> = {
 
 /**
  * 修正: バックエンドから返される「登録済みを示すマスク値」 `••••••••` は
- *       値が存在するものとして扱う。`isSecretPresent` を使って両方を許容。
+ *       値が存在するものとして扱う。
  */
 export const SECRET_MASK = '••••••••'
 export function isSecretPresent(value: any): boolean {
@@ -60,20 +52,18 @@ function nowSec(): number {
 /**
  * credentials から認証状態を推論する。
  *
- * `current` は「ユーザーが明示的にテストをパスした結果」を優先する。
- * ただし、以下のようにフィールドが変更されて整合が取れない場合は
- * current を無視してフィールドベースの状態に落とす:
- *   - OAuth 型で access_token が消えた
- *   - OAuth 型で expires_at が切れた
- *   - 必須 credential が抜けた
+ * 修正 (不具合 ①):
+ *   `target` 引数を受け取り、`has_refresh_token` などの metadata を考慮する。
+ *   refresh_token が保存済みなら、access_token が期限切れでも `authenticated` 扱い。
+ *   (実行系では `_ensure_oauth_token` が自動 refresh するため。)
  */
 export function deriveAuthState(
   type: BackupStorageType,
   credentials: Record<string, any>,
   current: BackupDestinationAuthState | undefined,
   remotePath?: string,
+  target?: BackupStorageTarget,
 ): BackupDestinationAuthState {
-  // ローカルはパス入力さえあれば authenticated と扱う (エラーは connection test で上書き)
   if (type === 'local') {
     if (!remotePath && !credentials?.path) return 'not_configured'
     if (current === 'error') return 'error'
@@ -84,18 +74,30 @@ export function deriveAuthState(
   const missing = required.filter((key) => !isSecretPresent(credentials?.[key]))
   if (missing.length > 0) return 'not_configured'
 
-  // OAuth 系: access_token の有無と有効期限で判定
+  // OAuth 系: access_token / refresh_token / expires_at を多角的に判定
   if (isOAuthType(type)) {
-    const hasToken = isSecretPresent(credentials?.access_token)
-    if (!hasToken) return 'configured'
-    const expiresAt = Number(credentials.expires_at || 0)
+    const hasToken = isSecretPresent(credentials?.access_token) || !!target?.has_access_token
+    const hasRefresh = isSecretPresent(credentials?.refresh_token) || !!target?.has_refresh_token
+    if (!hasToken) {
+      // access_token なしでも client が揃っていれば `configured` (これから OAuth)
+      return 'configured'
+    }
+
+    // refresh_token が保存済みなら、サーバー側で自動 refresh できるので
+    // 期限切れでも UI 上は `authenticated` を維持する。これが今回の核心修正。
+    if (hasRefresh) {
+      if (current === 'error') return 'error'
+      return 'authenticated'
+    }
+
+    // refresh_token なし → expires_at で判定
+    const expiresAt = Number(credentials?.expires_at || target?.expires_at || 0)
     if (expiresAt && expiresAt > 0 && expiresAt < nowSec() - 5) return 'expired'
-    // 直近のテストで失敗している場合はエラーを優先
     if (current === 'error') return 'error'
     return current === 'expired' ? 'expired' : 'authenticated'
   }
 
-  // S3 / FTP 系 / SMB: credential は揃っているので configured or current
+  // S3 / FTP 系 / SMB
   if (current === 'authenticated') return 'authenticated'
   if (current === 'error') return 'error'
   if (current === 'expired') return 'expired'
@@ -114,19 +116,26 @@ export function readCredentials(target: BackupStorageTarget | null | undefined):
   }
 }
 
-/** フォルダ選択ボタンを押してよいか (OAuth 必須型はトークンが無ければ不可) */
-export function canBrowseDestination(type: BackupStorageType, credentials: Record<string, any>): boolean {
-  if (isOAuthType(type) && !isSecretPresent(credentials?.access_token)) return false
+/**
+ * フォルダ選択ボタンを押してよいか。
+ * 修正 (不具合 ①): バックエンドの metadata `has_access_token` も考慮する
+ *   (UI 上の credentials が masked のみでも、保存済みなら true と扱う)。
+ */
+export function canBrowseDestination(
+  type: BackupStorageType,
+  credentials: Record<string, any>,
+  target?: BackupStorageTarget,
+): boolean {
+  if (isOAuthType(type)) {
+    const ok = isSecretPresent(credentials?.access_token) || !!target?.has_access_token
+    if (!ok) return false
+  }
   if (type === 's3' && !(isSecretPresent(credentials?.access_key_id) && credentials?.bucket)) return false
   if ((type === 'ftp' || type === 'ftps' || type === 'sftp') && !credentials?.host) return false
   if ((type === 'smb' || type === 'cifs') && !(credentials?.server && credentials?.share)) return false
   return true
 }
 
-/**
- * 修正: 保存先種別ごとの、次に取るべきアクションヒントを **翻訳キー** で返す。
- *       UI 側で `t(nextActionHintKey(...))` として使うことで、en/ja 両対応になる。
- */
 export function nextActionHintKey(type: BackupStorageType, state: BackupDestinationAuthState): string {
   if (state === 'authenticated') return 'backup.destination.hint.authenticated'
   if (state === 'expired') {
@@ -153,15 +162,11 @@ export function nextActionHintKey(type: BackupStorageType, state: BackupDestinat
         return 'backup.destination.hint.notConfiguredGeneric'
     }
   }
-  // configured
   if (isOAuthType(type)) return 'backup.destination.hint.configuredOauth'
   return 'backup.destination.hint.configuredGeneric'
 }
 
-/**
- * 互換のため、旧来の直接文字列返却 API も残す。
- * (i18n コンテキストを持たない所から呼ぶ場合のフォールバック。)
- */
+/** (互換) 直接文字列を返す API。 */
 export function nextActionHint(type: BackupStorageType, state: BackupDestinationAuthState): string {
   if (state === 'authenticated') return 'フォルダ選択が可能です'
   if (state === 'expired') {
@@ -188,7 +193,6 @@ export function nextActionHint(type: BackupStorageType, state: BackupDestination
         return '必要な設定項目を入力してください。'
     }
   }
-  // configured
   if (isOAuthType(type)) return 'OAuth ログインを実行してください。'
   return '接続確認を実行してください。'
 }

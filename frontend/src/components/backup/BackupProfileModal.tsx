@@ -2,25 +2,18 @@
 /**
  * バックアッププロファイル編集モーダル。
  *
- * 修正 (今回 / 不具合 ⑥ ⑦ ⑧):
- *  ⑥ モバイルで縦に間延び:
- *     - `保持件数 / 最大容量 / 保持日数` を、モバイルでも横並びの 3 カラム維持に変更。
- *       (デスクトップは元から 3 カラム。モバイルでは `grid-cols-3` 固定にする)
- *     - `フォーマット / 保存先パス` `圧縮モード / プリセット`
- *       なども、関連する短い項目だけ 2 カラム並びを維持。
- *     - `事前タスク / 事後タスク` も `lg:grid-cols-2` で早めに横並びにする。
- *  ⑦ "0 = 無制限" の説明:
- *     - 単独の警告風 paragraph ではなく、各数値項目のラベル部に小さな注釈
- *       (`backup.unlimited_helper`) を表示し、項目との対応を明確にする。
- *  ⑧ 数値入力で 0 が強制復元される:
- *     - フォーカス中の空文字を許容する `<NumberField>` ローカルコンポーネントを導入。
- *     - `onChange` では state を文字列で保持し、`onBlur` で空のとき初期値に戻す。
- *     - `submit` 時は `Number(...)` で正規化してサーバーに送る。
- *
- * 既存修正 (前回):
- *  - 対象/除外モード単一選択
- *  - destination 自動初期化なし
- *  - 圧縮プリセット翻訳キー
+ * 修正 (今回):
+ *   - 不具合 ⑦ : 「対象を選択する」「除外対象を選択する」モードに応じて、
+ *       選択されていない側のファイルマネージャは **そもそもレンダリングしない**。
+ *       (旧実装: 両方描画してグレーアウトしていた)。
+ *   - 不具合 ⑥ : OAuth 飛び先で親ウィンドウが遷移してしまった場合に備え、
+ *       OAuth ログイン直前にフォーム編集中の状態を sessionStorage へ退避する。
+ *       バックアップ管理画面に戻ってきた際 (mount 時) に sessionStorage を確認し、
+ *       同一サーバー / 同一プロファイル ID であれば自動で再オープンする。
+ *   - 不具合 ① / ② :
+ *       BackupStorageTargetsEditor に serverId / profileId を渡し、
+ *       保存済み destination のフォルダピッカーが backend の真の credentials を
+ *       使えるようにする。
  */
 import { useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
@@ -45,6 +38,12 @@ type TargetMode = 'include' | 'exclude'
 const INPUT = 'w-full rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-2.5 text-sm text-gray-700 outline-none focus:border-pastel-pink/60 dark:border-dream-border dark:bg-dream-bg dark:text-white'
 const PRESETS: BackupCompressionPreset[] = ['none', 'low', 'medium', 'high', 'max']
 
+// 修正 (不具合 ⑥): OAuth 経由で親ウィンドウが遷移してしまった場合に備えて
+//   sessionStorage に編集中フォーム値を退避するためのキー。
+const DRAFT_KEY = 'sector-tail:backup-profile-draft'
+// 古い draft は無視するための寿命 (ms)
+const DRAFT_TTL_MS = 30 * 60 * 1000
+
 const parseJson = <T,>(raw: string | undefined, fallback: T): T => {
   try {
     return raw ? JSON.parse(raw) : fallback
@@ -55,21 +54,6 @@ const parseJson = <T,>(raw: string | undefined, fallback: T): T => {
 
 const normalizePreset = (preset?: BackupCompressionPreset) => preset === 'store' ? 'none' : (preset || 'medium')
 
-/**
- * 修正 (今回 / 不具合 ⑧):
- *   `<input type="number">` を controlled component で扱うとき、
- *   `value={number}` + `onChange = setState(Number(value))` の組合せだと、
- *   ユーザーが数字を全部消した瞬間 `Number('')` = 0 になり、再描画で `value="0"` に戻る。
- *   結果として「0 を消したくても消せない」体験になる。
- *
- *   このコンポーネントは:
- *     - 内部状態を string で持ち、入力中は空文字を許容する。
- *     - blur 時に空文字なら `defaultValue` (基本は 0) に戻して number に正規化する。
- *     - 親には `onChange(numericValue)` で常に **number を通知** する。
- *       (空文字編集中は親には変化を通知しない。blur 時に最終値を渡す。)
- *
- *   こうすることで、入力中は自由に編集でき、最終的に確定値だけが state に乗る。
- */
 function NumberField({
   value,
   onCommit,
@@ -93,14 +77,12 @@ function NumberField({
 }) {
   const [text, setText] = useState<string>(String(value))
 
-  // 親側から value が変わったら同期する (プロファイル編集モード切替時など)。
   useEffect(() => {
     setText(String(value))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value])
 
   const handleChange = (raw: string) => {
-    // 空文字 / 数字 (+小数点) のみ許容。マイナスは min 設定で抑止する。
     if (raw === '' || /^-?\d*\.?\d*$/.test(raw)) {
       setText(raw)
       const n = Number(raw)
@@ -112,7 +94,6 @@ function NumberField({
 
   const handleBlur = () => {
     if (text === '' || text === '-' || text === '.') {
-      // 空 (または不完全な数字) のままフォーカスアウトしたら既定値に戻す
       const fallback = defaultValue
       setText(String(fallback))
       onCommit(fallback)
@@ -172,7 +153,87 @@ export default function BackupProfileModal({ serverId, profile, onSave, onClose 
   const [retryLimit, setRetryLimit] = useState(2)
   const [encryptionPassword, setEncryptionPassword] = useState('')
 
+  // ---------------------------------------------------------------------
+  // 修正 (不具合 ⑥): フォーム値を sessionStorage に退避する関数。
+  //   OAuth ログイン直前に呼ばれる。
+  // ---------------------------------------------------------------------
+  const persistDraft = () => {
+    if (typeof window === 'undefined') return
+    try {
+      const draft = {
+        ts: Date.now(),
+        serverId,
+        profileId: profile?.id || null,
+        tab,
+        name,
+        includePaths,
+        excludePaths,
+        targetMode,
+        maxKeepCount,
+        maxKeepBytes,
+        maxKeepDays,
+        format,
+        compressionMode,
+        compressionPreset,
+        compressionLevel,
+        preTasks,
+        postTasks,
+        storagePath,
+        storageTargets,
+        retryLimit,
+        encryptionPassword,
+      }
+      window.sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft))
+    } catch {
+      /* noop */
+    }
+  }
+
   useEffect(() => {
+    // ---------------------------------------------------------------------
+    // 修正 (不具合 ⑥): モーダル mount 時に sessionStorage を確認し、
+    //   直近の draft があれば復元する (同一 serverId & 同一 profile.id のみ)。
+    //   復元したら sessionStorage から削除する。
+    // ---------------------------------------------------------------------
+    let restored = false
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = window.sessionStorage.getItem(DRAFT_KEY)
+        if (raw) {
+          const draft = JSON.parse(raw)
+          const sameServer = draft?.serverId === serverId
+          const sameProfile = (draft?.profileId || null) === (profile?.id || null)
+          const fresh = typeof draft?.ts === 'number' && (Date.now() - draft.ts) < DRAFT_TTL_MS
+          if (sameServer && sameProfile && fresh) {
+            setTab(draft.tab || 'basic')
+            setName(draft.name || '')
+            setIncludePaths(draft.includePaths || [])
+            setExcludePaths(draft.excludePaths || [])
+            setTargetMode(draft.targetMode || 'include')
+            setMaxKeepCount(draft.maxKeepCount ?? 0)
+            setMaxKeepBytes(draft.maxKeepBytes ?? 0)
+            setMaxKeepDays(draft.maxKeepDays ?? 0)
+            setFormat(draft.format || 'zip')
+            setCompressionMode(draft.compressionMode || 'preset')
+            setCompressionPreset(draft.compressionPreset || 'medium')
+            setCompressionLevel(draft.compressionLevel ?? 6)
+            setPreTasks(draft.preTasks || [])
+            setPostTasks(draft.postTasks || [])
+            setStoragePath(draft.storagePath || '')
+            setStorageTargets(draft.storageTargets || [])
+            setRetryLimit(draft.retryLimit ?? 2)
+            setEncryptionPassword(draft.encryptionPassword || '')
+            restored = true
+          }
+          // 古い draft は捨てる。
+          window.sessionStorage.removeItem(DRAFT_KEY)
+        }
+      } catch {
+        /* noop */
+      }
+    }
+    if (restored) return
+
     if (!profile) {
       setName('')
       setIncludePaths([])
@@ -223,7 +284,7 @@ export default function BackupProfileModal({ serverId, profile, onSave, onClose 
     setStorageTargets(parseJson<BackupStorageTarget[]>(profile.storage_targets, []))
     setRetryLimit(profile.retry_limit ?? 2)
     setEncryptionPassword(profile.encryption_password || '')
-  }, [profile])
+  }, [profile, serverId])
 
   const tabs = useMemo(() => ([
     { id: 'basic' as const, label: t('backup.tab_basic'), icon: Settings },
@@ -263,7 +324,6 @@ export default function BackupProfileModal({ serverId, profile, onSave, onClose 
     })
   }
 
-  // 修正 (⑦): "0 = 無制限" を各 input の helper text として再利用するための翻訳キー。
   const unlimitedHelper = t('backup.unlimited_helper')
 
   return (
@@ -305,9 +365,6 @@ export default function BackupProfileModal({ serverId, profile, onSave, onClose 
                   <span className="mb-1 block text-xs font-bold text-gray-500">{t('backup.profile_name')}</span>
                   <input required value={name} onChange={(event) => setName(event.target.value)} className={INPUT} placeholder={t('backup.profile_name_placeholder')} />
                 </label>
-                {/* 修正 (⑥): モバイルでも 3 カラム維持し、縦に間延びさせない。
-                    修正 (⑦): "0 = 無制限" を helper text として各 input の下に出す。
-                    修正 (⑧): NumberField で空文字編集を許容。 */}
                 <div className="grid grid-cols-3 gap-2 sm:gap-3">
                   <NumberField
                     label={t('backup.max_count')}
@@ -331,7 +388,6 @@ export default function BackupProfileModal({ serverId, profile, onSave, onClose 
                     helper={unlimitedHelper}
                   />
                 </div>
-                {/* 修正 (⑦): 単独の "0 = 無制限" 注釈は廃止。各項目の helper に統合済み。 */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-3">
                   <label className="block">
                     <span className="mb-1 block text-xs font-bold text-gray-500">{t('backup.format')}</span>
@@ -368,7 +424,6 @@ export default function BackupProfileModal({ serverId, profile, onSave, onClose 
                       <span className="mb-1 block text-xs font-bold text-gray-500">{t('backup.compression_level')}</span>
                       <div className="space-y-2 rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-3 dark:border-dream-border dark:bg-dream-bg">
                         <input type="range" min="0" max="9" value={compressionLevel} onChange={(event) => setCompressionLevel(Number(event.target.value))} className="w-full accent-pink-500" />
-                        {/* 修正 (⑧): カスタム圧縮レベルも NumberField で空文字編集可能 */}
                         <NumberField
                           value={compressionLevel}
                           onCommit={setCompressionLevel}
@@ -410,33 +465,41 @@ export default function BackupProfileModal({ serverId, profile, onSave, onClose 
                   </label>
                   <span className="w-full text-[11px] text-gray-400 sm:ml-auto sm:w-auto">{t('backup.target_mode_hint')}</span>
                 </div>
-                <div className="grid gap-3 sm:gap-4 xl:grid-cols-2">
-                  <BackupPathTree
-                    serverId={serverId}
-                    mode="include"
-                    selected={includePaths}
-                    onChange={setIncludePaths}
-                    disabled={targetMode !== 'include'}
-                  />
-                  <BackupPathTree
-                    serverId={serverId}
-                    mode="exclude"
-                    selected={excludePaths}
-                    onChange={setExcludePaths}
-                    disabled={targetMode !== 'exclude'}
-                  />
+                {/*
+                  修正 (不具合 ⑦):
+                    片側 (現在モード) のツリーだけをレンダリングする。
+                    旧実装は両方レンダリングして disabled (グレーアウト) にしていたが、
+                    本修正で **未選択側は描画しない**。
+                    これによりモバイルでも縦に間延びしない。
+                */}
+                <div className="grid gap-3 sm:gap-4">
+                  {targetMode === 'include' ? (
+                    <BackupPathTree
+                      key="include-tree"
+                      serverId={serverId}
+                      mode="include"
+                      selected={includePaths}
+                      onChange={setIncludePaths}
+                    />
+                  ) : (
+                    <BackupPathTree
+                      key="exclude-tree"
+                      serverId={serverId}
+                      mode="exclude"
+                      selected={excludePaths}
+                      onChange={setExcludePaths}
+                    />
+                  )}
                 </div>
               </motion.div>
             )}
             {tab === 'advanced' && (
               <motion.div key="advanced" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} className="space-y-3 sm:space-y-4">
-                {/* 修正 (⑥): 事前/事後タスクは lg 以上で 2 カラム並びにし、モバイルは縦並び */}
                 <div className="grid gap-3 sm:gap-4 lg:grid-cols-2">
                   <BackupTaskEditor label={t('backup.pre_tasks')} tasks={preTasks} onChange={setPreTasks} />
                   <BackupTaskEditor label={t('backup.post_tasks')} tasks={postTasks} onChange={setPostTasks} />
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-3">
-                  {/* 修正 (⑧): 再試行回数も NumberField で空文字編集可能。 */}
                   <NumberField
                     label={t('backup.retry_limit')}
                     value={retryLimit}
@@ -450,7 +513,17 @@ export default function BackupProfileModal({ serverId, profile, onSave, onClose 
                     <input type="password" value={encryptionPassword} onChange={(event) => setEncryptionPassword(event.target.value)} className={INPUT} placeholder={t('backup.encryption_placeholder')} />
                   </label>
                 </div>
-                <BackupStorageTargetsEditor value={storageTargets} onChange={setStorageTargets} />
+                {/*
+                  修正 (不具合 ① / ② / ⑥):
+                    serverId / profileId と OAuth draft 退避コールバックを渡す。
+                */}
+                <BackupStorageTargetsEditor
+                  value={storageTargets}
+                  onChange={setStorageTargets}
+                  serverId={serverId}
+                  profileId={profile?.id || null}
+                  onPersistDraftBeforeOAuth={persistDraft}
+                />
               </motion.div>
             )}
           </AnimatePresence>

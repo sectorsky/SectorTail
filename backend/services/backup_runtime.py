@@ -12,7 +12,13 @@ from sqlalchemy import select
 
 from core.config import settings
 from services.backup_archiver import calculate_hashes, collect_backup_items, create_archive, resolve_level, verify_archive_integrity
-from services.backup_state import get_lock
+from services.backup_state import (
+    BackupCancelled,
+    clear_cancel_event,
+    get_lock,
+    raise_if_cancelled,
+    register_cancel_event,
+)
 from services.minecraft import MinecraftManager
 from services.notification_service import NotificationService
 from services.storage_service import StorageService
@@ -25,10 +31,9 @@ except Exception:  # noqa: BLE001
 logger = logging.getLogger(__name__)
 
 
-# 修正: 全体設定の timezone を DB から読んで、
-#       バックアップ履歴・ファイル名のタイムスタンプを TZ ありにするためのヘルパー。
-#       デフォルトは Asia/Tokyo (UTC 足し込みは避け、記録は UTC だが名前だけタイムゾーン付与)。
-
+# 修正 (不具合 ③): 全体設定の timezone を DB から読んで、
+#   バックアップ履歴・ファイル名のタイムスタンプを TZ ありにするためのヘルパー。
+#   既定 Asia/Tokyo (UTC 足し込みは避け、記録は UTC だが名前だけタイムゾーン付与)。
 _DEFAULT_TIMEZONE = "Asia/Tokyo"
 
 
@@ -91,16 +96,51 @@ def resolve_backup_dir(profile: Any, server_id: str) -> Path:
     return base
 
 
+# ---------------------------------------------------------------------------
+# 修正 (不具合 ⑨): 通知メッセージは i18n キーで返す。
+#   フロント (NotificationCenter) は `i18n:` prefix を見て `t(key, params)` に
+#   変換する。後方互換のため、参考の英語テキストも併記する。
+# ---------------------------------------------------------------------------
+def _i18n(key: str, **params: Any) -> str:
+    """i18n キーを `i18n:<key>?<urlencoded params>` 形式の文字列にエンコード。"""
+    if not params:
+        return f"i18n:{key}"
+    try:
+        from urllib.parse import urlencode
+        return f"i18n:{key}?{urlencode({k: ('' if v is None else str(v)) for k, v in params.items()})}"
+    except Exception:  # noqa: BLE001
+        return f"i18n:{key}"
+
+
 async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
+    """
+    バックアッププロファイルを実行する本体。
+
+    修正 (不具合 ⑧): 開始時にキャンセルイベントを登録し、
+        各ステップ境界で `raise_if_cancelled` を呼んで協調的中断する。
+
+    修正 (不具合 ⑨): UI 通知メッセージはすべて i18n キーで返し、
+        言語環境に依存しない表示を可能にする。
+    """
     from models import Backup
 
+    register_cancel_event(notif_id)
     async with get_lock(server.id):
         proc = MinecraftManager.get(server.id)
         record = None
         try:
-            await NotificationService.update(db, notif_id, progress=5, message="Running pre-tasks...")
+            raise_if_cancelled(notif_id)
+            await NotificationService.update(
+                db, notif_id, progress=5,
+                message=_i18n("backup.notif.pre_tasks"),
+            )
             await execute_tasks(proc, parse_tasks(profile.pre_tasks))
-            await NotificationService.update(db, notif_id, progress=15, message="Collecting files...")
+
+            raise_if_cancelled(notif_id)
+            await NotificationService.update(
+                db, notif_id, progress=15,
+                message=_i18n("backup.notif.collecting"),
+            )
             items = await asyncio.to_thread(
                 collect_backup_items,
                 server.directory,
@@ -109,19 +149,30 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
             )
             if not items:
                 raise ValueError("No files matched the backup target settings.")
-            # 修正: 全体設定のタイムゾーンを使ってタイムスタンプを生成し、
-            #       バックアップファイル名に反映させる。
+
+            # 修正 (不具合 ③): 全体設定のタイムゾーンを使ってタイムスタンプを生成し、
+            #   バックアップファイル名に反映させる。
             tz_name = await _get_app_timezone(db)
             stamp = _stamp_in_tz(tz_name)
             fmt = profile.format if profile.format in {"zip", "tar.gz", "7z"} else "zip"
             archive_name = f"{profile.name}_{stamp}"
             archive_path = str(resolve_backup_dir(profile, server.id) / f"{archive_name}.{archive_ext(fmt)}")
             level = resolve_level(profile.compression_mode, profile.compression_preset, profile.compression_level)
-            checksums = await create_with_verification(db, notif_id, server.directory, archive_path, fmt, level, items, int(profile.retry_limit or 2))
+
+            raise_if_cancelled(notif_id)
+            checksums = await create_with_verification(
+                db, notif_id, server.directory, archive_path, fmt, level, items, int(profile.retry_limit or 2)
+            )
+
             if profile.encryption_password:
-                await NotificationService.update(db, notif_id, progress=72, message="Encrypting backup...")
+                raise_if_cancelled(notif_id)
+                await NotificationService.update(
+                    db, notif_id, progress=72,
+                    message=_i18n("backup.notif.encrypting"),
+                )
                 await asyncio.to_thread(encrypt_file, archive_path, profile.encryption_password)
                 checksums = await asyncio.to_thread(calculate_hashes, archive_path)
+
             record = Backup(
                 server_id=server.id,
                 profile_id=profile.id,
@@ -139,30 +190,35 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
             db.add(record)
             await db.commit()
             await db.refresh(record)
-            # 修正: 各保存先について「開始 → 完了 / 失敗」を通知センターで追跡可能にする。
-            # 修正: ローカル保存成功をメッセージとして明示してから外部ストレージ転送に進む。
+
+            raise_if_cancelled(notif_id)
             await NotificationService.update(
                 db, notif_id, progress=80,
-                message="Local backup saved. Starting external storage uploads...",
+                message=_i18n("backup.notif.local_saved"),
             )
             normalized_targets = StorageService.normalize_targets(profile.storage_targets)
             results = await _upload_with_progress_notifications(
                 db, notif_id, archive_path, normalized_targets, checksums,
             )
-            # 修正: refresh_auth によって access_token が更新されたときは、
-            #       その新しい access_token / expires_at / (必要とあれば) refresh_token を
-            #       profile.storage_targets に以より上書きして永続化する。
+            # refresh_auth で更新された access_token / expires_at / refresh_token を保存。
             await _persist_refreshed_tokens(db, profile, normalized_targets)
             record.verification_log = json.dumps({"local": "md5+sha256 verified", "storage": results})
             await db.commit()
-            await NotificationService.update(db, notif_id, progress=90, message="Running post-tasks...")
+
+            raise_if_cancelled(notif_id)
+            await NotificationService.update(
+                db, notif_id, progress=90,
+                message=_i18n("backup.notif.post_tasks"),
+            )
             await execute_tasks(proc, parse_tasks(profile.post_tasks))
-            await NotificationService.update(db, notif_id, progress=95, message="Cleaning up old backups...")
+            await NotificationService.update(
+                db, notif_id, progress=95,
+                message=_i18n("backup.notif.cleanup_old"),
+            )
             await cleanup_old_backups(db, server.id, profile)
-            # 修正: 外部ストレージ転送の一部/全体失敗をステータスに反映。
+
             failed_targets = [r for r in results if not r.get("success")]
             if results and len(failed_targets) == len(results):
-                # ローカル保存は成功しているので success 扱いだが、メッセージで警告を出す。
                 detail = "; ".join(
                     f"{r.get('name')}({r.get('storage_type')}): "
                     f"{_humanize_upload_error(r.get('storage_type', ''), r.get('detail') or '')}"
@@ -170,7 +226,7 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
                 )
                 await NotificationService.update(
                     db, notif_id, progress=100, status="success",
-                    message=f"Backup completed locally. External storage upload failed: {detail}",
+                    message=_i18n("backup.notif.completed_external_all_failed", detail=detail),
                 )
             elif failed_targets:
                 detail = "; ".join(
@@ -180,14 +236,38 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
                 )
                 await NotificationService.update(
                     db, notif_id, progress=100, status="success",
-                    message=f"Backup completed (some external uploads failed: {detail}).",
+                    message=_i18n("backup.notif.completed_external_partial", detail=detail),
                 )
             else:
                 await NotificationService.update(
                     db, notif_id, progress=100, status="success",
-                    message=f"Backup completed. MD5={checksums['md5']} SHA256={checksums['sha256']}",
+                    message=_i18n(
+                        "backup.notif.completed_ok",
+                        md5=checksums["md5"], sha256=checksums["sha256"],
+                    ),
                 )
             return True
+
+        except BackupCancelled:
+            # 修正 (不具合 ⑧): 協調的キャンセル要求で安全停止。
+            logger.info("backup cancelled by user: notif_id=%s", notif_id)
+            if record:
+                record.status = "cancelled"
+                record.checksum_verified = False
+                record.verification_log = json.dumps({"cancelled": True})
+                await db.commit()
+            # 途中生成物の後始末
+            try:
+                if 'archive_path' in locals() and archive_path and os.path.exists(archive_path):
+                    os.remove(archive_path)
+            except Exception:  # noqa: BLE001
+                pass
+            await NotificationService.update(
+                db, notif_id, status="cancelled",
+                message=_i18n("backup.notif.cancelled"),
+            )
+            return False
+
         except Exception as exc:
             logger.error("Profile backup failed: %s", exc, exc_info=True)
             if record:
@@ -195,23 +275,22 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
                 record.checksum_verified = False
                 record.verification_log = json.dumps({"error": str(exc)})
                 await db.commit()
-            await NotificationService.update(db, notif_id, status="failed", message=str(exc))
+            await NotificationService.update(
+                db, notif_id, status="failed",
+                message=_i18n("backup.notif.failed", error=str(exc)),
+            )
             return False
+        finally:
+            clear_cancel_event(notif_id)
 
 
 async def _upload_with_progress_notifications(
     db, notif_id: str, archive_path: str, targets: list[dict], checksums: dict,
 ) -> list[dict]:
     """
-    修正: 外部ストレージ転送を逆シリアルで実行し、途中の進捗・成否を通知するラッパー。
-    「ターゲット名 / 種別 / 開始 / 完了 / 失敗」を逐一 NotificationService.update で
-    progress / message に反映させる。UI の通知センターから追跡できるようにする。
-
-    追加修正 (今回):
-      - access_token が無くても refresh_token を使って事前リフレッシュを試みる。
-      - 失敗時のメッセージをユーザー向けにフレンドリーな表現に取り込む
-        (「OAuth access_token is not set」のような内部表現だけを UI に出さない)。
-        なお詳細デバッグ情報は logger に残す (シークレットは出さない)。
+    外部ストレージ転送をシリアル実行。
+    修正 (不具合 ⑧): 各ターゲット境界でキャンセル確認。
+    修正 (不具合 ⑨): 通知メッセージは i18n キーで送る。
     """
     if not targets:
         return []
@@ -222,36 +301,51 @@ async def _upload_with_progress_notifications(
     total = len(enabled)
     results: list[dict] = []
     base_progress = 82
-    span = 8  # 82-90 % の間で外部アップロード進捗を割り当てる
+    span = 8
     for index, target in enumerate(enabled):
+        raise_if_cancelled(notif_id)
         type_name = target.get("storage_type", "")
         name = target.get("name") or type_name
+        # storage_type 別の進行中メッセージキーを使い分け (Google Drive のときだけ
+        # 専用キーで「Google Drive へアップロード中」を表現する)。
+        upload_key = (
+            "backup.notif.uploading_gdrive"
+            if type_name == "google_drive"
+            else "backup.notif.uploading"
+        )
         await NotificationService.update(
             db, notif_id,
             progress=base_progress + int((index / total) * span),
-            message=f"Uploading to {name} ({type_name})...",
+            message=_i18n(upload_key, name=name, type=type_name),
         )
-        # 修正: OAuth 型で access_token が未セットだが refresh_token と client 情報が
-        #       ある場合は、アップロード前にリフレッシュを試みる。
+
         await _ensure_oauth_token(target)
 
         result = await StorageService.single_upload(archive_path, target, checksums)
         results.append(result)
         if result.get("success"):
+            done_key = (
+                "backup.notif.uploaded_gdrive"
+                if type_name == "google_drive"
+                else "backup.notif.uploaded"
+            )
             await NotificationService.update(
                 db, notif_id,
                 progress=base_progress + int(((index + 1) / total) * span),
-                message=f"Uploaded to {name} ({type_name}): {result.get('location') or 'ok'}",
+                message=_i18n(
+                    done_key, name=name, type=type_name,
+                    location=result.get("location") or "ok",
+                ),
             )
         else:
-            # silent fail にしない — ユーザー向けにフレンドリーなメッセージを出す。
             user_msg = _humanize_upload_error(type_name, result.get("detail") or "")
             await NotificationService.update(
                 db, notif_id,
                 progress=base_progress + int(((index + 1) / total) * span),
-                message=f"Upload failed: {name} ({type_name}): {user_msg}",
+                message=_i18n(
+                    "backup.notif.upload_failed", name=name, type=type_name, detail=user_msg,
+                ),
             )
-            # 詳細はログにのみ (シークレットは出さない)
             logger.warning(
                 "backup upload failed for target=%s type=%s detail=%s",
                 name, type_name, _strip_secrets_from_detail(result.get("detail")),
@@ -260,12 +354,6 @@ async def _upload_with_progress_notifications(
 
 
 async def _ensure_oauth_token(target: dict) -> None:
-    """
-    修正 (今回): 実行時に access_token が空でも、refresh_token があれば
-    事前にリフレッシュして access_token を設定する。
-    target['credentials'] (dict) を in-place で更新し、adapter が使えるようにする。
-    ログにシークレットは出さない。
-    """
     storage_type = target.get("storage_type")
     if storage_type not in {"google_drive", "onedrive", "dropbox"}:
         return
@@ -293,8 +381,6 @@ async def _ensure_oauth_token(target: dict) -> None:
                 creds["expires_at"] = int(_t.time()) + int(payload["expires_in"])
             elif payload.get("expires_at"):
                 creds["expires_at"] = int(payload["expires_at"])
-            # 修正: Google は refresh レスポンスで refresh_token を返さないことがあるため、
-            #       返ってきたときだけ上書きする。
             if payload.get("refresh_token"):
                 creds["refresh_token"] = payload["refresh_token"]
     except Exception as exc:  # noqa: BLE001
@@ -302,7 +388,6 @@ async def _ensure_oauth_token(target: dict) -> None:
 
 
 def _token_near_expiry(creds: dict) -> bool:
-    """expires_at が 60 秒以内に期限切れになるかを判定。未設定の場合は False。"""
     try:
         exp = int(creds.get("expires_at") or 0)
         if not exp:
@@ -314,7 +399,6 @@ def _token_near_expiry(creds: dict) -> bool:
 
 
 def _humanize_upload_error(storage_type: str, detail: str) -> str:
-    """エラー詳細を UI 向けにフレンドリーな表現に変換。シークレットを含まない。"""
     s = (detail or "").lower()
     if storage_type == "google_drive":
         if "access_token is not set" in s or "missing access_token" in s:
@@ -330,9 +414,7 @@ def _humanize_upload_error(storage_type: str, detail: str) -> str:
 
 
 def _strip_secrets_from_detail(detail: Any) -> str:
-    """ログ出力用に、トークンと規格の一致しそうな部分をマスクする。"""
     s = str(detail or "")
-    # Bearer xxxx パターンをマスク
     import re
     s = re.sub(r"(Bearer\s+)[A-Za-z0-9._\-]+", r"\1***", s)
     s = re.sub(r"(access_token\"?\s*:\s*\"?)[^,\"\s}]+", r"\1***", s)
@@ -342,22 +424,14 @@ def _strip_secrets_from_detail(detail: Any) -> str:
 
 
 async def _persist_refreshed_tokens(db, profile, normalized_targets: list[dict]) -> None:
-    """
-    修正 (今回): refresh_auth() によって in-place で更新された access_token /
-    expires_at / refresh_token を profile.storage_targets に以より上書きして DB に保存する。
-    refresh_token は存在するときだけ上書き (Google は返さないことがある)。
-    """
     refreshed = [t for t in normalized_targets if t.pop("_token_refreshed", False)]
     if not refreshed:
         return
     try:
-        # 現在 DB に保存されている storage_targets をパースし、
-        # refreshed[].id と一致するターゲットの credentials_json を再暗号化して上書き。
         items = json.loads(profile.storage_targets or "[]")
         if not isinstance(items, list):
             return
         from services.storage_service import StorageService as _SS
-        # normalize して dict 化 (復号済) → 上書き → to_storage_json で再暗号化。
         existing_norm = _SS.normalize_targets(profile.storage_targets)
         by_id = {str(t.get("id")): t for t in existing_norm if t.get("id")}
         for refreshed_target in refreshed:
@@ -366,8 +440,6 @@ async def _persist_refreshed_tokens(db, profile, normalized_targets: list[dict])
                 continue
             new_creds = dict(refreshed_target.get("credentials") or {})
             old_creds = dict(by_id[tid].get("credentials") or {})
-            # 修正: Google Drive で refresh response に refresh_token が無い場合は
-            #       既存の refresh_token を消さない。
             if not new_creds.get("refresh_token") and old_creds.get("refresh_token"):
                 new_creds["refresh_token"] = old_creds["refresh_token"]
             by_id[tid]["credentials"] = new_creds
@@ -404,11 +476,20 @@ async def create_with_verification(db, notif_id: str, server_dir: str, archive_p
     attempts = max(1, retry_limit + 1)
     error = "verification-failed"
     for index in range(attempts):
-        await NotificationService.update(db, notif_id, progress=25 + index * 10, message=f"Creating archive... ({index + 1}/{attempts})")
+        # 修正 (不具合 ⑧): 各リトライ境界でキャンセル確認。
+        raise_if_cancelled(notif_id)
+        await NotificationService.update(
+            db, notif_id, progress=25 + index * 10,
+            message=_i18n("backup.notif.archiving", index=index + 1, total=attempts),
+        )
         if os.path.exists(archive_path):
             os.remove(archive_path)
         await asyncio.to_thread(create_archive, server_dir, archive_path, fmt, level, items)
-        await NotificationService.update(db, notif_id, progress=55 + index * 10, message="Verifying MD5 / SHA256...")
+        raise_if_cancelled(notif_id)
+        await NotificationService.update(
+            db, notif_id, progress=55 + index * 10,
+            message=_i18n("backup.notif.verifying"),
+        )
         try:
             first = await asyncio.to_thread(calculate_hashes, archive_path)
             second = await asyncio.to_thread(calculate_hashes, archive_path)

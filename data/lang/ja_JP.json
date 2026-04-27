@@ -45,7 +45,9 @@
     "unknown": "不明",
     "back_to_server": "サーバー詳細に戻る",
     "retry": "再試行",
-    "none": "なし"
+    "none": "なし",
+    "cancelling": "キャンセル中…",
+    "cancelled": "キャンセル済み"
   },
   "server": {
     "status": {
@@ -330,7 +332,9 @@
       "pending": "待機中",
       "running": "実行中",
       "done": "完了",
-      "failed": "失敗"
+      "failed": "失敗",
+      "cancelling": "キャンセル中",
+      "cancelled": "キャンセル済み"
     },
     "management_title": "バックアップ管理",
     "count": "{count} 件",
@@ -418,8 +422,8 @@
       "priorityUpTitle": "優先度を上げる",
       "priorityDownTitle": "優先度を下げる",
       "removeTitle": "削除",
-      "rootLabel": "保存先ルート (フォルダパス / ID)",
-      "rootHint": "フォルダ選択から指定するのを推奨",
+      "rootLabel": "保存先ルート",
+      "rootHint": "「フォルダ選択」から指定するのを推奨",
       "rootSelectDisabled": "まだ利用できません",
       "localPathLabel": "保存先パス (絶対パス)",
       "localPathHint": "例: /srv/backups/server1",
@@ -500,7 +504,19 @@
       "credentialsKept": "保存済み認証情報は維持されます",
       "credentialsRestored": "前回保存した認証情報を読み込みました",
       "savedTokenHint": "保存済みトークンは「●」で表示しています",
-      "gdriveTokenLost": "Google Drive のトークンが見つかりません。再ログインしてください。"
+      "gdriveTokenLost": "Google Drive のトークンが見つかりません。再ログインしてください。",
+      "rootHelperGoogleDrive": "Google Drive フォルダ",
+      "rootHelperOneDrive": "OneDrive フォルダ",
+      "rootHelperDropbox": "Dropbox フォルダ",
+      "rootHelperS3": "S3 プレフィックス",
+      "rootHelperFtp": "リモートディレクトリ",
+      "rootHelperSmb": "共有内のサブフォルダ",
+      "rootHelperLocal": "ローカルパス",
+      "rootIdBasedPlaceholder": "「フォルダ選択」を押してフォルダを選んでください",
+      "savedClientSecret": "Client Secret 保存済み",
+      "savedAccessToken": "Access Token 保存済み",
+      "savedRefreshToken": "Refresh Token 保存済み",
+      "oauthClientSecretReentry": "保存済みの Client Secret では再認証できません。Client Secret を再入力してから OAuth ログインしてください。"
     },
     "compression_preset_low": "低",
     "compression_preset_medium": "中",
@@ -525,7 +541,34 @@
     "notif_local_done": "ローカル保存が完了しました",
     "notif_gdrive_start": "Google Drive へのアップロードを開始",
     "notif_gdrive_success": "Google Drive へのアップロードが完了しました",
-    "notif_gdrive_failed": "Google Drive へのアップロードに失敗: {message}"
+    "notif_gdrive_failed": "Google Drive へのアップロードに失敗: {message}",
+    "other_profile": "その他",
+    "manual_upload_label": "手動アップロード",
+    "notif": {
+      "starting": "バックアップを開始しています…",
+      "pre_tasks": "事前タスクを実行中…",
+      "collecting": "対象ファイルを収集中…",
+      "archiving": "アーカイブ作成中… ({index}/{total})",
+      "verifying": "MD5 / SHA-256 を検証中…",
+      "encrypting": "アーカイブを暗号化中…",
+      "local_saved": "ローカル保存が完了しました。外部ストレージへアップロードを開始します…",
+      "uploading": "{name} ({type}) へアップロード中…",
+      "uploading_gdrive": "Google Drive へアップロード中… ({name})",
+      "uploaded": "{name} ({type}) へアップロードしました: {location}",
+      "uploaded_gdrive": "Google Drive へのアップロードが完了しました ({name})",
+      "upload_failed": "ファイルアップロードに失敗しました: {error}",
+      "post_tasks": "事後タスクを実行中…",
+      "cleanup_old": "古いバックアップを整理中…",
+      "completed_ok": "バックアップが完了しました。MD5={md5} SHA256={sha256}",
+      "completed_external_partial": "バックアップが完了しました (一部の外部アップロードに失敗: {detail})",
+      "completed_external_all_failed": "バックアップは完了しましたが、すべての外部ストレージへのアップロードに失敗しました: {detail}",
+      "failed": "バックアップに失敗しました: {error}",
+      "cancelled": "バックアップはキャンセルされました",
+      "cancelling": "キャンセル中…",
+      "upload_start": "ファイルアップロードを受け付けました…",
+      "upload_writing": "ディスクに書き出し中…",
+      "upload_done": "{name} を {profile} に追加しました ({size} bytes)"
+    }
   },
   "users": {
     "title": "ユーザー管理",
@@ -816,7 +859,16 @@
     "upload_started": "アップロードを開始しました",
     "upload_progress": "アップロード中...",
     "upload_success": "アップロードが完了しました",
-    "upload_failed": "アップロードに失敗しました"
+    "upload_failed": "アップロードに失敗しました",
+    "status_running": "実行中",
+    "status_success": "完了",
+    "status_failed": "失敗",
+    "status_cancelling": "キャンセル中",
+    "status_cancelled": "キャンセル済み",
+    "cancel": "キャンセル",
+    "cancel_requested": "キャンセル要求を送信しました",
+    "cancel_failed": "キャンセル要求に失敗しました",
+    "cancel_failed_no_server": "サーバー情報が取得できないためキャンセルできません"
   },
   "server_detail": {
     "title": "サーバー詳細",

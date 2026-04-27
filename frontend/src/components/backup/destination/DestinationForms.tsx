@@ -2,33 +2,14 @@
 /**
  * 保存先種別ごとのフォームコンポーネント群。
  *
- * それぞれの保存先で要求される入力が大きく異なるため、
- * 1 つの巨大フォームに詰め込まず、保存先種別ごとに分割している。
- *
- * 外部公開コンポーネント:
- *   LocalForm, S3Form, GoogleDriveForm, OneDriveForm, DropboxForm,
- *   FtpForm, FtpsForm, SftpForm, SmbForm
- *
- * 全フォームは同じ Props を受け取る:
- *   credentials  : 現在の認証情報 (UI state)
- *   onCredentialsChange: パッチ適用コールバック
- *   remotePath   : 現在の保存先ルート (表示用途、書き換えはフォルダピッカー経由が基本)
- *   onRootBrowseRequest?: フォームからフォルダピッカーを開くためのフック
- *   authState?  : 認証状態 (未設定 / 設定済み / 認証済み / 期限切れ / エラー)
- *   authHint?   : 認証状態に対するヒントテキスト (翻訳済み文字列)
- *   onStartOAuth?   : (削除済み) OAuth ボタンは親の BackupStorageTargetsEditor に一本化
- *   onRefreshOAuth? : (削除済み) 同上
- *   onTestConnection?: (削除済み) 同上
- *
- * 修正:
- *   (1) 画面に OAuth ログイン/フォルダ選択/接続確認ボタンが 2 重表示される問題を解消。
- *       各フォームの下部フッター (旧 DestinationAuthFooter) からアクションボタン群を除去し、
- *       **認証状態ラベルとヒントだけ** を残す形にリファクタ。
- *       実アクションボタンは親 (BackupStorageTargetsEditor) の下段アクション行に一本化。
- *   (2) すべてのラベル・プレースホルダ・ノートを i18n キーでラップ。
- *   (3) バックエンドが `••••••••` マスクで返す「登録済みシークレット」を
- *       そのまま `value` に入れる。ユーザーが変更したい時だけ上書き入力する UX にする。
- *       プレースホルダには「(登録済み・変更する場合は入力してください)」ヒントを出す。
+ * 修正 (今回):
+ *  - 不具合 ② :
+ *      Google Drive など ID ベース保存先で `保存先ルート` 入力欄に folderId が
+ *      生で出ていた問題を解消。`RootPathField` は人間可読の
+ *      `rootDisplayPath` を優先して表示する readonly テキストにし、
+ *      ID は小さく補助表示する。
+ *      ラベルも「保存先ルート (フォルダパス / ID)」から「保存先ルート」へ簡素化し、
+ *      補助行に「Google Drive フォルダ」 / 「ローカルパス」等を出す。
  */
 import {
   Lock,
@@ -43,31 +24,24 @@ import { SECRET_MASK } from '@/lib/authState'
 export const INPUT =
   'w-full rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-2.5 text-sm text-gray-700 outline-none focus:border-pastel-pink/60 dark:border-dream-border dark:bg-dream-bg dark:text-white'
 
+const READONLY_INPUT =
+  'w-full rounded-2xl border-2 border-pastel-blue/30 bg-pastel-blue/10 px-4 py-2.5 text-sm text-gray-700 outline-none dark:border-dream-border dark:bg-dream-bg/40 dark:text-white'
+
 export interface FormProps {
   credentials: Record<string, any>
   onCredentialsChange: (patch: Record<string, any>) => void
   remotePath: string
   onRemotePathChange?: (path: string) => void
   onRootBrowseRequest?: () => void
-  /**
-   * 修正: Google Drive など ID ベース保存先の「人間が読めるパス」。
-   *       (例: "My Drive / backups / server1")。フォームで表示に使う。
-   */
+  /** Google Drive など ID ベース保存先の「人間が読めるパス」 */
   rootDisplayPath?: string
 
-  /** 認証状態と翻訳済みヒント (表示専用) */
   authState?: BackupDestinationAuthState
   authHint?: string
 
-  /**
-   * 修正: OAuth / 接続確認などのアクションコールバックはフォーム内で使わない。
-   * すべて親側 (BackupStorageTargetsEditor の下段アクション行) に集約する。
-   * 旧 API の型互換のために受け取るが、ここでは使わない。
-   */
   onStartOAuth?: () => void
   onRefreshOAuth?: () => void
   onTestConnection?: () => void
-  /** 非同期中に各種ボタンを抑止するためのフラグ */
   busy?: boolean
 }
 
@@ -97,13 +71,6 @@ function Field({
   )
 }
 
-// ---------------------------------------------------------------------------
-// 修正: 全保存先タイプ共通の「認証状態フッター」。
-//       旧実装ではここに OAuth ログイン / 接続確認 ボタンが入っていたが、
-//       親の BackupStorageTargetsEditor でも同じボタンをレンダリングしていたため
-//       「保存先種別ごとに 2 つずつボタンが見える」重複表示になっていた。
-//       本修正では **バッジとヒントだけ** を表示する純粋な状態表示コンポーネントに変更。
-// ---------------------------------------------------------------------------
 function DestinationAuthFooter({
   state,
   hint,
@@ -119,25 +86,26 @@ function DestinationAuthFooter({
   )
 }
 
-/**
- * 修正: バックエンドから返ってきたマスク値 (`••••••••`) は
- *       「値が保存済み」を示すサイン。そのまま value に入れる。
- *       ユーザーが文字を打てば上書きされ、変更扱いになる。
- */
 function maskPlaceholder(credentials: Record<string, any>, key: string, savedLabel: string): string | undefined {
-  // すでにマスク or 実値がフォームに入っている時は placeholder は空でよい。
   if (credentials[key]) return undefined
   return savedLabel
 }
 
 /**
- * 修正 (今回): 「フォルダを選択」ボタンがフォーム内 (RootPathField) と
- *       親のアクション行の両方に存在し、どの保存先種別でも 2 個表示されていた。
- *       このフィールドではパス表示 + テキスト入力のみに縮退し、
- *       フォルダ選択ボタンは BackupStorageTargetsEditor のアクション行に一本化する。
- *       (以前はここにもボタンがあったため重複表示の原因になっていた)
+ * 修正 (不具合 ②):
+ *   `RootPathField` は ID ベース保存先 (Google Drive 等) のとき
+ *   `rootDisplayPath` を優先して表示するように変更。
+ *   ID は補助表示として小さく出し、編集はフォルダ選択モーダル経由に絞る。
+ *
+ *   - Google Drive のように ID が来る保存先:
+ *     - 大きい欄: rootDisplayPath (例: "My Drive / backups / server1")
+ *     - 小さい欄: t('backup.destination.rootIdHint', { id }) で folder ID
+ *     - 入力は readonly。
+ *   - パスベース保存先 (S3 / FTP / SMB / Local 等):
+ *     - 従来どおり `remotePath` を編集できるテキストフィールド。
  */
 function RootPathField({
+  storageType,
   remotePath,
   rootDisplayPath,
   onRemotePathChange,
@@ -145,22 +113,60 @@ function RootPathField({
   browseDisabled,
   browseDisabledReason,
 }: FormProps & {
+  storageType: BackupStorageType
   placeholder?: string
   browseDisabled?: boolean
   browseDisabledReason?: string
 }) {
   const { t } = useI18n()
+  const isIdBased = storageType === 'google_drive' || storageType === 'onedrive'
+
+  const helperLabelByType = (type: BackupStorageType): string => {
+    switch (type) {
+      case 'google_drive': return t('backup.destination.rootHelperGoogleDrive')
+      case 'onedrive': return t('backup.destination.rootHelperOneDrive')
+      case 'dropbox': return t('backup.destination.rootHelperDropbox')
+      case 's3': return t('backup.destination.rootHelperS3')
+      case 'ftp':
+      case 'ftps':
+      case 'sftp': return t('backup.destination.rootHelperFtp')
+      case 'smb':
+      case 'cifs': return t('backup.destination.rootHelperSmb')
+      case 'local': return t('backup.destination.rootHelperLocal')
+      default: return ''
+    }
+  }
+
   return (
-    <Field label={t('backup.destination.rootLabel')} hint={t('backup.destination.rootHint')}>
+    <Field
+      label={t('backup.destination.rootLabel')}
+      hint={helperLabelByType(storageType)}
+    >
       <div className="flex items-stretch gap-2">
-        <input
-          value={remotePath}
-          onChange={(ev) => onRemotePathChange?.(ev.target.value)}
-          className={`${INPUT} flex-1`}
-          placeholder={placeholder || '/backups'}
-        />
+        {isIdBased ? (
+          // 修正: 大きな欄には人間可読の表示パス。空のときはガイド文。
+          <input
+            value={rootDisplayPath || (remotePath ? '' : '')}
+            readOnly
+            className={`${READONLY_INPUT} flex-1`}
+            placeholder={t('backup.destination.rootIdBasedPlaceholder')}
+          />
+        ) : (
+          <input
+            value={remotePath}
+            onChange={(ev) => onRemotePathChange?.(ev.target.value)}
+            className={`${INPUT} flex-1`}
+            placeholder={placeholder || '/backups'}
+          />
+        )}
       </div>
-      {rootDisplayPath && (
+      {isIdBased && remotePath && (
+        // 修正: ID ベース保存先は ID を小さく補助表示する (UI は表示パス主体)
+        <p className="mt-1 truncate font-mono text-[10px] text-gray-400">
+          {t('backup.destination.rootIdHint', { id: remotePath })}
+        </p>
+      )}
+      {isIdBased && rootDisplayPath && (
         <p className="mt-1 text-[11px] font-semibold text-gray-500 dark:text-gray-300">
           {t('backup.destination.rootSelectedDisplay', { path: rootDisplayPath })}
         </p>
@@ -264,6 +270,7 @@ export function S3Form(props: FormProps) {
       <div className="md:col-span-2">
         <RootPathField
           {...props}
+          storageType="s3"
           placeholder={t('s3.form.rootPlaceholder')}
           browseDisabled={browseDisabled}
           browseDisabledReason={browseDisabled ? t('s3.help.credentialsRequired') : undefined}
@@ -277,12 +284,10 @@ export function S3Form(props: FormProps) {
 }
 
 // ---------------------------------------------------------------------------
-// OAuth 系共通: Client ID / Secret / Access Token / Refresh Token 入力
+// OAuth 系共通
 // ---------------------------------------------------------------------------
 function OAuthCommonFields({ credentials, onCredentialsChange }: FormProps) {
   const { t } = useI18n()
-  // 修正: マスク値プレースホルダ — DB から引き戻された時に
-  //       「登録済み・変更する場合は入力してください」を hint として表示する。
   const savedHint = t('googleDrive.help.savedSecretPlaceholder')
   return (
     <div className="grid gap-3 md:grid-cols-2">
@@ -328,7 +333,7 @@ function OAuthCommonFields({ credentials, onCredentialsChange }: FormProps) {
 export function GoogleDriveForm(props: FormProps) {
   const { credentials, authState, authHint } = props
   const { t } = useI18n()
-  const browseDisabled = !credentials.access_token
+  const browseDisabled = !credentials.access_token && credentials.access_token !== SECRET_MASK
   return (
     <div className="space-y-3">
       <OAuthCommonFields {...props} />
@@ -345,6 +350,7 @@ export function GoogleDriveForm(props: FormProps) {
       </p>
       <RootPathField
         {...props}
+        storageType="google_drive"
         placeholder={t('googleDrive.form.folderIdPlaceholder')}
         browseDisabled={browseDisabled}
         browseDisabledReason={
@@ -359,7 +365,7 @@ export function GoogleDriveForm(props: FormProps) {
 export function OneDriveForm(props: FormProps) {
   const { credentials, authState, authHint } = props
   const { t } = useI18n()
-  const browseDisabled = !credentials.access_token
+  const browseDisabled = !credentials.access_token && credentials.access_token !== SECRET_MASK
   return (
     <div className="space-y-3">
       <OAuthCommonFields {...props} />
@@ -373,6 +379,7 @@ export function OneDriveForm(props: FormProps) {
       </Field>
       <RootPathField
         {...props}
+        storageType="onedrive"
         placeholder={t('oneDrive.form.folderIdPlaceholder')}
         browseDisabled={browseDisabled}
         browseDisabledReason={
@@ -387,12 +394,13 @@ export function OneDriveForm(props: FormProps) {
 export function DropboxForm(props: FormProps) {
   const { credentials, authState, authHint } = props
   const { t } = useI18n()
-  const browseDisabled = !credentials.access_token
+  const browseDisabled = !credentials.access_token && credentials.access_token !== SECRET_MASK
   return (
     <div className="space-y-3">
       <OAuthCommonFields {...props} />
       <RootPathField
         {...props}
+        storageType="dropbox"
         placeholder={t('dropbox.form.rootPlaceholder')}
         browseDisabled={browseDisabled}
         browseDisabledReason={
@@ -471,6 +479,7 @@ export function FtpForm(props: FormProps) {
       <FtpCommonFields {...props} />
       <RootPathField
         {...props}
+        storageType="ftp"
         placeholder={t('ftp.form.rootPlaceholder')}
         browseDisabled={browseDisabled}
         browseDisabledReason={browseDisabled ? t('ftp.help.hostRequired') : undefined}
@@ -509,6 +518,7 @@ export function FtpsForm(props: FormProps) {
       </div>
       <RootPathField
         {...props}
+        storageType="ftps"
         placeholder={t('ftp.form.rootPlaceholder')}
         browseDisabled={browseDisabled}
         browseDisabledReason={browseDisabled ? t('ftp.help.hostRequired') : undefined}
@@ -625,6 +635,7 @@ export function SftpForm(props: FormProps) {
       </div>
       <RootPathField
         {...props}
+        storageType="sftp"
         placeholder={t('sftp.form.rootPlaceholder')}
         browseDisabled={browseDisabled}
         browseDisabledReason={browseDisabled ? t('ftp.help.hostRequired') : undefined}
@@ -685,6 +696,7 @@ export function SmbForm(props: FormProps) {
       </div>
       <RootPathField
         {...props}
+        storageType="smb"
         placeholder={t('smb.form.rootPlaceholder')}
         browseDisabled={browseDisabled}
         browseDisabledReason={browseDisabled ? t('smb.help.serverRequired') : undefined}
@@ -728,12 +740,6 @@ export function DestinationForm({ type, ...rest }: FormProps & { type: BackupSto
   }
 }
 
-/**
- * 保存先種別の表示ラベル。
- * 修正: i18n バックエンドで翻訳ファイルから拾えるよう、
- *       `backup.destination.typeLabels.*` を参照する `storageTypeLabel` フックを
- *       併設した。既存の静的な `STORAGE_TYPE_LABELS` も後方互換で残す。
- */
 export const STORAGE_TYPE_LABELS: Record<string, string> = {
   local: 'Local Disk',
   google_drive: 'Google Drive',
@@ -753,12 +759,6 @@ export function useStorageTypeLabel() {
     t(`backup.destination.typeLabels.${type}`) || STORAGE_TYPE_LABELS[type] || type
 }
 
-/**
- * 修正 (今回): ローカルディスクは「基本タブ」側で設定されるため、
- *       高度設定の "種別" 一覧からは除外する。
- *       既存データで storage_type='local' のターゲットがある場合は
- *       LocalForm が表示されるが、新規選択肢には出現しない。
- */
 export const ALL_STORAGE_TYPES: BackupStorageType[] = [
   'google_drive',
   's3',

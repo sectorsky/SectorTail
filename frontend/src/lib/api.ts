@@ -98,6 +98,11 @@ export const backupApi = {
   updateProfile: (serverId: string, profileId: string, data: any) => api.patch(`/backup/${serverId}/profiles/${profileId}`, data),
   deleteProfile: (serverId: string, profileId: string) => api.delete(`/backup/${serverId}/profiles/${profileId}`),
   runProfile: (serverId: string, profileId: string) => api.post(`/backup/${serverId}/profiles/${profileId}/run`),
+  /**
+   * 修正 (不具合 ⑧): 実行中バックアップジョブをキャンセルする。
+   *   通知センターの「キャンセル」ボタンから呼ぶ。
+   */
+  cancelJob: (serverId: string, notifId: string) => api.post(`/backup/${serverId}/jobs/${notifId}/cancel`),
   list: (serverId: string) => api.get(`/backup/${serverId}/list`),
   preview: (serverId: string, path: string) => api.post(`/backup/${serverId}/preview`, { path }),
   restore: (serverId: string, path: string, options: any = {}) => api.post(`/backup/${serverId}/restore`, { path, options }),
@@ -107,23 +112,10 @@ export const backupApi = {
     form.append('file', file)
     return api.post(`/backup/${serverId}/upload`, form)
   },
-  /**
-   * 修正: ローカル保存済みバックアップをダウンロードするための URL を返す。
-   *       aタグや window.open で使うことを想定して token をクエリパラメータとして付与しない。
-   *       Authorization ヘッダーでのストリーム取得 (axios.get) を推奨。
-   */
   downloadStream: (serverId: string, path: string) =>
     api.get(`/backup/${serverId}/download`, { params: { path }, responseType: 'blob' }),
 }
 
-/**
- * バックアップ保存先 (destination) 専用 API クライアント。
- *
- * - 型一覧の取得
- * - 未保存設定での接続確認・フォルダ一覧取得
- * - OAuth 認可フロー (start / callback / refresh)
- * - プロファイルに紐付いた保存先の接続確認・フォルダ一覧・ルート選択・アップロード・並べ替え
- */
 export const backupDestApi = {
   types: () => api.get('/backup/destinations/types'),
   testConnection: (payload: any) => api.post('/backup/destinations/test-connection', payload),
@@ -136,10 +128,16 @@ export const backupDestApi = {
     api.get(`/backup/${serverId}/profiles/${profileId}/destinations`),
   testSaved: (serverId: string, profileId: string, targetId: string) =>
     api.post(`/backup/${serverId}/profiles/${profileId}/destinations/${targetId}/test-connection`),
+  /**
+   * 修正 (不具合 ① / ②): 保存済み destination を「DB 上の真の credentials」で
+   *   ブラウズする。フロントが masked credentials を送り続けると、
+   *   `Authorization: Bearer ••••••••` で httpx が ASCII codec エラーを起こすため、
+   *   保存済みプロファイルでは必ずこちらを使う。
+   */
   browseSaved: (serverId: string, profileId: string, targetId: string, payload: any) =>
     api.post(`/backup/${serverId}/profiles/${profileId}/destinations/${targetId}/browse`, payload),
-  selectRoot: (serverId: string, profileId: string, targetId: string, remote_path: string) =>
-    api.post(`/backup/${serverId}/profiles/${profileId}/destinations/${targetId}/select-root`, { remote_path }),
+  selectRoot: (serverId: string, profileId: string, targetId: string, body: any) =>
+    api.post(`/backup/${serverId}/profiles/${profileId}/destinations/${targetId}/select-root`, body),
   uploadTo: (serverId: string, profileId: string, targetId: string, file: File) => {
     const form = new FormData()
     form.append('file', file)

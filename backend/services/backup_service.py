@@ -1,6 +1,7 @@
 import json
 import logging
 import os
+from datetime import datetime, timezone
 from typing import Any
 
 from sqlalchemy import select
@@ -9,6 +10,26 @@ from services.backup_restore import preview_backup, restore_backup
 from services.backup_runtime import cleanup_old_backups, execute_profile_backup
 
 logger = logging.getLogger(__name__)
+
+
+def _ensure_utc_iso(dt: datetime | None) -> str | None:
+    """
+    修正 (不具合 ③):
+      DB から読み出した `created_at` が naive (tz=None) で来ても、
+      フロント側の `formatDateTZ` が
+      「全体設定で選んだタイムゾーン」 で正しく描画できるよう、
+      必ず UTC tz 付きの ISO8601 を返す。
+      これにより `2024-01-01T12:00:00+00:00` のような形になり、
+      `new Date(iso).toLocaleString(locale, { timeZone })` が
+      期待通りタイムゾーン変換できるようになる。
+    """
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    else:
+        dt = dt.astimezone(timezone.utc)
+    return dt.isoformat()
 
 
 async def list_backups(db, server_id: str) -> list[dict[str, Any]]:
@@ -22,7 +43,8 @@ async def list_backups(db, server_id: str) -> list[dict[str, Any]]:
             "name": item.name,
             "path": item.path,
             "size_bytes": item.size_bytes,
-            "created_at": item.created_at.isoformat(),
+            # 修正 (不具合 ③): UTC 明示の ISO で返し、フロントで TZ 変換する。
+            "created_at": _ensure_utc_iso(item.created_at),
             "status": item.status,
             "profile_id": item.profile_id,
             "profile_name": item.profile_name,
