@@ -395,9 +395,9 @@
     "storage_enabled": "Enable this target",
     "storage_credentials_placeholder": "{\n  \"access_token\": \"...\"\n}",
     "storage_targets_empty": "No external storage target configured yet.",
-    "task_phase_hint": "Choose server actions and optional shell commands.",
+    "task_phase_hint": "Choose server actions or run custom commands.",
     "task_restart": "Restart Server",
-    "task_command": "Shell Commands",
+    "task_command": "Custom Command",
     "task_command_placeholder": "One command per line. Runs on the host OS.",
     "tree_hint": "Select folders or files like a file manager tree.",
     "select_profile_title": "Select Backup Profile",
@@ -496,7 +496,11 @@
       "rootDisplayHint": "Human-readable folder name inside My Drive",
       "gdriveRootName": "My Drive",
       "rootSelectedDisplay": "Selected folder: {path}",
-      "rootIdHint": "Internal id: {id}"
+      "rootIdHint": "Internal id: {id}",
+      "credentialsKept": "Existing credentials are preserved",
+      "credentialsRestored": "Credentials from the previous save have been loaded",
+      "savedTokenHint": "Saved tokens are shown as \"●\"",
+      "gdriveTokenLost": "Google Drive token not found. Please re-login."
     },
     "compression_preset_low": "Low",
     "compression_preset_medium": "Medium",
@@ -516,7 +520,12 @@
     "gdrive_upload_started": "Starting Google Drive upload",
     "gdrive_upload_success": "Google Drive upload completed",
     "gdrive_upload_failed": "Google Drive upload failed: {message}",
-    "storage_upload_partial_failures": "Some external storage uploads failed"
+    "storage_upload_partial_failures": "Some external storage uploads failed",
+    "unlimited_helper": "0 means unlimited",
+    "notif_local_done": "Local backup saved",
+    "notif_gdrive_start": "Starting Google Drive upload",
+    "notif_gdrive_success": "Google Drive upload completed",
+    "notif_gdrive_failed": "Google Drive upload failed: {message}"
   },
   "users": {
     "title": "User Management",

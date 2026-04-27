@@ -388,6 +388,16 @@ export default function BackupStorageTargetsEditor({ value, onChange }: Props) {
 
       // credentials (access_token / refresh_token / expires_at) と
       // auth_state (='authenticated') を "同じ commit" で反映。
+      // 修正 (今回): Google は二回目以降の認可で refresh_token を返さないことがある。
+      // 　　payload.refresh_token が未取得なら、既存の refresh_token を保持し
+      // 　　クライアント状態も上書きしないようにする。
+      const credsPatch: Record<string, any> = {
+        access_token: payload.access_token,
+        expires_at: payload.expires_at,
+      }
+      if (payload.refresh_token) {
+        credsPatch.refresh_token = payload.refresh_token
+      }
       applyTargetPatch(
         target.id,
         {
@@ -396,11 +406,7 @@ export default function BackupStorageTargetsEditor({ value, onChange }: Props) {
           last_test_message: 'OAuth authenticated',
           last_test_at: new Date().toISOString(),
         },
-        {
-          access_token: payload.access_token,
-          refresh_token: payload.refresh_token,
-          expires_at: payload.expires_at,
-        },
+        credsPatch,
       )
       toast.success(t('backup.destination.oauthSuccess'))
     } catch (exc: any) {
@@ -440,14 +446,19 @@ export default function BackupStorageTargetsEditor({ value, onChange }: Props) {
         client_secret: creds.client_secret || '',
       })
       const payload = res.data as { access_token: string; refresh_token?: string; expires_at?: number }
+      // 修正 (今回): refresh レスポンスで refresh_token が返らないことを考慮し、
+      //       返ってきたときだけ credentials 上書きする。
+      const refreshPatch: Record<string, any> = {
+        access_token: payload.access_token,
+        expires_at: payload.expires_at,
+      }
+      if (payload.refresh_token) {
+        refreshPatch.refresh_token = payload.refresh_token
+      }
       applyTargetPatch(
         target.id,
         { auth_state: 'authenticated', last_test_message: 'token refreshed' },
-        {
-          access_token: payload.access_token,
-          refresh_token: payload.refresh_token || creds.refresh_token,
-          expires_at: payload.expires_at,
-        },
+        refreshPatch,
       )
       toast.success(t('backup.destination.tokenRefreshed'))
     } catch (exc: any) {

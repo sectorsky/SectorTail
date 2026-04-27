@@ -180,9 +180,16 @@ def _restore_masked_secrets(
         prev_creds = dict(prev.get("credentials") or {})
 
         # マスク値は元値へ差し戻す。それ以外はクライアント値を優先。
+        # 修正 (今回):
+        #   　シークレットキーに対して None / 空文字 / MASK を送られた場合は
+        #   　これを「ユーザーは値を変更していない」と見なし、既存値で上書きされないようにする。
+        #   　これにより「保存したら token が消える」類のバグ (bug ①) を防ぐ。
+        def _is_blanklike(value: Any) -> bool:
+            return value is None or value == "" or value == _MASK_PLACEHOLDER
+
         final_creds: dict[str, Any] = {}
         for k, v in inc_creds.items():
-            if k in _SECRET_KEYS and (v == _MASK_PLACEHOLDER or v == ""):
+            if k in _SECRET_KEYS and _is_blanklike(v):
                 if k in prev_creds and prev_creds[k]:
                     final_creds[k] = prev_creds[k]
                 # 値がなければ入れない

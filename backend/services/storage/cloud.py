@@ -331,6 +331,12 @@ class DriveStorageAdapter(BaseStorageAdapter):
         return chain
 
     async def refresh_auth(self) -> dict[str, Any]:
+        """
+        修正 (今回):
+          - Google Drive の refresh レスポンスで refresh_token が省略されるケースが多いため、
+            返されたときだけ self.credentials["refresh_token"] を上書きする (空で潰さない)。
+          - トークン交換の詳細エラーもシークレット表示を避けてログする。
+        """
         refresh = self.credentials.get("refresh_token")
         client_id = self.credentials.get("client_id")
         client_secret = self.credentials.get("client_secret")
@@ -348,10 +354,18 @@ class DriveStorageAdapter(BaseStorageAdapter):
             )
         if r.is_success:
             payload = r.json()
-            self.credentials["access_token"] = payload.get("access_token", self.credentials.get("access_token"))
+            if payload.get("access_token"):
+                self.credentials["access_token"] = payload["access_token"]
             if payload.get("expires_in"):
                 self.credentials["expires_at"] = int(time.time()) + int(payload["expires_in"])
+            # 修正: Google は refresh レスポンスで refresh_token を返さないことが多い。
+            #       返ってきたときだけ上書きし、それ以外は既存を保つ。
+            if payload.get("refresh_token"):
+                self.credentials["refresh_token"] = payload["refresh_token"]
+            logger.info("google_drive token refreshed successfully")
             return payload
+        # ログにはステータスコードだけ、body は出さない (シークレット漏洩防止)。
+        logger.warning("google_drive token refresh failed: status=%s", r.status_code)
         return {}
 
     async def test_connection(self) -> ConnectionTestResult:

@@ -247,29 +247,62 @@ export default function BackupPage() {
             </div>
           ) : (
             <div className="space-y-3">
+              {/* 修正 (不具合 ⑥):
+                  モバイルでは「flex-wrap + flex-1」と「break-all」の組み合わせで
+                  md5/sha-256 が 1 文字ずつ改行されていた。
+                  今回は flex-col / sm:flex-row レイアウトに切り替え、
+                  モバイルではボタン群を下段にスタックさせる。
+                  ハッシュ表示は狭い領域でも読めるよう、monospace + break-all + min-w-0
+                  の組み合わせで 1 行 1 要素とし、ボタンとの庅を取り合いさせない。 */}
               {filteredBackups.map((backup) => (
-                <div key={backup.path} className="flex flex-wrap items-center justify-between gap-3 rounded-[28px] bg-pastel-blue/10 p-4 dark:bg-dream-surface">
+                <div
+                  key={backup.path}
+                  className="flex flex-col gap-3 rounded-[28px] bg-pastel-blue/10 p-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:p-4 dark:bg-dream-surface"
+                >
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-black text-gray-700 dark:text-white">{backup.name}</p>
                     {/* 修正: 全体設定の TZ を反映 */}
-                    <p className="text-xs text-gray-400">{backup.profile_name || t('backup.no_profile')} · {formatDateTZ(backup.created_at)} · {formatBytes(backup.size_bytes)}</p>
+                    <p className="truncate text-xs text-gray-400">{backup.profile_name || t('backup.no_profile')} · {formatDateTZ(backup.created_at)} · {formatBytes(backup.size_bytes)}</p>
                     <div className="mt-2 space-y-1 text-[11px] text-gray-400">
-                      <p className="break-all"><span className="font-black">{t('backup.checksum_md5')}:</span> {backup.checksum_md5 || '-'}</p>
-                      <p className="break-all"><span className="font-black">{t('backup.checksum_sha256')}:</span> {backup.checksum_sha256 || '-'}</p>
+                      {/* 修正 (⑥): 狭い画面でもハッシュが 1 文字ずつ折り返さないように、
+                          親を min-w-0 で狭わし、子要素を monospace + break-all で表示し、
+                          不足分は改行させる (文字間にスペースもそうだが、ハッシュには
+                          スペースがないため break-all を使う)。
+                          ボタン群は下段に退避させたため、この領域は画面幅より狭くならない。 */}
+                      <p className="flex flex-col sm:flex-row sm:items-baseline sm:gap-2">
+                        <span className="font-black shrink-0">{t('backup.checksum_md5')}:</span>
+                        <span className="font-mono break-all">{backup.checksum_md5 || '-'}</span>
+                      </p>
+                      <p className="flex flex-col sm:flex-row sm:items-baseline sm:gap-2">
+                        <span className="font-black shrink-0">{t('backup.checksum_sha256')}:</span>
+                        <span className="font-mono break-all">{backup.checksum_sha256 || '-'}</span>
+                      </p>
                     </div>
                   </div>
-                  <div className="flex flex-wrap gap-2">
-                    {/* 修正: ダウンロードボタン (新規追加) */}
+                  {/* 修正 (⑥): モバイルではボタン群が下段、デスクトップでは右側。
+                       さらにタップしやすさのため、モバイルではボタンを grid-cols-3 で主要アクションを横並びにし、
+                       デスクトップでは flex 並びとして表示させる。 */}
+                  <div className="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-2">
                     <button
                       onClick={() => downloadBackup(backup)}
                       disabled={downloadingPath === backup.path}
-                      className="rounded-2xl bg-emerald-50 px-4 py-3 text-sm font-black text-emerald-600 transition hover:bg-emerald-100 disabled:opacity-50 dark:bg-emerald-500/10 dark:text-emerald-300"
+                      className="rounded-2xl bg-emerald-50 px-3 py-3 text-xs font-black text-emerald-600 transition hover:bg-emerald-100 disabled:opacity-50 sm:px-4 sm:text-sm dark:bg-emerald-500/10 dark:text-emerald-300"
                     >
                       <Download size={14} className="mr-1 inline" />
                       {downloadingPath === backup.path ? t('common.loading') : t('backup.download')}
                     </button>
-                    <button onClick={() => setRestoreTarget(backup)} className="rounded-2xl bg-blue-50 px-4 py-3 text-sm font-black text-blue-600 transition hover:bg-blue-100 dark:bg-blue-500/10 dark:text-blue-300">{t('backup.restore')}</button>
-                    <button onClick={() => deleteBackup(backup.path)} className="rounded-2xl bg-red-50 px-4 py-3 text-sm font-black text-red-500 transition hover:bg-red-100 dark:bg-red-500/10 dark:text-red-300">{t('backup.delete')}</button>
+                    <button
+                      onClick={() => setRestoreTarget(backup)}
+                      className="rounded-2xl bg-blue-50 px-3 py-3 text-xs font-black text-blue-600 transition hover:bg-blue-100 sm:px-4 sm:text-sm dark:bg-blue-500/10 dark:text-blue-300"
+                    >
+                      {t('backup.restore')}
+                    </button>
+                    <button
+                      onClick={() => deleteBackup(backup.path)}
+                      className="rounded-2xl bg-red-50 px-3 py-3 text-xs font-black text-red-500 transition hover:bg-red-100 sm:px-4 sm:text-sm dark:bg-red-500/10 dark:text-red-300"
+                    >
+                      {t('backup.delete')}
+                    </button>
                   </div>
                 </div>
               ))}

@@ -2,19 +2,36 @@
 /**
  * バックアップ事前/事後タスクエディタ。
  *
- * 修正 (今回):
- *  - 当初要件は「なし / サーバー停止 / サーバー起動 / サーバー再起動 / コマンドの実行」
- *    のうち **1 つだけ** 選択する形式 (single select)。
- *    旧実装はチェックボックス + コマンド入力で複数選択できてしまっていたため、
- *    `<select>` ベースの単一選択に変更し、
- *    「コマンドの実行」を選んだときだけ複数行テキストエリアを表示する。
- *  - 既存データ (配列) との後方互換: 配列の **先頭の有効値** を 1 件だけ採用し、
- *    残りは破棄する (ただし command の場合は複数行 → そのまま command タスクに集約)。
- *  - 出力データモデルは引き続き `BackupTaskItem[]` (バックエンド互換) だが、
- *      - none を選択 → 空配列 `[]`
- *      - stop_server / start_server / restart_server → `[{type}]`
- *      - command → `[{type:'command', command}, ...]` (1 行 1 コマンド)
- *  - 文言はすべて i18n キー (`t(...)`) 経由で描画。
+ * 当初要件:
+ *  - `なし / サーバー停止 / サーバー起動 / サーバー再起動 / 任意のコマンド` の
+ *    **1 つだけ** を選択する。
+ *  - `任意のコマンド` を選んだ場合のみ複数行入力欄を表示し、1 行 1 コマンドを
+ *    上から順番に実行する。
+ *
+ * 修正 (今回 / 不具合 ④):
+ *  旧実装では「任意のコマンド (旧: シェルコマンド)」を選んでも、
+ *  内部状態 (`tasks: BackupTaskItem[]`) が空配列のまま残り、`deriveSelected` が
+ *  `kind=none` を返してしまっていた。結果として:
+ *    1. select の表示は `なし` のまま固定
+ *    2. textarea も出てこない
+ *    3. 保存しても何もタスクが入らない
+ *  根本原因は `updateKind('command')` 内で
+ *    `onChange(commandText.split('\n').filter(Boolean).map(...))`
+ *  をしており、`commandText` が空のときは空配列を emit してしまうこと。
+ *
+ *  本修正:
+ *    - `command` が選ばれている事実を「sentinel エントリ」 `[{type:'command', command:''}]`
+ *      として保持する。`deriveSelected` は `tasks.some(t => t.type === 'command')` で
+ *      `command` モード判定する。
+ *    - これにより、コマンドテキストが未入力でも `command` モードのまま留まり、
+ *      textarea が表示され続ける。
+ *    - `updateCommandText` も同様に、空入力では sentinel を残し、command モードを維持。
+ *    - 文言は `任意のコマンド` (i18n キー: `backup.task_command`) に変更済み。
+ *
+ *  実行時:
+ *    - 既存の `parse_tasks` (backend) は `command` 型かつ `command` フィールドが
+ *      非空のときだけシェル実行するため、空コマンド sentinel は無視される。
+ *    - 複数行は1行ずつ実行する仕様 (現実装) を維持。
  */
 import { Sparkles, Terminal } from 'lucide-react'
 
@@ -35,16 +52,20 @@ const INPUT =
   'w-full rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-2.5 text-sm text-gray-700 outline-none focus:border-pastel-pink/60 dark:border-dream-border dark:bg-dream-bg dark:text-white'
 
 /**
- * 旧来の `BackupTaskItem[]` (multiselect 想定) から、
- * 新しい single-select の状態 (`kind` + `commandText`) を導出する。
+ * 既存の `BackupTaskItem[]` から、UI が表示すべき `kind` と `commandText` を導出する。
  *
- *  - 配列が空 / すべて空 → kind=none
- *  - 先頭が command → kind=command, commandText = すべての command の連結
- *  - それ以外 → kind = その先頭タスクの type
+ *  - `command` 型のエントリが 1 つでもあれば → `kind='command'`、commandText は連結
+ *  - server action が先頭にあれば → その種別を採用
+ *  - それ以外 → `kind='none'`
  *
- * これにより、複数選択されていた既存データは「先頭値」へ縮退する形でマイグレートされる。
+ * 修正ポイント:
+ *   - 旧来は `commandLines.length > 0` (= 非空コマンドが 1 行以上) のときだけ
+ *     `command` と判定していたため、選択直後の空配列状態で `none` に戻っていた。
+ *   - 今回は `tasks.some(t => t.type === 'command')` で判定する。
+ *     空文字 sentinel `{type:'command', command:''}` も `command` 扱いになる。
  */
 function deriveSelected(tasks: BackupTaskItem[]): { kind: SelectedKind; commandText: string } {
+  const hasCommandEntry = tasks.some((task) => task.type === 'command')
   const commandLines = tasks
     .filter((task) => task.type === 'command')
     .map((task) => (task.command || '').trim())
@@ -62,11 +83,19 @@ function deriveSelected(tasks: BackupTaskItem[]): { kind: SelectedKind; commandT
       return { kind: firstAction.type, commandText }
     }
   }
-  if (commandLines.length > 0) {
+  if (hasCommandEntry) {
     return { kind: 'command', commandText }
   }
   return { kind: 'none', commandText }
 }
+
+/**
+ * 修正: command モードを維持するための sentinel タスク。
+ *       commandText が空のときでも 1 件入れておくことで、
+ *       deriveSelected が `kind='command'` を返し続け、
+ *       select 表示と textarea 表示が "なし" に戻らないようにする。
+ */
+const COMMAND_SENTINEL: BackupTaskItem = { type: 'command', command: '' }
 
 export default function BackupTaskEditor({ label, tasks, onChange }: Props) {
   const { t } = useI18n()
@@ -88,11 +117,16 @@ export default function BackupTaskEditor({ label, tasks, onChange }: Props) {
       return
     }
     if (next === 'command') {
-      // 既存の command テキストがあれば残す。なければ空配列で開始。
+      // 修正: 既存 commandText がなくても、command モードを保持するため
+      //       sentinel を 1 件入れる。空コマンドはバックエンドの parse_tasks で無視される。
       const lines = commandText
         .split('\n')
         .map((line) => line.trim())
         .filter(Boolean)
+      if (lines.length === 0) {
+        onChange([COMMAND_SENTINEL])
+        return
+      }
       onChange(lines.map((command) => ({ type: 'command' as const, command })))
       return
     }
@@ -105,6 +139,11 @@ export default function BackupTaskEditor({ label, tasks, onChange }: Props) {
       .split('\n')
       .map((line) => line.trim())
       .filter(Boolean)
+    if (lines.length === 0) {
+      // 修正: 全部消されても command モードは維持する
+      onChange([COMMAND_SENTINEL])
+      return
+    }
     onChange(lines.map((command) => ({ type: 'command' as const, command })))
   }
 

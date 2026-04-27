@@ -140,10 +140,19 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
             await db.commit()
             await db.refresh(record)
             # 修正: 各保存先について「開始 → 完了 / 失敗」を通知センターで追跡可能にする。
+            # 修正: ローカル保存成功をメッセージとして明示してから外部ストレージ転送に進む。
+            await NotificationService.update(
+                db, notif_id, progress=80,
+                message="Local backup saved. Starting external storage uploads...",
+            )
             normalized_targets = StorageService.normalize_targets(profile.storage_targets)
             results = await _upload_with_progress_notifications(
                 db, notif_id, archive_path, normalized_targets, checksums,
             )
+            # 修正: refresh_auth によって access_token が更新されたときは、
+            #       その新しい access_token / expires_at / (必要とあれば) refresh_token を
+            #       profile.storage_targets に以より上書きして永続化する。
+            await _persist_refreshed_tokens(db, profile, normalized_targets)
             record.verification_log = json.dumps({"local": "md5+sha256 verified", "storage": results})
             await db.commit()
             await NotificationService.update(db, notif_id, progress=90, message="Running post-tasks...")
@@ -155,7 +164,8 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
             if results and len(failed_targets) == len(results):
                 # ローカル保存は成功しているので success 扱いだが、メッセージで警告を出す。
                 detail = "; ".join(
-                    f"{r.get('name')}({r.get('storage_type')}): {r.get('detail') or ''}"
+                    f"{r.get('name')}({r.get('storage_type')}): "
+                    f"{_humanize_upload_error(r.get('storage_type', ''), r.get('detail') or '')}"
                     for r in failed_targets
                 )
                 await NotificationService.update(
@@ -164,7 +174,8 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
                 )
             elif failed_targets:
                 detail = "; ".join(
-                    f"{r.get('name')}({r.get('storage_type')}): {r.get('detail') or ''}"
+                    f"{r.get('name')}({r.get('storage_type')}): "
+                    f"{_humanize_upload_error(r.get('storage_type', ''), r.get('detail') or '')}"
                     for r in failed_targets
                 )
                 await NotificationService.update(
@@ -195,6 +206,12 @@ async def _upload_with_progress_notifications(
     修正: 外部ストレージ転送を逆シリアルで実行し、途中の進捗・成否を通知するラッパー。
     「ターゲット名 / 種別 / 開始 / 完了 / 失敗」を逐一 NotificationService.update で
     progress / message に反映させる。UI の通知センターから追跡できるようにする。
+
+    追加修正 (今回):
+      - access_token が無くても refresh_token を使って事前リフレッシュを試みる。
+      - 失敗時のメッセージをユーザー向けにフレンドリーな表現に取り込む
+        (「OAuth access_token is not set」のような内部表現だけを UI に出さない)。
+        なお詳細デバッグ情報は logger に残す (シークレットは出さない)。
     """
     if not targets:
         return []
@@ -214,6 +231,10 @@ async def _upload_with_progress_notifications(
             progress=base_progress + int((index / total) * span),
             message=f"Uploading to {name} ({type_name})...",
         )
+        # 修正: OAuth 型で access_token が未セットだが refresh_token と client 情報が
+        #       ある場合は、アップロード前にリフレッシュを試みる。
+        await _ensure_oauth_token(target)
+
         result = await StorageService.single_upload(archive_path, target, checksums)
         results.append(result)
         if result.get("success"):
@@ -223,17 +244,137 @@ async def _upload_with_progress_notifications(
                 message=f"Uploaded to {name} ({type_name}): {result.get('location') or 'ok'}",
             )
         else:
-            # silent fail にしない — メッセージを明示する。
+            # silent fail にしない — ユーザー向けにフレンドリーなメッセージを出す。
+            user_msg = _humanize_upload_error(type_name, result.get("detail") or "")
             await NotificationService.update(
                 db, notif_id,
                 progress=base_progress + int(((index + 1) / total) * span),
-                message=f"Upload failed: {name} ({type_name}): {result.get('detail') or 'unknown error'}",
+                message=f"Upload failed: {name} ({type_name}): {user_msg}",
             )
+            # 詳細はログにのみ (シークレットは出さない)
             logger.warning(
                 "backup upload failed for target=%s type=%s detail=%s",
-                name, type_name, result.get("detail"),
+                name, type_name, _strip_secrets_from_detail(result.get("detail")),
             )
     return results
+
+
+async def _ensure_oauth_token(target: dict) -> None:
+    """
+    修正 (今回): 実行時に access_token が空でも、refresh_token があれば
+    事前にリフレッシュして access_token を設定する。
+    target['credentials'] (dict) を in-place で更新し、adapter が使えるようにする。
+    ログにシークレットは出さない。
+    """
+    storage_type = target.get("storage_type")
+    if storage_type not in {"google_drive", "onedrive", "dropbox"}:
+        return
+    creds = target.get("credentials")
+    if not isinstance(creds, dict):
+        return
+    has_token = bool(creds.get("access_token"))
+    refresh = creds.get("refresh_token")
+    client_id = creds.get("client_id")
+    client_secret = creds.get("client_secret")
+    if has_token and not _token_near_expiry(creds):
+        return
+    if not (refresh and client_id):
+        return
+    try:
+        from services.storage import resolve_adapter
+        adapter = resolve_adapter(storage_type, target)
+        payload = await adapter.refresh_auth() or {}
+        if payload.get("access_token"):
+            creds["access_token"] = payload["access_token"]
+            target["credentials"] = creds
+            target["_token_refreshed"] = True
+            if payload.get("expires_in"):
+                import time as _t
+                creds["expires_at"] = int(_t.time()) + int(payload["expires_in"])
+            elif payload.get("expires_at"):
+                creds["expires_at"] = int(payload["expires_at"])
+            # 修正: Google は refresh レスポンスで refresh_token を返さないことがあるため、
+            #       返ってきたときだけ上書きする。
+            if payload.get("refresh_token"):
+                creds["refresh_token"] = payload["refresh_token"]
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("oauth refresh failed for %s: %s", storage_type, exc)
+
+
+def _token_near_expiry(creds: dict) -> bool:
+    """expires_at が 60 秒以内に期限切れになるかを判定。未設定の場合は False。"""
+    try:
+        exp = int(creds.get("expires_at") or 0)
+        if not exp:
+            return False
+        import time as _t
+        return exp - int(_t.time()) < 60
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _humanize_upload_error(storage_type: str, detail: str) -> str:
+    """エラー詳細を UI 向けにフレンドリーな表現に変換。シークレットを含まない。"""
+    s = (detail or "").lower()
+    if storage_type == "google_drive":
+        if "access_token is not set" in s or "missing access_token" in s:
+            return (
+                "Google Drive の認証セッションが取得できませんでした。"
+                "プロファイルを開いて「OAuth でログイン」をやり直して保存してください。"
+            )
+        if "folder_id is not a valid identifier" in s:
+            return "Google Drive のフォルダをピッカーで選び直してください。"
+        if "401" in s or "unauthorized" in s or "invalid_grant" in s:
+            return "Google Drive の認証が期限切れもしくは無効です。再ログインしてください。"
+    return detail or "unknown error"
+
+
+def _strip_secrets_from_detail(detail: Any) -> str:
+    """ログ出力用に、トークンと規格の一致しそうな部分をマスクする。"""
+    s = str(detail or "")
+    # Bearer xxxx パターンをマスク
+    import re
+    s = re.sub(r"(Bearer\s+)[A-Za-z0-9._\-]+", r"\1***", s)
+    s = re.sub(r"(access_token\"?\s*:\s*\"?)[^,\"\s}]+", r"\1***", s)
+    s = re.sub(r"(refresh_token\"?\s*:\s*\"?)[^,\"\s}]+", r"\1***", s)
+    s = re.sub(r"(client_secret\"?\s*:\s*\"?)[^,\"\s}]+", r"\1***", s)
+    return s[:500]
+
+
+async def _persist_refreshed_tokens(db, profile, normalized_targets: list[dict]) -> None:
+    """
+    修正 (今回): refresh_auth() によって in-place で更新された access_token /
+    expires_at / refresh_token を profile.storage_targets に以より上書きして DB に保存する。
+    refresh_token は存在するときだけ上書き (Google は返さないことがある)。
+    """
+    refreshed = [t for t in normalized_targets if t.pop("_token_refreshed", False)]
+    if not refreshed:
+        return
+    try:
+        # 現在 DB に保存されている storage_targets をパースし、
+        # refreshed[].id と一致するターゲットの credentials_json を再暗号化して上書き。
+        items = json.loads(profile.storage_targets or "[]")
+        if not isinstance(items, list):
+            return
+        from services.storage_service import StorageService as _SS
+        # normalize して dict 化 (復号済) → 上書き → to_storage_json で再暗号化。
+        existing_norm = _SS.normalize_targets(profile.storage_targets)
+        by_id = {str(t.get("id")): t for t in existing_norm if t.get("id")}
+        for refreshed_target in refreshed:
+            tid = str(refreshed_target.get("id") or "")
+            if not tid or tid not in by_id:
+                continue
+            new_creds = dict(refreshed_target.get("credentials") or {})
+            old_creds = dict(by_id[tid].get("credentials") or {})
+            # 修正: Google Drive で refresh response に refresh_token が無い場合は
+            #       既存の refresh_token を消さない。
+            if not new_creds.get("refresh_token") and old_creds.get("refresh_token"):
+                new_creds["refresh_token"] = old_creds["refresh_token"]
+            by_id[tid]["credentials"] = new_creds
+        profile.storage_targets = _SS.to_storage_json(list(by_id.values()))
+        await db.commit()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("failed to persist refreshed tokens: %s", exc)
 
 
 async def execute_tasks(proc, tasks: list[dict[str, str]]) -> None:

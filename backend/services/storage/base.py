@@ -101,13 +101,38 @@ class BaseStorageAdapter(ABC):
 
     def __init__(self, target: dict[str, Any]):
         self.target = target
-        raw = target.get("credentials_json") or target.get("credentials") or "{}"
-        if isinstance(raw, dict):
-            self.credentials = raw
+        # 修正: 従来は `credentials_json` を優先して json.loads() していたため、
+        #       `normalize_targets` が返す dict を受けても
+        #       `credentials_json` (= 「暗号化済み文字列」 enc:v1:...) を先に拾ってしまい、
+        #       JSONDecodeError で self.credentials = {} になってしまうバグがあった。
+        #       これが「Google Drive アップロード時に access_token が見えない」という
+        #       不具合の根本原因 (bug ②)。
+        #       今回は credentials フィールド (復号済み dict) を **最優先** で採用し、
+        #       それが無い場合に限り credentials_json をパースする。
+        #       credentials_json が `enc:v1:` で始まる場合は StorageService の復号を使う。
+        creds_field = target.get("credentials")
+        if isinstance(creds_field, dict) and creds_field:
+            # normalize_targets が付与した復号済み dict。そのまま使う。
+            self.credentials = dict(creds_field)
         else:
-            try:
-                self.credentials = json.loads(raw) if raw else {}
-            except (TypeError, json.JSONDecodeError):
+            raw = target.get("credentials_json") or creds_field or "{}"
+            if isinstance(raw, dict):
+                self.credentials = dict(raw)
+            elif isinstance(raw, str):
+                if raw.startswith("enc:v1:"):
+                    # DB 保存値がそのまま渡されてきたケース (テスト以外の実行路では
+                    # normalize_targets を通して使うことが望ましいが、安全網として)。
+                    try:
+                        from services.storage_service import _decrypt_credentials  # local import
+                        self.credentials = _decrypt_credentials(raw) or {}
+                    except Exception:  # noqa: BLE001
+                        self.credentials = {}
+                else:
+                    try:
+                        self.credentials = json.loads(raw) if raw else {}
+                    except (TypeError, json.JSONDecodeError):
+                        self.credentials = {}
+            else:
                 self.credentials = {}
         self.remote_path = str(target.get("remote_path") or "")
 

@@ -395,9 +395,9 @@
     "storage_enabled": "この転送先を有効化",
     "storage_credentials_placeholder": "{\n  \"access_token\": \"...\"\n}",
     "storage_targets_empty": "まだ外部ストレージ転送先はありません。",
-    "task_phase_hint": "サーバー操作と任意のシェルコマンドを設定します。",
+    "task_phase_hint": "サーバー操作と任意のコマンドを設定します。",
     "task_restart": "サーバー再起動",
-    "task_command": "シェルコマンド",
+    "task_command": "任意のコマンド",
     "task_command_placeholder": "1 行につき 1 コマンド。ホスト OS 上で実行されます。",
     "tree_hint": "ファイルマネージャー風ツリーから対象を選択します。",
     "select_profile_title": "バックアッププロファイルを選択",
@@ -496,7 +496,11 @@
       "rootDisplayHint": "My Drive 配下のフォルダ名を表示します",
       "gdriveRootName": "My Drive",
       "rootSelectedDisplay": "選択中フォルダ: {path}",
-      "rootIdHint": "内部 ID: {id}"
+      "rootIdHint": "内部 ID: {id}",
+      "credentialsKept": "保存済み認証情報は維持されます",
+      "credentialsRestored": "前回保存した認証情報を読み込みました",
+      "savedTokenHint": "保存済みトークンは「●」で表示しています",
+      "gdriveTokenLost": "Google Drive のトークンが見つかりません。再ログインしてください。"
     },
     "compression_preset_low": "低",
     "compression_preset_medium": "中",
@@ -516,7 +520,12 @@
     "gdrive_upload_started": "Google Drive へのアップロードを開始",
     "gdrive_upload_success": "Google Drive へのアップロードが完了しました",
     "gdrive_upload_failed": "Google Drive へのアップロードに失敗: {message}",
-    "storage_upload_partial_failures": "一部の外部ストレージへのアップロードに失敗しました"
+    "storage_upload_partial_failures": "一部の外部ストレージへのアップロードに失敗しました",
+    "unlimited_helper": "0 で無制限",
+    "notif_local_done": "ローカル保存が完了しました",
+    "notif_gdrive_start": "Google Drive へのアップロードを開始",
+    "notif_gdrive_success": "Google Drive へのアップロードが完了しました",
+    "notif_gdrive_failed": "Google Drive へのアップロードに失敗: {message}"
   },
   "users": {
     "title": "ユーザー管理",
