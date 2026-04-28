@@ -12,6 +12,17 @@ from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
 
+# 修正 (HTTPS / nginx Proxy Manager 配下対応):
+#   PM (や Next.js rewrites) を介してバックエンドに到達したリクエストは、
+#   接続元 IP がプロキシのものになる。クライアントの本来の IP を
+#   `request.client.host` / SlowAPI の rate limit key / 監査ログで使うため、
+#   `X-Forwarded-For` / `X-Forwarded-Proto` / `X-Forwarded-Host` を信頼する
+#   ProxyHeadersMiddleware を追加する (uvicorn 同梱)。
+#   これにより HTTPS で OAuth callback URL 生成やスケーム検出が正しくなる。
+#   ローカル HTTP 環境では X-Forwarded-* ヘッダーが付与されないため
+#   既存動作を壊さない。
+from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
+
 from core.config import settings
 from core.logging import setup_logging
 from database import init_db, create_default_admin
@@ -115,6 +126,14 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# 修正 (HTTPS 対応):
+#   nginx Proxy Manager / Next.js rewrites 越しのリクエストで X-Forwarded-Proto
+#   を読み取り、request.url.scheme を 'https' に訪れるようにする。
+#   trusted_hosts="*" は「どのプロキシからも X-Forwarded-* を信頼」の意。
+#   コンテナ内でのめ闉使用が主体となるため、デフォルトとしては
+#   他の設定上の保護 (ファイアウォール、LAN 限定公開) に依存させる。
+app.add_middleware(ProxyHeadersMiddleware, trusted_hosts="*")
 
 app.include_router(auth.router,        prefix="/api/auth",      tags=["auth"])
 app.include_router(users.router,       prefix="/api/users",     tags=["users"])

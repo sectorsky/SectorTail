@@ -1,13 +1,70 @@
 import axios from 'axios'
 import Cookies from 'js-cookie'
 
-function getApiBase(): string {
+/**
+ * API ベース URL の解決ロジック (HTTPS / nginx Proxy Manager 対応)
+ *
+ * 解決優先度:
+ *   1. `NEXT_PUBLIC_API_URL` が明示指定されていれば必ずそれを使う (CI / Docker compose 等)。
+ *   2. SSR 中 (window 未定義) は localhost:11443 にフォールバック。
+ *   3. ブラウザで HTTPS で開かれている場合 (nginx Proxy Manager 等のリバースプロキシ配下を想定)
+ *      → 同一オリジンを使う ( `https://example.com` )。
+ *      Next.js の `rewrites()` または PM 側の location 設定で `/api/*` がバックエンドへ
+ *      転送されている前提とする。これによりポート 11443 を直接公開しなくても済む。
+ *      旧実装は HTTPS でも `https://<host>:11443` を使ってしまい、PM が転送しないため
+ *      i18n フェッチもログイン POST も全部失敗 ( = ログイン画面で翻訳キーがそのまま出る /
+ *      ログインできない ) という症状を起こしていた。
+ *   4. それ以外 (HTTP / localhost 開発 / ローカル IP) はこれまで通り
+ *      `http://<hostname>:11443` を使う。Next.js の dev サーバ (3000) と
+ *      バックエンド (11443) を別ポートで起動する開発スタイルを壊さないため。
+ *
+ * **重要 (regression \u9632\u6b62)**:
+ *   localhost / \u30ed\u30fc\u30ab\u30eb IP / HTTP \u958b\u767a\u74b0\u5883 \u30fb HTTPS (nginx PM \u914d\u4e0b) \u306e\n *   3 \u7cfb\u7d71\u3059\u3079\u3066\u3067 \u52d5\u4f5c\u3057\u306a\u3051\u308c\u3070\u306a\u3089\u306a\u3044\u3002
+ */
+export function getApiBase(): string {
   if (process.env.NEXT_PUBLIC_API_URL) return process.env.NEXT_PUBLIC_API_URL
   if (typeof window === 'undefined') return 'http://localhost:11443'
+  // HTTPS 配下 (= リバースプロキシ運用) は同一オリジンを使う。
+  if (window.location.protocol === 'https:') return window.location.origin
+  // HTTP 開発環境 / localhost / ローカル IP では旧来通り 11443 を直接叩く。
   return `${window.location.protocol}//${window.location.hostname}:11443`
 }
 
+/**
+ * WebSocket ベース URL の解決。
+ *   - HTTPS 配下 → 同一オリジン (`wss://example.com`)
+ *   - HTTP 開発 → `ws://<hostname>:11443`
+ */
+export function getWsBase(): string {
+  if (typeof window === 'undefined') return 'ws://localhost:11443'
+  if (process.env.NEXT_PUBLIC_API_URL) {
+    return process.env.NEXT_PUBLIC_API_URL.replace(/^http/, 'ws')
+  }
+  if (window.location.protocol === 'https:') {
+    return `wss://${window.location.host}`
+  }
+  return `ws://${window.location.hostname}:11443`
+}
+
 const API_BASE = getApiBase()
+
+/**
+ * Cookie 共通オプション。
+ *   - HTTPS 配下では `secure` を立てる。
+ *   - HTTP 開発環境では立てない (立てると localhost で cookie が落ちて regress する)。
+ *   - sameSite は 'lax' で同一サイト POST/GET には付き、外部サイトからの強制リクエストには付かない。
+ *     (CSRF 対策上、フロントとバックエンドが同一オリジンに揃った HTTPS 環境では実質これで十分)
+ */
+function cookieOptions(): Cookies.CookieAttributes {
+  const isHttps =
+    typeof window !== 'undefined' && window.location.protocol === 'https:'
+  return {
+    expires: 1,
+    sameSite: 'lax',
+    secure: isHttps,
+    path: '/',
+  }
+}
 
 const api = axios.create({
   baseURL: `${API_BASE}/api`,
@@ -24,7 +81,7 @@ api.interceptors.response.use(
   (res) => res,
   (err) => {
     if (err.response?.status === 401) {
-      Cookies.remove('token')
+      Cookies.remove('token', { path: '/' })
       if (typeof window !== 'undefined' && !window.location.pathname.includes('/')) {
         window.location.href = '/'
       }
@@ -42,6 +99,18 @@ export const authApi = {
   },
   me: () => api.get('/auth/me'),
   logout: () => api.post('/auth/logout'),
+}
+
+/**
+ * ログイン直後に呼ぶ。HTTPS 環境では `secure` 付きで cookie を保存し、
+ * HTTP 開発環境では `secure` 無しで保存する。
+ */
+export function setAuthCookie(token: string) {
+  Cookies.set('token', token, cookieOptions())
+}
+
+export function clearAuthCookie() {
+  Cookies.remove('token', { path: '/' })
 }
 
 export const serverApi = {
@@ -82,7 +151,9 @@ export const fileApi = {
     form.append('file', file)
     return api.post(`/files/${serverId}/upload`, form, { params: { path } })
   },
-  downloadUrl: (serverId: string, path: string) => `${API_BASE}/api/files/${serverId}/download?path=${encodeURIComponent(path)}&token=${Cookies.get('token')}`,
+  // 修正 (HTTPS 対応): ダウンロード URL も getApiBase() を使うことで HTTPS 同一オリジンに揃える。
+  downloadUrl: (serverId: string, path: string) =>
+    `${getApiBase()}/api/files/${serverId}/download?path=${encodeURIComponent(path)}&token=${Cookies.get('token') || ''}`,
   rename: (serverId: string, oldPath: string, newName: string) => api.post(`/files/${serverId}/rename`, { old_path: oldPath, new_name: newName }),
   compress: (serverId: string, paths: string[], destName: string) => api.post(`/files/${serverId}/compress`, { paths, dest_name: destName }),
   extract: (serverId: string, path: string) => api.post(`/files/${serverId}/extract`, { path }),

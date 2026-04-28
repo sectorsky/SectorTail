@@ -49,6 +49,25 @@ const nextConfig = {
     ]
   },
 
+  /**
+   * [Fix HTTPS] Next.js サーバが受けた /api/* リクエストをバックエンドへ転送する。
+   *
+   * これにより、フロントがクライアントから "同一オリジン" の /api/* を叩いただけで
+   * バックエンド (11443) に到達するようになる。フロント側は getApiBase() で
+   * HTTPS 時に同一オリジンを選ぶため、nginx Proxy Manager 配下で 11443 を
+   * 公開しなくても、PM は Next.js (3000) だけを転送すれば付随して
+   * バックエンドにも到達できる。
+   *
+   * コード上は以下の 3 ケースすべてをサポートする:
+   *   1. localhost:3000 で next dev 起動 + バックエンド :11443
+   *      → フロントは http なので getApiBase() = http://localhost:11443
+   *        (rewrites も使われるが、直接叩いても動くよう CORS=*)
+   *   2. nginx Proxy Manager 配下 https://<host>
+   *      → フロントは https なので getApiBase() = https://<host>
+   *        → /api/* は Next.js rewrites で バックエンドに転送される
+   *   3. ローカル IP 直打ち http://192.168.x.x:3000
+   *      → フロントは http なので getApiBase() = http://192.168.x.x:11443
+   */
   async rewrites() {
     const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:11443'
     return[

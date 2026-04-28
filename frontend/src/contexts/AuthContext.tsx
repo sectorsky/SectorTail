@@ -4,7 +4,7 @@ import React, {
   useEffect, useRef, ReactNode,
 } from 'react'
 import Cookies from 'js-cookie'
-import { authApi } from '@/lib/api'
+import { authApi, setAuthCookie, clearAuthCookie } from '@/lib/api'
 
 export interface AuthUser {
   id: string
@@ -50,7 +50,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       authApi.me()
         .then(res => { setUser(res.data as AuthUser) })
         .catch(() => {
-          Cookies.remove('token')
+          clearAuthCookie()
           setToken(null)
           setUser(null)
         })
@@ -63,14 +63,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = async (username: string, password: string) => {
     const res = await authApi.login(username, password)
     const { access_token } = res.data
-    Cookies.set('token', access_token, { expires: 1, sameSite: 'lax' })
+    // 修正 (HTTPS 対応): cookie の secure 属性は HTTPS 配下でのみ立てる。
+    //   localhost / ローカル IP の HTTP 開発環境では secure を立てると
+    //   cookie が保存されずログインできなくなるため、setAuthCookie 側で分岐する。
+    setAuthCookie(access_token)
     setToken(access_token)
     const meRes = await authApi.me()
     setUser(meRes.data as AuthUser)
   }
 
   const logout = () => {
-    Cookies.remove('token')
+    clearAuthCookie()
     setToken(null)
     setUser(null)
     window.location.replace('/')

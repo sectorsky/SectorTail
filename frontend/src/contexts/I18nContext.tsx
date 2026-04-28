@@ -13,11 +13,22 @@
  *  └─ 適用ボタン     : applyLang(pendingLang) + DB 保存を呼ぶ
  *
  * これにより「選択してもUIは変わらず、適用して初めて変わる」挙動を実現。
+ *
+ * 修正 (HTTPS 環境でログイン画面の翻訳キーがそのまま表示される問題):
+ *   旧実装は `getApiBase()` を独自に持ち、HTTPS 配下でも常に
+ *   `https://<host>:11443` を組み立てていた。nginx Proxy Manager 配下では
+ *   ポート 11443 が外部公開されないので i18n フェッチが必ず失敗し、
+ *   `BUILTIN_FALLBACK` のごく少数のキーしかロードされず、ログイン画面の
+ *   `t('login.username')` 等が翻訳キーのまま画面に出てしまっていた。
+ *   今回は `@/lib/api` の `getApiBase()` に統一し、HTTPS では同一オリジン、
+ *   HTTP 開発環境では従来通り `:11443` を使うことで、HTTPS 経由でも i18n
+ *   ファイルがフェッチできるようにする。
  */
 import React, {
   createContext, useContext, useState,
   useEffect, useCallback, ReactNode,
 } from 'react'
+import { getApiBase } from '@/lib/api'
 
 type LangData = Record<string, any>
 
@@ -40,6 +51,11 @@ const I18nContext = createContext<I18nContextType | null>(null)
 
 // ── 最低限の組み込みフォールバック ──────────────────────────────────
 // API が落ちていても UI が壊れないように主要キーを収録
+//
+// 修正 (HTTPS 環境): i18n フェッチが万一失敗した場合でもログイン画面が
+// 翻訳キーむき出しにならないよう、`login.*` を含めて最低限のキーを増強する。
+// これは getApiBase() 修正で本来は到達しないパスだが、ネットワーク遅延や
+// バックエンド一時停止時の防御策として追加する。
 const BUILTIN_FALLBACK: LangData = {
   nav: {
     dashboard: 'ダッシュボード', servers: 'サーバー管理',
@@ -54,6 +70,17 @@ const BUILTIN_FALLBACK: LangData = {
     loading: '読み込み中...', error: 'エラーが発生しました',
     saving: '保存中...', save: '保存', cancel: 'キャンセル',
     back_to_server: 'サーバー詳細に戻る',
+  },
+  // 修正 (HTTPS): ログイン画面で必要な最低限の翻訳キーをフォールバックに収録。
+  //   通常は API から取れるが、API 不通時もログイン画面が読める状態を保つ。
+  login: {
+    username: 'ユーザー名',
+    password: 'パスワード',
+    submit_btn: 'ログイン',
+    submitting: 'ログイン中...',
+    success: 'ログインしました',
+    error: 'ユーザー名またはパスワードが正しくありません',
+    hint: '初期管理者アカウント: admin / admin',
   },
   tasks: {
     title: 'バックグラウンドタスク',
@@ -104,12 +131,6 @@ function detectBrowserLang(available: string[]): string {
   return available.includes('ja_JP') ? 'ja_JP'
        : available.includes('en_US') ? 'en_US'
        : available[0] ?? 'ja_JP'
-}
-
-function getApiBase(): string {
-  if (process.env.NEXT_PUBLIC_API_URL) return process.env.NEXT_PUBLIC_API_URL
-  if (typeof window === 'undefined') return 'http://localhost:11443'
-  return `${window.location.protocol}//${window.location.hostname}:11443`
 }
 
 const LS_KEY = 'sector-tail-lang'

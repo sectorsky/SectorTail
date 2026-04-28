@@ -6,21 +6,16 @@ import BackButton from '@/components/BackButton'
 import Cookies from 'js-cookie'
 import { Terminal, Trash2, Download, Play, Square, RotateCcw, RefreshCw } from 'lucide-react'
 import { useI18n } from '@/contexts/I18nContext'
-import { serverApi, consoleApi } from '@/lib/api'
+import { serverApi, consoleApi, getWsBase } from '@/lib/api'
 import toast from 'react-hot-toast'
 import ConsoleViewer from '@/components/console/ConsoleViewer'
 import ConsoleInput from '@/components/console/ConsoleInput'
 
 type ServerStatus = 'running' | 'stopped' | 'starting' | 'stopping' | 'crashed' | 'lost' | null
 
-function getWsBase(): string {
-  if (typeof window === 'undefined') return 'ws://localhost:11443'
-  const proto = window.location.protocol === 'https:' ? 'wss' : 'ws'
-  const host = process.env.NEXT_PUBLIC_API_URL
-    ? process.env.NEXT_PUBLIC_API_URL.replace(/^https?/, proto)
-    : `${proto}://${window.location.hostname}:11443`
-  return host
-}
+// 修正 (HTTPS 対応): WebSocket ベース URL の解決は @/lib/api の getWsBase() に一本化した。
+//   - HTTPS 配下   → wss://<同一オリジン>           (nginx Proxy Manager が WebSocket も転送する前提)
+//   - HTTP  開発   → ws://<hostname>:11443      (旧動作を保証)
 
 const MAX_LOGS = 2000
 const RECONNECT_DELAY_MS = 4000

@@ -12,11 +12,17 @@
  * ● バックエンド /api/settings/ から設定を取得してキャッシュ
  * ● formatDateTZ() でタイムゾーン対応の日時フォーマットを提供
  * ● SSR 時は Asia/Tokyo をデフォルトにして hydration ズレを防止
+ *
+ * 修正 (HTTPS 環境対応):
+ *   独自に持っていた `getApiBase()` を `@/lib/api` のものに統一する。
+ *   旧実装は HTTPS 配下でも `https://<host>:11443` を組み立てていたため、
+ *   nginx Proxy Manager 配下で全体設定の取得が失敗していた。
  */
 import React, {
   createContext, useContext, useState,
   useEffect, useCallback, ReactNode,
 } from 'react'
+import { getApiBase } from '@/lib/api'
 
 export interface AppSettings {
   timezone: string
@@ -45,12 +51,6 @@ const DEFAULT_SETTINGS: AppSettings = {
 }
 
 const SettingsContext = createContext<SettingsContextType | null>(null)
-
-function getApiBase(): string {
-  if (process.env.NEXT_PUBLIC_API_URL) return process.env.NEXT_PUBLIC_API_URL
-  if (typeof window === 'undefined') return 'http://localhost:11443'
-  return `${window.location.protocol}//${window.location.hostname}:11443`
-}
 
 /** Cookies.get をブラウザ環境のみで安全に実行 */
 function getToken(): string {

@@ -3,18 +3,14 @@ import { useState, useEffect, useCallback } from 'react'
 import AppLayout from '@/components/layout/AppLayout'
 import { Search, Download, Package, Loader } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { serverApi } from '@/lib/api'
+import { serverApi, getApiBase } from '@/lib/api'
 import { MinecraftServer } from '@/types'
 import axios from 'axios'
 import Cookies from 'js-cookie'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useI18n } from '@/contexts/I18nContext'
 
-function getApiBase() {
-  if (process.env.NEXT_PUBLIC_API_URL) return process.env.NEXT_PUBLIC_API_URL
-  if (typeof window === 'undefined') return 'http://localhost:11443'
-  return `${window.location.protocol}//${window.location.hostname}:11443`
-}
+// 修正 (HTTPS 対応): 独自の getApiBase を持たず、@/lib/api の共通関数を利用する。
 const api = axios.create({ baseURL: `${getApiBase()}/api`, timeout: 30000 })
 api.interceptors.request.use(cfg => {
   const t2 = Cookies.get('token'); if (t2) cfg.headers.Authorization = `Bearer ${t2}`; return cfg

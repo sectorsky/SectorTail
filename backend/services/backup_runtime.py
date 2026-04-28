@@ -217,6 +217,15 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
             )
             await cleanup_old_backups(db, server.id, profile)
 
+            # 修正 (SMB/CIFS 実保存バグ):
+            #   外部ストレージへのアップロードが 1 つでも失敗した場合、
+            #   通知センターでも「失敗」として見えるように status="failed" を付与する。
+            #   旧実装は all-failed / partial も含めて status="success" を返していたため、
+            #   ユーザーは「SMB へ保存されていない」ことに気づけず、
+            #   「正常終了しているように見える」という不具合を起こしていた。
+            #   Backup レコードの status は引き続き "done" のまま保ち、ローカル保存は
+            #   成功したケースもリスト上で見せるようにして、通知と verification_log に
+            #   失敗詳細を入れるという補助チャネルとする。
             failed_targets = [r for r in results if not r.get("success")]
             if results and len(failed_targets) == len(results):
                 detail = "; ".join(
@@ -225,7 +234,7 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
                     for r in failed_targets
                 )
                 await NotificationService.update(
-                    db, notif_id, progress=100, status="success",
+                    db, notif_id, progress=100, status="failed",
                     message=_i18n("backup.notif.completed_external_all_failed", detail=detail),
                 )
             elif failed_targets:
@@ -234,8 +243,10 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
                     f"{_humanize_upload_error(r.get('storage_type', ''), r.get('detail') or '')}"
                     for r in failed_targets
                 )
+                # partial ケースもユーザーが「気づける」よう failed 手換いにする。
+                # (ローカル保存は成功しているため Backup レコード自体は残る)
                 await NotificationService.update(
-                    db, notif_id, progress=100, status="success",
+                    db, notif_id, progress=100, status="failed",
                     message=_i18n("backup.notif.completed_external_partial", detail=detail),
                 )
             else:
