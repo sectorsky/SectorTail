@@ -67,14 +67,21 @@ import {
 interface Props {
   value: BackupStorageTarget[]
   onChange: (targets: BackupStorageTarget[]) => void
-  /** 修正 (不具合 ① / ⑥): 保存済みプロファイルでは serverId / profileId が渡される。 */
+  /** 修正 (不具合 ① / ⑦): 保存済みプロファイルでは serverId / profileId が渡される。 */
   serverId?: string
   profileId?: string | null
   /**
-   * 修正 (不具合 ⑥): OAuth ログイン直前にフォーム状態を保存するためのコールバック。
+   * 修正 (不具合 ⑦): OAuth ログイン直前にフォーム状態を保存するためのコールバック。
    *   親 (BackupProfileModal) が sessionStorage に書き出す責務を持つ。
    */
   onPersistDraftBeforeOAuth?: () => void
+  /**
+   * 修正 (不具合 ①):
+   *   OAuth ログイン完了直後に呼ばれる。
+   *   親側で backdrop クリックガードをセットしたり、復元可能な draft を
+   *   再退避したりするために使う。
+   */
+  onOAuthCompleted?: () => void
 }
 
 function parseCredentials(target: BackupStorageTarget): Record<string, any> {
@@ -97,6 +104,10 @@ function emptyTarget(index: number): BackupStorageTarget {
   }
 }
 
+// 修正 (不具合 ①):
+//   localStorage ブリッジの共通キー。 oauth/callback ページと同一の値。
+const OAUTH_RESULT_BRIDGE_KEY = 'sector-tail:oauth-result-bridge'
+
 function waitForOAuthMessage(
   expectedState: string,
   popup: Window | null,
@@ -110,33 +121,71 @@ function waitForOAuthMessage(
     let settled = false
     const cleanup = () => {
       window.removeEventListener('message', onMessage)
+      window.removeEventListener('storage', onStorage)
       window.clearInterval(popupTimer)
+      window.clearInterval(bridgePoll)
       window.clearTimeout(timeoutTimer)
+    }
+    const accept = (data: any) => {
+      if (settled) return
+      if (data?.type === 'error') {
+        settled = true
+        cleanup()
+        reject(new Error(data.error_description || data.error || 'OAuth failed'))
+        return
+      }
+      if (typeof data?.code !== 'string' || !data.code) return
+      if (expectedState && data.state && data.state !== expectedState) return
+      settled = true
+      cleanup()
+      resolve({ code: data.code, state: data.state || expectedState })
     }
     const onMessage = (event: MessageEvent) => {
       if (event.origin !== window.location.origin) return
       const data = event.data
       if (!data || typeof data !== 'object') return
       if (data.source !== 'sector-tail-oauth') return
-      if (data.type === 'error') {
-        settled = true
-        cleanup()
-        reject(new Error(data.error_description || data.error || 'OAuth failed'))
-        return
+      accept(data)
+    }
+    // 修正 (不具合 ①):
+    //   postMessage が何らかの理由で届かなかった場合のフォールバック。
+    //   oauth/callback ページが localStorage へ書いた結果を定期ポーリング + storage イベントで拾う。
+    const consumeBridge = () => {
+      try {
+        const raw = window.localStorage.getItem(OAUTH_RESULT_BRIDGE_KEY)
+        if (!raw) return
+        const data = JSON.parse(raw)
+        if (!data || data.source !== 'sector-tail-oauth') return
+        // 限定的に TTL 5 分 (古い関係ないデータを誤取りしない)
+        const ts = Number(data.ts || 0)
+        if (ts && Date.now() - ts > 5 * 60 * 1000) {
+          window.localStorage.removeItem(OAUTH_RESULT_BRIDGE_KEY)
+          return
+        }
+        if (expectedState && data.state && data.state !== expectedState) return
+        window.localStorage.removeItem(OAUTH_RESULT_BRIDGE_KEY)
+        accept(data)
+      } catch {
+        /* noop */
       }
-      if (typeof data.code !== 'string' || !data.code) return
-      if (expectedState && data.state && data.state !== expectedState) return
-      settled = true
-      cleanup()
-      resolve({ code: data.code, state: data.state || expectedState })
+    }
+    const onStorage = (ev: StorageEvent) => {
+      if (ev.key !== OAUTH_RESULT_BRIDGE_KEY) return
+      consumeBridge()
     }
     const popupTimer = window.setInterval(() => {
       if (popup && popup.closed && !settled) {
+        // 修正 (不具合 ①):
+        //   popup が閉じたときも、先に localStorage bridge を一度試してから
+        //   reject する。
+        consumeBridge()
+        if (settled) return
         settled = true
         cleanup()
         reject(new Error('popup closed'))
       }
     }, 700)
+    const bridgePoll = window.setInterval(consumeBridge, 1000)
     const timeoutTimer = window.setTimeout(() => {
       if (!settled) {
         settled = true
@@ -145,6 +194,9 @@ function waitForOAuthMessage(
       }
     }, timeoutMs)
     window.addEventListener('message', onMessage)
+    window.addEventListener('storage', onStorage)
+    // 古い bridge データがすでに書かれているケースも拾う
+    consumeBridge()
   })
 }
 
@@ -154,6 +206,7 @@ export default function BackupStorageTargetsEditor({
   serverId,
   profileId,
   onPersistDraftBeforeOAuth,
+  onOAuthCompleted,
 }: Props) {
   const { t } = useI18n()
   const storageTypeLabel = useStorageTypeLabel()
@@ -364,6 +417,14 @@ export default function BackupStorageTargetsEditor({
         },
         credsPatch,
       )
+      // 修正 (不具合 ①):
+      //   OAuth ログイン完了を親モーダルに通知する。
+      //   親は backdrop close を一時的にガードし、さらに draft を再退避する。
+      try {
+        onOAuthCompleted?.()
+      } catch {
+        /* noop */
+      }
       toast.success(t('backup.destination.oauthSuccess'))
     } catch (exc: any) {
       const msg = exc?.response?.data?.detail || exc?.message || t('backup.destination.oauthFailed')

@@ -180,6 +180,12 @@ export function NotificationCenter({ open, onClose, notifications }: Props) {
           /* noop */
         }
       }
+      // 修正 (不具合 ②): `__other__` / legacy 名称 → 現在の言語で「その他」へ。
+      const LEGACY_OTHER = new Set(['その他', 'Other', 'Otros', '其他', '기타'])
+      const isOtherKey = (v: any) => v === '__other__' || LEGACY_OTHER.has(String(v ?? ''))
+      if (isOtherKey(params.profile_key) || isOtherKey(params.profile)) {
+        params.profile = t('backup.other_profile')
+      }
       const translated = t(key, params)
       // t() がキーをそのまま返した場合 (未定義) は、英語 fallback として key 自体を出す。
       return translated || key

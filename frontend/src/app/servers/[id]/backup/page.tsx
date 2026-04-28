@@ -34,8 +34,28 @@ import { Backup, BackupProfile } from '@/types'
 const FILTER = 'w-full min-w-0 rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-2.5 text-sm text-gray-700 outline-none focus:border-pastel-pink/60 dark:border-dream-border dark:bg-dream-surface dark:text-white sm:min-w-[10.5rem]'
 const normalizePreset = (preset?: string) => preset === 'store' ? 'none' : (preset || 'medium')
 
+// 修正 (不具合 ②):
+//   backend が保存する「その他」プロファイルの内部安定キー。
+//   表示上は現在の言語で「その他 / Other / 其他」を出し分ける。
+//   旧バージョンで作成された日本語 legacy 名称も i18n 表示の対象にする。
+const OTHER_PROFILE_KEY = '__other__'
+const LEGACY_OTHER_NAMES = new Set(['その他', 'Other', 'Otros', '其他', '기타'])
+function isOtherProfileName(name?: string | null): boolean {
+  if (!name) return false
+  if (name === OTHER_PROFILE_KEY) return true
+  return LEGACY_OTHER_NAMES.has(name)
+}
+function useResolveProfileName() {
+  const { t } = useI18n()
+  return (rawName?: string | null, fallback?: string) => {
+    if (isOtherProfileName(rawName)) return t('backup.other_profile')
+    return rawName || fallback || t('backup.no_profile')
+  }
+}
+
 export default function BackupPage() {
   const { t } = useI18n()
+  const resolveProfileName = useResolveProfileName()
   const { formatDateTZ } = useAppSettings()
   const params = useParams()
   const serverId = params.id as string
@@ -238,7 +258,7 @@ export default function BackupPage() {
             <div key={profile.id} className="card-puffy flex flex-col p-5">
               <div className="mb-3 flex items-start justify-between gap-3">
                 <div>
-                  <h3 className="font-black text-gray-800 dark:text-white">{profile.name}</h3>
+                  <h3 className="font-black text-gray-800 dark:text-white">{resolveProfileName(profile.name)}</h3>
                   <p className="mt-1 text-xs text-gray-400">{t('backup.format_label')}: {profile.format} · {t(`backup.compression_preset_${normalizePreset(profile.compression_preset)}`)}</p>
                 </div>
                 <div className="flex gap-2">
@@ -268,7 +288,7 @@ export default function BackupPage() {
           <div className="flex w-full flex-wrap items-stretch gap-2 xl:w-auto xl:justify-end">
             <select value={profileFilter} onChange={(event) => setProfileFilter(event.target.value)} className={FILTER}>
               <option value="all">{t('backup.filter_all_profiles')}</option>
-              {profiles.map((profile) => <option key={profile.id} value={profile.id}>{profile.name}</option>)}
+              {profiles.map((profile) => <option key={profile.id} value={profile.id}>{resolveProfileName(profile.name)}</option>)}
             </select>
             <div className="flex w-full flex-col gap-2 rounded-[24px] border border-pastel-blue/30 bg-white/70 px-3 py-2 sm:flex-row sm:items-center dark:border-dream-border dark:bg-dream-surface/80 xl:w-auto">
               <div className="flex items-center gap-2 px-1 text-xs font-black text-gray-500">
@@ -306,7 +326,7 @@ export default function BackupPage() {
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-black text-gray-700 dark:text-white">{backup.name}</p>
                     <p className="truncate text-xs text-gray-400">
-                      {backup.profile_name || t('backup.no_profile')}
+                      {resolveProfileName(backup.profile_name)}
                       {' · '}
                       {/* 修正 (不具合 ③): 全体設定の TZ を反映した日時を表示。 */}
                       {formatDateTZ(backup.created_at)}

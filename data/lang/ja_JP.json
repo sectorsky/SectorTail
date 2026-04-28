@@ -516,7 +516,8 @@
       "savedClientSecret": "Client Secret 保存済み",
       "savedAccessToken": "Access Token 保存済み",
       "savedRefreshToken": "Refresh Token 保存済み",
-      "oauthClientSecretReentry": "保存済みの Client Secret では再認証できません。Client Secret を再入力してから OAuth ログインしてください。"
+      "oauthClientSecretReentry": "保存済みの Client Secret では再認証できません。Client Secret を再入力してから OAuth ログインしてください。",
+      "oauthRestoredFromBridge": "別ウィンドウから OAuth 認証情報を受け取りました"
     },
     "compression_preset_low": "低",
     "compression_preset_medium": "中",
@@ -567,8 +568,14 @@
       "cancelling": "キャンセル中…",
       "upload_start": "ファイルアップロードを受け付けました…",
       "upload_writing": "ディスクに書き出し中…",
-      "upload_done": "{name} を {profile} に追加しました ({size} bytes)"
-    }
+      "upload_done": "{name} を {profile} に追加しました ({size} bytes)",
+      "uploaded_remote": "{name} ({type}) へアップロードしました ({size} bytes)",
+      "upload_failed_remote": "{name} ({type}) へのアップロードに失敗: {detail}",
+      "oauth_restored": "OAuth 認証を復元しました"
+    },
+    "target_hint_include": "バックアップ対象に含めるファイルやフォルダを選択してください。",
+    "target_hint_exclude": "除外するファイルやフォルダを選択してください。",
+    "tree_empty": "対象を取得できませんでした"
   },
   "users": {
     "title": "ユーザー管理",

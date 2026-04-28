@@ -516,7 +516,8 @@
       "savedClientSecret": "Client Secret saved",
       "savedAccessToken": "Access Token saved",
       "savedRefreshToken": "Refresh Token saved",
-      "oauthClientSecretReentry": "Cannot start OAuth with the masked client secret. Please re-enter Client Secret first."
+      "oauthClientSecretReentry": "Cannot start OAuth with the masked client secret. Please re-enter Client Secret first.",
+      "oauthRestoredFromBridge": "Received OAuth result from popup window"
     },
     "compression_preset_low": "Low",
     "compression_preset_medium": "Medium",
@@ -567,8 +568,14 @@
       "cancelling": "Cancelling…",
       "upload_start": "Receiving uploaded file…",
       "upload_writing": "Writing to disk…",
-      "upload_done": "Added {name} to profile {profile} ({size} bytes)"
-    }
+      "upload_done": "Added {name} to profile {profile} ({size} bytes)",
+      "uploaded_remote": "Uploaded to {name} ({type}) ({size} bytes)",
+      "upload_failed_remote": "Failed to upload to {name} ({type}): {detail}",
+      "oauth_restored": "OAuth credentials restored"
+    },
+    "target_hint_include": "Select files and folders to include in the backup.",
+    "target_hint_exclude": "Select files and folders to exclude from the backup.",
+    "tree_empty": "No items available"
   },
   "users": {
     "title": "User Management",

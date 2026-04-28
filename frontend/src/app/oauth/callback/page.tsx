@@ -7,11 +7,6 @@
  * このページは、Google / Microsoft (OneDrive) / Dropbox など、
  * OAuth 2.0 の `redirect_uri` に指定されるランディングページである。
  *
- * 従来 Next.js の `app/` 配下にこのルートが存在せず、
- * 認可サーバーから `http://localhost:3002/oauth/callback?code=...&state=...` に
- * 戻って来たときに 404 (This page could not be found) になっていた。
- * 本ファイルはその問題を解消するために新規追加されたものである。
- *
  * フロー:
  *   1. バックアップ保存先設定画面 (親ウィンドウ) が
  *      `window.open(auth_url, '_blank', ...)` で認可ポップアップを開く。
@@ -21,21 +16,28 @@
  *        (a) `code` / `state` / `error` を URL から取り出し、
  *        (b) `window.opener.postMessage({ source:'sector-tail-oauth', ... })` で
  *            親ウィンドウに通知し、
- *        (c) 数秒後に自身をクローズする。
+ *        (c) ポップアップが閉じてしまった or postMessage が届かなかった場合の
+ *            フォールバックとして `localStorage` にも結果を一時保存する
+ *            (親側 BackupStorageTargetsEditor が `storage` イベントで拾える)。
+ *        (d) 数秒後に自身をクローズする。
  *   4. 親ウィンドウ (BackupStorageTargetsEditor) が message を受信し、
  *      バックエンド `/api/backup/destinations/oauth/callback` を叩いて
  *      `access_token` / `refresh_token` を取得・保存する。
  *
- * ポップアップブロッカー等で `window.opener` が使えない場合のフォールバック:
- *   - code / state を画面に表示し、ユーザーが手動でコピーできるようにする。
- *   - 親ウィンドウ側は、message を受信できなくても `window.prompt` を用いた
- *     旧フローで code を受け取れるよう後方互換を維持してある。
+ * 修正 (今回, 不具合 ①):
+ *   - 親ウィンドウが何らかの理由で再描画されてしまった場合に備え、
+ *     `localStorage` (タブ間共有) にも結果を一時保存する。
+ *     親側はこの値を pop して認証コードを受け取り、新規作成モーダルでも
+ *     確実に OAuth 結果を反映できるようにする。
+ *   - `unload` のタイミングでも postMessage を再送する (best-effort)。
  *
  * このページは認証不要で単独動作する。
- * (AuthProvider 下にあるが、ログインの有無に関わらず描画される単なる表示ページ。)
  */
 import { Suspense, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
+
+// 修正 (不具合 ①): ポップアップ -> 親 のフォールバック共有チャネル。
+const OAUTH_RESULT_BRIDGE_KEY = 'sector-tail:oauth-result-bridge'
 
 function OAuthCallbackInner() {
   const params = useSearchParams()
@@ -54,8 +56,6 @@ function OAuthCallbackInner() {
   }, [code, error])
 
   useEffect(() => {
-    // 親ウィンドウに結果を通知する。
-    // targetOrigin は同一オリジンのみ (window.location.origin) に絞る。
     if (typeof window === 'undefined') return
     const payload = {
       source: 'sector-tail-oauth',
@@ -64,19 +64,44 @@ function OAuthCallbackInner() {
       state,
       error,
       error_description: errorDesc,
-    }
-    try {
-      if (window.opener && !window.opener.closed) {
-        window.opener.postMessage(payload, window.location.origin)
-        setPosted(true)
-      }
-    } catch {
-      // Cross-origin の場合もあるため無視する
+      ts: Date.now(),
     }
 
-    // postMessage が通れば、数秒後にウィンドウを自動で閉じる。
-    // (ユーザーが閉じたくない場合はすぐ操作するので、猶予を持たせる)
-    const timer = window.setTimeout(() => {
+    // 1) postMessage で親ウィンドウに通知 (最優先)。
+    let postedOnce = false
+    const tryPost = () => {
+      try {
+        if (window.opener && !window.opener.closed) {
+          window.opener.postMessage(payload, window.location.origin)
+          postedOnce = true
+          setPosted(true)
+        }
+      } catch {
+        // Cross-origin の場合もあるため無視する
+      }
+    }
+    tryPost()
+
+    // 2) 修正 (不具合 ①):
+    //    フォールバックとして localStorage にも書く。
+    //    親側 BackupStorageTargetsEditor が `storage` イベントで拾える。
+    //    存在は OAUTH_RESULT_BRIDGE_KEY、消費後は親が削除する。
+    try {
+      window.localStorage.setItem(
+        OAUTH_RESULT_BRIDGE_KEY,
+        JSON.stringify(payload),
+      )
+    } catch {
+      /* noop */
+    }
+
+    // postMessage が落ちた場合に備え、500ms 後にも再送 (1 回のみ)
+    const retryTimer = window.setTimeout(() => {
+      if (!postedOnce) tryPost()
+    }, 500)
+
+    // 3) ポップアップを自動クローズする猶予タイマー。
+    const closeTimer = window.setTimeout(() => {
       if (window.opener && !window.opener.closed) {
         try {
           window.close()
@@ -85,7 +110,24 @@ function OAuthCallbackInner() {
         }
       }
     }, 2500)
-    return () => window.clearTimeout(timer)
+
+    // unload で再送 (best-effort)
+    const onUnload = () => {
+      try {
+        if (window.opener && !window.opener.closed) {
+          window.opener.postMessage(payload, window.location.origin)
+        }
+      } catch {
+        /* noop */
+      }
+    }
+    window.addEventListener('beforeunload', onUnload)
+
+    return () => {
+      window.clearTimeout(retryTimer)
+      window.clearTimeout(closeTimer)
+      window.removeEventListener('beforeunload', onUnload)
+    }
   }, [code, state, error, errorDesc])
 
   const copyCode = async () => {
@@ -94,7 +136,7 @@ function OAuthCallbackInner() {
       setCopied(true)
       window.setTimeout(() => setCopied(false), 1500)
     } catch {
-      // Clipboard API が使えない場合でも UI は壊れないようにする
+      /* noop */
     }
   }
 
@@ -288,7 +330,6 @@ function OAuthCallbackInner() {
 }
 
 export default function OAuthCallbackPage() {
-  // useSearchParams を使うため Suspense で包む (Next.js 16 の要件)
   return (
     <Suspense
       fallback={

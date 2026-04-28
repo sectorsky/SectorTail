@@ -10,8 +10,36 @@ import { useI18n } from '@/contexts/I18nContext'
 import { useAppSettings } from '@/contexts/SettingsContext'
 import { notificationApi, serverApi } from '@/lib/api'
 
+// 修正 (不具合 ②⑨):
+//   通知一覧でも `i18n:<key>?<params>` 形式を翻訳し、
+//   `__other__` 等のプロファイル内部キーを「その他」へ展開する。
+const NOTIFICATION_LEGACY_OTHER = new Set(['その他', 'Other', 'Otros', '其他', '기타'])
+function useTranslateNotifText() {
+  const { t } = useI18n()
+  return (raw: string): string => {
+    if (!raw) return ''
+    if (!raw.startsWith('i18n:')) return raw
+    const body = raw.slice('i18n:'.length)
+    const qIndex = body.indexOf('?')
+    const key = qIndex >= 0 ? body.slice(0, qIndex) : body
+    const params: Record<string, string | number> = {}
+    if (qIndex >= 0) {
+      try {
+        const sp = new URLSearchParams(body.slice(qIndex + 1))
+        sp.forEach((value, name) => { params[name] = value })
+      } catch {}
+    }
+    const isOther = (v: any) => v === '__other__' || NOTIFICATION_LEGACY_OTHER.has(String(v ?? ''))
+    if (isOther(params.profile_key) || isOther(params.profile)) {
+      params.profile = t('backup.other_profile')
+    }
+    return t(key, params) || key
+  }
+}
+
 export default function NotificationsPage() {
   const { t } = useI18n()
+  const translateNotifText = useTranslateNotifText()
   const { formatDateTZ } = useAppSettings()
   const [notifications, setNotifications] = useState<NotificationItem[]>([])
   const [servers, setServers] = useState<any[]>([])
@@ -133,10 +161,10 @@ export default function NotificationsPage() {
                   <div className="mt-1">{getIcon(notification.status)}</div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">
-                      <h4 className="truncate font-bold text-gray-800 dark:text-white">{notification.title}</h4>
+                      <h4 className="truncate font-bold text-gray-800 dark:text-white">{translateNotifText(notification.title)}</h4>
                       <span className="whitespace-nowrap text-xs text-gray-400">{formatDateTZ(notification.created_at)}</span>
                     </div>
-                    <p className="mt-1 break-all text-sm text-gray-600 dark:text-gray-300">{notification.message}</p>
+                    <p className="mt-1 break-all text-sm text-gray-600 dark:text-gray-300">{translateNotifText(notification.message)}</p>
                     {notification.detail && notification.detail !== '{}' && (
                       <div className="mt-2 rounded-xl bg-white/50 p-2 text-xs font-mono text-gray-500 break-all whitespace-pre-wrap dark:bg-black/20">
                         {notification.detail}

@@ -225,9 +225,15 @@ class S3StorageAdapter(BaseStorageAdapter):
         try:
             location, remote_size = await asyncio.to_thread(_run)
         except Exception as exc:  # noqa: BLE001
-            return UploadResult(False, "", False, str(exc))
+            return UploadResult(False, "", False, f"s3 upload error: {exc}")
+        # 修正 (不具合 ⑥): post-upload verification を success と直結させる。
         verified = remote_size == size
-        return UploadResult(True, location, verified, "remote-size-check")
+        if not verified:
+            return UploadResult(
+                False, location, False,
+                f"s3 upload size mismatch (local={size}, remote={remote_size})",
+            )
+        return UploadResult(True, location, True, "remote-size-check")
 
     async def upload_temp_file(self, temp_path: str, directory: str) -> None:
         bucket = self.credentials["bucket"]
@@ -576,10 +582,19 @@ class DriveStorageAdapter(BaseStorageAdapter):
         except Exception as exc:  # noqa: BLE001
             return UploadResult(False, "", False, str(exc))
         data = r.json() if r.content else {}
-        verified = r.is_success and int(data.get("size", 0)) == size
-        if r.is_success and verified:
+        # 修正 (不具合 ⑥): HTTP 成功 + remote size 一致でのみ実保存成功と扱う。
+        http_ok = bool(r.is_success)
+        verified = http_ok and int(data.get("size", 0)) == size
+        if http_ok and verified:
             await self.copy_checksum_manifest(name, md5, sha256)
-        return UploadResult(r.is_success, f"gdrive://{data.get('id', '')}", verified, r.text[:500])
+        if not http_ok:
+            return UploadResult(False, "", False, r.text[:500] or f"google_drive http {r.status_code}")
+        if not verified:
+            return UploadResult(
+                False, f"gdrive://{data.get('id', '')}", False,
+                f"google_drive upload size mismatch (expected={size}, remote={data.get('size')})",
+            )
+        return UploadResult(True, f"gdrive://{data.get('id', '')}", True, "remote-size-check")
 
     async def _resumable_upload(self, token: str, file_path: str, metadata: dict[str, Any], mime: str) -> httpx.Response:
         async with httpx.AsyncClient(timeout=None) as client:
@@ -735,10 +750,19 @@ class OneDriveStorageAdapter(BaseStorageAdapter):
         except Exception as exc:  # noqa: BLE001
             return UploadResult(False, "", False, str(exc))
         data = r.json() if r.content else {}
-        verified = r.is_success and int(data.get("size", 0)) == size
-        if r.is_success and verified:
+        # 修正 (不具合 ⑥): OneDrive も実書き込みサイズで成功判定する。
+        http_ok = bool(r.is_success)
+        verified = http_ok and int(data.get("size", 0)) == size
+        if http_ok and verified:
             await self.copy_checksum_manifest(name, md5, sha256)
-        return UploadResult(r.is_success, data.get("webUrl", name), verified, r.text[:500])
+        if not http_ok:
+            return UploadResult(False, "", False, r.text[:500] or f"onedrive http {r.status_code}")
+        if not verified:
+            return UploadResult(
+                False, data.get("webUrl", name), False,
+                f"onedrive upload size mismatch (expected={size}, remote={data.get('size')})",
+            )
+        return UploadResult(True, data.get("webUrl", name), True, "remote-size-check")
 
     async def _session_upload(self, token: str, file_path: str, folder_id: str | None) -> httpx.Response:
         name = os.path.basename(file_path)
@@ -885,10 +909,19 @@ class DropboxStorageAdapter(BaseStorageAdapter):
         except Exception as exc:  # noqa: BLE001
             return UploadResult(False, "", False, str(exc))
         data = r.json() if r.content else {}
-        verified = r.is_success and int(data.get("size", 0)) == size
-        if r.is_success and verified:
+        # 修正 (不具合 ⑥): Dropbox もサイズ一致を実保存成功の条件にする。
+        http_ok = bool(r.is_success)
+        verified = http_ok and int(data.get("size", 0)) == size
+        if http_ok and verified:
             await self.copy_checksum_manifest(name, md5, sha256)
-        return UploadResult(r.is_success, f"dropbox://{remote}", verified, r.text[:500])
+        if not http_ok:
+            return UploadResult(False, "", False, r.text[:500] or f"dropbox http {r.status_code}")
+        if not verified:
+            return UploadResult(
+                False, f"dropbox://{remote}", False,
+                f"dropbox upload size mismatch (expected={size}, remote={data.get('size')})",
+            )
+        return UploadResult(True, f"dropbox://{remote}", True, "remote-size-check")
 
     async def _session_upload(self, token: str, file_path: str, remote: str) -> httpx.Response:
         async with httpx.AsyncClient(timeout=None) as client:

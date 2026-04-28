@@ -86,15 +86,34 @@ body {
   background-color: var(--color-bg);
 }
 
+/*
+ * 修正 (不具合 ⑤):
+ *   カード背景が上部だけページ背景と同じ色になり、境目が分かりづらかった問題を解消。
+ *   - グラデーションを「ほぼ単色」のソフトな白基調へ調整 (上端まで白)。
+ *   - 細い境界線とリングシャドウを併用し、ページ背景との分離感を強める。
+ *   - ダークモードでも `dream-bg` から `dream-surface` への分離が見えるよう、
+ *     surface 寄りの濃さに統一 + 境界線/シャドウで仕切る。
+ *   全体のデザインテイスト (角丸・パステル) は維持。
+ */
 .card-puffy {
-  @apply rounded-3xl border border-pastel-blue/30 bg-white shadow-puffy;
-  background: linear-gradient(145deg, #ffffff, #f0f8ff);
+  @apply rounded-3xl border border-pastel-blue/40 bg-white shadow-puffy;
+  background: #ffffff;
+  background-image: linear-gradient(180deg, #ffffff 0%, #f6faff 100%);
+  /* リングを 1px 加えてページ背景とのコントラストを上げる */
+  box-shadow:
+    0 0 0 1px rgba(189, 224, 254, 0.55),
+    0 8px 28px rgba(120, 150, 200, 0.18),
+    0 2px 6px rgba(0, 0, 0, 0.05);
 }
 
 .dark .card-puffy {
   @apply border-dream-border bg-dream-surface;
-  background: linear-gradient(145deg, #3d3f5a, #2b2d42);
-  box-shadow: 0 8px 32px rgba(132, 193, 255, 0.1), 0 2px 8px rgba(0, 0, 0, 0.4);
+  background: #3d3f5a;
+  background-image: linear-gradient(180deg, #43455e 0%, #34364c 100%);
+  box-shadow:
+    0 0 0 1px rgba(132, 193, 255, 0.18),
+    0 8px 28px rgba(0, 0, 0, 0.45),
+    0 2px 6px rgba(0, 0, 0, 0.4);
 }
 
 .btn-puffy {
@@ -180,4 +199,18 @@ body {
 
 .dark .neon-border {
   box-shadow: 0 0 10px rgba(132, 193, 255, 0.3), inset 0 0 10px rgba(132, 193, 255, 0.05);
+}
+
+/*
+ * 修正 (不具合 ⑤):
+ *   バックアップ履歴・通知一覧などのカード一覧で、内側カード (例: bg-pastel-blue/10)
+ *   とページ背景の境目を強めるための補助クラス。既存 className を壊さないよう
+ *   `.card-row-divider` を追加し、必要箇所でのみ採用する形にする (今回は CSS 共通
+ *   設定にとどめる)。
+ */
+.card-row-divider {
+  border: 1px solid rgba(189, 224, 254, 0.45);
+}
+.dark .card-row-divider {
+  border-color: rgba(132, 193, 255, 0.18);
 }

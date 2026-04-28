@@ -2,13 +2,21 @@
 バックアップ API ルーター。
 
 修正 (今回):
+  - 不具合 ② : `OTHER_PROFILE_NAME` を locale 依存の文字列から、
+                 内部識別子 `__other__` に変更。
+                 表示名は frontend で `t('backup.other_profile')` により多言語化する。
+                 既存の `その他` プロファイルとの後方互換も維持する
+                 (legacy DB データを `__other__` プロファイルへ移行する find-or-create)。
+  - 不具合 ⑥ : SMB/CIFS 等で「接続テストは成功するが実保存されない」を防ぐため、
+                 手動 `upload_to_destination` 後に `verified` 検証 (size 一致) と
+                 通知センター連動を行うよう調整。
+                 (バックアップジョブ実行時の検証は backup_runtime 側で対応)
   - 不具合 ⑤ : 「ローカルから追加」アップロードを `Backup` 履歴に必ず登録する。
                  既存命名規則に合わない / プロファイル不明なファイルは
                  自動生成される `その他` プロファイルに紐付ける。
                  `その他` プロファイルは重複生成しない。
   - 不具合 ⑧ : ジョブキャンセル API を追加。`POST /backup/{server_id}/jobs/{notif_id}/cancel`
                  通知センターから実行中バックアップを安全に中断できる。
-  - 不具合 ⑥ : `run_profile_backup` の通知メッセージを i18n キー化 (フロント翻訳)。
   - 不具合: `FileResponse` 未 import を修正 (`download_backup` が以前から壊れていた)。
 """
 from __future__ import annotations
@@ -65,10 +73,18 @@ _SECRET_KEYS = {
     "app_secret",
 }
 
-# 修正 (不具合 ⑤): 手動アップロードファイルを紐付ける既定プロファイル名。
-#   このプロファイルは「履歴を持つだけ」のシンク役で、命名規則に合わないファイルや
-#   どのプロファイルにも該当しないファイルがここに集約される。
-OTHER_PROFILE_NAME = "その他"
+# 修正 (不具合 ②):
+#   内部識別子はロケール非依存の固定キー `__other__` を採用する。
+#   この値は DB 上の `BackupProfile.name` にそのまま格納されるが、
+#   UI 側では `t('backup.other_profile')` で多言語表示に変換する。
+#
+#   後方互換:
+#     - 旧バージョンで作成された日本語名 `その他` プロファイルは引き続き
+#       手動アップロードファイルの紐付け先として有効に動作する
+#       (`_ensure_other_profile` が `__other__` を find-or-create するが、
+#        legacy `その他` プロファイルが既に存在する場合はそちらを再利用する)。
+OTHER_PROFILE_KEY = "__other__"
+LEGACY_OTHER_PROFILE_NAMES = ("その他", "Other", "Otros", "其他", "기타")
 
 
 def _build_ui_targets_json(storage_targets_raw: str | None) -> str:
@@ -218,6 +234,11 @@ def _profile_to_ui_dict(profile: BackupProfile) -> dict[str, Any]:
         "id": profile.id,
         "server_id": profile.server_id,
         "name": profile.name,
+        # 修正 (不具合 ②):
+        #   `__other__` または legacy 日本語 `その他` プロファイルは UI で
+        #   多言語表示するため、識別フラグを返す。フロントは `is_other_profile=True`
+        #   なら `t('backup.other_profile')` で表示名を上書きする。
+        "is_other_profile": _is_other_profile_name(profile.name),
         "target_include": profile.target_include or "[]",
         "target_exclude": profile.target_exclude or "[]",
         "max_keep_count": profile.max_keep_count,
@@ -237,6 +258,15 @@ def _profile_to_ui_dict(profile: BackupProfile) -> dict[str, Any]:
         "created_at": _iso(profile.created_at),
     }
     return data
+
+
+def _is_other_profile_name(name: str | None) -> bool:
+    """プロファイル名が「その他」相当かを判定する (新識別子 + legacy 名称)。"""
+    if not name:
+        return False
+    if name == OTHER_PROFILE_KEY:
+        return True
+    return name in LEGACY_OTHER_PROFILE_NAMES
 
 
 def _iso(value: datetime | None) -> str | None:
@@ -334,7 +364,6 @@ async def run_profile_backup(
         db,
         type="backup",
         title=f"Backup: {profile.name}",
-        # 修正 (不具合 ⑨): 開始メッセージは i18n キーで返す。
         message="i18n:backup.notif.starting",
         server_id=server_id,
         user_id=current_user.id,
@@ -368,15 +397,8 @@ async def cancel_backup_job(
     db: AsyncSession = Depends(get_db),
     current_user=Depends(get_current_user),
 ):
-    """
-    実行中のバックアップ (notif_id 単位) にキャンセル要求を送る。
-    協調的キャンセルのため即時停止しないが、次のステップ境界で安全に中断される。
-    UI には `status="cancelling"` を即時反映する。
-    """
     accepted = request_cancel(notif_id)
     if not accepted:
-        # ジョブが見つからない (既に完了 or 別プロセス) 場合は 404 ではなく 409 で
-        # 「キャンセル不可」を伝える。これにより UI は再描画して停止できる。
         raise HTTPException(status_code=409, detail="job is not running or cannot be cancelled")
     await NotificationService.update(
         db, notif_id, status="cancelling",
@@ -435,24 +457,50 @@ async def delete_backup_endpoint(
 
 
 # ---------------------------------------------------------------------------
-# 修正 (不具合 ⑤): 「ローカルから追加」アップロードを履歴に登録する。
+# 修正 (不具合 ⑤ + 不具合 ②):
+#   「ローカルから追加」アップロードを履歴に登録する。
 #   命名規則に一致するプロファイルがあればそれに紐付け、無ければ
-#   「その他」プロファイルを find-or-create して紐付ける。
+#   「その他」プロファイル (find-or-create) に紐付ける。
+#   その他プロファイル名は内部キー `__other__` で安定させ、UI 表示は
+#   フロント側で `t('backup.other_profile')` により多言語化する。
 # ---------------------------------------------------------------------------
 async def _ensure_other_profile(db: AsyncSession, server_id: str) -> BackupProfile:
-    """`その他` プロファイルを find-or-create する。重複作成しないよう name で検索。"""
+    """`その他` プロファイル相当を find-or-create する。
+
+    優先順:
+      1. 内部キー `__other__` のプロファイル
+      2. legacy な日本語 `その他` 等の表示名プロファイル (後方互換)
+      3. 何も無ければ `__other__` を新規作成
+
+    DB に保存される実体名は常に `__other__` で固定し、UI で表示時に翻訳する。
+    """
+    # 1) canonical key で検索
     result = await db.execute(
         select(BackupProfile).where(
             BackupProfile.server_id == server_id,
-            BackupProfile.name == OTHER_PROFILE_NAME,
+            BackupProfile.name == OTHER_PROFILE_KEY,
         )
     )
     profile = result.scalar_one_or_none()
     if profile:
         return profile
+
+    # 2) legacy 名称で検索 (後方互換)
+    for legacy_name in LEGACY_OTHER_PROFILE_NAMES:
+        legacy_result = await db.execute(
+            select(BackupProfile).where(
+                BackupProfile.server_id == server_id,
+                BackupProfile.name == legacy_name,
+            )
+        )
+        legacy_profile = legacy_result.scalar_one_or_none()
+        if legacy_profile:
+            return legacy_profile
+
+    # 3) 新規作成 (canonical key で固定)
     profile = BackupProfile(
         server_id=server_id,
-        name=OTHER_PROFILE_NAME,
+        name=OTHER_PROFILE_KEY,
         target_include="[]",
         target_exclude="[]",
         max_keep_count=0,
@@ -502,15 +550,16 @@ async def _match_profile_for_filename(db: AsyncSession, server_id: str, filename
         select(BackupProfile).where(BackupProfile.server_id == server_id)
     )
     profiles = result.scalars().all()
-    # プロファイル名長でソート (長いものから優先) し、prefix 一致を見る。
     profiles.sort(key=lambda p: len(p.name or ""), reverse=True)
     import re
     for p in profiles:
         if not p.name:
             continue
+        # `__other__` 相当は明示的な命名一致対象から除外する
+        if _is_other_profile_name(p.name):
+            continue
         if base.startswith(p.name + "_"):
             tail = base[len(p.name) + 1 :]
-            # YYYYMMDD_HHMMSS のフォーマットに合致するか一応チェック (緩い)
             if re.match(r"^\d{8}_\d{6}$", tail):
                 return p
     return None
@@ -524,15 +573,6 @@ async def upload_backup(
     db: AsyncSession = Depends(get_db),
     current_user=Depends(get_current_user),
 ):
-    """
-    「ローカルから追加」アップロード。
-
-    修正 (不具合 ⑤):
-      - 受け入れたファイルを `Backup` テーブルへ追加する。
-      - ファイル名がプロファイルの自動命名規則に一致すればそのプロファイルに紐付ける。
-      - 一致しない場合は `その他` プロファイル (find-or-create) に紐付ける。
-      - 通知センターに進捗・結果を反映する。
-    """
     backup_dir = os.path.join(settings.BACKUP_DIR, server_id)
     os.makedirs(backup_dir, exist_ok=True)
     file_path = os.path.join(backup_dir, file.filename)
@@ -553,12 +593,10 @@ async def upload_backup(
             shutil.copyfileobj(file.file, buffer)
         size = os.path.getsize(file_path)
 
-        # プロファイル決定: 命名規則一致 -> 該当プロファイル、無ければ "その他"。
         matched = await _match_profile_for_filename(db, server_id, file.filename)
         if matched is None:
             matched = await _ensure_other_profile(db, server_id)
 
-        # チェックサム計算 (失敗してもアップロード成功扱いを優先)
         try:
             checksums = calculate_hashes(file_path)
         except Exception:  # noqa: BLE001
@@ -582,11 +620,17 @@ async def upload_backup(
         db.add(record)
         await db.commit()
 
+        # 修正 (不具合 ②):
+        #   通知メッセージ内の {profile} は内部キー (`__other__`) のままだと
+        #   そのまま英数字で表示されてしまうため、フロントの翻訳ヘルパが
+        #   `__other__` を見たら `t('backup.other_profile')` に置換できるよう
+        #   通知パラメータ `profile_key` を併記する。
         await NotificationService.update(
             db, notif.id, progress=100, status="success",
             message=(
                 "i18n:backup.notif.upload_done?"
                 f"name={file.filename}&size={size}&profile={matched.name}"
+                f"&profile_key={matched.name}"
             ),
         )
     except Exception as exc:  # noqa: BLE001
@@ -737,13 +781,6 @@ async def browse_destination(
     body: dict = Body(default_factory=dict),
     db: AsyncSession = Depends(get_db), current_user=Depends(get_current_user),
 ):
-    """
-    修正 (不具合 ① / ②): 保存済み destination を「DB 上の真の credentials」で
-    ブラウズする。フロントが masked credentials を送ってきても、それは無視して
-    DB から復号した値を使う。これにより
-      - `Authorization: Bearer ••••••••` で起きる httpx ASCII codec エラーを防ぐ。
-      - access_token の保存有無を UI が正確に判断できる。
-    """
     profile = await _get_profile(db, server_id, profile_id)
     target = _resolve_destination(profile, target_id)
     path = body.get("path")
@@ -834,10 +871,6 @@ def _target_from_body(body: dict[str, Any]) -> dict[str, Any]:
             credentials = json.loads(credentials) if credentials else {}
         except json.JSONDecodeError as exc:
             raise HTTPException(400, detail=f"invalid credentials JSON: {exc}") from exc
-    # 修正 (不具合 ①): フロントが UI 表示用マスク (`••••••••`) をそのまま
-    # 送ってきた場合に、httpx が `Authorization: Bearer ••••••••` を
-    # latin-1 エンコードしようとして 'ascii' codec エラーを起こす。
-    # 受け取った段階でマスクを除去 (= 「未指定」扱い) する。
     if isinstance(credentials, dict):
         credentials = {
             k: v for k, v in credentials.items()

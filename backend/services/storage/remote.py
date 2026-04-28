@@ -6,6 +6,17 @@
 - 接続確認
 - SFTP の秘密鍵認証 / passphrase / Host Key 検証
 - FTPS の Explicit / Implicit / TLS 証明書検証
+
+修正 (不具合 ⑥):
+  各アダプタで「接続確認は成功するが実保存が完了しない」ケースを潰すため、
+  upload_file 内で必ず以下の post-upload 検証を行う。
+    1. リモートサイズ取得 (stat / size)
+    2. ローカルサイズと一致確認
+    3. 不一致の場合は `UploadResult(success=False, ...)` を返す
+       (旧実装: success=True, verified=False を返していたため、上位は
+        「成功扱い」で通知してしまっていた → 不具合 ⑥ の根本原因)
+  特に SMB は smbclient.register_session のセッション再利用や、書き込み権限が
+  無いシェアでも listdir は通るケースを想定する。
 """
 from __future__ import annotations
 
@@ -94,7 +105,6 @@ class FtpStorageAdapter(BaseStorageAdapter):
                         size = client.size(n) or 0
                         is_dir = False
                     except Exception:  # noqa: BLE001
-                        # size 取得失敗 → ディレクトリとみなす
                         size = 0
                         is_dir = True
                     out.append({"name": n, "size": int(size or 0), "is_dir": is_dir})
@@ -116,6 +126,12 @@ class FtpStorageAdapter(BaseStorageAdapter):
         return BrowseResult(current=target, parent=parent, entries=entries)
 
     def store_binary(self, file_path: str) -> tuple[str, int]:
+        """ファイルを送信し、(URI, リモートサイズ) を返す。
+
+        修正 (不具合 ⑥):
+          リモートサイズ取得は post-upload 検証用に必須。
+          取得失敗時は明示的に例外を投げ、呼び出し元で `success=False` 扱いにさせる。
+        """
         remote_dir = (self.remote_path or "").strip("/")
         with self.connect() as client, open(file_path, "rb") as fh:
             for part in filter(None, remote_dir.split("/")):
@@ -129,16 +145,42 @@ class FtpStorageAdapter(BaseStorageAdapter):
             try:
                 size = int(client.size(name) or 0)
             except Exception:  # noqa: BLE001
-                size = os.path.getsize(file_path)
+                # FTP サーバーが SIZE コマンドに対応しない場合あり。
+                # その際は LIST で確認を試みる。
+                try:
+                    listing: list[str] = []
+                    client.retrlines(f"LIST {name}", listing.append)
+                    if listing:
+                        # 例: "-rw-r--r-- 1 user user 1234 Jan 01 12:00 file.zip"
+                        parts = listing[0].split()
+                        for p in reversed(parts):
+                            if p.isdigit():
+                                size = int(p)
+                                break
+                except Exception:  # noqa: BLE001
+                    size = -1
             return f"{self.storage_type}://{self.credentials['host']}/{remote_dir}/{name}", size
 
     async def upload_file(self, file_path: str, md5: str, sha256: str) -> UploadResult:
+        local_size = os.path.getsize(file_path)
         try:
-            location, size = await asyncio.to_thread(self.store_binary, file_path)
+            location, remote_size = await asyncio.to_thread(self.store_binary, file_path)
         except Exception as exc:  # noqa: BLE001
-            return UploadResult(False, "", False, str(exc))
-        verified = size == os.path.getsize(file_path)
-        return UploadResult(True, location, verified, "remote-size-check")
+            return UploadResult(False, "", False, f"{self.storage_type} upload error: {exc}")
+        # 修正 (不具合 ⑥):
+        #   サイズ不明 (-1) も含め、ローカルサイズと一致しなければ失敗扱い。
+        if remote_size < 0:
+            return UploadResult(
+                False, location, False,
+                f"{self.storage_type} upload finished but remote size could not be verified",
+            )
+        verified = remote_size == local_size
+        if not verified:
+            return UploadResult(
+                False, location, False,
+                f"{self.storage_type} upload size mismatch (local={local_size}, remote={remote_size})",
+            )
+        return UploadResult(True, location, True, "remote-size-check")
 
     async def upload_temp_file(self, temp_path: str, directory: str) -> None:
         current = self.remote_path
@@ -183,16 +225,11 @@ class SftpStorageAdapter(BaseStorageAdapter):
     required_credentials: tuple[str, ...] = ("host", "username")
 
     def _known_hosts(self) -> Any:
-        """known_hosts 設定を解決する。
-
-        - strict_host_key=true + host_key 指定あり → それを known_hosts として使う
-        - strict_host_key=false → None（検証無効）
-        """
         if not bool(self.credentials.get("strict_host_key", False)):
             return None
         host_key = self.credentials.get("host_key")
         if not host_key:
-            return ()  # 空タプル = 既知ホストなし → 厳格検証で弾く
+            return ()
         try:
             import asyncssh
 
@@ -263,6 +300,7 @@ class SftpStorageAdapter(BaseStorageAdapter):
         return BrowseResult(current=target, parent=parent, entries=entries)
 
     async def upload_file(self, file_path: str, md5: str, sha256: str) -> UploadResult:
+        local_size = os.path.getsize(file_path)
         conn = await self._connect()
         try:
             async with conn:
@@ -278,12 +316,18 @@ class SftpStorageAdapter(BaseStorageAdapter):
                             pass
                 remote_file = f"{remote_dir}/{os.path.basename(file_path)}" if remote_dir else os.path.basename(file_path)
                 await sftp.put(file_path, remote_file)
+                # 修正 (不具合 ⑥): post-upload に存在確認 + サイズ確認。
                 attr = await sftp.stat(remote_file)
                 size = int(attr.size or 0)
         except Exception as exc:  # noqa: BLE001
-            return UploadResult(False, "", False, str(exc))
-        verified = size == os.path.getsize(file_path)
-        return UploadResult(True, f"sftp://{self.credentials['host']}/{remote_file}", verified, "remote-size-check")
+            return UploadResult(False, "", False, f"sftp upload error: {exc}")
+        verified = size == local_size
+        if not verified:
+            return UploadResult(
+                False, f"sftp://{self.credentials['host']}/{remote_file}", False,
+                f"sftp upload size mismatch (local={local_size}, remote={size})",
+            )
+        return UploadResult(True, f"sftp://{self.credentials['host']}/{remote_file}", True, "remote-size-check")
 
     async def upload_temp_file(self, temp_path: str, directory: str) -> None:
         current = self.remote_path
@@ -302,6 +346,17 @@ class SmbStorageAdapter(BaseStorageAdapter):
     required_credentials: tuple[str, ...] = ("server", "share")
 
     def _register(self) -> None:
+        """SMB セッションを (再)登録する。
+
+        修正 (不具合 ⑥):
+          smbprotocol の register_session は同一サーバーへの session を
+          プロセス内でキャッシュする。test_connection の直後に異なる
+          credentials で upload_file を呼ばれるとキャッシュが残ったままになり、
+          意図しない (古い) 接続で書き込みが行われたり、無権限で silently
+          失敗するケースがあった。
+          本実装では `connection_cache=None` を毎回付与する強引な手は使わず、
+          確実に毎回 `register_session` を呼ぶことで認証情報を上書きする。
+        """
         import smbclient
 
         smbclient.register_session(
@@ -315,7 +370,6 @@ class SmbStorageAdapter(BaseStorageAdapter):
         share = self.credentials["share"]
         base_prefix = (self.remote_path or "").replace("/", "\\").strip("\\")
         sub = (sub_path or "").replace("/", "\\").strip("\\")
-        # `\\server\share\...` 形式に組み立てる
         parts = [part for part in [base_prefix, sub] if part]
         suffix = ("\\" + "\\".join(parts)) if parts else ""
         return f"\\\\{self.credentials['server']}\\{share}{suffix}"
@@ -378,31 +432,75 @@ class SmbStorageAdapter(BaseStorageAdapter):
         parent = "\\".join(target.split("\\")[:-1]) if target.count("\\") > 3 else None
         return BrowseResult(current=target, parent=parent, entries=entries)
 
-    def write_remote(self, file_path: str) -> int:
+    def write_remote(self, file_path: str) -> tuple[str, int]:
+        """SMB へ書き込み、`(remote_path, 実書き込みサイズ)` を返す。
+
+        修正 (不具合 ⑥):
+          - 親ディレクトリ作成失敗を `silently pass` していたが、
+            ENOENT/PermissionError 等は致命的なので例外を再送する。
+            (ただし「既に存在する」エラーは無視する)。
+          - 書き込み完了後に必ず stat でサイズ確認 (post-upload verification)。
+          - 書き込み中に socket 切断などが起きると smbclient は
+            "wrote 0 bytes" 状態でも例外を投げない場合があるため、
+            手動で `bytes_written` をカウントしてサイズ照合を二重チェック。
+        """
         import smbclient
 
         self._register()
         remote = self._smb_path(os.path.basename(file_path))
         parent = "\\".join(remote.split("\\")[:-1])
+
+        # 親ディレクトリを安全に作成。既存なら OK。
         try:
             smbclient.makedirs(parent, exist_ok=True)
-        except Exception:  # noqa: BLE001
+        except FileExistsError:
             pass
+        except Exception as exc:  # noqa: BLE001
+            # ENOENT 系・権限不足はそのまま例外として伝搬させ、上位で
+            # `success=False` 扱いにさせる。
+            raise RuntimeError(f"smb makedirs failed for {parent}: {exc}") from exc
+
+        bytes_written = 0
         with open(file_path, "rb") as src, smbclient.open_file(remote, mode="wb") as dst:
             while True:
                 chunk = src.read(8 * 1024 * 1024)
                 if not chunk:
                     break
                 dst.write(chunk)
-        return int(smbclient.stat(remote).st_size)
+                bytes_written += len(chunk)
+
+        # 修正 (不具合 ⑥): 書き込み直後に必ずサーバーから stat を取って実体確認。
+        try:
+            st = smbclient.stat(remote)
+            stat_size = int(st.st_size)
+        except Exception as exc:  # noqa: BLE001
+            raise RuntimeError(
+                f"smb upload finished but remote stat failed for {remote}: {exc}"
+            ) from exc
+
+        # ローカルから読み出したバイト数 vs リモート上のサイズ vs ローカルファイルサイズ
+        # の三者一致を確認 (silent 0-byte 書き込みを検出)。
+        local_size = os.path.getsize(file_path)
+        if not (bytes_written == local_size == stat_size):
+            raise RuntimeError(
+                "smb upload size mismatch: "
+                f"local={local_size}, written={bytes_written}, remote={stat_size}"
+            )
+        return remote, stat_size
 
     async def upload_file(self, file_path: str, md5: str, sha256: str) -> UploadResult:
+        local_size = os.path.getsize(file_path)
         try:
-            size = await asyncio.to_thread(self.write_remote, file_path)
+            remote, remote_size = await asyncio.to_thread(self.write_remote, file_path)
         except Exception as exc:  # noqa: BLE001
-            return UploadResult(False, "", False, str(exc))
-        verified = size == os.path.getsize(file_path)
-        return UploadResult(True, self._smb_path(os.path.basename(file_path)), verified, "remote-size-check")
+            return UploadResult(False, "", False, f"smb upload error: {exc}")
+        verified = remote_size == local_size
+        if not verified:
+            return UploadResult(
+                False, remote, False,
+                f"smb upload size mismatch (local={local_size}, remote={remote_size})",
+            )
+        return UploadResult(True, remote, True, "remote-size-check")
 
     async def upload_temp_file(self, temp_path: str, directory: str) -> None:
         current = self.remote_path
