@@ -2,18 +2,18 @@
 /**
  * 通知センター。
  *
- * 修正 (今回 — 不具合②):
- *   - 既存の「全体タスク進捗バー」(= notification.progress) は維持。
- *   - 通知の `detail` JSON に `sub_progress` / `sub_label_key` /
- *     `sub_label_params` / `sub_eta_seconds` / `task_index` / `task_total`
- *     が含まれていれば、メインバーの直下に「サブ進捗バー」を表示する。
- *   - サブバーは「現在実行中タスクの内部進捗 %」を、メインバーは
- *     「N/M タスク」進捗を表す (混同しないようラベルで明示する)。
- *   - 残り時間 (ETA) も sub_eta_seconds から人間に分かる形に整形して表示。
+ * 修正 (今回 — 不具合②③):
+ *   - キャンセル API が `i18n:notifications.cancel_failed_*` 形式の detail を返すよう
+ *     になったため、`translateApiDetail` で翻訳してから toast 表示するよう変更。
+ *     これにより日本語設定時に英語の `job is not running or cannot be cancelled`
+ *     が出ない。
+ *   - 「実行中とみなしてキャンセル可能」な状態を `running` に加え `cancelling` でも有効にし、
+ *     既にキャンセル要求済みのジョブをユーザーが再操作できないが状態は反映されるよう変更。
  *
  * 過去の修正 (維持):
- *   - 不具合 ⑨ : `i18n:<key>?param=value&...` 形式で来た message を多言語化。
- *   - 不具合 ⑧ : 実行中バックアップ通知に `キャンセル` ボタンを表示。
+ *   - 不具合 ② : 全体タスク進捗 + サブタスク進捗の二段表示。
+ *   - 不具合 ⑨ : `i18n:<key>?param=value&...` 形式の翻訳。
+ *   - 不具合 ⑧ : 実行中バックアップに「キャンセル」ボタン。
  */
 import { useEffect, useState, useCallback, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -236,6 +236,28 @@ export function NotificationCenter({ open, onClose, notifications }: Props) {
     [t],
   )
 
+  /**
+   * 不具合③: backend がエラー応答 (HTTPException.detail) で返してくる文字列を、
+   * `i18n:` プレフィックス付きなら翻訳キーとして展開し、そうでなければそのまま使う。
+   * これにより `cancel_failed_already_done` 等が日本語設定時に日本語で表示される。
+   */
+  const translateApiDetail = useCallback(
+    (raw: any, fallbackKey: string): string => {
+      if (raw == null) return t(fallbackKey)
+      // axios のエラー応答が文字列でない場合は文字列化
+      let s = ''
+      if (typeof raw === 'string') s = raw
+      else if (typeof raw === 'object' && typeof (raw as any).detail === 'string') s = (raw as any).detail
+      else {
+        try { s = JSON.stringify(raw) } catch { s = String(raw) }
+      }
+      if (s.startsWith('i18n:')) return translateNotifText(s)
+      // backend 側が i18n 化されていないレガシーメッセージならそのまま (fallback)
+      return s || t(fallbackKey)
+    },
+    [t, translateNotifText],
+  )
+
   const handleCancel = async (notif: NotificationItem) => {
     if (notif.type !== 'backup' && notif.type !== 'restore') return
     if (!notif.server_id) {
@@ -252,7 +274,9 @@ export function NotificationCenter({ open, onClose, notifications }: Props) {
       await backupApi.cancelJob(notif.server_id, notif.id)
       toast.success(t('notifications.cancel_requested'))
     } catch (exc: any) {
-      toast.error(exc?.response?.data?.detail || exc?.message || t('notifications.cancel_failed'))
+      // 不具合③: backend からの detail が `i18n:` 形式ならそれを翻訳して表示。
+      const detail = exc?.response?.data?.detail
+      toast.error(translateApiDetail(detail, 'notifications.cancel_failed'))
     } finally {
       setCancellingIds((prev) => {
         const n = new Set(prev)
@@ -330,13 +354,15 @@ export function NotificationCenter({ open, onClose, notifications }: Props) {
                           )}
                           {displayItems.map((notif) => {
                             const detailExpanded = expandedDetails.has(notif.id)
+                            // 修正 (不具合②): cancelling 中もキャンセルボタン自体は表示するが
+                            // 追加要求は disabled にしておく (再要求は冪等だが UI を整える)。
                             const isCancellable =
-                              (notif.status === 'running')
+                              (notif.status === 'running' || notif.status === 'cancelling')
                               && (notif.type === 'backup' || notif.type === 'restore')
                               && !!notif.server_id
                             const { sub, rest } = parseDetail(notif.detail || '')
                             const showSub =
-                              notif.status === 'running'
+                              (notif.status === 'running' || notif.status === 'cancelling')
                               && typeof sub.sub_progress === 'number'
                             const subLabelText = sub.sub_label_key
                               ? (t(sub.sub_label_key, sub.sub_label_params || {}) || sub.sub_label_key)
@@ -344,7 +370,7 @@ export function NotificationCenter({ open, onClose, notifications }: Props) {
                             const taskN = sub.task_index
                             const taskM = sub.task_total
                             const showTaskCount = typeof taskN === 'number' && typeof taskM === 'number' && taskM > 0
-                            const etaText = (notif.status === 'running' && typeof sub.sub_eta_seconds === 'number')
+                            const etaText = ((notif.status === 'running' || notif.status === 'cancelling') && typeof sub.sub_eta_seconds === 'number')
                               ? formatEta(sub.sub_eta_seconds, t)
                               : ''
 
@@ -380,7 +406,7 @@ export function NotificationCenter({ open, onClose, notifications }: Props) {
                                   </div>
                                 </div>
 
-                                {/* メイン進捗 (= 全体タスク進捗) — 既存の仕様を維持 */}
+                                {/* メイン進捗 */}
                                 <div className="space-y-1">
                                   <div className="flex items-center justify-between text-[10px] font-bold text-gray-500 dark:text-gray-300">
                                     <span>
@@ -393,7 +419,7 @@ export function NotificationCenter({ open, onClose, notifications }: Props) {
                                   <ProgressBar progress={notif.progress} status={notif.status} variant="main" />
                                 </div>
 
-                                {/* サブ進捗 (= 現在実行中タスクの内部進捗 %) — 不具合②で追加 */}
+                                {/* サブ進捗 */}
                                 {showSub && (
                                   <div className="space-y-1">
                                     <div className="flex items-center justify-between text-[10px] font-bold text-pink-500/80 dark:text-pink-300/80">
@@ -426,10 +452,13 @@ export function NotificationCenter({ open, onClose, notifications }: Props) {
                                     <button
                                       type="button"
                                       onClick={(ev) => { ev.stopPropagation(); handleCancel(notif) }}
-                                      disabled={cancellingIds.has(notif.id)}
+                                      disabled={cancellingIds.has(notif.id) || notif.status === 'cancelling'}
                                       className="flex items-center gap-1 rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-amber-600 shadow-sm hover:bg-amber-50 disabled:opacity-40 dark:bg-gray-800 dark:text-amber-300"
                                     >
-                                      <Ban size={12} /> {t('notifications.cancel')}
+                                      <Ban size={12} />{' '}
+                                      {notif.status === 'cancelling'
+                                        ? t('notifications.status_cancelling')
+                                        : t('notifications.cancel')}
                                     </button>
                                   </div>
                                 )}

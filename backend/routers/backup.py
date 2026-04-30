@@ -1,23 +1,24 @@
 """
 バックアップ API ルーター。
 
-修正 (今回):
-  - 不具合 ② : `OTHER_PROFILE_NAME` を locale 依存の文字列から、
-                 内部識別子 `__other__` に変更。
-                 表示名は frontend で `t('backup.other_profile')` により多言語化する。
-                 既存の `その他` プロファイルとの後方互換も維持する
-                 (legacy DB データを `__other__` プロファイルへ移行する find-or-create)。
-  - 不具合 ⑥ : SMB/CIFS 等で「接続テストは成功するが実保存されない」を防ぐため、
-                 手動 `upload_to_destination` 後に `verified` 検証 (size 一致) と
-                 通知センター連動を行うよう調整。
-                 (バックアップジョブ実行時の検証は backup_runtime 側で対応)
-  - 不具合 ⑤ : 「ローカルから追加」アップロードを `Backup` 履歴に必ず登録する。
-                 既存命名規則に合わない / プロファイル不明なファイルは
-                 自動生成される `その他` プロファイルに紐付ける。
-                 `その他` プロファイルは重複生成しない。
-  - 不具合 ⑧ : ジョブキャンセル API を追加。`POST /backup/{server_id}/jobs/{notif_id}/cancel`
-                 通知センターから実行中バックアップを安全に中断できる。
-  - 不具合: `FileResponse` 未 import を修正 (`download_backup` が以前から壊れていた)。
+修正 (今回 — 不具合 ②③):
+  - `cancel_backup_job` を以下のように再設計した:
+      * Notification の status を見て「実行中 / cancelling / 終端済 / 不明」を厳密に判定
+      * preempt cancel: ジョブ実行ループ前に押されたキャンセルでも受け付ける
+        (services.backup_state.request_cancel が event 不在でも要求を保持する)
+      * 終端済ジョブには 409 + i18n key を返し、UI は日本語/英語に翻訳して表示
+      * `mark_job_running` 中にもキャンセルを受け付ける
+  - `run_profile_backup`: API ハンドラ内で `register_cancel_event` を先に呼んでおく
+    ことで、_run() 開始前にユーザーがキャンセルしても 409 にならない。
+  - HTTPException の detail を `i18n:notifications.cancel_failed_*` 形式にし、
+    フロント側で翻訳できるようにする (英語ハードコード排除)。
+
+過去の修正 (維持):
+  - 不具合 ② : `OTHER_PROFILE_NAME` を locale 依存の文字列から `__other__` に変更。
+  - 不具合 ⑥ : 接続テスト後の verified 検証。
+  - 不具合 ⑤ : 「ローカルから追加」アップロードを Backup 履歴に必ず登録する。
+  - 不具合 ⑧ : ジョブキャンセル API。
+  - `FileResponse` import 修正。
 """
 from __future__ import annotations
 
@@ -37,7 +38,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.config import settings
 from core.security import get_current_user
 from database import get_db
-from models import Backup, BackupProfile, MinecraftServer
+from models import Backup, BackupProfile, MinecraftServer, Notification
 from schemas import BackupProfileCreate
 from services import backup_service
 from services.backup_archiver import calculate_hashes
@@ -51,7 +52,11 @@ from services.backup_destinations import (
     refresh_oauth,
     reorder_targets,
 )
-from services.backup_state import request_cancel
+from services.backup_state import (
+    is_job_running,
+    register_cancel_event,
+    request_cancel,
+)
 from services.notification_service import NotificationService
 from services.storage_service import StorageService
 
@@ -75,20 +80,11 @@ _SECRET_KEYS = {
 
 # 修正 (不具合 ②):
 #   内部識別子はロケール非依存の固定キー `__other__` を採用する。
-#   この値は DB 上の `BackupProfile.name` にそのまま格納されるが、
-#   UI 側では `t('backup.other_profile')` で多言語表示に変換する。
-#
-#   後方互換:
-#     - 旧バージョンで作成された日本語名 `その他` プロファイルは引き続き
-#       手動アップロードファイルの紐付け先として有効に動作する
-#       (`_ensure_other_profile` が `__other__` を find-or-create するが、
-#        legacy `その他` プロファイルが既に存在する場合はそちらを再利用する)。
 OTHER_PROFILE_KEY = "__other__"
 LEGACY_OTHER_PROFILE_NAMES = ("その他", "Other", "Otros", "其他", "기타")
 
 
 def _build_ui_targets_json(storage_targets_raw: str | None) -> str:
-    """DB に暗号化 JSON で格納された storage_targets を復号し、UI 用にマスクして整形。"""
     try:
         targets = StorageService.normalize_targets(storage_targets_raw)
     except Exception:  # noqa: BLE001
@@ -103,21 +99,15 @@ def _build_ui_targets_json(storage_targets_raw: str | None) -> str:
                 masked_creds[key] = _MASK_PLACEHOLDER
             else:
                 masked_creds[key] = value
-        # 修正 (不具合 ①): UI が「保存済み」「認証済み」を判定するための
-        #   metadata。token 平文は返さない。
         saved_secret_keys = [key for key in _SECRET_KEYS if creds.get(key)]
         has_client_secret = bool(creds.get("client_secret"))
         has_access_token = bool(creds.get("access_token"))
         has_refresh_token = bool(creds.get("refresh_token"))
-        # auth_state の再判定: refresh_token が保存済みなら、access_token の
-        # expires_at が過ぎていてもサーバー側で再取得できるため `authenticated` 相当。
         ui_auth_state = t.get("auth_state") or "not_configured"
         if t.get("storage_type") in {"google_drive", "onedrive", "dropbox"}:
             if has_refresh_token and has_access_token:
-                # 期限切れでも refresh_token があれば実行系で復元可能なので authenticated。
                 ui_auth_state = "authenticated"
             elif has_access_token and not has_refresh_token:
-                # access_token のみで refresh が無いケース。expires_at で判定。
                 exp = int(creds.get("expires_at") or 0)
                 if exp and exp > 0:
                     import time as _t
@@ -146,7 +136,6 @@ def _build_ui_targets_json(storage_targets_raw: str | None) -> str:
             "last_test_message": t.get("last_test_message", ""),
             "credentials": masked_creds,
             "credentials_json": json.dumps(masked_creds, ensure_ascii=False),
-            # 修正 (不具合 ①): UI が「保存済み・認証済み・期限切れ」を判定するための metadata。
             "_saved_secret_keys": saved_secret_keys,
             "has_client_secret": has_client_secret,
             "has_access_token": has_access_token,
@@ -160,7 +149,6 @@ def _restore_masked_secrets(
     incoming_targets_raw: str | None,
     existing_targets_raw: str | None,
 ) -> list[dict[str, Any]]:
-    """マスク値で送られてきた credentials を DB の元値で復元する。"""
     incoming_items = parse_targets_raw(incoming_targets_raw) if incoming_targets_raw else []
     existing_items = StorageService.normalize_targets(existing_targets_raw)
     existing_by_id: dict[str, dict[str, Any]] = {
@@ -199,7 +187,6 @@ def _restore_masked_secrets(
         for k, v in prev_creds.items():
             if k not in final_creds and k in _SECRET_KEYS and v:
                 final_creds[k] = v
-        # UI 専用フィールドは持ち越さない (prefix `_` は internal、また保存形に不要なフラグ)
         clean_inc = {
             k: v for k, v in inc.items()
             if not k.startswith("_")
@@ -234,10 +221,6 @@ def _profile_to_ui_dict(profile: BackupProfile) -> dict[str, Any]:
         "id": profile.id,
         "server_id": profile.server_id,
         "name": profile.name,
-        # 修正 (不具合 ②):
-        #   `__other__` または legacy 日本語 `その他` プロファイルは UI で
-        #   多言語表示するため、識別フラグを返す。フロントは `is_other_profile=True`
-        #   なら `t('backup.other_profile')` で表示名を上書きする。
         "is_other_profile": _is_other_profile_name(profile.name),
         "target_include": profile.target_include or "[]",
         "target_exclude": profile.target_exclude or "[]",
@@ -261,7 +244,6 @@ def _profile_to_ui_dict(profile: BackupProfile) -> dict[str, Any]:
 
 
 def _is_other_profile_name(name: str | None) -> bool:
-    """プロファイル名が「その他」相当かを判定する (新識別子 + legacy 名称)。"""
     if not name:
         return False
     if name == OTHER_PROFILE_KEY:
@@ -369,6 +351,12 @@ async def run_profile_backup(
         user_id=current_user.id,
     )
 
+    # 不具合②: バックグラウンドタスクが動き出す前にキャンセルを受け付けられるよう、
+    # ここで先に cancel event を登録しておく。これにより、UI が直後に
+    # cancel ボタンを押しても request_cancel が 409 にならず、ジョブ実行ループ側の
+    # 最初の raise_if_cancelled で安全に止まる (preempt cancel)。
+    register_cancel_event(notif.id)
+
     async def _run() -> None:
         from database import AsyncSessionLocal
         from models import BackupProfile as ProfileModel, MinecraftServer as ServerModel
@@ -381,15 +369,28 @@ async def run_profile_backup(
             if fresh_profile and fresh_server:
                 await backup_service.execute_profile_backup(session, fresh_profile, fresh_server, notif.id)
             else:
-                await NotificationService.update(session, notif.id, status="failed", message="Profile or server not found")
+                await NotificationService.update(
+                    session, notif.id, status="failed",
+                    message="i18n:backup.notif.failed?error=profile-or-server-not-found",
+                )
 
     background_tasks.add_task(_run)
     return {"message": "Backup started", "notification_id": notif.id}
 
 
 # ---------------------------------------------------------------------------
-# 修正 (不具合 ⑧): 実行中バックアップのキャンセル API
+# 不具合 ②③: 実行中バックアップのキャンセル API
 # ---------------------------------------------------------------------------
+# 設計:
+#   - notif_id は Notification テーブル上の主キー (= ジョブID と同一)。
+#   - notification.status を「真の状態」として参照する。
+#       running   : 通常実行中 → cancel 可能
+#       cancelling: 既にキャンセル要求済み → ジョブ進行を待つ。再要求は 200 (idempotent)
+#       success/failed/cancelled: 終端済 → 409 (i18n:notifications.cancel_failed_already_done)
+#       (Notification 不在): 404
+#   - 「実行中なのに not running 扱い」 を起こさないため、
+#     notification.status だけを基準に判定する (cancel event の有無で判定しない)。
+#   - HTTPException.detail は 文字列の i18n key を返し、UI 側で翻訳する。
 @router.post("/{server_id}/jobs/{notif_id}/cancel")
 async def cancel_backup_job(
     server_id: str,
@@ -397,14 +398,44 @@ async def cancel_backup_job(
     db: AsyncSession = Depends(get_db),
     current_user=Depends(get_current_user),
 ):
+    notif_row = await db.execute(select(Notification).where(Notification.id == notif_id))
+    notif = notif_row.scalar_one_or_none()
+    if notif is None:
+        # 404 のみ純粋な「不正 ID」。i18n キーを返す。
+        raise HTTPException(
+            status_code=404,
+            detail="i18n:notifications.cancel_failed_unknown_job",
+        )
+
+    # 終端済みジョブはキャンセル不可。
+    if notif.status in ("success", "failed", "cancelled"):
+        raise HTTPException(
+            status_code=409,
+            detail="i18n:notifications.cancel_failed_already_done",
+        )
+
+    # ここに到達するのは status が running または cancelling のいずれか。
+    # request_cancel は event の有無に関わらず常に True を返す (preempt cancel 対応)。
     accepted = request_cancel(notif_id)
     if not accepted:
-        raise HTTPException(status_code=409, detail="job is not running or cannot be cancelled")
-    await NotificationService.update(
-        db, notif_id, status="cancelling",
-        message="i18n:backup.notif.cancelling",
-    )
-    return {"message": "cancellation requested", "notification_id": notif_id}
+        # 仕様上ここには到達しないが、防御的に 409。
+        raise HTTPException(
+            status_code=409,
+            detail="i18n:notifications.cancel_failed_unknown_job",
+        )
+
+    # 状態を cancelling に進める (既に cancelling なら冪等で OK)。
+    if notif.status != "cancelling":
+        await NotificationService.update(
+            db, notif_id, status="cancelling",
+            message="i18n:backup.notif.cancelling",
+        )
+
+    return {
+        "message": "cancellation requested",
+        "notification_id": notif_id,
+        "job_running": is_job_running(notif_id),
+    }
 
 
 @router.post("/{server_id}/preview")
@@ -457,24 +488,9 @@ async def delete_backup_endpoint(
 
 
 # ---------------------------------------------------------------------------
-# 修正 (不具合 ⑤ + 不具合 ②):
-#   「ローカルから追加」アップロードを履歴に登録する。
-#   命名規則に一致するプロファイルがあればそれに紐付け、無ければ
-#   「その他」プロファイル (find-or-create) に紐付ける。
-#   その他プロファイル名は内部キー `__other__` で安定させ、UI 表示は
-#   フロント側で `t('backup.other_profile')` により多言語化する。
+# 「ローカルから追加」アップロードを履歴に登録する。
 # ---------------------------------------------------------------------------
 async def _ensure_other_profile(db: AsyncSession, server_id: str) -> BackupProfile:
-    """`その他` プロファイル相当を find-or-create する。
-
-    優先順:
-      1. 内部キー `__other__` のプロファイル
-      2. legacy な日本語 `その他` 等の表示名プロファイル (後方互換)
-      3. 何も無ければ `__other__` を新規作成
-
-    DB に保存される実体名は常に `__other__` で固定し、UI で表示時に翻訳する。
-    """
-    # 1) canonical key で検索
     result = await db.execute(
         select(BackupProfile).where(
             BackupProfile.server_id == server_id,
@@ -485,7 +501,6 @@ async def _ensure_other_profile(db: AsyncSession, server_id: str) -> BackupProfi
     if profile:
         return profile
 
-    # 2) legacy 名称で検索 (後方互換)
     for legacy_name in LEGACY_OTHER_PROFILE_NAMES:
         legacy_result = await db.execute(
             select(BackupProfile).where(
@@ -497,7 +512,6 @@ async def _ensure_other_profile(db: AsyncSession, server_id: str) -> BackupProfi
         if legacy_profile:
             return legacy_profile
 
-    # 3) 新規作成 (canonical key で固定)
     profile = BackupProfile(
         server_id=server_id,
         name=OTHER_PROFILE_KEY,
@@ -541,10 +555,6 @@ def _strip_archive_ext(filename: str) -> str:
 
 
 async def _match_profile_for_filename(db: AsyncSession, server_id: str, filename: str) -> BackupProfile | None:
-    """
-    手動アップロードファイル名に「<profile_name>_YYYYMMDD_HHMMSS.<ext>」のような
-    自動命名規則に一致するプロファイルがあれば返す。なければ None。
-    """
     base = _strip_archive_ext(filename)
     result = await db.execute(
         select(BackupProfile).where(BackupProfile.server_id == server_id)
@@ -555,7 +565,6 @@ async def _match_profile_for_filename(db: AsyncSession, server_id: str, filename
     for p in profiles:
         if not p.name:
             continue
-        # `__other__` 相当は明示的な命名一致対象から除外する
         if _is_other_profile_name(p.name):
             continue
         if base.startswith(p.name + "_"):
@@ -620,11 +629,6 @@ async def upload_backup(
         db.add(record)
         await db.commit()
 
-        # 修正 (不具合 ②):
-        #   通知メッセージ内の {profile} は内部キー (`__other__`) のままだと
-        #   そのまま英数字で表示されてしまうため、フロントの翻訳ヘルパが
-        #   `__other__` を見たら `t('backup.other_profile')` に置換できるよう
-        #   通知パラメータ `profile_key` を併記する。
         await NotificationService.update(
             db, notif.id, progress=100, status="success",
             message=(
@@ -648,7 +652,7 @@ async def upload_backup(
 
 
 # ---------------------------------------------------------------------------
-# Download a backup file (ローカル保存済み)
+# Download a backup file
 # ---------------------------------------------------------------------------
 @router.get("/{server_id}/download")
 async def download_backup(
@@ -672,7 +676,7 @@ async def download_backup(
 
 
 # ---------------------------------------------------------------------------
-# Destination APIs — types / ad-hoc test-connection / ad-hoc browse
+# Destination APIs
 # ---------------------------------------------------------------------------
 @router.get("/destinations/types")
 async def list_destination_types(current_user=Depends(get_current_user)):
@@ -707,9 +711,6 @@ async def adhoc_browse(body: dict = Body(...), current_user=Depends(get_current_
         raise HTTPException(400, detail=msg) from exc
 
 
-# ---------------------------------------------------------------------------
-# OAuth lifecycle
-# ---------------------------------------------------------------------------
 @router.post("/destinations/oauth/start")
 async def oauth_start(body: dict = Body(...), current_user=Depends(get_current_user)):
     try:
@@ -734,9 +735,6 @@ async def oauth_refresh(body: dict = Body(...), current_user=Depends(get_current
         raise HTTPException(400, detail=str(exc)) from exc
 
 
-# ---------------------------------------------------------------------------
-# Destination APIs — scoped to profile.storage_targets
-# ---------------------------------------------------------------------------
 @router.get("/{server_id}/profiles/{profile_id}/destinations")
 async def list_destinations(
     server_id: str, profile_id: str,

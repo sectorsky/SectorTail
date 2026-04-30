@@ -574,7 +574,11 @@
       "oauth_restored": "OAuth credentials restored",
       "live_freeze_engage": "Pausing world writes for live backup (save-off / save-all flush)…",
       "live_freeze_skip": "Server is stopped or does not support live freeze; running standard backup.",
-      "live_freeze_release": "Re-enabled world auto-save (save-on)."
+      "live_freeze_release": "Re-enabled world auto-save (save-on).",
+      "staging": "Staging files into a snapshot copy for live backup…",
+      "staging_failed": "Backup failed: could not fully stage target files ({count} missing — e.g. {sample}).",
+      "manifest_verifying": "Verifying every target file is present in the archive…",
+      "manifest_mismatch": "Backup is incomplete: some target files are missing from the archive ({detail})."
     },
     "target_hint_include": "Select files and folders to include in the backup.",
     "target_hint_exclude": "Select files and folders to exclude from the backup.",
@@ -588,7 +592,9 @@
       "uploading_gdrive": "Uploading to Google Drive… ({name})",
       "uploaded": "Uploaded to {name} ({type})",
       "uploaded_gdrive": "Uploaded to Google Drive ({name})",
-      "upload_failed": "Upload to {name} ({type}) failed"
+      "upload_failed": "Upload to {name} ({type}) failed",
+      "staging": "Staging files into snapshot copy…",
+      "manifest_verifying": "Cross-checking against target manifest…"
     }
   },
   "users": {
@@ -897,7 +903,10 @@
     "eta_zero": "Almost done",
     "eta_seconds": "about {seconds}s",
     "eta_minutes": "about {minutes}m {seconds}s",
-    "eta_hours": "about {hours}h {minutes}m"
+    "eta_hours": "about {hours}h {minutes}m",
+    "cancel_failed_unknown_job": "Job not found. It may have already finished, or the ID is invalid.",
+    "cancel_failed_already_done": "This job has already finished and cannot be cancelled.",
+    "cancel_failed_unknown": "Failed to request cancellation."
   },
   "server_detail": {
     "title": "Server Detail",

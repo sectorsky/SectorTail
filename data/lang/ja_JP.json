@@ -574,7 +574,11 @@
       "oauth_restored": "OAuth 認証を復元しました",
       "live_freeze_engage": "ライブバックアップのため一時的にワールド書き込みを停止しています…",
       "live_freeze_skip": "サーバーが停止中またはライブ凍結に対応していないため、通常モードでバックアップします。",
-      "live_freeze_release": "ワールドの自動保存を再開しました。"
+      "live_freeze_release": "ワールドの自動保存を再開しました。",
+      "staging": "ライブバックアップのため対象ファイルを一時退避コピー中…",
+      "staging_failed": "対象ファイルの完全な取得に失敗したため、バックアップは失敗扱いになりました ({count} 件欠損: {sample})",
+      "manifest_verifying": "対象ファイルがすべてアーカイブに含まれているか検証中…",
+      "manifest_mismatch": "対象ファイルの一部がアーカイブに含まれていません ({detail})"
     },
     "target_hint_include": "バックアップ対象に含めるファイルやフォルダを選択してください。",
     "target_hint_exclude": "除外するファイルやフォルダを選択してください。",
@@ -588,7 +592,9 @@
       "uploading_gdrive": "Google Drive へアップロード中… ({name})",
       "uploaded": "{name} ({type}) へのアップロード完了",
       "uploaded_gdrive": "Google Drive へのアップロード完了 ({name})",
-      "upload_failed": "{name} ({type}) へのアップロードに失敗"
+      "upload_failed": "{name} ({type}) へのアップロードに失敗",
+      "staging": "対象ファイルを一時退避コピー中…",
+      "manifest_verifying": "対象一覧との照合中…"
     }
   },
   "users": {
@@ -897,7 +903,10 @@
     "eta_zero": "まもなく完了",
     "eta_seconds": "約 {seconds} 秒",
     "eta_minutes": "約 {minutes} 分 {seconds} 秒",
-    "eta_hours": "約 {hours} 時間 {minutes} 分"
+    "eta_hours": "約 {hours} 時間 {minutes} 分",
+    "cancel_failed_unknown_job": "ジョブが見つかりません。すでに終了しているか、IDが不正です。",
+    "cancel_failed_already_done": "このジョブは既に終了しているためキャンセルできません。",
+    "cancel_failed_unknown": "キャンセル要求に失敗しました。"
   },
   "server_detail": {
     "title": "サーバー詳細",

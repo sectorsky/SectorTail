@@ -7,11 +7,18 @@
   通知センターのサブ進捗バーを駆動できるようにした。
   既存呼び出し (cb=None) は従来動作のまま。
 
-不具合①対応:
-  ライブバックアップ (save-off / save-all flush) は呼び出し側 (backup_runtime)
-  の責務とする。アーカイバ自体は呼び出された時点で既にサーバー側のディスク書き込みが
-  停止されている前提で動く。``_create_zip`` / ``_create_targz`` / ``_create_7z`` は
-  従来通りファイルを open するが、ロック解除済みのため PermissionError は起きない。
+不具合①対応 (今回):
+  ライブバックアップは ``backup_runtime`` 側で
+  「ステージングコピー → そのコピーを source としてアーカイブ作成」
+  という形に切り替わった。本モジュール自体は staging_dir をそのまま
+  ``server_dir`` 引数として渡される前提で動く (後方互換のため
+  実サーバーディレクトリを直接渡されても従来通り動作する)。
+
+不具合④対応 (今回):
+  ``verify_archive_contents(archive_path, fmt, expected_rels)`` を新設し、
+  「事前確定した対象ファイル一覧」と「実際のアーカイブ内容」を突き合わせる。
+  欠損 / サイズ不一致を検出して呼び出し側に返し、これを根拠に
+  「対象ファイル欠損のバックアップを success にしない」を実現する。
 """
 import hashlib
 import os
@@ -102,6 +109,9 @@ def create_archive(
     不具合②: ``progress_cb`` を受け取り、ファイル単位で done_bytes を通知する。
               cb は worker thread から呼ばれる (asyncio.to_thread) 想定で、
               呼び出し側は thread-safe な実装にしておくこと。
+    不具合①: 本関数は呼ばれた時点で ``server_dir`` 配下のファイルが
+              「コピー済みの安全な静止点」 になっている前提 (staging copy)。
+              呼び出し側 (backup_runtime) がその責任を持つ。
     """
     Path(os.path.dirname(archive_path)).mkdir(parents=True, exist_ok=True)
     if fmt == "zip":
@@ -156,6 +166,113 @@ def verify_archive_integrity(archive_path: str, fmt: str) -> bool:
         with py7zr.SevenZipFile(archive_path, mode="r") as sz:
             return sz.test() is None
     return False
+
+
+# ---------------------------------------------------------------------------
+# 不具合④対応: 対象ファイル一覧 vs アーカイブ内容の照合
+# ---------------------------------------------------------------------------
+def _list_archive_entries(archive_path: str, fmt: str) -> dict[str, int]:
+    """
+    アーカイブ内のファイル一覧を ``{normalized_rel: size}`` で返す。
+    ディレクトリエントリは除外し、size が取れない場合は -1 を入れる。
+    """
+    entries: dict[str, int] = {}
+    if fmt == "zip":
+        with zipfile.ZipFile(archive_path, "r") as zf:
+            for info in zf.infolist():
+                if info.is_dir():
+                    continue
+                key = info.filename.replace("\\", "/").lstrip("/")
+                entries[key] = int(info.file_size)
+        return entries
+    if fmt == "tar.gz":
+        with tarfile.open(archive_path, "r:gz") as tf:
+            for member in tf.getmembers():
+                if not member.isfile():
+                    continue
+                key = member.name.replace("\\", "/").lstrip("/")
+                entries[key] = int(member.size)
+        return entries
+    if fmt == "7z":
+        with py7zr.SevenZipFile(archive_path, mode="r") as sz:
+            # py7zr は infolist() を提供する (uncompressed/size 取得可能)
+            try:
+                for info in sz.list():
+                    name = getattr(info, "filename", None) or ""
+                    if not name:
+                        continue
+                    is_dir = bool(getattr(info, "is_directory", False))
+                    if is_dir or name.endswith("/"):
+                        continue
+                    key = name.replace("\\", "/").lstrip("/")
+                    size = getattr(info, "uncompressed", None)
+                    entries[key] = int(size) if isinstance(size, int) else -1
+            except Exception:  # noqa: BLE001
+                # フォールバック: getnames() (size 不明)
+                for name in sz.getnames():
+                    if not name or name.endswith("/"):
+                        continue
+                    key = name.replace("\\", "/").lstrip("/")
+                    entries.setdefault(key, -1)
+        return entries
+    return entries
+
+
+def verify_archive_contents(
+    archive_path: str,
+    fmt: str,
+    expected: List[Tuple[str, int]],
+) -> dict:
+    """
+    事前確定した対象ファイル一覧 (rel, size) と、実アーカイブ内容を突き合わせる。
+
+    Args:
+        archive_path: 検証対象アーカイブのパス。
+        fmt: "zip" / "tar.gz" / "7z" のいずれか。
+        expected: ``[(rel, size), ...]`` 形式の期待リスト。
+                   通常はステージング manifest から作る。
+                   size <= 0 のエントリ (= staging 時点でサイズ取得不可) は
+                   存在チェックのみ行う。
+
+    Returns:
+        dict::
+            {
+              "ok": bool,
+              "missing": [rel, ...],            # アーカイブに含まれていない
+              "size_mismatch": [(rel, exp, got), ...],
+              "expected_count": int,
+              "found_count": int,
+            }
+
+    Note:
+        ``ok=False`` の場合、呼び出し側はバックアップを **failed** で終端させること。
+    """
+    actual = _list_archive_entries(archive_path, fmt)
+    actual_norm = {k.replace("\\", "/").lstrip("/"): v for k, v in actual.items()}
+
+    missing: list[str] = []
+    size_mismatch: list[tuple[str, int, int]] = []
+    found = 0
+
+    for rel, exp_size in expected:
+        key = rel.replace("\\", "/").lstrip("/")
+        if key not in actual_norm:
+            missing.append(rel)
+            continue
+        found += 1
+        got_size = actual_norm[key]
+        # 期待 size > 0 かつアーカイブから size が取れている (>= 0) 時のみ照合する。
+        # (7z などで size を取れない場合は照合スキップして「存在のみ」検証)
+        if exp_size > 0 and got_size >= 0 and got_size != exp_size:
+            size_mismatch.append((rel, int(exp_size), int(got_size)))
+
+    return {
+        "ok": (not missing) and (not size_mismatch),
+        "missing": missing,
+        "size_mismatch": size_mismatch,
+        "expected_count": len(expected),
+        "found_count": found,
+    }
 
 
 def _is_excluded(rel_path: str, excludes: List[str]) -> bool:
@@ -240,3 +357,15 @@ def _create_7z(
                 pass
             _emit(progress_cb, done, total)
     _emit(progress_cb, total, total)
+
+
+__all__ = [
+    "ProgressCb",
+    "preset_to_level",
+    "resolve_level",
+    "collect_backup_items",
+    "create_archive",
+    "calculate_hashes",
+    "verify_archive_integrity",
+    "verify_archive_contents",
+]
