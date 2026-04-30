@@ -2,13 +2,18 @@
 /**
  * 通知センター。
  *
- * 修正 (今回):
- *   - 不具合 ⑨ : `i18n:<key>?param=value&...` 形式で来た message を
- *       多言語化する。 `t(key, params)` で実際の表示文字列に変換。
- *       バックエンドは状態値・コードのみを送り、翻訳はフロントが担当する。
+ * 修正 (今回 — 不具合②):
+ *   - 既存の「全体タスク進捗バー」(= notification.progress) は維持。
+ *   - 通知の `detail` JSON に `sub_progress` / `sub_label_key` /
+ *     `sub_label_params` / `sub_eta_seconds` / `task_index` / `task_total`
+ *     が含まれていれば、メインバーの直下に「サブ進捗バー」を表示する。
+ *   - サブバーは「現在実行中タスクの内部進捗 %」を、メインバーは
+ *     「N/M タスク」進捗を表す (混同しないようラベルで明示する)。
+ *   - 残り時間 (ETA) も sub_eta_seconds から人間に分かる形に整形して表示。
+ *
+ * 過去の修正 (維持):
+ *   - 不具合 ⑨ : `i18n:<key>?param=value&...` 形式で来た message を多言語化。
  *   - 不具合 ⑧ : 実行中バックアップ通知に `キャンセル` ボタンを表示。
- *       押下で `backupApi.cancelJob()` を呼び、status を即時 `cancelling` に更新。
- *       cancelling / cancelled もバッジ・進捗色で表現する。
  */
 import { useEffect, useState, useCallback, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -25,10 +30,6 @@ import { useI18n } from '@/contexts/I18nContext'
 export interface NotificationItem {
   id: string
   type: string
-  /**
-   * 修正 (不具合 ⑧): キャンセル状態を反映するため `cancelling` / `cancelled` を追加。
-   *   旧型は { 'running' | 'success' | 'failed' } のみ。
-   */
   status: 'running' | 'success' | 'failed' | 'cancelling' | 'cancelled'
   title: string
   message: string
@@ -39,14 +40,58 @@ export interface NotificationItem {
   server_id?: string | null
 }
 
+/** detail JSON のうち、サブ進捗・タスク N/M を表すフィールド (任意)。 */
+interface SubProgressShape {
+  sub_progress?: number
+  sub_label_key?: string
+  sub_label_params?: Record<string, string | number>
+  sub_eta_seconds?: number
+  task_index?: number
+  task_total?: number
+}
+
+function parseDetail(raw: string): { sub: SubProgressShape; rest: any } {
+  if (!raw || raw === '{}') return { sub: {}, rest: {} }
+  try {
+    const data = JSON.parse(raw)
+    if (typeof data !== 'object' || data === null) return { sub: {}, rest: {} }
+    const sub: SubProgressShape = {}
+    const rest: any = {}
+    for (const k of Object.keys(data)) {
+      if (
+        k === 'sub_progress' || k === 'sub_label_key' || k === 'sub_label_params' ||
+        k === 'sub_eta_seconds' || k === 'task_index' || k === 'task_total'
+      ) {
+        ;(sub as any)[k] = data[k]
+      } else {
+        rest[k] = data[k]
+      }
+    }
+    return { sub, rest }
+  } catch {
+    return { sub: {}, rest: {} }
+  }
+}
+
+function formatEta(seconds: number | undefined, t: (k: string, p?: any) => string): string {
+  if (seconds == null || !Number.isFinite(seconds)) return ''
+  const s = Math.max(0, Math.floor(seconds))
+  if (s <= 0) return t('notifications.eta_zero')
+  if (s < 60) return t('notifications.eta_seconds', { seconds: s })
+  const m = Math.floor(s / 60)
+  const rs = s % 60
+  if (m < 60) return t('notifications.eta_minutes', { minutes: m, seconds: rs })
+  const h = Math.floor(m / 60)
+  const rm = m % 60
+  return t('notifications.eta_hours', { hours: h, minutes: rm })
+}
+
 export function useNotificationPoller() {
   const [notifications, setNotifications] = useState<NotificationItem[]>([])
 
   const poll = useCallback(async () => {
     try {
       const res = await notificationApi.list({ limit: 50 })
-      // 修正 (不具合 ④): 通知が completed → backup-completed イベントを dispatch し、
-      //   バックアップ管理画面の履歴一覧をリアルタイムで更新するトリガにする。
       setNotifications((prev) => {
         const next = res.data as NotificationItem[]
         try {
@@ -83,19 +128,24 @@ export function useNotificationPoller() {
   }
 }
 
-function ProgressBar({ progress, status }: { progress: number; status: string }) {
+function ProgressBar({
+  progress, status, variant = 'main',
+}: { progress: number; status: string; variant?: 'main' | 'sub' }) {
   const color =
     status === 'success' ? 'from-green-300 to-green-400' :
     status === 'failed' ? 'from-red-300 to-red-400' :
     status === 'cancelled' ? 'from-gray-300 to-gray-400' :
     status === 'cancelling' ? 'from-amber-300 to-amber-400' :
+    variant === 'sub' ? 'from-pastel-pink to-pastel-blue' :
     'from-pastel-blue to-pastel-pink'
 
+  const heightClass = variant === 'sub' ? 'h-1.5' : 'h-2'
+
   return (
-    <div className="relative h-2 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-dream-bg">
+    <div className={`relative ${heightClass} w-full overflow-hidden rounded-full bg-gray-100 dark:bg-dream-bg`}>
       <motion.div
         initial={{ width: 0 }}
-        animate={{ width: `${progress}%` }}
+        animate={{ width: `${Math.max(0, Math.min(100, progress))}%` }}
         transition={{ duration: 0.35, ease: 'easeOut' }}
         className={`h-full rounded-full bg-gradient-to-r ${color}`}
       />
@@ -114,7 +164,6 @@ export function NotificationCenter({ open, onClose, notifications }: Props) {
   const [collapsed, setCollapsed] = useState(false)
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set())
   const [expandedDetails, setExpandedDetails] = useState<Set<string>>(new Set())
-  /** 修正 (不具合 ⑧): キャンセル要求送信中の二重押下防止 */
   const [cancellingIds, setCancellingIds] = useState<Set<string>>(new Set())
 
   const running = useMemo(
@@ -157,10 +206,6 @@ export function NotificationCenter({ open, onClose, notifications }: Props) {
     }
   }
 
-  /**
-   * 修正 (不具合 ⑨): `i18n:<key>?<encoded params>` 形式の文字列を翻訳する。
-   *   それ以外の文字列はそのまま返す (後方互換)。
-   */
   const translateNotifText = useCallback(
     (raw: string): string => {
       if (!raw) return ''
@@ -180,23 +225,17 @@ export function NotificationCenter({ open, onClose, notifications }: Props) {
           /* noop */
         }
       }
-      // 修正 (不具合 ②): `__other__` / legacy 名称 → 現在の言語で「その他」へ。
       const LEGACY_OTHER = new Set(['その他', 'Other', 'Otros', '其他', '기타'])
       const isOtherKey = (v: any) => v === '__other__' || LEGACY_OTHER.has(String(v ?? ''))
       if (isOtherKey(params.profile_key) || isOtherKey(params.profile)) {
         params.profile = t('backup.other_profile')
       }
       const translated = t(key, params)
-      // t() がキーをそのまま返した場合 (未定義) は、英語 fallback として key 自体を出す。
       return translated || key
     },
     [t],
   )
 
-  /**
-   * 修正 (不具合 ⑧): 実行中ジョブをキャンセルする。
-   *   notif.server_id と notif.id が必要。バックアップ系のみ対象。
-   */
   const handleCancel = async (notif: NotificationItem) => {
     if (notif.type !== 'backup' && notif.type !== 'restore') return
     if (!notif.server_id) {
@@ -223,7 +262,6 @@ export function NotificationCenter({ open, onClose, notifications }: Props) {
     }
   }
 
-  /** 修正 (不具合 ⑨): ステータスバッジテキストも翻訳する。 */
   const statusBadgeLabel = (status: string): string => {
     switch (status) {
       case 'running': return t('notifications.status_running')
@@ -296,6 +334,20 @@ export function NotificationCenter({ open, onClose, notifications }: Props) {
                               (notif.status === 'running')
                               && (notif.type === 'backup' || notif.type === 'restore')
                               && !!notif.server_id
+                            const { sub, rest } = parseDetail(notif.detail || '')
+                            const showSub =
+                              notif.status === 'running'
+                              && typeof sub.sub_progress === 'number'
+                            const subLabelText = sub.sub_label_key
+                              ? (t(sub.sub_label_key, sub.sub_label_params || {}) || sub.sub_label_key)
+                              : ''
+                            const taskN = sub.task_index
+                            const taskM = sub.task_total
+                            const showTaskCount = typeof taskN === 'number' && typeof taskM === 'number' && taskM > 0
+                            const etaText = (notif.status === 'running' && typeof sub.sub_eta_seconds === 'number')
+                              ? formatEta(sub.sub_eta_seconds, t)
+                              : ''
+
                             return (
                               <motion.div
                                 key={notif.id}
@@ -328,7 +380,34 @@ export function NotificationCenter({ open, onClose, notifications }: Props) {
                                   </div>
                                 </div>
 
-                                <ProgressBar progress={notif.progress} status={notif.status} />
+                                {/* メイン進捗 (= 全体タスク進捗) — 既存の仕様を維持 */}
+                                <div className="space-y-1">
+                                  <div className="flex items-center justify-between text-[10px] font-bold text-gray-500 dark:text-gray-300">
+                                    <span>
+                                      {t('notifications.overall_progress')}
+                                      {showTaskCount && (
+                                        <> · {t('notifications.task_count', { current: taskN, total: taskM })}</>
+                                      )}
+                                    </span>
+                                  </div>
+                                  <ProgressBar progress={notif.progress} status={notif.status} variant="main" />
+                                </div>
+
+                                {/* サブ進捗 (= 現在実行中タスクの内部進捗 %) — 不具合②で追加 */}
+                                {showSub && (
+                                  <div className="space-y-1">
+                                    <div className="flex items-center justify-between text-[10px] font-bold text-pink-500/80 dark:text-pink-300/80">
+                                      <span className="truncate">
+                                        {subLabelText || t('notifications.current_task')}
+                                      </span>
+                                      <span className="shrink-0 ml-2 flex items-center gap-2">
+                                        {etaText && <span className="text-gray-400">{t('notifications.eta_label')}: {etaText}</span>}
+                                        <span>{Math.max(0, Math.min(100, sub.sub_progress || 0))}%</span>
+                                      </span>
+                                    </div>
+                                    <ProgressBar progress={sub.sub_progress || 0} status={notif.status} variant="sub" />
+                                  </div>
+                                )}
 
                                 {notif.message && (
                                   <p className="break-all text-xs text-gray-500 dark:text-gray-400">
@@ -336,13 +415,12 @@ export function NotificationCenter({ open, onClose, notifications }: Props) {
                                   </p>
                                 )}
 
-                                {detailExpanded && notif.detail && notif.detail !== '{}' && (
+                                {detailExpanded && rest && Object.keys(rest).length > 0 && (
                                   <div className="mt-2 rounded-xl bg-white/50 p-2 text-xs font-mono text-gray-600 break-all whitespace-pre-wrap dark:bg-black/20 dark:text-gray-300">
-                                    {notif.detail}
+                                    {JSON.stringify(rest, null, 2)}
                                   </div>
                                 )}
 
-                                {/* 修正 (不具合 ⑧): キャンセルボタン */}
                                 {isCancellable && (
                                   <div className="flex gap-2 pt-1">
                                     <button

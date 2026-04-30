@@ -571,11 +571,25 @@
       "upload_done": "Added {name} to profile {profile} ({size} bytes)",
       "uploaded_remote": "Uploaded to {name} ({type}) ({size} bytes)",
       "upload_failed_remote": "Failed to upload to {name} ({type}): {detail}",
-      "oauth_restored": "OAuth credentials restored"
+      "oauth_restored": "OAuth credentials restored",
+      "live_freeze_engage": "Pausing world writes for live backup (save-off / save-all flush)…",
+      "live_freeze_skip": "Server is stopped or does not support live freeze; running standard backup.",
+      "live_freeze_release": "Re-enabled world auto-save (save-on)."
     },
     "target_hint_include": "Select files and folders to include in the backup.",
     "target_hint_exclude": "Select files and folders to exclude from the backup.",
-    "tree_empty": "No items available"
+    "tree_empty": "No items available",
+    "sub": {
+      "live_freeze": "Pausing server saves…",
+      "archiving": "Creating archive… ({index}/{total})",
+      "verifying": "Verifying integrity…",
+      "encrypting": "Encrypting…",
+      "uploading": "Uploading to {name} ({type})…",
+      "uploading_gdrive": "Uploading to Google Drive… ({name})",
+      "uploaded": "Uploaded to {name} ({type})",
+      "uploaded_gdrive": "Uploaded to Google Drive ({name})",
+      "upload_failed": "Upload to {name} ({type}) failed"
+    }
   },
   "users": {
     "title": "User Management",
@@ -875,7 +889,15 @@
     "cancel": "Cancel",
     "cancel_requested": "Cancellation requested",
     "cancel_failed": "Failed to request cancellation",
-    "cancel_failed_no_server": "Cannot cancel — server context is missing"
+    "cancel_failed_no_server": "Cannot cancel — server context is missing",
+    "overall_progress": "Overall progress",
+    "current_task": "Current task",
+    "task_count": "Task {current}/{total}",
+    "eta_label": "ETA",
+    "eta_zero": "Almost done",
+    "eta_seconds": "about {seconds}s",
+    "eta_minutes": "about {minutes}m {seconds}s",
+    "eta_hours": "about {hours}h {minutes}m"
   },
   "server_detail": {
     "title": "Server Detail",

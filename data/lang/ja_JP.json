@@ -571,11 +571,25 @@
       "upload_done": "{name} を {profile} に追加しました ({size} bytes)",
       "uploaded_remote": "{name} ({type}) へアップロードしました ({size} bytes)",
       "upload_failed_remote": "{name} ({type}) へのアップロードに失敗: {detail}",
-      "oauth_restored": "OAuth 認証を復元しました"
+      "oauth_restored": "OAuth 認証を復元しました",
+      "live_freeze_engage": "ライブバックアップのため一時的にワールド書き込みを停止しています…",
+      "live_freeze_skip": "サーバーが停止中またはライブ凍結に対応していないため、通常モードでバックアップします。",
+      "live_freeze_release": "ワールドの自動保存を再開しました。"
     },
     "target_hint_include": "バックアップ対象に含めるファイルやフォルダを選択してください。",
     "target_hint_exclude": "除外するファイルやフォルダを選択してください。",
-    "tree_empty": "対象を取得できませんでした"
+    "tree_empty": "対象を取得できませんでした",
+    "sub": {
+      "live_freeze": "サーバーの保存を一時停止中…",
+      "archiving": "アーカイブ作成中… ({index}/{total})",
+      "verifying": "整合性検証中…",
+      "encrypting": "暗号化中…",
+      "uploading": "{name} ({type}) へアップロード中…",
+      "uploading_gdrive": "Google Drive へアップロード中… ({name})",
+      "uploaded": "{name} ({type}) へのアップロード完了",
+      "uploaded_gdrive": "Google Drive へのアップロード完了 ({name})",
+      "upload_failed": "{name} ({type}) へのアップロードに失敗"
+    }
   },
   "users": {
     "title": "ユーザー管理",
@@ -875,7 +889,15 @@
     "cancel": "キャンセル",
     "cancel_requested": "キャンセル要求を送信しました",
     "cancel_failed": "キャンセル要求に失敗しました",
-    "cancel_failed_no_server": "サーバー情報が取得できないためキャンセルできません"
+    "cancel_failed_no_server": "サーバー情報が取得できないためキャンセルできません",
+    "overall_progress": "全体進捗",
+    "current_task": "実行中のタスク",
+    "task_count": "タスク {current}/{total}",
+    "eta_label": "残り",
+    "eta_zero": "まもなく完了",
+    "eta_seconds": "約 {seconds} 秒",
+    "eta_minutes": "約 {minutes} 分 {seconds} 秒",
+    "eta_hours": "約 {hours} 時間 {minutes} 分"
   },
   "server_detail": {
     "title": "サーバー詳細",
