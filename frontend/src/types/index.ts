@@ -127,6 +127,27 @@ export interface BackupProfile {
   created_at: string
 }
 
+/**
+ * 不具合 ② (今回): バックアップ履歴 1 行に複数の保存先 (sources) を集約する。
+ *   - 同一バックアップファイルが複数保存先にある場合、重複表示しない。
+ *   - リストア時にどの source を使うかを UI で選べるように、その集約リストを返す。
+ */
+export type RestoreSourceKind = 'local' | 'destination'
+
+export interface RestoreSource {
+  kind: RestoreSourceKind
+  storage_type: string
+  destination_id?: string | null
+  destination_name?: string
+  label?: string
+  remote_path?: string
+  remote_root?: string
+  remote_filename?: string
+  size_bytes?: number
+  /** true=取得可能 / false=不可 / null=未確認 */
+  available?: boolean | null
+}
+
 export interface Backup {
   id?: string
   profile_id?: string | null
@@ -140,6 +161,10 @@ export interface Backup {
   checksum_sha256?: string
   checksum_verified?: boolean
   created_at: string
+  /** 不具合 ②: このバックアップを実際に取得可能な保存先一覧。 */
+  sources?: RestoreSource[]
+  /** 不具合 ②: 保存先フィルタ用に storage_type の一覧。 */
+  storage_types?: string[]
 }
 
 export interface ScheduledTask {

@@ -175,8 +175,32 @@ export const backupApi = {
    */
   cancelJob: (serverId: string, notifId: string) => api.post(`/backup/${serverId}/jobs/${notifId}/cancel`),
   list: (serverId: string) => api.get(`/backup/${serverId}/list`),
-  preview: (serverId: string, path: string) => api.post(`/backup/${serverId}/preview`, { path }),
-  restore: (serverId: string, path: string, options: any = {}) => api.post(`/backup/${serverId}/restore`, { path, options }),
+  /**
+   * 不具合 ②③ (今回): プレビューもリストアも、保存先 (source) を指定できるように
+   *   拡張した。省略時はローカル互換。
+   */
+  preview: (
+    serverId: string,
+    path: string,
+    options: { profile_id?: string; source?: any } = {},
+  ) => api.post(`/backup/${serverId}/preview`, {
+    path,
+    profile_id: options.profile_id,
+    source: options.source,
+  }),
+  restore: (
+    serverId: string,
+    path: string,
+    options: any = {},
+    extra: { profile_id?: string; source?: any } = {},
+  ) => api.post(`/backup/${serverId}/restore`, {
+    path,
+    options,
+    profile_id: extra.profile_id,
+    source: extra.source,
+  }),
+  /** 不具合 ④ (今回): リストア前のサーバー状態チェック */
+  serverStatus: (serverId: string) => api.get(`/backup/${serverId}/server-status`),
   delete: (serverId: string, path: string) => api.delete(`/backup/${serverId}/delete`, { data: { path } }),
   upload: (serverId: string, file: File) => {
     const form = new FormData()

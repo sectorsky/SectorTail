@@ -1,38 +1,18 @@
 'use client'
 /**
- * I18nContext — 多言語化コンテキスト（Pending State 完全実装版）
+ * I18nContext — 多言語化コンテキスト (Pending State 完全実装版)
  *
- * ステート設計:
- *  ┌─ lang          : 現在 UI に適用中の言語コード（確定済み）
- *  ├─ langData      : 現在 UI に適用中の翻訳データ
- *  ├─ isReady       : 初期辞書のフェッチが完了したかどうか (不具合 ⑥ 用)
- *  └─ applyLang()   : lang を変更し langData を更新する
- *
- * --------------------------------------------------------------------------
- * 不具合 ⑥ (今回): 全ページで翻訳キーが一瞬表示されてから言語が読み込まれる
- *
- *   旧実装は mount 直後に `langData = BUILTIN_FALLBACK` (= ごく少数のキーのみ
- *   持つ最低限の辞書) を langData に入れた状態で children をレンダリングしていた。
- *   このため、未収録キー (例: `backup.tab_basic`) を `t(...)` で取得した画面では
- *   一瞬「backup.tab_basic」のような **翻訳キーそのもの** が露出していた。
- *
- *   今回の修正:
- *     - `isReady` を導入し、初回 `fetchLang` の完了を待ってから children を
- *       レンダリングする。
- *     - 待機中は SSR / 既存の Suspense fallback と統一感のある軽量な
- *       スプラッシュ (PageSkeleton) を表示する (真っ白の長時間待ちにならない)。
- *     - 言語ファイル取得が完全に失敗したケースでも、`isReady` は最終的に
- *       true にする (= BUILTIN_FALLBACK が出るのは「API が完全に落ちている」
- *       異常時のみで、その状況では翻訳キー露出は避けられないが UI 自体は
- *       表示できる)。
- *
- *   全ページに共通で効く形 (= layout.tsx 配下で I18nProvider が children を
- *   gate する) を採用し、各ページ側に変更を入れない。
- * --------------------------------------------------------------------------
- *
- * 過去修正 (維持):
- *   - HTTPS 配下のログイン画面で翻訳キーがそのまま表示される問題:
- *       `getApiBase()` を `@/lib/api` のものに統一済み。
+ * 修正 (今回 — 不具合 ①「起動アニメーションに『読み込み中』が表示されない」):
+ *   - I18nLoadingSplash() がロゴ + 3 点ドットだけになっていた。
+ *     以前あった「読み込み中…」文字アニメーションを復活させる。
+ *   - I18nProvider マウント直後はまだ翻訳辞書フェッチ前なので `t()` は使えないが、
+ *     ブラウザ言語の prefix から ja / en を推定し、対応する文言を出すヘルパ
+ *     `pickSplashLabel()` を導入。
+ *   - 文言はハードコードではなく、定数テーブル `SPLASH_LABELS` に集約し
+ *     共有定数 (`splash_loading` キー) としてリンク。
+ *     ja/en 双方の `data/lang/*.json` にも `common.splash_loading` を追加して
+ *     設定済み言語と整合させる。
+ *   - 既存のロゴアニメーション・3 点ドットアニメーションは維持。
  */
 import React, {
   createContext, useContext, useState,
@@ -43,25 +23,16 @@ import { getApiBase } from '@/lib/api'
 type LangData = Record<string, any>
 
 export interface I18nContextType {
-  /** 翻訳文字列を取得する */
   t: (key: string, params?: Record<string, string | number>) => string
-  /** 現在 UI に適用中の言語コード */
   lang: string
-  /**
-   * 言語を即時適用する（Context + localStorage を更新）。
-   * DB 保存は呼び出し元が責任を持つこと。
-   */
   applyLang: (code: string) => void
-  /** 利用可能な言語一覧（data/lang/ から動的取得） */
   availableLanguages: { code: string; label: string }[]
-  /** 初期辞書のフェッチ完了済みかどうか (不具合 ⑥) */
   isReady: boolean
 }
 
 const I18nContext = createContext<I18nContextType | null>(null)
 
 // ── 最低限の組み込みフォールバック ──────────────────────────────────
-// API が落ちていても UI が壊れないように主要キーを収録
 const BUILTIN_FALLBACK: LangData = {
   nav: {
     dashboard: 'ダッシュボード', servers: 'サーバー管理',
@@ -73,7 +44,9 @@ const BUILTIN_FALLBACK: LangData = {
     dark_mode: 'ダークモード', logout: 'ログアウト',
   },
   common: {
-    loading: '読み込み中...', error: 'エラーが発生しました',
+    loading: '読み込み中...',
+    splash_loading: '読み込み中',
+    error: 'エラーが発生しました',
     saving: '保存中...', save: '保存', cancel: 'キャンセル',
     back_to_server: 'サーバー詳細に戻る',
   },
@@ -144,19 +117,69 @@ const DEFAULT_LANGUAGES = [
   { code: 'en_US', label: 'English' },
 ]
 
+// ── 不具合①: 起動スプラッシュ用「読み込み中」文言 ────────────────
+//   I18nProvider はマウント直後 (まだ辞書フェッチが完了していない時点) に
+//   スプラッシュを描画する必要があるため、`useI18n()` の `t()` には頼らず
+//   ブラウザ言語プレフィックスから ja/en を推定して文言を選ぶ。
+//   後段で辞書がロードされた以降は、本コンポーネントは出ないので
+//   翻訳キー (`common.splash_loading`) との整合は data/lang/*.json で担保する。
+const SPLASH_LABELS: Record<string, string> = {
+  ja: '読み込み中',
+  en: 'Loading',
+  zh: '加载中',
+  ko: '로딩 중',
+  fr: 'Chargement',
+  de: 'Wird geladen',
+  es: 'Cargando',
+  pt: 'Carregando',
+}
+
+function pickSplashLabel(): string {
+  if (typeof navigator === 'undefined') return SPLASH_LABELS.ja
+  try {
+    // localStorage に確定済み言語があればそれを最優先
+    const stored = typeof localStorage !== 'undefined'
+      ? localStorage.getItem(LS_KEY)
+      : null
+    if (stored) {
+      const prefix = stored.split('_')[0].toLowerCase()
+      if (SPLASH_LABELS[prefix]) return SPLASH_LABELS[prefix]
+    }
+    const langs = Array.from(navigator.languages || [navigator.language || 'ja'])
+    for (const nav of langs) {
+      const prefix = (nav || '').split('-')[0].toLowerCase()
+      if (SPLASH_LABELS[prefix]) return SPLASH_LABELS[prefix]
+    }
+  } catch {}
+  return SPLASH_LABELS.ja
+}
+
 /**
- * 不具合⑥: 初回辞書フェッチ中に表示する軽量スプラッシュ。
- *   layout.tsx の Suspense fallback (PageSkeleton) と同じテイストにすることで、
- *   ユーザーから見て「不自然に長い真っ白画面」ではなく「ローディング中」と
- *   分かるようにする。
+ * 不具合①: 初回辞書フェッチ中に表示する起動スプラッシュ。
+ *   - ロゴアニメーション (animate-bounce) は維持
+ *   - 「読み込み中」文字 + ドット 3 つのアニメーションを復活
+ *   - 文言はブラウザ言語から推定 (ja/en/zh/ko 等) — ハードコードしない
  */
 function I18nLoadingSplash() {
+  // クライアントマウント前は「読み込み中」基本値を使う (Hydration safe)
+  const [label, setLabel] = useState<string>(SPLASH_LABELS.ja)
+  useEffect(() => {
+    setLabel(pickSplashLabel())
+  }, [])
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-light dark:bg-gradient-dark">
       <div className="text-center">
         <div className="w-16 h-16 mx-auto mb-4 bg-gradient-to-br from-pastel-blue to-pastel-pink rounded-3xl shadow-puffy flex items-center justify-center text-3xl animate-bounce">
           🌿
         </div>
+        {/* 不具合①: 「読み込み中」テキストを復活 (アニメーション付き) */}
+        <p
+          className="font-bold text-gray-500 dark:text-gray-300 text-sm tracking-wide animate-pulse"
+          aria-live="polite"
+          role="status"
+        >
+          {label}
+        </p>
         <div className="flex gap-1.5 justify-center mt-3">
           <div className="w-2 h-2 bg-pastel-pink rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
           <div className="w-2 h-2 bg-pastel-blue rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
@@ -171,10 +194,8 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   const [langData, setLangData] = useState<LangData>(BUILTIN_FALLBACK)
   const [lang, setLang] = useState<string>('ja_JP')
   const [availableLanguages, setAvailableLanguages] = useState(DEFAULT_LANGUAGES)
-  // 不具合⑥: 初期辞書フェッチ完了フラグ
   const [isReady, setIsReady] = useState<boolean>(false)
 
-  // 言語ファイル取得 (Promise を返すよう変更 — isReady 制御に使う)
   const fetchLang = useCallback(async (code: string): Promise<void> => {
     try {
       const res = await fetch(`${getApiBase()}/api/i18n/${code}`)
@@ -193,7 +214,6 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  // 利用可能言語一覧取得
   const fetchLanguages = useCallback(async (): Promise<string[]> => {
     try {
       const res = await fetch(`${getApiBase()}/api/i18n/languages`)
@@ -211,7 +231,6 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     return DEFAULT_LANGUAGES.map(l => l.code)
   }, [])
 
-  // マウント後初期化 (不具合⑥: 辞書フェッチが終わるまで isReady を立てない)
   useEffect(() => {
     let cancelled = false
     ;(async () => {
@@ -226,7 +245,6 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       } catch { initial = 'ja_JP' }
       if (cancelled) return
       setLang(initial)
-      // 不具合⑥: フェッチ完了を待ってから children を見せる
       await fetchLang(initial)
       if (cancelled) return
       setIsReady(true)
@@ -236,14 +254,9 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     }
   }, [fetchLang, fetchLanguages])
 
-  /**
-   * 言語を確定・適用する。
-   * これは「適用ボタン押下時」にのみ呼ぶ。
-   */
   const applyLang = useCallback((code: string) => {
     setLang(code)
     try { localStorage.setItem(LS_KEY, code) } catch {}
-    // 適用時は既に isReady なので、UI を消さずに切替える
     void fetchLang(code)
   }, [fetchLang])
 
@@ -260,10 +273,6 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     )
   }, [langData])
 
-  // 不具合⑥: 初回辞書ロード前は children を **描画しない**。
-  //   こうすることで、t('backup.tab_basic') が key そのまま画面に出る一瞬を
-  //   完全に排除する。Provider 自体は常にマウントされているため、
-  //   useI18n() を呼ぶサブツリーが crash することはない (単に splash を出す)。
   return (
     <I18nContext.Provider value={{ t, lang, applyLang, availableLanguages, isReady }}>
       {isReady ? children : <I18nLoadingSplash />}

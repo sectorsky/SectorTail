@@ -438,9 +438,117 @@ async def cancel_backup_job(
     }
 
 
+# ---------------------------------------------------------------------------
+# 不具合 ②③④⑤ (今回): プレビュー / 復元 / サーバー状態確認エンドポイント
+# ---------------------------------------------------------------------------
+# 設計:
+#   - プレビューもリストアも、`source` (= どこから取得するか) を受け付ける。
+#       省略時は従来どおり「ローカル絶対パス」 で扱う。
+#       source.kind == "destination" の場合は profile_id + destination_id を必須とし、
+#       実際の credentials は DB 側で復号して使う (フロントには平文で出さない)。
+#   - 不具合④: リストア前にサーバーが起動中の場合、
+#       options.confirm_stop=False のまま実行されると 409 で UI に確認を求める
+#       (`needs_confirmation: true`)。 UI は再度 `confirm_stop=True` で投げ直す。
+#   - 不具合⑤: 通知文言は i18n キー (`i18n:backup.notif.<key>?<params>`) で送り、
+#       フロント側で日本語/英語に翻訳する。英語ハードコードを排除。
+@router.get("/{server_id}/server-status")
+async def get_server_status(
+    server_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(get_current_user),
+):
+    """リストア前のサーバー稼働確認用 (確認ダイアログの判定材料)。"""
+    return await backup_service.check_server_running(server_id)
+
+
+def _resolve_restore_source(
+    profile: BackupProfile | None,
+    source_payload: Any,
+    fallback_path: str,
+) -> dict[str, Any]:
+    """フロントから渡された source spec を、内部表現の dict に正規化する。"""
+    if not isinstance(source_payload, dict):
+        return {"kind": "local", "remote_path": fallback_path}
+    kind = source_payload.get("kind") or "local"
+    if kind == "local":
+        return {
+            "kind": "local",
+            "remote_path": source_payload.get("remote_path") or fallback_path,
+        }
+    if kind == "destination":
+        if profile is None:
+            raise HTTPException(400, detail="profile is required for destination source")
+        target_id = source_payload.get("destination_id") or source_payload.get("target_id")
+        if not target_id:
+            raise HTTPException(400, detail="destination_id is required for destination source")
+        target = find_target(profile.storage_targets, str(target_id))
+        if target is None:
+            raise HTTPException(404, detail="destination not found in profile")
+        # credentials を復号して埋める (UI に返した masked 値が混じらないように)
+        normalized = StorageService.normalize_targets([target])
+        if not normalized:
+            raise HTTPException(400, detail="destination is invalid")
+        resolved = normalized[0]
+        # remote_path: フロントが "<root>/<file>" 形式で渡してくれていれば優先。
+        # 省略時は target の remote_path + 指定された remote_filename を合成。
+        remote_path = (
+            source_payload.get("remote_path")
+            or _join_remote(
+                resolved.get("remote_path", ""),
+                source_payload.get("remote_filename")
+                or os.path.basename(fallback_path or ""),
+            )
+        )
+        return {
+            "kind": "destination",
+            "destination": resolved,
+            "remote_path": remote_path,
+        }
+    raise HTTPException(400, detail=f"unsupported source kind: {kind}")
+
+
+def _join_remote(root: str, name: str) -> str:
+    root = (root or "").rstrip("/\\")
+    name = (name or "").lstrip("/\\")
+    if not root:
+        return name
+    if not name:
+        return root
+    return f"{root}/{name}"
+
+
+async def _resolve_profile_for_source(
+    db: AsyncSession, server_id: str, body: dict,
+) -> BackupProfile | None:
+    profile_id = body.get("profile_id")
+    if not profile_id:
+        # source が destination の場合は呼び出し元で 400 を返す。
+        return None
+    return await _get_profile(db, server_id, str(profile_id))
+
+
 @router.post("/{server_id}/preview")
 async def preview_backup(server_id: str, body: dict, db: AsyncSession = Depends(get_db), current_user=Depends(get_current_user)):
-    return {"items": await backup_service.preview_backup(body.get("path", ""))}
+    """
+    バックアップ内容のプレビュー。
+
+    body 例:
+      { "path": "<local>", "source": {"kind":"local"} }
+      { "path": "<local>", "profile_id": "<id>",
+        "source": {"kind":"destination","destination_id":"<id>","remote_filename":"<name>.zip"} }
+
+    Returns:
+      { items: [...], total_files, total_dirs, truncated: false }
+    """
+    backup_path = body.get("path", "")
+    profile = await _resolve_profile_for_source(db, server_id, body)
+    source = _resolve_restore_source(profile, body.get("source"), backup_path)
+    try:
+        return await backup_service.preview_backup(backup_path, source=source)
+    except FileNotFoundError as exc:
+        raise HTTPException(404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(400, detail=str(exc)) from exc
 
 
 @router.post("/{server_id}/restore")
@@ -456,12 +564,17 @@ async def restore_backup(
     if not server:
         raise HTTPException(404, detail="Server not found")
     backup_path = body.get("path", "")
-    options = body.get("options", {})
+    options = dict(body.get("options") or {})
+
+    profile = await _resolve_profile_for_source(db, server_id, body)
+    source = _resolve_restore_source(profile, body.get("source"), backup_path)
+    options["source"] = source
+
     notif = await NotificationService.create(
         db,
         type="restore",
-        title=f"Restore: {os.path.basename(backup_path)}",
-        message="Starting restore...",
+        title=f"Restore: {os.path.basename(backup_path) or source.get('remote_path','')}",
+        message="i18n:backup.notif.restore_starting",
         server_id=server_id,
         user_id=current_user.id,
     )
@@ -470,14 +583,35 @@ async def restore_backup(
         from database import AsyncSessionLocal
 
         async with AsyncSessionLocal() as session:
-            result_data = await backup_service.restore_backup(server_id, server.directory, backup_path, notif.id, options)
+            result_data = await backup_service.restore_backup(
+                server_id, server.directory, backup_path, notif.id, options,
+            )
             if result_data.get("success"):
-                await NotificationService.update(session, notif.id, progress=100, status="success", message="Restore completed")
+                await NotificationService.update(
+                    session, notif.id, progress=100, status="success",
+                    message="i18n:backup.notif.restore_completed",
+                )
             else:
-                await NotificationService.update(session, notif.id, status="failed", message=result_data.get("error"))
+                # backup_restore.py が i18n: 形式で error を返す前提
+                err = result_data.get("error") or "i18n:backup.notif.restore_failed?error=unknown"
+                # 既に内部で status=failed をセットしている経路 (確認待ち含む) もあるが、
+                # 念のため最終ステータスを上書きする (確認待ちの場合は
+                # `needs_confirmation` のため UI 側で再投入してもらう想定)。
+                if not result_data.get("needs_confirmation"):
+                    await NotificationService.update(
+                        session, notif.id, status="failed", message=err,
+                    )
 
     background_tasks.add_task(_run)
-    return {"message": "Restore started", "notification_id": notif.id}
+    return {
+        "message": "Restore started",
+        "notification_id": notif.id,
+        "source": {
+            "kind": source.get("kind"),
+            "storage_type": (source.get("destination") or {}).get("storage_type")
+                if source.get("kind") == "destination" else "local",
+        },
+    }
 
 
 @router.delete("/{server_id}/delete")

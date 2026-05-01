@@ -67,6 +67,8 @@ export default function BackupPage() {
   const [restoreTarget, setRestoreTarget] = useState<Backup | null>(null)
   const [uploading, setUploading] = useState(false)
   const [profileFilter, setProfileFilter] = useState('all')
+  // 不具合 ② (今回): 保存先フィルタ (`all` / `local` / `google_drive` / ...)
+  const [storageFilter, setStorageFilter] = useState<string>('all')
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
   const [downloadingPath, setDownloadingPath] = useState<string | null>(null)
@@ -170,15 +172,22 @@ export default function BackupPage() {
     }
   }
 
-  const handleRestore = async (options: any) => {
+  /**
+   * 不具合 ②③④⑤⑥ (今回):
+   *   - source / profile_id を RestoreModal から受け取って伝達。
+   *   - サーバー起動中の確認ダイアログは RestoreModal 側で処理される。
+   *     ここでは needs_confirmation エラーをそのまま上位に上げて
+   *     RestoreModal にもう一度ダイアログを出させる。
+   */
+  const handleRestore = async (params: { path: string; options: any; source: any; profile_id?: string }) => {
     if (!restoreTarget) return
-    try {
-      await backupApi.restore(serverId, restoreTarget.path, options)
-      toast.success(t('backup.restore_success'))
-      setRestoreTarget(null)
-    } catch (error: any) {
-      toast.error(extractErrorMessage(error, t('backup.restore_error')))
-    }
+    await backupApi.restore(serverId, params.path, params.options, {
+      profile_id: params.profile_id,
+      source: params.source,
+    })
+    toast.success(t('backup.restore_success'))
+    setRestoreTarget(null)
+    window.dispatchEvent(new CustomEvent('task-started'))
   }
 
   const handleUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -233,11 +242,25 @@ export default function BackupPage() {
 
   const filteredBackups = useMemo(() => backups.filter((backup) => {
     if (profileFilter !== 'all' && backup.profile_id !== profileFilter) return false
+    // 不具合 ②: 保存先フィルタ
+    if (storageFilter !== 'all') {
+      const types = backup.storage_types || []
+      if (!types.includes(storageFilter)) return false
+    }
     const stamp = new Date(backup.created_at)
     if (dateFrom && stamp < new Date(`${dateFrom}T00:00:00`)) return false
     if (dateTo && stamp > new Date(`${dateTo}T23:59:59`)) return false
     return true
-  }), [backups, dateFrom, dateTo, profileFilter])
+  }), [backups, dateFrom, dateTo, profileFilter, storageFilter])
+
+  // 不具合 ②: 現在の履歴で出現している保存先種別を distinct で集め、フィルタ選択肢にする。
+  const availableStorageTypes = useMemo(() => {
+    const set = new Set<string>()
+    backups.forEach((b) => (b.storage_types || []).forEach((t) => set.add(t)))
+    return Array.from(set).sort()
+  }, [backups])
+
+  const storageLabelKey = (st: string) => `backup.source_label_${st}`
 
   return (
     <AppLayout title={t('backup.management_title')}>
@@ -290,6 +313,13 @@ export default function BackupPage() {
               <option value="all">{t('backup.filter_all_profiles')}</option>
               {profiles.map((profile) => <option key={profile.id} value={profile.id}>{resolveProfileName(profile.name)}</option>)}
             </select>
+            {/* 不具合 ②: 保存先フィルタ */}
+            <select value={storageFilter} onChange={(event) => setStorageFilter(event.target.value)} className={FILTER}>
+              <option value="all">{t('backup.source_filter_all')}</option>
+              {availableStorageTypes.map((st) => (
+                <option key={st} value={st}>{t(storageLabelKey(st)) || st}</option>
+              ))}
+            </select>
             <div className="flex w-full flex-col gap-2 rounded-[24px] border border-pastel-blue/30 bg-white/70 px-3 py-2 sm:flex-row sm:items-center dark:border-dream-border dark:bg-dream-surface/80 xl:w-auto">
               <div className="flex items-center gap-2 px-1 text-xs font-black text-gray-500">
                 <CalendarRange size={16} className="text-pink-400" />
@@ -320,7 +350,7 @@ export default function BackupPage() {
             <div className="space-y-3">
               {filteredBackups.map((backup) => (
                 <div
-                  key={backup.path}
+                  key={backup.id || backup.path || `${backup.profile_id}:${backup.name}`}
                   className="flex flex-col gap-3 rounded-[28px] bg-pastel-blue/10 p-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:p-4 dark:bg-dream-surface"
                 >
                   <div className="min-w-0 flex-1">
@@ -378,7 +408,7 @@ export default function BackupPage() {
       </div>
       <AnimatePresence>
         {showModal && <BackupProfileModal serverId={serverId} profile={editProfile} onSave={handleSaveProfile} onClose={() => setShowModal(false)} />}
-        {restoreTarget && <RestoreModal serverId={serverId} backupPath={restoreTarget.path} backupName={restoreTarget.name} onRestore={handleRestore} onClose={() => setRestoreTarget(null)} />}
+        {restoreTarget && <RestoreModal serverId={serverId} backup={restoreTarget} onRestore={handleRestore} onClose={() => setRestoreTarget(null)} />}
       </AnimatePresence>
     </AppLayout>
   )

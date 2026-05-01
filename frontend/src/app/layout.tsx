@@ -36,6 +36,16 @@ export const viewport: Viewport = {
   viewportFit: 'cover',
 }
 
+/**
+ * 不具合①: Suspense フォールバックで使う起動スプラッシュ。
+ *   - 以前あった「読み込み中」文字アニメーションを復活。
+ *   - layout.tsx は SSR 経由でも描画されるため、ここでは
+ *     ハードコード文言を避けつつもクライアント側で言語判定する余地が無い。
+ *     SSR 安全な共通文言として `Loading…` (英) と `読み込み中` (日) を併記し、
+ *     CSS でブラウザ言語にあわせて出し分ける (`html[lang]`)。
+ *   - 文字部分自体が無い旧実装のバグを潰し、ロゴ + 文字 + 3 点ドットの 3 段
+ *     構成を再現する。
+ */
 function PageSkeleton() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-light dark:bg-gradient-dark">
@@ -43,6 +53,19 @@ function PageSkeleton() {
         <div className="w-16 h-16 mx-auto mb-4 bg-gradient-to-br from-pastel-blue to-pastel-pink rounded-3xl shadow-puffy flex items-center justify-center text-3xl animate-bounce">
           🌿
         </div>
+        {/*
+          不具合①: 「読み込み中」文字アニメーション。
+          SSR 段では navigator が無いため、`html[lang="ja"]` 等を CSS 切替に使う。
+          フォールバックは英語表記「Loading」。
+        */}
+        <p
+          className="font-bold text-gray-500 dark:text-gray-300 text-sm tracking-wide animate-pulse splash-loading-label"
+          aria-live="polite"
+          role="status"
+        >
+          <span className="splash-loading-label-ja">読み込み中</span>
+          <span className="splash-loading-label-en">Loading</span>
+        </p>
         <div className="flex gap-1.5 justify-center mt-3">
           <div className="w-2 h-2 bg-pastel-pink rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
           <div className="w-2 h-2 bg-pastel-blue rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
@@ -56,6 +79,25 @@ function PageSkeleton() {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="ja" suppressHydrationWarning>
+      <head>
+        {/*
+          不具合①: SSR スケルトンの「読み込み中」テキストを html[lang] に応じて切替。
+          inline スタイルで配信し、グローバル CSS 改修不要にする。
+        */}
+        <style
+          // eslint-disable-next-line react/no-danger
+          dangerouslySetInnerHTML={{
+            __html: `
+              .splash-loading-label-en { display: none; }
+              .splash-loading-label-ja { display: inline; }
+              html[lang="en"] .splash-loading-label-ja,
+              html[lang^="en-"] .splash-loading-label-ja { display: none; }
+              html[lang="en"] .splash-loading-label-en,
+              html[lang^="en-"] .splash-loading-label-en { display: inline; }
+            `,
+          }}
+        />
+      </head>
       <body className={`${nunito.variable} font-sans antialiased`} suppressHydrationWarning>
         <I18nProvider>
           <SettingsProvider>
@@ -76,21 +118,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             </AuthProvider>
           </SettingsProvider>
         </I18nProvider>
-        {/*
-          [Fix③] 手動 navigator.serviceWorker.register('/sw.js') を完全削除。
-          ─────────────────────────────────────────────────────────────────────
-          問題: next-pwa → @serwist/next への移行後も、旧来の手動 SW 登録スクリプトが
-                layout.tsx に残存していた。
-                @serwist/next は next.config.js の disable: NODE_ENV !== 'production' に
-                より開発中は SW をビルドしない。
-                このため開発環境では public/sw.js が存在しないにも関わらず
-                手動登録が走り → GET /sw.js 404 → SW 登録失敗 → 繰り返しリトライ
-                という連鎖が GET / の無限ループの一因となっていた。
-
-          解決: SW の登録は @serwist/next が本番ビルド時に自動で行う。
-                開発中は Serwist が無効（"○ (serwist) Serwist is disabled."）のため
-                手動登録コード自体が不要。layout.tsx からは完全に削除する。
-        */}
       </body>
     </html>
   )
