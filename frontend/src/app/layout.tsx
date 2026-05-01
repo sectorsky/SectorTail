@@ -38,13 +38,19 @@ export const viewport: Viewport = {
 
 /**
  * 不具合①: Suspense フォールバックで使う起動スプラッシュ。
- *   - 以前あった「読み込み中」文字アニメーションを復活。
- *   - layout.tsx は SSR 経由でも描画されるため、ここでは
- *     ハードコード文言を避けつつもクライアント側で言語判定する余地が無い。
- *     SSR 安全な共通文言として `Loading…` (英) と `読み込み中` (日) を併記し、
- *     CSS でブラウザ言語にあわせて出し分ける (`html[lang]`)。
- *   - 文字部分自体が無い旧実装のバグを潰し、ロゴ + 文字 + 3 点ドットの 3 段
- *     構成を再現する。
+ *
+ * 修正内容 (今回):
+ *   - 旧実装は 3 点ドットを `className="animate-bounce" style={{ animationDelay: 'XXms' }}`
+ *     で並べていたが、Tailwind v4 の `animate-bounce` は `animation` shorthand で
+ *     展開されるため、一部環境で `style` の `animation-delay` が無効化され、
+ *     3 ドットが完全に同期して動く → 視覚的に「静止しているように見える」状態だった。
+ *   - そのため独自キーフレーム `loading-dot` (globals.css) と
+ *     `loading-dot--1 / 2 / 3` クラスで delay を長手プロパティだけで指定する方式に変更。
+ *   - ロゴ (`animate-bounce`) との干渉を避けるため、ドットは scale + opacity の
+ *     アニメに切り替え、垂直バウンスはロゴだけが行うようにした。
+ *   - `prefers-reduced-motion: reduce` 環境では opacity の緩いフェードのみに縮退。
+ *   - 文言は SSR 安全性のため ja/en 併記し、`html[lang]` で出し分け (従来踏襲)。
+ *   - ライト / ダーク両テーマで自然に見えるよう、ドット色は pastel-pink / blue を併用。
  */
 function PageSkeleton() {
   return (
@@ -54,7 +60,7 @@ function PageSkeleton() {
           🌿
         </div>
         {/*
-          不具合①: 「読み込み中」文字アニメーション。
+          不具合①: 「読み込み中」文字。
           SSR 段では navigator が無いため、`html[lang="ja"]` 等を CSS 切替に使う。
           フォールバックは英語表記「Loading」。
         */}
@@ -66,10 +72,17 @@ function PageSkeleton() {
           <span className="splash-loading-label-ja">読み込み中</span>
           <span className="splash-loading-label-en">Loading</span>
         </p>
-        <div className="flex gap-1.5 justify-center mt-3">
-          <div className="w-2 h-2 bg-pastel-pink rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
-          <div className="w-2 h-2 bg-pastel-blue rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
-          <div className="w-2 h-2 bg-pastel-pink rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
+        {/*
+          不具合①: 3 点ドットを独自 keyframe `loading-dot` で動かす。
+          delay は CSS クラス側でのみ与え、shorthand とは衝突させない。
+        */}
+        <div
+          className="flex gap-1.5 justify-center mt-3"
+          aria-hidden="true"
+        >
+          <div className="w-2 h-2 bg-pastel-pink rounded-full loading-dot loading-dot--1" />
+          <div className="w-2 h-2 bg-pastel-blue rounded-full loading-dot loading-dot--2" />
+          <div className="w-2 h-2 bg-pastel-pink rounded-full loading-dot loading-dot--3" />
         </div>
       </div>
     </div>

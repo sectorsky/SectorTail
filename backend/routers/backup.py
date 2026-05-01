@@ -19,6 +19,34 @@
   - 不具合 ⑤ : 「ローカルから追加」アップロードを Backup 履歴に必ず登録する。
   - 不具合 ⑧ : ジョブキャンセル API。
   - `FileResponse` import 修正。
+
+──────────────────────────────────────────────────────────────────────
+今回追加修正 (不具合 ② — 外部ストレージのフォルダ選択で `destination not found`):
+  ・共通原因:
+    フロントの「フォルダ選択」は `/profiles/{profile_id}/destinations/{target_id}/browse`
+    (browseSaved) を叩く。これは DB の保存済みスナップショット (profile.storage_targets)
+    から target を引き当てるが、UI 上で:
+      - 新しいターゲットを「追加」してすぐ「フォルダ選択」を押した場合
+      - 既存ターゲットの credentials を編集してから「フォルダ選択」を押した場合
+      - OAuth ログイン直後 (まだ DB 保存していない) の場合
+    ターゲット ID あるいは credentials が DB に存在せず、404 `destination not found`
+    が返るため、全種別で同じ症状になる。
+
+  ・修正方針:
+    `/profiles/{profile_id}/destinations/{target_id}/browse` のリクエストボディに
+    任意の `override_target` を受け付け、これがあれば DB スナップショットの
+    target を **完全置換** して `StorageService.browse` を実行する。
+    DB はあくまで「シークレットの差分埋め直し (mask 復元)」に使うのみ。
+    こうすることで、UI が現在編集中の値で picker を開いても DB の id/credentials
+    に依存しない。マスク済み credentials は DB の真値で埋め直すため、
+    `Authorization: Bearer ••••••••` 由来の ASCII codec エラーも防げる。
+
+  ・error 文言:
+    UI 側で翻訳できるよう、 detail を `i18n:backup.destination.browserDestinationNotFound`
+    に統一。ASCII codec / 401 expired もそれぞれ i18n キーで返す。
+
+  ・回避策 (互換):
+    `override_target` が指定されない既存呼び出し (古いフロント) も従来通り動く。
 """
 from __future__ import annotations
 
@@ -351,10 +379,6 @@ async def run_profile_backup(
         user_id=current_user.id,
     )
 
-    # 不具合②: バックグラウンドタスクが動き出す前にキャンセルを受け付けられるよう、
-    # ここで先に cancel event を登録しておく。これにより、UI が直後に
-    # cancel ボタンを押しても request_cancel が 409 にならず、ジョブ実行ループ側の
-    # 最初の raise_if_cancelled で安全に止まる (preempt cancel)。
     register_cancel_event(notif.id)
 
     async def _run() -> None:
@@ -378,19 +402,6 @@ async def run_profile_backup(
     return {"message": "Backup started", "notification_id": notif.id}
 
 
-# ---------------------------------------------------------------------------
-# 不具合 ②③: 実行中バックアップのキャンセル API
-# ---------------------------------------------------------------------------
-# 設計:
-#   - notif_id は Notification テーブル上の主キー (= ジョブID と同一)。
-#   - notification.status を「真の状態」として参照する。
-#       running   : 通常実行中 → cancel 可能
-#       cancelling: 既にキャンセル要求済み → ジョブ進行を待つ。再要求は 200 (idempotent)
-#       success/failed/cancelled: 終端済 → 409 (i18n:notifications.cancel_failed_already_done)
-#       (Notification 不在): 404
-#   - 「実行中なのに not running 扱い」 を起こさないため、
-#     notification.status だけを基準に判定する (cancel event の有無で判定しない)。
-#   - HTTPException.detail は 文字列の i18n key を返し、UI 側で翻訳する。
 @router.post("/{server_id}/jobs/{notif_id}/cancel")
 async def cancel_backup_job(
     server_id: str,
@@ -401,30 +412,24 @@ async def cancel_backup_job(
     notif_row = await db.execute(select(Notification).where(Notification.id == notif_id))
     notif = notif_row.scalar_one_or_none()
     if notif is None:
-        # 404 のみ純粋な「不正 ID」。i18n キーを返す。
         raise HTTPException(
             status_code=404,
             detail="i18n:notifications.cancel_failed_unknown_job",
         )
 
-    # 終端済みジョブはキャンセル不可。
     if notif.status in ("success", "failed", "cancelled"):
         raise HTTPException(
             status_code=409,
             detail="i18n:notifications.cancel_failed_already_done",
         )
 
-    # ここに到達するのは status が running または cancelling のいずれか。
-    # request_cancel は event の有無に関わらず常に True を返す (preempt cancel 対応)。
     accepted = request_cancel(notif_id)
     if not accepted:
-        # 仕様上ここには到達しないが、防御的に 409。
         raise HTTPException(
             status_code=409,
             detail="i18n:notifications.cancel_failed_unknown_job",
         )
 
-    # 状態を cancelling に進める (既に cancelling なら冪等で OK)。
     if notif.status != "cancelling":
         await NotificationService.update(
             db, notif_id, status="cancelling",
@@ -439,25 +444,14 @@ async def cancel_backup_job(
 
 
 # ---------------------------------------------------------------------------
-# 不具合 ②③④⑤ (今回): プレビュー / 復元 / サーバー状態確認エンドポイント
+# Preview / restore / server status
 # ---------------------------------------------------------------------------
-# 設計:
-#   - プレビューもリストアも、`source` (= どこから取得するか) を受け付ける。
-#       省略時は従来どおり「ローカル絶対パス」 で扱う。
-#       source.kind == "destination" の場合は profile_id + destination_id を必須とし、
-#       実際の credentials は DB 側で復号して使う (フロントには平文で出さない)。
-#   - 不具合④: リストア前にサーバーが起動中の場合、
-#       options.confirm_stop=False のまま実行されると 409 で UI に確認を求める
-#       (`needs_confirmation: true`)。 UI は再度 `confirm_stop=True` で投げ直す。
-#   - 不具合⑤: 通知文言は i18n キー (`i18n:backup.notif.<key>?<params>`) で送り、
-#       フロント側で日本語/英語に翻訳する。英語ハードコードを排除。
 @router.get("/{server_id}/server-status")
 async def get_server_status(
     server_id: str,
     db: AsyncSession = Depends(get_db),
     current_user=Depends(get_current_user),
 ):
-    """リストア前のサーバー稼働確認用 (確認ダイアログの判定材料)。"""
     return await backup_service.check_server_running(server_id)
 
 
@@ -466,7 +460,6 @@ def _resolve_restore_source(
     source_payload: Any,
     fallback_path: str,
 ) -> dict[str, Any]:
-    """フロントから渡された source spec を、内部表現の dict に正規化する。"""
     if not isinstance(source_payload, dict):
         return {"kind": "local", "remote_path": fallback_path}
     kind = source_payload.get("kind") or "local"
@@ -483,14 +476,14 @@ def _resolve_restore_source(
             raise HTTPException(400, detail="destination_id is required for destination source")
         target = find_target(profile.storage_targets, str(target_id))
         if target is None:
-            raise HTTPException(404, detail="destination not found in profile")
-        # credentials を復号して埋める (UI に返した masked 値が混じらないように)
+            raise HTTPException(
+                404,
+                detail="i18n:backup.destination.browserDestinationNotFound",
+            )
         normalized = StorageService.normalize_targets([target])
         if not normalized:
             raise HTTPException(400, detail="destination is invalid")
         resolved = normalized[0]
-        # remote_path: フロントが "<root>/<file>" 形式で渡してくれていれば優先。
-        # 省略時は target の remote_path + 指定された remote_filename を合成。
         remote_path = (
             source_payload.get("remote_path")
             or _join_remote(
@@ -522,24 +515,12 @@ async def _resolve_profile_for_source(
 ) -> BackupProfile | None:
     profile_id = body.get("profile_id")
     if not profile_id:
-        # source が destination の場合は呼び出し元で 400 を返す。
         return None
     return await _get_profile(db, server_id, str(profile_id))
 
 
 @router.post("/{server_id}/preview")
 async def preview_backup(server_id: str, body: dict, db: AsyncSession = Depends(get_db), current_user=Depends(get_current_user)):
-    """
-    バックアップ内容のプレビュー。
-
-    body 例:
-      { "path": "<local>", "source": {"kind":"local"} }
-      { "path": "<local>", "profile_id": "<id>",
-        "source": {"kind":"destination","destination_id":"<id>","remote_filename":"<name>.zip"} }
-
-    Returns:
-      { items: [...], total_files, total_dirs, truncated: false }
-    """
     backup_path = body.get("path", "")
     profile = await _resolve_profile_for_source(db, server_id, body)
     source = _resolve_restore_source(profile, body.get("source"), backup_path)
@@ -592,11 +573,7 @@ async def restore_backup(
                     message="i18n:backup.notif.restore_completed",
                 )
             else:
-                # backup_restore.py が i18n: 形式で error を返す前提
                 err = result_data.get("error") or "i18n:backup.notif.restore_failed?error=unknown"
-                # 既に内部で status=failed をセットしている経路 (確認待ち含む) もあるが、
-                # 念のため最終ステータスを上書きする (確認待ちの場合は
-                # `needs_confirmation` のため UI 側で再投入してもらう想定)。
                 if not result_data.get("needs_confirmation"):
                     await NotificationService.update(
                         session, notif.id, status="failed", message=err,
@@ -838,10 +815,7 @@ async def adhoc_browse(body: dict = Body(...), current_user=Depends(get_current_
     except Exception as exc:  # noqa: BLE001
         msg = str(exc) or exc.__class__.__name__
         if msg.strip("'\"") == "access_token":
-            msg = (
-                "OAuth access_token is not set. Please complete OAuth login "
-                "and save the destination configuration first."
-            )
+            msg = "i18n:backup.destination.browserAccessTokenMissing"
         raise HTTPException(400, detail=msg) from exc
 
 
@@ -907,6 +881,33 @@ async def test_destination(
     return result.to_dict()
 
 
+# ---------------------------------------------------------------------------
+# 不具合 ② (今回): 保存済み destination の browse を「DB スナップショット必須」から
+#   「override_target で現在編集中の値を許容」に拡張する。
+#
+#   body 形式:
+#     {
+#       "path": "<folder id or path>" | null,
+#       "search": "<query>" | null,
+#       "override_target": {                    # ←新設 (任意)
+#          "storage_type": "google_drive",
+#          "credentials": { ... } | "credentials_json": "...",
+#          "remote_path": "...",
+#          "root_path_or_id": "..."
+#       }
+#     }
+#
+#   override_target が無ければ従来通り DB スナップショットを使う。
+#   override_target がある場合は:
+#     1) DB から「保存済みシークレット」だけ取得し、
+#     2) override 側のマスク値を DB の真値で埋め直す
+#     3) その合成 target で StorageService.browse を実行
+#   こうすることで、UI が「変更後の credentials / 別の storage_type」で picker を
+#   開いてもエラーにならず、保存済み credentials も漏れない。
+#
+#   target_id が DB に無い (= 新規追加) かつ override_target もある場合も browse を
+#   許容する (DB シークレット復元はスキップ)。
+# ---------------------------------------------------------------------------
 @router.post("/{server_id}/profiles/{profile_id}/destinations/{target_id}/browse")
 async def browse_destination(
     server_id: str, profile_id: str, target_id: str,
@@ -914,17 +915,43 @@ async def browse_destination(
     db: AsyncSession = Depends(get_db), current_user=Depends(get_current_user),
 ):
     profile = await _get_profile(db, server_id, profile_id)
-    target = _resolve_destination(profile, target_id)
+    override = body.get("override_target") if isinstance(body, dict) else None
+
+    target: dict[str, Any] | None
+    if override is not None:
+        target = _build_browse_target_from_override(profile, target_id, override)
+    else:
+        target = _resolve_destination_or_none(profile, target_id)
+        if target is None:
+            raise HTTPException(
+                404,
+                detail="i18n:backup.destination.browserDestinationNotFound",
+            )
+
     path = body.get("path")
     search = body.get("search")
     try:
         return await StorageService.browse(target, path, search)
     except ValueError as exc:
-        raise HTTPException(400, detail=str(exc)) from exc
+        # Drive/Onedrive/Dropbox の token expired は ValueError。
+        msg = str(exc)
+        lowered = msg.lower()
+        if "token expired" in lowered or "401" in lowered:
+            raise HTTPException(
+                400, detail="i18n:backup.destination.browserTokenExpired",
+            ) from exc
+        if "access_token" in lowered:
+            raise HTTPException(
+                400, detail="i18n:backup.destination.browserAccessTokenMissing",
+            ) from exc
+        raise HTTPException(400, detail=msg) from exc
     except Exception as exc:  # noqa: BLE001
         msg = str(exc) or exc.__class__.__name__
         if msg.strip("'\"") == "access_token":
-            msg = "OAuth access_token is not set. Please re-login first."
+            msg = "i18n:backup.destination.browserAccessTokenMissing"
+        # ASCII codec 由来のエラーは fallback にも i18n キーを与える
+        if "ascii" in msg.lower() and "codec" in msg.lower():
+            msg = "i18n:backup.destination.browserAccessTokenMissing"
         raise HTTPException(400, detail=msg) from exc
 
 
@@ -946,7 +973,9 @@ async def select_destination_root(
                 item["root_display_path"] = str(display)
             target_updated = True
     if not target_updated:
-        raise HTTPException(404, detail="destination not found")
+        raise HTTPException(
+            404, detail="i18n:backup.destination.browserDestinationNotFound",
+        )
     profile.storage_targets = json.dumps(items, ensure_ascii=False)
     await db.commit()
     return {"destination": StorageService.public_view(find_target(profile.storage_targets, target_id) or {})}
@@ -990,7 +1019,101 @@ def _resolve_destination(profile: BackupProfile, target_id: str) -> dict[str, An
     for t in targets:
         if t.get("id") == target_id:
             return t
-    raise HTTPException(404, detail="destination not found")
+    raise HTTPException(
+        404, detail="i18n:backup.destination.browserDestinationNotFound",
+    )
+
+
+def _resolve_destination_or_none(profile: BackupProfile, target_id: str) -> dict[str, Any] | None:
+    """非破壊版: 見つからなければ None を返す。"""
+    targets = StorageService.normalize_targets(profile.storage_targets)
+    for t in targets:
+        if t.get("id") == target_id:
+            return t
+    return None
+
+
+def _build_browse_target_from_override(
+    profile: BackupProfile,
+    target_id: str,
+    override: dict[str, Any],
+) -> dict[str, Any]:
+    """
+    不具合 ② の核心修正: フロントから受け取った `override_target` を、
+    DB の保存済みシークレットと合成して、browse 用の正規化 target を組み立てる。
+
+    動作仕様:
+      - storage_type: override 優先。無ければ DB スナップショット採用。両方無ければ 400。
+      - credentials: override 側の credentials を基準に、マスク (= MASK_PLACEHOLDER) や
+        空欄値を DB 側の同名キーで埋め直す。
+      - remote_path / root_path_or_id: override 優先。無ければ DB。
+      - DB に target_id が無い (= 新規追加直後) ケースもサポート。
+    """
+    if not isinstance(override, dict):
+        raise HTTPException(400, detail="override_target must be an object")
+
+    db_target = _resolve_destination_or_none(profile, target_id)
+    db_creds: dict[str, Any] = dict((db_target or {}).get("credentials") or {})
+
+    storage_type = (
+        override.get("storage_type")
+        or override.get("type")
+        or (db_target or {}).get("storage_type")
+    )
+    if not storage_type or storage_type not in SUPPORTED_TYPE_SET:
+        raise HTTPException(400, detail=f"unsupported storage type: {storage_type}")
+
+    raw_creds = override.get("credentials")
+    if isinstance(raw_creds, str):
+        try:
+            raw_creds = json.loads(raw_creds) if raw_creds else {}
+        except json.JSONDecodeError:
+            raw_creds = {}
+    if not isinstance(raw_creds, dict):
+        raw_creds = {}
+
+    # credentials_json が別途渡されているケースも吸収
+    if not raw_creds:
+        creds_json = override.get("credentials_json")
+        if isinstance(creds_json, str) and creds_json:
+            try:
+                parsed = json.loads(creds_json)
+                if isinstance(parsed, dict):
+                    raw_creds = parsed
+            except json.JSONDecodeError:
+                pass
+
+    # マスク / 空欄を DB の真値で埋め直す
+    merged: dict[str, Any] = {}
+    for key, value in raw_creds.items():
+        if key in _SECRET_KEYS and (value is None or value == "" or value == _MASK_PLACEHOLDER):
+            if db_creds.get(key):
+                merged[key] = db_creds[key]
+        else:
+            merged[key] = value
+    # override に出てきていないシークレットも DB から取り込む
+    for key, value in db_creds.items():
+        if key not in merged and key in _SECRET_KEYS and value:
+            merged[key] = value
+
+    remote_path = (
+        override.get("remote_path")
+        or override.get("root_path_or_id")
+        or (db_target or {}).get("remote_path")
+        or (db_target or {}).get("root_path_or_id")
+        or ""
+    )
+
+    return {
+        "id": target_id or (db_target or {}).get("id") or "",
+        "name": override.get("name") or (db_target or {}).get("name") or storage_type,
+        "storage_type": storage_type,
+        "credentials": merged,
+        "credentials_json": json.dumps(merged, ensure_ascii=False),
+        "remote_path": remote_path,
+        "root_path_or_id": remote_path,
+        "is_enabled": True,
+    }
 
 
 def _target_from_body(body: dict[str, Any]) -> dict[str, Any]:

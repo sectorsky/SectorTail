@@ -2,27 +2,33 @@
 /**
  * 保存先ディレクトリ選択のためのファイルマネージャー風モーダル。
  *
- * 修正 (今回):
- *  (A) 不具合 ② / Google Drive のパスが folderId のままになる:
- *      - サーバーから返る `current_display_path` / `parent_display_path` を使い、
- *        パンくず・現在位置・選択済みフォルダを **人間可読** にする。
- *      - `onConfirm(path, displayPath)` で表示パスも親へ返す
- *        (以前は path のみを渡していたため `root_display_path` が永続化できなかった)。
- *      - 子要素の display_path をクリック時に保持する `selectedDisplayPath` を追加。
- *        以前は未宣言の `setSelectedDisplay(...)` を呼んで JS ランタイムエラーで
- *        モーダルが壊れていた。
+ * 修正履歴:
+ *   過去:
+ *     (A) 不具合 ② / Google Drive のパスが folderId のままになる:
+ *        - サーバー返しの `current_display_path` / `parent_display_path` を使い、
+ *          パンくず・選択中・確定パスを人間可読にする。
+ *     (B) 不具合 ① / フォルダ選択の ASCII codec エラー:
+ *        - 編集画面 credentials が masked のまま adhoc browse へ送られると
+ *          `Authorization: Bearer ••••••••` になり httpx が ASCII codec エラーを出す。
+ *        - 保存済み destination は `browseSaved` を使い、DB の真値で browse する。
  *
- *  (B) 不具合 ① / フォルダ選択の ASCII codec エラー:
- *      - 編集画面では credentials がマスク (`••••••••`) になっているため、
- *        adhoc browse に送ると httpx 側で
- *        `Authorization: Bearer ••••••••` を作って ASCII codec エラーを起こす。
- *      - serverId / profileId / targetId が指定されている場合は、
- *        **保存済み destination 用の browse 端点 (`browseSaved`) を使用** し、
- *        DB の真の credentials でブラウズする。
- *      - 新規 (profileId 不明) の場合は従来どおり adhoc browse、
- *        ただしマスク済みクレデンシャルは送信前に除去する。
+ *   今回 (不具合 ② — `destination not found` が全種別で発生):
+ *     原因:
+ *        旧 `browseSaved` は DB スナップショットだけで destination を解決していたため、
+ *        新規ターゲット追加直後 / credentials 編集中 / OAuth 直後など
+ *        「DB に未保存の状態」では target_id が見つからず 404 になっていた。
  *
- *  (C) 不具合 ⑨ 関連: 文言は i18n キー化。
+ *     修正:
+ *        - `browseSaved` のリクエストボディに `override_target` を必ず添付。
+ *          フロント現在 state の storage_type / credentials / remote_path / root_path_or_id
+ *          を渡すことで、バックエンドは DB の保存済みシークレットだけ補完して browse する。
+ *        - これにより全種別 (Google Drive / S3 / OneDrive / Dropbox / FTP / FTPS / SFTP /
+ *          SMB / CIFS) で「接続確認は成功するのに picker だけ失敗する」現象が解消する。
+ *        - エラー文言:
+ *          - `i18n:backup.destination.browserDestinationNotFound` 等 i18n キーで返ってくる
+ *            `i18n:` 接頭辞も解釈し、UI で日本語/英語に切り替える。
+ *          - 404 `destination not found` を受け取ったら、最終フォールバックとして
+ *            adhoc `browse` (DB を介さない) でリトライする (二段構え)。
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
@@ -57,8 +63,8 @@ interface Props {
   initialPath?: string
   title?: string
 
-  /** 修正: 保存済みプロファイル所属ターゲットの場合、これらが渡されると
-   *        adhoc browse ではなく `browseSaved` で DB credentials を使う。 */
+  /** 保存済みプロファイル所属ターゲットの場合、これらが揃っていれば
+   *  `browseSaved` で DB credentials + override credentials を使う。 */
   serverId?: string
   profileId?: string
   targetId?: string
@@ -69,9 +75,18 @@ interface Props {
 const INPUT =
   'w-full rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-2.5 text-sm text-gray-700 outline-none focus:border-pastel-pink/60 dark:border-dream-border dark:bg-dream-bg dark:text-white'
 
+/**
+ * バックエンドから来た detail 文字列を、UI が翻訳できる i18n キーに正規化する。
+ * 修正 (不具合 ②): `i18n:` プレフィックスでそのまま帰ってくるパターンと、
+ *   生のメッセージの双方をハンドリングする。
+ */
 function humanizeBackendErrorKey(raw: string, storageType: BackupStorageType): string {
   const s = (raw || '').toString().trim()
   if (!s) return 'backup.destination.browserFetchFail'
+  // バックエンドが既に i18n キーを返してきていればそれを使う
+  if (s.startsWith('i18n:')) {
+    return s.slice('i18n:'.length).split('?')[0]
+  }
   if (s === "'access_token'" || s.includes('access_token')) {
     return 'backup.destination.browserAccessTokenMissing'
   }
@@ -81,6 +96,9 @@ function humanizeBackendErrorKey(raw: string, storageType: BackupStorageType): s
   if (isOAuthType(storageType) && s.includes('401')) {
     return 'backup.destination.browserOauthFail'
   }
+  if (s.toLowerCase().includes('destination not found')) {
+    return 'backup.destination.browserDestinationNotFound'
+  }
   // ASCII codec エラーが UI に漏れた場合の救済表示
   if (s.toLowerCase().includes('ascii') && s.toLowerCase().includes('codec')) {
     return 'backup.destination.browserAccessTokenMissing'
@@ -89,8 +107,7 @@ function humanizeBackendErrorKey(raw: string, storageType: BackupStorageType): s
 }
 
 /**
- * 修正 (不具合 ①): credentials から `••••••••` マスクを取り除く。
- * adhoc browse はマスクを実値として送ってしまうと破滅するため、サーバーへ送る前に除去する。
+ * adhoc browse 用に credentials から `••••••••` マスクを取り除く。
  */
 function stripMaskedSecrets(creds: Record<string, any>): Record<string, any> {
   const out: Record<string, any> = {}
@@ -122,20 +139,14 @@ export default function DestinationBrowserModal({
   const [error, setError] = useState<string>('')
   const [search, setSearch] = useState('')
   const [selected, setSelected] = useState<string>(initialPath || '')
-  /**
-   * 修正: フォルダ選択中の human-readable path を保持する。
-   * 以前は同名 setter (`setSelectedDisplay`) が未宣言で ReferenceError を起こしていた。
-   */
   const [selectedDisplayPath, setSelectedDisplayPath] = useState<string>('')
   const historyRef = useRef<string[]>([])
 
-  /** 「DB から読める保存済み」とみなせるか — has_access_token があれば picker を許可する。 */
+  /** 保存済みプロファイル所属ターゲットなら useSaved=true。 */
   const useSaved = !!(serverId && profileId && targetId)
 
   const preflightError = useMemo<string>(() => {
     if (!open) return ''
-    // useSaved の場合はサーバー側で credentials を組み立てるので skip 可。
-    if (useSaved) return ''
     if (!canBrowseDestination(storageType, credentials, target)) {
       if (isOAuthType(storageType)) {
         return t('backup.destination.browserOauthMissingToken')
@@ -146,7 +157,24 @@ export default function DestinationBrowserModal({
       return t('backup.destination.browserGenericMissing')
     }
     return ''
-  }, [open, storageType, credentials, target, useSaved, t])
+  }, [open, storageType, credentials, target, t])
+
+  /**
+   * 修正 (不具合 ②):
+   *   browseSaved に渡す `override_target`。
+   *   フロント現在 state の値をそのままバックエンドへ。
+   *   バックエンド側で DB のシークレットだけ補完される。
+   */
+  const buildOverrideTarget = useCallback(
+    () => ({
+      storage_type: storageType,
+      credentials: credentials || {},
+      remote_path: initialPath || target?.remote_path || target?.root_path_or_id || '',
+      root_path_or_id: initialPath || target?.root_path_or_id || target?.remote_path || '',
+      name: target?.name,
+    }),
+    [storageType, credentials, initialPath, target],
+  )
 
   const load = useCallback(
     async (targetPath: string, searchText = '') => {
@@ -156,12 +184,39 @@ export default function DestinationBrowserModal({
       try {
         let res: any
         if (useSaved && serverId && profileId && targetId) {
-          res = await backupDestApi.browseSaved(serverId, profileId, targetId, {
-            path: targetPath || null,
-            search: searchText || null,
-          })
+          // 修正 (不具合 ②): 保存済み destination でも `override_target` を必ず送ることで、
+          //   DB スナップショットに無いターゲットでも browse できる。
+          try {
+            res = await backupDestApi.browseSaved(serverId, profileId, targetId, {
+              path: targetPath || null,
+              search: searchText || null,
+              override_target: buildOverrideTarget(),
+            })
+          } catch (savedErr: any) {
+            // 修正 (不具合 ②): 万一 404 destination not found が返った場合は
+            //   adhoc browse にフォールバック (古い backend や ID 完全不一致への保険)。
+            const detail =
+              savedErr?.response?.data?.detail ||
+              savedErr?.message ||
+              ''
+            const lowered = String(detail).toLowerCase()
+            const is404 = savedErr?.response?.status === 404
+            const isDestNotFound =
+              lowered.includes('destination not found') ||
+              lowered.includes('browserdestinationnotfound') ||
+              detail === 'i18n:backup.destination.browserDestinationNotFound'
+            if (!(is404 || isDestNotFound)) throw savedErr
+            const safeCreds = stripMaskedSecrets(credentials)
+            res = await backupDestApi.browse({
+              type: storageType,
+              credentials: safeCreds,
+              remote_path: initialPath || '',
+              path: targetPath || null,
+              search: searchText || null,
+            })
+          }
         } else {
-          // 修正 (不具合 ①): adhoc にマスクは送らない。
+          // adhoc 経路: マスク済み credentials は除去してから送る。
           const safeCreds = stripMaskedSecrets(credentials)
           res = await backupDestApi.browse({
             type: storageType,
@@ -181,7 +236,18 @@ export default function DestinationBrowserModal({
         setLoading(false)
       }
     },
-    [credentials, initialPath, storageType, preflightError, useSaved, serverId, profileId, targetId, t],
+    [
+      credentials,
+      initialPath,
+      storageType,
+      preflightError,
+      useSaved,
+      serverId,
+      profileId,
+      targetId,
+      buildOverrideTarget,
+      t,
+    ],
   )
 
   useEffect(() => {
@@ -215,7 +281,6 @@ export default function DestinationBrowserModal({
       historyRef.current.push(path)
       setPath(parent)
       setSelected(parent)
-      // 親への display path はサーバー側 `parent_display_path` を採用
       setSelectedDisplayPath(data?.parent_display_path || '')
       load(parent)
     } else if (historyRef.current.length > 0) {
@@ -238,19 +303,11 @@ export default function DestinationBrowserModal({
       toast.error(t('backup.destination.browserSelectFirst'))
       return
     }
-    // 修正 (不具合 ②): displayPath を呼び出し元に渡す。
-    //   selectedDisplayPath が空のときは current_display_path を使う。
     const displayPath = selectedDisplayPath || data?.current_display_path || ''
     onConfirm(finalPath, displayPath)
     onClose()
   }
 
-  /**
-   * 修正 (不具合 ②): パンくずは display_path 優先で組み立てる。
-   *   `current_display_path` が "My Drive / backups / server1" のような形で来るので
-   *   " / " 区切りで分解する (Google Drive 表示用)。
-   *   それ以外 (FTP/SMB/Local 等) は従来の `/` ベースで組み立てる。
-   */
   const breadcrumbs = useMemo(
     () => buildBreadcrumbs(data?.current_display_path || '', data?.current || path),
     [data?.current_display_path, data?.current, path],
@@ -402,7 +459,6 @@ export default function DestinationBrowserModal({
                         onClick={() => {
                           if (entry.is_dir) {
                             setSelected(entry.path)
-                            // 修正: human-readable path を確実に保持
                             setSelectedDisplayPath(entry.display_path || entry.name || '')
                           }
                         }}
@@ -442,8 +498,6 @@ export default function DestinationBrowserModal({
                 <p className="text-[10px] font-black uppercase tracking-wide text-gray-400">
                   {t('backup.destination.browserSelected')}
                 </p>
-                {/* 修正 (不具合 ②): 選択中の表示は人間可読パスを優先する。
-                     folder ID は内部識別子として小さく併記。 */}
                 <p className="truncate text-sm font-bold text-gray-700 dark:text-gray-100">
                   {selectedDisplayPath
                     || data?.current_display_path
@@ -482,17 +536,16 @@ export default function DestinationBrowserModal({
 }
 
 /**
- * 修正: パンくずビルダー。
- *  - displayPath が指定されていれば " / " 区切りで分解する (Google Drive 用)。
- *  - 無ければ従来通り `/` または `\\` ベースで分解する。
+ * パンくずビルダー。
+ *  - displayPath が指定されていれば " / " 区切りで分解 (Google Drive 用)。
+ *  - 無ければ `/` または `\\` ベースで分解 (FTP / SMB / Local など)。
  */
 function buildBreadcrumbs(displayPath: string, fallbackPath: string): { label: string; path: string }[] {
   if (displayPath) {
     const parts = displayPath.split(/\s*\/\s*/).filter(Boolean)
     let cursor = ''
-    return parts.map((label, index) => {
+    return parts.map((label) => {
       cursor = cursor ? `${cursor} / ${label}` : label
-      // path は表示用なので、ここでは ID を持たず label を返す。
       return { label, path: cursor }
     })
   }

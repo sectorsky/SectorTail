@@ -72,6 +72,77 @@
   }
 }
 
+/*
+ * 修正 (不具合 ①):
+ *   起動アニメーションの 3 点ドットが静止して見える問題を解消するため、
+ *   独立したキーフレーム `loading-dot` を新設する。
+ *
+ *   - 旧実装は Tailwind v4 の `animate-bounce` (animation shorthand) に
+ *     `style={{ animationDelay: 'XXms' }}` を併用していた。
+ *     一部の描画パス (Tailwind v4 + Next.js SSR + 一部ブラウザ) では
+ *     animation shorthand が animation-delay を 0s に上書きしてしまい、
+ *     3 ドットが完全に同期して動くため「静止しているように」見えていた。
+ *
+ *   - 本キーフレームは scale + opacity + 緩いふわっと動きを組み合わせ、
+ *     視認性がありつつうるさすぎないローディング表現にする。
+ *   - delay は CSS クラス (`loading-dot--1/2/3`) 側で長手形式
+ *     `animation-delay` のみを上書きするため shorthand 衝突は発生しない。
+ *   - `prefers-reduced-motion: reduce` 環境では opacity の緩いフェードのみに
+ *     縮退し、過度なモーションを与えない。
+ *   - ライト / ダーク両テーマで自然に見えるよう、色は class 側で指定して
+ *     CSS には明度操作を含めない。
+ */
+@keyframes loading-dot {
+  0%,
+  80%,
+  100% {
+    transform: scale(0.7);
+    opacity: 0.45;
+  }
+  40% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.loading-dot {
+  animation-name: loading-dot;
+  animation-duration: 1.2s;
+  animation-iteration-count: infinite;
+  animation-timing-function: cubic-bezier(0.45, 0.05, 0.55, 0.95);
+  animation-fill-mode: both;
+  /* 念のため delay を 0s に明示 (shorthand との競合回避) */
+  animation-delay: 0s;
+  will-change: transform, opacity;
+}
+
+.loading-dot--1 {
+  animation-delay: 0s;
+}
+.loading-dot--2 {
+  animation-delay: 0.18s;
+}
+.loading-dot--3 {
+  animation-delay: 0.36s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  @keyframes loading-dot {
+    0%,
+    100% {
+      opacity: 0.6;
+      transform: none;
+    }
+    50% {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  .loading-dot {
+    animation-duration: 2.4s;
+  }
+}
+
 :root {
   --color-primary: #bde0fe;
   --color-secondary: #ffc8dd;

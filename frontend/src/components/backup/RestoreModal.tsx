@@ -2,37 +2,44 @@
 /**
  * RestoreModal — 高度なリストアダイアログ。
  *
- * 不具合 ②③④⑤ 対応 (今回):
- *   ② 複数保存先からの復元:
- *      - props で渡された Backup の `sources[]` を見て、ローカル / S3 / Google Drive /
- *        OneDrive / Dropbox / FTP / FTPS / SFTP / SMB / CIFS から復元元を選べるようにした。
- *      - 候補が 1 件のみなら自動選択。複数あれば最初に「復元元の選択」ステップを挟む。
- *   ③ プレビューがフラット → ディレクトリツリー化:
- *      - サーバーから返ってくる `items: [{name, size, is_dir}]` を `/` 区切りで
- *        ディレクトリツリーに組み立て、`react` 内蔵の状態で展開・折りたたみする。
- *      - 大量ファイルでも仮想的に「子の遅延展開」 (デフォルト折りたたみ) と
- *        「ノード単位の上限 200 件 + 全件表示ボタン」で見えなくならないようにする。
- *      - 検索ボックスでファイル名フィルタ (大量ファイル時の救済)。
- *      - ツリー上で選択したパスが `target_paths` として送信される。
- *   ④ 停止確認フロー:
- *      - リストア実行を押すとまず `backupApi.serverStatus()` で稼働状態を確認。
- *      - 稼働中なら `auto_stop` の値に応じて確認ダイアログを差し挟む:
- *          * auto_stop=true  → 「停止して続行」 / 「強制続行」 / 「キャンセル」
- *          * auto_stop=false → 「自動停止を有効にして続行」 / 「強制続行」 / 「キャンセル」
- *      - 「停止して続行」を選んだら `confirm_stop=true` で再投入。
- *      - 「強制続行」を選んだら `force=true` で投入。
- *      - また API レスポンスが `needs_confirmation:true` を返した場合 (= バックエンドが
- *        途中で停止確認を要求した) も同じダイアログを出して再投入する。
- *   ⑤ 通知文言:
- *      - ハードコード文言を全て翻訳キーに差し替え (`t('backup.*')` 経由)。
- *      - バックエンドが `i18n:<key>?<params>` 形式で通知メッセージを送ってくるので、
- *        UI 側の NotificationCenter (translateNotifText) が自動で日本語/英語に翻訳する。
+ * 過去の修正 (維持):
+ *   ② 複数保存先からの復元: backup.sources[] から復元元を選択。
+ *   ③ プレビューのツリー化: flat items を `/` 区切りで TreeNode に組む。
+ *   ④ 停止確認フロー: 起動中サーバーへの確認ダイアログ。
+ *   ⑤ 通知文言の i18n キー化。
+ *
+ * ───────────────────────────────────────────────────────────────────
+ * 今回追加修正 (不具合 ③ — tri-state チェックボックス対応):
+ *
+ *   旧仕様:
+ *     - 親ディレクトリと子要素が独立して選択でき、親をチェックしても子は連動せず、
+ *       逆に子だけチェックしても親が「一部選択」表示にならなかった。
+ *     - `selectedPaths: Set<string>` を直接 toggle するだけで、子孫一括 ON/OFF が無かった。
+ *     - リストア時 `target_paths` に親だけ含まれるか子だけ含まれるかが状況依存で、
+ *       バックエンド側のリストア対象解決にも齟齬を生み得た。
+ *
+ *   新仕様 (本修正):
+ *     - 全 TreeNode の選択状態は「葉 (= ファイル) の選択集合」で内部管理する
+ *       (`selectedLeaves: Set<string>`)。
+ *     - 親ディレクトリの状態 (`'all' | 'partial' | 'none'`) は子孫の selectedLeaves で
+ *       導出 (`computeNodeState`)。これにより:
+ *         - 親 click → 子孫すべての葉を一括 add/remove
+ *         - 子の一部選択時 → 親は indeterminate 表示
+ *         - 子完全解除時 → 親も自動的に none
+ *     - `target_paths` は **重複なく最小集合** に圧縮して送る:
+ *         - 完全選択ディレクトリは親パス 1 つで代表
+ *         - 一部選択ディレクトリは選択された葉だけ列挙
+ *       これによりリストア対象解決が常に整合する。
+ *     - 大量ファイル時の遅延描画 (`+N 件` 表示) でも、内部 selectedLeaves は完全な
+ *       葉集合で持つため tri-state が破綻しない (描画のみ折りたたまれる)。
+ *     - indeterminate 表示は `<input type="checkbox">` のネイティブ機能を使い、
+ *       スクリーンリーダーや視覚的に明確に分かるようにする (aria-checked="mixed")。
  */
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 import {
   X, Download, AlertTriangle, Folder, FolderOpen, FileText,
-  CheckSquare, Square, ChevronRight, ChevronDown, Search, Server,
+  ChevronRight, ChevronDown, Search, Server,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 
@@ -45,11 +52,6 @@ import { extractErrorMessage } from '@/lib/utils'
 interface Props {
   serverId: string
   backup: Backup
-  /**
-   * onRestore は、リストアの最終投入 (通知センター開始) を担う。
-   * 親側の handleRestore は path/options/source/profile_id を全部受け取って
-   * `backupApi.restore` を呼ぶ実装に揃える。
-   */
   onRestore: (params: {
     path: string
     options: any
@@ -79,16 +81,20 @@ interface TreeNode {
   is_dir: boolean
   size: number
   children: TreeNode[]
+  /** この node 配下に含まれる「葉ノードのパス」一覧。
+   *  tri-state の状態判定 (computeNodeState) や一括 toggle に使う。
+   *  自分が葉ならば自分のパスのみ。 */
+  leafPaths: string[]
 }
 
 /** flat な [{name:"a/b/c.txt", is_dir:false}] を tree に変換する。 */
 function buildTree(items: PreviewItem[]): TreeNode {
-  const root: TreeNode = { name: '', path: '', is_dir: true, size: 0, children: [] }
-  // path → node のキャッシュ
+  const root: TreeNode = {
+    name: '', path: '', is_dir: true, size: 0, children: [], leafPaths: [],
+  }
   const cache = new Map<string, TreeNode>()
   cache.set('', root)
 
-  // ディレクトリエントリを先に処理して骨格を作る
   const sorted = [...items].sort((a, b) => a.name.localeCompare(b.name))
   for (const it of sorted) {
     const cleanName = it.name.replace(/\\/g, '/').replace(/\/+$/, '')
@@ -108,17 +114,43 @@ function buildTree(items: PreviewItem[]): TreeNode {
           is_dir: !isLast || it.is_dir,
           size: isLast ? it.size : 0,
           children: [],
+          leafPaths: [],
         }
         parent.children.push(node)
         cache.set(cur, node)
       } else if (isLast) {
-        // 既に骨格として登録済みでも、葉に到達したら情報を上書き
         node.is_dir = node.is_dir || it.is_dir
         node.size = it.size
       }
       parent = node
     }
   }
+
+  // ── leafPaths を後置きで集約する。
+  //   - 葉 (is_dir=false) は [path]
+  //   - is_dir=true で children=0 の「空ディレクトリ」も自分のパスを葉として扱う
+  //     (リストア対象として明示できるように。空ディレクトリ復元の整合性確保)。
+  //   - is_dir=true で children>0 はその子の leafPaths をマージ。
+  const collectLeaves = (n: TreeNode): string[] => {
+    if (!n.is_dir) {
+      n.leafPaths = [n.path]
+      return n.leafPaths
+    }
+    if (n.children.length === 0) {
+      // 空ディレクトリは「葉」として一意に扱う (自身のパス)
+      n.leafPaths = n.path ? [n.path] : []
+      return n.leafPaths
+    }
+    const acc: string[] = []
+    for (const c of n.children) {
+      const part = collectLeaves(c)
+      for (const p of part) acc.push(p)
+    }
+    n.leafPaths = acc
+    return acc
+  }
+  collectLeaves(root)
+
   // 各階層内: ディレクトリを先頭, 名前順
   const sortRec = (n: TreeNode) => {
     n.children.sort((a, b) => {
@@ -131,7 +163,7 @@ function buildTree(items: PreviewItem[]): TreeNode {
   return root
 }
 
-/** 検索クエリでツリーをフィルタ。マッチした葉までのパスは保持。 */
+/** 検索クエリでツリーをフィルタ。leafPaths も再計算する。 */
 function filterTree(node: TreeNode, query: string): TreeNode | null {
   if (!query) return node
   const q = query.toLowerCase()
@@ -143,7 +175,18 @@ function filterTree(node: TreeNode, query: string): TreeNode | null {
       if (r) newChildren.push(r)
     }
     if (matches || newChildren.length > 0) {
-      return { ...n, children: newChildren }
+      // フィルタ後も leafPaths を再計算
+      const cloned: TreeNode = { ...n, children: newChildren, leafPaths: [] }
+      if (!cloned.is_dir) {
+        cloned.leafPaths = [cloned.path]
+      } else if (cloned.children.length === 0) {
+        cloned.leafPaths = cloned.path ? [cloned.path] : []
+      } else {
+        const acc: string[] = []
+        for (const c of cloned.children) acc.push(...c.leafPaths)
+        cloned.leafPaths = acc
+      }
+      return cloned
     }
     return null
   }
@@ -165,11 +208,33 @@ const STORAGE_LABEL_KEYS: Record<string, string> = {
 
 const TREE_NODE_INITIAL_LIMIT = 200
 
+type NodeState = 'all' | 'partial' | 'none'
+
+/**
+ * 修正 (不具合 ③): node 配下の selectedLeaves から tri-state を導出する。
+ *  - 葉 (is_dir=false): 選択集合に自分が居れば 'all'、居なければ 'none'
+ *  - ディレクトリ: 配下の葉のうち選択数が 0 → 'none' / 全部 → 'all' / それ以外 → 'partial'
+ *  - 大量ファイル時でも O(leafPaths) で済むように selectedLeaves を Set で受ける。
+ */
+function computeNodeState(node: TreeNode, selectedLeaves: Set<string>): NodeState {
+  if (node.leafPaths.length === 0) return 'none'
+  if (!node.is_dir) {
+    return selectedLeaves.has(node.path) ? 'all' : 'none'
+  }
+  let hit = 0
+  for (const p of node.leafPaths) {
+    if (selectedLeaves.has(p)) hit++
+  }
+  if (hit === 0) return 'none'
+  if (hit === node.leafPaths.length) return 'all'
+  return 'partial'
+}
+
 interface TreeRowProps {
   node: TreeNode
   depth: number
-  selected: Set<string>
-  toggle: (path: string) => void
+  selectedLeaves: Set<string>
+  toggleNode: (node: TreeNode, nextChecked: boolean) => void
   expanded: Set<string>
   toggleExpand: (path: string) => void
   searchActive: boolean
@@ -184,17 +249,55 @@ function formatBytes(n: number): string {
   return `${v.toFixed(1)} ${units[i]}`
 }
 
-function TreeRow({ node, depth, selected, toggle, expanded, toggleExpand, searchActive }: TreeRowProps) {
+/**
+ * 修正 (不具合 ③): tri-state checkbox。
+ *   - ネイティブ <input type="checkbox" /> の `indeterminate` プロパティに
+ *     ref 経由で `state==='partial'` を反映させる。
+ *   - ARIA: aria-checked="mixed" を併設してアクセシビリティを担保。
+ *   - 視覚的にも `data-state="partial"` で枠を強調 (CSS に依存せず Tailwind で表現)。
+ */
+function TriStateCheckbox({
+  state,
+  onChange,
+  ariaLabel,
+}: {
+  state: NodeState
+  onChange: (next: boolean) => void
+  ariaLabel?: string
+}) {
+  const ref = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (ref.current) ref.current.indeterminate = state === 'partial'
+  }, [state])
+  return (
+    <input
+      ref={ref}
+      type="checkbox"
+      // 'partial' 時は checked=false で良い (indeterminate が優先表示される)
+      checked={state === 'all'}
+      aria-checked={state === 'partial' ? 'mixed' : state === 'all' ? 'true' : 'false'}
+      aria-label={ariaLabel}
+      onChange={(e) => onChange(e.target.checked)}
+      onClick={(e) => e.stopPropagation()}
+      className={`w-4 h-4 accent-pink-500 cursor-pointer ${
+        state === 'partial' ? 'ring-2 ring-pink-300 rounded' : ''
+      }`}
+    />
+  )
+}
+
+function TreeRow({
+  node, depth, selectedLeaves, toggleNode, expanded, toggleExpand, searchActive,
+}: TreeRowProps) {
   const isExpanded = searchActive || expanded.has(node.path) || depth === 0
-  const isSelected = selected.has(node.path)
   const [showAll, setShowAll] = useState(false)
   const visible = showAll || node.children.length <= TREE_NODE_INITIAL_LIMIT
     ? node.children
     : node.children.slice(0, TREE_NODE_INITIAL_LIMIT)
   const hidden = node.children.length - visible.length
+  const state = computeNodeState(node, selectedLeaves)
 
   if (depth === 0) {
-    // root はラベルを描かず子だけ
     return (
       <div>
         {visible.map((c) => (
@@ -202,8 +305,8 @@ function TreeRow({ node, depth, selected, toggle, expanded, toggleExpand, search
             key={c.path}
             node={c}
             depth={depth + 1}
-            selected={selected}
-            toggle={toggle}
+            selectedLeaves={selectedLeaves}
+            toggleNode={toggleNode}
             expanded={expanded}
             toggleExpand={toggleExpand}
             searchActive={searchActive}
@@ -240,14 +343,12 @@ function TreeRow({ node, depth, selected, toggle, expanded, toggleExpand, search
         ) : (
           <span className="w-[18px]" />
         )}
-        <button
-          type="button"
-          onClick={() => toggle(node.path)}
-          className="text-blue-500 dark:text-blue-300"
-          aria-label={isSelected ? 'unselect' : 'select'}
-        >
-          {isSelected ? <CheckSquare size={14} /> : <Square size={14} className="text-gray-400" />}
-        </button>
+        {/* 修正 (不具合 ③): tri-state checkbox */}
+        <TriStateCheckbox
+          state={state}
+          onChange={(next) => toggleNode(node, next)}
+          ariaLabel={node.path}
+        />
         {node.is_dir ? (
           isExpanded ? <FolderOpen size={14} className="text-yellow-400" />
                      : <Folder size={14} className="text-yellow-400" />
@@ -264,8 +365,8 @@ function TreeRow({ node, depth, selected, toggle, expanded, toggleExpand, search
               key={c.path}
               node={c}
               depth={depth + 1}
-              selected={selected}
-              toggle={toggle}
+              selectedLeaves={selectedLeaves}
+              toggleNode={toggleNode}
               expanded={expanded}
               toggleExpand={toggleExpand}
               searchActive={searchActive}
@@ -287,7 +388,6 @@ function TreeRow({ node, depth, selected, toggle, expanded, toggleExpand, search
   )
 }
 
-/** 不具合 ④: 停止確認ダイアログ */
 function StopConfirmDialog({
   message,
   onCancel,
@@ -350,12 +450,45 @@ function StopConfirmDialog({
   )
 }
 
+/**
+ * 修正 (不具合 ③): selectedLeaves をリストア API 用の `target_paths` に圧縮する。
+ *
+ *   - tree を DFS して、ノード状態 'all' (= 配下が完全に選択) のディレクトリを見つけたら
+ *     親パス 1 つで代表させ、子孫を target_paths に積まない。
+ *   - 'partial' のディレクトリは子へ降りる。
+ *   - 'none' は対象外。
+ *   - 葉ノードは 'all' のとき自身のパスを積む。
+ *   - root (path="") の状態が 'all' の場合は target_paths を空 ([]) として返す
+ *     (= 全量リストアの慣例)。
+ */
+function buildTargetPaths(root: TreeNode, selectedLeaves: Set<string>): string[] {
+  const rootState = computeNodeState(root, selectedLeaves)
+  if (rootState === 'none') return []
+  if (rootState === 'all') return []   // 全量 → 空配列 (バックエンドが「全量」と解釈)
+  const out: string[] = []
+  const dfs = (n: TreeNode) => {
+    const s = computeNodeState(n, selectedLeaves)
+    if (s === 'none') return
+    if (s === 'all') {
+      if (n.path) out.push(n.path)
+      return
+    }
+    // partial
+    if (n.is_dir) {
+      for (const c of n.children) dfs(c)
+    } else if (selectedLeaves.has(n.path)) {
+      out.push(n.path)
+    }
+  }
+  for (const c of root.children) dfs(c)
+  return out
+}
+
 export default function RestoreModal({ serverId, backup, onRestore, onClose }: Props) {
   const { t } = useI18n()
   const sources: RestoreSource[] = useMemo(() => {
     const arr = backup.sources && backup.sources.length > 0 ? backup.sources : []
     if (arr.length > 0) return arr
-    // 後方互換: sources が無いバックアップは local 1 件として扱う
     return [{
       kind: 'local',
       storage_type: 'local',
@@ -375,7 +508,11 @@ export default function RestoreModal({ serverId, backup, onRestore, onClose }: P
   const [loading, setLoading] = useState(false)
   const [previewError, setPreviewError] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
-  const [selectedPaths, setSelectedPaths] = useState<Set<string>>(new Set())
+  /**
+   * 修正 (不具合 ③): 選択は「葉のフルパス集合」で持つ。
+   *   親ディレクトリ自身はここに入れない (state は computeNodeState で導出)。
+   */
+  const [selectedLeaves, setSelectedLeaves] = useState<Set<string>>(new Set())
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
 
   const [overwrite, setOverwrite] = useState(true)
@@ -385,7 +522,7 @@ export default function RestoreModal({ serverId, backup, onRestore, onClose }: P
   const [submitting, setSubmitting] = useState(false)
   const [stopConfirm, setStopConfirm] = useState<{ message?: string } | null>(null)
 
-  // ── プレビュー読み込み (source が決まってから) ─────────────────
+  // ── プレビュー読み込み ──────────────────────────────────────
   useEffect(() => {
     if (!selectedSource) return
     setLoading(true)
@@ -409,6 +546,8 @@ export default function RestoreModal({ serverId, backup, onRestore, onClose }: P
           files: data.total_files ?? (data.items || []).filter(i => !i.is_dir).length,
           dirs: data.total_dirs ?? (data.items || []).filter(i => i.is_dir).length,
         })
+        // プレビューが切り替わったら選択をリセット (整合性維持)
+        setSelectedLeaves(new Set())
       })
       .catch((err) => {
         setItems([])
@@ -423,11 +562,20 @@ export default function RestoreModal({ serverId, backup, onRestore, onClose }: P
     [tree, searchQuery],
   )
 
-  const togglePath = (path: string) => {
-    setSelectedPaths((prev) => {
+  /**
+   * 修正 (不具合 ③): tri-state 一括 toggle。
+   *   - dir or file 問わず、`node.leafPaths` を一気に add/remove する。
+   *   - これによって「親 click で全子要素 ON/OFF」「子 click 後の親 indeterminate」
+   *     が同じロジックで成立する。
+   */
+  const toggleNode = (node: TreeNode, nextChecked: boolean) => {
+    setSelectedLeaves((prev) => {
       const next = new Set(prev)
-      if (next.has(path)) next.delete(path)
-      else next.add(path)
+      if (nextChecked) {
+        for (const p of node.leafPaths) next.add(p)
+      } else {
+        for (const p of node.leafPaths) next.delete(p)
+      }
       return next
     })
   }
@@ -454,8 +602,10 @@ export default function RestoreModal({ serverId, backup, onRestore, onClose }: P
     if (!selectedSource) return
     setSubmitting(true)
     try {
+      // 修正 (不具合 ③): tri-state から target_paths を圧縮生成。
+      const target_paths = buildTargetPaths(tree, selectedLeaves)
       const finalOptions = {
-        target_paths: Array.from(selectedPaths),
+        target_paths,
         overwrite,
         auto_stop: override?.auto_stop ?? autoStop,
         confirm_stop: override?.confirm_stop ?? false,
@@ -470,7 +620,6 @@ export default function RestoreModal({ serverId, backup, onRestore, onClose }: P
             remote_filename: selectedSource.remote_filename,
           }
 
-      // ── 不具合 ④: 起動中なら確認ダイアログを差し挟む ─────────
       if (!override) {
         try {
           const status = await backupApi.serverStatus(serverId)
@@ -479,7 +628,7 @@ export default function RestoreModal({ serverId, backup, onRestore, onClose }: P
             return
           }
         } catch {
-          /* status 取得失敗時はそのまま進む (バックエンド側でも防衛的に確認する) */
+          /* status 取得失敗時はそのまま進む */
         }
       }
 
@@ -491,7 +640,6 @@ export default function RestoreModal({ serverId, backup, onRestore, onClose }: P
       })
       setStopConfirm(null)
     } catch (err: any) {
-      // バックエンドが needs_confirmation を返した場合、停止確認ダイアログを出す
       const detail = err?.response?.data
       const reason = detail?.detail || detail?.error || ''
       if (typeof reason === 'string' && reason.includes('restore_needs_stop_confirmation')) {
@@ -503,6 +651,19 @@ export default function RestoreModal({ serverId, backup, onRestore, onClose }: P
       setSubmitting(false)
     }
   }
+
+  /**
+   * 修正 (不具合 ③): 補助カウンタ。
+   *   選択中の葉数 / 全葉数 を画面上に出して「一部選択」を分かりやすくする。
+   */
+  const selectionSummary = useMemo(() => {
+    const total = tree.leafPaths.length
+    let selected = 0
+    for (const p of tree.leafPaths) {
+      if (selectedLeaves.has(p)) selected++
+    }
+    return { total, selected }
+  }, [tree, selectedLeaves])
 
   // ── 保存先選択ステップ ───────────────────────────────
   if (!selectedSource) {
@@ -597,7 +758,7 @@ export default function RestoreModal({ serverId, backup, onRestore, onClose }: P
           {sources.length > 1 && (
             <button
               type="button"
-              onClick={() => { setSelectedSource(null); setSelectedPaths(new Set()) }}
+              onClick={() => { setSelectedSource(null); setSelectedLeaves(new Set()) }}
               className="text-blue-500 hover:underline"
             >
               ({t('backup.source_filter_label')})
@@ -640,8 +801,8 @@ export default function RestoreModal({ serverId, backup, onRestore, onClose }: P
                 <TreeRow
                   node={visibleTree}
                   depth={0}
-                  selected={selectedPaths}
-                  toggle={togglePath}
+                  selectedLeaves={selectedLeaves}
+                  toggleNode={toggleNode}
                   expanded={expanded}
                   toggleExpand={toggleExpand}
                   searchActive={!!searchQuery.trim()}
@@ -650,7 +811,16 @@ export default function RestoreModal({ serverId, backup, onRestore, onClose }: P
                 <p className="text-xs text-gray-400 px-2 py-3">{t('backup.preview_empty')}</p>
               )}
             </div>
-            <p className="text-xs text-gray-400 mt-2">{t('backup.preview_hint')}</p>
+            {/* 修正 (不具合 ③): 選択状況の補助表示 */}
+            <p className="text-xs text-gray-400 mt-2">
+              {t('backup.preview_hint')}
+            </p>
+            <p className="text-[11px] text-gray-500 dark:text-gray-300 mt-1">
+              {t('backup.preview_selection_summary', {
+                selected: selectionSummary.selected,
+                total: selectionSummary.total,
+              })}
+            </p>
           </div>
 
           <div className="space-y-3 bg-red-50 dark:bg-red-900/10 p-4 rounded-2xl border border-red-200 dark:border-red-900/30">

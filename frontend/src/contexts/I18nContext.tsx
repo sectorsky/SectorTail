@@ -2,17 +2,21 @@
 /**
  * I18nContext — 多言語化コンテキスト (Pending State 完全実装版)
  *
- * 修正 (今回 — 不具合 ①「起動アニメーションに『読み込み中』が表示されない」):
- *   - I18nLoadingSplash() がロゴ + 3 点ドットだけになっていた。
- *     以前あった「読み込み中…」文字アニメーションを復活させる。
- *   - I18nProvider マウント直後はまだ翻訳辞書フェッチ前なので `t()` は使えないが、
- *     ブラウザ言語の prefix から ja / en を推定し、対応する文言を出すヘルパ
- *     `pickSplashLabel()` を導入。
- *   - 文言はハードコードではなく、定数テーブル `SPLASH_LABELS` に集約し
- *     共有定数 (`splash_loading` キー) としてリンク。
- *     ja/en 双方の `data/lang/*.json` にも `common.splash_loading` を追加して
- *     設定済み言語と整合させる。
- *   - 既存のロゴアニメーション・3 点ドットアニメーションは維持。
+ * 修正 (今回 — 不具合 ①「起動アニメーションの 3 点ドットが静止に見える」):
+ *   - 旧実装はロゴ + 「読み込み中」文字 + 3 点ドットを Tailwind の
+ *     `animate-bounce` + inline `style={{ animationDelay: 'XXms' }}` で組み立てて
+ *     いたが、Tailwind v4 の `animate-bounce` は `animation` shorthand なので
+ *     一部の描画パスで `animationDelay` がリセットされ、3 ドットが完全同期して
+ *     動くため「静止しているように見える」症状が出ていた。
+ *   - 本修正では globals.css に独自 keyframe `loading-dot` と delay 用クラス
+ *     `loading-dot--1/2/3` を追加し、ここではそれを使うように差し替える。
+ *   - ロゴ自身は引き続き `animate-bounce` のままなので干渉しない。
+ *   - `prefers-reduced-motion: reduce` への配慮は CSS 側で実施済み。
+ *   - 「読み込み中」文字はこれまで通り、ブラウザ言語から推定して表示する。
+ *
+ * 過去の修正 (維持):
+ *   - 翻訳キー (`common.splash_loading`) との整合は data/lang/*.json で担保。
+ *   - `useI18n()` の `t()` には頼らず、辞書フェッチ前でも文言が出るようにする。
  */
 import React, {
   createContext, useContext, useState,
@@ -121,8 +125,6 @@ const DEFAULT_LANGUAGES = [
 //   I18nProvider はマウント直後 (まだ辞書フェッチが完了していない時点) に
 //   スプラッシュを描画する必要があるため、`useI18n()` の `t()` には頼らず
 //   ブラウザ言語プレフィックスから ja/en を推定して文言を選ぶ。
-//   後段で辞書がロードされた以降は、本コンポーネントは出ないので
-//   翻訳キー (`common.splash_loading`) との整合は data/lang/*.json で担保する。
 const SPLASH_LABELS: Record<string, string> = {
   ja: '読み込み中',
   en: 'Loading',
@@ -157,8 +159,11 @@ function pickSplashLabel(): string {
 /**
  * 不具合①: 初回辞書フェッチ中に表示する起動スプラッシュ。
  *   - ロゴアニメーション (animate-bounce) は維持
- *   - 「読み込み中」文字 + ドット 3 つのアニメーションを復活
- *   - 文言はブラウザ言語から推定 (ja/en/zh/ko 等) — ハードコードしない
+ *   - 「読み込み中」文字 + 3 点ドットを globals.css 上の独自 keyframe
+ *     `loading-dot` で動かす (delay は long-hand プロパティのみ → shorthand 衝突無し)。
+ *   - ロゴアニメ (bounce) と 3 点ドットアニメ (scale + opacity) は別キーフレーム
+ *     なので干渉しない。
+ *   - `prefers-reduced-motion` は globals.css 側で配慮済み。
  */
 function I18nLoadingSplash() {
   // クライアントマウント前は「読み込み中」基本値を使う (Hydration safe)
@@ -172,7 +177,7 @@ function I18nLoadingSplash() {
         <div className="w-16 h-16 mx-auto mb-4 bg-gradient-to-br from-pastel-blue to-pastel-pink rounded-3xl shadow-puffy flex items-center justify-center text-3xl animate-bounce">
           🌿
         </div>
-        {/* 不具合①: 「読み込み中」テキストを復活 (アニメーション付き) */}
+        {/* 不具合①: 「読み込み中」テキスト (アニメーション付き) */}
         <p
           className="font-bold text-gray-500 dark:text-gray-300 text-sm tracking-wide animate-pulse"
           aria-live="polite"
@@ -180,10 +185,15 @@ function I18nLoadingSplash() {
         >
           {label}
         </p>
-        <div className="flex gap-1.5 justify-center mt-3">
-          <div className="w-2 h-2 bg-pastel-pink rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
-          <div className="w-2 h-2 bg-pastel-blue rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
-          <div className="w-2 h-2 bg-pastel-pink rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
+        {/*
+          不具合①: 3 点ドットアニメーション。
+          独自 keyframe `loading-dot` を `loading-dot--1/2/3` で位相をずらす。
+          aria-hidden で支援技術には伝えない (上の text 表示で十分なため)。
+        */}
+        <div className="flex gap-1.5 justify-center mt-3" aria-hidden="true">
+          <div className="w-2 h-2 bg-pastel-pink rounded-full loading-dot loading-dot--1" />
+          <div className="w-2 h-2 bg-pastel-blue rounded-full loading-dot loading-dot--2" />
+          <div className="w-2 h-2 bg-pastel-pink rounded-full loading-dot loading-dot--3" />
         </div>
       </div>
     </div>

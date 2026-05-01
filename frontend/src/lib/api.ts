@@ -8,33 +8,16 @@ import Cookies from 'js-cookie'
  *   1. `NEXT_PUBLIC_API_URL` が明示指定されていれば必ずそれを使う (CI / Docker compose 等)。
  *   2. SSR 中 (window 未定義) は localhost:11443 にフォールバック。
  *   3. ブラウザで HTTPS で開かれている場合 (nginx Proxy Manager 等のリバースプロキシ配下を想定)
- *      → 同一オリジンを使う ( `https://example.com` )。
- *      Next.js の `rewrites()` または PM 側の location 設定で `/api/*` がバックエンドへ
- *      転送されている前提とする。これによりポート 11443 を直接公開しなくても済む。
- *      旧実装は HTTPS でも `https://<host>:11443` を使ってしまい、PM が転送しないため
- *      i18n フェッチもログイン POST も全部失敗 ( = ログイン画面で翻訳キーがそのまま出る /
- *      ログインできない ) という症状を起こしていた。
- *   4. それ以外 (HTTP / localhost 開発 / ローカル IP) はこれまで通り
- *      `http://<hostname>:11443` を使う。Next.js の dev サーバ (3000) と
- *      バックエンド (11443) を別ポートで起動する開発スタイルを壊さないため。
- *
- * **重要 (regression \u9632\u6b62)**:
- *   localhost / \u30ed\u30fc\u30ab\u30eb IP / HTTP \u958b\u767a\u74b0\u5883 \u30fb HTTPS (nginx PM \u914d\u4e0b) \u306e\n *   3 \u7cfb\u7d71\u3059\u3079\u3066\u3067 \u52d5\u4f5c\u3057\u306a\u3051\u308c\u3070\u306a\u3089\u306a\u3044\u3002
+ *      → 同一オリジンを使う。
+ *   4. それ以外 (HTTP / localhost 開発 / ローカル IP) は `http://<hostname>:11443`。
  */
 export function getApiBase(): string {
   if (process.env.NEXT_PUBLIC_API_URL) return process.env.NEXT_PUBLIC_API_URL
   if (typeof window === 'undefined') return 'http://localhost:11443'
-  // HTTPS 配下 (= リバースプロキシ運用) は同一オリジンを使う。
   if (window.location.protocol === 'https:') return window.location.origin
-  // HTTP 開発環境 / localhost / ローカル IP では旧来通り 11443 を直接叩く。
   return `${window.location.protocol}//${window.location.hostname}:11443`
 }
 
-/**
- * WebSocket ベース URL の解決。
- *   - HTTPS 配下 → 同一オリジン (`wss://example.com`)
- *   - HTTP 開発 → `ws://<hostname>:11443`
- */
 export function getWsBase(): string {
   if (typeof window === 'undefined') return 'ws://localhost:11443'
   if (process.env.NEXT_PUBLIC_API_URL) {
@@ -48,13 +31,6 @@ export function getWsBase(): string {
 
 const API_BASE = getApiBase()
 
-/**
- * Cookie 共通オプション。
- *   - HTTPS 配下では `secure` を立てる。
- *   - HTTP 開発環境では立てない (立てると localhost で cookie が落ちて regress する)。
- *   - sameSite は 'lax' で同一サイト POST/GET には付き、外部サイトからの強制リクエストには付かない。
- *     (CSRF 対策上、フロントとバックエンドが同一オリジンに揃った HTTPS 環境では実質これで十分)
- */
 function cookieOptions(): Cookies.CookieAttributes {
   const isHttps =
     typeof window !== 'undefined' && window.location.protocol === 'https:'
@@ -101,10 +77,6 @@ export const authApi = {
   logout: () => api.post('/auth/logout'),
 }
 
-/**
- * ログイン直後に呼ぶ。HTTPS 環境では `secure` 付きで cookie を保存し、
- * HTTP 開発環境では `secure` 無しで保存する。
- */
 export function setAuthCookie(token: string) {
   Cookies.set('token', token, cookieOptions())
 }
@@ -151,7 +123,6 @@ export const fileApi = {
     form.append('file', file)
     return api.post(`/files/${serverId}/upload`, form, { params: { path } })
   },
-  // 修正 (HTTPS 対応): ダウンロード URL も getApiBase() を使うことで HTTPS 同一オリジンに揃える。
   downloadUrl: (serverId: string, path: string) =>
     `${getApiBase()}/api/files/${serverId}/download?path=${encodeURIComponent(path)}&token=${Cookies.get('token') || ''}`,
   rename: (serverId: string, oldPath: string, newName: string) => api.post(`/files/${serverId}/rename`, { old_path: oldPath, new_name: newName }),
@@ -169,16 +140,8 @@ export const backupApi = {
   updateProfile: (serverId: string, profileId: string, data: any) => api.patch(`/backup/${serverId}/profiles/${profileId}`, data),
   deleteProfile: (serverId: string, profileId: string) => api.delete(`/backup/${serverId}/profiles/${profileId}`),
   runProfile: (serverId: string, profileId: string) => api.post(`/backup/${serverId}/profiles/${profileId}/run`),
-  /**
-   * 修正 (不具合 ⑧): 実行中バックアップジョブをキャンセルする。
-   *   通知センターの「キャンセル」ボタンから呼ぶ。
-   */
   cancelJob: (serverId: string, notifId: string) => api.post(`/backup/${serverId}/jobs/${notifId}/cancel`),
   list: (serverId: string) => api.get(`/backup/${serverId}/list`),
-  /**
-   * 不具合 ②③ (今回): プレビューもリストアも、保存先 (source) を指定できるように
-   *   拡張した。省略時はローカル互換。
-   */
   preview: (
     serverId: string,
     path: string,
@@ -199,7 +162,6 @@ export const backupApi = {
     profile_id: extra.profile_id,
     source: extra.source,
   }),
-  /** 不具合 ④ (今回): リストア前のサーバー状態チェック */
   serverStatus: (serverId: string) => api.get(`/backup/${serverId}/server-status`),
   delete: (serverId: string, path: string) => api.delete(`/backup/${serverId}/delete`, { data: { path } }),
   upload: (serverId: string, file: File) => {
@@ -224,13 +186,37 @@ export const backupDestApi = {
   testSaved: (serverId: string, profileId: string, targetId: string) =>
     api.post(`/backup/${serverId}/profiles/${profileId}/destinations/${targetId}/test-connection`),
   /**
-   * 修正 (不具合 ① / ②): 保存済み destination を「DB 上の真の credentials」で
-   *   ブラウズする。フロントが masked credentials を送り続けると、
-   *   `Authorization: Bearer ••••••••` で httpx が ASCII codec エラーを起こすため、
-   *   保存済みプロファイルでは必ずこちらを使う。
+   * 修正 (不具合 ②):
+   *   保存済み destination の browse は、DB スナップショットだけだと
+   *   「新規ターゲット追加直後」「credentials 編集中」「OAuth 直後」のいずれかで
+   *   404 `destination not found` になっていた (= 全種別で再現)。
+   *
+   *   payload の `override_target` を新設し、フロント側の現在編集中の
+   *   `storage_type / credentials / remote_path / root_path_or_id` を渡せるようにする。
+   *   バックエンドが受け取った場合は DB のシークレットだけ補完して browse を実行する。
+   *
+   *   `override_target` を渡さない既存呼び出しは従来通り動作する (互換維持)。
    */
-  browseSaved: (serverId: string, profileId: string, targetId: string, payload: any) =>
-    api.post(`/backup/${serverId}/profiles/${profileId}/destinations/${targetId}/browse`, payload),
+  browseSaved: (
+    serverId: string,
+    profileId: string,
+    targetId: string,
+    payload: {
+      path?: string | null
+      search?: string | null
+      override_target?: {
+        storage_type: string
+        credentials: Record<string, any>
+        credentials_json?: string
+        remote_path?: string
+        root_path_or_id?: string
+        name?: string
+      }
+    },
+  ) => api.post(
+    `/backup/${serverId}/profiles/${profileId}/destinations/${targetId}/browse`,
+    payload,
+  ),
   selectRoot: (serverId: string, profileId: string, targetId: string, body: any) =>
     api.post(`/backup/${serverId}/profiles/${profileId}/destinations/${targetId}/select-root`, body),
   uploadTo: (serverId: string, profileId: string, targetId: string, file: File) => {
