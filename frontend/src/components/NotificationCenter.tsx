@@ -2,20 +2,20 @@
 /**
  * 通知センター。
  *
- * 修正 (今回 — 不具合②③):
- *   - キャンセル API が `i18n:notifications.cancel_failed_*` 形式の detail を返すよう
- *     になったため、`translateApiDetail` で翻訳してから toast 表示するよう変更。
- *     これにより日本語設定時に英語の `job is not running or cannot be cancelled`
- *     が出ない。
- *   - 「実行中とみなしてキャンセル可能」な状態を `running` に加え `cancelling` でも有効にし、
- *     既にキャンセル要求済みのジョブをユーザーが再操作できないが状態は反映されるよう変更。
+ * 修正 (今回 — 不具合 ⑤):
+ *   - `useNotificationPoller` のポーリング間隔を 3000ms → 1500ms へ短縮し、
+ *     バックエンドが頻繁に sub_progress を更新しても UI 反映が遅延しにくくする。
+ *     さらに「実行中タスクがある時だけ短くする」アダプティブ方式とし、
+ *     アイドル時 (実行中なし) は 5000ms に伸ばすことで全体負荷を抑える。
+ *   - 過剰更新でブラウザが重くならないよう、結果が前回と同一の場合は
+ *     state 更新そのものをスキップする (= 不要な再レンダ抑止)。
  *
  * 過去の修正 (維持):
- *   - 不具合 ② : 全体タスク進捗 + サブタスク進捗の二段表示。
- *   - 不具合 ⑨ : `i18n:<key>?param=value&...` 形式の翻訳。
- *   - 不具合 ⑧ : 実行中バックアップに「キャンセル」ボタン。
+ *   - 不具合②③: cancel 系 i18n / cancelling 状態 UX。
+ *   - 不具合⑨: `i18n:<key>?param=value&...` 形式の翻訳。
+ *   - 不具合⑧: 実行中バックアップに「キャンセル」ボタン。
  */
-import { useEffect, useState, useCallback, useMemo } from 'react'
+import { useEffect, useRef, useState, useCallback, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   Bell, X, CheckCircle2, Loader2, AlertCircle, Ban, ChevronDown, ChevronUp,
@@ -40,7 +40,6 @@ export interface NotificationItem {
   server_id?: string | null
 }
 
-/** detail JSON のうち、サブ進捗・タスク N/M を表すフィールド (任意)。 */
 interface SubProgressShape {
   sub_progress?: number
   sub_label_key?: string
@@ -86,14 +85,43 @@ function formatEta(seconds: number | undefined, t: (k: string, p?: any) => strin
   return t('notifications.eta_hours', { hours: h, minutes: rm })
 }
 
+/**
+ * 不具合⑤: 通知ポーラー。
+ *   - 実行中タスクがあるとき: 1500ms 間隔で更新 (UI 反映を体感的に滑らかに)
+ *   - アイドル時:           5000ms 間隔 (全体負荷削減)
+ *   - 同一スナップショットなら setState を呼ばず再レンダリング抑制
+ */
+const POLL_INTERVAL_RUNNING = 1500
+const POLL_INTERVAL_IDLE = 5000
+
+function notificationsAreEqual(a: NotificationItem[], b: NotificationItem[]): boolean {
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i], y = b[i]
+    if (
+      x.id !== y.id ||
+      x.status !== y.status ||
+      x.progress !== y.progress ||
+      x.message !== y.message ||
+      x.detail !== y.detail ||
+      x.title !== y.title
+    ) return false
+  }
+  return true
+}
+
 export function useNotificationPoller() {
   const [notifications, setNotifications] = useState<NotificationItem[]>([])
+  // 不具合⑤: 「実行中があるか」 を ref で持ち、ポーリング間隔を可変化する。
+  const hasRunningRef = useRef<boolean>(false)
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const poll = useCallback(async () => {
     try {
       const res = await notificationApi.list({ limit: 50 })
       setNotifications((prev) => {
         const next = res.data as NotificationItem[]
+        // 完了検出 (= running/cancelling → 終端への遷移)
         try {
           if (typeof window !== 'undefined') {
             const wasRunning = new Set(
@@ -111,15 +139,36 @@ export function useNotificationPoller() {
         } catch {
           /* noop */
         }
+
+        // hasRunning 判定 (次回間隔決定に使う)
+        hasRunningRef.current = next.some(
+          (n) => n.status === 'running' || n.status === 'cancelling',
+        )
+
+        // 不具合⑤: 同一スナップショットなら state 更新をスキップ
+        if (notificationsAreEqual(prev, next)) return prev
         return next
       })
-    } catch {}
+    } catch {
+      /* noop */
+    }
   }, [])
 
+  // 不具合⑤: アダプティブインターバル
   useEffect(() => {
-    poll()
-    const timer = setInterval(poll, 3000)
-    return () => clearInterval(timer)
+    let cancelled = false
+    const tick = async () => {
+      if (cancelled) return
+      await poll()
+      if (cancelled) return
+      const interval = hasRunningRef.current ? POLL_INTERVAL_RUNNING : POLL_INTERVAL_IDLE
+      timerRef.current = setTimeout(tick, interval)
+    }
+    tick()
+    return () => {
+      cancelled = true
+      if (timerRef.current) clearTimeout(timerRef.current)
+    }
   }, [poll])
 
   return {
@@ -146,7 +195,7 @@ function ProgressBar({
       <motion.div
         initial={{ width: 0 }}
         animate={{ width: `${Math.max(0, Math.min(100, progress))}%` }}
-        transition={{ duration: 0.35, ease: 'easeOut' }}
+        transition={{ duration: 0.25, ease: 'easeOut' }}
         className={`h-full rounded-full bg-gradient-to-r ${color}`}
       />
     </div>
@@ -236,15 +285,9 @@ export function NotificationCenter({ open, onClose, notifications }: Props) {
     [t],
   )
 
-  /**
-   * 不具合③: backend がエラー応答 (HTTPException.detail) で返してくる文字列を、
-   * `i18n:` プレフィックス付きなら翻訳キーとして展開し、そうでなければそのまま使う。
-   * これにより `cancel_failed_already_done` 等が日本語設定時に日本語で表示される。
-   */
   const translateApiDetail = useCallback(
     (raw: any, fallbackKey: string): string => {
       if (raw == null) return t(fallbackKey)
-      // axios のエラー応答が文字列でない場合は文字列化
       let s = ''
       if (typeof raw === 'string') s = raw
       else if (typeof raw === 'object' && typeof (raw as any).detail === 'string') s = (raw as any).detail
@@ -252,7 +295,6 @@ export function NotificationCenter({ open, onClose, notifications }: Props) {
         try { s = JSON.stringify(raw) } catch { s = String(raw) }
       }
       if (s.startsWith('i18n:')) return translateNotifText(s)
-      // backend 側が i18n 化されていないレガシーメッセージならそのまま (fallback)
       return s || t(fallbackKey)
     },
     [t, translateNotifText],
@@ -274,7 +316,6 @@ export function NotificationCenter({ open, onClose, notifications }: Props) {
       await backupApi.cancelJob(notif.server_id, notif.id)
       toast.success(t('notifications.cancel_requested'))
     } catch (exc: any) {
-      // 不具合③: backend からの detail が `i18n:` 形式ならそれを翻訳して表示。
       const detail = exc?.response?.data?.detail
       toast.error(translateApiDetail(detail, 'notifications.cancel_failed'))
     } finally {
@@ -354,8 +395,6 @@ export function NotificationCenter({ open, onClose, notifications }: Props) {
                           )}
                           {displayItems.map((notif) => {
                             const detailExpanded = expandedDetails.has(notif.id)
-                            // 修正 (不具合②): cancelling 中もキャンセルボタン自体は表示するが
-                            // 追加要求は disabled にしておく (再要求は冪等だが UI を整える)。
                             const isCancellable =
                               (notif.status === 'running' || notif.status === 'cancelling')
                               && (notif.type === 'backup' || notif.type === 'restore')
@@ -406,7 +445,6 @@ export function NotificationCenter({ open, onClose, notifications }: Props) {
                                   </div>
                                 </div>
 
-                                {/* メイン進捗 */}
                                 <div className="space-y-1">
                                   <div className="flex items-center justify-between text-[10px] font-bold text-gray-500 dark:text-gray-300">
                                     <span>
@@ -419,7 +457,6 @@ export function NotificationCenter({ open, onClose, notifications }: Props) {
                                   <ProgressBar progress={notif.progress} status={notif.status} variant="main" />
                                 </div>
 
-                                {/* サブ進捗 */}
                                 {showSub && (
                                   <div className="space-y-1">
                                     <div className="flex items-center justify-between text-[10px] font-bold text-pink-500/80 dark:text-pink-300/80">

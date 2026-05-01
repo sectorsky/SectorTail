@@ -582,6 +582,9 @@
     },
     "target_hint_include": "Select files and folders to include in the backup.",
     "target_hint_exclude": "Select files and folders to exclude from the backup.",
+    "target_empty_full_backup_include": "If nothing is selected, the entire server directory will be backed up.",
+    "target_empty_full_backup_exclude": "If nothing is selected, no files will be excluded and the full server directory will be backed up.",
+    "target_partial_hint": "Selecting a parent directory checks every descendant. Toggling individual children switches the parent into a partial-selection state.",
     "tree_empty": "No items available",
     "sub": {
       "live_freeze": "Pausing server saves…",

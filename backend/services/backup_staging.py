@@ -18,31 +18,21 @@
     1) ``freeze_world_writes`` で短時間 save-off / save-all flush を試行
        (ベストエフォート — 効かなくても続行)
     2) 対象ファイルを ``staging_dir`` へ ``shutil.copy2`` でコピー
-       Windows / Linux いずれでも「読み取り」は基本的に許可されているため
-       ロックされた書き込みハンドルがあってもコピーは成功するケースが大半。
     3) PermissionError / OSError が出たファイルは短い sleep を挟んで最大 N 回
        リトライ。それでも失敗した場合は ``missing`` として記録し、最終的に
-       完全性検証で「対象ファイル欠損」として failed 扱いにする
-       (= ``PermissionError 起こしたファイルだけ除外して続行`` を禁止)。
+       完全性検証で「対象ファイル欠損」として failed 扱いにする。
     4) コピー完了後 ``save-on`` で復帰し、その後はサーバーが書き込みを再開しても
        staging 側のスナップショットには影響しない。
     5) アーカイブは staging_dir をルートとして生成する。
-       これにより Minecraft の動作中でも完全な静止点アーカイブを取得できる。
 
-  併せて manifest を生成する。manifest は
-    [{rel, size, mtime}, ...]
-  形式で、後段 ``verify_archive_contents`` がアーカイブと突き合わせ、
-  欠損・サイズ不一致を検出する。
+  併せて manifest を生成する。
 
-  クロスプラットフォーム対応:
-    - Windows: VSS は別ライブラリ (pywin32) が必要なので採用しない。
-      shutil ベースで両 OS で動く実装に統一する。
-    - Linux/Ubuntu: rsync 等の外部コマンドは前提にしない。標準ライブラリのみ。
-
-  キャンセル協調:
-    - 各ファイルのコピー開始前に ``cancel_check()`` を呼び、True を返したら
-      ``BackupCancelled`` を投げて即座に中断する。これによりアーカイブ作成前
-      でもキャンセルが効く。
+不具合 ① / ② (今回の追加修正):
+  ``session.lock`` は **常に** ステージング対象から除外する。
+  collect_backup_items 側で取り除かれるのが基本だが、本関数も「items の
+  受け入れ口」として防衛的にスキップする。これにより、レガシー呼び出しが
+  万一 session.lock を含めて渡してきた場合でも、不要にコピー失敗 → failed と
+  判定される事故を防ぐ。
 """
 from __future__ import annotations
 
@@ -82,7 +72,6 @@ class StagingResult:
 class StagingIntegrityError(Exception):
     """
     ステージング段階で対象ファイルの完全な取得に失敗したことを示す例外。
-    ``PermissionError`` 等が一定回数のリトライでも解消しなかった場合などに発生する。
     呼び出し側はこの例外を捕捉し、バックアップを **success ではなく failed** として
     終端させること。
     """
@@ -107,8 +96,6 @@ def _copy_one_file(src: str, dst: str) -> int:
     成功時はコピーしたバイト数を返す (= src の元サイズ)。
     """
     _ensure_dir(os.path.dirname(dst))
-    # copy2 はメタデータ (mtime/permissions) も保持する。
-    # Minecraft world は mtime も保持したい (差分バックアップ系の判定に効く)。
     shutil.copy2(src, dst)
     try:
         return os.path.getsize(dst)
@@ -130,30 +117,30 @@ def stage_items(
     ``collect_backup_items`` の結果 (= [(absolute_path, rel_path), ...]) を、
     ``staging_dir`` へコピーし、manifest を生成して返す。
 
-    Args:
-        server_dir: 元のサーバーディレクトリ (manifest の rel 基準。今回は使わないが
-            将来の整合性チェック用に保持)。
-        items: ``services.backup_archiver.collect_backup_items`` の戻り値。
-        staging_dir: コピー先の一時ディレクトリ (呼び出し側で作って渡す)。
-        progress_cb: バイト単位の進捗コールバック。worker thread から呼ばれる想定。
-        cancel_check: True を返したらコピー中断 → ``BackupCancelled`` を raise。
-            実装は ``services.backup_state.is_cancelled`` 経由を想定。
-        max_retries: PermissionError 等を踏んだ場合のリトライ回数。
-        retry_sleep: リトライ間の待機秒数。
-
-    Raises:
-        BackupCancelled: cancel_check が True を返した場合。
-        StagingIntegrityError: 一部ファイルがリトライしても完全に取得できなかった場合。
-
-    Returns:
-        StagingResult: staging_dir / manifest / total_bytes / missing。
+    不具合 ① / ②:
+      ``session.lock`` は collect_backup_items 側で除外済みだが、本関数でも
+      防衛的にスキップする (= manifest にも archive にも入らない)。
+      これにより、整合性検証 / manifest 照合のいずれにおいても session.lock が
+      「欠損」として扱われない。
     """
     # 遅延 import で循環参照回避 (backup_state は backup_runtime/staging 両方から使う)
     from services.backup_state import BackupCancelled
+    from services.backup_archiver import ALWAYS_SKIPPED_BASENAMES
 
     _ensure_dir(staging_dir)
     manifest: List[StagingManifestEntry] = []
     missing: List[str] = []
+
+    # 不具合 ① / ②: 入力 items から session.lock を防衛的に除外する。
+    # (basename 比較で他の通常ファイルを巻き込まないこと)
+    filtered_items: List[Tuple[str, str]] = []
+    for src, rel in items:
+        base = os.path.basename(rel.replace("\\", "/"))
+        if base in ALWAYS_SKIPPED_BASENAMES:
+            logger.debug("staging: skipping always-skipped basename: %s", rel)
+            continue
+        filtered_items.append((src, rel))
+    items = filtered_items
 
     # 全体 byte 数を見積もる (進捗用)
     estimated_total = 0
@@ -190,7 +177,6 @@ def stage_items(
                 raise BackupCancelled("backup cancelled during staging")
             try:
                 if not os.path.exists(src):
-                    # 元ファイルが収集後に消えた = 整合性違反
                     last_err = FileNotFoundError(src)
                     break
                 copied_bytes = _copy_one_file(src, dst)
@@ -202,19 +188,14 @@ def stage_items(
                     "staging: copy retry %d/%d for %s due to %s",
                     attempt + 1, max_retries, rel, exc.__class__.__name__,
                 )
-                # リトライ前に微小スリープ。ファイルロックは数百 ms で抜けることが多い。
                 time.sleep(retry_sleep)
 
         if last_err is not None:
-            # 例外がリトライ尽くしても解消しなかった: 欠損として記録。
-            # ここで raise しないのは、UI に「複数ファイル欠損」を表示するため
-            # 全件試行したい意図 (= ただし最終的には StagingIntegrityError で fail させる)。
             logger.error(
                 "staging: persistent copy failure for %s: %s",
                 rel, last_err,
             )
             missing.append(rel)
-            # 進捗だけは進める (UI が止まらないように)
             try:
                 size_hint = os.path.getsize(src)
             except OSError:
@@ -254,7 +235,6 @@ def stage_items(
 
     if missing:
         # 一部でも欠損があれば、ここで例外を投げて呼び出し側に「不完全」を通知する。
-        # これにより「PermissionError 起こしたファイルだけ除外して続行」を禁止できる。
         raise StagingIntegrityError(missing)
 
     return result

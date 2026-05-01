@@ -5,24 +5,34 @@
  * ステート設計:
  *  ┌─ lang          : 現在 UI に適用中の言語コード（確定済み）
  *  ├─ langData      : 現在 UI に適用中の翻訳データ
- *  └─ applyLang()   : lang を変更し langData を更新する（=「適用」ボタン押下時のみ呼ぶ）
+ *  ├─ isReady       : 初期辞書のフェッチが完了したかどうか (不具合 ⑥ 用)
+ *  └─ applyLang()   : lang を変更し langData を更新する
  *
- * 設定画面の責任:
- *  ┌─ pendingLang   : ローカル state（コンポーネント内で管理）
- *  ├─ カード選択     : pendingLang を更新するだけ。Context は変更しない
- *  └─ 適用ボタン     : applyLang(pendingLang) + DB 保存を呼ぶ
+ * --------------------------------------------------------------------------
+ * 不具合 ⑥ (今回): 全ページで翻訳キーが一瞬表示されてから言語が読み込まれる
  *
- * これにより「選択してもUIは変わらず、適用して初めて変わる」挙動を実現。
+ *   旧実装は mount 直後に `langData = BUILTIN_FALLBACK` (= ごく少数のキーのみ
+ *   持つ最低限の辞書) を langData に入れた状態で children をレンダリングしていた。
+ *   このため、未収録キー (例: `backup.tab_basic`) を `t(...)` で取得した画面では
+ *   一瞬「backup.tab_basic」のような **翻訳キーそのもの** が露出していた。
  *
- * 修正 (HTTPS 環境でログイン画面の翻訳キーがそのまま表示される問題):
- *   旧実装は `getApiBase()` を独自に持ち、HTTPS 配下でも常に
- *   `https://<host>:11443` を組み立てていた。nginx Proxy Manager 配下では
- *   ポート 11443 が外部公開されないので i18n フェッチが必ず失敗し、
- *   `BUILTIN_FALLBACK` のごく少数のキーしかロードされず、ログイン画面の
- *   `t('login.username')` 等が翻訳キーのまま画面に出てしまっていた。
- *   今回は `@/lib/api` の `getApiBase()` に統一し、HTTPS では同一オリジン、
- *   HTTP 開発環境では従来通り `:11443` を使うことで、HTTPS 経由でも i18n
- *   ファイルがフェッチできるようにする。
+ *   今回の修正:
+ *     - `isReady` を導入し、初回 `fetchLang` の完了を待ってから children を
+ *       レンダリングする。
+ *     - 待機中は SSR / 既存の Suspense fallback と統一感のある軽量な
+ *       スプラッシュ (PageSkeleton) を表示する (真っ白の長時間待ちにならない)。
+ *     - 言語ファイル取得が完全に失敗したケースでも、`isReady` は最終的に
+ *       true にする (= BUILTIN_FALLBACK が出るのは「API が完全に落ちている」
+ *       異常時のみで、その状況では翻訳キー露出は避けられないが UI 自体は
+ *       表示できる)。
+ *
+ *   全ページに共通で効く形 (= layout.tsx 配下で I18nProvider が children を
+ *   gate する) を採用し、各ページ側に変更を入れない。
+ * --------------------------------------------------------------------------
+ *
+ * 過去修正 (維持):
+ *   - HTTPS 配下のログイン画面で翻訳キーがそのまま表示される問題:
+ *       `getApiBase()` を `@/lib/api` のものに統一済み。
  */
 import React, {
   createContext, useContext, useState,
@@ -40,22 +50,18 @@ export interface I18nContextType {
   /**
    * 言語を即時適用する（Context + localStorage を更新）。
    * DB 保存は呼び出し元が責任を持つこと。
-   * 設定画面では「適用」ボタンの onClick からのみ呼ぶ。
    */
   applyLang: (code: string) => void
   /** 利用可能な言語一覧（data/lang/ から動的取得） */
   availableLanguages: { code: string; label: string }[]
+  /** 初期辞書のフェッチ完了済みかどうか (不具合 ⑥) */
+  isReady: boolean
 }
 
 const I18nContext = createContext<I18nContextType | null>(null)
 
 // ── 最低限の組み込みフォールバック ──────────────────────────────────
 // API が落ちていても UI が壊れないように主要キーを収録
-//
-// 修正 (HTTPS 環境): i18n フェッチが万一失敗した場合でもログイン画面が
-// 翻訳キーむき出しにならないよう、`login.*` を含めて最低限のキーを増強する。
-// これは getApiBase() 修正で本来は到達しないパスだが、ネットワーク遅延や
-// バックエンド一時停止時の防御策として追加する。
 const BUILTIN_FALLBACK: LangData = {
   nav: {
     dashboard: 'ダッシュボード', servers: 'サーバー管理',
@@ -71,8 +77,6 @@ const BUILTIN_FALLBACK: LangData = {
     saving: '保存中...', save: '保存', cancel: 'キャンセル',
     back_to_server: 'サーバー詳細に戻る',
   },
-  // 修正 (HTTPS): ログイン画面で必要な最低限の翻訳キーをフォールバックに収録。
-  //   通常は API から取れるが、API 不通時もログイン画面が読める状態を保つ。
   login: {
     username: 'ユーザー名',
     password: 'パスワード',
@@ -135,18 +139,43 @@ function detectBrowserLang(available: string[]): string {
 
 const LS_KEY = 'sector-tail-lang'
 
-const DEFAULT_LANGUAGES =[
+const DEFAULT_LANGUAGES = [
   { code: 'ja_JP', label: '日本語' },
   { code: 'en_US', label: 'English' },
 ]
 
-export function I18nProvider({ children }: { children: ReactNode }) {
-  const [langData,           setLangData]          = useState<LangData>(BUILTIN_FALLBACK)
-  const [lang,               setLang]               = useState<string>('ja_JP')
-  const[availableLanguages, setAvailableLanguages] = useState(DEFAULT_LANGUAGES)
+/**
+ * 不具合⑥: 初回辞書フェッチ中に表示する軽量スプラッシュ。
+ *   layout.tsx の Suspense fallback (PageSkeleton) と同じテイストにすることで、
+ *   ユーザーから見て「不自然に長い真っ白画面」ではなく「ローディング中」と
+ *   分かるようにする。
+ */
+function I18nLoadingSplash() {
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-gradient-light dark:bg-gradient-dark">
+      <div className="text-center">
+        <div className="w-16 h-16 mx-auto mb-4 bg-gradient-to-br from-pastel-blue to-pastel-pink rounded-3xl shadow-puffy flex items-center justify-center text-3xl animate-bounce">
+          🌿
+        </div>
+        <div className="flex gap-1.5 justify-center mt-3">
+          <div className="w-2 h-2 bg-pastel-pink rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
+          <div className="w-2 h-2 bg-pastel-blue rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
+          <div className="w-2 h-2 bg-pastel-pink rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
+        </div>
+      </div>
+    </div>
+  )
+}
 
-  // 言語ファイル取得
-  const fetchLang = useCallback(async (code: string) => {
+export function I18nProvider({ children }: { children: ReactNode }) {
+  const [langData, setLangData] = useState<LangData>(BUILTIN_FALLBACK)
+  const [lang, setLang] = useState<string>('ja_JP')
+  const [availableLanguages, setAvailableLanguages] = useState(DEFAULT_LANGUAGES)
+  // 不具合⑥: 初期辞書フェッチ完了フラグ
+  const [isReady, setIsReady] = useState<boolean>(false)
+
+  // 言語ファイル取得 (Promise を返すよう変更 — isReady 制御に使う)
+  const fetchLang = useCallback(async (code: string): Promise<void> => {
     try {
       const res = await fetch(`${getApiBase()}/api/i18n/${code}`)
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
@@ -162,7 +191,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
         setLangData(BUILTIN_FALLBACK)
       }
     }
-  },[])
+  }, [])
 
   // 利用可能言語一覧取得
   const fetchLanguages = useCallback(async (): Promise<string[]> => {
@@ -178,13 +207,13 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     } catch (e) {
       console.error("Failed to fetch languages", e)
     }
-    // エラー時や空の場合はフォールバックを確実にセット
     setAvailableLanguages(DEFAULT_LANGUAGES)
     return DEFAULT_LANGUAGES.map(l => l.code)
-  },[])
+  }, [])
 
-  // マウント後初期化
+  // マウント後初期化 (不具合⑥: 辞書フェッチが終わるまで isReady を立てない)
   useEffect(() => {
+    let cancelled = false
     ;(async () => {
       const availCodes = await fetchLanguages()
       let initial: string
@@ -195,20 +224,27 @@ export function I18nProvider({ children }: { children: ReactNode }) {
           : detectBrowserLang(availCodes)
         localStorage.setItem(LS_KEY, initial)
       } catch { initial = 'ja_JP' }
+      if (cancelled) return
       setLang(initial)
-      fetchLang(initial)
+      // 不具合⑥: フェッチ完了を待ってから children を見せる
+      await fetchLang(initial)
+      if (cancelled) return
+      setIsReady(true)
     })()
-  },[fetchLang, fetchLanguages])
+    return () => {
+      cancelled = true
+    }
+  }, [fetchLang, fetchLanguages])
 
   /**
    * 言語を確定・適用する。
    * これは「適用ボタン押下時」にのみ呼ぶ。
-   * カード選択時は呼ばない（pendingLang はコンポーネント内で管理）。
    */
   const applyLang = useCallback((code: string) => {
     setLang(code)
     try { localStorage.setItem(LS_KEY, code) } catch {}
-    fetchLang(code)
+    // 適用時は既に isReady なので、UI を消さずに切替える
+    void fetchLang(code)
   }, [fetchLang])
 
   const t = useCallback((
@@ -224,9 +260,13 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     )
   }, [langData])
 
+  // 不具合⑥: 初回辞書ロード前は children を **描画しない**。
+  //   こうすることで、t('backup.tab_basic') が key そのまま画面に出る一瞬を
+  //   完全に排除する。Provider 自体は常にマウントされているため、
+  //   useI18n() を呼ぶサブツリーが crash することはない (単に splash を出す)。
   return (
-    <I18nContext.Provider value={{ t, lang, applyLang, availableLanguages }}>
-      {children}
+    <I18nContext.Provider value={{ t, lang, applyLang, availableLanguages, isReady }}>
+      {isReady ? children : <I18nLoadingSplash />}
     </I18nContext.Provider>
   )
 }

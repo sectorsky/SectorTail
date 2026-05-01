@@ -28,11 +28,8 @@
 
 2. **キャンセル制御**
    - API ハンドラ側でも `register_cancel_event` を呼べるようにした
-     (``services.backup_state`` 側の改修と組み合わせ、preempt cancel に対応)。
-   - ``mark_job_running`` / ``mark_job_terminated`` でジョブ実体の生存を追跡し、
-     cancel API が「実際は実行中なのに not running 扱い」される不整合を解消。
-   - 進捗コールバック内でキャンセル要求を検知したら ``BackupCancelled`` を送出し、
-     ``asyncio.to_thread`` でブロッキング中の workerthread からも中断できる。
+   - ``mark_job_running`` / ``mark_job_terminated`` でジョブ実体の生存を追跡
+   - 進捗コールバック内でキャンセル要求を検知したら ``BackupCancelled`` を送出
    - 終端 watchdog: ``request_cancel`` 後に一定時間内に終端しない場合に備え、
      finally 節で確実に通知の status を終端 (cancelled / failed) にする。
 
@@ -41,12 +38,18 @@
      ``StagingIntegrityError`` を投げ、ジョブを failed として終端させる。
    - アーカイブ作成後に ``verify_archive_contents`` でアーカイブ内容と manifest を
      突き合わせ、欠損 / サイズ不一致があれば failed。
-   - 失敗時は ``Backup`` レコードの status を必ず ``failed`` にし、
-     verification_log に欠損内訳を記録する。
 
 4. **i18n**
    通知メッセージはすべて ``i18n:<key>?<params>`` 形式で送り、フロント側で翻訳する。
-   今回追加されたフェーズ (staging / manifest 検証 / 欠損検出) も同様。
+
+5. **進捗通知の更新頻度向上 (今回の追加 — 不具合 ⑤)**
+   - ``_SubReporter.min_interval`` を 0.4 秒 → 0.15 秒に短縮し、
+     「実際は処理が進んでいるのに UI が止まって見える」状態を解消する。
+   - 外部ストレージ転送の擬似進捗 (``_ticker_loop``) は wait timeout を
+     1.5 秒 → 0.6 秒に短縮し、止まって見えにくくする。
+   - いずれも「変化があった時だけ更新」+「完了 / 開始は即時通知」 のため、
+     イベント過多にはならない (アーカイブのファイル境界でしか emit されない / ticker は
+     ratio が変わったときだけ実 update を走らせるため、固定値の連投にならない)。
 """
 import asyncio
 import base64
@@ -107,10 +110,26 @@ _DEFAULT_TIMEZONE = "Asia/Tokyo"
 
 
 # ---------------------------------------------------------------------------
-# 不具合②: 全体タスク進捗を組み立てるための補助。
+# 不具合 ② / ⑤: 全体タスク進捗を組み立てるための補助。
+#
+# 不具合 ⑤ (今回): min_interval を 0.4s → 0.15s に短縮し、
+#   「実際は進んでいるのに UI が止まって見える」現象を抑える。
+#   過剰更新を避けるため、
+#     - 完了 (done == total) と start (done == 0) は無条件で emit
+#     - それ以外は last_emit からの経過時間が min_interval 以上
+#   というガードは維持する。
+#
+#   また、追加で「同一 ratio (= 1% 未満の差) では emit しない」最小デルタガード
+#   を入れることで、巨大ファイル 1 個を読み続ける間の重複更新を防ぐ。
 # ---------------------------------------------------------------------------
 class _SubReporter:
     """現在実行中タスクの内部進捗を通知センターへ送るヘルパ。"""
+
+    # 不具合⑤: 既定更新間隔。0.15s を下回ると DB 書き込み負荷が一気に増えるため、
+    # ここを下限とする。
+    DEFAULT_MIN_INTERVAL: float = 0.15
+    # 不具合⑤: % が同じなら emit しない (= 1% 単位での更新)。
+    MIN_PCT_DELTA: int = 1
 
     def __init__(
         self,
@@ -122,7 +141,7 @@ class _SubReporter:
         label_params: Optional[dict[str, Any]] = None,
         task_index: Optional[int] = None,
         task_total: Optional[int] = None,
-        min_interval: float = 0.4,
+        min_interval: Optional[float] = None,
     ):
         self._db = db
         self._notif_id = notif_id
@@ -132,42 +151,55 @@ class _SubReporter:
         self._label_params = dict(label_params or {})
         self._task_index = task_index
         self._task_total = task_total
-        self._min_interval = float(min_interval)
+        self._min_interval = float(
+            self.DEFAULT_MIN_INTERVAL if min_interval is None else min_interval
+        )
         self._loop: Optional[asyncio.AbstractEventLoop] = None
         self._last_emit = 0.0
         self._started_at = 0.0
         self._last_done = 0
         self._last_total = 1
+        self._last_sub_pct = -1
 
     def start(self) -> None:
         self._loop = asyncio.get_running_loop()
         self._started_at = _time.monotonic()
         self._last_done = 0
         self._last_total = 1
+        self._last_sub_pct = -1
         asyncio.create_task(self._send_async(0, 0, eta=None))
 
     def emit(self, done: int, total: int) -> None:
         """
         worker thread から呼ばれる thread-safe な進捗通知。
 
-        不具合②修正: cb 内でキャンセル要求を検知したら ``BackupCancelled`` を投げる。
-        ``asyncio.to_thread`` でブロッキング中の処理 (= zipfile.write のループ等)
-        でも、ファイル単位境界で必ずキャンセル協調できる。
+        不具合②: cb 内でキャンセル要求を検知したら ``BackupCancelled`` を投げる。
+        不具合⑤: min_interval / pct delta による軽量スロットリング。
         """
         # ===== キャンセル協調 (worker thread から例外 raise) =====
-        # ここで raise すると to_thread の中で例外が伝搬し、Future が CancelledError
-        # 相当として上位 await へ届く (Python の to_thread は例外を再 raise する)。
         if is_cancelled(self._notif_id):
             raise BackupCancelled("backup job cancelled by user")
 
         if self._loop is None:
             return
-        now = _time.monotonic()
-        if total > 0 and done < total and (now - self._last_emit) < self._min_interval:
-            return
-        self._last_emit = now
+
         ratio = 0.0 if total <= 0 else max(0.0, min(1.0, done / total))
         sub_pct = int(ratio * 100)
+
+        is_terminal = total > 0 and done >= total
+        is_first = self._last_sub_pct < 0
+
+        now = _time.monotonic()
+        if not (is_terminal or is_first):
+            # 時間スロットル
+            if (now - self._last_emit) < self._min_interval:
+                return
+            # % が変わってないなら emit しない (= 高頻度 zip.write 連投の抑制)
+            if sub_pct - self._last_sub_pct < self.MIN_PCT_DELTA:
+                return
+
+        self._last_emit = now
+        self._last_sub_pct = sub_pct
 
         elapsed = max(0.001, now - self._started_at)
         eta: Optional[int]
@@ -326,8 +358,6 @@ def _resolve_staging_root(server_id: str) -> str:
     """
     ステージング用の親ディレクトリ。
     BACKUP_DIR/<server_id>/.staging/<uuid> を使う。
-    一時的に BACKUP_DIR の容量を喰うが、バックアップ先と同じパーティションにあれば
-    後段の archive (read) も I/O 効率が良い。
     """
     root = Path(settings.BACKUP_DIR) / server_id / ".staging"
     root.mkdir(parents=True, exist_ok=True)
@@ -340,25 +370,9 @@ def _resolve_staging_root(server_id: str) -> str:
 async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
     """
     バックアッププロファイルを実行する本体。
-
-    流れ (不具合①〜④ の根本修正に対応):
-      1. pre_tasks
-      2. collect 対象ファイル
-      3. freeze world writes (ベストエフォート)
-      4. stage_items: 静止点コピー (manifest 生成 / 欠損は即 failed)
-      5. save-on で復帰
-      6. create_archive (staging を source に)
-      7. verify_archive_integrity + verify_archive_contents (manifest 照合)
-      8. checksum + (任意) 暗号化
-      9. persist Backup 履歴
-      10. external uploads
-      11. post_tasks
-      12. cleanup_old + cleanup_staging
     """
     from models import Backup
 
-    # API ハンドラ側で先に register_cancel_event 済みの可能性があるが、
-    # 直接呼び出される経路 (scheduler 等) もあるので、ここでも冪等に呼ぶ。
     register_cancel_event(notif_id)
     mark_job_running(notif_id, server.id)
 
@@ -366,7 +380,6 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
     enabled_targets = [t for t in targets_normalized if t.get("is_enabled")]
     upload_count = len(enabled_targets)
     encrypt_step = 1 if profile.encryption_password else 0
-    # 1:pre 2:collect 3:stage 4:archive 5:verify [6:encrypt] 7:upload×N 8:post 9:cleanup
     task_total = 1 + 1 + 1 + 1 + 1 + encrypt_step + max(0, upload_count) + 1 + 1
 
     staging_dir: Optional[str] = None
@@ -409,10 +422,6 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
             level = resolve_level(profile.compression_mode, profile.compression_preset, profile.compression_level)
 
             # ------------------ 3: stage (with freeze) ------------------
-            # 不具合①: ここが本修正の核心。
-            # freeze (短時間) → staging copy → save-on の流れにする。
-            # アーカイブ作成自体は staging dir を source に行うため、Minecraft が
-            # その後ワールドに書き込んでも PermissionError は発生しない。
             raise_if_cancelled(notif_id)
             staging_root = _resolve_staging_root(server.id)
             staging_dir = tempfile.mkdtemp(prefix=f"snap_{stamp}_", dir=staging_root)
@@ -434,7 +443,6 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
             )
             stage_reporter.start()
 
-            # cancel_check は worker thread から呼ぶので thread-safe な関数を渡す。
             cancel_check_fn = lambda nid=notif_id: is_cancelled(nid)
 
             stage_result = None
@@ -450,7 +458,6 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
                             "live freeze skipped for server=%s reason=%s",
                             server.id, freeze_state.get("reason"),
                         )
-                    # サブ進捗のラベルを「staging 中」に切り替え
                     await NotificationService.update(
                         db, notif_id,
                         sub_label_key="backup.sub.staging",
@@ -467,8 +474,6 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
                     )
             finally:
                 await stage_reporter.finish()
-
-            # save-on は freeze_world_writes の finally で必ず実行されている。
 
             # ------------------ 4: archive ------------------
             raise_if_cancelled(notif_id)
@@ -506,7 +511,6 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
                     )
                 finally:
                     await enc_reporter.finish()
-                # 暗号化後はチェックサム再計算
                 hash_reporter = _SubReporter(
                     db, notif_id, base=76, span=2,
                     label_key="backup.sub.verifying",
@@ -639,7 +643,6 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
             return False
 
         except StagingIntegrityError as exc:
-            # 不具合④: 対象ファイルの完全な取得に失敗 → success にしてはならない
             logger.error(
                 "Profile backup failed due to staging integrity error: %s", exc,
             )
@@ -651,7 +654,6 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
                     "missing": exc.missing,
                 })
                 await db.commit()
-            # 不完全なアーカイブが残っていれば削除 (リストア破綻防止)
             try:
                 if archive_path and os.path.exists(archive_path):
                     os.remove(archive_path)
@@ -675,11 +677,8 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
                 record.checksum_verified = False
                 record.verification_log = json.dumps({"error": str(exc)})
                 await db.commit()
-            # 不完全なアーカイブが残っていれば削除 (リストア破綻防止)
             try:
                 if archive_path and os.path.exists(archive_path):
-                    # checksum_verified=True で record が成立済みなら残す。
-                    # ここに来るのは record 化前 or 化後でも整合性違反のとき。
                     if record is None or not record.checksum_verified:
                         os.remove(archive_path)
             except Exception:  # noqa: BLE001
@@ -691,7 +690,6 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
             )
             return False
         finally:
-            # ステージングディレクトリは必ず片付ける。
             try:
                 if staging_dir:
                     cleanup_staging(staging_dir)
@@ -712,7 +710,13 @@ async def _upload_with_progress_notifications(
     span: int = 8,
     first_task_index: int = 6,
 ) -> list[dict]:
-    """外部ストレージ転送をシリアル実行する (擬似サブ進捗付き)。"""
+    """外部ストレージ転送をシリアル実行する (擬似サブ進捗付き)。
+
+    不具合⑤ (今回): ticker の wait_for timeout を 1.5s → 0.6s に短縮し、
+      アップロード中の通知が「止まって見える」現象を抑える。
+      pseudo % は exp ベースで滑らかに進むため、0.6s 単位で更新しても
+      実際の DB 書き込み回数は急増しない (= % 変化があるときだけ実 update)。
+    """
     if not targets:
         return []
     enabled = [t for t in targets if t.get("is_enabled")]
@@ -758,30 +762,35 @@ async def _upload_with_progress_notifications(
             import math
             started = _time.monotonic()
             k = 30.0
+            last_pseudo = -1
             try:
                 while not cancel_event.is_set():
                     elapsed = _time.monotonic() - started
                     pseudo = int(min(90.0, 90.0 * (1.0 - math.exp(-elapsed / k))))
-                    overall = overall_start + int((overall_end - overall_start) * (pseudo / 100.0))
+                    # 不具合⑤: % が変わったときだけ DB へ書く (= 過剰更新の防止)。
+                    if pseudo != last_pseudo:
+                        last_pseudo = pseudo
+                        overall = overall_start + int((overall_end - overall_start) * (pseudo / 100.0))
+                        try:
+                            await NotificationService.update(
+                                db, notif_id,
+                                progress=overall,
+                                sub_progress=pseudo,
+                                sub_label_key=(
+                                    "backup.sub.uploading_gdrive"
+                                    if type_name == "google_drive"
+                                    else "backup.sub.uploading"
+                                ),
+                                sub_label_params={"name": name, "type": type_name},
+                                sub_eta_seconds=int(max(1.0, k * 2.0 - elapsed)),
+                                task_index=first_task_index + index,
+                                task_total=task_total,
+                            )
+                        except Exception:  # noqa: BLE001
+                            pass
                     try:
-                        await NotificationService.update(
-                            db, notif_id,
-                            progress=overall,
-                            sub_progress=pseudo,
-                            sub_label_key=(
-                                "backup.sub.uploading_gdrive"
-                                if type_name == "google_drive"
-                                else "backup.sub.uploading"
-                            ),
-                            sub_label_params={"name": name, "type": type_name},
-                            sub_eta_seconds=int(max(1.0, k * 2.0 - elapsed)),
-                            task_index=first_task_index + index,
-                            task_total=task_total,
-                        )
-                    except Exception:  # noqa: BLE001
-                        pass
-                    try:
-                        await asyncio.wait_for(cancel_event.wait(), timeout=1.5)
+                        # 不具合⑤: 1.5s → 0.6s に短縮 (止まって見えにくくする)。
+                        await asyncio.wait_for(cancel_event.wait(), timeout=0.6)
                     except asyncio.TimeoutError:
                         continue
             except asyncio.CancelledError:
@@ -980,20 +989,14 @@ async def create_with_verification(
 ) -> dict[str, str]:
     """
     アーカイブ作成 + 検証 (md5/sha256, 整合性, manifest 照合) のリトライループ。
-
-    不具合④:
-      ``expected_manifest`` (rel, size のリスト) が渡された場合、アーカイブ内容との
-      照合 (``verify_archive_contents``) を必須検証として追加する。
-      欠損 / サイズ不一致があれば ``ValueError`` を投げて呼び出し側に failed 化を委ねる。
     """
     attempts = max(1, retry_limit + 1)
     error = "verification-failed"
     for index in range(attempts):
         raise_if_cancelled(notif_id)
 
-        # archive フェーズ
         archive_base = 40 + index * 8
-        archive_span = 14  # 40..54, 48..62 ...
+        archive_span = 14
         await NotificationService.update(
             db, notif_id, progress=archive_base,
             message=_i18n("backup.notif.archiving", index=index + 1, total=attempts),
@@ -1020,7 +1023,6 @@ async def create_with_verification(
 
         raise_if_cancelled(notif_id)
 
-        # verify フェーズ
         verify_base = 60 + index * 4
         verify_span = 10
         await NotificationService.update(
@@ -1049,7 +1051,6 @@ async def create_with_verification(
                 error = "checksum mismatch between two passes"
                 continue
 
-            # 不具合④: manifest 照合 (= 対象ファイル欠損検出)
             if expected_manifest is not None:
                 await NotificationService.update(
                     db, notif_id,
@@ -1077,8 +1078,6 @@ async def create_with_verification(
                         contents.get("expected_count", 0),
                         contents.get("found_count", 0),
                     )
-                    # manifest 不一致は **アーカイブを再作成しても直らない** ので
-                    # ここで即時失敗にする (= 不完全アーカイブを残さない)。
                     if os.path.exists(archive_path):
                         try:
                             os.remove(archive_path)
@@ -1090,7 +1089,6 @@ async def create_with_verification(
 
             return first
         except ValueError:
-            # manifest 不一致 = 即時失敗 (リトライしない)
             raise
         except Exception as exc:
             error = str(exc)
@@ -1100,7 +1098,6 @@ async def create_with_verification(
 async def cleanup_old_backups(db, server_id: str, profile) -> None:
     from models import Backup
 
-    # 保持対象は「success/done」 のレコードのみとする (failed/cancelled は別管理)。
     result = await db.execute(
         select(Backup)
         .where(Backup.server_id == server_id, Backup.profile_id == profile.id)

@@ -7,18 +7,29 @@
   通知センターのサブ進捗バーを駆動できるようにした。
   既存呼び出し (cb=None) は従来動作のまま。
 
-不具合①対応 (今回):
+不具合①対応:
   ライブバックアップは ``backup_runtime`` 側で
   「ステージングコピー → そのコピーを source としてアーカイブ作成」
   という形に切り替わった。本モジュール自体は staging_dir をそのまま
   ``server_dir`` 引数として渡される前提で動く (後方互換のため
   実サーバーディレクトリを直接渡されても従来通り動作する)。
 
-不具合④対応 (今回):
+不具合④対応:
   ``verify_archive_contents(archive_path, fmt, expected_rels)`` を新設し、
   「事前確定した対象ファイル一覧」と「実際のアーカイブ内容」を突き合わせる。
   欠損 / サイズ不一致を検出して呼び出し側に返し、これを根拠に
   「対象ファイル欠損のバックアップを success にしない」を実現する。
+
+今回 (不具合 ① / ②) の追加修正:
+  Minecraft の ``session.lock`` は **常に** バックアップ対象から除外する。
+  (Minecraft は world ディレクトリを持つ各レベルで session.lock を排他制御に
+  使用しており、稼働中のサーバーが書き込みハンドルを掴み続けているため、
+  そもそもコピーしてはいけない。リストア時にも有害。)
+  - ``collect_backup_items`` で物理ファイル名 ``session.lock`` を絶対に
+    収集しない (ユーザー指定の include / exclude より優先)。
+  - ``verify_archive_contents`` も「期待リスト = collect_backup_items 由来」 に
+    なっており、session.lock は最初から含まれないため、整合性チェックでも
+    必須扱いされない (= UI に「欠損」として通知されない)。
 """
 import hashlib
 import os
@@ -32,6 +43,27 @@ import py7zr
 
 # 進捗コールバック型: (done_bytes:int, total_bytes:int) -> None
 ProgressCb = Optional[Callable[[int, int], None]]
+
+
+# ---------------------------------------------------------------------------
+# 不具合 ① / ②: バックアップ対象として **常に除外する** ファイル名集合。
+#
+# - Minecraft の `session.lock` は world / world_nether / world_the_end など
+#   各レベルディレクトリ直下に存在する排他ロックファイル。
+# - サーバー起動中は OS レベルで掴まれており、コピーすると Permission/共有違反を
+#   起こす上、リストア時に他プロセスのセッションロックを巻き込む形になり有害。
+# - そのため UI / 実バックアップ / 整合性チェックのすべてで一貫して
+#   「対象に含めない」扱いにする。
+#
+# 注意: 「`session.lock` という名前のファイル」だけを除外する (ディレクトリは
+#        対象外)。他のファイル / ディレクトリは巻き込まないこと。
+# ---------------------------------------------------------------------------
+ALWAYS_SKIPPED_BASENAMES: frozenset[str] = frozenset({"session.lock"})
+
+
+def _is_always_skipped_basename(name: str) -> bool:
+    """``session.lock`` 等、**実体ファイル名**で常にスキップすべきか判定する。"""
+    return name in ALWAYS_SKIPPED_BASENAMES
 
 
 def preset_to_level(preset: str) -> int:
@@ -53,6 +85,14 @@ def resolve_level(mode: str, preset: str, custom_level: int) -> int:
 
 
 def collect_backup_items(server_dir: str, includes: List[str], excludes: List[str]) -> List[Tuple[str, str]]:
+    """
+    バックアップ対象ファイルを収集する。
+
+    不具合 ① / ②:
+      ``session.lock`` (= ``ALWAYS_SKIPPED_BASENAMES``) は、ユーザーが
+      include / exclude 何も指定していなくても、また include で明示的に
+      ファイルパスを指定していても、必ず除外する。
+    """
     roots: Iterable[str]
     if includes:
         roots = [os.path.join(server_dir, item) for item in includes]
@@ -64,6 +104,10 @@ def collect_backup_items(server_dir: str, includes: List[str], excludes: List[st
         if not os.path.exists(root):
             continue
         if os.path.isfile(root):
+            base = os.path.basename(root)
+            # 不具合 ① / ②: include で session.lock 自体を直接指定しても収集しない。
+            if _is_always_skipped_basename(base):
+                continue
             rel = os.path.relpath(root, server_dir).replace("\\", "/")
             if _is_excluded(rel, excludes) or rel in seen:
                 continue
@@ -75,6 +119,9 @@ def collect_backup_items(server_dir: str, includes: List[str], excludes: List[st
             dirs[:] = [d for d in dirs if d != "backups"]
             dirs[:] = [d for d in dirs if not _is_excluded(f"{rel_root}/{d}".strip("./"), excludes)]
             for file_name in files:
+                # 不具合 ① / ②: session.lock は常時除外。
+                if _is_always_skipped_basename(file_name):
+                    continue
                 full = os.path.join(current_root, file_name)
                 rel = os.path.relpath(full, server_dir).replace("\\", "/")
                 if _is_excluded(rel, excludes) or rel in seen:
@@ -195,7 +242,6 @@ def _list_archive_entries(archive_path: str, fmt: str) -> dict[str, int]:
         return entries
     if fmt == "7z":
         with py7zr.SevenZipFile(archive_path, mode="r") as sz:
-            # py7zr は infolist() を提供する (uncompressed/size 取得可能)
             try:
                 for info in sz.list():
                     name = getattr(info, "filename", None) or ""
@@ -208,7 +254,6 @@ def _list_archive_entries(archive_path: str, fmt: str) -> dict[str, int]:
                     size = getattr(info, "uncompressed", None)
                     entries[key] = int(size) if isinstance(size, int) else -1
             except Exception:  # noqa: BLE001
-                # フォールバック: getnames() (size 不明)
                 for name in sz.getnames():
                     if not name or name.endswith("/"):
                         continue
@@ -226,13 +271,10 @@ def verify_archive_contents(
     """
     事前確定した対象ファイル一覧 (rel, size) と、実アーカイブ内容を突き合わせる。
 
-    Args:
-        archive_path: 検証対象アーカイブのパス。
-        fmt: "zip" / "tar.gz" / "7z" のいずれか。
-        expected: ``[(rel, size), ...]`` 形式の期待リスト。
-                   通常はステージング manifest から作る。
-                   size <= 0 のエントリ (= staging 時点でサイズ取得不可) は
-                   存在チェックのみ行う。
+    不具合 ① / ②:
+      ``expected`` リストは ``collect_backup_items`` / staging manifest 由来であり、
+      その時点で ``session.lock`` は既に取り除かれている。よってここでは
+      session.lock を「欠損」として扱うことはない。
 
     Returns:
         dict::
@@ -243,9 +285,6 @@ def verify_archive_contents(
               "expected_count": int,
               "found_count": int,
             }
-
-    Note:
-        ``ok=False`` の場合、呼び出し側はバックアップを **failed** で終端させること。
     """
     actual = _list_archive_entries(archive_path, fmt)
     actual_norm = {k.replace("\\", "/").lstrip("/"): v for k, v in actual.items()}
@@ -255,14 +294,15 @@ def verify_archive_contents(
     found = 0
 
     for rel, exp_size in expected:
+        # 不具合 ① / ②: 念のため session.lock が混入しても欠損扱いにしない。
+        if _is_always_skipped_basename(os.path.basename(rel)):
+            continue
         key = rel.replace("\\", "/").lstrip("/")
         if key not in actual_norm:
             missing.append(rel)
             continue
         found += 1
         got_size = actual_norm[key]
-        # 期待 size > 0 かつアーカイブから size が取れている (>= 0) 時のみ照合する。
-        # (7z などで size を取れない場合は照合スキップして「存在のみ」検証)
         if exp_size > 0 and got_size >= 0 and got_size != exp_size:
             size_mismatch.append((rel, int(exp_size), int(got_size)))
 
@@ -361,6 +401,7 @@ def _create_7z(
 
 __all__ = [
     "ProgressCb",
+    "ALWAYS_SKIPPED_BASENAMES",
     "preset_to_level",
     "resolve_level",
     "collect_backup_items",
