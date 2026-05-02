@@ -141,7 +141,32 @@ export const backupApi = {
   deleteProfile: (serverId: string, profileId: string) => api.delete(`/backup/${serverId}/profiles/${profileId}`),
   runProfile: (serverId: string, profileId: string) => api.post(`/backup/${serverId}/profiles/${profileId}/run`),
   cancelJob: (serverId: string, notifId: string) => api.post(`/backup/${serverId}/jobs/${notifId}/cancel`),
-  list: (serverId: string) => api.get(`/backup/${serverId}/list`),
+  /**
+   * 不具合 ① (今回追加):
+   *   `checkExistence=true` を渡すと、バックエンドが各 source の実存確認を
+   *   並列実行した結果 (`available`/`unavailable_reason`) まで詰めて返す。
+   *   負荷が大きいので、リストアモーダル表示時など必要な瞬間だけ ON にする想定。
+   *   既存呼び出しは引き続き available=null (未確認) で高速に返る。
+   */
+  list: (serverId: string, options: { checkExistence?: boolean } = {}) =>
+    api.get(`/backup/${serverId}/list`, {
+      params: options.checkExistence ? { check_existence: true } : undefined,
+    }),
+  /**
+   * 不具合 ① (今回追加):
+   *   1 件の RestoreSource の存在を再チェックする。
+   *   モーダル表示直前のリトライや、UI から「もう一度確認」ボタンで使う。
+   */
+  checkSource: (
+    serverId: string,
+    body: {
+      profile_id?: string
+      path?: string
+      name?: string
+      format?: string
+      source: any
+    },
+  ) => api.post(`/backup/${serverId}/check-source`, body),
   preview: (
     serverId: string,
     path: string,

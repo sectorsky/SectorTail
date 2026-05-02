@@ -7,46 +7,49 @@
  *   ③ プレビューのツリー化: flat items を `/` 区切りで TreeNode に組む。
  *   ④ 停止確認フロー: 起動中サーバーへの確認ダイアログ。
  *   ⑤ 通知文言の i18n キー化。
+ *   tri-state チェックボックス対応 (子孫一括 ON/OFF / 親 indeterminate)。
  *
  * ───────────────────────────────────────────────────────────────────
- * 今回追加修正 (不具合 ③ — tri-state チェックボックス対応):
+ * 今回追加修正 (不具合 ① — リストア元の存在チェック / 削除済み判定):
  *
- *   旧仕様:
- *     - 親ディレクトリと子要素が独立して選択でき、親をチェックしても子は連動せず、
- *       逆に子だけチェックしても親が「一部選択」表示にならなかった。
- *     - `selectedPaths: Set<string>` を直接 toggle するだけで、子孫一括 ON/OFF が無かった。
- *     - リストア時 `target_paths` に親だけ含まれるか子だけ含まれるかが状況依存で、
- *       バックエンド側のリストア対象解決にも齟齬を生み得た。
+ *   旧仕様の問題点:
+ *     - ローカル以外の保存先に対する `available` がバックエンドから常に `null` で返り、
+ *       UI 上で「未確認」のまま表示され続けていた。
+ *     - 削除済み・存在しないバックアップも選択肢として有効に出てしまい、
+ *       押すとプレビュー欄に "エラーが発生しました" が出るだけで
+ *       何が起きているか分からなかった。
+ *     - プレビュー失敗時のメッセージが画一的で、状況を伝えられていなかった。
  *
  *   新仕様 (本修正):
- *     - 全 TreeNode の選択状態は「葉 (= ファイル) の選択集合」で内部管理する
- *       (`selectedLeaves: Set<string>`)。
- *     - 親ディレクトリの状態 (`'all' | 'partial' | 'none'`) は子孫の selectedLeaves で
- *       導出 (`computeNodeState`)。これにより:
- *         - 親 click → 子孫すべての葉を一括 add/remove
- *         - 子の一部選択時 → 親は indeterminate 表示
- *         - 子完全解除時 → 親も自動的に none
- *     - `target_paths` は **重複なく最小集合** に圧縮して送る:
- *         - 完全選択ディレクトリは親パス 1 つで代表
- *         - 一部選択ディレクトリは選択された葉だけ列挙
- *       これによりリストア対象解決が常に整合する。
- *     - 大量ファイル時の遅延描画 (`+N 件` 表示) でも、内部 selectedLeaves は完全な
- *       葉集合で持つため tri-state が破綻しない (描画のみ折りたたまれる)。
- *     - indeterminate 表示は `<input type="checkbox">` のネイティブ機能を使い、
- *       スクリーンリーダーや視覚的に明確に分かるようにする (aria-checked="mixed")。
+ *     - モーダル表示直後 (= sources を表示する瞬間) に、
+ *       `backupApi.checkSource(...)` を各 source に対し並列発行し、
+ *       実存判定が未確定 (`available == null`) の source の状態を
+ *       バックエンドに HEAD/metadata 相当のチェックで詰めてもらう。
+ *     - 結果を `sources[].available` / `sources[].unavailable_reason` に反映し、
+ *       UI 表示を以下のように分岐:
+ *         - available=true                        → 「利用可能」
+ *         - available=false, reason="missing"     → 「削除済み」 (選択不可)
+ *         - available=null,  reason="unauthorized"→ 「アクセス不可」 (選択不可)
+ *         - available=null,  reason="network_error"→「確認に失敗」 (選択は可能だが警告)
+ *         - available=null,  reason=null          → 「確認中…」 (チェック実行中)
+ *     - 押せない選択肢は disabled にし、不正な保存先を選んだ結果
+ *       プレビュー欄が "エラーが発生しました" になるパスを完全に塞ぐ。
+ *     - プレビュー失敗時は HTTP ステータス + i18n キーから状況を判別し、
+ *       「アーカイブが見つかりません」「アクセス権限がありません」
+ *       「アーカイブの読み込みに失敗しました」を出し分ける。
  */
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 import {
   X, Download, AlertTriangle, Folder, FolderOpen, FileText,
-  ChevronRight, ChevronDown, Search, Server,
+  ChevronRight, ChevronDown, Search, Server, RefreshCw,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 
 import { useI18n } from '@/contexts/I18nContext'
 import { backupApi } from '@/lib/api'
 import LoadingSpinner from '@/components/LoadingSpinner'
-import { Backup, RestoreSource } from '@/types'
+import { Backup, RestoreSource, RestoreSourceUnavailableReason } from '@/types'
 import { extractErrorMessage } from '@/lib/utils'
 
 interface Props {
@@ -76,14 +79,12 @@ interface PreviewResponse {
 
 /** ディレクトリツリーノード。 */
 interface TreeNode {
-  name: string         // この階層名 (e.g. "world")
-  path: string         // ルートからのフルパス (e.g. "world/region")
+  name: string         // この階層名
+  path: string         // ルートからのフルパス
   is_dir: boolean
   size: number
   children: TreeNode[]
-  /** この node 配下に含まれる「葉ノードのパス」一覧。
-   *  tri-state の状態判定 (computeNodeState) や一括 toggle に使う。
-   *  自分が葉ならば自分のパスのみ。 */
+  /** 配下の葉ノード一覧 (tri-state 判定 / 一括 toggle 用) */
   leafPaths: string[]
 }
 
@@ -126,18 +127,12 @@ function buildTree(items: PreviewItem[]): TreeNode {
     }
   }
 
-  // ── leafPaths を後置きで集約する。
-  //   - 葉 (is_dir=false) は [path]
-  //   - is_dir=true で children=0 の「空ディレクトリ」も自分のパスを葉として扱う
-  //     (リストア対象として明示できるように。空ディレクトリ復元の整合性確保)。
-  //   - is_dir=true で children>0 はその子の leafPaths をマージ。
   const collectLeaves = (n: TreeNode): string[] => {
     if (!n.is_dir) {
       n.leafPaths = [n.path]
       return n.leafPaths
     }
     if (n.children.length === 0) {
-      // 空ディレクトリは「葉」として一意に扱う (自身のパス)
       n.leafPaths = n.path ? [n.path] : []
       return n.leafPaths
     }
@@ -151,7 +146,6 @@ function buildTree(items: PreviewItem[]): TreeNode {
   }
   collectLeaves(root)
 
-  // 各階層内: ディレクトリを先頭, 名前順
   const sortRec = (n: TreeNode) => {
     n.children.sort((a, b) => {
       if (a.is_dir !== b.is_dir) return a.is_dir ? -1 : 1
@@ -163,7 +157,6 @@ function buildTree(items: PreviewItem[]): TreeNode {
   return root
 }
 
-/** 検索クエリでツリーをフィルタ。leafPaths も再計算する。 */
 function filterTree(node: TreeNode, query: string): TreeNode | null {
   if (!query) return node
   const q = query.toLowerCase()
@@ -175,7 +168,6 @@ function filterTree(node: TreeNode, query: string): TreeNode | null {
       if (r) newChildren.push(r)
     }
     if (matches || newChildren.length > 0) {
-      // フィルタ後も leafPaths を再計算
       const cloned: TreeNode = { ...n, children: newChildren, leafPaths: [] }
       if (!cloned.is_dir) {
         cloned.leafPaths = [cloned.path]
@@ -210,12 +202,6 @@ const TREE_NODE_INITIAL_LIMIT = 200
 
 type NodeState = 'all' | 'partial' | 'none'
 
-/**
- * 修正 (不具合 ③): node 配下の selectedLeaves から tri-state を導出する。
- *  - 葉 (is_dir=false): 選択集合に自分が居れば 'all'、居なければ 'none'
- *  - ディレクトリ: 配下の葉のうち選択数が 0 → 'none' / 全部 → 'all' / それ以外 → 'partial'
- *  - 大量ファイル時でも O(leafPaths) で済むように selectedLeaves を Set で受ける。
- */
 function computeNodeState(node: TreeNode, selectedLeaves: Set<string>): NodeState {
   if (node.leafPaths.length === 0) return 'none'
   if (!node.is_dir) {
@@ -249,17 +235,8 @@ function formatBytes(n: number): string {
   return `${v.toFixed(1)} ${units[i]}`
 }
 
-/**
- * 修正 (不具合 ③): tri-state checkbox。
- *   - ネイティブ <input type="checkbox" /> の `indeterminate` プロパティに
- *     ref 経由で `state==='partial'` を反映させる。
- *   - ARIA: aria-checked="mixed" を併設してアクセシビリティを担保。
- *   - 視覚的にも `data-state="partial"` で枠を強調 (CSS に依存せず Tailwind で表現)。
- */
 function TriStateCheckbox({
-  state,
-  onChange,
-  ariaLabel,
+  state, onChange, ariaLabel,
 }: {
   state: NodeState
   onChange: (next: boolean) => void
@@ -273,7 +250,6 @@ function TriStateCheckbox({
     <input
       ref={ref}
       type="checkbox"
-      // 'partial' 時は checked=false で良い (indeterminate が優先表示される)
       checked={state === 'all'}
       aria-checked={state === 'partial' ? 'mixed' : state === 'all' ? 'true' : 'false'}
       aria-label={ariaLabel}
@@ -343,7 +319,6 @@ function TreeRow({
         ) : (
           <span className="w-[18px]" />
         )}
-        {/* 修正 (不具合 ③): tri-state checkbox */}
         <TriStateCheckbox
           state={state}
           onChange={(next) => toggleNode(node, next)}
@@ -389,12 +364,7 @@ function TreeRow({
 }
 
 function StopConfirmDialog({
-  message,
-  onCancel,
-  onStop,
-  onForce,
-  loading,
-  showAutoStop,
+  message, onCancel, onStop, onForce, loading, showAutoStop,
 }: {
   message?: string
   onCancel: () => void
@@ -450,21 +420,10 @@ function StopConfirmDialog({
   )
 }
 
-/**
- * 修正 (不具合 ③): selectedLeaves をリストア API 用の `target_paths` に圧縮する。
- *
- *   - tree を DFS して、ノード状態 'all' (= 配下が完全に選択) のディレクトリを見つけたら
- *     親パス 1 つで代表させ、子孫を target_paths に積まない。
- *   - 'partial' のディレクトリは子へ降りる。
- *   - 'none' は対象外。
- *   - 葉ノードは 'all' のとき自身のパスを積む。
- *   - root (path="") の状態が 'all' の場合は target_paths を空 ([]) として返す
- *     (= 全量リストアの慣例)。
- */
 function buildTargetPaths(root: TreeNode, selectedLeaves: Set<string>): string[] {
   const rootState = computeNodeState(root, selectedLeaves)
   if (rootState === 'none') return []
-  if (rootState === 'all') return []   // 全量 → 空配列 (バックエンドが「全量」と解釈)
+  if (rootState === 'all') return []
   const out: string[] = []
   const dfs = (n: TreeNode) => {
     const s = computeNodeState(n, selectedLeaves)
@@ -473,7 +432,6 @@ function buildTargetPaths(root: TreeNode, selectedLeaves: Set<string>): string[]
       if (n.path) out.push(n.path)
       return
     }
-    // partial
     if (n.is_dir) {
       for (const c of n.children) dfs(c)
     } else if (selectedLeaves.has(n.path)) {
@@ -484,11 +442,119 @@ function buildTargetPaths(root: TreeNode, selectedLeaves: Set<string>): string[]
   return out
 }
 
+/**
+ * 不具合 ① (今回): 各 source の `available` 状態に基づいて、
+ * UI 用のラベル・色・disabled 判定をまとめる。
+ *
+ *   - "selectable" = ボタンとして押せる (= 利用可能 もしくは ローカル実存)
+ *   - "warn"       = 押せるが警告 (確認失敗・不明)
+ *   - "blocked"    = 押せない (削除済み / アクセス不可)
+ */
+type SourceUiState = {
+  selectable: boolean
+  warn: boolean
+  blocked: boolean
+  reasonKey: string
+  toneClass: string
+}
+
+function deriveSourceUi(
+  source: RestoreSource,
+  checking: boolean,
+): SourceUiState {
+  // チェック中
+  if (checking && source.available == null && !source.unavailable_reason) {
+    return {
+      selectable: false,
+      warn: false,
+      blocked: false,
+      reasonKey: 'backup.source_checking',
+      toneClass: 'text-gray-400',
+    }
+  }
+  // 取得 OK
+  if (source.available === true) {
+    return {
+      selectable: true,
+      warn: false,
+      blocked: false,
+      reasonKey: 'backup.source_available',
+      toneClass: 'text-emerald-600 dark:text-emerald-300',
+    }
+  }
+  // 削除済み (実体無し)
+  if (source.available === false) {
+    const isMissing = source.unavailable_reason === 'missing' || !source.unavailable_reason
+    return {
+      selectable: false,
+      warn: false,
+      blocked: true,
+      reasonKey: isMissing ? 'backup.source_missing' : 'backup.source_unavailable',
+      toneClass: 'text-red-500',
+    }
+  }
+  // available == null だが reason が付いている = アクセス不可 / 通信失敗 / 非対応
+  switch (source.unavailable_reason) {
+    case 'unauthorized':
+      return {
+        selectable: false,
+        warn: false,
+        blocked: true,
+        reasonKey: 'backup.source_unauthorized',
+        toneClass: 'text-amber-600 dark:text-amber-300',
+      }
+    case 'network_error':
+      return {
+        selectable: true,
+        warn: true,
+        blocked: false,
+        reasonKey: 'backup.source_check_failed',
+        toneClass: 'text-amber-500',
+      }
+    case 'unsupported':
+      return {
+        selectable: true,
+        warn: true,
+        blocked: false,
+        reasonKey: 'backup.source_unverified',
+        toneClass: 'text-gray-400',
+      }
+    default:
+      return {
+        selectable: true,
+        warn: true,
+        blocked: false,
+        reasonKey: 'backup.source_unverified',
+        toneClass: 'text-gray-400',
+      }
+  }
+}
+
+/**
+ * 不具合 ① (今回): プレビュー API のエラーから i18n キーを推定する。
+ * バックエンドが `i18n:backup.preview_source_*` を返すケースを尊重しつつ、
+ * HTTP ステータスからのフォールバックも備える。
+ */
+function detectPreviewErrorKey(err: any): string {
+  const detail = err?.response?.data?.detail
+  if (typeof detail === 'string' && detail.startsWith('i18n:')) {
+    return detail.slice('i18n:'.length).split('?')[0]
+  }
+  const status = err?.response?.status
+  if (status === 404) return 'backup.preview_source_missing'
+  if (status === 401 || status === 403) return 'backup.preview_source_unauthorized'
+  if (status === 400) return 'backup.preview_source_error'
+  if (status >= 500) return 'backup.preview_source_error'
+  return 'backup.preview_source_error'
+}
+
 export default function RestoreModal({ serverId, backup, onRestore, onClose }: Props) {
   const { t } = useI18n()
-  const sources: RestoreSource[] = useMemo(() => {
+
+  // ── sources は state として保持し、存在チェック後に上書きする ──
+  const initialSources: RestoreSource[] = useMemo(() => {
     const arr = backup.sources && backup.sources.length > 0 ? backup.sources : []
-    if (arr.length > 0) return arr
+    if (arr.length > 0) return arr.map((s) => ({ ...s }))
     return [{
       kind: 'local',
       storage_type: 'local',
@@ -499,19 +565,16 @@ export default function RestoreModal({ serverId, backup, onRestore, onClose }: P
     }]
   }, [backup])
 
-  const [selectedSource, setSelectedSource] = useState<RestoreSource | null>(
-    sources.length === 1 ? sources[0] : null,
-  )
+  const [sources, setSources] = useState<RestoreSource[]>(initialSources)
+  const [checkingSources, setCheckingSources] = useState<boolean>(false)
+
+  const [selectedSource, setSelectedSource] = useState<RestoreSource | null>(null)
 
   const [items, setItems] = useState<PreviewItem[]>([])
   const [totals, setTotals] = useState<{ files: number; dirs: number }>({ files: 0, dirs: 0 })
   const [loading, setLoading] = useState(false)
   const [previewError, setPreviewError] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
-  /**
-   * 修正 (不具合 ③): 選択は「葉のフルパス集合」で持つ。
-   *   親ディレクトリ自身はここに入れない (state は computeNodeState で導出)。
-   */
   const [selectedLeaves, setSelectedLeaves] = useState<Set<string>>(new Set())
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
 
@@ -521,6 +584,84 @@ export default function RestoreModal({ serverId, backup, onRestore, onClose }: P
 
   const [submitting, setSubmitting] = useState(false)
   const [stopConfirm, setStopConfirm] = useState<{ message?: string } | null>(null)
+
+  // ----------------------------------------------------------------
+  // 不具合 ① (今回): モーダル表示直後に各 source の存在を並列チェックする。
+  //   - kind=local かつ available=true のものはローカル fs で確定済み → スキップ
+  //   - 既に available!==null かつ unavailable_reason!==null なものはスキップ
+  //   - それ以外はバックエンドの `checkSource` で再判定
+  // ----------------------------------------------------------------
+  const refreshSourceExistence = useCallback(async (force: boolean = false) => {
+    const targetIndices: number[] = []
+    sources.forEach((s, i) => {
+      if (force) {
+        targetIndices.push(i)
+        return
+      }
+      if (s.kind === 'local' && s.available === true) return
+      if (s.available != null) return
+      if (s.unavailable_reason) return
+      targetIndices.push(i)
+    })
+    if (targetIndices.length === 0) return
+
+    setCheckingSources(true)
+    try {
+      const results = await Promise.all(targetIndices.map(async (i) => {
+        const s = sources[i]
+        try {
+          const res = await backupApi.checkSource(serverId, {
+            profile_id: backup.profile_id || undefined,
+            path: backup.path,
+            name: backup.name,
+            format: backup.format,
+            source: {
+              kind: s.kind,
+              storage_type: s.storage_type,
+              destination_id: s.destination_id,
+              remote_path: s.remote_path,
+              remote_filename: s.remote_filename,
+              remote_root: s.remote_root,
+            },
+          })
+          return { i, data: res.data }
+        } catch (err) {
+          // チェック自体が失敗 → network_error
+          return { i, data: { available: null, unavailable_reason: 'network_error' as const, size_bytes: null } }
+        }
+      }))
+      setSources((prev) => {
+        const next = [...prev]
+        for (const r of results) {
+          const cur = next[r.i]
+          if (!cur) continue
+          next[r.i] = {
+            ...cur,
+            available: r.data.available ?? null,
+            unavailable_reason: (r.data.unavailable_reason ?? null) as RestoreSourceUnavailableReason,
+            size_bytes: typeof r.data.size_bytes === 'number' ? r.data.size_bytes : cur.size_bytes,
+          }
+        }
+        return next
+      })
+    } finally {
+      setCheckingSources(false)
+    }
+  }, [serverId, sources, backup.profile_id, backup.path, backup.name, backup.format])
+
+  // 起動時に 1 回だけ走らせる (依存配列は意図的に limit。再チェックボタンで明示再実行)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { refreshSourceExistence(false) }, [])
+
+  // 単一 source ならチェック完了後に自動選択
+  useEffect(() => {
+    if (selectedSource) return
+    if (sources.length !== 1) return
+    const only = sources[0]
+    if (only.available === true || (only.kind === 'local' && only.available !== false)) {
+      setSelectedSource(only)
+    }
+  }, [sources, selectedSource])
 
   // ── プレビュー読み込み ──────────────────────────────────────
   useEffect(() => {
@@ -546,12 +687,30 @@ export default function RestoreModal({ serverId, backup, onRestore, onClose }: P
           files: data.total_files ?? (data.items || []).filter(i => !i.is_dir).length,
           dirs: data.total_dirs ?? (data.items || []).filter(i => i.is_dir).length,
         })
-        // プレビューが切り替わったら選択をリセット (整合性維持)
         setSelectedLeaves(new Set())
       })
       .catch((err) => {
         setItems([])
-        setPreviewError(extractErrorMessage(err, t('common.error')))
+        // 不具合 ① (今回): 一律「エラーが発生しました」を出していたのをやめ、
+        //   バックエンドが返した i18n key / HTTP ステータスから状況を判定する。
+        const key = detectPreviewErrorKey(err)
+        const translated = t(key)
+        setPreviewError(translated || extractErrorMessage(err, t('backup.preview_source_error')))
+
+        // 「missing」を確認できたら、選んでいる source の available も false に倒す
+        if (key === 'backup.preview_source_missing') {
+          setSources((prev) => prev.map((s) => (
+            s.destination_id === selectedSource.destination_id && s.kind === selectedSource.kind
+              ? { ...s, available: false, unavailable_reason: 'missing' }
+              : s
+          )))
+        } else if (key === 'backup.preview_source_unauthorized') {
+          setSources((prev) => prev.map((s) => (
+            s.destination_id === selectedSource.destination_id && s.kind === selectedSource.kind
+              ? { ...s, available: null, unavailable_reason: 'unauthorized' }
+              : s
+          )))
+        }
       })
       .finally(() => setLoading(false))
   }, [selectedSource, serverId, backup.path, backup.profile_id, t])
@@ -562,12 +721,6 @@ export default function RestoreModal({ serverId, backup, onRestore, onClose }: P
     [tree, searchQuery],
   )
 
-  /**
-   * 修正 (不具合 ③): tri-state 一括 toggle。
-   *   - dir or file 問わず、`node.leafPaths` を一気に add/remove する。
-   *   - これによって「親 click で全子要素 ON/OFF」「子 click 後の親 indeterminate」
-   *     が同じロジックで成立する。
-   */
   const toggleNode = (node: TreeNode, nextChecked: boolean) => {
     setSelectedLeaves((prev) => {
       const next = new Set(prev)
@@ -602,7 +755,6 @@ export default function RestoreModal({ serverId, backup, onRestore, onClose }: P
     if (!selectedSource) return
     setSubmitting(true)
     try {
-      // 修正 (不具合 ③): tri-state から target_paths を圧縮生成。
       const target_paths = buildTargetPaths(tree, selectedLeaves)
       const finalOptions = {
         target_paths,
@@ -652,10 +804,6 @@ export default function RestoreModal({ serverId, backup, onRestore, onClose }: P
     }
   }
 
-  /**
-   * 修正 (不具合 ③): 補助カウンタ。
-   *   選択中の葉数 / 全葉数 を画面上に出して「一部選択」を分かりやすくする。
-   */
   const selectionSummary = useMemo(() => {
     const total = tree.leafPaths.length
     let selected = 0
@@ -667,6 +815,15 @@ export default function RestoreModal({ serverId, backup, onRestore, onClose }: P
 
   // ── 保存先選択ステップ ───────────────────────────────
   if (!selectedSource) {
+    // 不具合 ① (今回): 「削除済み」「アクセス不可」を完全に弾くため、
+    //   blocked な source は別セクションで畳んで表示する。
+    const decorated = sources.map((s) => ({
+      source: s,
+      ui: deriveSourceUi(s, checkingSources),
+    }))
+    const visible = decorated.filter((d) => !d.ui.blocked)
+    const blocked = decorated.filter((d) => d.ui.blocked)
+
     return (
       <motion.div
         initial={{ opacity: 0 }}
@@ -688,28 +845,42 @@ export default function RestoreModal({ serverId, backup, onRestore, onClose }: P
             <Download size={20} className="text-blue-500" /> {t('backup.source_select_title')}
           </h2>
           <p className="text-sm text-gray-500 mb-1 truncate">{backup.name}</p>
-          <p className="text-xs text-gray-400 mb-4">{t('backup.source_select_hint')}</p>
+          <p className="text-xs text-gray-400 mb-3">{t('backup.source_select_hint')}</p>
+
+          <div className="mb-3 flex items-center justify-between text-[11px] text-gray-400">
+            {checkingSources ? (
+              <span>{t('backup.source_checking_summary')}</span>
+            ) : (
+              <span>{t('backup.source_count', { count: visible.length + blocked.length })}</span>
+            )}
+            <button
+              type="button"
+              onClick={() => refreshSourceExistence(true)}
+              disabled={checkingSources}
+              className="flex items-center gap-1 text-blue-500 hover:underline disabled:opacity-40"
+            >
+              <RefreshCw size={12} className={checkingSources ? 'animate-spin' : ''} />
+              {t('backup.source_recheck')}
+            </button>
+          </div>
+
           <div className="space-y-2 max-h-[60vh] overflow-y-auto">
-            {sources.map((s, i) => {
+            {visible.length === 0 && !checkingSources && (
+              <div className="rounded-2xl border-2 border-dashed border-pastel-blue/30 p-4 text-center text-xs text-gray-400">
+                {t('backup.source_no_available')}
+              </div>
+            )}
+            {visible.map(({ source: s, ui }, i) => {
               const labelKey = STORAGE_LABEL_KEYS[s.storage_type] || ''
               const label = (labelKey && t(labelKey)) || s.label || s.destination_name || s.storage_type
-              const availLabel = s.available === true
-                ? t('backup.source_available')
-                : s.available === false
-                  ? t('backup.source_unavailable')
-                  : t('backup.source_unverified')
-              const availColor = s.available === true
-                ? 'text-emerald-600 dark:text-emerald-300'
-                : s.available === false
-                  ? 'text-red-500'
-                  : 'text-gray-400'
               return (
                 <button
                   key={`${s.storage_type}:${s.destination_id || ''}:${i}`}
                   type="button"
                   onClick={() => setSelectedSource(s)}
-                  disabled={s.available === false}
+                  disabled={!ui.selectable}
                   className="w-full flex items-center gap-3 rounded-2xl bg-pastel-blue/10 hover:bg-pastel-blue/20 dark:bg-dream-surface dark:hover:bg-dream-bg p-3 text-left disabled:opacity-50"
+                  title={ui.warn ? t(ui.reasonKey) : undefined}
                 >
                   <Folder size={18} className="text-yellow-400 shrink-0" />
                   <div className="flex-1 min-w-0">
@@ -719,10 +890,39 @@ export default function RestoreModal({ serverId, backup, onRestore, onClose }: P
                       {s.remote_path || s.remote_root || s.remote_filename || ''}
                     </div>
                   </div>
-                  <span className={`text-[10px] font-black ${availColor}`}>{availLabel}</span>
+                  <span className={`text-[10px] font-black ${ui.toneClass}`}>{t(ui.reasonKey)}</span>
                 </button>
               )
             })}
+
+            {blocked.length > 0 && (
+              <div className="pt-3 mt-3 border-t border-pastel-blue/20 space-y-2">
+                <p className="text-[11px] font-black text-gray-400">
+                  {t('backup.source_blocked_section')}
+                </p>
+                {blocked.map(({ source: s, ui }, i) => {
+                  const labelKey = STORAGE_LABEL_KEYS[s.storage_type] || ''
+                  const label = (labelKey && t(labelKey)) || s.label || s.destination_name || s.storage_type
+                  return (
+                    <div
+                      key={`blocked:${s.storage_type}:${s.destination_id || ''}:${i}`}
+                      className="w-full flex items-center gap-3 rounded-2xl bg-gray-50 dark:bg-dream-surface/40 p-3 text-left opacity-60"
+                      title={t(ui.reasonKey)}
+                    >
+                      <Folder size={18} className="text-gray-300 shrink-0" />
+                      <div className="flex-1 min-w-0">
+                        <div className="font-bold text-sm text-gray-500 dark:text-gray-300 line-through truncate">{label}</div>
+                        <div className="text-[11px] text-gray-400 truncate">
+                          {s.destination_name && s.destination_name !== label ? `${s.destination_name} · ` : ''}
+                          {s.remote_path || s.remote_root || s.remote_filename || ''}
+                        </div>
+                      </div>
+                      <span className={`text-[10px] font-black ${ui.toneClass}`}>{t(ui.reasonKey)}</span>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
           </div>
         </motion.div>
       </motion.div>
@@ -796,7 +996,18 @@ export default function RestoreModal({ serverId, backup, onRestore, onClose }: P
               {loading ? (
                 <LoadingSpinner className="py-10" message={t('backup.preview_loading')} />
               ) : previewError ? (
-                <p className="text-xs text-red-500 px-2 py-3">{previewError}</p>
+                <div className="px-2 py-3 space-y-2">
+                  <p className="text-xs text-red-500">{previewError}</p>
+                  {sources.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => { setSelectedSource(null); setSelectedLeaves(new Set()) }}
+                      className="text-[11px] font-black text-blue-500 hover:underline"
+                    >
+                      {t('backup.source_filter_label')}
+                    </button>
+                  )}
+                </div>
               ) : (visibleTree && visibleTree.children.length > 0) ? (
                 <TreeRow
                   node={visibleTree}
@@ -811,7 +1022,6 @@ export default function RestoreModal({ serverId, backup, onRestore, onClose }: P
                 <p className="text-xs text-gray-400 px-2 py-3">{t('backup.preview_empty')}</p>
               )}
             </div>
-            {/* 修正 (不具合 ③): 選択状況の補助表示 */}
             <p className="text-xs text-gray-400 mt-2">
               {t('backup.preview_hint')}
             </p>
@@ -848,7 +1058,7 @@ export default function RestoreModal({ serverId, backup, onRestore, onClose }: P
           </button>
           <button
             onClick={() => submit()}
-            disabled={submitting}
+            disabled={submitting || !!previewError}
             className="flex-1 btn-puffy btn-puffy-danger py-3 text-white font-bold flex items-center justify-center gap-2 disabled:opacity-60"
           >
             <Download size={16} /> {submitting ? t('common.loading') : t('backup.execute_restore')}

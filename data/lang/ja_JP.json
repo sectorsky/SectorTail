@@ -644,7 +644,18 @@
       "upload_failed": "{name} ({type}) へのアップロードに失敗",
       "staging": "対象ファイルを一時退避コピー中…",
       "manifest_verifying": "対象一覧との照合中…"
-    }
+    },
+    "source_missing": "削除済み",
+    "source_unauthorized": "アクセス不可",
+    "source_check_failed": "確認に失敗",
+    "source_checking": "確認中…",
+    "source_checking_summary": "保存先の存在を確認しています…",
+    "source_recheck": "再確認",
+    "source_no_available": "利用可能な保存先が見つかりません。バックアップが削除されているか、認証が切れている可能性があります。",
+    "source_blocked_section": "選択できない保存先",
+    "preview_source_missing": "バックアップアーカイブが見つかりません。保存先で削除されている可能性があります。",
+    "preview_source_unauthorized": "保存先にアクセスできません。認証情報を確認してください。",
+    "preview_source_error": "アーカイブの読み込みに失敗しました。保存先の状態をご確認ください。"
   },
   "users": {
     "title": "ユーザー管理",
@@ -1101,7 +1112,8 @@
     "save_and_close": "保存して閉じる",
     "close_without_saving": "保存せずに閉じる",
     "unsaved_all_confirm_desc": "未保存のファイルがあります。本当にエディタを終了しますか？",
-    "exit_editor": "終了する"
+    "exit_editor": "終了する",
+    "runtime_error_hint": "エディタで予期しない問題が発生しました。再読み込みすると解消する場合があります。"
   },
   "googleDrive": {
     "auth": {

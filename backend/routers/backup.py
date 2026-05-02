@@ -47,6 +47,15 @@
 
   ・回避策 (互換):
     `override_target` が指定されない既存呼び出し (古いフロント) も従来通り動く。
+
+──────────────────────────────────────────────────────────────────────
+今回追加修正 (不具合 ① — リストア機能の存在チェック):
+  ・GET `/{server_id}/list?check_existence=true` をサポート。
+    フロントがリストアモーダル表示直前にこのフラグを立てて呼ぶことで、
+    各保存先の実存チェックを並列で済ませた結果が `sources[].available` /
+    `sources[].unavailable_reason` に入って返る。
+  ・POST `/{server_id}/check-source` を追加。
+    1 つの source に対する存在チェックを再実行する (UI 側のリトライ用)。
 """
 from __future__ import annotations
 
@@ -353,9 +362,55 @@ async def delete_profile(
 # Backup listing, restore, upload
 # ---------------------------------------------------------------------------
 @router.get("/{server_id}/list")
-async def list_backups(server_id: str, db: AsyncSession = Depends(get_db), current_user=Depends(get_current_user)):
-    items = await backup_service.list_backups(db, server_id)
+async def list_backups(
+    server_id: str,
+    check_existence: bool = Query(False, description="外部保存先の実存チェックを並列実行する"),
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(get_current_user),
+):
+    """
+    不具合 ① (今回): クライアントが `?check_existence=true` を付けたとき、
+    各バックアップの外部保存先について実存確認まで済ませた結果を返す。
+    既存呼び出し (フラグ無し) は従来通り available=null で返す (= 高速)。
+    """
+    items = await backup_service.list_backups(db, server_id, check_existence=check_existence)
     return {"backups": items}
+
+
+@router.post("/{server_id}/check-source")
+async def check_backup_source(
+    server_id: str,
+    body: dict = Body(...),
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(get_current_user),
+):
+    """
+    不具合 ① (今回): 1 件の RestoreSource に対する存在チェックを再実行する。
+
+    body:
+      {
+        "profile_id": "<uuid>",     # destination 検査時必須
+        "path": "<local archive path>",
+        "name": "<backup name>",
+        "format": "zip" | "tar.gz" | "7z",
+        "source": { "kind": "local" | "destination", ... }
+      }
+    """
+    source = body.get("source") or {}
+    profile_id = body.get("profile_id")
+    profile_targets_raw: str | None = None
+    if profile_id:
+        profile = await _get_profile(db, server_id, str(profile_id))
+        profile_targets_raw = profile.storage_targets
+
+    result = await backup_service.refresh_source_existence(
+        profile_targets_raw,
+        body.get("path") or "",
+        body.get("name") or "",
+        body.get("format") or "",
+        source,
+    )
+    return result
 
 
 @router.post("/{server_id}/profiles/{profile_id}/run")
@@ -521,15 +576,36 @@ async def _resolve_profile_for_source(
 
 @router.post("/{server_id}/preview")
 async def preview_backup(server_id: str, body: dict, db: AsyncSession = Depends(get_db), current_user=Depends(get_current_user)):
+    """
+    不具合 ① (今回): プレビュー失敗の理由を i18n キーで返し、
+    フロントが「ファイルが存在しない / アクセス不可 / 不明」を識別できるようにする。
+    """
     backup_path = body.get("path", "")
     profile = await _resolve_profile_for_source(db, server_id, body)
     source = _resolve_restore_source(profile, body.get("source"), backup_path)
     try:
         return await backup_service.preview_backup(backup_path, source=source)
     except FileNotFoundError as exc:
-        raise HTTPException(404, detail=str(exc)) from exc
+        raise HTTPException(
+            404,
+            detail="i18n:backup.preview_source_missing",
+        ) from exc
     except ValueError as exc:
         raise HTTPException(400, detail=str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001
+        # 取得段階でのエラー (network / 認証) は一律 i18n key で返し、UI 側で切り分け。
+        msg = str(exc).lower()
+        if "401" in msg or "unauthor" in msg or "access_token" in msg:
+            raise HTTPException(
+                400, detail="i18n:backup.preview_source_unauthorized",
+            ) from exc
+        if "404" in msg or "not_found" in msg or "no such" in msg:
+            raise HTTPException(
+                404, detail="i18n:backup.preview_source_missing",
+            ) from exc
+        raise HTTPException(
+            500, detail="i18n:backup.preview_source_error",
+        ) from exc
 
 
 @router.post("/{server_id}/restore")
@@ -884,29 +960,6 @@ async def test_destination(
 # ---------------------------------------------------------------------------
 # 不具合 ② (今回): 保存済み destination の browse を「DB スナップショット必須」から
 #   「override_target で現在編集中の値を許容」に拡張する。
-#
-#   body 形式:
-#     {
-#       "path": "<folder id or path>" | null,
-#       "search": "<query>" | null,
-#       "override_target": {                    # ←新設 (任意)
-#          "storage_type": "google_drive",
-#          "credentials": { ... } | "credentials_json": "...",
-#          "remote_path": "...",
-#          "root_path_or_id": "..."
-#       }
-#     }
-#
-#   override_target が無ければ従来通り DB スナップショットを使う。
-#   override_target がある場合は:
-#     1) DB から「保存済みシークレット」だけ取得し、
-#     2) override 側のマスク値を DB の真値で埋め直す
-#     3) その合成 target で StorageService.browse を実行
-#   こうすることで、UI が「変更後の credentials / 別の storage_type」で picker を
-#   開いてもエラーにならず、保存済み credentials も漏れない。
-#
-#   target_id が DB に無い (= 新規追加) かつ override_target もある場合も browse を
-#   許容する (DB シークレット復元はスキップ)。
 # ---------------------------------------------------------------------------
 @router.post("/{server_id}/profiles/{profile_id}/destinations/{target_id}/browse")
 async def browse_destination(
@@ -1038,17 +1091,6 @@ def _build_browse_target_from_override(
     target_id: str,
     override: dict[str, Any],
 ) -> dict[str, Any]:
-    """
-    不具合 ② の核心修正: フロントから受け取った `override_target` を、
-    DB の保存済みシークレットと合成して、browse 用の正規化 target を組み立てる。
-
-    動作仕様:
-      - storage_type: override 優先。無ければ DB スナップショット採用。両方無ければ 400。
-      - credentials: override 側の credentials を基準に、マスク (= MASK_PLACEHOLDER) や
-        空欄値を DB 側の同名キーで埋め直す。
-      - remote_path / root_path_or_id: override 優先。無ければ DB。
-      - DB に target_id が無い (= 新規追加直後) ケースもサポート。
-    """
     if not isinstance(override, dict):
         raise HTTPException(400, detail="override_target must be an object")
 

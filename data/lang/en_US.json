@@ -644,7 +644,18 @@
       "upload_failed": "Upload to {name} ({type}) failed",
       "staging": "Staging files into snapshot copy…",
       "manifest_verifying": "Cross-checking against target manifest…"
-    }
+    },
+    "source_missing": "Deleted",
+    "source_unauthorized": "No access",
+    "source_check_failed": "Check failed",
+    "source_checking": "Checking…",
+    "source_checking_summary": "Checking each destination for the backup…",
+    "source_recheck": "Re-check",
+    "source_no_available": "No usable destination found. The backup may have been deleted, or credentials may have expired.",
+    "source_blocked_section": "Unavailable destinations",
+    "preview_source_missing": "The backup archive is not found. It may have been deleted on the destination.",
+    "preview_source_unauthorized": "Cannot access the destination. Please review your credentials.",
+    "preview_source_error": "Failed to read the archive. Please check the destination."
   },
   "users": {
     "title": "User Management",
@@ -1101,7 +1112,8 @@
     "save_and_close": "Save & Close",
     "close_without_saving": "Close without Saving",
     "unsaved_all_confirm_desc": "There are unsaved files. Are you sure you want to exit the editor?",
-    "exit_editor": "Exit"
+    "exit_editor": "Exit",
+    "runtime_error_hint": "An unexpected issue occurred in the editor. Reloading may resolve it."
   },
   "googleDrive": {
     "auth": {

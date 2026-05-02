@@ -16,7 +16,21 @@
     厳密に保証できないため、UI 上ではあくまで「設定された保存先候補」として
     扱い、リストア時のソース選択に使う。
   - ただし「ローカル元」だけは os.path.exists() で実存確認する。
+
+──────────────────────────────────────────────────────────────────────
+追加修正 (今回 — 不具合 ① リストア機能):
+  - 履歴一覧に含まれる外部保存先 source の `available` フィールドを
+    `None` (= 未確認) のままにせず、`backup_existence.check_sources_existence`
+    で実際に並列チェックして埋めるオプションを追加。
+  - 既存呼び出しはデフォルト OFF (= 重い API call を避ける) で従来どおり動くが、
+    フロントが `?check_existence=true` で明示要求した場合は実存判定までを
+    まとめて 1 回の呼び出しで返す。
+  - リストアモーダルが個別に再チェックできるよう、`refresh_source_existence()`
+    も export し、ルーター側で 1 source 単位の検査エンドポイントから利用する。
+  - `unavailable_reason` を返し UI 側で「削除済み / アクセス不可 / 通信失敗」を
+    区別できるようにする。
 """
+import asyncio
 import json
 import logging
 import os
@@ -26,6 +40,11 @@ from typing import Any
 from sqlalchemy import select
 
 from services.backup_destinations import parse_targets_raw
+from services.backup_existence import (
+    ExistenceResult,
+    check_source_existence,
+    check_sources_existence,
+)
 from services.backup_restore import (
     check_server_running,
     preview_backup,
@@ -61,28 +80,49 @@ def _aggregate_key(item: Any) -> str:
 
 
 def _local_source(item: Any) -> dict[str, Any] | None:
-    """ローカルファイルが実存していれば 1 件の source として返す。"""
+    """ローカルファイルが実存していれば 1 件の source として返す。
+
+    不具合 ① 修正:
+      旧実装では「実存しないとそもそも source 自体を返さない」ため、
+      DB に履歴は残っているがファイルだけ削除されたケースで
+      「ローカル」が選択肢から消える挙動だった。
+      ここでは:
+        - 実存する → available=True
+        - 実存しない → available=False, unavailable_reason="missing"
+      の 2 パターンを両方返し、UI 側で「削除済み」表示できるようにする。
+    """
     path = getattr(item, "path", "") or ""
-    if path and os.path.exists(path):
-        return {
-            "kind": "local",
-            "label": "Local",
-            "storage_type": "local",
-            "destination_id": None,
-            "destination_name": "Local",
-            "remote_path": path,
-            "size_bytes": getattr(item, "size_bytes", 0) or 0,
-            "available": True,
-        }
-    return None
+    if not path:
+        return None
+    exists = os.path.exists(path) and os.path.isfile(path)
+    return {
+        "kind": "local",
+        "label": "Local",
+        "storage_type": "local",
+        "destination_id": None,
+        "destination_name": "Local",
+        "remote_path": path,
+        "size_bytes": getattr(item, "size_bytes", 0) or 0,
+        "available": True if exists else False,
+        "unavailable_reason": None if exists else "missing",
+    }
 
 
-def _profile_destination_sources(profile_targets_raw: str | None, file_name: str, fmt: str) -> list[dict[str, Any]]:
+def _profile_destination_sources(
+    profile_targets_raw: str | None, file_name: str, fmt: str,
+) -> list[dict[str, Any]]:
     """
     BackupProfile.storage_targets で設定された外部保存先 1 件 1 件を、
     リストア候補ソースとして列挙する。
+
+    不具合 ① 修正:
+      `available` の初期値は `None` (未確認) のまま、後段で
+      `_attach_existence` が並列実存チェックで上書きする。
+      また、存在チェック実行時に必要な credentials / storage_type を
+      `_destination` フィールドにセットして、後段の存在チェックが
+      profile.storage_targets を再度引かなくて済むようにする。
     """
-    targets = parse_targets_raw(profile_targets_raw)
+    targets = StorageService.normalize_targets(profile_targets_raw)
     sources: list[dict[str, Any]] = []
     archive_filename = file_name
     if fmt and not archive_filename.endswith(f".{fmt}"):
@@ -95,27 +135,72 @@ def _profile_destination_sources(profile_targets_raw: str | None, file_name: str
         storage_type = t.get("storage_type")
         if not storage_type:
             continue
-        # remote_path はファイル名を含めずに「保存ルート」のことを指す。
-        # 取得時 (download) はこのルート + ファイル名で組み立てる必要があるため、
-        # 候補としてはルートとファイル名を分けて持っておく。
+        # クラウド系 destination の `remote_path` (= 保存ルート) と、
+        # ファイル名 (`archive_filename`) を組み合わせて取得時のフルパスを作る。
+        remote_root = t.get("remote_path", "") or t.get("root_path_or_id", "")
+        # FTP / SFTP / SMB / S3 / Local 等は path ベース → root + filename
+        # Google Drive / OneDrive / Dropbox は ID ベース。
+        # backup_existence は両方のケースを内部で吸収する。
         sources.append({
             "kind": "destination",
             "label": t.get("name") or storage_type,
             "storage_type": storage_type,
             "destination_id": t.get("id"),
             "destination_name": t.get("name") or storage_type,
-            "remote_root": t.get("remote_path", "") or t.get("root_path_or_id", ""),
+            "remote_root": remote_root,
             "remote_filename": archive_filename,
-            # available は「実在するかは取得時にしか分からない」ため None。
-            # UI は available=null を「未確認」として表示する。
+            # 旧 UI 互換: remote_path にもフルパスを入れておく
+            "remote_path": _join_remote(remote_root, archive_filename) if storage_type not in {"google_drive", "onedrive"} else remote_root,
+            # available は実際にチェックするまで `None` (= 未確認)。
             "available": None,
+            "unavailable_reason": None,
+            # 存在チェック用に credentials を一時的に同梱 (UI に返す前に
+            # _strip_internal_fields で削除する)。
+            "_destination": {
+                "storage_type": storage_type,
+                "credentials": dict(t.get("credentials") or {}),
+                "remote_path": remote_root,
+            },
         })
     return sources
 
 
-async def list_backups(db, server_id: str) -> list[dict[str, Any]]:
+def _join_remote(root: str, name: str) -> str:
+    root = (root or "").rstrip("/\\")
+    name = (name or "").lstrip("/\\")
+    if not root:
+        return name
+    if not name:
+        return root
+    return f"{root}/{name}"
+
+
+def _strip_internal_fields(source: dict[str, Any]) -> dict[str, Any]:
+    """UI に返す前に、内部用の credentials 同梱フィールドを落とす。"""
+    return {k: v for k, v in source.items() if not k.startswith("_")}
+
+
+def _apply_existence(source: dict[str, Any], result: ExistenceResult) -> dict[str, Any]:
+    source["available"] = result.available
+    source["unavailable_reason"] = result.reason
+    if result.size_bytes is not None and not source.get("size_bytes"):
+        source["size_bytes"] = int(result.size_bytes)
+    return source
+
+
+async def list_backups(
+    db, server_id: str, *, check_existence: bool = False,
+) -> list[dict[str, Any]]:
     """
     バックアップ履歴を集約して返す。
+
+    Args:
+        check_existence:
+          True のとき、外部保存先 (Local 以外) に対しても
+          backup_existence.check_sources_existence で並列実存チェックを行い、
+          `available` / `unavailable_reason` を埋める。
+          False のときは従来どおり外部保存先の available は None (未確認) で返す。
+          → 「履歴一覧の高速化」と「リストアモーダル表示時の正確性」を両立。
 
     各エントリ:
       {
@@ -124,9 +209,11 @@ async def list_backups(db, server_id: str) -> list[dict[str, Any]]:
         "format": ...,
         "checksum_md5": ..., "checksum_sha256": ..., "checksum_verified": ...,
         "sources": [
-          {"kind":"local","storage_type":"local","destination_name":"Local",...},
-          {"kind":"destination","storage_type":"google_drive","destination_id":"<uuid>",
-           "destination_name":"Drive 本番","remote_root":"<id>","remote_filename":"<name>.zip"},
+          {"kind":"local","storage_type":"local","destination_name":"Local",
+           "available":true|false,"unavailable_reason":null|"missing"},
+          {"kind":"destination","storage_type":"google_drive",...,
+           "available":true|false|null,
+           "unavailable_reason":null|"missing"|"unauthorized"|"network_error"|"unsupported"},
           ...
         ],
         "storage_types": ["local","google_drive",...]   # 履歴フィルタ用
@@ -193,13 +280,113 @@ async def list_backups(db, server_id: str) -> list[dict[str, Any]]:
             }
             order.append(key)
 
-    # storage_types フィルタ用キーを最後に追加
+    # ----------------------------------------------------------------
+    # 不具合 ①: 必要であれば外部保存先の存在チェックをまとめて実行する。
+    # 全 backups × 全 sources の数だけ並列タスクが走るので、上限を意識する。
+    # ----------------------------------------------------------------
+    if check_existence:
+        all_sources_to_check: list[tuple[str, int, dict[str, Any]]] = []
+        for key in order:
+            entry = aggregated[key]
+            for idx, src in enumerate(entry["sources"]):
+                if src.get("kind") == "local":
+                    continue  # ローカルは既に判定済
+                all_sources_to_check.append((key, idx, src))
+
+        if all_sources_to_check:
+            payloads = [s for _, _, s in all_sources_to_check]
+            try:
+                results = await check_sources_existence(payloads)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("bulk existence check failed: %s", exc)
+                results = [ExistenceResult(None, "network_error") for _ in payloads]
+            for (key, idx, _), res in zip(all_sources_to_check, results):
+                _apply_existence(aggregated[key]["sources"][idx], res)
+
+    # storage_types フィルタ用キーを最後に追加 + 内部フィールドを除去
     out: list[dict[str, Any]] = []
     for key in order:
         entry = aggregated[key]
-        entry["storage_types"] = sorted({s.get("storage_type") for s in entry["sources"] if s.get("storage_type")})
+        entry["sources"] = [_strip_internal_fields(s) for s in entry["sources"]]
+        entry["storage_types"] = sorted({
+            s.get("storage_type") for s in entry["sources"] if s.get("storage_type")
+        })
         out.append(entry)
     return out
+
+
+async def refresh_source_existence(
+    profile_targets_raw: str | None,
+    backup_local_path: str | None,
+    backup_name: str,
+    backup_format: str,
+    source: dict[str, Any],
+) -> dict[str, Any]:
+    """
+    1 件の source に対する存在チェックを再実行する (リストアモーダル表示時用)。
+
+    `source` は UI が持っている `RestoreSource` 形式を期待する。
+    backend は UI 側に credentials を返していないため、ここで profile から
+    再度 credentials を引いてチェックに渡す。
+
+    Returns:
+        {
+            "available": bool | None,
+            "unavailable_reason": str | None,
+            "size_bytes": int | None,
+        }
+    """
+    kind = (source or {}).get("kind") or "local"
+    if kind == "local":
+        path = (source or {}).get("remote_path") or backup_local_path or ""
+        res = await check_source_existence({"kind": "local", "remote_path": path})
+        return {
+            "available": res.available,
+            "unavailable_reason": res.reason,
+            "size_bytes": res.size_bytes,
+        }
+
+    # destination: profile.storage_targets から該当 target を引いて credentials を補完
+    targets = StorageService.normalize_targets(profile_targets_raw)
+    target_id = (source or {}).get("destination_id")
+    target = next((t for t in targets if str(t.get("id")) == str(target_id)), None)
+    if target is None:
+        # 設定が消えた destination — UI 側にも消えたと伝える
+        return {
+            "available": False,
+            "unavailable_reason": "missing",
+            "size_bytes": None,
+        }
+
+    storage_type = target.get("storage_type")
+    archive_filename = backup_name or ""
+    if backup_format and archive_filename and not archive_filename.endswith(f".{backup_format}"):
+        archive_filename = f"{archive_filename}.{backup_format}"
+    remote_root = target.get("remote_path", "") or target.get("root_path_or_id", "")
+    remote_path = (
+        source.get("remote_path")
+        if storage_type in {"google_drive", "onedrive"} and source.get("remote_path")
+        else _join_remote(remote_root, archive_filename)
+    )
+
+    payload = {
+        "kind": "destination",
+        "storage_type": storage_type,
+        "remote_root": remote_root,
+        "remote_filename": archive_filename,
+        "remote_path": remote_path,
+        "_destination": {
+            "storage_type": storage_type,
+            "credentials": dict(target.get("credentials") or {}),
+            "remote_path": remote_root,
+        },
+    }
+    res = await check_source_existence(payload)
+    return {
+        "available": res.available,
+        "unavailable_reason": res.reason,
+        "size_bytes": res.size_bytes,
+    }
 
 
 async def delete_backup(db, backup_path: str) -> bool:
@@ -226,5 +413,6 @@ __all__ = [
     "execute_profile_backup",
     "list_backups",
     "preview_backup",
+    "refresh_source_existence",
     "restore_backup",
 ]

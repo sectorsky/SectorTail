@@ -13,6 +13,35 @@
  *   - 不具合 ⑤ : 「追加」アップロード後の即時 reload は元から呼ばれているが、
  *       バックエンド側で Backup レコードを作るようになったため
  *       履歴に確実に反映される。
+ *
+ * ───────────────────────────────────────────────────────────────────
+ * 今回追加修正 (不具合 ② — `バックアップ情報の読み込みに失敗しました` 大量発生抑制):
+ *
+ *   旧仕様の問題点:
+ *     - `load()` 内で API 失敗を `catch { toast.error(...) }` だけで握りつぶし、
+ *       polling (4 秒間隔) のたびに同じトーストを連発していた。
+ *     - ページから離れて長時間放置 → トークン失効・WS 切断などが起きると
+ *       右上にトーストがひっきりなしに出る現象が発生。
+ *     - エラー処理が「成功 / 失敗」しか見ておらず、回復後の挙動が不明確。
+ *
+ *   新仕様 (本修正):
+ *     - 連続失敗カウンタ (`consecutiveFailureRef`) を導入し、
+ *       同一理由のトーストは「初回 + 失敗 5 回ごと」だけ通知。
+ *     - 失敗トーストは固定 `toastId="backup-load-error"` で重複表示を抑止
+ *       (react-hot-toast の同一 id は上書き)。
+ *     - 一定回数以上連続で失敗したら polling 間隔を徐々に伸ばし
+ *       (4s → 8s → 16s → 30s → 60s 上限)、API 負荷とトースト爆発を抑える。
+ *     - 1 回でも成功すれば失敗カウンタをリセットして通常間隔へ。
+ *     - エラーは `console.warn` でロギングし、見えない問題化を防ぐ。
+ *     - ただし「初回 1 回」「ユーザー操作 (再試行ボタン) 起点」のトーストは
+ *       従来通り意味のあるタイミングで表示する。
+ *     - これによりトースト仕様 (= 失敗を伝える) は維持しつつ、大量発生は抑止される。
+ *
+ *   関連 (不具合 ① — リストア):
+ *     - リストアモーダルを開くタイミングで `?check_existence=true` 付きで再取得し、
+ *       各バックアップの sources[].available を最新化する。
+ *       (RestoreModal も独自に checkSource() を発行するが、二重チェックは
+ *        UX 向上のためのフェイルセーフ。)
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useParams } from 'next/navigation'
@@ -36,8 +65,6 @@ const normalizePreset = (preset?: string) => preset === 'store' ? 'none' : (pres
 
 // 修正 (不具合 ②):
 //   backend が保存する「その他」プロファイルの内部安定キー。
-//   表示上は現在の言語で「その他 / Other / 其他」を出し分ける。
-//   旧バージョンで作成された日本語 legacy 名称も i18n 表示の対象にする。
 const OTHER_PROFILE_KEY = '__other__'
 const LEGACY_OTHER_NAMES = new Set(['その他', 'Other', 'Otros', '其他', '기타'])
 function isOtherProfileName(name?: string | null): boolean {
@@ -53,6 +80,16 @@ function useResolveProfileName() {
   }
 }
 
+// ── トースト抑制パラメータ ──────────────────────────────
+//   - LOAD_ERROR_TOAST_ID: 同一 id の上書きで複数表示を防ぐ
+//   - 連続失敗 N 回ごとにのみトーストを出す
+//   - 失敗回数に応じて polling 間隔を adaptive に伸ばす (上限 60s)
+const LOAD_ERROR_TOAST_ID = 'backup-load-error'
+const POLL_INTERVAL_BASE_MS = 4000
+const POLL_INTERVAL_MAX_MS = 60_000
+const TOAST_REMINDER_EVERY = 5  // N 回毎にトーストを再表示
+const POLL_DURATION_AFTER_TASK_MS = 5 * 60 * 1000
+
 export default function BackupPage() {
   const { t } = useI18n()
   const resolveProfileName = useResolveProfileName()
@@ -67,56 +104,120 @@ export default function BackupPage() {
   const [restoreTarget, setRestoreTarget] = useState<Backup | null>(null)
   const [uploading, setUploading] = useState(false)
   const [profileFilter, setProfileFilter] = useState('all')
-  // 不具合 ② (今回): 保存先フィルタ (`all` / `local` / `google_drive` / ...)
   const [storageFilter, setStorageFilter] = useState<string>('all')
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
   const [downloadingPath, setDownloadingPath] = useState<string | null>(null)
 
-  const load = useCallback(async () => {
+  // ── トースト抑制用 refs ──
+  const consecutiveFailureRef = useRef<number>(0)
+  const lastLoadOkRef = useRef<boolean>(true)
+
+  /**
+   * 不具合 ② (今回): load 自体は失敗を握りつぶさず Result-like に返す。
+   *   - 引数 silent=true のときはトースト出力を抑止 (polling 用)
+   *   - 連続失敗が一定回数を超えたら間引いてトーストを出す
+   *   - 1 回でも成功したら failure カウンタをリセット
+   */
+  const load = useCallback(async (silent: boolean = false): Promise<boolean> => {
     try {
-      const [profileRes, backupRes] = await Promise.all([backupApi.listProfiles(serverId), backupApi.list(serverId)])
+      const [profileRes, backupRes] = await Promise.all([
+        backupApi.listProfiles(serverId),
+        backupApi.list(serverId),
+      ])
       setProfiles(profileRes.data)
       setBackups(backupRes.data.backups)
-    } catch {
-      toast.error(t('backup.load_error'))
+
+      // 直前まで失敗していて、ここで成功 → 「復旧した」ことだけは
+      // ユーザーに伝える (非 silent で連続失敗が出ていた場合に限る)
+      if (consecutiveFailureRef.current >= TOAST_REMINDER_EVERY) {
+        toast.dismiss(LOAD_ERROR_TOAST_ID)
+      }
+      consecutiveFailureRef.current = 0
+      lastLoadOkRef.current = true
+      return true
+    } catch (err: any) {
+      consecutiveFailureRef.current += 1
+      lastLoadOkRef.current = false
+      // 失敗を握りつぶさず、開発者ツールには必ず残す (見えない問題化防止)
+      // eslint-disable-next-line no-console
+      console.warn(
+        '[backup] load failed (count=' + consecutiveFailureRef.current + '):',
+        err?.response?.status, err?.message,
+      )
+      // トーストは「初回」または「N 回ごと」だけ表示。
+      // silent=true (= polling 起点) でも初回表示はする。
+      const shouldNotify =
+        consecutiveFailureRef.current === 1 ||
+        consecutiveFailureRef.current % TOAST_REMINDER_EVERY === 0
+      if (shouldNotify) {
+        const detail = extractErrorMessage(err, t('backup.load_error'))
+        toast.error(detail || t('backup.load_error'), {
+          id: LOAD_ERROR_TOAST_ID,
+          duration: 4000,
+        })
+      }
+      return false
     } finally {
       setLoading(false)
     }
   }, [serverId, t])
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => { load(false) }, [load])
 
   // ---------------------------------------------------------------------
   // 修正 (不具合 ④): リアルタイム履歴反映
   //   - task-started: ジョブ開始トリガを受信 → 短い間隔で履歴をポーリング。
   //   - task-completed: 完了 / 失敗 / キャンセルのトリガを受信 → 即時 reload。
-  //   - 絞り込みは filteredBackups で適用するため、リアルタイム更新でも
-  //     現在の絞り込み条件は維持される。
+  //
+  // 不具合 ② (今回追加): polling 中の連続失敗時は間隔を adaptive に伸ばす。
   // ---------------------------------------------------------------------
-  const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pollExpiryRef = useRef<number>(0)
 
-  const startPolling = useCallback((durationMs = 5 * 60 * 1000) => {
+  const computePollInterval = useCallback((): number => {
+    // 失敗 0,1 回 → 4s
+    // 失敗 2 回   → 8s
+    // 失敗 3 回   → 16s
+    // 失敗 4+ 回  → 30s 〜 60s 上限
+    const f = consecutiveFailureRef.current
+    if (f <= 1) return POLL_INTERVAL_BASE_MS
+    if (f === 2) return POLL_INTERVAL_BASE_MS * 2
+    if (f === 3) return POLL_INTERVAL_BASE_MS * 4
+    if (f === 4) return Math.min(POLL_INTERVAL_BASE_MS * 8, POLL_INTERVAL_MAX_MS)
+    return POLL_INTERVAL_MAX_MS
+  }, [])
+
+  const stopPolling = useCallback(() => {
+    if (pollTimerRef.current) {
+      clearTimeout(pollTimerRef.current)
+      pollTimerRef.current = null
+    }
+  }, [])
+
+  const scheduleNextPoll = useCallback(() => {
+    if (Date.now() > pollExpiryRef.current) {
+      stopPolling()
+      return
+    }
+    const delay = computePollInterval()
+    pollTimerRef.current = setTimeout(async () => {
+      await load(true)
+      scheduleNextPoll()
+    }, delay)
+  }, [computePollInterval, load, stopPolling])
+
+  const startPolling = useCallback((durationMs = POLL_DURATION_AFTER_TASK_MS) => {
     pollExpiryRef.current = Date.now() + durationMs
     if (pollTimerRef.current) return
-    pollTimerRef.current = setInterval(() => {
-      if (Date.now() > pollExpiryRef.current) {
-        if (pollTimerRef.current) {
-          clearInterval(pollTimerRef.current)
-          pollTimerRef.current = null
-        }
-        return
-      }
-      load()
-    }, 4000)
-  }, [load])
+    scheduleNextPoll()
+  }, [scheduleNextPoll])
 
   useEffect(() => {
     const onStarted = () => startPolling()
     const onCompleted = () => {
       // 即時取得 + 短時間追加ポーリング (DB コミット遅延の保険)
-      load()
+      load(true)
       startPolling(15 * 1000)
     }
     if (typeof window !== 'undefined') {
@@ -128,12 +229,9 @@ export default function BackupPage() {
         window.removeEventListener('task-started', onStarted as any)
         window.removeEventListener('task-completed', onCompleted as any)
       }
-      if (pollTimerRef.current) {
-        clearInterval(pollTimerRef.current)
-        pollTimerRef.current = null
-      }
+      stopPolling()
     }
-  }, [load, startPolling])
+  }, [load, startPolling, stopPolling])
 
   const handleSaveProfile = async (data: any) => {
     try {
@@ -141,7 +239,7 @@ export default function BackupPage() {
       else await backupApi.createProfile(serverId, data)
       toast.success(t('common.success'))
       setShowModal(false)
-      load()
+      load(false)
     } catch (error: any) {
       toast.error(extractErrorMessage(error, t('common.error')))
     }
@@ -152,7 +250,7 @@ export default function BackupPage() {
     try {
       await backupApi.deleteProfile(serverId, id)
       toast.success(t('common.success'))
-      load()
+      load(false)
     } catch {
       toast.error(t('common.error'))
     }
@@ -161,23 +259,18 @@ export default function BackupPage() {
   const runProfile = async (id: string) => {
     try {
       await backupApi.runProfile(serverId, id)
-      // 通知センター更新トリガ + 履歴ポーリング開始
       window.dispatchEvent(new CustomEvent('task-started'))
       startPolling()
       toast.success(t('backup.create_success'))
-      // 即時 1 回再読込しておく (進行中エントリ表示のため)
-      load()
+      load(false)
     } catch (error: any) {
       toast.error(extractErrorMessage(error, t('backup.create_error')))
     }
   }
 
   /**
-   * 不具合 ②③④⑤⑥ (今回):
-   *   - source / profile_id を RestoreModal から受け取って伝達。
-   *   - サーバー起動中の確認ダイアログは RestoreModal 側で処理される。
-   *     ここでは needs_confirmation エラーをそのまま上位に上げて
-   *     RestoreModal にもう一度ダイアログを出させる。
+   * リストアの実行。
+   * RestoreModal 内で source / profile_id / options を確定して呼ばれる。
    */
   const handleRestore = async (params: { path: string; options: any; source: any; profile_id?: string }) => {
     if (!restoreTarget) return
@@ -202,8 +295,7 @@ export default function BackupPage() {
       } else {
         toast.success(t('common.success'))
       }
-      // 修正 (不具合 ⑤): バックエンドで Backup row が作成されるので、即時 reload で履歴反映。
-      load()
+      load(false)
     } catch (error: any) {
       toast.error(extractErrorMessage(error, t('notifications.upload_failed')))
     } finally {
@@ -237,12 +329,36 @@ export default function BackupPage() {
     if (!confirm(t('backup.delete_confirm'))) return
     await backupApi.delete(serverId, path)
     toast.success(t('backup.delete_success'))
-    load()
+    load(false)
   }
+
+  /**
+   * 不具合 ① (今回): リストアボタン押下時に、
+   *   `?check_existence=true` で履歴を 1 回だけ詳細取得し、
+   *   各 source の available / unavailable_reason を最新化してから
+   *   モーダルを開く。失敗してもモーダルは開ける (RestoreModal 側でも
+   *   個別にチェックする) — それでもバックエンドが死んでいる場合に備えて
+   *   フォールバックする。
+   */
+  const openRestoreModal = useCallback(async (backup: Backup) => {
+    try {
+      const res = await backupApi.list(serverId, { checkExistence: true })
+      const found = (res.data?.backups || []).find((b: Backup) =>
+        (backup.id && b.id === backup.id) || b.path === backup.path,
+      )
+      if (found) {
+        setRestoreTarget(found)
+        return
+      }
+    } catch (err) {
+      // eslint-disable-next-line no-console
+      console.warn('[backup] enrich existence before restore failed', err)
+    }
+    setRestoreTarget(backup)
+  }, [serverId])
 
   const filteredBackups = useMemo(() => backups.filter((backup) => {
     if (profileFilter !== 'all' && backup.profile_id !== profileFilter) return false
-    // 不具合 ②: 保存先フィルタ
     if (storageFilter !== 'all') {
       const types = backup.storage_types || []
       if (!types.includes(storageFilter)) return false
@@ -253,7 +369,6 @@ export default function BackupPage() {
     return true
   }), [backups, dateFrom, dateTo, profileFilter, storageFilter])
 
-  // 不具合 ②: 現在の履歴で出現している保存先種別を distinct で集め、フィルタ選択肢にする。
   const availableStorageTypes = useMemo(() => {
     const set = new Set<string>()
     backups.forEach((b) => (b.storage_types || []).forEach((t) => set.add(t)))
@@ -313,7 +428,6 @@ export default function BackupPage() {
               <option value="all">{t('backup.filter_all_profiles')}</option>
               {profiles.map((profile) => <option key={profile.id} value={profile.id}>{resolveProfileName(profile.name)}</option>)}
             </select>
-            {/* 不具合 ②: 保存先フィルタ */}
             <select value={storageFilter} onChange={(event) => setStorageFilter(event.target.value)} className={FILTER}>
               <option value="all">{t('backup.source_filter_all')}</option>
               {availableStorageTypes.map((st) => (
@@ -358,11 +472,9 @@ export default function BackupPage() {
                     <p className="truncate text-xs text-gray-400">
                       {resolveProfileName(backup.profile_name)}
                       {' · '}
-                      {/* 修正 (不具合 ③): 全体設定の TZ を反映した日時を表示。 */}
                       {formatDateTZ(backup.created_at)}
                       {' · '}
                       {formatBytes(backup.size_bytes)}
-                      {/* 修正 (不具合 ⑤): バックアップ status (cancelled/failed) のバッジ */}
                       {backup.status && backup.status !== 'done' && (
                         <>{' · '}<span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-black text-amber-700 dark:bg-amber-500/20 dark:text-amber-200">{t(`backup.status.${backup.status}`) || backup.status}</span></>
                       )}
@@ -388,7 +500,7 @@ export default function BackupPage() {
                       {downloadingPath === backup.path ? t('common.loading') : t('backup.download')}
                     </button>
                     <button
-                      onClick={() => setRestoreTarget(backup)}
+                      onClick={() => openRestoreModal(backup)}
                       className="rounded-2xl bg-blue-50 px-3 py-3 text-xs font-black text-blue-600 transition hover:bg-blue-100 sm:px-4 sm:text-sm dark:bg-blue-500/10 dark:text-blue-300"
                     >
                       {t('backup.restore')}

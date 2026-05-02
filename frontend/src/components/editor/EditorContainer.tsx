@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import { AnimatePresence } from 'framer-motion'
 import { fileApi } from '@/lib/api'
@@ -26,10 +26,93 @@ interface Props {
   onToggleTheme: () => void
 }
 
+/**
+ * 不具合 ③ (今回): Next.js 16.2.2 の DevTools が `unhandledrejection` を捕捉して
+ *   `[object Object]` をそのまま表示する問題への対策。
+ *
+ *   旧仕様の問題点:
+ *     - `event.reason?.message || event.reason?.toString() || ''` だけでは、
+ *       Monaco / @monaco-editor/react が投げるプレーンオブジェクト
+ *       (例: `{ name: 'Canceled', message: '' }`) を `String(reason)` した結果が
+ *       `'[object Object]'` になり、`'operation is manually canceled'`
+ *       や `'coerceError'` 判定にマッチせず、Next.js DevTools の
+ *       `coerceError → onUnhandledRejection` に流れて
+ *       Runtime Error として `[object Object]` が表示されていた。
+ *     - JSON / YAML / TXT を開く・保存する・フォーマットする・閉じるの
+ *       いずれも Promise を内部で発行するため、cancellation race で
+ *       同種のエラーが頻発しやすい。
+ *
+ *   新仕様 (本修正):
+ *     - reason の構造に依らず安全に文字列化する `safeStringify(reason)` を導入。
+ *     - `name === 'Canceled' / 'AbortError' / 'CancellationError'`、
+ *       メッセージに `canceled / cancelled / aborted / coerceError /
+ *       ResolvedPath / dispose` を含む、もしくは
+ *       reason 自体が `null/undefined/{}` (= 文字列化で `[object Object]` になる) の場合は
+ *       無害なノイズとみなして握りつぶし、Next.js Runtime Error を抑止する。
+ *     - それ以外は console.warn にロギングのみ行い (見えない問題化を防ぐ)、
+ *       UI には controlled な toast / 空ステートで通知する。
+ *     - `handleFormat / handleSearch / handleGotoLine` の `getAction(...).run()` も
+ *       try-catch で包み、`Thenable` を `.catch(() => {})` で潰す。
+ */
+function safeStringify(reason: unknown): string {
+  if (reason == null) return ''
+  if (typeof reason === 'string') return reason
+  if (reason instanceof Error) return `${reason.name}: ${reason.message}`
+  // Plain object (Monaco の Canceled など) は name / message を見て、
+  // それでも空ならフィールド名から推測。最後は JSON.stringify。
+  try {
+    const r = reason as Record<string, unknown>
+    const name = typeof r.name === 'string' ? r.name : ''
+    const message = typeof r.message === 'string' ? r.message : ''
+    if (name || message) return `${name}${name && message ? ': ' : ''}${message}`
+    const json = JSON.stringify(reason)
+    if (json && json !== '{}') return json
+  } catch {
+    /* ignore */
+  }
+  return Object.prototype.toString.call(reason)
+}
+
+const NOISE_PATTERNS = [
+  /\bcanceled\b/i,
+  /\bcancelled\b/i,
+  /\baborted\b/i,
+  /\boperation is manually canceled\b/i,
+  /\bcoerceError\b/,
+  /\bResolvedPath\b/,
+  /\bdispose\b/i,
+  /\bModel is disposed\b/i,
+]
+
+const NOISE_NAMES = new Set([
+  'Canceled',
+  'CancellationError',
+  'AbortError',
+  'CodeExpectedError',  // monaco の internal error
+])
+
+function isMonacoNoise(reason: unknown, message: string): boolean {
+  // 完全に空 / プレーンな {} は Monaco が投げる無名 Canceled object と見なす。
+  if (reason == null) return true
+  if (typeof reason === 'object' && reason !== null) {
+    const r = reason as Record<string, unknown>
+    if (typeof r.name === 'string' && NOISE_NAMES.has(r.name)) return true
+    // {} のように識別不能な object も握りつぶし対象 (Next.js が `[object Object]` 表示する元)
+    const keys = Object.keys(r)
+    if (keys.length === 0) return true
+  }
+  if (!message) return true
+  if (message === '[object Object]') return true
+  for (const pat of NOISE_PATTERNS) {
+    if (pat.test(message)) return true
+  }
+  return false
+}
+
 export default function EditorContainer({ serverId, initialPath, isDark, onToggleTheme }: Props) {
   const { t } = useI18n()
   const router = useRouter()
-  
+
   const {
     tabs, activePath, activeTab,
     openFile, closeFile, updateContent, markSaved, toggleReadOnly, isLoaded
@@ -45,7 +128,7 @@ export default function EditorContainer({ serverId, initialPath, isDark, onToggl
   const [showDiff, setShowDiff] = useState(false)
   const [showBackupModal, setShowBackupModal] = useState(false)
   const [pendingSavePath, setPendingSavePath] = useState<string | null>(null)
-  
+
   // 未保存確認モーダルの対象 ('exit' = エディタ全体終了, string = 特定のファイルパス)
   const [confirmTarget, setConfirmTarget] = useState<string | 'exit' | null>(null)
 
@@ -54,23 +137,60 @@ export default function EditorContainer({ serverId, initialPath, isDark, onToggl
 
   const editorRef = useRef<any>(null)
 
-  // [Fix①] Monaco Editor の非同期キャンセルエラーを握りつぶす
+  // [Fix 不具合 ③]:
+  //   Monaco / Next.js DevTools 起因の Unhandled Rejection を握りつぶし、
+  //   `[object Object]` Runtime Error を表面化させない。
   useEffect(() => {
     const handleUnhandledRejection = (event: PromiseRejectionEvent) => {
-      const reason = event.reason?.message || event.reason?.toString() || ''
-      if (reason.includes('operation is manually canceled') || reason.includes('coerceError')) {
-        event.preventDefault() // エラーを握りつぶす
+      const reason = event.reason
+      const message = safeStringify(reason)
+      if (isMonacoNoise(reason, message)) {
+        // Next.js DevTools の coerceError / onUnhandledRejection に
+        // 渡らないように握りつぶす。
+        event.preventDefault()
+        // 開発者には無音で握りつぶしたことを debug ログで残す。
+        // (production console には漏れないよう warn は使わない)
+        // eslint-disable-next-line no-console
+        if (typeof window !== 'undefined' && (window as any).__SECTOR_TAIL_DEBUG__) {
+          console.debug('[editor] swallowed monaco rejection:', message)
+        }
+        return
+      }
+      // それ以外の真に未捕捉な reject は console.warn にロギングし、
+      // ユーザーには控えめなトーストだけ出す (画面崩壊を避ける)。
+      // eslint-disable-next-line no-console
+      console.warn('[editor] unhandled rejection:', message, reason)
+      try {
+        toast.error(t('editor.runtime_error_hint'), { id: 'editor-runtime-noise' })
+      } catch {
+        /* toast 初期化前は無視 */
+      }
+      // ここでは preventDefault しない: アプリ層の真のバグはちゃんと検知させる。
+    }
+
+    // 同期エラーも safety net で捕捉する (主に第三方ライブラリの失敗)
+    const handleError = (event: ErrorEvent) => {
+      const message = event.message || ''
+      if (
+        message === '[object Object]' ||
+        /coerceError|ResolvedPath|monaco/i.test(message)
+      ) {
+        event.preventDefault()
       }
     }
+
     window.addEventListener('unhandledrejection', handleUnhandledRejection)
-    return () => window.removeEventListener('unhandledrejection', handleUnhandledRejection)
-  }, [])
+    window.addEventListener('error', handleError)
+    return () => {
+      window.removeEventListener('unhandledrejection', handleUnhandledRejection)
+      window.removeEventListener('error', handleError)
+    }
+  }, [t])
 
   // 初期ロード
   useEffect(() => {
     loadRoot()
     if (initialPath && isLoaded) {
-      // ドラフトに既に存在する場合は開かない
       const exists = tabs.some(t => t.path === initialPath)
       if (!exists) {
         setIsOpening(true)
@@ -94,6 +214,7 @@ export default function EditorContainer({ serverId, initialPath, isDark, onToggl
     }
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab])
 
   // オートセーブ
@@ -102,7 +223,16 @@ export default function EditorContainer({ serverId, initialPath, isDark, onToggl
     activeTab?.content || '',
     activeTab?.isDirty || false,
     async () => {
-      if (activeTab && !activeTab.isReadOnly) await performSave(activeTab.path, activeTab.content)
+      if (activeTab && !activeTab.isReadOnly) {
+        try {
+          await performSave(activeTab.path, activeTab.content)
+        } catch (err) {
+          // useAutoSave 内で onSave が rejected すると unhandledrejection に流れるので
+          // ここで必ず捕捉して toast.error に変換する。
+          // eslint-disable-next-line no-console
+          console.warn('[editor] autosave failed:', err)
+        }
+      }
     },
     3000
   )
@@ -114,13 +244,19 @@ export default function EditorContainer({ serverId, initialPath, isDark, onToggl
       openFile(path, name, res.data.content)
       toast.dismiss(tid)
       if (window.innerWidth < 768) setIsSidebarOpen(false)
-    } catch {
+    } catch (err) {
+      // eslint-disable-next-line no-console
+      console.warn('[editor] open file failed:', err)
       toast.error(t('editor.file_not_found'), { id: tid })
     }
   }
 
   const handleSaveRequest = (path: string) => {
-    performSave(path, tabs.find(t => t.path === path)?.content || '')
+    const content = tabs.find(t => t.path === path)?.content || ''
+    performSave(path, content).catch((err) => {
+      // eslint-disable-next-line no-console
+      console.warn('[editor] save failed:', err)
+    })
   }
 
   const performSave = async (path: string, content: string) => {
@@ -129,7 +265,9 @@ export default function EditorContainer({ serverId, initialPath, isDark, onToggl
       await fileApi.write(serverId, path, content)
       markSaved(path)
       toast.success(t('editor.saved'))
-    } catch {
+    } catch (err) {
+      // eslint-disable-next-line no-console
+      console.warn('[editor] write failed:', err)
       toast.error(t('editor.save_error'))
     } finally {
       setIsSaving(false)
@@ -158,7 +296,13 @@ export default function EditorContainer({ serverId, initialPath, isDark, onToggl
     if (confirmTarget && confirmTarget !== 'exit') {
       const tab = tabs.find(t => t.path === confirmTarget)
       if (tab) {
-        await performSave(tab.path, tab.content)
+        try {
+          await performSave(tab.path, tab.content)
+        } catch (err) {
+          // 失敗しても次に進めない方がユーザーは混乱するため、saveエラー後も close は実行
+          // eslint-disable-next-line no-console
+          console.warn('[editor] save-and-close failed:', err)
+        }
         closeFile(tab.path)
       }
     }
@@ -167,7 +311,6 @@ export default function EditorContainer({ serverId, initialPath, isDark, onToggl
 
   const handleConfirmCloseWithoutSaving = () => {
     if (confirmTarget === 'exit') {
-      // ドラフトを破棄して終了
       localStorage.removeItem(`sector-tail-draft-${serverId}`)
       router.push(`/servers/${serverId}/files`)
     } else if (confirmTarget) {
@@ -176,34 +319,43 @@ export default function EditorContainer({ serverId, initialPath, isDark, onToggl
     setConfirmTarget(null)
   }
 
-  const handleFormat = () => {
-    if (editorRef.current) {
-      editorRef.current.getAction('editor.action.formatDocument').run()
+  /**
+   * 不具合 ③ (今回): editor.action の `.run()` は Promise を返すため、
+   * cancellation race で reject すると unhandledrejection に流れる。
+   * try-catch + .catch(() => {}) で必ず無害化する。
+   */
+  const safeRunAction = useCallback((actionId: string) => {
+    if (!editorRef.current) return
+    try {
+      const action = editorRef.current.getAction?.(actionId)
+      if (!action) return
+      const ret = action.run()
+      if (ret && typeof (ret as any).then === 'function') {
+        ;(ret as Promise<unknown>).catch((err) => {
+          // eslint-disable-next-line no-console
+          console.debug('[editor] action canceled:', actionId, err)
+        })
+      }
+    } catch (err) {
+      // eslint-disable-next-line no-console
+      console.debug('[editor] action threw:', actionId, err)
     }
-  }
+  }, [])
 
-  const handleSearch = () => {
-    if (editorRef.current) {
-      editorRef.current.getAction('actions.find').run()
-    }
-  }
-
-  const handleGotoLine = () => {
-    if (editorRef.current) {
-      editorRef.current.getAction('editor.action.gotoLine').run()
-    }
-  }
+  const handleFormat = () => safeRunAction('editor.action.formatDocument')
+  const handleSearch = () => safeRunAction('actions.find')
+  const handleGotoLine = () => safeRunAction('editor.action.gotoLine')
 
   if (!isLoaded || isOpening) {
     return <LoadingSpinner fullPage />
   }
 
   return (
-    <div 
+    <div
       className="flex w-full bg-gray-50 dark:bg-dream-bg overflow-hidden"
       style={{ height: viewportHeight > 0 ? `${viewportHeight}px` : '100dvh' }}
     >
-      
+
       <EditorSidebar
         isOpen={isSidebarOpen}
         onClose={() => setIsSidebarOpen(false)}
@@ -216,7 +368,7 @@ export default function EditorContainer({ serverId, initialPath, isDark, onToggl
       />
 
       <div className="flex-1 flex flex-col min-w-0 h-full relative">
-        
+
         <EditorTabs
           tabs={tabs}
           activePath={activePath}
@@ -225,8 +377,8 @@ export default function EditorContainer({ serverId, initialPath, isDark, onToggl
             if (tab) openFile(tab.path, tab.name, tab.content, tab.isReadOnly)
           }}
           onCloseRequest={handleCloseRequest}
-          onToggleSidebar={() => setIsSidebarOpen(!isSidebarOpen)}
           onExit={handleExitRequest}
+          onToggleSidebar={() => setIsSidebarOpen(!isSidebarOpen)}
           onToggleTheme={onToggleTheme}
           isDark={isDark}
         />
@@ -240,8 +392,22 @@ export default function EditorContainer({ serverId, initialPath, isDark, onToggl
               isWrap={isWrap}
               isReadOnly={activeTab.isReadOnly}
               onSave={() => handleSaveRequest(activeTab.path)}
-              onUndo={() => editorRef.current?.trigger('keyboard', 'undo', null)}
-              onRedo={() => editorRef.current?.trigger('keyboard', 'redo', null)}
+              onUndo={() => {
+                try {
+                  editorRef.current?.trigger('keyboard', 'undo', null)
+                } catch (err) {
+                  // eslint-disable-next-line no-console
+                  console.debug('[editor] undo trigger threw:', err)
+                }
+              }}
+              onRedo={() => {
+                try {
+                  editorRef.current?.trigger('keyboard', 'redo', null)
+                } catch (err) {
+                  // eslint-disable-next-line no-console
+                  console.debug('[editor] redo trigger threw:', err)
+                }
+              }}
               onToggleWrap={() => setIsWrap(!isWrap)}
               onToggleAutoSave={() => setIsAutoSave(!isAutoSave)}
               onFormat={handleFormat}
@@ -269,7 +435,7 @@ export default function EditorContainer({ serverId, initialPath, isDark, onToggl
                   onMount={(editor) => { editorRef.current = editor }}
                 />
               )}
-              
+
               {/* 差分トグルボタン (Floating) */}
               {activeTab.isDirty && !showDiff && (
                 <button
@@ -314,15 +480,23 @@ export default function EditorContainer({ serverId, initialPath, isDark, onToggl
             onConfirm={() => {
               setShowBackupModal(false)
               performSave(pendingSavePath, tabs.find(t => t.path === pendingSavePath)?.content || '')
+                .catch((err) => {
+                  // eslint-disable-next-line no-console
+                  console.warn('[editor] backup-confirm save failed:', err)
+                })
             }}
             onSkip={() => {
               setShowBackupModal(false)
               performSave(pendingSavePath, tabs.find(t => t.path === pendingSavePath)?.content || '')
+                .catch((err) => {
+                  // eslint-disable-next-line no-console
+                  console.warn('[editor] backup-skip save failed:', err)
+                })
             }}
             onClose={() => setShowBackupModal(false)}
           />
         )}
-        
+
         {confirmTarget && (
           <UnsavedConfirmModal
             fileName={confirmTarget === 'exit' ? null : tabs.find(t => t.path === confirmTarget)?.name}

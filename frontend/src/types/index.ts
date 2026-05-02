@@ -131,8 +131,22 @@ export interface BackupProfile {
  * 不具合 ② (今回): バックアップ履歴 1 行に複数の保存先 (sources) を集約する。
  *   - 同一バックアップファイルが複数保存先にある場合、重複表示しない。
  *   - リストア時にどの source を使うかを UI で選べるように、その集約リストを返す。
+ *
+ * 不具合 ① (今回追加):
+ *   - `unavailable_reason` を追加し、"missing" / "unauthorized" / "network_error" /
+ *     "unsupported" を区別できるようにする。
+ *     UI はこの値をもとに「削除済み」「アクセス不可」「未確認」「対応していない」を
+ *     使い分ける。
  */
 export type RestoreSourceKind = 'local' | 'destination'
+
+export type RestoreSourceUnavailableReason =
+  | 'missing'
+  | 'unauthorized'
+  | 'network_error'
+  | 'unsupported'
+  | null
+  | undefined
 
 export interface RestoreSource {
   kind: RestoreSourceKind
@@ -146,6 +160,8 @@ export interface RestoreSource {
   size_bytes?: number
   /** true=取得可能 / false=不可 / null=未確認 */
   available?: boolean | null
+  /** 不具合 ① (今回): false / null の理由 */
+  unavailable_reason?: RestoreSourceUnavailableReason
 }
 
 export interface Backup {
