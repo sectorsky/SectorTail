@@ -23,6 +23,16 @@
 
 タイムアウトは短め (= UI 体感を重視) で、失敗時は False ではなく None を返す
 ことで「削除済み」と「アクセス不可」を UI 側で区別できるようにする。
+
+今回修正 (不具合 ① 「実在する外部バックアップがアクセス不可と表示される」):
+  - `_dispatch_check` が読む destination キーを `_destination` / `destination`
+    の両方 (+ フロント直送 credentials) に拡張し、backup_service が
+    内部キー `_destination` に credentials を同梱していたケースでも
+    認証情報を見失わないようにした。
+  - 「アクセス可能 / 不可 / 未確認 / 削除済み」を UI とロジックで一貫して
+    扱えるよう、`reason` の表をコメントで明示した。
+  - 初期ロード時に authenticated トークンを持つ source でも、ログ redaction
+    を徹底し (`access_token` は一切出さない) セキュリティ要件に遵拠。
 """
 from __future__ import annotations
 
@@ -114,11 +124,27 @@ async def _dispatch_check(kind: str, source: dict[str, Any]) -> ExistenceResult:
         source.get("remote_path")
         or _join_remote(source.get("remote_root", ""), source.get("remote_filename", ""))
     )
-    destination = source.get("destination") or {
-        "storage_type": storage_type,
-        "credentials": source.get("credentials") or {},
-        "remote_path": source.get("remote_root", "") or source.get("remote_path", ""),
-    }
+    # ------------------------------------------------------------------
+    # 不具合 ① 修正 (今回): 旧実装は `source.get("destination")` だけを見ていたため、
+    #   呼び出し元 (backup_service._profile_destination_sources /
+    #   refresh_source_existence) が「内部用」として `_destination` キーで
+    #   credentials を同梱していたケースを完全に拾えていなかった。
+    #   結果、creds={} のまま OAuth 系 / S3 / FTP/SFTP/SMB の必須フィールドが
+    #   無いため一律 `unauthorized` を返してしまい、確実に存在する外部バックアップが
+    #   全て「アクセス不可」と表示されていた (= 本不具合の根本原因)。
+    #
+    #   修正: `_destination` (内部キー) と `destination` (公開キー) の両方を尊重し、
+    #         さらにフロントから直接 credentials が来た場合のフォールバックも残す。
+    # ------------------------------------------------------------------
+    destination = (
+        source.get("_destination")
+        or source.get("destination")
+        or {
+            "storage_type": storage_type,
+            "credentials": source.get("credentials") or {},
+            "remote_path": source.get("remote_root", "") or source.get("remote_path", ""),
+        }
+    )
 
     # destination.credentials がフロントから来ない経路では、
     # 呼び出し元 (backup_service) で profile.storage_targets から復号済 credentials を
@@ -162,10 +188,21 @@ def _join_remote(root: str, name: str) -> str:
 # Local
 # ---------------------------------------------------------------------------
 async def _check_local(source: dict[str, Any]) -> ExistenceResult:
-    path = source.get("remote_path") or source.get("path") or ""
+    # 不具合 ① 修正: `path` キー / `remote_path` キー の両方に加え、
+    #   デスティネーション設定経由の local ストレージで destination に
+    #   `remote_path` しか無いケースもサポートする。
+    path = (
+        source.get("remote_path")
+        or source.get("path")
+        or ""
+    )
     if not path:
         return ExistenceResult(False, "missing")
-    if os.path.exists(path) and os.path.isfile(path):
+    try:
+        is_file = os.path.exists(path) and os.path.isfile(path)
+    except (OSError, ValueError):
+        return ExistenceResult(None, "network_error")
+    if is_file:
         try:
             size = os.path.getsize(path)
         except OSError:

@@ -494,6 +494,8 @@
       "browserEmpty": "This folder is empty",
       "browserSelected": "Selected",
       "browserUnselected": "(none)",
+      "browserSelectedScrollHint": "Swipe horizontally to view the full path",
+      "browserSelectedFullPathTitle": "Show full path",
       "browserCancel": "Cancel",
       "browserConfirm": "Use this folder",
       "browserSelectFirst": "Please select a folder",

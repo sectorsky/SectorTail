@@ -29,6 +29,26 @@
  *            `i18n:` 接頭辞も解釈し、UI で日本語/英語に切り替える。
  *          - 404 `destination not found` を受け取ったら、最終フォールバックとして
  *            adhoc `browse` (DB を介さない) でリトライする (二段構え)。
+ *
+ *   今回修正 (不具合 ② — モバイルで「選択中」パスがつぶれる):
+ *     原因:
+ *        フッターの「選択中」表示部とパンくずが `truncate`
+ *        (= white-space:nowrap; overflow:hidden; text-overflow:ellipsis) 固定だったため、
+ *        スマホ幅だと右のボタン群が flex-wrap で下に折り返されても
+ *        パス部分が min-width:0 + truncate で “…” 表示になり、
+ *        どこを選んでいるのか見えなくなっていた。
+ *
+ *     修正:
+ *        - 「選択中」パス表示部を、`overflow-x-auto whitespace-nowrap` の
+ *          横スクロール可能領域に切り替え、`title` 属性でホバーした際にも
+ *          フルパスを確認できるようにした。タップ領域を広く取り、
+ *          スクロールヒントを i18n キーで提示する。
+ *        - 上部のパンくず (breadcrumb) も同じく横スクロール可能にし、
+ *          モバイルでもパスが読めるようにする。
+ *        - Internal ID (folder ID など) も同様にスクロール可能とし、
+ *          コピーしやすさを保つ。
+ *        - Google Drive / S3 / OneDrive / Dropbox / FTP 等 すべての保存先種別で
+ *          同じ modal コンポーネントを使うため、一括で修正される。
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
@@ -413,18 +433,26 @@ export default function DestinationBrowserModal({
               </div>
             </div>
 
-            {/* Breadcrumb */}
-            <div className="flex flex-wrap items-center gap-1 border-b border-pastel-blue/20 px-6 py-2 text-xs text-gray-500 dark:border-dream-border dark:text-gray-300">
-              <span className="font-black text-gray-600 dark:text-gray-200">
+            {/*
+              Breadcrumb — 修正 (不具合 ②):
+                モバイルでもパスが読めるよう、横スクロール可能領域にする。
+                flex-wrap をやめて flex-nowrap + overflow-x-auto + whitespace-nowrap
+                にし、 「/」 区切りをそのまま保ちつつパス全長をたどれるようにする。
+            */}
+            <div
+              className="flex flex-nowrap items-center gap-1 overflow-x-auto whitespace-nowrap border-b border-pastel-blue/20 px-4 py-2 text-xs text-gray-500 dark:border-dream-border dark:text-gray-300 sm:px-6"
+              title={data?.current_display_path || data?.current || ''}
+            >
+              <span className="shrink-0 font-black text-gray-600 dark:text-gray-200">
                 {t('backup.destination.browserPathLabel')}
               </span>
               {breadcrumbs.length === 0 ? (
-                <span className="break-all">
+                <span className="shrink-0">
                   {data?.current_display_path || data?.current || '/'}
                 </span>
               ) : (
                 breadcrumbs.map((crumb, i) => (
-                  <span key={`${crumb.label}-${i}`} className="flex items-center gap-1">
+                  <span key={`${crumb.label}-${i}`} className="flex shrink-0 items-center gap-1">
                     {i > 0 && <ChevronRight size={12} className="text-gray-300" />}
                     <span className="rounded-lg px-1 text-gray-600 dark:text-gray-200">
                       {crumb.label || '/'}
@@ -493,27 +521,54 @@ export default function DestinationBrowserModal({
               )}
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-pastel-blue/30 px-6 py-4 dark:border-dream-border">
+            {/*
+              修正 (不具合 ②): モバイルでパスとボタンが重ならないよう、
+              コンテナを sm 以下では縦積み、sm 以上では横並びに切り替える。
+              「選択中」パス部は overflow-x-auto + whitespace-nowrap で横スクロール
+              可能とし、 title (ホバーツールチップ) でも全長を見られるようにする。
+            */}
+            <div className="flex flex-col items-stretch gap-3 border-t border-pastel-blue/30 px-4 py-4 dark:border-dream-border sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-6">
               <div className="min-w-0 flex-1">
                 <p className="text-[10px] font-black uppercase tracking-wide text-gray-400">
                   {t('backup.destination.browserSelected')}
                 </p>
-                <p className="truncate text-sm font-bold text-gray-700 dark:text-gray-100">
-                  {selectedDisplayPath
+                {(() => {
+                  const fullPath =
+                    selectedDisplayPath
                     || data?.current_display_path
-                    || (selected ? selected : t('backup.destination.browserUnselected'))}
-                </p>
+                    || (selected ? selected : '')
+                  const placeholder = t('backup.destination.browserUnselected')
+                  return (
+                    <p
+                      className="max-w-full overflow-x-auto whitespace-nowrap pb-1 text-sm font-bold text-gray-700 dark:text-gray-100"
+                      title={fullPath || placeholder}
+                      aria-label={fullPath || placeholder}
+                      tabIndex={0}
+                    >
+                      {fullPath || placeholder}
+                    </p>
+                  )
+                })()}
                 {selected && (selectedDisplayPath || data?.current_display_path) && (
-                  <p className="truncate text-[10px] font-mono text-gray-400">
+                  <p
+                    className="max-w-full overflow-x-auto whitespace-nowrap pb-0.5 text-[10px] font-mono text-gray-400"
+                    title={selected}
+                    aria-label={t('backup.destination.rootIdHint', { id: selected })}
+                    tabIndex={0}
+                  >
                     {t('backup.destination.rootIdHint', { id: selected })}
                   </p>
                 )}
+                {/* モバイルユーザー向けの補助ヒント (sm 以上では隠す) */}
+                <p className="mt-0.5 text-[10px] text-gray-400 sm:hidden">
+                  {t('backup.destination.browserSelectedScrollHint')}
+                </p>
               </div>
-              <div className="flex gap-2">
+              <div className="flex shrink-0 gap-2 self-stretch sm:self-auto">
                 <button
                   type="button"
                   onClick={onClose}
-                  className="rounded-2xl border-2 border-gray-200 px-5 py-2.5 text-sm font-bold text-gray-500 transition hover:bg-gray-50 dark:border-dream-border dark:hover:bg-dream-surface"
+                  className="flex-1 rounded-2xl border-2 border-gray-200 px-4 py-2.5 text-sm font-bold text-gray-500 transition hover:bg-gray-50 dark:border-dream-border dark:hover:bg-dream-surface sm:flex-initial sm:px-5"
                 >
                   {t('backup.destination.browserCancel')}
                 </button>
@@ -521,7 +576,7 @@ export default function DestinationBrowserModal({
                   type="button"
                   onClick={handleConfirm}
                   disabled={!selected}
-                  className="inline-flex items-center gap-1 rounded-2xl bg-gradient-to-r from-pastel-blue to-pastel-pink px-5 py-2.5 text-sm font-black text-gray-700 shadow-btn transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex flex-1 items-center justify-center gap-1 rounded-2xl bg-gradient-to-r from-pastel-blue to-pastel-pink px-4 py-2.5 text-sm font-black text-gray-700 shadow-btn transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50 sm:flex-initial sm:px-5"
                 >
                   <Check size={14} />
                   {t('backup.destination.browserConfirm')}

@@ -494,6 +494,8 @@
       "browserEmpty": "空のディレクトリです",
       "browserSelected": "選択中",
       "browserUnselected": "(未選択)",
+      "browserSelectedScrollHint": "パスが長い場合は左右にスワイプ",
+      "browserSelectedFullPathTitle": "フルパスを表示",
       "browserCancel": "キャンセル",
       "browserConfirm": "このフォルダに決定",
       "browserSelectFirst": "フォルダを選択してください",
