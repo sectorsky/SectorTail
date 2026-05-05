@@ -376,6 +376,14 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
     register_cancel_event(notif_id)
     mark_job_running(notif_id, server.id)
 
+    # [追加修正] スケジューライベントフック: backup.started を発火。
+    # SchedulerStateTracker が backup.* イベントを記録できるように tracker に push する。
+    try:
+        from services.scheduler_engine.state_tracker import SchedulerStateTracker
+        SchedulerStateTracker.instance().record_event(server.id, "backup.started")
+    except Exception:  # noqa: BLE001
+        pass
+
     targets_normalized = StorageService.normalize_targets(profile.storage_targets)
     enabled_targets = [t for t in targets_normalized if t.get("is_enabled")]
     upload_count = len(enabled_targets)
@@ -621,6 +629,15 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
                     ),
                     clear_sub=True,
                 )
+            # [追加修正] backup.completed / verified_ok イベントを発火。
+            try:
+                from services.scheduler_engine.state_tracker import SchedulerStateTracker
+                tr = SchedulerStateTracker.instance()
+                tr.record_event(server.id, "backup.completed")
+                if record and getattr(record, "checksum_verified", False):
+                    tr.record_event(server.id, "backup.verified_ok")
+            except Exception:  # noqa: BLE001
+                pass
             return True
 
         except BackupCancelled:
@@ -640,6 +657,11 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
                 message=_i18n("backup.notif.cancelled"),
                 clear_sub=True,
             )
+            try:
+                from services.scheduler_engine.state_tracker import SchedulerStateTracker
+                SchedulerStateTracker.instance().record_event(server.id, "backup.aborted")
+            except Exception:  # noqa: BLE001
+                pass
             return False
 
         except StagingIntegrityError as exc:
@@ -668,6 +690,11 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
                 ),
                 clear_sub=True,
             )
+            try:
+                from services.scheduler_engine.state_tracker import SchedulerStateTracker
+                SchedulerStateTracker.instance().record_event(server.id, "backup.failed")
+            except Exception:  # noqa: BLE001
+                pass
             return False
 
         except Exception as exc:
@@ -688,6 +715,11 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
                 message=_i18n("backup.notif.failed", error=str(exc)),
                 clear_sub=True,
             )
+            try:
+                from services.scheduler_engine.state_tracker import SchedulerStateTracker
+                SchedulerStateTracker.instance().record_event(server.id, "backup.failed")
+            except Exception:  # noqa: BLE001
+                pass
             return False
         finally:
             try:

@@ -12,6 +12,7 @@ Sector-Tail スケジューラ拡張エンジン
   - describe     : 設定内容を自然言語化 (i18n キー + パラメータ)
   - state_tracker: 単発イベント / 継続状態を覚えておくインメモリ tracker
   - condition_eval: 条件評価 (グループ / 比較 / 時間修飾 / 抑制)
+  - log_event_bridge: Minecraft ログ → tracker.record_event の橋渡し
 """
 
 from .models import (
@@ -26,6 +27,7 @@ from .cron_utils import validate_cron, next_runs_for_schedule, parse_cron_to_fie
 from .describe import describe_schedule, describe_conditions, describe_execution_control
 from .condition_eval import evaluate_conditions
 from .state_tracker import SchedulerStateTracker
+from .log_event_bridge import scan_logs_and_record, reset_log_index
 
 __all__ = [
     "NormalizedProfile",
@@ -44,4 +46,6 @@ __all__ = [
     "describe_execution_control",
     "evaluate_conditions",
     "SchedulerStateTracker",
+    "scan_logs_and_record",
+    "reset_log_index",
 ]

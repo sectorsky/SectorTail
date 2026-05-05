@@ -1,6 +1,11 @@
 /**
  * 設定中のプロファイル全体について、自然文サマリ + 次回実行予定 + 抑制メモを表示するパネル。
  * バックエンド /scheduler/preview を呼び出す。
+ *
+ * [不具合①対応]
+ *  - definitions を受け取り、自然文生成 (describeConditions) に渡す。
+ *    これにより value_type / unit / value_choices を踏まえた語順 / 単位付与 /
+ *    enum 翻訳が反映される。
  */
 'use client'
 import { useEffect, useState } from 'react'
@@ -12,14 +17,16 @@ import {
   describeSchedule,
   serializeProfileConfig,
   type NormalizedProfileConfig,
+  type SchedulerDefinitions,
 } from '@/lib/scheduler'
 
 interface Props {
   config: NormalizedProfileConfig
   serverId?: string
+  definitions?: SchedulerDefinitions | null
 }
 
-export default function SchedulerPreviewPanel({ config, serverId }: Props) {
+export default function SchedulerPreviewPanel({ config, serverId, definitions }: Props) {
   const { t } = useI18n()
   const [nextRuns, setNextRuns] = useState<string[]>([])
   const [error, setError] = useState<string | null>(null)
@@ -49,25 +56,27 @@ export default function SchedulerPreviewPanel({ config, serverId }: Props) {
   }, [config, serverId])
 
   const scheduleText = describeSchedule(t, config.schedule)
-  const condText = describeConditions(t, config.conditions)
+  const condText = describeConditions(t, config.conditions, definitions || undefined)
   const execTexts = describeExecution(t, config.execution)
 
   return (
     <div className="space-y-2 rounded-2xl bg-gradient-to-br from-pastel-pink/10 via-white to-pastel-blue/10 p-3 dark:from-dream-bg dark:via-dream-surface dark:to-dream-bg">
       <div>
         <div className="text-xs font-bold text-gray-500">{t('scheduler.preview.schedule')}</div>
-        <p className="text-sm text-gray-700 dark:text-gray-200">{scheduleText}</p>
+        <p className="break-words text-sm text-gray-700 dark:text-gray-200">{scheduleText}</p>
       </div>
       <div>
         <div className="text-xs font-bold text-gray-500">{t('scheduler.preview.conditions')}</div>
-        <p className="text-sm text-gray-700 dark:text-gray-200">{condText}</p>
+        <p className="break-words text-sm text-gray-700 dark:text-gray-200">{condText}</p>
       </div>
       {execTexts.length > 0 && (
         <div>
           <div className="text-xs font-bold text-gray-500">{t('scheduler.preview.execution')}</div>
           <ul className="list-disc pl-4 text-sm text-gray-700 dark:text-gray-200">
             {execTexts.map((line, i) => (
-              <li key={i}>{line}</li>
+              <li key={i} className="break-words">
+                {line}
+              </li>
             ))}
           </ul>
         </div>
@@ -81,7 +90,7 @@ export default function SchedulerPreviewPanel({ config, serverId }: Props) {
         ) : (
           <ul className="space-y-1 text-xs text-gray-600 dark:text-gray-300">
             {nextRuns.map((iso) => (
-              <li key={iso} className="font-mono">
+              <li key={iso} className="break-all font-mono">
                 {iso}
               </li>
             ))}

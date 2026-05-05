@@ -8,10 +8,10 @@
  * [Fix ⑤] timezone を全体設定 UI と同じ TimezonePicker に統合し、初期値を全体設定から継承。
  */
 'use client'
-import { Info } from 'lucide-react'
 import { useI18n } from '@/contexts/I18nContext'
 import CronBuilder from './cron/CronBuilder'
 import TimezonePicker from '@/components/TimezonePicker'
+import Tooltip from '@/components/Tooltip'
 import type { CronPresetDef, NormalizedProfileConfig, ScheduleKindDef } from '@/lib/scheduler'
 
 interface Props {
@@ -24,16 +24,12 @@ interface Props {
 const INPUT_CLS =
   'w-full rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-2.5 text-sm text-gray-700 outline-none focus:border-pastel-blue dark:border-dream-border dark:bg-dream-surface dark:text-white'
 
-/** ラベル + i アイコン (title 属性ツールチップ) */
+/** ラベル + Tooltip (hover / focus / tap 全対応)。 */
 function FieldLabel({ text, tip }: { text: string; tip?: string }) {
   return (
     <label className="mb-1 flex items-center gap-1 text-xs font-bold text-gray-500">
       <span>{text}</span>
-      {tip && (
-        <span title={tip} className="cursor-help text-gray-400 hover:text-pastel-blue">
-          <Info size={12} />
-        </span>
-      )}
+      <Tooltip text={tip || ''} />
     </label>
   )
 }

@@ -8,18 +8,52 @@
 - 最近のログ行 (ConsoleViewer 等のキャッシュがあれば取得)
 
 [Fix ⑥] host_power_state を psutil から取得 (利用不可なら "unknown")。
+
+[追加修正]
+  ・disk_io_mbps / net_bandwidth_mbps をサンプル間差分で算出。
+  ・mc_chunk_loads_per_sec はログ末尾の "Chunks loaded" 系出力から算出。
+  ・mc_world_growth_mb は前回サンプル時のフォルダサイズとの差分。
+  ・player_count_change は state_tracker の継続値との差分。
+  ・依存条件 (dependency.*) 用に runtime["dependencies"] を空マップで初期化し、
+    呼び出し元 (scheduler_service) から差し替え可能にする。
 """
 from __future__ import annotations
 
 import logging
+import os
+import re
+import time
 from typing import Any, Optional
 
 logger = logging.getLogger(__name__)
 
 
+# ----------------------------------------------------------------------------
+# サンプル間差分を取るための前回値キャッシュ
+# (プロセス内シングルトンとして保持。並行呼び出しは想定しない。)
+# ----------------------------------------------------------------------------
+_LAST_DISK_IO: dict[str, Any] = {"ts": 0.0, "read_bytes": 0, "write_bytes": 0}
+_LAST_NET_IO: dict[str, Any] = {
+    "ts": 0.0,
+    "bytes_sent": 0,
+    "bytes_recv": 0,
+    "errin": 0,
+    "errout": 0,
+    "dropin": 0,
+    "dropout": 0,
+}
+_LAST_WORLD_SIZE: dict[str, dict[str, Any]] = {}  # server_id -> {"ts", "bytes"}
+_LAST_PLAYER_COUNT: dict[str, int] = {}  # server_id -> last count
+
+
 def build_runtime_state(server_id: Optional[str]) -> dict[str, Any]:
     """条件評価で参照する runtime 辞書を返す。"""
-    state: dict[str, Any] = {"server_id": server_id or "", "metrics": {}, "recent_logs": []}
+    state: dict[str, Any] = {
+        "server_id": server_id or "",
+        "metrics": {},
+        "recent_logs": [],
+        "dependencies": {},
+    }
 
     metrics: dict[str, Any] = {}
 
@@ -48,6 +82,9 @@ def build_runtime_state(server_id: Optional[str]) -> dict[str, Any]:
             "host_uptime_minutes": _host_uptime_minutes(),
             "host_power_state": _power_state(),
         })
+        # 追加: disk I/O / ネット帯域 (サンプル間差分)
+        metrics.update(_sample_disk_io())
+        metrics.update(_sample_net_io())
     except Exception as exc:  # noqa: BLE001
         logger.debug("psutil-based host metrics unavailable: %s", exc)
 
@@ -78,7 +115,22 @@ def build_runtime_state(server_id: Optional[str]) -> dict[str, Any]:
                 except Exception:
                     pass
                 # オンラインプレイヤー数 (ログ末尾を簡易解析する場合のフォールバック)
-                metrics.setdefault("player_count", _guess_player_count(state["recent_logs"]))
+                pc = _guess_player_count(state["recent_logs"])
+                metrics.setdefault("player_count", pc)
+                # プレイヤー数変化量 (前回値との差分)
+                last_pc = _LAST_PLAYER_COUNT.get(server_id, pc)
+                metrics["player_count_change"] = pc - last_pc
+                _LAST_PLAYER_COUNT[server_id] = pc
+                # ワールドフォルダのサイズ / 増加量
+                ws_gb, wg_mb = _sample_world_size(server_id, getattr(proc, "server_dir", ""))
+                if ws_gb is not None:
+                    metrics["mc_world_size_gb"] = ws_gb
+                if wg_mb is not None:
+                    metrics["mc_world_growth_mb"] = wg_mb
+                # ログから chunk loads/sec を推定
+                clps = _guess_chunk_loads_per_sec(state["recent_logs"])
+                if clps is not None:
+                    metrics["mc_chunk_loads_per_sec"] = clps
         except Exception as exc:  # noqa: BLE001
             logger.debug("server metrics resolve failed: %s", exc)
 
@@ -91,9 +143,9 @@ def _host_uptime_minutes() -> float:
         import psutil  # type: ignore
 
         boot = psutil.boot_time()
-        import time
+        import time as _time
 
-        return max(0.0, (time.time() - boot) / 60.0)
+        return max(0.0, (_time.time() - boot) / 60.0)
     except Exception:
         return 0.0
 
@@ -119,12 +171,101 @@ def _power_state() -> str:
         return "unknown"
 
 
+def _sample_disk_io() -> dict[str, float]:
+    """psutil.disk_io_counters() からサンプル間差分で MB/s を算出する。"""
+    try:
+        import psutil  # type: ignore
+
+        c = psutil.disk_io_counters()
+        if c is None:
+            return {}
+        now = time.time()
+        last_ts = _LAST_DISK_IO.get("ts", 0.0)
+        last_r = _LAST_DISK_IO.get("read_bytes", 0)
+        last_w = _LAST_DISK_IO.get("write_bytes", 0)
+        delta = max(0.001, now - last_ts) if last_ts > 0 else 1.0
+        bps = (
+            (c.read_bytes - last_r) + (c.write_bytes - last_w)
+        ) / delta if last_ts > 0 else 0.0
+        _LAST_DISK_IO.update(
+            ts=now, read_bytes=c.read_bytes, write_bytes=c.write_bytes
+        )
+        return {"host_disk_io_mbps": max(0.0, bps / (1024 * 1024))}
+    except Exception:
+        return {}
+
+
+def _sample_net_io() -> dict[str, float]:
+    """psutil.net_io_counters() からサンプル間差分で Mbps / err 増分を算出する。"""
+    try:
+        import psutil  # type: ignore
+
+        c = psutil.net_io_counters()
+        if c is None:
+            return {}
+        now = time.time()
+        last = _LAST_NET_IO
+        last_ts = last.get("ts", 0.0)
+        delta = max(0.001, now - last_ts) if last_ts > 0 else 1.0
+        if last_ts > 0:
+            bps = ((c.bytes_sent - last["bytes_sent"]) + (c.bytes_recv - last["bytes_recv"])) / delta
+            err_total = (
+                (c.errin - last["errin"])
+                + (c.errout - last["errout"])
+                + (c.dropin - last["dropin"])
+                + (c.dropout - last["dropout"])
+            )
+        else:
+            bps = 0.0
+            err_total = 0
+        _LAST_NET_IO.update(
+            ts=now,
+            bytes_sent=c.bytes_sent,
+            bytes_recv=c.bytes_recv,
+            errin=c.errin,
+            errout=c.errout,
+            dropin=c.dropin,
+            dropout=c.dropout,
+        )
+        # bps は bytes/sec → Mbps (= 8/1e6) に変換
+        return {
+            "host_net_bandwidth_mbps": max(0.0, bps * 8.0 / 1_000_000.0),
+            "host_net_err_increment": float(err_total),
+        }
+    except Exception:
+        return {}
+
+
+def _sample_world_size(server_id: str, server_dir: str) -> tuple[float | None, float | None]:
+    """ワールドフォルダのサイズを定期サンプリングし、GB と前回からの増加量(MB) を返す。"""
+    if not server_dir:
+        return None, None
+    world_dir = os.path.join(server_dir, "world")
+    if not os.path.isdir(world_dir):
+        return None, None
+    try:
+        total = 0
+        for root, _dirs, files in os.walk(world_dir):
+            for f in files:
+                try:
+                    total += os.path.getsize(os.path.join(root, f))
+                except OSError:
+                    pass
+        gb = total / (1024 ** 3)
+        prev = _LAST_WORLD_SIZE.get(server_id)
+        growth_mb = None
+        if prev is not None:
+            growth_mb = max(0.0, (total - prev["bytes"]) / (1024 * 1024))
+        _LAST_WORLD_SIZE[server_id] = {"ts": time.time(), "bytes": total}
+        return gb, growth_mb
+    except Exception:
+        return None, None
+
+
 def _guess_player_count(logs: list[str]) -> int:
     """ベストエフォート: ログから「There are X of a max」的な行を拾う。"""
     if not logs:
         return 0
-    import re
-
     pattern = re.compile(r"There are (\d+) of a max")
     for line in reversed(logs):
         m = pattern.search(line or "")
@@ -134,6 +275,23 @@ def _guess_player_count(logs: list[str]) -> int:
             except Exception:
                 pass
     return 0
+
+
+_CHUNKS_PATTERN = re.compile(r"(\d+(?:\.\d+)?)\s*chunks?\s*(?:loaded|/?\s*sec)", re.IGNORECASE)
+
+
+def _guess_chunk_loads_per_sec(logs: list[str]) -> float | None:
+    """直近ログから 'X chunks loaded/sec' 系の出力を拾い、最新の値を返す。"""
+    if not logs:
+        return None
+    for line in reversed(logs):
+        m = _CHUNKS_PATTERN.search(line or "")
+        if m:
+            try:
+                return float(m.group(1))
+            except Exception:
+                continue
+    return None
 
 
 def resolve_target_servers(

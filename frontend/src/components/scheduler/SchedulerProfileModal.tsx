@@ -114,9 +114,15 @@ export default function SchedulerProfileModal({
 
         <form
           onSubmit={submit}
-          className="grid flex-1 gap-3 overflow-y-auto pr-2 lg:grid-cols-[2fr_1fr]"
+          className="grid flex-1 gap-3 overflow-y-auto pr-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]"
         >
-          <div className="space-y-3">
+          {/*
+            [追加修正] レスポンシブ崩れ対応:
+              ・grid-cols-[minmax(0,2fr)_minmax(0,1fr)] にして
+                左ペインの内容が広いときも幅 0 まで縮められるようにする。
+              ・各ペインに min-w-0 を入れて子要素の overflow を防ぐ。
+          */}
+          <div className="min-w-0 space-y-3">
             {tab === 'basic' && (
               <div className="space-y-3">
                 <div>
@@ -194,8 +200,12 @@ export default function SchedulerProfileModal({
             )}
           </div>
 
-          <div className="space-y-3">
-            <SchedulerPreviewPanel config={state.config} serverId={serverId} />
+          <div className="min-w-0 space-y-3">
+            <SchedulerPreviewPanel
+              config={state.config}
+              serverId={serverId}
+              definitions={definitions}
+            />
           </div>
 
           <div className="lg:col-span-2 mt-2 flex gap-3">

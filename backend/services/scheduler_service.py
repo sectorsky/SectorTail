@@ -14,6 +14,13 @@
    interval kind の場合、jitter_seconds は IntervalTrigger.jitter にも渡しているが、
    APScheduler 自身の jitter と _execute_profile 側の sleep の二重適用にならないよう、
    _execute_profile では interval kind の jitter sleep をスキップする。
+
+[追加修正]
+   ・log_event_bridge を起動して、サーバーログから event を tracker に記録する。
+   ・サーバー状態 (running / stopped / crashed) の遷移を tracker.record_event に
+     橋渡しし、server_state.* イベントの評価が UI 表示と整合するようにする。
+   ・タスク実行履歴を runtime["dependencies"] に注入できるよう、_run_history_status を
+     維持し、依存条件の評価をサポート。
 """
 from __future__ import annotations
 
@@ -34,6 +41,7 @@ from services.scheduler_engine import (
     SchedulerStateTracker,
     evaluate_conditions,
     normalize_profile_config,
+    scan_logs_and_record,
 )
 from services.scheduler_engine.runtime_resolver import (
     build_runtime_state,
@@ -48,8 +56,14 @@ class SchedulerService:
     def __init__(self) -> None:
         self.scheduler = AsyncIOScheduler()
         self._resource_monitor_task: Optional[asyncio.Task[Any]] = None
+        self._log_scanner_task: Optional[asyncio.Task[Any]] = None
         self._running = False
         self.tracker = SchedulerStateTracker.instance()
+        # profile_id → 直近実行結果。dependency 条件評価で参照する。
+        # {"status": "success"|"failed"|"aborted", "started_at": iso, "exit_code": int, "timed_out": bool}
+        self._run_history_status: dict[str, dict[str, Any]] = {}
+        # server_id → 直前の status (server_state イベントの遷移検出用)
+        self._last_server_status: dict[str, str] = {}
 
     # ------------------------------------------------------------------ lifecycle
 
@@ -57,14 +71,19 @@ class SchedulerService:
         self.scheduler.start()
         self._running = True
         self._resource_monitor_task = asyncio.create_task(self._monitor_resources())
+        self._log_scanner_task = asyncio.create_task(self._scan_logs_loop())
+        # ホスト起動イベントを発火 (Sector-Tail 起動時 = ホスト起動相当)
+        self.tracker.record_event("", "host.host_started")
+        self.tracker.record_event("", "manual.system_started")
         logger.info("Scheduler started")
 
     def stop(self) -> None:
         self._running = False
         if self.scheduler.running:
             self.scheduler.shutdown(wait=False)
-        if self._resource_monitor_task:
-            self._resource_monitor_task.cancel()
+        for task in (self._resource_monitor_task, self._log_scanner_task):
+            if task:
+                task.cancel()
 
     # ------------------------------------------------------------------ reload
 
@@ -183,12 +202,59 @@ class SchedulerService:
             return
         asyncio.create_task(self._execute_profile(profile.id))
 
+    # ------------------------------------------------------------------ log scanner
+
+    async def _scan_logs_loop(self) -> None:
+        """全サーバーのログバッファを定期的にスキャンし、event を tracker に記録する。
+
+        サーバー状態 (running/stopped/crashed) の遷移を server_state.* イベントとして
+        発火することで、UI で選択可能な server_state 系条件を実際に評価可能にする。
+        """
+        while self._running:
+            try:
+                from services.minecraft import MinecraftManager
+
+                for sid, proc in MinecraftManager.all().items():
+                    # ログ行スキャン
+                    try:
+                        scan_logs_and_record(sid, list(getattr(proc, "log_buffer", []) or []), self.tracker)
+                    except Exception as exc:
+                        logger.debug("scan_logs_and_record failed for %s: %s", sid, exc)
+                    # 状態遷移検出
+                    cur = getattr(proc, "status", "stopped") or "stopped"
+                    last = self._last_server_status.get(sid)
+                    if cur != last:
+                        self._on_server_status_change(sid, last, cur)
+                        self._last_server_status[sid] = cur
+            except Exception as exc:  # noqa: BLE001
+                logger.debug("log scanner error: %s", exc)
+            await asyncio.sleep(2)
+
+    def _on_server_status_change(self, server_id: str, prev: Optional[str], cur: str) -> None:
+        """サーバー状態遷移を server_state.* イベントとして tracker に記録する。"""
+        try:
+            if cur == "starting" and prev != "starting":
+                self.tracker.record_event(server_id, "server_state.start_begin")
+            if cur == "running" and prev in ("starting", None, "stopped"):
+                self.tracker.record_event(server_id, "server_state.start_complete")
+            if cur == "stopping" and prev != "stopping":
+                self.tracker.record_event(server_id, "server_state.stop_begin")
+            if cur == "stopped" and prev not in ("stopped", None):
+                self.tracker.record_event(server_id, "server_state.stop_complete")
+            if cur == "crashed":
+                self.tracker.record_event(server_id, "server_state.crashed")
+        except Exception:
+            pass
+
     # ------------------------------------------------------------------ execute
 
     async def _execute_profile(self, profile_id: str) -> None:
         from database import AsyncSessionLocal
         from models import SchedulerProfile, MinecraftServer
         from sqlalchemy import select, update
+
+        # dependency 評価用の履歴スナップショット。
+        deps_snapshot = dict(self._run_history_status)
 
         async with AsyncSessionLocal() as db:
             result = await db.execute(select(SchedulerProfile).where(SchedulerProfile.id == profile_id))
@@ -221,27 +287,42 @@ class SchedulerService:
                 await self._record_suppression(profile, suppressed)
                 return
 
-            for server_id in target_ids:
-                runtime = build_runtime_state(server_id)
-                reasons: list[str] = []
-                ok = evaluate_conditions(normalized.conditions, runtime, self.tracker, reasons)
-                if not ok:
-                    logger.info(
-                        "Profile %s skipped on server=%s reasons=%s", profile.id, server_id, reasons
-                    )
-                    await self._record_suppression(
-                        profile, "conditions_not_met", server_id=server_id, reasons=reasons
-                    )
-                    continue
-                blocked = self._check_per_server_execution(normalized.execution, runtime)
-                if blocked:
-                    await self._record_suppression(profile, blocked, server_id=server_id)
-                    continue
-                await run_profile_tasks(db, profile, server_id)
-                self.tracker.mark_run(profile.id)
+            run_status = "success"
+            run_started_at = datetime.now(timezone.utc).isoformat()
+            try:
+                for server_id in target_ids:
+                    runtime = build_runtime_state(server_id)
+                    runtime["dependencies"] = deps_snapshot
+                    reasons: list[str] = []
+                    ok = evaluate_conditions(normalized.conditions, runtime, self.tracker, reasons)
+                    if not ok:
+                        logger.info(
+                            "Profile %s skipped on server=%s reasons=%s", profile.id, server_id, reasons
+                        )
+                        await self._record_suppression(
+                            profile, "conditions_not_met", server_id=server_id, reasons=reasons
+                        )
+                        continue
+                    blocked = self._check_per_server_execution(normalized.execution, runtime)
+                    if blocked:
+                        await self._record_suppression(profile, blocked, server_id=server_id)
+                        continue
+                    await run_profile_tasks(db, profile, server_id)
+                    self.tracker.mark_run(profile.id)
+            except Exception as exc:  # noqa: BLE001
+                run_status = "failed"
+                logger.error("Profile %s execution error: %s", profile.id, exc)
 
             if normalized.execution.exclusive_group:
                 self.tracker.release_exclusive(normalized.execution.exclusive_group, profile.id)
+
+            # 実行履歴を保存 (依存条件評価用)
+            self._run_history_status[profile.id] = {
+                "status": run_status,
+                "started_at": run_started_at,
+                "exit_code": 0 if run_status == "success" else 1,
+                "timed_out": False,
+            }
 
             await db.execute(
                 update(SchedulerProfile)
@@ -310,3 +391,17 @@ class SchedulerService:
 
     async def run_now(self, profile_id: str) -> None:
         await self._execute_profile(profile_id)
+
+    # ------------------------------------------------------------------ external hooks
+
+    def record_backup_event(self, server_id: Optional[str], kind: str, value: Any = None) -> None:
+        """backup 系処理から呼び出して backup.* イベントを発火する。
+
+        kind は "started" / "completed" / "failed" / "aborted" / "verified_ok" /
+        "verified_failed" / "rotation_done" / "restore_started" / "restore_completed" /
+        "restore_failed" / "restore_verify_failed" のいずれか。
+        """
+        try:
+            self.tracker.record_event(server_id or "", f"backup.{kind}")
+        except Exception:
+            pass

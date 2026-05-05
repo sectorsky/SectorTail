@@ -3,13 +3,23 @@
  *
  * 表記はハードコードせず、 i18n キーから組み立てる。
  * 詳細プレビュー (次回実行予定など) はバックエンドの /scheduler/preview を用いる。
+ *
+ * [不具合①対応]
+ *  - 「ホスト CPU 使用率 が 以上 60」のような不自然な順序を解消するため、
+ *    値あり条件は `{head} が {value}{unit} {op}` (例: 「CPU 使用率 が 60% 以上」)
+ *    の語順で組み立てる。
+ *  - cond.<cat>.<kind> ラベルからカテゴリ名 (例:「ホスト」) が抜かれているので、
+ *    自然文側でも頭にカテゴリを付け足さない (= 二重表示にならない)。
+ *  - 単位は ConditionKindDef.unit を参照し、数値のみ単位を付ける。
  */
 import type {
   ConditionGroup,
+  ConditionKindDef,
   ConditionLeaf,
   ConditionNode,
   ExecutionControl,
   ScheduleSpec,
+  SchedulerDefinitions,
 } from './types'
 
 type Translator = (key: string, params?: Record<string, string | number>) => string
@@ -87,23 +97,71 @@ function weekdayIndex(token: string): number {
   return idx >= 0 ? idx : -1
 }
 
-export function describeConditions(t: Translator, node: ConditionNode | undefined): string {
+export function describeConditions(
+  t: Translator,
+  node: ConditionNode | undefined,
+  defs?: SchedulerDefinitions,
+): string {
   if (!node) return t('scheduler.desc.no_conditions')
   if (isGroup(node)) {
     if (!node.children?.length) return t('scheduler.desc.no_conditions')
     const joiner = node.op === 'or' ? t('scheduler.desc.join_or') : t('scheduler.desc.join_and')
-    const body = node.children.map((c) => describeConditions(t, c)).filter(Boolean).join(` ${joiner} `)
+    const body = node.children
+      .map((c) => describeConditions(t, c, defs))
+      .filter(Boolean)
+      .join(` ${joiner} `)
     return node.negate ? t('scheduler.desc.not_wrap', { body }) : body
   }
-  return describeLeaf(t, node)
+  return describeLeaf(t, node, defs)
 }
 
-function describeLeaf(t: Translator, leaf: ConditionLeaf): string {
+function describeLeaf(t: Translator, leaf: ConditionLeaf, defs?: SchedulerDefinitions): string {
   const head = t(`scheduler.cond.${leaf.category}.${leaf.kind}`)
   const op = t(`scheduler.op.${leaf.operator}`)
-  const value =
-    leaf.value === undefined || leaf.value === null || leaf.value === '' ? '' : String(leaf.value)
-  let body = value ? t('scheduler.desc.leaf_op_value', { head, op, value }) : t('scheduler.desc.leaf_op', { head, op })
+  const kindDef: ConditionKindDef | undefined = defs?.condition_kinds.find(
+    (k) => k.category === leaf.category && k.id === leaf.kind,
+  )
+  const unit = kindDef?.unit || ''
+  const valueType = (kindDef?.value_type as string) || 'string'
+  const isEvent = valueType === 'event'
+
+  // event 型: 「{head} が 発生」
+  if (isEvent) {
+    let body = t('scheduler.desc.leaf_event', { head })
+    body = applyModifiers(t, leaf, body)
+    return leaf.negate ? t('scheduler.desc.not_wrap', { body }) : body
+  }
+
+  // 値あり: 「{head} が {value}{unit} {op}」(例: CPU 使用率 が 60% 以上)
+  // 範囲比較: 「{head} が {value}{unit}〜{value2}{unit} の {op}」
+  const value = formatValue(t, leaf.value, valueType, kindDef)
+  const value2 = formatValue(t, leaf.value2, valueType, kindDef)
+  let body: string
+  if (
+    (leaf.operator === 'between' || leaf.operator === 'not_between') &&
+    value !== '' &&
+    value2 !== ''
+  ) {
+    body = t('scheduler.desc.leaf_op_range', {
+      head,
+      value: value + unit,
+      value2: value2 + unit,
+      op,
+    })
+  } else if (value === '') {
+    body = t('scheduler.desc.leaf_op', { head, op })
+  } else {
+    body = t('scheduler.desc.leaf_op_value', {
+      head,
+      value: value + unit,
+      op,
+    })
+  }
+  body = applyModifiers(t, leaf, body)
+  return leaf.negate ? t('scheduler.desc.not_wrap', { body }) : body
+}
+
+function applyModifiers(t: Translator, leaf: ConditionLeaf, body: string): string {
   if (leaf.duration_seconds && leaf.duration_seconds > 0) {
     body = t('scheduler.desc.leaf_duration', { body, seconds: leaf.duration_seconds })
   }
@@ -117,7 +175,28 @@ function describeLeaf(t: Translator, leaf: ConditionLeaf): string {
   if (leaf.edge) {
     body = t('scheduler.desc.leaf_edge', { body, edge: t(`scheduler.edge.${leaf.edge}`) })
   }
-  return leaf.negate ? t('scheduler.desc.not_wrap', { body }) : body
+  return body
+}
+
+function formatValue(
+  t: Translator,
+  raw: any,
+  valueType: string,
+  kindDef?: ConditionKindDef,
+): string {
+  if (raw === undefined || raw === null || raw === '') return ''
+  if (valueType === 'bool') {
+    return String(raw) === 'true'
+      ? t('scheduler.value.bool_true')
+      : t('scheduler.value.bool_false')
+  }
+  if (valueType === 'enum' && kindDef) {
+    const key = `scheduler.value.${kindDef.category}.${kindDef.id}.${raw}`
+    const translated = t(key)
+    // 翻訳キーが存在しなければそのままの値を返す。
+    if (translated && translated !== key) return translated
+  }
+  return String(raw)
 }
 
 function isGroup(node: ConditionNode): node is ConditionGroup {

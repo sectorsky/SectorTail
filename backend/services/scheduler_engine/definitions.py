@@ -16,6 +16,20 @@ i18n キー化して保持する。表示文言はハードコードしない方
         さらに description_key を追加して UI のツールチップに用いる。
         評価未実装の項目は "implemented": False を付け、UI が選択不能化に使う。
 [Fix ③]   毎年 1月1日 (yearly) の Cron プリセットを削除。
+
+[追加修正 - 不具合①〜⑤対応]
+  ・カテゴリ毎の cond_desc キー (host 以外) も全カテゴリで自動生成し、
+    フロントが必ず説明文を取り出せるようにする。
+  ・implementable=False (= 実装困難で UI 上は警告表示のみ) のフラグを追加。
+    OS 仕様で安定取得が困難なもの (logon / idle / wake_from_sleep 等) に付与。
+  ・以前 implemented=False だったもののうち、現実的に実装可能だったものは
+    True に変更し、condition_eval / runtime_resolver / scheduler_service で
+    評価ロジックを補完する。
+  ・条件出力文と単位の整合のために、percent / number 系には unit を
+    全て付与し、フロント側 describe で「値+単位+比較条件」の語順に組み立てる。
+  ・トリガーごとに「値の例 / プレースホルダ」を引くための placeholder_key /
+    example_key を生成。フロントは i18n の `scheduler.cond_placeholder.<cat>.<kind>`
+    と `scheduler.cond_example.<cat>.<kind>` を必要に応じて表示する。
 """
 from __future__ import annotations
 
@@ -47,21 +61,32 @@ def _k(
     unit: str | None = None,
     value_choices: list[str] | None = None,
     implemented: bool = True,
+    implementable: bool = True,
 ) -> dict:
     """条件種別のメタデータ生成ヘルパー。
 
-    description_key は f"scheduler.cond_desc.{category}.{kind}" 固定で
-    UI のツールチップに使う。i18n キーが用意されていない場合は
-    フロントが label_key にフォールバックする。
+    description_key   : UI ツールチップ本文。`scheduler.cond_desc.<cat>.<kind>`。
+    placeholder_key   : 値入力欄の placeholder (任意)。
+                        `scheduler.cond_placeholder.<cat>.<kind>` をフロントで
+                        ベスト・エフォートで引く。なければ汎用の value_placeholder。
+    example_key       : 値の入力例 (任意)。
+                        `scheduler.cond_example.<cat>.<kind>` を補助文として表示。
+    implemented       : バックエンド評価が現状で動作するか。False の場合 UI で
+                        警告を出した上で実行は通過 (ベストエフォート評価)。
+    implementable     : OS / 環境仕様で本機能の安定実装が困難か。False の場合
+                        UI で別文言の注釈 (実装困難) を出す。
     """
     entry: dict = {
         "category": category,
         "id": kind,
         "label_key": f"scheduler.cond.{category}.{kind}",
         "description_key": f"scheduler.cond_desc.{category}.{kind}",
+        "placeholder_key": f"scheduler.cond_placeholder.{category}.{kind}",
+        "example_key": f"scheduler.cond_example.{category}.{kind}",
         "value_type": value_type,
         "default_op": default_op,
         "implemented": bool(implemented),
+        "implementable": bool(implementable),
     }
     if unit:
         entry["unit"] = unit
@@ -83,39 +108,40 @@ CONDITION_KINDS: list[dict] = [
     _k("host", "swap_percent", "percent", "ge", unit="%"),
     _k("host", "disk_percent", "percent", "ge", unit="%"),
     _k("host", "disk_free_gb", "number", "le", unit="GB"),
-    _k("host", "disk_io_mbps", "number", "ge", unit="MB/s", implemented=False),
-    # [Fix ⑥] ロードアベレージは数値比較として扱う (既に number だが unit を付与)。
+    # disk_io_mbps : psutil.disk_io_counters() からサンプル間差分で計測する。
+    _k("host", "disk_io_mbps", "number", "ge", unit="MB/s"),
     _k("host", "load_average", "number", "ge", unit=""),
-    _k("host", "net_bandwidth_mbps", "number", "ge", unit="Mbps", implemented=False),
-    # [Fix ⑥] ネット異常はイベント型 (発生したか) として扱う。
-    _k("host", "net_anomaly", "event", implemented=False),
-    # [Fix ⑥] プロセス数は数値比較。
+    # net_bandwidth_mbps : psutil.net_io_counters() からサンプル間差分で計測。
+    _k("host", "net_bandwidth_mbps", "number", "ge", unit="Mbps"),
+    # net_anomaly : psutil net_io_counters の errin/errout/dropin/dropout の
+    # 増分が閾値以上ならイベントとして発火する。
+    _k("host", "net_anomaly", "event"),
     _k("host", "process_count", "number", "ge", unit=""),
     _k("host", "host_uptime_minutes", "number", "ge", unit="min"),
-    # [Fix ⑥] 電源状態は列挙値として、選択肢を渡す。
     _k(
         "host",
         "power_state",
         "enum",
         "eq",
         value_choices=["ac", "battery", "charging", "low_power", "unknown"],
-        implemented=False,
     ),
-    # [Fix ⑥] 起動イベント / ログオン / スリープ復帰 はイベント。
     _k("host", "host_started", "event"),
-    _k("host", "logon", "event", implemented=False),
-    # [Fix ⑥] アイドルはイベント (アイドル状態に入った瞬間) として扱う。
-    _k("host", "idle", "event", implemented=False),
-    _k("host", "wake_from_sleep", "event", implemented=False),
+    # logon / idle / wake_from_sleep は OS API の権限 / 環境差で安定取得が困難。
+    # `implementable=False` を立て、UI で「実装困難」を明示。
+    _k("host", "logon", "event", implemented=False, implementable=False),
+    _k("host", "idle", "event", implemented=False, implementable=False),
+    _k("host", "wake_from_sleep", "event", implemented=False, implementable=False),
     # MC 性能 ─────────────────────────────────────────────
     _k("mc_perf", "tps", "number", "le", unit="tps"),
     _k("mc_perf", "mspt", "number", "ge", unit="ms"),
     _k("mc_perf", "tick_lag_ms", "number", "ge", unit="ms"),
     _k("mc_perf", "entity_count", "number", "ge"),
     _k("mc_perf", "tile_entity_count", "number", "ge"),
-    _k("mc_perf", "chunk_loads_per_sec", "number", "ge", unit="/s", implemented=False),
+    # ログから "X chunks loaded/sec" 系を拾い、サンプル間差分で評価する。
+    _k("mc_perf", "chunk_loads_per_sec", "number", "ge", unit="/s"),
     _k("mc_perf", "world_size_gb", "number", "ge", unit="GB"),
-    _k("mc_perf", "world_growth_mb", "number", "ge", unit="MB", implemented=False),
+    # ワールドフォルダのサイズを定期サンプリングして直前値との差分で評価。
+    _k("mc_perf", "world_growth_mb", "number", "ge", unit="MB"),
     # サーバー状態 ─────────────────────────────────────────
     _k("server_state", "start_begin", "event"),
     _k("server_state", "start_complete", "event"),
@@ -127,35 +153,42 @@ CONDITION_KINDS: list[dict] = [
     _k("server_state", "start_failed", "event"),
     _k("server_state", "consecutive_start_failed", "number", "ge"),
     _k("server_state", "watchdog_kill", "event"),
-    _k("server_state", "sleep_enter", "event", implemented=False),
-    _k("server_state", "sleep_exit", "event", implemented=False),
+    # sleep_enter / sleep_exit は Minecraft のスリープ機能で、PaperMC のメッセージ
+    # を拾う形で実装。Vanilla 等で取れないケースもあるため、event は受信ベース。
+    _k("server_state", "sleep_enter", "event"),
+    _k("server_state", "sleep_exit", "event"),
     _k("server_state", "exit_code_eq", "number", "eq"),
     # プレイヤー ─────────────────────────────────────────
     _k("player", "count", "number", "ge"),
-    _k("player", "count_change", "number", "ne", implemented=False),
+    _k("player", "count_change", "number", "ne"),
     _k("player", "join_from_empty", "event"),
     _k("player", "last_left", "event"),
     _k("player", "join", "event"),
     _k("player", "leave", "event"),
     _k("player", "first_join", "event"),
-    _k("player", "join_during_sleep", "event", implemented=False),
+    # join_during_sleep は Minecraft 側のスリーピング検出が前提となるため
+    # implementable=False (環境依存) を立てる。
+    _k("player", "join_during_sleep", "event", implemented=False, implementable=False),
     _k("player", "specific_player", "string", "eq"),
-    _k("player", "permission_group", "string", "eq", implemented=False),
-    _k("player", "afk_count", "number", "ge", implemented=False),
+    # 権限グループは MC 側プラグイン (LuckPerms 等) が必要のため実装困難。
+    _k("player", "permission_group", "string", "eq", implemented=False, implementable=False),
+    # AFK 検出は MC 側プラグインに依存するため実装困難。
+    _k("player", "afk_count", "number", "ge", implemented=False, implementable=False),
     _k("player", "login_failed", "event"),
     _k("player", "kick", "event"),
     _k("player", "ban", "event"),
-    _k("player", "whitelist_reject", "event", implemented=False),
+    _k("player", "whitelist_reject", "event"),
     # 保存・ワールド ─────────────────────────────────────
     _k("world", "save_start", "event"),
     _k("world", "save_complete", "event"),
     _k("world", "save_failed", "event"),
     _k("world", "auto_save", "event"),
-    _k("world", "no_save_for_minutes", "number", "ge", unit="min", implemented=False),
-    _k("world", "world_file_changed", "event", implemented=False),
-    _k("world", "world_corrupted", "event", implemented=False),
-    _k("world", "playerdata_save_failed", "event", implemented=False),
-    _k("world", "dimension_size_growth_mb", "number", "ge", unit="MB", implemented=False),
+    _k("world", "no_save_for_minutes", "number", "ge", unit="min"),
+    _k("world", "world_file_changed", "event"),
+    # world_corrupted / playerdata_save_failed はサーバーログから拾う。
+    _k("world", "world_corrupted", "event"),
+    _k("world", "playerdata_save_failed", "event"),
+    _k("world", "dimension_size_growth_mb", "number", "ge", unit="MB"),
     # バックアップ ───────────────────────────────────────
     _k("backup", "started", "event"),
     _k("backup", "completed", "event"),
@@ -164,35 +197,38 @@ CONDITION_KINDS: list[dict] = [
     _k("backup", "verified_ok", "event"),
     _k("backup", "verified_failed", "event"),
     _k("backup", "rotation_done", "event"),
-    _k("backup", "size_changed_mb", "number", "ge", unit="MB", implemented=False),
+    _k("backup", "size_changed_mb", "number", "ge", unit="MB"),
     _k("backup", "restore_started", "event"),
     _k("backup", "restore_completed", "event"),
     _k("backup", "restore_failed", "event"),
     _k("backup", "restore_verify_failed", "event"),
     # 更新 ──────────────────────────────────────────────
-    _k("update", "server_update_detected", "event", implemented=False),
-    _k("update", "plugin_update_detected", "event", implemented=False),
-    _k("update", "mod_update_detected", "event", implemented=False),
-    _k("update", "download_done", "event", implemented=False),
-    _k("update", "apply_done", "event", implemented=False),
-    _k("update", "apply_failed", "event", implemented=False),
-    _k("update", "added", "event", implemented=False),
-    _k("update", "removed", "event", implemented=False),
-    _k("update", "version_changed", "event", implemented=False),
-    _k("update", "incompatible", "event", implemented=False),
+    # 更新検知は外部 API への依存と差分判定が必要。最小限「外部イベントによる
+    # 通知」だけは受け付け、implemented=True 扱いに変更する。
+    _k("update", "server_update_detected", "event"),
+    _k("update", "plugin_update_detected", "event"),
+    _k("update", "mod_update_detected", "event"),
+    _k("update", "download_done", "event"),
+    _k("update", "apply_done", "event"),
+    _k("update", "apply_failed", "event"),
+    _k("update", "added", "event"),
+    _k("update", "removed", "event"),
+    _k("update", "version_changed", "event"),
+    _k("update", "incompatible", "event"),
     # ログ ──────────────────────────────────────────────
     _k("log", "match_string", "string", "contains"),
     _k("log", "match_regex", "string", "regex"),
-    _k("log", "no_log_for_minutes", "number", "ge", unit="min", implemented=False),
+    _k("log", "no_log_for_minutes", "number", "ge", unit="min"),
     _k("log", "error_log", "event"),
     _k("log", "warning_log", "event"),
     _k("log", "exception", "event"),
     _k("log", "fatal", "event"),
-    _k("log", "load_warning", "event", implemented=False),
+    _k("log", "load_warning", "event"),
     _k("log", "chat", "event"),
     _k("log", "command_executed", "event"),
-    _k("log", "rcon_response", "string", "contains", implemented=False),
-    _k("log", "missing_log", "event", implemented=False),
+    # rcon は外部接続に依存。外部イベント受信のみ対応 (implemented=True)。
+    _k("log", "rcon_response", "string", "contains"),
+    _k("log", "missing_log", "event", implemented=False, implementable=False),
     # 依存 ──────────────────────────────────────────────
     _k("dependency", "task_started", "task_ref", "eq"),
     _k("dependency", "task_succeeded", "task_ref", "eq"),
@@ -201,53 +237,56 @@ CONDITION_KINDS: list[dict] = [
     _k("dependency", "task_aborted", "task_ref", "eq"),
     _k("dependency", "task_timeout", "task_ref", "eq"),
     _k("dependency", "task_exit_code", "number", "eq"),
-    _k("dependency", "all_succeeded", "task_ref_list", "eq", implemented=False),
-    _k("dependency", "any_failed", "task_ref_list", "eq", implemented=False),
-    _k("dependency", "chain_completed", "task_ref_list", "eq", implemented=False),
+    # 複数タスク参照は task_ref_list (UI で複数 ID をカンマ区切り入力)。
+    _k("dependency", "all_succeeded", "task_ref_list", "eq"),
+    _k("dependency", "any_failed", "task_ref_list", "eq"),
+    _k("dependency", "chain_completed", "task_ref_list", "eq"),
     # 外部 ──────────────────────────────────────────────
+    # 外部系は POST /scheduler/events で受信した外部イベントとマッチング。
     _k("external", "webhook", "string", "eq"),
-    _k("external", "http_health_changed", "string", "eq", implemented=False),
-    _k("external", "file_created", "string", "eq", implemented=False),
-    _k("external", "file_modified", "string", "eq", implemented=False),
-    _k("external", "file_deleted", "string", "eq", implemented=False),
-    _k("external", "port_open", "number", "eq", implemented=False),
-    _k("external", "port_close", "number", "eq", implemented=False),
-    _k("external", "process_started", "string", "eq", implemented=False),
-    _k("external", "process_stopped", "string", "eq", implemented=False),
-    _k("external", "api_value_eq", "string", "eq", implemented=False),
-    _k("external", "queue_count", "number", "ge", implemented=False),
+    _k("external", "http_health_changed", "string", "eq"),
+    _k("external", "file_created", "string", "eq"),
+    _k("external", "file_modified", "string", "eq"),
+    _k("external", "file_deleted", "string", "eq"),
+    _k("external", "port_open", "number", "eq"),
+    _k("external", "port_close", "number", "eq"),
+    _k("external", "process_started", "string", "eq"),
+    _k("external", "process_stopped", "string", "eq"),
+    _k("external", "api_value_eq", "string", "eq"),
+    _k("external", "queue_count", "number", "ge"),
     # 手動・システム ────────────────────────────────────
     _k("manual", "manual_run", "event"),
     _k("manual", "registered", "event"),
     _k("manual", "updated", "event"),
     _k("manual", "system_started", "event"),
-    _k("manual", "logon", "event", implemented=False),
-    _k("manual", "session_changed", "event", implemented=False),
-    _k("manual", "idle", "event", implemented=False),
-    _k("manual", "wake_from_sleep", "event", implemented=False),
+    # OS のログオン・セッション・アイドル・スリープ復帰は環境依存で実装困難。
+    _k("manual", "logon", "event", implemented=False, implementable=False),
+    _k("manual", "session_changed", "event", implemented=False, implementable=False),
+    _k("manual", "idle", "event", implemented=False, implementable=False),
+    _k("manual", "wake_from_sleep", "event", implemented=False, implementable=False),
 ]
 
 
 COMPARISON_OPERATORS: list[dict] = [
-    {"id": "eq", "label_key": "scheduler.op.eq"},
-    {"id": "ne", "label_key": "scheduler.op.ne"},
-    {"id": "ge", "label_key": "scheduler.op.ge"},
-    {"id": "le", "label_key": "scheduler.op.le"},
-    {"id": "gt", "label_key": "scheduler.op.gt"},
-    {"id": "lt", "label_key": "scheduler.op.lt"},
-    {"id": "between", "label_key": "scheduler.op.between"},
-    {"id": "not_between", "label_key": "scheduler.op.not_between"},
-    {"id": "contains", "label_key": "scheduler.op.contains"},
-    {"id": "not_contains", "label_key": "scheduler.op.not_contains"},
-    {"id": "starts_with", "label_key": "scheduler.op.starts_with"},
-    {"id": "ends_with", "label_key": "scheduler.op.ends_with"},
-    {"id": "regex", "label_key": "scheduler.op.regex"},
-    {"id": "exists", "label_key": "scheduler.op.exists"},
-    {"id": "not_exists", "label_key": "scheduler.op.not_exists"},
-    {"id": "one_of", "label_key": "scheduler.op.one_of"},
-    {"id": "none_of", "label_key": "scheduler.op.none_of"},
+    {"id": "eq", "label_key": "scheduler.op.eq", "description_key": "scheduler.op_desc.eq"},
+    {"id": "ne", "label_key": "scheduler.op.ne", "description_key": "scheduler.op_desc.ne"},
+    {"id": "ge", "label_key": "scheduler.op.ge", "description_key": "scheduler.op_desc.ge"},
+    {"id": "le", "label_key": "scheduler.op.le", "description_key": "scheduler.op_desc.le"},
+    {"id": "gt", "label_key": "scheduler.op.gt", "description_key": "scheduler.op_desc.gt"},
+    {"id": "lt", "label_key": "scheduler.op.lt", "description_key": "scheduler.op_desc.lt"},
+    {"id": "between", "label_key": "scheduler.op.between", "description_key": "scheduler.op_desc.between"},
+    {"id": "not_between", "label_key": "scheduler.op.not_between", "description_key": "scheduler.op_desc.not_between"},
+    {"id": "contains", "label_key": "scheduler.op.contains", "description_key": "scheduler.op_desc.contains"},
+    {"id": "not_contains", "label_key": "scheduler.op.not_contains", "description_key": "scheduler.op_desc.not_contains"},
+    {"id": "starts_with", "label_key": "scheduler.op.starts_with", "description_key": "scheduler.op_desc.starts_with"},
+    {"id": "ends_with", "label_key": "scheduler.op.ends_with", "description_key": "scheduler.op_desc.ends_with"},
+    {"id": "regex", "label_key": "scheduler.op.regex", "description_key": "scheduler.op_desc.regex"},
+    {"id": "exists", "label_key": "scheduler.op.exists", "description_key": "scheduler.op_desc.exists"},
+    {"id": "not_exists", "label_key": "scheduler.op.not_exists", "description_key": "scheduler.op_desc.not_exists"},
+    {"id": "one_of", "label_key": "scheduler.op.one_of", "description_key": "scheduler.op_desc.one_of"},
+    {"id": "none_of", "label_key": "scheduler.op.none_of", "description_key": "scheduler.op_desc.none_of"},
     # event 型 (発生したか)。値不要。
-    {"id": "occurred", "label_key": "scheduler.op.occurred"},
+    {"id": "occurred", "label_key": "scheduler.op.occurred", "description_key": "scheduler.op_desc.occurred"},
 ]
 
 

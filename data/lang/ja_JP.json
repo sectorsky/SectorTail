@@ -806,7 +806,15 @@
     "value_placeholder": "値",
     "value2_placeholder": "値2",
     "value_event_hint": "イベント発生で成立 (値は不要)",
+    "task_ref_placeholder": "対象タスクの ID",
+    "task_ref_list_placeholder": "タスク ID をカンマ区切りで入力 (例: id-1, id-2)",
     "cond_unimplemented_hint": "このトリガーは現在バックエンドで未対応のため、選択しても発火しない可能性があります。",
+    "cond_unimplementable_hint": "このトリガーは OS / 実行環境の仕様上、安定した実装が困難です。代替案として「外部イベント受信 (Webhook 等)」で同等の通知を送り込んでください。",
+    "tooltip_aria_category": "カテゴリの説明",
+    "tooltip_aria_trigger": "トリガーの説明",
+    "tooltip_aria_operator": "比較条件の説明",
+    "tooltip_aria_value": "値の説明",
+    "tooltip_aria_negate": "反転の説明",
     "duration_seconds_help": "条件を満たす状態がこの秒数以上続いたら成立 (例: TPS ≤ 18 が 60 秒継続)",
     "within_seconds_help": "イベントが直近この秒数以内に発生していたら成立",
     "cooldown_seconds_help": "前回成立してからこの秒数は再成立させない",
@@ -814,6 +822,7 @@
     "occurrences_window_help": "発生回数を数える時間窓 (秒)",
     "edge_help": "値の変化方向で絞り込み (上昇 / 下降 / 異常からの復帰 など)",
     "negate": "反転",
+    "negate_help": "この条件の判定結果を反転させます (例: 「CPU が 80% 以上」 → 「CPU が 80% 未満」)。",
     "negate_group": "このグループを反転",
     "modifier_toggle": "修飾子",
     "duration_seconds": "継続(秒)",
@@ -874,9 +883,18 @@
       "sat": "土"
     },
     "month": {
-      "jan": "1月", "feb": "2月", "mar": "3月", "apr": "4月",
-      "may": "5月", "jun": "6月", "jul": "7月", "aug": "8月",
-      "sep": "9月", "oct": "10月", "nov": "11月", "dec": "12月"
+      "jan": "1月",
+      "feb": "2月",
+      "mar": "3月",
+      "apr": "4月",
+      "may": "5月",
+      "jun": "6月",
+      "jul": "7月",
+      "aug": "8月",
+      "sep": "9月",
+      "oct": "10月",
+      "nov": "11月",
+      "dec": "12月"
     },
     "easy": {
       "custom_title": "カスタム時刻指定",
@@ -923,10 +941,10 @@
       "player": "プレイヤー数や入退出に関する条件です。",
       "world": "ワールド保存やワールドファイルに関する条件です。",
       "backup": "バックアップ / リストア の進行状況に関する条件です。",
-      "update": "サーバー本体・プラグイン・Mod の更新検知に関する条件です (バックエンド未実装が多いため注意)。",
+      "update": "サーバー本体・プラグイン・Mod の更新検知に関する条件です。外部イベントとして受信して評価します。",
       "log": "サーバーコンソールログに関する条件です (文字列・正規表現・特定種別のログ)。",
       "dependency": "他スケジュールタスクの完了状況などに依存する条件です。",
-      "external": "Webhook や外部プロセス・ポート監視など、外部から流し込むイベント条件です。",
+      "external": "Webhook や外部プロセス・ポート監視など、外部から流し込むイベント条件です。POST /scheduler/events で送信できます。",
       "manual": "手動実行・登録時など、Sector-Tail 自身のシステムイベントです。"
     },
     "op": {
@@ -948,6 +966,26 @@
       "one_of": "いずれかに一致",
       "none_of": "いずれにも一致しない",
       "occurred": "発生した"
+    },
+    "op_desc": {
+      "eq": "値が完全に等しいときに成立。",
+      "ne": "値が等しくないときに成立。",
+      "ge": "値が指定値以上 (≧) のときに成立。",
+      "le": "値が指定値以下 (≦) のときに成立。",
+      "gt": "値が指定値より大きい (＞) ときに成立。",
+      "lt": "値が指定値より小さい (＜) ときに成立。",
+      "between": "値が下限〜上限の範囲に入っているときに成立。",
+      "not_between": "値が下限〜上限の範囲外のときに成立。",
+      "contains": "文字列に指定値を含むときに成立。",
+      "not_contains": "文字列に指定値を含まないときに成立。",
+      "starts_with": "文字列が指定値で始まるときに成立。",
+      "ends_with": "文字列が指定値で終わるときに成立。",
+      "regex": "値が指定の正規表現にマッチしたときに成立。",
+      "exists": "対象の値が存在するときに成立。",
+      "not_exists": "対象の値が存在しないときに成立。",
+      "one_of": "値が指定リストのいずれかに一致したときに成立。",
+      "none_of": "値が指定リストのいずれにも一致しないときに成立。",
+      "occurred": "対象イベントが発生したときに成立 (値は不要)。"
     },
     "value": {
       "bool_true": "はい (TRUE)",
@@ -1027,31 +1065,33 @@
       "join_or": "または",
       "not_wrap": "以下を満たさない: {body}",
       "leaf_op": "{head} が {op}",
-      "leaf_op_value": "{head} が {op} {value}",
+      "leaf_op_value": "{head} が {value} {op}",
+      "leaf_op_range": "{head} が {value}〜{value2} の {op}",
+      "leaf_event": "{head} が発生",
       "leaf_duration": "{body} の状態が {seconds} 秒継続",
       "leaf_occurrences": "{body} が {window} 秒以内に {count} 回",
       "leaf_edge": "{body} ({edge})"
     },
     "cond": {
       "host": {
-        "cpu_percent": "ホスト CPU 使用率",
-        "cpu_temp": "ホスト CPU 温度",
-        "ram_percent": "ホスト RAM 使用率",
-        "ram_free_mb": "ホスト 空き RAM",
-        "swap_percent": "ホスト スワップ使用率",
-        "disk_percent": "ホスト ディスク使用率",
-        "disk_free_gb": "ホスト 空きディスク",
-        "disk_io_mbps": "ホスト ディスク I/O 速度",
-        "load_average": "ホスト ロードアベレージ (1分)",
-        "net_bandwidth_mbps": "ホスト ネット帯域",
-        "net_anomaly": "ホスト ネット異常検知",
-        "process_count": "ホスト プロセス数",
-        "host_uptime_minutes": "ホスト 稼働時間",
-        "power_state": "ホスト 電源状態",
-        "host_started": "ホスト 起動イベント",
-        "logon": "ホスト ログオンイベント",
-        "idle": "ホスト アイドル開始イベント",
-        "wake_from_sleep": "ホスト スリープ復帰イベント"
+        "cpu_percent": "CPU 使用率",
+        "cpu_temp": "CPU 温度",
+        "ram_percent": "RAM 使用率",
+        "ram_free_mb": "空き RAM",
+        "swap_percent": "スワップ使用率",
+        "disk_percent": "ディスク使用率",
+        "disk_free_gb": "空きディスク",
+        "disk_io_mbps": "ディスク I/O 速度",
+        "load_average": "ロードアベレージ (1分)",
+        "net_bandwidth_mbps": "ネット帯域消費",
+        "net_anomaly": "ネット異常検知",
+        "process_count": "プロセス数",
+        "host_uptime_minutes": "稼働時間",
+        "power_state": "電源状態",
+        "host_started": "起動イベント",
+        "logon": "ログオンイベント",
+        "idle": "アイドル開始イベント",
+        "wake_from_sleep": "スリープ復帰イベント"
       },
       "mc_perf": {
         "tps": "TPS",
@@ -1059,7 +1099,7 @@
         "tick_lag_ms": "ティック遅延",
         "entity_count": "エンティティ数",
         "tile_entity_count": "タイルエンティティ数",
-        "chunk_loads_per_sec": "チャンク読込速度 (回/秒)",
+        "chunk_loads_per_sec": "チャンク読込速度",
         "world_size_gb": "ワールド容量",
         "world_growth_mb": "ワールド増加量"
       },
@@ -1100,11 +1140,11 @@
         "save_complete": "保存完了",
         "save_failed": "保存失敗",
         "auto_save": "自動保存",
-        "no_save_for_minutes": "一定時間 保存なし(分)",
+        "no_save_for_minutes": "一定時間 保存なし",
         "world_file_changed": "ワールドファイル変更",
         "world_corrupted": "ワールド破損検知",
         "playerdata_save_failed": "プレイヤーデータ保存失敗",
-        "dimension_size_growth_mb": "ディメンション容量増加(MB)"
+        "dimension_size_growth_mb": "ディメンション容量増加"
       },
       "backup": {
         "started": "バックアップ開始",
@@ -1114,7 +1154,7 @@
         "verified_ok": "バックアップ検証成功",
         "verified_failed": "バックアップ検証失敗",
         "rotation_done": "世代整理完了",
-        "size_changed_mb": "容量変化(MB)",
+        "size_changed_mb": "容量変化",
         "restore_started": "復元開始",
         "restore_completed": "復元完了",
         "restore_failed": "復元失敗",
@@ -1135,7 +1175,7 @@
       "log": {
         "match_string": "文字列一致",
         "match_regex": "正規表現一致",
-        "no_log_for_minutes": "一定時間ログなし(分)",
+        "no_log_for_minutes": "一定時間ログなし",
         "error_log": "エラーログ",
         "warning_log": "警告ログ",
         "exception": "例外",
@@ -1184,24 +1224,258 @@
     },
     "cond_desc": {
       "host": {
-        "cpu_percent": "ホスト全体の CPU 使用率 (%)。負荷高騰時の保留などに利用します。",
-        "cpu_temp": "ホスト CPU 温度 (℃)。センサーが取れる環境のみ利用できます。",
-        "ram_percent": "ホスト RAM 使用率 (%)。",
-        "ram_free_mb": "ホスト 空き RAM 容量 (MB)。閾値以下になったら成立。",
-        "swap_percent": "ホスト スワップ使用率 (%)。",
+        "cpu_percent": "ホスト全体の CPU 使用率 (%)。負荷高騰時の保留などに利用します。例: 60% 以上で警告。",
+        "cpu_temp": "ホスト CPU 温度 (℃)。センサーが取れる環境のみ利用できます。例: 80℃ 以上で再起動。",
+        "ram_percent": "ホスト RAM 使用率 (%)。例: 90% 以上で重い処理を保留。",
+        "ram_free_mb": "ホスト 空き RAM 容量 (MB)。閾値以下になったら成立。例: 512MB 以下で警告。",
+        "swap_percent": "ホスト スワップ使用率 (%)。スワップが増えていると性能低下のサインです。",
         "disk_percent": "ホスト 起動ボリュームのディスク使用率 (%)。",
-        "disk_free_gb": "ホスト 起動ボリュームの空き容量 (GB)。",
-        "disk_io_mbps": "ホスト ディスク I/O スループット (MB/s)。バックエンド未実装。",
+        "disk_free_gb": "ホスト 起動ボリュームの空き容量 (GB)。例: 5GB 以下でバックアップ抑制。",
+        "disk_io_mbps": "ホスト ディスク I/O スループット (MB/s)。サンプル間差分から算出します。",
         "load_average": "ホストの 1 分間平均負荷 (Linux ロードアベレージ)。数値で閾値比較します。",
-        "net_bandwidth_mbps": "ホスト ネット帯域消費量 (Mbps)。バックエンド未実装。",
-        "net_anomaly": "ホストのネットワーク異常検知。発生イベントとして扱います。バックエンド未実装。",
+        "net_bandwidth_mbps": "ホスト ネット帯域消費量 (Mbps)。サンプル間差分から算出します。",
+        "net_anomaly": "ホストのネットワーク異常検知。errin/errout/dropin/dropout の増分があれば発火します。",
         "process_count": "ホストで動作中のプロセス数。数値で閾値比較します。",
         "host_uptime_minutes": "ホストの起動からの経過時間 (分)。",
         "power_state": "ホストの電源状態。AC 給電 / バッテリー / 充電中 / 低電力 / 不明 から選択します。",
         "host_started": "ホスト OS が起動した瞬間 (Sector-Tail の起動時) のイベント。",
-        "logon": "ホスト OS にユーザーがログオンしたイベント。バックエンド未実装。",
-        "idle": "ホスト OS がアイドル状態に入ったイベント。バックエンド未実装。",
-        "wake_from_sleep": "ホスト OS がスリープから復帰したイベント。バックエンド未実装。"
+        "logon": "ホスト OS にユーザーがログオンしたイベント。OS 仕様により安定取得が困難なため、Webhook 等で代替受信してください。",
+        "idle": "ホスト OS がアイドル状態に入ったイベント。OS 仕様により安定取得が困難なため、外部イベントで代替してください。",
+        "wake_from_sleep": "ホスト OS がスリープから復帰したイベント。OS 仕様により安定取得が困難なため、外部イベントで代替してください。"
+      },
+      "mc_perf": {
+        "tps": "Minecraft サーバーの TPS (1秒あたりのティック数)。20 が理想で、低いほど重いです。例: 18 以下で警告。",
+        "mspt": "1 ティックあたりの平均処理時間 (ms)。50ms を超えると TPS 20 を維持できません。",
+        "tick_lag_ms": "ティック遅延量 (ms)。",
+        "entity_count": "ワールドにロードされているエンティティ総数。",
+        "tile_entity_count": "タイルエンティティ (チェスト・ホッパー等) 総数。",
+        "chunk_loads_per_sec": "1 秒あたりのチャンク読込数。サーバーログ末尾から推定します。",
+        "world_size_gb": "ワールドフォルダの合計容量 (GB)。",
+        "world_growth_mb": "前回サンプリング時点からの増加量 (MB)。"
+      },
+      "server_state": {
+        "start_begin": "Minecraft サーバーの起動処理が始まった瞬間。",
+        "start_complete": "Minecraft サーバーの起動が完了した瞬間。",
+        "stop_begin": "Minecraft サーバーの停止処理が始まった瞬間。",
+        "stop_complete": "Minecraft サーバーの停止が完了した瞬間。",
+        "crashed": "Minecraft サーバーがクラッシュした瞬間。",
+        "force_killed": "強制終了 (kill) された瞬間。",
+        "unresponsive": "Minecraft サーバーが応答不能 (Can't keep up! 等) になった瞬間。",
+        "start_failed": "Minecraft サーバーの起動に失敗した瞬間。",
+        "consecutive_start_failed": "連続して起動失敗した回数。例: 3 回以上で通知。",
+        "watchdog_kill": "Watchdog によって強制停止された瞬間。",
+        "sleep_enter": "Minecraft サーバーがスリーピング状態に入った瞬間 (Paper 等)。",
+        "sleep_exit": "Minecraft サーバーがスリーピング状態から復帰した瞬間 (Paper 等)。",
+        "exit_code_eq": "Minecraft サーバープロセスの終了コード。例: 0 (正常終了) と一致したとき。"
+      },
+      "player": {
+        "count": "現在のオンラインプレイヤー数。例: 1 以上でブロードキャスト。",
+        "count_change": "前回サンプリングからのプレイヤー数の差分。例: +1 以上で「人が来た」。",
+        "join_from_empty": "無人状態から最初の 1 人が参加した瞬間。",
+        "last_left": "最後のプレイヤーが退出して無人になった瞬間。",
+        "join": "誰かが参加した瞬間。",
+        "leave": "誰かが退出した瞬間。",
+        "first_join": "初めてそのサーバーに参加したプレイヤーがいた瞬間。",
+        "join_during_sleep": "サーバースリープ中に参加試行があった瞬間。プラグイン依存のため取得困難な場合があります。",
+        "specific_player": "値に入力したプレイヤー名と一致した参加/操作で成立。例: \"Notch\"。",
+        "permission_group": "値に入力した権限グループ名と一致したとき。LuckPerms 等が必要なため実装困難。",
+        "afk_count": "AFK 状態のプレイヤー数。プラグイン依存で取得困難。",
+        "login_failed": "ログイン認証に失敗した瞬間。",
+        "kick": "プレイヤーがキックされた瞬間。",
+        "ban": "プレイヤーが BAN された瞬間。",
+        "whitelist_reject": "ホワイトリスト未登録で拒否された瞬間。"
+      },
+      "world": {
+        "save_start": "ワールド保存処理が始まった瞬間。",
+        "save_complete": "ワールド保存処理が正常に完了した瞬間。",
+        "save_failed": "ワールド保存処理が失敗した瞬間。",
+        "auto_save": "自動保存が走った瞬間。",
+        "no_save_for_minutes": "値で指定した分数以上、保存完了イベントが起きていなければ成立。",
+        "world_file_changed": "ワールドファイルが外部から変更された瞬間。",
+        "world_corrupted": "ワールド破損が検知された瞬間 (チャンク不整合・データ破損等)。",
+        "playerdata_save_failed": "プレイヤーデータ保存が失敗した瞬間。",
+        "dimension_size_growth_mb": "ディメンション (オーバーワールド / ネザー等) ごとの容量増加量。"
+      },
+      "backup": {
+        "started": "バックアップが始まった瞬間。",
+        "completed": "バックアップが正常に完了した瞬間。",
+        "failed": "バックアップが失敗した瞬間。",
+        "aborted": "バックアップがキャンセル / 中断された瞬間。",
+        "verified_ok": "バックアップ検証 (整合性チェック) が成功した瞬間。",
+        "verified_failed": "バックアップ検証 (整合性チェック) が失敗した瞬間。",
+        "rotation_done": "保持件数を超えた古いバックアップが整理された瞬間。",
+        "size_changed_mb": "前回バックアップからの容量変化量 (MB)。",
+        "restore_started": "リストアが始まった瞬間。",
+        "restore_completed": "リストアが正常に完了した瞬間。",
+        "restore_failed": "リストアが失敗した瞬間。",
+        "restore_verify_failed": "リストア後の検証 (整合性チェック) が失敗した瞬間。"
+      },
+      "update": {
+        "server_update_detected": "サーバー本体の新バージョン検知 (外部イベントで通知)。",
+        "plugin_update_detected": "プラグインの新バージョン検知 (外部イベントで通知)。",
+        "mod_update_detected": "Mod の新バージョン検知 (外部イベントで通知)。",
+        "download_done": "更新ファイルのダウンロード完了 (外部イベント)。",
+        "apply_done": "更新の適用が完了 (外部イベント)。",
+        "apply_failed": "更新の適用が失敗 (外部イベント)。",
+        "added": "プラグイン / Mod が追加された (外部イベント)。",
+        "removed": "プラグイン / Mod が削除された (外部イベント)。",
+        "version_changed": "プラグイン / Mod のバージョンが変わった (外部イベント)。",
+        "incompatible": "プラグイン / Mod の互換性エラー検知 (外部イベント)。"
+      },
+      "log": {
+        "match_string": "サーバーログに値の文字列が含まれていれば成立。例: \"OutOfMemoryError\"。",
+        "match_regex": "サーバーログが値の正規表現にマッチすれば成立。例: \"^\\\\[ERROR\\\\].*Failed\"。",
+        "no_log_for_minutes": "値で指定した分数以上、ログ行が一切出ていなければ成立。例: 5 分以上ログ無し。",
+        "error_log": "[ERROR] レベルのログ行が出力された瞬間。",
+        "warning_log": "[WARN] レベルのログ行が出力された瞬間。",
+        "exception": "Java 例外スタックトレースが出力された瞬間。",
+        "fatal": "[FATAL] レベルのログ行が出力された瞬間。",
+        "load_warning": "「Can't keep up! 」など負荷警告ログが出た瞬間。",
+        "chat": "チャット行 (`<player> message`) が出た瞬間。",
+        "command_executed": "ユーザーが /コマンドを実行した瞬間。",
+        "rcon_response": "RCON 応答に値の文字列が含まれていれば成立。RCON 連携が必要。",
+        "missing_log": "本来出力されるべきログが指定時間内に出力されない場合。実装困難。"
+      },
+      "dependency": {
+        "task_started": "値で指定したタスクが起動した瞬間。",
+        "task_succeeded": "値で指定したタスクが成功で終わった瞬間。",
+        "task_finished": "値で指定したタスクが終了 (成功/失敗/中止) した瞬間。",
+        "task_failed": "値で指定したタスクが失敗で終わった瞬間。",
+        "task_aborted": "値で指定したタスクが中止された瞬間。",
+        "task_timeout": "値で指定したタスクがタイムアウトした瞬間。",
+        "task_exit_code": "値で指定したタスクの終了コード。例: 0 で成立。",
+        "all_succeeded": "値にカンマ区切りで複数のタスク ID を指定し、すべて成功なら成立。",
+        "any_failed": "値にカンマ区切りで複数のタスク ID を指定し、いずれか 1 つでも失敗なら成立。",
+        "chain_completed": "値にカンマ区切りで複数のタスク ID を指定し、すべて (成功/失敗/中止) 終端なら成立。"
+      },
+      "external": {
+        "webhook": "POST /scheduler/events で受信した webhook イベント。値に「イベント名」を入れて識別します。例: \"ci-passed\"。",
+        "http_health_changed": "外部 HTTP エンドポイントの死活が変化したイベント (外部から push)。",
+        "file_created": "ファイル作成イベント (外部監視ツールから push)。値にファイル名 / パス。",
+        "file_modified": "ファイル変更イベント (外部監視ツールから push)。値にファイル名 / パス。",
+        "file_deleted": "ファイル削除イベント (外部監視ツールから push)。値にファイル名 / パス。",
+        "port_open": "指定ポートが開いたイベント (外部監視ツールから push)。値にポート番号。",
+        "port_close": "指定ポートが閉じたイベント (外部監視ツールから push)。値にポート番号。",
+        "process_started": "外部プロセスが起動したイベント。値にプロセス名 / PID。",
+        "process_stopped": "外部プロセスが停止したイベント。値にプロセス名 / PID。",
+        "api_value_eq": "外部 API の値が一致したときのイベント。値に期待値。",
+        "queue_count": "外部キューの滞留件数。値に閾値の数値。"
+      },
+      "manual": {
+        "manual_run": "UI から手動実行ボタンを押した瞬間。",
+        "registered": "このスケジュールプロファイルが新規登録された瞬間。",
+        "updated": "このスケジュールプロファイルが更新された瞬間。",
+        "system_started": "Sector-Tail 自身が起動した瞬間。",
+        "logon": "OS のログオンイベント。OS 仕様で安定実装が困難なため代替手段を検討してください。",
+        "session_changed": "OS のセッション状態変化。実装困難。",
+        "idle": "OS のアイドル開始。実装困難。",
+        "wake_from_sleep": "OS のスリープ復帰。実装困難。"
+      }
+    },
+    "cond_placeholder": {
+      "host": {
+        "cpu_percent": "例: 60",
+        "cpu_temp": "例: 80",
+        "ram_percent": "例: 90",
+        "ram_free_mb": "例: 512",
+        "swap_percent": "例: 50",
+        "disk_percent": "例: 90",
+        "disk_free_gb": "例: 5",
+        "disk_io_mbps": "例: 100",
+        "load_average": "例: 2.0",
+        "net_bandwidth_mbps": "例: 100",
+        "process_count": "例: 500",
+        "host_uptime_minutes": "例: 60"
+      },
+      "mc_perf": {
+        "tps": "例: 18",
+        "mspt": "例: 50",
+        "tick_lag_ms": "例: 100",
+        "entity_count": "例: 5000",
+        "tile_entity_count": "例: 1000",
+        "chunk_loads_per_sec": "例: 50",
+        "world_size_gb": "例: 5",
+        "world_growth_mb": "例: 100"
+      },
+      "server_state": {
+        "consecutive_start_failed": "例: 3",
+        "exit_code_eq": "例: 0"
+      },
+      "player": {
+        "count": "例: 1",
+        "count_change": "例: 1",
+        "specific_player": "例: Notch",
+        "permission_group": "例: admin",
+        "afk_count": "例: 1"
+      },
+      "world": {
+        "no_save_for_minutes": "例: 30",
+        "dimension_size_growth_mb": "例: 100"
+      },
+      "backup": {
+        "size_changed_mb": "例: 100"
+      },
+      "log": {
+        "match_string": "例: OutOfMemoryError",
+        "match_regex": "例: ^\\[ERROR\\].*Failed",
+        "no_log_for_minutes": "例: 5",
+        "rcon_response": "例: Saved the game"
+      },
+      "dependency": {
+        "task_started": "対象タスクの ID",
+        "task_succeeded": "対象タスクの ID",
+        "task_finished": "対象タスクの ID",
+        "task_failed": "対象タスクの ID",
+        "task_aborted": "対象タスクの ID",
+        "task_timeout": "対象タスクの ID",
+        "task_exit_code": "例: 0",
+        "all_succeeded": "タスク ID をカンマ区切りで入力 (例: id-1, id-2)",
+        "any_failed": "タスク ID をカンマ区切りで入力 (例: id-1, id-2)",
+        "chain_completed": "タスク ID をカンマ区切りで入力 (例: id-1, id-2)"
+      },
+      "external": {
+        "webhook": "例: ci-passed",
+        "http_health_changed": "例: api.example.com",
+        "file_created": "例: /data/incoming/*.zip",
+        "file_modified": "例: /etc/server.properties",
+        "file_deleted": "例: /tmp/lock",
+        "port_open": "例: 25565",
+        "port_close": "例: 25565",
+        "process_started": "例: nginx",
+        "process_stopped": "例: nginx",
+        "api_value_eq": "例: status=ok",
+        "queue_count": "例: 100"
+      }
+    },
+    "cond_example": {
+      "host": {
+        "cpu_percent": "例: CPU 使用率 が 60% 以上 → 重い処理を保留",
+        "cpu_temp": "例: CPU 温度 が 80℃ 以上 → 安全停止",
+        "ram_percent": "例: RAM 使用率 が 90% 以上 → ガベージコレクト",
+        "ram_free_mb": "例: 空き RAM が 512MB 以下 → 警告",
+        "disk_percent": "例: ディスク使用率 が 90% 以上 → 古いバックアップを削除",
+        "disk_free_gb": "例: 空きディスク が 5GB 以下 → バックアップを抑制",
+        "disk_io_mbps": "例: ディスク I/O が 100MB/s 以上 → 重い処理を回避",
+        "net_bandwidth_mbps": "例: ネット帯域 が 100Mbps 以上 → 大容量転送を保留",
+        "process_count": "例: プロセス数 が 500 以上 → 警告"
+      },
+      "mc_perf": {
+        "tps": "例: TPS が 18 以下 → 自動再起動",
+        "mspt": "例: MSPT が 50ms 以上 → 警告",
+        "world_size_gb": "例: ワールド容量 が 5GB 以上 → 容量警告"
+      },
+      "player": {
+        "count": "例: プレイヤー数 が 1 以上 → アナウンス",
+        "specific_player": "例: 特定プレイヤー \"Notch\" → 追加処理"
+      },
+      "log": {
+        "match_string": "例: ログに \"OutOfMemoryError\" を含む → 再起動",
+        "match_regex": "例: 正規表現 \"^\\\\[ERROR\\\\].*Failed\" 一致 → 通知",
+        "no_log_for_minutes": "例: 5 分以上ログ無し → 応答不能と判定して再起動"
+      },
+      "external": {
+        "webhook": "例: webhook イベント名 \"ci-passed\" 受信 → デプロイ",
+        "port_open": "例: ポート 25565 が開いた → 受付開始通知"
       }
     }
   },

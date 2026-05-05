@@ -806,7 +806,15 @@
     "value_placeholder": "value",
     "value2_placeholder": "value2",
     "value_event_hint": "Triggered when the event occurs (no value required)",
+    "task_ref_placeholder": "Target task ID",
+    "task_ref_list_placeholder": "Comma-separated task IDs (e.g. id-1, id-2)",
     "cond_unimplemented_hint": "This trigger is not yet evaluated by the backend, so it may not actually fire even if selected.",
+    "cond_unimplementable_hint": "This trigger is hard to implement reliably due to OS / runtime constraints. Please use an external event (Webhook etc.) to push an equivalent notification instead.",
+    "tooltip_aria_category": "Category description",
+    "tooltip_aria_trigger": "Trigger description",
+    "tooltip_aria_operator": "Operator description",
+    "tooltip_aria_value": "Value description",
+    "tooltip_aria_negate": "Negate description",
     "duration_seconds_help": "Condition must hold for at least this many seconds (e.g. TPS <= 18 for 60s)",
     "within_seconds_help": "Event must have occurred within the last N seconds",
     "cooldown_seconds_help": "Suppress re-firing for N seconds after the previous match",
@@ -814,6 +822,7 @@
     "occurrences_window_help": "Window length (in seconds) used to count occurrences",
     "edge_help": "Edge filter: only match on rising / falling / changed / recovered transitions",
     "negate": "Negate",
+    "negate_help": "Inverts the result of this condition (e.g. \"CPU >= 80%\" becomes \"CPU < 80%\").",
     "negate_group": "Negate this group",
     "modifier_toggle": "Modifiers",
     "duration_seconds": "Duration(s)",
@@ -874,9 +883,18 @@
       "sat": "Sat"
     },
     "month": {
-      "jan": "Jan", "feb": "Feb", "mar": "Mar", "apr": "Apr",
-      "may": "May", "jun": "Jun", "jul": "Jul", "aug": "Aug",
-      "sep": "Sep", "oct": "Oct", "nov": "Nov", "dec": "Dec"
+      "jan": "Jan",
+      "feb": "Feb",
+      "mar": "Mar",
+      "apr": "Apr",
+      "may": "May",
+      "jun": "Jun",
+      "jul": "Jul",
+      "aug": "Aug",
+      "sep": "Sep",
+      "oct": "Oct",
+      "nov": "Nov",
+      "dec": "Dec"
     },
     "easy": {
       "custom_title": "Custom time",
@@ -923,10 +941,10 @@
       "player": "Conditions about player count and join / leave events.",
       "world": "Conditions about world saves and world files.",
       "backup": "Conditions about ongoing backup or restore operations.",
-      "update": "Conditions about server / plugin / mod update detection (note: most items are not yet implemented).",
+      "update": "Conditions about server / plugin / mod update detection. Evaluated via incoming external events.",
       "log": "Conditions about server console logs (string match, regex, log levels, etc.).",
       "dependency": "Depend on completion status of other scheduler tasks.",
-      "external": "External events such as webhooks, file watchers, or port monitoring.",
+      "external": "External events such as webhooks, file watchers, or port monitoring. Push via POST /scheduler/events.",
       "manual": "Sector-Tail's own system events (manual run, registered, system started, etc.)."
     },
     "op": {
@@ -948,6 +966,26 @@
       "one_of": "one of",
       "none_of": "none of",
       "occurred": "occurred"
+    },
+    "op_desc": {
+      "eq": "Match when the value is exactly equal.",
+      "ne": "Match when the value is not equal.",
+      "ge": "Match when the value is greater than or equal to (≧).",
+      "le": "Match when the value is less than or equal to (≦).",
+      "gt": "Match when the value is strictly greater than (>).",
+      "lt": "Match when the value is strictly less than (<).",
+      "between": "Match when the value is within the [low, high] range.",
+      "not_between": "Match when the value is outside the [low, high] range.",
+      "contains": "Match when the string contains the given value.",
+      "not_contains": "Match when the string does NOT contain the given value.",
+      "starts_with": "Match when the string starts with the given value.",
+      "ends_with": "Match when the string ends with the given value.",
+      "regex": "Match when the value matches the given regular expression.",
+      "exists": "Match when the value is present.",
+      "not_exists": "Match when the value is absent.",
+      "one_of": "Match when the value is one of the listed entries.",
+      "none_of": "Match when the value is none of the listed entries.",
+      "occurred": "Match when the event has occurred (no value required)."
     },
     "value": {
       "bool_true": "True",
@@ -1027,27 +1065,29 @@
       "join_or": "or",
       "not_wrap": "NOT ({body})",
       "leaf_op": "{head} {op}",
-      "leaf_op_value": "{head} {op} {value}",
+      "leaf_op_value": "{head} is {value} {op}",
+      "leaf_op_range": "{head} is {value} to {value2} ({op})",
+      "leaf_event": "{head} occurred",
       "leaf_duration": "{body} sustained for {seconds}s",
       "leaf_occurrences": "{body} {count} times within {window}s",
       "leaf_edge": "{body} ({edge})"
     },
     "cond": {
       "host": {
-        "cpu_percent": "Host CPU usage",
-        "cpu_temp": "Host CPU temperature",
-        "ram_percent": "Host RAM usage",
-        "ram_free_mb": "Host free RAM",
-        "swap_percent": "Host swap usage",
-        "disk_percent": "Host disk usage",
-        "disk_free_gb": "Host free disk",
-        "disk_io_mbps": "Host disk I/O",
-        "load_average": "Host load average (1 min)",
-        "net_bandwidth_mbps": "Host net bandwidth",
-        "net_anomaly": "Host network anomaly",
-        "process_count": "Host process count",
+        "cpu_percent": "CPU usage",
+        "cpu_temp": "CPU temperature",
+        "ram_percent": "RAM usage",
+        "ram_free_mb": "Free RAM",
+        "swap_percent": "Swap usage",
+        "disk_percent": "Disk usage",
+        "disk_free_gb": "Free disk",
+        "disk_io_mbps": "Disk I/O",
+        "load_average": "Load average (1 min)",
+        "net_bandwidth_mbps": "Net bandwidth",
+        "net_anomaly": "Network anomaly",
+        "process_count": "Process count",
         "host_uptime_minutes": "Host uptime",
-        "power_state": "Host power state",
+        "power_state": "Power state",
         "host_started": "Host startup event",
         "logon": "Host logon event",
         "idle": "Host idle event",
@@ -1104,7 +1144,7 @@
         "world_file_changed": "World file changed",
         "world_corrupted": "World corrupted",
         "playerdata_save_failed": "Player data save failed",
-        "dimension_size_growth_mb": "Dimension growth (MB)"
+        "dimension_size_growth_mb": "Dimension growth"
       },
       "backup": {
         "started": "Backup started",
@@ -1114,7 +1154,7 @@
         "verified_ok": "Backup verified",
         "verified_failed": "Backup verify failed",
         "rotation_done": "Rotation done",
-        "size_changed_mb": "Size changed (MB)",
+        "size_changed_mb": "Size changed",
         "restore_started": "Restore started",
         "restore_completed": "Restore completed",
         "restore_failed": "Restore failed",
@@ -1184,24 +1224,258 @@
     },
     "cond_desc": {
       "host": {
-        "cpu_percent": "Overall host CPU utilization (%). Useful for hold-off when load is high.",
-        "cpu_temp": "Host CPU temperature (℃). Only available on systems exposing thermal sensors.",
-        "ram_percent": "Host RAM usage as a percentage.",
-        "ram_free_mb": "Host free RAM in MB. Match when free memory drops below the threshold.",
-        "swap_percent": "Host swap usage (%).",
+        "cpu_percent": "Overall host CPU utilization (%). Useful for hold-off when load is high. e.g. >= 60% to defer.",
+        "cpu_temp": "Host CPU temperature (℃). Only available on systems exposing thermal sensors. e.g. >= 80℃ to safe-stop.",
+        "ram_percent": "Host RAM usage as a percentage. e.g. >= 90% to trigger GC.",
+        "ram_free_mb": "Host free RAM in MB. Match when free memory drops below the threshold. e.g. <= 512MB to warn.",
+        "swap_percent": "Host swap usage (%). High swap means performance degradation.",
         "disk_percent": "Disk usage (%) on the boot volume.",
-        "disk_free_gb": "Free disk space (GB) on the boot volume.",
-        "disk_io_mbps": "Host disk I/O throughput (MB/s). Backend not yet implemented.",
+        "disk_free_gb": "Free disk space (GB) on the boot volume. e.g. <= 5GB to skip backups.",
+        "disk_io_mbps": "Host disk I/O throughput (MB/s). Sampled as a delta between intervals.",
         "load_average": "Host 1-minute load average (Linux). Compare with a numeric threshold.",
-        "net_bandwidth_mbps": "Host network bandwidth in Mbps. Backend not yet implemented.",
-        "net_anomaly": "Host network anomaly detection. Treated as an event. Backend not yet implemented.",
+        "net_bandwidth_mbps": "Host network bandwidth in Mbps. Sampled as a delta between intervals.",
+        "net_anomaly": "Host network anomaly detection. Fires when errin/errout/dropin/dropout counters increase.",
         "process_count": "Number of host processes. Compare with a numeric threshold.",
         "host_uptime_minutes": "Minutes since the host last booted.",
         "power_state": "Host power state. Choose from AC powered / On battery / Charging / Low power / Unknown.",
         "host_started": "Fires once when the host (and Sector-Tail) just started.",
-        "logon": "Fires when a user logs onto the host OS. Backend not yet implemented.",
-        "idle": "Fires when the host OS enters an idle state. Backend not yet implemented.",
-        "wake_from_sleep": "Fires when the host OS resumes from sleep. Backend not yet implemented."
+        "logon": "Fires when a user logs onto the host OS. Hard to implement reliably across OSes — use external Webhook events instead.",
+        "idle": "Fires when the host OS enters an idle state. Hard to implement reliably — use external events instead.",
+        "wake_from_sleep": "Fires when the host OS resumes from sleep. Hard to implement reliably — use external events instead."
+      },
+      "mc_perf": {
+        "tps": "Minecraft TPS (ticks per second). 20 is ideal; lower means lag. e.g. <= 18 to auto-restart.",
+        "mspt": "Average ms per tick. 50ms breaks 20 TPS.",
+        "tick_lag_ms": "Tick lag in ms.",
+        "entity_count": "Total loaded entities in the world.",
+        "tile_entity_count": "Total tile entities (chests, hoppers, etc.).",
+        "chunk_loads_per_sec": "Chunk loads per second, parsed from server log tail.",
+        "world_size_gb": "World folder total size (GB).",
+        "world_growth_mb": "Growth in MB since the previous sample."
+      },
+      "server_state": {
+        "start_begin": "Fires the moment the Minecraft server begins starting.",
+        "start_complete": "Fires the moment the Minecraft server finishes starting.",
+        "stop_begin": "Fires the moment the server begins stopping.",
+        "stop_complete": "Fires the moment the server has stopped.",
+        "crashed": "Fires the moment the server crashes.",
+        "force_killed": "Fires the moment the server is force-killed.",
+        "unresponsive": "Fires when the server becomes unresponsive (e.g. \"Can't keep up!\").",
+        "start_failed": "Fires when the server start fails.",
+        "consecutive_start_failed": "Number of consecutive start failures. e.g. >= 3 to alert.",
+        "watchdog_kill": "Fires when the watchdog forcibly stopped the server.",
+        "sleep_enter": "Fires when the Minecraft server enters its sleeping state (Paper).",
+        "sleep_exit": "Fires when the Minecraft server resumes from sleeping state (Paper).",
+        "exit_code_eq": "Server process exit code. e.g. = 0 for normal termination."
+      },
+      "player": {
+        "count": "Current online player count. e.g. >= 1 to broadcast.",
+        "count_change": "Difference from the previous sample. e.g. >= 1 means \"someone joined\".",
+        "join_from_empty": "Fires when the very first player joins on an empty server.",
+        "last_left": "Fires when the last player leaves and the server becomes empty.",
+        "join": "Fires when any player joins.",
+        "leave": "Fires when any player leaves.",
+        "first_join": "Fires when a player who has never joined this server before joins.",
+        "join_during_sleep": "Fires when a join attempt happens during server sleep. Plugin dependent.",
+        "specific_player": "Match when the player name equals the value. e.g. \"Notch\".",
+        "permission_group": "Match when the permission group equals the value. Requires LuckPerms etc.; hard to implement.",
+        "afk_count": "Number of AFK players. Plugin dependent; hard to implement.",
+        "login_failed": "Fires on failed login authentication.",
+        "kick": "Fires when a player is kicked.",
+        "ban": "Fires when a player is banned.",
+        "whitelist_reject": "Fires when a non-whitelisted user is rejected."
+      },
+      "world": {
+        "save_start": "Fires when world save starts.",
+        "save_complete": "Fires when world save completes successfully.",
+        "save_failed": "Fires when world save fails.",
+        "auto_save": "Fires when auto-save runs.",
+        "no_save_for_minutes": "Match when no save_complete event has occurred for the given number of minutes.",
+        "world_file_changed": "Fires when the world file is modified externally.",
+        "world_corrupted": "Fires when world corruption (chunk/data) is detected.",
+        "playerdata_save_failed": "Fires when player data save fails.",
+        "dimension_size_growth_mb": "Per-dimension growth in MB."
+      },
+      "backup": {
+        "started": "Fires when a backup starts.",
+        "completed": "Fires when a backup completes successfully.",
+        "failed": "Fires when a backup fails.",
+        "aborted": "Fires when a backup is cancelled / aborted.",
+        "verified_ok": "Fires when backup integrity verification passes.",
+        "verified_failed": "Fires when backup integrity verification fails.",
+        "rotation_done": "Fires when retention rotation removed older backups.",
+        "size_changed_mb": "Difference (MB) from the previous backup size.",
+        "restore_started": "Fires when restore starts.",
+        "restore_completed": "Fires when restore completes successfully.",
+        "restore_failed": "Fires when restore fails.",
+        "restore_verify_failed": "Fires when post-restore verification fails."
+      },
+      "update": {
+        "server_update_detected": "New server build detected (push via external event).",
+        "plugin_update_detected": "Plugin update detected (push via external event).",
+        "mod_update_detected": "Mod update detected (push via external event).",
+        "download_done": "Update downloaded (push via external event).",
+        "apply_done": "Update applied successfully (push via external event).",
+        "apply_failed": "Update application failed (push via external event).",
+        "added": "Plugin / mod added (push via external event).",
+        "removed": "Plugin / mod removed (push via external event).",
+        "version_changed": "Plugin / mod version changed (push via external event).",
+        "incompatible": "Plugin / mod compatibility error detected (push via external event)."
+      },
+      "log": {
+        "match_string": "Match when the server log contains the value as a substring. e.g. \"OutOfMemoryError\".",
+        "match_regex": "Match when the server log line matches the regex. e.g. \"^\\\\[ERROR\\\\].*Failed\".",
+        "no_log_for_minutes": "Match when no log line has been emitted for the given number of minutes.",
+        "error_log": "Fires when an [ERROR] level log line is emitted.",
+        "warning_log": "Fires when a [WARN] level log line is emitted.",
+        "exception": "Fires when a Java exception stack trace appears in the log.",
+        "fatal": "Fires when a [FATAL] level log line is emitted.",
+        "load_warning": "Fires on load warning logs (e.g. \"Can't keep up!\").",
+        "chat": "Fires when a chat line (`<player> message`) is emitted.",
+        "command_executed": "Fires when a /command is executed by a user.",
+        "rcon_response": "Match when an RCON response contains the value. Requires RCON integration.",
+        "missing_log": "Match when an expected log line is NOT seen within a window. Hard to implement reliably."
+      },
+      "dependency": {
+        "task_started": "Fires when the referenced task started.",
+        "task_succeeded": "Fires when the referenced task ended successfully.",
+        "task_finished": "Fires when the referenced task ended (success/failed/aborted).",
+        "task_failed": "Fires when the referenced task ended with failure.",
+        "task_aborted": "Fires when the referenced task was aborted.",
+        "task_timeout": "Fires when the referenced task timed out.",
+        "task_exit_code": "Match the referenced task's exit code. e.g. = 0.",
+        "all_succeeded": "Provide a comma-separated list of task IDs in the value. Match when ALL succeeded.",
+        "any_failed": "Provide a comma-separated list of task IDs in the value. Match when ANY failed.",
+        "chain_completed": "Provide a comma-separated list of task IDs in the value. Match when ALL terminated (success / failed / aborted)."
+      },
+      "external": {
+        "webhook": "Webhook event received via POST /scheduler/events. Use the value to identify the event name. e.g. \"ci-passed\".",
+        "http_health_changed": "External HTTP health change event (push from external monitor).",
+        "file_created": "File created event (push from external watcher). Value: file name / path.",
+        "file_modified": "File modified event (push from external watcher). Value: file name / path.",
+        "file_deleted": "File deleted event (push from external watcher). Value: file name / path.",
+        "port_open": "Port-open event (push from external monitor). Value: port number.",
+        "port_close": "Port-close event (push from external monitor). Value: port number.",
+        "process_started": "External process started event. Value: process name / PID.",
+        "process_stopped": "External process stopped event. Value: process name / PID.",
+        "api_value_eq": "External API returned the expected value. Value: expected payload.",
+        "queue_count": "External queue depth. Value: numeric threshold."
+      },
+      "manual": {
+        "manual_run": "Fires when the user clicks the manual run button.",
+        "registered": "Fires when this scheduler profile is newly registered.",
+        "updated": "Fires when this scheduler profile is updated.",
+        "system_started": "Fires when Sector-Tail itself starts up.",
+        "logon": "OS logon event. Hard to implement reliably; please use an external event instead.",
+        "session_changed": "OS session state change. Hard to implement reliably.",
+        "idle": "OS idle entered. Hard to implement reliably.",
+        "wake_from_sleep": "OS resume from sleep. Hard to implement reliably."
+      }
+    },
+    "cond_placeholder": {
+      "host": {
+        "cpu_percent": "e.g. 60",
+        "cpu_temp": "e.g. 80",
+        "ram_percent": "e.g. 90",
+        "ram_free_mb": "e.g. 512",
+        "swap_percent": "e.g. 50",
+        "disk_percent": "e.g. 90",
+        "disk_free_gb": "e.g. 5",
+        "disk_io_mbps": "e.g. 100",
+        "load_average": "e.g. 2.0",
+        "net_bandwidth_mbps": "e.g. 100",
+        "process_count": "e.g. 500",
+        "host_uptime_minutes": "e.g. 60"
+      },
+      "mc_perf": {
+        "tps": "e.g. 18",
+        "mspt": "e.g. 50",
+        "tick_lag_ms": "e.g. 100",
+        "entity_count": "e.g. 5000",
+        "tile_entity_count": "e.g. 1000",
+        "chunk_loads_per_sec": "e.g. 50",
+        "world_size_gb": "e.g. 5",
+        "world_growth_mb": "e.g. 100"
+      },
+      "server_state": {
+        "consecutive_start_failed": "e.g. 3",
+        "exit_code_eq": "e.g. 0"
+      },
+      "player": {
+        "count": "e.g. 1",
+        "count_change": "e.g. 1",
+        "specific_player": "e.g. Notch",
+        "permission_group": "e.g. admin",
+        "afk_count": "e.g. 1"
+      },
+      "world": {
+        "no_save_for_minutes": "e.g. 30",
+        "dimension_size_growth_mb": "e.g. 100"
+      },
+      "backup": {
+        "size_changed_mb": "e.g. 100"
+      },
+      "log": {
+        "match_string": "e.g. OutOfMemoryError",
+        "match_regex": "e.g. ^\\[ERROR\\].*Failed",
+        "no_log_for_minutes": "e.g. 5",
+        "rcon_response": "e.g. Saved the game"
+      },
+      "dependency": {
+        "task_started": "Target task ID",
+        "task_succeeded": "Target task ID",
+        "task_finished": "Target task ID",
+        "task_failed": "Target task ID",
+        "task_aborted": "Target task ID",
+        "task_timeout": "Target task ID",
+        "task_exit_code": "e.g. 0",
+        "all_succeeded": "Comma-separated task IDs (e.g. id-1, id-2)",
+        "any_failed": "Comma-separated task IDs (e.g. id-1, id-2)",
+        "chain_completed": "Comma-separated task IDs (e.g. id-1, id-2)"
+      },
+      "external": {
+        "webhook": "e.g. ci-passed",
+        "http_health_changed": "e.g. api.example.com",
+        "file_created": "e.g. /data/incoming/*.zip",
+        "file_modified": "e.g. /etc/server.properties",
+        "file_deleted": "e.g. /tmp/lock",
+        "port_open": "e.g. 25565",
+        "port_close": "e.g. 25565",
+        "process_started": "e.g. nginx",
+        "process_stopped": "e.g. nginx",
+        "api_value_eq": "e.g. status=ok",
+        "queue_count": "e.g. 100"
+      }
+    },
+    "cond_example": {
+      "host": {
+        "cpu_percent": "e.g. CPU usage >= 60% → defer heavy tasks",
+        "cpu_temp": "e.g. CPU temp >= 80℃ → safe stop",
+        "ram_percent": "e.g. RAM usage >= 90% → trigger GC",
+        "ram_free_mb": "e.g. Free RAM <= 512MB → warn",
+        "disk_percent": "e.g. Disk usage >= 90% → rotate old backups",
+        "disk_free_gb": "e.g. Free disk <= 5GB → skip backups",
+        "disk_io_mbps": "e.g. Disk I/O >= 100MB/s → defer heavy tasks",
+        "net_bandwidth_mbps": "e.g. Net bandwidth >= 100Mbps → defer transfers",
+        "process_count": "e.g. Process count >= 500 → warn"
+      },
+      "mc_perf": {
+        "tps": "e.g. TPS <= 18 → auto-restart",
+        "mspt": "e.g. MSPT >= 50ms → warn",
+        "world_size_gb": "e.g. World size >= 5GB → capacity warn"
+      },
+      "player": {
+        "count": "e.g. Player count >= 1 → broadcast",
+        "specific_player": "e.g. Specific player \"Notch\" → extra action"
+      },
+      "log": {
+        "match_string": "e.g. Log contains \"OutOfMemoryError\" → restart",
+        "match_regex": "e.g. Regex \"^\\\\[ERROR\\\\].*Failed\" matches → notify",
+        "no_log_for_minutes": "e.g. No log for 5 min → restart"
+      },
+      "external": {
+        "webhook": "e.g. Webhook event \"ci-passed\" received → deploy",
+        "port_open": "e.g. Port 25565 opened → notify"
       }
     }
   },

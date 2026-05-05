@@ -5,6 +5,10 @@
  * [Fix ⑥/⑧] ConditionKindDef に description_key / unit / value_choices /
  *           implemented を追加し、UI の値入力切替・ツールチップ表示・
  *           未実装項目の disable に利用する。
+ *
+ * [追加修正]
+ *  - placeholder_key / example_key / implementable を追加。
+ *  - OperatorDef に description_key を追加。
  */
 
 export type CronFieldMode = 'any' | 'single' | 'list' | 'range' | 'step' | 'raw'
@@ -145,19 +149,27 @@ export interface ConditionKindDef {
   label_key: string
   /** UI ツールチップ用 (任意) */
   description_key?: string
+  /** 値入力欄の placeholder 翻訳キー (任意) */
+  placeholder_key?: string
+  /** 値入力欄の補助文言 (例) 翻訳キー (任意) */
+  example_key?: string
   value_type: ConditionValueType | string
   default_op: string
   /** 数値の単位表示 (任意) */
   unit?: string
   /** enum 型のときの選択候補 */
   value_choices?: string[]
-  /** バックエンドで評価が実装されているか。false の場合 UI で disable する。 */
+  /** バックエンドで評価が実装されているか。false の場合 UI で警告 + 控えめ表示。 */
   implemented?: boolean
+  /** OS / 環境仕様で実装困難なものを示す。false の場合は別文言で警告。 */
+  implementable?: boolean
 }
 
 export interface OperatorDef {
   id: string
   label_key: string
+  /** ツールチップ用説明 (任意) */
+  description_key?: string
 }
 
 export interface CronPresetDef {
