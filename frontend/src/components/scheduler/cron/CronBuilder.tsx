@@ -1,6 +1,12 @@
 /**
  * Cron GUI ビルダー本体。簡単指定 / 詳細指定 / 直接入力タブを切り替える。
- * 自然文プレビュー + 次回実行予定一覧をバックエンド (/scheduler/cron/preview) で算出する。
+ * 自然文プレビュー はバックエンド (/scheduler/cron/preview) で算出する。
+ *
+ * [Fix ④] 旧実装ではこのカード内にも「次回実行予定」を表示していたため、
+ *         右側の SchedulerPreviewPanel と二重表示になっていた。
+ *         次回実行予定の責務は SchedulerPreviewPanel に一本化し、
+ *         本カードでは Cron 式 + 自然文 (プレビュー説明) のみを表示する。
+ *         Cron 式 / 自然文 / 次回実行予定 のいずれの情報も UI 全体としては失っていない。
  */
 'use client'
 import { useEffect, useMemo, useState } from 'react'
@@ -8,7 +14,6 @@ import { useI18n } from '@/contexts/I18nContext'
 import { schedulerApi } from '@/lib/api'
 import {
   buildCronFromFields,
-  defaultCronFields,
   parseCronToFields,
   validateCronSyntax,
   type CronFieldsState,
@@ -56,15 +61,14 @@ export default function CronBuilder({
 }: Props) {
   const { t } = useI18n()
   const [tab, setTab] = useState<'easy' | 'advanced' | 'raw'>(mode)
-  const [localFields, setLocalFields] = useState<CronFieldsState>(
+  const [, setLocalFields] = useState<CronFieldsState>(
     fields ?? parseCronToFields(cron, seconds, year),
   )
   const [preview, setPreview] = useState<{
     valid: boolean
     reason?: string | null
     description?: { fallback?: string }
-    next_runs?: string[]
-  }>({ valid: true, next_runs: [] })
+  }>({ valid: true })
 
   const validation = useMemo(() => validateCronSyntax(cron), [cron])
 
@@ -74,15 +78,29 @@ export default function CronBuilder({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cron, seconds, year, mode])
 
-  // バックエンドへ問い合わせて自然文 + 次回実行予定を取得
+  // バックエンドへ問い合わせて自然文 (description.fallback) のみを取得する。
+  // 次回実行予定は SchedulerPreviewPanel が一元的に表示する。
   useEffect(() => {
     let cancelled = false
     const run = async () => {
       try {
-        const res = await schedulerApi.cronPreview({ cron, seconds, year, timezone, count: 5 })
-        if (!cancelled) setPreview(res.data)
+        const res = await schedulerApi.cronPreview({
+          cron,
+          seconds,
+          year,
+          timezone,
+          // count=0 にしても API 側のデフォルトが 5 のため、UI 側で next_runs を捨てる方針
+          count: 1,
+        })
+        if (!cancelled) {
+          setPreview({
+            valid: res.data.valid,
+            reason: res.data.reason,
+            description: res.data.description,
+          })
+        }
       } catch {
-        if (!cancelled) setPreview({ valid: false, reason: 'request_failed', next_runs: [] })
+        if (!cancelled) setPreview({ valid: false, reason: 'request_failed' })
       }
     }
     void run()
@@ -117,6 +135,10 @@ export default function CronBuilder({
     onChange({ ...next, fields: f, mode: 'raw', presetId })
   }
 
+  // localFields は state として保持しているがレンダーには使わない。
+  // (CronAdvancedMode へは props.fields を直接流す)
+  const advFields = fields ?? parseCronToFields(cron, seconds, year)
+
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap gap-2">
@@ -146,7 +168,7 @@ export default function CronBuilder({
       {tab === 'easy' && (
         <CronEasyMode presets={presets} cron={cron} onChange={updateFromEasy} selectedPresetId={presetId} />
       )}
-      {tab === 'advanced' && <CronAdvancedMode fields={localFields} onChange={updateFromFields} />}
+      {tab === 'advanced' && <CronAdvancedMode fields={advFields} onChange={updateFromFields} />}
       {tab === 'raw' && (
         <CronDirectInput
           cron={cron}
@@ -157,6 +179,11 @@ export default function CronBuilder({
         />
       )}
 
+      {/*
+        Cron 式 + 自然文 (description.fallback) を 1 枚のサマリカードに集約。
+        次回実行予定は右側の SchedulerPreviewPanel に統一表示するため、
+        ここでは表示しない (Fix ④)。
+      */}
       <div className="rounded-2xl bg-pastel-blue/10 p-3 dark:bg-dream-bg/60">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs font-bold text-gray-500">{t('scheduler.cron_summary')}</span>
@@ -177,20 +204,7 @@ export default function CronBuilder({
         <p className="mt-2 text-sm text-gray-700 dark:text-gray-200">
           {preview?.description?.fallback || t('scheduler.cron_preview_loading')}
         </p>
-        <div className="mt-2">
-          <div className="text-xs font-bold text-gray-500">{t('scheduler.next_runs')}</div>
-          {(preview?.next_runs ?? []).length === 0 ? (
-            <p className="text-xs text-gray-400">{t('scheduler.next_runs_empty')}</p>
-          ) : (
-            <ul className="mt-1 space-y-1 text-xs text-gray-600 dark:text-gray-300">
-              {(preview?.next_runs ?? []).map((iso) => (
-                <li key={iso} className="font-mono">
-                  {iso}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
+        <p className="mt-1 text-xs text-gray-400">{t('scheduler.cron_next_runs_hint')}</p>
       </div>
     </div>
   )

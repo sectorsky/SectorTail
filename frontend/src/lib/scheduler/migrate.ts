@@ -3,6 +3,14 @@
  * への変換と、その逆 (シリアライズ) を担当する。
  *
  * 既存データを壊さず、UI 側で常に新モデルとして扱えるようにする。
+ *
+ * [Fix ⑥] 旧 host.net_anomaly / host.idle が bool 値で保存されていた場合、
+ *           新形式 (event 型) に読み替える。
+ *           旧 mc_perf.chunk_load_load は新名 mc_perf.chunk_loads_per_sec
+ *           へリネームされたため、保存値を読み替える。
+ * [Fix ③]   旧 builder_state.preset = "yearly" の保存値はプリセット一覧から
+ *           外れたが、cron 式そのもの ("0 3 1 1 *") は ScheduleSpec 側に
+ *           残っているので互換性は保たれる。preset を空に倒すだけで OK。
  */
 import { defaultProfileConfig, newConditionLeaf, newId } from './defaults'
 import { parseCronToFields } from './cron'
@@ -65,7 +73,33 @@ function mergeWithDefaults(base: NormalizedProfileConfig, cfg: any): NormalizedP
       fields: parseCronToFields(merged.schedule.cron, merged.schedule.seconds, merged.schedule.year),
     }
   }
+  // [Fix ③] 削除されたプリセット (yearly) を参照していたら空に倒す
+  if (merged.schedule.builder_state?.preset === 'yearly') {
+    merged.schedule.builder_state = {
+      ...merged.schedule.builder_state,
+      preset: '',
+    }
+  }
   return merged
+}
+
+/** 旧スキーマの category/kind/operator を新スキーマに読み替える。 */
+function migrateLeafShape(node: any): any {
+  let category = node.category || 'host'
+  let kind = node.kind || 'cpu_percent'
+  let operator = node.operator || 'eq'
+  let value = node.value
+
+  // [Fix ⑥] host.net_anomaly / host.idle がイベント型化したことに伴う読み替え
+  if (category === 'host' && (kind === 'net_anomaly' || kind === 'idle')) {
+    operator = 'occurred'
+    value = ''
+  }
+  // [Fix ⑧] mc_perf.chunk_load_load → mc_perf.chunk_loads_per_sec
+  if (category === 'mc_perf' && kind === 'chunk_load_load') {
+    kind = 'chunk_loads_per_sec'
+  }
+  return { ...node, category, kind, operator, value }
 }
 
 function sanitizeConditionTree(node: any): any {
@@ -81,22 +115,23 @@ function sanitizeConditionTree(node: any): any {
       children: (node.children || []).map(sanitizeConditionTree),
     }
   }
+  const migrated = migrateLeafShape(node)
   return {
-    id: node.id || newId('c'),
+    id: migrated.id || newId('c'),
     type: 'leaf',
-    category: node.category || 'host',
-    kind: node.kind || 'cpu_percent',
-    operator: node.operator || 'ge',
-    value: node.value,
-    value2: node.value2,
-    duration_seconds: Number(node.duration_seconds || 0),
-    within_seconds: Number(node.within_seconds || 0),
-    debounce_seconds: Number(node.debounce_seconds || 0),
-    cooldown_seconds: Number(node.cooldown_seconds || 0),
-    occurrences: Number(node.occurrences || 0),
-    occurrences_window_seconds: Number(node.occurrences_window_seconds || 0),
-    edge: node.edge || '',
-    negate: !!node.negate,
-    target_server_id: node.target_server_id || '',
+    category: migrated.category,
+    kind: migrated.kind,
+    operator: migrated.operator,
+    value: migrated.value,
+    value2: migrated.value2,
+    duration_seconds: Number(migrated.duration_seconds || 0),
+    within_seconds: Number(migrated.within_seconds || 0),
+    debounce_seconds: Number(migrated.debounce_seconds || 0),
+    cooldown_seconds: Number(migrated.cooldown_seconds || 0),
+    occurrences: Number(migrated.occurrences || 0),
+    occurrences_window_seconds: Number(migrated.occurrences_window_seconds || 0),
+    edge: migrated.edge || '',
+    negate: !!migrated.negate,
+    target_server_id: migrated.target_server_id || '',
   }
 }

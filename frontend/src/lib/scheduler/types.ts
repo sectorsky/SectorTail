@@ -1,6 +1,10 @@
 /**
  * スケジューラ拡張モデルのフロントエンド型定義。
  * バックエンドの services/scheduler_engine/models.py と対応する。
+ *
+ * [Fix ⑥/⑧] ConditionKindDef に description_key / unit / value_choices /
+ *           implemented を追加し、UI の値入力切替・ツールチップ表示・
+ *           未実装項目の disable に利用する。
  */
 
 export type CronFieldMode = 'any' | 'single' | 'list' | 'range' | 'step' | 'raw'
@@ -110,14 +114,45 @@ export interface NormalizedProfileConfig {
 export interface CategoryDef {
   id: string
   label_key: string
+  /** UI ツールチップ用の補助テキスト i18n キー */
+  description_key?: string
 }
+
+/**
+ * 条件種別の値型。
+ * - "number" / "percent" : 数値入力 (unit を併記)
+ * - "bool"               : true / false 選択
+ * - "event"              : 発生したか (値不要、operator は "occurred" 等を強制)
+ * - "enum"               : value_choices からの選択
+ * - "string"             : 自由文字列入力
+ * - "task_ref" / "task_ref_list" : 既存タスク id 入力
+ * - "none"               : 値不要
+ */
+export type ConditionValueType =
+  | 'number'
+  | 'percent'
+  | 'bool'
+  | 'event'
+  | 'enum'
+  | 'string'
+  | 'task_ref'
+  | 'task_ref_list'
+  | 'none'
 
 export interface ConditionKindDef {
   category: string
   id: string
   label_key: string
-  value_type: string
+  /** UI ツールチップ用 (任意) */
+  description_key?: string
+  value_type: ConditionValueType | string
   default_op: string
+  /** 数値の単位表示 (任意) */
+  unit?: string
+  /** enum 型のときの選択候補 */
+  value_choices?: string[]
+  /** バックエンドで評価が実装されているか。false の場合 UI で disable する。 */
+  implemented?: boolean
 }
 
 export interface OperatorDef {
@@ -131,13 +166,19 @@ export interface CronPresetDef {
   cron: string
 }
 
+export interface ScheduleKindDef {
+  id: string
+  label_key: string
+  description_key?: string
+}
+
 export interface SchedulerDefinitions {
   categories: CategoryDef[]
   condition_kinds: ConditionKindDef[]
   operators: OperatorDef[]
   edges: { id: string; label_key: string }[]
   cron_presets: CronPresetDef[]
-  schedule_kinds: { id: string; label_key: string }[]
+  schedule_kinds: ScheduleKindDef[]
 }
 
 export interface CronPreviewResult {

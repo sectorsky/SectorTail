@@ -779,20 +779,40 @@
     "tab_execution": "実行制御",
     "tab_targets": "対象サーバー",
     "schedule_kind": "スケジュール種別",
+    "schedule_kind_help": "いつ実行するかの方式を選びます。Cron は毎日/毎週などの繰り返し、間隔は一定秒ごと、1回のみは指定日時に1度だけ、条件/手動実行のみは時刻トリガーを使わず条件成立または手動実行でのみ動作します。",
     "interval_seconds": "間隔 (秒)",
+    "interval_seconds_help": "指定した秒数ごとに繰り返し実行します。",
     "run_at": "実行日時",
+    "run_at_help": "指定した日時に1回だけ実行します。",
     "delay_seconds": "遅延実行 (秒)",
+    "delay_seconds_help": "スケジュール時刻 (Cron / 間隔 / 単発) で発火してから、実際にタスクを開始するまでの固定の待機秒数です。例: 03:00 の Cron で遅延 30 を指定すると、03:00:30 に実行を開始します。条件成立時の発火にも同様に適用されます。",
+    "delay_seconds_help_short": "発火してから実行開始までの固定遅延 (秒)",
     "jitter_seconds": "ランダム分散 (秒)",
+    "jitter_seconds_help": "発火時刻に対して 0〜N 秒の範囲でランダムに後ろ倒しを加える「ゆらぎ」です。複数サーバーで一斉に走るのを避け、負荷を分散したいときに使います。遅延実行 (delay) と併用するとその後にさらに加算されます。間隔実行ではスケジューラ側で吸収します。",
+    "jitter_seconds_help_short": "発火時刻を 0〜N 秒の範囲でランダムにずらす",
     "timezone_label": "タイムゾーン",
+    "timezone_help": "このスケジュールの時刻評価に用いるタイムゾーンです。空欄のままにすると、全体設定のタイムゾーンを使用します。",
+    "timezone_inherit": "全体設定のタイムゾーンに従う",
+    "timezone_inherit_hint": "未指定のため全体設定 ({tz}) を使用します。",
+    "timezone_use_global": "全体設定に戻す",
     "cron_help": "標準 5 フィールド (分 時 日 月 曜日)。L (月末) や名前 (MON-FRI) も使用可",
     "cron_summary": "生成された Cron 式",
     "cron_invalid": "Cron 式が不正です ({reason})",
     "cron_warning": "Cron 式の警告: {reason}",
     "cron_preview_loading": "プレビューを取得中...",
+    "cron_next_runs_hint": "次回実行予定は右側のプレビューパネルに表示されます。",
     "next_runs": "次回実行予定",
     "next_runs_empty": "次回実行予定はありません",
     "value_placeholder": "値",
     "value2_placeholder": "値2",
+    "value_event_hint": "イベント発生で成立 (値は不要)",
+    "cond_unimplemented_hint": "このトリガーは現在バックエンドで未対応のため、選択しても発火しない可能性があります。",
+    "duration_seconds_help": "条件を満たす状態がこの秒数以上続いたら成立 (例: TPS ≤ 18 が 60 秒継続)",
+    "within_seconds_help": "イベントが直近この秒数以内に発生していたら成立",
+    "cooldown_seconds_help": "前回成立してからこの秒数は再成立させない",
+    "occurrences_help": "集計窓の中で N 回以上発生したら成立",
+    "occurrences_window_help": "発生回数を数える時間窓 (秒)",
+    "edge_help": "値の変化方向で絞り込み (上昇 / 下降 / 異常からの復帰 など)",
     "negate": "反転",
     "negate_group": "このグループを反転",
     "modifier_toggle": "修飾子",
@@ -812,7 +832,13 @@
       "cron": "Cron で繰り返し",
       "interval": "一定間隔",
       "once": "1回のみ",
-      "manual": "手動 / 条件発火のみ"
+      "manual": "条件 / 手動実行のみ"
+    },
+    "kind_desc": {
+      "cron": "分・時・日・月・曜日の Cron 式で繰り返し実行します。",
+      "interval": "指定した秒数ごとに繰り返し実行します。",
+      "once": "指定した日時に 1 回だけ実行します。",
+      "manual": "時刻トリガーは使わず、条件成立または手動実行ボタンでのみ動作します。"
     },
     "cron_tab": {
       "easy": "簡単指定",
@@ -874,8 +900,7 @@
       "weekdays_only": "平日のみ 03:00",
       "weekends_only": "週末のみ 03:00",
       "monthly_first": "毎月 1日 03:00",
-      "monthly_last": "毎月 月末 03:00",
-      "yearly": "毎年 1月1日 03:00"
+      "monthly_last": "毎月 月末 03:00"
     },
     "cat": {
       "time": "時刻",
@@ -890,6 +915,19 @@
       "dependency": "依存",
       "external": "外部",
       "manual": "手動・システム"
+    },
+    "cat_desc": {
+      "host": "Sector-Tail を動かしているホスト OS のリソース・電源・起動状態に関する条件です。",
+      "server_state": "対象 Minecraft サーバーのライフサイクル (起動・停止・クラッシュ等) のイベント条件です。",
+      "mc_perf": "対象 Minecraft サーバーのパフォーマンス (TPS / MSPT / エンティティ数等) に関する条件です。",
+      "player": "プレイヤー数や入退出に関する条件です。",
+      "world": "ワールド保存やワールドファイルに関する条件です。",
+      "backup": "バックアップ / リストア の進行状況に関する条件です。",
+      "update": "サーバー本体・プラグイン・Mod の更新検知に関する条件です (バックエンド未実装が多いため注意)。",
+      "log": "サーバーコンソールログに関する条件です (文字列・正規表現・特定種別のログ)。",
+      "dependency": "他スケジュールタスクの完了状況などに依存する条件です。",
+      "external": "Webhook や外部プロセス・ポート監視など、外部から流し込むイベント条件です。",
+      "manual": "手動実行・登録時など、Sector-Tail 自身のシステムイベントです。"
     },
     "op": {
       "eq": "等しい",
@@ -908,7 +946,21 @@
       "exists": "存在する",
       "not_exists": "存在しない",
       "one_of": "いずれかに一致",
-      "none_of": "いずれにも一致しない"
+      "none_of": "いずれにも一致しない",
+      "occurred": "発生した"
+    },
+    "value": {
+      "bool_true": "はい (TRUE)",
+      "bool_false": "いいえ (FALSE)",
+      "host": {
+        "power_state": {
+          "ac": "AC 給電 (コンセント接続)",
+          "battery": "バッテリー駆動",
+          "charging": "充電中",
+          "low_power": "低電力 (残量少)",
+          "unknown": "不明"
+        }
+      }
     },
     "edge": {
       "none": "指定なし",
@@ -961,7 +1013,7 @@
       "error": "プレビューに失敗しました"
     },
     "desc": {
-      "schedule_manual": "条件 / 手動でのみ実行",
+      "schedule_manual": "条件 / 手動実行のみ (時刻トリガーなし)",
       "schedule_once": "{at} に1回だけ実行",
       "schedule_interval": "{seconds} 秒ごとに実行",
       "schedule_cron": "Cron: {cron} (秒={seconds}, 年={year})",
@@ -982,34 +1034,34 @@
     },
     "cond": {
       "host": {
-        "cpu_percent": "ホスト CPU 使用率(%)",
-        "cpu_temp": "ホスト CPU 温度(℃)",
-        "ram_percent": "ホスト RAM 使用率(%)",
-        "ram_free_mb": "ホスト 空き RAM (MB)",
-        "swap_percent": "ホスト スワップ使用率(%)",
-        "disk_percent": "ホスト ディスク使用率(%)",
-        "disk_free_gb": "ホスト 空きディスク (GB)",
-        "disk_io_mbps": "ホスト ディスク I/O (MB/s)",
-        "load_average": "ホスト ロードアベレージ",
-        "net_bandwidth_mbps": "ホスト ネット帯域 (Mbps)",
-        "net_anomaly": "ホスト ネット異常",
+        "cpu_percent": "ホスト CPU 使用率",
+        "cpu_temp": "ホスト CPU 温度",
+        "ram_percent": "ホスト RAM 使用率",
+        "ram_free_mb": "ホスト 空き RAM",
+        "swap_percent": "ホスト スワップ使用率",
+        "disk_percent": "ホスト ディスク使用率",
+        "disk_free_gb": "ホスト 空きディスク",
+        "disk_io_mbps": "ホスト ディスク I/O 速度",
+        "load_average": "ホスト ロードアベレージ (1分)",
+        "net_bandwidth_mbps": "ホスト ネット帯域",
+        "net_anomaly": "ホスト ネット異常検知",
         "process_count": "ホスト プロセス数",
-        "host_uptime_minutes": "ホスト 稼働時間(分)",
+        "host_uptime_minutes": "ホスト 稼働時間",
         "power_state": "ホスト 電源状態",
         "host_started": "ホスト 起動イベント",
-        "logon": "ホスト ログオン",
-        "idle": "ホスト アイドル",
-        "wake_from_sleep": "ホスト スリープ復帰"
+        "logon": "ホスト ログオンイベント",
+        "idle": "ホスト アイドル開始イベント",
+        "wake_from_sleep": "ホスト スリープ復帰イベント"
       },
       "mc_perf": {
         "tps": "TPS",
         "mspt": "MSPT",
-        "tick_lag_ms": "ティック遅延(ms)",
+        "tick_lag_ms": "ティック遅延",
         "entity_count": "エンティティ数",
         "tile_entity_count": "タイルエンティティ数",
-        "chunk_load_load": "チャンク読込負荷",
-        "world_size_gb": "ワールド容量(GB)",
-        "world_growth_mb": "ワールド増加量(MB)"
+        "chunk_loads_per_sec": "チャンク読込速度 (回/秒)",
+        "world_size_gb": "ワールド容量",
+        "world_growth_mb": "ワールド増加量"
       },
       "server_state": {
         "start_begin": "起動開始",
@@ -1128,6 +1180,28 @@
         "session_changed": "セッション状態変化",
         "idle": "アイドル時",
         "wake_from_sleep": "スリープ復帰時"
+      }
+    },
+    "cond_desc": {
+      "host": {
+        "cpu_percent": "ホスト全体の CPU 使用率 (%)。負荷高騰時の保留などに利用します。",
+        "cpu_temp": "ホスト CPU 温度 (℃)。センサーが取れる環境のみ利用できます。",
+        "ram_percent": "ホスト RAM 使用率 (%)。",
+        "ram_free_mb": "ホスト 空き RAM 容量 (MB)。閾値以下になったら成立。",
+        "swap_percent": "ホスト スワップ使用率 (%)。",
+        "disk_percent": "ホスト 起動ボリュームのディスク使用率 (%)。",
+        "disk_free_gb": "ホスト 起動ボリュームの空き容量 (GB)。",
+        "disk_io_mbps": "ホスト ディスク I/O スループット (MB/s)。バックエンド未実装。",
+        "load_average": "ホストの 1 分間平均負荷 (Linux ロードアベレージ)。数値で閾値比較します。",
+        "net_bandwidth_mbps": "ホスト ネット帯域消費量 (Mbps)。バックエンド未実装。",
+        "net_anomaly": "ホストのネットワーク異常検知。発生イベントとして扱います。バックエンド未実装。",
+        "process_count": "ホストで動作中のプロセス数。数値で閾値比較します。",
+        "host_uptime_minutes": "ホストの起動からの経過時間 (分)。",
+        "power_state": "ホストの電源状態。AC 給電 / バッテリー / 充電中 / 低電力 / 不明 から選択します。",
+        "host_started": "ホスト OS が起動した瞬間 (Sector-Tail の起動時) のイベント。",
+        "logon": "ホスト OS にユーザーがログオンしたイベント。バックエンド未実装。",
+        "idle": "ホスト OS がアイドル状態に入ったイベント。バックエンド未実装。",
+        "wake_from_sleep": "ホスト OS がスリープから復帰したイベント。バックエンド未実装。"
       }
     }
   },

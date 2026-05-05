@@ -6,6 +6,9 @@
  *
  * UI 部 (本ファイル) はタブ表示と各サブコンポーネントへの委譲に専念し、
  * state ロジックは useSchedulerProfileForm.ts、各タブは別ファイルに分割している。
+ *
+ * [Fix ①/⑤] schedule_kinds の i18n を definitions から流すため、
+ *           SchedulerScheduleTab に scheduleKinds を渡す。
  */
 'use client'
 import { motion } from 'framer-motion'
@@ -149,6 +152,7 @@ export default function SchedulerProfileModal({
               <SchedulerScheduleTab
                 config={state.config}
                 presets={presetOptions}
+                scheduleKinds={definitions?.schedule_kinds}
                 onChange={(patch) => updateConfig(patch)}
               />
             )}

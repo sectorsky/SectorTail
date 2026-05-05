@@ -6,6 +6,8 @@
 - ホスト負荷 (psutil)
 - 最新メトリクス
 - 最近のログ行 (ConsoleViewer 等のキャッシュがあれば取得)
+
+[Fix ⑥] host_power_state を psutil から取得 (利用不可なら "unknown")。
 """
 from __future__ import annotations
 
@@ -44,6 +46,7 @@ def build_runtime_state(server_id: Optional[str]) -> dict[str, Any]:
             "host_load_average": float(loadavg[0]) if loadavg else 0.0,
             "host_process_count": float(len(psutil.pids())),
             "host_uptime_minutes": _host_uptime_minutes(),
+            "host_power_state": _power_state(),
         })
     except Exception as exc:  # noqa: BLE001
         logger.debug("psutil-based host metrics unavailable: %s", exc)
@@ -93,6 +96,27 @@ def _host_uptime_minutes() -> float:
         return max(0.0, (time.time() - boot) / 60.0)
     except Exception:
         return 0.0
+
+
+def _power_state() -> str:
+    """ホストの電源状態を psutil から推測する。
+
+    Returns: "ac" | "battery" | "charging" | "low_power" | "unknown"
+    """
+    try:
+        import psutil  # type: ignore
+
+        battery = psutil.sensors_battery() if hasattr(psutil, "sensors_battery") else None
+        if battery is None:
+            # バッテリーなし = デスクトップ等 → AC 給電とみなす
+            return "ac"
+        if battery.power_plugged:
+            return "charging" if battery.percent < 100 else "ac"
+        if battery.percent <= 20:
+            return "low_power"
+        return "battery"
+    except Exception:
+        return "unknown"
 
 
 def _guess_player_count(logs: list[str]) -> int:

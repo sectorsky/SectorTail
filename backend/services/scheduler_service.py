@@ -7,6 +7,13 @@
 - 発火時に conditions / execution を評価して、満たさない場合は実行を抑制
 
 詳細なタスク実行ロジックは scheduler_engine/task_executor.py に分離。
+
+[Fix ②] delay_seconds / jitter_seconds の意味を UI 文言と整合させる:
+   - delay_seconds : 発火 (= スケジュール時刻) から実際の実行開始までの固定遅延 (秒)
+   - jitter_seconds: その後さらに 0〜N 秒の範囲でランダムに後ろ倒しする揺らぎ (秒)
+   interval kind の場合、jitter_seconds は IntervalTrigger.jitter にも渡しているが、
+   APScheduler 自身の jitter と _execute_profile 側の sleep の二重適用にならないよう、
+   _execute_profile では interval kind の jitter sleep をスキップする。
 """
 from __future__ import annotations
 
@@ -121,6 +128,8 @@ class SchedulerService:
             return CronTrigger(**kwargs)
         if schedule.kind == "interval":
             seconds = max(1, int(schedule.interval_seconds or 60))
+            # interval kind の jitter は APScheduler 側の機能で吸収する。
+            # _execute_profile 側では二重適用を避けるためスキップする。
             return IntervalTrigger(seconds=seconds, jitter=schedule.jitter_seconds or None)
         if schedule.kind == "once":
             try:
@@ -189,10 +198,16 @@ class SchedulerService:
 
             normalized = normalize_profile_config(profile.trigger_type, profile.trigger_config, profile.server_id)
 
-            # 遅延実行 / ジッター
-            if normalized.schedule.delay_seconds > 0:
+            # [Fix ②] スケジュール時刻からの遅延 (delay_seconds) と
+            #         そのあとに加わるランダム揺らぎ (jitter_seconds) を順に適用する。
+            #         interval kind の jitter は APScheduler 側で吸収済みなのでスキップ。
+            if normalized.schedule.delay_seconds and normalized.schedule.delay_seconds > 0:
                 await asyncio.sleep(int(normalized.schedule.delay_seconds))
-            if normalized.schedule.jitter_seconds > 0 and normalized.schedule.kind != "interval":
+            if (
+                normalized.schedule.jitter_seconds
+                and normalized.schedule.jitter_seconds > 0
+                and normalized.schedule.kind != "interval"
+            ):
                 await asyncio.sleep(random.uniform(0, normalized.schedule.jitter_seconds))
 
             srv_result = await db.execute(select(MinecraftServer))

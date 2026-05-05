@@ -1,5 +1,8 @@
 /**
  * 新スケジューラモデルのデフォルト値生成ヘルパー。
+ *
+ * [Fix ⑦] 条件カテゴリ並び順は host 先頭になったが、新規条件 leaf の
+ *         デフォルトカテゴリ/種別 は元から host/cpu_percent のため変更なし。
  */
 import type {
   ConditionGroup,

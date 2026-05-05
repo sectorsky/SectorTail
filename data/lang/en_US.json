@@ -779,20 +779,40 @@
     "tab_execution": "Execution",
     "tab_targets": "Targets",
     "schedule_kind": "Schedule kind",
+    "schedule_kind_help": "Choose how the profile fires. Cron repeats on a calendar schedule, Interval runs every N seconds, Once fires a single time, and Condition / manual only triggers via condition match or manual run (no time trigger).",
     "interval_seconds": "Interval (seconds)",
+    "interval_seconds_help": "Run repeatedly every N seconds.",
     "run_at": "Run at",
+    "run_at_help": "Run exactly once at this date and time.",
     "delay_seconds": "Delay (seconds)",
+    "delay_seconds_help": "Fixed delay (in seconds) between the scheduled fire time and the actual task start. For example, a Cron at 03:00 with delay=30 starts the task at 03:00:30. Also applied when triggered by condition.",
+    "delay_seconds_help_short": "Fixed delay between fire time and actual start (s)",
     "jitter_seconds": "Random jitter (seconds)",
+    "jitter_seconds_help": "Adds a random 0-N seconds shift on top of the fire time, so multiple servers don't all run at the exact same instant. When combined with Delay, the jitter is added after the fixed delay. For Interval kind, the scheduler itself absorbs jitter.",
+    "jitter_seconds_help_short": "Random shift of 0 to N seconds applied to the fire time",
     "timezone_label": "Timezone",
+    "timezone_help": "Timezone used to evaluate this schedule. Leave empty to inherit the global timezone.",
+    "timezone_inherit": "Inherit global timezone",
+    "timezone_inherit_hint": "No timezone set — inheriting global setting ({tz}).",
+    "timezone_use_global": "Use global setting",
     "cron_help": "Standard 5-field cron (min hour day month weekday). 'L' (last) and names (MON-FRI) supported.",
     "cron_summary": "Generated Cron expression",
     "cron_invalid": "Invalid cron ({reason})",
     "cron_warning": "Cron warning: {reason}",
     "cron_preview_loading": "Loading preview...",
+    "cron_next_runs_hint": "Upcoming run times are shown in the preview panel on the right.",
     "next_runs": "Next runs",
     "next_runs_empty": "No upcoming runs",
     "value_placeholder": "value",
     "value2_placeholder": "value2",
+    "value_event_hint": "Triggered when the event occurs (no value required)",
+    "cond_unimplemented_hint": "This trigger is not yet evaluated by the backend, so it may not actually fire even if selected.",
+    "duration_seconds_help": "Condition must hold for at least this many seconds (e.g. TPS <= 18 for 60s)",
+    "within_seconds_help": "Event must have occurred within the last N seconds",
+    "cooldown_seconds_help": "Suppress re-firing for N seconds after the previous match",
+    "occurrences_help": "Match when the event occurred at least N times within the window",
+    "occurrences_window_help": "Window length (in seconds) used to count occurrences",
+    "edge_help": "Edge filter: only match on rising / falling / changed / recovered transitions",
     "negate": "Negate",
     "negate_group": "Negate this group",
     "modifier_toggle": "Modifiers",
@@ -812,7 +832,13 @@
       "cron": "Cron repeat",
       "interval": "Interval",
       "once": "Once",
-      "manual": "Manual / condition only"
+      "manual": "Condition / manual run only"
+    },
+    "kind_desc": {
+      "cron": "Repeat using a Cron expression (minute / hour / day / month / weekday).",
+      "interval": "Run repeatedly every N seconds.",
+      "once": "Run exactly once at the specified date/time.",
+      "manual": "No time trigger. Runs only when a condition matches or the user runs it manually."
     },
     "cron_tab": {
       "easy": "Easy",
@@ -874,8 +900,7 @@
       "weekdays_only": "Weekdays 03:00",
       "weekends_only": "Weekends 03:00",
       "monthly_first": "Monthly 1st 03:00",
-      "monthly_last": "Monthly last day 03:00",
-      "yearly": "Yearly Jan 1st 03:00"
+      "monthly_last": "Monthly last day 03:00"
     },
     "cat": {
       "time": "Time",
@@ -890,6 +915,19 @@
       "dependency": "Dependency",
       "external": "External",
       "manual": "Manual / System"
+    },
+    "cat_desc": {
+      "host": "Conditions about the host OS that runs Sector-Tail (CPU, RAM, power, startup, etc.).",
+      "server_state": "Lifecycle events of the target Minecraft server (start / stop / crash / etc.).",
+      "mc_perf": "Minecraft server performance metrics (TPS, MSPT, entity count, etc.).",
+      "player": "Conditions about player count and join / leave events.",
+      "world": "Conditions about world saves and world files.",
+      "backup": "Conditions about ongoing backup or restore operations.",
+      "update": "Conditions about server / plugin / mod update detection (note: most items are not yet implemented).",
+      "log": "Conditions about server console logs (string match, regex, log levels, etc.).",
+      "dependency": "Depend on completion status of other scheduler tasks.",
+      "external": "External events such as webhooks, file watchers, or port monitoring.",
+      "manual": "Sector-Tail's own system events (manual run, registered, system started, etc.)."
     },
     "op": {
       "eq": "equals",
@@ -908,7 +946,21 @@
       "exists": "exists",
       "not_exists": "not exists",
       "one_of": "one of",
-      "none_of": "none of"
+      "none_of": "none of",
+      "occurred": "occurred"
+    },
+    "value": {
+      "bool_true": "True",
+      "bool_false": "False",
+      "host": {
+        "power_state": {
+          "ac": "AC powered",
+          "battery": "On battery",
+          "charging": "Charging",
+          "low_power": "Low power",
+          "unknown": "Unknown"
+        }
+      }
     },
     "edge": {
       "none": "None",
@@ -961,7 +1013,7 @@
       "error": "Failed to fetch preview"
     },
     "desc": {
-      "schedule_manual": "Manual / condition only",
+      "schedule_manual": "Condition / manual run only (no time trigger)",
       "schedule_once": "Run once at {at}",
       "schedule_interval": "Every {seconds} seconds",
       "schedule_cron": "Cron: {cron} (sec={seconds}, year={year})",
@@ -982,34 +1034,34 @@
     },
     "cond": {
       "host": {
-        "cpu_percent": "Host CPU usage(%)",
-        "cpu_temp": "Host CPU temp(℃)",
-        "ram_percent": "Host RAM usage(%)",
-        "ram_free_mb": "Host free RAM (MB)",
-        "swap_percent": "Host swap usage(%)",
-        "disk_percent": "Host disk usage(%)",
-        "disk_free_gb": "Host free disk (GB)",
-        "disk_io_mbps": "Host disk I/O (MB/s)",
-        "load_average": "Host load average",
-        "net_bandwidth_mbps": "Host net bandwidth (Mbps)",
-        "net_anomaly": "Host net anomaly",
+        "cpu_percent": "Host CPU usage",
+        "cpu_temp": "Host CPU temperature",
+        "ram_percent": "Host RAM usage",
+        "ram_free_mb": "Host free RAM",
+        "swap_percent": "Host swap usage",
+        "disk_percent": "Host disk usage",
+        "disk_free_gb": "Host free disk",
+        "disk_io_mbps": "Host disk I/O",
+        "load_average": "Host load average (1 min)",
+        "net_bandwidth_mbps": "Host net bandwidth",
+        "net_anomaly": "Host network anomaly",
         "process_count": "Host process count",
-        "host_uptime_minutes": "Host uptime (min)",
+        "host_uptime_minutes": "Host uptime",
         "power_state": "Host power state",
-        "host_started": "Host startup",
-        "logon": "Logon",
-        "idle": "Idle",
-        "wake_from_sleep": "Wake from sleep"
+        "host_started": "Host startup event",
+        "logon": "Host logon event",
+        "idle": "Host idle event",
+        "wake_from_sleep": "Wake from sleep event"
       },
       "mc_perf": {
         "tps": "TPS",
         "mspt": "MSPT",
-        "tick_lag_ms": "Tick lag (ms)",
+        "tick_lag_ms": "Tick lag",
         "entity_count": "Entity count",
         "tile_entity_count": "Tile entity count",
-        "chunk_load_load": "Chunk load load",
-        "world_size_gb": "World size (GB)",
-        "world_growth_mb": "World growth (MB)"
+        "chunk_loads_per_sec": "Chunk loads per second",
+        "world_size_gb": "World size",
+        "world_growth_mb": "World growth"
       },
       "server_state": {
         "start_begin": "Start begin",
@@ -1128,6 +1180,28 @@
         "session_changed": "Session changed",
         "idle": "Idle",
         "wake_from_sleep": "Wake from sleep"
+      }
+    },
+    "cond_desc": {
+      "host": {
+        "cpu_percent": "Overall host CPU utilization (%). Useful for hold-off when load is high.",
+        "cpu_temp": "Host CPU temperature (℃). Only available on systems exposing thermal sensors.",
+        "ram_percent": "Host RAM usage as a percentage.",
+        "ram_free_mb": "Host free RAM in MB. Match when free memory drops below the threshold.",
+        "swap_percent": "Host swap usage (%).",
+        "disk_percent": "Disk usage (%) on the boot volume.",
+        "disk_free_gb": "Free disk space (GB) on the boot volume.",
+        "disk_io_mbps": "Host disk I/O throughput (MB/s). Backend not yet implemented.",
+        "load_average": "Host 1-minute load average (Linux). Compare with a numeric threshold.",
+        "net_bandwidth_mbps": "Host network bandwidth in Mbps. Backend not yet implemented.",
+        "net_anomaly": "Host network anomaly detection. Treated as an event. Backend not yet implemented.",
+        "process_count": "Number of host processes. Compare with a numeric threshold.",
+        "host_uptime_minutes": "Minutes since the host last booted.",
+        "power_state": "Host power state. Choose from AC powered / On battery / Charging / Low power / Unknown.",
+        "host_started": "Fires once when the host (and Sector-Tail) just started.",
+        "logon": "Fires when a user logs onto the host OS. Backend not yet implemented.",
+        "idle": "Fires when the host OS enters an idle state. Backend not yet implemented.",
+        "wake_from_sleep": "Fires when the host OS resumes from sleep. Backend not yet implemented."
       }
     }
   },

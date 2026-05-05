@@ -10,6 +10,10 @@
 評価未実装の条件 (外部イベント・更新検知・ログ正規表現等) は
 ベストエフォートで「未評価」とし、グループ全体を不必要にブロックしない。
 未評価フラグは reasons に積んで呼び出し側でデバッグ可能にする。
+
+[Fix ⑥] host カテゴリの net_anomaly / idle / wake_from_sleep / logon /
+        host_started はイベント型として扱う。power_state は enum として
+        現在値と比較する。
 """
 from __future__ import annotations
 
@@ -58,6 +62,20 @@ def evaluate_conditions(
 
 # ----------------------------------------------------------------------------
 
+# host カテゴリのうち、状態として参照する項目 (enum / bool 比較)。
+_HOST_STATE_KINDS: set[str] = {"power_state"}
+
+# host カテゴリのうち、イベント型として扱う項目。
+# [Fix ⑥] net_anomaly / idle 等は値比較ではなくイベント発生として判定する。
+_HOST_EVENT_KINDS: set[str] = {
+    "host_started",
+    "logon",
+    "idle",
+    "wake_from_sleep",
+    "net_anomaly",
+}
+
+
 def _evaluate_leaf(
     leaf: ConditionLeaf,
     runtime: dict[str, Any],
@@ -66,6 +84,19 @@ def _evaluate_leaf(
 ) -> bool:
     server_id = leaf.target_server_id or runtime.get("server_id") or ""
     metrics = runtime.get("metrics") or {}
+
+    # host カテゴリの状態比較 (enum / bool 値)
+    if leaf.category == "host" and leaf.kind in _HOST_STATE_KINDS:
+        metric_key = _metric_key_for(leaf.category, leaf.kind)
+        current = metrics.get(metric_key) if metric_key else None
+        if current is None:
+            reasons.append(f"missing_metric:{leaf.category}.{leaf.kind}")
+            return True
+        return _compare(current, leaf.operator, leaf.value, leaf.value2)
+
+    # host カテゴリのイベント型 (発生したか / N 秒以内 / N 回 等)
+    if leaf.category == "host" and leaf.kind in _HOST_EVENT_KINDS:
+        return _evaluate_event(leaf, server_id, tracker)
 
     # 直接判定可能なメトリクス
     metric_key = _metric_key_for(leaf.category, leaf.kind)
@@ -85,22 +116,13 @@ def _evaluate_leaf(
 
     # 単発イベント系
     if _is_event_kind(leaf.category, leaf.kind):
-        if leaf.occurrences > 0:
-            count = tracker.event_count_within(server_id, f"{leaf.category}.{leaf.kind}", leaf.occurrences_window_seconds)
-            return count >= leaf.occurrences
-        last = tracker.last_event_at(server_id, f"{leaf.category}.{leaf.kind}")
-        if not last:
-            return False
-        if leaf.within_seconds > 0:
-            from datetime import datetime, timezone
-            return (datetime.now(timezone.utc) - last).total_seconds() <= leaf.within_seconds
-        return True
+        return _evaluate_event(leaf, server_id, tracker)
 
     # ログ条件: ログ文字列マッチは最近行のバッファを runtime["recent_logs"] から検査する
     if leaf.category == "log" and leaf.kind in ("match_string", "match_regex"):
         logs: list[str] = list(runtime.get("recent_logs") or [])
         if not logs:
-            reasons.append(f"no_recent_logs")
+            reasons.append("no_recent_logs")
             return False
         pattern = str(leaf.value or "")
         if not pattern:
@@ -145,6 +167,23 @@ def _evaluate_leaf(
     return True
 
 
+def _evaluate_event(leaf: ConditionLeaf, server_id: str, tracker: SchedulerStateTracker) -> bool:
+    """単発イベント条件の評価 (発生回数 / 直近 N 秒以内など)。"""
+    kind_key = f"{leaf.category}.{leaf.kind}"
+    if leaf.occurrences and leaf.occurrences > 0:
+        count = tracker.event_count_within(
+            server_id, kind_key, leaf.occurrences_window_seconds or 0
+        )
+        return count >= leaf.occurrences
+    last = tracker.last_event_at(server_id, kind_key)
+    if not last:
+        return False
+    if leaf.within_seconds and leaf.within_seconds > 0:
+        from datetime import datetime, timezone
+        return (datetime.now(timezone.utc) - last).total_seconds() <= leaf.within_seconds
+    return True
+
+
 # ----------------------------------------------------------------------------
 
 _METRIC_MAP: dict[tuple[str, str], str] = {
@@ -158,7 +197,8 @@ _METRIC_MAP: dict[tuple[str, str], str] = {
     ("host", "process_count"): "host_process_count",
     ("host", "host_uptime_minutes"): "host_uptime_minutes",
     ("host", "cpu_temp"): "host_cpu_temp",
-    ("host", "idle"): "host_idle",
+    # [Fix ⑥] power_state は state として比較する。
+    ("host", "power_state"): "host_power_state",
     ("mc_perf", "tps"): "mc_tps",
     ("mc_perf", "mspt"): "mc_mspt",
     ("mc_perf", "tick_lag_ms"): "mc_tick_lag_ms",
@@ -178,6 +218,8 @@ def _metric_key_for(category: str, kind: str) -> str | None:
 
 def _is_event_kind(category: str, kind: str) -> bool:
     event_categories = {"server_state", "world", "backup", "update", "log", "manual", "player"}
+    if category == "host" and kind in _HOST_EVENT_KINDS:
+        return True
     if category not in event_categories:
         return False
     # メトリクスマップにあるものはイベント扱いしない
@@ -188,6 +230,9 @@ def _is_event_kind(category: str, kind: str) -> bool:
 
 def _compare(actual: Any, op: str, value: Any, value2: Any = None) -> bool:
     try:
+        # event 系の "occurred" 演算子は到達した時点で True
+        if op == "occurred":
+            return actual is not None
         if op == "exists":
             return actual is not None
         if op == "not_exists":
@@ -195,8 +240,13 @@ def _compare(actual: Any, op: str, value: Any, value2: Any = None) -> bool:
         if actual is None:
             return False
         if op in ("eq", "ne", "ge", "le", "gt", "lt"):
-            a = float(actual) if isinstance(actual, (int, float)) else actual
-            b = float(value) if isinstance(value, (int, float, str)) and _is_number(value) else value
+            # 数値比較ができる場合は数値比較、できなければ文字列比較
+            a_num = _to_number(actual)
+            b_num = _to_number(value)
+            if a_num is not None and b_num is not None:
+                a, b = a_num, b_num
+            else:
+                a, b = str(actual), str(value)
             if op == "eq":
                 return a == b
             if op == "ne":
@@ -234,11 +284,15 @@ def _compare(actual: Any, op: str, value: Any, value2: Any = None) -> bool:
     return False
 
 
-def _is_number(v: Any) -> bool:
+def _to_number(v: Any) -> float | None:
+    if isinstance(v, bool):
+        # bool を数値化すると 0/1 になり比較が壊れるので明示的に弾く
+        return None
     if isinstance(v, (int, float)):
-        return True
-    try:
-        float(v)
-        return True
-    except Exception:
-        return False
+        return float(v)
+    if isinstance(v, str):
+        try:
+            return float(v)
+        except Exception:
+            return None
+    return None
