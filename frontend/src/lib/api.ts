@@ -288,6 +288,25 @@ export const schedulerApi = {
   updateProfile: (profileId: string, data: any) => api.patch(`/scheduler/profiles/${profileId}`, data),
   deleteProfile: (profileId: string) => api.delete(`/scheduler/profiles/${profileId}`),
   toggleProfile: (profileId: string) => api.patch(`/scheduler/profiles/${profileId}/toggle`),
+  // 拡張: 定義データ / Cron プレビュー / プロファイル全体プレビュー / 手動実行 / 外部イベント
+  definitions: () => api.get('/scheduler/definitions'),
+  cronPreview: (payload: {
+    cron?: string
+    seconds?: string
+    year?: string
+    timezone?: string
+    fields?: any
+    count?: number
+  }) => api.post('/scheduler/cron/preview', payload),
+  preview: (payload: {
+    trigger_type?: string
+    trigger_config: string
+    server_id?: string | null
+    count?: number
+  }) => api.post('/scheduler/preview', payload),
+  runNow: (profileId: string) => api.post(`/scheduler/profiles/${profileId}/run-now`),
+  pushEvent: (payload: { kind: string; value?: any; server_id?: string; metadata?: any }) =>
+    api.post('/scheduler/events', payload),
 }
 
 export const transferApi = {

@@ -169,6 +169,29 @@ class SchedulerProfileOut(SchedulerProfileCreate):
     @field_serializer("created_at")
     def _ser_scheduler_created_at(self, value: datetime) -> str:
         return _ensure_utc_iso(value)
+class SchedulerCronPreviewRequest(BaseModel):
+    """Cron プレビュー API 入力。fields があれば優先、無ければ cron 文字列を使う。"""
+    cron: Optional[str] = None
+    seconds: Optional[str] = "0"
+    year: Optional[str] = "*"
+    timezone: Optional[str] = ""
+    fields: Optional[Dict[str, Any]] = None
+    count: Optional[int] = 5
+
+class SchedulerProfilePreviewRequest(BaseModel):
+    """プロファイル全体プレビュー API 入力。"""
+    trigger_type: Optional[str] = "composite"
+    trigger_config: str = "{}"
+    server_id: Optional[str] = None
+    count: Optional[int] = 5
+
+class SchedulerExternalEvent(BaseModel):
+    """外部イベント (Webhook 等) 受信ペイロード。"""
+    kind: str
+    value: Optional[Any] = None
+    server_id: Optional[str] = None
+    metadata: Optional[Dict[str, Any]] = None
+
 class StorageConfigCreate(BaseModel):
     name: str
     storage_type: str

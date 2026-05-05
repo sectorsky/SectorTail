@@ -27,3 +27,4 @@ hpack==4.1.0
 py7zr==1.0.0
 boto3==1.40.58
 smbprotocol==1.15.0
+croniter==2.0.7
