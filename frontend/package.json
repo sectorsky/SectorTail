@@ -3,9 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "dev": "dotenv --env-file=../.env -- cross-env-shell "next dev --webpack --port $FRONTEND_PORT"",
+    "dev": "dotenv --env-file=../.env -- cross-env-shell \"next dev --webpack --port $FRONTEND_PORT\"",
     "build": "dotenv --env-file=../.env -- next build --webpack",
-    "start": "dotenv --env-file=../.env -- cross-env-shell "next start --port $FRONTEND_PORT"",
+    "start": "dotenv --env-file=../.env -- cross-env-shell \"next start --port $FRONTEND_PORT\"",
     "lint": "eslint src"
   },
   "dependencies": {
