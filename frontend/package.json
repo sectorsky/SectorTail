@@ -3,9 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "dev": "dotenv -e ../.env -- cross-env-shell \"next dev --webpack -p $FRONTEND_PORT\"",
-    "build": "dotenv -e ../.env -- next build --webpack",
-    "start": "dotenv -e ../.env -- cross-env-shell \"next start -p $FRONTEND_PORT\"",
+    "dev": "node scripts/run-next.js dev --webpack",
+    "build": "node scripts/run-next.js build --webpack",
+    "start": "node scripts/run-next.js start",
     "lint": "eslint src"
   },
   "dependencies": {
