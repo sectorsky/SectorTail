@@ -809,7 +809,6 @@
     "task_ref_placeholder": "Target task ID",
     "task_ref_list_placeholder": "Comma-separated task IDs (e.g. id-1, id-2)",
     "cond_unimplemented_hint": "This trigger is not yet evaluated by the backend, so it may not actually fire even if selected.",
-    "cond_unimplementable_hint": "This trigger is hard to implement reliably due to OS / runtime constraints. Please use an external event (Webhook etc.) to push an equivalent notification instead.",
     "tooltip_aria_category": "Category description",
     "tooltip_aria_trigger": "Trigger description",
     "tooltip_aria_operator": "Operator description",
@@ -1010,14 +1009,12 @@
       "recovered": "Recovered from anomaly"
     },
     "exec": {
-      "only_when_idle": "Only when idle",
       "only_when_empty": "Only when empty",
       "only_when_running": "Only when running",
       "only_when_stopped": "Only when stopped",
       "only_when_healthy": "Only when healthy",
       "only_when_unhealthy": "Only when unhealthy",
       "only_when_maintenance": "Only during maintenance",
-      "skip_when_maintenance": "Skip during maintenance",
       "if_already_running": "If already running",
       "if_skip": "Skip",
       "if_wait": "Wait",
@@ -1028,9 +1025,28 @@
       "period_seconds": "Period (seconds)",
       "max_runs": "Max {count} runs every {period}s",
       "require_confirmation": "Require manual confirmation",
-      "require_user_approval": "Require user approval",
-      "include_tags": "Include tags",
-      "exclude_tags": "Exclude tags"
+      "include_tags": "Target server tags",
+      "exclude_tags": "Excluded server tags",
+      "only_when_empty_help": "Run only when 0 players are online (nobody connected). Use for heavy operations (restart / backup) without disturbing players.",
+      "only_when_running_help": "Run only when the target server's process is running. Servers that are stopped are skipped.",
+      "only_when_stopped_help": "Run only when the target server's process is stopped. Running servers are skipped (e.g. cold backups).",
+      "only_when_healthy_help": "Run only when the server is in a healthy running state. Skip if crashed / unresponsive.",
+      "only_when_unhealthy_help": "Run only when the server is in a bad state (crashed / unresponsive / start-failed). Useful for auto-recovery tasks.",
+      "only_when_maintenance_help": "Run only when the target server is in maintenance mode. Skipped during normal operation.",
+      "require_confirmation_help": "Don't run automatically when fired. Instead, queue a 'pending approval' entry in notifications. The job runs only after an administrator approves it from the UI.",
+      "if_already_running_help": "What to do if this profile fires while a previous run is still in progress. 'Skip' drops the new fire; 'Wait' queues it until the previous one ends; 'Cancel previous' aborts the previous run and starts the new one.",
+      "exclusive_group_help": "If another profile sharing the same exclusive group name is currently running, skip this run. Use this to gate combinations that must not run concurrently (e.g. backup vs restore). Pick a meaningful shared name (e.g. backup-group / world-write).",
+      "exclusive_group_none": "None (no exclusion)",
+      "exclusive_group_custom": "＋ Create a new group name",
+      "exclusive_group_summary": "Exclusive group: {name}",
+      "max_runs_per_period_help": "Max runs allowed within the period (seconds). 0 means no limit. Use to guard against firing too often in a short window.",
+      "period_seconds_help": "Time window (seconds) used to count runs. With period=600 / max=5, up to 5 runs are allowed every 600s.",
+      "include_tags_help": "Run only on servers that have one of the listed tags (tags come from real server type / status). Empty = match all servers.",
+      "include_tags_summary": "Target server tags: {tags}",
+      "exclude_tags_help": "Skip servers that have any of the listed tags. e.g. selecting 'crashed' avoids running on crashed servers.",
+      "exclude_tags_summary": "Excluded server tags: {tags}",
+      "tags_placeholder": "Pick from real tags (empty = all servers)",
+      "tags_empty_hint": "No servers registered yet. Once you add servers, their type / status will appear as candidate tags."
     },
     "targets": {
       "mode": "Target mode",
@@ -1088,10 +1104,7 @@
         "process_count": "Process count",
         "host_uptime_minutes": "Host uptime",
         "power_state": "Power state",
-        "host_started": "Host startup event",
-        "logon": "Host logon event",
-        "idle": "Host idle event",
-        "wake_from_sleep": "Wake from sleep event"
+        "host_started": "Host startup event"
       },
       "mc_perf": {
         "tps": "TPS",
@@ -1126,10 +1139,7 @@
         "join": "Join",
         "leave": "Leave",
         "first_join": "First join",
-        "join_during_sleep": "Join during sleep",
         "specific_player": "Specific player",
-        "permission_group": "Permission group",
-        "afk_count": "AFK count",
         "login_failed": "Login failed",
         "kick": "Kick",
         "ban": "Ban",
@@ -1183,8 +1193,7 @@
         "load_warning": "Load warning",
         "chat": "Chat",
         "command_executed": "Command executed",
-        "rcon_response": "RCON response match",
-        "missing_log": "Missing log"
+        "rcon_response": "RCON response match"
       },
       "dependency": {
         "task_started": "Task started",
@@ -1215,11 +1224,7 @@
         "manual_run": "Manual run",
         "registered": "Registered",
         "updated": "Updated",
-        "system_started": "System started",
-        "logon": "Logon",
-        "session_changed": "Session changed",
-        "idle": "Idle",
-        "wake_from_sleep": "Wake from sleep"
+        "system_started": "System started"
       }
     },
     "cond_desc": {
@@ -1238,10 +1243,7 @@
         "process_count": "Number of host processes. Compare with a numeric threshold.",
         "host_uptime_minutes": "Minutes since the host last booted.",
         "power_state": "Host power state. Choose from AC powered / On battery / Charging / Low power / Unknown.",
-        "host_started": "Fires once when the host (and Sector-Tail) just started.",
-        "logon": "Fires when a user logs onto the host OS. Hard to implement reliably across OSes — use external Webhook events instead.",
-        "idle": "Fires when the host OS enters an idle state. Hard to implement reliably — use external events instead.",
-        "wake_from_sleep": "Fires when the host OS resumes from sleep. Hard to implement reliably — use external events instead."
+        "host_started": "Fires once when the host (and Sector-Tail) just started."
       },
       "mc_perf": {
         "tps": "Minecraft TPS (ticks per second). 20 is ideal; lower means lag. e.g. <= 18 to auto-restart.",
@@ -1276,10 +1278,7 @@
         "join": "Fires when any player joins.",
         "leave": "Fires when any player leaves.",
         "first_join": "Fires when a player who has never joined this server before joins.",
-        "join_during_sleep": "Fires when a join attempt happens during server sleep. Plugin dependent.",
         "specific_player": "Match when the player name equals the value. e.g. \"Notch\".",
-        "permission_group": "Match when the permission group equals the value. Requires LuckPerms etc.; hard to implement.",
-        "afk_count": "Number of AFK players. Plugin dependent; hard to implement.",
         "login_failed": "Fires on failed login authentication.",
         "kick": "Fires when a player is kicked.",
         "ban": "Fires when a player is banned.",
@@ -1333,8 +1332,7 @@
         "load_warning": "Fires on load warning logs (e.g. \"Can't keep up!\").",
         "chat": "Fires when a chat line (`<player> message`) is emitted.",
         "command_executed": "Fires when a /command is executed by a user.",
-        "rcon_response": "Match when an RCON response contains the value. Requires RCON integration.",
-        "missing_log": "Match when an expected log line is NOT seen within a window. Hard to implement reliably."
+        "rcon_response": "Match when an RCON response contains the value. Requires RCON integration."
       },
       "dependency": {
         "task_started": "Fires when the referenced task started.",
@@ -1365,11 +1363,7 @@
         "manual_run": "Fires when the user clicks the manual run button.",
         "registered": "Fires when this scheduler profile is newly registered.",
         "updated": "Fires when this scheduler profile is updated.",
-        "system_started": "Fires when Sector-Tail itself starts up.",
-        "logon": "OS logon event. Hard to implement reliably; please use an external event instead.",
-        "session_changed": "OS session state change. Hard to implement reliably.",
-        "idle": "OS idle entered. Hard to implement reliably.",
-        "wake_from_sleep": "OS resume from sleep. Hard to implement reliably."
+        "system_started": "Fires when Sector-Tail itself starts up."
       }
     },
     "cond_placeholder": {
@@ -1404,9 +1398,7 @@
       "player": {
         "count": "e.g. 1",
         "count_change": "e.g. 1",
-        "specific_player": "e.g. Notch",
-        "permission_group": "e.g. admin",
-        "afk_count": "e.g. 1"
+        "specific_player": "e.g. Notch"
       },
       "world": {
         "no_save_for_minutes": "e.g. 30",

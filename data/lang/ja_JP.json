@@ -809,7 +809,6 @@
     "task_ref_placeholder": "対象タスクの ID",
     "task_ref_list_placeholder": "タスク ID をカンマ区切りで入力 (例: id-1, id-2)",
     "cond_unimplemented_hint": "このトリガーは現在バックエンドで未対応のため、選択しても発火しない可能性があります。",
-    "cond_unimplementable_hint": "このトリガーは OS / 実行環境の仕様上、安定した実装が困難です。代替案として「外部イベント受信 (Webhook 等)」で同等の通知を送り込んでください。",
     "tooltip_aria_category": "カテゴリの説明",
     "tooltip_aria_trigger": "トリガーの説明",
     "tooltip_aria_operator": "比較条件の説明",
@@ -1010,14 +1009,12 @@
       "recovered": "異常から復帰した"
     },
     "exec": {
-      "only_when_idle": "アイドル時のみ",
       "only_when_empty": "無人時のみ",
       "only_when_running": "実行中のみ",
       "only_when_stopped": "停止中のみ",
       "only_when_healthy": "正常時のみ",
       "only_when_unhealthy": "異常時のみ",
       "only_when_maintenance": "メンテナンス中のみ",
-      "skip_when_maintenance": "メンテナンス中は除外",
       "if_already_running": "重複実行時の挙動",
       "if_skip": "スキップ",
       "if_wait": "待機",
@@ -1028,9 +1025,28 @@
       "period_seconds": "集計期間 (秒)",
       "max_runs": "{period}秒間に最大 {count} 回まで",
       "require_confirmation": "手動確認を必要とする",
-      "require_user_approval": "ユーザー承認を必要とする",
-      "include_tags": "対象タグ",
-      "exclude_tags": "除外タグ"
+      "include_tags": "対象サーバータグ",
+      "exclude_tags": "除外サーバータグ",
+      "only_when_empty_help": "プレイヤーが 0 人 (誰も接続していない) の状態のときだけ実行します。重い処理 (再起動・バックアップ等) をプレイヤーに影響なく走らせたい場面で使います。",
+      "only_when_running_help": "対象サーバーのプロセスが起動中 (running) のときだけ実行します。停止中のサーバーをスキップします。",
+      "only_when_stopped_help": "対象サーバーのプロセスが停止中 (stopped) のときだけ実行します。起動中のサーバーをスキップします (例: 停止中にだけ走らせるバックアップ)。",
+      "only_when_healthy_help": "サーバーが正常に稼働中 (running) のときだけ実行します。クラッシュや応答不能の場合はスキップします。",
+      "only_when_unhealthy_help": "サーバーが異常状態 (クラッシュ / 応答不能 / 起動失敗) のときだけ実行します。自動復旧用のタスクで使います。",
+      "only_when_maintenance_help": "対象サーバーがメンテナンスモード中のときだけ実行します。通常運用中はスキップします。",
+      "require_confirmation_help": "発火しても自動では走らず、通知センターに「承認待ち」として積まれます。管理者が UI で承認操作をしたときだけ実行されます。",
+      "if_already_running_help": "前回の実行がまだ終わっていないタイミングで再度発火したときの挙動です。「スキップ」は今回の実行を捨て、「待機」は前回の終了を待ってから走り、「前回をキャンセル」は前回を打ち切って今回を走らせます。",
+      "exclusive_group_help": "同じ排他グループ名を指定した別プロファイルが実行中のときは、当プロファイルをスキップします。バックアップとリストアなど、同時に走らせると壊れる組み合わせをまとめます。プロファイル間で意味のある名前 (例: backup-group / world-write) を共有してください。",
+      "exclusive_group_none": "未指定 (排他しない)",
+      "exclusive_group_custom": "＋ 新しいグループ名を作成",
+      "exclusive_group_summary": "排他グループ: {name}",
+      "max_runs_per_period_help": "集計期間 (秒) の中で許容する最大実行回数。0 を指定すると上限なしです。短期間に発火しすぎるのを防ぎたいときに設定します。",
+      "period_seconds_help": "最大実行回数を数えるための時間窓 (秒)。「集計期間 = 600 / 最大実行回数 = 5」なら、600 秒以内で 5 回まで実行できます。",
+      "include_tags_help": "指定したタグを持つサーバーだけを実行対象にします (タグはサーバー種別 / 状態など実在のものから選びます)。空欄ならすべてのサーバーが対象。複数指定するとそのいずれかを持つサーバーが対象になります。",
+      "include_tags_summary": "対象サーバータグ: {tags}",
+      "exclude_tags_help": "指定したタグを持つサーバーは実行対象から除外します。例: 「crashed」を選ぶと、クラッシュ中のサーバーには走りません。",
+      "exclude_tags_summary": "除外サーバータグ: {tags}",
+      "tags_placeholder": "実在のタグから選んでください (空欄で「全サーバー対象」)",
+      "tags_empty_hint": "まだサーバーが登録されていません。サーバーを追加すると、その種別 / 状態が候補として表示されます。"
     },
     "targets": {
       "mode": "対象選択モード",
@@ -1088,10 +1104,7 @@
         "process_count": "プロセス数",
         "host_uptime_minutes": "稼働時間",
         "power_state": "電源状態",
-        "host_started": "起動イベント",
-        "logon": "ログオンイベント",
-        "idle": "アイドル開始イベント",
-        "wake_from_sleep": "スリープ復帰イベント"
+        "host_started": "起動イベント"
       },
       "mc_perf": {
         "tps": "TPS",
@@ -1126,10 +1139,7 @@
         "join": "参加",
         "leave": "退出",
         "first_join": "初回参加",
-        "join_during_sleep": "スリープ中参加試行",
         "specific_player": "特定プレイヤー",
-        "permission_group": "特定権限グループ",
-        "afk_count": "AFK 人数",
         "login_failed": "ログイン失敗",
         "kick": "キック",
         "ban": "BAN",
@@ -1183,8 +1193,7 @@
         "load_warning": "負荷警告",
         "chat": "チャット",
         "command_executed": "コマンド実行",
-        "rcon_response": "RCON 応答一致",
-        "missing_log": "特定ログ未出力"
+        "rcon_response": "RCON 応答一致"
       },
       "dependency": {
         "task_started": "他タスク開始",
@@ -1215,11 +1224,7 @@
         "manual_run": "手動実行",
         "registered": "登録時",
         "updated": "更新時",
-        "system_started": "システム起動時",
-        "logon": "ログオン時",
-        "session_changed": "セッション状態変化",
-        "idle": "アイドル時",
-        "wake_from_sleep": "スリープ復帰時"
+        "system_started": "システム起動時"
       }
     },
     "cond_desc": {
@@ -1238,10 +1243,7 @@
         "process_count": "ホストで動作中のプロセス数。数値で閾値比較します。",
         "host_uptime_minutes": "ホストの起動からの経過時間 (分)。",
         "power_state": "ホストの電源状態。AC 給電 / バッテリー / 充電中 / 低電力 / 不明 から選択します。",
-        "host_started": "ホスト OS が起動した瞬間 (Sector-Tail の起動時) のイベント。",
-        "logon": "ホスト OS にユーザーがログオンしたイベント。OS 仕様により安定取得が困難なため、Webhook 等で代替受信してください。",
-        "idle": "ホスト OS がアイドル状態に入ったイベント。OS 仕様により安定取得が困難なため、外部イベントで代替してください。",
-        "wake_from_sleep": "ホスト OS がスリープから復帰したイベント。OS 仕様により安定取得が困難なため、外部イベントで代替してください。"
+        "host_started": "ホスト OS が起動した瞬間 (Sector-Tail の起動時) のイベント。"
       },
       "mc_perf": {
         "tps": "Minecraft サーバーの TPS (1秒あたりのティック数)。20 が理想で、低いほど重いです。例: 18 以下で警告。",
@@ -1276,10 +1278,7 @@
         "join": "誰かが参加した瞬間。",
         "leave": "誰かが退出した瞬間。",
         "first_join": "初めてそのサーバーに参加したプレイヤーがいた瞬間。",
-        "join_during_sleep": "サーバースリープ中に参加試行があった瞬間。プラグイン依存のため取得困難な場合があります。",
         "specific_player": "値に入力したプレイヤー名と一致した参加/操作で成立。例: \"Notch\"。",
-        "permission_group": "値に入力した権限グループ名と一致したとき。LuckPerms 等が必要なため実装困難。",
-        "afk_count": "AFK 状態のプレイヤー数。プラグイン依存で取得困難。",
         "login_failed": "ログイン認証に失敗した瞬間。",
         "kick": "プレイヤーがキックされた瞬間。",
         "ban": "プレイヤーが BAN された瞬間。",
@@ -1333,8 +1332,7 @@
         "load_warning": "「Can't keep up! 」など負荷警告ログが出た瞬間。",
         "chat": "チャット行 (`<player> message`) が出た瞬間。",
         "command_executed": "ユーザーが /コマンドを実行した瞬間。",
-        "rcon_response": "RCON 応答に値の文字列が含まれていれば成立。RCON 連携が必要。",
-        "missing_log": "本来出力されるべきログが指定時間内に出力されない場合。実装困難。"
+        "rcon_response": "RCON 応答に値の文字列が含まれていれば成立。RCON 連携が必要。"
       },
       "dependency": {
         "task_started": "値で指定したタスクが起動した瞬間。",
@@ -1365,11 +1363,7 @@
         "manual_run": "UI から手動実行ボタンを押した瞬間。",
         "registered": "このスケジュールプロファイルが新規登録された瞬間。",
         "updated": "このスケジュールプロファイルが更新された瞬間。",
-        "system_started": "Sector-Tail 自身が起動した瞬間。",
-        "logon": "OS のログオンイベント。OS 仕様で安定実装が困難なため代替手段を検討してください。",
-        "session_changed": "OS のセッション状態変化。実装困難。",
-        "idle": "OS のアイドル開始。実装困難。",
-        "wake_from_sleep": "OS のスリープ復帰。実装困難。"
+        "system_started": "Sector-Tail 自身が起動した瞬間。"
       }
     },
     "cond_placeholder": {
@@ -1404,9 +1398,7 @@
       "player": {
         "count": "例: 1",
         "count_change": "例: 1",
-        "specific_player": "例: Notch",
-        "permission_group": "例: admin",
-        "afk_count": "例: 1"
+        "specific_player": "例: Notch"
       },
       "world": {
         "no_save_for_minutes": "例: 30",

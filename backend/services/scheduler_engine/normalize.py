@@ -3,6 +3,14 @@
 
 DB 上の SchedulerProfile.trigger_config は JSON 文字列。
 バージョン変更を伴うフィールドは "version": 2 を含めて新形式として保存する。
+
+[今回修正]
+  ・ExecutionControl の整理に伴い、削除されたフィールド
+    (only_when_idle / require_user_approval / skip_when_maintenance) は
+    旧データから読み込んでも黙って捨てる (= 互換維持)。
+  ・UI から削除された条件 (definitions.OBSOLETE_CONDITION_KINDS) を保存値に
+    含むプロファイルは、当該リーフを「無効リーフ」マーク付きで残し、
+    評価エンジン側で常時 False になるようにする。クラッシュは起こさない。
 """
 from __future__ import annotations
 
@@ -10,6 +18,7 @@ import json
 import logging
 from typing import Any, Optional
 
+from .definitions import is_obsolete_condition
 from .models import (
     ConditionGroup,
     ConditionLeaf,
@@ -27,7 +36,6 @@ def normalize_profile_config(
     trigger_config_raw: str,
     server_id: Optional[str] = None,
 ) -> NormalizedProfile:
-    """trigger_type と trigger_config (JSON 文字列) から正規化モデルを得る。"""
     try:
         cfg = json.loads(trigger_config_raw or "{}") or {}
         if not isinstance(cfg, dict):
@@ -39,15 +47,11 @@ def normalize_profile_config(
     if version >= 2:
         return _from_v2(cfg, server_id)
 
-    # 旧形式 (v1)
     profile = NormalizedProfile()
     profile.legacy = cfg
     if trigger_type == "cron":
         profile.schedule = ScheduleSpec(kind="cron", cron=cfg.get("cron") or "0 3 * * *")
     elif trigger_type == "resource":
-        # 旧 resource トリガー: metric (cpu/ram) >= threshold を条件に変換しつつ、
-        # 既存挙動 (resource_monitor が定期チェック) と矛盾しないよう
-        # schedule.kind は manual に倒し、conditions を活用する。
         metric = cfg.get("metric") or "cpu"
         threshold = cfg.get("threshold") or 90
         kind = "cpu_percent" if metric == "cpu" else "ram_percent"
@@ -89,21 +93,23 @@ def _from_v2(cfg: dict, server_id: Optional[str]) -> NormalizedProfile:
         conditions = ConditionGroup(op="and", children=[conditions])
 
     exec_raw = cfg.get("execution") or {}
+    # 削除済みフィールド (only_when_idle / require_user_approval / skip_when_maintenance)
+    # は明示的に無視する。
     execution = ExecutionControl(
-        only_when_idle=bool(exec_raw.get("only_when_idle")),
         only_when_empty=bool(exec_raw.get("only_when_empty")),
         only_when_running=bool(exec_raw.get("only_when_running")),
         only_when_stopped=bool(exec_raw.get("only_when_stopped")),
         only_when_healthy=bool(exec_raw.get("only_when_healthy")),
         only_when_unhealthy=bool(exec_raw.get("only_when_unhealthy")),
         only_when_maintenance=bool(exec_raw.get("only_when_maintenance")),
-        skip_when_maintenance=bool(exec_raw.get("skip_when_maintenance")),
         if_already_running=exec_raw.get("if_already_running") or "skip",
         exclusive_group=exec_raw.get("exclusive_group", ""),
         max_runs_per_period=int(exec_raw.get("max_runs_per_period") or 0),
         period_seconds=int(exec_raw.get("period_seconds") or 0),
-        require_confirmation=bool(exec_raw.get("require_confirmation")),
-        require_user_approval=bool(exec_raw.get("require_user_approval")),
+        # require_user_approval は廃止 — require_confirmation に統合
+        require_confirmation=bool(
+            exec_raw.get("require_confirmation") or exec_raw.get("require_user_approval")
+        ),
         include_tags=list(exec_raw.get("include_tags") or []),
         exclude_tags=list(exec_raw.get("exclude_tags") or []),
     )
@@ -136,10 +142,15 @@ def _parse_condition_node(node: Any) -> Any:
             negate=bool(node.get("negate")),
             children=children,
         )
+    category = node.get("category", "host")
+    kind = node.get("kind", "")
+    # 廃止条件はそのまま leaf として残し、評価層で False に倒す
+    if is_obsolete_condition(category, kind):
+        logger.info("Loaded obsolete condition (kept as no-op): %s.%s", category, kind)
     return ConditionLeaf(
         id=node.get("id", ""),
-        category=node.get("category", "time"),
-        kind=node.get("kind", ""),
+        category=category,
+        kind=kind,
         operator=node.get("operator", "eq"),
         value=node.get("value"),
         value2=node.get("value2"),
@@ -156,5 +167,4 @@ def _parse_condition_node(node: Any) -> Any:
 
 
 def serialize_profile_config(profile: NormalizedProfile) -> str:
-    """NormalizedProfile を DB 保存用 JSON 文字列にシリアライズする。"""
     return json.dumps(profile.to_dict(), ensure_ascii=False)

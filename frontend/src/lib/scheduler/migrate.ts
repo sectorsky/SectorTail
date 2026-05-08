@@ -4,17 +4,38 @@
  *
  * 既存データを壊さず、UI 側で常に新モデルとして扱えるようにする。
  *
- * [Fix ⑥] 旧 host.net_anomaly / host.idle が bool 値で保存されていた場合、
- *           新形式 (event 型) に読み替える。
- *           旧 mc_perf.chunk_load_load は新名 mc_perf.chunk_loads_per_sec
- *           へリネームされたため、保存値を読み替える。
- * [Fix ③]   旧 builder_state.preset = "yearly" の保存値はプリセット一覧から
- *           外れたが、cron 式そのもの ("0 3 1 1 *") は ScheduleSpec 側に
- *           残っているので互換性は保たれる。preset を空に倒すだけで OK。
+ * [今回修正]
+ *  ・UI から削除された条件 (host.logon / host.idle / host.wake_from_sleep,
+ *    player.join_during_sleep / permission_group / afk_count, log.missing_log,
+ *    manual.logon / session_changed / idle / wake_from_sleep) が保存値に含まれて
+ *    いた場合、安全な代替条件 (host.cpu_percent ge 0) に読み替える。
+ *    これにより既存プロファイルを開いてもクラッシュしない。
+ *  ・ExecutionControl の削除フィールド (only_when_idle / require_user_approval /
+ *    skip_when_maintenance) を読み込んでも黙って捨てる。
+ *    require_user_approval は require_confirmation に統合する。
  */
 import { defaultProfileConfig, newConditionLeaf, newId } from './defaults'
 import { parseCronToFields } from './cron'
 import type { NormalizedProfileConfig } from './types'
+
+/** UI から削除済みの条件 (cat, kind) リスト。 */
+export const OBSOLETE_CONDITION_KINDS: ReadonlyArray<readonly [string, string]> = [
+  ['host', 'logon'],
+  ['host', 'idle'],
+  ['host', 'wake_from_sleep'],
+  ['player', 'join_during_sleep'],
+  ['player', 'permission_group'],
+  ['player', 'afk_count'],
+  ['log', 'missing_log'],
+  ['manual', 'logon'],
+  ['manual', 'session_changed'],
+  ['manual', 'idle'],
+  ['manual', 'wake_from_sleep'],
+]
+
+export function isObsoleteCondition(category: string, kind: string): boolean {
+  return OBSOLETE_CONDITION_KINDS.some(([c, k]) => c === category && k === kind)
+}
 
 export function migrateTriggerConfig(
   triggerType: string | undefined,
@@ -59,11 +80,32 @@ export function serializeProfileConfig(cfg: NormalizedProfileConfig): string {
 }
 
 function mergeWithDefaults(base: NormalizedProfileConfig, cfg: any): NormalizedProfileConfig {
+  // ExecutionControl の旧フィールドを吸収して落とす
+  const execRaw = cfg.execution || {}
+  const execMerged = {
+    ...base.execution,
+    only_when_empty: !!execRaw.only_when_empty,
+    only_when_running: !!execRaw.only_when_running,
+    only_when_stopped: !!execRaw.only_when_stopped,
+    only_when_healthy: !!execRaw.only_when_healthy,
+    only_when_unhealthy: !!execRaw.only_when_unhealthy,
+    only_when_maintenance: !!execRaw.only_when_maintenance,
+    if_already_running: execRaw.if_already_running || 'skip',
+    exclusive_group: execRaw.exclusive_group || '',
+    max_runs_per_period: Number(execRaw.max_runs_per_period || 0),
+    period_seconds: Number(execRaw.period_seconds || 0),
+    // require_user_approval は廃止 — require_confirmation に統合する
+    require_confirmation:
+      !!execRaw.require_confirmation || !!execRaw.require_user_approval,
+    include_tags: Array.isArray(execRaw.include_tags) ? execRaw.include_tags : [],
+    exclude_tags: Array.isArray(execRaw.exclude_tags) ? execRaw.exclude_tags : [],
+  }
+
   const merged: NormalizedProfileConfig = {
     version: 2,
     schedule: { ...base.schedule, ...(cfg.schedule || {}) },
     conditions: cfg.conditions ? sanitizeConditionTree(cfg.conditions) : base.conditions,
-    execution: { ...base.execution, ...(cfg.execution || {}) },
+    execution: execMerged,
     targets: { ...base.targets, ...(cfg.targets || {}) },
   }
   if (!merged.schedule.builder_state) {
@@ -73,7 +115,6 @@ function mergeWithDefaults(base: NormalizedProfileConfig, cfg: any): NormalizedP
       fields: parseCronToFields(merged.schedule.cron, merged.schedule.seconds, merged.schedule.year),
     }
   }
-  // [Fix ③] 削除されたプリセット (yearly) を参照していたら空に倒す
   if (merged.schedule.builder_state?.preset === 'yearly') {
     merged.schedule.builder_state = {
       ...merged.schedule.builder_state,
@@ -90,14 +131,31 @@ function migrateLeafShape(node: any): any {
   let operator = node.operator || 'eq'
   let value = node.value
 
-  // [Fix ⑥] host.net_anomaly / host.idle がイベント型化したことに伴う読み替え
-  if (category === 'host' && (kind === 'net_anomaly' || kind === 'idle')) {
+  // host.net_anomaly / host.idle (※ idle は現在は廃止) — 旧 bool → event 型読み替え
+  if (category === 'host' && kind === 'net_anomaly') {
     operator = 'occurred'
     value = ''
   }
-  // [Fix ⑧] mc_perf.chunk_load_load → mc_perf.chunk_loads_per_sec
+  // mc_perf.chunk_load_load → mc_perf.chunk_loads_per_sec
   if (category === 'mc_perf' && kind === 'chunk_load_load') {
     kind = 'chunk_loads_per_sec'
+  }
+
+  // UI から削除された条件は安全な代替条件 (host.cpu_percent ge 0) に読み替える。
+  // ※「常時 ge 0」のため事実上どんなホストでも True 評価になりかねないので、
+  //   代替後のリーフは negate=true を立てて、保存済みプロファイルが
+  //   削除された条件の意味で勝手に発火することを防ぐ (= 旧仕様の意図に近い停止状態)。
+  if (isObsoleteCondition(category, kind)) {
+    return {
+      ...node,
+      _was_obsolete: true,
+      _obsolete_kind: `${category}.${kind}`,
+      category: 'host',
+      kind: 'cpu_percent',
+      operator: 'ge',
+      value: 0,
+      negate: true,
+    }
   }
   return { ...node, category, kind, operator, value }
 }

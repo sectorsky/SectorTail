@@ -2,13 +2,11 @@
  * スケジューラ拡張モデルのフロントエンド型定義。
  * バックエンドの services/scheduler_engine/models.py と対応する。
  *
- * [Fix ⑥/⑧] ConditionKindDef に description_key / unit / value_choices /
- *           implemented を追加し、UI の値入力切替・ツールチップ表示・
- *           未実装項目の disable に利用する。
- *
- * [追加修正]
- *  - placeholder_key / example_key / implementable を追加。
- *  - OperatorDef に description_key を追加。
+ * [今回修正]
+ *  - ExecutionControl から削除済みフィールド (only_when_idle /
+ *    require_user_approval / skip_when_maintenance) を除去。
+ *    旧データ互換は migrate.ts で吸収する。
+ *  - ConditionKindDef の implementable は互換のため残すが、UI からは参照しない。
  */
 
 export type CronFieldMode = 'any' | 'single' | 'list' | 'range' | 'step' | 'raw'
@@ -81,21 +79,22 @@ export interface ConditionGroup {
 
 export type ConditionNode = ConditionGroup | ConditionLeaf
 
+/**
+ * 実行制御モデル。
+ * 削除済み: only_when_idle / require_user_approval / skip_when_maintenance
+ */
 export interface ExecutionControl {
-  only_when_idle: boolean
   only_when_empty: boolean
   only_when_running: boolean
   only_when_stopped: boolean
   only_when_healthy: boolean
   only_when_unhealthy: boolean
   only_when_maintenance: boolean
-  skip_when_maintenance: boolean
   if_already_running: 'skip' | 'wait' | 'cancel_previous'
   exclusive_group: string
   max_runs_per_period: number
   period_seconds: number
   require_confirmation: boolean
-  require_user_approval: boolean
   include_tags: string[]
   exclude_tags: string[]
 }
@@ -118,20 +117,9 @@ export interface NormalizedProfileConfig {
 export interface CategoryDef {
   id: string
   label_key: string
-  /** UI ツールチップ用の補助テキスト i18n キー */
   description_key?: string
 }
 
-/**
- * 条件種別の値型。
- * - "number" / "percent" : 数値入力 (unit を併記)
- * - "bool"               : true / false 選択
- * - "event"              : 発生したか (値不要、operator は "occurred" 等を強制)
- * - "enum"               : value_choices からの選択
- * - "string"             : 自由文字列入力
- * - "task_ref" / "task_ref_list" : 既存タスク id 入力
- * - "none"               : 値不要
- */
 export type ConditionValueType =
   | 'number'
   | 'percent'
@@ -147,28 +135,22 @@ export interface ConditionKindDef {
   category: string
   id: string
   label_key: string
-  /** UI ツールチップ用 (任意) */
   description_key?: string
-  /** 値入力欄の placeholder 翻訳キー (任意) */
   placeholder_key?: string
-  /** 値入力欄の補助文言 (例) 翻訳キー (任意) */
   example_key?: string
   value_type: ConditionValueType | string
   default_op: string
-  /** 数値の単位表示 (任意) */
   unit?: string
-  /** enum 型のときの選択候補 */
   value_choices?: string[]
-  /** バックエンドで評価が実装されているか。false の場合 UI で警告 + 控えめ表示。 */
+  /** バックエンドで評価が実装されているか */
   implemented?: boolean
-  /** OS / 環境仕様で実装困難なものを示す。false の場合は別文言で警告。 */
+  /** 互換目的で残置。常に true 想定。 */
   implementable?: boolean
 }
 
 export interface OperatorDef {
   id: string
   label_key: string
-  /** ツールチップ用説明 (任意) */
   description_key?: string
 }
 

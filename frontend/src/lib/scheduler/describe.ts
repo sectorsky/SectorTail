@@ -2,15 +2,13 @@
  * 自然言語サマリ (フロントエンド表示用) を生成するヘルパー。
  *
  * 表記はハードコードせず、 i18n キーから組み立てる。
- * 詳細プレビュー (次回実行予定など) はバックエンドの /scheduler/preview を用いる。
  *
- * [不具合①対応]
- *  - 「ホスト CPU 使用率 が 以上 60」のような不自然な順序を解消するため、
- *    値あり条件は `{head} が {value}{unit} {op}` (例: 「CPU 使用率 が 60% 以上」)
- *    の語順で組み立てる。
- *  - cond.<cat>.<kind> ラベルからカテゴリ名 (例:「ホスト」) が抜かれているので、
- *    自然文側でも頭にカテゴリを付け足さない (= 二重表示にならない)。
- *  - 単位は ConditionKindDef.unit を参照し、数値のみ単位を付ける。
+ * [今回修正]
+ *  ・ExecutionControl の整理に伴い、削除されたフィールド
+ *    (only_when_idle / require_user_approval / skip_when_maintenance) は
+ *    出力しない。
+ *  ・include_tags / exclude_tags が空でないときも、ラベルを「対象サーバータグ」
+ *    「除外サーバータグ」と分かる文言で出力する (フォーマット用キーを使用)。
  */
 import type {
   ConditionGroup,
@@ -32,7 +30,6 @@ export function describeSchedule(t: Translator, schedule: ScheduleSpec): string 
     return t('scheduler.desc.schedule_once', { at: schedule.run_at || '-' })
   if (schedule.kind === 'interval')
     return t('scheduler.desc.schedule_interval', { seconds: schedule.interval_seconds })
-  // cron — 詳細を分解して説明
   return describeCronSchedule(t, schedule)
 }
 
@@ -125,15 +122,12 @@ function describeLeaf(t: Translator, leaf: ConditionLeaf, defs?: SchedulerDefini
   const valueType = (kindDef?.value_type as string) || 'string'
   const isEvent = valueType === 'event'
 
-  // event 型: 「{head} が 発生」
   if (isEvent) {
     let body = t('scheduler.desc.leaf_event', { head })
     body = applyModifiers(t, leaf, body)
     return leaf.negate ? t('scheduler.desc.not_wrap', { body }) : body
   }
 
-  // 値あり: 「{head} が {value}{unit} {op}」(例: CPU 使用率 が 60% 以上)
-  // 範囲比較: 「{head} が {value}{unit}〜{value2}{unit} の {op}」
   const value = formatValue(t, leaf.value, valueType, kindDef)
   const value2 = formatValue(t, leaf.value2, valueType, kindDef)
   let body: string
@@ -193,7 +187,6 @@ function formatValue(
   if (valueType === 'enum' && kindDef) {
     const key = `scheduler.value.${kindDef.category}.${kindDef.id}.${raw}`
     const translated = t(key)
-    // 翻訳キーが存在しなければそのままの値を返す。
     if (translated && translated !== key) return translated
   }
   return String(raw)
@@ -205,16 +198,14 @@ function isGroup(node: ConditionNode): node is ConditionGroup {
 
 export function describeExecution(t: Translator, exec: ExecutionControl): string[] {
   const out: string[] = []
-  if (exec.only_when_idle) out.push(t('scheduler.exec.only_when_idle'))
   if (exec.only_when_empty) out.push(t('scheduler.exec.only_when_empty'))
   if (exec.only_when_running) out.push(t('scheduler.exec.only_when_running'))
   if (exec.only_when_stopped) out.push(t('scheduler.exec.only_when_stopped'))
   if (exec.only_when_healthy) out.push(t('scheduler.exec.only_when_healthy'))
   if (exec.only_when_unhealthy) out.push(t('scheduler.exec.only_when_unhealthy'))
   if (exec.only_when_maintenance) out.push(t('scheduler.exec.only_when_maintenance'))
-  if (exec.skip_when_maintenance) out.push(t('scheduler.exec.skip_when_maintenance'))
   if (exec.exclusive_group)
-    out.push(t('scheduler.exec.exclusive_group', { name: exec.exclusive_group }))
+    out.push(t('scheduler.exec.exclusive_group_summary', { name: exec.exclusive_group }))
   if (exec.max_runs_per_period > 0 && exec.period_seconds > 0)
     out.push(
       t('scheduler.exec.max_runs', {
@@ -223,6 +214,15 @@ export function describeExecution(t: Translator, exec: ExecutionControl): string
       }),
     )
   if (exec.require_confirmation) out.push(t('scheduler.exec.require_confirmation'))
-  if (exec.require_user_approval) out.push(t('scheduler.exec.require_user_approval'))
+  if (exec.include_tags && exec.include_tags.length > 0) {
+    out.push(
+      t('scheduler.exec.include_tags_summary', { tags: exec.include_tags.join(', ') }),
+    )
+  }
+  if (exec.exclude_tags && exec.exclude_tags.length > 0) {
+    out.push(
+      t('scheduler.exec.exclude_tags_summary', { tags: exec.exclude_tags.join(', ') }),
+    )
+  }
   return out
 }

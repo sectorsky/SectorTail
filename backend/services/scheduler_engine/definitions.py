@@ -6,30 +6,25 @@ i18n キー化して保持する。表示文言はハードコードしない方
 本モジュールは 'label_key' / 'description_key' のみ提供する
 (実テキストは data/lang/*.json)。
 
-[Fix ⑦] カテゴリ並び順を見直し、"host" を最上位、"time" は廃止
-        (スケジュール時刻はトリガー側 "schedule" で扱うため、条件カテゴリには不要)。
-[Fix ⑥/⑧] 各条件種別に value_type を厳密化し、
-        - "event" は値選択不要
-        - "bool" は true/false 選択
-        - "enum" は value_choices で候補化
-        - "number" / "percent" は単位 unit を付与
-        さらに description_key を追加して UI のツールチップに用いる。
-        評価未実装の項目は "implemented": False を付け、UI が選択不能化に使う。
-[Fix ③]   毎年 1月1日 (yearly) の Cron プリセットを削除。
+[今回修正]
+  ・「実装困難 (implementable=False)」だった条件を一覧から削除する。
+    UI に警告付きで残しておくと混乱の元になるため、データ層・評価層・
+    UI 層・i18n の全てから削除する。
+    削除対象:
+      - host.logon / host.idle / host.wake_from_sleep
+      - player.join_during_sleep / player.permission_group / player.afk_count
+      - log.missing_log
+      - manual.logon / manual.session_changed / manual.idle / manual.wake_from_sleep
+  ・互換のため、既存保存値が削除済みの kind を持っていた場合は、
+    フロントの migrate.ts 側で代替条件 (host.cpu_percent ge 0) に読み替える。
 
-[追加修正 - 不具合①〜⑤対応]
-  ・カテゴリ毎の cond_desc キー (host 以外) も全カテゴリで自動生成し、
-    フロントが必ず説明文を取り出せるようにする。
-  ・implementable=False (= 実装困難で UI 上は警告表示のみ) のフラグを追加。
-    OS 仕様で安定取得が困難なもの (logon / idle / wake_from_sleep 等) に付与。
-  ・以前 implemented=False だったもののうち、現実的に実装可能だったものは
-    True に変更し、condition_eval / runtime_resolver / scheduler_service で
-    評価ロジックを補完する。
+[既存修正の継続]
+  ・カテゴリ毎の cond_desc キー (host 以外) も全カテゴリで自動生成する。
   ・条件出力文と単位の整合のために、percent / number 系には unit を
     全て付与し、フロント側 describe で「値+単位+比較条件」の語順に組み立てる。
   ・トリガーごとに「値の例 / プレースホルダ」を引くための placeholder_key /
-    example_key を生成。フロントは i18n の `scheduler.cond_placeholder.<cat>.<kind>`
-    と `scheduler.cond_example.<cat>.<kind>` を必要に応じて表示する。
+    example_key を生成。
+  ・implementable フラグは互換のため残すが、今後は基本 True 固定。
 """
 from __future__ import annotations
 
@@ -61,20 +56,15 @@ def _k(
     unit: str | None = None,
     value_choices: list[str] | None = None,
     implemented: bool = True,
-    implementable: bool = True,
 ) -> dict:
     """条件種別のメタデータ生成ヘルパー。
 
     description_key   : UI ツールチップ本文。`scheduler.cond_desc.<cat>.<kind>`。
     placeholder_key   : 値入力欄の placeholder (任意)。
-                        `scheduler.cond_placeholder.<cat>.<kind>` をフロントで
-                        ベスト・エフォートで引く。なければ汎用の value_placeholder。
     example_key       : 値の入力例 (任意)。
-                        `scheduler.cond_example.<cat>.<kind>` を補助文として表示。
     implemented       : バックエンド評価が現状で動作するか。False の場合 UI で
-                        警告を出した上で実行は通過 (ベストエフォート評価)。
-    implementable     : OS / 環境仕様で本機能の安定実装が困難か。False の場合
-                        UI で別文言の注釈 (実装困難) を出す。
+                        「未対応のためベストエフォード評価」を注釈する。
+    implementable     : 互換目的で常時 True を返す。
     """
     entry: dict = {
         "category": category,
@@ -86,7 +76,7 @@ def _k(
         "value_type": value_type,
         "default_op": default_op,
         "implemented": bool(implemented),
-        "implementable": bool(implementable),
+        "implementable": True,
     }
     if unit:
         entry["unit"] = unit
@@ -97,7 +87,8 @@ def _k(
 
 # ----------------------------------------------------------------------------
 # 条件種別。実評価が可能なものは condition_eval.py に対応ロジックがある。
-# 評価未実装のものは implemented=False を立て、UI 側で選択不能化する。
+# 「実装困難 (OS / 環境依存で安定取得不能)」のものは UI に出さないため、
+# 本リストから完全に除外する。
 # ----------------------------------------------------------------------------
 CONDITION_KINDS: list[dict] = [
     # ホスト ─────────────────────────────────────────────
@@ -108,13 +99,9 @@ CONDITION_KINDS: list[dict] = [
     _k("host", "swap_percent", "percent", "ge", unit="%"),
     _k("host", "disk_percent", "percent", "ge", unit="%"),
     _k("host", "disk_free_gb", "number", "le", unit="GB"),
-    # disk_io_mbps : psutil.disk_io_counters() からサンプル間差分で計測する。
     _k("host", "disk_io_mbps", "number", "ge", unit="MB/s"),
     _k("host", "load_average", "number", "ge", unit=""),
-    # net_bandwidth_mbps : psutil.net_io_counters() からサンプル間差分で計測。
     _k("host", "net_bandwidth_mbps", "number", "ge", unit="Mbps"),
-    # net_anomaly : psutil net_io_counters の errin/errout/dropin/dropout の
-    # 増分が閾値以上ならイベントとして発火する。
     _k("host", "net_anomaly", "event"),
     _k("host", "process_count", "number", "ge", unit=""),
     _k("host", "host_uptime_minutes", "number", "ge", unit="min"),
@@ -126,21 +113,16 @@ CONDITION_KINDS: list[dict] = [
         value_choices=["ac", "battery", "charging", "low_power", "unknown"],
     ),
     _k("host", "host_started", "event"),
-    # logon / idle / wake_from_sleep は OS API の権限 / 環境差で安定取得が困難。
-    # `implementable=False` を立て、UI で「実装困難」を明示。
-    _k("host", "logon", "event", implemented=False, implementable=False),
-    _k("host", "idle", "event", implemented=False, implementable=False),
-    _k("host", "wake_from_sleep", "event", implemented=False, implementable=False),
+    # ※ host.logon / host.idle / host.wake_from_sleep は
+    #    OS API の権限・環境差で安定取得が困難なため削除。
     # MC 性能 ─────────────────────────────────────────────
     _k("mc_perf", "tps", "number", "le", unit="tps"),
     _k("mc_perf", "mspt", "number", "ge", unit="ms"),
     _k("mc_perf", "tick_lag_ms", "number", "ge", unit="ms"),
     _k("mc_perf", "entity_count", "number", "ge"),
     _k("mc_perf", "tile_entity_count", "number", "ge"),
-    # ログから "X chunks loaded/sec" 系を拾い、サンプル間差分で評価する。
     _k("mc_perf", "chunk_loads_per_sec", "number", "ge", unit="/s"),
     _k("mc_perf", "world_size_gb", "number", "ge", unit="GB"),
-    # ワールドフォルダのサイズを定期サンプリングして直前値との差分で評価。
     _k("mc_perf", "world_growth_mb", "number", "ge", unit="MB"),
     # サーバー状態 ─────────────────────────────────────────
     _k("server_state", "start_begin", "event"),
@@ -153,8 +135,6 @@ CONDITION_KINDS: list[dict] = [
     _k("server_state", "start_failed", "event"),
     _k("server_state", "consecutive_start_failed", "number", "ge"),
     _k("server_state", "watchdog_kill", "event"),
-    # sleep_enter / sleep_exit は Minecraft のスリープ機能で、PaperMC のメッセージ
-    # を拾う形で実装。Vanilla 等で取れないケースもあるため、event は受信ベース。
     _k("server_state", "sleep_enter", "event"),
     _k("server_state", "sleep_exit", "event"),
     _k("server_state", "exit_code_eq", "number", "eq"),
@@ -166,14 +146,9 @@ CONDITION_KINDS: list[dict] = [
     _k("player", "join", "event"),
     _k("player", "leave", "event"),
     _k("player", "first_join", "event"),
-    # join_during_sleep は Minecraft 側のスリーピング検出が前提となるため
-    # implementable=False (環境依存) を立てる。
-    _k("player", "join_during_sleep", "event", implemented=False, implementable=False),
+    # ※ player.join_during_sleep / permission_group / afk_count は
+    #    プラグイン依存で安定実装困難なため削除。
     _k("player", "specific_player", "string", "eq"),
-    # 権限グループは MC 側プラグイン (LuckPerms 等) が必要のため実装困難。
-    _k("player", "permission_group", "string", "eq", implemented=False, implementable=False),
-    # AFK 検出は MC 側プラグインに依存するため実装困難。
-    _k("player", "afk_count", "number", "ge", implemented=False, implementable=False),
     _k("player", "login_failed", "event"),
     _k("player", "kick", "event"),
     _k("player", "ban", "event"),
@@ -185,7 +160,6 @@ CONDITION_KINDS: list[dict] = [
     _k("world", "auto_save", "event"),
     _k("world", "no_save_for_minutes", "number", "ge", unit="min"),
     _k("world", "world_file_changed", "event"),
-    # world_corrupted / playerdata_save_failed はサーバーログから拾う。
     _k("world", "world_corrupted", "event"),
     _k("world", "playerdata_save_failed", "event"),
     _k("world", "dimension_size_growth_mb", "number", "ge", unit="MB"),
@@ -203,8 +177,6 @@ CONDITION_KINDS: list[dict] = [
     _k("backup", "restore_failed", "event"),
     _k("backup", "restore_verify_failed", "event"),
     # 更新 ──────────────────────────────────────────────
-    # 更新検知は外部 API への依存と差分判定が必要。最小限「外部イベントによる
-    # 通知」だけは受け付け、implemented=True 扱いに変更する。
     _k("update", "server_update_detected", "event"),
     _k("update", "plugin_update_detected", "event"),
     _k("update", "mod_update_detected", "event"),
@@ -226,9 +198,8 @@ CONDITION_KINDS: list[dict] = [
     _k("log", "load_warning", "event"),
     _k("log", "chat", "event"),
     _k("log", "command_executed", "event"),
-    # rcon は外部接続に依存。外部イベント受信のみ対応 (implemented=True)。
     _k("log", "rcon_response", "string", "contains"),
-    _k("log", "missing_log", "event", implemented=False, implementable=False),
+    # ※ log.missing_log は「ログが出ない」を確実に判定する手段が無いため削除。
     # 依存 ──────────────────────────────────────────────
     _k("dependency", "task_started", "task_ref", "eq"),
     _k("dependency", "task_succeeded", "task_ref", "eq"),
@@ -237,12 +208,10 @@ CONDITION_KINDS: list[dict] = [
     _k("dependency", "task_aborted", "task_ref", "eq"),
     _k("dependency", "task_timeout", "task_ref", "eq"),
     _k("dependency", "task_exit_code", "number", "eq"),
-    # 複数タスク参照は task_ref_list (UI で複数 ID をカンマ区切り入力)。
     _k("dependency", "all_succeeded", "task_ref_list", "eq"),
     _k("dependency", "any_failed", "task_ref_list", "eq"),
     _k("dependency", "chain_completed", "task_ref_list", "eq"),
     # 外部 ──────────────────────────────────────────────
-    # 外部系は POST /scheduler/events で受信した外部イベントとマッチング。
     _k("external", "webhook", "string", "eq"),
     _k("external", "http_health_changed", "string", "eq"),
     _k("external", "file_created", "string", "eq"),
@@ -259,11 +228,8 @@ CONDITION_KINDS: list[dict] = [
     _k("manual", "registered", "event"),
     _k("manual", "updated", "event"),
     _k("manual", "system_started", "event"),
-    # OS のログオン・セッション・アイドル・スリープ復帰は環境依存で実装困難。
-    _k("manual", "logon", "event", implemented=False, implementable=False),
-    _k("manual", "session_changed", "event", implemented=False, implementable=False),
-    _k("manual", "idle", "event", implemented=False, implementable=False),
-    _k("manual", "wake_from_sleep", "event", implemented=False, implementable=False),
+    # ※ manual.logon / session_changed / idle / wake_from_sleep は
+    #    OS 依存で安定実装困難なため削除。代替は external.webhook を使う。
 ]
 
 
@@ -301,11 +267,6 @@ EDGE_KINDS: list[dict] = [
 ]
 
 
-# ----------------------------------------------------------------------------
-# Cron プリセット。
-# [Fix ③] 毎年 1月1日 (yearly) は UI を煩雑化していたため削除。
-#        既存保存値は cron 式そのもの ("0 3 1 1 *") を保持しているので互換性は壊れない。
-# ----------------------------------------------------------------------------
 CRON_PRESETS: list[dict] = [
     {"id": "every_minute", "label_key": "scheduler.preset.every_minute", "cron": "* * * * *"},
     {"id": "every_5_minutes", "label_key": "scheduler.preset.every_5_minutes", "cron": "*/5 * * * *"},
@@ -322,16 +283,36 @@ CRON_PRESETS: list[dict] = [
 ]
 
 
-# ----------------------------------------------------------------------------
-# スケジュール種別。
-# [Fix ①] manual は「条件 / 手動実行のみ」と表現する (i18n キー側で変更)。
-# ----------------------------------------------------------------------------
 SCHEDULE_KINDS: list[dict] = [
     {"id": "cron", "label_key": "scheduler.kind.cron", "description_key": "scheduler.kind_desc.cron"},
     {"id": "interval", "label_key": "scheduler.kind.interval", "description_key": "scheduler.kind_desc.interval"},
     {"id": "once", "label_key": "scheduler.kind.once", "description_key": "scheduler.kind_desc.once"},
     {"id": "manual", "label_key": "scheduler.kind.manual", "description_key": "scheduler.kind_desc.manual"},
 ]
+
+
+# ----------------------------------------------------------------------------
+# 削除済み (= UI から除外された) 条件 (cat, kind) の集合。
+# normalize / migrate 側で旧データを安全な代替条件に読み替えるために参照する。
+# ----------------------------------------------------------------------------
+OBSOLETE_CONDITION_KINDS: set[tuple[str, str]] = {
+    ("host", "logon"),
+    ("host", "idle"),
+    ("host", "wake_from_sleep"),
+    ("player", "join_during_sleep"),
+    ("player", "permission_group"),
+    ("player", "afk_count"),
+    ("log", "missing_log"),
+    ("manual", "logon"),
+    ("manual", "session_changed"),
+    ("manual", "idle"),
+    ("manual", "wake_from_sleep"),
+}
+
+
+def is_obsolete_condition(category: str, kind: str) -> bool:
+    """旧保存値が、UI から削除済みの条件かどうかを判定する。"""
+    return (category, kind) in OBSOLETE_CONDITION_KINDS
 
 
 def get_definitions() -> dict:

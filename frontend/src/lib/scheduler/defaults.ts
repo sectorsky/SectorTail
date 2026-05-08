@@ -1,8 +1,9 @@
 /**
  * 新スケジューラモデルのデフォルト値生成ヘルパー。
  *
- * [Fix ⑦] 条件カテゴリ並び順は host 先頭になったが、新規条件 leaf の
- *         デフォルトカテゴリ/種別 は元から host/cpu_percent のため変更なし。
+ * [今回修正]
+ *  ・ExecutionControl の削除済みフィールド (only_when_idle /
+ *    require_user_approval / skip_when_maintenance) をデフォルトから除去。
  */
 import type {
   ConditionGroup,
@@ -62,20 +63,17 @@ export function defaultConditions(): ConditionGroup {
 
 export function defaultExecutionControl(): ExecutionControl {
   return {
-    only_when_idle: false,
     only_when_empty: false,
     only_when_running: false,
     only_when_stopped: false,
     only_when_healthy: false,
     only_when_unhealthy: false,
     only_when_maintenance: false,
-    skip_when_maintenance: false,
     if_already_running: 'skip',
     exclusive_group: '',
     max_runs_per_period: 0,
     period_seconds: 0,
     require_confirmation: false,
-    require_user_approval: false,
     include_tags: [],
     exclude_tags: [],
   }

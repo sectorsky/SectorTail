@@ -7,8 +7,9 @@
  * UI 部 (本ファイル) はタブ表示と各サブコンポーネントへの委譲に専念し、
  * state ロジックは useSchedulerProfileForm.ts、各タブは別ファイルに分割している。
  *
- * [Fix ①/⑤] schedule_kinds の i18n を definitions から流すため、
- *           SchedulerScheduleTab に scheduleKinds を渡す。
+ * [今回修正]
+ *  ・ExecutionControlEditor に servers を渡し、対象サーバータグ等の候補に
+ *    実在のサーバータグを表示できるようにする。
  */
 'use client'
 import { motion } from 'framer-motion'
@@ -116,12 +117,6 @@ export default function SchedulerProfileModal({
           onSubmit={submit}
           className="grid flex-1 gap-3 overflow-y-auto pr-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]"
         >
-          {/*
-            [追加修正] レスポンシブ崩れ対応:
-              ・grid-cols-[minmax(0,2fr)_minmax(0,1fr)] にして
-                左ペインの内容が広いときも幅 0 まで縮められるようにする。
-              ・各ペインに min-w-0 を入れて子要素の overflow を防ぐ。
-          */}
           <div className="min-w-0 space-y-3">
             {tab === 'basic' && (
               <div className="space-y-3">
@@ -177,6 +172,7 @@ export default function SchedulerProfileModal({
             {tab === 'execution' && (
               <ExecutionControlEditor
                 value={state.config.execution}
+                servers={servers}
                 onChange={(next) => updateConfig({ execution: next })}
               />
             )}

@@ -3,6 +3,11 @@
 
 実テキストはハードコードせず、 i18n キー + パラメータ をフロントへ渡す。
 バックエンド単体での簡易表示用に英語ベースの fallback も生成する。
+
+[今回修正]
+  ・ExecutionControl の整理に伴い、削除されたフィールド
+    (only_when_idle / require_user_approval / skip_when_maintenance) は
+    出力しない。
 """
 from __future__ import annotations
 
@@ -12,7 +17,6 @@ from .models import ConditionGroup, ConditionLeaf, ExecutionControl, ScheduleSpe
 
 
 def describe_schedule(schedule: ScheduleSpec) -> dict[str, Any]:
-    """ScheduleSpec を i18n キーとパラメータに変換する。"""
     if schedule.kind == "manual":
         return {"key": "scheduler.desc.schedule_manual", "params": {}, "fallback": "Manual trigger only"}
     if schedule.kind == "once":
@@ -35,7 +39,6 @@ def describe_schedule(schedule: ScheduleSpec) -> dict[str, Any]:
 
 
 def describe_conditions(node: Any, depth: int = 0) -> dict[str, Any]:
-    """ConditionGroup / ConditionLeaf を再帰的に自然言語キーへ変換する。"""
     if isinstance(node, ConditionGroup):
         children_desc = [describe_conditions(c, depth + 1) for c in node.children]
         joiner_key = "scheduler.desc.join_and" if node.op == "and" else "scheduler.desc.join_or"
@@ -55,7 +58,7 @@ def describe_conditions(node: Any, depth: int = 0) -> dict[str, Any]:
 
 
 def _describe_leaf(leaf: ConditionLeaf) -> dict[str, Any]:
-    base = {
+    return {
         "key": f"scheduler.desc.leaf.{leaf.category}.{leaf.kind}",
         "params": {
             "operator_key": f"scheduler.op.{leaf.operator}",
@@ -69,7 +72,6 @@ def _describe_leaf(leaf: ConditionLeaf) -> dict[str, Any]:
         },
         "fallback": _leaf_fallback(leaf),
     }
-    return base
 
 
 def _leaf_fallback(leaf: ConditionLeaf) -> str:
@@ -99,8 +101,6 @@ def _group_fallback(group: ConditionGroup, children_desc: list[dict]) -> str:
 
 def describe_execution_control(exec_ctl: ExecutionControl) -> dict[str, Any]:
     flags: list[str] = []
-    if exec_ctl.only_when_idle:
-        flags.append("scheduler.exec.only_when_idle")
     if exec_ctl.only_when_empty:
         flags.append("scheduler.exec.only_when_empty")
     if exec_ctl.only_when_running:
@@ -113,12 +113,8 @@ def describe_execution_control(exec_ctl: ExecutionControl) -> dict[str, Any]:
         flags.append("scheduler.exec.only_when_unhealthy")
     if exec_ctl.only_when_maintenance:
         flags.append("scheduler.exec.only_when_maintenance")
-    if exec_ctl.skip_when_maintenance:
-        flags.append("scheduler.exec.skip_when_maintenance")
     if exec_ctl.require_confirmation:
         flags.append("scheduler.exec.require_confirmation")
-    if exec_ctl.require_user_approval:
-        flags.append("scheduler.exec.require_user_approval")
     return {
         "flags": flags,
         "if_already_running": exec_ctl.if_already_running,
