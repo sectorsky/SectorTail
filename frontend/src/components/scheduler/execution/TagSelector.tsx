@@ -1,23 +1,41 @@
 /**
  * 実在候補からの複数選択タグ UI。
  *
- * - 候補があるときはチェックボックスのチップ群で選択。
- * - 候補が空のときはプレースホルダ表示 + 自由入力フォールバック (1 行カンマ区切り)。
- * - レスポンシブ: モバイルでチップが折り返し、入力欄は w-full。
+ * [今回修正]
+ *  ・タグを「種別 (server_type) / 状態 (status) / ユーザー定義」の 3 グループに
+ *    分類して見出し付きで表示する。
+ *  ・候補が完全に空のときは自由入力フォールバックを維持。
+ *  ・選択済みだが候補に含まれない値 (保存値との整合性確保) はカスタム枠の
+ *    末尾に「保存済みタグ」グループとして残し、誤って消えないようにする。
+ *  ・モバイル: チップが折り返し / 入力欄は w-full + min-w-0 で枠外に出ない。
+ *
+ * 後方互換のため、props.candidates のみ渡されたケース (旧 API) でも動作する。
  */
 'use client'
 import { useMemo, useState } from 'react'
 
+import type { ServerTagGroups } from './useExecutionCandidates'
+
 interface Props {
   value: string[]
+  /** 全候補フラット (後方互換 + 「現在選択中だが候補に無いもの」検出用) */
   candidates: string[]
+  /** 分類済み候補 (今回追加)。未指定なら全候補を「種別」グループにまとめて出す。 */
+  groups?: ServerTagGroups
+  /** グループ見出しラベル (i18n 済みテキストを呼び出し側から渡す)。 */
+  groupLabels?: {
+    type: string
+    status: string
+    custom: string
+    saved: string
+  }
   placeholder?: string
   onChange: (next: string[]) => void
   emptyHint?: string
 }
 
 const CHIP_BASE =
-  'rounded-xl border px-2 py-1 text-xs font-bold transition select-none cursor-pointer'
+  'rounded-xl border px-2 py-1 text-xs font-bold transition select-none cursor-pointer break-all max-w-full'
 const CHIP_ON =
   'border-pastel-pink bg-pastel-pink/30 text-gray-800 dark:bg-pastel-pink/40'
 const CHIP_OFF =
@@ -26,15 +44,22 @@ const CHIP_OFF =
 const INPUT_CLS =
   'w-full rounded-2xl border-2 border-pastel-blue/40 bg-white px-3 py-1.5 text-xs text-gray-700 outline-none focus:border-pastel-blue dark:border-dream-border dark:bg-dream-surface dark:text-white'
 
+interface GroupRow {
+  key: 'type' | 'status' | 'custom' | 'saved'
+  label: string
+  tags: string[]
+}
+
 export default function TagSelector({
   value,
   candidates,
+  groups,
+  groupLabels,
   placeholder,
   emptyHint,
   onChange,
 }: Props) {
   const [draft, setDraft] = useState<string>(value.join(', '))
-
   const selected = useMemo(() => new Set(value || []), [value])
 
   const toggle = (tag: string) => {
@@ -54,7 +79,42 @@ export default function TagSelector({
     onChange(Array.from(new Set(list)))
   }
 
-  if (!candidates || candidates.length === 0) {
+  // 候補が一つも無いとき: 自由入力にフォールバック。
+  const hasAnyCandidate =
+    (candidates && candidates.length > 0) ||
+    (groups &&
+      (groups.typeTags.length > 0 ||
+        groups.statusTags.length > 0 ||
+        groups.customTags.length > 0))
+
+  // 表示用のグループを組み立てる。
+  const rows: GroupRow[] = useMemo(() => {
+    const labels = groupLabels || {
+      type: 'Type',
+      status: 'Status',
+      custom: 'Custom',
+      saved: 'Saved',
+    }
+    const out: GroupRow[] = []
+    if (groups) {
+      if (groups.typeTags.length) out.push({ key: 'type', label: labels.type, tags: groups.typeTags })
+      if (groups.statusTags.length) out.push({ key: 'status', label: labels.status, tags: groups.statusTags })
+      if (groups.customTags.length) out.push({ key: 'custom', label: labels.custom, tags: groups.customTags })
+    } else if (candidates?.length) {
+      // 後方互換: 分類情報が無いときは全部「種別」見出しに集約。
+      out.push({ key: 'type', label: labels.type, tags: candidates })
+    }
+
+    // 「現在選択されているが候補に無い」値 (保存済みカスタム値など) を末尾に残す
+    const knownSet = new Set(out.flatMap((g) => g.tags))
+    const savedOnly = (value || []).filter((v) => !knownSet.has(v))
+    if (savedOnly.length) {
+      out.push({ key: 'saved', label: labels.saved, tags: savedOnly })
+    }
+    return out
+  }, [groups, candidates, groupLabels, value])
+
+  if (!hasAnyCandidate && rows.length === 0) {
     return (
       <div className="space-y-1">
         <input
@@ -72,20 +132,29 @@ export default function TagSelector({
   }
 
   return (
-    <div className="flex max-w-full flex-wrap gap-1.5">
-      {candidates.map((tag) => {
-        const on = selected.has(tag)
-        return (
-          <button
-            key={tag}
-            type="button"
-            onClick={() => toggle(tag)}
-            className={`${CHIP_BASE} ${on ? CHIP_ON : CHIP_OFF}`}
-          >
-            {tag}
-          </button>
-        )
-      })}
+    <div className="space-y-2 max-w-full">
+      {rows.map((row) => (
+        <div key={row.key} className="min-w-0">
+          <div className="mb-1 text-[11px] font-bold uppercase tracking-wide text-gray-400 dark:text-gray-500">
+            {row.label}
+          </div>
+          <div className="flex max-w-full flex-wrap gap-1.5">
+            {row.tags.map((tag) => {
+              const on = selected.has(tag)
+              return (
+                <button
+                  key={`${row.key}-${tag}`}
+                  type="button"
+                  onClick={() => toggle(tag)}
+                  className={`${CHIP_BASE} ${on ? CHIP_ON : CHIP_OFF}`}
+                >
+                  {tag}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      ))}
     </div>
   )
 }

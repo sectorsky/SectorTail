@@ -3,20 +3,17 @@
  * 最大実行回数 / 確認待ち / 対象サーバータグ / 除外サーバータグ) の編集 UI。
  *
  * [今回修正]
- *  ・「アイドル時のみ」(host idle メトリクス未実装) を削除。
- *    プレイヤー無人時のフラグは「only_when_empty (= プレイヤーがいない時のみ)」が
- *    既にあり、ラベルも整理する。
- *  ・「ユーザー承認を必要とする」(require_user_approval) を削除し、
- *    「手動確認を必要とする」(require_confirmation) と統合。
- *    statu「メンテナンス中は除外」(skip_when_maintenance) は
- *    「メンテナンス中のみ」と意味が裏返しの重複だったため削除。
- *  ・各項目に i ボタン Tooltip を導入し、用途・ON にした際の挙動・
- *    他項目との関係を説明する。
- *  ・「排他グループ」「対象サーバータグ」「除外サーバータグ」を
- *    プルダウン候補から選ぶ UI に変更 (実在の候補のみ)。
- *  ・モバイル / タブレットで横はみ出しが起きないよう、すべての行を
- *    grid + min-w-0 + flex-wrap で組み、ラベル・入力・補助テキスト・
- *    Tooltip すべてが安全に折り返すようにする。
+ *  ・サーバー単位スケジューラ (serverId が与えられているケース) では、
+ *    対象サーバーが当該サーバーに固定されるため「対象サーバータグ /
+ *    除外サーバータグ」は意味を持たない。
+ *    → コンテキスト (props.isAdminMode) で表示・入力可否を制御し、
+ *       サーバー単位のときは当該セクションを非表示にする。
+ *    → 共通コンポーネントはそのまま使い続け、画面ごとに別実装を
+ *       複製しない方針。
+ *  ・タグ候補は種別 / 状態 / ユーザー定義 の 3 グループに分類して
+ *    TagSelector に渡す。ステータス系タグは現状の在席に依らず常時表示。
+ *  ・モバイル/タブレット幅でも横はみ出しが起きないよう、全行を
+ *    grid + min-w-0 + flex-wrap で組み、Tooltip は portal 描画 (Tooltip 側で対応)。
  *  ・ロジック (候補集計) は execution/useExecutionCandidates に分離。
  */
 'use client'
@@ -30,6 +27,11 @@ import ExclusiveGroupPicker from './execution/ExclusiveGroupPicker'
 interface Props {
   value: ExecutionControl
   servers?: Array<{ id?: string; server_type?: string; status?: string }>
+  /**
+   * 管理者用グローバル版なら true、サーバー単位スケジューラ編集中なら false。
+   * 未指定時は従来挙動 (= true) を維持して既存呼び出しを壊さない。
+   */
+  isAdminMode?: boolean
   onChange: (next: ExecutionControl) => void
 }
 
@@ -62,10 +64,24 @@ function FieldLabel({ text, tip }: { text: string; tip?: string }) {
   )
 }
 
-export default function ExecutionControlEditor({ value, servers, onChange }: Props) {
+export default function ExecutionControlEditor({ value, servers, isAdminMode = true, onChange }: Props) {
   const { t } = useI18n()
-  const { exclusiveGroups, serverTags } = useExecutionCandidates(servers)
+  const { exclusiveGroups, serverTags, serverTagGroups } = useExecutionCandidates(servers)
   const set = (patch: Partial<ExecutionControl>) => onChange({ ...value, ...patch })
+
+  // [今回修正] サーバー単位スケジューラでは対象/除外サーバータグを設定しても
+  //   対象サーバー (= 当該サーバー自身) に縛られて無意味になるため、UI ごと
+  //   非表示にする。保存値は触らない (既存値があれば describe / 再編集時の
+  //   整合性を維持。グローバル版に切り替えた場合に復活する)。
+  const showTagsSection = isAdminMode
+
+  // TagSelector 用のグループ見出しを i18n 翻訳で組み立てる。
+  const tagGroupLabels = {
+    type: t('scheduler.exec.tags_group_type'),
+    status: t('scheduler.exec.tags_group_status'),
+    custom: t('scheduler.exec.tags_group_custom'),
+    saved: t('scheduler.exec.tags_group_saved'),
+  }
 
   return (
     <div className="space-y-3">
@@ -151,35 +167,49 @@ export default function ExecutionControlEditor({ value, servers, onChange }: Pro
         </div>
       </div>
 
-      {/* 対象サーバータグ / 除外サーバータグ */}
-      <div className="grid gap-2 md:grid-cols-2">
-        <div className="min-w-0">
-          <FieldLabel
-            text={t('scheduler.exec.include_tags')}
-            tip={t('scheduler.exec.include_tags_help')}
-          />
-          <TagSelector
-            value={value.include_tags || []}
-            candidates={serverTags}
-            placeholder={t('scheduler.exec.tags_placeholder')}
-            emptyHint={t('scheduler.exec.tags_empty_hint')}
-            onChange={(next) => set({ include_tags: next })}
-          />
+      {/*
+        対象サーバータグ / 除外サーバータグ。
+        サーバー単位スケジューラ (isAdminMode=false) では非表示。
+        保存値は触らないので、グローバル版に切り替えれば再表示される。
+      */}
+      {showTagsSection ? (
+        <div className="grid gap-2 md:grid-cols-2">
+          <div className="min-w-0">
+            <FieldLabel
+              text={t('scheduler.exec.include_tags')}
+              tip={t('scheduler.exec.include_tags_help')}
+            />
+            <TagSelector
+              value={value.include_tags || []}
+              candidates={serverTags}
+              groups={serverTagGroups}
+              groupLabels={tagGroupLabels}
+              placeholder={t('scheduler.exec.tags_placeholder')}
+              emptyHint={t('scheduler.exec.tags_empty_hint')}
+              onChange={(next) => set({ include_tags: next })}
+            />
+          </div>
+          <div className="min-w-0">
+            <FieldLabel
+              text={t('scheduler.exec.exclude_tags')}
+              tip={t('scheduler.exec.exclude_tags_help')}
+            />
+            <TagSelector
+              value={value.exclude_tags || []}
+              candidates={serverTags}
+              groups={serverTagGroups}
+              groupLabels={tagGroupLabels}
+              placeholder={t('scheduler.exec.tags_placeholder')}
+              emptyHint={t('scheduler.exec.tags_empty_hint')}
+              onChange={(next) => set({ exclude_tags: next })}
+            />
+          </div>
         </div>
-        <div className="min-w-0">
-          <FieldLabel
-            text={t('scheduler.exec.exclude_tags')}
-            tip={t('scheduler.exec.exclude_tags_help')}
-          />
-          <TagSelector
-            value={value.exclude_tags || []}
-            candidates={serverTags}
-            placeholder={t('scheduler.exec.tags_placeholder')}
-            emptyHint={t('scheduler.exec.tags_empty_hint')}
-            onChange={(next) => set({ exclude_tags: next })}
-          />
-        </div>
-      </div>
+      ) : (
+        <p className="rounded-2xl border border-pastel-blue/30 bg-pastel-blue/10 px-3 py-2 text-[11px] text-gray-500 dark:border-dream-border dark:bg-dream-bg/40 dark:text-gray-400 break-words">
+          {t('scheduler.exec.tags_hidden_in_server_scope')}
+        </p>
+      )}
     </div>
   )
 }

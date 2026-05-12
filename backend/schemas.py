@@ -1,3 +1,10 @@
+"""
+Pydantic スキーマ定義。
+
+[今回修正]
+  ・ServerTag 用の Create / Update / Out スキーマを追加。
+    サーバー設定画面からの手動タグ管理 (新規追加 / 編集 / 削除) で利用する。
+"""
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, ConfigDict, Field, field_serializer
@@ -103,6 +110,29 @@ class ServerOut(BaseModel):
     @field_serializer("created_at")
     def _ser_server_created_at(self, value: datetime) -> str:
         return _ensure_utc_iso(value)
+
+
+# ────────────────────────────────────────────────────────────
+# [今回追加] サーバータグ (手動付与) のスキーマ
+# ────────────────────────────────────────────────────────────
+class ServerTagCreate(BaseModel):
+    """サーバー設定画面からのタグ新規追加リクエスト。"""
+    name: str = Field(..., min_length=1, max_length=64)
+class ServerTagUpdate(BaseModel):
+    """既存タグの名称変更リクエスト。"""
+    name: str = Field(..., min_length=1, max_length=64)
+class ServerTagOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    server_id: str
+    name: str
+    kind: str
+    created_at: datetime
+    @field_serializer("created_at")
+    def _ser_server_tag_created_at(self, value: datetime) -> str:
+        return _ensure_utc_iso(value)
+
+
 class ConsoleCommand(BaseModel):
     command: str
 class BackupCreate(BaseModel):

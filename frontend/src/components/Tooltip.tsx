@@ -5,7 +5,7 @@
  * - モバイル : タップでトグル表示 (タップ外しで閉じる)
  * - キーボード: Tab フォーカスで開く / Esc で閉じる
  *
- * [今回修正]
+ * [既存修正の継続]
  *  ・本体を `document.body` に portal でレンダリングし、祖先の
  *    overflow-hidden / transform / sticky / z-index に干渉されないようにする。
  *  ・トリガーの getBoundingClientRect から動的に位置を計算し、
@@ -15,8 +15,18 @@
  *  ・最大幅 min(92vw, 320px)。長文でも読める。
  *  ・z-index を 9999 にして常に最前面。
  *
- * 翻訳キー化された文言を直接 `text` prop に渡す想定。空文字 / 空 prop の場合は
- * トリガー自体をレンダリングしない。
+ * [今回修正] (時刻タブ「スケジュール種別」横 i ボタンが上で切れて見える件)
+ *  ・初回 open 時、useLayoutEffect が走るまでは pos が {top:0,left:0} の
+ *    初期値のままで一瞬画面左上に描画され、上下方向の余白が無い場所
+ *    (モーダル上端 / スクロールコンテナの上端付近) ではそれが
+ *    「ツールチップが上で切れている」ように見えていた。
+ *  ・対策として、位置計算が完了するまで visibility:hidden で隠す
+ *    `positioned` フラグを導入。レイアウト計算完了後に visibility:visible
+ *    へ切り替えることで、ちらつきと見切れを同時に解消する。
+ *  ・上下スペースが両方狭い場合 (狭いビューポート / モバイル) は
+ *    placement を bottom にフォールバックする。
+ *  ・open 切替時に positioned をリセットして、次回開くときに必ず
+ *    flip 判定をやり直す。
  */
 'use client'
 import { Info } from 'lucide-react'
@@ -68,6 +78,9 @@ export default function Tooltip({
   const [open, setOpen] = useState(false)
   const [mounted, setMounted] = useState(false)
   const [pos, setPos] = useState<PositionState>({ top: 0, left: 0, placement })
+  // [今回修正] 位置計算が完了するまで描画を visibility:hidden で隠すフラグ。
+  //   open 切替時には毎回 false に戻し、再計算後に true へ。
+  const [positioned, setPositioned] = useState(false)
   const triggerRef = useRef<HTMLSpanElement | null>(null)
   const tipRef = useRef<HTMLDivElement | null>(null)
   const tipId = useId()
@@ -75,6 +88,11 @@ export default function Tooltip({
   useEffect(() => {
     setMounted(true)
   }, [])
+
+  // open が変わるたびに、いったん「未配置」状態に戻す。
+  useEffect(() => {
+    if (!open) setPositioned(false)
+  }, [open])
 
   // 外側クリック / Esc で閉じる
   useEffect(() => {
@@ -116,10 +134,21 @@ export default function Tooltip({
     const vw = window.innerWidth
     const vh = window.innerHeight
 
-    let actual: PositionState['placement'] = placement
     // 上下のスペースを判定して flip
-    if (placement === 'top' && trigger.top < tip.height + margin) actual = 'bottom'
-    if (placement === 'bottom' && trigger.bottom + tip.height + margin > vh) actual = 'top'
+    // [今回修正] top→bottom だけでなく、上にも下にも余白が無い場合は
+    //   bottom を最後の手段として選び、見切れを最小化する。
+    const spaceAbove = trigger.top
+    const spaceBelow = vh - trigger.bottom
+    let actual: PositionState['placement'] = placement
+    if (placement === 'top') {
+      if (spaceAbove < tip.height + margin && spaceBelow > spaceAbove) {
+        actual = 'bottom'
+      }
+    } else if (placement === 'bottom') {
+      if (spaceBelow < tip.height + margin && spaceAbove > spaceBelow) {
+        actual = 'top'
+      }
+    }
 
     let top = 0
     let left = 0
@@ -139,10 +168,11 @@ export default function Tooltip({
 
     // 横方向のはみ出し防止
     left = Math.max(margin, Math.min(left, vw - tip.width - margin))
-    // 縦方向のはみ出し防止 (左右配置時など)
+    // 縦方向のはみ出し防止 (左右配置時 / 上下どちらも足りない場合)
     top = Math.max(margin, Math.min(top, vh - tip.height - margin))
 
     setPos({ top, left, placement: actual })
+    setPositioned(true)
   }, [open, placement, text, example])
 
   const onTriggerClick = useCallback((e: React.MouseEvent) => {
@@ -205,6 +235,11 @@ export default function Tooltip({
               maxWidth: 'min(92vw, 320px)',
               zIndex: 9999,
               pointerEvents: 'none',
+              // [今回修正] 位置計算が終わるまでは visibility:hidden で隠す。
+              //   visibility:hidden でも getBoundingClientRect は機能するので
+              //   useLayoutEffect の計測が成立する。display:none と違い、
+              //   レイアウトに参加して幅・高さを返してくれる点が重要。
+              visibility: positioned ? 'visible' : 'hidden',
             }}
             className={`whitespace-normal break-words rounded-lg px-3 py-2 text-[12px] font-normal leading-relaxed shadow-xl ${colorCls}`}
           >

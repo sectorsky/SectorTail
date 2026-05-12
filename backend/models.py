@@ -1,7 +1,20 @@
+"""
+SQLAlchemy データモデル定義。
+
+[今回修正]
+  ・ServerTag モデルを新規追加。
+    - サーバー単位でユーザーが手動付与できる「ユーザー定義タグ」を保存する。
+    - 既存の「サーバー作成時に自動でタグを作る機能」(server_type / status をタグ
+      として扱うロジック) は壊さず、それと並んで使われる "拡張タグ" 層となる。
+    - スケジューラの include_tags / exclude_tags 候補や、評価エンジン側の
+      server_status_bridge.server_tags() でも参照される。
+    - kind="auto" は将来 (システム自動生成タグを永続化したい場合) のための
+      拡張ポイントとして用意し、今回は "user" (手動追加) のみで運用する。
+"""
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from database import Base
@@ -54,6 +67,30 @@ class MinecraftServer(Base):
     metrics = relationship("ServerMetric", back_populates="server", lazy="select", cascade="all, delete-orphan")
     backup_profiles = relationship("BackupProfile", back_populates="server", lazy="select", cascade="all, delete-orphan")
     scheduler_profiles = relationship("SchedulerProfile", back_populates="server", lazy="select", cascade="all, delete-orphan")
+    # [今回修正] ユーザー定義タグ (手動付与) — サーバー削除時に一緒に消える。
+    tags = relationship("ServerTag", back_populates="server", lazy="select", cascade="all, delete-orphan")
+
+
+class ServerTag(Base):
+    """サーバーに手動付与されたユーザー定義タグ。
+
+    [今回追加]
+      ・サーバー単位の設定画面で追加 / 編集 / 削除できる。
+      ・スケジューラの対象/除外サーバータグの候補に自動反映される。
+      ・kind="user" が通常の手動タグ。将来の拡張 (自動生成タグ永続化等) のために
+        kind カラムを設けてある。
+      ・(server_id, name) のユニーク制約で重複を防ぐ。
+    """
+    __tablename__ = "server_tags"
+    __table_args__ = (
+        UniqueConstraint("server_id", "name", name="uq_server_tags_server_name"),
+    )
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    server_id: Mapped[str] = mapped_column(String, ForeignKey("minecraft_servers.id"), index=True)
+    name: Mapped[str] = mapped_column(String(64))
+    kind: Mapped[str] = mapped_column(String(16), default="user")  # "user" | "auto"
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    server = relationship("MinecraftServer", back_populates="tags")
 
 
 class StorageConfig(Base):

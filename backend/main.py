@@ -35,6 +35,8 @@ from routers.settings import router as settings_router
 from routers.mods     import router as mods_router
 from routers.tasks    import router as tasks_router
 from routers.i18n     import router as i18n_router
+# [今回追加] サーバー単位の手動タグ管理 (新規追加 / 編集 / 削除) ルーター
+from routers.server_tags import router as server_tags_router
 from services.metrics_service   import MetricsCollector
 from services.scheduler_service import SchedulerService
 from services.discord_service   import DiscordService
@@ -138,6 +140,10 @@ app.add_middleware(ProxyHeadersMiddleware, trusted_hosts="*")
 app.include_router(auth.router,        prefix="/api/auth",      tags=["auth"])
 app.include_router(users.router,       prefix="/api/users",     tags=["users"])
 app.include_router(servers.router,     prefix="/api/servers",   tags=["servers"])
+# [今回追加] /api/servers/{server_id}/tags 配下を server_tags_router に委譲。
+#   servers ルーターの後段に登録することで、既存の /api/servers/{id} 配下のパスと
+#   競合せずに /tags サブパスを公開できる。
+app.include_router(server_tags_router, prefix="/api/servers",   tags=["server-tags"])
 app.include_router(console.router,     prefix="/api/console",   tags=["console"])
 app.include_router(files.router,       prefix="/api/files",     tags=["files"])
 app.include_router(backup.router,      prefix="/api/backup",    tags=["backup"])

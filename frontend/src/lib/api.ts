@@ -104,6 +104,25 @@ export const serverApi = {
   broadcast: (id: string, message: string) => api.post(`/servers/${id}/broadcast`, { message }),
 }
 
+/**
+ * [今回追加] サーバー単位のユーザー定義タグ管理 API。
+ *
+ * - listForServer: そのサーバーに付与された手動タグの一覧を取得する。
+ * - create / update / remove: サーバー設定画面のタグ管理 UI から呼ばれる。
+ * - listAll: 全サーバーに付与された手動タグの「ユニーク名一覧」。
+ *   管理者用グローバルスケジューラーで対象サーバータグ候補を集める用途で使う。
+ */
+export const serverTagApi = {
+  listForServer: (serverId: string) => api.get(`/servers/${serverId}/tags`),
+  create: (serverId: string, name: string) =>
+    api.post(`/servers/${serverId}/tags`, { name }),
+  update: (serverId: string, tagId: string, name: string) =>
+    api.patch(`/servers/${serverId}/tags/${tagId}`, { name }),
+  remove: (serverId: string, tagId: string) =>
+    api.delete(`/servers/${serverId}/tags/${tagId}`),
+  listAll: () => api.get('/servers/tags'),
+}
+
 export const consoleApi = {
   sendCommand: (id: string, command: string) => api.post(`/console/${id}/command`, { command }),
   getLogs: (id: string, lines = 200) => api.get(`/console/${id}/logs`, { params: { lines } }),
@@ -141,22 +160,10 @@ export const backupApi = {
   deleteProfile: (serverId: string, profileId: string) => api.delete(`/backup/${serverId}/profiles/${profileId}`),
   runProfile: (serverId: string, profileId: string) => api.post(`/backup/${serverId}/profiles/${profileId}/run`),
   cancelJob: (serverId: string, notifId: string) => api.post(`/backup/${serverId}/jobs/${notifId}/cancel`),
-  /**
-   * 不具合 ① (今回追加):
-   *   `checkExistence=true` を渡すと、バックエンドが各 source の実存確認を
-   *   並列実行した結果 (`available`/`unavailable_reason`) まで詰めて返す。
-   *   負荷が大きいので、リストアモーダル表示時など必要な瞬間だけ ON にする想定。
-   *   既存呼び出しは引き続き available=null (未確認) で高速に返る。
-   */
   list: (serverId: string, options: { checkExistence?: boolean } = {}) =>
     api.get(`/backup/${serverId}/list`, {
       params: options.checkExistence ? { check_existence: true } : undefined,
     }),
-  /**
-   * 不具合 ① (今回追加):
-   *   1 件の RestoreSource の存在を再チェックする。
-   *   モーダル表示直前のリトライや、UI から「もう一度確認」ボタンで使う。
-   */
   checkSource: (
     serverId: string,
     body: {
@@ -210,18 +217,6 @@ export const backupDestApi = {
     api.get(`/backup/${serverId}/profiles/${profileId}/destinations`),
   testSaved: (serverId: string, profileId: string, targetId: string) =>
     api.post(`/backup/${serverId}/profiles/${profileId}/destinations/${targetId}/test-connection`),
-  /**
-   * 修正 (不具合 ②):
-   *   保存済み destination の browse は、DB スナップショットだけだと
-   *   「新規ターゲット追加直後」「credentials 編集中」「OAuth 直後」のいずれかで
-   *   404 `destination not found` になっていた (= 全種別で再現)。
-   *
-   *   payload の `override_target` を新設し、フロント側の現在編集中の
-   *   `storage_type / credentials / remote_path / root_path_or_id` を渡せるようにする。
-   *   バックエンドが受け取った場合は DB のシークレットだけ補完して browse を実行する。
-   *
-   *   `override_target` を渡さない既存呼び出しは従来通り動作する (互換維持)。
-   */
   browseSaved: (
     serverId: string,
     profileId: string,
@@ -288,7 +283,6 @@ export const schedulerApi = {
   updateProfile: (profileId: string, data: any) => api.patch(`/scheduler/profiles/${profileId}`, data),
   deleteProfile: (profileId: string) => api.delete(`/scheduler/profiles/${profileId}`),
   toggleProfile: (profileId: string) => api.patch(`/scheduler/profiles/${profileId}/toggle`),
-  // 拡張: 定義データ / Cron プレビュー / プロファイル全体プレビュー / 手動実行 / 外部イベント
   definitions: () => api.get('/scheduler/definitions'),
   cronPreview: (payload: {
     cron?: string

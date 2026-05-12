@@ -1,9 +1,22 @@
 'use client'
-import { useState, useEffect, useCallback } from 'react'
+/**
+ * サーバー単体の設定画面。
+ *
+ * [今回修正]
+ *  ・「タグ管理」セクションを追加し、サーバーごとに手動タグの新規追加 /
+ *    編集 / 削除ができるようにする。
+ *  ・既存の「サーバー作成時に自動でタグを作る機能」(server_type / status を
+ *    自動タグとして扱う層) は壊さず、ServerTagManager 側で読み取り専用の
+ *    「自動タグ」グループとして表示する。
+ *  ・追加したユーザー定義タグはスケジューラの対象/除外サーバータグ候補に
+ *    そのまま反映される (バックエンド共通)。
+ */
+import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useParams } from 'next/navigation'
 import AppLayout from '@/components/layout/AppLayout'
 import LoadingSpinner from '@/components/LoadingSpinner'
 import BackButton from '@/components/BackButton'
+import ServerTagManager from '@/components/server/ServerTagManager'
 import { serverApi } from '@/lib/api'
 import { MinecraftServer } from '@/types'
 import { Save, Bell, Globe, Zap, Trash2 } from 'lucide-react'
@@ -84,6 +97,16 @@ export default function ServerSettingsPage() {
 
   const INPUT_CLS = 'w-full px-4 py-2.5 rounded-2xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white focus:outline-none focus:border-pastel-blue bg-white'
 
+  // [今回追加] 自動タグ表示用の値 (server_type / status)。
+  //   ServerTagManager に表示専用で渡す。空文字は除外。
+  const autoTags = useMemo<string[]>(() => {
+    if (!server) return []
+    const out: string[] = []
+    if (server.server_type) out.push(String(server.server_type))
+    if (server.status) out.push(String(server.status))
+    return Array.from(new Set(out))
+  }, [server])
+
   if (loading) return <AppLayout title={t('server_settings.title')}><LoadingSpinner className="py-20" /></AppLayout>
   if (!server) return <AppLayout title={t('server_settings.title')}><div className="text-center py-20 text-red-400">{t('server_settings.not_found')}</div></AppLayout>
 
@@ -128,6 +151,9 @@ export default function ServerSettingsPage() {
             </div>
           </div>
         </div>
+
+        {/* [今回追加] タグ管理 */}
+        <ServerTagManager serverId={serverId} autoTags={autoTags} />
 
         {/* Discord */}
         <div className="card-puffy p-6">

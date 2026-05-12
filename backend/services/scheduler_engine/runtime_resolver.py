@@ -16,6 +16,12 @@
   ・player_count_change は state_tracker の継続値との差分。
   ・依存条件 (dependency.*) 用に runtime["dependencies"] を空マップで初期化し、
     呼び出し元 (scheduler_service) から差し替え可能にする。
+
+[今回修正]
+  ・resolve_target_servers の tags モードで使う _server_tags() を
+    server_status_bridge.server_tags() に委譲し、ユーザー定義タグ (ServerTag)
+    も対象にできるようにする。これにより、サーバー設定画面で手動追加した
+    タグを「対象サーバー解決」「対象/除外サーバータグ評価」の両方で共通利用できる。
 """
 from __future__ import annotations
 
@@ -322,10 +328,20 @@ def resolve_target_servers(
 
 
 def _server_tags(server: Any) -> set[str]:
-    """MinecraftServer に tags カラムが無い場合は server_type / status をタグとして扱う。"""
-    tags: set[str] = set()
-    for attr in ("server_type", "status"):
-        v = getattr(server, attr, "")
-        if v:
-            tags.add(str(v))
-    return tags
+    """サーバーに紐づくタグ集合 (自動 + ユーザー定義) を返す。
+
+    [今回修正] server_status_bridge.server_tags() に委譲し、ServerTag テーブルの
+    ユーザー定義タグも対象にする。タグの真実の出所を 1 箇所にまとめることで、
+    含意ロジックの重複定義を防ぐ。
+    """
+    try:
+        from .server_status_bridge import server_tags as _bridge_tags
+        return _bridge_tags(server)
+    except Exception:
+        # フォールバック: 自動タグだけ
+        tags: set[str] = set()
+        for attr in ("server_type", "status"):
+            v = getattr(server, attr, "")
+            if v:
+                tags.add(str(v))
+        return tags

@@ -57,30 +57,30 @@ export interface MinecraftServer {
   bedrock_version?: string | null
 }
 
+/**
+ * [今回追加] サーバー単位のユーザー定義タグ。
+ * サーバー設定画面のタグ管理 UI から手動追加 / 編集 / 削除される。
+ * kind: "user" (手動) | "auto" (自動 — 将来の拡張)
+ */
+export interface ServerTag {
+  id: string
+  server_id: string
+  name: string
+  kind: 'user' | 'auto'
+  created_at: string
+}
+
 export interface BackupTaskItem {
   type: 'stop_server' | 'start_server' | 'restart_server' | 'command'
   command?: string
 }
 
-/**
- * 外部ストレージ保存先 1 件分。
- *
- * 修正 (不具合 ①):
- *   平文 token を UI に返さない設計のため、保存済み有無を表す
- *   `has_*` 系フラグ・`expires_at`・`_saved_secret_keys` を追加。
- *   フロントの `deriveAuthState` はこれらを参照して認証状態を再計算する。
- */
 export interface BackupStorageTarget {
   id: string
   name: string
   storage_type: BackupStorageType
   remote_path: string
   root_path_or_id?: string
-  /**
-   * 修正 (不具合 ②):
-   *   Google Drive など ID ベース保存先の「人間が読めるパス」。
-   *   例: "My Drive / backups / server1"。UI 表示専用。
-   */
   root_display_path?: string
   priority: number
   is_enabled: boolean
@@ -90,17 +90,10 @@ export interface BackupStorageTarget {
   last_test_at?: string | null
   last_test_status?: 'unknown' | 'success' | 'failure'
   last_test_message?: string
-
-  // ── 修正 (不具合 ①): 保存済みシークレットの metadata (バックエンドが返す) ──
-  /** 保存済みシークレットキー一覧 (例: ["client_secret","access_token","refresh_token"]) */
   _saved_secret_keys?: string[]
-  /** Client Secret が保存済みかどうか */
   has_client_secret?: boolean
-  /** Access Token が保存済みかどうか (実値はマスクで返ってくる) */
   has_access_token?: boolean
-  /** Refresh Token が保存済みかどうか — true なら期限切れでも自動更新可能 */
   has_refresh_token?: boolean
-  /** access_token の有効期限 (UNIX 秒) */
   expires_at?: number | null
 }
 
@@ -127,17 +120,6 @@ export interface BackupProfile {
   created_at: string
 }
 
-/**
- * 不具合 ② (今回): バックアップ履歴 1 行に複数の保存先 (sources) を集約する。
- *   - 同一バックアップファイルが複数保存先にある場合、重複表示しない。
- *   - リストア時にどの source を使うかを UI で選べるように、その集約リストを返す。
- *
- * 不具合 ① (今回追加):
- *   - `unavailable_reason` を追加し、"missing" / "unauthorized" / "network_error" /
- *     "unsupported" を区別できるようにする。
- *     UI はこの値をもとに「削除済み」「アクセス不可」「未確認」「対応していない」を
- *     使い分ける。
- */
 export type RestoreSourceKind = 'local' | 'destination'
 
 export type RestoreSourceUnavailableReason =
@@ -158,9 +140,7 @@ export interface RestoreSource {
   remote_root?: string
   remote_filename?: string
   size_bytes?: number
-  /** true=取得可能 / false=不可 / null=未確認 */
   available?: boolean | null
-  /** 不具合 ① (今回): false / null の理由 */
   unavailable_reason?: RestoreSourceUnavailableReason
 }
 
@@ -177,9 +157,7 @@ export interface Backup {
   checksum_sha256?: string
   checksum_verified?: boolean
   created_at: string
-  /** 不具合 ②: このバックアップを実際に取得可能な保存先一覧。 */
   sources?: RestoreSource[]
-  /** 不具合 ②: 保存先フィルタ用に storage_type の一覧。 */
   storage_types?: string[]
 }
 

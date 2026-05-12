@@ -2,10 +2,10 @@
  * 設定中のプロファイル全体について、自然文サマリ + 次回実行予定 + 抑制メモを表示するパネル。
  * バックエンド /scheduler/preview を呼び出す。
  *
- * [不具合①対応]
- *  - definitions を受け取り、自然文生成 (describeConditions) に渡す。
- *    これにより value_type / unit / value_choices を踏まえた語順 / 単位付与 /
- *    enum 翻訳が反映される。
+ * [今回修正]
+ *  ・isAdminMode を受け取り、サーバー単位スケジューラの自然文サマリでは
+ *    対象/除外サーバータグの行を出力しない (UI と整合)。
+ *  ・グローバル版 (isAdminMode=true) では従来どおり出力する。
  */
 'use client'
 import { useEffect, useState } from 'react'
@@ -24,9 +24,11 @@ interface Props {
   config: NormalizedProfileConfig
   serverId?: string
   definitions?: SchedulerDefinitions | null
+  /** サーバー単位スケジューラでは false。未指定なら従来挙動 (グローバル版扱い)。 */
+  isAdminMode?: boolean
 }
 
-export default function SchedulerPreviewPanel({ config, serverId, definitions }: Props) {
+export default function SchedulerPreviewPanel({ config, serverId, definitions, isAdminMode = true }: Props) {
   const { t } = useI18n()
   const [nextRuns, setNextRuns] = useState<string[]>([])
   const [error, setError] = useState<string | null>(null)
@@ -45,7 +47,7 @@ export default function SchedulerPreviewPanel({ config, serverId, definitions }:
           setNextRuns(res.data.next_runs || [])
           setError(null)
         }
-      } catch (e: any) {
+      } catch {
         if (!cancelled) setError('preview_failed')
       }
     }
@@ -57,7 +59,8 @@ export default function SchedulerPreviewPanel({ config, serverId, definitions }:
 
   const scheduleText = describeSchedule(t, config.schedule)
   const condText = describeConditions(t, config.conditions, definitions || undefined)
-  const execTexts = describeExecution(t, config.execution)
+  // [今回修正] サーバー単位時は include/exclude tags の自然文行を抑制する。
+  const execTexts = describeExecution(t, config.execution, { includeServerTags: isAdminMode })
 
   return (
     <div className="space-y-2 rounded-2xl bg-gradient-to-br from-pastel-pink/10 via-white to-pastel-blue/10 p-3 dark:from-dream-bg dark:via-dream-surface dark:to-dream-bg">

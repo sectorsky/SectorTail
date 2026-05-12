@@ -4,11 +4,10 @@
  * 表記はハードコードせず、 i18n キーから組み立てる。
  *
  * [今回修正]
- *  ・ExecutionControl の整理に伴い、削除されたフィールド
- *    (only_when_idle / require_user_approval / skip_when_maintenance) は
- *    出力しない。
- *  ・include_tags / exclude_tags が空でないときも、ラベルを「対象サーバータグ」
- *    「除外サーバータグ」と分かる文言で出力する (フォーマット用キーを使用)。
+ *  ・describeExecution に options.includeServerTags を追加。
+ *    サーバー単位スケジューラでは include_tags / exclude_tags を UI で
+ *    隠す方針のため、自然文サマリ側でも該当行を抑制する。
+ *  ・既存呼び出し (options 未指定) は従来どおり全て出力するため後方互換。
  */
 import type {
   ConditionGroup,
@@ -196,7 +195,18 @@ function isGroup(node: ConditionNode): node is ConditionGroup {
   return (node as any).type === 'group'
 }
 
-export function describeExecution(t: Translator, exec: ExecutionControl): string[] {
+/**
+ * 実行制御の自然文サマリを返す。
+ *
+ * options.includeServerTags=false にすると include_tags / exclude_tags 行を
+ * 出力しない (サーバー単位スケジューラでは UI 側で非表示にするため整合させる)。
+ */
+export function describeExecution(
+  t: Translator,
+  exec: ExecutionControl,
+  options: { includeServerTags?: boolean } = {},
+): string[] {
+  const includeServerTags = options.includeServerTags !== false
   const out: string[] = []
   if (exec.only_when_empty) out.push(t('scheduler.exec.only_when_empty'))
   if (exec.only_when_running) out.push(t('scheduler.exec.only_when_running'))
@@ -214,15 +224,17 @@ export function describeExecution(t: Translator, exec: ExecutionControl): string
       }),
     )
   if (exec.require_confirmation) out.push(t('scheduler.exec.require_confirmation'))
-  if (exec.include_tags && exec.include_tags.length > 0) {
-    out.push(
-      t('scheduler.exec.include_tags_summary', { tags: exec.include_tags.join(', ') }),
-    )
-  }
-  if (exec.exclude_tags && exec.exclude_tags.length > 0) {
-    out.push(
-      t('scheduler.exec.exclude_tags_summary', { tags: exec.exclude_tags.join(', ') }),
-    )
+  if (includeServerTags) {
+    if (exec.include_tags && exec.include_tags.length > 0) {
+      out.push(
+        t('scheduler.exec.include_tags_summary', { tags: exec.include_tags.join(', ') }),
+      )
+    }
+    if (exec.exclude_tags && exec.exclude_tags.length > 0) {
+      out.push(
+        t('scheduler.exec.exclude_tags_summary', { tags: exec.exclude_tags.join(', ') }),
+      )
+    }
   }
   return out
 }
