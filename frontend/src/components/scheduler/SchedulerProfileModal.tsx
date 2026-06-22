@@ -7,13 +7,20 @@
  * UI 部 (本ファイル) はタブ表示と各サブコンポーネントへの委譲に専念し、
  * state ロジックは useSchedulerProfileForm.ts、各タブは別ファイルに分割している。
  *
- * [今回修正]
+ * [既存修正]
  *  ・ExecutionControlEditor に servers と isAdminMode を渡し、サーバー単位
  *    スケジューラでは「対象サーバータグ / 除外サーバータグ」が非表示になる
- *    ようにする。共通コンポーネントは維持し、コンテキスト差分のみ props で
- *    伝搬する形でメンテナンス性を保つ。
+ *    ようにする。
  *  ・SchedulerPreviewPanel にも isAdminMode を渡し、describeExecution が
  *    サーバー単位時に include/exclude tags の自然文出力を抑制できるようにする。
+ *
+ * [第1回タスクタブ拡張]
+ *  ・SchedulerTaskList に taskDefs / taskCategories / taskMeta を渡す。
+ *
+ * [第3回タスクタブ拡張]
+ *  ・SchedulerTaskList に credentials / schedulerProfiles / discordTemplates を
+ *    渡し、Discord送信タスクとスケジュール制御タスクの動的フォームが
+ *    必要なデータを参照できるようにする。
  */
 'use client'
 import { motion } from 'framer-motion'
@@ -58,17 +65,27 @@ export default function SchedulerProfileModal({
 }: Props) {
   const { t } = useI18n()
   const [tab, setTab] = useState<Tab>('basic')
-  const { state, definitions, defsError, presetOptions, update, updateConfig, buildSubmitPayload } =
-    useSchedulerProfileForm(profile, serverId)
+  const {
+    state,
+    definitions,
+    defsError,
+    presetOptions,
+    taskDefs,
+    taskCategories,
+    taskMeta,
+    credentials,
+    schedulerProfiles,
+    discordTemplates,
+    update,
+    updateConfig,
+    buildSubmitPayload,
+  } = useSchedulerProfileForm(profile, serverId)
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault()
     onSave(buildSubmitPayload())
   }
 
-  // [今回修正] サーバー単位 (serverId が与えられている) かどうかを isAdminMode で
-  //   表現し、サブコンポーネントへ伝搬する。共通コンポーネントを画面ごとに
-  //   分岐させず、props 一本で挙動を切り替える方針を維持する。
   const isAdminMode = !serverId
   const tabs: { id: Tab; label: string; icon: any; show: boolean }[] = [
     { id: 'basic', label: t('scheduler.tab_basic'), icon: Settings, show: true },
@@ -199,6 +216,12 @@ export default function SchedulerProfileModal({
                 servers={servers}
                 backupProfiles={backupProfiles}
                 serverId={serverId}
+                taskDefs={taskDefs}
+                taskCategories={taskCategories}
+                taskMeta={taskMeta}
+                credentials={credentials}
+                schedulerProfiles={schedulerProfiles}
+                discordTemplates={discordTemplates}
                 onChange={(next) => update({ tasks: next })}
               />
             )}

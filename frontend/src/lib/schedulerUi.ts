@@ -1,7 +1,11 @@
 /**
  * 既存スケジューラ UI 用ヘルパー (旧形式と新形式の両方を扱える)。
  *
- * - schedulerTaskTypeOptions / schedulerTaskNeedsServer: 既存タスクエディタで使用
+ * - schedulerTaskTypeOptions / schedulerTaskNeedsServer:
+ *     旧 SchedulerTaskList のためのヘルパー。本ファイル単独で互換のため残す。
+ *     第1回拡張でタスク一覧は定義データ駆動 (taskDefinitions.ts) に切り替えたため、
+ *     新コード経路からは使われない。後続回で旧形式データを最終的に廃止できたら
+ *     この 2 関数も削除する。
  * - buildSchedulerTriggerSummary: プロファイルカードのサマリ。新形式 (composite) と
  *   旧形式 (cron / resource) を自動判別して自然文を組み立てる。
  * - buildSchedulerLastRunLabel: 最終実行日時のラベル。
@@ -9,7 +13,7 @@
 import { I18nContextType } from '@/contexts/I18nContext'
 import { describeConditions, describeSchedule, migrateTriggerConfig } from '@/lib/scheduler'
 
-const TASKS_WITHOUT_SERVER = new Set(['wait', 'broadcast'])
+const TASKS_WITHOUT_SERVER = new Set(['wait', 'broadcast', 'notify', 'webhook', 'discord_send', 'http_request'])
 
 type Translator = I18nContextType['t']
 
@@ -54,6 +58,12 @@ export function buildSchedulerLastRunLabel(
   })
 }
 
+/**
+ * @deprecated 第1回タスクタブ拡張で定義データ駆動に置き換え済み。
+ *  新コードは @/lib/scheduler/taskDefinitions のヘルパーを使うこと。
+ *  本関数は旧 SchedulerTaskList を直接呼んでいる箇所がまだ残っている場合の
+ *  後方互換のために残置する。
+ */
 export function schedulerTaskTypeOptions(t: Translator) {
   return [
     { value: 'command', label: t('scheduler.task_types.command') },
@@ -66,6 +76,7 @@ export function schedulerTaskTypeOptions(t: Translator) {
   ]
 }
 
+/** @deprecated 同上。新コードは TaskDefinition.contexts / schema 経由で判定する。 */
 export function schedulerTaskNeedsServer(type: string): boolean {
   return !TASKS_WITHOUT_SERVER.has(type)
 }

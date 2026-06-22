@@ -10,6 +10,19 @@ SQLAlchemy データモデル定義。
       server_status_bridge.server_tags() でも参照される。
     - kind="auto" は将来 (システム自動生成タグを永続化したい場合) のための
       拡張ポイントとして用意し、今回は "user" (手動追加) のみで運用する。
+
+[第3回タスクタブ拡張: Discord 資格情報セット]
+  ・DiscordCredentialSet モデルを新規追加。
+    - Discord 関連認証情報 (Webhook URL / Bot Token) を「名称付きの資格情報セット」
+      として一元管理する。
+    - scope="global" は全体設定 (server_id=None) で管理されるセット、
+      scope="server" はサーバー単位設定で管理されるセット。
+    - kind="webhook" は Webhook URL を、kind="bot" は Bot Token を機密値として
+      保持する。Bot セットは default_channel_id を任意項目として持てる。
+    - secret_value は core.crypto.encrypt_str() で暗号化したトークン文字列を
+      保存し、平文では DB に残さない。API レスポンスでも平文は返さない。
+    - is_enabled で無効化を表現し、削除と区別する。
+    - (name, scope, server_id) のユニーク制約で同一スコープ内の同名衝突を防ぐ。
 """
 import uuid
 from datetime import datetime, timezone
@@ -69,6 +82,10 @@ class MinecraftServer(Base):
     scheduler_profiles = relationship("SchedulerProfile", back_populates="server", lazy="select", cascade="all, delete-orphan")
     # [今回修正] ユーザー定義タグ (手動付与) — サーバー削除時に一緒に消える。
     tags = relationship("ServerTag", back_populates="server", lazy="select", cascade="all, delete-orphan")
+    # [第3回] サーバー専用 Discord 資格情報セット — サーバー削除時に一緒に消える。
+    discord_credentials = relationship(
+        "DiscordCredentialSet", back_populates="server", lazy="select", cascade="all, delete-orphan",
+    )
 
 
 class ServerTag(Base):
@@ -91,6 +108,41 @@ class ServerTag(Base):
     kind: Mapped[str] = mapped_column(String(16), default="user")  # "user" | "auto"
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     server = relationship("MinecraftServer", back_populates="tags")
+
+
+class DiscordCredentialSet(Base):
+    """Discord 資格情報セット (第3回追加)。
+
+    Webhook URL / Bot Token を「名称付きの資格情報セット」として管理する。
+    - kind="webhook" → secret_value に Webhook URL を暗号化保存
+    - kind="bot"     → secret_value に Bot Token を暗号化保存。
+                       任意の default_channel_id を持てる。
+    - scope="global" → 全体設定で管理。server_id は NULL。
+    - scope="server" → サーバー単位設定で管理。server_id を必ず持つ。
+
+    平文機密値は外部 (API レスポンス / ログ / 通知) に絶対に出さない。
+    is_enabled=False で「保持しつつ参照不可」を表現できる (削除と区別)。
+    """
+    __tablename__ = "discord_credential_sets"
+    __table_args__ = (
+        UniqueConstraint("scope", "server_id", "name", name="uq_discord_cred_scope_server_name"),
+    )
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    name: Mapped[str] = mapped_column(String(128))
+    kind: Mapped[str] = mapped_column(String(16), default="webhook")  # "webhook" | "bot"
+    scope: Mapped[str] = mapped_column(String(16), default="global")  # "global" | "server"
+    server_id: Mapped[str | None] = mapped_column(
+        String, ForeignKey("minecraft_servers.id"), nullable=True, index=True,
+    )
+    # 暗号化済みトークン (core.crypto.encrypt_str / decrypt_str)
+    secret_value: Mapped[str] = mapped_column(Text, default="")
+    # Bot セット時のみ意味を持つ任意項目
+    default_channel_id: Mapped[str] = mapped_column(String(64), default="")
+    description: Mapped[str] = mapped_column(String(256), default="")
+    is_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+    server = relationship("MinecraftServer", back_populates="discord_credentials")
 
 
 class StorageConfig(Base):

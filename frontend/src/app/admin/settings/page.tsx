@@ -20,6 +20,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { useI18n } from '@/contexts/I18nContext'
 import { useAppSettings } from '@/contexts/SettingsContext'
 import { settingsApi, userApi } from '@/lib/api'
+import DiscordCredentialsPanel from '@/components/discord/DiscordCredentialsPanel'
 
 interface Settings {
   timezone: string
@@ -594,6 +595,11 @@ export default function AdminSettingsPage() {
               onChange={e => set('discord_webhook_url', e.target.value)}
               placeholder="https://discord.com/api/webhooks/..."
               className="w-full px-4 py-2.5 rounded-2xl border-2 border-pastel-pink/40 dark:border-dream-border dark:bg-dream-surface dark:text-white focus:outline-none focus:border-pastel-pink bg-white font-mono text-sm" />
+          </div>
+
+          {/* ── 🔐 Discord 資格情報セット (第3回追加) ──────── */}
+          <div className="card-puffy p-6">
+            <DiscordCredentialsPanel scope="global" />
           </div>
 
           {/* ── 📡 SFTP情報 ────────────────────────────────── */}

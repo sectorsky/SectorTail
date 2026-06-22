@@ -3,6 +3,13 @@
 
 旧 (cron / resource) 互換に加えて、新スケジューラエンジン用の
 プレビュー / 定義データ取得 / 手動実行 / 外部イベント受信 API を追加する。
+
+[第1回拡張]
+  ・/definitions のレスポンスにタスク分類 / タスク定義一覧 / タスク共通メタ
+    のデフォルトを含める。フロントの分類プルダウン → タスクプルダウン →
+    動的フォームは、このレスポンスだけを参照して描画される。
+  ・既存の条件側 definitions は構造を維持。`tasks`, `task_categories`,
+    `task_default_meta` を追加するだけの後方互換ある拡張。
 """
 from __future__ import annotations
 
@@ -34,6 +41,13 @@ from services.scheduler_engine import (
 from services.scheduler_engine.definitions import get_definitions
 from services.scheduler_engine.state_tracker import SchedulerStateTracker
 from services.scheduler_engine.models import ScheduleSpec
+from services.scheduler_engine.task_definitions import (
+    get_task_categories,
+    get_all_tasks,
+)
+from services.scheduler_engine.task_normalize import DEFAULT_META as TASK_DEFAULT_META
+# [第3回追加] Discord 送信テンプレート定義 (フロントが選択肢を描画するために参照)
+from services.scheduler_engine.discord_templates import DISCORD_TEMPLATES
 
 router = APIRouter()
 
@@ -140,8 +154,20 @@ async def run_now(
 
 @router.get("/definitions")
 async def get_scheduler_definitions(current_user=Depends(get_current_user)) -> dict[str, Any]:
-    """カテゴリ / 条件 / 比較演算子 / Cron プリセット等の定義データ。"""
-    return get_definitions()
+    """カテゴリ / 条件 / 比較演算子 / Cron プリセット等の定義データ。
+
+    [第1回拡張]
+      tasks            : タスク分類別の定義一覧 (新タスクタブの分類→種別→動的フォーム)
+      task_categories  : タスク分類一覧 (UI のプルダウン順)
+      task_default_meta: 共通メタの初期値 (enabled / continue_on_failure / 再試行等)
+    """
+    base = get_definitions()
+    base["task_categories"] = get_task_categories()
+    base["tasks"] = get_all_tasks()
+    base["task_default_meta"] = dict(TASK_DEFAULT_META)
+    # [第3回追加] Discord 送信テンプレート定義
+    base["discord_templates"] = list(DISCORD_TEMPLATES)
+    return base
 
 
 @router.post("/cron/preview")

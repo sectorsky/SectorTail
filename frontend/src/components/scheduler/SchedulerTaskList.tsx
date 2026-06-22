@@ -1,154 +1,150 @@
 /**
- * スケジューラのタスクリスト編集 UI。
- * 既存実装と同等のタスク (start/stop/restart/command/backup/wait/broadcast) を編集する。
+ * スケジューラのタスクリスト編集 UI (第3回完成版)。
+ *
+ * [第1回拡張]
+ *  ・単一タスク前提の構造を廃し、共通メタ + params の SchedulerTaskItem[] を扱う。
+ *  ・タスク追加 UI は「分類プルダウン → タスク一覧プルダウン → 動的フォーム」の
+ *    三段階構造 (TaskItemEditor に委譲)。
+ *  ・並び替え / 有効無効切替 / 削除 / 追加 ができる。
+ *
+ * [第3回拡張]
+ *  ・credentials / schedulerProfiles / discordTemplates を受け取り、
+ *    各 TaskItemEditor に伝搬する。
+ *  ・追加削除や並び替えは既存ロジックを維持。
+ *
+ * 後方互換:
+ *  ・props は最小限の追加 (credentials / schedulerProfiles / discordTemplates) で、
+ *    既存呼び出し側 (SchedulerProfileModal) も最小修正で済む。
  */
 'use client'
-import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { useMemo } from 'react'
-import { useI18n } from '@/contexts/I18nContext'
-import { schedulerTaskNeedsServer, schedulerTaskTypeOptions } from '@/lib/schedulerUi'
 
-export type SchedulerTask = {
-  type: string
-  command?: string
-  server_id?: string
-  profile_id?: string
-  seconds?: number
-  message?: string
-}
+import Tooltip from '@/components/Tooltip'
+import { useI18n } from '@/contexts/I18nContext'
+import {
+  FALLBACK_TASK_META,
+  newSchedulerTask,
+} from '@/lib/scheduler/taskDefinitions'
+import { FALLBACK_DISCORD_TEMPLATES } from '@/lib/scheduler/discordTemplates'
+import type {
+  DiscordCredentialSetSafe,
+  DiscordTemplateDef,
+  SchedulerProfileLite,
+  SchedulerTaskItem,
+  TaskCategoryDef,
+  TaskCommonMetaDefaults,
+  TaskContext,
+  TaskDefinition,
+} from '@/lib/scheduler/taskTypes'
+
+import TaskItemEditor from './tasks/TaskItemEditor'
 
 interface Props {
-  tasks: SchedulerTask[]
+  tasks: SchedulerTaskItem[]
   servers: any[]
   backupProfiles: any[]
   serverId?: string
-  onChange: (next: SchedulerTask[]) => void
+  /** /api/scheduler/definitions のタスク定義一覧 */
+  taskDefs: TaskDefinition[]
+  /** 同 上のタスク分類一覧 */
+  taskCategories: TaskCategoryDef[]
+  /** 同 上の共通メタ初期値 */
+  taskMeta?: TaskCommonMetaDefaults
+  /** [第3回] Discord 資格情報セット一覧 */
+  credentials?: DiscordCredentialSetSafe[]
+  /** [第3回] スケジューラープロファイル一覧 (target_profile_id 用) */
+  schedulerProfiles?: SchedulerProfileLite[]
+  /** [第3回] Discord 送信テンプレート定義 */
+  discordTemplates?: DiscordTemplateDef[]
+  onChange: (next: SchedulerTaskItem[]) => void
 }
 
-const INPUT_CLS =
-  'w-full rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-2 text-sm text-gray-700 outline-none focus:border-pastel-blue dark:border-dream-border dark:bg-dream-surface dark:text-white'
-const ICON_BTN =
-  'flex h-9 w-9 items-center justify-center rounded-2xl text-gray-500 transition hover:-translate-y-0.5 hover:bg-pastel-blue/20 disabled:opacity-30 dark:text-gray-300 dark:hover:bg-dream-bg'
-
-export default function SchedulerTaskList({ tasks, servers, backupProfiles, serverId, onChange }: Props) {
+export default function SchedulerTaskList({
+  tasks,
+  servers,
+  backupProfiles,
+  serverId,
+  taskDefs,
+  taskCategories,
+  taskMeta,
+  credentials,
+  schedulerProfiles,
+  discordTemplates,
+  onChange,
+}: Props) {
   const { t } = useI18n()
-  const taskOptions = useMemo(() => schedulerTaskTypeOptions(t), [t])
+  const context: TaskContext = serverId ? 'server' : 'global'
+  const meta = taskMeta ?? FALLBACK_TASK_META
+  const creds = credentials ?? []
+  const profiles = schedulerProfiles ?? []
+  const templates = discordTemplates && discordTemplates.length
+    ? discordTemplates
+    : FALLBACK_DISCORD_TEMPLATES
 
-  const update = (idx: number, patch: Partial<SchedulerTask>) =>
+  const update = (idx: number, patch: Partial<SchedulerTaskItem>) =>
     onChange(tasks.map((task, i) => (i === idx ? { ...task, ...patch } : task)))
+  const replace = (idx: number, next: SchedulerTaskItem) =>
+    onChange(tasks.map((task, i) => (i === idx ? next : task)))
   const remove = (idx: number) => onChange(tasks.filter((_, i) => i !== idx))
-  const move = (idx: number, dir: number) => {
-    if (idx + dir < 0 || idx + dir >= tasks.length) return
+  const move = (idx: number, dir: -1 | 1) => {
+    const target = idx + dir
+    if (target < 0 || target >= tasks.length) return
     const next = tasks.slice()
-    ;[next[idx], next[idx + dir]] = [next[idx + dir], next[idx]]
+    ;[next[idx], next[target]] = [next[target], next[idx]]
     onChange(next)
   }
-  const add = () => onChange([...tasks, { type: 'command', command: 'say Hello' }])
+  const add = () => {
+    onChange([
+      ...tasks,
+      newSchedulerTask('', meta, taskDefs, { serverId: serverId ?? null }),
+    ])
+  }
 
-  const backupForTask = (task: SchedulerTask) =>
-    backupProfiles.filter((bp) => !serverId || bp.server_id === serverId || bp.server_id === task.server_id)
+  const showEmptyHint = useMemo(() => tasks.length === 0, [tasks.length])
+  const hasDefs = taskDefs.length > 0
 
   return (
     <div className="space-y-2">
+      {!hasDefs && (
+        <p className="rounded-2xl bg-amber-50 px-3 py-2 text-xs text-amber-700 dark:bg-amber-500/10 dark:text-amber-200">
+          {t('scheduler.task_defs_loading')}
+        </p>
+      )}
+
       {tasks.map((task, idx) => (
-        <div
-          key={`${task.type}-${idx}`}
-          className="flex items-start gap-2 rounded-2xl bg-gradient-to-br from-pastel-blue/15 via-white to-pastel-pink/15 p-3 dark:from-dream-bg dark:via-dream-surface dark:to-dream-bg"
-        >
-          <div className="flex flex-col gap-1">
-            <button type="button" onClick={() => move(idx, -1)} disabled={idx === 0} className={ICON_BTN}>
-              <ArrowUp size={14} />
-            </button>
-            <button type="button" onClick={() => move(idx, 1)} disabled={idx === tasks.length - 1} className={ICON_BTN}>
-              <ArrowDown size={14} />
-            </button>
-          </div>
-          <div className="flex-1 space-y-2">
-            <div className="flex flex-col gap-2 lg:flex-row">
-              <select
-                value={task.type}
-                onChange={(e) => update(idx, { type: e.target.value })}
-                className={`${INPUT_CLS} lg:flex-1`}
-              >
-                {taskOptions.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-              {!serverId && schedulerTaskNeedsServer(task.type) && (
-                <select
-                  value={task.server_id || ''}
-                  onChange={(e) => update(idx, { server_id: e.target.value })}
-                  className={`${INPUT_CLS} lg:flex-1`}
-                >
-                  <option value="">{t('scheduler.select_server')}</option>
-                  {servers.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </div>
-            {task.type === 'command' && (
-              <input
-                value={task.command || ''}
-                onChange={(e) => update(idx, { command: e.target.value })}
-                className={`${INPUT_CLS} font-mono`}
-                placeholder={t('scheduler.command_placeholder')}
-              />
-            )}
-            {task.type === 'wait' && (
-              <input
-                type="number"
-                value={task.seconds || 5}
-                onChange={(e) => update(idx, { seconds: Number(e.target.value) })}
-                className={INPUT_CLS}
-                placeholder={t('scheduler.wait_seconds_placeholder')}
-              />
-            )}
-            {task.type === 'broadcast' && (
-              <input
-                value={task.message || ''}
-                onChange={(e) => update(idx, { message: e.target.value })}
-                className={INPUT_CLS}
-                placeholder={t('scheduler.broadcast_placeholder')}
-              />
-            )}
-            {task.type === 'backup' && (
-              <select
-                value={task.profile_id || ''}
-                onChange={(e) => update(idx, { profile_id: e.target.value })}
-                className={INPUT_CLS}
-              >
-                <option value="">{t('scheduler.select_backup_profile')}</option>
-                {backupForTask(task).map((bp) => (
-                  <option key={bp.id} value={bp.id}>
-                    {bp.name}
-                  </option>
-                ))}
-              </select>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={() => remove(idx)}
-            className="rounded-2xl px-2 py-1 text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10"
-          >
-            <Trash2 size={16} />
-          </button>
-        </div>
+        <TaskItemEditor
+          key={task.uid ?? `task-${idx}`}
+          task={task}
+          index={idx}
+          total={tasks.length}
+          context={context}
+          categories={taskCategories}
+          taskDefs={taskDefs}
+          servers={servers}
+          backupProfiles={backupProfiles}
+          credentials={creds}
+          schedulerProfiles={profiles}
+          discordTemplates={templates}
+          onChange={(patch) => update(idx, patch)}
+          onMove={(dir) => move(idx, dir)}
+          onRemove={() => remove(idx)}
+          onReplaceTaskType={(next) => replace(idx, next)}
+        />
       ))}
-      {tasks.length === 0 && (
-        <div className="rounded-2xl border-2 border-dashed border-pastel-blue/30 px-4 py-6 text-center text-xs text-gray-400 dark:border-dream-border">
-          {t('scheduler.no_tasks')}
+
+      {showEmptyHint && (
+        <div className="flex items-center justify-center gap-1 rounded-2xl border-2 border-dashed border-pastel-blue/30 px-4 py-6 text-center text-xs text-gray-400 dark:border-dream-border">
+          <span>{t('scheduler.no_tasks')}</span>
+          <Tooltip text={t('scheduler.no_tasks_tip')} />
         </div>
       )}
+
       <button
         type="button"
         onClick={add}
-        className="flex w-full items-center justify-center gap-2 rounded-2xl border border-white/70 bg-gradient-to-r from-pastel-blue via-pastel-pink to-pastel-yellow px-4 py-2 text-xs font-black text-slate-700 hover:-translate-y-0.5 dark:border-white/10 dark:from-[#35406d] dark:via-[#5c4f93] dark:to-[#3a88b8] dark:text-white"
+        disabled={!hasDefs}
+        className="flex w-full items-center justify-center gap-2 rounded-2xl border border-white/70 bg-gradient-to-r from-pastel-blue via-pastel-pink to-pastel-yellow px-4 py-2 text-xs font-black text-slate-700 transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/10 dark:from-[#35406d] dark:via-[#5c4f93] dark:to-[#3a88b8] dark:text-white"
       >
         <Plus size={14} /> {t('scheduler.add_task')}
       </button>

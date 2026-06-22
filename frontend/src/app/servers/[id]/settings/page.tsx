@@ -17,6 +17,7 @@ import AppLayout from '@/components/layout/AppLayout'
 import LoadingSpinner from '@/components/LoadingSpinner'
 import BackButton from '@/components/BackButton'
 import ServerTagManager from '@/components/server/ServerTagManager'
+import DiscordCredentialsPanel from '@/components/discord/DiscordCredentialsPanel'
 import { serverApi } from '@/lib/api'
 import { MinecraftServer } from '@/types'
 import { Save, Bell, Globe, Zap, Trash2 } from 'lucide-react'
@@ -184,6 +185,11 @@ export default function ServerSettingsPage() {
               </div>
             </div>
           </div>
+        </div>
+
+        {/* [第3回追加] Discord 資格情報セット (サーバー単位) */}
+        <div className="card-puffy p-6">
+          <DiscordCredentialsPanel scope="server" serverId={serverId} />
         </div>
 
         {/* Dynmap */}

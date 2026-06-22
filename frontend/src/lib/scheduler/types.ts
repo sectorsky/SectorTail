@@ -7,7 +7,16 @@
  *    require_user_approval / skip_when_maintenance) を除去。
  *    旧データ互換は migrate.ts で吸収する。
  *  - ConditionKindDef の implementable は互換のため残すが、UI からは参照しない。
+ *
+ * [第1回タスクタブ拡張]
+ *  - SchedulerDefinitions に tasks / task_categories / task_default_meta を追加。
+ *    タスク関連の詳細型は ./taskTypes に定義し、本ファイルではそれを参照する。
  */
+import type {
+  TaskCategoryDef,
+  TaskCommonMetaDefaults,
+  TaskDefinition,
+} from './taskTypes'
 
 export type CronFieldMode = 'any' | 'single' | 'list' | 'range' | 'step' | 'raw'
 
@@ -166,6 +175,13 @@ export interface ScheduleKindDef {
   description_key?: string
 }
 
+/**
+ * スケジューラ定義データ一式。
+ *
+ * [第1回拡張] tasks / task_categories / task_default_meta を追加。
+ * フィールドは optional とし、サーバー側がまだ返さなくても壊れないようにしている
+ * (フロント側で FALLBACK_TASK_META を参照する後方互換)。
+ */
 export interface SchedulerDefinitions {
   categories: CategoryDef[]
   condition_kinds: ConditionKindDef[]
@@ -173,6 +189,12 @@ export interface SchedulerDefinitions {
   edges: { id: string; label_key: string }[]
   cron_presets: CronPresetDef[]
   schedule_kinds: ScheduleKindDef[]
+  /** タスク分類一覧 (UI プルダウン順)。 */
+  task_categories?: TaskCategoryDef[]
+  /** タスク種別定義一覧。 */
+  tasks?: TaskDefinition[]
+  /** タスク共通メタの初期値。 */
+  task_default_meta?: TaskCommonMetaDefaults
 }
 
 export interface CronPreviewResult {

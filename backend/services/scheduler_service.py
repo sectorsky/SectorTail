@@ -49,6 +49,12 @@ from services.scheduler_engine.task_executor import run_profile_tasks
 
 logger = logging.getLogger(__name__)
 
+# [修正] schedule_enable / schedule_disable タスクハンドラが FastAPI Request
+# 不在の状態でも reload_from_db を使えるように、シングルトン参照を提供する。
+# main.py が app.state.scheduler を作る際に同時にここにも出しておくと、
+# scheduler_engine.task_handler_schedule が safe に取り出せる。
+_GLOBAL_SCHEDULER_REF: Optional["SchedulerService"] = None
+
 
 class SchedulerService:
     def __init__(self) -> None:
@@ -59,6 +65,9 @@ class SchedulerService:
         self.tracker = SchedulerStateTracker.instance()
         self._run_history_status: dict[str, dict[str, Any]] = {}
         self._last_server_status: dict[str, str] = {}
+        # モジュールグローバル参照を更新 (最後に作られたインスタンスを指す)
+        global _GLOBAL_SCHEDULER_REF
+        _GLOBAL_SCHEDULER_REF = self
 
     # ------------------------------------------------------------------ lifecycle
 
@@ -238,7 +247,10 @@ class SchedulerService:
                     if blocked:
                         await self._record_suppression(profile, blocked, server_id=server_id)
                         continue
-                    await run_profile_tasks(db, profile, server_id)
+                    # [修正] APScheduler 起動 は "normal"、run_now() 経路は "manual" を
+                    # 使う。run_mode は self._current_run_mode で一時保持する。
+                    rm = getattr(self, "_current_run_mode", "normal") or "normal"
+                    await run_profile_tasks(db, profile, server_id, run_mode=rm)
                     self.tracker.mark_run(profile.id)
             except Exception as exc:  # noqa: BLE001
                 run_status = "failed"
@@ -316,8 +328,14 @@ class SchedulerService:
         except Exception as exc:  # noqa: BLE001
             logger.warning("record_suppression failed: %s", exc)
 
-    async def run_now(self, profile_id: str) -> None:
-        await self._execute_profile(profile_id)
+    async def run_now(self, profile_id: str, run_mode: str = "manual") -> None:
+        """手動実行。run_mode は "manual" / "test_safe" / "test_real" / "compensate"。"""
+        prev = getattr(self, "_current_run_mode", "normal")
+        self._current_run_mode = run_mode or "manual"
+        try:
+            await self._execute_profile(profile_id)
+        finally:
+            self._current_run_mode = prev
 
     # ------------------------------------------------------------------ external hooks
 

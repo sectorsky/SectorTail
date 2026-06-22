@@ -321,6 +321,38 @@ export const discordApi = {
   webhookTest: (serverId: string, webhookUrl: string) => api.post(`/discord/${serverId}/webhook-test`, { webhook_url: webhookUrl }),
 }
 
+// [第3回追加] Discord 資格情報セット API クライアント。
+// 全体設定 (scope="global") / サーバー単位 (scope="server") の両方を扱う。
+// レスポンス内に平文機密値は含まれず、has_secret フラグのみが返る。
+export const discordCredentialsApi = {
+  // 全体設定
+  listGlobal: (kind?: 'webhook' | 'bot') =>
+    api.get('/discord/credentials', { params: kind ? { kind } : {} }),
+  createGlobal: (data: any) => api.post('/discord/credentials', data),
+  updateGlobal: (credentialId: string, data: any) =>
+    api.patch(`/discord/credentials/${credentialId}`, data),
+  deleteGlobal: (credentialId: string) =>
+    api.delete(`/discord/credentials/${credentialId}`),
+  inheritGlobal: (credentialId: string, data: any) =>
+    api.post(`/discord/credentials/${credentialId}/inherit`, data),
+
+  // サーバー単位
+  listServer: (serverId: string, kind?: 'webhook' | 'bot') =>
+    api.get(`/servers/${serverId}/discord/credentials`, { params: kind ? { kind } : {} }),
+  createServer: (serverId: string, data: any) =>
+    api.post(`/servers/${serverId}/discord/credentials`, data),
+  updateServer: (serverId: string, credentialId: string, data: any) =>
+    api.patch(`/servers/${serverId}/discord/credentials/${credentialId}`, data),
+  deleteServer: (serverId: string, credentialId: string) =>
+    api.delete(`/servers/${serverId}/discord/credentials/${credentialId}`),
+  inheritServer: (serverId: string, credentialId: string, data: any) =>
+    api.post(`/servers/${serverId}/discord/credentials/${credentialId}/inherit`, data),
+
+  // タスクフォーム選択肢用 (全体設定 + サーバー専用のマージ一覧)
+  listForTask: (params: { server_id?: string; kind?: 'webhook' | 'bot' } = {}) =>
+    api.get('/discord/credentials/for-task', { params }),
+}
+
 export const settingsApi = {
   get: () => api.get('/settings/'),
   update: (data: any) => api.patch('/settings/', data),

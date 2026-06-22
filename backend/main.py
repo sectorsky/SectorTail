@@ -29,7 +29,9 @@ from database import init_db, create_default_admin
 from routers import (
     auth, servers, console, files, backup,
     players, java, discord_bot, scheduler,
-    metrics, users, audit, transfer, notifications
+    metrics, users, audit, transfer, notifications,
+    # [第3回追加] Discord 資格情報セット (全体設定 / サーバー単位の両方)
+    discord_credentials,
 )
 from routers.settings import router as settings_router
 from routers.mods     import router as mods_router
@@ -150,6 +152,11 @@ app.include_router(backup.router,      prefix="/api/backup",    tags=["backup"])
 app.include_router(players.router,     prefix="/api/players",   tags=["players"])
 app.include_router(java.router,        prefix="/api/java",      tags=["java"])
 app.include_router(discord_bot.router, prefix="/api/discord",   tags=["discord"])
+# [第3回追加] Discord 資格情報セット — 全体設定 (/api/discord/credentials/*) と
+#   サーバー単位 (/api/servers/{id}/discord/credentials/*) の両方を登録。
+#   server_router は server_tags_router と同様に /api/servers にぶら下げる。
+app.include_router(discord_credentials.router,        prefix="/api/discord",  tags=["discord-credentials"])
+app.include_router(discord_credentials.server_router, prefix="/api/servers",  tags=["discord-credentials"])
 app.include_router(scheduler.router,   prefix="/api/scheduler", tags=["scheduler"])
 app.include_router(metrics.router,     prefix="/api/metrics",   tags=["metrics"])
 app.include_router(audit.router,       prefix="/api/audit",     tags=["audit"])

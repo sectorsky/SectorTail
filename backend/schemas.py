@@ -307,3 +307,66 @@ class FileTransferRequest(BaseModel):
     source_path: str
     destination_path: str
     operation: str = "copy"
+
+
+
+# ────────────────────────────────────────────────────────────
+# [第3回追加] Discord 資格情報セット スキーマ
+# ────────────────────────────────────────────────────────────
+class DiscordCredentialSetCreate(BaseModel):
+    """資格情報セットの新規作成リクエスト。
+
+    - scope と server_id の整合性 (server スコープでは server_id 必須等) は
+      サービス層でバリデーションする。
+    - secret_value は機密値の平文。サービス層で encrypt_str() 経由で暗号化保存される。
+      レスポンス (Out) では絶対に再表示しない。
+    """
+    name: str = Field(..., min_length=1, max_length=128)
+    kind: str = Field(..., pattern=r"^(webhook|bot)$")
+    scope: str = Field("global", pattern=r"^(global|server)$")
+    server_id: Optional[str] = None
+    secret_value: str = Field(..., min_length=1)
+    default_channel_id: str = ""
+    description: str = ""
+    is_enabled: bool = True
+
+
+class DiscordCredentialSetUpdate(BaseModel):
+    """更新リクエスト。secret_value は空 / None のとき機密値変更なし。"""
+    name: Optional[str] = None
+    description: Optional[str] = None
+    default_channel_id: Optional[str] = None
+    is_enabled: Optional[bool] = None
+    secret_value: Optional[str] = None  # 空文字 or None で「変更しない」
+
+
+class DiscordCredentialSetInherit(BaseModel):
+    """既存セットからの継承作成リクエスト。
+
+    機密値は必ず再入力 (新しい値を渡す) させる。
+    name / scope / server_id を新セット側で指定できる。
+    """
+    new_name: str = Field(..., min_length=1, max_length=128)
+    new_secret_value: str = Field(..., min_length=1)
+    description: Optional[str] = None
+    default_channel_id: Optional[str] = None
+    scope: Optional[str] = None
+    server_id: Optional[str] = None
+    is_enabled: bool = True
+
+
+class DiscordCredentialSetOut(BaseModel):
+    """API レスポンス用 (機密値は has_secret フラグのみ)。"""
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    name: str
+    kind: str
+    scope: str
+    server_id: Optional[str] = None
+    has_secret: bool
+    default_channel_id: str
+    has_default_channel_id: bool
+    description: str
+    is_enabled: bool
+    created_at: Optional[str] = None
+    updated_at: Optional[str] = None
