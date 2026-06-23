@@ -15,22 +15,31 @@
  *  ・最大幅 min(92vw, 320px)。長文でも読める。
  *  ・z-index を 9999 にして常に最前面。
  *
- * [今回修正] (時刻タブ「スケジュール種別」横 i ボタンが上で切れて見える件)
+ * [位置計算ちらつき対策]
  *  ・初回 open 時、useLayoutEffect が走るまでは pos が {top:0,left:0} の
- *    初期値のままで一瞬画面左上に描画され、上下方向の余白が無い場所
- *    (モーダル上端 / スクロールコンテナの上端付近) ではそれが
- *    「ツールチップが上で切れている」ように見えていた。
- *  ・対策として、位置計算が完了するまで visibility:hidden で隠す
- *    `positioned` フラグを導入。レイアウト計算完了後に visibility:visible
- *    へ切り替えることで、ちらつきと見切れを同時に解消する。
+ *    初期値のままで一瞬画面左上に描画されるのを防ぐため、位置計算が
+ *    完了するまで visibility:hidden で隠す `positioned` フラグを使用。
  *  ・上下スペースが両方狭い場合 (狭いビューポート / モバイル) は
  *    placement を bottom にフォールバックする。
- *  ・open 切替時に positioned をリセットして、次回開くときに必ず
- *    flip 判定をやり直す。
+ *
+ * [今回修正 — nested button hydration error 対応]
+ *  ・従来はトリガーとして無条件に `<button type="button">` を描画していたが、
+ *    Tooltip を `<button>` の内側に置く呼び出し箇所 (例: TaskDynamicForm の
+ *    advanced セクション開閉トリガー) で `<button> cannot be a descendant of
+ *    <button>` という validateDOMNesting エラー / hydration error が
+ *    発生していた。
+ *  ・トリガーを `<span role="button" tabIndex={0}>` ベースに変更し、
+ *    キーボード操作 (Enter / Space) と aria 属性は手動で実装することで、
+ *    親が button であっても DOM の入れ子問題を発生させずに済むようにした。
+ *  ・span をフォーカス可能にすることで、Tab フォーカスでの開閉 / Esc で閉じる /
+ *    aria-describedby 連携といったアクセシビリティ要件はそのまま満たす。
+ *  ・実 DOM 上 button 要素が無くなるため、submit を巻き込む心配も無くなる
+ *    (元々 type="button" だが、外側 button が submit の場合の安全マージン)。
  */
 'use client'
 import { Info } from 'lucide-react'
 import {
+  KeyboardEvent as ReactKeyboardEvent,
   ReactNode,
   useCallback,
   useEffect,
@@ -78,9 +87,11 @@ export default function Tooltip({
   const [open, setOpen] = useState(false)
   const [mounted, setMounted] = useState(false)
   const [pos, setPos] = useState<PositionState>({ top: 0, left: 0, placement })
-  // [今回修正] 位置計算が完了するまで描画を visibility:hidden で隠すフラグ。
+  // 位置計算が完了するまで描画を visibility:hidden で隠すフラグ。
   //   open 切替時には毎回 false に戻し、再計算後に true へ。
   const [positioned, setPositioned] = useState(false)
+  // [今回修正] トリガーを span 化したので、ref は HTMLSpanElement のまま。
+  //   ただし内側のフォーカス対象 span (role=button) 自体を ref として使う。
   const triggerRef = useRef<HTMLSpanElement | null>(null)
   const tipRef = useRef<HTMLDivElement | null>(null)
   const tipId = useId()
@@ -135,8 +146,6 @@ export default function Tooltip({
     const vh = window.innerHeight
 
     // 上下のスペースを判定して flip
-    // [今回修正] top→bottom だけでなく、上にも下にも余白が無い場合は
-    //   bottom を最後の手段として選び、見切れを最小化する。
     const spaceAbove = trigger.top
     const spaceBelow = vh - trigger.bottom
     let actual: PositionState['placement'] = placement
@@ -175,11 +184,32 @@ export default function Tooltip({
     setPositioned(true)
   }, [open, placement, text, example])
 
+  // クリック (タップ) でトグル。親 button の submit / onClick を巻き込まない。
   const onTriggerClick = useCallback((e: React.MouseEvent) => {
     e.preventDefault()
     e.stopPropagation()
     setOpen((o) => !o)
   }, [])
+
+  // [今回修正] role="button" + tabIndex=0 では Enter / Space を手動で
+  //   ハンドリングする必要がある (ネイティブ button のように自動で
+  //   クリックが発火しないため)。a11y 維持に必須。
+  const onTriggerKeyDown = useCallback(
+    (e: ReactKeyboardEvent<HTMLSpanElement>) => {
+      if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
+        e.preventDefault()
+        e.stopPropagation()
+        setOpen((o) => !o)
+      } else if (e.key === 'Escape') {
+        if (open) {
+          e.preventDefault()
+          e.stopPropagation()
+          setOpen(false)
+        }
+      }
+    },
+    [open],
+  )
 
   if (!text) return null
 
@@ -193,6 +223,20 @@ export default function Tooltip({
 
   return (
     <>
+      {/*
+        [今回修正]
+        従来: 外側 <span> + 内側 <button type="button"> の二段構造。
+        変更: 外側 <span> を残しつつ、内側のフォーカス可能要素も <span>
+              にして role="button" + tabIndex=0 で擬似ボタン化する。
+              これにより、Tooltip をどんな button の中に置いても
+              「button の子孫に button」が DOM 上発生しなくなる。
+
+        a11y:
+        - role="button" によりスクリーンリーダーには「ボタン」として通知される
+        - tabIndex=0 で Tab フォーカス可能
+        - aria-label / aria-describedby は従来どおり付与
+        - onKeyDown で Enter / Space をクリック等価に変換、Esc で閉じる
+      */}
       <span
         ref={triggerRef}
         className="relative inline-flex items-center"
@@ -210,17 +254,20 @@ export default function Tooltip({
           setOpen(false)
         }}
       >
-        <button
-          type="button"
+        <span
+          role="button"
+          tabIndex={0}
           aria-label={ariaLabel}
           aria-describedby={open ? tipId : undefined}
+          aria-expanded={open}
           onClick={onTriggerClick}
-          className={`inline-flex h-4 w-4 shrink-0 cursor-help items-center justify-center rounded-full text-gray-400 transition hover:text-pastel-blue focus:text-pastel-blue focus:outline-none focus:ring-1 focus:ring-pastel-blue/60 ${
+          onKeyDown={onTriggerKeyDown}
+          className={`inline-flex h-4 w-4 shrink-0 cursor-help select-none items-center justify-center rounded-full text-gray-400 transition hover:text-pastel-blue focus:text-pastel-blue focus:outline-none focus:ring-1 focus:ring-pastel-blue/60 ${
             variant === 'warning' ? 'text-amber-500 hover:text-amber-600' : ''
           }`}
         >
           {children ?? <Info size={12} />}
-        </button>
+        </span>
       </span>
       {open && mounted &&
         createPortal(
@@ -235,10 +282,7 @@ export default function Tooltip({
               maxWidth: 'min(92vw, 320px)',
               zIndex: 9999,
               pointerEvents: 'none',
-              // [今回修正] 位置計算が終わるまでは visibility:hidden で隠す。
-              //   visibility:hidden でも getBoundingClientRect は機能するので
-              //   useLayoutEffect の計測が成立する。display:none と違い、
-              //   レイアウトに参加して幅・高さを返してくれる点が重要。
+              // 位置計算が終わるまでは visibility:hidden で隠す。
               visibility: positioned ? 'visible' : 'hidden',
             }}
             className={`whitespace-normal break-words rounded-lg px-3 py-2 text-[12px] font-normal leading-relaxed shadow-xl ${colorCls}`}

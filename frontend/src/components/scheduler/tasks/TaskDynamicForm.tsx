@@ -27,7 +27,7 @@
  */
 'use client'
 import { ChevronDown, ChevronRight } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 
 import Tooltip from '@/components/Tooltip'
 import { useI18n } from '@/contexts/I18nContext'
@@ -103,6 +103,9 @@ export default function TaskDynamicForm({
 }: Props) {
   const { t } = useI18n()
   const [showAdvanced, setShowAdvanced] = useState(false)
+  // [今回修正] aria-controls 用に安定した ID を用意。
+  //   開閉トリガー button と、その対象である詳細設定パネル <div> を結びつける。
+  const advancedPanelId = useId()
 
   // サーバー連動: server_id が指定されていればバックアッププロファイルを絞る
   const effectiveBackups = useMemo(() => {
@@ -200,16 +203,34 @@ export default function TaskDynamicForm({
 
       {advanced.length > 0 && (
         <div className="rounded-2xl border border-pastel-blue/20 bg-white/40 p-2 dark:border-dream-border dark:bg-dream-bg/40">
-          <button
-            type="button"
-            onClick={() => setShowAdvanced((v) => !v)}
-            className="flex w-full items-center gap-1 rounded-2xl px-2 py-1 text-[11px] font-black text-gray-500 transition hover:bg-pastel-blue/20 dark:text-gray-300 dark:hover:bg-dream-surface"
-          >
-            {showAdvanced ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-            <span>{t('scheduler.task_advanced_section')}</span>
+          {/*
+            [今回修正 — nested button hydration error 対応]
+            旧構造: <button> の子に <Tooltip>(中身 <button>) を入れていたため、
+              「<button> cannot be a descendant of <button>」hydration error が発生。
+            新構造: ヘッダ行を 1 つの flex 行として、左側に「開閉用 <button>」を、
+              右側に <Tooltip> を兄弟として並べる。これで Tooltip 共通部品の
+              実装にかかわらず DOM 上 nested button が起きない。
+            a11y: 開閉トリガーには aria-expanded / aria-controls を付与し、
+              Tooltip も独立してフォーカス可能なので、両方をキーボード操作できる。
+          */}
+          <div className="flex w-full items-center gap-1 px-2 py-1 text-[11px] font-black text-gray-500 dark:text-gray-300">
+            <button
+              type="button"
+              onClick={() => setShowAdvanced((v) => !v)}
+              aria-expanded={showAdvanced}
+              aria-controls={advancedPanelId}
+              className="-mx-2 -my-1 flex flex-1 items-center gap-1 rounded-2xl px-2 py-1 text-left transition hover:bg-pastel-blue/20 dark:hover:bg-dream-surface"
+            >
+              {showAdvanced ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+              <span>{t('scheduler.task_advanced_section')}</span>
+            </button>
             <Tooltip text={t('scheduler.task_advanced_section_tip')} />
-          </button>
-          {showAdvanced && <div className="mt-2 space-y-2">{advanced.map(renderField)}</div>}
+          </div>
+          {showAdvanced && (
+            <div id={advancedPanelId} className="mt-2 space-y-2">
+              {advanced.map(renderField)}
+            </div>
+          )}
         </div>
       )}
 
