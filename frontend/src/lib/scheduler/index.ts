@@ -12,6 +12,9 @@
  *
  * [第3回拡張]
  *  - discordTemplates: Discord 送信テンプレート (フォールバック)
+ *
+ * [1回のみ日時ズレ修正]
+ *  - datetimeLocal: タイムゾーン考慮の datetime-local <-> ISO8601 変換
  */
 export * from './types'
 export * from './defaults'
@@ -21,3 +24,4 @@ export * from './describe'
 export * from './taskTypes'
 export * from './taskDefinitions'
 export * from './discordTemplates'
+export * from './datetimeLocal'

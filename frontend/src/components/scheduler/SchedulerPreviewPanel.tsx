@@ -10,11 +10,14 @@
 'use client'
 import { useEffect, useState } from 'react'
 import { useI18n } from '@/contexts/I18nContext'
+import { useAppSettings } from '@/contexts/SettingsContext'
 import { schedulerApi } from '@/lib/api'
 import {
   describeConditions,
   describeExecution,
   describeSchedule,
+  formatIsoForDisplay,
+  resolveEffectiveTimezone,
   serializeProfileConfig,
   type NormalizedProfileConfig,
   type SchedulerDefinitions,
@@ -30,6 +33,7 @@ interface Props {
 
 export default function SchedulerPreviewPanel({ config, serverId, definitions, isAdminMode = true }: Props) {
   const { t } = useI18n()
+  const { timezone: globalTz } = useAppSettings()
   const [nextRuns, setNextRuns] = useState<string[]>([])
   const [error, setError] = useState<string | null>(null)
 
@@ -57,7 +61,8 @@ export default function SchedulerPreviewPanel({ config, serverId, definitions, i
     }
   }, [config, serverId])
 
-  const scheduleText = describeSchedule(t, config.schedule)
+  // [日時ズレ修正] once の自然文を対象 TZ の壁時計で表示するため globalTz を渡す。
+  const scheduleText = describeSchedule(t, config.schedule, { globalTimezone: globalTz })
   const condText = describeConditions(t, config.conditions, definitions || undefined)
   // [今回修正] サーバー単位時は include/exclude tags の自然文行を抑制する。
   const execTexts = describeExecution(t, config.execution, { includeServerTags: isAdminMode })
@@ -92,11 +97,15 @@ export default function SchedulerPreviewPanel({ config, serverId, definitions, i
           <p className="text-xs text-gray-400">{t('scheduler.next_runs_empty')}</p>
         ) : (
           <ul className="space-y-1 text-xs text-gray-600 dark:text-gray-300">
-            {nextRuns.map((iso) => (
-              <li key={iso} className="break-all font-mono">
-                {iso}
-              </li>
-            ))}
+            {nextRuns.map((iso) => {
+              // [日時ズレ修正] backend は UTC ISO を返すため、UI 側で対象 TZ の壁時計に整形して表示する。
+              const tz = resolveEffectiveTimezone(config.schedule.timezone, globalTz)
+              return (
+                <li key={iso} className="break-all font-mono">
+                  {formatIsoForDisplay(iso, tz)}
+                </li>
+              )
+            })}
           </ul>
         )}
       </div>

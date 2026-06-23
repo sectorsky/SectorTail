@@ -95,69 +95,79 @@ async def run_task(ctx: TaskExecContext) -> TaskExecResult:
 # ---------------------------------------------------------------------------
 # 第1回で完成対象のタスクハンドラ (本ファイルに維持)
 # ---------------------------------------------------------------------------
+# [今回修正]
+#  旧実装は MinecraftManager.get() で取得した既存プロセスにのみ依存しており、
+#  まだ一度も起動されていないサーバーに対しては "server_not_found" で no-op に
+#  なっていた (= スケジューラ経由でサーバー起動タスクを設定しても起動しない
+#  事象の根本原因)。
+#
+#  サーバー制御 5 種は共通の高水準 API services.minecraft_control に集約し、
+#  ハンドラからは perform_server_xxx() を呼ぶだけにする。これにより:
+#    - 起動前に DB から ServerType に応じた MinecraftProcess を組み立て、
+#      MinecraftManager に登録する処理が常に実行される (= 起動が止まらない)。
+#    - 停止 / 強制停止は「もう止まっている」を no-op success として扱う。
+#    - DB の MinecraftServer.status を成功時に同期する。
+#    - 履歴に server_id / server_name を埋め込み、成功 / 失敗 / no-op を
+#      区別できるようにする。
 def _get_proc(server_id: Optional[str]):
+    """後方互換用: 既存プロセスを返すだけ (新規作成しない)。
+    `command` ハンドラのように「既に起動中の対象に対してのみ意味がある」処理
+    から使う。
+    """
     from services.minecraft import MinecraftManager
     if not server_id:
         return None
     return MinecraftManager.get(server_id)
 
 
+def _to_task_result(res) -> TaskExecResult:
+    """services.minecraft_control.ServerControlResult → TaskExecResult"""
+    return TaskExecResult(
+        ok=bool(res.ok),
+        skipped=bool(res.skipped),
+        message=res.message or "",
+        detail=dict(res.detail or {}),
+    )
+
+
 @register("server_start")
 async def _h_server_start(ctx: TaskExecContext) -> TaskExecResult:
-    proc = _get_proc(ctx.server_id)
-    if not proc:
-        return TaskExecResult(ok=False, message="server_not_found")
-    if proc.status == "running":
-        return TaskExecResult(ok=True, skipped=True, message="already_running")
-    ok = await proc.start()
-    return TaskExecResult(ok=bool(ok), message="started" if ok else "start_failed")
+    from services.minecraft_control import perform_server_start
+    if not ctx.server_id:
+        return TaskExecResult(ok=False, message="server_id_required")
+    return _to_task_result(await perform_server_start(ctx.db, ctx.server_id))
 
 
 @register("server_stop")
 async def _h_server_stop(ctx: TaskExecContext) -> TaskExecResult:
-    proc = _get_proc(ctx.server_id)
-    if not proc:
-        return TaskExecResult(ok=False, message="server_not_found")
-    if proc.status != "running":
-        return TaskExecResult(ok=True, skipped=True, message="not_running")
-    ok = await proc.stop()
-    return TaskExecResult(ok=bool(ok), message="stopped" if ok else "stop_failed")
+    from services.minecraft_control import perform_server_stop
+    if not ctx.server_id:
+        return TaskExecResult(ok=False, message="server_id_required")
+    return _to_task_result(await perform_server_stop(ctx.db, ctx.server_id))
 
 
 @register("server_restart")
 async def _h_server_restart(ctx: TaskExecContext) -> TaskExecResult:
-    proc = _get_proc(ctx.server_id)
-    if not proc:
-        return TaskExecResult(ok=False, message="server_not_found")
-    if proc.status == "running":
-        await proc.stop()
-    started = await proc.start()
-    return TaskExecResult(ok=bool(started), message="restarted" if started else "start_failed")
+    from services.minecraft_control import perform_server_restart
+    if not ctx.server_id:
+        return TaskExecResult(ok=False, message="server_id_required")
+    return _to_task_result(await perform_server_restart(ctx.db, ctx.server_id))
 
 
 @register("server_force_stop")
 async def _h_server_force_stop(ctx: TaskExecContext) -> TaskExecResult:
-    proc = _get_proc(ctx.server_id)
-    if not proc:
-        return TaskExecResult(ok=False, message="server_not_found")
-    try:
-        await proc.force_kill()
-        return TaskExecResult(ok=True, message="force_killed")
-    except Exception as exc:  # noqa: BLE001
-        return TaskExecResult(ok=False, message=f"force_kill_failed:{exc}")
+    from services.minecraft_control import perform_server_force_stop
+    if not ctx.server_id:
+        return TaskExecResult(ok=False, message="server_id_required")
+    return _to_task_result(await perform_server_force_stop(ctx.db, ctx.server_id))
 
 
 @register("server_force_restart")
 async def _h_server_force_restart(ctx: TaskExecContext) -> TaskExecResult:
-    proc = _get_proc(ctx.server_id)
-    if not proc:
-        return TaskExecResult(ok=False, message="server_not_found")
-    try:
-        await proc.force_kill()
-    except Exception:  # noqa: BLE001
-        pass
-    started = await proc.start()
-    return TaskExecResult(ok=bool(started), message="force_restarted" if started else "start_failed")
+    from services.minecraft_control import perform_server_force_restart
+    if not ctx.server_id:
+        return TaskExecResult(ok=False, message="server_id_required")
+    return _to_task_result(await perform_server_force_restart(ctx.db, ctx.server_id))
 
 
 @register("command")

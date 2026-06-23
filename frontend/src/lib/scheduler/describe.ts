@@ -8,7 +8,14 @@
  *    サーバー単位スケジューラでは include_tags / exclude_tags を UI で
  *    隠す方針のため、自然文サマリ側でも該当行を抑制する。
  *  ・既存呼び出し (options 未指定) は従来どおり全て出力するため後方互換。
+ *
+ * [1回のみ日時ズレ修正]
+ *  ・describeSchedule の once ケースで、保存値の ISO をそのまま表示すると
+ *    UTC 表示に見えて誤解を負うため、対象 TZ の壁時計に整形して表示する。
+ *    options.globalTimezone を渡すと schedule.timezone が空のときのフォールバック
+ *    に使う。未指定のときはより互換的に 'Asia/Tokyo' に倒す。
  */
+import { formatIsoForDisplay, resolveEffectiveTimezone } from './datetimeLocal'
 import type {
   ConditionGroup,
   ConditionKindDef,
@@ -23,10 +30,26 @@ type Translator = (key: string, params?: Record<string, string | number>) => str
 
 const WEEKDAY_LABELS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT']
 
-export function describeSchedule(t: Translator, schedule: ScheduleSpec): string {
+/**
+ * describeSchedule のオプション。
+ * globalTimezone を渡すと、 once の自然文表示に使うタイムゾーンを
+ * schedule.timezone が空のときのフォールバックとして使用する。
+ */
+export interface DescribeScheduleOptions {
+  globalTimezone?: string
+}
+
+export function describeSchedule(
+  t: Translator,
+  schedule: ScheduleSpec,
+  options: DescribeScheduleOptions = {},
+): string {
   if (schedule.kind === 'manual') return t('scheduler.desc.schedule_manual')
-  if (schedule.kind === 'once')
-    return t('scheduler.desc.schedule_once', { at: schedule.run_at || '-' })
+  if (schedule.kind === 'once') {
+    const effectiveTz = resolveEffectiveTimezone(schedule.timezone, options.globalTimezone)
+    const at = schedule.run_at ? formatIsoForDisplay(schedule.run_at, effectiveTz) : '-'
+    return t('scheduler.desc.schedule_once', { at })
+  }
   if (schedule.kind === 'interval')
     return t('scheduler.desc.schedule_interval', { seconds: schedule.interval_seconds })
   return describeCronSchedule(t, schedule)
