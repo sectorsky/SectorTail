@@ -45,7 +45,12 @@ export function defaultSchedule(): ScheduleSpec {
     seconds: '0',
     year: '*',
     timezone: '',
-    interval_seconds: 0,
+    // [今回修正] 興吝モチベーション: 旧 UI では `value={interval_seconds || 60}` と
+    // 上書き表示していたため、デフォルト 0 だが表示上 60 に見えていた。
+    // 現 UI は「ドラフトそのままを表示」するため、初期値を 60 に揃えて
+    // 旧仕様と同じ“初期見た目”を保つ。ユーザーはこれを空にしたり他の値に
+    // 変更したりできる。
+    interval_seconds: 60,
     run_at: '',
     start_at: '',
     end_at: '',

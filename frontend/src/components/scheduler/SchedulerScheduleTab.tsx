@@ -14,6 +14,22 @@
  *  ・表示は対象 TZ で再フォーマットしてから `datetime-local` に流す
  *    (旧実装の `run_at.slice(0,16)` は UTC 文字列を切り取っていたため 9 時間ずれていた)。
  *  ・TZ が変更されたら、保存値も新 TZ で「同じ壁時計」を維持するよう再エンコードする。
+ *
+ * [今回修正 — 修正1: 数値欄の値削除を許容]
+ *  ・interval_seconds / delay_seconds / jitter_seconds の数値 input は、
+ *    旧実装 (`|| 60` や Number('') = 0) のせいで「空欄にした瞬間に初期値へ巻き戻る」
+ *    挙動になっていた。useNumberDraft フックで「文字列ドラフトを保持し、
+ *    数値として解釈できるときだけ親 state に反映する」方式に切り替えることで、
+ *    ユーザーは値を一度空にしてから再入力できる。
+ *  ・空値の必須チェックは保存 (submit) 時に親モーダル側で行う。
+ *  ・初期表示・kind 切替・プロファイル再ロードでは外部値で再同期される
+ *    (useNumberDraft が dirty フラグで判定)。
+ *
+ * [今回修正 — 修正2: Cron 時の timezone 二重表示解消]
+ *  ・以前は CronDirectInput 内にも timezone のテキスト入力欄があり、
+ *    本タブ下部の TimezonePicker と重複していた。CronDirectInput 側の
+ *    timezone UI を撤去し、TZ 設定は本タブ下部の TimezonePicker
+ *    (= 全体設定と同じプルダウン) に一本化した。
  */
 'use client'
 import { useI18n } from '@/contexts/I18nContext'
@@ -21,6 +37,7 @@ import { useAppSettings } from '@/contexts/SettingsContext'
 import CronBuilder from './cron/CronBuilder'
 import TimezonePicker from '@/components/TimezonePicker'
 import Tooltip from '@/components/Tooltip'
+import { useNumberDraft } from './useNumberDraft'
 import {
   datetimeLocalToIso,
   isoToDatetimeLocal,
@@ -97,6 +114,25 @@ export default function SchedulerScheduleTab({ config, presets, scheduleKinds, o
     setSched(patch)
   }
 
+  // --- 修正1: 数値欄を「文字列ドラフト」で扱う ---------------------------
+  // interval_seconds は kind === 'interval' のときだけ表示するが、
+  // フックはレンダリングに依存せず常時呼ぶ (React Hooks ルール)。
+  const intervalDraft = useNumberDraft({
+    value: config.schedule.interval_seconds,
+    onChange: (n) => setSched({ interval_seconds: n }),
+    min: 1,
+  })
+  const delayDraft = useNumberDraft({
+    value: config.schedule.delay_seconds,
+    onChange: (n) => setSched({ delay_seconds: n }),
+    min: 0,
+  })
+  const jitterDraft = useNumberDraft({
+    value: config.schedule.jitter_seconds,
+    onChange: (n) => setSched({ jitter_seconds: n }),
+    min: 0,
+  })
+
   return (
     <div className="space-y-3">
       <div>
@@ -150,11 +186,18 @@ export default function SchedulerScheduleTab({ config, presets, scheduleKinds, o
           />
           <input
             type="number"
+            inputMode="numeric"
             min={1}
-            value={config.schedule.interval_seconds || 60}
-            onChange={(e) => setSched({ interval_seconds: Number(e.target.value) })}
+            value={intervalDraft.text}
+            onChange={(e) => intervalDraft.setText(e.target.value)}
             className={INPUT_CLS}
+            placeholder="60"
           />
+          {intervalDraft.isEmpty && (
+            <p className="mt-1 text-xs text-amber-500">
+              {t('scheduler.interval_seconds_required_hint')}
+            </p>
+          )}
         </div>
       )}
 
@@ -184,10 +227,12 @@ export default function SchedulerScheduleTab({ config, presets, scheduleKinds, o
           />
           <input
             type="number"
+            inputMode="numeric"
             min={0}
-            value={config.schedule.delay_seconds}
-            onChange={(e) => setSched({ delay_seconds: Number(e.target.value) })}
+            value={delayDraft.text}
+            onChange={(e) => delayDraft.setText(e.target.value)}
             className={INPUT_CLS}
+            placeholder="0"
           />
           <p className="mt-1 text-xs text-gray-400">{t('scheduler.delay_seconds_help_short')}</p>
         </div>
@@ -198,10 +243,12 @@ export default function SchedulerScheduleTab({ config, presets, scheduleKinds, o
           />
           <input
             type="number"
+            inputMode="numeric"
             min={0}
-            value={config.schedule.jitter_seconds}
-            onChange={(e) => setSched({ jitter_seconds: Number(e.target.value) })}
+            value={jitterDraft.text}
+            onChange={(e) => jitterDraft.setText(e.target.value)}
             className={INPUT_CLS}
+            placeholder="0"
           />
           <p className="mt-1 text-xs text-gray-400">{t('scheduler.jitter_seconds_help_short')}</p>
         </div>

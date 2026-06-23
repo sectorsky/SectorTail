@@ -26,6 +26,7 @@
 import { motion } from 'framer-motion'
 import { Calendar, Filter, ListOrdered, Save, Server, Settings, ShieldCheck, X } from 'lucide-react'
 import { useState } from 'react'
+import toast from 'react-hot-toast'
 
 import { useI18n } from '@/contexts/I18nContext'
 import LoadingSpinner from '@/components/LoadingSpinner'
@@ -81,8 +82,40 @@ export default function SchedulerProfileModal({
     buildSubmitPayload,
   } = useSchedulerProfileForm(profile, serverId)
 
+  /**
+   * [修正1] 保存時の必須チェック。
+   *  ・interval_seconds は kind === 'interval' のときのみ必須。
+   *    useNumberDraft により入力中の空欄は許容されるため、ここで未入力を検出する。
+   *  ・run_at は kind === 'once' のときのみ必須。
+   *  ・delay_seconds / jitter_seconds は任意 (空 = 0 とみなす)。
+   *  ・他タブの必須項目 (プロファイル名) は HTML5 の required で検出される。
+   * 不備があれば該当タブへ切り替えてエラーメッセージを toast 表示し、保存を中断する。
+   */
+  const validateForSubmit = (): string | null => {
+    const sched = state.config.schedule
+    if (sched.kind === 'interval') {
+      const n = Number(sched.interval_seconds)
+      if (!Number.isFinite(n) || n < 1) {
+        setTab('schedule')
+        return t('scheduler.interval_seconds_required')
+      }
+    }
+    if (sched.kind === 'once') {
+      if (!sched.run_at) {
+        setTab('schedule')
+        return t('scheduler.run_at_required')
+      }
+    }
+    return null
+  }
+
   const submit = (e: React.FormEvent) => {
     e.preventDefault()
+    const err = validateForSubmit()
+    if (err) {
+      toast.error(err)
+      return
+    }
     onSave(buildSubmitPayload())
   }
 

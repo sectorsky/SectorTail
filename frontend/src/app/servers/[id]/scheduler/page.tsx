@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useState, useCallback } from 'react'
 import { useParams } from 'next/navigation'
-import { Calendar, Plus, Trash2, Settings, ToggleLeft, ToggleRight } from 'lucide-react'
+import { Calendar, Plus, Trash2, Settings, ToggleLeft, ToggleRight, Zap } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { motion, AnimatePresence } from 'framer-motion'
 
@@ -14,8 +14,13 @@ import { schedulerApi, backupApi } from '@/lib/api'
 import { buildSchedulerLastRunLabel, buildSchedulerTriggerSummary } from '@/lib/schedulerUi'
 import { extractErrorMessage, formatDate } from '@/lib/utils'
 
-const ICON_BUTTON = 'flex h-11 w-11 items-center justify-center rounded-2xl border border-white/60 bg-white/80 text-gray-500 shadow-sm transition hover:-translate-y-0.5 hover:bg-pastel-blue/20 dark:border-white/10 dark:bg-dream-bg/80 dark:text-gray-200 dark:hover:bg-dream-surface'
+const ICON_BUTTON = 'flex h-11 w-11 items-center justify-center rounded-2xl border border-white/60 bg-white/80 text-gray-500 shadow-sm transition hover:-translate-y-0.5 hover:bg-pastel-blue/20 dark:border-white/10 dark:bg-dream-bg/80 dark:text-gray-200 dark:hover:bg-dream-surface disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0 disabled:hover:bg-white/80 dark:disabled:hover:bg-dream-bg/80'
 
+/**
+ * [今回修正 — 修正3] サーバー単位スケジューラ画面でも、プロファイルカードに
+ * 「今すぐ実行」ボタンを追加。`schedulerApi.runNow` は全体 / サーバー単位を
+ * 区別しない (profile_id 指定) ため、グローバル管理画面と同じ実装で扱える。
+ */
 export default function ServerSchedulerPage() {
   const { t } = useI18n()
   const params = useParams()
@@ -25,6 +30,8 @@ export default function ServerSchedulerPage() {
   const [loading, setLoading] = useState(true)
   const [showModal, setShowModal] = useState(false)
   const [editProfile, setEditProfile] = useState<any | null>(null)
+  /** profile.id ごとの「今すぐ実行」実行中フラグ。多重クリック防止に使う。 */
+  const [runningIds, setRunningIds] = useState<Record<string, boolean>>({})
 
   const load = useCallback(async () => {
     try {
@@ -72,6 +79,31 @@ export default function ServerSchedulerPage() {
     }
   }
 
+  /**
+   * 「今すぐ実行」ハンドラ。
+   * 開始時刻や cron 条件を無視して、対象プロファイルを 1 回だけ即時実行する。
+   * 通常スケジュール定義 (cron / run_at / is_enabled 等) には一切手を加えない。
+   */
+  const runNowProfile = async (id: string) => {
+    if (runningIds[id]) return
+    setRunningIds((cur) => ({ ...cur, [id]: true }))
+    try {
+      await schedulerApi.runNow(id)
+      toast.success(t('scheduler.run_now_queued'))
+      setTimeout(() => { load() }, 800)
+    } catch (e: any) {
+      toast.error(extractErrorMessage(e, t('scheduler.run_now_failed')))
+    } finally {
+      setTimeout(() => {
+        setRunningIds((cur) => {
+          const next = { ...cur }
+          delete next[id]
+          return next
+        })
+      }, 1500)
+    }
+  }
+
   return (
     <AppLayout title={t('scheduler.title')}>
       <div className="space-y-6">
@@ -92,11 +124,31 @@ export default function ServerSchedulerPage() {
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
             {profiles.map((profile) => {
               const taskCount = JSON.parse(profile.tasks || '[]').length
+              const isRunning = !!runningIds[profile.id]
               return (
                 <div key={profile.id} className={`card-puffy flex flex-col p-5 ${!profile.is_enabled ? 'opacity-70' : ''}`}>
                   <div className="mb-3 flex items-start justify-between gap-3">
                     <h3 className="truncate font-bold text-gray-800 dark:text-white">{profile.name}</h3>
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
+                      <button
+                        onClick={() => runNowProfile(profile.id)}
+                        disabled={isRunning}
+                        className={`${ICON_BUTTON} text-amber-500 hover:bg-amber-50 dark:text-amber-300 dark:hover:bg-amber-500/10`}
+                        title={t('scheduler.run_now_title')}
+                        aria-label={t('scheduler.run_now')}
+                      >
+                        {isRunning ? (
+                          <motion.span
+                            animate={{ rotate: 360 }}
+                            transition={{ repeat: Infinity, duration: 1.2, ease: 'linear' }}
+                            className="inline-flex"
+                          >
+                            <Zap size={18} />
+                          </motion.span>
+                        ) : (
+                          <Zap size={18} />
+                        )}
+                      </button>
                       <button onClick={() => toggleProfile(profile.id)} className={`${ICON_BUTTON} ${profile.is_enabled ? 'text-emerald-500 hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-emerald-500/10' : ''}`} title={profile.is_enabled ? t('scheduler.disable_title') : t('scheduler.enable_title')}>
                         {profile.is_enabled ? <ToggleRight size={24} /> : <ToggleLeft size={24} />}
                       </button>
