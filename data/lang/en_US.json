@@ -1752,6 +1752,8 @@
     "task_type_field_tip": "Pick the actual task after choosing a category.",
     "task_type_select": "Select a task type",
     "task_type_select_after_category": "Choose a category first",
+    "task_no_tasks_in_category": "No tasks available in this category",
+    "task_no_tasks_in_category_hint": "This category has no tasks available in the current view (per-server / global). Pick a different category.",
     "task_form_placeholder_select_category": "Pick a category to see task types.",
     "task_form_placeholder_select_task": "Pick a task type to edit its settings.",
     "task_pending_impl": "This task will be implemented in a later round. Settings save fine, but it is skipped at run time.",

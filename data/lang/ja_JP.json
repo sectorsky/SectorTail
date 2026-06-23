@@ -1752,6 +1752,8 @@
     "task_type_field_tip": "分類を選んだあとに、実行するタスクの種別を選びます。",
     "task_type_select": "タスク種別を選択",
     "task_type_select_after_category": "先に分類を選んでください",
+    "task_no_tasks_in_category": "この分類には利用できるタスクがありません",
+    "task_no_tasks_in_category_hint": "この分類のタスクは、現在の画面 (サーバー単位 / 全体管理) では利用できません。別の分類を選んでください。",
     "task_form_placeholder_select_category": "分類を選択するとタスク種別が表示されます。",
     "task_form_placeholder_select_task": "タスク種別を選択すると入力欄が表示されます。",
     "task_pending_impl": "このタスクは後続回で本実装予定です。設定は保存できますが、実行時はスキップされます。",
