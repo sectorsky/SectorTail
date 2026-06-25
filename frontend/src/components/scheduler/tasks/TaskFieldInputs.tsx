@@ -14,6 +14,21 @@
  *  - すべての input が disabled prop を受け取り、disabled_when と連動する
  *
  * UI 文言・例文・プレースホルダはすべて i18n キー経由 (ハードコード禁止)。
+ *
+ * [今回修正 — 数値欄の値削除許容]
+ *  ・IntInput は旧実装:
+ *      value={value ?? ''}
+ *      onChange={e => onChange(Number.isFinite(Number(e.target.value))
+ *                              ? Number(e.target.value) : 0)}
+ *    のため、Number('') = 0 / Number.isFinite(0) = true となり、空欄入力時に
+ *    onChange(0) が呼ばれ、親 task.params[key] が即座に 0 に上書きされる
+ *    (= 初期値 0 が即再入力されたように見える) UX バグがあった。
+ *  ・useNumberDraft ベースに書き換え、編集中は空欄を保持しつつ、数値として
+ *    解釈できたときだけ親 params に number として反映する。
+ *  ・field.min を尊重し、min 未満の値は親に伝播しない (ドラフトには残る)。
+ *  ・既存の StringInput / TextareaInput / SecretInput / 各種 select 系は
+ *    文字列を扱っており空文字 '' を許容する側のため、`value ?? ''` の挙動で
+ *    既に空欄削除に耐えるため変更不要。
  */
 'use client'
 import { Minus, Plus } from 'lucide-react'
@@ -31,6 +46,7 @@ import type {
   SchedulerProfileLite,
   TaskFieldDef,
 } from '@/lib/scheduler/taskTypes'
+import { useNumberDraft } from '../useNumberDraft'
 
 export const INPUT_CLS =
   'w-full min-w-0 rounded-2xl border-2 border-pastel-blue/40 bg-white px-3 py-2 text-sm text-gray-700 outline-none transition focus:border-pastel-blue disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-400 disabled:opacity-70 dark:border-dream-border dark:bg-dream-surface dark:text-white dark:disabled:bg-dream-bg/60'
@@ -71,18 +87,35 @@ export function SecretInput({ field, value, onChange, disabled }: BaseProps) {
   )
 }
 
+/**
+ * 整数値入力。
+ *
+ * [今回修正]
+ *  - useNumberDraft を使い、空欄編集中も値を保持できる
+ *  - field.min が指定されていれば min 未満の値は親に反映しない (ドラフトには残す)
+ *  - field.required や必須チェックは TaskDynamicForm / SchedulerProfileModal が
+ *    submit タイミングで判定する想定 (= 入力中の空欄は許容)
+ */
 export function IntInput({ field, value, onChange, disabled }: BaseProps) {
   const { t } = useI18n()
+  // 親 params に数値が入っていなければ undefined として扱う (空欄表示)
+  const parentNum =
+    typeof value === 'number' && Number.isFinite(value) ? value : undefined
+  const draft = useNumberDraft({
+    value: parentNum,
+    onChange,
+    min: typeof field.min === 'number' ? field.min : undefined,
+    integer: true,
+  })
   return (
     <input
       type="number"
-      value={value ?? ''}
-      onChange={(e) => {
-        const n = Number(e.target.value)
-        onChange(Number.isFinite(n) ? n : 0)
-      }}
+      inputMode="numeric"
+      value={draft.text}
+      onChange={(e) => draft.setText(e.target.value)}
       min={field.min}
       max={field.max}
+      step={1}
       placeholder={t(field.placeholder_key)}
       disabled={disabled}
       className={INPUT_CLS}

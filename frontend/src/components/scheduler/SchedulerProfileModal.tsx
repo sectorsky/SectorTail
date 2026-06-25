@@ -21,6 +21,21 @@
  *  ・SchedulerTaskList に credentials / schedulerProfiles / discordTemplates を
  *    渡し、Discord送信タスクとスケジュール制御タスクの動的フォームが
  *    必要なデータを参照できるようにする。
+ *
+ * [今回修正 — 入力中の空値許容 + 保存時必須チェック]
+ *  ・時刻タブ / 条件タブ / 実行制御タブ / タスクタブの数値欄を、各サブ
+ *    コンポーネント側で NumberDraftInput (= useNumberDraft 共通フック) に
+ *    統一した。入力中の空欄は一時的に保持され、親 state には反映されない。
+ *  ・本ファイルでは「保存 (submit) 時にだけ必須チェックを実行する」方針を
+ *    維持しつつ、タスクタブの必須項目チェックも追加する:
+ *      - 各タスクの task_type が空のままなら未選択エラー
+ *      - 各タスクの可視 (show_when 満たす) かつ required フィールドが
+ *        空 / undefined / '' / 配列なら length=0 なら未入力エラー
+ *      - エラー時は tasks タブへ自動切替し、対象タスクが何番目かを toast で
+ *        知らせる (= 入力漏れの場所が分かる)
+ *    これにより「入力中は空値を許容し、保存時にだけチェックする」要件を
+ *    全タブで満たす。
+ *  ・既存の interval_seconds / run_at 必須チェックはそのまま維持。
  */
 'use client'
 import { motion } from 'framer-motion'
@@ -37,6 +52,10 @@ import SchedulerScheduleTab from './SchedulerScheduleTab'
 import SchedulerTaskList from './SchedulerTaskList'
 import TargetsEditor from './TargetsEditor'
 import { useSchedulerProfileForm } from './useSchedulerProfileForm'
+import {
+  findTaskDefinition,
+  visibleFieldsForParams,
+} from '@/lib/scheduler/taskDefinitions'
 
 interface Props {
   profile?: any
@@ -55,6 +74,18 @@ const INPUT_CLS =
   'w-full rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-2.5 text-sm text-gray-700 outline-none focus:border-pastel-blue dark:border-dream-border dark:bg-dream-surface dark:text-white'
 
 type Tab = 'basic' | 'schedule' | 'conditions' | 'execution' | 'targets' | 'tasks'
+
+/**
+ * 「未入力」判定ヘルパー。
+ * 空文字 / null / undefined / 空配列 を未入力とみなす。
+ * 数値 0 や false は未入力扱いにしない (= 明示的にユーザーが設定し得る値)。
+ */
+function isBlank(v: any): boolean {
+  if (v === null || v === undefined) return true
+  if (typeof v === 'string') return v.trim() === ''
+  if (Array.isArray(v)) return v.length === 0
+  return false
+}
 
 export default function SchedulerProfileModal({
   profile,
@@ -83,13 +114,21 @@ export default function SchedulerProfileModal({
   } = useSchedulerProfileForm(profile, serverId)
 
   /**
-   * [修正1] 保存時の必須チェック。
-   *  ・interval_seconds は kind === 'interval' のときのみ必須。
-   *    useNumberDraft により入力中の空欄は許容されるため、ここで未入力を検出する。
-   *  ・run_at は kind === 'once' のときのみ必須。
-   *  ・delay_seconds / jitter_seconds は任意 (空 = 0 とみなす)。
-   *  ・他タブの必須項目 (プロファイル名) は HTML5 の required で検出される。
-   * 不備があれば該当タブへ切り替えてエラーメッセージを toast 表示し、保存を中断する。
+   * [今回修正] 保存時の必須チェック (全タブ横断版)。
+   *
+   *  ・時刻タブ: interval_seconds は kind === 'interval' のときのみ必須、
+   *    run_at は kind === 'once' のときのみ必須。
+   *  ・タスクタブ: 各タスクについて
+   *      - task_type が未選択 → エラー
+   *      - show_when を満たす required フィールドが未入力 → エラー
+   *    入力中は useNumberDraft 等で空値を保持できるが、最終 submit では
+   *    ここで確実にチェックする。
+   *  ・条件タブ / 実行制御タブ: 数値欄は「0 = 制限なし / 無制限」の意味で
+   *    使われているため、空値を 0 と等価に扱ってよい。required 項目は無いため
+   *    特段の追加チェックは不要 (= 空のままでも保存可能)。
+   *
+   * 不備があれば該当タブへ自動で切り替えてエラーメッセージを toast 表示し、
+   * 保存処理を中断する。
    */
   const validateForSubmit = (): string | null => {
     const sched = state.config.schedule
@@ -104,6 +143,39 @@ export default function SchedulerProfileModal({
       if (!sched.run_at) {
         setTab('schedule')
         return t('scheduler.run_at_required')
+      }
+    }
+
+    // タスクタブ: 各タスクの必須チェック
+    const context = serverId ? 'server' : 'global'
+    for (let i = 0; i < state.tasks.length; i++) {
+      const task = state.tasks[i]
+      // 有効/無効が無効化されたタスクはスキップ (= 実行されないため必須にしない)
+      if (task.enabled === false) continue
+      if (!task.task_type) {
+        setTab('tasks')
+        return t('scheduler.task_type_required', { index: i + 1 })
+      }
+      const def = findTaskDefinition(taskDefs, task.task_type)
+      if (!def) {
+        setTab('tasks')
+        return t('scheduler.task_type_unknown', { index: i + 1 })
+      }
+      const fields = visibleFieldsForParams(def.schema, context, task.params || {})
+      for (const field of fields) {
+        if (!field.required) continue
+        // server_id だけは task.server_id を参照、他は params から
+        const v =
+          field.name === 'server_id'
+            ? task.server_id
+            : (task.params || {})[field.name]
+        if (isBlank(v)) {
+          setTab('tasks')
+          return t('scheduler.task_field_required', {
+            index: i + 1,
+            field: t(field.label_key),
+          })
+        }
       }
     }
     return null

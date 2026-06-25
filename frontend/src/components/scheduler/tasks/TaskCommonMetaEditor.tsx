@@ -10,11 +10,23 @@
  *
  * 並び順 (drag/move) と削除は親側 (TaskItemEditor) が担当する。
  * Tooltip は既存の @/components/Tooltip を流用する (新規実装しない)。
+ *
+ * [今回修正 — 数値欄の値削除許容]
+ *  ・retry_count / retry_interval_seconds / timeout_seconds は旧実装で
+ *      onChange={e => onChange({ x: Math.max(0, Number(e.target.value) || 0) })}
+ *    のパターンになっており、空欄入力時に Number('') = 0 が即時に
+ *    親 task state へ流れ込み、結果 0 に巻き戻る UX バグがあった。
+ *  ・共通 NumberDraftInput に置換し、編集中は空欄を保持できるようにする。
+ *    数値として解釈できたときだけ task[key] に number として反映する。
+ *  ・「0 = 再試行なし / タイムアウト無制限」の意味は維持。
+ *  ・保存時の最終チェック (必須項目があれば) は SchedulerProfileModal の
+ *    submit ハンドラ側で行う方針 (= 入力中の空値は許容)。
  */
 'use client'
 import Tooltip from '@/components/Tooltip'
 import { useI18n } from '@/contexts/I18nContext'
 import type { SchedulerTaskItem } from '@/lib/scheduler/taskTypes'
+import NumberDraftInput from '../NumberDraftInput'
 
 interface Props {
   task: SchedulerTaskItem
@@ -76,12 +88,17 @@ export default function TaskCommonMetaEditor({ task, onChange }: Props) {
             {t('scheduler.task_retry_count')}
             <Tooltip text={t('scheduler.task_retry_count_tip')} />
           </label>
-          <input
-            type="number"
-            min={0}
+          {/*
+            [今回修正] 旧 Math.max(0, Number(...) || 0) から NumberDraftInput に置換。
+            空欄を保持しつつ、有効数値だけ親に反映。
+          */}
+          <NumberDraftInput
             value={task.retry_count}
-            onChange={(e) => onChange({ retry_count: Math.max(0, Number(e.target.value) || 0) })}
+            onChange={(n) => onChange({ retry_count: n })}
+            min={0}
             className={INPUT_CLS}
+            placeholder="0"
+            ariaLabel={t('scheduler.task_retry_count')}
           />
         </div>
 
@@ -90,14 +107,13 @@ export default function TaskCommonMetaEditor({ task, onChange }: Props) {
             {t('scheduler.task_retry_interval_seconds')}
             <Tooltip text={t('scheduler.task_retry_interval_seconds_tip')} />
           </label>
-          <input
-            type="number"
-            min={0}
+          <NumberDraftInput
             value={task.retry_interval_seconds}
-            onChange={(e) =>
-              onChange({ retry_interval_seconds: Math.max(0, Number(e.target.value) || 0) })
-            }
+            onChange={(n) => onChange({ retry_interval_seconds: n })}
+            min={0}
             className={INPUT_CLS}
+            placeholder="0"
+            ariaLabel={t('scheduler.task_retry_interval_seconds')}
           />
         </div>
 
@@ -106,15 +122,13 @@ export default function TaskCommonMetaEditor({ task, onChange }: Props) {
             {t('scheduler.task_timeout_seconds')}
             <Tooltip text={t('scheduler.task_timeout_seconds_tip')} />
           </label>
-          <input
-            type="number"
-            min={0}
+          <NumberDraftInput
             value={task.timeout_seconds}
-            onChange={(e) =>
-              onChange({ timeout_seconds: Math.max(0, Number(e.target.value) || 0) })
-            }
+            onChange={(n) => onChange({ timeout_seconds: n })}
+            min={0}
             className={INPUT_CLS}
             placeholder={t('scheduler.task_timeout_placeholder')}
+            ariaLabel={t('scheduler.task_timeout_seconds')}
           />
         </div>
       </div>

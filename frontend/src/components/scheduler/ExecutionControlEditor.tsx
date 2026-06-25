@@ -2,7 +2,7 @@
  * 実行制御 (サーバー状態 / メンテナンス / 重複実行 / 排他グループ /
  * 最大実行回数 / 確認待ち / 対象サーバータグ / 除外サーバータグ) の編集 UI。
  *
- * [今回修正]
+ * [既存修正]
  *  ・サーバー単位スケジューラ (serverId が与えられているケース) では、
  *    対象サーバーが当該サーバーに固定されるため「対象サーバータグ /
  *    除外サーバータグ」は意味を持たない。
@@ -15,6 +15,17 @@
  *  ・モバイル/タブレット幅でも横はみ出しが起きないよう、全行を
  *    grid + min-w-0 + flex-wrap で組み、Tooltip は portal 描画 (Tooltip 側で対応)。
  *  ・ロジック (候補集計) は execution/useExecutionCandidates に分離。
+ *
+ * [今回修正 — 数値欄の値削除許容]
+ *  ・max_runs_per_period / period_seconds は旧実装
+ *      value={value.x}   onChange={e => set({ x: Number(e.target.value) })}
+ *    のため、空欄に編集した瞬間に Number('') = 0 が親 state へ流れ込み、
+ *    結果として「初期値 (0) に即時巻き戻ったように見える」UX バグがあった。
+ *    これを共通の NumberDraftInput に置換し、編集中は空欄を保持できる
+ *    ようにする (= 親 state は前回値のまま、ドラフトは空)。
+ *  ・必須チェックはここでは行わず、SchedulerProfileModal の submit ハンドラに
+ *    委譲する (= 入力中の空値を許容)。
+ *  ・既存仕様で「0 = 制限なし / 上限なし」の意味は変えない。
  */
 'use client'
 import { useI18n } from '@/contexts/I18nContext'
@@ -23,6 +34,7 @@ import type { ExecutionControl } from '@/lib/scheduler'
 import { useExecutionCandidates } from './execution/useExecutionCandidates'
 import TagSelector from './execution/TagSelector'
 import ExclusiveGroupPicker from './execution/ExclusiveGroupPicker'
+import NumberDraftInput from './NumberDraftInput'
 
 interface Props {
   value: ExecutionControl
@@ -69,7 +81,7 @@ export default function ExecutionControlEditor({ value, servers, isAdminMode = t
   const { exclusiveGroups, serverTags, serverTagGroups } = useExecutionCandidates(servers)
   const set = (patch: Partial<ExecutionControl>) => onChange({ ...value, ...patch })
 
-  // [今回修正] サーバー単位スケジューラでは対象/除外サーバータグを設定しても
+  // [既存修正] サーバー単位スケジューラでは対象/除外サーバータグを設定しても
   //   対象サーバー (= 当該サーバー自身) に縛られて無意味になるため、UI ごと
   //   非表示にする。保存値は触らない (既存値があれば describe / 再編集時の
   //   整合性を維持。グローバル版に切り替えた場合に復活する)。
@@ -143,12 +155,18 @@ export default function ExecutionControlEditor({ value, servers, isAdminMode = t
               text={t('scheduler.exec.max_runs_per_period')}
               tip={t('scheduler.exec.max_runs_per_period_help')}
             />
-            <input
-              type="number"
-              min={0}
+            {/*
+              [今回修正] 旧 `Number(e.target.value)` から NumberDraftInput に置換。
+              空欄を一時的に許容し、削除→再入力ができるようにする。
+              保存時の最終正規化は親側 (submit) で行う方針。
+            */}
+            <NumberDraftInput
               value={value.max_runs_per_period}
-              onChange={(e) => set({ max_runs_per_period: Number(e.target.value) })}
+              onChange={(n) => set({ max_runs_per_period: n })}
+              min={0}
               className={INPUT_CLS}
+              placeholder="0"
+              ariaLabel={t('scheduler.exec.max_runs_per_period')}
             />
           </div>
           <div className="min-w-0">
@@ -156,12 +174,13 @@ export default function ExecutionControlEditor({ value, servers, isAdminMode = t
               text={t('scheduler.exec.period_seconds')}
               tip={t('scheduler.exec.period_seconds_help')}
             />
-            <input
-              type="number"
-              min={0}
+            <NumberDraftInput
               value={value.period_seconds}
-              onChange={(e) => set({ period_seconds: Number(e.target.value) })}
+              onChange={(n) => set({ period_seconds: n })}
+              min={0}
               className={INPUT_CLS}
+              placeholder="0"
+              ariaLabel={t('scheduler.exec.period_seconds')}
             />
           </div>
         </div>

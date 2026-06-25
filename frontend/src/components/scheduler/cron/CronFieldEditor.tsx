@@ -3,11 +3,23 @@
  * 「毎回」「単一値」「複数選択」「範囲指定」「間隔指定」 で編集する UI。
  *
  * 自由入力を最小限にするため、モード選択 + セレクト / チェックボックスを優先する。
+ *
+ * [今回修正 — 数値欄の値削除許容]
+ *  ・step モード (間隔指定) の `start` / `step` は旧実装で
+ *      value={spec.start ?? lo}  onChange={e => onChange({ start: Number(e.target.value) })}
+ *      value={spec.step ?? 1}    onChange={e => onChange({ step:  Number(e.target.value) })}
+ *    のため、空欄編集中に Number('') = 0 が親 spec に流れ込み、
+ *    結果として `?? lo` / `?? 1` の側にも巻き戻ったように見えるバグがあった。
+ *    時刻タブ全体のスケジュール設定の一部であるため、本ファイルも同タブの
+ *    範疇として共通の NumberDraftInput に置換した。
+ *  ・他のモード (any / single / list / range) は select でモード選択 or
+ *    数値リスト/2 つの数値 select のため、空欄削除問題は発生しない。
  */
 'use client'
 import { useMemo } from 'react'
 import { useI18n } from '@/contexts/I18nContext'
 import type { CronFieldSpec } from '@/lib/scheduler'
+import NumberDraftInput from '../NumberDraftInput'
 
 interface Props {
   fieldKey: 'second' | 'minute' | 'hour' | 'day' | 'month' | 'weekday' | 'year'
@@ -131,22 +143,27 @@ export default function CronFieldEditor({ fieldKey, spec, onChange }: Props) {
       {spec.mode === 'step' && (
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs text-gray-500">{t('scheduler.cron_mode.step_from')}</span>
-          <input
-            type="number"
+          {/*
+            [今回修正] 旧 `value={spec.start ?? lo} onChange={... Number(e.target.value)}`
+            から NumberDraftInput に置換し、空欄編集を一時的に許容する。
+            数値として解釈できたときだけ親 spec に反映する。
+          */}
+          <NumberDraftInput
+            value={spec.start}
+            onChange={(n) => onChange({ ...spec, mode: 'step', start: n })}
             min={lo}
             max={hi}
-            value={spec.start ?? lo}
-            onChange={(e) => onChange({ ...spec, mode: 'step', start: Number(e.target.value) })}
             className={`${INPUT_CLS} w-20`}
+            placeholder={String(lo)}
           />
           <span className="text-xs text-gray-500">{t('scheduler.cron_mode.step_every')}</span>
-          <input
-            type="number"
+          <NumberDraftInput
+            value={spec.step}
+            onChange={(n) => onChange({ ...spec, mode: 'step', step: n })}
             min={1}
             max={hi}
-            value={spec.step ?? 1}
-            onChange={(e) => onChange({ ...spec, mode: 'step', step: Number(e.target.value) })}
             className={`${INPUT_CLS} w-20`}
+            placeholder="1"
           />
         </div>
       )}
