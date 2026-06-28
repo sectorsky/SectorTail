@@ -27,6 +27,7 @@ import psutil
 
 from core.config import settings
 from services.java_manager import ensure_java
+from services.neoforge_version import derive_mc_version as _neoforge_derive_mc_version
 
 logger = logging.getLogger(__name__)
 
@@ -606,27 +607,18 @@ class NeoForgeProcess(ForgeProcess):
 
     def _detect_mc_version(self) -> str:
         """
-        NeoForge version から Minecraft バージョンを導出する。
+        NeoForge runtime version から Minecraft バージョンを導出する。
 
-        NeoForge の version 規則:
-            <MC_MAJOR_AFTER_1>.<MC_MINOR>.<BUILD>(-prerelease)?
-        例: 21.1.95 → 1.21.1 / 20.4.237 → 1.20.4 / 21.0.143 → 1.21
+        NeoForge の version 規則は新旧系列で規則が分かれるため、
+        詳細は services/neoforge_version.py の docstring を参照。
+            旧系列 (NF major < 26):  21.1.95       -> 1.21.1
+            新系列 (NF major >= 26): 26.1.0.5-beta -> 26.1 / 26.1.2.71 -> 26.1.2
+        規則不一致や既存呼び出し側との下位互換性を保つため、None は空文字列へ正規化する。
         """
         runtime_version = self._detect_forge_runtime_version()
         if not runtime_version:
             return ""
-        head = runtime_version.split("-", 1)[0]
-        parts = head.split(".")
-        if len(parts) < 2:
-            return ""
-        try:
-            mc_major = int(parts[0])
-            mc_minor = int(parts[1])
-        except ValueError:
-            return ""
-        if mc_minor == 0:
-            return f"1.{mc_major}"
-        return f"1.{mc_major}.{mc_minor}"
+        return _neoforge_derive_mc_version(runtime_version) or ""
 
     def _find_forge_argfile(self) -> Optional[str]:
         """NeoForge の argfile は libraries/net/neoforged/neoforge/<ver>/ 下にある。"""

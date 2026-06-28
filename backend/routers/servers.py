@@ -32,6 +32,10 @@ from core.config import settings
 from services.minecraft import MinecraftProcess, BedrockProcess, MinecraftManager, FabricProcess, ForgeProcess, NeoForgeProcess
 from services.server_download import _download_jar_for_server
 from services.java_manager import ensure_java, get_required_java
+from services.neoforge_version import (
+    derive_mc_version as _neoforge_derive_mc_version,
+    mc_version_sort_key as _neoforge_mc_sort_key,
+)
 from services.task_manager import TaskManager
 import psutil
 import logging
@@ -525,30 +529,11 @@ async def get_neoforge_versions(
         logger.warning(f"NeoForge metadata parse error: {e}")
         raise HTTPException(502, detail=f"NeoForge metadata parse error: {e}")
 
-    def _derive_mc_version(neoforge_version: str) -> Optional[str]:
-        """
-        "21.1.95" / "21.4.123-beta" のような NeoForge version から
-        対応する Minecraft バージョン "1.21.1" / "1.21.4" を導出する。
-
-        NeoForge のバージョン規則:
-            <MC_MAJOR_AFTER_1>.<MC_MINOR>.<BUILD>(-prerelease)?
-        例: 21.1.95 → 1.21.1, 20.4.237 → 1.20.4
-        MC_MINOR が 0 の場合は "1.<MAJOR>" とする。
-        """
-        if not neoforge_version:
-            return None
-        head = neoforge_version.split("-", 1)[0]   # prerelease suffix を落とす
-        parts = head.split(".")
-        if len(parts) < 2:
-            return None
-        try:
-            mc_major = int(parts[0])
-            mc_minor = int(parts[1])
-        except ValueError:
-            return None
-        if mc_minor == 0:
-            return f"1.{mc_major}"
-        return f"1.{mc_major}.{mc_minor}"
+    # NeoForge version → Minecraft version 変換は新旧系列で規則が分かれる。
+    # 詳細は services/neoforge_version.py を参照。
+    #   旧系列 (NF major < 26): 21.1.95       -> 1.21.1
+    #   新系列 (NF major >= 26, calver): 26.1.0.5-beta -> 26.1 / 26.1.2.71 -> 26.1.2
+    _derive_mc_version = _neoforge_derive_mc_version
 
     def _is_stable(v: str) -> bool:
         # ハイフン以降に alpha / beta / rc / pre / snapshot 等が入っていれば prerelease 扱い。
@@ -588,14 +573,10 @@ async def get_neoforge_versions(
             "stable":  it["stable"],
         })
 
-    def _mc_sort_key(mc: str) -> tuple:
-        parts = mc.split(".")
-        try:
-            return tuple(int(p) for p in parts)
-        except ValueError:
-            return (0,)
-
-    mc_versions = sorted(by_mc.keys(), key=_mc_sort_key, reverse=True)
+    # 旧系列 ("1.21.1") と新系列 ("26.1", "26.1.2") を同じ尺度で並べるソートキー。
+    # services/neoforge_version.mc_version_sort_key は "1." prefix を落として
+    # 数値タプル化するため、新系列 (>=26) が旧系列より大きくなる = 降順で先頭に来る。
+    mc_versions = sorted(by_mc.keys(), key=_neoforge_mc_sort_key, reverse=True)
     latest_stable = next((it["version"] for it in items if it["stable"]), None)
 
     return {

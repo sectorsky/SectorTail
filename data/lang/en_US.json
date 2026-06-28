@@ -173,7 +173,6 @@
     "forge_install_failed": "Forge installer failed",
     "neoforge_version": "NeoForge Version",
     "neoforge_hint": "Loading NeoForge versions...",
-    "neoforge_mc_managed": "(managed by NeoForge)",
     "neoforge_version_required": "Please select a NeoForge version.",
     "neoforge_notif_download_title": "NeoForge installer download",
     "neoforge_notif_download_started": "Downloading NeoForge installer v{version} ({server})",

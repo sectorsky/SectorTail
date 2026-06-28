@@ -405,7 +405,6 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
                   <span>
                     {t('servers.mc_version')} {versionsLoading && <span className="text-gray-300 ml-1">{t('servers.version_loading')}</span>}
                     {isBedrock && <span className="text-blue-400 ml-1">{t('servers.bedrock_auto')}</span>}
-                    {isNeoForge && <span className="text-orange-400 ml-1">{t('servers.neoforge_mc_managed')}</span>}
                   </span>
                   {!isBedrock && !isForge && !isNeoForge && !isPaper && (
                     <label className="flex items-center gap-1 cursor-pointer">

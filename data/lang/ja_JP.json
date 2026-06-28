@@ -173,7 +173,6 @@
     "forge_install_failed": "Forgeインストーラーが失敗しました",
     "neoforge_version": "NeoForge バージョン",
     "neoforge_hint": "NeoForge バージョンを取得しています...",
-    "neoforge_mc_managed": "(NeoForge側で決定)",
     "neoforge_version_required": "NeoForge バージョンを選択してください。",
     "neoforge_notif_download_title": "NeoForge installer ダウンロード",
     "neoforge_notif_download_started": "NeoForge installer v{version} をダウンロード中 ({server})",
