@@ -29,7 +29,7 @@ from models import MinecraftServer, AuditLog
 from schemas import ServerCreate, ServerUpdate, ServerOut
 from core.security import get_current_user, require_admin
 from core.config import settings
-from services.minecraft import MinecraftProcess, BedrockProcess, MinecraftManager, FabricProcess, ForgeProcess
+from services.minecraft import MinecraftProcess, BedrockProcess, MinecraftManager, FabricProcess, ForgeProcess, NeoForgeProcess
 from services.server_download import _download_jar_for_server
 from services.java_manager import ensure_java, get_required_java
 from services.task_manager import TaskManager
@@ -42,7 +42,8 @@ logger = logging.getLogger(__name__)
 # ──────────────────────────────────────────────
 # 定数
 # ──────────────────────────────────────────────
-ALLOWED_SERVER_TYPES = {"vanilla", "paper", "forge", "fabric", "bedrock"}
+# NeoForge を追加。Forge / NeoForge は独立したエディションとして扱う。
+ALLOWED_SERVER_TYPES = {"vanilla", "paper", "forge", "neoforge", "fabric", "bedrock"}
 
 # ──────────────────────────────────────────────
 # ユーティリティ
@@ -88,6 +89,35 @@ def _check_jar_ready(server: MinecraftServer) -> bool:
                 "net",
                 "minecraftforge",
                 "forge",
+                "*",
+                arg_name,
+            )
+        )
+        if argfiles:
+            return True
+
+        run_script = "run.bat" if platform.system().lower() == "windows" else "run.sh"
+        return os.path.isfile(os.path.join(server.directory, run_script))
+
+    if server.server_type == "neoforge":
+        # NeoForge は --installServer 実行後、以下のいずれかが生成される:
+        #   - run.sh / run.bat
+        #   - libraries/net/neoforged/neoforge/<version>/{unix,win}_args.txt
+        # それらを検出できれば使用可能とみなす。
+        installer_jar = os.path.join(server.directory, server.jar_file)
+        if os.path.isfile(installer_jar) and os.path.getsize(installer_jar) > 0:
+            # installer 自体の存在だけでは起動できないため不十分。
+            # ただしダウンロード直後・インストール未実行状態を許容したい場合は下の検査も見る。
+            pass
+
+        arg_name = "win_args.txt" if platform.system().lower() == "windows" else "unix_args.txt"
+        argfiles = glob.glob(
+            os.path.join(
+                server.directory,
+                "libraries",
+                "net",
+                "neoforged",
+                "neoforge",
                 "*",
                 arg_name,
             )
@@ -428,6 +458,154 @@ async def get_forge_versions(
         raise HTTPException(502, detail=f"Forge metadata fetch error: {e}")
 
 
+# ──────────────────────────────────────────────
+# NeoForge バージョン一覧取得
+# ──────────────────────────────────────────────
+# NeoForge は NeoForged Maven 上で配布されている。
+# maven-metadata.xml に <version> ノードがフラットに並んでおり、
+# 各 version は "<MC_MINOR>.<NF_BUILD>(-prerelease)?" のような形式となる。
+# 例:
+#   21.1.95         → MC 1.21.1 系
+#   21.4.123-beta   → MC 1.21.4 系 (prerelease)
+#   20.4.237        → MC 1.20.4 系
+#
+# UI のドリルダウンは「MC バージョン → NeoForge バージョン」とするため、
+# version から MC バージョンを導出した上で MC 単位にグルーピングして返す。
+@router.get("/neoforge-versions")
+async def get_neoforge_versions(
+    current_user=Depends(get_current_user),
+):
+    """
+    NeoForge バージョン一覧を NeoForged Maven の maven-metadata.xml から取得する。
+
+    レスポンス例::
+
+        {
+          "versions": [
+            { "version": "21.1.95",      "mc_version": "1.21.1", "stable": true  },
+            { "version": "21.4.123-beta", "mc_version": "1.21.4", "stable": false },
+            ...
+          ],
+          "mc_versions": ["1.21.4", "1.21.1", "1.20.4", ...],   # 降順、ユニーク
+          "by_mc_version": {
+              "1.21.4": [{"version": "21.4.123-beta", "stable": false}, ...],
+              "1.21.1": [{"version": "21.1.95",      "stable": true},  ...],
+              ...
+          },
+          "latest_stable": "21.1.95"
+        }
+    """
+    META_URL = (
+        "https://maven.neoforged.net/releases/"
+        "net/neoforged/neoforge/maven-metadata.xml"
+    )
+    try:
+        async with httpx.AsyncClient(timeout=20, follow_redirects=True) as client:
+            resp = await client.get(META_URL)
+            resp.raise_for_status()
+            xml_text = resp.text
+    except httpx.HTTPError as e:
+        logger.warning(f"NeoForge metadata HTTP error: {e}")
+        raise HTTPException(502, detail=f"NeoForge metadata fetch error: {e}")
+    except Exception as e:
+        logger.warning(f"NeoForge metadata fetch failed: {e}")
+        raise HTTPException(502, detail=f"NeoForge metadata fetch error: {e}")
+
+    try:
+        import xml.etree.ElementTree as ET
+        root = ET.fromstring(xml_text)
+        versioning = root.find("versioning")
+        if versioning is None:
+            raise ValueError("No <versioning> in NeoForge maven-metadata.xml")
+        versions_el = versioning.find("versions")
+        if versions_el is None:
+            raise ValueError("No <versions> in NeoForge maven-metadata.xml")
+        raw_versions = [v.text for v in versions_el.findall("version") if v.text]
+    except Exception as e:
+        logger.warning(f"NeoForge metadata parse error: {e}")
+        raise HTTPException(502, detail=f"NeoForge metadata parse error: {e}")
+
+    def _derive_mc_version(neoforge_version: str) -> Optional[str]:
+        """
+        "21.1.95" / "21.4.123-beta" のような NeoForge version から
+        対応する Minecraft バージョン "1.21.1" / "1.21.4" を導出する。
+
+        NeoForge のバージョン規則:
+            <MC_MAJOR_AFTER_1>.<MC_MINOR>.<BUILD>(-prerelease)?
+        例: 21.1.95 → 1.21.1, 20.4.237 → 1.20.4
+        MC_MINOR が 0 の場合は "1.<MAJOR>" とする。
+        """
+        if not neoforge_version:
+            return None
+        head = neoforge_version.split("-", 1)[0]   # prerelease suffix を落とす
+        parts = head.split(".")
+        if len(parts) < 2:
+            return None
+        try:
+            mc_major = int(parts[0])
+            mc_minor = int(parts[1])
+        except ValueError:
+            return None
+        if mc_minor == 0:
+            return f"1.{mc_major}"
+        return f"1.{mc_major}.{mc_minor}"
+
+    def _is_stable(v: str) -> bool:
+        # ハイフン以降に alpha / beta / rc / pre / snapshot 等が入っていれば prerelease 扱い。
+        if "-" not in v:
+            return True
+        return False
+
+    def _ver_sort_key(v: str) -> tuple:
+        # "21.4.123-beta" を (21,4,123, 0) のようにソート、beta は同 build より古い扱い。
+        main, _, _suffix = v.partition("-")
+        nums = []
+        for p in main.split("."):
+            try:
+                nums.append(int(p))
+            except ValueError:
+                nums.append(0)
+        # prerelease を main より小さく扱う (安定版を上位に)
+        return tuple(nums) + (1 if not _suffix else 0,)
+
+    items = []
+    for v in raw_versions:
+        mc_ver = _derive_mc_version(v)
+        if not mc_ver:
+            continue
+        items.append({
+            "version":    v,
+            "mc_version": mc_ver,
+            "stable":     _is_stable(v),
+        })
+    items.sort(key=lambda it: _ver_sort_key(it["version"]), reverse=True)
+
+    # MC ごとにグルーピング
+    by_mc: Dict[str, list] = {}
+    for it in items:
+        by_mc.setdefault(it["mc_version"], []).append({
+            "version": it["version"],
+            "stable":  it["stable"],
+        })
+
+    def _mc_sort_key(mc: str) -> tuple:
+        parts = mc.split(".")
+        try:
+            return tuple(int(p) for p in parts)
+        except ValueError:
+            return (0,)
+
+    mc_versions = sorted(by_mc.keys(), key=_mc_sort_key, reverse=True)
+    latest_stable = next((it["version"] for it in items if it["stable"]), None)
+
+    return {
+        "versions":       items,
+        "mc_versions":    mc_versions,
+        "by_mc_version":  by_mc,
+        "latest_stable":  latest_stable,
+    }
+
+
 @router.get("/fabric-versions")
 async def get_fabric_versions(
     mc_version: str,
@@ -547,6 +725,11 @@ async def create_server(
     jar_file = payload.jar_file
     if stype == "forge" and hasattr(payload, "forge_version") and payload.forge_version:
         jar_file = f"forge-{payload.mc_version}-{payload.forge_version}-installer.jar"
+
+    # NeoForge: installer jar 名は "neoforge-<neoforge_version>-installer.jar" とする。
+    # これは NeoForged Maven 上のファイル名規則と一致させるため。
+    if stype == "neoforge" and getattr(payload, "neoforge_version", None):
+        jar_file = f"neoforge-{payload.neoforge_version}-installer.jar"
 
     # Fabric の loader/installer バージョンを jvm_args に埋め込む
     # _download_jar_for_server() が "fabric_loader=X fabric_installer=Y" を読み出す
@@ -765,6 +948,18 @@ async def start_server(
         # Forge の場合はインストール済みフラグを確認
         if server.server_type == "forge":
             proc = ForgeProcess(
+                server_id=server.id,
+                server_dir=server.directory,
+                jar_file=server.jar_file,
+                java_path=java_path,
+                min_mem=server.min_memory,
+                max_mem=server.max_memory,
+                jvm_args=server.jvm_args,
+            )
+        elif server.server_type == "neoforge":
+            # NeoForge は Forge 同様 run.sh / argfile 起動を使うが、
+            # libraries チレイン (net/neoforged/neoforge) が異なるため専用プロセスを使う。
+            proc = NeoForgeProcess(
                 server_id=server.id,
                 server_dir=server.directory,
                 jar_file=server.jar_file,

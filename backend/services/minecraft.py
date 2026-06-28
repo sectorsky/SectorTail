@@ -561,6 +561,179 @@ class ForgeProcess(MinecraftProcess):
             return False
 
 
+class NeoForgeProcess(ForgeProcess):
+    """
+    NeoForge サーバー専用プロセス。
+
+    NeoForge は Forge 1.17+ と同じように ``run.sh`` / ``run.bat`` や
+    ``user_jvm_args.txt`` / ``libraries/.../unix_args.txt`` を生成するが、
+    libraries 下のパスが::
+
+        libraries/net/neoforged/neoforge/<version>/...
+
+    と Forge (``net/minecraftforge/forge``) と異なるため、argfile / runtime
+    バージョン検出部分のみオーバーライドする。
+    起動コマンド組み立てや Java 解決、run.sh フォールバックは親クラスの
+    振る舞いをそのまま再利用する。
+    """
+
+    def _detect_forge_runtime_version(self) -> str:
+        # jar_file 名から NeoForge バージョンを拾う (例: neoforge-21.1.95-installer.jar)
+        m = re.search(
+            r"neoforge-([\d.]+(?:-[A-Za-z0-9.]+)?)-installer\.jar",
+            self.jar_file or "",
+        )
+        if m:
+            return m.group(1)
+
+        # フォールバック: libraries/net/neoforged/neoforge/* を走査
+        matches = sorted(
+            p for p in glob.glob(
+                os.path.join(
+                    self.server_dir,
+                    "libraries",
+                    "net",
+                    "neoforged",
+                    "neoforge",
+                    "*",
+                )
+            )
+            if os.path.isdir(p)
+        )
+        if matches:
+            return os.path.basename(matches[-1])
+        return ""
+
+    def _detect_mc_version(self) -> str:
+        """
+        NeoForge version から Minecraft バージョンを導出する。
+
+        NeoForge の version 規則:
+            <MC_MAJOR_AFTER_1>.<MC_MINOR>.<BUILD>(-prerelease)?
+        例: 21.1.95 → 1.21.1 / 20.4.237 → 1.20.4 / 21.0.143 → 1.21
+        """
+        runtime_version = self._detect_forge_runtime_version()
+        if not runtime_version:
+            return ""
+        head = runtime_version.split("-", 1)[0]
+        parts = head.split(".")
+        if len(parts) < 2:
+            return ""
+        try:
+            mc_major = int(parts[0])
+            mc_minor = int(parts[1])
+        except ValueError:
+            return ""
+        if mc_minor == 0:
+            return f"1.{mc_major}"
+        return f"1.{mc_major}.{mc_minor}"
+
+    def _find_forge_argfile(self) -> Optional[str]:
+        """NeoForge の argfile は libraries/net/neoforged/neoforge/<ver>/ 下にある。"""
+        arg_name = "win_args.txt" if platform.system().lower() == "windows" else "unix_args.txt"
+        runtime_version = self._detect_forge_runtime_version()
+
+        if runtime_version:
+            candidate = os.path.join(
+                self.server_dir,
+                "libraries",
+                "net",
+                "neoforged",
+                "neoforge",
+                runtime_version,
+                arg_name,
+            )
+            if os.path.isfile(candidate):
+                return candidate
+
+        pattern = os.path.join(
+            self.server_dir,
+            "libraries",
+            "net",
+            "neoforged",
+            "neoforge",
+            "*",
+            arg_name,
+        )
+        matches = sorted(glob.glob(pattern))
+        return matches[-1] if matches else None
+
+    async def start(self) -> bool:
+        if self.process and self.process.returncode is None:
+            return False
+
+        # NeoForge は Minecraft 1.20.2+ / Java 21+ 要求だが、Forge 1.21+ と仕様が近いため
+        # Java 25 取得ロジックを ForgeProcess.start と揃えておく。
+        mc_version = self._detect_mc_version()
+        if mc_version.startswith("26."):
+            logger.info(f"NeoForge runtime mc={mc_version} detected, ensuring Java 25...")
+            self.java_path = await ensure_java("26.1")
+
+        argfile_path = self._find_forge_argfile()
+
+        if argfile_path:
+            cmd = self._build_direct_launch_cmd(argfile_path)
+        else:
+            run_script = "run.bat" if platform.system().lower() == "windows" else "run.sh"
+            run_script_path = os.path.join(self.server_dir, run_script)
+
+            if os.path.isfile(run_script_path):
+                if platform.system().lower() != "windows":
+                    st = os.stat(run_script_path)
+                    os.chmod(run_script_path, st.st_mode | stat.S_IEXEC)
+                    cmd = ["bash", run_script, "nogui"]
+                else:
+                    cmd = ["cmd.exe", "/d", "/c", run_script, "nogui"]
+            else:
+                # 最終フォールバック: 直接 installer jar を起動 (通常 NeoForge ではこのパスは不適切だが、
+                # エラー表示のためにコマンドを作る)
+                cmd = [
+                    self.java_path,
+                    f"-Xms{self.min_mem}",
+                    f"-Xmx{self.max_mem}",
+                ]
+                if self.jvm_args:
+                    cmd.extend(self.jvm_args.split())
+                cmd.extend(["-jar", self.jar_file, "--nogui"])
+
+        env = os.environ.copy()
+        if self.java_path and self.java_path != "java":
+            java_bin_dir = os.path.dirname(self.java_path)
+            java_home_dir = os.path.dirname(java_bin_dir)
+            env["JAVA_HOME"] = java_home_dir
+
+            path_key = "PATH"
+            for k in env.keys():
+                if k.upper() == "PATH":
+                    path_key = k
+                    break
+            env[path_key] = f"{java_bin_dir}{os.pathsep}{env.get(path_key, '')}"
+
+        try:
+            self.process = await asyncio.create_subprocess_exec(
+                *cmd,
+                stdin=asyncio.subprocess.PIPE,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.STDOUT,
+                cwd=self.server_dir,
+                env=env,
+            )
+            self.pid        = self.process.pid
+            self.started_at = datetime.now(timezone.utc)
+            self.status = "running"
+            asyncio.create_task(self._read_output())
+            asyncio.create_task(self._watch_process())
+            logger.info(
+                f"NeoForge server {self.server_id} started (PID={self.pid}) "
+                f"mode={'argfile' if argfile_path else 'fallback'}"
+            )
+            return True
+        except Exception as e:
+            logger.error(f"Failed to start NeoForge server {self.server_id}: {e}")
+            self.status = "crashed"
+            return False
+
+
 class MinecraftManager:
     """全サーバーのプロセスを一元管理"""
     _processes: Dict[str, MinecraftProcess] = {}

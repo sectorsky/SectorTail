@@ -69,6 +69,9 @@ class ServerCreate(BaseModel):
     fabric_loader_version: Optional[str] = None
     fabric_installer_version: Optional[str] = None
     bedrock_manual_url: Optional[str] = None
+    # NeoForge: 選択された NeoForge version 文字列
+    # 例) "21.1.95" / "21.4.123-beta" 等。Maven の version とそのまま一致する。
+    neoforge_version: Optional[str] = None
 class ServerUpdate(BaseModel):
     display_name: Optional[str] = None
     server_type: Optional[str] = None

@@ -9,12 +9,120 @@ import stat
 import zipfile
 import logging
 from typing import Optional, Dict, Any
+from urllib.parse import urlencode
 
 from models import MinecraftServer
 from services.task_manager import TaskManager
 from services.java_manager import ensure_java
+# NeoForge: ダウンロード・インストールの主要イベントを通知センター / 通知タブへ
+# 反映させるため、既存バックアップと同じ NotificationService を再利用する。
+from services.notification_service import NotificationService
+from database import AsyncSessionLocal
 
 logger = logging.getLogger(__name__)
+
+
+# ──────────────────────────────────────────────────────────────────
+# NeoForge 用ヘルパー (URL 規則 / version 抽出 / 通知発行)
+# ──────────────────────────────────────────────────────────────────
+NEOFORGE_MAVEN_BASE = "https://maven.neoforged.net/releases/net/neoforged/neoforge"
+
+
+def _build_neoforge_installer_url(neoforge_version: str) -> str:
+    """
+    NeoForge installer jar のダウンロード URL を規則ベースで生成する。
+
+        https://maven.neoforged.net/releases/net/neoforged/neoforge/<version>/neoforge-<version>-installer.jar
+
+    URL 規則が将来変わった際にもここだけを見れば追跡できるよう、
+    文字列組み立てはこの 1 箇所に集約している。
+    """
+    return f"{NEOFORGE_MAVEN_BASE}/{neoforge_version}/neoforge-{neoforge_version}-installer.jar"
+
+
+def _extract_neoforge_version_from_server(server: MinecraftServer) -> Optional[str]:
+    """
+    server レコードから NeoForge version を取り出す。
+
+    取得元の優先順:
+        1. jar_file ("neoforge-21.1.95-installer.jar")
+        2. jvm_args に "neoforge_version=21.1.95" の形で埋め込んだ値
+    どちらも見つからなければ None。
+    """
+    m = re.search(
+        r"neoforge-([\d.]+(?:-[A-Za-z0-9.]+)?)-installer\.jar",
+        server.jar_file or "",
+    )
+    if m:
+        return m.group(1)
+
+    for part in (server.jvm_args or "").split():
+        if part.startswith("neoforge_version="):
+            return part.split("=", 1)[1] or None
+    return None
+
+
+async def _emit_neoforge_notification(
+    *,
+    server: MinecraftServer,
+    title_key: str,
+    message_key: str,
+    status: str,                  # "running" / "success" / "failed"
+    progress: int,
+    neoforge_version: Optional[str],
+    extra_params: Optional[Dict[str, Any]] = None,
+    notif_id: Optional[str] = None,
+) -> Optional[str]:
+    """
+    NeoForge のダウンロード・インストールイベントを NotificationService へ伝達する。
+
+    他の機能 (backup_restore / backup_runtime) と同様、「1 つの通知レコードを
+    create() して update() で進捗 / 完了 / 失敗を反映させる」型に揃える。
+    notif_id が None の場合は新規作成、それ以外は更新・ステータス遷移のみ行う。
+
+    この関数は notifications.id (str) を返す。
+    エラー時はログに記録して None を返す (ダウンロード本体は継続させる)。
+    """
+    try:
+        params: Dict[str, Any] = {}
+        if neoforge_version:
+            params["version"] = neoforge_version
+        params["server"] = server.display_name or server.name or ""
+        if extra_params:
+            params.update(extra_params)
+        qs = urlencode({k: str(v) for k, v in params.items() if v is not None})
+        message = f"i18n:{message_key}" + (f"?{qs}" if qs else "")
+        title   = f"i18n:{title_key}"
+
+        async with AsyncSessionLocal() as session:
+            if notif_id is None:
+                notif = await NotificationService.create(
+                    session,
+                    type="server",
+                    title=title,
+                    message=message,
+                    server_id=str(server.id),
+                )
+                if status != "running" or progress > 0:
+                    await NotificationService.update(
+                        session, notif.id,
+                        progress=progress,
+                        status=status,
+                        message=message,
+                    )
+                return notif.id
+            else:
+                await NotificationService.update(
+                    session, notif_id,
+                    progress=progress,
+                    status=status,
+                    message=message,
+                )
+                return notif_id
+    except Exception as exc:  # noqa: BLE001
+        logger.warning(f"NeoForge notification emit failed ({title_key}/{status}): {exc}")
+        return notif_id
+
 
 async def _fetch_forge_versions(mc_version: str) -> Dict[str, Any]:
     meta_url = (
@@ -403,6 +511,279 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                 )
                 TaskManager.update(install_task.id, 100, "Done")
                 TaskManager.done(install_task.id)
+                return True
+
+            elif server_type == "neoforge":
+                # ──────────────────────────────────────────────────────────────
+                # NeoForge ダウンロード + --installServer 実行
+                #
+                # Forge とパスや URL 規則が異なるため専用分岐として実装する。
+                # ただし「Java 解決」「サブプロセス起動」「TaskManager 进捗」
+                # 「認証を含む HTTP クライアント」は上位の共通処理をそのまま使う。
+                #
+                # さらに NotificationService へ「ダウンロード開始 / 成功 / 失敗」
+                # 「インストール開始 / 成功 / 失敗」をイベントとして反映させる。
+                # ──────────────────────────────────────────────────────────────
+                neoforge_version = _extract_neoforge_version_from_server(server)
+                if not neoforge_version:
+                    msg = (
+                        "NeoForge version is not specified. Expected jar_file "
+                        "'neoforge-<version>-installer.jar' or jvm_args "
+                        "'neoforge_version=<version>'."
+                    )
+                    await _emit_neoforge_notification(
+                        server=server,
+                        title_key="servers.neoforge_notif_download_title",
+                        message_key="servers.neoforge_notif_version_missing",
+                        status="failed",
+                        progress=0,
+                        neoforge_version=None,
+                        extra_params={"reason": "version_missing"},
+                    )
+                    raise ValueError(msg)
+
+                installer_name = f"neoforge-{neoforge_version}-installer.jar"
+                installer_url  = _build_neoforge_installer_url(neoforge_version)
+                installer_path = os.path.join(server_dir, installer_name)
+                installer_tmp  = installer_path + ".part"
+
+                logger.info(f"Downloading NeoForge installer: {installer_url}")
+
+                # ── ダウンロード開始: TaskManager + Notification ──
+                neoforge_dl_task = TaskManager.create(
+                    label=f"NeoForge {neoforge_version}",
+                    task_type="download",
+                    server_id=server.id,
+                    detail=installer_url,
+                )
+                TaskManager.update(neoforge_dl_task.id, 1, installer_url)
+                if initial_task_id and initial_task_id != neoforge_dl_task.id:
+                    TaskManager.done(initial_task_id)
+
+                dl_notif_id = await _emit_neoforge_notification(
+                    server=server,
+                    title_key="servers.neoforge_notif_download_title",
+                    message_key="servers.neoforge_notif_download_started",
+                    status="running",
+                    progress=1,
+                    neoforge_version=neoforge_version,
+                    extra_params={"url": installer_url},
+                )
+
+                try:
+                    async with client.stream("GET", installer_url) as nf_stream:
+                        nf_stream.raise_for_status()
+                        nf_total = int(nf_stream.headers.get("content-length", 0))
+                        nf_downloaded = 0
+                        # 部分保存を避けるため .part に書き、成功時に rename する
+                        with open(installer_tmp, "wb") as f:
+                            async for chunk in nf_stream.aiter_bytes(65536):
+                                f.write(chunk)
+                                nf_downloaded += len(chunk)
+                                if nf_total > 0:
+                                    pct = max(1, int(nf_downloaded * 95 / nf_total))
+                                    TaskManager.update(neoforge_dl_task.id, pct, installer_url)
+                    if nf_downloaded <= 0:
+                        raise ValueError("Downloaded installer is empty")
+                    os.replace(installer_tmp, installer_path)
+                except Exception as dl_exc:
+                    # 中途ファイルをクリーンアップ
+                    try:
+                        if os.path.exists(installer_tmp):
+                            os.remove(installer_tmp)
+                    except Exception:
+                        pass
+                    TaskManager.error(neoforge_dl_task.id, str(dl_exc)[:200])
+                    await _emit_neoforge_notification(
+                        server=server,
+                        title_key="servers.neoforge_notif_download_title",
+                        message_key="servers.neoforge_notif_download_failed",
+                        status="failed",
+                        progress=0,
+                        neoforge_version=neoforge_version,
+                        extra_params={"reason": str(dl_exc)[:120]},
+                        notif_id=dl_notif_id,
+                    )
+                    raise
+
+                TaskManager.update(neoforge_dl_task.id, 96, installer_url)
+                TaskManager.done(neoforge_dl_task.id)
+
+                await _emit_neoforge_notification(
+                    server=server,
+                    title_key="servers.neoforge_notif_download_title",
+                    message_key="servers.neoforge_notif_download_success",
+                    status="success",
+                    progress=100,
+                    neoforge_version=neoforge_version,
+                    notif_id=dl_notif_id,
+                )
+
+                # ── --installServer 実行 ──
+                nf_install_task = TaskManager.create(
+                    label=f"NeoForge {neoforge_version}",
+                    task_type="install",
+                    server_id=server.id,
+                    detail="installing",
+                )
+                TaskManager.update(nf_install_task.id, 1, "installing")
+
+                install_notif_id = await _emit_neoforge_notification(
+                    server=server,
+                    title_key="servers.neoforge_notif_install_title",
+                    message_key="servers.neoforge_notif_install_started",
+                    status="running",
+                    progress=1,
+                    neoforge_version=neoforge_version,
+                )
+
+                # Java 解決: 既存ロジックを再利用する。
+                # NeoForge は Minecraft 1.20.2+ / Java 21+ 要求のため、mc_version をそのまま渡し
+                # get_required_java の map に任せる。
+                java_ver_to_use = mc_version or "1.20.2"
+                try:
+                    java_path = await ensure_java(java_ver_to_use)
+                except Exception as java_exc:
+                    TaskManager.error(nf_install_task.id, f"java resolve failed: {java_exc}")
+                    await _emit_neoforge_notification(
+                        server=server,
+                        title_key="servers.neoforge_notif_install_title",
+                        message_key="servers.neoforge_notif_install_failed",
+                        status="failed",
+                        progress=0,
+                        neoforge_version=neoforge_version,
+                        extra_params={"reason": "java_resolve", "detail": str(java_exc)[:120]},
+                        notif_id=install_notif_id,
+                    )
+                    raise
+
+                # Java 環境変数 (Forge 実装と同じパターン)
+                env = os.environ.copy()
+                if java_path and java_path != "java":
+                    java_bin_dir = os.path.dirname(java_path)
+                    java_home_dir = os.path.dirname(java_bin_dir)
+                    env["JAVA_HOME"] = java_home_dir
+                    path_key = "PATH"
+                    for k in env.keys():
+                        if k.upper() == "PATH":
+                            path_key = k
+                            break
+                    env[path_key] = f"{java_bin_dir}{os.pathsep}{env.get(path_key, '')}"
+
+                logger.info(
+                    f"Running NeoForge --installServer in {server_dir} with Java {java_path}"
+                )
+                try:
+                    proc = await asyncio.create_subprocess_exec(
+                        java_path, "-jar", installer_name, "--installServer",
+                        cwd=server_dir,
+                        env=env,
+                        stdout=asyncio.subprocess.PIPE,
+                        stderr=asyncio.subprocess.STDOUT,
+                    )
+                except Exception as spawn_exc:
+                    TaskManager.error(nf_install_task.id, f"spawn failed: {spawn_exc}")
+                    await _emit_neoforge_notification(
+                        server=server,
+                        title_key="servers.neoforge_notif_install_title",
+                        message_key="servers.neoforge_notif_install_failed",
+                        status="failed",
+                        progress=0,
+                        neoforge_version=neoforge_version,
+                        extra_params={"reason": "installer_spawn", "detail": str(spawn_exc)[:120]},
+                        notif_id=install_notif_id,
+                    )
+                    raise
+
+                async def _read_nf_install_output():
+                    while True:
+                        line = await proc.stdout.readline()
+                        if not line:
+                            break
+                        decoded = line.decode(errors="replace").strip()
+                        if decoded:
+                            TaskManager.update(nf_install_task.id, 50, decoded[:60])
+
+                await asyncio.gather(_read_nf_install_output(), proc.wait())
+
+                if proc.returncode != 0:
+                    logger.error(f"NeoForge installer failed (rc={proc.returncode})")
+                    TaskManager.error(nf_install_task.id, f"exit code: {proc.returncode}")
+                    await _emit_neoforge_notification(
+                        server=server,
+                        title_key="servers.neoforge_notif_install_title",
+                        message_key="servers.neoforge_notif_install_failed",
+                        status="failed",
+                        progress=0,
+                        neoforge_version=neoforge_version,
+                        extra_params={"reason": "installer_exit", "exit_code": proc.returncode},
+                        notif_id=install_notif_id,
+                    )
+                    return False
+
+                # ── 成功判定 (exit code だけでなく生成物も見る) ──
+                run_script_win = os.path.join(server_dir, "run.bat")
+                run_script_linux = os.path.join(server_dir, "run.sh")
+                user_jvm_args = os.path.join(server_dir, "user_jvm_args.txt")
+                libraries_dir = os.path.join(server_dir, "libraries")
+
+                has_run_script = (
+                    os.path.isfile(run_script_win) or
+                    os.path.isfile(run_script_linux)
+                )
+                has_libraries = os.path.isdir(libraries_dir)
+                has_user_jvm_args = os.path.isfile(user_jvm_args)
+
+                # NeoForge の公式ドキュメント上、--installServer 実行後は
+                # run.sh / run.bat / user_jvm_args.txt が生成される。
+                # libraries/net/neoforged/neoforge/<version>/unix_args.txt も同時に生成されるため
+                # チェックされる。
+                if not (has_run_script or has_user_jvm_args) and not has_libraries:
+                    logger.error(
+                        f"NeoForge installer ran but expected artifacts not found. "
+                        f"Contents: {os.listdir(server_dir)}"
+                    )
+                    await _emit_neoforge_notification(
+                        server=server,
+                        title_key="servers.neoforge_notif_install_title",
+                        message_key="servers.neoforge_notif_install_failed",
+                        status="failed",
+                        progress=0,
+                        neoforge_version=neoforge_version,
+                        extra_params={"reason": "artifacts_missing"},
+                        notif_id=install_notif_id,
+                    )
+                    return False
+
+                # Linux では run.sh に実行権を付ける (Forge と同様)
+                if os.path.isfile(run_script_linux):
+                    try:
+                        st = os.stat(run_script_linux)
+                        os.chmod(
+                            run_script_linux,
+                            st.st_mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH,
+                        )
+                        logger.info(f"chmod +x applied to {run_script_linux}")
+                    except Exception as e:
+                        logger.warning(f"chmod failed: {e}")
+
+                logger.info(
+                    f"NeoForge server setup complete at {server_dir} "
+                    f"(run_script={has_run_script}, libraries={has_libraries}, "
+                    f"user_jvm_args={has_user_jvm_args})"
+                )
+                TaskManager.update(nf_install_task.id, 100, "Done")
+                TaskManager.done(nf_install_task.id)
+
+                await _emit_neoforge_notification(
+                    server=server,
+                    title_key="servers.neoforge_notif_install_title",
+                    message_key="servers.neoforge_notif_install_success",
+                    status="success",
+                    progress=100,
+                    neoforge_version=neoforge_version,
+                    notif_id=install_notif_id,
+                )
                 return True
 
             elif server_type == "fabric":

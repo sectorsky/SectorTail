@@ -9,7 +9,7 @@ export interface User {
   last_login?: string
 }
 
-export type ServerType = 'vanilla' | 'paper' | 'forge' | 'fabric' | 'bedrock'
+export type ServerType = 'vanilla' | 'paper' | 'forge' | 'neoforge' | 'fabric' | 'bedrock'
 export type ServerStatus = 'running' | 'stopped' | 'starting' | 'stopping' | 'crashed' | 'lost'
 
 export type BackupStorageType =

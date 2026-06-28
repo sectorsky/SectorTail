@@ -25,12 +25,13 @@ const STATUS_COLORS: Record<string, string> = {
 }
 
 const TYPE_ICONS: Record<string, string> = {
-  vanilla: '/images/icon-vanilla.svg',
-  paper:   '/images/icon-paper.svg',
-  spigot:  '/images/icon-paper.svg',
-  forge:   '/images/icon-forge.svg',
-  fabric:  '/images/icon-fabric.svg',
-  bedrock: '/images/icon-bedrock.svg',
+  vanilla:  '/images/icon-vanilla.svg',
+  paper:    '/images/icon-paper.svg',
+  spigot:   '/images/icon-paper.svg',
+  forge:    '/images/icon-forge.svg',
+  neoforge: '/images/icon-neoforge.svg',
+  fabric:   '/images/icon-fabric.svg',
+  bedrock:  '/images/icon-bedrock.svg',
 }
 
 export default function ServerCard({ server, onRefresh, onDelete }: Props) {

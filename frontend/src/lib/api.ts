@@ -100,6 +100,8 @@ export const serverApi = {
   status: (id: string) => api.get(`/servers/${id}/status`),
   getMcVersions: () => api.get('/servers/mc-versions'),
   getFabricVersions: (mcVersion: string) => api.get(`/servers/fabric-versions?mc_version=${mcVersion}`),
+  // NeoForge: バージョン一覧を一括取得 (MC バージョンごとのグルーピングを backend が返す)
+  getNeoForgeVersions: () => api.get('/servers/neoforge-versions'),
   systemInfo: () => api.get('/servers/system/info'),
   broadcast: (id: string, message: string) => api.post(`/servers/${id}/broadcast`, { message }),
 }

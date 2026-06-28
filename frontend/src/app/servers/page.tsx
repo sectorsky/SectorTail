@@ -11,8 +11,17 @@ import toast from 'react-hot-toast'
 import { useI18n } from '@/contexts/I18nContext'
 import { extractErrorMessage } from '@/lib/utils'
 
-const SERVER_TYPES = ['vanilla', 'paper', 'forge', 'fabric', 'bedrock'] as const
+const SERVER_TYPES = ['vanilla', 'paper', 'forge', 'neoforge', 'fabric', 'bedrock'] as const
 const INPUT_CLS = 'w-full px-3 py-2.5 rounded-xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white font-semibold focus:outline-none focus:border-pastel-blue text-sm'
+
+// NeoForge バージョンメタデータのシェイプ
+// /servers/neoforge-versions が返すレスポンスと一致する。
+type NeoForgeVersionItem = { version: string; stable: boolean }
+type NeoForgeMeta = {
+  mc_versions: string[]
+  by_mc_version: Record<string, NeoForgeVersionItem[]>
+  latest_stable: string | null
+}
 
 // ────────────────────────────── DeleteModal ──────────────────────────────────
 function DeleteModal({ server, onClose, onDeleted }: {
@@ -96,6 +105,16 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
   const [paperBuild, setPaperBuild]   = useState('')
   const [paperLoading, setPaperLoading] = useState(false)
 
+  // NeoForge — MC バージョン -> NeoForge バージョンのドリルダウン選択
+  // backend (/servers/neoforge-versions) から一括取得したものを、MC バージョンごとに絞り込む。
+  const [neoforgeMeta, setNeoforgeMeta] = useState<NeoForgeMeta>({
+    mc_versions: [], by_mc_version: {}, latest_stable: null,
+  })
+  const [neoforgeMcVersion, setNeoforgeMcVersion] = useState('')
+  const [neoforgeVersion,   setNeoforgeVersion]   = useState('')
+  const [neoforgeLoading,   setNeoforgeLoading]   = useState(false)
+  const [showNeoforgeUnstable, setShowNeoforgeUnstable] = useState(false)
+
   // Fabric — 3-tier version selection
   const [fabricLoaders,    setFabricLoaders]    = useState<{ version: string; stable: boolean }[]>([])
   const [fabricInstallers, setFabricInstallers] = useState<{ version: string; stable: boolean }[]>([])
@@ -114,10 +133,11 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
   // 自動取得が失敗した際に true になり、手動入力を強調表示する
   const [bedrockFetchFailed, setBedrockFetchFailed] = useState(false)
 
-  const isBedrock = form.server_type === 'bedrock'
-  const isForge   = form.server_type === 'forge'
-  const isPaper   = form.server_type === 'paper'
-  const isFabric  = form.server_type === 'fabric'
+  const isBedrock  = form.server_type === 'bedrock'
+  const isForge    = form.server_type === 'forge'
+  const isNeoForge = form.server_type === 'neoforge'
+  const isPaper    = form.server_type === 'paper'
+  const isFabric   = form.server_type === 'fabric'
 
   // MC バージョン一覧（Mojang version_manifest_v2 から全バージョン取得）
   useEffect(() => {
@@ -186,6 +206,55 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
       .finally(() => setForgeLoading(false))
   }, [isForge, form.mc_version])
 
+  // NeoForge バージョン一覧 (NeoForged Maven の maven-metadata.xml 由来)
+  // バックエンドが MC バージョンごとにグルーピング済みで返すため、
+  // ドリルダウンを 1 回の API コールで構築できる。
+  useEffect(() => {
+    if (!isNeoForge) return
+    if (neoforgeMeta.mc_versions.length > 0) return  // 取得済みなら再取得しない
+    setNeoforgeLoading(true)
+    serverApi.getNeoForgeVersions()
+      .then(res => {
+        const data = res.data as NeoForgeMeta
+        setNeoforgeMeta(data)
+        // 初期選択: latest_stable が含まれる MC バージョンを選ぶ。
+        let initMc = ''
+        if (data.latest_stable) {
+          for (const mc of data.mc_versions) {
+            if ((data.by_mc_version[mc] || []).some(v => v.version === data.latest_stable)) {
+              initMc = mc
+              break
+            }
+          }
+        }
+        if (!initMc && data.mc_versions.length > 0) initMc = data.mc_versions[0]
+        setNeoforgeMcVersion(initMc)
+        const list = (data.by_mc_version[initMc] || [])
+        const firstStable = list.find(v => v.stable) || list[0]
+        setNeoforgeVersion(firstStable ? firstStable.version : '')
+      })
+      .catch(() => {
+        setNeoforgeMeta({ mc_versions: [], by_mc_version: {}, latest_stable: null })
+      })
+      .finally(() => setNeoforgeLoading(false))
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isNeoForge])
+
+  // NeoForge: MC バージョン変更時は NeoForge バージョンを reset
+  useEffect(() => {
+    if (!isNeoForge) return
+    const list = neoforgeMeta.by_mc_version[neoforgeMcVersion] || []
+    const visible = list.filter(v => showNeoforgeUnstable || v.stable)
+    if (visible.length === 0) {
+      setNeoforgeVersion('')
+      return
+    }
+    if (!visible.some(v => v.version === neoforgeVersion)) {
+      setNeoforgeVersion(visible[0].version)
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [neoforgeMcVersion, showNeoforgeUnstable, neoforgeMeta])
+
   // Paper ビルド一覧（バージョン変更時 + バージョン一覧取得完了時に再取得）
   useEffect(() => {
     if (!isPaper || !form.mc_version) return
@@ -237,6 +306,18 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
       if (isForge && forgeVersion) {
         payload.forge_version = forgeVersion
         payload.jar_file = `forge-${form.mc_version}-${forgeVersion}-installer.jar`
+      }
+      if (isNeoForge) {
+        if (!neoforgeVersion) {
+          toast.error(t('servers.neoforge_version_required'))
+          setLoading(false)
+          return
+        }
+        // NeoForge は mc_version を NeoForge version から導出した値で上書きして送る。
+        // これにより backend の get_required_java が正しい Java を選べる。
+        payload.mc_version = neoforgeMcVersion || form.mc_version
+        payload.neoforge_version = neoforgeVersion
+        payload.jar_file = `neoforge-${neoforgeVersion}-installer.jar`
       }
       if (isPaper && paperBuild) {
         payload.paper_build = Number(paperBuild)
@@ -305,6 +386,9 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
                   // [Fix③] エディション切替時にバージョンを適切なデフォルトにリセット
                   if (newType === 'paper' && paperVersions.length > 0) {
                     newVersion = paperVersions[0];
+                  } else if (newType === 'neoforge') {
+                    // NeoForge は mc_version を NeoForge メタデータから導出するので
+                    // ここで値を上書きしない (送信時に submit() 側で上書き)
                   } else if (newType !== 'paper' && mcVersions.length > 0) {
                     newVersion = mcVersions[0];
                   }
@@ -321,8 +405,9 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
                   <span>
                     {t('servers.mc_version')} {versionsLoading && <span className="text-gray-300 ml-1">{t('servers.version_loading')}</span>}
                     {isBedrock && <span className="text-blue-400 ml-1">{t('servers.bedrock_auto')}</span>}
+                    {isNeoForge && <span className="text-orange-400 ml-1">{t('servers.neoforge_mc_managed')}</span>}
                   </span>
-                  {!isBedrock && !isForge && !isPaper && (
+                  {!isBedrock && !isForge && !isNeoForge && !isPaper && (
                     <label className="flex items-center gap-1 cursor-pointer">
                       <input
                         type="checkbox"
@@ -368,6 +453,23 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
                 ) : (
                   <div className="px-3 py-2.5 rounded-xl bg-pastel-blue/10 text-gray-400 text-sm">
                     {paperVersionsLoading ? t('servers.version_loading') : t('servers.paper_hint')}
+                  </div>
+                )
+              ) : isNeoForge ? (
+                // NeoForge: MC バージョンは NeoForge メタデータから選ぶためドリルダウンの一段目をここに表示
+                neoforgeMeta.mc_versions.length > 0 ? (
+                  <select
+                    value={neoforgeMcVersion}
+                    onChange={e => setNeoforgeMcVersion(e.target.value)}
+                    className={INPUT_CLS}
+                  >
+                    {neoforgeMeta.mc_versions.map(v => (
+                      <option key={v} value={v}>{v}</option>
+                    ))}
+                  </select>
+                ) : (
+                  <div className="px-3 py-2.5 rounded-xl bg-pastel-blue/10 text-gray-400 text-sm">
+                    {neoforgeLoading ? t('servers.version_loading') : t('servers.neoforge_hint')}
                   </div>
                 )
               ) : mcVersions.length > 0 ? (
@@ -501,6 +603,59 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
                   minecraft.net
                 </span>
               </div>
+            </div>
+          )}
+
+          {/* NeoForge バージョン (ドリルダウン 2 段目) */}
+          {isNeoForge && (
+            <div className="space-y-3 p-3 rounded-2xl bg-orange-50/40 dark:bg-orange-900/10 border-2 border-orange-300/40 dark:border-orange-700/30">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-black text-orange-500 uppercase tracking-wide">NeoForge</span>
+                <label className="flex items-center gap-1 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={showNeoforgeUnstable}
+                    onChange={e => setShowNeoforgeUnstable(e.target.checked)}
+                    className="w-3 h-3 rounded accent-pastel-pink"
+                  />
+                  <span className="text-[10px] text-gray-400 font-normal">{t('servers.show_unstable')}</span>
+                </label>
+              </div>
+              <div>
+                <label className="text-xs font-bold text-gray-500 mb-1 block">
+                  {t('servers.neoforge_version')} {neoforgeLoading && <span className="text-gray-300 ml-1">{t('servers.version_loading')}</span>}
+                </label>
+                {(() => {
+                  const list = neoforgeMeta.by_mc_version[neoforgeMcVersion] || []
+                  const visible = list.filter(v => showNeoforgeUnstable || v.stable)
+                  if (visible.length === 0) {
+                    return (
+                      <div className="px-3 py-2.5 rounded-xl bg-pastel-blue/10 text-gray-400 text-sm">
+                        {neoforgeLoading ? t('servers.version_loading') : t('servers.neoforge_hint')}
+                      </div>
+                    )
+                  }
+                  return (
+                    <select
+                      value={neoforgeVersion}
+                      onChange={e => setNeoforgeVersion(e.target.value)}
+                      className={INPUT_CLS}
+                    >
+                      {visible.map(v => (
+                        <option key={v.version} value={v.version}>
+                          {v.version}{v.stable ? '' : ' (prerelease)'}{v.version === neoforgeMeta.latest_stable ? ` ⭐${t('servers.forge_latest')}` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  )
+                })()}
+              </div>
+              {/* URL プレビュー */}
+              {neoforgeVersion && (
+                <div className="text-xs font-mono text-gray-400 bg-gray-100 dark:bg-dream-bg rounded-xl px-3 py-2 break-all">
+                  {`https://maven.neoforged.net/releases/net/neoforged/neoforge/${neoforgeVersion}/neoforge-${neoforgeVersion}-installer.jar`}
+                </div>
+              )}
             </div>
           )}
 
@@ -642,7 +797,7 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
           )}
 
           <motion.button type="submit"
-            disabled={loading || versionsLoading || (isFabric && fabricLoading)}
+            disabled={loading || versionsLoading || (isFabric && fabricLoading) || (isNeoForge && neoforgeLoading)}
             whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
             className="w-full btn-puffy py-3 font-black text-gray-700 disabled:opacity-70">
             {loading ? t('common.creating') : t('servers.create_btn')}
