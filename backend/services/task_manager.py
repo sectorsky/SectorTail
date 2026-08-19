@@ -29,6 +29,28 @@ class TaskManager:
     _tasks: Dict[str, BgTask] = {}
     _MAX_FINISHED = 20  # 完了/エラー済みを保持する最大件数
 
+    # 改修③④: detail に格納された "i18n:<key>" をタスク種別ごとに
+    # UI 表示用の翻訳キーへ付け替えるためのマッピング。
+    # (label はフロントが type ベースで翻訳済みのため、detail のみ処理する)
+    _DETAIL_KEY_BY_TYPE: Dict[str, Dict[str, str]] = {
+        "download": {
+            "i18n:tasks.phase_downloading": "tasks.downloading",
+        },
+        "install": {
+            "i18n:tasks.phase_installing": "tasks.phase_installing",
+        },
+    }
+
+    @classmethod
+    def resolve_detail_key(cls, task_type: str, detail_key: str) -> str:
+        """タスク種別に応じた最終的な i18n キーを返す。未定義なら入力をそのまま返す。"""
+        if not detail_key.startswith("i18n:"):
+            return detail_key
+        bare = detail_key[len("i18n:"):]
+        mapped = cls._DETAIL_KEY_BY_TYPE.get(task_type, {}).get(detail_key)
+        return mapped or bare
+
+
     @classmethod
     def create(
         cls,

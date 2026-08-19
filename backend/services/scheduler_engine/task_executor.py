@@ -86,9 +86,12 @@ async def run_profile_tasks(
     runnable = [t for t in tasks if t.get("enabled", True) and t.get("task_type")]
     total = max(1, len(runnable))
 
+    # 改修⑤: タイトル/本文は i18n キー形式で発行し、UI 側の表示言語に追従させる。
+    # (ハードコード英語 "Schedule: ..." / "Starting tasks..." を排除)
     notif = await NotificationService.create(
-        db, type="schedule", title=f"Schedule: {profile.name}",
-        message="Starting tasks...",
+        db, type="schedule",
+        title=f"i18n:scheduler.notif_title?profile={profile.name}",
+        message="i18n:scheduler.notif_starting",
         server_id=default_server,
         detail=json.dumps(
             {
@@ -107,7 +110,10 @@ async def run_profile_tasks(
             await NotificationService.update(
                 db, notif.id,
                 progress=int((index / total) * 100),
-                message=f"Running {task_summary_for_log(task)} ({index + 1}/{total})",
+                message=(
+                    "i18n:scheduler.notif_running?"
+                    f"task={task_summary_for_log(task)}&current={index + 1}&total={total}"
+                ),
             )
 
             ok, reason = validate_task(task)
@@ -159,8 +165,11 @@ async def run_profile_tasks(
             progress=progress,
             status=status,
             message=(
-                "All tasks completed" if status == "success"
-                else f"Aborted after {len(all_results)} task(s)"
+                "i18n:scheduler.notif_completed" if status == "success"
+                else (
+                    "i18n:scheduler.notif_aborted?"
+                    f"completed={len(all_results)}&total={total}"
+                )
             ),
             detail=json.dumps(
                 {

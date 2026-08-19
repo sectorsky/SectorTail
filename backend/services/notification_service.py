@@ -27,6 +27,7 @@ from typing import Any, Optional
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, update
+from database import AsyncSessionLocal
 from models import Notification
 import logging
 
@@ -76,7 +77,7 @@ class NotificationService:
             values["progress"] = progress
         if status is not None:
             values["status"] = status
-            if status in ["success", "failed"]:
+            if status in ["success", "failed", "cancelled"]:
                 values["completed_at"] = datetime.now(timezone.utc)
         if message is not None:
             values["message"] = message
@@ -136,6 +137,9 @@ class NotificationService:
         if values:
             try:
                 if db is None:
+                    async with AsyncSessionLocal() as session:
+                        await session.execute(update(Notification).where(Notification.id == id).values(**values))
+                        await session.commit()
                     return
                 await db.execute(update(Notification).where(Notification.id == id).values(**values))
                 await db.commit()

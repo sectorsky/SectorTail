@@ -64,35 +64,83 @@ def build_runtime_state(server_id: Optional[str]) -> dict[str, Any]:
     metrics: dict[str, Any] = {}
 
     # ホスト負荷 (psutil 利用可)
-    try:
-        import psutil  # type: ignore
+    #
+    # [不具合1 修正] Termux (Android) では /proc/stat / /proc/meminfo /
+    #   /proc/diskstats / /proc/net/dev などの非 root 読み取りが SELinux で
+    #   拒否され、psutil.cpu_percent() / virtual_memory() / disk_io_counters() /
+    #   net_io_counters() が PermissionError を投げる。従来コードは外側の
+    #   try/except Exception で拾ってはいたが、cpu_percent() の内部では
+    #   ERROR ログが大量に出るので、Termux 判定時はそもそも psutil を呼ばず
+    #   platform_utils.py の Termux 安全版ヘルパーを使う。
+    #   Windows / Ubuntu では従来通り psutil を直接呼ぶため、挙動は完全に変わらない。
+    from core.platform_utils import (
+        is_termux,
+        psutil_disk_root,
+        termux_cpu_percent,
+        cpu_percent_safe,
+        termux_memory_info,
+        termux_disk_usage,
+    )
 
-        cpu = psutil.cpu_percent(interval=None)
-        mem = psutil.virtual_memory()
-        swap = psutil.swap_memory()
-        disk = psutil.disk_usage("/")
-        loadavg = (0.0, 0.0, 0.0)
+    if is_termux():
         try:
-            loadavg = psutil.getloadavg()  # type: ignore[attr-defined]
-        except Exception:
-            pass
-        metrics.update({
-            "host_cpu_percent": float(cpu or 0.0),
-            "host_ram_percent": float(mem.percent or 0.0),
-            "host_ram_free_mb": float(mem.available / (1024 * 1024)),
-            "host_swap_percent": float(swap.percent or 0.0),
-            "host_disk_percent": float(disk.percent or 0.0),
-            "host_disk_free_gb": float(disk.free / (1024 ** 3)),
-            "host_load_average": float(loadavg[0]) if loadavg else 0.0,
-            "host_process_count": float(len(psutil.pids())),
-            "host_uptime_minutes": _host_uptime_minutes(),
-            "host_power_state": _power_state(),
-        })
-        # 追加: disk I/O / ネット帯域 (サンプル間差分)
-        metrics.update(_sample_disk_io())
-        metrics.update(_sample_net_io())
-    except Exception as exc:  # noqa: BLE001
-        logger.debug("psutil-based host metrics unavailable: %s", exc)
+            cpu_pct = cpu_percent_safe(interval=0.0)  # Termux 経路 (内部で termux_cpu_percent)
+            mem_t = termux_memory_info()
+            disk_t = termux_disk_usage()
+            # プロセス数: /proc の他プロセスエントリ読み取りが拒否されるため 0.0 とする。
+            metrics.update({
+                "host_cpu_percent": float(cpu_pct),
+                "host_ram_percent": float(mem_t["percent"]),
+                "host_ram_free_mb": float(mem_t["available_mb"]),
+                "host_swap_percent": 0.0,
+                "host_disk_percent": float(disk_t["percent"]),
+                "host_disk_free_gb": float(disk_t["free_gb"]),
+                "host_load_average": 0.0,
+                "host_process_count": 0.0,
+                "host_uptime_minutes": _host_uptime_minutes(),
+                "host_power_state": _power_state(),
+            })
+            # disk I/O / ネット帯域は /proc/diskstats / /proc/net/dev が
+            # 非 root で読めないため Termux では取得しない。
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("termux host metrics unavailable: %s", exc)
+    else:
+        try:
+            import psutil  # type: ignore
+
+            # [不具合② 修正] 初回呼び出しが 0 を返す psutil の挙動を避けるため
+            # interval を明示し、コア合算 / 100 超えが起きても 0–100 に正規化する。
+            cpu = cpu_percent_safe(interval=0.1)
+            mem = psutil.virtual_memory()
+            swap = psutil.swap_memory()
+            # [今回修正] Termux (Android) 対応:
+            #   デバイスルート "/" は root 権限なしでは statvfs できない場合があり、
+            #   disk_usage("/") が PermissionError/OSError を投げることがある。
+            #   psutil_disk_root() は Termux では $PREFIX / $HOME を返すため、
+            #   Windows / Ubuntu では従来通り "/" が使われ、挙動は変わらない。
+            disk = psutil.disk_usage(psutil_disk_root())
+            loadavg = (0.0, 0.0, 0.0)
+            try:
+                loadavg = psutil.getloadavg()  # type: ignore[attr-defined]
+            except Exception:
+                pass
+            metrics.update({
+                "host_cpu_percent": float(cpu or 0.0),
+                "host_ram_percent": float(mem.percent or 0.0),
+                "host_ram_free_mb": float(mem.available / (1024 * 1024)),
+                "host_swap_percent": float(swap.percent or 0.0),
+                "host_disk_percent": float(disk.percent or 0.0),
+                "host_disk_free_gb": float(disk.free / (1024 ** 3)),
+                "host_load_average": float(loadavg[0]) if loadavg else 0.0,
+                "host_process_count": float(len(psutil.pids())),
+                "host_uptime_minutes": _host_uptime_minutes(),
+                "host_power_state": _power_state(),
+            })
+            # 追加: disk I/O / ネット帯域 (サンプル間差分)
+            metrics.update(_sample_disk_io())
+            metrics.update(_sample_net_io())
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("psutil-based host metrics unavailable: %s", exc)
 
     # サーバー単位メトリクス
     if server_id:
@@ -145,6 +193,22 @@ def build_runtime_state(server_id: Optional[str]) -> dict[str, Any]:
 
 
 def _host_uptime_minutes() -> float:
+    # [不具合1 修正] Termux では psutil.boot_time() が /proc/stat を参照して
+    #   PermissionError になるため、/proc/uptime を直接読み (こちらは Android でも
+    #   一般に読み取り可)、失敗時は 0.0 を返す。
+    #   Windows / Ubuntu では従来通り psutil を使う。
+    from core.platform_utils import is_termux
+
+    if is_termux():
+        try:
+            with open("/proc/uptime", "r", encoding="utf-8") as f:
+                first = f.readline().split()
+            if first:
+                return max(0.0, float(first[0]) / 60.0)
+        except Exception:
+            pass
+        return 0.0
+
     try:
         import psutil  # type: ignore
 
@@ -161,6 +225,14 @@ def _power_state() -> str:
 
     Returns: "ac" | "battery" | "charging" | "low_power" | "unknown"
     """
+    # [不具合1 修正] Termux では psutil.sensors_battery() は未実装・例外になり
+    #   やすい。termux-api のコマンドを直接呼べばバッテリ状態も取れるが、
+            #   依存を増やさない方針のため Termux では "unknown" を返す。
+    #   Windows / Ubuntu では従来通り psutil を使う (挙動変化なし)。
+    from core.platform_utils import is_termux
+    if is_termux():
+        return "unknown"
+
     try:
         import psutil  # type: ignore
 

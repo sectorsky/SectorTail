@@ -63,6 +63,9 @@
 | Node.js | 20.x 以上 (React 19 / Next 16 に最適化) |
 | npm     | 10.x 以上 |
 
+> **対応OS:** Windows / Ubuntu / Android (Termux)
+> ※ Termux でのセットアップは後述の「📱 Android (Termux) セットアップ」を参照してください。
+
 ---
 
 ### 🪟 Windows / 🐧 Ubuntu 共通セットアップ
@@ -103,6 +106,68 @@ cd frontend
 npm install
 cd ..
 ```
+
+---
+
+### 📱 Android (Termux) セットアップ
+
+Termux (Android 上の Linux 互換環境) でも動作します。
+Java 版サーバー (Vanilla / Paper / Forge / Fabric / NeoForge) が利用可能です。
+
+> **⚠️ Bedrock Dedicated Server について**
+> 公式 BDS は x86_64 / glibc 前提の Linux バイナリのみ配布されており、
+> ARM + bionic libc の Termux では実行できません。
+> そのため、Termux 環境では Bedrock サーバーの作成・起動をアプリ側で明示的に拒否します。
+
+#### 1. パッケージ導入
+```bash
+pkg update && pkg upgrade -y
+pkg install -y python python-psutil nodejs-lts 7zip clang make pkg-config
+# Minecraft 1.20.5+ / 1.21 系なら OpenJDK 21、それより古い場合は要件に応じて openjdk-17 等
+pkg install -y openjdk-21
+```
+
+#### 2. リポジトリ取得と .env 作成 (Windows / Ubuntu と同じ)
+```bash
+git clone https://github.com/yourname/sector-tail.git
+cd sector-tail
+cp .env.example .env
+```
+
+#### 3. バックエンドのセットアップ
+Termux 用 requirements は、Android bionic でビルド不能な `pyppmd` と、
+未使用の Paramiko が引き込む PyNaCl を除外しています。7Z バックアップは `pkg` の
+`7zip` を使用するため、ZIP / tar.gz / 7Z の機能は維持されます。
+
+最短では、ルートで以下を実行してください（依存関係とフロントエンドをまとめて導入します）。
+```bash
+./setup-termux.sh
+```
+
+手動で実行する場合は次の通りです。
+```bash
+cd backend
+python -m pip install -r requirements-termux.txt
+cd ../frontend
+npm install
+cd ..
+```
+
+#### 4. 起動（1つの Termux ターミナル）
+```bash
+./start-termux.sh
+```
+
+このスクリプトはバックエンドとフロントエンドを同一セッションで起動し、`Ctrl+C` で両方を停止します。
+
+ブラウザで `http://localhost:3000` にアクセスしてください。
+
+> **補足:**
+> - Java は `pkg install openjdk-*` で導入したもの (`$PREFIX/lib/jvm/...`) が自動検出されます。
+>   Adoptium からの自動ダウンロードは Termux では無効化されています (glibc 非互換のため)。
+> - バックグラウンド実行には Termux:API の `termux-wake-lock` 取得を推奨します。
+> - 外部ストレージ (SD カード等) へのサーバーデータ配置は、パーミッションの都合上非推奨です。
+>   既定の `./servers` 配下 (Termux ホーム内) を使用してください。
 
 ---
 

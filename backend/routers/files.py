@@ -9,6 +9,7 @@ from database import get_db
 from models import MinecraftServer
 from core.security import get_current_user
 from services import file_service
+from services.notification_service import NotificationService
 from core.config import settings
 
 router = APIRouter()
@@ -22,6 +23,33 @@ async def _get_server_dir(server_id: str, db: AsyncSession) -> str:
     if not server:
         raise HTTPException(404, detail="サーバーが見つかりません")
     return server.directory
+
+
+async def _emit_file_notification(
+    db: AsyncSession,
+    *,
+    server_id: str,
+    user_id: str | None,
+    title: str,
+    message: str,
+    status: str = "success",
+    progress: int = 100,
+) -> None:
+    notif = await NotificationService.create(
+        db,
+        type="file",
+        title=title,
+        message=message,
+        server_id=None if server_id == "global" else server_id,
+        user_id=user_id,
+    )
+    await NotificationService.update(
+        db,
+        notif.id,
+        status=status,
+        progress=progress,
+        message=message,
+    )
 
 
 @router.get("/{server_id}/list")
@@ -132,7 +160,15 @@ async def upload_file(
     content = await file.read()
     with open(safe, "wb") as f:
         f.write(content)
-    return {"message": "アップロード完了", "path": os.path.relpath(safe, base)}
+    # 改修⑤: ハードコード英語/日本語を i18n キー形式へ変更。
+    await _emit_file_notification(
+        db,
+        server_id=server_id,
+        user_id=getattr(current_user, "id", None),
+        title="i18n:files.notif_upload_title",
+        message=f"i18n:files.notif_uploaded?path={os.path.relpath(safe, base)}",
+    )
+    return {"message": "i18n:files.uploaded", "path": os.path.relpath(safe, base)}
 
 
 @router.get("/{server_id}/download")
@@ -151,8 +187,22 @@ async def download_file(
     if os.path.isdir(full_path):
         temp_zip = await file_service.create_batch_download_zip(base, [path])
         background_tasks.add_task(os.remove, temp_zip)
+        await _emit_file_notification(
+            db,
+            server_id=server_id,
+            user_id=getattr(current_user, "id", None),
+            title="i18n:files.notif_download_title",
+            message=f"i18n:files.notif_prepared_archive?path={path}",
+        )
         return FileResponse(temp_zip, filename=f"{os.path.basename(full_path)}.zip")
         
+    await _emit_file_notification(
+        db,
+        server_id=server_id,
+        user_id=getattr(current_user, "id", None),
+        title="i18n:files.notif_download_title",
+        message=f"i18n:files.notif_prepared_file?path={path}",
+    )
     return FileResponse(full_path, filename=os.path.basename(full_path))
 
 
@@ -179,6 +229,13 @@ async def compress_files(
     base = await _get_server_dir(server_id, db)
     ok = await file_service.compress_paths(base, body["paths"], body["dest_name"])
     if not ok: raise HTTPException(400, detail="圧縮に失敗しました")
+    await _emit_file_notification(
+        db,
+        server_id=server_id,
+        user_id=getattr(current_user, "id", None),
+        title="i18n:files.notif_archive_title",
+        message=f"i18n:files.notif_archive_created?name={body['dest_name']}",
+    )
     return {"success": True}
 
 
@@ -192,6 +249,13 @@ async def extract_file(
     base = await _get_server_dir(server_id, db)
     ok = await file_service.extract_archive(base, body["path"])
     if not ok: raise HTTPException(400, detail="解凍に失敗しました")
+    await _emit_file_notification(
+        db,
+        server_id=server_id,
+        user_id=getattr(current_user, "id", None),
+        title="i18n:files.notif_extract_title",
+        message=f"i18n:files.notif_extracted?path={body['path']}",
+    )
     return {"success": True}
 
 
@@ -252,8 +316,22 @@ async def batch_download(
     
     if len(paths) == 1 and os.path.isfile(file_service.safe_path(base, paths[0])):
         full_path = file_service.safe_path(base, paths[0])
+        await _emit_file_notification(
+            db,
+            server_id=server_id,
+            user_id=getattr(current_user, "id", None),
+            title="i18n:files.notif_batch_download_title",
+            message=f"i18n:files.notif_prepared_file?path={paths[0]}",
+        )
         return FileResponse(full_path, filename=os.path.basename(full_path))
         
     temp_zip = await file_service.create_batch_download_zip(base, paths)
     background_tasks.add_task(os.remove, temp_zip)
+    await _emit_file_notification(
+        db,
+        server_id=server_id,
+        user_id=getattr(current_user, "id", None),
+        title="i18n:files.notif_batch_download_title",
+        message=f"i18n:files.notif_prepared_items?count={len(paths)}",
+    )
     return FileResponse(temp_zip, filename="selected_files.zip")

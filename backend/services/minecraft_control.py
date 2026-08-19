@@ -58,6 +58,8 @@ from __future__ import annotations
 import logging
 import os
 from dataclasses import dataclass, field
+# [今回追加] サーバー最終起動日時 (last_started_at) の記録用。
+from datetime import datetime, timezone
 from typing import Any, Optional
 
 from sqlalchemy import select
@@ -69,7 +71,10 @@ from services.minecraft import (
     ForgeProcess,
     MinecraftManager,
     MinecraftProcess,
+    NeoForgeProcess,
 )
+# [改修①-2] 起動ファイル名の正規化と実在判定は単一ソース (launch_command) を使う。
+from services.launch_command import _bedrock_default_exe, launch_file_exists
 from services.java_manager import ensure_java, get_required_java
 
 logger = logging.getLogger(__name__)
@@ -102,64 +107,90 @@ def _check_jar_ready(server: MinecraftServer) -> bool:
     import glob
     import platform
 
+    from core.platform_utils import is_termux
+
     if not server.directory or not os.path.isdir(server.directory):
         return False
 
     if server.server_type == "bedrock":
-        exe = "bedrock_server.exe" if platform.system().lower() == "windows" else "bedrock_server"
-        path = os.path.join(server.directory, exe)
-        return os.path.isfile(path) and os.path.getsize(path) > 0
+        # [今回追加] Termux では Bedrock 公式バイナリが動作しないため、
+        # 起動可能チェック自体を False に倒して UI 側で開始不可とする。
+        if is_termux():
+            return False
+        # [改修①] 起動ファイル名 (launch_file) 指定時はその存在を確認する。
+        # [改修①-2] 実在判定ロジックを単一ソース (launch_file_exists) に統一。
+        # 未指定時は OS 既定の実行ファイル名 (従来挙動) で判定する。
+        return launch_file_exists(
+            server.directory, "bedrock",
+            (getattr(server, "launch_file", "") or "").strip(),
+            _bedrock_default_exe(),
+        )
 
-    if server.server_type == "forge":
-        if server.jar_file:
-            jar_path = os.path.join(server.directory, server.jar_file)
-            if os.path.isfile(jar_path) and os.path.getsize(jar_path) > 0:
-                return True
+    if server.server_type in ("forge", "neoforge"):
+        # Forge / NeoForge は argfile / run.sh 経由でも起動できるため、
+        # launch_file (jar) が無くても argfile 等が存在すれば起動可能とみなす。
         arg_name = "win_args.txt" if platform.system().lower() == "windows" else "unix_args.txt"
-        if glob.glob(os.path.join(
-            server.directory, "libraries", "net", "minecraftforge", "forge", "*", arg_name
-        )):
+        if server.server_type == "forge":
+            sub = ("libraries", "net", "minecraftforge", "forge")
+        else:
+            sub = ("libraries", "net", "neoforged", "neoforge")
+        if glob.glob(os.path.join(server.directory, *sub, "*", arg_name)):
             return True
         run_script = "run.bat" if platform.system().lower() == "windows" else "run.sh"
         if os.path.isfile(os.path.join(server.directory, run_script)):
             return True
-        return False
+        # argfile / run.sh が無い場合は launch_file (jar) の実在で判定する。
+        return launch_file_exists(
+            server.directory, server.server_type,
+            (getattr(server, "launch_file", "") or "").strip(),
+            server.jar_file,
+        )
 
-    if not server.jar_file:
-        return False
-    jar_path = os.path.join(server.directory, server.jar_file)
-    return os.path.isfile(jar_path) and os.path.getsize(jar_path) > 0
+    # [改修①] 起動ファイル名 (launch_file) 優先で実在確認する。
+    # [改修①-2] 実在判定ロジックを単一ソース (launch_file_exists) に統一。
+    return launch_file_exists(
+        server.directory, server.server_type,
+        (getattr(server, "launch_file", "") or "").strip(),
+        server.jar_file,
+    )
+
+
+# [改修①] 旧来のローカル実装は廃止し、services/server_properties.py の
+# 集約実装へ委譲する (Java だけでなく Bedrock の server-portv6 にも対応し、
+# ファイルが存在しない場合は作成しない = 従来挙動を維持)。
+from services.server_properties import sync_server_properties as _sync_props_impl
 
 
 def _sync_server_properties(server_dir: str, port: int) -> None:
-    """server.properties の server-port / query.port を書き換える。
-    router 側の同名関数を services 層に複製した版 (両者が壊れない保証のため)。
+    """server.properties の server-port / query.port (Bedrock は server-portv6) を
+    書き換える薄いラッパー。
+
+    スケジューラ経由の起動では「既に存在する server.properties だけを更新する」
+    従来挙動を保つため create=False で委譲する
+    (新規作成が必要な経路は routers/servers.py 側で create=True を使う)。
     """
-    props_path = os.path.join(server_dir, "server.properties")
-    if not os.path.isfile(props_path):
-        return
-    try:
-        with open(props_path, "r", encoding="utf-8", errors="replace") as f:
-            lines = f.readlines()
-        new_lines, port_written, query_written = [], False, False
-        for line in lines:
-            if line.startswith("server-port="):
-                new_lines.append(f"server-port={port}\n")
-                port_written = True
-            elif line.startswith("query.port="):
-                new_lines.append(f"query.port={port}\n")
-                query_written = True
-            else:
-                new_lines.append(line)
-        if not port_written:
-            new_lines.append(f"server-port={port}\n")
-        if not query_written:
-            new_lines.append(f"query.port={port}\n")
-        with open(props_path, "w", encoding="utf-8") as f:
-            f.writelines(new_lines)
-        logger.info(f"server.properties synced port={port} at {server_dir}")
-    except Exception as exc:  # noqa: BLE001
-        logger.warning(f"Failed to sync server.properties: {exc}")
+    class _ServerShim:
+        # [改修④] port_secondary を追加 (シム経由では未設定=None → 従来挙動を維持)。
+        # [今回改修] mc_version を追加 (Java 版 MOTD の保存形式エンコード判定用)。
+        __slots__ = ("directory", "port", "server_type", "motd", "name", "port_secondary",
+                     "mc_version")
+
+        def __init__(self, directory: str, port: int):
+            self.directory      = directory
+            self.port           = int(port)
+            # シム経路では MC バージョン不明 → 空文字 (安全側=エスケープで保存)。
+            self.mc_version     = ""
+            # server_type が不明な経路でも Java キー (server-port/query.port) は
+            # Bedrock でも存在するため、既定は Java キー群で同期する。
+            # Bedrock の IPv6 キーは routers 側 (server_type 判明済み) で同期される。
+            self.server_type    = ""
+            # motd=None → 集約実装が MOTD 行に触れない (既存値の空上書き防止)。
+            self.motd           = None
+            # port_secondary=None → Bedrock=port+1 / Java=port の従来挙動で同期。
+            self.port_secondary = None
+            self.name           = os.path.basename(directory.rstrip(os.sep)) or directory
+
+    _sync_props_impl(_ServerShim(server_dir, port), create=False)
 
 
 # ---------------------------------------------------------------------------
@@ -170,15 +201,39 @@ async def _build_process_for(server: MinecraftServer) -> MinecraftProcess:
     router の start_server() と整合する構成。
     """
     if server.server_type == "bedrock":
-        return BedrockProcess(server_id=server.id, server_dir=server.directory)
+        # [改修①] サーバー単位の起動ファイル名を Bedrock プロセスへ渡す。
+        return BedrockProcess(
+            server_id=server.id,
+            server_dir=server.directory,
+            launch_file=(getattr(server, "launch_file", "") or "").strip(),
+        )
 
     java_path = await ensure_java(server.mc_version)
+
+    # [改修①-2] 起動ファイル名を全タイプのプロセスへ統一的に渡すため共通化。
+    launch_file = (getattr(server, "launch_file", "") or "").strip()
 
     if server.server_type == "forge":
         return ForgeProcess(
             server_id=server.id,
             server_dir=server.directory,
             jar_file=server.jar_file,
+            launch_file=launch_file,
+            java_path=java_path,
+            min_mem=server.min_memory,
+            max_mem=server.max_memory,
+            jvm_args=server.jvm_args,
+        )
+    if server.server_type == "neoforge":
+        # [改修①-2] バグ修正: 旧実装は NeoForge を汎用 MinecraftProcess で生成していたため、
+        # argfile (libraries/net/neoforged/...) / run.sh 経由の起動が一切使われず、
+        # 常に `-jar <jar_file>` で起動されていた (プレビューとの食い違いの一因)。
+        # HTTP ルータ (routers/servers.py) と同じ NeoForgeProcess を使うよう統一する。
+        return NeoForgeProcess(
+            server_id=server.id,
+            server_dir=server.directory,
+            jar_file=server.jar_file,
+            launch_file=launch_file,
             java_path=java_path,
             min_mem=server.min_memory,
             max_mem=server.max_memory,
@@ -189,6 +244,7 @@ async def _build_process_for(server: MinecraftServer) -> MinecraftProcess:
             server_id=server.id,
             server_dir=server.directory,
             jar_file=server.jar_file,
+            launch_file=launch_file,
             java_path=java_path,
             min_mem=server.min_memory,
             max_mem=server.max_memory,
@@ -198,6 +254,10 @@ async def _build_process_for(server: MinecraftServer) -> MinecraftProcess:
         server_id=server.id,
         server_dir=server.directory,
         jar_file=server.jar_file,
+        # [改修①-2] バグ修正: 旧実装は Vanilla/Paper の MinecraftProcess に
+        # launch_file を渡していなかったため、スケジューラ経由の起動では
+        # 設定された起動ファイル名が無視されて常に jar_file で起動されていた。
+        launch_file=launch_file,
         java_path=java_path,
         min_mem=server.min_memory,
         max_mem=server.max_memory,
@@ -247,11 +307,22 @@ async def ensure_minecraft_process(
     if not server.eula_accepted:
         return None, server, "eula_not_accepted"
     if not _check_jar_ready(server):
+        # [改修①-2] ユーザーへ原因を正確に伝えるため、
+        # 「設定された起動ファイル名が実在しない」ケースを区別する。
+        # (Forge/NeoForge は argfile / run.sh があれば jar 不在でも起動可能なため、
+        #  ここに到達した時点で起動手段が存在しない = ファイル未配置が原因)
+        lf = (getattr(server, "launch_file", "") or "").strip()
+        if not launch_file_exists(
+            server.directory or "", server.server_type or "", lf, server.jar_file or ""
+        ):
+            return None, server, "launch_file_not_found"
         return None, server, "jar_not_ready"
 
-    # 起動直前ポート同期 (Bedrock は除外)
-    if server.server_type != "bedrock" and server.directory:
-        _sync_server_properties(server.directory, server.port)
+    # [改修①] 起動直前ポート同期。
+    # server レコードが完全に手元にあるため server_type まで正確に反映できる
+    # 集約実装を直接呼ぶ (Bedrock も server-port / server-portv6 を同期)。
+    if server.directory:
+        _sync_props_impl(server, create=False)
 
     if not proc:
         proc = await _build_process_for(server)
@@ -287,6 +358,8 @@ async def perform_server_start(db: Any, server_id: str) -> ServerControlResult:
     if ok and server is not None:
         try:
             server.status = "running"
+            # [今回追加] スケジューラ経由の起動でも最終起動日時を記録する。
+            server.last_started_at = datetime.now(timezone.utc)
             if server.server_type != "bedrock":
                 server.java_version = str(get_required_java(server.mc_version))
             await db.commit()
@@ -372,6 +445,8 @@ async def perform_server_restart(db: Any, server_id: str) -> ServerControlResult
     if started and server is not None:
         try:
             server.status = "running"
+            # [今回追加] 再起動成功時も最終起動日時を更新する。
+            server.last_started_at = datetime.now(timezone.utc)
             if server.server_type != "bedrock":
                 server.java_version = str(get_required_java(server.mc_version))
             await db.commit()
@@ -443,6 +518,8 @@ async def perform_server_force_restart(db: Any, server_id: str) -> ServerControl
     if started and server is not None:
         try:
             server.status = "running"
+            # [今回追加] 強制再起動成功時も最終起動日時を更新する。
+            server.last_started_at = datetime.now(timezone.utc)
             if server.server_type != "bedrock":
                 server.java_version = str(get_required_java(server.mc_version))
             await db.commit()

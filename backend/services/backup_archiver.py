@@ -38,7 +38,7 @@ import zipfile
 from pathlib import Path
 from typing import Callable, Iterable, List, Optional, Tuple
 
-import py7zr
+from services import sevenzip
 
 
 # 進捗コールバック型: (done_bytes:int, total_bytes:int) -> None
@@ -210,8 +210,7 @@ def verify_archive_integrity(archive_path: str, fmt: str) -> bool:
             tf.getmembers()
             return True
     if fmt == "7z":
-        with py7zr.SevenZipFile(archive_path, mode="r") as sz:
-            return sz.test() is None
+        return sevenzip.test(archive_path)
     return False
 
 
@@ -241,24 +240,12 @@ def _list_archive_entries(archive_path: str, fmt: str) -> dict[str, int]:
                 entries[key] = int(member.size)
         return entries
     if fmt == "7z":
-        with py7zr.SevenZipFile(archive_path, mode="r") as sz:
-            try:
-                for info in sz.list():
-                    name = getattr(info, "filename", None) or ""
-                    if not name:
-                        continue
-                    is_dir = bool(getattr(info, "is_directory", False))
-                    if is_dir or name.endswith("/"):
-                        continue
-                    key = name.replace("\\", "/").lstrip("/")
-                    size = getattr(info, "uncompressed", None)
-                    entries[key] = int(size) if isinstance(size, int) else -1
-            except Exception:  # noqa: BLE001
-                for name in sz.getnames():
-                    if not name or name.endswith("/"):
-                        continue
-                    key = name.replace("\\", "/").lstrip("/")
-                    entries.setdefault(key, -1)
+        for info in sevenzip.list_entries(archive_path):
+            name = str(info.get("name", ""))
+            if not name or bool(info.get("is_dir", False)) or name.endswith("/"):
+                continue
+            key = name.replace("\\", "/").lstrip("/")
+            entries[key] = int(info.get("size", -1))
         return entries
     return entries
 
@@ -384,18 +371,10 @@ def _create_7z(
     items: List[Tuple[str, str]],
     progress_cb: ProgressCb,
 ) -> None:
-    filters = [{"id": py7zr.FILTER_LZMA2, "preset": max(0, min(9, level))}]
     total = _total_size(items)
-    done = 0
     _emit(progress_cb, 0, total)
-    with py7zr.SevenZipFile(archive_path, "w", filters=filters) as sz:
-        for file_path, rel in items:
-            sz.write(file_path, rel)
-            try:
-                done += os.path.getsize(file_path)
-            except OSError:
-                pass
-            _emit(progress_cb, done, total)
+    sevenzip.create(archive_path, level, items)
+    # Both py7zr and the Termux 7zip CLI report only archive-level completion.
     _emit(progress_cb, total, total)
 
 

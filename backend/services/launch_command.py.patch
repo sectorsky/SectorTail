@@ -1,0 +1,151 @@
+--- a/backend/services/launch_command.py
++++ b/backend/services/launch_command.py
+@@ -0,0 +1,148 @@
++"""
++起動コマンド (起動プレビュー) の生成ロジック
++==============================================
++
++[今回追加 - 改修①]
++サーバー単位設定に追加された「起動ファイル名 (launch_file)」と、
++既存の最大メモリ / 最小メモリ / JVM引数を用いて、実際に Minecraft サーバーが
++起動される際の完全なコマンドラインを **設定画面に表示するためだけに**
++生成する。
++
++- 実際の起動処理 (services/minecraft.py) は本モジュールを利用せず、
++  従来通り asyncio.create_subprocess_exec に list を渡す。
++  そのため既存起動動作を一切変更しない。
++- 本モジュールが返すのは "表示用" の文字列 (list[str] + join 済み文字列)。
++- Java 版と Bedrock (統合版) を判定し、Bedrock ではメモリ / JVM引数など
++  Java 固有の要素を含めない。
++- Windows / Ubuntu / Termux 全プラットフォームで同一のロジックで動作する
++  (実行ファイル判定のみ Windows: bedrock_server.exe / それ以外: bedrock_server)。
++
++戻り値
++------
++build_launch_preview(server_type, launch_file, min_mem, max_mem, jvm_args)
++    -> {
++        "argv": [str, ...],   # 表示用トークン
++        "command": str,       # スペース区切りに join 済み文字列
++        "edition": "java" | "bedrock",
++        "notes": {            # 表示制御 (UI 側で使うヒント)
++            "memory_relevant": bool,   # Java 版のみ True
++            "jvm_args_relevant": bool, # Java 版のみ True
++        },
++      }
++"""
++from __future__ import annotations
++
++import platform
++import shlex
++from typing import Any, Dict, List
++
++
++# Bedrock を示す server_type の候補 (拡張性のため set 化)
++_BEDROCK_TYPES = {"bedrock"}
++
++
++def _is_bedrock(server_type: str | None) -> bool:
++    return (server_type or "").strip().lower() in _BEDROCK_TYPES
++
++
++def _bedrock_default_exe() -> str:
++    """OS に応じた Bedrock 実行ファイル名 (拡張子付き) を返す。"""
++    if platform.system().lower() == "windows":
++        return "bedrock_server.exe"
++    return "bedrock_server"
++
++
++def _normalize_launch_file(server_type: str, launch_file: str | None) -> str:
++    """起動ファイル名を正規化する。
++
++    - Bedrock: 空欄なら OS ごとの既定実行ファイル名。
++    - Java 版: 空欄なら "server.jar" を既定値とする。
++    - どちらもユーザー指定を尊重する。前後空白のみ除去。
++    """
++    lf = (launch_file or "").strip()
++    if _is_bedrock(server_type):
++        return lf or _bedrock_default_exe()
++    return lf or "server.jar"
++
++
++def _split_jvm_args(jvm_args: str | None) -> List[str]:
++    """JVM 引数文字列をトークン化する。
++
++    - 空 / None は空リスト。
++    - fabric_loader= / fabric_installer= / bedrock_manual_url= といった
++      "メタ情報プレフィックス" は起動コマンドとしては渡されないため除外する
++      (services/minecraft.py:FabricProcess._clean_jvm_args と整合)。
++    """
++    if not jvm_args:
++        return []
++    try:
++        tokens = shlex.split(jvm_args)
++    except ValueError:
++        # 引用符が閉じていない等の場合は素朴に split
++        tokens = jvm_args.split()
++    _META = ("fabric_loader=", "fabric_installer=", "bedrock_manual_url=")
++    return [t for t in tokens if not any(t.startswith(p) for p in _META)]
++
++
++def build_launch_preview(
++    server_type: str,
++    launch_file: str,
++    min_mem: str,
++    max_mem: str,
++    jvm_args: str,
++    *,
++    java_path: str = "java",
++) -> Dict[str, Any]:
++    """起動コマンドのプレビュー (表示用) を生成する。
++
++    Parameters
++    ----------
++    server_type : str
++        "vanilla" / "paper" / "forge" / "neoforge" / "fabric" / "bedrock"
++    launch_file : str
++        起動ファイル名 (Java版=jar名 / Bedrock=実行ファイル名)。
++        空欄の場合は既定値へフォールバックする。
++    min_mem, max_mem : str
++        "1G" / "2048M" 等の JVM メモリ指定。Bedrock では無視される。
++    jvm_args : str
++        追加 JVM 引数 (スペース区切り)。Bedrock では無視される。
++    java_path : str
++        表示に用いる Java 実行ファイル (既定 "java")。
++        設定画面のプレビュー用途では実際のパスまで解決しないため、
++        呼び出し側が任意で置き換え可能。
++    """
++    is_bedrock = _is_bedrock(server_type)
++    lf = _normalize_launch_file(server_type, launch_file)
++
++    if is_bedrock:
++        # 統合版: メモリ / JVM引数は使わない。単にバイナリを実行するだけ。
++        argv = [f"./{lf}" if not lf.startswith("./") and platform.system().lower() != "windows" else lf]
++        return {
++            "argv": argv,
++            "command": " ".join(argv),
++            "edition": "bedrock",
++            "notes": {
++                "memory_relevant": False,
++                "jvm_args_relevant": False,
++            },
++        }
++
++    # Java 版: services/minecraft.py:MinecraftProcess.start と同じ順序で組み立てる
++    #   java -Xms<min> -Xmx<max> <jvm_args...> -jar <launch_file> --nogui
++    argv: List[str] = [java_path or "java"]
++    if min_mem:
++        argv.append(f"-Xms{min_mem}")
++    if max_mem:
++        argv.append(f"-Xmx{max_mem}")
++    argv.extend(_split_jvm_args(jvm_args))
++    argv.extend(["-jar", lf, "--nogui"])
++
++    return {
++        "argv": argv,
++        "command": " ".join(argv),
++        "edition": "java",
++        "notes": {
++            "memory_relevant": True,
++            "jvm_args_relevant": True,
++        },
++    }

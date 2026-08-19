@@ -26,10 +26,25 @@ from typing import Dict, Optional, List, Set
 import psutil
 
 from core.config import settings
+from core.platform_utils import is_termux, process_cpu_percent_safe
 from services.java_manager import ensure_java
 from services.neoforge_version import derive_mc_version as _neoforge_derive_mc_version
+# [改修①-2] 起動コマンド生成を単一ソース (services/launch_command.py) へ集約。
+# 実起動と設定画面プレビューが同じロジックを使うため両者は常に一致する。
+from services.launch_command import build_launch_argv, find_modded_argfile
 
 logger = logging.getLogger(__name__)
+
+
+# [改修①-2/i18n] コンソールへ配信するユーザー向けシステムメッセージは
+# ハードコードせず ``[i18n:<key>?param=value]`` 形式で送る。
+# フロントエンド (ConsoleViewer) がこの形式を検出して現在言語 (ja/en) に翻訳する。
+def _i18n_msg(key: str, **params) -> str:
+    from urllib.parse import quote
+    qs = ""
+    if params:
+        qs = "?" + "&".join(f"{k}={quote(str(v))}" for k, v in params.items())
+    return f"[Sector-Tail] [i18n:{key}{qs}]"
 
 
 def _decode_line(raw: bytes) -> str:
@@ -51,10 +66,14 @@ class MinecraftProcess:
     """Java版サーバーのプロセス管理"""
 
     def __init__(self, server_id: str, server_dir: str, jar_file: str,
-                 java_path: str, min_mem: str, max_mem: str, jvm_args: str):
+                 java_path: str, min_mem: str, max_mem: str, jvm_args: str,
+                 launch_file: Optional[str] = None):
         self.server_id = server_id
         self.server_dir = server_dir
         self.jar_file = jar_file
+        # [改修①] サーバー単位の起動ファイル名。未指定 (None/空) は jar_file にフォールバック。
+        # 実際の起動コマンド (-jar の引数) にはこちらを使用する。
+        self.launch_file = (launch_file or "").strip() or jar_file
         self.java_path = java_path
         self.min_mem = min_mem
         self.max_mem = max_mem
@@ -119,7 +138,7 @@ class MinecraftProcess:
                             if kw in decoded:
                                 logger.warning(f"Server {self.server_id} crashed (keyword detected: {kw})")
                                 self.status = "crashed"
-                                await self._broadcast(f"[Sector-Tail] ⚠️ Server crashed (keyword detected: {kw})")
+                                await self._broadcast(_i18n_msg("console.crash_keyword", kw=kw))
                                 try:
                                     self.process.kill()
                                 except Exception:
@@ -136,14 +155,18 @@ class MinecraftProcess:
         if self.process and self.process.returncode is None:
             return False
 
-        cmd =[
-            self.java_path,
-            f"-Xms{self.min_mem}",
-            f"-Xmx{self.max_mem}",
-        ]
-        if self.jvm_args:
-            cmd.extend(self.jvm_args.split())
-        cmd.extend(["-jar", self.jar_file, "--nogui"])
+        # [改修①-2] 起動コマンドは単一ソース (build_launch_argv) から生成する。
+        # 設定画面のプレビューと実起動で同じコマンドが使われることを保証する。
+        cmd = build_launch_argv(
+            "vanilla",
+            self.launch_file,
+            self.min_mem,
+            self.max_mem,
+            self.jvm_args,
+            jar_file=self.jar_file,
+            java_path=self.java_path,
+            server_dir=self.server_dir,
+        )
 
         try:
             self.process = await asyncio.create_subprocess_exec(
@@ -192,7 +215,7 @@ class MinecraftProcess:
         if self.status == "running":
             self.status = "crashed"
             logger.warning(f"Server {self.server_id} crashed (code={returncode})")
-            await self._broadcast(f"[Sector-Tail] ⚠️ Server crashed (exit code: {returncode})")
+            await self._broadcast(_i18n_msg("console.crash_exit_code", code=returncode))
 
     async def send_command(self, command: str) -> bool:
         if not self.process or self.process.stdin is None:
@@ -204,6 +227,35 @@ class MinecraftProcess:
         except Exception as e:
             logger.error(f"Command send error: {e}")
             return False
+
+    async def get_online_player_count(self, timeout: float = 5.0) -> Optional[int]:
+        """[改修⑥] 現在の参加プレイヤー数を取得する。
+
+        コンソールコマンド ``list`` を送信し、ログバッファに新たに出力される
+        "There are X of a max of Y players online" (Java 版) /
+        "There are X/Y players online" (Bedrock 版) の行から人数をパースする。
+
+        - プロセス非稼働 / コマンド送信失敗 / タイムアウト / パース失敗時は
+          None を返す (呼び出し側は「取得不可」として表示をフォールバック)。
+        - 既存のログ購読 (WebSocket コンソール等) には影響しない。
+        - ログ解析のみで完結するため、RCON 等の追加設定は不要。
+          Windows / Ubuntu / Termux の全環境で同一コードパスで動作する。
+        """
+        if self.status != "running" or not self.process:
+            return None
+        before = len(self.log_buffer)
+        if not await self.send_command("list"):
+            return None
+        pattern_java = re.compile(r"There are (\d+) of a max of (\d+) players online")
+        pattern_bedrock = re.compile(r"There are (\d+)/(\d+) players online")
+        attempts = max(1, int(timeout / 0.2))
+        for _ in range(attempts):
+            for line in self.log_buffer[before:]:
+                m = pattern_java.search(line) or pattern_bedrock.search(line)
+                if m:
+                    return int(m.group(1))
+            await asyncio.sleep(0.2)
+        return None
 
     async def stop(self) -> bool:
         self.status = "stopping"
@@ -245,10 +297,7 @@ class MinecraftProcess:
 
         try:
             proc = psutil.Process(self.pid)
-            return {
-                "cpu": proc.cpu_percent(interval=0.1),
-                "memory_mb": proc.memory_info().rss / 1024 / 1024,
-            }
+            mem_mb = proc.memory_info().rss / 1024 / 1024
         except (psutil.NoSuchProcess, psutil.AccessDenied):
             if self.status in ("running", "starting", "stopping"):
                 self.status = "stopped"
@@ -256,13 +305,23 @@ class MinecraftProcess:
                 self.process = None
             return {"cpu": 0.0, "memory_mb": 0.0}
 
+        # CPU% はプラットフォーム共通ヘルパで取得 (0-100 に正規化+クランプ)。
+        # - Windows / Ubuntu : psutil 経由 + コア数正規化
+        # - Termux          : 自プロセス % で代用 (子 PID は権限不足のため)
+        cpu = 0.0
+        try:
+            cpu = process_cpu_percent_safe(self.pid, interval=0.1)
+        except Exception:
+            cpu = 0.0
+        return {"cpu": cpu, "memory_mb": mem_mb}
+
 
 class BedrockProcess(MinecraftProcess):
     """
     Bedrock Dedicated Server 専用プロセス管理
     """
 
-    def __init__(self, server_id: str, server_dir: str):
+    def __init__(self, server_id: str, server_dir: str, launch_file: str = ""):
         super().__init__(
             server_id=server_id,
             server_dir=server_dir,
@@ -271,9 +330,15 @@ class BedrockProcess(MinecraftProcess):
             min_mem="",
             max_mem="",
             jvm_args="",
+            launch_file=launch_file,
         )
 
     def _get_executable(self) -> str:
+        # [改修①] サーバー単位の起動ファイル名 (launch_file) が指定されていれば優先使用。
+        # 未指定時は OS 既定の実行ファイル名 (従来挙動) を使う。
+        custom = (self.launch_file or "").strip()
+        if custom:
+            return os.path.join(self.server_dir, custom)
         if platform.system().lower() == "windows":
             exe = os.path.join(self.server_dir, "bedrock_server.exe")
         else:
@@ -291,9 +356,25 @@ class BedrockProcess(MinecraftProcess):
         if self.process and self.process.returncode is None:
             return False
 
+        # [今回追加] Termux (Android) 対応:
+        #   公式 Bedrock Dedicated Server は x86_64 / glibc 前提の Linux バイナリ
+        #   のみ配布されており、ARM + bionic libc の Termux では実行できない。
+        #   そのまま spawn すると不可解な Exec format error 等になるため、
+        #   ここで明示的に起動を拒否し、理由をコンソールへ通知する。
+        if is_termux():
+            logger.error(
+                f"Server {self.server_id}: Bedrock Dedicated Server is not supported on Termux"
+            )
+            # [改修①-2/i18n] ハードコード日本語を廃止し i18n キーで配信する。
+            await self._broadcast(_i18n_msg("console.bedrock_not_supported_termux"))
+            self.status = "crashed"
+            return False
+
         exe = self._get_executable()
         if not os.path.exists(exe):
             logger.error(f"Bedrock executable not found: {exe}")
+            # [改修①-2] 実行ファイル不在時もユーザーへ理由を通知する。
+            await self._broadcast(_i18n_msg("console.launch_file_not_found", file=os.path.basename(exe)))
             self.status = "crashed"
             return False
 
@@ -371,19 +452,19 @@ class FabricProcess(MinecraftProcess):
         if self.process and self.process.returncode is None:
             return False
 
-        # Fabric server jar は直接 -jar で起動できる (インストーラー不要)
-        cmd =[
-            self.java_path,
-            f"-Xms{self.min_mem}",
-            f"-Xmx{self.max_mem}",
-        ]
-
-        # fabric_loader= / fabric_installer= を除いた JVM オプションのみ追加
-        clean_args = self._clean_jvm_args()
-        if clean_args:
-            cmd.extend(clean_args)
-
-        cmd.extend(["-jar", self.jar_file, "--nogui"])
+        # [改修①-2] 起動コマンドは単一ソース (build_launch_argv) から生成する。
+        # fabric_loader= / fabric_installer= 等のメタ情報プレフィックスは
+        # build_launch_argv 側で除外される (FabricProcess._clean_jvm_args と同一規則)。
+        cmd = build_launch_argv(
+            "fabric",
+            self.launch_file,
+            self.min_mem,
+            self.max_mem,
+            self.jvm_args,
+            jar_file=self.jar_file,
+            java_path=self.java_path,
+            server_dir=self.server_dir,
+        )
 
         try:
             self.process = await asyncio.create_subprocess_exec(
@@ -440,33 +521,10 @@ class ForgeProcess(MinecraftProcess):
         return rel.replace(os.sep, "/")
 
     def _find_forge_argfile(self) -> Optional[str]:
-        arg_name = "win_args.txt" if platform.system().lower() == "windows" else "unix_args.txt"
-        runtime_version = self._detect_forge_runtime_version()
-
-        if runtime_version:
-            candidate = os.path.join(
-                self.server_dir,
-                "libraries",
-                "net",
-                "minecraftforge",
-                "forge",
-                runtime_version,
-                arg_name,
-            )
-            if os.path.isfile(candidate):
-                return candidate
-
-        pattern = os.path.join(
-            self.server_dir,
-            "libraries",
-            "net",
-            "minecraftforge",
-            "forge",
-            "*",
-            arg_name,
-        )
-        matches = sorted(glob.glob(pattern))
-        return matches[-1] if matches else None
+        # [改修①-2] 検出ロジックは services/launch_command.find_modded_argfile に委譲する。
+        # これにより「実起動の argfile 選択」と「プレビュー表示の argfile 選択」が
+        # 完全に一致する (ランタイム識別子優先 → glob フォールバックは同一)。
+        return find_modded_argfile("forge", self.server_dir, self.jar_file)
 
     def _build_direct_launch_cmd(self, argfile_path: str) -> list[str]:
         """
@@ -501,28 +559,33 @@ class ForgeProcess(MinecraftProcess):
 
         argfile_path = self._find_forge_argfile()
 
-        if argfile_path:
-            cmd = self._build_direct_launch_cmd(argfile_path)
-        else:
-            run_script = "run.bat" if platform.system().lower() == "windows" else "run.sh"
-            run_script_path = os.path.join(self.server_dir, run_script)
+        # [改修①-2] バグ修正 + 単一ソース化:
+        #   旧実装では `cmd.extend(["-jar", self.launch_file, "--nogui"])` が
+        #   パッチ適用時のインデント崩れで if/else の外に出てしまい、
+        #   argfile / run.sh 経由の起動コマンド末尾にも -jar が重複追記されていた。
+        #   さらにプレビュー表示とは別ロジックだったため両者が食い違っていた。
+        #   build_launch_argv に一本化し、argfile → run.sh → jar 直起動の
+        #   分岐を単一ソースから取得する。
+        run_script = "run.bat" if platform.system().lower() == "windows" else "run.sh"
+        run_script_path = os.path.join(self.server_dir, run_script)
+        if not argfile_path and os.path.isfile(run_script_path) and platform.system().lower() != "windows":
+            st = os.stat(run_script_path)
+            os.chmod(run_script_path, st.st_mode | stat.S_IEXEC)
 
-            if os.path.isfile(run_script_path):
-                if platform.system().lower() != "windows":
-                    st = os.stat(run_script_path)
-                    os.chmod(run_script_path, st.st_mode | stat.S_IEXEC)
-                    cmd = ["bash", run_script, "nogui"]
-                else:
-                    cmd = ["cmd.exe", "/d", "/c", run_script, "nogui"]
-            else:
-                cmd = [
-                    self.java_path,
-                    f"-Xms{self.min_mem}",
-                    f"-Xmx{self.max_mem}",
-                ]
-                if self.jvm_args:
-                    cmd.extend(self.jvm_args.split())
-                cmd.extend(["-jar", self.jar_file, "--nogui"])
+        cmd = build_launch_argv(
+            "forge",
+            self.launch_file,
+            self.min_mem,
+            self.max_mem,
+            self.jvm_args,
+            jar_file=self.jar_file,
+            java_path=self.java_path,
+            server_dir=self.server_dir,
+        )
+        launch_mode = (
+            "argfile" if argfile_path
+            else ("run_script" if os.path.isfile(run_script_path) else "jar_direct")
+        )
 
         env = os.environ.copy()
         if self.java_path and self.java_path != "java":
@@ -553,7 +616,7 @@ class ForgeProcess(MinecraftProcess):
             asyncio.create_task(self._watch_process())
             logger.info(
                 f"Forge server {self.server_id} started (PID={self.pid}) "
-                f"mode={'argfile' if argfile_path else 'fallback'}"
+                f"mode={launch_mode} cmd={cmd!r}"
             )
             return True
         except Exception as e:
@@ -621,34 +684,12 @@ class NeoForgeProcess(ForgeProcess):
         return _neoforge_derive_mc_version(runtime_version) or ""
 
     def _find_forge_argfile(self) -> Optional[str]:
-        """NeoForge の argfile は libraries/net/neoforged/neoforge/<ver>/ 下にある。"""
-        arg_name = "win_args.txt" if platform.system().lower() == "windows" else "unix_args.txt"
-        runtime_version = self._detect_forge_runtime_version()
+        """NeoForge の argfile は libraries/net/neoforged/neoforge/<ver>/ 下にある。
 
-        if runtime_version:
-            candidate = os.path.join(
-                self.server_dir,
-                "libraries",
-                "net",
-                "neoforged",
-                "neoforge",
-                runtime_version,
-                arg_name,
-            )
-            if os.path.isfile(candidate):
-                return candidate
-
-        pattern = os.path.join(
-            self.server_dir,
-            "libraries",
-            "net",
-            "neoforged",
-            "neoforge",
-            "*",
-            arg_name,
-        )
-        matches = sorted(glob.glob(pattern))
-        return matches[-1] if matches else None
+        [改修①-2] 検出ロジックは services/launch_command.find_modded_argfile に委譲し、
+        実起動とプレビュー表示で同一の argfile が選ばれることを保証する。
+        """
+        return find_modded_argfile("neoforge", self.server_dir, self.jar_file)
 
     async def start(self) -> bool:
         if self.process and self.process.returncode is None:
@@ -663,30 +704,29 @@ class NeoForgeProcess(ForgeProcess):
 
         argfile_path = self._find_forge_argfile()
 
-        if argfile_path:
-            cmd = self._build_direct_launch_cmd(argfile_path)
-        else:
-            run_script = "run.bat" if platform.system().lower() == "windows" else "run.sh"
-            run_script_path = os.path.join(self.server_dir, run_script)
+        # [改修①-2] ForgeProcess と同様に、パッチ適用時のインデント崩れで
+        # argfile / run.sh 経由のコマンド末尾にも -jar が重複追記されていたバグを修正し、
+        # コマンド生成を単一ソース (build_launch_argv) に統一する。
+        run_script = "run.bat" if platform.system().lower() == "windows" else "run.sh"
+        run_script_path = os.path.join(self.server_dir, run_script)
+        if not argfile_path and os.path.isfile(run_script_path) and platform.system().lower() != "windows":
+            st = os.stat(run_script_path)
+            os.chmod(run_script_path, st.st_mode | stat.S_IEXEC)
 
-            if os.path.isfile(run_script_path):
-                if platform.system().lower() != "windows":
-                    st = os.stat(run_script_path)
-                    os.chmod(run_script_path, st.st_mode | stat.S_IEXEC)
-                    cmd = ["bash", run_script, "nogui"]
-                else:
-                    cmd = ["cmd.exe", "/d", "/c", run_script, "nogui"]
-            else:
-                # 最終フォールバック: 直接 installer jar を起動 (通常 NeoForge ではこのパスは不適切だが、
-                # エラー表示のためにコマンドを作る)
-                cmd = [
-                    self.java_path,
-                    f"-Xms{self.min_mem}",
-                    f"-Xmx{self.max_mem}",
-                ]
-                if self.jvm_args:
-                    cmd.extend(self.jvm_args.split())
-                cmd.extend(["-jar", self.jar_file, "--nogui"])
+        cmd = build_launch_argv(
+            "neoforge",
+            self.launch_file,
+            self.min_mem,
+            self.max_mem,
+            self.jvm_args,
+            jar_file=self.jar_file,
+            java_path=self.java_path,
+            server_dir=self.server_dir,
+        )
+        launch_mode = (
+            "argfile" if argfile_path
+            else ("run_script" if os.path.isfile(run_script_path) else "jar_direct")
+        )
 
         env = os.environ.copy()
         if self.java_path and self.java_path != "java":
@@ -717,7 +757,7 @@ class NeoForgeProcess(ForgeProcess):
             asyncio.create_task(self._watch_process())
             logger.info(
                 f"NeoForge server {self.server_id} started (PID={self.pid}) "
-                f"mode={'argfile' if argfile_path else 'fallback'}"
+                f"mode={launch_mode} cmd={cmd!r}"
             )
             return True
         except Exception as e:

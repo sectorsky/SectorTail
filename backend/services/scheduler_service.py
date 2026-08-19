@@ -47,6 +47,12 @@ from services.scheduler_engine.server_status_bridge import (
 )
 from services.scheduler_engine.task_executor import run_profile_tasks
 
+# [Termux修正] タイムゾーン解決の共通ヘルパー。
+# Android (Termux) にはシステム tzdata が無く ZoneInfo が常に失敗するため、
+# pytz (tzdata 内蔵) → UTC の順でフォールバックする。
+# Windows / Ubuntu では従来どおり zoneinfo が解決されるため挙動は不変。
+from services.scheduler_engine.timezone_resolver import resolve_tz
+
 logger = logging.getLogger(__name__)
 
 # [修正] schedule_enable / schedule_disable タスクハンドラが FastAPI Request
@@ -58,7 +64,23 @@ _GLOBAL_SCHEDULER_REF: Optional["SchedulerService"] = None
 
 class SchedulerService:
     def __init__(self) -> None:
-        self.scheduler = AsyncIOScheduler()
+        # [Termux修正] AsyncIOScheduler() の既定引数は内部で
+        # tzlocal.get_localzone() を呼ぶ。Android/Termux では /etc/localtime が
+        # 無いため zoneinfo.ZoneInfo("Asia/Tokyo") 等の解決に進み、
+        # tzdata 不在のまま ZoneInfoNotFoundError で起動失敗していた。
+        # 既定生成を試み、失敗した場合のみ timezone=UTC を明示して生成する
+        # (UTC の解決には tzdata が不要。apscheduler 内部の fixed-offset
+        # 実装で動作する)。Windows / Ubuntu では従来どおりローカル TZ が
+        # 使われるため互換性は完全に維持される。
+        try:
+            self.scheduler = AsyncIOScheduler()
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(
+                "Could not resolve local timezone (%s). "
+                "Starting APScheduler with timezone=UTC instead.",
+                exc,
+            )
+            self.scheduler = AsyncIOScheduler(timezone=resolve_tz("UTC"))
         self._resource_monitor_task: Optional[asyncio.Task[Any]] = None
         self._log_scanner_task: Optional[asyncio.Task[Any]] = None
         self._running = False
@@ -150,7 +172,13 @@ class SchedulerService:
             if schedule.year and schedule.year != "*":
                 kwargs["year"] = schedule.year
             if schedule.timezone:
-                kwargs["timezone"] = schedule.timezone
+                # [Termux修正] cron トリガー側にタイムゾーン指定がある場合、
+                # 文字列のまま渡すと CronTrigger 内部で zoneinfo 解決され、
+                # tzdata の無い Termux で同様に失敗する。
+                # resolve_tz() で pytz/UTC フォールバック付きの tzinfo に
+                # 変換してから渡す。Windows / Ubuntu では従来どおり
+                # zoneinfo が返るため挙動は不変。
+                kwargs["timezone"] = resolve_tz(schedule.timezone)
             return CronTrigger(**kwargs)
         if schedule.kind == "interval":
             seconds = max(1, int(schedule.interval_seconds or 60))
@@ -316,12 +344,16 @@ class SchedulerService:
             detail = json.dumps(
                 {"suppressed": reason, "evaluation_notes": reasons or []}, ensure_ascii=False
             )
+            # 改修⑤: タイトル/本文を i18n キー形式へ変更。
+            # reason (exclusive_group_busy / max_runs_reached / awaiting_confirmation /
+            # skip_not_running 等の機械コード) は辞書キー scheduler.suppressed_reason_<code>
+            # として翻訳する。
             async with AsyncSessionLocal() as db:
                 await NotificationService.create(
                     db,
                     type="schedule_suppressed",
-                    title=f"Schedule suppressed: {profile.name}",
-                    message=reason,
+                    title=f"i18n:scheduler.notif_suppressed_title?profile={profile.name}",
+                    message=f"i18n:scheduler.suppressed_reason_{reason}",
                     detail=detail,
                     server_id=server_id or profile.server_id,
                 )

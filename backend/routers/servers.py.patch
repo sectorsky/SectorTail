@@ -1,0 +1,199 @@
+--- a/backend/routers/servers.py
++++ b/backend/routers/servers.py
+@@ -40,7 +40,7 @@
+ from typing import List, Optional, Dict, Any
+ from database import get_db
+ from models import MinecraftServer, AuditLog
+-from schemas import ServerCreate, ServerUpdate, ServerOut
++from schemas import ServerCreate, ServerUpdate, ServerOut, LaunchPreviewRequest, LaunchPreviewOut
+ from core.security import get_current_user, require_admin
+ from core.config import settings
+ from services.minecraft import MinecraftProcess, BedrockProcess, MinecraftManager, FabricProcess, ForgeProcess, NeoForgeProcess
+@@ -52,6 +52,8 @@
+     mc_version_sort_key as _neoforge_mc_sort_key,
+ )
+ from services.task_manager import TaskManager
++# [改修①] 起動コマンドプレビュー生成 (サーバー設定画面のリアルタイム表示用)。
++from services.launch_command import build_launch_preview
+ # [改修①] ポート同期ロジックの集約先。
+ #   sync_server_properties   : DB -> server.properties (作成/更新の双方に対応)
+ #   sync_properties_to_db    : server.properties -> DB (手動編集の取り込み)
+@@ -107,8 +109,13 @@
+         from core.platform_utils import is_termux
+         if is_termux():
+             return False
+-        exe = "bedrock_server.exe" if platform.system().lower() == "windows" else "bedrock_server"
+-        path = os.path.join(server.directory, exe)
++        # [改修①] 起動ファイル名 (launch_file) 指定時はその存在を確認する。
++        custom = (getattr(server, "launch_file", "") or "").strip()
++        if custom:
++            path = os.path.join(server.directory, custom)
++        else:
++            exe = "bedrock_server.exe" if platform.system().lower() == "windows" else "bedrock_server"
++            path = os.path.join(server.directory, exe)
+         return os.path.isfile(path) and os.path.getsize(path) > 0
+     if server.server_type == "forge":
+         jar_path = os.path.join(server.directory, server.jar_file)
+@@ -162,7 +169,9 @@
+         run_script = "run.bat" if platform.system().lower() == "windows" else "run.sh"
+         return os.path.isfile(os.path.join(server.directory, run_script))
+ 
+-    jar_path = os.path.join(server.directory, server.jar_file)
++    # [改修①] 起動ファイル名 (launch_file) 優先で実在確認する。
++    effective = (getattr(server, "launch_file", "") or "").strip() or server.jar_file
++    jar_path = os.path.join(server.directory, effective)
+     return os.path.isfile(jar_path) and os.path.getsize(jar_path) > 0
+ 
+ def _dir_exists(server: MinecraftServer) -> bool:
+@@ -197,6 +206,9 @@
+         "min_memory": server.min_memory,
+         "jvm_args": server.jvm_args,
+         "jar_file": server.jar_file,
++        # [改修①] 起動ファイル名 (Java=jar名 / Bedrock=実行ファイル名)。
++        # 旧データ (NULL/空) は jar_file にフォールバックして返す。
++        "launch_file": (getattr(server, "launch_file", "") or "").strip() or server.jar_file,
+         "status": "lost" if ghost else server.status,
+         "auto_restart": server.auto_restart,
+         "eula_accepted": server.eula_accepted,
+@@ -873,6 +885,8 @@
+         min_memory=payload.min_memory,
+         jvm_args=" ".join(filter(None,[payload.jvm_args, extra_jvm])),
+         jar_file=jar_file,
++        # [改修①] 起動ファイル名。未指定 (空) 時は jar_file を初期値とする。
++        launch_file=(getattr(payload, "launch_file", "") or "").strip() or jar_file,
+         # [今回改修] 作成時に渡された motd は UI 内部表現 (Java=§記法+実改行) の
+         # 可能性があるため、ここで保存形式へエンコードして DB を統一する。
+         # Bedrock の場合は server-name (単一行) として正規化する。
+@@ -1055,6 +1069,20 @@
+                     raw_motd, server.mc_version or ""
+                 )
+ 
++    # [改修①] 起動ファイル名 (launch_file) / jar_file の安全性チェック。
++    # サーバーディレクトリ内のファイル名のみ許可し、パス区切り (/, \\) や
++    # トラバーサル (..) を含む値は拒否する (Windows / Ubuntu / Termux 共通)。
++    for _lf_key in ("launch_file", "jar_file"):
++        if _lf_key in update_data and update_data[_lf_key] is not None:
++            _lf_val = str(update_data[_lf_key]).strip()
++            if _lf_val and (
++                _lf_val != os.path.basename(_lf_val.replace("\\", "/"))
++                or _lf_val in (".", "..")
++                or "\x00" in _lf_val
++            ):
++                raise HTTPException(400, detail="i18n:api.servers.invalid_launch_file")
++            update_data[_lf_key] = _lf_val
++
+     for field, value in update_data.items():
+         setattr(server, field, value)
+ 
+@@ -1076,6 +1104,47 @@
+     d = _server_to_dict(server)
+     return ServerOut(**d)
+ 
++@router.post("/{server_id}/launch-preview", response_model=LaunchPreviewOut)
++async def launch_preview(
++    server_id: str,
++    payload: LaunchPreviewRequest,
++    db: AsyncSession = Depends(get_db),
++    current_user=Depends(get_current_user),
++):
++    """[改修①] 起動コマンドプレビュー生成 API。
++
++    サーバー設定画面で編集中の値 (起動ファイル名 / 最大・最小メモリ / JVM引数)
++    を受け取り、実際に起動されるコマンドラインの表示用プレビューを返す。
++    - 実際の起動処理 (services/minecraft.py) には影響しない読み取り専用 API。
++    - server_type=bedrock ではメモリ / JVM引数を含まないコマンドを返す。
++    - 空欄の項目は DB の現在値にフォールバックする (未編集項目の混在に対応)。
++    """
++    result = await db.execute(
++        select(MinecraftServer).where(MinecraftServer.id == server_id)
++    )
++    server = result.scalar_one_or_none()
++    if not server:
++        raise HTTPException(404, detail="i18n:api.servers.not_found")
++
++    stype = (payload.server_type or server.server_type or "").lower()
++    launch_file = (payload.launch_file or "").strip() or (
++        getattr(server, "launch_file", "") or ""
++    ).strip() or server.jar_file
++    min_mem = (payload.min_memory or "").strip() or server.min_memory
++    max_mem = (payload.max_memory or "").strip() or server.max_memory
++    jvm_args = payload.jvm_args if payload.jvm_args is not None else server.jvm_args
++
++    preview = build_launch_preview(
++        server_type=stype,
++        launch_file=launch_file,
++        min_mem=min_mem,
++        max_mem=max_mem,
++        jvm_args=jvm_args or "",
++        java_path=(payload.java_path or "java"),
++    )
++    return LaunchPreviewOut(**preview)
++
++
+ @router.delete("/{server_id}")
+ async def delete_server(
+     server_id: str,
+@@ -1177,7 +1246,12 @@
+         _sync_server_properties_for(server, create=True)
+ 
+     if server.server_type == "bedrock":
+-        proc = BedrockProcess(server_id=server.id, server_dir=server.directory)
++        # [改修①] サーバー単位の起動ファイル名を Bedrock プロセスへ渡す。
++        proc = BedrockProcess(
++            server_id=server.id,
++            server_dir=server.directory,
++            launch_file=(getattr(server, "launch_file", "") or "").strip(),
++        )
+     else:
+         java_ver_to_request = server.mc_version
+ 
+@@ -1189,6 +1263,7 @@
+                 server_id=server.id,
+                 server_dir=server.directory,
+                 jar_file=server.jar_file,
++                launch_file=(getattr(server, "launch_file", "") or "").strip(),
+                 java_path=java_path,
+                 min_mem=server.min_memory,
+                 max_mem=server.max_memory,
+@@ -1201,6 +1276,7 @@
+                 server_id=server.id,
+                 server_dir=server.directory,
+                 jar_file=server.jar_file,
++                launch_file=(getattr(server, "launch_file", "") or "").strip(),
+                 java_path=java_path,
+                 min_mem=server.min_memory,
+                 max_mem=server.max_memory,
+@@ -1213,6 +1289,7 @@
+                 server_id=server.id,
+                 server_dir=server.directory,
+                 jar_file=server.jar_file,
++                launch_file=(getattr(server, "launch_file", "") or "").strip(),
+                 java_path=java_path,
+                 min_mem=server.min_memory,
+                 max_mem=server.max_memory,
+@@ -1223,6 +1300,7 @@
+                 server_id=server.id,
+                 server_dir=server.directory,
+                 jar_file=server.jar_file,
++                launch_file=(getattr(server, "launch_file", "") or "").strip(),
+                 java_path=java_path,
+                 min_mem=server.min_memory,
+                 max_mem=server.max_memory,
+@@ -1503,6 +1581,8 @@
+         min_memory=body.get("min_memory", "1G"),
+         jvm_args=body.get("jvm_args", ""),
+         jar_file=jar_file,
++        # [改修①] 起動ファイル名を初期化 (自動検出された jar と同値)。
++        launch_file=jar_file,
+         # [今回改修] インポート時も Java=保存形式エンコード / Bedrock=server-name 正規化。
+         motd=(
+             normalize_bedrock_server_name(
+@@ -1606,6 +1686,8 @@
+         min_memory=min_memory,
+         jvm_args="",
+         jar_file=jar_file,
++        # [改修①] ZIP インポート時も起動ファイル名を初期化 (自動検出 jar と同値)。
++        launch_file=jar_file,
+         # [今回改修] ZIP インポート時も Java=保存形式エンコード / Bedrock=server-name 正規化。
+         motd=(
+             "A Minecraft Server powered by Sector-Tail" if stype == "bedrock"

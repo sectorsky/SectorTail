@@ -428,7 +428,8 @@ async def run_profile_backup(
     notif = await NotificationService.create(
         db,
         type="backup",
-        title=f"Backup: {profile.name}",
+        # 改修⑤: ハードコード英語 ("Backup: ...") を i18n キー形式へ変更。
+        title=f"i18n:backup.notif_title?profile={profile.name}",
         message="i18n:backup.notif.starting",
         server_id=server_id,
         user_id=current_user.id,
@@ -630,7 +631,11 @@ async def restore_backup(
     notif = await NotificationService.create(
         db,
         type="restore",
-        title=f"Restore: {os.path.basename(backup_path) or source.get('remote_path','')}",
+        # 改修⑤: ハードコード英語 ("Restore: ...") を i18n キー形式へ変更。
+        title=(
+            "i18n:backup.notif_restore_title?"
+            f"name={os.path.basename(backup_path) or source.get('remote_path','')}"
+        ),
         message="i18n:backup.notif.restore_starting",
         server_id=server_id,
         user_id=current_user.id,
@@ -775,7 +780,8 @@ async def upload_backup(
     notif = await NotificationService.create(
         db,
         type="backup",
-        title=f"Upload: {file.filename}",
+        # 改修⑤: ハードコード英語 ("Upload: ...") を i18n キー形式へ変更。
+        title=f"i18n:backup.notif_upload_title?name={file.filename}",
         message="i18n:backup.notif.upload_start",
         server_id=server_id,
         user_id=current_user.id,

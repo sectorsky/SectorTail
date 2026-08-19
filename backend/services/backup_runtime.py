@@ -95,10 +95,11 @@ from services.minecraft_save_control import freeze_world_writes
 from services.notification_service import NotificationService
 from services.storage_service import StorageService
 
-try:
-    from zoneinfo import ZoneInfo  # Python 3.9+
-except Exception:  # noqa: BLE001
-    ZoneInfo = None  # type: ignore[assignment]
+# [Termux修正] タイムゾーン解決を共通ヘルパーに一本化。
+# Termux (Android) ではシステム tzdata が無く zoneinfo.ZoneInfo が失敗するため、
+# zoneinfo → pytz (tzdata 内蔵) → UTC の順にフォールバックする。
+# Windows / Ubuntu では従来どおり zoneinfo が返るため挙動は不変。
+from services.scheduler_engine.timezone_resolver import resolve_tz
 
 logger = logging.getLogger(__name__)
 
@@ -267,10 +268,10 @@ async def _get_app_timezone(db) -> str:
 
 
 def _stamp_in_tz(tz_name: str) -> str:
-    if ZoneInfo is None:
-        return datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+    # [Termux修正] ZoneInfo 直叩きをやめ、pytz/UTC フォールバック付きの
+    # resolve_tz() 経由で解決する (Windows/Ubuntu は従来どおり zoneinfo)。
     try:
-        return datetime.now(ZoneInfo(tz_name)).strftime("%Y%m%d_%H%M%S")
+        return datetime.now(resolve_tz(tz_name)).strftime("%Y%m%d_%H%M%S")
     except Exception:  # noqa: BLE001
         return datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
 

@@ -56,7 +56,7 @@ import shutil
 import tempfile
 from typing import Any, Optional
 
-import py7zr
+from services import sevenzip
 
 from services.backup_state import get_lock
 from services.minecraft import MinecraftManager
@@ -471,15 +471,10 @@ def _list_archive_entries(backup_path: str) -> list[dict[str, Any]]:
                 for info in archive.getmembers()
             ]
     if backup_path.endswith(".7z"):
-        with py7zr.SevenZipFile(backup_path, mode="r") as archive:
-            entries: list[dict[str, Any]] = []
-            for info in archive.list():
-                name = (info.filename or "").replace("\\", "/")
-                # py7zr の Info は is_directory と uncompressed を持つ
-                is_dir = bool(getattr(info, "is_directory", False)) or name.endswith("/")
-                size = int(getattr(info, "uncompressed", 0) or 0)
-                entries.append({"name": name, "size": size, "is_dir": is_dir})
-            return entries
+        return [
+            {"name": str(item["name"]), "size": int(item["size"]), "is_dir": bool(item["is_dir"])}
+            for item in sevenzip.list_entries(backup_path)
+        ]
     return []
 
 
@@ -689,8 +684,6 @@ def _extract_archive(backup_path: str, server_dir: str, target_paths: list[str] 
             archive.extractall(server_dir, members=members)
         return
     if backup_path.endswith(".7z"):
-        with py7zr.SevenZipFile(backup_path, mode="r") as archive:
-            kwargs = {"targets": target_paths} if target_paths else {}
-            archive.extractall(path=server_dir, **kwargs)
+        sevenzip.extract(backup_path, server_dir, target_paths)
         return
     raise ValueError("Unsupported archive format")

@@ -18,10 +18,16 @@ import logging
 from datetime import datetime, timezone
 from typing import Any, Optional
 
-try:
-    from zoneinfo import ZoneInfo  # Python 3.9+
-except Exception:  # pragma: no cover
-    ZoneInfo = None  # type: ignore
+# [Termux修正] タイムゾーン解決を timezone_resolver に一本化。
+# これまでここで直接 ZoneInfo(...) を呼んでいたが、Termux (Android) では
+# システム tzdata が無く ZoneInfoNotFoundError になる。
+# resolve_tz() は zoneinfo → pytz (tzdata 内蔵) → UTC の順にフォールバックし、
+# Windows / Ubuntu では従来どおり zoneinfo が返るため挙動は不変。
+from services.scheduler_engine.timezone_resolver import (
+    localize_tz,
+    now_in_tz,
+    resolve_tz,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -51,18 +57,18 @@ async def get_app_timezone(db: Any) -> str:
 
 
 def resolve_zoneinfo(tz_name: str) -> Any:
-    """tz 名称から ZoneInfo を生成。失敗時は UTC を返す。"""
-    if not tz_name or ZoneInfo is None:
-        return timezone.utc
-    try:
-        return ZoneInfo(tz_name)
-    except Exception:
-        return timezone.utc
+    """tz 名称から tzinfo を解決。失敗時は UTC を返す。
+
+    [Termux修正] 内部実装を timezone_resolver.resolve_tz に委譲。
+    関数名・戻り値の契約 (tzinfo または UTC) は従来どおりで、
+    呼び出し側 (task_handler_wait 等) の変更は不要。
+    """
+    return resolve_tz(tz_name)
 
 
 def now_in(tz_name: str) -> datetime:
     """指定 tz 上の現在時刻 (aware datetime) を返す。"""
-    return datetime.now(resolve_zoneinfo(tz_name))
+    return now_in_tz(tz_name)
 
 
 def parse_local_datetime(value: str, tz_name: str) -> Optional[datetime]:
@@ -79,8 +85,10 @@ def parse_local_datetime(value: str, tz_name: str) -> Optional[datetime]:
         s = str(value).strip().replace("Z", "+00:00")
         dt = datetime.fromisoformat(s)
         if dt.tzinfo is None:
-            tz = resolve_zoneinfo(tz_name)
-            dt = dt.replace(tzinfo=tz)
+            # [Termux修正] pytz フォールバック時の LMT バグ (+09:19 等の
+            # 誤オフセット) を避けるため localize_tz() 経由で付与する。
+            # zoneinfo / UTC では従来どおり replace(tzinfo=...) と同値。
+            dt = localize_tz(dt, resolve_zoneinfo(tz_name))
         return dt
     except Exception:
         return None

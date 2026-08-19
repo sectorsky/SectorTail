@@ -205,8 +205,12 @@ async def _h_backup_run_profile(ctx: TaskExecContext) -> TaskExecResult:
     if not b_prof or not srv:
         return TaskExecResult(ok=False, message="backup_profile_or_server_not_found")
 
+    # 改修⑤: ハードコード英語 ("Backup: ...") を i18n キー形式へ変更。
     notif = await NotificationService.create(
-        ctx.db, type="backup", title=f"Backup: {b_prof.name}", server_id=ctx.server_id
+        ctx.db, type="backup",
+        title=f"i18n:backup.notif_title?profile={b_prof.name}",
+        message="i18n:backup.notif.starting",
+        server_id=ctx.server_id,
     )
     ok = await backup_service.execute_profile_backup(ctx.db, b_prof, srv, notif.id)
     return TaskExecResult(

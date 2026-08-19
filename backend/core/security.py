@@ -61,9 +61,11 @@ async def get_current_user(
     from sqlalchemy import select
 
     async for db in get_db():
+        # [i18n 化] ハードコードされていた日本語メッセージを i18n キー形式に変更。
+        # フロントの extractErrorMessage() が 'i18n:' プレフィックスを検出して翻訳する。
         credentials_exception = HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="認証情報が無効です",
+            detail="i18n:auth.invalid_credentials",
             headers={"WWW-Authenticate": "Bearer"},
         )
         try:
@@ -76,7 +78,13 @@ async def get_current_user(
 
         result = await db.execute(select(User).where(User.username == username))
         user = result.scalar_one_or_none()
+        # disabled ユーザーはログイン後も既存トークンでアクセスできない。
         if user is None or not user.is_active:
+            raise credentials_exception
+        # [今回追加] セッション失効判定。disabled 化 / パスワード変更で
+        # token_invalid_before が更新されると、それより前に発行された JWT は拒否される。
+        from services import session_service
+        if session_service.is_token_revoked(claims, user):
             raise credentials_exception
         return user
 
@@ -85,6 +93,6 @@ async def require_admin(current_user=Depends(get_current_user)):
     if current_user.role != "admin":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="管理者権限が必要です"
+            detail="i18n:auth.admin_required"
         )
     return current_user
