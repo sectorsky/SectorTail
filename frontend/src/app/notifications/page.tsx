@@ -182,6 +182,7 @@ export default function NotificationsPage() {
             <option value="restore">Restore</option>
             <option value="schedule">Schedule</option>
             <option value="server">Server</option>
+            <option value="file">File</option>
           </select>
           <select value={filters.status} onChange={(e) => setFilters((f) => ({ ...f, status: e.target.value }))} className="rounded-xl border-2 border-pastel-blue/40 px-4 py-2.5 focus:outline-none dark:border-dream-border dark:bg-dream-surface dark:text-white">
             <option value="">{t('notifications.filter_all_status')}</option>

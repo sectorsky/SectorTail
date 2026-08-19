@@ -6,6 +6,7 @@ import BackButton from '@/components/BackButton'
 import Cookies from 'js-cookie'
 import { Terminal, Trash2, Download, Play, Square, RotateCcw, RefreshCw } from 'lucide-react'
 import { useI18n } from '@/contexts/I18nContext'
+import { useServerPageTitle } from '@/hooks/useServerPageTitle'
 import { serverApi, consoleApi, getWsBase } from '@/lib/api'
 import toast from 'react-hot-toast'
 import ConsoleViewer from '@/components/console/ConsoleViewer'
@@ -13,9 +14,9 @@ import ConsoleInput from '@/components/console/ConsoleInput'
 
 type ServerStatus = 'running' | 'stopped' | 'starting' | 'stopping' | 'crashed' | 'lost' | null
 
-// 修正 (HTTPS 対応): WebSocket ベース URL の解決は @/lib/api の getWsBase() に一本化した。
-//   - HTTPS 配下   → wss://<同一オリジン>           (nginx Proxy Manager が WebSocket も転送する前提)
-//   - HTTP  開発   → ws://<hostname>:11443      (旧動作を保証)
+// Fix (HTTPS support): WebSocket base URL resolution is unified in getWsBase() of @/lib/api.
+//   - Under HTTPS  -> wss://<same origin>        (assumes nginx Proxy Manager also proxies WebSocket)
+//   - HTTP dev     -> ws://<hostname>:11443      (preserves the previous behavior)
 
 const MAX_LOGS = 2000
 const RECONNECT_DELAY_MS = 4000
@@ -25,12 +26,21 @@ export default function ConsolePage() {
   const params   = useParams()
   const serverId = params.id as string
   const { t } = useI18n()
+  // [改修①] ページタイトルを「サーバー名 - ページ名」形式で表示する。
+  // 文言・並び順は i18n キー common.server_page_title で管理。
+  const { title: pageTitle } = useServerPageTitle(serverId, 'console.title')
 
   const [logs,         setLogs]         = useState<string[]>([])
   const [connected,    setConnected]    = useState(false)
   const [serverStatus, setServerStatus] = useState<ServerStatus>(null)
   const [serverType,   setServerType]   = useState<string>('vanilla')
   const [actionLoading, setActionLoading] = useState<'start'|'stop'|'restart'|null>(null)
+  // [改修①] コンソール画面でもサーバー詳細画面と同じ起動可否判定を使う。
+  //   - jarReady    : 起動ファイル (jar / 実行ファイル / argfile・run.sh) の実在
+  //   - eulaAccepted: EULA 同意済みか
+  // バックエンドの GET /servers/{id} が返す jar_ready / eula_accepted を保持する。
+  const [jarReady, setJarReady] = useState<boolean>(true)
+  const [eulaAccepted, setEulaAccepted] = useState<boolean>(true)
 
   const wsRef          = useRef<WebSocket | null>(null)
   const reconnectTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -113,14 +123,17 @@ export default function ConsolePage() {
       const status: ServerStatus = res.data?.status ?? null
       setServerStatus(status)
       setServerType(res.data?.server_type ?? 'vanilla')
+      // [改修①] 起動可否も詳細画面と揃えてポーリングで取得する。
+      setJarReady(res.data?.jar_ready ?? true)
+      setEulaAccepted(res.data?.eula_accepted ?? true)
 
       const isStopped = status === 'stopped' || status === 'crashed' || status === 'lost'
       serverStoppedRef.current = isStopped
 
-      // ステータスが stopped -> starting に変わった場合、再接続を試みる
+      // When the status changes from stopped to starting, try reconnecting
       if (prevStatusRef.current && prevStatusRef.current !== 'starting' && status === 'starting') {
          historyLoadedRef.current = false
-         setLogs([]) // ログをクリア
+         setLogs([]) // Clear logs
          if (wsRef.current) {
            wsRef.current.close()
            wsRef.current = null
@@ -155,6 +168,39 @@ export default function ConsolePage() {
       wsRef.current = null
     }
   }, [connect, pollStatus])
+
+  // [今回改修 ②] モバイルでキーボード等が開閉した際にページ全体がスクロール
+  // ロックされ、「サーバー詳細に戻る」ボタンが再表示できなくなる不具合の解消。
+  //
+  // 旧実装:
+  //   - 外側コンテナが h-[calc(100dvh-7.5rem)] + overflow-hidden +
+  //     overscroll-contain でページ全体を「1 画面固定」レイアウトにしていた。
+  //   - モバイルでキーボードが表示されると 100dvh が縮小し、キーボードを閉じた
+  //     直後にアドレスバーやビューポート再計算のタイミングで、内側の flex-1 が
+  //     縮んだままになり、親の overflow-hidden により「ページ全体を下にスクロール
+  //     して戻るボタンを再表示する」動作ができなくなっていた。
+  //   - また旧実装は「マウント時に window.scrollTo(0,0)」で強制トップスクロール
+  //     もしていたが、これはキーボード閉じ後の再表示にはむしろ不利に働く。
+  //
+  // 新実装:
+  //   - 外側コンテナを他ページ (players / files 等) と同じ「space-y-4」構造に
+  //     揃え、余白差 (改修①) も同時に解消する。
+  //     * BackButton とその下のヘッダー行の間の余白は space-y-4 に統一。
+  //     * BackButton コンポーネント側で持っていた mb-4 sm:mb-0 は
+  //       BackButton.tsx で除去した (親側 space-y-4 と二重加算を避けるため)。
+  //   - overflow-hidden / overscroll-contain / 固定高さを外し、ページ本体は
+  //     通常のドキュメントフローでスクロール可能にする。
+  //     → モバイルでキーボードを閉じた後も、指でスクロールすれば戻るボタンが
+  //       必ず再表示される。
+  //   - ログ量が多くても UI が押し出されないよう、ログのスクロール制御は
+  //     ConsoleViewer 内部 (max-h + overflow-y-auto) に閉じ込める。
+  //   - 上記変更は CSS クラスと DOM 構造だけの変更なので、
+  //     Windows / Ubuntu / Termux (いずれもブラウザは Chromium 系 / Firefox 系)
+  //     のどれでも同一動作となる。
+  //
+  // 併せて、旧実装にあった「マウント時にウィンドウを強制トップスクロール」する
+  // useEffect は削除した (通常フローに戻したため不要 & キーボード閉じ後の
+  // スクロール再表示を阻害しないため)。
 
   const handleSendCommand = (cmd: string) => {
     if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) return
@@ -252,7 +298,21 @@ export default function ConsolePage() {
   const isTransitioning = serverStatus === 'starting' || serverStatus === 'stopping'
 
   return (
-    <AppLayout title={t('console.title')}>
+    <AppLayout title={pageTitle}>
+      {/*
+        [今回改修 ①②] 他ページ (players / files 等) と同じ space-y-4 に統一。
+          - 旧実装は flex h-[calc(100dvh-7.5rem)] overflow-hidden overscroll-contain
+            gap-4 だったため、
+              ・BackButton の外側マージン (mb-4) と flex gap-4 が二重加算されて
+                他ページより余白が広く見えていた (改修①)
+              ・overflow-hidden + overscroll-contain によりキーボード開閉後に
+                ページ全体がスクロールロックされ、戻るボタンが再表示できなくなる
+                問題 (改修②) の主因となっていた
+          - space-y-4 に統一することで、他ページと余白が完全に一致し、
+            さらにページ本体が通常フローで自由にスクロールできるようになる。
+          - ログの高さ制御は ConsoleViewer 側 (max-h) に閉じ込め、
+            ログ量が増えても親 UI (戻るボタン / ヘッダー) は押し出されない。
+      */}
       <div className="space-y-4">
 
         <BackButton serverId={serverId} />
@@ -290,7 +350,8 @@ export default function ConsolePage() {
             {serverStopped ? (
               <button
                 onClick={handleStart}
-                disabled={!!actionLoading}
+                // [改修①] 詳細画面と同様に、起動ファイル未配置 / EULA 未同意では起動不可にする。
+                disabled={!!actionLoading || !jarReady || !eulaAccepted}
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl btn-puffy btn-puffy-green text-gray-700 font-bold text-xs disabled:opacity-50"
               >
                 {actionLoading === 'start'
@@ -347,6 +408,13 @@ export default function ConsolePage() {
           </div>
         </div>
 
+        {/*
+          [今回改修 ②] ログ領域自身の高さ制御は ConsoleViewer 側の max-h に閉じる。
+            - 親要素は通常のフロー (space-y-4) に戻したため、ページ全体は
+              自由にスクロール可能。
+            - ログ量が増えても ConsoleViewer 内部で overflow-y-auto するので
+              戻るボタン等が押し出されることは無い。
+        */}
         <ConsoleViewer logs={logs} serverStopped={serverStopped} connected={connected} serverType={serverType} />
 
         <ConsoleInput onSendCommand={handleSendCommand} connected={connected} />

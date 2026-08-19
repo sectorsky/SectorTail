@@ -1,0 +1,26 @@
+--- a/frontend/src/types/index.ts
++++ b/frontend/src/types/index.ts
+@@ -48,6 +48,8 @@
+   min_memory: string
+   jvm_args: string
+   jar_file: string
++  // [改修①] サーバー単位の起動ファイル名 (Java=jar名 / Bedrock=実行ファイル名)
++  launch_file: string
+   status: ServerStatus
+   auto_restart: boolean
+   eula_accepted: boolean
+@@ -81,6 +83,14 @@
+   fetchedAt?: number
+ }
+ 
++/** [改修①] 起動コマンドプレビュー (POST /servers/{id}/launch-preview のレスポンス) */
++export interface LaunchPreview {
++  argv: string[]
++  command: string
++  edition: 'java' | 'bedrock'
++  notes: { memory_relevant: boolean; jvm_args_relevant: boolean }
++}
++
+ /**
+  * [今回追加] サーバー単位のユーザー定義タグ。
+  * サーバー設定画面のタグ管理 UI から手動追加 / 編集 / 削除される。

@@ -99,10 +99,63 @@ export function useFileOperations(
     const tid = toast.loading(t('files.extracting'))
     try {
       await fileApi.extract(serverId, path)
-      toast.success(t('common.success'), { id: tid })
+      toast.success(t('files.extract_success'), { id: tid })
       refresh()
     } catch {
-      toast.error(t('common.error'), { id: tid })
+      toast.error(t('files.extract_error'), { id: tid })
+    }
+  }
+
+  /**
+   * [改修①] 選択中の複数アーカイブを一括解凍する。
+   *
+   * バックエンドの `/files/{server_id}/extract` は 1 ファイル 1 リクエスト
+   * 前提のため、フロント側で逐次呼び出す。並列化しないのは、
+   *   ・大きな ZIP を同時展開するとディスク I/O が飽和する
+   *   ・Termux など弱いホストで OOM を誘発する可能性がある
+   * ため。1 件でも失敗した場合は完了トーストを失敗扱いにしつつ、
+   * 途中まで解凍された分は反映するため refresh() は必ず呼ぶ。
+   *
+   * 呼び出し元は「全パスが解凍可能拡張子であること」を areAllExtractable()
+   * で保証済みだが、防御的にここでも空チェックを行う。
+   */
+  const handleBatchExtract = async (paths: string[]) => {
+    if (!paths || paths.length === 0) return
+    const tid = toast.loading(
+      t('files.batch_extracting').replace('{count}', String(paths.length))
+    )
+    setIsProcessing(true)
+    let successCount = 0
+    const failed: string[] = []
+    try {
+      for (const p of paths) {
+        try {
+          await fileApi.extract(serverId, p)
+          successCount += 1
+        } catch {
+          failed.push(p.split('/').pop() || p)
+        }
+      }
+      if (failed.length === 0) {
+        toast.success(
+          t('files.batch_extract_success').replace('{count}', String(successCount)),
+          { id: tid }
+        )
+      } else {
+        // 一部失敗: 成功件数と失敗件数の両方をトースト表示
+        toast.error(
+          t('files.batch_extract_partial')
+            .replace('{success}', String(successCount))
+            .replace('{failed}', String(failed.length)),
+          { id: tid }
+        )
+      }
+      clearSelection()
+      refresh()
+    } catch {
+      toast.error(t('files.batch_extract_error'), { id: tid })
+    } finally {
+      setIsProcessing(false)
     }
   }
 
@@ -147,6 +200,7 @@ export function useFileOperations(
     handlePaste,
     handleCompress,
     handleExtract,
+    handleBatchExtract,
     handleRename,
     handleUpload,
   }

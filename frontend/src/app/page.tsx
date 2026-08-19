@@ -23,6 +23,7 @@ import { useRouter } from 'next/navigation'
 import { motion } from 'framer-motion'
 import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
+import { extractErrorMessage } from '@/lib/utils'
 import toast from 'react-hot-toast'
 
 export default function LoginPage() {
@@ -63,8 +64,10 @@ export default function LoginPage() {
       // [追加修正] クライアントサイドナビゲーションによる状態の不整合を防ぐため、
       // ブラウザレベルでリロードを伴う遷移を行う
       window.location.replace('/dashboard')
-    } catch {
-      toast.error(t('login.error'))
+    } catch (e: any) {
+      // [今回修正] disabled アカウント等、サーバーが返す i18n キーを翻訳して表示する。
+      // 従来どおり汎用エラーは login.error にフォールバックする。
+      toast.error(extractErrorMessage(e, t('login.error'), t))
     } finally {
       setSubmitting(false)
     }

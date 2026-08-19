@@ -18,6 +18,9 @@ import LoadingSpinner from '@/components/LoadingSpinner'
 import { serverApi } from '@/lib/api'
 import { motion } from 'framer-motion'
 import { Server, FolderOpen, ArrowLeft } from 'lucide-react'
+// [改修①-アイコン] サーバー選択カードのアイコンを ServerIcon に統一。
+// (一覧/詳細画面と同じく、server-icon.png 優先 + エディション別 SVG フォールバック)
+import ServerIcon from '@/components/server/ServerIcon'
 import { useI18n } from '@/contexts/I18nContext'
 
 /**
@@ -103,9 +106,9 @@ function FilesPageInner() {
                   onClick={() => selectServer(s.id, s.display_name || s.name)}
                   className="card-puffy p-5 text-left flex items-center gap-4 w-full"
                 >
-                  <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-pastel-blue to-pastel-pink flex items-center justify-center text-2xl shadow-btn flex-shrink-0">
-                    {s.server_type === 'bedrock' ? '🪨' : s.server_type === 'paper' ? '📄' : s.server_type === 'forge' ? '⚙️' : s.server_type === 'fabric' ? '🧵' : '🌿'}
-                  </div>
+                  {/* [改修①-アイコン] 絵文字表記を廃止し ServerIcon に統一。
+                      サーバー一覧画面と同じアイコンが表示される。 */}
+                  <ServerIcon server={s} size={48} className="rounded-2xl" />
                   <div className="min-w-0 flex-1">
                     <p className="font-black text-gray-800 dark:text-white truncate">{s.display_name || s.name}</p>
                     <p className="text-xs text-gray-400 mt-0.5">{s.mc_version} · :{s.port}</p>

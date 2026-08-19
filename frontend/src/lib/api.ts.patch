@@ -1,0 +1,12 @@
+--- a/frontend/src/lib/api.ts
++++ b/frontend/src/lib/api.ts
+@@ -108,6 +108,9 @@
+   getNeoForgeVersions: () => api.get('/servers/neoforge-versions'),
+   systemInfo: () => api.get('/servers/system/info'),
+   broadcast: (id: string, message: string) => api.post(`/servers/${id}/broadcast`, { message }),
++  // [改修①] 起動コマンドプレビュー生成。設定画面で編集中の値から
++  // 実際の起動コマンドラインをリアルタイム表示するために使用する (読み取り専用)。
++  launchPreview: (id: string, data: any) => api.post(`/servers/${id}/launch-preview`, data),
+ }
+ 
+ /**

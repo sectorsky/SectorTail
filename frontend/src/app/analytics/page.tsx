@@ -17,24 +17,28 @@ import { useAppSettings } from '@/contexts/SettingsContext'
  * - Intl.DateTimeFormat の timeZone オプションで変換するため二重変換は起きない
  * - undefined を渡すと "12月" 等が混入するため、表示する項目のみ明示的に指定する
  */
+// [改修 i18n] 'ja-JP' ハードコードを廃止し、UI 言語由来のロケールを受け取る。
 function formatMetricTime(
   iso: string,
   timezone: string,
   showDate: boolean,
+  locale: string,
 ): string {
   if (!iso) return ''
   try {
     const opts: Intl.DateTimeFormatOptions = showDate
       ? { timeZone: timezone, month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }
       : { timeZone: timezone, hour: '2-digit', minute: '2-digit' }
-    return new Intl.DateTimeFormat('ja-JP', opts).format(new Date(iso))
+    return new Intl.DateTimeFormat(locale, opts).format(new Date(iso))
   } catch {
     return iso
   }
 }
 
 export default function AnalyticsPage() {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
+  // 'ja_JP' / 'en_US' 形式を BCP47 ('ja-JP' / 'en-US') に変換
+  const locale = lang.replace('_', '-')
   const { timezone } = useAppSettings()
   const [servers, setServers] = useState<any[]>([])
   const [selectedServer, setSelectedServer] = useState<string>('')
@@ -54,7 +58,7 @@ export default function AnalyticsPage() {
     metricsApi.get(selectedServer, hours).then(res => {
       setMetrics(res.data.metrics.map((m: any) => ({
         ...m,
-        time: formatMetricTime(m.timestamp, timezone, showDate),
+        time: formatMetricTime(m.timestamp, timezone, showDate, locale),
       })))
     }).catch(() => {})
   }, [selectedServer, hours, timezone])
@@ -109,8 +113,19 @@ export default function AnalyticsPage() {
               </defs>
               <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
               <XAxis dataKey="time" tick={{ fontSize: 11 }} />
-              <YAxis tick={{ fontSize: 11 }} domain={[0, 100]} />
-              <Tooltip contentStyle={{ borderRadius: '12px' }} formatter={(v: any) => [`${Number(v).toFixed(1)}%`, 'CPU']} />
+              <YAxis tick={{ fontSize: 11 }} domain={[0, 100]} label={{ value: t('analytics.yaxis_label'), angle: -90, position: 'insideLeft', fontSize: 11 }} />
+              {/*
+                [不具合② 修正] ツールチップ系列名をハードコード 'CPU' から i18n キー 'analytics.cpu_label_short' に変更し、
+                ツールチップ値が 100% 超えでも 100% にクランプして表示する。
+              */}
+              <Tooltip
+                contentStyle={{ borderRadius: '12px' }}
+                formatter={(v: any) => {
+                  const n = Number(v)
+                  const clamped = !Number.isFinite(n) ? 0 : Math.max(0, Math.min(100, n))
+                  return [t('common.cpu_percent_pattern', { value: clamped.toFixed(1) }), t('analytics.cpu_label_short')]
+                }}
+              />
               <Area type="monotone" dataKey="cpu_percent" stroke="#BDE0FE" fill="url(#cpuGrad)" strokeWidth={2} />
             </AreaChart>
           </ResponsiveContainer>

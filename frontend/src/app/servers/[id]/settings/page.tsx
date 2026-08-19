@@ -20,9 +20,15 @@ import ServerTagManager from '@/components/server/ServerTagManager'
 import DiscordCredentialsPanel from '@/components/discord/DiscordCredentialsPanel'
 import { serverApi } from '@/lib/api'
 import { MinecraftServer } from '@/types'
+import MotdField from '@/components/server/MotdField'
+import {
+  decodeMotdFromProperties, encodeMotdForProperties,
+  validateBedrockServerName, normalizeBedrockServerName,
+} from '@/lib/motd'
 import { Save, Bell, Globe, Zap, Trash2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useI18n } from '@/contexts/I18nContext'
+import { extractErrorMessage } from '@/lib/utils'
 
 export default function ServerSettingsPage() {
   const { t } = useI18n()
@@ -36,11 +42,49 @@ export default function ServerSettingsPage() {
   const [deleteConfirm, setDeleteConfirm] = useState('')
   const [form, setForm] = useState({
     display_name: '', motd: '',
+    // [改修①] ポート番号を設定画面からも変更可能にする。
+    // 保存時にバックエンドが server.properties へ即時同期する。
+    port: '',
+    // [改修④] サブポート (Bedrock=server-portv6 / Java=query.port)。
+    // 空欄は「自動 (Bedrock=port+1 / Java=port と同値)」を意味する。
+    port_secondary: '',
     max_memory: '2G', min_memory: '1G', jvm_args: '',
+    // [改修①] 起動ファイル名 (Java=jar名 / Bedrock=実行ファイル名)。
+    launch_file: '',
     auto_restart: false,
     discord_bot_token: '', discord_channel_id: '', dynmap_url: '',
   })
   const [webhookUrl, setWebhookUrl] = useState('')
+
+  // [改修①] 起動コマンドプレビュー。
+  // 設定項目 (起動ファイル名 / 最大・最小メモリ / JVM引数) の修正に合わせて
+  // デバウンス付きでバックエンドにプレビュー生成を問い合わせ、
+  // 実際に使用されるコマンドラインをリアルタイム表示する。
+  const [launchPreview, setLaunchPreview] = useState('')
+  // [改修①-2] 起動ファイルの実在フラグ。バックエンドのプレビュー API が
+  // 実起動と同一ロジックで判定した結果 (notes.launch_file_exists) を保持し、
+  // 存在しないファイル名が入力されている場合に警告を表示する。
+  const [launchFileExists, setLaunchFileExists] = useState(true)
+  useEffect(() => {
+    if (!server) return
+    const timer = setTimeout(async () => {
+      try {
+        const res = await serverApi.launchPreview(serverId, {
+          server_type: server.server_type,
+          launch_file: form.launch_file,
+          jar_file: server.jar_file,
+          min_memory: form.min_memory,
+          max_memory: form.max_memory,
+          jvm_args: form.jvm_args,
+        })
+        setLaunchPreview(res.data?.command || '')
+        // notes.launch_file_exists が明示的に false のときのみ警告対象とする
+        // (未返却の旧バックエンド互換 = 警告を出さない)。
+        setLaunchFileExists(res.data?.notes?.launch_file_exists !== false)
+      } catch { /* プレビュー生成失敗時は表示を更新しない (保存自体は可能) */ }
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [server, serverId, form.launch_file, form.min_memory, form.max_memory, form.jvm_args])
 
   const load = useCallback(async () => {
     try {
@@ -48,9 +92,18 @@ export default function ServerSettingsPage() {
       const s   = res.data as MinecraftServer
       setServer(s)
       setForm({
-        display_name: s.display_name, motd: s.motd,
+        display_name: s.display_name,
+        // [今回改修] DB/API の値は保存形式 (Java=§/\n/必要に応じ\uXXXX) のため、
+        // UI 内部表現 (§ 記法 + 実改行 + 非 ASCII そのまま) へデコードして表示する。
+        // Bedrock の場合は server-name (単一行) として正規化する。
+        motd: decodeMotdFromProperties(s.motd || '', s.server_type),
+        port: String(s.port),
+        // [改修④] 未設定 (null/undefined) は空欄 (= 自動) として表示する。
+        port_secondary: s.port_secondary != null ? String(s.port_secondary) : '',
         max_memory: s.max_memory, min_memory: s.min_memory,
         jvm_args: s.jvm_args, auto_restart: s.auto_restart,
+        // [改修①] 起動ファイル名。旧データ (未設定) は jar_file を初期値とする。
+        launch_file: s.launch_file || s.jar_file || '',
         discord_bot_token: '', discord_channel_id: s.discord_channel_id,
         dynmap_url: s.dynmap_url,
       })
@@ -61,13 +114,82 @@ export default function ServerSettingsPage() {
   useEffect(() => { load() }, [load])
 
   const save = async () => {
+    if (!server) return
     setSaving(true)
     try {
       const payload: any = { ...form }
       if (!payload.discord_bot_token) delete payload.discord_bot_token
+
+      // [改修①] ポート番号の検証と数値変換。
+      // バックエンド側で server.properties
+      // (server-port / Java は query.port / Bedrock は server-portv6)
+      // へ即時同期される。
+      // [改修③] 「server.properties に反映しました」の追加通知は出さない。
+      const newPort = parseInt(String(form.port), 10)
+      if (!form.port || !Number.isFinite(newPort)) {
+        delete payload.port
+      } else if (newPort < 1 || newPort > 65535) {
+        toast.error(t('server_settings.port_invalid'))
+        setSaving(false)
+        return
+      } else {
+        payload.port = newPort
+      }
+
+      // [改修④] サブポート (Bedrock=server-portv6 / Java=query.port) の検証。
+      // 空欄は「未設定 (自動)」として payload から除外する。
+      if (!form.port_secondary) {
+        delete payload.port_secondary
+      } else {
+        const newSecondary = parseInt(String(form.port_secondary), 10)
+        if (!Number.isFinite(newSecondary) || newSecondary < 1 || newSecondary > 65535) {
+          toast.error(t('server_settings.port_invalid'))
+          setSaving(false)
+          return
+        }
+        payload.port_secondary = newSecondary
+      }
+
+      // [改修②] Forge / NeoForge は起動ファイル名を持たないため (argfile / run.sh で起動)、
+      // launch_file は送信しない。
+      const isModded = server.server_type === 'forge' || server.server_type === 'neoforge'
+      if (isModded) {
+        delete payload.launch_file
+      } else {
+        // [改修①] 起動ファイル名の簡易バリデーション (パス区切り・トラバーサル禁止)。
+        // 最終的な検証はバックエンド側でも行う (二重防御)。
+        const lf = String(form.launch_file || '').trim()
+        if (lf && lf !== lf.replace(/\\/g, '/').split('/').pop()) {
+          toast.error(t('server_settings.launch_file_invalid'))
+          setSaving(false)
+          return
+        }
+        payload.launch_file = lf
+      }
+
+      // [今回改修] MOTD / server-name のバリデーションと保存形式への変換。
+      //   Java    : UI 内部表現 → server.properties 保存形式
+      //             (§→§, 改行→\n, 1.19 以下は非 ASCII を \uXXXX)
+      //   Bedrock : server-name は単一行文字列 (セミコロン禁止)
+      const isBedrock = server.server_type === 'bedrock'
+      if (isBedrock) {
+        const nameErr = validateBedrockServerName(form.motd)
+        if (nameErr) {
+          toast.error(t(nameErr))
+          setSaving(false)
+          return
+        }
+        payload.motd = normalizeBedrockServerName(form.motd)
+      } else {
+        payload.motd = encodeMotdForProperties(form.motd, server.server_type, server.mc_version)
+      }
+
       await serverApi.update(serverId, payload)
       toast.success(t('server_settings.save_success'))
-    } catch { toast.error(t('server_settings.save_error')) }
+      await load()
+    } catch (e) {
+      toast.error(extractErrorMessage(e, t('server_settings.save_error'), t))
+    }
     finally   { setSaving(false) }
   }
 
@@ -108,11 +230,17 @@ export default function ServerSettingsPage() {
     return Array.from(new Set(out))
   }, [server])
 
+  // [改修①] 他のサーバー単位ページと表示形式を統一するため、タイトル生成に
+  // i18n キー common.server_page_title ("{server} - {page}") を使用する。
+  const pageTitle = server
+    ? t('common.server_page_title', { server: server.display_name || server.name, page: t('server_settings.title') })
+    : t('server_settings.title')
+
   if (loading) return <AppLayout title={t('server_settings.title')}><LoadingSpinner className="py-20" /></AppLayout>
   if (!server) return <AppLayout title={t('server_settings.title')}><div className="text-center py-20 text-red-400">{t('server_settings.not_found')}</div></AppLayout>
 
   return (
-    <AppLayout title={`${server.display_name || server.name} - ${t('server_settings.title')}`}>
+    <AppLayout title={pageTitle}>
       <div className="max-w-2xl space-y-6">
         <BackButton serverId={serverId} />
 
@@ -126,24 +254,100 @@ export default function ServerSettingsPage() {
               <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1">{t('server_settings.display_name')}</label>
               <input value={form.display_name} onChange={e => setForm(f => ({ ...f, display_name: e.target.value }))} className={INPUT_CLS} />
             </div>
-            <div>
-              <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1">{t('server_settings.motd')}</label>
-              <input value={form.motd} onChange={e => setForm(f => ({ ...f, motd: e.target.value }))} className={INPUT_CLS} />
-            </div>
-            <div className="grid grid-cols-2 gap-3">
+            {/* [今回改修] MOTD 項目。
+                Java 版: 色・装飾・改行を反映した MOTD 表示エリア + 編集ボタン
+                         (ポップアップの専用エディタで編集し即時反映)。
+                Bedrock: 既存テキストボックス形式を維持し、
+                         server.properties の server-name を読込・保存する。 */}
+            <MotdField
+              serverType={server.server_type}
+              mcVersion={server.mc_version}
+              value={form.motd}
+              onChange={v => setForm(f => ({ ...f, motd: v }))}
+              inputClassName={INPUT_CLS}
+            />
+            {/* [改修①] ポート番号編集欄。保存時に server.properties へ同期される */}
+            {/* [改修④] サーバー種別 (統合版/Java版) に応じてサブポートの編集欄を出し分ける */}
+            <div className={server.server_type === 'bedrock' ? 'grid grid-cols-2 gap-3' : ''}>
               <div>
-                <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1">{t('server_settings.max_memory')}</label>
-                <input value={form.max_memory} onChange={e => setForm(f => ({ ...f, max_memory: e.target.value }))} placeholder="4G" className={INPUT_CLS + ' font-mono'} />
+                <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1">
+                  {server.server_type === 'bedrock' ? t('server_settings.port_ipv4') : t('server_settings.port')}
+                </label>
+                <input type="number" min={1} max={65535} value={form.port}
+                  onChange={e => setForm(f => ({ ...f, port: e.target.value }))}
+                  className={INPUT_CLS + ' font-mono'} />
+                <p className="text-xs text-gray-400 mt-1">{t('server_settings.port_hint')}</p>
               </div>
-              <div>
-                <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1">{t('server_settings.min_memory')}</label>
-                <input value={form.min_memory} onChange={e => setForm(f => ({ ...f, min_memory: e.target.value }))} placeholder="1G" className={INPUT_CLS + ' font-mono'} />
-              </div>
+              {server.server_type === 'bedrock' && (
+                <div>
+                  <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1">{t('server_settings.port_ipv6')}</label>
+                  <input type="number" min={1} max={65535} value={form.port_secondary}
+                    onChange={e => setForm(f => ({ ...f, port_secondary: e.target.value }))}
+                    placeholder={t('server_settings.port_auto_placeholder')}
+                    className={INPUT_CLS + ' font-mono'} />
+                  <p className="text-xs text-gray-400 mt-1">{t('server_settings.port_ipv6_hint')}</p>
+                </div>
+              )}
             </div>
+            {server.server_type !== 'bedrock' && (
+              <div>
+                <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1">{t('server_settings.query_port')}</label>
+                <input type="number" min={1} max={65535} value={form.port_secondary}
+                  onChange={e => setForm(f => ({ ...f, port_secondary: e.target.value }))}
+                  placeholder={t('server_settings.port_auto_placeholder')}
+                  className={INPUT_CLS + ' font-mono'} />
+                <p className="text-xs text-gray-400 mt-1">{t('server_settings.query_port_hint')}</p>
+              </div>
+            )}
+            {/* [改修②] 起動ファイル名は Forge / NeoForge では不要 (argfile / run.sh で起動するため)。
+                Vanilla / Paper / Fabric / Bedrock のみ表示する。 */}
+            {server.server_type !== 'forge' && server.server_type !== 'neoforge' && (
+              <div>
+                <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1">{t('server_settings.launch_file')}</label>
+                <input value={form.launch_file} onChange={e => setForm(f => ({ ...f, launch_file: e.target.value }))}
+                  placeholder={server.server_type === 'bedrock'
+                    ? t('server_settings.launch_file_placeholder_bedrock')
+                    : t('server_settings.launch_file_placeholder_java')}
+                  className={INPUT_CLS + ' font-mono text-sm'} />
+                <p className="text-xs text-gray-400 mt-1">{server.server_type === 'bedrock'
+                  ? t('server_settings.launch_file_hint_bedrock')
+                  : t('server_settings.launch_file_hint_java')}</p>
+              </div>
+            )}
+            {/* [改修①] 最大/最小メモリと JVM 引数は Java 版固有の設定のため、
+                統合版 (Bedrock) では表示しない (起動コマンドにも含まれない)。 */}
+            {server.server_type !== 'bedrock' && (
+              <>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1">{t('server_settings.max_memory')}</label>
+                    <input value={form.max_memory} onChange={e => setForm(f => ({ ...f, max_memory: e.target.value }))} placeholder="4G" className={INPUT_CLS + ' font-mono'} />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1">{t('server_settings.min_memory')}</label>
+                    <input value={form.min_memory} onChange={e => setForm(f => ({ ...f, min_memory: e.target.value }))} placeholder="1G" className={INPUT_CLS + ' font-mono'} />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1">{t('server_settings.jvm_args')}</label>
+                  <input value={form.jvm_args} onChange={e => setForm(f => ({ ...f, jvm_args: e.target.value }))}
+                    placeholder={t('server_settings.jvm_placeholder')} className={INPUT_CLS + ' font-mono text-sm'} />
+                </div>
+              </>
+            )}
+            {/* [改修①] 起動コマンドプレビュー (リアルタイム反映・読み取り専用)
+                [改修①-2] バックエンドが実起動と同一ロジックで生成したコマンドを
+                表示し、起動ファイルが実在しない場合は警告を表示する。 */}
             <div>
-              <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1">{t('server_settings.jvm_args')}</label>
-              <input value={form.jvm_args} onChange={e => setForm(f => ({ ...f, jvm_args: e.target.value }))}
-                placeholder={t('server_settings.jvm_placeholder')} className={INPUT_CLS + ' font-mono text-sm'} />
+              <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1">{t('server_settings.launch_preview_title')}</label>
+              <div className="w-full px-4 py-2.5 rounded-2xl border-2 border-gray-200 dark:border-dream-border bg-gray-50 dark:bg-dream-bg font-mono text-xs text-gray-700 dark:text-gray-200 break-all select-all">{launchPreview || '…'}</div>
+              {/* [改修①-2] 起動ファイル不在の警告 (i18n 対応) */}
+              {!launchFileExists && (
+                <p className="text-xs text-red-500 font-semibold mt-1">
+                  {t('server_settings.launch_file_missing_warning', { file: (form.launch_file || '').trim() })}
+                </p>
+              )}
+              <p className="text-xs text-gray-400 mt-1">{t('server_settings.launch_preview_hint')}</p>
             </div>
             <div className="flex items-center gap-3">
               <input type="checkbox" id="auto-restart" checked={form.auto_restart}

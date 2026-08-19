@@ -40,6 +40,7 @@ import BackupHistoryList from '@/components/backup/BackupHistoryList'
 import RestoreModal from '@/components/backup/RestoreModal'
 import AppLayout from '@/components/layout/AppLayout'
 import { useI18n } from '@/contexts/I18nContext'
+import { useServerPageTitle } from '@/hooks/useServerPageTitle'
 import { backupApi } from '@/lib/api'
 import { extractErrorMessage } from '@/lib/utils'
 import { Backup, BackupProfile } from '@/types'
@@ -56,6 +57,9 @@ export default function BackupPage() {
   const resolveProfileName = useResolveProfileName()
   const params = useParams()
   const serverId = params.id as string
+  // [改修①] ページタイトルを「サーバー名 - ページ名」形式で表示する
+  // (i18n キー common.server_page_title を使用)。
+  const { title: pageTitle } = useServerPageTitle(serverId, 'backup.management_title')
 
   const { profiles, backups, loading, load, startPolling } = useBackupHistory(serverId)
 
@@ -215,7 +219,7 @@ export default function BackupPage() {
   const storageLabelKey = (st: string) => `backup.source_label_${st}`
 
   return (
-    <AppLayout title={t('backup.management_title')}>
+    <AppLayout title={pageTitle}>
       <div className="space-y-6">
         <BackButton serverId={serverId} />
         <div className="flex flex-wrap items-center justify-between gap-4">

@@ -98,12 +98,19 @@ export const serverApi = {
   acceptEula: (id: string) => api.post(`/servers/${id}/eula`),
   downloadJar: (id: string) => api.post(`/servers/${id}/download-jar`),
   status: (id: string) => api.get(`/servers/${id}/status`),
+  // [今回追加] サーバー単位のリアルタイム状態 (CPU / メモリ / 稼働時間 / 最終起動日時)。
+  // 既存の status() と同じエンドポイントだが、詳細画面のポーリング用途であることを
+  // 明示するためのエイリアス。
+  getStatus: (id: string) => api.get(`/servers/${id}/status`),
   getMcVersions: () => api.get('/servers/mc-versions'),
   getFabricVersions: (mcVersion: string) => api.get(`/servers/fabric-versions?mc_version=${mcVersion}`),
   // NeoForge: バージョン一覧を一括取得 (MC バージョンごとのグルーピングを backend が返す)
   getNeoForgeVersions: () => api.get('/servers/neoforge-versions'),
   systemInfo: () => api.get('/servers/system/info'),
   broadcast: (id: string, message: string) => api.post(`/servers/${id}/broadcast`, { message }),
+  // [改修①] 起動コマンドプレビュー生成。設定画面で編集中の値から
+  // 実際の起動コマンドラインをリアルタイム表示するために使用する (読み取り専用)。
+  launchPreview: (id: string, data: any) => api.post(`/servers/${id}/launch-preview`, data),
 }
 
 /**
@@ -268,11 +275,18 @@ export const metricsApi = {
 }
 
 export const userApi = {
-  list: () => api.get('/users/'),
+  // [今回拡張] 検索 (q) / フィルタ (role, status) / 並び替え (sort_by, sort_dir) に対応。
+  list: (params: any = {}) => api.get('/users/', { params }),
   create: (data: any) => api.post('/users/', data),
   update: (id: string, data: any) => api.patch(`/users/${id}`, data),
   delete: (id: string) => api.delete(`/users/${id}`),
   updateMyLanguage: (language_preference: string) => api.patch('/users/me/language', { language_preference }),
+  // [今回追加] 自分自身のパスワード変更。成功すると全セッションが失効する。
+  changeMyPassword: (data: { current_password: string; new_password: string }) =>
+    api.post('/users/me/password', data),
+  // [今回追加] 管理者による他ユーザーのパスワード変更。
+  resetPassword: (id: string, new_password: string) =>
+    api.post(`/users/${id}/password`, { new_password }),
 }
 
 export const auditApi = {

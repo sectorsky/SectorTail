@@ -1,0 +1,123 @@
+--- a/frontend/src/app/servers/[id]/settings/page.tsx
++++ b/frontend/src/app/servers/[id]/settings/page.tsx
+@@ -49,11 +49,36 @@
+     // 空欄は「自動 (Bedrock=port+1 / Java=port と同値)」を意味する。
+     port_secondary: '',
+     max_memory: '2G', min_memory: '1G', jvm_args: '',
++    // [改修①] 起動ファイル名 (Java=jar名 / Bedrock=実行ファイル名)。
++    launch_file: '',
+     auto_restart: false,
+     discord_bot_token: '', discord_channel_id: '', dynmap_url: '',
+   })
+   const [webhookUrl, setWebhookUrl] = useState('')
+ 
++  // [改修①] 起動コマンドプレビュー。
++  // 設定項目 (起動ファイル名 / 最大・最小メモリ / JVM引数) の修正に合わせて
++  // デバウンス付きでバックエンドにプレビュー生成を問い合わせ、
++  // 実際に使用されるコマンドラインをリアルタイム表示する。
++  const [launchPreview, setLaunchPreview] = useState('')
++  useEffect(() => {
++    if (!server) return
++    const timer = setTimeout(async () => {
++      try {
++        const res = await serverApi.launchPreview(serverId, {
++          server_type: server.server_type,
++          launch_file: form.launch_file,
++          jar_file: server.jar_file,
++          min_memory: form.min_memory,
++          max_memory: form.max_memory,
++          jvm_args: form.jvm_args,
++        })
++        setLaunchPreview(res.data?.command || '')
++      } catch { /* プレビュー生成失敗時は表示を更新しない (保存自体は可能) */ }
++    }, 300)
++    return () => clearTimeout(timer)
++  }, [server, serverId, form.launch_file, form.min_memory, form.max_memory, form.jvm_args])
++
+   const load = useCallback(async () => {
+     try {
+       const res = await serverApi.get(serverId)
+@@ -70,6 +95,8 @@
+         port_secondary: s.port_secondary != null ? String(s.port_secondary) : '',
+         max_memory: s.max_memory, min_memory: s.min_memory,
+         jvm_args: s.jvm_args, auto_restart: s.auto_restart,
++        // [改修①] 起動ファイル名。旧データ (未設定) は jar_file を初期値とする。
++        launch_file: s.launch_file || s.jar_file || '',
+         discord_bot_token: '', discord_channel_id: s.discord_channel_id,
+         dynmap_url: s.dynmap_url,
+       })
+@@ -116,6 +143,16 @@
+         payload.port_secondary = newSecondary
+       }
+ 
++      // [改修①] 起動ファイル名の簡易バリデーション (パス区切り・トラバーサル禁止)。
++      // 最終的な検証はバックエンド側でも行う (二重防御)。
++      const lf = String(form.launch_file || '').trim()
++      if (lf && lf !== lf.replace(/\\/g, '/').split('/').pop()) {
++        toast.error(t('server_settings.launch_file_invalid'))
++        setSaving(false)
++        return
++      }
++      payload.launch_file = lf
++
+       // [今回改修] MOTD / server-name のバリデーションと保存形式への変換。
+       //   Java    : UI 内部表現 → server.properties 保存形式
+       //             (§→§, 改行→\n, 1.19 以下は非 ASCII を \uXXXX)
+@@ -248,20 +285,45 @@
+                 <p className="text-xs text-gray-400 mt-1">{t('server_settings.query_port_hint')}</p>
+               </div>
+             )}
+-            <div className="grid grid-cols-2 gap-3">
+-              <div>
+-                <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1">{t('server_settings.max_memory')}</label>
+-                <input value={form.max_memory} onChange={e => setForm(f => ({ ...f, max_memory: e.target.value }))} placeholder="4G" className={INPUT_CLS + ' font-mono'} />
+-              </div>
+-              <div>
+-                <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1">{t('server_settings.min_memory')}</label>
+-                <input value={form.min_memory} onChange={e => setForm(f => ({ ...f, min_memory: e.target.value }))} placeholder="1G" className={INPUT_CLS + ' font-mono'} />
+-              </div>
++            {/* [改修①] 起動ファイル名。Java 版は jar 名、統合版 (Bedrock) は実行ファイル名を指定する。
++                変更は保存不要で下の起動コマンドプレビューへリアルタイム反映される。 */}
++            <div>
++              <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1">{t('server_settings.launch_file')}</label>
++              <input value={form.launch_file} onChange={e => setForm(f => ({ ...f, launch_file: e.target.value }))}
++                placeholder={server.server_type === 'bedrock'
++                  ? t('server_settings.launch_file_placeholder_bedrock')
++                  : t('server_settings.launch_file_placeholder_java')}
++                className={INPUT_CLS + ' font-mono text-sm'} />
++              <p className="text-xs text-gray-400 mt-1">{server.server_type === 'bedrock'
++                ? t('server_settings.launch_file_hint_bedrock')
++                : t('server_settings.launch_file_hint_java')}</p>
+             </div>
++            {/* [改修①] 最大/最小メモリと JVM 引数は Java 版固有の設定のため、
++                統合版 (Bedrock) では表示しない (起動コマンドにも含まれない)。 */}
++            {server.server_type !== 'bedrock' && (
++              <>
++                <div className="grid grid-cols-2 gap-3">
++                  <div>
++                    <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1">{t('server_settings.max_memory')}</label>
++                    <input value={form.max_memory} onChange={e => setForm(f => ({ ...f, max_memory: e.target.value }))} placeholder="4G" className={INPUT_CLS + ' font-mono'} />
++                  </div>
++                  <div>
++                    <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1">{t('server_settings.min_memory')}</label>
++                    <input value={form.min_memory} onChange={e => setForm(f => ({ ...f, min_memory: e.target.value }))} placeholder="1G" className={INPUT_CLS + ' font-mono'} />
++                  </div>
++                </div>
++                <div>
++                  <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1">{t('server_settings.jvm_args')}</label>
++                  <input value={form.jvm_args} onChange={e => setForm(f => ({ ...f, jvm_args: e.target.value }))}
++                    placeholder={t('server_settings.jvm_placeholder')} className={INPUT_CLS + ' font-mono text-sm'} />
++                </div>
++              </>
++            )}
++            {/* [改修①] 起動コマンドプレビュー (リアルタイム反映・読み取り専用) */}
+             <div>
+-              <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1">{t('server_settings.jvm_args')}</label>
+-              <input value={form.jvm_args} onChange={e => setForm(f => ({ ...f, jvm_args: e.target.value }))}
+-                placeholder={t('server_settings.jvm_placeholder')} className={INPUT_CLS + ' font-mono text-sm'} />
++              <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1">{t('server_settings.launch_preview_title')}</label>
++              <div className="w-full px-4 py-2.5 rounded-2xl border-2 border-gray-200 dark:border-dream-border bg-gray-50 dark:bg-dream-bg font-mono text-xs text-gray-700 dark:text-gray-200 break-all select-all">{launchPreview || '…'}</div>
++              <p className="text-xs text-gray-400 mt-1">{t('server_settings.launch_preview_hint')}</p>
+             </div>
+             <div className="flex items-center gap-3">
+               <input type="checkbox" id="auto-restart" checked={form.auto_restart}

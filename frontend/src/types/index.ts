@@ -5,7 +5,13 @@ export interface User {
   role: 'admin' | 'user'
   is_active: boolean
   allowed_servers: string
+  language_preference?: string
+  /** [今回追加] 権限レベル (1..100、小さいほど強い)。admin は常時 1。 */
+  permission_level: number
+  /** [今回追加] アカウント状態。is_active から導出される表示用フィールド。 */
+  status: 'active' | 'disabled'
   created_at: string
+  updated_at?: string
   last_login?: string
 }
 
@@ -41,10 +47,18 @@ export interface MinecraftServer {
   mc_version: string
   java_version: string
   port: number
+  // [改修④] サブポート: Bedrock=server-portv6 / Java=query.port。
+  // null/undefined は未設定 (Bedrock=port+1 / Java=port と同値で同期) を意味する。
+  port_secondary?: number | null
   max_memory: string
   min_memory: string
   jvm_args: string
+  // [改修③] Fabric の loader / installer バージョン (jvm_args から分離した専用値)。
+  fabric_loader_version?: string
+  fabric_installer_version?: string
   jar_file: string
+  // [改修①] サーバー単位の起動ファイル名 (Java=jar名 / Bedrock=実行ファイル名)
+  launch_file: string
   status: ServerStatus
   auto_restart: boolean
   eula_accepted: boolean
@@ -55,6 +69,35 @@ export interface MinecraftServer {
   dynmap_url: string
   created_at: string
   bedrock_version?: string | null
+  // [今回追加] サーバー最終起動日時 (UTC ISO 文字列)。未起動の場合は null。
+  last_started_at?: string | null
+}
+
+/**
+ * [今回追加] GET /servers/{id}/status のレスポンス型。
+ * サーバー詳細画面の「現在のメモリ使用量 / CPU 使用率 / 連続稼働時間 / 最終起動日時」
+ * のリアルタイム表示に利用する。
+ */
+export interface ServerStatusInfo {
+  status: string
+  cpu: number
+  memory_mb: number
+  uptime_seconds: number
+  last_started_at?: string | null
+  /** [改修⑥] 現在の参加プレイヤー数 (稼働中のみ。未取得・停止時は null) */
+  online_players?: number | null
+  /** [改修⑥] 最大参加人数 (server.properties の max-players) */
+  max_players?: number | null
+  /** [改修①] フロントエンドが /status を取得したクライアント時刻 (ms)。稼働時間の秒補間用。 */
+  fetchedAt?: number
+}
+
+/** [改修①] 起動コマンドプレビュー (POST /servers/{id}/launch-preview のレスポンス) */
+export interface LaunchPreview {
+  argv: string[]
+  command: string
+  edition: 'java' | 'bedrock'
+  notes: { memory_relevant: boolean; jvm_args_relevant: boolean }
 }
 
 /**

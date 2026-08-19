@@ -46,6 +46,9 @@ const BUILTIN_FALLBACK: LangData = {
     scheduler: 'スケジューラ', settings: '全体設定',
     admin_section: '管理者', light_mode: 'ライトモード',
     dark_mode: 'ダークモード', logout: 'ログアウト',
+    // [i18n] Header.tsx のテーマ切替ボタン aria-label 用 (辞書フェッチ失敗時のフォールバック)
+    switch_to_light_mode: 'ライトモードに切り替え',
+    switch_to_dark_mode: 'ダークモードに切り替え',
   },
   common: {
     loading: '読み込み中...',

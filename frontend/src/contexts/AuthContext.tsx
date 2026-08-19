@@ -1,4 +1,13 @@
 'use client'
+/**
+ * AuthContext
+ *
+ * [今回拡張]
+ *   - AuthUser に is_active / status / permission_level を追加
+ *     (拡張された /api/auth/me のレスポンスに対応。権限制御に利用)。
+ *   - logout() でサーバー側の /auth/logout を呼び監査ログを記録するようにした。
+ *     トークン破棄自体は従来通り Cookie 削除で行う (既存方式は壊さない)。
+ */
 import React, {
   createContext, useContext, useState,
   useEffect, useRef, ReactNode,
@@ -11,6 +20,10 @@ export interface AuthUser {
   username: string
   display_name: string
   role: string
+  /** [今回追加] アカウント有効フラグ / 状態 / 権限レベル */
+  is_active: boolean
+  status: 'active' | 'disabled'
+  permission_level: number
   /** DB に保存されたユーザーの言語設定。空文字はブラウザ言語自動検知を意味する */
   language_preference: string
 }
@@ -50,6 +63,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       authApi.me()
         .then(res => { setUser(res.data as AuthUser) })
         .catch(() => {
+          // 無効 / 失効済みトークン (disabled 化・パスワード変更による失効を含む)
+          // は Cookie を破棄して未ログイン状態に戻す。
           clearAuthCookie()
           setToken(null)
           setUser(null)
@@ -63,9 +78,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = async (username: string, password: string) => {
     const res = await authApi.login(username, password)
     const { access_token } = res.data
-    // 修正 (HTTPS 対応): cookie の secure 属性は HTTPS 配下でのみ立てる。
-    //   localhost / ローカル IP の HTTP 開発環境では secure を立てると
-    //   cookie が保存されずログインできなくなるため、setAuthCookie 側で分岐する。
+    // cookie の secure 属性は HTTPS 配下でのみ立てる (setAuthCookie 側で分岐)。
     setAuthCookie(access_token)
     setToken(access_token)
     const meRes = await authApi.me()
@@ -73,6 +86,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   const logout = () => {
+    // [今回拡張] サーバー側にログアウトを通知して監査ログに記録する。
+    // 失敗してもローカルのログアウト処理は必ず完了させる (安定動作優先)。
+    try { authApi.logout().catch(() => {}) } catch {}
     clearAuthCookie()
     setToken(null)
     setUser(null)

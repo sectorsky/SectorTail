@@ -7,11 +7,15 @@ import { playerApi } from '@/lib/api'
 import { Users, ShieldBan, Star } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useI18n } from '@/contexts/I18nContext'
+import { useServerPageTitle } from '@/hooks/useServerPageTitle'
 
 export default function PlayersPage() {
   const { t } = useI18n()
   const params   = useParams()
   const serverId = params.id as string
+  // [改修①] ページタイトルを「サーバー名 - ページ名」形式で表示する
+  // (i18n キー common.server_page_title を使用)。
+  const { title: pageTitle } = useServerPageTitle(serverId, 'players.title')
   const [online,      setOnline]      = useState<string[]>([])
   const [whitelist,   setWhitelist]   = useState<any[]>([])
   const [banned,      setBanned]      = useState<any[]>([])
@@ -36,7 +40,7 @@ export default function PlayersPage() {
   ] as const
 
   return (
-    <AppLayout title={t('players.title')}>
+    <AppLayout title={pageTitle}>
       <div className="space-y-4">
         <BackButton serverId={serverId} />
 

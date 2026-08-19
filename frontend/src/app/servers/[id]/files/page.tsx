@@ -12,14 +12,13 @@
  * ssr: false によりサーバー側レンダリングをスキップし、
  * ハイドレーション不整合（タッチ判定 / window 参照等）も防止する。
  */
-import { useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
 import dynamic from 'next/dynamic'
 import AppLayout from '@/components/layout/AppLayout'
 import BackButton from '@/components/BackButton'
 import LoadingSpinner from '@/components/LoadingSpinner'
-import { serverApi } from '@/lib/api'
 import { useI18n } from '@/contexts/I18nContext'
+import { useServerPageTitle } from '@/hooks/useServerPageTitle'
 
 // FileManager とその依存ツリー（framer-motion, lucide-react, hooks）を
 // サーバーチャンクから切り離し、クライアントで非同期ロードする
@@ -35,16 +34,12 @@ export default function FilesPage() {
   const { t } = useI18n()
   const params = useParams()
   const serverId = params.id as string
-  const [serverName, setServerName] = useState('')
-
-  useEffect(() => {
-    serverApi.get(serverId)
-      .then(res => setServerName(res.data.display_name || res.data.name))
-      .catch(() => {})
-  }, [serverId])
+  // [改修①] サーバー名の取得と「サーバー名 - ページ名」タイトル生成を
+  // 共通フック useServerPageTitle に集約 (サーバー名は FileManager にも渡す)。
+  const { title: pageTitle, serverName } = useServerPageTitle(serverId, 'files.title')
 
   return (
-    <AppLayout title={t('files.title')}>
+    <AppLayout title={pageTitle}>
       <div className="space-y-4">
         <BackButton serverId={serverId} />
         <FileManager serverId={serverId} serverName={serverName} t={t} />

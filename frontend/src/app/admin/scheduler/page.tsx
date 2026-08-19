@@ -22,7 +22,9 @@ const ICON_BUTTON = 'flex h-11 w-11 items-center justify-center rounded-2xl bord
  *  ・成功 / 失敗を toast で通知。実行結果の詳細は通常の実行履歴 / 通知から確認できる。
  */
 export default function AdminSchedulerPage() {
-  const { t } = useI18n()
+  // [改修 i18n] lang を取り出し、日付フォーマットのロケールに反映する。
+  const { t, lang } = useI18n()
+  const locale = lang.replace('_', '-')
   const [profiles, setProfiles] = useState<any[]>([])
   const [servers, setServers] = useState<any[]>([])
   const [backupProfiles, setBackupProfiles] = useState<any[]>([])
@@ -160,7 +162,7 @@ export default function AdminSchedulerPage() {
                   <div className="mb-4 flex-1 space-y-2 text-xs text-gray-500">
                     <p className="inline-block rounded-2xl bg-pastel-blue/20 px-3 py-2 font-mono dark:bg-dream-bg dark:text-gray-200">{buildSchedulerTriggerSummary(t, profile.trigger_type, profile.trigger_config)}</p>
                     <p>{t('scheduler.task_count', { count: taskCount })}</p>
-                    <p>{buildSchedulerLastRunLabel(t, profile.last_run, formatDate)}</p>
+                    <p>{buildSchedulerLastRunLabel(t, profile.last_run, (v) => formatDate(v, 'Asia/Tokyo', locale))}</p>
                   </div>
                 </div>
               )

@@ -38,7 +38,7 @@ function DeleteModal({ server, onClose, onDeleted }: {
       toast.success(`「${server.display_name || server.name}」${t('servers.delete_success')}`)
       onDeleted(); onClose()
     } catch (e: any) {
-      toast.error(extractErrorMessage(e, t('servers.delete_error')))
+      toast.error(extractErrorMessage(e, t('servers.delete_error'), t))
     } finally { setLoading(false) }
   }
 
@@ -83,12 +83,15 @@ function DeleteModal({ server, onClose, onDeleted }: {
 // ────────────────────────────── CreateModal ──────────────────────────────────
 function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
   const { t } = useI18n()
-  const [form, setForm] = useState({
+  const [form, setForm] = useState(() => ({
     name: '', display_name: '', server_type: 'vanilla',
     mc_version: '', max_memory: '2G', min_memory: '1G',
-    port: '', motd: 'A Minecraft Server powered by Sector-Tail',
+    // [改修④] サブポート (Bedrock=server-portv6 / Java=query.port)。
+    // 空欄は「自動 (Bedrock=port+1 / Java=port と同値)」。
+    // [i18n] 既定 MOTD の英語ハードコードを廃止し、言語ごとの辞書から取得する。
+    port: '', port_secondary: '', motd: t('servers.default_motd'),
     auto_restart: false,
-  })
+  }))
   const [loading, setLoading]                 = useState(false)
   const [mcVersions, setMcVersions]           = useState<string[]>([])
   const [versionsLoading, setVersionsLoading] = useState(true)
@@ -302,7 +305,12 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
     e.preventDefault()
     setLoading(true)
     try {
-      const payload: any = { ...form, port: form.port ? Number(form.port) : undefined }
+      // [改修④] サブポートも個別に送信する (空欄は undefined = 自動)。
+      const payload: any = {
+        ...form,
+        port: form.port ? Number(form.port) : undefined,
+        port_secondary: form.port_secondary ? Number(form.port_secondary) : undefined,
+      }
       if (isForge && forgeVersion) {
         payload.forge_version = forgeVersion
         payload.jar_file = `forge-${form.mc_version}-${forgeVersion}-installer.jar`
@@ -337,7 +345,7 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
       window.dispatchEvent(new CustomEvent('task-started'))
       onCreated(); onClose()
     } catch (e: any) {
-      const detail = extractErrorMessage(e, t('common.error'))
+      const detail = extractErrorMessage(e, t('common.error'), t)
       toast.error(detail)
       // Bedrock の場合、バージョン取得失敗エラーを検知して手動入力へ自動遷移
       if (isBedrock && !bedrockManualUrl.trim()) {
@@ -396,7 +404,11 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
                 }} 
                 className={INPUT_CLS}
               >
-                {SERVER_TYPES.map(t2 => <option key={t2} value={t2}>{t2}</option>)}
+                {/* [改修②-種別名] セレクトボックスの選択肢も生の server_type
+                    ("vanilla" 等) ではなく、詳細画面と同じ i18n キー
+                    server.type.* (ja: バニラ / en: Vanilla) で表示する。
+                    これにより画面間での種別名の揺れを完全に解消する。 */}
+                {SERVER_TYPES.map(t2 => <option key={t2} value={t2}>{t(`server.type.${t2}`) || t2}</option>)}
               </select>
             </div>
             <div>
@@ -642,7 +654,9 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
                     >
                       {visible.map(v => (
                         <option key={v.version} value={v.version}>
-                          {v.version}{v.stable ? '' : ' (prerelease)'}{v.version === neoforgeMeta.latest_stable ? ` ⭐${t('servers.forge_latest')}` : ''}
+                          {/* [改修-i18n] ハードコードされていた英語ラベル
+                              ' (prerelease)' を i18n キー化 (ja: プレリリース)。 */}
+                          {v.version}{v.stable ? '' : ` (${t('servers.prerelease_label')})`}{v.version === neoforgeMeta.latest_stable ? ` ⭐${t('servers.forge_latest')}` : ''}
                         </option>
                       ))}
                     </select>
@@ -730,7 +744,9 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
                   <select value={fabricLoaderVer} onChange={e => setFabricLoaderVer(e.target.value)} className={INPUT_CLS}>
                     {fabricLoaders.filter(l => showFabricUnstable || l.stable).map(l => (
                       <option key={l.version} value={l.version}>
-                        {l.version}{l.stable ? '' : ' (unstable)'}
+                        {/* [改修-i18n] ハードコードされていた英語ラベル
+                            ' (unstable)' を i18n キー化 (ja: 不安定版)。 */}
+                        {l.version}{l.stable ? '' : ` (${t('servers.unstable_label')})`}
                       </option>
                     ))}
                   </select>
@@ -748,7 +764,8 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
                   <select value={fabricInstallerVer} onChange={e => setFabricInstallerVer(e.target.value)} className={INPUT_CLS}>
                     {fabricInstallers.map(i => (
                       <option key={i.version} value={i.version}>
-                        {i.version}{i.stable ? '' : ' (unstable)'}
+                        {/* [改修-i18n] 同上。Installer 側も i18n キー化。 */}
+                        {i.version}{i.stable ? '' : ` (${t('servers.unstable_label')})`}
                       </option>
                     ))}
                   </select>
@@ -780,13 +797,31 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
                 <input value={form.min_memory} onChange={e => setForm({ ...form, min_memory: e.target.value })} placeholder="1G" className={INPUT_CLS} />
               </div>
             </>}
-            <div className={isBedrock ? 'col-span-3' : ''}>
+            <div className={isBedrock ? '' : ''}>
               <label className="text-xs font-bold text-gray-500 mb-1 block">
-                {t('servers.port')} {isBedrock ? t('servers.port_default_bedrock') : t('servers.port_default_java')}
+                {/* [改修④] Bedrock は IPv4/IPv6 を明示し、別々に設定できるようにする */}
+                {isBedrock ? t('servers.port_ipv4') : t('servers.port')} {isBedrock ? t('servers.port_default_bedrock') : t('servers.port_default_java')}
               </label>
               <input type="number" value={form.port} onChange={e => setForm({ ...form, port: e.target.value })} placeholder={t('servers.port_auto')} className={INPUT_CLS} />
             </div>
+            {isBedrock && (
+              <div>
+                <label className="text-xs font-bold text-gray-500 mb-1 block">
+                  {t('servers.port_ipv6')} {t('servers.port_default_bedrock_v6')}
+                </label>
+                <input type="number" value={form.port_secondary} onChange={e => setForm({ ...form, port_secondary: e.target.value })} placeholder={t('servers.port_auto')} className={INPUT_CLS} />
+              </div>
+            )}
           </div>
+
+          {/* [改修④] Java 版は query.port も別途設定できるようにする */}
+          {!isBedrock && (
+            <div>
+              <label className="text-xs font-bold text-gray-500 mb-1 block">{t('servers.query_port')}</label>
+              <input type="number" value={form.port_secondary} onChange={e => setForm({ ...form, port_secondary: e.target.value })} placeholder={t('servers.query_port_auto')} className={INPUT_CLS} />
+              <p className="text-xs text-gray-400 mt-1">{t('servers.query_port_hint')}</p>
+            </div>
+          )}
 
           {!isBedrock && (
             <div className="flex items-center gap-3">
@@ -816,18 +851,20 @@ function ImportModal({ onClose, onImported }: { onClose: () => void; onImported:
   const [form, setForm] = useState({
     directory: '', name: '', display_name: '',
     server_type: 'vanilla', mc_version: '1.21.4',
-    max_memory: '2G', min_memory: '1G', port: '',
+    // [改修④] サブポート (Bedrock=server-portv6 / Java=query.port)。空欄=自動。
+    max_memory: '2G', min_memory: '1G', port: '', port_secondary: '',
   })
 
   const submitDirectory = async (e: React.FormEvent) => {
     e.preventDefault()
     setLoading(true)
     try {
-      await api.post('/servers/import/directory', { ...form, port: form.port ? Number(form.port) : undefined })
+      // [改修④] サブポートも送信 (空欄は undefined = 自動)
+      await api.post('/servers/import/directory', { ...form, port: form.port ? Number(form.port) : undefined, port_secondary: form.port_secondary ? Number(form.port_secondary) : undefined })
       toast.success(t('servers.import_success'))
       onImported(); onClose()
     } catch (e: any) {
-      toast.error(extractErrorMessage(e, t('servers.import_error')))
+      toast.error(extractErrorMessage(e, t('servers.import_error'), t))
     } finally { setLoading(false) }
   }
 
@@ -843,7 +880,7 @@ function ImportModal({ onClose, onImported }: { onClose: () => void; onImported:
       toast.success(t('servers.import_zip_success'))
       onImported(); onClose()
     } catch (e: any) {
-      toast.error(extractErrorMessage(e, t('servers.import_error')))
+      toast.error(extractErrorMessage(e, t('servers.import_error'), t))
     } finally { setLoading(false) }
   }
 
@@ -884,7 +921,9 @@ function ImportModal({ onClose, onImported }: { onClose: () => void; onImported:
             <div>
               <label className="text-xs font-bold text-gray-500 mb-1 block">{t('servers.server_type')}</label>
               <select value={form.server_type} onChange={e => setForm(f => ({ ...f, server_type: e.target.value }))} className={INPUT_CLS}>
-                {SERVER_TYPES.map(t2 => <option key={t2} value={t2}>{t2}</option>)}
+                {/* [改修②-種別名] インポートモーダルの種別選択肢も i18n 化し、
+                    詳細画面・作成モーダルと表記を統一する。 */}
+                {SERVER_TYPES.map(t2 => <option key={t2} value={t2}>{t(`server.type.${t2}`) || t2}</option>)}
               </select>
             </div>
             <div>
@@ -895,7 +934,9 @@ function ImportModal({ onClose, onImported }: { onClose: () => void; onImported:
           <div className="grid grid-cols-3 gap-3">
             <div><label className="text-xs font-bold text-gray-500 mb-1 block">{t('servers.max_memory')}</label><input value={form.max_memory} onChange={e => setForm(f => ({ ...f, max_memory: e.target.value }))} placeholder="2G" className={INPUT_CLS} /></div>
             <div><label className="text-xs font-bold text-gray-500 mb-1 block">{t('servers.min_memory')}</label><input value={form.min_memory} onChange={e => setForm(f => ({ ...f, min_memory: e.target.value }))} placeholder="1G" className={INPUT_CLS} /></div>
-            <div><label className="text-xs font-bold text-gray-500 mb-1 block">{t('servers.port')}</label><input type="number" value={form.port} onChange={e => setForm(f => ({ ...f, port: e.target.value }))} placeholder={t('servers.port_auto')} className={INPUT_CLS} /></div>
+            <div><label className="text-xs font-bold text-gray-500 mb-1 block">{form.server_type === 'bedrock' ? t('servers.port_ipv4') : t('servers.port')}</label><input type="number" value={form.port} onChange={e => setForm(f => ({ ...f, port: e.target.value }))} placeholder={t('servers.port_auto')} className={INPUT_CLS} /></div>
+            {/* [改修④] インポート時もサブポートを指定可能にする (Bedrock=server-portv6 / Java=query.port) */}
+            <div><label className="text-xs font-bold text-gray-500 mb-1 block">{form.server_type === 'bedrock' ? t('servers.port_ipv6') : t('servers.query_port')}</label><input type="number" value={form.port_secondary} onChange={e => setForm(f => ({ ...f, port_secondary: e.target.value }))} placeholder={t('servers.port_auto')} className={INPUT_CLS} /></div>
           </div>
 
           {mode === 'directory' ? (
@@ -942,7 +983,7 @@ export default function ServersPage() {
       const res = await serverApi.list()
       setServers(res.data)
     } catch { 
-      if (!silent) toast.error(t('servers.load_error') || 'Failed to load servers') 
+      if (!silent) toast.error(t('servers.load_error'))
     } finally { setLoading(false) }
   }, [t])
 
