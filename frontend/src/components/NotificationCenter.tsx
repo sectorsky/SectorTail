@@ -251,6 +251,7 @@ export function NotificationCenter({ open, onClose, notifications }: Props) {
       case 'restore': return <Download size={14} className="text-blue-500" />
       case 'schedule': return <Calendar size={14} className="text-yellow-500" />
       case 'server': return <Server size={14} className="text-green-500" />
+      case 'file': return <Download size={14} className="text-indigo-500" />
       default: return <Bell size={14} className="text-gray-500" />
     }
   }

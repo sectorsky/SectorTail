@@ -1,5 +1,6 @@
 import { motion, AnimatePresence } from 'framer-motion'
-import { Trash2, Download, Copy, MoveRight, FileArchive, X } from 'lucide-react'
+import { Trash2, Download, Copy, MoveRight, FileArchive, FileBox, X } from 'lucide-react'
+import { areAllExtractable } from '@/lib/archiveUtils'
 
 interface Props {
   selectedPaths: string[]
@@ -9,14 +10,24 @@ interface Props {
   onBatchCopy: () => void
   onBatchMove: () => void
   onBatchCompress: () => void
+  /**
+   * [改修①] 選択中ファイルの一括 ZIP 解凍。
+   * 全ての選択パスが解凍可能アーカイブ拡張子の場合のみ、
+   * このバーに「解凍」ボタンを表示する。
+   */
+  onBatchExtract: () => void
   t: (key: string) => string
 }
 
 export default function FileActionBar({
   selectedPaths, onClearSelection, onBatchDelete, onBatchDownload,
-  onBatchCopy, onBatchMove, onBatchCompress, t
+  onBatchCopy, onBatchMove, onBatchCompress, onBatchExtract, t
 }: Props) {
   const count = selectedPaths.length
+
+  // [改修①] 選択中の全アイテムが解凍可能な場合のみ「解凍」項目を表示。
+  // 1件でも非アーカイブ (フォルダ含む) が混ざっていれば非表示。
+  const canExtractAll = areAllExtractable(selectedPaths)
 
   return (
     <AnimatePresence>
@@ -79,6 +90,18 @@ export default function FileActionBar({
                 onClick={onBatchCompress}
                 color="text-yellow-600"
               />
+              {/*
+                [改修①] 一括解凍ボタン: 選択中の全アイテムが zip/tar.gz/tgz/7z/rar
+                のときのみ表示。フォルダや非アーカイブが混ざっている場合は表示しない。
+              */}
+              {canExtractAll && (
+                <ActionButton
+                  icon={FileBox}
+                  label={t('files.extract')}
+                  onClick={onBatchExtract}
+                  color="text-purple-500"
+                />
+              )}
               {/* 区切り線: 折り返し時は非表示 */}
               <div className="w-px h-6 bg-gray-200 dark:bg-dream-border mx-1 hidden sm:block flex-shrink-0" />
               <ActionButton

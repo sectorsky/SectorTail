@@ -38,7 +38,7 @@ export default function FileManager({ serverId, serverName, t }: Props) {
   const {
     clipboard, isProcessing, handleBatchDelete, handleBatchDownload,
     handleBatchCopy, handleBatchMove, handlePaste, handleCompress,
-    handleExtract, handleRename, handleUpload
+    handleExtract, handleBatchExtract, handleRename, handleUpload
   } = useFileOperations(serverId, t, () => loadDir(), clearSelection)
 
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null)
@@ -154,6 +154,9 @@ export default function FileManager({ serverId, serverName, t }: Props) {
         onBatchCopy={() => handleBatchCopy(Array.from(selectedPaths))}
         onBatchMove={() => handleBatchMove(Array.from(selectedPaths))}
         onBatchCompress={() => handleCompress(Array.from(selectedPaths), currentPath)}
+        // [改修①] 一括解凍を FileActionBar から呼び出せるよう配線。
+        // 実際の表示可否 (areAllExtractable) は FileActionBar 内部で判定する。
+        onBatchExtract={() => handleBatchExtract(Array.from(selectedPaths))}
         t={t}
       />
 

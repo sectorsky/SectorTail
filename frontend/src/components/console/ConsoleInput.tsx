@@ -58,12 +58,31 @@ export default function ConsoleInput({ onSendCommand, connected }: Props) {
             disabled={!connected}
             className="w-full px-4 py-3 pr-20 rounded-2xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white font-mono font-semibold focus:outline-none focus:border-pastel-blue bg-white disabled:opacity-60"
           />
-          {/* モバイル向け履歴ボタン */}
+          {/*
+            [i18n] 履歴ナビゲーションボタン。
+            過去はコメントも含めハードコーディングされていたため、
+            aria-label / title を i18n キー console.history_prev / history_next で
+            言語切替可能にする。ja/en 双方の辞書にキーを追加済み。
+          */}
           <div className="absolute right-2 flex gap-1">
-            <button type="button" onClick={() => navigateHistory('up')} disabled={!connected || cmdHistory.length === 0} className="p-1.5 rounded-lg bg-gray-100 dark:bg-gray-800 text-gray-500 hover:bg-pastel-blue/30 disabled:opacity-30 transition-colors">
+            <button
+              type="button"
+              onClick={() => navigateHistory('up')}
+              disabled={!connected || cmdHistory.length === 0}
+              className="p-1.5 rounded-lg bg-gray-100 dark:bg-gray-800 text-gray-500 hover:bg-pastel-blue/30 disabled:opacity-30 transition-colors"
+              title={t('console.history_prev')}
+              aria-label={t('console.history_prev')}
+            >
               <ArrowUp size={16} />
             </button>
-            <button type="button" onClick={() => navigateHistory('down')} disabled={!connected || cmdHistory.length === 0} className="p-1.5 rounded-lg bg-gray-100 dark:bg-gray-800 text-gray-500 hover:bg-pastel-blue/30 disabled:opacity-30 transition-colors">
+            <button
+              type="button"
+              onClick={() => navigateHistory('down')}
+              disabled={!connected || cmdHistory.length === 0}
+              className="p-1.5 rounded-lg bg-gray-100 dark:bg-gray-800 text-gray-500 hover:bg-pastel-blue/30 disabled:opacity-30 transition-colors"
+              title={t('console.history_next')}
+              aria-label={t('console.history_next')}
+            >
               <ArrowDown size={16} />
             </button>
           </div>

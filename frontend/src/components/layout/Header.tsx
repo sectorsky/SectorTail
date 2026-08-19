@@ -1,8 +1,9 @@
 'use client'
-import { Moon, Sun, Bell } from 'lucide-react'
+import { Moon, Sun, Bell, KeyRound } from 'lucide-react'
 import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { NotificationCenter, useNotificationPoller } from '@/components/NotificationCenter'
+import PasswordChangeModal from '@/components/users/PasswordChangeModal'
 import { useI18n } from '@/contexts/I18nContext'
 
 interface HeaderProps {
@@ -14,6 +15,8 @@ export default function Header({ title }: HeaderProps) {
   const[dark,        setDark]        = useState(false)
   const [mounted,     setMounted]     = useState(false)
   const [taskOpen,    setTaskOpen]    = useState(false)
+  // [今回追加] 自分自身のパスワード変更モーダルの開閉状態
+  const [pwOpen,      setPwOpen]       = useState(false)
 
   const { notifications, runningCount } = useNotificationPoller()
 
@@ -89,13 +92,25 @@ export default function Header({ title }: HeaderProps) {
             </div>
           )}
 
+          {/* [今回追加] パスワード変更ボタン (ログイン中ユーザー自身) */}
+          {mounted && (
+            <button
+              onClick={() => setPwOpen(true)}
+              className="p-2.5 rounded-xl hover:bg-pastel-blue/20 dark:hover:bg-dream-surface transition-colors"
+              aria-label={t('users.change_my_password')}
+              title={t('users.change_my_password')}
+            >
+              <KeyRound size={18} className="text-gray-500" />
+            </button>
+          )}
+
           {!mounted ? (
             <div className="p-2.5 w-[38px] h-[38px]" aria-hidden />
           ) : (
             <button
               onClick={toggleTheme}
               className="p-2.5 rounded-xl hover:bg-pastel-blue/20 dark:hover:bg-dream-surface transition-colors"
-              aria-label={dark ? 'ライトモードに切り替え' : 'ダークモードに切り替え'}
+              aria-label={dark ? t('nav.switch_to_light_mode') : t('nav.switch_to_dark_mode')}
             >
               {dark
                 ? <Sun  size={18} className="text-yellow-400" />
@@ -105,6 +120,8 @@ export default function Header({ title }: HeaderProps) {
           )}
         </div>
       </header>
+
+      <PasswordChangeModal open={pwOpen} onClose={() => setPwOpen(false)} />
 
       <NotificationCenter
         open={taskOpen}

@@ -8,6 +8,9 @@ import toast from 'react-hot-toast'
 import { useI18n } from '@/contexts/I18nContext'
 import { useState } from 'react'
 import { useTaskPoller } from '@/components/TaskOverlay'
+// [改修①-アイコン] アイコン描画を ServerIcon コンポーネントに集約。
+// server-icon.png があればそれを、無ければエディション別 SVG を表示する。
+import ServerIcon from '@/components/server/ServerIcon'
 
 interface Props {
   server: MinecraftServer
@@ -24,15 +27,8 @@ const STATUS_COLORS: Record<string, string> = {
   lost:     'bg-purple-100 text-purple-600 dark:bg-purple-900/30 dark:text-purple-400',
 }
 
-const TYPE_ICONS: Record<string, string> = {
-  vanilla:  '/images/icon-vanilla.svg',
-  paper:    '/images/icon-paper.svg',
-  spigot:   '/images/icon-paper.svg',
-  forge:    '/images/icon-forge.svg',
-  neoforge: '/images/icon-neoforge.svg',
-  fabric:   '/images/icon-fabric.svg',
-  bedrock:  '/images/icon-bedrock.svg',
-}
+// [改修①-アイコン] 旧 TYPE_ICONS マップは lib/serverIcon.ts の
+// SERVER_TYPE_ICONS に移設した (詳細画面・ファイル管理画面と共通利用するため)。
 
 export default function ServerCard({ server, onRefresh, onDelete }: Props) {
   const { t } = useI18n()
@@ -51,7 +47,12 @@ export default function ServerCard({ server, onRefresh, onDelete }: Props) {
     ? (runningTask.type === 'install' ? t('tasks.phase_installing') : t('tasks.phase_downloading'))
     : (t(`server.status.${server.status}`) || server.status)
 
-  const iconSrc = TYPE_ICONS[server.server_type] || '/images/icon-grass.svg'
+  // [改修②-種別名] 種別名の表示揺れを解消する。
+  //   一覧画面はこれまで生の server_type ("vanilla" 等) をそのまま表示していたが、
+  //   詳細画面では i18n キー server.type.* (ja: バニラ / en: Vanilla) を使っていた。
+  //   詳細画面側に統一し、ここでも同じ i18n キーから取得する。
+  //   未知の種別の場合は生の値にフォールバックする (t() は未登録キーをそのまま返す)。
+  const serverTypeLabel = t(`server.type.${server.server_type}`) || server.server_type
 
   const start = async (e: React.MouseEvent) => {
     e.preventDefault()
@@ -112,16 +113,10 @@ export default function ServerCard({ server, onRefresh, onDelete }: Props) {
     >
       <Link href={`/servers/${server.id}`} className="block">
         <div className="flex items-start gap-4">
-          <div className="w-14 h-14 rounded-2xl overflow-hidden bg-pastel-blue/20 flex items-center justify-center flex-shrink-0 shadow-btn">
-            <img
-              src={iconSrc}
-              alt={server.server_type}
-              width={56}
-              height={56}
-              className="w-full h-full object-cover"
-              onError={(e) => { (e.target as HTMLImageElement).style.display = 'none' }}
-            />
-          </div>
+          {/* [改修①-アイコン] アイコン描画を ServerIcon に統一。
+              server-icon.png が存在すればそれを優先し、無い場合はエディション別
+              SVG (従来の TYPE_ICONS と同じ見た目) を表示する。 */}
+          <ServerIcon server={server} size={56} className="rounded-2xl" />
 
           <div className="flex-1 min-w-0">
             <div className="flex items-start justify-between gap-2 flex-wrap">
@@ -130,7 +125,9 @@ export default function ServerCard({ server, onRefresh, onDelete }: Props) {
                   {server.display_name || server.name}
                 </h3>
                 <p className="text-xs text-gray-400 mt-0.5 font-mono">
-                  {server.server_type} {server.server_type === 'bedrock' ? (server.bedrock_version ? `· v${server.bedrock_version}` : `· ${t('server_detail.bedrock_latest') || 'Latest'}`) : (server.mc_version && `· ${server.mc_version}`)} · :{server.port}
+                  {/* [改修②-種別名] 生の server_type ではなく i18n 済みの種別名
+                      (詳細画面と同一) を表示する。 */}
+                  {serverTypeLabel} {server.server_type === 'bedrock' ? (server.bedrock_version ? `· v${server.bedrock_version}` : `· ${t('server_detail.bedrock_latest') || 'Latest'}`) : (server.mc_version && `· ${server.mc_version}`)} · :{server.port}
                 </p>
               </div>
               <span className={`text-xs font-bold px-3 py-1 rounded-full flex items-center gap-1.5 flex-shrink-0 ${statusColor}`}>
@@ -149,8 +146,12 @@ export default function ServerCard({ server, onRefresh, onDelete }: Props) {
               </div>
             )}
 
+            {/* [改修-i18n] ハードコードされていた日本語フォールバック
+                ('ディレクトリが見つかりません') を廃止。
+                servers.ghost_warning は ja_JP / en_US 両辞書に登録済みのため、
+                t() のみで両言語に対応できる。 */}
             {server.status === 'lost' && (
-              <p className="mt-1 text-xs text-purple-500 font-semibold">⚠️ {t('servers.ghost_warning') || 'ディレクトリが見つかりません'}</p>
+              <p className="mt-1 text-xs text-purple-500 font-semibold">⚠️ {t('servers.ghost_warning')}</p>
             )}
             {!server.eula_accepted && server.status !== 'lost' && (
               <p className="mt-1 text-xs text-orange-500 font-semibold">⚠️ EULA{t('server_detail.eula_status_no')}</p>

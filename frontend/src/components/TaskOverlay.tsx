@@ -48,6 +48,29 @@ function isUrl(s: string): boolean {
   return s.startsWith('http://') || s.startsWith('https://')
 }
 
+// 改修③: バックエンドから "i18n:<key>?param=value&..." 形式で渡される
+// タスク詳細文字列をクライアント側の言語辞書で翻訳する。
+// (NotificationCenter.tsx の translateNotifText と同じ形式)
+function translateI18nText(
+  raw: string,
+  t: (key: string, params?: Record<string, string | number>) => string,
+): string {
+  if (!raw || !raw.startsWith('i18n:')) return raw
+  const body = raw.slice('i18n:'.length)
+  const qIndex = body.indexOf('?')
+  const key = qIndex >= 0 ? body.slice(0, qIndex) : body
+  const params: Record<string, string | number> = {}
+  if (qIndex >= 0) {
+    try {
+      const sp = new URLSearchParams(body.slice(qIndex + 1))
+      sp.forEach((value, name) => { params[name] = value })
+    } catch {
+      /* noop */
+    }
+  }
+  return t(key, params) || key
+}
+
 function shortenUrl(url: string): string {
   try {
     const u = new URL(url)
@@ -79,6 +102,8 @@ export function TaskPopup({ open, onClose, tasks }: Props) {
     if (task.detail === 'done')  return t('tasks.status_done')
     if (task.detail === 'error') return t('tasks.status_error')
     if (isUrl(task.detail)) return null
+    // 改修③: i18n キー形式は表示言語で翻訳してから表示する
+    if (task.detail.startsWith('i18n:')) return translateI18nText(task.detail, t)
     return task.detail
   }
 
