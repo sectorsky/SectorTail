@@ -7,7 +7,7 @@ Pydantic スキーマ定義。
 """
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
-from pydantic import BaseModel, ConfigDict, Field, field_serializer
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_serializer
 def _ensure_utc_iso(dt: datetime | None) -> str | None:
     if dt is None:
         return None
@@ -23,11 +23,13 @@ class TokenResponse(BaseModel):
     token_type: str = "bearer"
 class UserCreate(BaseModel):
     username: str = Field(..., min_length=3, max_length=64)
-    password: str = Field(..., min_length=6)
+    password: str = Field(..., min_length=1, max_length=128)
     display_name: str = ""
     role: str = "user"
     allowed_servers: str = "*"
     language_preference: str = ""
+    # [今回追加] 権限レベル (1..100、小さいほど強い)。強度検証はサービス層で行う。
+    permission_level: int = Field(default=100, ge=1, le=100)
 class UserUpdate(BaseModel):
     display_name: Optional[str] = None
     role: Optional[str] = None
@@ -35,6 +37,8 @@ class UserUpdate(BaseModel):
     allowed_servers: Optional[str] = None
     password: Optional[str] = None
     language_preference: Optional[str] = None
+    # [今回追加] 権限レベルの編集。admin ユーザーへの設定は無視される (常時 1)。
+    permission_level: Optional[int] = Field(default=None, ge=1, le=100)
 class UserOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: str
@@ -44,24 +48,50 @@ class UserOut(BaseModel):
     is_active: bool
     allowed_servers: str
     language_preference: str
+    permission_level: int = 100
     created_at: datetime
+    updated_at: Optional[datetime] = None
     last_login: Optional[datetime]
+    @computed_field
+    @property
+    def status(self) -> str:
+        """[今回追加] アカウント状態。is_active から導出する表示用フィールド。"""
+        return "active" if self.is_active else "disabled"
     @field_serializer("created_at")
     def _ser_created_at(self, value: datetime) -> str:
+        return _ensure_utc_iso(value)
+    @field_serializer("updated_at")
+    def _ser_updated_at(self, value: Optional[datetime]) -> Optional[str]:
         return _ensure_utc_iso(value)
     @field_serializer("last_login")
     def _ser_last_login(self, value: Optional[datetime]) -> Optional[str]:
         return _ensure_utc_iso(value)
+class PasswordChangeSelf(BaseModel):
+    """[今回追加] 自分自身のパスワード変更リクエスト。"""
+    current_password: str = Field(..., min_length=1, max_length=128)
+    new_password: str = Field(..., min_length=1, max_length=128)
+class PasswordChangeAdmin(BaseModel):
+    """[今回追加] 管理者による他ユーザーのパスワード変更リクエスト。"""
+    new_password: str = Field(..., min_length=1, max_length=128)
 class ServerCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=128)
     display_name: str = ""
     server_type: str = "vanilla"
     mc_version: str = ""
-    port: Optional[int] = None
+    # [改修①] ここで指定したポートはサーバー作成直後に server.properties へ
+    # 書き込まれる (services/server_properties.sync_server_properties)。
+    # 未指定時は Java=25565 / Bedrock=19132 起点で空きポートが自動採番される。
+    port: Optional[int] = Field(default=None, ge=1, le=65535)
+    # [改修④] サブポート (Bedrock=server-portv6 / Java=query.port)。
+    # 未指定 (None) の場合は Bedrock=port+1 / Java=port で server.properties を生成する。
+    port_secondary: Optional[int] = Field(default=None, ge=1, le=65535)
     max_memory: str = "2G"
     min_memory: str = "1G"
     jvm_args: str = ""
     jar_file: str = "server.jar"
+    # [改修①] 起動ファイル名 (Java=jar名 / Bedrock=実行ファイル名)。
+    # 空文字の場合は後続ロジックで jar_file にフォールバックする。
+    launch_file: str = ""
     motd: str = "A Minecraft Server"
     auto_restart: bool = False
     forge_version: Optional[str] = None
@@ -76,11 +106,19 @@ class ServerUpdate(BaseModel):
     display_name: Optional[str] = None
     server_type: Optional[str] = None
     mc_version: Optional[str] = None
-    port: Optional[int] = None
+    # [改修①] ポート変更時は routers/servers.py が server.properties へ即時同期する。
+    port: Optional[int] = Field(default=None, ge=1, le=65535)
+    # [改修④] サブポート (Bedrock=server-portv6 / Java=query.port) も個別に更新可能。
+    port_secondary: Optional[int] = Field(default=None, ge=1, le=65535)
     max_memory: Optional[str] = None
     min_memory: Optional[str] = None
     jvm_args: Optional[str] = None
+    # [改修③] Fabric loader / installer バージョン (jvm_args から分離した専用フィールド)。
+    fabric_loader_version: Optional[str] = None
+    fabric_installer_version: Optional[str] = None
     jar_file: Optional[str] = None
+    # [改修①] 起動ファイル名を個別更新可能にする。
+    launch_file: Optional[str] = None
     motd: Optional[str] = None
     auto_restart: Optional[bool] = None
     eula_accepted: Optional[bool] = None
@@ -96,10 +134,17 @@ class ServerOut(BaseModel):
     mc_version: str
     java_version: str
     port: int
+    # [改修④] サブポート (Bedrock=server-portv6 / Java=query.port)。未設定は None。
+    port_secondary: Optional[int] = None
     max_memory: str
     min_memory: str
     jvm_args: str
+    # [改修③] Fabric loader / installer バージョン (jvm_args から分離した専用フィールド)。
+    fabric_loader_version: str = ""
+    fabric_installer_version: str = ""
     jar_file: str
+    # [改修①] 起動ファイル名 (Java=jar名 / Bedrock=実行ファイル名)。
+    launch_file: str = ""
     status: str
     auto_restart: bool
     eula_accepted: bool
@@ -110,14 +155,43 @@ class ServerOut(BaseModel):
     dynmap_url: str
     created_at: datetime
     bedrock_version: Optional[str] = None
+    # [今回追加] サーバー最終起動日時 (UTC ISO 文字列)。未起動の場合は None。
+    # サーバー詳細画面の「最終起動日時」表示で利用する。
+    last_started_at: Optional[datetime] = None
     @field_serializer("created_at")
     def _ser_server_created_at(self, value: datetime) -> str:
+        return _ensure_utc_iso(value)
+    @field_serializer("last_started_at")
+    def _ser_server_last_started_at(self, value: Optional[datetime]) -> Optional[str]:
+        # naive datetime (SQLite 由来) を UTC と見なして ISO 化し、
+        # フロントの new Date() がローカル時刻と誤解釈しないようにする。
         return _ensure_utc_iso(value)
 
 
 # ────────────────────────────────────────────────────────────
 # [今回追加] サーバータグ (手動付与) のスキーマ
 # ────────────────────────────────────────────────────────────
+class LaunchPreviewRequest(BaseModel):
+    """[改修①] 起動コマンドプレビュー生成リクエスト。
+
+    サーバー設定画面で編集中の値を用いて、実際に起動されるコマンドラインを
+    リアルタイムに表示するために使用する。Bedrock 判定は server_type で行う。
+    """
+    server_type: str = "vanilla"
+    launch_file: str = ""
+    jar_file: str = ""
+    min_memory: str = "1G"
+    max_memory: str = "2G"
+    jvm_args: str = ""
+    java_path: str = "java"
+class LaunchPreviewOut(BaseModel):
+    """[改修①] 起動コマンドプレビュー (表示用)。"""
+    argv: List[str]
+    command: str
+    edition: str  # "java" | "bedrock"
+    notes: Dict[str, Any]
+
+
 class ServerTagCreate(BaseModel):
     """サーバー設定画面からのタグ新規追加リクエスト。"""
     name: str = Field(..., min_length=1, max_length=64)

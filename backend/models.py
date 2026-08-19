@@ -47,8 +47,16 @@ class User(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     allowed_servers: Mapped[str] = mapped_column(Text, default="*")
     language_preference: Mapped[str] = mapped_column(String(16), default="", server_default="")
+    # [今回追加] 権限レベル。1..100 の整数で、小さいほど強い権限。
+    # admin (role=="admin") はこの数値より上位の特権として扱う (user_service.effective_rank)。
+    permission_level: Mapped[int] = mapped_column(Integer, default=100, server_default="100")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    # [今回追加] 更新日時。ユーザー管理画面の一覧・詳細で表示する。
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
     last_login: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # [今回追加] セッション失効基準時刻。これより前に発行 (iat) された JWT は
+    # get_current_user で拒否される。disabled 化 / パスワード変更時に更新する。
+    token_invalid_before: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     audit_logs = relationship("AuditLog", back_populates="user", lazy="select")
 
 
@@ -61,10 +69,32 @@ class MinecraftServer(Base):
     mc_version: Mapped[str] = mapped_column(String(32), default="")
     java_version: Mapped[str] = mapped_column(String(32), default="")
     port: Mapped[int] = mapped_column(Integer, default=25565)
+    # [改修④] サブポート。サーバー種別で意味が変わる:
+    #   Bedrock (統合版) : server-portv6 (IPv6 用ポート)
+    #   Java 版          : query.port    (query 用ポート)
+    # NULL の場合は従来通り (Bedrock=port+1 / Java=port と同値) として扱う。
+    # database.py の軽量マイグレーションで既存 DB にもカラム追加される。
+    port_secondary: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # [今回追加] サーバー最終起動日時 (UTC)。
+    # 起動成功時に HTTP ルータ / スケジューラ共通サービスの双方から更新される。
+    # プロセスのメモリ上の started_at と違い、バックエンド再起動後も永続的に保持される。
+    # NULL = まだ一度も起動していない。database.py の軽量マイグレーションで既存 DB にも追加される。
+    last_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     max_memory: Mapped[str] = mapped_column(String(16), default="2G")
     min_memory: Mapped[str] = mapped_column(String(16), default="1G")
     jvm_args: Mapped[str] = mapped_column(Text, default="")
+    # [改修③] Fabric の loader / installer バージョン。
+    # jvm_args への混入をやめ、専用カラムで保持する (起動コマンドには含めない)。
+    # インストール時に servers/server_download.py が参照するメタ情報であり、
+    # 既存データは jvm_args からの後方互換読み出しを維持する。
+    fabric_loader_version: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    fabric_installer_version: Mapped[str] = mapped_column(String(64), default="", server_default="")
     jar_file: Mapped[str] = mapped_column(String(256), default="server.jar")
+    # [改修①] サーバー単位の起動ファイル名。
+    # Java 版 = jar ファイル名 / Bedrock (統合版) = 実行ファイル名を保持する。
+    # 既存 DB 向けには database.py の軽量マイグレーションでカラム追加される
+    # (既定値 "server.jar" は既存の jar_file と整合)。
+    launch_file: Mapped[str] = mapped_column(String(256), default="server.jar", server_default="server.jar")
     status: Mapped[str] = mapped_column(String(16), default="stopped")
     auto_restart: Mapped[bool] = mapped_column(Boolean, default=False)
     eula_accepted: Mapped[bool] = mapped_column(Boolean, default=False)

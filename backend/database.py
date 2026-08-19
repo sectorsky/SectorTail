@@ -42,6 +42,25 @@ async def _run_migrations(conn):
         "ALTER TABLE backups ADD COLUMN checksum_sha256 VARCHAR(64) NOT NULL DEFAULT ''",
         "ALTER TABLE backups ADD COLUMN checksum_verified BOOLEAN NOT NULL DEFAULT 0",
         "ALTER TABLE backups ADD COLUMN verification_log TEXT NOT NULL DEFAULT '{}'",
+        # [改修④] Bedrock の server-portv6 / Java の query.port を個別管理するための
+        # サブポートカラム。NULL = 未設定 (Bedrock は port+1 / Java は port と同値で同期)。
+        "ALTER TABLE minecraft_servers ADD COLUMN port_secondary INTEGER",
+        # [今回追加] サーバー最終起動日時。NULL = 未起動。
+        # 既存 DB へは「カラムが既にある場合は失敗して握りつぶす」従来の軽量マイグレーションで追加される。
+        "ALTER TABLE minecraft_servers ADD COLUMN last_started_at DATETIME",
+        # [改修①] サーバー単位の起動ファイル名 (Java=jar名 / Bedrock=実行ファイル名)。
+        # 既定値 "server.jar" は既存 jar_file と整合させるための初期値。
+        "ALTER TABLE minecraft_servers ADD COLUMN launch_file VARCHAR(256) NOT NULL DEFAULT 'server.jar'",
+        # [改修③] Fabric loader / installer バージョンを jvm_args から分離。
+        "ALTER TABLE minecraft_servers ADD COLUMN fabric_loader_version VARCHAR(64) NOT NULL DEFAULT ''",
+        "ALTER TABLE minecraft_servers ADD COLUMN fabric_installer_version VARCHAR(64) NOT NULL DEFAULT ''",
+        # [今回追加] ユーザー管理基盤の拡張カラム。
+        # 既存 DB へは従来通り「失敗したら握りつぶす」軽量マイグレーションで追加される。
+        "ALTER TABLE users ADD COLUMN permission_level INTEGER NOT NULL DEFAULT 100",
+        "ALTER TABLE users ADD COLUMN updated_at DATETIME",
+        "ALTER TABLE users ADD COLUMN token_invalid_before DATETIME",
+        # 既存 admin は最上位レベル 1 に引き上げる (一般ユーザーは既定 100 のまま)。
+        "UPDATE users SET permission_level = 1 WHERE role = 'admin'",
     ]
     for stmt in migrations:
         try:
@@ -75,6 +94,8 @@ async def create_default_admin():
                 display_name="管理者",
                 role="admin",
                 is_active=True,
+                # [今回追加] 初期 admin は最上位の権限レベル。
+                permission_level=1,
             )
             db.add(admin)
             await db.commit()

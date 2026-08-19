@@ -1,4 +1,23 @@
+const path = require('path')
 const withSerwistInit = require('@serwist/next').default
+
+/**
+ * [不具合3 修正] Termux (Android) 判定
+ *
+ * Termux の $PREFIX (/data/data/com.termux/files/usr) 配下は Android の
+ * app sandbox 上にあり、rename/link/unlink 等の一部 FS 呼び出しが
+ * ENOENT/EACCES を返しやすい。webpack v5 の PackFileCacheStrategy は
+ * ビルド途中で snapshot -> tmp file -> rename を多用するため、Termux では
+ *   <w> [webpack.cache.PackFileCacheStrategy] Caching failed for pack:
+ *       Error: Unable to snapshot resolve dependencies
+ * という警告が毎回出る。動作自体は続行できるが、ログが真っ赤になり
+ * ビルドも遅くなるため、Termux 判定時のみ webpack cache を memory 型に
+ * 落とす。Windows / Ubuntu では従来通り (デフォルト = filesystem cache)。
+ */
+const IS_TERMUX = Boolean(
+  process.env.TERMUX_VERSION
+  || (process.env.PREFIX && process.env.PREFIX.indexOf('com.termux') >= 0)
+)
 
 const withSerwist = withSerwistInit({
   swSrc: 'src/app/sw.ts',
@@ -9,6 +28,17 @@ const withSerwist = withSerwistInit({
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+
+  /**
+   * [Termux修正] outputFileTracingRoot
+   *
+   * リポジトリ直下と frontend/ の両方に package-lock.json があるため、
+   * Next.js が「ワークスペースルートが不明確」という警告を出していた。
+   * フロントエンドのルートはこのディレクトリ (frontend/) であることを
+   * 明示して警告を黙らせる。ビルド・dev の実挙動への影響は無く、
+   * Windows / Ubuntu の既存環境でも副作用はない。
+   */
+  outputFileTracingRoot: path.resolve(__dirname),
 
   /**
    * [Fix②] allowedDevOrigins — ローカルネットワーク経由アクセスの許可
@@ -78,7 +108,7 @@ const nextConfig = {
     ]
   },
 
-  webpack(config, { isServer }) {
+  webpack(config, { isServer, dev }) {
     if (isServer) {
       config.externals =[
         ...(Array.isArray(config.externals) ? config.externals : []),
@@ -86,6 +116,28 @@ const nextConfig = {
         '@xterm/addon-fit',
       ]
     }
+
+    /**
+     * [不具合3 修正] Termux では filesystem 型 webpack cache が
+     * PackFileCacheStrategy の snapshot 取得で ENOENT/EACCES を起こし、
+     *   <w> [webpack.cache.PackFileCacheStrategy] Caching failed for pack:
+     *       Error: Unable to snapshot resolve dependencies
+     * を大量に出す。動作継続は可能だが警告ノイズが酷いため、
+     * Termux 判定時のみ cache を memory 型に切り替える。
+     *
+     * Windows / Ubuntu では IS_TERMUX=false なので条件に入らず、
+     * Next.js 既定の filesystem cache がそのまま使われる (挙動不変)。
+     */
+    if (IS_TERMUX) {
+      config.cache = { type: 'memory' }
+      // infrastructureLogging を warn 以上に絞ることで、
+      // 万一 PackFileCacheStrategy が呼ばれても標準出力を汚さない。
+      config.infrastructureLogging = {
+        ...(config.infrastructureLogging || {}),
+        level: 'error',
+      }
+    }
+
     return config
   },
 }

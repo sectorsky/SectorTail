@@ -37,6 +37,9 @@ from routers.settings import router as settings_router
 from routers.mods     import router as mods_router
 from routers.tasks    import router as tasks_router
 from routers.i18n     import router as i18n_router
+# [今回追加] 自分自身向けユーザー API (/me/language, /me/password)。
+#   300 行制約のため routers/users.py から分離。同一 /api/users プレフィックス。
+from routers.users_me import me_router as users_me_router
 # [今回追加] サーバー単位の手動タグ管理 (新規追加 / 編集 / 削除) ルーター
 from routers.server_tags import router as server_tags_router
 from services.metrics_service   import MetricsCollector
@@ -140,6 +143,11 @@ app.add_middleware(
 app.add_middleware(ProxyHeadersMiddleware, trusted_hosts="*")
 
 app.include_router(auth.router,        prefix="/api/auth",      tags=["auth"])
+# [重要] users_me_router は users.router より先に登録する。
+#   Starlette は先に登録されたルートを優先マッチするため、順序が逆だと
+#   PATCH /api/users/me/language が PATCH /api/users/{user_id} に奪われ
+#   既存の言語設定機能が 404 で壊れる。
+app.include_router(users_me_router,    prefix="/api/users",     tags=["users"])
 app.include_router(users.router,       prefix="/api/users",     tags=["users"])
 app.include_router(servers.router,     prefix="/api/servers",   tags=["servers"])
 # [今回追加] /api/servers/{server_id}/tags 配下を server_tags_router に委譲。

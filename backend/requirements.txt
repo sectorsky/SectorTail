@@ -28,3 +28,7 @@ py7zr==1.0.0
 boto3==1.40.58
 smbprotocol==1.15.0
 croniter==2.0.7
+# tzdata: IANA tz database (pure Python)。Termux/Android にはシステムの
+# /usr/share/zoneinfo が無く zoneinfo.ZoneInfo() が失敗するため明示的に導入する。
+# Windows / Ubuntu でも pure Python のみで安全に入り、OS tzdata 欠落時の保険になる。
+tzdata==2025.3
