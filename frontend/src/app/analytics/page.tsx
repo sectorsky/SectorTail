@@ -1,0 +1,447 @@
+'use client'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import AppLayout from '@/components/layout/AppLayout'
+import { serverApi, metricsApi, type MetricsQueryParams } from '@/lib/api'
+import { useI18n } from '@/contexts/I18nContext'
+import { useAppSettings } from '@/contexts/SettingsContext'
+import { langToBcp47, extractErrorMessage } from '@/lib/utils'
+import { DESIGN_HEX } from '@/lib/designTokens'
+import { formatCount, formatMb, formatPercent, formatTps } from '@/lib/metricsFormat'
+import { formatEpochInTz } from '@/lib/datetimeTz'
+import KpiCards from '@/components/metrics/KpiCards'
+import MetricsSummaryTable from '@/components/metrics/MetricsSummaryTable'
+import AdvancedChart, { type AdvancedPoint, type ChartEvent, type SeriesDef } from '@/components/metrics/AdvancedChart'
+import AutoRefreshControl from '@/components/metrics/AutoRefreshControl'
+import CustomRangeForm from '@/components/metrics/CustomRangeForm'
+import MetricsHeatmap from '@/components/metrics/MetricsHeatmap'
+import PlayerAnalyticsCard from '@/components/metrics/PlayerAnalyticsCard'
+import ComparePanel from '@/components/metrics/ComparePanel'
+// [第7回追加: 監査 F-14/F-16] JVM Heap・GC / Tile Entity・チャンク表示
+import JvmWorldPanel from '@/components/metrics/JvmWorldPanel'
+// [第5回追加: 監査 Phase4 / 改修1,5,6,7,8,9] エクスポート / ベースライン /
+// 容量予測 / 変更イベント / 保存済みビュー / レポートの統合コンポーネント
+import ExportPanel from '@/components/metrics/ExportPanel'
+import BaselinePanel from '@/components/metrics/BaselinePanel'
+import ForecastCard from '@/components/metrics/ForecastCard'
+import ChangeEventForm from '@/components/metrics/ChangeEventForm'
+import SavedViewsBar from '@/components/metrics/SavedViewsBar'
+import ReportButton from '@/components/metrics/ReportButton'
+import type {
+  Heatmap, HeatmapField, MetricsCapabilities, MetricsResponse,
+  MetricsSummaryResponse, PlayerAnalysis, ServerSummaryItem, Metric,
+} from '@/types'
+
+/**
+ * 分析画面 (高度分析ダッシュボード)。
+ *
+ * [第3回改修: 監査 Phase1/3]
+ *  - 改修1: プレイヤー分析 (同時接続/ピーク/セッション/平均セッション時間)。
+ *  - 改修2: 曜日×時間帯ヒートマップ (UTC バケット集計、表示 TZ を明示)。
+ *  - 改修3: 複数サーバー比較 (同一期間・粒度・単位、権限除外、正規化切替)。
+ *  - 改修4: カスタム期間 (表示 TZ の壁時計 → 検証済み UTC で API 送信)。
+ *  - 改修5, 6, 9: AdvancedChart (ドラッグズーム/ブラシ/系列切替/単位別軸分離/
+ *    高さ変更/欠測非接続)。
+ *  - 改修7: 自動更新 (間隔設定・更新状態表示・タブ非表示で停止・リクエスト ID で
+ *    古いレスポンスの上書きを防止)。
+ *  - 改修8: サーバー/期間/タイムゾーン/系列状態を URL クエリへ反映
+ *    (保存済みビュー本体は第5回以降の範囲)。
+ */
+
+type ViewState = 'idle' | 'loading' | 'ready' | 'empty' | 'forbidden' | 'error'
+
+function formatMetricTime(iso: string, timezone: string, showDate: boolean, locale: string): string {
+  if (!iso) return ''
+  return formatEpochInTz(Date.parse(iso), timezone, locale, showDate) || iso
+}
+
+export default function AnalyticsPage() {
+  const { t, lang } = useI18n()
+  const locale = langToBcp47(lang)
+  const { timezone } = useAppSettings()
+  const [servers, setServers] = useState<{ id: string; name: string; display_name?: string }[]>([])
+  const [selectedServer, setSelectedServer] = useState<string>('')
+  const [metrics, setMetrics] = useState<AdvancedPoint[]>([])
+  const [summary, setSummary] = useState<MetricsSummaryResponse | null>(null)
+  const [caps, setCaps] = useState<MetricsCapabilities | null>(null)
+  const [playerAnalysis, setPlayerAnalysis] = useState<PlayerAnalysis | null>(null)
+  const [heatmap, setHeatmap] = useState<Heatmap | null>(null)
+  // [第4回追加: 監査 Phase2 / 改修6] グラフ上のイベントマーカー
+  const [chartEvents, setChartEvents] = useState<ChartEvent[]>([])
+  const [hmField, setHmField] = useState<HeatmapField>('player_count')
+  const [serverSummaries, setServerSummaries] = useState<ServerSummaryItem[]>([])
+  const [hours, setHours] = useState(24)
+  const [customRange, setCustomRange] = useState<{ startIso: string; endIso: string } | null>(null)
+  const [view, setView] = useState<ViewState>('idle')
+  const [errorMessage, setErrorMessage] = useState<string>('')
+  // 改修7: 自動更新
+  const [refreshSec, setRefreshSec] = useState(30)
+  const [updating, setUpdating] = useState(false)
+  const [paused, setPaused] = useState(false)
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<number | null>(null)
+  const reqIdRef = useRef(0)
+
+  // 改修6: 系列の表示状態 (既定は主要 5 系列)
+  const [visible, setVisible] = useState<Record<string, boolean>>({
+    cpu_percent: true, memory_mb: true, player_count: true, tps: true, mspt: true,
+  })
+
+  // ── 改修8: URL クエリからの初期復元 (マウント時 1 回) ──
+  const urlInitRef = useRef<{ server?: string; hours?: number; start?: string; end?: string; series?: string; hm?: string; rsec?: number } | null>(null)
+  useEffect(() => {
+    if (urlInitRef.current !== null) return
+    const q = new URLSearchParams(window.location.search)
+    urlInitRef.current = {
+      server: q.get('server') || undefined,
+      hours: q.get('hours') ? Number(q.get('hours')) : undefined,
+      start: q.get('start') || undefined,
+      end: q.get('end') || undefined,
+      series: q.get('series') || undefined,
+      hm: q.get('hm') || undefined,
+      rsec: q.get('rsec') ? Number(q.get('rsec')) : undefined,
+    }
+    const u = urlInitRef.current
+    if (u.start && u.end) setCustomRange({ startIso: u.start, endIso: u.end })
+    else if (u.hours && [1, 24, 168, 720].includes(u.hours)) setHours(u.hours)
+    if (u.hm) setHmField(u.hm as HeatmapField)
+    if (u.rsec != null && [0, 10, 30, 60].includes(u.rsec)) setRefreshSec(u.rsec)
+    if (u.series) {
+      const keys = u.series.split(',')
+      setVisible(prev => {
+        const next: Record<string, boolean> = {}
+        Object.keys(prev).forEach(k => { next[k] = false })
+        keys.forEach(k => { next[k] = true })
+        return next
+      })
+    }
+  }, [])
+
+  // ── 改修8: 状態を URL クエリへ反映 (保存済みビュー本体は後続フェーズ) ──
+  useEffect(() => {
+    if (!urlInitRef.current) return
+    const q = new URLSearchParams()
+    if (selectedServer) q.set('server', selectedServer)
+    if (customRange) { q.set('start', customRange.startIso); q.set('end', customRange.endIso) }
+    else q.set('hours', String(hours))
+    q.set('hm', hmField)
+    q.set('rsec', String(refreshSec))
+    const vis = Object.entries(visible).filter(([, v]) => v).map(([k]) => k).join(',')
+    if (vis) q.set('series', vis)
+    window.history.replaceState(null, '', `${window.location.pathname}?${q.toString()}`)
+  }, [selectedServer, hours, customRange, hmField, refreshSec, visible])
+
+  // サーバー一覧 + 全サーバーサマリー (既存維持)
+  useEffect(() => {
+    serverApi.list().then(r => {
+      setServers(r.data)
+      const wanted = urlInitRef.current?.server
+      const initial = r.data.find((s: { id: string }) => s.id === wanted)?.id ?? r.data[0]?.id
+      if (initial) setSelectedServer(initial)
+    }).catch(() => {
+      setView('error')
+      setErrorMessage(t('analytics.error_generic'))
+    })
+    metricsApi.serverSummary().then(r => setServerSummaries(r.data)).catch(() => setServerSummaries([]))
+  }, [t])
+
+  const showDate = customRange
+    ? (Date.parse(customRange.endIso) - Date.parse(customRange.startIso)) > 24 * 3600 * 1000
+    : hours > 24
+
+  const rangeParams: MetricsQueryParams = customRange
+    ? { start: customRange.startIso, end: customRange.endIso, limit: 5000 }
+    : { hours, limit: 5000 }
+  const summaryParams: Record<string, string | number> = customRange
+    ? { start: customRange.startIso, end: customRange.endIso }
+    : { hours }
+
+  // ── メイン取得 (改修7: リクエスト ID で古いレスポンスの上書きを防止) ──
+  const loadAll = useCallback(async (silent = false) => {
+    if (!selectedServer) return
+    const id = ++reqIdRef.current
+    if (!silent) { setView('loading'); setErrorMessage('') }
+    setUpdating(true)
+    const results = await Promise.allSettled([
+      metricsApi.get(selectedServer, rangeParams),
+      metricsApi.summary(selectedServer, summaryParams),
+      metricsApi.capabilities(selectedServer),
+      metricsApi.playerAnalysis(selectedServer, summaryParams),
+      metricsApi.heatmap(selectedServer, { ...summaryParams, metric: hmField }),
+      metricsApi.getEvents(selectedServer, summaryParams),
+    ])
+    if (reqIdRef.current !== id) return // 古いレスポンスは破棄
+    const [seriesRes, summaryRes, capsRes, paRes, hmRes, evRes] = results
+    if (seriesRes.status === 'fulfilled') {
+      const data: MetricsResponse = seriesRes.value.data
+      const points: AdvancedPoint[] = data.metrics.map((m: Metric) => ({
+        ...m,
+        epoch: Date.parse(m.sampled_at || m.timestamp),
+        time: formatMetricTime(m.sampled_at || m.timestamp, timezone, showDate, locale),
+      }))
+      setMetrics(points)
+      setView(points.length === 0 ? 'empty' : 'ready')
+    } else {
+      const status = (seriesRes.reason as { response?: { status?: number } })?.response?.status
+      if (status === 403) {
+        setView('forbidden')
+        setErrorMessage(t('analytics.error_permission'))
+      } else {
+        setView('error')
+        setErrorMessage(extractErrorMessage(seriesRes.reason, t('analytics.error_generic'), t))
+      }
+      setMetrics([])
+    }
+    setSummary(summaryRes.status === 'fulfilled' ? summaryRes.value.data : null)
+    setCaps(capsRes.status === 'fulfilled' ? capsRes.value.data : null)
+    setPlayerAnalysis(paRes.status === 'fulfilled' ? paRes.value.data : null)
+    setHeatmap(hmRes.status === 'fulfilled' ? hmRes.value.data : null)
+    // [第4回追加: 改修6] イベントは UTC ISO (occurred_at) をエポック化し、
+    // 軸ラベルと同じ表示タイムゾーンで描画される (AdvancedChart 側で処理)。
+    setChartEvents(
+      evRes.status === 'fulfilled'
+        ? (evRes.value.data?.events || [])
+            .map((e: any) => ({ epoch: Date.parse(e.occurred_at), type: e.event_type, label: e.label || '' }))
+            .filter((e: ChartEvent) => Number.isFinite(e.epoch))
+        : [],
+    )
+    setUpdating(false)
+    setLastUpdatedAt(Date.now())
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedServer, hours, customRange, hmField, timezone, locale, t, showDate])
+
+  useEffect(() => { loadAll() }, [loadAll])
+
+  // ── 改修7: タブ非表示でタイマー停止 ──
+  useEffect(() => {
+    const onVis = () => setPaused(document.hidden)
+    document.addEventListener('visibilitychange', onVis)
+    onVis()
+    return () => document.removeEventListener('visibilitychange', onVis)
+  }, [])
+
+  // ── 改修7: 自動更新タイマー (間隔設定可能・非表示中は停止) ──
+  const loadAllRef = useRef(loadAll)
+  loadAllRef.current = loadAll
+  useEffect(() => {
+    if (refreshSec <= 0 || paused || !selectedServer) return
+    const timer = setInterval(() => { loadAllRef.current(true) }, refreshSec * 1000)
+    return () => clearInterval(timer)
+  }, [refreshSec, paused, selectedServer])
+
+  const PERIODS = [
+    { label: t('analytics.period_1h'), value: 1 },
+    { label: t('analytics.period_24h'), value: 24 },
+    { label: t('analytics.period_7d'), value: 168 },
+    { label: t('analytics.period_30d'), value: 720 },
+  ]
+
+  const missingCount = metrics.filter(m => m.collection_status !== 'ok').length
+  const lastSample = metrics.length > 0 ? metrics[metrics.length - 1] : null
+
+  const fmtTime = (iso: string | null) =>
+    iso ? formatMetricTime(iso, timezone, showDate, locale) : '—'
+  const fmtEpoch = (epoch: number) => formatEpochInTz(epoch, timezone, locale, showDate)
+  // [第4回追加: 改修6] イベント種別の i18n ラベラー
+  const eventLabel = useCallback((type: string) => t(`analytics.ev_${type.replace(/\./g, '_')}`), [t])
+  const fmtHour = (hour: number | null) =>
+    hour == null ? t('analytics.not_measured') : `${String(hour).padStart(2, '0')}:00 (UTC)`
+
+  // 改修5, 6: AdvancedChart の系列定義 (単位別軸分離・色+破線で識別)
+  const seriesDefs = useMemo<SeriesDef[]>(() => [
+    { key: 'cpu_percent', unit: 'percent', name: t('analytics.cpu_label_short'), color: DESIGN_HEX.pastelBlue },
+    { key: 'memory_mb', unit: 'mb', name: t('analytics.memory'), color: DESIGN_HEX.pastelPink },
+    { key: 'player_count', unit: 'count', name: t('analytics.players'), color: DESIGN_HEX.pastelPurple },
+    { key: 'tps', unit: 'tps', name: t('analytics.tps_short'), color: DESIGN_HEX.pastelGreen, dashed: true },
+    { key: 'mspt', unit: 'ms', name: t('analytics.mspt_short'), color: DESIGN_HEX.neonYellow, dashed: true },
+    { key: 'host_cpu_percent', unit: 'percent', name: t('analytics.host_cpu'), color: DESIGN_HEX.neonBlue, dashed: true },
+    { key: 'host_memory_percent', unit: 'percent', name: t('analytics.host_memory'), color: DESIGN_HEX.neonPurple, dashed: true },
+    { key: 'disk_used_percent', unit: 'percent', name: t('analytics.disk_used'), color: DESIGN_HEX.pastelYellow, dashed: true },
+  ], [t])
+
+  const kpiFields = useMemo(() => [
+    { key: 'cpu_percent', titleKey: 'analytics.cpu', format: (v: number | null) => formatPercent(v) },
+    { key: 'memory_mb', titleKey: 'analytics.memory', format: (v: number | null) => formatMb(v) },
+    { key: 'player_count', titleKey: 'analytics.players', format: (v: number | null) => formatCount(v) },
+    { key: 'tps', titleKey: 'analytics.tps_short', format: (v: number | null) => formatTps(v) },
+  ], [])
+
+  const capNote = caps?.metrics ? undefined : undefined // capabilities は系列注記の拡張点として保持
+
+  return (
+    <AppLayout requiredPermission="menu.metrics.read" title={t('analytics.title')}>
+      <div className="space-y-6">
+        {/* フィルタ行 (サーバー / 期間プリセット / タイムゾーン / 自動更新) */}
+        <div className="flex items-center gap-4 flex-wrap">
+          <select
+            value={selectedServer}
+            onChange={e => setSelectedServer(e.target.value)}
+            className="px-4 py-2.5 rounded-xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white font-semibold focus:outline-none"
+          >
+            {servers.map(s => <option key={s.id} value={s.id}>{s.display_name || s.name}</option>)}
+          </select>
+          <div className="flex gap-2" role="group" aria-label={t('analytics.title')}>
+            {PERIODS.map(({ label, value }) => (
+              <button
+                key={value}
+                onClick={() => { setCustomRange(null); setHours(value) }}
+                aria-pressed={!customRange && hours === value}
+                className={`px-3 py-2 rounded-xl text-sm font-bold transition-colors ${
+                  !customRange && hours === value
+                    ? 'bg-pastel-blue text-gray-700 shadow-btn'
+                    : 'bg-white dark:bg-dream-surface text-gray-500 hover:bg-pastel-blue/20'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <span className="text-xs text-gray-400 font-semibold">📍 {timezone}</span>
+          {/* [第5回追加: 改修5] 日次/週次レポート (自己完結 HTML、別タブで開く) */}
+          {selectedServer && <ReportButton serverId={selectedServer} timezone={timezone} />}
+          {lastSample && (
+            <span className="text-xs text-gray-400 font-semibold">
+              {t('analytics.last_sampled_at', { value: fmtTime(lastSample.sampled_at) })}
+            </span>
+          )}
+          {missingCount > 0 && (
+            <span className="text-xs font-semibold text-amber-500">
+              {t('analytics.error_partial')} ({missingCount}/{metrics.length})
+            </span>
+          )}
+        </div>
+
+        {/* 改修4: カスタム期間 (表示 TZ の壁時計 → UTC) */}
+        <CustomRangeForm
+          timezone={timezone}
+          applied={customRange}
+          onApply={r => setCustomRange(r)}
+          onClear={() => setCustomRange(null)}
+          t={t}
+        />
+
+        {/* [第5回追加: 改修9] 保存済みビュー (表示状態の保存・共有・復元) */}
+        {selectedServer && (
+          <SavedViewsBar
+            currentConfig={() => ({
+              server_ids: selectedServer ? [selectedServer] : [],
+              hours,
+              ...(customRange ? { start: customRange.startIso, end: customRange.endIso } : {}),
+              series: Object.entries(visible).filter(([, v]) => v).map(([k]) => k),
+              timezone,
+              heatmap_field: hmField,
+              refresh_seconds: refreshSec,
+            })}
+            onApply={cfg => {
+              const sid = Array.isArray(cfg.server_ids) ? cfg.server_ids[0] : undefined
+              if (sid) setSelectedServer(String(sid))
+              if (cfg.start && cfg.end) setCustomRange({ startIso: String(cfg.start), endIso: String(cfg.end) })
+              else if (cfg.hours) { setCustomRange(null); setHours(Number(cfg.hours)) }
+              if (Array.isArray(cfg.series)) {
+                const keys = cfg.series.map(String)
+                setVisible(prev => {
+                  const next: Record<string, boolean> = {}
+                  Object.keys(prev).forEach(k => { next[k] = keys.includes(k) })
+                  return next
+                })
+              }
+              if (cfg.heatmap_field) setHmField(String(cfg.heatmap_field) as HeatmapField)
+              if (cfg.refresh_seconds != null) setRefreshSec(Number(cfg.refresh_seconds))
+            }}
+          />
+        )}
+
+        {/* 改修7: 自動更新コントロール */}
+        <AutoRefreshControl
+          intervalSec={refreshSec}
+          onChange={setRefreshSec}
+          updating={updating}
+          paused={paused}
+          lastUpdatedAt={lastUpdatedAt}
+          latestSampleAt={lastSample?.sampled_at ?? null}
+          t={t}
+          fmtTime={fmtTime}
+        />
+
+        {serverSummaries.length > 0 && (
+          <MetricsSummaryTable items={serverSummaries} t={t} fmtTime={fmtTime} onSelect={setSelectedServer} />
+        )}
+
+        {view === 'loading' && (
+          <div className="card-puffy p-6 text-center text-sm text-gray-500">{t('analytics.loading')}</div>
+        )}
+        {view === 'forbidden' && (
+          <div className="card-puffy p-6 text-center text-sm text-red-500 font-semibold">{errorMessage}</div>
+        )}
+        {view === 'error' && (
+          <div className="card-puffy p-6 text-center text-sm text-red-500 font-semibold">{errorMessage}</div>
+        )}
+        {view === 'empty' && (
+          <div className="card-puffy p-6 text-center text-sm text-gray-400">{t('analytics.error_no_data')}</div>
+        )}
+
+        {view === 'ready' && (
+          <>
+            {summary && <KpiCards summary={summary} t={t} fmtTime={fmtTime} fields={kpiFields} />}
+
+            {/* 改修1: プレイヤー分析 */}
+            <PlayerAnalyticsCard data={playerAnalysis} t={t} fmtTime={fmtTime} fmtHour={fmtHour} />
+
+            <h2 className="font-black text-gray-800 dark:text-white">{t('analytics.section_charts')}</h2>
+
+            {/* 改修5, 6, 9: 高機能共通チャート (ズーム/ブラシ/系列切替/単位別軸/欠測非接続) */}
+            <AdvancedChart
+              title={t('analytics.section_charts')}
+              data={metrics}
+              series={seriesDefs}
+              visible={visible}
+              onToggle={k => setVisible(prev => ({ ...prev, [k]: !prev[k] }))}
+              t={t}
+              formatTime={fmtEpoch}
+              notMeasuredLabel={t('analytics.not_measured')}
+            events={chartEvents}
+            eventLabel={eventLabel}
+            />
+
+            {/* [第7回追加: 監査 F-14/F-16] JVM Heap・GC / Tile Entity・チャンク。
+                未設定・非対応時は値を捏造せず理由付きの未計測表示を行う。 */}
+            <JvmWorldPanel data={metrics} caps={caps} t={t} />
+
+            {/* 改修2: 曜日×時間帯ヒートマップ (指標選択可能) */}
+            <div className="flex flex-wrap gap-2" role="group" aria-label={t('analytics.heatmap_title')}>
+              {(['player_count', 'cpu_percent', 'tps', 'mspt', 'tick_lag_ms'] as HeatmapField[]).map(f => (
+                <button
+                  key={f}
+                  type="button"
+                  aria-pressed={hmField === f}
+                  onClick={() => setHmField(f)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold ${
+                    hmField === f ? 'bg-pastel-blue text-gray-700 shadow-btn' : 'bg-white text-gray-500 dark:bg-dream-surface'
+                  }`}
+                >
+                  {t(`analytics.hm_field_${f}`)}
+                </button>
+              ))}
+            </div>
+            <MetricsHeatmap data={heatmap} field={hmField} timezone={timezone} t={t} />
+
+            {/* 改修3: 複数サーバー比較 */}
+            <ComparePanel servers={servers} rangeParams={summaryParams} t={t} formatTime={fmtEpoch} />
+
+            {/* [第5回追加: 改修6] ベースライン比較 (前日 / 前週 / 前月) */}
+            <BaselinePanel serverId={selectedServer} rangeParams={summaryParams} />
+
+            {/* [第5回追加: 改修8] 容量予測 (データ不足/不安定/季節性は予測不能表示) */}
+            <ForecastCard serverId={selectedServer} />
+
+            {/* [第5回追加: 改修7] 変更イベント (グラフマーカー) の手動登録 */}
+            <ChangeEventForm serverId={selectedServer} onCreated={() => loadAll(true)} />
+
+            {/* [第5回追加: 改修1, 10, 11] エクスポート (CSV/JSON、粒度/集計/TZ 指定、
+                ダウンロード状態・権限不足・レート制限の i18n 表示) */}
+            <ExportPanel serverId={selectedServer} rangeParams={summaryParams} timezone={timezone} />
+          </>
+        )}
+        {capNote /* 型警告回避のダミー参照 (capabilities 拡張点) */}
+      </div>
+    </AppLayout>
+  )
+}

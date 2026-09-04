@@ -1,0 +1,212 @@
+"""[今回追加] 監査ログ記録サービス (一元化)。
+
+目的:
+  権限変更や高危険操作を確実に追跡できるよう、監査ログの記録を
+  1 箇所に集約する。各ルーターは本サービスの record() を呼ぶだけでよい。
+
+設計上の注意:
+  - 認証情報 (パスワード / TOTP シークレット / トークン等) を
+    ログへ平文出力しない。detail に dict を渡した場合、キー名に
+    password / token / secret / totp / code / credential を含む値は
+    "***" にマスクしてから JSON 化する。
+  - action 名は「対象.操作」形式のドット区切りに統一する。
+    フロントエンド (frontend/src/app/admin/audit/page.tsx) は
+    ドットをアンダースコアへ正規化して i18n キー
+    audit.actions.<action> を引くため、言語ファイル側も同規則で登録する。
+  - 既存アクション名 (login / logout / user.create / server_start 等) は
+    互換維持のため変更しない。
+"""
+from __future__ import annotations
+
+import json
+import logging
+from typing import Any, Optional
+
+from fastapi import Request
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from models import AuditLog, User
+
+logger = logging.getLogger(__name__)
+
+# ログへ出してはいけない値を示すキー名の断片 (小文字比較)。
+_SENSITIVE_KEY_FRAGMENTS = (
+    "password", "passwd", "token", "secret", "totp", "code", "credential",
+)
+
+_DETAIL_MAX_LEN = 1024
+
+
+class AuditAction:
+    """監査アクション名の定数集。
+
+    既存のアクション名 (login / user.create / role.create / server_start 等) は
+    互換のためそのまま利用し、今回の改修で不足していた分を追加する。
+    """
+
+    # 認証
+    LOGIN_SUCCESS = "login"                      # 既存
+    LOGOUT = "logout"                            # 既存
+    LOGIN_FAILED = "auth.login.failed"           # [今回追加] ログイン失敗
+    LOGIN_MFA_FAILED = "auth.login.mfa_failed"   # [今回追加] MFA コード失敗
+    REAUTH_SUCCESS = "auth.reauth.success"       # [今回追加] 再認証成功
+    REAUTH_FAILED = "auth.reauth.failed"         # [今回追加] 再認証失敗
+
+    # MFA
+    MFA_ENABLE = "mfa.enable"                    # [今回追加]
+    MFA_DISABLE = "mfa.disable"                  # [今回追加]
+    MFA_POLICY_CHANGE = "mfa.policy_change"      # [今回追加] MFA 運用区分の変更
+    MFA_FORCE_RESET = "mfa.force_reset"          # [今回追加] MFA の強制解除
+
+    # ユーザー
+    USER_CREATE = "user.create"                  # 既存
+    USER_UPDATE = "user.update"                  # 既存
+    USER_DELETE = "user.delete"                  # 既存
+    USER_DISABLE = "user.disable"                # [今回追加] 無効化
+    USER_ENABLE = "user.enable"                  # [今回追加] 再有効化
+    USER_ROLE_CHANGE = "user.role_change"        # [今回追加] 基本区分の変更
+    USER_PERMISSION_LEVEL_CHANGE = "user.permission_level.change"  # [今回追加]
+    USER_ROLES_UPDATE = "user.roles.update"      # 既存 (ロール割り当て)
+    USER_PASSWORD_RESET = "user.password_reset"  # 既存
+    USER_PASSWORD_CHANGE = "user.password_change"  # 既存
+    USER_GRANT_UPSERT = "user.permission_grant.upsert"  # 既存
+    USER_GRANT_DELETE = "user.permission_grant.delete"  # 既存
+
+    # ロール
+    ROLE_CREATE = "role.create"                  # 既存
+    ROLE_UPDATE = "role.update"                  # 既存
+    ROLE_DELETE = "role.delete"                  # 既存
+    ROLE_SCOPE_UPDATE = "role.server_scope.update"  # 既存
+
+    # グループ / 委任
+    GROUP_CREATE = "group.create"
+    GROUP_UPDATE = "group.update"
+    GROUP_DELETE = "group.delete"
+    GROUP_MEMBERS_UPDATE = "group.members.update"
+    GROUP_ROLES_UPDATE = "group.roles.update"
+    GROUP_GRANT_UPSERT = "group.permission_grant.upsert"
+    GROUP_GRANT_DELETE = "group.permission_grant.delete"
+    DELEGATION_CREATE = "delegation.create"
+    DELEGATION_UPDATE = "delegation.update"
+    DELEGATION_DELETE = "delegation.delete"
+
+    # サーバー (既存はアンダースコア形式。互換のため維持)
+    SERVER_CREATE = "server_create"
+    SERVER_UPDATE = "server_update"
+    SERVER_DELETE = "server_delete"
+    SERVER_START = "server_start"
+    SERVER_STOP = "server_stop"
+    SERVER_RESTART = "server_restart"
+    SERVER_FORCE_KILL = "server_force_kill"
+
+    # セッション
+    SESSION_REVOKE = "session.revoke"            # [今回追加] 個別失効
+    SESSION_REVOKE_OTHERS = "session.revoke_others"  # [今回追加] 他端末一括失効
+    SESSION_ADMIN_REVOKE = "session.admin_revoke"    # [今回追加] 管理者による他ユーザーセッション失効
+    SESSION_INVALIDATE_ALL = "session.invalidate_all"  # [今回追加] 権限変更に伴う全失効
+
+    # 期限付き権限 (システム記録: user_id=None)
+    GRANT_EXPIRE = "grant.expire"                # [今回追加] 自動失効
+
+    # [今回追加] サーバー間転送 (ファイル管理統合)。
+    # 操作内容 (開始時) と実行結果 (完了/一部失敗/失敗) を証跡として記録する。
+    TRANSFER_START = "transfer.start"            # 転送ジョブ開始
+    TRANSFER_COMPLETED = "transfer.completed"    # 全件成功
+    TRANSFER_PARTIAL = "transfer.partial"        # 一部失敗
+    TRANSFER_FAILED = "transfer.failed"          # 全件失敗 / ジョブ異常終了
+
+    # [第4回追加: 監査 Phase2] アラート運用
+    ALERT_RULE_CREATE = "alert.rule.create"        # ルール作成
+    ALERT_RULE_UPDATE = "alert.rule.update"        # ルール編集
+    ALERT_RULE_DELETE = "alert.rule.delete"        # ルール削除
+    ALERT_RULE_TOGGLE = "alert.rule.toggle"        # ルール有効/無効切替
+    ALERT_INCIDENT_UPDATE = "alert.incident.update"  # インシデント状態更新
+    ALERT_ACTION_EXECUTE = "alert.action.execute"    # 承認済み自動対応の実行
+
+
+# [今回追加] 高危険操作の通知対象となる監査アクション。
+# これらが記録された場合は管理者へ通知センター経由で通知する。
+HIGH_RISK_ACTIONS = frozenset({
+    AuditAction.USER_DELETE,
+    AuditAction.USER_DISABLE,
+    AuditAction.USER_ROLE_CHANGE,
+    AuditAction.ROLE_DELETE,
+    AuditAction.DELEGATION_CREATE,
+    AuditAction.DELEGATION_UPDATE,
+    AuditAction.DELEGATION_DELETE,
+    AuditAction.SERVER_DELETE,
+    AuditAction.SERVER_FORCE_KILL,
+    AuditAction.LOGIN_FAILED,
+    AuditAction.LOGIN_MFA_FAILED,
+    AuditAction.REAUTH_FAILED,
+    AuditAction.MFA_FORCE_RESET,
+    # [第4回追加] 自動対応の実行 (再起動を含む) は高危険操作として通知対象に含める。
+    AuditAction.ALERT_ACTION_EXECUTE,
+})
+
+
+def client_ip(request: Optional[Request]) -> str:
+    """クライアント IP を安全に取得する (request 無しでも動作)。"""
+    if request is not None and request.client:
+        return request.client.host or ""
+    return ""
+
+
+def _mask_value(value: Any) -> Any:
+    """再帰的に走査し、秘匿キーの値を "***" にマスクする。"""
+    if isinstance(value, dict):
+        masked = {}
+        for k, v in value.items():
+            key_lower = str(k).lower()
+            if any(frag in key_lower for frag in _SENSITIVE_KEY_FRAGMENTS):
+                masked[k] = "***"
+            else:
+                masked[k] = _mask_value(v)
+        return masked
+    if isinstance(value, (list, tuple)):
+        return [_mask_value(v) for v in value]
+    return value
+
+
+def sanitize_detail(detail: Any) -> str:
+    """detail を監査ログ保存用の安全な文字列へ変換する。
+
+    - str はそのまま (長さ制限のみ)。
+    - dict / list は秘匿キーをマスクして JSON 化する。
+    これにより「認証情報をログに平文出力しない」制約を一元担保する。
+    """
+    if detail is None:
+        return ""
+    if isinstance(detail, str):
+        return detail[:_DETAIL_MAX_LEN]
+    try:
+        return json.dumps(_mask_value(detail), ensure_ascii=False)[:_DETAIL_MAX_LEN]
+    except Exception:  # noqa: BLE001
+        return str(detail)[:_DETAIL_MAX_LEN]
+
+
+def record(
+    db: AsyncSession,
+    action: str,
+    *,
+    actor: Optional[User] = None,
+    target: str = "",
+    detail: Any = None,
+    request: Optional[Request] = None,
+    ip_address: Optional[str] = None,
+) -> AuditLog:
+    """監査ログを 1 件記録する (commit は呼び出し元のトランザクションに従う)。
+
+    - actor: 操作実行者。システム起因 (期限失効など) の場合は None。
+    - target: 操作対象の識別子 (ユーザー名 / ロール名 / サーバー名等)。
+    - detail: 追加情報。dict 推奨。秘匿値は自動マスクされる。
+    """
+    entry = AuditLog(
+        user_id=actor.id if actor else None,
+        action=action,
+        target=str(target or "")[:256],
+        detail=sanitize_detail(detail),
+        ip_address=(ip_address if ip_address is not None else client_ip(request))[:64],
+    )
+    db.add(entry)
+    return entry

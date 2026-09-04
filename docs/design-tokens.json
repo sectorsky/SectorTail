@@ -1,0 +1,49 @@
+{
+  "$schema": "https://www.designtokens.org/tr/2025.10/format/",
+  "description": "Sector-Tail Yumekawa Design System の機械可読トークン。DESIGN.md の YAML フロントマターと frontend/src/app/globals.css の @theme と常に同一内容を維持すること。",
+  "color": {
+    "light": {
+      "pastel-blue":   { "value": "#BDE0FE", "description": "プライマリ" },
+      "pastel-pink":   { "value": "#FFC8DD", "description": "セカンダリ" },
+      "pastel-purple": { "value": "#CDB4DB", "description": "補助アクセント" },
+      "pastel-green":  { "value": "#B9F0C0", "description": "成功" },
+      "pastel-yellow": { "value": "#FDFFB6", "description": "注意" },
+      "page-bg":       { "value": "#F8FBFF", "description": "ライトのページ背景" },
+      "card-surface":  { "value": "#FFFFFF", "description": "カード基調 (下端 #F6FAFF へ微グラデ)" }
+    },
+    "dark": {
+      "dream-bg":      { "value": "#2B2D42", "description": "ダークのページ背景" },
+      "dream-surface": { "value": "#3D3F5A", "description": "カード・パネル面" },
+      "dream-border":  { "value": "#5A5C7A", "description": "境界線" },
+      "neon-pink":     { "value": "#FF85A1" },
+      "neon-blue":     { "value": "#85C1FF" },
+      "neon-purple":   { "value": "#C085FF" },
+      "neon-green":    { "value": "#85FFCA" },
+      "neon-yellow":   { "value": "#FFE085" }
+    }
+  },
+  "radius": {
+    "card":    { "value": "1.5rem",  "tailwind": "rounded-3xl" },
+    "control": { "value": "1rem",    "tailwind": "rounded-2xl" },
+    "chip":    { "value": "0.75rem", "tailwind": "rounded-xl" },
+    "pill":    { "value": "9999px",  "tailwind": "rounded-full" },
+    "special": { "value": "2rem",    "tailwind": "rounded-4xl" }
+  },
+  "elevation": {
+    "shadow-puffy":      { "value": "0 8px 32px rgba(189,224,254,.4), 0 2px 8px rgba(0,0,0,.08)" },
+    "shadow-puffy-pink": { "value": "0 8px 32px rgba(255,200,221,.4), 0 2px 8px rgba(0,0,0,.08)" },
+    "shadow-puffy-dark": { "value": "0 8px 32px rgba(132,193,255,.15), 0 2px 8px rgba(0,0,0,.4)" },
+    "shadow-btn":        { "value": "0 4px 0 rgba(0,0,0,.15), 0 8px 20px rgba(0,0,0,.1)" },
+    "shadow-btn-dark":   { "value": "0 4px 0 rgba(0,0,0,.5), 0 8px 20px rgba(132,193,255,.2)" }
+  },
+  "typography": {
+    "font-family": { "value": "Nunito, sans-serif" },
+    "weights":     { "value": [400, 500, 600, 700, 800, 900] }
+  },
+  "motion": {
+    "fade-duration": { "value": 0.2, "unit": "s" },
+    "spring":        { "value": { "type": "spring", "damping": "25-28", "stiffness": "300-320" } },
+    "hover-scale":   { "value": 1.05 },
+    "tap-scale":     { "value": 0.95 }
+  }
+}

@@ -1,0 +1,14 @@
+@echo off
+setlocal
+cd /d "%~dp0"
+if not exist ".venv\Scripts\activate.bat" (
+  echo .venv is missing. Run setup-windows.ps1 first.
+  exit /b 1
+)
+if "%HOST%"=="" set "HOST=0.0.0.0"
+if "%PORT%"=="" set "PORT=11443"
+if "%PYTHONPATH%"=="" set "PYTHONPATH=%CD%;%CD%\backend"
+call ".venv\Scripts\activate.bat"
+start "SectorTail Backend (dev)" cmd /k "set PYTHONPATH=%PYTHONPATH%&& uvicorn backend.main:app --reload --host %HOST% --port %PORT%"
+start "SectorTail Frontend (dev)" /D "%CD%\frontend" cmd /k "set NODE_ENV=development&& npm run dev"
+echo SectorTail development services started.

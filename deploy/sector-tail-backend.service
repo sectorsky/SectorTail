@@ -1,0 +1,17 @@
+[Unit]
+Description=Sector-Tail Backend
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=__SECTOR_TAIL_HOME__
+Environment=PYTHONPATH=__SECTOR_TAIL_HOME__:__SECTOR_TAIL_HOME__/backend
+Environment=HOST=__SECTOR_TAIL_HOST__
+Environment=PORT=__SECTOR_TAIL_PORT__
+Environment=APP_DEBUG=false
+ExecStart=__SECTOR_TAIL_HOME__/.venv/bin/uvicorn backend.main:app --host __SECTOR_TAIL_HOST__ --port __SECTOR_TAIL_PORT__ --workers 1
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

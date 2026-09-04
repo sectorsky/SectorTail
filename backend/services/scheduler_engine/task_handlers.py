@@ -1,0 +1,293 @@
+"""
+スケジューラ「タスク」タブ拡張 — タスク実行ハンドラのレジストリ。
+
+責務:
+  - taskType ごとの実行ハンドラを `@register("xxx")` で登録できる構造を提供する
+  - タスク追加時は task_handler_xxx.py を 1 ファイル増やして @register するだけ
+  - 実装途中 / 未対応のタスクは "no-op (= 何もせず成功扱い)" にする
+
+ハンドラ契約 (TaskHandler):
+  async def handler(ctx: TaskExecContext) -> TaskExecResult
+
+[第2回拡張]
+  - wait → task_handler_wait.py
+  - notify / webhook / http_request → task_handler_io.py
+
+[第3回拡張]
+  - discord_send                          → task_handler_discord.py
+  - schedule_enable / schedule_disable    → task_handler_schedule.py
+  これらは本ファイルの placeholder では「上書きしない」ように setdefault で
+  配線されるため、副作用 import で正しいハンドラが先に register される必要がある。
+  __init__.py 側で import 順序を担保している。
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+import shlex
+from dataclasses import dataclass, field
+from typing import Any, Awaitable, Callable, Optional
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass
+class TaskExecContext:
+    db: Any
+    profile: Any
+    notif_id: str
+    task: dict[str, Any]
+    default_server: Optional[str] = None
+    run_mode: str = "normal"  # "normal" | "manual" | "test_safe" | "test_real" | "compensate"
+
+    @property
+    def task_type(self) -> str:
+        return self.task.get("task_type") or ""
+
+    @property
+    def params(self) -> dict[str, Any]:
+        return self.task.get("params") or {}
+
+    @property
+    def server_id(self) -> Optional[str]:
+        return self.task.get("server_id") or self.params.get("server_id") or self.default_server
+
+
+@dataclass
+class TaskExecResult:
+    ok: bool
+    message: str = ""
+    detail: dict[str, Any] = field(default_factory=dict)
+    skipped: bool = False
+
+
+TaskHandler = Callable[[TaskExecContext], Awaitable[TaskExecResult]]
+
+
+_REGISTRY: dict[str, TaskHandler] = {}
+
+
+def register(task_type: str) -> Callable[[TaskHandler], TaskHandler]:
+    def deco(fn: TaskHandler) -> TaskHandler:
+        _REGISTRY[task_type] = fn
+        return fn
+    return deco
+
+
+def get_handler(task_type: str) -> Optional[TaskHandler]:
+    return _REGISTRY.get(task_type)
+
+
+async def run_task(ctx: TaskExecContext) -> TaskExecResult:
+    handler = get_handler(ctx.task_type)
+    if handler is None:
+        logger.info("Task handler not registered yet: %s (no-op)", ctx.task_type)
+        return TaskExecResult(ok=True, skipped=True, message=f"no-op:{ctx.task_type}")
+    timeout = int(ctx.task.get("timeout_seconds") or 0)
+    if timeout > 0:
+        try:
+            return await asyncio.wait_for(handler(ctx), timeout=timeout)
+        except asyncio.TimeoutError:
+            return TaskExecResult(ok=False, message=f"timeout:{timeout}s")
+    return await handler(ctx)
+
+
+# ---------------------------------------------------------------------------
+# 第1回で完成対象のタスクハンドラ (本ファイルに維持)
+# ---------------------------------------------------------------------------
+# [今回修正]
+#  旧実装は MinecraftManager.get() で取得した既存プロセスにのみ依存しており、
+#  まだ一度も起動されていないサーバーに対しては "server_not_found" で no-op に
+#  なっていた (= スケジューラ経由でサーバー起動タスクを設定しても起動しない
+#  事象の根本原因)。
+#
+#  サーバー制御 5 種は共通の高水準 API services.minecraft_control に集約し、
+#  ハンドラからは perform_server_xxx() を呼ぶだけにする。これにより:
+#    - 起動前に DB から ServerType に応じた MinecraftProcess を組み立て、
+#      MinecraftManager に登録する処理が常に実行される (= 起動が止まらない)。
+#    - 停止 / 強制停止は「もう止まっている」を no-op success として扱う。
+#    - DB の MinecraftServer.status を成功時に同期する。
+#    - 履歴に server_id / server_name を埋め込み、成功 / 失敗 / no-op を
+#      区別できるようにする。
+def _get_proc(server_id: Optional[str]):
+    """後方互換用: 既存プロセスを返すだけ (新規作成しない)。
+    `command` ハンドラのように「既に起動中の対象に対してのみ意味がある」処理
+    から使う。
+    """
+    from services.minecraft import MinecraftManager
+    if not server_id:
+        return None
+    return MinecraftManager.get(server_id)
+
+
+def _to_task_result(res) -> TaskExecResult:
+    """services.minecraft_control.ServerControlResult → TaskExecResult"""
+    return TaskExecResult(
+        ok=bool(res.ok),
+        skipped=bool(res.skipped),
+        message=res.message or "",
+        detail=dict(res.detail or {}),
+    )
+
+
+@register("server_start")
+async def _h_server_start(ctx: TaskExecContext) -> TaskExecResult:
+    from services.minecraft_control import perform_server_start
+    if not ctx.server_id:
+        return TaskExecResult(ok=False, message="server_id_required")
+    return _to_task_result(await perform_server_start(ctx.db, ctx.server_id))
+
+
+@register("server_stop")
+async def _h_server_stop(ctx: TaskExecContext) -> TaskExecResult:
+    from services.minecraft_control import perform_server_stop
+    if not ctx.server_id:
+        return TaskExecResult(ok=False, message="server_id_required")
+    return _to_task_result(await perform_server_stop(ctx.db, ctx.server_id))
+
+
+@register("server_restart")
+async def _h_server_restart(ctx: TaskExecContext) -> TaskExecResult:
+    from services.minecraft_control import perform_server_restart
+    if not ctx.server_id:
+        return TaskExecResult(ok=False, message="server_id_required")
+    return _to_task_result(await perform_server_restart(ctx.db, ctx.server_id))
+
+
+@register("server_force_stop")
+async def _h_server_force_stop(ctx: TaskExecContext) -> TaskExecResult:
+    from services.minecraft_control import perform_server_force_stop
+    if not ctx.server_id:
+        return TaskExecResult(ok=False, message="server_id_required")
+    return _to_task_result(await perform_server_force_stop(ctx.db, ctx.server_id))
+
+
+@register("server_force_restart")
+async def _h_server_force_restart(ctx: TaskExecContext) -> TaskExecResult:
+    from services.minecraft_control import perform_server_force_restart
+    if not ctx.server_id:
+        return TaskExecResult(ok=False, message="server_id_required")
+    return _to_task_result(await perform_server_force_restart(ctx.db, ctx.server_id))
+
+
+@register("command")
+async def _h_command(ctx: TaskExecContext) -> TaskExecResult:
+    proc = _get_proc(ctx.server_id)
+    if not proc:
+        return TaskExecResult(ok=False, message="server_not_found")
+    if proc.status != "running":
+        return TaskExecResult(ok=True, skipped=True, message="server_not_running")
+    cmd = str(ctx.params.get("command") or "").strip()
+    if not cmd:
+        return TaskExecResult(ok=False, message="empty_command")
+    ok = await proc.send_command(cmd)
+    return TaskExecResult(ok=bool(ok), message="sent" if ok else "send_failed",
+                          detail={"command": cmd})
+
+
+@register("backup_run_profile")
+async def _h_backup_run_profile(ctx: TaskExecContext) -> TaskExecResult:
+    from models import BackupProfile, MinecraftServer
+    from sqlalchemy import select
+    from services import backup_service
+    from services.notification_service import NotificationService
+
+    profile_id = str(ctx.params.get("profile_id") or "").strip()
+    if not profile_id:
+        return TaskExecResult(ok=False, message="profile_id_required")
+    if not ctx.server_id:
+        return TaskExecResult(ok=False, message="server_id_required")
+
+    p_res = await ctx.db.execute(select(BackupProfile).where(BackupProfile.id == profile_id))
+    b_prof = p_res.scalar_one_or_none()
+    s_res = await ctx.db.execute(select(MinecraftServer).where(MinecraftServer.id == ctx.server_id))
+    srv = s_res.scalar_one_or_none()
+    if not b_prof or not srv:
+        return TaskExecResult(ok=False, message="backup_profile_or_server_not_found")
+
+    # 改修⑤: ハードコード英語 ("Backup: ...") を i18n キー形式へ変更。
+    notif = await NotificationService.create(
+        ctx.db, type="backup",
+        title=f"i18n:backup.notif_title?profile={b_prof.name}",
+        message="i18n:backup.notif.starting",
+        server_id=ctx.server_id,
+    )
+    ok = await backup_service.execute_profile_backup(ctx.db, b_prof, srv, notif.id)
+    return TaskExecResult(
+        ok=bool(ok),
+        message="backup_completed" if ok else "backup_failed",
+        detail={"profile_id": profile_id, "notif_id": notif.id},
+    )
+
+
+@register("script")
+async def _h_script(ctx: TaskExecContext) -> TaskExecResult:
+    script = str(ctx.params.get("script") or "").strip()
+    if not script:
+        return TaskExecResult(ok=False, message="empty_script")
+    shell = str(ctx.params.get("shell") or "bash").strip()
+    working_dir = str(ctx.params.get("working_dir") or "").strip() or None
+
+    if not working_dir and ctx.server_id:
+        try:
+            from models import MinecraftServer
+            from sqlalchemy import select
+            s_res = await ctx.db.execute(select(MinecraftServer).where(MinecraftServer.id == ctx.server_id))
+            srv = s_res.scalar_one_or_none()
+            if srv and srv.directory:
+                working_dir = srv.directory
+        except Exception:  # noqa: BLE001
+            working_dir = None
+
+    if shell in ("bash", "sh"):
+        cmd = [shell, "-c", script]
+    elif shell == "powershell":
+        cmd = ["powershell", "-NoProfile", "-NonInteractive", "-Command", script]
+    elif shell == "cmd":
+        cmd = ["cmd", "/c", script]
+    else:
+        try:
+            cmd = shlex.split(script)
+        except Exception:
+            return TaskExecResult(ok=False, message="invalid_script")
+
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            *cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+            cwd=working_dir,
+        )
+        stdout_b, stderr_b = await proc.communicate()
+        exit_code = proc.returncode if proc.returncode is not None else -1
+        return TaskExecResult(
+            ok=(exit_code == 0),
+            message=f"script_exit_{exit_code}",
+            detail={
+                "exit_code": exit_code,
+                "stdout_tail": stdout_b[-4096:].decode("utf-8", errors="replace"),
+                "stderr_tail": stderr_b[-4096:].decode("utf-8", errors="replace"),
+            },
+        )
+    except Exception as exc:  # noqa: BLE001
+        return TaskExecResult(ok=False, message=f"script_failed:{exc}")
+
+
+# ---------------------------------------------------------------------------
+# placeholder ハンドラ
+# ---------------------------------------------------------------------------
+# [第3回] discord_send / schedule_enable / schedule_disable は本実装済み。
+# 残る placeholder はもう無いが、構造を維持して将来の追加に備える。
+_PENDING_TASKS: tuple[str, ...] = ()
+
+
+def _make_pending_handler(name: str) -> TaskHandler:
+    async def _pending(ctx: TaskExecContext) -> TaskExecResult:
+        logger.info("Task '%s' is pending future implementation; skipping.", name)
+        return TaskExecResult(
+            ok=True, skipped=True,
+            message=f"pending_implementation:{name}",
+        )
+    return _pending
+
+
+for _name in _PENDING_TASKS:
+    _REGISTRY.setdefault(_name, _make_pending_handler(_name))

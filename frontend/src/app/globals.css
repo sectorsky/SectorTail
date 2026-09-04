@@ -1,0 +1,331 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-pastel-blue: #bde0fe;
+  --color-pastel-pink: #ffc8dd;
+  --color-pastel-purple: #cdb4db;
+  --color-pastel-green: #b9f0c0;
+  --color-pastel-yellow: #fdffb6;
+
+  --color-dream-bg: #2b2d42;
+  --color-dream-surface: #3d3f5a;
+  --color-dream-border: #5a5c7a;
+  --color-dream-neon-pink: #ff85a1;
+  --color-dream-neon-blue: #85c1ff;
+  --color-dream-neon-purple: #c085ff;
+  --color-dream-neon-green: #85ffca;
+  --color-dream-neon-yellow: #ffe085;
+
+  --font-sans: var(--font-nunito), Nunito, sans-serif;
+
+  --radius-4xl: 2rem;
+  --radius-5xl: 2.5rem;
+
+  --shadow-puffy: 0 8px 32px rgba(189, 224, 254, 0.4), 0 2px 8px rgba(0, 0, 0, 0.08);
+  --shadow-puffy-pink: 0 8px 32px rgba(255, 200, 221, 0.4), 0 2px 8px rgba(0, 0, 0, 0.08);
+  --shadow-puffy-dark: 0 8px 32px rgba(132, 193, 255, 0.15), 0 2px 8px rgba(0, 0, 0, 0.4);
+  --shadow-btn: 0 4px 0 rgba(0, 0, 0, 0.15), 0 8px 20px rgba(0, 0, 0, 0.1);
+  --shadow-btn-dark: 0 4px 0 rgba(0, 0, 0, 0.5), 0 8px 20px rgba(132, 193, 255, 0.2);
+
+  --animate-bounce-soft: bounce-soft 2s infinite;
+  --animate-pulse-glow: pulse-glow 2s infinite;
+  --animate-float: float 3s ease-in-out infinite;
+}
+
+@utility bg-gradient-light {
+  background-image: linear-gradient(135deg, #bde0fe 0%, #ffc8dd 100%);
+}
+
+@utility bg-gradient-dark {
+  background-image: linear-gradient(135deg, #2b2d42 0%, #3d3f5a 100%);
+}
+
+@keyframes bounce-soft {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes pulse-glow {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.6;
+  }
+}
+
+@keyframes float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+/*
+ * 修正 (不具合 ①):
+ *   起動アニメーションの 3 点ドットが静止して見える問題を解消するため、
+ *   独立したキーフレーム `loading-dot` を新設する。
+ *
+ *   - 旧実装は Tailwind v4 の `animate-bounce` (animation shorthand) に
+ *     `style={{ animationDelay: 'XXms' }}` を併用していた。
+ *     一部の描画パス (Tailwind v4 + Next.js SSR + 一部ブラウザ) では
+ *     animation shorthand が animation-delay を 0s に上書きしてしまい、
+ *     3 ドットが完全に同期して動くため「静止しているように」見えていた。
+ *
+ *   - 本キーフレームは scale + opacity + 緩いふわっと動きを組み合わせ、
+ *     視認性がありつつうるさすぎないローディング表現にする。
+ *   - delay は CSS クラス (`loading-dot--1/2/3`) 側で長手形式
+ *     `animation-delay` のみを上書きするため shorthand 衝突は発生しない。
+ *   - `prefers-reduced-motion: reduce` 環境では opacity の緩いフェードのみに
+ *     縮退し、過度なモーションを与えない。
+ *   - ライト / ダーク両テーマで自然に見えるよう、色は class 側で指定して
+ *     CSS には明度操作を含めない。
+ */
+@keyframes loading-dot {
+  0%,
+  80%,
+  100% {
+    transform: scale(0.7);
+    opacity: 0.45;
+  }
+  40% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.loading-dot {
+  animation-name: loading-dot;
+  animation-duration: 1.2s;
+  animation-iteration-count: infinite;
+  animation-timing-function: cubic-bezier(0.45, 0.05, 0.55, 0.95);
+  animation-fill-mode: both;
+  /* 念のため delay を 0s に明示 (shorthand との競合回避) */
+  animation-delay: 0s;
+  will-change: transform, opacity;
+}
+
+.loading-dot--1 {
+  animation-delay: 0s;
+}
+.loading-dot--2 {
+  animation-delay: 0.18s;
+}
+.loading-dot--3 {
+  animation-delay: 0.36s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  @keyframes loading-dot {
+    0%,
+    100% {
+      opacity: 0.6;
+      transform: none;
+    }
+    50% {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  .loading-dot {
+    animation-duration: 2.4s;
+  }
+}
+
+:root {
+  --color-primary: #bde0fe;
+  --color-secondary: #ffc8dd;
+  --color-bg: #f8fbff;
+  /* [改修⑦] OS のカラースキームではなくアプリのテーマに
+     ネイティブフォーム部品 (チェックボックス等) を追従させる */
+  color-scheme: light;
+}
+
+.dark {
+  --color-bg: #2b2d42;
+  color-scheme: dark;
+}
+
+body {
+  background-color: var(--color-bg);
+}
+
+/*
+ * 修正 (不具合 ⑤):
+ *   カード背景が上部だけページ背景と同じ色になり、境目が分かりづらかった問題を解消。
+ *   - グラデーションを「ほぼ単色」のソフトな白基調へ調整 (上端まで白)。
+ *   - 細い境界線とリングシャドウを併用し、ページ背景との分離感を強める。
+ *   - ダークモードでも `dream-bg` から `dream-surface` への分離が見えるよう、
+ *     surface 寄りの濃さに統一 + 境界線/シャドウで仕切る。
+ *   全体のデザインテイスト (角丸・パステル) は維持。
+ */
+.card-puffy {
+  @apply rounded-3xl border border-pastel-blue/40 bg-white shadow-puffy;
+  background: #ffffff;
+  background-image: linear-gradient(180deg, #ffffff 0%, #f6faff 100%);
+  /* リングを 1px 加えてページ背景とのコントラストを上げる */
+  box-shadow:
+    0 0 0 1px rgba(189, 224, 254, 0.55),
+    0 8px 28px rgba(120, 150, 200, 0.18),
+    0 2px 6px rgba(0, 0, 0, 0.05);
+}
+
+.dark .card-puffy {
+  @apply border-dream-border bg-dream-surface;
+  background: #3d3f5a;
+  background-image: linear-gradient(180deg, #43455e 0%, #34364c 100%);
+  box-shadow:
+    0 0 0 1px rgba(132, 193, 255, 0.18),
+    0 8px 28px rgba(0, 0, 0, 0.45),
+    0 2px 6px rgba(0, 0, 0, 0.4);
+}
+
+.btn-puffy {
+  @apply px-6 py-3 rounded-2xl font-bold text-white shadow-btn transition-all duration-150 active:translate-y-0.5 active:shadow-sm;
+  background: linear-gradient(135deg, #bde0fe, #a0d4fc);
+}
+
+.btn-puffy:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 2px rgba(0, 0, 0, 0.1), 0 10px 24px rgba(0, 0, 0, 0.12);
+}
+
+.btn-puffy-pink {
+  background: linear-gradient(135deg, #ffc8dd, #ffaecf);
+}
+
+.btn-puffy-danger {
+  background: linear-gradient(135deg, #ff8fa3, #ff6b8a);
+}
+
+.btn-puffy-green {
+  background: linear-gradient(135deg, #b9f0c0, #95e8a0);
+}
+
+.btn-puffy-dark {
+  background: linear-gradient(135deg, #85c1ff, #6aafff);
+}
+
+/* [改修⑥] 強制停止ボタン用トーン。
+   停止 (pink) より強い警告操作であることを示す紫系グラデーション。
+   サーバー詳細画面・サーバーコンソール画面の双方で共通使用する。 */
+.btn-puffy-violet {
+  background: linear-gradient(135deg, #cdb4f6, #b197fc);
+}
+
+.status-dot {
+  @apply inline-block h-2.5 w-2.5 rounded-full;
+}
+
+.status-dot.running {
+  @apply animate-pulse bg-green-400;
+}
+
+.status-dot.stopped {
+  @apply bg-gray-300;
+}
+
+.status-dot.starting {
+  @apply animate-pulse bg-yellow-400;
+}
+
+.status-dot.stopping {
+  @apply animate-pulse bg-orange-400;
+}
+
+.status-dot.crashed {
+  @apply animate-pulse bg-red-500;
+}
+
+.console-window {
+  @apply rounded-2xl bg-gray-950 p-4 font-mono text-sm text-green-400 overflow-y-auto;
+  min-height: 320px;
+  max-height: 500px;
+}
+
+.progress-bar {
+  @apply h-3 rounded-full bg-gradient-to-r from-pastel-blue to-pastel-pink;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  @apply rounded-full bg-pastel-blue;
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  @apply bg-dream-border;
+}
+
+.dark .neon-text {
+  text-shadow: 0 0 10px currentColor, 0 0 20px currentColor;
+}
+
+.dark .neon-border {
+  box-shadow: 0 0 10px rgba(132, 193, 255, 0.3), inset 0 0 10px rgba(132, 193, 255, 0.05);
+}
+
+/*
+ * 修正 (不具合 ⑤):
+ *   バックアップ履歴・通知一覧などのカード一覧で、内側カード (例: bg-pastel-blue/10)
+ *   とページ背景の境目を強めるための補助クラス。既存 className を壊さないよう
+ *   `.card-row-divider` を追加し、必要箇所でのみ採用する形にする (今回は CSS 共通
+ *   設定にとどめる)。
+ */
+.card-row-divider {
+  border: 1px solid rgba(189, 224, 254, 0.45);
+}
+.dark .card-row-divider {
+  border-color: rgba(132, 193, 255, 0.18);
+}
+
+/*
+ * 改修 (不具合 ①): ライトモードでテキスト入力の文字色が白になり
+ *   テキストボックスの背景色と同化して読めない問題を解消する。
+ *   - 要素セレクタで既定色を指定するため、各画面の Tailwind クラス
+ *     (text-gray-700 等のユーティリティ) が指定されている場合はそちらが優先される。
+ *   - ライト: gray-700 相当 / ダーク: 白。プレースホルダは従来通り gray-400 系。
+ */
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"]):not([type="submit"]),
+select,
+textarea {
+  color: #374151;
+}
+
+.dark input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"]):not([type="submit"]),
+.dark select,
+.dark textarea {
+  color: #ffffff;
+}
+
+/*
+ * 改修 (不具合 ⑦): チェックボックスの配色統一。
+ *   - 基準は MFA 案内の「次回から表示しない」(accent-pastel-blue) の配色。
+ *   - 画面ごとにバラバラだった accent 色 (accent-blue-400 / accent-red-500 等) を
+ *     ここで上書きし、チェック色・背景色をアプリ全体で統一する。
+ *   - 未選択時の背景・枠色は上記 color-scheme 指定により、
+ *     ライト=白背景・明るい枠 / ダーク=暗色 に自動追従する (ライトモードで
+ *     ダークモード同様の暗い見た目になる問題の解消)。
+ *   - sr-only で不可視化されたカスタムチェックボックス (EULA 同意等) は対象外。
+ */
+input[type="checkbox"]:not(.sr-only) {
+  accent-color: var(--color-pastel-blue) !important;
+}

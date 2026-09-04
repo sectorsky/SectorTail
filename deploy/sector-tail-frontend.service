@@ -1,0 +1,15 @@
+[Unit]
+Description=Sector-Tail Frontend
+After=network.target sector-tail-backend.service
+
+[Service]
+Type=simple
+WorkingDirectory=__SECTOR_TAIL_HOME__/frontend
+Environment=NODE_ENV=production
+Environment=NEXT_PUBLIC_API_URL=http://127.0.0.1:__SECTOR_TAIL_PORT__
+ExecStart=/usr/bin/npm run start
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

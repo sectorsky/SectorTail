@@ -1,0 +1,370 @@
+"""委任管理サービス (中間管理者への限定委任)。
+
+責務:
+  - 委任ルール (DelegationRule) の CRUD 補助と、委任範囲の統一的バリデーション。
+  - 「自分が持たない権限を他者へ付与不可」ルールの一元チェック。
+  - グループ管理 (ロール付与 / 個別権限付与) にも同じ委任制約を適用する。
+
+委任ルールのセマンティクス [今回追加]:
+  - max_permission_level: 管理可能ユーザーの最大 permission_level。
+    数値が小さいほど強いため、委任先 (delegatee) が管理できるのは
+      permission_level >= max_permission_level のユーザーのみ。
+    (これより強いユーザー = 数値が小さいユーザーは管理不可)
+  - allowed_role_ids: 付与可能なロールの制限。空 = ロール付与禁止。
+  - allowed_permission_keys: 付与可能な permission の制限。空 = 個別権限付与禁止。
+  - allowed_server_ids: 管理可能サーバー範囲。[\"*\"] = 全サーバー、空 = サーバー操作なし。
+  - 委任先は常に「自分が持たない権限を他者へ付与できない」制約を受ける
+    (admin 基本区分は除く)。
+
+判定順序:
+  1. User.role == \"admin\" は委任制約なし (従来通り全操作可能)。
+  2. 委任ルールが 1 件も無い非 admin は委任対象外 (常に拒否)。
+  3. 管理対象ユーザー:
+     - User.role == \"admin\" のユーザーは管理不可。
+     - permission_level < 有効 max_permission_level のユーザーは管理不可 (強すぎる)。
+     - 既存の can_edit (自分より強い相手は編集不可) も併用する (呼び出し側で適用)。
+  4. ロール割り当て: 付与先ロールが allowed_role_ids に含まれ、かつ
+     そのロールが持つ permission を委任先自身が全て保持している必要がある。
+  5. 個別権限付与: permission key が allowed_permission_keys に含まれ、
+     サーバー限定なら allowed_server_ids の範囲内、かつ委任先自身がその権限を
+     保持している必要がある。
+  6. グループへのロール / 個別権限付与も同じ制約を受ける。
+
+※ API 直接実行でも必ず本サービス経由でチェックされる
+  (routers/users.py / routers/groups.py / routers/delegation.py が参照)。
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+from typing import Any, Dict, List, Optional, Set, Tuple
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from models import DelegationRule, Role, User
+
+logger = logging.getLogger(__name__)
+
+# 委任ルールで「全サーバー許可」を表す値
+SERVER_ALL = "*"
+
+
+def is_admin_user(user: User) -> bool:
+    """User.role == \"admin\" (既存の基本区分) は委任制約の対象外。"""
+    return getattr(user, "role", "user") == "admin"
+
+
+def _parse_json_list(raw: Optional[str]) -> List[str]:
+    if not raw:
+        return []
+    try:
+        value = json.loads(raw)
+        if isinstance(value, list):
+            return [str(x) for x in value]
+    except (json.JSONDecodeError, TypeError):
+        logger.warning("Failed to parse JSON list: %r", raw)
+    return []
+
+
+def _parse_server_scope(raw: Optional[str]) -> List[str]:
+    """allowed_server_ids の生値をパースする。\"*\" は [\"*\"] に正規化。"""
+    if raw is None:
+        return [SERVER_ALL]
+    s = str(raw).strip()
+    if s == SERVER_ALL:
+        return [SERVER_ALL]
+    return _parse_json_list(s)
+
+
+# ────────────────────────────────────────────────────────────
+# 委任ルール CRUD 補助
+# ────────────────────────────────────────────────────────────
+async def rule_to_dict(db: AsyncSession, rule: DelegationRule) -> dict:
+    """委任ルールを API レスポンス用 dict に変換する (名前解決込み)。"""
+    from models import Permission  # 局所 import (循環回避)
+
+    granter = (await db.execute(
+        select(User).where(User.id == rule.granter_id)
+    )).scalar_one_or_none()
+    delegatee = (await db.execute(
+        select(User).where(User.id == rule.delegatee_id)
+    )).scalar_one_or_none()
+
+    role_ids = _parse_json_list(rule.allowed_role_ids)
+    roles = []
+    if role_ids:
+        rows = (await db.execute(
+            select(Role).where(Role.id.in_(role_ids))
+        )).scalars().all()
+        roles = [
+            {"id": r.id, "name": r.name, "is_system_role": r.is_system_role}
+            for r in rows
+        ]
+
+    perm_keys = _parse_json_list(rule.allowed_permission_keys)
+    perms = []
+    if perm_keys:
+        rows = (await db.execute(
+            select(Permission).where(Permission.key.in_(perm_keys))
+        )).scalars().all()
+        perm_map = {p.key: p for p in rows}
+        perms = [
+            {"key": k, "description": (perm_map[k].description if k in perm_map else "")}
+            for k in perm_keys
+        ]
+
+    return {
+        "id": rule.id,
+        "granter_id": rule.granter_id,
+        "delegatee_id": rule.delegatee_id,
+        "granter_name": granter.username if granter else "",
+        "delegatee_name": delegatee.username if delegatee else "",
+        "max_permission_level": rule.max_permission_level,
+        "allowed_role_ids": role_ids,
+        "allowed_permission_keys": perm_keys,
+        "allowed_server_ids": _parse_server_scope(rule.allowed_server_ids),
+        "allowed_roles": roles,
+        "allowed_permissions": perms,
+        "created_at": rule.created_at,
+        "updated_at": rule.updated_at,
+    }
+
+
+async def list_rules(db: AsyncSession) -> List[DelegationRule]:
+    rows = (await db.execute(
+        select(DelegationRule).order_by(DelegationRule.created_at.desc())
+    )).scalars().all()
+    return list(rows)
+
+
+async def list_rules_for_delegatee(db: AsyncSession, user: User) -> List[DelegationRule]:
+    rows = (await db.execute(
+        select(DelegationRule).where(DelegationRule.delegatee_id == user.id)
+    )).scalars().all()
+    return list(rows)
+
+
+async def get_rule_or_none(db: AsyncSession, rule_id: str) -> Optional[DelegationRule]:
+    return (await db.execute(
+        select(DelegationRule).where(DelegationRule.id == rule_id)
+    )).scalar_one_or_none()
+
+
+async def get_rule_for_delegatee(
+    db: AsyncSession, user: User, rule_id: str,
+) -> Optional[DelegationRule]:
+    return (await db.execute(
+        select(DelegationRule).where(
+            DelegationRule.id == rule_id,
+            DelegationRule.delegatee_id == user.id,
+        )
+    )).scalar_one_or_none()
+
+
+# ────────────────────────────────────────────────────────────
+# 委任範囲の合成 (複数ルールの和集合 / 最大制約)
+# ────────────────────────────────────────────────────────────
+class DelegationLimits:
+    """委任先の実効的な制約セット。
+
+    複数ルールがある場合は:
+      - max_permission_level は最大値 (最も厳しい制約) を採用。
+      - allowed_role_ids / allowed_permission_keys は和集合 (どれかのルールで許可)。
+      - allowed_server_ids は「1 つでも * があれば全サーバー」、それ以外は和集合。
+    """
+
+    def __init__(self, active: bool = False):
+        self.active = active
+        # マージ済みルール数。0 のときは最初のルール値をそのまま採用する。
+        self._rule_count: int = 0
+        self.max_permission_level: int = 100
+        self.allowed_role_ids: Set[str] = set()
+        self.allowed_permission_keys: Set[str] = set()
+        self.all_server_scope: bool = False
+        self.allowed_server_ids: Set[str] = set()
+
+    def merge_rule(self, rule: DelegationRule) -> "DelegationLimits":
+        self.active = True
+        level = getattr(rule, "max_permission_level", 100) or 100
+        # 小さい値ほど強いため、委任先が管理できる最大レベルは「最も厳しい (大きい) 値」。
+        # 初期値 100 のまま max を取ると単一ルールの値が 100 に化けるため、
+        # 最初のルールはそのまま採用し、2 件目以降は max で合成する。
+        if self._rule_count == 0:
+            self.max_permission_level = level
+        else:
+            self.max_permission_level = max(self.max_permission_level, level)
+        self._rule_count += 1
+        self.allowed_role_ids |= set(_parse_json_list(rule.allowed_role_ids))
+        self.allowed_permission_keys |= set(_parse_json_list(rule.allowed_permission_keys))
+        scope = _parse_server_scope(rule.allowed_server_ids)
+        if SERVER_ALL in scope:
+            self.all_server_scope = True
+        else:
+            self.allowed_server_ids |= set(scope)
+        return self
+
+
+async def effective_limits(db: AsyncSession, user: User) -> DelegationLimits:
+    """委任先の実効制約を組み立てる。ルールが無ければ active=False。"""
+    limits = DelegationLimits()
+    if is_admin_user(user):
+        # admin は委任制約なし (active=True だが全項目無制限として扱う)
+        limits.active = True
+        limits.all_server_scope = True
+        # max_permission_level: 1 を返すことで「誰でも管理可能」を表現する
+        limits.max_permission_level = 1
+        return limits
+    rules = await list_rules_for_delegatee(db, user)
+    for rule in rules:
+        limits.merge_rule(rule)
+    return limits
+
+
+def server_allowed(limits: DelegationLimits, server_id: str) -> bool:
+    """server_id が委任範囲に含まれるか。\"*\" は常に許可。"""
+    if not limits.active:
+        return False
+    if limits.all_server_scope:
+        return True
+    if not server_id:
+        return False
+    return server_id in limits.allowed_server_ids
+
+
+# ────────────────────────────────────────────────────────────
+# バリデーション (API ルータから呼ばれる共通ガード)
+# ────────────────────────────────────────────────────────────
+async def can_manage_target(
+    db: AsyncSession, actor: User, target: User,
+) -> Tuple[bool, Optional[str]]:
+    """actor が target をユーザー管理操作の対象にできるか。
+
+    拒否理由 (i18n キー):
+      - delegation.error_not_delegated   : 委任ルールが無い
+      - delegation.error_cannot_manage_admin : admin ユーザーは管理不可
+      - delegation.error_target_too_strong   : 管理対象が委任上限より強い
+    """
+    if is_admin_user(actor):
+        return True, None
+    limits = await effective_limits(db, actor)
+    if not limits.active:
+        return False, "delegation.error_not_delegated"
+    if getattr(target, "role", "user") == "admin":
+        return False, "delegation.error_cannot_manage_admin"
+    level = getattr(target, "permission_level", None)
+    if level is None:
+        level = 100
+    if int(level) < limits.max_permission_level:
+        return False, "delegation.error_target_too_strong"
+    return True, None
+
+
+async def can_set_permission_level(
+    db: AsyncSession, actor: User, new_level: int,
+) -> Tuple[bool, Optional[str]]:
+    """actor が権限レベル new_level のユーザーを管理できるか (新規作成・レベル変更時)。"""
+    if is_admin_user(actor):
+        return True, None
+    limits = await effective_limits(db, actor)
+    if not limits.active:
+        return False, "delegation.error_not_delegated"
+    if int(new_level) < limits.max_permission_level:
+        return False, "delegation.error_target_too_strong"
+    return True, None
+
+
+async def validate_role_assignment(
+    db: AsyncSession, actor: User, role_ids: List[str],
+) -> Tuple[bool, Optional[str]]:
+    """actor が role_ids のロールを他者 / グループへ付与できるか。
+
+    制約:
+      1. 委任ルールが無い非 admin は拒否。
+      2. role_ids は allowed_role_ids の範囲内に限る。
+      3. 付与するロールが持つ permission は actor 自身が全て保持している必要がある
+         (自分が持たない権限を他者へ付与不可)。
+    """
+    if is_admin_user(actor):
+        return True, None
+    limits = await effective_limits(db, actor)
+    if not limits.active:
+        return False, "delegation.error_not_delegated"
+    ids = list(dict.fromkeys(role_ids or []))
+    if not ids:
+        return True, None  # 全解除は制約対象外 (安全側)
+    if not ids or not set(ids).issubset(limits.allowed_role_ids):
+        return False, "delegation.error_role_not_allowed"
+    # ロールが持つ permission を actor 自身が保持しているか
+    role_perms = await _role_permission_keys(db, ids)
+    for key in role_perms:
+        from services import permission_service as perms
+        if not await perms.user_has_permission(db, actor, key):
+            return False, "delegation.error_cannot_grant_unowned"
+    return True, None
+
+
+async def validate_permission_grant(
+    db: AsyncSession, actor: User, permission_key: str, server_id: Optional[str],
+) -> Tuple[bool, Optional[str]]:
+    """actor が permission_key の個別権限 (allow/deny) を付与できるか。
+
+    制約:
+      1. 委任ルールが無い非 admin は拒否。
+      2. permission_key は allowed_permission_keys の範囲内に限る。
+      3. サーバー依存キーは allowed_server_ids の範囲内に限る。
+      4. actor 自身がその権限を持っている必要がある
+         (自分が持たない権限を他者へ付与不可)。
+    """
+    if is_admin_user(actor):
+        return True, None
+    limits = await effective_limits(db, actor)
+    if not limits.active:
+        return False, "delegation.error_not_delegated"
+    if permission_key not in limits.allowed_permission_keys:
+        return False, "delegation.error_permission_not_allowed"
+    from services import permission_service as perms
+    if perms.is_server_scoped_permission(permission_key):
+        if not server_allowed(limits, server_id):
+            return False, "delegation.error_server_not_allowed"
+        ok = await perms.user_has_server_permission(db, actor, permission_key, server_id)
+        if not ok:
+            return False, "delegation.error_cannot_grant_unowned"
+    else:
+        ok = await perms.user_has_permission(db, actor, permission_key)
+        if not ok:
+            return False, "delegation.error_cannot_grant_unowned"
+    return True, None
+
+
+async def _role_permission_keys(db: AsyncSession, role_ids: List[str]) -> Set[str]:
+    from models import Permission, RolePermission  # 局所 import
+    if not role_ids:
+        return set()
+    rows = (await db.execute(
+        select(Permission.key)
+        .join(RolePermission, RolePermission.permission_id == Permission.id)
+        .where(RolePermission.role_id.in_(role_ids))
+    )).all()
+    return {r[0] for r in rows}
+
+
+# ────────────────────────────────────────────────────────────
+# レスポンス整形補助
+# ────────────────────────────────────────────────────────────
+async def delegatee_summary(db: AsyncSession, user: User) -> Dict[str, Any]:
+    """委任先本人向けに「自分が委任されている内容」を返す。"""
+    limits = await effective_limits(db, user)
+    from services import permission_service as perms
+    own_permissions = await perms.user_permissions(db, user)
+    return {
+        "active": limits.active,
+        "max_permission_level": limits.max_permission_level,
+        "allowed_role_ids": sorted(limits.allowed_role_ids),
+        "allowed_permission_keys": sorted(limits.allowed_permission_keys),
+        "allowed_server_ids": (
+            [SERVER_ALL] if limits.all_server_scope else sorted(limits.allowed_server_ids)
+        ),
+        "own_permission_count": len(own_permissions),
+    }

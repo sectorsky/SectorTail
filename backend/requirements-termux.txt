@@ -1,0 +1,69 @@
+# Sector-Tail backend requirements for Android Termux
+# ===================================================
+#
+# [今回追加] Termux (Android) 向けの依存関係ファイル。
+#
+# 背景:
+#   requirements.txt の以下のパッケージは、Termux 標準環境では
+#   `pip install` が失敗する、または pkg マネージャ経由での導入が推奨される。
+#
+#     - psutil       : Android 向け wheel が PyPI に無く、ソースビルドも
+#                      カーネルヘッダ周りで失敗しやすい。
+#                      → `pkg install python-psutil` で導入する。
+#     - py7zr / pyppmd: pyppmd は Android bionic に未実装の pthread_cancel を
+#                      使用するためビルド不可。
+#                      → Termux の `7zip` コマンドを services.sevenzip 経由で使用する。
+#     - paramiko / pynacl: Paramiko は本アプリで未使用で、PyNaCl の同梱 libsodium が
+#                      Android の memset_explicit と衝突するため Termux では導入しない。
+#
+# 使い方 (Termux):
+#   pkg update && pkg upgrade -y
+#   pkg install -y python python-psutil nodejs-lts 7zip clang make pkg-config
+#   pkg install -y openjdk-21            # MC 1.20.5+ / 1.21 系の場合
+#   cd backend
+#   pip install -r requirements-termux.txt
+#
+# 注意:
+#   バージョン番号は requirements.txt と同一に固定している。
+#   Windows / Ubuntu の既存挙動には一切影響しない (本ファイルは参照されない)。
+
+fastapi==0.135.2
+uvicorn[standard]==0.42.0
+websockets==16.0
+python-multipart==0.0.22
+joserfc==1.6.3
+argon2-cffi==25.1.0
+sqlalchemy==2.0.48
+aiosqlite==0.22.1
+alembic==1.18.4
+httpx==0.28.1
+aiofiles==25.1.0
+# psutil は pkg install python-psutil で導入すること (pip ではビルド失敗しやすい)
+# psutil==7.2.2
+# paramiko は未使用。PyNaCl のネイティブビルド回避のため Termux では除外。
+# paramiko==4.0.0
+asyncssh==2.22.0
+apscheduler==3.11.2
+discord.py==2.7.1
+python-dotenv==1.2.2
+pydantic==2.12.5
+pydantic-settings==2.13.1
+requests==2.33.1
+packaging==26.0
+slowapi==0.1.9
+pytz==2026.1.post1
+cryptography==46.0.6
+h2==4.3.0
+hpack==4.1.0
+# py7zr は pyppmd を要求し Android bionic でビルド不能。Termux は pkg の 7zip を使用。
+# py7zr==1.0.0
+boto3==1.40.58
+smbprotocol==1.15.0
+croniter==2.0.7
+# tzdata: IANA tz database (pure Python)。Termux/Android にはシステムの
+# /usr/share/zoneinfo が無く zoneinfo.ZoneInfo() が失敗するため明示的に導入する。
+# Windows / Ubuntu でも pure Python のみで安全に入り、OS tzdata 欠落時の保険になる。
+tzdata==2025.3
+
+# [今回追加] MFA (TOTP) 用。pure Python のため Termux でもそのまま導入可能
+pyotp==2.9.0

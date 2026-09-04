@@ -1,0 +1,464 @@
+'use client'
+import { useEffect, useRef, useState, useCallback } from 'react'
+import { useParams } from 'next/navigation'
+import AppLayout from '@/components/layout/AppLayout'
+import BackButton from '@/components/BackButton'
+import Cookies from 'js-cookie'
+import { Terminal, Trash2, Download, Play, Square, RotateCcw, RefreshCw, Zap } from 'lucide-react'
+import { useI18n } from '@/contexts/I18nContext'
+import { useServerPageTitle } from '@/hooks/useServerPageTitle'
+import { serverApi, consoleApi, getWsBase } from '@/lib/api'
+// [改修⑥] ライフサイクル権限 (ロール紐付け) に基づくボタン表示制御。
+import { useAuth } from '@/contexts/AuthContext'
+import { PERM } from '@/lib/permissions'
+import { extractErrorMessage } from '@/lib/utils'
+import toast from 'react-hot-toast'
+import ConsoleViewer from '@/components/console/ConsoleViewer'
+import ConsoleInput from '@/components/console/ConsoleInput'
+
+type ServerStatus = 'running' | 'stopped' | 'starting' | 'stopping' | 'crashed' | 'lost' | null
+
+// Fix (HTTPS support): WebSocket base URL resolution is unified in getWsBase() of @/lib/api.
+//   - Under HTTPS  -> wss://<same origin>        (assumes nginx Proxy Manager also proxies WebSocket)
+//   - HTTP dev     -> ws://<hostname>:11443      (preserves the previous behavior)
+
+const MAX_LOGS = 2000
+const RECONNECT_DELAY_MS = 4000
+const STATUS_POLL_MS     = 3000
+
+export default function ConsolePage() {
+  const params   = useParams()
+  const serverId = params.id as string
+  const { t } = useI18n()
+  // [改修①] ページタイトルを「サーバー名 - ページ名」形式で表示する。
+  // 文言・並び順は i18n キー common.server_page_title で管理。
+  const { title: pageTitle } = useServerPageTitle(serverId, 'console.title')
+
+  // [改修⑥] 起動/停止/再起動/強制停止ボタンの表示制御を、
+  // サーバー詳細画面と同じライフサイクル権限 (ロール紐付け) 判定に統一する。
+  // 強制停止は server.lifecycle.force_stop 権限保持時のみ表示する。
+  // 最終的な強制はバックエンドの require_server_permission が行う。
+  // [改修①] サーバー依存権限は対象サーバー単位で評価し、個別 deny をロールより優先。
+  const { hasServerPermission } = useAuth()
+  const canStart      = hasServerPermission(PERM.LIFECYCLE_START, serverId)
+  const canStop       = hasServerPermission(PERM.LIFECYCLE_STOP, serverId)
+  const canRestart    = hasServerPermission(PERM.LIFECYCLE_RESTART, serverId)
+  const canForceKill  = hasServerPermission(PERM.LIFECYCLE_FORCE_STOP, serverId)
+  // [今回追加] コンソール書き込み (コマンド送信 / ログクリア) 権限。
+  const canConsoleWrite = hasServerPermission(PERM.CONSOLE_WRITE, serverId)
+
+  const [logs,         setLogs]         = useState<string[]>([])
+  const [connected,    setConnected]    = useState(false)
+  const [serverStatus, setServerStatus] = useState<ServerStatus>(null)
+  const [serverType,   setServerType]   = useState<string>('vanilla')
+  // [改修⑥] actionLoading に 'force_kill' を追加 (強制停止の二重送信防止)。
+  const [actionLoading, setActionLoading] = useState<'start'|'stop'|'restart'|'force_kill'|null>(null)
+  // [改修①] コンソール画面でもサーバー詳細画面と同じ起動可否判定を使う。
+  //   - jarReady    : 起動ファイル (jar / 実行ファイル / argfile・run.sh) の実在
+  //   - eulaAccepted: EULA 同意済みか
+  // バックエンドの GET /servers/{id} が返す jar_ready / eula_accepted を保持する。
+  const [jarReady, setJarReady] = useState<boolean>(true)
+  const [eulaAccepted, setEulaAccepted] = useState<boolean>(true)
+
+  const wsRef          = useRef<WebSocket | null>(null)
+  const reconnectTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const pollTimer      = useRef<ReturnType<typeof setInterval> | null>(null)
+  const unmountedRef   = useRef(false)
+
+  const historyLoadedRef  = useRef(false)
+  const serverStoppedRef  = useRef(false)
+  const prevStatusRef     = useRef<ServerStatus>(null)
+
+  const serverStopped = serverStatus !== null &&
+    (serverStatus === 'stopped' || serverStatus === 'crashed' || serverStatus === 'lost')
+
+  const connect = useCallback(() => {
+    if (unmountedRef.current) return
+    if (wsRef.current && (wsRef.current.readyState === WebSocket.OPEN || wsRef.current.readyState === WebSocket.CONNECTING)) return
+
+    const token  = Cookies.get('token') || ''
+    const wsBase = getWsBase()
+    const url    = `${wsBase}/api/console/${serverId}/ws?token=${token}`
+    const ws     = new WebSocket(url)
+    wsRef.current = ws
+
+    ws.onopen = () => {
+      if (unmountedRef.current) return
+      setConnected(true)
+    }
+
+    ws.onclose = (ev: CloseEvent) => {
+      // [今回追加] 権限拒否 (close code 4003) の場合は再接続しない
+      if (ev && ev.code === 4003) { setConnected(false); return }
+      if (unmountedRef.current) return
+      setConnected(false)
+      if (!serverStoppedRef.current) {
+        reconnectTimer.current = setTimeout(() => {
+          if (!unmountedRef.current) connect()
+        }, RECONNECT_DELAY_MS)
+      }
+    }
+
+    ws.onerror = () => { ws.close() }
+
+    ws.onmessage = (e) => {
+      if (unmountedRef.current) return
+      try {
+        const data = JSON.parse(e.data)
+
+        if (data.type === 'history') {
+          if (!historyLoadedRef.current) {
+            historyLoadedRef.current = true
+            setLogs(data.messages ?? [])
+          }
+          return
+        }
+
+        if (data.type === 'log') {
+          setLogs(prev => {
+            const next = [...prev, data.message]
+            return next.length > MAX_LOGS ? next.slice(-MAX_LOGS) : next
+          })
+          return
+        }
+
+        if (data.type === 'server_stopped') {
+          serverStoppedRef.current = true
+          setServerStatus('stopped')
+          setConnected(false)
+          if (reconnectTimer.current) {
+            clearTimeout(reconnectTimer.current)
+            reconnectTimer.current = null
+          }
+          return
+        }
+      } catch {}
+    }
+  }, [serverId])
+
+  const pollStatus = useCallback(async () => {
+    if (unmountedRef.current) return
+    try {
+      const res = await serverApi.get(serverId)
+      const status: ServerStatus = res.data?.status ?? null
+      setServerStatus(status)
+      setServerType(res.data?.server_type ?? 'vanilla')
+      // [改修①] 起動可否も詳細画面と揃えてポーリングで取得する。
+      setJarReady(res.data?.jar_ready ?? true)
+      setEulaAccepted(res.data?.eula_accepted ?? true)
+
+      const isStopped = status === 'stopped' || status === 'crashed' || status === 'lost'
+      serverStoppedRef.current = isStopped
+
+      // When the status changes from stopped to starting, try reconnecting
+      if (prevStatusRef.current && prevStatusRef.current !== 'starting' && status === 'starting') {
+         historyLoadedRef.current = false
+         setLogs([]) // Clear logs
+         if (wsRef.current) {
+           wsRef.current.close()
+           wsRef.current = null
+         }
+         connect()
+      }
+      prevStatusRef.current = status
+
+      if (isStopped && reconnectTimer.current) {
+        clearTimeout(reconnectTimer.current)
+        reconnectTimer.current = null
+      }
+    } catch {
+    }
+  }, [serverId, connect])
+
+  useEffect(() => {
+    unmountedRef.current = false
+    historyLoadedRef.current = false
+    serverStoppedRef.current = false
+
+    connect()
+    pollStatus()
+
+    pollTimer.current = setInterval(pollStatus, STATUS_POLL_MS)
+
+    return () => {
+      unmountedRef.current = true
+      if (reconnectTimer.current) clearTimeout(reconnectTimer.current)
+      if (pollTimer.current)      clearInterval(pollTimer.current)
+      wsRef.current?.close()
+      wsRef.current = null
+    }
+  }, [connect, pollStatus])
+
+  const handleSendCommand = (cmd: string) => {
+    if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) return
+    wsRef.current.send(JSON.stringify({ type: 'command', command: cmd }))
+  }
+
+  const downloadLogs = () => {
+    const blob = new Blob([logs.join('\n')], { type: 'text/plain' })
+    const url  = URL.createObjectURL(blob)
+    const a    = document.createElement('a')
+    a.href     = url
+    a.download = `console_${serverId}_${new Date().toISOString().slice(0, 10)}.log`
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  const clearLogs = async () => {
+    setLogs([])
+    try {
+      await consoleApi.clearLogs(serverId)
+    } catch {}
+  }
+
+  const handleStart = async (e: React.MouseEvent) => {
+    e.preventDefault()
+    if (actionLoading) return
+    setActionLoading('start')
+    setServerStatus('starting')
+    try {
+      await serverApi.start(serverId)
+      toast.success(t('server_detail.start_success'))
+      serverStoppedRef.current = false
+      setLogs([])
+      historyLoadedRef.current = false
+      if (wsRef.current) {
+        wsRef.current.close()
+        wsRef.current = null
+      }
+      setTimeout(() => {
+        connect()
+        pollStatus()
+      }, 2000)
+    } catch (err: any) {
+      toast.error(err?.response?.data?.detail || t('server_detail.action_error'))
+      await pollStatus()
+    } finally {
+      setActionLoading(null)
+    }
+  }
+
+  const handleStop = async (e: React.MouseEvent) => {
+    e.preventDefault()
+    if (actionLoading) return
+    setActionLoading('stop')
+    setServerStatus('stopping')
+    try {
+      await serverApi.stop(serverId)
+      toast.success(t('server_detail.stop_success'))
+      await pollStatus()
+    } catch (err: any) {
+      toast.error(err?.response?.data?.detail || t('server_detail.action_error'))
+      await pollStatus()
+    } finally {
+      setActionLoading(null)
+    }
+  }
+
+  const handleRestart = async (e: React.MouseEvent) => {
+    e.preventDefault()
+    if (actionLoading) return
+    setActionLoading('restart')
+    setServerStatus('stopping')
+    try {
+      await serverApi.restart(serverId)
+      toast.success(t('server_detail.restart_success'))
+      serverStoppedRef.current = false
+      setLogs([])
+      historyLoadedRef.current = false
+      if (wsRef.current) {
+        wsRef.current.close()
+        wsRef.current = null
+      }
+      setTimeout(() => {
+        connect()
+        pollStatus()
+      }, 3000)
+    } catch (err: any) {
+      toast.error(err?.response?.data?.detail || t('server_detail.action_error'))
+      await pollStatus()
+    } finally {
+      setActionLoading(null)
+    }
+  }
+
+  // [改修⑥] 強制停止 (SIGKILL 相当) ハンドラ。
+  //   通常の停止が何らかの理由で失敗した際の救出手段。
+  //   ワールド保存等を待たずプロセスを即時 kill するため、実行前に
+  //   データ損失の可能性を伝える確認ダイアログ (i18n) を挟む。
+  const handleForceStop = async (e: React.MouseEvent) => {
+    e.preventDefault()
+    if (actionLoading) return
+    if (!confirm(t('server_detail.force_kill_confirm'))) return
+    setActionLoading('force_kill')
+    try {
+      await serverApi.forceKill(serverId)
+      toast.success(t('server_detail.force_kill_success'))
+      setServerStatus('stopped')
+      serverStoppedRef.current = true
+      setConnected(false)
+      await pollStatus()
+    } catch (err: any) {
+      toast.error(extractErrorMessage(err, t('server_detail.force_kill_error'), t))
+      await pollStatus()
+    } finally {
+      setActionLoading(null)
+    }
+  }
+
+  const isTransitioning = serverStatus === 'starting' || serverStatus === 'stopping'
+
+  return (
+    <AppLayout requiredPermission="server.console.read" title={pageTitle}>
+      <div className="space-y-4">
+
+        <BackButton serverId={serverId} />
+
+        <div className="flex items-center justify-between flex-wrap gap-2">
+          <div className="flex items-center gap-3 flex-wrap">
+            <Terminal size={20} className="text-gray-500" />
+            <h2 className="font-black text-gray-800 dark:text-white">{t('console.title')}</h2>
+
+            {serverStopped ? (
+              <span className="flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full bg-gray-100 text-gray-500 dark:bg-dream-surface dark:text-gray-400">
+                <span className="w-1.5 h-1.5 rounded-full bg-gray-400" />
+                {t('console.server_offline')}
+              </span>
+            ) : isTransitioning ? (
+              <span className="flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full bg-yellow-100 text-yellow-600 dark:bg-yellow-900/30 dark:text-yellow-400">
+                <span className="w-1.5 h-1.5 rounded-full bg-yellow-400 animate-pulse" />
+                {t(`server.status.${serverStatus ?? 'starting'}`)}
+              </span>
+            ) : (
+              <span className={`flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full ${
+                connected
+                  ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400'
+                  : 'bg-yellow-100 text-yellow-600 dark:bg-yellow-900/30 dark:text-yellow-400'
+              }`}>
+                <span className={`w-1.5 h-1.5 rounded-full ${
+                  connected ? 'bg-green-500 animate-pulse' : 'bg-yellow-400 animate-pulse'
+                }`} />
+                {connected ? t('console.connected') : t('console.reconnecting')}
+              </span>
+            )}
+          </div>
+
+          <div className="flex gap-2 flex-wrap">
+            {/* [改修⑥] 各ライフサイクルボタンは権限保持時のみ表示する
+                (サーバー詳細画面と同じ判定・同じデザインに統一)。 */}
+            {serverStopped ? (
+              canStart && (
+                <button
+                  onClick={handleStart}
+                  // [改修①] 詳細画面と同様に、起動ファイル未配置 / EULA 未同意では起動不可にする。
+                  disabled={!!actionLoading || !jarReady || !eulaAccepted}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl btn-puffy btn-puffy-green text-gray-700 font-bold text-xs disabled:opacity-50"
+                >
+                  {actionLoading === 'start'
+                    ? <RefreshCw size={12} className="animate-spin" />
+                    : <Play size={12} />
+                  }
+                  {t('server.action.start')}
+                </button>
+              )
+            ) : isTransitioning ? (
+              <>
+                <span className="flex items-center gap-1.5 text-xs text-gray-400 font-semibold px-2 animate-pulse">
+                  <RefreshCw size={12} className="animate-spin" />
+                  {t('server_detail.processing')}
+                </span>
+                {/* [改修⑥] 停止処理 (stopping) が何らかの理由で完了しない場合の救出手段として、
+                    停止処理中でも「強制停止」ボタンを操作可能にする。
+                    権限 server.lifecycle.force_stop 保持時のみ表示 (ロールに紐付け)。 */}
+                {serverStatus === 'stopping' && canForceKill && (
+                  <button
+                    onClick={handleForceStop}
+                    disabled={!!actionLoading}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl btn-puffy btn-puffy-violet text-gray-700 font-bold text-xs disabled:opacity-50"
+                  >
+                    {actionLoading === 'force_kill'
+                      ? <RefreshCw size={12} className="animate-spin" />
+                      : <Zap size={12} />
+                    }
+                    {t('server.action.force_kill')}
+                  </button>
+                )}
+              </>
+            ) : (
+              <>
+                {canStop && (
+                  <button
+                    onClick={handleStop}
+                    disabled={!!actionLoading || !connected}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl btn-puffy btn-puffy-pink text-gray-700 font-bold text-xs disabled:opacity-50"
+                  >
+                    {actionLoading === 'stop'
+                      ? <RefreshCw size={12} className="animate-spin" />
+                      : <Square size={12} />
+                    }
+                    {t('server.action.stop')}
+                  </button>
+                )}
+                {canRestart && (
+                  <button
+                    onClick={handleRestart}
+                    disabled={!!actionLoading || !connected}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl btn-puffy text-gray-700 font-bold text-xs disabled:opacity-50"
+                  >
+                    {actionLoading === 'restart'
+                      ? <RefreshCw size={12} className="animate-spin" />
+                      : <RotateCcw size={12} />
+                    }
+                    {t('server.action.restart')}
+                  </button>
+                )}
+                {/* [改修⑥] 強制停止ボタン。停止/再起動ボタンの横に配置する。
+                    権限 server.lifecycle.force_stop 保持時のみ表示 (ロールに紐付け)。 */}
+                {canForceKill && (
+                  <button
+                    onClick={handleForceStop}
+                    disabled={!!actionLoading}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl btn-puffy btn-puffy-violet text-gray-700 font-bold text-xs disabled:opacity-50"
+                  >
+                    {actionLoading === 'force_kill'
+                      ? <RefreshCw size={12} className="animate-spin" />
+                      : <Zap size={12} />
+                    }
+                    {t('server.action.force_kill')}
+                  </button>
+                )}
+              </>
+            )}
+
+            <button
+              onClick={downloadLogs}
+              disabled={logs.length === 0}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-gray-400 hover:bg-gray-100 dark:hover:bg-dream-surface transition-colors disabled:opacity-50"
+            >
+              <Download size={13} /> {t('console.save_logs')}
+            </button>
+            {/* [今回追加] ログクリアは server.console.write 権限保持時のみ表示 */}
+            {canConsoleWrite && (
+              <button
+                onClick={clearLogs}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-gray-400 hover:bg-gray-100 dark:hover:bg-dream-surface transition-colors"
+              >
+                <Trash2 size={13} /> {t('console.clear')}
+              </button>
+            )}
+          </div>
+        </div>
+
+        <ConsoleViewer logs={logs} serverStopped={serverStopped} connected={connected} serverType={serverType} />
+
+        {/* [今回追加] コマンド入力は server.console.write 権限保持時のみ表示。
+             権限が無くても WS の受信 (ログ閲覧) は可能で、
+             送信はバックエンド側でも必ず拒否される。 */}
+        {canConsoleWrite && (
+          <ConsoleInput onSendCommand={handleSendCommand} connected={connected} />
+        )}
+
+      </div>
+    </AppLayout>
+  )
+}
