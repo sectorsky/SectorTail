@@ -6,6 +6,7 @@ import {
 } from 'recharts'
 import { DESIGN_HEX } from '@/lib/designTokens'
 import { formatByUnit, type MetricUnit } from '@/lib/metricsFormat'
+import { calculateBollingerBands, extractAnomalyEvents } from '@/lib/metricsAnomaly'
 import type { Metric } from '@/types'
 
 /**
@@ -47,6 +48,8 @@ const EVENT_COLORS: Record<string, string> = {
   'server.crash': '#E5484D', 'backup.start': '#85C1FF', 'backup.success': '#63B995',
   'backup.failed': '#E5484D', 'restore.start': '#C58FFF', 'restore.success': '#C58FFF',
   'restore.failed': '#E5484D', 'scheduler.execute': '#FFB020', audit: '#B0BEC5',
+  // [F-30] 統計的異常検知マーカー色 (ゆめかわネオントークン準拠)
+  anomaly_zscore: '#FF85A1', anomaly_spike: '#FFE085', anomaly_burst_missing: '#C085FF',
 }
 
 interface Props {
@@ -83,8 +86,38 @@ export default function AdvancedChart({
   const [refRight, setRefRight] = useState<number | null>(null)
   const [showBrush, setShowBrush] = useState(false)
   const [height, setHeight] = useState(260)
+  // [F-30] 統計帯域 (ボリンジャーバンド) および 異常検知マーカーのトグル
+  const [showBands, setShowBands] = useState(false)
+  const [showAnomalies, setShowAnomalies] = useState(false)
 
   const active = series.filter(s => visible[s.key as string])
+  const primaryMetricKey = (active[0]?.key as string) || 'cpu_percent'
+  const primaryUnit = active[0]?.unit || 'percent'
+
+  const bandsMap = useMemo(() => {
+    if (!showBands && !showAnomalies) return null
+    return calculateBollingerBands(data, primaryMetricKey)
+  }, [showBands, showAnomalies, data, primaryMetricKey])
+
+  const chartData = useMemo(() => {
+    if (!showBands || !bandsMap) return data
+    return data.map(pt => {
+      const b = bandsMap.get(pt.epoch)
+      return {
+        ...pt,
+        _upper: b?.upper ?? null,
+        _lower: b?.lower ?? null,
+        _sma: b?.sma ?? null,
+      }
+    })
+  }, [data, showBands, bandsMap])
+
+  const allEvents = useMemo(() => {
+    if (!showAnomalies || !bandsMap) return events
+    const detected = extractAnomalyEvents(data, primaryMetricKey, bandsMap, t('analytics.anomaly_detected'))
+    return [...events, ...detected]
+  }, [events, showAnomalies, data, primaryMetricKey, bandsMap, t])
+
   const groups = useMemo(() => {
     const g = new Set<string>()
     active.forEach(s => g.add(axisOf(s.unit)))
@@ -112,6 +145,27 @@ export default function AdvancedChart({
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <h2 className="font-black text-gray-800 dark:text-white break-words">{title}</h2>
         <div className="ml-auto flex flex-wrap items-center gap-2">
+          {/* [F-30] 統計帯域・異常検知マーカートグル */}
+          <button
+            type="button"
+            onClick={() => setShowBands(b => !b)}
+            aria-pressed={showBands}
+            className={`rounded-lg px-2 py-1 text-[11px] font-bold transition-all ${
+              showBands ? 'bg-pastel-blue text-gray-800 shadow-btn dark:bg-dream-neon-blue dark:text-gray-900' : 'bg-white text-gray-500 dark:bg-dream-surface dark:text-gray-300'
+            }`}
+          >
+            {t('analytics.anomaly_bands_toggle')}
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowAnomalies(a => !a)}
+            aria-pressed={showAnomalies}
+            className={`rounded-lg px-2 py-1 text-[11px] font-bold transition-all ${
+              showAnomalies ? 'bg-pastel-pink text-gray-800 shadow-btn dark:bg-dream-neon-pink dark:text-gray-900' : 'bg-white text-gray-500 dark:bg-dream-surface dark:text-gray-300'
+            }`}
+          >
+            {t('analytics.anomaly_markers_toggle')}
+          </button>
           {/* 改修6: グラフ高さ */}
           <label className="text-[11px] font-semibold text-gray-400">
             {t('analytics.height_label')}
@@ -180,7 +234,7 @@ export default function AdvancedChart({
       ) : (
         <ResponsiveContainer width="100%" height={height}>
           <LineChart
-            data={data}
+            data={chartData}
             onMouseDown={e => setRefLeft(label(e as { activeLabel?: number }))}
             onMouseMove={e => refLeft != null && setRefRight(label(e as { activeLabel?: number }))}
             onMouseUp={onUp}
@@ -207,6 +261,47 @@ export default function AdvancedChart({
               }}
             />
             <Legend />
+            {/* [F-30] ボリンジャーバンド帯域描画 */}
+            {showBands && (
+              <>
+                <Line
+                  yAxisId={axisOf(primaryUnit)}
+                  type="monotone"
+                  dataKey="_upper"
+                  name={`${t('analytics.anomaly_bands_toggle')} (Upper)`}
+                  stroke="#85c1ff"
+                  strokeWidth={1.5}
+                  strokeDasharray="4 4"
+                  dot={false}
+                  connectNulls={false}
+                  isAnimationActive={false}
+                />
+                <Line
+                  yAxisId={axisOf(primaryUnit)}
+                  type="monotone"
+                  dataKey="_lower"
+                  name={`${t('analytics.anomaly_bands_toggle')} (Lower)`}
+                  stroke="#85c1ff"
+                  strokeWidth={1.5}
+                  strokeDasharray="4 4"
+                  dot={false}
+                  connectNulls={false}
+                  isAnimationActive={false}
+                />
+                <Line
+                  yAxisId={axisOf(primaryUnit)}
+                  type="monotone"
+                  dataKey="_sma"
+                  name={`${t('analytics.anomaly_bands_toggle')} (SMA)`}
+                  stroke="#cdb4db"
+                  strokeWidth={1.5}
+                  strokeDasharray="2 2"
+                  dot={false}
+                  connectNulls={false}
+                  isAnimationActive={false}
+                />
+              </>
+            )}
             {active.map((s) => (
               <Line
                 key={s.key as string}
@@ -231,11 +326,8 @@ export default function AdvancedChart({
                 fillOpacity={0.3}
               />
             )}
-            {/* [第4回追加: 改修6] イベントマーカー。
-                イベント時刻は UTC 保存値をエポック化したもので、X 軸ラベルと同じく
-                formatTime (ユーザーの表示タイムゾーン) で表示される。
-                マーカーが多数の場合は直近 50 件に制限して描画負荷を抑える。 */}
-            {events.slice(0, 50).map((e, i) => (
+            {/* [第4回追加: 改修6 / F-30 異常検知マーカー] */}
+            {allEvents.slice(0, 50).map((e, i) => (
               <ReferenceLine
                 key={`${e.type}-${e.epoch}-${i}`}
                 x={e.epoch}
@@ -256,10 +348,10 @@ export default function AdvancedChart({
           </LineChart>
         </ResponsiveContainer>
       )}
-      {/* [第4回追加: 改修6] イベントマーカー凡例 (色 + 種別名で識別) */}
-      {events.length > 0 && (
+      {/* [第4回追加: 改修6 / F-30 異常検知マーカー凡例] */}
+      {allEvents.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label={t('analytics.event_markers')}>
-          {Array.from(new Set(events.map(e => e.type))).map(type => (
+          {Array.from(new Set(allEvents.map(e => e.type))).map(type => (
             <span key={type} className="flex items-center gap-1 rounded-full border border-gray-200 px-2 py-0.5 text-[10px] font-bold text-gray-500 dark:border-dream-border dark:text-gray-300">
               <span aria-hidden className="inline-block h-2 w-4 rounded-full" style={{ backgroundColor: EVENT_COLORS[type] || '#B0BEC5' }} />
               {eventLabel ? eventLabel(type) : type}

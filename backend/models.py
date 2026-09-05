@@ -56,7 +56,7 @@ SQLAlchemy データモデル定義。
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from database import Base
@@ -442,7 +442,11 @@ class AuditLog(Base):
     detail: Mapped[str] = mapped_column(Text, default="")
     ip_address: Mapped[str] = mapped_column(String(64), default="")
     timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    server_id: Mapped[str | None] = mapped_column(
+        String, ForeignKey("minecraft_servers.id", ondelete="SET NULL"), nullable=True, index=True,
+    )
     user = relationship("User", back_populates="audit_logs")
+    server = relationship("MinecraftServer")
 
 
 class RoleServerScope(Base):
@@ -772,7 +776,7 @@ class AlertRule(Base):
     )
     name: Mapped[str] = mapped_column(String(128), default="", server_default="")
     metric: Mapped[str] = mapped_column(String(32), index=True)
-    operator: Mapped[str] = mapped_column(String(4), default="ge")
+    operator: Mapped[str] = mapped_column(String(32), default="ge")
     threshold: Mapped[float] = mapped_column(Float, default=0.0)
     unit: Mapped[str] = mapped_column(String(16), default="", server_default="")
     severity: Mapped[str] = mapped_column(String(16), default="warning", server_default="warning")
@@ -934,3 +938,28 @@ class SavedView(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
     owner = relationship("User")
+
+
+class PlayerSessionHash(Base):
+    """[今回追加: 監査 F-17/F-42] プライバシー配慮型プレイヤーセッションハッシュ。
+
+    - プレイヤー名平文は絶対に DB / ログへ保存しない。
+    - 管理者が明示的に同意・有効化した期間のみ、サーバー別ソルト付き SHA-256
+      ハッシュ (player_hash) を記録する。
+    - 日次 / 週次 / 月次 UU、初回 vs リピーター比率、平均滞在時間の算出に使用する。
+    - 保持期限 (metrics_retention_days) 超過分は metrics_retention ジョブで自動削除。
+    - ソルト再生成により、過去ハッシュはプレイヤー名と永久照合不能となり即時完全匿名化される。
+    """
+    __tablename__ = "player_session_hashes"
+    __table_args__ = (
+        Index("ix_player_session_hashes_server_time", "server_id", "sampled_at"),
+        Index("ix_player_session_hashes_lookup", "server_id", "player_hash", "sampled_at"),
+    )
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    server_id: Mapped[str] = mapped_column(
+        String, ForeignKey("minecraft_servers.id", ondelete="CASCADE"), index=True
+    )
+    player_hash: Mapped[str] = mapped_column(String(64), index=True)
+    sampled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+    server = relationship("MinecraftServer")

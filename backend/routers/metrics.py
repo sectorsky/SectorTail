@@ -18,14 +18,17 @@
 from datetime import datetime, timedelta, timezone
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.security import get_current_user, require_server_permission
+from core.security import get_current_user, require_permission, require_server_permission
 from database import get_db
 from models import MinecraftServer, ServerMetric
 from schemas import (
+    AnomalyBandPointOut,
+    AnomalyDetectionResponseOut,
+    AnomalyEventOut,
     CompareSeriesOut,
     HeatmapOut,
     MetricOut,
@@ -34,10 +37,21 @@ from schemas import (
     MetricsEventsResponse,
     MetricsResponseOut,
     MetricsSummaryOut,
+    OrgSummaryItemOut,
+    OrgSummaryOut,
     PlayerAnalysisOut,
+    PlayerDetailSettingsIn,
+    PlayerDetailSettingsOut,
     ServerSummaryItemOut,
 )
-from services import metrics_analysis, metrics_heatmap, metrics_player_analysis
+from services import (
+    audit_service,
+    metrics_analysis,
+    metrics_anomaly,
+    metrics_heatmap,
+    metrics_player_analysis,
+    player_presence,
+)
 from services.app_settings_helper import get_app_setting, get_app_setting_int
 from services.metrics_permissions import filter_metrics_readable
 from services.metrics_probe import edition_capabilities
@@ -246,6 +260,96 @@ async def get_all_server_summaries(
             )
         )
     return out
+
+
+# ──────────────────────────────────────────────────────────────
+# [第8回追加: 監査 F-41] 組織横断サマリー (権限スコープ・存在秘匿)
+# ──────────────────────────────────────────────────────────────
+@router.get("/organization/summary", response_model=OrgSummaryOut)
+async def get_organization_summary(
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(require_permission("menu.metrics.read")),
+):
+    """権限を持つサーバーのみを対象にした組織横断メトリクス集計を返す。
+
+    - ロール×サーバースコープ (filter_metrics_readable) の二重評価で
+      閲覧権限の無いサーバーを完全に除外・秘匿する。
+    - 総同時接続数、全体稼働率、メモリ総量、CPU 平均等を算出して提供。
+    """
+    servers = (await db.execute(select(MinecraftServer))).scalars().all()
+    server_ids = [s.id for s in servers]
+    readable_ids = await filter_metrics_readable(db, current_user, server_ids)
+    readable_set = set(readable_ids)
+
+    now = datetime.now(timezone.utc)
+    items: List[OrgSummaryItemOut] = []
+    total_players = 0
+    running_count = 0
+    total_mem = 0.0
+    cpu_vals: List[float] = []
+
+    for s in servers:
+        if s.id not in readable_set:
+            continue
+
+        latest = (
+            await db.execute(
+                select(ServerMetric)
+                .where(ServerMetric.server_id == s.id)
+                .order_by(ServerMetric.sampled_at.desc())
+                .limit(1)
+            )
+        ).scalars().first()
+
+        is_running = bool(latest and latest.server_state == "running")
+        if is_running:
+            running_count += 1
+
+        players = latest.player_count if latest else None
+        if players is not None:
+            total_players += players
+
+        cpu = latest.cpu_percent if latest else None
+        if cpu is not None:
+            cpu_vals.append(cpu)
+
+        mem = latest.memory_mb if latest else None
+        if mem is not None:
+            total_mem += mem
+
+        items.append(
+            OrgSummaryItemOut(
+                server_id=s.id,
+                name=s.name,
+                display_name=s.display_name or "",
+                running=is_running,
+                player_count=players,
+                cpu_percent=cpu,
+                memory_mb=mem,
+                tps=latest.tps if latest else None,
+                last_sampled_at=latest.sampled_at.isoformat() if latest and latest.sampled_at else None,
+            )
+        )
+
+    server_count = len(items)
+    uptime_pct = round((running_count / server_count * 100.0), 1) if server_count > 0 else 0.0
+    avg_cpu = round(sum(cpu_vals) / len(cpu_vals), 1) if cpu_vals else None
+    tot_cpu = round(sum(cpu_vals), 1) if cpu_vals else None
+
+    return OrgSummaryOut(
+        generated_at=now.isoformat(),
+        server_count=server_count,
+        running_count=running_count,
+        overall_uptime_percent=uptime_pct,
+        total_online_players=total_players,
+        total_concurrent_players=total_players,
+        total_memory_mb=round(total_mem, 1),
+        avg_cpu_percent=avg_cpu,
+        total_cpu_percent=tot_cpu,
+        window_hours=24,
+        excluded_servers=len(servers) - server_count,
+        servers=items,
+    )
 
 
 # ──────────────────────────────────────────────────────────────
@@ -461,11 +565,95 @@ async def get_player_analysis(
     rows = await _fetch_samples(db, server_id, since, until, SUMMARY_MAX_SAMPLES)
     interval = max(1, await get_app_setting_int("metrics_interval_seconds", 10))
     data = metrics_player_analysis.compute_player_analysis(rows, interval)
+    detail_data = await metrics_player_analysis.compute_player_detail_analytics(
+        db, server_id, since, until, interval
+    )
     return PlayerAnalysisOut(
         server_id=server_id,
         since=since,
         until=until,
         **data,
+        **detail_data,
+    )
+
+
+# ──────────────────────────────────────────────────────────────
+# [第8回追加: 監査 F-17/F-42] プレイヤー詳細分析 設定 & ソルト管理 API
+# ──────────────────────────────────────────────────────────────
+@router.get("/{server_id}/player-analysis/settings", response_model=PlayerDetailSettingsOut)
+async def get_player_analysis_settings(
+    server_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(require_server_permission("server.metrics.read")),
+):
+    """プレイヤー詳細分析 (ハッシュ収集) の有効状態および保持設定を返す。"""
+    enabled = await player_presence.is_detail_enabled(db, server_id)
+    server = (await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))).scalar_one_or_none()
+    default_days = await get_app_setting_int("metrics_retention_days_default", 30)
+    retention_days = server.metrics_retention_days if (server and server.metrics_retention_days is not None) else default_days
+    salt_rotated_at = await player_presence.get_salt_rotated_at(db, server_id)
+    return PlayerDetailSettingsOut(
+        enabled=enabled,
+        retention_days=retention_days,
+        salt_rotated_at=salt_rotated_at,
+    )
+
+
+@router.post("/{server_id}/player-analysis/settings", response_model=PlayerDetailSettingsOut)
+async def update_player_analysis_settings(
+    server_id: str,
+    payload: PlayerDetailSettingsIn,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(require_server_permission("server.metrics.write")),
+):
+    """プレイヤー詳細分析 (ハッシュ収集) の有効/無効を更新する (管理権限必須・監査記録)。"""
+    await player_presence.set_detail_enabled(db, server_id, payload.enabled)
+    await audit_service.log_action(
+        db=db,
+        user=current_user,
+        action="metrics.player_detail_settings.update",
+        target=f"server:{server_id}",
+        details={"enabled": payload.enabled},
+        request=request,
+    )
+    server = (await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))).scalar_one_or_none()
+    default_days = await get_app_setting_int("metrics_retention_days_default", 30)
+    retention_days = server.metrics_retention_days if (server and server.metrics_retention_days is not None) else default_days
+    salt_rotated_at = await player_presence.get_salt_rotated_at(db, server_id)
+    return PlayerDetailSettingsOut(
+        enabled=payload.enabled,
+        retention_days=retention_days,
+        salt_rotated_at=salt_rotated_at,
+    )
+
+
+@router.post("/{server_id}/player-analysis/rotate-salt", response_model=PlayerDetailSettingsOut)
+async def rotate_player_salt(
+    server_id: str,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(require_server_permission("server.metrics.write")),
+):
+    """ソルトを即時再生成し、過去の全履歴を元のプレイヤー名と永久照合不能にする (即時匿名化・リセット)。"""
+    await player_presence.rotate_salt(db, server_id)
+    await audit_service.log_action(
+        db=db,
+        user=current_user,
+        action="metrics.player_salt.rotate",
+        target=f"server:{server_id}",
+        details={"rotated": True},
+        request=request,
+    )
+    enabled = await player_presence.is_detail_enabled(db, server_id)
+    server = (await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))).scalar_one_or_none()
+    default_days = await get_app_setting_int("metrics_retention_days_default", 30)
+    retention_days = server.metrics_retention_days if (server and server.metrics_retention_days is not None) else default_days
+    salt_rotated_at = await player_presence.get_salt_rotated_at(db, server_id)
+    return PlayerDetailSettingsOut(
+        enabled=enabled,
+        retention_days=retention_days,
+        salt_rotated_at=salt_rotated_at,
     )
 
 
@@ -513,11 +701,17 @@ async def get_metric_events(
         )
     ).scalars().all()
 
-    # 監査ログの該当サーバー操作 (対象名一致) も "audit" イベントとして重ねる。
+    # 監査ログの該当サーバー操作 (server_id 外部キーによる直接関連付け。移行行フォールバック含む)
+    from sqlalchemy import and_, or_
     audit_rows = (
         await db.execute(
             select(AuditLog)
-            .where(AuditLog.target == server.name)
+            .where(
+                or_(
+                    AuditLog.server_id == server_id,
+                    and_(AuditLog.server_id.is_(None), AuditLog.target == server.name),
+                )
+            )
             .where(AuditLog.timestamp >= since)
             .where(AuditLog.timestamp <= until)
             .order_by(AuditLog.timestamp.desc())
@@ -666,3 +860,74 @@ async def get_metrics(
         until=until,
         metrics=[MetricOut.model_validate(m) for m in metrics],
     )
+
+
+# ──────────────────────────────────────────────────────────────
+# [第8回追加: 監査 F-30] 統計的異常検知・ボリンジャーバンド API
+# ──────────────────────────────────────────────────────────────
+@router.get("/{server_id}/anomalies", response_model=AnomalyDetectionResponseOut)
+async def get_server_anomalies(
+    server_id: str,
+    metric: str = Query("cpu_percent"),
+    hours: int = Query(24, ge=1, le=720),
+    sensitivity: str = Query("medium"),
+    k: float = Query(2.0, ge=1.0, le=5.0),
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(require_server_permission("server.metrics.read")),
+):
+    """指定サーバー・指定指標に対する統計的異常およびボリンジャーバンドを算出する。
+
+    - 過去データから移動平均・標準偏差を算出し、3-sigma / Zスコア外れ値を検出。
+    - sensitivity: low (3.5σ) / medium (3.0σ) / high (2.0σ)。
+    - null や非稼働期間のサンプルは除外して誤検知を防止。
+    """
+    srv = (await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))).scalars().first()
+    if not srv:
+        raise HTTPException(404, detail="i18n:server.not_found")
+
+    now = datetime.now(timezone.utc)
+    since = now - timedelta(hours=hours)
+
+    stmt = (
+        select(ServerMetric)
+        .where(ServerMetric.server_id == server_id)
+        .where(ServerMetric.sampled_at >= since)
+        .order_by(ServerMetric.sampled_at.asc())
+        .limit(SUMMARY_MAX_SAMPLES)
+    )
+    rows = list((await db.execute(stmt)).scalars().all())
+
+    sigma_th = metrics_anomaly.SENSITIVITY_SIGMA_MAP.get(sensitivity, 3.0)
+    band_points = metrics_anomaly.compute_bollinger_bands(rows, metric, window_size=15, k=k)
+
+    # 異常イベントの抽出
+    anomalies: List[AnomalyEventOut] = []
+    direction = metrics_anomaly.METRIC_ANOMALY_DIRECTION.get(metric, "both")
+
+    for bp in band_points:
+        if bp.get("is_anomaly") and bp.get("value") is not None:
+            val = float(bp["value"])
+            sma = float(bp["sma"]) if bp.get("sma") is not None else val
+            diff = val - sma
+            anomalies.append(
+                AnomalyEventOut(
+                    epoch=bp["epoch"],
+                    type="anomaly_zscore",
+                    value=val,
+                    z_score=round(diff / max(1.0, abs(sma) * 0.1), 2),
+                    deviation_str=f"{'+' if diff >= 0 else ''}{round(diff, 1)}",
+                    reason="band_outlier",
+                )
+            )
+
+    return AnomalyDetectionResponseOut(
+        server_id=server_id,
+        metric=metric,
+        sensitivity=sensitivity,
+        sigma_threshold=sigma_th,
+        points_count=len(band_points),
+        anomalies_count=len(anomalies),
+        bands=[AnomalyBandPointOut(**bp) for bp in band_points],
+        anomalies=anomalies,
+    )
+

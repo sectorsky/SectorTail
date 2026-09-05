@@ -232,3 +232,17 @@ h1{{font-size:1.4rem}} h2{{font-size:1.1rem;margin-top:1.6rem;border-bottom:2px 
 </table>
 <p class="meta">{esc(translate('report.footer_generated_by', lang))} SectorTail</p>
 </body></html>"""
+
+
+def build_report_pdf(
+    data: Dict[str, Any],
+    server_name: str,
+    lang: Optional[str] = "ja_JP",
+    tz_name: str = "UTC",
+) -> bytes:
+    """[F-35] 集計データからネイティブ PDF レポートを生成する (Pillow + Pure Python)。
+
+    Windows / Ubuntu / Termux でフォント非依存に動作する。
+    """
+    from services.metrics_pdf_renderer import render_report_pdf
+    return render_report_pdf(data, server_name, lang, tz_name)

@@ -259,6 +259,7 @@ app.include_router(metrics.router,     prefix="/api/metrics",   tags=["metrics"]
 # [第5回追加: 監査 Phase4] エクスポート / 集計 / ベースライン / 予測 / イベント / レポート
 app.include_router(metrics_export.router, prefix="/api/metrics", tags=["metrics-export"])
 app.include_router(reports.router,     prefix="/api/metrics",   tags=["metrics-reports"])
+app.include_router(reports.direct_router, prefix="/api/reports", tags=["reports"])
 # [第4回追加: 監査 Phase2] アラート運用 API (/api/alerts/...)
 app.include_router(alerts.router,      prefix="/api/alerts",    tags=["alerts"])
 app.include_router(audit.router,       prefix="/api/audit",     tags=["audit"])

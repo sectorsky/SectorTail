@@ -341,6 +341,24 @@ async def _evaluate_pair(
             "sample_count": len(samples),
         }
     else:
+        baseline_stats = None
+        if rule.operator in ("anomaly_zscore", "anomaly_spike"):
+            from models import MetricRollup
+            from services import metrics_anomaly
+
+            cutoff_30d = now - timedelta(days=30)
+            roll_stmt = (
+                select(MetricRollup)
+                .where(MetricRollup.server_id == server_id)
+                .where(MetricRollup.bucket_start >= cutoff_30d)
+                .where(MetricRollup.granularity.in_(("1h", "1d")))
+                .order_by(MetricRollup.bucket_start.desc())
+                .limit(720)
+            )
+            rollups = list((await db.execute(roll_stmt)).scalars().all())
+            if rollups:
+                baseline_stats = metrics_anomaly.calculate_pooled_stats_from_rollups(rollups, rule.metric)
+
         res = alert_engine.evaluate_samples(
             samples,
             metric=rule.metric,
@@ -350,6 +368,7 @@ async def _evaluate_pair(
             nominal_interval_seconds=interval,
             recover_threshold=recover_threshold,
             recover_operator=recover_operator,
+            baseline_stats=baseline_stats,
         )
         eval_status = res["eval_status"]
         breaching = bool(res["breach"])
@@ -362,6 +381,9 @@ async def _evaluate_pair(
             "missing_count": res.get("missing_count", 0),
             "breach_elapsed": res.get("breach_elapsed", 0),
             "reason": res.get("reason", ""),
+            "z_score": res.get("z_score"),
+            "deviation_str": res.get("deviation_str", ""),
+            "anomaly_type": res.get("anomaly_type", ""),
         }
 
     open_incident = (
@@ -449,7 +471,16 @@ async def _evaluate_pair(
     )
     db.add(incident)
     await db.flush()  # id 確定
-    await _add_entry(db, incident.id, "status", detail={"to": "open", "value": current_value})
+    status_detail = {"to": "open", "value": current_value}
+    entry_body = ""
+    if eval_payload.get("deviation_str"):
+        status_detail["deviation"] = eval_payload["deviation_str"]
+        if eval_payload.get("z_score") is not None:
+            status_detail["z_score"] = eval_payload["z_score"]
+            entry_body = f"通常時の {eval_payload['deviation_str']} の統計的異常 (Z-score: {eval_payload['z_score']}) を検出"
+        else:
+            entry_body = f"平常時からの急変 ({eval_payload['deviation_str']}) を検出"
+    await _add_entry(db, incident.id, "status", body=entry_body, detail=status_detail)
     results = await _notify(rule, server_name, server_id, "fire", current_value, now)
     await _add_entry(db, incident.id, "notify", detail={"kind": "fire", "results": results})
     await _run_auto_action(db, rule, incident, server_name)

@@ -15,6 +15,7 @@ import AutoRefreshControl from '@/components/metrics/AutoRefreshControl'
 import CustomRangeForm from '@/components/metrics/CustomRangeForm'
 import MetricsHeatmap from '@/components/metrics/MetricsHeatmap'
 import PlayerAnalyticsCard from '@/components/metrics/PlayerAnalyticsCard'
+import PlayerUniqueRepeatPanel from '@/components/metrics/PlayerUniqueRepeatPanel'
 import ComparePanel from '@/components/metrics/ComparePanel'
 // [第7回追加: 監査 F-14/F-16] JVM Heap・GC / Tile Entity・チャンク表示
 import JvmWorldPanel from '@/components/metrics/JvmWorldPanel'
@@ -48,6 +49,7 @@ import type {
  */
 
 type ViewState = 'idle' | 'loading' | 'ready' | 'empty' | 'forbidden' | 'error'
+type AnalyticsTab = 'overview' | 'player_unique_repeat'
 
 function formatMetricTime(iso: string, timezone: string, showDate: boolean, locale: string): string {
   if (!iso) return ''
@@ -60,6 +62,7 @@ export default function AnalyticsPage() {
   const { timezone } = useAppSettings()
   const [servers, setServers] = useState<{ id: string; name: string; display_name?: string }[]>([])
   const [selectedServer, setSelectedServer] = useState<string>('')
+  const [activeTab, setActiveTab] = useState<AnalyticsTab>('overview')
   const [metrics, setMetrics] = useState<AdvancedPoint[]>([])
   const [summary, setSummary] = useState<MetricsSummaryResponse | null>(null)
   const [caps, setCaps] = useState<MetricsCapabilities | null>(null)
@@ -86,7 +89,7 @@ export default function AnalyticsPage() {
   })
 
   // ── 改修8: URL クエリからの初期復元 (マウント時 1 回) ──
-  const urlInitRef = useRef<{ server?: string; hours?: number; start?: string; end?: string; series?: string; hm?: string; rsec?: number } | null>(null)
+  const urlInitRef = useRef<{ server?: string; hours?: number; start?: string; end?: string; series?: string; hm?: string; rsec?: number; tab?: AnalyticsTab } | null>(null)
   useEffect(() => {
     if (urlInitRef.current !== null) return
     const q = new URLSearchParams(window.location.search)
@@ -98,8 +101,10 @@ export default function AnalyticsPage() {
       series: q.get('series') || undefined,
       hm: q.get('hm') || undefined,
       rsec: q.get('rsec') ? Number(q.get('rsec')) : undefined,
+      tab: (q.get('tab') as AnalyticsTab) || undefined,
     }
     const u = urlInitRef.current
+    if (u.tab && ['overview', 'player_unique_repeat'].includes(u.tab)) setActiveTab(u.tab)
     if (u.start && u.end) setCustomRange({ startIso: u.start, endIso: u.end })
     else if (u.hours && [1, 24, 168, 720].includes(u.hours)) setHours(u.hours)
     if (u.hm) setHmField(u.hm as HeatmapField)
@@ -120,6 +125,7 @@ export default function AnalyticsPage() {
     if (!urlInitRef.current) return
     const q = new URLSearchParams()
     if (selectedServer) q.set('server', selectedServer)
+    if (activeTab !== 'overview') q.set('tab', activeTab)
     if (customRange) { q.set('start', customRange.startIso); q.set('end', customRange.endIso) }
     else q.set('hours', String(hours))
     q.set('hm', hmField)
@@ -127,7 +133,7 @@ export default function AnalyticsPage() {
     const vis = Object.entries(visible).filter(([, v]) => v).map(([k]) => k).join(',')
     if (vis) q.set('series', vis)
     window.history.replaceState(null, '', `${window.location.pathname}?${q.toString()}`)
-  }, [selectedServer, hours, customRange, hmField, refreshSec, visible])
+  }, [selectedServer, activeTab, hours, customRange, hmField, refreshSec, visible])
 
   // サーバー一覧 + 全サーバーサマリー (既存維持)
   useEffect(() => {
@@ -365,6 +371,32 @@ export default function AnalyticsPage() {
           <MetricsSummaryTable items={serverSummaries} t={t} fmtTime={fmtTime} onSelect={setSelectedServer} />
         )}
 
+        {/* [第8回追加: F-17/F-42] 分析タブ切り替え */}
+        <div className="flex gap-2 p-1.5 rounded-2xl bg-white/60 dark:bg-dream-surface/60 border border-pastel-blue/30 dark:border-dream-border w-fit shadow-sm">
+          <button
+            type="button"
+            onClick={() => setActiveTab('overview')}
+            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-black transition-all cursor-pointer ${
+              activeTab === 'overview'
+                ? 'bg-pastel-blue text-gray-800 dark:text-gray-900 shadow-btn'
+                : 'text-gray-500 dark:text-gray-300 hover:text-gray-800 dark:hover:text-white'
+            }`}
+          >
+            {t('analytics.tab_overview')}
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('player_unique_repeat')}
+            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-black transition-all cursor-pointer ${
+              activeTab === 'player_unique_repeat'
+                ? 'bg-pastel-purple text-gray-800 dark:text-gray-900 shadow-btn'
+                : 'text-gray-500 dark:text-gray-300 hover:text-gray-800 dark:hover:text-white'
+            }`}
+          >
+            {t('analytics.tab_player_unique_repeat')}
+          </button>
+        </div>
+
         {view === 'loading' && (
           <div className="card-puffy p-6 text-center text-sm text-gray-500">{t('analytics.loading')}</div>
         )}
@@ -374,18 +406,29 @@ export default function AnalyticsPage() {
         {view === 'error' && (
           <div className="card-puffy p-6 text-center text-sm text-red-500 font-semibold">{errorMessage}</div>
         )}
-        {view === 'empty' && (
+        {view === 'empty' && activeTab !== 'player_unique_repeat' && (
           <div className="card-puffy p-6 text-center text-sm text-gray-400">{t('analytics.error_no_data')}</div>
         )}
 
-        {view === 'ready' && (
+        {(view === 'ready' || (view === 'empty' && activeTab === 'player_unique_repeat')) && (
           <>
-            {summary && <KpiCards summary={summary} t={t} fmtTime={fmtTime} fields={kpiFields} />}
+            {activeTab === 'player_unique_repeat' ? (
+              <PlayerUniqueRepeatPanel
+                serverId={selectedServer}
+                data={playerAnalysis}
+                onReload={() => loadAll(true)}
+                t={t}
+                fmtTime={fmtTime}
+                fmtHour={fmtHour}
+              />
+            ) : (
+              <>
+                {summary && <KpiCards summary={summary} t={t} fmtTime={fmtTime} fields={kpiFields} />}
 
-            {/* 改修1: プレイヤー分析 */}
-            <PlayerAnalyticsCard data={playerAnalysis} t={t} fmtTime={fmtTime} fmtHour={fmtHour} />
+                {/* 改修1: プレイヤー分析 */}
+                <PlayerAnalyticsCard data={playerAnalysis} t={t} fmtTime={fmtTime} fmtHour={fmtHour} />
 
-            <h2 className="font-black text-gray-800 dark:text-white">{t('analytics.section_charts')}</h2>
+                <h2 className="font-black text-gray-800 dark:text-white">{t('analytics.section_charts')}</h2>
 
             {/* 改修5, 6, 9: 高機能共通チャート (ズーム/ブラシ/系列切替/単位別軸/欠測非接続) */}
             <AdvancedChart
@@ -438,6 +481,8 @@ export default function AnalyticsPage() {
             {/* [第5回追加: 改修1, 10, 11] エクスポート (CSV/JSON、粒度/集計/TZ 指定、
                 ダウンロード状態・権限不足・レート制限の i18n 表示) */}
             <ExportPanel serverId={selectedServer} rangeParams={summaryParams} timezone={timezone} />
+              </>
+            )}
           </>
         )}
         {capNote /* 型警告回避のダミー参照 (capabilities 拡張点) */}

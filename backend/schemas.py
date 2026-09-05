@@ -625,9 +625,19 @@ class ServerSummaryItemOut(BaseModel):
     @field_serializer("last_sampled_at")
     def _ser_summary_sampled(self, value: Optional[datetime]) -> str | None:
         return _ensure_utc_iso(value)
+class DailyUUTrendItem(BaseModel):
+    """[第8回追加: F-17] 日次 UU 推移アイテム。"""
+    date: str
+    uu: int
+    new_count: int
+    returning_count: int
+
+
 class PlayerAnalysisOut(BaseModel):
     """[第3回追加: 改修1] プレイヤー分析。
     個人識別子は保存しない。ユニークユーザー数・初回/再訪は本フェーズ非対象。"""
+    """[第3回追加 / 第8回拡張: 監査 F-17/F-42] プレイヤー分析。
+    個人識別子は平文で保存しない。管理者が同意した期間のみソルト付きハッシュで集計。"""
     model_config = ConfigDict(from_attributes=True)
     server_id: str
     since: datetime
@@ -644,9 +654,61 @@ class PlayerAnalysisOut(BaseModel):
     avg_session_seconds: Optional[float] = None
     unavailable_reason: Optional[str] = None
 
+    # [第8回追加: F-17/F-42] プライバシー配慮型詳細分析フィールド
+    detailed_analytics_enabled: bool = False
+    consent_required: bool = True
+    daily_uu: Optional[int] = None
+    weekly_uu: Optional[int] = None
+    monthly_uu: Optional[int] = None
+    period_uu: Optional[int] = None
+    new_players_count: int = 0
+    returning_players_count: int = 0
+    new_ratio: float = 0.0
+    returning_ratio: float = 0.0
+    avg_playtime_seconds: Optional[float] = None
+    daily_uu_trend: List[DailyUUTrendItem] = []
+    salt_rotated_at: Optional[str] = None
+
     @field_serializer("since", "until", "peak_at")
     def _ser_pa_bounds(self, value: Optional[datetime]) -> Optional[str]:
         return _ensure_utc_iso(value) if value is not None else None
+
+
+class PlayerDetailSettingsIn(BaseModel):
+    enabled: bool
+
+
+class PlayerDetailSettingsOut(BaseModel):
+    enabled: bool
+    retention_days: int
+    salt_rotated_at: Optional[str] = None
+
+
+class OrgSummaryItemOut(BaseModel):
+    server_id: str
+    name: str
+    display_name: str
+    running: bool
+    player_count: Optional[int] = None
+    cpu_percent: Optional[float] = None
+    memory_mb: Optional[float] = None
+    tps: Optional[float] = None
+    last_sampled_at: Optional[str] = None
+
+
+class OrgSummaryOut(BaseModel):
+    generated_at: str
+    server_count: int
+    running_count: int
+    overall_uptime_percent: float
+    total_online_players: int
+    total_concurrent_players: int
+    total_memory_mb: float
+    avg_cpu_percent: Optional[float] = None
+    total_cpu_percent: Optional[float] = None
+    window_hours: int
+    excluded_servers: int
+    servers: List[OrgSummaryItemOut]
 
 
 class HeatmapCellOut(BaseModel):
@@ -1161,7 +1223,7 @@ class AlertRuleCreate(BaseModel):
     server_id: Optional[str] = None
     name: str = Field(default="", max_length=128)
     metric: str = Field(..., max_length=32)
-    operator: str = Field(..., max_length=4)
+    operator: str = Field(..., max_length=32)
     threshold: float
     unit: str = Field(default="", max_length=16)
     severity: str = Field(default="warning", max_length=16)
@@ -1181,7 +1243,7 @@ class AlertRuleUpdate(BaseModel):
     server_id: Optional[str] = None
     name: Optional[str] = Field(default=None, max_length=128)
     metric: Optional[str] = Field(default=None, max_length=32)
-    operator: Optional[str] = Field(default=None, max_length=4)
+    operator: Optional[str] = Field(default=None, max_length=32)
     threshold: Optional[float] = None
     unit: Optional[str] = Field(default=None, max_length=16)
     severity: Optional[str] = Field(default=None, max_length=16)
@@ -1454,3 +1516,36 @@ class SavedViewOut(BaseModel):
     @field_serializer("created_at", "updated_at")
     def _ser_view_dt(self, value: Optional[datetime]) -> Optional[str]:
         return _ensure_utc_iso(value)
+
+
+# ────────────────────────────────────────────────────────────
+# [第8回追加: 監査 F-30] 統計的異常検知・ボリンジャーバンド スキーマ
+# ────────────────────────────────────────────────────────────
+class AnomalyBandPointOut(BaseModel):
+    epoch: float
+    value: Optional[float] = None
+    upper: Optional[float] = None
+    lower: Optional[float] = None
+    sma: Optional[float] = None
+    is_anomaly: bool = False
+
+
+class AnomalyEventOut(BaseModel):
+    epoch: float
+    type: str
+    value: float
+    z_score: Optional[float] = None
+    deviation_str: str = ""
+    reason: str = ""
+
+
+class AnomalyDetectionResponseOut(BaseModel):
+    server_id: str
+    metric: str
+    sensitivity: str
+    sigma_threshold: float
+    points_count: int
+    anomalies_count: int
+    bands: List[AnomalyBandPointOut] = []
+    anomalies: List[AnomalyEventOut] = []
+

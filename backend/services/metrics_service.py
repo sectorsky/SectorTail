@@ -259,6 +259,7 @@ class MetricsCollector:
         gc_time_ms = None
         jvm_status = "not_measured"
         jvm_error_code = None
+        names_snapshot: List[str] = []
 
         proc = MinecraftManager.get(server_id)
 
@@ -316,9 +317,14 @@ class MetricsCollector:
             # [第3回追加: 改修1] プレイヤー名スナップショットの保持。
             # list 応答から名前だけを抽出し、ハッシュ化せず生のまま保持する。
             # 保持方針 (同意・保持・匿名化) は改修レポート §2 改修1 を参照。
+            # [第3回追加: 改修1 / 第8回拡張: F-17, F-42] プレイヤー在席の記録。
+            # list 応答から名前を抽出し、メモリ内一時スナップショットを更新。
+            # 管理者が同意・有効化している場合のみ、後続のトランザクションで
+            # ソルト付き SHA-256 ハッシュとして永続化する (平文は一切保存しない)。
             if player_count is not None:
                 try:
                     names = await probe.probe_player_names(proc, timeout=sample_timeout)
+                    names_snapshot = names or []
                     from services import player_presence
                     player_presence.record_names(server_id, names)
                 except Exception as exc:  # noqa: BLE001
@@ -432,3 +438,13 @@ class MetricsCollector:
             except sqlite3.OperationalError as exc:
                 await db.rollback()
                 logger.warning("metric insert failed for %s: %s", server_id, exc)
+
+            # [第8回追加: F-17/F-42] 同意が有効な場合のみソルト付き SHA-256 ハッシュを一時保存
+            if names_snapshot:
+                try:
+                    from services import player_presence
+                    await player_presence.record_names_persistent(
+                        db, server_id, names_snapshot, sampled_at
+                    )
+                except Exception as exc:  # noqa: BLE001
+                    logger.debug("persistent player session hash recording failed for %s: %s", server_id, exc)

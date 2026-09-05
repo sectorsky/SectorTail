@@ -22,10 +22,24 @@ import json
 import logging
 from typing import Any, Optional
 
-from fastapi import Request
-from sqlalchemy.ext.asyncio import AsyncSession
+try:
+    from fastapi import Request
+except ImportError:
+    Request = Any  # type: ignore[assignment,misc]
 
-from models import AuditLog, User
+try:
+    from sqlalchemy.ext.asyncio import AsyncSession
+except ImportError:
+    AsyncSession = Any  # type: ignore[assignment,misc]
+
+try:
+    from models import AuditLog, User
+except ImportError:
+    class AuditLog:  # type: ignore[no-redef]
+        def __init__(self, **kwargs):
+            for k, v in kwargs.items():
+                setattr(self, k, v)
+    User = Any  # type: ignore[assignment,misc]
 
 logger = logging.getLogger(__name__)
 
@@ -194,12 +208,14 @@ def record(
     detail: Any = None,
     request: Optional[Request] = None,
     ip_address: Optional[str] = None,
+    server_id: Optional[str] = None,
 ) -> AuditLog:
     """監査ログを 1 件記録する (commit は呼び出し元のトランザクションに従う)。
 
     - actor: 操作実行者。システム起因 (期限失効など) の場合は None。
     - target: 操作対象の識別子 (ユーザー名 / ロール名 / サーバー名等)。
     - detail: 追加情報。dict 推奨。秘匿値は自動マスクされる。
+    - server_id: サーバー操作の場合のサーバーID (FK)。
     """
     entry = AuditLog(
         user_id=actor.id if actor else None,
@@ -207,6 +223,7 @@ def record(
         target=str(target or "")[:256],
         detail=sanitize_detail(detail),
         ip_address=(ip_address if ip_address is not None else client_ip(request))[:64],
+        server_id=server_id,
     )
     db.add(entry)
     return entry

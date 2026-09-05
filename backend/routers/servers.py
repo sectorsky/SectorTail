@@ -136,10 +136,10 @@ def _next_bedrock_port(used: list[int]) -> int:
         port += 1
     return port
 
-async def _log_audit(db, user, action, target, detail="", ip=""):
+async def _log_audit(db, user, action, target, detail="", ip="", server_id=None):
     db.add(AuditLog(
         user_id=user.id, action=action, target=target,
-        detail=detail, ip_address=ip
+        detail=detail, ip_address=ip, server_id=server_id,
     ))
 
 def _check_jar_ready(server: MinecraftServer) -> bool:
@@ -897,7 +897,7 @@ async def create_server(
     )
     db.add(server)
     await _log_audit(db, current_user, "server_create", payload.name,
-                     ip=request.client.host if request.client else "")
+                     ip=request.client.host if request.client else "", server_id=server.id)
     await db.commit()
     await db.refresh(server)
 
@@ -1158,7 +1158,7 @@ async def update_server(
         )
 
     await _log_audit(db, current_user, "server_update", server.name,
-                     ip=request.client.host if request.client else "")
+                     ip=request.client.host if request.client else "", server_id=server.id)
     await db.commit()
     await db.refresh(server)
     d = _server_to_dict(server)
@@ -1254,7 +1254,7 @@ async def delete_server(
     server_name = server.name
     await _log_audit(db, current_user, "server_delete", server_name,
                      detail=f"delete_files={delete_files}",
-                     ip=request.client.host if request.client else "")
+                     ip=request.client.host if request.client else "", server_id=server_id)
     # [第6回追加: 指示4] SQLite の PRAGMA foreign_keys が未設定の環境でも
     # 孤児行が残らないよう、ORM リレーション未登録のメトリクス関連テーブル
     # (metric_rollups / server_metric_events) を明示削除する (冪等)。
@@ -1433,7 +1433,7 @@ async def start_server(
         if server.server_type != "bedrock":
             server.java_version = str(get_required_java(server.mc_version))
         await _log_audit(db, current_user, "server_start", server.name,
-                         ip=request.client.host if request.client else "")
+                         ip=request.client.host if request.client else "", server_id=server.id)
         await db.commit()
         # [今回追加] サーバー起動を通知センターへ通知 (10.2)
         await srvnotify.notify_server_event(
@@ -1467,7 +1467,7 @@ async def stop_server(
     if server:
         server.status = "stopped"
         await _log_audit(db, current_user, "server_stop", server.name,
-                         ip=request.client.host if request.client else "")
+                         ip=request.client.host if request.client else "", server_id=server.id)
         await db.commit()
         # [今回追加] サーバー停止を通知センターへ通知 (10.2)
         await srvnotify.notify_server_event(
@@ -1587,7 +1587,7 @@ async def restart_server(
     if server.server_type != "bedrock":
         server.java_version = str(get_required_java(server.mc_version))
     await _log_audit(db, current_user, "server_restart", server.name,
-                     ip=request.client.host if request.client else "")
+                     ip=request.client.host if request.client else "", server_id=server.id)
     await db.commit()
     # [今回追加] サーバー再起動を通知センターへ通知 (10.2)
     await srvnotify.notify_server_event(
@@ -1620,7 +1620,7 @@ async def force_kill_server(
     if server:
         server.status = "stopped"
         await _log_audit(db, current_user, "server_force_kill", server.name,
-                         ip=request.client.host if request.client else "")
+                         ip=request.client.host if request.client else "", server_id=server.id)
         await db.commit()
         # [今回改修] 高危険操作イベントは監査ログへのみ記録 (通知センターには表示しない、9)
         await secnotify.notify_high_risk_operation(
@@ -1853,7 +1853,7 @@ async def import_from_directory(
     db.add(server)
     await _log_audit(db, current_user, "server_import", name,
                      detail=f"directory={directory}",
-                     ip=request.client.host if request.client else "")
+                     ip=request.client.host if request.client else "", server_id=server.id)
     await db.commit()
     await db.refresh(server)
     # [改修①] インポート時も管理ポートを server.properties へ反映
@@ -1956,7 +1956,7 @@ async def import_from_zip(
     db.add(server)
     await _log_audit(db, current_user, "server_import_zip", name,
                      detail=f"zip={file.filename}",
-                     ip=request.client.host if request.client else "")
+                     ip=request.client.host if request.client else "", server_id=server.id)
     await db.commit()
     await db.refresh(server)
     # [改修①] ZIP インポート時も管理ポートを server.properties へ反映

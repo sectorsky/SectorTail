@@ -43,7 +43,10 @@ const METRICS = [
   'cpu_percent', 'memory_mb', 'tps', 'mspt', 'player_count',
   'disk_free_mb', 'uptime_percent', 'collection_delay_ms', 'missing_rate_percent',
 ] as const
-const OPERATORS = ['ge', 'gt', 'le', 'lt', 'eq', 'ne'] as const
+const OPERATORS = [
+  'ge', 'gt', 'le', 'lt', 'eq', 'ne',
+  'anomaly_zscore', 'anomaly_spike',
+] as const
 const SEVERITIES = ['info', 'warning', 'critical'] as const
 const CHANNELS = ['web', 'discord', 'email', 'webhook'] as const
 const ACTIONS = ['none', 'warning', 'backup_proposal', 'restart_proposal'] as const
@@ -151,7 +154,20 @@ export default function AlertRuleModal({
           </div>
           <div>
             <label className={labelCls}>{t('alerts.operator')}</label>
-            <select className={inputCls} value={form.operator} onChange={e => set('operator', e.target.value)}>
+            <select
+              className={inputCls}
+              value={form.operator}
+              onChange={e => {
+                const op = e.target.value
+                if (op === 'anomaly_zscore') {
+                  setForm(f => ({ ...f, operator: op, unit: 'σ', threshold: 3.0 }))
+                } else if (op === 'anomaly_spike') {
+                  setForm(f => ({ ...f, operator: op, unit: '%', threshold: 50 }))
+                } else {
+                  setForm(f => ({ ...f, operator: op, unit: DEFAULT_UNITS[f.metric] ?? '' }))
+                }
+              }}
+            >
               {OPERATORS.map(o => <option key={o} value={o}>{t(`alerts.op_${o}`)}</option>)}
             </select>
           </div>
@@ -159,6 +175,40 @@ export default function AlertRuleModal({
             <label className={labelCls}>{t('alerts.threshold')}{form.unit ? ` (${form.unit})` : ''}</label>
             <input type="number" step="any" className={inputCls} value={form.threshold} onChange={e => set('threshold', Number(e.target.value))} />
           </div>
+
+          {(form.operator === 'anomaly_zscore' || form.operator === 'anomaly_spike') && (
+            <div className="sm:col-span-2 rounded-2xl border border-pastel-blue/30 p-3 bg-pastel-blue/5 dark:bg-dream-surface/50 dark:border-dream-border">
+              <label className="block text-xs font-black text-gray-600 dark:text-gray-300 mb-1.5">
+                {t('alerts.sensitivity')}
+              </label>
+              <div className="flex flex-wrap gap-2 mb-1.5">
+                {(['low', 'medium', 'high'] as const).map(lvl => {
+                  const targetVal = form.operator === 'anomaly_zscore'
+                    ? (lvl === 'low' ? 3.5 : lvl === 'medium' ? 3.0 : 2.0)
+                    : (lvl === 'low' ? 80 : lvl === 'medium' ? 50 : 30)
+                  const selected = Math.abs(form.threshold - targetVal) < 0.05
+                  return (
+                    <button
+                      key={lvl}
+                      type="button"
+                      onClick={() => set('threshold', targetVal)}
+                      className={`rounded-xl px-3 py-1.5 text-xs font-bold transition-all ${
+                        selected
+                          ? 'bg-pastel-blue text-gray-800 shadow-btn dark:bg-dream-neon-blue dark:text-gray-900'
+                          : 'bg-white text-gray-500 hover:bg-pastel-blue/20 dark:bg-dream-surface dark:text-gray-300 dark:hover:bg-dream-border'
+                      }`}
+                    >
+                      {t(`alerts.sensitivity_${lvl}`)}
+                    </button>
+                  )
+                })}
+              </div>
+              <p className="text-[11px] text-gray-400">
+                {t('alerts.sensitivity_hint')}
+              </p>
+            </div>
+          )}
+
           <div>
             <label className={labelCls}>{t('alerts.severity')}</label>
             <select className={inputCls} value={form.severity} onChange={e => set('severity', e.target.value)}>

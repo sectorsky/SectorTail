@@ -146,16 +146,38 @@ function TaskBadge({ count }: { count: number }) {
   )
 }
 
+/**
+ * ナビゲーション項目のアクティブ判定を行う純粋関数。
+ *
+ * - 完全一致 (pathname === itemHref) は常にアクティブ。
+ * - 前方一致 (pathname.startsWith(itemHref + '/')) の場合、
+ *   全ナビゲーション項目の中に、現在の pathname にマッチし、かつ itemHref より
+ *   長い（深い階層の）パスを持つ項目が存在する場合はそちらを優先し、親項目はアクティブにしない。
+ *   例: pathname が /alerts/incidents の場合、/alerts ではなく /alerts/incidents のみがアクティブになる。
+ */
+export function isNavItemActive(itemHref: string, allHrefs: string[], pathname: string): boolean {
+  if (pathname === itemHref) return true
+  if (!pathname.startsWith(itemHref + '/')) return false
+
+  const hasLongerMatch = allHrefs.some(other =>
+    other !== itemHref &&
+    (pathname === other || pathname.startsWith(other + '/')) &&
+    other.length > itemHref.length
+  )
+  return !hasLongerMatch
+}
+
 function NavLink({
-  item, pathname, onClick, label, taskCount = 0,
+  item, pathname, allHrefs, onClick, label, taskCount = 0,
 }: {
   item: NavItem
   pathname: string
+  allHrefs: string[]
   onClick?: () => void
   label: string
   taskCount?: number
 }) {
-  const active = pathname === item.href || pathname.startsWith(item.href + '/')
+  const active = isNavItemActive(item.href, allHrefs, pathname)
 
   const handleClick = () => {
     if (!active) {
@@ -273,6 +295,11 @@ export default function Sidebar() {
     return hasPermission(item.requiredPermission)
   })
 
+  const allHrefs = [
+    ...visibleNavItems.map(item => item.href),
+    ...(canSeeAdminSection ? visibleAdminItems.map(item => item.href) : []),
+  ]
+
   const SidebarContent = ({ onClose }: { onClose?: () => void }) => (
     <div className="flex flex-col h-full">
       <div className="px-4 py-5 border-b border-pastel-blue/20 dark:border-dream-border">
@@ -299,6 +326,7 @@ export default function Sidebar() {
             key={item.href}
             item={item}
             pathname={pathname}
+            allHrefs={allHrefs}
             onClick={onClose}
             label={t(item.labelKey)}
             taskCount={runningTaskCount}
@@ -315,6 +343,7 @@ export default function Sidebar() {
                 key={item.href}
                 item={item}
                 pathname={pathname}
+                allHrefs={allHrefs}
                 onClick={onClose}
                 label={t(item.labelKey)}
                 taskCount={0}

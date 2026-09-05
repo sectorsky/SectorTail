@@ -354,6 +354,14 @@ export interface Metric {
 }
 
 /** [第3回追加: 改修1] プレイヤー分析 */
+export interface DailyUUTrendItem {
+  date: string
+  uu: number
+  new_count: number
+  returning_count: number
+}
+
+/** [第3回追加 / 第8回拡張: 監査 F-17/F-42] プレイヤー分析 */
 export interface PlayerAnalysis {
   server_id: string
   since: string
@@ -369,6 +377,54 @@ export interface PlayerAnalysis {
   session_count: number
   avg_session_seconds: number | null
   unavailable_reason: string | null
+
+  // [第8回追加: F-17/F-42] プライバシー配慮型詳細分析
+  detailed_analytics_enabled?: boolean
+  consent_required?: boolean
+  daily_uu?: number | null
+  weekly_uu?: number | null
+  monthly_uu?: number | null
+  period_uu?: number | null
+  new_players_count?: number
+  returning_players_count?: number
+  new_ratio?: number
+  returning_ratio?: number
+  avg_playtime_seconds?: number | null
+  daily_uu_trend?: DailyUUTrendItem[]
+  salt_rotated_at?: string | null
+}
+
+export interface PlayerDetailSettings {
+  enabled: boolean
+  retention_days: number
+  salt_rotated_at?: string | null
+}
+
+export interface OrgSummaryItem {
+  server_id: string
+  name: string
+  display_name: string
+  running: boolean
+  player_count: number | null
+  cpu_percent: number | null
+  memory_mb: number | null
+  tps: number | null
+  last_sampled_at: string | null
+}
+
+export interface OrganizationSummary {
+  generated_at: string
+  server_count: number
+  running_count: number
+  overall_uptime_percent: number
+  total_online_players: number
+  total_concurrent_players: number
+  total_memory_mb: number
+  avg_cpu_percent: number | null
+  total_cpu_percent: number | null
+  window_hours: number
+  excluded_servers: number
+  servers: OrgSummaryItem[]
 }
 
 export type HeatmapField = 'player_count' | 'cpu_percent' | 'tps' | 'mspt' | 'tick_lag_ms'

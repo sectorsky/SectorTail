@@ -46,6 +46,9 @@ async def run_retention_cleanup() -> int:
     """全サーバーの古いメトリクスを削除する。削除した行数の合計を返す。"""
     from database import AsyncSessionLocal
     from models import MinecraftServer, ServerMetric
+    from models import MinecraftServer, PlayerSessionHash, ServerMetric
+    from sqlalchemy import delete, select
+    from services.app_settings_helper import get_app_setting_int
 
     default_days = await get_app_setting_int("metrics_retention_days_default", 30)
     now = datetime.now(timezone.utc)
@@ -71,6 +74,15 @@ async def run_retention_cleanup() -> int:
                     )
                 )
                 total_deleted += result.rowcount or 0
+
+                # [第8回追加: F-17/F-42] 保持期限超過のプレイヤーセッションハッシュの自動削除
+                res_hash = await db.execute(
+                    delete(PlayerSessionHash).where(
+                        PlayerSessionHash.server_id == server.id,
+                        PlayerSessionHash.sampled_at < cutoff,
+                    )
+                )
+                total_deleted += res_hash.rowcount or 0
             except Exception as exc:  # noqa: BLE001
                 # [改修7] 1 サーバーの削除失敗が他サーバー・計測処理へ波及しないよう
                 # ここで捕捉して継続する。

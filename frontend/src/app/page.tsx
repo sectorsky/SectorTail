@@ -26,8 +26,8 @@ import { useI18n } from '@/contexts/I18nContext'
 import { authApi, setAuthCookie } from '@/lib/api'
 import { extractErrorMessage } from '@/lib/utils'
 import toast from 'react-hot-toast'
-// [今回追加] MFA セットアップ用 QR コード表示コンポーネント (②)
-import QrCode from '@/components/security/QrCode'
+// [今回追加] MFA セットアップ / コード入力用ステップフォーム
+import MfaStepForm from '@/components/auth/MfaStepForm'
 // [改修②] 国旗付きリッチ言語セレクター (全体設定画面のデザインを共通化)
 import LanguageSelector from '@/components/LanguageSelector'
 // [改修⑥] ログインボタンの 🚀 絵文字の代わりに「扉に入る」アイコンを表示
@@ -47,21 +47,15 @@ export default function LoginPage() {
     }
   }, [user, availableLanguages, applyLang])
 
-  const [username,   setUsername]   = useState('')
-  const [password,   setPassword]   = useState('')
-  const[submitting, setSubmitting] = useState(false)
-  const [mounted,    setMounted]    = useState(false)
-  // [今回追加] MFA (TOTP) 第 2 段階の状態。mfaToken は /auth/login が返す
-  // scope=mfa_pending の短期トークン (通常 API には使えない)。
+  const [username, setUsername] = useState('')
+  const [password, setPassword] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [mounted, setMounted] = useState(false)
   const [mfaToken, setMfaToken] = useState<string | null>(null)
   const [mfaCode, setMfaCode] = useState('')
-  // 管理者の初回セットアップ時のみ、発行されたシークレット / URI を保持する。
   const [mfaSetup, setMfaSetup] = useState<{ uri: string; secret: string } | null>(null)
   const [mfaSetupLoading, setMfaSetupLoading] = useState(false)
-  // [今回追加] 運用区分「任意」の案内モード (セットアップをスキップしてログイン可能)。
   const [mfaSuggested, setMfaSuggested] = useState(false)
-  // [今回追加] 「次回から表示しない」チェック。ON で MFA 案内を抑止する
-  // (セキュリティ設定画面から再度表示できる)。
   const [mfaDismiss, setMfaDismiss] = useState(false)
 
   useEffect(() => { setMounted(true) }, [])
@@ -112,9 +106,16 @@ export default function LoginPage() {
         setSubmitting(false)
         return
       }
-      // [今回修正] disabled アカウント等、サーバーが返す i18n キーを翻訳して表示する。
-      // 従来どおり汎用エラーは login.error にフォールバックする。
-      toast.error(extractErrorMessage(e, t('login.error'), t))
+      // [今回修正] ネットワーク接続障害 (バックエンド未起動・接続遮断) を検出し、
+      // 誤認を招く「ユーザー名またはパスワードが間違っています」ではなく
+      // 適切な接続エラーメッセージを表示する。
+      const isNetworkError =
+        e?.code === 'ERR_NETWORK' ||
+        e?.message === 'Network Error' ||
+        e?.name === 'TypeError' ||
+        (!e?.response && Boolean(e?.request))
+      const fallbackMsg = isNetworkError ? t('login.network_error') : t('login.error')
+      toast.error(extractErrorMessage(e, fallbackMsg, t))
     } finally {
       setSubmitting(false)
     }
@@ -215,94 +216,26 @@ export default function LoginPage() {
           </div>
 
           {mfaToken ? (
-            // [今回追加] MFA 第 2 段階フォーム (TOTP コード入力 / 管理者の初回セットアップ)
-            <form onSubmit={handleMfaSubmit} className="space-y-5">
-              <div>
-                <p className="mb-2 text-sm font-bold text-gray-600 dark:text-gray-300">
-                  {t(mfaSuggested
-                    ? 'mfa.setup_suggested_title'
-                    : mfaSetup || mfaSetupLoading ? 'mfa.setup_title' : 'mfa.code_title')}
-                </p>
-                <p className="mb-3 text-xs text-gray-400">
-                  {t(mfaSuggested
-                    ? 'mfa.setup_suggested_desc'
-                    : mfaSetup || mfaSetupLoading ? 'mfa.setup_desc' : 'mfa.code_desc')}
-                </p>
-                {mfaSetupLoading && (
-                  <p className="mb-3 text-xs text-gray-400">{t('common.loading')}</p>
-                )}
-                {mfaSetup && (
-                  <div className="mb-4 space-y-2 rounded-2xl bg-pastel-blue/10 p-4 dark:bg-dream-surface">
-                    {/* [今回追加] ② セットアップキー (手動入力) に加えて QR コードを表示する */}
-                    <p className="text-xs font-bold text-gray-500 dark:text-gray-300">{t('mfa.setup_qr_label')}</p>
-                    <div className="flex justify-center py-1">
-                      <QrCode value={mfaSetup.uri} />
-                    </div>
-                    <p className="text-xs font-bold text-gray-500 dark:text-gray-300">{t('mfa.setup_secret_label')}</p>
-                    <p className="break-all font-mono text-sm font-black tracking-widest text-gray-800 dark:text-white">
-                      {mfaSetup.secret}
-                    </p>
-                    <p className="break-all font-mono text-[10px] text-gray-400">{mfaSetup.uri}</p>
-                    <p className="text-[11px] font-bold text-amber-500">{t('mfa.save_hint')}</p>
-                  </div>
-                )}
-                <label className="block text-sm font-bold text-gray-600 dark:text-gray-300 mb-2">
-                  {t('mfa.code_label')}
-                </label>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  value={mfaCode}
-                  onChange={e => setMfaCode(e.target.value)}
-                  placeholder={t('mfa.code_placeholder')}
-                  required
-                  className="w-full px-4 py-3 rounded-2xl border-2 border-pastel-blue/50 bg-white/80 text-gray-800 dark:bg-dream-surface dark:border-dream-border dark:text-white focus:outline-none focus:border-pastel-blue font-semibold tracking-[0.5em] text-center text-lg"
-                />
-              </div>
-              <motion.button
-                type="submit"
-                disabled={submitting || mfaSetupLoading}
-                whileHover={{ scale: 1.02 }}
-                whileTap={{ scale: 0.98 }}
-                className="w-full btn-puffy py-4 text-lg text-gray-700 font-black rounded-2xl disabled:opacity-70 disabled:cursor-not-allowed"
-              >
-                {submitting ? t('mfa.verifying') : t('mfa.verify_btn')}
-              </motion.button>
-              {/* [今回改修] ① 「次回から表示しない」チェックボックスは運用区分「任意」
-                  (スキップ可能) の案内画面でのみ表示する。運用区分「必須」かつ未設定の
-                  強制登録画面では非表示とし、必須ユーザーが案内を抑止できないようにする。
-                  セキュリティ設定から再表示できる。 */}
-              {mfaSuggested && (
-                <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-pastel-blue/30 px-3 py-2 text-xs font-bold text-gray-500 hover:bg-pastel-blue/10 dark:border-dream-border dark:text-gray-300">
-                  <input
-                    type="checkbox"
-                    checked={mfaDismiss}
-                    onChange={(e) => setMfaDismiss(e.target.checked)}
-                    className="h-4 w-4 accent-pastel-blue"
-                  />
-                  {t('mfa.setup_dont_show_again')}
-                </label>
-              )}
-              {/* [今回追加] 運用区分「任意」のみスキップ可能 (必須は表示しない) */}
-              {mfaSuggested && (
-                <button
-                  type="button"
-                  onClick={handleMfaSkip}
-                  disabled={submitting}
-                  className="w-full rounded-2xl border-2 border-pastel-blue/40 py-3 text-sm font-bold text-gray-500 hover:bg-pastel-blue/10 disabled:opacity-60 dark:border-dream-border dark:text-gray-300"
-                >
-                  {t('mfa.setup_skip_btn')}
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => { setMfaToken(null); setMfaCode(''); setMfaSetup(null); setMfaSuggested(false); setMfaDismiss(false) }}
-                className="w-full text-xs font-bold text-gray-400 hover:text-gray-600"
-              >
-                {t('mfa.back_to_login')}
-              </button>
-            </form>
+            <MfaStepForm
+              t={t}
+              mfaCode={mfaCode}
+              setMfaCode={setMfaCode}
+              mfaSuggested={mfaSuggested}
+              mfaSetup={mfaSetup}
+              mfaSetupLoading={mfaSetupLoading}
+              mfaDismiss={mfaDismiss}
+              setMfaDismiss={setMfaDismiss}
+              submitting={submitting}
+              onSubmit={handleMfaSubmit}
+              onSkip={handleMfaSkip}
+              onCancel={() => {
+                setMfaToken(null)
+                setMfaCode('')
+                setMfaSetup(null)
+                setMfaSuggested(false)
+                setMfaDismiss(false)
+              }}
+            />
           ) : (
           <form onSubmit={handleSubmit} className="space-y-5">
             <div>

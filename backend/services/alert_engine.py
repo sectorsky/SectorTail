@@ -33,7 +33,10 @@ METRIC_DEFS: Dict[str, Dict[str, Any]] = {
 SUPPORTED_METRICS: Tuple[str, ...] = tuple(METRIC_DEFS.keys())
 
 # ── 条件演算子 ──────────────────────────────────────────────────────
-OPERATORS: Tuple[str, ...] = ("gt", "ge", "lt", "le", "eq", "ne")
+OPERATORS: Tuple[str, ...] = (
+    "gt", "ge", "lt", "le", "eq", "ne",
+    "anomaly_zscore", "anomaly_spike",
+)
 
 # ── 重大度 ──────────────────────────────────────────────────────────
 SEVERITIES: Tuple[str, ...] = ("info", "warning", "critical")
@@ -162,8 +165,9 @@ def evaluate_samples(
     nominal_interval_seconds: int = 10,
     recover_threshold: Optional[float] = None,
     recover_operator: Optional[str] = None,
+    baseline_stats: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
-    """[改修1, 2, 3] サンプル列に対するルール評価 (純粋関数)。
+    """[改修1, 2, 3 / F-30 統計的異常検知] サンプル列に対するルール評価 (純粋関数)。
 
     戻り値:
       {
@@ -176,6 +180,8 @@ def evaluate_samples(
         "sample_count": int,
         "missing_count": int,     # 期間内の欠測/未計測サンプル数
         "reason": str,            # 評価の人間可読な理由キー
+        "z_score": float|None,    # 統計的異常時の Zスコア
+        "deviation_str": str,     # 偏差度合い文字列 (例: "+3.2σ")
       }
     """
     now_count = len(samples)
@@ -189,6 +195,8 @@ def evaluate_samples(
         "sample_count": now_count,
         "missing_count": 0,
         "reason": "no_data",
+        "z_score": None,
+        "deviation_str": "",
     }
     if not samples:
         return result
@@ -212,6 +220,62 @@ def evaluate_samples(
     # 停止中 / 欠測 / 未計測は「正常」として扱わず、発火も復旧もしない。
     if last_status in (EVAL_NOT_RUNNING, EVAL_MISSING, EVAL_NOT_MEASURED, EVAL_UNKNOWN):
         result["reason"] = last_status
+        return result
+
+    # ── [F-30] 統計的異常検知演算子 (anomaly_zscore / anomaly_spike) ──
+    if operator in ("anomaly_zscore", "anomaly_spike"):
+        from services.metrics_anomaly import evaluate_statistical_anomalies
+
+        anom = evaluate_statistical_anomalies(
+            samples,
+            metric=metric,
+            operator=operator,
+            threshold=threshold,
+            baseline_stats=baseline_stats,
+        )
+        result["eval_status"] = anom.get("eval_status", EVAL_OK)
+        result["z_score"] = anom.get("z_score")
+        result["deviation_str"] = anom.get("deviation_str", "")
+        result["reason"] = anom.get("reason", "anomaly_eval")
+
+        if anom.get("breach"):
+            # 持続時間がある場合は違反連鎖を末尾からカウント
+            breach_start_idx = len(samples) - 1
+            if duration > 0:
+                for i in range(len(samples) - 1, -1, -1):
+                    sub = evaluate_statistical_anomalies(
+                        samples[: i + 1],
+                        metric=metric,
+                        operator=operator,
+                        threshold=threshold,
+                        baseline_stats=baseline_stats,
+                    )
+                    if sub.get("breach"):
+                        breach_start_idx = i
+                    else:
+                        break
+                t0 = _sample_epoch(samples[breach_start_idx])
+                t1 = _sample_epoch(samples[-1])
+                elapsed = ((t1 - t0) + interval) if (t0 is not None and t1 is not None) else interval
+                result["breach_started_at"] = t0
+                result["breach_elapsed"] = max(0.0, elapsed)
+                if elapsed >= duration:
+                    result["breach"] = True
+                    result["reason"] = "breaching"
+                else:
+                    result["reason"] = "breach_pending"
+            else:
+                t0 = _sample_epoch(samples[-1])
+                result["breach_started_at"] = t0
+                result["breach_elapsed"] = float(interval)
+                result["breach"] = True
+                result["reason"] = "breaching"
+        else:
+            result["breach"] = False
+            # 統計異常でなければ正常復旧
+            result["recovered"] = True
+            result["reason"] = "not_breaching"
+
         return result
 
     # ── 違反連鎖の検出 (末尾から遡り、連続する違反サンプルを数える) ──

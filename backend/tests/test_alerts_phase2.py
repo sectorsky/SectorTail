@@ -295,3 +295,112 @@ def test_collection_delay_maps_to_duration_ms():
                            threshold=5000.0, duration_seconds=0, nominal_interval_seconds=10)
     assert res["breach"] is True
     assert res["current_value"] == 9000.0
+
+
+# ── [第8回追加: F-30] 統計的異常検知 (Zスコア / スパイク) ───────────
+def test_statistical_anomaly_zscore_evaluation():
+    """統計的異常検知 (anomaly_zscore): 平常値では未発火、突発スパイクで発火し Zスコアを記録。"""
+    base = datetime(2026, 9, 1, tzinfo=UTC).timestamp()
+    # 平常値系列 (平均 50.0 付近)
+    normal_samples = [_sample(base + i * 10, 50.0 + (i % 3) * 1.0) for i in range(10)]
+    res_norm = evaluate_samples(
+        normal_samples,
+        metric="cpu_percent",
+        operator="anomaly_zscore",
+        threshold=3.0,
+        duration_seconds=0,
+    )
+    assert res_norm["breach"] is False
+    assert res_norm["eval_status"] == EVAL_OK
+
+    # 末尾に 90.0 の突発的外れ値を追加
+    anom_samples = normal_samples + [_sample(base + 100, 95.0)]
+    res_anom = evaluate_samples(
+        anom_samples,
+        metric="cpu_percent",
+        operator="anomaly_zscore",
+        threshold=3.0,
+        duration_seconds=0,
+    )
+    assert res_anom["breach"] is True
+    assert res_anom["z_score"] is not None
+    assert res_anom["z_score"] >= 3.0
+    assert "σ" in res_anom["deviation_str"]
+
+
+def test_statistical_anomaly_spike_evaluation():
+    """統計的異常検知 (anomaly_spike): 急変率判定でプレイヤー急増が検知される。"""
+    base = datetime(2026, 9, 1, tzinfo=UTC).timestamp()
+    # 平常時 10 人前後
+    samples = [_sample(base + i * 10, 10.0) for i in range(8)]
+    # 直近で 25 人 (150% 急変 >= 50% 閾値)
+    samples.append(_sample(base + 80, 25.0))
+    res = evaluate_samples(
+        samples,
+        metric="player_count",
+        operator="anomaly_spike",
+        threshold=50.0,
+        duration_seconds=0,
+    )
+    assert res["breach"] is True
+    assert res["current_value"] == 25.0
+    assert "%" in res["deviation_str"]
+
+
+def test_statistical_anomaly_missing_and_stopped_handling():
+    """統計的異常検知において、直近サンプル欠測は未発火、停止中サンプルは除外される。"""
+    base = datetime(2026, 9, 1, tzinfo=UTC).timestamp()
+    samples = [
+        _sample(base, 50.0),
+        _sample(base + 10, 52.0),
+        _sample(base + 20, None, state="stopped"),  # 停止中 (除外)
+        _sample(base + 30, 48.0),
+        _sample(base + 40, 51.0),
+        _sample(base + 50, None),                  # 直近欠測
+    ]
+    res = evaluate_samples(
+        samples,
+        metric="cpu_percent",
+        operator="anomaly_zscore",
+        threshold=3.0,
+    )
+    assert res["breach"] is False
+    assert res["eval_status"] == EVAL_MISSING
+
+
+# ── [第8回追加: UI 不具合修正] サイドメニューアクティブ判定ロジック検証 ──
+def is_nav_item_active(item_href: str, all_hrefs: list, pathname: str) -> bool:
+    """Frontend isNavItemActive (Sidebar.tsx) と完全同等の純粋関数判定ロジック。"""
+    if pathname == item_href:
+        return True
+    if not pathname.startswith(item_href + "/"):
+        return False
+    has_longer_match = any(
+        other != item_href
+        and (pathname == other or pathname.startswith(other + "/"))
+        and len(other) > len(item_href)
+        for other in all_hrefs
+    )
+    return not has_longer_match
+
+
+def test_sidebar_active_path_matching():
+    """親パス (/alerts) と子パス (/alerts/incidents) の重複ハイライトが解消されていることを検証。"""
+    nav_hrefs = ["/dashboard", "/servers", "/analytics", "/alerts", "/alerts/incidents", "/mods", "/files"]
+
+    # 1. /alerts 閲覧時は /alerts のみがアクティブ
+    assert is_nav_item_active("/alerts", nav_hrefs, "/alerts") is True
+    assert is_nav_item_active("/alerts/incidents", nav_hrefs, "/alerts") is False
+
+    # 2. /alerts/incidents 閲覧時は /alerts/incidents のみがアクティブ (/alerts は非アクティブ)
+    assert is_nav_item_active("/alerts", nav_hrefs, "/alerts/incidents") is False
+    assert is_nav_item_active("/alerts/incidents", nav_hrefs, "/alerts/incidents") is True
+
+    # 3. /alerts/incidents/detail-123 閲覧時も子パス (/alerts/incidents) のみがアクティブ
+    assert is_nav_item_active("/alerts", nav_hrefs, "/alerts/incidents/detail-123") is False
+    assert is_nav_item_active("/alerts/incidents", nav_hrefs, "/alerts/incidents/detail-123") is True
+
+    # 4. /alerts/rules/edit-456 閲覧時は /alerts がアクティブ (/alerts/incidents は非アクティブ)
+    assert is_nav_item_active("/alerts", nav_hrefs, "/alerts/rules/edit-456") is True
+    assert is_nav_item_active("/alerts/incidents", nav_hrefs, "/alerts/rules/edit-456") is False
+

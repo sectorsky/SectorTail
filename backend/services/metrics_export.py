@@ -163,3 +163,253 @@ class ExportTracker:
             return False
         self.rows += count
         return True
+
+
+def _col_letter(col_idx: int) -> str:
+    """0-indexed 列番号を 'A', 'B', ... 'Z', 'AA', 'AB' ... に変換する。"""
+    res = ""
+    col_idx += 1
+    while col_idx > 0:
+        col_idx, rem = divmod(col_idx - 1, 26)
+        res = chr(65 + rem) + res
+    return res
+
+
+def _escape_xml(v: Any) -> str:
+    """XML 特殊文字 (&, <, >, \") を安全にエスケープする。"""
+    if v is None:
+        return ""
+    s = str(v)
+    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
+
+
+def _build_sheet_xml(rows: List[List[Any]]) -> str:
+    """行リストから OpenXML 準拠の worksheet XML 文字列を生成する。"""
+    parts = [
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">',
+        '<sheetData>',
+    ]
+    for r_idx, row in enumerate(rows, start=1):
+        parts.append(f'<row r="{r_idx}">')
+        for c_idx, val in enumerate(row):
+            ref = f"{_col_letter(c_idx)}{r_idx}"
+            if val is None or val == "":
+                continue
+            if isinstance(val, (int, float)) and not isinstance(val, bool):
+                parts.append(f'<c r="{ref}"><v>{val}</v></c>')
+            else:
+                esc = _escape_xml(val)
+                parts.append(f'<c r="{ref}" t="inlineStr"><is><t>{esc}</t></is></c>')
+        parts.append('</row>')
+    parts.append('</sheetData></worksheet>')
+    return "".join(parts)
+
+
+def generate_metrics_excel(
+    server_id: str,
+    server_name: str,
+    since: datetime,
+    until: datetime,
+    timezone_str: str,
+    samples: Sequence[Any],
+    summary_data: Dict[str, Any],
+    incidents: Sequence[Any],
+    events: Sequence[Any],
+    fields: Sequence[str],
+    lang: Optional[str] = "ja_JP",
+    tz=None,
+) -> bytes:
+    """[F-34] 複数シート構造の Excel (.xlsx) ワークブックを Pure Python で生成する。
+
+    シート構成:
+      1. 「サマリー」: サーバー情報、稼働率、サンプル数、欠測率、ピークプレイヤー、各指標統計
+      2. 「時系列生データ」: sampled_at、各指標フィールド、状態コード
+      3. 「インシデント履歴」: fired_at, resolved_at, metric, severity, status, fired_value, details
+      4. 「イベント相関」: occurred_at, event_type, label, source, created_by, detail
+
+    依存ライブラリなし (標準ライブラリ zipfile + OpenXML 規格) のため、
+    Windows / Ubuntu / Android Termux で 100% 同一に動作する。
+    """
+    import zipfile
+
+    # シート 1: サマリー
+    sheet1_rows: List[List[Any]] = [
+        [translate("export.summary_server_info", lang)],
+        [translate("export.server_id", lang), server_id],
+        [translate("export.server_name", lang), server_name],
+        [translate("export.period_range", lang), f"{_format_ts(since, tz)} — {_format_ts(until, tz)}"],
+        [translate("export.timezone", lang), str(timezone_str or "UTC")],
+        [],
+        [translate("export.summary_kpi", lang)],
+    ]
+    up = summary_data.get("uptime", {})
+    dq = summary_data.get("data_quality", {})
+    aggs = summary_data.get("aggregates", {})
+
+    avail_val = up.get("availability_percent")
+    avail_str = f"{avail_val:.2f}%" if avail_val is not None else "—"
+    missing_rate_val = dq.get("missing_rate")
+    missing_rate_str = f"{missing_rate_val * 100:.1f}%" if missing_rate_val is not None else "—"
+
+    sheet1_rows.extend([
+        [translate("report.availability", lang), avail_str],
+        [translate("report.samples", lang), dq.get("total", 0)],
+        [translate("report.missing_rate", lang), missing_rate_str],
+        [translate("report.peak_players", lang), aggs.get("player_count", {}).get("max", 0) if aggs.get("player_count") else 0],
+        [],
+        [translate("export.summary_metrics", lang)],
+        [
+            translate("report.col_metric", lang),
+            translate("report.col_avg", lang),
+            translate("report.col_min", lang),
+            translate("report.col_max", lang),
+            translate("report.col_p95", lang),
+            translate("report.col_measured", lang),
+            translate("report.col_missing", lang),
+        ],
+    ])
+    for f in fields:
+        a = aggs.get(f, {})
+        sheet1_rows.append([
+            translate(f"export.col.{f}", lang),
+            a.get("avg"),
+            a.get("min"),
+            a.get("max"),
+            a.get("p95"),
+            a.get("measured_count", 0),
+            a.get("missing_count", 0),
+        ])
+
+    # シート 2: 時系列生データ
+    sheet2_rows: List[List[Any]] = [csv_columns(lang, fields)]
+    for s in samples:
+        get = (lambda k: s.get(k)) if isinstance(s, dict) else (lambda k: getattr(s, k, None))
+        row = [_format_ts(get("sampled_at"), tz)]
+        for f in fields:
+            row.append(get(f))
+        for f in EXPORT_STATUS_FIELDS:
+            row.append(get(f))
+        sheet2_rows.append(row)
+
+    # シート 3: インシデント履歴
+    sheet3_rows: List[List[Any]] = [
+        [
+            translate("export.col.fired_at", lang),
+            translate("export.col.resolved_at", lang),
+            translate("export.col.metric", lang),
+            translate("export.col.severity", lang),
+            translate("export.col.status", lang),
+            translate("export.col.fired_value", lang),
+            translate("export.col.details", lang),
+        ]
+    ]
+    for inc in incidents:
+        get_i = (lambda k: inc.get(k)) if isinstance(inc, dict) else (lambda k: getattr(inc, k, None))
+        sheet3_rows.append([
+            _format_ts(get_i("fired_at"), tz),
+            _format_ts(get_i("resolved_at"), tz),
+            translate("report.metric." + str(get_i("metric") or ""), lang),
+            str(get_i("severity") or ""),
+            str(get_i("status") or ""),
+            get_i("fired_value"),
+            str(get_i("details") or get_i("evaluation_detail") or ""),
+        ])
+
+    # シート 4: イベント相関
+    sheet4_rows: List[List[Any]] = [
+        [
+            translate("export.col.occurred_at", lang),
+            translate("export.col.event_type", lang),
+            translate("export.col.label", lang),
+            translate("export.col.source", lang),
+            translate("export.col.created_by", lang),
+            translate("export.col.details", lang),
+        ]
+    ]
+    for ev in events:
+        get_e = (lambda k: ev.get(k)) if isinstance(ev, dict) else (lambda k: getattr(ev, k, None))
+        dt = get_e("occurred_at")
+        if isinstance(dt, str):
+            dt_str = dt
+        else:
+            dt_str = _format_ts(dt, tz)
+        sheet4_rows.append([
+            dt_str,
+            str(get_e("event_type") or ""),
+            str(get_e("label") or ""),
+            str(get_e("source") or "auto"),
+            str(get_e("created_by") or "system"),
+            str(get_e("detail") or ""),
+        ])
+
+    s1_name = _escape_xml(translate("export.sheet_summary", lang)[:31])
+    s2_name = _escape_xml(translate("export.sheet_raw", lang)[:31])
+    s3_name = _escape_xml(translate("export.sheet_incidents", lang)[:31])
+    s4_name = _escape_xml(translate("export.sheet_events", lang)[:31])
+
+    content_types_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">\n'
+        '  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>\n'
+        '  <Default Extension="xml" ContentType="application/xml"/>\n'
+        '  <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>\n'
+        '  <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>\n'
+        '  <Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>\n'
+        '  <Override PartName="/xl/worksheets/sheet3.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>\n'
+        '  <Override PartName="/xl/worksheets/sheet4.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>\n'
+        '  <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>\n'
+        '</Types>'
+    )
+    root_rels_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">\n'
+        '  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>\n'
+        '</Relationships>'
+    )
+    wb_rels_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">\n'
+        '  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>\n'
+        '  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/>\n'
+        '  <Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet3.xml"/>\n'
+        '  <Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet4.xml"/>\n'
+        '  <Relationship Id="rId5" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>\n'
+        '</Relationships>'
+    )
+    workbook_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+        '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+        'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">\n'
+        '  <sheets>\n'
+        f'    <sheet name="{s1_name}" sheetId="1" r:id="rId1"/>\n'
+        f'    <sheet name="{s2_name}" sheetId="2" r:id="rId2"/>\n'
+        f'    <sheet name="{s3_name}" sheetId="3" r:id="rId3"/>\n'
+        f'    <sheet name="{s4_name}" sheetId="4" r:id="rId4"/>\n'
+        '  </sheets>\n'
+        '</workbook>'
+    )
+    styles_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+        '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">\n'
+        '  <fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts>\n'
+        '  <fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>\n'
+        '  <borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>\n'
+        '  <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>\n'
+        '  <cellXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs>\n'
+        '</styleSheet>'
+    )
+
+    bio = io.BytesIO()
+    with zipfile.ZipFile(bio, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("[Content_Types].xml", content_types_xml)
+        zf.writestr("_rels/.rels", root_rels_xml)
+        zf.writestr("xl/_rels/workbook.xml.rels", wb_rels_xml)
+        zf.writestr("xl/workbook.xml", workbook_xml)
+        zf.writestr("xl/styles.xml", styles_xml)
+        zf.writestr("xl/worksheets/sheet1.xml", _build_sheet_xml(sheet1_rows))
+        zf.writestr("xl/worksheets/sheet2.xml", _build_sheet_xml(sheet2_rows))
+        zf.writestr("xl/worksheets/sheet3.xml", _build_sheet_xml(sheet3_rows))
+        zf.writestr("xl/worksheets/sheet4.xml", _build_sheet_xml(sheet4_rows))
+
+    return bio.getvalue()

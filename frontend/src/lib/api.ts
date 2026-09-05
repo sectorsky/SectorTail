@@ -6,20 +6,21 @@ import Cookies from 'js-cookie'
 import { getReauthToken, withReauth } from '@/lib/reauth'
 
 /**
- * API ベース URL の解決ロジック (HTTPS / nginx Proxy Manager 対応)
+ * API ベース URL の解決ロジック (同一オリジンプロキシ / HTTPS / リバースプロキシ対応)
  *
  * 解決優先度:
  *   1. `NEXT_PUBLIC_API_URL` が明示指定されていれば必ずそれを使う (CI / Docker compose 等)。
  *   2. SSR 中 (window 未定義) は localhost:11443 にフォールバック。
- *   3. ブラウザで HTTPS で開かれている場合 (nginx Proxy Manager 等のリバースプロキシ配下を想定)
- *      → 同一オリジンを使う。
- *   4. それ以外 (HTTP / localhost 開発 / ローカル IP) は `http://<hostname>:11443`。
+ *   3. ブラウザ環境下 (typeof window !== 'undefined')
+ *      → HTTP / HTTPS を問わず常に同一オリジン (window.location.origin) を使用する。
+ *        Next.js の rewrites (next.config.js) により、/api/* はバックエンド (11443) へ
+ *        サーバー間プロキシされるため、ローカル IP (192.168.x.x) や他端末からのアクセス時でも
+ *        ブラウザ側の CORS エラー (Failed to fetch) を原理的に 100% 防止できる。
  */
 export function getApiBase(): string {
   if (process.env.NEXT_PUBLIC_API_URL) return process.env.NEXT_PUBLIC_API_URL
   if (typeof window === 'undefined') return 'http://localhost:11443'
-  if (window.location.protocol === 'https:') return window.location.origin
-  return `${window.location.protocol}//${window.location.hostname}:11443`
+  return window.location.origin
 }
 
 export function getWsBase(): string {
@@ -329,6 +330,16 @@ export const metricsApi = {
   // [第3回追加: 改修1] プレイヤー分析
   playerAnalysis: (serverId: string, params: Record<string, string | number>) =>
     api.get(`/metrics/${serverId}/player-analysis`, { params }),
+  // [第8回追加: 監査 F-17/F-42] プレイヤー詳細分析 設定・ソルト管理
+  playerAnalysisSettings: (serverId: string) =>
+    api.get(`/metrics/${serverId}/player-analysis/settings`),
+  updatePlayerAnalysisSettings: (serverId: string, data: { enabled: boolean }) =>
+    api.post(`/metrics/${serverId}/player-analysis/settings`, data),
+  rotatePlayerSalt: (serverId: string) =>
+    api.post(`/metrics/${serverId}/player-analysis/rotate-salt`),
+  // [第8回追加: 監査 F-41] 組織横断メトリクスサマリー
+  organizationSummary: () =>
+    api.get('/metrics/organization/summary'),
   // [第3回追加: 改修2] 曜日×時間ヒートマップ
   heatmap: (serverId: string, params: Record<string, string | number>) =>
     api.get(`/metrics/${serverId}/heatmap`, { params }),
@@ -359,6 +370,9 @@ export const metricsApi = {
   // [第5回追加: 改修5] 日次 / 週次レポート (自己完結 HTML)
   report: (serverId: string, params: Record<string, string | number>) =>
     api.get(`/metrics/${serverId}/report`, { params, responseType: 'text', timeout: 120000 }),
+  // [F-35] 日次 / 週次レポート PDF (ネイティブ PDF バイナリ Blob)
+  reportPdf: (serverId: string, params: Record<string, string | number>) =>
+    api.get(`/metrics/${serverId}/report`, { params: { ...params, format: 'pdf' }, responseType: 'blob', timeout: 120000 }),
   // [第6回追加: 最終品質仕上げ / 指示1] 組織横断サマリー (権限スコープ済み。
   // 権限の無いサーバーはバックエンドが一覧から除外する)
   orgSummary: () => api.get('/metrics/org/summary'),
@@ -367,6 +381,24 @@ export const metricsApi = {
   // [第6回追加: 指示3] 個人情報方針の機械可読な記述
   privacyPolicy: (lang?: string) =>
     api.get('/metrics/privacy/policy', { params: lang ? { lang } : {} }),
+}
+
+/**
+ * [F-35] 定型レポート (日次 / 週次 PDF) API クライアント。
+ */
+export const reportsApi = {
+  dailyPdf: (serverId: string, params?: Record<string, string | number>) =>
+    api.get('/reports/daily/pdf', {
+      params: { server_id: serverId, ...(params || {}) },
+      responseType: 'blob',
+      timeout: 120000,
+    }),
+  weeklyPdf: (serverId: string, params?: Record<string, string | number>) =>
+    api.get('/reports/weekly/pdf', {
+      params: { server_id: serverId, ...(params || {}) },
+      responseType: 'blob',
+      timeout: 120000,
+    }),
 }
 
 /**

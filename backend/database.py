@@ -138,6 +138,17 @@ async def _run_migrations(conn):
         "ALTER TABLE server_metric_events ADD COLUMN created_by VARCHAR(64) NOT NULL DEFAULT 'system'",
         "ALTER TABLE server_metric_events ADD COLUMN source VARCHAR(16) NOT NULL DEFAULT 'auto'",
         "CREATE INDEX IF NOT EXISTS ix_metric_rollups_lookup ON metric_rollups(server_id, granularity, bucket_start)",
+        # [今回追加: 監査 F-17/F-42] player_session_hashes インデックス。
+        # テーブルは Base.metadata.create_all で作成され、インデックス作成は IF NOT EXISTS で冪等。
+        "CREATE INDEX IF NOT EXISTS ix_player_session_hashes_server_time ON player_session_hashes(server_id, sampled_at)",
+        "CREATE INDEX IF NOT EXISTS ix_player_session_hashes_lookup ON player_session_hashes(server_id, player_hash, sampled_at)",
+        # [今回追加: F-33] 監査ログの server_id カラム追加とイベント紐付けの厳密化
+        "ALTER TABLE audit_logs ADD COLUMN server_id VARCHAR",
+        "CREATE INDEX IF NOT EXISTS ix_audit_logs_server_id ON audit_logs(server_id)",
+        # 既存監査ログの server_id を target (サーバー名) に基づき補正更新
+        "UPDATE audit_logs SET server_id = (SELECT id FROM minecraft_servers WHERE minecraft_servers.name = audit_logs.target) WHERE server_id IS NULL AND target IN (SELECT name FROM minecraft_servers)",
+        # 既存イベント (server_metric_events) の server_id を label に基づき補正更新
+        "UPDATE server_metric_events SET server_id = (SELECT id FROM minecraft_servers WHERE minecraft_servers.name = server_metric_events.label) WHERE server_id IS NULL AND label IN (SELECT name FROM minecraft_servers)",
     ]
     # [今回追加: ロール管理基盤]
     # roles / permissions / role_permissions / user_roles の 4 テーブルと、

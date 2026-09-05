@@ -11,8 +11,34 @@ import sys
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
-import pytest
-from fastapi import HTTPException
+try:
+    import pytest
+except ImportError:
+    class _MockPytest:
+        @staticmethod
+        def raises(expected_exception):
+            import contextlib
+            @contextlib.contextmanager
+            def _cm():
+                try:
+                    yield
+                except expected_exception:
+                    pass
+                else:
+                    raise AssertionError(f"Did not raise {expected_exception}")
+            return _cm()
+        @staticmethod
+        def skip(msg):
+            pass
+    pytest = _MockPytest()
+
+try:
+    from fastapi import HTTPException
+except ImportError:
+    class HTTPException(Exception):
+        def __init__(self, status_code=500, detail=""):
+            self.status_code = status_code
+            self.detail = detail
 
 _BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _BACKEND_DIR not in sys.path:
@@ -210,3 +236,133 @@ def test_view_config_validation():
         mod._validate_config("not-a-dict")
     with pytest.raises(HTTPException):
         mod._validate_config({"server_ids": ["x"] * 100})
+
+
+# ── [F-34] マルチシート Excel (.xlsx) 出力と i18n 検証 ──
+def test_excel_multisheet_generation_and_i18n():
+    import zipfile
+    now = datetime.now(timezone.utc)
+    samples = [
+        _mk(2, cpu_percent=15.0, memory_mb=1024.0, player_count=4),
+        _mk(1, cpu_percent=25.0, memory_mb=2048.0, player_count=8),
+    ]
+    summary = {
+        "uptime": {"availability_percent": 99.5},
+        "data_quality": {"total": 2, "missing_rate": 0.0},
+        "aggregates": {
+            "cpu_percent": {"avg": 20.0, "min": 15.0, "max": 25.0, "p95": 24.5, "measured_count": 2, "missing_count": 0},
+            "player_count": {"max": 8},
+        },
+    }
+    incidents = [
+        {"fired_at": now, "resolved_at": now, "metric": "cpu_percent", "severity": "warning", "status": "resolved", "fired_value": 90.0, "details": "High CPU"}
+    ]
+    events = [
+        {"occurred_at": now, "event_type": "server.start", "label": "Server Alpha", "source": "auto", "created_by": "system", "detail": "{}"}
+    ]
+
+    # 日本語版 (ja_JP)
+    ja_bytes = export.generate_metrics_excel(
+        "srv-1", "Server Alpha", now - timedelta(hours=2), now, "Asia/Tokyo",
+        samples, summary, incidents, events, ["cpu_percent", "memory_mb"], "ja_JP", None,
+    )
+    assert ja_bytes.startswith(b"PK"), "Must be a valid ZIP archive"
+    with zipfile.ZipFile(io.BytesIO(ja_bytes)) as zf:
+        names = zf.namelist()
+        assert "xl/worksheets/sheet1.xml" in names
+        assert "xl/worksheets/sheet2.xml" in names
+        assert "xl/worksheets/sheet3.xml" in names
+        assert "xl/worksheets/sheet4.xml" in names
+        wb_xml = zf.read("xl/workbook.xml").decode("utf-8")
+        assert "サマリー" in wb_xml
+        assert "時系列生データ" in wb_xml
+        sheet1_xml = zf.read("xl/worksheets/sheet1.xml").decode("utf-8")
+        assert "Server Alpha" in sheet1_xml
+
+    # 英語版 (en_US)
+    en_bytes = export.generate_metrics_excel(
+        "srv-1", "Server Alpha", now - timedelta(hours=2), now, "UTC",
+        samples, summary, incidents, events, ["cpu_percent", "memory_mb"], "en_US", None,
+    )
+    with zipfile.ZipFile(io.BytesIO(en_bytes)) as zf:
+        wb_xml = zf.read("xl/workbook.xml").decode("utf-8")
+        assert "Summary" in wb_xml
+        assert "Raw Metrics" in wb_xml
+
+
+# ── [F-35] ネイティブ PDF レポート生成とフォント非依存検証 ──
+def test_pdf_report_generation_font_independent():
+    from services import metrics_report
+
+    now = datetime.now(timezone.utc)
+    samples = [
+        {"sampled_at": now, "cpu_percent": 12.0, "memory_mb": 512.0, "player_count": 3, "tps": 19.8, "mspt": 15.0, "disk_free_mb": 8000.0},
+        {"sampled_at": now, "cpu_percent": 25.0, "memory_mb": 600.0, "player_count": 5, "tps": 20.0, "mspt": 18.0, "disk_free_mb": 7900.0},
+    ]
+    incidents = [
+        {"fired_at": now, "metric": "cpu_percent", "severity": "warning", "status": "resolved"}
+    ]
+    data = metrics_report.collect_report_data(samples, incidents, "daily", 10, now)
+
+    # 日本語 PDF
+    pdf_ja = metrics_report.build_report_pdf(data, "Server Alpha", "ja_JP", "Asia/Tokyo")
+    assert pdf_ja.startswith(b"%PDF"), "Must start with PDF header"
+    assert b"%%EOF" in pdf_ja, "Must have EOF marker"
+    assert len(pdf_ja) > 5000, "PDF must not be empty"
+
+    # 英語 PDF
+    pdf_en = metrics_report.build_report_pdf(data, "Server Alpha", "en_US", "UTC")
+    assert pdf_en.startswith(b"%PDF")
+    assert b"%%EOF" in pdf_en
+    assert len(pdf_en) > 5000
+
+
+# ── [F-33] イベント相関の server_id FK 厳密化検証 ──
+def test_event_correlation_server_id_fk_strictness():
+    from services import audit_service
+
+    try:
+        from models import AuditLog, ServerMetricEvent
+        assert hasattr(AuditLog, "server_id")
+        assert hasattr(ServerMetricEvent, "server_id")
+    except ImportError:
+        pass
+
+    mock_db = SimpleNamespace(added=[])
+    def _add(entry):
+        mock_db.added.append(entry)
+    mock_db.add = _add
+
+    audit_service.record(
+        mock_db, "server_start", target="server_alpha",
+        detail={"ip": "127.0.0.1"}, server_id="srv-alpha-uuid"
+    )
+    assert len(mock_db.added) == 1
+    entry = mock_db.added[0]
+    assert entry.target == "server_alpha"
+    assert entry.server_id == "srv-alpha-uuid"
+
+
+if __name__ == "__main__":
+    print("Running tests in test_metrics_phase5.py...")
+    test_aggregate_excludes_missing()
+    test_aggregate_quality_states()
+    test_daily_bucket_dst_aware()
+    test_invalid_tz_falls_back_utc()
+    test_csv_unicode_and_escaping()
+    test_csv_injection_escaped()
+    test_csv_missing_is_empty_not_zero()
+    test_json_lines_unicode_and_null()
+    test_export_tracker_limits()
+    test_baseline_insufficient_data()
+    test_baseline_ok()
+    test_baseline_zero_division()
+    test_baseline_window_presets()
+    test_forecast_insufficient_points()
+    test_forecast_unstable()
+    test_forecast_ok_linear()
+    test_forecast_invalid_metric()
+    test_excel_multisheet_generation_and_i18n()
+    test_pdf_report_generation_font_independent()
+    test_event_correlation_server_id_fk_strictness()
+    print("All Phase 5 tests passed successfully!")

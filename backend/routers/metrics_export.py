@@ -61,6 +61,7 @@ from services.metrics_export import (
     EXPORT_METRIC_FIELDS,
     ExportTracker,
     build_export_filename,
+    generate_metrics_excel,
     iter_csv_rows,
     iter_json_rows,
 )
@@ -74,7 +75,7 @@ DEFAULT_EXPORT_TIMEOUT_SECONDS = 55      # metrics_export_timeout_seconds
 EXPORT_CHUNK_SIZE = 500                  # DB からの 1 回あたり取得件数
 EXPORT_RATE_LIMIT = "10/minute"
 
-_EXPORT_FORMATS = ("csv", "json")
+_EXPORT_FORMATS = ("csv", "json", "xlsx", "excel")
 _AGGREGATE_METHODS = ("raw", "mean")
 
 
@@ -178,6 +179,7 @@ async def export_metrics(
             "since": since.isoformat(), "until": until.isoformat(),
             "fields": field_list, "tz": tz_used, "lang": lang_code,
         },
+        server_id=server.id,
     )
     await db.commit()
 
@@ -219,7 +221,61 @@ async def export_metrics(
                 if len(rows) < EXPORT_CHUNK_SIZE:
                     break
 
-    filename = build_export_filename(server.name, lang_code, granularity, format)
+    fmt_ext = "xlsx" if format in ("xlsx", "excel") else format
+    filename = build_export_filename(server.name, lang_code, granularity, fmt_ext)
+
+    # [F-34] 複数シート構造の Excel (.xlsx) 出力
+    if format in ("xlsx", "excel"):
+        from fastapi import Response
+        from models import AlertIncident, ServerMetricEvent
+        from services import metrics_report
+
+        all_rows = [r async for r in _row_source()]
+        incidents = (
+            await db.execute(
+                select(AlertIncident)
+                .where(AlertIncident.server_id == server_id)
+                .where(AlertIncident.fired_at >= since)
+                .where(AlertIncident.fired_at <= until)
+                .order_by(AlertIncident.fired_at.desc())
+                .limit(500)
+            )
+        ).scalars().all()
+        events = (
+            await db.execute(
+                select(ServerMetricEvent)
+                .where(ServerMetricEvent.server_id == server_id)
+                .where(ServerMetricEvent.occurred_at >= since)
+                .where(ServerMetricEvent.occurred_at <= until)
+                .order_by(ServerMetricEvent.occurred_at.desc())
+                .limit(500)
+            )
+        ).scalars().all()
+
+        interval = max(1, await get_app_setting_int("metrics_interval_seconds", 10))
+        report_kind = "daily" if (until - since).days <= 1 else "weekly"
+        summary_data = metrics_report.collect_report_data(all_rows, incidents, report_kind, interval)
+
+        excel_bytes = generate_metrics_excel(
+            server_id=server.id,
+            server_name=server.display_name or server.name,
+            since=since,
+            until=until,
+            timezone_str=tz_used,
+            samples=all_rows,
+            summary_data=summary_data,
+            incidents=incidents,
+            events=events,
+            fields=field_list,
+            lang=lang_code,
+            tz=tzinfo,
+        )
+        return Response(
+            content=excel_bytes,
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+            background=release_bg,
+        )
 
     if format == "csv":
         if granularity == "raw":
@@ -575,6 +631,7 @@ async def create_change_event(
         db, "metrics_event.create", actor=current_user, target=server.name,
         detail={"event_type": payload.event_type, "occurred_at": occurred_at.isoformat()},
         ip_address=request.client.host if request.client else "",
+        server_id=server.id,
     )
     await db.commit()
     if row is None:

@@ -49,6 +49,7 @@ _ORG_SUMMARY_WINDOW_HOURS = 24
 # [指示1 / F-41] 組織横断サマリー (権限スコープ済み)
 # ──────────────────────────────────────────────────────────────
 @router.get("/org/summary")
+@router.get("/organization/summary")
 async def get_org_summary(
     request: Request,
     db: AsyncSession = Depends(get_db),
@@ -68,6 +69,9 @@ async def get_org_summary(
     items: List[Dict[str, Any]] = []
     total_players = 0
     running_count = 0
+    total_mem = 0.0
+    cpu_vals: List[float] = []
+
     for s in servers:
         if not perms.server_scope_allows(allowed, s.id):
             continue  # スコープ外: レスポンスに一切含めない
@@ -94,6 +98,13 @@ async def get_org_summary(
         if players is not None:
             total_players += players
 
+        cpu = latest.cpu_percent if latest else None
+        if cpu is not None:
+            cpu_vals.append(cpu)
+        mem = latest.memory_mb if latest else None
+        if mem is not None:
+            total_mem += mem
+
         items.append(
             {
                 "server_id": s.id,
@@ -103,6 +114,8 @@ async def get_org_summary(
                 "player_count": players,
                 "cpu_percent": latest.cpu_percent if latest else None,
                 "memory_mb": latest.memory_mb if latest else None,
+                "cpu_percent": cpu,
+                "memory_mb": mem,
                 "tps": latest.tps if latest else None,
                 "last_sampled_at": (
                     latest.sampled_at.isoformat() if latest and latest.sampled_at else None
@@ -110,11 +123,20 @@ async def get_org_summary(
             }
         )
 
+    server_count = len(items)
+    uptime_pct = round((running_count / server_count * 100.0), 1) if server_count > 0 else 0.0
+
     return {
         "generated_at": now.isoformat(),
         "server_count": len(items),
+        "server_count": server_count,
         "running_count": running_count,
+        "overall_uptime_percent": uptime_pct,
         "total_online_players": total_players,
+        "total_concurrent_players": total_players,
+        "total_memory_mb": round(total_mem, 1),
+        "avg_cpu_percent": round(sum(cpu_vals) / len(cpu_vals), 1) if cpu_vals else None,
+        "total_cpu_percent": round(sum(cpu_vals), 1) if cpu_vals else None,
         "window_hours": _ORG_SUMMARY_WINDOW_HOURS,
         # 除外件数のみ (どのサーバーが除外されたかは返さない)
         "excluded_servers": len(servers) - len(items),
