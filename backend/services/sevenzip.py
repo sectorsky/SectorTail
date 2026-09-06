@@ -24,18 +24,17 @@ def _command() -> str:
         executable = shutil.which(candidate)
         if executable:
             return executable
-    raise SevenZipUnavailable(
-        "7-Zip is required for .7z backups on Termux. Run: pkg install 7zip"
-    )
+    # [F-205] 英語ハードコードを廃止し i18n キー形式に変更。
+    # フロントの extractErrorMessage() が表示言語に翻訳する。
+    raise SevenZipUnavailable("i18n:backup.sevenzip_not_installed")
 
 
 def _py7zr():
     try:
         import py7zr  # type: ignore
     except ImportError as exc:
-        raise SevenZipUnavailable(
-            "py7zr is required for .7z backups. Install the standard requirements."
-        ) from exc
+        # [F-205] 英語ハードコードを廃止し i18n キー形式に変更。
+        raise SevenZipUnavailable("i18n:backup.sevenzip_not_installed") from exc
     return py7zr
 
 

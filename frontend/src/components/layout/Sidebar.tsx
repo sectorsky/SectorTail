@@ -22,7 +22,7 @@ import {
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
-import api from '@/lib/api'
+import { useNotificationPoller } from '@/components/NotificationCenter'
 
 interface NavItem {
   href: string
@@ -215,22 +215,10 @@ export default function Sidebar() {
   const sidebarRef = useRef<HTMLDivElement>(null)
   const [dark, setDark] = useState(false)
   const [mounted, setMounted] = useState(false)
-  const [runningTaskCount, setRunningTaskCount] = useState(0)
-
-  const pollTasks = useCallback(async () => {
-    try {
-      const res = await api.get('/notifications/')
-      const tasks = res.data ?? []
-      const running = tasks.filter((t: any) => t.status === 'running').length
-      setRunningTaskCount(running)
-    } catch {}
-  }, [])
-
-  useEffect(() => {
-    pollTasks()
-    const timer = setInterval(pollTasks, 3000)
-    return () => clearInterval(timer)
-  }, [pollTasks])
+  // [F-105] Sidebar 独自の通知ポーリング (3 秒周期) を廃止し、共有ストア
+  // (lib/notificationStore) の結果を購読する。Header との 2 系統ポーリング
+  // (= 不具合⑦の 307/401 ログ洪水の増幅要因) を解消する。
+  const { runningCount: runningTaskCount } = useNotificationPoller()
 
   useEffect(() => {
     setMounted(true)

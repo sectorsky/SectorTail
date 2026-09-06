@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import AppLayout from '@/components/layout/AppLayout'
 import ServerCard from '@/components/server/ServerCard'
@@ -1015,14 +1015,28 @@ export default function ServersPage() {
   const [deleteTarget, setDeleteTarget] = useState<MinecraftServer | null>(null)
   const [loading, setLoading]           = useState(true)
 
+  // [F-122] t を load の依存から外すため ref 経由で参照する。
+  // 言語辞書の再取得 (ログイン後の applyLang 等) で t が再生成されても
+  // load は再生成されず、useEffect の不要再実行 (= トースト 2 連発の第 2 因)
+  // を防ぐ (AppLayout.tsx の routerRef と同じ tRef パターン)。
+  const tRef = useRef(t)
+  tRef.current = t
+  // [F-121] 同一失敗連鎖中はエラートーストを 1 回だけに制御する
+  // (取得成功でリセット。8 秒インターバルは silent=true のまま維持)。
+  const lastErrorToastRef = useRef(false)
+
   const load = useCallback(async (silent = false) => {
     try {
       const res = await serverApi.list()
       setServers(res.data)
-    } catch { 
-      if (!silent) toast.error(t('servers.load_error'))
+      lastErrorToastRef.current = false
+    } catch {
+      if (!silent && !lastErrorToastRef.current) {
+        lastErrorToastRef.current = true
+        toast.error(tRef.current('servers.load_error'))
+      }
     } finally { setLoading(false) }
-  }, [t])
+  }, [])
 
   useEffect(() => {
     load(false)

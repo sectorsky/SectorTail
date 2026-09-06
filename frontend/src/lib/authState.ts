@@ -168,47 +168,16 @@ export function nextActionHintKey(type: BackupStorageType, state: BackupDestinat
 
 /**
  * (互換) 直接文字列を返す API。
- * [第6回改修: 指示10] i18n 対応。翻訳関数 t を渡すと ja/en の文言を返す。
- * t を渡さない既存呼び出しは従来の日本語既定値にフォールバックする (後方互換)。
- * 新規コードは nextActionHintKey() + t() の組み合わせを使うこと。
+ * [F-206] 日本語ハードコードのフォールバックを全廃した。
+ * 必ず nextActionHintKey() の i18n キー経由で解決し、t 未指定時は
+ * キー文字列をそのまま返す (fail-visible = 辞書不足が検出できる)。
+ * 呼び出し元は nextActionHintKey() + t() の組み合わせを使うこと。
  */
 export function nextActionHint(
   type: BackupStorageType,
   state: BackupDestinationAuthState,
-  t?: (key: string) => string,
+  t?: (key: string, params?: Record<string, string | number>) => string,
 ): string {
-  // [第6回追加] 翻訳関数があれば i18n キー経由で解決する
-  // (キーが辞書に無い場合 t はキー文字列をそのまま返すため、それを検出して
-  //  日本語既定値へフォールバックする = 安全なフォールバック)。
-  if (t) {
-    const localized = t(nextActionHintKey(type, state))
-    if (localized && !localized.startsWith('backup.destination.hint.')) return localized
-  }
-  if (state === 'authenticated') return 'フォルダ選択が可能です'
-  if (state === 'expired') {
-    if (isOAuthType(type)) return 'OAuth トークンが期限切れです。トークン更新または再ログインしてください。'
-    return '認証が期限切れです。再接続してください。'
-  }
-  if (state === 'error') return '直前の接続/認証に失敗しました。設定を見直してください。'
-  if (state === 'not_configured') {
-    switch (type) {
-      case 'google_drive':
-      case 'onedrive':
-      case 'dropbox':
-        return 'Client ID / Client Secret を入力してから OAuth ログインしてください。'
-      case 's3':
-        return 'Access Key / Secret / Bucket を入力してから接続確認してください。'
-      case 'ftp':
-      case 'ftps':
-      case 'sftp':
-        return 'ホスト・ユーザー名などを入力してから接続確認してください。'
-      case 'smb':
-      case 'cifs':
-        return 'サーバー・共有名などを入力してから接続確認してください。'
-      default:
-        return '必要な設定項目を入力してください。'
-    }
-  }
-  if (isOAuthType(type)) return 'OAuth ログインを実行してください。'
-  return '接続確認を実行してください。'
+  const key = nextActionHintKey(type, state)
+  return t ? t(key) : key
 }

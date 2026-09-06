@@ -10,6 +10,8 @@ from services.task_manager import TaskManager
 router = APIRouter()
 
 
+# [F-101] スラッシュ有り/無しの両方で直接マッチさせ、FastAPI の 307 リダイレクト (redirect_slashes) を根絶する。
+@router.get("")
 @router.get("/")
 async def list_tasks(current_user=Depends(get_current_user)):
     """全バックグラウンドタスクの現在の進捗を返す。

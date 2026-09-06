@@ -10,4 +10,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
-      - run: uvx ruff check backend/services/sftp_service.py backend/services/java_manager.py backend/services/backup_destinations.py --select BLE001
+      # [F-208] 対象を 3 ファイルから backend 全体に拡大
+      # (pyproject.toml 既存の per-file-ignores で互換維持)。
+      - run: uvx ruff check backend

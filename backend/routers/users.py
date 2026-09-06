@@ -102,6 +102,8 @@ async def _serialize_user(db: AsyncSession, user: User) -> dict:
     return base
 
 
+# [F-101] スラッシュ有り/無しの両方で直接マッチさせ、FastAPI の 307 リダイレクト (redirect_slashes) を根絶する。
+@router.get("", response_model=List[UserOut])
 @router.get("/", response_model=List[UserOut])
 async def list_users(
     q: Optional[str] = None,
@@ -129,6 +131,8 @@ async def list_users(
     return [await _serialize_user(db, u) for u in users]
 
 
+# [F-101] スラッシュ有り/無しの両方で直接マッチさせ、FastAPI の 307 リダイレクト (redirect_slashes) を根絶する。
+@router.post("", response_model=UserOut)
 @router.post("/", response_model=UserOut)
 async def create_user(
     payload: UserCreate,

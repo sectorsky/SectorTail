@@ -31,6 +31,13 @@ class Settings(BaseSettings):
     JWT_ALGORITHM: str = "HS256"
     JWT_EXPIRE_MINUTES: int = 1440
 
+    # [F-203] ProxyHeadersMiddleware の信頼ホスト (X-Forwarded-* を信頼する
+    # プロキシの IP をカンマ区切りで指定)。既定はループバックのみで、
+    # 同一マシンの Next.js rewrites / nginx 構成はそのまま動作する。
+    # "*" は全クライアントの X-Forwarded-For を信頼し監査ログ IP の偽装を
+    # 許すため使用しないこと (従来の既定挙動は "*" だったため設定で緩和可能)。
+    PROXY_TRUSTED_HOSTS: str = "127.0.0.1,::1"
+
     # [今回追加] MFA (TOTP) / 再認証 / 期限付き権限の自動失効
     MFA_ISSUER_NAME: str = "Sector-Tail"
     # ログイン第 1 段階 (パスワード成功) 後に発行する MFA 入力待ちトークンの有効分数

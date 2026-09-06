@@ -6,6 +6,7 @@ import { Toaster } from 'react-hot-toast'
 import './globals.css'
 import DynamicManifest from '@/components/DynamicManifest'
 import PwaHeaderColor from '@/components/PwaHeaderColor'
+import SwCleanup from '@/components/SwCleanup'
 import { AuthProvider } from '@/contexts/AuthContext'
 import { I18nProvider } from '@/contexts/I18nContext'
 import { SettingsProvider } from '@/contexts/SettingsContext'
@@ -178,6 +179,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <DynamicManifest />
           {/* [②] PWA ヘッダー色を現在のテーマ (ページ背景色) に動的追従させる */}
           <PwaHeaderColor />
+          {/* [F-152] 過去ビルドの Service Worker / キャッシュを 1 回限りでパージ
+              (旧 SW による再読み込みループ = LAN アクセス時の永久ローディング対策) */}
+          <SwCleanup />
           <SettingsProvider>
             <AuthProvider>
               <Suspense fallback={<PageSkeleton />}>

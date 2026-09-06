@@ -24,7 +24,9 @@ from joserfc.jwt import JWTClaimsRegistry
 from core.config import settings
 
 password_hasher = PasswordHasher()
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
+# [F-103] auto_error=False 化: トークン欠落時に FastAPI 既定の英語
+# "Not authenticated" を返さず、i18n キー付き 401 を自前で raise する。
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login", auto_error=False)
 # [F-002] Authorization ヘッダ省略可の経路 (ダウンロードチケットとの二重認証方式)
 # 用のオプショナルスキーム。未提示時は 401 を投げず None を返す。
 oauth2_scheme_optional = OAuth2PasswordBearer(
@@ -122,10 +124,19 @@ async def authenticate_token(db, token: str):
 
 
 async def get_current_user(
-    token: str = Depends(oauth2_scheme),
+    token: str | None = Depends(oauth2_scheme),
 ):
     from database import get_db
 
+    if not token:
+        # [F-103] FastAPI (OAuth2PasswordBearer) 既定の 401 detail
+        # "Not authenticated" (英語ハードコード) を廃止し、i18n キーで返す。
+        # フロントの extractErrorMessage() が表示言語 (ja_JP/en_US) に翻訳する。
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="i18n:auth.not_authenticated",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
     async for db in get_db():
         return await authenticate_token(db, token)
 

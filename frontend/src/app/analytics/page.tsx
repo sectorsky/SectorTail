@@ -142,9 +142,13 @@ export default function AnalyticsPage() {
       const wanted = urlInitRef.current?.server
       const initial = r.data.find((s: { id: string }) => s.id === wanted)?.id ?? r.data[0]?.id
       if (initial) setSelectedServer(initial)
-    }).catch(() => {
+    }).catch((e) => {
+      // [F-131] サーバー一覧取得の失敗はメトリクス文言 (analytics.error_generic)
+      // ではなく一覧文言 (servers.load_error) で表示する。
+      // 401 は F-104 のインターセプタがログイン画面へ遷移させるため、
+      // ここでの画面内エラーは 403 / 5xx / ネットワークエラーに集中する。
       setView('error')
-      setErrorMessage(t('analytics.error_generic'))
+      setErrorMessage(extractErrorMessage(e, t('servers.load_error'), t))
     })
     metricsApi.serverSummary().then(r => setServerSummaries(r.data)).catch(() => setServerSummaries([]))
   }, [t])

@@ -15,7 +15,7 @@
  *   - 不具合⑨: `i18n:<key>?param=value&...` 形式の翻訳。
  *   - 不具合⑧: 実行中バックアップに「キャンセル」ボタン。
  */
-import { useEffect, useRef, useState, useCallback, useMemo } from 'react'
+import { useEffect, useState, useCallback, useMemo, useSyncExternalStore } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   Bell, X, CheckCircle2, Loader2, AlertCircle, Ban, ChevronDown, ChevronUp,
@@ -24,7 +24,11 @@ import {
 import Link from 'next/link'
 import toast from 'react-hot-toast'
 
-import { backupApi, notificationApi } from '@/lib/api'
+import { backupApi } from '@/lib/api'
+import {
+  startNotificationPolling, subscribeNotifications,
+  getNotificationsSnapshot, EMPTY_NOTIFICATIONS,
+} from '@/lib/notificationStore'
 import { useI18n } from '@/contexts/I18nContext'
 
 export interface NotificationItem {
@@ -91,89 +95,24 @@ function formatEta(seconds: number | undefined, t: (k: string, p?: any) => strin
  *   - アイドル時:           5000ms 間隔 (全体負荷削減)
  *   - 同一スナップショットなら setState を呼ばず再レンダリング抑制
  */
-const POLL_INTERVAL_RUNNING = 1500
-const POLL_INTERVAL_IDLE = 5000
-
-function notificationsAreEqual(a: NotificationItem[], b: NotificationItem[]): boolean {
-  if (a.length !== b.length) return false
-  for (let i = 0; i < a.length; i++) {
-    const x = a[i], y = b[i]
-    if (
-      x.id !== y.id ||
-      x.status !== y.status ||
-      x.progress !== y.progress ||
-      x.message !== y.message ||
-      x.detail !== y.detail ||
-      x.title !== y.title
-    ) return false
-  }
-  return true
-}
-
+/**
+ * [F-105] 通知ポーラー (共有ストア方式)。
+ * 実体は @/lib/notificationStore のシングルトンで、Header / Sidebar の
+ * 双方が同じポーリング結果を購読する (旧実装の 2 系統並走ポーリングを廃止)。
+ * 401 受信時は即座に停止し、連続失敗時は指数バックオフで再試行する。
+ */
 export function useNotificationPoller() {
-  const [notifications, setNotifications] = useState<NotificationItem[]>([])
-  // 不具合⑤: 「実行中があるか」 を ref で持ち、ポーリング間隔を可変化する。
-  const hasRunningRef = useRef<boolean>(false)
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-
-  const poll = useCallback(async () => {
-    try {
-      const res = await notificationApi.list({ limit: 50 })
-      setNotifications((prev) => {
-        const next = res.data as NotificationItem[]
-        // 完了検出 (= running/cancelling → 終端への遷移)
-        try {
-          if (typeof window !== 'undefined') {
-            const wasRunning = new Set(
-              prev.filter((n) => n.status === 'running' || n.status === 'cancelling').map((n) => n.id),
-            )
-            const justCompleted = next.filter(
-              (n) => wasRunning.has(n.id) && (
-                n.status === 'success' || n.status === 'failed' || n.status === 'cancelled'
-              ),
-            )
-            if (justCompleted.length > 0) {
-              window.dispatchEvent(new CustomEvent('task-completed', { detail: { items: justCompleted } }))
-            }
-          }
-        } catch {
-          /* noop */
-        }
-
-        // hasRunning 判定 (次回間隔決定に使う)
-        hasRunningRef.current = next.some(
-          (n) => n.status === 'running' || n.status === 'cancelling',
-        )
-
-        // 不具合⑤: 同一スナップショットなら state 更新をスキップ
-        if (notificationsAreEqual(prev, next)) return prev
-        return next
-      })
-    } catch {
-      /* noop */
-    }
-  }, [])
-
-  // 不具合⑤: アダプティブインターバル
-  useEffect(() => {
-    let cancelled = false
-    const tick = async () => {
-      if (cancelled) return
-      await poll()
-      if (cancelled) return
-      const interval = hasRunningRef.current ? POLL_INTERVAL_RUNNING : POLL_INTERVAL_IDLE
-      timerRef.current = setTimeout(tick, interval)
-    }
-    tick()
-    return () => {
-      cancelled = true
-      if (timerRef.current) clearTimeout(timerRef.current)
-    }
-  }, [poll])
-
+  const notifications = useSyncExternalStore(
+    subscribeNotifications,
+    getNotificationsSnapshot,
+    () => EMPTY_NOTIFICATIONS,
+  )
+  useEffect(() => { startNotificationPolling() }, [])
   return {
     notifications,
-    runningCount: notifications.filter((n) => n.status === 'running' || n.status === 'cancelling').length,
+    runningCount: notifications.filter(
+      (n) => n.status === 'running' || n.status === 'cancelling',
+    ).length,
   }
 }
 

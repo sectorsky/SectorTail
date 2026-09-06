@@ -77,6 +77,8 @@ async def _set_setting(db: AsyncSession, key: str, value: str):
     await db.commit()
 
 
+# [F-101] スラッシュ有り/無しの両方で直接マッチさせ、FastAPI の 307 リダイレクト (redirect_slashes) を根絶する。
+@router.get("")
 @router.get("/")
 async def get_all_settings(
     db: AsyncSession = Depends(get_db),
@@ -96,6 +98,8 @@ async def get_all_settings(
     return settings_out
 
 
+# [F-101] スラッシュ有り/無しの両方で直接マッチさせ、FastAPI の 307 リダイレクト (redirect_slashes) を根絶する。
+@router.patch("")
 @router.patch("/")
 async def update_settings(
     body: dict,

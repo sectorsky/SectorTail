@@ -98,7 +98,8 @@
     "internal_error": "内部エラーが発生しました",
     "no_permission": "この機能を利用する権限がありません。管理者に権限の付与を依頼してください。",
     "discard_confirm": "保存されていない変更があります。破棄しますか？",
-    "unsaved": "未保存"
+    "unsaved": "未保存",
+    "polling_stopped": "接続エラーのため自動更新を一時停止しました。"
   },
   "server": {
     "status": {
@@ -328,7 +329,10 @@
     "auto_restart_failed": "自動再起動に失敗しました。手動で起動してください。",
     "source_memory": "メモリバッファ",
     "source_file": "latest.log (永続ログ)",
-    "source_none": "ログなし"
+    "source_none": "ログなし",
+    "ws_fallback": "WebSocket に接続できないため、HTTP ポーリングモードで動作しています(コンソール更新が遅れる場合があります)。",
+    "ws_disconnected": "コンソール接続が切断されました。再接続中…",
+    "command_send_failed": "コマンドの送信に失敗しました"
   },
   "audit": {
     "title": "監査ログ",
@@ -1198,7 +1202,8 @@
     "notif_restore_title": "リストア: {name}",
     "notif_upload_title": "アップロード: {name}",
     "notif_port_resynced_title": "リストア後にポートを再同期しました",
-    "notif_port_resynced_body": "server.properties のポートが {0} から {1} に変更されたため、登録情報を自動更新しました。"
+    "notif_port_resynced_body": "server.properties のポートが {0} から {1} に変更されたため、登録情報を自動更新しました。",
+    "sevenzip_not_installed": "7-Zip がインストールされていないため .7z 形式のバックアップは利用できません。(Ubuntu: sudo apt install p7zip-full / Termux: pkg install 7zip)"
   },
   "users": {
     "title": "ユーザー管理",
@@ -2915,6 +2920,16 @@
         "title": "🗑️ サーバーを削除しました",
         "message": "サーバー「{server}」を削除しました (実行者: {actor})"
       }
+    },
+    "csv": {
+      "id": "ID",
+      "type": "種別",
+      "status": "ステータス",
+      "title": "タイトル",
+      "message": "メッセージ",
+      "progress": "進捗",
+      "created_at": "作成日時",
+      "completed_at": "完了日時"
     }
   },
   "server_detail": {
@@ -3487,7 +3502,9 @@
     "reauth_required": "この操作には再認証が必要です",
     "invalid_reauth_token": "再認証トークンが無効または期限切れです。再度認証してください",
     "invalid_password": "パスワードが正しくありません",
-    "logged_out": "ログアウトしました"
+    "logged_out": "ログアウトしました",
+    "not_authenticated": "認証されていません。再度ログインしてください。",
+    "session_expired": "セッションが切れたか、認証が解除されました。再度ログインしてください。"
   },
   "roles": {
     "title": "ロール管理",

@@ -133,6 +133,8 @@ async def _validate_rule_references(
 # ────────────────────────────────────────────────────────────
 # 委任ルール CRUD
 # ────────────────────────────────────────────────────────────
+# [F-101] スラッシュ有り/無しの両方で直接マッチさせ、FastAPI の 307 リダイレクト (redirect_slashes) を根絶する。
+@router.get("/rules", response_model=List[DelegationRuleOut])
 @router.get("/rules/", response_model=List[DelegationRuleOut])
 async def list_rules(
     db: AsyncSession = Depends(get_db),
@@ -143,6 +145,8 @@ async def list_rules(
     return [await deleg.rule_to_dict(db, r) for r in rules]
 
 
+# [F-101] スラッシュ有り/無しの両方で直接マッチさせ、FastAPI の 307 リダイレクト (redirect_slashes) を根絶する。
+@router.post("/rules", response_model=DelegationRuleOut)
 @router.post("/rules/", response_model=DelegationRuleOut)
 async def create_rule(
     payload: DelegationRuleCreate,

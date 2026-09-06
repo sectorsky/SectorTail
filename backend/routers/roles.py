@@ -100,6 +100,8 @@ async def list_all_permissions(
 # ────────────────────────────────────────────────────────────
 # ロール一覧 / 詳細
 # ────────────────────────────────────────────────────────────
+# [F-101] スラッシュ有り/無しの両方で直接マッチさせ、FastAPI の 307 リダイレクト (redirect_slashes) を根絶する。
+@router.get("", response_model=List[RoleOut])
 @router.get("/", response_model=List[RoleOut])
 async def list_roles(
     db: AsyncSession = Depends(get_db),
@@ -133,6 +135,8 @@ async def get_role(
 # ────────────────────────────────────────────────────────────
 # ロール作成 / 編集 / 削除
 # ────────────────────────────────────────────────────────────
+# [F-101] スラッシュ有り/無しの両方で直接マッチさせ、FastAPI の 307 リダイレクト (redirect_slashes) を根絶する。
+@router.post("", response_model=RoleOut)
 @router.post("/", response_model=RoleOut)
 async def create_role(
     payload: RoleCreate,

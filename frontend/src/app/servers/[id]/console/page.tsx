@@ -49,6 +49,8 @@ export default function ConsolePage() {
 
   const [logs,         setLogs]         = useState<string[]>([])
   const [connected,    setConnected]    = useState(false)
+  // [F-153] WS 未接続時の HTTP ポーリングモード (表示用 state)。
+  const [wsFallback,   setWsFallback]   = useState(false)
   const [serverStatus, setServerStatus] = useState<ServerStatus>(null)
   const [serverType,   setServerType]   = useState<string>('vanilla')
   // [改修⑥] actionLoading に 'force_kill' を追加 (強制停止の二重送信防止)。
@@ -64,6 +66,13 @@ export default function ConsolePage() {
   const reconnectTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pollTimer      = useRef<ReturnType<typeof setInterval> | null>(null)
   const unmountedRef   = useRef(false)
+  // [F-153] HTTP ポーリングフォールバック用の制御 ref 群。
+  const wsFallbackRef      = useRef(false)
+  const wsAttemptsRef      = useRef(0)
+  const wasConnectedRef    = useRef(false)
+  const fallbackToastRef   = useRef(false)
+  const logPollTimer       = useRef<ReturnType<typeof setInterval> | null>(null)
+  const wsConnectTimeout   = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const historyLoadedRef  = useRef(false)
   const serverStoppedRef  = useRef(false)
@@ -72,7 +81,53 @@ export default function ConsolePage() {
   const serverStopped = serverStatus !== null &&
     (serverStatus === 'stopped' || serverStatus === 'crashed' || serverStatus === 'lost')
 
+  // ── [F-153] HTTP ポーリングフォールバック ──────────────────────────
+  // WS が接続できない環境 (LAN で 11443 番ポート未開放等) でも、既存の
+  // HTTP API (consoleApi) でコンソールを動作させる。consoleApi は axios
+  // 経由のため Next.js rewrites (同一オリジン :3000) で到達できる。
+  const stopLogPolling = useCallback(() => {
+    if (logPollTimer.current) {
+      clearInterval(logPollTimer.current)
+      logPollTimer.current = null
+    }
+  }, [])
+
+  const refreshLogsHttp = useCallback(async () => {
+    if (unmountedRef.current) return
+    try {
+      const res = await consoleApi.getLogs(serverId, 500)
+      const d: any = res.data
+      const lines: string[] = Array.isArray(d) ? d : (d?.logs ?? d?.lines ?? [])
+      setLogs(lines.slice(-MAX_LOGS))
+    } catch { /* noop (次のポーリングで再試行) */ }
+  }, [serverId])
+
+  const enterHttpFallback = useCallback(() => {
+    if (wsFallbackRef.current || unmountedRef.current) return
+    wsFallbackRef.current = true
+    setWsFallback(true)
+    setConnected(false)
+    if (!fallbackToastRef.current) {
+      fallbackToastRef.current = true
+      // [F-153] i18n キー console.ws_fallback でポーリングモード移行を通知
+      toast(t('console.ws_fallback'))
+    }
+    void refreshLogsHttp()
+    stopLogPolling()
+    logPollTimer.current = setInterval(() => { void refreshLogsHttp() }, STATUS_POLL_MS)
+  }, [refreshLogsHttp, stopLogPolling, t])
+
+  // [F-153] 起動 / 再起動などで WS 接続をやり直す際はフォールバックを解除する。
+  const resetWsFallback = useCallback(() => {
+    wsFallbackRef.current = false
+    wsAttemptsRef.current = 0
+    setWsFallback(false)
+    stopLogPolling()
+  }, [stopLogPolling])
+
   const connect = useCallback(() => {
+    // [F-153] HTTP フォールバック中は WS 再接続を試みない
+    if (wsFallbackRef.current) return
     if (unmountedRef.current) return
     if (wsRef.current && (wsRef.current.readyState === WebSocket.OPEN || wsRef.current.readyState === WebSocket.CONNECTING)) return
 
@@ -82,17 +137,46 @@ export default function ConsolePage() {
     const ws     = new WebSocket(url)
     wsRef.current = ws
 
+    // [F-153] 接続保留 (LAN 経路不通等で応答が返らない) に対するタイムアウト。
+    // 8 秒で切断し onclose → フォールバック判定へ進ませる (無限 CONNECTING 防止)。
+    wsConnectTimeout.current = setTimeout(() => {
+      if (ws.readyState === WebSocket.CONNECTING) ws.close()
+    }, 8000)
+
     ws.onopen = () => {
       if (unmountedRef.current) return
+      // [F-153] 接続成功: 試行カウンタと接続タイムアウトをリセット
+      wsAttemptsRef.current = 0
+      wasConnectedRef.current = true
+      if (wsConnectTimeout.current) {
+        clearTimeout(wsConnectTimeout.current)
+        wsConnectTimeout.current = null
+      }
       setConnected(true)
     }
 
     ws.onclose = (ev: CloseEvent) => {
+      if (wsConnectTimeout.current) {
+        clearTimeout(wsConnectTimeout.current)
+        wsConnectTimeout.current = null
+      }
       // [今回追加] 権限拒否 (close code 4003) の場合は再接続しない
       if (ev && ev.code === 4003) { setConnected(false); return }
       if (unmountedRef.current) return
+      // [F-153] 確立済み接続の切断は i18n キーで通知する
+      if (wasConnectedRef.current) {
+        wasConnectedRef.current = false
+        toast(t('console.ws_disconnected'))
+      }
       setConnected(false)
       if (!serverStoppedRef.current) {
+        // [F-153] 再接続は最大 2 回まで。超過したら HTTP ポーリングモードへ
+        // 移行し、失敗を握りつぶした無限再試行は行わない (不具合⑦と同原則)。
+        wsAttemptsRef.current += 1
+        if (wsAttemptsRef.current >= 2) {
+          enterHttpFallback()
+          return
+        }
         reconnectTimer.current = setTimeout(() => {
           if (!unmountedRef.current) connect()
         }, RECONNECT_DELAY_MS)
@@ -134,7 +218,7 @@ export default function ConsolePage() {
         }
       } catch {}
     }
-  }, [serverId])
+  }, [serverId, enterHttpFallback, t])
 
   const pollStatus = useCallback(async () => {
     if (unmountedRef.current) return
@@ -158,6 +242,7 @@ export default function ConsolePage() {
            wsRef.current.close()
            wsRef.current = null
          }
+         resetWsFallback()
          connect()
       }
       prevStatusRef.current = status
@@ -168,7 +253,7 @@ export default function ConsolePage() {
       }
     } catch {
     }
-  }, [serverId, connect])
+  }, [serverId, connect, resetWsFallback])
 
   useEffect(() => {
     unmountedRef.current = false
@@ -184,12 +269,25 @@ export default function ConsolePage() {
       unmountedRef.current = true
       if (reconnectTimer.current) clearTimeout(reconnectTimer.current)
       if (pollTimer.current)      clearInterval(pollTimer.current)
+      if (wsConnectTimeout.current) clearTimeout(wsConnectTimeout.current)
+      stopLogPolling()
       wsRef.current?.close()
       wsRef.current = null
     }
-  }, [connect, pollStatus])
+  }, [connect, pollStatus, stopLogPolling])
 
-  const handleSendCommand = (cmd: string) => {
+  const handleSendCommand = async (cmd: string) => {
+    // [F-153] HTTP フォールバックモードでは REST API でコマンドを送信し、
+    // 直後にログを再取得して反映を速める。
+    if (wsFallbackRef.current) {
+      try {
+        await consoleApi.sendCommand(serverId, cmd)
+        setTimeout(() => { void refreshLogsHttp() }, 500)
+      } catch (e: any) {
+        toast.error(extractErrorMessage(e, t('console.command_send_failed'), t))
+      }
+      return
+    }
     if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) return
     wsRef.current.send(JSON.stringify({ type: 'command', command: cmd }))
   }
@@ -222,6 +320,7 @@ export default function ConsolePage() {
       serverStoppedRef.current = false
       setLogs([])
       historyLoadedRef.current = false
+      resetWsFallback()
       if (wsRef.current) {
         wsRef.current.close()
         wsRef.current = null
@@ -266,6 +365,7 @@ export default function ConsolePage() {
       serverStoppedRef.current = false
       setLogs([])
       historyLoadedRef.current = false
+      resetWsFallback()
       if (wsRef.current) {
         wsRef.current.close()
         wsRef.current = null
@@ -338,7 +438,7 @@ export default function ConsolePage() {
                 <span className={`w-1.5 h-1.5 rounded-full ${
                   connected ? 'bg-green-500 animate-pulse' : 'bg-yellow-400 animate-pulse'
                 }`} />
-                {connected ? t('console.connected') : t('console.reconnecting')}
+                {connected ? t('console.connected') : wsFallback ? t('console.ws_fallback') : t('console.reconnecting')}
               </span>
             )}
           </div>

@@ -131,6 +131,22 @@ sector-tail/
 └── .env.example                環境変数テンプレート
 ```
 
+## LAN 内の他端末からのアクセス (ポート要件)
+
+LAN 内の別端末 (スマートフォン・他の PC 等) から `http://<サーバーの IP>:3000` でアクセスする場合のポート要件は次の通りです。フロントエンド (Next.js) が `/api/*` をバックエンドへ同一オリジンプロキシするため、基本動作に必要なのは 3000 番のみです。
+
+| ポート | 用途 | 開放 |
+|---|---|---|
+| 3000 | Web UI + REST API (Next.js がバックエンドへプロキシ) | 必須 |
+| 11443 | コンソール画面の WebSocket 直結 / バックエンド直接アクセス | 任意 (未開放時はコンソールが自動的に HTTP ポーリングモードで動作します) |
+| 2222 | 内蔵 SFTP | SFTP 利用時のみ |
+
+ファイアウォール設定例:
+
+- **Windows (管理者 PowerShell)**: `New-NetFirewallRule -DisplayName "Sector-Tail Web" -Direction Inbound -Protocol TCP -LocalPort 3000 -Action Allow`
+- **Ubuntu (ufw)**: `sudo ufw allow 3000/tcp` (コンソールのリアルタイム性を最大にする場合は `sudo ufw allow 11443/tcp` も追加)
+- **Termux**: 同一 LAN 内であれば通常は追加設定不要です
+
 ## ライセンス
 
 本プロジェクトは MIT License の下で公開する予定です。正式な配布時にはリポジトリの `LICENSE` ファイルを確認してください。

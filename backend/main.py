@@ -225,7 +225,16 @@ app.add_middleware(
     allow_headers=["Authorization", "Content-Type", "X-Reauth-Token"],
 )
 
-app.add_middleware(ProxyHeadersMiddleware, trusted_hosts="*")
+# [F-203] trusted_hosts="*" (全クライアント信頼 = 監査ログ IP 偽装が可能) を
+# 廃止し、設定値 (既定: ループバックのみ) に限定する。HTTPS リバースプロキシ
+# (nginx / Proxy Manager を同一マシンに置く構成) は既定値のまま動作する。
+_proxy_trusted_hosts = [
+    h.strip() for h in settings.PROXY_TRUSTED_HOSTS.split(",") if h.strip()
+]
+app.add_middleware(
+    ProxyHeadersMiddleware,
+    trusted_hosts=_proxy_trusted_hosts or ["127.0.0.1", "::1"],
+)
 
 app.include_router(auth.router,        prefix="/api/auth",      tags=["auth"])
 # users_me_router は users.router より先に登録する (先勝ちマッチ回避)。

@@ -46,8 +46,52 @@ router = APIRouter()
 
 # ログイン失敗ロック: 同一ユーザー名でこの回数連続失敗したら一時ロック
 _LOGIN_FAIL_THRESHOLD = 5
+# [F-207] 失敗カウンタのメモリ蓄積 (軽微な DoS リスク) 対策:
+#   エントリ数上限と TTL を設け、ユーザー名無制限の増殖を防ぐ。
+_LOGIN_FAIL_TTL_SECONDS = 1800          # 30 分で失敗履歴を失効
+_LOGIN_FAIL_MAX_ENTRIES = 1000          # 追跡するユーザー名の上限
 # 失敗カウンタ (メモリ管理。プロセス再起動でリセットされる単純な保護)
-_login_failures: dict[str, int] = {}
+# 値は (連続失敗回数, 初回失敗のエポック秒)。
+_login_failures: dict[str, tuple[int, float]] = {}
+
+
+def _prune_login_failures() -> None:
+    """[F-207] 期限切れエントリの除去 + エントリ数上限の強制 (最古から削除)。"""
+    now = datetime.now(timezone.utc).timestamp()
+    expired = [k for k, (_, ts) in _login_failures.items() if now - ts > _LOGIN_FAIL_TTL_SECONDS]
+    for k in expired:
+        _login_failures.pop(k, None)
+    overflow = len(_login_failures) - _LOGIN_FAIL_MAX_ENTRIES
+    if overflow > 0:
+        oldest = sorted(_login_failures.items(), key=lambda kv: kv[1][1])[:overflow]
+        for k, _ in oldest:
+            _login_failures.pop(k, None)
+
+
+def _login_fail_count(username: str) -> int:
+    """[F-207] TTL 内の連続失敗回数を返す。"""
+    entry = _login_failures.get(username)
+    if not entry:
+        return 0
+    count, ts = entry
+    if datetime.now(timezone.utc).timestamp() - ts > _LOGIN_FAIL_TTL_SECONDS:
+        _login_failures.pop(username, None)
+        return 0
+    return count
+
+
+def _record_login_failure(username: str) -> int:
+    """[F-207] 失敗を記録し、最新の連続失敗回数を返す (TTL 内のみカウント)。"""
+    _prune_login_failures()
+    now = datetime.now(timezone.utc).timestamp()
+    entry = _login_failures.get(username)
+    if entry and now - entry[1] <= _LOGIN_FAIL_TTL_SECONDS:
+        count = entry[0] + 1
+        _login_failures[username] = (count, entry[1])
+    else:
+        count = 1
+        _login_failures[username] = (1, now)
+    return count
 
 
 def _client_ip(request: Request) -> str:
@@ -129,7 +173,7 @@ async def login(
         )
 
     # [今回追加] 連続失敗による一時ロック
-    if _login_failures.get(username, 0) >= _LOGIN_FAIL_THRESHOLD:
+    if _login_fail_count(username) >= _LOGIN_FAIL_THRESHOLD:
         audit_service.record(
             db, "auth.login.locked",
             actor=None, target=username, request=request,
@@ -146,8 +190,7 @@ async def login(
             actor=None, target=username, request=request,
         )
         await db.commit()
-        _login_failures[username] = _login_failures.get(username, 0) + 1
-        if _login_failures[username] >= _LOGIN_FAIL_THRESHOLD:
+        if _record_login_failure(username) >= _LOGIN_FAIL_THRESHOLD:
             # [今回追加] 連続失敗は高危険イベントとして管理者へ通知
             await secnotify.notify_high_risk_operation(
                 actor=username, action="auth.login.failed", target=username,

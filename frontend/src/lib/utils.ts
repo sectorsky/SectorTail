@@ -1,5 +1,7 @@
 import { clsx, type ClassValue } from 'clsx'
 import { twMerge } from 'tailwind-merge'
+// [F-206] t 未指定時のフォールバック解決用 (日本語ハードコード廃止)。
+import { BUILTIN_FALLBACK_JA, BUILTIN_FALLBACK_EN, type LangData } from '@/contexts/i18nFallbacks'
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
@@ -21,15 +23,39 @@ export function formatUptime(
   const hours = Math.floor((seconds % 86400) / 3600)
   const mins  = Math.floor((seconds % 3600) / 60)
   // [改修①/i18n] ハードコードされていた日本語単位 (日/時間/分) を i18n キー化。
-  // t が渡されない既存呼び出しに備えて日本語既定値をフォールバックとして残す。
   if (t) {
     if (days  > 0) return t('uptime.days_hours',   { d: days, h: hours })
     if (hours > 0) return t('uptime.hours_mins',   { h: hours, m: mins })
     return t('uptime.mins', { m: mins })
   }
-  if (days  > 0) return `${days}日 ${hours}時間`
-  if (hours > 0) return `${hours}時間 ${mins}分`
-  return `${mins}分`
+  // [F-206] t 未渡し時の日本語ハードコード (「○日○時間」等) を廃止し、
+  // 内蔵フォールバック辞書 (i18nFallbacks の uptime.* キー、ja/en 対称) から
+  // localStorage / ブラウザ言語に応じて解決する。
+  const fb = (key: string, params: Record<string, number>) =>
+    builtinLookup(key, params) ?? key
+  if (days  > 0) return fb('uptime.days_hours', { d: days, h: hours })
+  if (hours > 0) return fb('uptime.hours_mins', { h: hours, m: mins })
+  return fb('uptime.mins', { m: mins })
+}
+
+/** [F-206] 内蔵フォールバック辞書からキーを解決する (フック外・t 未指定用)。 */
+function builtinLookup(key: string, params: Record<string, string | number>): string | undefined {
+  let isJa = true
+  try {
+    const stored = typeof localStorage !== 'undefined' ? localStorage.getItem('sector-tail-lang') : null
+    isJa = stored
+      ? stored.startsWith('ja')
+      : (typeof navigator !== 'undefined' ? (navigator.language || 'ja').startsWith('ja') : true)
+  } catch { /* noop */ }
+  const dict: LangData = isJa ? BUILTIN_FALLBACK_JA : BUILTIN_FALLBACK_EN
+  let cur: any = dict
+  for (const part of key.split('.')) {
+    if (cur == null || typeof cur !== 'object') return undefined
+    cur = cur[part]
+  }
+  if (typeof cur !== 'string') return undefined
+  return cur.replace(/\{(\w+)\}/g, (_: string, k: string) =>
+    params[k] !== undefined ? String(params[k]) : `{${k}}`)
 }
 
 // [改修 i18n] 'ja-JP' ハードコードを廃止。

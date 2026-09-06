@@ -1,5 +1,9 @@
 import axios from 'axios'
 import Cookies from 'js-cookie'
+// [F-104/F-105] フック外 (axios インターセプタ / 通知ポーラー) から
+// 内蔵フォールバック辞書を直接引くための参照 (i18n 必須要件)。
+import toast from 'react-hot-toast'
+import { BUILTIN_FALLBACK_JA, BUILTIN_FALLBACK_EN, type LangData } from '@/contexts/i18nFallbacks'
 // [今回追加] 高危険操作の再認証ヘルパー (lib/reauth.ts)。
 // ・withReauth: 再認証要求 (403 + i18n:auth.reauth_required) 時にモーダル → 自動再試行
 // ・getReauthToken: 再試行リクエストへの X-Reauth-Token ヘッダ自動付与
@@ -34,6 +38,30 @@ export function getWsBase(): string {
   return `ws://${window.location.hostname}:11443`
 }
 
+/**
+ * [F-104/F-105] フック外コンテキスト (axios インターセプタ / ポーラー) から
+ * 内蔵フォールバック辞書の文言を解決する。localStorage の言語設定
+ * (sector-tail-lang) → ブラウザ言語の順に判定し ja/en を出し分ける。
+ */
+export function resolveBuiltinMessage(key: string): string {
+  let code = 'en_US'
+  try {
+    code = localStorage.getItem('sector-tail-lang')
+      || ((typeof navigator !== 'undefined' && (navigator.language || '').startsWith('ja')) ? 'ja_JP' : 'en_US')
+  } catch { /* noop */ }
+  const pick = (d: LangData): string | undefined => {
+    let cur: any = d
+    for (const part of key.split('.')) {
+      if (cur == null || typeof cur !== 'object') return undefined
+      cur = cur[part]
+    }
+    return typeof cur === 'string' ? cur : undefined
+  }
+  const primary: LangData = code.startsWith('ja') ? BUILTIN_FALLBACK_JA : BUILTIN_FALLBACK_EN
+  const secondary: LangData = code.startsWith('ja') ? BUILTIN_FALLBACK_EN : BUILTIN_FALLBACK_JA
+  return pick(primary) ?? pick(secondary) ?? key
+}
+
 const API_BASE = getApiBase()
 
 function cookieOptions(): Cookies.CookieAttributes {
@@ -53,6 +81,13 @@ const api = axios.create({
 })
 
 api.interceptors.request.use((config) => {
+  // [F-102] 二重防御: 相対 API パスのトレーリングスラッシュを自動除去する。
+  // FastAPI の redirect_slashes (307) → オリジン横断リダイレクト時の
+  // Authorization ヘッダー剥奪チェーンを構造的に防ぐ
+  // (将来の新規呼び出しがスラッシュ付きでも安全)。
+  if (config.url && config.url.length > 1 && config.url.endsWith('/') && !config.url.includes('?')) {
+    config.url = config.url.replace(/\/+$/, '')
+  }
   const token = Cookies.get('token')
   if (token) config.headers.Authorization = `Bearer ${token}`
   // [今回追加] 再認証完了直後の再試行リクエストに再認証トークンを 1 回だけ付与する。
@@ -65,11 +100,24 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (res) => res,
   (err) => {
-    if (err.response?.status === 401) {
-      Cookies.remove('token', { path: '/' })
-      if (typeof window !== 'undefined' && !window.location.pathname.includes('/')) {
-        window.location.href = '/'
-      }
+    // [F-104] 401 ハンドリングの修正:
+    //   ・旧コードの `!window.location.pathname.includes('/')` は全パスが '/'
+    //     を含むため常に false で、ログイン画面へ一切遷移しないバグだった。
+    //   ・修正後は「ログイン画面以外」かつ「認証系エンドポイント以外」かつ
+    //     「認証付きリクエストだった場合」に限り Cookie を削除してログイン
+    //     画面へ遷移する (未ログイン状態の 401 で無意味な遷移を起こさない)。
+    //   ・トーストは i18n キー auth.session_expired を内蔵辞書で解決して表示。
+    const status = err.response?.status
+    const url: string = err.config?.url || ''
+    const hadAuth = Boolean(err.config?.headers?.Authorization || Cookies.get('token'))
+    const isAuthPath = url.includes('/auth/')
+    if (
+      status === 401 && hadAuth && !isAuthPath &&
+      typeof window !== 'undefined' && window.location.pathname !== '/'
+    ) {
+      clearAuthCookie()
+      toast.error(resolveBuiltinMessage('auth.session_expired'))
+      window.location.replace('/')
     }
     return Promise.reject(err)
   },
@@ -104,9 +152,9 @@ export function clearAuthCookie() {
 }
 
 export const serverApi = {
-  list: () => api.get('/servers/'),
+  list: () => api.get('/servers'),
   get: (id: string) => api.get(`/servers/${id}`),
-  create: (data: any) => api.post('/servers/', data),
+  create: (data: any) => api.post('/servers', data),
   update: (id: string, data: any) => api.patch(`/servers/${id}`, data),
   // [今回追加] サーバー削除は高危険操作のため再認証 (withReauth) を必須化。
   delete: (id: string, deleteFiles = false) => withReauth(() => api.delete(`/servers/${id}`, { params: { delete_files: deleteFiles } })),
@@ -435,8 +483,8 @@ export const alertApi = {
 
 export const userApi = {
   // [既存] 検索 (q) / フィルタ (role, status) / 並び替え (sort_by, sort_dir) に対応。
-  list: (params: any = {}) => api.get('/users/', { params }),
-  create: (data: any) => api.post('/users/', data),
+  list: (params: any = {}) => api.get('/users', { params }),
+  create: (data: any) => api.post('/users', data),
   update: (id: string, data: any) => api.patch(`/users/${id}`, data),
   // [今回追加] ユーザー削除は高危険操作のため再認証 (withReauth) を必須化。
   delete: (id: string) => withReauth(() => api.delete(`/users/${id}`)),
@@ -487,9 +535,9 @@ export const userApi = {
  * グループ由来の権限はバックエンド (permission_service) が合成する。
  */
 export const groupApi = {
-  list: () => api.get('/groups/'),
+  list: () => api.get('/groups'),
   get: (id: string) => api.get(`/groups/${id}`),
-  create: (data: any) => api.post('/groups/', data),
+  create: (data: any) => api.post('/groups', data),
   update: (id: string, data: any) => api.patch(`/groups/${id}`, data),
   remove: (id: string) => api.delete(`/groups/${id}`),
   setMembers: (id: string, user_ids: string[]) => api.put(`/groups/${id}/members`, { user_ids }),
@@ -505,15 +553,15 @@ export const groupApi = {
  * (services/delegation_service.py) が一元チェックする。
  */
 export const delegationApi = {
-  list: () => api.get('/delegation/rules/'),
-  create: (data: any) => api.post('/delegation/rules/', data),
+  list: () => api.get('/delegation/rules'),
+  create: (data: any) => api.post('/delegation/rules', data),
   update: (id: string, data: any) => api.patch(`/delegation/rules/${id}`, data),
   remove: (id: string) => api.delete(`/delegation/rules/${id}`),
   mine: () => api.get('/delegation/rules/mine'),
 }
 
 export const roleApi = {
-  list: () => api.get('/roles/'),
+  list: () => api.get('/roles'),
   get: (id: string) => api.get(`/roles/${id}`),
   // [今回追加] server_scope を同梱するとロール作成と同時に
   // 「アクセス可能なサーバー」も設定される (省略時は全サーバー許可)。
@@ -523,7 +571,7 @@ export const roleApi = {
     permission_keys?: string[]
     server_scope?: { allow_all: boolean; server_ids: string[] }
   }) =>
-    api.post('/roles/', data),
+    api.post('/roles', data),
   update: (id: string, data: { name?: string; description?: string; permission_keys?: string[] }) =>
     api.patch(`/roles/${id}`, data),
   remove: (id: string) => api.delete(`/roles/${id}`),
@@ -548,7 +596,7 @@ export const serverScopeApi = {
 
 export const auditApi = {
   // [今回追加] キーワード / アクション種別フィルタに対応。
-  list: (limit = 100, params: any = {}) => api.get('/audit/', { params: { limit, ...params } }),
+  list: (limit = 100, params: any = {}) => api.get('/audit', { params: { limit, ...params } }),
   actions: () => api.get('/audit/actions'),
 }
 
@@ -619,7 +667,7 @@ export const transferApi = {
     destination_dir: string
     operation: 'copy' | 'move'
     conflict_strategy: 'overwrite_delete' | 'overwrite' | 'skip'
-  }) => api.post('/transfer/', data),
+  }) => api.post('/transfer', data),
   eligibleServers: () => api.get('/transfer/eligible-servers'),
   checkConflicts: (data: {
     destination_server_id: string
@@ -674,8 +722,8 @@ export const sftpApi = {
 }
 
 export const settingsApi = {
-  get: () => api.get('/settings/'),
-  update: (data: any) => api.patch('/settings/', data),
+  get: () => api.get('/settings'),
+  update: (data: any) => api.patch('/settings', data),
   timezones: () => api.get('/settings/timezones'),
   // [今回改修: 環境変数表示] .env 由来の実効値 (機密値はマスク済み) を取得する。
   getEnv: () => api.get('/settings/env'),
@@ -704,7 +752,7 @@ export const modsApi = {
 }
 
 export const notificationApi = {
-  list: (params: any) => api.get('/notifications/', { params }),
+  list: (params: any) => api.get('/notifications', { params }),
   export: (params: any) => api.get('/notifications/export', { params, responseType: 'blob' }),
 }
 

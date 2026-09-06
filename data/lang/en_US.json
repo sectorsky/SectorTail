@@ -98,7 +98,8 @@
     "internal_error": "An internal error occurred",
     "no_permission": "You do not have permission to use this feature. Please ask an administrator to grant it.",
     "discard_confirm": "You have unsaved changes. Discard them?",
-    "unsaved": "Unsaved"
+    "unsaved": "Unsaved",
+    "polling_stopped": "Auto-refresh paused due to a connection error."
   },
   "server": {
     "status": {
@@ -328,7 +329,10 @@
     "auto_restart_failed": "Automatic restart failed. Please start the server manually.",
     "source_memory": "Memory buffer",
     "source_file": "latest.log (persistent log)",
-    "source_none": "No log"
+    "source_none": "No log",
+    "ws_fallback": "WebSocket is unavailable; running in HTTP polling mode (console updates may be delayed).",
+    "ws_disconnected": "Console connection lost. Reconnecting…",
+    "command_send_failed": "Failed to send command"
   },
   "audit": {
     "title": "Audit Logs",
@@ -1198,7 +1202,8 @@
     "notif_restore_title": "Restore: {name}",
     "notif_upload_title": "Upload: {name}",
     "notif_port_resynced_title": "Port resynchronized after restore",
-    "notif_port_resynced_body": "The port in server.properties changed from {0} to {1}, so the registered port was updated automatically."
+    "notif_port_resynced_body": "The port in server.properties changed from {0} to {1}, so the registered port was updated automatically.",
+    "sevenzip_not_installed": "7-Zip is required for .7z backups and is not installed. (Ubuntu: sudo apt install p7zip-full / Termux: pkg install 7zip)"
   },
   "users": {
     "title": "User Management",
@@ -2915,6 +2920,16 @@
         "title": "🗑️ Server deleted",
         "message": "Server \"{server}\" was deleted (by {actor})"
       }
+    },
+    "csv": {
+      "id": "ID",
+      "type": "Type",
+      "status": "Status",
+      "title": "Title",
+      "message": "Message",
+      "progress": "Progress",
+      "created_at": "Created At",
+      "completed_at": "Completed At"
     }
   },
   "server_detail": {
@@ -3487,7 +3502,9 @@
     "reauth_required": "This operation requires re-authentication",
     "invalid_reauth_token": "The re-authentication token is invalid or expired. Please authenticate again",
     "invalid_password": "Incorrect password",
-    "logged_out": "Logged out"
+    "logged_out": "Logged out",
+    "not_authenticated": "Not authenticated. Please sign in again.",
+    "session_expired": "Your session has expired or authentication was cleared. Please sign in again."
   },
   "roles": {
     "title": "Role Management",

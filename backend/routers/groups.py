@@ -226,6 +226,8 @@ async def _validate_role_ids(db: AsyncSession, role_ids: List[str]) -> None:
 # ────────────────────────────────────────────────────────────
 # グループ一覧 / 詳細
 # ────────────────────────────────────────────────────────────
+# [F-101] スラッシュ有り/無しの両方で直接マッチさせ、FastAPI の 307 リダイレクト (redirect_slashes) を根絶する。
+@router.get("", response_model=List[GroupOut])
 @router.get("/", response_model=List[GroupOut])
 async def list_groups(
     db: AsyncSession = Depends(get_db),
@@ -258,6 +260,8 @@ async def get_group(
 # ────────────────────────────────────────────────────────────
 # グループ作成 / 編集 / 削除
 # ────────────────────────────────────────────────────────────
+# [F-101] スラッシュ有り/無しの両方で直接マッチさせ、FastAPI の 307 リダイレクト (redirect_slashes) を根絶する。
+@router.post("", response_model=GroupOut)
 @router.post("/", response_model=GroupOut)
 async def create_group(
     payload: GroupCreate,

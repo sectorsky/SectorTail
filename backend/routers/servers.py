@@ -36,7 +36,6 @@ from fastapi import APIRouter, Depends, HTTPException, Request, BackgroundTasks,
 # FileResponse インポート。画像バイナリを認証付きで返すのに使用する。
 from fastapi.responses import FileResponse
 from fastapi import UploadFile, File
-from fastapi import UploadFile, File
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from typing import List, Optional, Dict, Any
@@ -740,6 +739,8 @@ async def system_info(
 # CRUD
 # ──────────────────────────────────────────────
 
+# [F-101] スラッシュ有り/無しの両方で直接マッチさせ、FastAPI の 307 リダイレクト (redirect_slashes) を根絶する。
+@router.get("", response_model=List[ServerOut])
 @router.get("/", response_model=List[ServerOut])
 async def list_servers(
     db: AsyncSession = Depends(get_db),
@@ -787,6 +788,8 @@ async def list_servers(
             logger.warning(f"properties->db sync commit failed: {e}")
     return out
 
+# [F-101] スラッシュ有り/無しの両方で直接マッチさせ、FastAPI の 307 リダイレクト (redirect_slashes) を根絶する。
+@router.post("", response_model=ServerOut)
 @router.post("/", response_model=ServerOut)
 async def create_server(
     payload: ServerCreate,

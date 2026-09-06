@@ -30,6 +30,8 @@ async def list_audit_actions(
     return ["", *actions]
 
 
+# [F-101] スラッシュ有り/無しの両方で直接マッチさせ、FastAPI の 307 リダイレクト (redirect_slashes) を根絶する。
+@router.get("")
 @router.get("/")
 async def list_audit_logs(
     limit: int = Query(100, le=1000),

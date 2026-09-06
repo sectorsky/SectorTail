@@ -145,6 +145,8 @@ async def check_conflicts(
     return {"conflicts": conflicts}
 
 
+# [F-101] スラッシュ有り/無しの両方で直接マッチさせ、FastAPI の 307 リダイレクト (redirect_slashes) を根絶する。
+@router.post("")
 @router.post("/")
 async def transfer_files(
     payload: FileTransferRequest,

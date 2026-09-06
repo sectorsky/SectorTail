@@ -22,7 +22,7 @@ import React, {
   createContext, useContext, useState,
   useEffect, useCallback, ReactNode,
 } from 'react'
-import { getApiBase } from '@/lib/api'
+import { settingsApi } from '@/lib/api'
 import { langToBcp47 } from '@/lib/utils'
 
 export interface AppSettings {
@@ -72,13 +72,11 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     const token = getToken()
     if (!token) return
     try {
-      const res = await fetch(`${getApiBase()}/api/settings/`, {
-        headers: { Authorization: `Bearer ${token}` },
-      })
-      if (res.ok) {
-        const data = await res.json()
-        setSettings(prev => ({ ...prev, ...data }))
-      }
+      // [F-102] 生 fetch を廃止し axios クライアント (settingsApi) に統一。
+      // これにより F-102 のスラッシュ自動除去と F-104 の 401 インターセプタ
+      // (セッション切れ時の正規ログアウト遷移) の保護対象になる。
+      const res = await settingsApi.get()
+      setSettings(prev => ({ ...prev, ...res.data }))
     } catch {}
   }, [])
 

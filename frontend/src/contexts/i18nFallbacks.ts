@@ -47,6 +47,8 @@ export const BUILTIN_FALLBACK_JA: LangData = {
     cancel: 'キャンセル',
     back_to_server: 'サーバー詳細に戻る',
     network_error: 'サーバーに接続できません。バックエンドが起動しているか確認してください',
+    // [F-105] ポーラー一時停止の通知
+    polling_stopped: '接続エラーのため自動更新を一時停止しました。',
     retry: '再試行',
     close: '閉じる',
     back: '戻る',
@@ -126,6 +128,24 @@ export const BUILTIN_FALLBACK_JA: LangData = {
     invalid_reauth_token: '再認証トークンが無効または期限切れです。再度認証してください',
     invalid_password: 'パスワードが正しくありません',
     logged_out: 'ログアウトしました',
+    // [F-103/F-104] 401 (トークン欠落) / セッション切れ
+    not_authenticated: '認証されていません。再度ログインしてください。',
+    session_expired: 'セッションが切れたか、認証が解除されました。再度ログインしてください。',
+  },
+  // [F-153] コンソールの WS フォールバック通知
+  console: {
+    ws_fallback: 'WebSocket に接続できないため、HTTP ポーリングモードで動作しています(コンソール更新が遅れる場合があります)。',
+    ws_disconnected: 'コンソール接続が切断されました。再接続中…',
+  },
+  // [F-205] 7-Zip 未導入エラー
+  backup: {
+    sevenzip_not_installed: '7-Zip がインストールされていないため .7z 形式のバックアップは利用できません。(Ubuntu: sudo apt install p7zip-full / Termux: pkg install 7zip)',
+  },
+  // [F-206] formatUptime の t 未指定フォールバック
+  uptime: {
+    days_hours: '{d}日 {h}時間',
+    hours_mins: '{h}時間 {m}分',
+    mins: '{m}分',
   },
   tasks: {
     title: 'バックグラウンドタスク',
@@ -195,6 +215,8 @@ export const BUILTIN_FALLBACK_EN: LangData = {
     cancel: 'Cancel',
     back_to_server: 'Back to server details',
     network_error: 'Unable to connect to server. Please ensure the backend is running.',
+    // [F-105] ポーラー一時停止の通知
+    polling_stopped: 'Auto-refresh paused due to a connection error.',
     retry: 'Retry',
     close: 'Close',
     back: 'Back',
@@ -274,6 +296,24 @@ export const BUILTIN_FALLBACK_EN: LangData = {
     invalid_reauth_token: 'Re-authentication token invalid or expired. Please re-authenticate',
     invalid_password: 'Password is incorrect',
     logged_out: 'Logged out successfully',
+    // [F-103/F-104] 401 (missing token) / session expiry
+    not_authenticated: 'Not authenticated. Please sign in again.',
+    session_expired: 'Your session has expired or authentication was cleared. Please sign in again.',
+  },
+  // [F-153] Console WebSocket fallback notices
+  console: {
+    ws_fallback: 'WebSocket is unavailable; running in HTTP polling mode (console updates may be delayed).',
+    ws_disconnected: 'Console connection lost. Reconnecting…',
+  },
+  // [F-205] 7-Zip not installed error
+  backup: {
+    sevenzip_not_installed: '7-Zip is required for .7z backups and is not installed. (Ubuntu: sudo apt install p7zip-full / Termux: pkg install 7zip)',
+  },
+  // [F-206] formatUptime fallback without t
+  uptime: {
+    days_hours: '{d}d {h}h',
+    hours_mins: '{h}h {m}m',
+    mins: '{m}m',
   },
   tasks: {
     title: 'Background Tasks',

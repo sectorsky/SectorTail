@@ -7,11 +7,16 @@ from database import get_db
 from models import Notification
 from schemas import NotificationOut
 from core.security import require_permission
+# [F-204] CSV ヘッダーの i18n 化 (バックエンド内で最終文字列が必要なため
+# services.i18n_helper 経由で data/lang/*.json から文言を解決する)。
+from services.i18n_helper import translate
 import io
 import csv
 
 router = APIRouter()
 
+# [F-101] スラッシュ有り/無しの両方で直接マッチさせ、FastAPI の 307 リダイレクト (redirect_slashes) を根絶する。
+@router.get("", response_model=List[NotificationOut])
 @router.get("/", response_model=List[NotificationOut])
 async def list_notifications(
     limit: int = Query(50),
@@ -45,6 +50,9 @@ async def list_notifications(
 
 @router.get("/export")
 async def export_notifications(
+    # [F-204] CSV ヘッダーの言語指定 (?lang=en_US 等)。未指定時はユーザーの
+    # language_preference、それも無ければ既定 (ja_JP) で解決する。
+    lang: Optional[str] = Query(None),
     type: Optional[str] = None,
     status: Optional[str] = None,
     server_id: Optional[str] = None,
@@ -70,7 +78,18 @@ async def export_notifications(
     
     output = io.StringIO()
     writer = csv.writer(output)
-    writer.writerow(["ID", "Type", "Status", "Title", "Message", "Progress", "Created At", "Completed At"])
+    # [F-204] CSV ヘッダーの英語ハードコードを廃止し i18n 化する。
+    lang_pref = (lang or getattr(current_user, "language_preference", "") or "").strip() or None
+    writer.writerow([
+        translate("notifications.csv.id", lang_pref),
+        translate("notifications.csv.type", lang_pref),
+        translate("notifications.csv.status", lang_pref),
+        translate("notifications.csv.title", lang_pref),
+        translate("notifications.csv.message", lang_pref),
+        translate("notifications.csv.progress", lang_pref),
+        translate("notifications.csv.created_at", lang_pref),
+        translate("notifications.csv.completed_at", lang_pref),
+    ])
     for n in notifications:
         writer.writerow([n.id, n.type, n.status, n.title, n.message, n.progress, n.created_at, n.completed_at])
     
