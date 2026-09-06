@@ -14,7 +14,9 @@ import { notificationApi, resolveBuiltinMessage } from '@/lib/api'
 import type { NotificationItem } from '@/components/NotificationCenter'
 
 const POLL_INTERVAL_RUNNING = 1500
-const POLL_INTERVAL_IDLE = 5000
+// [TSK-04] アイドル間隔を 5000ms → 3000ms に短縮 (タスク反映遅延の改善。
+// サーバー負荷への配慮として 3000ms 未満にはしない。バックオフ上限 60s は維持)
+const POLL_INTERVAL_IDLE = 3000
 // [F-105] 連続失敗時の指数バックオフ (上限 60 秒)
 const BACKOFF_STEPS_MS = [5000, 10000, 30000, 60000]
 const FAILURE_TOAST_THRESHOLD = 5
@@ -30,6 +32,8 @@ let hasRunning = false
 let consecutiveFailures = 0
 let stopToastShown = false
 let timer: ReturnType<typeof setTimeout> | null = null
+// [TSK-04] フェッチ進行中に即時リフレッシュ要求が届いた場合の予約フラグ
+let queuedImmediate = false
 
 export function getNotificationsSnapshot(): NotificationItem[] {
   return snapshot
@@ -118,6 +122,16 @@ async function pollOnce() {
   } finally {
     inFlight = false
   }
+  // [TSK-04] フェッチ進行中に refreshNotificationsNow() が呼ばれていた場合は
+  // 直後にもう一度 pollOnce を実行し、最新のタスク状態を即座に反映する。
+  if (queuedImmediate) {
+    queuedImmediate = false
+    if (!stopped) {
+      if (timer) { clearTimeout(timer); timer = null }
+      void pollOnce()
+      return
+    }
+  }
   scheduleNext()
 }
 
@@ -136,9 +150,36 @@ export function startNotificationPolling() {
   void pollOnce()
 }
 
+/**
+ * [TSK-04] タスク起動直後などに呼ぶ即時リフレッシュ。
+ *  - 停止中 (401 停止含む) / 未開始なら startNotificationPolling() に委譲して再開。
+ *  - フェッチ進行中なら queuedImmediate を立て、終了直後にもう一度 pollOnce を
+ *    予約する (二重フェッチ防止の inFlight ガードは既存のまま活用)。
+ *  - それ以外は予約済みタイマーをキャンセルして即時 pollOnce を実行する。
+ * 連続失敗バックオフ中の即時呼び出しは 1 回のフェッチ失敗としてカウントされ、
+ * 既存バックオフに自然に統合される。
+ */
+export function refreshNotificationsNow() {
+  if (typeof window === 'undefined') return
+  if (!started || stopped) {
+    startNotificationPolling()
+    return
+  }
+  if (inFlight) {
+    queuedImmediate = true
+    return
+  }
+  if (timer) { clearTimeout(timer); timer = null }
+  void pollOnce()
+}
+
 // [F-105] 再開トリガの登録 (モジュール読み込み時に 1 回だけ)。
 if (typeof window !== 'undefined') {
   window.addEventListener('task-completed', () => startNotificationPolling())
+  // [TSK-04] 'task-started' を発火する全操作 (アップロード・削除等を含む) で
+  // 即時リフレッシュを行う (明示呼び出しと併用。連続呼び出しは inFlight /
+  // queuedImmediate ガードにより最大 2 回のフェッチに収まる)。
+  window.addEventListener('task-started', () => refreshNotificationsNow())
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) startNotificationPolling()
   })

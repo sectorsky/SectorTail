@@ -223,7 +223,9 @@ class MinecraftServer(Base):
     # rcon_password は core.crypto.encrypt_str (Fernet) で暗号化して保持する
     # (平文保存禁止。discord_bot_token 等と同じ取り扱い)。
     # rcon_port: None = 未設定 (既定 25575 として同期される)。
-    rcon_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
+    # [TSK-02] RCON の既定を無効 (false) に変更。新規行の既定のみに効き、
+    # 既存レコードの値は変更しない (非破壊・後方互換)。
+    rcon_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     rcon_port: Mapped[int | None] = mapped_column(Integer, nullable=True)
     rcon_password: Mapped[str] = mapped_column(String(128), default="", server_default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

@@ -890,9 +890,10 @@ async def create_server(
         if manual_url:
             extra_jvm = f"bedrock_manual_url={manual_url}"
 
-    # [TSK-06] RCON 設定 (Java 版のみ)。未指定 (None) は既定 (有効 / 25575)。
-    # Bedrock では RCON 非対応のため無効として保持する。
-    rcon_enabled = (stype != "bedrock") if payload.rcon_enabled is None else bool(payload.rcon_enabled)
+    # [TSK-06/TSK-02] RCON 設定。未指定 (None) の既定は無効 (false) に統一。
+    # Bedrock では RCON 非対応のため常に無効として保持される (既定が False のため
+    # 明示指定がなければ自動的に無効)。
+    rcon_enabled = False if payload.rcon_enabled is None else bool(payload.rcon_enabled)
     rcon_port = payload.rcon_port
     # [TSK-06] RCON ポートの範囲・重複バリデーション (port / port_secondary との重複拒否)
     if rcon_port is not None:
@@ -2009,8 +2010,8 @@ async def import_from_directory(
         directory=os.path.abspath(directory),
         status="stopped",
         eula_accepted=eula_accepted,
-        # [TSK-06] RCON 設定 (Java 版のみ既定有効。Bedrock は無効)
-        rcon_enabled=(stype != "bedrock"),
+        # [TSK-06/TSK-02] RCON 設定 (既定は無効。Bedrock でも常に無効)
+        rcon_enabled=False,
     )
     db.add(server)
     await _log_audit(db, current_user, "server_import", name,
@@ -2125,8 +2126,8 @@ async def import_from_zip(
         directory=os.path.abspath(server_dir),
         status="stopped",
         eula_accepted=eula_accepted,
-        # [TSK-06] RCON 設定 (Java 版のみ既定有効。Bedrock は無効)
-        rcon_enabled=(stype != "bedrock"),
+        # [TSK-06/TSK-02] RCON 設定 (既定は無効。Bedrock でも常に無効)
+        rcon_enabled=False,
     )
     db.add(server)
     await _log_audit(db, current_user, "server_import_zip", name,

@@ -269,7 +269,7 @@ class ServerOut(BaseModel):
     bedrock_version: Optional[str] = None
     last_started_at: Optional[datetime] = None
     # [TSK-06] RCON 設定。パスワード本体は絶対に返さず、設定済みフラグのみ返却する。
-    rcon_enabled: bool = True
+    rcon_enabled: bool = False  # [TSK-02] シリアライズ時の既定も OFF に統一
     rcon_port: Optional[int] = None
     rcon_password_set: bool = False
     @field_serializer("created_at")

@@ -531,7 +531,7 @@
     "cap_note_requires_carpet_mod": "Requires Carpet mod or equivalent",
     "cap_reason_jmx_not_configured": "JMX integration is not configured (enable metrics_jmx_enabled and set a Jolokia / Prometheus URL in settings)",
     "cap_reason_jmx_host_not_allowed": "For security, JMX endpoints are restricted to localhost",
-    "cap_reason_rcon_not_configured": "RCON is not configured (set enable-rcon=true and rcon.password in server.properties)",
+    "cap_reason_rcon_not_configured": "RCON is not configured (set enable-rcon=true and rcon.password in server.properties, or enable it in the RCON section of the server settings page)",
     "cap_reason_connection_failed": "Could not connect to the integration endpoint",
     "cap_reason_auth_failed": "RCON authentication failed (check rcon.password)",
     "cap_reason_plugin_missing": "A supporting plugin / mod (e.g. spark) is not installed",

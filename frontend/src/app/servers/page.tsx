@@ -13,6 +13,9 @@ import { Plus, RefreshCw, X, Trash2, AlertTriangle, HardDriveDownload, FolderOpe
 import toast from 'react-hot-toast'
 import { useI18n } from '@/contexts/I18nContext'
 import { extractErrorMessage } from '@/lib/utils'
+// [TSK-04] タスク起動直後に通知ストアへ即時リフレッシュを要求し、
+// ヘッダーの通知バッジ反映遅延 (最大 5s) を解消する。
+import { refreshNotificationsNow } from '@/lib/notificationStore'
 
 const SERVER_TYPES = ['vanilla', 'paper', 'forge', 'neoforge', 'fabric', 'bedrock'] as const
 const INPUT_CLS = 'w-full px-3 py-2.5 rounded-xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white font-semibold focus:outline-none focus:border-pastel-blue text-sm'
@@ -377,6 +380,8 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
       toast.success(t('servers.create_success'))
       // タスクが即座に表示されるようカスタムイベントを発火
       window.dispatchEvent(new CustomEvent('task-started'))
+      // [TSK-04] 作成タスク開始を通知ストアへ即時反映 (ポーリング再スケジュール)
+      refreshNotificationsNow()
       onCreated(); onClose()
     } catch (e: any) {
       const detail = extractErrorMessage(e, t('common.error'), t)

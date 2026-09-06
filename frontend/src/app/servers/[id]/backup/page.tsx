@@ -35,6 +35,8 @@ import { Archive, CalendarRange, Play, Plus, Settings, Trash2, Upload } from 'lu
 import toast from 'react-hot-toast'
 
 import BackButton from '@/components/BackButton'
+// [TSK-04] バックアップ / リストア開始直後に通知ストアへ即時リフレッシュを要求
+import { refreshNotificationsNow } from '@/lib/notificationStore'
 import BackupProfileModal from '@/components/backup/BackupProfileModal'
 import BackupHistoryList from '@/components/backup/BackupHistoryList'
 import RestoreModal from '@/components/backup/RestoreModal'
@@ -109,6 +111,8 @@ export default function BackupPage() {
     try {
       await backupApi.runProfile(serverId, id)
       window.dispatchEvent(new CustomEvent('task-started'))
+      // [TSK-04] バックアップ開始を通知ストアへ即時反映
+      refreshNotificationsNow()
       startPolling()
       toast.success(t('backup.create_success'))
       load(false)
@@ -127,6 +131,8 @@ export default function BackupPage() {
     toast.success(t('backup.restore_success'))
     setRestoreTarget(null)
     window.dispatchEvent(new CustomEvent('task-started'))
+    // [TSK-04] リストア開始を通知ストアへ即時反映
+    refreshNotificationsNow()
   }
 
   /**

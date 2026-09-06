@@ -60,8 +60,8 @@ export default function ServerSettingsPage() {
     launch_file: '',
     auto_restart: false, metrics_retention_days: '',
     discord_bot_token: '', discord_channel_id: '', dynmap_url: '',
-    // [TSK-06] RCON 連携設定 (Java 版のみ)
-    rcon_enabled: true,
+    // [TSK-06/TSK-02] RCON 連携設定 (Java 版のみ)。既定は無効 (false) に統一
+    rcon_enabled: false,
     rcon_port: '',
   })
   // [TSK-06] RCON パスワード設定済みフラグ (ServerOut.rcon_password_set) と再生成中状態
@@ -121,7 +121,8 @@ export default function ServerSettingsPage() {
         discord_bot_token: '', discord_channel_id: s.discord_channel_id,
         dynmap_url: s.dynmap_url,
         // [TSK-06] RCON 設定 (Java 版のみ)。パスワード本体は API から返らない。
-        rcon_enabled: (s as any).rcon_enabled !== false,
+        // [TSK-02] 値未取得時は false 扱い (既定 OFF 方針)
+        rcon_enabled: (s as any).rcon_enabled === true,
         rcon_port: (s as any).rcon_port != null ? String((s as any).rcon_port) : '',
       })
       setRconPasswordSet(Boolean((s as any).rcon_password_set))
@@ -133,6 +134,10 @@ export default function ServerSettingsPage() {
 
   const save = async () => {
     if (!server) return
+    // [TSK-01] isBedrock はハンドラ冒頭で宣言する。
+    // 以前は RCON 分岐が宣言より前に参照しており、TDZ の ReferenceError で
+    // try 全体が catch に落下し「保存に失敗しました」が常に表示されていた。
+    const isBedrock = server.server_type === 'bedrock'
     setSaving(true)
     try {
       const payload: any = { ...form }
@@ -214,7 +219,7 @@ export default function ServerSettingsPage() {
       //   Java    : UI 内部表現 → server.properties 保存形式
       //             (§→§, 改行→\n, 1.19 以下は非 ASCII を \uXXXX)
       //   Bedrock : server-name は単一行文字列 (セミコロン禁止)
-      const isBedrock = server.server_type === 'bedrock'
+      // [TSK-01] isBedrock は save 冒頭で宣言済み (重複宣言は再宣言エラーのため削除)
       if (isBedrock) {
         const nameErr = validateBedrockServerName(form.motd)
         if (nameErr) {

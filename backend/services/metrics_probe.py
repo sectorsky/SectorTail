@@ -983,6 +983,14 @@ def edition_capabilities(
         }
 
     plugin_note = "requires_spark_plugin" if rcon_configured else None
+    # [TSK-03] RCON をサポートしないエディション (Bedrock 等) の判定。
+    # 将来のエディション追加に備え集合で管理する。
+    # 非対応エディションでは RCON 依存指標の理由コードを "rcon_not_configured"
+    # ではなく "edition_not_supported" で返す (Bedrock には RCON 自体が存在せず、
+    # 「RCON が未設定です」という案内は誤導となるため)。
+    rcon_capable = st not in ("bedrock",)
+    rcon_reason = "rcon_not_configured" if rcon_capable else "edition_not_supported"
+    rcon_note = plugin_note if rcon_capable else None
     return {
         "platform": "termux" if termux else platform.system().lower(),
         "edition": st,
@@ -1021,14 +1029,15 @@ def edition_capabilities(
             ),
             # [第7回: F-16] Tile Entity / チャンク / ロード時間は
             # RCON + 計測プラグイン連携経由 (未設定なら理由コードを返す)。
+            # [TSK-03] Bedrock 等の RCON 非対応エディションは edition_not_supported。
             "tile_entity_count": _cap(
-                rcon_configured, reason="rcon_not_configured", note=plugin_note
+                rcon_capable and rcon_configured, reason=rcon_reason, note=rcon_note
             ),
             "loaded_chunks_count": _cap(
-                rcon_configured, reason="rcon_not_configured", note=plugin_note
+                rcon_capable and rcon_configured, reason=rcon_reason, note=rcon_note
             ),
             "world_load_time": _cap(
-                rcon_configured, reason="rcon_not_configured", note=plugin_note
+                rcon_capable and rcon_configured, reason=rcon_reason, note=rcon_note
             ),
             "world_size_mb": _cap(True),
             "player_analysis": _cap(True),
@@ -1036,13 +1045,13 @@ def edition_capabilities(
         # [第7回追加] 連携方式 (Console / RCON / JMX / Plugin) ごとの対応状態。
         "integrations": {
             "console": _cap(True),
-            "rcon": _cap(rcon_configured, reason="rcon_not_configured"),
+            "rcon": _cap(rcon_capable and rcon_configured, reason=rcon_reason),
             "jmx": _cap(jmx_configured, reason="jmx_not_configured"),
             # [TSK-05] ローカル計測 (jcmd) 連携の対応状態を追加 (既存キーは不変更)。
             "jcmd": _cap(
                 jvm_local_available,
                 reason=(jvm_local_reason or "jcmd_unavailable"),
             ),
-            "plugin": _cap(rcon_configured, reason="rcon_not_configured", note=plugin_note),
+            "plugin": _cap(rcon_capable and rcon_configured, reason=rcon_reason, note=rcon_note),
         },
     }

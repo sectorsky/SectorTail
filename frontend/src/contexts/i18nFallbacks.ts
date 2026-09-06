@@ -132,6 +132,11 @@ export const BUILTIN_FALLBACK_JA: LangData = {
     not_authenticated: '認証されていません。再度ログインしてください。',
     session_expired: 'セッションが切れたか、認証が解除されました。再度ログインしてください。',
   },
+  // [TSK-02/TSK-03] analytics 理由メッセージ (data/lang と同期・ja/en 対称)
+  analytics: {
+    cap_reason_rcon_not_configured: 'RCON が未設定です (server.properties で enable-rcon=true と rcon.password を設定するか、サーバー設定画面の RCON セクションで有効化してください)',
+    cap_reason_edition_not_supported: 'このエディションでは取得できません',
+  },
   // [F-153] コンソールの WS フォールバック通知
   console: {
     ws_fallback: 'WebSocket に接続できないため、HTTP ポーリングモードで動作しています(コンソール更新が遅れる場合があります)。',
@@ -323,6 +328,10 @@ export const BUILTIN_FALLBACK_EN: LangData = {
     forecast_status_insufficient_data: 'Not enough data to forecast',
     forecast_status_unknown: 'Forecast unavailable (unknown state)',
     cap_reason_jcmd_unavailable: 'The local JVM measurement tool (jcmd) is not available in this environment (e.g. Termux)',
+    // [TSK-02] RCON 未設定メッセージにサーバー設定画面経路を追記 (data/lang と同期)
+    cap_reason_rcon_not_configured: 'RCON is not configured (set enable-rcon=true and rcon.password in server.properties, or enable it in the RCON section of the server settings page)',
+    // [TSK-03] Bedrock 等 RCON 非対応エディション向けの理由メッセージ
+    cap_reason_edition_not_supported: 'Not available on this edition',
     jvm_source_jcmd: 'Source: local measurement (jcmd)',
     jvm_source_jmx: 'Source: JMX integration',
   },

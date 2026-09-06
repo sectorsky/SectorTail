@@ -72,21 +72,24 @@ export default function AuditPage() {
           </button>
         </div>
 
-        {/* [今回追加] キーワードフィルタ (権限変更・高危険操作の追跡用) */}
-        <div className="card-puffy flex items-center gap-3 p-3">
+        {/* [今回追加] キーワードフィルタ (権限変更・高危険操作の追跡用)
+            [TSK-05] flex-wrap 化し、狭幅 (縦長スマホ等) では入力欄が 1 行目を
+            専有し、セレクト + 検索ボタンが 2 行目へ折り返す構成に変更。
+            sm 以上では従来の 1 行レイアウトを維持する。 */}
+        <div className="card-puffy flex flex-wrap items-center gap-3 p-3">
           <Search size={16} className="flex-shrink-0 text-gray-400" />
           <input
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') load() }}
             placeholder={t('common.search')}
-            className="min-w-0 flex-1 rounded-xl border-2 border-pastel-blue/40 px-3 py-2 text-sm focus:outline-none dark:border-dream-border dark:bg-dream-surface dark:text-white"
+            className="min-w-0 flex-1 basis-full sm:basis-auto rounded-xl border-2 border-pastel-blue/40 px-3 py-2 text-sm focus:outline-none dark:border-dream-border dark:bg-dream-surface dark:text-white"
           />
           <select
             value={action}
             onChange={(e) => setAction(e.target.value)}
             aria-label={t('audit.action_filter.label')}
-            className="rounded-xl border-2 border-pastel-blue/40 bg-white px-3 py-2 text-sm font-semibold text-gray-700 focus:outline-none dark:border-dream-border dark:bg-dream-surface dark:text-white"
+            className="min-w-0 flex-1 sm:flex-none rounded-xl border-2 border-pastel-blue/40 bg-white px-3 py-2 text-sm font-semibold text-gray-700 focus:outline-none dark:border-dream-border dark:bg-dream-surface dark:text-white"
           >
             <option value="">{t('audit.action_filter.all')}</option>
             {actions.map(value => <option key={value} value={value}>{getActionLabel(value)}</option>)}

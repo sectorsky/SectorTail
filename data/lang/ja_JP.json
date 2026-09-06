@@ -531,7 +531,7 @@
     "cap_note_requires_carpet_mod": "Carpet MOD 等が必要です",
     "cap_reason_jmx_not_configured": "JMX 連携が未設定です (全体設定で metrics_jmx_enabled を有効化し、Jolokia / Prometheus の URL を設定してください)",
     "cap_reason_jmx_host_not_allowed": "セキュリティ上、JMX の接続先は localhost に限定されています",
-    "cap_reason_rcon_not_configured": "RCON が未設定です (server.properties で enable-rcon=true と rcon.password を設定してください)",
+    "cap_reason_rcon_not_configured": "RCON が未設定です (server.properties で enable-rcon=true と rcon.password を設定するか、サーバー設定画面の RCON セクションで有効化してください)",
     "cap_reason_connection_failed": "連携先に接続できませんでした",
     "cap_reason_auth_failed": "RCON 認証に失敗しました (rcon.password を確認してください)",
     "cap_reason_plugin_missing": "対応プラグイン / MOD (spark 等) が導入されていません",
