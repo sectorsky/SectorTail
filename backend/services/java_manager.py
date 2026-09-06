@@ -103,7 +103,14 @@ def get_java_executable(java_dir: str) -> str:
             for f in files:
                 if f == exe:
                     full = os.path.join(root, f)
-                    return full
+                    # [TSK-04] exec 系 API (asyncio.create_subprocess_exec 等) へは
+                    # 必ず絶対パスを返す。子プロセスは cwd= (servers/<name>) 基準で
+                    # 相対パスを解決するため、settings.JAVA_DIR ("./java_runtimes")
+                    # 配下の相対パスをそのまま返すと [Errno 2] で起動不能となる
+                    # (Ubuntu / Termux で顕在。Windows も共通で絶対パス化する)。
+                    # なおフォールバックの "java" (PATH 解決に委ねる特殊値) は
+                    # 絶対パス化しない (下の return を維持)。
+                    return os.path.abspath(full)
     except PermissionError as e:
         logger.warning(f"get_java_executable: permission error walking {java_dir}: {e}")
     except OSError as e:

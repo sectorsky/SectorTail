@@ -29,8 +29,14 @@ export default function ForecastCard({ serverId }: { serverId: string }) {
     return () => { cancelled = true }
   }, [serverId, metric, days])
 
+  // [TSK-07] バックエンドが将来新しい status を返してもキーが生表示されないよう、
+  // 翻訳結果がキーと一致 (= 未定義) なら forecast_status_unknown へフォールバックする。
   const statusText = data && data.status !== 'ok'
-    ? t(`analytics.forecast_status_${data.status}`)
+    ? (() => {
+        const key = `analytics.forecast_status_${data.status}`
+        const translated = t(key)
+        return translated !== key ? translated : t('analytics.forecast_status_unknown')
+      })()
     : ''
 
   return (

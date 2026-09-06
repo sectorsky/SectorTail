@@ -70,6 +70,21 @@ def _decode_line(raw: bytes) -> str:
     return raw.decode("utf-8", errors="replace")
 
 
+# [TSK-04] exec 系 API へ渡す実行ファイルパスの絶対パス化ガード (防御的・二重防御)。
+# java_path がパス区切り文字を含みかつ絶対パスでない場合のみ abspath 化する。
+# "java" のような裸のコマンド名 (PATH 解決に委ねる特殊値) は変換しない。
+# 純粋関数として実装し単体テスト可能とする。OS 非依存 (Windows / Ubuntu / Termux 共通)。
+def _absolutize_executable_path(exe_path: str) -> str:
+    if not exe_path:
+        return exe_path
+    if os.path.isabs(exe_path):
+        return exe_path
+    # パス区切り (/ または \\) を含まない裸のコマンド名 ("java" 等) は PATH 解決に委ねる
+    if os.sep not in exe_path and (os.altsep is None or os.altsep not in exe_path):
+        return exe_path
+    return os.path.abspath(exe_path)
+
+
 class MinecraftProcess:
     """Java版サーバーのプロセス管理"""
 
@@ -175,6 +190,11 @@ class MinecraftProcess:
             java_path=self.java_path,
             server_dir=self.server_dir,
         )
+        # [TSK-04] 起動 argv 先頭トークン (java_path) の防御的絶対パス化。
+        # cwd=server_dir 指定の子プロセスは相対パスを子の cwd 基準で解決するため、
+        # 相対パスが混入すると [Errno 2] で起動不能となる (Ubuntu / Termux で顕在)。
+        if cmd:
+            cmd[0] = _absolutize_executable_path(cmd[0])
 
         try:
             self.process = await asyncio.create_subprocess_exec(
@@ -192,7 +212,11 @@ class MinecraftProcess:
             logger.info(f"Server {self.server_id} started (PID={self.pid})")
             return True
         except Exception as e:
-            logger.error(f"Failed to start server {self.server_id}: {e}")
+            # [TSK-04] 診断性向上: 解決済み argv と cwd を ERROR ログに含める。
+            logger.error(
+                f"Failed to start server {self.server_id}: {e} "
+                f"(cmd={cmd!r}, cwd={self.server_dir})"
+            )
             self.status = "crashed"
             return False
 
@@ -463,6 +487,10 @@ class BedrockProcess(MinecraftProcess):
             existing = env.get("LD_LIBRARY_PATH", "")
             env["LD_LIBRARY_PATH"] = f"{self.server_dir}:{existing}" if existing else self.server_dir
 
+        # [TSK-04] Bedrock 実行ファイルも絶対パス化してから spawn する
+        # (cwd=server_dir 基準の相対解決を防ぐ横断適用)。
+        exe = _absolutize_executable_path(exe)
+
         try:
             self.process = await asyncio.create_subprocess_exec(
                 exe,
@@ -480,7 +508,10 @@ class BedrockProcess(MinecraftProcess):
             logger.info(f"Bedrock server {self.server_id} started (PID={self.pid})")
             return True
         except Exception as e:
-            logger.error(f"Failed to start Bedrock server {self.server_id}: {e}")
+            logger.error(
+                f"Failed to start Bedrock server {self.server_id}: {e} "
+                f"(exe={exe}, cwd={self.server_dir})"
+            )
             self.status = "crashed"
             return False
 
@@ -543,6 +574,9 @@ class FabricProcess(MinecraftProcess):
             java_path=self.java_path,
             server_dir=self.server_dir,
         )
+        # [TSK-04] 起動 argv 先頭トークン (java_path) の防御的絶対パス化。
+        if cmd:
+            cmd[0] = _absolutize_executable_path(cmd[0])
 
         try:
             self.process = await asyncio.create_subprocess_exec(
@@ -563,7 +597,10 @@ class FabricProcess(MinecraftProcess):
             )
             return True
         except Exception as e:
-            logger.error(f"Failed to start Fabric server {self.server_id}: {e}")
+            logger.error(
+                f"Failed to start Fabric server {self.server_id}: {e} "
+                f"(cmd={cmd!r}, cwd={self.server_dir})"
+            )
             self.status = "crashed"
             return False
 
@@ -660,6 +697,10 @@ class ForgeProcess(MinecraftProcess):
             java_path=self.java_path,
             server_dir=self.server_dir,
         )
+        # [TSK-04] 起動 argv 先頭トークン (java_path) の防御的絶対パス化。
+        # run.sh / argfile 経由起動でも先頭は java 実行ファイルのため共通適用。
+        if cmd:
+            cmd[0] = _absolutize_executable_path(cmd[0])
         launch_mode = (
             "argfile" if argfile_path
             else ("run_script" if os.path.isfile(run_script_path) else "jar_direct")
@@ -698,7 +739,10 @@ class ForgeProcess(MinecraftProcess):
             )
             return True
         except Exception as e:
-            logger.error(f"Failed to start Forge server {self.server_id}: {e}")
+            logger.error(
+                f"Failed to start Forge server {self.server_id}: {e} "
+                f"(cmd={cmd!r}, cwd={self.server_dir})"
+            )
             self.status = "crashed"
             return False
 
@@ -801,6 +845,9 @@ class NeoForgeProcess(ForgeProcess):
             java_path=self.java_path,
             server_dir=self.server_dir,
         )
+        # [TSK-04] 起動 argv 先頭トークン (java_path) の防御的絶対パス化。
+        if cmd:
+            cmd[0] = _absolutize_executable_path(cmd[0])
         launch_mode = (
             "argfile" if argfile_path
             else ("run_script" if os.path.isfile(run_script_path) else "jar_direct")
@@ -839,7 +886,10 @@ class NeoForgeProcess(ForgeProcess):
             )
             return True
         except Exception as e:
-            logger.error(f"Failed to start NeoForge server {self.server_id}: {e}")
+            logger.error(
+                f"Failed to start NeoForge server {self.server_id}: {e} "
+                f"(cmd={cmd!r}, cwd={self.server_dir})"
+            )
             self.status = "crashed"
             return False
 

@@ -421,14 +421,30 @@ async def get_server_capabilities(
     if server is None:
         raise HTTPException(status_code=404, detail="i18n:api.servers.not_found")
     # [第7回追加: F-14/F-16] RCON / JMX 連携の設定有無を能力情報へ反映する。
+    # [TSK-06] RCON 解決は DB 値優先 (server レコードを渡す)。
     from services.metrics_service import resolve_jmx_url, resolve_rcon_config
 
-    rcon_cfg = await resolve_rcon_config(getattr(server, "directory", "") or "")
+    rcon_cfg = await resolve_rcon_config(getattr(server, "directory", "") or "", server=server)
     jmx_url = await resolve_jmx_url(server_id)
+    # [TSK-05] JMX 未設定時のローカル計測 (jcmd) 利用可否を能力情報へ反映する。
+    # Bedrock は JVM を持たないため対象外。jcmd が解決できれば稼働中でなくても
+    # 「利用可能な能力」として supported=true とする (停止中の表示は not_measured)。
+    from services.metrics_probe import jcmd_local_available
+    from services.minecraft import MinecraftManager
+
+    _is_bedrock = (server.server_type or "").lower() == "bedrock"
+    _proc = MinecraftManager.get(server_id)
+    _java_hint = getattr(_proc, "java_path", "") if _proc else ""
+    jvm_local = (not _is_bedrock) and jcmd_local_available(_java_hint)
     caps = edition_capabilities(
         server.server_type or "vanilla",
         rcon_configured=rcon_cfg is not None,
         jmx_configured=bool(jmx_url),
+        jvm_local_available=jvm_local,
+        jvm_local_reason=(
+            None if jvm_local
+            else ("edition_not_supported" if _is_bedrock else "jcmd_unavailable")
+        ),
     )
     return MetricsCapabilitiesOut(
         server_id=server_id,

@@ -82,9 +82,19 @@ async def console_ws(server_id: str, websocket: WebSocket, token: str = ""):
 
     proc = MinecraftManager.get(server_id)
     if not proc:
+        # [TSK-03] プロセス未登録 (= サーバー停止中 / 起動失敗) は WS インフラ障害では
+        # ないため、アプリケーション定義の close code 4004 で明示して切断する
+        # (4001=認証失敗 / 4003=権限不足 の既存体系に連番で追加。WebSocket 標準の
+        #  アプリケーションコード帯 4000-4999 内で全ブラウザ共通に扱える)。
+        # フロントエンドは 4004 受信時に再接続・HTTP フォールバックを行わず
+        # 「サーバー停止中」表示へ遷移する。
+        logger.info(
+            f"console_ws: no managed process for server {server_id}; "
+            f"closing with code 4004 (server stopped)"
+        )
         try:
             await websocket.send_text(json.dumps({"type": "server_stopped"}))
-            await websocket.close()
+            await websocket.close(code=4004)
         except Exception:
             pass
         return

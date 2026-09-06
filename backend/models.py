@@ -219,6 +219,13 @@ class MinecraftServer(Base):
     discord_channel_id: Mapped[str] = mapped_column(String(64), default="")
     discord_bot_token: Mapped[str] = mapped_column(String(128), default="")
     dynmap_url: Mapped[str] = mapped_column(String(256), default="")
+    # [TSK-06] RCON 連携設定 (Java 版のみ。Bedrock では保持のみで無視される)。
+    # rcon_password は core.crypto.encrypt_str (Fernet) で暗号化して保持する
+    # (平文保存禁止。discord_bot_token 等と同じ取り扱い)。
+    # rcon_port: None = 未設定 (既定 25575 として同期される)。
+    rcon_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
+    rcon_port: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    rcon_password: Mapped[str] = mapped_column(String(128), default="", server_default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
     backups = relationship("Backup", back_populates="server", lazy="select", cascade="all, delete-orphan")

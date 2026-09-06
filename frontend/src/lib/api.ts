@@ -29,13 +29,17 @@ export function getApiBase(): string {
 
 export function getWsBase(): string {
   if (typeof window === 'undefined') return 'ws://localhost:11443'
+  // [TSK-03] 直接ポート接続が必要な環境向けの明示上書きのみ残す。
+  if (process.env.NEXT_PUBLIC_WS_URL) return process.env.NEXT_PUBLIC_WS_URL
   if (process.env.NEXT_PUBLIC_API_URL) {
     return process.env.NEXT_PUBLIC_API_URL.replace(/^http/, 'ws')
   }
-  if (window.location.protocol === 'https:') {
-    return `wss://${window.location.host}`
-  }
-  return `ws://${window.location.hostname}:11443`
+  // [TSK-03] HTTP API (getApiBase) と方針統一: 常に同一オリジン (window.location.host)
+  // の WS を既定とし、Next.js rewrites 経由でバックエンドへ到達させる。
+  // これにより HTTPS / リバースプロキシ / LAN IP 直打ちの全経路で
+  // WS が HTTP API と同一の到達性を持つ (旧実装の ws://<hostname>:11443 直結を廃止)。
+  const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
+  return `${proto}//${window.location.host}`
 }
 
 /**
@@ -173,6 +177,8 @@ export const serverApi = {
   systemInfo: () => api.get('/servers/system/info'),
   broadcast: (id: string, message: string) => api.post(`/servers/${id}/broadcast`, { message }),
   launchPreview: (id: string, data: any) => api.post(`/servers/${id}/launch-preview`, data),
+  // [TSK-06] RCON パスワード再生成 (高危険操作のため再認証 withReauth を必須化)。
+  regenerateRcon: (id: string) => withReauth(() => api.post(`/servers/${id}/rcon/regenerate`)),
 }
 
 export const serverTagApi = {

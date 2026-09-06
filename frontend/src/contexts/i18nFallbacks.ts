@@ -304,6 +304,44 @@ export const BUILTIN_FALLBACK_EN: LangData = {
   console: {
     ws_fallback: 'WebSocket is unavailable; running in HTTP polling mode (console updates may be delayed).',
     ws_disconnected: 'Console connection lost. Reconnecting…',
+    // [TSK-03] Server stopped notice (WS close code 4004)
+    server_stopped_notice: 'The server is stopped. The console will connect automatically when it starts',
+  },
+  // [TSK-04/TSK-06] API errors (prevents raw key exposure when t is not provided) and RCON results
+  api: {
+    servers: {
+      start_failed_spawn: 'Failed to spawn the server process (check the executable path and working directory)',
+      rcon_regenerated: 'RCON password regenerated. It takes effect after the server restarts',
+      rcon_port_in_use: 'RCON port {port} conflicts with the main/secondary port',
+      bedrock_manual_url_failed: 'Could not determine the latest Bedrock version automatically. Please enter the download URL manually in the creation form',
+    },
+  },
+  // [TSK-07] Forecast card missing keys
+  analytics: {
+    hm_field_disk_free_mb: 'Disk free space',
+    hm_field_world_size_mb: 'World size',
+    forecast_status_insufficient_data: 'Not enough data to forecast',
+    forecast_status_unknown: 'Forecast unavailable (unknown state)',
+    cap_reason_jcmd_unavailable: 'The local JVM measurement tool (jcmd) is not available in this environment (e.g. Termux)',
+    jvm_source_jcmd: 'Source: local measurement (jcmd)',
+    jvm_source_jmx: 'Source: JMX integration',
+  },
+  // [TSK-02/TSK-06] Server creation form / settings page keys
+  servers: {
+    form: {
+      launch_file_placeholder_bedrock: 'bedrock_server',
+      launch_file_hint_bedrock: 'Bedrock executable name (default: bedrock_server / bedrock_server.exe on Windows)',
+    },
+    settings: {
+      rcon_section: 'RCON integration (advanced world metrics)',
+      rcon_enabled: 'Enable RCON',
+      rcon_port: 'RCON port',
+      rcon_password: 'RCON password',
+      rcon_regenerate: 'Regenerate password',
+      rcon_note_plain: 'The password is written to server.properties in plain text (Minecraft server specification)',
+      rcon_restart_note: 'RCON changes take effect after the server restarts',
+      rcon_bedrock_unavailable: 'RCON is not available on Bedrock Edition',
+    },
   },
   // [F-205] 7-Zip not installed error
   backup: {

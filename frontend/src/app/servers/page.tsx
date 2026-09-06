@@ -366,6 +366,13 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
       if (isBedrock && bedrockManualUrl.trim()) {
         payload.bedrock_manual_url = bedrockManualUrl.trim()
       }
+      // [TSK-02] Bedrock には jar 概念が存在しないため、jar_file / launch_file は
+      // 空送信としバックエンドの正規化 (jar_file="" / launch_file=bedrock_server[.exe])
+      // に委譲する。schemas.ServerCreate.jar_file の既定値 "server.jar" の流入を防ぐ。
+      if (isBedrock) {
+        payload.jar_file = ''
+        payload.launch_file = ''
+      }
       await serverApi.create(payload)
       toast.success(t('servers.create_success'))
       // タスクが即座に表示されるようカスタムイベントを発火

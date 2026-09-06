@@ -162,6 +162,16 @@ export default function ConsolePage() {
       }
       // [今回追加] 権限拒否 (close code 4003) の場合は再接続しない
       if (ev && ev.code === 4003) { setConnected(false); return }
+      // [TSK-03] サーバー停止中 (close code 4004) の場合は再接続・HTTP フォールバックを
+      // 行わず「サーバー停止中」表示へ遷移する。onmessage より先に onclose が発火する
+      // ケースでも誤ってフォールバックへ落ちないようにする。
+      if (ev && ev.code === 4004) {
+        serverStoppedRef.current = true
+        setServerStatus('stopped')
+        setConnected(false)
+        toast(t('console.server_stopped_notice'))
+        return
+      }
       if (unmountedRef.current) return
       // [F-153] 確立済み接続の切断は i18n キーで通知する
       if (wasConnectedRef.current) {
@@ -330,7 +340,8 @@ export default function ConsolePage() {
         pollStatus()
       }, 2000)
     } catch (err: any) {
-      toast.error(err?.response?.data?.detail || t('server_detail.action_error'))
+      // [TSK-04] i18n キー生表示を防ぐため extractErrorMessage に t を必ず渡す
+      toast.error(extractErrorMessage(err, t('server_detail.action_error'), t))
       await pollStatus()
     } finally {
       setActionLoading(null)
@@ -347,7 +358,8 @@ export default function ConsolePage() {
       toast.success(t('server_detail.stop_success'))
       await pollStatus()
     } catch (err: any) {
-      toast.error(err?.response?.data?.detail || t('server_detail.action_error'))
+      // [TSK-04] i18n キー生表示を防ぐため extractErrorMessage に t を必ず渡す
+      toast.error(extractErrorMessage(err, t('server_detail.action_error'), t))
       await pollStatus()
     } finally {
       setActionLoading(null)
@@ -375,7 +387,8 @@ export default function ConsolePage() {
         pollStatus()
       }, 3000)
     } catch (err: any) {
-      toast.error(err?.response?.data?.detail || t('server_detail.action_error'))
+      // [TSK-04] i18n キー生表示を防ぐため extractErrorMessage に t を必ず渡す
+      toast.error(extractErrorMessage(err, t('server_detail.action_error'), t))
       await pollStatus()
     } finally {
       setActionLoading(null)

@@ -46,7 +46,10 @@ from __future__ import annotations
 
 import logging
 import os
+import secrets
 from typing import Dict, Optional, Tuple
+
+from core.crypto import encrypt_str, decrypt_str
 
 logger = logging.getLogger(__name__)
 
@@ -86,6 +89,47 @@ _MOTD_KEY_BY_TYPE: Dict[str, str] = {
 }
 
 _MOTD_KEY = "motd"  # 後方互換の参照用 (Java の保存先キー)
+
+# ──────────────────────────────────────────────
+# [TSK-06] RCON 連携設定キー (Java 版のみ。Bedrock は対象外)
+# ──────────────────────────────────────────────
+_RCON_ENABLE_KEY = "enable-rcon"
+_RCON_PORT_KEY = "rcon.port"
+_RCON_PASSWORD_KEY = "rcon.password"
+_RCON_KEYS = (_RCON_ENABLE_KEY, _RCON_PORT_KEY, _RCON_PASSWORD_KEY)
+_RCON_DEFAULT_PORT = 25575
+
+
+def _read_rcon_password(server) -> str:
+    """server.rcon_password (暗号化済み) を復号して返す。失敗時は空文字。"""
+    raw = getattr(server, "rcon_password", "") or ""
+    if not raw:
+        return ""
+    try:
+        return decrypt_str(raw)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning(f"Failed to decrypt RCON password: {exc}")
+        return ""
+
+
+def read_rcon_config_from_server(server) -> Optional[Tuple[str, int, str]]:
+    """[TSK-06] MinecraftServer レコードから RCON 接続設定 (host, port, password) を解決する。
+
+    - Java 版以外 / rcon_enabled=False / パスワード未設定の場合は None。
+    - ポート未設定 (None) は既定 25575。
+    - 接続先は同一ホストの管理下プロセス前提のため 127.0.0.1 固定。
+    """
+    if getattr(server, "server_type", "").lower() == "bedrock":
+        return None
+    if not getattr(server, "rcon_enabled", True):
+        return None
+    password = _read_rcon_password(server)
+    if not password:
+        return None
+    port = getattr(server, "rcon_port", None) or _RCON_DEFAULT_PORT
+    if not (1 <= int(port) <= 65535):
+        return None
+    return ("127.0.0.1", int(port), password)
 
 
 def motd_property_key(server_type: str) -> str:
@@ -327,6 +371,38 @@ def sync_properties_to_db(server) -> Tuple[bool, bool]:
         server.motd = file_motd
         motd_changed = True
 
+    # ── [TSK-06] RCON 設定の逆方向取り込み (Java 版のみ) ──
+    # ファイルエディタ等で enable-rcon / rcon.port / rcon.password が
+    # 手動変更されていた場合に DB へ取り込み、双方向整合を保つ。
+    if (getattr(server, "server_type", "") or "").lower() != "bedrock":
+        rcon_changed = False
+        raw_enable = props.get(_RCON_ENABLE_KEY)
+        if raw_enable is not None:
+            file_enabled = raw_enable.strip().lower() == "true"
+            if getattr(server, "rcon_enabled", True) != file_enabled:
+                logger.info(f"RCON enable sync (properties -> db): {file_enabled} (server={server.name})")
+                server.rcon_enabled = file_enabled
+                rcon_changed = True
+        raw_rcon_port = props.get(_RCON_PORT_KEY)
+        if raw_rcon_port is not None:
+            try:
+                file_rcon_port = int(raw_rcon_port)
+                if 1 <= file_rcon_port <= 65535 and getattr(server, "rcon_port", None) != file_rcon_port:
+                    logger.info(f"RCON port sync (properties -> db): {file_rcon_port} (server={server.name})")
+                    server.rcon_port = file_rcon_port
+                    rcon_changed = True
+            except (TypeError, ValueError):
+                pass
+        raw_rcon_password = props.get(_RCON_PASSWORD_KEY)
+        if raw_rcon_password is not None and raw_rcon_password != _read_rcon_password(server):
+            logger.info(f"RCON password sync (properties -> db): server={server.name}")
+            server.rcon_password = encrypt_str(raw_rcon_password)
+            rcon_changed = True
+        if rcon_changed:
+            # 戻り値のタプル形状は維持しつつ、呼び出し側が commit するよう
+            # RCON 変更は port_changed 側に乗せて「変更有り」を伝える。
+            port_changed = True
+
     return port_changed, motd_changed
 
 
@@ -394,6 +470,34 @@ def sync_server_properties(server, *, create: bool = True) -> None:
                 str(raw_motd), getattr(server, "mc_version", "") or ""
             )
 
+    # ── [TSK-06] RCON 連携設定の順方向同期 (Java 版のみ) ──
+    # enable-rcon / rcon.port / rcon.password を server.properties へ自動書き込みする。
+    # rcon_enabled=True かつパスワード未設定の場合は secrets.token_urlsafe(24) で
+    # 自動生成して DB へ保存する (呼び出し側で commit)。ゼロコンフィグ方針の中核。
+    if server_type != "bedrock":
+        rcon_enabled = getattr(server, "rcon_enabled", True)
+        if rcon_enabled is not None:
+            port_values[_RCON_ENABLE_KEY] = "true" if rcon_enabled else "false"
+            if rcon_enabled:
+                rcon_port = getattr(server, "rcon_port", None) or _RCON_DEFAULT_PORT
+                port_values[_RCON_PORT_KEY] = str(int(rcon_port))
+                rcon_password = _read_rcon_password(server)
+                if not rcon_password:
+                    # [TSK-06] パスワード自動生成 (OS CSPRNG 経由の secrets を使用)。
+                    # DB には暗号化して保存し、properties には Minecraft 本体仕様上
+                    # やむを得ず平文で書き込む (設定画面にその旨の注意書きを表示)。
+                    rcon_password = secrets.token_urlsafe(24)
+                    try:
+                        server.rcon_password = encrypt_str(rcon_password)
+                        logger.info(
+                            f"RCON password auto-generated for server={getattr(server, 'name', '')}"
+                        )
+                    except Exception as exc:  # noqa: BLE001
+                        logger.warning(f"Failed to encrypt auto-generated RCON password: {exc}")
+                        rcon_password = ""
+                if rcon_password:
+                    port_values[_RCON_PASSWORD_KEY] = rcon_password
+
     props_path = _props_path(server_dir)
 
     if not os.path.isfile(props_path):
@@ -410,6 +514,10 @@ def sync_server_properties(server, *, create: bool = True) -> None:
                 motd_key = motd_property_key(server_type)
                 if motd_key in port_values:
                     f.write(f"{motd_key}={port_values[motd_key]}\n")
+                # [TSK-06] RCON キーも新規作成時に含める (Java 版のみ port_values に存在)
+                for rcon_key in _RCON_KEYS:
+                    if rcon_key in port_values:
+                        f.write(f"{rcon_key}={port_values[rcon_key]}\n")
             logger.info(
                 f"server.properties created with port={port} at {server_dir}"
             )

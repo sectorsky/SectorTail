@@ -257,7 +257,21 @@
     "bedrock_not_on_termux": "Bedrock servers are not supported on Termux",
     "bedrock_not_on_termux_hint": "Bedrock Dedicated Server is not supported on Android/Termux. Please use a Java Edition server.",
     "server_name_placeholder": "my-server",
-    "display_name_placeholder": "My Server"
+    "display_name_placeholder": "My Server",
+    "form": {
+      "launch_file_placeholder_bedrock": "bedrock_server",
+      "launch_file_hint_bedrock": "Bedrock executable name (default: bedrock_server / bedrock_server.exe on Windows)"
+    },
+    "settings": {
+      "rcon_section": "RCON integration (advanced world metrics)",
+      "rcon_enabled": "Enable RCON",
+      "rcon_port": "RCON port",
+      "rcon_password": "RCON password",
+      "rcon_regenerate": "Regenerate password",
+      "rcon_note_plain": "The password is written to server.properties in plain text (Minecraft server specification)",
+      "rcon_restart_note": "RCON changes take effect after the server restarts",
+      "rcon_bedrock_unavailable": "RCON is not available on Bedrock Edition"
+    }
   },
   "console": {
     "title": "Server Console",
@@ -332,7 +346,10 @@
     "source_none": "No log",
     "ws_fallback": "WebSocket is unavailable; running in HTTP polling mode (console updates may be delayed).",
     "ws_disconnected": "Console connection lost. Reconnecting…",
-    "command_send_failed": "Failed to send command"
+    "command_send_failed": "Failed to send command",
+    "server_stopped_notice": "The server is stopped. The console will connect automatically when it starts",
+    "ws_fallback_http": "WebSocket is unavailable; running in HTTP polling mode (console updates may be delayed)",
+    "ws_connecting": "Connecting to WebSocket…"
   },
   "audit": {
     "title": "Audit Logs",
@@ -762,7 +779,15 @@
     "report_format_html": "HTML (Preview)",
     "report_format_pdf": "PDF (Download)",
     "report_downloading": "Generating PDF report...",
-    "report_download_success": "Report downloaded successfully"
+    "report_download_success": "Report downloaded successfully",
+    "hm_field_disk_free_mb": "Disk free space",
+    "hm_field_world_size_mb": "World size",
+    "forecast_status_insufficient_data": "Not enough data to forecast",
+    "forecast_status_unknown": "Forecast unavailable (unknown state)",
+    "cap_reason_jcmd_unavailable": "The local JVM measurement tool (jcmd) is not available in this environment (e.g. Termux)",
+    "jvm_source_jcmd": "Source: local measurement (jcmd)",
+    "jvm_source_jmx": "Source: JMX integration",
+    "jvm_source_none": "Source: none (not configured)"
   },
   "settings": {
     "title": "Settings",
@@ -3444,7 +3469,13 @@
       "icon_too_large": "The image must be 128 KB or smaller",
       "icon_invalid_size": "The image must be a 64x64 PNG",
       "icon_updated": "Server icon updated",
-      "icon_deleted": "Server icon deleted"
+      "icon_deleted": "Server icon deleted",
+      "start_failed_spawn": "Failed to spawn the server process (check the executable path and working directory)",
+      "rcon_port_in_use": "RCON port {port} conflicts with the main/secondary port",
+      "rcon_regenerated": "RCON password regenerated. It takes effect after the server restarts",
+      "rcon_not_supported_bedrock": "RCON is not available on Bedrock Edition",
+      "rcon_regenerate_failed": "Failed to regenerate the RCON password",
+      "bedrock_manual_url_failed": "Could not determine the latest Bedrock version automatically. Please enter the download URL manually in the creation form"
     },
     "console.process_not_found": "Server process not found",
     "console.logs_cleared": "Logs cleared",

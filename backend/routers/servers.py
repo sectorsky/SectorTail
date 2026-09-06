@@ -49,6 +49,8 @@ from core.security import (
 )
 from core.config import settings
 from services.minecraft import MinecraftProcess, BedrockProcess, MinecraftManager, FabricProcess, ForgeProcess, NeoForgeProcess
+# [TSK-06] RCON パスワードの暗号化 (平文 DB 保存禁止)
+from core.crypto import encrypt_str
 from services.server_properties import read_server_properties_max_players
 from services.server_download import _download_jar_for_server
 from services.java_manager import ensure_java, get_required_java
@@ -233,7 +235,22 @@ def _server_to_dict(server: MinecraftServer) -> Dict[str, Any]:
         "bedrock_version": bv,
         # [今回追加] サーバー最終起動日時。未起動の場合は None。
         "last_started_at": server.last_started_at,
+        # [TSK-06] RCON 設定。パスワード本体は返さず設定済みフラグのみ返却。
+        "rcon_enabled": getattr(server, "rcon_enabled", True),
+        "rcon_port": getattr(server, "rcon_port", None),
+        "rcon_password_set": bool(getattr(server, "rcon_password", "") or ""),
     }
+
+
+# [TSK-02] Bedrock 作成・更新・インポート共通の launch_file / jar_file 正規化。
+# Bedrock には jar_file 概念が存在しないため空文字とし、起動ファイルは
+# OS 既定 (bedrock_server[.exe]) へ正規化する。ユーザーが明示指定した
+# カスタム名 (自己差し替えバイナリ名) は尊重する。
+def _normalize_bedrock_launch(launch_file: str) -> str:
+    lf = (launch_file or "").strip()
+    if not lf or lf == "server.jar":
+        return _bedrock_default_exe()
+    return lf
 
 def _force_remove_readonly(func, path, exc_info):
     try:
@@ -864,10 +881,25 @@ async def create_server(
         if not jar_file or jar_file == "server.jar":
             jar_file = "fabric-server.jar"
     elif stype == "bedrock":
+        # [TSK-02] Bedrock には jar_file 概念が存在しないため空文字に強制する。
+        # schemas.ServerCreate.jar_file の既定値 "server.jar" がそのまま DB に
+        # 流入すると launch_file_exists が server.jar を探して起動不可となる。
+        jar_file = ""
         # 手動 URL が指定されている場合は jvm_args に埋め込む
         manual_url = getattr(payload, "bedrock_manual_url", None) or ""
         if manual_url:
             extra_jvm = f"bedrock_manual_url={manual_url}"
+
+    # [TSK-06] RCON 設定 (Java 版のみ)。未指定 (None) は既定 (有効 / 25575)。
+    # Bedrock では RCON 非対応のため無効として保持する。
+    rcon_enabled = (stype != "bedrock") if payload.rcon_enabled is None else bool(payload.rcon_enabled)
+    rcon_port = payload.rcon_port
+    # [TSK-06] RCON ポートの範囲・重複バリデーション (port / port_secondary との重複拒否)
+    if rcon_port is not None:
+        if not (1 <= rcon_port <= 65535):
+            raise HTTPException(400, detail=f"i18n:api.servers.invalid_port?port={rcon_port}")
+        if rcon_port == port or (port_secondary is not None and rcon_port == port_secondary):
+            raise HTTPException(400, detail=f"i18n:api.servers.rcon_port_in_use?port={rcon_port}")
 
     server = MinecraftServer(
         name=payload.name,
@@ -886,7 +918,12 @@ async def create_server(
         fabric_installer_version=fabric_installer_ver,
         jar_file=jar_file,
         # [改修①] 起動ファイル名。未指定 (空) 時は jar_file を初期値とする。
-        launch_file=(getattr(payload, "launch_file", "") or "").strip() or jar_file,
+        # [TSK-02] Bedrock は jar_file="" のため、OS 既定の bedrock_server[.exe] へ正規化。
+        launch_file=(
+            _normalize_bedrock_launch(getattr(payload, "launch_file", ""))
+            if stype == "bedrock"
+            else (getattr(payload, "launch_file", "") or "").strip() or jar_file
+        ),
         # [今回改修] 作成時に渡された motd は UI 内部表現 (Java=§記法+実改行) の
         # 可能性があるため、ここで保存形式へエンコードして DB を統一する。
         # Bedrock の場合は server-name (単一行) として正規化する。
@@ -897,6 +934,10 @@ async def create_server(
         auto_restart=payload.auto_restart,
         directory=server_dir,
         status="stopped",
+        # [TSK-06] RCON 設定。パスワードは sync_server_properties 側で
+        # 自動生成→暗号化→DB 保存される (ここでは空のまま)。
+        rcon_enabled=rcon_enabled,
+        rcon_port=rcon_port,
     )
     db.add(server)
     await _log_audit(db, current_user, "server_create", payload.name,
@@ -908,7 +949,15 @@ async def create_server(
     # 作成画面で指定したポート番号 (および MOTD) を即座に反映させる。
     # 従来はファイルが存在しなかったため初回起動時に Minecraft 側のデフォルト
     # (Java=25565 / Bedrock=19132) で生成され、管理画面の表示とズレていた。
+    # [TSK-06] RCON 有効時はパスワードが自動生成され server.rcon_password へ
+    # 暗号化保存されるため、同期後に再 commit して永続化する。
     _sync_server_properties_for(server, create=True)
+    if server.server_type != "bedrock" and getattr(server, "rcon_password", ""):
+        try:
+            await db.commit()
+            await db.refresh(server)
+        except Exception as e:  # noqa: BLE001
+            logger.warning(f"RCON password persist failed for {server.id}: {e}")
 
     # タスクを即時登録してフロントエンドが即座にポーリングできるようにする
     # 改修③: detail のハードコード英語 ("Starting...") を i18n キー形式へ変更。
@@ -950,11 +999,32 @@ async def get_server(
         # [改修①] server.properties -> DB の逆方向同期。
         # 管理画面のファイルエディタ等で server-port / motd が手動変更されていた
         # 場合に、その値を管理画面 (本 API のレスポンス) へ反映させる。
+        # [TSK-01] 稼働中サーバーに対してはポートの DB 取り込みをスキップする。
+        # 稼働中のポート変更は Minecraft が再起動まで反映しないため、ファイル側の
+        # 値を DB に取り込むと表示と実態が再乖離する (ZIP 展開による既定値上書き
+        # からの逆流汚染もここで防ぐ)。
+        _proc_running = False
+        _proc = MinecraftManager.get(server_id)
+        if _proc and getattr(_proc, "status", "") == "running":
+            _proc_running = True
         try:
-            port_changed, motd_changed = sync_properties_to_db(server)
-            if port_changed or motd_changed:
-                await db.commit()
-                await db.refresh(server)
+            if _proc_running:
+                # 稼働中は MOTD / RCON のみ取り込み、ポートは DB の値を正とする
+                port_changed, motd_changed = sync_properties_to_db(server)
+                # sync_properties_to_db 内部で port が更新された場合は元に戻す
+                # (呼び出し側でポート取り込みをスキップする設計のため、
+                #  稼働中は順方向同期で管理する)
+                if port_changed:
+                    _sync_server_properties_for(server, create=False)
+                    port_changed = False
+                if motd_changed:
+                    await db.commit()
+                    await db.refresh(server)
+            else:
+                port_changed, motd_changed = sync_properties_to_db(server)
+                if port_changed or motd_changed:
+                    await db.commit()
+                    await db.refresh(server)
         except Exception as e:  # noqa: BLE001
             logger.warning(f"properties->db sync failed for {server_id}: {e}")
 
@@ -1116,19 +1186,47 @@ async def update_server(
                 raise HTTPException(400, detail="i18n:api.servers.invalid_launch_file")
             update_data[_lf_key] = _lf_val
 
+    # [TSK-02] Bedrock では jar_file を空文字に強制し、launch_file を
+    # OS 既定 (bedrock_server[.exe]) へ正規化する。ユーザー指定のカスタム名は尊重。
+    if new_server_type == "bedrock":
+        update_data["jar_file"] = ""
+        update_data["launch_file"] = _normalize_bedrock_launch(
+            str(update_data.get("launch_file") or getattr(server, "launch_file", "") or "")
+        )
+
+    # [TSK-06] RCON ポートの範囲・重複バリデーション
+    if "rcon_port" in update_data and update_data["rcon_port"] is not None:
+        _new_rcon_port = int(update_data["rcon_port"])
+        if not (1 <= _new_rcon_port <= 65535):
+            raise HTTPException(400, detail=f"i18n:api.servers.invalid_port?port={_new_rcon_port}")
+        _eff_port = int(update_data.get("port", server.port))
+        _eff_secondary = update_data.get("port_secondary", server.port_secondary)
+        if _new_rcon_port == _eff_port or (_eff_secondary is not None and _new_rcon_port == int(_eff_secondary)):
+            raise HTTPException(400, detail=f"i18n:api.servers.rcon_port_in_use?port={_new_rcon_port}")
+
     for field, value in update_data.items():
         setattr(server, field, value)
 
     # [改修①] ポート (または MOTD) が変更された場合は server.properties へ即時反映する。
     # ファイルがまだ無い場合でも作成する (作成時同期と同じくズレを残さないため)。
     # [改修④] サブポートの変更も同期トリガに含める。
+    # [TSK-06] RCON 設定変更も同期トリガに含める
+    _rcon_changed = (
+        "rcon_enabled" in update_data or "rcon_port" in update_data
+    )
     if (
         (server.port != old_port or server.motd != old_motd
-         or server.port_secondary != old_port_secondary)
+         or server.port_secondary != old_port_secondary or _rcon_changed)
         and server.directory
         and os.path.isdir(server.directory)
     ):
         _sync_server_properties_for(server, create=True)
+        # [TSK-06] RCON パスワードが自動生成された場合は DB へ永続化する
+        if getattr(server, "rcon_password", "") and "rcon_password" not in update_data:
+            try:
+                await db.commit()
+            except Exception as e:  # noqa: BLE001
+                logger.warning(f"RCON password persist failed for {server_id}: {e}")
 
     # [第5回追加: 改修7] 設定変更イベント (グラフマーカー) の自動記録。
     # Minecraft 版 / サーバー種別 / JVM 引数 / メモリ割当の変更を監査可能な
@@ -1450,6 +1548,14 @@ async def start_server(
         )
         return {"message": "i18n:api.servers.started"}
     else:
+        # [TSK-04] 起動失敗の原因種別をクエリパラメータで付与する。
+        # プロセス生成失敗 (Errno 2 等) は spawn_failed、それ以外は汎用 start_failed。
+        _reason = "spawn_failed" if getattr(proc, "status", "") == "crashed" else ""
+        if _reason:
+            raise HTTPException(
+                500,
+                detail="i18n:api.servers.start_failed_spawn?reason=spawn_failed",
+            )
         raise HTTPException(500, detail="i18n:api.servers.start_failed")
 
 @router.post("/{server_id}/stop")
@@ -1603,6 +1709,49 @@ async def restart_server(
         alertevt.EVT_SERVER_RESTART, server_id=str(server.id), label=server.name,
     )
     return {"message": "i18n:api.servers.restarted"}
+
+@router.post("/{server_id}/rcon/regenerate")
+async def regenerate_rcon_password(
+    server_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(require_server_permission("server.settings.write")),
+    # [TSK-06] 危険操作 (パスワード再生成) のため既存の再認証フローに乗せる。
+    _reauth=Depends(require_reauth),
+):
+    """[TSK-06] RCON パスワードを再生成し server.properties へ同期する。
+
+    - Java 版のみ有効 (Bedrock では RCON 非対応)。
+    - 再生成したパスワードは暗号化して DB 保存し、server.properties には平文で書き込む
+      (Minecraft 本体の仕様上不可避。設定画面にその旨の注記を表示)。
+    - Minecraft 側は再起動まで新パスワードを反映しないため、
+      レスポンスに「再起動後に有効」の i18n キーを含める。
+    """
+    result = await db.execute(
+        select(MinecraftServer).where(MinecraftServer.id == server_id)
+    )
+    server = result.scalar_one_or_none()
+    if not server:
+        raise HTTPException(404, detail="i18n:api.servers.not_found")
+    if (server.server_type or "").lower() == "bedrock":
+        raise HTTPException(400, detail="i18n:api.servers.rcon_not_supported_bedrock")
+
+    import secrets as _secrets
+    new_password = _secrets.token_urlsafe(24)
+    try:
+        server.rcon_password = encrypt_str(new_password)
+    except Exception as e:  # noqa: BLE001
+        logger.error(f"RCON password encryption failed for {server_id}: {e}")
+        raise HTTPException(500, detail="i18n:api.servers.rcon_regenerate_failed")
+
+    # server.properties へ即時同期 (再起動まで Minecraft 側は旧値のまま)
+    if server.directory and os.path.isdir(server.directory):
+        _sync_server_properties_for(server, create=False)
+
+    await _log_audit(db, current_user, "server_rcon_regenerate", server.name,
+                     ip="", server_id=server.id)
+    await db.commit()
+    return {"message": "i18n:api.servers.rcon_regenerated"}
+
 
 @router.post("/{server_id}/force-kill")
 async def force_kill_server(
@@ -1809,8 +1958,11 @@ async def import_from_directory(
             raise HTTPException(400, detail=f"i18n:api.servers.invalid_port?port={port_secondary}")
 
     # JAR 自動検出
+    # [TSK-02] Bedrock には jar_file 概念が存在しないため空文字のままとする。
     jar_file = body.get("jar_file", "")
-    if not jar_file and not is_bedrock:
+    if is_bedrock:
+        jar_file = ""
+    elif not jar_file:
         for fname in os.listdir(directory):
             if fname.endswith(".jar") and "installer" not in fname.lower():
                 jar_file = fname
@@ -1838,7 +1990,12 @@ async def import_from_directory(
         jvm_args=body.get("jvm_args", ""),
         jar_file=jar_file,
         # [改修①] 起動ファイル名を初期化 (自動検出された jar と同値)。
-        launch_file=jar_file,
+        # [TSK-02] Bedrock は jar_file="" のため OS 既定の bedrock_server[.exe] へ正規化。
+        launch_file=(
+            _normalize_bedrock_launch(body.get("launch_file", ""))
+            if stype == "bedrock"
+            else jar_file
+        ),
         # [今回改修] インポート時も Java=保存形式エンコード / Bedrock=server-name 正規化。
         motd=(
             normalize_bedrock_server_name(
@@ -1852,6 +2009,8 @@ async def import_from_directory(
         directory=os.path.abspath(directory),
         status="stopped",
         eula_accepted=eula_accepted,
+        # [TSK-06] RCON 設定 (Java 版のみ既定有効。Bedrock は無効)
+        rcon_enabled=(stype != "bedrock"),
     )
     db.add(server)
     await _log_audit(db, current_user, "server_import", name,
@@ -1862,6 +2021,12 @@ async def import_from_directory(
     # [改修①] インポート時も管理ポートを server.properties へ反映
     # (Bedrock は server-portv6 も同期される)。ファイルが無ければ作成する。
     _sync_server_properties_for(server, create=True)
+    # [TSK-06] RCON パスワード自動生成分を永続化
+    if getattr(server, "rcon_password", ""):
+        try:
+            await db.commit()
+        except Exception as e:  # noqa: BLE001
+            logger.warning(f"RCON password persist failed for {server.id}: {e}")
     d = _server_to_dict(server)
     return {"message": "i18n:api.servers.imported", "server": ServerOut(**d)}
 
@@ -1915,6 +2080,7 @@ async def import_from_zip(
         _safe_rmtree(server_dir)
         raise HTTPException(500, detail=f"i18n:api.servers.extract_failed?error={e}")
 
+    # [TSK-02] Bedrock には jar_file 概念が存在しないため空文字のままとする。
     jar_file = ""
     if not is_bedrock:
         for fname in os.listdir(server_dir):
@@ -1943,7 +2109,11 @@ async def import_from_zip(
         jvm_args="",
         jar_file=jar_file,
         # [改修①] ZIP インポート時も起動ファイル名を初期化 (自動検出 jar と同値)。
-        launch_file=jar_file,
+        # [TSK-02] Bedrock は jar_file="" で launch_file が空になりうるため、
+        # OS 既定の bedrock_server[.exe] を入れる。
+        launch_file=(
+            _normalize_bedrock_launch("") if stype == "bedrock" else jar_file
+        ),
         # [今回改修] ZIP インポート時も Java=保存形式エンコード / Bedrock=server-name 正規化。
         motd=(
             "A Minecraft Server powered by Sector-Tail" if stype == "bedrock"
@@ -1955,6 +2125,8 @@ async def import_from_zip(
         directory=os.path.abspath(server_dir),
         status="stopped",
         eula_accepted=eula_accepted,
+        # [TSK-06] RCON 設定 (Java 版のみ既定有効。Bedrock は無効)
+        rcon_enabled=(stype != "bedrock"),
     )
     db.add(server)
     await _log_audit(db, current_user, "server_import_zip", name,
@@ -1964,5 +2136,11 @@ async def import_from_zip(
     await db.refresh(server)
     # [改修①] ZIP インポート時も管理ポートを server.properties へ反映
     _sync_server_properties_for(server, create=True)
+    # [TSK-06] RCON パスワード自動生成分を永続化
+    if getattr(server, "rcon_password", ""):
+        try:
+            await db.commit()
+        except Exception as e:  # noqa: BLE001
+            logger.warning(f"RCON password persist failed for {server.id}: {e}")
     d = _server_to_dict(server)
     return {"message": "i18n:api.servers.imported_zip", "server": ServerOut(**d)}

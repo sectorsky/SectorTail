@@ -245,7 +245,15 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     const value = getNestedValue(langData, key)
                   ?? getNestedValue(englishData, key)
                   ?? getFallback(key)
-    if (!value) return key
+    if (!value) {
+      // [TSK-07] 再発防止: 未定義キー (翻訳結果がキー文字列と一致) を
+      // 開発ビルドでのみ console.warn で検出する。本番ビルドでは no-op であり、
+      // 既存表示への影響はない開発支援のみの変更。
+      if (process.env.NODE_ENV !== 'production' && typeof console !== 'undefined') {
+        console.warn(`[i18n] undefined key: ${key}`)
+      }
+      return key
+    }
     if (!params) return value
     return value.replace(/\{(\w+)\}/g, (_: string, k: string) =>
       params[k] !== undefined ? String(params[k]) : `{${k}}`

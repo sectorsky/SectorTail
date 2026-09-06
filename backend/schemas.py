@@ -215,6 +215,9 @@ class ServerCreate(BaseModel):
     fabric_installer_version: Optional[str] = None
     bedrock_manual_url: Optional[str] = None
     neoforge_version: Optional[str] = None
+    # [TSK-06] RCON 連携 (Java 版のみ)。None = サーバー既定 (有効 / 25575 / 自動生成)。
+    rcon_enabled: Optional[bool] = None
+    rcon_port: Optional[int] = Field(default=None, ge=1, le=65535)
 class ServerUpdate(BaseModel):
     display_name: Optional[str] = None
     server_type: Optional[str] = None
@@ -234,6 +237,9 @@ class ServerUpdate(BaseModel):
     discord_channel_id: Optional[str] = None
     discord_bot_token: Optional[str] = None
     dynmap_url: Optional[str] = None
+    # [TSK-06] RCON 連携 (Java 版のみ)。パスワードは更新不可 (再生成 API を使用)。
+    rcon_enabled: Optional[bool] = None
+    rcon_port: Optional[int] = Field(default=None, ge=1, le=65535)
 class ServerOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: str
@@ -262,6 +268,10 @@ class ServerOut(BaseModel):
     created_at: datetime
     bedrock_version: Optional[str] = None
     last_started_at: Optional[datetime] = None
+    # [TSK-06] RCON 設定。パスワード本体は絶対に返さず、設定済みフラグのみ返却する。
+    rcon_enabled: bool = True
+    rcon_port: Optional[int] = None
+    rcon_password_set: bool = False
     @field_serializer("created_at")
     def _ser_server_created_at(self, value: datetime) -> str:
         return _ensure_utc_iso(value)

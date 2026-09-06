@@ -149,6 +149,17 @@ async def _run_migrations(conn):
         "UPDATE audit_logs SET server_id = (SELECT id FROM minecraft_servers WHERE minecraft_servers.name = audit_logs.target) WHERE server_id IS NULL AND target IN (SELECT name FROM minecraft_servers)",
         # 既存イベント (server_metric_events) の server_id を label に基づき補正更新
         "UPDATE server_metric_events SET server_id = (SELECT id FROM minecraft_servers WHERE minecraft_servers.name = server_metric_events.label) WHERE server_id IS NULL AND label IN (SELECT name FROM minecraft_servers)",
+        # [TSK-02] Bedrock の launch_file / jar_file に Java 用既定値 'server.jar' が
+        # 保存されてしまった既存レコードを空文字へ補正する (冪等・全 OS 共通)。
+        # 空文字に戻すと services/launch_command.py の _normalize_launch_file が
+        # OS 既定の bedrock_server[.exe] を自動選択する設計と整合する。
+        "UPDATE minecraft_servers SET launch_file='', jar_file='' WHERE server_type='bedrock' AND (launch_file='server.jar' OR jar_file='server.jar')",
+        # [TSK-06] RCON 連携のサーバー単位設定カラム (Java 版のみ使用)。
+        # rcon_password は Fernet 暗号化済み文字列を格納する (平文保存禁止)。
+        # ALTER TABLE ADD COLUMN は非破壊かつ重複時は下の例外捕捉でスキップ (冪等)。
+        "ALTER TABLE minecraft_servers ADD COLUMN rcon_enabled BOOLEAN NOT NULL DEFAULT 1",
+        "ALTER TABLE minecraft_servers ADD COLUMN rcon_port INTEGER",
+        "ALTER TABLE minecraft_servers ADD COLUMN rcon_password VARCHAR(128) NOT NULL DEFAULT ''",
     ]
     # [今回追加: ロール管理基盤]
     # roles / permissions / role_permissions / user_roles の 4 テーブルと、

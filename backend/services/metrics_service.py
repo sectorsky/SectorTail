@@ -47,6 +47,7 @@ from services.metrics_probe import (
     get_probe_for_server,
     probe_host_metrics,
     probe_jvm_metrics,
+    probe_jvm_metrics_local,
     probe_world_size_mb,
     safe_error_message,
 )
@@ -84,20 +85,35 @@ def _read_properties_sync(server_dir: str) -> dict:
     return props
 
 
-async def resolve_rcon_config(server_dir: str):
-    """[第7回追加: F-16] RCON 連携設定を解決する。無効・未設定なら None。
+async def resolve_rcon_config(server_dir: str, server=None):
+    """[第7回追加: F-16 / TSK-06 拡張] RCON 連携設定を解決する。無効・未設定なら None。
 
     - 全体設定 metrics_rcon_enabled (既定 true) で連携自体を無効化できる。
-    - enable-rcon=true かつ rcon.port / rcon.password が揃っている場合のみ有効。
+    - [TSK-06] server (MinecraftServer) が渡された場合は DB 値 (rcon_enabled /
+      rcon_port / rcon_password) を優先し、未設定時のみ server.properties へ
+      フォールバックする (再起動前のズレを DB 優先で吸収)。
+    - server 未指定時は従来通り server.properties のみを読む (後方互換)。
     - パスワードは app 設定 metrics_rcon_password で上書き可能
       (server.properties に平文を置きたくない運用向け)。
     - 接続先は同一ホストのサーバープロセスを前提とし 127.0.0.1 に限定する。
     - パスワードはログ・DB・エラーメッセージへ一切出力しない。
     """
-    if not server_dir:
-        return None
     enabled = await get_app_setting_bool("metrics_rcon_enabled", True)
     if not enabled:
+        return None
+
+    # [TSK-06] DB 値優先 (server 指定時)
+    if server is not None:
+        from services.server_properties import read_rcon_config_from_server
+        db_cfg = read_rcon_config_from_server(server)
+        if db_cfg is not None:
+            override = (await get_app_setting("metrics_rcon_password") or "").strip()
+            if override:
+                return (db_cfg[0], db_cfg[1], override)
+            return db_cfg
+        # DB に無ければ properties フォールバックへ進む
+
+    if not server_dir:
         return None
     props = await asyncio.to_thread(_read_properties_sync, server_dir)
     if (props.get("enable-rcon") or "").strip().lower() != "true":
@@ -211,6 +227,8 @@ class MetricsCollector:
                         retry_max=retry_max,
                         backoff_ms=backoff_ms,
                         world_every=world_every,
+                        # [TSK-06] RCON 解決の DB 優先化のためサーバーレコードを渡す
+                        server=server,
                     )
                 except Exception as exc:  # noqa: BLE001
                     # 1 サーバーの失敗で周回全体を止めない。
@@ -229,6 +247,7 @@ class MetricsCollector:
         retry_max: int,
         backoff_ms: int,
         world_every: int,
+        server=None,
     ):
         """1 サーバー分のサンプルを計測して保存する。"""
         from models import ServerMetric
@@ -337,10 +356,12 @@ class MetricsCollector:
             # [今回追加: 改修5] ワールド指標は間引き実行 (負荷軽減)。
             counter = self._world_counters.get(server_id, 0) + 1
             self._world_counters[server_id] = counter
-            # [第7回追加: F-16] RCON 連携設定を解決し、拡張ワールドプローブで
+            # [第7回追加: F-16 / TSK-06 拡張] RCON 連携設定を解決し、拡張ワールドプローブで
             # Tile Entity / チャンク / ロード時間の取得を試みる。
+            # [TSK-06] DB 値 (rcon_enabled / rcon_port / rcon_password) を優先し、
+            # 未設定時のみ server.properties へフォールバックする。
             # 未設定時は値を捏造せず not_supported + 理由コードで記録する。
-            rcon_cfg = await resolve_rcon_config(server_dir or "")
+            rcon_cfg = await resolve_rcon_config(server_dir or "", server=server)
             if (counter - 1) % world_every == 0:
                 (
                     entity_count,
@@ -354,16 +375,42 @@ class MetricsCollector:
                 )
                 world_size_mb = await probe_world_size_mb(server_dir or None)
 
-            # [第7回追加: F-14] JVM Heap / GC 指標 (JMX / Jolokia / Prometheus)。
-            # 未設定時は not_supported + jmx_not_configured を保存する (捏造しない)。
+            # [第7回追加: F-14 / TSK-05 拡張] JVM Heap / GC 指標。
+            # JMX (Jolokia / Prometheus) が設定済みなら従来経路を優先する。
+            # 未設定時は [TSK-05] ローカル計測 (jcmd) をデフォルト経路として試みる
+            # (ゼロコンフィグ)。Bedrock / プロセス未稼働 / jcmd 不在は従来通り
+            # not_supported + 理由コードで記録する (値は捏造しない)。
             jmx_url = await resolve_jmx_url(server_id)
-            (
-                jvm_heap_used_mb,
-                jvm_heap_max_mb,
-                gc_time_ms,
-                jvm_status,
-                jvm_error_code,
-            ) = await probe_jvm_metrics(jmx_url, timeout=sample_timeout)
+            if jmx_url:
+                (
+                    jvm_heap_used_mb,
+                    jvm_heap_max_mb,
+                    gc_time_ms,
+                    jvm_status,
+                    jvm_error_code,
+                ) = await probe_jvm_metrics(jmx_url, timeout=sample_timeout)
+            else:
+                # [TSK-05] ローカル計測フォールバック (jcmd)。
+                # Bedrock は JVM を持たないため対象外。プロセス稼働中かつ
+                # java_path が解決できる場合のみ試みる。
+                _is_bedrock = (server_type or "").lower() == "bedrock"
+                _proc_running = proc is not None and getattr(proc, "status", "") == "running"
+                _pid = getattr(proc, "pid", None) if _proc_running else None
+                _java_hint = getattr(proc, "java_path", "") if _proc_running else ""
+                if _is_bedrock or not _proc_running or _pid is None:
+                    # 停止中は not_measured のまま (エラーにしない)
+                    jvm_status = "not_measured" if not _proc_running else jvm_status
+                    jvm_error_code = None if not _proc_running else jvm_error_code
+                else:
+                    (
+                        jvm_heap_used_mb,
+                        jvm_heap_max_mb,
+                        gc_time_ms,
+                        jvm_status,
+                        jvm_error_code,
+                    ) = await probe_jvm_metrics_local(
+                        _pid, java_path_hint=_java_hint, timeout=sample_timeout
+                    )
 
             if player_count is not None and cpu_percent is not None:
                 collection_status = STATUS_OK

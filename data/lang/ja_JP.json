@@ -257,7 +257,21 @@
     "bedrock_not_on_termux": "Termux では Bedrock サーバーは動作しません",
     "bedrock_not_on_termux_hint": "Android/Termux 環境は Bedrock Dedicated Server がサポート対象外です。Java 版をご利用ください。",
     "server_name_placeholder": "my-server",
-    "display_name_placeholder": "マイサーバー"
+    "display_name_placeholder": "マイサーバー",
+    "form": {
+      "launch_file_placeholder_bedrock": "bedrock_server",
+      "launch_file_hint_bedrock": "統合版の実行ファイル名 (既定: bedrock_server / Windows では bedrock_server.exe)"
+    },
+    "settings": {
+      "rcon_section": "RCON 連携 (ワールド高度指標)",
+      "rcon_enabled": "RCON を有効にする",
+      "rcon_port": "RCON ポート",
+      "rcon_password": "RCON パスワード",
+      "rcon_regenerate": "パスワードを再生成",
+      "rcon_note_plain": "パスワードは server.properties に平文で書き込まれます (Minecraft 本体の仕様)",
+      "rcon_restart_note": "RCON 設定の変更はサーバー再起動後に反映されます",
+      "rcon_bedrock_unavailable": "統合版 (Bedrock) では RCON を利用できません"
+    }
   },
   "console": {
     "title": "サーバーコンソール",
@@ -332,7 +346,10 @@
     "source_none": "ログなし",
     "ws_fallback": "WebSocket に接続できないため、HTTP ポーリングモードで動作しています(コンソール更新が遅れる場合があります)。",
     "ws_disconnected": "コンソール接続が切断されました。再接続中…",
-    "command_send_failed": "コマンドの送信に失敗しました"
+    "command_send_failed": "コマンドの送信に失敗しました",
+    "server_stopped_notice": "サーバーは停止しています。起動するとコンソールが自動で接続されます",
+    "ws_fallback_http": "WebSocket に接続できないため、HTTP ポーリングモードで動作しています (コンソール更新が遅れる場合があります)",
+    "ws_connecting": "WebSocket へ接続しています…"
   },
   "audit": {
     "title": "監査ログ",
@@ -762,7 +779,15 @@
     "report_format_html": "HTML (プレビュー)",
     "report_format_pdf": "PDF (ダウンロード)",
     "report_downloading": "PDF レポートを生成中...",
-    "report_download_success": "レポートをダウンロードしました"
+    "report_download_success": "レポートをダウンロードしました",
+    "hm_field_disk_free_mb": "ディスク空き容量",
+    "hm_field_world_size_mb": "ワールド容量",
+    "forecast_status_insufficient_data": "データ不足のため予測できません",
+    "forecast_status_unknown": "予測できません (不明な状態)",
+    "cap_reason_jcmd_unavailable": "この環境では JVM ローカル計測ツール (jcmd) が利用できません (Termux 等)",
+    "jvm_source_jcmd": "計測元: ローカル計測 (jcmd)",
+    "jvm_source_jmx": "計測元: JMX 連携",
+    "jvm_source_none": "計測元: なし (未設定)"
   },
   "settings": {
     "title": "全体設定",
@@ -3444,7 +3469,13 @@
       "icon_too_large": "画像は128KB以下にしてください",
       "icon_invalid_size": "画像は64x64のPNGにしてください",
       "icon_updated": "アイコンを更新しました",
-      "icon_deleted": "アイコンを削除しました"
+      "icon_deleted": "アイコンを削除しました",
+      "start_failed_spawn": "起動プロセスを生成できませんでした (実行ファイルまたは作業ディレクトリを確認してください)",
+      "rcon_port_in_use": "RCON ポート {port} はメイン/サブポートと重複しています",
+      "rcon_regenerated": "RCON パスワードを再生成しました。サーバー再起動後に有効になります",
+      "rcon_not_supported_bedrock": "統合版 (Bedrock) では RCON を利用できません",
+      "rcon_regenerate_failed": "RCON パスワードの再生成に失敗しました",
+      "bedrock_manual_url_failed": "統合版の最新バージョンを自動取得できませんでした。作成フォームでダウンロード URL を手動指定してください"
     },
     "console.process_not_found": "サーバープロセスが見つかりません",
     "console.logs_cleared": "ログをクリアしました",

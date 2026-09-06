@@ -66,6 +66,8 @@ ERR_MEASURE_FAILED = "measure_failed"
 ERR_JMX_NOT_CONFIGURED = "jmx_not_configured"    # JMX 連携が無効・未設定
 ERR_JMX_HOST_NOT_ALLOWED = "jmx_host_not_allowed"  # SSRF 防止: localhost 以外を拒否
 ERR_RCON_NOT_CONFIGURED = "rcon_not_configured"  # RCON が無効・未設定
+# [TSK-05] JMX 未設定時のローカル計測 (jcmd) が利用できない環境 (Termux 等)。
+ERR_JCMD_UNAVAILABLE = "jcmd_unavailable"
 ERR_CONNECTION_FAILED = "connection_failed"      # 連携先への TCP 接続失敗
 ERR_AUTH_FAILED = "auth_failed"                  # RCON 認証失敗
 ERR_PLUGIN_MISSING = "plugin_missing"            # 対応プラグイン/MOD 未導入
@@ -94,6 +96,8 @@ SAFE_ERROR_MESSAGES = {
     ERR_JMX_NOT_CONFIGURED: "jmx integration is not configured",
     ERR_JMX_HOST_NOT_ALLOWED: "jmx endpoint must be on localhost",
     ERR_RCON_NOT_CONFIGURED: "rcon is not configured for this server",
+    # [TSK-05] jcmd が見つからない環境 (Termux の openjdk パッケージ等)。
+    ERR_JCMD_UNAVAILABLE: "the local JVM measurement tool (jcmd) is not available",
     ERR_CONNECTION_FAILED: "could not connect to the integration endpoint",
     ERR_AUTH_FAILED: "integration authentication failed",
     ERR_PLUGIN_MISSING: "a supporting plugin or mod is not installed",
@@ -555,6 +559,150 @@ def parse_prometheus_jvm(text: str) -> Dict[str, Optional[float]]:
     }
 
 
+# ── [TSK-05] jcmd ローカル計測プローブ ──────────────────────────
+# JMX (Jolokia / Prometheus) 未設定時のデフォルト経路として、
+# SectorTail が spawn した管理対象 JVM に対して jcmd <pid> PerfCounter.print
+# を実行し、ヒープ使用量 / ヒープ最大 / GC 累積時間をパースする。
+# 追加インストール・ポート開放・認証設定は一切不要 (ゼロコンフィグ)。
+# 実行は読み取り専用 (PerfCounter.print) のみ許可し、他サブコマンドは使わない。
+
+
+def _resolve_jcmd(java_path_hint: str = "") -> Optional[str]:
+    """同梱 JDK の bin ディレクトリまたは PATH から jcmd 実行ファイルを解決する。
+
+    java_path_hint (= ensure_java が返した java 実行ファイル) から
+    <java_dir>/bin/jcmd[.exe] を導出する。見つからなければ shutil.which にフォールバック。
+    どちらも無ければ None (Termux 等)。
+    """
+    is_win = platform.system().lower() == "windows"
+    jcmd_name = "jcmd.exe" if is_win else "jcmd"
+    if java_path_hint and os.path.isfile(java_path_hint):
+        candidate = os.path.join(os.path.dirname(os.path.abspath(java_path_hint)), jcmd_name)
+        if os.path.isfile(candidate):
+            return os.path.abspath(candidate)
+    found = shutil.which(jcmd_name)
+    if found:
+        return os.path.abspath(found)
+    return None
+
+
+def _parse_jcmd_perf_counter(text: str) -> Dict[str, Optional[float]]:
+    """jcmd PerfCounter.print の出力から JVM 指標を抽出する純粋パーサ。
+
+    抽出対象:
+      - ヒープ使用量 (MB): sun.gc.generation.*.space.*.capacity.used 等の合算
+      - ヒープ最大 (MB): sun.gc.generation.*.space.*.maxCapacity 等の合算
+      - GC 累積時間 (ms): sun.gc.collector.*.invocations × 各 collector の time
+        を sun.os.hrt.ticksPerSecond / sun.os.hrt.frequency で秒換算
+    見つからない指標は None のまま (捏造しない)。
+    """
+    out: Dict[str, Optional[float]] = {
+        "jvm_heap_used_mb": None,
+        "jvm_heap_max_mb": None,
+        "gc_time_ms": None,
+    }
+    if not text:
+        return out
+
+    used_total = 0.0
+    max_total = 0.0
+    gc_tick_total = 0.0
+    ticks_per_sec: Optional[float] = None
+
+    # key=value 行を走査
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        key = key.strip()
+        value = value.strip().strip('"')
+        try:
+            num = float(value)
+        except (TypeError, ValueError):
+            continue
+
+        # ヒープ使用量 / 最大 (各 generation/space の合算)
+        if re.search(r"sun\.gc\..*\.capacity\.used$", key) or \
+           re.search(r"sun\.gc\..*\.used$", key):
+            used_total += num
+        if re.search(r"sun\.gc\..*\.maxCapacity$", key) or \
+           re.search(r"sun\.gc\..*\.capacity\.max$", key):
+            max_total += num
+        # メタスペースもヒープに含める
+        if re.search(r"sun\.gc\.metaspace\.capacity\.used$", key):
+            pass  # 上の used 正規表現で拾われる
+        if re.search(r"sun\.gc\.metaspace\.maxCapacity$", key):
+            pass  # 上の maxCapacity 正規表現で拾われる
+
+        # GC 累積時間 (tick 単位)
+        if re.search(r"sun\.gc\.collector\..*\.time$", key):
+            gc_tick_total += num
+
+        # 1秒あたりの tick 数 (環境により ticksPerSecond / frequency のどちらか)
+        if key in ("sun.os.hrt.ticksPerSecond", "sun.os.hrt.frequency"):
+            ticks_per_sec = num
+
+    if used_total > 0:
+        out["jvm_heap_used_mb"] = round(used_total / 1024 / 1024, 1)
+    if max_total > 0:
+        out["jvm_heap_max_mb"] = round(max_total / 1024 / 1024, 1)
+    if gc_tick_total > 0 and ticks_per_sec and ticks_per_sec > 0:
+        out["gc_time_ms"] = round(gc_tick_total / ticks_per_sec * 1000.0, 1)
+    return out
+
+
+async def probe_jvm_metrics_local(
+    pid: int,
+    java_path_hint: str = "",
+    timeout: float = 3.0,
+):
+    """[TSK-05] jcmd <pid> PerfCounter.print によるローカル JVM 計測。
+
+    JMX 未設定時のデフォルト経路。対象は SectorTail が spawn した PID のみ
+    (外部からの PID 指定・パス指定は API 引数にしない)。
+
+    戻り値: (jvm_heap_used_mb, jvm_heap_max_mb, gc_time_ms, status, error_code)
+      - jcmd 不在: not_supported + ERR_JCMD_UNAVAILABLE
+      - タイムアウト / プロセス不在 / exit code != 0: STATUS_FAILED + 各 error_code
+      - 成功: STATUS_OK + None
+    """
+    jcmd = _resolve_jcmd(java_path_hint)
+    if not jcmd:
+        return None, None, None, STATUS_NOT_SUPPORTED, ERR_JCMD_UNAVAILABLE
+
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            jcmd, str(pid), "PerfCounter.print",
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+        stdout, _stderr = await asyncio.wait_for(proc.communicate(), timeout=max(0.5, timeout))
+        if proc.returncode != 0:
+            return None, None, None, STATUS_FAILED, ERR_COMMAND_FAILED
+        vals = _parse_jcmd_perf_counter(stdout.decode("utf-8", errors="replace"))
+        if all(v is None for v in vals.values()):
+            return None, None, None, STATUS_FAILED, ERR_PROTOCOL_ERROR
+        return (
+            vals["jvm_heap_used_mb"],
+            vals["jvm_heap_max_mb"],
+            vals["gc_time_ms"],
+            STATUS_OK,
+            None,
+        )
+    except asyncio.TimeoutError:
+        return None, None, None, STATUS_FAILED, ERR_TIMEOUT
+    except (OSError, ProcessLookupError):
+        return None, None, None, STATUS_FAILED, ERR_PROCESS_NOT_RUNNING
+    except Exception:  # noqa: BLE001
+        return None, None, None, STATUS_FAILED, ERR_MEASURE_FAILED
+
+
+def jcmd_local_available(java_path_hint: str = "") -> bool:
+    """[TSK-05] ローカル計測 (jcmd) が利用可能かを返す (capabilities 判定用)。"""
+    return _resolve_jcmd(java_path_hint) is not None
+
+
 async def probe_jvm_metrics(jmx_url: str, timeout: float):
     """JMX 連携 (Jolokia / Prometheus) から JVM 指標を取得する。
 
@@ -802,6 +950,10 @@ def edition_capabilities(
     server_type: str,
     rcon_configured: bool = False,
     jmx_configured: bool = False,
+    # [TSK-05] JMX 未設定時のローカル計測 (jcmd) フォールバックの利用可否。
+    # 既存呼び出しとの互換のため既定 False (追加のみ・既存コード値の改名なし)。
+    jvm_local_available: bool = False,
+    jvm_local_reason: Optional[str] = None,
 ) -> Dict[str, object]:
     """
     エディション × プラットフォーム × 連携設定の計測能力情報。
@@ -854,9 +1006,19 @@ def edition_capabilities(
             "entity_count": _cap(
                 entity_supported, reason="requires_forge_or_neoforge"
             ),
-            # [第7回: F-14] JVM Heap / GC は JMX (Jolokia / Prometheus) 連携経由。
-            "jvm_heap": _cap(jmx_configured, reason="jmx_not_configured"),
-            "gc_time": _cap(jmx_configured, reason="jmx_not_configured"),
+            # [第7回: F-14 / TSK-05 拡張] JVM Heap / GC は JMX (Jolokia / Prometheus)
+            # 連携、または JMX 未設定時はローカル計測 (jcmd) フォールバックで計測可能。
+            # どちらも利用不能なら理由コード (jmx_not_configured / jcmd_unavailable 等) を返す。
+            "jvm_heap": _cap(
+                jmx_configured or jvm_local_available,
+                reason=(jvm_local_reason or "jmx_not_configured"),
+                note="local_jcmd" if (jvm_local_available and not jmx_configured) else None,
+            ),
+            "gc_time": _cap(
+                jmx_configured or jvm_local_available,
+                reason=(jvm_local_reason or "jmx_not_configured"),
+                note="local_jcmd" if (jvm_local_available and not jmx_configured) else None,
+            ),
             # [第7回: F-16] Tile Entity / チャンク / ロード時間は
             # RCON + 計測プラグイン連携経由 (未設定なら理由コードを返す)。
             "tile_entity_count": _cap(
@@ -876,6 +1038,11 @@ def edition_capabilities(
             "console": _cap(True),
             "rcon": _cap(rcon_configured, reason="rcon_not_configured"),
             "jmx": _cap(jmx_configured, reason="jmx_not_configured"),
+            # [TSK-05] ローカル計測 (jcmd) 連携の対応状態を追加 (既存キーは不変更)。
+            "jcmd": _cap(
+                jvm_local_available,
+                reason=(jvm_local_reason or "jcmd_unavailable"),
+            ),
             "plugin": _cap(rcon_configured, reason="rcon_not_configured", note=plugin_note),
         },
     }

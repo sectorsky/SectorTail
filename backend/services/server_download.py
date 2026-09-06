@@ -1174,11 +1174,8 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                 #   ダウンロードだけ通して後で起動失敗、という UX を避けるため、
                 #   ここで早期に明確なエラーを返す。
                 if is_termux():
-                    raise ValueError(
-                        "Bedrock Dedicated Server は Android Termux 環境では動作しません。"
-                        "公式バイナリは x86_64 Linux / Windows のみ配布されています。"
-                        "Termux 上では Java 版 (Vanilla/Paper/Forge/Fabric/NeoForge) をご利用ください。"
-                    )
+                    # [TSK-02/i18n] ハードコード日本語を廃止し i18n キー形式へ置換。
+                    raise ValueError(_i18n_message("api.servers.bedrock_not_supported_termux"))
                 is_win = platform.system().lower() == "windows"
 
                 _manual_url = None
@@ -1195,11 +1192,8 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                 else:
                     bedrock_version = await _fetch_bedrock_latest_version(client)
                     if not bedrock_version:
-                        raise ValueError(
-                            "Could not determine latest Bedrock version automatically. "
-                            "Tried minecraft.wiki (403 Cloudflare block) and minecraft.net. "
-                            "Please retry or enter the download URL manually in the server creation form."
-                        )
+                        # [TSK-02/i18n] ハードコード英語を廃止し i18n キー形式へ置換。
+                        raise ValueError(_i18n_message("api.servers.bedrock_manual_url_failed"))
                     if is_win:
                         dl_url = f"https://www.minecraft.net/bedrockdedicatedserver/bin-win/bedrock-server-{bedrock_version}.zip"
                     else:
@@ -1277,6 +1271,28 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                                 TaskManager.update(task_id, pct, "i18n:tasks.phase_extracting")
 
                 await asyncio.to_thread(_extract_bedrock_zip, resp.content, server_dir, task.id)
+
+                # [TSK-01] ZIP 展開で上書きされた管理値 (server-port / server-portv6 /
+                # server-name) を DB → properties の順方向同期で再適用する。
+                # Bedrock 公式 ZIP には既定値 (server-port=19132 / server-portv6=19133)
+                # の server.properties が同梱されており、zf.extract が作成時に生成した
+                # 管理値入りファイルを無条件で上書きするため、展開直後に再同期が必須。
+                # create=False とし「展開された実ファイルへの部分書き換えのみ」に留める
+                # (コメント・他設定行を破壊しない既存ロジックをそのまま利用)。
+                # 手動 URL 版配布物に server.properties が含まれない場合は create=True
+                # 相当のフォールバックで生成する。
+                try:
+                    from services.server_properties import sync_server_properties
+                    _props_exist = os.path.isfile(os.path.join(server_dir, "server.properties"))
+                    sync_server_properties(server, create=not _props_exist)
+                    logger.info(
+                        f"Re-synced server.properties after Bedrock ZIP extraction "
+                        f"(server={getattr(server, 'name', '')}, create={not _props_exist})"
+                    )
+                except Exception as _sync_exc:  # noqa: BLE001
+                    # 同期失敗は起動フローを阻害しない (起動前同期が別途存在する)
+                    logger.warning(f"Post-extraction properties sync failed: {_sync_exc}")
+
                 TaskManager.update(task.id, 99, "i18n:tasks.phase_finalizing")
                 await _notify_progress(
                     99, "servers.server_setup_extracting",

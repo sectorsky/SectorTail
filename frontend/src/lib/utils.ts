@@ -136,7 +136,7 @@ export function extractErrorMessage(
     return detail.map((d: any) => d.msg || JSON.stringify(d)).join(', ')
   }
   if (typeof detail === 'string') {
-    if (detail.startsWith('i18n:') && t) {
+    if (detail.startsWith('i18n:')) {
       const body = detail.slice('i18n:'.length)
       const qIndex = body.indexOf('?')
       const key = qIndex >= 0 ? body.slice(0, qIndex) : body
@@ -151,9 +151,17 @@ export function extractErrorMessage(
           }
         }
       }
-      const translated = t(key, params)
-      // キーが未定義の場合 t() はキー文字列をそのまま返す → fallback に倒す
-      return translated !== key ? translated : fallback
+      if (t) {
+        const translated = t(key, params)
+        // キーが未定義の場合 t() はキー文字列をそのまま返す → fallback に倒す
+        return translated !== key ? translated : fallback
+      }
+      // [TSK-04] t 未指定時の堅牢化: i18n: キーを素通りさせず、
+      // 内蔵フォールバック辞書 (i18nFallbacks) での翻訳を試み、
+      // 解決できない場合のみ fallback を返す (キー生表示を構造的に防ぐ)。
+      const builtin = builtinLookup(key, params)
+      if (builtin && builtin !== key) return builtin
+      return fallback
     }
     return detail
   }

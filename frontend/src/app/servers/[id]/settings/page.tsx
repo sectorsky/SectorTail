@@ -25,7 +25,7 @@ import {
   decodeMotdFromProperties, encodeMotdForProperties,
   validateBedrockServerName, normalizeBedrockServerName,
 } from '@/lib/motd'
-import { Save, Bell, Globe, Zap, Trash2 } from 'lucide-react'
+import { Save, Bell, Globe, Zap, Trash2, KeyRound, RefreshCw } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useI18n } from '@/contexts/I18nContext'
 import { extractErrorMessage } from '@/lib/utils'
@@ -60,7 +60,13 @@ export default function ServerSettingsPage() {
     launch_file: '',
     auto_restart: false, metrics_retention_days: '',
     discord_bot_token: '', discord_channel_id: '', dynmap_url: '',
+    // [TSK-06] RCON 連携設定 (Java 版のみ)
+    rcon_enabled: true,
+    rcon_port: '',
   })
+  // [TSK-06] RCON パスワード設定済みフラグ (ServerOut.rcon_password_set) と再生成中状態
+  const [rconPasswordSet, setRconPasswordSet] = useState(false)
+  const [rconRegenerating, setRconRegenerating] = useState(false)
   const [webhookUrl, setWebhookUrl] = useState('')
 
   // [改修①] 起動コマンドプレビュー。
@@ -114,7 +120,11 @@ export default function ServerSettingsPage() {
         launch_file: s.launch_file || s.jar_file || '',
         discord_bot_token: '', discord_channel_id: s.discord_channel_id,
         dynmap_url: s.dynmap_url,
+        // [TSK-06] RCON 設定 (Java 版のみ)。パスワード本体は API から返らない。
+        rcon_enabled: (s as any).rcon_enabled !== false,
+        rcon_port: (s as any).rcon_port != null ? String((s as any).rcon_port) : '',
       })
+      setRconPasswordSet(Boolean((s as any).rcon_password_set))
     } catch { toast.error(t('server_settings.fetch_error')) }
     finally   { setLoading(false) }
   }, [serverId, t])
@@ -176,6 +186,30 @@ export default function ServerSettingsPage() {
         payload.launch_file = lf
       }
 
+      // [TSK-06] RCON 設定 (Java 版のみ)。Bedrock では送信しない。
+      if (isBedrock) {
+        delete payload.rcon_enabled
+        delete payload.rcon_port
+      } else {
+        payload.rcon_enabled = Boolean(form.rcon_enabled)
+        if (!form.rcon_port) {
+          delete payload.rcon_port
+        } else {
+          const rp = parseInt(String(form.rcon_port), 10)
+          if (!Number.isFinite(rp) || rp < 1 || rp > 65535) {
+            toast.error(t('server_settings.port_invalid'))
+            setSaving(false)
+            return
+          }
+          if (rp === Number(form.port) || (form.port_secondary && rp === Number(form.port_secondary))) {
+            toast.error(t('api.servers.rcon_port_in_use', { port: rp }))
+            setSaving(false)
+            return
+          }
+          payload.rcon_port = rp
+        }
+      }
+
       // [今回改修] MOTD / server-name のバリデーションと保存形式への変換。
       //   Java    : UI 内部表現 → server.properties 保存形式
       //             (§→§, 改行→\n, 1.19 以下は非 ASCII を \uXXXX)
@@ -195,6 +229,10 @@ export default function ServerSettingsPage() {
 
       await serverApi.update(serverId, payload)
       toast.success(t('server_settings.save_success'))
+      // [TSK-06] RCON 設定変更時は「再起動後に有効」の旨を通知する
+      if (!isBedrock && ('rcon_enabled' in payload || 'rcon_port' in payload)) {
+        toast(t('servers.settings.rcon_restart_note'))
+      }
       await load()
     } catch (e) {
       toast.error(extractErrorMessage(e, t('server_settings.save_error'), t))
@@ -218,6 +256,21 @@ export default function ServerSettingsPage() {
   // 従来は fetch + document.cookie の直接パースでハードコードされており、
   // Axios インターセプタ (認証トークン自動付与 / 401 時の再認証制御) の恩恵を
   // 受けられず、トークン切れ時に予期せぬ挙動となる問題があった。
+  // [TSK-06] RCON パスワード再生成 (再認証 withReauth は api 層で処理される)。
+  const regenerateRcon = async () => {
+    if (rconRegenerating) return
+    setRconRegenerating(true)
+    try {
+      await serverApi.regenerateRcon(serverId)
+      toast.success(t('api.servers.rcon_regenerated'))
+      setRconPasswordSet(true)
+    } catch (e) {
+      toast.error(extractErrorMessage(e, t('server_settings.save_error'), t))
+    } finally {
+      setRconRegenerating(false)
+    }
+  }
+
   const testWebhook = async () => {
     if (!webhookUrl) return
     try {
@@ -369,6 +422,57 @@ export default function ServerSettingsPage() {
 
         {/* [今回追加] タグ管理 */}
         <ServerTagManager serverId={serverId} autoTags={autoTags} />
+
+        {/* [TSK-06] RCON 連携 (Java 版のみ。Bedrock は非対応のため注記のみ表示) */}
+        {server.server_type === 'bedrock' ? (
+          <div className="card-puffy p-6">
+            <h2 className="font-black text-gray-800 dark:text-white text-xl mb-2 flex items-center gap-2">
+              <KeyRound size={20} className="text-pastel-blue" /> {t('servers.settings.rcon_section')}
+            </h2>
+            <p className="text-sm text-gray-500">{t('servers.settings.rcon_bedrock_unavailable')}</p>
+          </div>
+        ) : (
+          <div className="card-puffy p-6">
+            <h2 className="font-black text-gray-800 dark:text-white text-xl mb-4 flex items-center gap-2">
+              <KeyRound size={20} className="text-pastel-blue" /> {t('servers.settings.rcon_section')}
+            </h2>
+            <div className="space-y-4">
+              <div className="flex items-center gap-3">
+                <input type="checkbox" id="rcon-enabled" checked={form.rcon_enabled}
+                  onChange={e => setForm(f => ({ ...f, rcon_enabled: e.target.checked }))}
+                  className="w-4 h-4 accent-blue-400" />
+                <label htmlFor="rcon-enabled" className="text-sm font-bold text-gray-700 dark:text-white">
+                  {t('servers.settings.rcon_enabled')}
+                </label>
+              </div>
+              <div>
+                <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1">
+                  {t('servers.settings.rcon_port')}
+                </label>
+                <input type="number" min={1} max={65535} value={form.rcon_port}
+                  onChange={e => setForm(f => ({ ...f, rcon_port: e.target.value }))}
+                  placeholder="25575" className={INPUT_CLS + ' font-mono'} />
+              </div>
+              <div>
+                <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1">
+                  {t('servers.settings.rcon_password')}
+                </label>
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-mono text-gray-500 flex-1">
+                    {rconPasswordSet ? '••••••••' : '—'}
+                  </span>
+                  <button type="button" onClick={regenerateRcon} disabled={rconRegenerating}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl btn-puffy text-gray-700 font-bold text-xs disabled:opacity-50">
+                    <RefreshCw size={12} className={rconRegenerating ? 'animate-spin' : ''} />
+                    {t('servers.settings.rcon_regenerate')}
+                  </button>
+                </div>
+                <p className="text-xs text-gray-400 mt-1">{t('servers.settings.rcon_note_plain')}</p>
+                <p className="text-xs text-amber-500 mt-0.5">{t('servers.settings.rcon_restart_note')}</p>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Discord */}
         <div className="card-puffy p-6">
