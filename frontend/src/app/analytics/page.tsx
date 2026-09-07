@@ -46,10 +46,33 @@ import type {
  *    古いレスポンスの上書きを防止)。
  *  - 改修8: サーバー/期間/タイムゾーン/系列状態を URL クエリへ反映
  *    (保存済みビュー本体は第5回以降の範囲)。
+ *
+ * [TSK-01] 分析画面 UI 刷新 (2026-09):
+ *  - 縦一列に平置きされていた 15 超のパネルを 5 タブ型 IA へ再編
+ *    (overview / player_unique_repeat / time / compare / tools)。
+ *  - 画面上部にスティッキーコントロールバーを新設し、サーバー選択・期間・
+ *    カスタム期間・自動更新・レポート・保存済みビューを集約。
+ *  - 非アクティブなタブのパネル群は条件付きレンダーで unmount し描画コストを抑える。
+ *  - 分析機能・自動更新 (reqIdRef)・URL クエリ復元 (改修8)・保存済みビュー
+ *    (改修9) の契約は一切変更しない。
+ * [TSK-05] 欠測バッジをプレースホルダー付きキー analytics.error_partial_detail へ置換。
+ * [TSK-06] AdvancedChart と二重描画していたページ側 h2 を削除し、
+ *    見出しをチャート内部へ一本化。デッドコード (capNote) を除去。
  */
 
 type ViewState = 'idle' | 'loading' | 'ready' | 'empty' | 'forbidden' | 'error'
-type AnalyticsTab = 'overview' | 'player_unique_repeat'
+type AnalyticsTab = 'overview' | 'player_unique_repeat' | 'time' | 'compare' | 'tools'
+
+// [TSK-01] 5 タブ定義。URL クエリ (tab パラメータ) の検証にも使用する。
+const VALID_TABS: AnalyticsTab[] = ['overview', 'player_unique_repeat', 'time', 'compare', 'tools']
+
+const TAB_DEFS: { key: AnalyticsTab; labelKey: string; activeClass: string }[] = [
+  { key: 'overview', labelKey: 'analytics.tab_overview', activeClass: 'bg-pastel-blue' },
+  { key: 'player_unique_repeat', labelKey: 'analytics.tab_player_unique_repeat', activeClass: 'bg-pastel-purple' },
+  { key: 'time', labelKey: 'analytics.tab_time', activeClass: 'bg-pastel-pink' },
+  { key: 'compare', labelKey: 'analytics.tab_compare', activeClass: 'bg-pastel-blue' },
+  { key: 'tools', labelKey: 'analytics.tab_tools', activeClass: 'bg-pastel-purple' },
+]
 
 function formatMetricTime(iso: string, timezone: string, showDate: boolean, locale: string): string {
   if (!iso) return ''
@@ -83,12 +106,21 @@ export default function AnalyticsPage() {
   const [lastUpdatedAt, setLastUpdatedAt] = useState<number | null>(null)
   const reqIdRef = useRef(0)
 
+  // [TSK-01] スティッキーコントロールバーの開閉状態
+  // controlsOpen: モバイル幅での拡張操作エリア (カスタム期間/自動更新/レポート)
+  // customOpen: カスタム期間フォーム (カスタム期間が適用中なら常時表示)
+  // viewsOpen: 保存済みビューの折りたたみ領域
+  const [controlsOpen, setControlsOpen] = useState(false)
+  const [customOpen, setCustomOpen] = useState(false)
+  const [viewsOpen, setViewsOpen] = useState(false)
+
   // 改修6: 系列の表示状態 (既定は主要 5 系列)
   const [visible, setVisible] = useState<Record<string, boolean>>({
     cpu_percent: true, memory_mb: true, player_count: true, tps: true, mspt: true,
   })
 
   // ── 改修8: URL クエリからの初期復元 (マウント時 1 回) ──
+  // [TSK-01] tab パラメータは 5 タブ値 (VALID_TABS) を許容する。
   const urlInitRef = useRef<{ server?: string; hours?: number; start?: string; end?: string; series?: string; hm?: string; rsec?: number; tab?: AnalyticsTab } | null>(null)
   useEffect(() => {
     if (urlInitRef.current !== null) return
@@ -104,7 +136,7 @@ export default function AnalyticsPage() {
       tab: (q.get('tab') as AnalyticsTab) || undefined,
     }
     const u = urlInitRef.current
-    if (u.tab && ['overview', 'player_unique_repeat'].includes(u.tab)) setActiveTab(u.tab)
+    if (u.tab && VALID_TABS.includes(u.tab)) setActiveTab(u.tab)
     if (u.start && u.end) setCustomRange({ startIso: u.start, endIso: u.end })
     else if (u.hours && [1, 24, 168, 720].includes(u.hours)) setHours(u.hours)
     if (u.hm) setHmField(u.hm as HeatmapField)
@@ -274,131 +306,183 @@ export default function AnalyticsPage() {
     { key: 'tps', titleKey: 'analytics.tps_short', format: (v: number | null) => formatTps(v) },
   ], [])
 
-  const capNote = caps?.metrics ? undefined : undefined // capabilities は系列注記の拡張点として保持
+  // [TSK-01] プレイヤー詳細タブはデータ 0 件 (empty) でもパネルを表示する
+  // (既存挙動の維持: パネル内で空状態を説明するため)。
+  const showContent = view === 'ready' || (view === 'empty' && activeTab === 'player_unique_repeat')
 
   return (
     <AppLayout requiredPermission="menu.metrics.read" title={t('analytics.title')}>
       <div className="space-y-6">
-        {/* フィルタ行 (サーバー / 期間プリセット / タイムゾーン / 自動更新) */}
-        <div className="flex items-center gap-4 flex-wrap">
-          <select
-            value={selectedServer}
-            onChange={e => setSelectedServer(e.target.value)}
-            className="px-4 py-2.5 rounded-xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white font-semibold focus:outline-none"
-          >
-            {servers.map(s => <option key={s.id} value={s.id}>{s.display_name || s.name}</option>)}
-          </select>
-          <div className="flex gap-2" role="group" aria-label={t('analytics.title')}>
-            {PERIODS.map(({ label, value }) => (
+        {/* [TSK-01] スティッキーコントロールバー。
+            サーバー選択 / 期間プリセット / カスタム期間 / 自動更新 / レポート /
+            タイムゾーンバッジを 1 本の操作バーへ集約する。
+            モバイル幅では拡張操作エリアを controlsOpen で折りたたむ。 */}
+        <div className="sticky top-2 z-30 card-puffy p-3 space-y-3 bg-white/90 dark:bg-dream-surface/90 backdrop-blur">
+          {/* 主行: サーバー選択・期間プリセット・状態バッジ・開閉トグル (常時表示) */}
+          <div className="flex items-center gap-3 flex-wrap">
+            <select
+              value={selectedServer}
+              onChange={e => setSelectedServer(e.target.value)}
+              className="px-4 py-2.5 rounded-xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white font-semibold focus:outline-none"
+            >
+              {servers.map(s => <option key={s.id} value={s.id}>{s.display_name || s.name}</option>)}
+            </select>
+            <div className="flex gap-2" role="group" aria-label={t('analytics.title')}>
+              {PERIODS.map(({ label, value }) => (
+                <button
+                  key={value}
+                  onClick={() => { setCustomRange(null); setHours(value) }}
+                  aria-pressed={!customRange && hours === value}
+                  className={`px-3 py-2 rounded-xl text-sm font-bold transition-colors ${
+                    !customRange && hours === value
+                      ? 'bg-pastel-blue text-gray-700 shadow-btn'
+                      : 'bg-white dark:bg-dream-surface text-gray-500 hover:bg-pastel-blue/20'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <span className="text-xs text-gray-400 font-semibold">📍 {timezone}</span>
+            {lastSample && (
+              <span className="text-xs text-gray-400 font-semibold">
+                {t('analytics.last_sampled_at', { value: fmtTime(lastSample.sampled_at) })}
+              </span>
+            )}
+            {missingCount > 0 && (
+              <span className="text-xs font-semibold text-amber-500">
+                {/* [TSK-05] 文字列連結を廃止しプレースホルダー付きキーへ置換 */}
+                {t('analytics.error_partial_detail', { missing: missingCount, total: metrics.length })}
+              </span>
+            )}
+            {/* [TSK-01] 保存済みビューの折りたたみトグル */}
+            {selectedServer && (
               <button
-                key={value}
-                onClick={() => { setCustomRange(null); setHours(value) }}
-                aria-pressed={!customRange && hours === value}
-                className={`px-3 py-2 rounded-xl text-sm font-bold transition-colors ${
-                  !customRange && hours === value
+                type="button"
+                onClick={() => setViewsOpen(prev => !prev)}
+                aria-expanded={viewsOpen}
+                className={`px-3 py-2 rounded-xl text-xs font-bold transition-colors ${
+                  viewsOpen
+                    ? 'bg-pastel-purple text-gray-700 shadow-btn'
+                    : 'bg-white dark:bg-dream-surface text-gray-500 hover:bg-pastel-purple/20'
+                }`}
+              >
+                {t('analytics.views_toggle')}
+              </button>
+            )}
+            {/* [TSK-01] モバイル向け拡張操作エリアの開閉トグル (sm 以上では常時表示) */}
+            <button
+              type="button"
+              onClick={() => setControlsOpen(prev => !prev)}
+              aria-expanded={controlsOpen}
+              className="sm:hidden px-3 py-2 rounded-xl text-xs font-bold bg-white dark:bg-dream-surface text-gray-500 hover:bg-pastel-blue/20 transition-colors"
+            >
+              {t('analytics.controls_toggle')}
+            </button>
+          </div>
+
+          {/* 拡張操作エリア: カスタム期間トグル / 自動更新 / レポート
+              (モバイルでは controlsOpen 時のみ表示、sm 以上では常時表示) */}
+          <div className={`${controlsOpen ? 'block' : 'hidden'} sm:block space-y-3`}>
+            <div className="flex flex-wrap items-center gap-3">
+              {/* 改修4: カスタム期間トグル (フォームは下段に展開) */}
+              <button
+                type="button"
+                onClick={() => setCustomOpen(prev => !prev)}
+                aria-expanded={customOpen || !!customRange}
+                aria-pressed={!!customRange}
+                className={`px-3 py-2 rounded-xl text-xs font-bold transition-colors ${
+                  customRange
                     ? 'bg-pastel-blue text-gray-700 shadow-btn'
                     : 'bg-white dark:bg-dream-surface text-gray-500 hover:bg-pastel-blue/20'
                 }`}
               >
-                {label}
+                {t('analytics.custom_active')}
               </button>
-            ))}
+              {/* 改修7: 自動更新コントロール (操作バーに内包) */}
+              <AutoRefreshControl
+                intervalSec={refreshSec}
+                onChange={setRefreshSec}
+                updating={updating}
+                paused={paused}
+                lastUpdatedAt={lastUpdatedAt}
+                latestSampleAt={lastSample?.sampled_at ?? null}
+                t={t}
+                fmtTime={fmtTime}
+              />
+              {/* [第5回追加: 改修5] 日次/週次レポート (自己完結 HTML、別タブで開く) */}
+              {selectedServer && <ReportButton serverId={selectedServer} timezone={timezone} />}
+            </div>
+
+            {/* 改修4: カスタム期間 (表示 TZ の壁時計 → UTC)。
+                トグル開時またはカスタム期間の適用中に表示する。 */}
+            {(customOpen || customRange) && (
+              <CustomRangeForm
+                timezone={timezone}
+                applied={customRange}
+                onApply={r => { setCustomRange(r); setCustomOpen(true) }}
+                onClear={() => { setCustomRange(null); setCustomOpen(false) }}
+                t={t}
+              />
+            )}
+
+            {/* [第5回追加: 改修9] 保存済みビュー (表示状態の保存・共有・復元)。
+                [TSK-01] 操作バー内の折りたたみ領域へ移動。 */}
+            {selectedServer && viewsOpen && (
+              <SavedViewsBar
+                currentConfig={() => ({
+                  server_ids: selectedServer ? [selectedServer] : [],
+                  hours,
+                  ...(customRange ? { start: customRange.startIso, end: customRange.endIso } : {}),
+                  series: Object.entries(visible).filter(([, v]) => v).map(([k]) => k),
+                  timezone,
+                  heatmap_field: hmField,
+                  refresh_seconds: refreshSec,
+                })}
+                onApply={cfg => {
+                  const sid = Array.isArray(cfg.server_ids) ? cfg.server_ids[0] : undefined
+                  if (sid) setSelectedServer(String(sid))
+                  if (cfg.start && cfg.end) setCustomRange({ startIso: String(cfg.start), endIso: String(cfg.end) })
+                  else if (cfg.hours) { setCustomRange(null); setHours(Number(cfg.hours)) }
+                  if (Array.isArray(cfg.series)) {
+                    const keys = cfg.series.map(String)
+                    setVisible(prev => {
+                      const next: Record<string, boolean> = {}
+                      Object.keys(prev).forEach(k => { next[k] = keys.includes(k) })
+                      return next
+                    })
+                  }
+                  if (cfg.heatmap_field) setHmField(String(cfg.heatmap_field) as HeatmapField)
+                  if (cfg.refresh_seconds != null) setRefreshSec(Number(cfg.refresh_seconds))
+                }}
+              />
+            )}
           </div>
-          <span className="text-xs text-gray-400 font-semibold">📍 {timezone}</span>
-          {/* [第5回追加: 改修5] 日次/週次レポート (自己完結 HTML、別タブで開く) */}
-          {selectedServer && <ReportButton serverId={selectedServer} timezone={timezone} />}
-          {lastSample && (
-            <span className="text-xs text-gray-400 font-semibold">
-              {t('analytics.last_sampled_at', { value: fmtTime(lastSample.sampled_at) })}
-            </span>
-          )}
-          {missingCount > 0 && (
-            <span className="text-xs font-semibold text-amber-500">
-              {t('analytics.error_partial')} ({missingCount}/{metrics.length})
-            </span>
-          )}
         </div>
 
-        {/* 改修4: カスタム期間 (表示 TZ の壁時計 → UTC) */}
-        <CustomRangeForm
-          timezone={timezone}
-          applied={customRange}
-          onApply={r => setCustomRange(r)}
-          onClear={() => setCustomRange(null)}
-          t={t}
-        />
-
-        {/* [第5回追加: 改修9] 保存済みビュー (表示状態の保存・共有・復元) */}
-        {selectedServer && (
-          <SavedViewsBar
-            currentConfig={() => ({
-              server_ids: selectedServer ? [selectedServer] : [],
-              hours,
-              ...(customRange ? { start: customRange.startIso, end: customRange.endIso } : {}),
-              series: Object.entries(visible).filter(([, v]) => v).map(([k]) => k),
-              timezone,
-              heatmap_field: hmField,
-              refresh_seconds: refreshSec,
-            })}
-            onApply={cfg => {
-              const sid = Array.isArray(cfg.server_ids) ? cfg.server_ids[0] : undefined
-              if (sid) setSelectedServer(String(sid))
-              if (cfg.start && cfg.end) setCustomRange({ startIso: String(cfg.start), endIso: String(cfg.end) })
-              else if (cfg.hours) { setCustomRange(null); setHours(Number(cfg.hours)) }
-              if (Array.isArray(cfg.series)) {
-                const keys = cfg.series.map(String)
-                setVisible(prev => {
-                  const next: Record<string, boolean> = {}
-                  Object.keys(prev).forEach(k => { next[k] = keys.includes(k) })
-                  return next
-                })
-              }
-              if (cfg.heatmap_field) setHmField(String(cfg.heatmap_field) as HeatmapField)
-              if (cfg.refresh_seconds != null) setRefreshSec(Number(cfg.refresh_seconds))
-            }}
-          />
-        )}
-
-        {/* 改修7: 自動更新コントロール */}
-        <AutoRefreshControl
-          intervalSec={refreshSec}
-          onChange={setRefreshSec}
-          updating={updating}
-          paused={paused}
-          lastUpdatedAt={lastUpdatedAt}
-          latestSampleAt={lastSample?.sampled_at ?? null}
-          t={t}
-          fmtTime={fmtTime}
-        />
-
-        {serverSummaries.length > 0 && (
-          <MetricsSummaryTable items={serverSummaries} t={t} fmtTime={fmtTime} onSelect={setSelectedServer} />
-        )}
-
-        {/* [第8回追加: F-17/F-42] 分析タブ切り替え */}
-        <div className="flex gap-2 p-1.5 rounded-2xl bg-white/60 dark:bg-dream-surface/60 border border-pastel-blue/30 dark:border-dream-border w-fit shadow-sm">
-          <button
-            type="button"
-            onClick={() => setActiveTab('overview')}
-            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-black transition-all cursor-pointer ${
-              activeTab === 'overview'
-                ? 'bg-pastel-blue text-gray-800 dark:text-gray-900 shadow-btn'
-                : 'text-gray-500 dark:text-gray-300 hover:text-gray-800 dark:hover:text-white'
-            }`}
-          >
-            {t('analytics.tab_overview')}
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('player_unique_repeat')}
-            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-black transition-all cursor-pointer ${
-              activeTab === 'player_unique_repeat'
-                ? 'bg-pastel-purple text-gray-800 dark:text-gray-900 shadow-btn'
-                : 'text-gray-500 dark:text-gray-300 hover:text-gray-800 dark:hover:text-white'
-            }`}
-          >
-            {t('analytics.tab_player_unique_repeat')}
-          </button>
+        {/* [TSK-01] 5 タブ型 IA (概要 / プレイヤー詳細 / 時間帯分析 / サーバー比較 / 詳細ツール)。
+            モバイル幅では横スクロール可能な 1 行表示とする。 */}
+        <div
+          role="tablist"
+          aria-label={t('analytics.title')}
+          className="flex gap-2 p-1.5 rounded-2xl bg-white/60 dark:bg-dream-surface/60 border border-pastel-blue/30 dark:border-dream-border shadow-sm overflow-x-auto max-w-full"
+        >
+          {TAB_DEFS.map(({ key, labelKey, activeClass }) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === key}
+              onClick={() => setActiveTab(key)}
+              className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-black whitespace-nowrap transition-all cursor-pointer ${
+                activeTab === key
+                  ? `${activeClass} text-gray-800 dark:text-gray-900 shadow-btn`
+                  : 'text-gray-500 dark:text-gray-300 hover:text-gray-800 dark:hover:text-white'
+              }`}
+            >
+              {t(labelKey)}
+            </button>
+          ))}
         </div>
 
         {view === 'loading' && (
@@ -414,9 +498,50 @@ export default function AnalyticsPage() {
           <div className="card-puffy p-6 text-center text-sm text-gray-400">{t('analytics.error_no_data')}</div>
         )}
 
-        {(view === 'ready' || (view === 'empty' && activeTab === 'player_unique_repeat')) && (
+        {/* [TSK-01] タブ別コンテンツ。非アクティブなタブのパネル群は
+            条件付きレンダーで unmount し、描画コストを抑える。
+            loadAll が参照する state はすべてこのコンポーネントのスコープに
+            残るため、自動更新の挙動に影響しない。 */}
+        {showContent && (
           <>
-            {activeTab === 'player_unique_repeat' ? (
+            {activeTab === 'overview' && (
+              <>
+                {summary && <KpiCards summary={summary} t={t} fmtTime={fmtTime} fields={kpiFields} />}
+
+                {/* 改修5, 6, 9: 高機能共通チャート (ズーム/ブラシ/系列切替/単位別軸/欠測非接続)。
+                    [TSK-06] 見出しはチャート内部の title に一本化 (ページ側 h2 は削除)。 */}
+                <AdvancedChart
+                  title={t('analytics.section_charts')}
+                  data={metrics}
+                  series={seriesDefs}
+                  visible={visible}
+                  onToggle={k => setVisible(prev => ({ ...prev, [k]: !prev[k] }))}
+                  t={t}
+                  formatTime={fmtEpoch}
+                  notMeasuredLabel={t('analytics.not_measured')}
+                  events={chartEvents}
+                  eventLabel={eventLabel}
+                />
+
+                {/* [第7回追加: 監査 F-14/F-16] JVM Heap・GC / Tile Entity・チャンク。
+                    未設定・非対応時は値を捏造せず理由付きの未計測表示を行う。 */}
+                <JvmWorldPanel data={metrics} caps={caps} t={t} />
+
+                {/* 改修1: プレイヤー分析 */}
+                <PlayerAnalyticsCard data={playerAnalysis} t={t} fmtTime={fmtTime} fmtHour={fmtHour} />
+
+                {/* [TSK-01] 全サーバーサマリーは overview タブ最下部の
+                    「全サーバー一覧」セクションとして配置。行選択でサーバー切替。 */}
+                {serverSummaries.length > 0 && (
+                  <section className="space-y-3">
+                    <h2 className="font-black text-gray-800 dark:text-white">{t('analytics.section_all_servers')}</h2>
+                    <MetricsSummaryTable items={serverSummaries} t={t} fmtTime={fmtTime} onSelect={setSelectedServer} />
+                  </section>
+                )}
+              </>
+            )}
+
+            {activeTab === 'player_unique_repeat' && (
               <PlayerUniqueRepeatPanel
                 serverId={selectedServer}
                 data={playerAnalysis}
@@ -425,71 +550,55 @@ export default function AnalyticsPage() {
                 fmtTime={fmtTime}
                 fmtHour={fmtHour}
               />
-            ) : (
+            )}
+
+            {activeTab === 'time' && (
               <>
-                {summary && <KpiCards summary={summary} t={t} fmtTime={fmtTime} fields={kpiFields} />}
+                {/* 改修2: 曜日×時間帯ヒートマップ (指標選択可能) */}
+                <div className="flex flex-wrap gap-2" role="group" aria-label={t('analytics.heatmap_title')}>
+                  {(['player_count', 'cpu_percent', 'tps', 'mspt', 'tick_lag_ms'] as HeatmapField[]).map(f => (
+                    <button
+                      key={f}
+                      type="button"
+                      aria-pressed={hmField === f}
+                      onClick={() => setHmField(f)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold ${
+                        hmField === f ? 'bg-pastel-blue text-gray-700 shadow-btn' : 'bg-white text-gray-500 dark:bg-dream-surface'
+                      }`}
+                    >
+                      {t(`analytics.hm_field_${f}`)}
+                    </button>
+                  ))}
+                </div>
+                <MetricsHeatmap data={heatmap} field={hmField} timezone={timezone} t={t} />
+              </>
+            )}
 
-                {/* 改修1: プレイヤー分析 */}
-                <PlayerAnalyticsCard data={playerAnalysis} t={t} fmtTime={fmtTime} fmtHour={fmtHour} />
+            {activeTab === 'compare' && (
+              <>
+                {/* 改修3: 複数サーバー比較 */}
+                <ComparePanel servers={servers} rangeParams={summaryParams} t={t} formatTime={fmtEpoch} />
 
-                <h2 className="font-black text-gray-800 dark:text-white">{t('analytics.section_charts')}</h2>
+                {/* [第5回追加: 改修6] ベースライン比較 (前日 / 前週 / 前月) */}
+                <BaselinePanel serverId={selectedServer} rangeParams={summaryParams} />
+              </>
+            )}
 
-            {/* 改修5, 6, 9: 高機能共通チャート (ズーム/ブラシ/系列切替/単位別軸/欠測非接続) */}
-            <AdvancedChart
-              title={t('analytics.section_charts')}
-              data={metrics}
-              series={seriesDefs}
-              visible={visible}
-              onToggle={k => setVisible(prev => ({ ...prev, [k]: !prev[k] }))}
-              t={t}
-              formatTime={fmtEpoch}
-              notMeasuredLabel={t('analytics.not_measured')}
-            events={chartEvents}
-            eventLabel={eventLabel}
-            />
+            {activeTab === 'tools' && (
+              <>
+                {/* [第5回追加: 改修8] 容量予測 (データ不足/不安定/季節性は予測不能表示) */}
+                <ForecastCard serverId={selectedServer} />
 
-            {/* [第7回追加: 監査 F-14/F-16] JVM Heap・GC / Tile Entity・チャンク。
-                未設定・非対応時は値を捏造せず理由付きの未計測表示を行う。 */}
-            <JvmWorldPanel data={metrics} caps={caps} t={t} />
+                {/* [第5回追加: 改修7] 変更イベント (グラフマーカー) の手動登録 */}
+                <ChangeEventForm serverId={selectedServer} onCreated={() => loadAll(true)} />
 
-            {/* 改修2: 曜日×時間帯ヒートマップ (指標選択可能) */}
-            <div className="flex flex-wrap gap-2" role="group" aria-label={t('analytics.heatmap_title')}>
-              {(['player_count', 'cpu_percent', 'tps', 'mspt', 'tick_lag_ms'] as HeatmapField[]).map(f => (
-                <button
-                  key={f}
-                  type="button"
-                  aria-pressed={hmField === f}
-                  onClick={() => setHmField(f)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold ${
-                    hmField === f ? 'bg-pastel-blue text-gray-700 shadow-btn' : 'bg-white text-gray-500 dark:bg-dream-surface'
-                  }`}
-                >
-                  {t(`analytics.hm_field_${f}`)}
-                </button>
-              ))}
-            </div>
-            <MetricsHeatmap data={heatmap} field={hmField} timezone={timezone} t={t} />
-
-            {/* 改修3: 複数サーバー比較 */}
-            <ComparePanel servers={servers} rangeParams={summaryParams} t={t} formatTime={fmtEpoch} />
-
-            {/* [第5回追加: 改修6] ベースライン比較 (前日 / 前週 / 前月) */}
-            <BaselinePanel serverId={selectedServer} rangeParams={summaryParams} />
-
-            {/* [第5回追加: 改修8] 容量予測 (データ不足/不安定/季節性は予測不能表示) */}
-            <ForecastCard serverId={selectedServer} />
-
-            {/* [第5回追加: 改修7] 変更イベント (グラフマーカー) の手動登録 */}
-            <ChangeEventForm serverId={selectedServer} onCreated={() => loadAll(true)} />
-
-            {/* [第5回追加: 改修1, 10, 11] エクスポート (CSV/JSON、粒度/集計/TZ 指定、
-                ダウンロード状態・権限不足・レート制限の i18n 表示) */}
-            <ExportPanel serverId={selectedServer} rangeParams={summaryParams} timezone={timezone} />
+                {/* [第5回追加: 改修1, 10, 11] エクスポート (CSV/JSON、粒度/集計/TZ 指定、
+                    ダウンロード状態・権限不足・レート制限の i18n 表示) */}
+                <ExportPanel serverId={selectedServer} rangeParams={summaryParams} timezone={timezone} />
               </>
             )}
           </>
         )}
-        {capNote /* 型警告回避のダミー参照 (capabilities 拡張点) */}
       </div>
     </AppLayout>
   )

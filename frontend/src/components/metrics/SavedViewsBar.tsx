@@ -65,7 +65,9 @@ export default function SavedViewsBar({
               className="px-3 py-1.5 rounded-xl bg-white dark:bg-dream-surface text-gray-600 dark:text-gray-200 font-bold border-2 border-pastel-blue/40">
               {v.name}{v.share_scope === 'all' ? ' 🌐' : ''}
             </button>
-            <button onClick={() => remove(v.id)} aria-label={t('analytics.views_deleted')}
+            {/* [TSK-07] aria-label は結果通知 (views_deleted) ではなく
+                操作名キー (views_delete) を使用する */}
+            <button onClick={() => remove(v.id)} aria-label={t('analytics.views_delete')}
               className="text-gray-300 hover:text-red-400 font-bold">×</button>
           </span>
         ))}

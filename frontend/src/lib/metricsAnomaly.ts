@@ -111,12 +111,17 @@ export function calculateBollingerBands(
 
 /**
  * ボリンジャーバンドの帯域外れ点を抽出し、ChartEvent 配列として返す。
+ *
+ * [TSK-03] 表示文言 (label) の責務は呼出側 (コンポーネント層) が持つ。
+ * ライブラリ層に自然言語のデフォルト値を残さないため必須引数とする
+ * (既存の呼出元 AdvancedChart は t('analytics.anomaly_detected') を渡す)。
+ * なお '↑' '↓' は言語非依存の記号のため許容。
  */
 export function extractAnomalyEvents(
   data: AdvancedPoint[],
   field: string,
   bands: Map<number, BollingerBandData>,
-  label = '異常検知',
+  label: string,
 ): ChartEvent[] {
   const events: ChartEvent[] = []
 

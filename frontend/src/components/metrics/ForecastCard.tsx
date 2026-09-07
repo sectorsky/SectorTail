@@ -58,8 +58,10 @@ export default function ForecastCard({ serverId }: { serverId: string }) {
       )}
       {data?.status === 'ok' && data.prediction && (
         <div className="text-xs space-y-1 font-semibold text-gray-700 dark:text-gray-200">
+          {/* [TSK-05] 信頼区間の文字列連結を廃止し、プレースホルダー付きキー
+              analytics.forecast_ci_range ({lower}/{upper}) へ置換 */}
           <p>{t('analytics.forecast_prediction', { days })}: {data.prediction.value}
-            {' '}({t('analytics.forecast_ci')}: {data.prediction.lower} 〜 {data.prediction.upper})</p>
+            {' '}({t('analytics.forecast_ci_range', { lower: data.prediction.lower, upper: data.prediction.upper })})</p>
           <p className="text-gray-400">
             {t('analytics.forecast_method')}: {data.method} /{' '}
             {t('analytics.forecast_window')}: {data.window_days}d /{' '}

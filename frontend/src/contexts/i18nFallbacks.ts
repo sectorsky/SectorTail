@@ -45,6 +45,9 @@ export const BUILTIN_FALLBACK_JA: LangData = {
     saving: '保存中...',
     save: '保存',
     cancel: 'キャンセル',
+    // [TSK-02] 3 画面 (DiscordCredentialsPanel / admin/scheduler / servers/[id]/scheduler)
+    // が参照する既存キー。サーバー辞書 (data/lang) と 1:1 で同期。
+    edit: '編集',
     back_to_server: 'サーバー詳細に戻る',
     network_error: 'サーバーに接続できません。バックエンドが起動しているか確認してください',
     // [F-105] ポーラー一時停止の通知
@@ -218,6 +221,8 @@ export const BUILTIN_FALLBACK_EN: LangData = {
     saving: 'Saving...',
     save: 'Save',
     cancel: 'Cancel',
+    // [TSK-02] Referenced by 3 screens; kept in 1:1 sync with data/lang dictionaries.
+    edit: 'Edit',
     back_to_server: 'Back to server details',
     network_error: 'Unable to connect to server. Please ensure the backend is running.',
     // [F-105] ポーラー一時停止の通知
