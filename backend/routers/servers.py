@@ -1567,6 +1567,11 @@ async def stop_server(
     current_user=Depends(require_server_permission("server.lifecycle.stop")),
 ):
     proc = MinecraftManager.get(server_id)
+    # [TSK-03] 起動処理中 (starting) の stop は通常の not_running (400) と区別し、
+    #   専用 i18n キー + 409 (Conflict) で明示拒否する。
+    #   UI は「起動処理中のため不可」と表示でき、force_kill は従来どおり許可。
+    if proc and proc.status == "starting":
+        raise HTTPException(409, detail="i18n:api.servers.not_running_starting")
     if not proc or proc.status != "running":
         raise HTTPException(400, detail="i18n:api.servers.not_running")
     await proc.stop()
@@ -1637,6 +1642,10 @@ async def restart_server(
     # 既存プロセスがあれば停止してから破棄する
     # (古いパラメータを保持したインスタンスを使い回さない)。
     old_proc = MinecraftManager.get(server_id)
+    # [TSK-03] 起動処理中 (starting) の restart も stop と同様に 409 で明示拒否する。
+    #   (starting 中に stop → start を走らせると状態機械が不整合になるため)
+    if old_proc and old_proc.status == "starting":
+        raise HTTPException(409, detail="i18n:api.servers.not_running_starting")
     if old_proc:
         try:
             if old_proc.status == "running":

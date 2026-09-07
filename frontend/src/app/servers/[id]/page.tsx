@@ -162,6 +162,13 @@ function formatUptime(
   return parts.join(' ')
 }
 
+// [TSK-02] 動的ポーリング間隔。
+//   遷移期間 (starting/stopping) やアクション直後は短周期 (2.5 秒)、
+//   安定時は従来の 10 秒。Termux 上のモバイルブラウザ等でも負荷を考慮し
+//   短周期は 2〜3 秒程度に抑える。
+const FAST_POLL_MS = 2500
+const NORMAL_POLL_MS = 10000
+
 const STATUS_COLORS: Record<string, string> = {
   running: 'text-green-500',
   stopped: 'text-gray-400',
@@ -203,6 +210,11 @@ export default function ServerDetailPage() {
   const [liveStatus, setLiveStatus] = useState<ServerStatusInfo | null>(null)
   // [改修①] 秒ティック用の現在時刻 (ms)。連続稼働時間の 1 秒更新に使う。
   const [nowTick, setNowTick] = useState(() => Date.now())
+  // [TSK-01] ライフサイクル操作 (起動/停止/再起動/強制終了) の実行中状態。
+  //   押下直後にセットしてボタン無効化・スピナー表示を行い、
+  //   二重送信と「起動ボタンが押せるように見える」問題を防ぐ
+  //   (コンソール画面と同等の体感に統一)。
+  const [actionLoading, setActionLoading] = useState<null | 'start' | 'stop' | 'restart' | 'force_kill'>(null)
 
   // [改修⑦] Hooks 順序違反 (Console Error: change in the order of Hooks) の修正。
   //   旧実装では useAuth() を早期 return (loadingServer / !server) の「後」で
@@ -275,6 +287,15 @@ export default function ServerDetailPage() {
     return () => clearInterval(timer)
   }, [serverId])
 
+  // [TSK-02] 動的ポーリング間隔の算出。
+  //   遷移期間 (starting/stopping) またはアクション実行直後は FAST_POLL_MS、
+  //   安定時は NORMAL_POLL_MS。間隔値を依存配列に含め、
+  //   変化時に clearInterval → 再セットで interval を張り替える。
+  //   これによりクラッシュ (crashed への遷移) の検知が最大 10 秒 → 2.5 秒に短縮される。
+  const pollInterval = actionLoading !== null || server?.status === 'starting' || server?.status === 'stopping'
+    ? FAST_POLL_MS
+    : NORMAL_POLL_MS
+
   useEffect(() => {
     loadServer(false)
     loadMetrics()
@@ -284,11 +305,11 @@ export default function ServerDetailPage() {
       loadServer(true)
       loadMetrics(true)
       // [今回追加] 現在メモリ / CPU / 稼働時間をリアルタイム更新するため、
-      // サーバー情報のポーリングと同じ 10 秒間隔で /status も取得する。
+      // サーバー情報のポーリングと同じ間隔で /status も取得する。
       loadLiveStatus()
-    }, 10000)
+    }, pollInterval)
     return () => clearInterval(timer)
-  }, [loadBackups, loadLiveStatus, loadMetrics, loadServer])
+  }, [loadBackups, loadLiveStatus, loadMetrics, loadServer, pollInterval])
 
   // [改修①] 連続稼働時間を 1 秒単位で更新するための秒ティック。
   // /status ポーリング (10 秒間隔・サーバー負荷対策) とは独立に、
@@ -328,14 +349,30 @@ export default function ServerDetailPage() {
     }
   }
 
-  const serverAction = async (fn: () => Promise<any>, message: string) => {
+  // [TSK-01] 押下即ローディング + 楽観的ステータス遷移を導入。
+  //   従来は API 応答〜 loadServer 完了まで server.status が DB 値 (stopped 等) の
+  //   まま変化せず、起動ボタンが活性のまま見える問題があった。
+  //   実行前に actionLoading をセットし、status を starting / stopping へ楽観更新
+  //   することで、コンソール画面と同じ体感 (スピナー + ボタン無効化) に統一する。
+  //   エラー時は従来どおり status を 'stopped' へロールバックする。
+  const serverAction = async (fn: () => Promise<any>, message: string, kind: 'start' | 'stop' | 'restart') => {
+    // 楽観的遷移: start → starting、stop / restart → stopping
+    const optimisticStatus = kind === 'start' ? 'starting' : 'stopping'
+    setActionLoading(kind)
+    setServer((prev) => (prev ? { ...prev, status: optimisticStatus } : null))
     try {
       await fn()
       toast.success(message)
-      setTimeout(() => loadServer(false), 1500)
+      // [TSK-02] 成功直後に即時 1 回再取得し、続けて短周期ポーリングへ入る。
+      loadServer(false)
+      loadLiveStatus()
+      setTimeout(() => { loadServer(false); loadLiveStatus() }, 1500)
     } catch (error: any) {
       toast.error(extractErrorMessage(error, t('server_detail.action_error'), t))
       setServer((prev) => (prev ? { ...prev, status: 'stopped' } : null))
+      loadLiveStatus()
+    } finally {
+      setActionLoading(null)
     }
   }
 
@@ -345,13 +382,18 @@ export default function ServerDetailPage() {
   //   データ損失の可能性を伝える確認ダイアログ (i18n) を挟む。
   const handleForceKill = async () => {
     if (!confirm(t('server_detail.force_kill_confirm'))) return
+    // [TSK-01] 強制終了も actionLoading で二重送信を防ぎ、スピナーを表示する
+    setActionLoading('force_kill')
     try {
       await serverApi.forceKill(serverId)
       toast.success(t('server_detail.force_kill_success'))
+      loadServer(false)
       setTimeout(() => loadServer(false), 1500)
       loadLiveStatus()
     } catch (error: any) {
       toast.error(extractErrorMessage(error, t('server_detail.force_kill_error'), t))
+    } finally {
+      setActionLoading(null)
     }
   }
 
@@ -382,7 +424,10 @@ export default function ServerDetailPage() {
   const canForceKill = hasServerPermission(PERM.LIFECYCLE_FORCE_STOP, serverId)
   const isRunning = server.status === 'running'
   const isStopped = ['stopped', 'crashed'].includes(server.status)
-  const isProcessing = ['starting', 'stopping'].includes(server.status)
+  // [TSK-03] starting (起動処理中) と stopping (停止処理中) を独立状態として扱い、
+  //   starting 中は「強制終了のみ」操作可能とする (停止/再起動は running のみ)。
+  const isStarting = server.status === 'starting'
+  const isStopping = server.status === 'stopping'
   const isBedrock = server.server_type === 'bedrock'
 
   // [改修①] 現在表示すべき連続稼働秒数。
@@ -578,22 +623,59 @@ export default function ServerDetailPage() {
             <div className="flex flex-wrap gap-2 sm:justify-end">
               {/* [改修⑥] 起動/停止/再起動ボタンのデザインをサーバーコンソール画面
                   (btn-puffy 系のパステルグラデ) に統一。アイコンサイズも 12 に揃える。 */}
-              {isStopped && canStart && <ActionButton disabled={!server.eula_accepted || !server.jar_ready || runningTasks.length > 0} onClick={() => serverAction(() => serverApi.start(serverId), t('server_detail.start_success'))} tone="green"><Play size={12} /> {t('server.action.start')}</ActionButton>}
-              {(isRunning || server.status === 'stopping') && (canStop || canRestart || canForceKill) && <>
-                {isRunning && canStop && <ActionButton onClick={() => serverAction(() => serverApi.stop(serverId), t('server_detail.stop_success'))} tone="pink"><Square size={12} /> {t('server.action.stop')}</ActionButton>}
-                {isRunning && canRestart && <ActionButton onClick={() => serverAction(() => serverApi.restart(serverId), t('server_detail.restart_success'))} tone="default"><RotateCcw size={12} /> {t('server.action.restart')}</ActionButton>}
+              {/* [TSK-01] 起動ボタン。actionLoading 中は無効化しスピナー表示。
+                  押下直後に status が 'starting' へ楽観遷移するため、
+                  停止/再起動/強制終了が出るまで起動が再度押せない。 */}
+              {isStopped && canStart && (
+                <ActionButton disabled={!!actionLoading || !server.eula_accepted || !server.jar_ready || runningTasks.length > 0} onClick={() => serverAction(() => serverApi.start(serverId), t('server_detail.start_success'), 'start')} tone="green">
+                  {actionLoading === 'start' ? <RefreshCw size={12} className="animate-spin" /> : <Play size={12} />} {t('server.action.start')}
+                </ActionButton>
+              )}
+              {/* [TSK-03] running (稼働中): 停止・再起動・強制終了。 */}
+              {isRunning && (canStop || canRestart || canForceKill) && <>
+                {canStop && (
+                  <ActionButton disabled={!!actionLoading} onClick={() => serverAction(() => serverApi.stop(serverId), t('server_detail.stop_success'), 'stop')} tone="pink">
+                    {actionLoading === 'stop' ? <RefreshCw size={12} className="animate-spin" /> : <Square size={12} />} {t('server.action.stop')}
+                  </ActionButton>
+                )}
+                {canRestart && (
+                  <ActionButton disabled={!!actionLoading} onClick={() => serverAction(() => serverApi.restart(serverId), t('server_detail.restart_success'), 'restart')} tone="default">
+                    {actionLoading === 'restart' ? <RefreshCw size={12} className="animate-spin" /> : <RotateCcw size={12} />} {t('server.action.restart')}
+                  </ActionButton>
+                )}
                 {/* [改修⑥] 強制停止ボタン。
                     停止失敗時 (stopping で固まった場合を含む) の救出手段として、
                     停止/再起動ボタンの横に配置する。
                     権限 server.lifecycle.force_stop 保持時のみ表示 (ロールに紐付け)。
                     最終的な強制はバックエンドの require_server_permission が行う。 */}
                 {canForceKill && (
-                  <ActionButton onClick={handleForceKill} tone="violet">
-                    <Zap size={12} /> {t('server.action.force_kill')}
+                  <ActionButton disabled={!!actionLoading} onClick={handleForceKill} tone="violet">
+                    {actionLoading === 'force_kill' ? <RefreshCw size={12} className="animate-spin" /> : <Zap size={12} />} {t('server.action.force_kill')}
                   </ActionButton>
                 )}
               </>}
-              {isProcessing && <span className="flex items-center gap-1.5 rounded-2xl bg-gray-100 px-4 py-2 text-sm font-bold text-gray-500 dark:bg-dream-surface"><RefreshCw size={14} className="animate-spin" /> {t('server_detail.processing')}</span>}
+              {/* [TSK-03] starting (起動処理中): 停止・再起動は非表示。
+                  「起動処理中」バッジ (server.status.starting) + 強制終了のみ表示。
+                  補助文言は新規 i18n キー server_detail.starting_hint を使用 (tooltip)。 */}
+              {isStarting && <>
+                <span className="flex items-center gap-1.5 rounded-2xl bg-yellow-100 px-4 py-2 text-sm font-bold text-yellow-600 dark:bg-yellow-900/30 dark:text-yellow-400" title={t('server_detail.starting_hint')}>
+                  <RefreshCw size={14} className="animate-spin" /> {t('server.status.starting')}
+                </span>
+                {canForceKill && (
+                  <ActionButton disabled={!!actionLoading} onClick={handleForceKill} tone="violet">
+                    {actionLoading === 'force_kill' ? <RefreshCw size={12} className="animate-spin" /> : <Zap size={12} />} {t('server.action.force_kill')}
+                  </ActionButton>
+                )}
+              </>}
+              {/* [TSK-03] stopping (停止処理中): 「停止処理中」表示 + 強制終了。 */}
+              {isStopping && <>
+                <span className="flex items-center gap-1.5 rounded-2xl bg-gray-100 px-4 py-2 text-sm font-bold text-gray-500 dark:bg-dream-surface"><RefreshCw size={14} className="animate-spin" /> {t('server_detail.processing')}</span>
+                {canForceKill && (
+                  <ActionButton disabled={!!actionLoading} onClick={handleForceKill} tone="violet">
+                    {actionLoading === 'force_kill' ? <RefreshCw size={12} className="animate-spin" /> : <Zap size={12} />} {t('server.action.force_kill')}
+                  </ActionButton>
+                )}
+              </>}
             </div>
           </div>
 

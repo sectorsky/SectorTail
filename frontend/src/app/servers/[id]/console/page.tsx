@@ -25,6 +25,9 @@ type ServerStatus = 'running' | 'stopped' | 'starting' | 'stopping' | 'crashed' 
 const MAX_LOGS = 2000
 const RECONNECT_DELAY_MS = 4000
 const STATUS_POLL_MS     = 3000
+// [TSK-04] HTTP フォールバック中の WS 再試行間隔 (8 秒)。
+//   バックグラウンドでも負荷にならない程度の周期で WS 復帰を試みる。
+const WS_RETRY_MS        = 8000
 
 export default function ConsolePage() {
   const params   = useParams()
@@ -73,6 +76,11 @@ export default function ConsolePage() {
   const fallbackToastRef   = useRef(false)
   const logPollTimer       = useRef<ReturnType<typeof setInterval> | null>(null)
   const wsConnectTimeout   = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // [TSK-04] フォールバック中の WS 再試行タイマー /
+  //   再試行関数 (connect ↔ tryReconnectWs ↔ enterHttpFallback の
+  //   相互参照を TDZ なしで解決するため ref 経由で保持)。
+  const wsRetryTimer       = useRef<ReturnType<typeof setInterval> | null>(null)
+  const tryReconnectWsRef  = useRef<() => void>(() => {})
 
   const historyLoadedRef  = useRef(false)
   const serverStoppedRef  = useRef(false)
@@ -89,6 +97,14 @@ export default function ConsolePage() {
     if (logPollTimer.current) {
       clearInterval(logPollTimer.current)
       logPollTimer.current = null
+    }
+  }, [])
+
+  // [TSK-04] フォールバック中の WS 再試行タイマー停止。
+  const stopWsRetry = useCallback(() => {
+    if (wsRetryTimer.current) {
+      clearInterval(wsRetryTimer.current)
+      wsRetryTimer.current = null
     }
   }, [])
 
@@ -115,7 +131,11 @@ export default function ConsolePage() {
     void refreshLogsHttp()
     stopLogPolling()
     logPollTimer.current = setInterval(() => { void refreshLogsHttp() }, STATUS_POLL_MS)
-  }, [refreshLogsHttp, stopLogPolling, t])
+    // [TSK-04] HTTP ポーリング開始と並行して WS 再試行タイマーを起動する。
+    //   成功次第 onopen 内の resetWsFallback() がポーリングを停止し WS へ復帰する。
+    stopWsRetry()
+    wsRetryTimer.current = setInterval(() => { tryReconnectWsRef.current() }, WS_RETRY_MS)
+  }, [refreshLogsHttp, stopLogPolling, stopWsRetry, t])
 
   // [F-153] 起動 / 再起動などで WS 接続をやり直す際はフォールバックを解除する。
   const resetWsFallback = useCallback(() => {
@@ -123,11 +143,15 @@ export default function ConsolePage() {
     wsAttemptsRef.current = 0
     setWsFallback(false)
     stopLogPolling()
-  }, [stopLogPolling])
+    // [TSK-04] WS 再試行タイマーも併せて停止する
+    stopWsRetry()
+  }, [stopLogPolling, stopWsRetry])
 
-  const connect = useCallback(() => {
-    // [F-153] HTTP フォールバック中は WS 再接続を試みない
-    if (wsFallbackRef.current) return
+  const connect = useCallback((opts?: { ignoreFallback?: boolean }) => {
+    // [F-153] HTTP フォールバック中は通常経路では WS 再接続を試みない。
+    // [TSK-04] ただしフォールバック中のバックグラウンド再試行 (tryReconnectWs) は
+    //   ignoreFallback=true を指定してこのガードを明示的に回避する。
+    if (wsFallbackRef.current && !opts?.ignoreFallback) return
     if (unmountedRef.current) return
     if (wsRef.current && (wsRef.current.readyState === WebSocket.OPEN || wsRef.current.readyState === WebSocket.CONNECTING)) return
 
@@ -151,6 +175,15 @@ export default function ConsolePage() {
       if (wsConnectTimeout.current) {
         clearTimeout(wsConnectTimeout.current)
         wsConnectTimeout.current = null
+      }
+      // [TSK-04] HTTP フォールバック中に WS が復帰した場合:
+      //   HTTP ポーリングを停止してフォールバックを解除し、ログをクリアして
+      //   history を受け直す。復帰トーストは i18n キー console.ws_restored を使用。
+      if (wsFallbackRef.current) {
+        resetWsFallback()
+        historyLoadedRef.current = false
+        setLogs([])
+        toast(t('console.ws_restored'))
       }
       setConnected(true)
     }
@@ -228,7 +261,21 @@ export default function ConsolePage() {
         }
       } catch {}
     }
-  }, [serverId, enterHttpFallback, t])
+  }, [serverId, enterHttpFallback, resetWsFallback, t])
+
+  // [TSK-04] HTTP フォールバック中のバックグラウンド WS 再試行。
+  //   connect() 冒頭の wsFallbackRef ガードを ignoreFallback で回避して接続を試みる。
+  //   サーバー停止中 (close code 4004 受信済み) は既存仕様どおり接続しない。
+  const tryReconnectWs = useCallback(() => {
+    if (unmountedRef.current) return
+    if (!wsFallbackRef.current) return
+    if (serverStoppedRef.current) return
+    if (wsRef.current && (wsRef.current.readyState === WebSocket.OPEN || wsRef.current.readyState === WebSocket.CONNECTING)) return
+    connect({ ignoreFallback: true })
+  }, [connect])
+  // connect ↔ tryReconnectWs ↔ enterHttpFallback の相互参照を
+  // TDZ (一時的デッドゾーン) なしで解決するため ref 経由で公開する。
+  tryReconnectWsRef.current = tryReconnectWs
 
   const pollStatus = useCallback(async () => {
     if (unmountedRef.current) return
@@ -275,16 +322,29 @@ export default function ConsolePage() {
 
     pollTimer.current = setInterval(pollStatus, STATUS_POLL_MS)
 
+    // [TSK-04] フォアグラウンド復帰 (visibilitychange) / ネットワーク復帰 (online) を
+    //   トリガーに、フォールバック中なら即時 WS 再試行を行う。
+    //   ブラウザ標準 API のみ使用 (OS 依存コードなし・Termux 上のブラウザでも動作)。
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') tryReconnectWsRef.current()
+    }
+    const onOnline = () => tryReconnectWsRef.current()
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    window.addEventListener('online', onOnline)
+
     return () => {
       unmountedRef.current = true
       if (reconnectTimer.current) clearTimeout(reconnectTimer.current)
       if (pollTimer.current)      clearInterval(pollTimer.current)
       if (wsConnectTimeout.current) clearTimeout(wsConnectTimeout.current)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+      window.removeEventListener('online', onOnline)
       stopLogPolling()
+      stopWsRetry()
       wsRef.current?.close()
       wsRef.current = null
     }
-  }, [connect, pollStatus, stopLogPolling])
+  }, [connect, pollStatus, stopLogPolling, stopWsRetry])
 
   const handleSendCommand = async (cmd: string) => {
     // [F-153] HTTP フォールバックモードでは REST API でコマンドを送信し、
@@ -419,7 +479,11 @@ export default function ConsolePage() {
     }
   }
 
-  const isTransitioning = serverStatus === 'starting' || serverStatus === 'stopping'
+  // [TSK-05] starting / stopping を別状態として扱う。
+  //   starting 中でも強制終了を救出手段として表示できるようにするための分割。
+  const isStarting = serverStatus === 'starting'
+  const isStopping = serverStatus === 'stopping'
+  const isTransitioning = isStarting || isStopping
 
   return (
     <AppLayout requiredPermission="server.console.read" title={pageTitle}>
@@ -483,7 +547,9 @@ export default function ConsolePage() {
                 {/* [改修⑥] 停止処理 (stopping) が何らかの理由で完了しない場合の救出手段として、
                     停止処理中でも「強制停止」ボタンを操作可能にする。
                     権限 server.lifecycle.force_stop 保持時のみ表示 (ロールに紐付け)。 */}
-                {serverStatus === 'stopping' && canForceKill && (
+                {/* [TSK-05] starting / stopping の両方で強制終了を表示可能にする。
+                    (旧実装は stopping 限定で、starting 中に救出手段がなかった) */}
+                {(isStarting || isStopping) && canForceKill && (
                   <button
                     onClick={handleForceStop}
                     disabled={!!actionLoading}
