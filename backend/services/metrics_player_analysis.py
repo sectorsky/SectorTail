@@ -14,9 +14,8 @@ server_metrics の player_count 時系列から、
   - サンプル間隔ベースの代表幅 (次サンプルまで) でセッション時間を積算し、
     サンプル数の比率に頼らない (metrics_analysis.compute_uptime と同じ方式)。
   - プレイヤー名・UUID 等の個人識別情報は一切保存しない。
-    ユニークユーザー数・初回/再訪は本フェーズでは算出せず、
-    識別子を保存する場合の同意・保持・匿名化方針 (改修レポート §2 改修1) を
-    定義するに留める (第6回方針と矛盾しない最小限設計)。
+    ユニークユーザー数・初回/再訪はサーバー別ソルト付き SHA-256 ハッシュのみを
+    対象に算出する (同意ゲートは TSK-01 で撤廃し常時有効化。匿名化機構は維持)。
 """
 from __future__ import annotations
 
@@ -141,34 +140,29 @@ async def compute_player_detail_analytics(
 ) -> Dict[str, Any]:
     """[第8回追加: 監査 F-17/F-42] プライバシー配慮型 UU・リピーター・滞在時間分析。
 
+    [TSK-01 変更] 同意ゲートを撤廃し常時有効化した。detailed_analytics_enabled は
+    常に True、consent_required は常に False を返す (フィールド自体はスキーマ
+    後方互換のため維持)。匿名化機構 (ソルト付き SHA-256・保持期限・ソルト再生成)
+    は維持する。
+
+    [TSK-04 変更] SQL 集約化。期間 UU / 新規・リピーター判定は
+    count(distinct(player_hash)) と MIN(sampled_at) の DB 側集計へ置き換え、
+    期間前履歴の重複行転送を廃止した。日次推移は日別の distinct ハッシュのみを
+    取得して Python で累計分岐する (日別行数で済み全行展開を回避)。
+    平均滞在時間のみ「連続在席の積算」という時系列文脈が不可欠なため
+    (player_hash, sampled_at) の期間全行取得を維持する。
+
     - プレイヤー名平文は一切使用せず、ソルト付き SHA-256 ハッシュのみを対象に集計。
-    - 管理者が同意・詳細収集を有効化していない場合は空の未同意スキーマを返す。
     - 日次 (直近24h)、週次 (直近7d)、月次 (直近30d)、期間 UU (DAU/WAU/MAU) を算出。
-    - 初回 vs リピーター: 期間前履歴 (sampled_at < since) の有無で判定。
+    - 初回 vs リピーター: 各ハッシュの全期間最小 sampled_at が since 以前かで判定。
     - 平均滞在時間: 代表幅および連続サンプル積算で算出。
     - 日次 UU 推移: 日別の新規/リピーター/UU合計。
     """
     from models import PlayerSessionHash
     from services import player_presence
 
-    enabled = await player_presence.is_detail_enabled(db, server_id)
+    # [TSK-01] 常時有効化。DB 参照は不要のため引数の db は集計クエリのみに使用する。
     salt_rotated_at = await player_presence.get_salt_rotated_at(db, server_id)
-    if not enabled:
-        return {
-            "detailed_analytics_enabled": False,
-            "consent_required": True,
-            "daily_uu": None,
-            "weekly_uu": None,
-            "monthly_uu": None,
-            "period_uu": None,
-            "new_players_count": 0,
-            "returning_players_count": 0,
-            "new_ratio": 0.0,
-            "returning_ratio": 0.0,
-            "avg_playtime_seconds": None,
-            "daily_uu_trend": [],
-            "salt_rotated_at": salt_rotated_at,
-        }
 
     now = datetime.now(timezone.utc)
     t_24h = now - timedelta(hours=24)
@@ -194,7 +188,67 @@ async def compute_player_detail_analytics(
     )
     monthly_uu = res_30d.scalar() or 0
 
-    # 2. 対象期間内の全ハッシュとサンプル時刻を取得
+    # 2. [TSK-04] 期間 UU は DB 側の count(distinct) で算出 (全行転送を回避)
+    res_period_uu = await db.execute(
+        select(func.count(distinct(PlayerSessionHash.player_hash)))
+        .where(
+            PlayerSessionHash.server_id == server_id,
+            PlayerSessionHash.sampled_at >= since,
+            PlayerSessionHash.sampled_at <= until,
+        )
+    )
+    period_uu = int(res_period_uu.scalar() or 0)
+
+    # [TSK-04] 新規 vs リピーター判定と日次推移の分岐に必要な最小限の行のみ取得:
+    #   (a) 期間内ハッシュごとの全期間最小 sampled_at (初回出現時刻)
+    #   (b) 期間内の日別 distinct ハッシュ (日次 UU / 新規・リピーター分岐用)
+    res_min_seen = await db.execute(
+        select(
+            PlayerSessionHash.player_hash,
+            func.min(PlayerSessionHash.sampled_at),
+        )
+        .where(
+            PlayerSessionHash.server_id == server_id,
+            PlayerSessionHash.sampled_at <= until,
+        )
+        .group_by(PlayerSessionHash.player_hash)
+    )
+    min_seen: Dict[str, datetime] = {}
+    for h, first_seen in res_min_seen.all():
+        if first_seen is None:
+            continue
+        if not isinstance(first_seen, datetime):
+            try:
+                first_seen = datetime.fromisoformat(str(first_seen))
+            except ValueError:
+                continue
+        if first_seen.tzinfo is None:
+            first_seen = first_seen.replace(tzinfo=timezone.utc)
+        min_seen[h] = first_seen
+
+    res_daily_rows = await db.execute(
+        select(PlayerSessionHash.player_hash, PlayerSessionHash.sampled_at)
+        .where(
+            PlayerSessionHash.server_id == server_id,
+            PlayerSessionHash.sampled_at >= since,
+            PlayerSessionHash.sampled_at <= until,
+        )
+        .group_by(
+            func.strftime("%Y-%m-%d", PlayerSessionHash.sampled_at),
+            PlayerSessionHash.player_hash,
+        )
+        .order_by(func.strftime("%Y-%m-%d", PlayerSessionHash.sampled_at).asc())
+    )
+    day_players: Dict[str, Set[str]] = {}
+    for h, sa in res_daily_rows.all():
+        if not isinstance(sa, datetime):
+            try:
+                sa = datetime.fromisoformat(str(sa))
+            except ValueError:
+                continue
+        day_players.setdefault(sa.strftime("%Y-%m-%d"), set()).add(h)
+
+    # 平均滞在時間算出のための期間内全サンプル (時系列文脈が不可欠なため維持)
     res_period = await db.execute(
         select(PlayerSessionHash.player_hash, PlayerSessionHash.sampled_at)
         .where(
@@ -207,14 +261,9 @@ async def compute_player_detail_analytics(
     rows = res_period.all()
 
     player_times: Dict[str, List[datetime]] = {}
-    day_players: Dict[str, Set[str]] = {}
     for h, sa in rows:
-        player_times.setdefault(h, []).append(sa)
-        d_str = sa.strftime("%Y-%m-%d")
-        day_players.setdefault(d_str, set()).add(h)
-
-    period_hashes = set(player_times.keys())
-    period_uu = len(period_hashes)
+        if isinstance(sa, datetime):
+            player_times.setdefault(h, []).append(sa)
 
     if period_uu == 0:
         return {
@@ -233,17 +282,16 @@ async def compute_player_detail_analytics(
             "salt_rotated_at": salt_rotated_at,
         }
 
-    # 3. 初回 vs リピーター判定 (期間開始以前のレコード有無)
-    subq = (
-        select(distinct(PlayerSessionHash.player_hash))
-        .where(
-            PlayerSessionHash.server_id == server_id,
-            PlayerSessionHash.sampled_at < since,
-            PlayerSessionHash.player_hash.in_(period_hashes),
-        )
-    )
-    res_prior = await db.execute(subq)
-    prior_hashes: Set[str] = set(res_prior.scalars().all())
+    # 3. [TSK-04] 初回 vs リピーター判定: 各ハッシュの全期間最小 sampled_at が
+    #    期間開始 (since) 以前ならリピーター、そうでなければ新規。
+    #    期間内ハッシュの初回出現時刻だけで判定できるため、期間前履歴の
+    #    重複行を DB から転送する必要がない。
+    prior_hashes: Set[str] = set()
+    for d_set in day_players.values():
+        for h in d_set:
+            first_seen = min_seen.get(h)
+            if first_seen is not None and first_seen <= since:
+                prior_hashes.add(h)
 
     returning_count = len(prior_hashes)
     new_count = max(0, period_uu - returning_count)

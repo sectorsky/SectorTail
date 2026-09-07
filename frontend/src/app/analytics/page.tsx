@@ -17,6 +17,8 @@ import MetricsHeatmap from '@/components/metrics/MetricsHeatmap'
 import PlayerAnalyticsCard from '@/components/metrics/PlayerAnalyticsCard'
 import PlayerUniqueRepeatPanel from '@/components/metrics/PlayerUniqueRepeatPanel'
 import ComparePanel from '@/components/metrics/ComparePanel'
+// [TSK-05] 欠測バッジの詳細モーダル
+import MissingDataDetailModal from '@/components/metrics/MissingDataDetailModal'
 // [第7回追加: 監査 F-14/F-16] JVM Heap・GC / Tile Entity・チャンク表示
 import JvmWorldPanel from '@/components/metrics/JvmWorldPanel'
 // [第5回追加: 監査 Phase4 / 改修1,5,6,7,8,9] エクスポート / ベースライン /
@@ -113,6 +115,8 @@ export default function AnalyticsPage() {
   const [controlsOpen, setControlsOpen] = useState(false)
   const [customOpen, setCustomOpen] = useState(false)
   const [viewsOpen, setViewsOpen] = useState(false)
+  // [TSK-05] 欠測詳細モーダルの開閉状態
+  const [missingOpen, setMissingOpen] = useState(false)
 
   // 改修6: 系列の表示状態 (既定は主要 5 系列)
   const [visible, setVisible] = useState<Record<string, boolean>>({
@@ -197,27 +201,41 @@ export default function AnalyticsPage() {
     : { hours }
 
   // ── メイン取得 (改修7: リクエスト ID で古いレスポンスの上書きを防止) ──
+  // [TSK-04] タブ別遅延ロード:
+  //   常時必要なコア (series / summary / capabilities) とタブ別データ
+  //   (playerAnalysis は player_unique_repeat / overview、heatmap は time、
+  //    events はチャート系 overview) を分割し、アクティブタブに必要な API のみ呼ぶ。
+  //   さらに useCallback の依存から timezone / locale / showDate を除外し、
+  //   タイムゾーン・言語の変更では再フェッチせず再レンダーのみに留める
+  //   (生データの epoch のみを保持し、表示フォーマットは表示層で解決する)。
   const loadAll = useCallback(async (silent = false) => {
     if (!selectedServer) return
     const id = ++reqIdRef.current
     if (!silent) { setView('loading'); setErrorMessage('') }
     setUpdating(true)
-    const results = await Promise.allSettled([
+
+    // アクティブタブに応じて必要な API のみ発火する
+    const needPlayer = activeTab === 'player_unique_repeat' || activeTab === 'overview'
+    const needHeatmap = activeTab === 'time'
+    const needEvents = activeTab === 'overview'
+
+    const [seriesRes, summaryRes, capsRes, paRes, hmRes, evRes] = await Promise.allSettled([
       metricsApi.get(selectedServer, rangeParams),
       metricsApi.summary(selectedServer, summaryParams),
       metricsApi.capabilities(selectedServer),
-      metricsApi.playerAnalysis(selectedServer, summaryParams),
-      metricsApi.heatmap(selectedServer, { ...summaryParams, metric: hmField }),
-      metricsApi.getEvents(selectedServer, summaryParams),
+      needPlayer ? metricsApi.playerAnalysis(selectedServer, summaryParams) : Promise.resolve(null),
+      needHeatmap ? metricsApi.heatmap(selectedServer, { ...summaryParams, metric: hmField }) : Promise.resolve(null),
+      needEvents ? metricsApi.getEvents(selectedServer, summaryParams) : Promise.resolve(null),
     ])
     if (reqIdRef.current !== id) return // 古いレスポンスは破棄
-    const [seriesRes, summaryRes, capsRes, paRes, hmRes, evRes] = results
     if (seriesRes.status === 'fulfilled') {
       const data: MetricsResponse = seriesRes.value.data
+      // [TSK-04] epoch は map 内で 1 回だけ計算する。表示用の時刻文字列は
+      // ここでは生成せず、軸ラベルは描画時にメモ化済みフォーマッタ (fmtEpoch)
+      // が epoch から解決する (再フェッチを伴わない再レンダーのみ)。
       const points: AdvancedPoint[] = data.metrics.map((m: Metric) => ({
         ...m,
         epoch: Date.parse(m.sampled_at || m.timestamp),
-        time: formatMetricTime(m.sampled_at || m.timestamp, timezone, showDate, locale),
       }))
       setMetrics(points)
       setView(points.length === 0 ? 'empty' : 'ready')
@@ -234,23 +252,40 @@ export default function AnalyticsPage() {
     }
     setSummary(summaryRes.status === 'fulfilled' ? summaryRes.value.data : null)
     setCaps(capsRes.status === 'fulfilled' ? capsRes.value.data : null)
-    setPlayerAnalysis(paRes.status === 'fulfilled' ? paRes.value.data : null)
-    setHeatmap(hmRes.status === 'fulfilled' ? hmRes.value.data : null)
+    // タブ別データは取得した場合のみ state を更新する (未取得時に既存値を消さない)
+    if (needPlayer) setPlayerAnalysis(paRes.status === 'fulfilled' && paRes.value ? paRes.value.data : null)
+    if (needHeatmap) setHeatmap(hmRes.status === 'fulfilled' && hmRes.value ? hmRes.value.data : null)
     // [第4回追加: 改修6] イベントは UTC ISO (occurred_at) をエポック化し、
     // 軸ラベルと同じ表示タイムゾーンで描画される (AdvancedChart 側で処理)。
-    setChartEvents(
-      evRes.status === 'fulfilled'
-        ? (evRes.value.data?.events || [])
-            .map((e: any) => ({ epoch: Date.parse(e.occurred_at), type: e.event_type, label: e.label || '' }))
-            .filter((e: ChartEvent) => Number.isFinite(e.epoch))
-        : [],
-    )
+    if (needEvents) {
+      setChartEvents(
+        evRes.status === 'fulfilled' && evRes.value
+          ? (evRes.value.data?.events || [])
+              .map((e: { occurred_at: string; event_type: string; label?: string }) => ({ epoch: Date.parse(e.occurred_at), type: e.event_type, label: e.label || '' }))
+              .filter((e: ChartEvent) => Number.isFinite(e.epoch))
+          : [],
+      )
+    }
     setUpdating(false)
     setLastUpdatedAt(Date.now())
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedServer, hours, customRange, hmField, timezone, locale, t, showDate])
+  }, [selectedServer, hours, customRange, hmField, activeTab, t])
 
   useEffect(() => { loadAll() }, [loadAll])
+
+  // [TSK-04] タブ切替時に当該タブのデータが未取得なら、そのタブに必要な API のみ
+  // 追加取得する (自動更新タイマーは loadAllRef 経由で最新の loadAll を参照するため
+  // 切替後の定期更新でも必要なタブデータが継続して更新される)。
+  const playerAnalysisRef = useRef<PlayerAnalysis | null>(null)
+  playerAnalysisRef.current = playerAnalysis
+  const heatmapRef = useRef<Heatmap | null>(null)
+  heatmapRef.current = heatmap
+  useEffect(() => {
+    if (!selectedServer || view === 'loading') return
+    if (activeTab === 'player_unique_repeat' && playerAnalysisRef.current == null) loadAll(true)
+    else if (activeTab === 'time' && heatmapRef.current == null) loadAll(true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab, selectedServer])
 
   // ── 改修7: タブ非表示でタイマー停止 ──
   useEffect(() => {
@@ -279,9 +314,13 @@ export default function AnalyticsPage() {
   const missingCount = metrics.filter(m => m.collection_status !== 'ok').length
   const lastSample = metrics.length > 0 ? metrics[metrics.length - 1] : null
 
-  const fmtTime = (iso: string | null) =>
-    iso ? formatMetricTime(iso, timezone, showDate, locale) : '—'
-  const fmtEpoch = (epoch: number) => formatEpochInTz(epoch, timezone, locale, showDate)
+  // [TSK-04] 表示フォーマットは表示層のメモ化済みコールバックに閉じ込める。
+  // timezone / locale / showDate の変更ではここだけが再生成され、
+  // loadAll (データ取得) は再生成されないため再フェッチは走らない。
+  const fmtTime = useCallback((iso: string | null) =>
+    iso ? formatMetricTime(iso, timezone, showDate, locale) : '—', [timezone, showDate, locale])
+  const fmtEpoch = useCallback((epoch: number) =>
+    formatEpochInTz(epoch, timezone, locale, showDate), [timezone, showDate, locale])
   // [第4回追加: 改修6] イベント種別の i18n ラベラー
   const eventLabel = useCallback((type: string) => t(`analytics.ev_${type.replace(/\./g, '_')}`), [t])
   const fmtHour = (hour: number | null) =>
@@ -350,10 +389,19 @@ export default function AnalyticsPage() {
               </span>
             )}
             {missingCount > 0 && (
-              <span className="text-xs font-semibold text-amber-500">
-                {/* [TSK-05] 文字列連結を廃止しプレースホルダー付きキーへ置換 */}
+              <button
+                type="button"
+                onClick={() => setMissingOpen(true)}
+                aria-haspopup="dialog"
+                className="text-xs font-semibold text-amber-500 hover:text-amber-600 hover:underline underline-offset-2 cursor-pointer transition-colors inline-flex items-center gap-1"
+              >
+                {/* [TSK-05] 文字列連結を廃止しプレースホルダー付きキーへ置換。
+                    バッジをボタン化し、クリックで欠測内訳モーダルを開く。 */}
                 {t('analytics.error_partial_detail', { missing: missingCount, total: metrics.length })}
-              </span>
+                <span className="px-1.5 py-0.5 rounded-md bg-amber-100/80 dark:bg-dream-surface text-[10px] font-black">
+                  {t('analytics.missing_detail_btn')}
+                </span>
+              </button>
             )}
             {/* [TSK-01] 保存済みビューの折りたたみトグル */}
             {selectedServer && (
@@ -391,13 +439,20 @@ export default function AnalyticsPage() {
                 onClick={() => setCustomOpen(prev => !prev)}
                 aria-expanded={customOpen || !!customRange}
                 aria-pressed={!!customRange}
-                className={`px-3 py-2 rounded-xl text-xs font-bold transition-colors ${
-                  customRange
+                className={`px-3 py-2 rounded-xl text-xs font-bold transition-colors inline-flex items-center gap-1.5 ${
+                  (customOpen || customRange)
                     ? 'bg-pastel-blue text-gray-700 shadow-btn'
                     : 'bg-white dark:bg-dream-surface text-gray-500 hover:bg-pastel-blue/20'
                 }`}
               >
                 {t('analytics.custom_active')}
+                {/* [TSK-02] フォームを開いた時点でアクティブ色にし、
+                    適用中はさらに「適用中」バッジで区別する */}
+                {customRange && (
+                  <span className="px-1.5 py-0.5 rounded-md bg-white/70 dark:bg-dream-bg text-[10px] font-black text-pastel-blue">
+                    {t('analytics.custom_applied_badge')}
+                  </span>
+                )}
               </button>
               {/* 改修7: 自動更新コントロール (操作バーに内包) */}
               <AutoRefreshControl
@@ -599,6 +654,15 @@ export default function AnalyticsPage() {
             )}
           </>
         )}
+
+        {/* [TSK-05] 欠測データ内訳モーダル (手元の metrics から集計・追加 API 不要) */}
+        <MissingDataDetailModal
+          open={missingOpen}
+          onClose={() => setMissingOpen(false)}
+          metrics={metrics}
+          t={t}
+          fmtTime={fmtTime}
+        />
       </div>
     </AppLayout>
   )

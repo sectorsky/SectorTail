@@ -3,7 +3,7 @@
 
 - ソルト付き SHA-256 不可逆ハッシュ化・平文非保存の検証
 - ソルト再生成による過去データとの遮断 (即時完全匿名化・リセット)
-- プライバシー同意 (オプトイン) 制御の検証
+- プライバシー同意ゲート撤廃後の常時有効化契約 (TSK-01) の検証
 - 初回 vs リピーター比率・平均滞在時間・UU 集計ロジックの検証
 - filter_metrics_readable によるサーバースコープ二重評価と存在秘匿の検証
 - 保持期限超過データの自動削除 logic の検証
@@ -13,6 +13,8 @@ import hashlib
 import unittest
 from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
+
+from sqlalchemy import column as sa_column
 
 from services import player_presence
 
@@ -140,27 +142,62 @@ class TestDetailConsentAndPersistence(unittest.IsolatedAsyncioTestCase):
 class TestMetricsPlayerDetailAnalytics(unittest.IsolatedAsyncioTestCase):
     """F-17: 初回 vs リピーター・UU・滞在時間集計のテスト"""
 
-    async def test_unconsented_returns_consent_required(self):
-        """同意が無効な場合、consent_required: True かつ UU フィールドが None で返ること"""
+    async def test_always_enabled_returns_detail_schema(self):
+        """[TSK-07] 常時有効化後の契約: 同意状態に関わらず
+        detailed_analytics_enabled: True / consent_required: False で
+        詳細集計スキーマが返ること (空スキーマ早期 return は廃止)"""
         from services import metrics_player_analysis
         db = AsyncMock()
         sid = "server-unconsented"
         since = datetime.now(timezone.utc) - timedelta(days=7)
         until = datetime.now(timezone.utc)
 
+        # 期間内データ 0 件のモック:
+        #   DAU/WAU/MAU / period_uu → 0、min_seen / 日別 / 期間行 → 空
+        empty_scalar = MagicMock()
+        empty_scalar.scalar.return_value = 0
+        empty_rows = MagicMock()
+        empty_rows.all.return_value = []
+
+        db.execute.side_effect = [
+            empty_scalar,  # 24h UU
+            empty_scalar,  # 7d UU
+            empty_scalar,  # 30d UU
+            empty_scalar,  # period UU (count distinct)
+            empty_rows,    # min(sampled_at) ハッシュ別
+            empty_rows,    # 日別 distinct ハッシュ
+            empty_rows,    # 期間内全サンプル (滞在時間用)
+        ]
+
+        # [TSK-07] SQL 集約 (count(distinct) / min / strftime GROUP BY) を
+        # 通すため、裸のモックではなく SQLAlchemy の column() を使う
+        # (ステートメント構築は実物、実行は db.execute のモックが担う)。
+        class MockPlayerSessionHash:
+            server_id = sa_column("server_id")
+            sampled_at = sa_column("sampled_at")
+            player_hash = sa_column("player_hash")
+
         with patch("services.player_presence.is_detail_enabled", return_value=False), \
-             patch("services.player_presence.get_salt_rotated_at", return_value=None):
+             patch("services.player_presence.get_salt_rotated_at", return_value=None), \
+             patch("models.PlayerSessionHash", MockPlayerSessionHash):
 
             res = await metrics_player_analysis.compute_player_detail_analytics(
                 db, sid, since, until
             )
 
-            self.assertFalse(res["detailed_analytics_enabled"])
-            self.assertTrue(res["consent_required"])
-            self.assertIsNone(res["period_uu"])
-            self.assertIsNone(res["daily_uu"])
+            # 同意状態 (旧ゲート) を偽にしても常時有効契約が返ること
+            self.assertTrue(res["detailed_analytics_enabled"])
+            self.assertFalse(res["consent_required"])
+            self.assertEqual(res["period_uu"], 0)
+            self.assertEqual(res["daily_uu"], 0)
             self.assertEqual(res["new_players_count"], 0)
             self.assertEqual(res["returning_players_count"], 0)
+
+    async def test_is_detail_enabled_is_always_true(self):
+        """[TSK-07] is_detail_enabled() が常に True を返すこと (TSK-01 の常時有効化)"""
+        db = AsyncMock()
+        self.assertTrue(await player_presence.is_detail_enabled(db, "server-any-1"))
+        self.assertTrue(await player_presence.is_detail_enabled(db, "server-any-2"))
 
     async def test_new_vs_returning_ratio_calculation(self):
         """期間前の履歴有無により初回プレイヤーとリピーターが正確に分類されること"""
@@ -186,39 +223,44 @@ class TestMetricsPlayerDetailAnalytics(unittest.IsolatedAsyncioTestCase):
             (hash_new2, since + timedelta(days=4)),
         ]
 
-        # DAU/WAU/MAU クエリ結果モック
+        # DAU/WAU/MAU / period UU クエリ結果モック (count distinct)
         scalar_mock = MagicMock()
-        scalar_mock.scalar.side_effect = [5, 10, 20]
+        scalar_mock.scalar.side_effect = [5, 10, 20, 3]
 
-        # 期間クエリ結果モック
+        # [TSK-04] 初回出現時刻 (min sampled_at) モック:
+        # hash_ret は期間前に初出現 (リピーター)、hash_new1/2 は期間内に初出現 (新規)
+        min_seen_mock = MagicMock()
+        min_seen_mock.all.return_value = [
+            (hash_ret, since - timedelta(days=1)),
+            (hash_new1, since + timedelta(days=3)),
+            (hash_new2, since + timedelta(days=4)),
+        ]
+
+        # 日別 distinct ハッシュ行モック (日次推移用)
+        daily_rows_mock = MagicMock()
+        daily_rows_mock.all.return_value = period_rows
+
+        # 期間内全サンプル行モック (平均滞在時間用)
         period_res_mock = MagicMock()
         period_res_mock.all.return_value = period_rows
 
-        # 期間前リピーター判定サブクエリ結果モック (hash_ret のみ存在)
-        prior_res_mock = MagicMock()
-        prior_res_mock.scalars.return_value.all.return_value = [hash_ret]
-
         db.execute.side_effect = [
-            scalar_mock,      # 24h
-            scalar_mock,      # 7d
-            scalar_mock,      # 30d
-            period_res_mock,  # period rows
-            prior_res_mock,   # prior hashes
+            scalar_mock,      # 24h / 7d / 30d / period UU
+            scalar_mock,
+            scalar_mock,
+            scalar_mock,
+            min_seen_mock,    # min(sampled_at) ハッシュ別
+            daily_rows_mock,  # 日別 distinct ハッシュ
+            period_res_mock,  # 期間内全サンプル
         ]
 
-        class MockColumn:
-            def __eq__(self, other): return self
-            def __ge__(self, other): return self
-            def __le__(self, other): return self
-            def __lt__(self, other): return self
-            def asc(self): return self
-            def desc(self): return self
-            def in_(self, other): return self
-
+        # [TSK-07] SQL 集約 (count(distinct) / min / strftime GROUP BY) を
+        # 通すため、裸のモックではなく SQLAlchemy の column() を使う
+        # (ステートメント構築は実物、実行は db.execute のモックが担う)。
         class MockPlayerSessionHash:
-            server_id = MockColumn()
-            sampled_at = MockColumn()
-            player_hash = MockColumn()
+            server_id = sa_column("server_id")
+            sampled_at = sa_column("sampled_at")
+            player_hash = sa_column("player_hash")
 
         with patch("services.player_presence.is_detail_enabled", return_value=True), \
              patch("services.player_presence.get_salt_rotated_at", return_value="2026-09-01T00:00:00Z"), \
@@ -237,6 +279,16 @@ class TestMetricsPlayerDetailAnalytics(unittest.IsolatedAsyncioTestCase):
             self.assertAlmostEqual(res["new_ratio"], round(2 / 3, 3))
             self.assertIsNotNone(res["avg_playtime_seconds"])
             self.assertGreater(len(res["daily_uu_trend"]), 0)
+            # [TSK-04] 日次推移の新規/リピーター分岐は初出現時刻 (min sampled_at) ベース。
+            # hash_ret は期間前初出現のため全日程でリピーター、
+            # hash_new1/2 は初出現日のみ新規、翌日以降はリピーターとなる。
+            trend = {row["date"]: row for row in res["daily_uu_trend"]}
+            d1 = (since + timedelta(days=3)).strftime("%Y-%m-%d")
+            d2 = (since + timedelta(days=4)).strftime("%Y-%m-%d")
+            self.assertEqual(trend[d1]["new_count"], 1)
+            self.assertEqual(trend[d1]["returning_count"], 0)
+            self.assertEqual(trend[d2]["new_count"], 1)
+            self.assertEqual(trend[d2]["returning_count"], 0)
 
 
 class TestMultiTenantOrgSummary(unittest.IsolatedAsyncioTestCase):

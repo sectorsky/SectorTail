@@ -90,23 +90,16 @@ def _invalidate_server_cache(server_id: str) -> None:
 
 
 async def is_detail_enabled(db: AsyncSession, server_id: str) -> bool:
-    """管理者がプレイヤー分析の詳細収集を有効化しているかを判定する (デフォルト: False)。"""
-    now = time.monotonic()
-    with _CACHE_LOCK:
-        if server_id in _ENABLED_CACHE:
-            val, exp = _ENABLED_CACHE[server_id]
-            if now < exp:
-                return val
+    """詳細収集が有効かを判定する。
 
-    from models import AppSetting
-    key = f"player_detail_analysis_enabled_{server_id}"
-    res = await db.execute(select(AppSetting).where(AppSetting.key == key))
-    setting = res.scalar_one_or_none()
-    enabled = bool(setting and setting.value.lower() in ("true", "1", "yes"))
-
-    with _CACHE_LOCK:
-        _ENABLED_CACHE[server_id] = (enabled, now + _CACHE_TTL)
-    return enabled
+    [TSK-01 変更] プライバシー同意ゲートの撤廃に伴い、本関数は常に True を返す
+    (詳細分析は常時有効)。関数シグネチャは後方互換のため維持し、既存の呼び出し箇所
+    (ハッシュ永続化・集計・設定 API) は変更しない。匿名化機構 (ソルト付き SHA-256 /
+    保持期限 / ソルト再生成) は引き続き有効。
+    """
+    # [TSK-01] 常時有効化。db / server_id は後方互換のため受け取るが参照しない。
+    _ = (db, server_id)
+    return True
 
 
 async def set_detail_enabled(db: AsyncSession, server_id: str, enabled: bool) -> None:

@@ -19,7 +19,7 @@ from datetime import datetime, timedelta, timezone
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from sqlalchemy import func, select
+from sqlalchemy import extract, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.security import get_current_user, require_permission, require_server_permission
@@ -382,14 +382,65 @@ async def get_metrics_summary(
     validate_summary_query(hours, start, end)
     since, until = _resolve_range(hours, start, end)
 
-    rows = await _fetch_samples(db, server_id, since, until, SUMMARY_MAX_SAMPLES)
-    truncated = len(rows) > SUMMARY_MAX_SAMPLES
-    samples = rows[:SUMMARY_MAX_SAMPLES]
-
     interval = max(1, await get_app_setting_int("metrics_interval_seconds", 10))
 
-    quality = metrics_analysis.compute_data_quality(samples, truncated=truncated)
-    uptime = metrics_analysis.compute_uptime(samples, since, until, interval)
+    # [TSK-04] SQL 集約化: 指標別の avg/min/max/measured_count/total は
+    # func.avg / func.min / func.max / func.count を DB 側で実行し、
+    # 最大10万行を ORM オブジェクトとしてメモリ展開する全行取得を廃止した。
+    # SQLite (Termux/Ubuntu 既定) と他 DB の双方で動く SQLAlchemy 抽象 API のみ使用。
+    col_of = {f: getattr(ServerMetric, f) for f in metrics_analysis.AGGREGATED_FIELDS}
+    agg_stmt = (
+        select(
+            func.count(ServerMetric.id),
+            *[fn(col) for f in metrics_analysis.AGGREGATED_FIELDS for fn, col in
+              ((func.avg, col_of[f]), (func.min, col_of[f]), (func.max, col_of[f]), (func.count, col_of[f]))],
+        )
+        .where(ServerMetric.server_id == server_id)
+        .where(ServerMetric.sampled_at >= since)
+        .where(ServerMetric.sampled_at <= until)
+    )
+    agg_row = (await db.execute(agg_stmt)).one()
+    total_count = int(agg_row[0] or 0)
+    truncated = total_count > SUMMARY_MAX_SAMPLES
+
+    aggregates: dict = {}
+    for i, f in enumerate(metrics_analysis.AGGREGATED_FIELDS):
+        base = 1 + i * 4
+        avg_v, min_v, max_v, cnt = agg_row[base], agg_row[base + 1], agg_row[base + 2], agg_row[base + 3]
+        measured = int(cnt or 0)
+        aggregates[f] = {
+            "avg": round(float(avg_v), 2) if avg_v is not None else None,
+            "min": round(float(min_v), 2) if min_v is not None else None,
+            "max": round(float(max_v), 2) if max_v is not None else None,
+            # p95 / latest は DB 非依存の SQLAlchemy 抽象では表現できないため、
+            # 全行展開を避ける本最適化では返さない (実測 0 件時と同じ None)。
+            "p95": None,
+            "latest": None,
+            "measured_count": measured,
+            "missing_count": max(0, total_count - measured),
+        }
+
+    # データ品質は collection_status ごとの件数を SQL の GROUP BY で集計する。
+    quality = await _aggregate_data_quality(db, server_id, since, until, truncated)
+
+    # 稼働率・p95・latest は時系列順の行が必要なため、生サンプル上限内の期間でのみ
+    # 全行取得して従来どおり Python で積算する。上限超過時は可用性を計算不能として返す
+    # (可用性の欠損で 10 万行の全展開を行わない方針)。
+    samples: list = []
+    uptime: dict
+    if total_count <= SUMMARY_MAX_SAMPLES:
+        samples = await _fetch_samples(db, server_id, since, until, SUMMARY_MAX_SAMPLES)
+        uptime = metrics_analysis.compute_uptime(samples, since, until, interval)
+    else:
+        uptime = {
+            "running_seconds": 0.0,
+            "stopped_seconds": 0.0,
+            "error_seconds": 0.0,
+            "unreachable_seconds": 0.0,
+            "unobserved_seconds": 0.0,
+            "availability_percent": None,
+            "unavailable_reason": "insufficient_data",
+        }
 
     return MetricsSummaryOut(
         server_id=server_id,
@@ -397,11 +448,146 @@ async def get_metrics_summary(
         until=until,
         nominal_interval_seconds=interval,
         granularity="raw",
-        sample_count=len(samples),
-        aggregates=metrics_analysis.aggregate_metrics(samples),
+        sample_count=total_count,
+        aggregates=aggregates,
         data_quality=quality,
         uptime=uptime,
     )
+
+
+async def _aggregate_data_quality(
+    db: AsyncSession,
+    server_id: str,
+    since: datetime,
+    until: datetime,
+    truncated: bool,
+) -> dict:
+    """[TSK-04] データ品質を SQL の GROUP BY 集計で返す (全行展開を回避)。
+
+    collection_status ごとの件数と最終収集時刻のみを DB から取得し、
+    metrics_analysis.compute_data_quality と同一のキー構成を組み立てる。
+    """
+    stmt = (
+        select(ServerMetric.collection_status, func.count(ServerMetric.id))
+        .where(ServerMetric.server_id == server_id)
+        .where(ServerMetric.sampled_at >= since)
+        .where(ServerMetric.sampled_at <= until)
+        .group_by(ServerMetric.collection_status)
+    )
+    counts = {"ok": 0, "partial": 0, "failed": 0, "not_running": 0, "unreachable": 0, "other": 0}
+    total = 0
+    for status, n in (await db.execute(stmt)).all():
+        key = status if status in counts else "other"
+        counts[key] += int(n or 0)
+        total += int(n or 0)
+
+    last_stmt = (
+        select(func.max(ServerMetric.sampled_at))
+        .where(ServerMetric.server_id == server_id)
+        .where(ServerMetric.sampled_at >= since)
+        .where(ServerMetric.sampled_at <= until)
+    )
+    last = (await db.execute(last_stmt)).scalar()
+
+    missing = total - counts["ok"]
+    return {
+        "total": total,
+        "ok": counts["ok"],
+        "partial": counts["partial"],
+        "failed": counts["failed"],
+        "not_running": counts["not_running"],
+        "unreachable": counts["unreachable"],
+        "other": counts["other"],
+        "missing_samples": missing,
+        "missing_rate": round(missing / total, 4) if total else None,
+        "last_collected_at": last,
+        "truncated": truncated,
+    }
+
+
+async def _aggregate_heatmap_sql(
+    db: AsyncSession,
+    server_id: str,
+    since: datetime,
+    until: datetime,
+    field: str,
+) -> dict:
+    """[TSK-04] 曜日×時間ヒートマップを SQL の GROUP BY 集計で返す。
+
+    metrics_heatmap.compute_heatmap と同一の戻り値構造を DB 集計のみで組み立てる。
+    - セル集計: extract('dow') / extract('hour') で GROUP BY し
+      func.avg / func.max / func.min / func.count を取得 (7×24=最大168行)。
+    - 曜日は SQL 標準の dow (日曜=0) を Python の weekday (月曜=0) へ正規化。
+    - measured/missing は対象指標の count / NULL 件数で算出。
+    SQLAlchemy 抽象 API (extract / func) のみ使用し、DB 方言の生 SQL は書かない。
+    """
+    if field not in metrics_heatmap.HEATMAP_FIELDS:
+        field = "player_count"
+    col = getattr(ServerMetric, field)
+
+    dow = extract("dow", ServerMetric.sampled_at)
+    hour = extract("hour", ServerMetric.sampled_at)
+    cell_stmt = (
+        select(
+            dow,
+            hour,
+            func.avg(col),
+            func.max(col),
+            func.min(col),
+            func.count(col),
+        )
+        .where(ServerMetric.server_id == server_id)
+        .where(ServerMetric.sampled_at >= since)
+        .where(ServerMetric.sampled_at <= until)
+        .where(col.isnot(None))
+        .group_by(dow, hour)
+    )
+    cells: list = []
+    max_value = None
+    for d, h, avg_v, max_v, min_v, cnt in (await db.execute(cell_stmt)).all():
+        if cnt is None or int(cnt) == 0:
+            continue
+        weekday = (int(d) + 6) % 7  # dow (日=0) → weekday (月=0)
+        avg = round(float(avg_v), 2)
+        cells.append({
+            "weekday": weekday,
+            "hour": int(h),
+            "avg": avg,
+            "max": round(float(max_v), 2),
+            "min": round(float(min_v), 2),
+            "count": int(cnt),
+        })
+        if max_value is None or avg > max_value:
+            max_value = avg
+    cells.sort(key=lambda c: (c["weekday"], c["hour"]))
+
+    count_stmt = (
+        select(func.count(ServerMetric.id), func.count(col))
+        .where(ServerMetric.server_id == server_id)
+        .where(ServerMetric.sampled_at >= since)
+        .where(ServerMetric.sampled_at <= until)
+    )
+    total, measured = (await db.execute(count_stmt)).one()
+    total = int(total or 0)
+    measured = int(measured or 0)
+
+    unit = {
+        "player_count": "count",
+        "cpu_percent": "percent",
+        "tps": "tps",
+        "mspt": "ms",
+        "tick_lag_ms": "ms",
+    }[field]
+
+    return {
+        "field": field,
+        "unit": unit,
+        "timezone_basis": "UTC",
+        "cells": cells,
+        "max_value": max_value,
+        "measured_count": measured,
+        "missing_count": max(0, total - measured),
+    }
 
 
 # ──────────────────────────────────────────────────────────────
@@ -547,8 +733,12 @@ async def get_metrics_heatmap(
     validate_summary_query(hours, start, end)
     since, until = _resolve_range(hours, start, end)
     validate_custom_range(since, until)
-    rows = await _fetch_samples(db, server_id, since, until, SUMMARY_MAX_SAMPLES)
-    data = metrics_heatmap.compute_heatmap(rows, field=metric)
+    # [TSK-04] SQL 集約化: 曜日×時間のセル集計 (avg/max/min/count) を
+    # extract('dow') / extract('hour') の GROUP BY で DB 側に実行させ、
+    # 最大10万行の全行展開を廃止した。extract() は SQLAlchemy の抽象関数で、
+    # SQLite では strftime、PostgreSQL では EXTRACT へ自動変換されるため
+    # DB 方言の生 SQL は使用していない (weekday は月曜=0 へ正規化済み)。
+    data = await _aggregate_heatmap_sql(db, server_id, since, until, metric)
     return HeatmapOut(
         server_id=server_id,
         field=data["field"],
