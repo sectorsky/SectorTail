@@ -23,6 +23,10 @@ import {
 import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
 import { useNotificationPoller } from '@/components/NotificationCenter'
+// [TSK-01] ロゴなしローリングアニメーションの共通視覚要素（LoadingSpinner と統一）
+import { PuffySpinnerVisual } from '@/components/LoadingSpinner'
+// [TSK-02] Java 管理メニュー用オリジナル SVG アイコン（商標クリーンな蒸気付きカップ）
+import { JavaCupIcon } from '@/components/icons/JavaCupIcon'
 
 interface NavItem {
   href: string
@@ -61,7 +65,9 @@ const ADMIN_NAV: NavItem[] = [
   { href: '/admin/delegation', labelKey: 'nav.delegation', icon: UserCog,   adminOnly: true, requiredPermission: 'delegation.read' },
   // [今回追加] セキュリティ設定 (MFA / セッション管理) — user.read で表示可能
   { href: '/admin/security',  labelKey: 'nav.security',  icon: KeyRound,    adminOnly: true, requiredPermission: 'user.read' },
-  { href: '/admin/java',      labelKey: 'nav.java',      icon: KeyRound,    adminOnly: true, requiredPermission: 'menu.settings.read' },
+  // [TSK-02] Java 管理アイコンを KeyRound からオリジナルの JavaCupIcon に差し替え。
+  // 直上のセキュリティ設定 (KeyRound) との同一アイコン連続を解消し視認性を向上。
+  { href: '/admin/java',      labelKey: 'nav.java',      icon: JavaCupIcon, adminOnly: true, requiredPermission: 'menu.settings.read' },
   // [今回改修] 監査 / スケジューラ / 設定も menu.*.read permission で表示制御する。
   { href: '/admin/audit',     labelKey: 'nav.audit',     icon: FileText,    adminOnly: true, requiredPermission: 'menu.audit.read' },
   { href: '/admin/scheduler', labelKey: 'nav.scheduler', icon: Calendar,    adminOnly: true, requiredPermission: 'menu.scheduler.read' },
@@ -109,10 +115,8 @@ function NavigationOverlay() {
             exit={{ scale: 0.8, opacity: 0 }}
             className="flex flex-col items-center gap-3 p-6 rounded-3xl bg-white/90 dark:bg-dream-surface/90 shadow-puffy"
           >
-            <div className="relative w-12 h-12">
-              <div className="absolute inset-0 rounded-full bg-gradient-to-br from-pastel-blue to-pastel-pink opacity-20 animate-ping" />
-              <div className="absolute inset-1 rounded-full border-4 border-pastel-blue/30 border-t-pastel-pink animate-spin" />
-            </div>
+            {/* [TSK-01] ロゴなしスピナーを LoadingSpinner 側の共通サブコンポーネントに統一 */}
+            <PuffySpinnerVisual sizeClass="w-12 h-12" />
             <p className="text-sm font-black text-gray-600 dark:text-gray-300">
               {t('common.loading')}
             </p>
@@ -294,7 +298,8 @@ export default function Sidebar() {
         <div className="flex items-center gap-3">
           {/* [改修③] サイドメニュー上部の 🚀 アイコンを icon-pwa.svg に変更 */}
           <div className="w-10 h-10 rounded-2xl overflow-hidden shadow-btn">
-            <img src="/images/icon-pwa.svg" alt="Sector-Tail" className="w-full h-full" />
+            {/* [TSK-03] alt のハードコード英語を廃止し i18n キー common.logo_alt を適用 */}
+            <img src="/images/icon-pwa.svg" alt={t('common.logo_alt')} className="w-full h-full" />
           </div>
           <div>
             <h1 className="font-black text-gray-800 dark:text-white text-lg leading-none">Sector-Tail</h1>

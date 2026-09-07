@@ -1095,7 +1095,8 @@ export default function ServersPage() {
           <div className="text-center py-20 text-gray-400">{t('common.loading')}</div>
         ) : servers.length === 0 ? (
           <div className="card-puffy p-16 text-center">
-            <img src="/images/logo.svg" alt="Sector-Tail" className="mx-auto mb-4 h-16 w-16" />
+            {/* [TSK-03] alt のハードコード英語を廃止し i18n キー common.logo_alt を適用 */}
+            <img src="/images/logo.svg" alt={t('common.logo_alt')} className="mx-auto mb-4 h-16 w-16" />
             <h3 className="text-xl font-black text-gray-700 dark:text-white mb-2">{t('servers.no_servers')}</h3>
             <p className="text-gray-400 mb-6">{t('servers.no_servers_hint')}</p>
             <div className="flex gap-3 justify-center flex-wrap">

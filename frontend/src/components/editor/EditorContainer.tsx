@@ -486,7 +486,8 @@ export default function EditorContainer({ serverId, initialPath, isDark, onToggl
           </>
         ) : (
           <div className="flex-1 flex flex-col items-center justify-center text-gray-400">
-            <img src="/images/logo.svg" alt="Sector-Tail" className="mb-4 h-16 w-16 opacity-20" />
+            {/* [TSK-03] alt のハードコード英語を廃止し i18n キー common.logo_alt を適用 */}
+            <img src="/images/logo.svg" alt={t('common.logo_alt')} className="mb-4 h-16 w-16 opacity-20" />
             <p className="font-bold">{t('editor.file_not_found')}</p>
             <button onClick={handleExitRequest} className="mt-4 px-4 py-2 rounded-xl border-2 border-pastel-blue/30 hover:bg-pastel-blue/10 transition-colors text-sm font-bold">
               {t('common.back')}
