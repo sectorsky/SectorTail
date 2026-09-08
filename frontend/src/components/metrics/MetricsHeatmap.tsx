@@ -20,6 +20,9 @@ interface Props {
   field: HeatmapField
   timezone: string
   t: (key: string, params?: Record<string, string | number>) => string
+  /** [TSK-03] 期間取得上限 (5000 件) 到達時の切り捨て警告表示フラグ。
+      analytics 画面の summary.data_quality.truncated から伝播される。 */
+  truncated?: boolean
 }
 
 const WD_KEYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
@@ -34,7 +37,7 @@ function cellColor(avg: number | null, max: number | null): string {
   return `rgb(${c[0]},${c[1]},${c[2]})` // design-allow: ヒートマップの動的濃淡 (recharts 外の動的色)
 }
 
-export default function MetricsHeatmap({ data, field, timezone, t }: Props) {
+export default function MetricsHeatmap({ data, field, timezone, t, truncated = false }: Props) {
   const unit = (data?.unit || 'count') as MetricUnit
   const grid = useMemo(() => {
     const g: (number | null)[][] = Array.from({ length: 7 }, () => Array(24).fill(null))
@@ -89,10 +92,18 @@ export default function MetricsHeatmap({ data, field, timezone, t }: Props) {
         <span>{t('analytics.heatmap_low')}</span>
         <div className="h-2 w-24 rounded" style={{ background: `linear-gradient(to right, ${DESIGN_HEX.pastelBlue}, rgb(30,90,200))` }} />
         <span>{t('analytics.heatmap_high')}</span>
-        <span className="ml-auto">
+        <span className="ml-auto" title={t('analytics.dq_measured_help')}>
           {t('analytics.dq_measured', { measured: data.measured_count, missing: data.missing_count })}
         </span>
       </div>
+      {/* [TSK-03] 各セルの実測/欠測が「期間内のサンプル件数」であることの補足注記と、
+          期間取得上限到達時の切り捨て警告 (dq_truncated) を KPI カード側と同等に表示する */}
+      <div className="mt-1 text-[10px] font-semibold text-gray-400">
+        {t('analytics.heatmap_dq_note')}
+      </div>
+      {truncated && (
+        <div className="mt-1 text-[11px] font-semibold text-amber-500">{t('analytics.dq_truncated')}</div>
+      )}
     </div>
   )
 }

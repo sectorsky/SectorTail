@@ -354,10 +354,14 @@ export default function ServerDetailPage() {
   //   まま変化せず、起動ボタンが活性のまま見える問題があった。
   //   実行前に actionLoading をセットし、status を starting / stopping へ楽観更新
   //   することで、コンソール画面と同じ体感 (スピナー + ボタン無効化) に統一する。
-  //   エラー時は従来どおり status を 'stopped' へロールバックする。
+  //   [TSK-01 改修] エラー時のロールバックは 'stopped' 固定を廃止し、
+  //   fn 実行前に保持した直前ポーリング結果 (実ステータス) へ復元する。
+  //   starting / stopping のまま残り得る場合でも強制終了ボタンが消えないようにするため。
   const serverAction = async (fn: () => Promise<any>, message: string, kind: 'start' | 'stop' | 'restart') => {
     // 楽観的遷移: start → starting、stop / restart → stopping
     const optimisticStatus = kind === 'start' ? 'starting' : 'stopping'
+    // [TSK-01] ロールバック用に遷移前の実ステータス (直近ポーリング値) を保持
+    const prevStatus = server?.status ?? 'stopped'
     setActionLoading(kind)
     setServer((prev) => (prev ? { ...prev, status: optimisticStatus } : null))
     try {
@@ -369,7 +373,9 @@ export default function ServerDetailPage() {
       setTimeout(() => { loadServer(false); loadLiveStatus() }, 1500)
     } catch (error: any) {
       toast.error(extractErrorMessage(error, t('server_detail.action_error'), t))
-      setServer((prev) => (prev ? { ...prev, status: 'stopped' } : null))
+      // [TSK-01] 'stopped' 固定ロールバックを廃止し、遷移前の実ステータスへ復元する。
+      //   (実態が starting/stopping のままの場合に強制終了ボタンが消えるのを防ぐ)
+      setServer((prev) => (prev ? { ...prev, status: prevStatus } : null))
       loadLiveStatus()
     } finally {
       setActionLoading(null)
@@ -655,14 +661,17 @@ export default function ServerDetailPage() {
                 )}
               </>}
               {/* [TSK-03] starting (起動処理中): 停止・再起動は非表示。
-                  「起動処理中」バッジ (server.status.starting) + 強制終了のみ表示。
-                  補助文言は新規 i18n キー server_detail.starting_hint を使用 (tooltip)。 */}
+                  [TSK-02 改修] 遷移中表示はコンソール画面のデザインに統一し、
+                  「処理中 (server_detail.processing)」+ RefreshCw スピナー (グレー系) とする。
+                  [TSK-01 改修] 強制終了ボタンは強制終了自身の実行中のみ無効化し、
+                  起動/停止アクション中 (actionLoading) でも押下可能とする
+                  (救出手段を常に押せるようにする既存設計意図の徹底)。 */}
               {isStarting && <>
-                <span className="flex items-center gap-1.5 rounded-2xl bg-yellow-100 px-4 py-2 text-sm font-bold text-yellow-600 dark:bg-yellow-900/30 dark:text-yellow-400" title={t('server_detail.starting_hint')}>
-                  <RefreshCw size={14} className="animate-spin" /> {t('server.status.starting')}
+                <span className="flex items-center gap-1.5 rounded-2xl bg-gray-100 px-4 py-2 text-sm font-bold text-gray-500 dark:bg-dream-surface" title={t('server_detail.starting_hint')}>
+                  <RefreshCw size={14} className="animate-spin" /> {t('server_detail.processing')}
                 </span>
                 {canForceKill && (
-                  <ActionButton disabled={!!actionLoading} onClick={handleForceKill} tone="violet">
+                  <ActionButton disabled={actionLoading === 'force_kill'} onClick={handleForceKill} tone="violet">
                     {actionLoading === 'force_kill' ? <RefreshCw size={12} className="animate-spin" /> : <Zap size={12} />} {t('server.action.force_kill')}
                   </ActionButton>
                 )}
@@ -671,7 +680,7 @@ export default function ServerDetailPage() {
               {isStopping && <>
                 <span className="flex items-center gap-1.5 rounded-2xl bg-gray-100 px-4 py-2 text-sm font-bold text-gray-500 dark:bg-dream-surface"><RefreshCw size={14} className="animate-spin" /> {t('server_detail.processing')}</span>
                 {canForceKill && (
-                  <ActionButton disabled={!!actionLoading} onClick={handleForceKill} tone="violet">
+                  <ActionButton disabled={actionLoading === 'force_kill'} onClick={handleForceKill} tone="violet">
                     {actionLoading === 'force_kill' ? <RefreshCw size={12} className="animate-spin" /> : <Zap size={12} />} {t('server.action.force_kill')}
                   </ActionButton>
                 )}

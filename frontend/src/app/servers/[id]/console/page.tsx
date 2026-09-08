@@ -461,7 +461,9 @@ export default function ConsolePage() {
   //   データ損失の可能性を伝える確認ダイアログ (i18n) を挟む。
   const handleForceStop = async (e: React.MouseEvent) => {
     e.preventDefault()
-    if (actionLoading) return
+    // [TSK-01 改修] 二重送信を防ぐのは強制終了自身の実行中のみとし、
+    // 起動/停止/再起動アクション中でも救出手段として強制終了を許可する。
+    if (actionLoading === 'force_kill') return
     if (!confirm(t('server_detail.force_kill_confirm'))) return
     setActionLoading('force_kill')
     try {
@@ -552,7 +554,9 @@ export default function ConsolePage() {
                 {(isStarting || isStopping) && canForceKill && (
                   <button
                     onClick={handleForceStop}
-                    disabled={!!actionLoading}
+                    // [TSK-01 改修] 強制終了自身の実行中のみ無効化し、
+                    // 起動/停止アクション中の actionLoading には連動させない。
+                    disabled={actionLoading === 'force_kill'}
                     className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl btn-puffy btn-puffy-violet text-gray-700 font-bold text-xs disabled:opacity-50"
                   >
                     {actionLoading === 'force_kill'

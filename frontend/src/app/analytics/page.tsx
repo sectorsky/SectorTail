@@ -393,6 +393,9 @@ export default function AnalyticsPage() {
                 type="button"
                 onClick={() => setMissingOpen(true)}
                 aria-haspopup="dialog"
+                // [TSK-03] {total} がサンプル総数 (上限 5000 件) であることを、
+                // i18n 更新済みキー (「サンプル」明示) と tooltip の補足で伝える。
+                title={t('analytics.dq_measured_help')}
                 className="text-xs font-semibold text-amber-500 hover:text-amber-600 hover:underline underline-offset-2 cursor-pointer transition-colors inline-flex items-center gap-1"
               >
                 {/* [TSK-05] 文字列連結を廃止しプレースホルダー付きキーへ置換。
@@ -625,7 +628,9 @@ export default function AnalyticsPage() {
                     </button>
                   ))}
                 </div>
-                <MetricsHeatmap data={heatmap} field={hmField} timezone={timezone} t={t} />
+                {/* [TSK-03] 期間取得上限 (5000 件) 到達時の切り捨て警告を
+                    ヒートマップ側にも伝播させる (KPI カードは既に表示済み) */}
+                <MetricsHeatmap data={heatmap} field={hmField} timezone={timezone} t={t} truncated={summary?.data_quality.truncated ?? false} />
               </>
             )}
 

@@ -226,7 +226,10 @@ export default function ServerCard({ server, onRefresh, onDelete }: Props) {
           </>
         ) : (
           (isInstalling || server.status === 'starting' || server.status === 'stopping') && (
-            <span className="text-xs text-gray-400 font-semibold px-2 animate-pulse">
+            // [TSK-02 改修] 遷移中表示をコンソール画面のデザイン
+            // (RefreshCw スピナー + server_detail.processing テキスト) に統一する。
+            <span className="flex items-center gap-1.5 text-xs text-gray-400 font-semibold px-2 animate-pulse">
+              <RefreshCw size={12} className="animate-spin" />
               {t('server_detail.processing')}
             </span>
           )

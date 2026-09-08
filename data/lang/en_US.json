@@ -498,7 +498,11 @@
     "dq_granularity": "Granularity",
     "dq_granularity_raw": "Raw samples",
     "dq_truncated": "Only part of the range is aggregated due to the sample cap",
-    "dq_measured": "Measured {measured} / Missing {missing}",
+    "dq_measured": "{measured} measured / {missing} missing samples",
+    "dq_measured_help": "Measured = samples collected successfully; Missing = samples not collected",
+    "dq_samples_unit": "samples",
+    "heatmap_dq_note": "Measured/Missing per cell = sample counts in range",
+
     "uptime_title": "⏲️ Availability",
     "uptime_running": "Running",
     "uptime_stopped": "Stopped",

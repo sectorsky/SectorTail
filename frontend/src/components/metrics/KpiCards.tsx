@@ -54,13 +54,20 @@ export default function KpiCards({ summary, t, fmtTime, fields }: Props) {
                 {stat('kpi_latest', agg.latest)}
                 <div className="min-w-0">
                   <div className="text-[11px] font-semibold text-gray-400">{t('analytics.dq_missing')}</div>
-                  <div className="truncate text-sm font-black text-gray-800 dark:text-white">
-                    {agg.missing_count}
+                  {/* [TSK-03] サンプル件数であることが分かるよう単位 (件/samples) を付与し、
+                      tooltip に実測/欠測の意味の補足 (dq_measured_help) を表示する */}
+                  <div className="truncate text-sm font-black text-gray-800 dark:text-white" title={t('analytics.dq_measured_help')}>
+                    {agg.missing_count} {t('analytics.dq_samples_unit')}
                   </div>
                 </div>
               </div>
-              <div className="mt-1 text-[11px] font-semibold text-gray-400">
+              {/* [TSK-03] 実測/欠測は i18n 更新済みキーで単位 (件/samples) 付き表示となり、
+                  さらに tooltip と小字注記で「サンプル件数」である旨の補足を併記する */}
+              <div className="mt-1 text-[11px] font-semibold text-gray-400" title={t('analytics.dq_measured_help')}>
                 {t('analytics.dq_measured', { measured: agg.measured_count, missing: agg.missing_count })}
+              </div>
+              <div className="mt-0.5 text-[10px] font-semibold text-gray-400/80">
+                {t('analytics.dq_measured_help')}
               </div>
             </div>
           )
