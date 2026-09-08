@@ -502,7 +502,6 @@
     "dq_measured_help": "実測は正常に取得できたサンプル数、欠測は取得できなかったサンプル数です",
     "dq_samples_unit": "件",
     "heatmap_dq_note": "各セルの実測/欠測は期間内のサンプル件数です",
-
     "uptime_title": "⏲️ 稼働率",
     "uptime_running": "稼働時間",
     "uptime_stopped": "停止時間",
@@ -4349,5 +4348,19 @@
     "not_found": "保存済みビューが見つかりません",
     "not_owner": "所有者のみが変更できます",
     "too_many": "保存済みビューは最大{max}件までです"
+  },
+  "license_tool": {
+    "extracting_node": "Node.js のライセンス情報を抽出しています...",
+    "extracting_python": "Python のライセンス情報を抽出しています...",
+    "output_count": "{target}: {count} 件出力しました",
+    "extract_error": "{target} の抽出に失敗しました: {message}",
+    "completed": "すべてのライセンス抽出処理が完了しました",
+    "excluded_self": "自身のプライベートパッケージを除外しました: {name}",
+    "tool_missing": "必須ツールが見つかりません。先に {command} を実行してください",
+    "venv_missing": "バックエンドの仮想環境が見つかりません。先に backend で仮想環境を構築してください",
+    "validation_summary": "検証結果: ERROR {errors} 件 / WARN {warnings} 件"
+  },
+  "licenses": {
+    "missing_text": "ライセンス条文が見つかりませんでした"
   }
 }

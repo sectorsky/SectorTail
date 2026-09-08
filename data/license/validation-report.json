@@ -1,0 +1,129 @@
+{
+  "generatedAt": "2026-09-08T16:41:38.164Z",
+  "summary": {
+    "packages": 571,
+    "errors": 8,
+    "warnings": 9
+  },
+  "issues": [
+    {
+      "ecosystem": "node",
+      "package": "@img/sharp-libvips-linux-x64@1.2.4",
+      "severity": "ERROR",
+      "code": "TEXT_MISSING",
+      "detail": "license text is null or empty"
+    },
+    {
+      "ecosystem": "node",
+      "package": "@img/sharp-libvips-linuxmusl-x64@1.2.4",
+      "severity": "ERROR",
+      "code": "TEXT_MISSING",
+      "detail": "license text is null or empty"
+    },
+    {
+      "ecosystem": "node",
+      "package": "@next/eslint-plugin-next@16.2.2",
+      "severity": "ERROR",
+      "code": "TEXT_MISSING",
+      "detail": "license text is null or empty"
+    },
+    {
+      "ecosystem": "node",
+      "package": "@next/swc-linux-x64-gnu@16.2.2",
+      "severity": "ERROR",
+      "code": "TEXT_MISSING",
+      "detail": "license text is null or empty"
+    },
+    {
+      "ecosystem": "node",
+      "package": "@next/swc-linux-x64-musl@16.2.2",
+      "severity": "ERROR",
+      "code": "TEXT_MISSING",
+      "detail": "license text is null or empty"
+    },
+    {
+      "ecosystem": "node",
+      "package": "client-only@0.0.1",
+      "severity": "ERROR",
+      "code": "TEXT_MISSING",
+      "detail": "license text is null or empty"
+    },
+    {
+      "ecosystem": "node",
+      "package": "eslint-config-next@16.2.2",
+      "severity": "ERROR",
+      "code": "TEXT_MISSING",
+      "detail": "license text is null or empty"
+    },
+    {
+      "ecosystem": "node",
+      "package": "natural-compare@1.4.0",
+      "severity": "WARN",
+      "code": "DISCLAIMER_NOT_FOUND",
+      "detail": "no warranty/liability disclaimer found"
+    },
+    {
+      "ecosystem": "node",
+      "package": "stable-hash@0.0.5",
+      "severity": "WARN",
+      "code": "COPYRIGHT_NOT_FOUND",
+      "detail": "no \"copyright\" line in license text"
+    },
+    {
+      "ecosystem": "node",
+      "package": "stable-hash@0.0.5",
+      "severity": "WARN",
+      "code": "DISCLAIMER_NOT_FOUND",
+      "detail": "no warranty/liability disclaimer found"
+    },
+    {
+      "ecosystem": "node",
+      "package": "victory-vendor@37.3.6",
+      "severity": "WARN",
+      "code": "COPYRIGHT_NOT_FOUND",
+      "detail": "no \"copyright\" line in license text"
+    },
+    {
+      "ecosystem": "node",
+      "package": "victory-vendor@37.3.6",
+      "severity": "WARN",
+      "code": "DISCLAIMER_NOT_FOUND",
+      "detail": "no warranty/liability disclaimer found"
+    },
+    {
+      "ecosystem": "python",
+      "package": "aiohttp",
+      "severity": "WARN",
+      "code": "MULTI_LICENSE_FILES_INSUFFICIENT",
+      "detail": "license \"Apache-2.0 AND MIT\" contains AND with 2 license terms but only 1 file(s) collected"
+    },
+    {
+      "ecosystem": "python",
+      "package": "certifi",
+      "severity": "WARN",
+      "code": "COPYRIGHT_NOT_FOUND",
+      "detail": "no \"copyright\" line in license text"
+    },
+    {
+      "ecosystem": "python",
+      "package": "certifi",
+      "severity": "WARN",
+      "code": "DISCLAIMER_NOT_FOUND",
+      "detail": "no warranty/liability disclaimer found"
+    },
+    {
+      "ecosystem": "python",
+      "package": "discord.py",
+      "severity": "ERROR",
+      "code": "TEXT_MISSING",
+      "detail": "license text is null or empty"
+    },
+    {
+      "ecosystem": "python",
+      "package": "pillow",
+      "severity": "WARN",
+      "code": "MULTI_LICENSE_FILES_INSUFFICIENT",
+      "detail": "license \"Historical Permission Notice and Disclaimer (HPND)\" contains AND with 2 license terms but only 1 file(s) collected"
+    }
+  ]
+}

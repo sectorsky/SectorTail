@@ -106,6 +106,20 @@ npm run build
 
 バックエンドはプロジェクトルートを作業ディレクトリとして実行します。Python の依存関係は通常 `backend/requirements.txt`、Termux では `backend/requirements-termux.txt` を使用します。CI の静的解析設定は `pyproject.toml` と `.github/workflows/lint.yml` にあります。
 
+## ライセンス / OSS Attribution
+
+本ソフトウェアは `data/license/` に同梱されるライセンス情報が示す多数の第三者 OSS を利用しています。各 OSS のライセンス条文および NOTICE は以下の JSON を参照してください。
+
+- `data/license/node-licenses.json` — フロントエンド (Node.js) 依存パッケージ
+- `data/license/python-licenses.json` — バックエンド (Python、Termux 要件含む) 依存パッケージ
+
+依存関係の追加・更新後の再生成手順、出力スキーマ、バリデーション、トラブルシューティングは、開発者向けドキュメント **[docs/licensing.md](docs/licensing.md)** ([English](docs/licensing.en.md)) を参照してください。
+
+```bash
+cd frontend
+npm run licenses   # ライセンス JSON の再生成 + バリデーション
+```
+
 ## ディレクトリ構成
 
 ```text

@@ -502,7 +502,6 @@
     "dq_measured_help": "Measured = samples collected successfully; Missing = samples not collected",
     "dq_samples_unit": "samples",
     "heatmap_dq_note": "Measured/Missing per cell = sample counts in range",
-
     "uptime_title": "⏲️ Availability",
     "uptime_running": "Running",
     "uptime_stopped": "Stopped",
@@ -4349,5 +4348,19 @@
     "not_found": "Saved view not found",
     "not_owner": "Only the owner can modify this view",
     "too_many": "You can save up to {max} views"
+  },
+  "license_tool": {
+    "extracting_node": "Extracting Node.js license information...",
+    "extracting_python": "Extracting Python license information...",
+    "output_count": "{target}: {count} package(s) written",
+    "extract_error": "Failed to extract {target} licenses: {message}",
+    "completed": "All license extraction tasks completed",
+    "excluded_self": "Excluded private root package: {name}",
+    "tool_missing": "Required tool not found. Run {command} first",
+    "venv_missing": "Backend virtualenv not found. Create it in the backend directory first",
+    "validation_summary": "Validation: {errors} error(s) / {warnings} warning(s)"
+  },
+  "licenses": {
+    "missing_text": "License text not available"
   }
 }
