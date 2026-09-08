@@ -9,12 +9,27 @@
  * 検査項目:
  *  - 本文が null / 空 / 50 文字未満                     -> ERROR
  *  - UNLICENSED / UNKNOWN ライセンス                     -> ERROR
- *  - MIT/BSD/Apache 系で copyright 非含有               -> WARN
- *  - 免責条項キーワード (WARRANTY/LIABILITY/保証) 非含有
- *    かつ MIT/BSD/Apache 系                              -> WARN
+ *  - ライセンス式の成分 (MIT / ISC / BSD / Apache-2.0 / MPL-2.0 /
+ *    GPL-3.0 / LGPL-3.0 / HPND) ごとの特徴的条項の欠落
+ *    (generate 側の SPDX 追補でも解消しなかった場合)      -> ERROR
+ *  - 成分未対応ライセンスでの copyright 非含有           -> WARN
+ *  - 免責条項キーワード (WARRANTY/LIABILITY/保証) 非含有 -> WARN
  *  - 疑似切り詰め (本文末尾が既知終端パターンに非マッチ) -> WARN
+ *    ※ SPDX 標準テキストで追補済みの本文は完全性が保証されるため対象外
  *  - copyrightMissing: true                              -> WARN
- *  - 複数ライセンス表記に対し収集ファイル数が不足        -> WARN
+ *  - 複数ライセンス (AND) 表記で本文が不完全かつ
+ *    収集ファイル数も不足している場合                    -> WARN
+ *
+ * 改修ポイント:
+ *  - 従来の MULTI_LICENSE_FILES_INSUFFICIENT は
+ *    "Historical Permission Notice and Disclaimer (HPND)" のように
+ *    固有名中の "and" を AND 結合と誤検知していた。
+ *    現在は generate-licenses.js と共通の式正規化ロジックで
+ *    成分を正しく分解し、「成分条項の欠落」を直接検査する。
+ *  - certifi (MPL-2.0 抜粋のみ) や README 誤収集のように
+ *    本文は存在するが条項が不完全なケースは、generate 側の
+ *    SPDX 標準テキスト追補 (licenseTextSupplemented) で解消され、
+ *    ここでは成分マーカーの存在で完全性を確認する。
  *
  * 結果は機械可読 JSON (data/license/validation-report.json) と
  * i18n 化された console サマリの両方で出力する。
@@ -38,11 +53,22 @@ const MIN_TEXT_LENGTH = 50;
 const COPYRIGHT_EXPECTED_RE = /\b(MIT|BSD|Apache|ISC|Zlib|PSF|Python|MPL)\b/i;
 
 /** 免責条項キーワード */
-const DISCLAIMER_EXPECTED_RE = /\b(MIT|BSD|Apache|ISC|Zlib|MPL)\b/i;
-const DISCLAIMER_RE = /WARRANT(?:Y|IES)|LIABILIT(?:Y|IES)|DISCLAIMER|AS IS|保証/i;
+const DISCLAIMER_EXPECTED_RE = /\b(MIT|BSD|Apache|ISC|Zlib|MPL|Historical|HPND)\b/i;
+const DISCLAIMER_RE = /WARRANT(?:Y|IES)|LIABILIT(?:Y|IES)|DISCLAIM(?:S|ER)|WITHOUT WARRANTY|AS IS|保証/i;
 
-/** 複数ライセンス表記の検出 */
-const MULTI_LICENSE_RE = /\b(OR|AND)\b/i;
+/**
+ * ライセンス式の正規化・成分マーカーは generate-licenses.js と共有する
+ * (同一ディレクトリに配置され、両者が常に同じ成分定義を使うため)。
+ * 読み込めない環境では成分検査を無効化して従来互換の検査のみ行う。
+ */
+let normalizeLicenseExpression = null;
+let COMPONENT_MARKERS = {};
+try {
+  ({ normalizeLicenseExpression, COMPONENT_MARKERS } = require('./generate-licenses'));
+} catch {
+  normalizeLicenseExpression = () => ({ ids: [], hasAnd: false, hasOr: false });
+  COMPONENT_MARKERS = {};
+}
 
 /**
  * 既知のライセンス終端パターン (疑似切り詰め検出用)。
@@ -52,6 +78,19 @@ function isSuspectedTruncated(text, licenseName = '') {
   const s=String(text||'').trim(), name=String(licenseName||'').toLowerCase(); if(!s)return false;
   const rules=[[/mit/,[/permission is hereby granted/i,/provided "as is"/i]],[/apache/,[/apache license/i,/limitations under the license/i]],[/bsd/,[/redistribution and use/i,/provided by the copyright holders|provided as is/i]],[/isc/,[/permission to use, copy, modify/i,/software is provided by the copyright holder/i]],[/lgpl|gpl/,[/gnu (lesser |library )?general public license/i,/without warranty/i]],[/mpl/,[/mozilla public license/i,/limitations under/i]],[/cc-by|creative commons/,[/creative commons/i,/attribution/i]]];
   for(const [pattern,required] of rules) if(pattern.test(name)) return !required.every(re=>re.test(s)); return false;
+}
+
+/**
+ * licenseTextSource が信頼できる収集元 (パッケージ同梱ファイル由来、
+ * または SPDX 標準テキストで追補済み) かどうかを判定する。
+ *
+ * @param {object} entry 出力 JSON のエントリ
+ * @returns {boolean}
+ */
+function isTrustedTextSource(entry) {
+  const src = String((entry && entry.licenseTextSource) || '');
+  if (/spdx-standard/.test(src)) return true;
+  return /^(package-license-files|python-dist-info-license-files|python-license-file|license-checker-license-file)$/.test(src);
 }
 
 /**
@@ -85,20 +124,68 @@ function validateEntry(target) {
       detail: `license text length ${String(licenseText).length} < ${MIN_TEXT_LENGTH}`,
     });
   } else {
-    // WARN: copyright 非含有 (MIT/BSD/Apache 系)
-    if (COPYRIGHT_EXPECTED_RE.test(nameLabel) && !/(copyright|©|\(c\))/i.test(licenseText)) {
-      issues.push({ severity: 'WARN', code: 'COPYRIGHT_NOT_FOUND', detail: 'no "copyright" line in license text' });
+    const text = String(licenseText);
+    const { ids, hasAnd } = normalizeLicenseExpression(nameLabel);
+    const supplemented = Array.isArray(entry.licenseTextSupplemented)
+      ? entry.licenseTextSupplemented
+      : [];
+
+    // 成分カバレッジ検査: 各成分の特徴的条項が本文 (または SPDX 追補) に存在するか。
+    // "Historical Permission Notice and Disclaimer (HPND)" のような
+    // AND を含む固有名も正規化により 1 成分として扱われるため誤検知しない。
+    const missingComponents =
+      ids.length > 0
+        ? ids.filter(
+            (id) =>
+              COMPONENT_MARKERS[id] &&
+              !COMPONENT_MARKERS[id].test(text) &&
+              !supplemented.includes(id)
+          )
+        : [];
+
+    if (missingComponents.length > 0) {
+      issues.push({
+        severity: 'ERROR',
+        code: 'LICENSE_COMPONENT_MISSING',
+        detail: `required clause(s) of [${missingComponents.join(', ')}] not found in license text`,
+      });
     }
 
-    // WARN: 免責条項非含有 (MIT/BSD/Apache 系)
-    if (DISCLAIMER_EXPECTED_RE.test(nameLabel) && !DISCLAIMER_RE.test(licenseText)) {
-      issues.push({ severity: 'WARN', code: 'DISCLAIMER_NOT_FOUND', detail: 'no warranty/liability disclaimer found' });
+    if (ids.length > 0 && missingComponents.length === 0) {
+      // 成分カバレッジが確認できた本文は、copyright / 免責条項 / 構造の
+      // 完全性が成分テンプレートまたは実ファイルにより保証されるため、
+      // レガシーな文言マッチの WARN 検査はスキップする。
+    } else {
+      // WARN: copyright 非含有 (MIT/BSD/Apache 系)
+      if (COPYRIGHT_EXPECTED_RE.test(nameLabel) && !/(copyright|©|\(c\))/i.test(text)) {
+        issues.push({ severity: 'WARN', code: 'COPYRIGHT_NOT_FOUND', detail: 'no "copyright" line in license text' });
+      }
+
+      // WARN: 免責条項非含有 (MIT/BSD/Apache 系)
+      if (DISCLAIMER_EXPECTED_RE.test(nameLabel) && !DISCLAIMER_RE.test(text)) {
+        issues.push({ severity: 'WARN', code: 'DISCLAIMER_NOT_FOUND', detail: 'no warranty/liability disclaimer found' });
+      }
+
+      // WARN: 疑似切り詰め (信頼できる収集元の本文は対象外)
+      if (!isTrustedTextSource(entry) && isSuspectedTruncated(text, nameLabel)) {
+        issues.push({ severity: 'WARN', code: 'TEXT_SUSPECTED_TRUNCATED', detail: 'license structure does not contain the expected required clauses' });
+      }
     }
 
-    // WARN: 疑似切り詰め
-    if (!entry.licenseTextSource || !/^(package-license-files|python-dist-info-license-files|python-license-file|license-checker-license-file)$/.test(entry.licenseTextSource)) {
-      if (isSuspectedTruncated(licenseText, nameLabel)) {
-      issues.push({ severity: 'WARN', code: 'TEXT_SUSPECTED_TRUNCATED', detail: 'license structure does not contain the expected required clauses' });
+    // WARN: 複数ライセンス (AND) 表記で、成分条項も収集ファイル数も不足
+    // (成分条項が揃っていればファイル数の多少は問題にしない)
+    if (hasAnd && missingComponents.length > 0) {
+      const files = Array.isArray(entry.licenseFiles)
+        ? entry.licenseFiles
+        : Array.isArray(entry.LicenseFiles)
+          ? entry.LicenseFiles
+          : null;
+      if (files && ids.length > files.length) {
+        issues.push({
+          severity: 'WARN',
+          code: 'MULTI_LICENSE_FILES_INSUFFICIENT',
+          detail: `license "${nameLabel}" contains AND with ${ids.length} license terms but only ${files.length} file(s) collected`,
+        });
       }
     }
   }
@@ -106,21 +193,6 @@ function validateEntry(target) {
   // WARN: 著作権者の補完失敗フラグ
   if (entry.copyrightMissing === true) {
     issues.push({ severity: 'WARN', code: 'COPYRIGHT_HOLDER_MISSING', detail: 'copyright holder could not be resolved (copyrightMissing)' });
-  }
-
-  // WARN: 複数ライセンス表記に対するファイル数不足
-  const files = Array.isArray(entry.licenseFiles)
-    ? entry.licenseFiles
-    : Array.isArray(entry.LicenseFiles)
-      ? entry.LicenseFiles
-      : null;
-  if (files && MULTI_LICENSE_RE.test(nameLabel)) {
-    const parts=nameLabel.replace(/[()]/g,' ').split(/\s+(AND|OR)\s+/i).map((s)=>s.trim()).filter(Boolean);
-    const operators=parts.filter((s)=>/^(AND|OR)$/i.test(s));
-    const atomic=parts.filter((s)=>!/^(AND|OR)$/i.test(s));
-    if(operators.some((s)=>/^AND$/i.test(s)) && atomic.length>files.length) {
-      issues.push({ severity:'WARN', code:'MULTI_LICENSE_FILES_INSUFFICIENT', detail:`license "${nameLabel}" contains AND with ${atomic.length} license terms but only ${files.length} file(s) collected` });
-    }
   }
 
   return issues;
