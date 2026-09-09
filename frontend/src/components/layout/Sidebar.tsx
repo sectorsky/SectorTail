@@ -19,6 +19,8 @@ import {
   FolderOpen, Bell, ShieldCheck, UserPlus, UserCog, KeyRound,
   // [第4回追加: 監査 Phase2] アラート運用メニューのアイコン
   BellRing, History,
+  // [今回追加: TSK-03] 「アプリについて」導線ボタンのアイコン
+  Info,
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
@@ -27,6 +29,8 @@ import { useNotificationPoller } from '@/components/NotificationCenter'
 import { PuffySpinnerVisual } from '@/components/LoadingSpinner'
 // [TSK-02] Java 管理メニュー用オリジナル SVG アイコン（商標クリーンな蒸気付きカップ）
 import { JavaCupIcon } from '@/components/icons/JavaCupIcon'
+// [今回追加: TSK-02/TSK-03] 「アプリについて」共通モーダル (ログイン前後共通)
+import AboutAppModal from '@/components/about/AboutAppModal'
 
 interface NavItem {
   href: string
@@ -223,6 +227,9 @@ export default function Sidebar() {
   // (lib/notificationStore) の結果を購読する。Header との 2 系統ポーリング
   // (= 不具合⑦の 307/401 ログ洪水の増幅要因) を解消する。
   const { runningCount: runningTaskCount } = useNotificationPoller()
+  // [今回追加: TSK-03] 「アプリについて」モーダルの開閉状態。
+  // 権限ゲートは一切付けず、全ユーザー・全ロールで常時利用可能とする。
+  const [aboutOpen, setAboutOpen] = useState(false)
 
   useEffect(() => {
     setMounted(true)
@@ -303,7 +310,9 @@ export default function Sidebar() {
           </div>
           <div>
             <h1 className="font-black text-gray-800 dark:text-white text-lg leading-none">Sector-Tail</h1>
-            <p className="text-xs text-gray-400 font-semibold mt-0.5">MC Server Manager</p>
+            {/* [今回修正: TSK-05] ハードコード英語 'MC Server Manager' を廃止し、
+                既存キー app_tagline (ja/en) を参照。L301 の alt (common.logo_alt) と同様に i18n 化。 */}
+            <p className="text-xs text-gray-400 font-semibold mt-0.5">{t('app_tagline')}</p>
           </div>
           {onClose && (
             <button onClick={onClose} className="ml-auto p-1.5 rounded-xl hover:bg-gray-100 dark:hover:bg-dream-surface">
@@ -358,6 +367,19 @@ export default function Sidebar() {
             {dark ? t('nav.light_mode') : t('nav.dark_mode')}
           </button>
         )}
+        {/* [今回追加: TSK-03] 「アプリについて」導線ボタン (権限不問・常時表示)。
+            ページ遷移は行わず共通モーダルを開く。モバイルドロワーから開く場合は
+            ドロワーを閉じてからモーダルを表示する (モーダルは z-[10000] で上位)。 */}
+        <button
+          onClick={() => {
+            onClose?.()
+            setAboutOpen(true)
+          }}
+          className="w-full flex items-center gap-3 px-4 py-2.5 rounded-2xl font-bold text-sm text-gray-600 dark:text-gray-300 hover:bg-pastel-blue/20 dark:hover:bg-dream-surface transition-all"
+        >
+          <Info size={18} className="text-gray-400" />
+          {t('nav.about')}
+        </button>
         <div className="flex items-center gap-3 px-4 py-2.5">
           <div className="w-8 h-8 rounded-full bg-gradient-to-br from-pastel-blue to-pastel-pink flex items-center justify-center text-sm font-black text-white flex-shrink-0">
             {user?.display_name?.charAt(0) || user?.username?.charAt(0) || '?'}
@@ -383,6 +405,9 @@ export default function Sidebar() {
   return (
     <>
       <NavigationOverlay />
+      {/* [今回追加: TSK-03] 「アプリについて」共通モーダル。
+          fixed 配置のため既存レイアウトへの影響はない。 */}
+      <AboutAppModal open={aboutOpen} onClose={() => setAboutOpen(false)} />
       <aside className="hidden lg:flex w-64 flex-shrink-0 bg-white/80 dark:bg-dream-surface/80 backdrop-blur-md border-r border-pastel-blue/20 dark:border-dream-border h-screen sticky top-0 flex-col">
         <SidebarContent />
       </aside>

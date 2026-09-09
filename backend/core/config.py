@@ -16,6 +16,12 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 #   .env を常に参照するようにする。
 _ENV_FILE = Path(__file__).resolve().parent.parent.parent / ".env"
 
+# [今回追加: ライセンス画面 TSK-01] アプリケーションバージョンの共通定数。
+#   FastAPI の version= (main.py)、/api/health、ライセンス配信 API
+#   (routers/licenses.py の /api/licenses/summary) の全箇所がこの定数を参照し、
+#   表示バージョンの不整合を構造的に防止する。
+APP_VERSION: str = "1.2.0"
+
 
 class Settings(BaseSettings):
     # Application

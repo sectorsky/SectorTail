@@ -35,6 +35,8 @@ export const BUILTIN_FALLBACK_JA: LangData = {
     delegation: '委任管理',
     alerts: 'アラート設定',
     alert_incidents: 'インシデント履歴',
+    // [今回追加: ライセンス画面 TSK-03] サイドバー「アプリについて」導線
+    about: 'アプリについて',
   },
   common: {
     loading: '読み込み中...',
@@ -180,6 +182,41 @@ export const BUILTIN_FALLBACK_JA: LangData = {
     applying_lang_btn: '適用中...',
     lang_search_placeholder: '言語を検索...',
   },
+  // [今回追加: ライセンス画面 TSK-02/TSK-04] 「アプリについて」モーダル文言。
+  // data/lang/ja_JP.json の about.* と 1:1 対称 (ログイン前・オフライン時の表示保証 [F-151])。
+  about: {
+    link: 'アプリについて',
+    title: 'アプリについて',
+    tab_app: 'アプリ情報',
+    tab_node: 'フロントエンド (Node.js)',
+    tab_python: 'バックエンド (Python)',
+    version_label: 'バージョン',
+    version_unknown: '取得できませんでした',
+    app_license_heading: 'ライセンス・利用規約',
+    app_license_placeholder: '本アプリケーションのライセンス体系は現在検討中です。正式なライセンス条項は決定次第ここに掲載されます。',
+    oss_heading: 'オープンソースソフトウェア一覧',
+    search_placeholder: 'パッケージ名・ライセンスで検索',
+    packages_count: '{count} 件のパッケージ',
+    empty: '表示できるライセンス情報がありません',
+    detail_label_license: 'ライセンス',
+    detail_label_repository: 'リポジトリ',
+    detail_label_publisher: '作者・発行者',
+    detail_label_notice: 'NOTICE',
+    detail_label_bundled: '内包ライブラリ',
+    detail_label_copyright_holder: '著作権者',
+    license_text_heading: 'ライセンス条文',
+  },
+  // [今回追加: ライセンス画面 TSK-01/TSK-04] ライセンス配信 API エラー文言。
+  // missing_text は既存キー (data/lang と同一値) のミラー。
+  licenses: {
+    missing_text: 'ライセンス条文が見つかりませんでした',
+    api: {
+      unavailable: 'ライセンス情報を取得できませんでした。バックエンドが起動しているか確認してください。',
+      file_not_found: 'ライセンス情報ファイルが見つかりません',
+      corrupt: 'ライセンス情報ファイルが破損しています',
+      package_not_found: '指定されたパッケージが見つかりません',
+    },
+  },
   footer: '© 2026 Shimarisu All Rights Reserved.',
 }
 
@@ -211,6 +248,8 @@ export const BUILTIN_FALLBACK_EN: LangData = {
     delegation: 'Delegation',
     alerts: 'Alerts',
     alert_incidents: 'Incidents',
+    // [今回追加: ライセンス画面 TSK-03] Sidebar "About" entry
+    about: 'About',
   },
   common: {
     loading: 'Loading...',
@@ -391,6 +430,41 @@ export const BUILTIN_FALLBACK_EN: LangData = {
     apply_lang_btn: 'Apply Settings',
     applying_lang_btn: 'Applying...',
     lang_search_placeholder: 'Search language...',
+  },
+  // [今回追加: ライセンス画面 TSK-02/TSK-04] "About This App" modal strings.
+  // 1:1 sync with data/lang/en_US.json (about.*).
+  about: {
+    link: 'About this app',
+    title: 'About This App',
+    tab_app: 'App Info',
+    tab_node: 'Frontend (Node.js)',
+    tab_python: 'Backend (Python)',
+    version_label: 'Version',
+    version_unknown: 'Unavailable',
+    app_license_heading: 'License & Terms',
+    app_license_placeholder: 'The licensing terms for this application are currently under consideration. The official license will be published here once finalized.',
+    oss_heading: 'Open Source Software',
+    search_placeholder: 'Search by package or license',
+    packages_count: '{count} packages',
+    empty: 'No license information to display',
+    detail_label_license: 'License',
+    detail_label_repository: 'Repository',
+    detail_label_publisher: 'Publisher',
+    detail_label_notice: 'NOTICE',
+    detail_label_bundled: 'Bundled Libraries',
+    detail_label_copyright_holder: 'Copyright Holder',
+    license_text_heading: 'License Text',
+  },
+  // [今回追加: ライセンス画面 TSK-01/TSK-04] License delivery API error strings.
+  // missing_text mirrors the existing data/lang key.
+  licenses: {
+    missing_text: 'License text not available',
+    api: {
+      unavailable: 'Could not load license information. Please check that the backend is running.',
+      file_not_found: 'License data file not found',
+      corrupt: 'License data file is corrupted',
+      package_not_found: 'The specified package was not found',
+    },
   },
   footer: '© 2026 Shimarisu All Rights Reserved.',
 }

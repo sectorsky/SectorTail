@@ -43,7 +43,8 @@
     "security": "セキュリティ",
     "java": "Java 管理",
     "alerts": "アラート設定",
-    "alert_incidents": "インシデント履歴"
+    "alert_incidents": "インシデント履歴",
+    "about": "アプリについて"
   },
   "common": {
     "download": "ダウンロード",
@@ -4361,6 +4362,34 @@
     "validation_summary": "検証結果: ERROR {errors} 件 / WARN {warnings} 件"
   },
   "licenses": {
-    "missing_text": "ライセンス条文が見つかりませんでした"
+    "missing_text": "ライセンス条文が見つかりませんでした",
+    "api": {
+      "unavailable": "ライセンス情報を取得できませんでした。バックエンドが起動しているか確認してください。",
+      "file_not_found": "ライセンス情報ファイルが見つかりません",
+      "corrupt": "ライセンス情報ファイルが破損しています",
+      "package_not_found": "指定されたパッケージが見つかりません"
+    }
+  },
+  "about": {
+    "link": "アプリについて",
+    "title": "アプリについて",
+    "tab_app": "アプリ情報",
+    "tab_node": "フロントエンド (Node.js)",
+    "tab_python": "バックエンド (Python)",
+    "version_label": "バージョン",
+    "version_unknown": "取得できませんでした",
+    "app_license_heading": "ライセンス・利用規約",
+    "app_license_placeholder": "本アプリケーションのライセンス体系は現在検討中です。正式なライセンス条項は決定次第ここに掲載されます。",
+    "oss_heading": "オープンソースソフトウェア一覧",
+    "search_placeholder": "パッケージ名・ライセンスで検索",
+    "packages_count": "{count} 件のパッケージ",
+    "empty": "表示できるライセンス情報がありません",
+    "detail_label_license": "ライセンス",
+    "detail_label_repository": "リポジトリ",
+    "detail_label_publisher": "作者・発行者",
+    "detail_label_notice": "NOTICE",
+    "detail_label_bundled": "内包ライブラリ",
+    "detail_label_copyright_holder": "著作権者",
+    "license_text_heading": "ライセンス条文"
   }
 }

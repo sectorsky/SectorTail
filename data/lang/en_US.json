@@ -43,7 +43,8 @@
     "security": "Security",
     "java": "Java Runtime",
     "alerts": "Alert rules",
-    "alert_incidents": "Incident history"
+    "alert_incidents": "Incident history",
+    "about": "About"
   },
   "common": {
     "download": "Download",
@@ -4361,6 +4362,34 @@
     "validation_summary": "Validation: {errors} error(s) / {warnings} warning(s)"
   },
   "licenses": {
-    "missing_text": "License text not available"
+    "missing_text": "License text not available",
+    "api": {
+      "unavailable": "Could not load license information. Please check that the backend is running.",
+      "file_not_found": "License data file not found",
+      "corrupt": "License data file is corrupted",
+      "package_not_found": "The specified package was not found"
+    }
+  },
+  "about": {
+    "link": "About this app",
+    "title": "About This App",
+    "tab_app": "App Info",
+    "tab_node": "Frontend (Node.js)",
+    "tab_python": "Backend (Python)",
+    "version_label": "Version",
+    "version_unknown": "Unavailable",
+    "app_license_heading": "License & Terms",
+    "app_license_placeholder": "The licensing terms for this application are currently under consideration. The official license will be published here once finalized.",
+    "oss_heading": "Open Source Software",
+    "search_placeholder": "Search by package or license",
+    "packages_count": "{count} packages",
+    "empty": "No license information to display",
+    "detail_label_license": "License",
+    "detail_label_repository": "Repository",
+    "detail_label_publisher": "Publisher",
+    "detail_label_notice": "NOTICE",
+    "detail_label_bundled": "Bundled Libraries",
+    "detail_label_copyright_holder": "Copyright Holder",
+    "license_text_heading": "License Text"
   }
 }

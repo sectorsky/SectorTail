@@ -14,7 +14,7 @@ from slowapi.errors import RateLimitExceeded
 # 修正 (HTTPS / nginx Proxy Manager 配下対応)
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
-from core.config import settings
+from core.config import APP_VERSION, settings
 from core.logging import setup_logging
 from core.rate_limiter import limiter  # [F-021] slowapi Limiter の共有インスタンス
 from database import init_db, create_default_admin, create_default_roles_and_permissions, migrate_metrics_retention_days
@@ -39,6 +39,7 @@ from routers.settings import router as settings_router
 from routers.mods     import router as mods_router
 from routers.tasks    import router as tasks_router
 from routers.i18n     import router as i18n_router
+from routers.licenses import router as licenses_router  # [今回追加] ライセンス配信 API (公開・読み取り専用)
 from routers.users_me import me_router as users_me_router
 from routers.server_scope import router as server_scope_router  # [今回追加] サーバースコープ補助 API
 from routers.server_tags import router as server_tags_router
@@ -206,7 +207,8 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="Sector-Tail API",
     description="Minecraft Server Management Platform",
-    version="1.2.0",
+    # [今回修正: TSK-01] バージョンを共通定数化 (licenses API との不整合を防止)
+    version=APP_VERSION,
     lifespan=lifespan,
     docs_url="/api/docs",
     redoc_url="/api/redoc",
@@ -278,13 +280,15 @@ app.include_router(settings_router,    prefix="/api/settings",  tags=["settings"
 app.include_router(mods_router,        prefix="/api/mods",      tags=["mods"])
 app.include_router(tasks_router,       prefix="/api/tasks",     tags=["tasks"])
 app.include_router(i18n_router,        prefix="/api/i18n",      tags=["i18n"])
+# [今回追加: TSK-01] ライセンス配信 API (/api/licenses/...)。認証不要の公開 API。
+app.include_router(licenses_router,    prefix="/api/licenses",  tags=["licenses"])
 # [今回追加] サーバースコープ (サーバー単位アクセス制御) 補助 API
 app.include_router(server_scope_router, prefix="/api/server-scope", tags=["server-scope"])
 app.include_router(sftp_router, prefix="/api/sftp", tags=["sftp"])
 
 @app.get("/api/health")
 async def health_check():
-    return {"status": "ok", "app": "Sector-Tail", "version": "1.2.0"}
+    return {"status": "ok", "app": "Sector-Tail", "version": APP_VERSION}
 
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):

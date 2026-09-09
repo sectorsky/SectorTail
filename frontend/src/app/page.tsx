@@ -31,7 +31,9 @@ import MfaStepForm from '@/components/auth/MfaStepForm'
 // [改修②] 国旗付きリッチ言語セレクター (全体設定画面のデザインを共通化)
 import LanguageSelector from '@/components/LanguageSelector'
 // [改修⑥] ログインボタンの 🚀 絵文字の代わりに「扉に入る」アイコンを表示
-import { DoorOpen } from 'lucide-react'
+import { DoorOpen, Info } from 'lucide-react'
+// [今回追加: TSK-02/TSK-03] 「アプリについて」共通モーダル (ログイン前でも利用可能)
+import AboutAppModal from '@/components/about/AboutAppModal'
 
 export default function LoginPage() {
   const { login, loginWithMfa, user, isLoading } = useAuth()
@@ -57,6 +59,9 @@ export default function LoginPage() {
   const [mfaSetupLoading, setMfaSetupLoading] = useState(false)
   const [mfaSuggested, setMfaSuggested] = useState(false)
   const [mfaDismiss, setMfaDismiss] = useState(false)
+  // [今回追加: TSK-03] 「アプリについて」モーダルの開閉状態。
+  // フォームの state は本ページ側に残るため、モーダル開閉で入力内容は消えない。
+  const [aboutOpen, setAboutOpen] = useState(false)
 
   useEffect(() => { setMounted(true) }, [])
 
@@ -286,10 +291,25 @@ export default function LoginPage() {
             </motion.button>
           </form>
           )}
+          {/* [今回追加: TSK-03] ログインカード下部の「アプリについて」導線。
+              MFA ステップフォーム表示中も常時表示する (作業コンテキスト維持)。 */}
+          <div className="mt-6 pt-4 border-t border-pastel-blue/20 dark:border-dream-border text-center">
+            <button
+              type="button"
+              onClick={() => setAboutOpen(true)}
+              className="inline-flex items-center gap-1.5 text-sm font-bold text-gray-500 dark:text-gray-400 hover:text-blue-500 dark:hover:text-dream-neon-blue transition-colors"
+            >
+              <Info size={14} />
+              {t('about.link')}
+            </button>
+          </div>
           {/* [改修⑤] 初期ログイン情報 (admin / admin) の画面表示を廃止。
               初期認証情報は README.md のクイックスタートに記載する。 */}
         </div>
       </motion.div>
+      {/* [今回追加: TSK-03] 「アプリについて」共通モーダル。
+          fixed 配置のため既存レイアウトへの影響はない。 */}
+      <AboutAppModal open={aboutOpen} onClose={() => setAboutOpen(false)} />
     </div>
   )
 }
