@@ -205,6 +205,9 @@ export const BUILTIN_FALLBACK_JA: LangData = {
     detail_label_bundled: '内包ライブラリ',
     detail_label_copyright_holder: '著作権者',
     license_text_heading: 'ライセンス条文',
+    // [TSK-02] 段階的描画の「さらに表示」ボタン / 表示件数の併記
+    show_more: 'さらに表示 (残り {count} 件)',
+    showing_count: '全 {total} 件中 {shown} 件を表示',
   },
   // [今回追加: ライセンス画面 TSK-01/TSK-04] ライセンス配信 API エラー文言。
   // missing_text は既存キー (data/lang と同一値) のミラー。
@@ -215,7 +218,12 @@ export const BUILTIN_FALLBACK_JA: LangData = {
       file_not_found: 'ライセンス情報ファイルが見つかりません',
       corrupt: 'ライセンス情報ファイルが破損しています',
       package_not_found: '指定されたパッケージが見つかりません',
+      // [TSK-04] フロント側ローカル解決専用キー (バックエンドの licenses:api.* 体系とは非競合)
+      timeout: 'ライセンス情報の取得がタイムアウトしました。時間をおいて再試行してください',
+      network_error: 'サーバーに接続できません。バックエンドの起動状態とネットワークを確認してください',
     },
+    // [TSK-03] ライセンス JSON 更新の自動再取得トースト
+    updated_toast: 'ライセンス情報が更新されました。一覧を再読み込みします',
   },
   footer: '© 2026 Shimarisu All Rights Reserved.',
 }
@@ -454,6 +462,9 @@ export const BUILTIN_FALLBACK_EN: LangData = {
     detail_label_bundled: 'Bundled Libraries',
     detail_label_copyright_holder: 'Copyright Holder',
     license_text_heading: 'License Text',
+    // [TSK-02] 段階的描画の「さらに表示」ボタン / 表示件数の併記
+    show_more: 'Show more ({count} remaining)',
+    showing_count: 'Showing {shown} of {total} packages',
   },
   // [今回追加: ライセンス画面 TSK-01/TSK-04] License delivery API error strings.
   // missing_text mirrors the existing data/lang key.
@@ -464,7 +475,12 @@ export const BUILTIN_FALLBACK_EN: LangData = {
       file_not_found: 'License data file not found',
       corrupt: 'License data file is corrupted',
       package_not_found: 'The specified package was not found',
+      // [TSK-04] フロント側ローカル解決専用キー (バックエンドの licenses:api.* 体系とは非競合)
+      timeout: 'Timed out while fetching license data. Please try again later',
+      network_error: 'Cannot reach the server. Check that the backend is running and the network connection',
     },
+    // [TSK-03] ライセンス JSON 更新の自動再取得トースト
+    updated_toast: 'License data was updated. Reloading the list',
   },
   footer: '© 2026 Shimarisu All Rights Reserved.',
 }

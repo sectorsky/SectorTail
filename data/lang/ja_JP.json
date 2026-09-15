@@ -4367,8 +4367,11 @@
       "unavailable": "ライセンス情報を取得できませんでした。バックエンドが起動しているか確認してください。",
       "file_not_found": "ライセンス情報ファイルが見つかりません",
       "corrupt": "ライセンス情報ファイルが破損しています",
-      "package_not_found": "指定されたパッケージが見つかりません"
-    }
+      "package_not_found": "指定されたパッケージが見つかりません",
+      "timeout": "ライセンス情報の取得がタイムアウトしました。時間をおいて再試行してください",
+      "network_error": "サーバーに接続できません。バックエンドの起動状態とネットワークを確認してください"
+    },
+    "updated_toast": "ライセンス情報が更新されました。一覧を再読み込みします"
   },
   "about": {
     "link": "アプリについて",
@@ -4390,6 +4393,8 @@
     "detail_label_notice": "NOTICE",
     "detail_label_bundled": "内包ライブラリ",
     "detail_label_copyright_holder": "著作権者",
-    "license_text_heading": "ライセンス条文"
+    "license_text_heading": "ライセンス条文",
+    "show_more": "さらに表示 (残り {count} 件)",
+    "showing_count": "全 {total} 件中 {shown} 件を表示"
   }
 }
