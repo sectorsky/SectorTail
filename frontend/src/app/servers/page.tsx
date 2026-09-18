@@ -9,7 +9,11 @@ import { PERM } from '@/lib/permissions'
 import { serverApi } from '@/lib/api'
 import api from '@/lib/api'
 import { MinecraftServer } from '@/types'
-import { Plus, RefreshCw, X, Trash2, AlertTriangle, HardDriveDownload, FolderOpen, Upload } from 'lucide-react'
+import { Plus, RefreshCw, X, Trash2, AlertTriangle, HardDriveDownload, FolderOpen, FolderUp, Upload } from 'lucide-react'
+// [TSK-01] MC バージョン選択の共通コンポーネント (CreateModal / ImportModal 共有)。
+import McVersionSelector from '@/components/server/McVersionSelector'
+// [TSK-02] 孤児サーバーのサイズ表示 (formatBytes) に使用。
+import { formatBytes } from '@/lib/utils'
 import toast from 'react-hot-toast'
 import { useI18n } from '@/contexts/I18nContext'
 import { extractErrorMessage } from '@/lib/utils'
@@ -41,7 +45,8 @@ function DeleteModal({ server, onClose, onDeleted }: {
     setLoading(true)
     try {
       await serverApi.delete(server.id, deleteFiles)
-      toast.success(`「${server.display_name || server.name}」${t('servers.delete_success')}`)
+      // [i18n] 日本語鍵括弧のハードコードを廃止し、{name} パラメタ付きキーに統一。
+      toast.success(t('servers.delete_success', { name: server.display_name || server.name }))
       onDeleted(); onClose()
     } catch (e: any) {
       toast.error(extractErrorMessage(e, t('servers.delete_error'), t))
@@ -888,24 +893,88 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
 }
 
 // ────────────────────────────── ImportModal ──────────────────────────────────
+// [TSK-01〜TSK-05] ImportModal 全面刷新:
+//   - TSK-01: MC バージョンは共通コンポーネント McVersionSelector の <select> 化
+//     (フリーテキスト入力を廃止し、新規作成モーダルと UI を統一)。
+//   - TSK-02: "directory" タブを「孤児サーバー再登録」タブへ置き換え
+//     (バックエンドが SERVERS_DIR を走査した候補リストから選択。手入力パス廃止)。
+//   - TSK-03: ZIP インポートは非同期契約 (HTTP 202) となり、送信後はモーダルを
+//     閉じるだけ。進捗は通知センター / ServerCard (type === 'import') が表示する。
+//   - TSK-04: "folder" タブ新設 (webkitdirectory によるフォルダ丸ごとアップロード)。
+//   - TSK-05: Bedrock 選択時はメモリ入力欄を DOM から除外しヒント文言を表示。
+type OrphanItem = {
+  directory: string
+  name: string
+  detected_server_type: string
+  detected_mc_version: string | null
+  size_bytes: number
+  mtime_iso: string | null
+}
+
 function ImportModal({ onClose, onImported }: { onClose: () => void; onImported: () => void }) {
-  const { t } = useI18n()
-  const [mode, setMode]     = useState<'directory' | 'zip'>('directory')
+  const { t, lang } = useI18n()
+  const [mode, setMode]       = useState<'orphan' | 'zip' | 'folder'>('orphan')
   const [loading, setLoading] = useState(false)
   const [zipFile, setZipFile] = useState<File | null>(null)
+  const [folderFiles, setFolderFiles] = useState<File[]>([])
+  const [versionsLoading, setVersionsLoading] = useState(true)
   const [form, setForm] = useState({
-    directory: '', name: '', display_name: '',
-    server_type: 'vanilla', mc_version: '1.21.4',
-    // [改修④] サブポート (Bedrock=server-portv6 / Java=query.port)。空欄=自動。
+    name: '', display_name: '',
+    server_type: 'vanilla', mc_version: '',
     max_memory: '2G', min_memory: '1G', port: '', port_secondary: '',
   })
+  // [TSK-01] Vanilla / Fabric 用スナップショットトグル (CreateModal と同じ条件)。
+  const [showSnapshot, setShowSnapshot] = useState(false)
+  // [TSK-02] 孤児サーバー候補リスト
+  const [orphans, setOrphans] = useState<OrphanItem[] | null>(null)
+  const [orphanError, setOrphanError] = useState(false)
+  const [selectedOrphan, setSelectedOrphan] = useState<OrphanItem | null>(null)
 
-  const submitDirectory = async (e: React.FormEvent) => {
+  const isBedrock = form.server_type === 'bedrock'
+
+  // [TSK-02] "orphan" タブを開いた初回に候補をフェッチする。
+  useEffect(() => {
+    if (mode !== 'orphan' || orphans !== null) return
+    let cancelled = false
+    serverApi.listOrphans()
+      .then(res => { if (!cancelled) setOrphans(res.data?.orphans || []) })
+      .catch(() => { if (!cancelled) { setOrphans([]); setOrphanError(true) } })
+    return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode])
+
+  // [TSK-02] 孤児選択時: 名前・種別を自動入力し、検出 MC バージョンがあれば
+  // デフォルト選択する (無ければ McVersionSelector が最新リリースを選ぶ)。
+  const selectOrphan = (o: OrphanItem) => {
+    setSelectedOrphan(o)
+    setForm(f => ({
+      ...f,
+      name: o.name,
+      server_type: o.detected_server_type || 'vanilla',
+      mc_version: o.detected_mc_version || f.mc_version,
+    }))
+  }
+
+  // 送信共通ペイロード (ポートは空欄=自動のため undefined 化)
+  const buildParams = () => ({
+    name: form.name.trim(),
+    display_name: form.display_name.trim(),
+    server_type: form.server_type,
+    mc_version: form.mc_version,
+    port: form.port ? Number(form.port) : undefined,
+    port_secondary: form.port_secondary ? Number(form.port_secondary) : undefined,
+    // [TSK-05] Bedrock はバックエンドでも無視されるが、フロント側でも送らない。
+    max_memory: isBedrock ? undefined : form.max_memory,
+    min_memory: isBedrock ? undefined : form.min_memory,
+  })
+
+  // [TSK-02] 孤児サーバー再登録 (旧 directory API ではなく新 /import/orphan を使用)
+  const submitOrphan = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (!selectedOrphan) { toast.error(t('servers.import_orphan_select')); return }
     setLoading(true)
     try {
-      // [改修④] サブポートも送信 (空欄は undefined = 自動)
-      await api.post('/servers/import/directory', { ...form, port: form.port ? Number(form.port) : undefined, port_secondary: form.port_secondary ? Number(form.port_secondary) : undefined })
+      await api.post('/servers/import/orphan', { ...buildParams(), directory: selectedOrphan.directory })
       toast.success(t('servers.import_success'))
       onImported(); onClose()
     } catch (e: any) {
@@ -913,6 +982,7 @@ function ImportModal({ onClose, onImported }: { onClose: () => void; onImported:
     } finally { setLoading(false) }
   }
 
+  // [TSK-03] ZIP インポート (非同期: HTTP 202 + task_id。進捗は通知センターへ委譲)
   const submitZip = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!zipFile) { toast.error(t('servers.import_no_zip')); return }
@@ -920,14 +990,66 @@ function ImportModal({ onClose, onImported }: { onClose: () => void; onImported:
     try {
       const fd = new FormData()
       fd.append('file', zipFile)
-      Object.entries(form).forEach(([k, v]) => { if (v) fd.append(k, String(v)) })
-      await api.post('/servers/import/zip', fd, { headers: { 'Content-Type': 'multipart/form-data' } })
-      toast.success(t('servers.import_zip_success'))
+      fd.append('name', form.name.trim())
+      fd.append('display_name', form.display_name.trim())
+      fd.append('server_type', form.server_type)
+      fd.append('mc_version', form.mc_version)
+      if (form.port) fd.append('port', String(Number(form.port)))
+      if (form.port_secondary) fd.append('port_secondary', String(Number(form.port_secondary)))
+      if (!isBedrock) {
+        fd.append('max_memory', form.max_memory)
+        fd.append('min_memory', form.min_memory)
+      }
+      await serverApi.startZipImport(fd)
+      toast.success(t('servers.import_zip_queued'))
+      // タスクが即座に表示されるようカスタムイベント + 通知ストア即時反映
+      window.dispatchEvent(new CustomEvent('task-started'))
+      refreshNotificationsNow()
       onImported(); onClose()
     } catch (e: any) {
       toast.error(extractErrorMessage(e, t('servers.import_error'), t))
     } finally { setLoading(false) }
   }
+
+  // [TSK-04] フォルダアップロード (start → upload × N → finalize)
+  const submitFolder = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (folderFiles.length === 0) { toast.error(t('servers.import_no_folder')); return }
+    setLoading(true)
+    try {
+      const { data: init } = await serverApi.startFolderImport({
+        ...buildParams(),
+        total_files: folderFiles.length,
+      })
+      const upload_id: string = init.upload_id
+      const files = folderFiles.slice()
+      // 並列 4 ワーカーで逐次キュー消化 (ブラウザ負荷とサーバー負荷のバランス)。
+      const CONCURRENCY = 4
+      const queue = files.slice()
+      const worker = async () => {
+        while (queue.length) {
+          const f = queue.shift()!
+          // Windows ブラウザでバックスラッシュが混入し得るため POSIX スラッシュへ正規化。
+          const rel = ((f as any).webkitRelativePath || f.name).replaceAll('\\', '/')
+          const fd = new FormData()
+          fd.append('upload_id', upload_id)
+          fd.append('relative_path', rel)
+          fd.append('file', f)
+          await serverApi.uploadFolderChunk(fd)
+        }
+      }
+      await Promise.all(Array.from({ length: CONCURRENCY }, worker))
+      await serverApi.finalizeFolderImport({ upload_id, total_files: files.length })
+      toast.success(t('servers.import_folder_queued'))
+      window.dispatchEvent(new CustomEvent('task-started'))
+      refreshNotificationsNow()
+      onImported(); onClose()
+    } catch (e: any) {
+      toast.error(extractErrorMessage(e, t('servers.import_error'), t))
+    } finally { setLoading(false) }
+  }
+
+  const onSubmit = mode === 'orphan' ? submitOrphan : mode === 'zip' ? submitZip : submitFolder
 
   return (
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
@@ -939,19 +1061,22 @@ function ImportModal({ onClose, onImported }: { onClose: () => void; onImported:
         <h2 className="text-2xl font-black text-gray-800 dark:text-white mb-2">{t('servers.import_modal_title')}</h2>
         <p className="text-sm text-gray-400 mb-5">{t('servers.import_modal_desc')}</p>
 
+        {/* [TSK-02/TSK-04] タブ: 孤児再登録 / ZIP / フォルダ (旧 "directory" 手入力は廃止) */}
         <div className="flex gap-2 mb-5 p-1 bg-pastel-blue/10 rounded-2xl">
-          {(['directory', 'zip'] as const).map(m => (
+          {(['orphan', 'zip', 'folder'] as const).map(m => (
             <button key={m} onClick={() => setMode(m)}
               className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-xl font-bold text-sm transition-all ${mode === m ? 'bg-white dark:bg-dream-surface shadow-btn text-gray-700 dark:text-white' : 'text-gray-400 hover:text-gray-600'}`}>
-              {m === 'directory'
-                ? <><FolderOpen size={14} /> {t('servers.import_tab_dir')}</>
-                : <><Upload size={14} /> {t('servers.import_tab_zip')}</>
+              {m === 'orphan'
+                ? <><FolderOpen size={14} /> {t('servers.import_tab_orphan')}</>
+                : m === 'zip'
+                  ? <><Upload size={14} /> {t('servers.import_tab_zip')}</>
+                  : <><FolderUp size={14} /> {t('servers.import_tab_folder')}</>
               }
             </button>
           ))}
         </div>
 
-        <form onSubmit={mode === 'directory' ? submitDirectory : submitZip} className="space-y-4">
+        <form onSubmit={onSubmit} className="space-y-4">
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="text-xs font-bold text-gray-500 mb-1 block">{t('servers.server_name')} *</label>
@@ -966,31 +1091,71 @@ function ImportModal({ onClose, onImported }: { onClose: () => void; onImported:
             <div>
               <label className="text-xs font-bold text-gray-500 mb-1 block">{t('servers.server_type')}</label>
               <select value={form.server_type} onChange={e => setForm(f => ({ ...f, server_type: e.target.value }))} className={INPUT_CLS}>
-                {/* [改修②-種別名] インポートモーダルの種別選択肢も i18n 化し、
-                    詳細画面・作成モーダルと表記を統一する。 */}
                 {SERVER_TYPES.map(t2 => <option key={t2} value={t2}>{t(`server.type.${t2}`) || t2}</option>)}
               </select>
             </div>
-            <div>
-              <label className="text-xs font-bold text-gray-500 mb-1 block">{t('servers.mc_version')}</label>
-              <input value={form.mc_version} onChange={e => setForm(f => ({ ...f, mc_version: e.target.value }))} placeholder="1.21.4" className={INPUT_CLS} />
-            </div>
-          </div>
-          <div className="grid grid-cols-3 gap-3">
-            <div><label className="text-xs font-bold text-gray-500 mb-1 block">{t('servers.max_memory')}</label><input value={form.max_memory} onChange={e => setForm(f => ({ ...f, max_memory: e.target.value }))} placeholder="2G" className={INPUT_CLS} /></div>
-            <div><label className="text-xs font-bold text-gray-500 mb-1 block">{t('servers.min_memory')}</label><input value={form.min_memory} onChange={e => setForm(f => ({ ...f, min_memory: e.target.value }))} placeholder="1G" className={INPUT_CLS} /></div>
-            <div><label className="text-xs font-bold text-gray-500 mb-1 block">{form.server_type === 'bedrock' ? t('servers.port_ipv4') : t('servers.port')}</label><input type="number" value={form.port} onChange={e => setForm(f => ({ ...f, port: e.target.value }))} placeholder={t('servers.port_auto')} className={INPUT_CLS} /></div>
-            {/* [改修④] インポート時もサブポートを指定可能にする (Bedrock=server-portv6 / Java=query.port) */}
-            <div><label className="text-xs font-bold text-gray-500 mb-1 block">{form.server_type === 'bedrock' ? t('servers.port_ipv6') : t('servers.query_port')}</label><input type="number" value={form.port_secondary} onChange={e => setForm(f => ({ ...f, port_secondary: e.target.value }))} placeholder={t('servers.port_auto')} className={INPUT_CLS} /></div>
+            {/* [TSK-01] MC バージョン: フリーテキスト廃止し共通セレクタへ置換 */}
+            <McVersionSelector
+              value={form.mc_version}
+              serverType={form.server_type}
+              onChange={v => setForm(f => ({ ...f, mc_version: v }))}
+              showSnapshot={showSnapshot}
+              setShowSnapshot={setShowSnapshot}
+              onLoadingChange={setVersionsLoading}
+            />
           </div>
 
-          {mode === 'directory' ? (
+          {/* [TSK-05] Bedrock ではメモリ列を DOM から除外し、ポート 2 列のみ表示 */}
+          <div className={`grid gap-3 ${isBedrock ? 'grid-cols-2' : 'grid-cols-3'}`}>
+            {!isBedrock && <>
+              <div><label className="text-xs font-bold text-gray-500 mb-1 block">{t('servers.max_memory')}</label><input value={form.max_memory} onChange={e => setForm(f => ({ ...f, max_memory: e.target.value }))} placeholder="2G" className={INPUT_CLS} /></div>
+              <div><label className="text-xs font-bold text-gray-500 mb-1 block">{t('servers.min_memory')}</label><input value={form.min_memory} onChange={e => setForm(f => ({ ...f, min_memory: e.target.value }))} placeholder="1G" className={INPUT_CLS} /></div>
+            </>}
+            <div><label className="text-xs font-bold text-gray-500 mb-1 block">{isBedrock ? t('servers.port_ipv4') : t('servers.port')}</label><input type="number" value={form.port} onChange={e => setForm(f => ({ ...f, port: e.target.value }))} placeholder={t('servers.port_auto')} className={INPUT_CLS} /></div>
+            <div><label className="text-xs font-bold text-gray-500 mb-1 block">{isBedrock ? t('servers.port_ipv6') : t('servers.query_port')}</label><input type="number" value={form.port_secondary} onChange={e => setForm(f => ({ ...f, port_secondary: e.target.value }))} placeholder={t('servers.port_auto')} className={INPUT_CLS} /></div>
+          </div>
+          {isBedrock && (
+            <p className="text-xs text-gray-400">{t('servers.memory_not_required_bedrock')}</p>
+          )}
+
+          {mode === 'orphan' ? (
             <div>
-              <label className="text-xs font-bold text-gray-500 mb-1 block">{t('servers.import_dir_label')} *</label>
-              <input required value={form.directory} onChange={e => setForm(f => ({ ...f, directory: e.target.value }))} placeholder={t('servers.import_dir_placeholder')} className={INPUT_CLS + ' font-mono'} />
-              <p className="text-xs text-gray-400 mt-1">{t('servers.import_dir_hint')}</p>
+              <label className="text-xs font-bold text-gray-500 mb-1 block">{t('servers.import_orphan_title')}</label>
+              <p className="text-xs text-gray-400 mb-2">{t('servers.import_orphan_desc')}</p>
+              {orphanError ? (
+                <div className="px-3 py-2.5 rounded-xl bg-red-50 dark:bg-red-900/20 text-red-500 text-sm font-semibold">
+                  {t('servers.import_orphan_scan_error')}
+                </div>
+              ) : orphans === null ? (
+                <div className="px-3 py-2.5 rounded-xl bg-pastel-blue/10 text-gray-400 text-sm">{t('common.loading')}</div>
+              ) : orphans.length === 0 ? (
+                <div className="px-3 py-2.5 rounded-xl bg-pastel-blue/10 text-gray-400 text-sm">
+                  {t('servers.import_orphan_empty')}
+                </div>
+              ) : (
+                <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                  {orphans.map(o => {
+                    const selected = selectedOrphan?.directory === o.directory
+                    return (
+                      <button type="button" key={o.directory} onClick={() => selectOrphan(o)}
+                        className={`w-full text-left px-3 py-2.5 rounded-xl border-2 transition-colors ${selected ? 'border-pastel-blue bg-pastel-blue/10' : 'border-gray-200 dark:border-dream-border hover:border-pastel-blue/60'}`}>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-sm text-gray-700 dark:text-gray-200 truncate font-mono">{o.name}</span>
+                          {selected && <span className="text-xs font-black text-blue-500 flex-shrink-0">{t('servers.import_orphan_select')}</span>}
+                        </div>
+                        <div className="text-[11px] text-gray-400 mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5">
+                          <span>{t('servers.import_orphan_detected_type', { type: t(`server.type.${o.detected_server_type}`) || o.detected_server_type })}</span>
+                          {o.detected_mc_version && <span>{t('servers.import_orphan_detected_version', { version: o.detected_mc_version })}</span>}
+                          <span>{t('servers.import_orphan_size', { size: formatBytes(o.size_bytes) })}</span>
+                          {o.mtime_iso && <span>{t('servers.import_orphan_mtime', { time: new Date(o.mtime_iso).toLocaleString(lang.startsWith('ja') ? 'ja-JP' : 'en-US') })}</span>}
+                        </div>
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
             </div>
-          ) : (
+          ) : mode === 'zip' ? (
             <div>
               <label className="text-xs font-bold text-gray-500 mb-1 block">{t('servers.import_zip_label')} *</label>
               <label className={`flex items-center gap-3 cursor-pointer px-4 py-3 rounded-xl border-2 ${zipFile ? 'border-pastel-blue bg-pastel-blue/10' : 'border-dashed border-gray-300 dark:border-dream-border hover:border-pastel-blue'} transition-colors`}>
@@ -1001,9 +1166,31 @@ function ImportModal({ onClose, onImported }: { onClose: () => void; onImported:
                 <input type="file" accept=".zip" className="hidden" onChange={e => setZipFile(e.target.files?.[0] || null)} />
               </label>
             </div>
+          ) : (
+            <div>
+              <label className="text-xs font-bold text-gray-500 mb-1 block">{t('servers.import_tab_folder')} *</label>
+              {/* [TSK-04] webkitdirectory でフォルダ丸ごと選択 (Windows/Chrome では
+                  webkitRelativePath にバックスラッシュが混ざり得るため送信時に正規化) */}
+              <label className={`flex items-center gap-3 cursor-pointer px-4 py-3 rounded-xl border-2 ${folderFiles.length > 0 ? 'border-pastel-blue bg-pastel-blue/10' : 'border-dashed border-gray-300 dark:border-dream-border hover:border-pastel-blue'} transition-colors`}>
+                <FolderUp size={17} className={folderFiles.length > 0 ? 'text-blue-500' : 'text-gray-400'} />
+                <span className={`text-sm font-semibold ${folderFiles.length > 0 ? 'text-blue-600 dark:text-blue-400' : 'text-gray-400'}`}>
+                  {folderFiles.length > 0
+                    ? t('servers.import_folder_selected', { count: folderFiles.length })
+                    : t('servers.import_folder_click')}
+                </span>
+                <input
+                  type="file"
+                  className="hidden"
+                  // @ts-expect-error webkitdirectory は React の型定義に無い非標準属性
+                  webkitdirectory=""
+                  multiple
+                  onChange={e => setFolderFiles(Array.from(e.target.files || []))}
+                />
+              </label>
+            </div>
           )}
 
-          <motion.button type="submit" disabled={loading} whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
+          <motion.button type="submit" disabled={loading || versionsLoading || (mode === 'orphan' && !selectedOrphan)} whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
             className="w-full btn-puffy py-3 font-black text-gray-700 disabled:opacity-70 flex items-center justify-center gap-2">
             <HardDriveDownload size={17} />
             {loading ? t('common.importing') : t('servers.import_btn')}
@@ -1013,6 +1200,7 @@ function ImportModal({ onClose, onImported }: { onClose: () => void; onImported:
     </motion.div>
   )
 }
+
 
 // ────────────────────────────── ServersPage ──────────────────────────────────
 export default function ServersPage() {

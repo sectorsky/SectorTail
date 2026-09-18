@@ -162,6 +162,11 @@ export const BUILTIN_FALLBACK_JA: LangData = {
     button: 'タスク',
     running_count: '{count} 実行中',
     empty: '実行中のタスクはありません',
+      // [TSK-03/TSK-04] インポートタスクのフェーズ表示 (data/lang と同期)。
+    phase_scanning: 'ZIP を検査中',
+    phase_extracting: 'ZIP を展開中',
+    phase_registering: 'サーバーを登録中',
+    phase_moving: 'ファイルを配置中',
   },
   settings: {
     title: '全体設定',
@@ -371,6 +376,16 @@ export const BUILTIN_FALLBACK_EN: LangData = {
       rcon_regenerated: 'RCON password regenerated. It takes effect after the server restarts',
       rcon_port_in_use: 'RCON port {port} conflicts with the main/secondary port',
       bedrock_manual_url_failed: 'Could not determine the latest Bedrock version automatically. Please enter the download URL manually in the creation form',
+      // [TSK-01..05] Import API error fallbacks (synced with data/lang).
+      import_queued: 'Import queued.',
+      mc_version_required_or_invalid: 'The specified MC version is invalid or missing.',
+      extract_failed: 'Failed to extract ZIP: {error}',
+      zip_unsafe_member: 'ZIP contains an unsafe entry: {name}',
+      zip_too_large: 'ZIP exceeds the maximum allowed size.',
+      dir_permission_denied: 'Permission denied when reading the specified directory.',
+      orphan_out_of_root: 'The specified directory is outside the servers root.',
+      folder_path_escape: 'The uploaded path is invalid: {path}',
+      folder_upload_expired: 'The folder upload session has expired.',
     },
   },
   // [TSK-07] Forecast card missing keys
@@ -419,6 +434,11 @@ export const BUILTIN_FALLBACK_EN: LangData = {
     button: 'Tasks',
     running_count: '{count} running',
     empty: 'No tasks running',
+      // [TSK-03/TSK-04] Import task phase labels (synced with data/lang).
+    phase_scanning: 'Scanning archive',
+    phase_extracting: 'Extracting archive',
+    phase_registering: 'Registering server',
+    phase_moving: 'Moving files',
   },
   settings: {
     title: 'Settings',

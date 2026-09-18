@@ -179,6 +179,18 @@ export const serverApi = {
   launchPreview: (id: string, data: any) => api.post(`/servers/${id}/launch-preview`, data),
   // [TSK-06] RCON パスワード再生成 (高危険操作のため再認証 withReauth を必須化)。
   regenerateRcon: (id: string) => withReauth(() => api.post(`/servers/${id}/rcon/regenerate`)),
+  // [TSK-02] 孤児サーバー (DB 未登録の既存サーバーディレクトリ) 候補一覧の取得。
+  listOrphans: () => api.get('/servers/import/orphans'),
+  // [TSK-03] ZIP インポートは非同期契約 (HTTP 202 + task_id 即時返却)。
+  // アップロード自体に備え timeout は 120 秒 (グローバル 30 秒は変更しない)。
+  startZipImport: (fd: FormData) =>
+    api.post('/servers/import/zip', fd, { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 120000 }),
+  // [TSK-04] フォルダアップロード 3 段 API (start → upload × N → finalize)。
+  startFolderImport: (data: any) => api.post('/servers/import/folder/start', data),
+  uploadFolderChunk: (fd: FormData) =>
+    api.post('/servers/import/folder/upload', fd, { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 120000 }),
+  finalizeFolderImport: (data: { upload_id: string; total_files: number }) =>
+    api.post('/servers/import/folder/finalize', data),
 }
 
 export const serverTagApi = {

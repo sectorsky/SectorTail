@@ -193,6 +193,8 @@ export function NotificationCenter({ open, onClose, notifications }: Props) {
       case 'file': return <Download size={14} className="text-indigo-500" />
       // [今回追加] セキュリティ通知 (権限変更 / 高危険操作 / 期限付き権限の失効)
       case 'security': return <ShieldAlert size={14} className="text-amber-500" />
+      // [TSK-03/TSK-04] サーバーインポート (ZIP / フォルダ) タスクのアイコン。
+      case 'import': return <Archive size={14} className="text-teal-500" />
       default: return <Bell size={14} className="text-gray-500" />
     }
   }

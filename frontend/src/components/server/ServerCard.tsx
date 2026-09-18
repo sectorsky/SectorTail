@@ -48,7 +48,8 @@ export default function ServerCard({ server, onRefresh, onDelete }: Props) {
   const [actionLoading, setActionLoading] = useState<'start' | 'stop' | 'restart' | null>(null)
 
   // [Fix②] インストール・ダウンロード中のタスクがあるか確認
-  const runningTask = tasks.find(t => t.server_id === server.id && t.status === 'running' && (t.type === 'download' || t.type === 'install'))
+  // [TSK-03/TSK-04] インポート (type === 'import') タスクも「作成中」表示に取り込む。
+  const runningTask = tasks.find(t => t.server_id === server.id && t.status === 'running' && (t.type === 'download' || t.type === 'install' || t.type === 'import'))
   const isInstalling = !!runningTask
 
   const statusColor = isInstalling 
@@ -56,7 +57,12 @@ export default function ServerCard({ server, onRefresh, onDelete }: Props) {
     : (STATUS_COLORS[server.status] ?? STATUS_COLORS.stopped)
     
   const statusLabel = isInstalling
-    ? (runningTask.type === 'install' ? t('tasks.phase_installing') : t('tasks.phase_downloading'))
+    // [TSK-03] import タスクは「展開中」フェーズラベルを表示する。
+    ? (runningTask.type === 'install'
+        ? t('tasks.phase_installing')
+        : runningTask.type === 'import'
+          ? t('tasks.phase_extracting')
+          : t('tasks.phase_downloading'))
     : (t(`server.status.${server.status}`) || server.status)
 
   // [改修②-種別名] 種別名の表示揺れを解消する。

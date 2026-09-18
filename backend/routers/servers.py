@@ -29,6 +29,9 @@ import platform
 import shutil
 import stat
 import zipfile
+import tempfile
+import time
+from pathlib import Path
 # [今回追加] サーバー最終起動日時 (last_started_at) の記録用。
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Request, BackgroundTasks, UploadFile, File as FAPIFile, Form
@@ -59,6 +62,10 @@ from services.neoforge_version import (
     mc_version_sort_key as _neoforge_mc_sort_key,
 )
 from services.task_manager import TaskManager
+# [今回改修 TSK-BUG-C] i18n パラメタの URL エスケープユーティリティ。
+from core.i18n_helper import _i18n_param
+# [今回改修 TSK-03/TSK-04] インポート非同期ワーカー (ZIP 展開 / フォルダ移送)。
+from services import server_import_service as importsvc
 # [今回追加] サーバースコープ評価 (list_servers のフィルタ) に使用。
 from services import permission_service as perms
 # [今回追加] 高危険操作の管理者通知 (サーバー削除 / 強制停止)。
@@ -902,6 +909,9 @@ async def create_server(
         if rcon_port == port or (port_secondary is not None and rcon_port == port_secondary):
             raise HTTPException(400, detail=f"i18n:api.servers.rcon_port_in_use?port={rcon_port}")
 
+    # [TSK-05] Bedrock では JVM メモリ指定を無視し "" で保存する。
+    max_memory_v, min_memory_v = _import_memory_values(stype, payload.max_memory, payload.min_memory)
+
     server = MinecraftServer(
         name=payload.name,
         display_name=payload.display_name or payload.name,
@@ -910,8 +920,8 @@ async def create_server(
         java_version=str(java_ver),
         port=port,
         port_secondary=port_secondary,
-        max_memory=payload.max_memory,
-        min_memory=payload.min_memory,
+        max_memory=max_memory_v,
+        min_memory=min_memory_v,
         # [改修③] jvm_args には Fabric メタ情報を混ぜない。Bedrock の手動 URL のみ併合する。
         jvm_args=" ".join(filter(None, [_clean_fabric_meta_from_jvm_args(payload.jvm_args), extra_jvm])),
         # [改修③] Fabric メタ情報を専用カラムへ保存する。
@@ -1926,39 +1936,277 @@ async def broadcast(
 # ──────────────────────────────────────────────
 # インポート機能
 # ──────────────────────────────────────────────
+# [今回改修 TSK-01〜05 / TSK-BUG-A〜D] インポート系エンドポイント全面刷新:
+#   - TSK-01: 全インポート経路で mc_version を Mojang version_manifest_v2 由来の
+#     ホワイトリスト (_load_mc_version_whitelist) で検証し、空/不正値を 400 で拒否。
+#   - TSK-02: GET /import/orphans + POST /import/orphan を新設し、SERVERS_DIR 直下の
+#     DB 未登録ディレクトリ (孤児サーバー) を選択式で再登録できるようにした。
+#     旧 POST /import/directory は後方互換の薄いラッパとして残置。
+#   - TSK-03: ZIP インポートは tempfile へのチャンク受信 + BackgroundTasks による
+#     非同期展開 (HTTP 202 + task_id 即時返却) へ刷新。展開・登録の実体は
+#     services/server_import_service.run_zip_import。Zip Slip 対策
+#     (validate_archive_members) を展開前に必ず通す (TSK-BUG-D)。
+#   - TSK-04: フォルダアップロード (start → upload × N → finalize) の 3 段 API を新設。
+#   - TSK-05: Bedrock では max_memory / min_memory を無視し "" で保存 (_import_memory_values)。
+#   - TSK-BUG-A: 名前重複 / ディレクトリ衝突の検査を makedirs より必ず先に行い、
+#     失敗経路では _safe_rmtree (ワーカー側) で作りかけを回収する。
+#   - TSK-BUG-B: PermissionError を HTTPException(403, i18n キー) へ変換。
+#   - TSK-BUG-C: i18n パラメタ埋め込みは core.i18n_helper._i18n_param で
+#     URL エンコードしてから行い、パーサ衝突 (? & =) を防ぐ。
 
-@router.post("/import/directory")
-async def import_from_directory(
-    body: dict,
-    request: Request,
+# [TSK-01] Mojang manifest 由来バージョンリストのキャッシュ (1 時間)。
+_MC_VERSION_WHITELIST_CACHE: Dict[str, Any] = {"expires": 0.0, "versions": set()}
+
+
+async def _load_mc_version_whitelist() -> set:
+    """[TSK-01] Mojang version_manifest_v2 由来の MC バージョンホワイトリストを返す。
+
+    インポート時にクライアント入力の mc_version を検証するために使用する。
+    1 時間メモリキャッシュし、取得失敗時は既知の安定版リストで縮退する
+    (空集合にはしない = ネットワーク障害時に全入力を拒否しないためのフェイルセーフ)。
+    """
+    now = datetime.now(timezone.utc).timestamp()
+    cached = _MC_VERSION_WHITELIST_CACHE.get("versions") or set()
+    if cached and now < float(_MC_VERSION_WHITELIST_CACHE.get("expires") or 0.0):
+        return cached
+    fallback = {
+        "1.21.11", "1.21.10", "1.21.9", "1.21.8", "1.21.7", "1.21.6", "1.21.5",
+        "1.21.4", "1.21.3", "1.21.2", "1.21.1", "1.21",
+        "1.20.6", "1.20.5", "1.20.4", "1.20.3", "1.20.2", "1.20.1", "1.20",
+        "1.19.4", "1.19.3", "1.19.2", "1.19.1", "1.19",
+        "1.18.2", "1.18.1", "1.18", "1.17.1", "1.17",
+        "1.16.5", "1.16.4", "1.15.2", "1.14.4", "1.13.2", "1.12.2",
+        "1.11.2", "1.10.2", "1.9.4", "1.8.8",
+    }
+    versions: set = set()
+    try:
+        async with httpx.AsyncClient(timeout=10, follow_redirects=True) as client:
+            resp = await client.get(
+                "https://launchermeta.mojang.com/mc/game/version_manifest_v2.json"
+            )
+            resp.raise_for_status()
+            data = resp.json()
+        versions = {
+            str(v.get("id", "")) for v in data.get("versions", []) if v.get("id")
+        }
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("MC version whitelist fetch failed: %s", exc)
+    if not versions:
+        versions = set(fallback)
+    _MC_VERSION_WHITELIST_CACHE["versions"] = versions
+    _MC_VERSION_WHITELIST_CACHE["expires"] = now + 3600
+    return versions
+
+
+async def _validate_mc_version(mc_version: Optional[str], stype: str) -> str:
+    """[TSK-01] インポート全経路共通の mc_version バリデータ。
+
+    Bedrock はバックエンド側でバージョン自動選定のため検証対象外 ("latest" を返す)。
+    Java 系は空文字 / ホワイトリスト未収録を HTTPException(400) で拒否する。
+    """
+    if stype == "bedrock":
+        return (mc_version or "").strip() or "latest"
+    v = (mc_version or "").strip()
+    if not v:
+        raise HTTPException(400, detail="i18n:api.servers.mc_version_required_or_invalid")
+    whitelist = await _load_mc_version_whitelist()
+    if v not in whitelist:
+        raise HTTPException(400, detail="i18n:api.servers.mc_version_required_or_invalid")
+    return v
+
+
+def _import_memory_values(stype: str, max_memory: Optional[str], min_memory: Optional[str]):
+    """[TSK-05] Bedrock では JVM メモリ指定を無視し "" で保存する。"""
+    if stype == "bedrock":
+        return "", ""
+    return (max_memory or "2G"), (min_memory or "1G")
+
+
+def _parse_server_properties(path: Path) -> Dict[str, str]:
+    """server.properties を key=value の dict として読む (失敗時は空 dict)。
+
+    読み取りは bytes.decode("utf-8", errors="replace") で行い、
+    壊れたバイト列・権限エラーでも例外を外へ出さない (TSK-BUG-B 配慮)。
+    """
+    props: Dict[str, str] = {}
+    try:
+        raw = path.read_bytes().decode("utf-8", errors="replace")
+    except (PermissionError, OSError):
+        return props
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, _, v = line.partition("=")
+        props[k.strip()] = v.strip()
+    return props
+
+
+def _detect_orphan_meta(entry_path: Path):
+    """[TSK-02] 孤児候補ディレクトリのサーバー種別 / MC バージョンを推定する。
+
+    種別: bedrock_server[.exe] が存在、または server.properties の
+    enable-bedrock=true なら "bedrock"、それ以外は "vanilla"。
+    バージョン: server.properties の version= / level-name= を併用推定。
+    """
+    detected_type = "vanilla"
+    detected_version: Optional[str] = None
+    try:
+        with os.scandir(entry_path) as it:
+            names = {e.name for e in it}
+    except (PermissionError, OSError):
+        return detected_type, detected_version
+    if "bedrock_server" in names or "bedrock_server.exe" in names:
+        detected_type = "bedrock"
+    props = _parse_server_properties(entry_path / "server.properties")
+    if detected_type != "bedrock":
+        if props.get("enable-bedrock", "").lower() == "true":
+            detected_type = "bedrock"
+    detected_version = props.get("version") or props.get("level-name") or None
+    return detected_type, detected_version
+
+
+# [TSK-02] 孤児候補とみなすサーバー要素マーカー (直下に 1 つでもあれば候補化)。
+_ORPHAN_MARKERS = (
+    "server.properties",
+    "server.jar",
+    "bedrock_server",
+    "bedrock_server.exe",
+    "world",
+    "worlds",
+)
+
+
+@router.get("/import/orphans")
+async def list_import_orphans(
     db: AsyncSession = Depends(get_db),
     current_user=Depends(require_permission("server.create")),
 ):
-    """既存ディレクトリを指定して管理下に登録"""
-    directory  = body.get("directory", "").strip()
-    name       = body.get("name", "").strip()
-    stype      = body.get("server_type", "vanilla").lower()
-    mc_version = body.get("mc_version", "1.21.4").strip()
+    """[TSK-02] SERVERS_DIR 直下にある DB 未登録のサーバーディレクトリを列挙する。
 
-    if not directory or not name:
-        raise HTTPException(400, detail="i18n:api.servers.import_dir_name_required")
-    if not os.path.isdir(directory):
-        raise HTTPException(400, detail=f"i18n:api.servers.dir_not_found?path={directory}")
-    if stype not in ALLOWED_SERVER_TYPES:
-        raise HTTPException(400, detail=f"i18n:api.servers.invalid_server_type?type={stype}")
+    os.scandir で直下のみ走査し (再帰しない)、サーバー要素マーカーを含み、
+    かつ DB に name / directory が登録されていないエントリのみ返す。
+    権限で読めないエントリはスキップする (TSK-BUG-B)。シンボリックリンクの
+    挙動差を OS 間で揃えるため stat は follow_symlinks=False で取得する。
+    """
+    base = Path(settings.SERVERS_DIR).resolve()
+    result = await db.execute(select(MinecraftServer.name, MinecraftServer.directory))
+    registered_names = set()
+    registered_dirs = set()
+    for row in result.all():
+        if row[0]:
+            registered_names.add(row[0])
+        if row[1]:
+            try:
+                registered_dirs.add(str(Path(row[1]).resolve()))
+            except OSError:
+                continue
+
+    orphans: List[Dict[str, Any]] = []
+    try:
+        with os.scandir(base) as it:
+            entries = list(it)
+    except PermissionError:
+        # [TSK-BUG-B] ルート自体が読めない場合は 403 + i18n キー。
+        raise HTTPException(403, detail="i18n:api.servers.dir_permission_denied")
+    except FileNotFoundError:
+        return {"orphans": []}
+
+    for entry in entries:
+        try:
+            if not entry.is_dir(follow_symlinks=False):
+                continue
+            if entry.name in registered_names:
+                continue
+            entry_path = Path(entry.path)
+            try:
+                resolved = str(entry_path.resolve())
+            except OSError:
+                continue
+            if resolved in registered_dirs:
+                continue
+            try:
+                with os.scandir(entry_path) as it2:
+                    child_names = {e.name for e in it2}
+            except PermissionError:
+                # [TSK-BUG-B] 権限で読めない単一エントリはスキップ。
+                continue
+            if not any(m in child_names for m in _ORPHAN_MARKERS):
+                continue
+            detected_type, detected_version = _detect_orphan_meta(entry_path)
+            # shallow なサイズ合算 (再帰しない)。
+            size_bytes = 0
+            for child_name in child_names:
+                try:
+                    child = entry_path / child_name
+                    if child.is_file():
+                        size_bytes += child.stat().st_size
+                except (PermissionError, OSError):
+                    continue
+            try:
+                mtime_iso = datetime.fromtimestamp(
+                    entry.stat(follow_symlinks=False).st_mtime, timezone.utc
+                ).isoformat()
+            except (PermissionError, OSError):
+                mtime_iso = None
+            orphans.append({
+                "directory": resolved,
+                "name": entry.name,
+                "detected_server_type": detected_type,
+                "detected_mc_version": detected_version,
+                "size_bytes": size_bytes,
+                "mtime_iso": mtime_iso,
+            })
+        except PermissionError:
+            continue
+    orphans.sort(key=lambda o: o["name"].lower())
+    return {"orphans": orphans}
+
+
+async def _register_existing_server_dir(
+    db: AsyncSession,
+    request: Request,
+    current_user,
+    *,
+    directory: Path,
+    name: str,
+    display_name: str = "",
+    stype: str = "vanilla",
+    mc_version: str = "",
+    port: Optional[int] = None,
+    port_secondary: Optional[int] = None,
+    max_memory: Optional[str] = None,
+    min_memory: Optional[str] = None,
+    audit_action: str = "server_import",
+) -> MinecraftServer:
+    """[TSK-02] 既存ディレクトリを管理下に登録する共通内部関数。
+
+    import_from_directory (後方互換ラッパ) と import_from_orphan の双方から
+    呼ばれる。JAR 自動検出 / EULA 判定 / ポート採番 / server.properties 同期を
+    一括で行い、登録済み MinecraftServer を返す。
+    """
+    name = (name or "").strip()
+    stype = (stype or "vanilla").lower()
+    is_bedrock = stype == "bedrock"
+    # [TSK-01] mc_version 検証 (Bedrock は自動選定)。
+    mc_version = await _validate_mc_version(mc_version, stype)
 
     dup = await db.execute(select(MinecraftServer).where(MinecraftServer.name == name))
     if dup.scalar_one_or_none():
-        raise HTTPException(400, detail=f"i18n:api.servers.name_in_use?name={name}")
+        raise HTTPException(400, detail=f"i18n:api.servers.name_in_use?name={_i18n_param(name)}")
 
-    result     = await db.execute(select(MinecraftServer.port))
+    result = await db.execute(select(MinecraftServer.port))
     used_ports = [row[0] for row in result.all()]
-    is_bedrock = stype == "bedrock"
-    port = body.get("port") or (
+    if port is not None:
+        try:
+            port = int(port)
+        except (TypeError, ValueError):
+            raise HTTPException(400, detail=f"i18n:api.servers.invalid_port?port={port}")
+        if not (1 <= port <= 65535):
+            raise HTTPException(400, detail=f"i18n:api.servers.invalid_port?port={port}")
+    assigned_port = port or (
         _next_bedrock_port(used_ports) if is_bedrock else _next_java_port(used_ports)
     )
-    # [改修④] サブポート (Bedrock=server-portv6 / Java=query.port)。任意。
-    port_secondary = body.get("port_secondary") or None
     if port_secondary is not None:
         try:
             port_secondary = int(port_secondary)
@@ -1967,190 +2215,465 @@ async def import_from_directory(
         if not (1 <= port_secondary <= 65535):
             raise HTTPException(400, detail=f"i18n:api.servers.invalid_port?port={port_secondary}")
 
-    # JAR 自動検出
-    # [TSK-02] Bedrock には jar_file 概念が存在しないため空文字のままとする。
-    jar_file = body.get("jar_file", "")
-    if is_bedrock:
-        jar_file = ""
-    elif not jar_file:
-        for fname in os.listdir(directory):
-            if fname.endswith(".jar") and "installer" not in fname.lower():
-                jar_file = fname
-                break
-        jar_file = jar_file or "server.jar"
-
-    # EULA 状態確認
-    eula_path = os.path.join(directory, "eula.txt")
-    eula_accepted = False
-    if os.path.isfile(eula_path):
-        with open(eula_path, errors="replace") as f:
-            eula_accepted = "eula=true" in f.read().lower()
-
-    java_ver = get_required_java(mc_version) if mc_version and not is_bedrock else 25
-    server = MinecraftServer(
-        name=name,
-        display_name=body.get("display_name", name),
-        server_type=stype,
-        mc_version=mc_version,
-        java_version=str(java_ver),
-        port=port,
-        port_secondary=port_secondary,
-        max_memory=body.get("max_memory", "2G"),
-        min_memory=body.get("min_memory", "1G"),
-        jvm_args=body.get("jvm_args", ""),
-        jar_file=jar_file,
-        # [改修①] 起動ファイル名を初期化 (自動検出された jar と同値)。
-        # [TSK-02] Bedrock は jar_file="" のため OS 既定の bedrock_server[.exe] へ正規化。
-        launch_file=(
-            _normalize_bedrock_launch(body.get("launch_file", ""))
-            if stype == "bedrock"
-            else jar_file
-        ),
-        # [今回改修] インポート時も Java=保存形式エンコード / Bedrock=server-name 正規化。
-        motd=(
-            normalize_bedrock_server_name(
-                body.get("motd", "A Minecraft Server powered by Sector-Tail")
-            ) if stype == "bedrock"
-            else encode_java_motd_for_properties(
-                body.get("motd", "A Minecraft Server powered by Sector-Tail"), mc_version
-            )
-        ),
-        auto_restart=body.get("auto_restart", False),
-        directory=os.path.abspath(directory),
-        status="stopped",
-        eula_accepted=eula_accepted,
-        # [TSK-06/TSK-02] RCON 設定 (既定は無効。Bedrock でも常に無効)
-        rcon_enabled=False,
-    )
-    db.add(server)
-    await _log_audit(db, current_user, "server_import", name,
-                     detail=f"directory={directory}",
-                     ip=request.client.host if request.client else "", server_id=server.id)
-    await db.commit()
-    await db.refresh(server)
-    # [改修①] インポート時も管理ポートを server.properties へ反映
-    # (Bedrock は server-portv6 も同期される)。ファイルが無ければ作成する。
-    _sync_server_properties_for(server, create=True)
-    # [TSK-06] RCON パスワード自動生成分を永続化
-    if getattr(server, "rcon_password", ""):
-        try:
-            await db.commit()
-        except Exception as e:  # noqa: BLE001
-            logger.warning(f"RCON password persist failed for {server.id}: {e}")
-    d = _server_to_dict(server)
-    return {"message": "i18n:api.servers.imported", "server": ServerOut(**d)}
-
-@router.post("/import/zip")
-async def import_from_zip(
-    request: Request,
-    file: UploadFile = FAPIFile(...),
-    name: str = Form(...),
-    display_name: str = Form(""),
-    server_type: str = Form("vanilla"),
-    mc_version: str = Form("1.21.4"),
-    port: Optional[int] = Form(None),
-    # [改修④] サブポート (Bedrock=server-portv6 / Java=query.port)。任意。
-    port_secondary: Optional[int] = Form(None),
-    max_memory: str = Form("2G"),
-    min_memory: str = Form("1G"),
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_permission("server.create")),
-):
-    stype = server_type.lower()
-    if stype not in ALLOWED_SERVER_TYPES:
-        raise HTTPException(400, detail=f"i18n:api.servers.invalid_server_type?type={stype}")
-
-    dup = await db.execute(select(MinecraftServer).where(MinecraftServer.name == name))
-    if dup.scalar_one_or_none():
-        raise HTTPException(400, detail=f"i18n:api.servers.name_in_use?name={name}")
-
-    result     = await db.execute(select(MinecraftServer.port))
-    used_ports = [row[0] for row in result.all()]
-    is_bedrock = stype == "bedrock"
-    assigned_port = port or (
-        _next_bedrock_port(used_ports) if is_bedrock else _next_java_port(used_ports)
-    )
-    # [改修④] サブポートの範囲バリデーション (未指定は None のまま = 自動)
-    if port_secondary is not None and not (1 <= port_secondary <= 65535):
-        raise HTTPException(400, detail=f"i18n:api.servers.invalid_port?port={port_secondary}")
-
-    server_dir = os.path.join(os.path.abspath(settings.SERVERS_DIR), name)
-    if os.path.exists(server_dir):
-        raise HTTPException(400, detail=f"i18n:api.servers.dir_exists?path={server_dir}")
-    os.makedirs(server_dir, exist_ok=True)
-
-    try:
-        content = await file.read()
-        with zipfile.ZipFile(io.BytesIO(content)) as zf:
-            zf.extractall(server_dir)
-    except zipfile.BadZipFile:
-        _safe_rmtree(server_dir)
-        raise HTTPException(400, detail="i18n:api.servers.invalid_zip")
-    except Exception as e:
-        _safe_rmtree(server_dir)
-        raise HTTPException(500, detail=f"i18n:api.servers.extract_failed?error={e}")
-
-    # [TSK-02] Bedrock には jar_file 概念が存在しないため空文字のままとする。
+    # JAR 自動検出。Bedrock には jar_file 概念が存在しないため空文字のまま。
     jar_file = ""
     if not is_bedrock:
-        for fname in os.listdir(server_dir):
-            if fname.endswith(".jar") and "installer" not in fname.lower():
-                jar_file = fname
-                break
+        try:
+            with os.scandir(directory) as it:
+                for entry in it:
+                    if entry.name.endswith(".jar") and "installer" not in entry.name.lower():
+                        jar_file = entry.name
+                        break
+        except PermissionError:
+            # [TSK-BUG-B] 権限エラーを 403 + i18n キーへ変換 (Termux $HOME 外等)。
+            raise HTTPException(403, detail="i18n:api.servers.dir_permission_denied")
         jar_file = jar_file or "server.jar"
 
-    eula_path = os.path.join(server_dir, "eula.txt")
+    # EULA 状態確認 (bytes.decode errors="replace" で壊れた文字コードでも落ちない)。
     eula_accepted = False
-    if os.path.isfile(eula_path):
-        with open(eula_path, errors="replace") as f:
-            eula_accepted = "eula=true" in f.read().lower()
+    eula_path = directory / "eula.txt"
+    if eula_path.is_file():
+        try:
+            eula_accepted = "eula=true" in eula_path.read_bytes().decode(
+                "utf-8", errors="replace"
+            ).lower()
+        except (PermissionError, OSError):
+            pass
+
+    # [TSK-05] Bedrock ではメモリ値を "" で保存する。
+    max_memory_v, min_memory_v = _import_memory_values(stype, max_memory, min_memory)
 
     java_ver = get_required_java(mc_version) if mc_version and not is_bedrock else 25
     server = MinecraftServer(
         name=name,
-        display_name=display_name or name,
+        display_name=(display_name or "").strip() or name,
         server_type=stype,
         mc_version=mc_version,
         java_version=str(java_ver),
         port=assigned_port,
         port_secondary=port_secondary,
-        max_memory=max_memory,
-        min_memory=min_memory,
+        max_memory=max_memory_v,
+        min_memory=min_memory_v,
         jvm_args="",
         jar_file=jar_file,
-        # [改修①] ZIP インポート時も起動ファイル名を初期化 (自動検出 jar と同値)。
-        # [TSK-02] Bedrock は jar_file="" で launch_file が空になりうるため、
-        # OS 既定の bedrock_server[.exe] を入れる。
-        launch_file=(
-            _normalize_bedrock_launch("") if stype == "bedrock" else jar_file
-        ),
-        # [今回改修] ZIP インポート時も Java=保存形式エンコード / Bedrock=server-name 正規化。
+        # Bedrock は jar_file="" のため OS 既定の bedrock_server[.exe] へ正規化。
+        launch_file=(_normalize_bedrock_launch("") if is_bedrock else jar_file),
         motd=(
-            "A Minecraft Server powered by Sector-Tail" if stype == "bedrock"
+            normalize_bedrock_server_name("A Minecraft Server powered by Sector-Tail")
+            if is_bedrock
             else encode_java_motd_for_properties(
                 "A Minecraft Server powered by Sector-Tail", mc_version
             )
         ),
         auto_restart=False,
-        directory=os.path.abspath(server_dir),
+        directory=str(directory.resolve()),
         status="stopped",
         eula_accepted=eula_accepted,
-        # [TSK-06/TSK-02] RCON 設定 (既定は無効。Bedrock でも常に無効)
         rcon_enabled=False,
     )
     db.add(server)
-    await _log_audit(db, current_user, "server_import_zip", name,
-                     detail=f"zip={file.filename}",
+    await _log_audit(db, current_user, audit_action, name,
+                     detail=f"directory={directory}",
                      ip=request.client.host if request.client else "", server_id=server.id)
     await db.commit()
     await db.refresh(server)
-    # [改修①] ZIP インポート時も管理ポートを server.properties へ反映
+    # 管理ポートを server.properties へ反映 (Bedrock は server-portv6 も同期)。
     _sync_server_properties_for(server, create=True)
-    # [TSK-06] RCON パスワード自動生成分を永続化
     if getattr(server, "rcon_password", ""):
         try:
             await db.commit()
         except Exception as e:  # noqa: BLE001
             logger.warning(f"RCON password persist failed for {server.id}: {e}")
+    return server
+
+
+@router.post("/import/directory")
+async def import_from_directory(
+    body: dict,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(require_permission("server.create")),
+):
+    """[後方互換] 既存ディレクトリを指定して管理下に登録する旧 API。
+
+    [TSK-02] フロントの "directory" タブは「孤児サーバー再登録」タブへ置き換え
+    られたが、既存クライアント互換のため本エンドポイントは残置し、
+    実処理は共通関数 _register_existing_server_dir へ委譲する薄いラッパとする。
+    """
+    directory = (body.get("directory") or "").strip()
+    name = (body.get("name") or "").strip()
+    stype = (body.get("server_type") or "vanilla").lower()
+    if not directory or not name:
+        raise HTTPException(400, detail="i18n:api.servers.import_dir_name_required")
+    if stype not in ALLOWED_SERVER_TYPES:
+        raise HTTPException(400, detail=f"i18n:api.servers.invalid_server_type?type={_i18n_param(stype)}")
+    dir_path = Path(directory)
+    if not dir_path.is_dir():
+        raise HTTPException(400, detail=f"i18n:api.servers.dir_not_found?path={_i18n_param(directory)}")
+    try:
+        # [TSK-BUG-B] 読み取り権限の事前確認 (os.listdir 未捕捉 500 の防止)。
+        with os.scandir(dir_path):
+            pass
+    except PermissionError:
+        raise HTTPException(403, detail="i18n:api.servers.dir_permission_denied")
+
+    server = await _register_existing_server_dir(
+        db, request, current_user,
+        directory=dir_path,
+        name=name,
+        display_name=body.get("display_name", ""),
+        stype=stype,
+        mc_version=body.get("mc_version", ""),
+        port=body.get("port") or None,
+        port_secondary=body.get("port_secondary"),
+        max_memory=body.get("max_memory"),
+        min_memory=body.get("min_memory"),
+        audit_action="server_import",
+    )
     d = _server_to_dict(server)
-    return {"message": "i18n:api.servers.imported_zip", "server": ServerOut(**d)}
+    return {"message": "i18n:api.servers.imported", "server": ServerOut(**d)}
+
+
+@router.post("/import/orphan")
+async def import_from_orphan(
+    body: dict,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(require_permission("server.create")),
+):
+    """[TSK-02] SERVERS_DIR 直下の孤児ディレクトリを再登録する。
+
+    対象ディレクトリは SERVERS_DIR 配下に限定する (配下外は 403)。
+    """
+    directory = (body.get("directory") or "").strip()
+    name = (body.get("name") or "").strip()
+    stype = (body.get("server_type") or "vanilla").lower()
+    if not directory or not name:
+        raise HTTPException(400, detail="i18n:api.servers.import_dir_name_required")
+    if stype not in ALLOWED_SERVER_TYPES:
+        raise HTTPException(400, detail=f"i18n:api.servers.invalid_server_type?type={_i18n_param(stype)}")
+    base = Path(settings.SERVERS_DIR).resolve()
+    try:
+        dir_path = Path(directory).resolve()
+    except OSError:
+        raise HTTPException(400, detail=f"i18n:api.servers.dir_not_found?path={_i18n_param(directory)}")
+    # ルート直下限定 (ルート自身・ルート外は拒否)。
+    if dir_path == base or base not in dir_path.parents:
+        raise HTTPException(403, detail="i18n:api.servers.orphan_out_of_root")
+    if not dir_path.is_dir():
+        raise HTTPException(400, detail=f"i18n:api.servers.dir_not_found?path={_i18n_param(directory)}")
+    try:
+        with os.scandir(dir_path):
+            pass
+    except PermissionError:
+        raise HTTPException(403, detail="i18n:api.servers.dir_permission_denied")
+
+    server = await _register_existing_server_dir(
+        db, request, current_user,
+        directory=dir_path,
+        name=name,
+        display_name=body.get("display_name", ""),
+        stype=stype,
+        mc_version=body.get("mc_version", ""),
+        port=body.get("port") or None,
+        port_secondary=body.get("port_secondary"),
+        max_memory=body.get("max_memory"),
+        min_memory=body.get("min_memory"),
+        audit_action="server_import_orphan",
+    )
+    d = _server_to_dict(server)
+    return {"message": "i18n:api.servers.imported", "server": ServerOut(**d)}
+
+
+@router.post("/import/zip", status_code=202)
+async def import_from_zip(
+    request: Request,
+    background_tasks: BackgroundTasks,
+    file: UploadFile = FAPIFile(...),
+    name: str = Form(...),
+    display_name: str = Form(""),
+    server_type: str = Form("vanilla"),
+    mc_version: str = Form(...),
+    port: Optional[int] = Form(None),
+    # サブポート (Bedrock=server-portv6 / Java=query.port)。任意。
+    port_secondary: Optional[int] = Form(None),
+    # [TSK-05] Bedrock では None 許容 (バックエンドでも無視する)。
+    max_memory: Optional[str] = Form(None),
+    min_memory: Optional[str] = Form(None),
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(require_permission("server.create")),
+):
+    """[TSK-03] ZIP を一時ファイルへチャンク受信し、非同期展開タスクを起動する。
+
+    従来の「リクエスト内で全量メモリ展開 (io.BytesIO) + 同期登録」を廃止し、
+    HTTP 202 + task_id を即時返却する。実際の展開・登録は
+    services.server_import_service.run_zip_import が BackgroundTasks で実行し、
+    進捗は TaskManager (type="import") 経由で通知センター / ServerCard へ配信される。
+    """
+    name = (name or "").strip()
+    stype = (server_type or "vanilla").lower()
+    if not name:
+        raise HTTPException(400, detail="i18n:api.servers.invalid_server_name")
+    if stype not in ALLOWED_SERVER_TYPES:
+        raise HTTPException(400, detail=f"i18n:api.servers.invalid_server_type?type={_i18n_param(stype)}")
+    # [TSK-01] mc_version 検証 (Bedrock は自動選定のため対象外)。
+    mc_version_v = await _validate_mc_version(mc_version, stype)
+
+    # [TSK-BUG-A] 名前重複 / ディレクトリ衝突の検査を makedirs より必ず先に行う。
+    dup = await db.execute(select(MinecraftServer).where(MinecraftServer.name == name))
+    if dup.scalar_one_or_none():
+        raise HTTPException(400, detail=f"i18n:api.servers.name_in_use?name={_i18n_param(name)}")
+    server_dir = Path(settings.SERVERS_DIR).resolve() / name
+    if server_dir.exists():
+        raise HTTPException(400, detail=f"i18n:api.servers.dir_exists?path={_i18n_param(server_dir)}")
+
+    if port_secondary is not None and not (1 <= port_secondary <= 65535):
+        raise HTTPException(400, detail=f"i18n:api.servers.invalid_port?port={port_secondary}")
+
+    # [TSK-05] Bedrock のメモリ値はここで正規化 (保存はワーカー側)。
+    max_memory_v, min_memory_v = _import_memory_values(stype, max_memory, min_memory)
+
+    # 一時ファイルへストリーミング受信 (8MiB チャンク。全量メモリ展開を廃止)。
+    tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".zip", prefix="st-zip-import-")
+    tmp_path = Path(tmp.name)
+    try:
+        received = 0
+        with tmp:
+            while True:
+                chunk = await file.read(importsvc._CHUNK_SIZE)
+                if not chunk:
+                    break
+                received += len(chunk)
+                if received > importsvc.MAX_ZIP_BYTES:
+                    raise HTTPException(413, detail="i18n:api.servers.zip_too_large")
+                tmp.write(chunk)
+    except HTTPException:
+        try:
+            os.unlink(tmp_path)
+        except OSError:
+            pass
+        raise
+    except Exception as exc:  # noqa: BLE001
+        try:
+            os.unlink(tmp_path)
+        except OSError:
+            pass
+        raise HTTPException(500, detail=f"i18n:api.servers.extract_failed?error={_i18n_param(exc)}")
+
+    task = TaskManager.create(
+        label=display_name or name,
+        task_type="import",
+        server_id=None,
+        detail="i18n:api.servers.import_queued",
+    )
+    params = {
+        "name": name,
+        "display_name": display_name,
+        "server_type": stype,
+        "mc_version": mc_version_v,
+        "port": port,
+        "port_secondary": port_secondary,
+        "max_memory": max_memory_v,
+        "min_memory": min_memory_v,
+        "audit_action": "server_import_zip",
+    }
+    background_tasks.add_task(
+        importsvc.run_zip_import, task.id, tmp_path, params,
+        getattr(current_user, "username", "") or "",
+        str(getattr(current_user, "id", "") or ""),
+    )
+    return {"task_id": task.id, "message": "i18n:api.servers.import_queued"}
+
+
+@router.post("/import/folder/start", status_code=202)
+async def import_folder_start(
+    body: dict,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(require_permission("server.create")),
+):
+    """[TSK-04] フォルダアップロードセッションを開始する (start → upload × N → finalize)。
+
+    名前重複 / ディレクトリ衝突をここで事前検査し (TSK-BUG-A)、
+    ステージングディレクトリと task_id / upload_id を発行する。
+    ステージングは SERVERS_DIR と同一 FS 上 (.import-staging) に置き、
+    finalize 時の shutil.move を rename 1 発で済ませられるようにする (Termux 対策)。
+    """
+    name = (body.get("name") or "").strip()
+    stype = (body.get("server_type") or "vanilla").lower()
+    if not name:
+        raise HTTPException(400, detail="i18n:api.servers.invalid_server_name")
+    if stype not in ALLOWED_SERVER_TYPES:
+        raise HTTPException(400, detail=f"i18n:api.servers.invalid_server_type?type={_i18n_param(stype)}")
+    # [TSK-01] mc_version 検証。
+    mc_version_v = await _validate_mc_version(body.get("mc_version", ""), stype)
+
+    dup = await db.execute(select(MinecraftServer).where(MinecraftServer.name == name))
+    if dup.scalar_one_or_none():
+        raise HTTPException(400, detail=f"i18n:api.servers.name_in_use?name={_i18n_param(name)}")
+    server_dir = Path(settings.SERVERS_DIR).resolve() / name
+    if server_dir.exists():
+        raise HTTPException(400, detail=f"i18n:api.servers.dir_exists?path={_i18n_param(server_dir)}")
+
+    port_secondary = body.get("port_secondary")
+    if port_secondary is not None:
+        try:
+            port_secondary = int(port_secondary)
+        except (TypeError, ValueError):
+            raise HTTPException(400, detail=f"i18n:api.servers.invalid_port?port={port_secondary}")
+        if not (1 <= port_secondary <= 65535):
+            raise HTTPException(400, detail=f"i18n:api.servers.invalid_port?port={port_secondary}")
+
+    max_memory_v, min_memory_v = _import_memory_values(
+        stype, body.get("max_memory"), body.get("min_memory")
+    )
+    try:
+        total_files = int(body.get("total_files") or 0)
+    except (TypeError, ValueError):
+        total_files = 0
+
+    task = TaskManager.create(
+        label=body.get("display_name") or name,
+        task_type="import",
+        server_id=None,
+        detail=f"i18n:servers.import_folder_uploading?done=0&total={total_files}",
+    )
+    session = importsvc.folder_session_create(
+        task.id,
+        params={
+            "name": name,
+            "display_name": body.get("display_name", ""),
+            "server_type": stype,
+            "mc_version": mc_version_v,
+            "port": body.get("port") or None,
+            "port_secondary": port_secondary,
+            "max_memory": max_memory_v,
+            "min_memory": min_memory_v,
+            "audit_action": "server_import_folder",
+        },
+        total_files=total_files,
+    )
+    return {
+        "task_id": task.id,
+        "upload_id": session.upload_id,
+        "message": "i18n:api.servers.import_queued",
+    }
+
+
+@router.post("/import/folder/upload")
+async def import_folder_upload(
+    upload_id: str = Form(...),
+    relative_path: str = Form(...),
+    file: UploadFile = FAPIFile(...),
+    current_user=Depends(require_permission("server.create")),
+):
+    """[TSK-04] フォルダ内の 1 ファイルをステージングへ書き込む。
+
+    relative_path はフロント側で POSIX スラッシュ正規化済み (replaceAll('\\','/'))
+    だが、バックエンドでも再正規化 + ".." / ドライブレター / 絶対パスを拒否する
+    (多層防御)。書き込み完了ごとにタスク進捗 (done/total) を更新する。
+    """
+    session = importsvc.folder_session_get((upload_id or "").strip())
+    if session is None:
+        raise HTTPException(410, detail="i18n:api.servers.folder_upload_expired")
+    # パス正規化: バックスラッシュ→スラッシュ、先頭スラッシュ除去。
+    rel = (relative_path or "").replace("\\", "/").lstrip("/")
+    parts = [p for p in rel.split("/") if p not in ("", ".")]
+    if not parts or any(p == ".." for p in parts):
+        raise HTTPException(400, detail=f"i18n:api.servers.folder_path_escape?path={_i18n_param(relative_path)}")
+    # ドライブレター (C:) 等の絶対化要素も拒否。
+    if any(len(p) > 1 and p[1] == ":" for p in parts):
+        raise HTTPException(400, detail=f"i18n:api.servers.folder_path_escape?path={_i18n_param(relative_path)}")
+    dst = session.staging_dir.joinpath(*parts)
+    # 結合後の逸脱を最終確認 (多層防御)。
+    try:
+        dst.resolve().relative_to(session.staging_dir.resolve())
+    except ValueError:
+        raise HTTPException(400, detail=f"i18n:api.servers.folder_path_escape?path={_i18n_param(relative_path)}")
+    try:
+        dst.parent.mkdir(parents=True, exist_ok=True)
+    except (PermissionError, OSError):
+        raise HTTPException(403, detail="i18n:api.servers.dir_permission_denied")
+
+    try:
+        written = 0
+        with open(dst, "wb") as out:
+            while True:
+                chunk = await file.read(importsvc._CHUNK_SIZE)
+                if not chunk:
+                    break
+                written += len(chunk)
+                if written > importsvc.MAX_ZIP_BYTES:
+                    raise HTTPException(413, detail="i18n:api.servers.zip_too_large")
+                out.write(chunk)
+    except HTTPException:
+        try:
+            dst.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+    except PermissionError:
+        try:
+            dst.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise HTTPException(403, detail="i18n:api.servers.dir_permission_denied")
+    # Termux でも安全な権限 (0o755)。chown は使わない。
+    try:
+        os.chmod(dst, 0o755)
+    except OSError:
+        pass
+
+    session.received += 1
+    total = session.total_files or 0
+    progress = min(90, int(session.received / total * 90)) if total > 0 else min(90, session.received)
+    TaskManager.update(
+        session.task_id,
+        progress,
+        detail=f"i18n:servers.import_folder_uploading?done={session.received}&total={total}",
+    )
+    return {"message": "i18n:api.servers.import_queued", "received": session.received}
+
+
+@router.post("/import/folder/finalize", status_code=202)
+async def import_folder_finalize(
+    body: dict,
+    background_tasks: BackgroundTasks,
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(require_permission("server.create")),
+):
+    """[TSK-04] アップロード完了を確定し、移送 + 登録をバックグラウンド起動する。
+
+    実処理は services.server_import_service.run_folder_import
+    (フェーズ: tasks.phase_moving → tasks.phase_registering)。
+    """
+    upload_id = (body.get("upload_id") or "").strip()
+    session = importsvc.folder_session_pop(upload_id)
+    if session is None:
+        raise HTTPException(410, detail="i18n:api.servers.folder_upload_expired")
+    total_files = body.get("total_files")
+    if total_files is not None:
+        try:
+            session.total_files = max(session.total_files, int(total_files))
+        except (TypeError, ValueError):
+            pass
+
+    # 名前衝突の再検査 (start 以降に同名が作られた可能性)。
+    name = session.params.get("name", "")
+    dup = await db.execute(select(MinecraftServer).where(MinecraftServer.name == name))
+    if dup.scalar_one_or_none():
+        shutil.rmtree(session.staging_dir, ignore_errors=True)
+        TaskManager.error(session.task_id, f"i18n:api.servers.name_in_use?name={_i18n_param(name)}")
+        raise HTTPException(400, detail=f"i18n:api.servers.name_in_use?name={_i18n_param(name)}")
+    server_dir = Path(settings.SERVERS_DIR).resolve() / name
+    if server_dir.exists():
+        shutil.rmtree(session.staging_dir, ignore_errors=True)
+        TaskManager.error(session.task_id, f"i18n:api.servers.dir_exists?path={_i18n_param(server_dir)}")
+        raise HTTPException(400, detail=f"i18n:api.servers.dir_exists?path={_i18n_param(server_dir)}")
+
+    background_tasks.add_task(
+        importsvc.run_folder_import, session.task_id, session.staging_dir, session.params,
+        getattr(current_user, "username", "") or "",
+        str(getattr(current_user, "id", "") or ""),
+    )
+    return {"task_id": session.task_id, "message": "i18n:api.servers.import_queued"}
