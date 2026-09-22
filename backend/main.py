@@ -43,6 +43,8 @@ from routers.licenses import router as licenses_router  # [今回追加] ライ�
 from routers.users_me import me_router as users_me_router
 from routers.server_scope import router as server_scope_router  # [今回追加] サーバースコープ補助 API
 from routers.server_tags import router as server_tags_router
+from routers import import_sessions  # [今回追加: インポート刷新 Part 02] 共通 Import Session 管理 API
+from routers import import_local      # [今回追加: インポート刷新 Part 04] ローカル登録 (directory/orphan) API
 from services.metrics_service   import MetricsCollector
 from services.metrics_retention import retention_cleanup_loop
 from services.sftp_service import sftp_router
@@ -132,6 +134,22 @@ async def lifespan(app: FastAPI):
     from services import download_ticket_service
     download_ticket_task = asyncio.create_task(download_ticket_service.cleanup_loop())
 
+    # [今回追加: インポート刷新 Part 05] インポートセッションの起動時復旧 (REQ-007)
+    # と GC ループ (REQ-023)。
+    #   - 復旧は起動時に 1 回だけ実行する: Phase 4 実行中だったセッション
+    #     (extracting/processing/registering) のみ maybe_dispatch_phase4 で自動再開し、
+    #     uploading 系は interrupted 化する。失敗しても起動自体は継続する
+    #     (既存の SFTP 起動失敗時と同じ安全側の扱い)。
+    #   - GC は IMPORT_GC_INTERVAL_SECONDS 周期で gc_import_sessions() を呼ぶ
+    #     バックグラウンドループ。例外はループ内で捕捉し、イベントループを
+    #     ブロックしない (物理削除は gc 側で asyncio.to_thread。§11/§17)。
+    from services import import_session_service as import_session_svc
+    try:
+        await import_session_svc.recover_sessions_on_startup()
+    except Exception:  # noqa: BLE001
+        logger.warning("インポートセッションの起動時復旧に失敗しました", exc_info=True)
+    import_gc_task = asyncio.create_task(import_session_svc.gc_loop())
+
     discord_service = DiscordService()
     app.state.discord = discord_service
 
@@ -195,7 +213,9 @@ async def lifespan(app: FastAPI):
     download_ticket_task.cancel()
     metrics_retention_task.cancel()
     metrics_rollup_task.cancel()
-    for _task in (grant_expiry_task, download_ticket_task, metrics_retention_task, metrics_rollup_task):
+    # [今回追加: インポート刷新 Part 05] インポート GC ループの停止
+    import_gc_task.cancel()
+    for _task in (grant_expiry_task, download_ticket_task, metrics_retention_task, metrics_rollup_task, import_gc_task):
         try:
             await _task
         except asyncio.CancelledError:
@@ -285,6 +305,11 @@ app.include_router(licenses_router,    prefix="/api/licenses",  tags=["licenses"
 # [今回追加] サーバースコープ (サーバー単位アクセス制御) 補助 API
 app.include_router(server_scope_router, prefix="/api/server-scope", tags=["server-scope"])
 app.include_router(sftp_router, prefix="/api/sftp", tags=["sftp"])
+# [今回追加: インポート刷新 Part 02] 新インポート基盤 API (/api/v1/import/...)。
+# 既存ルータの順序・prefix は変更しない。旧 /api/servers/import/* は Part 06 まで現行維持。
+app.include_router(import_sessions.router, prefix="/api/v1/import", tags=["import"])
+# [今回追加: インポート刷新 Part 04] POST /api/v1/import/local (directory/orphan 登録)。
+app.include_router(import_local.router, prefix="/api/v1/import", tags=["import"])
 
 @app.get("/api/health")
 async def health_check():

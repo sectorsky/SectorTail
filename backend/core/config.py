@@ -107,6 +107,31 @@ class Settings(BaseSettings):
     METRICS_INTERVAL_SECONDS: int = 10
     METRICS_RETENTION_DAYS: int = 30
 
+    # [今回追加: インポート刷新 Part 01 / REQ-027] インポート基盤の設定値。
+    #   既定値は指示書 全体編 §F-4 の確定仕様。.env の IMPORT_* で上書き可能。
+    # アーカイブのチャンクサイズ (バイト)。既定 8MiB
+    IMPORT_CHUNK_SIZE_BYTES: int = 8388608
+    # フォルダアップロードのセッションあたり並列数
+    IMPORT_FOLDER_PARALLEL: int = 6
+    # 同時インポートセッション数の上限
+    IMPORT_MAX_SESSIONS: int = 3
+    # 展開後の合計サイズ上限 (バイト)。既定 200GB
+    IMPORT_MAX_EXTRACT_BYTES: int = 214748364800
+    # 圧縮率異常の検知閾値 (倍)
+    IMPORT_MAX_COMPRESSION_RATIO: int = 100
+    # 申告容量に対する超過許容率 (%)
+    IMPORT_DECLARE_TOLERANCE_PERCENT: int = 110
+    # 無更新から interrupted 判定までの分数
+    IMPORT_INTERRUPT_MINUTES: int = 30
+    # 完了済みセッションの保持日数
+    IMPORT_COMPLETED_RETENTION_DAYS: int = 7
+    # インポート GC の実行間隔 (秒)〔補完 C-11〕
+    IMPORT_GC_INTERVAL_SECONDS: int = 60
+    # 空きポート探索の走査上限 (既存デフォルト動作維持の範囲で設定可能化)
+    IMPORT_PORT_SCAN_LIMIT: int = 200
+    # アップロード帯域制限 (バイト/秒)。0 = 無制限
+    IMPORT_UPLOAD_RATE_LIMIT_BYTES: int = 0
+
     # SSL
     SSL_CERTFILE: str = ""
     SSL_KEYFILE: str = ""

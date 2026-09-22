@@ -56,9 +56,10 @@ SQLAlchemy データモデル定義。
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy import BigInteger, Boolean, DateTime, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from core.ids import new_uuid7
 from database import Base
 
 
@@ -972,3 +973,80 @@ class PlayerSessionHash(Base):
     sampled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
 
     server = relationship("MinecraftServer")
+
+
+# ────────────────────────────────────────────────────────────
+# [今回追加: インポート刷新 Part 01 基盤] 共通 Import Session 基盤のモデル。
+#   要件 REQ-001 / REQ-030。カラム・型・既定・インデックス・FK は
+#   指示書 全体編 §F-1 / パート間契約 §H-2 の確定仕様どおり。
+#   既存モデルへの変更は行わない (追加のみ)。
+# ────────────────────────────────────────────────────────────
+class ImportSession(Base):
+    """[今回追加] インポートセッション (import_sessions)。
+
+    archive / folder / directory / orphan の全インポート経路を共通管理する。
+    - id は UUID v7 (core.ids.new_uuid7)。時刻ソート可能で衝突しない。
+    - 論理削除 (deleted_at) で監査保持。物理削除は GC (Part 05) が行う。
+    - received_bytes / next_chunk_index は永続化された受信状態で、
+      チャンクの冪等再送・レジューム判定の根拠となる。
+    - config_json には設定・警告・phase4_dispatched 等を格納する (§F-6)。
+    """
+    __tablename__ = "import_sessions"
+    __table_args__ = (
+        Index("ix_import_sessions_user_created", "user_id", "created_at"),
+        Index("ix_import_sessions_status", "status"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid7)
+    user_id: Mapped[str] = mapped_column(String, ForeignKey("users.id"), index=True)
+    import_type: Mapped[str] = mapped_column(String(16))
+    status: Mapped[str] = mapped_column(String(16), default="created", server_default="created")
+    target_server_name: Mapped[str] = mapped_column(String(128), default="", server_default="")
+    display_name: Mapped[str] = mapped_column(String(128), default="", server_default="")
+    assigned_port: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    port_secondary: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    total_bytes: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
+    received_bytes: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
+    total_files: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    received_files: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    next_chunk_index: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    commit_requested: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    config_json: Mapped[str] = mapped_column(Text, default="{}", server_default="{}")
+    error_code: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    error_detail: Mapped[str] = mapped_column(Text, default="", server_default="")
+    last_heartbeat: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    server_id: Mapped[str | None] = mapped_column(
+        String, ForeignKey("minecraft_servers.id"), nullable=True,
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    failed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    user = relationship("User")
+    server = relationship("MinecraftServer")
+    tasks = relationship("ImportTask", back_populates="session", lazy="select")
+
+
+class ImportTask(Base):
+    """[今回追加] インポートタスク履歴 (import_tasks)。
+
+    セッションに紐づく実行単位 (Phase 4 等) を永続化する。
+    インメモリの TaskManager と対になり、再起動後の復旧・履歴表示の根拠となる。
+    """
+    __tablename__ = "import_tasks"
+    task_id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid7)
+    session_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("import_sessions.id"), index=True,
+    )
+    phase: Mapped[str] = mapped_column(String(24))
+    status: Mapped[str] = mapped_column(String(16), default="running", server_default="running")
+    progress_percent: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    error_code: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    detail_json: Mapped[str] = mapped_column(Text, default="{}", server_default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    session = relationship("ImportSession", back_populates="tasks")

@@ -64,8 +64,8 @@ from services.neoforge_version import (
 from services.task_manager import TaskManager
 # [今回改修 TSK-BUG-C] i18n パラメタの URL エスケープユーティリティ。
 from core.i18n_helper import _i18n_param
-# [今回改修 TSK-03/TSK-04] インポート非同期ワーカー (ZIP 展開 / フォルダ移送)。
-from services import server_import_service as importsvc
+# [インポート刷新 Part 06] 旧インポート非同期ワーカー (services/server_import_service) は
+# 新基盤 (/api/v1/import/*) へ移行済みのため import を削除した (REQ-028)。
 # [今回追加] サーバースコープ評価 (list_servers のフィルタ) に使用。
 from services import permission_service as perms
 # [今回追加] 高危険操作の管理者通知 (サーバー削除 / 強制停止)。
@@ -2077,90 +2077,71 @@ _ORPHAN_MARKERS = (
 )
 
 
+# ──────────────────────────────────────────────
+# [インポート刷新 Part 06] 旧インポート API の廃止 (REQ-028 / §F-3-9〔判断 H-03〕)
+#
+# 旧 /api/servers/import/* の 7 エンドポイントは新基盤 (/api/v1/import/*) へ
+# 移行済みのため、HTTP 410 Gone + 安定コード IMPORT_LEGACY_REMOVED
+# (i18n_key=api.import.legacy_removed) の廃止応答を返す。
+# リクエスト本体の読み取りや副作用のある処理は一切行わない。
+# 共通ヘルパ (_next_java_port / _next_bedrock_port / _safe_rmtree /
+# _normalize_bedrock_launch / ALLOWED_SERVER_TYPES / _detect_orphan_meta /
+# _ORPHAN_MARKERS / _import_memory_values / _register_existing_server_dir) は
+# 新基盤・他機能が利用するため残置する。
+# ──────────────────────────────────────────────
+
+_LEGACY_IMPORT_REMOVED_DETAIL = {
+    "code": "IMPORT_LEGACY_REMOVED",
+    "i18n_key": "api.import.legacy_removed",
+    "params": {},
+}
+
+
+def _raise_import_legacy_removed() -> None:
+    """旧インポート API 共通の 410 廃止応答を送出する (必ず例外を送出し返らない)。"""
+    raise HTTPException(status_code=410, detail=dict(_LEGACY_IMPORT_REMOVED_DETAIL))
+
+
+@router.post("/import/zip")
+async def import_from_zip_legacy_removed() -> None:
+    """[廃止] 旧 ZIP インポート API。410 IMPORT_LEGACY_REMOVED。"""
+    _raise_import_legacy_removed()
+
+
+@router.post("/import/folder/start")
+async def import_folder_start_legacy_removed() -> None:
+    """[廃止] 旧フォルダインポート開始 API。410 IMPORT_LEGACY_REMOVED。"""
+    _raise_import_legacy_removed()
+
+
+@router.post("/import/folder/upload")
+async def import_folder_upload_legacy_removed() -> None:
+    """[廃止] 旧フォルダインポートアップロード API。410 IMPORT_LEGACY_REMOVED。"""
+    _raise_import_legacy_removed()
+
+
+@router.post("/import/folder/finalize")
+async def import_folder_finalize_legacy_removed() -> None:
+    """[廃止] 旧フォルダインポート確定 API。410 IMPORT_LEGACY_REMOVED。"""
+    _raise_import_legacy_removed()
+
+
+@router.post("/import/directory")
+async def import_from_directory_legacy_removed() -> None:
+    """[廃止] 旧ディレクトリ登録 API。410 IMPORT_LEGACY_REMOVED。"""
+    _raise_import_legacy_removed()
+
+
+@router.post("/import/orphan")
+async def import_from_orphan_legacy_removed() -> None:
+    """[廃止] 旧 Orphan 登録 API。410 IMPORT_LEGACY_REMOVED。"""
+    _raise_import_legacy_removed()
+
+
 @router.get("/import/orphans")
-async def list_import_orphans(
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_permission("server.create")),
-):
-    """[TSK-02] SERVERS_DIR 直下にある DB 未登録のサーバーディレクトリを列挙する。
-
-    os.scandir で直下のみ走査し (再帰しない)、サーバー要素マーカーを含み、
-    かつ DB に name / directory が登録されていないエントリのみ返す。
-    権限で読めないエントリはスキップする (TSK-BUG-B)。シンボリックリンクの
-    挙動差を OS 間で揃えるため stat は follow_symlinks=False で取得する。
-    """
-    base = Path(settings.SERVERS_DIR).resolve()
-    result = await db.execute(select(MinecraftServer.name, MinecraftServer.directory))
-    registered_names = set()
-    registered_dirs = set()
-    for row in result.all():
-        if row[0]:
-            registered_names.add(row[0])
-        if row[1]:
-            try:
-                registered_dirs.add(str(Path(row[1]).resolve()))
-            except OSError:
-                continue
-
-    orphans: List[Dict[str, Any]] = []
-    try:
-        with os.scandir(base) as it:
-            entries = list(it)
-    except PermissionError:
-        # [TSK-BUG-B] ルート自体が読めない場合は 403 + i18n キー。
-        raise HTTPException(403, detail="i18n:api.servers.dir_permission_denied")
-    except FileNotFoundError:
-        return {"orphans": []}
-
-    for entry in entries:
-        try:
-            if not entry.is_dir(follow_symlinks=False):
-                continue
-            if entry.name in registered_names:
-                continue
-            entry_path = Path(entry.path)
-            try:
-                resolved = str(entry_path.resolve())
-            except OSError:
-                continue
-            if resolved in registered_dirs:
-                continue
-            try:
-                with os.scandir(entry_path) as it2:
-                    child_names = {e.name for e in it2}
-            except PermissionError:
-                # [TSK-BUG-B] 権限で読めない単一エントリはスキップ。
-                continue
-            if not any(m in child_names for m in _ORPHAN_MARKERS):
-                continue
-            detected_type, detected_version = _detect_orphan_meta(entry_path)
-            # shallow なサイズ合算 (再帰しない)。
-            size_bytes = 0
-            for child_name in child_names:
-                try:
-                    child = entry_path / child_name
-                    if child.is_file():
-                        size_bytes += child.stat().st_size
-                except (PermissionError, OSError):
-                    continue
-            try:
-                mtime_iso = datetime.fromtimestamp(
-                    entry.stat(follow_symlinks=False).st_mtime, timezone.utc
-                ).isoformat()
-            except (PermissionError, OSError):
-                mtime_iso = None
-            orphans.append({
-                "directory": resolved,
-                "name": entry.name,
-                "detected_server_type": detected_type,
-                "detected_mc_version": detected_version,
-                "size_bytes": size_bytes,
-                "mtime_iso": mtime_iso,
-            })
-        except PermissionError:
-            continue
-    orphans.sort(key=lambda o: o["name"].lower())
-    return {"orphans": orphans}
+async def list_import_orphans_legacy_removed() -> None:
+    """[廃止] 旧 Orphan 一覧 API。410 IMPORT_LEGACY_REMOVED。"""
+    _raise_import_legacy_removed()
 
 
 async def _register_existing_server_dir(
@@ -2287,393 +2268,3 @@ async def _register_existing_server_dir(
     return server
 
 
-@router.post("/import/directory")
-async def import_from_directory(
-    body: dict,
-    request: Request,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_permission("server.create")),
-):
-    """[後方互換] 既存ディレクトリを指定して管理下に登録する旧 API。
-
-    [TSK-02] フロントの "directory" タブは「孤児サーバー再登録」タブへ置き換え
-    られたが、既存クライアント互換のため本エンドポイントは残置し、
-    実処理は共通関数 _register_existing_server_dir へ委譲する薄いラッパとする。
-    """
-    directory = (body.get("directory") or "").strip()
-    name = (body.get("name") or "").strip()
-    stype = (body.get("server_type") or "vanilla").lower()
-    if not directory or not name:
-        raise HTTPException(400, detail="i18n:api.servers.import_dir_name_required")
-    if stype not in ALLOWED_SERVER_TYPES:
-        raise HTTPException(400, detail=f"i18n:api.servers.invalid_server_type?type={_i18n_param(stype)}")
-    dir_path = Path(directory)
-    if not dir_path.is_dir():
-        raise HTTPException(400, detail=f"i18n:api.servers.dir_not_found?path={_i18n_param(directory)}")
-    try:
-        # [TSK-BUG-B] 読み取り権限の事前確認 (os.listdir 未捕捉 500 の防止)。
-        with os.scandir(dir_path):
-            pass
-    except PermissionError:
-        raise HTTPException(403, detail="i18n:api.servers.dir_permission_denied")
-
-    server = await _register_existing_server_dir(
-        db, request, current_user,
-        directory=dir_path,
-        name=name,
-        display_name=body.get("display_name", ""),
-        stype=stype,
-        mc_version=body.get("mc_version", ""),
-        port=body.get("port") or None,
-        port_secondary=body.get("port_secondary"),
-        max_memory=body.get("max_memory"),
-        min_memory=body.get("min_memory"),
-        audit_action="server_import",
-    )
-    d = _server_to_dict(server)
-    return {"message": "i18n:api.servers.imported", "server": ServerOut(**d)}
-
-
-@router.post("/import/orphan")
-async def import_from_orphan(
-    body: dict,
-    request: Request,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_permission("server.create")),
-):
-    """[TSK-02] SERVERS_DIR 直下の孤児ディレクトリを再登録する。
-
-    対象ディレクトリは SERVERS_DIR 配下に限定する (配下外は 403)。
-    """
-    directory = (body.get("directory") or "").strip()
-    name = (body.get("name") or "").strip()
-    stype = (body.get("server_type") or "vanilla").lower()
-    if not directory or not name:
-        raise HTTPException(400, detail="i18n:api.servers.import_dir_name_required")
-    if stype not in ALLOWED_SERVER_TYPES:
-        raise HTTPException(400, detail=f"i18n:api.servers.invalid_server_type?type={_i18n_param(stype)}")
-    base = Path(settings.SERVERS_DIR).resolve()
-    try:
-        dir_path = Path(directory).resolve()
-    except OSError:
-        raise HTTPException(400, detail=f"i18n:api.servers.dir_not_found?path={_i18n_param(directory)}")
-    # ルート直下限定 (ルート自身・ルート外は拒否)。
-    if dir_path == base or base not in dir_path.parents:
-        raise HTTPException(403, detail="i18n:api.servers.orphan_out_of_root")
-    if not dir_path.is_dir():
-        raise HTTPException(400, detail=f"i18n:api.servers.dir_not_found?path={_i18n_param(directory)}")
-    try:
-        with os.scandir(dir_path):
-            pass
-    except PermissionError:
-        raise HTTPException(403, detail="i18n:api.servers.dir_permission_denied")
-
-    server = await _register_existing_server_dir(
-        db, request, current_user,
-        directory=dir_path,
-        name=name,
-        display_name=body.get("display_name", ""),
-        stype=stype,
-        mc_version=body.get("mc_version", ""),
-        port=body.get("port") or None,
-        port_secondary=body.get("port_secondary"),
-        max_memory=body.get("max_memory"),
-        min_memory=body.get("min_memory"),
-        audit_action="server_import_orphan",
-    )
-    d = _server_to_dict(server)
-    return {"message": "i18n:api.servers.imported", "server": ServerOut(**d)}
-
-
-@router.post("/import/zip", status_code=202)
-async def import_from_zip(
-    request: Request,
-    background_tasks: BackgroundTasks,
-    file: UploadFile = FAPIFile(...),
-    name: str = Form(...),
-    display_name: str = Form(""),
-    server_type: str = Form("vanilla"),
-    mc_version: str = Form(...),
-    port: Optional[int] = Form(None),
-    # サブポート (Bedrock=server-portv6 / Java=query.port)。任意。
-    port_secondary: Optional[int] = Form(None),
-    # [TSK-05] Bedrock では None 許容 (バックエンドでも無視する)。
-    max_memory: Optional[str] = Form(None),
-    min_memory: Optional[str] = Form(None),
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_permission("server.create")),
-):
-    """[TSK-03] ZIP を一時ファイルへチャンク受信し、非同期展開タスクを起動する。
-
-    従来の「リクエスト内で全量メモリ展開 (io.BytesIO) + 同期登録」を廃止し、
-    HTTP 202 + task_id を即時返却する。実際の展開・登録は
-    services.server_import_service.run_zip_import が BackgroundTasks で実行し、
-    進捗は TaskManager (type="import") 経由で通知センター / ServerCard へ配信される。
-    """
-    name = (name or "").strip()
-    stype = (server_type or "vanilla").lower()
-    if not name:
-        raise HTTPException(400, detail="i18n:api.servers.invalid_server_name")
-    if stype not in ALLOWED_SERVER_TYPES:
-        raise HTTPException(400, detail=f"i18n:api.servers.invalid_server_type?type={_i18n_param(stype)}")
-    # [TSK-01] mc_version 検証 (Bedrock は自動選定のため対象外)。
-    mc_version_v = await _validate_mc_version(mc_version, stype)
-
-    # [TSK-BUG-A] 名前重複 / ディレクトリ衝突の検査を makedirs より必ず先に行う。
-    dup = await db.execute(select(MinecraftServer).where(MinecraftServer.name == name))
-    if dup.scalar_one_or_none():
-        raise HTTPException(400, detail=f"i18n:api.servers.name_in_use?name={_i18n_param(name)}")
-    server_dir = Path(settings.SERVERS_DIR).resolve() / name
-    if server_dir.exists():
-        raise HTTPException(400, detail=f"i18n:api.servers.dir_exists?path={_i18n_param(server_dir)}")
-
-    if port_secondary is not None and not (1 <= port_secondary <= 65535):
-        raise HTTPException(400, detail=f"i18n:api.servers.invalid_port?port={port_secondary}")
-
-    # [TSK-05] Bedrock のメモリ値はここで正規化 (保存はワーカー側)。
-    max_memory_v, min_memory_v = _import_memory_values(stype, max_memory, min_memory)
-
-    # 一時ファイルへストリーミング受信 (8MiB チャンク。全量メモリ展開を廃止)。
-    tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".zip", prefix="st-zip-import-")
-    tmp_path = Path(tmp.name)
-    try:
-        received = 0
-        with tmp:
-            while True:
-                chunk = await file.read(importsvc._CHUNK_SIZE)
-                if not chunk:
-                    break
-                received += len(chunk)
-                if received > importsvc.MAX_ZIP_BYTES:
-                    raise HTTPException(413, detail="i18n:api.servers.zip_too_large")
-                tmp.write(chunk)
-    except HTTPException:
-        try:
-            os.unlink(tmp_path)
-        except OSError:
-            pass
-        raise
-    except Exception as exc:  # noqa: BLE001
-        try:
-            os.unlink(tmp_path)
-        except OSError:
-            pass
-        raise HTTPException(500, detail=f"i18n:api.servers.extract_failed?error={_i18n_param(exc)}")
-
-    task = TaskManager.create(
-        label=display_name or name,
-        task_type="import",
-        server_id=None,
-        detail="i18n:api.servers.import_queued",
-    )
-    params = {
-        "name": name,
-        "display_name": display_name,
-        "server_type": stype,
-        "mc_version": mc_version_v,
-        "port": port,
-        "port_secondary": port_secondary,
-        "max_memory": max_memory_v,
-        "min_memory": min_memory_v,
-        "audit_action": "server_import_zip",
-    }
-    background_tasks.add_task(
-        importsvc.run_zip_import, task.id, tmp_path, params,
-        getattr(current_user, "username", "") or "",
-        str(getattr(current_user, "id", "") or ""),
-    )
-    return {"task_id": task.id, "message": "i18n:api.servers.import_queued"}
-
-
-@router.post("/import/folder/start", status_code=202)
-async def import_folder_start(
-    body: dict,
-    request: Request,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_permission("server.create")),
-):
-    """[TSK-04] フォルダアップロードセッションを開始する (start → upload × N → finalize)。
-
-    名前重複 / ディレクトリ衝突をここで事前検査し (TSK-BUG-A)、
-    ステージングディレクトリと task_id / upload_id を発行する。
-    ステージングは SERVERS_DIR と同一 FS 上 (.import-staging) に置き、
-    finalize 時の shutil.move を rename 1 発で済ませられるようにする (Termux 対策)。
-    """
-    name = (body.get("name") or "").strip()
-    stype = (body.get("server_type") or "vanilla").lower()
-    if not name:
-        raise HTTPException(400, detail="i18n:api.servers.invalid_server_name")
-    if stype not in ALLOWED_SERVER_TYPES:
-        raise HTTPException(400, detail=f"i18n:api.servers.invalid_server_type?type={_i18n_param(stype)}")
-    # [TSK-01] mc_version 検証。
-    mc_version_v = await _validate_mc_version(body.get("mc_version", ""), stype)
-
-    dup = await db.execute(select(MinecraftServer).where(MinecraftServer.name == name))
-    if dup.scalar_one_or_none():
-        raise HTTPException(400, detail=f"i18n:api.servers.name_in_use?name={_i18n_param(name)}")
-    server_dir = Path(settings.SERVERS_DIR).resolve() / name
-    if server_dir.exists():
-        raise HTTPException(400, detail=f"i18n:api.servers.dir_exists?path={_i18n_param(server_dir)}")
-
-    port_secondary = body.get("port_secondary")
-    if port_secondary is not None:
-        try:
-            port_secondary = int(port_secondary)
-        except (TypeError, ValueError):
-            raise HTTPException(400, detail=f"i18n:api.servers.invalid_port?port={port_secondary}")
-        if not (1 <= port_secondary <= 65535):
-            raise HTTPException(400, detail=f"i18n:api.servers.invalid_port?port={port_secondary}")
-
-    max_memory_v, min_memory_v = _import_memory_values(
-        stype, body.get("max_memory"), body.get("min_memory")
-    )
-    try:
-        total_files = int(body.get("total_files") or 0)
-    except (TypeError, ValueError):
-        total_files = 0
-
-    task = TaskManager.create(
-        label=body.get("display_name") or name,
-        task_type="import",
-        server_id=None,
-        detail=f"i18n:servers.import_folder_uploading?done=0&total={total_files}",
-    )
-    session = importsvc.folder_session_create(
-        task.id,
-        params={
-            "name": name,
-            "display_name": body.get("display_name", ""),
-            "server_type": stype,
-            "mc_version": mc_version_v,
-            "port": body.get("port") or None,
-            "port_secondary": port_secondary,
-            "max_memory": max_memory_v,
-            "min_memory": min_memory_v,
-            "audit_action": "server_import_folder",
-        },
-        total_files=total_files,
-    )
-    return {
-        "task_id": task.id,
-        "upload_id": session.upload_id,
-        "message": "i18n:api.servers.import_queued",
-    }
-
-
-@router.post("/import/folder/upload")
-async def import_folder_upload(
-    upload_id: str = Form(...),
-    relative_path: str = Form(...),
-    file: UploadFile = FAPIFile(...),
-    current_user=Depends(require_permission("server.create")),
-):
-    """[TSK-04] フォルダ内の 1 ファイルをステージングへ書き込む。
-
-    relative_path はフロント側で POSIX スラッシュ正規化済み (replaceAll('\\','/'))
-    だが、バックエンドでも再正規化 + ".." / ドライブレター / 絶対パスを拒否する
-    (多層防御)。書き込み完了ごとにタスク進捗 (done/total) を更新する。
-    """
-    session = importsvc.folder_session_get((upload_id or "").strip())
-    if session is None:
-        raise HTTPException(410, detail="i18n:api.servers.folder_upload_expired")
-    # パス正規化: バックスラッシュ→スラッシュ、先頭スラッシュ除去。
-    rel = (relative_path or "").replace("\\", "/").lstrip("/")
-    parts = [p for p in rel.split("/") if p not in ("", ".")]
-    if not parts or any(p == ".." for p in parts):
-        raise HTTPException(400, detail=f"i18n:api.servers.folder_path_escape?path={_i18n_param(relative_path)}")
-    # ドライブレター (C:) 等の絶対化要素も拒否。
-    if any(len(p) > 1 and p[1] == ":" for p in parts):
-        raise HTTPException(400, detail=f"i18n:api.servers.folder_path_escape?path={_i18n_param(relative_path)}")
-    dst = session.staging_dir.joinpath(*parts)
-    # 結合後の逸脱を最終確認 (多層防御)。
-    try:
-        dst.resolve().relative_to(session.staging_dir.resolve())
-    except ValueError:
-        raise HTTPException(400, detail=f"i18n:api.servers.folder_path_escape?path={_i18n_param(relative_path)}")
-    try:
-        dst.parent.mkdir(parents=True, exist_ok=True)
-    except (PermissionError, OSError):
-        raise HTTPException(403, detail="i18n:api.servers.dir_permission_denied")
-
-    try:
-        written = 0
-        with open(dst, "wb") as out:
-            while True:
-                chunk = await file.read(importsvc._CHUNK_SIZE)
-                if not chunk:
-                    break
-                written += len(chunk)
-                if written > importsvc.MAX_ZIP_BYTES:
-                    raise HTTPException(413, detail="i18n:api.servers.zip_too_large")
-                out.write(chunk)
-    except HTTPException:
-        try:
-            dst.unlink(missing_ok=True)
-        except OSError:
-            pass
-        raise
-    except PermissionError:
-        try:
-            dst.unlink(missing_ok=True)
-        except OSError:
-            pass
-        raise HTTPException(403, detail="i18n:api.servers.dir_permission_denied")
-    # Termux でも安全な権限 (0o755)。chown は使わない。
-    try:
-        os.chmod(dst, 0o755)
-    except OSError:
-        pass
-
-    session.received += 1
-    total = session.total_files or 0
-    progress = min(90, int(session.received / total * 90)) if total > 0 else min(90, session.received)
-    TaskManager.update(
-        session.task_id,
-        progress,
-        detail=f"i18n:servers.import_folder_uploading?done={session.received}&total={total}",
-    )
-    return {"message": "i18n:api.servers.import_queued", "received": session.received}
-
-
-@router.post("/import/folder/finalize", status_code=202)
-async def import_folder_finalize(
-    body: dict,
-    background_tasks: BackgroundTasks,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_permission("server.create")),
-):
-    """[TSK-04] アップロード完了を確定し、移送 + 登録をバックグラウンド起動する。
-
-    実処理は services.server_import_service.run_folder_import
-    (フェーズ: tasks.phase_moving → tasks.phase_registering)。
-    """
-    upload_id = (body.get("upload_id") or "").strip()
-    session = importsvc.folder_session_pop(upload_id)
-    if session is None:
-        raise HTTPException(410, detail="i18n:api.servers.folder_upload_expired")
-    total_files = body.get("total_files")
-    if total_files is not None:
-        try:
-            session.total_files = max(session.total_files, int(total_files))
-        except (TypeError, ValueError):
-            pass
-
-    # 名前衝突の再検査 (start 以降に同名が作られた可能性)。
-    name = session.params.get("name", "")
-    dup = await db.execute(select(MinecraftServer).where(MinecraftServer.name == name))
-    if dup.scalar_one_or_none():
-        shutil.rmtree(session.staging_dir, ignore_errors=True)
-        TaskManager.error(session.task_id, f"i18n:api.servers.name_in_use?name={_i18n_param(name)}")
-        raise HTTPException(400, detail=f"i18n:api.servers.name_in_use?name={_i18n_param(name)}")
-    server_dir = Path(settings.SERVERS_DIR).resolve() / name
-    if server_dir.exists():
-        shutil.rmtree(session.staging_dir, ignore_errors=True)
-        TaskManager.error(session.task_id, f"i18n:api.servers.dir_exists?path={_i18n_param(server_dir)}")
-        raise HTTPException(400, detail=f"i18n:api.servers.dir_exists?path={_i18n_param(server_dir)}")
-
-    background_tasks.add_task(
-        importsvc.run_folder_import, session.task_id, session.staging_dir, session.params,
-        getattr(current_user, "username", "") or "",
-        str(getattr(current_user, "id", "") or ""),
-    )
-    return {"task_id": session.task_id, "message": "i18n:api.servers.import_queued"}

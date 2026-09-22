@@ -558,3 +558,74 @@ def sync_server_properties(server, *, create: bool = True) -> None:
         )
     except Exception as exc:  # noqa: BLE001
         logger.warning(f"Failed to sync server.properties: {exc}")
+
+
+# ──────────────────────────────────────────────
+# [今回追加: インポート刷新 Part 04] インポート専用の既存キーのみ更新 (REQ-015)
+# ──────────────────────────────────────────────
+
+
+def apply_import_properties(
+    directory: str,
+    *,
+    server_type: str,
+    port: int,
+    port_secondary: Optional[int],
+) -> dict:
+    """インポート専用: server.properties が存在する場合のみ、既存キーのみ更新する。
+
+    全体編 §H-3 の確定仕様:
+      - ファイル不在: 作成せず ``{"updated": [], "created": False}`` を返す〔補完 C-16〕
+      - Java: ``server-port``=port (存在時のみ)、``query.port``=port_secondary (存在時のみ)
+      - Bedrock: ``server-port``=port、``server-portv6``=port_secondary (存在時のみ)
+      - 存在しないキーを新規追加しない。未知キー・コメント行・並び順は保持する。
+      - 戻り値 ``{"updated": [key, ...], "created": False}``
+
+    既存の ``sync_server_properties`` (create=True でファイル作成・キー追記し得る)
+    とは意図的に分離し、インポートでは既存ファイルの内容を最小限の変更に留める。
+    I/O 失敗時は警告ログのみで例外は投げない (登録フローを阻害しない)。
+    """
+    props_path = _props_path(directory)
+    if not os.path.isfile(props_path):
+        logger.info(f"server.properties not found at {directory}; skip import sync (no create)")
+        return {"updated": [], "created": False}
+
+    stype = (server_type or "").lower()
+    keys = _port_keys(stype)
+    values: Dict[str, str] = {}
+    for key in keys:
+        if key == secondary_port_key(stype):
+            if port_secondary is not None:
+                values[key] = str(int(port_secondary))
+        else:
+            values[key] = str(int(port))
+
+    try:
+        with open(props_path, "r", encoding="utf-8", errors="replace") as f:
+            lines = f.readlines()
+
+        updated: list[str] = []
+        new_lines: list[str] = []
+        for line in lines:
+            stripped = line.lstrip()
+            # コメント行はそのまま保持
+            if stripped.startswith("#") or stripped.startswith("!"):
+                new_lines.append(line)
+                continue
+            key, sep, _value = stripped.partition("=")
+            key = key.strip()
+            # 既存キーのみ更新 (ファイル内に無いキーは追記しない)
+            if sep and key in values:
+                new_lines.append(f"{key}={values[key]}\n")
+                if key not in updated:
+                    updated.append(key)
+            else:
+                new_lines.append(line)
+
+        with open(props_path, "w", encoding="utf-8") as f:
+            f.writelines(new_lines)
+        logger.info(f"server.properties import-synced port={port} type={stype} at {directory}")
+        return {"updated": updated, "created": False}
+    except Exception as exc:  # noqa: BLE001
+        logger.warning(f"Failed to apply import server.properties: {exc}")
+        return {"updated": [], "created": False}

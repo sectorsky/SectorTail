@@ -422,6 +422,27 @@ export function NotificationCenter({ open, onClose, notifications }: Props) {
                                   </p>
                                 )}
 
+                                {/* [インポート刷新 Part 06] type='import' の表示強化 (REQ-022):
+                                    完了時はサーバー名+確定ポートを表示し、警告/変更 (サニタイズ)
+                                    件数はクリックで詳細 JSON を開く。他 type の表示は変更しない。 */}
+                                {notif.type === 'import' && notif.status === 'success' && (rest.server_name || rest.port != null) && (
+                                  <p className="text-xs font-bold text-teal-600 dark:text-teal-300">
+                                    {t('import.notif_summary', { name: String(rest.server_name || ''), port: Number(rest.port || 0) })}
+                                  </p>
+                                )}
+                                {notif.type === 'import' && ((Number(rest.warnings_count) || 0) > 0 || (Number(rest.sanitized_count) || 0) > 0) && (
+                                  <button type="button" onClick={(ev) => { ev.stopPropagation(); toggleDetail(notif.id) }}
+                                    className="text-left text-[11px] font-bold text-amber-600 underline decoration-dotted dark:text-amber-300">
+                                    {t('import.notif_warnings', { warnings: Number(rest.warnings_count) || 0, sanitized: Number(rest.sanitized_count) || 0 })}
+                                  </button>
+                                )}
+                                {notif.type === 'import' && notif.status === 'success' && notif.server_id && (
+                                  <Link href={`/servers/${notif.server_id}`} onClick={(ev) => { ev.stopPropagation(); onClose() }}
+                                    className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-500 hover:underline">
+                                    <ExternalLink size={11} /> {t('import.notif_open_server')}
+                                  </Link>
+                                )}
+
                                 {detailExpanded && rest && Object.keys(rest).length > 0 && (
                                   <div className="mt-2 rounded-xl bg-white/50 p-2 text-xs font-mono text-gray-600 break-all whitespace-pre-wrap dark:bg-black/20 dark:text-gray-300">
                                     {JSON.stringify(rest, null, 2)}

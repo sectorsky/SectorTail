@@ -24,7 +24,7 @@ Pydantic スキーマ定義。
   ・User の permission_level / status / updated_at (維持)
 """
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 from pydantic import BaseModel, ConfigDict, Field, computed_field, field_serializer, model_validator
 def _ensure_utc_iso(dt: datetime | None) -> str | None:
     if dt is None:
@@ -1558,4 +1558,110 @@ class AnomalyDetectionResponseOut(BaseModel):
     anomalies_count: int
     bands: List[AnomalyBandPointOut] = []
     anomalies: List[AnomalyEventOut] = []
+
+
+# ────────────────────────────────────────────────────────────
+# [今回追加: インポート刷新 Part 01 基盤] 共通 Import Session 基盤のスキーマ。
+#   要件 REQ-001 / REQ-002。フィールド構成は指示書 全体編 §F-3 / 契約 §H-4 の
+#   確定仕様どおり。既存スキーマへの変更は行わない (追加のみ)。
+# ────────────────────────────────────────────────────────────
+class ImportErrorDetail(BaseModel):
+    """[今回追加] 新 import API 共通のエラー形式〔補完 C-02〕。
+
+    HTTPException の detail に格納する言語非依存の安定エラー表現。
+    表示文言はフロントが i18n_key + params から翻訳する。
+    """
+    code: str
+    i18n_key: str
+    params: Dict[str, Any] = {}
+
+
+class ImportSessionCreate(BaseModel):
+    """[今回追加] POST /api/v1/import/sessions の要求 (archive / folder)。
+
+    - archive: file_name と total_bytes (申告容量) を持つ。
+    - folder: manifest = {"files": [{"path","size","last_modified"}...],
+      "empty_dirs": [...], "total_files": N, "total_bytes": N}。
+    """
+    import_type: Literal["archive", "folder"]
+    file_name: Optional[str] = None
+    total_bytes: int = 0
+    manifest: Optional[Dict[str, Any]] = None
+
+
+class ImportSessionPatch(BaseModel):
+    """[今回追加] PATCH /api/v1/import/sessions/{id} の要求。
+
+    全体編 §F-3-2 の任意フィールド群。許可状態は
+    created / uploading / commit_pending のみ (検証はサービス層)。
+    """
+    target_server_name: Optional[str] = None
+    display_name: Optional[str] = None
+    assigned_port: Optional[int] = None
+    port_secondary: Optional[int] = None
+    max_memory: Optional[str] = None
+    min_memory: Optional[str] = None
+    server_type: Optional[str] = None
+    mc_version: Optional[str] = None
+    java_version: Optional[str] = None
+
+
+class ImportSessionCommit(BaseModel):
+    """[今回追加: インポート刷新 Part 05] POST /api/v1/import/sessions/{id}/commit の要求。
+
+    全体編 §F-3-6〔補完 C-18〕どおり。``eula_accepted`` は明示同意の記録で、
+    Phase 4 の EULA 処理 (REQ-016) で ``eula.txt`` 生成/更新の可否に使われる。
+    """
+    eula_accepted: bool = False
+
+
+class ImportLocalCreate(BaseModel):
+    """[今回追加] POST /api/v1/import/local の要求 (directory / orphan)。
+
+    全体編 §F-3-8 どおり。orphan は SERVERS_DIR 直下のみ許可する
+    (検証はサービス層 / Part 04)。
+    """
+    import_type: Literal["directory", "orphan"]
+    path: str
+    target_server_name: Optional[str] = None
+    server_type: Optional[str] = None
+    mc_version: Optional[str] = None
+    assigned_port: Optional[int] = None
+    max_memory: Optional[str] = None
+    min_memory: Optional[str] = None
+    eula_accepted: Optional[bool] = None
+
+
+class ImportSessionOut(BaseModel):
+    """[今回追加] GET /api/v1/import/sessions/{id} の応答 (§F-3-3)。
+
+    progress / error / resume はサービス層が組み立てる dict をそのまま格納する。
+    """
+    id: str
+    import_type: str
+    status: str
+    target_server_name: str = ""
+    display_name: str = ""
+    assigned_port: Optional[int] = None
+    port_secondary: Optional[int] = None
+    config: Dict[str, Any] = {}
+    total_bytes: int = 0
+    received_bytes: int = 0
+    total_files: int = 0
+    received_files: int = 0
+    next_chunk_index: int = 0
+    commit_requested: bool = False
+    progress: Dict[str, Any] = {}
+    error: Optional[ImportErrorDetail] = None
+    task_id: Optional[str] = None
+    server_id: Optional[str] = None
+    resume: Dict[str, Any] = {}
+    warnings_count: int = 0
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+    last_heartbeat: Optional[datetime] = None
+
+    @field_serializer("created_at", "updated_at", "last_heartbeat")
+    def _ser_import_dt(self, value: Optional[datetime]) -> Optional[str]:
+        return _ensure_utc_iso(value)
 

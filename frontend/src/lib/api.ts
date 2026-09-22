@@ -179,18 +179,25 @@ export const serverApi = {
   launchPreview: (id: string, data: any) => api.post(`/servers/${id}/launch-preview`, data),
   // [TSK-06] RCON パスワード再生成 (高危険操作のため再認証 withReauth を必須化)。
   regenerateRcon: (id: string) => withReauth(() => api.post(`/servers/${id}/rcon/regenerate`)),
-  // [TSK-02] 孤児サーバー (DB 未登録の既存サーバーディレクトリ) 候補一覧の取得。
-  listOrphans: () => api.get('/servers/import/orphans'),
-  // [TSK-03] ZIP インポートは非同期契約 (HTTP 202 + task_id 即時返却)。
-  // アップロード自体に備え timeout は 120 秒 (グローバル 30 秒は変更しない)。
-  startZipImport: (fd: FormData) =>
-    api.post('/servers/import/zip', fd, { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 120000 }),
-  // [TSK-04] フォルダアップロード 3 段 API (start → upload × N → finalize)。
-  startFolderImport: (data: any) => api.post('/servers/import/folder/start', data),
-  uploadFolderChunk: (fd: FormData) =>
-    api.post('/servers/import/folder/upload', fd, { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 120000 }),
-  finalizeFolderImport: (data: { upload_id: string; total_files: number }) =>
-    api.post('/servers/import/folder/finalize', data),
+  // ── [インポート刷新 Part 06] 新インポート基盤 (/api/v1/import/*) クライアント ──
+  // 旧 API (listOrphans / startZipImport / startFolderImport / uploadFolderChunk /
+  // finalizeFolderImport) はバックエンドで HTTP 410 IMPORT_LEGACY_REMOVED に
+  // 廃止 (REQ-028) されたため削除し、共通 Import Session 基盤の API へ差し替えた。
+  importCreateSession: (data: any) => api.post('/v1/import/sessions', data),
+  importPatchSession: (id: string, data: any) => api.patch(`/v1/import/sessions/${id}`, data),
+  importGetSession: (id: string) => api.get(`/v1/import/sessions/${id}`),
+  importListSessions: (params: any = {}) => api.get('/v1/import/sessions', { params }),
+  // チャンク/ファイル受信 (archive= X-Chunk-* ヘッダ / folder= X-File-* ヘッダ)。
+  // 大容量アップロードに備え本 API のみタイムアウト無制限 (グローバル 30 秒は変更しない)。
+  importUploadChunk: (id: string, data: ArrayBuffer, headers: Record<string, string>) =>
+    api.put(`/v1/import/sessions/${id}/chunks`, data, {
+      headers: { 'Content-Type': 'application/octet-stream', ...headers },
+      timeout: 0,
+    }),
+  importCommit: (id: string, data: { eula_accepted: boolean }) =>
+    api.post(`/v1/import/sessions/${id}/commit`, data),
+  importCancel: (id: string) => api.delete(`/v1/import/sessions/${id}`),
+  importLocalCreate: (data: any) => api.post('/v1/import/local', data),
 }
 
 export const serverTagApi = {

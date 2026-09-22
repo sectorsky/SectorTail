@@ -1,7 +1,7 @@
 import os
 import logging
 
-from sqlalchemy import text
+from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase
 
@@ -21,6 +21,22 @@ engine = create_async_engine(
 )
 
 AsyncSessionLocal = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+
+
+# [今回追加: インポート刷新 Part 01 / REQ-030] SQLite 接続 PRAGMA。
+#   新規接続ごとに外部キー制約と busy timeout を有効化する〔補完 C-06〕。
+#   SQLite 以外のバックエンドでは登録しない (PRAGMA は SQLite 固有)。
+def _set_sqlite_pragma(dbapi_connection, _connection_record):
+    cursor = dbapi_connection.cursor()
+    try:
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.execute("PRAGMA busy_timeout=5000")
+    finally:
+        cursor.close()
+
+
+if engine.sync_engine.url.get_backend_name() == "sqlite":
+    event.listen(engine.sync_engine, "connect", _set_sqlite_pragma)
 
 
 class Base(DeclarativeBase):
@@ -176,12 +192,51 @@ async def _run_migrations(conn):
             pass
 
 
+# [今回追加: インポート刷新 Part 01 / REQ-001 / REQ-030] import 基盤テーブルの
+#   必須カラム一覧 (指示書 全体編 §F-1 / 契約 §H-2 の確定スキーマ)。
+_IMPORT_REQUIRED_COLUMNS: dict[str, frozenset] = {
+    "import_sessions": frozenset({
+        "id", "user_id", "import_type", "status", "target_server_name",
+        "display_name", "assigned_port", "port_secondary", "total_bytes",
+        "received_bytes", "total_files", "received_files", "next_chunk_index",
+        "commit_requested", "config_json", "error_code", "error_detail",
+        "last_heartbeat", "server_id", "created_at", "updated_at",
+        "completed_at", "cancelled_at", "failed_at", "deleted_at",
+    }),
+    "import_tasks": frozenset({
+        "task_id", "session_id", "phase", "status", "progress_percent",
+        "error_code", "detail_json", "created_at", "updated_at", "completed_at",
+    }),
+}
+
+
+async def _verify_import_tables(conn):
+    """[今回追加 / 判断 H-02] import 関連テーブルの必須カラムを検証する。
+
+    create_all 直後に PRAGMA table_info で全必須カラムの存在を確認し、
+    欠落時は RuntimeError を送出して起動を継続しない。
+    既存 _run_migrations の例外吸収挙動とは分離し、
+    検証対象は import_sessions / import_tasks の 2 テーブルのみに限定する。
+    """
+    for table, required in _IMPORT_REQUIRED_COLUMNS.items():
+        result = await conn.exec_driver_sql(f"PRAGMA table_info({table})")
+        existing = {row[1] for row in result.fetchall()}
+        missing = required - existing
+        if missing:
+            raise RuntimeError(
+                f"import 基盤テーブル '{table}' に必須カラムがありません: {sorted(missing)}"
+            )
+
+
 async def init_db():
     import models  # noqa: F401
 
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
         await _run_migrations(conn)
+        # [今回追加 / 判断 H-02] import 基盤テーブルの検証。
+        #   失敗時は例外が伝播し、起動を継続しない。
+        await _verify_import_tables(conn)
     logger.info("Database initialized")
 
 
