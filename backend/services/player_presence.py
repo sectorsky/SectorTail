@@ -29,7 +29,7 @@ import time
 from collections import OrderedDict
 from typing import Dict, List, Set
 from datetime import datetime, timezone
-from typing import Dict, List, Optional, Set, Tuple
+from typing import Optional, Tuple
 
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession

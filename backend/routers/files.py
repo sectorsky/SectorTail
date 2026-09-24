@@ -103,7 +103,7 @@ async def read_file(
     try:
         content = await file_service.read_file(base, path, encoding=encoding)
         return {"content": content}
-    except ValueError as e:
+    except ValueError:
         # 非対応エンコーディング指定は i18n キーで返す
         raise HTTPException(400, detail=f"i18n:api.files.unsupported_encoding?encoding={encoding}")
     except Exception as e:

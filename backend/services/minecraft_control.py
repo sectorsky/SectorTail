@@ -404,7 +404,7 @@ async def perform_server_stop(db: Any, server_id: str) -> ServerControlResult:
         ok = bool(await proc.stop())
     except Exception as exc:  # noqa: BLE001
         logger.warning("server_stop failed: %s", exc)
-        return ServerControlResult(ok=False, message=f"stop_failed", detail=detail)
+        return ServerControlResult(ok=False, message="stop_failed", detail=detail)
 
     if ok:
         try:
@@ -482,7 +482,7 @@ async def perform_server_force_stop(db: Any, server_id: str) -> ServerControlRes
         await proc.force_kill()
     except Exception as exc:  # noqa: BLE001
         logger.warning("server_force_stop failed: %s", exc)
-        return ServerControlResult(ok=False, message=f"force_kill_failed", detail=detail)
+        return ServerControlResult(ok=False, message="force_kill_failed", detail=detail)
 
     try:
         server.status = "stopped"

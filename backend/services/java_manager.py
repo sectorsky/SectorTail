@@ -113,7 +113,7 @@ def get_java_executable(java_dir: str) -> str:
                     return os.path.abspath(full)
     except PermissionError as e:
         logger.warning(f"get_java_executable: permission error walking {java_dir}: {e}")
-    except OSError as e:
+    except OSError:
         logger.exception("get_java_executable: walk failed on %s", java_dir)
     return "java"  # fallback to system java
 

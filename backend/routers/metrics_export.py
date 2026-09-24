@@ -295,7 +295,8 @@ async def export_metrics(
             # ヘッダ行だけ先に出す (BOM + ヘッダ)
             async def _csv_full():
                 from services.metrics_export import csv_columns
-                import io, csv as _csv_mod
+                import io
+                import csv as _csv_mod
                 buf = io.StringIO()
                 buf.write("﻿")
                 w = _csv_mod.writer(buf, lineterminator="\r\n")
@@ -312,7 +313,8 @@ async def export_metrics(
         all_rows = [r async for r in _row_source()]
         result = aggregate_buckets(all_rows, field_list, granularity, tz_used, since, until)
         async def _csv_agg():
-            import io, csv as _csv_mod
+            import io
+            import csv as _csv_mod
             from services.metrics_export import csv_columns as _cols
             buf = io.StringIO()
             buf.write("﻿")

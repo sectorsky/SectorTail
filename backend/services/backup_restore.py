@@ -142,7 +142,7 @@ async def _ensure_local_archive(
 
     try:
         await _download_from_destination(destination, remote_path, local_path)
-    except Exception as exc:
+    except Exception:
         # 取得失敗時は temp を片付けてから呼び出し元に投げ返す
         shutil.rmtree(tmpdir, ignore_errors=True)
         raise
