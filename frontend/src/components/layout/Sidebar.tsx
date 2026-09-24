@@ -1,14 +1,12 @@
 'use client'
 /**
- * Sidebar.tsx
+ * Sidebar
  *
- * [UX改善] タスクバッジの実装:
- *   - バックグラウンドタスクの実行中件数をサイドバーの「タスク」アイコン横に表示
- *   - TaskOverlay の自動展開廃止と連動し、バッジで非侵襲的に通知する
- *   - デザイン: ぷっくりパステル (from-pastel-blue to-pastel-pink) バッジ
- *   - 件数が 0 になったらバッジを非表示
- *
- * [Feature②] ページ遷移オーバーレイ（既存実装を維持）
+ * [今回拡張: ロール管理基盤]
+ *   - admin セクションに「ロール管理」ナビ項目を追加。
+ *   - 表示条件を「user.role === 'admin' もしくは role.read permission を持つ」に緩和。
+ *     これにより将来的に admin 以外のユーザーがロール閲覧権限を持てば管理画面へアクセスできる。
+ *   - 既存 admin 特権を維持するため、admin ロールの表示挙動は従来通り。
  */
 import { useEffect, useState, useRef, useCallback } from 'react'
 import { usePathname } from 'next/navigation'
@@ -17,39 +15,69 @@ import { motion, AnimatePresence } from 'framer-motion'
 import {
   LayoutDashboard, Server, BarChart3, Settings,
   Users, FileText, Calendar, Menu, X, LogOut,
-  ArrowLeftRight, Package, Moon, Sun,
-  FolderOpen, Activity,
+  Package, Moon, Sun,
+  FolderOpen, Bell, ShieldCheck, UserPlus, UserCog, KeyRound,
+  // [第4回追加: 監査 Phase2] アラート運用メニューのアイコン
+  BellRing, History,
+  // [今回追加: TSK-03] 「アプリについて」導線ボタンのアイコン
+  Info,
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
-import api from '@/lib/api'
+import { useNotificationPoller } from '@/components/NotificationCenter'
+// [TSK-01] ロゴなしローリングアニメーションの共通視覚要素（LoadingSpinner と統一）
+import { PuffySpinnerVisual } from '@/components/LoadingSpinner'
+// [TSK-02] Java 管理メニュー用オリジナル SVG アイコン（商標クリーンな蒸気付きカップ）
+import { JavaCupIcon } from '@/components/icons/JavaCupIcon'
+// [今回追加: TSK-02/TSK-03] 「アプリについて」共通モーダル (ログイン前後共通)
+import AboutAppModal from '@/components/about/AboutAppModal'
 
 interface NavItem {
   href: string
   labelKey: string
   icon: React.ComponentType<{ size?: number; className?: string }>
   adminOnly?: boolean
-  /** true の場合、タスクバッジを表示する対象 */
+  /** [今回追加] 表示に必要な permission key。未指定は admin 特権のみで表示。 */
+  requiredPermission?: string
   showTaskBadge?: boolean
 }
 
+// [今回改修] 各メニュー項目に menu.*.read permission を割り当て、
+// 権限を持たない項目はサイドメニューに表示しない (表示制御)。
 const NAV_ITEMS: NavItem[] = [
-  { href: '/dashboard',  labelKey: 'nav.dashboard',  icon: LayoutDashboard },
-  { href: '/servers',    labelKey: 'nav.servers',     icon: Server },
-  { href: '/analytics',  labelKey: 'nav.analytics',   icon: BarChart3 },
-  { href: '/mods',       labelKey: 'nav.mods',        icon: Package },
-  { href: '/files',      labelKey: 'nav.files',       icon: FolderOpen },
-  { href: '/transfer',   labelKey: 'nav.transfer',    icon: ArrowLeftRight },
+  { href: '/dashboard',  labelKey: 'nav.dashboard',  icon: LayoutDashboard, requiredPermission: 'menu.dashboard.read' },
+  { href: '/servers',    labelKey: 'nav.servers',     icon: Server, showTaskBadge: true, requiredPermission: 'menu.servers.read' },
+  { href: '/analytics',  labelKey: 'nav.analytics',   icon: BarChart3, requiredPermission: 'menu.metrics.read' },
+  // [第4回追加: 監査 Phase2] アラート設定 / インシデント履歴
+  { href: '/alerts',     labelKey: 'nav.alerts',      icon: BellRing, requiredPermission: 'menu.alerts.read' },
+  { href: '/alerts/incidents', labelKey: 'nav.alert_incidents', icon: History, requiredPermission: 'menu.alerts.read' },
+  { href: '/mods',       labelKey: 'nav.mods',        icon: Package, requiredPermission: 'menu.mods.read' },
+  { href: '/files',      labelKey: 'nav.files',       icon: FolderOpen, requiredPermission: 'menu.files.read' },
+  // [今回改修] サイドメニューの「サーバー間転送」(/transfer) は削除。
+  // 転送機能はファイルマネージャーの右クリック/一括操作メニューに統合された。
+  { href: '/notifications', labelKey: 'nav.notifications', icon: Bell, requiredPermission: 'menu.notifications.read' },
 ]
 
 const ADMIN_NAV: NavItem[] = [
-  { href: '/admin/users',     labelKey: 'nav.users',     icon: Users,    adminOnly: true },
-  { href: '/admin/audit',     labelKey: 'nav.audit',     icon: FileText, adminOnly: true },
-  { href: '/admin/scheduler', labelKey: 'nav.scheduler', icon: Calendar, adminOnly: true },
-  { href: '/admin/settings',  labelKey: 'nav.settings',  icon: Settings, adminOnly: true },
+  // ユーザー管理は user.read で表示可能
+  { href: '/admin/users',     labelKey: 'nav.users',     icon: Users,       adminOnly: true, requiredPermission: 'user.read' },
+  // [今回追加] ロール管理 — role.read で表示可能
+  { href: '/admin/roles',     labelKey: 'nav.roles',     icon: ShieldCheck, adminOnly: true, requiredPermission: 'role.read' },
+  // [今回追加] グループ管理 — group.read で表示可能
+  { href: '/admin/groups',    labelKey: 'nav.groups',    icon: UserPlus,    adminOnly: true, requiredPermission: 'group.read' },
+  // [今回追加] 委任管理 — delegation.read で表示可能
+  { href: '/admin/delegation', labelKey: 'nav.delegation', icon: UserCog,   adminOnly: true, requiredPermission: 'delegation.read' },
+  // [今回追加] セキュリティ設定 (MFA / セッション管理) — user.read で表示可能
+  { href: '/admin/security',  labelKey: 'nav.security',  icon: KeyRound,    adminOnly: true, requiredPermission: 'user.read' },
+  // [TSK-02] Java 管理アイコンを KeyRound からオリジナルの JavaCupIcon に差し替え。
+  // 直上のセキュリティ設定 (KeyRound) との同一アイコン連続を解消し視認性を向上。
+  { href: '/admin/java',      labelKey: 'nav.java',      icon: JavaCupIcon, adminOnly: true, requiredPermission: 'menu.settings.read' },
+  // [今回改修] 監査 / スケジューラ / 設定も menu.*.read permission で表示制御する。
+  { href: '/admin/audit',     labelKey: 'nav.audit',     icon: FileText,    adminOnly: true, requiredPermission: 'menu.audit.read' },
+  { href: '/admin/scheduler', labelKey: 'nav.scheduler', icon: Calendar,    adminOnly: true, requiredPermission: 'menu.scheduler.read' },
+  { href: '/admin/settings',  labelKey: 'nav.settings',  icon: Settings,    adminOnly: true, requiredPermission: 'menu.settings.read' },
 ]
 
-// ── ページ遷移オーバーレイ ────────────────────────────────────────
 function NavigationOverlay() {
   const { t } = useI18n()
   const pathname = usePathname()
@@ -91,10 +119,8 @@ function NavigationOverlay() {
             exit={{ scale: 0.8, opacity: 0 }}
             className="flex flex-col items-center gap-3 p-6 rounded-3xl bg-white/90 dark:bg-dream-surface/90 shadow-puffy"
           >
-            <div className="relative w-12 h-12">
-              <div className="absolute inset-0 rounded-full bg-gradient-to-br from-pastel-blue to-pastel-pink opacity-20 animate-ping" />
-              <div className="absolute inset-1 rounded-full border-4 border-pastel-blue/30 border-t-pastel-pink animate-spin" />
-            </div>
+            {/* [TSK-01] ロゴなしスピナーを LoadingSpinner 側の共通サブコンポーネントに統一 */}
+            <PuffySpinnerVisual sizeClass="w-12 h-12" />
             <p className="text-sm font-black text-gray-600 dark:text-gray-300">
               {t('common.loading')}
             </p>
@@ -105,12 +131,6 @@ function NavigationOverlay() {
   )
 }
 
-// ── タスクバッジ ──────────────────────────────────────────────────
-/**
- * ぷっくりパステルバッジ。
- * running task count > 0 のときのみ表示。
- * アニメーション付きで件数変化を視覚的に通知。
- */
 function TaskBadge({ count }: { count: number }) {
   if (count === 0) return null
   return (
@@ -134,20 +154,38 @@ function TaskBadge({ count }: { count: number }) {
   )
 }
 
+/**
+ * ナビゲーション項目のアクティブ判定を行う純粋関数。
+ *
+ * - 完全一致 (pathname === itemHref) は常にアクティブ。
+ * - 前方一致 (pathname.startsWith(itemHref + '/')) の場合、
+ *   全ナビゲーション項目の中に、現在の pathname にマッチし、かつ itemHref より
+ *   長い（深い階層の）パスを持つ項目が存在する場合はそちらを優先し、親項目はアクティブにしない。
+ *   例: pathname が /alerts/incidents の場合、/alerts ではなく /alerts/incidents のみがアクティブになる。
+ */
+export function isNavItemActive(itemHref: string, allHrefs: string[], pathname: string): boolean {
+  if (pathname === itemHref) return true
+  if (!pathname.startsWith(itemHref + '/')) return false
+
+  const hasLongerMatch = allHrefs.some(other =>
+    other !== itemHref &&
+    (pathname === other || pathname.startsWith(other + '/')) &&
+    other.length > itemHref.length
+  )
+  return !hasLongerMatch
+}
+
 function NavLink({
-  item,
-  pathname,
-  onClick,
-  label,
-  taskCount = 0,
+  item, pathname, allHrefs, onClick, label, taskCount = 0,
 }: {
   item: NavItem
   pathname: string
+  allHrefs: string[]
   onClick?: () => void
   label: string
   taskCount?: number
 }) {
-  const active = pathname === item.href || pathname.startsWith(item.href + '/')
+  const active = isNavItemActive(item.href, allHrefs, pathname)
 
   const handleClick = () => {
     if (!active) {
@@ -168,7 +206,6 @@ function NavLink({
     >
       <item.icon size={18} className={active ? 'text-blue-700' : ''} />
       <span className="flex-1 min-w-0 truncate">{label}</span>
-      {/* タスクバッジ — このナビ項目にバッジを紐付ける場合のみ表示 */}
       <AnimatePresence>
         {item.showTaskBadge && taskCount > 0 && (
           <TaskBadge count={taskCount} />
@@ -180,47 +217,36 @@ function NavLink({
 
 export default function Sidebar() {
   const pathname = usePathname()
-  const { user, logout } = useAuth()
+  const { user, logout, hasPermission } = useAuth()
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
   const sidebarRef = useRef<HTMLDivElement>(null)
   const [dark, setDark] = useState(false)
-
-  // [UX改善] バックグラウンドタスクの実行中件数をポーリング
-  const [runningTaskCount, setRunningTaskCount] = useState(0)
-
-  const pollTasks = useCallback(async () => {
-    try {
-      const res = await api.get('/tasks/')
-      const tasks = res.data.tasks ?? []
-      const running = tasks.filter((t: any) => t.status === 'running').length
-      setRunningTaskCount(running)
-    } catch {
-      // ネットワークエラーは無視
-    }
-  }, [])
+  const [mounted, setMounted] = useState(false)
+  // [F-105] Sidebar 独自の通知ポーリング (3 秒周期) を廃止し、共有ストア
+  // (lib/notificationStore) の結果を購読する。Header との 2 系統ポーリング
+  // (= 不具合⑦の 307/401 ログ洪水の増幅要因) を解消する。
+  const { runningCount: runningTaskCount } = useNotificationPoller()
+  // [今回追加: TSK-03] 「アプリについて」モーダルの開閉状態。
+  // 権限ゲートは一切付けず、全ユーザー・全ロールで常時利用可能とする。
+  const [aboutOpen, setAboutOpen] = useState(false)
 
   useEffect(() => {
-    pollTasks()
-    const timer = setInterval(pollTasks, 3000)
-    // サーバー作成直後の即時バッジ更新
-    const handleTaskStarted = () => {
-      pollTasks()
-      setTimeout(pollTasks, 800)
-    }
-    window.addEventListener('task-started', handleTaskStarted)
-    return () => {
-      clearInterval(timer)
-      window.removeEventListener('task-started', handleTaskStarted)
-    }
-  }, [pollTasks])
-
-  useEffect(() => {
+    setMounted(true)
     const saved = localStorage.getItem('theme')
     if (saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
       document.documentElement.classList.add('dark')
       setDark(true)
+    } else if (saved === 'light') {
+      document.documentElement.classList.remove('dark')
+      setDark(false)
     }
+    const handleThemeChange = (e: Event) => {
+      const detail = (e as CustomEvent<{ dark: boolean }>).detail
+      setDark(detail.dark)
+    }
+    window.addEventListener('theme-change', handleThemeChange)
+    return () => window.removeEventListener('theme-change', handleThemeChange)
   }, [])
 
   const toggleDark = () => {
@@ -243,24 +269,50 @@ export default function Sidebar() {
     return () => document.removeEventListener('mousedown', handler)
   }, [open])
 
-  // タスクバッジを表示するアイテムを定義（サーバー管理ページ）
-  // タスクはサーバーのビルド・ダウンロードなのでサーバー管理に紐付ける
-  const navItemsWithBadge = NAV_ITEMS.map(item => ({
-    ...item,
-    showTaskBadge: item.href === '/servers',
-  }))
+  // [今回追加] admin セクション表示判定 — role admin か、いずれかの admin 系 permission を持つ場合。
+  const isAdmin = user?.role === 'admin'
+  const canSeeAdminSection = isAdmin
+    || hasPermission('user.read')
+    || hasPermission('role.read')
+    || hasPermission('group.read')
+    || hasPermission('delegation.read')
+    || hasPermission('menu.audit.read')
+    || hasPermission('menu.scheduler.read')
+    || hasPermission('menu.settings.read')
+
+  // 各 admin 項目を表示するかを permission に応じて判定
+  const visibleAdminItems = ADMIN_NAV.filter(item => {
+    if (isAdmin) return true
+    if (!item.requiredPermission) return false
+    return hasPermission(item.requiredPermission)
+  })
+
+  // [今回追加] 通常メニューも menu.*.read permission でフィルタする。
+  const visibleNavItems = NAV_ITEMS.filter(item => {
+    if (isAdmin) return true
+    if (!item.requiredPermission) return true
+    return hasPermission(item.requiredPermission)
+  })
+
+  const allHrefs = [
+    ...visibleNavItems.map(item => item.href),
+    ...(canSeeAdminSection ? visibleAdminItems.map(item => item.href) : []),
+  ]
 
   const SidebarContent = ({ onClose }: { onClose?: () => void }) => (
     <div className="flex flex-col h-full">
-      {/* ブランドヘッダー */}
       <div className="px-4 py-5 border-b border-pastel-blue/20 dark:border-dream-border">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-pastel-blue to-pastel-pink flex items-center justify-center shadow-btn">
-            <span className="text-xl">🚀</span>
+          {/* [改修③] サイドメニュー上部の 🚀 アイコンを icon-pwa.svg に変更 */}
+          <div className="w-10 h-10 rounded-2xl overflow-hidden shadow-btn">
+            {/* [TSK-03] alt のハードコード英語を廃止し i18n キー common.logo_alt を適用 */}
+            <img src="/images/icon-pwa.svg" alt={t('common.logo_alt')} className="w-full h-full" />
           </div>
           <div>
             <h1 className="font-black text-gray-800 dark:text-white text-lg leading-none">Sector-Tail</h1>
-            <p className="text-xs text-gray-400 font-semibold mt-0.5">MC Server Manager</p>
+            {/* [今回修正: TSK-05] ハードコード英語 'MC Server Manager' を廃止し、
+                既存キー app_tagline (ja/en) を参照。L301 の alt (common.logo_alt) と同様に i18n 化。 */}
+            <p className="text-xs text-gray-400 font-semibold mt-0.5">{t('app_tagline')}</p>
           </div>
           {onClose && (
             <button onClick={onClose} className="ml-auto p-1.5 rounded-xl hover:bg-gray-100 dark:hover:bg-dream-surface">
@@ -270,29 +322,30 @@ export default function Sidebar() {
         </div>
       </div>
 
-      {/* ナビゲーション */}
       <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
-        {navItemsWithBadge.map(item => (
+        {visibleNavItems.map(item => (
           <NavLink
             key={item.href}
             item={item}
             pathname={pathname}
+            allHrefs={allHrefs}
             onClick={onClose}
             label={t(item.labelKey)}
             taskCount={runningTaskCount}
           />
         ))}
 
-        {user?.role === 'admin' && (
+        {canSeeAdminSection && visibleAdminItems.length > 0 && (
           <>
             <div className="pt-4 pb-2 px-4">
               <p className="text-xs font-black text-gray-400 uppercase tracking-wider">{t('nav.admin_section')}</p>
             </div>
-            {ADMIN_NAV.map(item => (
+            {visibleAdminItems.map(item => (
               <NavLink
                 key={item.href}
                 item={item}
                 pathname={pathname}
+                allHrefs={allHrefs}
                 onClick={onClose}
                 label={t(item.labelKey)}
                 taskCount={0}
@@ -302,14 +355,30 @@ export default function Sidebar() {
         )}
       </nav>
 
-      {/* フッター */}
       <div className="px-3 py-4 border-t border-pastel-blue/20 dark:border-dream-border space-y-2">
+        {!mounted ? (
+          <div className="w-full h-[42px] rounded-2xl" aria-hidden />
+        ) : (
+          <button
+            onClick={toggleDark}
+            className="w-full flex items-center gap-3 px-4 py-2.5 rounded-2xl font-bold text-sm text-gray-600 dark:text-gray-300 hover:bg-pastel-blue/20 dark:hover:bg-dream-surface transition-all"
+          >
+            {dark ? <Sun size={18} className="text-yellow-400" /> : <Moon size={18} className="text-blue-400" />}
+            {dark ? t('nav.light_mode') : t('nav.dark_mode')}
+          </button>
+        )}
+        {/* [今回追加: TSK-03] 「アプリについて」導線ボタン (権限不問・常時表示)。
+            ページ遷移は行わず共通モーダルを開く。モバイルドロワーから開く場合は
+            ドロワーを閉じてからモーダルを表示する (モーダルは z-[10000] で上位)。 */}
         <button
-          onClick={toggleDark}
+          onClick={() => {
+            onClose?.()
+            setAboutOpen(true)
+          }}
           className="w-full flex items-center gap-3 px-4 py-2.5 rounded-2xl font-bold text-sm text-gray-600 dark:text-gray-300 hover:bg-pastel-blue/20 dark:hover:bg-dream-surface transition-all"
         >
-          {dark ? <Sun size={18} className="text-yellow-400" /> : <Moon size={18} className="text-blue-400" />}
-          {dark ? t('nav.light_mode') : t('nav.dark_mode')}
+          <Info size={18} className="text-gray-400" />
+          {t('nav.about')}
         </button>
         <div className="flex items-center gap-3 px-4 py-2.5">
           <div className="w-8 h-8 rounded-full bg-gradient-to-br from-pastel-blue to-pastel-pink flex items-center justify-center text-sm font-black text-white flex-shrink-0">
@@ -335,15 +404,13 @@ export default function Sidebar() {
 
   return (
     <>
-      {/* ページ遷移オーバーレイ */}
       <NavigationOverlay />
-
-      {/* デスクトップ固定サイドバー */}
+      {/* [今回追加: TSK-03] 「アプリについて」共通モーダル。
+          fixed 配置のため既存レイアウトへの影響はない。 */}
+      <AboutAppModal open={aboutOpen} onClose={() => setAboutOpen(false)} />
       <aside className="hidden lg:flex w-64 flex-shrink-0 bg-white/80 dark:bg-dream-surface/80 backdrop-blur-md border-r border-pastel-blue/20 dark:border-dream-border h-screen sticky top-0 flex-col">
         <SidebarContent />
       </aside>
-
-      {/* モバイル: ハンバーガーボタン */}
       <div className="lg:hidden fixed top-3 left-3 z-50">
         <button
           onClick={() => setOpen(true)}
@@ -351,7 +418,6 @@ export default function Sidebar() {
           aria-label={t('nav.dashboard')}
         >
           <Menu size={22} className="text-gray-700 dark:text-white" />
-          {/* モバイルハンバーガーにもバッジ */}
           <AnimatePresence>
             {runningTaskCount > 0 && (
               <motion.span
@@ -366,8 +432,6 @@ export default function Sidebar() {
           </AnimatePresence>
         </button>
       </div>
-
-      {/* モバイル: ドロワーサイドバー */}
       <AnimatePresence>
         {open && (
           <>

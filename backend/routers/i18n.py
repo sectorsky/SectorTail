@@ -1,78 +1,142 @@
-"""
-i18n router - data/lang/ から言語ファイルを配信する
-JSON ファイルを追加するだけで言語を拡張可能
-"""
+"""言語リソース配信・管理 API。標準辞書を保護し、カスタム辞書を安全に即時反映する。"""
+from __future__ import annotations
 import json
+import logging
 import os
 import re
-import logging
-from fastapi import APIRouter, HTTPException
-from fastapi.responses import JSONResponse
+import tempfile
+from pathlib import Path
+from typing import Any
+from fastapi import APIRouter, Depends, HTTPException, UploadFile
+from fastapi.responses import JSONResponse, FileResponse
+from core.security import require_permission
+from services import i18n_helper
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
+_LANG_DIR = Path(__file__).resolve().parents[2] / "data" / "lang"
+_STANDARD = {"en_US", "ja_JP"}
+_CODE_RE = re.compile(r"^[A-Za-z]{2,3}(?:[-_][A-Za-z]{2,4})?$")
+_CANONICAL_RE = re.compile(r"^[a-z]{2,3}_[A-Z]{2,4}$")
+_MAX_BYTES = 20 * 1024 * 1024
 
-# ── 言語ファイルのディレクトリ ────────────────────────────────────────
-# 【修正】旧実装: os.path.dirname(os.path.dirname(__file__)) = backend/
-#          → os.path.join(..., "data", "lang") = backend/data/lang  ← 存在しない
-#
-# 正しい構成:
-#   backend/routers/i18n.py   (__file__)
-#   backend/routers/           dirname(__file__)
-#   backend/                   dirname(dirname(__file__))
-#   <project-root>/            dirname(dirname(dirname(__file__)))
-#   <project-root>/data/lang/  ← 実際のファイル置き場
-#
-# backend/ を cwd として起動するため __file__ は絶対パスで解決する。
-_LANG_DIR = os.path.abspath(
-    os.path.join(os.path.dirname(__file__), "..", "..", "data", "lang")
-)
+def canonicalize_code(value: str) -> str:
+    stem = Path(value).name
+    if stem.lower().endswith(".json"):
+        stem = stem[:-5]
+    if not _CODE_RE.fullmatch(stem):
+        raise HTTPException(400, detail="i18n:language.invalid_locale")
+    parts = re.split(r"[-_]", stem)
+    if len(parts) != 2:
+        raise HTTPException(400, detail="i18n:language.region_required")
+    code = f"{parts[0].lower()}_{parts[1].upper()}"
+    if not _CANONICAL_RE.fullmatch(code):
+        raise HTTPException(400, detail="i18n:language.invalid_locale")
+    return code
 
-# 安全なファイル名パターン: 言語コード_国コード (例: ja_JP, en_US)
-_SAFE_LANG_RE = re.compile(r'^[a-zA-Z]{2,3}_[a-zA-Z]{2,3}$')
+def _path(code: str) -> Path:
+    return _LANG_DIR / f"{canonicalize_code(code)}.json"
 
-
-def _load_lang_file(lang_code: str) -> dict:
-    """lang_code に対応する JSON ファイルを読み込む"""
-    if not _SAFE_LANG_RE.match(lang_code):
-        raise HTTPException(status_code=400, detail=f"Invalid language code: {lang_code}")
-
-    file_path = os.path.join(_LANG_DIR, f"{lang_code}.json")
-    if not os.path.isfile(file_path):
-        logger.warning(f"Language file not found: {file_path} (LANG_DIR={_LANG_DIR})")
-        raise HTTPException(status_code=404, detail=f"Language '{lang_code}' not found")
-
+def _read(code: str) -> dict[str, Any]:
+    path = _path(code)
+    if not path.is_file():
+        raise HTTPException(404, detail="i18n:language.not_found")
     try:
-        with open(file_path, "r", encoding="utf-8") as f:
-            return json.load(f)
-    except (json.JSONDecodeError, IOError) as e:
-        logger.error(f"Failed to load language file {file_path}: {e}")
-        raise HTTPException(status_code=500, detail="Failed to load language file")
+        raw = path.read_bytes()
+        if raw.startswith(b"\xef\xbb\xbf"):
+            raise ValueError("BOM")
+        value = json.loads(raw.decode("utf-8"))
+        if not isinstance(value, dict):
+            raise ValueError("root")
+        return value
+    except (UnicodeDecodeError, json.JSONDecodeError, ValueError):
+        raise HTTPException(500, detail="i18n:language.corrupt")
 
+def _missing_keys(base: Any, value: Any, prefix: str = "") -> list[str]:
+    if not isinstance(base, dict):
+        return []
+    if not isinstance(value, dict):
+        return [prefix or "root"]
+    missing: list[str] = []
+    for key, child in base.items():
+        key_path = f"{prefix}.{key}" if prefix else key
+        if key not in value:
+            missing.append(key_path)
+        else:
+            missing.extend(_missing_keys(child, value[key], key_path))
+    return missing
 
 @router.get("/languages")
 async def list_languages():
-    """利用可能な言語コードと表示名の一覧を返す"""
-    if not os.path.isdir(_LANG_DIR):
-        logger.error(f"Language directory not found: {_LANG_DIR}")
-        return {"languages": []}
-
-    languages = []
-    for fname in sorted(os.listdir(_LANG_DIR)):
-        if fname.endswith(".json") and _SAFE_LANG_RE.match(fname[:-5]):
-            lang_code = fname[:-5]
-            try:
-                data = _load_lang_file(lang_code)
-                label = data.get("display_name", lang_code)
-                languages.append({"code": lang_code, "label": label})
-            except Exception:
-                pass
-
-    return {"languages": languages}
-
+    _LANG_DIR.mkdir(parents=True, exist_ok=True)
+    result = []
+    for path in sorted(_LANG_DIR.glob("*.json")):
+        try:
+            code = canonicalize_code(path.stem)
+            data = _read(code)
+            result.append({"code": code, "label": data.get("display_name", code), "is_standard": code in _STANDARD})
+        except HTTPException:
+            logger.warning("Skipping invalid language file: %s", path)
+    return {"languages": result}
 
 @router.get("/{lang_code}")
 async def get_language(lang_code: str):
-    """指定した言語コードの翻訳データを返す"""
-    data = _load_lang_file(lang_code)
-    return JSONResponse(content=data)
+    return JSONResponse(content=_read(lang_code))
+
+@router.get("/{lang_code}/download")
+async def download_language(lang_code: str):
+    code = canonicalize_code(lang_code)
+    return FileResponse(_path(code), media_type="application/json", filename=f"{code}.json")
+
+@router.post("/upload")
+async def upload_language(file: UploadFile, _: Any = Depends(require_permission("menu.settings.write"))):
+    if not file.filename:
+        raise HTTPException(400, detail="i18n:language.filename_required")
+    code = canonicalize_code(file.filename)
+    if code in _STANDARD:
+        raise HTTPException(403, detail="i18n:language.standard_protected")
+    data = await file.read(_MAX_BYTES + 1)
+    if len(data) > _MAX_BYTES:
+        raise HTTPException(413, detail="i18n:language.file_too_large")
+    if data.startswith(b"\xef\xbb\xbf"):
+        raise HTTPException(400, detail="i18n:language.utf8_bom")
+    try:
+        parsed = json.loads(data.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        raise HTTPException(400, detail="i18n:language.invalid_json")
+    if not isinstance(parsed, dict):
+        raise HTTPException(400, detail="i18n:language.root_object_required")
+    try:
+        missing = _missing_keys(_read("en_US"), parsed)
+    except HTTPException:
+        missing = []
+    _LANG_DIR.mkdir(parents=True, exist_ok=True)
+    target = _LANG_DIR / f"{code}.json"
+    fd, temp_name = tempfile.mkstemp(prefix=f".{code}.", suffix=".tmp", dir=_LANG_DIR)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
+            json.dump(parsed, handle, ensure_ascii=False, indent=2)
+            handle.write("\n")
+        os.replace(temp_name, target)
+    finally:
+        if os.path.exists(temp_name):
+            os.unlink(temp_name)
+    # [今回修正] カスタム辞書の上書きアップロード時に i18n_helper の
+    # lru_cache が残っていると、Discord 通知などバックエンド側の翻訳が
+    # 古い辞書内容のままになる片落ちがあったため、保存成功時に破棄する。
+    i18n_helper._load.cache_clear()
+    return {"code": code, "missing_count": len(missing), "missing_keys": missing, "warning": "i18n:language.missing_fallback" if missing else None}
+
+@router.delete("/{lang_code}")
+async def delete_language(lang_code: str, _: Any = Depends(require_permission("menu.settings.write"))):
+    code = canonicalize_code(lang_code)
+    if code in _STANDARD:
+        raise HTTPException(403, detail="i18n:language.standard_protected")
+    path = _path(code)
+    if not path.exists():
+        raise HTTPException(404, detail="i18n:language.not_found")
+    path.unlink()
+    # [今回修正] 削除後もバックエンド側翻訳 (Discord 通知等) が削除済み
+    # 辞書を参照し続けないようキャッシュを破棄する。
+    i18n_helper._load.cache_clear()
+    return {"code": code, "deleted": True}

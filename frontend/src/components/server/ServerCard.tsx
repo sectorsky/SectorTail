@@ -1,20 +1,18 @@
 'use client'
-/**
- * ServerCard.tsx
- *
- * [Feature①] 起動・停止・再起動ボタンの Optimistic UI:
- *   - クリック瞬間に actionLoading state を設定して即座に disabled / Loading 表示。
- *   - バックエンドの応答完了後に actionLoading をリセット。
- *   - 処理中はスピナーアイコンを表示し、「受け付けた」ことを視覚的に伝える。
- */
 import Link from 'next/link'
 import { motion } from 'framer-motion'
 import { MinecraftServer } from '@/types'
-import { Play, Square, RotateCcw, Settings, Terminal, RefreshCw } from 'lucide-react'
+import { Play, Square, RotateCcw, Settings, Terminal, RefreshCw, Trash2 } from 'lucide-react'
 import { serverApi } from '@/lib/api'
 import toast from 'react-hot-toast'
 import { useI18n } from '@/contexts/I18nContext'
+import { useAuth } from '@/contexts/AuthContext'
+import { PERM } from '@/lib/permissions'
 import { useState } from 'react'
+import { useTaskPoller } from '@/components/TaskOverlay'
+// [改修①-アイコン] アイコン描画を ServerIcon コンポーネントに集約。
+// server-icon.png があればそれを、無ければエディション別 SVG を表示する。
+import ServerIcon from '@/components/server/ServerIcon'
 
 interface Props {
   server: MinecraftServer
@@ -31,23 +29,48 @@ const STATUS_COLORS: Record<string, string> = {
   lost:     'bg-purple-100 text-purple-600 dark:bg-purple-900/30 dark:text-purple-400',
 }
 
-const TYPE_ICONS: Record<string, string> = {
-  vanilla: '/images/icon-vanilla.svg',
-  paper:   '/images/icon-paper.svg',
-  spigot:  '/images/icon-paper.svg',
-  forge:   '/images/icon-forge.svg',
-  fabric:  '/images/icon-fabric.svg',
-  bedrock: '/images/icon-bedrock.svg',
-}
+// [改修①-アイコン] 旧 TYPE_ICONS マップは lib/serverIcon.ts の
+// SERVER_TYPE_ICONS に移設した (詳細画面・ファイル管理画面と共通利用するため)。
 
 export default function ServerCard({ server, onRefresh, onDelete }: Props) {
   const { t } = useI18n()
-  const statusColor = STATUS_COLORS[server.status] ?? STATUS_COLORS.stopped
-  const statusLabel = t(`server.status.${server.status}`) || server.status
-  const iconSrc = TYPE_ICONS[server.server_type] || '/images/icon-grass.svg'
-
-  // [Feature①] Optimistic UI state
+  const { tasks } = useTaskPoller()
+  // [今回追加] サーバーライフサイクル / 削除権限に基づくボタン表示制御。
+  //   バックエンドの require_server_permission が最終防御であり、
+  //   ここでの制御は UI 上の見た目 (非表示) のみを担う。
+  // [改修①] サーバー依存権限は hasServerPermission (対象サーバー単位評価) で判定し、
+  //   ロール由来の全許可より個別 deny (例: サーバー1 のみ起動拒否) を優先させる。
+  const { hasServerPermission } = useAuth()
+  const canStart = hasServerPermission(PERM.LIFECYCLE_START, server.id)
+  const canStop = hasServerPermission(PERM.LIFECYCLE_STOP, server.id)
+  const canRestart = hasServerPermission(PERM.LIFECYCLE_RESTART, server.id)
+  const canDelete = hasServerPermission(PERM.SERVER_DELETE, server.id)
   const [actionLoading, setActionLoading] = useState<'start' | 'stop' | 'restart' | null>(null)
+
+  // [Fix②] インストール・ダウンロード中のタスクがあるか確認
+  // [TSK-03/TSK-04] インポート (type === 'import') タスクも「作成中」表示に取り込む。
+  const runningTask = tasks.find(t => t.server_id === server.id && t.status === 'running' && (t.type === 'download' || t.type === 'install' || t.type === 'import'))
+  const isInstalling = !!runningTask
+
+  const statusColor = isInstalling 
+    ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400' 
+    : (STATUS_COLORS[server.status] ?? STATUS_COLORS.stopped)
+    
+  const statusLabel = isInstalling
+    // [TSK-03] import タスクは「展開中」フェーズラベルを表示する。
+    ? (runningTask.type === 'install'
+        ? t('tasks.phase_installing')
+        : runningTask.type === 'import'
+          ? t('tasks.phase_extracting')
+          : t('tasks.phase_downloading'))
+    : (t(`server.status.${server.status}`) || server.status)
+
+  // [改修②-種別名] 種別名の表示揺れを解消する。
+  //   一覧画面はこれまで生の server_type ("vanilla" 等) をそのまま表示していたが、
+  //   詳細画面では i18n キー server.type.* (ja: バニラ / en: Vanilla) を使っていた。
+  //   詳細画面側に統一し、ここでも同じ i18n キーから取得する。
+  //   未知の種別の場合は生の値にフォールバックする (t() は未登録キーをそのまま返す)。
+  const serverTypeLabel = t(`server.type.${server.server_type}`) || server.server_type
 
   const start = async (e: React.MouseEvent) => {
     e.preventDefault()
@@ -59,6 +82,8 @@ export default function ServerCard({ server, onRefresh, onDelete }: Props) {
       setTimeout(onRefresh, 1500)
     } catch (err: any) {
       toast.error(err?.response?.data?.detail || t('server_detail.action_error'))
+      // [Fix④] 失敗時にフロントエンド側でも状態を自己修復する
+      onRefresh()
     } finally {
       setActionLoading(null)
     }
@@ -74,6 +99,7 @@ export default function ServerCard({ server, onRefresh, onDelete }: Props) {
       setTimeout(onRefresh, 1500)
     } catch (err: any) {
       toast.error(err?.response?.data?.detail || t('server_detail.action_error'))
+      onRefresh()
     } finally {
       setActionLoading(null)
     }
@@ -89,6 +115,7 @@ export default function ServerCard({ server, onRefresh, onDelete }: Props) {
       setTimeout(onRefresh, 1500)
     } catch (err: any) {
       toast.error(err?.response?.data?.detail || t('server_detail.action_error'))
+      onRefresh()
     } finally {
       setActionLoading(null)
     }
@@ -98,20 +125,16 @@ export default function ServerCard({ server, onRefresh, onDelete }: Props) {
     <motion.div
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
+      whileHover={{ y: -4, scale: 1.02 }}
+      whileTap={{ scale: 0.96 }}
       className="card-puffy p-5 hover:shadow-puffy-dark transition-shadow"
     >
       <Link href={`/servers/${server.id}`} className="block">
         <div className="flex items-start gap-4">
-          <div className="w-14 h-14 rounded-2xl overflow-hidden bg-pastel-blue/20 flex items-center justify-center flex-shrink-0 shadow-btn">
-            <img
-              src={iconSrc}
-              alt={server.server_type}
-              width={56}
-              height={56}
-              className="w-full h-full object-cover"
-              onError={(e) => { (e.target as HTMLImageElement).style.display = 'none' }}
-            />
-          </div>
+          {/* [改修①-アイコン] アイコン描画を ServerIcon に統一。
+              server-icon.png が存在すればそれを優先し、無い場合はエディション別
+              SVG (従来の TYPE_ICONS と同じ見た目) を表示する。 */}
+          <ServerIcon server={server} size={56} className="rounded-2xl" />
 
           <div className="flex-1 min-w-0">
             <div className="flex items-start justify-between gap-2 flex-wrap">
@@ -120,32 +143,38 @@ export default function ServerCard({ server, onRefresh, onDelete }: Props) {
                   {server.display_name || server.name}
                 </h3>
                 <p className="text-xs text-gray-400 mt-0.5 font-mono">
-                  {server.server_type} {server.mc_version && `· ${server.mc_version}`} · :{server.port}
+                  {/* [改修②-種別名] 生の server_type ではなく i18n 済みの種別名
+                      (詳細画面と同一) を表示する。 */}
+                  {serverTypeLabel} {server.server_type === 'bedrock' ? (server.bedrock_version ? `· v${server.bedrock_version}` : `· ${t('server_detail.bedrock_latest') || 'Latest'}`) : (server.mc_version && `· ${server.mc_version}`)} · :{server.port}
                 </p>
               </div>
               <span className={`text-xs font-bold px-3 py-1 rounded-full flex items-center gap-1.5 flex-shrink-0 ${statusColor}`}>
                 <span className={`w-1.5 h-1.5 rounded-full ${
-                  server.status === 'running' ? 'bg-green-500 animate-pulse' :
+                  server.status === 'running' || isInstalling ? 'bg-green-500 animate-pulse' :
                   server.status === 'crashed' ? 'bg-red-500 animate-pulse' : 'bg-current'
                 }`} />
                 {statusLabel}
               </span>
             </div>
 
-            {server.status === 'running' && (
+            {server.status === 'running' && !isInstalling && (
               <div className="mt-2 flex items-center gap-3 text-xs text-gray-500">
                 <span>📍 {t('server_detail.port')} {server.port}</span>
                 <span>💾 {server.max_memory}</span>
               </div>
             )}
 
+            {/* [改修-i18n] ハードコードされていた日本語フォールバック
+                ('ディレクトリが見つかりません') を廃止。
+                servers.ghost_warning は ja_JP / en_US 両辞書に登録済みのため、
+                t() のみで両言語に対応できる。 */}
             {server.status === 'lost' && (
-              <p className="mt-1 text-xs text-purple-500 font-semibold">⚠️ {t('servers.ghost_warning') || 'ディレクトリが見つかりません'}</p>
+              <p className="mt-1 text-xs text-purple-500 font-semibold">⚠️ {t('servers.ghost_warning')}</p>
             )}
             {!server.eula_accepted && server.status !== 'lost' && (
               <p className="mt-1 text-xs text-orange-500 font-semibold">⚠️ EULA{t('server_detail.eula_status_no')}</p>
             )}
-            {!server.jar_ready && server.status === 'stopped' && server.status !== 'lost' && (
+            {!server.jar_ready && server.status === 'stopped' && !isInstalling && (
               <p className="mt-1 text-xs text-yellow-600 font-semibold">
                 {server.server_type === 'bedrock'
                   ? `⏳ ${t('servers.bedrock_binary_loading')}`
@@ -158,11 +187,12 @@ export default function ServerCard({ server, onRefresh, onDelete }: Props) {
       </Link>
 
       <div className="flex items-center gap-2 mt-4 flex-wrap">
-        {/* [Feature①] 各ボタンは actionLoading 時に即座に disabled + スピナー表示 */}
-        {(server.status === 'stopped' || server.status === 'crashed') ? (
+        {/* [今回追加] 起動ボタンは server.lifecycle.start 権限保持時のみ表示。
+            権限が無い場合はボタン自体を描画しない (無効化ではなく非表示)。 */}
+        {(server.status === 'stopped' || server.status === 'crashed') && !isInstalling && canStart ? (
           <button
             onClick={start}
-            disabled={!!actionLoading || !server.jar_ready || !server.eula_accepted || server.status === 'lost'}
+            disabled={!!actionLoading || !server.jar_ready || !server.eula_accepted}
             className="flex items-center gap-1.5 px-4 py-2 btn-puffy btn-puffy-green text-gray-700 font-bold text-sm rounded-2xl disabled:opacity-50 min-w-[80px] justify-center"
           >
             {actionLoading === 'start'
@@ -171,38 +201,59 @@ export default function ServerCard({ server, onRefresh, onDelete }: Props) {
             }
             {actionLoading === 'start' ? t('server_detail.processing') : t('server.action.start')}
           </button>
-        ) : server.status === 'running' ? (
+        ) : server.status === 'running' && !isInstalling && (canStop || canRestart) ? (
           <>
-            <button
-              onClick={stop}
-              disabled={!!actionLoading}
-              className="flex items-center gap-1.5 px-4 py-2 btn-puffy btn-puffy-pink text-gray-700 font-bold text-sm rounded-2xl disabled:opacity-50 min-w-[80px] justify-center"
-            >
-              {actionLoading === 'stop'
-                ? <RefreshCw size={14} className="animate-spin" />
-                : <Square size={14} />
-              }
-              {actionLoading === 'stop' ? t('server_detail.processing') : t('server.action.stop')}
-            </button>
-            <button
-              onClick={restart}
-              disabled={!!actionLoading}
-              className="flex items-center gap-1.5 px-4 py-2 btn-puffy text-gray-700 font-bold text-sm rounded-2xl disabled:opacity-50 min-w-[90px] justify-center"
-            >
-              {actionLoading === 'restart'
-                ? <RefreshCw size={14} className="animate-spin" />
-                : <RotateCcw size={14} />
-              }
-              {actionLoading === 'restart' ? t('server_detail.processing') : t('server.action.restart')}
-            </button>
+            {canStop && (
+              <button
+                onClick={stop}
+                disabled={!!actionLoading}
+                className="flex items-center gap-1.5 px-4 py-2 btn-puffy btn-puffy-pink text-gray-700 font-bold text-sm rounded-2xl disabled:opacity-50 min-w-[80px] justify-center"
+              >
+                {actionLoading === 'stop'
+                  ? <RefreshCw size={14} className="animate-spin" />
+                  : <Square size={14} />
+                }
+                {actionLoading === 'stop' ? t('server_detail.processing') : t('server.action.stop')}
+              </button>
+            )}
+            {canRestart && (
+              <button
+                onClick={restart}
+                disabled={!!actionLoading}
+                className="flex items-center gap-1.5 px-4 py-2 btn-puffy text-gray-700 font-bold text-sm rounded-2xl disabled:opacity-50 min-w-[90px] justify-center"
+              >
+                {actionLoading === 'restart'
+                  ? <RefreshCw size={14} className="animate-spin" />
+                  : <RotateCcw size={14} />
+                }
+                {actionLoading === 'restart' ? t('server_detail.processing') : t('server.action.restart')}
+              </button>
+            )}
           </>
         ) : (
-          <span className="text-xs text-gray-400 font-semibold px-2 animate-pulse">
-            {t('server_detail.processing')}
-          </span>
+          (isInstalling || server.status === 'starting' || server.status === 'stopping') && (
+            // [TSK-02 改修] 遷移中表示をコンソール画面のデザイン
+            // (RefreshCw スピナー + server_detail.processing テキスト) に統一する。
+            <span className="flex items-center gap-1.5 text-xs text-gray-400 font-semibold px-2 animate-pulse">
+              <RefreshCw size={12} className="animate-spin" />
+              {t('server_detail.processing')}
+            </span>
+          )
         )}
 
         <div className="ml-auto flex gap-1">
+          {/* [今回追加] 削除ボタン (server.delete 権限保持時のみ表示)。
+              従来は onDelete が渡されていてもカード上に導線が無かったため、
+              権限制御と合わせて削除ボタンを追加する。 */}
+          {canDelete && onDelete && (
+            <button
+              onClick={(e) => { e.preventDefault(); onDelete() }}
+              className="p-2 rounded-xl hover:bg-red-50 dark:hover:bg-red-900/30 transition-colors"
+              title={t('servers.delete_modal_title')}
+            >
+              <Trash2 size={16} className="text-red-400" />
+            </button>
+          )}
           <Link
             href={`/servers/${server.id}/console`}
             className="p-2 rounded-xl hover:bg-pastel-blue/20 transition-colors"

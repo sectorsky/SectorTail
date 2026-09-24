@@ -1,0 +1,501 @@
+"""[今回追加: インポート刷新 Part 04] Phase 4 ワーカー。
+
+要件 REQ-009〜REQ-012 / REQ-015〜REQ-019 / REQ-020(import_tasks 永続化) /
+REQ-024 / REQ-026(完了/失敗/EULA/サニタイズ/スキップ)。
+全体編 §F-5 の 10 ステップと §H-3 のシグネチャ契約どおりに実装する。
+
+処理順序 (§F-5):
+  ① アーカイブ安全性付き展開 (エントリ単位スキップ + config_json.warnings 記録)
+  ② ルート平坦化 (単一フォルダ + サーバーマーカーのみ)
+  ③ Minecraft 種別/バージョン判定 (不能/曖昧は failed + IMPORT_VALIDATION)
+  ④ OS 補正 (Windows 名サニタイズ / Unix は .sh と許可リストのみ 0755)
+  ⑤ server.properties 既存キーのみ更新 (apply_import_properties。不在時は作成しない)
+  ⑥ EULA (明示同意時のみ eula.txt 生成/更新 + 監査 import.eula_change)
+  ⑦ 本番配置前の名前競合を DB + FS で再確認
+  ⑧ 同一 FS は atomic rename、跨ぎは copytree + 削除
+  ⑨ DB 登録 (MinecraftServer 挿入。AuditLog は ip_address を使用)
+  ⑩ import_sessions.status='completed'・server_id 記録 + バックアップ排他 (REQ-019)
+
+- TaskManager (type="import") の親タスク進捗と import_tasks の
+  phase/progress_percent 永続化を行う (フェーズ内/全体の分離は Part 05 の
+  compute_session_progress が担う)。
+- [今回追加: インポート刷新 Part 05] 完了時 / 失敗時に通知センターへ
+  NotificationService.create で通知する (REQ-022。既存 IF のみ利用)。
+- 重い処理は asyncio.to_thread で逃がし、イベントループをブロックしない (§11)。
+  asyncio.CancelledError は再送出する。
+- 失敗時は作りかけを回収し status='failed' + 安定コード + 監査 import.fail。
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import os
+import platform
+import shutil
+import stat
+from pathlib import Path
+from typing import Any, Optional
+
+from sqlalchemy import select
+
+from core.config import settings
+from core.platform_utils import is_windows
+from models import ImportSession, ImportTask, MinecraftServer, User
+from services import import_session_service as svc
+from services import server_properties
+from services.backup_state import get_lock  # REQ-019: 既存の共通排他機構 (backup_runtime と同一)
+from services.import_engine import archives, flatten, minecraft_detect, os_fixups
+from services.notification_service import NotificationService  # [今回追加: Part 05] REQ-022
+from services.java_manager import get_required_java
+from services.task_manager import TaskManager
+
+logger = logging.getLogger(__name__)
+
+# フェーズごとの親タスク進捗 (import 側の重み付け §F-7: extract 60-80 / process 80-92 / register 92-100)
+# local (directory/orphan) は scan 0-10 / process 10-60 / register 60-100〔補完 C-07〕
+_PHASE_PROGRESS_ARCHIVE = {"extracting": 70, "processing": 86, "registering": 96}
+_PHASE_PROGRESS_LOCAL = {"scanning": 5, "processing": 35, "registering": 80}
+
+
+class _Phase4Failure(Exception):
+    """記録済みの失敗 (_fail で DB・監査・タスクへ反映済み)。"""
+
+
+class _Phase4Aborted(Exception):
+    """キャンセル等による中断。"""
+
+
+# ──────────────────────────────────────────────
+# [今回追加: インポート刷新 Part 05] 通知センター統合 (REQ-022 / §H-7)
+# ──────────────────────────────────────────────
+
+
+async def _notify_import_completed(db, session: ImportSession, server: MinecraftServer,
+                                   config: dict[str, Any]) -> None:
+    """完了通知を通知センターへ送る (REQ-022: サーバー名 + 確定ポート)。
+
+    既存の ``NotificationService.create`` IF のみ利用する (保護リスト §C-3)。
+    detail JSON にサーバー名・ポート・警告件数・サニタイズ変更・EULA 変更を
+    格納し、フロント (NotificationCenter) が確認導線を表示できるようにする。
+    title/message は ``i18n:<key>?param=value`` 形式で、表示文言の最終翻訳は
+    フロントが行う (REQ-025。パラメータは core.i18n_helper._i18n_param で
+    URL エンコードする)。
+    """
+    from core.i18n_helper import _i18n_param
+
+    detail = {
+        "server_name": server.name,
+        "port": server.port,
+        "warnings_count": len(config.get("warnings") or []),
+        "sanitized": list(config.get("sanitized") or []),
+        "eula_changed": bool(config.get("eula_accepted")),
+        "session_id": session.id,
+    }
+    await NotificationService.create(
+        db,
+        type="import",
+        title="i18n:notif.import_completed",
+        message=(f"i18n:notif.import_completed?name={_i18n_param(server.name)}"
+                 f"&port={server.port}"),
+        detail=json.dumps(detail, ensure_ascii=False),
+        server_id=server.id,
+        user_id=session.user_id,
+    )
+
+
+async def _notify_import_failed(db, session: ImportSession, code: str,
+                                i18n_key: str, params: dict[str, Any]) -> None:
+    """失敗通知を通知センターへ送る (REQ-022: エラーコード + i18n キー + 詳細導線)。
+
+    detail JSON に安定エラーコード・i18n キー・パラメータ・セッション ID を
+    格納し、クリックでセッション詳細 (警告・エラー内容) へ遷移できるようにする。
+    """
+    from core.i18n_helper import _i18n_param
+
+    detail = {
+        "error_code": code,
+        "i18n_key": i18n_key,
+        "params": params or {},
+        "session_id": session.id,
+    }
+    await NotificationService.create(
+        db,
+        type="import",
+        title="i18n:notif.import_failed",
+        message=(f"i18n:notif.import_failed?name={_i18n_param(session.target_server_name)}"
+                 f"&code={_i18n_param(code)}"),
+        detail=json.dumps(detail, ensure_ascii=False),
+        server_id=session.server_id,
+        user_id=session.user_id,
+    )
+
+
+def _load_config(session: ImportSession) -> dict[str, Any]:
+    try:
+        value = json.loads(session.config_json or "{}")
+    except (ValueError, TypeError):
+        value = {}
+    return value if isinstance(value, dict) else {}
+
+
+def _save_config(session: ImportSession, config: dict[str, Any]) -> None:
+    session.config_json = json.dumps(config, ensure_ascii=False)
+
+
+def _force_remove_readonly(func, path, _exc_info) -> None:
+    """Windows の読み取り専用ファイルを削除可能にする (routers/servers.py._safe_rmtree 相当)。"""
+    try:
+        os.chmod(path, stat.S_IWRITE)
+        func(path)
+    except OSError:
+        logger.warning("作業ディレクトリの削除に失敗しました: %s", path, exc_info=True)
+
+
+def _remove_tree(path: Path) -> None:
+    """作りかけディレクトリを回収する (_safe_rmtree 相当。存在しなければ何もしない)。"""
+    if not path.exists():
+        return
+    if platform.system().lower() == "windows":
+        shutil.rmtree(path, onerror=_force_remove_readonly)
+    else:
+        shutil.rmtree(path)
+
+
+def _eula_file_accepted(eula_path: Path) -> bool:
+    """既存 eula.txt に eula=true が含まれるか (読み取り失敗時は False)。"""
+    if not eula_path.is_file():
+        return False
+    try:
+        return "eula=true" in eula_path.read_bytes().decode("utf-8", errors="replace").lower()
+    except (PermissionError, OSError):
+        return False
+
+
+def _write_eula_true(eula_path: Path) -> None:
+    """eula.txt の eula キーを true にする (既存行・コメントを保持。無ければ追記)。"""
+    lines: list[str] = []
+    if eula_path.is_file():
+        try:
+            lines = eula_path.read_bytes().decode("utf-8", errors="replace").splitlines()
+        except (PermissionError, OSError):
+            lines = []
+    out: list[str] = []
+    written = False
+    for line in lines:
+        stripped = line.strip()
+        if stripped and not stripped.startswith("#") and stripped.partition("=")[0].strip() == "eula":
+            out.append("eula=true")
+            written = True
+        else:
+            out.append(line)
+    if not written:
+        out.append("eula=true")
+    eula_path.write_text("\n".join(out) + "\n", encoding="utf-8")
+
+
+async def run_import_phase4(task_id: str, session_id: str) -> None:
+    """Phase 4 全体を実行する (§H-3 契約)。
+
+    TaskManager (type="import") の進捗更新と import_tasks の永続化を行う。
+    失敗時は status='failed' + 安定コード + 監査 import.fail を記録し、
+    作りかけのステージングを回収する。完了/失敗時は通知センターへ通知する
+    (Part 05 / REQ-022)。
+    """
+    # テストでのセッションファクトリ差し替えと循環 import 回避のため遅延 import。
+    from database import AsyncSessionLocal
+
+    bg = TaskManager.create(label="i18n:tasks.import_label", task_type="import")
+    async with AsyncSessionLocal() as db:
+        session = await db.get(ImportSession, session_id)
+        if session is None:
+            logger.error("Phase 4: セッションが見つかりません (id=%s)", session_id)
+            TaskManager.error(bg.id, detail="i18n:api.import.not_found")
+            return
+        itask = await db.get(ImportTask, task_id)
+        owner = await db.get(User, session.user_id) or User(id=session.user_id)
+
+        config = _load_config(session)
+        is_local = session.import_type in ("directory", "orphan")
+        move = not is_local
+        staging = svc.staging_dir_for(session.id)
+        if session.import_type == "archive":
+            work_root = staging / "payload"
+        elif session.import_type == "folder":
+            work_root = staging
+        else:
+            work_root = Path(str(config.get("source_path") or ""))
+        dest = Path(settings.SERVERS_DIR).resolve() / session.target_server_name if move else work_root
+
+        async def _fail(code: str, i18n_key: str, params: dict[str, Any]) -> None:
+            """失敗を記録する: 安定コード + failed + 監査 import.fail + ポート解放 + 残骸回収。"""
+            session.error_code = code
+            session.error_detail = i18n_key
+            if itask is not None:
+                itask.status = "error"
+                itask.error_code = code
+                itask.completed_at = svc._utcnow()
+            if session.status not in ("completed", "failed", "cancelled", "expired"):
+                await svc.transition(db, session, "failed")
+            await svc.audit_import(db, owner, "import.fail", session, f"code={code}")
+            await svc.release_port_reservation(db, session)
+            await db.commit()
+            # [今回追加: インポート刷新 Part 05] 失敗の通知センター統合 (REQ-022)。
+            # 通知の失敗で本体の失敗処理を壊さないよう捕捉し、警告ログを残す
+            # (握りつぶしではなく記録して継続)。
+            try:
+                await _notify_import_failed(db, session, code, i18n_key, params)
+            except Exception:  # noqa: BLE001
+                logger.warning("失敗通知の送信に失敗しました (session=%s)", session_id, exc_info=True)
+            TaskManager.error(bg.id, detail=f"i18n:{i18n_key}")
+            if move:
+                try:
+                    await asyncio.to_thread(_remove_tree, staging)
+                except OSError:
+                    logger.warning("ステージングの回収に失敗しました: %s", staging, exc_info=True)
+            raise _Phase4Failure(code)
+
+        async def _set_phase(new_status: str, phase_label: str) -> None:
+            """状態遷移 + import_tasks 永続化 + TaskManager 進捗更新。キャンセル検知も行う。"""
+            await db.refresh(session)
+            if session.status in ("cancelling", "cancelled"):
+                raise _Phase4Aborted()
+            if session.status != new_status:
+                await svc.transition(db, session, new_status)
+            progress = (_PHASE_PROGRESS_LOCAL if is_local else _PHASE_PROGRESS_ARCHIVE).get(phase_label, 0)
+            if itask is not None:
+                itask.phase = phase_label
+                itask.progress_percent = progress
+            session.last_heartbeat = svc._utcnow()
+            await db.commit()
+            TaskManager.update(bg.id, progress, detail=f"i18n:tasks.import_phase_{phase_label}")
+
+        try:
+            # ── ① 展開 (archive のみ) / スキャン (local) ──
+            if session.import_type == "archive":
+                await _set_phase("extracting", "extracting")
+                archive_file = staging / "archive.bin"
+                source_name = str(config.get("source_name") or "archive.bin")
+                try:
+                    fmt = archives.detect_archive_format(archive_file, source_name)
+                except ValueError:
+                    await _fail("IMPORT_ARCHIVE_UNSUPPORTED", "api.import.archive_unsupported",
+                                {"file_name": source_name})
+                    return
+                try:
+                    report = await archives.extract_archive(
+                        archive_file, work_root, fmt=fmt, limits=archives.default_limits(),
+                    )
+                except archives.ExtractTooLarge as exc:
+                    await _fail("IMPORT_TOO_LARGE", "api.import.too_large",
+                                {"reason": exc.reason, "limit": exc.limit})
+                    return
+                for warning in report.warnings:
+                    await svc.append_warning(db, session, str(warning.get("code") or "unsafe_entry"),
+                                             str(warning.get("path") or ""), str(warning.get("detail") or ""))
+                # append_warning が session.config_json を更新するため、ローカルの
+                # config を再読込して同期する (古い辞書の上書きで警告を消さない)。
+                config = _load_config(session)
+                config["skipped_entries_count"] = len(report.skipped)
+            elif is_local:
+                await _set_phase("processing", "scanning")
+
+            # ── ② 平坦化 (upload 系のみ) ──
+            if move:
+                if session.import_type != "archive":
+                    await _set_phase("extracting", "extracting")
+                flatten_applied = await asyncio.to_thread(flatten.maybe_flatten, work_root)
+                config["flatten_applied"] = bool(flatten_applied)
+                # 平坦化 (一段除去) 後は work_root の内容が root 直下へ移動済みのため、
+                # 参照先は work_root のまま (内容が移動したのはパスではなくエントリ)。
+                # ただし一部環境で work_root 自体が削除される場合に備え、存在しない
+                # 場合は parent (root) を使う。
+                if not work_root.exists() and work_root.parent.exists():
+                    work_root = work_root.parent
+
+            # ── ③ Minecraft 判定 (REQ-012) ──
+            if not is_local:
+                await _set_phase("processing", "processing")
+            elif session.status != "processing":
+                await _set_phase("processing", "processing")
+            detected = await asyncio.to_thread(minecraft_detect.detect_server, work_root)
+            config["detected"] = {
+                "server_type": detected.server_type,
+                "mc_version": detected.mc_version,
+                "ambiguous": detected.ambiguous,
+            }
+            cfg_type = str(config.get("server_type") or "").lower()
+            if detected.server_type == "bedrock":
+                server_type = "bedrock"
+            elif cfg_type and cfg_type != "vanilla":
+                server_type = cfg_type
+            else:
+                server_type = detected.server_type
+            if server_type not in minecraft_detect.ALLOWED_SERVER_TYPES:
+                await _fail("IMPORT_VALIDATION", "api.import.invalid_request",
+                            {"reason": "invalid_server_type", "server_type": server_type})
+                return
+            if detected.ambiguous and not config.get("jar_file"):
+                await _fail("IMPORT_VALIDATION", "api.import.invalid_request",
+                            {"reason": "ambiguous_server", "candidates": detected.candidates})
+                return
+            jar_file = str(config.get("jar_file") or detected.jar_file or ("" if server_type == "bedrock" else "server.jar"))
+            mc_version = str(config.get("mc_version") or detected.mc_version or "")
+            java_ver = get_required_java(mc_version) if mc_version and server_type != "bedrock" else 25
+
+            # ── ④ OS 補正 (REQ-024) ──
+            fixups = await asyncio.to_thread(os_fixups.apply_os_fixups, work_root, server_type=server_type)
+            config["sanitized"] = list(fixups.get("renamed") or [])
+            if fixups.get("renamed"):
+                await svc.audit_import(db, owner, "import.sanitize", session,
+                                       f"renamed={len(fixups['renamed'])}")
+                await db.flush()
+
+            # ── ⑤ server.properties 既存キーのみ更新 (REQ-015) ──
+            if session.assigned_port is None:
+                port, secondary = await svc.reserve_port(db, server_type, None)
+                session.assigned_port = port
+                session.port_secondary = secondary
+                await db.flush()
+            # 予約ポートを確定値として取得 (以降の DB 登録・完了判定でも使用するため
+            # ここで確定させる。None のまま後続へ進まない)。
+            final_port = int(session.assigned_port)
+            await asyncio.to_thread(
+                server_properties.apply_import_properties,
+                str(work_root),
+                server_type=server_type,
+                port=final_port,
+                port_secondary=session.port_secondary,
+            )
+            _save_config(session, config)
+
+            # ── ⑥ EULA (REQ-016: 明示同意時のみ生成/更新 + 監査) ──
+            eula_path = work_root / "eula.txt"
+            consent = bool(config.get("eula_accepted"))
+            existing_eula = await asyncio.to_thread(_eula_file_accepted, eula_path)
+            if consent:
+                await asyncio.to_thread(_write_eula_true, eula_path)
+                await svc.audit_import(db, owner, "import.eula_change", session, "eula=true")
+            eula_accepted = consent or existing_eula
+
+            # ── ⑦ 名前競合の再確認 (DB + FS。REQ-017) ──
+            await _set_phase("registering", "registering")
+            result = await db.execute(
+                select(MinecraftServer.id).where(MinecraftServer.name == session.target_server_name).limit(1)
+            )
+            if result.first() is not None or (move and dest.exists()):
+                await _fail("IMPORT_NAME_IN_USE", "api.import.name_in_use",
+                            {"name": session.target_server_name})
+                return
+
+            # ── ⑧ アトミック配置 (同一 FS は rename、跨ぎは copytree+削除。REQ-017) ──
+            if move:
+                await asyncio.to_thread(dest.parent.mkdir, parents=True, exist_ok=True)
+                try:
+                    await asyncio.to_thread(os.replace, work_root, dest)
+                except OSError:
+                    # ファイルシステム跨ぎ等: コピー + 元削除へフォールバック
+                    await asyncio.to_thread(shutil.copytree, work_root, dest)
+                    await asyncio.to_thread(_remove_tree, work_root)
+
+            # ── ⑨ DB 登録 (REQ-017 / REQ-026) ──
+            _save_config(session, config)
+            if is_windows():
+                default_launch = "bedrock_server.exe"
+            else:
+                default_launch = "bedrock_server"
+            is_bedrock = server_type == "bedrock"
+            max_memory = str(config.get("max_memory") or ("" if is_bedrock else "2G"))
+            min_memory = str(config.get("min_memory") or ("" if is_bedrock else "1G"))
+            server = MinecraftServer(
+                name=session.target_server_name,
+                display_name=session.display_name or session.target_server_name,
+                server_type=server_type,
+                mc_version=mc_version,
+                java_version=str(java_ver),
+                port=int(session.assigned_port),
+                port_secondary=session.port_secondary,
+                max_memory=max_memory,
+                min_memory=min_memory,
+                jvm_args="",
+                jar_file=("" if is_bedrock else jar_file),
+                launch_file=(default_launch if is_bedrock else jar_file),
+                motd=(
+                    server_properties.normalize_bedrock_server_name("A Minecraft Server powered by Sector-Tail")
+                    if is_bedrock
+                    else server_properties.encode_java_motd_for_properties(
+                        "A Minecraft Server powered by Sector-Tail", mc_version
+                    )
+                ),
+                auto_restart=False,
+                directory=str(dest.resolve()),
+                status="stopped",
+                eula_accepted=eula_accepted,
+                rcon_enabled=False,
+            )
+            db.add(server)
+            await db.flush()  # server.id を確定させる
+            session.server_id = server.id
+            await svc.audit_import(db, owner, "import.complete", session,
+                                   f"server_id={server.id} port={server.port}")
+
+            # ── ⑩ 完了 + ポート予約引き継ぎ (解放) + 永続化 ──
+            await svc.transition(db, session, "completed")
+            await svc.release_port_reservation(db, session)
+            if itask is not None:
+                itask.status = "done"
+                itask.progress_percent = 100
+                itask.completed_at = svc._utcnow()
+            await db.commit()
+
+            # upload 系のステージング残骸 (archive.bin 等) を回収する
+            if move:
+                try:
+                    await asyncio.to_thread(_remove_tree, staging)
+                except OSError:
+                    logger.warning("ステージングの回収に失敗しました: %s", staging, exc_info=True)
+
+            # REQ-019: 登録後サーバーに対して既存の共通排他ロックを取得し、
+            # 対象サーバーのバックアップとの競合を防止する (対象外は止めない)。
+            async with get_lock(server.id):
+                pass
+
+            # [今回追加: インポート刷新 Part 05] 完了の通知センター統合 (REQ-022)。
+            # 通知の失敗で完了済みの登録結果を巻き戻さないよう捕捉し、
+            # 警告ログを残す (握りつぶしではなく記録して継続)。
+            try:
+                await _notify_import_completed(db, session, server, config)
+            except Exception:  # noqa: BLE001
+                logger.warning("完了通知の送信に失敗しました (session=%s)", session_id, exc_info=True)
+
+            TaskManager.done(bg.id)
+        except _Phase4Failure:
+            return
+        except _Phase4Aborted:
+            logger.info("Phase 4 はキャンセルされました (session=%s)", session_id)
+            try:
+                if itask is not None:
+                    itask.status = "cancelled"
+                    itask.completed_at = svc._utcnow()
+                    await db.commit()
+            except Exception:  # noqa: BLE001
+                logger.warning("キャンセル状態の永続化に失敗しました", exc_info=True)
+            TaskManager.error(bg.id, detail="cancelled")
+            if move:
+                try:
+                    await asyncio.to_thread(_remove_tree, staging)
+                except OSError:
+                    logger.warning("ステージングの回収に失敗しました: %s", staging, exc_info=True)
+            return
+        except asyncio.CancelledError:
+            # §11: CancelledError は再送出する
+            raise
+        except Exception:  # noqa: BLE001
+            logger.error("Phase 4 が想定外の例外で失敗しました (session=%s)", session_id, exc_info=True)
+            try:
+                await _fail("IMPORT_INTERNAL", "api.import.internal_error", {})
+            except _Phase4Failure:
+                pass
+            except Exception:  # noqa: BLE001
+                logger.error("failed への遷移自体に失敗しました (session=%s)", session_id, exc_info=True)
+            return

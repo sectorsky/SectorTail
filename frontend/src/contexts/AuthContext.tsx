@@ -1,28 +1,86 @@
 'use client'
+/**
+ * AuthContext
+ *
+ * [今回拡張: ロール管理基盤]
+ *   - AuthUser に roles / permissions を追加。
+ *   - hasPermission(key) ヘルパを提供し、フロント UI (ナビ / ボタン活性化) の
+ *     表示制御を permission key ベースに統一する。
+ *   - 既存の admin ユーザー (role === "admin") は hasPermission が常に true を返す
+ *     (バックエンドの require_admin / require_permission の挙動と整合)。
+ *
+ * [過去修正]
+ *   - AuthUser に is_active / status / permission_level を追加。
+ *   - logout() でサーバー側の /auth/logout を呼び監査ログを記録するようにした。
+ */
 import React, {
   createContext, useContext, useState,
-  useEffect, useRef, ReactNode,
+  useEffect, useRef, ReactNode, useCallback,
 } from 'react'
 import Cookies from 'js-cookie'
-import { authApi } from '@/lib/api'
+import { authApi, setAuthCookie, clearAuthCookie } from '@/lib/api'
+import type { RoleBrief } from '@/types'
+
+export interface PermissionGrantBrief {
+  permission_key: string
+  effect: 'allow' | 'deny'
+  server_id?: string | null
+}
 
 export interface AuthUser {
   id: string
   username: string
   display_name: string
   role: string
-  /** DB に保存されたユーザーの言語設定。空文字はブラウザ言語自動検知を意味する */
+  is_active: boolean
+  status: 'active' | 'disabled'
+  permission_level: number
   language_preference: string
+  /** [今回追加] MFA (TOTP) が有効か */
+  mfa_enabled?: boolean
+  /** [今回改修] MFA 運用区分が「必須」かつ未設定か (旧: 未設定の admin のみ true) */
+  mfa_required?: boolean
+  /** [今回追加] MFA 運用区分 (required=必須 / optional=任意 / disabled=不要) */
+  mfa_policy?: 'required' | 'optional' | 'disabled'
+  /** [今回追加] ログイン時の MFA 案内を表示しない選択 (セキュリティ設定から再表示可能) */
+  mfa_setup_dismissed?: boolean
+  // [今回改修] allowed_servers (ユーザー個別スコープ) は廃止したため API から返却されない。
+  /** [今回追加] 割り当てられているロール (最小情報) */
+  roles?: RoleBrief[]
+  /** [今回追加] ロール群から合算された permission key の配列 */
+  permissions?: string[]
+  /** [今回追加] 有効な個別権限 (allow / deny と対象サーバー)。 */
+  permission_grants?: PermissionGrantBrief[]
+  /** [今回追加] グループ由来の個別権限 (allow / deny と対象サーバー。優先度はユーザー個別より低い)。 */
+  group_permission_grants?: PermissionGrantBrief[]
+  /**
+   * [今回改修] サーバースコープ評価結果 (null=全サーバー許可 / 配列=許可 ID のみ)。
+   * 付与ロールの「アクセス可能なサーバー」和集合のみで評価される
+   * (ユーザー個別スコープは廃止)。
+   * undefined (未取得) は fail-safe で「何も許可しない」として扱う。
+   */
+  server_scope_allowed?: string[] | null
 }
 
 interface AuthContextType {
   user: AuthUser | null
   token: string | null
   login: (username: string, password: string) => Promise<void>
+  /** [今回追加] ログイン第 2 段階: mfa_token + TOTP コードでログインを完了する。 */
+  loginWithMfa: (mfaToken: string, code: string) => Promise<void>
   logout: () => void
   isLoading: boolean
-  /** ログイン後に /auth/me を再取得して user を更新する（言語設定変更後に使用） */
   refreshUser: () => Promise<void>
+  /** [今回追加] MFA 有効化直後などにユーザー情報を即時更新するためのセッター */
+  setUser: React.Dispatch<React.SetStateAction<AuthUser | null>>
+  /**
+   * [今回追加] 指定 permission key を現在ユーザーが保持しているかを判定する。
+   * ・User.role === "admin" は常に true (既存 admin 特権を維持)。
+   * ・permissions が未取得 / 未定義の場合は false (fail-safe: 未設定なら拒否)。
+   */
+  hasPermission: (key: string) => boolean
+  /** [今回追加] サーバー依存 permission を「対象サーバー単位」で評価する。 */
+  hasServerPermission: (key: string, serverId: string) => boolean
 }
 
 const AuthContext = createContext<AuthContextType | null>(null)
@@ -50,7 +108,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       authApi.me()
         .then(res => { setUser(res.data as AuthUser) })
         .catch(() => {
-          Cookies.remove('token')
+          clearAuthCookie()
           setToken(null)
           setUser(null)
         })
@@ -62,22 +120,115 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = async (username: string, password: string) => {
     const res = await authApi.login(username, password)
+    const data = res.data
+    // [今回改修] MFA のログイン挙動はユーザーごとの運用区分 (mfa_policy) に従う。
+    //   ・MFA 有効        → コード入力 (MFA_REQUIRED)
+    //   ・必須かつ未設定  → 初回セットアップ強制 (MFA_SETUP_REQUIRED)
+    //   ・任意かつ未設定  → セットアップ案内 (MFA_SUGGESTED。スキップ可能)
+    //   ・不要            → 通常ログイン (案内なし)
+    // 呼び出し側 (ログインページ) が code を検出して対応する UI へ遷移する。
+    if (data?.mfa_required || data?.mfa_setup_required || data?.mfa_setup_suggested) {
+      const err: any = new Error('mfa_required')
+      err.code = data.mfa_setup_required
+        ? 'MFA_SETUP_REQUIRED'
+        : data.mfa_setup_suggested
+          ? 'MFA_SUGGESTED'
+          : 'MFA_REQUIRED'
+      err.mfaToken = data.mfa_token
+      throw err
+    }
+    const { access_token } = data
+    setAuthCookie(access_token)
+    setToken(access_token)
+    const meRes = await authApi.me()
+    setUser(meRes.data as AuthUser)
+  }
+
+  // [今回追加] ログイン第 2 段階: mfa_token + TOTP コードでログインを完了する。
+  const loginWithMfa = async (mfaToken: string, code: string) => {
+    const res = await authApi.mfaVerify(mfaToken, code)
     const { access_token } = res.data
-    Cookies.set('token', access_token, { expires: 1, sameSite: 'lax' })
+    setAuthCookie(access_token)
     setToken(access_token)
     const meRes = await authApi.me()
     setUser(meRes.data as AuthUser)
   }
 
   const logout = () => {
-    Cookies.remove('token')
+    try { authApi.logout().catch(() => {}) } catch {}
+    clearAuthCookie()
     setToken(null)
     setUser(null)
     window.location.replace('/')
   }
 
+  const hasPermission = useCallback((key: string) => {
+    if (!user) return false
+    // 優先順位 1: disabled ユーザーは一律拒否 (fail-safe)。
+    if (!user.is_active) return false
+    // 優先順位 2: 既存 admin 特権を尊重: role が admin なら常に許可。
+    // (バックエンドの require_permission も同じ短絡経路を持つ)
+    if (user.role === 'admin') return true
+    // 優先順位 3〜8 (個別 deny / allow / グループ / ロール由来) は
+    // バックエンド /auth/me の permissions 集合に合成済みのため、
+    // ここではその集合の所属だけを見る (サーバー非依存キー)。
+    if (!Array.isArray(user.permissions)) return false
+    return user.permissions.includes(key)
+  }, [user])
+
+  // [今回追加] グループ由来の個別権限評価。戻り値: 'allow' / 'deny' / undefined。
+  // 対象サーバー限定 grant はグローバル grant より優先される。
+  const hasGroupGrant = useCallback((key: string, serverId: string) => {
+    if (!user || !key || !serverId) return undefined
+    const grants = Array.isArray(user.group_permission_grants)
+      ? user.group_permission_grants.filter((g) => g.permission_key === key)
+      : []
+    if (grants.some((g) => g.effect === 'deny' && (g.server_id === serverId || g.server_id === null || g.server_id === undefined))) {
+      return 'deny'
+    }
+    if (grants.some((g) => g.effect === 'allow' && (g.server_id === serverId || g.server_id === null || g.server_id === undefined))) {
+      return 'allow'
+    }
+    return undefined
+  }, [user])
+
+  // [今回改修] サーバー依存 permission を「対象サーバー単位」で優先順位どおり評価する。
+  //   (1) disabled → 拒否 / (2) admin → 許可
+  //   (3) ユーザー個別 deny (対象 or グローバル) → 拒否
+  //   (4) ユーザー個別 allow (対象 or グローバル) → 許可
+  //   (5) グループ個別 deny → 拒否 (ユーザー個別 allow より弱い)
+  //   (6) グループ個別 allow → 許可
+  //   (7)(8) ユーザー直結 / グループ経由ロール由来 + サーバースコープ → 許可
+  //   (9) サーバー限定 allow のみ → 許可 / (10) それ以外 → 拒否。
+  // バックエンド permission_service.user_has_server_permission と 1:1 で一致させる。
+  const hasServerPermission = useCallback((key: string, serverId: string) => {
+    if (!user || !key || !serverId) return false
+    if (!user.is_active) return false
+    if (user.role === 'admin') return true
+    const grants = Array.isArray(user.permission_grants)
+      ? user.permission_grants.filter((g) => g.permission_key === key)
+      : []
+    // 個別 deny はあらゆる allow より優先 (対象サーバー限定 or グローバル)。
+    if (grants.some((g) => g.effect === 'deny' && (g.server_id === serverId || g.server_id === null || g.server_id === undefined))) {
+      return false
+    }
+    // 個別 allow (対象サーバー限定 or グローバル)。
+    if (grants.some((g) => g.effect === 'allow' && (g.server_id === serverId || g.server_id === null || g.server_id === undefined))) {
+      return true
+    }
+    // 優先順位 5: グループ個別 deny (ユーザー個別 allow より弱く、ロール由来より強い)。
+    if (hasGroupGrant(key, serverId) === 'deny') return false
+    // 優先順位 6: グループ個別 allow。
+    if (hasGroupGrant(key, serverId) === 'allow') return true
+    // ロール由来: permission key を保持し、かつ対象サーバーがスコープ内。
+    if (!Array.isArray(user.permissions) || !user.permissions.includes(key)) return false
+    if (user.server_scope_allowed === null) return true
+    if (Array.isArray(user.server_scope_allowed)) return user.server_scope_allowed.includes(serverId)
+    return false
+  }, [user, hasGroupGrant])
+
   return (
-    <AuthContext.Provider value={{ user, token, login, logout, isLoading, refreshUser }}>
+    <AuthContext.Provider value={{ user, token, login, loginWithMfa, logout, isLoading, refreshUser, setUser, hasPermission, hasServerPermission }}>
       {children}
     </AuthContext.Provider>
   )

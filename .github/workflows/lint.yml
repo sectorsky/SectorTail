@@ -1,0 +1,15 @@
+name: lint
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  python-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      # [F-208] 対象を 3 ファイルから backend 全体に拡大
+      # (pyproject.toml 既存の per-file-ignores で互換維持)。
+      - run: uvx ruff check backend

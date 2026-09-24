@@ -1,0 +1,23 @@
+# Sector-Tail backend development requirements
+# ===================================================
+#
+# 開発者向けツール群の依存関係ファイル (本番環境には不要)。
+#
+# 含まれるもの:
+#   - 本番依存 (requirements.txt) への参照
+#   - Termux 専用依存 (requirements-termux.txt) への参照
+#       ※ Termux 上で作業する場合は requirements-termux.txt のみを
+#         インストールすればよく、本ファイルの -r requirements.txt 側は
+#         不要 (Termux ではインストール不能なパッケージを含む) 。
+#         PC (Windows / Ubuntu) 上でライセンス抽出を行う場合のみ、
+#         標準 + Termux の両要件を同一 venv にインストールする
+#         (アプローチA。docs/licensing.md 参照)。
+#   - pip-licenses: OSS ライセンス抽出ツール (バージョン固定)。
+#       frontend/scripts/generate-licenses.js から
+#       `python -m piplicenses` として呼び出される。
+
+-r requirements.txt
+# Termux 環境では下行をコメントアウトすること (上記注記参照)
+-r requirements-termux.txt
+
+pip-licenses==5.5.5

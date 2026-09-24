@@ -1,0 +1,101 @@
+from fastapi import APIRouter, Depends, Query
+from fastapi.responses import StreamingResponse
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select, desc, or_
+from typing import List, Optional
+from database import get_db
+from models import Notification
+from schemas import NotificationOut
+from core.security import require_permission
+# [F-204] CSV ヘッダーの i18n 化 (バックエンド内で最終文字列が必要なため
+# services.i18n_helper 経由で data/lang/*.json から文言を解決する)。
+from services.i18n_helper import translate
+import io
+import csv
+
+router = APIRouter()
+
+# [F-101] スラッシュ有り/無しの両方で直接マッチさせ、FastAPI の 307 リダイレクト (redirect_slashes) を根絶する。
+@router.get("", response_model=List[NotificationOut])
+@router.get("/", response_model=List[NotificationOut])
+async def list_notifications(
+    limit: int = Query(50),
+    offset: int = Query(0),
+    type: Optional[str] = None,
+    status: Optional[str] = None,
+    server_id: Optional[str] = None,
+    keyword: Optional[str] = None,
+    db: AsyncSession = Depends(get_db),
+    # [今回改修] 通知センターの閲覧は menu.notifications.read を要求。
+    current_user=Depends(require_permission("menu.notifications.read")),
+):
+    stmt = select(Notification)
+    if type: stmt = stmt.where(Notification.type == type)
+    if status: stmt = stmt.where(Notification.status == status)
+    if server_id: stmt = stmt.where(Notification.server_id == server_id)
+    if keyword:
+        stmt = stmt.where(or_(
+            Notification.title.ilike(f"%{keyword}%"),
+            Notification.message.ilike(f"%{keyword}%")
+        ))
+    # [今回改修] セキュリティ関連通知 (権限 / 認証 / 再認証 / セッション等) は
+    # 通知センターへ表示せず、監査ログへの記録のみとする (9.1 / 9.2)。
+    # サーバー関連通知 (起動 / 停止 / 再起動 / 強制停止 / 削除 / 新規構築 /
+    # バックアップ / リストア / ファイルアップロード等) は従来通り表示する (10)。
+    stmt = stmt.where(Notification.type != "security")
+
+    stmt = stmt.order_by(desc(Notification.created_at)).limit(limit).offset(offset)
+    result = await db.execute(stmt)
+    return result.scalars().all()
+
+@router.get("/export")
+async def export_notifications(
+    # [F-204] CSV ヘッダーの言語指定 (?lang=en_US 等)。未指定時はユーザーの
+    # language_preference、それも無ければ既定 (ja_JP) で解決する。
+    lang: Optional[str] = Query(None),
+    type: Optional[str] = None,
+    status: Optional[str] = None,
+    server_id: Optional[str] = None,
+    keyword: Optional[str] = None,
+    db: AsyncSession = Depends(get_db),
+    # [今回改修] CSV エクスポートも同じく menu.notifications.read を要求。
+    current_user=Depends(require_permission("menu.notifications.read")),
+):
+    stmt = select(Notification).order_by(desc(Notification.created_at))
+    if type: stmt = stmt.where(Notification.type == type)
+    if status: stmt = stmt.where(Notification.status == status)
+    if server_id: stmt = stmt.where(Notification.server_id == server_id)
+    if keyword:
+        stmt = stmt.where(or_(
+            Notification.title.ilike(f"%{keyword}%"),
+            Notification.message.ilike(f"%{keyword}%")
+        ))
+    # [今回改修] エクスポートでも一覧と同様に security 系通知を除外する (9.1)。
+    stmt = stmt.where(Notification.type != "security")
+
+    result = await db.execute(stmt)
+    notifications = result.scalars().all()
+    
+    output = io.StringIO()
+    writer = csv.writer(output)
+    # [F-204] CSV ヘッダーの英語ハードコードを廃止し i18n 化する。
+    lang_pref = (lang or getattr(current_user, "language_preference", "") or "").strip() or None
+    writer.writerow([
+        translate("notifications.csv.id", lang_pref),
+        translate("notifications.csv.type", lang_pref),
+        translate("notifications.csv.status", lang_pref),
+        translate("notifications.csv.title", lang_pref),
+        translate("notifications.csv.message", lang_pref),
+        translate("notifications.csv.progress", lang_pref),
+        translate("notifications.csv.created_at", lang_pref),
+        translate("notifications.csv.completed_at", lang_pref),
+    ])
+    for n in notifications:
+        writer.writerow([n.id, n.type, n.status, n.title, n.message, n.progress, n.created_at, n.completed_at])
+    
+    output.seek(0)
+    return StreamingResponse(
+        iter([output.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": "attachment; filename=notifications.csv"}
+    )

@@ -1,0 +1,38 @@
+import nextVitals from 'eslint-config-next/core-web-vitals'
+import nextTypescript from 'eslint-config-next/typescript'
+
+const stripReactRules = (config) => {
+  if (!config?.rules) {
+    return config
+  }
+
+  const rules = Object.fromEntries(
+    Object.entries(config.rules).filter(([ruleName]) => !ruleName.startsWith('react/')),
+  )
+
+  return {
+    ...config,
+    rules,
+  }
+}
+
+export default [
+  {
+    ignores: ['.next/**', 'out/**', 'build/**', 'next-env.d.ts', 'public/sw.js', 'eslint.config.mjs', 'next.config.js'],
+  },
+  ...nextVitals.map(stripReactRules),
+  ...nextTypescript.map(stripReactRules),
+  {
+    rules: {
+      '@typescript-eslint/no-explicit-any': 'off',
+      '@typescript-eslint/no-unused-vars': 'warn',
+      '@typescript-eslint/no-unused-expressions': 'warn',
+      '@next/next/no-img-element': 'off',
+      'react-hooks/exhaustive-deps': 'warn',
+      'react-hooks/immutability': 'off',
+      'react-hooks/set-state-in-effect': 'off',
+      'react-hooks/static-components': 'off',
+      '@typescript-eslint/ban-ts-comment': 'off',
+    },
+  },
+]

@@ -7,11 +7,24 @@ import { playerApi } from '@/lib/api'
 import { Users, ShieldBan, Star } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useI18n } from '@/contexts/I18nContext'
+import { useServerPageTitle } from '@/hooks/useServerPageTitle'
+// [今回追加] プレイヤー機能単位権限 (kick / ban / op / whitelist) による UI 表示制御。
+import { useAuth } from '@/contexts/AuthContext'
+import { PERM } from '@/lib/permissions'
 
 export default function PlayersPage() {
   const { t } = useI18n()
   const params   = useParams()
   const serverId = params.id as string
+  // [改修①] ページタイトルを「サーバー名 - ページ名」形式で表示する
+  // (i18n キー common.server_page_title を使用)。
+  const { title: pageTitle } = useServerPageTitle(serverId, 'players.title')
+  // [改修①] サーバー依存権限は対象サーバー単位で評価し、個別 deny をロールより優先。
+  const { hasServerPermission } = useAuth()
+  const canKick      = hasServerPermission(PERM.PLAYER_KICK, serverId)
+  const canBan       = hasServerPermission(PERM.PLAYER_BAN, serverId)
+  const canOp        = hasServerPermission(PERM.PLAYER_OP, serverId)
+  const canWhitelist = hasServerPermission(PERM.PLAYER_WHITELIST, serverId)
   const [online,      setOnline]      = useState<string[]>([])
   const [whitelist,   setWhitelist]   = useState<any[]>([])
   const [banned,      setBanned]      = useState<any[]>([])
@@ -24,8 +37,17 @@ export default function PlayersPage() {
     playerApi.banned(serverId).then(r => setBanned(r.data.banned)).catch(() => {})
   }, [serverId])
 
+  // [F-004] バックエンドは { applied: "live" | "offline" | "offline_partial" | "skipped" }
+  // を返す。オフライン反映・部分反映・スキップを成功トーストと区別して表示する。
   const act = async (fn: () => Promise<any>, msg: string) => {
-    try { await fn(); toast.success(msg) }
+    try {
+      const res = await fn()
+      const applied: string | undefined = res?.data?.applied
+      if (applied === 'offline') toast(t('players.applied_offline'), { icon: 'ℹ️' })
+      else if (applied === 'offline_partial') toast(t('players.applied_offline_partial'), { icon: '⚠️' })
+      else if (applied === 'skipped') toast(t('players.applied_skipped'), { icon: 'ℹ️' })
+      else toast.success(msg)
+    }
     catch { toast.error(t('players.error')) }
   }
 
@@ -36,7 +58,7 @@ export default function PlayersPage() {
   ] as const
 
   return (
-    <AppLayout title={t('players.title')}>
+    <AppLayout requiredPermission="server.player.read" title={pageTitle}>
       <div className="space-y-4">
         <BackButton serverId={serverId} />
 
@@ -70,10 +92,17 @@ export default function PlayersPage() {
                         </div>
                         <span className="font-bold text-gray-700 dark:text-white">{p}</span>
                       </div>
+                      {/* [今回追加] kick / ban / op はそれぞれ対応権限保持時のみ表示 */}
                       <div className="flex gap-2">
-                        <button onClick={() => act(() => playerApi.kick(serverId, p), t('players.kicked', { name: p }))} className="text-xs px-3 py-1 rounded-lg bg-yellow-100 text-yellow-700 font-bold hover:bg-yellow-200">{t('players.kick')}</button>
-                        <button onClick={() => act(() => playerApi.ban(serverId, p), t('players.banned_player', { name: p }))} className="text-xs px-3 py-1 rounded-lg bg-red-100 text-red-700 font-bold hover:bg-red-200">{t('players.ban_btn')}</button>
-                        <button onClick={() => act(() => playerApi.op(serverId, p), t('players.opped', { name: p }))} className="text-xs px-3 py-1 rounded-lg bg-blue-100 text-blue-700 font-bold hover:bg-blue-200">{t('players.op')}</button>
+                        {canKick && (
+                          <button onClick={() => act(() => playerApi.kick(serverId, p), t('players.kicked', { name: p }))} className="text-xs px-3 py-1 rounded-lg bg-yellow-100 text-yellow-700 font-bold hover:bg-yellow-200">{t('players.kick')}</button>
+                        )}
+                        {canBan && (
+                          <button onClick={() => act(() => playerApi.ban(serverId, p), t('players.banned_player', { name: p }))} className="text-xs px-3 py-1 rounded-lg bg-red-100 text-red-700 font-bold hover:bg-red-200">{t('players.ban_btn')}</button>
+                        )}
+                        {canOp && (
+                          <button onClick={() => act(() => playerApi.op(serverId, p), t('players.opped', { name: p }))} className="text-xs px-3 py-1 rounded-lg bg-blue-100 text-blue-700 font-bold hover:bg-blue-200">{t('players.op')}</button>
+                        )}
                       </div>
                     </div>
                   ))}
@@ -84,6 +113,8 @@ export default function PlayersPage() {
 
           {tab === 'whitelist' && (
             <div>
+              {/* [今回追加] ホワイトリスト編集は server.player.whitelist 権限保持時のみ表示 */}
+              {canWhitelist && (
               <div className="flex gap-2 mb-4">
                 <input value={playerInput} onChange={e => setPlayerInput(e.target.value)}
                   placeholder={t('players.player_placeholder')}
@@ -91,6 +122,7 @@ export default function PlayersPage() {
                 <button onClick={() => act(() => playerApi.whitelistAdd(serverId, playerInput), t('players.added'))}
                   className="btn-puffy px-4 py-2 text-gray-700 font-bold text-sm">{t('players.add')}</button>
               </div>
+              )}
               {whitelist.length === 0 ? (
                 <p className="text-center text-gray-400 py-6">{t('players.whitelist_empty')}</p>
               ) : (
@@ -98,8 +130,10 @@ export default function PlayersPage() {
                   {whitelist.map((p: any) => (
                     <div key={p.uuid || p.name} className="flex items-center justify-between px-4 py-3 bg-pastel-blue/10 dark:bg-dream-surface rounded-xl">
                       <span className="font-bold text-gray-700 dark:text-white">{p.name}</span>
-                      <button onClick={() => act(() => playerApi.whitelistRemove(serverId, p.name), t('players.removed_player'))}
-                        className="text-xs px-3 py-1 rounded-lg bg-red-100 text-red-700 font-bold">{t('players.remove')}</button>
+                      {canWhitelist && (
+                        <button onClick={() => act(() => playerApi.whitelistRemove(serverId, p.name), t('players.removed_player'))}
+                          className="text-xs px-3 py-1 rounded-lg bg-red-100 text-red-700 font-bold">{t('players.remove')}</button>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -119,8 +153,11 @@ export default function PlayersPage() {
                         <span className="font-bold text-gray-700 dark:text-white">{p.name}</span>
                         {p.reason && <p className="text-xs text-gray-400">{t('players.ban_reason', { reason: p.reason })}</p>}
                       </div>
-                      <button onClick={() => act(() => playerApi.unban(serverId, p.name), t('players.unbanned'))}
-                        className="text-xs px-3 py-1 rounded-lg bg-green-100 text-green-700 font-bold">{t('players.unban')}</button>
+                      {/* [今回追加] BAN 解除は server.player.ban 権限保持時のみ表示 */}
+                      {canBan && (
+                        <button onClick={() => act(() => playerApi.unban(serverId, p.name), t('players.unbanned'))}
+                          className="text-xs px-3 py-1 rounded-lg bg-green-100 text-green-700 font-bold">{t('players.unban')}</button>
+                      )}
                     </div>
                   ))}
                 </div>

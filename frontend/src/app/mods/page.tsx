@@ -3,18 +3,17 @@ import { useState, useEffect, useCallback } from 'react'
 import AppLayout from '@/components/layout/AppLayout'
 import { Search, Download, Package, Loader } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { serverApi } from '@/lib/api'
+import { serverApi, getApiBase } from '@/lib/api'
 import { MinecraftServer } from '@/types'
 import axios from 'axios'
 import Cookies from 'js-cookie'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useI18n } from '@/contexts/I18nContext'
+// [今回追加] MOD インストールは server.file.write 権限を要求 (サーバーのファイルへの書き込み操作のため)。
+import { useAuth } from '@/contexts/AuthContext'
+import { PERM } from '@/lib/permissions'
 
-function getApiBase() {
-  if (process.env.NEXT_PUBLIC_API_URL) return process.env.NEXT_PUBLIC_API_URL
-  if (typeof window === 'undefined') return 'http://localhost:11443'
-  return `${window.location.protocol}//${window.location.hostname}:11443`
-}
+// 修正 (HTTPS 対応): 独自の getApiBase を持たず、@/lib/api の共通関数を利用する。
 const api = axios.create({ baseURL: `${getApiBase()}/api`, timeout: 30000 })
 api.interceptors.request.use(cfg => {
   const t2 = Cookies.get('token'); if (t2) cfg.headers.Authorization = `Bearer ${t2}`; return cfg
@@ -33,8 +32,8 @@ interface ModVersion {
 }
 
 const SOURCE_TABS = [
-  { key: 'modrinth',   label: '🌿 Modrinth' },
-  { key: 'curseforge', label: '🔥 CurseForge' },
+  { key: 'modrinth',   label: 'Modrinth' },
+  { key: 'curseforge', label: 'CurseForge' },
 ]
 
 function formatNumber(n?: number) {
@@ -45,6 +44,8 @@ function formatNumber(n?: number) {
 }
 
 export default function ModsPage() {
+  const { hasPermission } = useAuth()
+  const canInstallMod = hasPermission(PERM.FILE_WRITE)
   const { t } = useI18n()
   const [source,      setSource]      = useState<'modrinth' | 'curseforge'>('modrinth')
   const [query,       setQuery]       = useState('')
@@ -64,7 +65,8 @@ export default function ModsPage() {
     { value: 'mod',         label: t('mods.type_mod') },
     { value: 'plugin',      label: t('mods.type_plugin') },
     { value: 'resourcepack',label: t('mods.type_resourcepack') },
-    { value: 'modpack',     label: 'Modpack' },
+    // [今回改修 i18n] ハードコードされていた "Modpack" を i18n キーに置き換え。
+    { value: 'modpack',     label: t('mods.type_modpack') },
   ]
 
   const loadServers = useCallback(async () => {
@@ -128,7 +130,14 @@ export default function ModsPage() {
     }
     setInstalling(version.id)
     try {
-      await api.post(`/mods/modrinth/${targetServerId}/install`, { file_url: fileUrl, filename })
+      // [今回改修] CurseForge のインストールは専用エンドポイントを呼び出す。
+      // 従来は Modrinth 用エンドポイントを流用しており、API の責務として不適切だった
+      // (CurseForge 側が API キー付きヘッダを要求する場合に 403 失敗するリスクがあった)。
+      if (source === 'curseforge') {
+        await api.post(`/mods/curseforge/${targetServerId}/install`, { file_url: fileUrl, filename })
+      } else {
+        await api.post(`/mods/modrinth/${targetServerId}/install`, { file_url: fileUrl, filename })
+      }
       toast.success(t('mods.install_success', { filename }))
       setSelectedMod(null)
     } catch { toast.error(t('mods.install_error')) }
@@ -136,7 +145,7 @@ export default function ModsPage() {
   }
 
   return (
-    <AppLayout title={t('mods.page_title')}>
+    <AppLayout requiredPermission="menu.mods.read" title={t('mods.page_title')}>
       <div className="space-y-4">
         {/* ソースタブ */}
         <div className="flex gap-2">
@@ -191,11 +200,14 @@ export default function ModsPage() {
                   <span className="text-xs text-gray-400">⬇ {formatNumber(hit.downloads)}</span>
                 </div>
               </div>
+              {/* [今回追加] インストールは server.file.write 権限保持時のみ表示 */}
+              {canInstallMod && (
               <button onClick={() => openVersions(hit)}
                 className="self-start p-2 rounded-xl bg-pastel-blue/20 hover:bg-pastel-blue/40 transition-colors flex-shrink-0"
                 title={t('mods.install_btn')}>
                 <Download size={16} className="text-blue-600" />
               </button>
+              )}
             </motion.div>
           ))}
         </div>

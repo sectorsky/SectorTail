@@ -1,123 +1,159 @@
 'use client'
-/**
- * console/page.tsx — 統合修正版
- *
- * [Fix③] ログ重複表示の完全修正:
- *   - historyLoadedRef を useRef(false) で保持し、マウント時のみ false にリセット。
- *   - connect() の依存配列から serverStopped を除去することで、
- *     serverStopped 変化のたびに connect が再生成→useEffect 再実行→
- *     historyLoadedRef が再リセット→ history が再適用される問題を解消。
- *   - serverStopped は ref でも管理し、クロージャ内で常に最新値を参照できるようにする。
- *
- * [Fix④] ボタン状態同期の修正:
- *   - serverApi.get() で 3 秒ごとにサーバー状態をポーリングする。
- *   - WebSocket の server_stopped イベントに加え、API ポーリングでも
- *     serverStatus を更新することで、サーバー再起動後に「起動中 → 停止中」
- *     表示がスタックするバグを解消。
- *   - serverStatus ('running'|'stopped'|'starting'|'stopping'|'crashed'|null) を
- *     状態管理し、ボタン表示をこれに連動させる。
- */
 import { useEffect, useRef, useState, useCallback } from 'react'
 import { useParams } from 'next/navigation'
 import AppLayout from '@/components/layout/AppLayout'
 import BackButton from '@/components/BackButton'
 import Cookies from 'js-cookie'
-import {
-  Send, Terminal, Trash2, Download,
-  Play, Square, RotateCcw, RefreshCw,
-} from 'lucide-react'
+import { Terminal, Trash2, Download, Play, Square, RotateCcw, RefreshCw, Zap } from 'lucide-react'
 import { useI18n } from '@/contexts/I18nContext'
-import { serverApi } from '@/lib/api'
+import { useServerPageTitle } from '@/hooks/useServerPageTitle'
+import { serverApi, consoleApi, getWsBase } from '@/lib/api'
+// [改修⑥] ライフサイクル権限 (ロール紐付け) に基づくボタン表示制御。
+import { useAuth } from '@/contexts/AuthContext'
+import { PERM } from '@/lib/permissions'
+import { extractErrorMessage } from '@/lib/utils'
 import toast from 'react-hot-toast'
+import ConsoleViewer from '@/components/console/ConsoleViewer'
+import ConsoleInput from '@/components/console/ConsoleInput'
 
 type ServerStatus = 'running' | 'stopped' | 'starting' | 'stopping' | 'crashed' | 'lost' | null
 
-function getWsBase(): string {
-  if (typeof window === 'undefined') return 'ws://localhost:11443'
-  const proto = window.location.protocol === 'https:' ? 'wss' : 'ws'
-  const host = process.env.NEXT_PUBLIC_API_URL
-    ? process.env.NEXT_PUBLIC_API_URL.replace(/^https?/, proto)
-    : `${proto}://${window.location.hostname}:11443`
-  return host
-}
-
-const LOG_COLORS: Array<[RegExp, string]> = [
-  [/\[ERROR\]|error/i,        'text-red-400'],
-  [/\[WARN\]|warn/i,          'text-yellow-400'],
-  [/\[INFO\]|info/i,          'text-green-400'],
-  [/\[Sector-Tail\]/,         'text-cyan-400'],
-  [/joined the game/,         'text-emerald-400'],
-  [/left the game/,           'text-orange-300'],
-  [/issued server command/,   'text-purple-300'],
-]
-
-function lineColor(line: string): string {
-  for (const [re, cls] of LOG_COLORS) {
-    if (re.test(line)) return cls
-  }
-  return 'text-gray-300'
-}
+// Fix (HTTPS support): WebSocket base URL resolution is unified in getWsBase() of @/lib/api.
+//   - Under HTTPS  -> wss://<same origin>        (assumes nginx Proxy Manager also proxies WebSocket)
+//   - HTTP dev     -> ws://<hostname>:11443      (preserves the previous behavior)
 
 const MAX_LOGS = 2000
 const RECONNECT_DELAY_MS = 4000
 const STATUS_POLL_MS     = 3000
+// [TSK-04] HTTP フォールバック中の WS 再試行間隔 (8 秒)。
+//   バックグラウンドでも負荷にならない程度の周期で WS 復帰を試みる。
+const WS_RETRY_MS        = 8000
 
 export default function ConsolePage() {
   const params   = useParams()
   const serverId = params.id as string
   const { t } = useI18n()
+  // [改修①] ページタイトルを「サーバー名 - ページ名」形式で表示する。
+  // 文言・並び順は i18n キー common.server_page_title で管理。
+  const { title: pageTitle } = useServerPageTitle(serverId, 'console.title')
+
+  // [改修⑥] 起動/停止/再起動/強制停止ボタンの表示制御を、
+  // サーバー詳細画面と同じライフサイクル権限 (ロール紐付け) 判定に統一する。
+  // 強制停止は server.lifecycle.force_stop 権限保持時のみ表示する。
+  // 最終的な強制はバックエンドの require_server_permission が行う。
+  // [改修①] サーバー依存権限は対象サーバー単位で評価し、個別 deny をロールより優先。
+  const { hasServerPermission } = useAuth()
+  const canStart      = hasServerPermission(PERM.LIFECYCLE_START, serverId)
+  const canStop       = hasServerPermission(PERM.LIFECYCLE_STOP, serverId)
+  const canRestart    = hasServerPermission(PERM.LIFECYCLE_RESTART, serverId)
+  const canForceKill  = hasServerPermission(PERM.LIFECYCLE_FORCE_STOP, serverId)
+  // [今回追加] コンソール書き込み (コマンド送信 / ログクリア) 権限。
+  const canConsoleWrite = hasServerPermission(PERM.CONSOLE_WRITE, serverId)
 
   const [logs,         setLogs]         = useState<string[]>([])
-  const [cmd,          setCmd]          = useState('')
-  const [cmdHistory,   setCmdHistory]   = useState<string[]>([])
-  const [historyIdx,   setHistoryIdx]   = useState(-1)
   const [connected,    setConnected]    = useState(false)
-  // [Fix④] サーバー状態を API ポーリングで管理
+  // [F-153] WS 未接続時の HTTP ポーリングモード (表示用 state)。
+  const [wsFallback,   setWsFallback]   = useState(false)
   const [serverStatus, setServerStatus] = useState<ServerStatus>(null)
-  const [actionLoading, setActionLoading] = useState<'start'|'stop'|'restart'|null>(null)
+  const [serverType,   setServerType]   = useState<string>('vanilla')
+  // [改修⑥] actionLoading に 'force_kill' を追加 (強制停止の二重送信防止)。
+  const [actionLoading, setActionLoading] = useState<'start'|'stop'|'restart'|'force_kill'|null>(null)
+  // [改修①] コンソール画面でもサーバー詳細画面と同じ起動可否判定を使う。
+  //   - jarReady    : 起動ファイル (jar / 実行ファイル / argfile・run.sh) の実在
+  //   - eulaAccepted: EULA 同意済みか
+  // バックエンドの GET /servers/{id} が返す jar_ready / eula_accepted を保持する。
+  const [jarReady, setJarReady] = useState<boolean>(true)
+  const [eulaAccepted, setEulaAccepted] = useState<boolean>(true)
 
   const wsRef          = useRef<WebSocket | null>(null)
-  const logsEndRef     = useRef<HTMLDivElement>(null)
   const reconnectTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pollTimer      = useRef<ReturnType<typeof setInterval> | null>(null)
   const unmountedRef   = useRef(false)
-  const autoScroll     = useRef(true)
+  // [F-153] HTTP ポーリングフォールバック用の制御 ref 群。
+  const wsFallbackRef      = useRef(false)
+  const wsAttemptsRef      = useRef(0)
+  const wasConnectedRef    = useRef(false)
+  const fallbackToastRef   = useRef(false)
+  const logPollTimer       = useRef<ReturnType<typeof setInterval> | null>(null)
+  const wsConnectTimeout   = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // [TSK-04] フォールバック中の WS 再試行タイマー /
+  //   再試行関数 (connect ↔ tryReconnectWs ↔ enterHttpFallback の
+  //   相互参照を TDZ なしで解決するため ref 経由で保持)。
+  const wsRetryTimer       = useRef<ReturnType<typeof setInterval> | null>(null)
+  const tryReconnectWsRef  = useRef<() => void>(() => {})
 
-  // [Fix③] history メッセージフラグ — useEffect の依存配列に影響しない ref で管理
   const historyLoadedRef  = useRef(false)
-  // [Fix③] serverStopped を ref でも保持してクロージャから最新値を参照できるようにする
   const serverStoppedRef  = useRef(false)
+  const prevStatusRef     = useRef<ServerStatus>(null)
 
-  // serverStatus から導出する boolean
   const serverStopped = serverStatus !== null &&
     (serverStatus === 'stopped' || serverStatus === 'crashed' || serverStatus === 'lost')
-  const serverRunning = serverStatus === 'running'
 
-  // [Fix④] API ポーリングでサーバー状態を同期
-  const pollStatus = useCallback(async () => {
+  // ── [F-153] HTTP ポーリングフォールバック ──────────────────────────
+  // WS が接続できない環境 (LAN で 11443 番ポート未開放等) でも、既存の
+  // HTTP API (consoleApi) でコンソールを動作させる。consoleApi は axios
+  // 経由のため Next.js rewrites (同一オリジン :3000) で到達できる。
+  const stopLogPolling = useCallback(() => {
+    if (logPollTimer.current) {
+      clearInterval(logPollTimer.current)
+      logPollTimer.current = null
+    }
+  }, [])
+
+  // [TSK-04] フォールバック中の WS 再試行タイマー停止。
+  const stopWsRetry = useCallback(() => {
+    if (wsRetryTimer.current) {
+      clearInterval(wsRetryTimer.current)
+      wsRetryTimer.current = null
+    }
+  }, [])
+
+  const refreshLogsHttp = useCallback(async () => {
     if (unmountedRef.current) return
     try {
-      const res = await serverApi.get(serverId)
-      const status: ServerStatus = res.data?.status ?? null
-      setServerStatus(status)
-
-      // stopped/crashed になったら WebSocket 再接続タイマーも止める
-      const isStopped = status === 'stopped' || status === 'crashed' || status === 'lost'
-      serverStoppedRef.current = isStopped
-      if (isStopped && reconnectTimer.current) {
-        clearTimeout(reconnectTimer.current)
-        reconnectTimer.current = null
-      }
-    } catch {
-      // API エラーは無視（サーバー落ちている可能性もある）
-    }
+      const res = await consoleApi.getLogs(serverId, 500)
+      const d: any = res.data
+      const lines: string[] = Array.isArray(d) ? d : (d?.logs ?? d?.lines ?? [])
+      setLogs(lines.slice(-MAX_LOGS))
+    } catch { /* noop (次のポーリングで再試行) */ }
   }, [serverId])
 
-  // [Fix③] connect の依存配列から serverStopped を除去
-  // serverStoppedRef.current を参照することでクロージャ問題を回避
-  const connect = useCallback(() => {
+  const enterHttpFallback = useCallback(() => {
+    if (wsFallbackRef.current || unmountedRef.current) return
+    wsFallbackRef.current = true
+    setWsFallback(true)
+    setConnected(false)
+    if (!fallbackToastRef.current) {
+      fallbackToastRef.current = true
+      // [F-153] i18n キー console.ws_fallback でポーリングモード移行を通知
+      toast(t('console.ws_fallback'))
+    }
+    void refreshLogsHttp()
+    stopLogPolling()
+    logPollTimer.current = setInterval(() => { void refreshLogsHttp() }, STATUS_POLL_MS)
+    // [TSK-04] HTTP ポーリング開始と並行して WS 再試行タイマーを起動する。
+    //   成功次第 onopen 内の resetWsFallback() がポーリングを停止し WS へ復帰する。
+    stopWsRetry()
+    wsRetryTimer.current = setInterval(() => { tryReconnectWsRef.current() }, WS_RETRY_MS)
+  }, [refreshLogsHttp, stopLogPolling, stopWsRetry, t])
+
+  // [F-153] 起動 / 再起動などで WS 接続をやり直す際はフォールバックを解除する。
+  const resetWsFallback = useCallback(() => {
+    wsFallbackRef.current = false
+    wsAttemptsRef.current = 0
+    setWsFallback(false)
+    stopLogPolling()
+    // [TSK-04] WS 再試行タイマーも併せて停止する
+    stopWsRetry()
+  }, [stopLogPolling, stopWsRetry])
+
+  const connect = useCallback((opts?: { ignoreFallback?: boolean }) => {
+    // [F-153] HTTP フォールバック中は通常経路では WS 再接続を試みない。
+    // [TSK-04] ただしフォールバック中のバックグラウンド再試行 (tryReconnectWs) は
+    //   ignoreFallback=true を指定してこのガードを明示的に回避する。
+    if (wsFallbackRef.current && !opts?.ignoreFallback) return
     if (unmountedRef.current) return
-    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) return
+    if (wsRef.current && (wsRef.current.readyState === WebSocket.OPEN || wsRef.current.readyState === WebSocket.CONNECTING)) return
 
     const token  = Cookies.get('token') || ''
     const wsBase = getWsBase()
@@ -125,16 +161,65 @@ export default function ConsolePage() {
     const ws     = new WebSocket(url)
     wsRef.current = ws
 
+    // [F-153] 接続保留 (LAN 経路不通等で応答が返らない) に対するタイムアウト。
+    // 8 秒で切断し onclose → フォールバック判定へ進ませる (無限 CONNECTING 防止)。
+    wsConnectTimeout.current = setTimeout(() => {
+      if (ws.readyState === WebSocket.CONNECTING) ws.close()
+    }, 8000)
+
     ws.onopen = () => {
       if (unmountedRef.current) return
+      // [F-153] 接続成功: 試行カウンタと接続タイムアウトをリセット
+      wsAttemptsRef.current = 0
+      wasConnectedRef.current = true
+      if (wsConnectTimeout.current) {
+        clearTimeout(wsConnectTimeout.current)
+        wsConnectTimeout.current = null
+      }
+      // [TSK-04] HTTP フォールバック中に WS が復帰した場合:
+      //   HTTP ポーリングを停止してフォールバックを解除し、ログをクリアして
+      //   history を受け直す。復帰トーストは i18n キー console.ws_restored を使用。
+      if (wsFallbackRef.current) {
+        resetWsFallback()
+        historyLoadedRef.current = false
+        setLogs([])
+        toast(t('console.ws_restored'))
+      }
       setConnected(true)
     }
 
-    ws.onclose = () => {
+    ws.onclose = (ev: CloseEvent) => {
+      if (wsConnectTimeout.current) {
+        clearTimeout(wsConnectTimeout.current)
+        wsConnectTimeout.current = null
+      }
+      // [今回追加] 権限拒否 (close code 4003) の場合は再接続しない
+      if (ev && ev.code === 4003) { setConnected(false); return }
+      // [TSK-03] サーバー停止中 (close code 4004) の場合は再接続・HTTP フォールバックを
+      // 行わず「サーバー停止中」表示へ遷移する。onmessage より先に onclose が発火する
+      // ケースでも誤ってフォールバックへ落ちないようにする。
+      if (ev && ev.code === 4004) {
+        serverStoppedRef.current = true
+        setServerStatus('stopped')
+        setConnected(false)
+        toast(t('console.server_stopped_notice'))
+        return
+      }
       if (unmountedRef.current) return
+      // [F-153] 確立済み接続の切断は i18n キーで通知する
+      if (wasConnectedRef.current) {
+        wasConnectedRef.current = false
+        toast(t('console.ws_disconnected'))
+      }
       setConnected(false)
-      // [Fix③] serverStoppedRef で最新値を参照（クロージャの古い値問題を解消）
       if (!serverStoppedRef.current) {
+        // [F-153] 再接続は最大 2 回まで。超過したら HTTP ポーリングモードへ
+        // 移行し、失敗を握りつぶした無限再試行は行わない (不具合⑦と同原則)。
+        wsAttemptsRef.current += 1
+        if (wsAttemptsRef.current >= 2) {
+          enterHttpFallback()
+          return
+        }
         reconnectTimer.current = setTimeout(() => {
           if (!unmountedRef.current) connect()
         }, RECONNECT_DELAY_MS)
@@ -149,8 +234,6 @@ export default function ConsolePage() {
         const data = JSON.parse(e.data)
 
         if (data.type === 'history') {
-          // [Fix③] historyLoadedRef が false のときのみ history を適用
-          // connect() が再生成されても ref は変わらないため重複適用されない
           if (!historyLoadedRef.current) {
             historyLoadedRef.current = true
             setLogs(data.messages ?? [])
@@ -167,7 +250,6 @@ export default function ConsolePage() {
         }
 
         if (data.type === 'server_stopped') {
-          // WebSocket からの停止通知も状態に反映
           serverStoppedRef.current = true
           setServerStatus('stopped')
           setConnected(false)
@@ -179,53 +261,105 @@ export default function ConsolePage() {
         }
       } catch {}
     }
-  }, [serverId])  // [Fix③] serverStopped を依存配列から除去
+  }, [serverId, enterHttpFallback, resetWsFallback, t])
+
+  // [TSK-04] HTTP フォールバック中のバックグラウンド WS 再試行。
+  //   connect() 冒頭の wsFallbackRef ガードを ignoreFallback で回避して接続を試みる。
+  //   サーバー停止中 (close code 4004 受信済み) は既存仕様どおり接続しない。
+  const tryReconnectWs = useCallback(() => {
+    if (unmountedRef.current) return
+    if (!wsFallbackRef.current) return
+    if (serverStoppedRef.current) return
+    if (wsRef.current && (wsRef.current.readyState === WebSocket.OPEN || wsRef.current.readyState === WebSocket.CONNECTING)) return
+    connect({ ignoreFallback: true })
+  }, [connect])
+  // connect ↔ tryReconnectWs ↔ enterHttpFallback の相互参照を
+  // TDZ (一時的デッドゾーン) なしで解決するため ref 経由で公開する。
+  tryReconnectWsRef.current = tryReconnectWs
+
+  const pollStatus = useCallback(async () => {
+    if (unmountedRef.current) return
+    try {
+      const res = await serverApi.get(serverId)
+      const status: ServerStatus = res.data?.status ?? null
+      setServerStatus(status)
+      setServerType(res.data?.server_type ?? 'vanilla')
+      // [改修①] 起動可否も詳細画面と揃えてポーリングで取得する。
+      setJarReady(res.data?.jar_ready ?? true)
+      setEulaAccepted(res.data?.eula_accepted ?? true)
+
+      const isStopped = status === 'stopped' || status === 'crashed' || status === 'lost'
+      serverStoppedRef.current = isStopped
+
+      // When the status changes from stopped to starting, try reconnecting
+      if (prevStatusRef.current && prevStatusRef.current !== 'starting' && status === 'starting') {
+         historyLoadedRef.current = false
+         setLogs([]) // Clear logs
+         if (wsRef.current) {
+           wsRef.current.close()
+           wsRef.current = null
+         }
+         resetWsFallback()
+         connect()
+      }
+      prevStatusRef.current = status
+
+      if (isStopped && reconnectTimer.current) {
+        clearTimeout(reconnectTimer.current)
+        reconnectTimer.current = null
+      }
+    } catch {
+    }
+  }, [serverId, connect, resetWsFallback])
 
   useEffect(() => {
     unmountedRef.current = false
-    // [Fix③] マウント時のみ historyLoadedRef をリセット
     historyLoadedRef.current = false
     serverStoppedRef.current = false
 
     connect()
     pollStatus()
 
-    // [Fix④] 定期的に API でサーバー状態をポーリング
     pollTimer.current = setInterval(pollStatus, STATUS_POLL_MS)
+
+    // [TSK-04] フォアグラウンド復帰 (visibilitychange) / ネットワーク復帰 (online) を
+    //   トリガーに、フォールバック中なら即時 WS 再試行を行う。
+    //   ブラウザ標準 API のみ使用 (OS 依存コードなし・Termux 上のブラウザでも動作)。
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') tryReconnectWsRef.current()
+    }
+    const onOnline = () => tryReconnectWsRef.current()
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    window.addEventListener('online', onOnline)
 
     return () => {
       unmountedRef.current = true
       if (reconnectTimer.current) clearTimeout(reconnectTimer.current)
       if (pollTimer.current)      clearInterval(pollTimer.current)
+      if (wsConnectTimeout.current) clearTimeout(wsConnectTimeout.current)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+      window.removeEventListener('online', onOnline)
+      stopLogPolling()
+      stopWsRetry()
       wsRef.current?.close()
       wsRef.current = null
     }
-  }, [connect, pollStatus])
+  }, [connect, pollStatus, stopLogPolling, stopWsRetry])
 
-  useEffect(() => {
-    if (autoScroll.current) logsEndRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [logs])
-
-  const sendCommand = (e: React.FormEvent) => {
-    e.preventDefault()
-    const trimmed = cmd.trim()
-    if (!trimmed || !wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) return
-    wsRef.current.send(JSON.stringify({ type: 'command', command: trimmed }))
-    setCmdHistory(prev => [trimmed, ...prev.slice(0, 49)])
-    setHistoryIdx(-1)
-    setCmd('')
-  }
-
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'ArrowUp') {
-      e.preventDefault()
-      const idx = Math.min(historyIdx + 1, cmdHistory.length - 1)
-      setHistoryIdx(idx); setCmd(cmdHistory[idx] || '')
-    } else if (e.key === 'ArrowDown') {
-      e.preventDefault()
-      const idx = Math.max(historyIdx - 1, -1)
-      setHistoryIdx(idx); setCmd(idx === -1 ? '' : cmdHistory[idx] || '')
+  const handleSendCommand = async (cmd: string) => {
+    // [F-153] HTTP フォールバックモードでは REST API でコマンドを送信し、
+    // 直後にログを再取得して反映を速める。
+    if (wsFallbackRef.current) {
+      try {
+        await consoleApi.sendCommand(serverId, cmd)
+        setTimeout(() => { void refreshLogsHttp() }, 500)
+      } catch (e: any) {
+        toast.error(extractErrorMessage(e, t('console.command_send_failed'), t))
+      }
+      return
     }
+    if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) return
+    wsRef.current.send(JSON.stringify({ type: 'command', command: cmd }))
   }
 
   const downloadLogs = () => {
@@ -238,7 +372,13 @@ export default function ConsolePage() {
     URL.revokeObjectURL(url)
   }
 
-  // [Fix④] 操作ハンドラ — 完了後に pollStatus を呼んで即座にボタン状態を同期
+  const clearLogs = async () => {
+    setLogs([])
+    try {
+      await consoleApi.clearLogs(serverId)
+    } catch {}
+  }
+
   const handleStart = async (e: React.MouseEvent) => {
     e.preventDefault()
     if (actionLoading) return
@@ -248,15 +388,21 @@ export default function ConsolePage() {
       await serverApi.start(serverId)
       toast.success(t('server_detail.start_success'))
       serverStoppedRef.current = false
-      // 起動後に WS 再接続 + 状態ポーリング
+      setLogs([])
+      historyLoadedRef.current = false
+      resetWsFallback()
+      if (wsRef.current) {
+        wsRef.current.close()
+        wsRef.current = null
+      }
       setTimeout(() => {
-        historyLoadedRef.current = false
         connect()
         pollStatus()
       }, 2000)
     } catch (err: any) {
-      toast.error(err?.response?.data?.detail || t('server_detail.action_error'))
-      await pollStatus()  // 失敗時も状態を復元
+      // [TSK-04] i18n キー生表示を防ぐため extractErrorMessage に t を必ず渡す
+      toast.error(extractErrorMessage(err, t('server_detail.action_error'), t))
+      await pollStatus()
     } finally {
       setActionLoading(null)
     }
@@ -272,7 +418,8 @@ export default function ConsolePage() {
       toast.success(t('server_detail.stop_success'))
       await pollStatus()
     } catch (err: any) {
-      toast.error(err?.response?.data?.detail || t('server_detail.action_error'))
+      // [TSK-04] i18n キー生表示を防ぐため extractErrorMessage に t を必ず渡す
+      toast.error(extractErrorMessage(err, t('server_detail.action_error'), t))
       await pollStatus()
     } finally {
       setActionLoading(null)
@@ -288,31 +435,69 @@ export default function ConsolePage() {
       await serverApi.restart(serverId)
       toast.success(t('server_detail.restart_success'))
       serverStoppedRef.current = false
-      setTimeout(pollStatus, 3000)
+      setLogs([])
+      historyLoadedRef.current = false
+      resetWsFallback()
+      if (wsRef.current) {
+        wsRef.current.close()
+        wsRef.current = null
+      }
+      setTimeout(() => {
+        connect()
+        pollStatus()
+      }, 3000)
     } catch (err: any) {
-      toast.error(err?.response?.data?.detail || t('server_detail.action_error'))
+      // [TSK-04] i18n キー生表示を防ぐため extractErrorMessage に t を必ず渡す
+      toast.error(extractErrorMessage(err, t('server_detail.action_error'), t))
       await pollStatus()
     } finally {
       setActionLoading(null)
     }
   }
 
-  // ボタン表示ロジック — serverStatus に基づく
-  const isTransitioning = serverStatus === 'starting' || serverStatus === 'stopping'
+  // [改修⑥] 強制停止 (SIGKILL 相当) ハンドラ。
+  //   通常の停止が何らかの理由で失敗した際の救出手段。
+  //   ワールド保存等を待たずプロセスを即時 kill するため、実行前に
+  //   データ損失の可能性を伝える確認ダイアログ (i18n) を挟む。
+  const handleForceStop = async (e: React.MouseEvent) => {
+    e.preventDefault()
+    // [TSK-01 改修] 二重送信を防ぐのは強制終了自身の実行中のみとし、
+    // 起動/停止/再起動アクション中でも救出手段として強制終了を許可する。
+    if (actionLoading === 'force_kill') return
+    if (!confirm(t('server_detail.force_kill_confirm'))) return
+    setActionLoading('force_kill')
+    try {
+      await serverApi.forceKill(serverId)
+      toast.success(t('server_detail.force_kill_success'))
+      setServerStatus('stopped')
+      serverStoppedRef.current = true
+      setConnected(false)
+      await pollStatus()
+    } catch (err: any) {
+      toast.error(extractErrorMessage(err, t('server_detail.force_kill_error'), t))
+      await pollStatus()
+    } finally {
+      setActionLoading(null)
+    }
+  }
+
+  // [TSK-05] starting / stopping を別状態として扱う。
+  //   starting 中でも強制終了を救出手段として表示できるようにするための分割。
+  const isStarting = serverStatus === 'starting'
+  const isStopping = serverStatus === 'stopping'
+  const isTransitioning = isStarting || isStopping
 
   return (
-    <AppLayout title={t('console.title')}>
+    <AppLayout requiredPermission="server.console.read" title={pageTitle}>
       <div className="space-y-4">
 
         <BackButton serverId={serverId} />
 
-        {/* ── ヘッダー ── */}
         <div className="flex items-center justify-between flex-wrap gap-2">
           <div className="flex items-center gap-3 flex-wrap">
             <Terminal size={20} className="text-gray-500" />
             <h2 className="font-black text-gray-800 dark:text-white">{t('console.title')}</h2>
 
-            {/* [Fix④] ステータスバッジ — serverStatus 連動 */}
             {serverStopped ? (
               <span className="flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full bg-gray-100 text-gray-500 dark:bg-dream-surface dark:text-gray-400">
                 <span className="w-1.5 h-1.5 rounded-full bg-gray-400" />
@@ -332,54 +517,99 @@ export default function ConsolePage() {
                 <span className={`w-1.5 h-1.5 rounded-full ${
                   connected ? 'bg-green-500 animate-pulse' : 'bg-yellow-400 animate-pulse'
                 }`} />
-                {connected ? t('console.connected') : t('console.reconnecting')}
+                {connected ? t('console.connected') : wsFallback ? t('console.ws_fallback') : t('console.reconnecting')}
               </span>
             )}
           </div>
 
           <div className="flex gap-2 flex-wrap">
-            {/* [Fix④] ボタン — serverStatus に完全連動 */}
+            {/* [改修⑥] 各ライフサイクルボタンは権限保持時のみ表示する
+                (サーバー詳細画面と同じ判定・同じデザインに統一)。 */}
             {serverStopped ? (
-              <button
-                onClick={handleStart}
-                disabled={!!actionLoading}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl btn-puffy btn-puffy-green text-gray-700 font-bold text-xs disabled:opacity-50"
-              >
-                {actionLoading === 'start'
-                  ? <RefreshCw size={12} className="animate-spin" />
-                  : <Play size={12} />
-                }
-                {t('server.action.start')}
-              </button>
+              canStart && (
+                <button
+                  onClick={handleStart}
+                  // [改修①] 詳細画面と同様に、起動ファイル未配置 / EULA 未同意では起動不可にする。
+                  disabled={!!actionLoading || !jarReady || !eulaAccepted}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl btn-puffy btn-puffy-green text-gray-700 font-bold text-xs disabled:opacity-50"
+                >
+                  {actionLoading === 'start'
+                    ? <RefreshCw size={12} className="animate-spin" />
+                    : <Play size={12} />
+                  }
+                  {t('server.action.start')}
+                </button>
+              )
             ) : isTransitioning ? (
-              <span className="flex items-center gap-1.5 text-xs text-gray-400 font-semibold px-2 animate-pulse">
-                <RefreshCw size={12} className="animate-spin" />
-                {t('server_detail.processing')}
-              </span>
+              <>
+                <span className="flex items-center gap-1.5 text-xs text-gray-400 font-semibold px-2 animate-pulse">
+                  <RefreshCw size={12} className="animate-spin" />
+                  {t('server_detail.processing')}
+                </span>
+                {/* [改修⑥] 停止処理 (stopping) が何らかの理由で完了しない場合の救出手段として、
+                    停止処理中でも「強制停止」ボタンを操作可能にする。
+                    権限 server.lifecycle.force_stop 保持時のみ表示 (ロールに紐付け)。 */}
+                {/* [TSK-05] starting / stopping の両方で強制終了を表示可能にする。
+                    (旧実装は stopping 限定で、starting 中に救出手段がなかった) */}
+                {(isStarting || isStopping) && canForceKill && (
+                  <button
+                    onClick={handleForceStop}
+                    // [TSK-01 改修] 強制終了自身の実行中のみ無効化し、
+                    // 起動/停止アクション中の actionLoading には連動させない。
+                    disabled={actionLoading === 'force_kill'}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl btn-puffy btn-puffy-violet text-gray-700 font-bold text-xs disabled:opacity-50"
+                  >
+                    {actionLoading === 'force_kill'
+                      ? <RefreshCw size={12} className="animate-spin" />
+                      : <Zap size={12} />
+                    }
+                    {t('server.action.force_kill')}
+                  </button>
+                )}
+              </>
             ) : (
               <>
-                <button
-                  onClick={handleStop}
-                  disabled={!!actionLoading || !connected}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl btn-puffy btn-puffy-pink text-gray-700 font-bold text-xs disabled:opacity-50"
-                >
-                  {actionLoading === 'stop'
-                    ? <RefreshCw size={12} className="animate-spin" />
-                    : <Square size={12} />
-                  }
-                  {t('server.action.stop')}
-                </button>
-                <button
-                  onClick={handleRestart}
-                  disabled={!!actionLoading || !connected}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl btn-puffy text-gray-700 font-bold text-xs disabled:opacity-50"
-                >
-                  {actionLoading === 'restart'
-                    ? <RefreshCw size={12} className="animate-spin" />
-                    : <RotateCcw size={12} />
-                  }
-                  {t('server.action.restart')}
-                </button>
+                {canStop && (
+                  <button
+                    onClick={handleStop}
+                    disabled={!!actionLoading || !connected}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl btn-puffy btn-puffy-pink text-gray-700 font-bold text-xs disabled:opacity-50"
+                  >
+                    {actionLoading === 'stop'
+                      ? <RefreshCw size={12} className="animate-spin" />
+                      : <Square size={12} />
+                    }
+                    {t('server.action.stop')}
+                  </button>
+                )}
+                {canRestart && (
+                  <button
+                    onClick={handleRestart}
+                    disabled={!!actionLoading || !connected}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl btn-puffy text-gray-700 font-bold text-xs disabled:opacity-50"
+                  >
+                    {actionLoading === 'restart'
+                      ? <RefreshCw size={12} className="animate-spin" />
+                      : <RotateCcw size={12} />
+                    }
+                    {t('server.action.restart')}
+                  </button>
+                )}
+                {/* [改修⑥] 強制停止ボタン。停止/再起動ボタンの横に配置する。
+                    権限 server.lifecycle.force_stop 保持時のみ表示 (ロールに紐付け)。 */}
+                {canForceKill && (
+                  <button
+                    onClick={handleForceStop}
+                    disabled={!!actionLoading}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl btn-puffy btn-puffy-violet text-gray-700 font-bold text-xs disabled:opacity-50"
+                  >
+                    {actionLoading === 'force_kill'
+                      ? <RefreshCw size={12} className="animate-spin" />
+                      : <Zap size={12} />
+                    }
+                    {t('server.action.force_kill')}
+                  </button>
+                )}
               </>
             )}
 
@@ -390,77 +620,27 @@ export default function ConsolePage() {
             >
               <Download size={13} /> {t('console.save_logs')}
             </button>
-            <button
-              onClick={() => setLogs([])}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-gray-400 hover:bg-gray-100 dark:hover:bg-dream-surface transition-colors"
-            >
-              <Trash2 size={13} /> {t('console.clear')}
-            </button>
-          </div>
-        </div>
-
-        {/* ── コンソールウィンドウ ── */}
-        <div className="card-puffy p-0 overflow-hidden">
-          <div
-            className="bg-gray-950 rounded-3xl p-4 min-h-96 max-h-[600px] overflow-y-auto font-mono text-sm"
-            onScroll={e => {
-              const el = e.currentTarget
-              autoScroll.current = el.scrollHeight - el.scrollTop - el.clientHeight < 100
-            }}
-          >
-            {serverStopped && logs.length === 0 ? (
-              <p className="text-gray-500">{t('console.server_offline_hint')}</p>
-            ) : logs.length === 0 ? (
-              <p className="text-gray-600">
-                {connected ? t('console.no_logs_connected') : t('console.no_logs_connecting')}
-              </p>
-            ) : (
-              logs.map((line, i) => (
-                <div
-                  key={i}
-                  className={`leading-relaxed whitespace-pre-wrap break-all ${lineColor(line)}`}
-                >
-                  {line}
-                </div>
-              ))
-            )}
-            <div ref={logsEndRef} />
-          </div>
-        </div>
-
-        {/* ── コマンド入力 ── */}
-        <form onSubmit={sendCommand} className="flex gap-3">
-          <input
-            value={cmd}
-            onChange={e => setCmd(e.target.value)}
-            onKeyDown={handleKeyDown}
-            placeholder={t('console.placeholder')}
-            disabled={!connected}
-            className="flex-1 px-4 py-3 rounded-2xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white font-mono font-semibold focus:outline-none focus:border-pastel-blue bg-white disabled:opacity-60"
-          />
-          <button
-            type="submit"
-            disabled={!connected}
-            className="px-6 py-3 btn-puffy text-gray-700 font-bold rounded-2xl flex items-center gap-2 disabled:opacity-50"
-          >
-            <Send size={16} /> {t('common.send')}
-          </button>
-        </form>
-
-        {cmdHistory.length > 0 && (
-          <div className="flex flex-wrap gap-2">
-            <span className="text-xs text-gray-400 font-semibold">{t('console.history')}</span>
-            {cmdHistory.slice(0, 5).map((c, i) => (
+            {/* [今回追加] ログクリアは server.console.write 権限保持時のみ表示 */}
+            {canConsoleWrite && (
               <button
-                key={i}
-                onClick={() => setCmd(c)}
-                className="text-xs px-3 py-1 rounded-full bg-pastel-blue/20 text-blue-600 dark:text-blue-300 hover:bg-pastel-blue/40 font-mono transition-colors"
+                onClick={clearLogs}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-gray-400 hover:bg-gray-100 dark:hover:bg-dream-surface transition-colors"
               >
-                {c}
+                <Trash2 size={13} /> {t('console.clear')}
               </button>
-            ))}
+            )}
           </div>
+        </div>
+
+        <ConsoleViewer logs={logs} serverStopped={serverStopped} connected={connected} serverType={serverType} />
+
+        {/* [今回追加] コマンド入力は server.console.write 権限保持時のみ表示。
+             権限が無くても WS の受信 (ログ閲覧) は可能で、
+             送信はバックエンド側でも必ず拒否される。 */}
+        {canConsoleWrite && (
+          <ConsoleInput onSendCommand={handleSendCommand} connected={connected} />
         )}
+
       </div>
     </AppLayout>
   )

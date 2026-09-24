@@ -1,17 +1,40 @@
 'use client'
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import AppLayout from '@/components/layout/AppLayout'
 import ServerCard from '@/components/server/ServerCard'
+// [インポート刷新 Part 06] ImportModal を新基盤 (/api/v1/import/*) 対応の
+// 専用コンポーネント (components/import/ImportModal) へ分離・差し替え。
+import ImportModal from '@/components/import/ImportModal'
+// [今回追加] サーバー作成権限 (server.create) に基づくボタン表示制御。
+import { useAuth } from '@/contexts/AuthContext'
+import { PERM } from '@/lib/permissions'
 import { serverApi } from '@/lib/api'
 import api from '@/lib/api'
 import { MinecraftServer } from '@/types'
-import { Plus, RefreshCw, X, Trash2, AlertTriangle, HardDriveDownload, FolderOpen, Upload } from 'lucide-react'
+import { Plus, RefreshCw, X, Trash2, AlertTriangle, HardDriveDownload, FolderOpen, FolderUp, Upload } from 'lucide-react'
+// [TSK-01] MC バージョン選択の共通コンポーネント (CreateModal / ImportModal 共有)。
+import McVersionSelector from '@/components/server/McVersionSelector'
+// [TSK-02] 孤児サーバーのサイズ表示 (formatBytes) に使用。
+import { formatBytes } from '@/lib/utils'
 import toast from 'react-hot-toast'
 import { useI18n } from '@/contexts/I18nContext'
+import { extractErrorMessage } from '@/lib/utils'
+// [TSK-04] タスク起動直後に通知ストアへ即時リフレッシュを要求し、
+// ヘッダーの通知バッジ反映遅延 (最大 5s) を解消する。
+import { refreshNotificationsNow } from '@/lib/notificationStore'
 
-const SERVER_TYPES = ['vanilla', 'paper', 'forge', 'fabric', 'bedrock'] as const
+const SERVER_TYPES = ['vanilla', 'paper', 'forge', 'neoforge', 'fabric', 'bedrock'] as const
 const INPUT_CLS = 'w-full px-3 py-2.5 rounded-xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white font-semibold focus:outline-none focus:border-pastel-blue text-sm'
+
+// NeoForge バージョンメタデータのシェイプ
+// /servers/neoforge-versions が返すレスポンスと一致する。
+type NeoForgeVersionItem = { version: string; stable: boolean }
+type NeoForgeMeta = {
+  mc_versions: string[]
+  by_mc_version: Record<string, NeoForgeVersionItem[]>
+  latest_stable: string | null
+}
 
 // ────────────────────────────── DeleteModal ──────────────────────────────────
 function DeleteModal({ server, onClose, onDeleted }: {
@@ -25,10 +48,11 @@ function DeleteModal({ server, onClose, onDeleted }: {
     setLoading(true)
     try {
       await serverApi.delete(server.id, deleteFiles)
-      toast.success(`「${server.display_name || server.name}」${t('servers.delete_success')}`)
+      // [i18n] 日本語鍵括弧のハードコードを廃止し、{name} パラメタ付きキーに統一。
+      toast.success(t('servers.delete_success', { name: server.display_name || server.name }))
       onDeleted(); onClose()
     } catch (e: any) {
-      toast.error(e.response?.data?.detail || t('servers.delete_error'))
+      toast.error(extractErrorMessage(e, t('servers.delete_error'), t))
     } finally { setLoading(false) }
   }
 
@@ -73,15 +97,19 @@ function DeleteModal({ server, onClose, onDeleted }: {
 // ────────────────────────────── CreateModal ──────────────────────────────────
 function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
   const { t } = useI18n()
-  const [form, setForm] = useState({
+  const [form, setForm] = useState(() => ({
     name: '', display_name: '', server_type: 'vanilla',
     mc_version: '', max_memory: '2G', min_memory: '1G',
-    port: '', motd: 'A Minecraft Server powered by Sector-Tail',
+    // [改修④] サブポート (Bedrock=server-portv6 / Java=query.port)。
+    // 空欄は「自動 (Bedrock=port+1 / Java=port と同値)」。
+    // [i18n] 既定 MOTD の英語ハードコードを廃止し、言語ごとの辞書から取得する。
+    port: '', port_secondary: '', motd: t('servers.default_motd'),
     auto_restart: false,
-  })
+  }))
   const [loading, setLoading]                 = useState(false)
   const [mcVersions, setMcVersions]           = useState<string[]>([])
   const [versionsLoading, setVersionsLoading] = useState(true)
+  const [systemInfo, setSystemInfo] = useState<{ os?: string; is_termux?: boolean } | null>(null)
 
   // Forge
   const [forgeVersions, setForgeVersions] = useState<{ latest: string | null; recommended: string | null; versions: string[] }>({ latest: null, recommended: null, versions: [] })
@@ -94,6 +122,16 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
   const [paperBuilds, setPaperBuilds] = useState<{ build: number; channel: string; promoted: boolean }[]>([])
   const [paperBuild, setPaperBuild]   = useState('')
   const [paperLoading, setPaperLoading] = useState(false)
+
+  // NeoForge — MC バージョン -> NeoForge バージョンのドリルダウン選択
+  // backend (/servers/neoforge-versions) から一括取得したものを、MC バージョンごとに絞り込む。
+  const [neoforgeMeta, setNeoforgeMeta] = useState<NeoForgeMeta>({
+    mc_versions: [], by_mc_version: {}, latest_stable: null,
+  })
+  const [neoforgeMcVersion, setNeoforgeMcVersion] = useState('')
+  const [neoforgeVersion,   setNeoforgeVersion]   = useState('')
+  const [neoforgeLoading,   setNeoforgeLoading]   = useState(false)
+  const [showNeoforgeUnstable, setShowNeoforgeUnstable] = useState(false)
 
   // Fabric — 3-tier version selection
   const [fabricLoaders,    setFabricLoaders]    = useState<{ version: string; stable: boolean }[]>([])
@@ -113,10 +151,30 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
   // 自動取得が失敗した際に true になり、手動入力を強調表示する
   const [bedrockFetchFailed, setBedrockFetchFailed] = useState(false)
 
-  const isBedrock = form.server_type === 'bedrock'
-  const isForge   = form.server_type === 'forge'
-  const isPaper   = form.server_type === 'paper'
-  const isFabric  = form.server_type === 'fabric'
+  const isTermux = systemInfo?.is_termux === true || systemInfo?.os === 'termux'
+  const isBedrock  = form.server_type === 'bedrock'
+  const isForge    = form.server_type === 'forge'
+  const isNeoForge = form.server_type === 'neoforge'
+  const isPaper    = form.server_type === 'paper'
+  const isFabric   = form.server_type === 'fabric'
+
+  useEffect(() => {
+    let cancelled = false
+    serverApi.systemInfo().then(response => {
+      if (!cancelled) setSystemInfo(response.data)
+    }).catch(() => {
+      // System information is an optional enhancement; keep all choices available on failure.
+      if (!cancelled) setSystemInfo(null)
+    })
+    return () => { cancelled = true }
+  }, [])
+
+  useEffect(() => {
+    if (isTermux && form.server_type === 'bedrock') {
+      setForm(current => ({ ...current, server_type: 'vanilla' }))
+      toast.error(t('servers.bedrock_not_on_termux'))
+    }
+  }, [isTermux, form.server_type, t])
 
   // MC バージョン一覧（Mojang version_manifest_v2 から全バージョン取得）
   useEffect(() => {
@@ -161,7 +219,6 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
         const versions = res.data.stable_versions || res.data.versions || []
         setPaperVersions(versions)
         // MC バージョンを最新の Paper 対応版に初期化
-        // !form.mc_version だけでなく、現在の mc_version が Paper 未対応版の場合も更新
         if (versions.length > 0) {
           const isInPaper = versions.includes(form.mc_version)
           if (!isInPaper) {
@@ -186,9 +243,56 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
       .finally(() => setForgeLoading(false))
   }, [isForge, form.mc_version])
 
+  // NeoForge バージョン一覧 (NeoForged Maven の maven-metadata.xml 由来)
+  // バックエンドが MC バージョンごとにグルーピング済みで返すため、
+  // ドリルダウンを 1 回の API コールで構築できる。
+  useEffect(() => {
+    if (!isNeoForge) return
+    if (neoforgeMeta.mc_versions.length > 0) return  // 取得済みなら再取得しない
+    setNeoforgeLoading(true)
+    serverApi.getNeoForgeVersions()
+      .then(res => {
+        const data = res.data as NeoForgeMeta
+        setNeoforgeMeta(data)
+        // 初期選択: latest_stable が含まれる MC バージョンを選ぶ。
+        let initMc = ''
+        if (data.latest_stable) {
+          for (const mc of data.mc_versions) {
+            if ((data.by_mc_version[mc] || []).some(v => v.version === data.latest_stable)) {
+              initMc = mc
+              break
+            }
+          }
+        }
+        if (!initMc && data.mc_versions.length > 0) initMc = data.mc_versions[0]
+        setNeoforgeMcVersion(initMc)
+        const list = (data.by_mc_version[initMc] || [])
+        const firstStable = list.find(v => v.stable) || list[0]
+        setNeoforgeVersion(firstStable ? firstStable.version : '')
+      })
+      .catch(() => {
+        setNeoforgeMeta({ mc_versions: [], by_mc_version: {}, latest_stable: null })
+      })
+      .finally(() => setNeoforgeLoading(false))
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isNeoForge])
+
+  // NeoForge: MC バージョン変更時は NeoForge バージョンを reset
+  useEffect(() => {
+    if (!isNeoForge) return
+    const list = neoforgeMeta.by_mc_version[neoforgeMcVersion] || []
+    const visible = list.filter(v => showNeoforgeUnstable || v.stable)
+    if (visible.length === 0) {
+      setNeoforgeVersion('')
+      return
+    }
+    if (!visible.some(v => v.version === neoforgeVersion)) {
+      setNeoforgeVersion(visible[0].version)
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [neoforgeMcVersion, showNeoforgeUnstable, neoforgeMeta])
+
   // Paper ビルド一覧（バージョン変更時 + バージョン一覧取得完了時に再取得）
-  // paperVersions を依存に含めることで、バージョン一覧がロードされた直後にも
-  // ビルド一覧フェッチが走るようにする（初期表示問題の修正）
   useEffect(() => {
     if (!isPaper || !form.mc_version) return
     setPaperLoading(true)
@@ -202,7 +306,6 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
       })
       .catch(() => setPaperBuilds([]))
       .finally(() => setPaperLoading(false))
-  // paperVersions を追加: バージョン一覧が揃った直後に mc_version が確定するため
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isPaper, form.mc_version, paperVersions.length])
 
@@ -236,10 +339,31 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
     e.preventDefault()
     setLoading(true)
     try {
-      const payload: any = { ...form, port: form.port ? Number(form.port) : undefined }
+      if (isTermux && isBedrock) {
+        toast.error(t('servers.bedrock_not_on_termux'))
+        return
+      }
+      // [改修④] サブポートも個別に送信する (空欄は undefined = 自動)。
+      const payload: any = {
+        ...form,
+        port: form.port ? Number(form.port) : undefined,
+        port_secondary: form.port_secondary ? Number(form.port_secondary) : undefined,
+      }
       if (isForge && forgeVersion) {
         payload.forge_version = forgeVersion
         payload.jar_file = `forge-${form.mc_version}-${forgeVersion}-installer.jar`
+      }
+      if (isNeoForge) {
+        if (!neoforgeVersion) {
+          toast.error(t('servers.neoforge_version_required'))
+          setLoading(false)
+          return
+        }
+        // NeoForge は mc_version を NeoForge version から導出した値で上書きして送る。
+        // これにより backend の get_required_java が正しい Java を選べる。
+        payload.mc_version = neoforgeMcVersion || form.mc_version
+        payload.neoforge_version = neoforgeVersion
+        payload.jar_file = `neoforge-${neoforgeVersion}-installer.jar`
       }
       if (isPaper && paperBuild) {
         payload.paper_build = Number(paperBuild)
@@ -253,14 +377,22 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
       if (isBedrock && bedrockManualUrl.trim()) {
         payload.bedrock_manual_url = bedrockManualUrl.trim()
       }
+      // [TSK-02] Bedrock には jar 概念が存在しないため、jar_file / launch_file は
+      // 空送信としバックエンドの正規化 (jar_file="" / launch_file=bedrock_server[.exe])
+      // に委譲する。schemas.ServerCreate.jar_file の既定値 "server.jar" の流入を防ぐ。
+      if (isBedrock) {
+        payload.jar_file = ''
+        payload.launch_file = ''
+      }
       await serverApi.create(payload)
       toast.success(t('servers.create_success'))
       // タスクが即座に表示されるようカスタムイベントを発火
-      // TaskOverlay と Sidebar がこれを受け取り即時ポーリングを行う
       window.dispatchEvent(new CustomEvent('task-started'))
+      // [TSK-04] 作成タスク開始を通知ストアへ即時反映 (ポーリング再スケジュール)
+      refreshNotificationsNow()
       onCreated(); onClose()
     } catch (e: any) {
-      const detail: string = e.response?.data?.detail || t('common.error')
+      const detail = extractErrorMessage(e, t('common.error'), t)
       toast.error(detail)
       // Bedrock の場合、バージョン取得失敗エラーを検知して手動入力へ自動遷移
       if (isBedrock && !bedrockManualUrl.trim()) {
@@ -289,20 +421,47 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="text-xs font-bold text-gray-500 mb-1 block">{t('servers.server_name')} *</label>
-              <input required value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="my-server" className={INPUT_CLS} />
+              <input required value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder={t('servers.server_name_placeholder')} className={INPUT_CLS} />
             </div>
             <div>
               <label className="text-xs font-bold text-gray-500 mb-1 block">{t('servers.display_name')}</label>
-              <input value={form.display_name} onChange={e => setForm({ ...form, display_name: e.target.value })} placeholder="My Server" className={INPUT_CLS} />
+              <input value={form.display_name} onChange={e => setForm({ ...form, display_name: e.target.value })} placeholder={t('servers.display_name_placeholder')} className={INPUT_CLS} />
             </div>
           </div>
+
+          {isTermux && <div className="flex items-start gap-2 rounded-2xl border border-amber-300/60 bg-amber-50 px-3 py-3 text-xs font-semibold text-amber-700 dark:border-amber-700/40 dark:bg-amber-900/20 dark:text-amber-300"><span>!</span><span>{t('servers.bedrock_not_on_termux_hint')}</span></div>}
 
           {/* 種別 / MCバージョン */}
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="text-xs font-bold text-gray-500 mb-1 block">{t('servers.server_type')}</label>
-              <select value={form.server_type} onChange={e => setForm({ ...form, server_type: e.target.value })} className={INPUT_CLS}>
-                {SERVER_TYPES.map(t2 => <option key={t2} value={t2}>{t2}</option>)}
+              <select 
+                value={form.server_type} 
+                onChange={e => {
+                  const newType = e.target.value;
+                  if (newType === 'bedrock' && isTermux) {
+                    toast.error(t('servers.bedrock_not_on_termux'))
+                    return
+                  }
+                  let newVersion = form.mc_version;
+                  // [Fix③] エディション切替時にバージョンを適切なデフォルトにリセット
+                  if (newType === 'paper' && paperVersions.length > 0) {
+                    newVersion = paperVersions[0];
+                  } else if (newType === 'neoforge') {
+                    // NeoForge は mc_version を NeoForge メタデータから導出するので
+                    // ここで値を上書きしない (送信時に submit() 側で上書き)
+                  } else if (newType !== 'paper' && mcVersions.length > 0) {
+                    newVersion = mcVersions[0];
+                  }
+                  setForm(f => ({ ...f, server_type: newType, mc_version: newVersion }));
+                }} 
+                className={INPUT_CLS}
+              >
+                {/* [改修②-種別名] セレクトボックスの選択肢も生の server_type
+                    ("vanilla" 等) ではなく、詳細画面と同じ i18n キー
+                    server.type.* (ja: バニラ / en: Vanilla) で表示する。
+                    これにより画面間での種別名の揺れを完全に解消する。 */}
+                {SERVER_TYPES.map(t2 => <option key={t2} value={t2} disabled={t2 === 'bedrock' && isTermux}>{t(`server.type.${t2}`) || t2}</option>)}
               </select>
             </div>
             <div>
@@ -312,7 +471,7 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
                     {t('servers.mc_version')} {versionsLoading && <span className="text-gray-300 ml-1">{t('servers.version_loading')}</span>}
                     {isBedrock && <span className="text-blue-400 ml-1">{t('servers.bedrock_auto')}</span>}
                   </span>
-                  {!isBedrock && !isForge && !isPaper && (
+                  {!isBedrock && !isForge && !isNeoForge && !isPaper && (
                     <label className="flex items-center gap-1 cursor-pointer">
                       <input
                         type="checkbox"
@@ -343,7 +502,7 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
                         ? 'bg-gray-100 dark:bg-dream-bg text-gray-600 dark:text-gray-300 shadow-[inset_0_1px_3px_rgba(0,0,0,0.1)]'
                         : bedrockFetchFailed
                           ? 'bg-gradient-to-r from-red-400/80 to-pastel-pink text-white shadow-btn animate-pulse'
-                          : 'bg-gradient-to-r from-pastel-pink/90 to-pastel-blue/90 dark:from-[#ff9ec4] dark:to-[#84c1ff] text-gray-800 shadow-btn hover:shadow-puffy-pink active:translate-y-px',
+                          : 'bg-gradient-to-r from-pastel-pink/90 to-pastel-blue/90 dark:from-dream-neon-pink dark:to-dream-neon-blue text-gray-800 shadow-btn hover:shadow-puffy-pink active:translate-y-px',
                     ].join(' ')}
                   >
                     <span>{showBedrockManual ? '✕' : '🔗'}</span>
@@ -351,7 +510,6 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
                   </button>
                 </div>
               ) : isPaper ? (
-                // Paper: fill.papermc.io/v3 から取得した全バージョンを表示
                 paperVersions.length > 0 ? (
                   <select value={form.mc_version} onChange={e => setForm({ ...form, mc_version: e.target.value })} className={INPUT_CLS}>
                     {paperVersions.map(v => <option key={v} value={v}>{v}</option>)}
@@ -359,6 +517,23 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
                 ) : (
                   <div className="px-3 py-2.5 rounded-xl bg-pastel-blue/10 text-gray-400 text-sm">
                     {paperVersionsLoading ? t('servers.version_loading') : t('servers.paper_hint')}
+                  </div>
+                )
+              ) : isNeoForge ? (
+                // NeoForge: MC バージョンは NeoForge メタデータから選ぶためドリルダウンの一段目をここに表示
+                neoforgeMeta.mc_versions.length > 0 ? (
+                  <select
+                    value={neoforgeMcVersion}
+                    onChange={e => setNeoforgeMcVersion(e.target.value)}
+                    className={INPUT_CLS}
+                  >
+                    {neoforgeMeta.mc_versions.map(v => (
+                      <option key={v} value={v}>{v}</option>
+                    ))}
+                  </select>
+                ) : (
+                  <div className="px-3 py-2.5 rounded-xl bg-pastel-blue/10 text-gray-400 text-sm">
+                    {neoforgeLoading ? t('servers.version_loading') : t('servers.neoforge_hint')}
                   </div>
                 )
               ) : mcVersions.length > 0 ? (
@@ -375,9 +550,9 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
           {isBedrock && showBedrockManual && (
             <div className="
               relative overflow-hidden rounded-3xl p-5 space-y-4
-              border-2 border-pastel-pink/40 dark:border-[#ff9ec4]/30
+              border-2 border-pastel-pink/40 dark:border-dream-neon-pink/30
               bg-gradient-to-br from-white/90 via-pastel-pink/10 to-pastel-blue/10
-              dark:from-[#2e1f35] dark:via-[#2a2040] dark:to-[#1e2040]
+              dark:from-dream-bg dark:via-dream-surface dark:to-dream-bg
               shadow-[0_8px_32px_rgba(255,200,221,0.25),0_2px_8px_rgba(0,0,0,0.08)]
               dark:shadow-[0_8px_32px_rgba(255,150,200,0.12),0_2px_8px_rgba(0,0,0,0.5)]
             ">
@@ -395,7 +570,7 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
               <div className="
                 absolute -top-8 -right-8 w-32 h-32 rounded-full opacity-20
                 bg-gradient-to-br from-pastel-pink to-pastel-blue
-                dark:from-[#ff9ec4] dark:to-[#84c1ff]
+                dark:from-dream-neon-pink dark:to-dream-neon-blue
                 pointer-events-none blur-2xl
               " />
 
@@ -404,7 +579,7 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
                 <div className="
                   w-9 h-9 rounded-2xl flex-shrink-0 flex items-center justify-center
                   bg-gradient-to-br from-pastel-pink to-pastel-blue
-                  dark:from-[#ff9ec4] dark:to-[#84c1ff]
+                  dark:from-dream-neon-pink dark:to-dream-neon-blue
                   shadow-[0_4px_12px_rgba(255,200,221,0.5)]
                   dark:shadow-[0_4px_12px_rgba(255,150,200,0.3)]
                 ">
@@ -430,11 +605,11 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
                   className="
                     w-full px-4 py-3 pr-10
                     rounded-2xl border-2 font-mono text-xs font-semibold
-                    border-pastel-pink/50 dark:border-[#ff9ec4]/30
-                    bg-white/95 dark:bg-[#1a1625]
+                    border-pastel-pink/50 dark:border-dream-neon-pink/30
+                    bg-white/95 dark:bg-dream-bg
                     text-gray-700 dark:text-gray-100
                     placeholder-gray-400 dark:placeholder-gray-600
-                    focus:outline-none focus:border-pastel-pink dark:focus:border-[#ff9ec4]
+                    focus:outline-none focus:border-pastel-pink dark:focus:border-dream-neon-pink
                     shadow-[inset_0_2px_8px_rgba(255,200,221,0.15)]
                     dark:shadow-[inset_0_2px_8px_rgba(0,0,0,0.3)]
                     transition-all
@@ -480,7 +655,7 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
                   className="
                     inline-flex items-center gap-1.5
                     text-xs font-bold
-                    text-pastel-pink dark:text-[#ff9ec4]
+                    text-pastel-pink dark:text-dream-neon-pink
                     hover:text-pink-500 dark:hover:text-pink-300
                     transition-colors underline-offset-2 hover:underline
                   "
@@ -492,6 +667,61 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
                   minecraft.net
                 </span>
               </div>
+            </div>
+          )}
+
+          {/* NeoForge バージョン (ドリルダウン 2 段目) */}
+          {isNeoForge && (
+            <div className="space-y-3 p-3 rounded-2xl bg-orange-50/40 dark:bg-orange-900/10 border-2 border-orange-300/40 dark:border-orange-700/30">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-black text-orange-500 uppercase tracking-wide">NeoForge</span>
+                <label className="flex items-center gap-1 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={showNeoforgeUnstable}
+                    onChange={e => setShowNeoforgeUnstable(e.target.checked)}
+                    className="w-3 h-3 rounded accent-pastel-pink"
+                  />
+                  <span className="text-[10px] text-gray-400 font-normal">{t('servers.show_unstable')}</span>
+                </label>
+              </div>
+              <div>
+                <label className="text-xs font-bold text-gray-500 mb-1 block">
+                  {t('servers.neoforge_version')} {neoforgeLoading && <span className="text-gray-300 ml-1">{t('servers.version_loading')}</span>}
+                </label>
+                {(() => {
+                  const list = neoforgeMeta.by_mc_version[neoforgeMcVersion] || []
+                  const visible = list.filter(v => showNeoforgeUnstable || v.stable)
+                  if (visible.length === 0) {
+                    return (
+                      <div className="px-3 py-2.5 rounded-xl bg-pastel-blue/10 text-gray-400 text-sm">
+                        {neoforgeLoading ? t('servers.version_loading') : t('servers.neoforge_hint')}
+                      </div>
+                    )
+                  }
+                  return (
+                    <select
+                      value={neoforgeVersion}
+                      onChange={e => setNeoforgeVersion(e.target.value)}
+                      className={INPUT_CLS}
+                    >
+                      {visible.map(v => (
+                        <option key={v.version} value={v.version}>
+                          {/* [改修-i18n] ハードコードされていた英語ラベル
+                              ' (prerelease)' を i18n キー化 (ja: プレリリース)。 */}
+                          {v.version}{v.stable ? '' : ` (${t('servers.prerelease_label')})`}{v.version === neoforgeMeta.latest_stable ? ` ⭐${t('servers.forge_latest')}` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  )
+                })()}
+              </div>
+              {/* URL プレビュー */}
+              {neoforgeVersion && (
+                <div className="text-xs font-mono text-gray-400 bg-gray-100 dark:bg-dream-bg rounded-xl px-3 py-2 break-all">
+                  {`https://maven.neoforged.net/releases/net/neoforged/neoforge/${neoforgeVersion}/neoforge-${neoforgeVersion}-installer.jar`}
+                </div>
+              )}
             </div>
           )}
 
@@ -567,7 +797,9 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
                   <select value={fabricLoaderVer} onChange={e => setFabricLoaderVer(e.target.value)} className={INPUT_CLS}>
                     {fabricLoaders.filter(l => showFabricUnstable || l.stable).map(l => (
                       <option key={l.version} value={l.version}>
-                        {l.version}{l.stable ? '' : ' (unstable)'}
+                        {/* [改修-i18n] ハードコードされていた英語ラベル
+                            ' (unstable)' を i18n キー化 (ja: 不安定版)。 */}
+                        {l.version}{l.stable ? '' : ` (${t('servers.unstable_label')})`}
                       </option>
                     ))}
                   </select>
@@ -585,7 +817,8 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
                   <select value={fabricInstallerVer} onChange={e => setFabricInstallerVer(e.target.value)} className={INPUT_CLS}>
                     {fabricInstallers.map(i => (
                       <option key={i.version} value={i.version}>
-                        {i.version}{i.stable ? '' : ' (unstable)'}
+                        {/* [改修-i18n] 同上。Installer 側も i18n キー化。 */}
+                        {i.version}{i.stable ? '' : ` (${t('servers.unstable_label')})`}
                       </option>
                     ))}
                   </select>
@@ -617,13 +850,31 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
                 <input value={form.min_memory} onChange={e => setForm({ ...form, min_memory: e.target.value })} placeholder="1G" className={INPUT_CLS} />
               </div>
             </>}
-            <div className={isBedrock ? 'col-span-3' : ''}>
+            <div className={isBedrock ? '' : ''}>
               <label className="text-xs font-bold text-gray-500 mb-1 block">
-                {t('servers.port')} {isBedrock ? t('servers.port_default_bedrock') : t('servers.port_default_java')}
+                {/* [改修④] Bedrock は IPv4/IPv6 を明示し、別々に設定できるようにする */}
+                {isBedrock ? t('servers.port_ipv4') : t('servers.port')} {isBedrock ? t('servers.port_default_bedrock') : t('servers.port_default_java')}
               </label>
               <input type="number" value={form.port} onChange={e => setForm({ ...form, port: e.target.value })} placeholder={t('servers.port_auto')} className={INPUT_CLS} />
             </div>
+            {isBedrock && (
+              <div>
+                <label className="text-xs font-bold text-gray-500 mb-1 block">
+                  {t('servers.port_ipv6')} {t('servers.port_default_bedrock_v6')}
+                </label>
+                <input type="number" value={form.port_secondary} onChange={e => setForm({ ...form, port_secondary: e.target.value })} placeholder={t('servers.port_auto')} className={INPUT_CLS} />
+              </div>
+            )}
           </div>
+
+          {/* [改修④] Java 版は query.port も別途設定できるようにする */}
+          {!isBedrock && (
+            <div>
+              <label className="text-xs font-bold text-gray-500 mb-1 block">{t('servers.query_port')}</label>
+              <input type="number" value={form.port_secondary} onChange={e => setForm({ ...form, port_secondary: e.target.value })} placeholder={t('servers.query_port_auto')} className={INPUT_CLS} />
+              <p className="text-xs text-gray-400 mt-1">{t('servers.query_port_hint')}</p>
+            </div>
+          )}
 
           {!isBedrock && (
             <div className="flex items-center gap-3">
@@ -633,7 +884,7 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
           )}
 
           <motion.button type="submit"
-            disabled={loading || versionsLoading || (isFabric && fabricLoading)}
+            disabled={loading || versionsLoading || (isFabric && fabricLoading) || (isNeoForge && neoforgeLoading)}
             whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
             className="w-full btn-puffy py-3 font-black text-gray-700 disabled:opacity-70">
             {loading ? t('common.creating') : t('servers.create_btn')}
@@ -644,153 +895,52 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
   )
 }
 
-// ────────────────────────────── ImportModal ──────────────────────────────────
-function ImportModal({ onClose, onImported }: { onClose: () => void; onImported: () => void }) {
-  const { t } = useI18n()
-  const [mode, setMode]     = useState<'directory' | 'zip'>('directory')
-  const [loading, setLoading] = useState(false)
-  const [zipFile, setZipFile] = useState<File | null>(null)
-  const [form, setForm] = useState({
-    directory: '', name: '', display_name: '',
-    server_type: 'vanilla', mc_version: '1.21.4',
-    max_memory: '2G', min_memory: '1G', port: '',
-  })
-
-  const submitDirectory = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setLoading(true)
-    try {
-      await api.post('/servers/import/directory', { ...form, port: form.port ? Number(form.port) : undefined })
-      toast.success(t('servers.import_success'))
-      onImported(); onClose()
-    } catch (e: any) {
-      toast.error(e.response?.data?.detail || t('servers.import_error'))
-    } finally { setLoading(false) }
-  }
-
-  const submitZip = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!zipFile) { toast.error(t('servers.import_no_zip')); return }
-    setLoading(true)
-    try {
-      const fd = new FormData()
-      fd.append('file', zipFile)
-      Object.entries(form).forEach(([k, v]) => { if (v) fd.append(k, String(v)) })
-      await api.post('/servers/import/zip', fd, { headers: { 'Content-Type': 'multipart/form-data' } })
-      toast.success(t('servers.import_zip_success'))
-      onImported(); onClose()
-    } catch (e: any) {
-      toast.error(e.response?.data?.detail || t('servers.import_error'))
-    } finally { setLoading(false) }
-  }
-
-  return (
-    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4"
-      onClick={e => e.target === e.currentTarget && onClose()}>
-      <motion.div initial={{ scale: 0.9, y: 20 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.9, y: 20 }}
-        className="card-puffy w-full max-w-lg p-8 relative max-h-[90vh] overflow-y-auto">
-        <button onClick={onClose} className="absolute top-4 right-4 p-2 rounded-xl hover:bg-gray-100 dark:hover:bg-dream-surface"><X size={18} /></button>
-        <h2 className="text-2xl font-black text-gray-800 dark:text-white mb-2">{t('servers.import_modal_title')}</h2>
-        <p className="text-sm text-gray-400 mb-5">{t('servers.import_modal_desc')}</p>
-
-        <div className="flex gap-2 mb-5 p-1 bg-pastel-blue/10 rounded-2xl">
-          {(['directory', 'zip'] as const).map(m => (
-            <button key={m} onClick={() => setMode(m)}
-              className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-xl font-bold text-sm transition-all ${mode === m ? 'bg-white dark:bg-dream-surface shadow-btn text-gray-700 dark:text-white' : 'text-gray-400 hover:text-gray-600'}`}>
-              {m === 'directory'
-                ? <><FolderOpen size={14} /> {t('servers.import_tab_dir')}</>
-                : <><Upload size={14} /> {t('servers.import_tab_zip')}</>
-              }
-            </button>
-          ))}
-        </div>
-
-        <form onSubmit={mode === 'directory' ? submitDirectory : submitZip} className="space-y-4">
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="text-xs font-bold text-gray-500 mb-1 block">{t('servers.server_name')} *</label>
-              <input required value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder="my-server" className={INPUT_CLS} />
-            </div>
-            <div>
-              <label className="text-xs font-bold text-gray-500 mb-1 block">{t('servers.display_name')}</label>
-              <input value={form.display_name} onChange={e => setForm(f => ({ ...f, display_name: e.target.value }))} placeholder="My Server" className={INPUT_CLS} />
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="text-xs font-bold text-gray-500 mb-1 block">{t('servers.server_type')}</label>
-              <select value={form.server_type} onChange={e => setForm(f => ({ ...f, server_type: e.target.value }))} className={INPUT_CLS}>
-                {SERVER_TYPES.map(t2 => <option key={t2} value={t2}>{t2}</option>)}
-              </select>
-            </div>
-            <div>
-              <label className="text-xs font-bold text-gray-500 mb-1 block">{t('servers.mc_version')}</label>
-              <input value={form.mc_version} onChange={e => setForm(f => ({ ...f, mc_version: e.target.value }))} placeholder="1.21.4" className={INPUT_CLS} />
-            </div>
-          </div>
-          <div className="grid grid-cols-3 gap-3">
-            <div><label className="text-xs font-bold text-gray-500 mb-1 block">{t('servers.max_memory')}</label><input value={form.max_memory} onChange={e => setForm(f => ({ ...f, max_memory: e.target.value }))} placeholder="2G" className={INPUT_CLS} /></div>
-            <div><label className="text-xs font-bold text-gray-500 mb-1 block">{t('servers.min_memory')}</label><input value={form.min_memory} onChange={e => setForm(f => ({ ...f, min_memory: e.target.value }))} placeholder="1G" className={INPUT_CLS} /></div>
-            <div><label className="text-xs font-bold text-gray-500 mb-1 block">{t('servers.port')}</label><input type="number" value={form.port} onChange={e => setForm(f => ({ ...f, port: e.target.value }))} placeholder={t('servers.port_auto')} className={INPUT_CLS} /></div>
-          </div>
-
-          {mode === 'directory' ? (
-            <div>
-              <label className="text-xs font-bold text-gray-500 mb-1 block">{t('servers.import_dir_label')} *</label>
-              <input required value={form.directory} onChange={e => setForm(f => ({ ...f, directory: e.target.value }))} placeholder={t('servers.import_dir_placeholder')} className={INPUT_CLS + ' font-mono'} />
-              <p className="text-xs text-gray-400 mt-1">{t('servers.import_dir_hint')}</p>
-            </div>
-          ) : (
-            <div>
-              <label className="text-xs font-bold text-gray-500 mb-1 block">{t('servers.import_zip_label')} *</label>
-              <label className={`flex items-center gap-3 cursor-pointer px-4 py-3 rounded-xl border-2 ${zipFile ? 'border-pastel-blue bg-pastel-blue/10' : 'border-dashed border-gray-300 dark:border-dream-border hover:border-pastel-blue'} transition-colors`}>
-                <Upload size={17} className={zipFile ? 'text-blue-500' : 'text-gray-400'} />
-                <span className={`text-sm font-semibold ${zipFile ? 'text-blue-600 dark:text-blue-400' : 'text-gray-400'}`}>
-                  {zipFile ? zipFile.name : t('servers.import_zip_click')}
-                </span>
-                <input type="file" accept=".zip" className="hidden" onChange={e => setZipFile(e.target.files?.[0] || null)} />
-              </label>
-            </div>
-          )}
-
-          <motion.button type="submit" disabled={loading} whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
-            className="w-full btn-puffy py-3 font-black text-gray-700 disabled:opacity-70 flex items-center justify-center gap-2">
-            <HardDriveDownload size={17} />
-            {loading ? t('common.importing') : t('servers.import_btn')}
-          </motion.button>
-        </form>
-      </motion.div>
-    </motion.div>
-  )
-}
-
 // ────────────────────────────── ServersPage ──────────────────────────────────
 export default function ServersPage() {
   const { t } = useI18n()
+  // [今回追加] 新規作成 / インポートボタンは server.create 権限保持時のみ表示。
+  // (API 側でも require_permission("server.create") が強制するため二重防御)
+  const { hasPermission } = useAuth()
+  const canCreate = hasPermission(PERM.SERVER_CREATE)
   const [servers, setServers]           = useState<MinecraftServer[]>([])
   const [showCreate, setShowCreate]     = useState(false)
   const [showImport, setShowImport]     = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<MinecraftServer | null>(null)
   const [loading, setLoading]           = useState(true)
 
-  const load = useCallback(async () => {
+  // [F-122] t を load の依存から外すため ref 経由で参照する。
+  // 言語辞書の再取得 (ログイン後の applyLang 等) で t が再生成されても
+  // load は再生成されず、useEffect の不要再実行 (= トースト 2 連発の第 2 因)
+  // を防ぐ (AppLayout.tsx の routerRef と同じ tRef パターン)。
+  const tRef = useRef(t)
+  tRef.current = t
+  // [F-121] 同一失敗連鎖中はエラートーストを 1 回だけに制御する
+  // (取得成功でリセット。8 秒インターバルは silent=true のまま維持)。
+  const lastErrorToastRef = useRef(false)
+
+  const load = useCallback(async (silent = false) => {
     try {
       const res = await serverApi.list()
       setServers(res.data)
-    } catch {} finally { setLoading(false) }
+      lastErrorToastRef.current = false
+    } catch {
+      if (!silent && !lastErrorToastRef.current) {
+        lastErrorToastRef.current = true
+        toast.error(tRef.current('servers.load_error'))
+      }
+    } finally { setLoading(false) }
   }, [])
 
   useEffect(() => {
-    load()
-    const timer = setInterval(load, 8000)
+    load(false)
+    const timer = setInterval(() => load(true), 8000)
     return () => clearInterval(timer)
   }, [load])
 
   const ghostCount = servers.filter(s => (s as any).status === 'lost').length
 
   return (
-    <AppLayout title={t('servers.title')}>
+    <AppLayout requiredPermission="menu.servers.read" title={t('servers.title')}>
       <div className="space-y-4">
         <div className="flex items-center justify-between flex-wrap gap-2">
           <div className="flex items-center gap-3">
@@ -802,18 +952,23 @@ export default function ServersPage() {
             )}
           </div>
           <div className="flex gap-2 flex-wrap">
-            <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} onClick={load}
+            <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} onClick={() => load(false)}
               className="p-2.5 rounded-xl bg-white dark:bg-dream-surface border border-pastel-blue/30 shadow-sm">
               <RefreshCw size={16} className="text-gray-500" />
             </motion.button>
+            {/* [今回追加] インポート/新規作成は server.create 権限保持時のみ表示 */}
+            {canCreate && (
             <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} onClick={() => setShowImport(true)}
               className="flex items-center gap-2 px-4 py-2.5 rounded-2xl border-2 border-pastel-blue/40 bg-white dark:bg-dream-surface text-gray-600 dark:text-gray-300 font-bold text-sm hover:bg-pastel-blue/10 transition-colors">
               <HardDriveDownload size={15} /> {t('servers.import_server')}
             </motion.button>
+            )}
+            {canCreate && (
             <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} onClick={() => setShowCreate(true)}
               className="flex items-center gap-2 px-4 py-2.5 btn-puffy text-gray-700 font-bold text-sm">
               <Plus size={16} /> {t('servers.add_server')}
             </motion.button>
+            )}
           </div>
         </div>
 
@@ -821,10 +976,14 @@ export default function ServersPage() {
           <div className="text-center py-20 text-gray-400">{t('common.loading')}</div>
         ) : servers.length === 0 ? (
           <div className="card-puffy p-16 text-center">
-            <div className="text-6xl mb-4">🌿</div>
+            {/* [TSK-03] alt のハードコード英語を廃止し i18n キー common.logo_alt を適用 */}
+            <img src="/images/logo.svg" alt={t('common.logo_alt')} className="mx-auto mb-4 h-16 w-16" />
             <h3 className="text-xl font-black text-gray-700 dark:text-white mb-2">{t('servers.no_servers')}</h3>
             <p className="text-gray-400 mb-6">{t('servers.no_servers_hint')}</p>
             <div className="flex gap-3 justify-center flex-wrap">
+              {/* [今回追加] 空状態の導線も server.create 権限保持時のみ表示 */}
+              {canCreate && (
+              <>
               <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} onClick={() => setShowCreate(true)} className="btn-puffy px-8 py-3 font-black text-gray-700">
                 {t('servers.add_first')}
               </motion.button>
@@ -832,13 +991,15 @@ export default function ServersPage() {
                 className="px-8 py-3 rounded-2xl border-2 border-pastel-blue/40 font-black text-gray-600 dark:text-gray-300 hover:bg-pastel-blue/10 transition-colors">
                 {t('servers.import_existing')}
               </motion.button>
+              </>
+              )}
             </div>
           </div>
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4">
             <AnimatePresence>
               {servers.map(s => (
-                <ServerCard key={s.id} server={s} onRefresh={load} onDelete={() => setDeleteTarget(s)} />
+                <ServerCard key={s.id} server={s} onRefresh={() => load(true)} onDelete={() => setDeleteTarget(s)} />
               ))}
             </AnimatePresence>
           </div>
@@ -846,9 +1007,9 @@ export default function ServersPage() {
       </div>
 
       <AnimatePresence>
-        {showCreate   && <CreateModal onClose={() => setShowCreate(false)} onCreated={load} />}
-        {showImport   && <ImportModal onClose={() => setShowImport(false)} onImported={load} />}
-        {deleteTarget && <DeleteModal server={deleteTarget} onClose={() => setDeleteTarget(null)} onDeleted={load} />}
+        {showCreate   && <CreateModal onClose={() => setShowCreate(false)} onCreated={() => load(false)} />}
+        {showImport   && <ImportModal onClose={() => setShowImport(false)} onImported={() => load(false)} />}
+        {deleteTarget && <DeleteModal server={deleteTarget} onClose={() => setDeleteTarget(null)} onDeleted={() => load(false)} />}
       </AnimatePresence>
     </AppLayout>
   )

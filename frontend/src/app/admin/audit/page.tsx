@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import AppLayout from '@/components/layout/AppLayout'
 import { auditApi } from '@/lib/api'
-import { ClipboardList, RefreshCw } from 'lucide-react'
+import { ClipboardList, RefreshCw, Search } from 'lucide-react'
 import { useI18n } from '@/contexts/I18nContext'
 import { useAppSettings } from '@/contexts/SettingsContext'
 
@@ -11,27 +11,50 @@ export default function AuditPage() {
   const { formatDateTZ, timezone } = useAppSettings()
   const [logs, setLogs]       = useState<any[]>([])
   const [loading, setLoading] = useState(true)
+  // [今回追加] キーワードフィルタ (対象 / 実行者 / アクション名で検索)
+  const [keyword, setKeyword] = useState('')
+  const [action, setAction] = useState('')
+  const [actions, setActions] = useState<string[]>([])
 
   const load = async () => {
     setLoading(true)
     try {
-      const res = await auditApi.list(200)
+      const params: Record<string, string> = {}
+      if (keyword.trim()) params.keyword = keyword.trim()
+      if (action) params.action = action
+      const res = await auditApi.list(200, params)
       setLogs(res.data)
     } catch {} finally { setLoading(false) }
   }
 
-  useEffect(() => { load() }, [])
+  useEffect(() => {
+    load()
+    auditApi.actions().then(res => {
+      const values = Array.isArray(res.data) ? res.data : (res.data.actions ?? [])
+      setActions(values.filter((value: unknown): value is string => typeof value === 'string' && value.length > 0))
+    }).catch(() => setActions([]))
+  }, [])
+
+  useEffect(() => {
+    load()
+  }, [action])
 
   // 監査アクションラベルをi18nから取得
   const getActionLabel = (action: string): string => {
-    const key = `audit.actions.${action}`
+    // [今回改修⑥] バックエンドが記録するアクション名は
+    //   "user.create" / "role.server_scope.update" のようなドット区切りと
+    //   "server_create" のようなアンダースコア区切りが混在している。
+    // t() はキーをドットでネスト探索するため、ドットをそのまま渡すと
+    // 辞書キーに一致せず生のキー文字列が表示されていた。
+    // そのため辞書ルックアップ前にドットをアンダースコアへ正規化する。
+    const key = `audit.actions.${action.replace(/\./g, '_')}`
     const val = t(key)
     // t() がキーをそのまま返した場合はアクション名をそのまま使う
     return val === key ? action : val
   }
 
   return (
-    <AppLayout title={t('audit.title')}>
+    <AppLayout requiredPermission="menu.audit.read" title={t('audit.title')}>
       <div className="space-y-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -49,6 +72,33 @@ export default function AuditPage() {
           </button>
         </div>
 
+        {/* [今回追加] キーワードフィルタ (権限変更・高危険操作の追跡用)
+            [TSK-05] flex-wrap 化し、狭幅 (縦長スマホ等) では入力欄が 1 行目を
+            専有し、セレクト + 検索ボタンが 2 行目へ折り返す構成に変更。
+            sm 以上では従来の 1 行レイアウトを維持する。 */}
+        <div className="card-puffy flex flex-wrap items-center gap-3 p-3">
+          <Search size={16} className="flex-shrink-0 text-gray-400" />
+          <input
+            value={keyword}
+            onChange={(e) => setKeyword(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') load() }}
+            placeholder={t('common.search')}
+            className="min-w-0 flex-1 basis-full sm:basis-auto rounded-xl border-2 border-pastel-blue/40 px-3 py-2 text-sm focus:outline-none dark:border-dream-border dark:bg-dream-surface dark:text-white"
+          />
+          <select
+            value={action}
+            onChange={(e) => setAction(e.target.value)}
+            aria-label={t('audit.action_filter.label')}
+            className="min-w-0 flex-1 sm:flex-none rounded-xl border-2 border-pastel-blue/40 bg-white px-3 py-2 text-sm font-semibold text-gray-700 focus:outline-none dark:border-dream-border dark:bg-dream-surface dark:text-white"
+          >
+            <option value="">{t('audit.action_filter.all')}</option>
+            {actions.map(value => <option key={value} value={value}>{getActionLabel(value)}</option>)}
+          </select>
+          <button onClick={load} className="btn-puffy shrink-0 px-4 py-2 text-sm font-bold text-gray-700">
+            {t('common.search')}
+          </button>
+        </div>
+
         <div className="card-puffy p-4">
           {loading ? (
             <div className="text-center py-10 text-gray-400">{t('common.loading')}</div>
@@ -58,30 +108,54 @@ export default function AuditPage() {
               <p className="text-gray-400">{t('audit.no_logs')}</p>
             </div>
           ) : (
-            <div className="space-y-1 overflow-y-auto max-h-[600px]">
-              {logs.map(log => (
-                <div
-                  key={log.id}
-                  className="flex items-start gap-3 px-4 py-3 hover:bg-pastel-blue/5 dark:hover:bg-dream-surface rounded-xl transition-colors"
-                >
-                  <div className="text-sm font-bold text-gray-700 dark:text-white min-w-[160px] flex-shrink-0">
-                    {getActionLabel(log.action)}
-                  </div>
-                  <div className="flex-1 text-sm text-gray-500 dark:text-gray-400 min-w-0">
-                    {log.target && (
-                      <span className="font-semibold text-gray-600 dark:text-gray-300">{log.target}</span>
-                    )}
-                    {log.detail && (
-                      <span className="ml-2 text-xs truncate">{log.detail}</span>
-                    )}
-                  </div>
-                  <div className="text-xs text-gray-400 text-right flex-shrink-0">
-                    <div>{log.ip_address}</div>
-                    {/* タイムゾーン設定に従い表示 */}
-                    <div className="font-semibold">{formatDateTZ(log.timestamp)}</div>
-                  </div>
-                </div>
-              ))}
+            /* [今回改修②③] 一覧をヘッダ付きテーブル化し、狭い画面では
+               コンテンツ全体を横スクロールできるようにする。
+               これにより縦長スマホでも「詳細」列が「日時」列の領域に
+               重なって表示されることがなくなる。 */
+            <div className="overflow-x-auto">
+              <div className="overflow-y-auto max-h-[600px] min-w-[640px]">
+                <table className="w-full text-sm">
+                  <thead className="sticky top-0 z-10 bg-white dark:bg-dream-surface">
+                    <tr className="border-b-2 border-pastel-blue/30 text-left text-xs font-black text-gray-500 dark:text-gray-300">
+                      <th className="px-4 py-2 whitespace-nowrap">{t('audit.header_action')}</th>
+                      <th className="px-4 py-2 whitespace-nowrap">{t('audit.header_actor')}</th>
+                      <th className="px-4 py-2">{t('audit.header_target')}</th>
+                      <th className="px-4 py-2 whitespace-nowrap">{t('audit.header_ip')}</th>
+                      <th className="px-4 py-2 text-right whitespace-nowrap">{t('audit.header_time')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {logs.map(log => (
+                      <tr
+                        key={log.id}
+                        className="border-b border-pastel-blue/10 hover:bg-pastel-blue/5 dark:hover:bg-dream-surface transition-colors align-top"
+                      >
+                        <td className="px-4 py-3 font-bold text-gray-700 dark:text-white whitespace-nowrap">
+                          {getActionLabel(log.action)}
+                        </td>
+                        <td className="px-4 py-3 text-xs font-semibold text-gray-400 whitespace-nowrap">
+                          {log.actor_name || t('common.unknown')}
+                        </td>
+                        <td className="px-4 py-3 text-gray-500 dark:text-gray-400">
+                          {log.target && (
+                            <span className="font-semibold text-gray-600 dark:text-gray-300">{log.target}</span>
+                          )}
+                          {log.detail && (
+                            <span className="ml-2 text-xs break-all">{log.detail}</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-xs text-gray-400 whitespace-nowrap">
+                          {log.ip_address}
+                        </td>
+                        {/* タイムゾーン設定に従い表示 */}
+                        <td className="px-4 py-3 text-xs text-gray-400 text-right font-semibold whitespace-nowrap">
+                          {formatDateTZ(log.timestamp)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
         </div>

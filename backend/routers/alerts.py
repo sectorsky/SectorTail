@@ -1,0 +1,537 @@
+"""[第4回追加: 監査 Phase2] アラートルール / インシデント / 通知能力 API。
+
+改修1  : サーバー単位の閾値ルール CRUD + 有効/無効化。
+         ルールは指標・条件・閾値・単位・重大度・対象サーバー・スケジュールを持つ。
+改修4  : GET /capabilities は「設定済みの通知チャネル」のみを返し、
+         UI が利用可能な設定だけを選択肢に出せるようにする。
+改修5  : インシデント履歴 (open / acknowledged / in_progress / resolved /
+         suppressed) の閲覧・更新・コメント・担当者記録。
+         状態遷移は alert_service.STATUS_TRANSITIONS で検証する。
+改修7  : 承認済み自動対応の実行 POST /incidents/{id}/execute。
+         実行には alert.action.execute 権限 (サーバースコープ) + 再認証
+         (X-Reauth-Token) + 監査ログ + クールダウンを必須とする。
+         自動再起動等の破壊的操作はエンジンからは実行されず、
+         本エンドポイント経由の明示的な承認実行のみ (デフォルト無効)。
+権限   : ルール系は alert.rule.read / alert.rule.write、
+         インシデント系は alert.incident.read / alert.incident.update。
+         非 admin はサーバースコープ外のルール / インシデントを閲覧できない。
+"""
+from __future__ import annotations
+
+import json
+from datetime import datetime, timedelta, timezone
+from typing import List, Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from core.security import get_current_user, require_permission, require_reauth
+from database import get_db
+from models import AlertIncident, AlertIncidentEntry, AlertRule, AuditLog, MinecraftServer
+from schemas import (
+    AlertActionExecuteRequest,
+    AlertCapabilitiesOut,
+    AlertIncidentDetailOut,
+    AlertIncidentEntryOut,
+    AlertIncidentOut,
+    AlertIncidentsResponse,
+    AlertIncidentUpdateRequest,
+    AlertRuleCreate,
+    AlertRuleOut,
+    AlertRuleUpdate,
+)
+from services import alert_engine, alert_notify, alert_service
+from services import audit_service
+from services import permission_service as perms
+from services.audit_service import AuditAction
+
+router = APIRouter()
+
+ALLOWED_ACTIONS = ("none", "warning", "backup_proposal", "restart_proposal")
+EXECUTABLE_ACTIONS = ("warning", "backup", "restart")
+# 手動実行 (特に再起動) のクールダウン (秒)。監査ログで永続判定する。
+EXECUTE_COOLDOWN_SECONDS = 300
+
+
+def _utc(dt: Optional[datetime]) -> Optional[datetime]:
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
+def _parse_json_list(raw: str, default: List[str]) -> List[str]:
+    try:
+        value = json.loads(raw) if raw else default
+        return value if isinstance(value, list) else default
+    except (TypeError, json.JSONDecodeError):
+        return default
+
+
+def _parse_json_dict(raw: str, default: dict) -> dict:
+    try:
+        value = json.loads(raw) if raw else default
+        return value if isinstance(value, dict) else default
+    except (TypeError, json.JSONDecodeError):
+        return default
+
+
+def _rule_out(rule: AlertRule) -> AlertRuleOut:
+    return AlertRuleOut(
+        id=rule.id,
+        server_id=rule.server_id,
+        name=rule.name or "",
+        metric=rule.metric,
+        operator=rule.operator,
+        threshold=rule.threshold,
+        unit=rule.unit or "",
+        severity=rule.severity,
+        duration_seconds=rule.duration_seconds,
+        recover_threshold=rule.recover_threshold,
+        cooldown_seconds=rule.cooldown_seconds,
+        renotify_interval_seconds=rule.renotify_interval_seconds,
+        max_notifications=rule.max_notifications,
+        channels=_parse_json_list(rule.channels, ["web"]),
+        schedule_config=_parse_json_dict(rule.schedule_config, {}),
+        action_config=_parse_json_dict(rule.action_config, {"action": "none"}),
+        is_enabled=rule.is_enabled,
+        created_by=rule.created_by or "",
+        created_at=rule.created_at,
+        updated_at=rule.updated_at,
+    )
+
+
+def _validate_rule_fields(
+    metric: Optional[str],
+    operator: Optional[str],
+    severity: Optional[str],
+    channels: Optional[List[str]],
+    action_config: Optional[dict],
+) -> None:
+    """ルールの値域検証。不正値は 422 + i18n キーで拒否する。"""
+    if metric is not None and metric not in alert_engine.SUPPORTED_METRICS:
+        raise HTTPException(422, detail=f"i18n:alerts.invalid_metric?value={metric}")
+    if operator is not None and operator not in alert_engine.OPERATORS:
+        raise HTTPException(422, detail=f"i18n:alerts.invalid_operator?value={operator}")
+    if severity is not None and severity not in alert_engine.SEVERITIES:
+        raise HTTPException(422, detail=f"i18n:alerts.invalid_severity?value={severity}")
+    if channels is not None:
+        for ch in channels:
+            if ch not in alert_notify.ALL_CHANNELS:
+                raise HTTPException(422, detail=f"i18n:alerts.invalid_channel?value={ch}")
+    if action_config is not None:
+        action = str(action_config.get("action", "none"))
+        if action not in ALLOWED_ACTIONS:
+            raise HTTPException(422, detail=f"i18n:alerts.invalid_action?value={action}")
+
+
+async def _check_scope(db: AsyncSession, user, server_id: Optional[str]) -> bool:
+    """非 admin のサーバースコープ検査 (None = グローバルは admin のみ)。"""
+    if getattr(user, "role", "user") == "admin":
+        return True
+    if server_id is None:
+        return False
+    allowed = await perms.allowed_server_ids(db, user)
+    return perms.server_scope_allows(allowed, server_id)
+
+
+async def _incident_out(db: AsyncSession, inc: AlertIncident) -> AlertIncidentOut:
+    rule_name = ""
+    server_name = ""
+    if inc.rule_id:
+        rule = (await db.execute(select(AlertRule).where(AlertRule.id == inc.rule_id))).scalars().first()
+        rule_name = (rule.name or rule.metric) if rule else ""
+    if inc.server_id:
+        srv = (await db.execute(select(MinecraftServer).where(MinecraftServer.id == inc.server_id))).scalars().first()
+        server_name = (srv.display_name or srv.name) if srv else ""
+    return AlertIncidentOut(
+        id=inc.id,
+        rule_id=inc.rule_id,
+        server_id=inc.server_id,
+        metric=inc.metric or "",
+        severity=inc.severity or "warning",
+        status=inc.status or "open",
+        fired_at=inc.fired_at,
+        resolved_at=inc.resolved_at,
+        last_notified_at=inc.last_notified_at,
+        notify_count=inc.notify_count,
+        fire_value=inc.fire_value,
+        resolve_value=inc.resolve_value,
+        detail=_parse_json_dict(inc.detail, {}),
+        assignee_id=inc.assignee_id,
+        acknowledged_by=inc.acknowledged_by or "",
+        resolved_by=inc.resolved_by or "",
+        created_at=inc.created_at,
+        rule_name=rule_name,
+        server_name=server_name,
+    )
+
+
+# ──────────────────────────────────────────────────────────────
+# [改修4] 通知能力 (設定済みチャネルのみ True)
+# ──────────────────────────────────────────────────────────────
+@router.get("/capabilities", response_model=AlertCapabilitiesOut)
+async def get_alert_capabilities(
+    current_user=Depends(require_permission("menu.alerts.read")),
+):
+    return AlertCapabilitiesOut(channels=await alert_notify.available_channels())
+
+
+# ──────────────────────────────────────────────────────────────
+# [改修1] アラートルール CRUD
+# ──────────────────────────────────────────────────────────────
+@router.get("/rules", response_model=List[AlertRuleOut])
+async def list_rules(
+    server_id: Optional[str] = Query(None),
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(require_permission("alert.rule.read")),
+):
+    stmt = select(AlertRule).order_by(AlertRule.created_at.desc())
+    if server_id:
+        stmt = stmt.where(AlertRule.server_id == server_id)
+    rules = (await db.execute(stmt)).scalars().all()
+    if getattr(current_user, "role", "user") == "admin":
+        return [_rule_out(r) for r in rules]
+    allowed = await perms.allowed_server_ids(db, current_user)
+    out = []
+    for r in rules:
+        if r.server_id is None:
+            continue  # グローバルルールは admin のみ閲覧
+        if perms.server_scope_allows(allowed, r.server_id):
+            out.append(_rule_out(r))
+    return out
+
+
+@router.post("/rules", response_model=AlertRuleOut, status_code=201)
+async def create_rule(
+    body: AlertRuleCreate,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(require_permission("alert.rule.write")),
+):
+    _validate_rule_fields(body.metric, body.operator, body.severity, body.channels, body.action_config)
+    if not await _check_scope(db, current_user, body.server_id):
+        raise HTTPException(403, detail="i18n:api.servers.forbidden_scope?key=alert.rule.write")
+    if body.server_id is not None:
+        srv = (await db.execute(select(MinecraftServer).where(MinecraftServer.id == body.server_id))).scalars().first()
+        if srv is None:
+            raise HTTPException(404, detail="i18n:api.servers.not_found")
+    unit = body.unit or str(alert_engine.METRIC_DEFS.get(body.metric, {}).get("unit", ""))
+    rule = AlertRule(
+        server_id=body.server_id,
+        name=body.name or "",
+        metric=body.metric,
+        operator=body.operator,
+        threshold=body.threshold,
+        unit=unit,
+        severity=body.severity,
+        duration_seconds=body.duration_seconds,
+        recover_threshold=body.recover_threshold,
+        cooldown_seconds=body.cooldown_seconds,
+        renotify_interval_seconds=body.renotify_interval_seconds,
+        max_notifications=body.max_notifications,
+        channels=json.dumps(body.channels or ["web"], ensure_ascii=False),
+        schedule_config=json.dumps(body.schedule_config or {}, ensure_ascii=False),
+        action_config=json.dumps(body.action_config or {"action": "none"}, ensure_ascii=False),
+        is_enabled=body.is_enabled,
+        created_by=getattr(current_user, "username", ""),
+    )
+    db.add(rule)
+    audit_service.record(
+        db, AuditAction.ALERT_RULE_CREATE, actor=current_user,
+        target=rule.name or rule.metric,
+        detail={"metric": rule.metric, "operator": rule.operator,
+                "threshold": rule.threshold, "severity": rule.severity,
+                "server_id": rule.server_id},
+        request=request,
+    )
+    await db.commit()
+    await db.refresh(rule)
+    return _rule_out(rule)
+
+
+@router.patch("/rules/{rule_id}", response_model=AlertRuleOut)
+async def update_rule(
+    rule_id: str,
+    body: AlertRuleUpdate,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(require_permission("alert.rule.write")),
+):
+    rule = (await db.execute(select(AlertRule).where(AlertRule.id == rule_id))).scalars().first()
+    if rule is None:
+        raise HTTPException(404, detail="i18n:alerts.rule_not_found")
+    if not await _check_scope(db, current_user, rule.server_id):
+        raise HTTPException(403, detail="i18n:api.servers.forbidden_scope?key=alert.rule.write")
+    _validate_rule_fields(body.metric, body.operator, body.severity, body.channels, body.action_config)
+    data = body.model_dump(exclude_unset=True)
+    for key, value in data.items():
+        if key in ("channels", "schedule_config", "action_config"):
+            setattr(rule, key, json.dumps(value if value is not None else (["web"] if key == "channels" else {}), ensure_ascii=False))
+        elif key == "unit" and (value is None or value == ""):
+            metric = data.get("metric", rule.metric)
+            rule.unit = str(alert_engine.METRIC_DEFS.get(metric, {}).get("unit", ""))
+        else:
+            setattr(rule, key, value)
+    if "metric" in data and not data.get("unit"):
+        rule.unit = str(alert_engine.METRIC_DEFS.get(rule.metric, {}).get("unit", ""))
+    rule.updated_at = datetime.now(timezone.utc)
+    audit_service.record(
+        db, AuditAction.ALERT_RULE_UPDATE, actor=current_user,
+        target=rule.name or rule.metric, detail={"rule_id": rule.id},
+        request=request,
+    )
+    await db.commit()
+    await db.refresh(rule)
+    return _rule_out(rule)
+
+
+@router.delete("/rules/{rule_id}")
+async def delete_rule(
+    rule_id: str,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(require_permission("alert.rule.write")),
+):
+    rule = (await db.execute(select(AlertRule).where(AlertRule.id == rule_id))).scalars().first()
+    if rule is None:
+        raise HTTPException(404, detail="i18n:alerts.rule_not_found")
+    if not await _check_scope(db, current_user, rule.server_id):
+        raise HTTPException(403, detail="i18n:api.servers.forbidden_scope?key=alert.rule.write")
+    audit_service.record(
+        db, AuditAction.ALERT_RULE_DELETE, actor=current_user,
+        target=rule.name or rule.metric, detail={"rule_id": rule.id},
+        request=request,
+    )
+    await db.delete(rule)
+    await db.commit()
+    return {"message": "i18n:alerts.rule_deleted"}
+
+
+@router.post("/rules/{rule_id}/toggle", response_model=AlertRuleOut)
+async def toggle_rule(
+    rule_id: str,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(require_permission("alert.rule.write")),
+):
+    rule = (await db.execute(select(AlertRule).where(AlertRule.id == rule_id))).scalars().first()
+    if rule is None:
+        raise HTTPException(404, detail="i18n:alerts.rule_not_found")
+    if not await _check_scope(db, current_user, rule.server_id):
+        raise HTTPException(403, detail="i18n:api.servers.forbidden_scope?key=alert.rule.write")
+    rule.is_enabled = not rule.is_enabled
+    rule.updated_at = datetime.now(timezone.utc)
+    audit_service.record(
+        db, AuditAction.ALERT_RULE_TOGGLE, actor=current_user,
+        target=rule.name or rule.metric,
+        detail={"rule_id": rule.id, "is_enabled": rule.is_enabled},
+        request=request,
+    )
+    await db.commit()
+    await db.refresh(rule)
+    return _rule_out(rule)
+
+
+# ──────────────────────────────────────────────────────────────
+# [改修5] インシデント履歴
+# ──────────────────────────────────────────────────────────────
+@router.get("/incidents", response_model=AlertIncidentsResponse)
+async def list_incidents(
+    status: Optional[str] = Query(None),
+    server_id: Optional[str] = Query(None),
+    limit: int = Query(50, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(require_permission("alert.incident.read")),
+):
+    stmt = select(AlertIncident).order_by(AlertIncident.fired_at.desc())
+    if status:
+        stmt = stmt.where(AlertIncident.status == status)
+    if server_id:
+        stmt = stmt.where(AlertIncident.server_id == server_id)
+    rows = (await db.execute(stmt)).scalars().all()
+
+    is_admin = getattr(current_user, "role", "user") == "admin"
+    allowed = None if is_admin else await perms.allowed_server_ids(db, current_user)
+    visible = [
+        inc for inc in rows
+        if is_admin or (inc.server_id is not None and perms.server_scope_allows(allowed, inc.server_id))
+    ]
+    total = len(visible)
+    page = visible[offset:offset + limit]
+    return AlertIncidentsResponse(
+        incidents=[await _incident_out(db, inc) for inc in page],
+        total=total,
+    )
+
+
+@router.get("/incidents/{incident_id}", response_model=AlertIncidentDetailOut)
+async def get_incident(
+    incident_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(require_permission("alert.incident.read")),
+):
+    inc = (await db.execute(select(AlertIncident).where(AlertIncident.id == incident_id))).scalars().first()
+    if inc is None:
+        raise HTTPException(404, detail="i18n:alerts.incident_not_found")
+    if not await _check_scope(db, current_user, inc.server_id):
+        raise HTTPException(403, detail="i18n:api.servers.forbidden_scope?key=alert.incident.read")
+    entries = (
+        await db.execute(
+            select(AlertIncidentEntry)
+            .where(AlertIncidentEntry.incident_id == incident_id)
+            .order_by(AlertIncidentEntry.created_at.asc())
+        )
+    ).scalars().all()
+    return AlertIncidentDetailOut(
+        incident=await _incident_out(db, inc),
+        entries=[
+            AlertIncidentEntryOut(
+                id=e.id, incident_id=e.incident_id, entry_type=e.entry_type,
+                actor=e.actor or "", body=e.body or "",
+                detail=_parse_json_dict(e.detail, {}), created_at=e.created_at,
+            )
+            for e in entries
+        ],
+    )
+
+
+@router.patch("/incidents/{incident_id}", response_model=AlertIncidentOut)
+async def update_incident(
+    incident_id: str,
+    body: AlertIncidentUpdateRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(require_permission("alert.incident.update")),
+):
+    inc = (await db.execute(select(AlertIncident).where(AlertIncident.id == incident_id))).scalars().first()
+    if inc is None:
+        raise HTTPException(404, detail="i18n:alerts.incident_not_found")
+    if not await _check_scope(db, current_user, inc.server_id):
+        raise HTTPException(403, detail="i18n:api.servers.forbidden_scope?key=alert.incident.update")
+
+    actor = getattr(current_user, "username", "")
+    now = datetime.now(timezone.utc)
+
+    if body.status is not None:
+        new_status = body.status
+        if new_status not in alert_service.STATUS_TRANSITIONS:
+            raise HTTPException(422, detail=f"i18n:alerts.invalid_status?value={new_status}")
+        if not alert_service.is_valid_transition(inc.status, new_status):
+            raise HTTPException(
+                409,
+                detail=f"i18n:alerts.invalid_transition?from={inc.status}&to={new_status}",
+            )
+        db.add(AlertIncidentEntry(
+            incident_id=inc.id, entry_type="status", actor=actor,
+            detail=json.dumps({"from": inc.status, "to": new_status}, ensure_ascii=False),
+        ))
+        inc.status = new_status
+        if new_status == "acknowledged":
+            inc.acknowledged_by = actor
+        if new_status in ("resolved", "suppressed"):
+            inc.resolved_at = now
+            inc.resolved_by = actor
+
+    if body.assignee_id is not None:
+        db.add(AlertIncidentEntry(
+            incident_id=inc.id, entry_type="assignee", actor=actor,
+            detail=json.dumps({"assignee_id": body.assignee_id}, ensure_ascii=False),
+        ))
+        inc.assignee_id = body.assignee_id or None
+
+    if body.comment:
+        db.add(AlertIncidentEntry(
+            incident_id=inc.id, entry_type="comment", actor=actor,
+            body=body.comment[:2000],
+        ))
+
+    inc.updated_at = now
+    audit_service.record(
+        db, AuditAction.ALERT_INCIDENT_UPDATE, actor=current_user,
+        target=incident_id,
+        detail={"status": body.status, "assignee": body.assignee_id,
+                "has_comment": bool(body.comment)},
+        request=request,
+    )
+    await db.commit()
+    await db.refresh(inc)
+    return await _incident_out(db, inc)
+
+
+@router.post("/incidents/{incident_id}/execute")
+async def execute_incident_action(
+    incident_id: str,
+    body: AlertActionExecuteRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(require_permission("alert.action.execute")),
+    # [改修7] 破壊的操作を含むため再認証 (X-Reauth-Token) を必須化する。
+    _reauth=Depends(require_reauth),
+):
+    """承認済み自動対応の手動実行。
+
+    - alert.action.execute 権限 + サーバースコープ + 再認証を必須とする。
+    - 直近 EXECUTE_COOLDOWN_SECONDS 以内の同一サーバー実行は 429 で拒否
+      (クールダウン。監査ログで永続判定するため再起動後も有効)。
+    - 実行結果は監査ログとインシデントのタイムラインに記録する。
+    """
+    if body.action not in EXECUTABLE_ACTIONS:
+        raise HTTPException(422, detail=f"i18n:alerts.invalid_action?value={body.action}")
+    inc = (await db.execute(select(AlertIncident).where(AlertIncident.id == incident_id))).scalars().first()
+    if inc is None:
+        raise HTTPException(404, detail="i18n:alerts.incident_not_found")
+    if inc.server_id is None:
+        raise HTTPException(422, detail="i18n:alerts.invalid_action?value=no_server")
+    if not await _check_scope(db, current_user, inc.server_id):
+        raise HTTPException(403, detail="i18n:api.servers.forbidden_scope?key=alert.action.execute")
+    # サーバー依存権限をサーバー単位で再評価する (グローバル require_permission だけに頼らない)。
+    if getattr(current_user, "role", "user") != "admin":
+        ok = await perms.user_has_server_permission(
+            db, current_user, "alert.action.execute", inc.server_id
+        )
+        if not ok:
+            raise HTTPException(403, detail="i18n:api.servers.forbidden_scope?key=alert.action.execute")
+
+    server = (
+        await db.execute(select(MinecraftServer).where(MinecraftServer.id == inc.server_id))
+    ).scalars().first()
+    if server is None:
+        raise HTTPException(404, detail="i18n:api.servers.not_found")
+
+    # クールダウン判定 (監査ログベース)。
+    cutoff = datetime.now(timezone.utc) - timedelta(seconds=EXECUTE_COOLDOWN_SECONDS)
+    recent = (
+        await db.execute(
+            select(AuditLog)
+            .where(AuditLog.action == AuditAction.ALERT_ACTION_EXECUTE)
+            .where(AuditLog.target == server.name)
+            .where(AuditLog.timestamp >= cutoff)
+            .limit(1)
+        )
+    ).scalars().first()
+    if recent is not None:
+        raise HTTPException(
+            429,
+            detail=f"i18n:alerts.execute_cooldown?seconds={EXECUTE_COOLDOWN_SECONDS}",
+        )
+
+    result = await alert_service.execute_approved_action(
+        inc, server, body.action, getattr(current_user, "username", ""),
+    )
+    db.add(AlertIncidentEntry(
+        incident_id=inc.id, entry_type="action",
+        actor=getattr(current_user, "username", ""),
+        detail=json.dumps({"action": body.action, "result": result}, ensure_ascii=False)[:2000],
+    ))
+    audit_service.record(
+        db, AuditAction.ALERT_ACTION_EXECUTE, actor=current_user,
+        target=server.name,
+        detail={"incident_id": inc.id, "action": body.action, "result": result},
+        request=request,
+    )
+    await db.commit()
+    return {"message": "i18n:alerts.action_executed", "result": result}

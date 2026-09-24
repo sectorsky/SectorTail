@@ -44,3 +44,25 @@ These are placeholder SVG icons. Replace with AI-generated versions using the pr
 ## icon-crashed.svg
 **Prompt**: 3D puffy warning/explosion icon, pastel red, glossy finish, soft clay style, isolated on white background
 
+
+---
+
+## PWA アイコン PNG 群 (2026-08-31 追加)
+
+`logo.svg` を元に、DESIGN.md のブランドグラデーション (#BDE0FE → #FFC8DD, 135deg) 背景付きで生成。
+いずれも正方形キャンバス中央配置。再生成が必要な場合は `logo.svg` から同規則で出力すること。
+
+| ファイル | 用途 |
+|---|---|
+| `icon-72/96/128/144/192/256/384/512/1024.png` | manifest `purpose: "any"` (ロゴ比率 82%) |
+| `icon-192-maskable.png` / `icon-512-maskable.png` | manifest `purpose: "maskable"` (ロゴ比率 62%、セーフゾーン確保) |
+| `apple-touch-icon-120/152/167/180.png` | iOS ホーム画面追加用 (iOS は SVG 非対応のため PNG 必須) |
+
+---
+
+## PWA アイコン PNG 群 再生成 (2026-08-31 差し替え)
+
+旧グラデ背景 (#BDE0FE → #FFC8DD) ではロゴ (同系パステル) が背景に溶け込み視認性不足だったため、
+背景をブランドのダークトークン由来の微弱縦グラデ (#43455E → #2B2D42) に変更して再生成。
+ロゴ本体の配色は logo.svg 定義のまま無変更。`any` はロゴ比率 82%、`maskable` は 62% (全面不透明背景)、
+apple-touch-icon は 80% で不透明背景込み。

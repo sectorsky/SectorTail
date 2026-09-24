@@ -9,8 +9,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from database import get_db
 from models import MinecraftServer
-from core.security import get_current_user
+from core.security import get_current_user, require_permission, require_server_permission
 from core.config import settings
+from services.path_safety import safe_join  # [F-023] インストールファイル名の検証
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -29,7 +30,8 @@ async def modrinth_search(
     project_type: str = Query("mod"),  # mod / plugin / resourcepack / modpack
     game_version: str = Query(""),
     limit: int = Query(20),
-    current_user=Depends(get_current_user),
+    # [F-008] アクセス制御漏れ修正: ファイル閲覧権限を要求
+    current_user=Depends(require_permission("server.file.read")),
 ):
     """Modrinthでmod/pluginを検索"""
     params: dict = {
@@ -67,7 +69,8 @@ async def modrinth_search(
 async def modrinth_versions(
     project_id: str,
     game_version: str = Query(""),
-    current_user=Depends(get_current_user),
+    # [F-008] アクセス制御漏れ修正: ファイル閲覧権限を要求
+    current_user=Depends(require_permission("server.file.read")),
 ):
     """Modrinthプロジェクトのバージョン一覧"""
     params = {}
@@ -108,7 +111,8 @@ async def modrinth_install(
     body: dict,
     background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
-    current_user=Depends(get_current_user),
+    # [F-008] アクセス制御漏れ修正: サーバー単位のファイル書き込み権限を要求
+    current_user=Depends(require_server_permission("server.file.write")),
 ):
     """Modrinthからmod/pluginをサーバーにインストール"""
     result = await db.execute(
@@ -116,12 +120,12 @@ async def modrinth_install(
     )
     server = result.scalar_one_or_none()
     if not server:
-        raise HTTPException(404, detail="サーバーが見つかりません")
+        raise HTTPException(404, detail="i18n:api.files.server_not_found")
 
     file_url = body.get("file_url")
     filename = body.get("filename")
     if not file_url or not filename:
-        raise HTTPException(400, detail="file_url と filename が必要です")
+        raise HTTPException(400, detail="i18n:api.mods.file_url_required")
 
     # mod は plugins/ または mods/ フォルダへ
     if "fabric" in (server.server_type or "") or "forge" in (server.server_type or ""):
@@ -129,19 +133,38 @@ async def modrinth_install(
     else:
         dest_dir = os.path.join(server.directory, "plugins")
 
+    # [F-023] ファイル名のパストラバーサル検証 (mods/plugins 外への書き込み防止)
+    safe_join(dest_dir, filename)
+
+    # [第5回追加: 改修7] MOD 変更イベント (グラフマーカー)。
+    # 作成者 = 操作ユーザー、作成元 = auto。失敗してもインストール処理は継続。
+    from services import alert_events as _alertevt
+    await _alertevt.emit_event(
+        "config.mod", server_id=server_id, label=str(filename)[:256],
+        detail={"filename": filename, "provider": "modrinth"},
+        created_by=current_user.username, source="auto",
+    )
+
     background_tasks.add_task(
         _download_mod,
         file_url, filename, dest_dir
     )
-    return {"message": f"{filename} のダウンロードを開始しました"}
+    return {"message": f"i18n:api.mods.download_started?key={filename}"}
 
 
-async def _download_mod(url: str, filename: str, dest_dir: str):
+async def _download_mod(url: str, filename: str, dest_dir: str, headers: dict | None = None):
+    """mod/plugin ファイルを dest_dir へダウンロードする共通処理。
+
+    [今回改修] headers パラメータを追加。
+    CurseForge 等の API キー必須の配布 URL に対して、認証ヘッダ付きで
+    ダウンロードできるようにするための拡張 (省略時は従来通りヘッダなし)。
+    OS 依存の処理はなく、Windows / Ubuntu / Termux で同一に動作する。
+    """
     os.makedirs(dest_dir, exist_ok=True)
     dest = os.path.join(dest_dir, filename)
     try:
         async with httpx.AsyncClient(timeout=120, follow_redirects=True) as client:
-            async with client.stream("GET", url) as resp:
+            async with client.stream("GET", url, headers=headers) as resp:
                 resp.raise_for_status()
                 with open(dest, "wb") as f:
                     async for chunk in resp.aiter_bytes(65536):
@@ -161,11 +184,12 @@ async def curseforge_search(
     game_version: str = Query(""),
     class_id: int = Query(6),  # 6=Mods, 12=ResourcePacks, 4471=Modpacks
     limit: int = Query(20),
-    current_user=Depends(get_current_user),
+    # [F-008] アクセス制御漏れ修正: ファイル閲覧権限を要求
+    current_user=Depends(require_permission("server.file.read")),
 ):
     """CurseForgeでmod/pluginを検索"""
     if not settings.CURSEFORGE_API_KEY:
-        raise HTTPException(400, detail="CURSEFORGE_API_KEYが設定されていません")
+        raise HTTPException(400, detail="i18n:api.mods.curseforge_key_missing")
 
     params: dict = {
         "gameId": 432,  # Minecraft
@@ -201,15 +225,76 @@ async def curseforge_search(
     return {"hits": hits, "total": data.get("pagination", {}).get("totalCount", 0)}
 
 
+@router.post("/curseforge/{server_id}/install")
+async def curseforge_install(
+    server_id: str,
+    body: dict,
+    background_tasks: BackgroundTasks,
+    db: AsyncSession = Depends(get_db),
+    # [F-008] アクセス制御漏れ修正: サーバー単位のファイル書き込み権限を要求
+    current_user=Depends(require_server_permission("server.file.write")),
+):
+    """CurseForgeからmod/pluginをサーバーにインストール
+
+    [今回改修] 従来フロントエンドは CurseForge のファイルも
+    Modrinth 用エンドポイント (/mods/modrinth/{server_id}/install) を流用していた。
+    API の責務分離と将来の認証要件変更への備えとして、CurseForge 専用の
+    インストールエンドポイントを新設した。
+
+    ・CURSEFORGE_API_KEY 未設定時は 400 (検索・ファイル一覧 API と同じガード)。
+    ・ダウンロード要求には x-api-key ヘッダを付与し、配布側が API キー付きの
+      ヘッダを要求するようになった場合でも 403 で失敗しないようにする。
+    """
+    if not settings.CURSEFORGE_API_KEY:
+        raise HTTPException(400, detail="i18n:api.mods.curseforge_key_missing")
+
+    result = await db.execute(
+        select(MinecraftServer).where(MinecraftServer.id == server_id)
+    )
+    server = result.scalar_one_or_none()
+    if not server:
+        raise HTTPException(404, detail="i18n:api.files.server_not_found")
+
+    file_url = body.get("file_url")
+    filename = body.get("filename")
+    if not file_url or not filename:
+        raise HTTPException(400, detail="i18n:api.mods.file_url_required")
+
+    # mod は plugins/ または mods/ フォルダへ (Modrinth 側と同一ルール)
+    if "fabric" in (server.server_type or "") or "forge" in (server.server_type or ""):
+        dest_dir = os.path.join(server.directory, "mods")
+    else:
+        dest_dir = os.path.join(server.directory, "plugins")
+
+    # [F-023] ファイル名のパストラバーサル検証 (mods/plugins 外への書き込み防止)
+    safe_join(dest_dir, filename)
+
+    # [第5回追加: 改修7] MOD 変更イベント (グラフマーカー)。
+    from services import alert_events as _alertevt
+    await _alertevt.emit_event(
+        "config.mod", server_id=server_id, label=str(filename)[:256],
+        detail={"filename": filename, "provider": "curseforge"},
+        created_by=current_user.username, source="auto",
+    )
+
+    background_tasks.add_task(
+        _download_mod,
+        file_url, filename, dest_dir,
+        {"x-api-key": settings.CURSEFORGE_API_KEY},
+    )
+    return {"message": f"i18n:api.mods.download_started?key={filename}"}
+
+
 @router.get("/curseforge/{mod_id}/files")
 async def curseforge_files(
     mod_id: int,
     game_version: str = Query(""),
-    current_user=Depends(get_current_user),
+    # [F-008] アクセス制御漏れ修正: ファイル閲覧権限を要求
+    current_user=Depends(require_permission("server.file.read")),
 ):
     """CurseForgeモッドのファイル一覧"""
     if not settings.CURSEFORGE_API_KEY:
-        raise HTTPException(400, detail="CURSEFORGE_API_KEYが設定されていません")
+        raise HTTPException(400, detail="i18n:api.mods.curseforge_key_missing")
 
     params: dict = {"pageSize": 20}
     if game_version:

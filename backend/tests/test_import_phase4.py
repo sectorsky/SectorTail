@@ -1,0 +1,688 @@
+"""[今回追加: インポート刷新 Part 04] Phase 4 コア + ローカル登録のテスト。
+
+パート指示書 P4-10 の観点どおり、以下を検証する。
+  - 全 6 形式 (zip / 7z / tar / tar.gz / tar.bz2 / tar.xz) の展開
+  - Zip/Tar Slip・絶対パス・外部 symlink・特殊ファイルのスキップと警告記録
+  - 圧縮率 / 展開後上限の強制 (ExtractTooLarge)
+  - 平坦化 (適用 / 非適用)
+  - server.properties 既存キーのみ更新 (query.port 非追加・不在時未作成)
+  - EULA (明示同意時のみ生成 + 監査 import.eula_change)
+  - Windows 名サニタイズ / Unix 権限 (.sh + 許可リストのみ 0755、一般バイナリ不変)
+  - local (directory / orphan 直下制約 / 稼働中拒否 / 登録完走)
+
+テスト基盤は test_import_upload.py (Part 03) のパターンを踏襲する。
+run_import_phase4 は FastAPI BackgroundTasks ではなく asyncio.create_task で
+起動されるため、完了は DB ポーリングで待機する。
+"""
+import asyncio
+import hashlib
+import io
+import json
+import os
+import stat
+import sys
+import tarfile
+import zipfile
+
+import pytest
+from httpx import ASGITransport, AsyncClient
+
+_BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _BACKEND_DIR not in sys.path:
+    sys.path.insert(0, _BACKEND_DIR)
+
+from fastapi import FastAPI  # noqa: E402
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine  # noqa: E402
+
+import models  # noqa: E402, F401  (メタデータ登録)
+from core.config import settings  # noqa: E402
+from database import Base, get_db  # noqa: E402
+from models import AuditLog, ImportSession, MinecraftServer, User  # noqa: E402
+from routers import import_local, import_sessions  # noqa: E402
+from services import import_session_service as svc  # noqa: E402
+from services.import_engine import archives, flatten, minecraft_detect, os_fixups, safety  # noqa: E402
+
+
+def _make_user(user_id: str, role: str = "user") -> User:
+    return User(id=user_id, username=f"user-{user_id}", hashed_password="x", role=role, is_active=True)
+
+
+@pytest.fixture()
+def app_ctx(tmp_path, monkeypatch):
+    """一時 DB・一時 SERVERS_DIR・FastAPI アプリ (sessions + local) を組み立てる。"""
+    db_path = tmp_path / "test_import_phase4.db"
+    engine = create_async_engine(f"sqlite+aiosqlite:///{db_path}")
+    session_factory = async_sessionmaker(engine, expire_on_commit=False)
+
+    async def _create():
+        async with engine.begin() as conn:
+            await conn.run_sync(
+                Base.metadata.create_all,
+                tables=[
+                    User.__table__, AuditLog.__table__, models.MinecraftServer.__table__,
+                    ImportSession.__table__, models.ImportTask.__table__,
+                ],
+            )
+    asyncio.run(_create())
+
+    owner = _make_user("owner-1")
+
+    async def _seed():
+        async with session_factory() as db:
+            db.add(owner)
+            await db.commit()
+    asyncio.run(_seed())
+
+    # ディスク容量を決定的にし、ステージング/SERVERS_DIR を一時領域へ隔離する。
+    monkeypatch.setattr(svc, "_free_disk_bytes", lambda: 100 * 1024 ** 3)
+    servers_dir = tmp_path / "servers"
+    servers_dir.mkdir()
+    monkeypatch.setattr(settings, "SERVERS_DIR", str(servers_dir))
+    # Phase 4 ワーカーの DB セッションをテスト用ファクトリへ差し替える。
+    monkeypatch.setattr("database.AsyncSessionLocal", session_factory)
+    # 許可リストのユーザー上書きを隔離 (実 data ディレクトリに依存させない)
+    monkeypatch.setattr(settings, "DATA_DIR", str(tmp_path / "data"))
+
+    async def _get_db():
+        async with session_factory() as session:
+            yield session
+
+    app = FastAPI()
+    app.include_router(import_sessions.router, prefix="/api/v1/import", tags=["import"])
+    app.include_router(import_local.router, prefix="/api/v1/import", tags=["import"])
+    app.dependency_overrides[get_db] = _get_db
+    app.dependency_overrides[import_sessions._REQUIRE_CREATE] = lambda: owner
+    app.dependency_overrides[import_local._REQUIRE_CREATE] = lambda: owner
+
+    return {"app": app, "sf": session_factory, "engine": engine, "owner": owner,
+            "tmp": tmp_path, "servers_dir": servers_dir}
+
+
+def _client(app):
+    return AsyncClient(transport=ASGITransport(app=app), base_url="http://test")
+
+
+def _chunk_headers(index: int, data: bytes) -> dict:
+    return {
+        "X-Chunk-Index": str(index),
+        "X-Chunk-SHA256": hashlib.sha256(data).hexdigest(),
+        "X-Chunk-Size": str(len(data)),
+    }
+
+
+async def _wait_status(ctx, session_id: str, timeout: float = 20.0) -> ImportSession:
+    """Phase 4 の完了/失敗を DB ポーリングで待機する。"""
+    deadline = asyncio.get_event_loop().time() + timeout
+    while True:
+        async with ctx["sf"]() as db:
+            session = await db.get(ImportSession, session_id)
+            if session is not None and session.status in ("completed", "failed", "cancelled"):
+                return session
+        if asyncio.get_event_loop().time() > deadline:
+            raise TimeoutError(f"Phase 4 did not finish within {timeout}s")
+        await asyncio.sleep(0.05)
+
+
+async def _run_archive_import(client, ctx, archive_bytes: bytes, file_name: str,
+                              target_name: str, eula: bool = True) -> ImportSession:
+    """アーカイブのアップロード → commit_requested 付与 → Phase 4 起動 → 完了待機。"""
+    resp = await client.post(
+        "/api/v1/import/sessions",
+        json={"import_type": "archive", "file_name": file_name,
+              "total_bytes": len(archive_bytes)},
+    )
+    assert resp.status_code == 201, resp.text
+    sid = resp.json()["id"]
+    # §F-3-1 の契約上、作成要求に target_server_name は含まれないため、
+    # 名前の指定は PATCH (REQ-013) で行う。
+    if target_name:
+        resp = await client.patch(f"/api/v1/import/sessions/{sid}",
+                                  json={"target_server_name": target_name})
+        assert resp.status_code == 200, resp.text
+    resp = await client.put(f"/api/v1/import/sessions/{sid}/chunks",
+                            content=archive_bytes, headers=_chunk_headers(0, archive_bytes))
+    assert resp.status_code == 200, resp.text
+    async with ctx["sf"]() as db:
+        session = await db.get(ImportSession, sid)
+        config = json.loads(session.config_json)
+        config["eula_accepted"] = eula
+        session.config_json = json.dumps(config, ensure_ascii=False)
+        session.commit_requested = True
+        await db.commit()
+    task_id = await svc.maybe_dispatch_phase4(sid)
+    assert task_id is not None
+    return await _wait_status(ctx, sid)
+
+
+# ──────────────────────────────────────────────
+# テスト用アーカイブの生成
+# ──────────────────────────────────────────────
+
+def _make_zip(files: dict, extra_entries=None) -> bytes:
+    """files: {name: (data: bytes, mode: int|None)}。extra_entries: 生 ZipInfo リスト。"""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        for name, spec in files.items():
+            data, mode = spec
+            info = zipfile.ZipInfo(name)
+            if mode is not None:
+                info.external_attr = (stat.S_IFREG | mode) << 16
+            zf.writestr(info, data)
+        for info, data in (extra_entries or []):
+            zf.writestr(info, data)
+    return buf.getvalue()
+
+
+def _make_tar(files: dict, fmt: str = "tar", special: str = "", unsafe: bool = False) -> bytes:
+    """files: {name: data}。unsafe=True で Slip/絶対パス、special="symlink"/"fifo" を追加。"""
+    buf = io.BytesIO()
+    mode = {"tar": "w:", "tar.gz": "w:gz", "tar.bz2": "w:bz2", "tar.xz": "w:xz"}[fmt]
+    with tarfile.open(fileobj=buf, mode=mode) as tf:
+        for name, data in files.items():
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            tf.addfile(info, io.BytesIO(data))
+        if unsafe:
+            # 危険エントリ (Slip / 絶対パス)
+            for bad in ("../evil.txt", "/abs.txt"):
+                info = tarfile.TarInfo(bad)
+                info.size = 4
+                tf.addfile(info, io.BytesIO(b"evil"))
+        if special == "symlink":
+            info = tarfile.TarInfo("link_out")
+            info.type = tarfile.SYMTYPE
+            info.linkname = "/etc/passwd"
+            tf.addfile(info)
+        elif special == "fifo":
+            info = tarfile.TarInfo("pipe")
+            info.type = tarfile.FIFOTYPE
+            tf.addfile(info)
+    return buf.getvalue()
+
+
+def _make_7z(files: dict) -> bytes:
+    py7zr = pytest.importorskip("py7zr")
+    buf = io.BytesIO()
+    with py7zr.SevenZipFile(buf, "w") as zf:
+        for name, data in files.items():
+            zf.writestr(data, name)
+    return buf.getvalue()
+
+
+_PROPS = b"#Minecraft server properties\nserver-port=26000\nmax-players=20\nmotd=hello\n"
+_JAR = b"\x50\x4b\x03\x04dummy-jar"
+
+
+# ──────────────────────────────────────────────
+# 純粋部品のテスト (safety / flatten / os_fixups / props)
+# ──────────────────────────────────────────────
+
+def test_classify_member_skip_rules():
+    assert safety.classify_member("../evil", is_dir=False, is_link=False, link_target="", is_special=False, size=1) == "skip"
+    assert safety.classify_member("/abs/file", is_dir=False, is_link=False, link_target="", is_special=False, size=1) == "skip"
+    assert safety.classify_member("C:/win/file", is_dir=False, is_link=False, link_target="", is_special=False, size=1) == "skip"
+    assert safety.classify_member("pipe", is_dir=False, is_link=False, link_target="", is_special=True, size=0) == "skip"
+    assert safety.classify_member("link", is_dir=False, is_link=True, link_target="/etc/passwd", is_special=False, size=0) == "skip"
+    assert safety.classify_member("a/link", is_dir=False, is_link=True, link_target="../../out", is_special=False, size=0) == "skip"
+    assert safety.classify_member("a/link", is_dir=False, is_link=True, link_target="other.txt", is_special=False, size=0) == "ok"
+    assert safety.classify_member("world/level.dat", is_dir=False, is_link=False, link_target="", is_special=False, size=1) == "ok"
+    assert safety.classify_member("dir", is_dir=True, is_link=False, link_target="", is_special=False, size=0) == "ok"
+
+
+def test_sanitize_windows_name():
+    assert safety.sanitize_windows_name("a<b>.txt") == ("a_b_.txt", True)
+    assert safety.sanitize_windows_name("CON") == ("CON_", True)
+    assert safety.sanitize_windows_name("con.txt") == ("con.txt_", True)
+    assert safety.sanitize_windows_name("COM1") == ("COM1_", True)
+    assert safety.sanitize_windows_name("name. ") == ("name", True)
+    assert safety.sanitize_windows_name("normal.txt") == ("normal.txt", False)
+
+
+def test_maybe_flatten(tmp_path):
+    # 適用: 直下が単一ディレクトリ + server.properties
+    root = tmp_path / "case1"
+    (root / "srv").mkdir(parents=True)
+    (root / "srv" / "server.properties").write_bytes(_PROPS)
+    assert flatten.maybe_flatten(root) is True
+    assert (root / "server.properties").is_file()
+    assert not (root / "srv").exists()
+
+    # 非適用: マーカー不在
+    root2 = tmp_path / "case2"
+    (root2 / "srv").mkdir(parents=True)
+    (root2 / "srv" / "readme.txt").write_bytes(b"x")
+    assert flatten.maybe_flatten(root2) is False
+    assert (root2 / "srv" / "readme.txt").is_file()
+
+    # 非適用: 複数エントリ
+    root3 = tmp_path / "case3"
+    (root3 / "a").mkdir(parents=True)
+    (root3 / "b").mkdir()
+    (root3 / "a" / "server.properties").write_bytes(_PROPS)
+    assert flatten.maybe_flatten(root3) is False
+    assert (root3 / "a" / "server.properties").is_file()
+
+
+def test_apply_import_properties(tmp_path):
+    from services import server_properties
+
+    # 既存キーのみ更新。query.port は存在しないため追加されない (受入基準)。
+    directory = tmp_path / "srv"
+    directory.mkdir()
+    (directory / "server.properties").write_bytes(_PROPS)
+    result = server_properties.apply_import_properties(
+        str(directory), server_type="vanilla", port=26000, port_secondary=26001)
+    assert result["created"] is False
+    assert "server-port" in result["updated"]
+    content = (directory / "server.properties").read_text()
+    assert "server-port=26000" in content
+    assert "query.port" not in content
+    assert "max-players=20" in content  # 未知キー保持
+    assert "#Minecraft server properties" in content  # コメント保持
+
+    # 既存 query.port は更新される
+    (directory / "server.properties").write_text("server-port=1\nquery.port=2\n")
+    result = server_properties.apply_import_properties(
+        str(directory), server_type="java", port=26000, port_secondary=26002)
+    content = (directory / "server.properties").read_text()
+    assert "server-port=26000" in content
+    assert "query.port=26002" in content
+    assert set(result["updated"]) == {"server-port", "query.port"}
+
+    # Bedrock: server-portv6
+    (directory / "server.properties").write_text("server-port=1\nserver-portv6=2\n")
+    server_properties.apply_import_properties(
+        str(directory), server_type="bedrock", port=19132, port_secondary=19133)
+    content = (directory / "server.properties").read_text()
+    assert "server-port=19132" in content
+    assert "server-portv6=19133" in content
+
+    # ファイル不在時は作成しない (受入基準)
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    result = server_properties.apply_import_properties(
+        str(empty), server_type="vanilla", port=1, port_secondary=None)
+    assert result == {"updated": [], "created": False}
+    assert not (empty / "server.properties").exists()
+
+
+def test_os_fixups_unix(tmp_path, monkeypatch):
+    monkeypatch.setattr(os_fixups, "is_windows", lambda: False)
+    monkeypatch.setattr(os_fixups, "load_executable_allowlist", lambda: {"bedrock_server"})
+    root = tmp_path / "srv"
+    root.mkdir()
+    sh = root / "start.sh"
+    sh.write_bytes(b"#!/bin/sh\n")
+    os.chmod(sh, 0o644)
+    bedrock = root / "bedrock_server"
+    bedrock.write_bytes(b"bin")
+    os.chmod(bedrock, 0o644)
+    binary = root / "server.jar"
+    binary.write_bytes(b"jar")
+    os.chmod(binary, 0o644)
+
+    result = os_fixups.apply_os_fixups(root, server_type="vanilla")
+    assert (sh.stat().st_mode & 0o777) == 0o755
+    assert (bedrock.stat().st_mode & 0o777) == 0o755
+    # 一般バイナリは一律変更しない (アーカイブ属性維持)
+    assert (binary.stat().st_mode & 0o777) == 0o644
+    assert set(result["chmod"]) == {"start.sh", "bedrock_server"}
+    assert result["renamed"] == []
+
+
+def test_os_fixups_windows(tmp_path, monkeypatch):
+    monkeypatch.setattr(os_fixups, "is_windows", lambda: True)
+    root = tmp_path / "srv"
+    root.mkdir()
+    (root / "bad:name.txt").write_bytes(b"x")
+    (root / "CON").write_bytes(b"x")
+    result = os_fixups.apply_os_fixups(root, server_type="vanilla")
+    assert (root / "bad_name.txt").is_file()
+    assert (root / "CON_").is_file()
+    assert len(result["renamed"]) == 2
+    assert result["chmod"] == []
+
+
+def test_load_executable_allowlist(tmp_path, monkeypatch):
+    # 既定 + ユーザー上書きの union
+    data_dir = tmp_path / "data"
+    (data_dir / "config").mkdir(parents=True)
+    (data_dir / "config" / "executable_allowlist.json").write_text(
+        json.dumps({"executables": ["custom_bin"]}))
+    monkeypatch.setattr(settings, "DATA_DIR", str(data_dir))
+    allowlist = os_fixups.load_executable_allowlist()
+    assert "bedrock_server" in allowlist
+    assert "custom_bin" in allowlist
+
+
+def test_detect_archive_format(tmp_path):
+    z = tmp_path / "a.zip"
+    z.write_bytes(_make_zip({"x.txt": (b"1", None)}))
+    assert archives.detect_archive_format(z, "a.zip") == "zip"
+
+    t = tmp_path / "a.tar"
+    t.write_bytes(_make_tar({"x.txt": b"1"}, "tar"))
+    assert archives.detect_archive_format(t, "a.tar") == "tar"
+
+    tg = tmp_path / "a.tar.gz"
+    tg.write_bytes(_make_tar({"x.txt": b"1"}, "tar.gz"))
+    assert archives.detect_archive_format(tg, "a.tar.gz") == "tar.gz"
+
+    txz = tmp_path / "a.bin"  # 拡張子が不明でもシグネチャで xz を判定
+    txz.write_bytes(_make_tar({"x.txt": b"1"}, "tar.xz"))
+    assert archives.detect_archive_format(txz, "a.bin") == "tar.xz"
+
+    seven = tmp_path / "a.7z"
+    seven.write_bytes(_make_7z({"x.txt": b"1"}))
+    assert archives.detect_archive_format(seven, "a.7z") == "7z"
+
+    unknown = tmp_path / "a.bin"
+    unknown.write_bytes(b"\x00\x01\x02\x03plain")
+    with pytest.raises(ValueError):
+        archives.detect_archive_format(unknown, "a.bin")
+
+
+# ──────────────────────────────────────────────
+# 展開 (全 6 形式 / 危険スキップ / 上限)
+# ──────────────────────────────────────────────
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("fmt", ["zip", "7z", "tar", "tar.gz", "tar.bz2", "tar.xz"])
+async def test_extract_all_formats(tmp_path, fmt):
+    files = {"server.properties": b"server-port=25565\n", "world/level.dat": b"data"}
+    if fmt == "zip":
+        data = _make_zip({k: (v, None) for k, v in files.items()})
+    elif fmt == "7z":
+        data = _make_7z(files)
+    else:
+        data = _make_tar(files, fmt)
+    archive = tmp_path / f"arc.{fmt}"
+    archive.write_bytes(data)
+    dest = tmp_path / "out"
+    report = await archives.extract_archive(archive, dest, fmt=fmt, limits=archives.default_limits())
+    assert report.skipped == []
+    assert (dest / "server.properties").is_file()
+    assert (dest / "world" / "level.dat").is_file()
+    assert report.extracted_bytes > 0
+
+
+@pytest.mark.anyio
+async def test_zip_skip_unsafe_entries(tmp_path):
+    data = _make_zip(
+        {"ok/file.txt": (b"ok", None)},
+        extra_entries=[
+            (zipfile.ZipInfo("../evil.txt"), b"evil"),
+            (zipfile.ZipInfo("/abs.txt"), b"evil"),
+        ],
+    )
+    archive = tmp_path / "a.zip"
+    archive.write_bytes(data)
+    dest = tmp_path / "out"
+    report = await archives.extract_archive(archive, dest, fmt="zip", limits=archives.default_limits())
+    assert (dest / "ok" / "file.txt").is_file()
+    assert not (tmp_path / "evil.txt").exists()
+    assert not (dest / "abs.txt").exists()
+    assert len(report.skipped) == 2
+    assert len(report.warnings) == 2
+
+
+@pytest.mark.anyio
+async def test_tar_skip_special_and_symlink(tmp_path):
+    archive = tmp_path / "a.tar"
+    archive.write_bytes(_make_tar({"ok.txt": b"ok"}, "tar", special="symlink", unsafe=True))
+    dest = tmp_path / "out"
+    report = await archives.extract_archive(archive, dest, fmt="tar", limits=archives.default_limits())
+    assert (dest / "ok.txt").is_file()
+    assert not (dest / "link_out").exists()
+    # Slip 2 件 + 外部 symlink 1 件
+    assert len(report.skipped) == 3
+
+    archive2 = tmp_path / "b.tar"
+    archive2.write_bytes(_make_tar({"ok.txt": b"ok"}, "tar", special="fifo", unsafe=True))
+    dest2 = tmp_path / "out2"
+    report = await archives.extract_archive(archive2, dest2, fmt="tar", limits=archives.default_limits())
+    assert not (dest2 / "pipe").exists()
+    assert len(report.skipped) == 3
+
+
+@pytest.mark.anyio
+async def test_extract_limits_enforced(tmp_path):
+    big = b"A" * 1024
+    archive = tmp_path / "a.zip"
+    archive.write_bytes(_make_zip({"big.bin": (big, None)}))
+    dest = tmp_path / "out"
+    limits = archives.ExtractLimits(max_extract_bytes=512, max_ratio=100.0, chunk_size=1024)
+    with pytest.raises(archives.ExtractTooLarge):
+        await archives.extract_archive(archive, dest, fmt="zip", limits=limits)
+
+    # 圧縮率: 実際に deflate 圧縮された高圧縮データで ratio 超過
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        zi = zipfile.ZipInfo("z.bin")
+        zi.compress_type = zipfile.ZIP_DEFLATED
+        zf.writestr(zi, b"\x00" * 100_000)
+    compressed_payload = buf.getvalue()
+    archive2 = tmp_path / "b.zip"
+    archive2.write_bytes(compressed_payload)
+    limits2 = archives.ExtractLimits(max_extract_bytes=10**9, max_ratio=2.0, chunk_size=1024)
+    with pytest.raises(archives.ExtractTooLarge):
+        await archives.extract_archive(archive2, tmp_path / "out2", fmt="zip", limits=limits2)
+
+
+# ──────────────────────────────────────────────
+# Minecraft 判定
+# ──────────────────────────────────────────────
+
+def test_detect_server(tmp_path):
+    root = tmp_path / "srv"
+    root.mkdir()
+    (root / "paper-1.20.4.jar").write_bytes(b"jar")
+    result = minecraft_detect.detect_server(root)
+    assert result.server_type == "paper"
+    assert result.mc_version == "1.20.4"
+    assert result.jar_file == "paper-1.20.4.jar"
+    assert result.ambiguous is False
+
+    # bedrock
+    root2 = tmp_path / "bds"
+    root2.mkdir()
+    (root2 / "bedrock_server").write_bytes(b"bin")
+    result = minecraft_detect.detect_server(root2)
+    assert result.server_type == "bedrock"
+    assert result.jar_file == ""
+
+    # 複数 JAR → 曖昧
+    root3 = tmp_path / "multi"
+    root3.mkdir()
+    (root3 / "a.jar").write_bytes(b"1")
+    (root3 / "b.jar").write_bytes(b"2")
+    result = minecraft_detect.detect_server(root3)
+    assert result.ambiguous is True
+    assert result.candidates == ["a.jar", "b.jar"]
+
+
+# ──────────────────────────────────────────────
+# Phase 4 E2E (アーカイブ登録 / EULA / 監査)
+# ──────────────────────────────────────────────
+
+@pytest.mark.anyio
+async def test_phase4_archive_end_to_end(app_ctx):
+    payload = _make_zip({
+        "srv/server.properties": (_PROPS, None),
+        "srv/paper-1.20.4.jar": (_JAR, None),
+    })
+    async with _client(app_ctx["app"]) as client:
+        session = await _run_archive_import(client, app_ctx, payload, "srv.zip", "e2e-server")
+    assert session.status == "completed", session.error_code
+    assert session.server_id
+
+    dest = app_ctx["servers_dir"] / "e2e-server"
+    # 平坦化が適用され、一段除去されている
+    assert (dest / "server.properties").is_file()
+    assert not (dest / "srv").exists()
+    # 既存キーのみ更新 (query.port は追加されない)
+    # 完了時にポート予約は解放されるため、確定ポートは登録済みサーバーから取得する。
+    async with app_ctx["sf"]() as db:
+        _server = await db.get(MinecraftServer, session.server_id)
+        expected_port = _server.port
+    content = (dest / "server.properties").read_text()
+    assert f"server-port={expected_port}" in content
+    assert "query.port" not in content
+    # EULA 同意済み → eula.txt 生成
+    assert "eula=true" in (dest / "eula.txt").read_text().lower()
+    # ステージングは回収済み
+    staging = svc.staging_dir_for(session.id)
+    assert not staging.exists()
+
+    async with app_ctx["sf"]() as db:
+        server = await db.get(MinecraftServer, session.server_id)
+        assert server is not None
+        assert server.name == "e2e-server"
+        assert server.server_type == "paper"
+        assert server.mc_version == "1.20.4"
+        assert server.eula_accepted is True
+        assert server.directory == str(dest.resolve())
+        from sqlalchemy import select as _select
+        rows = (await db.execute(_select(AuditLog))).scalars().all()
+        actions = [r.action for r in rows]
+    assert "import.eula_change" in actions
+    assert "import.complete" in actions
+
+
+@pytest.mark.anyio
+async def test_phase4_eula_not_accepted(app_ctx):
+    payload = _make_zip({"server.properties": (_PROPS, None), "server.jar": (_JAR, None)})
+    async with _client(app_ctx["app"]) as client:
+        session = await _run_archive_import(client, app_ctx, payload, "srv.zip", "noeula-server", eula=False)
+    assert session.status == "completed"
+    dest = app_ctx["servers_dir"] / "noeula-server"
+    # 未同意: eula.txt は生成されず、登録はされるが起動不可 (eula_accepted=False)
+    assert not (dest / "eula.txt").exists()
+    async with app_ctx["sf"]() as db:
+        server = await db.get(MinecraftServer, session.server_id)
+        assert server.eula_accepted is False
+        from sqlalchemy import select as _select
+        rows = (await db.execute(_select(AuditLog))).scalars().all()
+        actions = [r.action for r in rows]
+    assert "import.eula_change" not in actions
+
+
+@pytest.mark.anyio
+async def test_phase4_unsafe_zip_skips_and_warns(app_ctx):
+    payload = _make_zip(
+        {"server.properties": (_PROPS, None), "server.jar": (_JAR, None)},
+        extra_entries=[(zipfile.ZipInfo("../evil.txt"), b"evil")],
+    )
+    async with _client(app_ctx["app"]) as client:
+        session = await _run_archive_import(client, app_ctx, payload, "srv.zip", "unsafe-server")
+    # 全体中断せず登録完走 (受入基準)
+    assert session.status == "completed"
+    config = json.loads(session.config_json)
+    assert config["skipped_entries_count"] == 1
+    assert any(w["path"] == "../evil.txt" for w in config["warnings"])
+    dest = app_ctx["servers_dir"] / "unsafe-server"
+    assert (dest / "server.jar").is_file()
+
+
+@pytest.mark.anyio
+async def test_phase4_unsupported_archive_fails(app_ctx):
+    payload = b"\x00\x01not-an-archive\x02\x03"
+    async with _client(app_ctx["app"]) as client:
+        session = await _run_archive_import(client, app_ctx, payload, "srv.bin", "bad-server")
+    assert session.status == "failed"
+    assert session.error_code == "IMPORT_ARCHIVE_UNSUPPORTED"
+
+
+# ──────────────────────────────────────────────
+# POST /api/v1/import/local (directory / orphan)
+# ──────────────────────────────────────────────
+
+@pytest.mark.anyio
+async def test_local_directory_register(app_ctx):
+    source = app_ctx["tmp"] / "existing-srv"
+    source.mkdir()
+    (source / "server.properties").write_bytes(_PROPS)
+    (source / "server.jar").write_bytes(_JAR)
+
+    async with _client(app_ctx["app"]) as client:
+        resp = await client.post("/api/v1/import/local", json={
+            "import_type": "directory", "path": str(source), "eula_accepted": True,
+        })
+        assert resp.status_code == 201, resp.text
+        body = resp.json()
+        assert body["task_id"]
+        session = await _wait_status(app_ctx, body["id"])
+
+    assert session.status == "completed", session.error_code
+    assert session.import_type == "directory"
+    async with app_ctx["sf"]() as db:
+        server = await db.get(MinecraftServer, session.server_id)
+        # directory は移動せず既存ディレクトリのまま登録する
+        assert server.directory == str(source.resolve())
+        assert server.eula_accepted is True
+    assert "eula=true" in (source / "eula.txt").read_text().lower()
+
+
+@pytest.mark.anyio
+async def test_local_orphan_register(app_ctx):
+    orphan = app_ctx["servers_dir"] / "orphan-srv"
+    orphan.mkdir()
+    (orphan / "server.properties").write_bytes(_PROPS)
+    (orphan / "server.jar").write_bytes(_JAR)
+
+    async with _client(app_ctx["app"]) as client:
+        resp = await client.post("/api/v1/import/local", json={
+            "import_type": "orphan", "path": str(orphan), "target_server_name": "orphan-renamed",
+        })
+        assert resp.status_code == 201, resp.text
+        session = await _wait_status(app_ctx, resp.json()["id"])
+    assert session.status == "completed", session.error_code
+    assert session.import_type == "orphan"
+    async with app_ctx["sf"]() as db:
+        server = await db.get(MinecraftServer, session.server_id)
+        assert server.name == "orphan-renamed"
+
+
+@pytest.mark.anyio
+async def test_local_orphan_out_of_root_rejected(app_ctx):
+    outside = app_ctx["tmp"] / "not-under-servers"
+    outside.mkdir()
+    async with _client(app_ctx["app"]) as client:
+        resp = await client.post("/api/v1/import/local", json={
+            "import_type": "orphan", "path": str(outside),
+        })
+    assert resp.status_code == 403
+
+
+@pytest.mark.anyio
+async def test_local_running_directory_rejected(app_ctx):
+    running = app_ctx["tmp"] / "running-srv"
+    running.mkdir()
+    (running / "server.jar").write_bytes(_JAR)
+    async with app_ctx["sf"]() as db:
+        db.add(MinecraftServer(name="running-srv", directory=str(running.resolve()),
+                               status="running", port=25565))
+        await db.commit()
+
+    async with _client(app_ctx["app"]) as client:
+        resp = await client.post("/api/v1/import/local", json={
+            "import_type": "directory", "path": str(running),
+        })
+        assert resp.status_code == 409, resp.text
+        assert resp.json()["detail"]["code"] == "IMPORT_DIR_RUNNING"
+
+
+@pytest.mark.anyio
+async def test_local_name_in_use_rejected(app_ctx):
+    source = app_ctx["tmp"] / "dup-srv"
+    source.mkdir()
+    async with app_ctx["sf"]() as db:
+        db.add(MinecraftServer(name="dup-name", directory=str((app_ctx["tmp"] / "other").resolve()),
+                               status="stopped", port=25566))
+        await db.commit()
+    async with _client(app_ctx["app"]) as client:
+        resp = await client.post("/api/v1/import/local", json={
+            "import_type": "directory", "path": str(source), "target_server_name": "dup-name",
+        })
+        assert resp.status_code == 409
+        assert resp.json()["detail"]["code"] == "IMPORT_NAME_IN_USE"

@@ -1,85 +1,57 @@
 'use client'
 /**
- * I18nContext — 多言語化コンテキスト（Pending State 完全実装版）
+ * I18nContext — 多言語化コンテキスト (Pending State 完全実装版)
  *
- * ステート設計:
- *  ┌─ lang          : 現在 UI に適用中の言語コード（確定済み）
- *  ├─ langData      : 現在 UI に適用中の翻訳データ
- *  └─ applyLang()   : lang を変更し langData を更新する（=「適用」ボタン押下時のみ呼ぶ）
+ * [F-151] 不具合⑤「LAN IP 直打ちでログイン画面が永久ローディング」対策:
+ *   1. 各 fetch に AbortController + タイムアウト (4 秒) を設定。
+ *      AbortSignal.timeout() が使える環境ではそれを利用し、不可なら
+ *      setTimeout + controller.abort() にフォールバック (いずれも Web 標準
+ *      API のみで OS 非依存。Windows / Ubuntu / Termux の全ブラウザで動作)。
+ *      旧実装は「応答もエラーも返さず保留し続ける fetch」(プロキシ /
+ *      ファイアウォールでの接続停止等) に無限待機していた。
+ *   2. ウォッチドッグ: 初期化開始から 8 秒経っても isReady が true に
+ *      ならない場合、内蔵フォールバック辞書 (i18nFallbacks.ts の
+ *      BUILTIN_FALLBACK_JA/EN) で強制的に isReady=true とする。
+ *      バックエンドが応答不能でもログイン画面は必ず描画されることを
+ *      構造的に保証する (=「ログイン画面が表示されない」事象の封じ込め)。
+ *   3. 辞書取得失敗時は login.network_error (既存キー) のトーストで
+ *      バックエンド未接続であることをユーザーへ通知する。
  *
- * 設定画面の責任:
- *  ┌─ pendingLang   : ローカル state（コンポーネント内で管理）
- *  ├─ カード選択     : pendingLang を更新するだけ。Context は変更しない
- *  └─ 適用ボタン     : applyLang(pendingLang) + DB 保存を呼ぶ
- *
- * これにより「選択してもUIは変わらず、適用して初めて変わる」挙動を実現。
+ * 過去の修正 (維持):
+ *   - 不具合①「起動アニメーションの 3 点ドットが静止に見える」:
+ *     globals.css の独自 keyframe `loading-dot` + delay クラスで描画。
+ *   - `useI18n()` の `t()` には頼らず、辞書フェッチ前でも文言が出るようにする。
  */
 import React, {
   createContext, useContext, useState,
-  useEffect, useCallback, ReactNode,
+  useEffect, useCallback, useRef, ReactNode,
 } from 'react'
-import { userApi } from '@/lib/api'
+import toast from 'react-hot-toast'
+import { getApiBase, resolveBuiltinMessage } from '@/lib/api'
 
-type LangData = Record<string, any>
+import {
+  LangData,
+  BUILTIN_FALLBACK_JA,
+  BUILTIN_FALLBACK_EN,
+} from './i18nFallbacks'
+import I18nLoadingSplash from '@/components/I18nLoadingSplash'
 
 export interface I18nContextType {
-  /** 翻訳文字列を取得する */
   t: (key: string, params?: Record<string, string | number>) => string
-  /** 現在 UI に適用中の言語コード */
   lang: string
-  /**
-   * 言語を即時適用する（Context + localStorage を更新）。
-   * DB 保存は呼び出し元が責任を持つこと。
-   * 設定画面では「適用」ボタンの onClick からのみ呼ぶ。
-   */
   applyLang: (code: string) => void
-  /** 利用可能な言語一覧（data/lang/ から動的取得） */
   availableLanguages: { code: string; label: string }[]
+  isReady: boolean
+  /** [F-151] バックエンドの辞書 API に到達できなかった場合 true。 */
+  networkError: boolean
 }
 
 const I18nContext = createContext<I18nContextType | null>(null)
 
-// ── 最低限の組み込みフォールバック ──────────────────────────────────
-// API が落ちていても UI が壊れないように主要キーを収録
-const BUILTIN_FALLBACK: LangData = {
-  nav: {
-    dashboard: 'ダッシュボード', servers: 'サーバー管理',
-    analytics: '分析・メトリクス', mods: 'Mod/Plugin',
-    files: 'ファイル管理', transfer: 'ファイル転送',
-    users: 'ユーザー管理', audit: '監査ログ',
-    scheduler: 'スケジューラ', settings: '全体設定',
-    admin_section: '管理者', light_mode: 'ライトモード',
-    dark_mode: 'ダークモード', logout: 'ログアウト',
-  },
-  common: {
-    loading: '読み込み中...', error: 'エラーが発生しました',
-    saving: '保存中...', save: '保存', cancel: 'キャンセル',
-    back_to_server: 'サーバー詳細に戻る',
-  },
-  tasks: {
-    title: 'バックグラウンドタスク',
-    button: 'タスク',
-    running_count: '{count} 実行中',
-    empty: '実行中のタスクはありません',
-  },
-  settings: {
-    title: '全体設定',
-    language_section: '🌐 言語設定',
-    language_label: '表示言語',
-    language_desc: 'UIの表示言語を選択してください。',
-    language_applied: '言語を変更しました',
-    language_pending: '適用待ち',
-    save_button: '設定を保存',
-    saving_button: '保存中...',
-    load_error: '設定の読み込みに失敗しました',
-    save_success: '設定を保存しました',
-    save_error: '保存に失敗しました',
-    apply_lang_btn: '設定を適用',
-    applying_lang_btn: '適用中...',
-    lang_search_placeholder: '言語を検索...',
-  },
-  footer: '© 2026 Shimarisu All Rights Reserved.',
-}
+/** [F-151] fetch タイムアウト (辞書取得の無限保留を防ぐ) */
+const FETCH_TIMEOUT_MS = 4000
+/** [F-151] ウォッチドッグ (この時間を超えたら内蔵辞書で強制描画) */
+const WATCHDOG_MS = 8000
 
 function getNestedValue(obj: LangData, path: string): string | undefined {
   const parts = path.split('.')
@@ -102,15 +74,9 @@ function detectBrowserLang(available: string[]): string {
       if (match) return match
     }
   } catch {}
-  return available.includes('ja_JP') ? 'ja_JP'
-       : available.includes('en_US') ? 'en_US'
-       : available[0] ?? 'ja_JP'
-}
-
-function getApiBase(): string {
-  if (process.env.NEXT_PUBLIC_API_URL) return process.env.NEXT_PUBLIC_API_URL
-  if (typeof window === 'undefined') return 'http://localhost:11443'
-  return `${window.location.protocol}//${window.location.hostname}:11443`
+  return available.includes('en_US') ? 'en_US'
+       : available.includes('ja_JP') ? 'ja_JP'
+       : available[0] ?? 'en_US'
 }
 
 const LS_KEY = 'sector-tail-lang'
@@ -121,33 +87,77 @@ const DEFAULT_LANGUAGES = [
 ]
 
 export function I18nProvider({ children }: { children: ReactNode }) {
-  const [langData,           setLangData]          = useState<LangData>(BUILTIN_FALLBACK)
-  const [lang,               setLang]               = useState<string>('ja_JP')
+  const [lang, setLang] = useState<string>('en_US')
+  const [langData, setLangData] = useState<LangData>(() =>
+    typeof navigator !== 'undefined' && !(navigator.language || '').startsWith('ja')
+      ? BUILTIN_FALLBACK_EN
+      : BUILTIN_FALLBACK_JA
+  )
+  const [englishData, setEnglishData] = useState<LangData>(BUILTIN_FALLBACK_EN)
   const [availableLanguages, setAvailableLanguages] = useState(DEFAULT_LANGUAGES)
+  const [isReady, setIsReady] = useState<boolean>(false)
+  const [networkError, setNetworkError] = useState<boolean>(false)
+  const isReadyRef = useRef(false)
 
-  // 言語ファイル取得
-  const fetchLang = useCallback(async (code: string) => {
+  // [F-151] ウォッチドッグとのレースを避けるため、ref と state を同時に立てる。
+  const markReady = useCallback(() => {
+    isReadyRef.current = true
+    setIsReady(true)
+  }, [])
+
+  const getFallback = useCallback((k: string): string | undefined => {
+    const isJa = lang.startsWith('ja')
+    const primary = isJa ? BUILTIN_FALLBACK_JA : BUILTIN_FALLBACK_EN
+    const secondary = isJa ? BUILTIN_FALLBACK_EN : BUILTIN_FALLBACK_JA
+    return getNestedValue(primary, k) ?? getNestedValue(secondary, k)
+  }, [lang])
+
+  // [F-151] タイムアウト付き fetch。AbortSignal.timeout() 優先、
+  // 非対応環境では setTimeout + abort() にフォールバックする。
+  const fetchWithTimeout = useCallback(
+    async (url: string, timeoutMs: number = FETCH_TIMEOUT_MS): Promise<Response> => {
+      const controller = new AbortController()
+      let timeoutId: ReturnType<typeof setTimeout> | null = null
+      let signal: AbortSignal = controller.signal
+      try {
+        const anySignal = AbortSignal as any
+        if (typeof anySignal?.timeout === 'function') {
+          signal = anySignal.timeout(timeoutMs)
+        } else {
+          timeoutId = setTimeout(() => controller.abort(), timeoutMs)
+        }
+      } catch { /* noop */ }
+      try {
+        return await fetch(url, { signal })
+      } finally {
+        if (timeoutId) clearTimeout(timeoutId)
+      }
+    },
+    [],
+  )
+
+  const fetchLang = useCallback(async (code: string): Promise<void> => {
     try {
-      const res = await fetch(`${getApiBase()}/api/i18n/${code}`)
+      const res = await fetchWithTimeout(`${getApiBase()}/api/i18n/${code}`)
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       setLangData(await res.json())
     } catch {
       if (code !== 'ja_JP') {
         try {
-          const r = await fetch(`${getApiBase()}/api/i18n/ja_JP`)
-          if (r.ok) setLangData(await r.json())
-          else setLangData(BUILTIN_FALLBACK)
-        } catch { setLangData(BUILTIN_FALLBACK) }
-      } else {
-        setLangData(BUILTIN_FALLBACK)
+          const r = await fetchWithTimeout(`${getApiBase()}/api/i18n/ja_JP`)
+          if (r.ok) {
+            setLangData(await r.json())
+            return
+          }
+        } catch {}
       }
+      setLangData(code.startsWith('ja') ? BUILTIN_FALLBACK_JA : BUILTIN_FALLBACK_EN)
     }
-  }, [])
+  }, [fetchWithTimeout])
 
-  // 利用可能言語一覧取得
   const fetchLanguages = useCallback(async (): Promise<string[]> => {
     try {
-      const res = await fetch(`${getApiBase()}/api/i18n/languages`)
+      const res = await fetchWithTimeout(`${getApiBase()}/api/i18n/languages`)
       if (res.ok) {
         const data = await res.json()
         if (data.languages?.length > 0) {
@@ -155,12 +165,24 @@ export function I18nProvider({ children }: { children: ReactNode }) {
           return data.languages.map((l: { code: string }) => l.code)
         }
       }
-    } catch {}
+    } catch (e) {
+      // 開発モードで Dev Overlay が発火しないよう console.warn に留める
+      console.warn("Could not fetch languages from backend, using default fallback list", e)
+    }
+    setAvailableLanguages(DEFAULT_LANGUAGES)
     return DEFAULT_LANGUAGES.map(l => l.code)
-  }, [])
+  }, [fetchWithTimeout])
 
-  // マウント後初期化
   useEffect(() => {
+    let cancelled = false
+    // [F-151] 2. ウォッチドッグ: 初期化チェーンのどこかが保留し続けても、
+    // 8 秒後には内蔵フォールバック辞書で強制的に描画を開始する。
+    const watchdog = setTimeout(() => {
+      if (!cancelled && !isReadyRef.current) {
+        setNetworkError(true)
+        markReady()
+      }
+    }, WATCHDOG_MS)
     ;(async () => {
       const availCodes = await fetchLanguages()
       let initial: string
@@ -170,21 +192,50 @@ export function I18nProvider({ children }: { children: ReactNode }) {
           ? stored
           : detectBrowserLang(availCodes)
         localStorage.setItem(LS_KEY, initial)
-      } catch { initial = 'ja_JP' }
+      } catch { initial = 'en_US' }
+      if (cancelled) return
       setLang(initial)
-      fetchLang(initial)
+      // 選択言語に応じて初期フォールバックを同期
+      setLangData(initial.startsWith('ja') ? BUILTIN_FALLBACK_JA : BUILTIN_FALLBACK_EN)
+      // [F-151] 辞書 API の到達可否を en_US フェッチで判定する。
+      let backendFailed = false
+      try {
+        const english = await fetchWithTimeout(`${getApiBase()}/api/i18n/en_US`)
+        if (english.ok) setEnglishData(await english.json())
+        else backendFailed = true
+      } catch { backendFailed = true }
+      await fetchLang(initial)
+      if (cancelled) return
+      // [F-151] 3. 辞書取得に失敗した場合はネットワークエラーとして通知する。
+      if (backendFailed) setNetworkError(true)
+      markReady()
     })()
-  }, [fetchLang, fetchLanguages])
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === LS_KEY && event.newValue) {
+        setLang(event.newValue)
+        void fetchLang(event.newValue)
+      }
+    }
+    window.addEventListener('storage', onStorage)
+    return () => {
+      cancelled = true
+      clearTimeout(watchdog)
+      window.removeEventListener('storage', onStorage)
+    }
+  }, [fetchLang, fetchLanguages, fetchWithTimeout, markReady])
 
-  /**
-   * 言語を確定・適用する。
-   * これは「適用ボタン押下時」にのみ呼ぶ。
-   * カード選択時は呼ばない（pendingLang はコンポーネント内で管理）。
-   */
+  // [F-151] 3. 辞書取得失敗時はバックエンド未接続をトーストで通知する
+  // (ログイン画面が描画された直後に表示される)。
+  useEffect(() => {
+    if (isReady && networkError) {
+      toast.error(resolveBuiltinMessage('login.network_error'))
+    }
+  }, [isReady, networkError])
+
   const applyLang = useCallback((code: string) => {
     setLang(code)
     try { localStorage.setItem(LS_KEY, code) } catch {}
-    fetchLang(code)
+    void fetchLang(code)
   }, [fetchLang])
 
   const t = useCallback((
@@ -192,17 +243,26 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     params?: Record<string, string | number>,
   ): string => {
     const value = getNestedValue(langData, key)
-                  ?? getNestedValue(BUILTIN_FALLBACK, key)
-    if (!value) return key
+                  ?? getNestedValue(englishData, key)
+                  ?? getFallback(key)
+    if (!value) {
+      // [TSK-07] 再発防止: 未定義キー (翻訳結果がキー文字列と一致) を
+      // 開発ビルドでのみ console.warn で検出する。本番ビルドでは no-op であり、
+      // 既存表示への影響はない開発支援のみの変更。
+      if (process.env.NODE_ENV !== 'production' && typeof console !== 'undefined') {
+        console.warn(`[i18n] undefined key: ${key}`)
+      }
+      return key
+    }
     if (!params) return value
     return value.replace(/\{(\w+)\}/g, (_: string, k: string) =>
       params[k] !== undefined ? String(params[k]) : `{${k}}`
     )
-  }, [langData])
+  }, [langData, englishData, getFallback])
 
   return (
-    <I18nContext.Provider value={{ t, lang, applyLang, availableLanguages }}>
-      {children}
+    <I18nContext.Provider value={{ t, lang, applyLang, availableLanguages, isReady, networkError }}>
+      {isReady ? children : <I18nLoadingSplash />}
     </I18nContext.Provider>
   )
 }

@@ -1,24 +1,25 @@
 """
-File Service - directory listing, read, write, move, copy, delete
+File Service - directory listing, read, write, move, copy, delete, compress, extract
 """
 import asyncio
 import logging
 import os
 import shutil
+import zipfile
+import tarfile
+import tempfile
 from pathlib import Path
 from typing import List, Optional
 import aiofiles
+
+from services.path_safety import resolve_within, validate_archive_members
 
 logger = logging.getLogger(__name__)
 
 
 def safe_path(base: str, rel: str) -> str:
-    """パストラバーサル対策"""
-    base_path = Path(base).resolve()
-    target = (base_path / rel).resolve()
-    if not str(target).startswith(str(base_path)):
-        raise ValueError(f"Path traversal detected: {rel}")
-    return str(target)
+    """パストラバーサル対策を共通ユーティリティへ委譲する。"""
+    return str(resolve_within(base, rel))
 
 
 async def list_directory(base: str, rel_path: str = "") -> List[dict]:
@@ -26,12 +27,12 @@ async def list_directory(base: str, rel_path: str = "") -> List[dict]:
     if not os.path.exists(path):
         return []
 
-    items = []
+    items =[]
     for entry in os.scandir(path):
         stat = entry.stat(follow_symlinks=False)
         items.append({
             "name": entry.name,
-            "path": os.path.relpath(entry.path, base),
+            "path": os.path.relpath(entry.path, base).replace('\\', '/'),
             "is_dir": entry.is_dir(),
             "size": stat.st_size if entry.is_file() else 0,
             "modified": stat.st_mtime,
@@ -40,16 +41,48 @@ async def list_directory(base: str, rel_path: str = "") -> List[dict]:
     return items
 
 
+# [AUDIT-08] エディタのエンコーディング変換機能で受け付ける文字コードの許可リスト。
+# codecs.lookup で Python 標準のコーデック名に正規化してから照合するため、
+# "shift_jis" / "cp932" / "Shift-JIS" などの別名表記も受理できる。
+# 不明なコーデック名は ValueError を投げ、呼び出し側 (routers/files.py) が
+# i18n キー付きの 400 エラーに変換する。全て Python 標準ライブラリ由来のため
+# Windows / Ubuntu / Termux で同一に動作する。
+_ALLOWED_ENCODINGS = {
+    "utf-8", "utf-8-sig", "utf-16", "utf-16-le", "utf-16-be",
+    "shift_jis", "cp932", "euc_jp", "iso2022_jp",
+    "latin-1", "ascii",
+}
+
+
+def _normalize_encoding(encoding: str) -> str:
+    """エンコーディング名を正規化・検証する。非対応なら ValueError。"""
+    import codecs
+
+    raw = (encoding or "utf-8").strip().lower().replace("_", "-")
+    try:
+        canonical = codecs.lookup(raw).name
+    except LookupError:
+        raise ValueError(f"unsupported encoding: {encoding}")
+    # エイリアス (cp932 -> cp932, shift-jis -> shift_jis 等) を許可リストで照合
+    aliases = {raw, canonical, canonical.replace("_", "-")}
+    if aliases & _ALLOWED_ENCODINGS or raw in _ALLOWED_ENCODINGS:
+        return canonical
+    raise ValueError(f"unsupported encoding: {encoding}")
+
+
 async def read_file(base: str, rel_path: str, encoding: str = "utf-8") -> str:
     path = safe_path(base, rel_path)
-    async with aiofiles.open(path, "r", encoding=encoding, errors="replace") as f:
+    enc = _normalize_encoding(encoding)
+    async with aiofiles.open(path, "r", encoding=enc, errors="replace") as f:
         return await f.read()
 
 
 async def write_file(base: str, rel_path: str, content: str, encoding: str = "utf-8"):
     path = safe_path(base, rel_path)
+    # [AUDIT-08] 指定された文字コードで保存できるようになった (旧: utf-8 固定)。
+    enc = _normalize_encoding(encoding)
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    async with aiofiles.open(path, "w", encoding=encoding) as f:
+    async with aiofiles.open(path, "w", encoding=enc) as f:
         await f.write(content)
 
 
@@ -126,3 +159,88 @@ async def transfer_between_servers(
     except Exception as e:
         logger.error(f"Transfer error: {e}")
         return False
+
+
+async def rename_path(base: str, old_rel: str, new_name: str) -> bool:
+    old_path = safe_path(base, old_rel)
+    new_path = safe_path(base, os.path.join(os.path.dirname(old_rel), new_name))
+    try:
+        os.rename(old_path, new_path)
+        return True
+    except Exception as e:
+        logger.error(f"Rename error: {e}")
+        return False
+
+
+async def compress_paths(base: str, rel_paths: List[str], dest_zip_rel: str) -> bool:
+    dest_zip = safe_path(base, dest_zip_rel)
+    try:
+        def _zip():
+            with zipfile.ZipFile(dest_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
+                for rel in rel_paths:
+                    src = safe_path(base, rel)
+                    if os.path.isdir(src):
+                        for root, _, files in os.walk(src):
+                            for file in files:
+                                file_path = os.path.join(root, file)
+                                arcname = os.path.relpath(file_path, os.path.dirname(src))
+                                zf.write(file_path, arcname)
+                    else:
+                        zf.write(src, os.path.basename(src))
+        await asyncio.to_thread(_zip)
+        return True
+    except Exception as e:
+        logger.error(f"Compress error: {e}")
+        return False
+
+
+async def extract_archive(base: str, rel_path: str) -> bool:
+    src = safe_path(base, rel_path)
+    dest_dir = os.path.splitext(src)[0]
+    if src.endswith('.tar.gz') or src.endswith('.tgz'):
+        dest_dir = src[:-7] if src.endswith('.tar.gz') else src[:-4]
+    
+    try:
+        os.makedirs(dest_dir, exist_ok=True)
+        def _extract():
+            if src.endswith('.zip'):
+                with zipfile.ZipFile(src, 'r') as zf:
+                    validate_archive_members(dest_dir, (info.filename for info in zf.infolist()))
+                    zf.extractall(dest_dir)
+            elif src.endswith('.tar.gz') or src.endswith('.tgz'):
+                with tarfile.open(src, 'r:gz') as tf:
+                    members = tf.getmembers()
+                    validate_archive_members(dest_dir, (member.name for member in members))
+                    if any(member.issym() or member.islnk() for member in members):
+                        raise ValueError("Archive links are not allowed")
+                    tf.extractall(dest_dir, members=members)
+            else:
+                raise ValueError("Unsupported archive format")
+        await asyncio.to_thread(_extract)
+        return True
+    except Exception as e:
+        logger.error(f"Extract error: {e}")
+        return False
+
+
+async def create_batch_download_zip(base: str, rel_paths: List[str]) -> str:
+    fd, temp_path = tempfile.mkstemp(suffix='.zip')
+    os.close(fd)
+    try:
+        def _zip():
+            with zipfile.ZipFile(temp_path, 'w', zipfile.ZIP_DEFLATED) as zf:
+                for rel in rel_paths:
+                    src = safe_path(base, rel)
+                    if os.path.isdir(src):
+                        for root, _, files in os.walk(src):
+                            for file in files:
+                                file_path = os.path.join(root, file)
+                                arcname = os.path.relpath(file_path, os.path.dirname(src))
+                                zf.write(file_path, arcname)
+                    else:
+                        zf.write(src, os.path.basename(src))
+        await asyncio.to_thread(_zip)
+        return temp_path
+    except Exception as e:
+        os.remove(temp_path)
+        raise e

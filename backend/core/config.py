@@ -1,9 +1,26 @@
 """
 Core configuration using pydantic-settings
 """
-from typing import List
-from pydantic_settings import BaseSettings
+from pathlib import Path
+from typing import ClassVar, List, Union
+
 from pydantic import field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# [修正] env_file をカレントディレクトリ非依存の絶対パスにする。
+#   従来は相対パス ".env" だったため、起動時のカレントディレクトリ
+#   (例: start-termux.sh が `cd backend` してから起動する場合) によって
+#   参照先がプロジェクトルートの .env と食い違い、.env が読み込まれずに
+#   デフォルトの SECRET_KEY にフォールバックする問題があった。
+#   このファイル (core/config.py) の2つ上の階層 = プロジェクトルート直下の
+#   .env を常に参照するようにする。
+_ENV_FILE = Path(__file__).resolve().parent.parent.parent / ".env"
+
+# [今回追加: ライセンス画面 TSK-01] アプリケーションバージョンの共通定数。
+#   FastAPI の version= (main.py)、/api/health、ライセンス配信 API
+#   (routers/licenses.py の /api/licenses/summary) の全箇所がこの定数を参照し、
+#   表示バージョンの不整合を構造的に防止する。
+APP_VERSION: str = "1.2.0"
 
 
 class Settings(BaseSettings):
@@ -14,15 +31,57 @@ class Settings(BaseSettings):
     APP_DEBUG: bool = False
 
     # Security
+    # [F-020] 既定値のまま本番モード (APP_DEBUG=false) で起動すると拒否される。
+    # .env で必ずランダムな値に上書きすること (setup スクリプトが自動生成する)。
     SECRET_KEY: str = "sector-tail-secret-key-please-change-in-production"
     JWT_ALGORITHM: str = "HS256"
     JWT_EXPIRE_MINUTES: int = 1440
 
+    # [F-203] ProxyHeadersMiddleware の信頼ホスト (X-Forwarded-* を信頼する
+    # プロキシの IP をカンマ区切りで指定)。既定はループバックのみで、
+    # 同一マシンの Next.js rewrites / nginx 構成はそのまま動作する。
+    # "*" は全クライアントの X-Forwarded-For を信頼し監査ログ IP の偽装を
+    # 許すため使用しないこと (従来の既定挙動は "*" だったため設定で緩和可能)。
+    PROXY_TRUSTED_HOSTS: str = "127.0.0.1,::1"
+
+    # [今回追加] MFA (TOTP) / 再認証 / 期限付き権限の自動失効
+    MFA_ISSUER_NAME: str = "Sector-Tail"
+    # ログイン第 1 段階 (パスワード成功) 後に発行する MFA 入力待ちトークンの有効分数
+    MFA_PENDING_TOKEN_TTL_MINUTES: int = 5
+    # 高危険操作の再認証トークンの有効分数
+    REAUTH_TOKEN_TTL_MINUTES: int = 5
+    # 期限付き権限の失効チェック間隔 (秒)
+    GRANT_EXPIRY_CHECK_INTERVAL_SECONDS: int = 60
+    # 失効前通知を出す閾値 (分)。この時間以内に失効する grant が通知対象。
+    GRANT_EXPIRY_NOTIFY_MINUTES: int = 60
+
     # Database
+    # [修正] .env 側 (.env.example) では sqlite:///... という同期ドライバの
+    #   書式が使われている一方、database.py は create_async_engine() で
+    #   非同期エンジンを構築しているため、そのままだと
+    #   "asyncio extension requires an async driver" で起動失敗する。
+    #   これまで .env が読み込まれず常にこの非同期デフォルト値が使われて
+    #   いたため問題が表面化していなかった。下の parse_database_url で
+    #   sqlite:// 系のURLは自動的に sqlite+aiosqlite:// に正規化する。
     DATABASE_URL: str = "sqlite+aiosqlite:///./data/sector_tail.db"
 
-    # Bug Fix ③: CORS_ORIGINSをワイルドカードに変更し、あらゆる接続元を許可
-    CORS_ORIGINS: List[str] = ["*"]
+    # [F-019] CORS 許可オリジン。ワイルドカードは使用せず、開発用の既定
+    # ホワイトリストのみ許可する。本番では .env の CORS_ORIGINS を
+    # カンマ区切りの明示オリジンで上書きすること。
+    # [修正] 型を `Union[str, List[str]]` にする。
+    #   pydantic-settings は複合型 (List[str] 単体) を .env から読む際、
+    #   値をまず json.loads() でデコードしようとし、失敗すると即エラーで
+    #   起動を停止する。.env.example の書式であるカンマ区切り文字列
+    #   ("http://a,http://b") は正当な JSON ではないため、これが原因で
+    #   起動失敗していた。
+    #   Union 型にすると、JSON デコードに失敗した場合は例外にせず生の
+    #   文字列のまま下の parse_cors (mode="before" validator) に渡して
+    #   くれるため、カンマ区切り書式をそのまま活かせる。
+    CORS_ORIGINS: Union[str, List[str]] = [
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+        "http://localhost:11443",
+    ]
 
     # SFTP
     SFTP_PORT: int = 2222
@@ -48,20 +107,89 @@ class Settings(BaseSettings):
     METRICS_INTERVAL_SECONDS: int = 10
     METRICS_RETENTION_DAYS: int = 30
 
+    # [今回追加: インポート刷新 Part 01 / REQ-027] インポート基盤の設定値。
+    #   既定値は指示書 全体編 §F-4 の確定仕様。.env の IMPORT_* で上書き可能。
+    # アーカイブのチャンクサイズ (バイト)。既定 8MiB
+    IMPORT_CHUNK_SIZE_BYTES: int = 8388608
+    # フォルダアップロードのセッションあたり並列数
+    IMPORT_FOLDER_PARALLEL: int = 6
+    # 同時インポートセッション数の上限
+    IMPORT_MAX_SESSIONS: int = 3
+    # 展開後の合計サイズ上限 (バイト)。既定 200GB
+    IMPORT_MAX_EXTRACT_BYTES: int = 214748364800
+    # 圧縮率異常の検知閾値 (倍)
+    IMPORT_MAX_COMPRESSION_RATIO: int = 100
+    # 申告容量に対する超過許容率 (%)
+    IMPORT_DECLARE_TOLERANCE_PERCENT: int = 110
+    # 無更新から interrupted 判定までの分数
+    IMPORT_INTERRUPT_MINUTES: int = 30
+    # 完了済みセッションの保持日数
+    IMPORT_COMPLETED_RETENTION_DAYS: int = 7
+    # インポート GC の実行間隔 (秒)〔補完 C-11〕
+    IMPORT_GC_INTERVAL_SECONDS: int = 60
+    # 空きポート探索の走査上限 (既存デフォルト動作維持の範囲で設定可能化)
+    IMPORT_PORT_SCAN_LIMIT: int = 200
+    # アップロード帯域制限 (バイト/秒)。0 = 無制限
+    IMPORT_UPLOAD_RATE_LIMIT_BYTES: int = 0
+
     # SSL
     SSL_CERTFILE: str = ""
     SSL_KEYFILE: str = ""
+
+    # [修正] extra="ignore" を追加。
+    #   プロジェクトルートの .env はフロントエンド (Next.js が process.env で
+    #   直接参照する FRONTEND_PORT / NEXT_ALLOWED_ORIGINS 等) とバックエンドで
+    #   共有されている。pydantic-settings の BaseSettings はデフォルトで
+    #   extra="forbid" のため、Settings モデルに未定義のフロントエンド用の
+    #   キーが .env に含まれているだけで ValidationError (extra_forbidden) と
+    #   なり起動できなかった。extra="ignore" にして、モデルで定義していない
+    #   キーは無視するようにする。
+    model_config = SettingsConfigDict(
+        env_file=_ENV_FILE,
+        case_sensitive=True,
+        extra="ignore",
+    )
 
     @field_validator("CORS_ORIGINS", mode="before")
     @classmethod
     def parse_cors(cls, v):
         if isinstance(v, str):
-            return [origin.strip() for origin in v.split(",")]
+            return [origin.strip() for origin in v.split(",") if origin.strip()]
         return v
 
-    class Config:
-        env_file = ".env"
-        case_sensitive = True
+    @field_validator("DATABASE_URL", mode="before")
+    @classmethod
+    def parse_database_url(cls, v):
+        # sqlite:// / sqlite+pysqlite:// (同期ドライバ) を
+        # sqlite+aiosqlite:// (非同期ドライバ) に自動正規化する。
+        # 他のDB (postgresql+asyncpg 等) はそのまま通す。
+        if isinstance(v, str) and v.startswith("sqlite://") and "+aiosqlite" not in v:
+            return v.replace("sqlite://", "sqlite+aiosqlite://", 1)
+        if isinstance(v, str) and v.startswith("sqlite+pysqlite://"):
+            return v.replace("sqlite+pysqlite://", "sqlite+aiosqlite://", 1)
+        return v
+
+    # [F-020] 既定 SECRET_KEY (環境変数では上書きされない固定参照値)
+    DEFAULT_SECRET_KEY: ClassVar[str] = "sector-tail-secret-key-please-change-in-production"
+
+    # [修正] .env.example のプレースホルダー ("change-me-to-a-random-secret-key-
+    #   at-least-32-chars") は DEFAULT_SECRET_KEY (Pythonコード側のハードコード
+    #   デフォルト) と全く別の文字列だった。そのため setup-ubuntu.sh /
+    #   setup-windows.ps1 が (誤って DEFAULT_SECRET_KEY の文字列と比較していた
+    #   ために) ランダム値への置換に失敗していても、is_default_secret は
+    #   .env.example のプレースホルダーをデフォルト値として検知できず、
+    #   本番起動拒否ロジックが素通しになってしまう欠陥があった。
+    #   既知のプレースホルダーを両方とも "デフォルトのまま" として扱うことで、
+    #   セットアップスクリプト側の不具合が残っていても安全側に倒す。
+    _KNOWN_PLACEHOLDER_SECRETS: ClassVar[set] = {
+        "sector-tail-secret-key-please-change-in-production",
+        "change-me-to-a-random-secret-key-at-least-32-chars",
+    }
+
+    @property
+    def is_default_secret(self) -> bool:
+        """SECRET_KEY が既定値 (プレースホルダー) のままかどうか (本番起動拒否の判定用)。"""
+        return self.SECRET_KEY in self._KNOWN_PLACEHOLDER_SECRETS
 
 
 settings = Settings()

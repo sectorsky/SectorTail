@@ -12,16 +12,22 @@
  * ● バックエンド /api/settings/ から設定を取得してキャッシュ
  * ● formatDateTZ() でタイムゾーン対応の日時フォーマットを提供
  * ● SSR 時は Asia/Tokyo をデフォルトにして hydration ズレを防止
+ *
+ * 修正 (HTTPS 環境対応):
+ *   独自に持っていた `getApiBase()` を `@/lib/api` のものに統一する。
+ *   旧実装は HTTPS 配下でも `https://<host>:11443` を組み立てていたため、
+ *   nginx Proxy Manager 配下で全体設定の取得が失敗していた。
  */
 import React, {
   createContext, useContext, useState,
   useEffect, useCallback, ReactNode,
 } from 'react'
+import { settingsApi } from '@/lib/api'
+import { langToBcp47 } from '@/lib/utils'
 
 export interface AppSettings {
   timezone: string
   language: string
-  discord_webhook_url: string
   backup_max_count: string
   metrics_interval_seconds: string
   auto_restart_on_crash: string
@@ -38,19 +44,12 @@ export interface SettingsContextType {
 const DEFAULT_SETTINGS: AppSettings = {
   timezone: 'Asia/Tokyo',
   language: 'ja_JP',
-  discord_webhook_url: '',
   backup_max_count: '10',
   metrics_interval_seconds: '10',
   auto_restart_on_crash: 'true',
 }
 
 const SettingsContext = createContext<SettingsContextType | null>(null)
-
-function getApiBase(): string {
-  if (process.env.NEXT_PUBLIC_API_URL) return process.env.NEXT_PUBLIC_API_URL
-  if (typeof window === 'undefined') return 'http://localhost:11443'
-  return `${window.location.protocol}//${window.location.hostname}:11443`
-}
 
 /** Cookies.get をブラウザ環境のみで安全に実行 */
 function getToken(): string {
@@ -73,13 +72,11 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     const token = getToken()
     if (!token) return
     try {
-      const res = await fetch(`${getApiBase()}/api/settings/`, {
-        headers: { Authorization: `Bearer ${token}` },
-      })
-      if (res.ok) {
-        const data = await res.json()
-        setSettings(prev => ({ ...prev, ...data }))
-      }
+      // [F-102] 生 fetch を廃止し axios クライアント (settingsApi) に統一。
+      // これにより F-102 のスラッシュ自動除去と F-104 の 401 インターセプタ
+      // (セッション切れ時の正規ログアウト遷移) の保護対象になる。
+      const res = await settingsApi.get()
+      setSettings(prev => ({ ...prev, ...res.data }))
     } catch {}
   }, [])
 
@@ -94,7 +91,11 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
 
   // SSR 時は固定値を返してハイドレーションエラーを防ぐ
   const timezone = mounted ? settings.timezone : 'Asia/Tokyo'
-  const locale   = (mounted ? settings.language : 'ja_JP').replace('_', '-')
+  // [今回修正] lang.replace('_', '-') は最初の 1 個しか置換しないため
+  // zh_Hant_TW のような 3 セグメントコードで不正タグとなり、
+  // Intl.DateTimeFormat が RangeError → フォーマット連動が無効化されていた。
+  // langToBcp47() で全区切りを正規化し、不正値は 'ja-JP' に倒す。
+  const locale   = langToBcp47(mounted ? settings.language : 'ja_JP')
 
   const formatDateTZ = useCallback((
     iso: string,

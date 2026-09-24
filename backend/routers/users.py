@@ -1,87 +1,686 @@
-"""Users router"""
-from fastapi import APIRouter, Depends, HTTPException
+from typing import Any, List, Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
-from typing import List
+from sqlalchemy.orm import selectinload
+
+from core.security import (
+    get_current_user, hash_password, require_admin, require_permission, require_reauth,
+    verify_password,
+)
 from database import get_db
-from models import User
-from schemas import UserCreate, UserUpdate, UserOut
-from core.security import require_admin, get_current_user, hash_password
+from models import (
+    AuditLog, MinecraftServer, Permission, Role, User, UserPermissionGrant, UserRole,
+)
+from schemas import (
+    MfaPolicySetRequest, MfaUserStateOut,
+    PasswordChangeAdmin, PasswordChangeSelf, RoleBrief,
+    UserCreate, UserOut, UserPermissionGrantOut, UserPermissionGrantSet,
+    UserRoleAssign, UserUpdate,
+)
+from services import audit_service
+from services import delegation_service as deleg
+from services import permission_service as perms
+from services import security_notification_service as secnotify
+from services import session_registry
+from services import session_service as sessions
+from services import user_service as us
 
 router = APIRouter()
 
+_SORTABLE = {
+    "username": User.username,
+    "display_name": User.display_name,
+    "role": User.role,
+    "is_active": User.is_active,
+    "permission_level": User.permission_level,
+    "created_at": User.created_at,
+    "updated_at": User.updated_at,
+    "last_login": User.last_login,
+}
 
+
+def _err(status_code: int, i18n_key: str) -> HTTPException:
+    return HTTPException(status_code, detail=f"i18n:{i18n_key}")
+
+
+# [今回修正] language_preference の検証を routers/i18n.py の canonical
+# 形式 ([a-z]{2,3}_[A-Z]{2,4}) と統一する。旧来は作成時に未検証、
+# 更新時にも未検証だったため、辞書に存在しない任意文字列が DB に
+# 保存され得た (フロント側は一覧に無いコードを無視するため実害は
+# 限定的だが、データ整合性の観点で修正する)。
+import re as _re
+
+_LANG_PREF_RE = _re.compile(r"^[a-z]{2,3}_[A-Z]{2,4}$")
+
+
+def _validate_language_preference(value: Optional[str]) -> None:
+    if value and not _LANG_PREF_RE.match(value):
+        raise _err(400, "users.error_invalid_language")
+
+
+async def _get_user_or_404(db: AsyncSession, user_id: str) -> User:
+    result = await db.execute(select(User).where(User.id == user_id))
+    user = result.scalar_one_or_none()
+    if not user:
+        raise _err(404, "users.error_not_found")
+    return user
+
+
+def _audit(
+    db: AsyncSession, actor: User, action: str, target: str,
+    request: Optional[Request], detail: Any = None,
+):
+    """[今回改修] 監査記録は services/audit_service.py に一元化。
+    detail に認証情報相当のキーが含まれる場合は自動マスクされる。"""
+    audit_service.record(db, action, actor=actor, target=target, detail=detail, request=request)
+
+
+async def _serialize_user(db: AsyncSession, user: User) -> dict:
+    roles = await perms.user_roles(db, user)
+    permissions = await perms.user_permissions(db, user)
+    base = {
+        "id": user.id,
+        "username": user.username,
+        "display_name": user.display_name,
+        "role": user.role,
+        "is_active": user.is_active,
+        # [今回改修] allowed_servers (ユーザー個別スコープ) は廃止したため返却しない。
+        # アクセス可能なサーバーはロール単位のみで管理する。
+        "language_preference": user.language_preference or "",
+        "permission_level": user.permission_level,
+        # [今回追加] MFA 状態 / 運用区分 (ユーザー管理画面での MFA 管理用)。
+        "mfa_enabled": bool(getattr(user, "mfa_enabled", False)),
+        "mfa_policy": getattr(user, "mfa_policy", "") or "optional",
+        "created_at": user.created_at,
+        "updated_at": user.updated_at,
+        "last_login": user.last_login,
+        "roles": [RoleBrief.model_validate(r).model_dump() for r in roles],
+        "permissions": sorted(permissions),
+    }
+    return base
+
+
+# [F-101] スラッシュ有り/無しの両方で直接マッチさせ、FastAPI の 307 リダイレクト (redirect_slashes) を根絶する。
+@router.get("", response_model=List[UserOut])
 @router.get("/", response_model=List[UserOut])
-async def list_users(db: AsyncSession = Depends(get_db), current_user=Depends(require_admin)):
-    result = await db.execute(select(User))
-    return result.scalars().all()
+async def list_users(
+    q: Optional[str] = None,
+    role: Optional[str] = None,
+    status: Optional[str] = Query(default=None),
+    sort_by: str = "username",
+    sort_dir: str = "asc",
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(require_permission("user.read")),
+):
+    stmt = select(User)
+    if q:
+        like = f"%{q}%"
+        stmt = stmt.where(or_(User.username.like(like), User.display_name.like(like)))
+    if role in ("admin", "user"):
+        stmt = stmt.where(User.role == role)
+    if status == "active":
+        stmt = stmt.where(User.is_active.is_(True))
+    elif status == "disabled":
+        stmt = stmt.where(User.is_active.is_(False))
+    col = _SORTABLE.get(sort_by, User.username)
+    stmt = stmt.order_by(col.desc() if sort_dir == "desc" else col.asc())
+    result = await db.execute(stmt)
+    users = result.scalars().all()
+    return [await _serialize_user(db, u) for u in users]
 
 
+# [F-101] スラッシュ有り/無しの両方で直接マッチさせ、FastAPI の 307 リダイレクト (redirect_slashes) を根絶する。
+@router.post("", response_model=UserOut)
 @router.post("/", response_model=UserOut)
-async def create_user(payload: UserCreate, db: AsyncSession = Depends(get_db), current_user=Depends(require_admin)):
+async def create_user(
+    payload: UserCreate,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(require_permission("user.create")),
+):
     result = await db.execute(select(User).where(User.username == payload.username))
     if result.scalar_one_or_none():
-        raise HTTPException(400, detail="Username already in use")
+        raise _err(400, "users.error_username_taken")
+    if payload.role not in ("admin", "user"):
+        raise _err(400, "users.error_invalid_role")
+    if (key := us.validate_password_strength(payload.password)):
+        raise _err(400, key)
+    level = us.ADMIN_PERMISSION if payload.role == "admin" else payload.permission_level
+    # [今回追加] 委任制約: 非 admin は委任ルールの範囲内でしかユーザーを管理できない
+    if not us.is_admin(current_user):
+        ok, key = await deleg.can_set_permission_level(db, current_user, level)
+        if not ok:
+            raise _err(403, key)
+    _validate_language_preference(payload.language_preference)
     user = User(
         username=payload.username,
         hashed_password=hash_password(payload.password),
         display_name=payload.display_name,
         role=payload.role,
-        allowed_servers=payload.allowed_servers,
+        # [今回改修] allowed_servers (ユーザー個別スコープ) は廃止。
+        # アクセス可能なサーバーは割り当てたロールの設定から導出される。
         language_preference=payload.language_preference,
+        permission_level=level,
     )
     db.add(user)
+    await db.flush()
+
+    if payload.role_ids is not None:
+        await _assign_roles(db, user, payload.role_ids, current_user)
+    else:
+        sys_name = perms.SYSTEM_ROLE_ADMIN if payload.role == "admin" else perms.SYSTEM_ROLE_USER
+        sys_role = (await db.execute(select(Role).where(Role.name == sys_name))).scalar_one_or_none()
+        if sys_role is not None:
+            db.add(UserRole(user_id=user.id, role_id=sys_role.id))
+
+    _audit(db, current_user, "user.create", user.username, request)
     await db.commit()
     await db.refresh(user)
-    return user
-
-
-@router.patch("/me/language", response_model=UserOut)
-async def update_my_language(
-    body: dict,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(get_current_user),
-):
-    """ログイン中のユーザー自身の言語設定を更新する"""
-    lang = body.get("language_preference", "")
-    import re
-    if lang and not re.match(r'^[a-zA-Z]{2,3}_[a-zA-Z]{2,3}$', lang):
-        raise HTTPException(400, detail=f"Invalid language code: {lang}")
-    current_user.language_preference = lang
-    await db.commit()
-    await db.refresh(current_user)
-    return current_user
+    # [今回追加] 権限変更通知: 新規ユーザーに「アカウントが作成された」ことを通知
+    await secnotify.notify_permission_changed(
+        user.id, actor=current_user.username,
+        change="created", detail=f"role={user.role}",
+    )
+    return await _serialize_user(db, user)
 
 
 @router.patch("/{user_id}", response_model=UserOut)
 async def update_user(
     user_id: str,
     payload: UserUpdate,
+    request: Request,
     db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_admin),
+    current_user=Depends(require_permission("user.update")),
 ):
-    result = await db.execute(select(User).where(User.id == user_id))
-    user = result.scalar_one_or_none()
-    if not user:
-        raise HTTPException(404)
+    target = await _get_user_or_404(db, user_id)
+    if not us.can_edit(current_user, target):
+        # [今回改修] 初期 admin (スーパーユーザー) には専用エラーを返す
+        if us.is_superuser_admin(target):
+            raise _err(403, "users.error_cannot_edit_superuser")
+        raise _err(403, "users.error_cannot_edit_privileged")
+    # [今回追加] 委任制約: 非 admin は委任ルールの範囲内でしか対象ユーザーを管理できない
+    if not us.is_admin(current_user):
+        ok, key = await deleg.can_manage_target(db, current_user, target)
+        if not ok:
+            raise _err(403, key)
     data = payload.model_dump(exclude_none=True)
-    if "password" in data:
-        user.hashed_password = hash_password(data.pop("password"))
+
+    # [今回追加] 権限変更の追跡フラグ (監査 / 通知 / セッション失効用)
+    role_changed = False
+    level_changed_to: Optional[int] = None
+    disabled_now = False
+    enabled_now = False
+
+    new_role = data.pop("role", None)
+    if new_role is not None and new_role != target.role:
+        if new_role not in ("admin", "user"):
+            raise _err(400, "users.error_invalid_role")
+        ok, key = us.can_change_role(current_user, target, new_role)
+        if not ok:
+            raise _err(403, key)
+        if us.is_admin(target) and new_role != "admin" and await us.is_last_active_admin(db, target):
+            raise _err(400, "users.error_last_admin")
+        # [今回追加] 基本区分 (admin/user) の変更は専用監査イベント + セッション全失効
+        _audit(db, current_user, "user.role_change", target.username, request,
+               {"from": target.role, "to": new_role})
+        target.role = new_role
+        role_changed = True
+        await session_registry.revoke_all_sessions(db, target.id)
+        if new_role == "admin":
+            target.permission_level = us.ADMIN_PERMISSION
+            await _ensure_system_role(db, target, perms.SYSTEM_ROLE_ADMIN)
+
+    new_level = data.pop("permission_level", None)
+    if new_level is not None and target.role != "admin":
+        if not us.is_admin(current_user) and new_level < us.effective_rank(current_user):
+            raise _err(403, "users.error_cannot_grant_higher_permission")
+        # [今回追加] 委任制約: 委任ルールの max_permission_level を超える
+        # (より強い) レベルを付与できない
+        if not us.is_admin(current_user):
+            ok, key = await deleg.can_set_permission_level(db, current_user, new_level)
+            if not ok:
+                raise _err(403, key)
+        # [今回追加] 権限レベル変更の監査記録 (実際に値が変わった場合のみ)
+        if target.permission_level != new_level:
+            _audit(db, current_user, "user.permission_level.change",
+                   target.username, request,
+                   {"from": target.permission_level, "to": new_level})
+            level_changed_to = new_level
+        target.permission_level = new_level
+
+    new_active = data.pop("is_active", None)
+    if new_active is not None and new_active != target.is_active:
+        if not new_active:
+            ok, key = await us.can_disable(current_user, target, db)
+            if not ok:
+                raise _err(400, key)
+            target.is_active = False
+            await sessions.invalidate_user_sessions(db, target)
+            # [今回追加] 無効化は専用監査イベント + セッションレジストリも全失効
+            await session_registry.revoke_all_sessions(db, target.id)
+            disabled_now = True
+            _audit(db, current_user, "user.disable", target.username, request)
+        else:
+            target.is_active = True
+            enabled_now = True
+            # [今回追加] 再有効化の監査イベント
+            _audit(db, current_user, "user.enable", target.username, request)
+
+    new_password = data.pop("password", None)
+    if new_password:
+        if (key := us.validate_password_strength(new_password)):
+            raise _err(400, key)
+        target.hashed_password = hash_password(new_password)
+        await sessions.invalidate_user_sessions(db, target)
+        _audit(db, current_user, "user.password_reset", target.username, request)
+
     for k, v in data.items():
-        setattr(user, k, v)
+        if k in ("display_name", "language_preference"):
+            if k == "language_preference":
+                _validate_language_preference(v)
+            setattr(target, k, v)
+
+    _audit(db, current_user, "user.update", target.username, request)
     await db.commit()
-    await db.refresh(user)
-    return user
+    await db.refresh(target)
+    # [今回追加] 権限変更系イベントの通知 (対象ユーザー + 管理者)
+    if role_changed or level_changed_to is not None or disabled_now or enabled_now:
+        change_desc = ",".join(filter(None, [
+            "role" if role_changed else "",
+            f"level={level_changed_to}" if level_changed_to is not None else "",
+            "disabled" if disabled_now else "",
+            "enabled" if enabled_now else "",
+        ]))
+        await secnotify.notify_permission_changed(
+            target.id, actor=current_user.username,
+            change="updated", detail=change_desc,
+        )
+    if role_changed:
+        await secnotify.notify_high_risk_operation(
+            actor=current_user.username, action="user.role_change", target=target.username,
+        )
+        await secnotify.notify_sessions_revoked(target.id, reason="permission_change")
+    if disabled_now:
+        await secnotify.notify_high_risk_operation(
+            actor=current_user.username, action="user.disable", target=target.username,
+        )
+        await secnotify.notify_sessions_revoked(target.id, reason="disabled")
+    return await _serialize_user(db, target)
+
+
+@router.post("/{user_id}/password")
+async def admin_reset_password(
+    user_id: str,
+    payload: PasswordChangeAdmin,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(require_permission("user.password.change")),
+):
+    target = await _get_user_or_404(db, user_id)
+    if not us.can_edit(current_user, target):
+        raise _err(403, "users.error_cannot_edit_privileged")
+    if (key := us.validate_password_strength(payload.new_password)):
+        raise _err(400, key)
+    target.hashed_password = hash_password(payload.new_password)
+    await sessions.invalidate_user_sessions(db, target)
+    _audit(db, current_user, "user.password_reset", target.username, request)
+    await db.commit()
+    return {"message": "ok"}
 
 
 @router.delete("/{user_id}")
-async def delete_user(user_id: str, db: AsyncSession = Depends(get_db), current_user=Depends(require_admin)):
-    result = await db.execute(select(User).where(User.id == user_id))
-    user = result.scalar_one_or_none()
-    if not user:
-        raise HTTPException(404)
-    if user.username == "admin":
-        raise HTTPException(400, detail="Cannot delete admin user")
-    await db.delete(user)
+async def delete_user(
+    user_id: str,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(require_permission("user.delete")),
+    # [今回追加] ユーザー削除は高危険操作のため再認証 (X-Reauth-Token) を必須化。
+    _reauth=Depends(require_reauth),
+):
+    target = await _get_user_or_404(db, user_id)
+    # [今回改修] 初期 admin の削除不可判定は services/user_service.py の
+    # is_superuser_admin (SUPERUSER_USERNAME) に集約 (ハードコード文字列の直接比較を廃止)。
+    if us.is_superuser_admin(target):
+        raise _err(400, "users.error_cannot_delete_admin")
+    # [今回追加] 委任制約: 非 admin は委任ルールの範囲内でしか削除できない
+    if not us.is_admin(current_user):
+        ok, key = await deleg.can_manage_target(db, current_user, target)
+        if not ok:
+            raise _err(403, key)
+    ok, key = await us.can_delete(current_user, target, db)
+    if not ok:
+        raise _err(400, key)
+    target_name = target.username
+    # [第6回追加: 指示3 / F-42] 削除要求に応じ、物理削除の前に識別情報を
+    # 匿名化する (表示名・認証情報の消去)。途中失敗時にも個人情報が残らない
+    # ようにする多層防御で、監査証跡 (user_id) は保持する。
+    from services import privacy_service
+    await privacy_service.anonymize_user(db, target, actor_name=current_user.username)
+    _audit(db, current_user, "user.anonymize", target_name, request)
+    await sessions.invalidate_user_sessions(db, target)
+    # [今回追加] セッションレジストリからも全失効させる
+    await session_registry.revoke_all_sessions(db, target.id)
+    _audit(db, current_user, "user.delete", target_name, request)
+    await db.delete(target)
     await db.commit()
+    # [今回追加] ユーザー削除は高危険操作として管理者へ通知
+    await secnotify.notify_high_risk_operation(
+        actor=current_user.username, action="user.delete", target=target_name,
+    )
     return {"message": "Deleted"}
+
+
+async def _ensure_system_role(db: AsyncSession, user: User, role_name: str) -> None:
+    role = (await db.execute(select(Role).where(Role.name == role_name))).scalar_one_or_none()
+    if role is None:
+        return
+    exists = (await db.execute(
+        select(UserRole).where(UserRole.user_id == user.id, UserRole.role_id == role.id)
+    )).scalar_one_or_none()
+    if exists is None:
+        db.add(UserRole(user_id=user.id, role_id=role.id))
+
+
+async def _assign_roles(
+    db: AsyncSession, target: User, role_ids: List[str], actor: User,
+) -> None:
+    # [今回追加] 委任制約: 付与可能ロールの制限 + 自分が持たない権限を付与不可
+    if not us.is_admin(actor):
+        ok, key = await deleg.validate_role_assignment(db, actor, role_ids or [])
+        if not ok:
+            raise _err(403, key)
+    unique_ids = list(dict.fromkeys(role_ids or []))
+    if unique_ids:
+        found = (await db.execute(
+            select(Role).where(Role.id.in_(unique_ids))
+        )).scalars().all()
+        found_ids = {r.id for r in found}
+        missing = [rid for rid in unique_ids if rid not in found_ids]
+        if missing:
+            raise _err(400, "roles.error_not_found")
+    else:
+        found = []
+
+    current_links = (await db.execute(
+        select(UserRole).where(UserRole.user_id == target.id)
+    )).scalars().all()
+
+    admin_role = (await db.execute(
+        select(Role).where(Role.name == perms.SYSTEM_ROLE_ADMIN)
+    )).scalar_one_or_none()
+    if (
+        target.role == "admin"
+        and admin_role is not None
+        and admin_role.id not in {r.id for r in found}
+    ):
+        raise _err(400, "users.error_cannot_remove_system_admin_role")
+
+    current_by_role = {link.role_id: link for link in current_links}
+    new_role_ids = {r.id for r in found}
+    for role_id, link in current_by_role.items():
+        if role_id not in new_role_ids:
+            await db.delete(link)
+    for role_id in new_role_ids:
+        if role_id not in current_by_role:
+            db.add(UserRole(user_id=target.id, role_id=role_id))
+
+
+@router.get("/{user_id}/roles", response_model=List[RoleBrief])
+async def get_user_roles(
+    user_id: str,
+    db: AsyncSession = Depends(get_db),
+    _=Depends(require_permission("user.read")),
+):
+    target = await _get_user_or_404(db, user_id)
+    return await perms.user_roles(db, target)
+
+
+@router.put("/{user_id}/roles", response_model=UserOut)
+async def set_user_roles(
+    user_id: str,
+    payload: UserRoleAssign,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(require_permission("user.update")),
+):
+    target = await _get_user_or_404(db, user_id)
+    if not us.can_edit(current_user, target):
+        raise _err(403, "users.error_cannot_edit_privileged")
+    # [今回追加] 委任制約
+    if not us.is_admin(current_user):
+        ok, key = await deleg.can_manage_target(db, current_user, target)
+        if not ok:
+            raise _err(403, key)
+
+    await _assign_roles(db, target, payload.role_ids, current_user)
+    # [今回追加] ロール割り当て変更は権限変更のため全セッション失効
+    await session_registry.revoke_all_sessions(db, target.id)
+    _audit(db, current_user, "user.roles.update", target.username, request)
+    await db.commit()
+    await db.refresh(target)
+    # [今回追加] 権限変更通知 + セッション失効通知
+    await secnotify.notify_permission_changed(
+        target.id, actor=current_user.username, change="roles", detail="",
+    )
+    await secnotify.notify_sessions_revoked(target.id, reason="permission_change")
+    return await _serialize_user(db, target)
+
+
+# ────────────────────────────────────────────────────────────
+# [今回改修] ユーザー単位サーバースコープ API は廃止。
+# アクセス可能なサーバーはロール単位 (routers/roles.py の
+# /roles/{role_id}/server-scope) のみで管理する。
+# ────────────────────────────────────────────────────────────
+
+
+# ────────────────────────────────────────────────────────────
+# [今回追加] ユーザー単位個別権限 (permission grant) API
+# ────────────────────────────────────────────────────────────
+@router.get("/{user_id}/permission-grants", response_model=List[UserPermissionGrantOut])
+async def list_user_permission_grants(
+    user_id: str,
+    db: AsyncSession = Depends(get_db),
+    _=Depends(require_permission("user.read")),
+):
+    """ユーザーの個別権限一覧 (期限切れを含む。is_active で有効性を示す)。"""
+    target = await _get_user_or_404(db, user_id)
+    return await perms.list_user_grants(db, target)
+
+
+@router.post("/{user_id}/permission-grants", response_model=UserPermissionGrantOut)
+async def upsert_user_permission_grant(
+    user_id: str,
+    payload: UserPermissionGrantSet,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(require_permission("user.update")),
+):
+    """個別権限を付与 / 更新する (同一キー・同一スコープは上書き / 冪等)。
+
+    ・未登録の permission key は 400 (fail-safe)。
+    ・サーバー非依存キーに server_id は指定できない (400)。
+    ・存在しない server_id は 400。
+    """
+    target = await _get_user_or_404(db, user_id)
+    if not us.can_edit(current_user, target):
+        raise _err(403, "users.error_cannot_edit_privileged")
+    # [今回追加] 委任制約: 非 admin は委任ルールの範囲内でしか個別権限を付与できない
+    if not us.is_admin(current_user):
+        ok, key = await deleg.can_manage_target(db, current_user, target)
+        if not ok:
+            raise _err(403, key)
+        ok, key = await deleg.validate_permission_grant(
+            db, current_user, payload.permission_key, payload.server_id or None,
+        )
+        if not ok:
+            raise _err(403, key)
+    perm = (await db.execute(
+        select(Permission).where(Permission.key == payload.permission_key)
+    )).scalar_one_or_none()
+    if perm is None:
+        raise _err(400, "roles.error_unknown_permission")
+    if payload.server_id:
+        if not perms.is_server_scoped_permission(payload.permission_key):
+            raise _err(400, "users.error_grant_scope_not_allowed")
+        srv = (await db.execute(
+            select(MinecraftServer.id).where(MinecraftServer.id == payload.server_id)
+        )).scalar_one_or_none()
+        if srv is None:
+            raise _err(400, "roles.error_unknown_server")
+    grant = await perms.upsert_user_grant(
+        db, target, perm, payload.effect, payload.server_id or None,
+        payload.expires_at, payload.reason,
+    )
+    # [今回追加] 個別権限の付与 / 更新は権限変更のため全セッション失効
+    await session_registry.revoke_all_sessions(db, target.id)
+    _audit(db, current_user, "user.permission_grant.upsert",
+           f"{target.username}:{payload.permission_key}", request)
+    await db.commit()
+    # [今回追加] 権限変更通知 + セッション失効通知
+    await secnotify.notify_permission_changed(
+        target.id, actor=current_user.username,
+        change=f"grant:{payload.permission_key}:{payload.effect}",
+        detail=payload.reason or "",
+    )
+    await secnotify.notify_sessions_revoked(target.id, reason="permission_change")
+    grants = await perms.list_user_grants(db, target)
+    return next(g for g in grants if g["id"] == grant.id)
+
+
+@router.delete("/{user_id}/permission-grants/{grant_id}")
+async def delete_user_permission_grant(
+    user_id: str,
+    grant_id: str,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(require_permission("user.update")),
+):
+    """個別権限を削除する。"""
+    target = await _get_user_or_404(db, user_id)
+    if not us.can_edit(current_user, target):
+        raise _err(403, "users.error_cannot_edit_privileged")
+    grant = await perms.get_user_grant_or_none(db, target, grant_id)
+    if grant is None:
+        raise _err(404, "users.error_grant_not_found")
+    # [今回追加] 個別権限の剥奪は権限変更のため全セッション失効
+    await session_registry.revoke_all_sessions(db, target.id)
+    _audit(db, current_user, "user.permission_grant.delete", target.username, request)
+    await db.delete(grant)
+    await db.commit()
+    await secnotify.notify_permission_changed(
+        target.id, actor=current_user.username, change="grant:revoked", detail="",
+    )
+    await secnotify.notify_sessions_revoked(target.id, reason="permission_change")
+    return {"message": "Deleted"}
+
+
+# ────────────────────────────────────────────────────────────
+# [今回追加] MFA 管理 (ユーザー管理画面からのみ: 6.2)
+#   ・他ユーザーの MFA 運用区分 (必須 / 任意 / 不要) の変更:
+#     mfa.policy.change 権限を持ち、かつ対象が自分より権限レベルが低い
+#     ユーザーのみ (3.3)。同一レベル (自分自身を含む) は変更不可。
+#   ・他ユーザーの MFA 強制解除:
+#     mfa.force_reset 権限を持ち、かつ対象が自分より権限レベルが低い
+#     ユーザーのみ (7.1 / 7.2)。解除時は対象の全セッションを失効させる。
+#   ※ 一般ユーザー本人による MFA の有効化 / 無効化は
+#     パスワード変更画面 (routers/security.py) からのみ行う (6.1)。
+# ────────────────────────────────────────────────────────────
+def _mfa_state_out(target: User) -> MfaUserStateOut:
+    return MfaUserStateOut(
+        user_id=target.id,
+        username=target.username,
+        display_name=target.display_name or "",
+        role=target.role,
+        permission_level=target.permission_level,
+        mfa_enabled=bool(getattr(target, "mfa_enabled", False)),
+        mfa_policy=getattr(target, "mfa_policy", "") or "optional",
+    )
+
+
+@router.get("/{user_id}/mfa", response_model=MfaUserStateOut)
+async def get_user_mfa_state(
+    user_id: str,
+    db: AsyncSession = Depends(get_db),
+    _=Depends(require_permission("user.read")),
+):
+    """[今回追加] 対象ユーザーの MFA 状態 / 運用区分を返す (ユーザー管理画面用)。"""
+    target = await _get_user_or_404(db, user_id)
+    return _mfa_state_out(target)
+
+
+@router.put("/{user_id}/mfa/policy", response_model=MfaUserStateOut)
+async def set_user_mfa_policy(
+    user_id: str,
+    payload: MfaPolicySetRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(require_permission("mfa.policy.change")),
+):
+    """[今回追加] 対象ユーザーの MFA 運用区分を変更する。
+
+    mfa.policy.change 権限が必要で、対象は自分より権限レベルが低い
+    ユーザーのみ (3.3)。同一レベル (自分自身を含む) には適用できない。
+    """
+    target = await _get_user_or_404(db, user_id)
+    if not us.can_manage_lower_level(current_user, target):
+        # [今回改修] 初期 admin (スーパーユーザー) の MFA 運用区分は変更不可
+        if us.is_superuser_admin(target):
+            raise _err(403, "users.error_cannot_edit_superuser")
+        raise _err(403, "users.error_cannot_edit_privileged")
+    old = getattr(target, "mfa_policy", "") or "optional"
+    if old != payload.policy:
+        target.mfa_policy = payload.policy
+        _audit(db, current_user, audit_service.AuditAction.MFA_POLICY_CHANGE,
+               target.username, request, {"from": old, "to": payload.policy})
+        await db.commit()
+        await db.refresh(target)
+    return _mfa_state_out(target)
+
+
+@router.post("/{user_id}/mfa/force-reset")
+async def force_reset_user_mfa(
+    user_id: str,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(require_permission("mfa.force_reset")),
+):
+    """[今回追加] 対象ユーザーの MFA 登録情報を強制解除する (7.1)。
+
+    mfa.force_reset 権限が必要で、対象は自分より権限レベルが低い
+    ユーザーのみ (7.2)。解除時は対象の全セッションを失効させ、
+    監査ログ (mfa.force_reset) に記録する。
+    """
+    target = await _get_user_or_404(db, user_id)
+    if not us.can_manage_lower_level(current_user, target):
+        # [今回改修] 初期 admin (スーパーユーザー) の MFA は強制解除できない
+        if us.is_superuser_admin(target):
+            raise _err(403, "users.error_cannot_edit_superuser")
+        raise _err(403, "users.error_cannot_edit_privileged")
+    if not target.mfa_enabled and not target.mfa_secret:
+        raise _err(400, "mfa.not_enabled")
+    target.mfa_enabled = False
+    target.mfa_secret = ""
+    # 強制解除はアカウント乗っ取り疑いの切断を兼ねるため全セッションを失効させる
+    await session_registry.revoke_all_sessions(db, target.id)
+    _audit(db, current_user, audit_service.AuditAction.MFA_FORCE_RESET,
+           target.username, request)
+    await db.commit()
+    return {"message": "i18n:mfa.force_reset_done"}
+
+
+@router.get("/{user_id}/effective-permissions")
+async def get_user_effective_permissions(
+    user_id: str,
+    db: AsyncSession = Depends(get_db),
+    _=Depends(require_permission("user.read")),
+):
+    """実効権限一覧 (ロール由来 + 個別由来の合成結果と由来情報) を返す。
+
+    優先順位: disabled 全拒否 > admin 全許可 > 個別 deny > 個別 allow >
+    ロール由来 > 未設定 (拒否)。
+    """
+    target = await _get_user_or_404(db, user_id)
+    entries = await perms.user_effective_permissions(db, target)
+    return {"permissions": entries}
