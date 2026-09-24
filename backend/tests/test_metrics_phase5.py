@@ -215,7 +215,8 @@ def test_forecast_invalid_metric():
 
 # ── 保存済みビュー (改修9): config バリデーション ──
 def test_view_config_validation():
-    import importlib.util, pathlib
+    import importlib.util
+    import pathlib
     spec = importlib.util.spec_from_file_location(
         "metrics_views_router",
         pathlib.Path(_BACKEND_DIR) / "routers" / "metrics_views.py",

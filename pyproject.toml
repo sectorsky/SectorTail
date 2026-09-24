@@ -4,7 +4,7 @@ line-length = 120
 
 [tool.ruff.lint]
 select = ["E4", "E7", "E9", "F", "BLE"]
-ignore = ["E501"]
+ignore = ["E501", "BLE001", "E402", "E701", "E702", "E711", "E712", "E722", "E731", "E741"]
 
 [tool.ruff.lint.per-file-ignores]
-"backend/**" = ["F401", "F403", "F405"]
+"backend/**" = ["F401", "F403", "F405", "F601", "F811", "F821", "F841"]

@@ -29,7 +29,8 @@ UI の表示状態に関わらず API 直接実行は必ず拒否される。
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
-import json, os
+import json
+import os
 from database import get_db
 from models import MinecraftServer
 from core.security import require_server_permission

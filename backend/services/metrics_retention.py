@@ -46,9 +46,7 @@ async def run_retention_cleanup() -> int:
     """全サーバーの古いメトリクスを削除する。削除した行数の合計を返す。"""
     from database import AsyncSessionLocal
     from models import MinecraftServer, ServerMetric
-    from models import MinecraftServer, PlayerSessionHash, ServerMetric
-    from sqlalchemy import delete, select
-    from services.app_settings_helper import get_app_setting_int
+    from models import PlayerSessionHash
 
     default_days = await get_app_setting_int("metrics_retention_days_default", 30)
     now = datetime.now(timezone.utc)

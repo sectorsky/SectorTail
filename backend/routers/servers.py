@@ -38,7 +38,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, BackgroundTasks,
 # [改修①-アイコン] server-icon.png をブラウザ (<img>) へ直接配信するための
 # FileResponse インポート。画像バイナリを認証付きで返すのに使用する。
 from fastapi.responses import FileResponse
-from fastapi import UploadFile, File
+from fastapi import File
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from typing import List, Optional, Dict, Any
