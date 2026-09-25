@@ -100,7 +100,7 @@ function NumberField({
 
   useEffect(() => {
     setText(String(value))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
   }, [value])
 
   const handleChange = (raw: string) => {

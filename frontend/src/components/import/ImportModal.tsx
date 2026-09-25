@@ -61,6 +61,7 @@ export default function ImportModal({ onClose, onImported }: Props) {
   const [error, setError] = useState<{ code: string; i18nKey: string; params: Record<string, any> } | null>(null)
   const [showDetail, setShowDetail] = useState(false)
   const [uploading, setUploading] = useState(false)
+  const [localCandidates, setLocalCandidates] = useState<string[]>([])
   const uploadStarted = useRef(false)
   const { session, busy, patchError, clearPatchError, patchSession, flushPatch, commitSession, cancelSession, refresh } = useImportSession(sessionId)
 
@@ -165,6 +166,14 @@ export default function ImportModal({ onClose, onImported }: Props) {
     window.addEventListener('beforeunload', handler)
     return () => window.removeEventListener('beforeunload', handler)
   }, [sessionId, status])
+
+  useEffect(() => {
+    if (tab === 'local' && localCandidates.length === 0) {
+      serverApi.importLocalCandidates().then((res) => {
+        setLocalCandidates(res.data.candidates || [])
+      }).catch(console.error)
+    }
+  }, [tab])
 
   // 完了時は通知センターとサーバー一覧を即時更新
   useEffect(() => {
@@ -415,8 +424,22 @@ export default function ImportModal({ onClose, onImported }: Props) {
             <p className="text-xs text-gray-400">{t('import.local_desc')}</p>
             <div>
               <label className="text-xs font-bold text-gray-500 mb-1 block">{t('import.local_path')} *</label>
-              <input className={INPUT_CLS} placeholder="my-server"
-                onChange={(e) => setForm((f) => ({ ...f, name: e.target.value, _local_path: e.target.value } as any))} />
+              {localCandidates.length > 0 ? (
+                <div className="flex gap-2">
+                  <select
+                    className={INPUT_CLS}
+                    value={(form as any)._local_path || ''}
+                    onChange={(e) => setForm((f) => ({ ...f, name: e.target.value, _local_path: e.target.value } as any))}
+                  >
+                    <option value="" disabled>{t('import.local_path_select') || 'Select a directory'}</option>
+                    {localCandidates.map(c => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                </div>
+              ) : (
+                <input className={INPUT_CLS} placeholder="my-server"
+                  value={(form as any)._local_path || ''}
+                  onChange={(e) => setForm((f) => ({ ...f, name: e.target.value, _local_path: e.target.value } as any))} />
+              )}
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>

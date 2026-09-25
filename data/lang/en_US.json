@@ -4499,6 +4499,7 @@
     "eta": "about {seconds}s remaining",
     "local_desc": "Register an unmanaged folder located directly under the servers directory (SERVERS_DIR) by name",
     "local_path": "Directory name",
+    "local_path_select": "Select a directory",
     "notif_summary": "{name} / port {port}",
     "notif_warnings": "{warnings} warnings, {sanitized} renames (click for details)",
     "notif_open_server": "Open server",

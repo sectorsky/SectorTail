@@ -86,7 +86,7 @@ export function useBackupHistory(serverId: string): UseBackupHistoryResult {
     } catch (err: any) {
       consecutiveFailureRef.current += 1
       lastLoadOkRef.current = false
-      // eslint-disable-next-line no-console
+
       console.warn(
         '[backup] load failed (count=' + consecutiveFailureRef.current + '):',
         err?.response?.status, err?.message,

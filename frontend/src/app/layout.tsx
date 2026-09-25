@@ -154,7 +154,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           inline スタイルで配信し、グローバル CSS 改修不要にする。
         */}
         <style
-          // eslint-disable-next-line react/no-danger
+
           dangerouslySetInnerHTML={{
             __html: `
               .splash-loading-label-en { display: none; }

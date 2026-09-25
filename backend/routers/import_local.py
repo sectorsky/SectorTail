@@ -180,3 +180,37 @@ async def import_local(
     task_id = await svc.maybe_dispatch_phase4(session.id)
     await db.refresh(session)
     return {"id": session.id, "status": session.status, "task_id": task_id}
+
+@router.get("/candidates")
+async def list_local_candidates(
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(_REQUIRE_CREATE),
+):
+    """
+    SERVERS_DIR 配下かつまだ登録されていないディレクトリの候補を返す。
+    """
+    base = Path(settings.SERVERS_DIR).resolve()
+    if not base.is_dir():
+        return {"candidates": []}
+
+    registered_paths = set()
+    result = await db.execute(select(MinecraftServer.directory))
+    for row in result.all():
+        if row[0]:
+            try:
+                registered_paths.add(Path(row[0]).resolve())
+            except OSError:
+                pass
+
+    candidates = []
+    try:
+        with os.scandir(base) as it:
+            for entry in it:
+                if entry.is_dir():
+                    path = Path(entry.path).resolve()
+                    if path not in registered_paths:
+                        candidates.append(entry.name)
+    except OSError:
+        pass
+
+    return {"candidates": sorted(candidates)}

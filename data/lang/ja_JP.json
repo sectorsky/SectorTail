@@ -4499,6 +4499,7 @@
     "eta": "残り約 {seconds} 秒",
     "local_desc": "サーバーディレクトリ (SERVERS_DIR) 直下にある未登録フォルダの名前を指定して登録します",
     "local_path": "ディレクトリ名",
+    "local_path_select": "ディレクトリを選択",
     "notif_summary": "{name} / ポート {port}",
     "notif_warnings": "警告 {warnings} 件・名前変更 {sanitized} 件 (クリックで詳細)",
     "notif_open_server": "サーバーを開く",
