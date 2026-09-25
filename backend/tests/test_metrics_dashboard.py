@@ -187,9 +187,9 @@ def test_capabilities_vanilla_reasons_are_explanatory():
     assert caps["entity_count"]["reason"] == "requires_forge_or_neoforge"
     # コンソールから原理的に取得できない指標は理由コード付き
     assert caps["tile_entity_count"]["supported"] is False
-    assert caps["tile_entity_count"]["reason"] == "not_exposed_by_console"
-    assert caps["loaded_chunks_count"]["reason"] == "not_exposed_by_console"
-    assert caps["world_load_time"]["reason"] == "not_exposed_by_console"
+    assert caps["tile_entity_count"]["reason"] == "rcon_not_configured"
+    assert caps["loaded_chunks_count"]["reason"] == "rcon_not_configured"
+    assert caps["world_load_time"]["reason"] == "rcon_not_configured"
 
 
 def test_capabilities_fabric_notes_carpet_requirement():
