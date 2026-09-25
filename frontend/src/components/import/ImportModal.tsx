@@ -36,6 +36,7 @@ import {
   UploadSourceChangedError, type FolderEntry,
 } from '@/lib/importUpload'
 import { useImportSession } from './useImportSession'
+import LocalServerDirectoryPicker from './LocalServerDirectoryPicker'
 
 const INPUT_CLS = 'w-full px-3 py-2.5 rounded-xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white font-semibold focus:outline-none focus:border-pastel-blue text-sm'
 const SERVER_TYPES = ['vanilla', 'paper', 'forge', 'neoforge', 'fabric', 'bedrock'] as const
@@ -90,6 +91,7 @@ export default function ImportModal({ onClose, onImported }: Props) {
     } else if (detail && typeof detail === 'object' && detail.code) {
       setError({ code: detail.code, i18nKey: detail.i18n_key, params: detail.params || {} })
     } else {
+      console.error('Import upload error:', e)
       setError({ code: 'IMPORT_INTERNAL', i18nKey: 'api.import.internal_error', params: {} })
     }
   }, [])
@@ -171,7 +173,12 @@ export default function ImportModal({ onClose, onImported }: Props) {
     if (status === 'completed' || status === 'failed') {
       refreshNotificationsNow()
       window.dispatchEvent(new CustomEvent('task-started'))
-      if (status === 'completed') onImported()
+      if (status === 'completed') {
+        onImported()
+        // 完了表示を2秒見せた後に自動で閉じる
+        const t = setTimeout(() => onClose(), 2000)
+        return () => clearTimeout(t)
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status])
@@ -413,10 +420,18 @@ export default function ImportModal({ onClose, onImported }: Props) {
         {tab === 'local' && (
           <div className="space-y-4">
             <p className="text-xs text-gray-400">{t('import.local_desc')}</p>
+            <LocalServerDirectoryPicker
+              selectedPath={(form as any)._local_path}
+              onSelect={(dir) => setForm((f) => ({ ...f, name: dir.name, _local_path: dir.path } as any))}
+            />
             <div>
               <label className="text-xs font-bold text-gray-500 mb-1 block">{t('import.local_path')} *</label>
-              <input className={INPUT_CLS} placeholder="my-server"
-                onChange={(e) => setForm((f) => ({ ...f, name: e.target.value, _local_path: e.target.value } as any))} />
+              <input
+                className={INPUT_CLS}
+                placeholder="my-server"
+                value={(form as any)._local_path ?? form.name}
+                onChange={(e) => setForm((f) => ({ ...f, name: e.target.value, _local_path: e.target.value } as any))}
+              />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>

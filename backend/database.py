@@ -31,6 +31,10 @@ def _set_sqlite_pragma(dbapi_connection, _connection_record):
     try:
         cursor.execute("PRAGMA foreign_keys=ON")
         cursor.execute("PRAGMA busy_timeout=5000")
+        # [Fix] 頻繁なポーリングとチャンク受信の並行処理による 
+        # sqlite3.OperationalError: database is locked を防ぐため WAL モードを有効化
+        cursor.execute("PRAGMA journal_mode=WAL")
+        cursor.execute("PRAGMA synchronous=NORMAL")
     finally:
         cursor.close()
 

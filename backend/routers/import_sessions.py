@@ -302,7 +302,7 @@ async def upload_import_chunk(
         result = await upload_svc.handle_archive_chunk(
             db, session,
             chunk_index=_int_header(request, "X-Chunk-Index"),
-            chunk_sha256=_required_header(request, "X-Chunk-SHA256"),
+            chunk_sha256=request.headers.get("X-Chunk-SHA256", ""),
             chunk_size=_int_header(request, "X-Chunk-Size"),
             body_stream=request.stream(),
         )

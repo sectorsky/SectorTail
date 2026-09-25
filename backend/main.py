@@ -244,7 +244,11 @@ app.add_middleware(
     allow_origins=settings.CORS_ORIGINS,
     allow_credentials=False,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Authorization", "Content-Type", "X-Reauth-Token"],
+    allow_headers=[
+        "Authorization", "Content-Type", "X-Reauth-Token",
+        "X-Chunk-Index", "X-Chunk-SHA256", "X-Chunk-Size",
+        "X-File-Path", "X-File-Size", "X-File-Last-Modified"
+    ],
 )
 
 # [F-203] trusted_hosts="*" (全クライアント信頼 = 監査ログ IP 偽装が可能) を

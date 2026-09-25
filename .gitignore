@@ -32,6 +32,14 @@ yarn-error.log*
 *.sqlite3
 data/*.db
 
+# SQLite WAL / SHM 一時ファイル
+*.db-wal
+*.db-shm
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite3-wal
+*.sqlite3-shm
+
 # Minecraft Server Data
 *.jar
 eula.txt

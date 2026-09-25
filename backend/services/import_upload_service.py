@@ -72,7 +72,7 @@ _MANIFEST_FILE_NAME = "manifest.json"
 # ──────────────────────────────────────────────
 
 _ARCHIVE_LOCKS: dict[str, asyncio.Lock] = {}
-_FOLDER_SEMAPHORES: dict[str, asyncio.Semaphore] = {}
+_FOLDER_LOCKS: dict[str, asyncio.Lock] = {}
 
 
 def _archive_lock(session_id: str) -> asyncio.Lock:
@@ -84,13 +84,17 @@ def _archive_lock(session_id: str) -> asyncio.Lock:
     return lock
 
 
-def _folder_semaphore(session_id: str) -> asyncio.Semaphore:
-    """セッション単位の並列セマフォを返す (folder 受信用。既定 6 並列)。"""
-    sem = _FOLDER_SEMAPHORES.get(session_id)
-    if sem is None:
-        sem = asyncio.Semaphore(max(1, int(settings.IMPORT_FOLDER_PARALLEL)))
-        _FOLDER_SEMAPHORES[session_id] = sem
-    return sem
+def _folder_lock(session_id: str) -> asyncio.Lock:
+    """セッション単位の直列化ロックを返す (folder 受信用。状態更新・コミット競合防止)。"""
+    lock = _FOLDER_LOCKS.get(session_id)
+    if lock is None:
+        lock = asyncio.Lock()
+        _FOLDER_LOCKS[session_id] = lock
+    return lock
+
+
+# 後方互換・エイリアス
+_folder_semaphore = _folder_lock
 
 
 # ──────────────────────────────────────────────
@@ -390,7 +394,8 @@ async def handle_folder_file(
     body = await _read_stream(body_stream)
     received_size = len(body)
 
-    async with _folder_semaphore(session.id):
+    async with _folder_lock(session.id):
+        await db.refresh(session)
         config = _load_config(session)
         entries = _manifest_entries(session, config)
         entry = entries.get(normalized)

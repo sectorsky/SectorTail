@@ -419,3 +419,58 @@ def test_delete_releases_port_for_reuse(app_ctx):
     port, resp2 = asyncio.run(_run())
     assert resp2.status_code == 201, resp2.text
     assert resp2.json()["suggested_port"] == port  # 解放された起点ポートが再利用される
+
+
+def test_create_session_duplicate_archive_autonumbers(app_ctx):
+    """同一アーカイブの再登録で -2, -3 と自動採番されること (REQ-002)。"""
+    async def _setup():
+        async with app_ctx["sf"]() as db:
+            srv1 = models.MinecraftServer(
+                id="srv-dup-1",
+                name="bedrock-server-1.26.51.1-3",
+                directory="/tmp/bedrock-server-1.26.51.1-3",
+                server_type="bedrock",
+                port=19132,
+                status="stopped",
+            )
+            srv2 = models.MinecraftServer(
+                id="srv-dup-2",
+                name="bedrock-server-1.26.51.1-3-2",
+                directory="/tmp/bedrock-server-1.26.51.1-3-2",
+                server_type="bedrock",
+                port=19134,
+                status="stopped",
+            )
+            db.add_all([srv1, srv2])
+            await db.commit()
+
+    asyncio.run(_setup())
+
+    async def _run():
+        async with _client(app_ctx["app"]) as client:
+            resp = await client.post("/api/v1/import/sessions", json={
+                "import_type": "archive",
+                "file_name": "bedrock-server-1.26.51.1-3.zip",
+                "total_bytes": 1000,
+            })
+            session_id = resp.json()["id"]
+
+            # 明示的に既存の名前を PATCH 指定した場合は 409
+            patch_resp = await client.patch(f"/api/v1/import/sessions/{session_id}", json={
+                "target_server_name": "bedrock-server-1.26.51.1-3",
+            })
+        async with app_ctx["sf"]() as db:
+            # 既存サーバーが変更されていないことを確認
+            s1 = await db.get(models.MinecraftServer, "srv-dup-1")
+            s2 = await db.get(models.MinecraftServer, "srv-dup-2")
+            assert s1.name == "bedrock-server-1.26.51.1-3"
+            assert s2.name == "bedrock-server-1.26.51.1-3-2"
+        return resp, patch_resp
+
+    resp, patch_resp = asyncio.run(_run())
+    assert resp.status_code == 201, resp.text
+    # 既存の "bedrock-server-1.26.51.1-3" と "-2" が使用済みのため "-3" が候補になること
+    assert resp.json()["suggested_name"] == "bedrock-server-1.26.51.1-3-3"
+    assert patch_resp.status_code == 409
+    assert patch_resp.json()["detail"]["code"] == "IMPORT_NAME_IN_USE"
+

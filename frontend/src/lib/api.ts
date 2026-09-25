@@ -198,6 +198,7 @@ export const serverApi = {
     api.post(`/v1/import/sessions/${id}/commit`, data),
   importCancel: (id: string) => api.delete(`/v1/import/sessions/${id}`),
   importLocalCreate: (data: any) => api.post('/v1/import/local', data),
+  importListLocalDirectories: () => api.get('/v1/import/local/directories'),
 }
 
 export const serverTagApi = {

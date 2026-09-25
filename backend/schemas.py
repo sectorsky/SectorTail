@@ -1632,6 +1632,17 @@ class ImportLocalCreate(BaseModel):
     eula_accepted: Optional[bool] = None
 
 
+class ImportLocalDirectoryItem(BaseModel):
+    """[今回追加] GET /api/v1/import/local/directories の各アイテム。"""
+    name: str
+    path: str
+
+
+class ImportLocalDirectoriesOut(BaseModel):
+    """[今回追加] GET /api/v1/import/local/directories の応答。"""
+    items: List[ImportLocalDirectoryItem]
+
+
 class ImportSessionOut(BaseModel):
     """[今回追加] GET /api/v1/import/sessions/{id} の応答 (§F-3-3)。
 

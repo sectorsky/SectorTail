@@ -197,6 +197,13 @@ REQUIRED_I18N_KEYS = [
     "notif.import_failed",
     "notif.import_cancelled",
     "notif.import_interrupted",
+    # 今回追加したキー (壊れたアーカイブ/ディレクトリ一覧/UIピッカー)
+    "api.import.archive_invalid",
+    "api.import.directory_list_failed",
+    "import.local_directory_select",
+    "import.local_directory_none",
+    "import.local_directory_loading",
+    "import.local_directory_load_failed",
 ]
 
 

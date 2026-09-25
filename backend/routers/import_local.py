@@ -32,6 +32,7 @@ from core.ids import new_uuid7
 from core.security import require_permission
 from database import get_db
 from models import ImportSession, MinecraftServer
+from schemas import ImportLocalDirectoriesOut
 from services import import_session_service as svc
 from services.import_engine.minecraft_detect import ALLOWED_SERVER_TYPES
 
@@ -48,12 +49,21 @@ _RUNNING_STATUSES = ("running", "starting", "stopping", "restarting")
 
 
 def _resolve_path(raw_path: str) -> Path:
-    """入力パスを解決する。解決不能・未入力は 400 IMPORT_VALIDATION。"""
+    """入力パスを解決する。相対パスは SERVERS_DIR 基準で解決し逸脱を拒否する。解決不能・未入力は 400 IMPORT_VALIDATION。"""
     raw = (raw_path or "").strip()
     if not raw:
         raise svc._err(400, "IMPORT_VALIDATION", "api.import.invalid_request", {"reason": "path_required"})
     try:
-        return Path(raw).resolve()
+        p = Path(raw)
+        if not p.is_absolute():
+            base = Path(settings.SERVERS_DIR).resolve()
+            resolved = (base / p).resolve()
+            if resolved == base or base not in resolved.parents:
+                raise svc._err(403, "IMPORT_FORBIDDEN", "api.import.invalid_request", {"reason": "orphan_out_of_root"})
+            return resolved
+        return p.resolve()
+    except HTTPException:
+        raise
     except OSError:
         raise svc._err(400, "IMPORT_VALIDATION", "api.import.invalid_request", {"reason": "path_invalid"}) from None
 
@@ -180,3 +190,56 @@ async def import_local(
     task_id = await svc.maybe_dispatch_phase4(session.id)
     await db.refresh(session)
     return {"id": session.id, "status": session.status, "task_id": task_id}
+
+
+@router.get("/local/directories", response_model=ImportLocalDirectoriesOut)
+async def list_local_directories(
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(_REQUIRE_CREATE),
+):
+    """SERVERS_DIR 直下の未登録ディレクトリ一覧を返す (REQ-003 / REQ-004)。"""
+    base = Path(settings.SERVERS_DIR).resolve()
+    if not base.exists():
+        try:
+            base.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            logger.warning("SERVERS_DIR の作成に失敗しました: %s", base, exc_info=True)
+            raise svc._err(500, "IMPORT_DIRECTORY_LIST_FAILED", "api.import.directory_list_failed", {})
+    try:
+        entries = list(os.scandir(base))
+    except (OSError, PermissionError):
+        logger.warning("SERVERS_DIR の走査に失敗しました: %s", base, exc_info=True)
+        raise svc._err(500, "IMPORT_DIRECTORY_LIST_FAILED", "api.import.directory_list_failed", {})
+
+    # 既存登録済みサーバーの directory を resolved path で取得
+    result = await db.execute(select(MinecraftServer.directory))
+    registered_paths: set[Path] = set()
+    for row in result.all():
+        if row[0]:
+            try:
+                registered_paths.add(Path(row[0]).resolve())
+            except OSError:
+                continue
+
+    items: list[dict[str, str]] = []
+    for entry in entries:
+        try:
+            if not entry.is_dir(follow_symlinks=True):
+                continue
+            entry_path = Path(entry.path).resolve()
+            # SERVERS_DIR 外へ解決されるシンボリックリンクは除外 (REQ-003 / 〔C-15〕)
+            if entry_path == base or base not in entry_path.parents:
+                continue
+            # 既存登録済みディレクトリは除外 (REQ-003)
+            if entry_path in registered_paths:
+                continue
+            items.append({
+                "name": entry.name,
+                "path": entry.name,
+            })
+        except OSError:
+            continue
+
+    # 大小文字を区別しない名前順でソート (REQ-003 / 〔C-12〕)
+    items.sort(key=lambda x: x["name"].lower())
+    return {"items": items}

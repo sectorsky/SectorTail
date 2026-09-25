@@ -114,6 +114,10 @@ class ExtractTooLarge(Exception):
         self.limit = limit
 
 
+class ArchiveInvalid(Exception):
+    """アーカイブが破損している、または形式として読み取り不能 (呼び出し側で IMPORT_ARCHIVE_INVALID)。"""
+
+
 def default_limits() -> ExtractLimits:
     """設定 (§F-4) から既定の展開上限を組み立てる。"""
     return ExtractLimits(
@@ -199,8 +203,19 @@ def _extract_zip_sync(archive_path: Path, dest_dir: Path, limits: ExtractLimits)
     skipped: list[dict] = []
     warnings: list[dict] = []
     extracted_bytes = 0
-    with zipfile.ZipFile(archive_path) as zf:
-        infos = zf.infolist()
+    try:
+        zf = zipfile.ZipFile(archive_path)
+    except (zipfile.BadZipFile, zipfile.LargeZipFile, EOFError) as exc:
+        raise ArchiveInvalid(f"invalid zip archive: {exc}") from exc
+    except OSError as exc:
+        raise ArchiveInvalid(f"cannot read archive file: {exc}") from exc
+
+    with zf:
+        try:
+            infos = zf.infolist()
+        except (zipfile.BadZipFile, EOFError, OSError) as exc:
+            raise ArchiveInvalid(f"corrupt zip structure: {exc}") from exc
+
         total_declared = sum(int(i.file_size) for i in infos)
         compressed = sum(int(i.compress_size) for i in infos)
         _check_limits(total_declared, compressed, limits)
@@ -228,12 +243,15 @@ def _extract_zip_sync(archive_path: Path, dest_dir: Path, limits: ExtractLimits)
                 dst.mkdir(parents=True, exist_ok=True)
                 continue
             dst.parent.mkdir(parents=True, exist_ok=True)
-            with zf.open(info) as src, open(dst, "wb") as out:
-                while True:
-                    chunk = src.read(limits.chunk_size)
-                    if not chunk:
-                        break
-                    out.write(chunk)
+            try:
+                with zf.open(info) as src, open(dst, "wb") as out:
+                    while True:
+                        chunk = src.read(limits.chunk_size)
+                        if not chunk:
+                            break
+                        out.write(chunk)
+            except (zipfile.BadZipFile, EOFError) as exc:
+                raise ArchiveInvalid(f"corrupt member in zip: {name} ({exc})") from exc
             extracted_bytes += int(info.file_size)
             # アーカイブの実行属性を維持する (REQ-024)。無ければ触らない。
             perm = (int(info.external_attr) >> 16) & 0o777
@@ -254,8 +272,19 @@ def _extract_tar_sync(archive_path: Path, dest_dir: Path, limits: ExtractLimits,
     warnings: list[dict] = []
     extracted_bytes = 0
     mode = _TAR_MODES[fmt]
-    with tarfile.open(archive_path, mode=mode) as tf:  # noqa: SIM115 (filter= は使わず独自検証)
-        members = tf.getmembers()
+    try:
+        tf = tarfile.open(archive_path, mode=mode)
+    except (tarfile.TarError, EOFError) as exc:
+        raise ArchiveInvalid(f"invalid tar archive: {exc}") from exc
+    except OSError as exc:
+        raise ArchiveInvalid(f"cannot read tar file: {exc}") from exc
+
+    with tf:  # noqa: SIM115 (filter= は使わず独自検証)
+        try:
+            members = tf.getmembers()
+        except (tarfile.TarError, EOFError, OSError) as exc:
+            raise ArchiveInvalid(f"corrupt tar structure: {exc}") from exc
+
         total_declared = sum(int(m.size) for m in members if m.isfile())
         _check_limits(total_declared, os.path.getsize(archive_path), limits)
 
@@ -295,19 +324,25 @@ def _extract_tar_sync(archive_path: Path, dest_dir: Path, limits: ExtractLimits,
                     warnings.append(rec)
                     logger.warning("リンクの作成に失敗しました: %s", dst, exc_info=True)
                 continue
-            src = tf.extractfile(member)
+            try:
+                src = tf.extractfile(member)
+            except (tarfile.TarError, EOFError) as exc:
+                raise ArchiveInvalid(f"cannot extract tar member {name}: {exc}") from exc
             if src is None:
                 rec = _skip_record(name, "unreadable tar entry")
                 skipped.append(rec)
                 warnings.append(rec)
                 continue
             dst.parent.mkdir(parents=True, exist_ok=True)
-            with src, open(dst, "wb") as out:
-                while True:
-                    chunk = src.read(limits.chunk_size)
-                    if not chunk:
-                        break
-                    out.write(chunk)
+            try:
+                with src, open(dst, "wb") as out:
+                    while True:
+                        chunk = src.read(limits.chunk_size)
+                        if not chunk:
+                            break
+                        out.write(chunk)
+            except (tarfile.TarError, EOFError) as exc:
+                raise ArchiveInvalid(f"corrupt member in tar: {name} ({exc})") from exc
             extracted_bytes += int(member.size)
             # アーカイブの実行属性を維持する (REQ-024)
             if member.mode:
@@ -333,8 +368,16 @@ def _extract_7z_py7zr(archive_path: Path, dest_dir: Path, limits: ExtractLimits)
     skipped: list[dict] = []
     warnings: list[dict] = []
     extracted_bytes = 0
-    with py7zr.SevenZipFile(str(archive_path), mode="r") as zf:
-        infos = zf.list()
+    try:
+        with py7zr.SevenZipFile(str(archive_path), mode="r") as zf:
+            infos = zf.list()
+    except Exception as exc:
+        if exc.__class__.__name__ in ("Bad7zFile", "ArchiveError", "CrcError", "PasswordRequired"):
+            raise ArchiveInvalid(f"invalid 7z archive: {exc}") from exc
+        if isinstance(exc, (OSError, EOFError)):
+            raise ArchiveInvalid(f"cannot read 7z file: {exc}") from exc
+        raise
+
     total_declared = sum(int(getattr(i, "uncompressed", 0) or 0) for i in infos)
     compressed = sum(int(getattr(i, "compressed", 0) or 0) for i in infos) or os.path.getsize(archive_path)
     _check_limits(total_declared, compressed, limits)
@@ -358,8 +401,15 @@ def _extract_7z_py7zr(archive_path: Path, dest_dir: Path, limits: ExtractLimits)
         extracted_bytes += int(getattr(info, "uncompressed", 0) or 0)
 
     if safe_targets:
-        with py7zr.SevenZipFile(str(archive_path), mode="r") as zf:
-            zf.extract(path=str(dest_dir), targets=safe_targets)
+        try:
+            with py7zr.SevenZipFile(str(archive_path), mode="r") as zf:
+                zf.extract(path=str(dest_dir), targets=safe_targets)
+        except Exception as exc:
+            if exc.__class__.__name__ in ("Bad7zFile", "ArchiveError", "CrcError", "PasswordRequired"):
+                raise ArchiveInvalid(f"invalid 7z archive extraction: {exc}") from exc
+            if isinstance(exc, (OSError, EOFError)):
+                raise ArchiveInvalid(f"cannot extract 7z file: {exc}") from exc
+            raise
     return ExtractReport(extracted_bytes, skipped, warnings)
 
 
@@ -370,7 +420,10 @@ def _extract_7z_termux(archive_path: Path, dest_dir: Path, limits: ExtractLimits
     スキップしつつ展開を継続する (REQ-009)。sevenzip.extract 内部でも
     validate_archive_members による再検証が行われる (多層防御)。
     """
-    entries = sevenzip.list_entries(str(archive_path))
+    try:
+        entries = sevenzip.list_entries(str(archive_path))
+    except Exception as exc:
+        raise ArchiveInvalid(f"cannot list 7z entries: {exc}") from exc
     total_declared = sum(int(e["size"]) for e in entries if not e["is_dir"])
     _check_limits(total_declared, os.path.getsize(archive_path), limits)
 
@@ -394,10 +447,13 @@ def _extract_7z_termux(archive_path: Path, dest_dir: Path, limits: ExtractLimits
             extracted_bytes += int(entry["size"])
 
     if safe_targets:
-        if len(safe_targets) == len([e for e in entries if not e["is_dir"]]) and not skipped:
-            sevenzip.extract(str(archive_path), str(dest_dir))
-        else:
-            sevenzip.extract(str(archive_path), str(dest_dir), targets=safe_targets)
+        try:
+            if len(safe_targets) == len([e for e in entries if not e["is_dir"]]) and not skipped:
+                sevenzip.extract(str(archive_path), str(dest_dir))
+            else:
+                sevenzip.extract(str(archive_path), str(dest_dir), targets=safe_targets)
+        except Exception as exc:
+            raise ArchiveInvalid(f"7z extraction failed: {exc}") from exc
     return ExtractReport(extracted_bytes, skipped, warnings)
 
 

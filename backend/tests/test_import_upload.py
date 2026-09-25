@@ -442,3 +442,97 @@ def test_folder_idempotent_resend_before_complete(app_ctx):
             g2 = await client.get(f"/api/v1/import/sessions/{sid}")
             assert g2.json()["status"] == "commit_pending"
     asyncio.run(_run())
+
+
+def test_folder_upload_concurrent_files_success(app_ctx):
+    """同一 folder session に対して複数ファイルを並行 PUT しても競合せず安全に完了すること (REQ-001)。"""
+    payload = {
+        "import_type": "folder",
+        "manifest": {
+            "files": [
+                {"path": "srv/f1.txt", "size": 4, "last_modified": 100},
+                {"path": "srv/f2.txt", "size": 4, "last_modified": 100},
+                {"path": "srv/f3.txt", "size": 4, "last_modified": 100},
+                {"path": "srv/f4.txt", "size": 4, "last_modified": 100},
+            ],
+            "empty_dirs": [],
+            "total_files": 4,
+            "total_bytes": 16,
+        },
+    }
+
+    async def _run():
+        async with _client(app_ctx["app"]) as client:
+            resp = await client.post("/api/v1/import/sessions", json=payload)
+            assert resp.status_code == 201, resp.text
+            sid = resp.json()["id"]
+
+            async def _send(name: str):
+                return await client.put(
+                    f"/api/v1/import/sessions/{sid}/chunks",
+                    content=b"test",
+                    headers=_file_headers(name, 4, 100),
+                )
+
+            responses = await asyncio.gather(
+                _send("srv/f1.txt"),
+                _send("srv/f2.txt"),
+                _send("srv/f3.txt"),
+                _send("srv/f4.txt"),
+            )
+            for r in responses:
+                assert r.status_code == 200, r.text
+
+            # 最終セッション状態の確認
+            g = await client.get(f"/api/v1/import/sessions/{sid}")
+            assert g.status_code == 200
+            data = g.json()
+            assert data["received_files"] == 4
+            assert data["received_bytes"] == 16
+            assert data["status"] == "commit_pending"
+
+    asyncio.run(_run())
+
+
+def test_corrupt_archive_commit_fails_with_archive_invalid(app_ctx):
+    """壊れた ZIP をアップロードして commit した場合、Phase 4 が IMPORT_ARCHIVE_INVALID で失敗すること (REQ-001)。"""
+    # 先頭は PK\x03\x04 だが不正な ZIP データ
+    corrupt_zip = b"PK\x03\x04" + b"\x00" * 30 + b"corrupt payload that is not a valid zip"
+    payload = {
+        "import_type": "archive",
+        "file_name": "corrupt.zip",
+        "total_bytes": len(corrupt_zip),
+    }
+
+    async def _run():
+        async with _client(app_ctx["app"]) as client:
+            resp = await client.post("/api/v1/import/sessions", json=payload)
+            assert resp.status_code == 201, resp.text
+            sid = resp.json()["id"]
+
+            # チャンク送信
+            r1 = await client.put(
+                f"/api/v1/import/sessions/{sid}/chunks",
+                content=corrupt_zip,
+                headers=_chunk_headers(0, len(corrupt_zip), corrupt_zip),
+            )
+            assert r1.status_code == 200, r1.text
+
+            # コミット実行
+            commit_resp = await client.post(f"/api/v1/import/sessions/{sid}/commit", json={"eula_accepted": True})
+            assert commit_resp.status_code == 200, commit_resp.text
+
+            # Phase 4 完了または失敗まで待機
+            for _ in range(50):
+                await asyncio.sleep(0.05)
+                g = await client.get(f"/api/v1/import/sessions/{sid}")
+                if g.json()["status"] in ("completed", "failed"):
+                    break
+
+            data = g.json()
+            assert data["status"] == "failed"
+            assert data["error"]["code"] == "IMPORT_ARCHIVE_INVALID"
+            assert data["error"]["i18n_key"] == "api.import.archive_invalid"
+
+    asyncio.run(_run())
+

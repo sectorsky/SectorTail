@@ -125,6 +125,7 @@ export function useImportSession(sessionId: string | null): UseImportSessionResu
       if (detail && typeof detail === 'object' && detail.code) {
         setPatchError({ code: detail.code, i18nKey: detail.i18n_key, params: detail.params || {} })
       } else {
+        console.error('Import patch error:', e)
         setPatchError({ code: 'IMPORT_INTERNAL', i18nKey: 'api.import.internal_error', params: {} })
       }
     }

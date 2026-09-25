@@ -95,12 +95,14 @@ async def _notify_import_completed(db, session: ImportSession, server: Minecraft
     await NotificationService.create(
         db,
         type="import",
-        title="i18n:notif.import_completed",
-        message=(f"i18n:notif.import_completed?name={_i18n_param(server.name)}"
-                 f"&port={server.port}"),
+        title=(f"i18n:notif.import_completed?name={_i18n_param(server.name)}"
+               f"&port={server.port}"),
+        message="",
         detail=json.dumps(detail, ensure_ascii=False),
         server_id=server.id,
         user_id=session.user_id,
+        status="success",
+        progress=100,
     )
 
 
@@ -122,12 +124,14 @@ async def _notify_import_failed(db, session: ImportSession, code: str,
     await NotificationService.create(
         db,
         type="import",
-        title="i18n:notif.import_failed",
-        message=(f"i18n:notif.import_failed?name={_i18n_param(session.target_server_name)}"
-                 f"&code={_i18n_param(code)}"),
+        title=(f"i18n:notif.import_failed?name={_i18n_param(session.target_server_name)}"
+               f"&code={_i18n_param(code)}"),
+        message="",
         detail=json.dumps(detail, ensure_ascii=False),
         server_id=session.server_id,
         user_id=session.user_id,
+        status="failed",
+        progress=100,
     )
 
 
@@ -289,6 +293,10 @@ async def run_import_phase4(task_id: str, session_id: str) -> None:
                 except archives.ExtractTooLarge as exc:
                     await _fail("IMPORT_TOO_LARGE", "api.import.too_large",
                                 {"reason": exc.reason, "limit": exc.limit})
+                    return
+                except archives.ArchiveInvalid as exc:
+                    await _fail("IMPORT_ARCHIVE_INVALID", "api.import.archive_invalid",
+                                {"reason": str(exc)})
                     return
                 for warning in report.warnings:
                     await svc.append_warning(db, session, str(warning.get("code") or "unsafe_entry"),

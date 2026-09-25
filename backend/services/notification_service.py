@@ -38,7 +38,8 @@ class NotificationService:
     @staticmethod
     async def create(
         db: AsyncSession, type: str, title: str, message: str = "",
-        detail: str = "{}", group_id: str = "", server_id: str = None, user_id: str = None
+        detail: str = "{}", group_id: str = "", server_id: str = None, user_id: str = None,
+        status: str = "running", progress: int = 0
     ) -> Notification:
         notif = Notification(
             id=str(uuid.uuid4()),
@@ -49,9 +50,10 @@ class NotificationService:
             group_id=group_id,
             server_id=server_id,
             user_id=user_id,
-            status="running",
-            progress=0,
-            created_at=datetime.now(timezone.utc)
+            status=status,
+            progress=progress,
+            created_at=datetime.now(timezone.utc),
+            completed_at=datetime.now(timezone.utc) if status in ["success", "failed", "cancelled"] else None
         )
         db.add(notif)
         await db.commit()

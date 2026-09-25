@@ -382,7 +382,18 @@ async def create_session(
         candidate = stem or f"import-{new_uuid7()[:8]}"
     candidate = candidate.strip() or f"import-{new_uuid7()[:8]}"
 
-    if await _is_name_in_use(db, candidate):
+    # REQ-002: archive の自動初期候補の場合のみ、衝突時に <base>-2, <base>-3, ... を自動採番〔C-01/C-08〕
+    if not requested_name and import_type == "archive":
+        if await _is_name_in_use(db, candidate):
+            base_name = candidate
+            idx = 2
+            while True:
+                next_cand = f"{base_name}-{idx}"
+                if not await _is_name_in_use(db, next_cand):
+                    candidate = next_cand
+                    break
+                idx += 1
+    elif await _is_name_in_use(db, candidate):
         raise _err(409, "IMPORT_NAME_IN_USE", "api.import.name_in_use", {"name": candidate})
 
     # ── ポート予約 (REQ-014) ──
