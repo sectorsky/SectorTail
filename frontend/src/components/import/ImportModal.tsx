@@ -147,6 +147,21 @@ export default function ImportModal({ onClose, onImported }: Props) {
     }
   }, [sessionId, applyCreateResponse, startUpload, handleError, clearPatchError])
 
+  // 失われたセッションの復帰 (REQ-021)
+  useEffect(() => {
+    if (!sessionId) {
+      serverApi.importListSessions({ status: 'created,uploading,commit_pending' })
+        .then(res => {
+          if (res.data.items && res.data.items.length > 0) {
+            const active = res.data.items[0]
+            setSessionId(active.id)
+            applyCreateResponse(active)
+          }
+        })
+        .catch(console.error)
+    }
+  }, [sessionId, applyCreateResponse])
+
   const onDrop = useCallback(async (e: React.DragEvent) => {
     e.preventDefault()
     setDragOver(false)
@@ -225,7 +240,12 @@ export default function ImportModal({ onClose, onImported }: Props) {
       onClick={(e) => e.target === e.currentTarget && onClose()}>
       <motion.div initial={{ scale: 0.9, y: 20 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.9, y: 20 }}
         className="card-puffy w-full max-w-lg p-8 relative max-h-[90vh] overflow-y-auto">
-        <button onClick={onClose} className="absolute top-4 right-4 p-2 rounded-xl hover:bg-gray-100 dark:hover:bg-dream-surface" aria-label={t('common.close')}><X size={18} /></button>
+        <button onClick={() => {
+            if (['created', 'uploading'].includes(status)) {
+              toast.success(t('import.bg_continue_toast') || 'アップロードはバックグラウンドで継続します。再度インポート画面を開いて進捗を確認できます。')
+            }
+            onClose()
+          }} className="absolute top-4 right-4 p-2 rounded-xl hover:bg-gray-100 dark:hover:bg-dream-surface" aria-label={t('common.close')}><X size={18} /></button>
         <h2 className="text-2xl font-black text-gray-800 dark:text-white mb-2">{t('import.title')}</h2>
         <p className="text-sm text-gray-400 mb-5">{t('import.desc')}</p>
 
@@ -342,7 +362,15 @@ export default function ImportModal({ onClose, onImported }: Props) {
                   {session.progress?.bytes_per_sec != null && (
                     <p className="text-[10px] text-gray-400">
                       {t('import.speed', { speed: formatBytes(session.progress.bytes_per_sec) })}
-                      {session.progress.eta_seconds != null && <> · {t('import.eta', { seconds: session.progress.eta_seconds })}</>}
+                      {session.progress.eta_seconds != null && (
+                        <> · {t('tasks.eta_label')} {
+                          session.progress.eta_seconds < 60
+                            ? t('tasks.eta_seconds', { seconds: session.progress.eta_seconds })
+                            : session.progress.eta_seconds < 3600
+                            ? t('tasks.eta_minutes', { minutes: Math.floor(session.progress.eta_seconds / 60), seconds: session.progress.eta_seconds % 60 })
+                            : t('tasks.eta_hours', { hours: Math.floor(session.progress.eta_seconds / 3600), minutes: Math.floor((session.progress.eta_seconds % 3600) / 60) })
+                        }</>
+                      )}
                     </p>
                   )}
                 </div>
@@ -387,7 +415,12 @@ export default function ImportModal({ onClose, onImported }: Props) {
 
                 {!TERMINAL.includes(status) && (
                   <div className="flex gap-3">
-                    <button type="button" onClick={onClose}
+                    <button type="button" onClick={() => {
+                        if (['created', 'uploading'].includes(status)) {
+                          toast.success(t('import.bg_continue_toast') || 'アップロードはバックグラウンドで継続します。再度インポート画面を開いて進捗を確認できます。')
+                        }
+                        onClose()
+                      }}
                       className="flex-1 py-2.5 rounded-2xl border-2 border-gray-200 dark:border-dream-border font-bold text-gray-500 hover:bg-gray-50 dark:hover:bg-dream-surface transition-colors text-sm">
                       {t('import.close_background')}
                     </button>

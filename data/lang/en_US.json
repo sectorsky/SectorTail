@@ -4492,6 +4492,7 @@
     "commit_uploading": "Import when upload finishes",
     "commit_pending": "Upload complete. Press \"Import\" to start registration",
     "close_background": "Close (continues in background)",
+    "bg_continue_toast": "Upload continues in the background. You can check the progress by reopening the import screen.",
     "discard_session": "Discard this session",
     "creating_session": "Creating session…",
     "eula_confirm": "I agree to the Minecraft EULA (https://www.minecraft.net/eula)",

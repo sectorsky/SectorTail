@@ -4492,6 +4492,7 @@
     "commit_uploading": "アップロード完了後にインポート",
     "commit_pending": "アップロードは完了しています。「インポートする」を押すと登録が開始されます",
     "close_background": "閉じる (バックグラウンドで継続)",
+    "bg_continue_toast": "アップロードはバックグラウンドで継続します。再度インポート画面を開くことで進捗を確認できます。",
     "discard_session": "このセッションを破棄",
     "creating_session": "セッションを作成しています…",
     "eula_confirm": "Minecraft EULA (https://www.minecraft.net/eula) に同意します",
