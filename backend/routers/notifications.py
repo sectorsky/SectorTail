@@ -46,7 +46,40 @@ async def list_notifications(
 
     stmt = stmt.order_by(desc(Notification.created_at)).limit(limit).offset(offset)
     result = await db.execute(stmt)
-    return result.scalars().all()
+    notifs = list(result.scalars().all())
+
+    # ── インポートアップロード中セッションのモック追加 ──
+    if (not type or type == "import") and (not status or status == "running"):
+        from models import ImportSession
+        from services.import_session_service import compute_session_progress
+        import_stmt = select(ImportSession).where(ImportSession.status.in_(["uploading", "commit_pending"]))
+        if current_user.role != "admin":
+            import_stmt = import_stmt.where(ImportSession.user_id == current_user.id)
+        if server_id:
+            import_stmt = import_stmt.where(ImportSession.server_id == server_id)
+        import_res = await db.execute(import_stmt.order_by(desc(ImportSession.created_at)))
+        
+        for s in import_res.scalars().all():
+            prog = await compute_session_progress(s)
+            percent = prog.get("overall_percent", 0) if prog else 0
+            # [今回追加] UI 上で「キャンセル」ボタンは backup/restore にしか出ないため、
+            # type="import" としてモックを返せば、安全に進捗だけを表示させられる (Issue 2)
+            notifs.insert(0, Notification(
+                id=s.id,
+                user_id=s.user_id,
+                server_id=s.server_id,
+                type="import",
+                status="running",
+                title="i18n:tasks.import_label",
+                message="i18n:tasks.import_phase_uploading" if s.status == "uploading" else "i18n:import.commit_pending",
+                detail="{}",
+                group_id=s.id,
+                progress=percent,
+                created_at=s.created_at,
+                completed_at=None,
+            ))
+
+    return notifs
 
 @router.get("/export")
 async def export_notifications(

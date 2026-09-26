@@ -73,13 +73,19 @@ export default function ImportModal({ onClose, onImported }: Props) {
 
   // セッション作成応答の値でフォームを自動入力 (編集可。REQ-021)
   const applyCreateResponse = useCallback((data: any) => {
-    setLimits(data.limits)
-    setStorage(data.storage)
+    if (data.limits) setLimits(data.limits)
+    if (data.storage) setStorage(data.storage)
+    
+    const newName = data.suggested_name || data.target_server_name
+    const newPort = data.suggested_port ?? data.assigned_port
+    
     setForm((f) => ({
       ...f,
-      name: data.suggested_name || f.name,
-      display_name: data.suggested_name || f.display_name,
-      port: data.suggested_port != null ? String(data.suggested_port) : f.port,
+      name: newName || f.name,
+      display_name: data.display_name || newName || f.display_name,
+      server_type: data.server_type || f.server_type,
+      mc_version: data.mc_version || f.mc_version,
+      port: newPort != null ? String(newPort) : f.port,
       port_secondary: data.port_secondary != null ? String(data.port_secondary) : f.port_secondary,
     }))
   }, [])
@@ -150,12 +156,14 @@ export default function ImportModal({ onClose, onImported }: Props) {
   // 失われたセッションの復帰 (REQ-021)
   useEffect(() => {
     if (!sessionId) {
-      serverApi.importListSessions({ status: 'created,uploading,commit_pending' })
+      serverApi.importListSessions({ limit: 5 })
         .then(res => {
           if (res.data.items && res.data.items.length > 0) {
-            const active = res.data.items[0]
-            setSessionId(active.id)
-            applyCreateResponse(active)
+            const active = res.data.items.find((s: any) => ['created', 'uploading', 'commit_pending'].includes(s.status))
+            if (active) {
+              setSessionId(active.id)
+              applyCreateResponse(active)
+            }
           }
         })
         .catch(console.error)
@@ -198,7 +206,7 @@ export default function ImportModal({ onClose, onImported }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status])
 
-  const patchField = (patch: Record<string, any>) => { if (sessionId) patchSession(patch) }
+  const patchField = (patch: Record<string, any>) => { if (sessionId && !TERMINAL.includes(status)) patchSession(patch) }
 
   const handleCommit = async () => {
     if (!sessionId) return
@@ -433,9 +441,9 @@ export default function ImportModal({ onClose, onImported }: Props) {
                     </motion.button>
                   </div>
                 )}
-                {TERMINAL.includes(status) && status !== 'completed' && (
-                  <button type="button" onClick={() => void cancelSession()}
-                    className="w-full py-2.5 rounded-2xl border-2 border-gray-200 dark:border-dream-border font-bold text-gray-500 text-sm">
+                {status !== 'completed' && (
+                  <button type="button" disabled={busy} onClick={() => void cancelSession()}
+                    className="w-full py-2.5 rounded-2xl border-2 border-transparent disabled:opacity-50 hover:border-gray-200 dark:hover:border-dream-border font-bold text-gray-400 hover:text-gray-500 transition-colors text-sm">
                     {t('import.discard_session')}
                   </button>
                 )}
