@@ -43,6 +43,22 @@ const SERVER_TYPES = ['vanilla', 'paper', 'forge', 'neoforge', 'fabric', 'bedroc
 const TERMINAL = ['completed', 'failed', 'cancelled', 'expired']
 const ACTIVE = ['created', 'uploading', 'extracting', 'processing', 'registering', 'commit_pending']
 
+function CompletedMessage({ session }: { session: any }) {
+  const { t } = useI18n()
+  const [port, setPort] = useState<number | null>(session.assigned_port)
+  useEffect(() => {
+    if (!port && session.server_id) {
+      serverApi.get(session.server_id).then(res => {
+        if (res.data?.port) setPort(res.data.port)
+      }).catch(() => {})
+    }
+  }, [port, session.server_id])
+  
+  return (
+    <>{t('notif.import_completed', { name: session.display_name || session.target_server_name, port: port ?? '' })}</>
+  )
+}
+
 interface Props { onClose: () => void; onImported: () => void }
 
 export default function ImportModal({ onClose, onImported }: Props) {
@@ -313,7 +329,7 @@ export default function ImportModal({ onClose, onImported }: Props) {
               </div>
             )}
 
-            {session && (
+            {sessionId && session && (
               <div className="space-y-3">
                 <div className="grid grid-cols-2 gap-3">
                   <div>
@@ -405,7 +421,7 @@ export default function ImportModal({ onClose, onImported }: Props) {
                 {status === 'completed' && (
                   <div className="flex items-center gap-2 rounded-xl bg-pastel-green/30 px-3 py-2.5 text-sm font-bold text-gray-700 dark:text-gray-200">
                     <CheckCircle2 size={16} className="text-green-500" />
-                    {t('notif.import_completed', { name: session.display_name || session.target_server_name, port: session.assigned_port ?? '' })}
+                    <CompletedMessage session={session} />
                   </div>
                 )}
                 {status === 'failed' && session.error && (
@@ -442,7 +458,14 @@ export default function ImportModal({ onClose, onImported }: Props) {
                   </div>
                 )}
                 {status !== 'completed' && (
-                  <button type="button" disabled={busy} onClick={() => void cancelSession()}
+                  <button type="button" disabled={busy} onClick={async () => {
+                      await cancelSession()
+                      setSessionId(null)
+                      setArchiveFile(null)
+                      setFolderEntries([])
+                      setUploading(false)
+                      setError(null)
+                    }}
                     className="w-full py-2.5 rounded-2xl border-2 border-transparent disabled:opacity-50 hover:border-gray-200 dark:hover:border-dream-border font-bold text-gray-400 hover:text-gray-500 transition-colors text-sm">
                     {t('import.discard_session')}
                   </button>

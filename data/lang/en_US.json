@@ -4494,6 +4494,7 @@
     "close_background": "Close (continues in background)",
     "bg_continue_toast": "Upload continues in the background. You can check the progress by reopening the import screen.",
     "discard_session": "Discard this session",
+    "btn": "Open Import Screen",
     "creating_session": "Creating session…",
     "eula_confirm": "I agree to the Minecraft EULA (https://www.minecraft.net/eula)",
     "warnings_title": "Changes & warnings",

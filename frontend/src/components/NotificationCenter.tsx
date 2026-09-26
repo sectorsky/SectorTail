@@ -17,9 +17,10 @@
  */
 import { useEffect, useState, useCallback, useMemo, useSyncExternalStore } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
+import { useRouter, usePathname } from 'next/navigation'
 import {
   Bell, X, CheckCircle2, Loader2, AlertCircle, Ban, ChevronDown, ChevronUp,
-  ExternalLink, Download, Play, Archive, Server, Calendar, ShieldAlert,
+  ExternalLink, Download, Play, Archive, Server, Calendar, ShieldAlert, FolderUp
 } from 'lucide-react'
 import Link from 'next/link'
 import toast from 'react-hot-toast'
@@ -149,6 +150,8 @@ interface Props {
 
 export function NotificationCenter({ open, onClose, notifications }: Props) {
   const { t } = useI18n()
+  const router = useRouter()
+  const pathname = usePathname()
   const [collapsed, setCollapsed] = useState(false)
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set())
   const [expandedDetails, setExpandedDetails] = useState<Set<string>>(new Set())
@@ -461,6 +464,22 @@ export function NotificationCenter({ open, onClose, notifications }: Props) {
                                       {notif.status === 'cancelling'
                                         ? t('notifications.status_cancelling')
                                         : t('notifications.cancel')}
+                                    </button>
+                                  </div>
+                                )}
+
+                                {notif.type === 'import' && (notif.status === 'running' || notif.status === 'cancelling') && (
+                                  <div className="flex gap-2 pt-1">
+                                    <button
+                                      type="button"
+                                      onClick={(ev) => {
+                                        ev.stopPropagation()
+                                        router.push('/servers?openImport=1')
+                                        onClose()
+                                      }}
+                                      className="flex items-center gap-1 rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-blue-600 shadow-sm hover:bg-blue-50 dark:bg-gray-800 dark:text-blue-300"
+                                    >
+                                      <FolderUp size={12} /> {t('import.btn', { defaultValue: 'インポート画面を開く' })}
                                     </button>
                                   </div>
                                 )}

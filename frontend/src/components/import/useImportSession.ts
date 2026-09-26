@@ -76,7 +76,12 @@ export function useImportSession(sessionId: string | null): UseImportSessionResu
   const clearPatchError = useCallback(() => setPatchError(null), [])
 
   const refresh = useCallback(async (): Promise<ImportSessionState | null> => {
-    if (!sessionId) return null
+    if (!sessionId) {
+      setSession(null)
+      setPatchError(null)
+      pendingPatch.current = {}
+      return null
+    }
     const res = await serverApi.importGetSession(sessionId)
     const data = res.data as ImportSessionState
     setSession(data)

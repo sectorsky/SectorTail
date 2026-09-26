@@ -1,5 +1,6 @@
 'use client'
 import { useEffect, useState, useCallback, useRef } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { motion, AnimatePresence } from 'framer-motion'
 import AppLayout from '@/components/layout/AppLayout'
 import ServerCard from '@/components/server/ServerCard'
@@ -898,6 +899,8 @@ function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
 // ────────────────────────────── ServersPage ──────────────────────────────────
 export default function ServersPage() {
   const { t } = useI18n()
+  const searchParams = useSearchParams()
+  const router = useRouter()
   // [今回追加] 新規作成 / インポートボタンは server.create 権限保持時のみ表示。
   // (API 側でも require_permission("server.create") が強制するため二重防御)
   const { hasPermission } = useAuth()
@@ -930,6 +933,13 @@ export default function ServersPage() {
       }
     } finally { setLoading(false) }
   }, [])
+
+  useEffect(() => {
+    if (searchParams?.get('openImport') === '1') {
+      setShowImport(true)
+      router.replace('/servers')
+    }
+  }, [searchParams, router])
 
   useEffect(() => {
     load(false)
