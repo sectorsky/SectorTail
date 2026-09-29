@@ -68,6 +68,7 @@ export default function ImportModal({ onClose, onImported }: Props) {
   const [archiveFile, setArchiveFile] = useState<File | null>(null)
   const [folderEntries, setFolderEntries] = useState<FolderEntry[]>([])
   const [dragOver, setDragOver] = useState(false)
+  const [processingFiles, setProcessingFiles] = useState(false)
   const [sessionId, setSessionId] = useState<string | null>(null)
   const [limits, setLimits] = useState<{ chunk_size_bytes: number; folder_parallel: number } | null>(null)
   const [storage, setStorage] = useState<{ free_bytes: number; required_bytes: number; sufficient: boolean } | null>(null)
@@ -189,12 +190,18 @@ export default function ImportModal({ onClose, onImported }: Props) {
   const onDrop = useCallback(async (e: React.DragEvent) => {
     e.preventDefault()
     setDragOver(false)
-    if (kind === 'archive') {
-      const f = e.dataTransfer.files?.[0]
-      if (f) { setArchiveFile(f); setFolderEntries([]); await selectSource(f, []) }
-    } else {
-      const entries = await collectDropEntries(e.dataTransfer)
-      if (entries.length > 0) { setFolderEntries(entries); setArchiveFile(null); await selectSource(null, entries) }
+    setProcessingFiles(true)
+    await new Promise(r => setTimeout(r, 50)) // 描画ループを回すための微小ウェイト
+    try {
+      if (kind === 'archive') {
+        const f = e.dataTransfer.files?.[0]
+        if (f) { setArchiveFile(f); setFolderEntries([]); await selectSource(f, []) }
+      } else {
+        const entries = await collectDropEntries(e.dataTransfer)
+        if (entries.length > 0) { setFolderEntries(entries); setArchiveFile(null); await selectSource(null, entries) }
+      }
+    } finally {
+      setProcessingFiles(false)
     }
   }, [kind, selectSource])
 
@@ -302,23 +309,37 @@ export default function ImportModal({ onClose, onImported }: Props) {
                 {kind === 'archive' ? t('import.drop_archive') : t('import.drop_folder')}
               </p>
               <p className="text-xs text-gray-400 mb-3">
-                {kind === 'archive' && archiveFile ? archiveFile.name
+                {processingFiles ? (
+                  <span className="flex items-center justify-center gap-2 text-pastel-blue">
+                    <Loader2 size={14} className="animate-spin" /> {t('common.loading') || '読み込み中...'}
+                  </span>
+                ) : kind === 'archive' && archiveFile ? archiveFile.name
                   : kind === 'folder' && folderEntries.length > 0 ? t('import.folder_selected', { count: folderEntries.length })
                   : t('import.drop_or_pick')}
               </p>
               {kind === 'archive' ? (
-                <label className="btn-puffy inline-flex items-center gap-2 px-4 py-2 text-sm font-bold text-gray-700 cursor-pointer">
+                <label className={`btn-puffy inline-flex items-center gap-2 px-4 py-2 text-sm font-bold text-gray-700 ${processingFiles ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}>
                   <Upload size={14} /> {t('import.pick_file')}
-                  <input type="file" className="hidden" accept=".zip,.7z,.tar,.tar.gz,.tgz,.tar.bz2,.tar.xz"
+                  <input type="file" className="hidden" accept=".zip,.7z,.tar,.tar.gz,.tgz,.tar.bz2,.tar.xz" disabled={processingFiles}
                     onChange={(e) => { const f = e.target.files?.[0]; if (f) { setArchiveFile(f); setFolderEntries([]); void selectSource(f, []) } }} />
                 </label>
               ) : (
-                <label className="btn-puffy inline-flex items-center gap-2 px-4 py-2 text-sm font-bold text-gray-700 cursor-pointer">
+                <label className={`btn-puffy inline-flex items-center gap-2 px-4 py-2 text-sm font-bold text-gray-700 ${processingFiles ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}>
                   <FolderUp size={14} /> {t('import.pick_folder')}
-                  <input type="file" className="hidden" multiple
+                  <input type="file" className="hidden" multiple disabled={processingFiles}
                     // @ts-expect-error webkitdirectory は React の型定義に無い非標準属性
                     webkitdirectory=""
-                    onChange={(e) => { const es = collectPickerEntries(e.target.files || []); if (es.length) { setFolderEntries(es); setArchiveFile(null); void selectSource(null, es) } }} />
+                    onChange={async (e) => {
+                      if (!e.target.files?.length) return
+                      setProcessingFiles(true)
+                      await new Promise(r => setTimeout(r, 50))
+                      try {
+                        const es = collectPickerEntries(e.target.files)
+                        if (es.length) { setFolderEntries(es); setArchiveFile(null); await selectSource(null, es) }
+                      } finally {
+                        setProcessingFiles(false)
+                      }
+                    }} />
                 </label>
               )}
             </div>

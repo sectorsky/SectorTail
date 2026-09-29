@@ -171,7 +171,7 @@ async def _is_name_in_use(db: AsyncSession, name: str, *, exclude_session_id: Op
     query = select(ImportSession.id).where(
         ImportSession.target_server_name == name,
         ImportSession.deleted_at.is_(None),
-        ImportSession.status.notin_(["cancelled", "failed", "expired"]),
+        ImportSession.status.notin_(["cancelled", "failed", "expired", "completed"]),
     )
     if exclude_session_id:
         query = query.where(ImportSession.id != exclude_session_id)

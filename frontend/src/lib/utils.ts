@@ -135,6 +135,10 @@ export function extractErrorMessage(
   if (Array.isArray(detail)) {
     return detail.map((d: any) => d.msg || JSON.stringify(d)).join(', ')
   }
+  if (detail && typeof detail === 'object' && detail.i18n_key) {
+    if (t) return `${t(detail.i18n_key, detail.params)} (${detail.code})`
+    return `${detail.i18n_key} (${detail.code})`
+  }
   if (typeof detail === 'string') {
     if (detail.startsWith('i18n:')) {
       const body = detail.slice('i18n:'.length)

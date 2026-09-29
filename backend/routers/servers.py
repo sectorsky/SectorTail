@@ -1371,11 +1371,17 @@ async def delete_server(
     # 孤児行が残らないよう、ORM リレーション未登録のメトリクス関連テーブル
     # (metric_rollups / server_metric_events) を明示削除する (冪等)。
     # server_metrics は ORM 関係 (cascade=all, delete-orphan) で処理される。
-    from sqlalchemy import delete as _sql_delete
-    from models import MetricRollup, ServerMetric, ServerMetricEvent
+    from sqlalchemy import delete as _sql_delete, update as _sql_update
+    from models import MetricRollup, ServerMetric, ServerMetricEvent, Notification, PlayerSessionHash, ImportSession
     await db.execute(_sql_delete(MetricRollup).where(MetricRollup.server_id == server_id))
     await db.execute(_sql_delete(ServerMetricEvent).where(ServerMetricEvent.server_id == server_id))
     await db.execute(_sql_delete(ServerMetric).where(ServerMetric.server_id == server_id))
+    
+    # [今回追加] 外部キー制約違反を防ぐため、リレーション未定義のレコードを削除・NULL化する
+    await db.execute(_sql_delete(PlayerSessionHash).where(PlayerSessionHash.server_id == server_id))
+    await db.execute(_sql_delete(Notification).where(Notification.server_id == server_id))
+    await db.execute(_sql_update(ImportSession).where(ImportSession.server_id == server_id).values(server_id=None))
+    
     # [第6回追加: 指示3] メモリ内のプレイヤー名スナップショットも消去する。
     from services import player_presence
     player_presence.reset(server_id)
