@@ -2,12 +2,13 @@
 import Link from 'next/link'
 import { motion } from 'framer-motion'
 import { MinecraftServer } from '@/types'
-import { Play, Square, RotateCcw, Settings, Terminal, RefreshCw, Trash2 } from 'lucide-react'
+import { Play, Square, RotateCcw, Settings, Terminal, RefreshCw, Trash2, Zap } from 'lucide-react'
 import { serverApi } from '@/lib/api'
 import toast from 'react-hot-toast'
 import { useI18n } from '@/contexts/I18nContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { PERM } from '@/lib/permissions'
+import { extractErrorMessage } from '@/lib/utils'
 import { useState } from 'react'
 import { useTaskPoller } from '@/components/TaskOverlay'
 // [改修①-アイコン] アイコン描画を ServerIcon コンポーネントに集約。
@@ -44,8 +45,9 @@ export default function ServerCard({ server, onRefresh, onDelete }: Props) {
   const canStart = hasServerPermission(PERM.LIFECYCLE_START, server.id)
   const canStop = hasServerPermission(PERM.LIFECYCLE_STOP, server.id)
   const canRestart = hasServerPermission(PERM.LIFECYCLE_RESTART, server.id)
+  const canForceKill = hasServerPermission(PERM.LIFECYCLE_FORCE_STOP, server.id)
   const canDelete = hasServerPermission(PERM.SERVER_DELETE, server.id)
-  const [actionLoading, setActionLoading] = useState<'start' | 'stop' | 'restart' | null>(null)
+  const [actionLoading, setActionLoading] = useState<'start' | 'stop' | 'restart' | 'force_kill' | null>(null)
 
   // [Fix②] インストール・ダウンロード中のタスクがあるか確認
   // [TSK-03/TSK-04] インポート (type === 'import') タスクも「作成中」表示に取り込む。
@@ -115,6 +117,24 @@ export default function ServerCard({ server, onRefresh, onDelete }: Props) {
       setTimeout(onRefresh, 1500)
     } catch (err: any) {
       toast.error(err?.response?.data?.detail || t('server_detail.action_error'))
+      onRefresh()
+    } finally {
+      setActionLoading(null)
+    }
+  }
+
+  const forceKill = async (e: React.MouseEvent) => {
+    e.preventDefault()
+    if (!confirm(t('server_detail.force_kill_confirm'))) return
+    // [TSK-01] 強制終了も actionLoading で二重送信を防ぐ
+    setActionLoading('force_kill')
+    try {
+      await serverApi.forceKill(server.id)
+      toast.success(t('server_detail.force_kill_success'))
+      onRefresh()
+      setTimeout(onRefresh, 1500)
+    } catch (error: any) {
+      toast.error(extractErrorMessage(error, t('server_detail.force_kill_error'), t))
       onRefresh()
     } finally {
       setActionLoading(null)
@@ -191,9 +211,10 @@ export default function ServerCard({ server, onRefresh, onDelete }: Props) {
             権限が無い場合はボタン自体を描画しない (無効化ではなく非表示)。 */}
         {(server.status === 'stopped' || server.status === 'crashed') && !isInstalling && canStart ? (
           <button
-            onClick={start}
+            type="button"
+            onClick={(e) => { e.preventDefault(); e.stopPropagation(); start(e); }}
             disabled={!!actionLoading || !server.jar_ready || !server.eula_accepted}
-            className="flex items-center gap-1.5 px-4 py-2 btn-puffy btn-puffy-green text-gray-700 font-bold text-sm rounded-2xl disabled:opacity-50 min-w-[80px] justify-center"
+            className="flex items-center gap-1.5 px-4 py-2 btn-puffy btn-puffy-green text-gray-700 font-bold text-sm rounded-2xl disabled:opacity-50 min-w-[80px] justify-center cursor-pointer relative z-10"
           >
             {actionLoading === 'start'
               ? <RefreshCw size={14} className="animate-spin" />
@@ -201,13 +222,14 @@ export default function ServerCard({ server, onRefresh, onDelete }: Props) {
             }
             {actionLoading === 'start' ? t('server_detail.processing') : t('server.action.start')}
           </button>
-        ) : server.status === 'running' && !isInstalling && (canStop || canRestart) ? (
+        ) : server.status === 'running' && !isInstalling && (canStop || canRestart || canForceKill) ? (
           <>
             {canStop && (
               <button
-                onClick={stop}
+                type="button"
+                onClick={(e) => { e.preventDefault(); e.stopPropagation(); stop(e); }}
                 disabled={!!actionLoading}
-                className="flex items-center gap-1.5 px-4 py-2 btn-puffy btn-puffy-pink text-gray-700 font-bold text-sm rounded-2xl disabled:opacity-50 min-w-[80px] justify-center"
+                className="flex items-center gap-1.5 px-4 py-2 btn-puffy btn-puffy-pink text-gray-700 font-bold text-sm rounded-2xl disabled:opacity-50 min-w-[80px] justify-center cursor-pointer relative z-10"
               >
                 {actionLoading === 'stop'
                   ? <RefreshCw size={14} className="animate-spin" />
@@ -218,9 +240,10 @@ export default function ServerCard({ server, onRefresh, onDelete }: Props) {
             )}
             {canRestart && (
               <button
-                onClick={restart}
+                type="button"
+                onClick={(e) => { e.preventDefault(); e.stopPropagation(); restart(e); }}
                 disabled={!!actionLoading}
-                className="flex items-center gap-1.5 px-4 py-2 btn-puffy text-gray-700 font-bold text-sm rounded-2xl disabled:opacity-50 min-w-[90px] justify-center"
+                className="flex items-center gap-1.5 px-4 py-2 btn-puffy text-gray-700 font-bold text-sm rounded-2xl disabled:opacity-50 min-w-[90px] justify-center cursor-pointer relative z-10"
               >
                 {actionLoading === 'restart'
                   ? <RefreshCw size={14} className="animate-spin" />
@@ -229,15 +252,48 @@ export default function ServerCard({ server, onRefresh, onDelete }: Props) {
                 {actionLoading === 'restart' ? t('server_detail.processing') : t('server.action.restart')}
               </button>
             )}
+            {canForceKill && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  forceKill(e)
+                }}
+                disabled={!!actionLoading}
+                className="flex items-center gap-1.5 px-4 py-2 btn-puffy btn-puffy-violet text-gray-700 font-bold text-sm rounded-2xl disabled:opacity-50 min-w-[100px] justify-center cursor-pointer relative z-10"
+              >
+                {actionLoading === 'force_kill'
+                  ? <RefreshCw size={14} className="animate-spin" />
+                  : <Zap size={14} />
+                }
+                {actionLoading === 'force_kill' ? t('server_detail.processing') : t('server.action.force_kill')}
+              </button>
+            )}
           </>
         ) : (
           (isInstalling || server.status === 'starting' || server.status === 'stopping') && (
-            // [TSK-02 改修] 遷移中表示をコンソール画面のデザイン
-            // (RefreshCw スピナー + server_detail.processing テキスト) に統一する。
-            <span className="flex items-center gap-1.5 text-xs text-gray-400 font-semibold px-2 animate-pulse">
-              <RefreshCw size={12} className="animate-spin" />
-              {t('server_detail.processing')}
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="flex items-center gap-1.5 text-xs text-gray-400 font-semibold px-2 animate-pulse">
+                <RefreshCw size={12} className="animate-spin" />
+                {t('server_detail.processing')}
+              </span>
+              {canForceKill && !isInstalling && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    forceKill(e)
+                  }}
+                  disabled={actionLoading === 'force_kill'}
+                  className="flex items-center gap-1.5 px-3 py-1.5 btn-puffy btn-puffy-violet text-gray-700 font-bold text-xs rounded-xl disabled:opacity-50 cursor-pointer relative z-10"
+                >
+                  {actionLoading === 'force_kill' ? <RefreshCw size={12} className="animate-spin" /> : <Zap size={12} />}
+                  {t('server.action.force_kill')}
+                </button>
+              )}
+            </div>
           )
         )}
 
