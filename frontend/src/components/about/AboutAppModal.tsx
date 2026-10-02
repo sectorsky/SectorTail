@@ -52,7 +52,7 @@
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ChevronDown, Info, Package, Search, X } from 'lucide-react'
+import { ChevronDown, Info, Package, Search, X, RefreshCw } from 'lucide-react'
 import toast from 'react-hot-toast'
 
 import { useI18n } from '@/contexts/I18nContext'
@@ -169,6 +169,23 @@ export default function AboutAppModal({ open, onClose }: { open: boolean; onClos
     summaryRef.current = summary
     tRef.current = t
   })
+
+  // [今回追加] 無限スクロール用 IntersectionObserver
+  const observerRef = useRef<IntersectionObserver | null>(null)
+  const loadMoreRef = useCallback((node: HTMLDivElement | null) => {
+    if (observerRef.current) {
+      observerRef.current.disconnect()
+      observerRef.current = null
+    }
+    if (node) {
+      observerRef.current = new IntersectionObserver((entries) => {
+        if (entries[0].isIntersecting) {
+          setVisibleCount((c) => c + VISIBLE_COUNT_STEP)
+        }
+      }, { rootMargin: '100px' })
+      observerRef.current.observe(node)
+    }
+  }, [])
 
   // PC / モバイルの出現アニメーション分岐用 (SSR 安全のため useEffect 内でのみ window を参照)。
   useEffect(() => {
@@ -591,13 +608,12 @@ export default function AboutAppModal({ open, onClose }: { open: boolean; onClos
           <>
             <div className="space-y-2">{visibleItems.map((item) => renderRow(ecosystem, item))}</div>
             {remaining > 0 && (
-              <button
-                type="button"
-                onClick={() => setVisibleCount((c) => c + VISIBLE_COUNT_STEP)}
-                className="w-full rounded-2xl bg-pastel-blue/20 px-4 py-2 text-sm font-black text-blue-700 transition-colors hover:bg-pastel-blue/40 dark:text-blue-300"
-              >
-                {t('about.show_more', { count: remaining })}
-              </button>
+              <div ref={loadMoreRef} className="py-4 text-center">
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-gray-400">
+                  <RefreshCw size={14} className="animate-spin" />
+                  {t('common.loading')}
+                </span>
+              </div>
             )}
           </>
         )}

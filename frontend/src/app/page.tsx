@@ -34,6 +34,7 @@ import LanguageSelector from '@/components/LanguageSelector'
 import { DoorOpen, Info } from 'lucide-react'
 // [今回追加: TSK-02/TSK-03] 「アプリについて」共通モーダル (ログイン前でも利用可能)
 import AboutAppModal from '@/components/about/AboutAppModal'
+import ThemeToggle from '@/components/ThemeToggle'
 
 export default function LoginPage() {
   const { login, loginWithMfa, user, isLoading } = useAuth()
@@ -168,7 +169,11 @@ export default function LoginPage() {
 
   if (!mounted || isLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-light dark:bg-gradient-dark">
+      <div className="min-h-screen flex items-center justify-center bg-gradient-light dark:bg-gradient-dark relative overflow-hidden">
+        <div className="absolute right-4 top-4 z-20 flex items-center gap-2">
+          <ThemeToggle />
+          <LanguageSelector />
+        </div>
         <div className="text-center">
           {/* [改修①] ロゴ背景 (グラデーション + 角丸 + 影) の表示領域を削除し、
               icon-pwa.svg をコンテナ (w-16 h-16) いっぱいに表示する。
@@ -190,7 +195,8 @@ export default function LoginPage() {
     <div className="min-h-screen flex items-center justify-center bg-gradient-light dark:bg-gradient-dark relative overflow-hidden">
       {/* [改修②] 言語切替を全体設定と同デザインのリッチセレクター (国旗付き) に変更。
           ログイン / MFA 両画面で共通表示される。 */}
-      <div className="absolute right-4 top-4 z-20">
+      <div className="absolute right-4 top-4 z-20 flex items-center gap-2">
+        <ThemeToggle />
         <LanguageSelector />
       </div>
       <div className="absolute top-20 left-20 w-64 h-64 bg-pastel-pink/30 rounded-full blur-3xl pointer-events-none" />
