@@ -329,3 +329,29 @@ textarea {
 input[type="checkbox"]:not(.sr-only) {
   accent-color: var(--color-pastel-blue) !important;
 }
+
+/*
+ * スクロールバーのカスタマイズ
+ * 長い文字列（Javaのパスなど）の横スクロールを容易にするため、
+ * 少し太めで掴みやすいデザインを適用。
+ */
+.custom-scrollbar::-webkit-scrollbar {
+  height: 8px;
+  width: 8px;
+}
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}
+.dark .custom-scrollbar::-webkit-scrollbar-thumb {
+  background: #475569;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+.dark .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: #64748b;
+}

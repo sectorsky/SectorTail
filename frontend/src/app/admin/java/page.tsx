@@ -5,7 +5,7 @@ import AppLayout from '@/components/layout/AppLayout'
 import { javaApi, serverApi } from '@/lib/api'
 import { useI18n } from '@/contexts/I18nContext'
 import { extractErrorMessage } from '@/lib/utils'
-import { Download, Info, RefreshCw, Search, Terminal } from 'lucide-react'
+import { Download, Info, RefreshCw, Search, Terminal, X } from 'lucide-react'
 import toast from 'react-hot-toast'
 
 type JavaRuntime = {
@@ -28,10 +28,12 @@ export default function JavaManagementPage() {
   const [javas, setJavas] = useState<JavaRuntime[]>([])
   const [loading, setLoading] = useState(true)
   const [systemInfo, setSystemInfo] = useState<SystemInfo | null>(null)
-  const [mcVersion, setMcVersion] = useState('1.20.4')
+  const [mcVersion, setMcVersion] = useState('1.21.1')
+  const [isCustomMcVersion, setIsCustomMcVersion] = useState(false)
   const [requiredMajor, setRequiredMajor] = useState<number | null>(null)
   const [requiredLoading, setRequiredLoading] = useState(false)
   const [downloadVersion, setDownloadVersion] = useState('21')
+  const [isCustomDownloadVersion, setIsCustomDownloadVersion] = useState(false)
   const [downloading, setDownloading] = useState(false)
   const isTermux = systemInfo?.is_termux === true || systemInfo?.os === 'termux'
 
@@ -114,18 +116,22 @@ export default function JavaManagementPage() {
               <table className="w-full min-w-[680px] text-sm">
                 <thead>
                   <tr className="border-b-2 border-pastel-blue/20 text-left text-xs font-black text-gray-500 dark:text-gray-300">
-                    <th className="px-3 py-2">{t('java.column.major')}</th>
-                    <th className="px-3 py-2">{t('java.column.path')}</th>
-                    <th className="px-3 py-2">{t('java.column.vendor')}</th>
-                    <th className="px-3 py-2">{t('java.column.arch')}</th>
-                    <th className="px-3 py-2">{t('java.column.platform')}</th>
+                    <th className="px-3 py-2 whitespace-nowrap">{t('java.column.major')}</th>
+                    <th className="px-3 py-2 whitespace-nowrap w-1/2">{t('java.column.path')}</th>
+                    <th className="px-3 py-2 whitespace-nowrap">{t('java.column.vendor')}</th>
+                    <th className="px-3 py-2 whitespace-nowrap">{t('java.column.arch')}</th>
+                    <th className="px-3 py-2 whitespace-nowrap">{t('java.column.platform')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {javas.map((item, index) => (
                     <tr key={`${item.version ?? 'java'}-${index}`} className="border-b border-pastel-blue/10">
                       <td className="px-3 py-3 font-bold text-gray-700 dark:text-white">{item.version ?? t('common.unknown')}</td>
-                      <td className="max-w-[340px] truncate px-3 py-3 font-mono text-xs text-gray-500" title={item.path}>{item.path ?? t('common.unknown')}</td>
+                      <td className="px-3 font-mono text-xs text-gray-500 max-w-[340px]">
+                        <div className="overflow-x-auto whitespace-nowrap py-3 custom-scrollbar">
+                          {item.path ?? t('common.unknown')}
+                        </div>
+                      </td>
                       <td className="px-3 py-3 text-gray-500">{item.vendor ?? t('common.unknown')}</td>
                       <td className="px-3 py-3 text-gray-500">{item.arch ?? t('common.unknown')}</td>
                       <td className="px-3 py-3 text-gray-500">{isTermux ? t('java.platform.termux') : (systemInfo?.os ?? t('common.unknown'))}</td>
@@ -145,7 +151,40 @@ export default function JavaManagementPage() {
             </div>
             <label className="mb-2 block text-sm font-bold text-gray-700 dark:text-white">{t('java.required.input_label')}</label>
             <div className="flex gap-2">
-              <input value={mcVersion} onChange={event => setMcVersion(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') void checkRequiredJava() }} className={INPUT_CLASS} placeholder="1.20.4" />
+              {isCustomMcVersion ? (
+                <div className="relative flex-1">
+                  <input autoFocus value={mcVersion} onChange={event => setMcVersion(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') void checkRequiredJava() }} className={INPUT_CLASS} placeholder="1.21.1" />
+                  <button type="button" onClick={() => { setIsCustomMcVersion(false); setMcVersion('1.21.1'); }} className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200" title={t('common.cancel')}>
+                    <X size={16} />
+                  </button>
+                </div>
+              ) : (
+                <select
+                  value={mcVersion}
+                  onChange={event => {
+                    if (event.target.value === 'custom') {
+                      setIsCustomMcVersion(true)
+                      setMcVersion('')
+                    } else {
+                      setMcVersion(event.target.value)
+                    }
+                  }}
+                  className={INPUT_CLASS}
+                >
+                  <option value="1.21.1">1.21.1</option>
+                  <option value="1.21">1.21</option>
+                  <option value="1.20.4">1.20.4</option>
+                  <option value="1.20.1">1.20.1</option>
+                  <option value="1.19.4">1.19.4</option>
+                  <option value="1.19.2">1.19.2</option>
+                  <option value="1.18.2">1.18.2</option>
+                  <option value="1.17.1">1.17.1</option>
+                  <option value="1.16.5">1.16.5</option>
+                  <option value="1.12.2">1.12.2</option>
+                  <option value="1.8.8">1.8.8</option>
+                  <option value="custom">手動入力 (Custom)...</option>
+                </select>
+              )}
               <button type="button" onClick={() => void checkRequiredJava()} disabled={requiredLoading} className="btn-puffy shrink-0 px-4 text-sm font-bold text-gray-700 disabled:opacity-50">
                 {requiredLoading ? <RefreshCw size={15} className="animate-spin" /> : t('java.required.check_button')}
               </button>
@@ -159,8 +198,34 @@ export default function JavaManagementPage() {
               <h2 className="text-xl font-black text-gray-800 dark:text-white">{t('java.download.title')}</h2>
             </div>
             <label className="mb-2 block text-sm font-bold text-gray-700 dark:text-white">{t('java.download.major_label')}</label>
-            <input list="java-major-versions" inputMode="numeric" value={downloadVersion} onChange={event => setDownloadVersion(event.target.value)} className={INPUT_CLASS} />
-            <datalist id="java-major-versions"><option value="8" /><option value="11" /><option value="17" /><option value="21" /><option value="25" /></datalist>
+            {isCustomDownloadVersion ? (
+              <div className="relative">
+                <input autoFocus inputMode="numeric" value={downloadVersion} onChange={event => setDownloadVersion(event.target.value)} className={INPUT_CLASS} placeholder="e.g. 21" />
+                <button type="button" onClick={() => { setIsCustomDownloadVersion(false); setDownloadVersion('21'); }} className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200" title={t('common.cancel')}>
+                  <X size={16} />
+                </button>
+              </div>
+            ) : (
+              <select
+                value={downloadVersion}
+                onChange={event => {
+                  if (event.target.value === 'custom') {
+                    setIsCustomDownloadVersion(true)
+                    setDownloadVersion('')
+                  } else {
+                    setDownloadVersion(event.target.value)
+                  }
+                }}
+                className={INPUT_CLASS}
+              >
+                <option value="25">Java 25 (Latest)</option>
+                <option value="21">Java 21 (LTS)</option>
+                <option value="17">Java 17 (LTS)</option>
+                <option value="11">Java 11 (LTS)</option>
+                <option value="8">Java 8 (LTS)</option>
+                <option value="custom">手動入力 (Custom)...</option>
+              </select>
+            )}
             {isTermux && (
               <div className="mt-4 flex items-start gap-2 rounded-2xl border border-amber-300/60 bg-amber-50 px-3 py-3 text-xs text-amber-700 dark:border-amber-700/40 dark:bg-amber-900/20 dark:text-amber-300">
                 <Info size={16} className="mt-0.5 shrink-0" /> <span>{t('java.termux_hint')}</span>

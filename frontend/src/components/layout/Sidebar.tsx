@@ -299,7 +299,7 @@ export default function Sidebar() {
     ...(canSeeAdminSection ? visibleAdminItems.map(item => item.href) : []),
   ]
 
-  const SidebarContent = ({ onClose }: { onClose?: () => void }) => (
+  const renderSidebarContent = (onClose?: () => void) => (
     <div className="flex flex-col h-full">
       <div className="px-4 py-5 border-b border-pastel-blue/20 dark:border-dream-border">
         <div className="flex items-center gap-3">
@@ -409,7 +409,7 @@ export default function Sidebar() {
           fixed 配置のため既存レイアウトへの影響はない。 */}
       <AboutAppModal open={aboutOpen} onClose={() => setAboutOpen(false)} />
       <aside className="hidden lg:flex w-64 flex-shrink-0 bg-white/80 dark:bg-dream-surface/80 backdrop-blur-md border-r border-pastel-blue/20 dark:border-dream-border h-screen sticky top-0 flex-col">
-        <SidebarContent />
+        {renderSidebarContent()}
       </aside>
       <div className="lg:hidden fixed top-3 left-3 z-50">
         <button
@@ -450,7 +450,7 @@ export default function Sidebar() {
               transition={{ type: 'spring', damping: 25, stiffness: 300 }}
               className="fixed top-0 left-0 h-full w-72 bg-white dark:bg-dream-surface shadow-2xl z-50 lg:hidden flex flex-col"
             >
-              <SidebarContent onClose={() => setOpen(false)} />
+              {renderSidebarContent(() => setOpen(false))}
             </motion.div>
           </>
         )}
