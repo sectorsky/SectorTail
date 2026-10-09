@@ -145,14 +145,16 @@ async def modrinth_install(
         created_by=current_user.username, source="auto",
     )
 
+    from services.task_manager import TaskManager
+    task = TaskManager.create(label=f"Install Mod: {filename}", task_type="install", server_id=server_id)
     background_tasks.add_task(
         _download_mod,
-        file_url, filename, dest_dir
+        file_url, filename, dest_dir, None, task.id
     )
     return {"message": f"i18n:api.mods.download_started?key={filename}"}
 
 
-async def _download_mod(url: str, filename: str, dest_dir: str, headers: dict | None = None):
+async def _download_mod(url: str, filename: str, dest_dir: str, headers: dict | None = None, task_id: str | None = None):
     """mod/plugin ファイルを dest_dir へダウンロードする共通処理。
 
     [今回改修] headers パラメータを追加。
@@ -160,18 +162,32 @@ async def _download_mod(url: str, filename: str, dest_dir: str, headers: dict | 
     ダウンロードできるようにするための拡張 (省略時は従来通りヘッダなし)。
     OS 依存の処理はなく、Windows / Ubuntu / Termux で同一に動作する。
     """
+    from services.task_manager import TaskManager
     os.makedirs(dest_dir, exist_ok=True)
     dest = os.path.join(dest_dir, filename)
     try:
+        if task_id:
+            TaskManager.update(task_id, 0, "Connecting...")
         async with httpx.AsyncClient(timeout=120, follow_redirects=True) as client:
             async with client.stream("GET", url, headers=headers) as resp:
                 resp.raise_for_status()
+                total_size = int(resp.headers.get("content-length", 0))
+                downloaded = 0
+                
                 with open(dest, "wb") as f:
                     async for chunk in resp.aiter_bytes(65536):
                         f.write(chunk)
+                        downloaded += len(chunk)
+                        if task_id and total_size > 0:
+                            progress = int((downloaded / total_size) * 100)
+                            TaskManager.update(task_id, progress, f"Downloading: {progress}%")
         logger.info(f"Mod downloaded: {dest}")
+        if task_id:
+            TaskManager.done(task_id, "Download complete")
     except Exception as e:
         logger.error(f"Mod download failed: {e}")
+        if task_id:
+            TaskManager.error(task_id, str(e))
 
 
 # ─────────────────────────────────────────────────────────────
@@ -277,10 +293,13 @@ async def curseforge_install(
         created_by=current_user.username, source="auto",
     )
 
+    from services.task_manager import TaskManager
+    task = TaskManager.create(label=f"Install Mod: {filename}", task_type="install", server_id=server_id)
     background_tasks.add_task(
         _download_mod,
         file_url, filename, dest_dir,
         {"x-api-key": settings.CURSEFORGE_API_KEY},
+        task.id
     )
     return {"message": f"i18n:api.mods.download_started?key={filename}"}
 

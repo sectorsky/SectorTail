@@ -15,7 +15,7 @@
  */
 import Link from 'next/link'
 import { motion } from 'framer-motion'
-import { Archive, Calendar, FolderOpen, Map, Settings, Terminal, Users } from 'lucide-react'
+import { Archive, Calendar, FolderOpen, Map, Settings, Terminal, Users, Package } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import { useAuth } from '@/contexts/AuthContext'
@@ -32,6 +32,7 @@ interface Props {
 const LINKS = [
   { key: 'console',   icon: Terminal,   color: 'from-blue-400 to-cyan-400',     perm: PERM.CONSOLE_READ },
   { key: 'files',     icon: FolderOpen, color: 'from-yellow-400 to-orange-400', perm: PERM.FILE_READ },
+  { key: 'mods',      icon: Package,    color: 'from-pink-400 to-rose-400',     perm: PERM.FILE_READ },
   { key: 'backup',    icon: Archive,    color: 'from-purple-400 to-pink-400',   perm: PERM.BACKUP_READ },
   { key: 'scheduler', icon: Calendar,   color: 'from-yellow-400 to-amber-400',  perm: PERM.SCHEDULER_READ },
   { key: 'players',   icon: Users,      color: 'from-green-400 to-teal-400',    perm: PERM.PLAYER_READ },

@@ -51,7 +51,7 @@ const NAV_ITEMS: NavItem[] = [
   // [第4回追加: 監査 Phase2] アラート設定 / インシデント履歴
   { href: '/alerts',     labelKey: 'nav.alerts',      icon: BellRing, requiredPermission: 'menu.alerts.read' },
   { href: '/alerts/incidents', labelKey: 'nav.alert_incidents', icon: History, requiredPermission: 'menu.alerts.read' },
-  { href: '/mods',       labelKey: 'nav.mods',        icon: Package, requiredPermission: 'menu.mods.read' },
+  // { href: '/mods',       labelKey: 'nav.mods',        icon: Package, requiredPermission: 'menu.mods.read' },
   { href: '/files',      labelKey: 'nav.files',       icon: FolderOpen, requiredPermission: 'menu.files.read' },
   // [今回改修] サイドメニューの「サーバー間転送」(/transfer) は削除。
   // 転送機能はファイルマネージャーの右クリック/一括操作メニューに統合された。

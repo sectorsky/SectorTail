@@ -43,6 +43,9 @@ from routers.licenses import router as licenses_router  # [今回追加] ライ�
 from routers.users_me import me_router as users_me_router
 from routers.server_scope import router as server_scope_router  # [今回追加] サーバースコープ補助 API
 from routers.server_tags import router as server_tags_router
+from routers.server_mods import router as server_mods_router
+from routers.server_mods_search import router as server_mods_search_router
+from routers.server_mods_updates import router as server_mods_updates_router
 from routers import import_sessions  # [今回追加: インポート刷新 Part 02] 共通 Import Session 管理 API
 from routers import import_local      # [今回追加: インポート刷新 Part 04] ローカル登録 (directory/orphan) API
 from services.metrics_service   import MetricsCollector
@@ -275,6 +278,9 @@ app.include_router(delegation.router,  prefix="/api/delegation", tags=["delegati
 app.include_router(security.router,    prefix="/api/security",   tags=["security"])
 app.include_router(servers.router,     prefix="/api/servers",   tags=["servers"])
 app.include_router(server_tags_router, prefix="/api/servers",   tags=["server-tags"])
+app.include_router(server_mods_router, prefix="/api/servers",   tags=["server-mods"])
+app.include_router(server_mods_search_router, prefix="/api/servers",   tags=["server-mods-search"])
+app.include_router(server_mods_updates_router, prefix="/api/servers",   tags=["server-mods-updates"])
 app.include_router(console.router,     prefix="/api/console",   tags=["console"])
 app.include_router(files.router,       prefix="/api/files",     tags=["files"])
 app.include_router(backup.router,      prefix="/api/backup",    tags=["backup"])

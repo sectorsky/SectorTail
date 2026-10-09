@@ -141,7 +141,7 @@ async def update_settings(
     # [AUDIT-07] 保存した設定を実行時参照側に即時反映させるためキャッシュを破棄
     invalidate_app_settings_cache()
     # [i18n] ハードコードされていた英語メッセージを i18n キー形式に変更
-    return {"message": "i18n:api.settings_saved"}
+    return {"message": "i18n:api.settings.saved"}
 
 
 # ── [F-013] OAuth クライアント設定 (client_secret のバックエンド金庫) ────

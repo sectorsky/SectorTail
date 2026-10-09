@@ -30,6 +30,7 @@ export function useServerPageTitle(serverId: string, pageTitleKey: string) {
   const [serverName, setServerName] = useState('')
 
   useEffect(() => {
+    if (!serverId) return
     let cancelled = false
     serverApi.get(serverId)
       .then((res) => {

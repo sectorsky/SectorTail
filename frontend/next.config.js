@@ -28,6 +28,9 @@ const withSerwist = withSerwistInit({
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  experimental: {
+    middlewareClientMaxBodySize: '1024mb',
+  },
 
   /**
    * [Termux修正] outputFileTracingRoot
