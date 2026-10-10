@@ -1,19 +1,18 @@
-import os
 import json
-import zipfile
-import shutil
 import logging
-import httpx
+import os
+import shutil
 import tempfile
-import asyncio
-from typing import Dict, Any
+import zipfile
 
-from sqlalchemy import select
+import httpx
 from database import async_session_maker
 from models import MinecraftServer
-from services.task_manager import TaskManager
-from services.path_safety import safe_join
+from sqlalchemy import select
+
 from services import alert_events as _alertevt
+from services.path_safety import safe_join
+from services.task_manager import TaskManager
 
 logger = logging.getLogger(__name__)
 
@@ -102,7 +101,7 @@ async def run_modpack_install(task_id: str, server_id: str, file_url: str, provi
                                 f.write(resp.content)
 
                             success_count += 1
-                        except Exception as e:
+                        except Exception as e:  # noqa: BLE001
                             logger.error(f"Failed to download modpack file: {e}")
 
                         # Update progress
@@ -165,7 +164,7 @@ async def run_modpack_install(task_id: str, server_id: str, file_url: str, provi
                                     with open(target_abs, "wb") as outf:
                                         outf.write(dl.content)
                                     success_count += 1
-                        except Exception as e:
+                        except Exception as e:  # noqa: BLE001
                             logger.error(f"Failed to download Curseforge mod {pid}/{fid}: {e}")
 
                         progress = 40 + int((i / max(total_files, 1)) * 50)
@@ -182,14 +181,14 @@ async def run_modpack_install(task_id: str, server_id: str, file_url: str, provi
         )
         TaskManager.done(task_id, detail="Modpack installation complete")
 
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         logger.exception("Modpack installation failed")
         TaskManager.error(task_id, detail=f"Failed: {str(e)}")
 
 
 def _copy_overrides(src_dir: str, dst_dir: str):
     """Safely copy overrides while preventing path traversal"""
-    for root, dirs, files in os.walk(src_dir):
+    for root, dirs, files in os.walk(src_dir):  # noqa: B007
         rel_dir = os.path.relpath(root, src_dir)
         target_dir = safe_join(dst_dir, rel_dir)
         os.makedirs(target_dir, exist_ok=True)

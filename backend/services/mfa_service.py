@@ -17,7 +17,6 @@ import logging
 from datetime import timedelta
 
 import pyotp
-
 from core.config import settings
 from core.crypto import decrypt_str, encrypt_str
 

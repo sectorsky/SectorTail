@@ -67,11 +67,10 @@ def test_new_uuid7_timestamp_is_unix_ms():
 
 async def _create_and_verify(db_path):
     """一時 SQLite に import 2 テーブルを作成し、必須カラム検証と PRAGMA を確認する。"""
+    import models  # noqa: F401  (メタデータ登録)
+    from database import _IMPORT_REQUIRED_COLUMNS, Base, _set_sqlite_pragma, _verify_import_tables
     from sqlalchemy import event
     from sqlalchemy.ext.asyncio import create_async_engine
-
-    from database import Base, _IMPORT_REQUIRED_COLUMNS, _set_sqlite_pragma, _verify_import_tables
-    import models  # noqa: F401  (メタデータ登録)
 
     engine = create_async_engine(f"sqlite+aiosqlite:///{db_path}")
     event.listen(engine.sync_engine, "connect", _set_sqlite_pragma)
@@ -104,9 +103,8 @@ def test_import_tables_created_and_pragma(tmp_path):
 
 async def _verify_missing_column_raises(db_path):
     """必須カラムが欠落したテーブルに対し _verify_import_tables が RuntimeError を送出すること。"""
-    from sqlalchemy.ext.asyncio import create_async_engine
-
     from database import _verify_import_tables
+    from sqlalchemy.ext.asyncio import create_async_engine
 
     engine = create_async_engine(f"sqlite+aiosqlite:///{db_path}")
     try:

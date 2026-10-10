@@ -22,20 +22,18 @@
 """
 
 import json
-from typing import Any, List, Optional
+from typing import Annotated, Any, List, Optional
 
+from core.dependencies import CurrentUser, DbSession
+from core.security import require_permission
 from fastapi import APIRouter, Depends, HTTPException, Request
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-
-from core.security import get_current_user, require_permission
-from database import get_db
-from models import AuditLog, DelegationRule, User
+from models import DelegationRule, User
 from schemas import DelegationRuleCreate, DelegationRuleOut, DelegationRuleUpdate
-from services import audit_service
+from services import audit_service, session_registry
 from services import delegation_service as deleg
 from services import security_notification_service as secnotify
-from services import session_registry
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter()
 
@@ -99,7 +97,7 @@ async def _validate_rule_references(
     server_ids: List[str],
 ) -> None:
     """存在チェック: ロール / permission / サーバー (admin は全操作可能のため省略可)。"""
-    from models import Permission, Role, MinecraftServer  # 局所 import
+    from models import MinecraftServer, Permission, Role  # 局所 import
 
     role_list = [str(x) for x in role_ids or []]
     if role_list:
@@ -134,8 +132,8 @@ async def _validate_rule_references(
 @router.get("/rules", response_model=List[DelegationRuleOut])
 @router.get("/rules/", response_model=List[DelegationRuleOut])
 async def list_rules(
-    db: AsyncSession = Depends(get_db),
-    _=Depends(require_permission("delegation.read")),
+    *, db: DbSession,
+    _: Annotated[Any, Depends(require_permission("delegation.read"))],
 ):
     """委任ルール一覧 (granter / delegatee の名前と、制限内容の展開込み)。"""
     rules = await deleg.list_rules(db)
@@ -146,10 +144,10 @@ async def list_rules(
 @router.post("/rules", response_model=DelegationRuleOut)
 @router.post("/rules/", response_model=DelegationRuleOut)
 async def create_rule(
-    payload: DelegationRuleCreate,
+    *, payload: DelegationRuleCreate,
     request: Request,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_permission("delegation.create")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_permission("delegation.create"))],
 ):
     """委任ルールを新規作成する。
 
@@ -223,11 +221,11 @@ async def create_rule(
 
 @router.patch("/rules/{rule_id}", response_model=DelegationRuleOut)
 async def update_rule(
-    rule_id: str,
+    *, rule_id: str,
     payload: DelegationRuleUpdate,
     request: Request,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_permission("delegation.update")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_permission("delegation.update"))],
 ):
     """委任ルールを編集する (全フィールド任意)。"""
     rule = await _get_rule_or_404(db, rule_id)
@@ -311,10 +309,10 @@ async def update_rule(
 
 @router.delete("/rules/{rule_id}")
 async def delete_rule(
-    rule_id: str,
+    *, rule_id: str,
     request: Request,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_permission("delegation.delete")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_permission("delegation.delete"))],
 ):
     rule = await _get_rule_or_404(db, rule_id)
     # [今回追加] 委任の削除は委任先の権限喪失のためセッション失効 + 通知
@@ -342,8 +340,8 @@ async def delete_rule(
 # ────────────────────────────────────────────────────────────
 @router.get("/rules/mine")
 async def get_my_delegation(
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(get_current_user),
+    *, db: DbSession,
+    current_user: CurrentUser,
 ):
     """ログイン中ユーザーに委任されている内容 (実効制約の合成結果) を返す。"""
     summary = await deleg.delegatee_summary(db, current_user)

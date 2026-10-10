@@ -49,7 +49,7 @@ export default function AppLayout({ children, title, requiredPermission }: AppLa
     if (!isLoading && !user) {
       routerRef.current.push('/')
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+   
   }, [user, isLoading])
   // 意図的に router を依存から外している（ref 経由で参照するため）
 

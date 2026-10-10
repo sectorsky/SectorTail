@@ -7,23 +7,21 @@
   - 既存クエリパラメータ (limit) と権限 (menu.audit.read) は維持。
 """
 
-from typing import List, Optional
+from typing import Annotated, Optional
 
-from fastapi import APIRouter, Depends, Query
-from sqlalchemy import or_, select
-from sqlalchemy.ext.asyncio import AsyncSession
-
+from core.dependencies import DbSession
 from core.security import require_permission
-from database import get_db
+from fastapi import APIRouter, Depends, Query
 from models import AuditLog, User
+from sqlalchemy import or_, select
 
 router = APIRouter()
 
 
 @router.get("/actions")
 async def list_audit_actions(
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_permission("menu.audit.read")),
+    *, db: DbSession,
+    current_user: Annotated[User, Depends(require_permission("menu.audit.read"))],
 ):
     """Return distinct action names, with an empty value reserved for all actions."""
     result = await db.execute(select(AuditLog.action).distinct().limit(500))
@@ -35,13 +33,13 @@ async def list_audit_actions(
 @router.get("")
 @router.get("/")
 async def list_audit_logs(
-    limit: int = Query(100, le=1000),
+    *, limit: Annotated[int, Query(100, le=1000)],
     action: Optional[str] = None,
     keyword: Optional[str] = None,
-    db: AsyncSession = Depends(get_db),
+    db: DbSession,
     # 監査ログの閲覧は menu.audit.read permission で制御する。
     # (User.role == "admin" は require_permission 内で短絡通過するため後方互換維持)
-    current_user=Depends(require_permission("menu.audit.read")),
+    current_user: Annotated[User, Depends(require_permission("menu.audit.read"))],
 ):
     stmt = (
         select(AuditLog, User.username).outerjoin(User, User.id == AuditLog.user_id).order_by(AuditLog.timestamp.desc())

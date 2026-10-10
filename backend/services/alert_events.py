@@ -128,10 +128,10 @@ async def emit_event(
     try:
         if _is_duplicate(server_id, event_type, label):
             return
-        from sqlalchemy.exc import IntegrityError  # 遅延 import (純粋関数の単体テストで依存を要求しない)
-
         from database import AsyncSessionLocal
         from models import ServerMetricEvent
+        from sqlalchemy.exc import IntegrityError  # 遅延 import (純粋関数の単体テストで依存を要求しない)
+
         from services.audit_service import sanitize_detail
 
         at = occurred_at or datetime.now(timezone.utc)

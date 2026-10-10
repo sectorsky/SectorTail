@@ -124,7 +124,6 @@ pytest.importorskip("routers.servers")
 
 from fastapi import FastAPI  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
-
 from routers import servers  # noqa: E402
 
 _LEGACY_ENDPOINTS = [

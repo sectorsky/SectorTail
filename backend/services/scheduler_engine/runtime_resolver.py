@@ -75,12 +75,11 @@ def build_runtime_state(server_id: Optional[str]) -> dict[str, Any]:
     #   platform_utils.py の Termux 安全版ヘルパーを使う。
     #   Windows / Ubuntu では従来通り psutil を直接呼ぶため、挙動は完全に変わらない。
     from core.platform_utils import (
+        cpu_percent_safe,
         is_termux,
         psutil_disk_root,
-        termux_cpu_percent,
-        cpu_percent_safe,
-        termux_memory_info,
         termux_disk_usage,
+        termux_memory_info,
     )
 
     if is_termux():
@@ -125,7 +124,7 @@ def build_runtime_state(server_id: Optional[str]) -> dict[str, Any]:
             loadavg = (0.0, 0.0, 0.0)
             try:
                 loadavg = psutil.getloadavg()  # type: ignore[attr-defined]
-            except Exception:
+            except Exception:  # noqa: BLE001
                 pass
             metrics.update(
                 {
@@ -171,7 +170,7 @@ def build_runtime_state(server_id: Optional[str]) -> dict[str, Any]:
                     logs = list(getattr(proc, "log_buffer", []) or [])[-50:]
                     if logs:
                         state["recent_logs"] = logs
-                except Exception:
+                except Exception:  # noqa: BLE001
                     pass
                 # オンラインプレイヤー数 (ログ末尾を簡易解析する場合のフォールバック)
                 pc = _guess_player_count(state["recent_logs"])
@@ -210,7 +209,7 @@ def _host_uptime_minutes() -> float:
                 first = f.readline().split()
             if first:
                 return max(0.0, float(first[0]) / 60.0)
-        except Exception:
+        except Exception:  # noqa: BLE001
             pass
         return 0.0
 
@@ -221,7 +220,7 @@ def _host_uptime_minutes() -> float:
         import time as _time
 
         return max(0.0, (_time.time() - boot) / 60.0)
-    except Exception:
+    except Exception:  # noqa: BLE001
         return 0.0
 
 
@@ -251,7 +250,7 @@ def _power_state() -> str:
         if battery.percent <= 20:
             return "low_power"
         return "battery"
-    except Exception:
+    except Exception:  # noqa: BLE001
         return "unknown"
 
 
@@ -271,7 +270,7 @@ def _sample_disk_io() -> dict[str, float]:
         bps = ((c.read_bytes - last_r) + (c.write_bytes - last_w)) / delta if last_ts > 0 else 0.0
         _LAST_DISK_IO.update(ts=now, read_bytes=c.read_bytes, write_bytes=c.write_bytes)
         return {"host_disk_io_mbps": max(0.0, bps / (1024 * 1024))}
-    except Exception:
+    except Exception:  # noqa: BLE001
         return {}
 
 
@@ -312,7 +311,7 @@ def _sample_net_io() -> dict[str, float]:
             "host_net_bandwidth_mbps": max(0.0, bps * 8.0 / 1_000_000.0),
             "host_net_err_increment": float(err_total),
         }
-    except Exception:
+    except Exception:  # noqa: BLE001
         return {}
 
 
@@ -338,7 +337,7 @@ def _sample_world_size(server_id: str, server_dir: str) -> tuple[float | None, f
             growth_mb = max(0.0, (total - prev["bytes"]) / (1024 * 1024))
         _LAST_WORLD_SIZE[server_id] = {"ts": time.time(), "bytes": total}
         return gb, growth_mb
-    except Exception:
+    except Exception:  # noqa: BLE001
         return None, None
 
 
@@ -352,7 +351,7 @@ def _guess_player_count(logs: list[str]) -> int:
         if m:
             try:
                 return int(m.group(1))
-            except Exception:
+            except Exception:  # noqa: BLE001
                 pass
     return 0
 
@@ -369,7 +368,7 @@ def _guess_chunk_loads_per_sec(logs: list[str]) -> float | None:
         if m:
             try:
                 return float(m.group(1))
-            except Exception:
+            except Exception:  # noqa: BLE001
                 continue
     return None
 
@@ -412,7 +411,7 @@ def _server_tags(server: Any) -> set[str]:
         from .server_status_bridge import server_tags as _bridge_tags
 
         return _bridge_tags(server)
-    except Exception:
+    except Exception:  # noqa: BLE001
         # フォールバック: 自動タグだけ
         tags: set[str] = set()
         for attr in ("server_type", "status"):

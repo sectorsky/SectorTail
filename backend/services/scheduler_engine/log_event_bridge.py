@@ -98,7 +98,7 @@ def scan_logs_and_record(server_id: str, log_buffer: list[str], tracker: Schedul
             try:
                 if rx.search(line):
                     tracker.record_event(server_id, f"{category}.{kind}")
-            except Exception:
+            except Exception:  # noqa: BLE001
                 continue
     if any_logged:
         # 「直近ログがあった」を log.any として記録 (no_log_for_minutes の検出に使う)

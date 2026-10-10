@@ -50,7 +50,7 @@ import os
 import secrets
 from typing import Dict, Optional, Tuple
 
-from core.crypto import encrypt_str, decrypt_str
+from core.crypto import decrypt_str, encrypt_str
 
 logger = logging.getLogger(__name__)
 

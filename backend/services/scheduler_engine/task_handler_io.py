@@ -26,7 +26,8 @@ from typing import Any, Optional
 import httpx
 
 from .task_handlers import TaskExecContext, TaskExecResult, register
-from .task_normalize import MASK as _MASK, is_sensitive_key
+from .task_normalize import MASK as _MASK
+from .task_normalize import is_sensitive_key
 
 logger = logging.getLogger(__name__)
 
@@ -159,7 +160,7 @@ def _safe_url_for_log(url: str) -> str:
             else:
                 pairs.append(pair)
         return base + "?" + "&".join(pairs)
-    except Exception:
+    except Exception:  # noqa: BLE001
         return url
 
 
@@ -177,7 +178,7 @@ def _coerce_body(body_raw: Any, content_type: str) -> tuple[Optional[bytes], Opt
     if "json" in ct:
         try:
             return None, json.loads(text)
-        except Exception:
+        except Exception:  # noqa: BLE001
             # JSON として読めなければ raw 送信にフォールバック
             return text.encode("utf-8"), None
     return text.encode("utf-8"), None

@@ -26,6 +26,7 @@ Pydantic スキーマ定義。
 
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Literal, Optional
+
 from pydantic import BaseModel, ConfigDict, Field, computed_field, field_serializer, model_validator
 
 

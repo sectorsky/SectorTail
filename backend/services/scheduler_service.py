@@ -27,8 +27,8 @@ from typing import Any, Optional
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
-from apscheduler.triggers.interval import IntervalTrigger
 from apscheduler.triggers.date import DateTrigger
+from apscheduler.triggers.interval import IntervalTrigger
 
 from services.notification_service import NotificationService
 from services.scheduler_engine import (
@@ -185,7 +185,7 @@ class SchedulerService:
             try:
                 run_date = datetime.fromisoformat((schedule.run_at or "").replace("Z", "+00:00"))
                 return DateTrigger(run_date=run_date)
-            except Exception:
+            except Exception:  # noqa: BLE001
                 return None
         return None
 
@@ -199,7 +199,7 @@ class SchedulerService:
                 for sid, proc in MinecraftManager.all().items():
                     try:
                         scan_logs_and_record(sid, list(getattr(proc, "log_buffer", []) or []), self.tracker)
-                    except Exception as exc:
+                    except Exception as exc:  # noqa: BLE001
                         logger.debug("scan_logs_and_record failed for %s: %s", sid, exc)
                     cur = getattr(proc, "status", "stopped") or "stopped"
                     last = self._last_server_status.get(sid)
@@ -214,7 +214,7 @@ class SchedulerService:
 
     async def _execute_profile(self, profile_id: str) -> None:
         from database import AsyncSessionLocal
-        from models import SchedulerProfile, MinecraftServer
+        from models import MinecraftServer, SchedulerProfile
         from sqlalchemy import select, update
 
         deps_snapshot = dict(self._run_history_status)
@@ -366,5 +366,5 @@ class SchedulerService:
     def record_backup_event(self, server_id: Optional[str], kind: str, value: Any = None) -> None:
         try:
             self.tracker.record_event(server_id or "", f"backup.{kind}")
-        except Exception:
+        except Exception:  # noqa: BLE001
             pass

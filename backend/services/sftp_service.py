@@ -1,5 +1,5 @@
-from fastapi import APIRouter, Depends, Request
-from core.security import require_admin
+from fastapi import APIRouter, Request
+
 """
 SFTP Server - asyncssh ベースの内蔵SFTPサーバー
 SectorTailのユーザー認証と連携し、各サーバーディレクトリへのアクセスを提供
@@ -24,17 +24,14 @@ SectorTailのユーザー認証と連携し、各サーバーディレクトリ�
   Windows / Ubuntu / Termux で同一コードパスで動作する。
 """
 
-import asyncio
-import logging
-import os
-import stat
-from datetime import datetime, timezone
-from pathlib import Path
-from typing import Optional
+import logging  # noqa: E402
+import os  # noqa: E402
+from datetime import datetime, timezone  # noqa: E402
+from typing import Optional  # noqa: E402
 
-import asyncssh
-
-from core.config import settings
+import asyncssh  # noqa: E402
+from core.config import settings  # noqa: E402
+from core.dependencies import AdminUser  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
@@ -328,7 +325,7 @@ sftp_router = APIRouter()
 
 
 @sftp_router.get("/status")
-async def sftp_status(request: Request, current_user=Depends(require_admin)):
+async def sftp_status(*, request: Request, current_user: AdminUser):
     service = getattr(request.app.state, "sftp", None)
     if service is None:
         return {
@@ -344,7 +341,7 @@ async def sftp_status(request: Request, current_user=Depends(require_admin)):
 
 
 @sftp_router.post("/restart")
-async def restart_sftp(request: Request, current_user=Depends(require_admin)):
+async def restart_sftp(*, request: Request, current_user: AdminUser):
     service = getattr(request.app.state, "sftp", None)
     if service is None:
         return {"success": False, "running": False}

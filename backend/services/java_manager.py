@@ -14,7 +14,6 @@ Fetches and manages Java binaries from Adoptium API
     検索にフォールバックする。
 """
 
-import asyncio
 import glob
 import logging
 import os
@@ -22,8 +21,9 @@ import platform
 import stat
 import tarfile
 import zipfile
-import httpx
 from pathlib import Path
+
+import httpx
 from core.config import settings
 from core.platform_utils import is_termux
 
@@ -114,7 +114,7 @@ def get_java_executable(java_dir: str) -> str:
     sys_os = platform.system().lower()
     exe = "java.exe" if sys_os == "windows" else "java"
     try:
-        for root, dirs, files in os.walk(java_dir):
+        for root, dirs, files in os.walk(java_dir):  # noqa: B007
             for f in files:
                 if f == exe:
                     full = os.path.join(root, f)
@@ -345,7 +345,7 @@ async def download_java(java_ver: int, target_dir: str) -> bool:
 
         # 実行権限付与 (Linux/Mac)
         if os_name != "windows":
-            for root, dirs, files in os.walk(target_dir):
+            for root, dirs, files in os.walk(target_dir):  # noqa: B007
                 for f in files:
                     path = os.path.join(root, f)
                     st = os.stat(path)

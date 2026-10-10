@@ -27,17 +27,16 @@ services/session_service.py に集約。API 直接実行でも同じ制約が必
 import re
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-
-from core.security import get_current_user, hash_password, verify_password
-from database import get_db
+from core.dependencies import CurrentUser, DbSession
+from core.security import hash_password, verify_password
+from fastapi import APIRouter, HTTPException, Request
 from models import AuditLog, User
 from schemas import PasswordChangeSelf, RoleBrief, UserOut
 from services import permission_service as perms
 from services import session_service as sessions
 from services import user_service as us
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter()
 
@@ -91,9 +90,9 @@ async def _get_self(db: AsyncSession, user_id: str) -> User:
 
 @me_router.patch("/me/language", response_model=UserOut)
 async def update_my_language(
-    body: dict,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(get_current_user),
+    *, body: dict,
+    db: DbSession,
+    current_user: CurrentUser,
 ):
     """ログイン中のユーザー自身の言語設定を更新する (既存機能・維持)。
 
@@ -147,8 +146,8 @@ async def update_my_language(
 
 @me_router.get("/me/permission-grants")
 async def list_my_permission_grants(
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(get_current_user),
+    *, db: DbSession,
+    current_user: CurrentUser,
 ):
     """[今回追加] 自分自身の個別権限一覧 (期限切れを含む)。"""
     return await perms.list_user_grants(db, current_user)
@@ -156,8 +155,8 @@ async def list_my_permission_grants(
 
 @me_router.get("/me/effective-permissions")
 async def get_my_effective_permissions(
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(get_current_user),
+    *, db: DbSession,
+    current_user: CurrentUser,
 ):
     """[今回追加] 自分自身の実効権限一覧 (ロール由来 + 個別由来の合成)。"""
     entries = await perms.user_effective_permissions(db, current_user)
@@ -166,10 +165,10 @@ async def get_my_effective_permissions(
 
 @me_router.post("/me/password")
 async def change_my_password(
-    payload: PasswordChangeSelf,
+    *, payload: PasswordChangeSelf,
     request: Request,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(get_current_user),
+    db: DbSession,
+    current_user: CurrentUser,
 ):
     """[今回追加] 自分自身のパスワード変更。変更後は全セッションを失効させる。
 
@@ -192,9 +191,9 @@ async def change_my_password(
 
 @me_router.get("/me/data-export")
 async def export_my_data(
-    request: Request,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(get_current_user),
+    *, request: Request,
+    db: DbSession,
+    current_user: CurrentUser,
 ):
     """[第6回追加: 指示3 / F-42] 自分のデータのエクスポート (自己サービス)。
 

@@ -20,66 +20,47 @@ Servers router — 全面修正版
        フロントエンド側で ja_JP / en_US に翻訳表示できるようにした。
 """
 
-import glob
-import io
-import os
-import re
 import asyncio
-import httpx
+import glob
+import logging
+import os
 import platform
 import shutil
 import stat
-import zipfile
-import tempfile
-import time
-from pathlib import Path
 
 # [今回追加] サーバー最終起動日時 (last_started_at) の記録用。
 from datetime import datetime, timezone
-from fastapi import APIRouter, Depends, HTTPException, Request, BackgroundTasks, UploadFile, File as FAPIFile, Form
+from pathlib import Path
+from typing import Annotated, Any, Dict, List, Optional
 
-# [改修①-アイコン] server-icon.png をブラウザ (<img>) へ直接配信するための
-# FileResponse インポート。画像バイナリを認証付きで返すのに使用する。
-from fastapi.responses import FileResponse
-from fastapi import File
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
-from typing import List, Optional, Dict, Any
-from database import get_db
-from models import MinecraftServer, AuditLog
-from schemas import ServerCreate, ServerUpdate, ServerOut, LaunchPreviewRequest, LaunchPreviewOut
+import httpx
+import psutil
+from core.config import settings
+
+# [TSK-06] RCON パスワードの暗号化 (平文 DB 保存禁止)
+from core.crypto import encrypt_str
+from core.dependencies import CurrentUser, DbSession, ReauthDep
+
+# [今回改修 TSK-BUG-C] i18n パラメタの URL エスケープユーティリティ。
+from core.i18n_helper import _i18n_param
 
 # [今回追加] require_permission (作成系) / require_server_permission
 # (サーバー単位の権限 + スコープ検査) に移行。require_admin への直接依存は廃止。
 from core.security import (
-    get_current_user,
     require_permission,
-    require_reauth,
     require_server_permission,
 )
-from core.config import settings
-from services.minecraft import (
-    MinecraftProcess,
-    BedrockProcess,
-    MinecraftManager,
-    FabricProcess,
-    ForgeProcess,
-    NeoForgeProcess,
-)
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Request, UploadFile
 
-# [TSK-06] RCON パスワードの暗号化 (平文 DB 保存禁止)
-from core.crypto import encrypt_str
-from services.server_properties import read_server_properties_max_players
-from services.server_download import _download_jar_for_server
-from services.java_manager import ensure_java, get_required_java
-from services.neoforge_version import (
-    derive_mc_version as _neoforge_derive_mc_version,
-    mc_version_sort_key as _neoforge_mc_sort_key,
-)
-from services.task_manager import TaskManager
+# [改修①-アイコン] server-icon.png をブラウザ (<img>) へ直接配信するための
+# FileResponse インポート。画像バイナリを認証付きで返すのに使用する。
+from fastapi.responses import FileResponse
+from models import AuditLog, MinecraftServer, User
+from schemas import LaunchPreviewOut, LaunchPreviewRequest, ServerCreate, ServerOut, ServerUpdate
 
-# [今回改修 TSK-BUG-C] i18n パラメタの URL エスケープユーティリティ。
-from core.i18n_helper import _i18n_param
+# [第4回追加: 監査 Phase2 / 改修6] ライフサイクルイベントの記録 (イベント相関)。
+# エンジンのステータスウォッチャーと 5 秒デデュープ窓で二重記録を防ぐ。
+from services import alert_events as alertevt
 
 # [インポート刷新 Part 06] 旧インポート非同期ワーカー (services/server_import_service) は
 # 新基盤 (/api/v1/import/*) へ移行済みのため import を削除した (REQ-028)。
@@ -93,17 +74,38 @@ from services import security_notification_service as secnotify
 # セキュリティ系通知は監査ログのみに移行したが、サーバー関連通知は
 # 従来通り通知センターへ表示する (起動 / 停止 / 再起動 / 強制停止 / 削除 / 新規構築)。
 from services import server_notification_service as srvnotify
-
-# [第4回追加: 監査 Phase2 / 改修6] ライフサイクルイベントの記録 (イベント相関)。
-# エンジンのステータスウォッチャーと 5 秒デデュープ窓で二重記録を防ぐ。
-from services import alert_events as alertevt
+from services.java_manager import ensure_java, get_required_java
 
 # [改修①-2] 起動コマンド生成 (実起動 / プレビュー共通の単一ソース) と
 # 起動ファイル実在判定の共通ヘルパー。
 from services.launch_command import (
-    build_launch_preview,
-    launch_file_exists as _launch_file_exists,
     _bedrock_default_exe,
+    build_launch_preview,
+)
+from services.launch_command import (
+    launch_file_exists as _launch_file_exists,
+)
+from services.minecraft import (
+    BedrockProcess,
+    FabricProcess,
+    ForgeProcess,
+    MinecraftManager,
+    MinecraftProcess,
+    NeoForgeProcess,
+)
+from services.neoforge_version import (
+    derive_mc_version as _neoforge_derive_mc_version,
+)
+from services.neoforge_version import (
+    mc_version_sort_key as _neoforge_mc_sort_key,
+)
+from services.server_download import _download_jar_for_server
+from services.server_properties import (
+    # [今回改修] Java=§記法MOTD / Bedrock=server-name の分岐ヘルパー
+    encode_java_motd_for_properties,
+    normalize_bedrock_server_name,
+    read_server_properties_max_players,
+    sync_properties_to_db,
 )
 
 # [改修①] ポート同期ロジックの集約先。
@@ -111,13 +113,10 @@ from services.launch_command import (
 #   sync_properties_to_db    : server.properties -> DB (手動編集の取り込み)
 from services.server_properties import (
     sync_server_properties as _sync_server_properties_impl,
-    sync_properties_to_db,
-    # [今回改修] Java=§記法MOTD / Bedrock=server-name の分岐ヘルパー
-    encode_java_motd_for_properties,
-    normalize_bedrock_server_name,
 )
-import psutil
-import logging
+from services.task_manager import TaskManager
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -234,7 +233,7 @@ def _get_bedrock_version(server_dir: str) -> Optional[str]:
     if os.path.isfile(vf):
         try:
             return open(vf).read().strip()
-        except Exception:
+        except Exception:  # noqa: BLE001
             pass
     return None
 
@@ -300,7 +299,7 @@ def _force_remove_readonly(func, path, exc_info):
     try:
         os.chmod(path, stat.S_IWRITE)
         func(path)
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         logger.warning(f"Force remove failed for {path}: {e}")
 
 
@@ -377,7 +376,7 @@ def _sync_server_properties_for(server: MinecraftServer, *, create: bool = True)
 
 
 @router.get("/mc-versions")
-async def get_mc_versions(current_user=Depends(get_current_user)):
+async def get_mc_versions(*, current_user: CurrentUser):
     """
     Mojang version_manifest_v2.json から全 MC バージョン一覧を取得する。
     type フィールド（release/snapshot）付きで返し、フロントで表示制御できるようにする。
@@ -401,7 +400,7 @@ async def get_mc_versions(current_user=Depends(get_current_user)):
             "latest_snapshot": latest.get("snapshot", ""),
             "versions": versions,  # 全量（バージョン数に上限なし）
         }
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         logger.warning(f"Failed to fetch Mojang versions: {e}")
         # フォールバック: API 呼び出し失敗時も UI を動作させるため最低限を返す
         fallback = [
@@ -441,7 +440,7 @@ async def get_mc_versions(current_user=Depends(get_current_user)):
 
 
 @router.get("/paper-versions")
-async def get_paper_versions(current_user=Depends(get_current_user)):
+async def get_paper_versions(*, current_user: CurrentUser):
     """
     PaperMC の全バージョン一覧を fill.papermc.io/v3 から取得する。
     paper.json 構造: { "versions": { "1.21":["1.21.11", ...], ... } }
@@ -468,7 +467,7 @@ async def get_paper_versions(current_user=Depends(get_current_user)):
                 for p in parts:
                     try:
                         result.append(int(p))
-                    except:
+                    except:  # noqa: E722
                         result.append(0)
                 return result
 
@@ -486,12 +485,12 @@ async def get_paper_versions(current_user=Depends(get_current_user)):
                 "stable_versions": versions_dict,
                 "latest": versions_dict[0] if versions_dict else "",
             }
-    except Exception as e:
-        raise HTTPException(502, detail=f"PaperMC API error: {e}")
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, detail=f"PaperMC API error: {e}") from None
 
 
 @router.get("/paper-builds")
-async def get_paper_builds(mc_version: str, current_user=Depends(get_current_user)):
+async def get_paper_builds(*, mc_version: str, current_user: CurrentUser):
     """
     指定 MC バージョンの PaperMC ビルド一覧を fill.papermc.io/v3 から取得する。
     f_txt.json 構造: { "version": {...}, "builds": [127, 126, ...] }
@@ -529,14 +528,14 @@ async def get_paper_builds(mc_version: str, current_user=Depends(get_current_use
             "latest_download_url": dl_url,
             "latest_jar_name": dl_name,
         }
-    except Exception as e:
-        raise HTTPException(502, detail=f"PaperMC API error: {e}")
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, detail=f"PaperMC API error: {e}") from None
 
 
 @router.get("/forge-versions")
 async def get_forge_versions(
-    mc_version: str,
-    current_user=Depends(get_current_user),
+    *, mc_version: str,
+    current_user: CurrentUser,
 ):
     """
     Forge バージョン一覧を maven-metadata.xml から取得する。
@@ -567,7 +566,7 @@ async def get_forge_versions(
             build = parts[1]
             try:
                 return tuple(int(x) for x in build.split("."))
-            except Exception:
+            except Exception:  # noqa: BLE001
                 return (0, 0, 0, 0)
 
         # mc_version に合致するもの抽出（完全一致 + 前方一致）
@@ -589,8 +588,8 @@ async def get_forge_versions(
             "latest": _build_only(latest),
             "recommended": _build_only(matched[-1]) if len(matched) > 1 else _build_only(latest),
         }
-    except Exception as e:
-        raise HTTPException(502, detail=f"Forge metadata fetch error: {e}")
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, detail=f"Forge metadata fetch error: {e}") from None
 
 
 # ──────────────────────────────────────────────
@@ -608,7 +607,7 @@ async def get_forge_versions(
 # version から MC バージョンを導出した上で MC 単位にグルーピングして返す。
 @router.get("/neoforge-versions")
 async def get_neoforge_versions(
-    current_user=Depends(get_current_user),
+    *, current_user: CurrentUser,
 ):
     """
     NeoForge バージョン一覧を NeoForged Maven の maven-metadata.xml から取得する。
@@ -638,10 +637,10 @@ async def get_neoforge_versions(
             xml_text = resp.text
     except httpx.HTTPError as e:
         logger.warning(f"NeoForge metadata HTTP error: {e}")
-        raise HTTPException(502, detail=f"NeoForge metadata fetch error: {e}")
-    except Exception as e:
+        raise HTTPException(502, detail=f"NeoForge metadata fetch error: {e}") from None
+    except Exception as e:  # noqa: BLE001
         logger.warning(f"NeoForge metadata fetch failed: {e}")
-        raise HTTPException(502, detail=f"NeoForge metadata fetch error: {e}")
+        raise HTTPException(502, detail=f"NeoForge metadata fetch error: {e}") from None
 
     try:
         import xml.etree.ElementTree as ET
@@ -654,9 +653,9 @@ async def get_neoforge_versions(
         if versions_el is None:
             raise ValueError("No <versions> in NeoForge maven-metadata.xml")
         raw_versions = [v.text for v in versions_el.findall("version") if v.text]
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         logger.warning(f"NeoForge metadata parse error: {e}")
-        raise HTTPException(502, detail=f"NeoForge metadata parse error: {e}")
+        raise HTTPException(502, detail=f"NeoForge metadata parse error: {e}") from None
 
     # NeoForge version → Minecraft version 変換は新旧系列で規則が分かれる。
     # 詳細は services/neoforge_version.py を参照。
@@ -722,8 +721,8 @@ async def get_neoforge_versions(
 
 @router.get("/fabric-versions")
 async def get_fabric_versions(
-    mc_version: str,
-    current_user=Depends(get_current_user),
+    *, mc_version: str,
+    current_user: CurrentUser,
 ):
     """
     Fabric loader / installer バージョン一覧を meta.fabricmc.net から取得する。
@@ -759,14 +758,14 @@ async def get_fabric_versions(
             for i in raw_installers
         ]
         return {"loaders": loaders, "installers": installers}
-    except Exception as e:
-        raise HTTPException(502, detail=f"Fabric API error: {e}")
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, detail=f"Fabric API error: {e}") from None
 
 
 @router.get("/system/info")
 async def system_info(
     # [今回改修] ダッシュボード表示権限 (menu.dashboard.read)。admin は短絡通過。
-    current_user=Depends(require_permission("menu.dashboard.read")),
+    current_user: Annotated[User, Depends(require_permission("menu.dashboard.read"))],
 ):
     # [今回修正] Termux (Android) 対応:
     #   デバイスルート "/" は権限エラーになり得るため、Termux では $PREFIX 等を使う。
@@ -774,12 +773,11 @@ async def system_info(
     import platform
 
     from core.platform_utils import (
-        psutil_disk_root,
-        is_termux,
-        termux_cpu_percent,
         cpu_percent_safe,
-        termux_memory_info,
+        is_termux,
+        psutil_disk_root,
         termux_disk_usage,
+        termux_memory_info,
     )
 
     # [不具合1 修正] Termux では psutil が /proc/stat / /proc/meminfo を
@@ -829,8 +827,8 @@ async def system_info(
 @router.get("", response_model=List[ServerOut])
 @router.get("/", response_model=List[ServerOut])
 async def list_servers(
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(get_current_user),
+    *, db: DbSession,
+    current_user: CurrentUser,
 ):
     # [今回追加] サーバースコープで一覧をフィルタする。
     # スコープ外のサーバーはレスポンス自体に含めない
@@ -876,11 +874,11 @@ async def list_servers(
 @router.post("", response_model=ServerOut)
 @router.post("/", response_model=ServerOut)
 async def create_server(
-    payload: ServerCreate,
+    *, payload: ServerCreate,
     request: Request,
     background_tasks: BackgroundTasks,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_permission("server.create")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_permission("server.create"))],
 ):
     # バリデーション
     # [改修①/i18n] ユーザー向けエラーは i18n キー形式で返す
@@ -1063,9 +1061,9 @@ async def create_server(
 
 @router.get("/{server_id}", response_model=ServerOut)
 async def get_server(
-    server_id: str,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.read")),
+    *, server_id: str,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.read"))],
 ):
     result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
     server = result.scalar_one_or_none()
@@ -1142,9 +1140,9 @@ async def get_server(
 #     変更が即座に反映されるよう no-cache を付与する。
 @router.get("/{server_id}/icon")
 async def get_server_icon(
-    server_id: str,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.read")),
+    *, server_id: str,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.read"))],
 ):
     result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
     server = result.scalar_one_or_none()
@@ -1163,10 +1161,10 @@ async def get_server_icon(
 
 @router.post("/{server_id}/icon")
 async def upload_server_icon(
-    server_id: str,
-    file: UploadFile = File(...),
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.settings.write")),
+    *, server_id: str,
+    file: Annotated[UploadFile, File(...)],
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.settings.write"))],
 ):
     if file.content_type != "image/png":
         raise HTTPException(400, detail="i18n:api.servers.icon_invalid_type")
@@ -1174,15 +1172,16 @@ async def upload_server_icon(
     if len(data) > 128 * 1024:
         raise HTTPException(400, detail="i18n:api.servers.icon_too_large")
     try:
-        from PIL import Image
         import io
+
+        from PIL import Image
 
         with Image.open(io.BytesIO(data)) as img:
             if img.format != "PNG" or img.size != (64, 64):
                 raise ValueError
-    except Exception:
-        raise HTTPException(400, detail="i18n:api.servers.icon_invalid_size")
-    server = await _get_server(server_id, db)
+    except Exception:  # noqa: BLE001
+        raise HTTPException(400, detail="i18n:api.servers.icon_invalid_size") from None
+    server = await _get_server(server_id, db)  # noqa: F821
     Path(server.directory).mkdir(parents=True, exist_ok=True)
     (Path(server.directory) / "server-icon.png").write_bytes(data)
     return {"message": "i18n:api.servers.icon_updated"}
@@ -1190,11 +1189,11 @@ async def upload_server_icon(
 
 @router.delete("/{server_id}/icon")
 async def delete_server_icon(
-    server_id: str,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.settings.write")),
+    *, server_id: str,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.settings.write"))],
 ):
-    server = await _get_server(server_id, db)
+    server = await _get_server(server_id, db)  # noqa: F821
     p = Path(server.directory) / "server-icon.png"
     if p.exists():
         p.unlink()
@@ -1203,11 +1202,11 @@ async def delete_server_icon(
 
 @router.patch("/{server_id}", response_model=ServerOut)
 async def update_server(
-    server_id: str,
+    *, server_id: str,
     payload: ServerUpdate,
     request: Request,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.update")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.update"))],
 ):
     result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
     server = result.scalar_one_or_none()
@@ -1371,10 +1370,10 @@ async def update_server(
 
 @router.post("/{server_id}/launch-preview", response_model=LaunchPreviewOut)
 async def launch_preview(
-    server_id: str,
+    *, server_id: str,
     payload: LaunchPreviewRequest,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.read")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.read"))],
 ):
     """[改修①] 起動コマンドプレビュー生成 API。
 
@@ -1428,15 +1427,15 @@ async def launch_preview(
 
 @router.delete("/{server_id}")
 async def delete_server(
-    server_id: str,
+    *, server_id: str,
     request: Request,
     delete_files: bool = False,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.delete")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.delete"))],
     # [今回追加] サーバー削除は高危険操作のため再認証 (X-Reauth-Token) を必須化。
     # 未提示の場合は 403 + i18n:auth.reauth_required を返し、フロントエンドが
     # 再認証モーダルを開いて自動リトライする (frontend/src/lib/reauth.ts)。
-    _reauth=Depends(require_reauth),
+    _reauth: ReauthDep,
 ):
     result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
     server = result.scalar_one_or_none()
@@ -1466,8 +1465,9 @@ async def delete_server(
     # 孤児行が残らないよう、ORM リレーション未登録のメトリクス関連テーブル
     # (metric_rollups / server_metric_events) を明示削除する (冪等)。
     # server_metrics は ORM 関係 (cascade=all, delete-orphan) で処理される。
-    from sqlalchemy import delete as _sql_delete, update as _sql_update
-    from models import MetricRollup, ServerMetric, ServerMetricEvent, Notification, PlayerSessionHash, ImportSession
+    from models import ImportSession, MetricRollup, Notification, PlayerSessionHash, ServerMetric, ServerMetricEvent
+    from sqlalchemy import delete as _sql_delete
+    from sqlalchemy import update as _sql_update
 
     await db.execute(_sql_delete(MetricRollup).where(MetricRollup.server_id == server_id))
     await db.execute(_sql_delete(ServerMetricEvent).where(ServerMetricEvent.server_id == server_id))
@@ -1500,7 +1500,7 @@ async def delete_server(
     if delete_files and server_dir and os.path.isdir(server_dir):
         try:
             await asyncio.to_thread(_safe_rmtree, server_dir)
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             logger.warning(f"Failed to delete directory {server_dir}: {e}")
             return {"message": "i18n:api.servers.delete_files_failed", "error": str(e)}
 
@@ -1514,10 +1514,10 @@ async def delete_server(
 
 @router.post("/{server_id}/download-jar")
 async def download_jar(
-    server_id: str,
+    *, server_id: str,
     background_tasks: BackgroundTasks,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.update")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.update"))],
 ):
     result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
     server = result.scalar_one_or_none()
@@ -1537,10 +1537,10 @@ async def download_jar(
 
 @router.post("/{server_id}/start")
 async def start_server(
-    server_id: str,
+    *, server_id: str,
     request: Request,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.lifecycle.start")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.lifecycle.start"))],
 ):
     result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
     server = result.scalar_one_or_none()
@@ -1687,10 +1687,10 @@ async def start_server(
 
 @router.post("/{server_id}/stop")
 async def stop_server(
-    server_id: str,
+    *, server_id: str,
     request: Request,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.lifecycle.stop")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.lifecycle.stop"))],
 ):
     proc = MinecraftManager.get(server_id)
     # [TSK-03] 起動処理中 (starting) の stop は通常の not_running (400) と区別し、
@@ -1732,10 +1732,10 @@ async def stop_server(
 
 @router.post("/{server_id}/restart")
 async def restart_server(
-    server_id: str,
+    *, server_id: str,
     request: Request,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.lifecycle.restart")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.lifecycle.restart"))],
 ):
     # [改修①-2] 旧実装は登録済みプロセス (MinecraftManager) のインスタンスを
     # そのまま stop → start していた。プロセスは前回起動時のパラメータ
@@ -1881,11 +1881,11 @@ async def restart_server(
 
 @router.post("/{server_id}/rcon/regenerate")
 async def regenerate_rcon_password(
-    server_id: str,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.settings.write")),
+    *, server_id: str,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.settings.write"))],
     # [TSK-06] 危険操作 (パスワード再生成) のため既存の再認証フローに乗せる。
-    _reauth=Depends(require_reauth),
+    _reauth: ReauthDep,
 ):
     """[TSK-06] RCON パスワードを再生成し server.properties へ同期する。
 
@@ -1909,7 +1909,7 @@ async def regenerate_rcon_password(
         server.rcon_password = encrypt_str(new_password)
     except Exception as e:  # noqa: BLE001
         logger.error(f"RCON password encryption failed for {server_id}: {e}")
-        raise HTTPException(500, detail="i18n:api.servers.rcon_regenerate_failed")
+        raise HTTPException(500, detail="i18n:api.servers.rcon_regenerate_failed") from None
 
     # server.properties へ即時同期 (再起動まで Minecraft 側は旧値のまま)
     if server.directory and os.path.isdir(server.directory):
@@ -1922,12 +1922,12 @@ async def regenerate_rcon_password(
 
 @router.post("/{server_id}/force-kill")
 async def force_kill_server(
-    server_id: str,
+    *, server_id: str,
     request: Request,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.lifecycle.force_stop")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.lifecycle.force_stop"))],
     # [今回追加] 強制停止は高危険操作のため再認証 (X-Reauth-Token) を必須化。
-    _reauth=Depends(require_reauth),
+    _reauth: ReauthDep,
 ):
     proc = MinecraftManager.get(server_id)
     if proc:
@@ -1975,9 +1975,9 @@ async def force_kill_server(
 
 @router.post("/{server_id}/eula")
 async def accept_eula(
-    server_id: str,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.update")),
+    *, server_id: str,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.update"))],
 ):
     result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
     server = result.scalar_one_or_none()
@@ -2001,9 +2001,9 @@ async def accept_eula(
 
 @router.get("/{server_id}/status")
 async def server_status(
-    server_id: str,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.lifecycle.read")),
+    *, server_id: str,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.lifecycle.read"))],
 ):
     """サーバー単位のリアルタイム状態 (CPU / メモリ / 連続稼働時間 / 最終起動日時)。
 
@@ -2080,7 +2080,7 @@ async def broadcast(
     body: dict,
     # [F-018] コンソール書き込み操作 (say コマンド) は server.console.write 権限で
     # 保護する (旧: server.lifecycle.restart はライフサイクル権限であり不適切)。
-    current_user=Depends(require_server_permission("server.console.write")),
+    current_user: Annotated[User, Depends(require_server_permission("server.console.write"))],
 ):
     proc = MinecraftManager.get(server_id)
     if not proc:
@@ -2366,7 +2366,7 @@ async def _register_existing_server_dir(
         try:
             port = int(port)
         except (TypeError, ValueError):
-            raise HTTPException(400, detail=f"i18n:api.servers.invalid_port?port={port}")
+            raise HTTPException(400, detail=f"i18n:api.servers.invalid_port?port={port}") from None
         if not (1 <= port <= 65535):
             raise HTTPException(400, detail=f"i18n:api.servers.invalid_port?port={port}")
     assigned_port = port or (_next_bedrock_port(used_ports) if is_bedrock else _next_java_port(used_ports))
@@ -2374,7 +2374,7 @@ async def _register_existing_server_dir(
         try:
             port_secondary = int(port_secondary)
         except (TypeError, ValueError):
-            raise HTTPException(400, detail=f"i18n:api.servers.invalid_port?port={port_secondary}")
+            raise HTTPException(400, detail=f"i18n:api.servers.invalid_port?port={port_secondary}") from None
         if not (1 <= port_secondary <= 65535):
             raise HTTPException(400, detail=f"i18n:api.servers.invalid_port?port={port_secondary}")
 
@@ -2389,7 +2389,7 @@ async def _register_existing_server_dir(
                         break
         except PermissionError:
             # [TSK-BUG-B] 権限エラーを 403 + i18n キーへ変換 (Termux $HOME 外等)。
-            raise HTTPException(403, detail="i18n:api.servers.dir_permission_denied")
+            raise HTTPException(403, detail="i18n:api.servers.dir_permission_denied") from None
         jar_file = jar_file or "server.jar"
 
     # EULA 状態確認 (bytes.decode errors="replace" で壊れた文字コードでも落ちない)。

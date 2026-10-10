@@ -13,10 +13,9 @@
   - 通知テンプレートに秘密情報を含まないこと
 """
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from types import SimpleNamespace
 
-from services import alert_engine
 from services.alert_engine import (
     EVAL_MISSING,
     EVAL_NO_DATA,
@@ -27,14 +26,14 @@ from services.alert_engine import (
     default_recover_threshold,
     evaluate_samples,
 )
+from services.alert_events import _is_duplicate, _last_emitted
+from services.alert_notify import _FALLBACK_TEMPLATES, mask_url
 from services.alert_service import (
     is_valid_transition,
     parse_rule_action,
     parse_rule_channels,
     schedule_allows,
 )
-from services.alert_events import _is_duplicate, _last_emitted
-from services.alert_notify import mask_url, _FALLBACK_TEMPLATES
 from services.audit_service import sanitize_detail
 
 UTC = timezone.utc
@@ -284,8 +283,8 @@ def test_audit_sanitize_masks_secrets():
 
 def test_notification_templates_contain_no_secrets():
     # 通知テンプレートは i18n 化されており、秘密情報を埋め込む穴がないことを確認。
-    for lang, templates in _FALLBACK_TEMPLATES.items():
-        for key, text in templates.items():
+    for lang, templates in _FALLBACK_TEMPLATES.items():  # noqa: B007
+        for key, text in templates.items():  # noqa: B007
             assert "{password" not in text
             assert "{token" not in text
             assert "{webhook" not in text

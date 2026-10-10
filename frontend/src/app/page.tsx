@@ -77,7 +77,7 @@ export default function LoginPage() {
     }
   }, [mounted, user, isLoading])
   // 意図的に router/routerRef を依存から外している（ref の変化は副作用を引き起こさない）
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+   
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()

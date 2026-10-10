@@ -149,6 +149,7 @@ async def run_rollup_once(backfill_days: int = _BACKFILL_MAX_DAYS_PER_RUN) -> Di
     """
     from database import AsyncSessionLocal
     from models import AppSetting, MinecraftServer
+
     from services.app_settings_helper import get_app_setting
 
     stats = {"5m": 0, "1h": 0, "1d": 0}

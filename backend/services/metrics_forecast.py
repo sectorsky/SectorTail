@@ -106,11 +106,11 @@ def forecast_trend(
     sxx = sum((x - xbar) ** 2 for x in xs)
     if sxx <= 0:
         return {**base, "status": "insufficient_data", "reason": "no_time_variance"}
-    sxy = sum((x - xbar) * (y - ybar) for x, y in zip(xs, ys))
+    sxy = sum((x - xbar) * (y - ybar) for x, y in zip(xs, ys))  # noqa: B905
     slope = sxy / sxx
     intercept = ybar - slope * xbar
 
-    residuals = [y - (intercept + slope * x) for x, y in zip(xs, ys)]
+    residuals = [y - (intercept + slope * x) for x, y in zip(xs, ys)]  # noqa: B905
     sse = sum(r * r for r in residuals)
     sst = sum((y - ybar) ** 2 for y in ys)
     r2 = 1.0 - (sse / sst) if sst > 0 else 0.0
@@ -189,7 +189,7 @@ def days_until_threshold(
         out["days"] = None
         return out
     slope = fc["slope_per_day"]
-    intercept = fc["intercept"]
+    intercept = fc["intercept"]  # noqa: F841
     # 現在値 (最後の実測)
     pts = [
         (_attr(s, "sampled_at"), _attr(s, field))

@@ -19,11 +19,8 @@ from __future__ import annotations
 import asyncio
 from datetime import datetime, timedelta, timezone
 
-import pytest
-
 from services import metrics_retention_policy as rp
-from services import privacy_service
-from services import webhook_guard
+from services import privacy_service, webhook_guard
 from services.export_limiter import ExportConcurrencyLimiter
 from services.metrics_permissions import filter_metrics_readable
 

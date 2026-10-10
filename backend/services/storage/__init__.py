@@ -16,8 +16,8 @@ from services.storage.cloud import (
 )
 from services.storage.local import LocalStorageAdapter
 from services.storage.remote import (
-    FtpStorageAdapter,
     FtpsStorageAdapter,
+    FtpStorageAdapter,
     SftpStorageAdapter,
     SmbStorageAdapter,
 )

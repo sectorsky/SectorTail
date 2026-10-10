@@ -41,7 +41,7 @@ def normalize_profile_config(
         cfg = json.loads(trigger_config_raw or "{}") or {}
         if not isinstance(cfg, dict):
             cfg = {}
-    except Exception:
+    except Exception:  # noqa: BLE001
         cfg = {}
 
     version = int(cfg.get("version") or 0)

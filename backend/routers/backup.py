@@ -66,16 +66,13 @@ import os
 import shutil
 import tempfile
 from datetime import datetime, timezone
-from typing import Any
-
-from fastapi import APIRouter, BackgroundTasks, Body, Depends, File, HTTPException, Query, UploadFile
-from fastapi.responses import FileResponse
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
+from typing import Annotated, Any
 
 from core.config import settings
-from core.security import get_current_user, require_permission, require_server_permission
-from database import get_db
+from core.dependencies import DbSession
+from core.security import require_permission, require_server_permission
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, File, HTTPException, Query, UploadFile
+from fastapi.responses import FileResponse
 from models import Backup, BackupProfile, MinecraftServer, Notification
 from schemas import BackupProfileCreate
 from services import backup_service
@@ -97,6 +94,8 @@ from services.backup_state import (
 )
 from services.notification_service import NotificationService
 from services.storage_service import StorageService
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -304,9 +303,9 @@ def _iso(value: datetime | None) -> str | None:
 # ---------------------------------------------------------------------------
 @router.get("/{server_id}/profiles")
 async def list_profiles(
-    server_id: str,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.backup.read")),
+    *, server_id: str,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.backup.read"))],  # noqa: F821
 ):
     result = await db.execute(
         select(BackupProfile).where(BackupProfile.server_id == server_id).order_by(BackupProfile.created_at.desc())
@@ -317,10 +316,10 @@ async def list_profiles(
 
 @router.post("/{server_id}/profiles")
 async def create_profile(
-    server_id: str,
+    *, server_id: str,
     payload: BackupProfileCreate,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.backup.create")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.backup.create"))],  # noqa: F821
 ):
     data = payload.model_dump()
     data["storage_targets"] = _rewrite_targets_for_save(data.get("storage_targets"), None)
@@ -333,11 +332,11 @@ async def create_profile(
 
 @router.patch("/{server_id}/profiles/{profile_id}")
 async def update_profile(
-    server_id: str,
+    *, server_id: str,
     profile_id: str,
     payload: BackupProfileCreate,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.backup.create")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.backup.create"))],  # noqa: F821
 ):
     profile = await _get_profile(db, server_id, profile_id)
     data = payload.model_dump()
@@ -354,10 +353,10 @@ async def update_profile(
 
 @router.delete("/{server_id}/profiles/{profile_id}")
 async def delete_profile(
-    server_id: str,
+    *, server_id: str,
     profile_id: str,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.backup.delete")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.backup.delete"))],  # noqa: F821
 ):
     profile = await _get_profile(db, server_id, profile_id)
     await db.delete(profile)
@@ -370,10 +369,10 @@ async def delete_profile(
 # ---------------------------------------------------------------------------
 @router.get("/{server_id}/list")
 async def list_backups(
-    server_id: str,
-    check_existence: bool = Query(False, description="外部保存先の実存チェックを並列実行する"),
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.backup.read")),
+    *, server_id: str,
+    check_existence: Annotated[bool, Query(False, description="外部保存先の実存チェックを並列実行する")],
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.backup.read"))],  # noqa: F821
 ):
     """
     不具合 ① (今回): クライアントが `?check_existence=true` を付けたとき、
@@ -386,10 +385,10 @@ async def list_backups(
 
 @router.post("/{server_id}/check-source")
 async def check_backup_source(
-    server_id: str,
-    body: dict = Body(...),
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.backup.read")),
+    *, server_id: str,
+    body: Annotated[dict, Body(...)],
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.backup.read"))],  # noqa: F821
 ):
     """
     不具合 ① (今回): 1 件の RestoreSource に対する存在チェックを再実行する。
@@ -422,11 +421,11 @@ async def check_backup_source(
 
 @router.post("/{server_id}/profiles/{profile_id}/run")
 async def run_profile_backup(
-    server_id: str,
+    *, server_id: str,
     profile_id: str,
     background_tasks: BackgroundTasks,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.backup.create")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.backup.create"))],  # noqa: F821
 ):
     server_result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
     if server_result.scalar_one_or_none() is None:
@@ -458,7 +457,8 @@ async def run_profile_backup(
 
     async def _run() -> None:
         from database import AsyncSessionLocal
-        from models import BackupProfile as ProfileModel, MinecraftServer as ServerModel
+        from models import BackupProfile as ProfileModel
+        from models import MinecraftServer as ServerModel
 
         async with AsyncSessionLocal() as session:
             profile_row = await session.execute(select(ProfileModel).where(ProfileModel.id == profile_id))
@@ -481,10 +481,10 @@ async def run_profile_backup(
 
 @router.post("/{server_id}/jobs/{notif_id}/cancel")
 async def cancel_backup_job(
-    server_id: str,
+    *, server_id: str,
     notif_id: str,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.backup.create")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.backup.create"))],  # noqa: F821
 ):
     notif_row = await db.execute(select(Notification).where(Notification.id == notif_id))
     notif = notif_row.scalar_one_or_none()
@@ -527,9 +527,9 @@ async def cancel_backup_job(
 # ---------------------------------------------------------------------------
 @router.get("/{server_id}/server-status")
 async def get_server_status(
-    server_id: str,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.backup.read")),
+    *, server_id: str,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.backup.read"))],  # noqa: F821
 ):
     return await backup_service.check_server_running(server_id)
 
@@ -598,10 +598,10 @@ async def _resolve_profile_for_source(
 
 @router.post("/{server_id}/preview")
 async def preview_backup(
-    server_id: str,
+    *, server_id: str,
     body: dict,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.backup.create")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.backup.create"))],  # noqa: F821
 ):
     """
     不具合 ① (今回): プレビュー失敗の理由を i18n キーで返し、
@@ -640,11 +640,11 @@ async def preview_backup(
 
 @router.post("/{server_id}/restore")
 async def restore_backup(
-    server_id: str,
+    *, server_id: str,
     body: dict,
     background_tasks: BackgroundTasks,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.backup.restore")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.backup.restore"))],  # noqa: F821
 ):
     result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
     server = result.scalar_one_or_none()
@@ -670,8 +670,9 @@ async def restore_backup(
     )
     # [第4回追加: 監査 Phase2 / 改修6] リストア開始をイベント相関へ記録。
     try:
-        from services import alert_events as _aev
         import os as _os
+
+        from services import alert_events as _aev
 
         await _aev.emit_event(
             _aev.EVT_RESTORE_START,
@@ -726,10 +727,10 @@ async def restore_backup(
 
 @router.delete("/{server_id}/delete")
 async def delete_backup_endpoint(
-    server_id: str,
+    *, server_id: str,
     body: dict,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.backup.delete")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.backup.delete"))],  # noqa: F821
 ):
     return {"success": await backup_service.delete_backup(db, body.get("path", ""))}
 
@@ -822,11 +823,11 @@ async def _match_profile_for_filename(db: AsyncSession, server_id: str, filename
 
 @router.post("/{server_id}/upload")
 async def upload_backup(
-    server_id: str,
+    *, server_id: str,
     background_tasks: BackgroundTasks,
-    file: UploadFile = File(...),
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.backup.create")),
+    file: Annotated[UploadFile, File(...)],
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.backup.create"))],  # noqa: F821
 ):
     backup_dir = os.path.join(settings.BACKUP_DIR, server_id)
     os.makedirs(backup_dir, exist_ok=True)
@@ -910,10 +911,10 @@ async def upload_backup(
 # ---------------------------------------------------------------------------
 @router.get("/{server_id}/download")
 async def download_backup(
-    server_id: str,
-    path: str = Query(..., description="Backup file path (server-side absolute path)"),
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.backup.read")),
+    *, server_id: str,
+    path: Annotated[str, Query(..., description="Backup file path (server-side absolute path)")],
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.backup.read"))],  # noqa: F821
 ):
     res = await db.execute(select(Backup).where(Backup.server_id == server_id, Backup.path == path))
     record = res.scalar_one_or_none()
@@ -931,13 +932,13 @@ async def download_backup(
 # Destination APIs
 # ---------------------------------------------------------------------------
 @router.get("/destinations/types")
-async def list_destination_types(current_user=Depends(require_permission("server.backup.read"))):
+async def list_destination_types(*, current_user: Annotated[User, Depends(require_permission("server.backup.read"))]):  # noqa: F821
     return {"types": DESTINATION_TYPES}
 
 
 @router.post("/destinations/test-connection")
 async def adhoc_test_connection(
-    body: dict = Body(...), current_user=Depends(require_permission("server.backup.create"))
+    *, body: Annotated[dict, Body(...)], current_user: Annotated[User, Depends(require_permission("server.backup.create"))]  # noqa: F821
 ):
     target = _target_from_body(body)
     result = await StorageService.test_connection(target)
@@ -945,7 +946,7 @@ async def adhoc_test_connection(
 
 
 @router.post("/destinations/browse")
-async def adhoc_browse(body: dict = Body(...), current_user=Depends(require_permission("server.backup.create"))):
+async def adhoc_browse(*, body: Annotated[dict, Body(...)], current_user: Annotated[User, Depends(require_permission("server.backup.create"))]):  # noqa: F821
     target = _target_from_body(body)
     path = body.get("path")
     search = body.get("search")
@@ -963,7 +964,7 @@ async def adhoc_browse(body: dict = Body(...), current_user=Depends(require_perm
 
 
 @router.post("/destinations/oauth/start")
-async def oauth_start(body: dict = Body(...), current_user=Depends(require_permission("server.backup.create"))):
+async def oauth_start(*, body: Annotated[dict, Body(...)], current_user: Annotated[User, Depends(require_permission("server.backup.create"))]):  # noqa: F821
     try:
         return build_oauth_start(body)
     except ValueError as exc:
@@ -972,9 +973,9 @@ async def oauth_start(body: dict = Body(...), current_user=Depends(require_permi
 
 @router.post("/destinations/oauth/callback")
 async def oauth_callback(
-    body: dict = Body(...),
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_permission("server.backup.create")),
+    *, body: Annotated[dict, Body(...)],
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_permission("server.backup.create"))],  # noqa: F821
 ):
     # [F-013] client_secret はフロントから受け取らずバックエンド金庫を参照する
     try:
@@ -985,9 +986,9 @@ async def oauth_callback(
 
 @router.post("/destinations/oauth/refresh")
 async def oauth_refresh(
-    body: dict = Body(...),
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_permission("server.backup.create")),
+    *, body: Annotated[dict, Body(...)],
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_permission("server.backup.create"))],  # noqa: F821
 ):
     # [F-013] client_secret はフロントから受け取らずバックエンド金庫を参照する
     try:
@@ -998,10 +999,10 @@ async def oauth_refresh(
 
 @router.get("/{server_id}/profiles/{profile_id}/destinations")
 async def list_destinations(
-    server_id: str,
+    *, server_id: str,
     profile_id: str,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.backup.read")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.backup.read"))],  # noqa: F821
 ):
     profile = await _get_profile(db, server_id, profile_id)
     targets = StorageService.normalize_targets(profile.storage_targets)
@@ -1010,11 +1011,11 @@ async def list_destinations(
 
 @router.post("/{server_id}/profiles/{profile_id}/destinations/reorder")
 async def reorder_destinations(
-    server_id: str,
+    *, server_id: str,
     profile_id: str,
-    body: dict = Body(...),
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.backup.create")),
+    body: Annotated[dict, Body(...)],
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.backup.create"))],  # noqa: F821
 ):
     profile = await _get_profile(db, server_id, profile_id)
     order = body.get("order") or body.get("ids") or []
@@ -1032,11 +1033,11 @@ async def reorder_destinations(
 
 @router.post("/{server_id}/profiles/{profile_id}/destinations/{target_id}/test-connection")
 async def test_destination(
-    server_id: str,
+    *, server_id: str,
     profile_id: str,
     target_id: str,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.backup.create")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.backup.create"))],  # noqa: F821
 ):
     profile = await _get_profile(db, server_id, profile_id)
     target = _resolve_destination(profile, target_id)
@@ -1051,12 +1052,12 @@ async def test_destination(
 # ---------------------------------------------------------------------------
 @router.post("/{server_id}/profiles/{profile_id}/destinations/{target_id}/browse")
 async def browse_destination(
-    server_id: str,
+    *, server_id: str,
     profile_id: str,
     target_id: str,
-    body: dict = Body(default_factory=dict),
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.backup.create")),
+    body: Annotated[dict, Body(default_factory=dict)],
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.backup.create"))],  # noqa: F821
 ):
     profile = await _get_profile(db, server_id, profile_id)
     override = body.get("override_target") if isinstance(body, dict) else None
@@ -1103,12 +1104,12 @@ async def browse_destination(
 
 @router.post("/{server_id}/profiles/{profile_id}/destinations/{target_id}/select-root")
 async def select_destination_root(
-    server_id: str,
+    *, server_id: str,
     profile_id: str,
     target_id: str,
-    body: dict = Body(...),
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.backup.create")),
+    body: Annotated[dict, Body(...)],
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.backup.create"))],  # noqa: F821
 ):
     profile = await _get_profile(db, server_id, profile_id)
     items = parse_targets_raw(profile.storage_targets)
@@ -1133,12 +1134,12 @@ async def select_destination_root(
 
 @router.post("/{server_id}/profiles/{profile_id}/destinations/{target_id}/upload")
 async def upload_to_destination(
-    server_id: str,
+    *, server_id: str,
     profile_id: str,
     target_id: str,
-    file: UploadFile = File(...),
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.backup.create")),
+    file: Annotated[UploadFile, File(...)],
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.backup.create"))],  # noqa: F821
 ):
     profile = await _get_profile(db, server_id, profile_id)
     target = _resolve_destination(profile, target_id)

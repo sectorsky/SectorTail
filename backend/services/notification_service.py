@@ -22,15 +22,15 @@
 """
 
 import json
+import logging
 import uuid
 from datetime import datetime, timezone
 from typing import Any, Optional
 
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, update
 from database import AsyncSessionLocal
 from models import Notification
-import logging
+from sqlalchemy import select, update
+from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
 

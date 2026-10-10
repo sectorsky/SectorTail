@@ -64,9 +64,13 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Optional
 
+from models import MinecraftServer
 from sqlalchemy import select
 
-from models import MinecraftServer
+from services.java_manager import ensure_java, get_required_java
+
+# [改修①-2] 起動ファイル名の正規化と実在判定は単一ソース (launch_command) を使う。
+from services.launch_command import _bedrock_default_exe, launch_file_exists
 from services.minecraft import (
     BedrockProcess,
     FabricProcess,
@@ -75,10 +79,6 @@ from services.minecraft import (
     MinecraftProcess,
     NeoForgeProcess,
 )
-
-# [改修①-2] 起動ファイル名の正規化と実在判定は単一ソース (launch_command) を使う。
-from services.launch_command import _bedrock_default_exe, launch_file_exists
-from services.java_manager import ensure_java, get_required_java
 
 logger = logging.getLogger(__name__)
 
@@ -164,7 +164,7 @@ def _check_jar_ready(server: MinecraftServer) -> bool:
 # [改修①] 旧来のローカル実装は廃止し、services/server_properties.py の
 # 集約実装へ委譲する (Java だけでなく Bedrock の server-portv6 にも対応し、
 # ファイルが存在しない場合は作成しない = 従来挙動を維持)。
-from services.server_properties import sync_server_properties as _sync_props_impl
+from services.server_properties import sync_server_properties as _sync_props_impl  # noqa: E402
 
 
 def _sync_server_properties(server_dir: str, port: int) -> None:

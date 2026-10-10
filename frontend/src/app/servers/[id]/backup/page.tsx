@@ -155,7 +155,7 @@ export default function BackupPage() {
         return
       }
     } catch (err) {
-      // eslint-disable-next-line no-console
+       
       console.warn('[backup] enrich existence before restore failed', err)
     }
     setRestoreTarget(backup)

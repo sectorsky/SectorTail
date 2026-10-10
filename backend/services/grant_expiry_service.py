@@ -25,8 +25,6 @@ import asyncio
 import logging
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select
-
 from core.config import settings
 from database import AsyncSessionLocal
 from models import (
@@ -36,6 +34,8 @@ from models import (
     Permission,
     UserPermissionGrant,
 )
+from sqlalchemy import select
+
 from services import audit_service
 from services import security_notification_service as secnotify
 

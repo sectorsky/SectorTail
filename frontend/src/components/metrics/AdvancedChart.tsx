@@ -87,12 +87,12 @@ export default function AdvancedChart({
   const primaryMetricKey = (active[0]?.key as string) || 'cpu_percent'
   const primaryUnit = active[0]?.unit || 'percent'
 
-  const bandsMap = useMemo(() => {
+  const bandsMap = (() => {
     if (!showBands && !showAnomalies) return null
     return calculateBollingerBands(data, primaryMetricKey)
-  }, [showBands, showAnomalies, data, primaryMetricKey])
+  })()
 
-  const chartData = useMemo(() => {
+  const chartData = (() => {
     if (!showBands || !bandsMap) return data
     return data.map(pt => {
       const b = bandsMap.get(pt.epoch)
@@ -103,19 +103,19 @@ export default function AdvancedChart({
         _sma: b?.sma ?? null,
       }
     })
-  }, [data, showBands, bandsMap])
+  })()
 
-  const allEvents = useMemo(() => {
+  const allEvents = (() => {
     if (!showAnomalies || !bandsMap) return events
     const detected = extractAnomalyEvents(data, primaryMetricKey, bandsMap, t('analytics.anomaly_detected'))
     return [...events, ...detected]
-  }, [events, showAnomalies, data, primaryMetricKey, bandsMap, t])
+  })()
 
-  const groups = useMemo(() => {
+  const groups = (() => {
     const g = new Set<string>()
     active.forEach(s => g.add(axisOf(s.unit)))
     return g
-  }, [active])
+  })()
 
   const domain: [number | string, number | string] = zoom
     ? [zoom.left, zoom.right]

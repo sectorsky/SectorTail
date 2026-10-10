@@ -17,15 +17,12 @@
 """
 
 from datetime import datetime, timedelta, timezone
-from typing import List, Optional
+from typing import Annotated, List, Optional
 
+from core.dependencies import CurrentUser, DbSession
+from core.security import require_permission, require_server_permission
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from sqlalchemy import extract, func, select
-from sqlalchemy.ext.asyncio import AsyncSession
-
-from core.security import get_current_user, require_permission, require_server_permission
-from database import get_db
-from models import MinecraftServer, ServerMetric
+from models import MinecraftServer, ServerMetric, User
 from schemas import (
     AnomalyBandPointOut,
     AnomalyDetectionResponseOut,
@@ -56,6 +53,8 @@ from services import (
 from services.app_settings_helper import get_app_setting, get_app_setting_int
 from services.metrics_permissions import filter_metrics_readable
 from services.metrics_probe import edition_capabilities
+from sqlalchemy import extract, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter()
 
@@ -178,8 +177,8 @@ async def _fetch_samples(
 # ──────────────────────────────────────────────────────────────
 @router.get("/summary", response_model=List[ServerSummaryItemOut])
 async def get_all_server_summaries(
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(get_current_user),
+    *, db: DbSession,
+    current_user: CurrentUser,
 ):
     from services import permission_service as perms
     from services.minecraft import MinecraftManager
@@ -270,8 +269,8 @@ async def get_all_server_summaries(
 # ──────────────────────────────────────────────────────────────
 @router.get("/organization/summary", response_model=OrgSummaryOut)
 async def get_organization_summary(
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_permission("menu.metrics.read")),
+    *, db: DbSession,
+    current_user: Annotated[User, Depends(require_permission("menu.metrics.read"))],
 ):
     """権限を持つサーバーのみを対象にした組織横断メトリクス集計を返す。
 
@@ -363,7 +362,7 @@ async def get_organization_summary(
 # [今回追加: 改修2,3,4,5] 計測能力情報 (プラットフォーム共通)
 # ──────────────────────────────────────────────────────────────
 @router.get("/capabilities/platform", response_model=MetricsCapabilitiesOut)
-async def get_platform_capabilities(current_user=Depends(get_current_user)):
+async def get_platform_capabilities(*, current_user: CurrentUser):
     caps = edition_capabilities("vanilla")
     return MetricsCapabilitiesOut(
         server_id=None,
@@ -379,12 +378,12 @@ async def get_platform_capabilities(current_user=Depends(get_current_user)):
 # ──────────────────────────────────────────────────────────────
 @router.get("/{server_id}/summary", response_model=MetricsSummaryOut)
 async def get_metrics_summary(
-    server_id: str,
-    hours: Optional[int] = Query(None),
-    start: Optional[datetime] = Query(None),
-    end: Optional[datetime] = Query(None),
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.metrics.read")),
+    *, server_id: str,
+    hours: Annotated[Optional[int], Query(None)],
+    start: Annotated[Optional[datetime], Query(None)],
+    end: Annotated[Optional[datetime], Query(None)],
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.metrics.read"))],
 ):
     validate_summary_query(hours, start, end)
     since, until = _resolve_range(hours, start, end)
@@ -612,9 +611,9 @@ async def _aggregate_heatmap_sql(
 # ──────────────────────────────────────────────────────────────
 @router.get("/{server_id}/capabilities", response_model=MetricsCapabilitiesOut)
 async def get_server_capabilities(
-    server_id: str,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.metrics.read")),
+    *, server_id: str,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.metrics.read"))],
 ):
     server = (await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))).scalars().first()
     if server is None:
@@ -663,14 +662,14 @@ COMPARE_PER_SERVER_LIMIT = 5000
 
 @router.get("/compare", response_model=MetricsCompareOut)
 async def compare_metrics(
-    server_ids: str = Query(...),
-    metric: str = Query("player_count"),
-    hours: Optional[int] = Query(None),
-    start: Optional[datetime] = Query(None),
-    end: Optional[datetime] = Query(None),
-    normalize: str = Query("none"),
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(get_current_user),
+    *, server_ids: Annotated[str, Query(...)],
+    metric: Annotated[str, Query("player_count")],
+    hours: Annotated[Optional[int], Query(None)],
+    start: Annotated[Optional[datetime], Query(None)],
+    end: Annotated[Optional[datetime], Query(None)],
+    normalize: Annotated[str, Query("none")],
+    db: DbSession,
+    current_user: CurrentUser,
 ):
     # 入力検証: 同一期間・同一粒度 (raw)・同一単位 (metric 指定) を強制する。
     validate_summary_query(hours, start, end)
@@ -726,13 +725,13 @@ async def compare_metrics(
 # ──────────────────────────────────────────────────────────────
 @router.get("/{server_id}/heatmap", response_model=HeatmapOut)
 async def get_metrics_heatmap(
-    server_id: str,
-    metric: str = Query("player_count"),
-    hours: Optional[int] = Query(None),
-    start: Optional[datetime] = Query(None),
-    end: Optional[datetime] = Query(None),
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.metrics.read")),
+    *, server_id: str,
+    metric: Annotated[str, Query("player_count")],
+    hours: Annotated[Optional[int], Query(None)],
+    start: Annotated[Optional[datetime], Query(None)],
+    end: Annotated[Optional[datetime], Query(None)],
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.metrics.read"))],
 ):
     validate_summary_query(hours, start, end)
     since, until = _resolve_range(hours, start, end)
@@ -762,12 +761,12 @@ async def get_metrics_heatmap(
 # ──────────────────────────────────────────────────────────────
 @router.get("/{server_id}/player-analysis", response_model=PlayerAnalysisOut)
 async def get_player_analysis(
-    server_id: str,
-    hours: Optional[int] = Query(None),
-    start: Optional[datetime] = Query(None),
-    end: Optional[datetime] = Query(None),
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.metrics.read")),
+    *, server_id: str,
+    hours: Annotated[Optional[int], Query(None)],
+    start: Annotated[Optional[datetime], Query(None)],
+    end: Annotated[Optional[datetime], Query(None)],
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.metrics.read"))],
 ):
     validate_summary_query(hours, start, end)
     since, until = _resolve_range(hours, start, end)
@@ -790,9 +789,9 @@ async def get_player_analysis(
 # ──────────────────────────────────────────────────────────────
 @router.get("/{server_id}/player-analysis/settings", response_model=PlayerDetailSettingsOut)
 async def get_player_analysis_settings(
-    server_id: str,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.metrics.read")),
+    *, server_id: str,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.metrics.read"))],
 ):
     """プレイヤー詳細分析 (ハッシュ収集) の有効状態および保持設定を返す。"""
     enabled = await player_presence.is_detail_enabled(db, server_id)
@@ -811,11 +810,11 @@ async def get_player_analysis_settings(
 
 @router.post("/{server_id}/player-analysis/settings", response_model=PlayerDetailSettingsOut)
 async def update_player_analysis_settings(
-    server_id: str,
+    *, server_id: str,
     payload: PlayerDetailSettingsIn,
     request: Request,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.metrics.write")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.metrics.write"))],
 ):
     """プレイヤー詳細分析 (ハッシュ収集) の有効/無効を更新する (管理権限必須・監査記録)。"""
     await player_presence.set_detail_enabled(db, server_id, payload.enabled)
@@ -842,10 +841,10 @@ async def update_player_analysis_settings(
 
 @router.post("/{server_id}/player-analysis/rotate-salt", response_model=PlayerDetailSettingsOut)
 async def rotate_player_salt(
-    server_id: str,
+    *, server_id: str,
     request: Request,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.metrics.write")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.metrics.write"))],
 ):
     """ソルトを即時再生成し、過去の全履歴を元のプレイヤー名と永久照合不能にする (即時匿名化・リセット)。"""
     await player_presence.rotate_salt(db, server_id)
@@ -877,13 +876,13 @@ async def rotate_player_salt(
 # ──────────────────────────────────────────────────────────────
 @router.get("/{server_id}/events", response_model=MetricsEventsResponse)
 async def get_metric_events(
-    server_id: str,
-    hours: Optional[int] = Query(None),
-    start: Optional[datetime] = Query(None),
-    end: Optional[datetime] = Query(None),
-    limit: int = Query(300),
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.metrics.read")),
+    *, server_id: str,
+    hours: Annotated[Optional[int], Query(None)],
+    start: Annotated[Optional[datetime], Query(None)],
+    end: Annotated[Optional[datetime], Query(None)],
+    limit: Annotated[int, Query(300)],
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.metrics.read"))],
 ):
     """起動 / 停止 / クラッシュ / バックアップ / リストア / スケジューラー /
     監査イベントを期間指定で返す (グラフのイベントマーカー用)。
@@ -1000,22 +999,22 @@ def _decode_cursor(raw: Optional[str]):
         dt = datetime.fromtimestamp(int(ms_s) / 1000.0, tz=timezone.utc)
         return dt, int(id_s)
     except Exception:  # noqa: BLE001
-        raise HTTPException(status_code=422, detail="i18n:metrics.invalid_cursor")
+        raise HTTPException(status_code=422, detail="i18n:metrics.invalid_cursor") from None
 
 
 @router.get("/{server_id}", response_model=MetricsResponseOut)
 async def get_metrics(
-    server_id: str,
-    hours: Optional[int] = Query(None),
-    start: Optional[datetime] = Query(None),
-    end: Optional[datetime] = Query(None),
-    granularity: str = Query("raw"),
-    limit: int = Query(DEFAULT_LIMIT),
-    offset: int = Query(0),
-    sort: str = Query("asc"),
-    cursor: Optional[str] = Query(None),
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.metrics.read")),
+    *, server_id: str,
+    hours: Annotated[Optional[int], Query(None)],
+    start: Annotated[Optional[datetime], Query(None)],
+    end: Annotated[Optional[datetime], Query(None)],
+    granularity: Annotated[str, Query("raw")],
+    limit: Annotated[int, Query(DEFAULT_LIMIT)],
+    offset: Annotated[int, Query(0)],
+    sort: Annotated[str, Query("asc")],
+    cursor: Annotated[Optional[str], Query(None)],
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.metrics.read"))],
 ):
     """[第5回改修2] ページング (cursor 優先 / offset 後方互換) + ソート方向。
 
@@ -1086,13 +1085,13 @@ async def get_metrics(
 # ──────────────────────────────────────────────────────────────
 @router.get("/{server_id}/anomalies", response_model=AnomalyDetectionResponseOut)
 async def get_server_anomalies(
-    server_id: str,
-    metric: str = Query("cpu_percent"),
-    hours: int = Query(24, ge=1, le=720),
-    sensitivity: str = Query("medium"),
-    k: float = Query(2.0, ge=1.0, le=5.0),
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.metrics.read")),
+    *, server_id: str,
+    metric: Annotated[str, Query("cpu_percent")],
+    hours: Annotated[int, Query(24, ge=1, le=720)],
+    sensitivity: Annotated[str, Query("medium")],
+    k: Annotated[float, Query(2.0, ge=1.0, le=5.0)],
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.metrics.read"))],
 ):
     """指定サーバー・指定指標に対する統計的異常およびボリンジャーバンドを算出する。
 
@@ -1121,8 +1120,6 @@ async def get_server_anomalies(
 
     # 異常イベントの抽出
     anomalies: List[AnomalyEventOut] = []
-    direction = metrics_anomaly.METRIC_ANOMALY_DIRECTION.get(metric, "both")
-
     for bp in band_points:
         if bp.get("is_anomaly") and bp.get("value") is not None:
             val = float(bp["value"])

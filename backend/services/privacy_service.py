@@ -28,7 +28,7 @@ OS 依存処理なし (標準ライブラリのみ。Windows / Ubuntu / Termux �
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import Any, Dict, Optional
+from typing import Any, Dict
 
 # ── プレイヤー識別情報のハッシュ保持に関する規約 (現行は DB 保存しない) ──
 POLICY_HASH_ALGORITHM = "sha256"
@@ -73,9 +73,8 @@ async def anonymize_user(db, user, *, actor_name: str = "system") -> Dict[str, A
 
     戻り値: 実施した処理のサマリー (監査ログの detail に使用)。
     """
-    from sqlalchemy import update
-
     from models import UserSession
+    from sqlalchemy import update
 
     changed: Dict[str, Any] = {"user_id": user.id, "anonymized": False}
     if user.display_name == ANONYMIZED_DISPLAY_NAME and not user.is_active:

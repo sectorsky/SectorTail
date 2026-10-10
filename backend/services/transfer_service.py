@@ -47,7 +47,6 @@ import os
 import shutil
 import time
 from dataclasses import dataclass, field
-from typing import Optional
 from urllib.parse import quote
 
 from sqlalchemy.ext.asyncio import AsyncSession

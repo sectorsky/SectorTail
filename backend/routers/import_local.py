@@ -22,20 +22,19 @@ import json
 import logging
 import os
 from pathlib import Path
-from typing import Optional
-
-from fastapi import APIRouter, Depends
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
+from typing import Annotated, Optional
 
 from core.config import settings
+from core.dependencies import DbSession
 from core.ids import new_uuid7
 from core.security import require_permission
-from database import get_db
-from models import ImportSession, MinecraftServer
+from fastapi import APIRouter, Depends, HTTPException
+from models import ImportSession, MinecraftServer, User
 from schemas import ImportLocalDirectoriesOut
 from services import import_session_service as svc
 from services.import_engine.minecraft_detect import ALLOWED_SERVER_TYPES
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
 
@@ -85,9 +84,9 @@ async def _registered_server_at(db: AsyncSession, dir_path: Path) -> Optional[Mi
 
 @router.post("/local", status_code=201)
 async def import_local(
-    body: dict,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(_REQUIRE_CREATE),
+    *, body: dict,
+    db: DbSession,
+    current_user: Annotated[User, Depends(_REQUIRE_CREATE)],
 ):
     """既存ディレクトリ / Orphan を共通 Session 基盤経由で登録する (REQ-018)。"""
     import_type = str(body.get("import_type") or "").lower()
@@ -187,7 +186,7 @@ async def import_local(
         await db.flush()
         await svc.audit_import(db, current_user, "import.create", session, f"import_type={import_type} path={dir_path}")
         await db.commit()
-    except Exception:
+    except Exception:  # noqa: BLE001
         await db.rollback()
         logger.error("local インポートセッションの作成に失敗しました", exc_info=True)
         raise svc._err(500, "IMPORT_INTERNAL", "api.import.internal_error", {}) from None
@@ -200,8 +199,8 @@ async def import_local(
 
 @router.get("/local/directories", response_model=ImportLocalDirectoriesOut)
 async def list_local_directories(
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(_REQUIRE_CREATE),
+    *, db: DbSession,
+    current_user: Annotated[User, Depends(_REQUIRE_CREATE)],
 ):
     """SERVERS_DIR 直下の未登録ディレクトリ一覧を返す (REQ-003 / REQ-004)。"""
     base = Path(settings.SERVERS_DIR).resolve()
@@ -210,12 +209,12 @@ async def list_local_directories(
             base.mkdir(parents=True, exist_ok=True)
         except OSError:
             logger.warning("SERVERS_DIR の作成に失敗しました: %s", base, exc_info=True)
-            raise svc._err(500, "IMPORT_DIRECTORY_LIST_FAILED", "api.import.directory_list_failed", {})
+            raise svc._err(500, "IMPORT_DIRECTORY_LIST_FAILED", "api.import.directory_list_failed", {}) from None
     try:
         entries = list(os.scandir(base))
     except (OSError, PermissionError):
         logger.warning("SERVERS_DIR の走査に失敗しました: %s", base, exc_info=True)
-        raise svc._err(500, "IMPORT_DIRECTORY_LIST_FAILED", "api.import.directory_list_failed", {})
+        raise svc._err(500, "IMPORT_DIRECTORY_LIST_FAILED", "api.import.directory_list_failed", {}) from None
 
     # 既存登録済みサーバーの directory を resolved path で取得
     result = await db.execute(select(MinecraftServer.directory))

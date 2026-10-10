@@ -34,6 +34,7 @@ from typing import NamedTuple, Optional
 
 from core.config import settings
 from core.platform_utils import is_termux
+
 from services import sevenzip
 from services.import_engine.safety import classify_member
 
@@ -386,7 +387,7 @@ def _extract_7z_py7zr(archive_path: Path, dest_dir: Path, limits: ExtractLimits)
     try:
         with py7zr.SevenZipFile(str(archive_path), mode="r") as zf:
             infos = zf.list()
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         if exc.__class__.__name__ in ("Bad7zFile", "ArchiveError", "CrcError", "PasswordRequired"):
             raise ArchiveInvalid(f"invalid 7z archive: {exc}") from exc
         if isinstance(exc, (OSError, EOFError)):
@@ -423,7 +424,7 @@ def _extract_7z_py7zr(archive_path: Path, dest_dir: Path, limits: ExtractLimits)
         try:
             with py7zr.SevenZipFile(str(archive_path), mode="r") as zf:
                 zf.extract(path=str(dest_dir), targets=safe_targets)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             if exc.__class__.__name__ in ("Bad7zFile", "ArchiveError", "CrcError", "PasswordRequired"):
                 raise ArchiveInvalid(f"invalid 7z archive extraction: {exc}") from exc
             if isinstance(exc, (OSError, EOFError)):
@@ -441,7 +442,7 @@ def _extract_7z_termux(archive_path: Path, dest_dir: Path, limits: ExtractLimits
     """
     try:
         entries = sevenzip.list_entries(str(archive_path))
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         raise ArchiveInvalid(f"cannot list 7z entries: {exc}") from exc
     total_declared = sum(int(e["size"]) for e in entries if not e["is_dir"])
     _check_limits(total_declared, os.path.getsize(archive_path), limits)
@@ -475,7 +476,7 @@ def _extract_7z_termux(archive_path: Path, dest_dir: Path, limits: ExtractLimits
                 sevenzip.extract(str(archive_path), str(dest_dir))
             else:
                 sevenzip.extract(str(archive_path), str(dest_dir), targets=safe_targets)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             raise ArchiveInvalid(f"7z extraction failed: {exc}") from exc
     return ExtractReport(extracted_bytes, skipped, warnings)
 

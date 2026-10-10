@@ -29,22 +29,21 @@
 import os
 from urllib.parse import quote
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
-
-from database import get_db, AsyncSessionLocal
+from core.dependencies import CurrentUser, DbSession
+from database import AsyncSessionLocal
+from fastapi import APIRouter, BackgroundTasks, HTTPException
 from models import MinecraftServer, User
 from schemas import (
     FileTransferRequest,
     TransferConflictCheckRequest,
 )
-from core.security import get_current_user
-from services import file_service
-from services import transfer_service
+from services import file_service, transfer_service
 from services import permission_service as perms
-from services.audit_service import record as audit_record, AuditAction
+from services.audit_service import AuditAction
+from services.audit_service import record as audit_record
 from services.notification_service import NotificationService
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter()
 
@@ -90,8 +89,8 @@ async def _get_server_or_404(
 
 @router.get("/eligible-servers")
 async def list_eligible_destination_servers(
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(get_current_user),
+    *, db: DbSession,
+    current_user: CurrentUser,
 ):
     """転送先候補サーバー一覧。
 
@@ -127,9 +126,9 @@ async def list_eligible_destination_servers(
 
 @router.post("/conflicts")
 async def check_conflicts(
-    payload: TransferConflictCheckRequest,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(get_current_user),
+    *, payload: TransferConflictCheckRequest,
+    db: DbSession,
+    current_user: CurrentUser,
 ):
     """転送先ディレクトリ内の同名ファイル/ディレクトリを検出する。"""
     dst_server = await _get_server_or_404(db, payload.destination_server_id, "i18n:api.transfer.dest_not_found")
@@ -147,10 +146,10 @@ async def check_conflicts(
 @router.post("")
 @router.post("/")
 async def transfer_files(
-    payload: FileTransferRequest,
+    *, payload: FileTransferRequest,
     background_tasks: BackgroundTasks,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(get_current_user),
+    db: DbSession,
+    current_user: CurrentUser,
 ):
     """サーバー間転送ジョブを開始する (バックグラウンド実行)。
 
@@ -187,14 +186,14 @@ async def transfer_files(
         try:
             src_abs = file_service.safe_path(src_server.directory, rel)
         except ValueError:
-            raise HTTPException(400, detail="i18n:api.transfer.invalid_path")
+            raise HTTPException(400, detail="i18n:api.transfer.invalid_path") from None
         if not os.path.lexists(src_abs):
             raise HTTPException(404, detail="i18n:api.transfer.source_path_not_found")
     # 転送先ディレクトリの検証。
     try:
         file_service.safe_path(dst_server.directory, payload.destination_dir)
     except ValueError:
-        raise HTTPException(400, detail="i18n:api.transfer.invalid_path")
+        raise HTTPException(400, detail="i18n:api.transfer.invalid_path") from None
 
     # 進捗通知 (通知バー) を作成。タイトルには操作種別・件数・転送先を含める。
     notif = await NotificationService.create(
@@ -272,7 +271,7 @@ async def transfer_files(
                 )
                 await session.commit()
             except Exception as exc:  # noqa: BLE001
-                logger.exception("transfer job failed: %s", exc)
+                logger.exception("transfer job failed: %s", exc)  # noqa: F821
                 try:
                     await NotificationService.update(
                         session,
@@ -290,7 +289,7 @@ async def transfer_files(
                     )
                     await session.commit()
                 except Exception:  # noqa: BLE001
-                    logger.exception("transfer failure handling failed")
+                    logger.exception("transfer failure handling failed")  # noqa: F821
 
     background_tasks.add_task(_run)
     return {

@@ -196,6 +196,7 @@ async def _h_command(ctx: TaskExecContext) -> TaskExecResult:
 async def _h_backup_run_profile(ctx: TaskExecContext) -> TaskExecResult:
     from models import BackupProfile, MinecraftServer
     from sqlalchemy import select
+
     from services import backup_service
     from services.notification_service import NotificationService
 
@@ -257,7 +258,7 @@ async def _h_script(ctx: TaskExecContext) -> TaskExecResult:
     else:
         try:
             cmd = shlex.split(script)
-        except Exception:
+        except Exception:  # noqa: BLE001
             return TaskExecResult(ok=False, message="invalid_script")
 
     try:

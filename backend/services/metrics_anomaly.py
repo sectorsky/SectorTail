@@ -149,7 +149,7 @@ def calculate_pooled_stats_from_rollups(
             continue
         try:
             data = raw_json if isinstance(raw_json, dict) else __import__("json").loads(raw_json)
-        except Exception:
+        except Exception:  # noqa: BLE001
             continue
         field_stat = data.get(field)
         if not field_stat or not isinstance(field_stat, dict):

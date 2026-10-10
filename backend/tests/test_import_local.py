@@ -32,7 +32,6 @@ from database import Base, get_db  # noqa: E402
 from models import AuditLog, ImportSession, ImportTask, MinecraftServer, User  # noqa: E402
 from routers import import_local  # noqa: E402
 from routers.import_local import _REQUIRE_CREATE  # noqa: E402
-from services import import_session_service as svc  # noqa: E402
 
 
 def _make_user(user_id: str, role: str = "user") -> User:

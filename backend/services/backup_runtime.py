@@ -64,9 +64,9 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Optional
 
+from core.config import settings
 from sqlalchemy import select
 
-from core.config import settings
 from services.backup_archiver import (
     calculate_hashes,
     collect_backup_items,
@@ -94,13 +94,13 @@ from services.backup_state import (
 from services.minecraft import MinecraftManager
 from services.minecraft_save_control import freeze_world_writes
 from services.notification_service import NotificationService
-from services.storage_service import StorageService
 
 # [Termux修正] タイムゾーン解決を共通ヘルパーに一本化。
 # Termux (Android) ではシステム tzdata が無く zoneinfo.ZoneInfo が失敗するため、
 # zoneinfo → pytz (tzdata 内蔵) → UTC の順にフォールバックする。
 # Windows / Ubuntu では従来どおり zoneinfo が返るため挙動は不変。
 from services.scheduler_engine.timezone_resolver import resolve_tz
+from services.storage_service import StorageService
 
 logger = logging.getLogger(__name__)
 
@@ -469,7 +469,7 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
             )
             stage_reporter.start()
 
-            cancel_check_fn = lambda nid=notif_id: is_cancelled(nid)
+            cancel_check_fn = lambda nid=notif_id: is_cancelled(nid)  # noqa: E731
 
             stage_result = None
             try:
@@ -780,7 +780,7 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
                 pass
             return False
 
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             logger.error("Profile backup failed: %s", exc, exc_info=True)
             if record:
                 record.status = "failed"
@@ -876,13 +876,13 @@ async def _upload_with_progress_notifications(
             k = 30.0
             last_pseudo = -1
             try:
-                while not cancel_event.is_set():
+                while not cancel_event.is_set():  # noqa: B023
                     elapsed = _time.monotonic() - started
                     pseudo = int(min(90.0, 90.0 * (1.0 - math.exp(-elapsed / k))))
                     # 不具合⑤: % が変わったときだけ DB へ書く (= 過剰更新の防止)。
                     if pseudo != last_pseudo:
                         last_pseudo = pseudo
-                        overall = overall_start + int((overall_end - overall_start) * (pseudo / 100.0))
+                        overall = overall_start + int((overall_end - overall_start) * (pseudo / 100.0))  # noqa: B023
                         try:
                             await NotificationService.update(
                                 db,
@@ -891,19 +891,19 @@ async def _upload_with_progress_notifications(
                                 sub_progress=pseudo,
                                 sub_label_key=(
                                     "backup.sub.uploading_gdrive"
-                                    if type_name == "google_drive"
+                                    if type_name == "google_drive"  # noqa: B023
                                     else "backup.sub.uploading"
                                 ),
-                                sub_label_params={"name": name, "type": type_name},
+                                sub_label_params={"name": name, "type": type_name},  # noqa: B023
                                 sub_eta_seconds=int(max(1.0, k * 2.0 - elapsed)),
-                                task_index=first_task_index + index,
+                                task_index=first_task_index + index,  # noqa: B023
                                 task_total=task_total,
                             )
                         except Exception:  # noqa: BLE001
                             pass
                     try:
                         # 不具合⑤: 1.5s → 0.6s に短縮 (止まって見えにくくする)。
-                        await asyncio.wait_for(cancel_event.wait(), timeout=0.6)
+                        await asyncio.wait_for(cancel_event.wait(), timeout=0.6)  # noqa: B023
                     except asyncio.TimeoutError:
                         continue
             except asyncio.CancelledError:
@@ -979,7 +979,7 @@ async def _ensure_oauth_token(target: dict) -> None:
     has_token = bool(creds.get("access_token"))
     refresh = creds.get("refresh_token")
     client_id = creds.get("client_id")
-    client_secret = creds.get("client_secret")
+    client_secret = creds.get("client_secret")  # noqa: F841
     if has_token and not _token_near_expiry(creds):
         return
     if not (refresh and client_id):
@@ -1231,7 +1231,7 @@ async def create_with_verification(
             return first
         except ValueError:
             raise
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             error = str(exc)
     raise ValueError(f"Backup verification failed after retries: {error}")
 
@@ -1263,7 +1263,7 @@ async def cleanup_old_backups(db, server_id: str, profile) -> None:
             if os.path.exists(backup.path):
                 os.remove(backup.path)
             await db.delete(backup)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             logger.warning("Failed to delete old backup %s: %s", backup.path, exc)
     await db.commit()
 

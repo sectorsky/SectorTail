@@ -28,11 +28,10 @@ import secrets
 import threading
 import time
 from collections import OrderedDict
-from typing import Dict, List, Set
 from datetime import datetime, timezone
-from typing import Optional, Tuple
+from typing import Dict, List, Optional, Set, Tuple
 
-from sqlalchemy import delete, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)

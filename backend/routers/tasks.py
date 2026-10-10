@@ -4,8 +4,8 @@ GET /api/tasks/  — バックグラウンドタスクの進捗一覧を返す
 フロントエンドの TaskOverlay コンポーネントが 2秒ごとにポーリングする。
 """
 
-from fastapi import APIRouter, Depends
-from core.security import get_current_user
+from core.dependencies import CurrentUser
+from fastapi import APIRouter
 from services.task_manager import TaskManager
 
 router = APIRouter()
@@ -14,7 +14,7 @@ router = APIRouter()
 # [F-101] スラッシュ有り/無しの両方で直接マッチさせ、FastAPI の 307 リダイレクト (redirect_slashes) を根絶する。
 @router.get("")
 @router.get("/")
-async def list_tasks(current_user=Depends(get_current_user)):
+async def list_tasks(*, current_user: CurrentUser):
     """全バックグラウンドタスクの現在の進捗を返す。
 
     改修③: detail が "i18n:<key>" 形式の場合、タスク種別に応じた

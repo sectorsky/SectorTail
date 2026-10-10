@@ -20,15 +20,11 @@ import json
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
+from core.rate_limiter import limiter
+from core.security import require_server_permission
+from database import get_db
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
-from starlette.background import BackgroundTask
-from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import AsyncSession
-
-from core.rate_limiter import limiter
-from core.security import get_current_user, require_server_permission
-from database import get_db
 from models import MinecraftServer, ServerMetric, ServerMetricEvent
 from schemas import (
     AggregateResponseOut,
@@ -43,13 +39,13 @@ from schemas import (
 )
 from services import alert_events, audit_service, metrics_forecast
 from services.app_settings_helper import get_app_setting_int
+from services.export_limiter import DEFAULT_MAX_CONCURRENT, export_concurrency
 from services.metrics_aggregation import (
     AGGREGATABLE_FIELDS,
     GRANULARITY_SECONDS,
     MAX_BUCKETS,
     TooManyBucketsError,
     aggregate_buckets,
-    bucket_range,
     validate_range_granularity,
 )
 from services.metrics_baseline import (
@@ -57,15 +53,16 @@ from services.metrics_baseline import (
     compare_windows,
     resolve_baseline_window,
 )
-from services.export_limiter import DEFAULT_MAX_CONCURRENT, export_concurrency
 from services.metrics_export import (
     EXPORT_METRIC_FIELDS,
     ExportTracker,
     build_export_filename,
     generate_metrics_excel,
-    iter_csv_rows,
     iter_json_rows,
 )
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.background import BackgroundTask
 
 router = APIRouter()
 
@@ -130,15 +127,15 @@ async def export_metrics(
     server_id: str,
     format: str = Query("csv"),
     hours: Optional[int] = Query(None),
-    start: Optional[datetime] = Query(None),
-    end: Optional[datetime] = Query(None),
+    start: Optional[datetime] = Query(None),  # noqa: B008
+    end: Optional[datetime] = Query(None),  # noqa: B008
     granularity: str = Query("raw"),
     agg: str = Query("raw"),
     fields: Optional[str] = Query(None),
     tz: Optional[str] = Query(None),
     lang: Optional[str] = Query(None),
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.metrics.export")),
+    db: AsyncSession = Depends(get_db),  # noqa: B008
+    current_user=Depends(require_server_permission("server.metrics.export")),  # noqa: B008
 ):
     if format not in _EXPORT_FORMATS:
         raise HTTPException(status_code=422, detail="i18n:metrics.invalid_format")
@@ -306,9 +303,10 @@ async def export_metrics(
 
             # ヘッダ行だけ先に出す (BOM + ヘッダ)
             async def _csv_full():
-                from services.metrics_export import csv_columns
-                import io
                 import csv as _csv_mod
+                import io
+
+                from services.metrics_export import csv_columns
 
                 buf = io.StringIO()
                 buf.write("﻿")
@@ -329,8 +327,9 @@ async def export_metrics(
         result = aggregate_buckets(all_rows, field_list, granularity, tz_used, since, until)
 
         async def _csv_agg():
-            import io
             import csv as _csv_mod
+            import io
+
             from services.metrics_export import csv_columns as _cols
 
             buf = io.StringIO()
@@ -404,12 +403,12 @@ async def get_aggregate(
     server_id: str,
     granularity: str = Query("1h"),
     hours: Optional[int] = Query(None),
-    start: Optional[datetime] = Query(None),
-    end: Optional[datetime] = Query(None),
+    start: Optional[datetime] = Query(None),  # noqa: B008
+    end: Optional[datetime] = Query(None),  # noqa: B008
     fields: Optional[str] = Query(None),
     tz: Optional[str] = Query(None),
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.metrics.read")),
+    db: AsyncSession = Depends(get_db),  # noqa: B008
+    current_user=Depends(require_server_permission("server.metrics.read")),  # noqa: B008
 ):
     if granularity not in GRANULARITY_SECONDS:
         raise HTTPException(status_code=422, detail=f"i18n:metrics.invalid_granularity?value={granularity}")
@@ -422,7 +421,7 @@ async def get_aggregate(
         raise HTTPException(
             status_code=422,
             detail=f"i18n:metrics.too_many_buckets?buckets={exc.buckets}&max={exc.max_buckets}",
-        )
+        ) from None
     field_list = _validate_fields(fields)
     _, tz_used = _resolve_tz(tz)
 
@@ -472,11 +471,11 @@ async def get_baseline(
     baseline: str = Query("prev_day"),
     metric: str = Query("cpu_percent"),
     hours: Optional[int] = Query(None),
-    start: Optional[datetime] = Query(None),
-    end: Optional[datetime] = Query(None),
+    start: Optional[datetime] = Query(None),  # noqa: B008
+    end: Optional[datetime] = Query(None),  # noqa: B008
     event_id: Optional[str] = Query(None),
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.metrics.read")),
+    db: AsyncSession = Depends(get_db),  # noqa: B008
+    current_user=Depends(require_server_permission("server.metrics.read")),  # noqa: B008
 ):
     if baseline not in tuple(BASELINE_PRESETS.keys()) + ("event",):
         raise HTTPException(status_code=422, detail=f"i18n:metrics.invalid_baseline?value={baseline}")
@@ -554,8 +553,8 @@ async def get_forecast(
     metric: str = Query("disk_free_mb"),
     days: int = Query(30, ge=1, le=90),
     history_days: int = Query(30, ge=1, le=366),
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.metrics.read")),
+    db: AsyncSession = Depends(get_db),  # noqa: B008
+    current_user=Depends(require_server_permission("server.metrics.read")),  # noqa: B008
 ):
     if metric not in metrics_forecast.SUPPORTED_FORECAST_METRICS:
         raise HTTPException(status_code=422, detail=f"i18n:metrics.invalid_forecast_metric?value={metric}")
@@ -603,8 +602,8 @@ async def create_change_event(
     server_id: str,
     payload: MetricChangeEventCreate,
     request: Request,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.metrics.write")),
+    db: AsyncSession = Depends(get_db),  # noqa: B008
+    current_user=Depends(require_server_permission("server.metrics.write")),  # noqa: B008
 ):
     """Minecraft 版変更 / MOD 変更 / 設定変更 / JVM 引数変更 / バックアップ復元等の
     変更イベントを手動登録する (自動記録イベントと同じテーブル)。

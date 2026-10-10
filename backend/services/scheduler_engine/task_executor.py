@@ -266,7 +266,7 @@ def _mask_result_detail(task: dict[str, Any], detail: dict[str, Any]) -> dict[st
     キー名ベースのマスキング + headers 内ヘッダーマスキング +
     [修正] URL 値中の Discord Webhook や sensitive query も取り除く。
     """
-    from .task_normalize import is_sensitive_key, _DISCORD_WEBHOOK_URL_RE  # 遅延 import
+    from .task_normalize import _DISCORD_WEBHOOK_URL_RE, is_sensitive_key  # 遅延 import
 
     out: dict[str, Any] = {}
     for key, value in (detail or {}).items():
@@ -312,7 +312,7 @@ def _mask_result_detail(task: dict[str, Any], detail: dict[str, Any]) -> dict[st
                             pairs.append(pair)
                     out[key] = base + ("?" + "&".join(pairs) if pairs else "")
                     continue
-                except Exception:
+                except Exception:  # noqa: BLE001
                     pass
         out[key] = value
     return out

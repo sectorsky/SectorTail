@@ -7,7 +7,7 @@ Discord Bot Service - FIXED & Enhanced
 
 import asyncio
 import logging
-from typing import Optional
+
 import httpx
 
 try:
@@ -18,7 +18,6 @@ try:
 except ImportError:
     DISCORD_AVAILABLE = False
 
-from core.config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -109,7 +108,7 @@ class DiscordService:
                 resp = await client.post(webhook_url, json=payload)
                 if resp.status_code not in (200, 204):
                     logger.warning(f"Webhook returned {resp.status_code}: {resp.text}")
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             logger.warning(f"Webhook send error: {e}")
 
     async def notify_server_event(
@@ -144,7 +143,7 @@ class DiscordService:
                 if channel:
                     dc_embed = discord.Embed(title=title, color=color)
                     await channel.send(embed=dc_embed)
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001
                 logger.warning(f"Discord bot embed send error: {e}")
 
     async def send_embed(self, server_id: str, channel_id: str, title: str, description: str, color: int = 0x00FF99):
@@ -156,7 +155,7 @@ class DiscordService:
             if channel:
                 embed = discord.Embed(title=title, description=description, color=color)
                 await channel.send(embed=embed)
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             logger.warning(f"Discord send error: {e}")
 
     async def send_notification(self, server_id: str, channel_id: str, message: str):
@@ -166,6 +165,6 @@ class DiscordService:
         for bot in self.bots.values():
             try:
                 await bot.close()
-            except Exception:
+            except Exception:  # noqa: BLE001
                 pass
         self.bots.clear()

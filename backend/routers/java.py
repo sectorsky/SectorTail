@@ -1,22 +1,23 @@
 """Java management router"""
 
-from fastapi import APIRouter, Depends
-from core.security import require_admin
-from services.java_manager import list_installed_javas, download_java, get_required_java
+from core.dependencies import AdminUser
+from fastapi import APIRouter
+from services.java_manager import download_java, get_required_java, list_installed_javas
 
 router = APIRouter()
 
 
 @router.get("/installed")
-async def installed_javas(current_user=Depends(require_admin)):
+async def installed_javas(*, current_user: AdminUser):
     return {"javas": await list_installed_javas()}
 
 
 @router.post("/download")
-async def download_java_version(body: dict, current_user=Depends(require_admin)):
+async def download_java_version(*, body: dict, current_user: AdminUser):
     java_ver = body.get("version", 21)
-    from core.config import settings
     import os
+
+    from core.config import settings
 
     target = os.path.join(settings.JAVA_DIR, f"jdk-{java_ver}")
     success = await download_java(int(java_ver), target)

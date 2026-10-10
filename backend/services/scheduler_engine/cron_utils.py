@@ -17,7 +17,7 @@ try:
     from croniter import croniter  # type: ignore
 
     HAS_CRONITER = True
-except Exception:  # pragma: no cover
+except Exception:  # pragma: no cover  # noqa: BLE001
     HAS_CRONITER = False
 
 
@@ -130,7 +130,7 @@ def _parse_iso(value: str) -> Optional[datetime]:
         if dt.tzinfo is None:
             dt = dt.replace(tzinfo=timezone.utc)
         return dt
-    except Exception:
+    except Exception:  # noqa: BLE001
         return None
 
 
@@ -175,23 +175,23 @@ def _parse_field(expr: str, lo: int, hi: int, day_names: bool = False, allow_spe
             step_i = int(step)
             start_i = 0 if head in ("*", "") else int(head)
             return {"mode": "step", "start": start_i, "step": step_i}
-        except Exception:
+        except Exception:  # noqa: BLE001
             return {"mode": "raw", "expr": expr}
     if "-" in expr and "," not in expr:
         try:
             a, b = expr.split("-", 1)
             return {"mode": "range", "start": _parse_token(a, day_names), "end": _parse_token(b, day_names)}
-        except Exception:
+        except Exception:  # noqa: BLE001
             return {"mode": "raw", "expr": expr}
     if "," in expr:
         try:
             values = [_parse_token(v, day_names) for v in expr.split(",")]
             return {"mode": "list", "values": values}
-        except Exception:
+        except Exception:  # noqa: BLE001
             return {"mode": "raw", "expr": expr}
     try:
         return {"mode": "single", "value": _parse_token(expr, day_names)}
-    except Exception:
+    except Exception:  # noqa: BLE001
         return {"mode": "raw", "expr": expr}
 
 

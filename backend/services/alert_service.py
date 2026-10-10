@@ -255,7 +255,7 @@ async def _run_auto_action(db, rule: Any, incident: Any, server_name: str) -> No
         proc = MinecraftManager.get(incident.server_id) if incident.server_id else None
         if proc is not None and getattr(proc, "status", "") == "running":
             try:
-                from services.alert_notify import _load_templates, _fmt
+                from services.alert_notify import _fmt, _load_templates
 
                 templates = await _load_templates()
                 msg = _fmt(
@@ -291,6 +291,7 @@ async def _run_auto_action(db, rule: Any, incident: Any, server_name: str) -> No
     # 提案型: 通知センターへ提案を記録する (実行は承認フロー経由)。
     try:
         from database import AsyncSessionLocal
+
         from services.notification_service import NotificationService
 
         async with AsyncSessionLocal() as session:
@@ -310,9 +311,9 @@ async def _run_auto_action(db, rule: Any, incident: Any, server_name: str) -> No
 
 async def _evaluate_pair(db, rule: Any, server_id: str, server_name: str, interval: int, now: datetime) -> None:
     """1 ルール × 1 サーバーの評価 (例外は呼び出し側で隔離される)。"""
+    from models import AlertIncident
     from sqlalchemy import select
 
-    from models import AlertIncident
     from services import alert_engine
 
     duration = max(0, int(rule.duration_seconds or 0))
@@ -362,6 +363,7 @@ async def _evaluate_pair(db, rule: Any, server_id: str, server_name: str, interv
         baseline_stats = None
         if rule.operator in ("anomaly_zscore", "anomaly_spike"):
             from models import MetricRollup
+
             from services import metrics_anomaly
 
             cutoff_30d = now - timedelta(days=30)
@@ -525,9 +527,9 @@ async def _watch_server_events(db, now: datetime) -> None:
     重複排除されるため、二重記録されない。クラッシュ (ルーターを経由しない
     遷移) は本ウォッチャーが確実に捕捉する。
     """
+    from models import MinecraftServer
     from sqlalchemy import select
 
-    from models import MinecraftServer
     from services import alert_events
     from services.minecraft import MinecraftManager
 
@@ -561,10 +563,10 @@ async def _watch_server_events(db, now: datetime) -> None:
 
 async def run_evaluation_cycle() -> None:
     """評価サイクルを 1 回実行する (テストから直接呼び出し可能)。"""
-    from sqlalchemy import select
-
     from database import AsyncSessionLocal
     from models import AlertRule, MinecraftServer
+    from sqlalchemy import select
+
     from services.app_settings_helper import get_app_setting_int
 
     interval = max(1, await get_app_setting_int("metrics_interval_seconds", 10))
@@ -699,10 +701,10 @@ async def execute_approved_action(
 
     if action == "backup":
         try:
-            from sqlalchemy import select
-
             from database import AsyncSessionLocal
             from models import BackupProfile
+            from sqlalchemy import select
+
             from services import backup_service
 
             async with AsyncSessionLocal() as session:

@@ -31,13 +31,10 @@ Discord 資格情報セット API (第3回追加)。
 from __future__ import annotations
 
 import logging
-from typing import Any, Optional
+from typing import Annotated, Any, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy.ext.asyncio import AsyncSession
-
-from core.security import get_current_user, require_admin
-from database import get_db
+from core.dependencies import AdminUser, CurrentUser, DbSession
+from fastapi import APIRouter, HTTPException, Query
 from models import DiscordCredentialSet
 from schemas import (
     DiscordCredentialSetCreate,
@@ -45,6 +42,7 @@ from schemas import (
     DiscordCredentialSetUpdate,
 )
 from services import discord_credentials as svc
+from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
 
@@ -76,9 +74,9 @@ def _ensure_server_match(cred: DiscordCredentialSet, server_id: Optional[str]) -
 # ===========================================================================
 @router.get("/credentials")
 async def list_global_credentials(
-    kind: Optional[str] = Query(default=None, pattern=r"^(webhook|bot)$"),
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(get_current_user),
+    *, kind: Annotated[Optional[str], Query(default=None, pattern=r"^(webhook|bot)$")],
+    db: DbSession,
+    current_user: CurrentUser,
 ) -> list[dict[str, Any]]:
     creds = await svc.list_credentials(db, scope="global", kind=kind)
     return [svc.to_safe_dict(c) for c in creds]
@@ -86,9 +84,9 @@ async def list_global_credentials(
 
 @router.post("/credentials")
 async def create_global_credential(
-    payload: DiscordCredentialSetCreate,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_admin),
+    *, payload: DiscordCredentialSetCreate,
+    db: DbSession,
+    current_user: AdminUser,
 ) -> dict[str, Any]:
     if payload.scope != "global":
         raise HTTPException(400, detail="scope_must_be_global")
@@ -105,16 +103,16 @@ async def create_global_credential(
             server_id=None,
         )
     except ValueError as exc:
-        raise HTTPException(400, detail=str(exc))
+        raise HTTPException(400, detail=str(exc)) from None
     return svc.to_safe_dict(cred)
 
 
 @router.patch("/credentials/{credential_id}")
 async def update_global_credential(
-    credential_id: str,
+    *, credential_id: str,
     payload: DiscordCredentialSetUpdate,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_admin),
+    db: DbSession,
+    current_user: AdminUser,
 ) -> dict[str, Any]:
     cred = await _fetch_or_404(db, credential_id)
     _ensure_server_match(cred, None)
@@ -129,15 +127,15 @@ async def update_global_credential(
             secret_plain=payload.secret_value,
         )
     except ValueError as exc:
-        raise HTTPException(400, detail=str(exc))
+        raise HTTPException(400, detail=str(exc)) from None
     return svc.to_safe_dict(cred)
 
 
 @router.delete("/credentials/{credential_id}")
 async def delete_global_credential(
-    credential_id: str,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_admin),
+    *, credential_id: str,
+    db: DbSession,
+    current_user: AdminUser,
 ) -> dict[str, Any]:
     cred = await _fetch_or_404(db, credential_id)
     _ensure_server_match(cred, None)
@@ -147,10 +145,10 @@ async def delete_global_credential(
 
 @router.post("/credentials/{credential_id}/inherit")
 async def inherit_global_credential(
-    credential_id: str,
+    *, credential_id: str,
     payload: DiscordCredentialSetInherit,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_admin),
+    db: DbSession,
+    current_user: AdminUser,
 ) -> dict[str, Any]:
     src = await _fetch_or_404(db, credential_id)
     try:
@@ -166,7 +164,7 @@ async def inherit_global_credential(
             is_enabled=payload.is_enabled,
         )
     except ValueError as exc:
-        raise HTTPException(400, detail=str(exc))
+        raise HTTPException(400, detail=str(exc)) from None
     return svc.to_safe_dict(new_cred)
 
 
@@ -178,10 +176,10 @@ server_router = APIRouter()
 
 @server_router.get("/{server_id}/discord/credentials")
 async def list_server_credentials(
-    server_id: str,
-    kind: Optional[str] = Query(default=None, pattern=r"^(webhook|bot)$"),
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(get_current_user),
+    *, server_id: str,
+    kind: Annotated[Optional[str], Query(default=None, pattern=r"^(webhook|bot)$")],
+    db: DbSession,
+    current_user: CurrentUser,
 ) -> list[dict[str, Any]]:
     creds = await svc.list_credentials(db, scope="server", server_id=server_id, kind=kind)
     return [svc.to_safe_dict(c) for c in creds]
@@ -189,10 +187,10 @@ async def list_server_credentials(
 
 @server_router.post("/{server_id}/discord/credentials")
 async def create_server_credential(
-    server_id: str,
+    *, server_id: str,
     payload: DiscordCredentialSetCreate,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_admin),
+    db: DbSession,
+    current_user: AdminUser,
 ) -> dict[str, Any]:
     if payload.scope != "server":
         raise HTTPException(400, detail="scope_must_be_server")
@@ -209,17 +207,17 @@ async def create_server_credential(
             server_id=server_id,
         )
     except ValueError as exc:
-        raise HTTPException(400, detail=str(exc))
+        raise HTTPException(400, detail=str(exc)) from None
     return svc.to_safe_dict(cred)
 
 
 @server_router.patch("/{server_id}/discord/credentials/{credential_id}")
 async def update_server_credential(
-    server_id: str,
+    *, server_id: str,
     credential_id: str,
     payload: DiscordCredentialSetUpdate,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_admin),
+    db: DbSession,
+    current_user: AdminUser,
 ) -> dict[str, Any]:
     cred = await _fetch_or_404(db, credential_id)
     _ensure_server_match(cred, server_id)
@@ -234,16 +232,16 @@ async def update_server_credential(
             secret_plain=payload.secret_value,
         )
     except ValueError as exc:
-        raise HTTPException(400, detail=str(exc))
+        raise HTTPException(400, detail=str(exc)) from None
     return svc.to_safe_dict(cred)
 
 
 @server_router.delete("/{server_id}/discord/credentials/{credential_id}")
 async def delete_server_credential(
-    server_id: str,
+    *, server_id: str,
     credential_id: str,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_admin),
+    db: DbSession,
+    current_user: AdminUser,
 ) -> dict[str, Any]:
     cred = await _fetch_or_404(db, credential_id)
     _ensure_server_match(cred, server_id)
@@ -253,11 +251,11 @@ async def delete_server_credential(
 
 @server_router.post("/{server_id}/discord/credentials/{credential_id}/inherit")
 async def inherit_server_credential(
-    server_id: str,
+    *, server_id: str,
     credential_id: str,
     payload: DiscordCredentialSetInherit,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_admin),
+    db: DbSession,
+    current_user: AdminUser,
 ) -> dict[str, Any]:
     src = await _fetch_or_404(db, credential_id)
     # 継承元は global / server どちらでも OK (= 全体設定セットをサーバー専用に
@@ -280,7 +278,7 @@ async def inherit_server_credential(
             is_enabled=payload.is_enabled,
         )
     except ValueError as exc:
-        raise HTTPException(400, detail=str(exc))
+        raise HTTPException(400, detail=str(exc)) from None
     return svc.to_safe_dict(new_cred)
 
 
@@ -289,10 +287,10 @@ async def inherit_server_credential(
 # ===========================================================================
 @router.get("/credentials/for-task")
 async def list_for_task(
-    server_id: Optional[str] = None,
-    kind: Optional[str] = Query(default=None, pattern=r"^(webhook|bot)$"),
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(get_current_user),
+    *, server_id: Optional[str] = None,
+    kind: Annotated[Optional[str], Query(default=None, pattern=r"^(webhook|bot)$")],
+    db: DbSession,
+    current_user: CurrentUser,
 ) -> list[dict[str, Any]]:
     creds = await svc.list_for_task_selection(db, server_id=server_id)
     if kind:

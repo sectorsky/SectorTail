@@ -22,6 +22,7 @@ from joserfc import jwt
 from joserfc.errors import ClaimError, DecodeError, InvalidPayloadError
 from joserfc.jwk import import_key
 from joserfc.jwt import JWTClaimsRegistry
+
 from core.config import settings
 
 password_hasher = PasswordHasher()
@@ -97,25 +98,24 @@ async def authenticate_token(db, token: str):
         claims = decode_access_token(token)
         username = claims.get("sub")
         if not username:
-            raise credentials_exception
+            raise credentials_exception from None
     except (DecodeError, ClaimError, InvalidPayloadError):
-        raise credentials_exception
-
-    # scope 付きトークン (MFA 入力待ち / 再認証トークン) は
+        raise credentials_exception from None
+    # scope 付きトークン (MFA 入力待ち / 再認証トークン) from None は
     # 通常 API では拒否する (用途限定トークンの横流し防止)。
     if claims.get("scope"):
-        raise credentials_exception
+        raise credentials_exception from None
     result = await db.execute(select(User).where(User.username == username))
     user = result.scalar_one_or_none()
     # disabled ユーザーはログイン後も既存トークンでアクセスできない。
     if user is None or not user.is_active:
-        raise credentials_exception
+        raise credentials_exception from None
     # [既存] セッション失効判定。disabled 化 / パスワード変更で
     # token_invalid_before が更新されると、それより前に発行された JWT は拒否される。
     from services import session_service
 
     if session_service.is_token_revoked(claims, user):
-        raise credentials_exception
+        raise credentials_exception from None
     # セッションレジストリ方式の失効判定。
     # jti を持つトークンは user_sessions に有効なレコードがある場合のみ通過
     # (権限変更時の一括失効 / 他端末ログアウト / 個別失効を反映する)。
@@ -123,7 +123,7 @@ async def authenticate_token(db, token: str):
 
     jti = claims.get("jti")
     if jti and not await session_registry.is_session_active(db, user, jti):
-        raise credentials_exception
+        raise credentials_exception from None
     return user
 
 
@@ -145,7 +145,7 @@ async def get_current_user(
         return await authenticate_token(db, token)
 
 
-async def require_admin(current_user=Depends(get_current_user)):
+async def require_admin(current_user=Depends(get_current_user)):  # noqa: B008
     if current_user.role != "admin":
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="i18n:auth.admin_required")
     return current_user
@@ -168,7 +168,7 @@ def require_permission(key: str) -> Callable:
       末尾に ?key=xxx を付けてフロントの extractErrorMessage が翻訳できる形にする。
     """
 
-    async def _dep(current_user=Depends(get_current_user)):
+    async def _dep(current_user=Depends(get_current_user)):  # noqa: B008
         # admin 特権の短絡経路
         if getattr(current_user, "role", "user") == "admin":
             return current_user
@@ -194,7 +194,7 @@ def require_permission(key: str) -> Callable:
 # サーバー単位の権限 + アクセス可能なサーバー検査を行う依存関数
 # ────────────────────────────────────────────────────────────
 async def require_reauth(
-    current_user=Depends(get_current_user),
+    current_user=Depends(get_current_user),  # noqa: B008
     x_reauth_token: str | None = Header(default=None, alias="X-Reauth-Token"),
 ):
     """[今回追加] 高危険操作の再認証を強制する FastAPI 依存関数。
@@ -226,7 +226,7 @@ async def require_reauth(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="i18n:auth.invalid_reauth_token",
-        )
+        ) from None
     if claims.get("scope") != REAUTH_SCOPE or claims.get("sub") != current_user.username:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -256,7 +256,7 @@ def require_server_permission(key: str) -> Callable:
       ※ UI がいくらボタンを表示していても、API 直接実行は必ずここで拒否される。
     """
 
-    async def _dep(server_id: str, current_user=Depends(get_current_user)):
+    async def _dep(server_id: str, current_user=Depends(get_current_user)):  # noqa: B008
         # admin 特権の短絡経路 (require_permission と同じ方針)
         if getattr(current_user, "role", "user") == "admin":
             return current_user

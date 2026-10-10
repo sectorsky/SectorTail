@@ -44,11 +44,10 @@ import hashlib
 import json
 import logging
 from pathlib import Path
-from typing import Any
-
-from fastapi import APIRouter, HTTPException, Query, Response
+from typing import Annotated, Any
 
 from core.config import APP_VERSION, settings
+from fastapi import APIRouter, HTTPException, Query, Response
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -110,7 +109,7 @@ def _load(filename: str) -> Any:
         value = json.loads(raw.decode("utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError):
         logger.error("License data file is corrupted: %s", path)
-        raise HTTPException(500, detail="licenses:api.corrupt")
+        raise HTTPException(500, detail="licenses:api.corrupt") from None
     _cache[filename] = (key[0], key[1], value)
     if filename == _PYTHON_FILE:
         _rebuild_python_index(value)
@@ -250,7 +249,7 @@ async def get_meta(response: Response):
 
 
 @router.get("/node/detail")
-async def get_node_detail(id: str = Query(..., min_length=1)):
+async def get_node_detail(*, id: Annotated[str, Query(..., min_length=1)]):
     """Node パッケージの詳細 (ライセンス本文・NOTICE・内包ライブラリを含む全フィールド)。
 
     id は `@scope/name@version` のようにスラッシュを含みうるため、
@@ -264,7 +263,7 @@ async def get_node_detail(id: str = Query(..., min_length=1)):
 
 
 @router.get("/python/detail")
-async def get_python_detail(id: str = Query(..., min_length=1)):
+async def get_python_detail(*, id: Annotated[str, Query(..., min_length=1)]):
     """Python パッケージの詳細 (Name@Version 形式の id で指定)。
 
     [TSK-05] _load() と同一ライフサイクルのインデックスから O(1) で参照する

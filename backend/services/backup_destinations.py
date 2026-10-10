@@ -28,7 +28,6 @@ import httpx
 
 from services.storage import SUPPORTED_TYPES
 
-
 # 保存先種別ごとのヒューマンリーダブルなメタ情報。
 DESTINATION_TYPES: list[dict[str, Any]] = [
     {"type": "local", "label": "Local Disk", "auth_model": "none"},

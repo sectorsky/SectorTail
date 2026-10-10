@@ -1,74 +1,81 @@
-import warnings
+import warnings  # noqa: E402
 
 warnings.filterwarnings("ignore", message=".*ARC4 has been moved.*", category=DeprecationWarning)
 warnings.filterwarnings("ignore", message=".*TripleDES has been moved.*", category=DeprecationWarning)
 
-import asyncio
-import logging
-from contextlib import asynccontextmanager
-from fastapi import FastAPI, Request
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
-from slowapi import _rate_limit_exceeded_handler
-from slowapi.errors import RateLimitExceeded
+import asyncio  # noqa: E402
+import logging  # noqa: E402
+from contextlib import asynccontextmanager  # noqa: E402
 
-# 修正 (HTTPS / nginx Proxy Manager 配下対応)
-from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
-
-from core.config import APP_VERSION, settings
-from core.logging import setup_logging
-from core.rate_limiter import limiter  # [F-021] slowapi Limiter の共有インスタンス
-from database import init_db, create_default_admin, create_default_roles_and_permissions, migrate_metrics_retention_days
-from routers import (
-    auth,
-    servers,
-    console,
-    files,
-    backup,
-    players,
-    java,
-    discord_bot,
-    scheduler,
-    metrics,
-    users,
-    audit,
-    transfer,
-    notifications,
+from core.config import APP_VERSION, settings  # noqa: E402
+from core.logging import setup_logging  # noqa: E402
+from core.rate_limiter import limiter  # [F-021] slowapi Limiter の共有インスタンス  # noqa: E402
+from database import (  # noqa: E402
+    create_default_admin,
+    create_default_roles_and_permissions,
+    init_db,
+    migrate_metrics_retention_days,
+)
+from fastapi import FastAPI, Request  # noqa: E402
+from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
+from fastapi.responses import JSONResponse  # noqa: E402
+from routers import (  # noqa: E402
     alerts,
+    audit,
+    auth,
+    backup,
+    console,
+    delegation,
+    discord_bot,
     discord_credentials,
-    # [今回追加] ロール管理ルーター
-    roles,
+    files,
     # [今回追加] グループ管理 / 委任管理ルーター
     groups,
-    delegation,
-    # [今回追加] MFA / 再認証 / セッション管理ルーター
-    security,
+    import_local,  # [今回追加: インポート刷新 Part 04] ローカル登録 (directory/orphan) API
+    import_sessions,  # [今回追加: インポート刷新 Part 02] 共通 Import Session 管理 API
+    java,
+    metrics,
+    # [第6回追加: 最終品質仕上げ] 組織集計 / 保持ポリシー / プライバシー API
+    metrics_admin,
     # [第5回追加: 監査 Phase4] エクスポート / 集計 / ベースライン / 予測 / イベント登録、
     # 保存済みビュー、日次・週次レポートのルーター。
     metrics_export,
     metrics_views,
+    notifications,
+    players,
     reports,
-    # [第6回追加: 最終品質仕上げ] 組織集計 / 保持ポリシー / プライバシー API
-    metrics_admin,
+    # [今回追加] ロール管理ルーター
+    roles,
+    scheduler,
+    # [今回追加] MFA / 再認証 / セッション管理ルーター
+    security,
+    servers,
+    transfer,
+    users,
 )
-from routers.settings import router as settings_router
-from routers.mods import router as mods_router
-from routers.tasks import router as tasks_router
-from routers.i18n import router as i18n_router
-from routers.licenses import router as licenses_router  # [今回追加] ライセンス配信 API (公開・読み取り専用)
-from routers.users_me import me_router as users_me_router
-from routers.server_scope import router as server_scope_router  # [今回追加] サーバースコープ補助 API
-from routers.server_tags import router as server_tags_router
-from routers.server_mods import router as server_mods_router
-from routers.server_mods_search import router as server_mods_search_router
-from routers.server_mods_updates import router as server_mods_updates_router
-from routers import import_sessions  # [今回追加: インポート刷新 Part 02] 共通 Import Session 管理 API
-from routers import import_local  # [今回追加: インポート刷新 Part 04] ローカル登録 (directory/orphan) API
-from services.metrics_service import MetricsCollector
-from services.metrics_retention import retention_cleanup_loop
-from services.sftp_service import sftp_router
-from services.scheduler_service import SchedulerService
-from services.discord_service import DiscordService
+from routers.i18n import router as i18n_router  # noqa: E402
+from routers.licenses import (  # noqa: E402
+    router as licenses_router,  # [今回追加] ライセンス配信 API (公開・読み取り専用)
+)
+from routers.mods import router as mods_router  # noqa: E402
+from routers.server_mods import router as server_mods_router  # noqa: E402
+from routers.server_mods_search import router as server_mods_search_router  # noqa: E402
+from routers.server_mods_updates import router as server_mods_updates_router  # noqa: E402
+from routers.server_scope import router as server_scope_router  # [今回追加] サーバースコープ補助 API  # noqa: E402
+from routers.server_tags import router as server_tags_router  # noqa: E402
+from routers.settings import router as settings_router  # noqa: E402
+from routers.tasks import router as tasks_router  # noqa: E402
+from routers.users_me import me_router as users_me_router  # noqa: E402
+from services.discord_service import DiscordService  # noqa: E402
+from services.metrics_retention import retention_cleanup_loop  # noqa: E402
+from services.metrics_service import MetricsCollector  # noqa: E402
+from services.scheduler_service import SchedulerService  # noqa: E402
+from services.sftp_service import sftp_router  # noqa: E402
+from slowapi import _rate_limit_exceeded_handler  # noqa: E402
+from slowapi.errors import RateLimitExceeded  # noqa: E402
+
+# 修正 (HTTPS / nginx Proxy Manager 配下対応)
+from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware  # noqa: E402
 
 setup_logging()
 logger = logging.getLogger(__name__)
@@ -187,13 +194,13 @@ async def lifespan(app: FastAPI):
             # [AUDIT-03] MFA 有効ユーザーには mfa_required=True を返し、
             # sftp_service 側が Keyboard-Interactive 認証で TOTP コードを
             # 追加要求するようにした (パスワード単独での MFA バイパスを防止)。
+            from core.security import verify_password
             from database import AsyncSessionLocal
             from models import User
             from sqlalchemy import select
-            from core.security import verify_password
 
             async with AsyncSessionLocal() as db:
-                result = await db.execute(select(User).where(User.username == username, User.is_active == True))
+                result = await db.execute(select(User).where(User.username == username, User.is_active))
                 user = result.scalar_one_or_none()
                 if user and verify_password(password, user.hashed_password):
                     return {
@@ -208,18 +215,18 @@ async def lifespan(app: FastAPI):
             # [AUDIT-03] Keyboard-Interactive で入力された TOTP コードを検証する。
             from database import AsyncSessionLocal
             from models import User
-            from sqlalchemy import select
             from services import mfa_service
+            from sqlalchemy import select
 
             async with AsyncSessionLocal() as db:
-                result = await db.execute(select(User).where(User.username == username, User.is_active == True))
+                result = await db.execute(select(User).where(User.username == username, User.is_active))
                 user = result.scalar_one_or_none()
                 if not user or not user.mfa_enabled or not user.mfa_secret:
                     return False
                 return bool(mfa_service.verify_totp(user.mfa_secret, code))
 
         asyncio.create_task(sftp.start(_sftp_auth, _sftp_mfa))
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         logger.warning(f"SFTP server could not start: {e}")
 
     logger.info("Sector-Tail Backend ready!")

@@ -75,7 +75,7 @@ def _sparkline_svg(points: List[Optional[float]], width: int = 560, height: int 
     span = (hi - lo) or 1.0
     n = len(points)
     step = width / max(1, n - 1)
-    parts: List[str] = []
+    parts: List[str] = []  # noqa: F841
     pen = False
     d: List[str] = []
     for i, p in enumerate(points):
@@ -113,7 +113,7 @@ def collect_report_data(
     series: Dict[str, List[Optional[float]]] = {f: [] for f in _TREND_METRICS}
     disk_series: List[Optional[float]] = []
     for s in samples:
-        get = (lambda k: s.get(k)) if isinstance(s, dict) else (lambda k: getattr(s, k, None))
+        get = (lambda k: s.get(k)) if isinstance(s, dict) else (lambda k: getattr(s, k, None))  # noqa: B023
         for f in _TREND_METRICS:
             series[f].append(get(f))
         disk_series.append(get("disk_free_mb"))

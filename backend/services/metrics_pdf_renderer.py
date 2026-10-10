@@ -68,7 +68,7 @@ def _get_font(size: int = 14, bold: bool = False) -> ImageFont.ImageFont:
         if path and os.path.exists(path):
             try:
                 return ImageFont.truetype(path, size)
-            except Exception:
+            except Exception:  # noqa: BLE001
                 continue
     return ImageFont.load_default()
 
@@ -106,7 +106,7 @@ def render_report_pdf(
     """レポートデータを A4 解像度 150 DPI (1240x1754 px) の高品質 PDF として描画・出力する。"""
     try:
         tz = ZoneInfo(tz_name)
-    except Exception:
+    except Exception:  # noqa: BLE001
         tz = timezone.utc
         tz_name = "UTC"
 
@@ -258,7 +258,7 @@ def render_report_pdf(
         (translate("report.col_missing", lang), 170),
     ]
     ty = tbl_y + 30
-    tx = 50
+    tx = 50  # noqa: F841
     # テーブルヘッダー
     draw.rounded_rectangle([(50, ty), (width - 50, ty + 28)], radius=6, fill=_CLR_TH_BG, outline=_CLR_BORDER, width=1)
     cur_x = 50
@@ -282,7 +282,7 @@ def render_report_pdf(
             str(a.get("missing_count", 0)),
         ]
         cur_x = 50
-        for val_txt, (col_t, cw_col) in zip(vals_row, cols):
+        for val_txt, (col_t, cw_col) in zip(vals_row, cols):  # noqa: B007, B905
             draw.text((cur_x + 8, ry + 5), val_txt, fill=_CLR_TEXT, font=f_body)
             cur_x += cw_col
 
@@ -319,7 +319,7 @@ def render_report_pdf(
                 str(inc.get("status") or ""),
             ]
             cur_x = 50
-            for val_txt, (col_t, cw_col) in zip(row_items, inc_cols):
+            for val_txt, (col_t, cw_col) in zip(row_items, inc_cols):  # noqa: B007, B905
                 draw.text((cur_x + 8, iry + 5), val_txt, fill=_CLR_TEXT, font=f_body)
                 cur_x += cw_col
 

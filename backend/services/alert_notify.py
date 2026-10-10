@@ -210,6 +210,7 @@ async def _send_web(channel: str, title: str, body: str, server_id: Optional[str
     """通知センターへ記録する (常に成功扱い。失敗時はログのみ)。"""
     try:
         from database import AsyncSessionLocal
+
         from services.notification_service import NotificationService
 
         async with AsyncSessionLocal() as session:
@@ -425,7 +426,7 @@ async def deliver(
     if not tasks:
         return results
     outcomes = await asyncio.gather(*tasks, return_exceptions=True)
-    for name, outcome in zip(names, outcomes):
+    for name, outcome in zip(names, outcomes):  # noqa: B905
         if isinstance(outcome, Exception):
             logger.warning("channel %s raised: %s", name, type(outcome).__name__)
             results[name] = "delivery_error"

@@ -39,7 +39,7 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 try:
     from zoneinfo import ZoneInfo  # Python 3.9+
-except Exception:  # pragma: no cover - Python < 3.9
+except Exception:  # pragma: no cover - Python < 3.9  # noqa: BLE001
     ZoneInfo = None  # type: ignore[assignment]
 
 # ---------------------------------------------------------------------------
@@ -48,7 +48,7 @@ except Exception:  # pragma: no cover - Python < 3.9
 # ---------------------------------------------------------------------------
 try:
     import pytz
-except Exception:  # pragma: no cover - pytz 未インストール時の最終防衛
+except Exception:  # pragma: no cover - pytz 未インストール時の最終防衛  # noqa: BLE001
     pytz = None  # type: ignore[assignment]
 
 
@@ -84,14 +84,14 @@ def resolve_tz(tz_name: Optional[str]) -> Any:
     if ZoneInfo is not None:
         try:
             return ZoneInfo(tz_name)
-        except Exception:
+        except Exception:  # noqa: BLE001
             # tzdata 欠落 (Termux) や不正名。pytz へフォールバック。
             pass
 
     if pytz is not None:
         try:
             return pytz.timezone(tz_name)
-        except Exception:
+        except Exception:  # noqa: BLE001
             logger.warning(
                 "Unknown/unresolvable timezone %r (no system tzdata and pytz failed); falling back to UTC",
                 tz_name,

@@ -17,15 +17,17 @@ UI の表示状態に関わらず API 直接実行は必ずここで拒否され
 import asyncio
 import json
 import logging
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Depends, HTTPException
-from sqlalchemy import select
+from typing import Annotated
+
+from core.security import decode_access_token, require_server_permission
 from database import AsyncSessionLocal
+from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect
+from joserfc.errors import ClaimError, DecodeError, InvalidPayloadError
 from models import User
 from schemas import ConsoleCommand
-from core.security import decode_access_token, require_server_permission
-from services.minecraft import MinecraftManager
 from services import permission_service as perms
-from joserfc.errors import ClaimError, DecodeError, InvalidPayloadError
+from services.minecraft import MinecraftManager
+from sqlalchemy import select
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -55,7 +57,7 @@ async def _ws_check_permission(server_id: str, username: str, key: str) -> bool:
             # 旧実装は user_has_permission で先に判定していたため、サーバー限定 allow や
             # ユーザー個別 allow / グループ個別 deny の優先順位 (4 > 5) が崩れていた。
             return await perms.user_has_server_permission(db, user, key, server_id)
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         logger.warning(f"console_ws permission check failed: {e!r}")
         return False
 
@@ -93,7 +95,7 @@ async def console_ws(server_id: str, websocket: WebSocket, token: str = ""):
         try:
             await websocket.send_text(json.dumps({"type": "server_stopped"}))
             await websocket.close(code=4004)
-        except Exception:
+        except Exception:  # noqa: BLE001
             pass
         return
 
@@ -108,7 +110,7 @@ async def console_ws(server_id: str, websocket: WebSocket, token: str = ""):
                     }
                 )
             )
-        except (WebSocketDisconnect, RuntimeError, Exception):
+        except (WebSocketDisconnect, RuntimeError, Exception):  # noqa: BLE001
             return
 
     queue = proc.subscribe()
@@ -127,7 +129,7 @@ async def console_ws(server_id: str, websocket: WebSocket, token: str = ""):
                 except RuntimeError as e:
                     logger.debug(f"WebSocket RuntimeError (send_logs): {e}")
                     break
-                except Exception as e:
+                except Exception as e:  # noqa: BLE001
                     err_name = type(e).__name__
                     if "Disconnect" in err_name or "Closed" in err_name or "disconnect" in err_name.lower():
                         logger.debug(f"WebSocket disconnected in send_logs: {err_name}")
@@ -144,7 +146,7 @@ async def console_ws(server_id: str, websocket: WebSocket, token: str = ""):
                 break
             except RuntimeError:
                 break
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001
                 if "disconnect" in type(e).__name__.lower() or "closed" in type(e).__name__.lower():
                     break
                 logger.warning(f"console_ws receive error: {e!r}")
@@ -169,31 +171,31 @@ async def console_ws(server_id: str, websocket: WebSocket, token: str = ""):
                                     }
                                 )
                             )
-                        except Exception:
+                        except Exception:  # noqa: BLE001
                             pass
                         continue
                     await proc.send_command(cmd)
 
     except WebSocketDisconnect:
         pass
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         logger.debug(f"console_ws unexpected error: {e!r}")
     finally:
         if log_task:
             log_task.cancel()
             try:
                 await log_task
-            except (asyncio.CancelledError, Exception):
+            except (asyncio.CancelledError, Exception):  # noqa: BLE001
                 pass
         proc.unsubscribe(queue)
 
 
 @router.post("/{server_id}/command")
 async def send_command(
-    server_id: str,
+    *, server_id: str,
     payload: ConsoleCommand,
     # [今回改修] コマンド送信は server.console.write + スコープを要求。
-    current_user=Depends(require_server_permission(CONSOLE_WRITE)),
+    current_user: Annotated[User, Depends(require_server_permission(CONSOLE_WRITE))],
 ):
     proc = MinecraftManager.get(server_id)
     if not proc:
@@ -205,16 +207,17 @@ async def send_command(
 
 @router.get("/{server_id}/logs")
 async def get_logs(
-    server_id: str,
+    *, server_id: str,
     lines: int = 200,
-    current_user=Depends(require_server_permission(CONSOLE_READ)),
+    current_user: Annotated[User, Depends(require_server_permission(CONSOLE_READ))],
 ):
     proc = MinecraftManager.get(server_id)
     if proc:
         return {"logs": proc.log_buffer[-lines:], "source": "memory"}
-    from models import MinecraftServer
-    from pathlib import Path
     from collections import deque
+    from pathlib import Path
+
+    from models import MinecraftServer
 
     async with AsyncSessionLocal() as db:
         result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
@@ -235,9 +238,9 @@ async def get_logs(
 
 @router.delete("/{server_id}/logs")
 async def clear_logs(
-    server_id: str,
+    *, server_id: str,
     # [今回改修] ログクリアは書き込み操作とみなし server.console.write を要求。
-    current_user=Depends(require_server_permission(CONSOLE_WRITE)),
+    current_user: Annotated[User, Depends(require_server_permission(CONSOLE_WRITE))],
 ):
     proc = MinecraftManager.get(server_id)
     if proc:

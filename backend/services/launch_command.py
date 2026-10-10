@@ -54,7 +54,6 @@ import re
 import shlex
 from typing import Any, Dict, List, Optional
 
-
 # Bedrock を示す server_type の候補 (拡張性のため set 化)
 _BEDROCK_TYPES = {"bedrock"}
 

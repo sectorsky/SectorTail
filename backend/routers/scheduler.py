@@ -14,43 +14,43 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Request
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
-from typing import Any, List, Optional
+from typing import Annotated, Any, List, Optional
 
-from database import get_db
-from models import SchedulerProfile
+from core.dependencies import CurrentUser, DbSession
+from core.security import require_permission
+from fastapi import APIRouter, Depends, HTTPException, Request
+from models import SchedulerProfile, User
 from schemas import (
+    SchedulerCronPreviewRequest,
+    SchedulerExternalEvent,
     SchedulerProfileCreate,
     SchedulerProfileOut,
-    SchedulerCronPreviewRequest,
     SchedulerProfilePreviewRequest,
-    SchedulerExternalEvent,
 )
-from core.security import get_current_user, require_permission
 from services import permission_service as perms
 from services.scheduler_engine import (
-    validate_cron,
-    next_runs_for_schedule,
-    parse_cron_to_fields,
     build_cron_from_fields,
-    describe_schedule,
     describe_conditions,
     describe_execution_control,
+    describe_schedule,
+    next_runs_for_schedule,
     normalize_profile_config,
+    parse_cron_to_fields,
+    validate_cron,
 )
 from services.scheduler_engine.definitions import get_definitions
-from services.scheduler_engine.state_tracker import SchedulerStateTracker
-from services.scheduler_engine.models import ScheduleSpec
-from services.scheduler_engine.task_definitions import (
-    get_task_categories,
-    get_all_tasks,
-)
-from services.scheduler_engine.task_normalize import DEFAULT_META as TASK_DEFAULT_META
 
 # [第3回追加] Discord 送信テンプレート定義 (フロントが選択肢を描画するために参照)
 from services.scheduler_engine.discord_templates import DISCORD_TEMPLATES
+from services.scheduler_engine.models import ScheduleSpec
+from services.scheduler_engine.state_tracker import SchedulerStateTracker
+from services.scheduler_engine.task_definitions import (
+    get_all_tasks,
+    get_task_categories,
+)
+from services.scheduler_engine.task_normalize import DEFAULT_META as TASK_DEFAULT_META
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter()
 
@@ -60,9 +60,9 @@ router = APIRouter()
 
 @router.get("/profiles", response_model=List[SchedulerProfileOut])
 async def list_profiles(
-    server_id: Optional[str] = None,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(get_current_user),
+    *, server_id: Optional[str] = None,
+    db: DbSession,
+    current_user: CurrentUser,
 ):
     stmt = select(SchedulerProfile)
     if server_id:
@@ -108,11 +108,11 @@ async def _resolve_profile(db: AsyncSession, profile_id: str) -> SchedulerProfil
 
 @router.post("/profiles", response_model=SchedulerProfileOut)
 async def create_profile(
-    payload: SchedulerProfileCreate,
+    *, payload: SchedulerProfileCreate,
     request: Request,
     server_id: Optional[str] = None,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(get_current_user),
+    db: DbSession,
+    current_user: CurrentUser,
 ):
     # [今回改修] 作成はサーバー単位なら server.scheduler.write、
     # グローバルなら menu.scheduler.read を要求する。
@@ -130,11 +130,11 @@ async def create_profile(
 
 @router.patch("/profiles/{profile_id}", response_model=SchedulerProfileOut)
 async def update_profile(
-    profile_id: str,
+    *, profile_id: str,
     payload: SchedulerProfileCreate,
     request: Request,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(get_current_user),
+    db: DbSession,
+    current_user: CurrentUser,
 ):
     profile = await _resolve_profile(db, profile_id)
     # [今回改修] 更新はサーバー単位なら server.scheduler.write、
@@ -153,10 +153,10 @@ async def update_profile(
 
 @router.delete("/profiles/{profile_id}")
 async def delete_profile(
-    profile_id: str,
+    *, profile_id: str,
     request: Request,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(get_current_user),
+    db: DbSession,
+    current_user: CurrentUser,
 ):
     profile = await _resolve_profile(db, profile_id)
     # [今回改修] 削除はサーバー単位なら server.scheduler.write、
@@ -173,10 +173,10 @@ async def delete_profile(
 
 @router.patch("/profiles/{profile_id}/toggle")
 async def toggle_profile(
-    profile_id: str,
+    *, profile_id: str,
     request: Request,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(get_current_user),
+    db: DbSession,
+    current_user: CurrentUser,
 ):
     profile = await _resolve_profile(db, profile_id)
     # [今回改修] 有効切替はサーバー単位なら server.scheduler.write、
@@ -193,10 +193,10 @@ async def toggle_profile(
 
 @router.post("/profiles/{profile_id}/run-now")
 async def run_now(
-    profile_id: str,
+    *, profile_id: str,
     request: Request,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(get_current_user),
+    db: DbSession,
+    current_user: CurrentUser,
 ):
     """手動実行 (テスト用)。条件評価をスキップせず、通常の発火経路を辿る。"""
     profile = await _resolve_profile(db, profile_id)
@@ -216,7 +216,7 @@ async def run_now(
 @router.get("/definitions")
 # [今回改修] 定義データはグローバル管理画面用のため menu.scheduler.read を要求。
 async def get_scheduler_definitions(
-    current_user=Depends(require_permission("menu.scheduler.read")),
+    *, current_user: Annotated[User, Depends(require_permission("menu.scheduler.read"))],
 ) -> dict[str, Any]:
     """カテゴリ / 条件 / 比較演算子 / Cron プリセット等の定義データ。
 
@@ -236,9 +236,9 @@ async def get_scheduler_definitions(
 
 @router.post("/cron/preview")
 async def preview_cron(
-    payload: SchedulerCronPreviewRequest,
+    *, payload: SchedulerCronPreviewRequest,
     # [今回改修] cron プレビューはグローバル管理画面用のため menu.scheduler.read を要求。
-    current_user=Depends(require_permission("menu.scheduler.read")),
+    current_user: Annotated[User, Depends(require_permission("menu.scheduler.read"))],
 ) -> dict[str, Any]:
     """Cron 式の検証 + 自然文 + 次回実行予定を返す。
 
@@ -274,9 +274,9 @@ async def preview_cron(
 
 @router.post("/preview")
 async def preview_profile(
-    payload: SchedulerProfilePreviewRequest,
+    *, payload: SchedulerProfilePreviewRequest,
     # [今回改修] プロファイルプレビューはグローバル管理画面用のため menu.scheduler.read を要求。
-    current_user=Depends(require_permission("menu.scheduler.read")),
+    current_user: Annotated[User, Depends(require_permission("menu.scheduler.read"))],
 ) -> dict[str, Any]:
     """profile (新形式 trigger_config) の自然文サマリ + 次回実行予定を返す。"""
     normalized = normalize_profile_config(
@@ -299,9 +299,9 @@ async def preview_profile(
 
 @router.post("/events")
 async def push_external_event(
-    payload: SchedulerExternalEvent,
+    *, payload: SchedulerExternalEvent,
     # [今回改修] 外部イベント受信はグローバル管理画面用のため menu.scheduler.read を要求。
-    current_user=Depends(require_permission("menu.scheduler.read")),
+    current_user: Annotated[User, Depends(require_permission("menu.scheduler.read"))],
 ) -> dict[str, Any]:
     """外部イベント (webhook 等) をスケジューラ評価エンジンへ通知する。"""
     tracker = SchedulerStateTracker.instance()

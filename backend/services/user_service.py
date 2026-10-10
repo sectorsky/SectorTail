@@ -23,10 +23,9 @@ API ルータから切り離して集約する。API 直接実行でも本サー
 
 import re
 
+from models import User
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-
-from models import User
 
 # ── 権限ポリシー定数 ────────────────────────────────────────────────
 PERMISSION_MIN = 1

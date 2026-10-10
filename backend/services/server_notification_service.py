@@ -25,6 +25,7 @@ from typing import Any, Dict, Optional
 from urllib.parse import urlencode
 
 from database import AsyncSessionLocal
+
 from services.notification_service import NotificationService
 
 logger = logging.getLogger(__name__)

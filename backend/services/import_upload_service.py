@@ -37,16 +37,15 @@ import asyncio
 import hashlib
 import json
 import logging
-import os
 import urllib.parse
 from pathlib import Path
 from typing import Any, Optional
 
+from core.config import settings
 from fastapi import HTTPException
+from models import ImportSession
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.config import settings
-from models import ImportSession
 from services import import_session_service as svc
 
 logger = logging.getLogger(__name__)
@@ -179,7 +178,7 @@ def _resolve_under_staging(staging: Path, rel_path: str) -> Path:
     except ValueError:
         raise _err(
             400, "IMPORT_VALIDATION", "api.import.invalid_request", {"reason": "folder_path_escape", "path": rel_path}
-        )
+        ) from None
     return dst
 
 

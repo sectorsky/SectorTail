@@ -8,32 +8,31 @@ Settings router - アプリ全体設定（タイムゾーン・言語・Discord 
   - 検索しやすいよう { iana: str, label: str, offset_minutes: int } 形式で返す
 """
 
-import pytz
 import re as _re
-from datetime import datetime, timezone
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
-from database import get_db
-from models import AppSetting
-from core.security import (
-    get_current_user,
-    require_admin,
-    require_permission,
-    require_reauth,
-)
+from datetime import datetime
+from typing import Annotated
+
+import pytz
 
 # [今回改修: 環境変数表示] core.config.settings から .env 由来の実値を返すための参照。
 from core.config import settings as _config
+
+# [第4回追加: 監査 Phase2 / 改修4] アラート通知チャネル設定の秘密値
+# (SMTP パスワード / 汎用 Webhook URL) を暗号化保存するためのヘルパー。
+from core.crypto import encrypt_str
+from core.dependencies import AdminUser, CurrentUser, DbSession, ReauthDep
+from core.security import (
+    require_permission,
+)
+from fastapi import APIRouter, Depends, HTTPException
+from models import AppSetting, User
 
 # [AUDIT-07] 設定保存直後に実行時キャッシュを破棄し、
 # 各サービス (メトリクス収集間隔 / バックアップ保持数 / 自動再起動) が
 # 即座に新しい値を読めるようにする。
 from services.app_settings_helper import invalidate_app_settings_cache
-
-# [第4回追加: 監査 Phase2 / 改修4] アラート通知チャネル設定の秘密値
-# (SMTP パスワード / 汎用 Webhook URL) を暗号化保存するためのヘルパー。
-from core.crypto import encrypt_str
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter()
 
@@ -88,9 +87,9 @@ async def _set_setting(db: AsyncSession, key: str, value: str):
 @router.get("")
 @router.get("/")
 async def get_all_settings(
-    db: AsyncSession = Depends(get_db),
+    *, db: DbSession,
     # [今回改修] 全体設定の閲覧は menu.settings.read を要求。
-    current_user=Depends(require_permission("menu.settings.read")),
+    current_user: Annotated[User, Depends(require_permission("menu.settings.read"))],
 ):
     """全設定値を返す"""
     settings_out = {}
@@ -109,11 +108,11 @@ async def get_all_settings(
 @router.patch("")
 @router.patch("/")
 async def update_settings(
-    body: dict,
-    db: AsyncSession = Depends(get_db),
+    *, body: dict,
+    db: DbSession,
     # [今回改修] 全体設定の更新は menu.settings.write を要求。
     # エラーメッセージは i18n キー形式 (?key= で対象キーをフロントに渡す)。
-    current_user=Depends(require_permission("menu.settings.write")),
+    current_user: Annotated[User, Depends(require_permission("menu.settings.write"))],
 ):
     """設定値を更新する"""
     allowed = set(_DEFAULTS.keys())
@@ -160,8 +159,8 @@ async def update_settings(
 
 @router.get("/oauth-clients")
 async def list_oauth_clients(
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_admin),
+    *, db: DbSession,
+    current_user: AdminUser,
 ):
     """登録済み OAuth クライアント一覧 (client_secret 本体は含まない)。"""
     from services import oauth_client_store
@@ -171,10 +170,10 @@ async def list_oauth_clients(
 
 @router.post("/oauth-clients")
 async def upsert_oauth_client(
-    body: dict,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_admin),
-    _=Depends(require_reauth),  # 高危険操作: 再認証必須
+    *, body: dict,
+    db: DbSession,
+    current_user: AdminUser,
+    _: ReauthDep,  # 高危険操作: 再認証必須
 ):
     """OAuth クライアント (client_id / client_secret) を登録・更新する。
 
@@ -196,10 +195,10 @@ async def upsert_oauth_client(
 
 @router.delete("/oauth-clients/{provider}")
 async def delete_oauth_client(
-    provider: str,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_admin),
-    _=Depends(require_reauth),  # 高危険操作: 再認証必須
+    *, provider: str,
+    db: DbSession,
+    current_user: AdminUser,
+    _: ReauthDep,  # 高危険操作: 再認証必須
 ):
     """OAuth クライアント設定を削除する。"""
     from services import oauth_client_store
@@ -244,7 +243,7 @@ def _mask_secret(value: str) -> str:
 
 @router.get("/env")
 async def get_env_settings(
-    current_user=Depends(require_permission("menu.settings.read")),
+    *, current_user: Annotated[User, Depends(require_permission("menu.settings.read"))],
 ):
     """.env 由来の環境変数の実効値を返す (機密値はマスク済み)。
 
@@ -304,7 +303,7 @@ def _make_offset_label(iana: str) -> tuple[int, str]:
             offset_str = f"UTC{sign}{hh}:{mm:02d}"
         label = f"{iana} ({offset_str})"
         return total_minutes, label
-    except Exception:
+    except Exception:  # noqa: BLE001
         return 0, f"{iana} (UTC)"
 
 
@@ -520,7 +519,7 @@ def _build_timezone_list() -> list[dict]:
 
 
 @router.get("/timezones")
-async def list_timezones(current_user=Depends(get_current_user)):
+async def list_timezones(*, current_user: CurrentUser):
     """
     利用可能なタイムゾーン一覧を返す。
 

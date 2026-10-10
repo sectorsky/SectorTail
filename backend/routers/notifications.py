@@ -1,18 +1,18 @@
+import csv
+import io
+from typing import Annotated, List, Optional
+
+from core.dependencies import DbSession
+from core.security import require_permission
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import StreamingResponse
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, desc, or_
-from typing import List, Optional
-from database import get_db
 from models import Notification
 from schemas import NotificationOut
-from core.security import require_permission
 
 # [F-204] CSV ヘッダーの i18n 化 (バックエンド内で最終文字列が必要なため
 # services.i18n_helper 経由で data/lang/*.json から文言を解決する)。
 from services.i18n_helper import translate
-import io
-import csv
+from sqlalchemy import desc, or_, select
 
 router = APIRouter()
 
@@ -21,15 +21,15 @@ router = APIRouter()
 @router.get("", response_model=List[NotificationOut])
 @router.get("/", response_model=List[NotificationOut])
 async def list_notifications(
-    limit: int = Query(50),
-    offset: int = Query(0),
+    *, limit: Annotated[int, Query(50)],
+    offset: Annotated[int, Query(0)],
     type: Optional[str] = None,
     status: Optional[str] = None,
     server_id: Optional[str] = None,
     keyword: Optional[str] = None,
-    db: AsyncSession = Depends(get_db),
+    db: DbSession,
     # [今回改修] 通知センターの閲覧は menu.notifications.read を要求。
-    current_user=Depends(require_permission("menu.notifications.read")),
+    current_user: Annotated[User, Depends(require_permission("menu.notifications.read"))],  # noqa: F821
 ):
     stmt = select(Notification)
     if type:
@@ -91,17 +91,17 @@ async def list_notifications(
 
 
 @router.get("/export")
-async def export_notifications(
+async def export_notifications(*, 
     # [F-204] CSV ヘッダーの言語指定 (?lang=en_US 等)。未指定時はユーザーの
     # language_preference、それも無ければ既定 (ja_JP) で解決する。
-    lang: Optional[str] = Query(None),
+    lang: Annotated[Optional[str], Query(None)],
     type: Optional[str] = None,
     status: Optional[str] = None,
     server_id: Optional[str] = None,
     keyword: Optional[str] = None,
-    db: AsyncSession = Depends(get_db),
+    db: DbSession,
     # [今回改修] CSV エクスポートも同じく menu.notifications.read を要求。
-    current_user=Depends(require_permission("menu.notifications.read")),
+    current_user: Annotated[User, Depends(require_permission("menu.notifications.read"))],  # noqa: F821
 ):
     stmt = select(Notification).order_by(desc(Notification.created_at))
     if type:

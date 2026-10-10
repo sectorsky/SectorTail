@@ -6,11 +6,11 @@ import asyncio
 import logging
 import os
 import shutil
-import zipfile
 import tarfile
 import tempfile
-from pathlib import Path
-from typing import List, Optional
+import zipfile
+from typing import List
+
 import aiofiles
 
 from services.path_safety import resolve_within, validate_archive_members
@@ -73,7 +73,7 @@ def _normalize_encoding(encoding: str) -> str:
     try:
         canonical = codecs.lookup(raw).name
     except LookupError:
-        raise ValueError(f"unsupported encoding: {encoding}")
+        raise ValueError(f"unsupported encoding: {encoding}") from None
     # エイリアス (cp932 -> cp932, shift-jis -> shift_jis 等) を許可リストで照合
     aliases = {raw, canonical, canonical.replace("_", "-")}
     if aliases & _ALLOWED_ENCODINGS or raw in _ALLOWED_ENCODINGS:
@@ -105,7 +105,7 @@ async def delete_path(base: str, rel_path: str) -> bool:
         else:
             os.remove(path)
         return True
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         logger.error(f"Delete error: {e}")
         return False
 
@@ -116,7 +116,7 @@ async def move_path(base: str, src_rel: str, dst_rel: str) -> bool:
     try:
         shutil.move(src, dst)
         return True
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         logger.error(f"Move error: {e}")
         return False
 
@@ -131,7 +131,7 @@ async def copy_path(base: str, src_rel: str, dst_rel: str) -> bool:
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             shutil.copy2(src, dst)
         return True
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         logger.error(f"Copy error: {e}")
         return False
 
@@ -141,7 +141,7 @@ async def create_directory(base: str, rel_path: str) -> bool:
     try:
         os.makedirs(path, exist_ok=True)
         return True
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         logger.error(f"Mkdir error: {e}")
         return False
 
@@ -165,7 +165,7 @@ async def transfer_between_servers(
             else:
                 shutil.move(src, dst)
         return True
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         logger.error(f"Transfer error: {e}")
         return False
 
@@ -176,7 +176,7 @@ async def rename_path(base: str, old_rel: str, new_name: str) -> bool:
     try:
         os.rename(old_path, new_path)
         return True
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         logger.error(f"Rename error: {e}")
         return False
 
@@ -200,7 +200,7 @@ async def compress_paths(base: str, rel_paths: List[str], dest_zip_rel: str) -> 
 
         await asyncio.to_thread(_zip)
         return True
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         logger.error(f"Compress error: {e}")
         return False
 
@@ -231,7 +231,7 @@ async def extract_archive(base: str, rel_path: str) -> bool:
 
         await asyncio.to_thread(_extract)
         return True
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         logger.error(f"Extract error: {e}")
         return False
 
@@ -256,6 +256,6 @@ async def create_batch_download_zip(base: str, rel_paths: List[str]) -> str:
 
         await asyncio.to_thread(_zip)
         return temp_path
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         os.remove(temp_path)
         raise e

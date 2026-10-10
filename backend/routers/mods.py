@@ -2,17 +2,18 @@
 Modrinth & CurseForge mod/plugin downloader router
 """
 
-import os
 import logging
+import os
+from typing import Annotated
+
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks, Query
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
-from database import get_db
-from models import MinecraftServer
-from core.security import get_current_user, require_permission, require_server_permission
 from core.config import settings
+from core.dependencies import DbSession
+from core.security import require_permission, require_server_permission
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
+from models import MinecraftServer, User
 from services.path_safety import safe_join  # [F-023] インストールファイル名の検証
+from sqlalchemy import select
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -28,12 +29,12 @@ CURSEFORGE_API = "https://api.curseforge.com/v1"
 
 @router.get("/modrinth/search")
 async def modrinth_search(
-    query: str = Query(...),
-    project_type: str = Query("mod"),  # mod / plugin / resourcepack / modpack
-    game_version: str = Query(""),
-    limit: int = Query(20),
+    *, query: Annotated[str, Query(...)],
+    project_type: Annotated[str, Query("mod")],  # mod / plugin / resourcepack / modpack
+    game_version: Annotated[str, Query("")],
+    limit: Annotated[int, Query(20)],
     # [F-008] アクセス制御漏れ修正: ファイル閲覧権限を要求
-    current_user=Depends(require_permission("server.file.read")),
+    current_user: Annotated[User, Depends(require_permission("server.file.read"))],
 ):
     """Modrinthでmod/pluginを検索"""
     params: dict = {
@@ -68,10 +69,10 @@ async def modrinth_search(
 
 @router.get("/modrinth/{project_id}/versions")
 async def modrinth_versions(
-    project_id: str,
-    game_version: str = Query(""),
+    *, project_id: str,
+    game_version: Annotated[str, Query("")],
     # [F-008] アクセス制御漏れ修正: ファイル閲覧権限を要求
-    current_user=Depends(require_permission("server.file.read")),
+    current_user: Annotated[User, Depends(require_permission("server.file.read"))],
 ):
     """Modrinthプロジェクトのバージョン一覧"""
     params = {}
@@ -110,12 +111,12 @@ async def modrinth_versions(
 
 @router.post("/modrinth/{server_id}/install")
 async def modrinth_install(
-    server_id: str,
+    *, server_id: str,
     body: dict,
     background_tasks: BackgroundTasks,
-    db: AsyncSession = Depends(get_db),
+    db: DbSession,
     # [F-008] アクセス制御漏れ修正: サーバー単位のファイル書き込み権限を要求
-    current_user=Depends(require_server_permission("server.file.write")),
+    current_user: Annotated[User, Depends(require_server_permission("server.file.write"))],
 ):
     """Modrinthからmod/pluginをサーバーにインストール"""
     result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
@@ -190,7 +191,7 @@ async def _download_mod(
         logger.info(f"Mod downloaded: {dest}")
         if task_id:
             TaskManager.done(task_id, "Download complete")
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         logger.error(f"Mod download failed: {e}")
         if task_id:
             TaskManager.error(task_id, str(e))
@@ -203,12 +204,12 @@ async def _download_mod(
 
 @router.get("/curseforge/search")
 async def curseforge_search(
-    query: str = Query(...),
-    game_version: str = Query(""),
-    class_id: int = Query(6),  # 6=Mods, 12=ResourcePacks, 4471=Modpacks
-    limit: int = Query(20),
+    *, query: Annotated[str, Query(...)],
+    game_version: Annotated[str, Query("")],
+    class_id: Annotated[int, Query(6)],  # 6=Mods, 12=ResourcePacks, 4471=Modpacks
+    limit: Annotated[int, Query(20)],
     # [F-008] アクセス制御漏れ修正: ファイル閲覧権限を要求
-    current_user=Depends(require_permission("server.file.read")),
+    current_user: Annotated[User, Depends(require_permission("server.file.read"))],
 ):
     """CurseForgeでmod/pluginを検索"""
     if not settings.CURSEFORGE_API_KEY:
@@ -252,12 +253,12 @@ async def curseforge_search(
 
 @router.post("/curseforge/{server_id}/install")
 async def curseforge_install(
-    server_id: str,
+    *, server_id: str,
     body: dict,
     background_tasks: BackgroundTasks,
-    db: AsyncSession = Depends(get_db),
+    db: DbSession,
     # [F-008] アクセス制御漏れ修正: サーバー単位のファイル書き込み権限を要求
-    current_user=Depends(require_server_permission("server.file.write")),
+    current_user: Annotated[User, Depends(require_server_permission("server.file.write"))],
 ):
     """CurseForgeからmod/pluginをサーバーにインストール
 
@@ -315,10 +316,10 @@ async def curseforge_install(
 
 @router.get("/curseforge/{mod_id}/files")
 async def curseforge_files(
-    mod_id: int,
-    game_version: str = Query(""),
+    *, mod_id: int,
+    game_version: Annotated[str, Query("")],
     # [F-008] アクセス制御漏れ修正: ファイル閲覧権限を要求
-    current_user=Depends(require_permission("server.file.read")),
+    current_user: Annotated[User, Depends(require_permission("server.file.read"))],
 ):
     """CurseForgeモッドのファイル一覧"""
     if not settings.CURSEFORGE_API_KEY:

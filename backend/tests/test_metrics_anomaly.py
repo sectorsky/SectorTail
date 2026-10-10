@@ -10,10 +10,10 @@
   - 欠測 (None) および非稼働期間 (server_state != 'running') の除外
 """
 
-from datetime import datetime, timezone
 import json
-from types import SimpleNamespace
 import unittest
+from datetime import datetime, timezone
+from types import SimpleNamespace
 
 from services import metrics_anomaly
 from services.metrics_anomaly import (

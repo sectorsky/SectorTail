@@ -1,26 +1,25 @@
 """Files router - Web file manager"""
 
 import os
-from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile, File, Query, BackgroundTasks
-from fastapi.responses import FileResponse
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
-from typing import Optional
-from database import get_db
-from models import MinecraftServer
+from typing import Annotated, Optional
+
+from core.config import settings
+from core.dependencies import CurrentUser, DbSession, OptionalOauthToken
+from core.rate_limiter import limiter  # [F-021] チケット発行のレート制限
 from core.security import (
     authenticate_token,
-    get_current_user,
-    oauth2_scheme_optional,
-    require_permission,
-    require_server_permission,
 )
-from core.rate_limiter import limiter  # [F-021] チケット発行のレート制限
-from services import download_ticket_service  # [F-002] 短命ダウンロードチケット
-from services import file_service
+from fastapi import APIRouter, BackgroundTasks, File, HTTPException, Query, Request, UploadFile
+from fastapi.responses import FileResponse
+from models import MinecraftServer
+from services import (
+    download_ticket_service,  # [F-002] 短命ダウンロードチケット
+    file_service,
+)
 from services import permission_service as perms
 from services.notification_service import NotificationService
-from core.config import settings
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter()
 
@@ -80,10 +79,10 @@ async def _emit_file_notification(
 
 @router.get("/{server_id}/list")
 async def list_files(
-    server_id: str,
-    path: str = Query("", alias="path"),
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(get_current_user),
+    *, server_id: str,
+    path: Annotated[str, Query("", alias="path")],
+    db: DbSession,
+    current_user: CurrentUser,
 ):
     await _check_file_perm(db, current_user, server_id, "server.file.read")
     base = await _get_server_dir(server_id, db)
@@ -91,17 +90,17 @@ async def list_files(
         items = await file_service.list_directory(base, path)
         return {"items": items, "base": path}
     except ValueError as e:
-        raise HTTPException(400, detail=str(e))
+        raise HTTPException(400, detail=str(e)) from None
 
 
 @router.get("/{server_id}/read")
 async def read_file(
-    server_id: str,
-    path: str = Query(...),
+    *, server_id: str,
+    path: Annotated[str, Query(...)],
     # [AUDIT-08] 読み込み文字コードを指定可能に (既定 utf-8 で後方互換)
-    encoding: str = Query("utf-8"),
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(get_current_user),
+    encoding: Annotated[str, Query("utf-8")],
+    db: DbSession,
+    current_user: CurrentUser,
 ):
     await _check_file_perm(db, current_user, server_id, "server.file.read")
     base = await _get_server_dir(server_id, db)
@@ -110,17 +109,17 @@ async def read_file(
         return {"content": content}
     except ValueError:
         # 非対応エンコーディング指定は i18n キーで返す
-        raise HTTPException(400, detail=f"i18n:api.files.unsupported_encoding?encoding={encoding}")
-    except Exception as e:
-        raise HTTPException(400, detail=str(e))
+        raise HTTPException(400, detail=f"i18n:api.files.unsupported_encoding?encoding={encoding}") from None
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(400, detail=str(e)) from None
 
 
 @router.post("/{server_id}/write")
 async def write_file(
-    server_id: str,
+    *, server_id: str,
     body: dict,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(get_current_user),
+    db: DbSession,
+    current_user: CurrentUser,
 ):
     await _check_file_perm(db, current_user, server_id, "server.file.write")
     base = await _get_server_dir(server_id, db)
@@ -133,17 +132,17 @@ async def write_file(
         # [i18n] ハードコードされていた日本語メッセージを i18n キー形式に変更
         return {"message": "i18n:api.files.saved"}
     except ValueError:
-        raise HTTPException(400, detail=f"i18n:api.files.unsupported_encoding?encoding={encoding}")
-    except Exception as e:
-        raise HTTPException(400, detail=str(e))
+        raise HTTPException(400, detail=f"i18n:api.files.unsupported_encoding?encoding={encoding}") from None
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(400, detail=str(e)) from None
 
 
 @router.delete("/{server_id}/delete")
 async def delete_file(
-    server_id: str,
-    path: str = Query(...),
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(get_current_user),
+    *, server_id: str,
+    path: Annotated[str, Query(...)],
+    db: DbSession,
+    current_user: CurrentUser,
 ):
     await _check_file_perm(db, current_user, server_id, "server.file.delete")
     base = await _get_server_dir(server_id, db)
@@ -153,10 +152,10 @@ async def delete_file(
 
 @router.post("/{server_id}/move")
 async def move_file(
-    server_id: str,
+    *, server_id: str,
     body: dict,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(get_current_user),
+    db: DbSession,
+    current_user: CurrentUser,
 ):
     await _check_file_perm(db, current_user, server_id, "server.file.write")
     base = await _get_server_dir(server_id, db)
@@ -166,10 +165,10 @@ async def move_file(
 
 @router.post("/{server_id}/copy")
 async def copy_file(
-    server_id: str,
+    *, server_id: str,
     body: dict,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(get_current_user),
+    db: DbSession,
+    current_user: CurrentUser,
 ):
     await _check_file_perm(db, current_user, server_id, "server.file.write")
     base = await _get_server_dir(server_id, db)
@@ -179,10 +178,10 @@ async def copy_file(
 
 @router.post("/{server_id}/mkdir")
 async def make_dir(
-    server_id: str,
+    *, server_id: str,
     body: dict,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(get_current_user),
+    db: DbSession,
+    current_user: CurrentUser,
 ):
     await _check_file_perm(db, current_user, server_id, "server.file.write")
     base = await _get_server_dir(server_id, db)
@@ -192,11 +191,11 @@ async def make_dir(
 
 @router.post("/{server_id}/upload")
 async def upload_file(
-    server_id: str,
-    file: UploadFile = File(...),
-    path: str = Query(""),
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(get_current_user),
+    *, server_id: str,
+    file: Annotated[UploadFile, File(...)],
+    path: Annotated[str, Query("")],
+    db: DbSession,
+    current_user: CurrentUser,
 ):
     await _check_file_perm(db, current_user, server_id, "server.file.write")
     base = await _get_server_dir(server_id, db)
@@ -220,11 +219,11 @@ async def upload_file(
 @router.post("/{server_id}/download-ticket")
 @limiter.limit("10/minute")  # [F-002/F-021] チケット発行のレート制限 (10 req/min)
 async def create_download_ticket(
-    request: Request,
+    *, request: Request,
     server_id: str,
     body: dict,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(get_current_user),
+    db: DbSession,
+    current_user: CurrentUser,
 ):
     """[F-002] 認可済みユーザーに短命・ワンタイムのダウンロードチケットを発行する。
 
@@ -238,7 +237,7 @@ async def create_download_ticket(
     try:
         full_path = file_service.safe_path(base, path)
     except ValueError:
-        raise HTTPException(400, detail="i18n:api.files.invalid_path")
+        raise HTTPException(400, detail="i18n:api.files.invalid_path") from None
     if not os.path.exists(full_path):
         raise HTTPException(404, detail="i18n:files.file_not_found")
     ticket = await download_ticket_service.create_ticket(
@@ -251,12 +250,12 @@ async def create_download_ticket(
 
 @router.get("/{server_id}/download")
 async def download_file(
-    server_id: str,
-    path: str = Query(""),
-    ticket: Optional[str] = Query(None),
-    background_tasks: BackgroundTasks = BackgroundTasks(),
-    db: AsyncSession = Depends(get_db),
-    token: Optional[str] = Depends(oauth2_scheme_optional),
+    *, server_id: str,
+    path: Annotated[str, Query("")],
+    ticket: Annotated[Optional[str], Query(None)],
+    background_tasks: BackgroundTasks = BackgroundTasks(),  # noqa: B008
+    db: DbSession,
+    token: OptionalOauthToken,
 ):
     # [F-002] チケット認証を優先する二重認証方式。
     #   (a) ?ticket= あり: ワンタイムチケットを消費し、発行時に束縛した
@@ -279,7 +278,7 @@ async def download_file(
     try:
         full_path = file_service.safe_path(base, path)
     except ValueError:
-        raise HTTPException(400, detail="i18n:api.files.invalid_path")
+        raise HTTPException(400, detail="i18n:api.files.invalid_path") from None
     if not os.path.exists(full_path):
         raise HTTPException(404, detail="i18n:files.file_not_found")
 
@@ -307,10 +306,10 @@ async def download_file(
 
 @router.post("/{server_id}/rename")
 async def rename_file(
-    server_id: str,
+    *, server_id: str,
     body: dict,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(get_current_user),
+    db: DbSession,
+    current_user: CurrentUser,
 ):
     await _check_file_perm(db, current_user, server_id, "server.file.write")
     base = await _get_server_dir(server_id, db)
@@ -322,10 +321,10 @@ async def rename_file(
 
 @router.post("/{server_id}/compress")
 async def compress_files(
-    server_id: str,
+    *, server_id: str,
     body: dict,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(get_current_user),
+    db: DbSession,
+    current_user: CurrentUser,
 ):
     await _check_file_perm(db, current_user, server_id, "server.file.write")
     base = await _get_server_dir(server_id, db)
@@ -344,10 +343,10 @@ async def compress_files(
 
 @router.post("/{server_id}/extract")
 async def extract_file(
-    server_id: str,
+    *, server_id: str,
     body: dict,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(get_current_user),
+    db: DbSession,
+    current_user: CurrentUser,
 ):
     await _check_file_perm(db, current_user, server_id, "server.file.write")
     base = await _get_server_dir(server_id, db)
@@ -366,10 +365,10 @@ async def extract_file(
 
 @router.post("/{server_id}/batch-delete")
 async def batch_delete(
-    server_id: str,
+    *, server_id: str,
     body: dict,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(get_current_user),
+    db: DbSession,
+    current_user: CurrentUser,
 ):
     await _check_file_perm(db, current_user, server_id, "server.file.delete")
     base = await _get_server_dir(server_id, db)
@@ -380,10 +379,10 @@ async def batch_delete(
 
 @router.post("/{server_id}/batch-move")
 async def batch_move(
-    server_id: str,
+    *, server_id: str,
     body: dict,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(get_current_user),
+    db: DbSession,
+    current_user: CurrentUser,
 ):
     await _check_file_perm(db, current_user, server_id, "server.file.write")
     base = await _get_server_dir(server_id, db)
@@ -396,10 +395,10 @@ async def batch_move(
 
 @router.post("/{server_id}/batch-copy")
 async def batch_copy(
-    server_id: str,
+    *, server_id: str,
     body: dict,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(get_current_user),
+    db: DbSession,
+    current_user: CurrentUser,
 ):
     await _check_file_perm(db, current_user, server_id, "server.file.write")
     base = await _get_server_dir(server_id, db)
@@ -412,11 +411,11 @@ async def batch_copy(
 
 @router.post("/{server_id}/batch-download")
 async def batch_download(
-    server_id: str,
+    *, server_id: str,
     body: dict,
     background_tasks: BackgroundTasks,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(get_current_user),
+    db: DbSession,
+    current_user: CurrentUser,
 ):
     await _check_file_perm(db, current_user, server_id, "server.file.read")
     base = await _get_server_dir(server_id, db)

@@ -126,8 +126,8 @@ def stage_items(
       「欠損」として扱われない。
     """
     # 遅延 import で循環参照回避 (backup_state は backup_runtime/staging 両方から使う)
-    from services.backup_state import BackupCancelled
     from services.backup_archiver import ALWAYS_SKIPPED_BASENAMES
+    from services.backup_state import BackupCancelled
 
     _ensure_dir(staging_dir)
     manifest: List[StagingManifestEntry] = []

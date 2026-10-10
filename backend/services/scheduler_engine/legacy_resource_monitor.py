@@ -81,7 +81,7 @@ async def _check_legacy_resource(
 ) -> None:
     try:
         cfg = json.loads(profile.trigger_config or "{}")
-    except Exception:
+    except Exception:  # noqa: BLE001
         return
     target_server = profile.server_id or cfg.get("target_server")
     if not target_server:

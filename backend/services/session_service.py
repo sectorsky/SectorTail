@@ -13,9 +13,8 @@ JWT はステートレスのため、発行後の強制失効には「トーク�
 
 from datetime import datetime, timezone
 
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from models import User
+from sqlalchemy.ext.asyncio import AsyncSession
 
 
 def utcnow() -> datetime:

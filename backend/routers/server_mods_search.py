@@ -1,17 +1,16 @@
-import httpx
 import logging
-from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, Query, BackgroundTasks
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
-
-from database import get_db
-from models import MinecraftServer
-from core.security import require_server_permission
-from core.config import settings
-from services.path_safety import safe_join
-from services import alert_events as _alertevt
 import os
+from typing import Annotated, List
+
+import httpx
+from core.config import settings
+from core.dependencies import DbSession
+from core.security import require_server_permission
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
+from models import MinecraftServer, User
+from services import alert_events as _alertevt
+from services.path_safety import safe_join
+from sqlalchemy import select
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -68,19 +67,19 @@ def get_curseforge_class_id(server_type: str) -> int:
 
 @router.get("/{server_id}/mods/search")
 async def search_mods(
-    server_id: str,
-    query: str = Query(...),
-    provider: str = Query("modrinth"),  # "modrinth" or "curseforge"
-    project_type: str = Query(None),  # None (auto), "modpack", "resourcepack"
-    limit: int = Query(50),
-    offset: int = Query(0),
-    sort: str = Query("relevance"),
-    category: str = Query(None),
-    env_client: str = Query(None),
-    env_server: str = Query(None),
-    version: str = Query(None),
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.file.read")),
+    *, server_id: str,
+    query: Annotated[str, Query(...)],
+    provider: Annotated[str, Query("modrinth")],  # "modrinth" or "curseforge"
+    project_type: Annotated[str, Query(None)],  # None (auto), "modpack", "resourcepack"
+    limit: Annotated[int, Query(50)],
+    offset: Annotated[int, Query(0)],
+    sort: Annotated[str, Query("relevance")],
+    category: Annotated[str, Query(None)],
+    env_client: Annotated[str, Query(None)],
+    env_server: Annotated[str, Query(None)],
+    version: Annotated[str, Query(None)],
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.file.read"))],
 ):
     result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
     server = result.scalar_one_or_none()
@@ -91,7 +90,7 @@ async def search_mods(
     mc_version = server.mc_version or ""
 
     if provider == "modrinth":
-        loaders = get_modrinth_loaders(st)
+        loaders = get_modrinth_loaders(st)  # noqa: F841
         ptype = project_type or get_modrinth_project_type(st)
 
         facets = [f'["project_type:{ptype}"]']
@@ -198,11 +197,11 @@ async def search_mods(
 
 @router.get("/{server_id}/mods/search/{provider}/{project_id}")
 async def get_mod_details(
-    server_id: str,
+    *, server_id: str,
     provider: str,
     project_id: str,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.file.read")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.file.read"))],
 ):
     result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
     server = result.scalar_one_or_none()
@@ -221,7 +220,7 @@ async def get_mod_details(
 
             params = {}
             if loaders:
-                params["loaders"] = f"[{','.join([f'{chr(34)}{l}{chr(34)}' for l in loaders])}]"
+                params["loaders"] = f"[{','.join([f'{chr(34)}{l}{chr(34)}' for l in loaders])}]"  # noqa: E741
             if mc_version:
                 params["game_versions"] = f'["{mc_version}"]'
 
@@ -305,10 +304,10 @@ async def get_mod_details(
 
 @router.post("/{server_id}/mods/resolve_dependencies")
 async def resolve_dependencies(
-    server_id: str,
+    *, server_id: str,
     body: dict,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.file.read")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.file.read"))],
 ):
     """
     Given a list of dependencies, resolves them to their primary file URLs.
@@ -355,11 +354,11 @@ async def resolve_dependencies(
 
 @router.post("/{server_id}/mods/install")
 async def install_mod(
-    server_id: str,
+    *, server_id: str,
     body: dict,
     background_tasks: BackgroundTasks,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.file.write")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.file.write"))],
 ):
     result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
     server = result.scalar_one_or_none()
@@ -437,7 +436,7 @@ async def _download_and_install_mod(url: str, final_path, task_id: str | None = 
         os.rename(part_path, final_path)
         if task_id:
             TaskManager.done(task_id, "Download complete")
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         logger.error(f"Failed to download mod {url}: {e}")
         if os.path.exists(part_path):
             os.remove(part_path)

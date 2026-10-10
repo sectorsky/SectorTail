@@ -9,15 +9,13 @@
 - 保持期限超過データの自動削除 logic の検証
 """
 
-import asyncio
 import hashlib
 import unittest
 from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from sqlalchemy import column as sa_column
-
 from services import player_presence
+from sqlalchemy import column as sa_column
 
 
 class TestPlayerPrivacyAndHashing(unittest.TestCase):

@@ -31,19 +31,18 @@ _BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _BACKEND_DIR not in sys.path:
     sys.path.insert(0, _BACKEND_DIR)
 
-from fastapi import FastAPI  # noqa: E402
-from sqlalchemy import select  # noqa: E402
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine  # noqa: E402
-
 import models  # noqa: E402, F401  (メタデータ登録)
 from core.config import settings  # noqa: E402
 from core.ids import new_uuid7  # noqa: E402
 from database import Base, get_db  # noqa: E402
+from fastapi import FastAPI  # noqa: E402
 from models import AuditLog, ImportSession, ImportTask, Notification, User  # noqa: E402
 from routers import import_sessions  # noqa: E402
 from routers.import_sessions import _REQUIRE_CREATE  # noqa: E402
 from services import import_phase4_worker  # noqa: E402
 from services import import_session_service as svc  # noqa: E402
+from sqlalchemy import select  # noqa: E402
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine  # noqa: E402
 
 _TABLES = [
     User.__table__,

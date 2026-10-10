@@ -1,17 +1,16 @@
-import os
 import hashlib
 import logging
-import httpx
-from typing import List, Dict, Any
-from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks, Query
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+import os
+from typing import Annotated, Dict
 
-from database import get_db
-from models import MinecraftServer
+import httpx
+from core.dependencies import DbSession
 from core.security import require_server_permission
-from services.path_safety import safe_join
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
+from models import MinecraftServer, User
 from services import alert_events as _alertevt
+from services.path_safety import safe_join
+from sqlalchemy import select
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -45,10 +44,10 @@ def _compute_sha512(filepath: str) -> str:
 
 @router.post("/{server_id}/mods/check_updates")
 async def check_server_mods_updates(
-    server_id: str,
+    *, server_id: str,
     body: dict,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.file.read")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.file.read"))],
 ):
     """
     Check updates for specific files via Modrinth API using hashes.
@@ -77,7 +76,7 @@ async def check_server_mods_updates(
                 h = _compute_sha1(path)
                 file_hashes[fname] = h
                 hash_to_file[h] = fname
-        except Exception:
+        except Exception:  # noqa: BLE001
             pass
 
     if not file_hashes:
@@ -141,7 +140,7 @@ async def check_server_mods_updates(
                 for fname in filenames:
                     updates[fname] = {"status": "check_failed"}
 
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         logger.error(f"Failed to check updates: {e}")
         for fname in filenames:
             updates[fname] = {"status": "check_failed"}
@@ -156,10 +155,10 @@ async def check_server_mods_updates(
 
 @router.post("/{server_id}/mods/update_install")
 async def update_server_mod(
-    server_id: str,
+    *, server_id: str,
     body: dict,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.file.write")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.file.write"))],
 ):
     """
     Safely update a single mod:
@@ -215,23 +214,23 @@ async def update_server_mod(
             source="user",
         )
         return {"message": "Update successful"}
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         logger.error(f"Failed to update mod {old_filename}: {e}")
         # Rollback
         if os.path.exists(part_path):
             os.remove(part_path)
         if os.path.exists(old_backup_path) and not os.path.exists(old_path):
             os.rename(old_backup_path, old_path)
-        raise HTTPException(500, detail="Failed to update, rolled back.")
+        raise HTTPException(500, detail="Failed to update, rolled back.") from None
 
 
 @router.post("/{server_id}/mods/install_modpack")
 async def install_server_modpack(
-    server_id: str,
+    *, server_id: str,
     body: dict,
     background_tasks: BackgroundTasks,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.file.write")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.file.write"))],
 ):
     """
     Starts a background task to download and extract a modpack.
@@ -248,8 +247,8 @@ async def install_server_modpack(
         raise HTTPException(404, detail="i18n:api.files.server_not_found")
 
     # Start task
-    from services.task_manager import TaskManager
     from services.modpack_worker import run_modpack_install
+    from services.task_manager import TaskManager
 
     task_label = f"Modpack Install ({provider})"
     task = TaskManager.create(label=task_label, task_type="install", server_id=server_id)
@@ -261,10 +260,10 @@ async def install_server_modpack(
 
 @router.post("/{server_id}/mods/rollback")
 async def rollback_server_mod(
-    server_id: str,
+    *, server_id: str,
     body: dict,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.file.write")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.file.write"))],
 ):
     filename = body.get("filename")  # The .jar file we want to rollback
     if not filename:
@@ -323,10 +322,10 @@ async def rollback_server_mod(
 
 @router.get("/{server_id}/mods/config_candidates")
 async def get_config_candidates(
-    server_id: str,
-    filename: str = Query(...),
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.file.read")),
+    *, server_id: str,
+    filename: Annotated[str, Query(...)],
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.file.read"))],
 ):
     """
     Find config file candidates for a given mod/plugin filename.
@@ -377,10 +376,10 @@ async def get_config_candidates(
 
 @router.post("/{server_id}/mods/bulk_action")
 async def bulk_action_server_mods(
-    server_id: str,
+    *, server_id: str,
     body: dict,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.file.write")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.file.write"))],
 ):
     action = body.get("action")
     filenames = body.get("filenames", [])
@@ -426,7 +425,7 @@ async def bulk_action_server_mods(
                     failed.append(fname)
             else:
                 failed.append(fname)
-        except Exception:
+        except Exception:  # noqa: BLE001
             failed.append(fname)
 
     if success:

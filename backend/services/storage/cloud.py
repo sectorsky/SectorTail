@@ -39,20 +39,20 @@ import logging
 import mimetypes
 import os
 import posixpath
+import re as _re
 import time
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote as urlquote
 
 import httpx
-import re as _re
+
 from services.storage.base import (
     BaseStorageAdapter,
     BrowseResult,
     ConnectionTestResult,
     RemoteEntry,
     UploadResult,
-    ValidationResult,
 )
 
 logger = logging.getLogger(__name__)

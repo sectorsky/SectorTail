@@ -16,16 +16,12 @@
 既存の admin ユーザー (User.role == "admin") は require_permission で常に通過する。
 """
 
-from typing import Any, List, Optional
+from typing import Annotated, Any, List, Optional
 
+from core.dependencies import DbSession
+from core.security import require_permission
 from fastapi import APIRouter, Depends, HTTPException, Request
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-
-from core.security import get_current_user, require_permission
-from database import get_db
 from models import (
-    AuditLog,
     GroupMember,
     GroupRole,
     MinecraftServer,
@@ -41,10 +37,11 @@ from schemas import (
     RoleServerScopeSet,
     RoleUpdate,
 )
-from services import audit_service
+from services import audit_service, session_registry
 from services import permission_service as perms
 from services import security_notification_service as secnotify
-from services import session_registry
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter()
 
@@ -106,8 +103,8 @@ async def _notify_role_change(
 # ────────────────────────────────────────────────────────────
 @router.get("/permissions/all", response_model=List[PermissionOut])
 async def list_all_permissions(
-    db: AsyncSession = Depends(get_db),
-    _=Depends(require_permission("role.read")),
+    *, db: DbSession,
+    _: Annotated[Any, Depends(require_permission("role.read"))],
 ):
     """permissions テーブルの全レコードを返す (key 昇順)。"""
     from models import Permission
@@ -123,8 +120,8 @@ async def list_all_permissions(
 @router.get("", response_model=List[RoleOut])
 @router.get("/", response_model=List[RoleOut])
 async def list_roles(
-    db: AsyncSession = Depends(get_db),
-    _=Depends(require_permission("role.read")),
+    *, db: DbSession,
+    _: Annotated[Any, Depends(require_permission("role.read"))],
 ):
     """ロール一覧。system ロールを先頭に、name 昇順で並べる。"""
     roles = await perms.list_roles_with_stats(db)
@@ -138,9 +135,9 @@ async def list_roles(
 
 @router.get("/{role_id}", response_model=RoleOut)
 async def get_role(
-    role_id: str,
-    db: AsyncSession = Depends(get_db),
-    _=Depends(require_permission("role.read")),
+    *, role_id: str,
+    db: DbSession,
+    _: Annotated[Any, Depends(require_permission("role.read"))],
 ):
     role = await perms.get_role_or_none(db, role_id)
     if role is None:
@@ -158,10 +155,10 @@ async def get_role(
 @router.post("", response_model=RoleOut)
 @router.post("/", response_model=RoleOut)
 async def create_role(
-    payload: RoleCreate,
+    *, payload: RoleCreate,
     request: Request,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_permission("role.create")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_permission("role.create"))],
 ):
     # 名称重複チェック
     exists = (await db.execute(select(Role).where(Role.name == payload.name))).scalar_one_or_none()
@@ -210,11 +207,11 @@ async def create_role(
 
 @router.patch("/{role_id}", response_model=RoleOut)
 async def update_role(
-    role_id: str,
+    *, role_id: str,
     payload: RoleUpdate,
     request: Request,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_permission("role.update")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_permission("role.update"))],
 ):
     role = await perms.get_role_or_none(db, role_id)
     if role is None:
@@ -264,10 +261,10 @@ async def update_role(
 
 @router.delete("/{role_id}")
 async def delete_role(
-    role_id: str,
+    *, role_id: str,
     request: Request,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_permission("role.delete")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_permission("role.delete"))],
 ):
     role = await perms.get_role_or_none(db, role_id)
     if role is None:
@@ -298,9 +295,9 @@ async def delete_role(
 # ────────────────────────────────────────────────────────────
 @router.get("/{role_id}/server-scope", response_model=RoleServerScopeOut)
 async def get_role_server_scope(
-    role_id: str,
-    db: AsyncSession = Depends(get_db),
-    _=Depends(require_permission("role.read")),
+    *, role_id: str,
+    db: DbSession,
+    _: Annotated[Any, Depends(require_permission("role.read"))],
 ):
     """ロールのサーバースコープを返す (allow_all / server_ids)。"""
     role = await perms.get_role_or_none(db, role_id)
@@ -311,11 +308,11 @@ async def get_role_server_scope(
 
 @router.put("/{role_id}/server-scope", response_model=RoleServerScopeOut)
 async def set_role_server_scope(
-    role_id: str,
+    *, role_id: str,
     payload: RoleServerScopeSet,
     request: Request,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_permission("role.update")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_permission("role.update"))],
 ):
     """ロールのサーバースコープを一括設定する。
 

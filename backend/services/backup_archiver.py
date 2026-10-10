@@ -41,7 +41,6 @@ from typing import Callable, Iterable, List, Optional, Tuple
 
 from services import sevenzip
 
-
 # 進捗コールバック型: (done_bytes:int, total_bytes:int) -> None
 ProgressCb = Optional[Callable[[int, int], None]]
 

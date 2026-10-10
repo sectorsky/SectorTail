@@ -4,13 +4,13 @@
 Unicode、権限フィルタ、予測データ不足、保存済みビューのバリデーション。
 """
 
-import io
-import csv
-import json
-import os
-import sys
-from datetime import datetime, timedelta, timezone
-from types import SimpleNamespace
+import csv  # noqa: E402
+import io  # noqa: E402
+import json  # noqa: E402
+import os  # noqa: E402
+import sys  # noqa: E402
+from datetime import datetime, timedelta, timezone  # noqa: E402
+from types import SimpleNamespace  # noqa: E402
 
 try:
     import pytest
@@ -52,10 +52,10 @@ _BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _BACKEND_DIR not in sys.path:
     sys.path.insert(0, _BACKEND_DIR)
 
-from services import metrics_aggregation as agg
-from services import metrics_baseline as base
-from services import metrics_export as export
-from services import metrics_forecast as fc
+from services import metrics_aggregation as agg  # noqa: E402
+from services import metrics_baseline as base  # noqa: E402
+from services import metrics_export as export  # noqa: E402
+from services import metrics_forecast as fc  # noqa: E402
 
 
 def _mk(hours_ago, **kw):
@@ -240,7 +240,7 @@ def test_view_config_validation():
     mod = importlib.util.module_from_spec(spec)
     try:
         spec.loader.exec_module(mod)
-    except Exception:
+    except Exception:  # noqa: BLE001
         pytest.skip("router import requires full app context")
     cfg = mod._validate_config(
         {

@@ -6,7 +6,6 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 from fastapi import HTTPException
-
 from services import metrics_heatmap, metrics_player_analysis
 from services.metrics_analysis import compute_data_quality
 

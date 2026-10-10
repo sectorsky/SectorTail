@@ -29,19 +29,18 @@ import asyncio
 import json
 import logging
 from datetime import datetime, timezone
-from typing import Any, Optional
-
-from fastapi import APIRouter, Depends, Query, Request
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
+from typing import Annotated, Any, Optional
 
 from core.config import settings
+from core.dependencies import DbSession
 from core.security import require_permission
-from database import get_db
+from fastapi import APIRouter, Depends, Query, Request
 from models import ImportSession, ImportTask, User
 from schemas import ImportSessionCommit, ImportSessionCreate, ImportSessionOut, ImportSessionPatch
 from services import import_session_service as svc
 from services import import_upload_service as upload_svc  # [今回追加: Part 03]
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
 
@@ -134,9 +133,9 @@ async def _to_out(db: AsyncSession, session: ImportSession) -> ImportSessionOut:
 
 @router.post("/sessions", status_code=201)
 async def create_import_session(
-    payload: ImportSessionCreate,
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(_REQUIRE_CREATE),
+    *, payload: ImportSessionCreate,
+    db: DbSession,
+    current_user: Annotated[User, Depends(_REQUIRE_CREATE)],
 ):
     """セッション作成 (archive / folder)。201 で id・名前候補・ポート候補・
     ストレージ情報を返し、DB に status='created' の行と監査 import.create を記録する。"""
@@ -173,10 +172,10 @@ async def create_import_session(
 
 @router.patch("/sessions/{session_id}", response_model=ImportSessionOut)
 async def patch_import_session(
-    session_id: str,
+    *, session_id: str,
     payload: ImportSessionPatch,
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(_REQUIRE_CREATE),
+    db: DbSession,
+    current_user: Annotated[User, Depends(_REQUIRE_CREATE)],
 ):
     """セッション設定更新 (許可状態のみ)。PATCH 成功で last_heartbeat 更新〔C-09〕。"""
     session = await svc.get_session_for_user(db, session_id, current_user)
@@ -186,9 +185,9 @@ async def patch_import_session(
 
 @router.get("/sessions/{session_id}", response_model=ImportSessionOut)
 async def get_import_session(
-    session_id: str,
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(_REQUIRE_CREATE),
+    *, session_id: str,
+    db: DbSession,
+    current_user: Annotated[User, Depends(_REQUIRE_CREATE)],
 ):
     """セッション詳細取得。GET 成功で last_heartbeat 更新〔C-09〕。"""
     session = await svc.get_session_for_user(db, session_id, current_user)
@@ -200,11 +199,11 @@ async def get_import_session(
 
 @router.get("/sessions")
 async def list_import_sessions(
-    offset: int = Query(0, ge=0),
-    limit: int = Query(20, ge=1, le=100),
-    status: Optional[str] = Query(None),
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(_REQUIRE_CREATE),
+    *, offset: Annotated[int, Query(0, ge=0)],
+    limit: Annotated[int, Query(20, ge=1, le=100)],
+    status: Annotated[Optional[str], Query(None)],
+    db: DbSession,
+    current_user: Annotated[User, Depends(_REQUIRE_CREATE)],
 ):
     """セッション一覧 (既定 limit=20・最大 100〔補完 C-24〕、status フィルタ)。
 
@@ -227,9 +226,9 @@ async def list_import_sessions(
 
 @router.delete("/sessions/{session_id}", response_model=ImportSessionOut)
 async def delete_import_session(
-    session_id: str,
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(_REQUIRE_CREATE),
+    *, session_id: str,
+    db: DbSession,
+    current_user: Annotated[User, Depends(_REQUIRE_CREATE)],
 ):
     """セッションのキャンセル (冪等)。ポート予約とステージングを解放し
     監査 import.cancel を記録する。終端状態への再 DELETE も成功 (200)。"""
@@ -277,10 +276,10 @@ def _float_header(request: Request, name: str) -> float:
 
 @router.put("/sessions/{session_id}/chunks")
 async def upload_import_chunk(
-    session_id: str,
+    *, session_id: str,
     request: Request,
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(_REQUIRE_CREATE),
+    db: DbSession,
+    current_user: Annotated[User, Depends(_REQUIRE_CREATE)],
 ):
     """チャンク/ファイル受信 (Part 03。REQ-003 / REQ-004 / REQ-005 / REQ-008 定期再確認)。
 
@@ -341,10 +340,10 @@ async def upload_import_chunk(
 
 @router.post("/sessions/{session_id}/commit")
 async def commit_import_session(
-    session_id: str,
+    *, session_id: str,
     payload: ImportSessionCommit,
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(_REQUIRE_CREATE),
+    db: DbSession,
+    current_user: Annotated[User, Depends(_REQUIRE_CREATE)],
 ):
     """セッションのコミット (「インポートする」押下)。冪等 (REQ-006)。
 

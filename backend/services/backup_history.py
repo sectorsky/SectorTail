@@ -229,7 +229,7 @@ async def list_backups(
             except Exception as exc:  # noqa: BLE001
                 logger.warning("bulk existence check failed: %s", exc)
                 results = [ExistenceResult(None, "network_error") for _ in payloads]
-            for (ei, si, _), res in zip(all_sources_to_check, results):
+            for (ei, si, _), res in zip(all_sources_to_check, results):  # noqa: B905
                 _apply_existence(entries[ei]["sources"][si], res)
 
     for entry in entries:

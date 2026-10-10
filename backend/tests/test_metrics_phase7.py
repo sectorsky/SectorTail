@@ -18,18 +18,13 @@ import socket
 import struct
 import threading
 
-import pytest
-
 from services.metrics_probe import (
     ERR_AUTH_FAILED,
     ERR_CONNECTION_FAILED,
     ERR_JMX_HOST_NOT_ALLOWED,
     ERR_JMX_NOT_CONFIGURED,
-    ERR_PLUGIN_MISSING,
     ERR_RCON_NOT_CONFIGURED,
-    SAFE_ERROR_MESSAGES,
     STATUS_NOT_SUPPORTED,
-    STATUS_OK,
     STATUS_PARTIAL,
     ForgeMetricsProbe,
     VanillaMetricsProbe,
@@ -95,7 +90,7 @@ class _FakeRconServer:
                     else:  # command
                         resp = _rcon_packet(req_id, 0, self.response)
                     conn.sendall(resp)
-        except Exception:
+        except Exception:  # noqa: BLE001
             pass
         finally:
             self.sock.close()
@@ -103,7 +98,7 @@ class _FakeRconServer:
     def close(self):
         try:
             self.sock.close()
-        except Exception:
+        except Exception:  # noqa: BLE001
             pass
 
 

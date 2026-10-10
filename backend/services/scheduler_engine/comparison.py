@@ -21,7 +21,7 @@ def to_number(v: Any) -> float | None:
     if isinstance(v, str):
         try:
             return float(v)
-        except Exception:
+        except Exception:  # noqa: BLE001
             return None
     return None
 
@@ -75,6 +75,6 @@ def compare(actual: Any, op: str, value: Any, value2: Any = None) -> bool:
         if op == "none_of":
             values = value if isinstance(value, (list, tuple)) else [value]
             return actual not in values
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         logger.warning("compare error op=%s actual=%r value=%r: %s", op, actual, value, exc)
     return False

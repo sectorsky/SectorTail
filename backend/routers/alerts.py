@@ -21,15 +21,12 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta, timezone
-from typing import List, Optional
+from typing import Annotated, List, Optional
 
+from core.dependencies import DbSession, ReauthDep
+from core.security import require_permission
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-
-from core.security import get_current_user, require_permission, require_reauth
-from database import get_db
-from models import AlertIncident, AlertIncidentEntry, AlertRule, AuditLog, MinecraftServer
+from models import AlertIncident, AlertIncidentEntry, AlertRule, AuditLog, MinecraftServer, User
 from schemas import (
     AlertActionExecuteRequest,
     AlertCapabilitiesOut,
@@ -42,10 +39,11 @@ from schemas import (
     AlertRuleOut,
     AlertRuleUpdate,
 )
-from services import alert_engine, alert_notify, alert_service
-from services import audit_service
+from services import alert_engine, alert_notify, alert_service, audit_service
 from services import permission_service as perms
 from services.audit_service import AuditAction
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter()
 
@@ -175,7 +173,7 @@ async def _incident_out(db: AsyncSession, inc: AlertIncident) -> AlertIncidentOu
 # ──────────────────────────────────────────────────────────────
 @router.get("/capabilities", response_model=AlertCapabilitiesOut)
 async def get_alert_capabilities(
-    current_user=Depends(require_permission("menu.alerts.read")),
+    *, current_user: Annotated[User, Depends(require_permission("menu.alerts.read"))],
 ):
     return AlertCapabilitiesOut(channels=await alert_notify.available_channels())
 
@@ -185,9 +183,9 @@ async def get_alert_capabilities(
 # ──────────────────────────────────────────────────────────────
 @router.get("/rules", response_model=List[AlertRuleOut])
 async def list_rules(
-    server_id: Optional[str] = Query(None),
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_permission("alert.rule.read")),
+    *, server_id: Annotated[Optional[str], Query(None)],
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_permission("alert.rule.read"))],
 ):
     stmt = select(AlertRule).order_by(AlertRule.created_at.desc())
     if server_id:
@@ -207,10 +205,10 @@ async def list_rules(
 
 @router.post("/rules", response_model=AlertRuleOut, status_code=201)
 async def create_rule(
-    body: AlertRuleCreate,
+    *, body: AlertRuleCreate,
     request: Request,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_permission("alert.rule.write")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_permission("alert.rule.write"))],
 ):
     _validate_rule_fields(body.metric, body.operator, body.severity, body.channels, body.action_config)
     if not await _check_scope(db, current_user, body.server_id):
@@ -261,11 +259,11 @@ async def create_rule(
 
 @router.patch("/rules/{rule_id}", response_model=AlertRuleOut)
 async def update_rule(
-    rule_id: str,
+    *, rule_id: str,
     body: AlertRuleUpdate,
     request: Request,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_permission("alert.rule.write")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_permission("alert.rule.write"))],
 ):
     rule = (await db.execute(select(AlertRule).where(AlertRule.id == rule_id))).scalars().first()
     if rule is None:
@@ -304,10 +302,10 @@ async def update_rule(
 
 @router.delete("/rules/{rule_id}")
 async def delete_rule(
-    rule_id: str,
+    *, rule_id: str,
     request: Request,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_permission("alert.rule.write")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_permission("alert.rule.write"))],
 ):
     rule = (await db.execute(select(AlertRule).where(AlertRule.id == rule_id))).scalars().first()
     if rule is None:
@@ -329,10 +327,10 @@ async def delete_rule(
 
 @router.post("/rules/{rule_id}/toggle", response_model=AlertRuleOut)
 async def toggle_rule(
-    rule_id: str,
+    *, rule_id: str,
     request: Request,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_permission("alert.rule.write")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_permission("alert.rule.write"))],
 ):
     rule = (await db.execute(select(AlertRule).where(AlertRule.id == rule_id))).scalars().first()
     if rule is None:
@@ -359,12 +357,12 @@ async def toggle_rule(
 # ──────────────────────────────────────────────────────────────
 @router.get("/incidents", response_model=AlertIncidentsResponse)
 async def list_incidents(
-    status: Optional[str] = Query(None),
-    server_id: Optional[str] = Query(None),
-    limit: int = Query(50, ge=1, le=500),
-    offset: int = Query(0, ge=0),
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_permission("alert.incident.read")),
+    *, status: Annotated[Optional[str], Query(None)],
+    server_id: Annotated[Optional[str], Query(None)],
+    limit: Annotated[int, Query(50, ge=1, le=500)],
+    offset: Annotated[int, Query(0, ge=0)],
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_permission("alert.incident.read"))],
 ):
     stmt = select(AlertIncident).order_by(AlertIncident.fired_at.desc())
     if status:
@@ -390,9 +388,9 @@ async def list_incidents(
 
 @router.get("/incidents/{incident_id}", response_model=AlertIncidentDetailOut)
 async def get_incident(
-    incident_id: str,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_permission("alert.incident.read")),
+    *, incident_id: str,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_permission("alert.incident.read"))],
 ):
     inc = (await db.execute(select(AlertIncident).where(AlertIncident.id == incident_id))).scalars().first()
     if inc is None:
@@ -429,11 +427,11 @@ async def get_incident(
 
 @router.patch("/incidents/{incident_id}", response_model=AlertIncidentOut)
 async def update_incident(
-    incident_id: str,
+    *, incident_id: str,
     body: AlertIncidentUpdateRequest,
     request: Request,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_permission("alert.incident.update")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_permission("alert.incident.update"))],
 ):
     inc = (await db.execute(select(AlertIncident).where(AlertIncident.id == incident_id))).scalars().first()
     if inc is None:
@@ -505,13 +503,13 @@ async def update_incident(
 
 @router.post("/incidents/{incident_id}/execute")
 async def execute_incident_action(
-    incident_id: str,
+    *, incident_id: str,
     body: AlertActionExecuteRequest,
     request: Request,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_permission("alert.action.execute")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_permission("alert.action.execute"))],
     # [改修7] 破壊的操作を含むため再認証 (X-Reauth-Token) を必須化する。
-    _reauth=Depends(require_reauth),
+    _reauth: ReauthDep,
 ):
     """承認済み自動対応の手動実行。
 

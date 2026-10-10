@@ -1,10 +1,12 @@
 from __future__ import annotations
+
 import json
 import os
-import tempfile
 import shutil
+import tempfile
 from pathlib import Path
 from typing import Any, Optional
+
 import httpx
 
 
@@ -15,7 +17,7 @@ def _read_json(path: Path, default: list[Any] | None = None) -> list[Any]:
     try:
         value = json.loads(path.read_text(encoding="utf-8"))
         return value if isinstance(value, list) else list(default)
-    except Exception:
+    except Exception:  # noqa: BLE001
         backup = path.with_name(path.name + f".corrupt-{os.getpid()}")
         try:
             shutil.copy2(path, backup)

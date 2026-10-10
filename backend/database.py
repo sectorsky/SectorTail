@@ -1,11 +1,10 @@
-import os
 import logging
+import os
 
+from core.config import settings
 from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase
-
-from core.config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -192,7 +191,7 @@ async def _run_migrations(conn):
         try:
             await conn.execute(text(stmt))
             logger.info("Migration applied: %s...", stmt[:60])
-        except Exception:
+        except Exception:  # noqa: BLE001
             pass
 
 
@@ -274,10 +273,9 @@ async def init_db():
 
 
 async def create_default_admin():
-    from sqlalchemy import select
-
     from core.security import hash_password
     from models import User
+    from sqlalchemy import select
 
     async with AsyncSessionLocal() as db:
         result = await db.execute(select(User).where(User.username == "admin"))

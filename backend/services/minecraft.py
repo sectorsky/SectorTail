@@ -26,22 +26,20 @@ import glob
 import logging
 import os
 import platform
-import stat
-import signal
-import sys
 import re
+import stat
 from datetime import datetime, timezone
-from typing import Dict, Optional, List, Set
-import psutil
+from typing import Dict, List, Optional, Set
 
-from core.config import settings
+import psutil
 from core.platform_utils import is_termux, process_cpu_percent_safe
+
 from services.java_manager import ensure_java
-from services.neoforge_version import derive_mc_version as _neoforge_derive_mc_version
 
 # [改修①-2] 起動コマンド生成を単一ソース (services/launch_command.py) へ集約。
 # 実起動と設定画面プレビューが同じロジックを使うため両者は常に一致する。
 from services.launch_command import build_launch_argv, find_modded_argfile
+from services.neoforge_version import derive_mc_version as _neoforge_derive_mc_version
 
 logger = logging.getLogger(__name__)
 
@@ -173,12 +171,12 @@ class MinecraftProcess:
                                 await self._broadcast(_i18n_msg("console.crash_keyword", kw=kw))
                                 try:
                                     self.process.kill()
-                                except Exception:
+                                except Exception:  # noqa: BLE001
                                     pass
                                 break
             except asyncio.TimeoutError:
                 continue
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001
                 logger.warning(f"Log read error [{self.server_id}]: {e}")
                 break
         self._reading = False
@@ -220,7 +218,7 @@ class MinecraftProcess:
             asyncio.create_task(self._watch_process())
             logger.info(f"Server {self.server_id} started (PID={self.pid})")
             return True
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             # [TSK-04] 診断性向上: 解決済み argv と cwd を ERROR ログに含める。
             logger.error(f"Failed to start server {self.server_id}: {e} (cmd={cmd!r}, cwd={self.server_dir})")
             self.status = "crashed"
@@ -318,7 +316,7 @@ class MinecraftProcess:
             self.process.stdin.write((command + "\n").encode())
             await self.process.stdin.drain()
             return True
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             logger.error(f"Command send error: {e}")
             return False
 
@@ -375,7 +373,7 @@ class MinecraftProcess:
         if self.process:
             try:
                 self.process.kill()
-            except Exception:
+            except Exception:  # noqa: BLE001
                 pass
         self.status = "stopped"
 
@@ -412,7 +410,7 @@ class MinecraftProcess:
         cpu = 0.0
         try:
             cpu = process_cpu_percent_safe(self.pid, interval=0.1)
-        except Exception:
+        except Exception:  # noqa: BLE001
             cpu = 0.0
         return {"cpu": cpu, "memory_mb": mem_mb}
 
@@ -504,7 +502,7 @@ class BedrockProcess(MinecraftProcess):
             asyncio.create_task(self._watch_process())
             logger.info(f"Bedrock server {self.server_id} started (PID={self.pid})")
             return True
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             logger.error(f"Failed to start Bedrock server {self.server_id}: {e} (exe={exe}, cwd={self.server_dir})")
             self.status = "crashed"
             return False
@@ -516,7 +514,7 @@ class BedrockProcess(MinecraftProcess):
             self.process.stdin.write((command + "\n").encode())
             await self.process.stdin.drain()
             return True
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             logger.error(f"Bedrock command send error: {e}")
             return False
 
@@ -586,7 +584,7 @@ class FabricProcess(MinecraftProcess):
             asyncio.create_task(self._watch_process())
             logger.info(f"Fabric server {self.server_id} started (PID={self.pid}) cmd={cmd!r}")
             return True
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             logger.error(f"Failed to start Fabric server {self.server_id}: {e} (cmd={cmd!r}, cwd={self.server_dir})")
             self.status = "crashed"
             return False
@@ -720,7 +718,7 @@ class ForgeProcess(MinecraftProcess):
             asyncio.create_task(self._watch_process())
             logger.info(f"Forge server {self.server_id} started (PID={self.pid}) mode={launch_mode} cmd={cmd!r}")
             return True
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             logger.error(f"Failed to start Forge server {self.server_id}: {e} (cmd={cmd!r}, cwd={self.server_dir})")
             self.status = "crashed"
             return False
@@ -859,7 +857,7 @@ class NeoForgeProcess(ForgeProcess):
             asyncio.create_task(self._watch_process())
             logger.info(f"NeoForge server {self.server_id} started (PID={self.pid}) mode={launch_mode} cmd={cmd!r}")
             return True
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             logger.error(f"Failed to start NeoForge server {self.server_id}: {e} (cmd={cmd!r}, cwd={self.server_dir})")
             self.status = "crashed"
             return False

@@ -1,17 +1,15 @@
+import logging
 import os
 import shutil
-import logging
-from typing import List
-from datetime import datetime, timezone
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
+from typing import Annotated
 
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
-from database import get_db
-from models import MinecraftServer
+from core.dependencies import DbSession
 from core.security import require_server_permission
-from services.path_safety import safe_join
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from models import MinecraftServer, User
 from services import alert_events as _alertevt
+from services.path_safety import safe_join
+from sqlalchemy import select
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -29,9 +27,9 @@ def _get_mods_dir(server: MinecraftServer) -> str:
 
 @router.get("/{server_id}/mods")
 async def list_server_mods(
-    server_id: str,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.file.read")),
+    *, server_id: str,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.file.read"))],
 ):
     """サーバーにインストール済みのMod/Plugin一覧を取得"""
     result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
@@ -75,10 +73,10 @@ async def list_server_mods(
 
 @router.post("/{server_id}/mods/enable")
 async def enable_server_mod(
-    server_id: str,
+    *, server_id: str,
     body: dict,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.file.write")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.file.write"))],
 ):
     """Mod/Pluginを有効化 (xxx.jar.disabled -> xxx.jar)"""
     filename = body.get("filename")
@@ -119,10 +117,10 @@ async def enable_server_mod(
 
 @router.post("/{server_id}/mods/disable")
 async def disable_server_mod(
-    server_id: str,
+    *, server_id: str,
     body: dict,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.file.write")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.file.write"))],
 ):
     """Mod/Pluginを無効化 (xxx.jar -> xxx.jar.disabled)"""
     filename = body.get("filename")
@@ -163,10 +161,10 @@ async def disable_server_mod(
 
 @router.delete("/{server_id}/mods")
 async def delete_server_mod(
-    server_id: str,
+    *, server_id: str,
     filename: str,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.file.delete")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.file.delete"))],
 ):
     """Mod/Pluginを削除"""
     if not filename:
@@ -200,10 +198,10 @@ async def delete_server_mod(
 
 @router.post("/{server_id}/mods/upload")
 async def upload_server_mod(
-    server_id: str,
-    file: UploadFile = File(...),
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.file.write")),
+    *, server_id: str,
+    file: Annotated[UploadFile, File(...)],
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.file.write"))],
 ):
     """Mod/Pluginを手動アップロード"""
     if not file.filename or not file.filename.endswith(".jar"):

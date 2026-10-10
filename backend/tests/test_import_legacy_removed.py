@@ -24,7 +24,6 @@ pytest.importorskip("routers.servers")
 
 from fastapi import FastAPI  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
-
 from routers import servers  # noqa: E402
 
 # §F-3-9 の旧 7 エンドポイント (メソッド, ルータ相対パス)

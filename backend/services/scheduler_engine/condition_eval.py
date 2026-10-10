@@ -27,7 +27,8 @@ import logging
 import re
 from typing import Any
 
-from .comparison import compare as _compare, to_number as _to_number
+from .comparison import compare as _compare
+from .comparison import to_number as _to_number
 from .definitions import is_obsolete_condition
 from .models import ConditionGroup, ConditionLeaf
 from .state_tracker import SchedulerStateTracker

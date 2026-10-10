@@ -13,11 +13,8 @@
 フロントエンドの extractErrorMessage が ja_JP / en_US に翻訳する。
 """
 
-from fastapi import APIRouter, Depends
-from sqlalchemy.ext.asyncio import AsyncSession
-
-from core.security import get_current_user
-from database import get_db
+from core.dependencies import CurrentUser, DbSession
+from fastapi import APIRouter
 from services import permission_service as perms
 
 router = APIRouter()
@@ -25,8 +22,8 @@ router = APIRouter()
 
 @router.get("/my")
 async def get_my_server_scope(
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(get_current_user),
+    *, db: DbSession,
+    current_user: CurrentUser,
 ):
     """ログイン中ユーザーのサーバースコープ評価結果を返す。
 

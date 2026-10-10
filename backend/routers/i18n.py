@@ -1,6 +1,7 @@
 """言語リソース配信・管理 API。標準辞書を保護し、カスタム辞書を安全に即時反映する。"""
 
 from __future__ import annotations
+
 import json
 import logging
 import os
@@ -8,9 +9,10 @@ import re
 import tempfile
 from pathlib import Path
 from typing import Any
-from fastapi import APIRouter, Depends, HTTPException, UploadFile
-from fastapi.responses import JSONResponse, FileResponse
+
 from core.security import require_permission
+from fastapi import APIRouter, Depends, HTTPException, UploadFile
+from fastapi.responses import FileResponse, JSONResponse
 from services import i18n_helper
 
 router = APIRouter()
@@ -54,7 +56,7 @@ def _read(code: str) -> dict[str, Any]:
             raise ValueError("root")
         return value
     except (UnicodeDecodeError, json.JSONDecodeError, ValueError):
-        raise HTTPException(500, detail="i18n:language.corrupt")
+        raise HTTPException(500, detail="i18n:language.corrupt") from None
 
 
 def _missing_keys(base: Any, value: Any, prefix: str = "") -> list[str]:
@@ -98,7 +100,7 @@ async def download_language(lang_code: str):
 
 
 @router.post("/upload")
-async def upload_language(file: UploadFile, _: Any = Depends(require_permission("menu.settings.write"))):
+async def upload_language(file: UploadFile, _: Any = Depends(require_permission("menu.settings.write"))):  # noqa: B008  # noqa: B008
     if not file.filename:
         raise HTTPException(400, detail="i18n:language.filename_required")
     code = canonicalize_code(file.filename)
@@ -112,7 +114,7 @@ async def upload_language(file: UploadFile, _: Any = Depends(require_permission(
     try:
         parsed = json.loads(data.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError):
-        raise HTTPException(400, detail="i18n:language.invalid_json")
+        raise HTTPException(400, detail="i18n:language.invalid_json") from None
     if not isinstance(parsed, dict):
         raise HTTPException(400, detail="i18n:language.root_object_required")
     try:
@@ -143,7 +145,7 @@ async def upload_language(file: UploadFile, _: Any = Depends(require_permission(
 
 
 @router.delete("/{lang_code}")
-async def delete_language(lang_code: str, _: Any = Depends(require_permission("menu.settings.write"))):
+async def delete_language(lang_code: str, _: Any = Depends(require_permission("menu.settings.write"))):  # noqa: B008  # noqa: B008
     code = canonicalize_code(lang_code)
     if code in _STANDARD:
         raise HTTPException(403, detail="i18n:language.standard_protected")

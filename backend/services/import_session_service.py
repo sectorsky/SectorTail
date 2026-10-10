@@ -36,14 +36,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
-from fastapi import HTTPException
-from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from core.config import settings
 from core.ids import new_uuid7
 from core.platform_utils import is_termux, psutil_disk_root, termux_disk_usage
+from fastapi import HTTPException
 from models import AuditLog, ImportSession, ImportTask, MinecraftServer, User
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
 
@@ -450,11 +449,11 @@ async def create_session(db: AsyncSession, *, user: User, import_type: str, payl
     except HTTPException:
         await db.rollback()
         raise
-    except Exception:
+    except Exception:  # noqa: BLE001
         # 例外時はポート予約解放とロールバックを必ず行い、原因を隠さない。
         await db.rollback()
         logger.error("import セッション作成に失敗しました", exc_info=True)
-        raise _err(500, "IMPORT_INTERNAL", "api.import.internal_error", {})
+        raise _err(500, "IMPORT_INTERNAL", "api.import.internal_error", {}) from None
     await db.refresh(session)
     return session
 
@@ -560,10 +559,10 @@ async def patch_session(db: AsyncSession, session: ImportSession, patch: dict[st
     except HTTPException:
         await db.rollback()
         raise
-    except Exception:
+    except Exception:  # noqa: BLE001
         await db.rollback()
         logger.error("import セッション更新に失敗しました (id=%s)", session.id, exc_info=True)
-        raise _err(500, "IMPORT_INTERNAL", "api.import.internal_error", {})
+        raise _err(500, "IMPORT_INTERNAL", "api.import.internal_error", {}) from None
     await db.refresh(session)
     return session
 
@@ -599,10 +598,10 @@ async def cancel_session(db: AsyncSession, session: ImportSession, actor: User) 
         await transition(db, session, "cancelled")
         await audit_import(db, actor, "import.cancel", session, "")
         await db.commit()
-    except Exception:
+    except Exception:  # noqa: BLE001
         await db.rollback()
         logger.error("import セッションキャンセルに失敗しました (id=%s)", session.id, exc_info=True)
-        raise _err(500, "IMPORT_INTERNAL", "api.import.internal_error", {})
+        raise _err(500, "IMPORT_INTERNAL", "api.import.internal_error", {}) from None
     await db.refresh(session)
     return session
 
@@ -627,6 +626,7 @@ async def maybe_dispatch_phase4(session_id: str) -> Optional[str]:
     """
     # 循環 import とテストでのセッションファクトリ差し替えのため遅延 import。
     from database import AsyncSessionLocal
+
     from services import import_phase4_worker
     from services import import_upload_service as upload_svc
 
@@ -895,6 +895,7 @@ async def recover_sessions_on_startup() -> None:
     - 全体が冪等で、1 セッションの失敗は他の復旧を止めない。
     """
     from database import AsyncSessionLocal
+
     from services import import_phase4_worker
 
     resume: list[tuple[str, str]] = []  # (task_id, session_id)

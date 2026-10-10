@@ -20,18 +20,17 @@
 
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
-from fastapi.security import OAuth2PasswordRequestForm
-from sqlalchemy import select, update
-from sqlalchemy.ext.asyncio import AsyncSession
+from core.dependencies import CurrentUser, DbSession
 
+# [F-021] 認証系エンドポイントのレート制限 (共有 Limiter)
+from core.rate_limiter import limiter
 from core.security import (
     create_access_token,
     decode_access_token,
-    get_current_user,
     verify_password,
 )
-from database import get_db
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.security import OAuth2PasswordRequestForm
 from models import User
 from schemas import (
     MfaBootstrapRequest,
@@ -40,15 +39,11 @@ from schemas import (
     RoleBrief,
     TokenResponse,
 )
-from services import audit_service
-from services import mfa_service
+from services import audit_service, mfa_service, session_registry
 from services import permission_service as perms
 from services import security_notification_service as secnotify
-from services import session_registry
-from services import user_service as us
-
-# [F-021] 認証系エンドポイントのレート制限 (共有 Limiter)
-from core.rate_limiter import limiter
+from sqlalchemy import select, update
+from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter()
 
@@ -153,21 +148,21 @@ def _resolve_mfa_pending_user(token: str) -> str:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="i18n:auth.invalid_credentials",
-        )
+        ) from None
     if claims.get("scope") != mfa_service.MFA_PENDING_SCOPE or not claims.get("sub"):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="i18n:auth.invalid_credentials",
-        )
+        ) from None
     return claims["sub"]
 
 
 @router.post("/login")
 @limiter.limit("10/minute")  # [F-021] ブルートフォース攻撃の抑止
-async def login(
+async def login(*, 
     request: Request,
-    form: OAuth2PasswordRequestForm = Depends(),
-    db: AsyncSession = Depends(get_db),
+    form: OAuth2PasswordRequestForm = Depends(),  # noqa: B008
+    db: DbSession,
 ):
     """ログイン。MFA 有効ユーザー / 未設定の管理者は第 2 段階 (TOTP) が必要。
 
@@ -261,8 +256,8 @@ async def login(
 
 @router.post("/mfa/bootstrap")
 async def mfa_bootstrap(
-    payload: MfaBootstrapRequest,
-    db: AsyncSession = Depends(get_db),
+    *, payload: MfaBootstrapRequest,
+    db: DbSession,
 ):
     """[今回改修] MFA 初回セットアップ開始 (ログイン途中専用 / 全ユーザー対象)。
 
@@ -289,9 +284,9 @@ async def mfa_bootstrap(
 
 @router.post("/mfa/skip", response_model=TokenResponse)
 async def mfa_skip(
-    payload: MfaBootstrapRequest,
+    *, payload: MfaBootstrapRequest,
     request: Request,
-    db: AsyncSession = Depends(get_db),
+    db: DbSession,
 ):
     """[今回追加] 運用区分「任意」のユーザーが初回セットアップをスキップしてログインを完了する (4.2)。
 
@@ -311,8 +306,8 @@ async def mfa_skip(
 
 @router.post("/mfa/dismiss")
 async def mfa_dismiss(
-    payload: MfaDismissRequest,
-    db: AsyncSession = Depends(get_db),
+    *, payload: MfaDismissRequest,
+    db: DbSession,
 ):
     """[今回追加] ログイン時の MFA 設定案内を「次回から表示しない」にする。
 
@@ -334,9 +329,9 @@ async def mfa_dismiss(
 @router.post("/mfa/verify", response_model=TokenResponse)
 @limiter.limit("10/minute")  # [F-021] MFA コード総当たりの抑止
 async def mfa_verify(
-    payload: MfaVerifyRequest,
+    *, payload: MfaVerifyRequest,
     request: Request,
-    db: AsyncSession = Depends(get_db),
+    db: DbSession,
 ):
     """[今回追加] ログイン第 2 段階: mfa_token + TOTP コードで本認証を完了する。
 
@@ -380,8 +375,8 @@ async def mfa_verify(
 
 @router.get("/me")
 async def me(
-    current_user=Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    *, current_user: CurrentUser,
+    db: DbSession,
 ):
     """現在ログイン中ユーザーの情報。roles / permissions を含む。
 
@@ -450,9 +445,9 @@ async def me(
 
 @router.post("/logout")
 async def logout(
-    request: Request,
-    current_user=Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    *, request: Request,
+    current_user: CurrentUser,
+    db: DbSession,
 ):
     audit_service.record(
         db,

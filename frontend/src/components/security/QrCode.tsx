@@ -32,7 +32,7 @@ export default function QrCode({ value, size = 168 }: { value: string; size?: nu
   }
   // 白背景 + 余白を確保し、ダークモードでも認証アプリが読み取れるようにする
   return (
-    // eslint-disable-next-line @next/next/no-img-element
+     
     <img
       src={dataUrl}
       width={size}

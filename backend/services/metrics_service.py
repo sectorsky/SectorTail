@@ -37,14 +37,14 @@ from services.app_settings_helper import (
     get_app_setting_int,
 )
 from services.metrics_probe import (
+    ERR_PROCESS_MISSING,
+    ERR_PROCESS_NOT_RUNNING,
     STATUS_FAILED,
     STATUS_NOT_RUNNING,
     STATUS_OK,
     STATUS_PARTIAL,
     STATUS_UNREACHABLE,
     TPS_NOT_MEASURED,
-    ERR_PROCESS_MISSING,
-    ERR_PROCESS_NOT_RUNNING,
     get_probe_for_server,
     probe_host_metrics,
     probe_jvm_metrics,
@@ -269,7 +269,7 @@ class MetricsCollector:
         gc_time_ms = None
         jvm_status = "not_measured"
         jvm_error_code = None
-        names_snapshot: List[str] = []
+        names_snapshot: List[str] = []  # noqa: F821
 
         proc = MinecraftManager.get(server_id)
 

@@ -31,74 +31,82 @@ Sector-Tail スケジューラ拡張エンジン
   - discord_templates     : Discord送信テンプレート (バックエンド側参照可)
 """
 
+# [第2回拡張] ハンドラ登録の副作用を起こすため import 必須。
+# task_handlers の後ろでなければならない (レジストリが先に生成される必要)。
+# [第3回拡張] Discord / スケジュール制御 ハンドラ。
+# task_handlers の placeholder (_PENDING_TASKS は空になっているが、念のため
+# setdefault 構造を維持しているので) を上書きせず正規ハンドラを優先する。
+from . import (
+    task_handler_discord,  # noqa: F401  — register('discord_send')
+    task_handler_io,  # noqa: F401  — register('notify'/'webhook'/'http_request')
+    task_handler_schedule,  # noqa: F401  — register('schedule_enable'/'schedule_disable')
+    task_handler_wait,  # noqa: F401  — register('wait')
+)
+from .condition_eval import evaluate_conditions
+from .cron_utils import build_cron_from_fields, next_runs_for_schedule, parse_cron_to_fields, validate_cron
+from .describe import describe_conditions, describe_execution_control, describe_schedule
+
+# [第3回] Discord テンプレート (フロント/バック共有のため公開)
+from .discord_templates import DISCORD_TEMPLATES, get_discord_template
+from .log_event_bridge import reset_log_index, scan_logs_and_record
 from .models import (
-    NormalizedProfile,
-    ScheduleSpec,
     ConditionGroup,
     ConditionLeaf,
     ExecutionControl,
+    NormalizedProfile,
+    ScheduleSpec,
 )
 from .normalize import normalize_profile_config, serialize_profile_config
-from .cron_utils import validate_cron, next_runs_for_schedule, parse_cron_to_fields, build_cron_from_fields
-from .describe import describe_schedule, describe_conditions, describe_execution_control
-from .condition_eval import evaluate_conditions
 from .state_tracker import SchedulerStateTracker
-from .log_event_bridge import scan_logs_and_record, reset_log_index
 
 # 第1回拡張: タスク定義 / 正規化 / ハンドラ
 from .task_definitions import (
-    TASK_CATEGORIES,
     ALL_TASKS,
-    get_task_categories,
+    TASK_CATEGORIES,
     get_all_tasks,
+    get_task_categories,
     get_task_definition,
-    secret_fields_for,
     is_task_dangerous,
+    secret_fields_for,
     task_handler_id,
-)
-from .task_normalize import (
-    DEFAULT_META as TASK_DEFAULT_META,
-    TASK_TYPE_ALIASES,
-    normalize_task,
-    normalize_task_list,
-    parse_tasks_field,
-    mask_task_for_log,
-    mask_tasks_for_log,
-    validate_task,
-    visible_params,
-    is_sensitive_key,
 )
 from .task_handlers import (
     TaskExecContext,
     TaskExecResult,
-    register as register_task_handler,
-    get_handler as get_task_handler,
     run_task,
 )
-
-# [第2回拡張] ハンドラ登録の副作用を起こすため import 必須。
-# task_handlers の後ろでなければならない (レジストリが先に生成される必要)。
-from . import task_handler_wait  # noqa: F401  — register('wait')
-from . import task_handler_io  # noqa: F401  — register('notify'/'webhook'/'http_request')
-
-# [第3回拡張] Discord / スケジュール制御 ハンドラ。
-# task_handlers の placeholder (_PENDING_TASKS は空になっているが、念のため
-# setdefault 構造を維持しているので) を上書きせず正規ハンドラを優先する。
-from . import task_handler_discord  # noqa: F401  — register('discord_send')
-from . import task_handler_schedule  # noqa: F401  — register('schedule_enable'/'schedule_disable')
+from .task_handlers import (
+    get_handler as get_task_handler,
+)
+from .task_handlers import (
+    register as register_task_handler,
+)
+from .task_normalize import (
+    DEFAULT_META as TASK_DEFAULT_META,
+)
+from .task_normalize import (
+    TASK_TYPE_ALIASES,
+    is_sensitive_key,
+    mask_task_for_log,
+    mask_tasks_for_log,
+    normalize_task,
+    normalize_task_list,
+    parse_tasks_field,
+    validate_task,
+    visible_params,
+)
+from .tz_utils import (
+    DEFAULT_TIMEZONE as TASK_DEFAULT_TIMEZONE,
+)
 
 # tz_utils 公開
 from .tz_utils import (
     get_app_timezone,
-    resolve_task_timezone,
-    resolve_zoneinfo,
     now_in,
     parse_local_datetime,
-    DEFAULT_TIMEZONE as TASK_DEFAULT_TIMEZONE,
+    resolve_task_timezone,
+    resolve_zoneinfo,
 )
-
-# [第3回] Discord テンプレート (フロント/バック共有のため公開)
-from .discord_templates import DISCORD_TEMPLATES, get_discord_template
 
 __all__ = [
     "NormalizedProfile",

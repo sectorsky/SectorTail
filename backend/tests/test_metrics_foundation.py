@@ -1,4 +1,5 @@
-from schemas import MetricOut
+from schemas import MetricOut  # noqa: E402
+
 """[今回追加: 改修12] メトリクス基盤の回帰テスト。
 
 監査レポート §6 の受け入れ基準のうち、本フェーズ範囲の項目を検証する:
@@ -10,30 +11,29 @@ from schemas import MetricOut
   - MetricOut の timestamp が UTC ISO-8601 で返ること
 """
 
-import asyncio
-from datetime import datetime, timezone
-from types import SimpleNamespace
+import asyncio  # noqa: E402
+import importlib.util  # noqa: E402
+import pathlib  # noqa: E402
+from datetime import datetime, timezone  # noqa: E402
+from types import SimpleNamespace  # noqa: E402
 
-import pytest
-from fastapi import HTTPException
-
-from services.metrics_probe import (
+import pytest  # noqa: E402
+from fastapi import HTTPException  # noqa: E402
+from services.metrics_probe import (  # noqa: E402
     ERR_NOT_SUPPORTED,
     ERR_TIMEOUT,
     SAFE_ERROR_MESSAGES,
     TPS_MEASURED,
     TPS_NOT_SUPPORTED,
     BedrockMetricsProbe,
-    ForgeMetricsProbe,
     FabricMetricsProbe,
+    ForgeMetricsProbe,
     PaperMetricsProbe,
     VanillaMetricsProbe,
     get_probe_for_server,
     safe_error_message,
 )
-from services.metrics_retention import resolve_retention_cutoff
-import importlib.util
-import pathlib
+from services.metrics_retention import resolve_retention_cutoff  # noqa: E402
 
 _spec = importlib.util.spec_from_file_location(
     "metrics_router_under_test",

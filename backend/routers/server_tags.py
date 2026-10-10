@@ -17,19 +17,17 @@
 
 from __future__ import annotations
 
-import re
 import logging
+import re
 from typing import List
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from core.dependencies import AdminUser, CurrentUser, DbSession
+from fastapi import APIRouter, HTTPException, Request
+from models import AuditLog, MinecraftServer, ServerTag
+from schemas import ServerTagCreate, ServerTagOut, ServerTagUpdate
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-
-from core.security import get_current_user, require_admin
-from database import get_db
-from models import AuditLog, MinecraftServer, ServerTag
-from schemas import ServerTagCreate, ServerTagOut, ServerTagUpdate
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -78,8 +76,8 @@ async def _log_audit(db: AsyncSession, user, action: str, target: str, detail: s
 # サーバー単位ではなくグローバル管理者用スケジューラから利用する想定。
 @router.get("/tags", response_model=List[str])
 async def list_all_user_tags(
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(get_current_user),
+    *, db: DbSession,
+    current_user: CurrentUser,
 ):
     """全サーバーに付与された手動タグの名前一覧を重複排除して返す。"""
     result = await db.execute(select(ServerTag.name))
@@ -90,9 +88,9 @@ async def list_all_user_tags(
 # ─── サーバー単位 ─────────────────────────────────────────────
 @router.get("/{server_id}/tags", response_model=List[ServerTagOut])
 async def list_server_tags(
-    server_id: str,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(get_current_user),
+    *, server_id: str,
+    db: DbSession,
+    current_user: CurrentUser,
 ):
     await _get_server_or_404(db, server_id)
     result = await db.execute(
@@ -103,11 +101,11 @@ async def list_server_tags(
 
 @router.post("/{server_id}/tags", response_model=ServerTagOut)
 async def create_server_tag(
-    server_id: str,
+    *, server_id: str,
     payload: ServerTagCreate,
     request: Request,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_admin),
+    db: DbSession,
+    current_user: AdminUser,
 ):
     server = await _get_server_or_404(db, server_id)
     name = _normalize_tag_name(payload.name)
@@ -133,18 +131,18 @@ async def create_server_tag(
         await db.refresh(tag)
     except IntegrityError:
         await db.rollback()
-        raise HTTPException(409, detail=f"タグ '{name}' は既に存在します")
+        raise HTTPException(409, detail=f"タグ '{name}' は既に存在します") from None
     return tag
 
 
 @router.patch("/{server_id}/tags/{tag_id}", response_model=ServerTagOut)
 async def update_server_tag(
-    server_id: str,
+    *, server_id: str,
     tag_id: str,
     payload: ServerTagUpdate,
     request: Request,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_admin),
+    db: DbSession,
+    current_user: AdminUser,
 ):
     server = await _get_server_or_404(db, server_id)
     result = await db.execute(select(ServerTag).where(ServerTag.id == tag_id, ServerTag.server_id == server_id))
@@ -183,17 +181,17 @@ async def update_server_tag(
         await db.refresh(tag)
     except IntegrityError:
         await db.rollback()
-        raise HTTPException(409, detail=f"タグ '{new_name}' は既に存在します")
+        raise HTTPException(409, detail=f"タグ '{new_name}' は既に存在します") from None
     return tag
 
 
 @router.delete("/{server_id}/tags/{tag_id}")
 async def delete_server_tag(
-    server_id: str,
+    *, server_id: str,
     tag_id: str,
     request: Request,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_admin),
+    db: DbSession,
+    current_user: AdminUser,
 ):
     server = await _get_server_or_404(db, server_id)
     result = await db.execute(select(ServerTag).where(ServerTag.id == tag_id, ServerTag.server_id == server_id))

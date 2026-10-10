@@ -11,7 +11,6 @@
 from datetime import datetime, timedelta, timezone
 
 import pytest
-
 from services import metrics_analysis
 from services.metrics_probe import (
     ERR_NOT_SUPPORTED,

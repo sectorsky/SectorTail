@@ -40,7 +40,7 @@ def _coerce_int(value: Any, default: int = 0) -> int:
     try:
         v = int(value)
         return v if v >= 0 else 0
-    except Exception:
+    except Exception:  # noqa: BLE001
         return default
 
 
@@ -86,7 +86,7 @@ def _normalize_weekdays(raw: Any) -> list[int]:
     for item in raw:
         try:
             v = int(item)
-        except Exception:
+        except Exception:  # noqa: BLE001
             continue
         if 1 <= v <= 7:  # iso weekday の可能性
             # 0=日 表現に揃える: ISO 月=1 → 1, … 日=7 → 0
@@ -107,7 +107,7 @@ def _parse_time_of_day(raw: Any) -> tuple[int, int, int]:
         m = max(0, min(59, int(parts[1]) if len(parts) > 1 else 0))
         s = max(0, min(59, int(parts[2]) if len(parts) > 2 else 0))
         return h, m, s
-    except Exception:
+    except Exception:  # noqa: BLE001
         return 9, 0, 0
 
 
@@ -121,7 +121,7 @@ def _compute_weekly_seconds(params: dict[str, Any], tz_name: str) -> tuple[int, 
         return 0, "weekdays_empty"
     h, m, s = _parse_time_of_day(params.get("time_of_day"))
     base = now_in(tz_name)
-    base_w = base.isoweekday() % 7  # 月=1..日=7 → 0=日 表現
+    base_w = base.isoweekday() % 7  # 月=1..日=7 → 0=日 表現  # noqa: F841
     candidate: datetime | None = None
     for offset in range(0, 8):
         day = base + timedelta(days=offset)

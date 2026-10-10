@@ -119,7 +119,7 @@ def iter_csv_rows(
         buf.seek(0)
         buf.truncate(0)
     for s in samples:
-        get = (lambda k: s.get(k)) if isinstance(s, dict) else (lambda k: getattr(s, k, None))
+        get = (lambda k: s.get(k)) if isinstance(s, dict) else (lambda k: getattr(s, k, None))  # noqa: B023
         row: List[Any] = [_format_ts(get("sampled_at"), tz)]
         for f in fields:
             v = get(f)
@@ -139,7 +139,7 @@ def iter_json_rows(
 ) -> Iterator[str]:
     """JSON Lines (1 行 1 レコード) を逐行生成するジェネレータ。"""
     for s in samples:
-        get = (lambda k: s.get(k)) if isinstance(s, dict) else (lambda k: getattr(s, k, None))
+        get = (lambda k: s.get(k)) if isinstance(s, dict) else (lambda k: getattr(s, k, None))  # noqa: B023
         rec: Dict[str, Any] = {"sampled_at": _format_ts(get("sampled_at"), tz)}
         for f in fields:
             rec[f] = get(f)  # None は null のまま (0 へ置換しない)
@@ -310,7 +310,7 @@ def generate_metrics_excel(
     # シート 2: 時系列生データ
     sheet2_rows: List[List[Any]] = [csv_columns(lang, fields)]
     for s in samples:
-        get = (lambda k: s.get(k)) if isinstance(s, dict) else (lambda k: getattr(s, k, None))
+        get = (lambda k: s.get(k)) if isinstance(s, dict) else (lambda k: getattr(s, k, None))  # noqa: B023
         row = [_format_ts(get("sampled_at"), tz)]
         for f in fields:
             row.append(get(f))
@@ -331,7 +331,7 @@ def generate_metrics_excel(
         ]
     ]
     for inc in incidents:
-        get_i = (lambda k: inc.get(k)) if isinstance(inc, dict) else (lambda k: getattr(inc, k, None))
+        get_i = (lambda k: inc.get(k)) if isinstance(inc, dict) else (lambda k: getattr(inc, k, None))  # noqa: B023
         sheet3_rows.append(
             [
                 _format_ts(get_i("fired_at"), tz),
@@ -356,7 +356,7 @@ def generate_metrics_excel(
         ]
     ]
     for ev in events:
-        get_e = (lambda k: ev.get(k)) if isinstance(ev, dict) else (lambda k: getattr(ev, k, None))
+        get_e = (lambda k: ev.get(k)) if isinstance(ev, dict) else (lambda k: getattr(ev, k, None))  # noqa: B023
         dt = get_e("occurred_at")
         if isinstance(dt, str):
             dt_str = dt

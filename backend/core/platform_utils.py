@@ -82,7 +82,7 @@ def is_termux() -> bool:
             release = platform.release().lower()
             if "android" in release:
                 return True
-    except Exception:
+    except Exception:  # noqa: BLE001
         pass
 
     return False
@@ -181,7 +181,7 @@ def _cpu_count_safe() -> int:
     """論理 CPU コア数を安全に取得する (Termux でも 1 以上)。"""
     try:
         n = os.cpu_count()
-    except Exception:
+    except Exception:  # noqa: BLE001
         n = None
     if not n or n < 1:
         n = 1
@@ -232,7 +232,7 @@ def cpu_percent_safe(interval: float = 0.1) -> float:
         # Windows / Ubuntu (通常 Linux)
         try:
             import psutil  # type: ignore
-        except Exception:
+        except Exception:  # noqa: BLE001
             return 0.0
         # interval を必ず指定 (未指定時は初回 0 で表示が乱れる)
         try:
@@ -242,7 +242,7 @@ def cpu_percent_safe(interval: float = 0.1) -> float:
             val = psutil.cpu_percent()
         # psutil の値はマシン全体平均 (0-100) なので基本そのままクランプで十分
         return clamp_cpu_percent(val, ncpu=_cpu_count_safe())
-    except Exception:
+    except Exception:  # noqa: BLE001
         return 0.0
 
 
@@ -263,7 +263,7 @@ def process_cpu_percent_safe(pid: int, interval: float = 0.1) -> float:
             return clamp_cpu_percent(termux_cpu_percent())
         try:
             import psutil  # type: ignore
-        except Exception:
+        except Exception:  # noqa: BLE001
             return 0.0
         p = psutil.Process(pid)
         raw = p.cpu_percent(interval=max(0.0, float(interval)))
@@ -275,7 +275,7 @@ def process_cpu_percent_safe(pid: int, interval: float = 0.1) -> float:
         if ncpu > 1:
             raw = raw / float(ncpu)
         return clamp_cpu_percent(raw)
-    except Exception:
+    except Exception:  # noqa: BLE001
         return 0.0
 
 
@@ -329,7 +329,7 @@ def termux_cpu_percent() -> float:
     used_sec = ((utime - last_u) + (stime - last_s)) / float(clk_tck)
     try:
         ncpu = os.cpu_count() or 1
-    except Exception:
+    except Exception:  # noqa: BLE001
         ncpu = 1
     percent = (used_sec / delta) / max(1, ncpu) * 100.0
     if percent < 0.0:

@@ -23,20 +23,16 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Annotated, Any, Dict, List, Optional
 
+from core.dependencies import CurrentUser, DbSession
+from core.security import require_permission
 from fastapi import APIRouter, Depends, Request
-from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import AsyncSession
-
-from core.security import get_current_user, require_permission
-from database import get_db
-from models import MetricRollup, MinecraftServer, ServerMetric
-from services import audit_service
+from models import MetricRollup, MinecraftServer, ServerMetric, User
+from services import audit_service, metrics_retention, metrics_retention_policy, privacy_service
 from services import permission_service as perms
-from services import privacy_service
 from services.app_settings_helper import get_app_setting_int
-from services import metrics_retention, metrics_retention_policy
+from sqlalchemy import func, select
 
 logger = logging.getLogger(__name__)
 
@@ -52,9 +48,9 @@ _ORG_SUMMARY_WINDOW_HOURS = 24
 @router.get("/org/summary")
 @router.get("/organization/summary")
 async def get_org_summary(
-    request: Request,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_permission("menu.metrics.read")),
+    *, request: Request,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_permission("menu.metrics.read"))],
 ):
     """権限を持つサーバーのみを対象にした組織横断メトリクス集計を返す。
 
@@ -115,8 +111,6 @@ async def get_org_summary(
                 "display_name": s.display_name or "",
                 "running": is_running,
                 "player_count": players,
-                "cpu_percent": latest.cpu_percent if latest else None,
-                "memory_mb": latest.memory_mb if latest else None,
                 "cpu_percent": cpu,
                 "memory_mb": mem,
                 "tps": latest.tps if latest else None,
@@ -129,7 +123,6 @@ async def get_org_summary(
 
     return {
         "generated_at": now.isoformat(),
-        "server_count": len(items),
         "server_count": server_count,
         "running_count": running_count,
         "overall_uptime_percent": uptime_pct,
@@ -150,8 +143,8 @@ async def get_org_summary(
 # ──────────────────────────────────────────────────────────────
 @router.get("/retention/policy")
 async def get_retention_policy(
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_permission("menu.metrics.read")),
+    *, db: DbSession,
+    current_user: Annotated[User, Depends(require_permission("menu.metrics.read"))],
 ):
     """現在の保持設定と「変更後にいつ何が削除されるか」のプレビューを返す。
 
@@ -180,7 +173,7 @@ async def get_retention_policy(
 
     # 削除予定件数 (cutoff が確定しているターゲットのみ)
     plan = metrics_retention_policy.describe_targets(targets)
-    for t, out in zip(targets, plan):
+    for t, out in zip(targets, plan, strict=False):
         if t.cutoff is None:
             out["deletable_rows"] = 0
             continue
@@ -215,9 +208,9 @@ async def get_retention_policy(
 
 @router.post("/retention/run")
 async def run_retention_now(
-    request: Request,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_permission("menu.settings.write")),
+    *, request: Request,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_permission("menu.settings.write"))],
 ):
     """保持削除ジョブを即時実行する (冪等)。
 
@@ -243,8 +236,8 @@ async def run_retention_now(
 # ──────────────────────────────────────────────────────────────
 @router.get("/privacy/policy")
 async def get_privacy_policy(
-    lang: Optional[str] = None,
-    current_user=Depends(get_current_user),
+    *, lang: Optional[str] = None,
+    current_user: CurrentUser,
 ):
     """プレイヤー識別情報の取り扱い方針を機械可読な dict で返す。
 

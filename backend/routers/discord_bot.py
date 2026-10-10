@@ -12,13 +12,15 @@
     services/i18n_helper.py でアプリ設定言語の文言を解決する。
 """
 
-from fastapi import APIRouter, Depends, Request, HTTPException
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
-from database import get_db
-from models import AppSetting, MinecraftServer
+from typing import Annotated
+
+from core.dependencies import DbSession
 from core.security import require_server_permission
+from fastapi import APIRouter, Depends, HTTPException, Request
+from models import AppSetting, MinecraftServer, User
 from services import i18n_helper
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter()
 
@@ -31,11 +33,11 @@ async def _app_language(db: AsyncSession) -> str:
 
 @router.post("/{server_id}/start")
 async def start_discord_bot(
-    server_id: str,
+    *, server_id: str,
     request: Request,
-    db: AsyncSession = Depends(get_db),
+    db: DbSession,
     # [F-009] require_admin → server.discord.manage (サーバー単位の委任を許可)
-    current_user=Depends(require_server_permission("server.discord.manage")),
+    current_user: Annotated[User, Depends(require_server_permission("server.discord.manage"))],
 ):
     result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
     server = result.scalar_one_or_none()
@@ -48,10 +50,10 @@ async def start_discord_bot(
 
 @router.post("/{server_id}/stop")
 async def stop_discord_bot(
-    server_id: str,
+    *, server_id: str,
     request: Request,
     # [F-009] require_admin → server.discord.manage
-    current_user=Depends(require_server_permission("server.discord.manage")),
+    current_user: Annotated[User, Depends(require_server_permission("server.discord.manage"))],
 ):
     discord_svc = request.app.state.discord
     await discord_svc.stop_bot(server_id)
@@ -60,12 +62,12 @@ async def stop_discord_bot(
 
 @router.post("/{server_id}/notify")
 async def send_notification(
-    server_id: str,
+    *, server_id: str,
     body: dict,
     request: Request,
-    db: AsyncSession = Depends(get_db),
+    db: DbSession,
     # [F-009] require_admin → server.discord.manage
-    current_user=Depends(require_server_permission("server.discord.manage")),
+    current_user: Annotated[User, Depends(require_server_permission("server.discord.manage"))],
 ):
     result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
     server = result.scalar_one_or_none()
@@ -78,12 +80,12 @@ async def send_notification(
 
 @router.post("/{server_id}/webhook-test")
 async def test_webhook(
-    server_id: str,
+    *, server_id: str,
     body: dict,
     request: Request,
-    db: AsyncSession = Depends(get_db),
+    db: DbSession,
     # [F-009] require_admin → server.discord.manage
-    current_user=Depends(require_server_permission("server.discord.manage")),
+    current_user: Annotated[User, Depends(require_server_permission("server.discord.manage"))],
 ):
     """Webhook URLのテスト送信"""
     webhook_url = body.get("webhook_url", "")
@@ -108,7 +110,7 @@ async def discord_status(
     server_id: str,
     request: Request,
     # [F-009] 読み取り専用のため閲覧系権限 (server.settings.read) で保護
-    current_user=Depends(require_server_permission("server.settings.read")),
+    current_user: Annotated[User, Depends(require_server_permission("server.settings.read"))],
 ):
     """Discord Bot の稼働状態を返す"""
     discord_svc = request.app.state.discord

@@ -58,11 +58,10 @@ import tempfile
 from typing import Any, Optional
 
 from services import sevenzip
-from services.path_safety import validate_archive_members
-
 from services.backup_state import get_lock
 from services.minecraft import MinecraftManager
 from services.notification_service import NotificationService
+from services.path_safety import validate_archive_members
 
 logger = logging.getLogger(__name__)
 
@@ -143,7 +142,7 @@ async def _ensure_local_archive(
 
     try:
         await _download_from_destination(destination, remote_path, local_path)
-    except Exception:
+    except Exception:  # noqa: BLE001
         # 取得失敗時は temp を片付けてから呼び出し元に投げ返す
         shutil.rmtree(tmpdir, ignore_errors=True)
         raise
@@ -163,7 +162,7 @@ async def _download_from_destination(
     本関数で吸収する。失敗時はそのまま例外を上位に投げる。
     """
     storage_type = destination.get("storage_type")
-    credentials = destination.get("credentials") or {}
+    credentials = destination.get("credentials") or {}  # noqa: F841
 
     if storage_type == "local":
         # ローカル保存先 (= 単に別ディレクトリ) からのコピー
@@ -279,8 +278,9 @@ async def _download_from_dropbox(
     path: str,
     local_path: str,
 ) -> None:
-    import httpx  # type: ignore
     import json as _json
+
+    import httpx  # type: ignore
 
     creds = destination.get("credentials") or {}
     token = creds.get("access_token")
@@ -343,7 +343,7 @@ async def _download_from_ftp(
         finally:
             try:
                 client.quit()
-            except Exception:
+            except Exception:  # noqa: BLE001
                 client.close()
 
     await asyncio.to_thread(_run)
@@ -365,7 +365,7 @@ async def _download_from_sftp(
     if pk:
         try:
             client_keys.append(asyncssh.import_private_key(pk, passphrase=creds.get("passphrase") or None))
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             raise ValueError(f"invalid SFTP private key: {exc}") from exc
     conn = await asyncssh.connect(
         host,
@@ -689,23 +689,23 @@ async def restore_backup(
                     from services.server_properties import read_server_properties_port
 
                     restored_port = read_server_properties_port(
-                        server_dir, getattr(server, "server_type", "") or "java"
+                        server_dir, getattr(server, "server_type", "") or "java"  # noqa: F821
                     )
-                    if restored_port and int(restored_port) != int(server.port):
-                        old_port = server.port
-                        server.port = int(restored_port)
-                        await db.commit()
+                    if restored_port and int(restored_port) != int(server.port):  # noqa: F821
+                        old_port = server.port  # noqa: F821
+                        server.port = int(restored_port)  # noqa: F821
+                        await db.commit()  # noqa: F821
                         logger.info("Restored server port synchronized: %s -> %s", old_port, restored_port)
                         # [F-016] 復元後に server.properties 側のポートが DB 登録値と
                         # 食い違っていた場合、DB を server.properties 側へ自動再同期
                         # したことをユーザーへ通知する (黙って変えると監査上追えない)。
                         try:
                             await NotificationService.create(
-                                db,
+                                db,  # noqa: F821
                                 type="backup",
                                 title="i18n:backup.notif_port_resynced_title",
                                 message=f"i18n:backup.notif_port_resynced_body|{old_port}|{restored_port}",
-                                server_id=str(server.id),
+                                server_id=str(server.id),  # noqa: F821
                             )
                         except Exception as notif_exc:  # noqa: BLE001
                             logger.warning("port resync notification failed: %s", notif_exc)

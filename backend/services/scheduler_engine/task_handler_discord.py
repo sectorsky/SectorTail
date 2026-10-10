@@ -25,10 +25,9 @@ from datetime import datetime, timezone
 from typing import Any, Optional
 
 import httpx
-from sqlalchemy import select
-
 from core.crypto import decrypt_str
 from models import DiscordCredentialSet
+from sqlalchemy import select
 
 from .task_handlers import TaskExecContext, TaskExecResult, register
 
@@ -154,7 +153,7 @@ def _build_payload(params: dict[str, Any]) -> dict[str, Any]:
             if isinstance(raw_obj, dict):
                 # raw_obj を最後にマージして優先させる
                 payload = {**payload, **raw_obj}
-        except Exception:
+        except Exception:  # noqa: BLE001
             logger.info("discord_send: raw_payload_json invalid; ignored")
 
     return payload
@@ -246,7 +245,7 @@ async def _send_via_bot(
         try:
             try:
                 ch_id_int = int(channel_id)
-            except Exception:
+            except Exception:  # noqa: BLE001
                 sent_result["msg"] = "channel_id_invalid"
                 return
             ch = client.get_channel(ch_id_int)

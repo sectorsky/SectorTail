@@ -107,7 +107,7 @@ def normalize_task_list(raw: Any, default_server: str | None = None) -> list[dic
     if isinstance(raw, str):
         try:
             raw = json.loads(raw or "[]")
-        except Exception:
+        except Exception:  # noqa: BLE001
             raw = []
     if not isinstance(raw, list):
         return []
@@ -224,7 +224,7 @@ def mask_task_for_log(task: dict[str, Any]) -> dict[str, Any]:
                     else:
                         pairs.append(pair)
                 params["url"] = base + ("?" + "&".join(pairs) if pairs else "")
-            except Exception:
+            except Exception:  # noqa: BLE001
                 pass
 
     # 5. [第3回] Discord webhook URL を含むあらゆる string キーを強制マスキング

@@ -16,11 +16,10 @@ from __future__ import annotations
 import logging
 from typing import Any, Optional
 
+from core.crypto import decrypt_str, encrypt_str
+from models import OAuthClientSecret
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-
-from core.crypto import encrypt_str, decrypt_str
-from models import OAuthClientSecret
 
 logger = logging.getLogger(__name__)
 

@@ -155,7 +155,7 @@ export default function EditorContainer({ serverId, initialPath, isDark, onToggl
         event.preventDefault()
         // 開発者には無音で握りつぶしたことを debug ログで残す。
         // (production console には漏れないよう warn は使わない)
-        // eslint-disable-next-line no-console
+         
         if (typeof window !== 'undefined' && (window as any).__SECTOR_TAIL_DEBUG__) {
           console.debug('[editor] swallowed monaco rejection:', message)
         }
@@ -163,7 +163,7 @@ export default function EditorContainer({ serverId, initialPath, isDark, onToggl
       }
       // それ以外の真に未捕捉な reject は console.warn にロギングし、
       // ユーザーには控えめなトーストだけ出す (画面崩壊を避ける)。
-      // eslint-disable-next-line no-console
+       
       console.warn('[editor] unhandled rejection:', message, reason)
       try {
         toast.error(t('editor.runtime_error_hint'), { id: 'editor-runtime-noise' })
@@ -234,7 +234,7 @@ export default function EditorContainer({ serverId, initialPath, isDark, onToggl
         } catch (err) {
           // useAutoSave 内で onSave が rejected すると unhandledrejection に流れるので
           // ここで必ず捕捉して toast.error に変換する。
-          // eslint-disable-next-line no-console
+           
           console.warn('[editor] autosave failed:', err)
         }
       }
@@ -250,7 +250,7 @@ export default function EditorContainer({ serverId, initialPath, isDark, onToggl
       toast.dismiss(tid)
       if (window.innerWidth < 768) setIsSidebarOpen(false)
     } catch (err) {
-      // eslint-disable-next-line no-console
+       
       console.warn('[editor] open file failed:', err)
       toast.error(t('editor.file_not_found'), { id: tid })
     }
@@ -259,7 +259,7 @@ export default function EditorContainer({ serverId, initialPath, isDark, onToggl
   const handleSaveRequest = (path: string) => {
     const content = tabs.find(t => t.path === path)?.content || ''
     performSave(path, content).catch((err) => {
-      // eslint-disable-next-line no-console
+       
       console.warn('[editor] save failed:', err)
     })
   }
@@ -271,7 +271,7 @@ export default function EditorContainer({ serverId, initialPath, isDark, onToggl
       markSaved(path)
       toast.success(t('editor.saved'))
     } catch (err) {
-      // eslint-disable-next-line no-console
+       
       console.warn('[editor] write failed:', err)
       toast.error(t('editor.save_error'))
     } finally {
@@ -290,7 +290,7 @@ export default function EditorContainer({ serverId, initialPath, isDark, onToggl
     const target = encodingTarget
     setEncodingTarget(null)
     performSave(activeTab.path, activeTab.content, target).catch((err) => {
-      // eslint-disable-next-line no-console
+       
       console.warn('[editor] encoding-convert save failed:', err)
     })
   }
@@ -321,7 +321,7 @@ export default function EditorContainer({ serverId, initialPath, isDark, onToggl
           await performSave(tab.path, tab.content)
         } catch (err) {
           // 失敗しても次に進めない方がユーザーは混乱するため、saveエラー後も close は実行
-          // eslint-disable-next-line no-console
+           
           console.warn('[editor] save-and-close failed:', err)
         }
         closeFile(tab.path)
@@ -353,12 +353,12 @@ export default function EditorContainer({ serverId, initialPath, isDark, onToggl
       const ret = action.run()
       if (ret && typeof (ret as any).then === 'function') {
         ;(ret as Promise<unknown>).catch((err) => {
-          // eslint-disable-next-line no-console
+           
           console.debug('[editor] action canceled:', actionId, err)
         })
       }
     } catch (err) {
-      // eslint-disable-next-line no-console
+       
       console.debug('[editor] action threw:', actionId, err)
     }
   }, [])
@@ -417,7 +417,7 @@ export default function EditorContainer({ serverId, initialPath, isDark, onToggl
                 try {
                   editorRef.current?.trigger('keyboard', 'undo', null)
                 } catch (err) {
-                  // eslint-disable-next-line no-console
+                   
                   console.debug('[editor] undo trigger threw:', err)
                 }
               }}
@@ -425,7 +425,7 @@ export default function EditorContainer({ serverId, initialPath, isDark, onToggl
                 try {
                   editorRef.current?.trigger('keyboard', 'redo', null)
                 } catch (err) {
-                  // eslint-disable-next-line no-console
+                   
                   console.debug('[editor] redo trigger threw:', err)
                 }
               }}
@@ -504,7 +504,7 @@ export default function EditorContainer({ serverId, initialPath, isDark, onToggl
               setShowBackupModal(false)
               performSave(pendingSavePath, tabs.find(t => t.path === pendingSavePath)?.content || '')
                 .catch((err) => {
-                  // eslint-disable-next-line no-console
+                   
                   console.warn('[editor] backup-confirm save failed:', err)
                 })
             }}
@@ -512,7 +512,7 @@ export default function EditorContainer({ serverId, initialPath, isDark, onToggl
               setShowBackupModal(false)
               performSave(pendingSavePath, tabs.find(t => t.path === pendingSavePath)?.content || '')
                 .catch((err) => {
-                  // eslint-disable-next-line no-console
+                   
                   console.warn('[editor] backup-skip save failed:', err)
                 })
             }}

@@ -25,7 +25,6 @@ from __future__ import annotations
 
 from typing import Any
 
-
 DISCORD_TEMPLATES: list[dict[str, Any]] = [
     {
         "id": "server_restart",

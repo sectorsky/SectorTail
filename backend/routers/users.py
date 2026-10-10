@@ -1,33 +1,21 @@
 from typing import Any, List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from sqlalchemy import or_, select
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
-
 from core.security import (
-    get_current_user,
     hash_password,
-    require_admin,
     require_permission,
-    require_reauth,
-    verify_password,
 )
-from database import get_db
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from models import (
-    AuditLog,
     MinecraftServer,
     Permission,
     Role,
     User,
-    UserPermissionGrant,
     UserRole,
 )
 from schemas import (
     MfaPolicySetRequest,
     MfaUserStateOut,
     PasswordChangeAdmin,
-    PasswordChangeSelf,
     RoleBrief,
     UserCreate,
     UserOut,
@@ -36,13 +24,14 @@ from schemas import (
     UserRoleAssign,
     UserUpdate,
 )
-from services import audit_service
+from services import audit_service, session_registry
 from services import delegation_service as deleg
 from services import permission_service as perms
 from services import security_notification_service as secnotify
-from services import session_registry
 from services import session_service as sessions
 from services import user_service as us
+from sqlalchemy import or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter()
 
@@ -67,7 +56,10 @@ def _err(status_code: int, i18n_key: str) -> HTTPException:
 # 更新時にも未検証だったため、辞書に存在しない任意文字列が DB に
 # 保存され得た (フロント側は一覧に無いコードを無視するため実害は
 # 限定的だが、データ整合性の観点で修正する)。
-import re as _re
+import re as _re  # noqa: E402
+from typing import Annotated  # noqa: E402
+
+from core.dependencies import DbSession, ReauthDep  # noqa: E402
 
 _LANG_PREF_RE = _re.compile(r"^[a-z]{2,3}_[A-Z]{2,4}$")
 
@@ -127,13 +119,13 @@ async def _serialize_user(db: AsyncSession, user: User) -> dict:
 @router.get("", response_model=List[UserOut])
 @router.get("/", response_model=List[UserOut])
 async def list_users(
-    q: Optional[str] = None,
+    *, q: Optional[str] = None,
     role: Optional[str] = None,
-    status: Optional[str] = Query(default=None),
+    status: Annotated[Optional[str], Query(default=None)],
     sort_by: str = "username",
     sort_dir: str = "asc",
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_permission("user.read")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_permission("user.read"))],
 ):
     stmt = select(User)
     if q:
@@ -156,10 +148,10 @@ async def list_users(
 @router.post("", response_model=UserOut)
 @router.post("/", response_model=UserOut)
 async def create_user(
-    payload: UserCreate,
+    *, payload: UserCreate,
     request: Request,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_permission("user.create")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_permission("user.create"))],
 ):
     result = await db.execute(select(User).where(User.username == payload.username))
     if result.scalar_one_or_none():
@@ -211,11 +203,11 @@ async def create_user(
 
 @router.patch("/{user_id}", response_model=UserOut)
 async def update_user(
-    user_id: str,
+    *, user_id: str,
     payload: UserUpdate,
     request: Request,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_permission("user.update")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_permission("user.update"))],
 ):
     target = await _get_user_or_404(db, user_id)
     if not us.can_edit(current_user, target):
@@ -350,11 +342,11 @@ async def update_user(
 
 @router.post("/{user_id}/password")
 async def admin_reset_password(
-    user_id: str,
+    *, user_id: str,
     payload: PasswordChangeAdmin,
     request: Request,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_permission("user.password.change")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_permission("user.password.change"))],
 ):
     target = await _get_user_or_404(db, user_id)
     if not us.can_edit(current_user, target):
@@ -370,12 +362,12 @@ async def admin_reset_password(
 
 @router.delete("/{user_id}")
 async def delete_user(
-    user_id: str,
+    *, user_id: str,
     request: Request,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_permission("user.delete")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_permission("user.delete"))],
     # [今回追加] ユーザー削除は高危険操作のため再認証 (X-Reauth-Token) を必須化。
-    _reauth=Depends(require_reauth),
+    _reauth: ReauthDep,
 ):
     target = await _get_user_or_404(db, user_id)
     # [今回改修] 初期 admin の削除不可判定は services/user_service.py の
@@ -463,9 +455,9 @@ async def _assign_roles(
 
 @router.get("/{user_id}/roles", response_model=List[RoleBrief])
 async def get_user_roles(
-    user_id: str,
-    db: AsyncSession = Depends(get_db),
-    _=Depends(require_permission("user.read")),
+    *, user_id: str,
+    db: DbSession,
+    _: Annotated[Any, Depends(require_permission("user.read"))],
 ):
     target = await _get_user_or_404(db, user_id)
     return await perms.user_roles(db, target)
@@ -473,11 +465,11 @@ async def get_user_roles(
 
 @router.put("/{user_id}/roles", response_model=UserOut)
 async def set_user_roles(
-    user_id: str,
+    *, user_id: str,
     payload: UserRoleAssign,
     request: Request,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_permission("user.update")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_permission("user.update"))],
 ):
     target = await _get_user_or_404(db, user_id)
     if not us.can_edit(current_user, target):
@@ -517,9 +509,9 @@ async def set_user_roles(
 # ────────────────────────────────────────────────────────────
 @router.get("/{user_id}/permission-grants", response_model=List[UserPermissionGrantOut])
 async def list_user_permission_grants(
-    user_id: str,
-    db: AsyncSession = Depends(get_db),
-    _=Depends(require_permission("user.read")),
+    *, user_id: str,
+    db: DbSession,
+    _: Annotated[Any, Depends(require_permission("user.read"))],
 ):
     """ユーザーの個別権限一覧 (期限切れを含む。is_active で有効性を示す)。"""
     target = await _get_user_or_404(db, user_id)
@@ -528,11 +520,11 @@ async def list_user_permission_grants(
 
 @router.post("/{user_id}/permission-grants", response_model=UserPermissionGrantOut)
 async def upsert_user_permission_grant(
-    user_id: str,
+    *, user_id: str,
     payload: UserPermissionGrantSet,
     request: Request,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_permission("user.update")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_permission("user.update"))],
 ):
     """個別権限を付与 / 更新する (同一キー・同一スコープは上書き / 冪等)。
 
@@ -594,11 +586,11 @@ async def upsert_user_permission_grant(
 
 @router.delete("/{user_id}/permission-grants/{grant_id}")
 async def delete_user_permission_grant(
-    user_id: str,
+    *, user_id: str,
     grant_id: str,
     request: Request,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_permission("user.update")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_permission("user.update"))],
 ):
     """個別権限を削除する。"""
     target = await _get_user_or_404(db, user_id)
@@ -647,9 +639,9 @@ def _mfa_state_out(target: User) -> MfaUserStateOut:
 
 @router.get("/{user_id}/mfa", response_model=MfaUserStateOut)
 async def get_user_mfa_state(
-    user_id: str,
-    db: AsyncSession = Depends(get_db),
-    _=Depends(require_permission("user.read")),
+    *, user_id: str,
+    db: DbSession,
+    _: Annotated[Any, Depends(require_permission("user.read"))],
 ):
     """[今回追加] 対象ユーザーの MFA 状態 / 運用区分を返す (ユーザー管理画面用)。"""
     target = await _get_user_or_404(db, user_id)
@@ -658,11 +650,11 @@ async def get_user_mfa_state(
 
 @router.put("/{user_id}/mfa/policy", response_model=MfaUserStateOut)
 async def set_user_mfa_policy(
-    user_id: str,
+    *, user_id: str,
     payload: MfaPolicySetRequest,
     request: Request,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_permission("mfa.policy.change")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_permission("mfa.policy.change"))],
 ):
     """[今回追加] 対象ユーザーの MFA 運用区分を変更する。
 
@@ -693,10 +685,10 @@ async def set_user_mfa_policy(
 
 @router.post("/{user_id}/mfa/force-reset")
 async def force_reset_user_mfa(
-    user_id: str,
+    *, user_id: str,
     request: Request,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_permission("mfa.force_reset")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_permission("mfa.force_reset"))],
 ):
     """[今回追加] 対象ユーザーの MFA 登録情報を強制解除する (7.1)。
 
@@ -723,9 +715,9 @@ async def force_reset_user_mfa(
 
 @router.get("/{user_id}/effective-permissions")
 async def get_user_effective_permissions(
-    user_id: str,
-    db: AsyncSession = Depends(get_db),
-    _=Depends(require_permission("user.read")),
+    *, user_id: str,
+    db: DbSession,
+    _: Annotated[Any, Depends(require_permission("user.read"))],
 ):
     """実効権限一覧 (ロール由来 + 個別由来の合成結果と由来情報) を返す。
 

@@ -1,26 +1,25 @@
-import io
-import os
-import re
 import asyncio
-import httpx
+import io
+import logging
+import os
 import platform
-import shutil
+import re
 import stat
 import zipfile
-import logging
-from typing import Optional, Dict, Any
+from typing import Any, Dict, Optional
 from urllib.parse import urlencode
 
+import httpx
 from core.platform_utils import is_termux
-
+from database import AsyncSessionLocal
 from models import MinecraftServer
-from services.task_manager import TaskManager
+
 from services.java_manager import ensure_java
 
 # NeoForge / Forge: ダウンロード・インストールの主要イベントを通知センター /
 # 通知タブへ反映させるため、既存バックアップと同じ NotificationService を再利用する。
 from services.notification_service import NotificationService
-from database import AsyncSessionLocal
+from services.task_manager import TaskManager
 
 logger = logging.getLogger(__name__)
 
@@ -180,9 +179,9 @@ async def _fetch_forge_versions(mc_version: str) -> Dict[str, Any]:
 async def _fetch_bedrock_latest_version(
     client: httpx.AsyncClient,
 ) -> Optional[str]:
+    import json as _json
     import platform as _platform
     import subprocess as _subprocess
-    import json as _json
 
     is_win = _platform.system().lower() == "windows"
     os_key = "windows" if is_win else "linux"
@@ -207,7 +206,7 @@ async def _fetch_bedrock_latest_version(
             version_str = str(stable).strip()
             logger.info(f"Bedrock stable[{os_key}]: {version_str}")
             return version_str
-        except Exception as _e:
+        except Exception as _e:  # noqa: BLE001
             logger.warning(f"_parse_version error: {_e}")
             return None
 
@@ -836,7 +835,7 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                         raise ValueError("Downloaded installer is empty")
                     os.replace(installer_tmp, installer_path)
                     reporter.emit(100, force=True)
-                except Exception as dl_exc:
+                except Exception as dl_exc:  # noqa: BLE001
                     # 中途ファイルをクリーンアップ
                     try:
                         if os.path.exists(installer_tmp):
@@ -886,7 +885,7 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                 java_ver_to_use = mc_version or "1.20.2"
                 try:
                     java_path = await ensure_java(java_ver_to_use)
-                except Exception as java_exc:
+                except Exception as java_exc:  # noqa: BLE001
                     TaskManager.error(nf_install_task.id, f"java resolve failed: {java_exc}")
                     await _emit_server_setup_notification(
                         server=server,
@@ -928,7 +927,7 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                         stdout=asyncio.subprocess.PIPE,
                         stderr=asyncio.subprocess.STDOUT,
                     )
-                except Exception as spawn_exc:
+                except Exception as spawn_exc:  # noqa: BLE001
                     TaskManager.error(nf_install_task.id, f"spawn failed: {spawn_exc}")
                     await _emit_server_setup_notification(
                         server=server,
@@ -1092,7 +1091,7 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                         loaders = r.json()
                         if loaders:
                             fabric_loader_ver = loaders[0]["loader"]["version"]
-                    except Exception as ex:
+                    except Exception as ex:  # noqa: BLE001
                         logger.warning(f"Fabric loader list error: {ex}")
 
                 if not fabric_installer_ver:
@@ -1105,7 +1104,7 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                         installers = r.json()
                         if installers:
                             fabric_installer_ver = installers[0]["version"]
-                    except Exception as ex:
+                    except Exception as ex:  # noqa: BLE001
                         logger.warning(f"Fabric installer list error: {ex}")
 
                 if not fabric_loader_ver or not fabric_installer_ver:

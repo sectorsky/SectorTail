@@ -30,17 +30,12 @@
 user_has_server_permission)。
 """
 
-from typing import Any, List, Optional
+from typing import Annotated, Any, List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
-
+from core.dependencies import DbSession
 from core.security import require_permission
-from database import get_db
+from fastapi import APIRouter, Depends, HTTPException, Request
 from models import (
-    AuditLog,
     GroupMember,
     GroupPermissionGrant,
     GroupRole,
@@ -59,11 +54,13 @@ from schemas import (
     GroupRolesSet,
     GroupUpdate,
 )
-from services import audit_service
+from services import audit_service, session_registry
 from services import delegation_service as deleg
 from services import permission_service as perms
 from services import security_notification_service as secnotify
-from services import session_registry
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 router = APIRouter()
 
@@ -258,8 +255,8 @@ async def _validate_role_ids(db: AsyncSession, role_ids: List[str]) -> None:
 @router.get("", response_model=List[GroupOut])
 @router.get("/", response_model=List[GroupOut])
 async def list_groups(
-    db: AsyncSession = Depends(get_db),
-    _=Depends(require_permission("group.read")),
+    *, db: DbSession,
+    _: Annotated[Any, Depends(require_permission("group.read"))],
 ):
     """グループ一覧 (メンバー数 / ロール数の集計込み)。"""
     groups = (await db.execute(select(Usergroup).order_by(Usergroup.name.asc()))).scalars().all()
@@ -275,9 +272,9 @@ async def list_groups(
 
 @router.get("/{group_id}", response_model=GroupOut)
 async def get_group(
-    group_id: str,
-    db: AsyncSession = Depends(get_db),
-    _=Depends(require_permission("group.read")),
+    *, group_id: str,
+    db: DbSession,
+    _: Annotated[Any, Depends(require_permission("group.read"))],
 ):
     group = await _get_group_or_404(db, group_id)
     return await _serialize_group(db, group)
@@ -290,10 +287,10 @@ async def get_group(
 @router.post("", response_model=GroupOut)
 @router.post("/", response_model=GroupOut)
 async def create_group(
-    payload: GroupCreate,
+    *, payload: GroupCreate,
     request: Request,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_permission("group.create")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_permission("group.create"))],
 ):
     # 名称重複チェック
     exists = (await db.execute(select(Usergroup).where(Usergroup.name == payload.name))).scalar_one_or_none()
@@ -324,11 +321,11 @@ async def create_group(
 
 @router.patch("/{group_id}", response_model=GroupOut)
 async def update_group(
-    group_id: str,
+    *, group_id: str,
     payload: GroupUpdate,
     request: Request,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_permission("group.update")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_permission("group.update"))],
 ):
     group = await _get_group_or_404(db, group_id)
     data = payload.model_dump(exclude_unset=True)
@@ -352,10 +349,10 @@ async def update_group(
 
 @router.delete("/{group_id}")
 async def delete_group(
-    group_id: str,
+    *, group_id: str,
     request: Request,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_permission("group.delete")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_permission("group.delete"))],
 ):
     group = await _get_group_or_404(db, group_id)
     # [今回追加] 削除前にメンバーのセッションを失効させる (権限喪失の即時反映)
@@ -373,11 +370,11 @@ async def delete_group(
 # ────────────────────────────────────────────────────────────
 @router.put("/{group_id}/members", response_model=GroupOut)
 async def set_group_members(
-    group_id: str,
+    *, group_id: str,
     payload: GroupMembersSet,
     request: Request,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_permission("group.manage_members")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_permission("group.manage_members"))],
 ):
     group = await _get_group_or_404(db, group_id)
     await _validate_member_ids(db, payload.user_ids)
@@ -409,11 +406,11 @@ async def set_group_members(
 # ────────────────────────────────────────────────────────────
 @router.put("/{group_id}/roles", response_model=GroupOut)
 async def set_group_roles(
-    group_id: str,
+    *, group_id: str,
     payload: GroupRolesSet,
     request: Request,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_permission("group.grant")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_permission("group.grant"))],
 ):
     group = await _get_group_or_404(db, group_id)
     await _validate_role_ids(db, payload.role_ids)
@@ -446,9 +443,9 @@ async def set_group_roles(
 # ────────────────────────────────────────────────────────────
 @router.get("/{group_id}/permission-grants")
 async def list_group_permission_grants(
-    group_id: str,
-    db: AsyncSession = Depends(get_db),
-    _=Depends(require_permission("group.read")),
+    *, group_id: str,
+    db: DbSession,
+    _: Annotated[Any, Depends(require_permission("group.read"))],
 ):
     group = await _get_group_or_404(db, group_id)
     return (await _serialize_group(db, group))["permission_grants"]
@@ -456,11 +453,11 @@ async def list_group_permission_grants(
 
 @router.post("/{group_id}/permission-grants")
 async def upsert_group_permission_grant(
-    group_id: str,
+    *, group_id: str,
     payload: GroupPermissionGrantSet,
     request: Request,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_permission("group.grant")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_permission("group.grant"))],
 ):
     """グループへ個別権限を付与 / 更新する (同一キー・同一スコープは上書き / 冪等)。
 
@@ -517,11 +514,11 @@ async def upsert_group_permission_grant(
 
 @router.delete("/{group_id}/permission-grants/{grant_id}")
 async def delete_group_permission_grant(
-    group_id: str,
+    *, group_id: str,
     grant_id: str,
     request: Request,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_permission("group.grant")),
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_permission("group.grant"))],
 ):
     group = await _get_group_or_404(db, group_id)
     grant = (

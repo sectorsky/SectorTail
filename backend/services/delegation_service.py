@@ -40,10 +40,9 @@ import json
 import logging
 from typing import Any, Dict, List, Optional, Set, Tuple
 
+from models import DelegationRule, Role, User
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-
-from models import DelegationRule, Role, User
 
 logger = logging.getLogger(__name__)
 

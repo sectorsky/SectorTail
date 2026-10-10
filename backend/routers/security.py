@@ -17,20 +17,15 @@
     監査ログへの記録は services/audit_service.py 経由で行う。
 """
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from typing import Optional
 
+from core.dependencies import AdminUser, CurrentUser, DbSession, OauthToken
 from core.security import (
     decode_access_token,
-    get_current_user,
-    oauth2_scheme,
     require_admin,
     verify_password,
 )
-from database import get_db
+from fastapi import APIRouter, Depends, HTTPException, Request
 from models import User
 from schemas import (
     AdminSessionOut,
@@ -42,10 +37,9 @@ from schemas import (
     ReauthResponse,
     SessionOut,
 )
-from services import audit_service
-from services import mfa_service
-from services import session_registry
-from services import user_service as us
+from services import audit_service, mfa_service, session_registry
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter()
 
@@ -66,7 +60,7 @@ async def _get_user(db: AsyncSession, current_user) -> User:
 # ────────────────────────────────────────────────────────────
 @router.get("/mfa/status", response_model=MfaStatusOut)
 async def mfa_status(
-    current_user=Depends(get_current_user),
+    *, current_user: CurrentUser,
 ):
     """自分の MFA 状態。required=True は「運用区分が必須かつ未設定」。
 
@@ -87,10 +81,10 @@ async def mfa_status(
 
 @router.put("/mfa/setup-dismissed")
 async def mfa_setup_dismissed(
-    payload: MfaSetupDismissedRequest,
+    *, payload: MfaSetupDismissedRequest,
     request: Request,
-    current_user=Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    current_user: CurrentUser,
+    db: DbSession,
 ):
     """[今回追加] ログイン時の MFA 設定案内の再表示制御 (本人のみ)。
 
@@ -124,8 +118,8 @@ async def mfa_setup_dismissed(
 
 @router.post("/mfa/setup")
 async def mfa_setup(
-    current_user=Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    *, current_user: CurrentUser,
+    db: DbSession,
 ):
     """MFA セットアップ開始。シークレット (平文) と otpauth:// URI を返す。
 
@@ -153,10 +147,10 @@ async def mfa_setup(
 
 @router.post("/mfa/confirm")
 async def mfa_confirm(
-    payload: MfaConfirmRequest,
+    *, payload: MfaConfirmRequest,
     request: Request,
-    current_user=Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    current_user: CurrentUser,
+    db: DbSession,
 ):
     """MFA 有効化の確定。保存済みシークレットで TOTP コードを検証する。
 
@@ -186,10 +180,10 @@ async def mfa_confirm(
 
 @router.post("/mfa/disable")
 async def mfa_disable(
-    payload: MfaDisableRequest,
+    *, payload: MfaDisableRequest,
     request: Request,
-    current_user=Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    current_user: CurrentUser,
+    db: DbSession,
 ):
     """MFA 無効化。現在のパスワードによる本人確認を必須とする。
 
@@ -221,10 +215,10 @@ async def mfa_disable(
 # ────────────────────────────────────────────────────────────
 @router.post("/reauth", response_model=ReauthResponse)
 async def reauth(
-    payload: ReauthRequest,
+    *, payload: ReauthRequest,
     request: Request,
-    current_user=Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    current_user: CurrentUser,
+    db: DbSession,
 ):
     """高危険操作前の再認証。パスワード (+ MFA 有効時は TOTP) を検証し、
     短期の再認証トークン (scope=reauth) を発行する。
@@ -288,9 +282,9 @@ def _current_jti(token: str) -> str:
 
 @router.get("/sessions", response_model=list[SessionOut])
 async def list_my_sessions(
-    token: str = Depends(oauth2_scheme),
-    current_user=Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    *, token: OauthToken,
+    current_user: CurrentUser,
+    db: DbSession,
 ):
     """[今回追加] 自分のアクティブセッション一覧 (新しい順)。"""
     current_jti = _current_jti(token)
@@ -332,10 +326,10 @@ def _session_base(s) -> dict:
 
 @router.get("/sessions/all", response_model=list[AdminSessionOut])
 async def list_all_sessions(
-    user_id: Optional[str] = None,
-    token: str = Depends(oauth2_scheme),
-    db: AsyncSession = Depends(get_db),
-    _admin=Depends(require_admin),
+    *, user_id: Optional[str] = None,
+    token: OauthToken,
+    db: DbSession,
+    _admin=Depends(require_admin),  # noqa: B008
 ):
     """[今回追加] 全ユーザーのアクティブセッション一覧 (管理者専用)。
 
@@ -357,11 +351,11 @@ async def list_all_sessions(
 
 @router.delete("/sessions/all/{user_id}/{jti}")
 async def admin_revoke_user_session(
-    user_id: str,
+    *, user_id: str,
     jti: str,
     request: Request,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_admin),
+    db: DbSession,
+    current_user: AdminUser,
 ):
     """[今回追加] 管理者による任意ユーザーのセッション個別ログアウト (8.4 / 8.5)。"""
     ok = await session_registry.admin_revoke_session(db, user_id, jti)
@@ -381,11 +375,11 @@ async def admin_revoke_user_session(
 
 @router.delete("/sessions/{jti}")
 async def revoke_my_session(
-    jti: str,
+    *, jti: str,
     request: Request,
-    token: str = Depends(oauth2_scheme),
-    current_user=Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    token: OauthToken,
+    current_user: CurrentUser,
+    db: DbSession,
 ):
     """[今回追加] 指定セッションを失効させる (他端末ログアウト)。
 
@@ -410,10 +404,10 @@ async def revoke_my_session(
 
 @router.post("/sessions/revoke-others")
 async def revoke_other_sessions(
-    request: Request,
-    token: str = Depends(oauth2_scheme),
-    current_user=Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    *, request: Request,
+    token: OauthToken,
+    current_user: CurrentUser,
+    db: DbSession,
 ):
     """[今回追加] 現在のセッション以外を全て失効させる (他端末一括ログアウト)。"""
     count = await session_registry.revoke_other_sessions(db, current_user, _current_jti(token))

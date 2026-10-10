@@ -20,18 +20,16 @@ from __future__ import annotations
 
 import json
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-
-from core.security import get_current_user
-from database import get_db
+from core.dependencies import CurrentUser, DbSession
+from fastapi import APIRouter, HTTPException
 from models import SavedView
 from schemas import SavedViewCreate, SavedViewOut, SavedViewUpdate
 from services import audit_service
 from services import permission_service as perms
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
 
@@ -157,8 +155,8 @@ def _to_out(view: SavedView, owner_name: str = "") -> SavedViewOut:
 
 @router.get("", response_model=List[SavedViewOut])
 async def list_views(
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(get_current_user),
+    *, db: DbSession,
+    current_user: CurrentUser,
 ):
     """自分が閲覧可能なビュー一覧 (所有 + 共有)。権限外は返さない。"""
     from models import User
@@ -182,9 +180,9 @@ async def list_views(
 
 @router.post("", response_model=SavedViewOut, status_code=201)
 async def create_view(
-    payload: SavedViewCreate,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(get_current_user),
+    *, payload: SavedViewCreate,
+    db: DbSession,
+    current_user: CurrentUser,
 ):
     cfg = _validate_config(payload.config)
     await _check_config_servers(db, current_user, cfg)
@@ -216,10 +214,10 @@ async def create_view(
 
 @router.patch("/{view_id}", response_model=SavedViewOut)
 async def update_view(
-    view_id: str,
+    *, view_id: str,
     payload: SavedViewUpdate,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(get_current_user),
+    db: DbSession,
+    current_user: CurrentUser,
 ):
     view = (await db.execute(select(SavedView).where(SavedView.id == view_id))).scalar_one_or_none()
     if view is None:
@@ -257,9 +255,9 @@ async def update_view(
 
 @router.delete("/{view_id}", status_code=204)
 async def delete_view(
-    view_id: str,
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(get_current_user),
+    *, view_id: str,
+    db: DbSession,
+    current_user: CurrentUser,
 ):
     view = (await db.execute(select(SavedView).where(SavedView.id == view_id))).scalar_one_or_none()
     if view is None:

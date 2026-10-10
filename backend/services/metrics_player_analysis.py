@@ -20,10 +20,8 @@ server_metrics の player_count 時系列から、
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Sequence
-from datetime import timedelta
-from typing import Set
+from datetime import datetime, timedelta, timezone
+from typing import Any, Dict, List, Optional, Sequence, Set
 
 from sqlalchemy import distinct, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -160,6 +158,7 @@ async def compute_player_detail_analytics(
     - 日次 UU 推移: 日別の新規/リピーター/UU合計。
     """
     from models import PlayerSessionHash
+
     from services import player_presence
 
     # [TSK-01] 常時有効化。DB 参照は不要のため引数の db は集計クエリのみに使用する。
@@ -304,7 +303,7 @@ async def compute_player_detail_analytics(
     # 4. 平均滞在時間 (各プレイヤーのサンプル間隔積算)
     interval = max(1.0, float(nominal_interval_seconds))
     total_playtime_sec = 0.0
-    for h, t_list in player_times.items():
+    for h, t_list in player_times.items():  # noqa: B007
         user_playtime = 0.0
         t_list.sort()
         prev_t: Optional[datetime] = None

@@ -43,8 +43,8 @@ async def get_app_timezone(db: Any) -> str:
     if db is None:
         return DEFAULT_TIMEZONE
     try:
-        from sqlalchemy import select
         from models import AppSetting
+        from sqlalchemy import select
 
         result = await db.execute(select(AppSetting).where(AppSetting.key == "timezone"))
         row = result.scalar_one_or_none()
@@ -89,7 +89,7 @@ def parse_local_datetime(value: str, tz_name: str) -> Optional[datetime]:
             # zoneinfo / UTC では従来どおり replace(tzinfo=...) と同値。
             dt = localize_tz(dt, resolve_zoneinfo(tz_name))
         return dt
-    except Exception:
+    except Exception:  # noqa: BLE001
         return None
 
 

@@ -20,21 +20,18 @@ OS 依存処理なし (標準ライブラリ + Pillow、Windows / Ubuntu / Termu
 
 from __future__ import annotations
 
-import io
-from datetime import datetime, timezone
-from typing import Optional
+from typing import Annotated, Optional
 
+from core.dependencies import DbSession
+from core.security import require_server_permission
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import HTMLResponse
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-
-from core.security import require_server_permission
-from database import get_db
-from models import AlertIncident, MinecraftServer, ServerMetric
+from models import AlertIncident, MinecraftServer, ServerMetric, User
 from services import audit_service, metrics_report
 from services.app_settings_helper import get_app_setting_int
 from services.metrics_export import sanitize_filename_part
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter()
 direct_router = APIRouter()
@@ -59,7 +56,7 @@ async def _generate_report_payload(
         from zoneinfo import ZoneInfo
 
         ZoneInfo(tz_name)
-    except Exception:
+    except Exception:  # noqa: BLE001
         tz_name = "UTC"
 
     server = (await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))).scalars().first()
@@ -127,14 +124,14 @@ async def _generate_report_payload(
 
 @router.get("/{server_id}/report")
 async def get_report(
-    server_id: str,
+    *, server_id: str,
     request: Request,
-    kind: str = Query("daily"),
-    format: str = Query("html"),
-    lang: Optional[str] = Query(None),
-    tz: Optional[str] = Query(None),
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.metrics.read")),
+    kind: Annotated[str, Query("daily")],
+    format: Annotated[str, Query("html")],
+    lang: Annotated[Optional[str], Query(None)],
+    tz: Annotated[Optional[str], Query(None)],
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.metrics.read"))],
 ):
     """日次・週次レポートを HTML または PDF で取得する。"""
     return await _generate_report_payload(
@@ -151,13 +148,13 @@ async def get_report(
 
 @router.get("/{server_id}/report/pdf")
 async def get_report_pdf(
-    server_id: str,
+    *, server_id: str,
     request: Request,
-    kind: str = Query("daily"),
-    lang: Optional[str] = Query(None),
-    tz: Optional[str] = Query(None),
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.metrics.read")),
+    kind: Annotated[str, Query("daily")],
+    lang: Annotated[Optional[str], Query(None)],
+    tz: Annotated[Optional[str], Query(None)],
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.metrics.read"))],
 ):
     """日次・週次レポートをネイティブ PDF で直接ストリーミング取得する。"""
     return await _generate_report_payload(
@@ -174,12 +171,12 @@ async def get_report_pdf(
 
 @direct_router.get("/daily/pdf")
 async def get_direct_daily_pdf(
-    server_id: str = Query(...),
+    *, server_id: Annotated[str, Query(...)],
     request: Request = None,
-    lang: Optional[str] = Query(None),
-    tz: Optional[str] = Query(None),
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.metrics.read")),
+    lang: Annotated[Optional[str], Query(None)],
+    tz: Annotated[Optional[str], Query(None)],
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.metrics.read"))],
 ):
     """[F-35] GET /api/reports/daily/pdf: 定型日次 PDF レポートのストリーミング配信。"""
     return await _generate_report_payload(
@@ -196,12 +193,12 @@ async def get_direct_daily_pdf(
 
 @direct_router.get("/weekly/pdf")
 async def get_direct_weekly_pdf(
-    server_id: str = Query(...),
+    *, server_id: Annotated[str, Query(...)],
     request: Request = None,
-    lang: Optional[str] = Query(None),
-    tz: Optional[str] = Query(None),
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_server_permission("server.metrics.read")),
+    lang: Annotated[Optional[str], Query(None)],
+    tz: Annotated[Optional[str], Query(None)],
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.metrics.read"))],
 ):
     """[F-35] GET /api/reports/weekly/pdf: 定型週次 PDF レポートのストリーミング配信。"""
     return await _generate_report_payload(

@@ -49,10 +49,6 @@ import logging
 from datetime import datetime, timezone
 from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
-from sqlalchemy import delete, func, or_, select
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
-
 from models import (
     GroupMember,
     GroupPermissionGrant,
@@ -64,8 +60,10 @@ from models import (
     User,
     UserPermissionGrant,
     UserRole,
-    Usergroup,
 )
+from sqlalchemy import delete, func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 logger = logging.getLogger(__name__)
 
@@ -728,9 +726,9 @@ async def role_allowed_server_ids(db: AsyncSession, user: User) -> Optional[Set[
         .scalars()
         .all()
     )
-    if any(l.allow_all for l in links):
+    if any(l.allow_all for l in links):  # noqa: E741
         return None
-    return {l.server_id for l in links if l.server_id}
+    return {l.server_id for l in links if l.server_id}  # noqa: E741
 
 
 async def group_allowed_server_ids(db: AsyncSession, user: User) -> Optional[Set[str]]:
@@ -752,9 +750,9 @@ async def group_allowed_server_ids(db: AsyncSession, user: User) -> Optional[Set
         .scalars()
         .all()
     )
-    if any(l.allow_all for l in links):
+    if any(l.allow_all for l in links):  # noqa: E741
         return None
-    return {l.server_id for l in links if l.server_id}
+    return {l.server_id for l in links if l.server_id}  # noqa: E741
 
 
 def _merge_server_scopes(
@@ -896,11 +894,11 @@ async def user_has_server_permission(
 
 async def role_server_scope_dict(db: AsyncSession, role: Role) -> dict:
     links = (await db.execute(select(RoleServerScope).where(RoleServerScope.role_id == role.id))).scalars().all()
-    allow_all = any(l.allow_all for l in links)
+    allow_all = any(l.allow_all for l in links)  # noqa: E741
     return {
         "role_id": role.id,
         "allow_all": allow_all,
-        "server_ids": sorted({l.server_id for l in links if l.server_id}),
+        "server_ids": sorted({l.server_id for l in links if l.server_id}),  # noqa: E741
     }
 
 
@@ -962,7 +960,7 @@ async def seed_server_permissions(db: AsyncSession) -> None:
     existing_links = (
         (await db.execute(select(RolePermission).where(RolePermission.role_id == admin_role.id))).scalars().all()
     )
-    linked = {l.permission_id for l in existing_links}
+    linked = {l.permission_id for l in existing_links}  # noqa: E741
     added = 0
     for p in server_perms:
         if p.id not in linked:
@@ -990,7 +988,7 @@ async def seed_feature_permissions(db: AsyncSession) -> None:
     existing_links = (
         (await db.execute(select(RolePermission).where(RolePermission.role_id == admin_role.id))).scalars().all()
     )
-    linked = {l.permission_id for l in existing_links}
+    linked = {l.permission_id for l in existing_links}  # noqa: E741
     added = 0
     for p in feature_perms:
         if p.id not in linked:

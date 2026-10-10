@@ -31,9 +31,8 @@ from __future__ import annotations
 import logging
 from typing import Any, Optional
 
-from sqlalchemy import select, update
-
 from models import SchedulerProfile
+from sqlalchemy import select, update
 
 from .task_handlers import TaskExecContext, TaskExecResult, register
 

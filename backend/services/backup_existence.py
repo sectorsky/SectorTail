@@ -40,7 +40,6 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
-import posixpath
 import stat
 from dataclasses import dataclass
 from typing import Any, Optional
@@ -219,7 +218,7 @@ async def _check_s3(creds: dict[str, Any], key: str) -> ExistenceResult:
         try:
             import boto3  # type: ignore
             from botocore.exceptions import ClientError  # type: ignore
-        except Exception:
+        except Exception:  # noqa: BLE001
             return ExistenceResult(None, "unsupported")
         try:
             client = boto3.client(
@@ -255,7 +254,7 @@ async def _check_google_drive(creds: dict[str, Any], file_id_or_path: str) -> Ex
     """
     try:
         import httpx  # type: ignore
-    except Exception:
+    except Exception:  # noqa: BLE001
         return ExistenceResult(None, "unsupported")
 
     token = creds.get("access_token")
@@ -309,7 +308,7 @@ async def _check_google_drive(creds: dict[str, Any], file_id_or_path: str) -> Ex
                 params={"fields": "id,size,trashed", "supportsAllDrives": "true"},
                 headers=headers,
             )
-        except Exception:
+        except Exception:  # noqa: BLE001
             return ExistenceResult(None, "network_error")
         if r.status_code == 404:
             return ExistenceResult(False, "missing")
@@ -329,7 +328,7 @@ async def _check_google_drive(creds: dict[str, Any], file_id_or_path: str) -> Ex
 async def _check_onedrive(creds: dict[str, Any], item_id_or_path: str) -> ExistenceResult:
     try:
         import httpx  # type: ignore
-    except Exception:
+    except Exception:  # noqa: BLE001
         return ExistenceResult(None, "unsupported")
     token = creds.get("access_token")
     if not token:
@@ -346,7 +345,7 @@ async def _check_onedrive(creds: dict[str, Any], item_id_or_path: str) -> Existe
     async with httpx.AsyncClient(timeout=10) as client:
         try:
             r = await client.get(url, headers=headers)
-        except Exception:
+        except Exception:  # noqa: BLE001
             return ExistenceResult(None, "network_error")
     if r.status_code == 404:
         return ExistenceResult(False, "missing")
@@ -367,7 +366,7 @@ async def _check_onedrive(creds: dict[str, Any], item_id_or_path: str) -> Existe
 async def _check_dropbox(creds: dict[str, Any], path: str) -> ExistenceResult:
     try:
         import httpx  # type: ignore
-    except Exception:
+    except Exception:  # noqa: BLE001
         return ExistenceResult(None, "unsupported")
     token = creds.get("access_token")
     if not token:
@@ -385,7 +384,7 @@ async def _check_dropbox(creds: dict[str, Any], path: str) -> ExistenceResult:
                 },
                 json={"path": dbx_path, "include_deleted": False},
             )
-        except Exception:
+        except Exception:  # noqa: BLE001
             return ExistenceResult(None, "network_error")
     if r.status_code in (401, 403):
         return ExistenceResult(None, "unauthorized")
@@ -432,7 +431,7 @@ async def _check_ftp(
     def _run() -> ExistenceResult:
         try:
             from ftplib import FTP, FTP_TLS, error_perm  # type: ignore
-        except Exception:
+        except Exception:  # noqa: BLE001
             return ExistenceResult(None, "unsupported")
         client = None
         try:
@@ -495,7 +494,7 @@ async def _check_sftp(creds: dict[str, Any], remote_path: str) -> ExistenceResul
         return ExistenceResult(None, "unauthorized")
     try:
         import asyncssh  # type: ignore
-    except Exception:
+    except Exception:  # noqa: BLE001
         return ExistenceResult(None, "unsupported")
 
     client_keys: list[Any] = []
@@ -503,7 +502,7 @@ async def _check_sftp(creds: dict[str, Any], remote_path: str) -> ExistenceResul
     if pk:
         try:
             client_keys.append(asyncssh.import_private_key(pk, passphrase=creds.get("passphrase") or None))
-        except Exception:
+        except Exception:  # noqa: BLE001
             return ExistenceResult(None, "unauthorized")
     try:
         conn = await asyncssh.connect(
@@ -515,7 +514,7 @@ async def _check_sftp(creds: dict[str, Any], remote_path: str) -> ExistenceResul
             passphrase=creds.get("passphrase") or None,
             known_hosts=None if not bool(creds.get("strict_host_key", False)) else (),
         )
-    except Exception:
+    except Exception:  # noqa: BLE001
         return ExistenceResult(None, "network_error")
     try:
         async with conn:
@@ -528,7 +527,7 @@ async def _check_sftp(creds: dict[str, Any], remote_path: str) -> ExistenceResul
             if stat.S_ISDIR(mode):
                 return ExistenceResult(False, "missing")
             return ExistenceResult(True, None, int(getattr(attr, "size", 0) or 0))
-    except Exception:
+    except Exception:  # noqa: BLE001
         return ExistenceResult(None, "network_error")
 
 
@@ -544,7 +543,7 @@ async def _check_smb(creds: dict[str, Any], remote_path: str) -> ExistenceResult
     def _run() -> ExistenceResult:
         try:
             import smbclient  # type: ignore
-        except Exception:
+        except Exception:  # noqa: BLE001
             return ExistenceResult(None, "unsupported")
         try:
             smbclient.register_session(
