@@ -1,15 +1,34 @@
+# ==============================================================================
+# GitHub Actions Workflow: Python Lint
+# Python コード品質・文法チェック ワークフロー
+# ==============================================================================
 name: lint
 
+# Trigger conditions / 実行トリガー
+# Runs on pushes and pull requests across all branches.
+# すべてのブランチへの push および pull_request で実行されます。
 on:
   push:
   pull_request:
 
 jobs:
   python-lint:
+    # Runner environment / 実行マシン環境
     runs-on: ubuntu-latest
+
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
-      # [F-208] 対象を 3 ファイルから backend 全体に拡大
-      # (pyproject.toml 既存の per-file-ignores で互換維持)。
-      - run: uvx ruff check backend
+      # Step 1: Check out the repository source code / ソースコードの取得
+      - name: Check out repository / リポジトリのチェックアウト
+        uses: actions/checkout@v4
+
+      # Step 2: Install fast Python package manager 'uv' / 高速パッケージマネージャ 'uv' のセットアップ
+      - name: Set up uv / uv のセットアップ
+        uses: astral-sh/setup-uv@v5
+
+      # Step 3: Run Ruff check against the backend directory
+      # Pinning the minor version (@0.9) ensures consistent and reproducible CI results.
+      # backend ディレクトリに対して Ruff チェックを実行
+      # マイナーバージョン (@0.9) を固定し、常に再現性のあるチェック環境を維持します。
+      - name: Run Ruff check / Ruff による静的解析の実行
+        run: uvx ruff@0.9 check backend
+
