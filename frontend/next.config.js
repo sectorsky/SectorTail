@@ -55,19 +55,32 @@ const nextConfig = {
    *   - .env.local に NEXT_ALLOWED_ORIGINS=192.168.2.2,192.168.1.0/24 等を記載して管理
    *   - 未設定時は 192.168.x.x / 10.x.x.x / 172.16-31.x.x の全プライベート範囲を許可
    */
-  allowedDevOrigins: process.env.NEXT_ALLOWED_ORIGINS
-    ? process.env.NEXT_ALLOWED_ORIGINS.split(',').map(s => s.trim())
-    :[
-        // クラスA プライベートレンジ
-        '10.*',
-        // クラスB プライベートレンジ
-        '172.16.*', '172.17.*', '172.18.*', '172.19.*',
-        '172.20.*', '172.21.*', '172.22.*', '172.23.*',
-        '172.24.*', '172.25.*', '172.26.*', '172.27.*',
-        '172.28.*', '172.29.*', '172.30.*', '172.31.*',
-        // クラスC プライベートレンジ（一般家庭/オフィス LAN）
-        '192.168.*',
-      ],
+  allowedDevOrigins: (() => {
+    const origins = new Set([
+      '10.*',
+      '172.16.*', '172.17.*', '172.18.*', '172.19.*',
+      '172.20.*', '172.21.*', '172.22.*', '172.23.*',
+      '172.24.*', '172.25.*', '172.26.*', '172.27.*',
+      '172.28.*', '172.29.*', '172.30.*', '172.31.*',
+      '192.168.*'
+    ]);
+    if (process.env.NEXT_ALLOWED_ORIGINS) {
+      process.env.NEXT_ALLOWED_ORIGINS.split(',').forEach(s => {
+        if (s.trim()) origins.add(s.trim());
+      });
+    }
+    if (process.env.CORS_ORIGINS) {
+      process.env.CORS_ORIGINS.split(',').forEach(s => {
+        try {
+          const url = new URL(s.trim());
+          origins.add(url.hostname);
+        } catch (e) {
+          if (s.trim()) origins.add(s.trim());
+        }
+      });
+    }
+    return Array.from(origins);
+  })(),
 
   async headers() {
     return[
