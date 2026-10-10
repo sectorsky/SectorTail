@@ -12,6 +12,7 @@ Pillow (既存依存) を活用し、数値表・KPI カード・グラフィカ
   - 多言語対応 (i18n): 見出し、列名、KPI、日付フォーマットを ja/en で出力。
   - OS 依存外部バイナリ (wkhtmltopdf, weasyprint 等) は一切使用しない。
 """
+
 from __future__ import annotations
 
 import io
@@ -25,19 +26,19 @@ from PIL import Image, ImageDraw, ImageFont
 from services.i18n_helper import translate
 
 # カラーパレット (DESIGN.md トークン準拠)
-_CLR_BG = (248, 251, 255)            # page-bg #F8FBFF
-_CLR_CARD = (255, 255, 255)          # card-surface #FFFFFF
-_CLR_PRIMARY = (189, 224, 254)       # pastel-blue #BDE0FE
-_CLR_ACCENT = (255, 200, 221)        # pastel-pink #FFC8DD
-_CLR_PURPLE = (205, 180, 219)        # pastel-purple #CDB4DB
-_CLR_TEXT = (43, 45, 66)             # dream-bg #2B2D42
-_CLR_MUTED = (120, 130, 150)         # muted text
-_CLR_BORDER = (210, 225, 245)        # light border
-_CLR_TH_BG = (235, 244, 255)         # table header bg
-_CLR_ZEBRA = (250, 252, 255)         # table alternate row
-_CLR_LINE_BLUE = (74, 144, 217)      # trend line primary
-_CLR_LINE_PINK = (255, 133, 161)     # trend line secondary
-_CLR_WARN = (243, 156, 18)           # warning threshold line
+_CLR_BG = (248, 251, 255)  # page-bg #F8FBFF
+_CLR_CARD = (255, 255, 255)  # card-surface #FFFFFF
+_CLR_PRIMARY = (189, 224, 254)  # pastel-blue #BDE0FE
+_CLR_ACCENT = (255, 200, 221)  # pastel-pink #FFC8DD
+_CLR_PURPLE = (205, 180, 219)  # pastel-purple #CDB4DB
+_CLR_TEXT = (43, 45, 66)  # dream-bg #2B2D42
+_CLR_MUTED = (120, 130, 150)  # muted text
+_CLR_BORDER = (210, 225, 245)  # light border
+_CLR_TH_BG = (235, 244, 255)  # table header bg
+_CLR_ZEBRA = (250, 252, 255)  # table alternate row
+_CLR_LINE_BLUE = (74, 144, 217)  # trend line primary
+_CLR_LINE_PINK = (255, 133, 161)  # trend line secondary
+_CLR_WARN = (243, 156, 18)  # warning threshold line
 
 
 def _get_font(size: int = 14, bold: bool = False) -> ImageFont.ImageFont:
@@ -47,8 +48,12 @@ def _get_font(size: int = 14, bold: bool = False) -> ImageFont.ImageFont:
         "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
         "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc" if bold else "",
         "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-        "/usr/share/fonts/truetype/freefont/FreeSansBold.ttf" if bold else "/usr/share/fonts/truetype/freefont/FreeSans.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+        if bold
+        else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/truetype/freefont/FreeSansBold.ttf"
+        if bold
+        else "/usr/share/fonts/truetype/freefont/FreeSans.ttf",
         "/usr/share/fonts/ipa/ipag.ttf",
         "/usr/share/fonts/truetype/takao-gothic/TakaoPGothic.ttf",
         # Windows
@@ -84,8 +89,11 @@ def _fmt_ts(dt: Optional[datetime], tz, lang: Optional[str]) -> str:
         dt = dt.replace(tzinfo=timezone.utc)
     local = dt.astimezone(tz)
     return translate("report.datetime_format", lang).format(
-        year=local.year, month=local.month, day=local.day,
-        hour=local.hour, minute=local.minute,
+        year=local.year,
+        month=local.month,
+        day=local.day,
+        hour=local.hour,
+        minute=local.minute,
     )
 
 
@@ -157,7 +165,9 @@ def render_report_pdf(
     for idx, (lbl, val, accent) in enumerate(kpis):
         cx = 50 + idx * (card_w + 15)
         # カード背景と枠線
-        draw.rounded_rectangle([(cx, card_y), (cx + card_w, card_y + card_h)], radius=12, fill=_CLR_CARD, outline=_CLR_BORDER, width=1)
+        draw.rounded_rectangle(
+            [(cx, card_y), (cx + card_w, card_y + card_h)], radius=12, fill=_CLR_CARD, outline=_CLR_BORDER, width=1
+        )
         draw.rounded_rectangle([(cx, card_y), (cx + card_w, card_y + 5)], radius=3, fill=accent)
         draw.text((cx + 14, card_y + 12), lbl, fill=_CLR_MUTED, font=f_kpi_lbl)
         draw.text((cx + 14, card_y + 30), val, fill=_CLR_TEXT, font=f_kpi_val)
@@ -166,7 +176,18 @@ def render_report_pdf(
     chart_y = 230
     draw.text((50, chart_y), f"■ {translate('report.section_charts', lang)}", fill=_CLR_TEXT, font=f_heading)
 
-    def draw_chart(x: int, y: int, w: int, h: int, title: str, points: List[Optional[float]], y_min: float, y_max: float, line_color, warn_y: Optional[float] = None):
+    def draw_chart(
+        x: int,
+        y: int,
+        w: int,
+        h: int,
+        title: str,
+        points: List[Optional[float]],
+        y_min: float,
+        y_max: float,
+        line_color,
+        warn_y: Optional[float] = None,
+    ):
         draw.rounded_rectangle([(x, y), (x + w, y + h)], radius=8, fill=_CLR_CARD, outline=_CLR_BORDER, width=1)
         draw.text((x + 12, y + 8), title, fill=_CLR_TEXT, font=f_bold)
         # グラフ描画領域
@@ -199,8 +220,29 @@ def render_report_pdf(
     cpu_pts = series.get("cpu_percent", [])
     tps_pts = series.get("tps", [])
 
-    draw_chart(50, chart_y + 30, cw, ch, translate("report.metric.cpu_percent", lang) + " (%)", cpu_pts, 0.0, 100.0, _CLR_LINE_BLUE)
-    draw_chart(50 + cw + 20, chart_y + 30, cw, ch, translate("report.metric.tps", lang) + " (TPS / 18.0 Threshold)", tps_pts, 0.0, 20.5, _CLR_LINE_PINK, warn_y=18.0)
+    draw_chart(
+        50,
+        chart_y + 30,
+        cw,
+        ch,
+        translate("report.metric.cpu_percent", lang) + " (%)",
+        cpu_pts,
+        0.0,
+        100.0,
+        _CLR_LINE_BLUE,
+    )
+    draw_chart(
+        50 + cw + 20,
+        chart_y + 30,
+        cw,
+        ch,
+        translate("report.metric.tps", lang) + " (TPS / 18.0 Threshold)",
+        tps_pts,
+        0.0,
+        20.5,
+        _CLR_LINE_PINK,
+        warn_y=18.0,
+    )
 
     # 5. 指標の傾向 (数値表)
     tbl_y = 425
@@ -290,4 +332,3 @@ def render_report_pdf(
     bio = io.BytesIO()
     img.save(bio, format="PDF", resolution=150.0)
     return bio.getvalue()
-

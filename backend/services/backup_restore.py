@@ -47,6 +47,7 @@
      誤って既存の保護ファイルを巻き込まないよう、
      既存実装を尊重したまま i18n 文言だけ整える。
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -69,6 +70,7 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 # Storage source resolution
 # ---------------------------------------------------------------------------
+
 
 def _result_response(
     success: bool,
@@ -133,16 +135,15 @@ async def _ensure_local_archive(
 
     if notif_id:
         await NotificationService.update(
-            None, notif_id, progress=8,
-            message=(
-                "i18n:backup.notif.restore_fetching?"
-                f"type={storage_type}&name={file_name}"
-            ),
+            None,
+            notif_id,
+            progress=8,
+            message=(f"i18n:backup.notif.restore_fetching?type={storage_type}&name={file_name}"),
         )
 
     try:
         await _download_from_destination(destination, remote_path, local_path)
-    except Exception as exc:
+    except Exception:
         # 取得失敗時は temp を片付けてから呼び出し元に投げ返す
         shutil.rmtree(tmpdir, ignore_errors=True)
         raise
@@ -151,7 +152,9 @@ async def _ensure_local_archive(
 
 
 async def _download_from_destination(
-    destination: dict[str, Any], remote_path: str, local_path: str,
+    destination: dict[str, Any],
+    remote_path: str,
+    local_path: str,
 ) -> None:
     """
     保存先 1 件からファイルを取得してローカルに保存する。
@@ -203,6 +206,7 @@ async def _download_from_destination(
 
 # -- 保存先ごとの DL 関数 (SDK / プロトコルアダプタへの薄いラッパ) --------
 
+
 async def _download_from_s3(destination: dict[str, Any], key: str, local_path: str) -> None:
     import boto3  # type: ignore
 
@@ -225,7 +229,9 @@ async def _download_from_s3(destination: dict[str, Any], key: str, local_path: s
 
 
 async def _download_from_google_drive(
-    destination: dict[str, Any], file_id: str, local_path: str,
+    destination: dict[str, Any],
+    file_id: str,
+    local_path: str,
 ) -> None:
     import httpx  # type: ignore
 
@@ -246,7 +252,9 @@ async def _download_from_google_drive(
 
 
 async def _download_from_onedrive(
-    destination: dict[str, Any], item_id: str, local_path: str,
+    destination: dict[str, Any],
+    item_id: str,
+    local_path: str,
 ) -> None:
     import httpx  # type: ignore
 
@@ -267,7 +275,9 @@ async def _download_from_onedrive(
 
 
 async def _download_from_dropbox(
-    destination: dict[str, Any], path: str, local_path: str,
+    destination: dict[str, Any],
+    path: str,
+    local_path: str,
 ) -> None:
     import httpx  # type: ignore
     import json as _json
@@ -294,7 +304,11 @@ async def _download_from_dropbox(
 
 
 async def _download_from_ftp(
-    destination: dict[str, Any], remote_path: str, local_path: str, *, tls: bool,
+    destination: dict[str, Any],
+    remote_path: str,
+    local_path: str,
+    *,
+    tls: bool,
 ) -> None:
     from ftplib import FTP, FTP_TLS  # type: ignore
 
@@ -336,7 +350,9 @@ async def _download_from_ftp(
 
 
 async def _download_from_sftp(
-    destination: dict[str, Any], remote_path: str, local_path: str,
+    destination: dict[str, Any],
+    remote_path: str,
+    local_path: str,
 ) -> None:
     import asyncssh  # type: ignore
 
@@ -366,7 +382,9 @@ async def _download_from_sftp(
 
 
 async def _download_from_smb(
-    destination: dict[str, Any], remote_path: str, local_path: str,
+    destination: dict[str, Any],
+    remote_path: str,
+    local_path: str,
 ) -> None:
     creds = destination.get("credentials") or {}
     server = creds.get("server")
@@ -400,6 +418,7 @@ async def _download_from_smb(
 # ---------------------------------------------------------------------------
 # Preview / Restore
 # ---------------------------------------------------------------------------
+
 
 async def preview_backup(
     backup_path: str,
@@ -528,7 +547,9 @@ async def restore_backup(
             if force:
                 # 強制続行: 停止せず、そのまま展開する。
                 await NotificationService.update(
-                    None, notif_id, progress=4,
+                    None,
+                    notif_id,
+                    progress=4,
                     message="i18n:backup.notif.restore_force_continue",
                 )
             elif auto_stop:
@@ -537,7 +558,9 @@ async def restore_backup(
                     # status=needs_confirmation という独自シグナルを返し、
                     # 上位 (router) が 409 で UI に確認を求める。
                     await NotificationService.update(
-                        None, notif_id, status="failed",
+                        None,
+                        notif_id,
+                        status="failed",
                         message="i18n:backup.notif.restore_needs_stop_confirmation",
                     )
                     return _result_response(
@@ -547,7 +570,9 @@ async def restore_backup(
                     )
                 # 確認済み: 停止
                 await NotificationService.update(
-                    None, notif_id, progress=5,
+                    None,
+                    notif_id,
+                    progress=5,
                     message="i18n:backup.notif.restore_stopping_server",
                 )
                 try:
@@ -556,7 +581,9 @@ async def restore_backup(
                     logger.warning("server stop failed before restore: %s", exc)
                     if not force:
                         await NotificationService.update(
-                            None, notif_id, status="failed",
+                            None,
+                            notif_id,
+                            status="failed",
                             message=f"i18n:backup.notif.restore_stop_failed?error={exc}",
                         )
                         return _result_response(
@@ -567,17 +594,22 @@ async def restore_backup(
                 proc_again = MinecraftManager.get(server_id)
                 if proc_again and proc_again.status == "running" and not force:
                     await NotificationService.update(
-                        None, notif_id, status="failed",
+                        None,
+                        notif_id,
+                        status="failed",
                         message="i18n:backup.notif.restore_stop_failed_unknown",
                     )
                     return _result_response(
-                        False, "i18n:backup.notif.restore_stop_failed_unknown",
+                        False,
+                        "i18n:backup.notif.restore_stop_failed_unknown",
                     )
             else:
                 # auto_stop=False / confirm_stop=False / force=False:
                 #   UI に確認 (停止していい?) を求める。
                 await NotificationService.update(
-                    None, notif_id, status="failed",
+                    None,
+                    notif_id,
+                    status="failed",
                     message="i18n:backup.notif.restore_needs_stop_confirmation",
                 )
                 return _result_response(
@@ -593,7 +625,9 @@ async def restore_backup(
         try:
             try:
                 local_archive_path, cleanup_dir = await _ensure_local_archive(
-                    source, backup_path, notif_id=notif_id,
+                    source,
+                    backup_path,
+                    notif_id=notif_id,
                 )
             except Exception as exc:  # noqa: BLE001
                 logger.error("restore source fetch failed: %s", exc)
@@ -627,6 +661,7 @@ async def restore_backup(
                     for rel_path in target_paths:
                         # [F-023] 部分復元の削除対象パスをサーバーディレクトリ配下に限定
                         from services.path_safety import resolve_within
+
                         full_path = str(resolve_within(server_dir, rel_path))
                         if os.path.isdir(full_path):
                             shutil.rmtree(full_path, ignore_errors=True)
@@ -634,7 +669,9 @@ async def restore_backup(
                             os.remove(full_path)
 
                 await NotificationService.update(
-                    None, notif_id, progress=20,
+                    None,
+                    notif_id,
+                    progress=20,
                     message="i18n:backup.notif.restore_extracting",
                 )
 
@@ -650,16 +687,22 @@ async def restore_backup(
                 # server.properties is authoritative for the restored server port.
                 try:
                     from services.server_properties import read_server_properties_port
-                    restored_port=read_server_properties_port(server_dir, getattr(server,"server_type","") or "java")
+
+                    restored_port = read_server_properties_port(
+                        server_dir, getattr(server, "server_type", "") or "java"
+                    )
                     if restored_port and int(restored_port) != int(server.port):
-                        old_port=server.port; server.port=int(restored_port); await db.commit()
+                        old_port = server.port
+                        server.port = int(restored_port)
+                        await db.commit()
                         logger.info("Restored server port synchronized: %s -> %s", old_port, restored_port)
                         # [F-016] 復元後に server.properties 側のポートが DB 登録値と
                         # 食い違っていた場合、DB を server.properties 側へ自動再同期
                         # したことをユーザーへ通知する (黙って変えると監査上追えない)。
                         try:
                             await NotificationService.create(
-                                db, type="backup",
+                                db,
+                                type="backup",
                                 title="i18n:backup.notif_port_resynced_title",
                                 message=f"i18n:backup.notif_port_resynced_body|{old_port}|{restored_port}",
                                 server_id=str(server.id),
@@ -689,10 +732,7 @@ def _extract_archive(backup_path: str, server_dir: str, target_paths: list[str] 
         with zipfile.ZipFile(backup_path, "r") as archive:
             members = archive.infolist()
             if target_paths:
-                members = [
-                    item for item in members
-                    if any(item.filename.startswith(path) for path in target_paths)
-                ]
+                members = [item for item in members if any(item.filename.startswith(path) for path in target_paths)]
             # [F-023] Zip Slip 対策: 展開前に全メンバーのパスを検証
             validate_archive_members(server_dir, [m.filename for m in members])
             archive.extractall(server_dir, members=members)
@@ -703,10 +743,7 @@ def _extract_archive(backup_path: str, server_dir: str, target_paths: list[str] 
         with tarfile.open(backup_path, "r:gz") as archive:
             members = archive.getmembers()
             if target_paths:
-                members = [
-                    item for item in members
-                    if any(item.name.startswith(path) for path in target_paths)
-                ]
+                members = [item for item in members if any(item.name.startswith(path) for path in target_paths)]
             # [F-023] Zip Slip 対策: 展開前に全メンバーのパスを検証
             validate_archive_members(server_dir, [m.name for m in members])
             if any(member.issym() or member.islnk() for member in members):

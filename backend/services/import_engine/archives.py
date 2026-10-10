@@ -20,6 +20,7 @@
 
 重い処理はすべて asyncio.to_thread で逃がし、イベントループをブロックしない。
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -158,7 +159,10 @@ def detect_archive_format(path: Path, file_name: str) -> str:
                 # 圧縮種別に対応する tar 形式とみなす (展開時に tar でなければ失敗)
                 return {"gzip": "tar.gz", "bzip2": "tar.bz2", "xz": "tar.xz"}[kind]
         # 無圧縮 tar (ustar マジック)
-        if len(head) >= _TAR_MAGIC_OFFSET + len(_TAR_MAGIC) and head[_TAR_MAGIC_OFFSET:_TAR_MAGIC_OFFSET + 5] == _TAR_MAGIC:
+        if (
+            len(head) >= _TAR_MAGIC_OFFSET + len(_TAR_MAGIC)
+            and head[_TAR_MAGIC_OFFSET : _TAR_MAGIC_OFFSET + 5] == _TAR_MAGIC
+        ):
             return "tar"
 
     ext_fmt = _format_from_extension(file_name)
@@ -199,6 +203,7 @@ def _skip_record(name: str, reason: str) -> dict:
 # ZIP
 # ──────────────────────────────────────────────
 
+
 def _extract_zip_sync(archive_path: Path, dest_dir: Path, limits: ExtractLimits) -> ExtractReport:
     skipped: list[dict] = []
     warnings: list[dict] = []
@@ -230,8 +235,12 @@ def _extract_zip_sync(archive_path: Path, dest_dir: Path, limits: ExtractLimits)
             file_type = stat.S_IFMT(mode)
             is_special = file_type not in (0, stat.S_IFREG, stat.S_IFDIR, stat.S_IFLNK)
             verdict = classify_member(
-                name, is_dir=is_dir, is_link=is_link,
-                link_target="", is_special=is_special, size=int(info.file_size),
+                name,
+                is_dir=is_dir,
+                is_link=is_link,
+                link_target="",
+                is_special=is_special,
+                size=int(info.file_size),
             )
             dst = _dest_for(dest_dir, name) if verdict == "ok" else None
             if verdict != "ok" or dst is None:
@@ -267,6 +276,7 @@ def _extract_zip_sync(archive_path: Path, dest_dir: Path, limits: ExtractLimits)
 # tar 系
 # ──────────────────────────────────────────────
 
+
 def _extract_tar_sync(archive_path: Path, dest_dir: Path, limits: ExtractLimits, fmt: str) -> ExtractReport:
     skipped: list[dict] = []
     warnings: list[dict] = []
@@ -294,8 +304,12 @@ def _extract_tar_sync(archive_path: Path, dest_dir: Path, limits: ExtractLimits,
             is_link = member.issym() or member.islnk()
             is_special = not (member.isfile() or is_dir or is_link)
             verdict = classify_member(
-                name, is_dir=is_dir, is_link=is_link,
-                link_target=member.linkname or "", is_special=is_special, size=int(member.size),
+                name,
+                is_dir=is_dir,
+                is_link=is_link,
+                link_target=member.linkname or "",
+                is_special=is_special,
+                size=int(member.size),
             )
             dst = _dest_for(dest_dir, name) if verdict == "ok" else None
             if verdict != "ok" or dst is None:
@@ -357,6 +371,7 @@ def _extract_tar_sync(archive_path: Path, dest_dir: Path, limits: ExtractLimits,
 # 7z
 # ──────────────────────────────────────────────
 
+
 def _extract_7z_py7zr(archive_path: Path, dest_dir: Path, limits: ExtractLimits) -> ExtractReport:
     """Windows/Ubuntu 向け 7z 展開 (py7zr)。
 
@@ -389,8 +404,12 @@ def _extract_7z_py7zr(archive_path: Path, dest_dir: Path, limits: ExtractLimits)
         is_dir = bool(getattr(info, "is_directory", False)) or name.endswith("/")
         is_link = bool(getattr(info, "is_symlink", False))
         verdict = classify_member(
-            name, is_dir=is_dir, is_link=is_link,
-            link_target="", is_special=False, size=int(getattr(info, "uncompressed", 0) or 0),
+            name,
+            is_dir=is_dir,
+            is_link=is_link,
+            link_target="",
+            is_special=False,
+            size=int(getattr(info, "uncompressed", 0) or 0),
         )
         if verdict != "ok":
             rec = _skip_record(name, "skipped unsafe 7z entry")
@@ -434,8 +453,12 @@ def _extract_7z_termux(archive_path: Path, dest_dir: Path, limits: ExtractLimits
     for entry in entries:
         name = str(entry["name"])
         verdict = classify_member(
-            name, is_dir=bool(entry["is_dir"]), is_link=False,
-            link_target="", is_special=False, size=int(entry["size"]),
+            name,
+            is_dir=bool(entry["is_dir"]),
+            is_link=False,
+            link_target="",
+            is_special=False,
+            size=int(entry["size"]),
         )
         if verdict != "ok":
             rec = _skip_record(name, "skipped unsafe 7z entry")
@@ -460,6 +483,7 @@ def _extract_7z_termux(archive_path: Path, dest_dir: Path, limits: ExtractLimits
 # ──────────────────────────────────────────────
 # 公開 API (§H-3 契約)
 # ──────────────────────────────────────────────
+
 
 async def extract_archive(
     archive_path: Path,

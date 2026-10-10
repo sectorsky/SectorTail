@@ -10,6 +10,7 @@ client_secret をフロントエンドに保持させず、バックエンド DB
   API レスポンスには has_client_secret フラグのみを返す (本体は返さない)。
 - OS 依存処理なし (Windows / Ubuntu / Termux 共通)。
 """
+
 from __future__ import annotations
 
 import logging
@@ -27,12 +28,14 @@ OAUTH_PROVIDERS = ("google_drive", "onedrive", "dropbox")
 
 
 async def get_secret(
-    db: AsyncSession, provider: str, client_id: str,
+    db: AsyncSession,
+    provider: str,
+    client_id: str,
 ) -> Optional[str]:
     """登録済みの client_secret を復号して返す。未登録 / client_id 不一致なら None。"""
-    row = (await db.execute(
-        select(OAuthClientSecret).where(OAuthClientSecret.provider == provider)
-    )).scalar_one_or_none()
+    row = (
+        await db.execute(select(OAuthClientSecret).where(OAuthClientSecret.provider == provider))
+    ).scalar_one_or_none()
     if row is None or not client_id or row.client_id != client_id:
         return None
     secret = decrypt_str(row.client_secret_encrypted or "")
@@ -40,16 +43,19 @@ async def get_secret(
 
 
 async def upsert_client(
-    db: AsyncSession, provider: str, client_id: str, client_secret: str,
+    db: AsyncSession,
+    provider: str,
+    client_id: str,
+    client_secret: str,
 ) -> None:
     """client_id / client_secret を登録・更新する (冪等)。
 
     client_secret が空文字の場合は既存のシークレットを保持する
     (管理 UI で client_id だけを更新するケース / 伏字再送信対策)。
     """
-    row = (await db.execute(
-        select(OAuthClientSecret).where(OAuthClientSecret.provider == provider)
-    )).scalar_one_or_none()
+    row = (
+        await db.execute(select(OAuthClientSecret).where(OAuthClientSecret.provider == provider))
+    ).scalar_one_or_none()
     if row is None:
         row = OAuthClientSecret(
             provider=provider,
@@ -81,9 +87,9 @@ async def list_clients(db: AsyncSession) -> list[dict[str, Any]]:
 
 async def delete_client(db: AsyncSession, provider: str) -> None:
     """登録済みクライアントを削除する。"""
-    row = (await db.execute(
-        select(OAuthClientSecret).where(OAuthClientSecret.provider == provider)
-    )).scalar_one_or_none()
+    row = (
+        await db.execute(select(OAuthClientSecret).where(OAuthClientSecret.provider == provider))
+    ).scalar_one_or_none()
     if row is not None:
         await db.delete(row)
         await db.commit()

@@ -26,6 +26,7 @@ i18n キー化して保持する。表示文言はハードコードしない方
     example_key を生成。
   ・implementable フラグは互換のため残すが、今後は基本 True 固定。
 """
+
 from __future__ import annotations
 
 # ----------------------------------------------------------------------------
@@ -34,7 +35,11 @@ from __future__ import annotations
 # ----------------------------------------------------------------------------
 CATEGORIES: list[dict] = [
     {"id": "host", "label_key": "scheduler.cat.host", "description_key": "scheduler.cat_desc.host"},
-    {"id": "server_state", "label_key": "scheduler.cat.server_state", "description_key": "scheduler.cat_desc.server_state"},
+    {
+        "id": "server_state",
+        "label_key": "scheduler.cat.server_state",
+        "description_key": "scheduler.cat_desc.server_state",
+    },
     {"id": "mc_perf", "label_key": "scheduler.cat.mc_perf", "description_key": "scheduler.cat_desc.mc_perf"},
     {"id": "player", "label_key": "scheduler.cat.player", "description_key": "scheduler.cat_desc.player"},
     {"id": "world", "label_key": "scheduler.cat.world", "description_key": "scheduler.cat_desc.world"},
@@ -243,7 +248,11 @@ COMPARISON_OPERATORS: list[dict] = [
     {"id": "between", "label_key": "scheduler.op.between", "description_key": "scheduler.op_desc.between"},
     {"id": "not_between", "label_key": "scheduler.op.not_between", "description_key": "scheduler.op_desc.not_between"},
     {"id": "contains", "label_key": "scheduler.op.contains", "description_key": "scheduler.op_desc.contains"},
-    {"id": "not_contains", "label_key": "scheduler.op.not_contains", "description_key": "scheduler.op_desc.not_contains"},
+    {
+        "id": "not_contains",
+        "label_key": "scheduler.op.not_contains",
+        "description_key": "scheduler.op_desc.not_contains",
+    },
     {"id": "starts_with", "label_key": "scheduler.op.starts_with", "description_key": "scheduler.op_desc.starts_with"},
     {"id": "ends_with", "label_key": "scheduler.op.ends_with", "description_key": "scheduler.op_desc.ends_with"},
     {"id": "regex", "label_key": "scheduler.op.regex", "description_key": "scheduler.op_desc.regex"},

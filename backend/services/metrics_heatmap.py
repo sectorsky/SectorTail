@@ -18,6 +18,7 @@
     (曜日・時間は常に UTC で一意)。FE でローカル表示へ変換する際にのみ
     DST ポリシーが適用される。
 """
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -59,6 +60,7 @@ def compute_heatmap(
             continue
         if ts.tzinfo is None:
             from datetime import timezone as _tz
+
             ts = ts.replace(tzinfo=_tz.utc)
         v = _attr(s, field)
         if v is None:
@@ -88,14 +90,16 @@ def compute_heatmap(
     max_value: Optional[float] = None
     for (weekday, hour), (s, mx, mn, c) in sorted(agg.items()):
         avg = round(s / c, 2)
-        cells.append({
-            "weekday": weekday,
-            "hour": hour,
-            "avg": avg,
-            "max": round(mx, 2),
-            "min": round(mn, 2),
-            "count": c,
-        })
+        cells.append(
+            {
+                "weekday": weekday,
+                "hour": hour,
+                "avg": avg,
+                "max": round(mx, 2),
+                "min": round(mn, 2),
+                "count": c,
+            }
+        )
         if max_value is None or avg > max_value:
             max_value = avg
 

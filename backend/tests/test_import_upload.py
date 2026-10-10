@@ -14,6 +14,7 @@
 settings.SERVERS_DIR は一時ディレクトリへ差し替え、ステージングが
 テスト環境を汚染しないようにする。
 """
+
 import asyncio
 import hashlib
 import os
@@ -54,10 +55,14 @@ def app_ctx(tmp_path, monkeypatch):
             await conn.run_sync(
                 Base.metadata.create_all,
                 tables=[
-                    User.__table__, AuditLog.__table__, models.MinecraftServer.__table__,
-                    ImportSession.__table__, models.ImportTask.__table__,
+                    User.__table__,
+                    AuditLog.__table__,
+                    models.MinecraftServer.__table__,
+                    ImportSession.__table__,
+                    models.ImportTask.__table__,
                 ],
             )
+
     asyncio.run(_create())
 
     owner = _make_user("owner-1")
@@ -66,11 +71,12 @@ def app_ctx(tmp_path, monkeypatch):
         async with session_factory() as db:
             db.add(owner)
             await db.commit()
+
     asyncio.run(_seed())
 
     # ディスク容量を決定的にし (100GiB 空き扱い)、ステージングを一時
     # ディレクトリ配下へ隔離する (実行環境の実ディスク・FS に依存させない)。
-    monkeypatch.setattr(svc, "_free_disk_bytes", lambda: 100 * 1024 ** 3)
+    monkeypatch.setattr(svc, "_free_disk_bytes", lambda: 100 * 1024**3)
     servers_dir = tmp_path / "servers"
     servers_dir.mkdir()
     monkeypatch.setattr(settings, "SERVERS_DIR", str(servers_dir))
@@ -141,16 +147,20 @@ def _archive_bin(session_id: str):
 # アーカイブ: チャンク順序拒否 (REQ-003)
 # ──────────────────────────────────────────────
 
+
 def test_archive_chunk_order_rejected(app_ctx):
     """next_chunk_index=0 のとき index=1 (未来のチャンク) は 409 IMPORT_CHUNK_ORDER。"""
+
     async def _run():
         async with _client(app_ctx["app"]) as client:
             sid = await _create_archive(client, total_bytes=10)
             resp = await client.put(
                 f"/api/v1/import/sessions/{sid}/chunks",
-                content=b"world", headers=_chunk_headers(1, b"world"),
+                content=b"world",
+                headers=_chunk_headers(1, b"world"),
             )
             return resp
+
     resp = asyncio.run(_run())
     assert resp.status_code == 409, resp.text
     assert resp.json()["detail"]["code"] == "IMPORT_CHUNK_ORDER"
@@ -160,14 +170,17 @@ def test_archive_chunk_order_rejected(app_ctx):
 # アーカイブ: 再送冪等・完了遷移 (REQ-003 / REQ-005)
 # ──────────────────────────────────────────────
 
+
 def test_archive_chunk_idempotent_resend_and_complete(app_ctx):
     """同一チャンク再送は二重追記せず冪等成功。完了時は commit_pending へ遷移。"""
+
     async def _run():
         async with _client(app_ctx["app"]) as client:
             sid = await _create_archive(client, total_bytes=10)
             r1 = await client.put(
                 f"/api/v1/import/sessions/{sid}/chunks",
-                content=b"hello", headers=_chunk_headers(0, b"hello"),
+                content=b"hello",
+                headers=_chunk_headers(0, b"hello"),
             )
             assert r1.status_code == 200, r1.text
             assert r1.json() == {"next_chunk_index": 1, "received_bytes": 5, "upload_complete": False}
@@ -176,7 +189,8 @@ def test_archive_chunk_idempotent_resend_and_complete(app_ctx):
             # 同一チャンクの再送 → 冪等成功・ファイルサイズ不変
             r2 = await client.put(
                 f"/api/v1/import/sessions/{sid}/chunks",
-                content=b"hello", headers=_chunk_headers(0, b"hello"),
+                content=b"hello",
+                headers=_chunk_headers(0, b"hello"),
             )
             assert r2.status_code == 200, r2.text
             assert r2.json()["next_chunk_index"] == 1
@@ -186,7 +200,8 @@ def test_archive_chunk_idempotent_resend_and_complete(app_ctx):
             # 次チャンクで受信完了
             r3 = await client.put(
                 f"/api/v1/import/sessions/{sid}/chunks",
-                content=b"world", headers=_chunk_headers(1, b"world"),
+                content=b"world",
+                headers=_chunk_headers(1, b"world"),
             )
             assert r3.status_code == 200, r3.text
             assert r3.json()["received_bytes"] == 10
@@ -201,10 +216,12 @@ def test_archive_chunk_idempotent_resend_and_complete(app_ctx):
             # 完了後の追加 PUT は 409 IMPORT_INVALID_STATE
             r4 = await client.put(
                 f"/api/v1/import/sessions/{sid}/chunks",
-                content=b"x", headers=_chunk_headers(2, b"x"),
+                content=b"x",
+                headers=_chunk_headers(2, b"x"),
             )
             assert r4.status_code == 409, r4.text
             assert r4.json()["detail"]["code"] == "IMPORT_INVALID_STATE"
+
     asyncio.run(_run())
 
 
@@ -212,8 +229,10 @@ def test_archive_chunk_idempotent_resend_and_complete(app_ctx):
 # アーカイブ: ハッシュ不一致 (REQ-003)
 # ──────────────────────────────────────────────
 
+
 def test_archive_chunk_hash_mismatch(app_ctx):
     """新規チャンクのハッシュ不一致と、受信済みチャンクの改変再送は 400。"""
+
     async def _run():
         async with _client(app_ctx["app"]) as client:
             sid = await _create_archive(client, total_bytes=10)
@@ -225,7 +244,8 @@ def test_archive_chunk_hash_mismatch(app_ctx):
             }
             r1 = await client.put(
                 f"/api/v1/import/sessions/{sid}/chunks",
-                content=b"hello", headers=bad_headers,
+                content=b"hello",
+                headers=bad_headers,
             )
             assert r1.status_code == 400, r1.text
             assert r1.json()["detail"]["code"] == "IMPORT_CHUNK_HASH_MISMATCH"
@@ -234,18 +254,21 @@ def test_archive_chunk_hash_mismatch(app_ctx):
             # 正しいハッシュで受信
             r2 = await client.put(
                 f"/api/v1/import/sessions/{sid}/chunks",
-                content=b"hello", headers=_chunk_headers(0, b"hello"),
+                content=b"hello",
+                headers=_chunk_headers(0, b"hello"),
             )
             assert r2.status_code == 200, r2.text
 
             # 受信済みチャンクを異なる内容で再送 → 400 (冪等成功しない)
             r3 = await client.put(
                 f"/api/v1/import/sessions/{sid}/chunks",
-                content=b"HELLO", headers=_chunk_headers(0, b"HELLO"),
+                content=b"HELLO",
+                headers=_chunk_headers(0, b"HELLO"),
             )
             assert r3.status_code == 400, r3.text
             assert r3.json()["detail"]["code"] == "IMPORT_CHUNK_HASH_MISMATCH"
             assert _archive_bin(sid).read_bytes() == b"hello"
+
     asyncio.run(_run())
 
 
@@ -253,17 +276,21 @@ def test_archive_chunk_hash_mismatch(app_ctx):
 # アーカイブ: 申告容量 110% 超過 (REQ-008)
 # ──────────────────────────────────────────────
 
+
 def test_archive_declare_exceeded(app_ctx):
     """received_bytes が total_bytes の 110% を超える受信は 413 IMPORT_DECLARE_EXCEEDED。"""
+
     async def _run():
         async with _client(app_ctx["app"]) as client:
             sid = await _create_archive(client, total_bytes=10)
             data = b"x" * 12  # 上限 11 バイトを超過
             resp = await client.put(
                 f"/api/v1/import/sessions/{sid}/chunks",
-                content=data, headers=_chunk_headers(0, data),
+                content=data,
+                headers=_chunk_headers(0, data),
             )
             return sid, resp
+
     sid, resp = asyncio.run(_run())
     assert resp.status_code == 413, resp.text
     assert resp.json()["detail"]["code"] == "IMPORT_DECLARE_EXCEEDED"
@@ -275,17 +302,21 @@ def test_archive_declare_exceeded(app_ctx):
 # アーカイブ: レジューム状態 (REQ-005)
 # ──────────────────────────────────────────────
 
+
 def test_archive_resume_state(app_ctx):
     """受信後の GET で resume.next_chunk_index が返る (通信断からの再開用)。"""
+
     async def _run():
         async with _client(app_ctx["app"]) as client:
             sid = await _create_archive(client, total_bytes=10)
             await client.put(
                 f"/api/v1/import/sessions/{sid}/chunks",
-                content=b"hello", headers=_chunk_headers(0, b"hello"),
+                content=b"hello",
+                headers=_chunk_headers(0, b"hello"),
             )
             g = await client.get(f"/api/v1/import/sessions/{sid}")
             return g
+
     g = asyncio.run(_run())
     assert g.status_code == 200, g.text
     body = g.json()
@@ -298,16 +329,20 @@ def test_archive_resume_state(app_ctx):
 # フォルダ: マニフェスト突合 (REQ-004)
 # ──────────────────────────────────────────────
 
+
 def test_folder_manifest_mismatch_path(app_ctx):
     """マニフェストに存在しないパスは 400 IMPORT_MANIFEST_MISMATCH。"""
+
     async def _run():
         async with _client(app_ctx["app"]) as client:
             sid = await _create_folder(client)
             resp = await client.put(
                 f"/api/v1/import/sessions/{sid}/chunks",
-                content=b"", headers=_file_headers("srv/b.txt", 0, 1),
+                content=b"",
+                headers=_file_headers("srv/b.txt", 0, 1),
             )
             return resp
+
     resp = asyncio.run(_run())
     assert resp.status_code == 400, resp.text
     assert resp.json()["detail"]["code"] == "IMPORT_MANIFEST_MISMATCH"
@@ -315,14 +350,17 @@ def test_folder_manifest_mismatch_path(app_ctx):
 
 def test_folder_path_traversal_rejected(app_ctx):
     """URL エンコードされた ``..`` を含むパスは 400 IMPORT_VALIDATION (多層防御)。"""
+
     async def _run():
         async with _client(app_ctx["app"]) as client:
             sid = await _create_folder(client)
             resp = await client.put(
                 f"/api/v1/import/sessions/{sid}/chunks",
-                content=b"x", headers=_file_headers("..%2Fevil.txt", 1, 1),
+                content=b"x",
+                headers=_file_headers("..%2Fevil.txt", 1, 1),
             )
             return resp
+
     resp = asyncio.run(_run())
     assert resp.status_code == 400, resp.text
     assert resp.json()["detail"]["code"] == "IMPORT_VALIDATION"
@@ -330,14 +368,17 @@ def test_folder_path_traversal_rejected(app_ctx):
 
 def test_folder_source_changed_size(app_ctx):
     """マニフェストとサイズが不一致のファイルは 409 IMPORT_SOURCE_CHANGED。"""
+
     async def _run():
         async with _client(app_ctx["app"]) as client:
             sid = await _create_folder(client)
             resp = await client.put(
                 f"/api/v1/import/sessions/{sid}/chunks",
-                content=b"1234", headers=_file_headers("srv/a.txt", 4, 111),
+                content=b"1234",
+                headers=_file_headers("srv/a.txt", 4, 111),
             )
             return resp
+
     resp = asyncio.run(_run())
     assert resp.status_code == 409, resp.text
     assert resp.json()["detail"]["code"] == "IMPORT_SOURCE_CHANGED"
@@ -345,14 +386,17 @@ def test_folder_source_changed_size(app_ctx):
 
 def test_folder_source_changed_mtime(app_ctx):
     """マニフェストと更新日時が不一致のファイルは 409 IMPORT_SOURCE_CHANGED。"""
+
     async def _run():
         async with _client(app_ctx["app"]) as client:
             sid = await _create_folder(client)
             resp = await client.put(
                 f"/api/v1/import/sessions/{sid}/chunks",
-                content=b"hello", headers=_file_headers("srv/a.txt", 5, 999),
+                content=b"hello",
+                headers=_file_headers("srv/a.txt", 5, 999),
             )
             return resp
+
     resp = asyncio.run(_run())
     assert resp.status_code == 409, resp.text
     assert resp.json()["detail"]["code"] == "IMPORT_SOURCE_CHANGED"
@@ -362,14 +406,17 @@ def test_folder_source_changed_mtime(app_ctx):
 # フォルダ: 完了・冪等再送・レジューム・空フォルダ (REQ-004 / REQ-005)
 # ──────────────────────────────────────────────
 
+
 def test_folder_upload_complete_resume_and_empty_dirs(app_ctx):
     """突合一致で upload_complete=true → commit_pending。received_files がレジュームに返る。"""
+
     async def _run():
         async with _client(app_ctx["app"]) as client:
             sid = await _create_folder(client)
             r1 = await client.put(
                 f"/api/v1/import/sessions/{sid}/chunks",
-                content=b"hello", headers=_file_headers("srv/a.txt", 5, 111),
+                content=b"hello",
+                headers=_file_headers("srv/a.txt", 5, 111),
             )
             assert r1.status_code == 200, r1.text
             assert r1.json() == {"received_files": 1, "total_files": 1, "upload_complete": True}
@@ -377,7 +424,8 @@ def test_folder_upload_complete_resume_and_empty_dirs(app_ctx):
             # 冪等再送 → 件数は増えない
             r2 = await client.put(
                 f"/api/v1/import/sessions/{sid}/chunks",
-                content=b"hello", headers=_file_headers("srv/a.txt", 5, 111),
+                content=b"hello",
+                headers=_file_headers("srv/a.txt", 5, 111),
             )
             # 完了後 (commit_pending) は状態遷移済みのため 409 となる
             assert r2.status_code == 409, r2.text
@@ -389,6 +437,7 @@ def test_folder_upload_complete_resume_and_empty_dirs(app_ctx):
             assert body["received_files"] == 1
             assert body["resume"] == {"received_files": ["srv/a.txt"]}
             return sid
+
     sid = asyncio.run(_run())
     # ステージングにファイルと空フォルダが作成されていること
     staging = svc.staging_dir_for(sid)
@@ -418,14 +467,16 @@ def test_folder_idempotent_resend_before_complete(app_ctx):
             sid = resp.json()["id"]
             r1 = await client.put(
                 f"/api/v1/import/sessions/{sid}/chunks",
-                content=b"hello", headers=_file_headers("srv/a.txt", 5, 111),
+                content=b"hello",
+                headers=_file_headers("srv/a.txt", 5, 111),
             )
             assert r1.status_code == 200, r1.text
             assert r1.json() == {"received_files": 1, "total_files": 2, "upload_complete": False}
             # 同一ファイルの再送 → 冪等 (件数不変)
             r2 = await client.put(
                 f"/api/v1/import/sessions/{sid}/chunks",
-                content=b"hello", headers=_file_headers("srv/a.txt", 5, 111),
+                content=b"hello",
+                headers=_file_headers("srv/a.txt", 5, 111),
             )
             assert r2.status_code == 200, r2.text
             assert r2.json()["received_files"] == 1
@@ -435,12 +486,14 @@ def test_folder_idempotent_resend_before_complete(app_ctx):
             # 残りを送信して完了
             r3 = await client.put(
                 f"/api/v1/import/sessions/{sid}/chunks",
-                content=b"bye", headers=_file_headers("srv/b.txt", 3, 222),
+                content=b"bye",
+                headers=_file_headers("srv/b.txt", 3, 222),
             )
             assert r3.status_code == 200, r3.text
             assert r3.json() == {"received_files": 2, "total_files": 2, "upload_complete": True}
             g2 = await client.get(f"/api/v1/import/sessions/{sid}")
             assert g2.json()["status"] == "commit_pending"
+
     asyncio.run(_run())
 
 
@@ -535,4 +588,3 @@ def test_corrupt_archive_commit_fails_with_archive_invalid(app_ctx):
             assert data["error"]["i18n_key"] == "api.import.archive_invalid"
 
     asyncio.run(_run())
-

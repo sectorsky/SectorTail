@@ -16,6 +16,7 @@ apply_os_fixups(root, *, server_type):
 chown は禁止 (§16)。subprocess は使わない。pathlib 優先。OS 判定は
 core.platform_utils.is_windows / is_termux を用いる。
 """
+
 from __future__ import annotations
 
 import json
@@ -66,6 +67,7 @@ def load_executable_allowlist() -> set[str]:
 # Windows 名サニタイズ (再帰)
 # ──────────────────────────────────────────────
 
+
 def _apply_windows_sanitize(root: Path) -> list[dict[str, str]]:
     """配下の全ファイル/ディレクトリ名を sanitize_windows_name で補正する。
 
@@ -97,10 +99,12 @@ def _apply_windows_sanitize(root: Path) -> list[dict[str, str]]:
                 counter += 1
             try:
                 src.rename(dst)
-                renamed.append({
-                    "from": str(src.relative_to(root)),
-                    "to": str(dst.relative_to(root)),
-                })
+                renamed.append(
+                    {
+                        "from": str(src.relative_to(root)),
+                        "to": str(dst.relative_to(root)),
+                    }
+                )
             except OSError:
                 logger.warning("os_fixups: リネームに失敗しました: %s -> %s", src, dst, exc_info=True)
     return renamed
@@ -109,6 +113,7 @@ def _apply_windows_sanitize(root: Path) -> list[dict[str, str]]:
 # ──────────────────────────────────────────────
 # Unix 権限補正 (.sh + 許可リストのみ 0755)
 # ──────────────────────────────────────────────
+
 
 def _apply_unix_permissions(root: Path, allowlist: set[str]) -> list[str]:
     """.sh と許可リスト一致ファイルのみ 0755 へ設定する。それ以外は変更しない。

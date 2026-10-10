@@ -24,6 +24,7 @@
 
 OS 依存処理なし (標準ライブラリのみ。Windows / Ubuntu / Termux 共通)。
 """
+
 from __future__ import annotations
 
 from datetime import datetime, timezone
@@ -82,7 +83,7 @@ async def anonymize_user(db, user, *, actor_name: str = "system") -> Dict[str, A
 
     user.display_name = ANONYMIZED_DISPLAY_NAME
     user.is_active = False
-    user.hashed_password = ""          # 認証情報を消去 (ログイン不能化)
+    user.hashed_password = ""  # 認証情報を消去 (ログイン不能化)
     user.mfa_secret = ""
     user.mfa_enabled = False
     user.token_invalid_before = datetime.now(timezone.utc)  # 既発行 JWT を失効

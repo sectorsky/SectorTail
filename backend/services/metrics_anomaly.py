@@ -21,6 +21,7 @@ Termux や省電力ホストの CPU / メモリ負荷を最小化する設計と
   - 変動ゼロによるゼロ除算を防ぐため、指標ごとの最小標準偏差 (EPSILON_STD) を適用。
   - 長期ベースライン (7〜30日) は metric_rollups の集計統計量を活用したプール統計量計算に対応。
 """
+
 from __future__ import annotations
 
 import math
@@ -31,26 +32,26 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 MIN_SAMPLES = 5
 # デフォルトの感度別 Z スコア閾値 (シグマ値)
 SENSITIVITY_SIGMA_MAP = {
-    "low": 3.5,       # 偽陽性抑制 (3.5σ)
-    "medium": 3.0,    # 標準 (3.0σ: 3-sigma)
-    "high": 2.0,      # 早期検知 (2.0σ)
+    "low": 3.5,  # 偽陽性抑制 (3.5σ)
+    "medium": 3.0,  # 標準 (3.0σ: 3-sigma)
+    "high": 2.0,  # 早期検知 (2.0σ)
 }
 # デフォルトの感度別急変率閾値 (相対比率)
 SENSITIVITY_SPIKE_MAP = {
-    "low": 0.80,      # 80% 急変
-    "medium": 0.50,   # 50% 急変
-    "high": 0.30,     # 30% 急変
+    "low": 0.80,  # 80% 急変
+    "medium": 0.50,  # 50% 急変
+    "high": 0.30,  # 30% 急変
 }
 
 # ゼロ除算・無変動時の過剰検知を防ぐ指標別最小標準偏差 (ε)
 EPSILON_STD: Dict[str, float] = {
-    "cpu_percent": 1.5,        # 1.5% 未満の微小変動はノイズ扱い
-    "memory_mb": 16.0,         # 16 MB 未満
-    "player_count": 0.8,       # 0.8 人 未満
-    "tps": 0.15,               # 0.15 TPS 未満
-    "mspt": 1.5,               # 1.5 ms 未満
-    "disk_free_mb": 32.0,      # 32 MB 未満
-    "uptime_percent": 1.0,     # 1.0% 未満
+    "cpu_percent": 1.5,  # 1.5% 未満の微小変動はノイズ扱い
+    "memory_mb": 16.0,  # 16 MB 未満
+    "player_count": 0.8,  # 0.8 人 未満
+    "tps": 0.15,  # 0.15 TPS 未満
+    "mspt": 1.5,  # 1.5 ms 未満
+    "disk_free_mb": 32.0,  # 32 MB 未満
+    "uptime_percent": 1.0,  # 1.0% 未満
     "collection_delay_ms": 10.0,
     "missing_rate_percent": 2.0,
 }
@@ -59,10 +60,10 @@ EPSILON_STD: Dict[str, float] = {
 METRIC_ANOMALY_DIRECTION: Dict[str, str] = {
     "cpu_percent": "high",
     "memory_mb": "high",
-    "tps": "low",              # TPS は低下が異常
-    "mspt": "high",            # MSPT は上昇が異常
-    "player_count": "both",    # プレイヤーは急増・急減ともに着目
-    "disk_free_mb": "low",     # ディスク空きは減少が異常
+    "tps": "low",  # TPS は低下が異常
+    "mspt": "high",  # MSPT は上昇が異常
+    "player_count": "both",  # プレイヤーは急増・急減ともに着目
+    "disk_free_mb": "low",  # ディスク空きは減少が異常
     "uptime_percent": "low",
     "collection_delay_ms": "high",
     "missing_rate_percent": "high",

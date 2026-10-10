@@ -25,6 +25,7 @@
     使う。第2回までの設計に合わせ、ctx.profile から間接的に参照する経路を
     使う実装としている。
 """
+
 from __future__ import annotations
 
 import logging
@@ -55,6 +56,7 @@ async def _reload_scheduler_safely() -> None:
     # 1) main.app.state 経由
     try:
         from main import app  # type: ignore
+
         scheduler = getattr(app.state, "scheduler", None)
     except Exception as exc:  # noqa: BLE001
         logger.debug("scheduler reload: main.app not importable (non-fatal): %s", exc)
@@ -63,6 +65,7 @@ async def _reload_scheduler_safely() -> None:
     if scheduler is None:
         try:
             from services import scheduler_service as sched_mod
+
             scheduler = getattr(sched_mod, "_GLOBAL_SCHEDULER_REF", None)
         except Exception as exc:  # noqa: BLE001
             logger.debug("scheduler reload: services.scheduler_service no shared ref (%s)", exc)
@@ -75,14 +78,14 @@ async def _reload_scheduler_safely() -> None:
 
 
 async def _set_enabled(
-    db: Any, target_profile_id: str, value: bool,
+    db: Any,
+    target_profile_id: str,
+    value: bool,
 ) -> tuple[bool, Optional[SchedulerProfile], str]:
     """target_profile_id の is_enabled を value に更新。"""
     if not target_profile_id:
         return False, None, "target_profile_id_required"
-    res = await db.execute(
-        select(SchedulerProfile).where(SchedulerProfile.id == target_profile_id)
-    )
+    res = await db.execute(select(SchedulerProfile).where(SchedulerProfile.id == target_profile_id))
     target = res.scalar_one_or_none()
     if not target:
         return False, None, "target_profile_not_found"
@@ -91,11 +94,7 @@ async def _set_enabled(
     if bool(target.is_enabled) == value:
         return True, target, "noop_already_same_state"
 
-    await db.execute(
-        update(SchedulerProfile)
-        .where(SchedulerProfile.id == target_profile_id)
-        .values(is_enabled=value)
-    )
+    await db.execute(update(SchedulerProfile).where(SchedulerProfile.id == target_profile_id).values(is_enabled=value))
     await db.commit()
     return True, target, "updated"
 
@@ -109,15 +108,15 @@ async def _h_schedule_enable(ctx: TaskExecContext) -> TaskExecResult:
     if is_self:
         # 自分自身を有効化: 既に動作中なので no-op の成功扱い
         return TaskExecResult(
-            ok=True, skipped=True,
+            ok=True,
+            skipped=True,
             message="schedule_enable_self_noop",
             detail={"target_profile_id": target_id, "self": True},
         )
 
     ok, target, msg = await _set_enabled(ctx.db, target_id, True)
     if not ok:
-        return TaskExecResult(ok=False, message=msg,
-                              detail={"target_profile_id": target_id})
+        return TaskExecResult(ok=False, message=msg, detail={"target_profile_id": target_id})
 
     await _reload_scheduler_safely()
     return TaskExecResult(
@@ -140,8 +139,7 @@ async def _h_schedule_disable(ctx: TaskExecContext) -> TaskExecResult:
 
     ok, target, msg = await _set_enabled(ctx.db, target_id, False)
     if not ok:
-        return TaskExecResult(ok=False, message=msg,
-                              detail={"target_profile_id": target_id, "self": is_self})
+        return TaskExecResult(ok=False, message=msg, detail={"target_profile_id": target_id, "self": is_self})
 
     # 自分自身の無効化を許容: 現在実行中の本タスク列は完走し、
     # 次回発火が APScheduler から取り除かれる。

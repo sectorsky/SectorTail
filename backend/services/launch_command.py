@@ -44,6 +44,7 @@ build_launch_preview(...)  # 後方互換ラッパー
 launch_file_exists(directory, server_type, launch_file, jar_file)
     -> bool        # 指定された起動ファイルがサーバーディレクトリに存在するか
 """
+
 from __future__ import annotations
 
 import glob
@@ -135,11 +136,7 @@ def _detect_runtime_version(stype: str, server_dir: str, jar_file: str) -> tuple
     if m:
         return m.group(1), sub
 
-    matches = sorted(
-        p
-        for p in glob.glob(os.path.join(server_dir, "libraries", *sub, "*"))
-        if os.path.isdir(p)
-    )
+    matches = sorted(p for p in glob.glob(os.path.join(server_dir, "libraries", *sub, "*")) if os.path.isdir(p))
     return (os.path.basename(matches[-1]) if matches else ""), sub
 
 

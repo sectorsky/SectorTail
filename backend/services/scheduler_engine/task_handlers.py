@@ -20,6 +20,7 @@
   配線されるため、副作用 import で正しいハンドラが先に register される必要がある。
   __init__.py 側で import 順序を担保している。
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -71,6 +72,7 @@ def register(task_type: str) -> Callable[[TaskHandler], TaskHandler]:
     def deco(fn: TaskHandler) -> TaskHandler:
         _REGISTRY[task_type] = fn
         return fn
+
     return deco
 
 
@@ -115,6 +117,7 @@ def _get_proc(server_id: Optional[str]):
     から使う。
     """
     from services.minecraft import MinecraftManager
+
     if not server_id:
         return None
     return MinecraftManager.get(server_id)
@@ -133,6 +136,7 @@ def _to_task_result(res) -> TaskExecResult:
 @register("server_start")
 async def _h_server_start(ctx: TaskExecContext) -> TaskExecResult:
     from services.minecraft_control import perform_server_start
+
     if not ctx.server_id:
         return TaskExecResult(ok=False, message="server_id_required")
     return _to_task_result(await perform_server_start(ctx.db, ctx.server_id))
@@ -141,6 +145,7 @@ async def _h_server_start(ctx: TaskExecContext) -> TaskExecResult:
 @register("server_stop")
 async def _h_server_stop(ctx: TaskExecContext) -> TaskExecResult:
     from services.minecraft_control import perform_server_stop
+
     if not ctx.server_id:
         return TaskExecResult(ok=False, message="server_id_required")
     return _to_task_result(await perform_server_stop(ctx.db, ctx.server_id))
@@ -149,6 +154,7 @@ async def _h_server_stop(ctx: TaskExecContext) -> TaskExecResult:
 @register("server_restart")
 async def _h_server_restart(ctx: TaskExecContext) -> TaskExecResult:
     from services.minecraft_control import perform_server_restart
+
     if not ctx.server_id:
         return TaskExecResult(ok=False, message="server_id_required")
     return _to_task_result(await perform_server_restart(ctx.db, ctx.server_id))
@@ -157,6 +163,7 @@ async def _h_server_restart(ctx: TaskExecContext) -> TaskExecResult:
 @register("server_force_stop")
 async def _h_server_force_stop(ctx: TaskExecContext) -> TaskExecResult:
     from services.minecraft_control import perform_server_force_stop
+
     if not ctx.server_id:
         return TaskExecResult(ok=False, message="server_id_required")
     return _to_task_result(await perform_server_force_stop(ctx.db, ctx.server_id))
@@ -165,6 +172,7 @@ async def _h_server_force_stop(ctx: TaskExecContext) -> TaskExecResult:
 @register("server_force_restart")
 async def _h_server_force_restart(ctx: TaskExecContext) -> TaskExecResult:
     from services.minecraft_control import perform_server_force_restart
+
     if not ctx.server_id:
         return TaskExecResult(ok=False, message="server_id_required")
     return _to_task_result(await perform_server_force_restart(ctx.db, ctx.server_id))
@@ -181,8 +189,7 @@ async def _h_command(ctx: TaskExecContext) -> TaskExecResult:
     if not cmd:
         return TaskExecResult(ok=False, message="empty_command")
     ok = await proc.send_command(cmd)
-    return TaskExecResult(ok=bool(ok), message="sent" if ok else "send_failed",
-                          detail={"command": cmd})
+    return TaskExecResult(ok=bool(ok), message="sent" if ok else "send_failed", detail={"command": cmd})
 
 
 @register("backup_run_profile")
@@ -207,7 +214,8 @@ async def _h_backup_run_profile(ctx: TaskExecContext) -> TaskExecResult:
 
     # 改修⑤: ハードコード英語 ("Backup: ...") を i18n キー形式へ変更。
     notif = await NotificationService.create(
-        ctx.db, type="backup",
+        ctx.db,
+        type="backup",
         title=f"i18n:backup.notif_title?profile={b_prof.name}",
         message="i18n:backup.notif.starting",
         server_id=ctx.server_id,
@@ -232,6 +240,7 @@ async def _h_script(ctx: TaskExecContext) -> TaskExecResult:
         try:
             from models import MinecraftServer
             from sqlalchemy import select
+
             s_res = await ctx.db.execute(select(MinecraftServer).where(MinecraftServer.id == ctx.server_id))
             srv = s_res.scalar_one_or_none()
             if srv and srv.directory:
@@ -253,7 +262,9 @@ async def _h_script(ctx: TaskExecContext) -> TaskExecResult:
 
     try:
         proc = await asyncio.create_subprocess_exec(
-            *cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+            *cmd,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
             cwd=working_dir,
         )
         stdout_b, stderr_b = await proc.communicate()
@@ -283,9 +294,11 @@ def _make_pending_handler(name: str) -> TaskHandler:
     async def _pending(ctx: TaskExecContext) -> TaskExecResult:
         logger.info("Task '%s' is pending future implementation; skipping.", name)
         return TaskExecResult(
-            ok=True, skipped=True,
+            ok=True,
+            skipped=True,
             message=f"pending_implementation:{name}",
         )
+
     return _pending
 
 

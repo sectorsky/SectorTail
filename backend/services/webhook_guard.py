@@ -23,6 +23,7 @@ i18n:api.settings.invalid_webhook_url?reason=<error_key> として返す。
 OS 依存処理なし (標準ライブラリ socket / ipaddress のみ。
 Windows / Ubuntu / Termux 共通)。
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -41,12 +42,7 @@ _MAX_URL_LENGTH = 2048
 def _is_forbidden_ip(ip: ipaddress._BaseAddress) -> bool:
     """プライベート / 特殊用途アドレスなら True (送信禁止)。"""
     return bool(
-        ip.is_private
-        or ip.is_loopback
-        or ip.is_link_local
-        or ip.is_multicast
-        or ip.is_reserved
-        or ip.is_unspecified
+        ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved or ip.is_unspecified
     )
 
 
@@ -81,9 +77,7 @@ async def resolve_host_ips(host: str) -> list:
     return await loop.run_in_executor(None, _resolve)
 
 
-async def validate_webhook_url(
-    url: str, *, resolve_dns: bool = True
-) -> Tuple[bool, str]:
+async def validate_webhook_url(url: str, *, resolve_dns: bool = True) -> Tuple[bool, str]:
     """Webhook URL を検証する。(許可可否, error_key) を返す。error_key は OK 時 ""。
 
     resolve_dns=False は単体テスト用 (DNS に出ない)。その場合は

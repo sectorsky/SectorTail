@@ -1,4 +1,5 @@
 """言語リソース配信・管理 API。標準辞書を保護し、カスタム辞書を安全に即時反映する。"""
+
 from __future__ import annotations
 import json
 import logging
@@ -20,6 +21,7 @@ _CODE_RE = re.compile(r"^[A-Za-z]{2,3}(?:[-_][A-Za-z]{2,4})?$")
 _CANONICAL_RE = re.compile(r"^[a-z]{2,3}_[A-Z]{2,4}$")
 _MAX_BYTES = 20 * 1024 * 1024
 
+
 def canonicalize_code(value: str) -> str:
     stem = Path(value).name
     if stem.lower().endswith(".json"):
@@ -34,8 +36,10 @@ def canonicalize_code(value: str) -> str:
         raise HTTPException(400, detail="i18n:language.invalid_locale")
     return code
 
+
 def _path(code: str) -> Path:
     return _LANG_DIR / f"{canonicalize_code(code)}.json"
+
 
 def _read(code: str) -> dict[str, Any]:
     path = _path(code)
@@ -52,6 +56,7 @@ def _read(code: str) -> dict[str, Any]:
     except (UnicodeDecodeError, json.JSONDecodeError, ValueError):
         raise HTTPException(500, detail="i18n:language.corrupt")
 
+
 def _missing_keys(base: Any, value: Any, prefix: str = "") -> list[str]:
     if not isinstance(base, dict):
         return []
@@ -66,6 +71,7 @@ def _missing_keys(base: Any, value: Any, prefix: str = "") -> list[str]:
             missing.extend(_missing_keys(child, value[key], key_path))
     return missing
 
+
 @router.get("/languages")
 async def list_languages():
     _LANG_DIR.mkdir(parents=True, exist_ok=True)
@@ -79,14 +85,17 @@ async def list_languages():
             logger.warning("Skipping invalid language file: %s", path)
     return {"languages": result}
 
+
 @router.get("/{lang_code}")
 async def get_language(lang_code: str):
     return JSONResponse(content=_read(lang_code))
+
 
 @router.get("/{lang_code}/download")
 async def download_language(lang_code: str):
     code = canonicalize_code(lang_code)
     return FileResponse(_path(code), media_type="application/json", filename=f"{code}.json")
+
 
 @router.post("/upload")
 async def upload_language(file: UploadFile, _: Any = Depends(require_permission("menu.settings.write"))):
@@ -125,7 +134,13 @@ async def upload_language(file: UploadFile, _: Any = Depends(require_permission(
     # lru_cache が残っていると、Discord 通知などバックエンド側の翻訳が
     # 古い辞書内容のままになる片落ちがあったため、保存成功時に破棄する。
     i18n_helper._load.cache_clear()
-    return {"code": code, "missing_count": len(missing), "missing_keys": missing, "warning": "i18n:language.missing_fallback" if missing else None}
+    return {
+        "code": code,
+        "missing_count": len(missing),
+        "missing_keys": missing,
+        "warning": "i18n:language.missing_fallback" if missing else None,
+    }
+
 
 @router.delete("/{lang_code}")
 async def delete_language(lang_code: str, _: Any = Depends(require_permission("menu.settings.write"))):

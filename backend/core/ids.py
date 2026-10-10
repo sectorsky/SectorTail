@@ -15,6 +15,7 @@ RFC 9562 の UUID version 7 を標準ライブラリのみで生成する
 +1ms ずつ進めて単調増加を保証する。import_sessions / import_tasks の
 主キーとして、時刻ソート可能で衝突しない ID を提供する。
 """
+
 import os
 import time
 import uuid
@@ -40,11 +41,5 @@ def new_uuid7() -> str:
     rand_a = (rand >> 68) & 0xFFF
     rand_b = rand & 0x3FFFFFFFFFFFFFFF
 
-    value = (
-        ((ts_ms & 0xFFFFFFFFFFFF) << 80)
-        | (0x7 << 76)
-        | (rand_a << 64)
-        | (0x2 << 62)
-        | rand_b
-    )
+    value = ((ts_ms & 0xFFFFFFFFFFFF) << 80) | (0x7 << 76) | (rand_a << 64) | (0x2 << 62) | rand_b
     return str(uuid.UUID(int=value))

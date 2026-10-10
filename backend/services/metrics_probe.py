@@ -22,6 +22,7 @@ Phase0 の責務 (実測 TPS / 欠測と 0 の分離 / 秘密情報を含まな�
   WMI・/proc 直接参照・シグナル等の OS 依存 API は使用しない。
   そのため Windows / Ubuntu / Termux の全環境で同一コードパスで動作する。
 """
+
 import asyncio
 import json
 import os
@@ -40,9 +41,9 @@ from typing import Any, Callable, Dict, Optional, Tuple
 import psutil
 
 # ── collection_status / 各種ステータスの値 ──────────────────
-STATUS_OK = "ok"                    # 全指標を取得できた
-STATUS_PARTIAL = "partial"          # 一部指標のみ取得できた
-STATUS_FAILED = "failed"            # 指標を取得できなかった (一時的失敗)
+STATUS_OK = "ok"  # 全指標を取得できた
+STATUS_PARTIAL = "partial"  # 一部指標のみ取得できた
+STATUS_FAILED = "failed"  # 指標を取得できなかった (一時的失敗)
 STATUS_NOT_RUNNING = "not_running"  # プロセス非稼働のため計測しない (状態サンプル)
 STATUS_UNREACHABLE = "unreachable"  # 稼働中のはずだがプロセスへ到達不能
 # [今回追加] 指標がプラットフォーム / エディション上で取得不能な場合の状態。
@@ -59,19 +60,19 @@ ERR_PERMISSION_DENIED = "permission_denied"  # 将来の RCON アダプター等
 ERR_PROCESS_NOT_RUNNING = "process_not_running"
 ERR_PROCESS_MISSING = "process_missing"
 # [今回追加] ホスト/ワールド指標用のエラーコード
-ERR_IO_UNSUPPORTED = "io_unsupported"            # Termux 等で I/O カウンタを読めない
+ERR_IO_UNSUPPORTED = "io_unsupported"  # Termux 等で I/O カウンタを読めない
 ERR_PLATFORM_UNSUPPORTED = "platform_unsupported"  # OS が指標を提供しない (例: Windows の iowait)
 ERR_MEASURE_FAILED = "measure_failed"
 # [第7回追加: 監査 F-14/F-16] JMX / RCON / プラグイン連携用エラーコード。
-ERR_JMX_NOT_CONFIGURED = "jmx_not_configured"    # JMX 連携が無効・未設定
+ERR_JMX_NOT_CONFIGURED = "jmx_not_configured"  # JMX 連携が無効・未設定
 ERR_JMX_HOST_NOT_ALLOWED = "jmx_host_not_allowed"  # SSRF 防止: localhost 以外を拒否
 ERR_RCON_NOT_CONFIGURED = "rcon_not_configured"  # RCON が無効・未設定
 # [TSK-05] JMX 未設定時のローカル計測 (jcmd) が利用できない環境 (Termux 等)。
 ERR_JCMD_UNAVAILABLE = "jcmd_unavailable"
-ERR_CONNECTION_FAILED = "connection_failed"      # 連携先への TCP 接続失敗
-ERR_AUTH_FAILED = "auth_failed"                  # RCON 認証失敗
-ERR_PLUGIN_MISSING = "plugin_missing"            # 対応プラグイン/MOD 未導入
-ERR_PROTOCOL_ERROR = "protocol_error"            # 連携応答の解釈失敗            # psutil / ファイルシステム計測の失敗
+ERR_CONNECTION_FAILED = "connection_failed"  # 連携先への TCP 接続失敗
+ERR_AUTH_FAILED = "auth_failed"  # RCON 認証失敗
+ERR_PLUGIN_MISSING = "plugin_missing"  # 対応プラグイン/MOD 未導入
+ERR_PROTOCOL_ERROR = "protocol_error"  # 連携応答の解釈失敗            # psutil / ファイルシステム計測の失敗
 
 # ── tps_status の値 (Phase0 維持) ─────────────────────────
 TPS_MEASURED = "measured"
@@ -120,14 +121,15 @@ def running_on_termux() -> bool:
 @dataclass
 class ProbeResult:
     """1 サンプル分の計測結果。値が取れない指標は None (欠測) とする。"""
+
     player_count: Optional[int] = None
-    player_max: Optional[int] = None          # [今回追加] list 応答の最大接続数 (C-13)
+    player_max: Optional[int] = None  # [今回追加] list 応答の最大接続数 (C-13)
     tps: Optional[float] = None
     mspt: Optional[float] = None
     tick_lag_ms: Optional[float] = None
     # [今回追加: 改修5] ワールド指標
     entity_count: Optional[int] = None
-    tile_entity_count: Optional[int] = None   # 現行コンソール経由では常に None
+    tile_entity_count: Optional[int] = None  # 現行コンソール経由では常に None
     loaded_chunks_count: Optional[int] = None  # 同上 (capabilities で理由を公開)
     # [第7回追加: F-14/F-16] JVM / ワールド高度指標 (JMX / RCON / プラグイン連携)。
     jvm_heap_used_mb: Optional[float] = None
@@ -146,6 +148,7 @@ class ProbeResult:
 @dataclass
 class HostMetrics:
     """[今回追加: 改修3, 4] ホスト/ディスク/ネットワーク指標の計測結果。"""
+
     host_cpu_percent: Optional[float] = None
     host_memory_percent: Optional[float] = None
     disk_used_percent: Optional[float] = None
@@ -170,19 +173,13 @@ _RE_TPS_PAPER = re.compile(r"TPS from last 1m, 5m, 15m:\s*\*?([\d.]+)")
 # 旧 Spigot/Bukkit: "Current TPS = 19.98"
 _RE_TPS_LEGACY = re.compile(r"Current TPS = \*?([\d.]+)")
 # Forge/NeoForge: "Overall: Mean tick time: 1.234 ms. Mean TPS: 20.0"
-_RE_TPS_FORGE_OVERALL = re.compile(
-    r"Overall\s*:\s*Mean tick time:\s*([\d.]+)\s*ms\.\s*Mean TPS:\s*([\d.]+)", re.I
-)
-_RE_TPS_FORGE_DIM = re.compile(
-    r"Mean tick time:\s*([\d.]+)\s*ms\.\s*Mean TPS:\s*([\d.]+)", re.I
-)
+_RE_TPS_FORGE_OVERALL = re.compile(r"Overall\s*:\s*Mean tick time:\s*([\d.]+)\s*ms\.\s*Mean TPS:\s*([\d.]+)", re.I)
+_RE_TPS_FORGE_DIM = re.compile(r"Mean tick time:\s*([\d.]+)\s*ms\.\s*Mean TPS:\s*([\d.]+)", re.I)
 # [今回追加] Forge/NeoForge `forge entity list` の合計行: "Total: 123"
 _RE_FORGE_ENTITY_TOTAL = re.compile(r"Total:\s*(\d+)\s*$", re.I)
 # [第3回追加: 改修1] list 応答の名前列 (コロン以降のカンマ区切り) を抽出する。
 _RE_PLAYER_NAMES = re.compile(r"players online\s*:?\s*(.*)$", re.I)
-_RE_UNKNOWN_COMMAND = re.compile(
-    r"Unknown or incomplete command|Unknown command|Incorrect argument", re.I
-)
+_RE_UNKNOWN_COMMAND = re.compile(r"Unknown or incomplete command|Unknown command|Incorrect argument", re.I)
 
 # [第7回追加] spark プラグインの /spark tps 応答:
 #   "TPS from last 5s, 10s, 1m, 5m, 15m: 20.0, 20.0, ..." (Paper 形式と別期間構成)
@@ -239,6 +236,7 @@ async def _capture_response(
 
 # ── [今回追加: 改修3, 4] ホスト指標の収集 ──────────────────
 
+
 def _sample_host_sync(server_dir: Optional[str]) -> HostMetrics:
     """
     ホスト指標を同期的に計測する (asyncio.to_thread のワーカー内で実行)。
@@ -268,9 +266,7 @@ def _sample_host_sync(server_dir: Optional[str]) -> HostMetrics:
     # ディスク使用率 / 空き容量 (サーバーディレクトリ基準。shutil は全 OS 共通)
     try:
         usage = shutil.disk_usage(server_dir or ".")
-        out.disk_used_percent = (
-            round(usage.used / usage.total * 100.0, 2) if usage.total else None
-        )
+        out.disk_used_percent = round(usage.used / usage.total * 100.0, 2) if usage.total else None
         out.disk_free_mb = round(usage.free / 1024 / 1024, 1)
     except Exception:  # noqa: BLE001
         out.disk_status = STATUS_FAILED
@@ -342,6 +338,7 @@ async def probe_host_metrics(server_dir: Optional[str]) -> HostMetrics:
 
 # ── [今回追加: 改修5] ワールドサイズ (ファイルシステム計測) ──
 
+
 def _dir_size_mb_sync(root: str) -> Optional[float]:
     """ディレクトリ配下の合計サイズ (MB)。シンボリックリンクは辿らない。"""
     total = 0
@@ -362,7 +359,6 @@ async def probe_world_size_mb(server_dir: Optional[str]) -> Optional[float]:
         return await asyncio.to_thread(_dir_size_mb_sync, server_dir)
     except Exception:  # noqa: BLE001
         return None
-
 
 
 # ══════════════════════════════════════════════════════════════
@@ -441,9 +437,7 @@ async def rcon_execute(
     host: str, port: int, password: str, command: str, timeout: float
 ) -> Tuple[Optional[str], Optional[str]]:
     """RCON 実行の非同期ラッパー (イベントループをブロックしない)。"""
-    return await asyncio.to_thread(
-        rcon_execute_sync, host, int(port), password, command, float(timeout)
-    )
+    return await asyncio.to_thread(rcon_execute_sync, host, int(port), password, command, float(timeout))
 
 
 def parse_advanced_metrics(text: str) -> Dict[str, Optional[float]]:
@@ -490,9 +484,7 @@ def _is_loopback_url(url: str) -> bool:
 def _http_get_sync(url: str, timeout: float) -> Tuple[Optional[str], Optional[str]]:
     """HTTP GET (同期)。応答は 1MB に制限し、例外は投げない。"""
     try:
-        req = urllib.request.Request(
-            url, headers={"Accept": "application/json, text/plain"}
-        )
+        req = urllib.request.Request(url, headers={"Accept": "application/json, text/plain"})
         with urllib.request.urlopen(req, timeout=max(0.5, timeout)) as resp:
             data = resp.read(_JMX_MAX_RESPONSE_BYTES)
         return data.decode("utf-8", errors="replace"), None
@@ -623,11 +615,9 @@ def _parse_jcmd_perf_counter(text: str) -> Dict[str, Optional[float]]:
             continue
 
         # ヒープ使用量 / 最大 (各 generation/space の合算)
-        if re.search(r"sun\.gc\..*\.capacity\.used$", key) or \
-           re.search(r"sun\.gc\..*\.used$", key):
+        if re.search(r"sun\.gc\..*\.capacity\.used$", key) or re.search(r"sun\.gc\..*\.used$", key):
             used_total += num
-        if re.search(r"sun\.gc\..*\.maxCapacity$", key) or \
-           re.search(r"sun\.gc\..*\.capacity\.max$", key):
+        if re.search(r"sun\.gc\..*\.maxCapacity$", key) or re.search(r"sun\.gc\..*\.capacity\.max$", key):
             max_total += num
         # メタスペースもヒープに含める
         if re.search(r"sun\.gc\.metaspace\.capacity\.used$", key):
@@ -673,7 +663,9 @@ async def probe_jvm_metrics_local(
 
     try:
         proc = await asyncio.create_subprocess_exec(
-            jcmd, str(pid), "PerfCounter.print",
+            jcmd,
+            str(pid),
+            "PerfCounter.print",
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
         )
@@ -721,9 +713,7 @@ async def probe_jvm_metrics(jmx_url: str, timeout: float):
         vals = parse_prometheus_jvm(text or "")
     else:
         base = jmx_url.rstrip("/")
-        mem_payload, err = await asyncio.to_thread(
-            _http_get_sync, f"{base}/read/java.lang:type=Memory", float(timeout)
-        )
+        mem_payload, err = await asyncio.to_thread(_http_get_sync, f"{base}/read/java.lang:type=Memory", float(timeout))
         if err is not None:
             return None, None, None, STATUS_FAILED, err
         vals = parse_jolokia_memory(mem_payload or "")
@@ -776,11 +766,7 @@ class MetricsProbe:
         """応答行から (tps, mspt) を抽出する。未対応と判明したら 'UNSUPPORTED'。"""
         if _RE_UNKNOWN_COMMAND.search(line):
             return "UNSUPPORTED"
-        m = (
-            _RE_TPS_PAPER.search(line)
-            or _RE_TPS_LEGACY.search(line)
-            or _RE_TPS_SPARK.search(line)
-        )
+        m = _RE_TPS_PAPER.search(line) or _RE_TPS_LEGACY.search(line) or _RE_TPS_SPARK.search(line)
         if m:
             return (_clamp_tps(float(m.group(1))), None)
         m = _RE_TPS_FORGE_OVERALL.search(line) or _RE_TPS_FORGE_DIM.search(line)
@@ -819,9 +805,7 @@ class MetricsProbe:
         """
         if self.tps_command is None:
             return None, None, None, TPS_NOT_SUPPORTED, ERR_NOT_SUPPORTED
-        result, err = await _capture_response(
-            proc, self.tps_command, timeout, self._match_tps
-        )
+        result, err = await _capture_response(proc, self.tps_command, timeout, self._match_tps)
         if result == "UNSUPPORTED":
             return None, None, None, TPS_NOT_SUPPORTED, ERR_NOT_SUPPORTED
         if err is not None or result is None:
@@ -845,9 +829,7 @@ class MetricsProbe:
         """
         if self.entity_command is None:
             return None, STATUS_NOT_SUPPORTED, ERR_NOT_SUPPORTED
-        result, err = await _capture_response(
-            proc, self.entity_command, timeout, self._match_entity_total
-        )
+        result, err = await _capture_response(proc, self.entity_command, timeout, self._match_entity_total)
         if result == "UNSUPPORTED":
             return None, STATUS_NOT_SUPPORTED, ERR_NOT_SUPPORTED
         if err is not None or result is None:
@@ -910,17 +892,20 @@ class VanillaMetricsProbe(MetricsProbe):
 class PaperMetricsProbe(MetricsProbe):
     """Paper/Spigot 系: /tps で 1 分平均 TPS を取得する。エンティティ数の
     コンソールコマンドは存在しないため entity は非対応。"""
+
     tps_command = "tps"
 
 
 class ForgeMetricsProbe(MetricsProbe):
     """Forge/NeoForge: /forge tps (MSPT+TPS) と /forge entity list (エンティティ数)。"""
+
     tps_command = "forge tps"
     entity_command = "forge entity list"
 
 
 class FabricMetricsProbe(MetricsProbe):
     """Fabric: Carpet MOD 等があれば /tps、無ければ not_supported を返す。"""
+
     tps_command = "tps"
 
 
@@ -1004,16 +989,10 @@ def edition_capabilities(
             ),
             "host_cpu_memory": _cap(True),
             "disk_usage": _cap(True),
-            "disk_io": _cap(
-                not termux, reason="termux_no_block_counters"
-            ),
+            "disk_io": _cap(not termux, reason="termux_no_block_counters"),
             "network_io": _cap(True),
-            "io_wait": _cap(
-                is_linux and not termux, reason="platform_not_supported"
-            ),
-            "entity_count": _cap(
-                entity_supported, reason="requires_forge_or_neoforge"
-            ),
+            "io_wait": _cap(is_linux and not termux, reason="platform_not_supported"),
+            "entity_count": _cap(entity_supported, reason="requires_forge_or_neoforge"),
             # [第7回: F-14 / TSK-05 拡張] JVM Heap / GC は JMX (Jolokia / Prometheus)
             # 連携、または JMX 未設定時はローカル計測 (jcmd) フォールバックで計測可能。
             # どちらも利用不能なら理由コード (jmx_not_configured / jcmd_unavailable 等) を返す。
@@ -1030,15 +1009,9 @@ def edition_capabilities(
             # [第7回: F-16] Tile Entity / チャンク / ロード時間は
             # RCON + 計測プラグイン連携経由 (未設定なら理由コードを返す)。
             # [TSK-03] Bedrock 等の RCON 非対応エディションは edition_not_supported。
-            "tile_entity_count": _cap(
-                rcon_capable and rcon_configured, reason=rcon_reason, note=rcon_note
-            ),
-            "loaded_chunks_count": _cap(
-                rcon_capable and rcon_configured, reason=rcon_reason, note=rcon_note
-            ),
-            "world_load_time": _cap(
-                rcon_capable and rcon_configured, reason=rcon_reason, note=rcon_note
-            ),
+            "tile_entity_count": _cap(rcon_capable and rcon_configured, reason=rcon_reason, note=rcon_note),
+            "loaded_chunks_count": _cap(rcon_capable and rcon_configured, reason=rcon_reason, note=rcon_note),
+            "world_load_time": _cap(rcon_capable and rcon_configured, reason=rcon_reason, note=rcon_note),
             "world_size_mb": _cap(True),
             "player_analysis": _cap(True),
         },

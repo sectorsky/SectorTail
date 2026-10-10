@@ -18,6 +18,7 @@ logger = logging.getLogger(__name__)
 
 MODRINTH_API = "https://api.modrinth.com/v2"
 
+
 def _get_mods_dir(server: MinecraftServer) -> str:
     st = (server.server_type or "").lower()
     if "fabric" in st or "forge" in st or "neoforge" in st:
@@ -25,26 +26,29 @@ def _get_mods_dir(server: MinecraftServer) -> str:
     else:
         return os.path.join(server.directory, "plugins")
 
+
 def _compute_sha1(filepath: str) -> str:
     hasher = hashlib.sha1()
-    with open(filepath, 'rb') as f:
+    with open(filepath, "rb") as f:
         while chunk := f.read(8192):
             hasher.update(chunk)
     return hasher.hexdigest()
 
+
 def _compute_sha512(filepath: str) -> str:
     hasher = hashlib.sha512()
-    with open(filepath, 'rb') as f:
+    with open(filepath, "rb") as f:
         while chunk := f.read(8192):
             hasher.update(chunk)
     return hasher.hexdigest()
+
 
 @router.post("/{server_id}/mods/check_updates")
 async def check_server_mods_updates(
     server_id: str,
     body: dict,
     db: AsyncSession = Depends(get_db),
-    current_user = Depends(require_server_permission("server.file.read")),
+    current_user=Depends(require_server_permission("server.file.read")),
 ):
     """
     Check updates for specific files via Modrinth API using hashes.
@@ -81,7 +85,7 @@ async def check_server_mods_updates(
 
     hashes_list = list(file_hashes.values())
     updates = {}
-    
+
     mc_version = server.mc_version or ""
     st = (server.server_type or "").lower()
     loaders = []
@@ -97,14 +101,11 @@ async def check_server_mods_updates(
     # 1. Map hashes to Modrinth versions/projects
     try:
         async with httpx.AsyncClient(timeout=15) as client:
-            resp = await client.post(
-                f"{MODRINTH_API}/version_files",
-                json={"hashes": hashes_list, "algorithm": "sha1"}
-            )
-            
+            resp = await client.post(f"{MODRINTH_API}/version_files", json={"hashes": hashes_list, "algorithm": "sha1"})
+
             if resp.status_code == 200:
-                data = resp.json() # {hash: version_data}
-                
+                data = resp.json()  # {hash: version_data}
+
                 # We need to query projects to find latest versions
                 # Actually, /updates endpoint in Modrinth!
                 # https://docs.modrinth.com/api-spec/#tag/versions/operation/getLatestVersionsFromHashes
@@ -112,14 +113,11 @@ async def check_server_mods_updates(
                     "hashes": hashes_list,
                     "algorithm": "sha1",
                     "loaders": loaders,
-                    "game_versions": [mc_version] if mc_version else []
+                    "game_versions": [mc_version] if mc_version else [],
                 }
-                upd_resp = await client.post(
-                    f"{MODRINTH_API}/version_updates",
-                    json=req_data
-                )
+                upd_resp = await client.post(f"{MODRINTH_API}/version_updates", json=req_data)
                 if upd_resp.status_code == 200:
-                    upd_data = upd_resp.json() # {hash: version_data (latest)}
+                    upd_data = upd_resp.json()  # {hash: version_data (latest)}
                     for h, vinfo in upd_data.items():
                         fname = hash_to_file.get(h)
                         if fname:
@@ -135,14 +133,14 @@ async def check_server_mods_updates(
                                         "file_url": primary.get("url"),
                                         "new_filename": primary.get("filename"),
                                         "provider": "modrinth",
-                                        "project_id": vinfo.get("project_id")
+                                        "project_id": vinfo.get("project_id"),
                                     }
                             else:
                                 updates[fname] = {"status": "latest"}
             else:
                 for fname in filenames:
                     updates[fname] = {"status": "check_failed"}
-                    
+
     except Exception as e:
         logger.error(f"Failed to check updates: {e}")
         for fname in filenames:
@@ -155,12 +153,13 @@ async def check_server_mods_updates(
 
     return {"updates": updates}
 
+
 @router.post("/{server_id}/mods/update_install")
 async def update_server_mod(
     server_id: str,
     body: dict,
     db: AsyncSession = Depends(get_db),
-    current_user = Depends(require_server_permission("server.file.write")),
+    current_user=Depends(require_server_permission("server.file.write")),
 ):
     """
     Safely update a single mod:
@@ -169,31 +168,31 @@ async def update_server_mod(
     old_filename = body.get("old_filename")
     file_url = body.get("file_url")
     new_filename = body.get("new_filename")
-    
+
     if not old_filename or not file_url or not new_filename:
         raise HTTPException(400, detail="Missing parameters")
-        
+
     result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
     server = result.scalar_one_or_none()
     if not server:
         raise HTTPException(404, detail="i18n:api.files.server_not_found")
-        
+
     target_dir = _get_mods_dir(server)
     old_path = safe_join(target_dir, old_filename)
-    
+
     if not os.path.exists(old_path):
         raise HTTPException(404, detail="File not found")
-        
+
     if not new_filename.endswith(".jar"):
         new_filename += ".jar"
     new_path = safe_join(target_dir, new_filename)
-    
+
     # 1. Rename old to .old
     old_backup_path = str(old_path) + ".old"
     if os.path.exists(old_backup_path):
         os.remove(old_backup_path)
     os.rename(old_path, old_backup_path)
-    
+
     # 2. Download new to .part
     part_path = str(new_path) + ".part"
     try:
@@ -205,12 +204,15 @@ async def update_server_mod(
                         f.write(chunk)
         # 3. Rename .part to .jar
         os.rename(part_path, new_path)
-        
+
         # Emit audit
         await _alertevt.emit_event(
-            "config.mod", server_id=server_id, label=new_filename,
+            "config.mod",
+            server_id=server_id,
+            label=new_filename,
             detail={"action": "update", "old_filename": old_filename, "new_filename": new_filename},
-            created_by=current_user.username, source="user"
+            created_by=current_user.username,
+            source="user",
         )
         return {"message": "Update successful"}
     except Exception as e:
@@ -222,57 +224,59 @@ async def update_server_mod(
             os.rename(old_backup_path, old_path)
         raise HTTPException(500, detail="Failed to update, rolled back.")
 
+
 @router.post("/{server_id}/mods/install_modpack")
 async def install_server_modpack(
     server_id: str,
     body: dict,
     background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
-    current_user = Depends(require_server_permission("server.file.write")),
+    current_user=Depends(require_server_permission("server.file.write")),
 ):
     """
     Starts a background task to download and extract a modpack.
     """
     file_url = body.get("file_url")
     provider = body.get("provider")
-    
+
     if not file_url or not provider:
         raise HTTPException(400, detail="Missing parameters")
-        
+
     result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
     server = result.scalar_one_or_none()
     if not server:
         raise HTTPException(404, detail="i18n:api.files.server_not_found")
-        
+
     # Start task
     from services.task_manager import TaskManager
     from services.modpack_worker import run_modpack_install
-    
+
     task_label = f"Modpack Install ({provider})"
     task = TaskManager.create(label=task_label, task_type="install", server_id=server_id)
-    
+
     background_tasks.add_task(run_modpack_install, task.id, server_id, file_url, provider, current_user.username)
-    
+
     return {"message": "Modpack installation started", "task_id": task.id}
+
 
 @router.post("/{server_id}/mods/rollback")
 async def rollback_server_mod(
     server_id: str,
     body: dict,
     db: AsyncSession = Depends(get_db),
-    current_user = Depends(require_server_permission("server.file.write")),
+    current_user=Depends(require_server_permission("server.file.write")),
 ):
-    filename = body.get("filename") # The .jar file we want to rollback
+    filename = body.get("filename")  # The .jar file we want to rollback
     if not filename:
         raise HTTPException(400, detail="Missing filename")
-        
+
     result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
     server = result.scalar_one_or_none()
     if not server:
         raise HTTPException(404, detail="i18n:api.files.server_not_found")
-        
+
     target_dir = _get_mods_dir(server)
-    
+
     # If the user gives us `mod.jar`, the backup is `mod.jar.old` or some other `.old`.
     # Wait, if the filename changed during update (e.g. mod-1.0.jar -> mod-2.0.jar),
     # rollback would require knowing the exact old filename.
@@ -280,19 +284,19 @@ async def rollback_server_mod(
     # The requirement says:
     # "現在の .jar を安全に退避, .old を復元, 新しい .jar を削除"
     # Actually, if we just let user restore a specific .old file to .jar
-    
-    old_filename = body.get("old_filename") # e.g. "mod-1.0.jar.old"
+
+    old_filename = body.get("old_filename")  # e.g. "mod-1.0.jar.old"
     if not old_filename or not old_filename.endswith(".old"):
         raise HTTPException(400, detail="Invalid old_filename")
-        
+
     old_path = safe_join(target_dir, old_filename)
     if not os.path.exists(old_path):
         raise HTTPException(404, detail="Backup not found")
-        
+
     # The new name should be without .old
     restored_filename = old_filename[:-4]
     restored_path = safe_join(target_dir, restored_filename)
-    
+
     if os.path.exists(restored_path):
         # We need to remove the existing one, but to be safe we can rename it to .old? No, just remove it or overwrite.
         # But wait, if they updated from mod-1.0 to mod-2.0, the old is mod-1.0.jar.old.
@@ -303,22 +307,26 @@ async def rollback_server_mod(
             curr_path = safe_join(target_dir, current_filename)
             if os.path.exists(curr_path):
                 os.remove(curr_path)
-                
+
     os.rename(old_path, restored_path)
-    
+
     await _alertevt.emit_event(
-        "config.mod", server_id=server_id, label=restored_filename,
+        "config.mod",
+        server_id=server_id,
+        label=restored_filename,
         detail={"action": "rollback", "restored": restored_filename},
-        created_by=current_user.username, source="user"
+        created_by=current_user.username,
+        source="user",
     )
     return {"message": "Rollback successful"}
+
 
 @router.get("/{server_id}/mods/config_candidates")
 async def get_config_candidates(
     server_id: str,
     filename: str = Query(...),
     db: AsyncSession = Depends(get_db),
-    current_user = Depends(require_server_permission("server.file.read")),
+    current_user=Depends(require_server_permission("server.file.read")),
 ):
     """
     Find config file candidates for a given mod/plugin filename.
@@ -327,74 +335,76 @@ async def get_config_candidates(
     server = result.scalar_one_or_none()
     if not server:
         raise HTTPException(404, detail="i18n:api.files.server_not_found")
-        
+
     # Strip extension for base name
     base_name = filename
-    if base_name.endswith('.jar'):
+    if base_name.endswith(".jar"):
         base_name = base_name[:-4]
-    elif base_name.endswith('.jar.disabled'):
+    elif base_name.endswith(".jar.disabled"):
         base_name = base_name[:-13]
-        
+
     # Try to clean up version numbers e.g. "worldedit-bukkit-7.2.14" -> "worldedit" (heuristic)
     # A simple heuristic: split by '-' and take the first few parts, or just look for directories containing the base name prefix.
     import re
-    clean_name = re.sub(r'[-_][vV]?\d+.*$', '', base_name)
+
+    clean_name = re.sub(r"[-_][vV]?\d+.*$", "", base_name)
     if not clean_name:
         clean_name = base_name
-        
+
     candidates = []
-    
+
     config_dir = safe_join(server.directory, "config")
     plugins_dir = safe_join(server.directory, "plugins")
-    
+
     # 1. config/ModName.*
     if os.path.exists(config_dir):
         for entry in os.scandir(config_dir):
             if entry.is_file() and entry.name.lower().startswith(clean_name.lower()):
-                rel = os.path.relpath(entry.path, server.directory).replace('\\', '/')
+                rel = os.path.relpath(entry.path, server.directory).replace("\\", "/")
                 candidates.append(rel)
-                
+
     # 2. plugins/PluginName/config.*
     if os.path.exists(plugins_dir):
         for entry in os.scandir(plugins_dir):
             if entry.is_dir() and entry.name.lower().startswith(clean_name.lower()):
                 for sub_entry in os.scandir(entry.path):
-                    if sub_entry.is_file() and sub_entry.name.lower() in ('config.yml', 'config.json', 'config.toml'):
-                        rel = os.path.relpath(sub_entry.path, server.directory).replace('\\', '/')
+                    if sub_entry.is_file() and sub_entry.name.lower() in ("config.yml", "config.json", "config.toml"):
+                        rel = os.path.relpath(sub_entry.path, server.directory).replace("\\", "/")
                         candidates.append(rel)
-                        
+
     return {"candidates": list(set(candidates))}
+
 
 @router.post("/{server_id}/mods/bulk_action")
 async def bulk_action_server_mods(
     server_id: str,
     body: dict,
     db: AsyncSession = Depends(get_db),
-    current_user = Depends(require_server_permission("server.file.write")),
+    current_user=Depends(require_server_permission("server.file.write")),
 ):
     action = body.get("action")
     filenames = body.get("filenames", [])
-    
+
     if not action or not filenames:
         raise HTTPException(400, detail="Invalid bulk action parameters")
-        
+
     result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
     server = result.scalar_one_or_none()
     if not server:
         raise HTTPException(404, detail="i18n:api.files.server_not_found")
-        
+
     target_dir = _get_mods_dir(server)
-    
+
     success = []
     failed = []
-    
+
     for fname in filenames:
         try:
             old_path = safe_join(target_dir, fname)
             if not os.path.exists(old_path):
                 failed.append(fname)
                 continue
-                
+
             if action == "delete":
                 os.remove(old_path)
                 success.append(fname)
@@ -418,12 +428,15 @@ async def bulk_action_server_mods(
                 failed.append(fname)
         except Exception:
             failed.append(fname)
-            
+
     if success:
         await _alertevt.emit_event(
-            "config.mod", server_id=server_id, label=f"Bulk {action}",
+            "config.mod",
+            server_id=server_id,
+            label=f"Bulk {action}",
             detail={"action": f"bulk_{action}", "success_count": len(success)},
-            created_by=current_user.username, source="user"
+            created_by=current_user.username,
+            source="user",
         )
-        
+
     return {"success": success, "failed": failed}

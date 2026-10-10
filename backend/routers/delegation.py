@@ -20,6 +20,7 @@
   - 委任先は常に「自分が持たない権限を他者へ付与できない」制約を受ける。
 実効制約の合成・チェックは services/delegation_service.py に集約する。
 """
+
 import json
 from typing import Any, List, Optional
 
@@ -44,8 +45,12 @@ def _err(status_code: int, i18n_key: str) -> HTTPException:
 
 
 def _audit(
-    db: AsyncSession, actor: User, action: str, target: str,
-    request: Optional[Request], detail: Any = None,
+    db: AsyncSession,
+    actor: User,
+    action: str,
+    target: str,
+    request: Optional[Request],
+    detail: Any = None,
 ):
     """[今回改修] 監査記録は services/audit_service.py に一元化。"""
     audit_service.record(db, action, actor=actor, target=target, detail=detail, request=request)
@@ -59,9 +64,7 @@ async def _get_rule_or_404(db: AsyncSession, rule_id: str) -> DelegationRule:
 
 
 async def _get_user_or_404(db: AsyncSession, user_id: str) -> User:
-    user = (await db.execute(
-        select(User).where(User.id == user_id)
-    )).scalar_one_or_none()
+    user = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
     if not user:
         raise _err(404, "delegation.error_delegatee_not_found")
     return user
@@ -100,9 +103,7 @@ async def _validate_rule_references(
 
     role_list = [str(x) for x in role_ids or []]
     if role_list:
-        rows = (await db.execute(
-            select(Role.id).where(Role.id.in_(role_list))
-        )).all()
+        rows = (await db.execute(select(Role.id).where(Role.id.in_(role_list)))).all()
         existing = {r[0] for r in rows}
         missing = [i for i in role_list if i not in existing]
         if missing:
@@ -110,9 +111,7 @@ async def _validate_rule_references(
 
     perm_list = [str(x) for x in permission_keys or []]
     if perm_list:
-        rows = (await db.execute(
-            select(Permission.key).where(Permission.key.in_(perm_list))
-        )).all()
+        rows = (await db.execute(select(Permission.key).where(Permission.key.in_(perm_list)))).all()
         existing = {r[0] for r in rows}
         missing = [i for i in perm_list if i not in existing]
         if missing:
@@ -121,9 +120,7 @@ async def _validate_rule_references(
     # サーバー範囲の存在チェック (\"*\" はスキップ)
     server_list = [str(x) for x in server_ids or [] if str(x) != deleg.SERVER_ALL]
     if server_list:
-        rows = (await db.execute(
-            select(MinecraftServer.id).where(MinecraftServer.id.in_(server_list))
-        )).all()
+        rows = (await db.execute(select(MinecraftServer.id).where(MinecraftServer.id.in_(server_list)))).all()
         existing = {r[0] for r in rows}
         missing = [i for i in server_list if i not in existing]
         if missing:
@@ -179,12 +176,14 @@ async def create_rule(
         payload.allowed_server_ids,
     )
 
-    exists = (await db.execute(
-        select(DelegationRule).where(
-            DelegationRule.granter_id == current_user.id,
-            DelegationRule.delegatee_id == payload.delegatee_id,
+    exists = (
+        await db.execute(
+            select(DelegationRule).where(
+                DelegationRule.granter_id == current_user.id,
+                DelegationRule.delegatee_id == payload.delegatee_id,
+            )
         )
-    )).scalar_one_or_none()
+    ).scalar_one_or_none()
     if exists is not None:
         raise _err(400, "delegation.error_already_exists")
 
@@ -209,11 +208,15 @@ async def create_rule(
     await db.refresh(rule)
     # [今回追加] 委任の作成は高危険操作として管理者へ通知 + 委任先へ権限変更通知
     await secnotify.notify_high_risk_operation(
-        actor=current_user.username, action="delegation.create",
+        actor=current_user.username,
+        action="delegation.create",
         target=f"{current_user.username}->{delegatee.username}",
     )
     await secnotify.notify_permission_changed(
-        delegatee.id, actor=current_user.username, change="delegation", detail="",
+        delegatee.id,
+        actor=current_user.username,
+        change="delegation",
+        detail="",
     )
     return await deleg.rule_to_dict(db, rule)
 
@@ -244,13 +247,15 @@ async def update_rule(
         delegatee = await _get_user_or_404(db, new_delegatee_id)
         if getattr(delegatee, "role", "user") == "admin":
             raise _err(400, "delegation.error_delegatee_admin")
-        dup = (await db.execute(
-            select(DelegationRule).where(
-                DelegationRule.granter_id == rule.granter_id,
-                DelegationRule.delegatee_id == new_delegatee_id,
-                DelegationRule.id != rule.id,
+        dup = (
+            await db.execute(
+                select(DelegationRule).where(
+                    DelegationRule.granter_id == rule.granter_id,
+                    DelegationRule.delegatee_id == new_delegatee_id,
+                    DelegationRule.id != rule.id,
+                )
             )
-        )).scalar_one_or_none()
+        ).scalar_one_or_none()
         if dup is not None:
             raise _err(400, "delegation.error_delegatee_taken")
         rule.delegatee_id = new_delegatee_id
@@ -283,24 +288,23 @@ async def update_rule(
         if "*" in servers and len(servers) > 1:
             raise _err(400, "delegation.error_star_must_be_alone")
         await _validate_rule_references(db, [], [], servers)
-        rule.allowed_server_ids = (
-            deleg.SERVER_ALL
-            if "*" in servers
-            else json.dumps(servers)
-        )
+        rule.allowed_server_ids = deleg.SERVER_ALL if "*" in servers else json.dumps(servers)
 
     # [今回追加] 委任内容の変更は委任先の権限に影響するためセッション失効
     await session_registry.revoke_all_sessions(db, rule.delegatee_id)
-    _audit(db, current_user, "delegation.update",
-           f"{current_user.username}->{rule.delegatee_id}", request)
+    _audit(db, current_user, "delegation.update", f"{current_user.username}->{rule.delegatee_id}", request)
     await db.commit()
     await db.refresh(rule)
     await secnotify.notify_high_risk_operation(
-        actor=current_user.username, action="delegation.update",
+        actor=current_user.username,
+        action="delegation.update",
         target=f"{current_user.username}->{rule.delegatee_id}",
     )
     await secnotify.notify_permission_changed(
-        rule.delegatee_id, actor=current_user.username, change="delegation", detail="",
+        rule.delegatee_id,
+        actor=current_user.username,
+        change="delegation",
+        detail="",
     )
     return await deleg.rule_to_dict(db, rule)
 
@@ -320,10 +324,15 @@ async def delete_rule(
     await db.delete(rule)
     await db.commit()
     await secnotify.notify_high_risk_operation(
-        actor=current_user.username, action="delegation.delete", target=delegatee_id,
+        actor=current_user.username,
+        action="delegation.delete",
+        target=delegatee_id,
     )
     await secnotify.notify_permission_changed(
-        delegatee_id, actor=current_user.username, change="delegation:revoked", detail="",
+        delegatee_id,
+        actor=current_user.username,
+        change="delegation:revoked",
+        detail="",
     )
     return {"message": "Deleted"}
 

@@ -53,6 +53,7 @@ SQLAlchemy データモデル定義。
   ・ServerTag / DiscordCredentialSet モデル (既存維持)
   ・User.permission_level / updated_at / token_invalid_before (既存維持)
 """
+
 import uuid
 from datetime import datetime, timezone
 
@@ -106,7 +107,10 @@ class User(Base):
     # [今回追加] ユーザーに割り当てられたロール群 (多対多)。
     # cascade で UserRole レコードのみ削除、Role 実体は保持する。
     role_links = relationship(
-        "UserRole", back_populates="user", lazy="select", cascade="all, delete-orphan",
+        "UserRole",
+        back_populates="user",
+        lazy="select",
+        cascade="all, delete-orphan",
     )
 
 
@@ -118,10 +122,9 @@ class Role(Base):
     ・description は任意説明。
     ・作成 / 更新日時は監査表示用。
     """
+
     __tablename__ = "roles"
-    __table_args__ = (
-        UniqueConstraint("name", name="uq_roles_name"),
-    )
+    __table_args__ = (UniqueConstraint("name", name="uq_roles_name"),)
     id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     name: Mapped[str] = mapped_column(String(64), index=True)
     description: Mapped[str] = mapped_column(String(256), default="", server_default="")
@@ -130,10 +133,16 @@ class Role(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
     permission_links = relationship(
-        "RolePermission", back_populates="role", lazy="select", cascade="all, delete-orphan",
+        "RolePermission",
+        back_populates="role",
+        lazy="select",
+        cascade="all, delete-orphan",
     )
     user_links = relationship(
-        "UserRole", back_populates="role", lazy="select", cascade="all, delete-orphan",
+        "UserRole",
+        back_populates="role",
+        lazy="select",
+        cascade="all, delete-orphan",
     )
 
 
@@ -145,26 +154,27 @@ class Permission(Base):
       DB は起動時 (create_default_permissions) にシード投入する。
     ・未登録 permission は「拒否」を基本とする (permission_service.user_has_permission)。
     """
+
     __tablename__ = "permissions"
-    __table_args__ = (
-        UniqueConstraint("key", name="uq_permissions_key"),
-    )
+    __table_args__ = (UniqueConstraint("key", name="uq_permissions_key"),)
     id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     key: Mapped[str] = mapped_column(String(128), index=True)
     description: Mapped[str] = mapped_column(String(256), default="", server_default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     role_links = relationship(
-        "RolePermission", back_populates="permission", lazy="select", cascade="all, delete-orphan",
+        "RolePermission",
+        back_populates="permission",
+        lazy="select",
+        cascade="all, delete-orphan",
     )
 
 
 class RolePermission(Base):
     """[今回追加] Role × Permission の中間テーブル (多対多)。"""
+
     __tablename__ = "role_permissions"
-    __table_args__ = (
-        UniqueConstraint("role_id", "permission_id", name="uq_role_permissions_role_perm"),
-    )
+    __table_args__ = (UniqueConstraint("role_id", "permission_id", name="uq_role_permissions_role_perm"),)
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     role_id: Mapped[str] = mapped_column(String, ForeignKey("roles.id", ondelete="CASCADE"), index=True)
     permission_id: Mapped[str] = mapped_column(String, ForeignKey("permissions.id", ondelete="CASCADE"), index=True)
@@ -180,10 +190,9 @@ class UserRole(Base):
     ・同一ユーザーに同じロールを二重付与しないよう (user_id, role_id) にユニーク制約。
     ・User / Role どちらの削除に対しても CASCADE で紐付けを掃除する。
     """
+
     __tablename__ = "user_roles"
-    __table_args__ = (
-        UniqueConstraint("user_id", "role_id", name="uq_user_roles_user_role"),
-    )
+    __table_args__ = (UniqueConstraint("user_id", "role_id", name="uq_user_roles_user_role"),)
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     user_id: Mapped[str] = mapped_column(String, ForeignKey("users.id", ondelete="CASCADE"), index=True)
     role_id: Mapped[str] = mapped_column(String, ForeignKey("roles.id", ondelete="CASCADE"), index=True)
@@ -232,21 +241,28 @@ class MinecraftServer(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
     backups = relationship("Backup", back_populates="server", lazy="select", cascade="all, delete-orphan")
-    scheduled_tasks = relationship("ScheduledTask", back_populates="server", lazy="select", cascade="all, delete-orphan")
+    scheduled_tasks = relationship(
+        "ScheduledTask", back_populates="server", lazy="select", cascade="all, delete-orphan"
+    )
     metrics = relationship("ServerMetric", back_populates="server", lazy="select", cascade="all, delete-orphan")
-    backup_profiles = relationship("BackupProfile", back_populates="server", lazy="select", cascade="all, delete-orphan")
-    scheduler_profiles = relationship("SchedulerProfile", back_populates="server", lazy="select", cascade="all, delete-orphan")
+    backup_profiles = relationship(
+        "BackupProfile", back_populates="server", lazy="select", cascade="all, delete-orphan"
+    )
+    scheduler_profiles = relationship(
+        "SchedulerProfile", back_populates="server", lazy="select", cascade="all, delete-orphan"
+    )
     tags = relationship("ServerTag", back_populates="server", lazy="select", cascade="all, delete-orphan")
     discord_credentials = relationship(
-        "DiscordCredentialSet", back_populates="server", lazy="select", cascade="all, delete-orphan",
+        "DiscordCredentialSet",
+        back_populates="server",
+        lazy="select",
+        cascade="all, delete-orphan",
     )
 
 
 class ServerTag(Base):
     __tablename__ = "server_tags"
-    __table_args__ = (
-        UniqueConstraint("server_id", "name", name="uq_server_tags_server_name"),
-    )
+    __table_args__ = (UniqueConstraint("server_id", "name", name="uq_server_tags_server_name"),)
     id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     server_id: Mapped[str] = mapped_column(String, ForeignKey("minecraft_servers.id"), index=True)
     name: Mapped[str] = mapped_column(String(64))
@@ -257,15 +273,16 @@ class ServerTag(Base):
 
 class DiscordCredentialSet(Base):
     __tablename__ = "discord_credential_sets"
-    __table_args__ = (
-        UniqueConstraint("scope", "server_id", "name", name="uq_discord_cred_scope_server_name"),
-    )
+    __table_args__ = (UniqueConstraint("scope", "server_id", "name", name="uq_discord_cred_scope_server_name"),)
     id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     name: Mapped[str] = mapped_column(String(128))
     kind: Mapped[str] = mapped_column(String(16), default="webhook")
     scope: Mapped[str] = mapped_column(String(16), default="global")
     server_id: Mapped[str | None] = mapped_column(
-        String, ForeignKey("minecraft_servers.id"), nullable=True, index=True,
+        String,
+        ForeignKey("minecraft_servers.id"),
+        nullable=True,
+        index=True,
     )
     secret_value: Mapped[str] = mapped_column(Text, default="")
     default_channel_id: Mapped[str] = mapped_column(String(64), default="")
@@ -387,10 +404,9 @@ class ServerMetric(Base):
     - (server_id, sampled_at) の複合一意制約で重複サンプルを防ぐ。
       timestamp と (server_id, sampled_at) にインデックスを付与する。
     """
+
     __tablename__ = "server_metrics"
-    __table_args__ = (
-        UniqueConstraint("server_id", "sampled_at", name="uq_server_metrics_sampled"),
-    )
+    __table_args__ = (UniqueConstraint("server_id", "sampled_at", name="uq_server_metrics_sampled"),)
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     server_id: Mapped[str] = mapped_column(String, ForeignKey("minecraft_servers.id"), index=True)
     # 旧カラム。sampled_at と同値を書き込む (既存クエリ互換のため残置)。
@@ -406,17 +422,17 @@ class ServerMetric(Base):
     tick_lag_ms: Mapped[float | None] = mapped_column(Float, nullable=True)
     # [今回追加: 監査 Phase1 / ダッシュボード改修] 拡張指標。
     # 全て nullable。取得不能なら NULL + 各 *_status で理由を表現する (捏造しない)。
-    player_max: Mapped[int | None] = mapped_column(Integer, nullable=True)            # C-13
-    host_cpu_percent: Mapped[float | None] = mapped_column(Float, nullable=True)      # 改修3
-    host_memory_percent: Mapped[float | None] = mapped_column(Float, nullable=True)   # 改修3
-    disk_used_percent: Mapped[float | None] = mapped_column(Float, nullable=True)     # 改修4
+    player_max: Mapped[int | None] = mapped_column(Integer, nullable=True)  # C-13
+    host_cpu_percent: Mapped[float | None] = mapped_column(Float, nullable=True)  # 改修3
+    host_memory_percent: Mapped[float | None] = mapped_column(Float, nullable=True)  # 改修3
+    disk_used_percent: Mapped[float | None] = mapped_column(Float, nullable=True)  # 改修4
     disk_free_mb: Mapped[float | None] = mapped_column(Float, nullable=True)
     disk_read_kbps: Mapped[float | None] = mapped_column(Float, nullable=True)
     disk_write_kbps: Mapped[float | None] = mapped_column(Float, nullable=True)
     net_sent_kbps: Mapped[float | None] = mapped_column(Float, nullable=True)
     net_recv_kbps: Mapped[float | None] = mapped_column(Float, nullable=True)
     io_wait_percent: Mapped[float | None] = mapped_column(Float, nullable=True)
-    entity_count: Mapped[int | None] = mapped_column(Integer, nullable=True)          # 改修5
+    entity_count: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 改修5
     tile_entity_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
     world_size_mb: Mapped[float | None] = mapped_column(Float, nullable=True)
     loaded_chunks_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
@@ -453,7 +469,10 @@ class AuditLog(Base):
     ip_address: Mapped[str] = mapped_column(String(64), default="")
     timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
     server_id: Mapped[str | None] = mapped_column(
-        String, ForeignKey("minecraft_servers.id", ondelete="SET NULL"), nullable=True, index=True,
+        String,
+        ForeignKey("minecraft_servers.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
     )
     user = relationship("User", back_populates="audit_logs")
     server = relationship("MinecraftServer")
@@ -472,14 +491,16 @@ class RoleServerScope(Base):
       が 1 つ以上ある場合のみ許可される (user_has_server_permission)。
     ・Role 削除時は CASCADE で紐付けを掃除する。
     """
+
     __tablename__ = "role_server_scopes"
-    __table_args__ = (
-        UniqueConstraint("role_id", "server_id", name="uq_role_server_scopes_role_server"),
-    )
+    __table_args__ = (UniqueConstraint("role_id", "server_id", name="uq_role_server_scopes_role_server"),)
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     role_id: Mapped[str] = mapped_column(String, ForeignKey("roles.id", ondelete="CASCADE"), index=True)
     server_id: Mapped[str | None] = mapped_column(
-        String, ForeignKey("minecraft_servers.id", ondelete="CASCADE"), nullable=True, index=True,
+        String,
+        ForeignKey("minecraft_servers.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
     )
     allow_all: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
@@ -504,25 +525,34 @@ class UserPermissionGrant(Base):
     ・User / MinecraftServer 削除時は CASCADE で紐付けを掃除する。
       (Permission は削除されない前提だが、万一削除された場合も CASCADE)。
     """
+
     __tablename__ = "user_permission_grants"
     __table_args__ = (
         UniqueConstraint(
-            "user_id", "permission_id", "server_id",
+            "user_id",
+            "permission_id",
+            "server_id",
             name="uq_user_permission_grants_user_key_server",
         ),
     )
     id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     user_id: Mapped[str] = mapped_column(
-        String, ForeignKey("users.id", ondelete="CASCADE"), index=True,
+        String,
+        ForeignKey("users.id", ondelete="CASCADE"),
+        index=True,
     )
     permission_id: Mapped[str] = mapped_column(
-        String, ForeignKey("permissions.id", ondelete="CASCADE"), index=True,
+        String,
+        ForeignKey("permissions.id", ondelete="CASCADE"),
+        index=True,
     )
     effect: Mapped[str] = mapped_column(String(8), default="allow", server_default="allow")
     # NULL = 全サーバー (グローバル)
     server_id: Mapped[str | None] = mapped_column(
-        String, ForeignKey("minecraft_servers.id", ondelete="CASCADE"),
-        nullable=True, index=True,
+        String,
+        ForeignKey("minecraft_servers.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
     )
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     reason: Mapped[str] = mapped_column(String(512), default="", server_default="")
@@ -552,10 +582,9 @@ class Usergroup(Base):
     実効権限はロール由来 + グループ由来 + 個別由来を合成して評価する
     (services/permission_service.py 参照)。
     """
+
     __tablename__ = "usergroups"
-    __table_args__ = (
-        UniqueConstraint("name", name="uq_usergroups_name"),
-    )
+    __table_args__ = (UniqueConstraint("name", name="uq_usergroups_name"),)
     id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     name: Mapped[str] = mapped_column(String(64), index=True)
     description: Mapped[str] = mapped_column(String(256), default="", server_default="")
@@ -563,28 +592,40 @@ class Usergroup(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
     member_links = relationship(
-        "GroupMember", back_populates="group", lazy="select", cascade="all, delete-orphan",
+        "GroupMember",
+        back_populates="group",
+        lazy="select",
+        cascade="all, delete-orphan",
     )
     role_links = relationship(
-        "GroupRole", back_populates="group", lazy="select", cascade="all, delete-orphan",
+        "GroupRole",
+        back_populates="group",
+        lazy="select",
+        cascade="all, delete-orphan",
     )
     permission_links = relationship(
-        "GroupPermissionGrant", back_populates="group", lazy="select", cascade="all, delete-orphan",
+        "GroupPermissionGrant",
+        back_populates="group",
+        lazy="select",
+        cascade="all, delete-orphan",
     )
 
 
 class GroupMember(Base):
     """[今回追加] グループ × ユーザーの中間テーブル (多対多)。"""
+
     __tablename__ = "group_members"
-    __table_args__ = (
-        UniqueConstraint("group_id", "user_id", name="uq_group_members_group_user"),
-    )
+    __table_args__ = (UniqueConstraint("group_id", "user_id", name="uq_group_members_group_user"),)
     id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     group_id: Mapped[str] = mapped_column(
-        String, ForeignKey("usergroups.id", ondelete="CASCADE"), index=True,
+        String,
+        ForeignKey("usergroups.id", ondelete="CASCADE"),
+        index=True,
     )
     user_id: Mapped[str] = mapped_column(
-        String, ForeignKey("users.id", ondelete="CASCADE"), index=True,
+        String,
+        ForeignKey("users.id", ondelete="CASCADE"),
+        index=True,
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
@@ -599,16 +640,19 @@ class GroupRole(Base):
     permission を「グループ由来」として取得する。サーバー依存権限は
     そのロールの「アクセス可能なサーバー」(RoleServerScope) の範囲内でのみ有効。
     """
+
     __tablename__ = "group_roles"
-    __table_args__ = (
-        UniqueConstraint("group_id", "role_id", name="uq_group_roles_group_role"),
-    )
+    __table_args__ = (UniqueConstraint("group_id", "role_id", name="uq_group_roles_group_role"),)
     id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     group_id: Mapped[str] = mapped_column(
-        String, ForeignKey("usergroups.id", ondelete="CASCADE"), index=True,
+        String,
+        ForeignKey("usergroups.id", ondelete="CASCADE"),
+        index=True,
     )
     role_id: Mapped[str] = mapped_column(
-        String, ForeignKey("roles.id", ondelete="CASCADE"), index=True,
+        String,
+        ForeignKey("roles.id", ondelete="CASCADE"),
+        index=True,
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
@@ -627,24 +671,33 @@ class GroupPermissionGrant(Base):
       - reason: 監査・管理上の理由メモ。
     同一グループ / キー / スコープに対して 1 レコードのみ保持する。
     """
+
     __tablename__ = "group_permission_grants"
     __table_args__ = (
         UniqueConstraint(
-            "group_id", "permission_id", "server_id",
+            "group_id",
+            "permission_id",
+            "server_id",
             name="uq_group_permission_grants_group_perm_server",
         ),
     )
     id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     group_id: Mapped[str] = mapped_column(
-        String, ForeignKey("usergroups.id", ondelete="CASCADE"), index=True,
+        String,
+        ForeignKey("usergroups.id", ondelete="CASCADE"),
+        index=True,
     )
     permission_id: Mapped[str] = mapped_column(
-        String, ForeignKey("permissions.id", ondelete="CASCADE"), index=True,
+        String,
+        ForeignKey("permissions.id", ondelete="CASCADE"),
+        index=True,
     )
     effect: Mapped[str] = mapped_column(String(8), default="allow", server_default="allow")
     server_id: Mapped[str | None] = mapped_column(
-        String, ForeignKey("minecraft_servers.id", ondelete="CASCADE"),
-        nullable=True, index=True,
+        String,
+        ForeignKey("minecraft_servers.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
     )
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     reason: Mapped[str] = mapped_column(String(512), default="", server_default="")
@@ -678,16 +731,19 @@ class DelegationRule(Base):
       それ以外はサーバー ID の JSON 配列。
     - 委任先は「自分が持たない権限を他者へ付与できない」制約も常に受ける。
     """
+
     __tablename__ = "delegation_rules"
-    __table_args__ = (
-        UniqueConstraint("granter_id", "delegatee_id", name="uq_delegation_rules_granter_delegatee"),
-    )
+    __table_args__ = (UniqueConstraint("granter_id", "delegatee_id", name="uq_delegation_rules_granter_delegatee"),)
     id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     granter_id: Mapped[str] = mapped_column(
-        String, ForeignKey("users.id", ondelete="CASCADE"), index=True,
+        String,
+        ForeignKey("users.id", ondelete="CASCADE"),
+        index=True,
     )
     delegatee_id: Mapped[str] = mapped_column(
-        String, ForeignKey("users.id", ondelete="CASCADE"), index=True,
+        String,
+        ForeignKey("users.id", ondelete="CASCADE"),
+        index=True,
     )
     max_permission_level: Mapped[int] = mapped_column(Integer, default=100, server_default="100")
     allowed_role_ids: Mapped[str] = mapped_column(Text, default="[]", server_default="[]")
@@ -710,6 +766,7 @@ class OAuthClientSecret(Base):
     プロバイダ (google_drive / onedrive / dropbox) ごとに 1 レコード。
     参照は OAuth コールバック / リフレッシュ時にバックエンド内でのみ行う。
     """
+
     __tablename__ = "oauth_client_secrets"
     id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     provider: Mapped[str] = mapped_column(String(32), unique=True, index=True)
@@ -731,13 +788,14 @@ class UserSession(Base):
     既存の users.token_invalid_before 方式と併用 (二重防御)。
     管理ロジックは services/session_registry.py に集約する。
     """
+
     __tablename__ = "user_sessions"
-    __table_args__ = (
-        UniqueConstraint("user_id", "jti", name="uq_user_sessions_user_jti"),
-    )
+    __table_args__ = (UniqueConstraint("user_id", "jti", name="uq_user_sessions_user_jti"),)
     id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     user_id: Mapped[str] = mapped_column(
-        String, ForeignKey("users.id", ondelete="CASCADE"), index=True,
+        String,
+        ForeignKey("users.id", ondelete="CASCADE"),
+        index=True,
     )
     # JWT ID (発行済みトークンの一意識別子)
     jti: Mapped[str] = mapped_column(String(64), index=True)
@@ -778,11 +836,14 @@ class AlertRule(Base):
     - action_config: 自動対応の JSON ({"action":"none|warning|backup_proposal|
       restart_proposal"})。破壊的操作は提案型のみで、自動再起動は行わない。
     """
+
     __tablename__ = "alert_rules"
     id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     server_id: Mapped[str | None] = mapped_column(
-        String, ForeignKey("minecraft_servers.id", ondelete="CASCADE"),
-        nullable=True, index=True,
+        String,
+        ForeignKey("minecraft_servers.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
     )
     name: Mapped[str] = mapped_column(String(128), default="", server_default="")
     metric: Mapped[str] = mapped_column(String(32), index=True)
@@ -816,13 +877,20 @@ class AlertIncident(Base):
       エンジンが再起動後もここから発火状態を復元できる (改修8)。
     - 担当者 assignee_id・確認者 acknowledged_by・解決者 resolved_by を保持する。
     """
+
     __tablename__ = "alert_incidents"
     id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     rule_id: Mapped[str | None] = mapped_column(
-        String, ForeignKey("alert_rules.id", ondelete="SET NULL"), nullable=True, index=True,
+        String,
+        ForeignKey("alert_rules.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
     )
     server_id: Mapped[str | None] = mapped_column(
-        String, ForeignKey("minecraft_servers.id", ondelete="CASCADE"), nullable=True, index=True,
+        String,
+        ForeignKey("minecraft_servers.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
     )
     metric: Mapped[str] = mapped_column(String(32), default="", server_default="")
     severity: Mapped[str] = mapped_column(String(16), default="warning", server_default="warning")
@@ -852,10 +920,13 @@ class AlertIncidentEntry(Base):
     関連イベント (グラフマーカーとの相関) は server_metric_events と
     時刻・サーバーで紐付くため、本テーブルには参照情報のみ記録する。
     """
+
     __tablename__ = "alert_incident_entries"
     id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     incident_id: Mapped[str] = mapped_column(
-        String, ForeignKey("alert_incidents.id", ondelete="CASCADE"), index=True,
+        String,
+        ForeignKey("alert_incidents.id", ondelete="CASCADE"),
+        index=True,
     )
     entry_type: Mapped[str] = mapped_column(String(16), default="comment", server_default="comment")
     actor: Mapped[str] = mapped_column(String(64), default="", server_default="")
@@ -875,13 +946,15 @@ class ServerMetricEvent(Base):
     - (server_id, event_type, occurred_at) の一意制約で同一イベントの
       重複記録を DB 層で防ぐ (改修10 テスト対象)。
     """
+
     __tablename__ = "server_metric_events"
-    __table_args__ = (
-        UniqueConstraint("server_id", "event_type", "occurred_at", name="uq_server_metric_events_dedup"),
-    )
+    __table_args__ = (UniqueConstraint("server_id", "event_type", "occurred_at", name="uq_server_metric_events_dedup"),)
     id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     server_id: Mapped[str | None] = mapped_column(
-        String, ForeignKey("minecraft_servers.id", ondelete="CASCADE"), nullable=True, index=True,
+        String,
+        ForeignKey("minecraft_servers.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
     )
     event_type: Mapped[str] = mapped_column(String(32), index=True)
     label: Mapped[str] = mapped_column(String(256), default="", server_default="")
@@ -908,13 +981,14 @@ class MetricRollup(Base):
     - 保持期間: app_settings.metrics_rollup_retention_days_{5m,1h,1d}
       (既定 90 / 366 / 1825 日、0 以下 = 無期限)。
     """
+
     __tablename__ = "metric_rollups"
-    __table_args__ = (
-        UniqueConstraint("server_id", "granularity", "bucket_start", name="uq_metric_rollups_bucket"),
-    )
+    __table_args__ = (UniqueConstraint("server_id", "granularity", "bucket_start", name="uq_metric_rollups_bucket"),)
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     server_id: Mapped[str] = mapped_column(
-        String, ForeignKey("minecraft_servers.id", ondelete="CASCADE"), index=True,
+        String,
+        ForeignKey("minecraft_servers.id", ondelete="CASCADE"),
+        index=True,
     )
     granularity: Mapped[str] = mapped_column(String(8), index=True)
     bucket_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
@@ -935,10 +1009,13 @@ class SavedView(Base):
     - shared_user_ids: share_scope="private" 時に個別共有するユーザー ID の JSON 配列。
     - 所有者 (owner_id) と管理者のみが更新 / 削除できる (ルーターで検証)。
     """
+
     __tablename__ = "saved_views"
     id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     owner_id: Mapped[str] = mapped_column(
-        String, ForeignKey("users.id", ondelete="CASCADE"), index=True,
+        String,
+        ForeignKey("users.id", ondelete="CASCADE"),
+        index=True,
     )
     name: Mapped[str] = mapped_column(String(128))
     config: Mapped[str] = mapped_column(Text, default="{}", server_default="{}")
@@ -960,15 +1037,14 @@ class PlayerSessionHash(Base):
     - 保持期限 (metrics_retention_days) 超過分は metrics_retention ジョブで自動削除。
     - ソルト再生成により、過去ハッシュはプレイヤー名と永久照合不能となり即時完全匿名化される。
     """
+
     __tablename__ = "player_session_hashes"
     __table_args__ = (
         Index("ix_player_session_hashes_server_time", "server_id", "sampled_at"),
         Index("ix_player_session_hashes_lookup", "server_id", "player_hash", "sampled_at"),
     )
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    server_id: Mapped[str] = mapped_column(
-        String, ForeignKey("minecraft_servers.id", ondelete="CASCADE"), index=True
-    )
+    server_id: Mapped[str] = mapped_column(String, ForeignKey("minecraft_servers.id", ondelete="CASCADE"), index=True)
     player_hash: Mapped[str] = mapped_column(String(64), index=True)
     sampled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
 
@@ -991,6 +1067,7 @@ class ImportSession(Base):
       チャンクの冪等再送・レジューム判定の根拠となる。
     - config_json には設定・警告・phase4_dispatched 等を格納する (§F-6)。
     """
+
     __tablename__ = "import_sessions"
     __table_args__ = (
         Index("ix_import_sessions_user_created", "user_id", "created_at"),
@@ -1015,7 +1092,9 @@ class ImportSession(Base):
     error_detail: Mapped[str] = mapped_column(Text, default="", server_default="")
     last_heartbeat: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     server_id: Mapped[str | None] = mapped_column(
-        String, ForeignKey("minecraft_servers.id"), nullable=True,
+        String,
+        ForeignKey("minecraft_servers.id"),
+        nullable=True,
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
@@ -1035,10 +1114,13 @@ class ImportTask(Base):
     セッションに紐づく実行単位 (Phase 4 等) を永続化する。
     インメモリの TaskManager と対になり、再起動後の復旧・履歴表示の根拠となる。
     """
+
     __tablename__ = "import_tasks"
     task_id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid7)
     session_id: Mapped[str] = mapped_column(
-        String(36), ForeignKey("import_sessions.id"), index=True,
+        String(36),
+        ForeignKey("import_sessions.id"),
+        index=True,
     )
     phase: Mapped[str] = mapped_column(String(24))
     status: Mapped[str] = mapped_column(String(16), default="running", server_default="running")

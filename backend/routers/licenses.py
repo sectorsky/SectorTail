@@ -37,6 +37,7 @@
   読み取り専用の公開情報のため、既存の共有 limiter による個別レート制限は適用せず、
   グローバル例外ハンドラ / CORS 設定の枠組み内で動作させる。
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -105,7 +106,7 @@ def _load(filename: str) -> Any:
         # BOM 付き UTF-8 は先頭 3 バイトを除去してからパースする
         # (i18n.py は BOM を拒否するが、本 API は生成物を寛容に受理する方針)。
         if raw.startswith(b"\xef\xbb\xbf"):
-            raw = raw[len(b"\xef\xbb\xbf"):]
+            raw = raw[len(b"\xef\xbb\xbf") :]
         value = json.loads(raw.decode("utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError):
         logger.error("License data file is corrupted: %s", path)
@@ -135,9 +136,7 @@ def _rebuild_python_index(data: Any) -> None:
             continue
         entry_id = _python_id(entry)
         if entry_id in _python_index:
-            logger.warning(
-                "Duplicate python license id detected (first wins): %s", entry_id
-            )
+            logger.warning("Duplicate python license id detected (first wins): %s", entry_id)
             continue
         _python_index[entry_id] = entry
 
@@ -218,10 +217,7 @@ async def get_summary(response: Response):
     node_pkgs = _node_packages(_load(_NODE_FILE))
     python_pkgs = _python_packages(_load(_PYTHON_FILE))
 
-    node_summary = [
-        {"id": pkg_id, **_strip_summary(entry)}
-        for pkg_id, entry in node_pkgs.items()
-    ]
+    node_summary = [{"id": pkg_id, **_strip_summary(entry)} for pkg_id, entry in node_pkgs.items()]
     python_summary = []
     for entry in python_pkgs:
         if not isinstance(entry, dict):

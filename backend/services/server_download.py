@@ -16,6 +16,7 @@ from core.platform_utils import is_termux
 from models import MinecraftServer
 from services.task_manager import TaskManager
 from services.java_manager import ensure_java
+
 # NeoForge / Forge: ダウンロード・インストールの主要イベントを通知センター /
 # 通知タブへ反映させるため、既存バックアップと同じ NotificationService を再利用する。
 from services.notification_service import NotificationService
@@ -133,17 +134,14 @@ async def _emit_server_setup_notification(
 
 
 async def _fetch_forge_versions(mc_version: str) -> Dict[str, Any]:
-    meta_url = (
-        "https://files.minecraftforge.net/net/minecraftforge/forge/"
-        "maven-metadata.json"
-    )
+    meta_url = "https://files.minecraftforge.net/net/minecraftforge/forge/maven-metadata.json"
     try:
         async with httpx.AsyncClient(timeout=20, follow_redirects=True) as client:
             resp = await client.get(meta_url)
             resp.raise_for_status()
             data = resp.json()
 
-        forge_builds: list[str] = data.get(mc_version,[])
+        forge_builds: list[str] = data.get(mc_version, [])
         if not forge_builds:
             for key in data:
                 if key.startswith(mc_version):
@@ -151,25 +149,22 @@ async def _fetch_forge_versions(mc_version: str) -> Dict[str, Any]:
                     break
 
         if not forge_builds:
-            return {"latest": None, "recommended": None, "versions":[]}
+            return {"latest": None, "recommended": None, "versions": []}
 
-        promo_url = (
-            "https://files.minecraftforge.net/net/minecraftforge/forge/"
-            "promotions_slim.json"
-        )
+        promo_url = "https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json"
         latest_ver = recommended_ver = None
         try:
             async with httpx.AsyncClient(timeout=15) as client:
                 promo = (await client.get(promo_url)).json()
             promos = promo.get("promos", {})
-            latest_ver     = promos.get(f"{mc_version}-latest")
+            latest_ver = promos.get(f"{mc_version}-latest")
             recommended_ver = promos.get(f"{mc_version}-recommended")
-        except Exception:
+        except ValueError:
             pass
 
         sorted_builds = sorted(
             forge_builds,
-            key=lambda v:[int(x) for x in re.split(r"[.\-]", v) if x.isdigit()],
+            key=lambda v: [int(x) for x in re.split(r"[.\-]", v) if x.isdigit()],
             reverse=True,
         )
         return {
@@ -177,9 +172,10 @@ async def _fetch_forge_versions(mc_version: str) -> Dict[str, Any]:
             "recommended": recommended_ver,
             "versions": sorted_builds[:30],
         }
-    except Exception as e:
+    except OSError as e:
         logger.warning(f"Failed to fetch Forge versions for {mc_version}: {e}")
-        return {"latest": None, "recommended": None, "versions":[]}
+        return {"latest": None, "recommended": None, "versions": []}
+
 
 async def _fetch_bedrock_latest_version(
     client: httpx.AsyncClient,
@@ -190,13 +186,10 @@ async def _fetch_bedrock_latest_version(
 
     is_win = _platform.system().lower() == "windows"
     os_key = "windows" if is_win else "linux"
-    GITHUB_JSON_URL = (
-        "https://raw.githubusercontent.com/Bedrock-OSS/"
-        "BDS-Versions/main/versions.json"
-    )
+    GITHUB_JSON_URL = "https://raw.githubusercontent.com/Bedrock-OSS/BDS-Versions/main/versions.json"
     GITHUB_HEADERS = {
         "User-Agent": "SectorTail-Server-Manager/1.0",
-        "Accept":     "application/json,text/plain,*/*",
+        "Accept": "application/json,text/plain,*/*",
     }
 
     def _parse_version(json_data: dict) -> Optional[str]:
@@ -206,7 +199,7 @@ async def _fetch_bedrock_latest_version(
                 return None
             stable = os_section.get("stable")
             if not stable:
-                versions = os_section.get("versions",[])
+                versions = os_section.get("versions", [])
                 if isinstance(versions, list) and versions:
                     stable = versions[-1]
             if not stable:
@@ -221,14 +214,16 @@ async def _fetch_bedrock_latest_version(
     try:
         logger.info(f"Bedrock Phase1: httpx → {GITHUB_JSON_URL}")
         resp = await client.get(
-            GITHUB_JSON_URL, headers=GITHUB_HEADERS,
-            follow_redirects=True, timeout=20,
+            GITHUB_JSON_URL,
+            headers=GITHUB_HEADERS,
+            follow_redirects=True,
+            timeout=20,
         )
         logger.info(f"Phase1: HTTP {resp.status_code}")
         if resp.status_code == 200:
             try:
                 json_data = resp.json()
-            except Exception:
+            except ValueError:
                 json_data = {}
             version = _parse_version(json_data)
             if version:
@@ -236,15 +231,21 @@ async def _fetch_bedrock_latest_version(
             logger.warning("Phase1: JSON OK but no stable version found")
         else:
             logger.warning(f"Phase1: HTTP {resp.status_code}")
-    except Exception as e:
+    except OSError as e:
         logger.warning(f"Phase1 failed: {type(e).__name__}: {e}")
 
     try:
         logger.info(f"Bedrock Phase2: curl → {GITHUB_JSON_URL}")
-        curl_cmd =[
-            "curl", "-s", "-L", "--max-time", "25",
-            "-H", f"User-Agent: {GITHUB_HEADERS['User-Agent']}",
-            "-H", f"Accept: {GITHUB_HEADERS['Accept']}",
+        curl_cmd = [
+            "curl",
+            "-s",
+            "-L",
+            "--max-time",
+            "25",
+            "-H",
+            f"User-Agent: {GITHUB_HEADERS['User-Agent']}",
+            "-H",
+            f"Accept: {GITHUB_HEADERS['Accept']}",
             GITHUB_JSON_URL,
         ]
         loop = asyncio.get_event_loop()
@@ -257,7 +258,7 @@ async def _fetch_bedrock_latest_version(
             logger.info(f"Phase2: curl OK ({len(curl_output)} chars)")
             try:
                 json_data = _json.loads(curl_output)
-            except Exception:
+            except ValueError:
                 json_data = {}
             version = _parse_version(json_data)
             if version:
@@ -268,7 +269,7 @@ async def _fetch_bedrock_latest_version(
             logger.warning(f"Phase2: curl exit {proc.returncode}: {stderr_out}")
     except FileNotFoundError:
         logger.warning("Phase2: curl not found")
-    except Exception as e:
+    except OSError as e:
         logger.warning(f"Phase2 failed: {type(e).__name__}: {e}")
 
     logger.error(
@@ -327,7 +328,7 @@ def _installer_overall(downloaded_ratio: float) -> int:
 
 async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str = "") -> bool:
     server_dir = server.directory
-    mc_version  = (server.mc_version or "").strip()
+    mc_version = (server.mc_version or "").strip()
     server_type = server.server_type.lower()
     os.makedirs(server_dir, exist_ok=True)
 
@@ -347,11 +348,15 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
     if initial_task_id:
         TaskManager.update(initial_task_id, 1, "i18n:servers.server_setup_preparing")
 
-    async def _notify_progress(overall: int, message_key: str, *,
-                               sub_progress: Optional[int] = None,
-                               sub_label_key: Optional[str] = None,
-                               clear_sub: bool = False,
-                               **msg_params: Any) -> None:
+    async def _notify_progress(
+        overall: int,
+        message_key: str,
+        *,
+        sub_progress: Optional[int] = None,
+        sub_label_key: Optional[str] = None,
+        clear_sub: bool = False,
+        **msg_params: Any,
+    ) -> None:
         """setup_notif_id を伴う進捗更新の簡易ラッパ (改修④)。"""
         nonlocal setup_notif_id
         setup_notif_id = await _emit_server_setup_notification(
@@ -367,17 +372,16 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
 
     try:
         async with httpx.AsyncClient(
-        timeout=300,
-        follow_redirects=True,
-        headers={
-            "User-Agent": (
-                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-                "AppleWebKit/537.36 (KHTML, like Gecko) "
-                "Chrome/122.0.0.0 Safari/537.36"
-            ),
-        },
-    ) as client:
-
+            timeout=300,
+            follow_redirects=True,
+            headers={
+                "User-Agent": (
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                    "AppleWebKit/537.36 (KHTML, like Gecko) "
+                    "Chrome/122.0.0.0 Safari/537.36"
+                ),
+            },
+        ) as client:
             if server_type == "paper":
                 # Extract build number from jar_file if possible (e.g., paper-1.21.4-127.jar)
                 build_num = None
@@ -391,7 +395,7 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                     resp = await client.get(builds_url)
                     resp.raise_for_status()
                     builds_data = resp.json()
-                    build_ids = builds_data.get("builds",[])
+                    build_ids = builds_data.get("builds", [])
                     if not build_ids:
                         raise ValueError(f"Paper builds not found for {mc_version}")
                     build_num = sorted(build_ids, reverse=True)[0]
@@ -418,10 +422,13 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                     detail=dl_url,
                 )
                 await _notify_progress(
-                    1, "servers.server_setup_downloading",
+                    1,
+                    "servers.server_setup_downloading",
                     server=server.display_name or server.name or "",
-                    type=server_type, version=mc_version,
-                    sub_progress=0, sub_label_key="tasks.phase_downloading",
+                    type=server_type,
+                    version=mc_version,
+                    sub_progress=0,
+                    sub_label_key="tasks.phase_downloading",
                 )
                 reporter = _ProgressReporter(task.id, detail=dl_url)
                 async with client.stream("GET", dl_url) as r:
@@ -437,10 +444,13 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                                 reporter.emit(pct)
                                 # 改修④: 通知レコード側も同じペースで全体進捗を更新
                                 await _notify_progress(
-                                    max(1, pct), "servers.server_setup_downloading",
+                                    max(1, pct),
+                                    "servers.server_setup_downloading",
                                     server=server.display_name or server.name or "",
-                                    type=server_type, version=mc_version,
-                                    sub_progress=pct, sub_label_key="tasks.phase_downloading",
+                                    type=server_type,
+                                    version=mc_version,
+                                    sub_progress=pct,
+                                    sub_label_key="tasks.phase_downloading",
                                 )
                 TaskManager.done(task.id)
 
@@ -449,7 +459,7 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                 resp = await client.get(manifest_url)
                 resp.raise_for_status()
                 data = resp.json()
-                versions = data.get("versions",[])
+                versions = data.get("versions", [])
                 ver_info = next((v for v in versions if v["id"] == mc_version), None)
                 if not ver_info:
                     latest_release = data.get("latest", {}).get("release", "")
@@ -458,7 +468,7 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                     raise ValueError(f"Version {mc_version} not found in Mojang manifest")
                 ver_resp = await client.get(ver_info["url"])
                 ver_resp.raise_for_status()
-                dl_url   = ver_resp.json()["downloads"]["server"]["url"]
+                dl_url = ver_resp.json()["downloads"]["server"]["url"]
                 jar_path = os.path.join(server_dir, server.jar_file)
                 logger.info(f"Downloading Vanilla JAR → {jar_path}")
                 task = TaskManager.create(
@@ -468,10 +478,13 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                     detail=dl_url,
                 )
                 await _notify_progress(
-                    1, "servers.server_setup_downloading",
+                    1,
+                    "servers.server_setup_downloading",
                     server=server.display_name or server.name or "",
-                    type=server_type, version=mc_version,
-                    sub_progress=0, sub_label_key="tasks.phase_downloading",
+                    type=server_type,
+                    version=mc_version,
+                    sub_progress=0,
+                    sub_label_key="tasks.phase_downloading",
                 )
                 reporter = _ProgressReporter(task.id, detail=dl_url)
                 async with client.stream("GET", dl_url) as r:
@@ -486,10 +499,13 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                                 pct = max(1, int(downloaded * 100 / total))
                                 reporter.emit(pct)
                                 await _notify_progress(
-                                    max(1, pct), "servers.server_setup_downloading",
+                                    max(1, pct),
+                                    "servers.server_setup_downloading",
                                     server=server.display_name or server.name or "",
-                                    type=server_type, version=mc_version,
-                                    sub_progress=pct, sub_label_key="tasks.phase_downloading",
+                                    type=server_type,
+                                    version=mc_version,
+                                    sub_progress=pct,
+                                    sub_label_key="tasks.phase_downloading",
                                 )
                 TaskManager.done(task.id)
 
@@ -510,14 +526,14 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
 
                 if not forge_version:
                     fv = await _fetch_forge_versions(mc_version)
-                    forge_version = fv.get("recommended") or fv.get("latest") or (
-                        fv["versions"][0] if fv["versions"] else None
+                    forge_version = (
+                        fv.get("recommended") or fv.get("latest") or (fv["versions"][0] if fv["versions"] else None)
                     )
                 if not forge_version:
                     raise ValueError(f"No Forge version found for MC {mc_version}")
 
                 installer_name = f"forge-{mc_version}-{forge_version}-installer.jar"
-                installer_url  = (
+                installer_url = (
                     f"https://maven.minecraftforge.net/net/minecraftforge/forge/"
                     f"{mc_version}-{forge_version}/"
                     f"{installer_name}"
@@ -536,11 +552,13 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                     TaskManager.done(initial_task_id)
 
                 await _notify_progress(
-                    1, "servers.server_setup_downloading",
+                    1,
+                    "servers.server_setup_downloading",
                     server=server.display_name or server.name or "",
                     type=server_type,
                     version=f"{mc_version}-{forge_version}",
-                    sub_progress=0, sub_label_key="tasks.phase_downloading",
+                    sub_progress=0,
+                    sub_label_key="tasks.phase_downloading",
                 )
                 reporter = _ProgressReporter(forge_task.id, detail=installer_url)
                 async with client.stream("GET", installer_url) as forge_stream:
@@ -582,11 +600,13 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                     java_ver_to_use = "26.1"
 
                 await _notify_progress(
-                    60, "servers.server_setup_installing",
+                    60,
+                    "servers.server_setup_installing",
                     server=server.display_name or server.name or "",
                     type=server_type,
                     version=f"{mc_version}-{forge_version}",
-                    sub_progress=0, sub_label_key="tasks.phase_installing",
+                    sub_progress=0,
+                    sub_label_key="tasks.phase_installing",
                 )
                 java_path = await ensure_java(java_ver_to_use)
 
@@ -606,7 +626,10 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
 
                 logger.info(f"Running Forge --installServer in {server_dir} with Java {java_path}")
                 proc = await asyncio.create_subprocess_exec(
-                    java_path, "-jar", installer_name, "--installServer",
+                    java_path,
+                    "-jar",
+                    installer_name,
+                    "--installServer",
                     cwd=server_dir,
                     env=env,
                     stdout=asyncio.subprocess.PIPE,
@@ -667,10 +690,7 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                 run_script_linux = os.path.join(server_dir, "run.sh")
                 libraries_dir = os.path.join(server_dir, "libraries")
 
-                has_run_script = (
-                    os.path.isfile(run_script_win) or
-                    os.path.isfile(run_script_linux)
-                )
+                has_run_script = os.path.isfile(run_script_win) or os.path.isfile(run_script_linux)
                 has_libraries = os.path.isdir(libraries_dir)
 
                 if not has_run_script and not has_libraries:
@@ -698,7 +718,7 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                         st = os.stat(run_script_linux)
                         os.chmod(run_script_linux, st.st_mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH)
                         logger.info(f"chmod +x applied to {run_script_linux}")
-                    except Exception as e:
+                    except OSError as e:
                         logger.warning(f"chmod failed: {e}")
 
                 logger.info(
@@ -761,9 +781,9 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                     raise ValueError(msg)
 
                 installer_name = f"neoforge-{neoforge_version}-installer.jar"
-                installer_url  = _build_neoforge_installer_url(neoforge_version)
+                installer_url = _build_neoforge_installer_url(neoforge_version)
                 installer_path = os.path.join(server_dir, installer_name)
-                installer_tmp  = installer_path + ".part"
+                installer_tmp = installer_path + ".part"
 
                 logger.info(f"Downloading NeoForge installer: {installer_url}")
 
@@ -779,10 +799,13 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                     TaskManager.done(initial_task_id)
 
                 await _notify_progress(
-                    1, "servers.server_setup_downloading",
+                    1,
+                    "servers.server_setup_downloading",
                     server=server.display_name or server.name or "",
-                    type=server_type, version=neoforge_version,
-                    sub_progress=0, sub_label_key="tasks.phase_downloading",
+                    type=server_type,
+                    version=neoforge_version,
+                    sub_progress=0,
+                    sub_label_key="tasks.phase_downloading",
                 )
                 reporter = _ProgressReporter(neoforge_dl_task.id, detail=installer_url)
 
@@ -804,7 +827,8 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                                         _installer_overall(ratio),
                                         "servers.server_setup_downloading",
                                         server=server.display_name or server.name or "",
-                                        type=server_type, version=neoforge_version,
+                                        type=server_type,
+                                        version=neoforge_version,
                                         sub_progress=dl_pct,
                                         sub_label_key="tasks.phase_downloading",
                                     )
@@ -817,7 +841,7 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                     try:
                         if os.path.exists(installer_tmp):
                             os.remove(installer_tmp)
-                    except Exception:
+                    except ValueError:
                         pass
                     TaskManager.error(neoforge_dl_task.id, str(dl_exc)[:200])
                     await _emit_server_setup_notification(
@@ -847,10 +871,13 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                 TaskManager.update(nf_install_task.id, 1, "i18n:tasks.phase_installing")
 
                 await _notify_progress(
-                    60, "servers.server_setup_installing",
+                    60,
+                    "servers.server_setup_installing",
                     server=server.display_name or server.name or "",
-                    type=server_type, version=neoforge_version,
-                    sub_progress=0, sub_label_key="tasks.phase_installing",
+                    type=server_type,
+                    version=neoforge_version,
+                    sub_progress=0,
+                    sub_label_key="tasks.phase_installing",
                 )
 
                 # Java 解決: 既存ロジックを再利用する。
@@ -889,12 +916,13 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                             break
                     env[path_key] = f"{java_bin_dir}{os.pathsep}{env.get(path_key, '')}"
 
-                logger.info(
-                    f"Running NeoForge --installServer in {server_dir} with Java {java_path}"
-                )
+                logger.info(f"Running NeoForge --installServer in {server_dir} with Java {java_path}")
                 try:
                     proc = await asyncio.create_subprocess_exec(
-                        java_path, "-jar", installer_name, "--installServer",
+                        java_path,
+                        "-jar",
+                        installer_name,
+                        "--installServer",
                         cwd=server_dir,
                         env=env,
                         stdout=asyncio.subprocess.PIPE,
@@ -940,7 +968,8 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                                     60 + int(sub_pct * 0.35),
                                     "servers.server_setup_installing",
                                     server=server.display_name or server.name or "",
-                                    type=server_type, version=neoforge_version,
+                                    type=server_type,
+                                    version=neoforge_version,
                                     sub_progress=sub_pct,
                                     sub_label_key="tasks.phase_installing",
                                 )
@@ -971,10 +1000,7 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                 user_jvm_args = os.path.join(server_dir, "user_jvm_args.txt")
                 libraries_dir = os.path.join(server_dir, "libraries")
 
-                has_run_script = (
-                    os.path.isfile(run_script_win) or
-                    os.path.isfile(run_script_linux)
-                )
+                has_run_script = os.path.isfile(run_script_win) or os.path.isfile(run_script_linux)
                 has_libraries = os.path.isdir(libraries_dir)
                 has_user_jvm_args = os.path.isfile(user_jvm_args)
 
@@ -984,8 +1010,7 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                 # チェックされる。
                 if not (has_run_script or has_user_jvm_args) and not has_libraries:
                     logger.error(
-                        f"NeoForge installer ran but expected artifacts not found. "
-                        f"Contents: {os.listdir(server_dir)}"
+                        f"NeoForge installer ran but expected artifacts not found. Contents: {os.listdir(server_dir)}"
                     )
                     await _emit_server_setup_notification(
                         server=server,
@@ -1011,7 +1036,7 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                             st.st_mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH,
                         )
                         logger.info(f"chmod +x applied to {run_script_linux}")
-                    except Exception as e:
+                    except OSError as e:
                         logger.warning(f"chmod failed: {e}")
 
                 logger.info(
@@ -1038,6 +1063,7 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                 return True
 
             elif server_type == "fabric":
+
                 def _parse_fabric_args(jvm_args_str: str):
                     loader = installer = None
                     for part in (jvm_args_str or "").split():
@@ -1100,11 +1126,13 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                     detail=fabric_jar_url,
                 )
                 await _notify_progress(
-                    1, "servers.server_setup_downloading",
+                    1,
+                    "servers.server_setup_downloading",
                     server=server.display_name or server.name or "",
                     type=server_type,
                     version=f"{mc_version} loader-{fabric_loader_ver}",
-                    sub_progress=0, sub_label_key="tasks.phase_downloading",
+                    sub_progress=0,
+                    sub_label_key="tasks.phase_downloading",
                 )
                 reporter = _ProgressReporter(task_fab.id, detail=fabric_jar_url)
                 async with client.stream("GET", fabric_jar_url, timeout=120) as r_fab:
@@ -1120,7 +1148,8 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                                 pct = max(1, int(downloaded_fab * 100 / total_fab))
                                 reporter.emit(pct)
                                 await _notify_progress(
-                                    max(1, pct), "servers.server_setup_downloading",
+                                    max(1, pct),
+                                    "servers.server_setup_downloading",
                                     server=server.display_name or server.name or "",
                                     type=server_type,
                                     version=f"{mc_version} loader-{fabric_loader_ver}",
@@ -1144,11 +1173,13 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                     server.fabric_installer_version = fabric_installer_ver
                     # jvm_args からメタトークンを除去してクリーン化
                     server.jvm_args = " ".join(
-                        t for t in (server.jvm_args or "").split()
+                        t
+                        for t in (server.jvm_args or "").split()
                         if not t.startswith(("fabric_loader=", "fabric_installer="))
                     )
                     async with AsyncSessionLocal() as session:
                         from sqlalchemy import update as _sa_update
+
                         await session.execute(
                             _sa_update(MinecraftServer)
                             .where(MinecraftServer.id == server.id)
@@ -1208,17 +1239,20 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                 )
                 TaskManager.update(task.id, 5, dl_url)
                 await _notify_progress(
-                    1, "servers.server_setup_downloading",
+                    1,
+                    "servers.server_setup_downloading",
                     server=server.display_name or server.name or "",
-                    type=server_type, version=bedrock_version,
-                    sub_progress=0, sub_label_key="tasks.phase_downloading",
+                    type=server_type,
+                    version=bedrock_version,
+                    sub_progress=0,
+                    sub_label_key="tasks.phase_downloading",
                 )
                 reporter = _ProgressReporter(task.id, detail=dl_url)
                 async with client.stream("GET", dl_url) as r:
                     r.raise_for_status()
                     total = int(r.headers.get("content-length", 0))
                     downloaded = 0
-                    chunks_list =[]
+                    chunks_list = []
                     async for chunk in r.aiter_bytes(65536):
                         chunks_list.append(chunk)
                         downloaded += len(chunk)
@@ -1228,9 +1262,11 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                             pct = max(5, int(5 + ratio * 75))
                             reporter.emit(pct)
                             await _notify_progress(
-                                pct, "servers.server_setup_downloading",
+                                pct,
+                                "servers.server_setup_downloading",
                                 server=server.display_name or server.name or "",
-                                type=server_type, version=bedrock_version,
+                                type=server_type,
+                                version=bedrock_version,
                                 sub_progress=max(1, int(ratio * 100)),
                                 sub_label_key="tasks.phase_downloading",
                             )
@@ -1241,10 +1277,11 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                     content = resp_content
                     headers = r.headers
                     url = r.url
+
                 resp = _FakeResp()
 
                 if not bedrock_version:
-                    for src in[str(resp.url), resp.headers.get("content-disposition", "")]:
+                    for src in [str(resp.url), resp.headers.get("content-disposition", "")]:
                         m = re.search(r"bedrock-server-([\d.]+)\.zip", src)
                         if m:
                             bedrock_version = m.group(1)
@@ -1252,10 +1289,13 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
 
                 TaskManager.update(task.id, 82, "i18n:tasks.phase_extracting")
                 await _notify_progress(
-                    82, "servers.server_setup_extracting",
+                    82,
+                    "servers.server_setup_extracting",
                     server=server.display_name or server.name or "",
-                    type=server_type, version=bedrock_version,
-                    sub_progress=0, sub_label_key="tasks.phase_extracting",
+                    type=server_type,
+                    version=bedrock_version,
+                    sub_progress=0,
+                    sub_label_key="tasks.phase_extracting",
                 )
 
                 def _extract_bedrock_zip(content_bytes, dest_dir, task_id):
@@ -1283,6 +1323,7 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                 # 相当のフォールバックで生成する。
                 try:
                     from services.server_properties import sync_server_properties
+
                     _props_exist = os.path.isfile(os.path.join(server_dir, "server.properties"))
                     sync_server_properties(server, create=not _props_exist)
                     logger.info(
@@ -1295,10 +1336,13 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
 
                 TaskManager.update(task.id, 99, "i18n:tasks.phase_finalizing")
                 await _notify_progress(
-                    99, "servers.server_setup_extracting",
+                    99,
+                    "servers.server_setup_extracting",
                     server=server.display_name or server.name or "",
-                    type=server_type, version=bedrock_version,
-                    sub_progress=100, sub_label_key="tasks.phase_extracting",
+                    type=server_type,
+                    version=bedrock_version,
+                    sub_progress=100,
+                    sub_label_key="tasks.phase_extracting",
                 )
 
                 if not is_win:
@@ -1313,7 +1357,7 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                         vf.write(bedrock_version)
 
                 logger.info(f"Bedrock server ready at {server_dir} (v{bedrock_version})")
-                if 'task' in locals():
+                if "task" in locals():
                     TaskManager.update(task.id, 100, "i18n:tasks.status_done")
                     TaskManager.done(task.id)
 
@@ -1340,7 +1384,7 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
             clear_sub=True,
         )
         return True
-    except Exception as e:
+    except OSError as e:
         logger.error(f"Download failed for server {server.id}: {e}")
         for t in TaskManager.list_all():
             if str(t.server_id) == str(server.id) and t.status == "running":

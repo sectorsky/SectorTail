@@ -12,6 +12,7 @@
   本ユーティリティはあくまで読み取り。タイムゾーン設定の編集は
   routers/settings.py に従い AppSetting テーブル経由で行う。
 """
+
 from __future__ import annotations
 
 import logging
@@ -45,9 +46,7 @@ async def get_app_timezone(db: Any) -> str:
         from sqlalchemy import select
         from models import AppSetting
 
-        result = await db.execute(
-            select(AppSetting).where(AppSetting.key == "timezone")
-        )
+        result = await db.execute(select(AppSetting).where(AppSetting.key == "timezone"))
         row = result.scalar_one_or_none()
         if row and row.value:
             return str(row.value)

@@ -12,6 +12,7 @@ maybe_flatten(root):
 の考え方を拡張し、マーカー存在を必須条件として誤平坦化を防ぐ。
 OS 依存処理なし (pathlib のみ。shutil.move で同一 FS 内の移動を行う)。
 """
+
 from __future__ import annotations
 
 import logging

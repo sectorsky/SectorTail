@@ -11,6 +11,7 @@
   - 相対パスでの登録
   - パストラバーサルの拒否
 """
+
 import asyncio
 import os
 import sys
@@ -54,10 +55,14 @@ def app_ctx(tmp_path, monkeypatch):
             await conn.run_sync(
                 Base.metadata.create_all,
                 tables=[
-                    User.__table__, AuditLog.__table__, MinecraftServer.__table__,
-                    ImportSession.__table__, ImportTask.__table__,
+                    User.__table__,
+                    AuditLog.__table__,
+                    MinecraftServer.__table__,
+                    ImportSession.__table__,
+                    ImportTask.__table__,
                 ],
             )
+
     asyncio.run(_create())
 
     owner = _make_user("owner-1")
@@ -67,6 +72,7 @@ def app_ctx(tmp_path, monkeypatch):
         async with session_factory() as db:
             db.add_all([owner, other])
             await db.commit()
+
     asyncio.run(_seed())
 
     async def _get_db():

@@ -1,4 +1,5 @@
 """後方互換のための再エクスポート。"""
+
 from services.storage import (
     ADAPTERS,
     SUPPORTED_TYPES,

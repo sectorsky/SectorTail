@@ -31,7 +31,7 @@ def _set_sqlite_pragma(dbapi_connection, _connection_record):
     try:
         cursor.execute("PRAGMA foreign_keys=ON")
         cursor.execute("PRAGMA busy_timeout=5000")
-        # [Fix] 頻繁なポーリングとチャンク受信の並行処理による 
+        # [Fix] 頻繁なポーリングとチャンク受信の並行処理による
         # sqlite3.OperationalError: database is locked を防ぐため WAL モードを有効化
         cursor.execute("PRAGMA journal_mode=WAL")
         cursor.execute("PRAGMA synchronous=NORMAL")
@@ -199,18 +199,49 @@ async def _run_migrations(conn):
 # [今回追加: インポート刷新 Part 01 / REQ-001 / REQ-030] import 基盤テーブルの
 #   必須カラム一覧 (指示書 全体編 §F-1 / 契約 §H-2 の確定スキーマ)。
 _IMPORT_REQUIRED_COLUMNS: dict[str, frozenset] = {
-    "import_sessions": frozenset({
-        "id", "user_id", "import_type", "status", "target_server_name",
-        "display_name", "assigned_port", "port_secondary", "total_bytes",
-        "received_bytes", "total_files", "received_files", "next_chunk_index",
-        "commit_requested", "config_json", "error_code", "error_detail",
-        "last_heartbeat", "server_id", "created_at", "updated_at",
-        "completed_at", "cancelled_at", "failed_at", "deleted_at",
-    }),
-    "import_tasks": frozenset({
-        "task_id", "session_id", "phase", "status", "progress_percent",
-        "error_code", "detail_json", "created_at", "updated_at", "completed_at",
-    }),
+    "import_sessions": frozenset(
+        {
+            "id",
+            "user_id",
+            "import_type",
+            "status",
+            "target_server_name",
+            "display_name",
+            "assigned_port",
+            "port_secondary",
+            "total_bytes",
+            "received_bytes",
+            "total_files",
+            "received_files",
+            "next_chunk_index",
+            "commit_requested",
+            "config_json",
+            "error_code",
+            "error_detail",
+            "last_heartbeat",
+            "server_id",
+            "created_at",
+            "updated_at",
+            "completed_at",
+            "cancelled_at",
+            "failed_at",
+            "deleted_at",
+        }
+    ),
+    "import_tasks": frozenset(
+        {
+            "task_id",
+            "session_id",
+            "phase",
+            "status",
+            "progress_percent",
+            "error_code",
+            "detail_json",
+            "created_at",
+            "updated_at",
+            "completed_at",
+        }
+    ),
 }
 
 
@@ -227,9 +258,7 @@ async def _verify_import_tables(conn):
         existing = {row[1] for row in result.fetchall()}
         missing = required - existing
         if missing:
-            raise RuntimeError(
-                f"import 基盤テーブル '{table}' に必須カラムがありません: {sorted(missing)}"
-            )
+            raise RuntimeError(f"import 基盤テーブル '{table}' に必須カラムがありません: {sorted(missing)}")
 
 
 async def init_db():
@@ -300,6 +329,8 @@ async def get_db():
 async def migrate_metrics_retention_days():
     """Add the optional retention column for installations created before F-007."""
     async with engine.begin() as conn:
-        cols=await conn.run_sync(lambda c: [r[1] for r in c.exec_driver_sql("PRAGMA table_info(minecraft_servers)").fetchall()])
+        cols = await conn.run_sync(
+            lambda c: [r[1] for r in c.exec_driver_sql("PRAGMA table_info(minecraft_servers)").fetchall()]
+        )
         if "metrics_retention_days" not in cols:
             await conn.exec_driver_sql("ALTER TABLE minecraft_servers ADD COLUMN metrics_retention_days INTEGER")

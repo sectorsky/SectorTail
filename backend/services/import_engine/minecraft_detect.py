@@ -16,6 +16,7 @@ detect_server(root) -> DetectResult:
 Java バージョンの決定は java_manager.get_required_java (既存) を利用する。
 OS 依存処理なし (pathlib / 文字列処理のみ)。
 """
+
 from __future__ import annotations
 
 import logging
@@ -133,9 +134,7 @@ def detect_server(root: Path) -> DetectResult:
 
     # ── Bedrock 判定 ──
     is_bedrock = (
-        "bedrock_server" in names
-        or "bedrock_server.exe" in names
-        or props.get("enable-bedrock", "").lower() == "true"
+        "bedrock_server" in names or "bedrock_server.exe" in names or props.get("enable-bedrock", "").lower() == "true"
     )
     if is_bedrock:
         version = props.get("version") or props.get("level-name") or ""

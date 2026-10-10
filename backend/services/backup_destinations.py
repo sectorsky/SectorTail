@@ -15,6 +15,7 @@ OAuth クライアント ID / シークレットはリクエストに含めて�
     新スコープでは、ユーザーのマイドライブ全体 (+共有ドライブ) を列挙できる。
     (スコープの変更は認可 URL 生成側と、storage/cloud.py 側の両方で揃える。)
 """
+
 from __future__ import annotations
 
 import json
@@ -96,7 +97,10 @@ def build_oauth_start(request: dict[str, Any]) -> dict[str, Any]:
             "response_mode": "query",
             "state": state,
         }
-        return {"auth_url": f"https://login.microsoftonline.com/common/oauth2/v2.0/authorize?{urlencode(params)}", "state": state}
+        return {
+            "auth_url": f"https://login.microsoftonline.com/common/oauth2/v2.0/authorize?{urlencode(params)}",
+            "state": state,
+        }
     if storage_type == "dropbox":
         params = {
             "client_id": client_id,
@@ -110,7 +114,8 @@ def build_oauth_start(request: dict[str, Any]) -> dict[str, Any]:
 
 
 async def exchange_oauth_callback(
-    request: dict[str, Any], db=None,
+    request: dict[str, Any],
+    db=None,
 ) -> dict[str, Any]:
     """認可コードをアクセストークンに交換する。
 
@@ -128,6 +133,7 @@ async def exchange_oauth_callback(
         raise ValueError("type, code, client_id, redirect_uri are required")
     # [F-013] バックエンド金庫から client_secret を取得 (フロントは保持しない)
     from services import oauth_client_store
+
     client_secret = (await oauth_client_store.get_secret(db, storage_type, client_id)) if db is not None else None
     if not client_secret:
         raise ValueError("i18n:api.oauth.client_secret_not_configured")
@@ -189,7 +195,8 @@ async def exchange_oauth_callback(
 
 
 async def refresh_oauth(
-    request: dict[str, Any], db=None,
+    request: dict[str, Any],
+    db=None,
 ) -> dict[str, Any]:
     """refresh_token を使ってアクセストークンを更新する。
 
@@ -201,6 +208,7 @@ async def refresh_oauth(
     if not (storage_type and refresh_token and client_id):
         raise ValueError("type, refresh_token, client_id are required")
     from services import oauth_client_store
+
     client_secret = (await oauth_client_store.get_secret(db, storage_type, client_id)) if db is not None else ""
 
     token_url: str

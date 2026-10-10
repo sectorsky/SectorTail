@@ -31,6 +31,7 @@
     なっており、session.lock は最初から含まれないため、整合性チェックでも
     必須扱いされない (= UI に「欠損」として通知されない)。
 """
+
 import hashlib
 import os
 import tarfile

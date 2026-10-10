@@ -13,6 +13,7 @@
 
 OS 依存処理なし (標準ライブラリのみ。Windows / Ubuntu / Termux 共通)。
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -65,11 +66,11 @@ def resolve_rollup_retention_days(granularity: str, configured: Optional[int]) -
 class RetentionTarget:
     """削除対象 1 件分の計画 (表示と削除ジョブで共有する)。"""
 
-    layer: str            # "raw" | "rollup"
-    granularity: str      # raw は ""、rollup は "5m"/"1h"/"1d"
+    layer: str  # "raw" | "rollup"
+    granularity: str  # raw は ""、rollup は "5m"/"1h"/"1d"
     server_id: Optional[str]  # None = 全サーバー共通の既定
     server_name: str
-    days: int             # 実効保持日数 (0 = 無期限保持)
+    days: int  # 実効保持日数 (0 = 無期限保持)
     cutoff: Optional[datetime]  # None = 削除しない
 
 

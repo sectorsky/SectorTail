@@ -30,6 +30,7 @@ OS 依存処理なし (Windows / Ubuntu / Termux 共通)。パスは pathlib、
 ディスク空き確認は import_session_service._free_disk_bytes (Part 02 の安全側
 ヘルパー) を再利用する。
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -58,7 +59,7 @@ logger = logging.getLogger(__name__)
 _STREAM_READ_BYTES: int = 8 * 1024 * 1024
 
 # ストレージ定期再確認の閾値: 前回確認から 1GiB 受信するごとに再確認〔補完 C-23〕
-_STORAGE_RECHECK_INTERVAL_BYTES: int = 1 * 1024 ** 3
+_STORAGE_RECHECK_INTERVAL_BYTES: int = 1 * 1024**3
 
 # ステージング内のファイル名
 _ARCHIVE_FILE_NAME = "archive.bin"
@@ -101,6 +102,7 @@ _folder_semaphore = _folder_lock
 # エラー組み立て (§F-3 の安定コード形式。Part 02 の _err を再利用)
 # ──────────────────────────────────────────────
 
+
 def _err(status_code: int, code: str, i18n_key: str, params: Optional[dict[str, Any]] = None) -> HTTPException:
     return svc._err(status_code, code, i18n_key, params)
 
@@ -108,6 +110,7 @@ def _err(status_code: int, code: str, i18n_key: str, params: Optional[dict[str, 
 # ──────────────────────────────────────────────
 # config_json ヘルパー
 # ──────────────────────────────────────────────
+
 
 def _load_config(session: ImportSession) -> dict[str, Any]:
     """config_json を安全に辞書化する (破損時は空 dict。握りつぶしではなく安全側)。"""
@@ -126,6 +129,7 @@ def _save_config(session: ImportSession, config: dict[str, Any]) -> None:
 # ステージングパス
 # ──────────────────────────────────────────────
 
+
 def _staging_dir(session: ImportSession) -> Path:
     return svc.staging_dir_for(session.id)
 
@@ -142,6 +146,7 @@ def _manifest_staging_path(session: ImportSession) -> Path:
 # フォルダパスの多層防御 (現行 routers/servers.py L2563 付近のロジックを踏襲)
 # ──────────────────────────────────────────────
 
+
 def _normalize_rel_path(raw_path: str) -> str:
     """``X-File-Path`` (URL エンコード相対パス) を正規化して返す。
 
@@ -155,12 +160,14 @@ def _normalize_rel_path(raw_path: str) -> str:
     rel = decoded.replace("\\", "/").lstrip("/")
     parts = [p for p in rel.split("/") if p not in ("", ".")]
     if not parts or any(p == ".." for p in parts):
-        raise _err(400, "IMPORT_VALIDATION", "api.import.invalid_request",
-                   {"reason": "folder_path_escape", "path": raw_path})
+        raise _err(
+            400, "IMPORT_VALIDATION", "api.import.invalid_request", {"reason": "folder_path_escape", "path": raw_path}
+        )
     # ドライブレター (C:) 等の絶対化要素を拒否
     if any(len(p) > 1 and p[1] == ":" for p in parts):
-        raise _err(400, "IMPORT_VALIDATION", "api.import.invalid_request",
-                   {"reason": "folder_path_escape", "path": raw_path})
+        raise _err(
+            400, "IMPORT_VALIDATION", "api.import.invalid_request", {"reason": "folder_path_escape", "path": raw_path}
+        )
     return "/".join(parts)
 
 
@@ -170,14 +177,16 @@ def _resolve_under_staging(staging: Path, rel_path: str) -> Path:
     try:
         dst.resolve().relative_to(staging.resolve())
     except ValueError:
-        raise _err(400, "IMPORT_VALIDATION", "api.import.invalid_request",
-                   {"reason": "folder_path_escape", "path": rel_path})
+        raise _err(
+            400, "IMPORT_VALIDATION", "api.import.invalid_request", {"reason": "folder_path_escape", "path": rel_path}
+        )
     return dst
 
 
 # ──────────────────────────────────────────────
 # ストリーム読み取り (to_thread で逃がす)
 # ──────────────────────────────────────────────
+
 
 async def _read_stream(body_stream) -> bytes:
     """Request.stream() の非同期イテレータを全量読み取る。
@@ -197,9 +206,8 @@ async def _read_stream(body_stream) -> bytes:
 # ストレージ定期再確認 (REQ-008 定期再確認〔補完 C-23〕)
 # ──────────────────────────────────────────────
 
-async def _recheck_storage_if_needed(
-    session: ImportSession, config: dict[str, Any], *, added_bytes: int
-) -> None:
+
+async def _recheck_storage_if_needed(session: ImportSession, config: dict[str, Any], *, added_bytes: int) -> None:
     """受信バイトが前回確認から 1GiB 増えるごとに実空きを再確認する。
 
     前回確認時の受信量を ``config_json.storage_checked_received`` に保持し、
@@ -215,7 +223,9 @@ async def _recheck_storage_if_needed(
     free_bytes = await asyncio.to_thread(svc._free_disk_bytes)
     if free_bytes < svc._STORAGE_SAFETY_MARGIN_BYTES:
         raise _err(
-            507, "IMPORT_STORAGE_EXHAUSTED", "api.import.storage_exhausted",
+            507,
+            "IMPORT_STORAGE_EXHAUSTED",
+            "api.import.storage_exhausted",
             {"free_bytes": free_bytes, "required_bytes": svc._STORAGE_SAFETY_MARGIN_BYTES},
         )
     config["storage_checked_received"] = current_received
@@ -224,6 +234,7 @@ async def _recheck_storage_if_needed(
 # ──────────────────────────────────────────────
 # マニフェスト突合
 # ──────────────────────────────────────────────
+
 
 def _manifest_entries(session: ImportSession, config: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """マニフェストの files を {path: entry} の辞書で返す。
@@ -250,6 +261,7 @@ def _manifest_entries(session: ImportSession, config: dict[str, Any]) -> dict[st
 # ──────────────────────────────────────────────
 # Part 03 公開関数 (§H-3 契約)
 # ──────────────────────────────────────────────
+
 
 async def handle_archive_chunk(
     db: AsyncSession,
@@ -282,8 +294,12 @@ async def handle_archive_chunk(
         # ── トランザクション内で next_chunk_index / received_bytes を読み書き ──
         expected_index = int(session.next_chunk_index)
         if chunk_index > expected_index:
-            raise _err(409, "IMPORT_CHUNK_ORDER", "api.import.chunk_order",
-                       {"expected": expected_index, "received": chunk_index})
+            raise _err(
+                409,
+                "IMPORT_CHUNK_ORDER",
+                "api.import.chunk_order",
+                {"expected": expected_index, "received": chunk_index},
+            )
 
         # 既受信チャンクの冪等再送 (index < next_chunk_index)
         if chunk_index < expected_index:
@@ -291,8 +307,12 @@ async def handle_archive_chunk(
             if expected_meta is not None:
                 exp_size, exp_sha = expected_meta
                 if received_size != exp_size or actual_sha != exp_sha:
-                    raise _err(400, "IMPORT_CHUNK_HASH_MISMATCH", "api.import.chunk_hash_mismatch",
-                               {"chunk_index": chunk_index})
+                    raise _err(
+                        400,
+                        "IMPORT_CHUNK_HASH_MISMATCH",
+                        "api.import.chunk_hash_mismatch",
+                        {"chunk_index": chunk_index},
+                    )
             # 追記せず冪等成功
             return {
                 "next_chunk_index": int(session.next_chunk_index),
@@ -302,11 +322,16 @@ async def handle_archive_chunk(
 
         # 新規チャンク: サイズ・ハッシュ検証
         if chunk_size and received_size != int(chunk_size):
-            raise _err(400, "IMPORT_CHUNK_HASH_MISMATCH", "api.import.chunk_hash_mismatch",
-                       {"chunk_index": chunk_index, "reason": "size_mismatch"})
+            raise _err(
+                400,
+                "IMPORT_CHUNK_HASH_MISMATCH",
+                "api.import.chunk_hash_mismatch",
+                {"chunk_index": chunk_index, "reason": "size_mismatch"},
+            )
         if chunk_sha256 and actual_sha != chunk_sha256.lower():
-            raise _err(400, "IMPORT_CHUNK_HASH_MISMATCH", "api.import.chunk_hash_mismatch",
-                       {"chunk_index": chunk_index})
+            raise _err(
+                400, "IMPORT_CHUNK_HASH_MISMATCH", "api.import.chunk_hash_mismatch", {"chunk_index": chunk_index}
+            )
 
         config = _load_config(session)
 
@@ -315,8 +340,12 @@ async def handle_archive_chunk(
         limit_bytes = int(session.total_bytes * (tolerance / 100.0))
         new_received = int(session.received_bytes) + received_size
         if session.total_bytes > 0 and new_received > limit_bytes:
-            raise _err(413, "IMPORT_DECLARE_EXCEEDED", "api.import.declare_exceeded",
-                       {"received_bytes": new_received, "limit_bytes": limit_bytes})
+            raise _err(
+                413,
+                "IMPORT_DECLARE_EXCEEDED",
+                "api.import.declare_exceeded",
+                {"received_bytes": new_received, "limit_bytes": limit_bytes},
+            )
 
         # ストレージ定期再確認 (1GiB ごと)〔C-23〕
         await _recheck_storage_if_needed(session, config, added_bytes=received_size)
@@ -400,16 +429,23 @@ async def handle_folder_file(
         entries = _manifest_entries(session, config)
         entry = entries.get(normalized)
         if entry is None:
-            raise _err(400, "IMPORT_MANIFEST_MISMATCH", "api.import.manifest_mismatch",
-                       {"path": normalized})
+            raise _err(400, "IMPORT_MANIFEST_MISMATCH", "api.import.manifest_mismatch", {"path": normalized})
         # サイズ・更新日時の突合 (不一致は継続せず 409)
         if int(entry.get("size") or 0) != int(declared_size) or received_size != int(declared_size):
-            raise _err(409, "IMPORT_SOURCE_CHANGED", "api.import.source_changed",
-                       {"path": normalized, "reason": "size_mismatch"})
+            raise _err(
+                409,
+                "IMPORT_SOURCE_CHANGED",
+                "api.import.source_changed",
+                {"path": normalized, "reason": "size_mismatch"},
+            )
         manifest_mtime = entry.get("last_modified")
         if manifest_mtime is not None and float(manifest_mtime) != float(declared_mtime):
-            raise _err(409, "IMPORT_SOURCE_CHANGED", "api.import.source_changed",
-                       {"path": normalized, "reason": "mtime_mismatch"})
+            raise _err(
+                409,
+                "IMPORT_SOURCE_CHANGED",
+                "api.import.source_changed",
+                {"path": normalized, "reason": "mtime_mismatch"},
+            )
 
         # ストレージ定期再確認 (1GiB ごと)〔C-23〕
         await _recheck_storage_if_needed(session, config, added_bytes=received_size)
@@ -525,8 +561,12 @@ async def mark_upload_complete(db: AsyncSession, session: ImportSession) -> None
     else:
         complete = _folder_upload_complete(session, config)
     if not complete:
-        raise _err(409, "IMPORT_INVALID_STATE", "api.import.invalid_state",
-                   {"status": session.status, "reason": "upload_incomplete"})
+        raise _err(
+            409,
+            "IMPORT_INVALID_STATE",
+            "api.import.invalid_state",
+            {"status": session.status, "reason": "upload_incomplete"},
+        )
 
     if session.commit_requested:
         # 「インポートする」押下済み: 完了と同時に Phase 4 へ自動移行する。
@@ -537,8 +577,9 @@ async def mark_upload_complete(db: AsyncSession, session: ImportSession) -> None
             # 起動条件を満たさなかった場合 (状態不整合等) は安全側の待機状態へ
             # 倒し、ユーザー操作 (再コミット / キャンセル) を可能にする (§9)。
             logger.warning(
-                "upload 完了時の Phase 4 自動移行に失敗しました (session=%s, status=%s)。"
-                "commit_pending で待機します", session.id, session.status,
+                "upload 完了時の Phase 4 自動移行に失敗しました (session=%s, status=%s)。commit_pending で待機します",
+                session.id,
+                session.status,
             )
             if session.status == "uploading":
                 await svc.transition(db, session, "commit_pending")

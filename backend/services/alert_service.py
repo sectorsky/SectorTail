@@ -20,6 +20,7 @@
   - 1 ルール / 1 サーバーの評価失敗が他の評価を止めないよう、
     ペア単位で例外を隔離する (同時実行はせず逐次評価 + 例外隔離)。
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -60,6 +61,7 @@ STATUS_TRANSITIONS: Dict[str, set] = {
 def is_valid_transition(current: str, new: str) -> bool:
     """状態遷移の妥当性を返す (純粋関数。ルーターとテストから利用)。"""
     return new in STATUS_TRANSITIONS.get(current, set())
+
 
 # プロセス内補助状態: (rule_id, server_id) -> 派生指標の違反開始 epoch。
 # 再起動で失われても open インシデントが DB に残るため安全性に影響しない。
@@ -184,8 +186,13 @@ def _compute_derived_value(samples: List[Any], metric: str) -> Optional[float]:
 
 
 async def _notify(
-    rule: Any, server_name: str, server_id: Optional[str], kind: str,
-    value: Any, fired_at: datetime, resolved_at: Optional[datetime] = None,
+    rule: Any,
+    server_name: str,
+    server_id: Optional[str],
+    kind: str,
+    value: Any,
+    fired_at: datetime,
+    resolved_at: Optional[datetime] = None,
 ) -> Dict[str, str]:
     """ルールのチャネルへ通知を配送する (失敗しても評価を止めない)。"""
     from services import alert_notify
@@ -214,18 +221,21 @@ async def _notify(
         return {"web": "delivery_error"}
 
 
-async def _add_entry(db, incident_id: str, entry_type: str, body: str = "",
-                     detail: Optional[Dict[str, Any]] = None, actor: str = ""):
+async def _add_entry(
+    db, incident_id: str, entry_type: str, body: str = "", detail: Optional[Dict[str, Any]] = None, actor: str = ""
+):
     from models import AlertIncidentEntry
 
-    db.add(AlertIncidentEntry(
-        id=str(uuid.uuid4()),
-        incident_id=incident_id,
-        entry_type=entry_type,
-        actor=actor,
-        body=body[:2000],
-        detail=json.dumps(detail or {}, ensure_ascii=False)[:2000],
-    ))
+    db.add(
+        AlertIncidentEntry(
+            id=str(uuid.uuid4()),
+            incident_id=incident_id,
+            entry_type=entry_type,
+            actor=actor,
+            body=body[:2000],
+            detail=json.dumps(detail or {}, ensure_ascii=False)[:2000],
+        )
+    )
 
 
 async def _run_auto_action(db, rule: Any, incident: Any, server_name: str) -> None:
@@ -248,24 +258,35 @@ async def _run_auto_action(db, rule: Any, incident: Any, server_name: str) -> No
                 from services.alert_notify import _load_templates, _fmt
 
                 templates = await _load_templates()
-                msg = _fmt(templates.get("action_warning", ""), {
-                    "severity": rule.severity.upper(), "server": server_name,
-                    "metric": rule.metric, "value": incident.fire_value,
-                    "unit": rule.unit or "", "operator": rule.operator,
-                    "threshold": rule.threshold, "fired_at": _iso(incident.fired_at),
-                    "resolved_at": "", "link": "",
-                })
+                msg = _fmt(
+                    templates.get("action_warning", ""),
+                    {
+                        "severity": rule.severity.upper(),
+                        "server": server_name,
+                        "metric": rule.metric,
+                        "value": incident.fire_value,
+                        "unit": rule.unit or "",
+                        "operator": rule.operator,
+                        "threshold": rule.threshold,
+                        "fired_at": _iso(incident.fired_at),
+                        "resolved_at": "",
+                        "link": "",
+                    },
+                )
                 # Minecraft say はプレーンテキスト。装飾記号を除去する。
                 ok = await proc.send_command(f"say {msg[:180]}")
-                await _add_entry(db, incident.id, "action",
-                                 detail={"action": "warning", "result": "ok" if ok else "failed"})
+                await _add_entry(
+                    db, incident.id, "action", detail={"action": "warning", "result": "ok" if ok else "failed"}
+                )
             except Exception as exc:  # noqa: BLE001
-                await _add_entry(db, incident.id, "action",
-                                 detail={"action": "warning", "result": "error",
-                                         "error": type(exc).__name__})
+                await _add_entry(
+                    db,
+                    incident.id,
+                    "action",
+                    detail={"action": "warning", "result": "error", "error": type(exc).__name__},
+                )
         else:
-            await _add_entry(db, incident.id, "action",
-                             detail={"action": "warning", "result": "skipped_not_running"})
+            await _add_entry(db, incident.id, "action", detail={"action": "warning", "result": "skipped_not_running"})
         return
     # 提案型: 通知センターへ提案を記録する (実行は承認フロー経由)。
     try:
@@ -282,15 +303,12 @@ async def _run_auto_action(db, rule: Any, incident: Any, server_name: str) -> No
                 server_id=incident.server_id,
             )
             await NotificationService.update(session, notif.id, status="success", progress=100)
-        await _add_entry(db, incident.id, "action",
-                         detail={"action": action, "result": "proposed"})
+        await _add_entry(db, incident.id, "action", detail={"action": action, "result": "proposed"})
     except Exception as exc:  # noqa: BLE001
         logger.debug("auto action proposal failed: %s", exc)
 
 
-async def _evaluate_pair(
-    db, rule: Any, server_id: str, server_name: str, interval: int, now: datetime
-) -> None:
+async def _evaluate_pair(db, rule: Any, server_id: str, server_name: str, interval: int, now: datetime) -> None:
     """1 ルール × 1 サーバーの評価 (例外は呼び出し側で隔離される)。"""
     from sqlalchemy import select
 
@@ -328,8 +346,7 @@ async def _evaluate_pair(
                 breaching = False
             # 復旧判定 (ヒステリシス)
             op = recover_operator or (
-                "le" if rule.operator in ("gt", "ge")
-                else "ge" if rule.operator in ("lt", "le") else "ne"
+                "le" if rule.operator in ("gt", "ge") else "ge" if rule.operator in ("lt", "le") else "ne"
             )
             th = recover_threshold
             if th is None:
@@ -337,7 +354,8 @@ async def _evaluate_pair(
             recovered = alert_engine.compare(value, op, th) and not breaching_now
         current_value = value
         eval_payload = {
-            "eval_status": eval_status, "current_value": current_value,
+            "eval_status": eval_status,
+            "current_value": current_value,
             "sample_count": len(samples),
         }
     else:
@@ -387,15 +405,19 @@ async def _evaluate_pair(
         }
 
     open_incident = (
-        await db.execute(
-            select(AlertIncident)
-            .where(AlertIncident.rule_id == rule.id)
-            .where(AlertIncident.server_id == server_id)
-            .where(AlertIncident.status.in_(OPEN_STATUSES))
-            .order_by(AlertIncident.fired_at.desc())
-            .limit(1)
+        (
+            await db.execute(
+                select(AlertIncident)
+                .where(AlertIncident.rule_id == rule.id)
+                .where(AlertIncident.server_id == server_id)
+                .where(AlertIncident.status.in_(OPEN_STATUSES))
+                .order_by(AlertIncident.fired_at.desc())
+                .limit(1)
+            )
         )
-    ).scalars().first()
+        .scalars()
+        .first()
+    )
 
     if open_incident is not None:
         # 発火中インシデントの更新 (再起動後もここから評価が再開される)。
@@ -406,11 +428,13 @@ async def _evaluate_pair(
             open_incident.resolved_at = now
             open_incident.resolved_by = "system"
             open_incident.resolve_value = current_value
-            await _add_entry(db, open_incident.id, "status",
-                             detail={"from": open_incident.status, "to": "resolved",
-                                     "value": current_value})
-            results = await _notify(rule, server_name, server_id, "resolve",
-                                    current_value, open_incident.fired_at, now)
+            await _add_entry(
+                db,
+                open_incident.id,
+                "status",
+                detail={"from": open_incident.status, "to": "resolved", "value": current_value},
+            )
+            results = await _notify(rule, server_name, server_id, "resolve", current_value, open_incident.fired_at, now)
             await _add_entry(db, open_incident.id, "notify", detail={"kind": "resolve", "results": results})
         elif breaching:
             # 再通知 (通知嵐防止: 再通知間隔 + 最大通知数)。
@@ -423,13 +447,15 @@ async def _evaluate_pair(
                 and (now - last).total_seconds() >= renotify
                 and (max_notify == 0 or open_incident.notify_count < max_notify)
             ):
-                results = await _notify(rule, server_name, server_id, "fire",
-                                        current_value, open_incident.fired_at)
+                results = await _notify(rule, server_name, server_id, "fire", current_value, open_incident.fired_at)
                 open_incident.notify_count += 1
                 open_incident.last_notified_at = now
-                await _add_entry(db, open_incident.id, "notify",
-                                 detail={"kind": "renotify", "results": results,
-                                         "count": open_incident.notify_count})
+                await _add_entry(
+                    db,
+                    open_incident.id,
+                    "notify",
+                    detail={"kind": "renotify", "results": results, "count": open_incident.notify_count},
+                )
         # ヒステリシス帯 (発火も復旧もしない) ・欠測・停止は状態維持。
         return
 
@@ -441,15 +467,19 @@ async def _evaluate_pair(
     cooldown = max(0, int(rule.cooldown_seconds or 0))
     if cooldown > 0:
         last_closed = (
-            await db.execute(
-                select(AlertIncident)
-                .where(AlertIncident.rule_id == rule.id)
-                .where(AlertIncident.server_id == server_id)
-                .where(AlertIncident.status.in_(("resolved", "suppressed")))
-                .order_by(AlertIncident.resolved_at.desc())
-                .limit(1)
+            (
+                await db.execute(
+                    select(AlertIncident)
+                    .where(AlertIncident.rule_id == rule.id)
+                    .where(AlertIncident.server_id == server_id)
+                    .where(AlertIncident.status.in_(("resolved", "suppressed")))
+                    .order_by(AlertIncident.resolved_at.desc())
+                    .limit(1)
+                )
             )
-        ).scalars().first()
+            .scalars()
+            .first()
+        )
         if last_closed is not None:
             closed_at = _utc(last_closed.resolved_at) or _utc(last_closed.updated_at)
             if closed_at is not None and (now - closed_at).total_seconds() < cooldown:
@@ -477,7 +507,9 @@ async def _evaluate_pair(
         status_detail["deviation"] = eval_payload["deviation_str"]
         if eval_payload.get("z_score") is not None:
             status_detail["z_score"] = eval_payload["z_score"]
-            entry_body = f"通常時の {eval_payload['deviation_str']} の統計的異常 (Z-score: {eval_payload['z_score']}) を検出"
+            entry_body = (
+                f"通常時の {eval_payload['deviation_str']} の統計的異常 (Z-score: {eval_payload['z_score']}) を検出"
+            )
         else:
             entry_body = f"平常時からの急変 ({eval_payload['deviation_str']}) を検出"
     await _add_entry(db, incident.id, "status", body=entry_body, detail=status_detail)
@@ -509,15 +541,21 @@ async def _watch_server_events(db, now: datetime) -> None:
             continue
         if current == "running" and prev in ("stopped", "starting", "crashed"):
             await alert_events.emit_event(
-                alert_events.EVT_SERVER_START, server_id=s.id, label=s.name,
+                alert_events.EVT_SERVER_START,
+                server_id=s.id,
+                label=s.name,
             )
         elif current == "stopped" and prev in ("running", "stopping", "starting"):
             await alert_events.emit_event(
-                alert_events.EVT_SERVER_STOP, server_id=s.id, label=s.name,
+                alert_events.EVT_SERVER_STOP,
+                server_id=s.id,
+                label=s.name,
             )
         elif current == "crashed":
             await alert_events.emit_event(
-                alert_events.EVT_SERVER_CRASH, server_id=s.id, label=s.name,
+                alert_events.EVT_SERVER_CRASH,
+                server_id=s.id,
+                label=s.name,
             )
 
 
@@ -539,8 +577,12 @@ async def run_evaluation_cycle() -> None:
             logger.debug("event watcher failed: %s", exc)
 
         rules = (
-            await db.execute(select(AlertRule).where(AlertRule.is_enabled == True))  # noqa: E712
-        ).scalars().all()
+            (
+                await db.execute(select(AlertRule).where(AlertRule.is_enabled == True))  # noqa: E712
+            )
+            .scalars()
+            .all()
+        )
         if not rules:
             return
         servers = (await db.execute(select(MinecraftServer))).scalars().all()
@@ -558,14 +600,21 @@ async def run_evaluation_cycle() -> None:
                 async with AsyncSessionLocal() as pair_db:
                     try:
                         await _evaluate_pair(
-                            pair_db, rule, sid, srv.name, interval, now,
+                            pair_db,
+                            rule,
+                            sid,
+                            srv.name,
+                            interval,
+                            now,
                         )
                         await pair_db.commit()
                     except Exception as exc:  # noqa: BLE001
                         await pair_db.rollback()
                         logger.warning(
                             "alert evaluation failed (rule=%s server=%s): %s",
-                            rule.id, sid, exc,
+                            rule.id,
+                            sid,
+                            exc,
                         )
 
 
@@ -608,7 +657,10 @@ async def stop_alert_engine() -> None:
 
 
 async def execute_approved_action(
-    incident: Any, server: Any, action: str, actor: str,
+    incident: Any,
+    server: Any,
+    action: str,
+    actor: str,
 ) -> Dict[str, Any]:
     """[改修7] 承認・再認証済みの自動対応を実行する (ルーターから呼ばれる)。
 
@@ -628,9 +680,7 @@ async def execute_approved_action(
         proc = MinecraftManager.get(server.id) if server else None
         if proc is None or getattr(proc, "status", "") != "running":
             return {"result": "failed", "reason": "not_running"}
-        ok = await proc.send_command(
-            f"say [SectorTail] alert action by {actor}: {incident.metric}"
-        )
+        ok = await proc.send_command(f"say [SectorTail] alert action by {actor}: {incident.metric}")
         return {"result": "ok" if ok else "failed"}
 
     if action == "restart":
@@ -657,12 +707,10 @@ async def execute_approved_action(
 
             async with AsyncSessionLocal() as session:
                 profile = (
-                    await session.execute(
-                        select(BackupProfile)
-                        .where(BackupProfile.server_id == server.id)
-                        .limit(1)
-                    )
-                ).scalars().first()
+                    (await session.execute(select(BackupProfile).where(BackupProfile.server_id == server.id).limit(1)))
+                    .scalars()
+                    .first()
+                )
             if profile is None:
                 return {"result": "failed", "reason": "no_profile"}
             # 既存のバックアップ実行経路 (routers/backup.py) と同じサービス
@@ -671,22 +719,21 @@ async def execute_approved_action(
 
             async with AsyncSessionLocal() as session:
                 notif = await NotificationService.create(
-                    session, type="backup",
+                    session,
+                    type="backup",
                     title=f"i18n:backup.notif_title?profile={profile.name}",
                     message="i18n:backup.notif.starting",
                     server_id=server.id,
                 )
-                fresh_profile = (await session.execute(
-                    select(BackupProfile).where(BackupProfile.id == profile.id)
-                )).scalar_one_or_none()
-                fresh_server = (await session.execute(
-                    select(type(server)).where(type(server).id == server.id)
-                )).scalar_one_or_none()
+                fresh_profile = (
+                    await session.execute(select(BackupProfile).where(BackupProfile.id == profile.id))
+                ).scalar_one_or_none()
+                fresh_server = (
+                    await session.execute(select(type(server)).where(type(server).id == server.id))
+                ).scalar_one_or_none()
                 if fresh_profile is None or fresh_server is None:
                     return {"result": "failed", "reason": "profile_or_server_missing"}
-                await backup_service.execute_profile_backup(
-                    session, fresh_profile, fresh_server, notif.id
-                )
+                await backup_service.execute_profile_backup(session, fresh_profile, fresh_server, notif.id)
             return {"result": "ok"}
         except Exception as exc:  # noqa: BLE001
             return {"result": "failed", "reason": type(exc).__name__}

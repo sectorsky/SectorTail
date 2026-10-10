@@ -12,6 +12,7 @@ NotificationCenter.translateNotifText) と衝突してキーが崩れる問題�
 
 OS 依存処理なし (Windows / Ubuntu / Termux 共通)。
 """
+
 from __future__ import annotations
 
 from urllib.parse import quote

@@ -13,6 +13,7 @@
 
 OS 依存処理なし (標準ライブラリ + 既存依存のみ、Windows / Ubuntu / Termux 共通)。
 """
+
 from __future__ import annotations
 
 import json
@@ -69,10 +70,10 @@ from services.metrics_export import (
 router = APIRouter()
 
 # エクスポートの安全上限 (app_settings で変更可能)
-DEFAULT_EXPORT_MAX_ROWS = 50000          # metrics_export_max_rows
-DEFAULT_EXPORT_MAX_DAYS = 366            # metrics_export_max_days
-DEFAULT_EXPORT_TIMEOUT_SECONDS = 55      # metrics_export_timeout_seconds
-EXPORT_CHUNK_SIZE = 500                  # DB からの 1 回あたり取得件数
+DEFAULT_EXPORT_MAX_ROWS = 50000  # metrics_export_max_rows
+DEFAULT_EXPORT_MAX_DAYS = 366  # metrics_export_max_days
+DEFAULT_EXPORT_TIMEOUT_SECONDS = 55  # metrics_export_timeout_seconds
+EXPORT_CHUNK_SIZE = 500  # DB からの 1 回あたり取得件数
 EXPORT_RATE_LIMIT = "10/minute"
 
 _EXPORT_FORMATS = ("csv", "json", "xlsx", "excel")
@@ -113,6 +114,7 @@ def _resolve_tz(tz_name: Optional[str]):
         return None, "UTC"
     try:
         from zoneinfo import ZoneInfo
+
         return ZoneInfo(tz_name), tz_name
     except Exception:  # noqa: BLE001
         return None, "UTC"
@@ -141,9 +143,7 @@ async def export_metrics(
     if format not in _EXPORT_FORMATS:
         raise HTTPException(status_code=422, detail="i18n:metrics.invalid_format")
     if granularity not in ("raw", "5m", "1h", "1d"):
-        raise HTTPException(
-            status_code=422, detail=f"i18n:metrics.invalid_granularity?value={granularity}"
-        )
+        raise HTTPException(status_code=422, detail=f"i18n:metrics.invalid_granularity?value={granularity}")
     if agg not in _AGGREGATE_METHODS:
         raise HTTPException(status_code=422, detail="i18n:metrics.invalid_agg")
     since, until = _resolve_range(hours, start, end)
@@ -152,32 +152,34 @@ async def export_metrics(
 
     max_days = await get_app_setting_int("metrics_export_max_days", DEFAULT_EXPORT_MAX_DAYS)
     if (until - since).total_seconds() > max_days * 86400:
-        raise HTTPException(
-            status_code=422, detail=f"i18n:metrics.export_range_too_long?max={max_days}"
-        )
+        raise HTTPException(status_code=422, detail=f"i18n:metrics.export_range_too_long?max={max_days}")
     max_rows = await get_app_setting_int("metrics_export_max_rows", DEFAULT_EXPORT_MAX_ROWS)
-    timeout_s = await get_app_setting_int(
-        "metrics_export_timeout_seconds", DEFAULT_EXPORT_TIMEOUT_SECONDS
-    )
+    timeout_s = await get_app_setting_int("metrics_export_timeout_seconds", DEFAULT_EXPORT_TIMEOUT_SECONDS)
     field_list = _validate_fields(fields)
     tzinfo, tz_used = _resolve_tz(tz)
     # 言語は ja 系 / それ以外 (en) の 2 系統のみ (不明指定は en フォールバック)
     lang_code = "ja_JP" if (lang or "").lower().startswith("ja") else "en_US"
 
-    server = (
-        await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
-    ).scalars().first()
+    server = (await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))).scalars().first()
     if server is None:
         raise HTTPException(status_code=404, detail="i18n:api.servers.not_found")
 
     # 監査ログ: 要求条件を記録 (行数はストリーミング後に追記できないため
     # truncated 判定はトラッカー経由で別記録しない — 要求条件が監査対象)。
     audit_service.record(
-        db, "metrics.export", actor=current_user, target=server.name,
+        db,
+        "metrics.export",
+        actor=current_user,
+        target=server.name,
         detail={
-            "format": format, "granularity": granularity, "agg": agg,
-            "since": since.isoformat(), "until": until.isoformat(),
-            "fields": field_list, "tz": tz_used, "lang": lang_code,
+            "format": format,
+            "granularity": granularity,
+            "agg": agg,
+            "since": since.isoformat(),
+            "until": until.isoformat(),
+            "fields": field_list,
+            "tz": tz_used,
+            "lang": lang_code,
         },
         server_id=server.id,
     )
@@ -187,9 +189,7 @@ async def export_metrics(
 
     # [第6回追加: 指示5] 同時エクスポート数の上限 (バックプレッシャー)。
     # 上限超過は 429 で即時拒否し、メトリクス収集の DB/メモリを保護する。
-    max_concurrent = await get_app_setting_int(
-        "metrics_export_max_concurrent", DEFAULT_MAX_CONCURRENT
-    )
+    max_concurrent = await get_app_setting_int("metrics_export_max_concurrent", DEFAULT_MAX_CONCURRENT)
     if not export_concurrency.try_acquire(max_concurrent):
         raise HTTPException(status_code=429, detail="i18n:metrics.export_busy")
     # ストリーミング完了 (または途中切断) 時に必ずスロットを解放する。
@@ -198,6 +198,7 @@ async def export_metrics(
     async def _row_source():
         """DB からチャンク単位で取得しつつ上限を強制する非同期ジェネレータ。"""
         from database import AsyncSessionLocal
+
         offset = 0
         async with AsyncSessionLocal() as sdb:
             while True:
@@ -232,25 +233,33 @@ async def export_metrics(
 
         all_rows = [r async for r in _row_source()]
         incidents = (
-            await db.execute(
-                select(AlertIncident)
-                .where(AlertIncident.server_id == server_id)
-                .where(AlertIncident.fired_at >= since)
-                .where(AlertIncident.fired_at <= until)
-                .order_by(AlertIncident.fired_at.desc())
-                .limit(500)
+            (
+                await db.execute(
+                    select(AlertIncident)
+                    .where(AlertIncident.server_id == server_id)
+                    .where(AlertIncident.fired_at >= since)
+                    .where(AlertIncident.fired_at <= until)
+                    .order_by(AlertIncident.fired_at.desc())
+                    .limit(500)
+                )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         events = (
-            await db.execute(
-                select(ServerMetricEvent)
-                .where(ServerMetricEvent.server_id == server_id)
-                .where(ServerMetricEvent.occurred_at >= since)
-                .where(ServerMetricEvent.occurred_at <= until)
-                .order_by(ServerMetricEvent.occurred_at.desc())
-                .limit(500)
+            (
+                await db.execute(
+                    select(ServerMetricEvent)
+                    .where(ServerMetricEvent.server_id == server_id)
+                    .where(ServerMetricEvent.occurred_at >= since)
+                    .where(ServerMetricEvent.occurred_at <= until)
+                    .order_by(ServerMetricEvent.occurred_at.desc())
+                    .limit(500)
+                )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
 
         interval = max(1, await get_app_setting_int("metrics_interval_seconds", 10))
         report_kind = "daily" if (until - since).days <= 1 else "weekly"
@@ -279,8 +288,10 @@ async def export_metrics(
 
     if format == "csv":
         if granularity == "raw":
+
             async def _csv_stream():
                 from services.metrics_export import iter_csv_rows as _gen
+
                 batch: List[Any] = []
                 async for row in _row_source():
                     batch.append(row)
@@ -292,10 +303,13 @@ async def export_metrics(
                 if batch:
                     for chunk in _gen(batch, field_list, lang_code, tzinfo, include_header=False):
                         yield chunk
+
             # ヘッダ行だけ先に出す (BOM + ヘッダ)
             async def _csv_full():
                 from services.metrics_export import csv_columns
-                import io, csv as _csv_mod
+                import io
+                import csv as _csv_mod
+
                 buf = io.StringIO()
                 buf.write("﻿")
                 w = _csv_mod.writer(buf, lineterminator="\r\n")
@@ -303,24 +317,33 @@ async def export_metrics(
                 yield buf.getvalue()
                 async for chunk in _csv_stream():
                     yield chunk
+
             return StreamingResponse(
-                _csv_full(), media_type="text/csv; charset=utf-8",
+                _csv_full(),
+                media_type="text/csv; charset=utf-8",
                 headers={"Content-Disposition": f'attachment; filename="{filename}"'},
                 background=release_bg,
             )
         # 集計粒度: メモリ内でバケット化 (MAX_BUCKETS 内) してから CSV 化
         all_rows = [r async for r in _row_source()]
         result = aggregate_buckets(all_rows, field_list, granularity, tz_used, since, until)
+
         async def _csv_agg():
-            import io, csv as _csv_mod
+            import io
+            import csv as _csv_mod
             from services.metrics_export import csv_columns as _cols
+
             buf = io.StringIO()
             buf.write("﻿")
             w = _csv_mod.writer(buf, lineterminator="\r\n")
-            w.writerow(_cols(lang_code, field_list)[: 1 + len(field_list)] + [
-                # 集計列 (sample_count / quality)
-                "sample_count", "quality",
-            ])
+            w.writerow(
+                _cols(lang_code, field_list)[: 1 + len(field_list)]
+                + [
+                    # 集計列 (sample_count / quality)
+                    "sample_count",
+                    "quality",
+                ]
+            )
             yield buf.getvalue()
             for b in result["buckets"]:
                 buf2 = io.StringIO()
@@ -332,8 +355,10 @@ async def export_metrics(
                 mrow += [b["sample_count"], b["quality"]]
                 w2.writerow(mrow)
                 yield buf2.getvalue()
+
         return StreamingResponse(
-            _csv_agg(), media_type="text/csv; charset=utf-8",
+            _csv_agg(),
+            media_type="text/csv; charset=utf-8",
             headers={"Content-Disposition": f'attachment; filename="{filename}"'},
             background=release_bg,
         )
@@ -364,7 +389,8 @@ async def export_metrics(
                 yield json.dumps(rec, ensure_ascii=False) + "\n"
 
     return StreamingResponse(
-        _json_stream(), media_type="application/x-ndjson; charset=utf-8",
+        _json_stream(),
+        media_type="application/x-ndjson; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
         background=release_bg,
     )
@@ -386,9 +412,7 @@ async def get_aggregate(
     current_user=Depends(require_server_permission("server.metrics.read")),
 ):
     if granularity not in GRANULARITY_SECONDS:
-        raise HTTPException(
-            status_code=422, detail=f"i18n:metrics.invalid_granularity?value={granularity}"
-        )
+        raise HTTPException(status_code=422, detail=f"i18n:metrics.invalid_granularity?value={granularity}")
     since, until = _resolve_range(hours, start, end)
     if until <= since:
         raise HTTPException(status_code=422, detail="i18n:metrics.invalid_range")
@@ -403,15 +427,19 @@ async def get_aggregate(
     _, tz_used = _resolve_tz(tz)
 
     rows = (
-        await db.execute(
-            select(ServerMetric)
-            .where(ServerMetric.server_id == server_id)
-            .where(ServerMetric.sampled_at >= since)
-            .where(ServerMetric.sampled_at <= until)
-            .order_by(ServerMetric.sampled_at)
-            .limit(200000)
+        (
+            await db.execute(
+                select(ServerMetric)
+                .where(ServerMetric.server_id == server_id)
+                .where(ServerMetric.sampled_at >= since)
+                .where(ServerMetric.sampled_at <= until)
+                .order_by(ServerMetric.sampled_at)
+                .limit(200000)
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
 
     result = aggregate_buckets(rows, field_list, granularity, tz_used, since, until)
     buckets = [
@@ -419,9 +447,7 @@ async def get_aggregate(
             bucket_start=b["bucket_start"],
             sample_count=b["sample_count"],
             quality=b["quality"],
-            metrics={
-                f: MetricAggregateOut(**b["metrics"][f]) for f in field_list
-            },
+            metrics={f: MetricAggregateOut(**b["metrics"][f]) for f in field_list},
         )
         for b in result["buckets"]
     ]
@@ -453,13 +479,9 @@ async def get_baseline(
     current_user=Depends(require_server_permission("server.metrics.read")),
 ):
     if baseline not in tuple(BASELINE_PRESETS.keys()) + ("event",):
-        raise HTTPException(
-            status_code=422, detail=f"i18n:metrics.invalid_baseline?value={baseline}"
-        )
+        raise HTTPException(status_code=422, detail=f"i18n:metrics.invalid_baseline?value={baseline}")
     if metric not in AGGREGATABLE_FIELDS:
-        raise HTTPException(
-            status_code=422, detail=f"i18n:metrics.invalid_compare_metric?value={metric}"
-        )
+        raise HTTPException(status_code=422, detail=f"i18n:metrics.invalid_compare_metric?value={metric}")
     since, until = _resolve_range(hours, start, end)
     if until <= since:
         raise HTTPException(status_code=422, detail="i18n:metrics.invalid_range")
@@ -468,11 +490,7 @@ async def get_baseline(
     if baseline == "event":
         if not event_id:
             raise HTTPException(status_code=422, detail="i18n:metrics.baseline_event_required")
-        ev = (
-            await db.execute(
-                select(ServerMetricEvent).where(ServerMetricEvent.id == event_id)
-            )
-        ).scalars().first()
+        ev = (await db.execute(select(ServerMetricEvent).where(ServerMetricEvent.id == event_id))).scalars().first()
         if ev is None:
             raise HTTPException(status_code=404, detail="i18n:metrics.baseline_event_not_found")
         event_at = _as_utc(ev.occurred_at)
@@ -487,15 +505,19 @@ async def get_baseline(
 
     async def _fetch(s0, e0):
         return (
-            await db.execute(
-                select(ServerMetric)
-                .where(ServerMetric.server_id == server_id)
-                .where(ServerMetric.sampled_at >= s0)
-                .where(ServerMetric.sampled_at <= e0)
-                .order_by(ServerMetric.sampled_at)
-                .limit(100000)
+            (
+                await db.execute(
+                    select(ServerMetric)
+                    .where(ServerMetric.server_id == server_id)
+                    .where(ServerMetric.sampled_at >= s0)
+                    .where(ServerMetric.sampled_at <= e0)
+                    .order_by(ServerMetric.sampled_at)
+                    .limit(100000)
+                )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
 
     current_rows = await _fetch(since, until)
     baseline_rows = await _fetch(b_since, b_until)
@@ -536,21 +558,23 @@ async def get_forecast(
     current_user=Depends(require_server_permission("server.metrics.read")),
 ):
     if metric not in metrics_forecast.SUPPORTED_FORECAST_METRICS:
-        raise HTTPException(
-            status_code=422, detail=f"i18n:metrics.invalid_forecast_metric?value={metric}"
-        )
+        raise HTTPException(status_code=422, detail=f"i18n:metrics.invalid_forecast_metric?value={metric}")
     now = datetime.now(timezone.utc)
     since = now - timedelta(days=history_days)
     rows = (
-        await db.execute(
-            select(ServerMetric)
-            .where(ServerMetric.server_id == server_id)
-            .where(ServerMetric.sampled_at >= since)
-            .where(ServerMetric.sampled_at <= now)
-            .order_by(ServerMetric.sampled_at)
-            .limit(200000)
+        (
+            await db.execute(
+                select(ServerMetric)
+                .where(ServerMetric.server_id == server_id)
+                .where(ServerMetric.sampled_at >= since)
+                .where(ServerMetric.sampled_at <= now)
+                .order_by(ServerMetric.sampled_at)
+                .limit(200000)
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
 
     result = metrics_forecast.forecast_trend(rows, metric, days, now=now)
     pred = result.get("prediction")
@@ -588,9 +612,7 @@ async def create_change_event(
     作成者 (現在のユーザー名)・作成元 ("manual")・時刻 (UTC)・関連サーバーを
     監査可能な形で記録し、監査ログにも残す。
     """
-    server = (
-        await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
-    ).scalars().first()
+    server = (await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))).scalars().first()
     if server is None:
         raise HTTPException(status_code=404, detail="i18n:api.servers.not_found")
 
@@ -612,15 +634,19 @@ async def create_change_event(
     )
     # emit_event は独立セッションで保存するため、直後に取得して返す
     row = (
-        await db.execute(
-            select(ServerMetricEvent)
-            .where(ServerMetricEvent.server_id == server_id)
-            .where(ServerMetricEvent.event_type == payload.event_type)
-            .where(ServerMetricEvent.occurred_at == occurred_at)
-            .order_by(ServerMetricEvent.occurred_at.desc())
-            .limit(1)
+        (
+            await db.execute(
+                select(ServerMetricEvent)
+                .where(ServerMetricEvent.server_id == server_id)
+                .where(ServerMetricEvent.event_type == payload.event_type)
+                .where(ServerMetricEvent.occurred_at == occurred_at)
+                .order_by(ServerMetricEvent.occurred_at.desc())
+                .limit(1)
+            )
         )
-    ).scalars().first()
+        .scalars()
+        .first()
+    )
     # 作成者・作成元を監査可能にするため UPDATE (emit は自動記録用既定値で作る)
     if row is not None:
         row.created_by = actor
@@ -628,7 +654,10 @@ async def create_change_event(
         await db.commit()
         await db.refresh(row)
     audit_service.record(
-        db, "metrics_event.create", actor=current_user, target=server.name,
+        db,
+        "metrics_event.create",
+        actor=current_user,
+        target=server.name,
         detail={"event_type": payload.event_type, "occurred_at": occurred_at.isoformat()},
         ip_address=request.client.host if request.client else "",
         server_id=server.id,
@@ -637,16 +666,21 @@ async def create_change_event(
     if row is None:
         # 一意制約で重複扱いされた場合は既存行を返す (冪等)
         row = (
-            await db.execute(
-                select(ServerMetricEvent)
-                .where(ServerMetricEvent.server_id == server_id)
-                .where(ServerMetricEvent.event_type == payload.event_type)
-                .where(ServerMetricEvent.occurred_at == occurred_at)
-                .limit(1)
+            (
+                await db.execute(
+                    select(ServerMetricEvent)
+                    .where(ServerMetricEvent.server_id == server_id)
+                    .where(ServerMetricEvent.event_type == payload.event_type)
+                    .where(ServerMetricEvent.occurred_at == occurred_at)
+                    .limit(1)
+                )
             )
-        ).scalars().first()
+            .scalars()
+            .first()
+        )
     if row is None:
         raise HTTPException(status_code=500, detail="i18n:common.internal_error")
     from services.alert_events import serialize_event
+
     data = serialize_event(row)
     return MetricEventOut(**data)

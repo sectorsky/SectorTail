@@ -18,6 +18,7 @@ UserPermissionGrant / GroupPermissionGrant の expires_at を定期チェック�
   - asyncio タスクとして main.py の lifespan から起動する。
     Windows / Ubuntu / Termux 共通 (asyncio のみ使用)。
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -57,9 +58,7 @@ async def _server_name(db, server_id) -> str:
     if not server_id:
         return ""
     return (
-        await db.execute(
-            select(MinecraftServer.name).where(MinecraftServer.id == server_id)
-        )
+        await db.execute(select(MinecraftServer.name).where(MinecraftServer.id == server_id))
     ).scalar_one_or_none() or ""
 
 
@@ -70,11 +69,13 @@ async def process_expiring_grants() -> None:
 
     async with AsyncSessionLocal() as db:
         # ── ユーザー個別権限 ──────────────────────────────────
-        rows = (await db.execute(
-            select(UserPermissionGrant, Permission.key)
-            .join(Permission, Permission.id == UserPermissionGrant.permission_id)
-            .where(UserPermissionGrant.expires_at.isnot(None))
-        )).all()
+        rows = (
+            await db.execute(
+                select(UserPermissionGrant, Permission.key)
+                .join(Permission, Permission.id == UserPermissionGrant.permission_id)
+                .where(UserPermissionGrant.expires_at.isnot(None))
+            )
+        ).all()
         for grant, key in rows:
             expires = _as_utc(grant.expires_at)
             if expires is None:
@@ -90,12 +91,15 @@ async def process_expiring_grants() -> None:
                     actor=None,
                     target=f"user:{grant.user_id}:{key}",
                     detail={
-                        "kind": "user", "permission_key": key,
+                        "kind": "user",
+                        "permission_key": key,
                         "server_id": grant.server_id or "",
                     },
                 )
                 await secnotify.notify_grant_expired(
-                    grant.user_id, permission_key=key, server_name=server_name,
+                    grant.user_id,
+                    permission_key=key,
+                    server_name=server_name,
                 )
                 # 失効処理済みの grant は通知不要 (レコードは監査上残す)
                 await db.delete(grant)
@@ -109,11 +113,13 @@ async def process_expiring_grants() -> None:
                 grant.notified_expiry_at = now
 
         # ── グループ個別権限 ──────────────────────────────────
-        grows = (await db.execute(
-            select(GroupPermissionGrant, Permission.key)
-            .join(Permission, Permission.id == GroupPermissionGrant.permission_id)
-            .where(GroupPermissionGrant.expires_at.isnot(None))
-        )).all()
+        grows = (
+            await db.execute(
+                select(GroupPermissionGrant, Permission.key)
+                .join(Permission, Permission.id == GroupPermissionGrant.permission_id)
+                .where(GroupPermissionGrant.expires_at.isnot(None))
+            )
+        ).all()
         for grant, key in grows:
             expires = _as_utc(grant.expires_at)
             if expires is None:
@@ -122,9 +128,9 @@ async def process_expiring_grants() -> None:
             server_name = await _server_name(db, grant.server_id)
             member_ids = [
                 r[0]
-                for r in (await db.execute(
-                    select(GroupMember.user_id).where(GroupMember.group_id == grant.group_id)
-                )).all()
+                for r in (
+                    await db.execute(select(GroupMember.user_id).where(GroupMember.group_id == grant.group_id))
+                ).all()
             ]
             if expires <= now:
                 audit_service.record(
@@ -133,13 +139,16 @@ async def process_expiring_grants() -> None:
                     actor=None,
                     target=f"group:{grant.group_id}:{key}",
                     detail={
-                        "kind": "group", "permission_key": key,
+                        "kind": "group",
+                        "permission_key": key,
                         "server_id": grant.server_id or "",
                     },
                 )
                 for uid in member_ids:
                     await secnotify.notify_grant_expired(
-                        uid, permission_key=key, server_name=server_name,
+                        uid,
+                        permission_key=key,
+                        server_name=server_name,
                     )
                 await db.delete(grant)
             elif expires <= notify_before and notified is None:

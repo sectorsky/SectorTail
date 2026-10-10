@@ -7,6 +7,7 @@ Settings router - アプリ全体設定（タイムゾーン・言語・Discord 
   - 重複エイリアス (Japan vs Asia/Tokyo 等) を除去
   - 検索しやすいよう { iana: str, label: str, offset_minutes: int } 形式で返す
 """
+
 import pytz
 import re as _re
 from datetime import datetime, timezone
@@ -16,14 +17,20 @@ from sqlalchemy import select
 from database import get_db
 from models import AppSetting
 from core.security import (
-    get_current_user, require_admin, require_permission, require_reauth,
+    get_current_user,
+    require_admin,
+    require_permission,
+    require_reauth,
 )
+
 # [今回改修: 環境変数表示] core.config.settings から .env 由来の実値を返すための参照。
 from core.config import settings as _config
+
 # [AUDIT-07] 設定保存直後に実行時キャッシュを破棄し、
 # 各サービス (メトリクス収集間隔 / バックアップ保持数 / 自動再起動) が
 # 即座に新しい値を読めるようにする。
 from services.app_settings_helper import invalidate_app_settings_cache
+
 # [第4回追加: 監査 Phase2 / 改修4] アラート通知チャネル設定の秘密値
 # (SMTP パスワード / 汎用 Webhook URL) を暗号化保存するためのヘルパー。
 from core.crypto import encrypt_str
@@ -56,7 +63,7 @@ _SECRET_SETTING_KEYS = {"alert_smtp_password", "alert_webhook_url"}
 # [今回修正] 言語コード検証を routers/i18n.py の canonical 形式
 # ([a-z]{2,3}_[A-Z]{2,4}) に統一。旧正規表現は大文字小文字が混在可能かつ
 # 地域部 3 文字までで、4 文字地域コードを持つ辞書が設定できない片落ちだった。
-_VALID_LANG_RE = _re.compile(r'^[a-z]{2,3}_[A-Z]{2,4}$')
+_VALID_LANG_RE = _re.compile(r"^[a-z]{2,3}_[A-Z]{2,4}$")
 
 
 async def _get_setting(db: AsyncSession, key: str) -> str:
@@ -130,6 +137,7 @@ async def update_settings(
             # 送信時にも alert_notify 側で再検証する二重防御。
             if key == "alert_webhook_url" and value:
                 from services import webhook_guard
+
                 ok, reason = await webhook_guard.validate_webhook_url(str(value))
                 if not ok:
                     raise HTTPException(
@@ -157,6 +165,7 @@ async def list_oauth_clients(
 ):
     """登録済み OAuth クライアント一覧 (client_secret 本体は含まない)。"""
     from services import oauth_client_store
+
     return {"clients": await oauth_client_store.list_clients(db)}
 
 
@@ -173,6 +182,7 @@ async def upsert_oauth_client(
     client_secret を空欄にした場合は既存のシークレットを保持する。
     """
     from services import oauth_client_store
+
     provider = str(body.get("provider") or "")
     client_id = str(body.get("client_id") or "").strip()
     client_secret = str(body.get("client_secret") or "")
@@ -193,6 +203,7 @@ async def delete_oauth_client(
 ):
     """OAuth クライアント設定を削除する。"""
     from services import oauth_client_store
+
     if provider not in oauth_client_store.OAUTH_PROVIDERS:
         raise HTTPException(400, detail="i18n:api.oauth.invalid_provider")
     await oauth_client_store.delete_client(db, provider)
@@ -256,16 +267,19 @@ async def get_env_settings(
         raw = getattr(_config, key, "")
         value = "" if raw is None else str(raw)
         is_set = bool(value)
-        env.append({
-            "key": key,
-            "value": _mask_secret(value) if is_secret else value,
-            "is_set": is_set,
-            "masked": is_secret,
-        })
+        env.append(
+            {
+                "key": key,
+                "value": _mask_secret(value) if is_secret else value,
+                "is_set": is_set,
+                "masked": is_secret,
+            }
+        )
     return {"env": env}
 
 
 # ── タイムゾーン一覧生成ロジック ───────────────────────────────────
+
 
 def _make_offset_label(iana: str) -> tuple[int, str]:
     """
@@ -417,24 +431,24 @@ def _build_timezone_list() -> list[dict]:
 
     # 除外パターン: 略称・旧形式・Etc/GMT系（Etc/UTC は除く）
     EXCLUDE_PREFIXES = (
-        "Etc/GMT",       # Etc/GMT+8 等（符号が逆なので混乱を招く）
-        "US/",           # US/Eastern → America/New_York で代替
-        "Canada/",       # Canada/Eastern → America/Toronto で代替
-        "Brazil/",       # Brazil/East → America/Sao_Paulo で代替
+        "Etc/GMT",  # Etc/GMT+8 等（符号が逆なので混乱を招く）
+        "US/",  # US/Eastern → America/New_York で代替
+        "Canada/",  # Canada/Eastern → America/Toronto で代替
+        "Brazil/",  # Brazil/East → America/Sao_Paulo で代替
         "Mexico/",
         "Chile/",
         "Cuba",
         "Egypt",
         "Eire",
         "GB",
-        "GMT+",          # GMT+0 等
+        "GMT+",  # GMT+0 等
         "GMT-",
         "Hongkong",
         "Iceland",
         "Iran",
         "Israel",
         "Jamaica",
-        "Japan",         # Asia/Tokyo で代替
+        "Japan",  # Asia/Tokyo で代替
         "Kwajalein",
         "Libya",
         "Mideast/",
@@ -445,7 +459,7 @@ def _build_timezone_list() -> list[dict]:
         "PRC",
         "ROC",
         "ROK",
-        "Singapore",     # Asia/Singapore で代替
+        "Singapore",  # Asia/Singapore で代替
         "Turkey",
         "UCT",
         "Universal",
@@ -473,11 +487,13 @@ def _build_timezone_list() -> list[dict]:
     for iana in PRIORITY:
         if iana in pytz.all_timezones_set and iana not in seen:
             offset_min, label = _make_offset_label(iana)
-            result_priority.append({
-                "iana": iana,
-                "label": label,
-                "offset_minutes": offset_min,
-            })
+            result_priority.append(
+                {
+                    "iana": iana,
+                    "label": label,
+                    "offset_minutes": offset_min,
+                }
+            )
             seen.add(iana)
 
     # PRIORITY 以外の IANA タイムゾーンを追加
@@ -488,11 +504,13 @@ def _build_timezone_list() -> list[dict]:
         if not _is_valid(iana):
             continue
         offset_min, label = _make_offset_label(iana)
-        rest.append({
-            "iana": iana,
-            "label": label,
-            "offset_minutes": offset_min,
-        })
+        rest.append(
+            {
+                "iana": iana,
+                "label": label,
+                "offset_minutes": offset_min,
+            }
+        )
         seen.add(iana)
 
     # PRIORITY 以外はオフセット → アルファベット順でソート

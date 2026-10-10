@@ -5,6 +5,7 @@ import {
   ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts'
 import { DESIGN_HEX } from '@/lib/designTokens'
+import { EVENT_COLORS, CHART_PALETTE, CHART_GRID_COLOR, CHART_TEXT_COLOR } from '@/lib/chartColors'
 import { formatByUnit, type MetricUnit } from '@/lib/metricsFormat'
 import { calculateBollingerBands, extractAnomalyEvents } from '@/lib/metricsAnomaly'
 import type { Metric } from '@/types'
@@ -42,15 +43,7 @@ export interface ChartEvent {
   label: string
 }
 
-/** イベント種別 → マーカー色 (色だけに依存せず破線 + ツールチップでも識別)。 */
-const EVENT_COLORS: Record<string, string> = {
-  'server.start': '#4CAF7D', 'server.stop': '#9E9E9E', 'server.restart': '#5C7CFF',
-  'server.crash': '#E5484D', 'backup.start': '#85C1FF', 'backup.success': '#63B995',
-  'backup.failed': '#E5484D', 'restore.start': '#C58FFF', 'restore.success': '#C58FFF',
-  'restore.failed': '#E5484D', 'scheduler.execute': '#FFB020', audit: '#B0BEC5',
-  // [F-30] 統計的異常検知マーカー色 (ゆめかわネオントークン準拠)
-  anomaly_zscore: '#FF85A1', anomaly_spike: '#FFE085', anomaly_burst_missing: '#C085FF',
-}
+
 
 interface Props {
   title: string
@@ -269,7 +262,7 @@ export default function AdvancedChart({
                   type="monotone"
                   dataKey="_upper"
                   name={`${t('analytics.anomaly_bands_toggle')} (Upper)`}
-                  stroke="#85c1ff"
+                  stroke={CHART_PALETTE.cpu.border}
                   strokeWidth={1.5}
                   strokeDasharray="4 4"
                   dot={false}
@@ -281,7 +274,7 @@ export default function AdvancedChart({
                   type="monotone"
                   dataKey="_lower"
                   name={`${t('analytics.anomaly_bands_toggle')} (Lower)`}
-                  stroke="#85c1ff"
+                  stroke={CHART_PALETTE.cpu.border}
                   strokeWidth={1.5}
                   strokeDasharray="4 4"
                   dot={false}
@@ -293,7 +286,7 @@ export default function AdvancedChart({
                   type="monotone"
                   dataKey="_sma"
                   name={`${t('analytics.anomaly_bands_toggle')} (SMA)`}
-                  stroke="#cdb4db"
+                  stroke={CHART_PALETTE.memory.border}
                   strokeWidth={1.5}
                   strokeDasharray="2 2"
                   dot={false}
@@ -332,13 +325,13 @@ export default function AdvancedChart({
                 key={`${e.type}-${e.epoch}-${i}`}
                 x={e.epoch}
                 yAxisId={active.length > 0 ? axisOf(active[0].unit) : 'value'}
-                stroke={EVENT_COLORS[e.type] || '#B0BEC5'}
+                stroke={EVENT_COLORS[e.type] || CHART_TEXT_COLOR}
                 strokeDasharray="2 2"
                 label={{
                   value: eventLabel ? eventLabel(e.type) : e.type,
                   position: 'top',
                   fontSize: 9,
-                  fill: EVENT_COLORS[e.type] || '#B0BEC5',
+                  fill: EVENT_COLORS[e.type] || CHART_TEXT_COLOR,
                 }}
               />
             ))}
@@ -353,7 +346,7 @@ export default function AdvancedChart({
         <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label={t('analytics.event_markers')}>
           {Array.from(new Set(allEvents.map(e => e.type))).map(type => (
             <span key={type} className="flex items-center gap-1 rounded-full border border-gray-200 px-2 py-0.5 text-[10px] font-bold text-gray-500 dark:border-dream-border dark:text-gray-300">
-              <span aria-hidden className="inline-block h-2 w-4 rounded-full" style={{ backgroundColor: EVENT_COLORS[type] || '#B0BEC5' }} />
+              <span aria-hidden className="inline-block h-2 w-4 rounded-full" style={{ backgroundColor: EVENT_COLORS[type] || CHART_TEXT_COLOR }} />
               {eventLabel ? eventLabel(type) : type}
             </span>
           ))}

@@ -4,6 +4,7 @@
 server.metrics.read 権限の双方を満たすサーバーのみへ絞り込む。
 権限のないサーバーのメトリクスをレスポンスに混ぜないための二重防御。
 """
+
 from __future__ import annotations
 
 from typing import List

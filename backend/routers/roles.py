@@ -15,6 +15,7 @@
 
 既存の admin ユーザー (User.role == "admin") は require_permission で常に通過する。
 """
+
 from typing import Any, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -24,11 +25,21 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.security import get_current_user, require_permission
 from database import get_db
 from models import (
-    AuditLog, GroupMember, GroupRole, MinecraftServer, Role, User, UserRole,
+    AuditLog,
+    GroupMember,
+    GroupRole,
+    MinecraftServer,
+    Role,
+    User,
+    UserRole,
 )
 from schemas import (
-    PermissionOut, RoleCreate, RoleOut, RoleServerScopeOut,
-    RoleServerScopeSet, RoleUpdate,
+    PermissionOut,
+    RoleCreate,
+    RoleOut,
+    RoleServerScopeOut,
+    RoleServerScopeSet,
+    RoleUpdate,
 )
 from services import audit_service
 from services import permission_service as perms
@@ -43,8 +54,12 @@ def _err(status_code: int, i18n_key: str) -> HTTPException:
 
 
 def _audit(
-    db: AsyncSession, actor: User, action: str, target: str,
-    request: Optional[Request], detail: Any = None,
+    db: AsyncSession,
+    actor: User,
+    action: str,
+    target: str,
+    request: Optional[Request],
+    detail: Any = None,
 ):
     """[今回改修] 監査記録は services/audit_service.py に一元化。"""
     audit_service.record(db, action, actor=actor, target=target, detail=detail, request=request)
@@ -56,16 +71,13 @@ async def _revoke_role_holder_sessions(db: AsyncSession, role: Role) -> List[str
     影響ユーザー = ロールを直接保持するユーザー + グループ経由で保持するユーザー。
     commit は呼び出し元のトランザクションに従う。
     """
-    user_ids = [r[0] for r in (await db.execute(
-        select(UserRole.user_id).where(UserRole.role_id == role.id)
-    )).all()]
-    group_ids = [r[0] for r in (await db.execute(
-        select(GroupRole.group_id).where(GroupRole.role_id == role.id)
-    )).all()]
+    user_ids = [r[0] for r in (await db.execute(select(UserRole.user_id).where(UserRole.role_id == role.id))).all()]
+    group_ids = [r[0] for r in (await db.execute(select(GroupRole.group_id).where(GroupRole.role_id == role.id))).all()]
     if group_ids:
-        user_ids += [r[0] for r in (await db.execute(
-            select(GroupMember.user_id).where(GroupMember.group_id.in_(group_ids))
-        )).all()]
+        user_ids += [
+            r[0]
+            for r in (await db.execute(select(GroupMember.user_id).where(GroupMember.group_id.in_(group_ids)))).all()
+        ]
     unique_ids = list(dict.fromkeys(user_ids))
     for uid in unique_ids:
         await session_registry.revoke_all_sessions(db, uid)
@@ -73,12 +85,18 @@ async def _revoke_role_holder_sessions(db: AsyncSession, role: Role) -> List[str
 
 
 async def _notify_role_change(
-    actor: User, role_name: str, change: str, user_ids: List[str],
+    actor: User,
+    role_name: str,
+    change: str,
+    user_ids: List[str],
 ) -> None:
     """[今回追加] ロール権限変更の影響ユーザーへ権限変更 / セッション失効通知を送る。"""
     for uid in user_ids:
         await secnotify.notify_permission_changed(
-            uid, actor=actor.username, change=f"role:{role_name}", detail=change,
+            uid,
+            actor=actor.username,
+            change=f"role:{role_name}",
+            detail=change,
         )
         await secnotify.notify_sessions_revoked(uid, reason="permission_change")
 
@@ -93,6 +111,7 @@ async def list_all_permissions(
 ):
     """permissions テーブルの全レコードを返す (key 昇順)。"""
     from models import Permission
+
     rows = (await db.execute(select(Permission).order_by(Permission.key.asc()))).scalars().all()
     return rows
 
@@ -150,7 +169,7 @@ async def create_role(
         raise _err(400, "roles.error_name_taken")
 
     # permission key 存在チェック (未登録キーは拒否)
-    if (key := await perms.validate_permission_keys(db, payload.permission_keys)):
+    if key := await perms.validate_permission_keys(db, payload.permission_keys):
         raise _err(400, key)
 
     # [今回追加] 作成時の「アクセス可能なサーバー」(任意)。
@@ -159,9 +178,7 @@ async def create_role(
     if payload.server_scope is not None and not payload.server_scope.allow_all:
         scope_ids = list(dict.fromkeys(payload.server_scope.server_ids or []))
         if scope_ids:
-            rows = (await db.execute(
-                select(MinecraftServer.id).where(MinecraftServer.id.in_(scope_ids))
-            )).all()
+            rows = (await db.execute(select(MinecraftServer.id).where(MinecraftServer.id.in_(scope_ids)))).all()
             existing_ids = {r[0] for r in rows}
             if any(i not in existing_ids for i in scope_ids):
                 raise _err(400, "roles.error_unknown_server")
@@ -169,7 +186,7 @@ async def create_role(
     role = Role(
         name=payload.name,
         description=payload.description or "",
-        is_system_role=False,   # API から作られるロールは常に非システム
+        is_system_role=False,  # API から作られるロールは常に非システム
     )
     db.add(role)
     await db.flush()
@@ -177,7 +194,10 @@ async def create_role(
     # [今回追加] 「アクセス可能なサーバー」もロール作成と同一トランザクションで設定する。
     if payload.server_scope is not None:
         await perms.set_role_server_scope(
-            db, role, payload.server_scope.allow_all, scope_ids,
+            db,
+            role,
+            payload.server_scope.allow_all,
+            scope_ids,
         )
     _audit(db, current_user, "role.create", role.name, request)
     await db.commit()
@@ -207,9 +227,7 @@ async def update_role(
     if new_name is not None and new_name != role.name:
         if role.is_system_role:
             raise _err(400, "roles.error_cannot_rename_system")
-        dup = (await db.execute(
-            select(Role).where(Role.name == new_name, Role.id != role.id)
-        )).scalar_one_or_none()
+        dup = (await db.execute(select(Role).where(Role.name == new_name, Role.id != role.id))).scalar_one_or_none()
         if dup is not None:
             raise _err(400, "roles.error_name_taken")
         role.name = new_name
@@ -219,7 +237,7 @@ async def update_role(
 
     # permissions 差し替え (None なら据え置き)
     if "permission_keys" in data and data["permission_keys"] is not None:
-        if (key := await perms.validate_permission_keys(db, data["permission_keys"])):
+        if key := await perms.validate_permission_keys(db, data["permission_keys"]):
             raise _err(400, key)
         # システム admin ロールから権限を全解除するのは危険 (自分自身の管理経路が閉じる)。
         # → システムロール admin は「必要権限が全部揃っている」ことを最低条件として要求する。
@@ -267,7 +285,9 @@ async def delete_role(
     await db.commit()
     # [今回追加] ロール削除は高危険操作として管理者へ通知 + 影響ユーザーへ権限変更通知
     await secnotify.notify_high_risk_operation(
-        actor=current_user.username, action="role.delete", target=role_name,
+        actor=current_user.username,
+        action="role.delete",
+        target=role_name,
     )
     await _notify_role_change(current_user, role_name, "deleted", affected)
     return {"message": "Deleted"}
@@ -311,9 +331,7 @@ async def set_role_server_scope(
         raise _err(404, "roles.error_not_found")
     ids = list(dict.fromkeys(payload.server_ids or []))
     if ids:
-        rows = (await db.execute(
-            select(MinecraftServer.id).where(MinecraftServer.id.in_(ids))
-        )).all()
+        rows = (await db.execute(select(MinecraftServer.id).where(MinecraftServer.id.in_(ids)))).all()
         existing = {r[0] for r in rows}
         if any(i not in existing for i in ids):
             raise _err(400, "roles.error_unknown_server")

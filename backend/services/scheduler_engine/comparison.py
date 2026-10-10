@@ -3,6 +3,7 @@
 
 condition_eval._compare をここに分離し、評価エンジン本体を読みやすく保つ。
 """
+
 from __future__ import annotations
 
 import logging

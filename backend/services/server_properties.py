@@ -42,6 +42,7 @@ Sector-Tail の管理画面上で設定・表示される ``MinecraftServer.port
 いずれも OS 依存の API は使わない (open/os.path のみ) ので、
 Windows / Ubuntu / Termux の全環境で同一の挙動となる。
 """
+
 from __future__ import annotations
 
 import logging
@@ -65,13 +66,13 @@ logger = logging.getLogger(__name__)
 # (MinecraftServer.port_secondary) と対応付け、個別に編集できるようにする。
 _PORT_KEYS_BY_TYPE: Dict[str, Tuple[str, ...]] = {
     "bedrock": ("server-port", "server-portv6"),
-    "java":    ("server-port", "query.port"),
+    "java": ("server-port", "query.port"),
 }
 
 # [改修④] サブポートキー (server_type -> サブポートに対応するプロパティキー)
 _SECONDARY_PORT_KEY_BY_TYPE: Dict[str, str] = {
     "bedrock": "server-portv6",
-    "java":    "query.port",
+    "java": "query.port",
 }
 
 _BEDROCK_IPV6_OFFSET = 1  # Bedrock 既定: IPv4=19132 / IPv6=19133 (差分 +1)
@@ -85,7 +86,7 @@ _BEDROCK_IPV6_OFFSET = 1  # Bedrock 既定: IPv4=19132 / IPv6=19133 (差分 +1)
 # ため、Bedrock では motd キーではなく server-name を読込・保存する。
 _MOTD_KEY_BY_TYPE: Dict[str, str] = {
     "bedrock": "server-name",
-    "java":    "motd",
+    "java": "motd",
 }
 
 _MOTD_KEY = "motd"  # 後方互換の参照用 (Java の保存先キー)
@@ -140,9 +141,7 @@ def motd_property_key(server_type: str) -> str:
 
 def secondary_port_key(server_type: str) -> str:
     """サーバー種別に対応するサブポートのプロパティキーを返す (不明な種別は Java 扱い)。"""
-    return _SECONDARY_PORT_KEY_BY_TYPE.get(
-        (server_type or "").lower(), _SECONDARY_PORT_KEY_BY_TYPE["java"]
-    )
+    return _SECONDARY_PORT_KEY_BY_TYPE.get((server_type or "").lower(), _SECONDARY_PORT_KEY_BY_TYPE["java"])
 
 
 def _props_path(server_dir: str) -> str:
@@ -182,9 +181,7 @@ def read_server_properties_max_players(server_dir: str) -> Optional[int]:
 
 def _port_keys(server_type: str) -> Tuple[str, ...]:
     """サーバー種別に応じたポートキー一覧を返す (不明な種別は Java 扱い)。"""
-    return _PORT_KEYS_BY_TYPE.get(
-        (server_type or "").lower(), _PORT_KEYS_BY_TYPE["java"]
-    )
+    return _PORT_KEYS_BY_TYPE.get((server_type or "").lower(), _PORT_KEYS_BY_TYPE["java"])
 
 
 # ──────────────────────────────────────────────
@@ -199,6 +196,7 @@ def _port_keys(server_type: str) -> Tuple[str, ...]:
 #   - MC 1.20 以降: UTF-8 のまま直接保存可能なのでエスケープしない
 # いずれも純粋な文字列処理のみで、OS 依存の API・外部コマンドは使わない
 # (Windows / Ubuntu / Termux で同一の挙動)。
+
 
 def mc_version_requires_unicode_escape(mc_version: str) -> bool:
     r"""非 ASCII 文字を \uXXXX エスケープして保存すべきバージョンかを判定する。
@@ -249,6 +247,7 @@ def normalize_bedrock_server_name(name: str) -> str:
     """Bedrock の server-name を単一行文字列へ正規化する
     (前後空白を除去し、改行はスペースへ畳む)。"""
     import re
+
     return re.sub(r"\s*\r?\n\s*", " ", name or "").strip()
 
 
@@ -338,10 +337,7 @@ def sync_properties_to_db(server) -> Tuple[bool, bool]:
         try:
             file_port = int(raw_port)
             if 1 <= file_port <= 65535 and server.port != file_port:
-                logger.info(
-                    f"Port sync (properties -> db): {server.port} -> {file_port} "
-                    f"(server={server.name})"
-                )
+                logger.info(f"Port sync (properties -> db): {server.port} -> {file_port} (server={server.name})")
                 server.port = file_port
                 port_changed = True
         except (TypeError, ValueError):
@@ -462,9 +458,7 @@ def sync_server_properties(server, *, create: bool = True) -> None:
     raw_motd = getattr(server, "motd", None)
     if raw_motd is not None:
         if server_type == "bedrock":
-            port_values[motd_property_key(server_type)] = normalize_bedrock_server_name(
-                str(raw_motd)
-            )
+            port_values[motd_property_key(server_type)] = normalize_bedrock_server_name(str(raw_motd))
         else:
             port_values[motd_property_key(server_type)] = encode_java_motd_for_properties(
                 str(raw_motd), getattr(server, "mc_version", "") or ""
@@ -489,9 +483,7 @@ def sync_server_properties(server, *, create: bool = True) -> None:
                     rcon_password = secrets.token_urlsafe(24)
                     try:
                         server.rcon_password = encrypt_str(rcon_password)
-                        logger.info(
-                            f"RCON password auto-generated for server={getattr(server, 'name', '')}"
-                        )
+                        logger.info(f"RCON password auto-generated for server={getattr(server, 'name', '')}")
                     except Exception as exc:  # noqa: BLE001
                         logger.warning(f"Failed to encrypt auto-generated RCON password: {exc}")
                         rcon_password = ""
@@ -518,9 +510,7 @@ def sync_server_properties(server, *, create: bool = True) -> None:
                 for rcon_key in _RCON_KEYS:
                     if rcon_key in port_values:
                         f.write(f"{rcon_key}={port_values[rcon_key]}\n")
-            logger.info(
-                f"server.properties created with port={port} at {server_dir}"
-            )
+            logger.info(f"server.properties created with port={port} at {server_dir}")
         except Exception as exc:  # noqa: BLE001
             logger.warning(f"Failed to create server.properties: {exc}")
         return
@@ -552,10 +542,7 @@ def sync_server_properties(server, *, create: bool = True) -> None:
 
         with open(props_path, "w", encoding="utf-8") as f:
             f.writelines(new_lines)
-        logger.info(
-            f"server.properties synced port={port} "
-            f"type={server_type} at {server_dir}"
-        )
+        logger.info(f"server.properties synced port={port} type={server_type} at {server_dir}")
     except Exception as exc:  # noqa: BLE001
         logger.warning(f"Failed to sync server.properties: {exc}")
 

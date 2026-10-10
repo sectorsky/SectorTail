@@ -13,6 +13,7 @@
 いずれの判定も require_server_permission / _ws_check_permission が担い、
 UI の表示状態に関わらず API 直接実行は必ずここで拒否される。
 """
+
 import asyncio
 import json
 import logging
@@ -30,7 +31,7 @@ router = APIRouter()
 logger = logging.getLogger(__name__)
 
 # [今回追加] 機能権限 key (permission_service.INITIAL_PERMISSIONS と 1:1 対応)
-CONSOLE_READ  = "server.console.read"
+CONSOLE_READ = "server.console.read"
 CONSOLE_WRITE = "server.console.write"
 
 
@@ -88,10 +89,7 @@ async def console_ws(server_id: str, websocket: WebSocket, token: str = ""):
         #  アプリケーションコード帯 4000-4999 内で全ブラウザ共通に扱える)。
         # フロントエンドは 4004 受信時に再接続・HTTP フォールバックを行わず
         # 「サーバー停止中」表示へ遷移する。
-        logger.info(
-            f"console_ws: no managed process for server {server_id}; "
-            f"closing with code 4004 (server stopped)"
-        )
+        logger.info(f"console_ws: no managed process for server {server_id}; closing with code 4004 (server stopped)")
         try:
             await websocket.send_text(json.dumps({"type": "server_stopped"}))
             await websocket.close(code=4004)
@@ -102,16 +100,21 @@ async def console_ws(server_id: str, websocket: WebSocket, token: str = ""):
     history = proc.log_buffer[-200:]
     if history:
         try:
-            await websocket.send_text(json.dumps({
-                "type": "history",
-                "messages": history,
-            }))
+            await websocket.send_text(
+                json.dumps(
+                    {
+                        "type": "history",
+                        "messages": history,
+                    }
+                )
+            )
         except (WebSocketDisconnect, RuntimeError, Exception):
             return
 
     queue = proc.subscribe()
     log_task = None
     try:
+
         async def send_logs():
             while True:
                 try:
@@ -158,10 +161,14 @@ async def console_ws(server_id: str, websocket: WebSocket, token: str = ""):
                     # [今回追加] server.console.write 権限が無いコマンドは拒否する。
                     if not can_write:
                         try:
-                            await websocket.send_text(json.dumps({
-                                "type": "error",
-                                "message": f"i18n:auth.permission_required?key={CONSOLE_WRITE}",
-                            }))
+                            await websocket.send_text(
+                                json.dumps(
+                                    {
+                                        "type": "error",
+                                        "message": f"i18n:auth.permission_required?key={CONSOLE_WRITE}",
+                                    }
+                                )
+                            )
                         except Exception:
                             pass
                         continue
@@ -198,24 +205,32 @@ async def send_command(
 
 @router.get("/{server_id}/logs")
 async def get_logs(
-    server_id: str, lines: int = 200,
+    server_id: str,
+    lines: int = 200,
     current_user=Depends(require_server_permission(CONSOLE_READ)),
 ):
-    proc=MinecraftManager.get(server_id)
-    if proc: return {"logs":proc.log_buffer[-lines:],"source":"memory"}
+    proc = MinecraftManager.get(server_id)
+    if proc:
+        return {"logs": proc.log_buffer[-lines:], "source": "memory"}
     from models import MinecraftServer
     from pathlib import Path
     from collections import deque
+
     async with AsyncSessionLocal() as db:
-        result=await db.execute(select(MinecraftServer).where(MinecraftServer.id==server_id)); server=result.scalar_one_or_none()
-    if not server: raise HTTPException(404,detail="i18n:api.servers.not_found")
-    if (server.server_type or "").lower()=="bedrock": return {"logs":[],"source":"none","message":"i18n:console.bedrock_no_log_file"}
-    path=Path(server.directory)/"logs"/"latest.log"
+        result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
+        server = result.scalar_one_or_none()
+    if not server:
+        raise HTTPException(404, detail="i18n:api.servers.not_found")
+    if (server.server_type or "").lower() == "bedrock":
+        return {"logs": [], "source": "none", "message": "i18n:console.bedrock_no_log_file"}
+    path = Path(server.directory) / "logs" / "latest.log"
     try:
         if path.is_file():
-            with path.open("r",encoding="utf-8",errors="replace") as f: return {"logs":list(deque(f,maxlen=max(1,lines))),"source":"file"}
-    except OSError: logger.warning("latest.log read failed",exc_info=True)
-    return {"logs":[],"source":"none"}
+            with path.open("r", encoding="utf-8", errors="replace") as f:
+                return {"logs": list(deque(f, maxlen=max(1, lines))), "source": "file"}
+    except OSError:
+        logger.warning("latest.log read failed", exc_info=True)
+    return {"logs": [], "source": "none"}
 
 
 @router.delete("/{server_id}/logs")

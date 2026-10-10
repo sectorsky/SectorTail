@@ -20,6 +20,7 @@
   ・_HOST_EVENT_KINDS から削除対象 (logon / idle / wake_from_sleep) を除去。
   ・比較演算 (_compare / _to_number) を comparison.py に分離。
 """
+
 from __future__ import annotations
 
 import logging
@@ -156,14 +157,13 @@ def _evaluate_leaf(
 def _evaluate_event(leaf: ConditionLeaf, server_id: str, tracker: SchedulerStateTracker) -> bool:
     kind_key = f"{leaf.category}.{leaf.kind}"
     if leaf.occurrences and leaf.occurrences > 0:
-        count = tracker.event_count_within(
-            server_id, kind_key, leaf.occurrences_window_seconds or 0
-        )
+        count = tracker.event_count_within(server_id, kind_key, leaf.occurrences_window_seconds or 0)
         return count >= leaf.occurrences
     last = tracker.last_event_at(server_id, kind_key)
     if not last:
         return False
     from datetime import datetime, timezone
+
     if leaf.within_seconds and leaf.within_seconds > 0:
         return (datetime.now(timezone.utc) - last).total_seconds() <= leaf.within_seconds
     return (datetime.now(timezone.utc) - last).total_seconds() <= 60
@@ -182,6 +182,7 @@ def _evaluate_no_event_for_minutes(
     if last is None:
         return True
     from datetime import datetime, timezone
+
     return (datetime.now(timezone.utc) - last).total_seconds() >= threshold_seconds
 
 

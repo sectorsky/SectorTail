@@ -16,6 +16,7 @@
 第3回で Discord 送信を追加するときは、本ファイルに `_h_discord_send` を追加するか、
 別ファイル task_handler_discord.py を新設して @register で配線するだけで済む。
 """
+
 from __future__ import annotations
 
 import json
@@ -86,7 +87,10 @@ async def _h_notify(ctx: TaskExecContext) -> TaskExecResult:
     # 通知タスクは即座に完了状態にする (内部処理が完結している)
     try:
         await NotificationService.update(
-            ctx.db, notif.id, progress=100, status="success",
+            ctx.db,
+            notif.id,
+            progress=100,
+            status="success",
             message=body,
         )
     except Exception as exc:  # noqa: BLE001
@@ -267,12 +271,20 @@ async def _h_webhook(ctx: TaskExecContext) -> TaskExecResult:
     body_bytes, json_payload = _coerce_body(params.get("body"), content_type)
 
     status, response_text, error = await _send_http(
-        method=method, url=url, headers=headers,
-        body_bytes=body_bytes, json_payload=json_payload, timeout=float(timeout),
+        method=method,
+        url=url,
+        headers=headers,
+        body_bytes=body_bytes,
+        json_payload=json_payload,
+        timeout=float(timeout),
     )
     return _build_http_result(
-        method=method, url=url, headers=headers,
-        status=status, response_text=response_text, error=error,
+        method=method,
+        url=url,
+        headers=headers,
+        status=status,
+        response_text=response_text,
+        error=error,
     )
 
 
@@ -302,10 +314,18 @@ async def _h_http_request(ctx: TaskExecContext) -> TaskExecResult:
     body_bytes, json_payload = _coerce_body(params.get("body"), ct_for_body)
 
     status, response_text, error = await _send_http(
-        method=method, url=url, headers=headers,
-        body_bytes=body_bytes, json_payload=json_payload, timeout=float(timeout),
+        method=method,
+        url=url,
+        headers=headers,
+        body_bytes=body_bytes,
+        json_payload=json_payload,
+        timeout=float(timeout),
     )
     return _build_http_result(
-        method=method, url=url, headers=headers,
-        status=status, response_text=response_text, error=error,
+        method=method,
+        url=url,
+        headers=headers,
+        status=status,
+        response_text=response_text,
+        error=error,
     )

@@ -25,6 +25,7 @@
   既存の挙動は一切変わらない。pytz / UTC へのフォールバックは
   zoneinfo 利用不可の環境 (= 現状 Termux のみ) でのみ発動する。
 """
+
 from __future__ import annotations
 
 import logging
@@ -92,14 +93,11 @@ def resolve_tz(tz_name: Optional[str]) -> Any:
             return pytz.timezone(tz_name)
         except Exception:
             logger.warning(
-                "Unknown/unresolvable timezone %r (no system tzdata and pytz failed); "
-                "falling back to UTC",
+                "Unknown/unresolvable timezone %r (no system tzdata and pytz failed); falling back to UTC",
                 tz_name,
             )
     else:  # pragma: no cover
-        logger.warning(
-            "pytz is unavailable; falling back to UTC for timezone %r", tz_name
-        )
+        logger.warning("pytz is unavailable; falling back to UTC for timezone %r", tz_name)
 
     return timezone.utc
 

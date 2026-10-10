@@ -85,35 +85,21 @@ async def rule_to_dict(db: AsyncSession, rule: DelegationRule) -> dict:
     """委任ルールを API レスポンス用 dict に変換する (名前解決込み)。"""
     from models import Permission  # 局所 import (循環回避)
 
-    granter = (await db.execute(
-        select(User).where(User.id == rule.granter_id)
-    )).scalar_one_or_none()
-    delegatee = (await db.execute(
-        select(User).where(User.id == rule.delegatee_id)
-    )).scalar_one_or_none()
+    granter = (await db.execute(select(User).where(User.id == rule.granter_id))).scalar_one_or_none()
+    delegatee = (await db.execute(select(User).where(User.id == rule.delegatee_id))).scalar_one_or_none()
 
     role_ids = _parse_json_list(rule.allowed_role_ids)
     roles = []
     if role_ids:
-        rows = (await db.execute(
-            select(Role).where(Role.id.in_(role_ids))
-        )).scalars().all()
-        roles = [
-            {"id": r.id, "name": r.name, "is_system_role": r.is_system_role}
-            for r in rows
-        ]
+        rows = (await db.execute(select(Role).where(Role.id.in_(role_ids)))).scalars().all()
+        roles = [{"id": r.id, "name": r.name, "is_system_role": r.is_system_role} for r in rows]
 
     perm_keys = _parse_json_list(rule.allowed_permission_keys)
     perms = []
     if perm_keys:
-        rows = (await db.execute(
-            select(Permission).where(Permission.key.in_(perm_keys))
-        )).scalars().all()
+        rows = (await db.execute(select(Permission).where(Permission.key.in_(perm_keys)))).scalars().all()
         perm_map = {p.key: p for p in rows}
-        perms = [
-            {"key": k, "description": (perm_map[k].description if k in perm_map else "")}
-            for k in perm_keys
-        ]
+        perms = [{"key": k, "description": (perm_map[k].description if k in perm_map else "")} for k in perm_keys]
 
     return {
         "id": rule.id,
@@ -133,34 +119,32 @@ async def rule_to_dict(db: AsyncSession, rule: DelegationRule) -> dict:
 
 
 async def list_rules(db: AsyncSession) -> List[DelegationRule]:
-    rows = (await db.execute(
-        select(DelegationRule).order_by(DelegationRule.created_at.desc())
-    )).scalars().all()
+    rows = (await db.execute(select(DelegationRule).order_by(DelegationRule.created_at.desc()))).scalars().all()
     return list(rows)
 
 
 async def list_rules_for_delegatee(db: AsyncSession, user: User) -> List[DelegationRule]:
-    rows = (await db.execute(
-        select(DelegationRule).where(DelegationRule.delegatee_id == user.id)
-    )).scalars().all()
+    rows = (await db.execute(select(DelegationRule).where(DelegationRule.delegatee_id == user.id))).scalars().all()
     return list(rows)
 
 
 async def get_rule_or_none(db: AsyncSession, rule_id: str) -> Optional[DelegationRule]:
-    return (await db.execute(
-        select(DelegationRule).where(DelegationRule.id == rule_id)
-    )).scalar_one_or_none()
+    return (await db.execute(select(DelegationRule).where(DelegationRule.id == rule_id))).scalar_one_or_none()
 
 
 async def get_rule_for_delegatee(
-    db: AsyncSession, user: User, rule_id: str,
+    db: AsyncSession,
+    user: User,
+    rule_id: str,
 ) -> Optional[DelegationRule]:
-    return (await db.execute(
-        select(DelegationRule).where(
-            DelegationRule.id == rule_id,
-            DelegationRule.delegatee_id == user.id,
+    return (
+        await db.execute(
+            select(DelegationRule).where(
+                DelegationRule.id == rule_id,
+                DelegationRule.delegatee_id == user.id,
+            )
         )
-    )).scalar_one_or_none()
+    ).scalar_one_or_none()
 
 
 # ────────────────────────────────────────────────────────────
@@ -237,7 +221,9 @@ def server_allowed(limits: DelegationLimits, server_id: str) -> bool:
 # バリデーション (API ルータから呼ばれる共通ガード)
 # ────────────────────────────────────────────────────────────
 async def can_manage_target(
-    db: AsyncSession, actor: User, target: User,
+    db: AsyncSession,
+    actor: User,
+    target: User,
 ) -> Tuple[bool, Optional[str]]:
     """actor が target をユーザー管理操作の対象にできるか。
 
@@ -262,7 +248,9 @@ async def can_manage_target(
 
 
 async def can_set_permission_level(
-    db: AsyncSession, actor: User, new_level: int,
+    db: AsyncSession,
+    actor: User,
+    new_level: int,
 ) -> Tuple[bool, Optional[str]]:
     """actor が権限レベル new_level のユーザーを管理できるか (新規作成・レベル変更時)。"""
     if is_admin_user(actor):
@@ -276,7 +264,9 @@ async def can_set_permission_level(
 
 
 async def validate_role_assignment(
-    db: AsyncSession, actor: User, role_ids: List[str],
+    db: AsyncSession,
+    actor: User,
+    role_ids: List[str],
 ) -> Tuple[bool, Optional[str]]:
     """actor が role_ids のロールを他者 / グループへ付与できるか。
 
@@ -300,13 +290,17 @@ async def validate_role_assignment(
     role_perms = await _role_permission_keys(db, ids)
     for key in role_perms:
         from services import permission_service as perms
+
         if not await perms.user_has_permission(db, actor, key):
             return False, "delegation.error_cannot_grant_unowned"
     return True, None
 
 
 async def validate_permission_grant(
-    db: AsyncSession, actor: User, permission_key: str, server_id: Optional[str],
+    db: AsyncSession,
+    actor: User,
+    permission_key: str,
+    server_id: Optional[str],
 ) -> Tuple[bool, Optional[str]]:
     """actor が permission_key の個別権限 (allow/deny) を付与できるか。
 
@@ -325,6 +319,7 @@ async def validate_permission_grant(
     if permission_key not in limits.allowed_permission_keys:
         return False, "delegation.error_permission_not_allowed"
     from services import permission_service as perms
+
     if perms.is_server_scoped_permission(permission_key):
         if not server_allowed(limits, server_id):
             return False, "delegation.error_server_not_allowed"
@@ -340,13 +335,16 @@ async def validate_permission_grant(
 
 async def _role_permission_keys(db: AsyncSession, role_ids: List[str]) -> Set[str]:
     from models import Permission, RolePermission  # 局所 import
+
     if not role_ids:
         return set()
-    rows = (await db.execute(
-        select(Permission.key)
-        .join(RolePermission, RolePermission.permission_id == Permission.id)
-        .where(RolePermission.role_id.in_(role_ids))
-    )).all()
+    rows = (
+        await db.execute(
+            select(Permission.key)
+            .join(RolePermission, RolePermission.permission_id == Permission.id)
+            .where(RolePermission.role_id.in_(role_ids))
+        )
+    ).all()
     return {r[0] for r in rows}
 
 
@@ -357,14 +355,13 @@ async def delegatee_summary(db: AsyncSession, user: User) -> Dict[str, Any]:
     """委任先本人向けに「自分が委任されている内容」を返す。"""
     limits = await effective_limits(db, user)
     from services import permission_service as perms
+
     own_permissions = await perms.user_permissions(db, user)
     return {
         "active": limits.active,
         "max_permission_level": limits.max_permission_level,
         "allowed_role_ids": sorted(limits.allowed_role_ids),
         "allowed_permission_keys": sorted(limits.allowed_permission_keys),
-        "allowed_server_ids": (
-            [SERVER_ALL] if limits.all_server_scope else sorted(limits.allowed_server_ids)
-        ),
+        "allowed_server_ids": ([SERVER_ALL] if limits.all_server_scope else sorted(limits.allowed_server_ids)),
         "own_permission_count": len(own_permissions),
     }

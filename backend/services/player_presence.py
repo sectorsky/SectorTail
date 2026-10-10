@@ -19,6 +19,7 @@
   - 保持期限 (metrics_retention_days) 超過分は日次ジョブで自動削除される。
   - Windows / Ubuntu / Termux 完全互換 (Python 標準ライブラリ hashlib, secrets のみ使用)。
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -29,7 +30,7 @@ import time
 from collections import OrderedDict
 from typing import Dict, List, Set
 from datetime import datetime, timezone
-from typing import Dict, List, Optional, Set, Tuple
+from typing import Optional, Tuple
 
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -83,6 +84,7 @@ def reset(server_id: str) -> None:
 # [F-17/F-42] プライバシー配慮型ソルト管理 & ハッシュ永続化
 # ──────────────────────────────────────────────────────────────
 
+
 def _invalidate_server_cache(server_id: str) -> None:
     with _CACHE_LOCK:
         _ENABLED_CACHE.pop(server_id, None)
@@ -105,6 +107,7 @@ async def is_detail_enabled(db: AsyncSession, server_id: str) -> bool:
 async def set_detail_enabled(db: AsyncSession, server_id: str, enabled: bool) -> None:
     """詳細収集の有効/無効を設定する。"""
     from models import AppSetting
+
     key = f"player_detail_analysis_enabled_{server_id}"
     res = await db.execute(select(AppSetting).where(AppSetting.key == key))
     setting = res.scalar_one_or_none()
@@ -128,6 +131,7 @@ async def get_or_create_salt(db: AsyncSession, server_id: str) -> str:
                 return salt
 
     from models import AppSetting
+
     key = f"player_salt_{server_id}"
     res = await db.execute(select(AppSetting).where(AppSetting.key == key))
     setting = res.scalar_one_or_none()
@@ -150,6 +154,7 @@ async def get_or_create_salt(db: AsyncSession, server_id: str) -> str:
 async def rotate_salt(db: AsyncSession, server_id: str) -> str:
     """ソルトを再生成して保存する。過去ハッシュとの照合が数学的に永久遮断される。"""
     from models import AppSetting
+
     new_salt = secrets.token_hex(32)
     key = f"player_salt_{server_id}"
     res = await db.execute(select(AppSetting).where(AppSetting.key == key))
@@ -179,6 +184,7 @@ async def rotate_salt(db: AsyncSession, server_id: str) -> str:
 async def get_salt_rotated_at(db: AsyncSession, server_id: str) -> Optional[str]:
     """ソルトの最終更新 (再生成) 時刻を返す。"""
     from models import AppSetting
+
     ts_key = f"player_salt_updated_at_{server_id}"
     res_ts = await db.execute(select(AppSetting).where(AppSetting.key == ts_key))
     ts_setting = res_ts.scalar_one_or_none()

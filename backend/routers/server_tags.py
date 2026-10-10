@@ -14,6 +14,7 @@
   DELETE /api/servers/{server_id}/tags/{tag_id}
   GET    /api/servers/tags                 — 全サーバーの手動タグ集約 (一覧/ユニーク)
 """
+
 from __future__ import annotations
 
 import re
@@ -54,18 +55,14 @@ def _validate_tag_name(name: str) -> None:
 
 
 async def _get_server_or_404(db: AsyncSession, server_id: str) -> MinecraftServer:
-    result = await db.execute(
-        select(MinecraftServer).where(MinecraftServer.id == server_id)
-    )
+    result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
     srv = result.scalar_one_or_none()
     if not srv:
         raise HTTPException(404, detail="サーバーが見つかりません")
     return srv
 
 
-async def _log_audit(
-    db: AsyncSession, user, action: str, target: str, detail: str = "", ip: str = ""
-) -> None:
+async def _log_audit(db: AsyncSession, user, action: str, target: str, detail: str = "", ip: str = "") -> None:
     db.add(
         AuditLog(
             user_id=user.id,
@@ -99,9 +96,7 @@ async def list_server_tags(
 ):
     await _get_server_or_404(db, server_id)
     result = await db.execute(
-        select(ServerTag)
-        .where(ServerTag.server_id == server_id)
-        .order_by(ServerTag.created_at.asc())
+        select(ServerTag).where(ServerTag.server_id == server_id).order_by(ServerTag.created_at.asc())
     )
     return result.scalars().all()
 
@@ -119,11 +114,7 @@ async def create_server_tag(
     _validate_tag_name(name)
 
     # 既存タグとの重複チェック (大文字小文字は区別する。スケジューラの一致比較に合わせる)
-    dup = await db.execute(
-        select(ServerTag).where(
-            ServerTag.server_id == server_id, ServerTag.name == name
-        )
-    )
+    dup = await db.execute(select(ServerTag).where(ServerTag.server_id == server_id, ServerTag.name == name))
     if dup.scalar_one_or_none():
         raise HTTPException(409, detail=f"タグ '{name}' は既に存在します")
 
@@ -156,11 +147,7 @@ async def update_server_tag(
     current_user=Depends(require_admin),
 ):
     server = await _get_server_or_404(db, server_id)
-    result = await db.execute(
-        select(ServerTag).where(
-            ServerTag.id == tag_id, ServerTag.server_id == server_id
-        )
-    )
+    result = await db.execute(select(ServerTag).where(ServerTag.id == tag_id, ServerTag.server_id == server_id))
     tag = result.scalar_one_or_none()
     if not tag:
         raise HTTPException(404, detail="タグが見つかりません")
@@ -209,11 +196,7 @@ async def delete_server_tag(
     current_user=Depends(require_admin),
 ):
     server = await _get_server_or_404(db, server_id)
-    result = await db.execute(
-        select(ServerTag).where(
-            ServerTag.id == tag_id, ServerTag.server_id == server_id
-        )
-    )
+    result = await db.execute(select(ServerTag).where(ServerTag.id == tag_id, ServerTag.server_id == server_id))
     tag = result.scalar_one_or_none()
     if not tag:
         raise HTTPException(404, detail="タグが見つかりません")

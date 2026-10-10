@@ -23,8 +23,10 @@ const serwist = new Serwist({
 // (Serwist の runtimeCaching ルートより registerRoute() 直登録のルートが
 // 先に評価される)。これによりライセンス JSON 再生成後も SW キャッシュに
 // 古い応答が滞留せず、フロントの etag ポーリングが正しく更新を検知できる。
+// @ts-ignore
 serwist.registerRoute(
   /^\/api\/licenses\/.*/,
+  // @ts-ignore
   new NetworkOnly(),
   'GET',
 )

@@ -19,6 +19,7 @@ Servers router — 全面修正版
      - 本 router が返すユーザー向けメッセージを i18n キー (`i18n:<key>?param=...`) 化し、
        フロントエンド側で ja_JP / en_US に翻訳表示できるようにした。
 """
+
 import glob
 import io
 import os
@@ -32,26 +33,40 @@ import zipfile
 import tempfile
 import time
 from pathlib import Path
+
 # [今回追加] サーバー最終起動日時 (last_started_at) の記録用。
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Request, BackgroundTasks, UploadFile, File as FAPIFile, Form
+
 # [改修①-アイコン] server-icon.png をブラウザ (<img>) へ直接配信するための
 # FileResponse インポート。画像バイナリを認証付きで返すのに使用する。
 from fastapi.responses import FileResponse
-from fastapi import UploadFile, File
+from fastapi import File
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from typing import List, Optional, Dict, Any
 from database import get_db
 from models import MinecraftServer, AuditLog
 from schemas import ServerCreate, ServerUpdate, ServerOut, LaunchPreviewRequest, LaunchPreviewOut
+
 # [今回追加] require_permission (作成系) / require_server_permission
 # (サーバー単位の権限 + スコープ検査) に移行。require_admin への直接依存は廃止。
 from core.security import (
-    get_current_user, require_permission, require_reauth, require_server_permission,
+    get_current_user,
+    require_permission,
+    require_reauth,
+    require_server_permission,
 )
 from core.config import settings
-from services.minecraft import MinecraftProcess, BedrockProcess, MinecraftManager, FabricProcess, ForgeProcess, NeoForgeProcess
+from services.minecraft import (
+    MinecraftProcess,
+    BedrockProcess,
+    MinecraftManager,
+    FabricProcess,
+    ForgeProcess,
+    NeoForgeProcess,
+)
+
 # [TSK-06] RCON パスワードの暗号化 (平文 DB 保存禁止)
 from core.crypto import encrypt_str
 from services.server_properties import read_server_properties_max_players
@@ -62,21 +77,27 @@ from services.neoforge_version import (
     mc_version_sort_key as _neoforge_mc_sort_key,
 )
 from services.task_manager import TaskManager
+
 # [今回改修 TSK-BUG-C] i18n パラメタの URL エスケープユーティリティ。
 from core.i18n_helper import _i18n_param
+
 # [インポート刷新 Part 06] 旧インポート非同期ワーカー (services/server_import_service) は
 # 新基盤 (/api/v1/import/*) へ移行済みのため import を削除した (REQ-028)。
 # [今回追加] サーバースコープ評価 (list_servers のフィルタ) に使用。
 from services import permission_service as perms
+
 # [今回追加] 高危険操作の管理者通知 (サーバー削除 / 強制停止)。
 from services import security_notification_service as secnotify
+
 # [今回追加] サーバーライフサイクル通知 (通知センター表示)。
 # セキュリティ系通知は監査ログのみに移行したが、サーバー関連通知は
 # 従来通り通知センターへ表示する (起動 / 停止 / 再起動 / 強制停止 / 削除 / 新規構築)。
 from services import server_notification_service as srvnotify
+
 # [第4回追加: 監査 Phase2 / 改修6] ライフサイクルイベントの記録 (イベント相関)。
 # エンジンのステータスウォッチャーと 5 秒デデュープ窓で二重記録を防ぐ。
 from services import alert_events as alertevt
+
 # [改修①-2] 起動コマンド生成 (実起動 / プレビュー共通の単一ソース) と
 # 起動ファイル実在判定の共通ヘルパー。
 from services.launch_command import (
@@ -84,6 +105,7 @@ from services.launch_command import (
     launch_file_exists as _launch_file_exists,
     _bedrock_default_exe,
 )
+
 # [改修①] ポート同期ロジックの集約先。
 #   sync_server_properties   : DB -> server.properties (作成/更新の双方に対応)
 #   sync_properties_to_db    : server.properties -> DB (手動編集の取り込み)
@@ -120,15 +142,14 @@ def _clean_fabric_meta_from_jvm_args(jvm_args: Optional[str]) -> str:
     """
     if not jvm_args:
         return ""
-    tokens = [
-        t for t in str(jvm_args).split()
-        if not any(t.startswith(p) for p in _FABRIC_META_PREFIXES)
-    ]
+    tokens = [t for t in str(jvm_args).split() if not any(t.startswith(p) for p in _FABRIC_META_PREFIXES)]
     return " ".join(tokens)
+
 
 # ──────────────────────────────────────────────
 # ユーティリティ
 # ──────────────────────────────────────────────
+
 
 def _next_java_port(used: list[int]) -> int:
     """Java 版は 25565 起点"""
@@ -137,6 +158,7 @@ def _next_java_port(used: list[int]) -> int:
         port += 1
     return port
 
+
 def _next_bedrock_port(used: list[int]) -> int:
     """Bedrock 版は 19132 起点（Java と分離）"""
     port = 19132
@@ -144,11 +166,19 @@ def _next_bedrock_port(used: list[int]) -> int:
         port += 1
     return port
 
+
 async def _log_audit(db, user, action, target, detail="", ip="", server_id=None):
-    db.add(AuditLog(
-        user_id=user.id, action=action, target=target,
-        detail=detail, ip_address=ip, server_id=server_id,
-    ))
+    db.add(
+        AuditLog(
+            user_id=user.id,
+            action=action,
+            target=target,
+            detail=detail,
+            ip_address=ip,
+            server_id=server_id,
+        )
+    )
+
 
 def _check_jar_ready(server: MinecraftServer) -> bool:
     if not server.directory:
@@ -157,12 +187,14 @@ def _check_jar_ready(server: MinecraftServer) -> bool:
         # [今回追加] Termux では Bedrock 公式バイナリが動作しないため、
         # jar_ready を False に倒して UI 側で開始不可とする。
         from core.platform_utils import is_termux
+
         if is_termux():
             return False
         # [改修①-2] 実在判定ロジックを単一ソース (launch_file_exists) に統一。
         # 未指定時は OS 既定の実行ファイル名 (従来挙動) で判定する。
         return _launch_file_exists(
-            server.directory, "bedrock",
+            server.directory,
+            "bedrock",
             (getattr(server, "launch_file", "") or "").strip(),
             _bedrock_default_exe(),
         )
@@ -186,13 +218,16 @@ def _check_jar_ready(server: MinecraftServer) -> bool:
     # [改修①] 起動ファイル名 (launch_file) 優先で実在確認する。
     # [改修①-2] 実在判定ロジックを単一ソース (launch_file_exists) に統一。
     return _launch_file_exists(
-        server.directory, server.server_type,
+        server.directory,
+        server.server_type,
         (getattr(server, "launch_file", "") or "").strip(),
         server.jar_file,
     )
 
+
 def _dir_exists(server: MinecraftServer) -> bool:
     return bool(server.directory) and os.path.isdir(server.directory)
+
 
 def _get_bedrock_version(server_dir: str) -> Optional[str]:
     vf = os.path.join(server_dir, ".bedrock_version")
@@ -202,6 +237,7 @@ def _get_bedrock_version(server_dir: str) -> Optional[str]:
         except Exception:
             pass
     return None
+
 
 def _server_to_dict(server: MinecraftServer) -> Dict[str, Any]:
     ghost = not _dir_exists(server)
@@ -259,6 +295,7 @@ def _normalize_bedrock_launch(launch_file: str) -> str:
         return _bedrock_default_exe()
     return lf
 
+
 def _force_remove_readonly(func, path, exc_info):
     try:
         os.chmod(path, stat.S_IWRITE)
@@ -266,11 +303,13 @@ def _force_remove_readonly(func, path, exc_info):
     except Exception as e:
         logger.warning(f"Force remove failed for {path}: {e}")
 
+
 def _safe_rmtree(path: str):
     if platform.system().lower() == "windows":
         shutil.rmtree(path, onerror=_force_remove_readonly)
     else:
         shutil.rmtree(path)
+
 
 # ──────────────────────────────────────────────
 # server.properties 同期
@@ -281,6 +320,7 @@ def _safe_rmtree(path: str):
 #   - Bedrock 版も server-portv6 を同期 (旧実装は Java の server-port/query.port のみ)。
 #   - server.properties が存在しない場合でも作成できる (create=True 指定時)。
 #   - MOTD も併せて同期する。
+
 
 def _sync_server_properties(
     server_dir: str,
@@ -300,22 +340,24 @@ def _sync_server_properties(
     [改修④] ``port_secondary`` を渡すと Bedrock=server-portv6 / Java=query.port に
     その値が使われる。None の場合は従来挙動 (Bedrock=port+1 / Java=port)。
     """
+
     class _ServerShim:
         """services.server_properties が必要とする属性のみを持つ軽量オブジェクト。"""
-        # [今回改修] mc_version を追加 (Java 版 MOTD の 1.19 以下\uXXXX 判定に必要)。
-        __slots__ = ("directory", "port", "server_type", "motd", "name", "port_secondary",
-                     "mc_version")
 
-        def __init__(self, directory: str, port: int, server_type: str, motd: Optional[str],
-                     port_secondary: Optional[int]):
-            self.directory      = directory
-            self.port           = port
-            self.server_type    = server_type
-            self.motd           = motd
+        # [今回改修] mc_version を追加 (Java 版 MOTD の 1.19 以下\uXXXX 判定に必要)。
+        __slots__ = ("directory", "port", "server_type", "motd", "name", "port_secondary", "mc_version")
+
+        def __init__(
+            self, directory: str, port: int, server_type: str, motd: Optional[str], port_secondary: Optional[int]
+        ):
+            self.directory = directory
+            self.port = port
+            self.server_type = server_type
+            self.motd = motd
             self.port_secondary = port_secondary
             # シム経路では MC バージョン不明 → 空文字 (安全側=エスケープで保存)
-            self.mc_version     = ""
-            self.name           = os.path.basename(directory.rstrip(os.sep)) or directory
+            self.mc_version = ""
+            self.name = os.path.basename(directory.rstrip(os.sep)) or directory
 
     _sync_server_properties_impl(
         _ServerShim(server_dir, int(port), server_type, motd, port_secondary),
@@ -333,6 +375,7 @@ def _sync_server_properties_for(server: MinecraftServer, *, create: bool = True)
         return
     _sync_server_properties_impl(server, create=create)
 
+
 @router.get("/mc-versions")
 async def get_mc_versions(current_user=Depends(get_current_user)):
     """
@@ -341,39 +384,59 @@ async def get_mc_versions(current_user=Depends(get_current_user)):
     """
     try:
         async with httpx.AsyncClient(timeout=15, follow_redirects=True) as client:
-            resp = await client.get(
-                "https://launchermeta.mojang.com/mc/game/version_manifest_v2.json"
-            )
+            resp = await client.get("https://launchermeta.mojang.com/mc/game/version_manifest_v2.json")
             resp.raise_for_status()
             data = resp.json()
         latest = data.get("latest", {})
         versions = [
             {
-                "id":   v["id"],
+                "id": v["id"],
                 "type": v.get("type", "release"),
-                "url":  v.get("url", ""),
+                "url": v.get("url", ""),
             }
-            for v in data.get("versions",[])
+            for v in data.get("versions", [])
         ]
         return {
-            "latest_release":  latest.get("release", ""),
+            "latest_release": latest.get("release", ""),
             "latest_snapshot": latest.get("snapshot", ""),
             "versions": versions,  # 全量（バージョン数に上限なし）
         }
     except Exception as e:
         logger.warning(f"Failed to fetch Mojang versions: {e}")
         # フォールバック: API 呼び出し失敗時も UI を動作させるため最低限を返す
-        fallback =[
-            "1.21.11","1.21.10","1.21.8","1.21.7","1.21.4","1.21.3",
-            "1.21.1","1.21","1.20.6","1.20.4","1.20.2","1.20.1",
-            "1.20","1.19.4","1.19.2","1.18.2","1.17.1","1.16.5",
-            "1.15.2","1.14.4","1.13.2","1.12.2","1.11.2","1.10.2",
-            "1.9.4","1.8.9","1.7.10",
+        fallback = [
+            "1.21.11",
+            "1.21.10",
+            "1.21.8",
+            "1.21.7",
+            "1.21.4",
+            "1.21.3",
+            "1.21.1",
+            "1.21",
+            "1.20.6",
+            "1.20.4",
+            "1.20.2",
+            "1.20.1",
+            "1.20",
+            "1.19.4",
+            "1.19.2",
+            "1.18.2",
+            "1.17.1",
+            "1.16.5",
+            "1.15.2",
+            "1.14.4",
+            "1.13.2",
+            "1.12.2",
+            "1.11.2",
+            "1.10.2",
+            "1.9.4",
+            "1.8.9",
+            "1.7.10",
         ]
         return {
-            "latest_release":  fallback[0],
+            "latest_release": fallback[0],
             "latest_snapshot": "",
-            "versions":[{"id": v, "type": "release", "url": ""} for v in fallback],
+            "versions": [{"id": v, "type": "release", "url": ""} for v in fallback],
         }
 
 
@@ -392,21 +455,23 @@ async def get_paper_versions(current_user=Depends(get_current_user)):
         versions_dict = data.get("versions", {})
         if isinstance(versions_dict, dict):
             # フラットな配列に展開して最新順にソート
-            all_versions: list[str] =[]
+            all_versions: list[str] = []
             for group_versions in versions_dict.values():
                 all_versions.extend(group_versions)
             # stable っぽいもの（RC/pre 含まない）を先頭に
-            stable =[v for v in all_versions if not any(
-                x in v for x in["-rc", "-pre", "-snapshot"]
-            )]
+            stable = [v for v in all_versions if not any(x in v for x in ["-rc", "-pre", "-snapshot"])]
+
             # バージョン文字列でソート（降順）
             def ver_sort(v: str):
                 parts = v.replace("-", ".").split(".")
-                result =[]
+                result = []
                 for p in parts:
-                    try: result.append(int(p))
-                    except: result.append(0)
+                    try:
+                        result.append(int(p))
+                    except:
+                        result.append(0)
                 return result
+
             stable.sort(key=ver_sort, reverse=True)
             all_versions_sorted = sorted(all_versions, key=ver_sort, reverse=True)
             return {
@@ -435,38 +500,34 @@ async def get_paper_builds(mc_version: str, current_user=Depends(get_current_use
     try:
         async with httpx.AsyncClient(timeout=20, follow_redirects=True) as client:
             # ビルド一覧取得
-            builds_resp = await client.get(
-                f"https://fill.papermc.io/v3/projects/paper/versions/{mc_version}"
-            )
+            builds_resp = await client.get(f"https://fill.papermc.io/v3/projects/paper/versions/{mc_version}")
             builds_resp.raise_for_status()
             builds_data = builds_resp.json()
-            build_ids = builds_data.get("builds",[])
+            build_ids = builds_data.get("builds", [])
             if not build_ids:
-                return {"builds":[], "latest": None}
+                return {"builds": [], "latest": None}
             # builds は降順（新しい順）で返ってくる
             build_ids_sorted = sorted(build_ids, reverse=True)
             latest_build_id = build_ids_sorted[0]
             # 最新ビルドの詳細を取得してダウンロード URL を確認
             build_detail_resp = await client.get(
-                f"https://fill.papermc.io/v3/projects/paper/versions/{mc_version}"
-                f"/builds/{latest_build_id}"
+                f"https://fill.papermc.io/v3/projects/paper/versions/{mc_version}/builds/{latest_build_id}"
             )
             build_detail_resp.raise_for_status()
             build_detail = build_detail_resp.json()
             downloads = build_detail.get("downloads", {})
             # "server:default" キーを探す
             dl_info = downloads.get("server:default", downloads.get("application", {}))
-            dl_url  = dl_info.get("url", "")
+            dl_url = dl_info.get("url", "")
             dl_name = dl_info.get("name", f"paper-{mc_version}-{latest_build_id}.jar")
 
         return {
-            "builds":[
-                {"build": b, "channel": "default", "promoted": (b == latest_build_id)}
-                for b in build_ids_sorted
+            "builds": [
+                {"build": b, "channel": "default", "promoted": (b == latest_build_id)} for b in build_ids_sorted
             ],
             "latest": latest_build_id,
             "latest_download_url": dl_url,
-            "latest_jar_name":     dl_name,
+            "latest_jar_name": dl_name,
         }
     except Exception as e:
         raise HTTPException(502, detail=f"PaperMC API error: {e}")
@@ -484,20 +545,19 @@ async def get_forge_versions(
     """
     try:
         async with httpx.AsyncClient(timeout=20, follow_redirects=True) as client:
-            resp = await client.get(
-                "https://maven.minecraftforge.net/net/minecraftforge/forge/maven-metadata.xml"
-            )
+            resp = await client.get("https://maven.minecraftforge.net/net/minecraftforge/forge/maven-metadata.xml")
             resp.raise_for_status()
             xml_text = resp.text
 
         import xml.etree.ElementTree as ET
+
         root = ET.fromstring(xml_text)
         # versioning/versions/version
         versioning = root.find("versioning")
         if versioning is None:
             raise ValueError("No <versioning> in maven-metadata.xml")
         versions_el = versioning.find("versions")
-        all_versions =[v.text for v in versions_el.findall("version") if v.text]
+        all_versions = [v.text for v in versions_el.findall("version") if v.text]
 
         # フォーマット: "{mc_version}-{build}" 例: "1.21-51.0.33"
         def _ver_key(full: str) -> tuple:
@@ -511,24 +571,22 @@ async def get_forge_versions(
                 return (0, 0, 0, 0)
 
         # mc_version に合致するもの抽出（完全一致 + 前方一致）
-        matched =[
-            v for v in all_versions
-            if v == f"{mc_version}-" or v.startswith(f"{mc_version}-")
-        ]
+        matched = [v for v in all_versions if v == f"{mc_version}-" or v.startswith(f"{mc_version}-")]
         matched.sort(key=_ver_key, reverse=True)
 
         if not matched:
-            return {"versions":[], "latest": None, "recommended": None}
+            return {"versions": [], "latest": None, "recommended": None}
 
         latest = matched[0]
+
         # build 番号部分のみ返す (例: "1.21-51.0.33" → "51.0.33")
         def _build_only(full: str) -> str:
             parts = full.split("-", 1)
             return parts[1] if len(parts) == 2 else full
 
         return {
-            "versions":[_build_only(v) for v in matched],
-            "latest":   _build_only(latest),
+            "versions": [_build_only(v) for v in matched],
+            "latest": _build_only(latest),
             "recommended": _build_only(matched[-1]) if len(matched) > 1 else _build_only(latest),
         }
     except Exception as e:
@@ -572,10 +630,7 @@ async def get_neoforge_versions(
           "latest_stable": "21.1.95"
         }
     """
-    META_URL = (
-        "https://maven.neoforged.net/releases/"
-        "net/neoforged/neoforge/maven-metadata.xml"
-    )
+    META_URL = "https://maven.neoforged.net/releases/net/neoforged/neoforge/maven-metadata.xml"
     try:
         async with httpx.AsyncClient(timeout=20, follow_redirects=True) as client:
             resp = await client.get(META_URL)
@@ -590,6 +645,7 @@ async def get_neoforge_versions(
 
     try:
         import xml.etree.ElementTree as ET
+
         root = ET.fromstring(xml_text)
         versioning = root.find("versioning")
         if versioning is None:
@@ -631,20 +687,24 @@ async def get_neoforge_versions(
         mc_ver = _derive_mc_version(v)
         if not mc_ver:
             continue
-        items.append({
-            "version":    v,
-            "mc_version": mc_ver,
-            "stable":     _is_stable(v),
-        })
+        items.append(
+            {
+                "version": v,
+                "mc_version": mc_ver,
+                "stable": _is_stable(v),
+            }
+        )
     items.sort(key=lambda it: _ver_sort_key(it["version"]), reverse=True)
 
     # MC ごとにグルーピング
     by_mc: Dict[str, list] = {}
     for it in items:
-        by_mc.setdefault(it["mc_version"], []).append({
-            "version": it["version"],
-            "stable":  it["stable"],
-        })
+        by_mc.setdefault(it["mc_version"], []).append(
+            {
+                "version": it["version"],
+                "stable": it["stable"],
+            }
+        )
 
     # 旧系列 ("1.21.1") と新系列 ("26.1", "26.1.2") を同じ尺度で並べるソートキー。
     # services/neoforge_version.mc_version_sort_key は "1." prefix を落として
@@ -653,10 +713,10 @@ async def get_neoforge_versions(
     latest_stable = next((it["version"] for it in items if it["stable"]), None)
 
     return {
-        "versions":       items,
-        "mc_versions":    mc_versions,
-        "by_mc_version":  by_mc,
-        "latest_stable":  latest_stable,
+        "versions": items,
+        "mc_versions": mc_versions,
+        "by_mc_version": by_mc,
+        "latest_stable": latest_stable,
     }
 
 
@@ -683,10 +743,10 @@ async def get_fabric_versions(
             installer_resp.raise_for_status()
             raw_installers = installer_resp.json()
 
-        loaders =[
+        loaders = [
             {
                 "version": entry["loader"]["version"],
-                "stable":  entry["loader"].get("stable", True),
+                "stable": entry["loader"].get("stable", True),
             }
             for entry in raw_loaders
             if "loader" in entry
@@ -694,7 +754,7 @@ async def get_fabric_versions(
         installers = [
             {
                 "version": i["version"],
-                "stable":  i.get("stable", True),
+                "stable": i.get("stable", True),
             }
             for i in raw_installers
         ]
@@ -734,34 +794,36 @@ async def system_info(
         mem_t = termux_memory_info()
         disk_t = termux_disk_usage()
         return {
-            "os":              "termux",
-            "is_termux":       True,
-            "cpu_percent":     cpu_percent_safe(interval=0.1),
+            "os": "termux",
+            "is_termux": True,
+            "cpu_percent": cpu_percent_safe(interval=0.1),
             "memory_total_mb": mem_t["total_mb"],
-            "memory_used_mb":  mem_t["used_mb"],
-            "memory_percent":  mem_t["percent"],
-            "disk_total_gb":   disk_t["total_gb"],
-            "disk_used_gb":    disk_t["used_gb"],
-            "disk_percent":    disk_t["percent"],
+            "memory_used_mb": mem_t["used_mb"],
+            "memory_percent": mem_t["percent"],
+            "disk_total_gb": disk_t["total_gb"],
+            "disk_used_gb": disk_t["used_gb"],
+            "disk_percent": disk_t["percent"],
         }
 
     disk = psutil.disk_usage(psutil_disk_root())
-    mem  = psutil.virtual_memory()
+    mem = psutil.virtual_memory()
     return {
-        "os":              platform.system().lower(),
-        "is_termux":       False,
-        "cpu_percent":     cpu_percent_safe(interval=0.1),
-        "memory_total_mb": mem.total   / 1024 / 1024,
-        "memory_used_mb":  mem.used    / 1024 / 1024,
-        "memory_percent":  mem.percent,
-        "disk_total_gb":   disk.total  / 1024 / 1024 / 1024,
-        "disk_used_gb":    disk.used   / 1024 / 1024 / 1024,
-        "disk_percent":    disk.percent,
+        "os": platform.system().lower(),
+        "is_termux": False,
+        "cpu_percent": cpu_percent_safe(interval=0.1),
+        "memory_total_mb": mem.total / 1024 / 1024,
+        "memory_used_mb": mem.used / 1024 / 1024,
+        "memory_percent": mem.percent,
+        "disk_total_gb": disk.total / 1024 / 1024 / 1024,
+        "disk_used_gb": disk.used / 1024 / 1024 / 1024,
+        "disk_percent": disk.percent,
     }
+
 
 # ──────────────────────────────────────────────
 # CRUD
 # ──────────────────────────────────────────────
+
 
 # [F-101] スラッシュ有り/無しの両方で直接マッチさせ、FastAPI の 307 リダイレクト (redirect_slashes) を根絶する。
 @router.get("", response_model=List[ServerOut])
@@ -774,12 +836,9 @@ async def list_servers(
     # スコープ外のサーバーはレスポンス自体に含めない
     # (フロントの非表示制御と二重防御。API 直接実行でも見えない)。
     _allowed = await perms.allowed_server_ids(db, current_user)
-    result  = await db.execute(select(MinecraftServer))
-    servers = [
-        s for s in result.scalars().all()
-        if perms.server_scope_allows(_allowed, s.id)
-    ]
-    out =[]
+    result = await db.execute(select(MinecraftServer))
+    servers = [s for s in result.scalars().all() if perms.server_scope_allows(_allowed, s.id)]
+    out = []
     props_dirty = False
     for s in servers:
         if not _dir_exists(s):
@@ -812,6 +871,7 @@ async def list_servers(
             logger.warning(f"properties->db sync commit failed: {e}")
     return out
 
+
 # [F-101] スラッシュ有り/無しの両方で直接マッチさせ、FastAPI の 307 リダイレクト (redirect_slashes) を根絶する。
 @router.post("", response_model=ServerOut)
 @router.post("/", response_model=ServerOut)
@@ -833,13 +893,14 @@ async def create_server(
     # 作成自体を拒否して利用者に理由を明示する。
     if stype == "bedrock":
         from core.platform_utils import is_termux
+
         if is_termux():
             raise HTTPException(
                 400,
                 detail="i18n:api.servers.bedrock_not_supported_termux",
             )
 
-    result     = await db.execute(select(MinecraftServer.port))
+    result = await db.execute(select(MinecraftServer.port))
     used_ports = [row[0] for row in result.all()]
 
     is_bedrock = stype == "bedrock"
@@ -883,7 +944,7 @@ async def create_server(
     fabric_loader_ver = ""
     fabric_installer_ver = ""
     if stype == "fabric":
-        fabric_loader_ver    = getattr(payload, "fabric_loader_version",    None) or ""
+        fabric_loader_ver = getattr(payload, "fabric_loader_version", None) or ""
         fabric_installer_ver = getattr(payload, "fabric_installer_version", None) or ""
         if not jar_file or jar_file == "server.jar":
             jar_file = "fabric-server.jar"
@@ -939,7 +1000,8 @@ async def create_server(
         # 可能性があるため、ここで保存形式へエンコードして DB を統一する。
         # Bedrock の場合は server-name (単一行) として正規化する。
         motd=(
-            normalize_bedrock_server_name(payload.motd) if stype == "bedrock"
+            normalize_bedrock_server_name(payload.motd)
+            if stype == "bedrock"
             else encode_java_motd_for_properties(payload.motd, payload.mc_version)
         ),
         auto_restart=payload.auto_restart,
@@ -951,8 +1013,14 @@ async def create_server(
         rcon_port=rcon_port,
     )
     db.add(server)
-    await _log_audit(db, current_user, "server_create", payload.name,
-                     ip=request.client.host if request.client else "", server_id=server.id)
+    await _log_audit(
+        db,
+        current_user,
+        "server_create",
+        payload.name,
+        ip=request.client.host if request.client else "",
+        server_id=server.id,
+    )
     await db.commit()
     await db.refresh(server)
 
@@ -992,15 +1060,14 @@ async def create_server(
     d["task_id"] = initial_task.id  # フロントへタスクIDを返す
     return ServerOut(**d)
 
+
 @router.get("/{server_id}", response_model=ServerOut)
 async def get_server(
     server_id: str,
     db: AsyncSession = Depends(get_db),
     current_user=Depends(require_server_permission("server.read")),
 ):
-    result = await db.execute(
-        select(MinecraftServer).where(MinecraftServer.id == server_id)
-    )
+    result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
     server = result.scalar_one_or_none()
     if not server:
         raise HTTPException(404, detail="i18n:api.servers.not_found")
@@ -1041,7 +1108,7 @@ async def get_server(
 
         proc = MinecraftManager.get(server_id)
         if proc:
-            #[Fix④] 幽霊プロセス対策: get_resource_usage() を呼んで生存確認をトリガー
+            # [Fix④] 幽霊プロセス対策: get_resource_usage() を呼んで生存確認をトリガー
             proc.get_resource_usage()
             server.status = proc.status
     d = _server_to_dict(server)
@@ -1079,9 +1146,7 @@ async def get_server_icon(
     db: AsyncSession = Depends(get_db),
     current_user=Depends(require_server_permission("server.read")),
 ):
-    result = await db.execute(
-        select(MinecraftServer).where(MinecraftServer.id == server_id)
-    )
+    result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
     server = result.scalar_one_or_none()
     if not server:
         # i18n キー形式 (フロントの extractErrorMessage が翻訳) に統一する。
@@ -1097,24 +1162,44 @@ async def get_server_icon(
 
 
 @router.post("/{server_id}/icon")
-async def upload_server_icon(server_id: str, file: UploadFile = File(...), db: AsyncSession = Depends(get_db), current_user=Depends(require_server_permission("server.settings.write"))):
-    if file.content_type != "image/png": raise HTTPException(400, detail="i18n:api.servers.icon_invalid_type")
-    data=await file.read()
-    if len(data)>128*1024: raise HTTPException(400, detail="i18n:api.servers.icon_too_large")
+async def upload_server_icon(
+    server_id: str,
+    file: UploadFile = File(...),
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(require_server_permission("server.settings.write")),
+):
+    if file.content_type != "image/png":
+        raise HTTPException(400, detail="i18n:api.servers.icon_invalid_type")
+    data = await file.read()
+    if len(data) > 128 * 1024:
+        raise HTTPException(400, detail="i18n:api.servers.icon_too_large")
     try:
         from PIL import Image
         import io
+
         with Image.open(io.BytesIO(data)) as img:
-            if img.format != "PNG" or img.size != (64,64): raise ValueError
-    except Exception: raise HTTPException(400, detail="i18n:api.servers.icon_invalid_size")
-    server=await _get_server(server_id,db); Path(server.directory).mkdir(parents=True,exist_ok=True); (Path(server.directory)/"server-icon.png").write_bytes(data)
-    return {"message":"i18n:api.servers.icon_updated"}
+            if img.format != "PNG" or img.size != (64, 64):
+                raise ValueError
+    except Exception:
+        raise HTTPException(400, detail="i18n:api.servers.icon_invalid_size")
+    server = await _get_server(server_id, db)
+    Path(server.directory).mkdir(parents=True, exist_ok=True)
+    (Path(server.directory) / "server-icon.png").write_bytes(data)
+    return {"message": "i18n:api.servers.icon_updated"}
+
 
 @router.delete("/{server_id}/icon")
-async def delete_server_icon(server_id: str, db: AsyncSession = Depends(get_db), current_user=Depends(require_server_permission("server.settings.write"))):
-    server=await _get_server(server_id,db); p=Path(server.directory)/"server-icon.png"
-    if p.exists(): p.unlink()
-    return {"message":"i18n:api.servers.icon_deleted"}
+async def delete_server_icon(
+    server_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(require_server_permission("server.settings.write")),
+):
+    server = await _get_server(server_id, db)
+    p = Path(server.directory) / "server-icon.png"
+    if p.exists():
+        p.unlink()
+    return {"message": "i18n:api.servers.icon_deleted"}
+
 
 @router.patch("/{server_id}", response_model=ServerOut)
 async def update_server(
@@ -1124,9 +1209,7 @@ async def update_server(
     db: AsyncSession = Depends(get_db),
     current_user=Depends(require_server_permission("server.update")),
 ):
-    result = await db.execute(
-        select(MinecraftServer).where(MinecraftServer.id == server_id)
-    )
+    result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
     server = result.scalar_one_or_none()
     if not server:
         raise HTTPException(404, detail="i18n:api.servers.not_found")
@@ -1174,9 +1257,7 @@ async def update_server(
             # フロントから既に保存形式で届く場合はこの変換は冪等 (再エンコードされない)。
             raw_motd = str(update_data["motd"])
             if "\u00a7" in raw_motd or "\n" in raw_motd or "\r" in raw_motd:
-                update_data["motd"] = encode_java_motd_for_properties(
-                    raw_motd, server.mc_version or ""
-                )
+                update_data["motd"] = encode_java_motd_for_properties(raw_motd, server.mc_version or "")
 
     # [改修③] jvm_args に埋め込まれた Fabric メタ情報を除去して保存する
     # (旧データの後始末と、設定画面からの再保存時の二重登録防止)。
@@ -1190,9 +1271,7 @@ async def update_server(
         if _lf_key in update_data and update_data[_lf_key] is not None:
             _lf_val = str(update_data[_lf_key]).strip()
             if _lf_val and (
-                _lf_val != os.path.basename(_lf_val.replace("\\", "/"))
-                or _lf_val in (".", "..")
-                or "\x00" in _lf_val
+                _lf_val != os.path.basename(_lf_val.replace("\\", "/")) or _lf_val in (".", "..") or "\x00" in _lf_val
             ):
                 raise HTTPException(400, detail="i18n:api.servers.invalid_launch_file")
             update_data[_lf_key] = _lf_val
@@ -1222,12 +1301,14 @@ async def update_server(
     # ファイルがまだ無い場合でも作成する (作成時同期と同じくズレを残さないため)。
     # [改修④] サブポートの変更も同期トリガに含める。
     # [TSK-06] RCON 設定変更も同期トリガに含める
-    _rcon_changed = (
-        "rcon_enabled" in update_data or "rcon_port" in update_data
-    )
+    _rcon_changed = "rcon_enabled" in update_data or "rcon_port" in update_data
     if (
-        (server.port != old_port or server.motd != old_motd
-         or server.port_secondary != old_port_secondary or _rcon_changed)
+        (
+            server.port != old_port
+            or server.motd != old_motd
+            or server.port_secondary != old_port_secondary
+            or _rcon_changed
+        )
         and server.directory
         and os.path.isdir(server.directory)
     ):
@@ -1255,26 +1336,38 @@ async def update_server(
         _ce = _CONFIG_EVENT_MAP.get(_ck)
         if _ce is not None:
             await alertevt.emit_event(
-                _ce, server_id=server.id, label=_ck,
+                _ce,
+                server_id=server.id,
+                label=_ck,
                 detail={"field": _ck},
-                created_by=current_user.username, source="auto",
+                created_by=current_user.username,
+                source="auto",
             )
         elif _ck not in ("motd",):
             _settings_changed.append(_ck)
     if _settings_changed:
         await alertevt.emit_event(
-            "config.settings", server_id=server.id,
+            "config.settings",
+            server_id=server.id,
             label=",".join(sorted(set(_settings_changed)))[:256],
             detail={"fields": sorted(set(_settings_changed))},
-            created_by=current_user.username, source="auto",
+            created_by=current_user.username,
+            source="auto",
         )
 
-    await _log_audit(db, current_user, "server_update", server.name,
-                     ip=request.client.host if request.client else "", server_id=server.id)
+    await _log_audit(
+        db,
+        current_user,
+        "server_update",
+        server.name,
+        ip=request.client.host if request.client else "",
+        server_id=server.id,
+    )
     await db.commit()
     await db.refresh(server)
     d = _server_to_dict(server)
     return ServerOut(**d)
+
 
 @router.post("/{server_id}/launch-preview", response_model=LaunchPreviewOut)
 async def launch_preview(
@@ -1291,9 +1384,7 @@ async def launch_preview(
     - server_type=bedrock ではメモリ / JVM引数を含まないコマンドを返す。
     - 空欄の項目は DB の現在値にフォールバックする (未編集項目の混在に対応)。
     """
-    result = await db.execute(
-        select(MinecraftServer).where(MinecraftServer.id == server_id)
-    )
+    result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
     server = result.scalar_one_or_none()
     if not server:
         raise HTTPException(404, detail="i18n:api.servers.not_found")
@@ -1347,9 +1438,7 @@ async def delete_server(
     # 再認証モーダルを開いて自動リトライする (frontend/src/lib/reauth.ts)。
     _reauth=Depends(require_reauth),
 ):
-    result = await db.execute(
-        select(MinecraftServer).where(MinecraftServer.id == server_id)
-    )
+    result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
     server = result.scalar_one_or_none()
     if not server:
         raise HTTPException(404, detail="i18n:api.servers.not_found")
@@ -1362,39 +1451,50 @@ async def delete_server(
     MinecraftManager.remove(server_id)
     await asyncio.sleep(0.5)
 
-    server_dir  = server.directory
+    server_dir = server.directory
     server_name = server.name
-    await _log_audit(db, current_user, "server_delete", server_name,
-                     detail=f"delete_files={delete_files}",
-                     ip=request.client.host if request.client else "", server_id=server_id)
+    await _log_audit(
+        db,
+        current_user,
+        "server_delete",
+        server_name,
+        detail=f"delete_files={delete_files}",
+        ip=request.client.host if request.client else "",
+        server_id=server_id,
+    )
     # [第6回追加: 指示4] SQLite の PRAGMA foreign_keys が未設定の環境でも
     # 孤児行が残らないよう、ORM リレーション未登録のメトリクス関連テーブル
     # (metric_rollups / server_metric_events) を明示削除する (冪等)。
     # server_metrics は ORM 関係 (cascade=all, delete-orphan) で処理される。
     from sqlalchemy import delete as _sql_delete, update as _sql_update
     from models import MetricRollup, ServerMetric, ServerMetricEvent, Notification, PlayerSessionHash, ImportSession
+
     await db.execute(_sql_delete(MetricRollup).where(MetricRollup.server_id == server_id))
     await db.execute(_sql_delete(ServerMetricEvent).where(ServerMetricEvent.server_id == server_id))
     await db.execute(_sql_delete(ServerMetric).where(ServerMetric.server_id == server_id))
-    
+
     # [今回追加] 外部キー制約違反を防ぐため、リレーション未定義のレコードを削除・NULL化する
     await db.execute(_sql_delete(PlayerSessionHash).where(PlayerSessionHash.server_id == server_id))
     await db.execute(_sql_delete(Notification).where(Notification.server_id == server_id))
     await db.execute(_sql_update(ImportSession).where(ImportSession.server_id == server_id).values(server_id=None))
-    
+
     # [第6回追加: 指示3] メモリ内のプレイヤー名スナップショットも消去する。
     from services import player_presence
+
     player_presence.reset(server_id)
     await db.delete(server)
     await db.commit()
     # [今回改修] 高危険操作イベントは監査ログへのみ記録 (通知センターには表示しない、9)
     await secnotify.notify_high_risk_operation(
-        actor=current_user.username, action="server_delete", target=server_name,
+        actor=current_user.username,
+        action="server_delete",
+        target=server_name,
     )
     # [今回追加] サーバー削除を通知センターへ通知 (10.2)
     await srvnotify.notify_server_event(
         srvnotify.EVENT_SERVER_DELETE,
-        server_name=server_name, actor=current_user.username,
+        server_name=server_name,
+        actor=current_user.username,
     )
 
     if delete_files and server_dir and os.path.isdir(server_dir):
@@ -1402,14 +1502,15 @@ async def delete_server(
             await asyncio.to_thread(_safe_rmtree, server_dir)
         except Exception as e:
             logger.warning(f"Failed to delete directory {server_dir}: {e}")
-            return {"message": "i18n:api.servers.delete_files_failed",
-                    "error": str(e)}
+            return {"message": "i18n:api.servers.delete_files_failed", "error": str(e)}
 
     return {"message": "i18n:api.servers.deleted"}
+
 
 # ──────────────────────────────────────────────
 # JAR ダウンロード（手動トリガー）
 # ──────────────────────────────────────────────
+
 
 @router.post("/{server_id}/download-jar")
 async def download_jar(
@@ -1418,9 +1519,7 @@ async def download_jar(
     db: AsyncSession = Depends(get_db),
     current_user=Depends(require_server_permission("server.update")),
 ):
-    result = await db.execute(
-        select(MinecraftServer).where(MinecraftServer.id == server_id)
-    )
+    result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
     server = result.scalar_one_or_none()
     if not server:
         raise HTTPException(404, detail="i18n:api.servers.not_found")
@@ -1430,9 +1529,11 @@ async def download_jar(
     background_tasks.add_task(_download_jar_for_server, server)
     return {"message": "i18n:api.servers.download_started"}
 
+
 # ──────────────────────────────────────────────
 # 起動 / 停止 / 再起動 / 強制終了
 # ──────────────────────────────────────────────
+
 
 @router.post("/{server_id}/start")
 async def start_server(
@@ -1441,9 +1542,7 @@ async def start_server(
     db: AsyncSession = Depends(get_db),
     current_user=Depends(require_server_permission("server.lifecycle.start")),
 ):
-    result = await db.execute(
-        select(MinecraftServer).where(MinecraftServer.id == server_id)
-    )
+    result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
     server = result.scalar_one_or_none()
     if not server:
         raise HTTPException(404, detail="i18n:api.servers.not_found")
@@ -1468,6 +1567,7 @@ async def start_server(
             server.directory or "", server.server_type or "", _lf, server.jar_file or ""
         ):
             from urllib.parse import quote as _q
+
             raise HTTPException(
                 400,
                 detail=f"i18n:api.servers.launch_file_not_found?file={_q(_lf or server.jar_file)}",
@@ -1517,7 +1617,7 @@ async def start_server(
                 jvm_args=server.jvm_args,
             )
         elif server.server_type == "fabric":
-            #[Fix①] FabricProcess を使うことで jvm_args の fabric_loader= / fabric_installer=
+            # [Fix①] FabricProcess を使うことで jvm_args の fabric_loader= / fabric_installer=
             # トークンが -jar の前に渡されて ClassNotFoundException になるバグを解消
             proc = FabricProcess(
                 server_id=server.id,
@@ -1550,18 +1650,27 @@ async def start_server(
         server.last_started_at = datetime.now(timezone.utc)
         if server.server_type != "bedrock":
             server.java_version = str(get_required_java(server.mc_version))
-        await _log_audit(db, current_user, "server_start", server.name,
-                         ip=request.client.host if request.client else "", server_id=server.id)
+        await _log_audit(
+            db,
+            current_user,
+            "server_start",
+            server.name,
+            ip=request.client.host if request.client else "",
+            server_id=server.id,
+        )
         await db.commit()
         # [今回追加] サーバー起動を通知センターへ通知 (10.2)
         await srvnotify.notify_server_event(
             srvnotify.EVENT_SERVER_START,
-            server_id=str(server.id), server_name=server.name,
+            server_id=str(server.id),
+            server_name=server.name,
             actor=current_user.username,
         )
         # [第4回追加: 改修6] 起動イベントをメトリクス相関イベントとして記録。
         await alertevt.emit_event(
-            alertevt.EVT_SERVER_START, server_id=str(server.id), label=server.name,
+            alertevt.EVT_SERVER_START,
+            server_id=str(server.id),
+            label=server.name,
         )
         return {"message": "i18n:api.servers.started"}
     else:
@@ -1574,6 +1683,7 @@ async def start_server(
                 detail="i18n:api.servers.start_failed_spawn?reason=spawn_failed",
             )
         raise HTTPException(500, detail="i18n:api.servers.start_failed")
+
 
 @router.post("/{server_id}/stop")
 async def stop_server(
@@ -1591,26 +1701,34 @@ async def stop_server(
     if not proc or proc.status != "running":
         raise HTTPException(400, detail="i18n:api.servers.not_running")
     await proc.stop()
-    result = await db.execute(
-        select(MinecraftServer).where(MinecraftServer.id == server_id)
-    )
+    result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
     server = result.scalar_one_or_none()
     if server:
         server.status = "stopped"
-        await _log_audit(db, current_user, "server_stop", server.name,
-                         ip=request.client.host if request.client else "", server_id=server.id)
+        await _log_audit(
+            db,
+            current_user,
+            "server_stop",
+            server.name,
+            ip=request.client.host if request.client else "",
+            server_id=server.id,
+        )
         await db.commit()
         # [今回追加] サーバー停止を通知センターへ通知 (10.2)
         await srvnotify.notify_server_event(
             srvnotify.EVENT_SERVER_STOP,
-            server_id=str(server.id), server_name=server.name,
+            server_id=str(server.id),
+            server_name=server.name,
             actor=current_user.username,
         )
         # [第4回追加: 改修6] 停止イベントを記録。
         await alertevt.emit_event(
-            alertevt.EVT_SERVER_STOP, server_id=str(server.id), label=server.name,
+            alertevt.EVT_SERVER_STOP,
+            server_id=str(server.id),
+            label=server.name,
         )
     return {"message": "i18n:api.servers.stopped"}
+
 
 @router.post("/{server_id}/restart")
 async def restart_server(
@@ -1629,9 +1747,7 @@ async def restart_server(
     #
     # 修正後は「DB の現在値からプロセスを再生成して起動する」方式に統一する。
     # (start エンドポイントおよびスケジューラ共通サービスと同一の前提となる)
-    result = await db.execute(
-        select(MinecraftServer).where(MinecraftServer.id == server_id)
-    )
+    result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
     server = result.scalar_one_or_none()
     if not server:
         raise HTTPException(404, detail="i18n:api.servers.not_found")
@@ -1649,6 +1765,7 @@ async def restart_server(
             server.directory or "", server.server_type or "", _lf, server.jar_file or ""
         ):
             from urllib.parse import quote as _q
+
             raise HTTPException(
                 400,
                 detail=f"i18n:api.servers.launch_file_not_found?file={_q(_lf or server.jar_file)}",
@@ -1684,31 +1801,47 @@ async def restart_server(
         launch_file = (getattr(server, "launch_file", "") or "").strip()
         if server.server_type == "forge":
             proc = ForgeProcess(
-                server_id=server.id, server_dir=server.directory,
-                jar_file=server.jar_file, launch_file=launch_file,
-                java_path=java_path, min_mem=server.min_memory,
-                max_mem=server.max_memory, jvm_args=server.jvm_args,
+                server_id=server.id,
+                server_dir=server.directory,
+                jar_file=server.jar_file,
+                launch_file=launch_file,
+                java_path=java_path,
+                min_mem=server.min_memory,
+                max_mem=server.max_memory,
+                jvm_args=server.jvm_args,
             )
         elif server.server_type == "neoforge":
             proc = NeoForgeProcess(
-                server_id=server.id, server_dir=server.directory,
-                jar_file=server.jar_file, launch_file=launch_file,
-                java_path=java_path, min_mem=server.min_memory,
-                max_mem=server.max_memory, jvm_args=server.jvm_args,
+                server_id=server.id,
+                server_dir=server.directory,
+                jar_file=server.jar_file,
+                launch_file=launch_file,
+                java_path=java_path,
+                min_mem=server.min_memory,
+                max_mem=server.max_memory,
+                jvm_args=server.jvm_args,
             )
         elif server.server_type == "fabric":
             proc = FabricProcess(
-                server_id=server.id, server_dir=server.directory,
-                jar_file=server.jar_file, launch_file=launch_file,
-                java_path=java_path, min_mem=server.min_memory,
-                max_mem=server.max_memory, jvm_args=server.jvm_args,
+                server_id=server.id,
+                server_dir=server.directory,
+                jar_file=server.jar_file,
+                launch_file=launch_file,
+                java_path=java_path,
+                min_mem=server.min_memory,
+                max_mem=server.max_memory,
+                jvm_args=server.jvm_args,
             )
         else:
             proc = MinecraftProcess(
-                server_id=server.id, server_dir=server.directory,
-                jar_file=server.jar_file, launch_file=launch_file,
-                java_path=java_path, min_mem=server.min_memory,
-                max_mem=server.max_memory, jvm_args=server.jvm_args,
+                server_id=server.id,
+                server_dir=server.directory,
+                jar_file=server.jar_file,
+                launch_file=launch_file,
+                java_path=java_path,
+                min_mem=server.min_memory,
+                max_mem=server.max_memory,
+                jvm_args=server.jvm_args,
             )
 
     MinecraftManager.set(server_id, proc)
@@ -1721,20 +1854,30 @@ async def restart_server(
     server.last_started_at = datetime.now(timezone.utc)
     if server.server_type != "bedrock":
         server.java_version = str(get_required_java(server.mc_version))
-    await _log_audit(db, current_user, "server_restart", server.name,
-                     ip=request.client.host if request.client else "", server_id=server.id)
+    await _log_audit(
+        db,
+        current_user,
+        "server_restart",
+        server.name,
+        ip=request.client.host if request.client else "",
+        server_id=server.id,
+    )
     await db.commit()
     # [今回追加] サーバー再起動を通知センターへ通知 (10.2)
     await srvnotify.notify_server_event(
         srvnotify.EVENT_SERVER_RESTART,
-        server_id=str(server.id), server_name=server.name,
+        server_id=str(server.id),
+        server_name=server.name,
         actor=current_user.username,
     )
     # [第4回追加: 改修6] 再起動イベントを記録。
     await alertevt.emit_event(
-        alertevt.EVT_SERVER_RESTART, server_id=str(server.id), label=server.name,
+        alertevt.EVT_SERVER_RESTART,
+        server_id=str(server.id),
+        label=server.name,
     )
     return {"message": "i18n:api.servers.restarted"}
+
 
 @router.post("/{server_id}/rcon/regenerate")
 async def regenerate_rcon_password(
@@ -1752,9 +1895,7 @@ async def regenerate_rcon_password(
     - Minecraft 側は再起動まで新パスワードを反映しないため、
       レスポンスに「再起動後に有効」の i18n キーを含める。
     """
-    result = await db.execute(
-        select(MinecraftServer).where(MinecraftServer.id == server_id)
-    )
+    result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
     server = result.scalar_one_or_none()
     if not server:
         raise HTTPException(404, detail="i18n:api.servers.not_found")
@@ -1762,6 +1903,7 @@ async def regenerate_rcon_password(
         raise HTTPException(400, detail="i18n:api.servers.rcon_not_supported_bedrock")
 
     import secrets as _secrets
+
     new_password = _secrets.token_urlsafe(24)
     try:
         server.rcon_password = encrypt_str(new_password)
@@ -1773,8 +1915,7 @@ async def regenerate_rcon_password(
     if server.directory and os.path.isdir(server.directory):
         _sync_server_properties_for(server, create=False)
 
-    await _log_audit(db, current_user, "server_rcon_regenerate", server.name,
-                     ip="", server_id=server.id)
+    await _log_audit(db, current_user, "server_rcon_regenerate", server.name, ip="", server_id=server.id)
     await db.commit()
     return {"message": "i18n:api.servers.rcon_regenerated"}
 
@@ -1791,35 +1932,46 @@ async def force_kill_server(
     proc = MinecraftManager.get(server_id)
     if proc:
         await proc.force_kill()
-    result = await db.execute(
-        select(MinecraftServer).where(MinecraftServer.id == server_id)
-    )
+    result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
     server = result.scalar_one_or_none()
     if server:
         server.status = "stopped"
-        await _log_audit(db, current_user, "server_force_kill", server.name,
-                         ip=request.client.host if request.client else "", server_id=server.id)
+        await _log_audit(
+            db,
+            current_user,
+            "server_force_kill",
+            server.name,
+            ip=request.client.host if request.client else "",
+            server_id=server.id,
+        )
         await db.commit()
         # [今回改修] 高危険操作イベントは監査ログへのみ記録 (通知センターには表示しない、9)
         await secnotify.notify_high_risk_operation(
-            actor=current_user.username, action="server_force_kill", target=server.name,
+            actor=current_user.username,
+            action="server_force_kill",
+            target=server.name,
         )
         # [今回追加] サーバー強制停止を通知センターへ通知 (10.2)
         await srvnotify.notify_server_event(
             srvnotify.EVENT_SERVER_FORCE_KILL,
-            server_id=str(server.id), server_name=server.name,
+            server_id=str(server.id),
+            server_name=server.name,
             actor=current_user.username,
         )
         # [第4回追加: 改修6] 強制停止は停止イベントとして記録。
         await alertevt.emit_event(
-            alertevt.EVT_SERVER_STOP, server_id=str(server.id), label=server.name,
+            alertevt.EVT_SERVER_STOP,
+            server_id=str(server.id),
+            label=server.name,
             detail={"reason": "force_kill"},
         )
     return {"message": "i18n:api.servers.force_killed"}
 
+
 # ──────────────────────────────────────────────
 # EULA
 # ──────────────────────────────────────────────
+
 
 @router.post("/{server_id}/eula")
 async def accept_eula(
@@ -1827,9 +1979,7 @@ async def accept_eula(
     db: AsyncSession = Depends(get_db),
     current_user=Depends(require_server_permission("server.update")),
 ):
-    result = await db.execute(
-        select(MinecraftServer).where(MinecraftServer.id == server_id)
-    )
+    result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
     server = result.scalar_one_or_none()
     if not server:
         raise HTTPException(404)
@@ -1843,9 +1993,11 @@ async def accept_eula(
     await db.commit()
     return {"message": "i18n:api.servers.eula_accepted"}
 
+
 # ──────────────────────────────────────────────
 # ステータス / ブロードキャスト
 # ──────────────────────────────────────────────
+
 
 @router.get("/{server_id}/status")
 async def server_status(
@@ -1868,9 +2020,7 @@ async def server_status(
     # DB から最終起動日時を取得 (プロセスの有無に関わらず返すため先に読む)。
     last_started_at = None
     try:
-        result = await db.execute(
-            select(MinecraftServer.last_started_at).where(MinecraftServer.id == server_id)
-        )
+        result = await db.execute(select(MinecraftServer.last_started_at).where(MinecraftServer.id == server_id))
         last_started_at = result.scalar_one_or_none()
     except Exception:  # noqa: BLE001
         # DB 読み取り失敗時もステータス取得自体は継続する (None として返す)。
@@ -1886,9 +2036,7 @@ async def server_status(
     # 停止中でもファイルは読めるため、プロセスの有無に関わらず返す。
     max_players = None
     try:
-        result = await db.execute(
-            select(MinecraftServer.directory).where(MinecraftServer.id == server_id)
-        )
+        result = await db.execute(select(MinecraftServer.directory).where(MinecraftServer.id == server_id))
         server_dir = result.scalar_one_or_none()
         if server_dir:
             max_players = read_server_properties_max_players(server_dir)
@@ -1925,6 +2073,7 @@ async def server_status(
         **usage,
     }
 
+
 @router.post("/{server_id}/broadcast")
 async def broadcast(
     server_id: str,
@@ -1938,6 +2087,7 @@ async def broadcast(
         raise HTTPException(404, detail="i18n:api.servers.process_not_found")
     await proc.send_command(f"say {body.get('message', '')}")
     return {"message": "i18n:api.servers.broadcast_sent"}
+
 
 # ──────────────────────────────────────────────
 # インポート機能
@@ -1976,25 +2126,53 @@ async def _load_mc_version_whitelist() -> set:
     if cached and now < float(_MC_VERSION_WHITELIST_CACHE.get("expires") or 0.0):
         return cached
     fallback = {
-        "1.21.11", "1.21.10", "1.21.9", "1.21.8", "1.21.7", "1.21.6", "1.21.5",
-        "1.21.4", "1.21.3", "1.21.2", "1.21.1", "1.21",
-        "1.20.6", "1.20.5", "1.20.4", "1.20.3", "1.20.2", "1.20.1", "1.20",
-        "1.19.4", "1.19.3", "1.19.2", "1.19.1", "1.19",
-        "1.18.2", "1.18.1", "1.18", "1.17.1", "1.17",
-        "1.16.5", "1.16.4", "1.15.2", "1.14.4", "1.13.2", "1.12.2",
-        "1.11.2", "1.10.2", "1.9.4", "1.8.8",
+        "1.21.11",
+        "1.21.10",
+        "1.21.9",
+        "1.21.8",
+        "1.21.7",
+        "1.21.6",
+        "1.21.5",
+        "1.21.4",
+        "1.21.3",
+        "1.21.2",
+        "1.21.1",
+        "1.21",
+        "1.20.6",
+        "1.20.5",
+        "1.20.4",
+        "1.20.3",
+        "1.20.2",
+        "1.20.1",
+        "1.20",
+        "1.19.4",
+        "1.19.3",
+        "1.19.2",
+        "1.19.1",
+        "1.19",
+        "1.18.2",
+        "1.18.1",
+        "1.18",
+        "1.17.1",
+        "1.17",
+        "1.16.5",
+        "1.16.4",
+        "1.15.2",
+        "1.14.4",
+        "1.13.2",
+        "1.12.2",
+        "1.11.2",
+        "1.10.2",
+        "1.9.4",
+        "1.8.8",
     }
     versions: set = set()
     try:
         async with httpx.AsyncClient(timeout=10, follow_redirects=True) as client:
-            resp = await client.get(
-                "https://launchermeta.mojang.com/mc/game/version_manifest_v2.json"
-            )
+            resp = await client.get("https://launchermeta.mojang.com/mc/game/version_manifest_v2.json")
             resp.raise_for_status()
             data = resp.json()
-        versions = {
-            str(v.get("id", "")) for v in data.get("versions", []) if v.get("id")
-        }
+        versions = {str(v.get("id", "")) for v in data.get("versions", []) if v.get("id")}
     except Exception as exc:  # noqa: BLE001
         logger.warning("MC version whitelist fetch failed: %s", exc)
     if not versions:
@@ -2191,9 +2369,7 @@ async def _register_existing_server_dir(
             raise HTTPException(400, detail=f"i18n:api.servers.invalid_port?port={port}")
         if not (1 <= port <= 65535):
             raise HTTPException(400, detail=f"i18n:api.servers.invalid_port?port={port}")
-    assigned_port = port or (
-        _next_bedrock_port(used_ports) if is_bedrock else _next_java_port(used_ports)
-    )
+    assigned_port = port or (_next_bedrock_port(used_ports) if is_bedrock else _next_java_port(used_ports))
     if port_secondary is not None:
         try:
             port_secondary = int(port_secondary)
@@ -2221,9 +2397,7 @@ async def _register_existing_server_dir(
     eula_path = directory / "eula.txt"
     if eula_path.is_file():
         try:
-            eula_accepted = "eula=true" in eula_path.read_bytes().decode(
-                "utf-8", errors="replace"
-            ).lower()
+            eula_accepted = "eula=true" in eula_path.read_bytes().decode("utf-8", errors="replace").lower()
         except (PermissionError, OSError):
             pass
 
@@ -2248,9 +2422,7 @@ async def _register_existing_server_dir(
         motd=(
             normalize_bedrock_server_name("A Minecraft Server powered by Sector-Tail")
             if is_bedrock
-            else encode_java_motd_for_properties(
-                "A Minecraft Server powered by Sector-Tail", mc_version
-            )
+            else encode_java_motd_for_properties("A Minecraft Server powered by Sector-Tail", mc_version)
         ),
         auto_restart=False,
         directory=str(directory.resolve()),
@@ -2259,9 +2431,15 @@ async def _register_existing_server_dir(
         rcon_enabled=False,
     )
     db.add(server)
-    await _log_audit(db, current_user, audit_action, name,
-                     detail=f"directory={directory}",
-                     ip=request.client.host if request.client else "", server_id=server.id)
+    await _log_audit(
+        db,
+        current_user,
+        audit_action,
+        name,
+        detail=f"directory={directory}",
+        ip=request.client.host if request.client else "",
+        server_id=server.id,
+    )
     await db.commit()
     await db.refresh(server)
     # 管理ポートを server.properties へ反映 (Bedrock は server-portv6 も同期)。
@@ -2272,5 +2450,3 @@ async def _register_existing_server_dir(
         except Exception as e:  # noqa: BLE001
             logger.warning(f"RCON password persist failed for {server.id}: {e}")
     return server
-
-

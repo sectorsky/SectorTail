@@ -43,6 +43,7 @@ NeoForge プロジェクトは 26.0 系列を発行せず、calver は 26.1 か�
 将来 26 系で別の patch 体系が登場しても、major>=26 で安全に新系列へ倒せるよう
 "26 以上" を境界に採用している。
 """
+
 from __future__ import annotations
 
 from typing import Optional, Tuple

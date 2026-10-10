@@ -22,6 +22,7 @@
 
 OS 依存処理なし (標準ライブラリ + SQLAlchemy のみ)。
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -82,20 +83,28 @@ async def rollup_server(
         return 0
 
     rows = (
-        await db.execute(
-            select(ServerMetric)
-            .where(ServerMetric.server_id == server_id)
-            .where(ServerMetric.sampled_at >= window_start)
-            .where(ServerMetric.sampled_at < window_end)
-            .order_by(ServerMetric.sampled_at)
+        (
+            await db.execute(
+                select(ServerMetric)
+                .where(ServerMetric.server_id == server_id)
+                .where(ServerMetric.sampled_at >= window_start)
+                .where(ServerMetric.sampled_at < window_end)
+                .order_by(ServerMetric.sampled_at)
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     if not rows:
         return 0
 
     result = aggregate_buckets(
-        rows, AGGREGATABLE_FIELDS, granularity, "UTC",
-        since=window_start, until=window_end,
+        rows,
+        AGGREGATABLE_FIELDS,
+        granularity,
+        "UTC",
+        since=window_start,
+        until=window_end,
     )
     buckets: List[Dict[str, Any]] = result["buckets"]
     if not buckets:
@@ -116,15 +125,17 @@ async def rollup_server(
     for b in buckets:
         if b["sample_count"] == 0:
             continue  # 空バケットは保存しない (集計範囲は API 側で連続生成)
-        db.add(MetricRollup(
-            server_id=server_id,
-            granularity=granularity,
-            bucket_start=b["bucket_start"],
-            sample_count=b["sample_count"],
-            metrics_json=json.dumps(b["metrics"], ensure_ascii=False),
-            quality=b["quality"],
-            computed_at=now,
-        ))
+        db.add(
+            MetricRollup(
+                server_id=server_id,
+                granularity=granularity,
+                bucket_start=b["bucket_start"],
+                sample_count=b["sample_count"],
+                metrics_json=json.dumps(b["metrics"], ensure_ascii=False),
+                quality=b["quality"],
+                computed_at=now,
+            )
+        )
         written += 1
     return written
 
@@ -150,9 +161,7 @@ async def run_rollup_once(backfill_days: int = _BACKFILL_MAX_DAYS_PER_RUN) -> Di
             ("1h", DEFAULT_RETENTION_1H),
             ("1d", DEFAULT_RETENTION_1D),
         ):
-            retention = await get_app_setting_int(
-                f"metrics_rollup_retention_days_{gran}", default_ret
-            )
+            retention = await get_app_setting_int(f"metrics_rollup_retention_days_{gran}", default_ret)
             cutoff = _retention_cutoff(retention, now)
 
             cursor_key = f"metrics_rollup_cursor_{gran}"
@@ -167,9 +176,7 @@ async def run_rollup_once(backfill_days: int = _BACKFILL_MAX_DAYS_PER_RUN) -> Di
                 # 初回: 保持期間の起点 (無期限なら直近 backfill_days) から開始
                 cursor = cutoff or (now - timedelta(days=backfill_days))
                 cursor = bucket_floor(cursor, gran)
-            window_end = min(
-                bucket_floor(cursor, gran) + timedelta(days=backfill_days), now
-            )
+            window_end = min(bucket_floor(cursor, gran) + timedelta(days=backfill_days), now)
 
             for sid in servers:
                 try:
@@ -186,6 +193,7 @@ async def run_rollup_once(backfill_days: int = _BACKFILL_MAX_DAYS_PER_RUN) -> Di
             # 保持期間超過分の集計行を削除 (集計層の retention)
             if cutoff is not None:
                 from models import MetricRollup
+
                 await db.execute(
                     delete(MetricRollup).where(
                         MetricRollup.granularity == gran,

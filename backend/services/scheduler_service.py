@@ -15,6 +15,7 @@
   ・状態遷移の橋渡し / server_tag フィルタは server_status_bridge.py に、
     旧 resource プロファイル監視は legacy_resource_monitor.py に分離。
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -76,8 +77,7 @@ class SchedulerService:
             self.scheduler = AsyncIOScheduler()
         except Exception as exc:  # noqa: BLE001
             logger.warning(
-                "Could not resolve local timezone (%s). "
-                "Starting APScheduler with timezone=UTC instead.",
+                "Could not resolve local timezone (%s). Starting APScheduler with timezone=UTC instead.",
                 exc,
             )
             self.scheduler = AsyncIOScheduler(timezone=resolve_tz("UTC"))
@@ -97,9 +97,7 @@ class SchedulerService:
         self.scheduler.start()
         self._running = True
         self._resource_monitor_task = asyncio.create_task(
-            monitor_legacy_resource_profiles(
-                lambda: self._running, self.tracker, self._execute_profile
-            )
+            monitor_legacy_resource_profiles(lambda: self._running, self.tracker, self._execute_profile)
         )
         self._log_scanner_task = asyncio.create_task(self._scan_logs_loop())
         self.tracker.record_event("", "host.host_started")
@@ -241,9 +239,7 @@ class SchedulerService:
             srv_result = await db.execute(select(MinecraftServer))
             all_servers = srv_result.scalars().all()
             servers_by_id = {s.id: s for s in all_servers}
-            target_ids = resolve_target_servers(
-                normalized.targets.to_dict(), profile.server_id, all_servers
-            ) or [None]
+            target_ids = resolve_target_servers(normalized.targets.to_dict(), profile.server_id, all_servers) or [None]
 
             suppressed = await self._check_global_execution(profile, normalized.execution)
             if suppressed:
@@ -264,9 +260,7 @@ class SchedulerService:
                     reasons: list[str] = []
                     ok = evaluate_conditions(normalized.conditions, runtime, self.tracker, reasons)
                     if not ok:
-                        logger.info(
-                            "Profile %s skipped on server=%s reasons=%s", profile.id, server_id, reasons
-                        )
+                        logger.info("Profile %s skipped on server=%s reasons=%s", profile.id, server_id, reasons)
                         await self._record_suppression(
                             profile, "conditions_not_met", server_id=server_id, reasons=reasons
                         )
@@ -341,9 +335,7 @@ class SchedulerService:
         try:
             from database import AsyncSessionLocal
 
-            detail = json.dumps(
-                {"suppressed": reason, "evaluation_notes": reasons or []}, ensure_ascii=False
-            )
+            detail = json.dumps({"suppressed": reason, "evaluation_notes": reasons or []}, ensure_ascii=False)
             # 改修⑤: タイトル/本文を i18n キー形式へ変更。
             # reason (exclusive_group_busy / max_runs_reached / awaiting_confirmation /
             # skip_not_running 等の機械コード) は辞書キー scheduler.suppressed_reason_<code>

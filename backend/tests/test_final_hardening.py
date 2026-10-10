@@ -13,6 +13,7 @@
 実行方法: cd backend && python3 -m pytest tests/test_final_hardening.py -q
 (既存テストと同じく conftest.py が backend/ を import パスへ追加する)
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -86,9 +87,7 @@ def test_webhook_rejects_private_ips():
 def test_webhook_rejects_bad_scheme_and_userinfo():
     ok, reason = asyncio.run(webhook_guard.validate_webhook_url("file:///etc/passwd"))
     assert not ok and reason == "invalid_scheme"
-    ok, reason = asyncio.run(
-        webhook_guard.validate_webhook_url("http://user:pass@example.com/hook")
-    )
+    ok, reason = asyncio.run(webhook_guard.validate_webhook_url("http://user:pass@example.com/hook"))
     assert not ok and reason == "userinfo_not_allowed"
 
 
@@ -98,11 +97,7 @@ def test_webhook_accepts_public_ip_literal():
 
 
 def test_webhook_dns_name_allowed_without_resolution():
-    ok, _ = asyncio.run(
-        webhook_guard.validate_webhook_url(
-            "https://hooks.example.com/services/abc", resolve_dns=False
-        )
-    )
+    ok, _ = asyncio.run(webhook_guard.validate_webhook_url("https://hooks.example.com/services/abc", resolve_dns=False))
     assert ok
 
 
@@ -124,7 +119,7 @@ def test_export_limiter_no_negative_on_double_release():
 
 def test_export_limiter_min_limit_is_one():
     lim = ExportConcurrencyLimiter()
-    assert lim.try_acquire(0) is True   # 0 や負は安全側で 1 に補正
+    assert lim.try_acquire(0) is True  # 0 や負は安全側で 1 に補正
     assert lim.try_acquire(0) is False
 
 

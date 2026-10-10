@@ -7,6 +7,7 @@ Local Disk 保存先アダプタ。
 - auto_create が true の場合は、存在しないパスを自動生成
 - パストラバーサル（".."）の検知と拒否
 """
+
 from __future__ import annotations
 
 import os

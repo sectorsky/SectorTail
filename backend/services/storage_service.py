@@ -5,6 +5,7 @@ StorageService — 保存先設定の正規化、直列アップロード、UI �
 - `priority` 昇順で並び替え、`is_enabled=true` のみを対象に **直列** でアップロードする（並列不可）。
 - 認証情報は可能な場合のみ暗号化して保存する（先頭が "gAAAA" 以外の値は平文として扱い後方互換）。
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -65,7 +66,7 @@ def _decrypt_credentials(stored: Any) -> dict[str, Any]:
         return stored
     if isinstance(stored, str):
         if stored.startswith(_ENCRYPTED_PREFIX):
-            token = stored[len(_ENCRYPTED_PREFIX):]
+            token = stored[len(_ENCRYPTED_PREFIX) :]
             return decrypt_dict(token)
         try:
             return json.loads(stored)
@@ -78,8 +79,15 @@ def _redact_credentials(creds: dict[str, Any]) -> dict[str, Any]:
     """UI に返すためにシークレットをマスクする。"""
     masked: dict[str, Any] = {}
     secret_keys = {
-        "password", "passphrase", "secret_access_key", "access_token",
-        "refresh_token", "client_secret", "private_key", "host_key", "app_secret",
+        "password",
+        "passphrase",
+        "secret_access_key",
+        "access_token",
+        "refresh_token",
+        "client_secret",
+        "private_key",
+        "host_key",
+        "app_secret",
     }
     for key, value in creds.items():
         if key in secret_keys and value:
@@ -223,8 +231,10 @@ class StorageService:
         result: BrowseResult = await adapter.list_directory(path)
         payload = result.to_dict()
         if search:
-            payload["entries"] = [e.to_dict() if hasattr(e, "to_dict") else e for e in
-                                  StorageService.search_entries(result.entries, search)]
+            payload["entries"] = [
+                e.to_dict() if hasattr(e, "to_dict") else e
+                for e in StorageService.search_entries(result.entries, search)
+            ]
         return payload
 
     @staticmethod
@@ -235,7 +245,9 @@ class StorageService:
     # Serial upload (priority ordered, strictly sequential)
     # ------------------------------------------------------------------
     @staticmethod
-    async def upload_serial(file_path: str, targets: List[dict[str, Any]], checksums: Dict[str, str]) -> List[dict[str, Any]]:
+    async def upload_serial(
+        file_path: str, targets: List[dict[str, Any]], checksums: Dict[str, str]
+    ) -> List[dict[str, Any]]:
         results: list[dict[str, Any]] = []
         enabled = [t for t in targets if t.get("is_enabled")]
         # 念のためここでも priority 昇順を保証
@@ -255,7 +267,11 @@ class StorageService:
         try:
             adapter = adapter_cls(target)
             # OAuth トークンが間もなく失効する場合は事前に refresh を試みる
-            expires_at = (target.get("credentials") or {}).get("expires_at") if isinstance(target.get("credentials"), dict) else None
+            expires_at = (
+                (target.get("credentials") or {}).get("expires_at")
+                if isinstance(target.get("credentials"), dict)
+                else None
+            )
             if expires_at and int(expires_at) - int(time.time()) < 60:
                 try:
                     await adapter.refresh_auth()

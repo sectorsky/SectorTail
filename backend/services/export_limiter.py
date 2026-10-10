@@ -18,6 +18,7 @@
 
 OS 依存処理なし (Windows / Ubuntu / Termux 共通)。
 """
+
 from __future__ import annotations
 
 import logging

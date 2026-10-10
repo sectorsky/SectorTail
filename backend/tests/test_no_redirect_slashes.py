@@ -3,6 +3,7 @@
 pytest プラグイン (pytest-asyncio 等) に依存しないよう、ASGI 呼び出しは
 asyncio.run() で包んだ同期テストとして実装する。
 """
+
 import asyncio
 
 import pytest
@@ -18,22 +19,35 @@ def _request(method: str, path: str):
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
             return await client.request(method, path, follow_redirects=False)
+
     return asyncio.run(_call())
 
 
 # [F-101] スラッシュ有り/無しの双方で 307 リダイレクトが発生せず、
 # 未認証リクエストが直接 401 を返すこと (主要ルートを網羅)。
-@pytest.mark.parametrize("path", [
-    "/api/notifications", "/api/notifications/",
-    "/api/servers", "/api/servers/",
-    "/api/users", "/api/users/",
-    "/api/roles", "/api/roles/",
-    "/api/groups", "/api/groups/",
-    "/api/delegation/rules", "/api/delegation/rules/",
-    "/api/audit", "/api/audit/",
-    "/api/settings", "/api/settings/",
-    "/api/tasks", "/api/tasks/",
-])
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/notifications",
+        "/api/notifications/",
+        "/api/servers",
+        "/api/servers/",
+        "/api/users",
+        "/api/users/",
+        "/api/roles",
+        "/api/roles/",
+        "/api/groups",
+        "/api/groups/",
+        "/api/delegation/rules",
+        "/api/delegation/rules/",
+        "/api/audit",
+        "/api/audit/",
+        "/api/settings",
+        "/api/settings/",
+        "/api/tasks",
+        "/api/tasks/",
+    ],
+)
 def test_no_trailing_slash_redirect(path):
     res = _request("GET", path)
     assert res.status_code != 307, f"{path} returned 307 redirect"
@@ -59,6 +73,7 @@ def test_create_server_post_no_redirect():
 # [F-204] 通知 CSV ヘッダーの言語切替 (i18n_helper 経由の解決)。
 def test_notification_csv_headers_i18n():
     from services.i18n_helper import translate
+
     assert translate("notifications.csv.id", "ja_JP") == "ID"
     assert translate("notifications.csv.type", "en_US") == "Type"
     assert translate("notifications.csv.status", "ja_JP") == "ステータス"

@@ -34,6 +34,7 @@
   万一 session.lock を含めて渡してきた場合でも、不要にコピー失敗 → failed と
   判定される事故を防ぐ。
 """
+
 from __future__ import annotations
 
 import logging
@@ -62,6 +63,7 @@ class StagingManifestEntry:
 @dataclass
 class StagingResult:
     """ステージングコピーの結果。"""
+
     staging_dir: str
     manifest: List[StagingManifestEntry] = field(default_factory=list)
     total_bytes: int = 0
@@ -186,14 +188,18 @@ def stage_items(
                 last_err = exc
                 logger.info(
                     "staging: copy retry %d/%d for %s due to %s",
-                    attempt + 1, max_retries, rel, exc.__class__.__name__,
+                    attempt + 1,
+                    max_retries,
+                    rel,
+                    exc.__class__.__name__,
                 )
                 time.sleep(retry_sleep)
 
         if last_err is not None:
             logger.error(
                 "staging: persistent copy failure for %s: %s",
-                rel, last_err,
+                rel,
+                last_err,
             )
             missing.append(rel)
             try:

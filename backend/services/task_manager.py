@@ -3,6 +3,7 @@
 バックアップ・ダウンロード・コピー等の進捗率(0-100)をメモリ上で管理する。
 TaskOverlay コンポーネントが 2秒ごとに GET /api/tasks/ をポーリングして表示する。
 """
+
 import uuid
 from datetime import datetime, timezone
 from typing import Dict, Optional, List
@@ -13,14 +14,12 @@ from dataclasses import dataclass, field
 class BgTask:
     id: str
     label: str
-    type: str                        # "backup" | "download" | "copy" | "restore" | etc.
-    progress: int = 0                # 0–100
-    status: str = "running"          # "running" | "done" | "error"
+    type: str  # "backup" | "download" | "copy" | "restore" | etc.
+    progress: int = 0  # 0–100
+    status: str = "running"  # "running" | "done" | "error"
     detail: str = ""
     server_id: Optional[str] = None
-    created_at: str = field(
-        default_factory=lambda: datetime.now(timezone.utc).isoformat()
-    )
+    created_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
 
 
 class TaskManager:
@@ -46,10 +45,9 @@ class TaskManager:
         """タスク種別に応じた最終的な i18n キーを返す。未定義なら入力をそのまま返す。"""
         if not detail_key.startswith("i18n:"):
             return detail_key
-        bare = detail_key[len("i18n:"):]
+        bare = detail_key[len("i18n:") :]
         mapped = cls._DETAIL_KEY_BY_TYPE.get(task_type, {}).get(detail_key)
         return mapped or bare
-
 
     @classmethod
     def create(
@@ -82,8 +80,8 @@ class TaskManager:
         task = cls._tasks.get(task_id)
         if task:
             task.progress = 100
-            task.status   = "done"
-            task.detail   = detail
+            task.status = "done"
+            task.detail = detail
         cls._gc()
 
     @classmethod
@@ -112,8 +110,6 @@ class TaskManager:
         """完了/エラー済みが上限を超えたら古いものを削除"""
         finished = [t for t in cls._tasks.values() if t.status in ("done", "error")]
         if len(finished) > cls._MAX_FINISHED:
-            to_delete = sorted(finished, key=lambda t: t.created_at)[
-                : len(finished) - cls._MAX_FINISHED
-            ]
+            to_delete = sorted(finished, key=lambda t: t.created_at)[: len(finished) - cls._MAX_FINISHED]
             for t in to_delete:
                 del cls._tasks[t.id]

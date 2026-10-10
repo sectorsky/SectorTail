@@ -9,6 +9,7 @@ require_server_permission(key): サーバー依存 permission key を
     - 「未設定なら拒否」ポリシー: 存在しない permission key を要求しても常に拒否。
     - User.role == "admin" (既存の admin 特権) は全許可 (require_admin と整合)。
 """
+
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
@@ -30,7 +31,8 @@ oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login", auto_error=Fals
 # [F-002] Authorization ヘッダ省略可の経路 (ダウンロードチケットとの二重認証方式)
 # 用のオプショナルスキーム。未提示時は 401 を投げず None を返す。
 oauth2_scheme_optional = OAuth2PasswordBearer(
-    tokenUrl="/api/auth/login", auto_error=False,
+    tokenUrl="/api/auth/login",
+    auto_error=False,
 )
 
 
@@ -61,17 +63,17 @@ def verify_password(plain: str, hashed: str) -> bool:
 
 def create_access_token(data: dict[str, Any], expires_delta: timedelta | None = None) -> str:
     to_encode = data.copy()
-    expire = datetime.now(timezone.utc) + (
-        expires_delta or timedelta(minutes=settings.JWT_EXPIRE_MINUTES)
+    expire = datetime.now(timezone.utc) + (expires_delta or timedelta(minutes=settings.JWT_EXPIRE_MINUTES))
+    to_encode.update(
+        {
+            "iat": int(datetime.now(timezone.utc).timestamp()),
+            "exp": int(expire.timestamp()),
+            # [今回追加] JWT ID。セッションレジストリ (services/session_registry.py) で
+            # 発行済みトークンを一意に追跡し、セッション一覧 / 他端末ログアウト /
+            # 権限変更時の一括失効を実現する。
+            "jti": uuid.uuid4().hex,
+        }
     )
-    to_encode.update({
-        "iat": int(datetime.now(timezone.utc).timestamp()),
-        "exp": int(expire.timestamp()),
-        # [今回追加] JWT ID。セッションレジストリ (services/session_registry.py) で
-        # 発行済みトークンを一意に追跡し、セッション一覧 / 他端末ログアウト /
-        # 権限変更時の一括失効を実現する。
-        "jti": uuid.uuid4().hex,
-    })
     return jwt.encode({"alg": settings.JWT_ALGORITHM}, to_encode, _get_jwt_key())
 
 
@@ -111,12 +113,14 @@ async def authenticate_token(db, token: str):
     # [既存] セッション失効判定。disabled 化 / パスワード変更で
     # token_invalid_before が更新されると、それより前に発行された JWT は拒否される。
     from services import session_service
+
     if session_service.is_token_revoked(claims, user):
         raise credentials_exception
     # セッションレジストリ方式の失効判定。
     # jti を持つトークンは user_sessions に有効なレコードがある場合のみ通過
     # (権限変更時の一括失効 / 他端末ログアウト / 個別失効を反映する)。
     from services import session_registry
+
     jti = claims.get("jti")
     if jti and not await session_registry.is_session_active(db, user, jti):
         raise credentials_exception
@@ -143,10 +147,7 @@ async def get_current_user(
 
 async def require_admin(current_user=Depends(get_current_user)):
     if current_user.role != "admin":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="i18n:auth.admin_required"
-        )
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="i18n:auth.admin_required")
     return current_user
 
 
@@ -166,6 +167,7 @@ def require_permission(key: str) -> Callable:
     - エラーメッセージは 'i18n:' プレフィックス付き。 params で不足キーを渡すため
       末尾に ?key=xxx を付けてフロントの extractErrorMessage が翻訳できる形にする。
     """
+
     async def _dep(current_user=Depends(get_current_user)):
         # admin 特権の短絡経路
         if getattr(current_user, "role", "user") == "admin":
@@ -173,6 +175,7 @@ def require_permission(key: str) -> Callable:
         # 通常判定
         from database import get_db
         from services import permission_service as perms
+
         async for db in get_db():
             ok = await perms.user_has_permission(db, current_user, key)
             if not ok:
@@ -252,12 +255,14 @@ def require_server_permission(key: str) -> Callable:
         先に拒否していたため、サーバー限定 allow が効かない不具合があった。
       ※ UI がいくらボタンを表示していても、API 直接実行は必ずここで拒否される。
     """
+
     async def _dep(server_id: str, current_user=Depends(get_current_user)):
         # admin 特権の短絡経路 (require_permission と同じ方針)
         if getattr(current_user, "role", "user") == "admin":
             return current_user
         from database import get_db
         from services import permission_service as perms
+
         async for db in get_db():
             # [改修①] サーバー依存権限は user_has_server_permission 単独で評価する
             # (個別 deny / allow とロール × スコープを 1 箇所で合成)。

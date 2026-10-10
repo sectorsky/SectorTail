@@ -11,6 +11,7 @@ FolderUploadSession 群) は Part 06 で削除された (REQ-028: 旧 API は
   - 旧ワーカー・旧セッション管理は削除済み。旧 API 経路自体が 410 化
     されているため、これらの実装を残すと到達不能なデッドコードになる。
 """
+
 from __future__ import annotations
 
 from services.import_engine.archives import _normalize_member_name

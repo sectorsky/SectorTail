@@ -38,6 +38,7 @@
   Windows / Ubuntu / Termux 共通で動くよう、パス操作は os.path / pathlib のみ使用し、
   重いファイル I/O は asyncio.to_thread に逃がしてイベントループをブロックしない。
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -209,7 +210,7 @@ async def detect_conflicts(
     """
 
     def _check() -> list[str]:
-        base = file_service.safe_path(dst_base, dst_dir)
+        _base = file_service.safe_path(dst_base, dst_dir)
         found = []
         for name in names:
             # 名前そのものもパストラバーサル対策で検証する
@@ -252,17 +253,11 @@ async def execute_transfer_job(
             result.failed.append(TransferItemResult(path=rel, ok=False, error=str(exc)))
             continue
         if not os.path.lexists(src_abs):
-            result.failed.append(
-                TransferItemResult(path=rel, ok=False, error="source-not-found")
-            )
+            result.failed.append(TransferItemResult(path=rel, ok=False, error="source-not-found"))
             continue
         try:
-            delete_first = (
-                conflict_strategy == "overwrite_delete" and os.path.lexists(dst_abs)
-            )
-            file_plan = await asyncio.to_thread(
-                _build_file_plan, src_abs, dst_abs, conflict_strategy
-            )
+            delete_first = conflict_strategy == "overwrite_delete" and os.path.lexists(dst_abs)
+            file_plan = await asyncio.to_thread(_build_file_plan, src_abs, dst_abs, conflict_strategy)
         except Exception as exc:  # noqa: BLE001
             result.failed.append(TransferItemResult(path=rel, ok=False, error=str(exc)))
             continue
@@ -300,11 +295,7 @@ async def execute_transfer_job(
         if not force and (now - last_flush) < _PROGRESS_FLUSH_INTERVAL:
             return
         last_flush = now
-        percent = (
-            min(100, int(transferred * 100 / result.total_bytes))
-            if result.total_bytes > 0
-            else 100
-        )
+        percent = min(100, int(transferred * 100 / result.total_bytes)) if result.total_bytes > 0 else 100
         try:
             await NotificationService.update(
                 db,
@@ -340,9 +331,7 @@ async def execute_transfer_job(
             # ディレクトリの受け皿を先に作る (空ディレクトリも再現する)。
             if os.path.isdir(plan["src_abs"]):
                 try:
-                    await asyncio.to_thread(
-                        os.makedirs, plan["dst_abs"], exist_ok=True
-                    )
+                    await asyncio.to_thread(os.makedirs, plan["dst_abs"], exist_ok=True)
                 except Exception as exc:  # noqa: BLE001
                     item_ok = False
                     item_error = str(exc)
@@ -375,20 +364,14 @@ async def execute_transfer_job(
             # 削除対象は copied_src_files (= plan["files"] のうち成功したもの) のみ。
             if operation == "move":
                 try:
-                    await asyncio.to_thread(
-                        _delete_copied_sources, plan["src_abs"], copied_src_files
-                    )
+                    await asyncio.to_thread(_delete_copied_sources, plan["src_abs"], copied_src_files)
                 except Exception as exc:  # noqa: BLE001
                     item_ok = False
                     item_error = str(exc)
                     result.succeeded.pop()
-                    result.failed.append(
-                        TransferItemResult(path=plan["rel"], ok=False, error=item_error)
-                    )
+                    result.failed.append(TransferItemResult(path=plan["rel"], ok=False, error=item_error))
         else:
-            result.failed.append(
-                TransferItemResult(path=plan["rel"], ok=False, error=item_error)
-            )
+            result.failed.append(TransferItemResult(path=plan["rel"], ok=False, error=item_error))
 
     # ── 3. 結果通知 ───────────────────────────────────────────────────
     # 失敗があれば対象名を識別できるよう通知メッセージに含める。
@@ -401,9 +384,7 @@ async def execute_transfer_job(
             notification_id,
             progress=100,
             status="success",
-            message=(
-                f"i18n:transfer.notif_completed?count={success_count}"
-            ),
+            message=(f"i18n:transfer.notif_completed?count={success_count}"),
             clear_sub=True,
         )
     else:
@@ -414,9 +395,7 @@ async def execute_transfer_job(
             progress=100,
             status="failed",
             message=(
-                f"i18n:transfer.notif_partial"
-                f"?success={success_count}&failed={failed_count}"
-                f"&names={quote(failed_names)}"
+                f"i18n:transfer.notif_partial?success={success_count}&failed={failed_count}&names={quote(failed_names)}"
             ),
             clear_sub=True,
         )

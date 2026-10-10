@@ -23,9 +23,12 @@ Pydantic スキーマ定義。
   ・ServerTag 用の Create / Update / Out スキーマ (維持)
   ・User の permission_level / status / updated_at (維持)
 """
+
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Literal, Optional
 from pydantic import BaseModel, ConfigDict, Field, computed_field, field_serializer, model_validator
+
+
 def _ensure_utc_iso(dt: datetime | None) -> str | None:
     if dt is None:
         return None
@@ -34,11 +37,17 @@ def _ensure_utc_iso(dt: datetime | None) -> str | None:
     else:
         dt = dt.astimezone(timezone.utc)
     return dt.isoformat()
+
+
 class LoginRequest(BaseModel):
     username: str
+
+
 class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
+
+
 class UserCreate(BaseModel):
     username: str = Field(..., min_length=3, max_length=64)
     password: str = Field(..., min_length=1, max_length=128)
@@ -52,6 +61,8 @@ class UserCreate(BaseModel):
     # [今回追加] 作成時に付与するロール ID の一覧 (任意)。
     # 未指定なら role 基本区分に応じたシステムロールがサービス層で自動割り当てされる。
     role_ids: Optional[List[str]] = None
+
+
 class UserUpdate(BaseModel):
     display_name: Optional[str] = None
     role: Optional[str] = None
@@ -61,12 +72,17 @@ class UserUpdate(BaseModel):
     language_preference: Optional[str] = None
     # [既存] 権限レベルの編集。admin ユーザーへの設定は無視される (常時 1)。
     permission_level: Optional[int] = Field(default=None, ge=1, le=100)
+
+
 class RoleBrief(BaseModel):
     """[今回追加] UserOut に埋め込むための最小ロール情報。"""
+
     model_config = ConfigDict(from_attributes=True)
     id: str
     name: str
     is_system_role: bool = False
+
+
 class UserOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: str
@@ -84,26 +100,36 @@ class UserOut(BaseModel):
     # 一覧 API では routers/users.py がここに詰めてから返す。
     roles: List[RoleBrief] = []
     permissions: List[str] = []
+
     @computed_field
     @property
     def status(self) -> str:
         """[既存] アカウント状態。is_active から導出する表示用フィールド。"""
         return "active" if self.is_active else "disabled"
+
     @field_serializer("created_at")
     def _ser_created_at(self, value: datetime) -> str:
         return _ensure_utc_iso(value)
+
     @field_serializer("updated_at")
     def _ser_updated_at(self, value: Optional[datetime]) -> Optional[str]:
         return _ensure_utc_iso(value)
+
     @field_serializer("last_login")
     def _ser_last_login(self, value: Optional[datetime]) -> Optional[str]:
         return _ensure_utc_iso(value)
+
+
 class PasswordChangeSelf(BaseModel):
     """[既存] 自分自身のパスワード変更リクエスト。"""
+
     current_password: str = Field(..., min_length=1, max_length=128)
     new_password: str = Field(..., min_length=1, max_length=128)
+
+
 class PasswordChangeAdmin(BaseModel):
     """[既存] 管理者による他ユーザーのパスワード変更リクエスト。"""
+
     new_password: str = Field(..., min_length=1, max_length=128)
 
 
@@ -116,6 +142,7 @@ class RoleServerScopeSet(BaseModel):
     ・allow_all=True  : 全サーバー許可 (server_ids は無視される)。
     ・allow_all=False : server_ids に列挙したサーバーのみ許可。空配列 = アクセスなし。
     """
+
     allow_all: bool = False
     server_ids: List[str] = Field(default_factory=list)
 
@@ -132,6 +159,7 @@ class RoleCreate(BaseModel):
     [今回追加] server_scope を同梱すると、ロール作成と同時に
     「アクセス可能なサーバー」も設定される (省略時はデフォルト: 全サーバー許可)。
     """
+
     name: str = Field(..., min_length=1, max_length=64)
     description: str = Field("", max_length=256)
     permission_keys: List[str] = Field(default_factory=list)
@@ -145,6 +173,7 @@ class RoleUpdate(BaseModel):
     ・name はシステムロールでは変更禁止 (サービス層でチェック)。
     ・permission_keys が None なら権限は据え置き、[] を渡すと全解除。
     """
+
     name: Optional[str] = Field(default=None, min_length=1, max_length=64)
     description: Optional[str] = Field(default=None, max_length=256)
     permission_keys: Optional[List[str]] = None
@@ -152,6 +181,7 @@ class RoleUpdate(BaseModel):
 
 class RoleOut(BaseModel):
     """ロール詳細レスポンス。permissions は permission key の一覧。"""
+
     model_config = ConfigDict(from_attributes=True)
     id: str
     name: str
@@ -171,6 +201,7 @@ class RoleOut(BaseModel):
     @field_serializer("created_at")
     def _ser_role_created_at(self, value: datetime) -> str:
         return _ensure_utc_iso(value)
+
     @field_serializer("updated_at")
     def _ser_role_updated_at(self, value: Optional[datetime]) -> Optional[str]:
         return _ensure_utc_iso(value)
@@ -178,6 +209,7 @@ class RoleOut(BaseModel):
 
 class PermissionOut(BaseModel):
     """permission key 一覧レスポンス (ロール編集画面のチェックボックス生成用)。"""
+
     model_config = ConfigDict(from_attributes=True)
     id: str
     key: str
@@ -191,6 +223,7 @@ class UserRoleAssign(BaseModel):
     ・admin システムロールを外そうとするような要求は routers/users.py 側で個別
       バリデートする (最後の admin 保護と同様に「最後のシステム admin 解除」を防ぐ)。
     """
+
     role_ids: List[str] = Field(default_factory=list)
 
 
@@ -218,6 +251,8 @@ class ServerCreate(BaseModel):
     # [TSK-06] RCON 連携 (Java 版のみ)。None = サーバー既定 (有効 / 25575 / 自動生成)。
     rcon_enabled: Optional[bool] = None
     rcon_port: Optional[int] = Field(default=None, ge=1, le=65535)
+
+
 class ServerUpdate(BaseModel):
     display_name: Optional[str] = None
     server_type: Optional[str] = None
@@ -240,6 +275,8 @@ class ServerUpdate(BaseModel):
     # [TSK-06] RCON 連携 (Java 版のみ)。パスワードは更新不可 (再生成 API を使用)。
     rcon_enabled: Optional[bool] = None
     rcon_port: Optional[int] = Field(default=None, ge=1, le=65535)
+
+
 class ServerOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: str
@@ -272,9 +309,11 @@ class ServerOut(BaseModel):
     rcon_enabled: bool = False  # [TSK-02] シリアライズ時の既定も OFF に統一
     rcon_port: Optional[int] = None
     rcon_password_set: bool = False
+
     @field_serializer("created_at")
     def _ser_server_created_at(self, value: datetime) -> str:
         return _ensure_utc_iso(value)
+
     @field_serializer("last_started_at")
     def _ser_server_last_started_at(self, value: Optional[datetime]) -> Optional[str]:
         return _ensure_utc_iso(value)
@@ -291,6 +330,8 @@ class LaunchPreviewRequest(BaseModel):
     max_memory: str = "2G"
     jvm_args: str = ""
     java_path: str = "java"
+
+
 class LaunchPreviewOut(BaseModel):
     argv: List[str]
     command: str
@@ -300,8 +341,12 @@ class LaunchPreviewOut(BaseModel):
 
 class ServerTagCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=64)
+
+
 class ServerTagUpdate(BaseModel):
     name: str = Field(..., min_length=1, max_length=64)
+
+
 class ServerTagOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: str
@@ -309,6 +354,7 @@ class ServerTagOut(BaseModel):
     name: str
     kind: str
     created_at: datetime
+
     @field_serializer("created_at")
     def _ser_server_tag_created_at(self, value: datetime) -> str:
         return _ensure_utc_iso(value)
@@ -316,8 +362,12 @@ class ServerTagOut(BaseModel):
 
 class ConsoleCommand(BaseModel):
     command: str
+
+
 class BackupCreate(BaseModel):
     name: str = ""
+
+
 class BackupOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: str
@@ -333,9 +383,12 @@ class BackupOut(BaseModel):
     checksum_sha256: str = ""
     checksum_verified: bool = False
     created_at: datetime
+
     @field_serializer("created_at")
     def _ser_backup_created_at(self, value: datetime) -> str:
         return _ensure_utc_iso(value)
+
+
 class BackupProfileCreate(BaseModel):
     name: str
     target_include: str = "[]"
@@ -354,32 +407,43 @@ class BackupProfileCreate(BaseModel):
     retry_limit: int = 2
     storage_id: Optional[str] = None
     encryption_password: str = ""
+
+
 class BackupProfileOut(BackupProfileCreate):
     model_config = ConfigDict(from_attributes=True)
     id: str
     server_id: str
     created_at: datetime
+
     @field_serializer("created_at")
     def _ser_profile_created_at(self, value: datetime) -> str:
         return _ensure_utc_iso(value)
+
+
 class SchedulerProfileCreate(BaseModel):
     name: str
     trigger_type: str = "cron"
     trigger_config: str = "{}"
     tasks: str = "[]"
     is_enabled: bool = True
+
+
 class SchedulerProfileOut(SchedulerProfileCreate):
     model_config = ConfigDict(from_attributes=True)
     id: str
     server_id: Optional[str]
     last_run: Optional[datetime]
     created_at: datetime
+
     @field_serializer("last_run")
     def _ser_last_run(self, value: Optional[datetime]) -> Optional[str]:
         return _ensure_utc_iso(value)
+
     @field_serializer("created_at")
     def _ser_scheduler_created_at(self, value: datetime) -> str:
         return _ensure_utc_iso(value)
+
+
 class SchedulerCronPreviewRequest(BaseModel):
     cron: Optional[str] = None
     seconds: Optional[str] = "0"
@@ -388,17 +452,20 @@ class SchedulerCronPreviewRequest(BaseModel):
     fields: Optional[Dict[str, Any]] = None
     count: Optional[int] = 5
 
+
 class SchedulerProfilePreviewRequest(BaseModel):
     trigger_type: Optional[str] = "composite"
     trigger_config: str = "{}"
     server_id: Optional[str] = None
     count: Optional[int] = 5
 
+
 class SchedulerExternalEvent(BaseModel):
     kind: str
     value: Optional[Any] = None
     server_id: Optional[str] = None
     metadata: Optional[Dict[str, Any]] = None
+
 
 # [今回改修: 残骸削除] StorageConfigCreate / StorageConfigOut を削除。
 # models.StorageConfig 自体を削除したため、対応する Pydantic スキーマも除去する
@@ -417,12 +484,16 @@ class NotificationOut(BaseModel):
     progress: int
     created_at: datetime
     completed_at: Optional[datetime]
+
     @field_serializer("created_at")
     def _ser_notification_created_at(self, value: datetime) -> str:
         return _ensure_utc_iso(value)
+
     @field_serializer("completed_at")
     def _ser_completed_at(self, value: Optional[datetime]) -> Optional[str]:
         return _ensure_utc_iso(value)
+
+
 class TaskCreate(BaseModel):
     server_id: Optional[str] = None
     name: str
@@ -430,6 +501,8 @@ class TaskCreate(BaseModel):
     cron_expression: str
     payload: str = "{}"
     is_enabled: bool = True
+
+
 class TaskOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: str
@@ -441,12 +514,16 @@ class TaskOut(BaseModel):
     is_enabled: bool
     last_run: Optional[datetime]
     created_at: datetime
+
     @field_serializer("last_run")
     def _ser_task_last_run(self, value: Optional[datetime]) -> Optional[str]:
         return _ensure_utc_iso(value)
+
     @field_serializer("created_at")
     def _ser_task_created_at(self, value: datetime) -> str:
         return _ensure_utc_iso(value)
+
+
 class MetricOut(BaseModel):
     """[今回改修: 監査 Phase0 / 改修9] メトリクス応答スキーマ。
 
@@ -456,6 +533,7 @@ class MetricOut(BaseModel):
       mspt=milliseconds / tick_lag_ms=milliseconds。
     - collection_status / error_code / tps_status によりデータ品質を明示する。
     """
+
     model_config = ConfigDict(from_attributes=True)
     timestamp: datetime
     sampled_at: datetime
@@ -504,12 +582,15 @@ class MetricOut(BaseModel):
     world_load_time_ms: Optional[float] = None
     jvm_status: str = "not_measured"
     jvm_error_code: Optional[str] = None
+
     @field_serializer("timestamp")
     def _ser_metric_timestamp(self, value: datetime) -> str:
         return _ensure_utc_iso(value)
+
     @field_serializer("sampled_at")
     def _ser_metric_sampled_at(self, value: datetime) -> str:
         return _ensure_utc_iso(value)
+
     @field_serializer("collected_at")
     def _ser_metric_collected_at(self, value: Optional[datetime]) -> Optional[str]:
         return _ensure_utc_iso(value) if value is not None else None
@@ -521,6 +602,7 @@ class MetricsResponseOut(BaseModel):
     [第5回拡張: 改修2] ページング強化。total (総件数推定) / next_cursor /
     sort / since / until (集計範囲) を追加。既存クライアントは追加フィールドを
     無視できるため後方互換を維持する。"""
+
     model_config = ConfigDict(from_attributes=True)
     server_id: str
     granularity: str = "raw"
@@ -541,6 +623,7 @@ class MetricsResponseOut(BaseModel):
 class MetricAggregateOut(BaseModel):
     """[今回追加: 監査 Phase1 / ダッシュボード改修1] 1 指標の期間集計。
     欠測 (None) は集計から除外し、0 へ置換しない。実測が 0 件なら全て None。"""
+
     avg: Optional[float] = None
     min: Optional[float] = None
     max: Optional[float] = None
@@ -552,6 +635,7 @@ class MetricAggregateOut(BaseModel):
 
 class DataQualityOut(BaseModel):
     """[今回追加: 改修1] サンプル数・欠測数・欠測率・最終収集時刻。"""
+
     total: int = 0
     ok: int = 0
     partial: int = 0
@@ -572,6 +656,7 @@ class DataQualityOut(BaseModel):
 class UptimeSummaryOut(BaseModel):
     """[今回追加: 改修6] サンプル間隔ベースの稼働時間集計。
     availability_percent が計算不能な場合は None + unavailable_reason (理由コード)。"""
+
     running_seconds: float = 0.0
     stopped_seconds: float = 0.0
     error_seconds: float = 0.0
@@ -583,6 +668,7 @@ class UptimeSummaryOut(BaseModel):
 
 class MetricsSummaryOut(BaseModel):
     """[今回追加: 改修1, 6] GET /api/metrics/{server_id}/summary のレスポンス契約。"""
+
     model_config = ConfigDict(from_attributes=True)
     server_id: str
     since: datetime
@@ -603,6 +689,7 @@ class MetricCapability(BaseModel):
     """[今回追加: 改修2, 3, 4, 5] 1 指標の計測能力。
     supported=false の場合、reason (理由コード) を UI が翻訳表示する。
     note は supported=true でも注意事項を示す補助コード (例: Carpet MOD が必要)。"""
+
     supported: bool
     reason: Optional[str] = None
     note: Optional[str] = None
@@ -610,6 +697,7 @@ class MetricCapability(BaseModel):
 
 class MetricsCapabilitiesOut(BaseModel):
     """[今回追加: 改修2,3,4,5] エディション×プラットフォームの計測能力情報。"""
+
     server_id: Optional[str] = None
     platform: str = ""
     edition: str = ""
@@ -620,6 +708,7 @@ class MetricsCapabilitiesOut(BaseModel):
 
 class ServerSummaryItemOut(BaseModel):
     """[今回追加: 改修7] 全サーバー最新状態サマリーの 1 行分。"""
+
     model_config = ConfigDict(from_attributes=True)
     server_id: str
     name: str
@@ -635,8 +724,11 @@ class ServerSummaryItemOut(BaseModel):
     @field_serializer("last_sampled_at")
     def _ser_summary_sampled(self, value: Optional[datetime]) -> str | None:
         return _ensure_utc_iso(value)
+
+
 class DailyUUTrendItem(BaseModel):
     """[第8回追加: F-17] 日次 UU 推移アイテム。"""
+
     date: str
     uu: int
     new_count: int
@@ -646,6 +738,7 @@ class DailyUUTrendItem(BaseModel):
 class PlayerAnalysisOut(BaseModel):
     """[第3回追加: 改修1] プレイヤー分析。
     個人識別子は保存しない。ユニークユーザー数・初回/再訪は本フェーズ非対象。"""
+
     """[第3回追加 / 第8回拡張: 監査 F-17/F-42] プレイヤー分析。
     個人識別子は平文で保存しない。管理者が同意した期間のみソルト付きハッシュで集計。"""
     model_config = ConfigDict(from_attributes=True)
@@ -723,8 +816,9 @@ class OrgSummaryOut(BaseModel):
 
 class HeatmapCellOut(BaseModel):
     """[第3回追加: 改修2] 曜日×時間ヒートマップの 1 セル (UTC バケット)。"""
+
     weekday: int  # 0=月 〜 6=日
-    hour: int     # 0-23
+    hour: int  # 0-23
     avg: float
     max: float
     min: float
@@ -735,6 +829,7 @@ class HeatmapOut(BaseModel):
     """[第3回追加: 改修2] ヒートマップ応答。
     セル分類は UTC 基準 (DST の影響を受けない)。ローカル TZ への変換と
     DST ポリシー (欠落=観測なし / 二重=同一セル加重平均) は FE の表示責務。"""
+
     model_config = ConfigDict(from_attributes=True)
     server_id: str
     field: str = "player_count"
@@ -754,6 +849,7 @@ class HeatmapOut(BaseModel):
 
 class CompareSeriesOut(BaseModel):
     """[第3回追加: 改修3] 複数サーバー比較の 1 サーバー分の系列。"""
+
     model_config = ConfigDict(from_attributes=True)
     server_id: str
     name: str = ""
@@ -765,6 +861,7 @@ class CompareSeriesOut(BaseModel):
 class MetricsCompareOut(BaseModel):
     """[第3回追加: 改修3] 複数サーバー比較応答。
     権限の無いサーバーは series に含めず excluded_servers で件数のみ示す。"""
+
     model_config = ConfigDict(from_attributes=True)
     metric: str = "player_count"
     normalize: str = "none"
@@ -787,9 +884,12 @@ class AuditLogOut(BaseModel):
     detail: str
     ip_address: str
     timestamp: datetime
+
     @field_serializer("timestamp")
     def _ser_audit_timestamp(self, value: datetime) -> str:
         return _ensure_utc_iso(value)
+
+
 class FileTransferRequest(BaseModel):
     """[今回改修] サーバー間転送ジョブの開始リクエスト。
 
@@ -804,6 +904,7 @@ class FileTransferRequest(BaseModel):
     - conflict_strategy: 重複時の競合解決方法。
       overwrite_delete (削除して上書き) / overwrite (上書き) / skip (重複除外)。
     """
+
     source_server_id: str
     destination_server_id: str
     paths: List[str] = []
@@ -829,10 +930,10 @@ class FileTransferRequest(BaseModel):
 
 class TransferConflictCheckRequest(BaseModel):
     """[今回追加] 転送先ディレクトリ内の同名競合検出リクエスト。"""
+
     destination_server_id: str
     destination_dir: str = ""
     names: List[str] = []
-
 
 
 # ────────────────────────────────────────────────────────────
@@ -901,6 +1002,7 @@ class UserPermissionGrantSet(BaseModel):
     ・expires_at: None = 無期限。期限切れ grant は実効権限評価から除外される。
     ・reason: 監査・運用管理のための理由メモ (任意)。
     """
+
     permission_key: str = Field(..., min_length=1, max_length=128)
     effect: str = Field("allow", pattern=r"^(allow|deny)$")
     server_id: Optional[str] = None
@@ -918,6 +1020,7 @@ class GroupCreate(BaseModel):
     ・role_ids: 初期付与ロール (任意)。
     ・permission_grants: 初期個別権限 (任意)。
     """
+
     name: str = Field(..., min_length=1, max_length=64)
     description: str = Field("", max_length=256)
     member_ids: List[str] = Field(default_factory=list)
@@ -926,12 +1029,14 @@ class GroupCreate(BaseModel):
 
 class GroupUpdate(BaseModel):
     """グループ編集リクエスト (名称 / 説明のみ)。"""
+
     name: Optional[str] = Field(default=None, min_length=1, max_length=64)
     description: Optional[str] = Field(default=None, max_length=256)
 
 
 class GroupMemberBrief(BaseModel):
     """グループメンバー情報 (一覧 / 詳細用の最小セット)。"""
+
     id: str
     username: str
     display_name: str = ""
@@ -941,6 +1046,7 @@ class GroupMemberBrief(BaseModel):
 
 class GroupRoleBrief(BaseModel):
     """グループに付与されたロール情報。"""
+
     id: str
     name: str
     is_system_role: bool = False
@@ -954,6 +1060,7 @@ class GroupOut(BaseModel):
     ・permission_grants: グループ単位の個別権限 (allow / deny)。
     ・member_count / role_count: 一覧表示用の集計。
     """
+
     model_config = ConfigDict(from_attributes=True)
     id: str
     name: str
@@ -970,6 +1077,7 @@ class GroupOut(BaseModel):
     @field_serializer("created_at")
     def _ser_group_created_at(self, value: datetime) -> str:
         return _ensure_utc_iso(value)
+
     @field_serializer("updated_at")
     def _ser_group_updated_at(self, value: Optional[datetime]) -> Optional[str]:
         return _ensure_utc_iso(value)
@@ -980,6 +1088,7 @@ class GroupMembersSet(BaseModel):
 
     user_ids に含まれるユーザーのみをメンバーとして残す (含まれないユーザーは外れる)。
     """
+
     user_ids: List[str] = Field(default_factory=list)
 
 
@@ -990,6 +1099,7 @@ class GroupRolesSet(BaseModel):
     ・システムロール "admin" はグループへ付与不可 (グループ経由の管理者権限付与を防止)。
     ・委任モードでは付与可能ロールが委任ルールの制限を受ける。
     """
+
     role_ids: List[str] = Field(default_factory=list)
 
 
@@ -1003,6 +1113,7 @@ class GroupPermissionGrantSet(BaseModel):
     ・expires_at: None = 無期限。期限切れは評価対象外。
     ・reason: 監査用メモ。
     """
+
     permission_key: str = Field(..., min_length=1, max_length=128)
     effect: str = Field("allow", pattern=r"^(allow|deny)$")
     server_id: Optional[str] = None
@@ -1023,6 +1134,7 @@ class DelegationRuleCreate(BaseModel):
     ・allowed_server_ids: 管理可能サーバー範囲。["*"] = 全サーバー、
       空配列 = サーバー操作なし、それ以外はサーバー ID の一覧。
     """
+
     delegatee_id: str = Field(..., min_length=1)
     max_permission_level: int = Field(default=100, ge=1, le=100)
     allowed_role_ids: List[str] = Field(default_factory=list)
@@ -1038,6 +1150,7 @@ class DelegationRuleUpdate(BaseModel):
     自分自身禁止 / 同一 granter × delegatee の重複禁止は
     ルータ側 (routers/delegation.py) で検証する。
     """
+
     delegatee_id: Optional[str] = Field(default=None, min_length=1)
     max_permission_level: Optional[int] = Field(default=None, ge=1, le=100)
     allowed_role_ids: Optional[List[str]] = None
@@ -1051,6 +1164,7 @@ class DelegationRuleOut(BaseModel):
     ・granter_name / delegatee_name: 管理画面表示用のユーザー名。
     ・allowed_roles / allowed_permissions: 制限内容の人間可読な展開 (名前 / 説明)。
     """
+
     model_config = ConfigDict(from_attributes=True)
     id: str
     granter_id: str
@@ -1069,6 +1183,7 @@ class DelegationRuleOut(BaseModel):
     @field_serializer("created_at")
     def _ser_deleg_created_at(self, value: datetime) -> str:
         return _ensure_utc_iso(value)
+
     @field_serializer("updated_at")
     def _ser_deleg_updated_at(self, value: Optional[datetime]) -> Optional[str]:
         return _ensure_utc_iso(value)
@@ -1076,6 +1191,7 @@ class DelegationRuleOut(BaseModel):
 
 class UserPermissionGrantOut(BaseModel):
     """個別権限のレスポンス。is_active=False は期限切れ (評価対象外)。"""
+
     model_config = ConfigDict(from_attributes=True)
     id: str
     user_id: str
@@ -1111,6 +1227,7 @@ class MfaVerifyRequest(BaseModel):
     ・token: /api/auth/login が返した mfa_token (scope=mfa_pending の短期 JWT)。
     ・code: 認証アプリの 6 桁コード (前後空白はサーバー側で除去)。
     """
+
     token: str = Field(..., min_length=1)
     code: str = Field(..., min_length=6, max_length=8)
 
@@ -1121,11 +1238,13 @@ class MfaBootstrapRequest(BaseModel):
     mfa_setup_required=True のログイン応答に続いて呼び出し、
     セットアップ用シークレットを取得する。scope=mfa_pending トークンのみ有効。
     """
+
     token: str = Field(..., min_length=1)
 
 
 class MfaConfirmRequest(BaseModel):
     """MFA 有効化の確定 (セットアップ済みシークレットに対するコード検証)。"""
+
     code: str = Field(..., min_length=6, max_length=8)
 
 
@@ -1135,16 +1254,19 @@ class MfaDismissRequest(BaseModel):
     ・token: /api/auth/login が返した mfa_token (scope=mfa_pending の短期 JWT)。
       トークン所有者本人のみが変更できる (ログイン画面のチェックボックス用)。
     """
+
     token: str = Field(..., min_length=1)
 
 
 class MfaDisableRequest(BaseModel):
     """MFA 無効化。現在のパスワードによる本人確認を必須とする。"""
+
     password: str = Field(..., min_length=1, max_length=128)
 
 
 class MfaStatusOut(BaseModel):
     """MFA 状態。required=True は「運用区分が必須かつ未設定」。"""
+
     enabled: bool = False
     required: bool = False
     # [今回追加] MFA 運用区分 (required / optional / disabled)。
@@ -1159,6 +1281,7 @@ class MfaSetupDismissedRequest(BaseModel):
     dismissed=True  で「次回から表示しない」。セキュリティ設定画面から
     dismissed=False に戻せば再び案内が表示される。
     """
+
     dismissed: bool
 
 
@@ -1168,18 +1291,21 @@ class ReauthRequest(BaseModel):
     ・password: 現在のパスワード (必須)。
     ・totp_code: MFA 有効ユーザーのみ必須 (未設定なら省略可)。
     """
+
     password: str = Field(..., min_length=1, max_length=128)
     totp_code: Optional[str] = Field(default=None, max_length=8)
 
 
 class ReauthResponse(BaseModel):
     """再認証トークン。X-Reauth-Token ヘッダで高危険操作 API に提示する。"""
+
     reauth_token: str
     expires_in: int
 
 
 class SessionOut(BaseModel):
     """アクティブセッション情報 (自分の端末一覧用)。"""
+
     jti: str
     ip_address: str = ""
     user_agent: str = ""
@@ -1200,6 +1326,7 @@ class SessionOut(BaseModel):
 
 class AdminSessionOut(SessionOut):
     """[今回追加] 管理者向け全ユーザーセッション情報 (ユーザー情報を同梱)。"""
+
     user_id: str = ""
     username: str = ""
     display_name: str = ""
@@ -1210,11 +1337,13 @@ class MfaPolicySetRequest(BaseModel):
 
     required (必須) / optional (任意) / disabled (不要) のいずれか。
     """
+
     policy: str = Field(..., pattern=r"^(required|optional|disabled)$")
 
 
 class MfaUserStateOut(BaseModel):
     """[今回追加] ユーザー管理画面向けの対象ユーザー MFA 状態。"""
+
     user_id: str
     username: str
     display_name: str = ""
@@ -1230,6 +1359,7 @@ class MfaUserStateOut(BaseModel):
 class AlertRuleCreate(BaseModel):
     """アラートルール作成リクエスト。metric / operator / severity / channels の
     値域検証はルーター側で行い (i18n キー付き 422)、ここでは型と範囲のみ検証する。"""
+
     server_id: Optional[str] = None
     name: str = Field(default="", max_length=128)
     metric: str = Field(..., max_length=32)
@@ -1250,6 +1380,7 @@ class AlertRuleCreate(BaseModel):
 
 class AlertRuleUpdate(BaseModel):
     """アラートルール更新リクエスト (部分更新)。"""
+
     server_id: Optional[str] = None
     name: Optional[str] = Field(default=None, max_length=128)
     metric: Optional[str] = Field(default=None, max_length=32)
@@ -1331,6 +1462,7 @@ class AlertIncidentsResponse(BaseModel):
 
 class AlertIncidentUpdateRequest(BaseModel):
     """インシデント更新 (状態 / 担当者 / コメント)。状態遷移の妥当性はルーターで検証。"""
+
     status: Optional[str] = Field(default=None, max_length=16)
     assignee_id: Optional[str] = None
     comment: Optional[str] = Field(default=None, max_length=2000)
@@ -1358,11 +1490,13 @@ class AlertIncidentDetailOut(BaseModel):
 
 class AlertCapabilitiesOut(BaseModel):
     """現在有効な通知チャネル (設定済みのものだけ True)。"""
+
     channels: Dict[str, bool] = {}
 
 
 class AlertActionExecuteRequest(BaseModel):
     """承認された自動対応の手動実行リクエスト。"""
+
     action: str = Field(..., max_length=32)  # warning / backup / restart
 
 
@@ -1390,6 +1524,7 @@ class MetricsEventsResponse(BaseModel):
 # ────────────────────────────────────────────────────────────
 class MetricBucketMetricOut(BaseModel):
     """[改修3] バケット内 1 指標の集計。欠測は 0 にせず件数で表現する。"""
+
     min: Optional[float] = None
     max: Optional[float] = None
     avg: Optional[float] = None
@@ -1400,6 +1535,7 @@ class MetricBucketMetricOut(BaseModel):
 
 class MetricBucketOut(BaseModel):
     """[改修3] 粒度バケット 1 件。quality: ok / degraded / poor / no_data。"""
+
     bucket_start: datetime
     sample_count: int = 0
     quality: str = "no_data"
@@ -1413,6 +1549,7 @@ class MetricBucketOut(BaseModel):
 class AggregateResponseOut(BaseModel):
     """[改修3] GET /api/metrics/{server_id}/aggregate のレスポンス契約。
     boundary_basis: "utc_epoch" (5m/1h) | "local_calendar" (1d、DST で 23/25h)。"""
+
     server_id: str
     granularity: str = "1h"
     timezone_basis: str = "UTC"
@@ -1429,6 +1566,7 @@ class AggregateResponseOut(BaseModel):
 
 class BaselineWindowOut(BaseModel):
     """[改修6] 比較窓の集計 (avg/min/max と信頼できるサンプル数)。"""
+
     avg: Optional[float] = None
     min: Optional[float] = None
     max: Optional[float] = None
@@ -1440,6 +1578,7 @@ class BaselineWindowOut(BaseModel):
 class BaselineCompareOut(BaseModel):
     """[改修6] ベースライン比較。status='insufficient_data' では diff/pct_change=None
     (期間不足の場合は推測値を表示しない)。"""
+
     server_id: str
     metric: str
     baseline: str = "prev_day"
@@ -1461,6 +1600,7 @@ class BaselineCompareOut(BaseModel):
 
 class ForecastPredictionOut(BaseModel):
     """[改修8] 予測点。95% 信頼区間 (lower/upper) を必ず持つ。"""
+
     at: str
     value: float
     lower: float
@@ -1470,6 +1610,7 @@ class ForecastPredictionOut(BaseModel):
 class ForecastOut(BaseModel):
     """[改修8] 容量予測。status: ok / insufficient_data / unstable / seasonal。
     ok 以外では prediction=None (予測不能を明示し推測値を出さない)。"""
+
     server_id: str
     metric: str
     status: str = "insufficient_data"
@@ -1489,6 +1630,7 @@ class MetricChangeEventCreate(BaseModel):
     """[改修7] 変更イベント (グラフマーカー) の手動登録リクエスト。
     event_type: config.mc_version / config.mod / config.settings /
     config.jvm_args / restore.manual / maintenance / note。"""
+
     event_type: str = Field(..., min_length=1, max_length=32)
     label: str = Field(default="", max_length=256)
     detail: Dict[str, Any] = Field(default_factory=dict)
@@ -1497,6 +1639,7 @@ class MetricChangeEventCreate(BaseModel):
 
 class SavedViewCreate(BaseModel):
     """[改修9] 保存済みビュー作成。config の許可キーはルーターで検証する。"""
+
     name: str = Field(..., min_length=1, max_length=128)
     config: Dict[str, Any] = Field(default_factory=dict)
     share_scope: str = Field(default="private", pattern=r"^(private|all)$")
@@ -1505,6 +1648,7 @@ class SavedViewCreate(BaseModel):
 
 class SavedViewUpdate(BaseModel):
     """[改修9] 保存済みビュー更新 (部分更新)。"""
+
     name: Optional[str] = Field(default=None, min_length=1, max_length=128)
     config: Optional[Dict[str, Any]] = None
     share_scope: Optional[str] = Field(default=None, pattern=r"^(private|all)$")
@@ -1571,6 +1715,7 @@ class ImportErrorDetail(BaseModel):
     HTTPException の detail に格納する言語非依存の安定エラー表現。
     表示文言はフロントが i18n_key + params から翻訳する。
     """
+
     code: str
     i18n_key: str
     params: Dict[str, Any] = {}
@@ -1583,6 +1728,7 @@ class ImportSessionCreate(BaseModel):
     - folder: manifest = {"files": [{"path","size","last_modified"}...],
       "empty_dirs": [...], "total_files": N, "total_bytes": N}。
     """
+
     import_type: Literal["archive", "folder"]
     file_name: Optional[str] = None
     total_bytes: int = 0
@@ -1595,6 +1741,7 @@ class ImportSessionPatch(BaseModel):
     全体編 §F-3-2 の任意フィールド群。許可状態は
     created / uploading / commit_pending のみ (検証はサービス層)。
     """
+
     target_server_name: Optional[str] = None
     display_name: Optional[str] = None
     assigned_port: Optional[int] = None
@@ -1612,6 +1759,7 @@ class ImportSessionCommit(BaseModel):
     全体編 §F-3-6〔補完 C-18〕どおり。``eula_accepted`` は明示同意の記録で、
     Phase 4 の EULA 処理 (REQ-016) で ``eula.txt`` 生成/更新の可否に使われる。
     """
+
     eula_accepted: bool = False
 
 
@@ -1621,6 +1769,7 @@ class ImportLocalCreate(BaseModel):
     全体編 §F-3-8 どおり。orphan は SERVERS_DIR 直下のみ許可する
     (検証はサービス層 / Part 04)。
     """
+
     import_type: Literal["directory", "orphan"]
     path: str
     target_server_name: Optional[str] = None
@@ -1634,12 +1783,14 @@ class ImportLocalCreate(BaseModel):
 
 class ImportLocalDirectoryItem(BaseModel):
     """[今回追加] GET /api/v1/import/local/directories の各アイテム。"""
+
     name: str
     path: str
 
 
 class ImportLocalDirectoriesOut(BaseModel):
     """[今回追加] GET /api/v1/import/local/directories の応答。"""
+
     items: List[ImportLocalDirectoryItem]
 
 
@@ -1648,6 +1799,7 @@ class ImportSessionOut(BaseModel):
 
     progress / error / resume はサービス層が組み立てる dict をそのまま格納する。
     """
+
     id: str
     import_type: str
     status: str
@@ -1675,4 +1827,3 @@ class ImportSessionOut(BaseModel):
     @field_serializer("created_at", "updated_at", "last_heartbeat")
     def _ser_import_dt(self, value: Optional[datetime]) -> Optional[str]:
         return _ensure_utc_iso(value)
-

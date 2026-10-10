@@ -22,6 +22,7 @@ Metrics Collector - periodically collects server metrics
   6. 停止/未起動/到達不能の状態サンプルを記録 (プロセス API は呼ばない)。
   7. 保持削除は metrics_retention 日次ジョブへ分離済み (0 日 = 無期限保持)。
 """
+
 import asyncio
 import logging
 import os
@@ -57,13 +58,13 @@ logger = logging.getLogger(__name__)
 
 # DB 設定キーと既定値 (app_settings で上書き可能)
 DEFAULT_INTERVAL_SECONDS = 10
-DEFAULT_MAX_CONCURRENCY = 4        # metrics_max_concurrency
+DEFAULT_MAX_CONCURRENCY = 4  # metrics_max_concurrency
 DEFAULT_SAMPLE_TIMEOUT_SECONDS = 5  # metrics_sample_timeout_seconds
-DEFAULT_RETRY_MAX = 1              # metrics_retry_max (初回 + 最大1回の再試行)
-DEFAULT_RETRY_BACKOFF_MS = 500     # metrics_retry_backoff_ms (指数バックオフ基数)
+DEFAULT_RETRY_MAX = 1  # metrics_retry_max (初回 + 最大1回の再試行)
+DEFAULT_RETRY_BACKOFF_MS = 500  # metrics_retry_backoff_ms (指数バックオフ基数)
 # [今回追加] ワールド指標 (entity list / ディスク走査) は負荷軽減のため
 # N 周回に 1 回だけ実行する (既定 6 = 10 秒間隔なら約 1 分毎)。
-DEFAULT_WORLD_PROBE_EVERY = 6      # metrics_world_probe_interval_samples
+DEFAULT_WORLD_PROBE_EVERY = 6  # metrics_world_probe_interval_samples
 
 
 def _read_properties_sync(server_dir: str) -> dict:
@@ -105,6 +106,7 @@ async def resolve_rcon_config(server_dir: str, server=None):
     # [TSK-06] DB 値優先 (server 指定時)
     if server is not None:
         from services.server_properties import read_rcon_config_from_server
+
         db_cfg = read_rcon_config_from_server(server)
         if db_cfg is not None:
             override = (await get_app_setting("metrics_rcon_password") or "").strip()
@@ -147,6 +149,7 @@ async def resolve_jmx_url(server_id: str) -> str:
         return per_server
     return (await get_app_setting("metrics_jmx_url") or "").strip()
 
+
 # proc.status → server_state への写像 (分析での稼働状態判定用)
 _PROC_STATE_MAP = {
     "running": "running",
@@ -168,9 +171,7 @@ class MetricsCollector:
         self._running = True
         while self._running:
             # 収集間隔は毎周回 DB 設定を参照する (UI での変更が再起動なしに反映される)。
-            interval = await get_app_setting_int(
-                "metrics_interval_seconds", DEFAULT_INTERVAL_SECONDS
-            )
+            interval = await get_app_setting_int("metrics_interval_seconds", DEFAULT_INTERVAL_SECONDS)
             interval = max(1, interval)
             try:
                 await self._collect()
@@ -187,24 +188,14 @@ class MetricsCollector:
         from sqlalchemy import select
 
         # 収集パラメータを毎周回 DB 設定から読む (再起動不要)。
-        max_concurrency = max(
-            1, await get_app_setting_int("metrics_max_concurrency", DEFAULT_MAX_CONCURRENCY)
-        )
+        max_concurrency = max(1, await get_app_setting_int("metrics_max_concurrency", DEFAULT_MAX_CONCURRENCY))
         sample_timeout = max(
-            1, await get_app_setting_int(
-                "metrics_sample_timeout_seconds", DEFAULT_SAMPLE_TIMEOUT_SECONDS
-            )
+            1, await get_app_setting_int("metrics_sample_timeout_seconds", DEFAULT_SAMPLE_TIMEOUT_SECONDS)
         )
-        retry_max = max(
-            0, await get_app_setting_int("metrics_retry_max", DEFAULT_RETRY_MAX)
-        )
-        backoff_ms = max(
-            0, await get_app_setting_int("metrics_retry_backoff_ms", DEFAULT_RETRY_BACKOFF_MS)
-        )
+        retry_max = max(0, await get_app_setting_int("metrics_retry_max", DEFAULT_RETRY_MAX))
+        backoff_ms = max(0, await get_app_setting_int("metrics_retry_backoff_ms", DEFAULT_RETRY_BACKOFF_MS))
         world_every = max(
-            1, await get_app_setting_int(
-                "metrics_world_probe_interval_samples", DEFAULT_WORLD_PROBE_EVERY
-            )
+            1, await get_app_setting_int("metrics_world_probe_interval_samples", DEFAULT_WORLD_PROBE_EVERY)
         )
 
         async with AsyncSessionLocal() as db:
@@ -314,9 +305,7 @@ class MetricsCollector:
             # 失敗時は 0 ではなく NULL + error_code で記録する。
             attempt = 0
             while True:
-                count, maxp, p_status, p_err = await probe.probe_player_count_ex(
-                    proc, timeout=sample_timeout
-                )
+                count, maxp, p_status, p_err = await probe.probe_player_count_ex(proc, timeout=sample_timeout)
                 if p_err is None:
                     player_count = count
                     player_max = maxp
@@ -329,9 +318,7 @@ class MetricsCollector:
                 await asyncio.sleep((backoff_ms / 1000.0) * (2 ** (attempt - 1)))
 
             # TPS / MSPT / tick lag を実測する (非対応なら not_supported)。
-            tps, mspt, tick_lag_ms, tps_status, _tps_err = await probe.probe_tps(
-                proc, timeout=sample_timeout
-            )
+            tps, mspt, tick_lag_ms, tps_status, _tps_err = await probe.probe_tps(proc, timeout=sample_timeout)
 
             # [第3回追加: 改修1] プレイヤー名スナップショットの保持。
             # list 応答から名前だけを抽出し、ハッシュ化せず生のまま保持する。
@@ -345,6 +332,7 @@ class MetricsCollector:
                     names = await probe.probe_player_names(proc, timeout=sample_timeout)
                     names_snapshot = names or []
                     from services import player_presence
+
                     player_presence.record_names(server_id, names)
                 except Exception as exc:  # noqa: BLE001
                     logger.debug("player presence snapshot failed for %s: %s", server_id, exc)
@@ -370,9 +358,7 @@ class MetricsCollector:
                     world_load_time_ms,
                     world_probe_status,
                     _w_err,
-                ) = await probe.probe_world_metrics_ex(
-                    proc, timeout=sample_timeout, rcon=rcon_cfg
-                )
+                ) = await probe.probe_world_metrics_ex(proc, timeout=sample_timeout, rcon=rcon_cfg)
                 world_size_mb = await probe_world_size_mb(server_dir or None)
 
             # [第7回追加: F-14 / TSK-05 拡張] JVM Heap / GC 指標。
@@ -408,9 +394,7 @@ class MetricsCollector:
                         gc_time_ms,
                         jvm_status,
                         jvm_error_code,
-                    ) = await probe_jvm_metrics_local(
-                        _pid, java_path_hint=_java_hint, timeout=sample_timeout
-                    )
+                    ) = await probe_jvm_metrics_local(_pid, java_path_hint=_java_hint, timeout=sample_timeout)
 
             if player_count is not None and cpu_percent is not None:
                 collection_status = STATUS_OK
@@ -490,8 +474,7 @@ class MetricsCollector:
             if names_snapshot:
                 try:
                     from services import player_presence
-                    await player_presence.record_names_persistent(
-                        db, server_id, names_snapshot, sampled_at
-                    )
+
+                    await player_presence.record_names_persistent(db, server_id, names_snapshot, sampled_at)
                 except Exception as exc:  # noqa: BLE001
                     logger.debug("persistent player session hash recording failed for %s: %s", server_id, exc)

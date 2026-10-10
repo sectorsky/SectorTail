@@ -12,6 +12,7 @@ DB スキーマ (SchedulerProfile.trigger_config) は JSON 文字列のままで
       - skip_when_maintenance : 削除 (only_when_maintenance と意味重複)
   ・互換のため、normalize.py 側で旧フィールドが入ってきても無視する。
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field

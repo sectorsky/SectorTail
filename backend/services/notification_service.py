@@ -20,6 +20,7 @@
 
   既存の `progress` (= 全体進捗) は維持し、UI の従来プログレスバーは壊さない。
 """
+
 import json
 import uuid
 from datetime import datetime, timezone
@@ -37,9 +38,16 @@ logger = logging.getLogger(__name__)
 class NotificationService:
     @staticmethod
     async def create(
-        db: AsyncSession, type: str, title: str, message: str = "",
-        detail: str = "{}", group_id: str = "", server_id: str = None, user_id: str = None,
-        status: str = "running", progress: int = 0
+        db: AsyncSession,
+        type: str,
+        title: str,
+        message: str = "",
+        detail: str = "{}",
+        group_id: str = "",
+        server_id: str = None,
+        user_id: str = None,
+        status: str = "running",
+        progress: int = 0,
     ) -> Notification:
         notif = Notification(
             id=str(uuid.uuid4()),
@@ -53,7 +61,7 @@ class NotificationService:
             status=status,
             progress=progress,
             created_at=datetime.now(timezone.utc),
-            completed_at=datetime.now(timezone.utc) if status in ["success", "failed", "cancelled"] else None
+            completed_at=datetime.now(timezone.utc) if status in ["success", "failed", "cancelled"] else None,
         )
         db.add(notif)
         await db.commit()
@@ -62,8 +70,12 @@ class NotificationService:
 
     @staticmethod
     async def update(
-        db: AsyncSession, id: str, progress: int = None,
-        status: str = None, message: str = None, detail: str = None,
+        db: AsyncSession,
+        id: str,
+        progress: int = None,
+        status: str = None,
+        message: str = None,
+        detail: str = None,
         # 不具合②: 内部進捗用の追加フィールド (任意)。指定された分だけ
         # 既存 detail JSON にマージして書き戻す。
         sub_progress: Optional[int] = None,

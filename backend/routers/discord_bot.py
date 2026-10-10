@@ -11,6 +11,7 @@
     Discord へ送信する埋め込み文面のみ最終文字列が必要なため、
     services/i18n_helper.py でアプリ設定言語の文言を解決する。
 """
+
 from fastapi import APIRouter, Depends, Request, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
@@ -24,9 +25,7 @@ router = APIRouter()
 
 async def _app_language(db: AsyncSession) -> str:
     """アプリ全体設定の表示言語 (language) を返す。未設定時は ja_JP。"""
-    row = (await db.execute(
-        select(AppSetting).where(AppSetting.key == "language")
-    )).scalar_one_or_none()
+    row = (await db.execute(select(AppSetting).where(AppSetting.key == "language"))).scalar_one_or_none()
     return row.value if row and row.value else "ja_JP"
 
 
@@ -99,7 +98,7 @@ async def test_webhook(
             "title": i18n_helper.translate("api.discord.webhook_test_title", lang),
             "description": i18n_helper.translate("api.discord.webhook_test_description", lang),
             "color": 0x57F287,
-        }
+        },
     )
     return {"message": "i18n:api.discord.webhook_test_sent"}
 

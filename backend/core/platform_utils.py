@@ -44,6 +44,7 @@ Termux (Android 上の Linux 互換環境) でも ``platform.system()`` は
 ``is_termux()`` が False を返す限り、呼び出し側は従来通り
 Ubuntu (汎用 Linux) として扱えばよい。
 """
+
 from __future__ import annotations
 
 import os
@@ -310,6 +311,7 @@ def termux_cpu_percent() -> float:
         clk_tck = 100
 
     import time as _time
+
     now = _time.time()
     last_ts = _LAST_SELF_CPU.get("ts", 0.0)
     last_u = _LAST_SELF_CPU.get("utime", 0.0)
@@ -378,11 +380,7 @@ def termux_memory_info() -> dict[str, float]:
     avail_kb = fields.get("MemAvailable")
     if avail_kb is None:
         # 古いカーネル用フォールバック
-        avail_kb = (
-            fields.get("MemFree", 0.0)
-            + fields.get("Buffers", 0.0)
-            + fields.get("Cached", 0.0)
-        )
+        avail_kb = fields.get("MemFree", 0.0) + fields.get("Buffers", 0.0) + fields.get("Cached", 0.0)
     used_kb = max(0.0, total_kb - avail_kb)
     percent = (used_kb / total_kb) * 100.0 if total_kb > 0 else 0.0
 
@@ -420,9 +418,9 @@ def termux_disk_usage() -> dict[str, float]:
     total = st.f_blocks * block
     free = st.f_bavail * block
     used = max(0, total - free)
-    total_gb = total / (1024 ** 3)
-    used_gb = used / (1024 ** 3)
-    free_gb = free / (1024 ** 3)
+    total_gb = total / (1024**3)
+    used_gb = used / (1024**3)
+    free_gb = free / (1024**3)
     percent = (used / total) * 100.0 if total > 0 else 0.0
     return {
         "total_gb": total_gb,

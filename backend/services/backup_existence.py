@@ -34,6 +34,7 @@
   - 初期ロード時に authenticated トークンを持つ source でも、ログ redaction
     を徹底し (`access_token` は一切出さない) セキュリティ要件に遵拠。
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -120,9 +121,8 @@ async def _dispatch_check(kind: str, source: dict[str, Any]) -> ExistenceResult:
 
     # destination 系は storage_type で分岐
     storage_type = source.get("storage_type")
-    remote_path = (
-        source.get("remote_path")
-        or _join_remote(source.get("remote_root", ""), source.get("remote_filename", ""))
+    remote_path = source.get("remote_path") or _join_remote(
+        source.get("remote_root", ""), source.get("remote_filename", "")
     )
     # ------------------------------------------------------------------
     # 不具合 ① 修正 (今回): 旧実装は `source.get("destination")` だけを見ていたため、
@@ -149,14 +149,12 @@ async def _dispatch_check(kind: str, source: dict[str, Any]) -> ExistenceResult:
     # destination.credentials がフロントから来ない経路では、
     # 呼び出し元 (backup_service) で profile.storage_targets から復号済 credentials を
     # 詰めてもらう必要がある。詰まっていない場合は unauthorized 扱い。
-    creds = (destination.get("credentials") or source.get("credentials") or {})
+    creds = destination.get("credentials") or source.get("credentials") or {}
     if storage_type in {"google_drive", "onedrive", "dropbox"} and not creds.get("access_token"):
         return ExistenceResult(None, "unauthorized")
 
     if storage_type == "local":
-        return await _check_local({
-            "remote_path": remote_path or destination.get("remote_path", "")
-        })
+        return await _check_local({"remote_path": remote_path or destination.get("remote_path", "")})
     if storage_type == "s3":
         return await _check_s3(creds, remote_path)
     if storage_type == "google_drive":
@@ -191,11 +189,7 @@ async def _check_local(source: dict[str, Any]) -> ExistenceResult:
     # 不具合 ① 修正: `path` キー / `remote_path` キー の両方に加え、
     #   デスティネーション設定経由の local ストレージで destination に
     #   `remote_path` しか無いケースもサポートする。
-    path = (
-        source.get("remote_path")
-        or source.get("path")
-        or ""
-    )
+    path = source.get("remote_path") or source.get("path") or ""
     if not path:
         return ExistenceResult(False, "missing")
     try:
@@ -284,7 +278,7 @@ async def _check_google_drive(creds: dict[str, Any], file_id_or_path: str) -> Ex
     async with httpx.AsyncClient(timeout=10) as client:
         # 1) name 検索 (親が指定されている場合)
         if parent_id and file_name:
-            q = f"'{parent_id}' in parents and name = '{file_name.replace(chr(39), chr(92)+chr(39))}' and trashed = false"
+            q = f"'{parent_id}' in parents and name = '{file_name.replace(chr(39), chr(92) + chr(39))}' and trashed = false"
             try:
                 r = await client.get(
                     "https://www.googleapis.com/drive/v3/files",
@@ -424,7 +418,10 @@ async def _check_dropbox(creds: dict[str, Any], path: str) -> ExistenceResult:
 # FTP / FTPS
 # ---------------------------------------------------------------------------
 async def _check_ftp(
-    creds: dict[str, Any], remote_path: str, *, tls: bool,
+    creds: dict[str, Any],
+    remote_path: str,
+    *,
+    tls: bool,
 ) -> ExistenceResult:
     if not remote_path:
         return ExistenceResult(None, "unsupported")
@@ -505,9 +502,7 @@ async def _check_sftp(creds: dict[str, Any], remote_path: str) -> ExistenceResul
     pk = creds.get("private_key")
     if pk:
         try:
-            client_keys.append(
-                asyncssh.import_private_key(pk, passphrase=creds.get("passphrase") or None)
-            )
+            client_keys.append(asyncssh.import_private_key(pk, passphrase=creds.get("passphrase") or None))
         except Exception:
             return ExistenceResult(None, "unauthorized")
     try:

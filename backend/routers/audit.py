@@ -6,6 +6,7 @@
     (監査画面で「誰が」操作したかを直接表示できるようにする)。
   - 既存クエリパラメータ (limit) と権限 (menu.audit.read) は維持。
 """
+
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, Query
@@ -43,20 +44,20 @@ async def list_audit_logs(
     current_user=Depends(require_permission("menu.audit.read")),
 ):
     stmt = (
-        select(AuditLog, User.username)
-        .outerjoin(User, User.id == AuditLog.user_id)
-        .order_by(AuditLog.timestamp.desc())
+        select(AuditLog, User.username).outerjoin(User, User.id == AuditLog.user_id).order_by(AuditLog.timestamp.desc())
     )
     # [今回追加] アクション種別 / キーワード (対象・実行者) フィルタ
     if action:
         stmt = stmt.where(AuditLog.action == action)
     if keyword:
         like = f"%{keyword}%"
-        stmt = stmt.where(or_(
-            AuditLog.target.like(like),
-            AuditLog.action.like(like),
-            User.username.like(like),
-        ))
+        stmt = stmt.where(
+            or_(
+                AuditLog.target.like(like),
+                AuditLog.action.like(like),
+                User.username.like(like),
+            )
+        )
     rows = (await db.execute(stmt.limit(limit))).all()
     return [
         {

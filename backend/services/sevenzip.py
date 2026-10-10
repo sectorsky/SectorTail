@@ -4,6 +4,7 @@ Android's bionic libc does not implement pthread_cancel().  py7zr's optional
 PPMd extension therefore cannot be built on Termux.  On Termux we use the
 packaged 7-Zip executable instead; all other platforms keep using py7zr.
 """
+
 from __future__ import annotations
 
 import shutil
@@ -86,16 +87,21 @@ def list_entries(archive_path: str) -> list[dict[str, object]]:
                 name = (getattr(info, "filename", "") or "").replace("\\\\", "/")
                 if not name:
                     continue
-                results.append({
-                    "name": name,
-                    "size": int(getattr(info, "uncompressed", 0) or 0),
-                    "is_dir": bool(getattr(info, "is_directory", False)) or name.endswith("/"),
-                })
+                results.append(
+                    {
+                        "name": name,
+                        "size": int(getattr(info, "uncompressed", 0) or 0),
+                        "is_dir": bool(getattr(info, "is_directory", False)) or name.endswith("/"),
+                    }
+                )
             return results
 
     result = subprocess.run(
-        [_command(), "l", "-slt", archive_path], check=True, text=True,
-        stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        [_command(), "l", "-slt", archive_path],
+        check=True,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
     )
     entries: list[dict[str, object]] = []
     block: dict[str, str] = {}
@@ -122,9 +128,7 @@ def extract(archive_path: str, destination: str, targets: list[str] | None = Non
     # [F-023] Zip Slip 対策: 展開対象 (明示 targets または全メンバー) の相対パスが
     # destination 配下に収まることを事前検証する (悪意あるアーカイブによる
     # ディレクトリ外書き込みを防止)。OS 非依存 (pathlib ベース)。
-    member_names = [str(t) for t in targets] if targets else [
-        str(e["name"]) for e in list_entries(archive_path)
-    ]
+    member_names = [str(t) for t in targets] if targets else [str(e["name"]) for e in list_entries(archive_path)]
     validate_archive_members(destination, member_names)
     if is_termux():
         args = [_command(), "x", "-y", f"-o{destination}", archive_path]

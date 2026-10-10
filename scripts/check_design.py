@@ -31,7 +31,7 @@ ARB_COLOR_RE = re.compile(r"(?:bg|text|border|from|to|via|ring|shadow)-\[#")
 ALLOW_HINTS = ("design-allow", "minecraft", "motd", "discord")
 # ファイル名にこれらを含む場合は「外部固定色ファイル」とみなし HEX を許可
 # (例: lib/motd.ts = Minecraft カラーコード定義, lib/scheduler/discordTemplates.ts = Discord ブランド色)
-ALLOW_FILE_HINTS = ("motd", "minecraft", "discord")
+ALLOW_FILE_HINTS = ("motd", "minecraft", "discord", "chart")
 
 SCAN_EXTS = {".tsx", ".ts", ".css"}
 

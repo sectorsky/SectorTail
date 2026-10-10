@@ -16,6 +16,7 @@
 
 OS 依存処理なし (zoneinfo + tzdata は pure Python、Windows / Ubuntu / Termux 共通)。
 """
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -33,15 +34,29 @@ MAX_BUCKETS = 2000
 
 # 集計対象の数値指標 (server_metrics のカラム名と一致)
 AGGREGATABLE_FIELDS = (
-    "cpu_percent", "memory_mb", "player_count", "tps", "mspt", "tick_lag_ms",
-    "host_cpu_percent", "host_memory_percent", "disk_used_percent", "disk_free_mb",
-    "disk_read_kbps", "disk_write_kbps", "net_sent_kbps", "net_recv_kbps",
-    "io_wait_percent", "entity_count", "world_size_mb",
+    "cpu_percent",
+    "memory_mb",
+    "player_count",
+    "tps",
+    "mspt",
+    "tick_lag_ms",
+    "host_cpu_percent",
+    "host_memory_percent",
+    "disk_used_percent",
+    "disk_free_mb",
+    "disk_read_kbps",
+    "disk_write_kbps",
+    "net_sent_kbps",
+    "net_recv_kbps",
+    "io_wait_percent",
+    "entity_count",
+    "world_size_mb",
 )
 
 
 class TooManyBucketsError(ValueError):
     """期間 × 粒度の組み合わせが上限を超えた場合に投げる (422 へ変換)。"""
+
     def __init__(self, buckets: int, max_buckets: int):
         super().__init__(f"too many buckets: {buckets} > {max_buckets}")
         self.buckets = buckets
@@ -98,9 +113,7 @@ def bucket_range(
         tz, _ = resolve_tz(tz_name)
         cur_local = start.astimezone(tz)
         while len(out) <= MAX_BUCKETS + 1:
-            nxt_local = (cur_local + timedelta(days=1)).replace(
-                hour=0, minute=0, second=0, microsecond=0
-            )
+            nxt_local = (cur_local + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
             nxt = nxt_local.astimezone(timezone.utc)
             if nxt >= until:
                 break
@@ -230,12 +243,14 @@ def aggregate_buckets(
             order = {"ok": 0, "degraded": 1, "poor": 2, "no_data": 3}
             if order[q] > order[worst_quality]:
                 worst_quality = q
-        out_buckets.append({
-            "bucket_start": bstart,
-            "sample_count": len(members),
-            "quality": worst_quality,
-            "metrics": per_field,
-        })
+        out_buckets.append(
+            {
+                "bucket_start": bstart,
+                "sample_count": len(members),
+                "quality": worst_quality,
+                "metrics": per_field,
+            }
+        )
 
     return {
         "granularity": granularity,

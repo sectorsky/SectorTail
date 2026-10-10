@@ -17,6 +17,7 @@
   - ログアウト時に監査ログを記録するようにした。
   - エラーメッセージのハードコード日本語/英語を i18n キー形式に変更。
 """
+
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -25,12 +26,18 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.security import (
-    create_access_token, decode_access_token, get_current_user, verify_password,
+    create_access_token,
+    decode_access_token,
+    get_current_user,
+    verify_password,
 )
 from database import get_db
 from models import User
 from schemas import (
-    MfaBootstrapRequest, MfaDismissRequest, MfaVerifyRequest, RoleBrief,
+    MfaBootstrapRequest,
+    MfaDismissRequest,
+    MfaVerifyRequest,
+    RoleBrief,
     TokenResponse,
 )
 from services import audit_service
@@ -39,6 +46,7 @@ from services import permission_service as perms
 from services import security_notification_service as secnotify
 from services import session_registry
 from services import user_service as us
+
 # [F-021] 認証系エンドポイントのレート制限 (共有 Limiter)
 from core.rate_limiter import limiter
 
@@ -48,8 +56,8 @@ router = APIRouter()
 _LOGIN_FAIL_THRESHOLD = 5
 # [F-207] 失敗カウンタのメモリ蓄積 (軽微な DoS リスク) 対策:
 #   エントリ数上限と TTL を設け、ユーザー名無制限の増殖を防ぐ。
-_LOGIN_FAIL_TTL_SECONDS = 1800          # 30 分で失敗履歴を失効
-_LOGIN_FAIL_MAX_ENTRIES = 1000          # 追跡するユーザー名の上限
+_LOGIN_FAIL_TTL_SECONDS = 1800  # 30 分で失敗履歴を失効
+_LOGIN_FAIL_MAX_ENTRIES = 1000  # 追跡するユーザー名の上限
 # 失敗カウンタ (メモリ管理。プロセス再起動でリセットされる単純な保護)
 # 値は (連続失敗回数, 初回失敗のエポック秒)。
 _login_failures: dict[str, tuple[int, float]] = {}
@@ -106,7 +114,9 @@ def _user_agent(request: Request) -> str:
 
 
 async def _issue_session(
-    db: AsyncSession, user: User, request: Request,
+    db: AsyncSession,
+    user: User,
+    request: Request,
 ) -> TokenResponse:
     """ログイン完了後の共通処理: JWT 発行 + セッション登録 + 監査記録。"""
     token = create_access_token({"sub": user.username})
@@ -117,15 +127,19 @@ async def _issue_session(
         jti = ""
     if jti:
         await session_registry.register_session(
-            db, user, jti,
-            ip_address=_client_ip(request), user_agent=_user_agent(request),
+            db,
+            user,
+            jti,
+            ip_address=_client_ip(request),
+            user_agent=_user_agent(request),
         )
-    await db.execute(
-        update(User).where(User.id == user.id).values(last_login=datetime.now(timezone.utc))
-    )
+    await db.execute(update(User).where(User.id == user.id).values(last_login=datetime.now(timezone.utc)))
     audit_service.record(
-        db, audit_service.AuditAction.LOGIN_SUCCESS,
-        actor=user, target=user.username, request=request,
+        db,
+        audit_service.AuditAction.LOGIN_SUCCESS,
+        actor=user,
+        target=user.username,
+        request=request,
     )
     await db.commit()
     return TokenResponse(access_token=token)
@@ -175,8 +189,11 @@ async def login(
     # [今回追加] 連続失敗による一時ロック
     if _login_fail_count(username) >= _LOGIN_FAIL_THRESHOLD:
         audit_service.record(
-            db, "auth.login.locked",
-            actor=None, target=username, request=request,
+            db,
+            "auth.login.locked",
+            actor=None,
+            target=username,
+            request=request,
         )
         await db.commit()
         raise HTTPException(
@@ -186,14 +203,19 @@ async def login(
 
     if not user or not verify_password(form.password, user.hashed_password):
         audit_service.record(
-            db, audit_service.AuditAction.LOGIN_FAILED,
-            actor=None, target=username, request=request,
+            db,
+            audit_service.AuditAction.LOGIN_FAILED,
+            actor=None,
+            target=username,
+            request=request,
         )
         await db.commit()
         if _record_login_failure(username) >= _LOGIN_FAIL_THRESHOLD:
             # [今回追加] 連続失敗は高危険イベントとして管理者へ通知
             await secnotify.notify_high_risk_operation(
-                actor=username, action="auth.login.failed", target=username,
+                actor=username,
+                action="auth.login.failed",
+                target=username,
             )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -329,21 +351,29 @@ async def mfa_verify(
 
     if not mfa_service.verify_totp(user.mfa_secret, payload.code):
         audit_service.record(
-            db, audit_service.AuditAction.LOGIN_MFA_FAILED,
-            actor=None, target=username, request=request,
+            db,
+            audit_service.AuditAction.LOGIN_MFA_FAILED,
+            actor=None,
+            target=username,
+            request=request,
         )
         await db.commit()
         # [今回追加] MFA 失敗も高危険イベントとして管理者へ通知
         await secnotify.notify_high_risk_operation(
-            actor=username, action="auth.login.mfa_failed", target=username,
+            actor=username,
+            action="auth.login.mfa_failed",
+            target=username,
         )
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="i18n:mfa.invalid_code")
 
     if not user.mfa_enabled:
         user.mfa_enabled = True
         audit_service.record(
-            db, audit_service.AuditAction.MFA_ENABLE,
-            actor=user, target=user.username, request=request,
+            db,
+            audit_service.AuditAction.MFA_ENABLE,
+            actor=user,
+            target=user.username,
+            request=request,
         )
     return await _issue_session(db, user, request)
 
@@ -414,9 +444,7 @@ async def me(
         # サーバースコープ評価結果 (null=全サーバー許可)。
         # フロントの UI 表示制御 (表示するサーバーの絞り込み) に使用する。
         # 最終的な強制は必ずバックエンド側で行う。
-        "server_scope_allowed": (
-            None if scope_allowed is None else sorted(scope_allowed)
-        ),
+        "server_scope_allowed": (None if scope_allowed is None else sorted(scope_allowed)),
     }
 
 
@@ -427,8 +455,11 @@ async def logout(
     db: AsyncSession = Depends(get_db),
 ):
     audit_service.record(
-        db, audit_service.AuditAction.LOGOUT,
-        actor=current_user, target=current_user.username, request=request,
+        db,
+        audit_service.AuditAction.LOGOUT,
+        actor=current_user,
+        target=current_user.username,
+        request=request,
     )
     await db.commit()
     # [今回改修] ハードコード英語メッセージを i18n キー化

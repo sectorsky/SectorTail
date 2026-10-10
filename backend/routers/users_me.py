@@ -23,6 +23,7 @@ services/session_service.py に集約。API 直接実行でも同じ制約が必
   対策: 書き込みを伴うハンドラでは必ずハンドラ側の db セッションで
   自分自身を再取得 (_get_self) してから更新する。
 """
+
 import re
 from typing import Optional
 
@@ -70,7 +71,6 @@ def _audit(db: AsyncSession, actor: User, action: str, target: str, request: Opt
     db.add(AuditLog(user_id=actor.id, action=action, target=target, ip_address=ip))
 
 
-
 me_router = APIRouter()
 
 
@@ -111,12 +111,13 @@ async def update_my_language(
     /auth/me (refreshUser) と同じ形状を返す。
     """
     lang = body.get("language_preference", "")
-    if lang and not re.match(r'^[a-z]{2,3}_[A-Z]{2,4}$', lang):
+    if lang and not re.match(r"^[a-z]{2,3}_[A-Z]{2,4}$", lang):
         # [i18n] ハードコード英語を i18n キー形式へ
         raise _err(400, "users.error_invalid_language")
     # [①] 実在しない辞書ファイルの登録を拒否 (存在確認のみ OS 非依存の Path 使用)
     if lang:
         from pathlib import Path
+
         lang_dir = Path(__file__).resolve().parents[2] / "data" / "lang"
         if not (lang_dir / f"{lang}.json").is_file():
             raise _err(404, "users.error_language_not_found")
@@ -180,7 +181,7 @@ async def change_my_password(
     me = await _get_self(db, current_user.id)
     if not verify_password(payload.current_password, me.hashed_password):
         raise _err(400, "users.error_wrong_current_password")
-    if (key := us.validate_password_strength(payload.new_password)):
+    if key := us.validate_password_strength(payload.new_password):
         raise _err(400, key)
     me.hashed_password = hash_password(payload.new_password)
     await sessions.invalidate_user_sessions(db, me)
@@ -230,5 +231,3 @@ async def export_my_data(
             for g in grants
         ],
     }
-
-

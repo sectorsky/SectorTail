@@ -13,6 +13,7 @@
     (lower / upper) を必ず付記する。
   - 外挿は MAX_HORIZON_DAYS まで。DB 非依存の純粋関数。
 """
+
 from __future__ import annotations
 
 from datetime import datetime, timezone
@@ -25,7 +26,10 @@ SEASONALITY_ETA2 = 0.30
 MAX_HORIZON_DAYS = 90
 
 SUPPORTED_FORECAST_METRICS = (
-    "disk_free_mb", "world_size_mb", "memory_mb", "player_count",
+    "disk_free_mb",
+    "world_size_mb",
+    "memory_mb",
+    "player_count",
     "disk_used_percent",
 )
 
@@ -112,13 +116,15 @@ def forecast_trend(
     r2 = 1.0 - (sse / sst) if sst > 0 else 0.0
     rmse = (sse / max(1, n - 2)) ** 0.5
 
-    base.update({
-        "method": "linear_regression",
-        "slope_per_day": round(slope, 4),
-        "intercept": round(intercept, 4),
-        "r2": round(r2, 4),
-        "rmse": round(rmse, 4),
-    })
+    base.update(
+        {
+            "method": "linear_regression",
+            "slope_per_day": round(slope, 4),
+            "intercept": round(intercept, 4),
+            "r2": round(r2, 4),
+            "rmse": round(rmse, 4),
+        }
+    )
 
     # 週次季節性の簡易検出: 曜日平均の分散比 η²
     groups: Dict[int, list] = {}
@@ -163,10 +169,21 @@ def days_until_threshold(
     予測不能な場合は status を引き継ぎ days=None (推測値を出さない)。
     """
     fc = forecast_trend(samples, field, MAX_HORIZON_DAYS, now=now)
-    out: Dict[str, Any] = {k: fc.get(k) for k in (
-        "metric", "points", "window_days", "method", "slope_per_day",
-        "r2", "status", "reason", "seasonality_eta2",
-    ) if k in fc}
+    out: Dict[str, Any] = {
+        k: fc.get(k)
+        for k in (
+            "metric",
+            "points",
+            "window_days",
+            "method",
+            "slope_per_day",
+            "r2",
+            "status",
+            "reason",
+            "seasonality_eta2",
+        )
+        if k in fc
+    }
     out["threshold"] = threshold
     if fc.get("status") != "ok":
         out["days"] = None
@@ -174,8 +191,11 @@ def days_until_threshold(
     slope = fc["slope_per_day"]
     intercept = fc["intercept"]
     # 現在値 (最後の実測)
-    pts = [(_attr(s, "sampled_at"), _attr(s, field)) for s in samples
-           if isinstance(_attr(s, "sampled_at"), datetime) and _attr(s, field) is not None]
+    pts = [
+        (_attr(s, "sampled_at"), _attr(s, field))
+        for s in samples
+        if isinstance(_attr(s, "sampled_at"), datetime) and _attr(s, field) is not None
+    ]
     if not pts or slope == 0:
         out["days"] = None
         out["status"] = "unstable"

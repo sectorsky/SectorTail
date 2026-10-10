@@ -24,6 +24,7 @@ OS 依存処理なし (Windows / Ubuntu / Termux 共通)。パスは pathlib、
 ディスク確認は shutil.disk_usage / core.platform_utils.termux_disk_usage、
 ポート bind 確認は標準 socket のみで実装する。
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -50,20 +51,22 @@ logger = logging.getLogger(__name__)
 # 内部状態・種別・状態遷移表 (§F-2 / §H-1: 本モジュールが唯一の正)
 # ──────────────────────────────────────────────
 
-SESSION_STATUSES: frozenset[str] = frozenset({
-    "created",
-    "uploading",
-    "commit_pending",
-    "extracting",
-    "processing",
-    "registering",
-    "completed",
-    "failed",
-    "cancelling",
-    "cancelled",
-    "interrupted",
-    "expired",
-})
+SESSION_STATUSES: frozenset[str] = frozenset(
+    {
+        "created",
+        "uploading",
+        "commit_pending",
+        "extracting",
+        "processing",
+        "registering",
+        "completed",
+        "failed",
+        "cancelling",
+        "cancelled",
+        "interrupted",
+        "expired",
+    }
+)
 
 IMPORT_TYPES: frozenset[str] = frozenset({"archive", "folder", "directory", "orphan"})
 
@@ -92,9 +95,17 @@ ALLOWED_TRANSITIONS: dict[str, frozenset[str]] = {
 _PATCHABLE_STATUSES: frozenset[str] = frozenset({"created", "uploading", "commit_pending"})
 
 # ポート予約を保持する状態 (キャンセル・失敗・期限切れ等の終端では解放する)
-_PORT_RESERVED_STATUSES: frozenset[str] = frozenset({
-    "created", "uploading", "commit_pending", "extracting", "processing", "registering", "interrupted",
-})
+_PORT_RESERVED_STATUSES: frozenset[str] = frozenset(
+    {
+        "created",
+        "uploading",
+        "commit_pending",
+        "extracting",
+        "processing",
+        "registering",
+        "interrupted",
+    }
+)
 
 # フォルダマニフェストの件数上限〔補完 C-25〕
 _MAX_MANIFEST_FILES: int = 2_000_000
@@ -152,7 +163,7 @@ def _free_disk_bytes() -> int:
     """
     if is_termux():
         usage = termux_disk_usage()
-        return int(usage.get("free_gb", 0.0) * (1024 ** 3))
+        return int(usage.get("free_gb", 0.0) * (1024**3))
     try:
         return int(shutil.disk_usage(psutil_disk_root()).free)
     except OSError:
@@ -163,9 +174,7 @@ def _free_disk_bytes() -> int:
 
 async def _is_name_in_use(db: AsyncSession, name: str, *, exclude_session_id: Optional[str] = None) -> bool:
     """既存サーバー名・他セッションの予約名との重複を確認する (REQ-013)。"""
-    result = await db.execute(
-        select(MinecraftServer.id).where(MinecraftServer.name == name).limit(1)
-    )
+    result = await db.execute(select(MinecraftServer.id).where(MinecraftServer.name == name).limit(1))
     if result.first() is not None:
         return True
     query = select(ImportSession.id).where(
@@ -204,14 +213,16 @@ async def audit_import(db: AsyncSession, actor: User, action: str, session: Impo
     存在しない。全体編 §I-1)。detail にセッションIDを必ず含め、
     ファイル内容・機密情報は記録しない。
     """
-    db.add(AuditLog(
-        user_id=actor.id,
-        action=action,
-        target=session.target_server_name or "",
-        detail=f"session_id={session.id} {detail}".strip(),
-        ip_address="",
-        server_id=session.server_id,
-    ))
+    db.add(
+        AuditLog(
+            user_id=actor.id,
+            action=action,
+            target=session.target_server_name or "",
+            detail=f"session_id={session.id} {detail}".strip(),
+            ip_address="",
+            server_id=session.server_id,
+        )
+    )
 
 
 # ──────────────────────────────────────────────
@@ -219,9 +230,7 @@ async def audit_import(db: AsyncSession, actor: User, action: str, session: Impo
 # ──────────────────────────────────────────────
 
 
-async def reserve_port(
-    db: AsyncSession, server_type: str, preferred: Optional[int]
-) -> tuple[int, Optional[int]]:
+async def reserve_port(db: AsyncSession, server_type: str, preferred: Optional[int]) -> tuple[int, Optional[int]]:
     """ポートを予約する。戻り値は (port, port_secondary)。
 
     DB トランザクション内で ``minecraft_servers.port`` 使用分と
@@ -320,9 +329,7 @@ async def transition(db: AsyncSession, session: ImportSession, new_status: str) 
 # ──────────────────────────────────────────────
 
 
-async def create_session(
-    db: AsyncSession, *, user: User, import_type: str, payload: dict[str, Any]
-) -> ImportSession:
+async def create_session(db: AsyncSession, *, user: User, import_type: str, payload: dict[str, Any]) -> ImportSession:
     """セッションを作成する (REQ-002 / REQ-013 / REQ-014 / REQ-026 / REQ-008)。
 
     処理順序: 入力検証 → ストレージ事前確認 (不足は 507) → 名前候補決定
@@ -359,7 +366,9 @@ async def create_session(
     free_bytes = _free_disk_bytes()
     if free_bytes < required_bytes:
         raise _err(
-            507, "IMPORT_STORAGE_EXHAUSTED", "api.import.storage_exhausted",
+            507,
+            "IMPORT_STORAGE_EXHAUSTED",
+            "api.import.storage_exhausted",
             {"free_bytes": free_bytes, "required_bytes": required_bytes},
         )
 
@@ -505,8 +514,9 @@ async def patch_session(db: AsyncSession, session: ImportSession, patch: dict[st
                     raise _err(409, "IMPORT_NAME_IN_USE", "api.import.name_in_use", {"name": new_name})
                 old_name = session.target_server_name
                 session.target_server_name = new_name
-                await audit_import(db, await _owner_actor(db, session), "import.rename", session,
-                                   f"from={old_name} to={new_name}")
+                await audit_import(
+                    db, await _owner_actor(db, session), "import.rename", session, f"from={old_name} to={new_name}"
+                )
         if "display_name" in patch and patch["display_name"] is not None:
             session.display_name = str(patch["display_name"])
 
@@ -530,8 +540,9 @@ async def patch_session(db: AsyncSession, session: ImportSession, patch: dict[st
                 raise _err(409, "IMPORT_PORT_UNAVAILABLE", "api.import.port_unavailable", {"port": new_port})
             old_port = session.assigned_port
             session.assigned_port = new_port
-            await audit_import(db, await _owner_actor(db, session), "import.port_change", session,
-                               f"from={old_port} to={new_port}")
+            await audit_import(
+                db, await _owner_actor(db, session), "import.port_change", session, f"from={old_port} to={new_port}"
+            )
         if "port_secondary" in patch and patch["port_secondary"] is not None:
             session.port_secondary = int(patch["port_secondary"])
 
@@ -666,6 +677,7 @@ async def maybe_dispatch_phase4(session_id: str) -> Optional[str]:
         logger.info("Phase 4 を起動しました (session=%s, task=%s)", session.id, task.task_id)
         return task.task_id
 
+
 # ──────────────────────────────────────────────
 # [今回追加: インポート刷新 Part 05] 全体進捗・起動時復旧・GC
 # (REQ-006 / REQ-007 / REQ-020 / REQ-023。§H-3 契約の Part 05 担当分。
@@ -759,6 +771,7 @@ def _estimate_speed_and_eta(session: ImportSession) -> tuple[Optional[float], Op
             _progress_samples.pop(next(iter(_progress_samples)))
     samples.append((now, int(session.received_bytes)))
     from datetime import timedelta as _td
+
     cutoff = now - _td(seconds=_PROGRESS_WINDOW_SECONDS)
     while samples and samples[0][0] < cutoff:
         samples.pop(0)
@@ -886,9 +899,7 @@ async def recover_sessions_on_startup() -> None:
 
     resume: list[tuple[str, str]] = []  # (task_id, session_id)
     async with AsyncSessionLocal() as db:
-        result = await db.execute(
-            select(ImportSession).where(ImportSession.deleted_at.is_(None))
-        )
+        result = await db.execute(select(ImportSession).where(ImportSession.deleted_at.is_(None)))
         sessions = list(result.scalars().all())
         interrupted = 0
         for session in sessions:
@@ -965,9 +976,7 @@ async def gc_import_sessions() -> None:
     n_deleted = 0
     n_cleaned = 0
     async with AsyncSessionLocal() as db:
-        result = await db.execute(
-            select(ImportSession).where(ImportSession.deleted_at.is_(None))
-        )
+        result = await db.execute(select(ImportSession).where(ImportSession.deleted_at.is_(None)))
         sessions = list(result.scalars().all())
         for session in sessions:
             try:
@@ -1006,7 +1015,10 @@ async def gc_import_sessions() -> None:
     if n_interrupted or n_expired or n_deleted or n_cleaned:
         logger.info(
             "インポート GC を実行しました (interrupted=%d, expired=%d, 論理削除=%d, 残骸整理=%d)",
-            n_interrupted, n_expired, n_deleted, n_cleaned,
+            n_interrupted,
+            n_expired,
+            n_deleted,
+            n_cleaned,
         )
 
 
@@ -1028,4 +1040,3 @@ async def gc_loop() -> None:
             # GC ループ全体の失敗でバックエンドを止めない (記録して継続)。
             logger.error("インポート GC ループで例外が発生しました", exc_info=True)
         await asyncio.sleep(interval)
-

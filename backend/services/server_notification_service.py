@@ -17,6 +17,7 @@
   AsyncSessionLocal で独立セッションを開いて記録する。
   失敗しても本体処理 (起動 / 停止など) を失敗させないよう、例外はログのみ。
 """
+
 from __future__ import annotations
 
 import logging
@@ -32,12 +33,12 @@ NOTIFICATION_TYPE_SERVER = "server"
 
 # サーバーライフサイクル通知イベント名
 # (i18n キー notifications.server.<event>.title / .message に対応)
-EVENT_SERVER_CREATE = "server_create"        # 新規構築
-EVENT_SERVER_START = "server_start"          # 起動
-EVENT_SERVER_STOP = "server_stop"            # 停止
-EVENT_SERVER_RESTART = "server_restart"      # 再起動
+EVENT_SERVER_CREATE = "server_create"  # 新規構築
+EVENT_SERVER_START = "server_start"  # 起動
+EVENT_SERVER_STOP = "server_stop"  # 停止
+EVENT_SERVER_RESTART = "server_restart"  # 再起動
 EVENT_SERVER_FORCE_KILL = "server_force_kill"  # 強制停止
-EVENT_SERVER_DELETE = "server_delete"        # 削除
+EVENT_SERVER_DELETE = "server_delete"  # 削除
 
 
 def _build_i18n_text(key: str, params: Optional[Dict[str, Any]] = None) -> str:
@@ -75,7 +76,10 @@ async def notify_server_event(
                 server_id=server_id,
             )
             await NotificationService.update(
-                session, notif.id, status="success", progress=100,
+                session,
+                notif.id,
+                status="success",
+                progress=100,
             )
     except Exception as exc:  # noqa: BLE001
         logger.warning("Failed to create server notification (%s): %s", event, exc)

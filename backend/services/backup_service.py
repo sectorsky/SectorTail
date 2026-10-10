@@ -26,6 +26,7 @@
 他サービスからインポートされるため、後方互換のシムとして
 ``list_backups`` / ``refresh_source_existence`` を再 export している。
 """
+
 from __future__ import annotations
 
 import logging

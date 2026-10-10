@@ -51,6 +51,7 @@
      イベント過多にはならない (アーカイブのファイル境界でしか emit されない / ticker は
      ratio が変わったときだけ実 update を走らせるため、固定値の連投にならない)。
 """
+
 import asyncio
 import base64
 import hashlib
@@ -152,9 +153,7 @@ class _SubReporter:
         self._label_params = dict(label_params or {})
         self._task_index = task_index
         self._task_total = task_total
-        self._min_interval = float(
-            self.DEFAULT_MIN_INTERVAL if min_interval is None else min_interval
-        )
+        self._min_interval = float(self.DEFAULT_MIN_INTERVAL if min_interval is None else min_interval)
         self._loop: Optional[asyncio.AbstractEventLoop] = None
         self._last_emit = 0.0
         self._started_at = 0.0
@@ -228,7 +227,8 @@ class _SubReporter:
         overall = self._base + int(self._span * max(0.0, min(1.0, ratio)))
         try:
             await NotificationService.update(
-                self._db, self._notif_id,
+                self._db,
+                self._notif_id,
                 progress=overall,
                 sub_progress=sub_pct,
                 sub_label_key=self._label_key,
@@ -258,6 +258,7 @@ def _tasks_total(profile) -> int:
 async def _get_app_timezone(db) -> str:
     try:
         from models import AppSetting
+
         result = await db.execute(select(AppSetting).where(AppSetting.key == "timezone"))
         row = result.scalar_one_or_none()
         if row and row.value:
@@ -350,6 +351,7 @@ def _i18n(key: str, **params: Any) -> str:
         return f"i18n:{key}"
     try:
         from urllib.parse import urlencode
+
         return f"i18n:{key}?{urlencode({k: ('' if v is None else str(v)) for k, v in params.items()})}"
     except Exception:  # noqa: BLE001
         return f"i18n:{key}"
@@ -381,6 +383,7 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
     # SchedulerStateTracker が backup.* イベントを記録できるように tracker に push する。
     try:
         from services.scheduler_engine.state_tracker import SchedulerStateTracker
+
         SchedulerStateTracker.instance().record_event(server.id, "backup.started")
     except Exception:  # noqa: BLE001
         pass
@@ -401,18 +404,26 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
             # ------------------ 1: pre tasks ------------------
             raise_if_cancelled(notif_id)
             await NotificationService.update(
-                db, notif_id, progress=3,
+                db,
+                notif_id,
+                progress=3,
                 message=_i18n("backup.notif.pre_tasks"),
-                task_index=1, task_total=task_total, clear_sub=True,
+                task_index=1,
+                task_total=task_total,
+                clear_sub=True,
             )
             await execute_tasks(proc, parse_tasks(profile.pre_tasks))
 
             # ------------------ 2: collect ------------------
             raise_if_cancelled(notif_id)
             await NotificationService.update(
-                db, notif_id, progress=8,
+                db,
+                notif_id,
+                progress=8,
                 message=_i18n("backup.notif.collecting"),
-                task_index=2, task_total=task_total, clear_sub=True,
+                task_index=2,
+                task_total=task_total,
+                clear_sub=True,
             )
             items = await asyncio.to_thread(
                 collect_backup_items,
@@ -437,18 +448,24 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
             logger.info("staging directory created: %s", staging_dir)
 
             await NotificationService.update(
-                db, notif_id,
+                db,
+                notif_id,
                 progress=12,
                 message=_i18n("backup.notif.staging"),
-                task_index=3, task_total=task_total,
+                task_index=3,
+                task_total=task_total,
                 sub_progress=0,
                 sub_label_key="backup.sub.live_freeze",
             )
 
             stage_reporter = _SubReporter(
-                db, notif_id, base=12, span=28,
+                db,
+                notif_id,
+                base=12,
+                span=28,
                 label_key="backup.sub.staging",
-                task_index=3, task_total=task_total,
+                task_index=3,
+                task_total=task_total,
             )
             stage_reporter.start()
 
@@ -465,13 +482,16 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
                     else:
                         logger.info(
                             "live freeze skipped for server=%s reason=%s",
-                            server.id, freeze_state.get("reason"),
+                            server.id,
+                            freeze_state.get("reason"),
                         )
                     await NotificationService.update(
-                        db, notif_id,
+                        db,
+                        notif_id,
                         sub_label_key="backup.sub.staging",
                         sub_progress=0,
-                        task_index=3, task_total=task_total,
+                        task_index=3,
+                        task_total=task_total,
                     )
                     stage_result = await asyncio.to_thread(
                         stage_items,
@@ -487,47 +507,70 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
             # ------------------ 4: archive ------------------
             raise_if_cancelled(notif_id)
             archive_items = manifest_items_for_archive(
-                staging_dir, stage_result.manifest,
+                staging_dir,
+                stage_result.manifest,
             )
             if not archive_items:
                 raise ValueError("staging produced empty manifest")
 
             checksums = await create_with_verification(
-                db, notif_id, staging_dir, archive_path, fmt, level, archive_items,
+                db,
+                notif_id,
+                staging_dir,
+                archive_path,
+                fmt,
+                level,
+                archive_items,
                 int(profile.retry_limit or 2),
                 expected_manifest=[(e.rel, e.size) for e in stage_result.manifest],
-                task_index=4, task_total=task_total,
+                task_index=4,
+                task_total=task_total,
             )
 
             # ------------------ 5 (任意): encrypt ------------------
             if profile.encryption_password:
                 raise_if_cancelled(notif_id)
                 enc_reporter = _SubReporter(
-                    db, notif_id, base=72, span=4,
+                    db,
+                    notif_id,
+                    base=72,
+                    span=4,
                     label_key="backup.sub.encrypting",
-                    task_index=6, task_total=task_total,
+                    task_index=6,
+                    task_total=task_total,
                 )
                 enc_reporter.start()
                 await NotificationService.update(
-                    db, notif_id, progress=72,
+                    db,
+                    notif_id,
+                    progress=72,
                     message=_i18n("backup.notif.encrypting"),
-                    task_index=6, task_total=task_total,
+                    task_index=6,
+                    task_total=task_total,
                 )
                 try:
                     await asyncio.to_thread(
                         encrypt_file_with_progress,
-                        archive_path, profile.encryption_password, enc_reporter.emit,
+                        archive_path,
+                        profile.encryption_password,
+                        enc_reporter.emit,
                     )
                 finally:
                     await enc_reporter.finish()
                 hash_reporter = _SubReporter(
-                    db, notif_id, base=76, span=2,
+                    db,
+                    notif_id,
+                    base=76,
+                    span=2,
                     label_key="backup.sub.verifying",
-                    task_index=6, task_total=task_total,
+                    task_index=6,
+                    task_total=task_total,
                 )
                 hash_reporter.start()
                 checksums = await asyncio.to_thread(
-                    calculate_hashes, archive_path, hash_reporter.emit,
+                    calculate_hashes,
+                    archive_path,
+                    hash_reporter.emit,
                 )
                 await hash_reporter.finish()
 
@@ -544,13 +587,15 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
                 checksum_md5=checksums["md5"],
                 checksum_sha256=checksums["sha256"],
                 checksum_verified=True,
-                verification_log=json.dumps({
-                    "local": "md5+sha256 verified",
-                    "manifest": {
-                        "expected": len(stage_result.manifest),
-                        "found": len(archive_items),
-                    },
-                }),
+                verification_log=json.dumps(
+                    {
+                        "local": "md5+sha256 verified",
+                        "manifest": {
+                            "expected": len(stage_result.manifest),
+                            "found": len(archive_items),
+                        },
+                    }
+                ),
             )
             db.add(record)
             await db.commit()
@@ -558,43 +603,60 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
 
             raise_if_cancelled(notif_id)
             await NotificationService.update(
-                db, notif_id, progress=80,
+                db,
+                notif_id,
+                progress=80,
                 message=_i18n("backup.notif.local_saved"),
                 clear_sub=True,
             )
 
             # ------------------ 7: uploads ------------------
             results = await _upload_with_progress_notifications(
-                db, notif_id, archive_path, targets_normalized, checksums,
+                db,
+                notif_id,
+                archive_path,
+                targets_normalized,
+                checksums,
                 task_total=task_total,
-                base_progress=82, span=8,
+                base_progress=82,
+                span=8,
                 first_task_index=6 + encrypt_step + 1,
             )
             await _persist_refreshed_tokens(db, profile, targets_normalized)
-            record.verification_log = json.dumps({
-                "local": "md5+sha256 verified",
-                "manifest": {
-                    "expected": len(stage_result.manifest),
-                    "found": len(archive_items),
-                },
-                "storage": results,
-            })
+            record.verification_log = json.dumps(
+                {
+                    "local": "md5+sha256 verified",
+                    "manifest": {
+                        "expected": len(stage_result.manifest),
+                        "found": len(archive_items),
+                    },
+                    "storage": results,
+                }
+            )
             await db.commit()
 
             # ------------------ 8: post tasks ------------------
             raise_if_cancelled(notif_id)
             await NotificationService.update(
-                db, notif_id, progress=92,
+                db,
+                notif_id,
+                progress=92,
                 message=_i18n("backup.notif.post_tasks"),
-                task_index=task_total - 1, task_total=task_total, clear_sub=True,
+                task_index=task_total - 1,
+                task_total=task_total,
+                clear_sub=True,
             )
             await execute_tasks(proc, parse_tasks(profile.post_tasks))
 
             # ------------------ 9: cleanup ------------------
             await NotificationService.update(
-                db, notif_id, progress=96,
+                db,
+                notif_id,
+                progress=96,
                 message=_i18n("backup.notif.cleanup_old"),
-                task_index=task_total, task_total=task_total, clear_sub=True,
+                task_index=task_total,
+                task_total=task_total,
+                clear_sub=True,
             )
             await cleanup_old_backups(db, server.id, profile)
 
@@ -606,7 +668,10 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
                     for r in failed_targets
                 )
                 await NotificationService.update(
-                    db, notif_id, progress=100, status="failed",
+                    db,
+                    notif_id,
+                    progress=100,
+                    status="failed",
                     message=_i18n("backup.notif.completed_external_all_failed", detail=detail),
                     clear_sub=True,
                 )
@@ -617,22 +682,30 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
                     for r in failed_targets
                 )
                 await NotificationService.update(
-                    db, notif_id, progress=100, status="failed",
+                    db,
+                    notif_id,
+                    progress=100,
+                    status="failed",
                     message=_i18n("backup.notif.completed_external_partial", detail=detail),
                     clear_sub=True,
                 )
             else:
                 await NotificationService.update(
-                    db, notif_id, progress=100, status="success",
+                    db,
+                    notif_id,
+                    progress=100,
+                    status="success",
                     message=_i18n(
                         "backup.notif.completed_ok",
-                        md5=checksums["md5"], sha256=checksums["sha256"],
+                        md5=checksums["md5"],
+                        sha256=checksums["sha256"],
                     ),
                     clear_sub=True,
                 )
             # [追加修正] backup.completed / verified_ok イベントを発火。
             try:
                 from services.scheduler_engine.state_tracker import SchedulerStateTracker
+
                 tr = SchedulerStateTracker.instance()
                 tr.record_event(server.id, "backup.completed")
                 if record and getattr(record, "checksum_verified", False):
@@ -654,12 +727,15 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
             except Exception:  # noqa: BLE001
                 pass
             await NotificationService.update(
-                db, notif_id, status="cancelled",
+                db,
+                notif_id,
+                status="cancelled",
                 message=_i18n("backup.notif.cancelled"),
                 clear_sub=True,
             )
             try:
                 from services.scheduler_engine.state_tracker import SchedulerStateTracker
+
                 SchedulerStateTracker.instance().record_event(server.id, "backup.aborted")
             except Exception:  # noqa: BLE001
                 pass
@@ -667,15 +743,18 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
 
         except StagingIntegrityError as exc:
             logger.error(
-                "Profile backup failed due to staging integrity error: %s", exc,
+                "Profile backup failed due to staging integrity error: %s",
+                exc,
             )
             if record:
                 record.status = "failed"
                 record.checksum_verified = False
-                record.verification_log = json.dumps({
-                    "error": "staging_integrity",
-                    "missing": exc.missing,
-                })
+                record.verification_log = json.dumps(
+                    {
+                        "error": "staging_integrity",
+                        "missing": exc.missing,
+                    }
+                )
                 await db.commit()
             try:
                 if archive_path and os.path.exists(archive_path):
@@ -683,7 +762,9 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
             except Exception:  # noqa: BLE001
                 pass
             await NotificationService.update(
-                db, notif_id, status="failed",
+                db,
+                notif_id,
+                status="failed",
                 message=_i18n(
                     "backup.notif.staging_failed",
                     count=len(exc.missing),
@@ -693,6 +774,7 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
             )
             try:
                 from services.scheduler_engine.state_tracker import SchedulerStateTracker
+
                 SchedulerStateTracker.instance().record_event(server.id, "backup.failed")
             except Exception:  # noqa: BLE001
                 pass
@@ -712,12 +794,15 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
             except Exception:  # noqa: BLE001
                 pass
             await NotificationService.update(
-                db, notif_id, status="failed",
+                db,
+                notif_id,
+                status="failed",
                 message=_i18n("backup.notif.failed", error=str(exc)),
                 clear_sub=True,
             )
             try:
                 from services.scheduler_engine.state_tracker import SchedulerStateTracker
+
                 SchedulerStateTracker.instance().record_event(server.id, "backup.failed")
             except Exception:  # noqa: BLE001
                 pass
@@ -764,23 +849,16 @@ async def _upload_with_progress_notifications(
         raise_if_cancelled(notif_id)
         type_name = target.get("storage_type", "")
         name = target.get("name") or type_name
-        upload_key = (
-            "backup.notif.uploading_gdrive"
-            if type_name == "google_drive"
-            else "backup.notif.uploading"
-        )
+        upload_key = "backup.notif.uploading_gdrive" if type_name == "google_drive" else "backup.notif.uploading"
         overall_start = base_progress + int((index / total) * span)
         overall_end = base_progress + int(((index + 1) / total) * span)
         await NotificationService.update(
-            db, notif_id,
+            db,
+            notif_id,
             progress=overall_start,
             message=_i18n(upload_key, name=name, type=type_name),
             sub_progress=0,
-            sub_label_key=(
-                "backup.sub.uploading_gdrive"
-                if type_name == "google_drive"
-                else "backup.sub.uploading"
-            ),
+            sub_label_key=("backup.sub.uploading_gdrive" if type_name == "google_drive" else "backup.sub.uploading"),
             sub_label_params={"name": name, "type": type_name},
             task_index=first_task_index + index,
             task_total=task_total,
@@ -793,6 +871,7 @@ async def _upload_with_progress_notifications(
 
         async def _ticker_loop():
             import math
+
             started = _time.monotonic()
             k = 30.0
             last_pseudo = -1
@@ -806,7 +885,8 @@ async def _upload_with_progress_notifications(
                         overall = overall_start + int((overall_end - overall_start) * (pseudo / 100.0))
                         try:
                             await NotificationService.update(
-                                db, notif_id,
+                                db,
+                                notif_id,
                                 progress=overall,
                                 sub_progress=pseudo,
                                 sub_label_key=(
@@ -843,24 +923,19 @@ async def _upload_with_progress_notifications(
 
         results.append(result)
         if result.get("success"):
-            done_key = (
-                "backup.notif.uploaded_gdrive"
-                if type_name == "google_drive"
-                else "backup.notif.uploaded"
-            )
+            done_key = "backup.notif.uploaded_gdrive" if type_name == "google_drive" else "backup.notif.uploaded"
             await NotificationService.update(
-                db, notif_id,
+                db,
+                notif_id,
                 progress=overall_end,
                 message=_i18n(
-                    done_key, name=name, type=type_name,
+                    done_key,
+                    name=name,
+                    type=type_name,
                     location=result.get("location") or "ok",
                 ),
                 sub_progress=100,
-                sub_label_key=(
-                    "backup.sub.uploaded_gdrive"
-                    if type_name == "google_drive"
-                    else "backup.sub.uploaded"
-                ),
+                sub_label_key=("backup.sub.uploaded_gdrive" if type_name == "google_drive" else "backup.sub.uploaded"),
                 sub_label_params={"name": name, "type": type_name},
                 sub_eta_seconds=0,
                 task_index=first_task_index + index,
@@ -869,10 +944,14 @@ async def _upload_with_progress_notifications(
         else:
             user_msg = _humanize_upload_error(type_name, result.get("detail") or "")
             await NotificationService.update(
-                db, notif_id,
+                db,
+                notif_id,
                 progress=overall_end,
                 message=_i18n(
-                    "backup.notif.upload_failed", name=name, type=type_name, detail=user_msg,
+                    "backup.notif.upload_failed",
+                    name=name,
+                    type=type_name,
+                    detail=user_msg,
                 ),
                 sub_progress=100,
                 sub_label_key="backup.sub.upload_failed",
@@ -883,7 +962,9 @@ async def _upload_with_progress_notifications(
             )
             logger.warning(
                 "backup upload failed for target=%s type=%s detail=%s",
-                name, type_name, _strip_secrets_from_detail(result.get("detail")),
+                name,
+                type_name,
+                _strip_secrets_from_detail(result.get("detail")),
             )
     return results
 
@@ -905,6 +986,7 @@ async def _ensure_oauth_token(target: dict) -> None:
         return
     try:
         from services.storage import resolve_adapter
+
         adapter = resolve_adapter(storage_type, target)
         payload = await adapter.refresh_auth() or {}
         if payload.get("access_token"):
@@ -913,6 +995,7 @@ async def _ensure_oauth_token(target: dict) -> None:
             target["_token_refreshed"] = True
             if payload.get("expires_in"):
                 import time as _t
+
                 creds["expires_at"] = int(_t.time()) + int(payload["expires_in"])
             elif payload.get("expires_at"):
                 creds["expires_at"] = int(payload["expires_at"])
@@ -928,6 +1011,7 @@ def _token_near_expiry(creds: dict) -> bool:
         if not exp:
             return False
         import time as _t
+
         return exp - int(_t.time()) < 60
     except Exception:  # noqa: BLE001
         return False
@@ -951,6 +1035,7 @@ def _humanize_upload_error(storage_type: str, detail: str) -> str:
 def _strip_secrets_from_detail(detail: Any) -> str:
     s = str(detail or "")
     import re
+
     s = re.sub(r"(Bearer\s+)[A-Za-z0-9._\-]+", r"\1***", s)
     s = re.sub(r"(access_token\"?\s*:\s*\"?)[^,\"\s}]+", r"\1***", s)
     s = re.sub(r"(refresh_token\"?\s*:\s*\"?)[^,\"\s}]+", r"\1***", s)
@@ -967,6 +1052,7 @@ async def _persist_refreshed_tokens(db, profile, normalized_targets: list[dict])
         if not isinstance(items, list):
             return
         from services.storage_service import StorageService as _SS
+
         existing_norm = _SS.normalize_targets(profile.storage_targets)
         by_id = {str(t.get("id")): t for t in existing_norm if t.get("id")}
         for refreshed_target in refreshed:
@@ -1001,7 +1087,9 @@ async def execute_tasks(proc, tasks: list[dict[str, str]]) -> None:
 
 
 async def run_shell_command(command: str) -> None:
-    process = await asyncio.create_subprocess_shell(command, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+    process = await asyncio.create_subprocess_shell(
+        command, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
+    )
     _, stderr = await process.communicate()
     if process.returncode != 0:
         raise RuntimeError(stderr.decode("utf-8", errors="ignore") or f"Command failed: {command}")
@@ -1031,24 +1119,35 @@ async def create_with_verification(
         archive_base = 40 + index * 8
         archive_span = 14
         await NotificationService.update(
-            db, notif_id, progress=archive_base,
+            db,
+            notif_id,
+            progress=archive_base,
             message=_i18n("backup.notif.archiving", index=index + 1, total=attempts),
-            task_index=task_index, task_total=task_total,
+            task_index=task_index,
+            task_total=task_total,
         )
         if os.path.exists(archive_path):
             os.remove(archive_path)
 
         archive_reporter = _SubReporter(
-            db, notif_id,
-            base=archive_base, span=archive_span,
+            db,
+            notif_id,
+            base=archive_base,
+            span=archive_span,
             label_key="backup.sub.archiving",
             label_params={"index": index + 1, "total": attempts},
-            task_index=task_index, task_total=task_total,
+            task_index=task_index,
+            task_total=task_total,
         )
         archive_reporter.start()
         try:
             await asyncio.to_thread(
-                create_archive, server_dir, archive_path, fmt, level, items,
+                create_archive,
+                server_dir,
+                archive_path,
+                fmt,
+                level,
+                items,
                 archive_reporter.emit,
             )
         finally:
@@ -1059,16 +1158,22 @@ async def create_with_verification(
         verify_base = 60 + index * 4
         verify_span = 10
         await NotificationService.update(
-            db, notif_id, progress=verify_base,
+            db,
+            notif_id,
+            progress=verify_base,
             message=_i18n("backup.notif.verifying"),
-            task_index=task_index + 1, task_total=task_total,
+            task_index=task_index + 1,
+            task_total=task_total,
         )
         try:
             verify_reporter = _SubReporter(
-                db, notif_id,
-                base=verify_base, span=verify_span,
+                db,
+                notif_id,
+                base=verify_base,
+                span=verify_span,
                 label_key="backup.sub.verifying",
-                task_index=task_index + 1, task_total=task_total,
+                task_index=task_index + 1,
+                task_total=task_total,
             )
             verify_reporter.start()
             try:
@@ -1086,13 +1191,18 @@ async def create_with_verification(
 
             if expected_manifest is not None:
                 await NotificationService.update(
-                    db, notif_id,
+                    db,
+                    notif_id,
                     sub_label_key="backup.sub.manifest_verifying",
                     sub_progress=0,
-                    task_index=task_index + 1, task_total=task_total,
+                    task_index=task_index + 1,
+                    task_total=task_total,
                 )
                 contents = await asyncio.to_thread(
-                    verify_archive_contents, archive_path, fmt, expected_manifest,
+                    verify_archive_contents,
+                    archive_path,
+                    fmt,
+                    expected_manifest,
                 )
                 if not contents.get("ok"):
                     missing = contents.get("missing") or []
@@ -1105,9 +1215,9 @@ async def create_with_verification(
                             detail_text += ", "
                         detail_text += f"size_mismatch={len(mismatch)}"
                     logger.error(
-                        "manifest verification failed: missing=%d mismatch=%d "
-                        "(expected=%d found=%d)",
-                        len(missing), len(mismatch),
+                        "manifest verification failed: missing=%d mismatch=%d (expected=%d found=%d)",
+                        len(missing),
+                        len(mismatch),
                         contents.get("expected_count", 0),
                         contents.get("found_count", 0),
                     )
@@ -1116,9 +1226,7 @@ async def create_with_verification(
                             os.remove(archive_path)
                         except Exception:  # noqa: BLE001
                             pass
-                    raise ValueError(
-                        f"backup archive is incomplete: {detail_text}"
-                    )
+                    raise ValueError(f"backup archive is incomplete: {detail_text}")
 
             return first
         except ValueError:

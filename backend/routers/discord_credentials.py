@@ -27,6 +27,7 @@ Discord 資格情報セット API (第3回追加)。
   - 削除 / 更新 / 継承は require_admin (管理者) が必要
   - 一覧 / for-task は閲覧専用なので get_current_user 程度に留める
 """
+
 from __future__ import annotations
 
 import logging
@@ -94,7 +95,9 @@ async def create_global_credential(
     try:
         cred = await svc.create_credential(
             db,
-            name=payload.name, kind=payload.kind, scope="global",
+            name=payload.name,
+            kind=payload.kind,
+            scope="global",
             secret_plain=payload.secret_value,
             default_channel_id=payload.default_channel_id,
             description=payload.description,
@@ -117,7 +120,8 @@ async def update_global_credential(
     _ensure_server_match(cred, None)
     try:
         cred = await svc.update_credential(
-            db, cred,
+            db,
+            cred,
             name=payload.name,
             description=payload.description,
             default_channel_id=payload.default_channel_id,
@@ -151,7 +155,8 @@ async def inherit_global_credential(
     src = await _fetch_or_404(db, credential_id)
     try:
         new_cred = await svc.inherit_from(
-            db, src,
+            db,
+            src,
             new_name=payload.new_name,
             new_secret_plain=payload.new_secret_value,
             description=payload.description,
@@ -194,7 +199,9 @@ async def create_server_credential(
     try:
         cred = await svc.create_credential(
             db,
-            name=payload.name, kind=payload.kind, scope="server",
+            name=payload.name,
+            kind=payload.kind,
+            scope="server",
             secret_plain=payload.secret_value,
             default_channel_id=payload.default_channel_id,
             description=payload.description,
@@ -218,8 +225,10 @@ async def update_server_credential(
     _ensure_server_match(cred, server_id)
     try:
         cred = await svc.update_credential(
-            db, cred,
-            name=payload.name, description=payload.description,
+            db,
+            cred,
+            name=payload.name,
+            description=payload.description,
             default_channel_id=payload.default_channel_id,
             is_enabled=payload.is_enabled,
             secret_plain=payload.secret_value,
@@ -231,7 +240,8 @@ async def update_server_credential(
 
 @server_router.delete("/{server_id}/discord/credentials/{credential_id}")
 async def delete_server_credential(
-    server_id: str, credential_id: str,
+    server_id: str,
+    credential_id: str,
     db: AsyncSession = Depends(get_db),
     current_user=Depends(require_admin),
 ) -> dict[str, Any]:
@@ -243,7 +253,8 @@ async def delete_server_credential(
 
 @server_router.post("/{server_id}/discord/credentials/{credential_id}/inherit")
 async def inherit_server_credential(
-    server_id: str, credential_id: str,
+    server_id: str,
+    credential_id: str,
     payload: DiscordCredentialSetInherit,
     db: AsyncSession = Depends(get_db),
     current_user=Depends(require_admin),
@@ -258,7 +269,8 @@ async def inherit_server_credential(
         if new_scope == "server" and new_server_id != server_id:
             raise HTTPException(400, detail="server_id_mismatch_with_path")
         new_cred = await svc.inherit_from(
-            db, src,
+            db,
+            src,
             new_name=payload.new_name,
             new_secret_plain=payload.new_secret_value,
             description=payload.description,

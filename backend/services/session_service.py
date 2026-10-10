@@ -10,6 +10,7 @@ JWT はステートレスのため、発行後の強制失効には「トーク�
   - パスワード変更 (管理者による他者変更 / 自分自身の変更)
   - ユーザー削除前
 """
+
 from datetime import datetime, timezone
 
 from sqlalchemy.ext.asyncio import AsyncSession

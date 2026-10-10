@@ -3,6 +3,7 @@
 対象: 大量データ境界、ページング、集計の null 扱い、DST、CSV エスケープ、
 Unicode、権限フィルタ、予測データ不足、保存済みビューのバリデーション。
 """
+
 import io
 import csv
 import json
@@ -14,10 +15,12 @@ from types import SimpleNamespace
 try:
     import pytest
 except ImportError:
+
     class _MockPytest:
         @staticmethod
         def raises(expected_exception):
             import contextlib
+
             @contextlib.contextmanager
             def _cm():
                 try:
@@ -26,19 +29,24 @@ except ImportError:
                     pass
                 else:
                     raise AssertionError(f"Did not raise {expected_exception}")
+
             return _cm()
+
         @staticmethod
         def skip(msg):
             pass
+
     pytest = _MockPytest()
 
 try:
     from fastapi import HTTPException
 except ImportError:
+
     class HTTPException(Exception):
         def __init__(self, status_code=500, detail=""):
             self.status_code = status_code
             self.detail = detail
+
 
 _BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _BACKEND_DIR not in sys.path:
@@ -52,9 +60,18 @@ from services import metrics_forecast as fc
 
 def _mk(hours_ago, **kw):
     base_dt = datetime.now(timezone.utc) - timedelta(hours=hours_ago)
-    d = dict(sampled_at=base_dt, collected_at=base_dt, collection_status="ok",
-             server_state="running", cpu_percent=10.0, memory_mb=512.0,
-             player_count=1, tps=20.0, mspt=25.0, disk_free_mb=10000.0)
+    d = dict(
+        sampled_at=base_dt,
+        collected_at=base_dt,
+        collection_status="ok",
+        server_state="running",
+        cpu_percent=10.0,
+        memory_mb=512.0,
+        player_count=1,
+        tps=20.0,
+        mspt=25.0,
+        disk_free_mb=10000.0,
+    )
     d.update(kw)
     return SimpleNamespace(**d)
 
@@ -64,8 +81,9 @@ def test_aggregate_excludes_missing():
     samples = [_mk(3, cpu_percent=10.0), _mk(2, cpu_percent=None), _mk(1, cpu_percent=20.0)]
     r = agg.aggregate_buckets(samples, ["cpu_percent"], "1h", "UTC")
     vals = [b["metrics"]["cpu_percent"] for b in r["buckets"] if b["sample_count"]]
-    assert any(v["avg"] == 10.0 and v["measured_count"] == 1 and v["missing_count"] == 1
-               or v["avg"] == 20.0 for v in vals)
+    assert any(
+        v["avg"] == 10.0 and v["measured_count"] == 1 and v["missing_count"] == 1 or v["avg"] == 20.0 for v in vals
+    )
     # 全欠測バケットは avg=None
     for b in r["buckets"]:
         m = b["metrics"]["cpu_percent"]
@@ -187,10 +205,9 @@ def test_forecast_insufficient_points():
 
 def test_forecast_unstable():
     import random
+
     random.seed(1)
-    samples = [
-        _mk(i * 0.5, memory_mb=random.uniform(0, 10000)) for i in range(200)
-    ]
+    samples = [_mk(i * 0.5, memory_mb=random.uniform(0, 10000)) for i in range(200)]
     r = fc.forecast_trend(samples, "memory_mb", 30)
     assert r["status"] in ("unstable", "seasonal")
     assert r.get("prediction") is None
@@ -198,9 +215,7 @@ def test_forecast_unstable():
 
 def test_forecast_ok_linear():
     # 1 日あたり -100MB の明確な線形減少
-    samples = [
-        _mk((30 - i) * 24, disk_free_mb=10000.0 - i * 100.0) for i in range(30)
-    ]
+    samples = [_mk((30 - i) * 24, disk_free_mb=10000.0 - i * 100.0) for i in range(30)]
     r = fc.forecast_trend(samples, "disk_free_mb", 30)
     assert r["status"] == "ok"
     # 完全線形データでは RMSE=0 となり信頼区間幅は 0 になり得るため <= で検証
@@ -215,7 +230,9 @@ def test_forecast_invalid_metric():
 
 # ── 保存済みビュー (改修9): config バリデーション ──
 def test_view_config_validation():
-    import importlib.util, pathlib
+    import importlib.util
+    import pathlib
+
     spec = importlib.util.spec_from_file_location(
         "metrics_views_router",
         pathlib.Path(_BACKEND_DIR) / "routers" / "metrics_views.py",
@@ -225,11 +242,15 @@ def test_view_config_validation():
         spec.loader.exec_module(mod)
     except Exception:
         pytest.skip("router import requires full app context")
-    cfg = mod._validate_config({
-        "server_ids": ["a", "b"], "series": ["cpu_percent"],
-        "thresholds": {"cpu": 90.0, "bad": "x"}, "unknown_key": "drop",
-        "secret_token": "should-be-dropped",
-    })
+    cfg = mod._validate_config(
+        {
+            "server_ids": ["a", "b"],
+            "series": ["cpu_percent"],
+            "thresholds": {"cpu": 90.0, "bad": "x"},
+            "unknown_key": "drop",
+            "secret_token": "should-be-dropped",
+        }
+    )
     assert "unknown_key" not in cfg and "secret_token" not in cfg
     assert cfg["thresholds"] == {"cpu": 90.0}
     with pytest.raises(HTTPException):
@@ -241,6 +262,7 @@ def test_view_config_validation():
 # ── [F-34] マルチシート Excel (.xlsx) 出力と i18n 検証 ──
 def test_excel_multisheet_generation_and_i18n():
     import zipfile
+
     now = datetime.now(timezone.utc)
     samples = [
         _mk(2, cpu_percent=15.0, memory_mb=1024.0, player_count=4),
@@ -250,21 +272,53 @@ def test_excel_multisheet_generation_and_i18n():
         "uptime": {"availability_percent": 99.5},
         "data_quality": {"total": 2, "missing_rate": 0.0},
         "aggregates": {
-            "cpu_percent": {"avg": 20.0, "min": 15.0, "max": 25.0, "p95": 24.5, "measured_count": 2, "missing_count": 0},
+            "cpu_percent": {
+                "avg": 20.0,
+                "min": 15.0,
+                "max": 25.0,
+                "p95": 24.5,
+                "measured_count": 2,
+                "missing_count": 0,
+            },
             "player_count": {"max": 8},
         },
     }
     incidents = [
-        {"fired_at": now, "resolved_at": now, "metric": "cpu_percent", "severity": "warning", "status": "resolved", "fired_value": 90.0, "details": "High CPU"}
+        {
+            "fired_at": now,
+            "resolved_at": now,
+            "metric": "cpu_percent",
+            "severity": "warning",
+            "status": "resolved",
+            "fired_value": 90.0,
+            "details": "High CPU",
+        }
     ]
     events = [
-        {"occurred_at": now, "event_type": "server.start", "label": "Server Alpha", "source": "auto", "created_by": "system", "detail": "{}"}
+        {
+            "occurred_at": now,
+            "event_type": "server.start",
+            "label": "Server Alpha",
+            "source": "auto",
+            "created_by": "system",
+            "detail": "{}",
+        }
     ]
 
     # 日本語版 (ja_JP)
     ja_bytes = export.generate_metrics_excel(
-        "srv-1", "Server Alpha", now - timedelta(hours=2), now, "Asia/Tokyo",
-        samples, summary, incidents, events, ["cpu_percent", "memory_mb"], "ja_JP", None,
+        "srv-1",
+        "Server Alpha",
+        now - timedelta(hours=2),
+        now,
+        "Asia/Tokyo",
+        samples,
+        summary,
+        incidents,
+        events,
+        ["cpu_percent", "memory_mb"],
+        "ja_JP",
+        None,
     )
     assert ja_bytes.startswith(b"PK"), "Must be a valid ZIP archive"
     with zipfile.ZipFile(io.BytesIO(ja_bytes)) as zf:
@@ -281,8 +335,18 @@ def test_excel_multisheet_generation_and_i18n():
 
     # 英語版 (en_US)
     en_bytes = export.generate_metrics_excel(
-        "srv-1", "Server Alpha", now - timedelta(hours=2), now, "UTC",
-        samples, summary, incidents, events, ["cpu_percent", "memory_mb"], "en_US", None,
+        "srv-1",
+        "Server Alpha",
+        now - timedelta(hours=2),
+        now,
+        "UTC",
+        samples,
+        summary,
+        incidents,
+        events,
+        ["cpu_percent", "memory_mb"],
+        "en_US",
+        None,
     )
     with zipfile.ZipFile(io.BytesIO(en_bytes)) as zf:
         wb_xml = zf.read("xl/workbook.xml").decode("utf-8")
@@ -296,12 +360,26 @@ def test_pdf_report_generation_font_independent():
 
     now = datetime.now(timezone.utc)
     samples = [
-        {"sampled_at": now, "cpu_percent": 12.0, "memory_mb": 512.0, "player_count": 3, "tps": 19.8, "mspt": 15.0, "disk_free_mb": 8000.0},
-        {"sampled_at": now, "cpu_percent": 25.0, "memory_mb": 600.0, "player_count": 5, "tps": 20.0, "mspt": 18.0, "disk_free_mb": 7900.0},
+        {
+            "sampled_at": now,
+            "cpu_percent": 12.0,
+            "memory_mb": 512.0,
+            "player_count": 3,
+            "tps": 19.8,
+            "mspt": 15.0,
+            "disk_free_mb": 8000.0,
+        },
+        {
+            "sampled_at": now,
+            "cpu_percent": 25.0,
+            "memory_mb": 600.0,
+            "player_count": 5,
+            "tps": 20.0,
+            "mspt": 18.0,
+            "disk_free_mb": 7900.0,
+        },
     ]
-    incidents = [
-        {"fired_at": now, "metric": "cpu_percent", "severity": "warning", "status": "resolved"}
-    ]
+    incidents = [{"fired_at": now, "metric": "cpu_percent", "severity": "warning", "status": "resolved"}]
     data = metrics_report.collect_report_data(samples, incidents, "daily", 10, now)
 
     # 日本語 PDF
@@ -323,19 +401,21 @@ def test_event_correlation_server_id_fk_strictness():
 
     try:
         from models import AuditLog, ServerMetricEvent
+
         assert hasattr(AuditLog, "server_id")
         assert hasattr(ServerMetricEvent, "server_id")
     except ImportError:
         pass
 
     mock_db = SimpleNamespace(added=[])
+
     def _add(entry):
         mock_db.added.append(entry)
+
     mock_db.add = _add
 
     audit_service.record(
-        mock_db, "server_start", target="server_alpha",
-        detail={"ip": "127.0.0.1"}, server_id="srv-alpha-uuid"
+        mock_db, "server_start", target="server_alpha", detail={"ip": "127.0.0.1"}, server_id="srv-alpha-uuid"
     )
     assert len(mock_db.added) == 1
     entry = mock_db.added[0]

@@ -7,6 +7,7 @@
   - ワールドプローブ: forge entity list のパース、非対応エディションで値を捏造しないこと
   - ホスト計測: psutil 失敗時に例外を投げず None + status で表現すること
 """
+
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -37,6 +38,7 @@ def _s(sampled_at, **kw):
 
 
 # ── aggregate_field ──────────────────────────────────────────
+
 
 def test_aggregate_basic_stats():
     t0 = datetime(2026, 9, 1, tzinfo=timezone.utc)
@@ -90,6 +92,7 @@ def test_aggregate_latest_skips_trailing_nulls():
 
 # ── compute_data_quality ─────────────────────────────────────
 
+
 def test_data_quality_counts_and_rate():
     t0 = datetime(2026, 9, 1, tzinfo=timezone.utc)
     samples = [
@@ -117,6 +120,7 @@ def test_data_quality_empty():
 
 
 # ── compute_uptime ───────────────────────────────────────────
+
 
 def test_uptime_uses_sample_intervals_not_sample_counts():
     """3 サンプル (running, stopped, unreachable) × 10 秒間隔 → 各 10 秒。"""
@@ -173,6 +177,7 @@ def test_uptime_failed_sample_counts_as_error():
 
 # ── edition_capabilities ─────────────────────────────────────
 
+
 def test_capabilities_forge_supports_tps_and_entities():
     caps = edition_capabilities("forge")["metrics"]
     assert caps["tps_mspt_ticklag"]["supported"] is True
@@ -207,6 +212,7 @@ def test_capabilities_platform_flags_present():
 
 # ── ワールドプローブ (forge entity list) ──────────────────────
 
+
 class _FakeProc:
     """ログバッファとコマンド送信を模倣するフェイクプロセス。"""
 
@@ -225,11 +231,13 @@ class _FakeProc:
 @pytest.mark.asyncio
 async def test_world_probe_forge_parses_entity_total():
     probe = ForgeMetricsProbe()
-    proc = _FakeProc(scripted_lines=[
-        "[12:00:00] [Server thread/INFO]: minecraft:zombie: 12",
-        "[12:00:00] [Server thread/INFO]: minecraft:skeleton: 5",
-        "[12:00:00] [Server thread/INFO]: Total: 17",
-    ])
+    proc = _FakeProc(
+        scripted_lines=[
+            "[12:00:00] [Server thread/INFO]: minecraft:zombie: 12",
+            "[12:00:00] [Server thread/INFO]: minecraft:skeleton: 5",
+            "[12:00:00] [Server thread/INFO]: Total: 17",
+        ]
+    )
     count, status, err = await probe.probe_world_metrics(proc, timeout=1.0)
     assert count == 17
     assert status == STATUS_OK
@@ -266,6 +274,7 @@ async def test_world_probe_timeout_returns_no_value():
 
 # ── ホスト計測の耐障害性 ──────────────────────────────────────
 
+
 @pytest.mark.asyncio
 async def test_probe_host_metrics_never_raises(monkeypatch):
     """psutil が全て失敗しても例外を投げず、status で失敗を表現する。"""
@@ -295,6 +304,7 @@ async def test_probe_host_metrics_never_raises(monkeypatch):
 async def test_probe_host_metrics_real_sample_smoke():
     """実環境で 1 回計測し、少なくともホスト CPU/メモリが取れることを確認。"""
     import services.metrics_probe as mp
+
     mp._ORIG_SLEEP = getattr(mp, "_ORIG_SLEEP", None)
     host = await probe_host_metrics(None)
     assert host.host_memory_percent is not None

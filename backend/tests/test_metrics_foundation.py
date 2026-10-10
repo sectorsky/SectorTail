@@ -1,3 +1,4 @@
+from schemas import MetricOut
 """[今回追加: 改修12] メトリクス基盤の回帰テスト。
 
 監査レポート §6 の受け入れ基準のうち、本フェーズ範囲の項目を検証する:
@@ -8,6 +9,7 @@
   - API 入力検証が負数 / 0 / 過大値 / 未定義粒度を拒否すること
   - MetricOut の timestamp が UTC ISO-8601 で返ること
 """
+
 import asyncio
 from datetime import datetime, timezone
 from types import SimpleNamespace
@@ -32,16 +34,16 @@ from services.metrics_probe import (
 from services.metrics_retention import resolve_retention_cutoff
 import importlib.util
 import pathlib
+
 _spec = importlib.util.spec_from_file_location(
-    'metrics_router_under_test',
-    pathlib.Path(__file__).resolve().parent.parent / 'routers' / 'metrics.py',
+    "metrics_router_under_test",
+    pathlib.Path(__file__).resolve().parent.parent / "routers" / "metrics.py",
 )
 _mr = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_mr)
 MAX_HOURS = _mr.MAX_HOURS
 MAX_LIMIT = _mr.MAX_LIMIT
 validate_metrics_query = _mr.validate_metrics_query
-from schemas import MetricOut
 
 
 class _FakeProc:
@@ -65,23 +67,22 @@ def _run(coro):
 
 # ── TPS 実測パース ────────────────────────────────────────
 
+
 def test_paper_tps_parsed_from_log():
     proc = _FakeProc(["[12:00:00 INFO]: TPS from last 1m, 5m, 15m: 19.85, 20.0, 20.0"])
-    tps, mspt, lag, status, err = _run(
-        PaperMetricsProbe().probe_tps(proc, timeout=1.0)
-    )
+    tps, mspt, lag, status, err = _run(PaperMetricsProbe().probe_tps(proc, timeout=1.0))
     assert status == TPS_MEASURED and err is None
     assert tps == pytest.approx(19.85)
     assert mspt is None and lag is None
 
 
 def test_forge_tps_and_mspt_parsed_from_log():
-    proc = _FakeProc([
-        "[12:00:00 INFO]: Overall: Mean tick time: 42.5 ms. Mean TPS: 20.0",
-    ])
-    tps, mspt, lag, status, _ = _run(
-        ForgeMetricsProbe().probe_tps(proc, timeout=1.0)
+    proc = _FakeProc(
+        [
+            "[12:00:00 INFO]: Overall: Mean tick time: 42.5 ms. Mean TPS: 20.0",
+        ]
     )
+    tps, mspt, lag, status, _ = _run(ForgeMetricsProbe().probe_tps(proc, timeout=1.0))
     assert status == TPS_MEASURED
     assert tps == pytest.approx(20.0)
     assert mspt == pytest.approx(42.5)
@@ -89,25 +90,23 @@ def test_forge_tps_and_mspt_parsed_from_log():
 
 
 def test_tick_lag_is_mspt_over_50ms():
-    proc = _FakeProc([
-        "[12:00:00 INFO]: Overall: Mean tick time: 80.0 ms. Mean TPS: 12.5",
-    ])
+    proc = _FakeProc(
+        [
+            "[12:00:00 INFO]: Overall: Mean tick time: 80.0 ms. Mean TPS: 12.5",
+        ]
+    )
     tps, mspt, lag, _, _ = _run(ForgeMetricsProbe().probe_tps(proc, timeout=1.0))
     assert lag == pytest.approx(30.0)
 
 
 def test_vanilla_tps_is_not_supported_never_fabricated():
-    tps, mspt, lag, status, err = _run(
-        VanillaMetricsProbe().probe_tps(_FakeProc(), timeout=1.0)
-    )
+    tps, mspt, lag, status, err = _run(VanillaMetricsProbe().probe_tps(_FakeProc(), timeout=1.0))
     assert tps is None and status == TPS_NOT_SUPPORTED
     assert err == ERR_NOT_SUPPORTED
 
 
 def test_bedrock_tps_is_not_supported():
-    _, _, _, status, err = _run(
-        BedrockMetricsProbe().probe_tps(_FakeProc(), timeout=1.0)
-    )
+    _, _, _, status, err = _run(BedrockMetricsProbe().probe_tps(_FakeProc(), timeout=1.0))
     assert status == TPS_NOT_SUPPORTED and err == ERR_NOT_SUPPORTED
 
 
@@ -125,39 +124,33 @@ def test_tps_timeout_returns_no_value():
 
 # ── プレイヤー数: 0 人と取得失敗の区別 ────────────────────
 
+
 def test_player_count_zero_is_real_zero_not_failure():
     proc = _FakeProc(["[12:00:00 INFO]: There are 0 of a max of 20 players online"])
-    count, status, err = _run(
-        PaperMetricsProbe().probe_player_count(proc, timeout=1.0)
-    )
+    count, status, err = _run(PaperMetricsProbe().probe_player_count(proc, timeout=1.0))
     assert count == 0 and status == "ok" and err is None
 
 
 def test_player_count_bedrock_format():
     proc = _FakeProc(["There are 3/10 players online"])
-    count, status, _ = _run(
-        BedrockMetricsProbe().probe_player_count(proc, timeout=1.0)
-    )
+    count, status, _ = _run(BedrockMetricsProbe().probe_player_count(proc, timeout=1.0))
     assert count == 3 and status == "ok"
 
 
 def test_player_count_timeout_is_failure_not_zero():
     proc = _FakeProc([])  # 応答なし
-    count, status, err = _run(
-        PaperMetricsProbe().probe_player_count(proc, timeout=0.3)
-    )
+    count, status, err = _run(PaperMetricsProbe().probe_player_count(proc, timeout=0.3))
     assert count is None and err == ERR_TIMEOUT
 
 
 def test_player_count_send_failure_is_failure_not_zero():
     proc = _FakeProc(send_ok=False)
-    count, status, err = _run(
-        PaperMetricsProbe().probe_player_count(proc, timeout=1.0)
-    )
+    count, status, err = _run(PaperMetricsProbe().probe_player_count(proc, timeout=1.0))
     assert count is None and err == "command_failed"
 
 
 # ── 秘密情報の非含有 ─────────────────────────────────────
+
 
 def test_safe_error_messages_contain_no_secrets():
     for code, message in SAFE_ERROR_MESSAGES.items():
@@ -172,6 +165,7 @@ def test_safe_error_messages_contain_no_secrets():
 
 # ── プローブ選択 ─────────────────────────────────────────
 
+
 def test_probe_selection_by_server_type():
     assert isinstance(get_probe_for_server("paper"), PaperMetricsProbe)
     assert isinstance(get_probe_for_server("neoforge"), ForgeMetricsProbe)
@@ -181,6 +175,7 @@ def test_probe_selection_by_server_type():
 
 
 # ── 保持日数の仕様 (0 = 無期限保持) ──────────────────────
+
 
 def test_retention_zero_days_means_keep_forever():
     now = datetime(2026, 9, 1, tzinfo=timezone.utc)
@@ -196,6 +191,7 @@ def test_retention_positive_days_returns_cutoff():
 
 
 # ── API 入力検証 ─────────────────────────────────────────
+
 
 def _accepts(**kw):
     base = dict(hours=None, start=None, end=None, granularity="raw", limit=2000, offset=0)
@@ -234,6 +230,7 @@ def test_query_validation_rejects_invalid_values():
 
 # ── MetricOut スキーマの API 契約 ────────────────────────
 
+
 def test_metric_out_serializes_utc_iso_and_nullable_fields():
     m = SimpleNamespace(
         id=1,
@@ -244,8 +241,8 @@ def test_metric_out_serializes_utc_iso_and_nullable_fields():
         duration_ms=250,
         cpu_percent=12.5,
         memory_mb=1024.0,
-        player_count=None,   # 欠測
-        tps=None,            # 未計測
+        player_count=None,  # 欠測
+        tps=None,  # 未計測
         mspt=None,
         tick_lag_ms=None,
         server_state="running",

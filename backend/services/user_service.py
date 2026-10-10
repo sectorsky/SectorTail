@@ -20,6 +20,7 @@ API ルータから切り離して集約する。API 直接実行でも本サー
     本制御はユーザー基本情報の編集・権限設定・権限レベル変更を含む全ての
     ユーザー管理操作に適用される (ALLOW_SAME_LEVEL_EDIT = False で明文化)。
 """
+
 import re
 
 from sqlalchemy import func, select
@@ -30,9 +31,9 @@ from models import User
 # ── 権限ポリシー定数 ────────────────────────────────────────────────
 PERMISSION_MIN = 1
 PERMISSION_MAX = 100
-DEFAULT_USER_PERMISSION = 100   # 非 admin ユーザーの既定
-ADMIN_PERMISSION = 1            # 既存 admin へのマイグレーション用
-ALLOW_SAME_LEVEL_EDIT = False   # [今回改修] 同一レベルは自身を含め一切編集不可
+DEFAULT_USER_PERMISSION = 100  # 非 admin ユーザーの既定
+ADMIN_PERMISSION = 1  # 既存 admin へのマイグレーション用
+ALLOW_SAME_LEVEL_EDIT = False  # [今回改修] 同一レベルは自身を含め一切編集不可
 # [今回改修] システム初期管理者 (自動作成される唯一のスーパーユーザー)。
 # このユーザー名は database.create_default_admin が自動作成する。
 SUPERUSER_USERNAME = "admin"
@@ -41,8 +42,18 @@ SUPERUSER_USERNAME = "admin"
 PASSWORD_MIN_LENGTH = 6
 PASSWORD_MAX_LENGTH = 128
 PASSWORD_COMMON_BLOCKLIST = {
-    "password", "password1", "123456", "12345678", "qwerty", "letmein",
-    "admin123", "iloveyou", "welcome", "abc123", "admin", "sectortail",
+    "password",
+    "password1",
+    "123456",
+    "12345678",
+    "qwerty",
+    "letmein",
+    "admin123",
+    "iloveyou",
+    "welcome",
+    "abc123",
+    "admin",
+    "sectortail",
 }
 
 

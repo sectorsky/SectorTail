@@ -4,6 +4,7 @@ Cron 式の検証 / 解析 / 次回実行予定算出。
 croniter が利用可能ならそれを使い、無ければ APScheduler の CronTrigger で
 get_next_fire_time を繰り返し呼ぶフォールバックを使う。
 """
+
 from __future__ import annotations
 
 import logging
@@ -14,13 +15,20 @@ logger = logging.getLogger(__name__)
 
 try:
     from croniter import croniter  # type: ignore
+
     HAS_CRONITER = True
 except Exception:  # pragma: no cover
     HAS_CRONITER = False
 
 
 _DAY_NAMES = {
-    "SUN": 0, "MON": 1, "TUE": 2, "WED": 3, "THU": 4, "FRI": 5, "SAT": 6,
+    "SUN": 0,
+    "MON": 1,
+    "TUE": 2,
+    "WED": 3,
+    "THU": 4,
+    "FRI": 5,
+    "SAT": 6,
 }
 
 
@@ -55,6 +63,7 @@ def validate_cron(expr: str) -> tuple[bool, Optional[str]]:
     # フォールバック: APScheduler でパース試行
     try:
         from apscheduler.triggers.cron import CronTrigger
+
         CronTrigger.from_crontab(" ".join(parts[:5]))
         return True, None
     except Exception as exc:  # noqa: BLE001
@@ -98,6 +107,7 @@ def next_runs_for_schedule(schedule: dict, count: int = 5, base: Optional[dateti
                 results.append(nxt.astimezone(timezone.utc).isoformat())
         else:
             from apscheduler.triggers.cron import CronTrigger
+
             trig = CronTrigger.from_crontab(" ".join(expr.split()[:5]))
             cur = base
             for _ in range(count):
@@ -125,6 +135,7 @@ def _parse_iso(value: str) -> Optional[datetime]:
 
 
 # ---- フィールド単位の解析 / 構築 (GUI ビルダー用) -----------------------------
+
 
 def parse_cron_to_fields(cron_expr: str, seconds: str = "0", year: str = "*") -> dict[str, Any]:
     """Cron 式を GUI ビルダー用の 7 フィールド構造へ変換する。

@@ -28,6 +28,7 @@ DESIGN NOTE:
   ・default_server は profile.server_id (サーバー単位画面起源) or ターゲット
     解決後の server_id。
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -89,7 +90,8 @@ async def run_profile_tasks(
     # 改修⑤: タイトル/本文は i18n キー形式で発行し、UI 側の表示言語に追従させる。
     # (ハードコード英語 "Schedule: ..." / "Starting tasks..." を排除)
     notif = await NotificationService.create(
-        db, type="schedule",
+        db,
+        type="schedule",
         title=f"i18n:scheduler.notif_title?profile={profile.name}",
         message="i18n:scheduler.notif_starting",
         server_id=default_server,
@@ -108,11 +110,11 @@ async def run_profile_tasks(
     try:
         for index, task in enumerate(runnable):
             await NotificationService.update(
-                db, notif.id,
+                db,
+                notif.id,
                 progress=int((index / total) * 100),
                 message=(
-                    "i18n:scheduler.notif_running?"
-                    f"task={task_summary_for_log(task)}&current={index + 1}&total={total}"
+                    f"i18n:scheduler.notif_running?task={task_summary_for_log(task)}&current={index + 1}&total={total}"
                 ),
             )
 
@@ -120,56 +122,66 @@ async def run_profile_tasks(
             if not ok:
                 logger.warning(
                     "Skipping invalid task in profile %s: %s",
-                    profile.id, reason,
+                    profile.id,
+                    reason,
                 )
-                all_results.append({
-                    "task": mask_task_for_log(task),
-                    "task_type": task.get("task_type") or "",
-                    "run_mode": run_mode,
-                    "ok": False,
-                    "skipped": True,
-                    "message": f"invalid:{reason}",
-                })
+                all_results.append(
+                    {
+                        "task": mask_task_for_log(task),
+                        "task_type": task.get("task_type") or "",
+                        "run_mode": run_mode,
+                        "ok": False,
+                        "skipped": True,
+                        "message": f"invalid:{reason}",
+                    }
+                )
                 if not task.get("continue_on_failure"):
                     aborted = True
                     break
                 continue
 
             result = await _exec_with_retry(
-                db=db, profile=profile, notif_id=notif.id,
-                task=task, default_server=default_server, run_mode=run_mode,
+                db=db,
+                profile=profile,
+                notif_id=notif.id,
+                task=task,
+                default_server=default_server,
+                run_mode=run_mode,
             )
-            all_results.append({
-                "task": mask_task_for_log(task),
-                "task_type": task.get("task_type") or "",
-                "run_mode": run_mode,
-                "ok": result.ok,
-                "skipped": result.skipped,
-                "message": result.message,
-                # detail は秘匿が混ざる可能性があるので、ハンドラ側で十分マスク済み
-                # 前提だが、ここでは念のため明示マスキング対象キーを潰す
-                "detail": _mask_result_detail(task, result.detail or {}),
-            })
+            all_results.append(
+                {
+                    "task": mask_task_for_log(task),
+                    "task_type": task.get("task_type") or "",
+                    "run_mode": run_mode,
+                    "ok": result.ok,
+                    "skipped": result.skipped,
+                    "message": result.message,
+                    # detail は秘匿が混ざる可能性があるので、ハンドラ側で十分マスク済み
+                    # 前提だが、ここでは念のため明示マスキング対象キーを潰す
+                    "detail": _mask_result_detail(task, result.detail or {}),
+                }
+            )
             if (not result.ok) and (not task.get("continue_on_failure")):
                 aborted = True
                 logger.info(
                     "Task pipeline aborted at index=%d task_type=%s message=%s",
-                    index, task.get("task_type"), result.message,
+                    index,
+                    task.get("task_type"),
+                    result.message,
                 )
                 break
 
         status = "failed" if aborted else "success"
         progress = int(((len(all_results)) / total) * 100) if aborted else 100
         await NotificationService.update(
-            db, notif.id,
+            db,
+            notif.id,
             progress=progress,
             status=status,
             message=(
-                "i18n:scheduler.notif_completed" if status == "success"
-                else (
-                    "i18n:scheduler.notif_aborted?"
-                    f"completed={len(all_results)}&total={total}"
-                )
+                "i18n:scheduler.notif_completed"
+                if status == "success"
+                else (f"i18n:scheduler.notif_aborted?completed={len(all_results)}&total={total}")
             ),
             detail=json.dumps(
                 {
@@ -183,7 +195,9 @@ async def run_profile_tasks(
     except Exception as exc:  # noqa: BLE001
         logger.error("Schedule execution failed: %s", exc)
         await NotificationService.update(
-            db, notif.id, status="failed",
+            db,
+            notif.id,
+            status="failed",
             message=str(exc),
             detail=json.dumps(
                 {
@@ -212,8 +226,12 @@ async def _exec_with_retry(
     last_result: TaskExecResult = TaskExecResult(ok=False, message="never_executed")
     while True:
         ctx = TaskExecContext(
-            db=db, profile=profile, notif_id=notif_id,
-            task=task, default_server=default_server, run_mode=run_mode,
+            db=db,
+            profile=profile,
+            notif_id=notif_id,
+            task=task,
+            default_server=default_server,
+            run_mode=run_mode,
         )
         try:
             last_result = await run_task(ctx)
@@ -229,8 +247,15 @@ async def _exec_with_retry(
 
 # 秘匿値が混ざりやすい代表的なキー名 (ハンドラ側で詰めた detail に対する最終ガード)
 _DETAIL_SECRET_KEYS = {
-    "token", "secret", "password", "authorization", "bearer", "api_key", "apikey",
-    "credential", "cookie",
+    "token",
+    "secret",
+    "password",
+    "authorization",
+    "bearer",
+    "api_key",
+    "apikey",
+    "credential",
+    "cookie",
 }
 _MASK = "********"
 
@@ -252,9 +277,7 @@ def _mask_result_detail(task: dict[str, Any], detail: dict[str, Any]) -> dict[st
         # headers 系は dict / list 形式どちらでも値だけマスク
         if lk in ("request_headers", "response_headers", "headers"):
             if isinstance(value, dict):
-                out[key] = {
-                    k: (_MASK if v and is_sensitive_key(k) else v) for k, v in value.items()
-                }
+                out[key] = {k: (_MASK if v and is_sensitive_key(k) else v) for k, v in value.items()}
                 continue
             if isinstance(value, list):
                 masked: list[Any] = []

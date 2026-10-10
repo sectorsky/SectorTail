@@ -1,4 +1,5 @@
 """Files router - Web file manager"""
+
 import os
 from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile, File, Query, BackgroundTasks
 from fastapi.responses import FileResponse
@@ -8,8 +9,11 @@ from typing import Optional
 from database import get_db
 from models import MinecraftServer
 from core.security import (
-    authenticate_token, get_current_user, oauth2_scheme_optional,
-    require_permission, require_server_permission,
+    authenticate_token,
+    get_current_user,
+    oauth2_scheme_optional,
+    require_permission,
+    require_server_permission,
 )
 from core.rate_limiter import limiter  # [F-021] チケット発行のレート制限
 from services import download_ticket_service  # [F-002] 短命ダウンロードチケット
@@ -20,9 +24,11 @@ from core.config import settings
 
 router = APIRouter()
 
+
 async def _check_file_perm(db, current_user, server_id: str, key: str) -> None:
     """server_id == "global" なら menu.files.read、それ以外は key + スコープを検査。"""
     from fastapi import HTTPException
+
     if getattr(current_user, "role", "user") == "admin":
         return
     if server_id == "global":
@@ -33,7 +39,6 @@ async def _check_file_perm(db, current_user, server_id: str, key: str) -> None:
     # (個別 deny / allow / グループ権限 / ロール × スコープを正しい優先順位で 1 箇所合成)。
     if not await perms.user_has_server_permission(db, current_user, key, server_id):
         raise HTTPException(403, detail=f"i18n:api.servers.forbidden_scope?key={key}")
-
 
 
 async def _get_server_dir(server_id: str, db: AsyncSession) -> str:
@@ -103,7 +108,7 @@ async def read_file(
     try:
         content = await file_service.read_file(base, path, encoding=encoding)
         return {"content": content}
-    except ValueError as e:
+    except ValueError:
         # 非対応エンコーディング指定は i18n キーで返す
         raise HTTPException(400, detail=f"i18n:api.files.unsupported_encoding?encoding={encoding}")
     except Exception as e:
@@ -277,7 +282,7 @@ async def download_file(
         raise HTTPException(400, detail="i18n:api.files.invalid_path")
     if not os.path.exists(full_path):
         raise HTTPException(404, detail="i18n:files.file_not_found")
-    
+
     if os.path.isdir(full_path):
         temp_zip = await file_service.create_batch_download_zip(base, [path])
         background_tasks.add_task(os.remove, temp_zip)
@@ -289,7 +294,7 @@ async def download_file(
             message=f"i18n:files.notif_prepared_archive?path={path}",
         )
         return FileResponse(temp_zip, filename=f"{os.path.basename(full_path)}.zip")
-        
+
     await _emit_file_notification(
         db,
         server_id=server_id,
@@ -310,7 +315,8 @@ async def rename_file(
     await _check_file_perm(db, current_user, server_id, "server.file.write")
     base = await _get_server_dir(server_id, db)
     ok = await file_service.rename_path(base, body["old_path"], body["new_name"])
-    if not ok: raise HTTPException(400, detail="i18n:files.rename_failed")
+    if not ok:
+        raise HTTPException(400, detail="i18n:files.rename_failed")
     return {"success": True}
 
 
@@ -324,7 +330,8 @@ async def compress_files(
     await _check_file_perm(db, current_user, server_id, "server.file.write")
     base = await _get_server_dir(server_id, db)
     ok = await file_service.compress_paths(base, body["paths"], body["dest_name"])
-    if not ok: raise HTTPException(400, detail="i18n:files.compress_failed")
+    if not ok:
+        raise HTTPException(400, detail="i18n:files.compress_failed")
     await _emit_file_notification(
         db,
         server_id=server_id,
@@ -345,7 +352,8 @@ async def extract_file(
     await _check_file_perm(db, current_user, server_id, "server.file.write")
     base = await _get_server_dir(server_id, db)
     ok = await file_service.extract_archive(base, body["path"])
-    if not ok: raise HTTPException(400, detail="i18n:files.extract_error")
+    if not ok:
+        raise HTTPException(400, detail="i18n:files.extract_error")
     await _emit_file_notification(
         db,
         server_id=server_id,
@@ -365,7 +373,7 @@ async def batch_delete(
 ):
     await _check_file_perm(db, current_user, server_id, "server.file.delete")
     base = await _get_server_dir(server_id, db)
-    for p in body.get("paths",[]):
+    for p in body.get("paths", []):
         await file_service.delete_path(base, p)
     return {"success": True}
 
@@ -380,7 +388,7 @@ async def batch_move(
     await _check_file_perm(db, current_user, server_id, "server.file.write")
     base = await _get_server_dir(server_id, db)
     dst_dir = body.get("dst_dir", "")
-    for p in body.get("paths",[]):
+    for p in body.get("paths", []):
         dst = os.path.join(dst_dir, os.path.basename(p))
         await file_service.move_path(base, p, dst)
     return {"success": True}
@@ -396,7 +404,7 @@ async def batch_copy(
     await _check_file_perm(db, current_user, server_id, "server.file.write")
     base = await _get_server_dir(server_id, db)
     dst_dir = body.get("dst_dir", "")
-    for p in body.get("paths",[]):
+    for p in body.get("paths", []):
         dst = os.path.join(dst_dir, os.path.basename(p))
         await file_service.copy_path(base, p, dst)
     return {"success": True}
@@ -412,9 +420,10 @@ async def batch_download(
 ):
     await _check_file_perm(db, current_user, server_id, "server.file.read")
     base = await _get_server_dir(server_id, db)
-    paths = body.get("paths",[])
-    if not paths: raise HTTPException(400, detail="i18n:files.path_required")
-    
+    paths = body.get("paths", [])
+    if not paths:
+        raise HTTPException(400, detail="i18n:files.path_required")
+
     if len(paths) == 1 and os.path.isfile(file_service.safe_path(base, paths[0])):
         full_path = file_service.safe_path(base, paths[0])
         await _emit_file_notification(
@@ -425,7 +434,7 @@ async def batch_download(
             message=f"i18n:files.notif_prepared_file?path={paths[0]}",
         )
         return FileResponse(full_path, filename=os.path.basename(full_path))
-        
+
     temp_zip = await file_service.create_batch_download_zip(base, paths)
     background_tasks.add_task(os.remove, temp_zip)
     await _emit_file_notification(

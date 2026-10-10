@@ -20,6 +20,7 @@ i18n 方針 (改修9):
     生成する。言語は app_settings の language 設定 (ja_JP / en_US) を使う。
     ソース中に日本語・英語の通知文をハードコードしない。
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -115,12 +116,18 @@ async def available_channels() -> Dict[str, bool]:
     try:
         async with AsyncSessionLocal() as db:
             row = (
-                await db.execute(
-                    select(DiscordCredentialSet).where(
-                        DiscordCredentialSet.is_enabled == True  # noqa: E712
-                    ).limit(1)
+                (
+                    await db.execute(
+                        select(DiscordCredentialSet)
+                        .where(
+                            DiscordCredentialSet.is_enabled == True  # noqa: E712
+                        )
+                        .limit(1)
+                    )
                 )
-            ).scalars().first()
+                .scalars()
+                .first()
+            )
             channels[CHANNEL_DISCORD] = row is not None
     except Exception:  # noqa: BLE001
         channels[CHANNEL_DISCORD] = False
@@ -269,6 +276,7 @@ async def _send_generic_webhook(title: str, body: str, payload: Dict[str, Any]) 
     # (設定保存後に DNS レコードが書き換えられる DNS リバインド攻撃を考慮)。
     try:
         from services import webhook_guard
+
         ok, _reason = await webhook_guard.validate_webhook_url(url)
     except Exception:  # noqa: BLE001
         ok = False  # 検証自体の失敗は安全側 (拒否)
@@ -291,8 +299,15 @@ async def _send_generic_webhook(title: str, body: str, payload: Dict[str, Any]) 
 
 
 def _send_email_sync(
-    host: str, port: int, user: str, password: str, mail_from: str,
-    to_list: List[str], subject: str, body: str, use_tls: bool,
+    host: str,
+    port: int,
+    user: str,
+    password: str,
+    mail_from: str,
+    to_list: List[str],
+    subject: str,
+    body: str,
+    use_tls: bool,
 ) -> str:
     """SMTP 送信 (同期)。asyncio.to_thread から呼ばれる。"""
     msg = EmailMessage()
@@ -363,9 +378,16 @@ async def deliver(
     """
     text = await build_notification_text(
         kind,
-        severity=severity, server_name=server_name, metric=metric,
-        value=value, unit=unit, operator=operator, threshold=threshold,
-        fired_at=fired_at, resolved_at=resolved_at, link=link,
+        severity=severity,
+        server_name=server_name,
+        metric=metric,
+        value=value,
+        unit=unit,
+        operator=operator,
+        threshold=threshold,
+        fired_at=fired_at,
+        resolved_at=resolved_at,
+        link=link,
     )
     title, body = text["title"], text["body"]
     payload = {

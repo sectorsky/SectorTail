@@ -30,6 +30,7 @@
          - `BrowseResult.parent` に実際の親 ID を埋めて「上へ」ボタンを機能させる。
    (3) ページングを実装 (Drive API は最大 1000 件 / ページ)。
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -44,13 +45,7 @@ from typing import Any
 from urllib.parse import quote as urlquote
 
 import httpx
-
-logger = logging.getLogger(__name__)
-
-# Google Drive ルートの表示名 (UI 侧で上書き可能だが、
-# サーバー返しの display_path に含めるべース名)
-_DRIVE_ROOT_DISPLAY_NAME = "My Drive"
-
+import re as _re
 from services.storage.base import (
     BaseStorageAdapter,
     BrowseResult,
@@ -60,11 +55,18 @@ from services.storage.base import (
     ValidationResult,
 )
 
+logger = logging.getLogger(__name__)
+
+# Google Drive ルートの表示名 (UI 侧で上書き可能だが、
+# サーバー返しの display_path に含めるべース名)
+_DRIVE_ROOT_DISPLAY_NAME = "My Drive"
+
+
+
 
 # 修正: OAuth 系で access_token 欠落を検知したときに出す共通メッセージ。
 _NO_ACCESS_TOKEN_MSG = (
-    "OAuth access_token is not set. Please complete OAuth login "
-    "and save the destination configuration first."
+    "OAuth access_token is not set. Please complete OAuth login and save the destination configuration first."
 )
 
 # 修正: 「マイドライブ」「root」など、UI から渡されうる「ルート相当」の別名。
@@ -78,7 +80,8 @@ _DRIVE_ROOT_ALIASES = {"", "root", "my drive", "mydrive", "/", "/root"}
 #       latin-1 にコーデックしようとして 'ascii' codec can't encode エラーを
 #       起こす。safe な parent ID かどうかを事前チェックし、
 #       不正なら root にフォールバックさせる。
-import re as _re
+
+
 _DRIVE_ID_SAFE_RE = _re.compile(r"^[A-Za-z0-9_\-]+$")
 
 
@@ -119,7 +122,7 @@ class S3StorageAdapter(BaseStorageAdapter):
     required_credentials: tuple[str, ...] = ("access_key_id", "secret_access_key", "bucket")
 
     MULTIPART_THRESHOLD = 16 * 1024 * 1024  # 16 MB
-    MULTIPART_CHUNK = 8 * 1024 * 1024        # 8  MB
+    MULTIPART_CHUNK = 8 * 1024 * 1024  # 8  MB
 
     def _client(self):
         import boto3
@@ -177,8 +180,14 @@ class S3StorageAdapter(BaseStorageAdapter):
                 for item in page.get("Contents") or []:
                     if item["Key"] == prefix:
                         continue
-                    out.append({"dir": False, "key": item["Key"], "size": int(item.get("Size", 0)),
-                                "modified": item["LastModified"].timestamp() if item.get("LastModified") else 0.0})
+                    out.append(
+                        {
+                            "dir": False,
+                            "key": item["Key"],
+                            "size": int(item.get("Size", 0)),
+                            "modified": item["LastModified"].timestamp() if item.get("LastModified") else 0.0,
+                        }
+                    )
             return out
 
         raw = await asyncio.to_thread(_run)
@@ -215,7 +224,9 @@ class S3StorageAdapter(BaseStorageAdapter):
                 use_threads=True,
             )
             client.upload_file(
-                file_path, bucket, key,
+                file_path,
+                bucket,
+                key,
                 ExtraArgs={"Metadata": {"md5": md5, "sha256": sha256}},
                 Config=cfg,
             )
@@ -230,14 +241,20 @@ class S3StorageAdapter(BaseStorageAdapter):
         verified = remote_size == size
         if not verified:
             return UploadResult(
-                False, location, False,
+                False,
+                location,
+                False,
                 f"s3 upload size mismatch (local={size}, remote={remote_size})",
             )
         return UploadResult(True, location, True, "remote-size-check")
 
     async def upload_temp_file(self, temp_path: str, directory: str) -> None:
         bucket = self.credentials["bucket"]
-        prefix = "/".join(part for part in [(self.remote_path or "").strip("/"), directory.strip("/"), os.path.basename(temp_path)] if part)
+        prefix = "/".join(
+            part
+            for part in [(self.remote_path or "").strip("/"), directory.strip("/"), os.path.basename(temp_path)]
+            if part
+        )
         await asyncio.to_thread(self._client().upload_file, temp_path, bucket, prefix)
 
 
@@ -276,7 +293,7 @@ class DriveStorageAdapter(BaseStorageAdapter):
             # 日本語フォルダ名がセットされていたケースに備えて、
             # ここで root に退避させる。
             logger.warning(
-                "Google Drive parent identifier looks unsafe (\"%s\") - falling back to root",
+                'Google Drive parent identifier looks unsafe ("%s") - falling back to root',
                 candidate[:40],
             )
             return "root"
@@ -457,9 +474,7 @@ class DriveStorageAdapter(BaseStorageAdapter):
                 # parent の表示パス (= current のひとつ上)
                 if parent_of_parent and parent_of_parent != "root":
                     try:
-                        pchain = await self._resolve_display_chain(
-                            client, token, parent_of_parent, chain_cache
-                        )
+                        pchain = await self._resolve_display_chain(client, token, parent_of_parent, chain_cache)
                         parent_display_path = " / ".join(pchain)
                     except Exception:  # noqa: BLE001
                         parent_display_path = _DRIVE_ROOT_DISPLAY_NAME
@@ -469,10 +484,7 @@ class DriveStorageAdapter(BaseStorageAdapter):
             while True:
                 params: dict[str, Any] = {
                     "q": q,
-                    "fields": (
-                        "nextPageToken,"
-                        "files(id,name,mimeType,size,modifiedTime,parents)"
-                    ),
+                    "fields": ("nextPageToken,files(id,name,mimeType,size,modifiedTime,parents)"),
                     "pageSize": 1000,
                     "spaces": "drive",
                     "supportsAllDrives": "true",
@@ -499,18 +511,15 @@ class DriveStorageAdapter(BaseStorageAdapter):
                         try:
                             # RFC3339 → epoch seconds
                             from datetime import datetime
-                            modified = datetime.fromisoformat(
-                                f["modifiedTime"].replace("Z", "+00:00")
-                            ).timestamp()
+
+                            modified = datetime.fromisoformat(f["modifiedTime"].replace("Z", "+00:00")).timestamp()
                         except Exception:  # noqa: BLE001
                             modified = 0.0
                     # 修正: 子エントリの display_path は
                     #       「<current_display_path> / <name>」 として UI に出し、
                     #       フォルダ ID そのものは path として伝える。
                     name = f.get("name", "")
-                    display_path = (
-                        f"{current_display_path} / {name}" if current_display_path else name
-                    )
+                    display_path = f"{current_display_path} / {name}" if current_display_path else name
                     entries.append(
                         RemoteEntry(
                             name=name,
@@ -552,10 +561,7 @@ class DriveStorageAdapter(BaseStorageAdapter):
         # 修正: 万一 folder_id に unsafe な値 (日本語 display_path など) が残っていた場合は
         #       システムトレースを付けてエラーを明示し、アップロードを中断する。
         if folder_id and folder_id != "root" and not _is_safe_drive_id(str(folder_id)):
-            msg = (
-                "Google Drive folder_id is not a valid identifier. "
-                "Re-select the destination folder via the picker."
-            )
+            msg = "Google Drive folder_id is not a valid identifier. Re-select the destination folder via the picker."
             logger.warning("%s value=%r", msg, str(folder_id)[:40])
             return UploadResult(False, "", False, msg)
         name = os.path.basename(file_path)
@@ -591,12 +597,16 @@ class DriveStorageAdapter(BaseStorageAdapter):
             return UploadResult(False, "", False, r.text[:500] or f"google_drive http {r.status_code}")
         if not verified:
             return UploadResult(
-                False, f"gdrive://{data.get('id', '')}", False,
+                False,
+                f"gdrive://{data.get('id', '')}",
+                False,
                 f"google_drive upload size mismatch (expected={size}, remote={data.get('size')})",
             )
         return UploadResult(True, f"gdrive://{data.get('id', '')}", True, "remote-size-check")
 
-    async def _resumable_upload(self, token: str, file_path: str, metadata: dict[str, Any], mime: str) -> httpx.Response:
+    async def _resumable_upload(
+        self, token: str, file_path: str, metadata: dict[str, Any], mime: str
+    ) -> httpx.Response:
         async with httpx.AsyncClient(timeout=None) as client:
             init = await client.post(
                 "https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,size&supportsAllDrives=true",
@@ -703,8 +713,11 @@ class OneDriveStorageAdapter(BaseStorageAdapter):
         else:
             url = "https://graph.microsoft.com/v1.0/me/drive/root/children"
         async with httpx.AsyncClient(timeout=30) as client:
-            r = await client.get(url, headers={"Authorization": f"Bearer {token}"},
-                                 params={"$top": 200, "$select": "id,name,size,folder,lastModifiedDateTime,parentReference"})
+            r = await client.get(
+                url,
+                headers={"Authorization": f"Bearer {token}"},
+                params={"$top": 200, "$select": "id,name,size,folder,lastModifiedDateTime,parentReference"},
+            )
         # 修正: 401 もフレンドリーに
         if r.status_code == 401:
             raise ValueError("OneDrive token expired (401). Please re-login.")
@@ -759,7 +772,9 @@ class OneDriveStorageAdapter(BaseStorageAdapter):
             return UploadResult(False, "", False, r.text[:500] or f"onedrive http {r.status_code}")
         if not verified:
             return UploadResult(
-                False, data.get("webUrl", name), False,
+                False,
+                data.get("webUrl", name),
+                False,
                 f"onedrive upload size mismatch (expected={size}, remote={data.get('size')})",
             )
         return UploadResult(True, data.get("webUrl", name), True, "remote-size-check")
@@ -774,8 +789,11 @@ class OneDriveStorageAdapter(BaseStorageAdapter):
         chunk = 5 * 1024 * 1024  # 5 MB
         size = os.path.getsize(file_path)
         async with httpx.AsyncClient(timeout=None) as client:
-            init = await client.post(create_url, headers={"Authorization": f"Bearer {token}"},
-                                     json={"item": {"@microsoft.graph.conflictBehavior": "replace"}})
+            init = await client.post(
+                create_url,
+                headers={"Authorization": f"Bearer {token}"},
+                json={"item": {"@microsoft.graph.conflictBehavior": "replace"}},
+            )
             init.raise_for_status()
             session_url = init.json()["uploadUrl"]
             with open(file_path, "rb") as fh:
@@ -799,7 +817,9 @@ class OneDriveStorageAdapter(BaseStorageAdapter):
         token = self.credentials.get("access_token")
         if not token:
             return
-        remote = posixpath.join((self.remote_path or "").strip("/"), directory.strip("/"), os.path.basename(temp_path)).strip("/")
+        remote = posixpath.join(
+            (self.remote_path or "").strip("/"), directory.strip("/"), os.path.basename(temp_path)
+        ).strip("/")
         url = f"https://graph.microsoft.com/v1.0/me/drive/root:/{remote}:/content"
         async with httpx.AsyncClient(timeout=120) as client:
             await client.put(url, headers={"Authorization": f"Bearer {token}"}, content=Path(temp_path).read_bytes())
@@ -918,7 +938,9 @@ class DropboxStorageAdapter(BaseStorageAdapter):
             return UploadResult(False, "", False, r.text[:500] or f"dropbox http {r.status_code}")
         if not verified:
             return UploadResult(
-                False, f"dropbox://{remote}", False,
+                False,
+                f"dropbox://{remote}",
+                False,
                 f"dropbox upload size mismatch (expected={size}, remote={data.get('size')})",
             )
         return UploadResult(True, f"dropbox://{remote}", True, "remote-size-check")
@@ -927,9 +949,11 @@ class DropboxStorageAdapter(BaseStorageAdapter):
         async with httpx.AsyncClient(timeout=None) as client:
             start_r = await client.post(
                 "https://content.dropboxapi.com/2/files/upload_session/start",
-                headers={"Authorization": f"Bearer {token}",
-                         "Dropbox-API-Arg": json.dumps({"close": False}),
-                         "Content-Type": "application/octet-stream"},
+                headers={
+                    "Authorization": f"Bearer {token}",
+                    "Dropbox-API-Arg": json.dumps({"close": False}),
+                    "Content-Type": "application/octet-stream",
+                },
                 content=b"",
             )
             start_r.raise_for_status()
@@ -947,10 +971,12 @@ class DropboxStorageAdapter(BaseStorageAdapter):
                             "https://content.dropboxapi.com/2/files/upload_session/finish",
                             headers={
                                 "Authorization": f"Bearer {token}",
-                                "Dropbox-API-Arg": json.dumps({
-                                    "cursor": {"session_id": session_id, "offset": offset},
-                                    "commit": {"path": remote, "mode": "overwrite"},
-                                }),
+                                "Dropbox-API-Arg": json.dumps(
+                                    {
+                                        "cursor": {"session_id": session_id, "offset": offset},
+                                        "commit": {"path": remote, "mode": "overwrite"},
+                                    }
+                                ),
                                 "Content-Type": "application/octet-stream",
                             },
                             content=chunk,
@@ -960,7 +986,9 @@ class DropboxStorageAdapter(BaseStorageAdapter):
                         "https://content.dropboxapi.com/2/files/upload_session/append_v2",
                         headers={
                             "Authorization": f"Bearer {token}",
-                            "Dropbox-API-Arg": json.dumps({"cursor": {"session_id": session_id, "offset": offset}, "close": False}),
+                            "Dropbox-API-Arg": json.dumps(
+                                {"cursor": {"session_id": session_id, "offset": offset}, "close": False}
+                            ),
                             "Content-Type": "application/octet-stream",
                         },
                         content=chunk,
@@ -973,7 +1001,9 @@ class DropboxStorageAdapter(BaseStorageAdapter):
         token = self.credentials.get("access_token")
         if not token:
             return
-        remote = "/" + posixpath.join((self.remote_path or "").strip("/"), directory.strip("/"), os.path.basename(temp_path)).strip("/")
+        remote = "/" + posixpath.join(
+            (self.remote_path or "").strip("/"), directory.strip("/"), os.path.basename(temp_path)
+        ).strip("/")
         async with httpx.AsyncClient(timeout=120) as client:
             await client.post(
                 "https://content.dropboxapi.com/2/files/upload",

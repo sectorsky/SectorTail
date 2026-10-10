@@ -8,6 +8,7 @@
 - filter_metrics_readable によるサーバースコープ二重評価と存在秘匿の検証
 - 保持期限超過データの自動削除 logic の検証
 """
+
 import asyncio
 import hashlib
 import unittest
@@ -115,10 +116,11 @@ class TestDetailConsentAndPersistence(unittest.IsolatedAsyncioTestCase):
                 self.player_hash = player_hash
                 self.sampled_at = sampled_at
 
-        with patch("services.player_presence.is_detail_enabled", return_value=True), \
-             patch("services.player_presence.get_or_create_salt", return_value=test_salt), \
-             patch("models.PlayerSessionHash", DummyPlayerSessionHash):
-
+        with (
+            patch("services.player_presence.is_detail_enabled", return_value=True),
+            patch("services.player_presence.get_or_create_salt", return_value=test_salt),
+            patch("models.PlayerSessionHash", DummyPlayerSessionHash),
+        ):
             now = datetime.now(timezone.utc)
             players = ["Alice", "Bob"]
             await player_presence.record_names_persistent(db, sid, players, now)
@@ -147,6 +149,7 @@ class TestMetricsPlayerDetailAnalytics(unittest.IsolatedAsyncioTestCase):
         detailed_analytics_enabled: True / consent_required: False で
         詳細集計スキーマが返ること (空スキーマ早期 return は廃止)"""
         from services import metrics_player_analysis
+
         db = AsyncMock()
         sid = "server-unconsented"
         since = datetime.now(timezone.utc) - timedelta(days=7)
@@ -164,9 +167,9 @@ class TestMetricsPlayerDetailAnalytics(unittest.IsolatedAsyncioTestCase):
             empty_scalar,  # 7d UU
             empty_scalar,  # 30d UU
             empty_scalar,  # period UU (count distinct)
-            empty_rows,    # min(sampled_at) ハッシュ別
-            empty_rows,    # 日別 distinct ハッシュ
-            empty_rows,    # 期間内全サンプル (滞在時間用)
+            empty_rows,  # min(sampled_at) ハッシュ別
+            empty_rows,  # 日別 distinct ハッシュ
+            empty_rows,  # 期間内全サンプル (滞在時間用)
         ]
 
         # [TSK-07] SQL 集約 (count(distinct) / min / strftime GROUP BY) を
@@ -177,13 +180,12 @@ class TestMetricsPlayerDetailAnalytics(unittest.IsolatedAsyncioTestCase):
             sampled_at = sa_column("sampled_at")
             player_hash = sa_column("player_hash")
 
-        with patch("services.player_presence.is_detail_enabled", return_value=False), \
-             patch("services.player_presence.get_salt_rotated_at", return_value=None), \
-             patch("models.PlayerSessionHash", MockPlayerSessionHash):
-
-            res = await metrics_player_analysis.compute_player_detail_analytics(
-                db, sid, since, until
-            )
+        with (
+            patch("services.player_presence.is_detail_enabled", return_value=False),
+            patch("services.player_presence.get_salt_rotated_at", return_value=None),
+            patch("models.PlayerSessionHash", MockPlayerSessionHash),
+        ):
+            res = await metrics_player_analysis.compute_player_detail_analytics(db, sid, since, until)
 
             # 同意状態 (旧ゲート) を偽にしても常時有効契約が返ること
             self.assertTrue(res["detailed_analytics_enabled"])
@@ -245,11 +247,11 @@ class TestMetricsPlayerDetailAnalytics(unittest.IsolatedAsyncioTestCase):
         period_res_mock.all.return_value = period_rows
 
         db.execute.side_effect = [
-            scalar_mock,      # 24h / 7d / 30d / period UU
+            scalar_mock,  # 24h / 7d / 30d / period UU
             scalar_mock,
             scalar_mock,
             scalar_mock,
-            min_seen_mock,    # min(sampled_at) ハッシュ別
+            min_seen_mock,  # min(sampled_at) ハッシュ別
             daily_rows_mock,  # 日別 distinct ハッシュ
             period_res_mock,  # 期間内全サンプル
         ]
@@ -262,10 +264,11 @@ class TestMetricsPlayerDetailAnalytics(unittest.IsolatedAsyncioTestCase):
             sampled_at = sa_column("sampled_at")
             player_hash = sa_column("player_hash")
 
-        with patch("services.player_presence.is_detail_enabled", return_value=True), \
-             patch("services.player_presence.get_salt_rotated_at", return_value="2026-09-01T00:00:00Z"), \
-             patch("models.PlayerSessionHash", MockPlayerSessionHash):
-
+        with (
+            patch("services.player_presence.is_detail_enabled", return_value=True),
+            patch("services.player_presence.get_salt_rotated_at", return_value="2026-09-01T00:00:00Z"),
+            patch("models.PlayerSessionHash", MockPlayerSessionHash),
+        ):
             res = await metrics_player_analysis.compute_player_detail_analytics(
                 db, sid, since, until, nominal_interval_seconds=10.0
             )
@@ -311,10 +314,11 @@ class TestMultiTenantOrgSummary(unittest.IsolatedAsyncioTestCase):
         async def mock_has_server_perm(d, u, perm, sid):
             return sid in ("srv-allowed-1", "srv-allowed-3")
 
-        with patch("services.permission_service.allowed_server_ids", side_effect=mock_allowed_server_ids), \
-             patch("services.permission_service.server_scope_allows", side_effect=lambda allowed, sid: sid in allowed), \
-             patch("services.permission_service.user_has_server_permission", side_effect=mock_has_server_perm):
-
+        with (
+            patch("services.permission_service.allowed_server_ids", side_effect=mock_allowed_server_ids),
+            patch("services.permission_service.server_scope_allows", side_effect=lambda allowed, sid: sid in allowed),
+            patch("services.permission_service.user_has_server_permission", side_effect=mock_has_server_perm),
+        ):
             readable = await filter_metrics_readable(db, user, server_ids)
 
             # 許可されたサーバーのみが返り、秘匿サーバーは存在すら漏らさない

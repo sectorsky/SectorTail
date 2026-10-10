@@ -6,6 +6,7 @@
 
 鍵の導出は SECRET_KEY を SHA-256 → base64 で Fernet キーに整形する。
 """
+
 from __future__ import annotations
 
 import base64

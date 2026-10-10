@@ -22,6 +22,7 @@
   import_session_service.compute_session_progress (§F-7 の重み付け・
   直近 30 秒移動平均の速度・ETA) で算出する。
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -140,7 +141,9 @@ async def create_import_session(
     """セッション作成 (archive / folder)。201 で id・名前候補・ポート候補・
     ストレージ情報を返し、DB に status='created' の行と監査 import.create を記録する。"""
     session = await svc.create_session(
-        db, user=current_user, import_type=payload.import_type,
+        db,
+        user=current_user,
+        import_type=payload.import_type,
         payload=payload.model_dump(exclude_none=True),
     )
     tolerance = max(100, int(settings.IMPORT_DECLARE_TOLERANCE_PERCENT))
@@ -210,7 +213,11 @@ async def list_import_sessions(
     if status is not None and status not in svc.SESSION_STATUSES:
         status = None
     sessions, total = await svc.list_sessions(
-        db, current_user, offset=offset, limit=limit, status=status,
+        db,
+        current_user,
+        offset=offset,
+        limit=limit,
+        status=status,
     )
     items = []
     for session in sessions:
@@ -240,8 +247,9 @@ def _required_header(request: Request, name: str) -> str:
     """必須ヘッダを取得する。欠落時は 400 IMPORT_VALIDATION (§F-3 形式)。"""
     value = request.headers.get(name)
     if value is None or value == "":
-        raise svc._err(400, "IMPORT_VALIDATION", "api.import.invalid_request",
-                       {"reason": "header_required", "header": name})
+        raise svc._err(
+            400, "IMPORT_VALIDATION", "api.import.invalid_request", {"reason": "header_required", "header": name}
+        )
     return value
 
 
@@ -251,8 +259,9 @@ def _int_header(request: Request, name: str) -> int:
     try:
         return int(raw)
     except (TypeError, ValueError):
-        raise svc._err(400, "IMPORT_VALIDATION", "api.import.invalid_request",
-                       {"reason": "header_invalid", "header": name}) from None
+        raise svc._err(
+            400, "IMPORT_VALIDATION", "api.import.invalid_request", {"reason": "header_invalid", "header": name}
+        ) from None
 
 
 def _float_header(request: Request, name: str) -> float:
@@ -261,8 +270,9 @@ def _float_header(request: Request, name: str) -> float:
     try:
         return float(raw)
     except (TypeError, ValueError):
-        raise svc._err(400, "IMPORT_VALIDATION", "api.import.invalid_request",
-                       {"reason": "header_invalid", "header": name}) from None
+        raise svc._err(
+            400, "IMPORT_VALIDATION", "api.import.invalid_request", {"reason": "header_invalid", "header": name}
+        ) from None
 
 
 @router.put("/sessions/{session_id}/chunks")
@@ -288,11 +298,14 @@ async def upload_import_chunk(
     """
     session = await svc.get_session_for_user(db, session_id, current_user)
     if session.import_type not in ("archive", "folder"):
-        raise svc._err(409, "IMPORT_INVALID_STATE", "api.import.invalid_state",
-                       {"status": session.status, "reason": "import_type_not_uploadable"})
+        raise svc._err(
+            409,
+            "IMPORT_INVALID_STATE",
+            "api.import.invalid_state",
+            {"status": session.status, "reason": "import_type_not_uploadable"},
+        )
     if session.status not in ("created", "uploading", "interrupted"):
-        raise svc._err(409, "IMPORT_INVALID_STATE", "api.import.invalid_state",
-                       {"status": session.status})
+        raise svc._err(409, "IMPORT_INVALID_STATE", "api.import.invalid_state", {"status": session.status})
     if session.status in ("created", "interrupted"):
         await svc.transition(db, session, "uploading")
         await db.commit()
@@ -300,7 +313,8 @@ async def upload_import_chunk(
 
     if session.import_type == "archive":
         result = await upload_svc.handle_archive_chunk(
-            db, session,
+            db,
+            session,
             chunk_index=_int_header(request, "X-Chunk-Index"),
             chunk_sha256=request.headers.get("X-Chunk-SHA256", ""),
             chunk_size=_int_header(request, "X-Chunk-Size"),
@@ -308,7 +322,8 @@ async def upload_import_chunk(
         )
     else:
         result = await upload_svc.handle_folder_file(
-            db, session,
+            db,
+            session,
             rel_path=_required_header(request, "X-File-Path"),
             declared_size=_int_header(request, "X-File-Size"),
             declared_mtime=_float_header(request, "X-File-Last-Modified"),
@@ -317,6 +332,7 @@ async def upload_import_chunk(
     if result.get("upload_complete"):
         await upload_svc.mark_upload_complete(db, session)
     return result
+
 
 # ──────────────────────────────────────────────
 # [今回追加: インポート刷新 Part 05] POST /sessions/{id}/commit (REQ-006 / REQ-026)
@@ -350,8 +366,12 @@ async def commit_import_session(
 
     # 終端状態からのコミットは拒否 (進行中への再コミットは冪等成功とする)
     if not session.commit_requested and session.status in ("completed", "failed", "cancelled", "expired"):
-        raise svc._err(409, "IMPORT_INVALID_STATE", "api.import.invalid_state",
-                       {"status": session.status, "reason": "commit_not_allowed"})
+        raise svc._err(
+            409,
+            "IMPORT_INVALID_STATE",
+            "api.import.invalid_state",
+            {"status": session.status, "reason": "commit_not_allowed"},
+        )
 
     first_commit = not session.commit_requested
 
@@ -362,8 +382,9 @@ async def commit_import_session(
     session.commit_requested = True
     session.last_heartbeat = datetime.now(timezone.utc)
     if first_commit:
-        await svc.audit_import(db, current_user, "import.commit", session,
-                               f"eula_accepted={bool(payload.eula_accepted)}")
+        await svc.audit_import(
+            db, current_user, "import.commit", session, f"eula_accepted={bool(payload.eula_accepted)}"
+        )
     await db.commit()
     await db.refresh(session)
 
@@ -381,4 +402,3 @@ async def commit_import_session(
         "commit_requested": session.commit_requested,
         "task_id": task_id,
     }
-

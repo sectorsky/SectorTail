@@ -16,6 +16,7 @@
 
 1 ファイル 300 行以内に収めるため、payload 構築と HTTP 送信を分割している。
 """
+
 from __future__ import annotations
 
 import json
@@ -41,14 +42,14 @@ _MASK = "********"
 # 資格情報セット解決
 # ---------------------------------------------------------------------------
 async def _resolve_credential(
-    db: Any, credential_id: str, kind_expected: str,
+    db: Any,
+    credential_id: str,
+    kind_expected: str,
 ) -> Optional[DiscordCredentialSet]:
     """ID から DiscordCredentialSet を解決。種別不一致 / 無効化済みは None。"""
     if not credential_id:
         return None
-    res = await db.execute(
-        select(DiscordCredentialSet).where(DiscordCredentialSet.id == credential_id)
-    )
+    res = await db.execute(select(DiscordCredentialSet).where(DiscordCredentialSet.id == credential_id))
     cred = res.scalar_one_or_none()
     if not cred:
         return None
@@ -103,7 +104,9 @@ def _build_embed(params: dict[str, Any]) -> Optional[dict[str, Any]]:
         embed["footer"] = {"text": footer[:2048]}
     if params.get("embed_timestamp"):
         embed["timestamp"] = datetime.now(timezone.utc).isoformat()
-    thumb = (params.get("embed_thumbnail_url") or "").strip() if isinstance(params.get("embed_thumbnail_url"), str) else ""
+    thumb = (
+        (params.get("embed_thumbnail_url") or "").strip() if isinstance(params.get("embed_thumbnail_url"), str) else ""
+    )
     if thumb:
         embed["thumbnail"] = {"url": thumb}
     image = (params.get("embed_image_url") or "").strip() if isinstance(params.get("embed_image_url"), str) else ""
@@ -120,11 +123,13 @@ def _build_embed(params: dict[str, Any]) -> Optional[dict[str, Any]]:
             value = str(f.get("value") or "").strip()
             if not name or not value:
                 continue
-            fields_out.append({
-                "name": name[:256],
-                "value": value[:1024],
-                "inline": bool(f.get("inline")),
-            })
+            fields_out.append(
+                {
+                    "name": name[:256],
+                    "value": value[:1024],
+                    "inline": bool(f.get("inline")),
+                }
+            )
         if fields_out:
             embed["fields"] = fields_out
 
@@ -159,7 +164,9 @@ def _build_payload(params: dict[str, Any]) -> dict[str, Any]:
 # Webhook 送信
 # ---------------------------------------------------------------------------
 async def _send_webhook(
-    url: str, payload: dict[str, Any], timeout: float,
+    url: str,
+    payload: dict[str, Any],
+    timeout: float,
 ) -> tuple[Optional[int], Optional[str], Optional[str]]:
     try:
         async with httpx.AsyncClient(timeout=timeout) as client:
@@ -180,7 +187,10 @@ async def _send_webhook(
 # Bot 送信 (services.discord_service.DiscordService を再利用)
 # ---------------------------------------------------------------------------
 async def _send_via_bot(
-    ctx: TaskExecContext, token: str, channel_id: str, payload: dict[str, Any],
+    ctx: TaskExecContext,
+    token: str,
+    channel_id: str,
+    payload: dict[str, Any],
 ) -> tuple[bool, str]:
     """discord.py の Client を一時起動して送信する軽量実装。
 
@@ -211,7 +221,7 @@ async def _send_via_bot(
             description=e.get("description") or None,
             color=e.get("color") if isinstance(e.get("color"), int) else None,
         )
-        for f in (e.get("fields") or []):
+        for f in e.get("fields") or []:
             if not isinstance(f, dict):
                 continue
             eb.add_field(
@@ -296,7 +306,9 @@ async def _h_discord_send(ctx: TaskExecContext) -> TaskExecResult:
 
 
 async def _exec_webhook(
-    ctx: TaskExecContext, payload: dict[str, Any], timeout: int,
+    ctx: TaskExecContext,
+    payload: dict[str, Any],
+    timeout: int,
 ) -> TaskExecResult:
     params = ctx.params
     cred_id = str(params.get("webhook_credential_id") or "").strip()
@@ -337,7 +349,9 @@ async def _exec_webhook(
 
 
 async def _exec_bot(
-    ctx: TaskExecContext, payload: dict[str, Any], timeout: int,
+    ctx: TaskExecContext,
+    payload: dict[str, Any],
+    timeout: int,
 ) -> TaskExecResult:
     import asyncio
 
@@ -357,7 +371,8 @@ async def _exec_bot(
         channel_id = str(params.get("channel_id") or "").strip()
     if not channel_id:
         return TaskExecResult(
-            ok=False, message="bot_channel_id_required",
+            ok=False,
+            message="bot_channel_id_required",
             detail={"mode": "bot", "credential_id": cred_id, "token": _MASK},
         )
 
@@ -368,7 +383,8 @@ async def _exec_bot(
         )
     except asyncio.TimeoutError:
         return TaskExecResult(
-            ok=False, message="discord_bot_timeout",
+            ok=False,
+            message="discord_bot_timeout",
             detail={
                 "mode": "bot",
                 "credential_id": cred_id,
@@ -379,7 +395,8 @@ async def _exec_bot(
         )
     except Exception as exc:  # noqa: BLE001
         return TaskExecResult(
-            ok=False, message=f"discord_bot_failed:{exc}",
+            ok=False,
+            message=f"discord_bot_failed:{exc}",
             detail={
                 "mode": "bot",
                 "credential_id": cred_id,

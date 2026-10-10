@@ -25,6 +25,7 @@ REQ-024 / REQ-026(完了/失敗/EULA/サニタイズ/スキップ)。
   asyncio.CancelledError は再送出する。
 - 失敗時は作りかけを回収し status='failed' + 安定コード + 監査 import.fail。
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -71,8 +72,7 @@ class _Phase4Aborted(Exception):
 # ──────────────────────────────────────────────
 
 
-async def _notify_import_completed(db, session: ImportSession, server: MinecraftServer,
-                                   config: dict[str, Any]) -> None:
+async def _notify_import_completed(db, session: ImportSession, server: MinecraftServer, config: dict[str, Any]) -> None:
     """完了通知を通知センターへ送る (REQ-022: サーバー名 + 確定ポート)。
 
     既存の ``NotificationService.create`` IF のみ利用する (保護リスト §C-3)。
@@ -95,8 +95,7 @@ async def _notify_import_completed(db, session: ImportSession, server: Minecraft
     await NotificationService.create(
         db,
         type="import",
-        title=(f"i18n:notif.import_completed?name={_i18n_param(server.name)}"
-               f"&port={server.port}"),
+        title=(f"i18n:notif.import_completed?name={_i18n_param(server.name)}&port={server.port}"),
         message="",
         detail=json.dumps(detail, ensure_ascii=False),
         server_id=server.id,
@@ -106,8 +105,7 @@ async def _notify_import_completed(db, session: ImportSession, server: Minecraft
     )
 
 
-async def _notify_import_failed(db, session: ImportSession, code: str,
-                                i18n_key: str, params: dict[str, Any]) -> None:
+async def _notify_import_failed(db, session: ImportSession, code: str, i18n_key: str, params: dict[str, Any]) -> None:
     """失敗通知を通知センターへ送る (REQ-022: エラーコード + i18n キー + 詳細導線)。
 
     detail JSON に安定エラーコード・i18n キー・パラメータ・セッション ID を
@@ -124,8 +122,7 @@ async def _notify_import_failed(db, session: ImportSession, code: str,
     await NotificationService.create(
         db,
         type="import",
-        title=(f"i18n:notif.import_failed?name={_i18n_param(session.target_server_name)}"
-               f"&code={_i18n_param(code)}"),
+        title=(f"i18n:notif.import_failed?name={_i18n_param(session.target_server_name)}&code={_i18n_param(code)}"),
         message="",
         detail=json.dumps(detail, ensure_ascii=False),
         server_id=session.server_id,
@@ -283,24 +280,31 @@ async def run_import_phase4(task_id: str, session_id: str) -> None:
                 try:
                     fmt = archives.detect_archive_format(archive_file, source_name)
                 except ValueError:
-                    await _fail("IMPORT_ARCHIVE_UNSUPPORTED", "api.import.archive_unsupported",
-                                {"file_name": source_name})
+                    await _fail(
+                        "IMPORT_ARCHIVE_UNSUPPORTED", "api.import.archive_unsupported", {"file_name": source_name}
+                    )
                     return
                 try:
                     report = await archives.extract_archive(
-                        archive_file, work_root, fmt=fmt, limits=archives.default_limits(),
+                        archive_file,
+                        work_root,
+                        fmt=fmt,
+                        limits=archives.default_limits(),
                     )
                 except archives.ExtractTooLarge as exc:
-                    await _fail("IMPORT_TOO_LARGE", "api.import.too_large",
-                                {"reason": exc.reason, "limit": exc.limit})
+                    await _fail("IMPORT_TOO_LARGE", "api.import.too_large", {"reason": exc.reason, "limit": exc.limit})
                     return
                 except archives.ArchiveInvalid as exc:
-                    await _fail("IMPORT_ARCHIVE_INVALID", "api.import.archive_invalid",
-                                {"reason": str(exc)})
+                    await _fail("IMPORT_ARCHIVE_INVALID", "api.import.archive_invalid", {"reason": str(exc)})
                     return
                 for warning in report.warnings:
-                    await svc.append_warning(db, session, str(warning.get("code") or "unsafe_entry"),
-                                             str(warning.get("path") or ""), str(warning.get("detail") or ""))
+                    await svc.append_warning(
+                        db,
+                        session,
+                        str(warning.get("code") or "unsafe_entry"),
+                        str(warning.get("path") or ""),
+                        str(warning.get("detail") or ""),
+                    )
                 # append_warning が session.config_json を更新するため、ローカルの
                 # config を再読込して同期する (古い辞書の上書きで警告を消さない)。
                 config = _load_config(session)
@@ -340,14 +344,22 @@ async def run_import_phase4(task_id: str, session_id: str) -> None:
             else:
                 server_type = detected.server_type
             if server_type not in minecraft_detect.ALLOWED_SERVER_TYPES:
-                await _fail("IMPORT_VALIDATION", "api.import.invalid_request",
-                            {"reason": "invalid_server_type", "server_type": server_type})
+                await _fail(
+                    "IMPORT_VALIDATION",
+                    "api.import.invalid_request",
+                    {"reason": "invalid_server_type", "server_type": server_type},
+                )
                 return
             if detected.ambiguous and not config.get("jar_file"):
-                await _fail("IMPORT_VALIDATION", "api.import.invalid_request",
-                            {"reason": "ambiguous_server", "candidates": detected.candidates})
+                await _fail(
+                    "IMPORT_VALIDATION",
+                    "api.import.invalid_request",
+                    {"reason": "ambiguous_server", "candidates": detected.candidates},
+                )
                 return
-            jar_file = str(config.get("jar_file") or detected.jar_file or ("" if server_type == "bedrock" else "server.jar"))
+            jar_file = str(
+                config.get("jar_file") or detected.jar_file or ("" if server_type == "bedrock" else "server.jar")
+            )
             mc_version = str(config.get("mc_version") or detected.mc_version or "")
             java_ver = get_required_java(mc_version) if mc_version and server_type != "bedrock" else 25
 
@@ -355,8 +367,7 @@ async def run_import_phase4(task_id: str, session_id: str) -> None:
             fixups = await asyncio.to_thread(os_fixups.apply_os_fixups, work_root, server_type=server_type)
             config["sanitized"] = list(fixups.get("renamed") or [])
             if fixups.get("renamed"):
-                await svc.audit_import(db, owner, "import.sanitize", session,
-                                       f"renamed={len(fixups['renamed'])}")
+                await svc.audit_import(db, owner, "import.sanitize", session, f"renamed={len(fixups['renamed'])}")
                 await db.flush()
 
             # ── ⑤ server.properties 既存キーのみ更新 (REQ-015) ──
@@ -392,8 +403,7 @@ async def run_import_phase4(task_id: str, session_id: str) -> None:
                 select(MinecraftServer.id).where(MinecraftServer.name == session.target_server_name).limit(1)
             )
             if result.first() is not None or (move and dest.exists()):
-                await _fail("IMPORT_NAME_IN_USE", "api.import.name_in_use",
-                            {"name": session.target_server_name})
+                await _fail("IMPORT_NAME_IN_USE", "api.import.name_in_use", {"name": session.target_server_name})
                 return
 
             # ── ⑧ アトミック配置 (同一 FS は rename、跨ぎは copytree+削除。REQ-017) ──
@@ -444,8 +454,7 @@ async def run_import_phase4(task_id: str, session_id: str) -> None:
             db.add(server)
             await db.flush()  # server.id を確定させる
             session.server_id = server.id
-            await svc.audit_import(db, owner, "import.complete", session,
-                                   f"server_id={server.id} port={server.port}")
+            await svc.audit_import(db, owner, "import.complete", session, f"server_id={server.id} port={server.port}")
 
             # ── ⑩ 完了 + ポート予約引き継ぎ (解放) + 永続化 ──
             await svc.transition(db, session, "completed")

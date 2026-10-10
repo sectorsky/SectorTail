@@ -23,6 +23,7 @@
     も対象にできるようにする。これにより、サーバー設定画面で手動追加した
     タグを「対象サーバー解決」「対象/除外サーバータグ評価」の両方で共通利用できる。
 """
+
 from __future__ import annotations
 
 import logging
@@ -88,18 +89,20 @@ def build_runtime_state(server_id: Optional[str]) -> dict[str, Any]:
             mem_t = termux_memory_info()
             disk_t = termux_disk_usage()
             # プロセス数: /proc の他プロセスエントリ読み取りが拒否されるため 0.0 とする。
-            metrics.update({
-                "host_cpu_percent": float(cpu_pct),
-                "host_ram_percent": float(mem_t["percent"]),
-                "host_ram_free_mb": float(mem_t["available_mb"]),
-                "host_swap_percent": 0.0,
-                "host_disk_percent": float(disk_t["percent"]),
-                "host_disk_free_gb": float(disk_t["free_gb"]),
-                "host_load_average": 0.0,
-                "host_process_count": 0.0,
-                "host_uptime_minutes": _host_uptime_minutes(),
-                "host_power_state": _power_state(),
-            })
+            metrics.update(
+                {
+                    "host_cpu_percent": float(cpu_pct),
+                    "host_ram_percent": float(mem_t["percent"]),
+                    "host_ram_free_mb": float(mem_t["available_mb"]),
+                    "host_swap_percent": 0.0,
+                    "host_disk_percent": float(disk_t["percent"]),
+                    "host_disk_free_gb": float(disk_t["free_gb"]),
+                    "host_load_average": 0.0,
+                    "host_process_count": 0.0,
+                    "host_uptime_minutes": _host_uptime_minutes(),
+                    "host_power_state": _power_state(),
+                }
+            )
             # disk I/O / ネット帯域は /proc/diskstats / /proc/net/dev が
             # 非 root で読めないため Termux では取得しない。
         except Exception as exc:  # noqa: BLE001
@@ -124,18 +127,20 @@ def build_runtime_state(server_id: Optional[str]) -> dict[str, Any]:
                 loadavg = psutil.getloadavg()  # type: ignore[attr-defined]
             except Exception:
                 pass
-            metrics.update({
-                "host_cpu_percent": float(cpu or 0.0),
-                "host_ram_percent": float(mem.percent or 0.0),
-                "host_ram_free_mb": float(mem.available / (1024 * 1024)),
-                "host_swap_percent": float(swap.percent or 0.0),
-                "host_disk_percent": float(disk.percent or 0.0),
-                "host_disk_free_gb": float(disk.free / (1024 ** 3)),
-                "host_load_average": float(loadavg[0]) if loadavg else 0.0,
-                "host_process_count": float(len(psutil.pids())),
-                "host_uptime_minutes": _host_uptime_minutes(),
-                "host_power_state": _power_state(),
-            })
+            metrics.update(
+                {
+                    "host_cpu_percent": float(cpu or 0.0),
+                    "host_ram_percent": float(mem.percent or 0.0),
+                    "host_ram_free_mb": float(mem.available / (1024 * 1024)),
+                    "host_swap_percent": float(swap.percent or 0.0),
+                    "host_disk_percent": float(disk.percent or 0.0),
+                    "host_disk_free_gb": float(disk.free / (1024**3)),
+                    "host_load_average": float(loadavg[0]) if loadavg else 0.0,
+                    "host_process_count": float(len(psutil.pids())),
+                    "host_uptime_minutes": _host_uptime_minutes(),
+                    "host_power_state": _power_state(),
+                }
+            )
             # 追加: disk I/O / ネット帯域 (サンプル間差分)
             metrics.update(_sample_disk_io())
             metrics.update(_sample_net_io())
@@ -227,9 +232,10 @@ def _power_state() -> str:
     """
     # [不具合1 修正] Termux では psutil.sensors_battery() は未実装・例外になり
     #   やすい。termux-api のコマンドを直接呼べばバッテリ状態も取れるが、
-            #   依存を増やさない方針のため Termux では "unknown" を返す。
+    #   依存を増やさない方針のため Termux では "unknown" を返す。
     #   Windows / Ubuntu では従来通り psutil を使う (挙動変化なし)。
     from core.platform_utils import is_termux
+
     if is_termux():
         return "unknown"
 
@@ -262,12 +268,8 @@ def _sample_disk_io() -> dict[str, float]:
         last_r = _LAST_DISK_IO.get("read_bytes", 0)
         last_w = _LAST_DISK_IO.get("write_bytes", 0)
         delta = max(0.001, now - last_ts) if last_ts > 0 else 1.0
-        bps = (
-            (c.read_bytes - last_r) + (c.write_bytes - last_w)
-        ) / delta if last_ts > 0 else 0.0
-        _LAST_DISK_IO.update(
-            ts=now, read_bytes=c.read_bytes, write_bytes=c.write_bytes
-        )
+        bps = ((c.read_bytes - last_r) + (c.write_bytes - last_w)) / delta if last_ts > 0 else 0.0
+        _LAST_DISK_IO.update(ts=now, read_bytes=c.read_bytes, write_bytes=c.write_bytes)
         return {"host_disk_io_mbps": max(0.0, bps / (1024 * 1024))}
     except Exception:
         return {}
@@ -329,7 +331,7 @@ def _sample_world_size(server_id: str, server_dir: str) -> tuple[float | None, f
                     total += os.path.getsize(os.path.join(root, f))
                 except OSError:
                     pass
-        gb = total / (1024 ** 3)
+        gb = total / (1024**3)
         prev = _LAST_WORLD_SIZE.get(server_id)
         growth_mb = None
         if prev is not None:
@@ -408,6 +410,7 @@ def _server_tags(server: Any) -> set[str]:
     """
     try:
         from .server_status_bridge import server_tags as _bridge_tags
+
         return _bridge_tags(server)
     except Exception:
         # フォールバック: 自動タグだけ

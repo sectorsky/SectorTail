@@ -12,6 +12,7 @@ Discord 資格情報セット — サービス層 (第3回追加)。
   - 継承時に「閲覧経由で機密値を読み出させない」ため、機密値は新規入力必須
   - 名称重複防止は (scope, server_id, name) の UNIQUE 制約に依存
 """
+
 from __future__ import annotations
 
 import logging
@@ -100,13 +101,12 @@ async def list_for_task_selection(
 
 
 async def get_credential(
-    db: AsyncSession, credential_id: str,
+    db: AsyncSession,
+    credential_id: str,
 ) -> Optional[DiscordCredentialSet]:
     if not credential_id:
         return None
-    res = await db.execute(
-        select(DiscordCredentialSet).where(DiscordCredentialSet.id == credential_id)
-    )
+    res = await db.execute(select(DiscordCredentialSet).where(DiscordCredentialSet.id == credential_id))
     return res.scalar_one_or_none()
 
 
@@ -202,7 +202,10 @@ async def inherit_from(
     これにより「閲覧経由で機密値を新セットに引き継ぐ」抜け道を作らない。
     """
     _validate_basic(
-        name=new_name, kind=source.kind, scope=scope or source.scope, server_id=server_id,
+        name=new_name,
+        kind=source.kind,
+        scope=scope or source.scope,
+        server_id=server_id,
     )
     if not new_secret_plain or not new_secret_plain.strip():
         raise ValueError("new_secret_value_required")
@@ -215,12 +218,8 @@ async def inherit_from(
         scope=new_scope,
         server_id=server_id if new_scope == "server" else None,
         secret_value=encrypt_str(new_secret_plain),
-        default_channel_id=(default_channel_id
-                            if default_channel_id is not None
-                            else source.default_channel_id) or "",
-        description=(description
-                     if description is not None
-                     else source.description) or "",
+        default_channel_id=(default_channel_id if default_channel_id is not None else source.default_channel_id) or "",
+        description=(description if description is not None else source.description) or "",
         is_enabled=bool(is_enabled),
     )
     db.add(new_cred)
@@ -230,7 +229,11 @@ async def inherit_from(
 
 
 def _validate_basic(
-    *, name: str, kind: str, scope: str, server_id: Optional[str],
+    *,
+    name: str,
+    kind: str,
+    scope: str,
+    server_id: Optional[str],
 ) -> None:
     if not name or not name.strip():
         raise ValueError("name_required")

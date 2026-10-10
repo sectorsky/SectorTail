@@ -16,6 +16,7 @@
          インシデント系は alert.incident.read / alert.incident.update。
          非 admin はサーバースコープ外のルール / インシデントを閲覧できない。
 """
+
 from __future__ import annotations
 
 import json
@@ -240,11 +241,17 @@ async def create_rule(
     )
     db.add(rule)
     audit_service.record(
-        db, AuditAction.ALERT_RULE_CREATE, actor=current_user,
+        db,
+        AuditAction.ALERT_RULE_CREATE,
+        actor=current_user,
         target=rule.name or rule.metric,
-        detail={"metric": rule.metric, "operator": rule.operator,
-                "threshold": rule.threshold, "severity": rule.severity,
-                "server_id": rule.server_id},
+        detail={
+            "metric": rule.metric,
+            "operator": rule.operator,
+            "threshold": rule.threshold,
+            "severity": rule.severity,
+            "server_id": rule.server_id,
+        },
         request=request,
     )
     await db.commit()
@@ -269,7 +276,11 @@ async def update_rule(
     data = body.model_dump(exclude_unset=True)
     for key, value in data.items():
         if key in ("channels", "schedule_config", "action_config"):
-            setattr(rule, key, json.dumps(value if value is not None else (["web"] if key == "channels" else {}), ensure_ascii=False))
+            setattr(
+                rule,
+                key,
+                json.dumps(value if value is not None else (["web"] if key == "channels" else {}), ensure_ascii=False),
+            )
         elif key == "unit" and (value is None or value == ""):
             metric = data.get("metric", rule.metric)
             rule.unit = str(alert_engine.METRIC_DEFS.get(metric, {}).get("unit", ""))
@@ -279,8 +290,11 @@ async def update_rule(
         rule.unit = str(alert_engine.METRIC_DEFS.get(rule.metric, {}).get("unit", ""))
     rule.updated_at = datetime.now(timezone.utc)
     audit_service.record(
-        db, AuditAction.ALERT_RULE_UPDATE, actor=current_user,
-        target=rule.name or rule.metric, detail={"rule_id": rule.id},
+        db,
+        AuditAction.ALERT_RULE_UPDATE,
+        actor=current_user,
+        target=rule.name or rule.metric,
+        detail={"rule_id": rule.id},
         request=request,
     )
     await db.commit()
@@ -301,8 +315,11 @@ async def delete_rule(
     if not await _check_scope(db, current_user, rule.server_id):
         raise HTTPException(403, detail="i18n:api.servers.forbidden_scope?key=alert.rule.write")
     audit_service.record(
-        db, AuditAction.ALERT_RULE_DELETE, actor=current_user,
-        target=rule.name or rule.metric, detail={"rule_id": rule.id},
+        db,
+        AuditAction.ALERT_RULE_DELETE,
+        actor=current_user,
+        target=rule.name or rule.metric,
+        detail={"rule_id": rule.id},
         request=request,
     )
     await db.delete(rule)
@@ -325,7 +342,9 @@ async def toggle_rule(
     rule.is_enabled = not rule.is_enabled
     rule.updated_at = datetime.now(timezone.utc)
     audit_service.record(
-        db, AuditAction.ALERT_RULE_TOGGLE, actor=current_user,
+        db,
+        AuditAction.ALERT_RULE_TOGGLE,
+        actor=current_user,
         target=rule.name or rule.metric,
         detail={"rule_id": rule.id, "is_enabled": rule.is_enabled},
         request=request,
@@ -357,11 +376,12 @@ async def list_incidents(
     is_admin = getattr(current_user, "role", "user") == "admin"
     allowed = None if is_admin else await perms.allowed_server_ids(db, current_user)
     visible = [
-        inc for inc in rows
+        inc
+        for inc in rows
         if is_admin or (inc.server_id is not None and perms.server_scope_allows(allowed, inc.server_id))
     ]
     total = len(visible)
-    page = visible[offset:offset + limit]
+    page = visible[offset : offset + limit]
     return AlertIncidentsResponse(
         incidents=[await _incident_out(db, inc) for inc in page],
         total=total,
@@ -380,19 +400,27 @@ async def get_incident(
     if not await _check_scope(db, current_user, inc.server_id):
         raise HTTPException(403, detail="i18n:api.servers.forbidden_scope?key=alert.incident.read")
     entries = (
-        await db.execute(
-            select(AlertIncidentEntry)
-            .where(AlertIncidentEntry.incident_id == incident_id)
-            .order_by(AlertIncidentEntry.created_at.asc())
+        (
+            await db.execute(
+                select(AlertIncidentEntry)
+                .where(AlertIncidentEntry.incident_id == incident_id)
+                .order_by(AlertIncidentEntry.created_at.asc())
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     return AlertIncidentDetailOut(
         incident=await _incident_out(db, inc),
         entries=[
             AlertIncidentEntryOut(
-                id=e.id, incident_id=e.incident_id, entry_type=e.entry_type,
-                actor=e.actor or "", body=e.body or "",
-                detail=_parse_json_dict(e.detail, {}), created_at=e.created_at,
+                id=e.id,
+                incident_id=e.incident_id,
+                entry_type=e.entry_type,
+                actor=e.actor or "",
+                body=e.body or "",
+                detail=_parse_json_dict(e.detail, {}),
+                created_at=e.created_at,
             )
             for e in entries
         ],
@@ -425,10 +453,14 @@ async def update_incident(
                 409,
                 detail=f"i18n:alerts.invalid_transition?from={inc.status}&to={new_status}",
             )
-        db.add(AlertIncidentEntry(
-            incident_id=inc.id, entry_type="status", actor=actor,
-            detail=json.dumps({"from": inc.status, "to": new_status}, ensure_ascii=False),
-        ))
+        db.add(
+            AlertIncidentEntry(
+                incident_id=inc.id,
+                entry_type="status",
+                actor=actor,
+                detail=json.dumps({"from": inc.status, "to": new_status}, ensure_ascii=False),
+            )
+        )
         inc.status = new_status
         if new_status == "acknowledged":
             inc.acknowledged_by = actor
@@ -437,24 +469,33 @@ async def update_incident(
             inc.resolved_by = actor
 
     if body.assignee_id is not None:
-        db.add(AlertIncidentEntry(
-            incident_id=inc.id, entry_type="assignee", actor=actor,
-            detail=json.dumps({"assignee_id": body.assignee_id}, ensure_ascii=False),
-        ))
+        db.add(
+            AlertIncidentEntry(
+                incident_id=inc.id,
+                entry_type="assignee",
+                actor=actor,
+                detail=json.dumps({"assignee_id": body.assignee_id}, ensure_ascii=False),
+            )
+        )
         inc.assignee_id = body.assignee_id or None
 
     if body.comment:
-        db.add(AlertIncidentEntry(
-            incident_id=inc.id, entry_type="comment", actor=actor,
-            body=body.comment[:2000],
-        ))
+        db.add(
+            AlertIncidentEntry(
+                incident_id=inc.id,
+                entry_type="comment",
+                actor=actor,
+                body=body.comment[:2000],
+            )
+        )
 
     inc.updated_at = now
     audit_service.record(
-        db, AuditAction.ALERT_INCIDENT_UPDATE, actor=current_user,
+        db,
+        AuditAction.ALERT_INCIDENT_UPDATE,
+        actor=current_user,
         target=incident_id,
-        detail={"status": body.status, "assignee": body.assignee_id,
-                "has_comment": bool(body.comment)},
+        detail={"status": body.status, "assignee": body.assignee_id, "has_comment": bool(body.comment)},
         request=request,
     )
     await db.commit()
@@ -490,29 +531,29 @@ async def execute_incident_action(
         raise HTTPException(403, detail="i18n:api.servers.forbidden_scope?key=alert.action.execute")
     # サーバー依存権限をサーバー単位で再評価する (グローバル require_permission だけに頼らない)。
     if getattr(current_user, "role", "user") != "admin":
-        ok = await perms.user_has_server_permission(
-            db, current_user, "alert.action.execute", inc.server_id
-        )
+        ok = await perms.user_has_server_permission(db, current_user, "alert.action.execute", inc.server_id)
         if not ok:
             raise HTTPException(403, detail="i18n:api.servers.forbidden_scope?key=alert.action.execute")
 
-    server = (
-        await db.execute(select(MinecraftServer).where(MinecraftServer.id == inc.server_id))
-    ).scalars().first()
+    server = (await db.execute(select(MinecraftServer).where(MinecraftServer.id == inc.server_id))).scalars().first()
     if server is None:
         raise HTTPException(404, detail="i18n:api.servers.not_found")
 
     # クールダウン判定 (監査ログベース)。
     cutoff = datetime.now(timezone.utc) - timedelta(seconds=EXECUTE_COOLDOWN_SECONDS)
     recent = (
-        await db.execute(
-            select(AuditLog)
-            .where(AuditLog.action == AuditAction.ALERT_ACTION_EXECUTE)
-            .where(AuditLog.target == server.name)
-            .where(AuditLog.timestamp >= cutoff)
-            .limit(1)
+        (
+            await db.execute(
+                select(AuditLog)
+                .where(AuditLog.action == AuditAction.ALERT_ACTION_EXECUTE)
+                .where(AuditLog.target == server.name)
+                .where(AuditLog.timestamp >= cutoff)
+                .limit(1)
+            )
         )
-    ).scalars().first()
+        .scalars()
+        .first()
+    )
     if recent is not None:
         raise HTTPException(
             429,
@@ -520,15 +561,23 @@ async def execute_incident_action(
         )
 
     result = await alert_service.execute_approved_action(
-        inc, server, body.action, getattr(current_user, "username", ""),
+        inc,
+        server,
+        body.action,
+        getattr(current_user, "username", ""),
     )
-    db.add(AlertIncidentEntry(
-        incident_id=inc.id, entry_type="action",
-        actor=getattr(current_user, "username", ""),
-        detail=json.dumps({"action": body.action, "result": result}, ensure_ascii=False)[:2000],
-    ))
+    db.add(
+        AlertIncidentEntry(
+            incident_id=inc.id,
+            entry_type="action",
+            actor=getattr(current_user, "username", ""),
+            detail=json.dumps({"action": body.action, "result": result}, ensure_ascii=False)[:2000],
+        )
+    )
     audit_service.record(
-        db, AuditAction.ALERT_ACTION_EXECUTE, actor=current_user,
+        db,
+        AuditAction.ALERT_ACTION_EXECUTE,
+        actor=current_user,
         target=server.name,
         detail={"incident_id": inc.id, "action": body.action, "result": result},
         request=request,

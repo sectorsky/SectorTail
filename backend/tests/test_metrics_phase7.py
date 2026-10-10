@@ -11,6 +11,7 @@
   - capabilities が連携設定有無を supported/reason へ正しく反映する
   - エラーメッセージにパスワード等の秘密情報が含まれない
 """
+
 import asyncio
 import json
 import socket
@@ -168,34 +169,36 @@ def test_parse_advanced_metrics_empty():
 
 # ── JMX パース ──────────────────────────────────────────────
 def test_parse_jolokia_memory():
-    payload = json.dumps({
-        "value": {"HeapMemoryUsage": {"used": 512 * 1024 * 1024, "max": 2048 * 1024 * 1024}}
-    })
+    payload = json.dumps({"value": {"HeapMemoryUsage": {"used": 512 * 1024 * 1024, "max": 2048 * 1024 * 1024}}})
     out = parse_jolokia_memory(payload)
     assert out["jvm_heap_used_mb"] == 512.0
     assert out["jvm_heap_max_mb"] == 2048.0
 
 
 def test_parse_jolokia_gc_time():
-    payload = json.dumps({
-        "value": {
-            "G1 Young Generation": {"CollectionTime": 1200},
-            "G1 Old Generation": {"CollectionTime": 300},
+    payload = json.dumps(
+        {
+            "value": {
+                "G1 Young Generation": {"CollectionTime": 1200},
+                "G1 Old Generation": {"CollectionTime": 300},
+            }
         }
-    })
+    )
     assert parse_jolokia_gc_time(payload) == 1500.0
     assert parse_jolokia_gc_time("{}") is None
 
 
 def test_parse_prometheus_jvm():
-    text = "\n".join([
-        "# HELP jvm_memory_used_bytes ...",
-        'jvm_memory_used_bytes{area="heap",id="G1 Eden"} 1.0E8',
-        'jvm_memory_used_bytes{area="heap",id="G1 Old"} 1.0E8',
-        'jvm_memory_used_bytes{area="nonheap",id="Metaspace"} 5.0E7',
-        'jvm_memory_max_bytes{area="heap",id="G1 Old"} 4.294967296E9',
-        'jvm_gc_collection_seconds_sum{gc="G1 Young"} 12.5',
-    ])
+    text = "\n".join(
+        [
+            "# HELP jvm_memory_used_bytes ...",
+            'jvm_memory_used_bytes{area="heap",id="G1 Eden"} 1.0E8',
+            'jvm_memory_used_bytes{area="heap",id="G1 Old"} 1.0E8',
+            'jvm_memory_used_bytes{area="nonheap",id="Metaspace"} 5.0E7',
+            'jvm_memory_max_bytes{area="heap",id="G1 Old"} 4.294967296E9',
+            'jvm_gc_collection_seconds_sum{gc="G1 Young"} 12.5',
+        ]
+    )
     out = parse_prometheus_jvm(text)
     assert out["jvm_heap_used_mb"] == round(2.0e8 / 1024 / 1024, 1)
     assert out["jvm_heap_max_mb"] == 4096.0
@@ -211,9 +214,7 @@ def test_probe_jvm_metrics_not_configured():
 
 
 def test_probe_jvm_metrics_rejects_non_loopback():
-    used, mx, gc, status, err = asyncio.run(
-        probe_jvm_metrics("http://169.254.169.254/latest/meta-data", 1.0)
-    )
+    used, mx, gc, status, err = asyncio.run(probe_jvm_metrics("http://169.254.169.254/latest/meta-data", 1.0))
     assert (used, mx, gc) == (None, None, None)
     assert status == STATUS_NOT_SUPPORTED
     assert err == ERR_JMX_HOST_NOT_ALLOWED
@@ -266,10 +267,8 @@ class _FakeProc:
 def test_probe_world_metrics_ex_forge_without_rcon():
     probe = ForgeMetricsProbe()
     proc = _FakeProc(["Total: 42"])
-    entity, tile, chunks, wload, status, err = asyncio.run(
-        probe.probe_world_metrics_ex(proc, timeout=2.0, rcon=None)
-    )
-    assert entity == 42                    # コンソール経由の既存取得は維持
+    entity, tile, chunks, wload, status, err = asyncio.run(probe.probe_world_metrics_ex(proc, timeout=2.0, rcon=None))
+    assert entity == 42  # コンソール経由の既存取得は維持
     assert tile is None and chunks is None and wload is None  # 捏造しない
     assert status == STATUS_PARTIAL
     assert err == ERR_RCON_NOT_CONFIGURED
@@ -278,9 +277,7 @@ def test_probe_world_metrics_ex_forge_without_rcon():
 def test_probe_world_metrics_ex_vanilla_without_rcon():
     probe = VanillaMetricsProbe()
     proc = _FakeProc([])
-    entity, tile, chunks, wload, status, err = asyncio.run(
-        probe.probe_world_metrics_ex(proc, timeout=2.0, rcon=None)
-    )
+    entity, tile, chunks, wload, status, err = asyncio.run(probe.probe_world_metrics_ex(proc, timeout=2.0, rcon=None))
     assert entity is None and tile is None and chunks is None
     assert status == STATUS_NOT_SUPPORTED
     assert err == ERR_RCON_NOT_CONFIGURED

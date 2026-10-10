@@ -20,6 +20,7 @@ Controls server start/stop/restart, reads logs via WebSocket
   優先順位は「サーバー個別設定 (DB) → 全体設定 (app_settings)」で、
   どちらも取得不能なら安全側 (再起動しない) に倒す。
 """
+
 import asyncio
 import glob
 import logging
@@ -37,6 +38,7 @@ from core.config import settings
 from core.platform_utils import is_termux, process_cpu_percent_safe
 from services.java_manager import ensure_java
 from services.neoforge_version import derive_mc_version as _neoforge_derive_mc_version
+
 # [改修①-2] 起動コマンド生成を単一ソース (services/launch_command.py) へ集約。
 # 実起動と設定画面プレビューが同じロジックを使うため両者は常に一致する。
 from services.launch_command import build_launch_argv, find_modded_argfile
@@ -49,6 +51,7 @@ logger = logging.getLogger(__name__)
 # フロントエンド (ConsoleViewer) がこの形式を検出して現在言語 (ja/en) に翻訳する。
 def _i18n_msg(key: str, **params) -> str:
     from urllib.parse import quote
+
     qs = ""
     if params:
         qs = "?" + "&".join(f"{k}={quote(str(v))}" for k, v in params.items())
@@ -88,9 +91,17 @@ def _absolutize_executable_path(exe_path: str) -> str:
 class MinecraftProcess:
     """Java版サーバーのプロセス管理"""
 
-    def __init__(self, server_id: str, server_dir: str, jar_file: str,
-                 java_path: str, min_mem: str, max_mem: str, jvm_args: str,
-                 launch_file: Optional[str] = None):
+    def __init__(
+        self,
+        server_id: str,
+        server_dir: str,
+        jar_file: str,
+        java_path: str,
+        min_mem: str,
+        max_mem: str,
+        jvm_args: str,
+        launch_file: Optional[str] = None,
+    ):
         self.server_id = server_id
         self.server_dir = server_dir
         self.jar_file = jar_file
@@ -104,7 +115,7 @@ class MinecraftProcess:
 
         self.process: Optional[asyncio.subprocess.Process] = None
         self.pid: Optional[int] = None
-        self.log_buffer: List[str] =[]
+        self.log_buffer: List[str] = []
         self.log_subscribers: Set[asyncio.Queue] = set()
         self.started_at: Optional[datetime] = None
         self._reading = False
@@ -135,9 +146,9 @@ class MinecraftProcess:
         マルチエンコーディング対応 (_decode_line) で文字化けを防ぐ。
         """
         self._reading = True
-        crash_keywords =[
+        crash_keywords = [
             "java.lang.UnsupportedClassVersionError",
-            "Exception in thread \"main\"",
+            'Exception in thread "main"',
             "Crash report saved to",
             "A fatal error has been detected by the Java Runtime Environment",
             "Failed to start the minecraft server",
@@ -147,15 +158,13 @@ class MinecraftProcess:
         ]
         while self._reading and self.process and self.process.stdout:
             try:
-                raw = await asyncio.wait_for(
-                    self.process.stdout.readline(), timeout=1.0
-                )
+                raw = await asyncio.wait_for(self.process.stdout.readline(), timeout=1.0)
                 if not raw:
                     break
                 decoded = _decode_line(raw).rstrip()
                 if decoded:
                     await self._broadcast(decoded)
-                    
+
                     if self.status == "running":
                         for kw in crash_keywords:
                             if kw in decoded:
@@ -213,10 +222,7 @@ class MinecraftProcess:
             return True
         except Exception as e:
             # [TSK-04] 診断性向上: 解決済み argv と cwd を ERROR ログに含める。
-            logger.error(
-                f"Failed to start server {self.server_id}: {e} "
-                f"(cmd={cmd!r}, cwd={self.server_dir})"
-            )
+            logger.error(f"Failed to start server {self.server_id}: {e} (cmd={cmd!r}, cwd={self.server_dir})")
             self.status = "crashed"
             return False
 
@@ -235,7 +241,7 @@ class MinecraftProcess:
         if self.status in ("stopped", "stopping"):
             self.status = "stopped"
             return
-            
+
         if self.status == "crashed":
             return
 
@@ -267,17 +273,13 @@ class MinecraftProcess:
 
             async with AsyncSessionLocal() as db:
                 result = await db.execute(
-                    select(MinecraftServer.auto_restart).where(
-                        MinecraftServer.id == self.server_id
-                    )
+                    select(MinecraftServer.auto_restart).where(MinecraftServer.id == self.server_id)
                 )
                 value = result.scalar_one_or_none()
                 if value is not None:
                     return bool(value)
         except Exception as exc:  # noqa: BLE001
-            logger.debug(
-                f"auto_restart flag read failed for {self.server_id}: {exc}"
-            )
+            logger.debug(f"auto_restart flag read failed for {self.server_id}: {exc}")
         # 個別設定が取れない場合は全体設定にフォールバック
         try:
             from services.app_settings_helper import get_app_setting_bool
@@ -299,12 +301,8 @@ class MinecraftProcess:
             await asyncio.sleep(5)
             if self.status != "crashed":
                 return  # 手動で停止/再起動された等
-            logger.warning(
-                f"Server {self.server_id} auto-restarting after crash (code={returncode})"
-            )
-            await self._broadcast(
-                _i18n_msg("console.auto_restarting", seconds=5)
-            )
+            logger.warning(f"Server {self.server_id} auto-restarting after crash (code={returncode})")
+            await self._broadcast(_i18n_msg("console.auto_restarting", seconds=5))
             self.status = "starting"
             ok = await self.start()
             if not ok:
@@ -325,9 +323,10 @@ class MinecraftProcess:
             return False
 
     async def get_online_player_names(self, timeout: float = 3.0):
-        response=await self._send_and_capture("list", timeout=timeout, pattern=re.compile(r"players online", re.I))
-        if not response: return None
-        tail=response.split(":",1)[-1].replace("\n",",").strip()
+        response = await self._send_and_capture("list", timeout=timeout, pattern=re.compile(r"players online", re.I))
+        if not response:
+            return None
+        tail = response.split(":", 1)[-1].replace("\n", ",").strip()
         return [x.strip() for x in tail.split(",") if x.strip() and not x.strip().isdigit()]
 
     async def get_online_player_count(self, timeout: float = 5.0) -> Optional[int]:
@@ -387,7 +386,7 @@ class MinecraftProcess:
         """
         if not self.pid:
             return {"cpu": 0.0, "memory_mb": 0.0}
-        
+
         # 生存確認
         if not psutil.pid_exists(self.pid):
             if self.status in ("running", "starting", "stopping"):
@@ -464,9 +463,7 @@ class BedrockProcess(MinecraftProcess):
         #   そのまま spawn すると不可解な Exec format error 等になるため、
         #   ここで明示的に起動を拒否し、理由をコンソールへ通知する。
         if is_termux():
-            logger.error(
-                f"Server {self.server_id}: Bedrock Dedicated Server is not supported on Termux"
-            )
+            logger.error(f"Server {self.server_id}: Bedrock Dedicated Server is not supported on Termux")
             # [改修①-2/i18n] ハードコード日本語を廃止し i18n キーで配信する。
             await self._broadcast(_i18n_msg("console.bedrock_not_supported_termux"))
             self.status = "crashed"
@@ -508,10 +505,7 @@ class BedrockProcess(MinecraftProcess):
             logger.info(f"Bedrock server {self.server_id} started (PID={self.pid})")
             return True
         except Exception as e:
-            logger.error(
-                f"Failed to start Bedrock server {self.server_id}: {e} "
-                f"(exe={exe}, cwd={self.server_dir})"
-            )
+            logger.error(f"Failed to start Bedrock server {self.server_id}: {e} (exe={exe}, cwd={self.server_dir})")
             self.status = "crashed"
             return False
 
@@ -540,7 +534,6 @@ class BedrockProcess(MinecraftProcess):
         return True
 
 
-
 class FabricProcess(MinecraftProcess):
     """
     Fabric サーバー専用プロセス管理。
@@ -551,7 +544,7 @@ class FabricProcess(MinecraftProcess):
 
     def _clean_jvm_args(self) -> list[str]:
         """jvm_args から Fabric メタトークンを除いた JVM オプションリストを返す"""
-        result =[]
+        result = []
         for token in (self.jvm_args or "").split():
             if not any(token.startswith(p) for p in self._META_PREFIXES):
                 result.append(token)
@@ -591,16 +584,10 @@ class FabricProcess(MinecraftProcess):
             self.status = "running"
             asyncio.create_task(self._read_output())
             asyncio.create_task(self._watch_process())
-            logger.info(
-                f"Fabric server {self.server_id} started (PID={self.pid}) "
-                f"cmd={cmd!r}"
-            )
+            logger.info(f"Fabric server {self.server_id} started (PID={self.pid}) cmd={cmd!r}")
             return True
         except Exception as e:
-            logger.error(
-                f"Failed to start Fabric server {self.server_id}: {e} "
-                f"(cmd={cmd!r}, cwd={self.server_dir})"
-            )
+            logger.error(f"Failed to start Fabric server {self.server_id}: {e} (cmd={cmd!r}, cwd={self.server_dir})")
             self.status = "crashed"
             return False
 
@@ -618,7 +605,8 @@ class ForgeProcess(MinecraftProcess):
             return m.group(1)
 
         matches = sorted(
-            p for p in glob.glob(os.path.join(self.server_dir, "libraries", "net", "minecraftforge", "forge", "*"))
+            p
+            for p in glob.glob(os.path.join(self.server_dir, "libraries", "net", "minecraftforge", "forge", "*"))
             if os.path.isdir(p)
         )
         if matches:
@@ -701,10 +689,7 @@ class ForgeProcess(MinecraftProcess):
         # run.sh / argfile 経由起動でも先頭は java 実行ファイルのため共通適用。
         if cmd:
             cmd[0] = _absolutize_executable_path(cmd[0])
-        launch_mode = (
-            "argfile" if argfile_path
-            else ("run_script" if os.path.isfile(run_script_path) else "jar_direct")
-        )
+        launch_mode = "argfile" if argfile_path else ("run_script" if os.path.isfile(run_script_path) else "jar_direct")
 
         env = os.environ.copy()
         if self.java_path and self.java_path != "java":
@@ -728,21 +713,15 @@ class ForgeProcess(MinecraftProcess):
                 cwd=self.server_dir,
                 env=env,
             )
-            self.pid        = self.process.pid
+            self.pid = self.process.pid
             self.started_at = datetime.now(timezone.utc)
             self.status = "running"
             asyncio.create_task(self._read_output())
             asyncio.create_task(self._watch_process())
-            logger.info(
-                f"Forge server {self.server_id} started (PID={self.pid}) "
-                f"mode={launch_mode} cmd={cmd!r}"
-            )
+            logger.info(f"Forge server {self.server_id} started (PID={self.pid}) mode={launch_mode} cmd={cmd!r}")
             return True
         except Exception as e:
-            logger.error(
-                f"Failed to start Forge server {self.server_id}: {e} "
-                f"(cmd={cmd!r}, cwd={self.server_dir})"
-            )
+            logger.error(f"Failed to start Forge server {self.server_id}: {e} (cmd={cmd!r}, cwd={self.server_dir})")
             self.status = "crashed"
             return False
 
@@ -774,7 +753,8 @@ class NeoForgeProcess(ForgeProcess):
 
         # フォールバック: libraries/net/neoforged/neoforge/* を走査
         matches = sorted(
-            p for p in glob.glob(
+            p
+            for p in glob.glob(
                 os.path.join(
                     self.server_dir,
                     "libraries",
@@ -848,10 +828,7 @@ class NeoForgeProcess(ForgeProcess):
         # [TSK-04] 起動 argv 先頭トークン (java_path) の防御的絶対パス化。
         if cmd:
             cmd[0] = _absolutize_executable_path(cmd[0])
-        launch_mode = (
-            "argfile" if argfile_path
-            else ("run_script" if os.path.isfile(run_script_path) else "jar_direct")
-        )
+        launch_mode = "argfile" if argfile_path else ("run_script" if os.path.isfile(run_script_path) else "jar_direct")
 
         env = os.environ.copy()
         if self.java_path and self.java_path != "java":
@@ -875,27 +852,22 @@ class NeoForgeProcess(ForgeProcess):
                 cwd=self.server_dir,
                 env=env,
             )
-            self.pid        = self.process.pid
+            self.pid = self.process.pid
             self.started_at = datetime.now(timezone.utc)
             self.status = "running"
             asyncio.create_task(self._read_output())
             asyncio.create_task(self._watch_process())
-            logger.info(
-                f"NeoForge server {self.server_id} started (PID={self.pid}) "
-                f"mode={launch_mode} cmd={cmd!r}"
-            )
+            logger.info(f"NeoForge server {self.server_id} started (PID={self.pid}) mode={launch_mode} cmd={cmd!r}")
             return True
         except Exception as e:
-            logger.error(
-                f"Failed to start NeoForge server {self.server_id}: {e} "
-                f"(cmd={cmd!r}, cwd={self.server_dir})"
-            )
+            logger.error(f"Failed to start NeoForge server {self.server_id}: {e} (cmd={cmd!r}, cwd={self.server_dir})")
             self.status = "crashed"
             return False
 
 
 class MinecraftManager:
     """全サーバーのプロセスを一元管理"""
+
     _processes: Dict[str, MinecraftProcess] = {}
 
     @classmethod

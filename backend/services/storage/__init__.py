@@ -1,4 +1,5 @@
 """保存先アダプタレジストリ。"""
+
 from services.storage.base import (
     BaseStorageAdapter,
     BrowseResult,

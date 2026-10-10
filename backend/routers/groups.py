@@ -29,6 +29,7 @@
 (group_permission_keys / group_allowed_server_ids / user_has_permission /
 user_has_server_permission)。
 """
+
 from typing import Any, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -39,12 +40,24 @@ from sqlalchemy.orm import selectinload
 from core.security import require_permission
 from database import get_db
 from models import (
-    AuditLog, GroupMember, GroupPermissionGrant, GroupRole, MinecraftServer,
-    Permission, Role, RolePermission, User, Usergroup,
+    AuditLog,
+    GroupMember,
+    GroupPermissionGrant,
+    GroupRole,
+    MinecraftServer,
+    Permission,
+    Role,
+    RolePermission,
+    User,
+    Usergroup,
 )
 from schemas import (
-    GroupCreate, GroupMembersSet, GroupOut, GroupPermissionGrantSet,
-    GroupRolesSet, GroupUpdate,
+    GroupCreate,
+    GroupMembersSet,
+    GroupOut,
+    GroupPermissionGrantSet,
+    GroupRolesSet,
+    GroupUpdate,
 )
 from services import audit_service
 from services import delegation_service as deleg
@@ -60,8 +73,12 @@ def _err(status_code: int, i18n_key: str) -> HTTPException:
 
 
 def _audit(
-    db: AsyncSession, actor: User, action: str, target: str,
-    request: Optional[Request], detail: Any = None,
+    db: AsyncSession,
+    actor: User,
+    action: str,
+    target: str,
+    request: Optional[Request],
+    detail: Any = None,
 ):
     """[今回改修] 監査記録は services/audit_service.py に一元化。"""
     audit_service.record(db, action, actor=actor, target=target, detail=detail, request=request)
@@ -76,12 +93,18 @@ async def _revoke_member_sessions(db: AsyncSession, user_ids: List[str]) -> List
 
 
 async def _notify_members(
-    actor: User, group_name: str, change: str, user_ids: List[str],
+    actor: User,
+    group_name: str,
+    change: str,
+    user_ids: List[str],
 ) -> None:
     """[今回追加] グループ由来の権限変更の影響メンバーへ権限変更 / セッション失効通知。"""
     for uid in user_ids:
         await secnotify.notify_permission_changed(
-            uid, actor=actor.username, change=f"group:{group_name}", detail=change,
+            uid,
+            actor=actor.username,
+            change=f"group:{group_name}",
+            detail=change,
         )
         await secnotify.notify_sessions_revoked(uid, reason="permission_change")
 
@@ -102,18 +125,30 @@ async def _get_group_or_404(db: AsyncSession, group_id: str) -> Usergroup:
 
 
 async def _serialize_group(db: AsyncSession, group: Usergroup) -> dict:
-    members = (await db.execute(
-        select(User)
-        .join(GroupMember, GroupMember.user_id == User.id)
-        .where(GroupMember.group_id == group.id)
-        .order_by(User.username.asc())
-    )).scalars().all()
-    roles = (await db.execute(
-        select(Role)
-        .join(GroupRole, GroupRole.role_id == Role.id)
-        .where(GroupRole.group_id == group.id)
-        .order_by(Role.name.asc())
-    )).scalars().all()
+    members = (
+        (
+            await db.execute(
+                select(User)
+                .join(GroupMember, GroupMember.user_id == User.id)
+                .where(GroupMember.group_id == group.id)
+                .order_by(User.username.asc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    roles = (
+        (
+            await db.execute(
+                select(Role)
+                .join(GroupRole, GroupRole.role_id == Role.id)
+                .where(GroupRole.group_id == group.id)
+                .order_by(Role.name.asc())
+            )
+        )
+        .scalars()
+        .all()
+    )
 
     member_ids = [m.id for m in members]
     member_briefs = [
@@ -126,17 +161,10 @@ async def _serialize_group(db: AsyncSession, group: Usergroup) -> dict:
         }
         for m in members
     ]
-    role_briefs = [
-        {"id": r.id, "name": r.name, "is_system_role": r.is_system_role}
-        for r in roles
-    ]
+    role_briefs = [{"id": r.id, "name": r.name, "is_system_role": r.is_system_role} for r in roles]
 
     # グループ由来の permission key (ロール由来部分)
-    role_permission_keys = sorted({
-        pk
-        for r in roles
-        for pk in await _role_keys(db, r.id)
-    })
+    role_permission_keys = sorted({pk for r in roles for pk in await _role_keys(db, r.id)})
 
     # グループ個別権限
     # [改修⑤] メンバー不在のグループでも grants を返す
@@ -144,27 +172,31 @@ async def _serialize_group(db: AsyncSession, group: Usergroup) -> dict:
     #  グループ個別権限が保存・表示されない不具合の一因だった)。
     grants = []
     if True:
-        rows = (await db.execute(
-            select(GroupPermissionGrant, Permission.key, MinecraftServer.name)
-            .join(Permission, Permission.id == GroupPermissionGrant.permission_id)
-            .outerjoin(MinecraftServer, MinecraftServer.id == GroupPermissionGrant.server_id)
-            .where(GroupPermissionGrant.group_id == group.id)
-            .order_by(Permission.key.asc())
-        )).all()
+        rows = (
+            await db.execute(
+                select(GroupPermissionGrant, Permission.key, MinecraftServer.name)
+                .join(Permission, Permission.id == GroupPermissionGrant.permission_id)
+                .outerjoin(MinecraftServer, MinecraftServer.id == GroupPermissionGrant.server_id)
+                .where(GroupPermissionGrant.group_id == group.id)
+                .order_by(Permission.key.asc())
+            )
+        ).all()
         for g, key, sname in rows:
-            grants.append({
-                "id": g.id,
-                "group_id": g.group_id,
-                "permission_key": key,
-                "effect": g.effect,
-                "server_id": g.server_id,
-                "server_name": sname,
-                "expires_at": g.expires_at,
-                "reason": g.reason or "",
-                "is_active": perms._is_grant_active(g),
-                "created_at": g.created_at,
-                "updated_at": g.updated_at,
-            })
+            grants.append(
+                {
+                    "id": g.id,
+                    "group_id": g.group_id,
+                    "permission_key": key,
+                    "effect": g.effect,
+                    "server_id": g.server_id,
+                    "server_name": sname,
+                    "expires_at": g.expires_at,
+                    "reason": g.reason or "",
+                    "is_active": perms._is_grant_active(g),
+                    "created_at": g.created_at,
+                    "updated_at": g.updated_at,
+                }
+            )
 
     return {
         "id": group.id,
@@ -183,11 +215,13 @@ async def _serialize_group(db: AsyncSession, group: Usergroup) -> dict:
 
 async def _role_keys(db: AsyncSession, role_id: str) -> List[str]:
     """指定ロールが持つ permission key 一覧 (RolePermission 経由)。"""
-    rows = (await db.execute(
-        select(Permission.key)
-        .join(RolePermission, RolePermission.permission_id == Permission.id)
-        .where(RolePermission.role_id == role_id)
-    )).all()
+    rows = (
+        await db.execute(
+            select(Permission.key)
+            .join(RolePermission, RolePermission.permission_id == Permission.id)
+            .where(RolePermission.role_id == role_id)
+        )
+    ).all()
     return [r[0] for r in rows]
 
 
@@ -195,9 +229,7 @@ async def _validate_member_ids(db: AsyncSession, user_ids: List[str]) -> None:
     ids = list(dict.fromkeys(user_ids or []))
     if not ids:
         return
-    rows = (await db.execute(
-        select(User.id).where(User.id.in_(ids))
-    )).all()
+    rows = (await db.execute(select(User.id).where(User.id.in_(ids)))).all()
     existing = {r[0] for r in rows}
     missing = [i for i in ids if i not in existing]
     if missing:
@@ -208,17 +240,13 @@ async def _validate_role_ids(db: AsyncSession, role_ids: List[str]) -> None:
     ids = list(dict.fromkeys(role_ids or []))
     if not ids:
         return
-    rows = (await db.execute(
-        select(Role).where(Role.id.in_(ids))
-    )).all()
+    rows = (await db.execute(select(Role).where(Role.id.in_(ids)))).all()
     existing = {r.id for r in rows}
     missing = [i for i in ids if i not in existing]
     if missing:
         raise _err(400, "groups.error_unknown_role")
     # システム admin ロールのグループ付与を禁止
-    admin_role = (await db.execute(
-        select(Role).where(Role.name == perms.SYSTEM_ROLE_ADMIN)
-    )).scalar_one_or_none()
+    admin_role = (await db.execute(select(Role).where(Role.name == perms.SYSTEM_ROLE_ADMIN))).scalar_one_or_none()
     if admin_role is not None and admin_role.id in existing:
         raise _err(400, "groups.error_cannot_grant_system_admin")
 
@@ -234,9 +262,7 @@ async def list_groups(
     _=Depends(require_permission("group.read")),
 ):
     """グループ一覧 (メンバー数 / ロール数の集計込み)。"""
-    groups = (await db.execute(
-        select(Usergroup).order_by(Usergroup.name.asc())
-    )).scalars().all()
+    groups = (await db.execute(select(Usergroup).order_by(Usergroup.name.asc()))).scalars().all()
     result = []
     for g in groups:
         d = await _serialize_group(db, g)
@@ -270,9 +296,7 @@ async def create_group(
     current_user=Depends(require_permission("group.create")),
 ):
     # 名称重複チェック
-    exists = (await db.execute(
-        select(Usergroup).where(Usergroup.name == payload.name)
-    )).scalar_one_or_none()
+    exists = (await db.execute(select(Usergroup).where(Usergroup.name == payload.name))).scalar_one_or_none()
     if exists is not None:
         raise _err(400, "groups.error_name_taken")
 
@@ -311,9 +335,9 @@ async def update_group(
 
     new_name = data.get("name")
     if new_name is not None and new_name != group.name:
-        dup = (await db.execute(
-            select(Usergroup).where(Usergroup.name == new_name, Usergroup.id != group.id)
-        )).scalar_one_or_none()
+        dup = (
+            await db.execute(select(Usergroup).where(Usergroup.name == new_name, Usergroup.id != group.id))
+        ).scalar_one_or_none()
         if dup is not None:
             raise _err(400, "groups.error_name_taken")
         group.name = new_name
@@ -359,9 +383,7 @@ async def set_group_members(
     await _validate_member_ids(db, payload.user_ids)
 
     new_ids = set(dict.fromkeys(payload.user_ids or []))
-    current = (await db.execute(
-        select(GroupMember).where(GroupMember.group_id == group.id)
-    )).scalars().all()
+    current = (await db.execute(select(GroupMember).where(GroupMember.group_id == group.id))).scalars().all()
     current_by_user = {m.user_id: m for m in current}
     for uid, link in current_by_user.items():
         if uid not in new_ids:
@@ -372,7 +394,8 @@ async def set_group_members(
 
     # [今回追加] メンバー変更は旧・新双方のメンバーの権限に影響するため双方を失効
     affected = await _revoke_member_sessions(
-        db, list(new_ids) + list(current_by_user.keys()),
+        db,
+        list(new_ids) + list(current_by_user.keys()),
     )
     _audit(db, current_user, "group.members.update", group.name, request)
     await db.commit()
@@ -400,9 +423,7 @@ async def set_group_roles(
         raise _err(403, key)
 
     new_ids = set(dict.fromkeys(payload.role_ids or []))
-    current = (await db.execute(
-        select(GroupRole).where(GroupRole.group_id == group.id)
-    )).scalars().all()
+    current = (await db.execute(select(GroupRole).where(GroupRole.group_id == group.id))).scalars().all()
     current_by_role = {r.role_id: r for r in current}
     for rid, link in current_by_role.items():
         if rid not in new_ids:
@@ -450,37 +471,45 @@ async def upsert_group_permission_grant(
       自分が持たない権限を付与不可 (services/delegation_service.py)。
     """
     group = await _get_group_or_404(db, group_id)
-    perm = (await db.execute(
-        select(Permission).where(Permission.key == payload.permission_key)
-    )).scalar_one_or_none()
+    perm = (await db.execute(select(Permission).where(Permission.key == payload.permission_key))).scalar_one_or_none()
     if perm is None:
         raise _err(400, "groups.error_unknown_permission")
     if payload.server_id:
         if not perms.is_server_scoped_permission(payload.permission_key):
             raise _err(400, "groups.error_grant_scope_not_allowed")
-        srv = (await db.execute(
-            select(MinecraftServer.id).where(MinecraftServer.id == payload.server_id)
-        )).scalar_one_or_none()
+        srv = (
+            await db.execute(select(MinecraftServer.id).where(MinecraftServer.id == payload.server_id))
+        ).scalar_one_or_none()
         if srv is None:
             raise _err(400, "groups.error_unknown_server")
     # [今回追加] 委任制約
     ok, key = await deleg.validate_permission_grant(
-        db, current_user, payload.permission_key, payload.server_id or None,
+        db,
+        current_user,
+        payload.permission_key,
+        payload.server_id or None,
     )
     if not ok:
         raise _err(403, key)
 
     grant = await upsert_group_grant(
-        db, group, perm, payload.effect, payload.server_id or None,
-        payload.expires_at, payload.reason,
+        db,
+        group,
+        perm,
+        payload.effect,
+        payload.server_id or None,
+        payload.expires_at,
+        payload.reason,
     )
     # [今回追加] グループ個別権限の付与 / 更新は全メンバーの権限に影響する
     affected = await _revoke_member_sessions(db, [m.user_id for m in group.member_links])
-    _audit(db, current_user, "group.permission_grant.upsert",
-           f"{group.name}:{payload.permission_key}", request)
+    _audit(db, current_user, "group.permission_grant.upsert", f"{group.name}:{payload.permission_key}", request)
     await db.commit()
     await _notify_members(
-        current_user, group.name, f"grant:{payload.permission_key}", affected,
+        current_user,
+        group.name,
+        f"grant:{payload.permission_key}",
+        affected,
     )
     grants = (await _serialize_group(db, group))["permission_grants"]
     return next(g for g in grants if g["id"] == grant.id)
@@ -495,12 +524,14 @@ async def delete_group_permission_grant(
     current_user=Depends(require_permission("group.grant")),
 ):
     group = await _get_group_or_404(db, group_id)
-    grant = (await db.execute(
-        select(GroupPermissionGrant).where(
-            GroupPermissionGrant.id == grant_id,
-            GroupPermissionGrant.group_id == group.id,
+    grant = (
+        await db.execute(
+            select(GroupPermissionGrant).where(
+                GroupPermissionGrant.id == grant_id,
+                GroupPermissionGrant.group_id == group.id,
+            )
         )
-    )).scalar_one_or_none()
+    ).scalar_one_or_none()
     if grant is None:
         raise _err(404, "groups.error_grant_not_found")
     # [今回追加] グループ個別権限の剥奪は全メンバーの権限に影響する

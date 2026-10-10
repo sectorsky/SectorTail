@@ -21,6 +21,7 @@
   AsyncSessionLocal で独立セッションを開いて記録する。
   失敗しても本体処理 (権限変更など) を失敗させないよう、例外はログのみ。
 """
+
 from __future__ import annotations
 
 import logging
@@ -32,11 +33,11 @@ from services import audit_service
 logger = logging.getLogger(__name__)
 
 # 監査ログへ記録するセキュリティイベント名 (旧: 通知イベント名)。
-EVENT_PERMISSION_CHANGED = "security.permission_changed"    # 権限変更 (旧: 対象ユーザー宛通知)
-EVENT_HIGH_RISK = "security.high_risk_operation"            # 高危険操作 (旧: 管理者宛通知)
-EVENT_GRANT_EXPIRING = "security.grant_expiring"            # 期限付き権限の失効前
-EVENT_GRANT_EXPIRED = "security.grant_expired"              # 権限失効
-EVENT_SESSIONS_REVOKED = "security.sessions_revoked"        # セッション失効
+EVENT_PERMISSION_CHANGED = "security.permission_changed"  # 権限変更 (旧: 対象ユーザー宛通知)
+EVENT_HIGH_RISK = "security.high_risk_operation"  # 高危険操作 (旧: 管理者宛通知)
+EVENT_GRANT_EXPIRING = "security.grant_expiring"  # 期限付き権限の失効前
+EVENT_GRANT_EXPIRED = "security.grant_expired"  # 権限失効
+EVENT_SESSIONS_REVOKED = "security.sessions_revoked"  # セッション失効
 
 
 async def record_security_event(
@@ -52,7 +53,8 @@ async def record_security_event(
     try:
         async with AsyncSessionLocal() as session:
             audit_service.record(
-                session, event,
+                session,
+                event,
                 actor=None,  # 実行者は detail.actor に記録する (system 起因と区別)
                 target=target,
                 detail=detail or {},

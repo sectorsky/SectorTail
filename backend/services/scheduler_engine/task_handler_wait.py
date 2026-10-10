@@ -14,6 +14,7 @@
 
 1 ファイル 300 行制約のため、ロジックは小さなヘルパーに分割している。
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -120,11 +121,11 @@ def _compute_weekly_seconds(params: dict[str, Any], tz_name: str) -> tuple[int, 
         return 0, "weekdays_empty"
     h, m, s = _parse_time_of_day(params.get("time_of_day"))
     base = now_in(tz_name)
-    base_w = (base.isoweekday() % 7)  # 月=1..日=7 → 0=日 表現
+    base_w = base.isoweekday() % 7  # 月=1..日=7 → 0=日 表現
     candidate: datetime | None = None
     for offset in range(0, 8):
         day = base + timedelta(days=offset)
-        dw = (day.isoweekday() % 7)
+        dw = day.isoweekday() % 7
         if dw not in weekdays:
             continue
         target = day.replace(hour=h, minute=m, second=s, microsecond=0)
@@ -191,8 +192,10 @@ async def _h_wait(ctx: TaskExecContext) -> TaskExecResult:
     if seconds <= 0:
         # 0 秒は「即時継続」として成功扱い (履歴で識別できるよう detail に明示)
         return TaskExecResult(
-            ok=True, message=f"wait_skipped:{mode}:{reason}",
-            detail=detail, skipped=(reason != "ok"),
+            ok=True,
+            message=f"wait_skipped:{mode}:{reason}",
+            detail=detail,
+            skipped=(reason != "ok"),
         )
 
     try:
@@ -205,5 +208,7 @@ async def _h_wait(ctx: TaskExecContext) -> TaskExecResult:
         return TaskExecResult(ok=False, message=f"wait_failed:{exc}", detail=detail)
 
     return TaskExecResult(
-        ok=True, message=f"waited:{mode}:{seconds}s", detail=detail,
+        ok=True,
+        message=f"waited:{mode}:{seconds}s",
+        detail=detail,
     )

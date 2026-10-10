@@ -9,6 +9,7 @@
     - validate_config
 OAuth を使うアダプタは refresh_auth を追加で実装する。
 """
+
 from __future__ import annotations
 
 import json
@@ -22,6 +23,7 @@ from typing import Any
 # ---------------------------------------------------------------------------
 # Data classes
 # ---------------------------------------------------------------------------
+
 
 @dataclass
 class UploadResult:
@@ -50,6 +52,7 @@ class RemoteEntry:
     path        : 親から子へ遷移する際に使う識別子。クラウド系ではフォルダ ID を入れる。
     display_path: UI に表示するパス（ヒューマンリーダブル）。
     """
+
     name: str
     path: str
     is_dir: bool
@@ -95,6 +98,7 @@ class ValidationResult:
 # Base adapter
 # ---------------------------------------------------------------------------
 
+
 class BaseStorageAdapter(ABC):
     storage_type: str = "base"
     required_credentials: tuple[str, ...] = ()
@@ -124,6 +128,7 @@ class BaseStorageAdapter(ABC):
                     # normalize_targets を通して使うことが望ましいが、安全網として)。
                     try:
                         from services.storage_service import _decrypt_credentials  # local import
+
                         self.credentials = _decrypt_credentials(raw) or {}
                     except Exception:  # noqa: BLE001
                         self.credentials = {}

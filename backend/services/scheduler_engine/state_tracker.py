@@ -9,6 +9,7 @@
   - クールダウン / デバウンス / スロットリング
 を判定する。
 """
+
 from __future__ import annotations
 
 from collections import defaultdict, deque

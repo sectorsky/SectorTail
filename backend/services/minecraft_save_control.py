@@ -23,6 +23,7 @@ Minecraft ライブバックアップ用の保存制御 (save-off / save-all flu
     サーバーの保存状態 (= ディスク書き込み停止状態) を残さない。
   - Windows / Ubuntu いずれでも動作する (subprocess.stdin 経由のため OS 差異なし)。
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -155,9 +156,7 @@ async def freeze_world_writes(
         ok_flush = await _send(proc, "save-all flush")
         if ok_flush:
             # 3) flush 完了待機
-            done = await _wait_for_log(
-                proc, _FLUSH_DONE_PATTERNS, flush_timeout, flush_start_index
-            )
+            done = await _wait_for_log(proc, _FLUSH_DONE_PATTERNS, flush_timeout, flush_start_index)
             if not done:
                 logger.warning(
                     "save-control: 'save-all flush' did not report completion within %.1fs; "

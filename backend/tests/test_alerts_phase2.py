@@ -12,6 +12,7 @@
   - 通知チャネルの検証 (未知チャネルの排除)
   - 通知テンプレートに秘密情報を含まないこと
 """
+
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
@@ -39,8 +40,7 @@ from services.audit_service import sanitize_detail
 UTC = timezone.utc
 
 
-def _sample(epoch: float, value, state: str = "running", status: str = "ok",
-            tps_status: str = "ok", duration_ms=50):
+def _sample(epoch: float, value, state: str = "running", status: str = "ok", tps_status: str = "ok", duration_ms=50):
     """テスト用サンプル (SimpleNamespace)。value=None は欠測を表す。"""
     return SimpleNamespace(
         sampled_at=datetime.fromtimestamp(epoch, UTC),
@@ -59,7 +59,7 @@ def _sample(epoch: float, value, state: str = "running", status: str = "ok",
 
 # ── 閾値境界 ──────────────────────────────────────────────────
 def test_compare_boundaries():
-    assert compare(90.0, "ge", 90.0) is True   # 境界値を含む
+    assert compare(90.0, "ge", 90.0) is True  # 境界値を含む
     assert compare(90.0, "gt", 90.0) is False  # 境界値を含まない
     assert compare(90.0, "le", 90.0) is True
     assert compare(90.0, "lt", 90.0) is False
@@ -71,11 +71,13 @@ def test_compare_boundaries():
 def test_threshold_boundary_exact_fires():
     base = datetime(2026, 9, 1, tzinfo=UTC).timestamp()
     samples = [_sample(base + i * 10, 90.0) for i in range(3)]
-    res = evaluate_samples(samples, metric="cpu_percent", operator="ge",
-                           threshold=90.0, duration_seconds=0, nominal_interval_seconds=10)
+    res = evaluate_samples(
+        samples, metric="cpu_percent", operator="ge", threshold=90.0, duration_seconds=0, nominal_interval_seconds=10
+    )
     assert res["breach"] is True
-    res2 = evaluate_samples(samples, metric="cpu_percent", operator="gt",
-                            threshold=90.0, duration_seconds=0, nominal_interval_seconds=10)
+    res2 = evaluate_samples(
+        samples, metric="cpu_percent", operator="gt", threshold=90.0, duration_seconds=0, nominal_interval_seconds=10
+    )
     assert res2["breach"] is False
 
 
@@ -86,11 +88,12 @@ def test_missing_sample_is_not_normal():
     # 直近 1 サンプルのみの連鎖 = 持続時間 60 秒未達で発火しない。
     samples = [
         _sample(base, 95.0),
-        _sample(base + 10, None),          # 欠測
+        _sample(base + 10, None),  # 欠測
         _sample(base + 20, 95.0),
     ]
-    res = evaluate_samples(samples, metric="cpu_percent", operator="ge",
-                           threshold=90.0, duration_seconds=60, nominal_interval_seconds=10)
+    res = evaluate_samples(
+        samples, metric="cpu_percent", operator="ge", threshold=90.0, duration_seconds=60, nominal_interval_seconds=10
+    )
     assert res["breach"] is False
     assert res["eval_status"] == EVAL_OK
 
@@ -99,8 +102,9 @@ def test_last_sample_missing_does_not_fire_or_recover():
     base = datetime(2026, 9, 1, tzinfo=UTC).timestamp()
     samples = [_sample(base + i * 10, 95.0) for i in range(5)]
     samples.append(_sample(base + 50, None))  # 直近が欠測
-    res = evaluate_samples(samples, metric="cpu_percent", operator="ge",
-                           threshold=90.0, duration_seconds=0, nominal_interval_seconds=10)
+    res = evaluate_samples(
+        samples, metric="cpu_percent", operator="ge", threshold=90.0, duration_seconds=0, nominal_interval_seconds=10
+    )
     assert res["eval_status"] == EVAL_MISSING
     assert res["breach"] is False
     assert res["recovered"] is False  # 欠測で復旧扱いにしない
@@ -109,8 +113,9 @@ def test_last_sample_missing_does_not_fire_or_recover():
 def test_stopped_server_is_not_evaluated_as_normal():
     base = datetime(2026, 9, 1, tzinfo=UTC).timestamp()
     samples = [_sample(base, 95.0), _sample(base + 10, None, state="stopped")]
-    res = evaluate_samples(samples, metric="cpu_percent", operator="ge",
-                           threshold=90.0, duration_seconds=0, nominal_interval_seconds=10)
+    res = evaluate_samples(
+        samples, metric="cpu_percent", operator="ge", threshold=90.0, duration_seconds=0, nominal_interval_seconds=10
+    )
     assert res["eval_status"] == EVAL_NOT_RUNNING
     assert res["breach"] is False
     assert res["recovered"] is False  # 停止を復旧として扱わない
@@ -119,8 +124,9 @@ def test_stopped_server_is_not_evaluated_as_normal():
 def test_not_measured_tps_is_explicit():
     base = datetime(2026, 9, 1, tzinfo=UTC).timestamp()
     samples = [_sample(base, None, tps_status="not_supported")]
-    res = evaluate_samples(samples, metric="tps", operator="lt",
-                           threshold=18.0, duration_seconds=0, nominal_interval_seconds=10)
+    res = evaluate_samples(
+        samples, metric="tps", operator="lt", threshold=18.0, duration_seconds=0, nominal_interval_seconds=10
+    )
     assert res["eval_status"] == EVAL_NOT_MEASURED
     assert res["breach"] is False
 
@@ -136,14 +142,16 @@ def test_duration_requires_continuous_breach():
     base = datetime(2026, 9, 1, tzinfo=UTC).timestamp()
     # 5 サンプル × 10 秒 = 連鎖幅 40 + interval 10 = 50 秒 < 60 秒 → 未発火
     samples = [_sample(base + i * 10, 95.0) for i in range(5)]
-    res = evaluate_samples(samples, metric="cpu_percent", operator="ge",
-                           threshold=90.0, duration_seconds=60, nominal_interval_seconds=10)
+    res = evaluate_samples(
+        samples, metric="cpu_percent", operator="ge", threshold=90.0, duration_seconds=60, nominal_interval_seconds=10
+    )
     assert res["breach"] is False
     assert res["reason"] == "breach_pending"
     # 7 サンプル = 60 + 10 = 70 秒 >= 60 秒 → 発火
     samples7 = [_sample(base + i * 10, 95.0) for i in range(7)]
-    res7 = evaluate_samples(samples7, metric="cpu_percent", operator="ge",
-                            threshold=90.0, duration_seconds=60, nominal_interval_seconds=10)
+    res7 = evaluate_samples(
+        samples7, metric="cpu_percent", operator="ge", threshold=90.0, duration_seconds=60, nominal_interval_seconds=10
+    )
     assert res7["breach"] is True
 
 
@@ -151,8 +159,9 @@ def test_normal_value_breaks_breach_chain():
     base = datetime(2026, 9, 1, tzinfo=UTC).timestamp()
     samples = [_sample(base + i * 10, 95.0) for i in range(6)]
     samples[3] = _sample(base + 30, 10.0)  # 途中に正常値
-    res = evaluate_samples(samples, metric="cpu_percent", operator="ge",
-                           threshold=90.0, duration_seconds=40, nominal_interval_seconds=10)
+    res = evaluate_samples(
+        samples, metric="cpu_percent", operator="ge", threshold=90.0, duration_seconds=40, nominal_interval_seconds=10
+    )
     # 連鎖は直近 2 サンプル (10+10=20 秒) のみ → 未発火
     assert res["breach"] is False
 
@@ -164,14 +173,16 @@ def test_hysteresis_separates_fire_and_recover():
     assert default_recover_threshold("cpu_percent", "ge", 90.0) == 85.5
     # 値 87: 発火条件は満たさないが復旧条件 (<=85.5) も満たさない → 復旧しない
     samples = [_sample(base + i * 10, 87.0) for i in range(4)]
-    res = evaluate_samples(samples, metric="cpu_percent", operator="ge",
-                           threshold=90.0, duration_seconds=0, nominal_interval_seconds=10)
+    res = evaluate_samples(
+        samples, metric="cpu_percent", operator="ge", threshold=90.0, duration_seconds=0, nominal_interval_seconds=10
+    )
     assert res["breach"] is False
     assert res["recovered"] is False
     # 値 80: 復旧条件を満たす → recovered=True
     samples2 = [_sample(base + i * 10, 80.0) for i in range(4)]
-    res2 = evaluate_samples(samples2, metric="cpu_percent", operator="ge",
-                            threshold=90.0, duration_seconds=0, nominal_interval_seconds=10)
+    res2 = evaluate_samples(
+        samples2, metric="cpu_percent", operator="ge", threshold=90.0, duration_seconds=0, nominal_interval_seconds=10
+    )
     assert res2["recovered"] is True
     # 低いほど悪い指標 (tps < 18) は復旧閾値が 18.9 (上側) になる
     assert abs(default_recover_threshold("tps", "lt", 18.0) - 18.9) < 1e-9
@@ -180,6 +191,7 @@ def test_hysteresis_separates_fire_and_recover():
 # ── スケジュール (UTC 基準 / DST 非依存) ─────────────────────
 def _rule_with_schedule(cfg: dict):
     import json as _json
+
     return SimpleNamespace(schedule_config=_json.dumps(cfg))
 
 
@@ -187,7 +199,7 @@ def test_schedule_window_utc_minutes():
     # 09:00-17:00 UTC のウィンドウ。UTC の時刻のみで評価するため
     # DST (ローカルタイムゾーン) の影響を受けない。
     rule = _rule_with_schedule({"enabled": True, "start_minute": 540, "end_minute": 1020})
-    inside = datetime(2026, 3, 8, 12, 0, tzinfo=UTC)   # 米国 DST 開始日の 12:00 UTC
+    inside = datetime(2026, 3, 8, 12, 0, tzinfo=UTC)  # 米国 DST 開始日の 12:00 UTC
     outside = datetime(2026, 3, 8, 18, 0, tzinfo=UTC)  # 同日 18:00 UTC
     assert schedule_allows(rule, inside) is True
     assert schedule_allows(rule, outside) is False
@@ -203,7 +215,7 @@ def test_schedule_overnight_window():
 
 def test_schedule_weekday_filter():
     rule = _rule_with_schedule({"enabled": True, "weekdays": [0, 1, 2, 3, 4]})  # 月-金
-    monday = datetime(2026, 8, 31, 12, 0, tzinfo=UTC)   # 月曜
+    monday = datetime(2026, 8, 31, 12, 0, tzinfo=UTC)  # 月曜
     saturday = datetime(2026, 9, 5, 12, 0, tzinfo=UTC)  # 土曜
     assert schedule_allows(rule, monday) is True
     assert schedule_allows(rule, saturday) is False
@@ -234,8 +246,8 @@ def test_incident_status_transitions():
 def test_event_dedup_window():
     _last_emitted.clear()
     assert _is_duplicate("srv1", "server.start", "") is False  # 1 回目は記録
-    assert _is_duplicate("srv1", "server.start", "") is True   # 直後の同一イベントは重複
-    assert _is_duplicate("srv1", "server.stop", "") is False   # 別種別は記録
+    assert _is_duplicate("srv1", "server.start", "") is True  # 直後の同一イベントは重複
+    assert _is_duplicate("srv1", "server.stop", "") is False  # 別種別は記録
     assert _is_duplicate("srv2", "server.start", "") is False  # 別サーバーは記録
 
 
@@ -253,14 +265,20 @@ def test_mask_url_hides_credentials_and_path():
 def test_audit_sanitize_masks_secrets():
     # sanitize_detail はキー名 (password/token/secret/credential 等) で値をマスクする
     # 仕様のため、秘匿フラグメントを含むキーの値が "***" になることを検証する。
-    out = sanitize_detail({"webhook_url": "https://x/hook", "password": "p",
-                           "api_secret": "s3cr3t", "note": "ok",
-                           "nested": {"access_token": "t0k3n"}})
-    assert '"p"' not in out          # password 値はマスク
-    assert "s3cr3t" not in out       # secret を含むキーの値はマスク
-    assert "t0k3n" not in out        # ネストした token 値もマスク
-    assert "ok" in out               # 非秘匿の値は保持
-    assert "https://x/hook" in out   # キー名に秘匿語を含まない値は保持 (仕様)
+    out = sanitize_detail(
+        {
+            "webhook_url": "https://x/hook",
+            "password": "p",
+            "api_secret": "s3cr3t",
+            "note": "ok",
+            "nested": {"access_token": "t0k3n"},
+        }
+    )
+    assert '"p"' not in out  # password 値はマスク
+    assert "s3cr3t" not in out  # secret を含むキーの値はマスク
+    assert "t0k3n" not in out  # ネストした token 値もマスク
+    assert "ok" in out  # 非秘匿の値は保持
+    assert "https://x/hook" in out  # キー名に秘匿語を含まない値は保持 (仕様)
     assert "***" in out
 
 
@@ -291,8 +309,14 @@ def test_parse_rule_action_whitelist():
 def test_collection_delay_maps_to_duration_ms():
     base = datetime(2026, 9, 1, tzinfo=UTC).timestamp()
     samples = [_sample(base + i * 10, None, duration_ms=9000) for i in range(3)]
-    res = evaluate_samples(samples, metric="collection_delay_ms", operator="gt",
-                           threshold=5000.0, duration_seconds=0, nominal_interval_seconds=10)
+    res = evaluate_samples(
+        samples,
+        metric="collection_delay_ms",
+        operator="gt",
+        threshold=5000.0,
+        duration_seconds=0,
+        nominal_interval_seconds=10,
+    )
     assert res["breach"] is True
     assert res["current_value"] == 9000.0
 
@@ -356,7 +380,7 @@ def test_statistical_anomaly_missing_and_stopped_handling():
         _sample(base + 20, None, state="stopped"),  # 停止中 (除外)
         _sample(base + 30, 48.0),
         _sample(base + 40, 51.0),
-        _sample(base + 50, None),                  # 直近欠測
+        _sample(base + 50, None),  # 直近欠測
     ]
     res = evaluate_samples(
         samples,
@@ -376,9 +400,7 @@ def is_nav_item_active(item_href: str, all_hrefs: list, pathname: str) -> bool:
     if not pathname.startswith(item_href + "/"):
         return False
     has_longer_match = any(
-        other != item_href
-        and (pathname == other or pathname.startswith(other + "/"))
-        and len(other) > len(item_href)
+        other != item_href and (pathname == other or pathname.startswith(other + "/")) and len(other) > len(item_href)
         for other in all_hrefs
     )
     return not has_longer_match
@@ -403,4 +425,3 @@ def test_sidebar_active_path_matching():
     # 4. /alerts/rules/edit-456 閲覧時は /alerts がアクティブ (/alerts/incidents は非アクティブ)
     assert is_nav_item_active("/alerts", nav_hrefs, "/alerts/rules/edit-456") is True
     assert is_nav_item_active("/alerts/incidents", nav_hrefs, "/alerts/rules/edit-456") is False
-

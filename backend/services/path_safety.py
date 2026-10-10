@@ -11,6 +11,7 @@
 
 pathlib のみ使用するため Windows / Ubuntu / Termux で同一に動作する。
 """
+
 from __future__ import annotations
 
 from pathlib import Path

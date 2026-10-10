@@ -25,6 +25,7 @@
   - ジョブ開始時に transfer.start、終了時に transfer.completed / transfer.failed /
     transfer.partial を証跡として記録する。
 """
+
 import os
 from urllib.parse import quote
 
@@ -50,14 +51,17 @@ router = APIRouter()
 # [今回追加] 転送先候補として要求する権限一式。
 # UI 表示条件と実行時検査で同一セットを使い回す。
 DEST_REQUIRED_PERMISSIONS = (
-    "server.file.write",   # ファイルの作成 / 編集 / アップロード / 移動 / コピー / 圧縮 / 展開
+    "server.file.write",  # ファイルの作成 / 編集 / アップロード / 移動 / コピー / 圧縮 / 展開
     "server.file.delete",  # ファイルの削除
-    "server.file.read",    # ファイルの閲覧 / ダウンロード
+    "server.file.read",  # ファイルの閲覧 / ダウンロード
 )
 
 
 async def _assert_transfer_permission(
-    db: AsyncSession, current_user, server_id: str, key: str,
+    db: AsyncSession,
+    current_user,
+    server_id: str,
+    key: str,
 ) -> None:
     """転送元 / 転送先それぞれに対して permission key とサーバースコープを検査する。
 
@@ -73,11 +77,11 @@ async def _assert_transfer_permission(
 
 
 async def _get_server_or_404(
-    db: AsyncSession, server_id: str, not_found_key: str,
+    db: AsyncSession,
+    server_id: str,
+    not_found_key: str,
 ) -> MinecraftServer:
-    result = await db.execute(
-        select(MinecraftServer).where(MinecraftServer.id == server_id)
-    )
+    result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
     server = result.scalar_one_or_none()
     if not server:
         raise HTTPException(404, detail=not_found_key)
@@ -106,9 +110,7 @@ async def list_eligible_destination_servers(
         if not is_admin:
             ok = True
             for key in DEST_REQUIRED_PERMISSIONS:
-                if not await perms.user_has_server_permission(
-                    db, current_user, key, server.id
-                ):
+                if not await perms.user_has_server_permission(db, current_user, key, server.id):
                     ok = False
                     break
             if not ok:
@@ -130,13 +132,9 @@ async def check_conflicts(
     current_user=Depends(get_current_user),
 ):
     """転送先ディレクトリ内の同名ファイル/ディレクトリを検出する。"""
-    dst_server = await _get_server_or_404(
-        db, payload.destination_server_id, "i18n:api.transfer.dest_not_found"
-    )
+    dst_server = await _get_server_or_404(db, payload.destination_server_id, "i18n:api.transfer.dest_not_found")
     # 競合検出は転送先の閲覧に相当するため read 権限を要求する。
-    await _assert_transfer_permission(
-        db, current_user, payload.destination_server_id, "server.file.read"
-    )
+    await _assert_transfer_permission(db, current_user, payload.destination_server_id, "server.file.read")
     conflicts = await transfer_service.detect_conflicts(
         dst_base=dst_server.directory,
         dst_dir=payload.destination_dir,
@@ -168,19 +166,21 @@ async def transfer_files(
 
     # 転送元は読み取り権限、転送先は write/delete/read の 3 権限を要求する。
     await _assert_transfer_permission(
-        db, current_user, payload.source_server_id, "server.file.read",
+        db,
+        current_user,
+        payload.source_server_id,
+        "server.file.read",
     )
     for key in DEST_REQUIRED_PERMISSIONS:
         await _assert_transfer_permission(
-            db, current_user, payload.destination_server_id, key,
+            db,
+            current_user,
+            payload.destination_server_id,
+            key,
         )
 
-    src_server = await _get_server_or_404(
-        db, payload.source_server_id, "i18n:api.transfer.source_not_found"
-    )
-    dst_server = await _get_server_or_404(
-        db, payload.destination_server_id, "i18n:api.transfer.dest_not_found"
-    )
+    src_server = await _get_server_or_404(db, payload.source_server_id, "i18n:api.transfer.source_not_found")
+    dst_server = await _get_server_or_404(db, payload.destination_server_id, "i18n:api.transfer.dest_not_found")
 
     # 転送元パスの存在確認 (早期エラー。パストラバーサルもここで弾く)。
     for rel in payload.paths:
@@ -265,10 +265,7 @@ async def transfer_files(
                         "operation": payload.operation,
                         "conflict_strategy": payload.conflict_strategy,
                         "succeeded": [r.path for r in result.succeeded],
-                        "failed": [
-                            {"path": r.path, "error": r.error}
-                            for r in result.failed
-                        ],
+                        "failed": [{"path": r.path, "error": r.error} for r in result.failed],
                         "total_bytes": result.total_bytes,
                         "transferred_bytes": result.transferred_bytes,
                     },

@@ -10,6 +10,7 @@
   - avg が 0 のベースラインに対する増減率は定義不能のため None (0 除算回避)。
   - DB 非依存の純粋関数 (ルーターとテストで共有)。
 """
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone

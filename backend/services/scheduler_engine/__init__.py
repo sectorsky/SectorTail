@@ -79,12 +79,12 @@ from .task_handlers import (
 # [第2回拡張] ハンドラ登録の副作用を起こすため import 必須。
 # task_handlers の後ろでなければならない (レジストリが先に生成される必要)。
 from . import task_handler_wait  # noqa: F401  — register('wait')
-from . import task_handler_io    # noqa: F401  — register('notify'/'webhook'/'http_request')
+from . import task_handler_io  # noqa: F401  — register('notify'/'webhook'/'http_request')
 
 # [第3回拡張] Discord / スケジュール制御 ハンドラ。
 # task_handlers の placeholder (_PENDING_TASKS は空になっているが、念のため
 # setdefault 構造を維持しているので) を上書きせず正規ハンドラを優先する。
-from . import task_handler_discord   # noqa: F401  — register('discord_send')
+from . import task_handler_discord  # noqa: F401  — register('discord_send')
 from . import task_handler_schedule  # noqa: F401  — register('schedule_enable'/'schedule_disable')
 
 # tz_utils 公開

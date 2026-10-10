@@ -12,6 +12,7 @@ asyncio.run() で包んだ同期テストとして実装する (tests/test_no_re
   4. 存在しない id で 404 + detail == "licenses:api.package_not_found" であること。
   5. GET /api/licenses/meta が etag のみを返すこと。
 """
+
 import asyncio
 from urllib.parse import quote
 
@@ -28,6 +29,7 @@ def _get(path: str):
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
             return await client.get(path, follow_redirects=False)
+
     return asyncio.run(_call())
 
 

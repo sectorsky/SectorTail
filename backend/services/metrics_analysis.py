@@ -12,6 +12,7 @@ DB / FastAPI に依存しない純粋関数として実装する。
     状態別に積算する (改修6)。期間内にサンプルが無い場合は
     availability_percent=None + 理由コードを返す。
 """
+
 from __future__ import annotations
 
 from datetime import datetime, timezone

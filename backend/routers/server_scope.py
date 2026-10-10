@@ -12,6 +12,7 @@
 すべての応答・エラーは i18n 前提 (エラーは i18n キー形式) で、
 フロントエンドの extractErrorMessage が ja_JP / en_US に翻訳する。
 """
+
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 

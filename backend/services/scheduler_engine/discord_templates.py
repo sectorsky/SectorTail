@@ -20,6 +20,7 @@ UI で「テンプレート」が選択された瞬間、フロント側がこ�
     含め、フロントが独立メンテせずに済むようにする。
   - 将来テンプレートを増やすときの一箇所メンテで済む。
 """
+
 from __future__ import annotations
 
 from typing import Any

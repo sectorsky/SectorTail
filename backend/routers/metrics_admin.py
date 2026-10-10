@@ -18,6 +18,7 @@
 
 OS 依存処理なし (標準ライブラリ + SQLAlchemy のみ。Windows / Ubuntu / Termux 共通)。
 """
+
 from __future__ import annotations
 
 import logging
@@ -76,20 +77,22 @@ async def get_org_summary(
         if not perms.server_scope_allows(allowed, s.id):
             continue  # スコープ外: レスポンスに一切含めない
         if not is_admin:
-            ok = await perms.user_has_server_permission(
-                db, current_user, "server.metrics.read", s.id
-            )
+            ok = await perms.user_has_server_permission(db, current_user, "server.metrics.read", s.id)
             if not ok:
                 continue  # メトリクス閲覧権限なし: 集計対象からも除外
 
         latest = (
-            await db.execute(
-                select(ServerMetric)
-                .where(ServerMetric.server_id == s.id)
-                .order_by(ServerMetric.sampled_at.desc())
-                .limit(1)
+            (
+                await db.execute(
+                    select(ServerMetric)
+                    .where(ServerMetric.server_id == s.id)
+                    .order_by(ServerMetric.sampled_at.desc())
+                    .limit(1)
+                )
             )
-        ).scalars().first()
+            .scalars()
+            .first()
+        )
 
         is_running = bool(latest and latest.server_state == "running")
         if is_running:
@@ -117,9 +120,7 @@ async def get_org_summary(
                 "cpu_percent": cpu,
                 "memory_mb": mem,
                 "tps": latest.tps if latest else None,
-                "last_sampled_at": (
-                    latest.sampled_at.isoformat() if latest and latest.sampled_at else None
-                ),
+                "last_sampled_at": (latest.sampled_at.isoformat() if latest and latest.sampled_at else None),
             }
         )
 
@@ -166,12 +167,8 @@ async def get_retention_policy(
 
     # 生データ (server_metrics): サーバー個別設定 → 全体既定。
     for s in servers:
-        days = metrics_retention_policy.resolve_raw_retention_days(
-            s.metrics_retention_days, default_days
-        )
-        targets.append(
-            metrics_retention_policy.plan_raw_retention(s.id, s.name, days, now)
-        )
+        days = metrics_retention_policy.resolve_raw_retention_days(s.metrics_retention_days, default_days)
+        targets.append(metrics_retention_policy.plan_raw_retention(s.id, s.name, days, now))
 
     # 集計データ (metric_rollups): 粒度別設定。
     for gran in metrics_retention_policy.ROLLUP_GRANULARITIES:

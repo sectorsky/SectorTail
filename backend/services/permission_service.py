@@ -42,6 +42,7 @@
     (ユーザー個別スコープ users.allowed_servers は廃止)。
   未登録キーはすべて拒否 (fail-safe)。
 """
+
 from __future__ import annotations
 
 import logging
@@ -74,114 +75,120 @@ logger = logging.getLogger(__name__)
 # フロント側の permission チェックもこの key を参照する。
 INITIAL_PERMISSIONS: List[Tuple[str, str]] = [
     # ユーザー
-    ("user.read",            "ユーザー情報の閲覧"),
-    ("user.create",          "ユーザーの新規作成"),
-    ("user.update",          "ユーザー情報の編集"),
-    ("user.delete",          "ユーザーの削除"),
+    ("user.read", "ユーザー情報の閲覧"),
+    ("user.create", "ユーザーの新規作成"),
+    ("user.update", "ユーザー情報の編集"),
+    ("user.delete", "ユーザーの削除"),
     ("user.password.change", "ユーザーのパスワード変更"),
     # [今回追加: MFA 管理権限] MFA 関連権限は 2 権限に分離する。
-    ("mfa.policy.change",      "MFA 運用区分 (必須 / 任意 / 不要) の変更"),
-    ("mfa.force_reset",        "他ユーザーの MFA 強制解除"),
+    ("mfa.policy.change", "MFA 運用区分 (必須 / 任意 / 不要) の変更"),
+    ("mfa.force_reset", "他ユーザーの MFA 強制解除"),
     # ロール
-    ("role.read",            "ロール情報の閲覧"),
-    ("role.create",          "ロールの新規作成"),
-    ("role.update",          "ロールの編集"),
-    ("role.delete",          "ロールの削除"),
+    ("role.read", "ロール情報の閲覧"),
+    ("role.create", "ロールの新規作成"),
+    ("role.update", "ロールの編集"),
+    ("role.delete", "ロールの削除"),
     # [今回追加] サーバー / サーバーライフサイクル権限
-    ("server.read",               "サーバーの閲覧"),
-    ("server.create",             "サーバーの新規作成・インポート"),
-    ("server.update",             "サーバー設定の更新"),
-    ("server.delete",             "サーバーの削除"),
-    ("server.lifecycle.read",     "サーバー稼働状態の参照"),
-    ("server.lifecycle.start",    "サーバーの起動"),
-    ("server.lifecycle.stop",     "サーバーの停止"),
-    ("server.lifecycle.restart",  "サーバーの再起動"),
+    ("server.read", "サーバーの閲覧"),
+    ("server.create", "サーバーの新規作成・インポート"),
+    ("server.update", "サーバー設定の更新"),
+    ("server.delete", "サーバーの削除"),
+    ("server.lifecycle.read", "サーバー稼働状態の参照"),
+    ("server.lifecycle.start", "サーバーの起動"),
+    ("server.lifecycle.stop", "サーバーの停止"),
+    ("server.lifecycle.restart", "サーバーの再起動"),
     ("server.lifecycle.force_stop", "サーバーの強制停止"),
     # [今回追加] サーバー機能単位の詳細権限 (console / file / backup / scheduler /
     # player / settings)。resource.action 形式を維持する。
-    ("server.console.read",        "コンソール (ログ) の閲覧"),
-    ("server.console.write",       "コンソールへのコマンド送信 / ログクリア"),
-    ("server.file.read",           "ファイルの閲覧 / ダウンロード"),
-    ("server.file.write",          "ファイルの作成 / 編集 / アップロード / 移動 / コピー / 圧縮 / 展開"),
-    ("server.file.delete",         "ファイルの削除"),
-    ("server.backup.read",         "バックアップ履歴の閲覧 / ダウンロード"),
-    ("server.backup.create",       "バックアップの実行 / プロファイル管理 / アップロード"),
-    ("server.backup.delete",       "バックアップ / プロファイルの削除"),
-    ("server.backup.restore",      "バックアップのリストア"),
-    ("server.scheduler.read",      "スケジューラの閲覧"),
-    ("server.scheduler.write",     "スケジューラの作成 / 編集 / 削除 / 有効切替"),
-    ("server.scheduler.execute",   "スケジューラの即時実行"),
-    ("server.player.read",         "プレイヤー情報 (オンライン / ホワイトリスト / BAN リスト) の閲覧"),
-    ("server.player.kick",         "プレイヤーのキック"),
-    ("server.player.ban",          "プレイヤーの BAN / BAN 解除"),
-    ("server.player.op",           "OP 権限の付与 / 剥奪"),
-    ("server.player.whitelist",    "ホワイトリストの編集"),
-    ("server.settings.read",       "サーバー設定の閲覧"),
-    ("server.settings.write",      "サーバー設定の変更"),
+    ("server.console.read", "コンソール (ログ) の閲覧"),
+    ("server.console.write", "コンソールへのコマンド送信 / ログクリア"),
+    ("server.file.read", "ファイルの閲覧 / ダウンロード"),
+    ("server.file.write", "ファイルの作成 / 編集 / アップロード / 移動 / コピー / 圧縮 / 展開"),
+    ("server.file.delete", "ファイルの削除"),
+    ("server.backup.read", "バックアップ履歴の閲覧 / ダウンロード"),
+    ("server.backup.create", "バックアップの実行 / プロファイル管理 / アップロード"),
+    ("server.backup.delete", "バックアップ / プロファイルの削除"),
+    ("server.backup.restore", "バックアップのリストア"),
+    ("server.scheduler.read", "スケジューラの閲覧"),
+    ("server.scheduler.write", "スケジューラの作成 / 編集 / 削除 / 有効切替"),
+    ("server.scheduler.execute", "スケジューラの即時実行"),
+    ("server.player.read", "プレイヤー情報 (オンライン / ホワイトリスト / BAN リスト) の閲覧"),
+    ("server.player.kick", "プレイヤーのキック"),
+    ("server.player.ban", "プレイヤーの BAN / BAN 解除"),
+    ("server.player.op", "OP 権限の付与 / 剥奪"),
+    ("server.player.whitelist", "ホワイトリストの編集"),
+    ("server.settings.read", "サーバー設定の閲覧"),
+    ("server.settings.write", "サーバー設定の変更"),
     # [今回追加: 監査 改修10] メトリクス閲覧を設定閲覧と分離するための専用権限。
-    ("server.metrics.read",        "サーバーのメトリクス (分析) 閲覧"),
-    ("server.metrics.compare",     "サーバーのメトリクス比較"),
+    ("server.metrics.read", "サーバーのメトリクス (分析) 閲覧"),
+    ("server.metrics.compare", "サーバーのメトリクス比較"),
     # [第5回追加: 監査 Phase4] エクスポート / 変更イベント / 保存済みビュー共有の権限。
-    ("server.metrics.export",      "サーバーのメトリクスのエクスポート (CSV/JSON)"),
-    ("server.metrics.write",       "メトリクス変更イベント (グラフマーカー) の登録"),
-    ("metrics.view.share",         "分析画面の保存済みビューの共有"),
+    ("server.metrics.export", "サーバーのメトリクスのエクスポート (CSV/JSON)"),
+    ("server.metrics.write", "メトリクス変更イベント (グラフマーカー) の登録"),
+    ("metrics.view.share", "分析画面の保存済みビューの共有"),
     # [F-009] サーバー単位の Discord Bot 連携設定 / テスト送信権限。
     # 全体設定 (システムの Bot Token 等) は従来通り管理者専用とし、
     # サーバー個別の連携操作を委任ユーザーに開放するためのキー。
-    ("server.discord.manage",       "サーバー単位の Discord Bot 連携の設定 / テスト送信"),
+    ("server.discord.manage", "サーバー単位の Discord Bot 連携の設定 / テスト送信"),
     # [第4回追加: 監査 Phase2] アラート / インシデント運用の権限。
     # alert.action.execute はサーバー依存権限として「ロール × サーバー」単位で評価する
     # (SERVER_SCOPED_PERMISSION_KEYS にも登録済み)。
-    ("menu.alerts.read",            "アラート運用画面の表示"),
-    ("alert.rule.read",             "アラートルールの閲覧"),
-    ("alert.rule.write",            "アラートルールの作成 / 編集 / 有効化 / 無効化"),
-    ("alert.incident.read",         "アラートインシデント履歴の閲覧"),
-    ("alert.incident.update",       "アラートインシデントの状態更新 / コメント"),
-    ("alert.action.execute",        "アラートの承認済み自動対応の実行 (再起動を含む)"),
-    ("alert.action.approve",        "アラート自動対応の承認"),
+    ("menu.alerts.read", "アラート運用画面の表示"),
+    ("alert.rule.read", "アラートルールの閲覧"),
+    ("alert.rule.write", "アラートルールの作成 / 編集 / 有効化 / 無効化"),
+    ("alert.incident.read", "アラートインシデント履歴の閲覧"),
+    ("alert.incident.update", "アラートインシデントの状態更新 / コメント"),
+    ("alert.action.execute", "アラートの承認済み自動対応の実行 (再起動を含む)"),
+    ("alert.action.approve", "アラート自動対応の承認"),
     # [今回追加] メニュー (画面) 単位の表示権限。UI 非表示に加えて、
     # 対応 API でも require_permission / require_server_permission により拒否される。
-    ("menu.dashboard.read",        "ダッシュボード画面の表示"),
-    ("menu.servers.read",          "サーバー一覧画面の表示"),
-    ("menu.metrics.read",          "メトリクス (分析) 画面の表示"),
-    ("menu.mods.read",             "MOD / プラグイン画面の表示"),
+    ("menu.dashboard.read", "ダッシュボード画面の表示"),
+    ("menu.servers.read", "サーバー一覧画面の表示"),
+    ("menu.metrics.read", "メトリクス (分析) 画面の表示"),
+    ("menu.mods.read", "MOD / プラグイン画面の表示"),
     # [今回改修⑦] "menu.plugins.read" (プラグイン管理画面の表示) は
     # 対応する画面が存在しないため廃止。INITIAL_PERMISSIONS / 既定ロールから除外し、
     # 既存 DB からは seed_initial_permissions 内のクリーンアップで削除する
     # (RolePermission / UserPermissionGrant 上の参照もカスケードで除去)。
-    ("menu.files.read",            "ファイル管理画面 (全サーバー共通) の表示"),
+    ("menu.files.read", "ファイル管理画面 (全サーバー共通) の表示"),
     # [今回改修] "menu.transfer.read" (サーバー間転送画面の表示) は
     # サーバー間転送のファイル管理機能への統合 (画面廃止) に伴い廃止。
     # DEPRECATED_PERMISSION_KEYS で既存 DB からも削除される。
-    ("menu.notifications.read",    "通知センター画面の表示"),
-    ("menu.audit.read",            "監査ログ画面の表示"),
-    ("menu.scheduler.read",        "スケジューラ管理画面の表示"),
-    ("menu.settings.read",         "全体設定画面の表示"),
-    ("menu.settings.write",        "全体設定の変更"),
+    ("menu.notifications.read", "通知センター画面の表示"),
+    ("menu.audit.read", "監査ログ画面の表示"),
+    ("menu.scheduler.read", "スケジューラ管理画面の表示"),
+    ("menu.settings.read", "全体設定画面の表示"),
+    ("menu.settings.write", "全体設定の変更"),
     # [今回追加: グループ管理] グループ機能の操作権限。
     # グループ由来権限の合成ロジックは services/permission_service.py に集約。
-    ("group.read",                 "グループ情報の閲覧"),
-    ("group.create",               "グループの新規作成"),
-    ("group.update",               "グループの編集 (名称 / 説明)"),
-    ("group.delete",               "グループの削除"),
-    ("group.manage_members",       "グループメンバーの追加・削除"),
-    ("group.grant",                "グループへの個別権限付与"),
+    ("group.read", "グループ情報の閲覧"),
+    ("group.create", "グループの新規作成"),
+    ("group.update", "グループの編集 (名称 / 説明)"),
+    ("group.delete", "グループの削除"),
+    ("group.manage_members", "グループメンバーの追加・削除"),
+    ("group.grant", "グループへの個別権限付与"),
     # [今回追加: 委任管理] 中間管理者への限定委任。
-    ("delegation.read",            "委任ルールの閲覧"),
-    ("delegation.create",          "委任ルールの作成"),
-    ("delegation.update",          "委任ルールの編集"),
-    ("delegation.delete",          "委任ルールの削除"),
+    ("delegation.read", "委任ルールの閲覧"),
+    ("delegation.create", "委任ルールの作成"),
+    ("delegation.update", "委任ルールの編集"),
+    ("delegation.delete", "委任ルールの削除"),
 ]
 
 # [今回追加] 機能系 permission キーのプレフィックス一覧。
 # システム admin ロールへの補充シード (seed_feature_permissions) で使用する。
 FEATURE_PERMISSION_PREFIXES: Tuple[str, ...] = (
-    "server.console.", "server.file.", "server.backup.", "server.scheduler.",
-    "server.player.", "server.settings.", "menu.",
+    "server.console.",
+    "server.file.",
+    "server.backup.",
+    "server.scheduler.",
+    "server.player.",
+    "server.settings.",
+    "menu.",
     # [今回追加] グループ管理 / 委任管理の権限キー。
     # seed_feature_permissions が不足分をシステム admin ロールへ補充付与するため、
     # 既存 DB をアップグレードしても admin の全権限が自動維持される。
-    "group.", "delegation.",
+    "group.",
+    "delegation.",
     # [今回追加] MFA 管理権限 (mfa.policy.change / mfa.force_reset)。
     # seed_feature_permissions が不足分をシステム admin ロールへ補充付与する。
     "mfa.",
@@ -197,49 +204,52 @@ FEATURE_PERMISSION_PREFIXES: Tuple[str, ...] = (
 # server.create 等) はサーバー非依存として従来通りロール間 OR で評価する。
 # フロントエンド frontend/src/lib/permissions.ts の
 # SERVER_SCOPED_PERMISSION_KEYS と 1:1 で対応させること。
-SERVER_SCOPED_PERMISSION_KEYS: frozenset = frozenset({
-    "server.read",
-    "server.update",
-    "server.delete",
-    "server.lifecycle.read",
-    "server.lifecycle.start",
-    "server.lifecycle.stop",
-    "server.lifecycle.restart",
-    "server.lifecycle.force_stop",
-    "server.console.read",
-    "server.console.write",
-    "server.file.read",
-    "server.file.write",
-    "server.file.delete",
-    "server.backup.read",
-    "server.backup.create",
-    "server.backup.delete",
-    "server.backup.restore",
-    "server.scheduler.read",
-    "server.scheduler.write",
-    "server.scheduler.execute",
-    "server.player.read",
-    "server.player.kick",
-    "server.player.ban",
-    "server.player.op",
-    "server.player.whitelist",
-    "server.settings.read",
-    "server.settings.write",
-    "server.metrics.read",
-    # [第5回追加: 監査 Phase4] サーバー単位評価の権限。
-    "server.metrics.export",
-    "server.metrics.write",
-    # [F-009] サーバー依存権限として「ロール × サーバー」単位で評価する。
-    # frontend/src/lib/permissions.ts の SERVER_SCOPED_PERMISSION_KEYS と 1:1 対応。
-    "server.discord.manage",
-    # [第4回追加: 監査 Phase2] 承認済み自動対応の実行は対象サーバー単位で評価する。
-    "alert.action.execute",
-})
+SERVER_SCOPED_PERMISSION_KEYS: frozenset = frozenset(
+    {
+        "server.read",
+        "server.update",
+        "server.delete",
+        "server.lifecycle.read",
+        "server.lifecycle.start",
+        "server.lifecycle.stop",
+        "server.lifecycle.restart",
+        "server.lifecycle.force_stop",
+        "server.console.read",
+        "server.console.write",
+        "server.file.read",
+        "server.file.write",
+        "server.file.delete",
+        "server.backup.read",
+        "server.backup.create",
+        "server.backup.delete",
+        "server.backup.restore",
+        "server.scheduler.read",
+        "server.scheduler.write",
+        "server.scheduler.execute",
+        "server.player.read",
+        "server.player.kick",
+        "server.player.ban",
+        "server.player.op",
+        "server.player.whitelist",
+        "server.settings.read",
+        "server.settings.write",
+        "server.metrics.read",
+        # [第5回追加: 監査 Phase4] サーバー単位評価の権限。
+        "server.metrics.export",
+        "server.metrics.write",
+        # [F-009] サーバー依存権限として「ロール × サーバー」単位で評価する。
+        # frontend/src/lib/permissions.ts の SERVER_SCOPED_PERMISSION_KEYS と 1:1 対応。
+        "server.discord.manage",
+        # [第4回追加: 監査 Phase2] 承認済み自動対応の実行は対象サーバー単位で評価する。
+        "alert.action.execute",
+    }
+)
 
 
 def is_server_scoped_permission(key: str) -> bool:
     """[今回追加] 指定 permission key がサーバー依存 (スコープ評価対象) か。"""
     return key in SERVER_SCOPED_PERMISSION_KEYS
+
 
 # システムロール名 (定数化して他モジュールから参照)
 SYSTEM_ROLE_ADMIN = "admin"
@@ -290,9 +300,7 @@ async def seed_initial_permissions(db: AsyncSession) -> None:
     """
     removed = 0
     for dep_key in DEPRECATED_PERMISSION_KEYS:
-        result = await db.execute(
-            delete(Permission).where(Permission.key == dep_key)
-        )
+        result = await db.execute(delete(Permission).where(Permission.key == dep_key))
         removed += result.rowcount or 0
     if removed:
         await db.commit()
@@ -345,9 +353,7 @@ async def seed_system_roles(db: AsyncSession) -> None:
         db.add(user_role)
         await db.flush()
         keys = DEFAULT_USER_ROLE_PERMISSIONS
-        perms = (await db.execute(
-            select(Permission).where(Permission.key.in_(keys))
-        )).scalars().all()
+        perms = (await db.execute(select(Permission).where(Permission.key.in_(keys)))).scalars().all()
         for p in perms:
             db.add(RolePermission(role_id=user_role.id, permission_id=p.id))
         logger.info("Created system role: user (with default permissions)")
@@ -364,14 +370,13 @@ async def assign_admin_role_to_admin_users(db: AsyncSession) -> None:
     admin_role = await _get_role_by_name(db, SYSTEM_ROLE_ADMIN)
     if admin_role is None:
         return
-    admins = (await db.execute(
-        select(User).where(User.role == "admin")
-    )).scalars().all()
+    admins = (await db.execute(select(User).where(User.role == "admin"))).scalars().all()
     added = 0
     for u in admins:
         existing = await db.execute(
             select(UserRole).where(
-                UserRole.user_id == u.id, UserRole.role_id == admin_role.id,
+                UserRole.user_id == u.id,
+                UserRole.role_id == admin_role.id,
             )
         )
         if existing.scalar_one_or_none() is None:
@@ -426,10 +431,7 @@ def _is_superuser_admin(user: User) -> bool:
     user_service を import すると循環参照になるため、ここでは属性のみで判定する
     (user_service.SUPERUSER_USERNAME と同一値)。
     """
-    return (
-        getattr(user, "username", "") == "admin"
-        and getattr(user, "role", "user") == "admin"
-    )
+    return getattr(user, "username", "") == "admin" and getattr(user, "role", "user") == "admin"
 
 
 async def user_permissions(db: AsyncSession, user: User) -> Set[str]:
@@ -505,7 +507,7 @@ async def user_has_permission(db: AsyncSession, user: User, key: str) -> bool:
         return False  # [今回追加] disabled ユーザーは最優先拒否 (fail-safe)
     if _is_superuser_admin(user):
         return True  # [今回改修] 初期 admin は全ての権限を無条件に持つ
-                     # (未登録キーを含め一切拒否しない唯一の例外)
+        # (未登録キーを含め一切拒否しない唯一の例外)
     if getattr(user, "role", "user") == "admin":
         return True  # 既存の admin 特権 (require_admin 相当) を維持
     # [今回追加] 個別権限: deny 優先 → allow 合成 (グローバル grant のみ)
@@ -517,10 +519,7 @@ async def user_has_permission(db: AsyncSession, user: User, key: str) -> bool:
     # [改修⑦] ユーザー個別 allow (グローバル) をグループ個別 deny より先に評価する。
     # 優先順位: ユーザー個別 deny > ユーザー個別 allow > グループ個別 deny >
     # グループ個別 allow > ユーザー直結ロール > グループロール由来 > 拒否。
-    if any(
-        g["permission_key"] == key and g["server_id"] is None and g["effect"] == "allow"
-        for g in grants
-    ):
+    if any(g["permission_key"] == key and g["server_id"] is None and g["effect"] == "allow" for g in grants):
         return True
     # [今回追加] グループ個別権限: ユーザー個別 allow より弱く、ロール由来より強い
     group_grants = await list_active_group_grants(db, user)
@@ -529,10 +528,7 @@ async def user_has_permission(db: AsyncSession, user: User, key: str) -> bool:
             if gg["effect"] == "deny":
                 return False
     # [今回追加] グループ個別 allow
-    if any(
-        gg["permission_key"] == key and gg["server_id"] is None and gg["effect"] == "allow"
-        for gg in group_grants
-    ):
+    if any(gg["permission_key"] == key and gg["server_id"] is None and gg["effect"] == "allow" for gg in group_grants):
         return True
     role_allowed = await _role_has_permission_key(db, user, key)
     if role_allowed:
@@ -596,44 +592,52 @@ async def get_role_or_none(db: AsyncSession, role_id: str) -> Optional[Role]:
 
 async def list_roles_with_stats(db: AsyncSession) -> List[dict]:
     """一覧用に (Role, permissions, user_count) を組み立てて返す。"""
-    roles = (await db.execute(
-        select(Role).options(selectinload(Role.permission_links).selectinload(RolePermission.permission))
-        .order_by(Role.is_system_role.desc(), Role.name.asc())
-    )).scalars().all()
+    roles = (
+        (
+            await db.execute(
+                select(Role)
+                .options(selectinload(Role.permission_links).selectinload(RolePermission.permission))
+                .order_by(Role.is_system_role.desc(), Role.name.asc())
+            )
+        )
+        .scalars()
+        .all()
+    )
 
     # user_count を一括取得
-    counts_rows = (await db.execute(
-        select(UserRole.role_id, func.count(UserRole.id))
-        .group_by(UserRole.role_id)
-    )).all()
+    counts_rows = (await db.execute(select(UserRole.role_id, func.count(UserRole.id)).group_by(UserRole.role_id))).all()
     count_map = {rid: n for rid, n in counts_rows}
 
     result: List[dict] = []
     for r in roles:
         keys = sorted({link.permission.key for link in r.permission_links if link.permission})
-        result.append({
-            "id": r.id,
-            "name": r.name,
-            "description": r.description,
-            "is_system_role": r.is_system_role,
-            "created_at": r.created_at,
-            "updated_at": r.updated_at,
-            "permissions": keys,
-            "user_count": int(count_map.get(r.id, 0)),
-        })
+        result.append(
+            {
+                "id": r.id,
+                "name": r.name,
+                "description": r.description,
+                "is_system_role": r.is_system_role,
+                "created_at": r.created_at,
+                "updated_at": r.updated_at,
+                "permissions": keys,
+                "user_count": int(count_map.get(r.id, 0)),
+            }
+        )
     return result
 
 
 async def role_to_dict(db: AsyncSession, role: Role) -> dict:
-    keys_rows = (await db.execute(
-        select(Permission.key)
-        .join(RolePermission, RolePermission.permission_id == Permission.id)
-        .where(RolePermission.role_id == role.id)
-        .order_by(Permission.key.asc())
-    )).all()
-    user_count = int((await db.execute(
-        select(func.count()).select_from(UserRole).where(UserRole.role_id == role.id)
-    )).scalar_one())
+    keys_rows = (
+        await db.execute(
+            select(Permission.key)
+            .join(RolePermission, RolePermission.permission_id == Permission.id)
+            .where(RolePermission.role_id == role.id)
+            .order_by(Permission.key.asc())
+        )
+    ).all()
+    user_count = int(
+        (await db.execute(select(func.count()).select_from(UserRole).where(UserRole.role_id == role.id))).scalar_one()
+    )
     return {
         "id": role.id,
         "name": role.name,
@@ -651,9 +655,7 @@ async def validate_permission_keys(db: AsyncSession, keys: Iterable[str]) -> Opt
     keys = list(keys or [])
     if not keys:
         return None
-    rows = (await db.execute(
-        select(Permission.key).where(Permission.key.in_(keys))
-    )).all()
+    rows = (await db.execute(select(Permission.key).where(Permission.key.in_(keys)))).all()
     existing = {r[0] for r in rows}
     missing = [k for k in keys if k not in existing]
     if missing:
@@ -665,17 +667,13 @@ async def validate_permission_keys(db: AsyncSession, keys: Iterable[str]) -> Opt
 async def replace_role_permissions(db: AsyncSession, role: Role, keys: Iterable[str]) -> None:
     """ロールに紐付く permission を「与えられた key の集合」に置き換える。"""
     # 既存リンクを全削除
-    existing = (await db.execute(
-        select(RolePermission).where(RolePermission.role_id == role.id)
-    )).scalars().all()
+    existing = (await db.execute(select(RolePermission).where(RolePermission.role_id == role.id))).scalars().all()
     for link in existing:
         await db.delete(link)
     # 新規追加
     keys = list(dict.fromkeys(keys or []))  # 重複排除しつつ順序維持
     if keys:
-        perms = (await db.execute(
-            select(Permission).where(Permission.key.in_(keys))
-        )).scalars().all()
+        perms = (await db.execute(select(Permission).where(Permission.key.in_(keys)))).scalars().all()
         for p in perms:
             db.add(RolePermission(role_id=role.id, permission_id=p.id))
 
@@ -689,16 +687,21 @@ async def is_last_system_admin_role_assignment(db: AsyncSession, user: User) -> 
     if admin_role is None:
         return False
     # 対象ユーザーが admin ロール保持者でないなら「最後」判定は不要
-    has = (await db.execute(
-        select(UserRole).where(
-            UserRole.user_id == user.id, UserRole.role_id == admin_role.id,
+    has = (
+        await db.execute(
+            select(UserRole).where(
+                UserRole.user_id == user.id,
+                UserRole.role_id == admin_role.id,
+            )
         )
-    )).scalar_one_or_none()
+    ).scalar_one_or_none()
     if has is None:
         return False
-    count = int((await db.execute(
-        select(func.count()).select_from(UserRole).where(UserRole.role_id == admin_role.id)
-    )).scalar_one())
+    count = int(
+        (
+            await db.execute(select(func.count()).select_from(UserRole).where(UserRole.role_id == admin_role.id))
+        ).scalar_one()
+    )
     return count <= 1
 
 
@@ -714,11 +717,17 @@ async def role_allowed_server_ids(db: AsyncSession, user: User) -> Optional[Set[
     [今回改修] 旧来のユーザー個別スコープ (users.allowed_servers) との和集合評価は
     廃止し、アクセス可能なサーバーはロール単位のみで管理する。
     """
-    links = (await db.execute(
-        select(RoleServerScope)
-        .join(UserRole, UserRole.role_id == RoleServerScope.role_id)
-        .where(UserRole.user_id == user.id)
-    )).scalars().all()
+    links = (
+        (
+            await db.execute(
+                select(RoleServerScope)
+                .join(UserRole, UserRole.role_id == RoleServerScope.role_id)
+                .where(UserRole.user_id == user.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
     if any(l.allow_all for l in links):
         return None
     return {l.server_id for l in links if l.server_id}
@@ -731,19 +740,26 @@ async def group_allowed_server_ids(db: AsyncSession, user: User) -> Optional[Set
     RoleServerScope を集計する。いずれかのグループロールが allow_all なら
     全サーバー許可 (None) を返す。
     """
-    links = (await db.execute(
-        select(RoleServerScope)
-        .join(GroupRole, GroupRole.role_id == RoleServerScope.role_id)
-        .join(GroupMember, GroupMember.group_id == GroupRole.group_id)
-        .where(GroupMember.user_id == user.id)
-    )).scalars().all()
+    links = (
+        (
+            await db.execute(
+                select(RoleServerScope)
+                .join(GroupRole, GroupRole.role_id == RoleServerScope.role_id)
+                .join(GroupMember, GroupMember.group_id == GroupRole.group_id)
+                .where(GroupMember.user_id == user.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
     if any(l.allow_all for l in links):
         return None
     return {l.server_id for l in links if l.server_id}
 
 
 def _merge_server_scopes(
-    a: Optional[Set[str]], b: Optional[Set[str]],
+    a: Optional[Set[str]],
+    b: Optional[Set[str]],
 ) -> Optional[Set[str]]:
     """[今回追加] 二つのスコープ集合を和集合合成する。None = 全サーバー許可。"""
     if a is None or b is None:
@@ -773,7 +789,10 @@ def server_scope_allows(allowed: Optional[Set[str]], server_id: str) -> bool:
 
 
 async def user_has_server_permission(
-    db: AsyncSession, user: User, key: str, server_id: str,
+    db: AsyncSession,
+    user: User,
+    key: str,
+    server_id: str,
 ) -> bool:
     """[今回追加] サーバー依存 permission を「ロール × サーバー」単位で評価する。
 
@@ -876,9 +895,7 @@ async def user_has_server_permission(
 
 
 async def role_server_scope_dict(db: AsyncSession, role: Role) -> dict:
-    links = (await db.execute(
-        select(RoleServerScope).where(RoleServerScope.role_id == role.id)
-    )).scalars().all()
+    links = (await db.execute(select(RoleServerScope).where(RoleServerScope.role_id == role.id))).scalars().all()
     allow_all = any(l.allow_all for l in links)
     return {
         "role_id": role.id,
@@ -888,12 +905,13 @@ async def role_server_scope_dict(db: AsyncSession, role: Role) -> dict:
 
 
 async def set_role_server_scope(
-    db: AsyncSession, role: Role, allow_all: bool, server_ids: Iterable[str],
+    db: AsyncSession,
+    role: Role,
+    allow_all: bool,
+    server_ids: Iterable[str],
 ) -> None:
     """ロールのサーバースコープを置き換える (冪等)。全削除後に再登録する。"""
-    existing = (await db.execute(
-        select(RoleServerScope).where(RoleServerScope.role_id == role.id)
-    )).scalars().all()
+    existing = (await db.execute(select(RoleServerScope).where(RoleServerScope.role_id == role.id))).scalars().all()
     for link in existing:
         await db.delete(link)
     await db.flush()
@@ -918,11 +936,11 @@ async def seed_role_server_scopes(db: AsyncSession) -> None:
         role = await _get_role_by_name(db, name)
         if role is None:
             continue
-        existing = (await db.execute(
-            select(func.count()).select_from(RoleServerScope).where(
-                RoleServerScope.role_id == role.id
+        existing = (
+            await db.execute(
+                select(func.count()).select_from(RoleServerScope).where(RoleServerScope.role_id == role.id)
             )
-        )).scalar_one()
+        ).scalar_one()
         if int(existing) == 0:
             db.add(RoleServerScope(role_id=role.id, server_id=None, allow_all=True))
             await db.commit()
@@ -940,12 +958,10 @@ async def seed_server_permissions(db: AsyncSession) -> None:
     admin_role = await _get_role_by_name(db, SYSTEM_ROLE_ADMIN)
     if admin_role is None:
         return
-    server_perms = (await db.execute(
-        select(Permission).where(Permission.key.like("server.%"))
-    )).scalars().all()
-    existing_links = (await db.execute(
-        select(RolePermission).where(RolePermission.role_id == admin_role.id)
-    )).scalars().all()
+    server_perms = (await db.execute(select(Permission).where(Permission.key.like("server.%")))).scalars().all()
+    existing_links = (
+        (await db.execute(select(RolePermission).where(RolePermission.role_id == admin_role.id))).scalars().all()
+    )
     linked = {l.permission_id for l in existing_links}
     added = 0
     for p in server_perms:
@@ -970,12 +986,10 @@ async def seed_feature_permissions(db: AsyncSession) -> None:
     if admin_role is None:
         return
     conditions = [Permission.key.like(f"{prefix}%") for prefix in FEATURE_PERMISSION_PREFIXES]
-    feature_perms = (await db.execute(
-        select(Permission).where(or_(*conditions))
-    )).scalars().all()
-    existing_links = (await db.execute(
-        select(RolePermission).where(RolePermission.role_id == admin_role.id)
-    )).scalars().all()
+    feature_perms = (await db.execute(select(Permission).where(or_(*conditions)))).scalars().all()
+    existing_links = (
+        (await db.execute(select(RolePermission).where(RolePermission.role_id == admin_role.id))).scalars().all()
+    )
     linked = {l.permission_id for l in existing_links}
     added = 0
     for p in feature_perms:
@@ -1020,22 +1034,26 @@ async def list_active_grants(db: AsyncSession, user: User) -> List[Dict[str, Any
     返却要素: { permission_key, effect, server_id, expires_at }
     期限切れの grant は含まない (fail-safe)。
     """
-    rows = (await db.execute(
-        select(UserPermissionGrant, Permission.key)
-        .join(Permission, Permission.id == UserPermissionGrant.permission_id)
-        .where(UserPermissionGrant.user_id == user.id)
-    )).all()
+    rows = (
+        await db.execute(
+            select(UserPermissionGrant, Permission.key)
+            .join(Permission, Permission.id == UserPermissionGrant.permission_id)
+            .where(UserPermissionGrant.user_id == user.id)
+        )
+    ).all()
     now = datetime.now(timezone.utc)
     result: List[Dict[str, Any]] = []
     for grant, key in rows:
         if not _is_grant_active(grant, now):
             continue
-        result.append({
-            "permission_key": key,
-            "effect": grant.effect,
-            "server_id": grant.server_id,
-            "expires_at": grant.expires_at,
-        })
+        result.append(
+            {
+                "permission_key": key,
+                "effect": grant.effect,
+                "server_id": grant.server_id,
+                "expires_at": grant.expires_at,
+            }
+        )
     return result
 
 
@@ -1052,24 +1070,28 @@ async def list_active_group_grants(db: AsyncSession, user: User) -> List[Dict[st
       持つユーザーがログイン直後の /api/auth/me で 500 になっていた。
     """
     member_group_ids = select(GroupMember.group_id).where(GroupMember.user_id == user.id)
-    rows = (await db.execute(
-        select(GroupPermissionGrant, Permission.key)
-        .join(Permission, Permission.id == GroupPermissionGrant.permission_id)
-        .where(GroupPermissionGrant.group_id.in_(member_group_ids))
-    )).all()
+    rows = (
+        await db.execute(
+            select(GroupPermissionGrant, Permission.key)
+            .join(Permission, Permission.id == GroupPermissionGrant.permission_id)
+            .where(GroupPermissionGrant.group_id.in_(member_group_ids))
+        )
+    ).all()
     now = datetime.now(timezone.utc)
     result: List[Dict[str, Any]] = []
     for grant, key in rows:
         if not _is_grant_active(grant, now):
             continue
-        result.append({
-            # [改修➇] group_id を同梱 (routers/auth.py /me が参照する)
-            "group_id": grant.group_id,
-            "permission_key": key,
-            "effect": grant.effect,
-            "server_id": grant.server_id,
-            "expires_at": grant.expires_at,
-        })
+        result.append(
+            {
+                # [改修➇] group_id を同梱 (routers/auth.py /me が参照する)
+                "group_id": grant.group_id,
+                "permission_key": key,
+                "effect": grant.effect,
+                "server_id": grant.server_id,
+                "expires_at": grant.expires_at,
+            }
+        )
     return result
 
 
@@ -1077,13 +1099,15 @@ async def list_user_grants(db: AsyncSession, user: User) -> List[Dict[str, Any]]
     """ユーザーの個別権限の一覧を返す (管理 UI 用。期限切れも含む)。"""
     from models import MinecraftServer  # 局所 import (循環回避)
 
-    rows = (await db.execute(
-        select(UserPermissionGrant, Permission.key, MinecraftServer.name)
-        .join(Permission, Permission.id == UserPermissionGrant.permission_id)
-        .outerjoin(MinecraftServer, MinecraftServer.id == UserPermissionGrant.server_id)
-        .where(UserPermissionGrant.user_id == user.id)
-        .order_by(Permission.key.asc())
-    )).all()
+    rows = (
+        await db.execute(
+            select(UserPermissionGrant, Permission.key, MinecraftServer.name)
+            .join(Permission, Permission.id == UserPermissionGrant.permission_id)
+            .outerjoin(MinecraftServer, MinecraftServer.id == UserPermissionGrant.server_id)
+            .where(UserPermissionGrant.user_id == user.id)
+            .order_by(Permission.key.asc())
+        )
+    ).all()
     now = datetime.now(timezone.utc)
     return [
         {
@@ -1104,14 +1128,18 @@ async def list_user_grants(db: AsyncSession, user: User) -> List[Dict[str, Any]]
 
 
 async def get_user_grant_or_none(
-    db: AsyncSession, user: User, grant_id: str,
+    db: AsyncSession,
+    user: User,
+    grant_id: str,
 ) -> Optional[UserPermissionGrant]:
-    return (await db.execute(
-        select(UserPermissionGrant).where(
-            UserPermissionGrant.id == grant_id,
-            UserPermissionGrant.user_id == user.id,
+    return (
+        await db.execute(
+            select(UserPermissionGrant).where(
+                UserPermissionGrant.id == grant_id,
+                UserPermissionGrant.user_id == user.id,
+            )
         )
-    )).scalar_one_or_none()
+    ).scalar_one_or_none()
 
 
 async def upsert_user_grant(
@@ -1174,9 +1202,7 @@ async def user_effective_permissions(db: AsyncSession, user: User) -> List[Dict[
          適用サーバーは grant.allow_server_ids で示す (source=grant_allow)。
       7. いずれにも該当しなければ拒否 (source=none / fail-safe)。
     """
-    all_perms = (await db.execute(
-        select(Permission).order_by(Permission.key.asc())
-    )).scalars().all()
+    all_perms = (await db.execute(select(Permission).order_by(Permission.key.asc()))).scalars().all()
     is_admin = getattr(user, "role", "user") == "admin"
     # [今回改修] 初期 admin (スーパーユーザー) は実効権限一覧でも
     # 全て allowed=True (source=admin) として表示する。
@@ -1196,34 +1222,18 @@ async def user_effective_permissions(db: AsyncSession, user: User) -> List[Dict[
         group_role_allowed = is_admin or (key in group_role_keys)
         matched = [g for g in grants if g["permission_key"] == key]
         matched_g = [g for g in group_grants if g["permission_key"] == key]
-        global_deny = any(
-            g for g in matched if g["effect"] == "deny" and g["server_id"] is None
+        global_deny = any(g for g in matched if g["effect"] == "deny" and g["server_id"] is None)
+        global_allow = any(g for g in matched if g["effect"] == "allow" and g["server_id"] is None)
+        allow_sids = sorted({g["server_id"] for g in matched if g["effect"] == "allow" and g["server_id"] is not None})
+        deny_sids = sorted({g["server_id"] for g in matched if g["effect"] == "deny" and g["server_id"] is not None})
+        g_global_deny = any(g for g in matched_g if g["effect"] == "deny" and g["server_id"] is None)
+        g_global_allow = any(g for g in matched_g if g["effect"] == "allow" and g["server_id"] is None)
+        g_allow_sids = sorted(
+            {g["server_id"] for g in matched_g if g["effect"] == "allow" and g["server_id"] is not None}
         )
-        global_allow = any(
-            g for g in matched if g["effect"] == "allow" and g["server_id"] is None
+        g_deny_sids = sorted(
+            {g["server_id"] for g in matched_g if g["effect"] == "deny" and g["server_id"] is not None}
         )
-        allow_sids = sorted({
-            g["server_id"] for g in matched
-            if g["effect"] == "allow" and g["server_id"] is not None
-        })
-        deny_sids = sorted({
-            g["server_id"] for g in matched
-            if g["effect"] == "deny" and g["server_id"] is not None
-        })
-        g_global_deny = any(
-            g for g in matched_g if g["effect"] == "deny" and g["server_id"] is None
-        )
-        g_global_allow = any(
-            g for g in matched_g if g["effect"] == "allow" and g["server_id"] is None
-        )
-        g_allow_sids = sorted({
-            g["server_id"] for g in matched_g
-            if g["effect"] == "allow" and g["server_id"] is not None
-        })
-        g_deny_sids = sorted({
-            g["server_id"] for g in matched_g
-            if g["effect"] == "deny" and g["server_id"] is not None
-        })
         if not is_active:
             allowed, source = False, "disabled"
         elif is_super:
@@ -1250,29 +1260,31 @@ async def user_effective_permissions(db: AsyncSession, user: User) -> List[Dict[
             allowed, source = True, "group_grant_allow"
         else:
             allowed, source = False, "none"
-        entries.append({
-            "key": key,
-            "description": p.description or "",
-            "is_server_scoped": scoped,
-            "allowed": allowed,
-            "source": source,
-            "role_allowed": role_allowed,
-            "group_role_allowed": group_role_allowed,
-            "grant": {
-                "global_effect": (
-                    "deny" if global_deny else ("allow" if global_allow else None)
-                ),
-                "allow_server_ids": allow_sids,
-                "deny_server_ids": deny_sids,
-            } if matched else None,
-            "group_grant": {
-                "global_effect": (
-                    "deny" if g_global_deny else ("allow" if g_global_allow else None)
-                ),
-                "allow_server_ids": g_allow_sids,
-                "deny_server_ids": g_deny_sids,
-            } if matched_g else None,
-        })
+        entries.append(
+            {
+                "key": key,
+                "description": p.description or "",
+                "is_server_scoped": scoped,
+                "allowed": allowed,
+                "source": source,
+                "role_allowed": role_allowed,
+                "group_role_allowed": group_role_allowed,
+                "grant": {
+                    "global_effect": ("deny" if global_deny else ("allow" if global_allow else None)),
+                    "allow_server_ids": allow_sids,
+                    "deny_server_ids": deny_sids,
+                }
+                if matched
+                else None,
+                "group_grant": {
+                    "global_effect": ("deny" if g_global_deny else ("allow" if g_global_allow else None)),
+                    "allow_server_ids": g_allow_sids,
+                    "deny_server_ids": g_deny_sids,
+                }
+                if matched_g
+                else None,
+            }
+        )
     return entries
 
 
@@ -1285,30 +1297,30 @@ async def seed_metrics_read_compatibility(db: AsyncSession) -> None:
     新規デプロイでも同一処理で自然に付与される。
     """
     await seed_initial_permissions(db)
-    metrics_perm = (await db.execute(
-        select(Permission).where(Permission.key == "server.metrics.read")
-    )).scalar_one_or_none()
+    metrics_perm = (
+        await db.execute(select(Permission).where(Permission.key == "server.metrics.read"))
+    ).scalar_one_or_none()
     if metrics_perm is None:
         return
-    source_perms = (await db.execute(
-        select(Permission).where(
-            Permission.key.in_(("server.settings.read", "menu.metrics.read"))
-        )
-    )).scalars().all()
+    source_perms = (
+        (await db.execute(select(Permission).where(Permission.key.in_(("server.settings.read", "menu.metrics.read")))))
+        .scalars()
+        .all()
+    )
     source_ids = {p.id for p in source_perms}
     if not source_ids:
         return
     role_ids = {
         row[0]
-        for row in (await db.execute(
-            select(RolePermission.role_id).where(RolePermission.permission_id.in_(source_ids))
-        )).all()
+        for row in (
+            await db.execute(select(RolePermission.role_id).where(RolePermission.permission_id.in_(source_ids)))
+        ).all()
     }
     already = {
         row[0]
-        for row in (await db.execute(
-            select(RolePermission.role_id).where(RolePermission.permission_id == metrics_perm.id)
-        )).all()
+        for row in (
+            await db.execute(select(RolePermission.role_id).where(RolePermission.permission_id == metrics_perm.id))
+        ).all()
     }
     added = 0
     for role_id in role_ids - already:
@@ -1329,28 +1341,26 @@ async def seed_metrics_export_permissions_compatibility(db: AsyncSession) -> Non
     自動付与しない (安全側: 明示的な付与のみ)。
     """
     await seed_initial_permissions(db)
-    export_perm = (await db.execute(
-        select(Permission).where(Permission.key == "server.metrics.export")
-    )).scalar_one_or_none()
+    export_perm = (
+        await db.execute(select(Permission).where(Permission.key == "server.metrics.export"))
+    ).scalar_one_or_none()
     if export_perm is None:
         return
-    source_perms = (await db.execute(
-        select(Permission).where(Permission.key == "server.metrics.read")
-    )).scalars().all()
+    source_perms = (await db.execute(select(Permission).where(Permission.key == "server.metrics.read"))).scalars().all()
     source_ids = {p.id for p in source_perms}
     if not source_ids:
         return
     role_ids = {
         row[0]
-        for row in (await db.execute(
-            select(RolePermission.role_id).where(RolePermission.permission_id.in_(source_ids))
-        )).all()
+        for row in (
+            await db.execute(select(RolePermission.role_id).where(RolePermission.permission_id.in_(source_ids)))
+        ).all()
     }
     already = {
         row[0]
-        for row in (await db.execute(
-            select(RolePermission.role_id).where(RolePermission.permission_id == export_perm.id)
-        )).all()
+        for row in (
+            await db.execute(select(RolePermission.role_id).where(RolePermission.permission_id == export_perm.id))
+        ).all()
     }
     added = 0
     for role_id in role_ids - already:
@@ -1372,33 +1382,31 @@ async def seed_alert_permissions_compatibility(db: AsyncSession) -> None:
     """
     await seed_initial_permissions(db)
     read_keys = ("menu.alerts.read", "alert.rule.read", "alert.incident.read")
-    read_perms = (await db.execute(
-        select(Permission).where(Permission.key.in_(read_keys))
-    )).scalars().all()
+    read_perms = (await db.execute(select(Permission).where(Permission.key.in_(read_keys)))).scalars().all()
     if not read_perms:
         return
-    source_perms = (await db.execute(
-        select(Permission).where(
-            Permission.key.in_(("server.metrics.read", "menu.metrics.read"))
-        )
-    )).scalars().all()
+    source_perms = (
+        (await db.execute(select(Permission).where(Permission.key.in_(("server.metrics.read", "menu.metrics.read")))))
+        .scalars()
+        .all()
+    )
     source_ids = {p.id for p in source_perms}
     if not source_ids:
         return
     role_ids = {
         row[0]
-        for row in (await db.execute(
-            select(RolePermission.role_id).where(RolePermission.permission_id.in_(source_ids))
-        )).all()
+        for row in (
+            await db.execute(select(RolePermission.role_id).where(RolePermission.permission_id.in_(source_ids)))
+        ).all()
     }
     read_perm_ids = {p.id for p in read_perms}
     added = 0
     for role_id in role_ids:
         existing = {
             row[0]
-            for row in (await db.execute(
-                select(RolePermission.permission_id).where(RolePermission.role_id == role_id)
-            )).all()
+            for row in (
+                await db.execute(select(RolePermission.permission_id).where(RolePermission.role_id == role_id))
+            ).all()
         }
         for pid in read_perm_ids - existing:
             db.add(RolePermission(role_id=role_id, permission_id=pid))

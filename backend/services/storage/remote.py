@@ -35,6 +35,7 @@
   → 部分 cwd を行うようにし、ログイン時 cwd を起点とする相対走査の
   暗黙仮定をやめる。
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -204,13 +205,17 @@ class FtpStorageAdapter(BaseStorageAdapter):
         #   サイズ不明 (-1) も含め、ローカルサイズと一致しなければ失敗扱い。
         if remote_size < 0:
             return UploadResult(
-                False, location, False,
+                False,
+                location,
+                False,
                 f"{self.storage_type} upload finished but remote size could not be verified",
             )
         verified = remote_size == local_size
         if not verified:
             return UploadResult(
-                False, location, False,
+                False,
+                location,
+                False,
                 f"{self.storage_type} upload size mismatch (local={local_size}, remote={remote_size})",
             )
         return UploadResult(True, location, True, "remote-size-check")
@@ -277,7 +282,9 @@ class SftpStorageAdapter(BaseStorageAdapter):
         pk = self.credentials.get("private_key")
         if pk:
             try:
-                client_keys.append(asyncssh.import_private_key(pk, passphrase=self.credentials.get("passphrase") or None))
+                client_keys.append(
+                    asyncssh.import_private_key(pk, passphrase=self.credentials.get("passphrase") or None)
+                )
             except Exception as exc:  # noqa: BLE001
                 raise ValueError(f"invalid private key: {exc}") from exc
         return await asyncssh.connect(
@@ -349,16 +356,12 @@ class SftpStorageAdapter(BaseStorageAdapter):
                 if remote_dir_clean:
                     current = "/" if is_absolute else ""
                     for part in filter(None, remote_dir_clean.split("/")):
-                        current = (
-                            f"{current.rstrip('/')}/{part}" if current else part
-                        )
+                        current = f"{current.rstrip('/')}/{part}" if current else part
                         try:
                             await sftp.mkdir(current)
                         except Exception:  # noqa: BLE001
                             pass
-                base_dir = (
-                    ("/" + remote_dir_clean) if is_absolute else remote_dir_clean
-                )
+                base_dir = ("/" + remote_dir_clean) if is_absolute else remote_dir_clean
                 if base_dir:
                     remote_file = f"{base_dir.rstrip('/')}/{os.path.basename(file_path)}"
                 else:
@@ -372,7 +375,9 @@ class SftpStorageAdapter(BaseStorageAdapter):
         verified = size == local_size
         if not verified:
             return UploadResult(
-                False, f"sftp://{self.credentials['host']}{remote_file if remote_file.startswith('/') else '/' + remote_file}", False,
+                False,
+                f"sftp://{self.credentials['host']}{remote_file if remote_file.startswith('/') else '/' + remote_file}",
+                False,
                 f"sftp upload size mismatch (local={local_size}, remote={size})",
             )
         return UploadResult(
@@ -446,7 +451,7 @@ class SmbStorageAdapter(BaseStorageAdapter):
         # 1) 自分自身の UNC プレフィックスは取り除く (大小文字無視)
         unc_self = f"\\\\{server}\\{share}".lower()
         if raw_remote.lower().startswith(unc_self):
-            raw_remote = raw_remote[len(unc_self):]
+            raw_remote = raw_remote[len(unc_self) :]
         elif raw_remote.startswith("\\\\"):
             # 2) 別 server/share の UNC が混入していた場合は、share 部分まで切り捨てる。
             #    (古い設定や他環境からのコピーに対する安全網)
@@ -560,17 +565,14 @@ class SmbStorageAdapter(BaseStorageAdapter):
             st = smbclient.stat(remote)
             stat_size = int(st.st_size)
         except Exception as exc:  # noqa: BLE001
-            raise RuntimeError(
-                f"smb upload finished but remote stat failed for {remote}: {exc}"
-            ) from exc
+            raise RuntimeError(f"smb upload finished but remote stat failed for {remote}: {exc}") from exc
 
         # ローカルから読み出したバイト数 vs リモート上のサイズ vs ローカルファイルサイズ
         # の三者一致を確認 (silent 0-byte 書き込みを検出)。
         local_size = os.path.getsize(file_path)
         if not (bytes_written == local_size == stat_size):
             raise RuntimeError(
-                "smb upload size mismatch: "
-                f"local={local_size}, written={bytes_written}, remote={stat_size}"
+                f"smb upload size mismatch: local={local_size}, written={bytes_written}, remote={stat_size}"
             )
         return remote, stat_size
 
@@ -583,7 +585,9 @@ class SmbStorageAdapter(BaseStorageAdapter):
         verified = remote_size == local_size
         if not verified:
             return UploadResult(
-                False, remote, False,
+                False,
+                remote,
+                False,
                 f"smb upload size mismatch (local={local_size}, remote={remote_size})",
             )
         return UploadResult(True, remote, True, "remote-size-check")

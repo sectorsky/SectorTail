@@ -4,6 +4,7 @@ main.py と各ルーター (auth / files 等) で同一インスタンスを共�
 共通モジュール。app.state.limiter にもこのインスタンスが設定される。
 OS 依存処理なし (Windows / Ubuntu / Termux 共通)。
 """
+
 from slowapi import Limiter
 from slowapi.util import get_remote_address
 

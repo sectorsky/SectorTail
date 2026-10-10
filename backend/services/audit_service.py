@@ -16,6 +16,7 @@
   - 既存アクション名 (login / logout / user.create / server_start 等) は
     互換維持のため変更しない。
 """
+
 from __future__ import annotations
 
 import json
@@ -35,17 +36,25 @@ except ImportError:
 try:
     from models import AuditLog, User
 except ImportError:
+
     class AuditLog:  # type: ignore[no-redef]
         def __init__(self, **kwargs):
             for k, v in kwargs.items():
                 setattr(self, k, v)
+
     User = Any  # type: ignore[assignment,misc]
 
 logger = logging.getLogger(__name__)
 
 # ログへ出してはいけない値を示すキー名の断片 (小文字比較)。
 _SENSITIVE_KEY_FRAGMENTS = (
-    "password", "passwd", "token", "secret", "totp", "code", "credential",
+    "password",
+    "passwd",
+    "token",
+    "secret",
+    "totp",
+    "code",
+    "credential",
 )
 
 _DETAIL_MAX_LEN = 1024
@@ -59,37 +68,37 @@ class AuditAction:
     """
 
     # 認証
-    LOGIN_SUCCESS = "login"                      # 既存
-    LOGOUT = "logout"                            # 既存
-    LOGIN_FAILED = "auth.login.failed"           # [今回追加] ログイン失敗
-    LOGIN_MFA_FAILED = "auth.login.mfa_failed"   # [今回追加] MFA コード失敗
-    REAUTH_SUCCESS = "auth.reauth.success"       # [今回追加] 再認証成功
-    REAUTH_FAILED = "auth.reauth.failed"         # [今回追加] 再認証失敗
+    LOGIN_SUCCESS = "login"  # 既存
+    LOGOUT = "logout"  # 既存
+    LOGIN_FAILED = "auth.login.failed"  # [今回追加] ログイン失敗
+    LOGIN_MFA_FAILED = "auth.login.mfa_failed"  # [今回追加] MFA コード失敗
+    REAUTH_SUCCESS = "auth.reauth.success"  # [今回追加] 再認証成功
+    REAUTH_FAILED = "auth.reauth.failed"  # [今回追加] 再認証失敗
 
     # MFA
-    MFA_ENABLE = "mfa.enable"                    # [今回追加]
-    MFA_DISABLE = "mfa.disable"                  # [今回追加]
-    MFA_POLICY_CHANGE = "mfa.policy_change"      # [今回追加] MFA 運用区分の変更
-    MFA_FORCE_RESET = "mfa.force_reset"          # [今回追加] MFA の強制解除
+    MFA_ENABLE = "mfa.enable"  # [今回追加]
+    MFA_DISABLE = "mfa.disable"  # [今回追加]
+    MFA_POLICY_CHANGE = "mfa.policy_change"  # [今回追加] MFA 運用区分の変更
+    MFA_FORCE_RESET = "mfa.force_reset"  # [今回追加] MFA の強制解除
 
     # ユーザー
-    USER_CREATE = "user.create"                  # 既存
-    USER_UPDATE = "user.update"                  # 既存
-    USER_DELETE = "user.delete"                  # 既存
-    USER_DISABLE = "user.disable"                # [今回追加] 無効化
-    USER_ENABLE = "user.enable"                  # [今回追加] 再有効化
-    USER_ROLE_CHANGE = "user.role_change"        # [今回追加] 基本区分の変更
+    USER_CREATE = "user.create"  # 既存
+    USER_UPDATE = "user.update"  # 既存
+    USER_DELETE = "user.delete"  # 既存
+    USER_DISABLE = "user.disable"  # [今回追加] 無効化
+    USER_ENABLE = "user.enable"  # [今回追加] 再有効化
+    USER_ROLE_CHANGE = "user.role_change"  # [今回追加] 基本区分の変更
     USER_PERMISSION_LEVEL_CHANGE = "user.permission_level.change"  # [今回追加]
-    USER_ROLES_UPDATE = "user.roles.update"      # 既存 (ロール割り当て)
+    USER_ROLES_UPDATE = "user.roles.update"  # 既存 (ロール割り当て)
     USER_PASSWORD_RESET = "user.password_reset"  # 既存
     USER_PASSWORD_CHANGE = "user.password_change"  # 既存
     USER_GRANT_UPSERT = "user.permission_grant.upsert"  # 既存
     USER_GRANT_DELETE = "user.permission_grant.delete"  # 既存
 
     # ロール
-    ROLE_CREATE = "role.create"                  # 既存
-    ROLE_UPDATE = "role.update"                  # 既存
-    ROLE_DELETE = "role.delete"                  # 既存
+    ROLE_CREATE = "role.create"  # 既存
+    ROLE_UPDATE = "role.update"  # 既存
+    ROLE_DELETE = "role.delete"  # 既存
     ROLE_SCOPE_UPDATE = "role.server_scope.update"  # 既存
 
     # グループ / 委任
@@ -114,49 +123,51 @@ class AuditAction:
     SERVER_FORCE_KILL = "server_force_kill"
 
     # セッション
-    SESSION_REVOKE = "session.revoke"            # [今回追加] 個別失効
+    SESSION_REVOKE = "session.revoke"  # [今回追加] 個別失効
     SESSION_REVOKE_OTHERS = "session.revoke_others"  # [今回追加] 他端末一括失効
-    SESSION_ADMIN_REVOKE = "session.admin_revoke"    # [今回追加] 管理者による他ユーザーセッション失効
+    SESSION_ADMIN_REVOKE = "session.admin_revoke"  # [今回追加] 管理者による他ユーザーセッション失効
     SESSION_INVALIDATE_ALL = "session.invalidate_all"  # [今回追加] 権限変更に伴う全失効
 
     # 期限付き権限 (システム記録: user_id=None)
-    GRANT_EXPIRE = "grant.expire"                # [今回追加] 自動失効
+    GRANT_EXPIRE = "grant.expire"  # [今回追加] 自動失効
 
     # [今回追加] サーバー間転送 (ファイル管理統合)。
     # 操作内容 (開始時) と実行結果 (完了/一部失敗/失敗) を証跡として記録する。
-    TRANSFER_START = "transfer.start"            # 転送ジョブ開始
-    TRANSFER_COMPLETED = "transfer.completed"    # 全件成功
-    TRANSFER_PARTIAL = "transfer.partial"        # 一部失敗
-    TRANSFER_FAILED = "transfer.failed"          # 全件失敗 / ジョブ異常終了
+    TRANSFER_START = "transfer.start"  # 転送ジョブ開始
+    TRANSFER_COMPLETED = "transfer.completed"  # 全件成功
+    TRANSFER_PARTIAL = "transfer.partial"  # 一部失敗
+    TRANSFER_FAILED = "transfer.failed"  # 全件失敗 / ジョブ異常終了
 
     # [第4回追加: 監査 Phase2] アラート運用
-    ALERT_RULE_CREATE = "alert.rule.create"        # ルール作成
-    ALERT_RULE_UPDATE = "alert.rule.update"        # ルール編集
-    ALERT_RULE_DELETE = "alert.rule.delete"        # ルール削除
-    ALERT_RULE_TOGGLE = "alert.rule.toggle"        # ルール有効/無効切替
+    ALERT_RULE_CREATE = "alert.rule.create"  # ルール作成
+    ALERT_RULE_UPDATE = "alert.rule.update"  # ルール編集
+    ALERT_RULE_DELETE = "alert.rule.delete"  # ルール削除
+    ALERT_RULE_TOGGLE = "alert.rule.toggle"  # ルール有効/無効切替
     ALERT_INCIDENT_UPDATE = "alert.incident.update"  # インシデント状態更新
-    ALERT_ACTION_EXECUTE = "alert.action.execute"    # 承認済み自動対応の実行
+    ALERT_ACTION_EXECUTE = "alert.action.execute"  # 承認済み自動対応の実行
 
 
 # [今回追加] 高危険操作の通知対象となる監査アクション。
 # これらが記録された場合は管理者へ通知センター経由で通知する。
-HIGH_RISK_ACTIONS = frozenset({
-    AuditAction.USER_DELETE,
-    AuditAction.USER_DISABLE,
-    AuditAction.USER_ROLE_CHANGE,
-    AuditAction.ROLE_DELETE,
-    AuditAction.DELEGATION_CREATE,
-    AuditAction.DELEGATION_UPDATE,
-    AuditAction.DELEGATION_DELETE,
-    AuditAction.SERVER_DELETE,
-    AuditAction.SERVER_FORCE_KILL,
-    AuditAction.LOGIN_FAILED,
-    AuditAction.LOGIN_MFA_FAILED,
-    AuditAction.REAUTH_FAILED,
-    AuditAction.MFA_FORCE_RESET,
-    # [第4回追加] 自動対応の実行 (再起動を含む) は高危険操作として通知対象に含める。
-    AuditAction.ALERT_ACTION_EXECUTE,
-})
+HIGH_RISK_ACTIONS = frozenset(
+    {
+        AuditAction.USER_DELETE,
+        AuditAction.USER_DISABLE,
+        AuditAction.USER_ROLE_CHANGE,
+        AuditAction.ROLE_DELETE,
+        AuditAction.DELEGATION_CREATE,
+        AuditAction.DELEGATION_UPDATE,
+        AuditAction.DELEGATION_DELETE,
+        AuditAction.SERVER_DELETE,
+        AuditAction.SERVER_FORCE_KILL,
+        AuditAction.LOGIN_FAILED,
+        AuditAction.LOGIN_MFA_FAILED,
+        AuditAction.REAUTH_FAILED,
+        AuditAction.MFA_FORCE_RESET,
+        # [第4回追加] 自動対応の実行 (再起動を含む) は高危険操作として通知対象に含める。
+        AuditAction.ALERT_ACTION_EXECUTE,
+    }
+)
 
 
 def client_ip(request: Optional[Request]) -> str:

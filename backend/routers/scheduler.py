@@ -11,6 +11,7 @@
   ・既存の条件側 definitions は構造を維持。`tasks`, `task_categories`,
     `task_default_meta` を追加するだけの後方互換ある拡張。
 """
+
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -47,6 +48,7 @@ from services.scheduler_engine.task_definitions import (
     get_all_tasks,
 )
 from services.scheduler_engine.task_normalize import DEFAULT_META as TASK_DEFAULT_META
+
 # [第3回追加] Discord 送信テンプレート定義 (フロントが選択肢を描画するために参照)
 from services.scheduler_engine.discord_templates import DISCORD_TEMPLATES
 
@@ -54,6 +56,7 @@ router = APIRouter()
 
 
 # ----------------------------------------------------------- profiles CRUD
+
 
 @router.get("/profiles", response_model=List[SchedulerProfileOut])
 async def list_profiles(
@@ -208,6 +211,7 @@ async def run_now(
 
 
 # ----------------------------------------------------------- new APIs
+
 
 @router.get("/definitions")
 # [今回改修] 定義データはグローバル管理画面用のため menu.scheduler.read を要求。

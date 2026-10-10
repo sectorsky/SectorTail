@@ -57,6 +57,7 @@
   ・POST `/{server_id}/check-source` を追加。
     1 つの source に対する存在チェックを再実行する (UI 側のリトライ用)。
 """
+
 from __future__ import annotations
 
 import json
@@ -148,6 +149,7 @@ def _build_ui_targets_json(storage_targets_raw: str | None) -> str:
                 exp = int(creds.get("expires_at") or 0)
                 if exp and exp > 0:
                     import time as _t
+
                     if exp < int(_t.time()) - 5:
                         ui_auth_state = "expired"
                     else:
@@ -158,27 +160,29 @@ def _build_ui_targets_json(storage_targets_raw: str | None) -> str:
                 ui_auth_state = "configured"
             else:
                 ui_auth_state = "not_configured"
-        ui_view.append({
-            "id": t.get("id"),
-            "name": t.get("name"),
-            "storage_type": t.get("storage_type"),
-            "remote_path": t.get("remote_path", ""),
-            "root_path_or_id": t.get("root_path_or_id") or t.get("remote_path", ""),
-            "root_display_path": t.get("root_display_path", "") or "",
-            "priority": int(t.get("priority", 1)),
-            "is_enabled": bool(t.get("is_enabled", True)),
-            "auth_state": ui_auth_state,
-            "last_test_at": t.get("last_test_at"),
-            "last_test_status": t.get("last_test_status", "unknown"),
-            "last_test_message": t.get("last_test_message", ""),
-            "credentials": masked_creds,
-            "credentials_json": json.dumps(masked_creds, ensure_ascii=False),
-            "_saved_secret_keys": saved_secret_keys,
-            "has_client_secret": has_client_secret,
-            "has_access_token": has_access_token,
-            "has_refresh_token": has_refresh_token,
-            "expires_at": creds.get("expires_at") or None,
-        })
+        ui_view.append(
+            {
+                "id": t.get("id"),
+                "name": t.get("name"),
+                "storage_type": t.get("storage_type"),
+                "remote_path": t.get("remote_path", ""),
+                "root_path_or_id": t.get("root_path_or_id") or t.get("remote_path", ""),
+                "root_display_path": t.get("root_display_path", "") or "",
+                "priority": int(t.get("priority", 1)),
+                "is_enabled": bool(t.get("is_enabled", True)),
+                "auth_state": ui_auth_state,
+                "last_test_at": t.get("last_test_at"),
+                "last_test_status": t.get("last_test_status", "unknown"),
+                "last_test_message": t.get("last_test_message", ""),
+                "credentials": masked_creds,
+                "credentials_json": json.dumps(masked_creds, ensure_ascii=False),
+                "_saved_secret_keys": saved_secret_keys,
+                "has_client_secret": has_client_secret,
+                "has_access_token": has_access_token,
+                "has_refresh_token": has_refresh_token,
+                "expires_at": creds.get("expires_at") or None,
+            }
+        )
     return json.dumps(ui_view, ensure_ascii=False)
 
 
@@ -188,9 +192,7 @@ def _restore_masked_secrets(
 ) -> list[dict[str, Any]]:
     incoming_items = parse_targets_raw(incoming_targets_raw) if incoming_targets_raw else []
     existing_items = StorageService.normalize_targets(existing_targets_raw)
-    existing_by_id: dict[str, dict[str, Any]] = {
-        str(item.get("id")): item for item in existing_items if item.get("id")
-    }
+    existing_by_id: dict[str, dict[str, Any]] = {str(item.get("id")): item for item in existing_items if item.get("id")}
 
     merged: list[dict[str, Any]] = []
     for inc in incoming_items:
@@ -225,7 +227,8 @@ def _restore_masked_secrets(
             if k not in final_creds and k in _SECRET_KEYS and v:
                 final_creds[k] = v
         clean_inc = {
-            k: v for k, v in inc.items()
+            k: v
+            for k, v in inc.items()
             if not k.startswith("_")
             and k not in {"credentials_json", "has_client_secret", "has_access_token", "has_refresh_token"}
         }
@@ -300,7 +303,11 @@ def _iso(value: datetime | None) -> str | None:
 # Profile CRUD
 # ---------------------------------------------------------------------------
 @router.get("/{server_id}/profiles")
-async def list_profiles(server_id: str, db: AsyncSession = Depends(get_db), current_user=Depends(require_server_permission("server.backup.read"))):
+async def list_profiles(
+    server_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(require_server_permission("server.backup.read")),
+):
     result = await db.execute(
         select(BackupProfile).where(BackupProfile.server_id == server_id).order_by(BackupProfile.created_at.desc())
     )
@@ -437,8 +444,11 @@ async def run_profile_backup(
     # [第4回追加: 監査 Phase2 / 改修6] バックアップ開始をイベント相関へ記録。
     try:
         from services import alert_events as _aev
+
         await _aev.emit_event(
-            _aev.EVT_BACKUP_START, server_id=server_id, label=profile.name,
+            _aev.EVT_BACKUP_START,
+            server_id=server_id,
+            label=profile.name,
             detail={"notification_id": notif.id},
         )
     except Exception:  # noqa: BLE001
@@ -459,7 +469,9 @@ async def run_profile_backup(
                 await backup_service.execute_profile_backup(session, fresh_profile, fresh_server, notif.id)
             else:
                 await NotificationService.update(
-                    session, notif.id, status="failed",
+                    session,
+                    notif.id,
+                    status="failed",
                     message="i18n:backup.notif.failed?error=profile-or-server-not-found",
                 )
 
@@ -497,7 +509,9 @@ async def cancel_backup_job(
 
     if notif.status != "cancelling":
         await NotificationService.update(
-            db, notif_id, status="cancelling",
+            db,
+            notif_id,
+            status="cancelling",
             message="i18n:backup.notif.cancelling",
         )
 
@@ -549,13 +563,9 @@ def _resolve_restore_source(
         if not normalized:
             raise HTTPException(400, detail="destination is invalid")
         resolved = normalized[0]
-        remote_path = (
-            source_payload.get("remote_path")
-            or _join_remote(
-                resolved.get("remote_path", ""),
-                source_payload.get("remote_filename")
-                or os.path.basename(fallback_path or ""),
-            )
+        remote_path = source_payload.get("remote_path") or _join_remote(
+            resolved.get("remote_path", ""),
+            source_payload.get("remote_filename") or os.path.basename(fallback_path or ""),
         )
         return {
             "kind": "destination",
@@ -576,7 +586,9 @@ def _join_remote(root: str, name: str) -> str:
 
 
 async def _resolve_profile_for_source(
-    db: AsyncSession, server_id: str, body: dict,
+    db: AsyncSession,
+    server_id: str,
+    body: dict,
 ) -> BackupProfile | None:
     profile_id = body.get("profile_id")
     if not profile_id:
@@ -585,7 +597,12 @@ async def _resolve_profile_for_source(
 
 
 @router.post("/{server_id}/preview")
-async def preview_backup(server_id: str, body: dict, db: AsyncSession = Depends(get_db), current_user=Depends(require_server_permission("server.backup.create"))):
+async def preview_backup(
+    server_id: str,
+    body: dict,
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(require_server_permission("server.backup.create")),
+):
     """
     不具合 ① (今回): プレビュー失敗の理由を i18n キーで返し、
     フロントが「ファイルが存在しない / アクセス不可 / 不明」を識別できるようにする。
@@ -607,14 +624,17 @@ async def preview_backup(server_id: str, body: dict, db: AsyncSession = Depends(
         msg = str(exc).lower()
         if "401" in msg or "unauthor" in msg or "access_token" in msg:
             raise HTTPException(
-                400, detail="i18n:backup.preview_source_unauthorized",
+                400,
+                detail="i18n:backup.preview_source_unauthorized",
             ) from exc
         if "404" in msg or "not_found" in msg or "no such" in msg:
             raise HTTPException(
-                404, detail="i18n:backup.preview_source_missing",
+                404,
+                detail="i18n:backup.preview_source_missing",
             ) from exc
         raise HTTPException(
-            500, detail="i18n:backup.preview_source_error",
+            500,
+            detail="i18n:backup.preview_source_error",
         ) from exc
 
 
@@ -642,8 +662,7 @@ async def restore_backup(
         type="restore",
         # 改修⑤: ハードコード英語 ("Restore: ...") を i18n キー形式へ変更。
         title=(
-            "i18n:backup.notif_restore_title?"
-            f"name={os.path.basename(backup_path) or source.get('remote_path','')}"
+            f"i18n:backup.notif_restore_title?name={os.path.basename(backup_path) or source.get('remote_path', '')}"
         ),
         message="i18n:backup.notif.restore_starting",
         server_id=server_id,
@@ -653,8 +672,10 @@ async def restore_backup(
     try:
         from services import alert_events as _aev
         import os as _os
+
         await _aev.emit_event(
-            _aev.EVT_RESTORE_START, server_id=server_id,
+            _aev.EVT_RESTORE_START,
+            server_id=server_id,
             label=_os.path.basename(backup_path),
             detail={"notification_id": notif.id},
         )
@@ -666,18 +687,28 @@ async def restore_backup(
 
         async with AsyncSessionLocal() as session:
             result_data = await backup_service.restore_backup(
-                server_id, server.directory, backup_path, notif.id, options,
+                server_id,
+                server.directory,
+                backup_path,
+                notif.id,
+                options,
             )
             if result_data.get("success"):
                 await NotificationService.update(
-                    session, notif.id, progress=100, status="success",
+                    session,
+                    notif.id,
+                    progress=100,
+                    status="success",
                     message="i18n:backup.notif.restore_completed",
                 )
             else:
                 err = result_data.get("error") or "i18n:backup.notif.restore_failed?error=unknown"
                 if not result_data.get("needs_confirmation"):
                     await NotificationService.update(
-                        session, notif.id, status="failed", message=err,
+                        session,
+                        notif.id,
+                        status="failed",
+                        message=err,
                     )
 
     background_tasks.add_task(_run)
@@ -687,14 +718,18 @@ async def restore_backup(
         "source": {
             "kind": source.get("kind"),
             "storage_type": (source.get("destination") or {}).get("storage_type")
-                if source.get("kind") == "destination" else "local",
+            if source.get("kind") == "destination"
+            else "local",
         },
     }
 
 
 @router.delete("/{server_id}/delete")
 async def delete_backup_endpoint(
-    server_id: str, body: dict, db: AsyncSession = Depends(get_db), current_user=Depends(require_server_permission("server.backup.delete")),
+    server_id: str,
+    body: dict,
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(require_server_permission("server.backup.delete")),
 ):
     return {"success": await backup_service.delete_backup(db, body.get("path", ""))}
 
@@ -768,12 +803,11 @@ def _strip_archive_ext(filename: str) -> str:
 
 async def _match_profile_for_filename(db: AsyncSession, server_id: str, filename: str) -> BackupProfile | None:
     base = _strip_archive_ext(filename)
-    result = await db.execute(
-        select(BackupProfile).where(BackupProfile.server_id == server_id)
-    )
+    result = await db.execute(select(BackupProfile).where(BackupProfile.server_id == server_id))
     profiles = result.scalars().all()
     profiles.sort(key=lambda p: len(p.name or ""), reverse=True)
     import re
+
     for p in profiles:
         if not p.name:
             continue
@@ -808,7 +842,9 @@ async def upload_backup(
     )
     try:
         await NotificationService.update(
-            db, notif.id, progress=10,
+            db,
+            notif.id,
+            progress=10,
             message="i18n:backup.notif.upload_writing",
         )
         with open(file_path, "wb") as buffer:
@@ -843,7 +879,10 @@ async def upload_backup(
         await db.commit()
 
         await NotificationService.update(
-            db, notif.id, progress=100, status="success",
+            db,
+            notif.id,
+            progress=100,
+            status="success",
             message=(
                 "i18n:backup.notif.upload_done?"
                 f"name={file.filename}&size={size}&profile={matched.name}"
@@ -853,7 +892,9 @@ async def upload_backup(
     except Exception as exc:  # noqa: BLE001
         logger.error("Backup upload failed: %s", exc, exc_info=True)
         await NotificationService.update(
-            db, notif.id, status="failed",
+            db,
+            notif.id,
+            status="failed",
             message=f"i18n:backup.notif.upload_failed?error={exc}",
         )
         raise HTTPException(500, detail="upload failed") from exc
@@ -874,9 +915,7 @@ async def download_backup(
     db: AsyncSession = Depends(get_db),
     current_user=Depends(require_server_permission("server.backup.read")),
 ):
-    res = await db.execute(
-        select(Backup).where(Backup.server_id == server_id, Backup.path == path)
-    )
+    res = await db.execute(select(Backup).where(Backup.server_id == server_id, Backup.path == path))
     record = res.scalar_one_or_none()
     if record is None:
         backup_root = os.path.realpath(os.path.join(settings.BACKUP_DIR, server_id))
@@ -897,7 +936,9 @@ async def list_destination_types(current_user=Depends(require_permission("server
 
 
 @router.post("/destinations/test-connection")
-async def adhoc_test_connection(body: dict = Body(...), current_user=Depends(require_permission("server.backup.create"))):
+async def adhoc_test_connection(
+    body: dict = Body(...), current_user=Depends(require_permission("server.backup.create"))
+):
     target = _target_from_body(body)
     result = await StorageService.test_connection(target)
     return result.to_dict()
@@ -957,8 +998,10 @@ async def oauth_refresh(
 
 @router.get("/{server_id}/profiles/{profile_id}/destinations")
 async def list_destinations(
-    server_id: str, profile_id: str,
-    db: AsyncSession = Depends(get_db), current_user=Depends(require_server_permission("server.backup.read")),
+    server_id: str,
+    profile_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(require_server_permission("server.backup.read")),
 ):
     profile = await _get_profile(db, server_id, profile_id)
     targets = StorageService.normalize_targets(profile.storage_targets)
@@ -967,9 +1010,11 @@ async def list_destinations(
 
 @router.post("/{server_id}/profiles/{profile_id}/destinations/reorder")
 async def reorder_destinations(
-    server_id: str, profile_id: str,
+    server_id: str,
+    profile_id: str,
     body: dict = Body(...),
-    db: AsyncSession = Depends(get_db), current_user=Depends(require_server_permission("server.backup.create")),
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(require_server_permission("server.backup.create")),
 ):
     profile = await _get_profile(db, server_id, profile_id)
     order = body.get("order") or body.get("ids") or []
@@ -978,13 +1023,20 @@ async def reorder_destinations(
     new_items = reorder_targets(profile.storage_targets, [str(x) for x in order])
     profile.storage_targets = json.dumps(new_items, ensure_ascii=False)
     await db.commit()
-    return {"destinations": [StorageService.public_view(t) for t in StorageService.normalize_targets(profile.storage_targets)]}
+    return {
+        "destinations": [
+            StorageService.public_view(t) for t in StorageService.normalize_targets(profile.storage_targets)
+        ]
+    }
 
 
 @router.post("/{server_id}/profiles/{profile_id}/destinations/{target_id}/test-connection")
 async def test_destination(
-    server_id: str, profile_id: str, target_id: str,
-    db: AsyncSession = Depends(get_db), current_user=Depends(require_server_permission("server.backup.create")),
+    server_id: str,
+    profile_id: str,
+    target_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(require_server_permission("server.backup.create")),
 ):
     profile = await _get_profile(db, server_id, profile_id)
     target = _resolve_destination(profile, target_id)
@@ -999,9 +1051,12 @@ async def test_destination(
 # ---------------------------------------------------------------------------
 @router.post("/{server_id}/profiles/{profile_id}/destinations/{target_id}/browse")
 async def browse_destination(
-    server_id: str, profile_id: str, target_id: str,
+    server_id: str,
+    profile_id: str,
+    target_id: str,
     body: dict = Body(default_factory=dict),
-    db: AsyncSession = Depends(get_db), current_user=Depends(require_server_permission("server.backup.create")),
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(require_server_permission("server.backup.create")),
 ):
     profile = await _get_profile(db, server_id, profile_id)
     override = body.get("override_target") if isinstance(body, dict) else None
@@ -1027,11 +1082,13 @@ async def browse_destination(
         lowered = msg.lower()
         if "token expired" in lowered or "401" in lowered:
             raise HTTPException(
-                400, detail="i18n:backup.destination.browserTokenExpired",
+                400,
+                detail="i18n:backup.destination.browserTokenExpired",
             ) from exc
         if "access_token" in lowered:
             raise HTTPException(
-                400, detail="i18n:backup.destination.browserAccessTokenMissing",
+                400,
+                detail="i18n:backup.destination.browserAccessTokenMissing",
             ) from exc
         raise HTTPException(400, detail=msg) from exc
     except Exception as exc:  # noqa: BLE001
@@ -1046,9 +1103,12 @@ async def browse_destination(
 
 @router.post("/{server_id}/profiles/{profile_id}/destinations/{target_id}/select-root")
 async def select_destination_root(
-    server_id: str, profile_id: str, target_id: str,
+    server_id: str,
+    profile_id: str,
+    target_id: str,
     body: dict = Body(...),
-    db: AsyncSession = Depends(get_db), current_user=Depends(require_server_permission("server.backup.create")),
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(require_server_permission("server.backup.create")),
 ):
     profile = await _get_profile(db, server_id, profile_id)
     items = parse_targets_raw(profile.storage_targets)
@@ -1063,7 +1123,8 @@ async def select_destination_root(
             target_updated = True
     if not target_updated:
         raise HTTPException(
-            404, detail="i18n:backup.destination.browserDestinationNotFound",
+            404,
+            detail="i18n:backup.destination.browserDestinationNotFound",
         )
     profile.storage_targets = json.dumps(items, ensure_ascii=False)
     await db.commit()
@@ -1072,9 +1133,12 @@ async def select_destination_root(
 
 @router.post("/{server_id}/profiles/{profile_id}/destinations/{target_id}/upload")
 async def upload_to_destination(
-    server_id: str, profile_id: str, target_id: str,
+    server_id: str,
+    profile_id: str,
+    target_id: str,
     file: UploadFile = File(...),
-    db: AsyncSession = Depends(get_db), current_user=Depends(require_server_permission("server.backup.create")),
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(require_server_permission("server.backup.create")),
 ):
     profile = await _get_profile(db, server_id, profile_id)
     target = _resolve_destination(profile, target_id)
@@ -1109,7 +1173,8 @@ def _resolve_destination(profile: BackupProfile, target_id: str) -> dict[str, An
         if t.get("id") == target_id:
             return t
     raise HTTPException(
-        404, detail="i18n:backup.destination.browserDestinationNotFound",
+        404,
+        detail="i18n:backup.destination.browserDestinationNotFound",
     )
 
 
@@ -1133,11 +1198,7 @@ def _build_browse_target_from_override(
     db_target = _resolve_destination_or_none(profile, target_id)
     db_creds: dict[str, Any] = dict((db_target or {}).get("credentials") or {})
 
-    storage_type = (
-        override.get("storage_type")
-        or override.get("type")
-        or (db_target or {}).get("storage_type")
-    )
+    storage_type = override.get("storage_type") or override.get("type") or (db_target or {}).get("storage_type")
     if not storage_type or storage_type not in SUPPORTED_TYPE_SET:
         raise HTTPException(400, detail=f"unsupported storage type: {storage_type}")
 
@@ -1205,10 +1266,7 @@ def _target_from_body(body: dict[str, Any]) -> dict[str, Any]:
         except json.JSONDecodeError as exc:
             raise HTTPException(400, detail=f"invalid credentials JSON: {exc}") from exc
     if isinstance(credentials, dict):
-        credentials = {
-            k: v for k, v in credentials.items()
-            if not (isinstance(v, str) and v == _MASK_PLACEHOLDER)
-        }
+        credentials = {k: v for k, v in credentials.items() if not (isinstance(v, str) and v == _MASK_PLACEHOLDER)}
     remote_path = body.get("remote_path") or body.get("root_path_or_id") or ""
     return {
         "storage_type": storage_type,
@@ -1220,7 +1278,9 @@ def _target_from_body(body: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-async def _persist_test_result(db: AsyncSession, profile: BackupProfile, target_id: str, result: dict[str, Any]) -> None:
+async def _persist_test_result(
+    db: AsyncSession, profile: BackupProfile, target_id: str, result: dict[str, Any]
+) -> None:
     items = parse_targets_raw(profile.storage_targets)
     for item in items:
         if isinstance(item, dict) and item.get("id") == target_id:

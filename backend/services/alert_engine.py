@@ -12,6 +12,7 @@
     途中に非違反 (正常・欠測・停止) があれば連鎖は途切れる。
   - DST / タイムゾーンの影響を受けないよう、時刻は全て epoch 秒 (UTC) で扱う。
 """
+
 from __future__ import annotations
 
 from typing import Any, Dict, List, Optional, Tuple
@@ -20,13 +21,13 @@ from typing import Any, Dict, List, Optional, Tuple
 # 9 指標をサポートする (改修1)。unit は通知文 / UI の単位表示に使う。
 # direction は「高いほど悪い (high)」か「低いほど悪い (low)」か。
 METRIC_DEFS: Dict[str, Dict[str, Any]] = {
-    "cpu_percent":        {"unit": "%",  "direction": "high"},
-    "memory_mb":          {"unit": "MB", "direction": "high"},
-    "tps":                {"unit": "",   "direction": "low"},
-    "mspt":               {"unit": "ms", "direction": "high"},
-    "player_count":       {"unit": "",   "direction": "high"},
-    "disk_free_mb":       {"unit": "MB", "direction": "low"},
-    "uptime_percent":     {"unit": "%",  "direction": "low"},
+    "cpu_percent": {"unit": "%", "direction": "high"},
+    "memory_mb": {"unit": "MB", "direction": "high"},
+    "tps": {"unit": "", "direction": "low"},
+    "mspt": {"unit": "ms", "direction": "high"},
+    "player_count": {"unit": "", "direction": "high"},
+    "disk_free_mb": {"unit": "MB", "direction": "low"},
+    "uptime_percent": {"unit": "%", "direction": "low"},
     "collection_delay_ms": {"unit": "ms", "direction": "high"},
     "missing_rate_percent": {"unit": "%", "direction": "high"},
 }
@@ -34,21 +35,27 @@ SUPPORTED_METRICS: Tuple[str, ...] = tuple(METRIC_DEFS.keys())
 
 # ── 条件演算子 ──────────────────────────────────────────────────────
 OPERATORS: Tuple[str, ...] = (
-    "gt", "ge", "lt", "le", "eq", "ne",
-    "anomaly_zscore", "anomaly_spike",
+    "gt",
+    "ge",
+    "lt",
+    "le",
+    "eq",
+    "ne",
+    "anomaly_zscore",
+    "anomaly_spike",
 )
 
 # ── 重大度 ──────────────────────────────────────────────────────────
 SEVERITIES: Tuple[str, ...] = ("info", "warning", "critical")
 
 # ── 評価ステータス (条件評価結果の明示) ─────────────────────────────
-EVAL_OK = "ok"              # 条件を満たす (発火中 / 復旧未達)
+EVAL_OK = "ok"  # 条件を満たす (発火中 / 復旧未達)
 EVAL_NOT_BREACHING = "not_breaching"  # 値はあるが条件を満たさない (正常)
-EVAL_MISSING = "missing"    # 直近サンプルが欠測 (値 None)
+EVAL_MISSING = "missing"  # 直近サンプルが欠測 (値 None)
 EVAL_NOT_MEASURED = "not_measured"  # 指標が計測対象外 (tps_status 等)
-EVAL_NO_DATA = "no_data"    # 期間内にサンプルが無い
-EVAL_NOT_RUNNING = "not_running"    # サーバー停止中 (正常扱いしない)
-EVAL_UNKNOWN = "unknown"    # 上記以外の不定状態
+EVAL_NO_DATA = "no_data"  # 期間内にサンプルが無い
+EVAL_NOT_RUNNING = "not_running"  # サーバー停止中 (正常扱いしない)
+EVAL_UNKNOWN = "unknown"  # 上記以外の不定状態
 
 
 def compare(value: float, operator: str, threshold: float) -> bool:
@@ -72,9 +79,7 @@ def default_direction(metric: str) -> str:
     return str(METRIC_DEFS.get(metric, {}).get("direction", "high"))
 
 
-def default_recover_threshold(
-    metric: str, operator: str, threshold: float
-) -> float:
+def default_recover_threshold(metric: str, operator: str, threshold: float) -> float:
     """[改修3] 復旧閾値の既定値 (発火閾値と分離したヒステリシス)。
 
     high 方向 (gt/ge) は閾値より 5% 低い値、low 方向 (lt/le) は 5% 高い値を

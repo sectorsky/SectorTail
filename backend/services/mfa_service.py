@@ -10,6 +10,7 @@
 平文のシークレットがメモリ外 (DB / ログ) に出るのはセットアップ時の
 API レスポンスのみ (ユーザーが認証アプリへ登録するために必要)。
 """
+
 from __future__ import annotations
 
 import logging

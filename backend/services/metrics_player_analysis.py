@@ -17,12 +17,13 @@ server_metrics の player_count 時系列から、
     ユニークユーザー数・初回/再訪はサーバー別ソルト付き SHA-256 ハッシュのみを
     対象に算出する (同意ゲートは TSK-01 で撤廃し常時有効化。匿名化機構は維持)。
 """
+
 from __future__ import annotations
 
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Sequence
-from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional, Sequence, Set
+from datetime import timedelta
+from typing import Set
 
 from sqlalchemy import distinct, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -171,27 +172,29 @@ async def compute_player_detail_analytics(
 
     # 1. 日次/週次/月次 UU (DAU / WAU / MAU)
     res_24h = await db.execute(
-        select(func.count(distinct(PlayerSessionHash.player_hash)))
-        .where(PlayerSessionHash.server_id == server_id, PlayerSessionHash.sampled_at >= t_24h)
+        select(func.count(distinct(PlayerSessionHash.player_hash))).where(
+            PlayerSessionHash.server_id == server_id, PlayerSessionHash.sampled_at >= t_24h
+        )
     )
     daily_uu = res_24h.scalar() or 0
 
     res_7d = await db.execute(
-        select(func.count(distinct(PlayerSessionHash.player_hash)))
-        .where(PlayerSessionHash.server_id == server_id, PlayerSessionHash.sampled_at >= t_7d)
+        select(func.count(distinct(PlayerSessionHash.player_hash))).where(
+            PlayerSessionHash.server_id == server_id, PlayerSessionHash.sampled_at >= t_7d
+        )
     )
     weekly_uu = res_7d.scalar() or 0
 
     res_30d = await db.execute(
-        select(func.count(distinct(PlayerSessionHash.player_hash)))
-        .where(PlayerSessionHash.server_id == server_id, PlayerSessionHash.sampled_at >= t_30d)
+        select(func.count(distinct(PlayerSessionHash.player_hash))).where(
+            PlayerSessionHash.server_id == server_id, PlayerSessionHash.sampled_at >= t_30d
+        )
     )
     monthly_uu = res_30d.scalar() or 0
 
     # 2. [TSK-04] 期間 UU は DB 側の count(distinct) で算出 (全行転送を回避)
     res_period_uu = await db.execute(
-        select(func.count(distinct(PlayerSessionHash.player_hash)))
-        .where(
+        select(func.count(distinct(PlayerSessionHash.player_hash))).where(
             PlayerSessionHash.server_id == server_id,
             PlayerSessionHash.sampled_at >= since,
             PlayerSessionHash.sampled_at <= until,
@@ -333,12 +336,14 @@ async def compute_player_detail_analytics(
             else:
                 d_new += 1
                 cumulative_seen.add(p)
-        daily_uu_trend.append({
-            "date": d_str,
-            "uu": len(p_set),
-            "new_count": d_new,
-            "returning_count": d_ret,
-        })
+        daily_uu_trend.append(
+            {
+                "date": d_str,
+                "uu": len(p_set),
+                "new_count": d_new,
+                "returning_count": d_ret,
+            }
+        )
 
     return {
         "detailed_analytics_enabled": True,

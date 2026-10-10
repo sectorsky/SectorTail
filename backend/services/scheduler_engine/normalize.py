@@ -12,6 +12,7 @@ DB 上の SchedulerProfile.trigger_config は JSON 文字列。
     含むプロファイルは、当該リーフを「無効リーフ」マーク付きで残し、
     評価エンジン側で常時 False になるようにする。クラッシュは起こさない。
 """
+
 from __future__ import annotations
 
 import json
@@ -107,9 +108,7 @@ def _from_v2(cfg: dict, server_id: Optional[str]) -> NormalizedProfile:
         max_runs_per_period=int(exec_raw.get("max_runs_per_period") or 0),
         period_seconds=int(exec_raw.get("period_seconds") or 0),
         # require_user_approval は廃止 — require_confirmation に統合
-        require_confirmation=bool(
-            exec_raw.get("require_confirmation") or exec_raw.get("require_user_approval")
-        ),
+        require_confirmation=bool(exec_raw.get("require_confirmation") or exec_raw.get("require_user_approval")),
         include_tags=list(exec_raw.get("include_tags") or []),
         exclude_tags=list(exec_raw.get("exclude_tags") or []),
     )

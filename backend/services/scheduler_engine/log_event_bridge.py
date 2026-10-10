@@ -17,6 +17,7 @@ patternマッチして、対応する category.kind を tracker に記録する�
 ログ全行を毎回スキャンしないよう、サーバー毎に「最後に処理したログ行のインデックス」
 を覚えておく。
 """
+
 from __future__ import annotations
 
 import logging
@@ -41,7 +42,11 @@ _PATTERNS: list[tuple[str, str, re.Pattern[str]]] = [
     ("player", "join", re.compile(r"^.*?\b([A-Za-z0-9_]{3,16})\s+joined the game\b", re.IGNORECASE)),
     ("player", "leave", re.compile(r"^.*?\b([A-Za-z0-9_]{3,16})\s+left the game\b", re.IGNORECASE)),
     ("player", "first_join", re.compile(r"first joined", re.IGNORECASE)),
-    ("player", "login_failed", re.compile(r"failed to verify username|disconnected.*Internal Exception", re.IGNORECASE)),
+    (
+        "player",
+        "login_failed",
+        re.compile(r"failed to verify username|disconnected.*Internal Exception", re.IGNORECASE),
+    ),
     ("player", "kick", re.compile(r"\bwas kicked\b|\bkicked for\b", re.IGNORECASE)),
     ("player", "ban", re.compile(r"\bwas banned\b|\bBanned by\b", re.IGNORECASE)),
     ("player", "whitelist_reject", re.compile(r"You are not whitelisted on this server", re.IGNORECASE)),
@@ -50,7 +55,11 @@ _PATTERNS: list[tuple[str, str, re.Pattern[str]]] = [
     ("world", "save_complete", re.compile(r"\bSaved (?:the game|chunks|worlds?)\b", re.IGNORECASE)),
     ("world", "auto_save", re.compile(r"\bAutomatic saving is now\b|\bAutosave\b", re.IGNORECASE)),
     ("world", "save_failed", re.compile(r"Failed to save (?:chunk|world|player)", re.IGNORECASE)),
-    ("world", "world_corrupted", re.compile(r"\bChunk file at .* is in the wrong location|World data corrupt", re.IGNORECASE)),
+    (
+        "world",
+        "world_corrupted",
+        re.compile(r"\bChunk file at .* is in the wrong location|World data corrupt", re.IGNORECASE),
+    ),
     ("world", "playerdata_save_failed", re.compile(r"Failed to save player data", re.IGNORECASE)),
     ("world", "world_file_changed", re.compile(r"world file changed externally", re.IGNORECASE)),
     # サーバー状態

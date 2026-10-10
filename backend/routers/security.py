@@ -16,6 +16,7 @@
   - 認証情報 (パスワード / TOTP コード / シークレット) はログに出さない。
     監査ログへの記録は services/audit_service.py 経由で行う。
 """
+
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -23,15 +24,23 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from typing import Optional
 
 from core.security import (
-    decode_access_token, get_current_user, oauth2_scheme, require_admin,
+    decode_access_token,
+    get_current_user,
+    oauth2_scheme,
+    require_admin,
     verify_password,
 )
 from database import get_db
 from models import User
 from schemas import (
-    AdminSessionOut, MfaConfirmRequest, MfaDisableRequest,
-    MfaSetupDismissedRequest, MfaStatusOut,
-    ReauthRequest, ReauthResponse, SessionOut,
+    AdminSessionOut,
+    MfaConfirmRequest,
+    MfaDisableRequest,
+    MfaSetupDismissedRequest,
+    MfaStatusOut,
+    ReauthRequest,
+    ReauthResponse,
+    SessionOut,
 )
 from services import audit_service
 from services import mfa_service
@@ -46,9 +55,7 @@ def _err(status_code: int, i18n_key: str) -> HTTPException:
 
 
 async def _get_user(db: AsyncSession, current_user) -> User:
-    user = (await db.execute(
-        select(User).where(User.id == current_user.id)
-    )).scalar_one_or_none()
+    user = (await db.execute(select(User).where(User.id == current_user.id))).scalar_one_or_none()
     if user is None:
         raise _err(404, "users.error_not_found")
     return user
@@ -97,16 +104,18 @@ async def mfa_setup_dismissed(
     if old != payload.dismissed:
         user.mfa_setup_dismissed = payload.dismissed
         audit_service.record(
-            db, "mfa.setup_dismissed.change",
-            actor=user, target=user.username, request=request,
+            db,
+            "mfa.setup_dismissed.change",
+            actor=user,
+            target=user.username,
+            request=request,
             detail={"from": old, "to": payload.dismissed},
         )
         await db.commit()
     return MfaStatusOut(
         enabled=bool(getattr(user, "mfa_enabled", False)),
         required=(
-            (getattr(user, "mfa_policy", "") or "optional") == "required"
-            and not getattr(user, "mfa_enabled", False)
+            (getattr(user, "mfa_policy", "") or "optional") == "required" and not getattr(user, "mfa_enabled", False)
         ),
         policy=getattr(user, "mfa_policy", "") or "optional",
         setup_dismissed=bool(user.mfa_setup_dismissed),
@@ -165,8 +174,11 @@ async def mfa_confirm(
         raise _err(400, "mfa.invalid_code")
     user.mfa_enabled = True
     audit_service.record(
-        db, audit_service.AuditAction.MFA_ENABLE,
-        actor=user, target=user.username, request=request,
+        db,
+        audit_service.AuditAction.MFA_ENABLE,
+        actor=user,
+        target=user.username,
+        request=request,
     )
     await db.commit()
     return {"message": "i18n:mfa.enabled"}
@@ -194,8 +206,11 @@ async def mfa_disable(
     user.mfa_enabled = False
     user.mfa_secret = ""
     audit_service.record(
-        db, audit_service.AuditAction.MFA_DISABLE,
-        actor=user, target=user.username, request=request,
+        db,
+        audit_service.AuditAction.MFA_DISABLE,
+        actor=user,
+        target=user.username,
+        request=request,
     )
     await db.commit()
     return {"message": "i18n:mfa.disabled"}
@@ -220,31 +235,41 @@ async def reauth(
     user = await _get_user(db, current_user)
     if not verify_password(payload.password, user.hashed_password):
         audit_service.record(
-            db, audit_service.AuditAction.REAUTH_FAILED,
-            actor=user, target=user.username, request=request,
+            db,
+            audit_service.AuditAction.REAUTH_FAILED,
+            actor=user,
+            target=user.username,
+            request=request,
         )
         await db.commit()
         # [今回追加] 再認証失敗は高危険イベントとして管理者へ通知
         from services import security_notification_service as secnotify
+
         await secnotify.notify_high_risk_operation(
-            actor=user.username, action="auth.reauth.failed", target=user.username,
+            actor=user.username,
+            action="auth.reauth.failed",
+            target=user.username,
         )
         raise _err(401, "auth.invalid_password")
     if user.mfa_enabled:
-        if not payload.totp_code or not mfa_service.verify_totp(
-            user.mfa_secret, payload.totp_code
-        ):
+        if not payload.totp_code or not mfa_service.verify_totp(user.mfa_secret, payload.totp_code):
             audit_service.record(
-                db, audit_service.AuditAction.REAUTH_FAILED,
-                actor=user, target=user.username, request=request,
+                db,
+                audit_service.AuditAction.REAUTH_FAILED,
+                actor=user,
+                target=user.username,
+                request=request,
                 detail={"reason": "mfa"},
             )
             await db.commit()
             raise _err(401, "mfa.invalid_code")
     token, expires_in = mfa_service.create_reauth_token(user.username)
     audit_service.record(
-        db, audit_service.AuditAction.REAUTH_SUCCESS,
-        actor=user, target=user.username, request=request,
+        db,
+        audit_service.AuditAction.REAUTH_SUCCESS,
+        actor=user,
+        target=user.username,
+        request=request,
     )
     await db.commit()
     return ReauthResponse(reauth_token=token, expires_in=expires_in)
@@ -343,9 +368,12 @@ async def admin_revoke_user_session(
     if not ok:
         raise _err(404, "sessions.error_not_found")
     audit_service.record(
-        db, audit_service.AuditAction.SESSION_ADMIN_REVOKE,
-        actor=current_user, target=user_id,
-        detail={"jti": jti[:8] + "…"}, request=request,
+        db,
+        audit_service.AuditAction.SESSION_ADMIN_REVOKE,
+        actor=current_user,
+        target=user_id,
+        detail={"jti": jti[:8] + "…"},
+        request=request,
     )
     await db.commit()
     return {"message": "i18n:sessions.revoked"}
@@ -369,9 +397,12 @@ async def revoke_my_session(
     if not ok:
         raise _err(404, "sessions.error_not_found")
     audit_service.record(
-        db, audit_service.AuditAction.SESSION_REVOKE,
-        actor=current_user, target=current_user.username,
-        detail={"jti": jti[:8] + "…"}, request=request,
+        db,
+        audit_service.AuditAction.SESSION_REVOKE,
+        actor=current_user,
+        target=current_user.username,
+        detail={"jti": jti[:8] + "…"},
+        request=request,
     )
     await db.commit()
     return {"message": "i18n:sessions.revoked"}
@@ -385,13 +416,14 @@ async def revoke_other_sessions(
     db: AsyncSession = Depends(get_db),
 ):
     """[今回追加] 現在のセッション以外を全て失効させる (他端末一括ログアウト)。"""
-    count = await session_registry.revoke_other_sessions(
-        db, current_user, _current_jti(token)
-    )
+    count = await session_registry.revoke_other_sessions(db, current_user, _current_jti(token))
     audit_service.record(
-        db, audit_service.AuditAction.SESSION_REVOKE_OTHERS,
-        actor=current_user, target=current_user.username,
-        detail={"revoked": count}, request=request,
+        db,
+        audit_service.AuditAction.SESSION_REVOKE_OTHERS,
+        actor=current_user,
+        target=current_user.username,
+        detail={"revoked": count},
+        request=request,
     )
     await db.commit()
     return {"message": "i18n:sessions.revoked_others", "revoked": count}

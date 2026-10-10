@@ -9,6 +9,7 @@
   - ボリンジャーバンド計算 (compute_bollinger_bands)
   - 欠測 (None) および非稼働期間 (server_state != 'running') の除外
 """
+
 from datetime import datetime, timezone
 import json
 from types import SimpleNamespace
@@ -144,14 +145,10 @@ class TestMetricsAnomaly(unittest.TestCase):
         """metric_rollups の集計データからプールされた平均・分散を正しく計算する。"""
         rollups = [
             SimpleNamespace(
-                metrics_json=json.dumps({
-                    "cpu_percent": {"avg": 30.0, "min": 20.0, "max": 40.0, "measured_count": 60}
-                })
+                metrics_json=json.dumps({"cpu_percent": {"avg": 30.0, "min": 20.0, "max": 40.0, "measured_count": 60}})
             ),
             SimpleNamespace(
-                metrics_json=json.dumps({
-                    "cpu_percent": {"avg": 40.0, "min": 30.0, "max": 50.0, "measured_count": 60}
-                })
+                metrics_json=json.dumps({"cpu_percent": {"avg": 40.0, "min": 30.0, "max": 50.0, "measured_count": 60}})
             ),
         ]
         stats = calculate_pooled_stats_from_rollups(rollups, "cpu_percent")
@@ -178,4 +175,3 @@ class TestMetricsAnomaly(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-

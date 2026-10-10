@@ -3,6 +3,7 @@ import os
 from httpx import AsyncClient
 from models import MinecraftServer
 
+
 @pytest.mark.asyncio
 async def test_server_mods_lifecycle(async_client: AsyncClient, db_session, admin_user, admin_token, tmp_path):
     # サーバー作成
@@ -10,12 +11,9 @@ async def test_server_mods_lifecycle(async_client: AsyncClient, db_session, admi
     server_dir.mkdir()
     plugins_dir = server_dir / "plugins"
     plugins_dir.mkdir()
-    
+
     server = MinecraftServer(
-        id="test-server-mods",
-        name="Test Mods Server",
-        directory=str(server_dir),
-        server_type="paper"
+        id="test-server-mods", name="Test Mods Server", directory=str(server_dir), server_type="paper"
     )
     db_session.add(server)
     await db_session.commit()
@@ -44,19 +42,25 @@ async def test_server_mods_lifecycle(async_client: AsyncClient, db_session, admi
     assert mods[1]["status"] == "old"
 
     # 3. Disable 化
-    resp = await async_client.post("/api/servers/test-server-mods/mods/disable", json={"filename": "testplugin.jar"}, headers=headers)
+    resp = await async_client.post(
+        "/api/servers/test-server-mods/mods/disable", json={"filename": "testplugin.jar"}, headers=headers
+    )
     assert resp.status_code == 200
     assert not jar_path.exists()
     assert (plugins_dir / "testplugin.jar.disabled").exists()
 
     # 4. Enable 化
-    resp = await async_client.post("/api/servers/test-server-mods/mods/enable", json={"filename": "testplugin.jar.disabled"}, headers=headers)
+    resp = await async_client.post(
+        "/api/servers/test-server-mods/mods/enable", json={"filename": "testplugin.jar.disabled"}, headers=headers
+    )
     assert resp.status_code == 200
     assert jar_path.exists()
     assert not (plugins_dir / "testplugin.jar.disabled").exists()
 
     # 5. パストラバーサル防止 (disable 時に ../ を指定)
-    resp = await async_client.post("/api/servers/test-server-mods/mods/disable", json={"filename": "../testplugin.jar"}, headers=headers)
+    resp = await async_client.post(
+        "/api/servers/test-server-mods/mods/disable", json={"filename": "../testplugin.jar"}, headers=headers
+    )
     assert resp.status_code == 400
 
     # 6. Delete

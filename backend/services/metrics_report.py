@@ -15,6 +15,7 @@
   - DB 非依存の純粋関数 (build_report_html) + DB 集約関数 (collect_report_data)
     に分離し、単体テスト可能にする。
 """
+
 from __future__ import annotations
 
 import html
@@ -48,8 +49,11 @@ def _fmt_dt(dt: Optional[datetime], tz, lang: Optional[str]) -> str:
     local = dt.astimezone(tz)
     # 日時フォーマットも i18n (ja: YYYY年MM月DD日 HH:MM / en: YYYY-MM-DD HH:MM)
     return translate("report.datetime_format", lang).format(
-        year=local.year, month=local.month, day=local.day,
-        hour=local.hour, minute=local.minute,
+        year=local.year,
+        month=local.month,
+        day=local.day,
+        hour=local.hour,
+        minute=local.minute,
     )
 
 
@@ -168,15 +172,18 @@ def build_report_html(
         else f"— ({translate('report.unavailable_' + str(up.get('unavailable_reason') or 'unknown'), lang)})"
     )
 
-    incident_rows = "".join(
-        "<tr>"
-        f"<td>{esc(_fmt_dt(i.get('fired_at'), tz, lang))}</td>"
-        f"<td>{esc(translate('report.metric.' + str(i.get('metric') or ''), lang))}</td>"
-        f"<td>{esc(str(i.get('severity') or ''))}</td>"
-        f"<td>{esc(str(i.get('status') or ''))}</td>"
-        "</tr>"
-        for i in data["incidents"][:50]
-    ) or f"<tr><td colspan='4'>{esc(translate('report.no_incidents', lang))}</td></tr>"
+    incident_rows = (
+        "".join(
+            "<tr>"
+            f"<td>{esc(_fmt_dt(i.get('fired_at'), tz, lang))}</td>"
+            f"<td>{esc(translate('report.metric.' + str(i.get('metric') or ''), lang))}</td>"
+            f"<td>{esc(str(i.get('severity') or ''))}</td>"
+            f"<td>{esc(str(i.get('status') or ''))}</td>"
+            "</tr>"
+            for i in data["incidents"][:50]
+        )
+        or f"<tr><td colspan='4'>{esc(translate('report.no_incidents', lang))}</td></tr>"
+    )
 
     charts = "".join(
         f"<h3>{esc(translate(f'report.metric.{f}', lang))}</h3>{_sparkline_svg(data['series'][f])}"
@@ -184,18 +191,16 @@ def build_report_html(
         if data["series"].get(f)
     )
     disk_chart = (
-        f"<h3>{esc(translate('report.metric.disk_free_mb', lang))}</h3>"
-        f"{_sparkline_svg(data['disk_free_series'])}"
-        if data["disk_free_series"] else ""
+        f"<h3>{esc(translate('report.metric.disk_free_mb', lang))}</h3>{_sparkline_svg(data['disk_free_series'])}"
+        if data["disk_free_series"]
+        else ""
     )
 
     missing_rate = dq.get("missing_rate")
-    missing_txt = (
-        f"{missing_rate * 100:.1f}%" if missing_rate is not None else "—"
-    )
+    missing_txt = f"{missing_rate * 100:.1f}%" if missing_rate is not None else "—"
 
     return f"""<!DOCTYPE html>
-<html lang="{esc((lang or 'ja_JP').split('_')[0])}">
+<html lang="{esc((lang or "ja_JP").split("_")[0])}">
 <head><meta charset="utf-8">
 <title>{esc(title)} — {esc(server_name)}</title>
 <style>
@@ -208,29 +213,29 @@ h1{{font-size:1.4rem}} h2{{font-size:1.1rem;margin-top:1.6rem;border-bottom:2px 
 </style></head>
 <body>
 <h1>{esc(title)} — {esc(server_name)}</h1>
-<p class="meta">{esc(translate('report.period', lang))}: {esc(_fmt_dt(data['since'], tz, lang))} — {esc(_fmt_dt(data['until'], tz, lang))} ({esc(tz_name)})</p>
-<h2>{esc(translate('report.section_overview', lang))}</h2>
+<p class="meta">{esc(translate("report.period", lang))}: {esc(_fmt_dt(data["since"], tz, lang))} — {esc(_fmt_dt(data["until"], tz, lang))} ({esc(tz_name)})</p>
+<h2>{esc(translate("report.section_overview", lang))}</h2>
 <table>
-<tr><th>{esc(translate('report.availability', lang))}</th><td>{availability}</td></tr>
-<tr><th>{esc(translate('report.samples', lang))}</th><td>{dq.get('total', 0)}</td></tr>
-<tr><th>{esc(translate('report.missing_rate', lang))}</th><td>{missing_txt}</td></tr>
-<tr><th>{esc(translate('report.peak_players', lang))}</th><td>{_fmt_num(data['aggregates'].get('player_count', {}).get('max'), 0)}</td></tr>
+<tr><th>{esc(translate("report.availability", lang))}</th><td>{availability}</td></tr>
+<tr><th>{esc(translate("report.samples", lang))}</th><td>{dq.get("total", 0)}</td></tr>
+<tr><th>{esc(translate("report.missing_rate", lang))}</th><td>{missing_txt}</td></tr>
+<tr><th>{esc(translate("report.peak_players", lang))}</th><td>{_fmt_num(data["aggregates"].get("player_count", {}).get("max"), 0)}</td></tr>
 </table>
-<h2>{esc(translate('report.section_trends', lang))}</h2>
+<h2>{esc(translate("report.section_trends", lang))}</h2>
 <table>
-<tr><th>{esc(translate('report.col_metric', lang))}</th><th>{esc(translate('report.col_avg', lang))}</th><th>{esc(translate('report.col_min', lang))}</th><th>{esc(translate('report.col_max', lang))}</th><th>{esc(translate('report.col_p95', lang))}</th><th>{esc(translate('report.col_measured', lang))}</th><th>{esc(translate('report.col_missing', lang))}</th></tr>
-{''.join(_row(f'report.metric.{f}', f) for f in _TREND_METRICS)}
+<tr><th>{esc(translate("report.col_metric", lang))}</th><th>{esc(translate("report.col_avg", lang))}</th><th>{esc(translate("report.col_min", lang))}</th><th>{esc(translate("report.col_max", lang))}</th><th>{esc(translate("report.col_p95", lang))}</th><th>{esc(translate("report.col_measured", lang))}</th><th>{esc(translate("report.col_missing", lang))}</th></tr>
+{"".join(_row(f"report.metric.{f}", f) for f in _TREND_METRICS)}
 </table>
-<h2>{esc(translate('report.section_charts', lang))}</h2>
+<h2>{esc(translate("report.section_charts", lang))}</h2>
 {charts}
-<h2>{esc(translate('report.section_capacity', lang))}</h2>
+<h2>{esc(translate("report.section_capacity", lang))}</h2>
 {disk_chart}
-<h2>{esc(translate('report.section_incidents', lang))}</h2>
+<h2>{esc(translate("report.section_incidents", lang))}</h2>
 <table>
-<tr><th>{esc(translate('report.col_fired_at', lang))}</th><th>{esc(translate('report.col_metric', lang))}</th><th>{esc(translate('report.col_severity', lang))}</th><th>{esc(translate('report.col_status', lang))}</th></tr>
+<tr><th>{esc(translate("report.col_fired_at", lang))}</th><th>{esc(translate("report.col_metric", lang))}</th><th>{esc(translate("report.col_severity", lang))}</th><th>{esc(translate("report.col_status", lang))}</th></tr>
 {incident_rows}
 </table>
-<p class="meta">{esc(translate('report.footer_generated_by', lang))} SectorTail</p>
+<p class="meta">{esc(translate("report.footer_generated_by", lang))} SectorTail</p>
 </body></html>"""
 
 
@@ -245,4 +250,5 @@ def build_report_pdf(
     Windows / Ubuntu / Termux でフォント非依存に動作する。
     """
     from services.metrics_pdf_renderer import render_report_pdf
+
     return render_report_pdf(data, server_name, lang, tz_name)

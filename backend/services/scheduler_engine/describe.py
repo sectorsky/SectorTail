@@ -9,6 +9,7 @@
     (only_when_idle / require_user_approval / skip_when_maintenance) は
     出力しない。
 """
+
 from __future__ import annotations
 
 from typing import Any

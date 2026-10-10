@@ -17,6 +17,7 @@
     - `mark_job_running` / `mark_job_terminated` でジョブ実体の生存を追跡する。
       cancel API はこの情報も使って「実行中だがキャンセル可能」を判定する。
 """
+
 import asyncio
 import logging
 from typing import Optional

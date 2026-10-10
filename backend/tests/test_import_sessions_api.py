@@ -12,6 +12,7 @@
   - import_session_service._free_disk_bytes: 十分な空きを返すスタブ
     (実行環境の実ディスク容量に依存しない決定的なテストにするため)
 """
+
 import asyncio
 import os
 import sys
@@ -50,10 +51,14 @@ def app_ctx(tmp_path, monkeypatch):
             await conn.run_sync(
                 Base.metadata.create_all,
                 tables=[
-                    User.__table__, AuditLog.__table__, models.MinecraftServer.__table__,
-                    ImportSession.__table__, models.ImportTask.__table__,
+                    User.__table__,
+                    AuditLog.__table__,
+                    models.MinecraftServer.__table__,
+                    ImportSession.__table__,
+                    models.ImportTask.__table__,
                 ],
             )
+
     asyncio.run(_create())
 
     owner = _make_user("owner-1")
@@ -64,10 +69,11 @@ def app_ctx(tmp_path, monkeypatch):
         async with session_factory() as db:
             db.add_all([owner, other, admin])
             await db.commit()
+
     asyncio.run(_seed())
 
     # ディスク容量を決定的にする (100GiB 空き扱い)
-    monkeypatch.setattr(svc, "_free_disk_bytes", lambda: 100 * 1024 ** 3)
+    monkeypatch.setattr(svc, "_free_disk_bytes", lambda: 100 * 1024**3)
 
     async def _get_db():
         async with session_factory() as session:
@@ -80,8 +86,7 @@ def app_ctx(tmp_path, monkeypatch):
     # ルータが使う依存関数オブジェクト (_REQUIRE_CREATE) と同一キーで上書きする。
     app.dependency_overrides[_REQUIRE_CREATE] = lambda: owner
 
-    return {"app": app, "sf": session_factory, "engine": engine,
-            "owner": owner, "other": other, "admin": admin}
+    return {"app": app, "sf": session_factory, "engine": engine, "owner": owner, "other": other, "admin": admin}
 
 
 def _client(app):
@@ -108,16 +113,20 @@ _FOLDER_PAYLOAD = {
 # 作成 (archive / folder)
 # ──────────────────────────────────────────────
 
+
 def test_create_archive_session(app_ctx):
     """201 で UUID v7 の id・名前候補・ポート候補・ストレージ情報が返ること。"""
+
     async def _run():
         async with _client(app_ctx["app"]) as client:
             resp = await client.post("/api/v1/import/sessions", json=_ARCHIVE_PAYLOAD)
         return resp
+
     resp = asyncio.run(_run())
     assert resp.status_code == 201, resp.text
     body = resp.json()
     import uuid as _uuid
+
     assert _uuid.UUID(body["id"]).version == 7
     assert body["import_type"] == "archive"
     assert body["status"] == "created"
@@ -130,10 +139,12 @@ def test_create_archive_session(app_ctx):
 
 def test_create_folder_session_suggested_name(app_ctx):
     """folder はマニフェスト先頭フォルダ名が名前候補になること (REQ-013)。"""
+
     async def _run():
         async with _client(app_ctx["app"]) as client:
             resp = await client.post("/api/v1/import/sessions", json=_FOLDER_PAYLOAD)
         return resp
+
     resp = asyncio.run(_run())
     assert resp.status_code == 201, resp.text
     assert resp.json()["suggested_name"] == "srv"
@@ -141,6 +152,7 @@ def test_create_folder_session_suggested_name(app_ctx):
 
 def test_create_persists_row_and_audit(app_ctx):
     """DB に status='created' の行と監査 import.create が記録されること。"""
+
     async def _run():
         async with _client(app_ctx["app"]) as client:
             resp = await client.post("/api/v1/import/sessions", json=_ARCHIVE_PAYLOAD)
@@ -149,22 +161,23 @@ def test_create_persists_row_and_audit(app_ctx):
             row = await db.get(ImportSession, session_id)
             assert row is not None and row.status == "created"
             from sqlalchemy import select
-            audits = (await db.execute(
-                select(AuditLog).where(AuditLog.action == "import.create")
-            )).scalars().all()
+
+            audits = (await db.execute(select(AuditLog).where(AuditLog.action == "import.create"))).scalars().all()
             assert any(session_id in a.detail for a in audits)
+
     asyncio.run(_run())
 
 
 def test_create_rejects_invalid_type(app_ctx):
     """archive/folder 以外 (directory 等) は 400 IMPORT_VALIDATION。"""
+
     async def _run():
         async with _client(app_ctx["app"]) as client:
             # スキーマが Literal["archive","folder"] のため 422、
             # サービス層の型検証は directory を直接渡す経路で担保される。
-            resp = await client.post("/api/v1/import/sessions",
-                                     json={"import_type": "directory", "total_bytes": 1})
+            resp = await client.post("/api/v1/import/sessions", json={"import_type": "directory", "total_bytes": 1})
         return resp
+
     resp = asyncio.run(_run())
     assert resp.status_code == 422
 
@@ -177,6 +190,7 @@ def test_create_storage_exhausted(app_ctx, monkeypatch):
         async with _client(app_ctx["app"]) as client:
             resp = await client.post("/api/v1/import/sessions", json=_ARCHIVE_PAYLOAD)
         return resp
+
     resp = asyncio.run(_run())
     assert resp.status_code == 507
     assert resp.json()["detail"]["code"] == "IMPORT_STORAGE_EXHAUSTED"
@@ -186,12 +200,14 @@ def test_create_storage_exhausted(app_ctx, monkeypatch):
 # GET / 権限 (本人 / 他人 / 管理者)
 # ──────────────────────────────────────────────
 
+
 def _create_session_sync(app_ctx) -> str:
     async def _run():
         async with _client(app_ctx["app"]) as client:
             resp = await client.post("/api/v1/import/sessions", json=_ARCHIVE_PAYLOAD)
         assert resp.status_code == 201, resp.text
         return resp.json()["id"]
+
     return asyncio.run(_run())
 
 
@@ -203,6 +219,7 @@ def test_get_owner_ok(app_ctx):
         async with _client(app_ctx["app"]) as client:
             resp = await client.get(f"/api/v1/import/sessions/{session_id}")
         return resp
+
     resp = asyncio.run(_run())
     assert resp.status_code == 200, resp.text
     body = resp.json()
@@ -219,6 +236,7 @@ def test_get_other_user_404(app_ctx):
     async def _run():
         async with _client(app_ctx["app"]) as client:
             return await client.get(f"/api/v1/import/sessions/{session_id}")
+
     resp = asyncio.run(_run())
     assert resp.status_code == 404
     assert resp.json()["detail"]["code"] == "IMPORT_NOT_FOUND"
@@ -232,6 +250,7 @@ def test_get_admin_ok(app_ctx):
     async def _run():
         async with _client(app_ctx["app"]) as client:
             return await client.get(f"/api/v1/import/sessions/{session_id}")
+
     resp = asyncio.run(_run())
     assert resp.status_code == 200
 
@@ -240,22 +259,24 @@ def test_get_admin_ok(app_ctx):
 # PATCH (名前 409 / ポート 409 / 許可状態)
 # ──────────────────────────────────────────────
 
+
 def test_patch_rename_ok_and_audit(app_ctx):
     """PATCH での改名が成功し監査 import.rename が記録されること。"""
     session_id = _create_session_sync(app_ctx)
 
     async def _run():
         async with _client(app_ctx["app"]) as client:
-            resp = await client.patch(f"/api/v1/import/sessions/{session_id}",
-                                      json={"target_server_name": "renamed-server"})
+            resp = await client.patch(
+                f"/api/v1/import/sessions/{session_id}", json={"target_server_name": "renamed-server"}
+            )
         assert resp.status_code == 200, resp.text
         assert resp.json()["target_server_name"] == "renamed-server"
         async with app_ctx["sf"]() as db:
             from sqlalchemy import select
-            audits = (await db.execute(
-                select(AuditLog).where(AuditLog.action == "import.rename")
-            )).scalars().all()
+
+            audits = (await db.execute(select(AuditLog).where(AuditLog.action == "import.rename"))).scalars().all()
             assert any(session_id in a.detail for a in audits)
+
     asyncio.run(_run())
 
 
@@ -269,8 +290,10 @@ def test_patch_name_conflict_409(app_ctx):
             db.add(models.MinecraftServer(name="existing-srv", server_type="vanilla", port=25600))
             await db.commit()
         async with _client(app_ctx["app"]) as client:
-            return await client.patch(f"/api/v1/import/sessions/{session_id}",
-                                      json={"target_server_name": "existing-srv"})
+            return await client.patch(
+                f"/api/v1/import/sessions/{session_id}", json={"target_server_name": "existing-srv"}
+            )
+
     resp = asyncio.run(_run())
     assert resp.status_code == 409
     assert resp.json()["detail"]["code"] == "IMPORT_NAME_IN_USE"
@@ -285,14 +308,14 @@ def test_patch_port_conflict_409(app_ctx):
         nonlocal other_id
         # 別セッションがポートを予約済みの状態を作る
         async with _client(app_ctx["app"]) as client:
-            resp = await client.post("/api/v1/import/sessions",
-                                     json={"import_type": "archive", "file_name": "b.zip",
-                                           "total_bytes": 10})
+            resp = await client.post(
+                "/api/v1/import/sessions", json={"import_type": "archive", "file_name": "b.zip", "total_bytes": 10}
+            )
             other_id = resp.json()["id"]
             other_port = resp.json()["suggested_port"]
-            resp2 = await client.patch(f"/api/v1/import/sessions/{session_id}",
-                                       json={"assigned_port": other_port})
+            resp2 = await client.patch(f"/api/v1/import/sessions/{session_id}", json={"assigned_port": other_port})
         return resp2
+
     resp = asyncio.run(_run())
     assert resp.status_code == 409
     assert resp.json()["detail"]["code"] == "IMPORT_PORT_UNAVAILABLE"
@@ -305,16 +328,15 @@ def test_patch_port_ok_and_audit(app_ctx):
 
     async def _run():
         async with _client(app_ctx["app"]) as client:
-            resp = await client.patch(f"/api/v1/import/sessions/{session_id}",
-                                      json={"assigned_port": 29999})
+            resp = await client.patch(f"/api/v1/import/sessions/{session_id}", json={"assigned_port": 29999})
         assert resp.status_code == 200, resp.text
         assert resp.json()["assigned_port"] == 29999
         async with app_ctx["sf"]() as db:
             from sqlalchemy import select
-            audits = (await db.execute(
-                select(AuditLog).where(AuditLog.action == "import.port_change")
-            )).scalars().all()
+
+            audits = (await db.execute(select(AuditLog).where(AuditLog.action == "import.port_change"))).scalars().all()
             assert any(session_id in a.detail for a in audits)
+
     asyncio.run(_run())
 
 
@@ -325,8 +347,8 @@ def test_patch_rejected_in_terminal_state(app_ctx):
     async def _run():
         async with _client(app_ctx["app"]) as client:
             await client.delete(f"/api/v1/import/sessions/{session_id}")
-            return await client.patch(f"/api/v1/import/sessions/{session_id}",
-                                      json={"target_server_name": "x"})
+            return await client.patch(f"/api/v1/import/sessions/{session_id}", json={"target_server_name": "x"})
+
     resp = asyncio.run(_run())
     assert resp.status_code == 409
     assert resp.json()["detail"]["code"] == "IMPORT_INVALID_STATE"
@@ -336,19 +358,23 @@ def test_patch_rejected_in_terminal_state(app_ctx):
 # 一覧 (ページング / 権限)
 # ──────────────────────────────────────────────
 
+
 def test_list_paging(app_ctx):
     """一覧が offset/limit でページングできること (既定 limit=20・最大 100)。"""
+
     async def _run():
         async with _client(app_ctx["app"]) as client:
             for i in range(3):
-                resp = await client.post("/api/v1/import/sessions",
-                                         json={"import_type": "archive",
-                                               "file_name": f"f{i}.zip", "total_bytes": 10})
+                resp = await client.post(
+                    "/api/v1/import/sessions",
+                    json={"import_type": "archive", "file_name": f"f{i}.zip", "total_bytes": 10},
+                )
                 assert resp.status_code == 201, resp.text
             page1 = await client.get("/api/v1/import/sessions", params={"offset": 0, "limit": 2})
             page2 = await client.get("/api/v1/import/sessions", params={"offset": 2, "limit": 2})
             over = await client.get("/api/v1/import/sessions", params={"limit": 101})
         return page1, page2, over
+
     page1, page2, over = asyncio.run(_run())
     assert page1.status_code == 200
     body1 = page1.json()
@@ -371,6 +397,7 @@ def test_list_only_own_for_non_admin(app_ctx):
         async with _client(app_ctx["app"]) as client:
             admin_list = await client.get("/api/v1/import/sessions")
         return other_list, admin_list
+
     other_list, admin_list = asyncio.run(_run())
     assert all(item["id"] != session_id for item in other_list.json()["items"])
     assert any(item["id"] == session_id for item in admin_list.json()["items"])
@@ -379,6 +406,7 @@ def test_list_only_own_for_non_admin(app_ctx):
 # ──────────────────────────────────────────────
 # DELETE 冪等
 # ──────────────────────────────────────────────
+
 
 def test_delete_idempotent_and_releases(app_ctx):
     """DELETE を 2 回呼んでも冪等成功し、ポート予約が解放され監査 import.cancel が
@@ -392,10 +420,10 @@ def test_delete_idempotent_and_releases(app_ctx):
         async with app_ctx["sf"]() as db:
             row = await db.get(ImportSession, session_id)
             from sqlalchemy import select
-            audits = (await db.execute(
-                select(AuditLog).where(AuditLog.action == "import.cancel")
-            )).scalars().all()
+
+            audits = (await db.execute(select(AuditLog).where(AuditLog.action == "import.cancel"))).scalars().all()
         return first, second, row, audits
+
     first, second, row, audits = asyncio.run(_run())
     assert first.status_code == 200 and second.status_code == 200
     assert first.json()["status"] == "cancelled"
@@ -406,16 +434,18 @@ def test_delete_idempotent_and_releases(app_ctx):
 
 def test_delete_releases_port_for_reuse(app_ctx):
     """キャンセル後に同一ポートを別セッションが予約できること (解放の確認)。"""
+
     async def _run():
         async with _client(app_ctx["app"]) as client:
             resp = await client.post("/api/v1/import/sessions", json=_ARCHIVE_PAYLOAD)
             session_id = resp.json()["id"]
             port = resp.json()["suggested_port"]
             await client.delete(f"/api/v1/import/sessions/{session_id}")
-            resp2 = await client.post("/api/v1/import/sessions",
-                                      json={"import_type": "archive", "file_name": "c.zip",
-                                            "total_bytes": 10})
+            resp2 = await client.post(
+                "/api/v1/import/sessions", json={"import_type": "archive", "file_name": "c.zip", "total_bytes": 10}
+            )
         return port, resp2
+
     port, resp2 = asyncio.run(_run())
     assert resp2.status_code == 201, resp2.text
     assert resp2.json()["suggested_port"] == port  # 解放された起点ポートが再利用される
@@ -423,6 +453,7 @@ def test_delete_releases_port_for_reuse(app_ctx):
 
 def test_create_session_duplicate_archive_autonumbers(app_ctx):
     """同一アーカイブの再登録で -2, -3 と自動採番されること (REQ-002)。"""
+
     async def _setup():
         async with app_ctx["sf"]() as db:
             srv1 = models.MinecraftServer(
@@ -448,17 +479,23 @@ def test_create_session_duplicate_archive_autonumbers(app_ctx):
 
     async def _run():
         async with _client(app_ctx["app"]) as client:
-            resp = await client.post("/api/v1/import/sessions", json={
-                "import_type": "archive",
-                "file_name": "bedrock-server-1.26.51.1-3.zip",
-                "total_bytes": 1000,
-            })
+            resp = await client.post(
+                "/api/v1/import/sessions",
+                json={
+                    "import_type": "archive",
+                    "file_name": "bedrock-server-1.26.51.1-3.zip",
+                    "total_bytes": 1000,
+                },
+            )
             session_id = resp.json()["id"]
 
             # 明示的に既存の名前を PATCH 指定した場合は 409
-            patch_resp = await client.patch(f"/api/v1/import/sessions/{session_id}", json={
-                "target_server_name": "bedrock-server-1.26.51.1-3",
-            })
+            patch_resp = await client.patch(
+                f"/api/v1/import/sessions/{session_id}",
+                json={
+                    "target_server_name": "bedrock-server-1.26.51.1-3",
+                },
+            )
         async with app_ctx["sf"]() as db:
             # 既存サーバーが変更されていないことを確認
             s1 = await db.get(models.MinecraftServer, "srv-dup-1")
@@ -473,4 +510,3 @@ def test_create_session_duplicate_archive_autonumbers(app_ctx):
     assert resp.json()["suggested_name"] == "bedrock-server-1.26.51.1-3-3"
     assert patch_resp.status_code == 409
     assert patch_resp.json()["detail"]["code"] == "IMPORT_NAME_IN_USE"
-

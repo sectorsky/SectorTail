@@ -20,6 +20,7 @@ UI の「全体設定」画面で保存された値は DB の ``app_settings`` �
   - 全て標準ライブラリ + SQLAlchemy (aiosqlite) のみで構成しており、
     Windows / Ubuntu / Termux で同一コードパスで動作する。
 """
+
 from __future__ import annotations
 
 import logging
@@ -69,9 +70,7 @@ async def _fetch_from_db(key: str) -> Optional[str]:
         from sqlalchemy import select
 
         async with AsyncSessionLocal() as db:
-            result = await db.execute(
-                select(AppSetting).where(AppSetting.key == key)
-            )
+            result = await db.execute(select(AppSetting).where(AppSetting.key == key))
             row = result.scalar_one_or_none()
             return row.value if row else None
     except Exception as exc:  # noqa: BLE001

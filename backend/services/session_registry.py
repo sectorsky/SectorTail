@@ -19,6 +19,7 @@
 期限切れレコードは一覧取得 / 登録のタイミングで随時パージする
 (バックグラウンドタスク不要のシンプル構成)。
 """
+
 from __future__ import annotations
 
 import ipaddress
@@ -161,27 +162,32 @@ async def purge_expired_sessions(db: AsyncSession, user_id: Optional[str] = None
 async def list_active_sessions(db: AsyncSession, user: User) -> List[UserSession]:
     """自分の有効なセッション一覧 (未失効・期限内) を新しい順で返す。"""
     await purge_expired_sessions(db, user.id)
-    rows = (await db.execute(
-        select(UserSession)
-        .where(UserSession.user_id == user.id)
-        .order_by(UserSession.last_seen_at.desc())
-    )).scalars().all()
+    rows = (
+        (
+            await db.execute(
+                select(UserSession).where(UserSession.user_id == user.id).order_by(UserSession.last_seen_at.desc())
+            )
+        )
+        .scalars()
+        .all()
+    )
     now = utcnow()
-    return [
-        s for s in rows
-        if s.revoked_at is None and (_as_utc(s.expires_at) or now) > now
-    ]
+    return [s for s in rows if s.revoked_at is None and (_as_utc(s.expires_at) or now) > now]
 
 
 async def get_session_by_jti(
-    db: AsyncSession, user_id: str, jti: str,
+    db: AsyncSession,
+    user_id: str,
+    jti: str,
 ) -> Optional[UserSession]:
-    return (await db.execute(
-        select(UserSession).where(
-            UserSession.user_id == user_id,
-            UserSession.jti == jti,
+    return (
+        await db.execute(
+            select(UserSession).where(
+                UserSession.user_id == user_id,
+                UserSession.jti == jti,
+            )
         )
-    )).scalar_one_or_none()
+    ).scalar_one_or_none()
 
 
 async def touch_session(db: AsyncSession, session: UserSession) -> None:
@@ -222,7 +228,8 @@ async def revoke_other_sessions(db: AsyncSession, user: User, current_jti: str) 
 
 
 async def list_all_active_sessions(
-    db: AsyncSession, user_id: Optional[str] = None,
+    db: AsyncSession,
+    user_id: Optional[str] = None,
 ) -> List[Tuple[UserSession, str, str]]:
     """[今回追加] 管理者向け: 全ユーザーの有効セッション一覧 (ユーザー名同梱)。
 
@@ -240,7 +247,8 @@ async def list_all_active_sessions(
     rows = (await db.execute(stmt)).all()
     now = utcnow()
     return [
-        (s, uname, dname or "") for s, uname, dname in rows
+        (s, uname, dname or "")
+        for s, uname, dname in rows
         if s.revoked_at is None and (_as_utc(s.expires_at) or now) > now
     ]
 

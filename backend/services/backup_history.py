@@ -25,6 +25,7 @@ checksum が偶然一致した (あるいは将来空欄のまま記録された
 修正: 集約をやめ、各 ``Backup`` row を 1 つの履歴カードとして必ず返す。
 ``Backup.id`` がそのカードの安定キーとなり、React の key にも使える。
 """
+
 from __future__ import annotations
 
 import logging
@@ -106,7 +107,9 @@ def _local_source(item: Any) -> dict[str, Any] | None:
 
 
 def _profile_destination_sources(
-    profile_targets_raw: str | None, file_name: str, fmt: str,
+    profile_targets_raw: str | None,
+    file_name: str,
+    fmt: str,
 ) -> list[dict[str, Any]]:
     """``BackupProfile.storage_targets`` から外部保存先候補を生成する。
 
@@ -127,27 +130,29 @@ def _profile_destination_sources(
         if not storage_type:
             continue
         remote_root = t.get("remote_path", "") or t.get("root_path_or_id", "")
-        sources.append({
-            "kind": "destination",
-            "label": t.get("name") or storage_type,
-            "storage_type": storage_type,
-            "destination_id": t.get("id"),
-            "destination_name": t.get("name") or storage_type,
-            "remote_root": remote_root,
-            "remote_filename": archive_filename,
-            "remote_path": (
-                _join_remote(remote_root, archive_filename)
-                if storage_type not in {"google_drive", "onedrive"}
-                else remote_root
-            ),
-            "available": None,
-            "unavailable_reason": None,
-            "_destination": {
+        sources.append(
+            {
+                "kind": "destination",
+                "label": t.get("name") or storage_type,
                 "storage_type": storage_type,
-                "credentials": dict(t.get("credentials") or {}),
-                "remote_path": remote_root,
-            },
-        })
+                "destination_id": t.get("id"),
+                "destination_name": t.get("name") or storage_type,
+                "remote_root": remote_root,
+                "remote_filename": archive_filename,
+                "remote_path": (
+                    _join_remote(remote_root, archive_filename)
+                    if storage_type not in {"google_drive", "onedrive"}
+                    else remote_root
+                ),
+                "available": None,
+                "unavailable_reason": None,
+                "_destination": {
+                    "storage_type": storage_type,
+                    "credentials": dict(t.get("credentials") or {}),
+                    "remote_path": remote_root,
+                },
+            }
+        )
     return sources
 
 
@@ -185,7 +190,10 @@ def _build_entry(item: Any, profile_targets_raw: str | None) -> dict[str, Any]:
 
 
 async def list_backups(
-    db, server_id: str, *, check_existence: bool = False,
+    db,
+    server_id: str,
+    *,
+    check_existence: bool = False,
 ) -> list[dict[str, Any]]:
     """バックアップ履歴を **集約せず 1 row = 1 カード** で返す。
 
@@ -194,16 +202,10 @@ async def list_backups(
     """
     from models import Backup, BackupProfile
 
-    result = await db.execute(
-        select(Backup)
-        .where(Backup.server_id == server_id)
-        .order_by(Backup.created_at.desc())
-    )
+    result = await db.execute(select(Backup).where(Backup.server_id == server_id).order_by(Backup.created_at.desc()))
     backups = result.scalars().all()
 
-    profile_result = await db.execute(
-        select(BackupProfile).where(BackupProfile.server_id == server_id)
-    )
+    profile_result = await db.execute(select(BackupProfile).where(BackupProfile.server_id == server_id))
     profiles = {p.id: p for p in profile_result.scalars().all()}
 
     entries: list[dict[str, Any]] = []
@@ -232,9 +234,7 @@ async def list_backups(
 
     for entry in entries:
         entry["sources"] = [_strip_internal_fields(s) for s in entry["sources"]]
-        entry["storage_types"] = sorted({
-            s.get("storage_type") for s in entry["sources"] if s.get("storage_type")
-        })
+        entry["storage_types"] = sorted({s.get("storage_type") for s in entry["sources"] if s.get("storage_type")})
     return entries
 
 

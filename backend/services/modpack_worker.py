@@ -17,23 +17,28 @@ from services import alert_events as _alertevt
 
 logger = logging.getLogger(__name__)
 
+
 async def run_modpack_install(task_id: str, server_id: str, file_url: str, provider: str, user_name: str):
     TaskManager.update(task_id, 5, "Downloading modpack archive...")
-    
+
     try:
         async with async_session_maker() as db:
             result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
             server = result.scalar_one_or_none()
             if not server:
                 raise Exception("Server not found")
-                
+
             server_dir = server.directory
             st = (server.server_type or "").lower()
-            mods_dir = safe_join(server_dir, "mods") if st in ("fabric", "forge", "neoforge") else safe_join(server_dir, "plugins")
-            
+            mods_dir = (
+                safe_join(server_dir, "mods")
+                if st in ("fabric", "forge", "neoforge")
+                else safe_join(server_dir, "plugins")
+            )
+
         with tempfile.TemporaryDirectory() as tmpdir:
             archive_path = os.path.join(tmpdir, "modpack.zip")
-            
+
             # 1. Download
             async with httpx.AsyncClient(timeout=60) as client:
                 async with client.stream("GET", file_url) as resp:
@@ -41,38 +46,38 @@ async def run_modpack_install(task_id: str, server_id: str, file_url: str, provi
                     with open(archive_path, "wb") as f:
                         async for chunk in resp.aiter_bytes():
                             f.write(chunk)
-                            
+
             TaskManager.update(task_id, 20, "Extracting and parsing manifest...")
-            
+
             # 2. Extract & Parse
             extract_dir = os.path.join(tmpdir, "extracted")
             os.makedirs(extract_dir, exist_ok=True)
-            
-            with zipfile.ZipFile(archive_path, 'r') as zip_ref:
+
+            with zipfile.ZipFile(archive_path, "r") as zip_ref:
                 zip_ref.extractall(extract_dir)
-                
+
             if provider == "modrinth":
                 # Look for modrinth.index.json
                 index_path = os.path.join(extract_dir, "modrinth.index.json")
                 if not os.path.exists(index_path):
                     raise Exception("modrinth.index.json not found in archive")
-                    
+
                 with open(index_path, "r") as f:
                     manifest = json.load(f)
-                    
+
                 files = manifest.get("files", [])
                 total_files = len(files)
-                
+
                 # Create directories
                 os.makedirs(mods_dir, exist_ok=True)
-                
+
                 # Overrides
                 overrides_dir = os.path.join(extract_dir, "overrides")
                 if os.path.exists(overrides_dir):
                     _copy_overrides(overrides_dir, server_dir)
-                    
+
                 TaskManager.update(task_id, 40, f"Downloading {total_files} mods...")
-                
+
                 success_count = 0
                 async with httpx.AsyncClient(timeout=60) as client:
                     for i, mfile in enumerate(files):
@@ -80,60 +85,61 @@ async def run_modpack_install(task_id: str, server_id: str, file_url: str, provi
                             downloads = mfile.get("downloads", [])
                             if not downloads:
                                 continue
-                            
-                            target_rel_path = mfile.get("path") # e.g. mods/fabric-api.jar
+
+                            target_rel_path = mfile.get("path")  # e.g. mods/fabric-api.jar
                             if not target_rel_path:
                                 continue
-                                
+
                             # Safe join to prevent traversal
                             target_abs = safe_join(server_dir, target_rel_path)
                             os.makedirs(os.path.dirname(target_abs), exist_ok=True)
-                            
+
                             dl_url = downloads[0]
                             resp = await client.get(dl_url)
                             resp.raise_for_status()
-                            
+
                             with open(target_abs, "wb") as f:
                                 f.write(resp.content)
-                                
+
                             success_count += 1
                         except Exception as e:
                             logger.error(f"Failed to download modpack file: {e}")
-                            
+
                         # Update progress
                         progress = 40 + int((i / total_files) * 50)
                         TaskManager.update(task_id, progress, f"Downloaded {success_count}/{total_files} mods...")
-                        
+
             elif provider == "curseforge":
                 # manifest.json
                 index_path = os.path.join(extract_dir, "manifest.json")
                 if not os.path.exists(index_path):
                     raise Exception("manifest.json not found in archive")
-                    
+
                 with open(index_path, "r") as f:
                     manifest = json.load(f)
-                    
+
                 files = manifest.get("files", [])
                 total_files = len(files)
-                
+
                 # Create directories
                 os.makedirs(mods_dir, exist_ok=True)
-                
+
                 # Overrides
                 overrides_dir = os.path.join(extract_dir, manifest.get("overrides", "overrides"))
                 if os.path.exists(overrides_dir):
                     _copy_overrides(overrides_dir, server_dir)
-                    
+
                 TaskManager.update(task_id, 40, f"Resolving {total_files} CurseForge mods...")
-                
+
                 success_count = 0
                 # Curseforge requires querying API for each projectID/fileID to get download URL
                 from core.config import settings
+
                 cf_key = settings.CURSEFORGE_API_KEY
-                
+
                 if not cf_key:
                     raise Exception("CurseForge API Key missing")
-                    
+
                 headers = {"x-api-key": cf_key}
                 async with httpx.AsyncClient(timeout=30) as client:
                     for i, mfile in enumerate(files):
@@ -142,14 +148,16 @@ async def run_modpack_install(task_id: str, server_id: str, file_url: str, provi
                             fid = mfile.get("fileID")
                             if not pid or not fid:
                                 continue
-                                
+
                             # Get file info
-                            file_resp = await client.get(f"https://api.curseforge.com/v1/mods/{pid}/files/{fid}", headers=headers)
+                            file_resp = await client.get(
+                                f"https://api.curseforge.com/v1/mods/{pid}/files/{fid}", headers=headers
+                            )
                             if file_resp.status_code == 200:
                                 fdata = file_resp.json().get("data", {})
                                 dl_url = fdata.get("downloadUrl")
                                 fname = fdata.get("fileName")
-                                
+
                                 if dl_url and fname:
                                     target_abs = safe_join(mods_dir, fname)
                                     dl = await client.get(dl_url)
@@ -159,21 +167,25 @@ async def run_modpack_install(task_id: str, server_id: str, file_url: str, provi
                                     success_count += 1
                         except Exception as e:
                             logger.error(f"Failed to download Curseforge mod {pid}/{fid}: {e}")
-                            
+
                         progress = 40 + int((i / max(total_files, 1)) * 50)
                         TaskManager.update(task_id, progress, f"Downloaded {success_count}/{total_files} mods...")
-            
+
         # Emit audit
         await _alertevt.emit_event(
-            "config.mod", server_id=server_id, label="Modpack Install",
+            "config.mod",
+            server_id=server_id,
+            label="Modpack Install",
             detail={"action": "modpack", "provider": provider},
-            created_by=user_name, source="system"
+            created_by=user_name,
+            source="system",
         )
         TaskManager.done(task_id, detail="Modpack installation complete")
-        
+
     except Exception as e:
         logger.exception("Modpack installation failed")
         TaskManager.error(task_id, detail=f"Failed: {str(e)}")
+
 
 def _copy_overrides(src_dir: str, dst_dir: str):
     """Safely copy overrides while preventing path traversal"""
@@ -181,7 +193,7 @@ def _copy_overrides(src_dir: str, dst_dir: str):
         rel_dir = os.path.relpath(root, src_dir)
         target_dir = safe_join(dst_dir, rel_dir)
         os.makedirs(target_dir, exist_ok=True)
-        
+
         for file in files:
             src_file = os.path.join(root, file)
             dst_file = safe_join(target_dir, file)

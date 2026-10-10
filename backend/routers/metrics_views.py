@@ -15,6 +15,7 @@
 
 OS 依存処理なし (Windows / Ubuntu / Termux 共通)。
 """
+
 from __future__ import annotations
 
 import json
@@ -38,9 +39,19 @@ router = APIRouter()
 
 # config の許可キー (想定外キー・秘匿値の混入を防ぐホワイトリスト)
 _ALLOWED_CONFIG_KEYS = {
-    "server_ids", "hours", "start", "end", "granularity", "series",
-    "thresholds", "timezone", "heatmap_field", "refresh_seconds",
-    "baseline", "compare_metric", "normalize",
+    "server_ids",
+    "hours",
+    "start",
+    "end",
+    "granularity",
+    "series",
+    "thresholds",
+    "timezone",
+    "heatmap_field",
+    "refresh_seconds",
+    "baseline",
+    "compare_metric",
+    "normalize",
 }
 _MAX_SERVER_IDS = 32
 _MAX_SERIES = 32
@@ -58,11 +69,11 @@ def _validate_config(raw: Any) -> Dict[str, Any]:
         if key == "server_ids":
             if not isinstance(value, list) or len(value) > _MAX_SERVER_IDS:
                 raise HTTPException(status_code=422, detail="i18n:views.invalid_config")
-            cfg[key] = [str(v) for v in value if isinstance(v, (str, int))][: _MAX_SERVER_IDS]
+            cfg[key] = [str(v) for v in value if isinstance(v, (str, int))][:_MAX_SERVER_IDS]
         elif key == "series":
             if not isinstance(value, list) or len(value) > _MAX_SERIES:
                 raise HTTPException(status_code=422, detail="i18n:views.invalid_config")
-            cfg[key] = [str(v) for v in value if isinstance(v, (str, int))][: _MAX_SERIES]
+            cfg[key] = [str(v) for v in value if isinstance(v, (str, int))][:_MAX_SERIES]
         elif key == "thresholds":
             if not isinstance(value, dict):
                 raise HTTPException(status_code=422, detail="i18n:views.invalid_config")
@@ -153,10 +164,7 @@ async def list_views(
     from models import User
 
     views = (await db.execute(select(SavedView))).scalars().all()
-    owners = {
-        u.id: (u.display_name or u.username)
-        for u in (await db.execute(select(User))).scalars().all()
-    }
+    owners = {u.id: (u.display_name or u.username) for u in (await db.execute(select(User))).scalars().all()}
     allowed = await perms.allowed_server_ids(db, current_user)
     out: List[SavedViewOut] = []
     for v in views:
@@ -182,13 +190,9 @@ async def create_view(
     await _check_config_servers(db, current_user, cfg)
     await _check_share_permission(db, current_user, payload.share_scope, payload.shared_user_ids)
 
-    count = len((await db.execute(
-        select(SavedView).where(SavedView.owner_id == current_user.id)
-    )).scalars().all())
+    count = len((await db.execute(select(SavedView).where(SavedView.owner_id == current_user.id))).scalars().all())
     if count >= _MAX_VIEWS_PER_USER:
-        raise HTTPException(
-            status_code=422, detail=f"i18n:views.too_many?max={_MAX_VIEWS_PER_USER}"
-        )
+        raise HTTPException(status_code=422, detail=f"i18n:views.too_many?max={_MAX_VIEWS_PER_USER}")
 
     view = SavedView(
         owner_id=current_user.id,
@@ -199,7 +203,10 @@ async def create_view(
     )
     db.add(view)
     audit_service.record(
-        db, "metrics_view.create", actor=current_user, target=payload.name,
+        db,
+        "metrics_view.create",
+        actor=current_user,
+        target=payload.name,
         detail={"share_scope": payload.share_scope},
     )
     await db.commit()
@@ -214,9 +221,7 @@ async def update_view(
     db: AsyncSession = Depends(get_db),
     current_user=Depends(get_current_user),
 ):
-    view = (
-        await db.execute(select(SavedView).where(SavedView.id == view_id))
-    ).scalar_one_or_none()
+    view = (await db.execute(select(SavedView).where(SavedView.id == view_id))).scalar_one_or_none()
     if view is None:
         raise HTTPException(status_code=404, detail="i18n:views.not_found")
     is_admin = getattr(current_user, "role", "user") == "admin"
@@ -229,9 +234,7 @@ async def update_view(
         view.config = json.dumps(cfg, ensure_ascii=False)
     new_scope = payload.share_scope if payload.share_scope is not None else view.share_scope
     new_shared = (
-        payload.shared_user_ids
-        if payload.shared_user_ids is not None
-        else _shared_user_ids(view.shared_user_ids)
+        payload.shared_user_ids if payload.shared_user_ids is not None else _shared_user_ids(view.shared_user_ids)
     )
     if payload.share_scope is not None or payload.shared_user_ids is not None:
         await _check_share_permission(db, current_user, new_scope, new_shared)
@@ -241,7 +244,10 @@ async def update_view(
         view.name = payload.name
 
     audit_service.record(
-        db, "metrics_view.update", actor=current_user, target=view.name,
+        db,
+        "metrics_view.update",
+        actor=current_user,
+        target=view.name,
         detail={"view_id": view_id},
     )
     await db.commit()
@@ -255,16 +261,17 @@ async def delete_view(
     db: AsyncSession = Depends(get_db),
     current_user=Depends(get_current_user),
 ):
-    view = (
-        await db.execute(select(SavedView).where(SavedView.id == view_id))
-    ).scalar_one_or_none()
+    view = (await db.execute(select(SavedView).where(SavedView.id == view_id))).scalar_one_or_none()
     if view is None:
         raise HTTPException(status_code=404, detail="i18n:views.not_found")
     is_admin = getattr(current_user, "role", "user") == "admin"
     if view.owner_id != current_user.id and not is_admin:
         raise HTTPException(status_code=403, detail="i18n:views.not_owner")
     audit_service.record(
-        db, "metrics_view.delete", actor=current_user, target=view.name,
+        db,
+        "metrics_view.delete",
+        actor=current_user,
+        target=view.name,
         detail={"view_id": view_id},
     )
     await db.delete(view)

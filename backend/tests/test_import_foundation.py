@@ -6,6 +6,7 @@
   ・接続 PRAGMA (foreign_keys=ON / busy_timeout=5000) が接続に効くこと
   ・Settings の IMPORT_* 11 既定値と .env / 環境変数からの上書き
 """
+
 import asyncio
 import os
 import sys
@@ -19,6 +20,7 @@ if _BACKEND_DIR not in sys.path:
 # ──────────────────────────────────────────────
 # UUID v7 (core/ids.py)
 # ──────────────────────────────────────────────
+
 
 def test_new_uuid7_format_and_version():
     """UUID として parse 可能で、version=7 / variant=RFC 4122 であること。"""
@@ -61,6 +63,7 @@ def test_new_uuid7_timestamp_is_unix_ms():
 # ──────────────────────────────────────────────
 # テーブル作成・必須カラム検証・PRAGMA (database.py / models.py)
 # ──────────────────────────────────────────────
+
 
 async def _create_and_verify(db_path):
     """一時 SQLite に import 2 テーブルを作成し、必須カラム検証と PRAGMA を確認する。"""

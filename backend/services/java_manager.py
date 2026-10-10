@@ -13,6 +13,7 @@ Fetches and manages Java binaries from Adoptium API
   - ensure_java(): Termux ではダウンロードを試みず、即座にシステム Java
     検索にフォールバックする。
 """
+
 import asyncio
 import glob
 import logging
@@ -32,11 +33,25 @@ ADOPTIUM_API = "https://api.adoptium.net/v3"
 
 # Minecraft version → required Java version mapping
 MC_JAVA_MAP = {
-    "26.1": 25, "26.": 25, "1.26": 25,
-    "1.25": 21, "1.24": 21, "1.23": 21, "1.22": 21, "1.21": 21,
-    "1.20": 21, "1.19": 17, "1.18": 17, "1.17": 16,
-    "1.16": 11, "1.15": 8,  "1.14": 8,  "1.13": 8,
-    "1.12": 8,  "1.11": 8,  "1.8": 8,
+    "26.1": 25,
+    "26.": 25,
+    "1.26": 25,
+    "1.25": 21,
+    "1.24": 21,
+    "1.23": 21,
+    "1.22": 21,
+    "1.21": 21,
+    "1.20": 21,
+    "1.19": 17,
+    "1.18": 17,
+    "1.17": 16,
+    "1.16": 11,
+    "1.15": 8,
+    "1.14": 8,
+    "1.13": 8,
+    "1.12": 8,
+    "1.11": 8,
+    "1.8": 8,
 }
 
 
@@ -113,7 +128,7 @@ def get_java_executable(java_dir: str) -> str:
                     return os.path.abspath(full)
     except PermissionError as e:
         logger.warning(f"get_java_executable: permission error walking {java_dir}: {e}")
-    except OSError as e:
+    except OSError:
         logger.exception("get_java_executable: walk failed on %s", java_dir)
     return "java"  # fallback to system java
 
@@ -153,19 +168,16 @@ async def ensure_java(mc_version: str) -> str:
                     f"Termux: found Java {detected} at {termux_java}, but Minecraft "
                     f"{mc_version} requires Java {java_ver}+. The server may fail to start. "
                     f"Please install a newer JDK, e.g. 'pkg install openjdk-{java_ver}' "
-                    f"(fallbacks: openjdk-{java_ver-1}, openjdk-{java_ver-2}, openjdk-21)."
+                    f"(fallbacks: openjdk-{java_ver - 1}, openjdk-{java_ver - 2}, openjdk-21)."
                 )
             else:
-                logger.info(
-                    f"Termux: using system Java {detected or '?'} at {termux_java} "
-                    f"(required: {java_ver}+)"
-                )
+                logger.info(f"Termux: using system Java {detected or '?'} at {termux_java} (required: {java_ver}+)")
         else:
             logger.warning(
                 f"Termux: no suitable Java found under $PREFIX/lib/jvm. "
                 f"Please run 'pkg install openjdk-{java_ver}' "
                 f"(or a lower-numbered fallback available on your Termux: "
-                f"openjdk-{max(java_ver-1, 21)}, openjdk-21)."
+                f"openjdk-{max(java_ver - 1, 21)}, openjdk-21)."
             )
         return termux_java
 
@@ -188,6 +200,7 @@ def _detect_java_major_version(java_path: str) -> int | None:
         return None
     try:
         import subprocess
+
         result = subprocess.run(
             [java_path, "-version"],
             capture_output=True,
@@ -200,6 +213,7 @@ def _detect_java_major_version(java_path: str) -> int | None:
         return None
 
     import re as _re
+
     # 例: openjdk version "25" 2025-09-16 / "21.0.4" 2024-07-16
     m = _re.search(r'version\s+"(\d+)(?:\.(\d+))?', out)
     if not m:
@@ -292,16 +306,8 @@ async def download_java(java_ver: int, target_dir: str) -> bool:
 
     ext = "zip" if os_name == "windows" else "tar.gz"
 
-    url_ga = (
-        f"{ADOPTIUM_API}/binary/latest/{java_ver}/ga"
-        f"/{os_name}/{arch_name}/jdk/hotspot/normal/eclipse"
-        f"?project=jdk"
-    )
-    url_ea = (
-        f"{ADOPTIUM_API}/binary/latest/{java_ver}/ea"
-        f"/{os_name}/{arch_name}/jdk/hotspot/normal/eclipse"
-        f"?project=jdk"
-    )
+    url_ga = f"{ADOPTIUM_API}/binary/latest/{java_ver}/ga/{os_name}/{arch_name}/jdk/hotspot/normal/eclipse?project=jdk"
+    url_ea = f"{ADOPTIUM_API}/binary/latest/{java_ver}/ea/{os_name}/{arch_name}/jdk/hotspot/normal/eclipse?project=jdk"
 
     os.makedirs(target_dir, exist_ok=True)
     archive_path = os.path.join(target_dir, f"jdk-{java_ver}.{ext}")
@@ -353,7 +359,7 @@ async def download_java(java_ver: int, target_dir: str) -> bool:
 
 
 async def list_installed_javas() -> list:
-    result =[]
+    result = []
     base = Path(settings.JAVA_DIR)
     if not base.exists():
         return result

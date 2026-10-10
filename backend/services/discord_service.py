@@ -4,6 +4,7 @@ Discord Bot Service - FIXED & Enhanced
 - Server lifecycle notifications (start/stop/crash)
 - Bidirectional Minecraft ↔ Discord chat sync
 """
+
 import asyncio
 import logging
 from typing import Optional
@@ -12,6 +13,7 @@ import httpx
 try:
     import discord
     from discord.ext import commands
+
     DISCORD_AVAILABLE = True
 except ImportError:
     DISCORD_AVAILABLE = False
@@ -47,6 +49,7 @@ class DiscordService:
                 return
             if str(message.channel.id) == channel_id:
                 from services.minecraft import MinecraftManager
+
                 proc = MinecraftManager.get(server_id)
                 if proc and proc.status == "running":
                     clean = message.content.replace('"', "'")
@@ -58,14 +61,11 @@ class DiscordService:
         @bot.tree.command(name="status", description="Minecraftサーバーの状態を確認")
         async def slash_status(interaction: discord.Interaction):
             from services.minecraft import MinecraftManager
+
             proc = MinecraftManager.get(server_id)
             if proc and proc.status == "running":
                 usage = proc.get_resource_usage()
-                msg = (
-                    f"🟢 **稼働中**\n"
-                    f"CPU: {usage.get('cpu', 0):.1f}%\n"
-                    f"メモリ: {usage.get('memory_mb', 0):.0f} MB"
-                )
+                msg = f"🟢 **稼働中**\nCPU: {usage.get('cpu', 0):.1f}%\nメモリ: {usage.get('memory_mb', 0):.0f} MB"
             else:
                 msg = "🔴 **停止中**"
             await interaction.response.send_message(msg)
@@ -74,6 +74,7 @@ class DiscordService:
         @bot.tree.command(name="players", description="オンラインプレイヤーを確認")
         async def slash_players(interaction: discord.Interaction):
             from services.minecraft import MinecraftManager
+
             proc = MinecraftManager.get(server_id)
             if proc and proc.status == "running":
                 await proc.send_command("list")
@@ -94,8 +95,7 @@ class DiscordService:
 
     # ── Webhook 通知 ──────────────────────────────────────────────
 
-    async def send_webhook(self, webhook_url: str, content: str = None,
-                           embed: dict = None):
+    async def send_webhook(self, webhook_url: str, content: str = None, embed: dict = None):
         """Webhook URLに通知を送信（Bot不要）"""
         if not webhook_url:
             return
@@ -113,17 +113,15 @@ class DiscordService:
             logger.warning(f"Webhook send error: {e}")
 
     async def notify_server_event(
-        self, server_id: str, channel_id: str,
-        event: str, server_name: str,
-        webhook_url: str = None
+        self, server_id: str, channel_id: str, event: str, server_name: str, webhook_url: str = None
     ):
         """サーバーイベント（start/stop/crash）をDiscordに通知"""
         event_map = {
-            "start":   ("🟢", "起動", 0x57F287),
-            "stop":    ("🔴", "停止", 0xED4245),
-            "crash":   ("⚠️", "クラッシュ", 0xFEE75C),
+            "start": ("🟢", "起動", 0x57F287),
+            "stop": ("🔴", "停止", 0xED4245),
+            "crash": ("⚠️", "クラッシュ", 0xFEE75C),
             "restart": ("🔄", "再起動", 0x5865F2),
-            "backup":  ("💾", "バックアップ完了", 0x3BA55D),
+            "backup": ("💾", "バックアップ完了", 0x3BA55D),
         }
         icon, label, color = event_map.get(event, ("ℹ️", event, 0x99AAB5))
         title = f"{icon} {server_name} が {label} しました"
@@ -144,15 +142,12 @@ class DiscordService:
             try:
                 channel = bot.get_channel(int(channel_id))
                 if channel:
-                    dc_embed = discord.Embed(
-                        title=title, color=color
-                    )
+                    dc_embed = discord.Embed(title=title, color=color)
                     await channel.send(embed=dc_embed)
             except Exception as e:
                 logger.warning(f"Discord bot embed send error: {e}")
 
-    async def send_embed(self, server_id: str, channel_id: str,
-                         title: str, description: str, color: int = 0x00FF99):
+    async def send_embed(self, server_id: str, channel_id: str, title: str, description: str, color: int = 0x00FF99):
         bot = self.bots.get(server_id)
         if not bot or not DISCORD_AVAILABLE:
             return

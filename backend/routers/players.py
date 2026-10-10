@@ -26,10 +26,12 @@ UI の表示状態に関わらず API 直接実行は必ず拒否される。
       (外部ツール / permissions.json 編集が必要なため)
     - OP / DEOP / KICK: BDS にも存在するためそのまま送信する。
 """
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
-import json, os
+import json
+import os
 from database import get_db
 from models import MinecraftServer
 from core.security import require_server_permission
@@ -39,10 +41,10 @@ from services import player_files_service
 router = APIRouter()
 
 # [今回追加] 機能権限 key (permission_service.INITIAL_PERMISSIONS と 1:1 対応)
-PLAYER_READ      = "server.player.read"
-PLAYER_KICK      = "server.player.kick"
-PLAYER_BAN       = "server.player.ban"
-PLAYER_OP        = "server.player.op"
+PLAYER_READ = "server.player.read"
+PLAYER_KICK = "server.player.kick"
+PLAYER_BAN = "server.player.ban"
+PLAYER_OP = "server.player.op"
 PLAYER_WHITELIST = "server.player.whitelist"
 
 # Bedrock (統合版) の server_type 識別子 (routers/servers.py の ALLOWED_SERVER_TYPES と一致)
@@ -85,9 +87,11 @@ async def online_players(
 ):
     """ライブ list コマンドを優先し、失敗時はログへフォールバックする。"""
     proc = MinecraftManager.get(server_id)
-    if not proc: return {"players":[],"count":0,"source":"stopped"}
-    names=await proc.get_online_player_names()
-    if names is not None: return {"players":names,"count":len(names),"source":"live"}
+    if not proc:
+        return {"players": [], "count": 0, "source": "stopped"}
+    names = await proc.get_online_player_names()
+    if names is not None:
+        return {"players": names, "count": len(names), "source": "live"}
     # ログから参加・離脱をパース（簡易実装）
     players = set()
     for line in proc.log_buffer:
@@ -118,35 +122,44 @@ async def get_whitelist(
 
 @router.post("/{server_id}/whitelist/add")
 async def whitelist_add(
-    server_id: str, body: dict,
+    server_id: str,
+    body: dict,
     db: AsyncSession = Depends(get_db),
     current_user=Depends(require_server_permission(PLAYER_WHITELIST)),
 ):
     server = await _get_server(server_id, db)
     proc = MinecraftManager.get(server_id)
-    player=body.get("player", "").strip()
-    if not player: raise HTTPException(400, detail="i18n:players_api.player_required")
+    player = body.get("player", "").strip()
+    if not player:
+        raise HTTPException(400, detail="i18n:players_api.player_required")
     if proc:
-        verb = "allowlist add" if _is_bedrock(server) else "whitelist add"; await proc.send_command(f"{verb} {player}"); applied="live"
+        verb = "allowlist add" if _is_bedrock(server) else "whitelist add"
+        await proc.send_command(f"{verb} {player}")
+        applied = "live"
     else:
-        partial=await player_files_service.add_to_whitelist(server.directory,_is_bedrock(server),player); applied="offline_partial" if partial else "offline"
-    return {"message":"i18n:players_api.whitelist_updated","applied":applied}
+        partial = await player_files_service.add_to_whitelist(server.directory, _is_bedrock(server), player)
+        applied = "offline_partial" if partial else "offline"
+    return {"message": "i18n:players_api.whitelist_updated", "applied": applied}
 
 
 @router.post("/{server_id}/whitelist/remove")
 async def whitelist_remove(
-    server_id: str, body: dict,
+    server_id: str,
+    body: dict,
     db: AsyncSession = Depends(get_db),
     current_user=Depends(require_server_permission(PLAYER_WHITELIST)),
 ):
     server = await _get_server(server_id, db)
     proc = MinecraftManager.get(server_id)
-    player=body.get("player", "").strip()
+    player = body.get("player", "").strip()
     if proc:
-        verb = "allowlist remove" if _is_bedrock(server) else "whitelist remove"; await proc.send_command(f"{verb} {player}"); applied="live"
+        verb = "allowlist remove" if _is_bedrock(server) else "whitelist remove"
+        await proc.send_command(f"{verb} {player}")
+        applied = "live"
     else:
-        await player_files_service.remove_from_whitelist(server.directory,_is_bedrock(server),player); applied="offline"
-    return {"message":"i18n:players_api.whitelist_updated","applied":applied}
+        await player_files_service.remove_from_whitelist(server.directory, _is_bedrock(server), player)
+        applied = "offline"
+    return {"message": "i18n:players_api.whitelist_updated", "applied": applied}
 
 
 @router.get("/{server_id}/banned")
@@ -162,60 +175,91 @@ async def get_banned(
 
 @router.post("/{server_id}/ban")
 async def ban_player(
-    server_id: str, body: dict,
+    server_id: str,
+    body: dict,
     db: AsyncSession = Depends(get_db),
     current_user=Depends(require_server_permission(PLAYER_BAN)),
 ):
     server = await _get_server(server_id, db)
     # [AUDIT-06] 標準 BDS にはインゲームの ban コマンドが存在しないため、
     # 送信しても無視される。ここで明示的に拒否する (i18n キーで通知)。
-    if _is_bedrock(server): raise HTTPException(400, detail="i18n:players_api.ban_not_supported_bedrock")
-    player=body.get("player", "").strip(); proc=MinecraftManager.get(server_id)
-    if proc: await proc.send_command(f"ban {player} {body.get('reason','')}"); applied="live"
-    else: await player_files_service.add_ban(server.directory,False,player,body.get("reason","")); applied="offline"
-    return {"message":"i18n:players_api.banned","applied":applied}
+    if _is_bedrock(server):
+        raise HTTPException(400, detail="i18n:players_api.ban_not_supported_bedrock")
+    player = body.get("player", "").strip()
+    proc = MinecraftManager.get(server_id)
+    if proc:
+        await proc.send_command(f"ban {player} {body.get('reason', '')}")
+        applied = "live"
+    else:
+        await player_files_service.add_ban(server.directory, False, player, body.get("reason", ""))
+        applied = "offline"
+    return {"message": "i18n:players_api.banned", "applied": applied}
 
 
 @router.post("/{server_id}/unban")
 async def unban_player(
-    server_id: str, body: dict,
+    server_id: str,
+    body: dict,
     db: AsyncSession = Depends(get_db),
     current_user=Depends(require_server_permission(PLAYER_BAN)),
 ):
     server = await _get_server(server_id, db)
     # [AUDIT-06] Bedrock では pardon も存在しないため拒否
-    if _is_bedrock(server): raise HTTPException(400, detail="i18n:players_api.ban_not_supported_bedrock")
-    player=body.get("player", "").strip(); proc=MinecraftManager.get(server_id)
-    if proc: await proc.send_command(f"pardon {player}"); applied="live"
-    else: player_files_service.remove_ban(server.directory,False,player); applied="offline"
-    return {"message":"i18n:players_api.unbanned","applied":applied}
+    if _is_bedrock(server):
+        raise HTTPException(400, detail="i18n:players_api.ban_not_supported_bedrock")
+    player = body.get("player", "").strip()
+    proc = MinecraftManager.get(server_id)
+    if proc:
+        await proc.send_command(f"pardon {player}")
+        applied = "live"
+    else:
+        player_files_service.remove_ban(server.directory, False, player)
+        applied = "offline"
+    return {"message": "i18n:players_api.unbanned", "applied": applied}
 
 
 @router.post("/{server_id}/op")
 async def op_player(
-    server_id: str, body: dict, db: AsyncSession = Depends(get_db),
+    server_id: str,
+    body: dict,
+    db: AsyncSession = Depends(get_db),
     current_user=Depends(require_server_permission(PLAYER_OP)),
 ):
-    server=await _get_server(server_id,db); player=body.get("player","").strip(); proc=MinecraftManager.get(server_id)
-    if proc: await proc.send_command(f"op {player}"); applied="live"
-    else: player_files_service.add_op(server.directory,_is_bedrock(server),player); applied="offline"
-    return {"message":"i18n:players_api.op_given","applied":applied}
+    server = await _get_server(server_id, db)
+    player = body.get("player", "").strip()
+    proc = MinecraftManager.get(server_id)
+    if proc:
+        await proc.send_command(f"op {player}")
+        applied = "live"
+    else:
+        player_files_service.add_op(server.directory, _is_bedrock(server), player)
+        applied = "offline"
+    return {"message": "i18n:players_api.op_given", "applied": applied}
 
 
 @router.post("/{server_id}/deop")
 async def deop_player(
-    server_id: str, body: dict, db: AsyncSession = Depends(get_db),
+    server_id: str,
+    body: dict,
+    db: AsyncSession = Depends(get_db),
     current_user=Depends(require_server_permission(PLAYER_OP)),
 ):
-    server=await _get_server(server_id,db); player=body.get("player","").strip(); proc=MinecraftManager.get(server_id)
-    if proc: await proc.send_command(f"deop {player}"); applied="live"
-    else: player_files_service.remove_op(server.directory,_is_bedrock(server),player); applied="offline"
-    return {"message":"i18n:players_api.op_removed","applied":applied}
+    server = await _get_server(server_id, db)
+    player = body.get("player", "").strip()
+    proc = MinecraftManager.get(server_id)
+    if proc:
+        await proc.send_command(f"deop {player}")
+        applied = "live"
+    else:
+        player_files_service.remove_op(server.directory, _is_bedrock(server), player)
+        applied = "offline"
+    return {"message": "i18n:players_api.op_removed", "applied": applied}
 
 
 @router.post("/{server_id}/kick")
 async def kick_player(
-    server_id: str, body: dict,
+    server_id: str,
+    body: dict,
     current_user=Depends(require_server_permission(PLAYER_KICK)),
 ):
     # [F-004] KICK はオフライン時に意味を持たない (永続化対象ではない) ため、

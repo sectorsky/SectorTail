@@ -1,3 +1,5 @@
+from fastapi import APIRouter, Depends, Request
+from core.security import require_admin
 """
 SFTP Server - asyncssh ベースの内蔵SFTPサーバー
 SectorTailのユーザー認証と連携し、各サーバーディレクトリへのアクセスを提供
@@ -21,6 +23,7 @@ SectorTailのユーザー認証と連携し、各サーバーディレクトリ�
   プラットフォーム互換: asyncssh は pure Python 実装のため、
   Windows / Ubuntu / Termux で同一コードパスで動作する。
 """
+
 import asyncio
 import logging
 import os
@@ -60,6 +63,7 @@ def _mfa_text(language: str) -> dict:
 # SFTPのファイルシステムハンドラ
 # ─────────────────────────────────────────────────────────────
 
+
 class SectorTailSFTPServer(asyncssh.SFTPServer):
     """SectorTailのサーバーディレクトリへのアクセスを提供するSFTPサーバー"""
 
@@ -76,6 +80,7 @@ class SectorTailSFTPServer(asyncssh.SFTPServer):
 # ─────────────────────────────────────────────────────────────
 # SSH接続ハンドラ
 # ─────────────────────────────────────────────────────────────
+
 
 class SectorTailSSHServer(asyncssh.SSHServer):
     """Sector-Tail認証を使ったSSHサーバー (Keyboard-Interactive MFA 対応)"""
@@ -162,6 +167,7 @@ class SectorTailSSHServer(asyncssh.SSHServer):
 # ─────────────────────────────────────────────────────────────
 # SFTPサービスクラス
 # ─────────────────────────────────────────────────────────────
+
 
 class SFTPService:
     """SFTPサーバーのライフサイクル管理"""
@@ -282,9 +288,7 @@ def _create_server_handler(auth_callback, servers_dir: str, mfa_callback=None):
                 # パスワードは正しい。MFA コード検証のため
                 # Keyboard-Interactive 認証へフォールスルーさせる。
                 self._mfa_pending = True
-                logger.info(
-                    f"SFTP: password accepted for {username}, awaiting MFA code"
-                )
+                logger.info(f"SFTP: password accepted for {username}, awaiting MFA code")
                 return False
             return True
 
@@ -319,8 +323,6 @@ def _create_server_handler(auth_callback, servers_dir: str, mfa_callback=None):
 # SFTP router (status endpoint)
 # ─────────────────────────────────────────────────────────────
 
-from fastapi import APIRouter, Depends, Request
-from core.security import require_admin
 
 sftp_router = APIRouter()
 

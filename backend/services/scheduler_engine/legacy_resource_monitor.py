@@ -21,6 +21,7 @@ execution.max_runs_per_period / period_seconds と、
 
 scheduler_service.py を 300 行程度に保つために分離した。
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -67,9 +68,7 @@ async def monitor_legacy_resource_profiles(
                         await _check_legacy_resource(profile, tracker, execute_profile)
                     elif profile.trigger_type == "composite":
                         # [AUDIT-01] 新形式の条件駆動 (manual) プロファイル
-                        await _check_manual_condition_profile(
-                            profile, tracker, execute_profile
-                        )
+                        await _check_manual_condition_profile(profile, tracker, execute_profile)
         except Exception as exc:  # noqa: BLE001
             logger.error("Resource/condition monitor error: %s", exc)
         await asyncio.sleep(_MONITOR_INTERVAL_SECONDS)
@@ -92,9 +91,8 @@ async def _check_legacy_resource(
     cpu = metrics.get("mc_cpu_percent", 0)
     ram = metrics.get("mc_memory_mb", 0)
     threshold = cfg.get("threshold", 100)
-    condition_met = (
-        (cfg.get("metric") == "cpu" and cpu >= threshold)
-        or (cfg.get("metric") == "ram" and ram >= threshold)
+    condition_met = (cfg.get("metric") == "cpu" and cpu >= threshold) or (
+        cfg.get("metric") == "ram" and ram >= threshold
     )
     if not condition_met:
         return
@@ -137,9 +135,7 @@ async def _check_manual_condition_profile(
     """[AUDIT-01] schedule.kind == 'manual' のプロファイルの条件を評価し、
     成立していれば発火する。"""
     try:
-        normalized = normalize_profile_config(
-            profile.trigger_type, profile.trigger_config, profile.server_id
-        )
+        normalized = normalize_profile_config(profile.trigger_type, profile.trigger_config, profile.server_id)
     except Exception as exc:  # noqa: BLE001
         logger.debug("manual profile normalize failed (%s): %s", profile.id, exc)
         return
@@ -173,9 +169,7 @@ async def _check_manual_condition_profile(
             )
             continue
         if ok:
-            logger.info(
-                "Manual condition profile %s fired (server=%s)", profile.id, server_id
-            )
+            logger.info("Manual condition profile %s fired (server=%s)", profile.id, server_id)
             fired = True
             break
 

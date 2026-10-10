@@ -10,6 +10,7 @@ data/lang/*.json から表示文字列を解決するために使用する。
 
 OS 依存処理なし (Windows / Ubuntu / Termux 共通)。
 """
+
 from __future__ import annotations
 
 import json
@@ -20,9 +21,7 @@ from typing import Optional
 
 logger = logging.getLogger(__name__)
 
-_LANG_DIR = os.path.abspath(
-    os.path.join(os.path.dirname(__file__), "..", "..", "data", "lang")
-)
+_LANG_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "data", "lang"))
 DEFAULT_LANG = "ja_JP"
 FALLBACK_LANG = "en_US"
 

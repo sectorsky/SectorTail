@@ -136,7 +136,7 @@ export default function ServerModsPage() {
       if (!res.ok) throw new Error('Failed to check updates')
       const data = await res.json()
       setUpdates(data.updates || {})
-      toast.success(t('api.mods.updates_checked', 'Update check completed'))
+      toast.success(t('api.mods.updates_checked'))
     } catch (e: any) {
       const msg = e.message || t('common.error')
       toast.error(msg.startsWith('i18n:') ? t(msg.slice(5)) : msg)
@@ -183,7 +183,7 @@ export default function ServerModsPage() {
     if (fileInputRef.current) fileInputRef.current.value = ''
 
     if (successCount > 0) {
-      toast.success(t('api.mods.uploaded', 'Mod uploaded'))
+      toast.success(t('api.mods.uploaded'))
       fetchMods()
     }
   }
@@ -229,7 +229,7 @@ export default function ServerModsPage() {
   const bulkUpdate = async () => {
     const toUpdate = Array.from(selectedMods).filter(fname => updates[fname]?.status === 'update_available')
     if (toUpdate.length === 0) {
-      toast.error(t('api.mods.no_updatable_selected', 'No updatable mods selected'))
+      toast.error(t('api.mods.no_updatable_selected'))
       return
     }
     if (!confirm(t('api.mods.bulk_update_confirm', { count: toUpdate.length }))) return
@@ -275,7 +275,7 @@ export default function ServerModsPage() {
         })
       })
       if (!res.ok) throw new Error('Failed to update')
-      toast.success(t('api.mods.update_successful', 'Update successful'))
+      toast.success(t('api.mods.update_successful'))
       fetchMods()
       checkUpdates()
     } catch (e: any) {
@@ -296,7 +296,7 @@ export default function ServerModsPage() {
         body: JSON.stringify({ old_filename: filename, current_filename })
       })
       if (!res.ok) throw new Error('Failed to rollback')
-      toast.success(t('api.mods.rollback_successful', 'Rollback successful'))
+      toast.success(t('api.mods.rollback_successful'))
       fetchMods()
     } catch (e: any) {
       const msg = e.message || t('common.error')
@@ -314,13 +314,13 @@ export default function ServerModsPage() {
       const candidates = data.candidates || []
       
       if (candidates.length === 0) {
-        toast.error(t('api.mods.no_configs', 'No config files found for this mod/plugin.'))
+        toast.error(t('api.mods.no_configs'))
       } else if (candidates.length === 1) {
         router.push(`/servers/${serverId}/files?path=${encodeURIComponent(candidates[0])}`)
       } else {
         // Simple prompt or navigate to file manager with search filter
         // For simplicity, we just take the first one or alert
-        toast(t('api.mods.multiple_configs', 'Multiple configs found. Opening the first one...'), { icon: 'ℹ️' })
+        toast(t('api.mods.multiple_configs'), { icon: 'ℹ️' })
         router.push(`/servers/${serverId}/files?path=${encodeURIComponent(candidates[0])}`)
       }
     } catch (e: any) {
@@ -335,7 +335,7 @@ export default function ServerModsPage() {
         <div className="p-4 lg:p-8 space-y-6 max-w-5xl mx-auto">
           <BackButton serverId={serverId} />
           <div className="flex items-center gap-4">
-            <h2 className="text-2xl font-black text-gray-800 dark:text-white">{t('nav.mods', 'Mods / Plugins')}</h2>
+            <h2 className="text-2xl font-black text-gray-800 dark:text-white">{t('nav.mods')}</h2>
           </div>
           <div className="card-puffy p-12 text-center text-gray-500 font-bold">{t('common.access_denied')}</div>
         </div>
@@ -352,7 +352,7 @@ export default function ServerModsPage() {
           <div className="flex items-center gap-4">
             <h2 className="text-2xl font-black text-gray-800 dark:text-white flex items-center gap-2">
               <Package className="text-pink-400" />
-              {t('nav.mods', 'Mods / Plugins')}
+              {t('nav.mods')}
             </h2>
           </div>
           <div className="flex flex-wrap items-center gap-2 mt-4 lg:mt-0">
@@ -363,7 +363,7 @@ export default function ServerModsPage() {
               className="btn-puffy px-4 py-2 flex items-center gap-2 text-sm font-bold text-gray-700 bg-gray-100"
             >
               <RefreshCw size={16} className={checkingUpdates ? 'animate-spin' : ''} />
-              {t('common.check_update', 'Check Updates')}
+              {t('common.check_update')}
             </button>
             {canWrite && !uploading && (
               <button
@@ -379,7 +379,7 @@ export default function ServerModsPage() {
               className="btn-puffy px-4 py-2 flex items-center gap-2 text-sm font-black text-gray-700 bg-gradient-to-r from-blue-100 to-blue-200"
             >
               <Search size={16} />
-              {t('common.search', 'Search & Install')}
+              {t('common.search')}
             </button>
           </div>
         </div>
@@ -388,11 +388,11 @@ export default function ServerModsPage() {
           <div className="space-y-2">
             {uploadProgress !== null && (
               <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} className="card-puffy p-3 bg-gradient-to-r from-green-50 to-emerald-50 dark:from-green-900/10 dark:to-emerald-900/10 flex items-center gap-4">
-                <LoadingSpinner sizeClass="w-5 h-5 text-green-500 flex-shrink-0" />
+                <div className="w-5 h-5 text-green-500 flex-shrink-0"><LoadingSpinner /></div>
                 <div className="flex-1 min-w-0 flex flex-col gap-1.5">
                   <div className="flex items-center justify-between">
                     <div className="font-bold text-sm text-gray-800 dark:text-gray-200 truncate pr-2">
-                      {t('api.mods.uploading', 'Uploading')}: {uploadFilename}
+                      {t('api.mods.uploading')}: {uploadFilename}
                     </div>
                     <div className="text-xs font-black text-gray-500 flex-shrink-0">{uploadProgress}%</div>
                   </div>
@@ -404,7 +404,7 @@ export default function ServerModsPage() {
             )}
             {activeTasks.map(task => (
               <motion.div key={task.id} initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} className="card-puffy p-3 bg-gradient-to-r from-blue-50 to-purple-50 dark:from-blue-900/10 dark:to-purple-900/10 flex items-center gap-4">
-                <LoadingSpinner sizeClass="w-5 h-5 text-blue-500 flex-shrink-0" />
+                <div className="w-5 h-5 text-blue-500 flex-shrink-0"><LoadingSpinner /></div>
                 <div className="flex-1 min-w-0 flex flex-col gap-1.5">
                   <div className="flex items-center justify-between">
                     <div className="font-bold text-sm text-gray-800 dark:text-gray-200 truncate pr-2">
@@ -426,10 +426,10 @@ export default function ServerModsPage() {
           <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} className="p-3 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-xl flex flex-col lg:flex-row lg:items-center justify-between">
             <div className="font-bold text-blue-800 dark:text-blue-200">{t('api.mods.items_selected', { count: selectedMods.size })}</div>
             <div className="flex flex-wrap items-center gap-2 mt-2 lg:mt-0">
-              <button onClick={bulkUpdate} className="px-3 py-1 bg-white dark:bg-black/40 text-blue-700 font-bold rounded-lg hover:bg-blue-100 transition-colors flex items-center gap-1"><DownloadCloud size={16}/> {t('api.mods.update_btn', 'Update')}</button>
-              {canWrite && <button onClick={() => bulkAction('enable')} className="px-3 py-1 bg-white dark:bg-black/40 text-green-700 font-bold rounded-lg hover:bg-green-100 transition-colors">{t('api.mods.enable_btn', 'Enable')}</button>}
-              {canWrite && <button onClick={() => bulkAction('disable')} className="px-3 py-1 bg-white dark:bg-black/40 text-yellow-700 font-bold rounded-lg hover:bg-yellow-100 transition-colors">{t('api.mods.disable_btn', 'Disable')}</button>}
-              {canDelete && <button onClick={() => bulkAction('delete')} className="px-3 py-1 bg-white dark:bg-black/40 text-red-700 font-bold rounded-lg hover:bg-red-100 transition-colors">{t('api.mods.delete_btn', 'Delete')}</button>}
+              <button onClick={bulkUpdate} className="px-3 py-1 bg-white dark:bg-black/40 text-blue-700 font-bold rounded-lg hover:bg-blue-100 transition-colors flex items-center gap-1"><DownloadCloud size={16}/> {t('api.mods.update_btn')}</button>
+              {canWrite && <button onClick={() => bulkAction('enable')} className="px-3 py-1 bg-white dark:bg-black/40 text-green-700 font-bold rounded-lg hover:bg-green-100 transition-colors">{t('api.mods.enable_btn')}</button>}
+              {canWrite && <button onClick={() => bulkAction('disable')} className="px-3 py-1 bg-white dark:bg-black/40 text-yellow-700 font-bold rounded-lg hover:bg-yellow-100 transition-colors">{t('api.mods.disable_btn')}</button>}
+              {canDelete && <button onClick={() => bulkAction('delete')} className="px-3 py-1 bg-white dark:bg-black/40 text-red-700 font-bold rounded-lg hover:bg-red-100 transition-colors">{t('api.mods.delete_btn')}</button>}
             </div>
           </motion.div>
         )}
@@ -439,7 +439,7 @@ export default function ServerModsPage() {
             <div className="p-12"><LoadingSpinner /></div>
           ) : mods.length === 0 ? (
             <div className="p-12 text-center text-gray-500 font-bold">
-              {t('common.empty', 'Empty')}
+              {t('common.empty')}
             </div>
           ) : (
             <div>
@@ -447,9 +447,9 @@ export default function ServerModsPage() {
                 <button onClick={toggleAll} className="text-gray-400 hover:text-gray-600">
                   {selectedMods.size === mods.length ? <CheckSquare size={18} /> : <Square size={18} />}
                 </button>
-                <div className="flex-1">{t('api.mods.th_filename', 'Filename')}</div>
-                <div className="w-32 hidden md:block">{t('api.mods.th_status', 'Status')}</div>
-                <div className="w-24 text-right hidden md:block">{t('api.mods.th_actions', 'Actions')}</div>
+                <div className="flex-1">{t('api.mods.th_filename')}</div>
+                <div className="w-32 hidden md:block">{t('api.mods.th_status')}</div>
+                <div className="w-24 text-right hidden md:block">{t('api.mods.th_actions')}</div>
               </div>
               <div className="divide-y divide-pastel-blue/20 dark:divide-dream-border">
                 {mods.map((mod) => {
@@ -471,10 +471,10 @@ export default function ServerModsPage() {
                           <div className="flex flex-wrap items-center gap-2">
                             <h3 className="font-bold text-gray-800 dark:text-gray-200 truncate max-w-full" title={mod.filename}>{mod.filename}</h3>
                             {upd?.status === 'update_available' && (
-                              <span className="px-2 py-0.5 rounded-full bg-pink-100 text-pink-700 text-xs font-bold whitespace-nowrap">{t('api.mods.badge_update', { version: upd.version })}</span>
+                              <span className="px-2 py-0.5 rounded-full bg-pink-100 text-pink-700 text-xs font-bold whitespace-nowrap">{t('api.mods.badge_update', { version: upd.version ? String(upd.version) : 'unknown' })}</span>
                             )}
                             {upd?.status === 'latest' && (
-                              <span className="px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 text-xs font-bold whitespace-nowrap">{t('api.mods.badge_latest', 'Latest')}</span>
+                              <span className="px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 text-xs font-bold whitespace-nowrap">{t('api.mods.badge_latest')}</span>
                             )}
                           </div>
                           <div className="text-xs font-bold text-gray-500 flex gap-2">

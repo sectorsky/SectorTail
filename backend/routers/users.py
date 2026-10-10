@@ -6,18 +6,35 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from core.security import (
-    get_current_user, hash_password, require_admin, require_permission, require_reauth,
+    get_current_user,
+    hash_password,
+    require_admin,
+    require_permission,
+    require_reauth,
     verify_password,
 )
 from database import get_db
 from models import (
-    AuditLog, MinecraftServer, Permission, Role, User, UserPermissionGrant, UserRole,
+    AuditLog,
+    MinecraftServer,
+    Permission,
+    Role,
+    User,
+    UserPermissionGrant,
+    UserRole,
 )
 from schemas import (
-    MfaPolicySetRequest, MfaUserStateOut,
-    PasswordChangeAdmin, PasswordChangeSelf, RoleBrief,
-    UserCreate, UserOut, UserPermissionGrantOut, UserPermissionGrantSet,
-    UserRoleAssign, UserUpdate,
+    MfaPolicySetRequest,
+    MfaUserStateOut,
+    PasswordChangeAdmin,
+    PasswordChangeSelf,
+    RoleBrief,
+    UserCreate,
+    UserOut,
+    UserPermissionGrantOut,
+    UserPermissionGrantSet,
+    UserRoleAssign,
+    UserUpdate,
 )
 from services import audit_service
 from services import delegation_service as deleg
@@ -69,8 +86,12 @@ async def _get_user_or_404(db: AsyncSession, user_id: str) -> User:
 
 
 def _audit(
-    db: AsyncSession, actor: User, action: str, target: str,
-    request: Optional[Request], detail: Any = None,
+    db: AsyncSession,
+    actor: User,
+    action: str,
+    target: str,
+    request: Optional[Request],
+    detail: Any = None,
 ):
     """[今回改修] 監査記録は services/audit_service.py に一元化。
     detail に認証情報相当のキーが含まれる場合は自動マスクされる。"""
@@ -145,7 +166,7 @@ async def create_user(
         raise _err(400, "users.error_username_taken")
     if payload.role not in ("admin", "user"):
         raise _err(400, "users.error_invalid_role")
-    if (key := us.validate_password_strength(payload.password)):
+    if key := us.validate_password_strength(payload.password):
         raise _err(400, key)
     level = us.ADMIN_PERMISSION if payload.role == "admin" else payload.permission_level
     # [今回追加] 委任制約: 非 admin は委任ルールの範囲内でしかユーザーを管理できない
@@ -180,8 +201,10 @@ async def create_user(
     await db.refresh(user)
     # [今回追加] 権限変更通知: 新規ユーザーに「アカウントが作成された」ことを通知
     await secnotify.notify_permission_changed(
-        user.id, actor=current_user.username,
-        change="created", detail=f"role={user.role}",
+        user.id,
+        actor=current_user.username,
+        change="created",
+        detail=f"role={user.role}",
     )
     return await _serialize_user(db, user)
 
@@ -223,8 +246,7 @@ async def update_user(
         if us.is_admin(target) and new_role != "admin" and await us.is_last_active_admin(db, target):
             raise _err(400, "users.error_last_admin")
         # [今回追加] 基本区分 (admin/user) の変更は専用監査イベント + セッション全失効
-        _audit(db, current_user, "user.role_change", target.username, request,
-               {"from": target.role, "to": new_role})
+        _audit(db, current_user, "user.role_change", target.username, request, {"from": target.role, "to": new_role})
         target.role = new_role
         role_changed = True
         await session_registry.revoke_all_sessions(db, target.id)
@@ -244,9 +266,14 @@ async def update_user(
                 raise _err(403, key)
         # [今回追加] 権限レベル変更の監査記録 (実際に値が変わった場合のみ)
         if target.permission_level != new_level:
-            _audit(db, current_user, "user.permission_level.change",
-                   target.username, request,
-                   {"from": target.permission_level, "to": new_level})
+            _audit(
+                db,
+                current_user,
+                "user.permission_level.change",
+                target.username,
+                request,
+                {"from": target.permission_level, "to": new_level},
+            )
             level_changed_to = new_level
         target.permission_level = new_level
 
@@ -270,7 +297,7 @@ async def update_user(
 
     new_password = data.pop("password", None)
     if new_password:
-        if (key := us.validate_password_strength(new_password)):
+        if key := us.validate_password_strength(new_password):
             raise _err(400, key)
         target.hashed_password = hash_password(new_password)
         await sessions.invalidate_user_sessions(db, target)
@@ -287,24 +314,35 @@ async def update_user(
     await db.refresh(target)
     # [今回追加] 権限変更系イベントの通知 (対象ユーザー + 管理者)
     if role_changed or level_changed_to is not None or disabled_now or enabled_now:
-        change_desc = ",".join(filter(None, [
-            "role" if role_changed else "",
-            f"level={level_changed_to}" if level_changed_to is not None else "",
-            "disabled" if disabled_now else "",
-            "enabled" if enabled_now else "",
-        ]))
+        change_desc = ",".join(
+            filter(
+                None,
+                [
+                    "role" if role_changed else "",
+                    f"level={level_changed_to}" if level_changed_to is not None else "",
+                    "disabled" if disabled_now else "",
+                    "enabled" if enabled_now else "",
+                ],
+            )
+        )
         await secnotify.notify_permission_changed(
-            target.id, actor=current_user.username,
-            change="updated", detail=change_desc,
+            target.id,
+            actor=current_user.username,
+            change="updated",
+            detail=change_desc,
         )
     if role_changed:
         await secnotify.notify_high_risk_operation(
-            actor=current_user.username, action="user.role_change", target=target.username,
+            actor=current_user.username,
+            action="user.role_change",
+            target=target.username,
         )
         await secnotify.notify_sessions_revoked(target.id, reason="permission_change")
     if disabled_now:
         await secnotify.notify_high_risk_operation(
-            actor=current_user.username, action="user.disable", target=target.username,
+            actor=current_user.username,
+            action="user.disable",
+            target=target.username,
         )
         await secnotify.notify_sessions_revoked(target.id, reason="disabled")
     return await _serialize_user(db, target)
@@ -321,7 +359,7 @@ async def admin_reset_password(
     target = await _get_user_or_404(db, user_id)
     if not us.can_edit(current_user, target):
         raise _err(403, "users.error_cannot_edit_privileged")
-    if (key := us.validate_password_strength(payload.new_password)):
+    if key := us.validate_password_strength(payload.new_password):
         raise _err(400, key)
     target.hashed_password = hash_password(payload.new_password)
     await sessions.invalidate_user_sessions(db, target)
@@ -357,6 +395,7 @@ async def delete_user(
     # 匿名化する (表示名・認証情報の消去)。途中失敗時にも個人情報が残らない
     # ようにする多層防御で、監査証跡 (user_id) は保持する。
     from services import privacy_service
+
     await privacy_service.anonymize_user(db, target, actor_name=current_user.username)
     _audit(db, current_user, "user.anonymize", target_name, request)
     await sessions.invalidate_user_sessions(db, target)
@@ -367,7 +406,9 @@ async def delete_user(
     await db.commit()
     # [今回追加] ユーザー削除は高危険操作として管理者へ通知
     await secnotify.notify_high_risk_operation(
-        actor=current_user.username, action="user.delete", target=target_name,
+        actor=current_user.username,
+        action="user.delete",
+        target=target_name,
     )
     return {"message": "Deleted"}
 
@@ -376,15 +417,18 @@ async def _ensure_system_role(db: AsyncSession, user: User, role_name: str) -> N
     role = (await db.execute(select(Role).where(Role.name == role_name))).scalar_one_or_none()
     if role is None:
         return
-    exists = (await db.execute(
-        select(UserRole).where(UserRole.user_id == user.id, UserRole.role_id == role.id)
-    )).scalar_one_or_none()
+    exists = (
+        await db.execute(select(UserRole).where(UserRole.user_id == user.id, UserRole.role_id == role.id))
+    ).scalar_one_or_none()
     if exists is None:
         db.add(UserRole(user_id=user.id, role_id=role.id))
 
 
 async def _assign_roles(
-    db: AsyncSession, target: User, role_ids: List[str], actor: User,
+    db: AsyncSession,
+    target: User,
+    role_ids: List[str],
+    actor: User,
 ) -> None:
     # [今回追加] 委任制約: 付与可能ロールの制限 + 自分が持たない権限を付与不可
     if not us.is_admin(actor):
@@ -393,9 +437,7 @@ async def _assign_roles(
             raise _err(403, key)
     unique_ids = list(dict.fromkeys(role_ids or []))
     if unique_ids:
-        found = (await db.execute(
-            select(Role).where(Role.id.in_(unique_ids))
-        )).scalars().all()
+        found = (await db.execute(select(Role).where(Role.id.in_(unique_ids)))).scalars().all()
         found_ids = {r.id for r in found}
         missing = [rid for rid in unique_ids if rid not in found_ids]
         if missing:
@@ -403,18 +445,10 @@ async def _assign_roles(
     else:
         found = []
 
-    current_links = (await db.execute(
-        select(UserRole).where(UserRole.user_id == target.id)
-    )).scalars().all()
+    current_links = (await db.execute(select(UserRole).where(UserRole.user_id == target.id))).scalars().all()
 
-    admin_role = (await db.execute(
-        select(Role).where(Role.name == perms.SYSTEM_ROLE_ADMIN)
-    )).scalar_one_or_none()
-    if (
-        target.role == "admin"
-        and admin_role is not None
-        and admin_role.id not in {r.id for r in found}
-    ):
+    admin_role = (await db.execute(select(Role).where(Role.name == perms.SYSTEM_ROLE_ADMIN))).scalar_one_or_none()
+    if target.role == "admin" and admin_role is not None and admin_role.id not in {r.id for r in found}:
         raise _err(400, "users.error_cannot_remove_system_admin_role")
 
     current_by_role = {link.role_id: link for link in current_links}
@@ -462,7 +496,10 @@ async def set_user_roles(
     await db.refresh(target)
     # [今回追加] 権限変更通知 + セッション失効通知
     await secnotify.notify_permission_changed(
-        target.id, actor=current_user.username, change="roles", detail="",
+        target.id,
+        actor=current_user.username,
+        change="roles",
+        detail="",
     )
     await secnotify.notify_sessions_revoked(target.id, reason="permission_change")
     return await _serialize_user(db, target)
@@ -512,35 +549,41 @@ async def upsert_user_permission_grant(
         if not ok:
             raise _err(403, key)
         ok, key = await deleg.validate_permission_grant(
-            db, current_user, payload.permission_key, payload.server_id or None,
+            db,
+            current_user,
+            payload.permission_key,
+            payload.server_id or None,
         )
         if not ok:
             raise _err(403, key)
-    perm = (await db.execute(
-        select(Permission).where(Permission.key == payload.permission_key)
-    )).scalar_one_or_none()
+    perm = (await db.execute(select(Permission).where(Permission.key == payload.permission_key))).scalar_one_or_none()
     if perm is None:
         raise _err(400, "roles.error_unknown_permission")
     if payload.server_id:
         if not perms.is_server_scoped_permission(payload.permission_key):
             raise _err(400, "users.error_grant_scope_not_allowed")
-        srv = (await db.execute(
-            select(MinecraftServer.id).where(MinecraftServer.id == payload.server_id)
-        )).scalar_one_or_none()
+        srv = (
+            await db.execute(select(MinecraftServer.id).where(MinecraftServer.id == payload.server_id))
+        ).scalar_one_or_none()
         if srv is None:
             raise _err(400, "roles.error_unknown_server")
     grant = await perms.upsert_user_grant(
-        db, target, perm, payload.effect, payload.server_id or None,
-        payload.expires_at, payload.reason,
+        db,
+        target,
+        perm,
+        payload.effect,
+        payload.server_id or None,
+        payload.expires_at,
+        payload.reason,
     )
     # [今回追加] 個別権限の付与 / 更新は権限変更のため全セッション失効
     await session_registry.revoke_all_sessions(db, target.id)
-    _audit(db, current_user, "user.permission_grant.upsert",
-           f"{target.username}:{payload.permission_key}", request)
+    _audit(db, current_user, "user.permission_grant.upsert", f"{target.username}:{payload.permission_key}", request)
     await db.commit()
     # [今回追加] 権限変更通知 + セッション失効通知
     await secnotify.notify_permission_changed(
-        target.id, actor=current_user.username,
+        target.id,
+        actor=current_user.username,
         change=f"grant:{payload.permission_key}:{payload.effect}",
         detail=payload.reason or "",
     )
@@ -570,7 +613,10 @@ async def delete_user_permission_grant(
     await db.delete(grant)
     await db.commit()
     await secnotify.notify_permission_changed(
-        target.id, actor=current_user.username, change="grant:revoked", detail="",
+        target.id,
+        actor=current_user.username,
+        change="grant:revoked",
+        detail="",
     )
     await secnotify.notify_sessions_revoked(target.id, reason="permission_change")
     return {"message": "Deleted"}
@@ -632,8 +678,14 @@ async def set_user_mfa_policy(
     old = getattr(target, "mfa_policy", "") or "optional"
     if old != payload.policy:
         target.mfa_policy = payload.policy
-        _audit(db, current_user, audit_service.AuditAction.MFA_POLICY_CHANGE,
-               target.username, request, {"from": old, "to": payload.policy})
+        _audit(
+            db,
+            current_user,
+            audit_service.AuditAction.MFA_POLICY_CHANGE,
+            target.username,
+            request,
+            {"from": old, "to": payload.policy},
+        )
         await db.commit()
         await db.refresh(target)
     return _mfa_state_out(target)
@@ -664,8 +716,7 @@ async def force_reset_user_mfa(
     target.mfa_secret = ""
     # 強制解除はアカウント乗っ取り疑いの切断を兼ねるため全セッションを失効させる
     await session_registry.revoke_all_sessions(db, target.id)
-    _audit(db, current_user, audit_service.AuditAction.MFA_FORCE_RESET,
-           target.username, request)
+    _audit(db, current_user, audit_service.AuditAction.MFA_FORCE_RESET, target.username, request)
     await db.commit()
     return {"message": "i18n:mfa.force_reset_done"}
 

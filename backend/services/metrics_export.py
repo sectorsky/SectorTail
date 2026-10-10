@@ -13,6 +13,7 @@ CSV / JSON をメモリ上で組み立てず、ジェネレータで逐行スト
   - 日時は UTC ISO (既定) または指定タイムゾーンのローカル時刻文字列。
   - 行数上限・タイムアウトは呼び出し側 (ルーター) がトラッカーで強制する。
 """
+
 from __future__ import annotations
 
 import csv
@@ -26,13 +27,29 @@ from services.i18n_helper import translate
 
 # 指標列 (エクスポート対象。ステータス列は末尾にまとめる)
 EXPORT_METRIC_FIELDS = (
-    "cpu_percent", "memory_mb", "player_count", "tps", "mspt", "tick_lag_ms",
-    "host_cpu_percent", "host_memory_percent", "disk_used_percent", "disk_free_mb",
-    "disk_read_kbps", "disk_write_kbps", "net_sent_kbps", "net_recv_kbps",
-    "io_wait_percent", "entity_count", "world_size_mb",
+    "cpu_percent",
+    "memory_mb",
+    "player_count",
+    "tps",
+    "mspt",
+    "tick_lag_ms",
+    "host_cpu_percent",
+    "host_memory_percent",
+    "disk_used_percent",
+    "disk_free_mb",
+    "disk_read_kbps",
+    "disk_write_kbps",
+    "net_sent_kbps",
+    "net_recv_kbps",
+    "io_wait_percent",
+    "entity_count",
+    "world_size_mb",
 )
 EXPORT_STATUS_FIELDS = (
-    "server_state", "collection_status", "tps_status", "error_code",
+    "server_state",
+    "collection_status",
+    "tps_status",
+    "error_code",
 )
 
 _SAFE_NAME = re.compile(r"[^A-Za-z0-9._-]+")
@@ -147,12 +164,14 @@ class ExportTracker:
 
     def start(self) -> "ExportTracker":
         import time
+
         self._started = time.monotonic()
         return self
 
     def check(self, count: int) -> bool:
         """count 行を追加できるなら True。上限/タイムアウト時は truncated を立て False。"""
         import time
+
         if self._started is None:
             self.start()
         if self.rows + count > self.max_rows:
@@ -188,7 +207,7 @@ def _build_sheet_xml(rows: List[List[Any]]) -> str:
     parts = [
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
         '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">',
-        '<sheetData>',
+        "<sheetData>",
     ]
     for r_idx, row in enumerate(rows, start=1):
         parts.append(f'<row r="{r_idx}">')
@@ -201,8 +220,8 @@ def _build_sheet_xml(rows: List[List[Any]]) -> str:
             else:
                 esc = _escape_xml(val)
                 parts.append(f'<c r="{ref}" t="inlineStr"><is><t>{esc}</t></is></c>')
-        parts.append('</row>')
-    parts.append('</sheetData></worksheet>')
+        parts.append("</row>")
+    parts.append("</sheetData></worksheet>")
     return "".join(parts)
 
 
@@ -252,34 +271,41 @@ def generate_metrics_excel(
     missing_rate_val = dq.get("missing_rate")
     missing_rate_str = f"{missing_rate_val * 100:.1f}%" if missing_rate_val is not None else "—"
 
-    sheet1_rows.extend([
-        [translate("report.availability", lang), avail_str],
-        [translate("report.samples", lang), dq.get("total", 0)],
-        [translate("report.missing_rate", lang), missing_rate_str],
-        [translate("report.peak_players", lang), aggs.get("player_count", {}).get("max", 0) if aggs.get("player_count") else 0],
-        [],
-        [translate("export.summary_metrics", lang)],
+    sheet1_rows.extend(
         [
-            translate("report.col_metric", lang),
-            translate("report.col_avg", lang),
-            translate("report.col_min", lang),
-            translate("report.col_max", lang),
-            translate("report.col_p95", lang),
-            translate("report.col_measured", lang),
-            translate("report.col_missing", lang),
-        ],
-    ])
+            [translate("report.availability", lang), avail_str],
+            [translate("report.samples", lang), dq.get("total", 0)],
+            [translate("report.missing_rate", lang), missing_rate_str],
+            [
+                translate("report.peak_players", lang),
+                aggs.get("player_count", {}).get("max", 0) if aggs.get("player_count") else 0,
+            ],
+            [],
+            [translate("export.summary_metrics", lang)],
+            [
+                translate("report.col_metric", lang),
+                translate("report.col_avg", lang),
+                translate("report.col_min", lang),
+                translate("report.col_max", lang),
+                translate("report.col_p95", lang),
+                translate("report.col_measured", lang),
+                translate("report.col_missing", lang),
+            ],
+        ]
+    )
     for f in fields:
         a = aggs.get(f, {})
-        sheet1_rows.append([
-            translate(f"export.col.{f}", lang),
-            a.get("avg"),
-            a.get("min"),
-            a.get("max"),
-            a.get("p95"),
-            a.get("measured_count", 0),
-            a.get("missing_count", 0),
-        ])
+        sheet1_rows.append(
+            [
+                translate(f"export.col.{f}", lang),
+                a.get("avg"),
+                a.get("min"),
+                a.get("max"),
+                a.get("p95"),
+                a.get("measured_count", 0),
+                a.get("missing_count", 0),
+            ]
+        )
 
     # シート 2: 時系列生データ
     sheet2_rows: List[List[Any]] = [csv_columns(lang, fields)]
@@ -306,15 +332,17 @@ def generate_metrics_excel(
     ]
     for inc in incidents:
         get_i = (lambda k: inc.get(k)) if isinstance(inc, dict) else (lambda k: getattr(inc, k, None))
-        sheet3_rows.append([
-            _format_ts(get_i("fired_at"), tz),
-            _format_ts(get_i("resolved_at"), tz),
-            translate("report.metric." + str(get_i("metric") or ""), lang),
-            str(get_i("severity") or ""),
-            str(get_i("status") or ""),
-            get_i("fired_value"),
-            str(get_i("details") or get_i("evaluation_detail") or ""),
-        ])
+        sheet3_rows.append(
+            [
+                _format_ts(get_i("fired_at"), tz),
+                _format_ts(get_i("resolved_at"), tz),
+                translate("report.metric." + str(get_i("metric") or ""), lang),
+                str(get_i("severity") or ""),
+                str(get_i("status") or ""),
+                get_i("fired_value"),
+                str(get_i("details") or get_i("evaluation_detail") or ""),
+            ]
+        )
 
     # シート 4: イベント相関
     sheet4_rows: List[List[Any]] = [
@@ -334,14 +362,16 @@ def generate_metrics_excel(
             dt_str = dt
         else:
             dt_str = _format_ts(dt, tz)
-        sheet4_rows.append([
-            dt_str,
-            str(get_e("event_type") or ""),
-            str(get_e("label") or ""),
-            str(get_e("source") or "auto"),
-            str(get_e("created_by") or "system"),
-            str(get_e("detail") or ""),
-        ])
+        sheet4_rows.append(
+            [
+                dt_str,
+                str(get_e("event_type") or ""),
+                str(get_e("label") or ""),
+                str(get_e("source") or "auto"),
+                str(get_e("created_by") or "system"),
+                str(get_e("detail") or ""),
+            ]
+        )
 
     s1_name = _escape_xml(translate("export.sheet_summary", lang)[:31])
     s2_name = _escape_xml(translate("export.sheet_raw", lang)[:31])
@@ -359,13 +389,13 @@ def generate_metrics_excel(
         '  <Override PartName="/xl/worksheets/sheet3.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>\n'
         '  <Override PartName="/xl/worksheets/sheet4.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>\n'
         '  <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>\n'
-        '</Types>'
+        "</Types>"
     )
     root_rels_xml = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
         '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">\n'
         '  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>\n'
-        '</Relationships>'
+        "</Relationships>"
     )
     wb_rels_xml = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
@@ -375,19 +405,19 @@ def generate_metrics_excel(
         '  <Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet3.xml"/>\n'
         '  <Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet4.xml"/>\n'
         '  <Relationship Id="rId5" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>\n'
-        '</Relationships>'
+        "</Relationships>"
     )
     workbook_xml = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
         '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
         'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">\n'
-        '  <sheets>\n'
+        "  <sheets>\n"
         f'    <sheet name="{s1_name}" sheetId="1" r:id="rId1"/>\n'
         f'    <sheet name="{s2_name}" sheetId="2" r:id="rId2"/>\n'
         f'    <sheet name="{s3_name}" sheetId="3" r:id="rId3"/>\n'
         f'    <sheet name="{s4_name}" sheetId="4" r:id="rId4"/>\n'
-        '  </sheets>\n'
-        '</workbook>'
+        "  </sheets>\n"
+        "</workbook>"
     )
     styles_xml = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
@@ -397,7 +427,7 @@ def generate_metrics_excel(
         '  <borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>\n'
         '  <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>\n'
         '  <cellXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs>\n'
-        '</styleSheet>'
+        "</styleSheet>"
     )
 
     bio = io.BytesIO()

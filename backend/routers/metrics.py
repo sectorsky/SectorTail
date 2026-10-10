@@ -15,6 +15,7 @@
   metrics_threshold_cpu_percent (既定 90) / metrics_threshold_memory_mb (既定 0=無効) /
   metrics_threshold_tps (既定 18) / metrics_threshold_mspt (既定 50)
 """
+
 from datetime import datetime, timedelta, timezone
 from typing import List, Optional
 
@@ -203,20 +204,22 @@ async def get_all_server_summaries(
             continue
         # メトリクス閲覧権限 (server.metrics.read) を持たないサーバーも返さない。
         if not is_admin:
-            ok = await perms.user_has_server_permission(
-                db, current_user, "server.metrics.read", s.id
-            )
+            ok = await perms.user_has_server_permission(db, current_user, "server.metrics.read", s.id)
             if not ok:
                 continue
 
         latest = (
-            await db.execute(
-                select(ServerMetric)
-                .where(ServerMetric.server_id == s.id)
-                .order_by(ServerMetric.sampled_at.desc())
-                .limit(1)
+            (
+                await db.execute(
+                    select(ServerMetric)
+                    .where(ServerMetric.server_id == s.id)
+                    .order_by(ServerMetric.sampled_at.desc())
+                    .limit(1)
+                )
             )
-        ).scalars().first()
+            .scalars()
+            .first()
+        )
 
         proc = MinecraftManager.get(s.id)
         live_status = proc.status if proc is not None else s.status
@@ -293,13 +296,17 @@ async def get_organization_summary(
             continue
 
         latest = (
-            await db.execute(
-                select(ServerMetric)
-                .where(ServerMetric.server_id == s.id)
-                .order_by(ServerMetric.sampled_at.desc())
-                .limit(1)
+            (
+                await db.execute(
+                    select(ServerMetric)
+                    .where(ServerMetric.server_id == s.id)
+                    .order_by(ServerMetric.sampled_at.desc())
+                    .limit(1)
+                )
             )
-        ).scalars().first()
+            .scalars()
+            .first()
+        )
 
         is_running = bool(latest and latest.server_state == "running")
         if is_running:
@@ -392,8 +399,16 @@ async def get_metrics_summary(
     agg_stmt = (
         select(
             func.count(ServerMetric.id),
-            *[fn(col) for f in metrics_analysis.AGGREGATED_FIELDS for fn, col in
-              ((func.avg, col_of[f]), (func.min, col_of[f]), (func.max, col_of[f]), (func.count, col_of[f]))],
+            *[
+                fn(col)
+                for f in metrics_analysis.AGGREGATED_FIELDS
+                for fn, col in (
+                    (func.avg, col_of[f]),
+                    (func.min, col_of[f]),
+                    (func.max, col_of[f]),
+                    (func.count, col_of[f]),
+                )
+            ],
         )
         .where(ServerMetric.server_id == server_id)
         .where(ServerMetric.sampled_at >= since)
@@ -549,14 +564,16 @@ async def _aggregate_heatmap_sql(
             continue
         weekday = (int(d) + 6) % 7  # dow (日=0) → weekday (月=0)
         avg = round(float(avg_v), 2)
-        cells.append({
-            "weekday": weekday,
-            "hour": int(h),
-            "avg": avg,
-            "max": round(float(max_v), 2),
-            "min": round(float(min_v), 2),
-            "count": int(cnt),
-        })
+        cells.append(
+            {
+                "weekday": weekday,
+                "hour": int(h),
+                "avg": avg,
+                "max": round(float(max_v), 2),
+                "min": round(float(min_v), 2),
+                "count": int(cnt),
+            }
+        )
         if max_value is None or avg > max_value:
             max_value = avg
     cells.sort(key=lambda c: (c["weekday"], c["hour"]))
@@ -599,11 +616,7 @@ async def get_server_capabilities(
     db: AsyncSession = Depends(get_db),
     current_user=Depends(require_server_permission("server.metrics.read")),
 ):
-    server = (
-        await db.execute(
-            select(MinecraftServer).where(MinecraftServer.id == server_id)
-        )
-    ).scalars().first()
+    server = (await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))).scalars().first()
     if server is None:
         raise HTTPException(status_code=404, detail="i18n:api.servers.not_found")
     # [第7回追加: F-14/F-16] RCON / JMX 連携の設定有無を能力情報へ反映する。
@@ -627,10 +640,7 @@ async def get_server_capabilities(
         rcon_configured=rcon_cfg is not None,
         jmx_configured=bool(jmx_url),
         jvm_local_available=jvm_local,
-        jvm_local_reason=(
-            None if jvm_local
-            else ("edition_not_supported" if _is_bedrock else "jcmd_unavailable")
-        ),
+        jvm_local_reason=(None if jvm_local else ("edition_not_supported" if _is_bedrock else "jcmd_unavailable")),
     )
     return MetricsCapabilitiesOut(
         server_id=server_id,
@@ -665,13 +675,9 @@ async def compare_metrics(
     # 入力検証: 同一期間・同一粒度 (raw)・同一単位 (metric 指定) を強制する。
     validate_summary_query(hours, start, end)
     if metric not in COMPARE_METRICS:
-        raise HTTPException(
-            status_code=422, detail=f"i18n:metrics.invalid_compare_metric?value={metric}"
-        )
+        raise HTTPException(status_code=422, detail=f"i18n:metrics.invalid_compare_metric?value={metric}")
     if normalize not in ("none", "max", "capacity"):
-        raise HTTPException(
-            status_code=422, detail=f"i18n:metrics.invalid_normalize?value={normalize}"
-        )
+        raise HTTPException(status_code=422, detail=f"i18n:metrics.invalid_normalize?value={normalize}")
     ids = [s.strip() for s in server_ids.split(",") if s.strip()]
     if not ids:
         raise HTTPException(status_code=422, detail="i18n:metrics.compare_no_servers")
@@ -686,9 +692,7 @@ async def compare_metrics(
     readable = await filter_metrics_readable(db, current_user, ids)
     excluded = len(ids) - len(readable)
     servers = (
-        (await db.execute(select(MinecraftServer).where(MinecraftServer.id.in_(readable))))
-        .scalars()
-        .all()
+        (await db.execute(select(MinecraftServer).where(MinecraftServer.id.in_(readable)))).scalars().all()
         if readable
         else []
     )
@@ -771,9 +775,7 @@ async def get_player_analysis(
     rows = await _fetch_samples(db, server_id, since, until, SUMMARY_MAX_SAMPLES)
     interval = max(1, await get_app_setting_int("metrics_interval_seconds", 10))
     data = metrics_player_analysis.compute_player_analysis(rows, interval)
-    detail_data = await metrics_player_analysis.compute_player_detail_analytics(
-        db, server_id, since, until, interval
-    )
+    detail_data = await metrics_player_analysis.compute_player_detail_analytics(db, server_id, since, until, interval)
     return PlayerAnalysisOut(
         server_id=server_id,
         since=since,
@@ -796,7 +798,9 @@ async def get_player_analysis_settings(
     enabled = await player_presence.is_detail_enabled(db, server_id)
     server = (await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))).scalar_one_or_none()
     default_days = await get_app_setting_int("metrics_retention_days_default", 30)
-    retention_days = server.metrics_retention_days if (server and server.metrics_retention_days is not None) else default_days
+    retention_days = (
+        server.metrics_retention_days if (server and server.metrics_retention_days is not None) else default_days
+    )
     salt_rotated_at = await player_presence.get_salt_rotated_at(db, server_id)
     return PlayerDetailSettingsOut(
         enabled=enabled,
@@ -825,7 +829,9 @@ async def update_player_analysis_settings(
     )
     server = (await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))).scalar_one_or_none()
     default_days = await get_app_setting_int("metrics_retention_days_default", 30)
-    retention_days = server.metrics_retention_days if (server and server.metrics_retention_days is not None) else default_days
+    retention_days = (
+        server.metrics_retention_days if (server and server.metrics_retention_days is not None) else default_days
+    )
     salt_rotated_at = await player_presence.get_salt_rotated_at(db, server_id)
     return PlayerDetailSettingsOut(
         enabled=payload.enabled,
@@ -854,7 +860,9 @@ async def rotate_player_salt(
     enabled = await player_presence.is_detail_enabled(db, server_id)
     server = (await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))).scalar_one_or_none()
     default_days = await get_app_setting_int("metrics_retention_days_default", 30)
-    retention_days = server.metrics_retention_days if (server and server.metrics_retention_days is not None) else default_days
+    retention_days = (
+        server.metrics_retention_days if (server and server.metrics_retention_days is not None) else default_days
+    )
     salt_rotated_at = await player_presence.get_salt_rotated_at(db, server_id)
     return PlayerDetailSettingsOut(
         enabled=enabled,
@@ -890,40 +898,47 @@ async def get_metric_events(
     since, until = _resolve_range(hours, start, end)
     limit = max(1, min(1000, limit))
 
-    server = (
-        await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
-    ).scalars().first()
+    server = (await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))).scalars().first()
     if server is None:
         raise HTTPException(status_code=404, detail="i18n:api.servers.not_found")
 
     rows = (
-        await db.execute(
-            select(ServerMetricEvent)
-            .where(ServerMetricEvent.server_id == server_id)
-            .where(ServerMetricEvent.occurred_at >= since)
-            .where(ServerMetricEvent.occurred_at <= until)
-            .order_by(ServerMetricEvent.occurred_at.desc())
-            .limit(limit)
+        (
+            await db.execute(
+                select(ServerMetricEvent)
+                .where(ServerMetricEvent.server_id == server_id)
+                .where(ServerMetricEvent.occurred_at >= since)
+                .where(ServerMetricEvent.occurred_at <= until)
+                .order_by(ServerMetricEvent.occurred_at.desc())
+                .limit(limit)
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
 
     # 監査ログの該当サーバー操作 (server_id 外部キーによる直接関連付け。移行行フォールバック含む)
     from sqlalchemy import and_, or_
+
     audit_rows = (
-        await db.execute(
-            select(AuditLog)
-            .where(
-                or_(
-                    AuditLog.server_id == server_id,
-                    and_(AuditLog.server_id.is_(None), AuditLog.target == server.name),
+        (
+            await db.execute(
+                select(AuditLog)
+                .where(
+                    or_(
+                        AuditLog.server_id == server_id,
+                        and_(AuditLog.server_id.is_(None), AuditLog.target == server.name),
+                    )
                 )
+                .where(AuditLog.timestamp >= since)
+                .where(AuditLog.timestamp <= until)
+                .order_by(AuditLog.timestamp.desc())
+                .limit(limit)
             )
-            .where(AuditLog.timestamp >= since)
-            .where(AuditLog.timestamp <= until)
-            .order_by(AuditLog.timestamp.desc())
-            .limit(limit)
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
 
     events = [serialize_event(r) for r in rows]
     seen = {(e["event_type"], e["occurred_at"]) for e in events}
@@ -938,14 +953,16 @@ async def get_metric_events(
         key = (EVT_AUDIT, at.isoformat())
         if key in seen:
             continue
-        events.append({
-            "id": f"audit-{a.id}",
-            "server_id": server_id,
-            "event_type": EVT_AUDIT,
-            "label": a.action,
-            "detail": {"target": a.target},
-            "occurred_at": at.isoformat(),
-        })
+        events.append(
+            {
+                "id": f"audit-{a.id}",
+                "server_id": server_id,
+                "event_type": EVT_AUDIT,
+                "label": a.action,
+                "detail": {"target": a.target},
+                "occurred_at": at.isoformat(),
+            }
+        )
     events.sort(key=lambda e: e["occurred_at"] or "", reverse=True)
     return MetricsEventsResponse(
         server_id=server_id,
@@ -963,6 +980,7 @@ def _encode_cursor(dt: Optional[datetime], row_id: int) -> Optional[str]:
     if dt is None:
         return None
     import base64
+
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=timezone.utc)
     raw = f"{int(dt.timestamp() * 1000)}:{row_id}".encode()
@@ -974,6 +992,7 @@ def _decode_cursor(raw: Optional[str]):
     if not raw:
         return None
     import base64
+
     try:
         padded = raw + "=" * (-len(raw) % 4)
         text = base64.urlsafe_b64decode(padded.encode()).decode()
@@ -1030,13 +1049,11 @@ async def get_metrics(
         c_dt, c_id = cur
         if sort == "asc":
             stmt = stmt.where(
-                (ServerMetric.sampled_at > c_dt)
-                | ((ServerMetric.sampled_at == c_dt) & (ServerMetric.id > c_id))
+                (ServerMetric.sampled_at > c_dt) | ((ServerMetric.sampled_at == c_dt) & (ServerMetric.id > c_id))
             )
         else:
             stmt = stmt.where(
-                (ServerMetric.sampled_at < c_dt)
-                | ((ServerMetric.sampled_at == c_dt) & (ServerMetric.id < c_id))
+                (ServerMetric.sampled_at < c_dt) | ((ServerMetric.sampled_at == c_dt) & (ServerMetric.id < c_id))
             )
     elif offset:
         stmt = stmt.offset(offset)
@@ -1048,11 +1065,7 @@ async def get_metrics(
     rows = (await db.execute(stmt)).scalars().all()
     has_more = len(rows) > limit
     metrics = rows[:limit]
-    next_cursor = (
-        _encode_cursor(metrics[-1].sampled_at, metrics[-1].id)
-        if (metrics and has_more)
-        else None
-    )
+    next_cursor = _encode_cursor(metrics[-1].sampled_at, metrics[-1].id) if (metrics and has_more) else None
 
     return MetricsResponseOut(
         server_id=server_id,
@@ -1136,4 +1149,3 @@ async def get_server_anomalies(
         bands=[AnomalyBandPointOut(**bp) for bp in band_points],
         anomalies=anomalies,
     )
-

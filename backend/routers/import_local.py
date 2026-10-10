@@ -15,6 +15,7 @@ POST /api/v1/import/local (201)
 スコープ外 (P2 厳守): コミット API・GC・通知配線は Part 05。旧 API の廃止は Part 06。
 エラーは §F-3 の安定コード形式 (code / i18n_key / params)。
 """
+
 from __future__ import annotations
 
 import json
@@ -91,8 +92,12 @@ async def import_local(
     """既存ディレクトリ / Orphan を共通 Session 基盤経由で登録する (REQ-018)。"""
     import_type = str(body.get("import_type") or "").lower()
     if import_type not in ("directory", "orphan"):
-        raise svc._err(400, "IMPORT_VALIDATION", "api.import.invalid_request",
-                       {"reason": "invalid_import_type", "import_type": import_type})
+        raise svc._err(
+            400,
+            "IMPORT_VALIDATION",
+            "api.import.invalid_request",
+            {"reason": "invalid_import_type", "import_type": import_type},
+        )
 
     dir_path = _resolve_path(str(body.get("path") or body.get("directory") or ""))
 
@@ -100,34 +105,37 @@ async def import_local(
     if import_type == "orphan":
         base = Path(settings.SERVERS_DIR).resolve()
         if dir_path == base or base not in dir_path.parents:
-            raise svc._err(403, "IMPORT_FORBIDDEN", "api.import.invalid_request",
-                           {"reason": "orphan_out_of_root"})
+            raise svc._err(403, "IMPORT_FORBIDDEN", "api.import.invalid_request", {"reason": "orphan_out_of_root"})
 
     if not dir_path.is_dir():
-        raise svc._err(400, "IMPORT_VALIDATION", "api.import.invalid_request",
-                       {"reason": "dir_not_found", "path": str(dir_path)})
+        raise svc._err(
+            400, "IMPORT_VALIDATION", "api.import.invalid_request", {"reason": "dir_not_found", "path": str(dir_path)}
+        )
     try:
         # 読み取り権限の事前確認 (現行 TSK-BUG-B の考え方を踏襲)
         with os.scandir(dir_path):
             pass
     except PermissionError:
-        raise svc._err(403, "IMPORT_FORBIDDEN", "api.import.invalid_request",
-                       {"reason": "dir_permission_denied"}) from None
+        raise svc._err(
+            403, "IMPORT_FORBIDDEN", "api.import.invalid_request", {"reason": "dir_permission_denied"}
+        ) from None
 
     # 登録済みディレクトリの拒否と稼働中拒否 (409 IMPORT_DIR_RUNNING)
     existing = await _registered_server_at(db, dir_path)
     if existing is not None:
         if (existing.status or "stopped") in _RUNNING_STATUSES or (existing.status or "") != "stopped":
-            raise svc._err(409, "IMPORT_DIR_RUNNING", "api.import.dir_running",
-                           {"path": str(dir_path)})
-        raise svc._err(409, "IMPORT_NAME_IN_USE", "api.import.name_in_use",
-                       {"name": existing.name})
+            raise svc._err(409, "IMPORT_DIR_RUNNING", "api.import.dir_running", {"path": str(dir_path)})
+        raise svc._err(409, "IMPORT_NAME_IN_USE", "api.import.name_in_use", {"name": existing.name})
 
     # サーバー種別の検証
     server_type = str(body.get("server_type") or "").strip().lower()
     if server_type and server_type not in ALLOWED_SERVER_TYPES:
-        raise svc._err(400, "IMPORT_VALIDATION", "api.import.invalid_request",
-                       {"reason": "invalid_server_type", "server_type": server_type})
+        raise svc._err(
+            400,
+            "IMPORT_VALIDATION",
+            "api.import.invalid_request",
+            {"reason": "invalid_server_type", "server_type": server_type},
+        )
 
     # 名前の決定 (ユーザー指定 > ディレクトリ名。自動改名しない。REQ-013)
     name = str(body.get("target_server_name") or body.get("name") or "").strip() or dir_path.name
@@ -141,8 +149,7 @@ async def import_local(
     try:
         preferred_port = int(preferred) if preferred is not None else None
     except (TypeError, ValueError):
-        raise svc._err(409, "IMPORT_PORT_UNAVAILABLE", "api.import.port_unavailable",
-                       {"port": preferred}) from None
+        raise svc._err(409, "IMPORT_PORT_UNAVAILABLE", "api.import.port_unavailable", {"port": preferred}) from None
     port, port_secondary = await svc.reserve_port(db, server_type or "vanilla", preferred_port)
 
     # import_sessions 行の作成 (upload 系フェーズをスキップするため commit_requested=True)
@@ -178,8 +185,7 @@ async def import_local(
     try:
         db.add(session)
         await db.flush()
-        await svc.audit_import(db, current_user, "import.create", session,
-                               f"import_type={import_type} path={dir_path}")
+        await svc.audit_import(db, current_user, "import.create", session, f"import_type={import_type} path={dir_path}")
         await db.commit()
     except Exception:
         await db.rollback()
@@ -233,10 +239,12 @@ async def list_local_directories(
             # 既存登録済みディレクトリは除外 (REQ-003)
             if entry_path in registered_paths:
                 continue
-            items.append({
-                "name": entry.name,
-                "path": entry.name,
-            })
+            items.append(
+                {
+                    "name": entry.name,
+                    "path": entry.name,
+                }
+            )
         except OSError:
             continue
 

@@ -177,7 +177,7 @@ export default function ModSearchModal({ serverId, onClose, onInstalled }: ModSe
           body: JSON.stringify({ file_url: file.url, filename: file.filename, provider: provider })
         })
         if (!res.ok) throw new Error('Failed to start modpack installation')
-        toast.success(t('api.mods.modpack_started', 'Modpack installation task started'))
+        toast.success(t('api.mods.modpack_started'))
         onInstalled()
         return
       }
@@ -202,7 +202,7 @@ export default function ModSearchModal({ serverId, onClose, onInstalled }: ModSe
       }
       
       await Promise.all(reqs)
-      toast.success(t('api.mods.download_started', 'Download started'))
+      toast.success(t('api.mods.download_started'))
       window.dispatchEvent(new Event('task-started'))
       onInstalled()
     } catch (e: any) {
@@ -225,7 +225,7 @@ export default function ModSearchModal({ serverId, onClose, onInstalled }: ModSe
         <div className="flex items-center justify-between p-4 border-b border-pastel-blue/20 dark:border-dream-border">
           <h2 className="text-xl font-black text-gray-800 dark:text-gray-100 flex items-center gap-2">
             <Search className="text-blue-500" />
-            {t('common.search', 'Search & Install')}
+            {t('common.search')}
           </h2>
           <button onClick={onClose} className="p-2 rounded-full hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors">
             <X size={20} />
@@ -234,17 +234,17 @@ export default function ModSearchModal({ serverId, onClose, onInstalled }: ModSe
         
         {confirmVersion ? (
            <div className="p-6 space-y-4 flex-1 overflow-y-auto">
-             <h3 className="text-xl font-black">{t('api.mods.confirm_install', 'Confirm Install')}</h3>
+             <h3 className="text-xl font-black">{t('api.mods.confirm_install')}</h3>
              <div className="p-4 bg-gray-50 dark:bg-black/20 rounded-xl border border-pastel-blue/30 dark:border-dream-border">
                 <p className="font-bold">{modDetails?.title} - {confirmVersion.name}</p>
                 
                 {confirmVersion.dependencies && confirmVersion.dependencies.length > 0 && (
                    <div className="mt-4">
-                     <p className="font-bold text-sm text-gray-800 dark:text-gray-200 mb-2">{t('api.mods.dependencies', 'Dependencies')}</p>
+                     <p className="font-bold text-sm text-gray-800 dark:text-gray-200 mb-2">{t('api.mods.dependencies')}</p>
                      
                      {resolvingDeps ? (
                        <div className="flex items-center gap-2 text-sm text-gray-500">
-                         <LoadingSpinner sizeClass="w-4 h-4" /> {t('api.mods.resolving_deps', 'Resolving dependencies...')}
+                         <div className="w-4 h-4"><LoadingSpinner /></div> {t('api.mods.resolving_deps')}
                        </div>
                      ) : resolvedDeps.length > 0 ? (
                        <div className="space-y-2">
@@ -273,9 +273,9 @@ export default function ModSearchModal({ serverId, onClose, onInstalled }: ModSe
                 )}
              </div>
              <div className="flex gap-2 justify-end">
-               <button onClick={() => setConfirmVersion(null)} className="px-4 py-2 text-gray-500 font-bold hover:bg-gray-100 rounded-xl">{t('common.cancel', 'Cancel')}</button>
+               <button onClick={() => setConfirmVersion(null)} className="px-4 py-2 text-gray-500 font-bold hover:bg-gray-100 rounded-xl">{t('common.cancel')}</button>
                <button onClick={confirmInstall} disabled={installing} className="btn-puffy px-4 py-2 flex items-center gap-2 font-bold text-gray-800">
-                 {installing ? <LoadingSpinner sizeClass="w-4 h-4" /> : <Download size={18} />} {t('mods.install', 'Install')}
+                 {installing ? <div className="w-4 h-4"><LoadingSpinner /></div> : <Download size={18} />} {t('mods.install')}
                </button>
              </div>
            </div>
@@ -302,13 +302,13 @@ export default function ModSearchModal({ serverId, onClose, onInstalled }: ModSe
                   className={`flex-1 py-1 rounded-xl text-sm font-bold transition-colors ${projectType === 'auto' ? 'bg-blue-100 text-blue-700' : 'bg-gray-50 text-gray-500'}`}
                   onClick={() => setProjectType('auto')}
                 >
-                  {t('api.mods.toggle_mod', 'Mod / Plugin')}
+                  {t('api.mods.toggle_mod')}
                 </button>
                 <button
                   className={`flex-1 py-1 rounded-xl text-sm font-bold transition-colors ${projectType === 'modpack' ? 'bg-purple-100 text-purple-700' : 'bg-gray-50 text-gray-500'}`}
                   onClick={() => setProjectType('modpack')}
                 >
-                  {t('api.mods.toggle_modpack', 'Modpack')}
+                  {t('api.mods.toggle_modpack')}
                 </button>
               </div>
             </div>
@@ -319,7 +319,7 @@ export default function ModSearchModal({ serverId, onClose, onInstalled }: ModSe
                   type="text"
                   value={query}
                   onChange={e => setQuery(e.target.value)}
-                  placeholder={t('common.search', 'Search')}
+                  placeholder={t('common.search')}
                   className="flex-1 px-4 py-2 rounded-xl bg-gray-50 dark:bg-black/20 border border-gray-300 dark:border-gray-600 focus:outline-none focus:ring-2 focus:ring-blue-400 font-bold"
                 />
                 <button type="submit" className="btn-puffy px-4 py-2">
@@ -328,16 +328,16 @@ export default function ModSearchModal({ serverId, onClose, onInstalled }: ModSe
               </div>
               <div className="flex flex-wrap gap-2 mt-1">
                 <select value={sort} onChange={e => setSort(e.target.value)} className="px-3 py-1.5 rounded-lg text-sm bg-gray-50 dark:bg-black/20 border border-gray-300 dark:border-gray-600 font-bold dark:text-gray-200">
-                  <option value="relevance">{t('api.mods.sort_relevance', 'Relevance')}</option>
-                  <option value="downloads">{t('api.mods.sort_downloads', 'Downloads')}</option>
-                  <option value="updated">{t('api.mods.sort_updated', 'Updated')}</option>
-                  <option value="newest">{t('api.mods.sort_newest', 'Newest')}</option>
+                  <option value="relevance">{t('api.mods.sort_relevance')}</option>
+                  <option value="downloads">{t('api.mods.sort_downloads')}</option>
+                  <option value="updated">{t('api.mods.sort_updated')}</option>
+                  <option value="newest">{t('api.mods.sort_newest')}</option>
                 </select>
-                <input type="text" value={version} onChange={e => setVersion(e.target.value)} placeholder={t('api.mods.filter_version', 'Version (e.g. 1.20.1)')} className="w-40 px-3 py-1.5 rounded-lg text-sm bg-gray-50 dark:bg-black/20 border border-gray-300 dark:border-gray-600 font-bold dark:text-gray-200" />
+                <input type="text" value={version} onChange={e => setVersion(e.target.value)} placeholder={t('api.mods.filter_version')} className="w-40 px-3 py-1.5 rounded-lg text-sm bg-gray-50 dark:bg-black/20 border border-gray-300 dark:border-gray-600 font-bold dark:text-gray-200" />
                 {provider === 'modrinth' && (
                   <>
                     <select value={category} onChange={e => setCategory(e.target.value)} className="px-3 py-1.5 rounded-lg text-sm bg-gray-50 dark:bg-black/20 border border-gray-300 dark:border-gray-600 font-bold dark:text-gray-200 max-w-[140px]">
-                      <option value="">{t('api.mods.all_categories', 'Category: All')}</option>
+                      <option value="">{t('api.mods.all_categories')}</option>
                       <option value="adventure">Adventure</option>
                       <option value="cursed">Cursed</option>
                       <option value="decoration">Decoration</option>
@@ -359,16 +359,16 @@ export default function ModSearchModal({ serverId, onClose, onInstalled }: ModSe
                       <option value="worldgen">World Gen</option>
                     </select>
                     <select value={envServer} onChange={e => setEnvServer(e.target.value)} className="px-3 py-1.5 rounded-lg text-sm bg-gray-50 dark:bg-black/20 border border-gray-300 dark:border-gray-600 font-bold dark:text-gray-200 max-w-[120px]">
-                      <option value="">{t('api.mods.env_server', 'Server: Any')}</option>
-                      <option value="required">{t('api.mods.env_required', 'Required')}</option>
-                      <option value="optional">{t('api.mods.env_optional', 'Optional')}</option>
-                      <option value="unsupported">{t('api.mods.env_unsupported', 'Unsupported')}</option>
+                      <option value="">{t('api.mods.env_server')}</option>
+                      <option value="required">{t('api.mods.env_required')}</option>
+                      <option value="optional">{t('api.mods.env_optional')}</option>
+                      <option value="unsupported">{t('api.mods.env_unsupported')}</option>
                     </select>
                     <select value={envClient} onChange={e => setEnvClient(e.target.value)} className="px-3 py-1.5 rounded-lg text-sm bg-gray-50 dark:bg-black/20 border border-gray-300 dark:border-gray-600 font-bold dark:text-gray-200 max-w-[120px]">
-                      <option value="">{t('api.mods.env_client', 'Client: Any')}</option>
-                      <option value="required">{t('api.mods.env_required', 'Required')}</option>
-                      <option value="optional">{t('api.mods.env_optional', 'Optional')}</option>
-                      <option value="unsupported">{t('api.mods.env_unsupported', 'Unsupported')}</option>
+                      <option value="">{t('api.mods.env_client')}</option>
+                      <option value="required">{t('api.mods.env_required')}</option>
+                      <option value="optional">{t('api.mods.env_optional')}</option>
+                      <option value="unsupported">{t('api.mods.env_unsupported')}</option>
                     </select>
                   </>
                 )}
@@ -398,13 +398,13 @@ export default function ModSearchModal({ serverId, onClose, onInstalled }: ModSe
                 ))}
                 {hits.length > 0 && hits.length < totalHits && (
                   <button onClick={() => search(true)} disabled={loadingMore} className="w-full py-3 rounded-xl font-bold bg-gray-50 dark:bg-black/20 hover:bg-gray-100 dark:hover:bg-white/5 border border-gray-200 dark:border-gray-800 transition-colors text-blue-500 flex justify-center items-center">
-                    {loadingMore ? <LoadingSpinner sizeClass="w-5 h-5" /> : t('api.mods.load_more', 'Load More')}
+                    {loadingMore ? <div className="w-5 h-5 flex items-center justify-center"><LoadingSpinner /></div> : t('api.mods.load_more')}
                   </button>
                 )}
               </div>
             ) : (
               <div className="p-8 text-center text-gray-500">
-                {t('common.empty', 'No results')}
+                {t('common.empty')}
               </div>
             )}
           </div>
@@ -425,7 +425,7 @@ export default function ModSearchModal({ serverId, onClose, onInstalled }: ModSe
                   
                   <div className="prose dark:prose-invert max-w-none text-sm bg-white dark:bg-dream-surface p-4 rounded-xl border border-pastel-blue/20 dark:border-dream-border max-h-48 overflow-y-auto" dangerouslySetInnerHTML={{ __html: provider === 'curseforge' ? modDetails.body : modDetails.description }} />
                   
-                  <h3 className="font-bold border-b pb-2">{t('api.mods.compatible_versions', 'Compatible Versions')}</h3>
+                  <h3 className="font-bold border-b pb-2">{t('api.mods.compatible_versions')}</h3>
                   <div className="space-y-2">
                     {modDetails.versions.map((v: any) => (
                       <div key={v.id} className="p-3 bg-white dark:bg-dream-surface rounded-xl border flex justify-between items-center">

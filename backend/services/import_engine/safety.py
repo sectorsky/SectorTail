@@ -12,6 +12,7 @@
 触れない (アーカイブメンバー名は常に POSIX 形式として正規化済みの前提)。
 Windows / Ubuntu / Termux 共通。
 """
+
 from __future__ import annotations
 
 import posixpath
@@ -23,9 +24,7 @@ import re
 
 # Windows デバイス予約名 (拡張子が付いていても予約扱い: CON.txt 等)
 _RESERVED_DEVICE_NAMES: frozenset[str] = frozenset(
-    {"CON", "PRN", "AUX", "NUL"}
-    | {f"COM{i}" for i in range(1, 10)}
-    | {f"LPT{i}" for i in range(1, 10)}
+    {"CON", "PRN", "AUX", "NUL"} | {f"COM{i}" for i in range(1, 10)} | {f"LPT{i}" for i in range(1, 10)}
 )
 
 # Windows 禁止文字 (<>:"/\|?*) と制御文字 (0x00-0x1F) → "_"

@@ -20,6 +20,7 @@
   - 新値タイプ (embed_fields / discord_credential / scheduler_profile) の
     pruning 動作を保証する。
 """
+
 from __future__ import annotations
 
 import json
@@ -69,9 +70,16 @@ def normalize_task(raw: Any, default_server: str | None = None) -> dict[str, Any
         params = {}
         for key, value in raw.items():
             if key in (
-                "type", "task_type", "enabled", "continue_on_failure",
-                "retry_count", "retry_interval_seconds", "timeout_seconds",
-                "label", "server_id", "params",
+                "type",
+                "task_type",
+                "enabled",
+                "continue_on_failure",
+                "retry_count",
+                "retry_interval_seconds",
+                "timeout_seconds",
+                "label",
+                "server_id",
+                "params",
             ):
                 continue
             params[key] = value
@@ -85,9 +93,9 @@ def normalize_task(raw: Any, default_server: str | None = None) -> dict[str, Any
         "enabled": bool(raw.get("enabled", DEFAULT_META["enabled"])),
         "continue_on_failure": bool(raw.get("continue_on_failure", DEFAULT_META["continue_on_failure"])),
         "retry_count": max(0, int(raw.get("retry_count", DEFAULT_META["retry_count"]) or 0)),
-        "retry_interval_seconds": max(0, int(
-            raw.get("retry_interval_seconds", DEFAULT_META["retry_interval_seconds"]) or 0
-        )),
+        "retry_interval_seconds": max(
+            0, int(raw.get("retry_interval_seconds", DEFAULT_META["retry_interval_seconds"]) or 0)
+        ),
         "timeout_seconds": max(0, int(raw.get("timeout_seconds", DEFAULT_META["timeout_seconds"]) or 0)),
         "label": str(raw.get("label", DEFAULT_META["label"]) or ""),
         "server_id": server_id,
@@ -229,7 +237,8 @@ def mask_task_for_log(task: dict[str, Any]) -> dict[str, Any]:
     rpj = params.get("raw_payload_json")
     if isinstance(rpj, str) and _looks_like_discord_webhook_url(rpj):
         params["raw_payload_json"] = _DISCORD_WEBHOOK_URL_RE.sub(
-            "https://discord.com/api/webhooks/********", rpj,
+            "https://discord.com/api/webhooks/********",
+            rpj,
         )
 
     safe["params"] = params

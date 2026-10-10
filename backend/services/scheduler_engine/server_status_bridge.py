@@ -13,6 +13,7 @@ scheduler_service.py を 300 行程度に保つために分離した。
   ・DB アクセス失敗時は静かに自動タグだけを返すフォールバック動作にする
     (スケジューラ評価が壊れないこと優先)。
 """
+
 from __future__ import annotations
 
 import logging

@@ -13,6 +13,7 @@
     ※ 旧実装は max(1, days) で最低 1 日保持に補正していたが、
       UI の説明と齟齬があったため本改修で明確化した。
 """
+
 import asyncio
 import logging
 from datetime import datetime, timedelta, timezone
@@ -46,9 +47,7 @@ async def run_retention_cleanup() -> int:
     """全サーバーの古いメトリクスを削除する。削除した行数の合計を返す。"""
     from database import AsyncSessionLocal
     from models import MinecraftServer, ServerMetric
-    from models import MinecraftServer, PlayerSessionHash, ServerMetric
-    from sqlalchemy import delete, select
-    from services.app_settings_helper import get_app_setting_int
+    from models import PlayerSessionHash
 
     default_days = await get_app_setting_int("metrics_retention_days_default", 30)
     now = datetime.now(timezone.utc)
@@ -57,11 +56,7 @@ async def run_retention_cleanup() -> int:
     async with AsyncSessionLocal() as db:
         servers = (await db.execute(select(MinecraftServer))).scalars().all()
         for server in servers:
-            days = (
-                server.metrics_retention_days
-                if server.metrics_retention_days is not None
-                else default_days
-            )
+            days = server.metrics_retention_days if server.metrics_retention_days is not None else default_days
             cutoff = resolve_retention_cutoff(days, now)
             if cutoff is None:
                 continue  # 0 日 = 無期限保持
@@ -87,9 +82,7 @@ async def run_retention_cleanup() -> int:
                 # [改修7] 1 サーバーの削除失敗が他サーバー・計測処理へ波及しないよう
                 # ここで捕捉して継続する。
                 await db.rollback()
-                logger.warning(
-                    "metrics retention cleanup failed for %s: %s", server.id, exc
-                )
+                logger.warning("metrics retention cleanup failed for %s: %s", server.id, exc)
                 continue
         await db.commit()
     if total_deleted:

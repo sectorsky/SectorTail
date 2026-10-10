@@ -9,6 +9,7 @@ Part 06 で廃止・削除された (REQ-028)。本スイートは次を検証�
   4. 旧 7 エンドポイントが 410 IMPORT_LEGACY_REMOVED を返すこと (REQ-028)
   5. i18n キー対称性 (旧キー + 新基盤の api.import.* / import.* / notif.import_*)
 """
+
 import json
 import os
 import re
@@ -27,9 +28,11 @@ _LANG_DIR = os.path.abspath(os.path.join(_BACKEND_DIR, "..", "data", "lang"))
 # [TSK-BUG-C] i18n パラメタエスケープ (既存テスト維持)
 # ──────────────────────────────────────────────
 
+
 def test_i18n_param_escapes_query_breakers():
     """? & = / 空白 を含む値がパーサを壊さないよう全て %XX 化されること。"""
     from core.i18n_helper import _i18n_param
+
     assert _i18n_param("a?b&c=d e/f") == "a%3Fb%26c%3Dd%20e%2Ff"
     assert _i18n_param("plain") == "plain"
     assert _i18n_param(123) == "123"
@@ -42,8 +45,10 @@ def test_i18n_param_escapes_query_breakers():
 # [TSK-03→Part04] ZIP メンバー名正規化 (import 先を import_engine へ更新)
 # ──────────────────────────────────────────────
 
+
 def test_normalize_member_name_ascii_passthrough():
     from services.import_engine.archives import _normalize_member_name
+
     assert _normalize_member_name("server.properties") == "server.properties"
     assert _normalize_member_name("world/level.dat") == "world/level.dat"
 
@@ -51,6 +56,7 @@ def test_normalize_member_name_ascii_passthrough():
 def test_normalize_member_name_cp932_restore():
     """CP932 (Shift_JIS 拡張) で作られた ZIP の日本語名が復元できること。"""
     from services.import_engine.archives import _normalize_member_name
+
     raw = "ワールド".encode("cp932")
     mangled = raw.decode("cp437")  # zipfile の CP437 デコードを再現
     assert _normalize_member_name(mangled) == "ワールド"
@@ -59,6 +65,7 @@ def test_normalize_member_name_cp932_restore():
 def test_normalize_member_name_utf8_flagged_untouched():
     """UTF-8 フラグ付きで正しくデコード済みの名前は変化しないこと。"""
     from services.import_engine.archives import _normalize_member_name
+
     assert _normalize_member_name("plugins/設定.yml") == "plugins/設定.yml"
 
 
@@ -66,6 +73,7 @@ def test_normalize_member_name_reexport_backward_compat():
     """server_import_service の再エクスポートが import_engine と同一であること。"""
     from services import server_import_service
     from services.import_engine import archives
+
     assert server_import_service._normalize_member_name is archives._normalize_member_name
 
 
@@ -73,8 +81,10 @@ def test_normalize_member_name_reexport_backward_compat():
 # [TSK-BUG-D] Zip Slip 検証 (既存 validate_archive_members。不変)
 # ──────────────────────────────────────────────
 
+
 def test_validate_archive_members_blocks_zip_slip(tmp_path):
     from services.path_safety import validate_archive_members
+
     with pytest.raises(ValueError):
         validate_archive_members(tmp_path, ["../evil.txt"])
     with pytest.raises(ValueError):
@@ -87,6 +97,7 @@ def test_validate_archive_members_blocks_zip_slip(tmp_path):
 
 def test_validate_archive_members_allows_normal_entries(tmp_path):
     from services.path_safety import validate_archive_members
+
     validate_archive_members(tmp_path, ["world/level.dat", "server.properties", "mods/"])
 
 
@@ -94,10 +105,12 @@ def test_validate_archive_members_allows_normal_entries(tmp_path):
 # [TSK-01/TSK-05] 純粋ヘルパー (router 側。import できる場合のみ)
 # ──────────────────────────────────────────────
 
+
 def test_import_memory_values_bedrock_blank():
     """Bedrock ではメモリ値が "" に、Java 系では既定値が使われること。"""
     pytest.importorskip("routers.servers")
     from routers.servers import _import_memory_values
+
     assert _import_memory_values("bedrock", "4G", "2G") == ("", "")
     assert _import_memory_values("vanilla", None, None) == ("2G", "1G")
     assert _import_memory_values("paper", "4G", "2G") == ("4G", "2G")
