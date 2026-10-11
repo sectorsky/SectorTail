@@ -73,7 +73,7 @@ from core.dependencies import DbSession
 from core.security import require_permission, require_server_permission
 from fastapi import APIRouter, BackgroundTasks, Body, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
-from models import Backup, BackupProfile, MinecraftServer, Notification
+from models import Backup, BackupProfile, MinecraftServer, Notification, User
 from schemas import BackupProfileCreate
 from services import backup_service
 from services.backup_archiver import calculate_hashes
@@ -370,7 +370,7 @@ async def delete_profile(
 @router.get("/{server_id}/list")
 async def list_backups(
     *, server_id: str,
-    check_existence: Annotated[bool, Query(False, description="外部保存先の実存チェックを並列実行する")],
+    check_existence: Annotated[bool, Query(description='外部保存先の実存チェックを並列実行する')] = False,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.backup.read"))],  # noqa: F821
 ):
@@ -386,7 +386,7 @@ async def list_backups(
 @router.post("/{server_id}/check-source")
 async def check_backup_source(
     *, server_id: str,
-    body: Annotated[dict, Body(...)],
+    body: Annotated[dict, Body()] = ...,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.backup.read"))],  # noqa: F821
 ):
@@ -825,7 +825,7 @@ async def _match_profile_for_filename(db: AsyncSession, server_id: str, filename
 async def upload_backup(
     *, server_id: str,
     background_tasks: BackgroundTasks,
-    file: Annotated[UploadFile, File(...)],
+    file: Annotated[UploadFile, File()] = ...,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.backup.create"))],  # noqa: F821
 ):
@@ -912,7 +912,7 @@ async def upload_backup(
 @router.get("/{server_id}/download")
 async def download_backup(
     *, server_id: str,
-    path: Annotated[str, Query(..., description="Backup file path (server-side absolute path)")],
+    path: Annotated[str, Query(description='Backup file path (server-side absolute path)')] = ...,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.backup.read"))],  # noqa: F821
 ):
@@ -938,7 +938,7 @@ async def list_destination_types(*, current_user: Annotated[User, Depends(requir
 
 @router.post("/destinations/test-connection")
 async def adhoc_test_connection(
-    *, body: Annotated[dict, Body(...)], current_user: Annotated[User, Depends(require_permission("server.backup.create"))]  # noqa: F821
+    *, body: Annotated[dict, Body()] = ..., current_user: Annotated[User, Depends(require_permission("server.backup.create"))]  # noqa: F821
 ):
     target = _target_from_body(body)
     result = await StorageService.test_connection(target)
@@ -946,7 +946,7 @@ async def adhoc_test_connection(
 
 
 @router.post("/destinations/browse")
-async def adhoc_browse(*, body: Annotated[dict, Body(...)], current_user: Annotated[User, Depends(require_permission("server.backup.create"))]):  # noqa: F821
+async def adhoc_browse(*, body: Annotated[dict, Body()] = ..., current_user: Annotated[User, Depends(require_permission("server.backup.create"))]):  # noqa: F821
     target = _target_from_body(body)
     path = body.get("path")
     search = body.get("search")
@@ -964,7 +964,7 @@ async def adhoc_browse(*, body: Annotated[dict, Body(...)], current_user: Annota
 
 
 @router.post("/destinations/oauth/start")
-async def oauth_start(*, body: Annotated[dict, Body(...)], current_user: Annotated[User, Depends(require_permission("server.backup.create"))]):  # noqa: F821
+async def oauth_start(*, body: Annotated[dict, Body()] = ..., current_user: Annotated[User, Depends(require_permission("server.backup.create"))]):  # noqa: F821
     try:
         return build_oauth_start(body)
     except ValueError as exc:
@@ -973,7 +973,7 @@ async def oauth_start(*, body: Annotated[dict, Body(...)], current_user: Annotat
 
 @router.post("/destinations/oauth/callback")
 async def oauth_callback(
-    *, body: Annotated[dict, Body(...)],
+    *, body: Annotated[dict, Body()] = ...,
     db: DbSession,
     current_user: Annotated[User, Depends(require_permission("server.backup.create"))],  # noqa: F821
 ):
@@ -986,7 +986,7 @@ async def oauth_callback(
 
 @router.post("/destinations/oauth/refresh")
 async def oauth_refresh(
-    *, body: Annotated[dict, Body(...)],
+    *, body: Annotated[dict, Body()] = ...,
     db: DbSession,
     current_user: Annotated[User, Depends(require_permission("server.backup.create"))],  # noqa: F821
 ):
@@ -1013,7 +1013,7 @@ async def list_destinations(
 async def reorder_destinations(
     *, server_id: str,
     profile_id: str,
-    body: Annotated[dict, Body(...)],
+    body: Annotated[dict, Body()] = ...,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.backup.create"))],  # noqa: F821
 ):
@@ -1107,7 +1107,7 @@ async def select_destination_root(
     *, server_id: str,
     profile_id: str,
     target_id: str,
-    body: Annotated[dict, Body(...)],
+    body: Annotated[dict, Body()] = ...,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.backup.create"))],  # noqa: F821
 ):
@@ -1137,7 +1137,7 @@ async def upload_to_destination(
     *, server_id: str,
     profile_id: str,
     target_id: str,
-    file: Annotated[UploadFile, File(...)],
+    file: Annotated[UploadFile, File()] = ...,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.backup.create"))],  # noqa: F821
 ):

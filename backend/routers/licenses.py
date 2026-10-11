@@ -249,7 +249,7 @@ async def get_meta(response: Response):
 
 
 @router.get("/node/detail")
-async def get_node_detail(*, id: Annotated[str, Query(..., min_length=1)]):
+async def get_node_detail(*, id: Annotated[str, Query(min_length=1)] = ...):
     """Node パッケージの詳細 (ライセンス本文・NOTICE・内包ライブラリを含む全フィールド)。
 
     id は `@scope/name@version` のようにスラッシュを含みうるため、
@@ -263,7 +263,7 @@ async def get_node_detail(*, id: Annotated[str, Query(..., min_length=1)]):
 
 
 @router.get("/python/detail")
-async def get_python_detail(*, id: Annotated[str, Query(..., min_length=1)]):
+async def get_python_detail(*, id: Annotated[str, Query(min_length=1)] = ...):
     """Python パッケージの詳細 (Name@Version 形式の id で指定)。
 
     [TSK-05] _load() と同一ライフサイクルのインデックスから O(1) で参照する

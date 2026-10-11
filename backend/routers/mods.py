@@ -29,10 +29,10 @@ CURSEFORGE_API = "https://api.curseforge.com/v1"
 
 @router.get("/modrinth/search")
 async def modrinth_search(
-    *, query: Annotated[str, Query(...)],
-    project_type: Annotated[str, Query("mod")],  # mod / plugin / resourcepack / modpack
-    game_version: Annotated[str, Query("")],
-    limit: Annotated[int, Query(20)],
+    *, query: Annotated[str, Query()] = ...,
+    project_type: Annotated[str, Query()] = 'mod',  # mod / plugin / resourcepack / modpack
+    game_version: Annotated[str, Query()] = '',
+    limit: Annotated[int, Query()] = 20,
     # [F-008] アクセス制御漏れ修正: ファイル閲覧権限を要求
     current_user: Annotated[User, Depends(require_permission("server.file.read"))],
 ):
@@ -70,7 +70,7 @@ async def modrinth_search(
 @router.get("/modrinth/{project_id}/versions")
 async def modrinth_versions(
     *, project_id: str,
-    game_version: Annotated[str, Query("")],
+    game_version: Annotated[str, Query()] = '',
     # [F-008] アクセス制御漏れ修正: ファイル閲覧権限を要求
     current_user: Annotated[User, Depends(require_permission("server.file.read"))],
 ):
@@ -204,10 +204,10 @@ async def _download_mod(
 
 @router.get("/curseforge/search")
 async def curseforge_search(
-    *, query: Annotated[str, Query(...)],
-    game_version: Annotated[str, Query("")],
-    class_id: Annotated[int, Query(6)],  # 6=Mods, 12=ResourcePacks, 4471=Modpacks
-    limit: Annotated[int, Query(20)],
+    *, query: Annotated[str, Query()] = ...,
+    game_version: Annotated[str, Query()] = '',
+    class_id: Annotated[int, Query()] = 6,  # 6=Mods, 12=ResourcePacks, 4471=Modpacks
+    limit: Annotated[int, Query()] = 20,
     # [F-008] アクセス制御漏れ修正: ファイル閲覧権限を要求
     current_user: Annotated[User, Depends(require_permission("server.file.read"))],
 ):
@@ -317,7 +317,7 @@ async def curseforge_install(
 @router.get("/curseforge/{mod_id}/files")
 async def curseforge_files(
     *, mod_id: int,
-    game_version: Annotated[str, Query("")],
+    game_version: Annotated[str, Query()] = '',
     # [F-008] アクセス制御漏れ修正: ファイル閲覧権限を要求
     current_user: Annotated[User, Depends(require_permission("server.file.read"))],
 ):

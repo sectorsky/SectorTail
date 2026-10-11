@@ -80,7 +80,7 @@ async def _emit_file_notification(
 @router.get("/{server_id}/list")
 async def list_files(
     *, server_id: str,
-    path: Annotated[str, Query("", alias="path")],
+    path: Annotated[str, Query(alias='path')] = '',
     db: DbSession,
     current_user: CurrentUser,
 ):
@@ -96,9 +96,9 @@ async def list_files(
 @router.get("/{server_id}/read")
 async def read_file(
     *, server_id: str,
-    path: Annotated[str, Query(...)],
+    path: Annotated[str, Query()] = ...,
     # [AUDIT-08] 読み込み文字コードを指定可能に (既定 utf-8 で後方互換)
-    encoding: Annotated[str, Query("utf-8")],
+    encoding: Annotated[str, Query()] = 'utf-8',
     db: DbSession,
     current_user: CurrentUser,
 ):
@@ -140,7 +140,7 @@ async def write_file(
 @router.delete("/{server_id}/delete")
 async def delete_file(
     *, server_id: str,
-    path: Annotated[str, Query(...)],
+    path: Annotated[str, Query()] = ...,
     db: DbSession,
     current_user: CurrentUser,
 ):
@@ -192,8 +192,8 @@ async def make_dir(
 @router.post("/{server_id}/upload")
 async def upload_file(
     *, server_id: str,
-    file: Annotated[UploadFile, File(...)],
-    path: Annotated[str, Query("")],
+    file: Annotated[UploadFile, File()] = ...,
+    path: Annotated[str, Query()] = '',
     db: DbSession,
     current_user: CurrentUser,
 ):
@@ -251,8 +251,8 @@ async def create_download_ticket(
 @router.get("/{server_id}/download")
 async def download_file(
     *, server_id: str,
-    path: Annotated[str, Query("")],
-    ticket: Annotated[Optional[str], Query(None)],
+    path: Annotated[str, Query()] = '',
+    ticket: Annotated[Optional[str], Query()] = None,
     background_tasks: BackgroundTasks = BackgroundTasks(),  # noqa: B008
     db: DbSession,
     token: OptionalOauthToken,

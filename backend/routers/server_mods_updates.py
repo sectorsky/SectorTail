@@ -323,7 +323,7 @@ async def rollback_server_mod(
 @router.get("/{server_id}/mods/config_candidates")
 async def get_config_candidates(
     *, server_id: str,
-    filename: Annotated[str, Query(...)],
+    filename: Annotated[str, Query()] = ...,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.file.read"))],
 ):

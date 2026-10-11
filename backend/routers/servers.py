@@ -1162,7 +1162,7 @@ async def get_server_icon(
 @router.post("/{server_id}/icon")
 async def upload_server_icon(
     *, server_id: str,
-    file: Annotated[UploadFile, File(...)],
+    file: Annotated[UploadFile, File()] = ...,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.settings.write"))],
 ):

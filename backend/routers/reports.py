@@ -126,10 +126,10 @@ async def _generate_report_payload(
 async def get_report(
     *, server_id: str,
     request: Request,
-    kind: Annotated[str, Query("daily")],
-    format: Annotated[str, Query("html")],
-    lang: Annotated[Optional[str], Query(None)],
-    tz: Annotated[Optional[str], Query(None)],
+    kind: Annotated[str, Query()] = 'daily',
+    format: Annotated[str, Query()] = 'html',
+    lang: Annotated[Optional[str], Query()] = None,
+    tz: Annotated[Optional[str], Query()] = None,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.metrics.read"))],
 ):
@@ -150,9 +150,9 @@ async def get_report(
 async def get_report_pdf(
     *, server_id: str,
     request: Request,
-    kind: Annotated[str, Query("daily")],
-    lang: Annotated[Optional[str], Query(None)],
-    tz: Annotated[Optional[str], Query(None)],
+    kind: Annotated[str, Query()] = 'daily',
+    lang: Annotated[Optional[str], Query()] = None,
+    tz: Annotated[Optional[str], Query()] = None,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.metrics.read"))],
 ):
@@ -171,10 +171,10 @@ async def get_report_pdf(
 
 @direct_router.get("/daily/pdf")
 async def get_direct_daily_pdf(
-    *, server_id: Annotated[str, Query(...)],
+    *, server_id: Annotated[str, Query()] = ...,
     request: Request = None,
-    lang: Annotated[Optional[str], Query(None)],
-    tz: Annotated[Optional[str], Query(None)],
+    lang: Annotated[Optional[str], Query()] = None,
+    tz: Annotated[Optional[str], Query()] = None,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.metrics.read"))],
 ):
@@ -193,10 +193,10 @@ async def get_direct_daily_pdf(
 
 @direct_router.get("/weekly/pdf")
 async def get_direct_weekly_pdf(
-    *, server_id: Annotated[str, Query(...)],
+    *, server_id: Annotated[str, Query()] = ...,
     request: Request = None,
-    lang: Annotated[Optional[str], Query(None)],
-    tz: Annotated[Optional[str], Query(None)],
+    lang: Annotated[Optional[str], Query()] = None,
+    tz: Annotated[Optional[str], Query()] = None,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.metrics.read"))],
 ):

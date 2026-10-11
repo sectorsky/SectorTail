@@ -183,7 +183,7 @@ async def get_alert_capabilities(
 # ──────────────────────────────────────────────────────────────
 @router.get("/rules", response_model=List[AlertRuleOut])
 async def list_rules(
-    *, server_id: Annotated[Optional[str], Query(None)],
+    *, server_id: Annotated[Optional[str], Query()] = None,
     db: DbSession,
     current_user: Annotated[User, Depends(require_permission("alert.rule.read"))],
 ):
@@ -357,10 +357,10 @@ async def toggle_rule(
 # ──────────────────────────────────────────────────────────────
 @router.get("/incidents", response_model=AlertIncidentsResponse)
 async def list_incidents(
-    *, status: Annotated[Optional[str], Query(None)],
-    server_id: Annotated[Optional[str], Query(None)],
-    limit: Annotated[int, Query(50, ge=1, le=500)],
-    offset: Annotated[int, Query(0, ge=0)],
+    *, status: Annotated[Optional[str], Query()] = None,
+    server_id: Annotated[Optional[str], Query()] = None,
+    limit: Annotated[int, Query(ge=1, le=500)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
     db: DbSession,
     current_user: Annotated[User, Depends(require_permission("alert.incident.read"))],
 ):

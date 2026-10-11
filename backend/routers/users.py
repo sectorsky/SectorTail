@@ -121,7 +121,7 @@ async def _serialize_user(db: AsyncSession, user: User) -> dict:
 async def list_users(
     *, q: Optional[str] = None,
     role: Optional[str] = None,
-    status: Annotated[Optional[str], Query(default=None)],
+    status: Annotated[Optional[str], Query()] = None,
     sort_by: str = "username",
     sort_dir: str = "asc",
     db: DbSession,

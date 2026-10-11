@@ -6,7 +6,7 @@ from core.dependencies import DbSession
 from core.security import require_permission
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import StreamingResponse
-from models import Notification
+from models import Notification, User
 from schemas import NotificationOut
 
 # [F-204] CSV ヘッダーの i18n 化 (バックエンド内で最終文字列が必要なため
@@ -21,8 +21,8 @@ router = APIRouter()
 @router.get("", response_model=List[NotificationOut])
 @router.get("/", response_model=List[NotificationOut])
 async def list_notifications(
-    *, limit: Annotated[int, Query(50)],
-    offset: Annotated[int, Query(0)],
+    *, limit: Annotated[int, Query()] = 50,
+    offset: Annotated[int, Query()] = 0,
     type: Optional[str] = None,
     status: Optional[str] = None,
     server_id: Optional[str] = None,
@@ -94,7 +94,7 @@ async def list_notifications(
 async def export_notifications(*, 
     # [F-204] CSV ヘッダーの言語指定 (?lang=en_US 等)。未指定時はユーザーの
     # language_preference、それも無ければ既定 (ja_JP) で解決する。
-    lang: Annotated[Optional[str], Query(None)],
+    lang: Annotated[Optional[str], Query()] = None,
     type: Optional[str] = None,
     status: Optional[str] = None,
     server_id: Optional[str] = None,

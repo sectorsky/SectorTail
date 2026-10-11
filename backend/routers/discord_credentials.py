@@ -74,7 +74,7 @@ def _ensure_server_match(cred: DiscordCredentialSet, server_id: Optional[str]) -
 # ===========================================================================
 @router.get("/credentials")
 async def list_global_credentials(
-    *, kind: Annotated[Optional[str], Query(default=None, pattern=r"^(webhook|bot)$")],
+    *, kind: Annotated[Optional[str], Query(pattern='^(webhook|bot)$')] = None,
     db: DbSession,
     current_user: CurrentUser,
 ) -> list[dict[str, Any]]:
@@ -177,7 +177,7 @@ server_router = APIRouter()
 @server_router.get("/{server_id}/discord/credentials")
 async def list_server_credentials(
     *, server_id: str,
-    kind: Annotated[Optional[str], Query(default=None, pattern=r"^(webhook|bot)$")],
+    kind: Annotated[Optional[str], Query(pattern='^(webhook|bot)$')] = None,
     db: DbSession,
     current_user: CurrentUser,
 ) -> list[dict[str, Any]]:
@@ -288,7 +288,7 @@ async def inherit_server_credential(
 @router.get("/credentials/for-task")
 async def list_for_task(
     *, server_id: Optional[str] = None,
-    kind: Annotated[Optional[str], Query(default=None, pattern=r"^(webhook|bot)$")],
+    kind: Annotated[Optional[str], Query(pattern='^(webhook|bot)$')] = None,
     db: DbSession,
     current_user: CurrentUser,
 ) -> list[dict[str, Any]]:

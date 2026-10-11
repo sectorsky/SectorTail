@@ -199,7 +199,7 @@ async def delete_server_mod(
 @router.post("/{server_id}/mods/upload")
 async def upload_server_mod(
     *, server_id: str,
-    file: Annotated[UploadFile, File(...)],
+    file: Annotated[UploadFile, File()] = ...,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.file.write"))],
 ):

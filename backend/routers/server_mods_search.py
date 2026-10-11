@@ -68,16 +68,16 @@ def get_curseforge_class_id(server_type: str) -> int:
 @router.get("/{server_id}/mods/search")
 async def search_mods(
     *, server_id: str,
-    query: Annotated[str, Query(...)],
-    provider: Annotated[str, Query("modrinth")],  # "modrinth" or "curseforge"
-    project_type: Annotated[str, Query(None)],  # None (auto), "modpack", "resourcepack"
-    limit: Annotated[int, Query(50)],
-    offset: Annotated[int, Query(0)],
-    sort: Annotated[str, Query("relevance")],
-    category: Annotated[str, Query(None)],
-    env_client: Annotated[str, Query(None)],
-    env_server: Annotated[str, Query(None)],
-    version: Annotated[str, Query(None)],
+    query: Annotated[str, Query()] = ...,
+    provider: Annotated[str, Query()] = 'modrinth',  # "modrinth" or "curseforge"
+    project_type: Annotated[str, Query()] = None,  # None (auto), "modpack", "resourcepack"
+    limit: Annotated[int, Query()] = 50,
+    offset: Annotated[int, Query()] = 0,
+    sort: Annotated[str, Query()] = 'relevance',
+    category: Annotated[str, Query()] = None,
+    env_client: Annotated[str, Query()] = None,
+    env_server: Annotated[str, Query()] = None,
+    version: Annotated[str, Query()] = None,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.file.read"))],
 ):

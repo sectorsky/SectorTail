@@ -33,7 +33,7 @@ async def list_audit_actions(
 @router.get("")
 @router.get("/")
 async def list_audit_logs(
-    *, limit: Annotated[int, Query(100, le=1000)],
+    *, limit: Annotated[int, Query(le=1000)] = 100,
     action: Optional[str] = None,
     keyword: Optional[str] = None,
     db: DbSession,
