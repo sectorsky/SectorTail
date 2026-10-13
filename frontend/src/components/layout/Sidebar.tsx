@@ -305,7 +305,7 @@ export default function Sidebar() {
       <div className="px-4 py-5 border-b border-pastel-blue/20 dark:border-dream-border">
         <div className="flex items-center gap-3">
           {/* [改修③] サイドメニュー上部の 🚀 アイコンを icon-pwa.svg に変更 */}
-          <div className="w-10 h-10 rounded-2xl overflow-hidden shadow-btn">
+          <div className="w-10 h-10 flex-shrink-0">
             {/* [TSK-03] alt のハードコード英語を廃止し i18n キー common.logo_alt を適用 */}
             <img src={appInfo.logo} alt={t('common.logo_alt')} className="w-full h-full object-contain" />
           </div>
@@ -410,27 +410,37 @@ export default function Sidebar() {
       <aside className="hidden lg:flex w-64 flex-shrink-0 bg-white/80 dark:bg-dream-surface/80 backdrop-blur-md border-r border-pastel-blue/20 dark:border-dream-border h-screen sticky top-0 flex-col">
         {renderSidebarContent()}
       </aside>
-      <div className="lg:hidden fixed top-3 left-3 z-50">
-        <button
-          onClick={() => setOpen(true)}
-          className="p-2.5 rounded-2xl bg-white/90 dark:bg-dream-surface/90 shadow-puffy backdrop-blur-md relative"
-          aria-label={t('nav.dashboard')}
-        >
-          <Menu size={22} className="text-gray-700 dark:text-white" />
-          <AnimatePresence>
-            {runningTaskCount > 0 && (
-              <motion.span
-                initial={{ scale: 0 }}
-                animate={{ scale: 1 }}
-                exit={{ scale: 0 }}
-                className="absolute -top-1 -right-1 w-4 h-4 bg-gradient-to-br from-pastel-blue to-pastel-pink rounded-full text-[9px] font-black text-white flex items-center justify-center shadow-btn"
-              >
-                {runningTaskCount > 9 ? '9+' : runningTaskCount}
-              </motion.span>
-            )}
-          </AnimatePresence>
-        </button>
-      </div>
+      <AnimatePresence>
+        {!open && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.15 }}
+            className="lg:hidden fixed top-3 left-3 z-40"
+          >
+            <button
+              onClick={() => setOpen(true)}
+              className="p-2.5 rounded-2xl bg-white/90 dark:bg-dream-surface/90 shadow-puffy backdrop-blur-md relative"
+              aria-label={t('nav.dashboard')}
+            >
+              <Menu size={22} className="text-gray-700 dark:text-white" />
+              <AnimatePresence>
+                {runningTaskCount > 0 && (
+                  <motion.span
+                    initial={{ scale: 0 }}
+                    animate={{ scale: 1 }}
+                    exit={{ scale: 0 }}
+                    className="absolute -top-1 -right-1 w-4 h-4 bg-gradient-to-br from-pastel-blue to-pastel-pink rounded-full text-[9px] font-black text-white flex items-center justify-center shadow-btn"
+                  >
+                    {runningTaskCount > 9 ? '9+' : runningTaskCount}
+                  </motion.span>
+                )}
+              </AnimatePresence>
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
       <AnimatePresence>
         {open && (
           <>
