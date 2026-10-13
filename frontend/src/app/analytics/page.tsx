@@ -29,6 +29,7 @@ import ForecastCard from '@/components/metrics/ForecastCard'
 import ChangeEventForm from '@/components/metrics/ChangeEventForm'
 import SavedViewsBar from '@/components/metrics/SavedViewsBar'
 import ReportButton from '@/components/metrics/ReportButton'
+import { SlidersHorizontal, ChevronDown } from 'lucide-react'
 import type {
   Heatmap, HeatmapField, MetricsCapabilities, MetricsResponse,
   MetricsSummaryResponse, PlayerAnalysis, ServerSummaryItem, Metric,
@@ -352,170 +353,213 @@ export default function AnalyticsPage() {
   return (
     <AppLayout requiredPermission="menu.metrics.read" title={t('analytics.title')}>
       <div className="space-y-6">
-        {/* [TSK-01] スティッキーコントロールバー。
-            サーバー選択 / 期間プリセット / カスタム期間 / 自動更新 / レポート /
-            タイムゾーンバッジを 1 本の操作バーへ集約する。
-            モバイル幅では拡張操作エリアを controlsOpen で折りたたむ。 */}
-        <div className="sticky top-2 z-30 card-puffy p-3 space-y-3 bg-white/90 dark:bg-dream-surface/90 backdrop-blur">
-          {/* 主行: サーバー選択・期間プリセット・状態バッジ・開閉トグル (常時表示) */}
-          <div className="flex items-center gap-3 flex-wrap">
-            <select
-              value={selectedServer}
-              onChange={e => setSelectedServer(e.target.value)}
-              className="px-4 py-2.5 rounded-xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white font-semibold focus:outline-none"
-            >
-              {servers.map(s => <option key={s.id} value={s.id}>{s.display_name || s.name}</option>)}
-            </select>
-            <div className="flex gap-2" role="group" aria-label={t('analytics.title')}>
-              {PERIODS.map(({ label, value }) => (
+        {/* スティッキーコントロールバー (超コンパクト化: 高さ約 48〜52px)
+            ヘッダー直下に吸着固定 (top-[56px] lg:top-[64px] z-20)。
+            サーバー選択・期間プリセット・表示条件トグルを 1 行に集約。
+            空白スペースにタイムゾーン・最終サンプル・欠測バッジを配置。 */}
+        <div className="sticky top-[56px] lg:top-[64px] z-20 card-puffy px-3 py-2 space-y-2 bg-white/90 dark:bg-dream-surface/90 backdrop-blur shadow-sm">
+          {/* 主行: サーバー選択・期間プリセット・表示条件トグル・状態バッジ */}
+          <div className="flex items-center justify-between gap-2 flex-wrap sm:flex-nowrap">
+            {/* 左側: 必須 3 要素 (サーバー・期間・表示条件) */}
+            <div className="flex items-center gap-2 flex-wrap">
+              {/* サーバー選択 (スリム化) */}
+              <select
+                value={selectedServer}
+                onChange={e => setSelectedServer(e.target.value)}
+                className="px-3 py-1.5 text-xs sm:text-sm font-bold rounded-xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white focus:outline-none"
+              >
+                {servers.map(s => <option key={s.id} value={s.id}>{s.display_name || s.name}</option>)}
+              </select>
+
+              {/* 期間プリセット (一体型ボタングループ) */}
+              <div className="flex gap-1 bg-gray-100/80 dark:bg-dream-bg p-1 rounded-xl" role="group" aria-label={t('analytics.title')}>
+                {PERIODS.map(({ label, value }) => (
+                  <button
+                    key={value}
+                    onClick={() => { setCustomRange(null); setHours(value) }}
+                    aria-pressed={!customRange && hours === value}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${
+                      !customRange && hours === value
+                        ? 'bg-pastel-blue text-gray-700 shadow-btn'
+                        : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              {/* 表示条件ボタン (全幅共通・動的アクティブクラス・アイコン付き) */}
+              <button
+                type="button"
+                onClick={() => setControlsOpen(prev => !prev)}
+                aria-expanded={controlsOpen}
+                aria-pressed={controlsOpen}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors inline-flex items-center gap-1.5 ${
+                  controlsOpen
+                    ? 'bg-pastel-blue text-gray-700 dark:text-gray-800 shadow-btn'
+                    : 'bg-white dark:bg-dream-surface text-gray-500 hover:bg-pastel-blue/20 border border-pastel-blue/20'
+                }`}
+              >
+                <SlidersHorizontal size={14} />
+                <span>{t('analytics.controls_toggle')}</span>
+                {/* 条件適用中インジケーター (カスタム期間適用中など) */}
+                {(customRange || viewsOpen) && (
+                  <span className="w-1.5 h-1.5 rounded-full bg-pastel-purple" />
+                )}
+                <ChevronDown
+                  size={14}
+                  className={`transition-transform duration-200 ${controlsOpen ? 'rotate-180' : ''}`}
+                />
+              </button>
+            </div>
+
+            {/* 右側: 補助情報 (空白スペースの有効活用、中画面以上で表示) */}
+            <div className="ml-auto hidden md:flex items-center gap-2.5 text-xs text-gray-400 font-semibold flex-shrink-0">
+              <span>📍 {timezone}</span>
+              {lastSample && (
+                <span>{t('analytics.last_sampled_at', { value: fmtTime(lastSample.sampled_at) })}</span>
+              )}
+              {missingCount > 0 && (
                 <button
-                  key={value}
-                  onClick={() => { setCustomRange(null); setHours(value) }}
-                  aria-pressed={!customRange && hours === value}
-                  className={`px-3 py-2 rounded-xl text-sm font-bold transition-colors ${
-                    !customRange && hours === value
+                  type="button"
+                  onClick={() => setMissingOpen(true)}
+                  aria-haspopup="dialog"
+                  title={t('analytics.dq_measured_help')}
+                  className="text-xs font-semibold text-amber-500 hover:text-amber-600 hover:underline underline-offset-2 cursor-pointer transition-colors inline-flex items-center gap-1"
+                >
+                  {t('analytics.error_partial_detail', { missing: missingCount, total: metrics.length })}
+                  <span className="px-1.5 py-0.5 rounded-md bg-amber-100/80 dark:bg-dream-surface text-[10px] font-black">
+                    {t('analytics.missing_detail_btn')}
+                  </span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* 表示条件・拡張操作エリア (controlsOpen 時に展開) */}
+          {controlsOpen && (
+            <div className="space-y-3 pt-2 border-t border-pastel-blue/20 dark:border-dream-border">
+              {/* モバイル用ステータス表示 (小画面時のみ展開エリア内で表示) */}
+              <div className="flex md:hidden flex-wrap items-center gap-2 text-xs text-gray-400 font-semibold">
+                <span>📍 {timezone}</span>
+                {lastSample && (
+                  <span>{t('analytics.last_sampled_at', { value: fmtTime(lastSample.sampled_at) })}</span>
+                )}
+                {missingCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setMissingOpen(true)}
+                    aria-haspopup="dialog"
+                    title={t('analytics.dq_measured_help')}
+                    className="text-xs font-semibold text-amber-500 hover:text-amber-600 hover:underline underline-offset-2 cursor-pointer transition-colors inline-flex items-center gap-1"
+                  >
+                    {t('analytics.error_partial_detail', { missing: missingCount, total: metrics.length })}
+                    <span className="px-1.5 py-0.5 rounded-md bg-amber-100/80 dark:bg-dream-surface text-[10px] font-black">
+                      {t('analytics.missing_detail_btn')}
+                    </span>
+                  </button>
+                )}
+              </div>
+
+              {/* ツール操作行 */}
+              <div className="flex flex-wrap items-center gap-2.5">
+                {/* カスタム期間ボタン */}
+                <button
+                  type="button"
+                  onClick={() => setCustomOpen(prev => !prev)}
+                  aria-expanded={customOpen || !!customRange}
+                  aria-pressed={!!customRange}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors inline-flex items-center gap-1.5 ${
+                    (customOpen || customRange)
                       ? 'bg-pastel-blue text-gray-700 shadow-btn'
-                      : 'bg-white dark:bg-dream-surface text-gray-500 hover:bg-pastel-blue/20'
+                      : 'bg-white dark:bg-dream-surface text-gray-500 hover:bg-pastel-blue/20 border border-pastel-blue/20'
                   }`}
                 >
-                  {label}
+                  {t('analytics.custom_active')}
+                  {customRange && (
+                    <span className="px-1.5 py-0.5 rounded-md bg-white/70 dark:bg-dream-bg text-[10px] font-black text-pastel-blue">
+                      {t('analytics.custom_applied_badge')}
+                    </span>
+                  )}
                 </button>
-              ))}
-            </div>
-            <span className="text-xs text-gray-400 font-semibold">📍 {timezone}</span>
-            {lastSample && (
-              <span className="text-xs text-gray-400 font-semibold">
-                {t('analytics.last_sampled_at', { value: fmtTime(lastSample.sampled_at) })}
-              </span>
-            )}
-            {missingCount > 0 && (
-              <button
-                type="button"
-                onClick={() => setMissingOpen(true)}
-                aria-haspopup="dialog"
-                // [TSK-03] {total} がサンプル総数 (上限 5000 件) であることを、
-                // i18n 更新済みキー (「サンプル」明示) と tooltip の補足で伝える。
-                title={t('analytics.dq_measured_help')}
-                className="text-xs font-semibold text-amber-500 hover:text-amber-600 hover:underline underline-offset-2 cursor-pointer transition-colors inline-flex items-center gap-1"
-              >
-                {/* [TSK-05] 文字列連結を廃止しプレースホルダー付きキーへ置換。
-                    バッジをボタン化し、クリックで欠測内訳モーダルを開く。 */}
-                {t('analytics.error_partial_detail', { missing: missingCount, total: metrics.length })}
-                <span className="px-1.5 py-0.5 rounded-md bg-amber-100/80 dark:bg-dream-surface text-[10px] font-black">
-                  {t('analytics.missing_detail_btn')}
-                </span>
-              </button>
-            )}
-            {/* [TSK-01] 保存済みビューの折りたたみトグル */}
-            {selectedServer && (
-              <button
-                type="button"
-                onClick={() => setViewsOpen(prev => !prev)}
-                aria-expanded={viewsOpen}
-                className={`px-3 py-2 rounded-xl text-xs font-bold transition-colors ${
-                  viewsOpen
-                    ? 'bg-pastel-purple text-gray-700 shadow-btn'
-                    : 'bg-white dark:bg-dream-surface text-gray-500 hover:bg-pastel-purple/20'
-                }`}
-              >
-                {t('analytics.views_toggle')}
-              </button>
-            )}
-            {/* [TSK-01] モバイル向け拡張操作エリアの開閉トグル (sm 以上では常時表示) */}
-            <button
-              type="button"
-              onClick={() => setControlsOpen(prev => !prev)}
-              aria-expanded={controlsOpen}
-              className="sm:hidden px-3 py-2 rounded-xl text-xs font-bold bg-white dark:bg-dream-surface text-gray-500 hover:bg-pastel-blue/20 transition-colors"
-            >
-              {t('analytics.controls_toggle')}
-            </button>
-          </div>
 
-          {/* 拡張操作エリア: カスタム期間トグル / 自動更新 / レポート
-              (モバイルでは controlsOpen 時のみ表示、sm 以上では常時表示) */}
-          <div className={`${controlsOpen ? 'block' : 'hidden'} sm:block space-y-3`}>
-            <div className="flex flex-wrap items-center gap-3">
-              {/* 改修4: カスタム期間トグル (フォームは下段に展開) */}
-              <button
-                type="button"
-                onClick={() => setCustomOpen(prev => !prev)}
-                aria-expanded={customOpen || !!customRange}
-                aria-pressed={!!customRange}
-                className={`px-3 py-2 rounded-xl text-xs font-bold transition-colors inline-flex items-center gap-1.5 ${
-                  (customOpen || customRange)
-                    ? 'bg-pastel-blue text-gray-700 shadow-btn'
-                    : 'bg-white dark:bg-dream-surface text-gray-500 hover:bg-pastel-blue/20'
-                }`}
-              >
-                {t('analytics.custom_active')}
-                {/* [TSK-02] フォームを開いた時点でアクティブ色にし、
-                    適用中はさらに「適用中」バッジで区別する */}
-                {customRange && (
-                  <span className="px-1.5 py-0.5 rounded-md bg-white/70 dark:bg-dream-bg text-[10px] font-black text-pastel-blue">
-                    {t('analytics.custom_applied_badge')}
-                  </span>
+                {/* 改修7: 自動更新コントロール */}
+                <AutoRefreshControl
+                  intervalSec={refreshSec}
+                  onChange={setRefreshSec}
+                  updating={updating}
+                  paused={paused}
+                  lastUpdatedAt={lastUpdatedAt}
+                  latestSampleAt={lastSample?.sampled_at ?? null}
+                  t={t}
+                  fmtTime={fmtTime}
+                />
+
+                {/* [第5回追加: 改修5] 日次/週次レポート */}
+                {selectedServer && <ReportButton serverId={selectedServer} timezone={timezone} />}
+
+                {/* ★保存済みビュートグル (表示条件パネル内へ移動) */}
+                {selectedServer && (
+                  <button
+                    type="button"
+                    onClick={() => setViewsOpen(prev => !prev)}
+                    aria-expanded={viewsOpen}
+                    aria-pressed={viewsOpen}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${
+                      viewsOpen
+                        ? 'bg-pastel-purple text-gray-700 shadow-btn'
+                        : 'bg-white dark:bg-dream-surface text-gray-500 hover:bg-pastel-purple/20 border border-pastel-blue/20'
+                    }`}
+                  >
+                    {t('analytics.views_toggle')}
+                  </button>
                 )}
-              </button>
-              {/* 改修7: 自動更新コントロール (操作バーに内包) */}
-              <AutoRefreshControl
-                intervalSec={refreshSec}
-                onChange={setRefreshSec}
-                updating={updating}
-                paused={paused}
-                lastUpdatedAt={lastUpdatedAt}
-                latestSampleAt={lastSample?.sampled_at ?? null}
-                t={t}
-                fmtTime={fmtTime}
-              />
-              {/* [第5回追加: 改修5] 日次/週次レポート (自己完結 HTML、別タブで開く) */}
-              {selectedServer && <ReportButton serverId={selectedServer} timezone={timezone} />}
+              </div>
+
+              {/* 改修4: カスタム期間フォーム */}
+              {(customOpen || customRange) && (
+                <CustomRangeForm
+                  timezone={timezone}
+                  applied={customRange}
+                  onApply={r => { setCustomRange(r); setCustomOpen(true) }}
+                  onClear={() => { setCustomRange(null); setCustomOpen(false) }}
+                  t={t}
+                />
+              )}
+
+              {/* [第5回追加: 改修9] 保存済みビュー */}
+              {selectedServer && viewsOpen && (
+                <SavedViewsBar
+                  currentConfig={() => ({
+                    server_ids: selectedServer ? [selectedServer] : [],
+                    hours,
+                    ...(customRange ? { start: customRange.startIso, end: customRange.endIso } : {}),
+                    series: Object.entries(visible).filter(([, v]) => v).map(([k]) => k),
+                    timezone,
+                    heatmap_field: hmField,
+                    refresh_seconds: refreshSec,
+                  })}
+                  onApply={cfg => {
+                    const sid = Array.isArray(cfg.server_ids) ? cfg.server_ids[0] : undefined
+                    if (sid) setSelectedServer(String(sid))
+                    if (cfg.start && cfg.end) setCustomRange({ startIso: String(cfg.start), endIso: String(cfg.end) })
+                    else if (cfg.hours) { setCustomRange(null); setHours(Number(cfg.hours)) }
+                    if (Array.isArray(cfg.series)) {
+                      const keys = cfg.series.map(String)
+                      setVisible(prev => {
+                        const next: Record<string, boolean> = {}
+                        Object.keys(prev).forEach(k => { next[k] = keys.includes(k) })
+                        return next
+                      })
+                    }
+                    if (cfg.heatmap_field) setHmField(String(cfg.heatmap_field) as HeatmapField)
+                    if (cfg.refresh_seconds != null) setRefreshSec(Number(cfg.refresh_seconds))
+                  }}
+                />
+              )}
             </div>
-
-            {/* 改修4: カスタム期間 (表示 TZ の壁時計 → UTC)。
-                トグル開時またはカスタム期間の適用中に表示する。 */}
-            {(customOpen || customRange) && (
-              <CustomRangeForm
-                timezone={timezone}
-                applied={customRange}
-                onApply={r => { setCustomRange(r); setCustomOpen(true) }}
-                onClear={() => { setCustomRange(null); setCustomOpen(false) }}
-                t={t}
-              />
-            )}
-
-            {/* [第5回追加: 改修9] 保存済みビュー (表示状態の保存・共有・復元)。
-                [TSK-01] 操作バー内の折りたたみ領域へ移動。 */}
-            {selectedServer && viewsOpen && (
-              <SavedViewsBar
-                currentConfig={() => ({
-                  server_ids: selectedServer ? [selectedServer] : [],
-                  hours,
-                  ...(customRange ? { start: customRange.startIso, end: customRange.endIso } : {}),
-                  series: Object.entries(visible).filter(([, v]) => v).map(([k]) => k),
-                  timezone,
-                  heatmap_field: hmField,
-                  refresh_seconds: refreshSec,
-                })}
-                onApply={cfg => {
-                  const sid = Array.isArray(cfg.server_ids) ? cfg.server_ids[0] : undefined
-                  if (sid) setSelectedServer(String(sid))
-                  if (cfg.start && cfg.end) setCustomRange({ startIso: String(cfg.start), endIso: String(cfg.end) })
-                  else if (cfg.hours) { setCustomRange(null); setHours(Number(cfg.hours)) }
-                  if (Array.isArray(cfg.series)) {
-                    const keys = cfg.series.map(String)
-                    setVisible(prev => {
-                      const next: Record<string, boolean> = {}
-                      Object.keys(prev).forEach(k => { next[k] = keys.includes(k) })
-                      return next
-                    })
-                  }
-                  if (cfg.heatmap_field) setHmField(String(cfg.heatmap_field) as HeatmapField)
-                  if (cfg.refresh_seconds != null) setRefreshSec(Number(cfg.refresh_seconds))
-                }}
-              />
-            )}
-          </div>
+          )}
         </div>
 
         {/* [TSK-01] 5 タブ型 IA (概要 / プレイヤー詳細 / 時間帯分析 / サーバー比較 / 詳細ツール)。
