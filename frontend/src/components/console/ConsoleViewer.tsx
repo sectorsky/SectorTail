@@ -9,7 +9,7 @@ const LOG_COLORS: Array<[RegExp, string]> = [
   [/\[ERROR\]|error/i,        'text-red-500 dark:text-red-400'],
   [/\[WARN\]|warn/i,          'text-yellow-600 dark:text-yellow-400'],
   [/\[INFO\]|info/i,          'text-blue-600 dark:text-green-400'],
-  [/\[Sector-Tail\]/,         'text-cyan-600 dark:text-cyan-400'],
+  [/\[Sector-?Tail\]/,        'text-cyan-600 dark:text-cyan-400'],
   [/joined the game/,         'text-emerald-600 dark:text-emerald-400'],
   [/left the game/,           'text-orange-500 dark:text-orange-300'],
   [/issued server command/,   'text-purple-600 dark:text-purple-300'],
@@ -25,7 +25,7 @@ function lineColor(line: string): string {
 // [改修①-2/i18n] バックエンドがコンソールへ配信するユーザー向けシステム
 // メッセージの形式。``[i18n:<key>?param=value&...]`` を検出して現在の表示言語
 // (ja_JP / en_US) に翻訳する。従来形式 (生テキスト) のメッセージはそのまま表示する。
-const I18N_LINE_RE = /^(\[Sector-Tail\])\s*\[i18n:([a-zA-Z0-9_.]+)((?:\?[^\]]*)?)\]$/
+const I18N_LINE_RE = /^(\[Sector-?Tail\])\s*\[i18n:([a-zA-Z0-9_.]+)((?:\?[^\]]*)?)\]$/
 
 function parseI18nLine(line: string): { prefix: string, key: string, params: Record<string, string> } | null {
   const m = line.match(I18N_LINE_RE)

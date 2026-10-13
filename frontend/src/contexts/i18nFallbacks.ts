@@ -8,7 +8,7 @@
 export type LangData = Record<string, any>
 
 export const BUILTIN_FALLBACK_JA: LangData = {
-  app_name: 'Sector-Tail',
+  app_name: 'SectorTail',
   app_tagline: 'Minecraft サーバー統合管理ツール',
   nav: {
     dashboard: 'ダッシュボード',
@@ -41,7 +41,7 @@ export const BUILTIN_FALLBACK_JA: LangData = {
   common: {
     loading: '読み込み中...',
     splash_loading: '読み込み中',
-    logo_alt: 'Sector-Tail ロゴ',
+    logo_alt: 'SectorTail ロゴ',
     error: 'エラーが発生しました',
     success: '成功しました',
     saving: '保存中...',
@@ -60,7 +60,7 @@ export const BUILTIN_FALLBACK_JA: LangData = {
   },
   login: {
     title: 'おかえりなさい！',
-    subtitle: 'Sector-Tail にログイン',
+    subtitle: 'SectorTail にログイン',
     username: 'ユーザー名',
     username_placeholder: 'ユーザー名を入力',
     password: 'パスワード',
@@ -198,7 +198,6 @@ export const BUILTIN_FALLBACK_JA: LangData = {
     version_label: 'バージョン',
     version_unknown: '取得できませんでした',
     app_license_heading: 'ライセンス・利用規約',
-    app_license_placeholder: '本アプリケーションのライセンス体系は現在検討中です。正式なライセンス条項は決定次第ここに掲載されます。',
     oss_heading: 'オープンソースソフトウェア一覧',
     search_placeholder: 'パッケージ名・ライセンスで検索',
     packages_count: '{count} 件のパッケージ',
@@ -234,7 +233,7 @@ export const BUILTIN_FALLBACK_JA: LangData = {
 }
 
 export const BUILTIN_FALLBACK_EN: LangData = {
-  app_name: 'Sector-Tail',
+  app_name: 'SectorTail',
   app_tagline: 'Minecraft Server Management Platform',
   nav: {
     dashboard: 'Dashboard',
@@ -267,7 +266,7 @@ export const BUILTIN_FALLBACK_EN: LangData = {
   common: {
     loading: 'Loading...',
     splash_loading: 'Loading',
-    logo_alt: 'Sector-Tail Logo',
+    logo_alt: 'SectorTail logo',
     error: 'An error occurred',
     success: 'Success',
     saving: 'Saving...',
@@ -285,7 +284,7 @@ export const BUILTIN_FALLBACK_EN: LangData = {
   },
   login: {
     title: 'Welcome back!',
-    subtitle: 'Sign in to Sector-Tail',
+    subtitle: 'Sign in to SectorTail',
     username: 'Username',
     username_placeholder: 'Enter your username',
     password: 'Password',
@@ -470,7 +469,6 @@ export const BUILTIN_FALLBACK_EN: LangData = {
     version_label: 'Version',
     version_unknown: 'Unavailable',
     app_license_heading: 'License & Terms',
-    app_license_placeholder: 'The licensing terms for this application are currently under consideration. The official license will be published here once finalized.',
     oss_heading: 'Open Source Software',
     search_placeholder: 'Search by package or license',
     packages_count: '{count} packages',

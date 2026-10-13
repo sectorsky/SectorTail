@@ -1,3 +1,11 @@
+> [!IMPORTANT]
+> **外部貢献に関する重要なお知らせ / Important Notice on External Contributions**
+> 
+> 本プロジェクトでは、コードベース全体の著作権一元管理方針に基づき、外部からのコード Pull Request は原則としてマージを行わずクローズいたします。
+> ご提案やバグ報告・ディスカッションは Issues にて歓迎しております。詳細は [CONTRIBUTING.md](CONTRIBUTING.md) をご確認ください。
+> 
+> Under our copyright stewardship policy, external code Pull Requests are not merged directly and will be closed. We warmly welcome bug reports and proposals via Issues. Please review [CONTRIBUTING.md](CONTRIBUTING.md) for details.
+
 ## 変更内容
 
 <!-- 何を・なぜ変更したか簡潔に -->

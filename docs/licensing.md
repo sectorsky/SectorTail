@@ -5,6 +5,9 @@
 本ドキュメントは、SectorTail が利用するオープンソースソフトウェア (OSS) のライセンス情報を
 自動抽出し、`data/license/` 配下の JSON として統合出力する仕組みの開発者向け手順書です。
 
+> [!NOTE]
+> SectorTail 本体のライセンスは **GNU General Public License version 3 以降 (GPL-3.0-or-later)** です（詳細はルートの `LICENSE` を参照）。本ドキュメントは、SectorTail が利用・同梱するサードパーティ OSS のライセンス帰属表示（Attribution）の管理手順を説明するものです。
+
 ---
 
 ## 1. 目的と法的背景

@@ -63,11 +63,12 @@ import { useEffect, useRef } from 'react'
 
 import { useI18n } from '@/contexts/I18nContext'
 import { langToBcp47 } from '@/lib/utils'
+import { appInfo } from '@/lib/appInfo'
 
 const STATIC_MANIFEST_URL = '/manifest.json'
 
 /** layout.tsx の metadata.title と同一値 (SSR 直後の静的タイトル) */
-const STATIC_DEFAULT_TITLE = 'Sector-Tail | Minecraft Server Manager'
+const STATIC_DEFAULT_TITLE = `${appInfo.name} | Minecraft Server Manager`
 
 export default function DynamicManifest() {
   const { t, lang, isReady } = useI18n()

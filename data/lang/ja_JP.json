@@ -1,6 +1,6 @@
 {
   "display_name": "日本語",
-  "app_name": "Sector-Tail",
+  "app_name": "SectorTail",
   "app_tagline": "Minecraft サーバー統合管理ツール",
   "oauth_callback": {
     "success_title": "認可が完了しました",
@@ -67,7 +67,7 @@
     "create": "作成",
     "loading": "読み込み中...",
     "splash_loading": "読み込み中",
-    "logo_alt": "Sector-Tail ロゴ",
+    "logo_alt": "SectorTail ロゴ",
     "error": "エラーが発生しました",
     "success": "成功しました",
     "saving": "保存中...",
@@ -248,7 +248,7 @@
     "neoforge_notif_install_success": "NeoForge 初期インストール完了 v{version} ({server})",
     "neoforge_notif_install_failed": "NeoForge 初期インストール失敗 v{version} ({server}): {reason}",
     "neoforge_notif_version_missing": "{server}: NeoForge バージョンが指定されていません",
-    "default_motd": "Sector-Tail が管理する Minecraft サーバー",
+    "default_motd": "SectorTail が管理する Minecraft サーバー",
     "load_error": "サーバー一覧の取得に失敗しました",
     "server_setup_notif_title": "{server} のセットアップ",
     "server_setup_preparing": "{server}: {type} サーバーのセットアップを準備しています...",
@@ -852,7 +852,7 @@
     "sftp_section": "📡 SFTP接続情報",
     "sftp_desc": "FileZilla等のSFTPクライアントで接続できます",
     "sftp_protocol": "Protocol: SFTP",
-    "sftp_auth": "Auth: Sector-Tail ログインと同じ",
+    "sftp_auth": "Auth: SectorTail ログインと同じ",
     "env_section": "⚙️ 環境変数設定",
     "env_desc": "以下の設定は .env ファイルで管理されます。",
     "save_button": "設定を保存",
@@ -916,7 +916,7 @@
   },
   "login": {
     "title": "おかえりなさい！",
-    "subtitle": "Sector-Tail にログイン",
+    "subtitle": "SectorTail にログイン",
     "username": "ユーザー名",
     "username_placeholder": "ユーザー名を入力",
     "password": "パスワード",
@@ -1697,7 +1697,7 @@
       "manual": "手動・システム"
     },
     "cat_desc": {
-      "host": "Sector-Tail を動かしているホスト OS のリソース・電源・起動状態に関する条件です。",
+      "host": "SectorTail を動かしているホスト OS のリソース・電源・起動状態に関する条件です。",
       "server_state": "対象 Minecraft サーバーのライフサイクル (起動・停止・クラッシュ等) のイベント条件です。",
       "mc_perf": "対象 Minecraft サーバーのパフォーマンス (TPS / MSPT / エンティティ数等) に関する条件です。",
       "player": "プレイヤー数や入退出に関する条件です。",
@@ -1707,7 +1707,7 @@
       "log": "サーバーコンソールログに関する条件です (文字列・正規表現・特定種別のログ)。",
       "dependency": "他スケジュールタスクの完了状況などに依存する条件です。",
       "external": "Webhook や外部プロセス・ポート監視など、外部から流し込むイベント条件です。POST /scheduler/events で送信できます。",
-      "manual": "手動実行・登録時など、Sector-Tail 自身のシステムイベントです。"
+      "manual": "手動実行・登録時など、SectorTail 自身のシステムイベントです。"
     },
     "op": {
       "eq": "等しい",
@@ -2011,7 +2011,7 @@
         "process_count": "ホストで動作中のプロセス数。数値で閾値比較します。",
         "host_uptime_minutes": "ホストの起動からの経過時間 (分)。",
         "power_state": "ホストの電源状態。AC 給電 / バッテリー / 充電中 / 低電力 / 不明 から選択します。",
-        "host_started": "ホスト OS が起動した瞬間 (Sector-Tail の起動時) のイベント。"
+        "host_started": "ホスト OS が起動した瞬間 (SectorTail の起動時) のイベント。"
       },
       "mc_perf": {
         "tps": "Minecraft サーバーの TPS (1秒あたりのティック数)。20 が理想で、低いほど重いです。例: 18 以下で警告。",
@@ -2131,7 +2131,7 @@
         "manual_run": "UI から手動実行ボタンを押した瞬間。",
         "registered": "このスケジュールプロファイルが新規登録された瞬間。",
         "updated": "このスケジュールプロファイルが更新された瞬間。",
-        "system_started": "Sector-Tail 自身が起動した瞬間。"
+        "system_started": "SectorTail 自身が起動した瞬間。"
       }
     },
     "cond_placeholder": {
@@ -3641,7 +3641,7 @@
       "server_not_found": "サーバーが見つかりません",
       "webhook_url_required": "Webhook URL は必須です",
       "webhook_test_sent": "テスト送信しました",
-      "webhook_test_title": "✅ Sector-Tail Webhook テスト",
+      "webhook_test_title": "✅ SectorTail Webhook テスト",
       "webhook_test_description": "Webhook の設定が正常に完了しました！"
     },
     "console": {
@@ -4173,11 +4173,11 @@
     "language": "言語"
   },
   "pwa": {
-    "manifest_name": "Sector-Tail",
+    "manifest_name": "SectorTail",
     "manifest_short_name": "SectorTail",
     "manifest_description": "Minecraft サーバー統合管理ツール",
-    "document_title": "Sector-Tail | Minecraft サーバー統合管理ツール",
-    "page_title": "{page} | Sector-Tail"
+    "document_title": "SectorTail | Minecraft サーバー統合管理ツール",
+    "page_title": "{page} | SectorTail"
   },
   "metrics": {
     "invalid_granularity": "未定義の粒度です: {value}",
@@ -4514,7 +4514,6 @@
     "version_label": "バージョン",
     "version_unknown": "取得できませんでした",
     "app_license_heading": "ライセンス・利用規約",
-    "app_license_placeholder": "本アプリケーションのライセンス体系は現在検討中です。正式なライセンス条項は決定次第ここに掲載されます。",
     "oss_heading": "オープンソースソフトウェア一覧",
     "search_placeholder": "パッケージ名・ライセンスで検索",
     "packages_count": "{count} 件のパッケージ",

@@ -46,7 +46,7 @@ import logging
 from pathlib import Path
 from typing import Annotated, Any
 
-from core.config import APP_VERSION, settings
+from core.config import APP_INFO
 from fastapi import APIRouter, HTTPException, Query, Response
 
 router = APIRouter()
@@ -227,7 +227,7 @@ async def get_summary(response: Response):
         python_summary.append(item)
 
     return {
-        "app": {"name": settings.APP_NAME, "version": APP_VERSION},
+        "app": dict(APP_INFO),
         "generated": {"node": len(node_summary), "python": len(python_summary)},
         "node": node_summary,
         "python": python_summary,

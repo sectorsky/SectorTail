@@ -6,6 +6,9 @@ This document describes how SectorTail automatically extracts license informatio
 for the open-source software (OSS) it depends on and writes it as integrated JSON
 files under `data/license/`.
 
+> [!NOTE]
+> SectorTail itself is licensed under the **GNU General Public License version 3 or later (GPL-3.0-or-later)** (see the root `LICENSE` file for details). This document specifically covers license attribution procedures for third-party OSS dependencies and bundled libraries.
+
 ---
 
 ## 1. Purpose and Legal Background

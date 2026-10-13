@@ -38,8 +38,12 @@ def test_summary_shape_and_etag():
     res = _get("/api/licenses/summary")
     assert res.status_code == 200
     body = res.json()
-    assert isinstance(body["app"]["name"], str) and body["app"]["name"]
-    assert isinstance(body["app"]["version"], str) and body["app"]["version"]
+    assert body["app"]["name"] == "SectorTail"
+    assert body["app"]["version"] == "0.0.1"
+    assert body["app"]["logo"] == "/images/icon-pwa.svg"
+    assert body["app"]["copyright"]["holder"] == "SectorSky"
+    assert body["app"]["copyright"]["year"] == 2026
+    assert body["app"]["license"]["spdx"] == "GPL-3.0-or-later"
     assert isinstance(body["generated"]["node"], int)
     assert isinstance(body["generated"]["python"], int)
     assert isinstance(body["node"], list)

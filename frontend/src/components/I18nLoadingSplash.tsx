@@ -16,6 +16,7 @@
  */
 import { useState, useEffect } from 'react'
 import { BUILTIN_FALLBACK_JA, BUILTIN_FALLBACK_EN } from '@/contexts/i18nFallbacks'
+import { appInfo } from '@/lib/appInfo'
 
 const LS_KEY = 'sector-tail-lang'
 
@@ -57,13 +58,13 @@ export default function I18nLoadingSplash() {
   // [TSK-04] フォールバック辞書の既存キーから文言を取得 (ja/en 1:1 対称)。
   const dict = lang === 'en' ? BUILTIN_FALLBACK_EN : BUILTIN_FALLBACK_JA
   const label: string = dict.common?.splash_loading || dict.common?.loading || ''
-  const logoAlt: string = dict.common?.logo_alt || 'Sector-Tail'
+  const logoAlt: string = dict.common?.logo_alt || appInfo.name
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-light dark:bg-gradient-dark">
       <div className="text-center">
         <div className="w-16 h-16 mx-auto mb-4 animate-bounce">
-          <img src="/images/icon-pwa.svg" alt={logoAlt} className="h-full w-full" />
+          <img src={appInfo.logo} alt={logoAlt} className="h-full w-full object-contain" />
         </div>
         <p
           className="font-bold text-gray-500 dark:text-gray-300 text-sm tracking-wide animate-pulse"

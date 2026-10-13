@@ -52,18 +52,19 @@
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ChevronDown, Info, Package, Search, X, RefreshCw } from 'lucide-react'
+import { ChevronDown, Info, Package, Search, X, RefreshCw, ExternalLink } from 'lucide-react'
 import toast from 'react-hot-toast'
 
 import { useI18n } from '@/contexts/I18nContext'
 import { getApiBase } from '@/lib/api'
 import { extractErrorMessage } from '@/lib/utils'
+import { AppInfo, appInfo, resolveLocalizedText } from '@/lib/appInfo'
 
 type TabKey = 'app' | 'node' | 'python'
 type Ecosystem = 'node' | 'python'
 
 interface LicenseSummary {
-  app: { name: string; version: string }
+  app?: Partial<AppInfo> & { name: string; version: string }
   generated: { node: number; python: number }
   node: Array<Record<string, any>>
   python: Array<Record<string, any>>
@@ -144,10 +145,35 @@ function classifyLicenseError(
 }
 
 export default function AboutAppModal({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
   const [tab, setTab] = useState<TabKey>('app')
   const [query, setQuery] = useState('')
   const [summary, setSummary] = useState<LicenseSummary | null>(null)
+
+  const activeAppInfo: AppInfo = {
+    ...appInfo,
+    ...(summary?.app ?? {}),
+    copyright: {
+      ...appInfo.copyright,
+      ...(summary?.app?.copyright ?? {}),
+    },
+    tagline: {
+      ...appInfo.tagline,
+      ...(summary?.app?.tagline ?? {}),
+    },
+    description: {
+      ...appInfo.description,
+      ...(summary?.app?.description ?? {}),
+    },
+    license: {
+      ...appInfo.license,
+      ...(summary?.app?.license ?? {}),
+      summary: {
+        ...appInfo.license.summary,
+        ...(summary?.app?.license?.summary ?? {}),
+      },
+    },
+  }
   const [summaryLoading, setSummaryLoading] = useState(false)
   const [summaryError, setSummaryError] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
@@ -621,30 +647,71 @@ export default function AboutAppModal({ open, onClose }: { open: boolean; onClos
     )
   }
 
-  const renderAppTab = () => (
-    <div className="space-y-5">
-      <div className="flex items-center gap-4">
-        <div className="h-14 w-14 flex-shrink-0 overflow-hidden rounded-2xl shadow-btn">
-          <img src="/images/icon-pwa.svg" alt={t('common.logo_alt')} className="h-full w-full" />
+  const renderAppTab = () => {
+    const isJa = lang.startsWith('ja')
+    const licenseName = isJa && activeAppInfo.license.name_ja
+      ? activeAppInfo.license.name_ja
+      : activeAppInfo.license.name
+
+    return (
+      <div className="space-y-5">
+        <div className="flex items-center gap-4">
+          <div className="h-14 w-14 flex-shrink-0 overflow-hidden rounded-2xl shadow-btn">
+            <img src={activeAppInfo.logo} alt={t('common.logo_alt')} className="h-full w-full object-contain" />
+          </div>
+          <div className="min-w-0">
+            <p className="text-xl font-black text-gray-800 dark:text-white">{activeAppInfo.name}</p>
+            <p className="text-sm font-semibold text-gray-500 dark:text-gray-400">
+              {t('about.version_label')}: {activeAppInfo.version}
+            </p>
+            <p className="text-xs font-bold text-gray-400 dark:text-gray-500">
+              © {activeAppInfo.copyright.year} {activeAppInfo.copyright.holder}
+            </p>
+          </div>
         </div>
-        <div className="min-w-0">
-          <p className="text-xl font-black text-gray-800 dark:text-white">{t('app_name')}</p>
-          <p className="text-sm font-semibold text-gray-500 dark:text-gray-400">
-            {t('about.version_label')}: {summary?.app?.version ?? t('about.version_unknown')}
+
+        <p className="text-sm font-bold text-gray-700 dark:text-gray-200">
+          {resolveLocalizedText(activeAppInfo.tagline, lang)}
+        </p>
+
+        <p className="text-sm leading-relaxed text-gray-600 dark:text-gray-300">
+          {resolveLocalizedText(activeAppInfo.description, lang)}
+        </p>
+
+        <div className="rounded-2xl border border-pastel-blue/20 p-4 dark:border-dream-border">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-black text-gray-700 dark:text-gray-200">
+              {t('about.app_license_heading')}
+            </h3>
+            <span className="rounded-full bg-pastel-blue/20 px-2.5 py-0.5 text-xs font-black text-blue-700 dark:text-blue-300">
+              {activeAppInfo.license.spdx}
+            </span>
+          </div>
+
+          <div className="mb-3 space-y-1">
+            <p className="text-xs font-bold text-gray-700 dark:text-gray-200">
+              {licenseName}
+            </p>
+            {activeAppInfo.license.url && (
+              <a
+                href={activeAppInfo.license.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-blue-500 underline decoration-dotted underline-offset-2 hover:text-blue-600"
+              >
+                <span>{activeAppInfo.license.url}</span>
+                <ExternalLink size={12} className="flex-shrink-0" />
+              </a>
+            )}
+          </div>
+
+          <p className="whitespace-pre-line text-xs leading-relaxed text-gray-600 dark:text-gray-300">
+            {resolveLocalizedText(activeAppInfo.license.summary, lang)}
           </p>
         </div>
       </div>
-      <p className="text-sm font-semibold text-gray-600 dark:text-gray-300">{t('app_tagline')}</p>
-      <div className="rounded-2xl border border-pastel-blue/20 p-4 dark:border-dream-border">
-        <h3 className="mb-2 text-sm font-black text-gray-700 dark:text-gray-200">
-          {t('about.app_license_heading')}
-        </h3>
-        <p className="text-sm leading-relaxed text-gray-600 dark:text-gray-300">
-          {t('about.app_license_placeholder')}
-        </p>
-      </div>
-    </div>
-  )
+    )
+  }
 
   return (
     <AnimatePresence>

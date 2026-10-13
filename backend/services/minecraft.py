@@ -32,6 +32,7 @@ from datetime import datetime, timezone
 from typing import Dict, List, Optional, Set
 
 import psutil
+from core.config import settings
 from core.platform_utils import is_termux, process_cpu_percent_safe
 
 from services.java_manager import ensure_java
@@ -53,7 +54,7 @@ def _i18n_msg(key: str, **params) -> str:
     qs = ""
     if params:
         qs = "?" + "&".join(f"{k}={quote(str(v))}" for k, v in params.items())
-    return f"[Sector-Tail] [i18n:{key}{qs}]"
+    return f"[{settings.APP_NAME}] [i18n:{key}{qs}]"
 
 
 def _decode_line(raw: bytes) -> str:

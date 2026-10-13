@@ -49,6 +49,17 @@ const fs = require('fs')
 const { spawn } = require('child_process')
 
 // ---------------------------------------------------------------
+// 0. SSOT (data/app-info.json) 同期
+// ---------------------------------------------------------------
+try {
+  const { syncAppInfo } = require('./sync-app-info')
+  syncAppInfo()
+} catch (err) {
+  console.error(`[run-next] Failed to sync app info: ${err.message}`)
+  process.exit(1)
+}
+
+// ---------------------------------------------------------------
 // 1. .env ロード（リポジトリルート直下 ../.env）
 // ---------------------------------------------------------------
 const ENV_PATH = path.resolve(__dirname, '..', '..', '.env')

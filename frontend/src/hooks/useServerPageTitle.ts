@@ -24,6 +24,7 @@
 import { useEffect, useState } from 'react'
 import { serverApi } from '@/lib/api'
 import { useI18n } from '@/contexts/I18nContext'
+import { appInfo } from '@/lib/appInfo'
 
 export function useServerPageTitle(serverId: string, pageTitleKey: string) {
   const { t } = useI18n()
@@ -55,7 +56,7 @@ export function useServerPageTitle(serverId: string, pageTitleKey: string) {
     document.title =
       pattern !== 'pwa.page_title'
         ? pattern.replace('{page}', title)
-        : `${title} | Sector-Tail`
+        : `${title} | ${appInfo.name}`
     return () => {
       document.title = t('pwa.document_title')
     }

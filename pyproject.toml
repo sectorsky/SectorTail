@@ -1,3 +1,13 @@
+[project]
+name = "sector-tail"
+version = "0.0.1"
+description = "SectorTail - Minecraft Server Management Platform"
+readme = "README.md"
+license = { file = "LICENSE" }
+classifiers = [
+    "License :: OSI Approved :: GNU General Public License v3 or later (GPLv3+)",
+]
+
 # ==============================================================================
 # Ruff Configuration / Ruff 静的解析設定
 # ==============================================================================

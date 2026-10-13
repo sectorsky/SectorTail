@@ -1,0 +1,27 @@
+{
+  "name": "SectorTail",
+  "version": "0.0.1",
+  "logo": "/images/icon-pwa.svg",
+  "copyright": {
+    "holder": "SectorSky",
+    "year": 2026
+  },
+  "tagline": {
+    "ja": "Minecraft サーバー統合管理ツール",
+    "en": "Minecraft Server Management Platform"
+  },
+  "description": {
+    "ja": "SectorTail は、Minecraft サーバーの構築・運用・監視・バックアップ・スケジュール実行を Web ブラウザから直感的に一元管理できる統合マネジメントツールです。",
+    "en": "SectorTail is an all-in-one management platform to control, monitor, backup, and automate Minecraft servers intuitively from web browsers."
+  },
+  "license": {
+    "spdx": "GPL-3.0-or-later",
+    "name": "GNU General Public License v3.0 or later",
+    "name_ja": "GNU General Public License v3.0 以降 (GPLv3+)",
+    "url": "https://www.gnu.org/licenses/gpl-3.0.html",
+    "summary": {
+      "ja": "SectorTail はフリーソフトウェアです。フリーソフトウェア財団が公開した GNU 一般公衆利用許諾書（バージョン 3 またはそれ以降のバージョン）の条件の下で再頒布および改変を行うことができます。\n本プログラムは有用であることを願って頒布されますが、特定の目的への適合性や商品性の黙示的保証を含め、いかなる保証も行われません。詳細は LICENSE ファイルをご確認ください。",
+      "en": "SectorTail is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.\nThis program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the LICENSE file for more details."
+    }
+  }
+}

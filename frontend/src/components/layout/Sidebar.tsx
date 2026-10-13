@@ -31,6 +31,7 @@ import { PuffySpinnerVisual } from '@/components/LoadingSpinner'
 import { JavaCupIcon } from '@/components/icons/JavaCupIcon'
 // [今回追加: TSK-02/TSK-03] 「アプリについて」共通モーダル (ログイン前後共通)
 import AboutAppModal from '@/components/about/AboutAppModal'
+import { appInfo, resolveLocalizedText } from '@/lib/appInfo'
 
 interface NavItem {
   href: string
@@ -218,7 +219,7 @@ function NavLink({
 export default function Sidebar() {
   const pathname = usePathname()
   const { user, logout, hasPermission } = useAuth()
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
   const [open, setOpen] = useState(false)
   const sidebarRef = useRef<HTMLDivElement>(null)
   const [dark, setDark] = useState(false)
@@ -306,13 +307,11 @@ export default function Sidebar() {
           {/* [改修③] サイドメニュー上部の 🚀 アイコンを icon-pwa.svg に変更 */}
           <div className="w-10 h-10 rounded-2xl overflow-hidden shadow-btn">
             {/* [TSK-03] alt のハードコード英語を廃止し i18n キー common.logo_alt を適用 */}
-            <img src="/images/icon-pwa.svg" alt={t('common.logo_alt')} className="w-full h-full" />
+            <img src={appInfo.logo} alt={t('common.logo_alt')} className="w-full h-full object-contain" />
           </div>
           <div>
-            <h1 className="font-black text-gray-800 dark:text-white text-lg leading-none">Sector-Tail</h1>
-            {/* [今回修正: TSK-05] ハードコード英語 'MC Server Manager' を廃止し、
-                既存キー app_tagline (ja/en) を参照。L301 の alt (common.logo_alt) と同様に i18n 化。 */}
-            <p className="text-xs text-gray-400 font-semibold mt-0.5">{t('app_tagline')}</p>
+            <h1 className="font-black text-gray-800 dark:text-white text-lg leading-none">{appInfo.name}</h1>
+            <p className="text-xs text-gray-400 font-semibold mt-0.5">{resolveLocalizedText(appInfo.tagline, lang)}</p>
           </div>
           {onClose && (
             <button onClick={onClose} className="ml-auto p-1.5 rounded-xl hover:bg-gray-100 dark:hover:bg-dream-surface">

@@ -1,6 +1,6 @@
 {
   "display_name": "English",
-  "app_name": "Sector-Tail",
+  "app_name": "SectorTail",
   "app_tagline": "Minecraft Server Manager",
   "oauth_callback": {
     "success_title": "Authorization completed",
@@ -67,7 +67,7 @@
     "create": "Create",
     "loading": "Loading...",
     "splash_loading": "Loading",
-    "logo_alt": "Sector-Tail logo",
+    "logo_alt": "SectorTail logo",
     "error": "An error occurred",
     "success": "Success",
     "saving": "Saving...",
@@ -248,7 +248,7 @@
     "neoforge_notif_install_success": "NeoForge install complete v{version} ({server})",
     "neoforge_notif_install_failed": "NeoForge install failed v{version} ({server}): {reason}",
     "neoforge_notif_version_missing": "NeoForge version not specified for {server}",
-    "default_motd": "Minecraft server managed by Sector-Tail",
+    "default_motd": "Minecraft server managed by SectorTail",
     "load_error": "Failed to load the server list",
     "server_setup_notif_title": "Server setup: {server}",
     "server_setup_preparing": "{server}: Preparing {type} server setup...",
@@ -852,7 +852,7 @@
     "sftp_section": "📡 SFTP Connection Info",
     "sftp_desc": "Connect with SFTP clients like FileZilla",
     "sftp_protocol": "Protocol: SFTP",
-    "sftp_auth": "Auth: Same as Sector-Tail login",
+    "sftp_auth": "Auth: Same as SectorTail login",
     "env_section": "⚙️ Environment Variables",
     "env_desc": "The following settings are managed via the .env file.",
     "save_button": "Save Settings",
@@ -916,7 +916,7 @@
   },
   "login": {
     "title": "Welcome back!",
-    "subtitle": "Sign in to Sector-Tail",
+    "subtitle": "Sign in to SectorTail",
     "username": "Username",
     "username_placeholder": "Enter your username",
     "password": "Password",
@@ -1697,7 +1697,7 @@
       "manual": "Manual / System"
     },
     "cat_desc": {
-      "host": "Conditions about the host OS that runs Sector-Tail (CPU, RAM, power, startup, etc.).",
+      "host": "Conditions about the host OS that runs SectorTail (CPU, RAM, power, startup, etc.).",
       "server_state": "Lifecycle events of the target Minecraft server (start / stop / crash / etc.).",
       "mc_perf": "Minecraft server performance metrics (TPS, MSPT, entity count, etc.).",
       "player": "Conditions about player count and join / leave events.",
@@ -1707,7 +1707,7 @@
       "log": "Conditions about server console logs (string match, regex, log levels, etc.).",
       "dependency": "Depend on completion status of other scheduler tasks.",
       "external": "External events such as webhooks, file watchers, or port monitoring. Push via POST /scheduler/events.",
-      "manual": "Sector-Tail's own system events (manual run, registered, system started, etc.)."
+      "manual": "SectorTail's own system events (manual run, registered, system started, etc.)."
     },
     "op": {
       "eq": "equals",
@@ -2011,7 +2011,7 @@
         "process_count": "Number of host processes. Compare with a numeric threshold.",
         "host_uptime_minutes": "Minutes since the host last booted.",
         "power_state": "Host power state. Choose from AC powered / On battery / Charging / Low power / Unknown.",
-        "host_started": "Fires once when the host (and Sector-Tail) just started."
+        "host_started": "Fires once when the host (and SectorTail) just started."
       },
       "mc_perf": {
         "tps": "Minecraft TPS (ticks per second). 20 is ideal; lower means lag. e.g. <= 18 to auto-restart.",
@@ -2131,7 +2131,7 @@
         "manual_run": "Fires when the user clicks the manual run button.",
         "registered": "Fires when this scheduler profile is newly registered.",
         "updated": "Fires when this scheduler profile is updated.",
-        "system_started": "Fires when Sector-Tail itself starts up."
+        "system_started": "Fires when SectorTail itself starts up."
       }
     },
     "cond_placeholder": {
@@ -3647,7 +3647,7 @@
       "server_not_found": "Server not found",
       "webhook_url_required": "Webhook URL is required",
       "webhook_test_sent": "Test message sent",
-      "webhook_test_title": "✅ Sector-Tail Webhook Test",
+      "webhook_test_title": "✅ SectorTail Webhook Test",
       "webhook_test_description": "Your webhook has been configured successfully!"
     },
     "console": {
@@ -4172,11 +4172,11 @@
     "language": "Language"
   },
   "pwa": {
-    "manifest_name": "Sector-Tail",
+    "manifest_name": "SectorTail",
     "manifest_short_name": "SectorTail",
     "manifest_description": "Minecraft Server Management Platform",
-    "document_title": "Sector-Tail | Minecraft Server Manager",
-    "page_title": "{page} | Sector-Tail"
+    "document_title": "SectorTail | Minecraft Server Manager",
+    "page_title": "{page} | SectorTail"
   },
   "metrics": {
     "invalid_granularity": "Unsupported granularity: {value}",
@@ -4513,7 +4513,6 @@
     "version_label": "Version",
     "version_unknown": "Unavailable",
     "app_license_heading": "License & Terms",
-    "app_license_placeholder": "The licensing terms for this application are currently under consideration. The official license will be published here once finalized.",
     "oss_heading": "Open Source Software",
     "search_placeholder": "Search by package or license",
     "packages_count": "{count} packages",

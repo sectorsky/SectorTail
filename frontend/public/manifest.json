@@ -1,6 +1,6 @@
 {
   "$schema": "https://json.schemastore.org/web-manifest-combined.json",
-  "name": "Sector-Tail",
+  "name": "SectorTail",
   "short_name": "SectorTail",
   "description": "Minecraft Server Management Platform",
   "id": "/dashboard",

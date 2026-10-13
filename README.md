@@ -1,6 +1,6 @@
-# Sector-Tail
+# SectorTail
 
-Sector-Tail は、Minecraft Java Edition および Bedrock Edition サーバーを複数まとめて管理するためのセルフホスト型 Web 管理パネルです。サーバーのライフサイクル操作、リアルタイムコンソール、ファイル管理、プレイヤー管理、バックアップ、スケジューラ、メトリクス、通知、監査ログを一つの画面に集約します。Windows、Ubuntu、Android の Termux を対象に、同じデータモデルと API を使って運用できます。
+SectorTail は、Minecraft Java Edition および Bedrock Edition サーバーを複数まとめて管理するためのセルフホスト型 Web 管理パネルです。サーバーのライフサイクル操作、リアルタイムコンソール、ファイル管理、プレイヤー管理、バックアップ、スケジューラ、メトリクス、通知、監査ログを一つの画面に集約します。Windows、Ubuntu、Android の Termux を対象に、同じデータモデルと API を使って運用できます。
 
 本プロジェクトは **Next.js App Router + React + TypeScript** のフロントエンドと、**FastAPI + SQLAlchemy async + SQLite** のバックエンドで構成されています。UI は日本語と英語に対応し、表示言語はアプリケーション設定から切り替えられます。
 
@@ -157,19 +157,25 @@ LAN 内の別端末 (スマートフォン・他の PC 等) から `http://<サ�
 
 ファイアウォール設定例:
 
-- **Windows (管理者 PowerShell)**: `New-NetFirewallRule -DisplayName "Sector-Tail Web" -Direction Inbound -Protocol TCP -LocalPort 3000 -Action Allow`
+- **Windows (管理者 PowerShell)**: `New-NetFirewallRule -DisplayName "SectorTail Web" -Direction Inbound -Protocol TCP -LocalPort 3000 -Action Allow`
 - **Ubuntu (ufw)**: `sudo ufw allow 3000/tcp` (コンソールのリアルタイム性を最大にする場合は `sudo ufw allow 11443/tcp` も追加)
 - **Termux**: 同一 LAN 内であれば通常は追加設定不要です
 
 ## ライセンス
 
-本プロジェクトは MIT License の下で公開する予定です。正式な配布時にはリポジトリの `LICENSE` ファイルを確認してください。
+本プロジェクトは **GNU General Public License v3.0 以降 (GPL-3.0-or-later)** の下で公開されています。
+詳細はリポジトリ直下の [LICENSE](LICENSE) ファイルをご確認ください。
 
-Copyright © 2026 Shimarisu.
+Copyright © 2026 SectorSky.
+
+## コントリビューション
+
+本プロジェクトへの貢献については、[CONTRIBUTING.md](CONTRIBUTING.md) をご確認ください。
+不具合報告や機能提案などの Issues を歓迎しています。コードの Pull Request については著作権一元管理方針に基づき、原則としてマージを行わずクローズした上でメンテナによる独立した独自再実装として取り扱われます。
 
 ## デザインシステム (Yumekawa Design System)
 
-本リポジトリは **Sector-Tail Yumekawa Design System v1.0.0** を採用しています。UI に関わる変更の前に必ず `DESIGN.md` と `frontend/src/app/globals.css` を確認してください。
+本リポジトリは **SectorTail Yumekawa Design System v1.0.0** を採用しています。UI に関わる変更の前に必ず `DESIGN.md` と `frontend/src/app/globals.css` を確認してください。
 
 | ファイル | 役割 |
 |---|---|

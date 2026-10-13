@@ -2,10 +2,11 @@
 Core configuration using pydantic-settings
 """
 
+import json
 from pathlib import Path
-from typing import ClassVar, List, Union
+from typing import Any, ClassVar, List, Union
 
-from pydantic import field_validator
+from pydantic import BaseModel, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # [修正] env_file をカレントディレクトリ非依存の絶対パスにする。
@@ -17,16 +18,67 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 #   .env を常に参照するようにする。
 _ENV_FILE = Path(__file__).resolve().parent.parent.parent / ".env"
 
-# [今回追加: ライセンス画面 TSK-01] アプリケーションバージョンの共通定数。
-#   FastAPI の version= (main.py)、/api/health、ライセンス配信 API
-#   (routers/licenses.py の /api/licenses/summary) の全箇所がこの定数を参照し、
-#   表示バージョンの不整合を構造的に防止する。
-APP_VERSION: str = "1.2.0"
+# [SSOT 一元管理] アプリケーション基本情報およびライセンス情報の正本ファイル。
+_APP_INFO_FILE = Path(__file__).resolve().parent.parent.parent / "data" / "app-info.json"
+
+
+class CopyrightConfig(BaseModel):
+    holder: str
+    year: int
+
+
+class LocalizedText(BaseModel):
+    ja: str
+    en: str
+
+
+class LicenseSummary(BaseModel):
+    ja: str
+    en: str
+
+
+class LicenseConfig(BaseModel):
+    spdx: str
+    name: str
+    name_ja: str
+    url: str
+    summary: LicenseSummary
+
+
+class AppInfoConfig(BaseModel):
+    name: str
+    version: str
+    logo: str
+    copyright: CopyrightConfig
+    tagline: LocalizedText
+    description: LocalizedText
+    license: LicenseConfig
+
+
+def _load_app_info() -> dict[str, Any]:
+    if not _APP_INFO_FILE.exists():
+        raise RuntimeError(f"Required app info file not found: {_APP_INFO_FILE}")
+    try:
+        content = _APP_INFO_FILE.read_text(encoding="utf-8-sig")
+        data = json.loads(content)
+    except Exception as e:
+        raise RuntimeError(f"Failed to parse app info file {_APP_INFO_FILE}: {e}") from e
+
+    try:
+        validated = AppInfoConfig.model_validate(data)
+        return validated.model_dump()
+    except Exception as e:
+        raise RuntimeError(f"Invalid app info configuration in {_APP_INFO_FILE}: {e}") from e
+
+
+APP_INFO: dict[str, Any] = _load_app_info()
+APP_NAME: str = APP_INFO["name"]
+APP_VERSION: str = APP_INFO["version"]
 
 
 class Settings(BaseSettings):
     # Application
-    APP_NAME: str = "Sector-Tail"
+    APP_NAME: str = APP_NAME
     APP_HOST: str = "0.0.0.0"
     APP_PORT: int = 11443
     APP_DEBUG: bool = False
@@ -46,7 +98,7 @@ class Settings(BaseSettings):
     PROXY_TRUSTED_HOSTS: str = "127.0.0.1,::1"
 
     # [今回追加] MFA (TOTP) / 再認証 / 期限付き権限の自動失効
-    MFA_ISSUER_NAME: str = "Sector-Tail"
+    MFA_ISSUER_NAME: str = APP_NAME
     # ログイン第 1 段階 (パスワード成功) 後に発行する MFA 入力待ちトークンの有効分数
     MFA_PENDING_TOKEN_TTL_MINUTES: int = 5
     # 高危険操作の再認証トークンの有効分数

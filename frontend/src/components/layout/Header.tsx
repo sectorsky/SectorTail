@@ -6,6 +6,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { NotificationCenter, useNotificationPoller } from '@/components/NotificationCenter'
 import UserSettingsModal from '@/components/users/UserSettingsModal'
 import { useI18n } from '@/contexts/I18nContext'
+import { appInfo } from '@/lib/appInfo'
 
 interface HeaderProps {
   title?: string
@@ -51,7 +52,7 @@ export default function Header({ title }: HeaderProps) {
     <>
       <header className="sticky top-0 z-30 flex items-center justify-between px-4 lg:px-6 py-3 lg:py-4 bg-white/80 dark:bg-dream-surface/80 backdrop-blur-md border-b border-pastel-blue/20 dark:border-dream-border min-h-[56px]">
         <h1 className="text-lg lg:text-xl font-black text-gray-800 dark:text-white ml-12 lg:ml-0 truncate">
-          {title !== undefined && title !== '' ? title : title === undefined ? 'Sector-Tail' : ''}
+          {title !== undefined && title !== '' ? title : title === undefined ? appInfo.name : ''}
         </h1>
 
         <div className="flex items-center gap-1 flex-shrink-0">

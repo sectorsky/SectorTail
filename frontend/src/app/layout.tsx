@@ -10,6 +10,7 @@ import SwCleanup from '@/components/SwCleanup'
 import { AuthProvider } from '@/contexts/AuthContext'
 import { I18nProvider } from '@/contexts/I18nContext'
 import { SettingsProvider } from '@/contexts/SettingsContext'
+import { appInfo } from '@/lib/appInfo'
 
 const nunito = Nunito({
   subsets: ['latin'],
@@ -18,7 +19,7 @@ const nunito = Nunito({
 })
 
 export const metadata: Metadata = {
-  title: 'Sector-Tail | Minecraft Server Manager',
+  title: `${appInfo.name} | Minecraft Server Manager`,
   description: 'Minecraft server management platform',
   /**
    * [今回修正: PWA manifest の i18n 対応]
@@ -52,7 +53,7 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     statusBarStyle: 'default',
-    title: 'Sector-Tail',
+    title: appInfo.name,
   },
 }
 
@@ -110,10 +111,10 @@ function PageSkeleton() {
             切替することで代替テキストを多言語化する。
             (data/lang/*.json の common.logo_alt と同一文言) */}
         <div className="w-16 h-16 mx-auto mb-4 animate-bounce">
-          <img src="/images/icon-pwa.svg" alt="" className="h-full w-full" />
+          <img src={appInfo.logo} alt="" className="h-full w-full object-contain" />
           {/* display 切替で非アクティブ側はアクセシビリティツリーからも除外される */}
-          <span className="sr-only splash-logo-alt-ja">Sector-Tail ロゴ</span>
-          <span className="sr-only splash-logo-alt-en">Sector-Tail logo</span>
+          <span className="sr-only splash-logo-alt-ja">{appInfo.name} ロゴ</span>
+          <span className="sr-only splash-logo-alt-en">{appInfo.name} logo</span>
         </div>
         {/*
           不具合①: 「読み込み中」文字。

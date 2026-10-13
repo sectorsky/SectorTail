@@ -1,12 +1,17 @@
 {
   "name": "sector-tail-frontend",
-  "version": "1.0.0",
+  "version": "0.0.1",
+  "license": "GPL-3.0-or-later",
   "private": true,
   "scripts": {
+    "predev": "node scripts/sync-app-info.js",
     "dev": "node scripts/run-next.js dev --webpack",
+    "prebuild": "node scripts/sync-app-info.js",
     "build": "node scripts/run-next.js build --webpack",
     "start": "node scripts/run-next.js start",
+    "prelint": "node scripts/sync-app-info.js",
     "lint": "eslint src",
+    "sync-app-info": "node scripts/sync-app-info.js",
     "generate-licenses": "node scripts/generate-licenses.js",
     "validate-licenses": "node scripts/validate-licenses.js",
     "licenses": "npm run generate-licenses && npm run validate-licenses"

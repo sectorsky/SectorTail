@@ -35,10 +35,11 @@ import { DoorOpen, Info } from 'lucide-react'
 // [今回追加: TSK-02/TSK-03] 「アプリについて」共通モーダル (ログイン前でも利用可能)
 import AboutAppModal from '@/components/about/AboutAppModal'
 import ThemeToggle from '@/components/ThemeToggle'
+import { appInfo, resolveLocalizedText } from '@/lib/appInfo'
 
 export default function LoginPage() {
   const { login, loginWithMfa, user, isLoading } = useAuth()
-  const { t, applyLang, availableLanguages } = useI18n()
+  const { t, lang, applyLang, availableLanguages } = useI18n()
   const router = useRouter()
   //[Fix③] router を ref で安定化する。useRouter() は毎レンダリングで
   // 同一オブジェクトを返すとは限らないため、依存配列には含めない。
@@ -181,7 +182,7 @@ export default function LoginPage() {
               バウンスアニメーションはコンテナ側に残し挙動は変更しない。 */}
           <div className="w-16 h-16 mx-auto mb-4 animate-bounce">
             {/* [i18n] alt のハードコード英語を common.logo_alt キーに置き換え */}
-            <img src="/images/icon-pwa.svg" alt={t('common.logo_alt')} className="h-full w-full" />
+            <img src={appInfo.logo} alt={t('common.logo_alt')} className="h-full w-full object-contain" />
           </div>
           <p className="font-bold text-gray-500">{t('common.loading')}</p>
         </div>
@@ -216,13 +217,13 @@ export default function LoginPage() {
                 icon-pwa.svg をコンテナ (w-20 h-20) いっぱいに表示する。 */}
             <div className="w-20 h-20 mx-auto mb-4">
               {/* [i18n] alt のハードコード英語を common.logo_alt キーに置き換え */}
-              <img src="/images/icon-pwa.svg" alt={t('common.logo_alt')} className="h-full w-full" />
+              <img src={appInfo.logo} alt={t('common.logo_alt')} className="h-full w-full object-contain" />
             </div>
             <h1 className="text-3xl font-black text-gray-800 dark:text-white">
-              Sector<span className="text-pink-400">-</span>Tail
+              {appInfo.name}
             </h1>
             <p className="text-gray-500 dark:text-gray-400 text-sm mt-1">
-              {t('app_tagline')}
+              {resolveLocalizedText(appInfo.tagline, lang)}
             </p>
           </div>
 
