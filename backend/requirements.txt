@@ -15,7 +15,7 @@ asyncssh==2.22.0
 apscheduler==3.11.2
 discord.py==2.7.1
 python-dotenv==1.2.2
-pydantic==2.12.5
+pydantic>=2.12.5
 pydantic-settings==2.13.1
 requests==2.33.1
 packaging==26.0
@@ -36,4 +36,4 @@ tzdata==2025.3
 # [今回追加] MFA (TOTP) 用。pure Python のため Windows / Ubuntu / Termux で同一に動作する
 pyotp==2.9.0
 
-Pillow==10.4.0
+Pillow>=11.0.0
