@@ -1,5 +1,17 @@
+const fs = require('fs')
 const path = require('path')
 const withSerwistInit = require('@serwist/next').default
+
+// リポジトリルート直下の .env を読み込み、NEXT_PUBLIC_* を Next.js へ確実に伝播させる
+// (run-next.js 経由でない直接の next build / next dev 実行時にも同一挙動を保証)
+const ROOT_ENV_PATH = path.resolve(__dirname, '..', '.env')
+if (fs.existsSync(ROOT_ENV_PATH)) {
+  try {
+    require('dotenv').config({ path: ROOT_ENV_PATH, override: false })
+  } catch (_) {
+    // dotenv 未解決時は現在の process.env をそのまま利用する
+  }
+}
 
 /**
  * [不具合3 修正] Termux (Android) 判定
@@ -28,6 +40,10 @@ const withSerwist = withSerwistInit({
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  env: {
+    NEXT_PUBLIC_LOG_LEVEL:
+      (process.env.NEXT_PUBLIC_LOG_LEVEL || '').trim().toUpperCase() || 'INFO',
+  },
   experimental: {
     middlewareClientMaxBodySize: '1024mb',
   },

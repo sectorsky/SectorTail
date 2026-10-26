@@ -23,6 +23,15 @@ cleanup() {
 }
 trap cleanup INT TERM EXIT
 
+if [[ -z "${LOG_DIR:-}" && -f "$ROOT_DIR/.env" ]]; then
+  LOG_DIR="$(grep -E '^[[:space:]]*LOG_DIR=' "$ROOT_DIR/.env" | tail -n 1 | cut -d= -f2- | tr -d '\r"'\''' || true)"
+fi
+LOG_DIR="${LOG_DIR:-logs}"
+NEXT_LOG_DIR="$LOG_DIR/server"
+[[ "$NEXT_LOG_DIR" = /* ]] || NEXT_LOG_DIR="$ROOT_DIR/$NEXT_LOG_DIR"
+mkdir -p "$NEXT_LOG_DIR"
+export SECTOR_TAIL_NEXT_LOG_FILE="$NEXT_LOG_DIR/nextjs.log"
+
 ( cd "$ROOT_DIR/backend" && exec python main.py ) &
 BACKEND_PID=$!
 ( cd "$ROOT_DIR/frontend" && exec npm run dev ) &

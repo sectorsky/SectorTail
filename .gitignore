@@ -57,6 +57,7 @@ backend/servers/
 # Logs
 logs/
 *.log
+*.log.*
 crash-reports/
 
 # Backup files

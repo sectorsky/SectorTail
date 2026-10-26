@@ -29,9 +29,9 @@
 
 from __future__ import annotations
 
-import logging
 import os
 
+from core.logging import get_logger
 from sqlalchemy import select
 
 from services.backup_history import (
@@ -45,7 +45,7 @@ from services.backup_restore import (
 )
 from services.backup_runtime import cleanup_old_backups, execute_profile_backup
 
-logger = logging.getLogger(__name__)
+logger = get_logger("tasks.backup")
 
 
 async def delete_backup(db, backup_path: str) -> bool:

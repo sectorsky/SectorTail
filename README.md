@@ -76,6 +76,8 @@ Windows で PowerShell の実行ポリシーにより停止する場合は、ユ
 | `SFTP_HOST` / `SFTP_PORT` | 内蔵 SFTP の接続先 | `0.0.0.0:2222` |
 | `METRICS_INTERVAL_SECONDS` | メトリクス収集間隔 | `10` 秒 |
 | `METRICS_RETENTION_DAYS` | メトリクス既定保持日数 | `30` 日 |
+| `LOG_LEVEL` / `NEXT_PUBLIC_LOG_LEVEL` | バックエンド／フロントエンド出力ログレベル | `INFO` (`DEBUG \| INFO \| WARN \| ERROR \| FATAL`) |
+| `LOG_DIR` / `LOG_RETENTION_DAYS` | 責務別ログ保存先と過去 zip アーカイブ保持日数 | `logs` / `14` 日 |
 
 全体設定画面では、保存済み OAuth クライアントの Client ID と Client Secret を登録できます。Client Secret はバックエンドで暗号化保存され、OAuth コールバックやトークン更新時にブラウザから送信されません。`SECRET_KEY` を変更する場合は、既存の暗号化データへの影響を確認し、必要に応じて `scripts/reencrypt_oauth_secrets.py` を利用してください。
 
@@ -105,6 +107,12 @@ npm run build
 ```
 
 バックエンドはプロジェクトルートを作業ディレクトリとして実行します。Python の依存関係は通常 `backend/requirements.txt`、Termux では `backend/requirements-termux.txt` を使用します。CI の静的解析設定は `pyproject.toml` と `.github/workflows/lint.yml` にあります。
+
+## ドキュメント
+
+- [Logging & Audit Architecture](docs/logging.md): 責務別ログディレクトリ構成（`app` / `client` / `tasks` / `audit` / `instances` / `server` / `archive`）、5段階ログレベル設定、過去ログ自動 zip 圧縮、および監査ログの仕様。
+- [OSS Licensing Guide](docs/licensing.md) ([English](docs/licensing.en.md)): 第三者 OSS ライセンス情報の自動抽出・バリデーション手順。
+- [Yumekawa Design System](DESIGN.md) / [AI Agent Guidelines](AGENTS.md): UI デザインシステム規約および AI コーディングエージェント向け遵守事項。
 
 ## ライセンス / OSS Attribution
 

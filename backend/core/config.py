@@ -3,11 +3,15 @@ Core configuration using pydantic-settings
 """
 
 import json
+import warnings
 from pathlib import Path
 from typing import Any, ClassVar, List, Union
 
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# プロジェクトルート直下の絶対パス (このファイル core/config.py の 2 階層上)
+_PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 
 # [修正] env_file をカレントディレクトリ非依存の絶対パスにする。
 #   従来は相対パス ".env" だったため、起動時のカレントディレクトリ
@@ -16,10 +20,10 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 #   デフォルトの SECRET_KEY にフォールバックする問題があった。
 #   このファイル (core/config.py) の2つ上の階層 = プロジェクトルート直下の
 #   .env を常に参照するようにする。
-_ENV_FILE = Path(__file__).resolve().parent.parent.parent / ".env"
+_ENV_FILE = _PROJECT_ROOT / ".env"
 
 # [SSOT 一元管理] アプリケーション基本情報およびライセンス情報の正本ファイル。
-_APP_INFO_FILE = Path(__file__).resolve().parent.parent.parent / "data" / "app-info.json"
+_APP_INFO_FILE = _PROJECT_ROOT / "data" / "app-info.json"
 
 
 class CopyrightConfig(BaseModel):
@@ -189,6 +193,29 @@ class Settings(BaseSettings):
     SSL_CERTFILE: str = ""
     SSL_KEYFILE: str = ""
 
+    # Logging (5段階ログレベル制御・ローテーション設定)
+    LOG_LEVEL: str = Field(default="INFO", validate_default=True)
+    LOG_DIR: str = Field(default="logs", validate_default=True)
+    LOG_RETENTION_DAYS: int = 14
+    LOG_MAX_BYTES: int = 10485760
+
+    _LOG_LEVEL_ALIASES: ClassVar[dict[str, str]] = {
+        "FATAL": "CRITICAL",
+        "CRITICAL": "CRITICAL",
+        "ERROR": "ERROR",
+        "WARN": "WARNING",
+        "WARNING": "WARNING",
+        "INFO": "INFO",
+        "DEBUG": "DEBUG",
+    }
+    _LOG_LEVEL_NUMERIC: ClassVar[dict[int, str]] = {
+        50: "CRITICAL",
+        40: "ERROR",
+        30: "WARNING",
+        20: "INFO",
+        10: "DEBUG",
+    }
+
     # [修正] extra="ignore" を追加。
     #   プロジェクトルートの .env はフロントエンド (Next.js が process.env で
     #   直接参照する FRONTEND_PORT / NEXT_ALLOWED_ORIGINS 等) とバックエンドで
@@ -199,6 +226,7 @@ class Settings(BaseSettings):
     #   キーは無視するようにする。
     model_config = SettingsConfigDict(
         env_file=_ENV_FILE,
+        env_file_encoding="utf-8-sig",
         case_sensitive=True,
         extra="ignore",
     )
@@ -221,6 +249,49 @@ class Settings(BaseSettings):
         if isinstance(v, str) and v.startswith("sqlite+pysqlite://"):
             return v.replace("sqlite+pysqlite://", "sqlite+aiosqlite://", 1)
         return v
+
+    @field_validator("LOG_LEVEL", mode="before")
+    @classmethod
+    def parse_log_level(cls, v: Any) -> str:
+        if v is None:
+            return "INFO"
+        if isinstance(v, int) and not isinstance(v, bool):
+            return cls._LOG_LEVEL_NUMERIC.get(v, "INFO")
+        if isinstance(v, str):
+            cleaned = v.strip().upper()
+            if not cleaned:
+                return "INFO"
+            if cleaned in cls._LOG_LEVEL_ALIASES:
+                return cls._LOG_LEVEL_ALIASES[cleaned]
+            warnings.warn(
+                f"Unknown LOG_LEVEL={v!r}; falling back to 'INFO'.",
+                RuntimeWarning,
+                stacklevel=2,
+            )
+            return "INFO"
+        return "INFO"
+
+    @field_validator("LOG_DIR", mode="before")
+    @classmethod
+    def parse_log_dir(cls, v: Any) -> str:
+        if v is None:
+            raw_path = Path("logs")
+        elif isinstance(v, Path):
+            raw_path = v
+        elif isinstance(v, str):
+            stripped = v.strip()
+            raw_path = Path(stripped) if stripped else Path("logs")
+        else:
+            raw_path = Path(str(v))
+
+        if not raw_path.is_absolute():
+            return str((_PROJECT_ROOT / raw_path).resolve())
+        return str(raw_path.resolve())
+
+    @field_validator("LOG_RETENTION_DAYS", "LOG_MAX_BYTES", mode="after")
+    @classmethod
+    def clamp_non_negative_log_ints(cls, v: int) -> int:
+        return max(0, v)
 
     # [F-020] 既定 SECRET_KEY (環境変数では上書きされない固定参照値)
     DEFAULT_SECRET_KEY: ClassVar[str] = "sector-tail-secret-key-please-change-in-production"

@@ -22,7 +22,9 @@
  *     Termux のストレージ権限差異による挙動差は発生しない。
  */
 
+import axios from 'axios'
 import api from '@/lib/api'
+import { logger } from '@/lib/logger'
 
 /**
  * エディション (server_type) → デフォルトアイコン SVG の対応表。
@@ -64,11 +66,18 @@ export function getDefaultServerIcon(serverType: string): string {
 /** 指定サーバーの server-icon.png を取得し、表示用 Object URL を返す。未取得時は null。 */
 export async function fetchServerIconUrl(serverId: string): Promise<string | null> {
   try {
-    const res = await api.get(`/servers/${serverId}/icon`, { responseType: 'blob' })
+    const res = await api.get(`/servers/${serverId}/icon`, {
+      responseType: 'blob',
+      suppressErrorStatuses: [404],
+    })
     // 念のため画像 MIME を確認 (エラーレスポンスが JSON で返った場合を除外)
     if (!res.data || (res.data.type && !res.data.type.startsWith('image/'))) return null
     return URL.createObjectURL(res.data)
-  } catch {
+  } catch (err) {
+    // server-icon.png 未設定時の 404 は想定内の正常フォールバック状態のためエラー出力しない
+    if (axios.isAxiosError(err) && err.response?.status === 404) {
+      logger.debug(`Server custom icon not set (404 fallback): serverId=${serverId}`)
+    }
     return null
   }
 }

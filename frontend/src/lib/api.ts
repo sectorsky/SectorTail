@@ -7,7 +7,17 @@ import { BUILTIN_FALLBACK_JA, BUILTIN_FALLBACK_EN, type LangData } from '@/conte
 // [今回追加] 高危険操作の再認証ヘルパー (lib/reauth.ts)。
 // ・withReauth: 再認証要求 (403 + i18n:auth.reauth_required) 時にモーダル → 自動再試行
 // ・getReauthToken: 再試行リクエストへの X-Reauth-Token ヘッダ自動付与
+import { logger } from '@/lib/logger'
 import { getReauthToken, withReauth } from '@/lib/reauth'
+
+declare module 'axios' {
+  export interface AxiosRequestConfig {
+    /** true の場合、共通レスポンスインターセプターでの logger.error 出力をバイパスする */
+    skipErrorLog?: boolean
+    /** 指定した HTTP ステータスコード (例: [404]) のエラーログ出力をバイパスする */
+    suppressErrorStatuses?: number[]
+  }
+}
 
 /**
  * API ベース URL の解決ロジック (同一オリジンプロキシ / HTTPS / リバースプロキシ対応)
@@ -92,6 +102,16 @@ api.interceptors.request.use((config) => {
   if (config.url && config.url.length > 1 && config.url.endsWith('/') && !config.url.includes('?')) {
     config.url = config.url.replace(/\/+$/, '')
   }
+  // 内部制御ヘッダー X-Skip-Error-Log が指定されている場合はフラグへ変換し、
+  // バックエンドの厳格 CORS ヘッダー制限に触れないようネットワーク送信前に除去する。
+  const skipHeader = config.headers?.['X-Skip-Error-Log'] ?? config.headers?.['x-skip-error-log']
+  if (skipHeader !== undefined) {
+    if (String(skipHeader).toLowerCase() !== 'false' && String(skipHeader) !== '0') {
+      config.skipErrorLog = true
+    }
+    delete config.headers['X-Skip-Error-Log']
+    delete config.headers['x-skip-error-log']
+  }
   const token = Cookies.get('token')
   if (token) config.headers.Authorization = `Bearer ${token}`
   // [今回追加] 再認証完了直後の再試行リクエストに再認証トークンを 1 回だけ付与する。
@@ -100,6 +120,8 @@ api.interceptors.request.use((config) => {
   if (reauthToken) config.headers['X-Reauth-Token'] = reauthToken
   return config
 })
+
+const SERVER_ICON_PATH_RE = /\/servers\/[^/?#]+\/icon(?:[/?#]|$)/
 
 api.interceptors.response.use(
   (res) => res,
@@ -115,6 +137,40 @@ api.interceptors.response.use(
     const url: string = err.config?.url || ''
     const hadAuth = Boolean(err.config?.headers?.Authorization || Cookies.get('token'))
     const isAuthPath = url.includes('/auth/')
+    const detail = err.response?.data?.detail
+    const isCanceled =
+      axios.isCancel(err) || err?.code === 'ERR_CANCELED' || err?.name === 'AbortError'
+    const isClientLogEndpoint = url.includes('/system/client-logs')
+    const isReauthChallenge = status === 403 && detail === 'i18n:auth.reauth_required'
+    const isUnauthBootstrap = status === 401 && !hadAuth
+    const skipByFlag = Boolean(err.config?.skipErrorLog)
+    const suppressStatuses: number[] = Array.isArray(err.config?.suppressErrorStatuses)
+      ? err.config.suppressErrorStatuses
+      : []
+    const skipByStatus = typeof status === 'number' && suppressStatuses.includes(status)
+    const isExpectedServerIcon404 = status === 404 && SERVER_ICON_PATH_RE.test(url)
+    const shouldSkipGlobalErrorLog = skipByFlag || skipByStatus || isExpectedServerIcon404
+
+    if (
+      !isCanceled &&
+      !isClientLogEndpoint &&
+      !isReauthChallenge &&
+      !isUnauthBootstrap &&
+      !shouldSkipGlobalErrorLog
+    ) {
+      err.__sectorTailLogged = true
+      const method = String(err.config?.method || 'GET').toUpperCase()
+      const detailSuffix = typeof detail === 'string' ? ` [${detail}]` : ''
+      const summary = `API error: ${method} ${url || '(unknown)'} -> ${status ?? err?.code ?? 'NETWORK_ERROR'}${detailSuffix}`
+      if (err instanceof Error) {
+        logger.error(summary, err)
+      } else {
+        logger.error(summary)
+      }
+    } else if (shouldSkipGlobalErrorLog) {
+      err.__sectorTailLogged = true
+    }
+
     if (
       status === 401 && hadAuth && !isAuthPath &&
       typeof window !== 'undefined' && window.location.pathname !== '/'

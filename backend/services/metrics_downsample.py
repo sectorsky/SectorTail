@@ -27,10 +27,10 @@ from __future__ import annotations
 
 import asyncio
 import json
-import logging
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
+from core.logging import get_logger
 from sqlalchemy import delete, select
 
 from services.app_settings_helper import get_app_setting_int
@@ -40,7 +40,7 @@ from services.metrics_aggregation import (
     bucket_floor,
 )
 
-logger = logging.getLogger(__name__)
+logger = get_logger("tasks.metrics.downsample")
 
 # 既定保持期間 (日)。0 以下 = 無期限保持。
 DEFAULT_RETENTION_5M = 90

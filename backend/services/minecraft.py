@@ -23,7 +23,6 @@ Controls server start/stop/restart, reads logs via WebSocket
 
 import asyncio
 import glob
-import logging
 import os
 import platform
 import re
@@ -33,6 +32,7 @@ from typing import Dict, List, Optional, Set
 
 import psutil
 from core.config import settings
+from core.logging import get_instance_log_path, get_logger
 from core.platform_utils import is_termux, process_cpu_percent_safe
 
 from services.java_manager import ensure_java
@@ -42,7 +42,7 @@ from services.java_manager import ensure_java
 from services.launch_command import build_launch_argv, find_modded_argfile
 from services.neoforge_version import derive_mc_version as _neoforge_derive_mc_version
 
-logger = logging.getLogger(__name__)
+logger = get_logger("app.minecraft")
 
 
 # [改修①-2/i18n] コンソールへ配信するユーザー向けシステムメッセージは
@@ -140,11 +140,44 @@ class MinecraftProcess:
             except asyncio.QueueFull:
                 pass
 
+    def _open_instance_log_stream(self):
+        """プロセスの stdout/stderr ストリーミング出力先 (<LOG_DIR>/instances/<server_id>.log) を開く。
+
+        システムロガー (core/logging.py) には流し込まず、インスタンス専用ファイルへ UTF-8 で分離追記する。
+        起動時に LOG_MAX_BYTES を超過していた場合は日付付きファイル (<server_id>_YYYY-MM-DD.log) へ退避する。
+        """
+        try:
+            log_path = get_instance_log_path(self.server_id)
+            max_bytes = getattr(settings, "LOG_MAX_BYTES", 0) or 0
+            if max_bytes > 0 and log_path.is_file() and log_path.stat().st_size >= max_bytes:
+                date_tag = datetime.now().strftime("%Y-%m-%d")
+                rotated = log_path.with_name(f"{log_path.stem}_{date_tag}.log")
+                suffix_idx = 1
+                while rotated.exists():
+                    rotated = log_path.with_name(f"{log_path.stem}_{date_tag}.log.{suffix_idx}")
+                    suffix_idx += 1
+                try:
+                    log_path.replace(rotated)
+                except OSError:
+                    pass
+
+            stream = open(log_path, "a", encoding="utf-8", errors="replace", buffering=1)
+            started_iso = datetime.now(timezone.utc).isoformat()
+            stream.write(
+                f"--- [{started_iso}] Server {self.server_id} session started (PID={self.pid}) ---\n"
+            )
+            return stream
+        except OSError as exc:
+            logger.warning("Instance log file open failed for %s: %s", self.server_id, exc)
+            return None
+
     async def _read_output(self):
-        """[Fix②] プロセスの標準出力を読み取り、ログバッファに追記する。
+        """[Fix②] プロセスの標準出力・エラー出力を読み取り、ログバッファおよび
+        <LOG_DIR>/instances/<server_id>.log にストリーミング追記する。
         マルチエンコーディング対応 (_decode_line) で文字化けを防ぐ。
         """
         self._reading = True
+        instance_stream = self._open_instance_log_stream()
         crash_keywords = [
             "java.lang.UnsupportedClassVersionError",
             'Exception in thread "main"',
@@ -155,32 +188,45 @@ class MinecraftProcess:
             "Segmentation fault",
             "Failed to open",
         ]
-        while self._reading and self.process and self.process.stdout:
-            try:
-                raw = await asyncio.wait_for(self.process.stdout.readline(), timeout=1.0)
-                if not raw:
-                    break
-                decoded = _decode_line(raw).rstrip()
-                if decoded:
-                    await self._broadcast(decoded)
+        try:
+            while self._reading and self.process and self.process.stdout:
+                try:
+                    raw = await asyncio.wait_for(self.process.stdout.readline(), timeout=1.0)
+                    if not raw:
+                        break
+                    decoded = _decode_line(raw).rstrip()
+                    if decoded:
+                        if instance_stream is not None:
+                            try:
+                                instance_stream.write(decoded + "\n")
+                            except OSError:
+                                pass
+                        await self._broadcast(decoded)
 
-                    if self.status == "running":
-                        for kw in crash_keywords:
-                            if kw in decoded:
-                                logger.warning(f"Server {self.server_id} crashed (keyword detected: {kw})")
-                                self.status = "crashed"
-                                await self._broadcast(_i18n_msg("console.crash_keyword", kw=kw))
-                                try:
-                                    self.process.kill()
-                                except Exception:  # noqa: BLE001
-                                    pass
-                                break
-            except asyncio.TimeoutError:
-                continue
-            except Exception as e:  # noqa: BLE001
-                logger.warning(f"Log read error [{self.server_id}]: {e}")
-                break
-        self._reading = False
+                        if self.status == "running":
+                            for kw in crash_keywords:
+                                if kw in decoded:
+                                    logger.warning(f"Server {self.server_id} crashed (keyword detected: {kw})")
+                                    self.status = "crashed"
+                                    await self._broadcast(_i18n_msg("console.crash_keyword", kw=kw))
+                                    try:
+                                        self.process.kill()
+                                    except Exception:  # noqa: BLE001
+                                        pass
+                                    break
+                except asyncio.TimeoutError:
+                    continue
+                except Exception as e:  # noqa: BLE001
+                    logger.warning(f"Log read error [{self.server_id}]: {e}")
+                    break
+        finally:
+            self._reading = False
+            if instance_stream is not None:
+                try:
+                    instance_stream.flush()
+                    instance_stream.close()
+                except OSError:
+                    pass
 
     async def start(self) -> bool:
         if self.process and self.process.returncode is None:

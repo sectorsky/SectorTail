@@ -183,7 +183,83 @@ for (const a of passthrough) {
 }
 
 // PORT 環境変数も冗長に渡しておく（一部ツール/ライブラリが PORT を見るため）
-const childEnv = { ...process.env, PORT: String(port) }
+// またルートの .env から読み込んだ NEXT_PUBLIC_LOG_LEVEL を大文字へ正規化し、空文字時は既定値 'INFO' を補完する
+const resolvedPublicLogLevel =
+  (process.env.NEXT_PUBLIC_LOG_LEVEL || '').trim().toUpperCase() || 'INFO'
+
+// ---------------------------------------------------------------
+// 5.5 Next.js サーバープロセスログ出力先 (logs/server/nextjs.log) の解決
+// ---------------------------------------------------------------
+const REPO_ROOT = path.resolve(__dirname, '..', '..')
+const ANSI_ESCAPE_RE = /\x1B\[[0-?]*[ -/]*[@-~]/g
+
+function resolveNextLogPath() {
+  if (process.env.SECTOR_TAIL_NEXT_LOG_FILE && process.env.SECTOR_TAIL_NEXT_LOG_FILE.trim()) {
+    return path.resolve(process.env.SECTOR_TAIL_NEXT_LOG_FILE.trim())
+  }
+  const rawLogDir = (process.env.LOG_DIR || 'logs').trim() || 'logs'
+  const baseLogDir = path.isAbsolute(rawLogDir)
+    ? rawLogDir
+    : path.resolve(REPO_ROOT, rawLogDir)
+  return path.join(baseLogDir, 'server', 'nextjs.log')
+}
+
+function openNextLogStream(logFilePath) {
+  try {
+    fs.mkdirSync(path.dirname(logFilePath), { recursive: true })
+    const rawMaxBytes = Number(process.env.LOG_MAX_BYTES || 10485760)
+    const maxBytes = Number.isFinite(rawMaxBytes) && rawMaxBytes > 0 ? rawMaxBytes : 10485760
+    if (fs.existsSync(logFilePath)) {
+      const st = fs.statSync(logFilePath)
+      if (st.isFile() && st.size >= maxBytes) {
+        const dateTag = new Date().toISOString().slice(0, 10)
+        const dirName = path.dirname(logFilePath)
+        let rotatedPath = path.join(dirName, `nextjs_${dateTag}.log`)
+        let idx = 1
+        while (fs.existsSync(rotatedPath)) {
+          rotatedPath = path.join(dirName, `nextjs_${dateTag}.log.${idx}`)
+          idx += 1
+        }
+        try {
+          fs.renameSync(logFilePath, rotatedPath)
+        } catch (_) {
+          // Windows ファイルロック時はローテーションをスキップして追記継続する
+        }
+      }
+    }
+    const stream = fs.createWriteStream(logFilePath, { flags: 'a', encoding: 'utf8' })
+    stream.on('error', () => {
+      // ログ書き込み失敗で Next.js 本体を停止させない
+    })
+    return stream
+  } catch (err) {
+    console.warn(
+      `[run-next] Failed to initialize ${logFilePath}: ${err && err.message ? err.message : err}`,
+    )
+    return null
+  }
+}
+
+const nextLogPath = resolveNextLogPath()
+const alreadyRedirected = process.env.SECTOR_TAIL_NEXT_LOG_REDIRECTED === '1'
+const nextLogStream = alreadyRedirected ? null : openNextLogStream(nextLogPath)
+
+function writeNextLogLine(text) {
+  if (!nextLogStream) return
+  try {
+    const clean = String(text).replace(ANSI_ESCAPE_RE, '')
+    nextLogStream.write(clean)
+  } catch (_) {
+    // ignore
+  }
+}
+
+const childEnv = {
+  ...process.env,
+  PORT: String(port),
+  NEXT_PUBLIC_LOG_LEVEL: resolvedPublicLogLevel,
+  SECTOR_TAIL_NEXT_LOG_FILE: nextLogPath,
+}
 if (host) {
   childEnv.HOSTNAME = host
 }
@@ -191,31 +267,61 @@ if (host) {
 // ---------------------------------------------------------------
 // 6. 起動
 // ---------------------------------------------------------------
-console.log(
+const startBanner =
   `[run-next] starting: ${path.basename(nextBin)} ${nextArgs.join(' ')} ` +
-    `(port=${port}${host ? `, host=${host}` : ''})`,
-)
+  `(port=${port}${host ? `, host=${host}` : ''}, log=${nextLogPath})`
+console.log(startBanner)
+writeNextLogLine(`\n[${new Date().toISOString()}] ${startBanner}\n`)
 
 const child = spawn(nextBin, nextArgs, {
-  stdio: 'inherit',
+  stdio: nextLogStream ? ['inherit', 'pipe', 'pipe'] : 'inherit',
   env: childEnv,
   // Windows の .cmd を spawn するため shell:true を有効化。
   // POSIX 側でも引数が配列で組み立て済みなので問題ない。
   shell: process.platform === 'win32',
 })
 
+if (nextLogStream && child.stdout) {
+  child.stdout.on('data', (chunk) => {
+    process.stdout.write(chunk)
+    writeNextLogLine(chunk.toString('utf8'))
+  })
+}
+if (nextLogStream && child.stderr) {
+  child.stderr.on('data', (chunk) => {
+    process.stderr.write(chunk)
+    writeNextLogLine(chunk.toString('utf8'))
+  })
+}
+
+function closeNextLogStream(done) {
+  if (!nextLogStream) {
+    done()
+    return
+  }
+  try {
+    nextLogStream.end(() => done())
+  } catch (_) {
+    done()
+  }
+}
+
 child.on('error', (err) => {
-  console.error(`[run-next] failed to spawn next: ${err.message}`)
-  process.exit(1)
+  const errLine = `[run-next] failed to spawn next: ${err.message}`
+  console.error(errLine)
+  writeNextLogLine(`${errLine}\n`)
+  closeNextLogStream(() => process.exit(1))
 })
 
 child.on('exit', (code, signal) => {
-  if (signal) {
-    // シグナル終了は同じシグナルで親も終わらせる
-    process.kill(process.pid, signal)
-    return
-  }
-  process.exit(code ?? 0)
+  closeNextLogStream(() => {
+    if (signal) {
+      // シグナル終了は同じシグナルで親も終わらせる
+      process.kill(process.pid, signal)
+      return
+    }
+    process.exit(code ?? 0)
+  })
 })
 
 // 親が SIGINT/SIGTERM を受けたら子にも伝播

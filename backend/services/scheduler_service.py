@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import logging
 import random
 from datetime import datetime, timezone
 from typing import Any, Optional
@@ -29,6 +28,7 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.date import DateTrigger
 from apscheduler.triggers.interval import IntervalTrigger
+from core.logging import get_logger
 
 from services.notification_service import NotificationService
 from services.scheduler_engine import (
@@ -54,7 +54,7 @@ from services.scheduler_engine.task_executor import run_profile_tasks
 # Windows / Ubuntu では従来どおり zoneinfo が解決されるため挙動は不変。
 from services.scheduler_engine.timezone_resolver import resolve_tz
 
-logger = logging.getLogger(__name__)
+logger = get_logger("tasks.scheduler")
 
 # [修正] schedule_enable / schedule_disable タスクハンドラが FastAPI Request
 # 不在の状態でも reload_from_db を使えるように、シングルトン参照を提供する。

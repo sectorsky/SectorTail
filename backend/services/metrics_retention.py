@@ -15,14 +15,14 @@
 """
 
 import asyncio
-import logging
 from datetime import datetime, timedelta, timezone
 
+from core.logging import get_logger
 from sqlalchemy import delete, select
 
 from services.app_settings_helper import get_app_setting_int
 
-logger = logging.getLogger(__name__)
+logger = get_logger("tasks.metrics.retention")
 
 # 起動直後の初回実行までの遅延 (秒) と、2 回目以降の実行間隔 (秒 = 24h)
 _INITIAL_DELAY_SECONDS = 60

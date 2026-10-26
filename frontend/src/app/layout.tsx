@@ -4,6 +4,7 @@ import { Suspense } from 'react'
 import { Toaster } from 'react-hot-toast'
 
 import './globals.css'
+import ClientErrorLogger from '@/components/ClientErrorLogger'
 import DynamicManifest from '@/components/DynamicManifest'
 import PwaHeaderColor from '@/components/PwaHeaderColor'
 import SwCleanup from '@/components/SwCleanup'
@@ -175,6 +176,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body className={`${nunito.variable} font-sans antialiased`} suppressHydrationWarning>
         <I18nProvider>
+          <ClientErrorLogger />
           {/* [今回追加] 表示言語に応じて manifest.json の name/description を
               Blob URL 版に差し替える (PWA manifest i18n) */}
           <DynamicManifest />

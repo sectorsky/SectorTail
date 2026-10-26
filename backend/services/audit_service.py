@@ -44,7 +44,12 @@ except ImportError:
 
     User = Any  # type: ignore[assignment,misc]
 
-logger = logging.getLogger(__name__)
+try:
+    from core.logging import get_logger as _get_logger
+except ImportError:
+    _get_logger = logging.getLogger
+
+logger = _get_logger("audit.operations")
 
 # ログへ出してはいけない値を示すキー名の断片 (小文字比較)。
 _SENSITIVE_KEY_FRAGMENTS = (
@@ -210,6 +215,50 @@ def sanitize_detail(detail: Any) -> str:
         return str(detail)[:_DETAIL_MAX_LEN]
 
 
+def _one_line(value: str) -> str:
+    """改行コードを空白へ正規化し、監査ファイルログの1行性を保証する。"""
+    return value.replace("\r\n", " ").replace("\r", " ").replace("\n", " ").strip()
+
+
+def _resolve_audit_log_level(action: str) -> int:
+    """監査アクション名に応じたシステムログ出力レベルを返す。"""
+    action_lower = (action or "").lower()
+    if action_lower == AuditAction.TRANSFER_FAILED or action_lower.endswith((".error", "_error")):
+        return logging.ERROR
+    if any(token in action_lower for token in ("failed", "locked", "partial", "denied")):
+        return logging.WARNING
+    return logging.INFO
+
+
+def _format_audit_log_line(
+    *,
+    action: str,
+    actor: Optional[User],
+    target: str,
+    ip_address: str,
+    server_id: Optional[str],
+    detail: str,
+) -> str:
+    actor_name = getattr(actor, "username", None) if actor is not None else None
+    actor_id = getattr(actor, "id", None) if actor is not None else None
+    actor_label = (
+        _one_line(str(actor_name))
+        if actor_name
+        else (f"user_id:{actor_id}" if actor_id is not None else "system")
+    )
+    parts = [
+        f"action={_one_line(action)}",
+        f"actor={actor_label}",
+        f"target={_one_line(target) or '-'}",
+        f"ip={_one_line(ip_address) or '-'}",
+    ]
+    if server_id:
+        parts.append(f"server_id={_one_line(str(server_id))}")
+    if detail:
+        parts.append(f"detail={_one_line(detail)}")
+    return "[AUDIT] " + " ".join(parts)
+
+
 def record(
     db: AsyncSession,
     action: str,
@@ -228,13 +277,30 @@ def record(
     - detail: 追加情報。dict 推奨。秘匿値は自動マスクされる。
     - server_id: サーバー操作の場合のサーバーID (FK)。
     """
-    entry = AuditLog(
-        user_id=actor.id if actor else None,
+    safe_target = str(target or "")[:256]
+    safe_detail = sanitize_detail(detail)
+    safe_ip = (ip_address if ip_address is not None else client_ip(request))[:64]
+    log_line = _format_audit_log_line(
         action=action,
-        target=str(target or "")[:256],
-        detail=sanitize_detail(detail),
-        ip_address=(ip_address if ip_address is not None else client_ip(request))[:64],
+        actor=actor,
+        target=safe_target,
+        ip_address=safe_ip,
         server_id=server_id,
+        detail=safe_detail,
     )
-    db.add(entry)
+    try:
+        entry = AuditLog(
+            user_id=actor.id if actor else None,
+            action=action,
+            target=safe_target,
+            detail=safe_detail,
+            ip_address=safe_ip,
+            server_id=server_id,
+        )
+        db.add(entry)
+    except Exception as exc:
+        logger.error("%s db_error=%s", log_line, _one_line(str(exc)))
+        raise
+
+    logger.log(_resolve_audit_log_level(action), "%s", log_line)
     return entry

@@ -40,3 +40,29 @@
 - バックエンド: Pydantic v2 / JWT は `joserfc` / ハッシュは `argon2-cffi`。
   (`python-jose`, `passlib` は使用禁止)
 - `useEffect` の依存配列・エラーハンドリングを厳密にレビューし、無限リトライを防止する。
+
+## Logging Guidelines
+
+詳細なディレクトリ構成・環境変数・自動圧縮アーカイブ・API リファレンスは `docs/logging.md` を参照すること。
+
+### 基本ルールとロガー名前空間の使い分け (Do)
+- **Web API・主要ライフサイクル (Backend 通常処理)**: `get_logger(__name__)` または `get_logger("app.<module>")` を使用する（`logs/app/api_YYYY-MM-DD.log` へ自動ルーティング）。致命的エラー時は `logger.fatal(...)` / `log_fatal(...)` を使用可能。
+- **バックグラウンド処理・定期タスク (`tasks.*`)**:
+  - スケジューラ・メトリクス収集: `get_logger("tasks.scheduler")` / `get_logger("tasks.metrics")`（`logs/tasks/scheduler_YYYY-MM-DD.log` へ出力）。
+  - バックアップ処理: `get_logger("tasks.backup")`（`logs/tasks/backup_YYYY-MM-DD.log` へ出力）。
+- **監査ログ (`audit.*`)**: 破壊的操作・権限変更・重要操作は必ず `backend/services/audit_service.py`（`audit_service.record(...)`）経由で記録する。DB（`audit_logs` テーブル）への保存と同時に、`audit.operations` ロガー経由で `logs/audit/operations_YYYY-MM-DD.log` に 1 行同期出力される。
+- **フロントエンド (`@/lib/logger` / `client.*`)**: 必ず `@/lib/logger` の `logger`（`debug` / `info` / `warn` / `error` / `fatal`）を使用する。`error` / `fatal` は `/api/system/client-logs` 経由で `client.frontend` ロガー（`logs/client/frontend_YYYY-MM-DD.log`）へ非同期集約される。想定内の 404（未設定サーバーアイコン等）は `suppressErrorStatuses: [404]` や `skipErrorLog: true` を用いてエラーログ汚染を防ぐこと。
+
+### 禁止事項 (Don't)
+- **バックエンドでの生の `print()` 禁止**: 標準出力への直接 `print()` は使用せず、必ず `backend/core/logging.py` の `get_logger(...)` を通すこと。
+- **フロントエンドでの `console.log()` / `console.error()` 等の直接乱用禁止**: コンソール出力制御およびエラー集約を統一するため、必ず `@/lib/logger` の `logger` を使用すること（`logger.ts` 内部実装を除く）。
+- **機密情報の平文ログ出力禁止**: パスワード、APIキー、トークン、秘密鍵、TOTP シークレット、Cookie、`Authorization` ヘッダー等の機密情報をログ引数・メッセージに含めないこと（`SensitiveDataFilter` / `MaskingFormatter` による `***MASKED***` 自動マスク機構が存在していても、コードレベルで出力自体を排除する）。
+- **Minecraft プロセス出力のシステムログ混入禁止**: Minecraft サーバープロセスの `stdout` / `stderr`（`backend/services/minecraft.py`）をバックエンドのシステムロガー（`backend/core/logging.py`）へ直接流し込まないこと（必ず `logs/instances/<server_id>.log` および WebSocket ストリームへ分離する）。
+
+### 5段階のログレベル選定基準 (`.env` 設定値はすべて大文字表記で統一)
+- `FATAL` (`CRITICAL`): システム停止・起動継続不能・データ破損等の致命的例外。
+- `ERROR`: 処理失敗、外部通信エラー、捕捉した異常系例外。
+- `WARN` (`WARNING`): 非推奨機能の利用、認証失敗、リトライ発生、リソース逼迫などの予兆・準正常系。
+- `INFO`: サーバー起動/停止、設定変更、監査イベント、バッチ完了等の重要運用イベント（既定値）。
+- `DEBUG`: 開発・障害調査用のパラメータ、フォールバック検知、内部状態遷移。
+

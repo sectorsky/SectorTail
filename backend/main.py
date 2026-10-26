@@ -8,7 +8,7 @@ import logging  # noqa: E402
 from contextlib import asynccontextmanager  # noqa: E402
 
 from core.config import APP_VERSION, settings  # noqa: E402
-from core.logging import setup_logging  # noqa: E402
+from core.logging import get_logger, setup_logging, unify_uvicorn_loggers  # noqa: E402
 from core.rate_limiter import limiter  # [F-021] slowapi Limiter の共有インスタンス  # noqa: E402
 from database import (  # noqa: E402
     create_default_admin,
@@ -53,6 +53,7 @@ from routers import (  # noqa: E402
     transfer,
     users,
 )
+from routers.admin_logs import router as admin_logs_router  # noqa: E402
 from routers.i18n import router as i18n_router  # noqa: E402
 from routers.licenses import (  # noqa: E402
     router as licenses_router,  # [今回追加] ライセンス配信 API (公開・読み取り専用)
@@ -64,6 +65,7 @@ from routers.server_mods_updates import router as server_mods_updates_router  # 
 from routers.server_scope import router as server_scope_router  # [今回追加] サーバースコープ補助 API  # noqa: E402
 from routers.server_tags import router as server_tags_router  # noqa: E402
 from routers.settings import router as settings_router  # noqa: E402
+from routers.system import router as system_router  # noqa: E402
 from routers.tasks import router as tasks_router  # noqa: E402
 from routers.users_me import me_router as users_me_router  # noqa: E402
 from services.discord_service import DiscordService  # noqa: E402
@@ -78,19 +80,26 @@ from slowapi.errors import RateLimitExceeded  # noqa: E402
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware  # noqa: E402
 
 setup_logging()
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 # [F-021] Limiter は core.rate_limiter の共有インスタンスを使用する
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    if not logging.getLogger().handlers:
+        setup_logging()
+    else:
+        unify_uvicorn_loggers()
     logger.info("Sector-Tail Backend starting up...")
     # [F-020] 本番モード (APP_DEBUG=false) で既定 SECRET_KEY のままなら起動を拒否する。
     if settings.is_default_secret:
         if settings.APP_DEBUG:
             logger.warning("SECRET_KEY is using the DEFAULT value. Allowed only in debug mode.")
         else:
+            logger.fatal(
+                "SECRET_KEY must be overridden in production mode. Set a random SECRET_KEY in your .env file."
+            )
             raise RuntimeError(
                 "SECRET_KEY must be overridden in production mode. Set a random SECRET_KEY in your .env file."
             )
@@ -337,9 +346,11 @@ app.include_router(reports.direct_router, prefix="/api/reports", tags=["reports"
 # [第4回追加: 監査 Phase2] アラート運用 API (/api/alerts/...)
 app.include_router(alerts.router, prefix="/api/alerts", tags=["alerts"])
 app.include_router(audit.router, prefix="/api/audit", tags=["audit"])
+app.include_router(admin_logs_router, prefix="/api/admin/logs", tags=["admin-logs"])
 app.include_router(transfer.router, prefix="/api/transfer", tags=["transfer"])
 app.include_router(notifications.router, prefix="/api/notifications", tags=["notifications"])
 app.include_router(settings_router, prefix="/api/settings", tags=["settings"])
+app.include_router(system_router, prefix="/api/system", tags=["system"])
 app.include_router(mods_router, prefix="/api/mods", tags=["mods"])
 app.include_router(tasks_router, prefix="/api/tasks", tags=["tasks"])
 app.include_router(i18n_router, prefix="/api/i18n", tags=["i18n"])
@@ -374,5 +385,6 @@ if __name__ == "__main__":
         host=settings.APP_HOST,
         port=settings.APP_PORT,
         reload=settings.APP_DEBUG,
-        log_level="info",
+        log_level=settings.LOG_LEVEL.lower(),
+        log_config=None,
     )

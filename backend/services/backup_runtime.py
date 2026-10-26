@@ -56,7 +56,6 @@ import asyncio
 import base64
 import hashlib
 import json
-import logging
 import os
 import tempfile
 import time as _time
@@ -65,6 +64,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from core.config import settings
+from core.logging import get_logger
 from sqlalchemy import select
 
 from services.backup_archiver import (
@@ -102,7 +102,7 @@ from services.notification_service import NotificationService
 from services.scheduler_engine.timezone_resolver import resolve_tz
 from services.storage_service import StorageService
 
-logger = logging.getLogger(__name__)
+logger = get_logger("tasks.backup.runtime")
 
 
 # ---------------------------------------------------------------------------

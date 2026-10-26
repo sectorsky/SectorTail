@@ -24,11 +24,11 @@ Metrics Collector - periodically collects server metrics
 """
 
 import asyncio
-import logging
 import os
 import sqlite3
 from datetime import datetime, timezone
 
+from core.logging import get_logger
 from sqlalchemy.exc import IntegrityError
 
 from services.app_settings_helper import (
@@ -54,7 +54,7 @@ from services.metrics_probe import (
 )
 from services.minecraft import MinecraftManager
 
-logger = logging.getLogger(__name__)
+logger = get_logger("tasks.metrics")
 
 # DB 設定キーと既定値 (app_settings で上書き可能)
 DEFAULT_INTERVAL_SECONDS = 10
