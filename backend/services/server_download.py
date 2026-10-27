@@ -1,35 +1,302 @@
 import asyncio
 import io
-import logging
 import os
 import platform
 import re
 import stat
+import xml.etree.ElementTree as ET
 import zipfile
 from typing import Any, Dict, Optional
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlparse
 
 import httpx
+from core.logging import get_logger
 from core.platform_utils import is_termux
 from database import AsyncSessionLocal
 from models import MinecraftServer
 
 from services.java_manager import ensure_java
+from services.neoforge_version import derive_mc_version as _neoforge_derive_mc_version
 
 # NeoForge / Forge: ダウンロード・インストールの主要イベントを通知センター /
 # 通知タブへ反映させるため、既存バックアップと同じ NotificationService を再利用する。
 from services.notification_service import NotificationService
+from services.path_safety import resolve_within, validate_archive_members
 from services.task_manager import TaskManager
+from services.webhook_guard import _check_host_literal_or_none
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
+
+# ──────────────────────────────────────────────────────────────────
+# 1. サーバー種別 (Category) とサーバーアプリケーション (server_type) 定義
+# ──────────────────────────────────────────────────────────────────
+SERVER_CATEGORIES: tuple[str, ...] = (
+    "official",
+    "mod",
+    "plugin",
+    "proxy",
+    "hybrid",
+)
+
+SERVER_TYPES_BY_CATEGORY: Dict[str, tuple[str, ...]] = {
+    "official": ("vanilla", "bedrock"),
+    "mod": ("forge", "neoforge", "fabric"),
+    "plugin": ("paper", "purpur", "folia"),
+    "proxy": ("velocity", "bungeecord"),
+    "hybrid": ("youer",),
+}
+
+SERVER_TYPE_LABELS: Dict[str, str] = {
+    "vanilla": "Java Vanilla",
+    "bedrock": "Bedrock",
+    "forge": "Forge",
+    "neoforge": "NeoForge",
+    "fabric": "Fabric",
+    "paper": "Paper",
+    "purpur": "Purpur",
+    "folia": "Folia",
+    "velocity": "Velocity",
+    "bungeecord": "BungeeCord",
+    "youer": "Youer",
+}
+
+SERVER_CATEGORY_MAP: Dict[str, str] = {
+    stype: category
+    for category, stypes in SERVER_TYPES_BY_CATEGORY.items()
+    for stype in stypes
+}
+
+ALLOWED_SERVER_TYPES: set[str] = set(SERVER_CATEGORY_MAP.keys())
+
+# ── 公式 API エンドポイント定数 ──
+MOJANG_MANIFEST_URL = "https://launchermeta.mojang.com/mc/game/version_manifest_v2.json"
+PAPERMC_FILL_V3_BASE = "https://fill.papermc.io/v3"
+PAPER_FILL_V3_BASE = "https://fill.papermc.io/v3/projects/paper"
+FOLIA_FILL_V3_BASE = "https://fill.papermc.io/v3/projects/folia"
+VELOCITY_FILL_V3_BASE = "https://fill.papermc.io/v3/projects/velocity"
+# 既存コード互換定数
+PAPER_API_V2_BASE = PAPER_FILL_V3_BASE
+FOLIA_API_BASE = FOLIA_FILL_V3_BASE
+VELOCITY_API_BASE = VELOCITY_FILL_V3_BASE
+PURPUR_API_BASE = "https://api.purpurmc.org/v2/purpur"
+BUNGEECORD_JENKINS_BASE = "https://hub.spigotmc.org/jenkins/job/BungeeCord"
+BUNGEECORD_DEFAULT_ARTIFACT_PATH = "bootstrap/target/BungeeCord.jar"
+YOUER_API_BASE = "https://api.mohistmc.com"
+YOUER_LEGACY_API_BASE = "https://mohistmc.com/api/v2"
+NEOFORGE_MAVEN_BASE = "https://maven.neoforged.net/releases/net/neoforged/neoforge"
+NEOFORGE_METADATA_XML_URL = f"{NEOFORGE_MAVEN_BASE}/maven-metadata.xml"
+FORGE_MAVEN_BASE = "https://maven.minecraftforge.net/net/minecraftforge/forge"
+FORGE_METADATA_XML_URL = f"{FORGE_MAVEN_BASE}/maven-metadata.xml"
+FABRIC_META_BASE = "https://meta.fabricmc.net/v2/versions"
+
+API_USER_AGENT = "SectorTail/1.0 (https://github.com/Sectorsky/SectorTail)"
+DEFAULT_API_HEADERS: Dict[str, str] = {
+    "User-Agent": API_USER_AGENT,
+    "Accept": "application/json, application/xml, text/xml, text/plain, */*",
+}
+# Bedrock 公式配布元 (minecraft.net / Akamai) は非ブラウザ UA を拒否する場合があるため維持
+BROWSER_DOWNLOAD_USER_AGENT = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) "
+    "Chrome/122.0.0.0 Safari/537.36"
+)
+
+
+class InvalidDownloadRequestError(ValueError):
+    """不正な server_type / バージョン文字列 / SSRF・トラバーサル疑いの入力エラー。"""
+
+
+class VersionNotFoundError(ValueError):
+    """指定されたバージョンまたはビルドが配布元 API 上に存在しない場合のエラー。"""
+
+
+def get_server_category(server_type: str) -> Optional[str]:
+    """server_type に対応するカテゴリ ('official'|'mod'|'plugin'|'proxy'|'hybrid') を返す。"""
+    return SERVER_CATEGORY_MAP.get((server_type or "").strip().lower())
+
+
+def default_jar_filename_for_type(
+    server_type: str,
+    version: str = "",
+    build: Optional[str | int] = None,
+) -> str:
+    """server_type ごとの既定保存ファイル名を返す。"""
+    stype = (server_type or "").strip().lower()
+    ver = (version or "").strip()
+    b_str = str(build).strip() if build is not None and str(build).strip() != "" else ""
+
+    if stype == "bedrock":
+        return f"bedrock-server-{ver or 'latest'}.zip"
+    if stype == "fabric":
+        return "fabric-server.jar"
+    if stype == "bungeecord":
+        return "BungeeCord.jar"
+    if stype == "purpur":
+        if ver and b_str and b_str.lower() != "latest":
+            return f"purpur-{ver}-{b_str}.jar"
+        return f"purpur-{ver}.jar" if ver else "purpur.jar"
+    if stype == "paper":
+        if ver and b_str:
+            return f"paper-{ver}-{b_str}.jar"
+        return "server.jar"
+    if stype == "folia":
+        if ver and b_str:
+            return f"folia-{ver}-{b_str}.jar"
+        return f"folia-{ver}.jar" if ver else "folia.jar"
+    if stype == "velocity":
+        if ver and b_str:
+            return f"velocity-{ver}-{b_str}.jar"
+        return f"velocity-{ver}.jar" if ver else "velocity.jar"
+    if stype == "youer":
+        if ver and b_str and b_str.lower() != "latest":
+            return f"youer-{ver}-{b_str}.jar"
+        return f"youer-{ver}.jar" if ver else "youer.jar"
+    if stype == "neoforge" and ver:
+        return f"neoforge-{ver}-installer.jar"
+    if stype == "forge" and ver and b_str:
+        return f"forge-{ver}-{b_str}-installer.jar"
+    return "server.jar"
+
+
+# ──────────────────────────────────────────────────────────────────
+# セキュリティ検証ヘルパー (パストラバーサル / SSRF 防御)
+# ──────────────────────────────────────────────────────────────────
+_SAFE_VERSION_TOKEN_RE = re.compile(r"^[A-Za-z0-9._+-]{1,128}$")
+_SAFE_FILENAME_RE = re.compile(r"^[A-Za-z0-9._+-]{1,200}$")
+_SAFE_JENKINS_REL_RE = re.compile(r"^[A-Za-z0-9._/-]{1,256}$")
+
+
+def _validate_version_token(value: Optional[str], field_name: str = "version") -> str:
+    """URL パスへ埋め込むバージョン・ビルド識別子を検証し、パストラバーサルやクエリ注入を防ぐ。"""
+    token = (value or "").strip()
+    if not token:
+        raise InvalidDownloadRequestError(f"{field_name} is required")
+    if token in (".", "..") or ".." in token or "/" in token or "\\" in token or "\x00" in token:
+        raise InvalidDownloadRequestError(f"Unsafe {field_name}: {value!r}")
+    if not _SAFE_VERSION_TOKEN_RE.match(token):
+        raise InvalidDownloadRequestError(f"Invalid {field_name}: {value!r}")
+    return token
+
+
+def _validate_safe_filename(filename: Optional[str], fallback: str = "server.jar") -> str:
+    """保存先・URL 末尾のファイル名を検証する (ディレクトリ区切り・.. を拒否)。"""
+    cand = (filename or "").strip() or fallback
+    if (
+        cand in (".", "..")
+        or ".." in cand
+        or "/" in cand
+        or "\\" in cand
+        or "\x00" in cand
+        or not _SAFE_FILENAME_RE.match(cand)
+    ):
+        raise InvalidDownloadRequestError(f"Unsafe filename: {filename!r}")
+    return cand
+
+
+def _validate_jenkins_relative_path(
+    rel_path: Optional[str],
+    default: str = BUNGEECORD_DEFAULT_ARTIFACT_PATH,
+) -> str:
+    """Jenkins API の relativePath を検証し、安全な .jar 相対パスのみ許可する。"""
+    cand = (rel_path or "").strip()
+    if not cand:
+        return default
+    if (
+        cand.startswith("/")
+        or "\\" in cand
+        or ".." in cand
+        or not cand.endswith(".jar")
+        or not _SAFE_JENKINS_REL_RE.match(cand)
+    ):
+        logger.warning("Unsafe Jenkins artifact relativePath %r ignored; falling back to %s", rel_path, default)
+        return default
+    return cand
+
+
+def _validate_safe_download_url(url: str) -> str:
+    """外部ダウンロード URL のスキーム・ホスト安全性を検証する (SSRF 対策)。"""
+    cleaned = (url or "").strip()
+    if not cleaned or len(cleaned) > 2048:
+        raise InvalidDownloadRequestError("Download URL is empty or too long")
+    parsed = urlparse(cleaned)
+    if parsed.scheme.lower() not in ("https", "http"):
+        raise InvalidDownloadRequestError(f"Unsupported URL scheme: {parsed.scheme!r}")
+    if parsed.username or parsed.password:
+        raise InvalidDownloadRequestError("Credentials in URL are not allowed")
+    host = (parsed.hostname or "").strip().lower()
+    if not host or host in ("localhost", "localhost.localdomain"):
+        raise InvalidDownloadRequestError(f"Forbidden download host: {host!r}")
+    literal_ok = _check_host_literal_or_none(host)
+    if literal_ok is False:
+        raise InvalidDownloadRequestError(f"Private or loopback IP address is forbidden: {host!r}")
+    return cleaned
+
+
+def _create_api_client(timeout: float = 20.0) -> httpx.AsyncClient:
+    """外部バージョン API 問い合わせ用の標準 AsyncClient を生成する。"""
+    return httpx.AsyncClient(
+        timeout=timeout,
+        follow_redirects=True,
+        headers=dict(DEFAULT_API_HEADERS),
+    )
+
+
+async def _get_with_retry(
+    client: httpx.AsyncClient,
+    url: str,
+    *,
+    retries: int = 2,
+    timeout: float = 20.0,
+    headers: Optional[Dict[str, str]] = None,
+) -> httpx.Response:
+    """一時的なネットワーク障害・HTTP 5xx に対してリトライを行う GET ヘルパー。"""
+    _validate_safe_download_url(url)
+    req_headers = dict(DEFAULT_API_HEADERS)
+    if headers:
+        req_headers.update(headers)
+    last_exc: Optional[BaseException] = None
+    for attempt in range(retries + 1):
+        try:
+            resp = await client.get(url, headers=req_headers, timeout=timeout, follow_redirects=True)
+            if resp.status_code >= 500 and attempt < retries:
+                logger.warning("Upstream HTTP %s from %s (attempt %d/%d)", resp.status_code, url, attempt + 1, retries + 1)
+                await asyncio.sleep(0.25 * (attempt + 1))
+                continue
+            resp.raise_for_status()
+            return resp
+        except httpx.HTTPStatusError:
+            raise
+        except (httpx.HTTPError, OSError) as exc:
+            last_exc = exc
+            if attempt < retries:
+                logger.warning("Transient HTTP error for %s (attempt %d/%d): %s", url, attempt + 1, retries + 1, exc)
+                await asyncio.sleep(0.25 * (attempt + 1))
+                continue
+            raise
+    if last_exc:
+        raise last_exc
+    raise RuntimeError(f"Failed to GET {url}")
+
+
+def _version_sort_key(version_str: str) -> tuple:
+    """Minecraft / 汎用バージョン文字列を新しい順に並べるための比較キー。"""
+    parts = re.split(r"[.\-+_]", (version_str or "").strip())
+    key: list[int] = []
+    for p in parts:
+        if p.isdigit():
+            key.append(int(p))
+        else:
+            m = re.match(r"^(\d+)", p)
+            key.append(int(m.group(1)) if m else -1)
+    # プレリリース識別子 (rc / pre / beta / alpha / snapshot) を同番号の安定版より下位に置く
+    lower = (version_str or "").lower()
+    is_prerelease = any(tag in lower for tag in ("alpha", "beta", "rc", "pre", "snapshot"))
+    return (tuple(key), 0 if is_prerelease else 1, version_str)
 
 
 # ──────────────────────────────────────────────────────────────────
 # NeoForge 用ヘルパー (URL 規則 / version 抽出 / 通知発行)
 # ──────────────────────────────────────────────────────────────────
-NEOFORGE_MAVEN_BASE = "https://maven.neoforged.net/releases/net/neoforged/neoforge"
-
-
 def _build_neoforge_installer_url(neoforge_version: str) -> str:
     """
     NeoForge installer jar のダウンロード URL を規則ベースで生成する。
@@ -39,7 +306,8 @@ def _build_neoforge_installer_url(neoforge_version: str) -> str:
     URL 規則が将来変わった際にもここだけを見れば追跡できるよう、
     文字列組み立てはこの 1 箇所に集約している。
     """
-    return f"{NEOFORGE_MAVEN_BASE}/{neoforge_version}/neoforge-{neoforge_version}-installer.jar"
+    ver = _validate_version_token(neoforge_version, "neoforge_version")
+    return f"{NEOFORGE_MAVEN_BASE}/{ver}/neoforge-{ver}-installer.jar"
 
 
 def _extract_neoforge_version_from_server(server: MinecraftServer) -> Optional[str]:
@@ -62,6 +330,46 @@ def _extract_neoforge_version_from_server(server: MinecraftServer) -> Optional[s
         if part.startswith("neoforge_version="):
             return part.split("=", 1)[1] or None
     return None
+
+
+def _looks_like_neoforge_version(version_str: str) -> bool:
+    """与えられた文字列が MC バージョンではなく NeoForge 自身のバージョンかを判定する。"""
+    v = (version_str or "").strip()
+    if not v or v.startswith("1."):
+        return False
+    head = v.split("+", 1)[0].split("-", 1)[0]
+    parts = head.split(".")
+    if not parts or not parts[0].isdigit():
+        return False
+    major = int(parts[0])
+    if major >= 26:
+        # 新系列 calver: MC は 26.1 / 26.1.2 (2〜3要素)、NeoForge は 26.1.0.5 等 (4要素以上) または suffix 付き
+        return len(parts) >= 4 or "-" in v
+    # 旧系列: NeoForge は 20.4.237 / 21.1.95 (3要素以上)
+    return len(parts) >= 3
+
+
+async def _resolve_neoforge_version_for_mc(
+    mc_version: str,
+    client: httpx.AsyncClient,
+) -> Optional[str]:
+    """MC バージョン (例: '1.21.1') から最新の対応 NeoForge バージョンを解決する。"""
+    resp = await _get_with_retry(client, NEOFORGE_METADATA_XML_URL, timeout=20.0)
+    root = ET.fromstring(resp.text)
+    versioning = root.find("versioning")
+    versions_el = versioning.find("versions") if versioning is not None else None
+    if versions_el is None:
+        return None
+    candidates: list[str] = []
+    for node in versions_el.findall("version"):
+        if node.text and _neoforge_derive_mc_version(node.text.strip()) == mc_version:
+            candidates.append(node.text.strip())
+    if not candidates:
+        return None
+    stable = [c for c in candidates if "-" not in c]
+    pool = stable if stable else candidates
+    pool.sort(key=_version_sort_key, reverse=True)
+    return pool[0]
 
 
 def _i18n_message(key: str, **params: Any) -> str:
@@ -132,48 +440,76 @@ async def _emit_server_setup_notification(
         return notif_id
 
 
-async def _fetch_forge_versions(mc_version: str) -> Dict[str, Any]:
+# ──────────────────────────────────────────────────────────────────
+# 既存 Forge / Bedrock バージョン取得ヘルパー (後方互換維持)
+# ──────────────────────────────────────────────────────────────────
+async def _fetch_forge_versions(
+    mc_version: str,
+    client: Optional[httpx.AsyncClient] = None,
+) -> Dict[str, Any]:
     meta_url = "https://files.minecraftforge.net/net/minecraftforge/forge/maven-metadata.json"
-    try:
-        async with httpx.AsyncClient(timeout=20, follow_redirects=True) as client:
-            resp = await client.get(meta_url)
+    promo_url = "https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json"
+
+    async def _run(c: httpx.AsyncClient) -> Dict[str, Any]:
+        try:
+            resp = await c.get(meta_url, timeout=20, follow_redirects=True)
             resp.raise_for_status()
             data = resp.json()
 
-        forge_builds: list[str] = data.get(mc_version, [])
-        if not forge_builds:
-            for key in data:
-                if key.startswith(mc_version):
-                    forge_builds = data[key]
-                    break
+            forge_builds: list[str] = data.get(mc_version, [])
+            if not forge_builds:
+                for key in data:
+                    if key.startswith(mc_version):
+                        forge_builds = data[key]
+                        break
 
-        if not forge_builds:
+            # files.minecraftforge.net 側に未収録 (26.x 等) の場合は maven-metadata.xml を補完参照
+            if not forge_builds:
+                xml_resp = await c.get(FORGE_METADATA_XML_URL, timeout=20, follow_redirects=True)
+                xml_resp.raise_for_status()
+                root = ET.fromstring(xml_resp.text)
+                versioning = root.find("versioning")
+                versions_el = versioning.find("versions") if versioning is not None else None
+                if versions_el is not None:
+                    raw_all = [v.text.strip() for v in versions_el.findall("version") if v.text]
+                    forge_builds = [v for v in raw_all if v.startswith(f"{mc_version}-")]
+
+            if not forge_builds:
+                return {"latest": None, "recommended": None, "versions": []}
+
+            latest_ver = recommended_ver = None
+            try:
+                promo_resp = await c.get(promo_url, timeout=15, follow_redirects=True)
+                if promo_resp.status_code == 200:
+                    promos = promo_resp.json().get("promos", {})
+                    latest_ver = promos.get(f"{mc_version}-latest")
+                    recommended_ver = promos.get(f"{mc_version}-recommended")
+            except (ValueError, httpx.HTTPError, OSError):
+                pass
+
+            def _strip_mc_prefix(full_ver: str) -> str:
+                prefix = f"{mc_version}-"
+                return full_ver[len(prefix) :] if full_ver.startswith(prefix) else full_ver
+
+            cleaned_builds = [_strip_mc_prefix(b) for b in forge_builds]
+            sorted_builds = sorted(
+                cleaned_builds,
+                key=lambda v: [int(x) for x in re.split(r"[.\-]", v) if x.isdigit()],
+                reverse=True,
+            )
+            return {
+                "latest": latest_ver or (sorted_builds[0] if sorted_builds else None),
+                "recommended": recommended_ver,
+                "versions": sorted_builds[:30],
+            }
+        except (OSError, httpx.HTTPError, ET.ParseError, ValueError) as e:
+            logger.warning("Failed to fetch Forge versions for %s: %s", mc_version, e)
             return {"latest": None, "recommended": None, "versions": []}
 
-        promo_url = "https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json"
-        latest_ver = recommended_ver = None
-        try:
-            async with httpx.AsyncClient(timeout=15) as client:
-                promo = (await client.get(promo_url)).json()
-            promos = promo.get("promos", {})
-            latest_ver = promos.get(f"{mc_version}-latest")
-            recommended_ver = promos.get(f"{mc_version}-recommended")
-        except ValueError:
-            pass
-
-        sorted_builds = sorted(
-            forge_builds,
-            key=lambda v: [int(x) for x in re.split(r"[.\-]", v) if x.isdigit()],
-            reverse=True,
-        )
-        return {
-            "latest": latest_ver,
-            "recommended": recommended_ver,
-            "versions": sorted_builds[:30],
-        }
-    except OSError as e:
-        logger.warning(f"Failed to fetch Forge versions for {mc_version}: {e}")
-        return {"latest": None, "recommended": None, "versions": []}
+    if client is not None:
+        return await _run(client)
+    async with _create_api_client(timeout=20.0) as owned_client:
+        return await _run(owned_client)
 
 
 async def _fetch_bedrock_latest_version(
@@ -204,21 +540,21 @@ async def _fetch_bedrock_latest_version(
             if not stable:
                 return None
             version_str = str(stable).strip()
-            logger.info(f"Bedrock stable[{os_key}]: {version_str}")
+            logger.info("Bedrock stable[%s]: %s", os_key, version_str)
             return version_str
         except Exception as _e:  # noqa: BLE001
-            logger.warning(f"_parse_version error: {_e}")
+            logger.warning("_parse_version error: %s", _e)
             return None
 
     try:
-        logger.info(f"Bedrock Phase1: httpx → {GITHUB_JSON_URL}")
+        logger.info("Bedrock Phase1: httpx → %s", GITHUB_JSON_URL)
         resp = await client.get(
             GITHUB_JSON_URL,
             headers=GITHUB_HEADERS,
             follow_redirects=True,
             timeout=20,
         )
-        logger.info(f"Phase1: HTTP {resp.status_code}")
+        logger.info("Phase1: HTTP %s", resp.status_code)
         if resp.status_code == 200:
             try:
                 json_data = resp.json()
@@ -229,12 +565,12 @@ async def _fetch_bedrock_latest_version(
                 return version
             logger.warning("Phase1: JSON OK but no stable version found")
         else:
-            logger.warning(f"Phase1: HTTP {resp.status_code}")
-    except OSError as e:
-        logger.warning(f"Phase1 failed: {type(e).__name__}: {e}")
+            logger.warning("Phase1: HTTP %s", resp.status_code)
+    except (OSError, httpx.HTTPError) as e:
+        logger.warning("Phase1 failed: %s: %s", type(e).__name__, e)
 
     try:
-        logger.info(f"Bedrock Phase2: curl → {GITHUB_JSON_URL}")
+        logger.info("Bedrock Phase2: curl → %s", GITHUB_JSON_URL)
         curl_cmd = [
             "curl",
             "-s",
@@ -247,14 +583,14 @@ async def _fetch_bedrock_latest_version(
             f"Accept: {GITHUB_HEADERS['Accept']}",
             GITHUB_JSON_URL,
         ]
-        loop = asyncio.get_event_loop()
+        loop = asyncio.get_running_loop()
         proc = await loop.run_in_executor(
             None,
             lambda: _subprocess.run(curl_cmd, capture_output=True, timeout=30),
         )
         if proc.returncode == 0:
             curl_output = proc.stdout.decode("utf-8", errors="replace")
-            logger.info(f"Phase2: curl OK ({len(curl_output)} chars)")
+            logger.info("Phase2: curl OK (%d chars)", len(curl_output))
             try:
                 json_data = _json.loads(curl_output)
             except ValueError:
@@ -265,18 +601,863 @@ async def _fetch_bedrock_latest_version(
             logger.warning("Phase2: JSON OK but no stable version found")
         else:
             stderr_out = proc.stderr.decode("utf-8", errors="replace")[:200]
-            logger.warning(f"Phase2: curl exit {proc.returncode}: {stderr_out}")
+            logger.warning("Phase2: curl exit %s: %s", proc.returncode, stderr_out)
     except FileNotFoundError:
         logger.warning("Phase2: curl not found")
-    except OSError as e:
-        logger.warning(f"Phase2 failed: {type(e).__name__}: {e}")
+    except (OSError, _subprocess.SubprocessError) as e:
+        logger.warning("Phase2 failed: %s: %s", type(e).__name__, e)
 
     logger.error(
         "Bedrock fetch failed: Phase1 (httpx) and Phase2 (curl) both failed. "
-        f"Source: {GITHUB_JSON_URL}. "
-        "Please provide a manual download URL."
+        "Source: %s. Please provide a manual download URL.",
+        GITHUB_JSON_URL,
     )
     return None
+
+
+# ──────────────────────────────────────────────────────────────────
+# 2. 新規 5 サーバーアプリケーションのバージョン一覧・ビルド一覧取得
+# ──────────────────────────────────────────────────────────────────
+async def fetch_purpur_versions(client: Optional[httpx.AsyncClient] = None) -> list[str]:
+    """Purpur の対応 Minecraft バージョン一覧を新しい順 (降順) で取得する。"""
+
+    async def _run(c: httpx.AsyncClient) -> list[str]:
+        resp = await _get_with_retry(c, PURPUR_API_BASE, timeout=15.0)
+        data = resp.json()
+        raw = [str(v).strip() for v in data.get("versions", []) if v]
+        return list(reversed(raw))
+
+    if client is not None:
+        return await _run(client)
+    async with _create_api_client(timeout=15.0) as owned_client:
+        return await _run(owned_client)
+
+
+async def fetch_purpur_builds(
+    version: str,
+    client: Optional[httpx.AsyncClient] = None,
+) -> Dict[str, Any]:
+    """指定 Minecraft バージョンの Purpur ビルド一覧と最新ビルド番号を取得する。"""
+    ver = _validate_version_token(version, "version")
+
+    async def _run(c: httpx.AsyncClient) -> Dict[str, Any]:
+        try:
+            resp = await _get_with_retry(c, f"{PURPUR_API_BASE}/{ver}", timeout=15.0)
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code == 404:
+                raise VersionNotFoundError(f"Purpur version {ver} not found") from None
+            raise
+        data = resp.json()
+        builds_obj = data.get("builds", {}) if isinstance(data, dict) else {}
+        all_builds = [str(b).strip() for b in builds_obj.get("all", []) if b is not None and str(b).strip()]
+        latest_raw = builds_obj.get("latest")
+        latest = str(latest_raw).strip() if latest_raw is not None and str(latest_raw).strip() else (
+            all_builds[-1] if all_builds else None
+        )
+        return {
+            "builds": list(reversed(all_builds)),
+            "latest": latest,
+        }
+
+    if client is not None:
+        return await _run(client)
+    async with _create_api_client(timeout=15.0) as owned_client:
+        return await _run(owned_client)
+
+
+def _papermc_version_sort_key(v: str) -> list[int]:
+    """PaperMC バージョン文字列のセマンティック比較用キー (降順ソートに使用)。"""
+    parts = str(v).replace("-", ".").split(".")
+    res: list[int] = []
+    for p in parts:
+        try:
+            res.append(int(p))
+        except ValueError:
+            res.append(0)
+    return res
+
+
+async def fetch_papermc_fill_versions(
+    project: str,
+    client: Optional[httpx.AsyncClient] = None,
+) -> list[str]:
+    """PaperMC Fill v3 API から指定プロジェクトのバージョン一覧を新しい順で取得する。"""
+    proj = _validate_version_token(project, "project")
+    url = f"{PAPERMC_FILL_V3_BASE}/projects/{proj}"
+
+    async def _run(c: httpx.AsyncClient) -> list[str]:
+        resp = await _get_with_retry(c, url, timeout=15.0)
+        data = resp.json()
+        versions_data = data.get("versions", {}) if isinstance(data, dict) else {}
+        extracted: list[str] = []
+
+        if isinstance(versions_data, dict):
+            for group_versions in versions_data.values():
+                if isinstance(group_versions, list):
+                    for v in group_versions:
+                        v_str = (
+                            v
+                            if isinstance(v, str)
+                            else (v.get("version") or v.get("id") if isinstance(v, dict) else None)
+                        )
+                        if v_str and str(v_str).strip() and str(v_str).strip() not in extracted:
+                            extracted.append(str(v_str).strip())
+        elif isinstance(versions_data, list):
+            for v in versions_data:
+                v_str = (
+                    v
+                    if isinstance(v, str)
+                    else (v.get("version") or v.get("id") if isinstance(v, dict) else None)
+                )
+                if v_str and str(v_str).strip() and str(v_str).strip() not in extracted:
+                    extracted.append(str(v_str).strip())
+
+        stable = [
+            v for v in extracted
+            if not any(x in v.lower() for x in ["-rc", "-pre", "-snapshot", "-alpha", "-beta"])
+        ]
+        stable.sort(key=_papermc_version_sort_key, reverse=True)
+        all_sorted = sorted(extracted, key=_papermc_version_sort_key, reverse=True)
+        if stable:
+            rem = [v for v in all_sorted if v not in stable]
+            return stable + rem
+        return all_sorted
+
+    if client is not None:
+        return await _run(client)
+    async with _create_api_client(timeout=15.0) as owned_client:
+        return await _run(owned_client)
+
+
+async def fetch_papermc_fill_builds(
+    project: str,
+    version: str,
+    client: Optional[httpx.AsyncClient] = None,
+) -> Dict[str, Any]:
+    """PaperMC Fill v3 API から指定バージョンのビルド一覧を取得する。"""
+    proj = _validate_version_token(project, "project")
+    ver = _validate_version_token(version, "version")
+    url = f"{PAPERMC_FILL_V3_BASE}/projects/{proj}/versions/{ver}/builds"
+
+    async def _run(c: httpx.AsyncClient) -> Dict[str, Any]:
+        try:
+            resp = await _get_with_retry(c, url, timeout=15.0)
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code == 404:
+                return {"builds": [], "latest": None}
+            raise
+        data = resp.json()
+
+        raw_builds: list[Any] = []
+        if isinstance(data, list):
+            raw_builds = data
+        elif isinstance(data, dict):
+            if data.get("ok") is False:
+                return {"builds": [], "latest": None}
+            raw_builds = data.get("builds", [])
+
+        items: list[Dict[str, Any]] = []
+        for entry in raw_builds:
+            if isinstance(entry, dict):
+                b_num = entry.get("id") or entry.get("build")
+                if b_num is None:
+                    continue
+                channel = str(entry.get("channel", "default")).upper()
+                downloads = entry.get("downloads", {}) if isinstance(entry.get("downloads"), dict) else {}
+                dl_info = downloads.get("server:default") or downloads.get("application") or {}
+                dl_url = dl_info.get("url") if isinstance(dl_info, dict) else None
+                dl_name = dl_info.get("name") if isinstance(dl_info, dict) else f"{proj}-{ver}-{b_num}.jar"
+                items.append({
+                    "build": int(b_num),
+                    "channel": channel.lower(),
+                    "promoted": False,
+                    "downloads": downloads,
+                    "download_url": dl_url,
+                    "jar_name": dl_name,
+                })
+            elif isinstance(entry, int) or (isinstance(entry, str) and entry.isdigit()):
+                b_int = int(entry)
+                items.append({
+                    "build": b_int,
+                    "channel": "default",
+                    "promoted": False,
+                    "downloads": {},
+                    "download_url": None,
+                    "jar_name": f"{proj}-{ver}-{b_int}.jar",
+                })
+
+        items.sort(key=lambda x: x["build"], reverse=True)
+        if not items:
+            return {"builds": [], "latest": None}
+
+        stable_items = [b for b in items if b.get("channel") in ("stable", "default")]
+        latest_entry = stable_items[0] if stable_items else items[0]
+        latest_entry["promoted"] = True
+
+        return {
+            "builds": items,
+            "latest": latest_entry["build"],
+            "latest_download_url": latest_entry.get("download_url"),
+            "latest_jar_name": latest_entry.get("jar_name"),
+        }
+
+    if client is not None:
+        return await _run(client)
+    async with _create_api_client(timeout=15.0) as owned_client:
+        return await _run(owned_client)
+
+
+async def fetch_paper_versions(client: Optional[httpx.AsyncClient] = None) -> list[str]:
+    """Paper のバージョン一覧を PaperMC Fill v3 API から新しい順で取得する。"""
+    return await fetch_papermc_fill_versions("paper", client=client)
+
+
+async def fetch_paper_builds(
+    version: str,
+    client: Optional[httpx.AsyncClient] = None,
+) -> Dict[str, Any]:
+    """指定バージョンの Paper ビルド一覧を PaperMC Fill v3 API から取得する。"""
+    return await fetch_papermc_fill_builds("paper", version, client=client)
+
+
+async def fetch_folia_versions(client: Optional[httpx.AsyncClient] = None) -> list[str]:
+    """Folia の対応 Minecraft バージョン一覧を PaperMC Fill v3 API から新しい順で取得する。"""
+    return await fetch_papermc_fill_versions("folia", client=client)
+
+
+async def fetch_folia_builds(
+    version: str,
+    client: Optional[httpx.AsyncClient] = None,
+) -> Dict[str, Any]:
+    """指定バージョンの Folia ビルド一覧を PaperMC Fill v3 API から取得する。"""
+    return await fetch_papermc_fill_builds("folia", version, client=client)
+
+
+async def fetch_velocity_versions(client: Optional[httpx.AsyncClient] = None) -> list[str]:
+    """Velocity 自身のバージョン一覧を PaperMC Fill v3 API から新しい順で取得する。"""
+    return await fetch_papermc_fill_versions("velocity", client=client)
+
+
+async def fetch_velocity_builds(
+    version: str,
+    client: Optional[httpx.AsyncClient] = None,
+) -> Dict[str, Any]:
+    """指定 Velocity バージョンのビルド一覧を PaperMC Fill v3 API から取得する。"""
+    return await fetch_papermc_fill_builds("velocity", version, client=client)
+
+
+async def fetch_bungeecord_versions(client: Optional[httpx.AsyncClient] = None) -> list[str]:
+    """SpigotMC 公式 Jenkins API から BungeeCord の成功ビルド番号一覧を取得する。
+
+    先頭に ``"latest"`` を含め、その後に新しい順の成功ビルド番号文字列を並べて返す。
+    API 取得失敗時は安全側フォールバックとして ``["latest"]`` を返す。
+    """
+    jenkins_list_url = f"{BUNGEECORD_JENKINS_BASE}/api/json?tree=builds[number,result]{{0,40}}"
+
+    async def _run(c: httpx.AsyncClient) -> list[str]:
+        try:
+            resp = await _get_with_retry(c, jenkins_list_url, timeout=15.0)
+            data = resp.json()
+            builds = data.get("builds", []) if isinstance(data, dict) else []
+            success_numbers: list[int] = []
+            for entry in builds:
+                if not isinstance(entry, dict):
+                    continue
+                if entry.get("result") != "SUCCESS":
+                    continue
+                num = entry.get("number")
+                if isinstance(num, int) or (isinstance(num, str) and num.isdigit()):
+                    success_numbers.append(int(num))
+            success_numbers = sorted(set(success_numbers), reverse=True)
+            return ["latest", *[str(n) for n in success_numbers]]
+        except (httpx.HTTPError, OSError, ValueError) as exc:
+            logger.warning("BungeeCord Jenkins version list fetch failed, falling back to ['latest']: %s", exc)
+            return ["latest"]
+
+    if client is not None:
+        return await _run(client)
+    async with _create_api_client(timeout=15.0) as owned_client:
+        return await _run(owned_client)
+
+
+def _extract_youer_versions_payload(payload: Any) -> list[str]:
+    """MohistMC Youer バージョン API の複数レスポンス形式からバージョン配列を抽出する。"""
+    raw_items: Any = []
+    if isinstance(payload, list):
+        raw_items = payload
+    elif isinstance(payload, dict):
+        raw_items = payload.get("versions", [])
+    if not isinstance(raw_items, list):
+        return []
+
+    extracted: list[str] = []
+    for item in raw_items:
+        val = ""
+        if isinstance(item, str):
+            val = item.strip()
+        elif isinstance(item, dict):
+            val = str(item.get("name") or item.get("version") or item.get("minecraft_version") or "").strip()
+        if val and val not in extracted:
+            extracted.append(val)
+    return extracted
+
+
+async def fetch_youer_versions(client: Optional[httpx.AsyncClient] = None) -> list[str]:
+    """MohistMC 公式 REST API (失敗・空時は v2 フォールバック) から Youer のバージョン一覧を新しい順で返す。"""
+    primary_url = f"{YOUER_API_BASE}/project/youer/versions"
+    fallback_url = f"{YOUER_LEGACY_API_BASE}/projects/youer"
+
+    async def _run(c: httpx.AsyncClient) -> list[str]:
+        versions: list[str] = []
+        try:
+            resp = await _get_with_retry(c, primary_url, timeout=15.0)
+            versions = _extract_youer_versions_payload(resp.json())
+        except (httpx.HTTPError, OSError, ValueError) as exc:
+            logger.warning("Youer primary versions API (%s) failed, trying legacy fallback: %s", primary_url, exc)
+
+        if not versions:
+            resp_fb = await _get_with_retry(c, fallback_url, timeout=15.0)
+            versions = _extract_youer_versions_payload(resp_fb.json())
+
+        return sorted(versions, key=_version_sort_key, reverse=True)
+
+    if client is not None:
+        return await _run(client)
+    async with _create_api_client(timeout=15.0) as owned_client:
+        return await _run(owned_client)
+
+
+# ──────────────────────────────────────────────────────────────────
+# 3. 全 11 サーバーアプリケーション統一 URL 解決関数 (プレビュー & 実 DL 共通)
+# ──────────────────────────────────────────────────────────────────
+async def _resolve_papermc_fill_v3_url(
+    client: httpx.AsyncClient,
+    project: str,
+    version: str,
+    build: Optional[str | int] = None,
+) -> str:
+    """PaperMC Fill v3 API (paper / folia / velocity) から最終ダウンロード URL を解決する。
+    Fill v3 が一時的に利用不能な場合は PaperMC API v2 にフォールバックする。
+    """
+    proj = _validate_version_token(project, "project")
+    ver = _validate_version_token(version, "version")
+
+    explicit_build: Optional[int] = None
+    if build is not None and str(build).strip() != "" and str(build).strip().lower() != "latest":
+        b_tok = _validate_version_token(str(build), "build")
+        if not b_tok.isdigit():
+            raise InvalidDownloadRequestError(f"Invalid {proj} build number: {build!r}")
+        explicit_build = int(b_tok)
+
+    try:
+        builds_data = await fetch_papermc_fill_builds(proj, ver, client=client)
+        items = builds_data.get("builds", [])
+        if not items:
+            raise VersionNotFoundError(f"No builds found for {proj} {ver}")
+
+        selected: Optional[Dict[str, Any]] = None
+        if explicit_build is not None:
+            selected = next((b for b in items if b["build"] == explicit_build), None)
+            if selected is None:
+                raise VersionNotFoundError(f"{proj} {ver} build {explicit_build} not found")
+        else:
+            latest_id = builds_data.get("latest")
+            selected = next((b for b in items if b["build"] == latest_id), items[0])
+
+        downloads = selected.get("downloads", {}) if isinstance(selected.get("downloads"), dict) else {}
+        dl_info = downloads.get("server:default") or downloads.get("application") or {}
+        dl_url = dl_info.get("url") if isinstance(dl_info, dict) else selected.get("download_url")
+
+        if not dl_url:
+            detail_url = f"{PAPERMC_FILL_V3_BASE}/projects/{proj}/versions/{ver}/builds/{selected['build']}"
+            try:
+                detail_resp = await _get_with_retry(client, detail_url, timeout=15.0)
+                detail_data = detail_resp.json()
+                dls = detail_data.get("downloads", {}) if isinstance(detail_data, dict) else {}
+                d_info = dls.get("server:default") or dls.get("application") or {}
+                dl_url = d_info.get("url") if isinstance(d_info, dict) else None
+            except Exception as exc:  # noqa: BLE001
+                logger.debug(
+                    "PaperMC Fill v3 build detail fallback failed for %s %s build %s: %s",
+                    proj, ver, selected["build"], exc
+                )
+
+        if dl_url:
+            return _validate_safe_download_url(str(dl_url))
+    except (httpx.HTTPError, OSError, ValueError, KeyError) as fill_exc:
+        logger.debug(
+            "PaperMC Fill v3 URL lookup failed for %s %s (trying v2 fallback): %s",
+            proj, ver, fill_exc
+        )
+        return await _resolve_papermc_v2_jar_url(
+            client,
+            base_url=f"https://api.papermc.io/v2/projects/{proj}",
+            project=proj,
+            version=ver,
+            build=explicit_build,
+            prefer_default_channel=True,
+        )
+
+    jar_name = selected.get("jar_name") or f"{proj}-{ver}-{selected['build']}.jar"
+    fallback_url = (
+        f"https://fill-data.papermc.io/v3/projects/{proj}/versions/{ver}/builds/"
+        f"{selected['build']}/downloads/{jar_name}"
+    )
+    return _validate_safe_download_url(fallback_url)
+
+
+async def _resolve_papermc_v2_jar_url(
+    client: httpx.AsyncClient,
+    *,
+    base_url: str,
+    project: str,
+    version: str,
+    build: Optional[str | int] = None,
+    prefer_default_channel: bool = True,
+) -> str:
+    """PaperMC API v2 (paper / folia / velocity) から最終ダウンロード URL を解決する (フォールバック用)。"""
+    ver = _validate_version_token(version, "version")
+    builds_url = f"{base_url}/versions/{ver}/builds"
+    try:
+        resp = await _get_with_retry(client, builds_url, timeout=15.0)
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code == 404:
+            raise VersionNotFoundError(f"{project} version {ver} not found") from None
+        raise
+
+    data = resp.json()
+    builds = data.get("builds", []) if isinstance(data, dict) else []
+    if not builds:
+        raise VersionNotFoundError(f"No builds found for {project} {ver}")
+
+    selected_entry: Optional[Dict[str, Any]] = None
+    if build is not None and str(build).strip() != "" and str(build).strip().lower() != "latest":
+        target_b = _validate_version_token(str(build), "build")
+        for entry in builds:
+            if isinstance(entry, dict) and str(entry.get("build")) == target_b:
+                selected_entry = entry
+                break
+            if isinstance(entry, int) and str(entry) == target_b:
+                selected_entry = {"build": entry, "downloads": {}}
+                break
+        if selected_entry is None:
+            raise VersionNotFoundError(f"{project} {ver} build {target_b} not found")
+    else:
+        dict_builds = [b for b in builds if isinstance(b, dict) and b.get("build") is not None]
+        if dict_builds:
+            if prefer_default_channel:
+                default_builds = [b for b in dict_builds if b.get("channel") in ("default", "stable")]
+                selected_entry = default_builds[-1] if default_builds else dict_builds[-1]
+            else:
+                selected_entry = dict_builds[-1]
+        else:
+            last_raw = builds[-1]
+            selected_entry = {"build": last_raw, "downloads": {}}
+
+    build_num_raw = selected_entry.get("build")
+    build_number = _validate_version_token(str(build_num_raw), "build")
+    downloads = selected_entry.get("downloads", {})
+    app_dl = downloads.get("application", {}) if isinstance(downloads, dict) else {}
+    raw_name = app_dl.get("name") if isinstance(app_dl, dict) else None
+    fallback_name = f"{project}-{ver}-{build_number}.jar"
+    file_name = _validate_safe_filename(raw_name or fallback_name, fallback_name)
+    return _validate_safe_download_url(f"{base_url}/versions/{ver}/builds/{build_number}/downloads/{file_name}")
+
+
+async def _resolve_paper_url(
+    client: httpx.AsyncClient,
+    version: str,
+    build: Optional[str | int] = None,
+) -> str:
+    """Paper の URL 解決: PaperMC Fill v3 API を使用する。"""
+    return await _resolve_papermc_fill_v3_url(client, "paper", version, build=build)
+
+
+async def _resolve_purpur_url(
+    client: httpx.AsyncClient,
+    version: str,
+    build: Optional[str | int] = None,
+) -> str:
+    """Purpur のダウンロード URL を解決する。"""
+    ver = _validate_version_token(version, "version")
+    if build is not None and str(build).strip() != "" and str(build).strip().lower() != "latest":
+        b_tok = _validate_version_token(str(build), "build")
+        return _validate_safe_download_url(f"{PURPUR_API_BASE}/{ver}/{b_tok}/download")
+
+    try:
+        resp = await _get_with_retry(client, f"{PURPUR_API_BASE}/{ver}", timeout=15.0)
+        data = resp.json()
+        latest_build = (data.get("builds", {}) if isinstance(data, dict) else {}).get("latest")
+        if latest_build is not None and str(latest_build).strip():
+            b_tok = _validate_version_token(str(latest_build), "build")
+            return _validate_safe_download_url(f"{PURPUR_API_BASE}/{ver}/{b_tok}/download")
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code == 404:
+            raise VersionNotFoundError(f"Purpur version {ver} not found") from None
+        logger.warning("Purpur build metadata lookup failed for %s, using /latest/download: %s", ver, exc)
+    except (httpx.HTTPError, OSError, ValueError) as exc:
+        logger.warning("Purpur build metadata lookup failed for %s, using /latest/download: %s", ver, exc)
+
+    return _validate_safe_download_url(f"{PURPUR_API_BASE}/{ver}/latest/download")
+
+
+async def _resolve_bungeecord_url(
+    client: httpx.AsyncClient,
+    version: str = "",
+    build: Optional[str | int] = None,
+) -> str:
+    """SpigotMC 公式 Jenkins API から BungeeCord.jar のアーティファクト URL を解決する。"""
+    raw_target = str(build if build is not None and str(build).strip() != "" else (version or "latest")).strip()
+    if raw_target.startswith("#"):
+        raw_target = raw_target[1:].strip()
+
+    if raw_target == "" or raw_target.lower() == "latest":
+        api_url = f"{BUNGEECORD_JENKINS_BASE}/lastSuccessfulBuild/api/json"
+        try:
+            resp = await _get_with_retry(client, api_url, timeout=15.0)
+            data = resp.json()
+            build_num = data.get("number") if isinstance(data, dict) else None
+            rel_path = BUNGEECORD_DEFAULT_ARTIFACT_PATH
+            for art in (data.get("artifacts", []) if isinstance(data, dict) else []):
+                if isinstance(art, dict) and art.get("fileName") == "BungeeCord.jar":
+                    rel_path = _validate_jenkins_relative_path(art.get("relativePath"))
+                    break
+            if build_num is not None and str(build_num).isdigit():
+                return _validate_safe_download_url(
+                    f"{BUNGEECORD_JENKINS_BASE}/{int(build_num)}/artifact/{rel_path}"
+                )
+        except (httpx.HTTPError, OSError, ValueError) as exc:
+            logger.warning("BungeeCord lastSuccessfulBuild lookup failed, using direct fallback URL: %s", exc)
+        return _validate_safe_download_url(
+            f"{BUNGEECORD_JENKINS_BASE}/lastSuccessfulBuild/artifact/{BUNGEECORD_DEFAULT_ARTIFACT_PATH}"
+        )
+
+    if not raw_target.isdigit() or len(raw_target) > 10:
+        raise InvalidDownloadRequestError(f"Invalid BungeeCord build number: {raw_target!r}")
+
+    build_num_str = str(int(raw_target))
+    rel_path = BUNGEECORD_DEFAULT_ARTIFACT_PATH
+    try:
+        resp = await _get_with_retry(client, f"{BUNGEECORD_JENKINS_BASE}/{build_num_str}/api/json", timeout=15.0)
+        data = resp.json()
+        for art in (data.get("artifacts", []) if isinstance(data, dict) else []):
+            if isinstance(art, dict) and art.get("fileName") == "BungeeCord.jar":
+                rel_path = _validate_jenkins_relative_path(art.get("relativePath"))
+                break
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code == 404:
+            raise VersionNotFoundError(f"BungeeCord build {build_num_str} not found") from None
+        logger.warning(
+            "BungeeCord build %s metadata lookup failed, using default relativePath: %s",
+            build_num_str,
+            exc,
+        )
+    except (httpx.HTTPError, OSError, ValueError) as exc:
+        logger.warning(
+            "BungeeCord build %s metadata lookup failed, using default relativePath: %s",
+            build_num_str,
+            exc,
+        )
+
+    return _validate_safe_download_url(f"{BUNGEECORD_JENKINS_BASE}/{build_num_str}/artifact/{rel_path}")
+
+
+def _extract_youer_build_id(entry: Any) -> Optional[str]:
+    """Youer ビルドオブジェクトからビルド識別子を抽出する。"""
+    if not isinstance(entry, dict):
+        return None
+    raw = entry.get("id")
+    if raw is None:
+        raw = entry.get("number")
+    if raw is None:
+        raw = entry.get("build")
+    if raw is None or str(raw).strip() == "":
+        return None
+    try:
+        return _validate_version_token(str(raw).strip(), "build")
+    except InvalidDownloadRequestError:
+        return None
+
+
+async def _resolve_youer_url(
+    client: httpx.AsyncClient,
+    version: str,
+    build: Optional[str | int] = None,
+) -> str:
+    """MohistMC 公式 REST API (およびレガシー v2 フォールバック) から Youer のダウンロード URL を解決する。"""
+    ver = _validate_version_token(version, "version")
+    if build is not None and str(build).strip() != "" and str(build).strip().lower() != "latest":
+        b_tok = _validate_version_token(str(build), "build")
+        return _validate_safe_download_url(f"{YOUER_API_BASE}/project/youer/{ver}/builds/{b_tok}/download")
+
+    primary_reachable = False
+    latest_meta_url = f"{YOUER_API_BASE}/project/youer/{ver}/builds/latest"
+    try:
+        resp = await _get_with_retry(client, latest_meta_url, timeout=15.0, retries=1)
+        primary_reachable = True
+        try:
+            payload = resp.json()
+        except ValueError:
+            payload = None
+        b_id = _extract_youer_build_id(payload)
+        if b_id:
+            return _validate_safe_download_url(f"{YOUER_API_BASE}/project/youer/{ver}/builds/{b_id}/download")
+        return _validate_safe_download_url(f"{YOUER_API_BASE}/project/youer/{ver}/builds/latest/download")
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code < 500:
+            primary_reachable = True
+            logger.debug("Youer /builds/latest returned HTTP %s for %s; checking /builds list", exc.response.status_code, ver)
+        else:
+            logger.warning("Youer primary /builds/latest server error for %s: %s", ver, exc)
+    except (httpx.HTTPError, OSError) as exc:
+        logger.warning("Youer primary API (%s) unreachable for %s: %s", latest_meta_url, ver, exc)
+
+    if primary_reachable:
+        builds_list_url = f"{YOUER_API_BASE}/project/youer/{ver}/builds"
+        try:
+            resp_list = await _get_with_retry(client, builds_list_url, timeout=15.0, retries=1)
+            payload_list = resp_list.json()
+            entries = payload_list if isinstance(payload_list, list) else (
+                payload_list.get("builds", []) if isinstance(payload_list, dict) else []
+            )
+            if isinstance(entries, list) and entries:
+                b_id = _extract_youer_build_id(entries[-1]) or _extract_youer_build_id(entries[0])
+                if b_id:
+                    return _validate_safe_download_url(f"{YOUER_API_BASE}/project/youer/{ver}/builds/{b_id}/download")
+            return _validate_safe_download_url(f"{YOUER_API_BASE}/project/youer/{ver}/builds/latest/download")
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code == 404:
+                raise VersionNotFoundError(f"Youer version {ver} not found") from None
+        except (httpx.HTTPError, OSError, ValueError) as exc:
+            logger.warning("Youer /builds list lookup failed for %s: %s", ver, exc)
+
+    # api.mohistmc.com 側が応答しない場合のレガシーフォールバック URL
+    return _validate_safe_download_url(f"{YOUER_LEGACY_API_BASE}/projects/youer/{ver}/builds/latest/download")
+
+
+async def resolve_download_url(
+    server_type: str,
+    version: str = "",
+    *,
+    build: Optional[str | int] = None,
+    forge_version: Optional[str] = None,
+    neoforge_version: Optional[str] = None,
+    loader_version: Optional[str] = None,
+    installer_version: Optional[str] = None,
+    bedrock_manual_url: Optional[str] = None,
+    allow_latest_fallback: bool = False,
+    client: Optional[httpx.AsyncClient] = None,
+) -> str:
+    """全 11 種類の server_type に対して、実ファイルをダウンロードせず最終ダウンロード URL を解決する。
+
+    プレビュー表示 API と実際のサーバー構築ダウンロード処理の双方が本関数を単一ソースとして呼び出すため、
+    プレビューされる URL と実際に取得される URL は完全に一致する。
+    """
+    stype = (server_type or "").strip().lower()
+    if stype not in ALLOWED_SERVER_TYPES:
+        raise InvalidDownloadRequestError(f"Unsupported server_type: {server_type!r}")
+
+    ver_raw = (version or "").strip()
+
+    # ── HTTP 通信不要で確定できるケースはクライアント生成前に即時解決 ──
+    if stype == "neoforge":
+        nf_explicit = (neoforge_version or loader_version or "").strip()
+        if nf_explicit:
+            return _build_neoforge_installer_url(nf_explicit)
+        if ver_raw and _looks_like_neoforge_version(ver_raw):
+            return _build_neoforge_installer_url(ver_raw)
+
+    if stype == "forge":
+        fv_explicit = (forge_version or loader_version or (str(build) if build is not None else "")).strip()
+        if ver_raw and fv_explicit:
+            mc_tok = _validate_version_token(ver_raw, "version")
+            fv_tok = _validate_version_token(fv_explicit, "forge_version")
+            installer_name = f"forge-{mc_tok}-{fv_tok}-installer.jar"
+            return _validate_safe_download_url(f"{FORGE_MAVEN_BASE}/{mc_tok}-{fv_tok}/{installer_name}")
+
+    if stype == "fabric":
+        fb_loader = (loader_version or "").strip()
+        fb_installer = (installer_version or "").strip()
+        if ver_raw and fb_loader and fb_installer:
+            mc_tok = _validate_version_token(ver_raw, "version")
+            ld_tok = _validate_version_token(fb_loader, "loader_version")
+            in_tok = _validate_version_token(fb_installer, "installer_version")
+            return _validate_safe_download_url(
+                f"{FABRIC_META_BASE}/loader/{mc_tok}/{ld_tok}/{in_tok}/server/jar"
+            )
+
+    if stype == "bedrock":
+        if bedrock_manual_url and bedrock_manual_url.strip():
+            return _validate_safe_download_url(bedrock_manual_url.strip())
+        if ver_raw and ver_raw.lower() != "latest":
+            bv_tok = _validate_version_token(ver_raw, "bedrock_version")
+            bin_dir = "bin-win" if platform.system().lower() == "windows" else "bin-linux"
+            return _validate_safe_download_url(
+                f"https://www.minecraft.net/bedrockdedicatedserver/{bin_dir}/bedrock-server-{bv_tok}.zip"
+            )
+
+    async def _resolve_with_client(c: httpx.AsyncClient) -> str:
+        if stype == "vanilla":
+            resp = await _get_with_retry(c, MOJANG_MANIFEST_URL, timeout=15.0)
+            data = resp.json()
+            versions = data.get("versions", [])
+            ver_info = None
+            if ver_raw and ver_raw.lower() != "latest":
+                mc_tok = _validate_version_token(ver_raw, "version")
+                ver_info = next((v for v in versions if v.get("id") == mc_tok), None)
+                if not ver_info and allow_latest_fallback:
+                    latest_rel = data.get("latest", {}).get("release", "")
+                    ver_info = next((v for v in versions if v.get("id") == latest_rel), None)
+            else:
+                latest_rel = data.get("latest", {}).get("release", "")
+                ver_info = next((v for v in versions if v.get("id") == latest_rel), None)
+
+            if not ver_info or not ver_info.get("url"):
+                raise VersionNotFoundError(f"Version {ver_raw or 'latest'} not found in Mojang manifest")
+
+            ver_detail_url = _validate_safe_download_url(str(ver_info["url"]))
+            ver_resp = await _get_with_retry(c, ver_detail_url, timeout=15.0)
+            dl_url = ver_resp.json().get("downloads", {}).get("server", {}).get("url")
+            if not dl_url:
+                raise VersionNotFoundError(f"Server download URL not available for Vanilla {ver_info.get('id')}")
+            return _validate_safe_download_url(str(dl_url))
+
+        if stype == "paper":
+            return await _resolve_paper_url(c, ver_raw, build=build)
+
+        if stype == "purpur":
+            return await _resolve_purpur_url(c, ver_raw, build=build)
+
+        if stype == "folia":
+            return await _resolve_papermc_fill_v3_url(
+                c,
+                project="folia",
+                version=ver_raw,
+                build=build,
+            )
+
+        if stype == "velocity":
+            eff_ver = ver_raw
+            if not eff_ver or eff_ver.lower() == "latest":
+                v_list = await fetch_velocity_versions(client=c)
+                if not v_list:
+                    raise VersionNotFoundError("No Velocity versions available")
+                eff_ver = v_list[0]
+            return await _resolve_papermc_fill_v3_url(
+                c,
+                project="velocity",
+                version=eff_ver,
+                build=build,
+            )
+
+        if stype == "bungeecord":
+            return await _resolve_bungeecord_url(c, ver_raw, build=build)
+
+        if stype == "youer":
+            return await _resolve_youer_url(c, ver_raw, build=build)
+
+        if stype == "forge":
+            mc_tok = _validate_version_token(ver_raw, "version")
+            fv_meta = await _fetch_forge_versions(mc_tok, client=c)
+            resolved_fv = (
+                fv_meta.get("recommended")
+                or fv_meta.get("latest")
+                or (fv_meta["versions"][0] if fv_meta.get("versions") else None)
+            )
+            if not resolved_fv:
+                raise VersionNotFoundError(f"No Forge version found for MC {mc_tok}")
+            fv_tok = _validate_version_token(str(resolved_fv), "forge_version")
+            installer_name = f"forge-{mc_tok}-{fv_tok}-installer.jar"
+            return _validate_safe_download_url(f"{FORGE_MAVEN_BASE}/{mc_tok}-{fv_tok}/{installer_name}")
+
+        if stype == "neoforge":
+            mc_tok = _validate_version_token(ver_raw, "version")
+            resolved_nf = await _resolve_neoforge_version_for_mc(mc_tok, c)
+            if not resolved_nf:
+                raise VersionNotFoundError(f"No NeoForge version found for MC {mc_tok}")
+            return _build_neoforge_installer_url(resolved_nf)
+
+        if stype == "fabric":
+            mc_tok = _validate_version_token(ver_raw, "version")
+            fb_loader = (loader_version or "").strip()
+            fb_installer = (installer_version or "").strip()
+
+            if not fb_loader:
+                try:
+                    r_ld = await _get_with_retry(c, f"{FABRIC_META_BASE}/loader/{mc_tok}", timeout=15.0)
+                    loaders = r_ld.json()
+                    if isinstance(loaders, list) and loaders:
+                        stable_ld = next(
+                            (
+                                e["loader"]["version"]
+                                for e in loaders
+                                if isinstance(e, dict)
+                                and isinstance(e.get("loader"), dict)
+                                and e["loader"].get("stable")
+                            ),
+                            None,
+                        )
+                        fb_loader = stable_ld or loaders[0]["loader"]["version"]
+                except (httpx.HTTPError, OSError, ValueError, KeyError) as exc:
+                    logger.warning("Fabric loader list error for %s: %s", mc_tok, exc)
+
+            if not fb_installer:
+                try:
+                    r_in = await _get_with_retry(c, f"{FABRIC_META_BASE}/installer", timeout=15.0)
+                    installers = r_in.json()
+                    if isinstance(installers, list) and installers:
+                        stable_in = next(
+                            (i["version"] for i in installers if isinstance(i, dict) and i.get("stable")),
+                            None,
+                        )
+                        fb_installer = stable_in or installers[0]["version"]
+                except (httpx.HTTPError, OSError, ValueError, KeyError) as exc:
+                    logger.warning("Fabric installer list error: %s", exc)
+
+            if not fb_loader or not fb_installer:
+                raise VersionNotFoundError(
+                    f"Could not resolve Fabric versions for MC {mc_tok}: "
+                    f"loader={fb_loader!r} installer={fb_installer!r}"
+                )
+
+            ld_tok = _validate_version_token(fb_loader, "loader_version")
+            in_tok = _validate_version_token(fb_installer, "installer_version")
+            return _validate_safe_download_url(
+                f"{FABRIC_META_BASE}/loader/{mc_tok}/{ld_tok}/{in_tok}/server/jar"
+            )
+
+        if stype == "bedrock":
+            bedrock_ver = await _fetch_bedrock_latest_version(c)
+            if not bedrock_ver:
+                raise VersionNotFoundError(_i18n_message("api.servers.bedrock_manual_url_failed"))
+            bv_tok = _validate_version_token(bedrock_ver, "bedrock_version")
+            bin_dir = "bin-win" if platform.system().lower() == "windows" else "bin-linux"
+            return _validate_safe_download_url(
+                f"https://www.minecraft.net/bedrockdedicatedserver/{bin_dir}/bedrock-server-{bv_tok}.zip"
+            )
+
+        raise InvalidDownloadRequestError(f"Unsupported server_type: {stype}")
+
+    if client is not None:
+        return await _resolve_with_client(client)
+    async with _create_api_client(timeout=20.0) as owned_client:
+        return await _resolve_with_client(owned_client)
+
+
+def extract_filename_from_resolved_url(
+    server_type: str,
+    download_url: str,
+    version: str = "",
+) -> str:
+    """解決済み URL から表示・保存用の代表ファイル名を推定する。"""
+    stype = (server_type or "").strip().lower()
+    tail = urlparse(download_url).path.rstrip("/").rsplit("/", 1)[-1]
+    if tail.endswith((".jar", ".zip")):
+        try:
+            return _validate_safe_filename(tail)
+        except InvalidDownloadRequestError:
+            pass
+    return default_jar_filename_for_type(stype, version)
 
 
 # ──────────────────────────────────────────────────────────────────
@@ -284,7 +1465,8 @@ async def _fetch_bedrock_latest_version(
 #   - ダウンロード進捗は 1% 刻みの更新が頻発するため、TaskManager への反映を
 #     時間ベース (0.15s 毎) でスロットルしつつ「必ず変化のたびに細かく記録」する。
 #   - 通知レコードは (全体進捗, フェーズ内進捗) の 2 層で更新する。
-#     * インストーラ不要 (vanilla/paper/fabric/bedrock): DL 進捗を 1〜100 に直結。
+#     * インストーラ不要 (vanilla/paper/purpur/folia/velocity/bungeecord/youer/fabric/bedrock):
+#       DL 進捗を 1〜100 に直結。
 #     * インストーラ必要 (forge/neoforge): DL = 1〜60%、install = 60〜100% に
 #       線形マッピングする。これで 1% → 100% へのジャンプが解消される。
 # ──────────────────────────────────────────────────────────────────
@@ -310,7 +1492,7 @@ class _ProgressReporter:
 
     def emit(self, pct: int, *, force: bool = False) -> None:
         pct = max(0, min(100, int(pct)))
-        now = asyncio.get_event_loop().time()
+        now = asyncio.get_running_loop().time()
         if not force and pct != 100 and (now - self._last_emit) < _DL_PROGRESS_MIN_INTERVAL:
             return
         if pct == self._last_pct:
@@ -323,6 +1505,115 @@ class _ProgressReporter:
 def _installer_overall(downloaded_ratio: float) -> int:
     """forge / neoforge: ダウンロード進捗率 (0..1) → 全体進捗 1..60%。改修④"""
     return max(1, min(60, 1 + int(max(0.0, min(1.0, downloaded_ratio)) * 59)))
+
+
+def _extract_embedded_build_from_jar(server_type: str, mc_version: str, jar_file: str) -> Optional[str]:
+    """jar_file 名 (例: paper-1.21.4-222.jar / purpur-1.21.4-2416.jar) からビルド番号を抽出する。"""
+    jf = (jar_file or "").strip()
+    if not jf:
+        return None
+    ver_esc = re.escape(mc_version) if mc_version else r"[\w.+-]+"
+    pattern = rf"^{re.escape(server_type)}-{ver_esc}-([A-Za-z0-9._+-]+)\.jar$"
+    m = re.match(pattern, jf)
+    if m:
+        return m.group(1)
+    if server_type == "paper":
+        m_legacy = re.search(r"paper-[\d.]+-(.+?)\.jar", jf)
+        if m_legacy and m_legacy.group(1).isdigit():
+            return m_legacy.group(1)
+    return None
+
+
+async def _stream_direct_jar_download(
+    *,
+    client: httpx.AsyncClient,
+    dl_url: str,
+    jar_path: str,
+    task_label: str,
+    server: MinecraftServer,
+    server_type: str,
+    version_display: str,
+    notify_progress_cb: Any,
+    fallback_url: Optional[str] = None,
+) -> None:
+    """単一実行可能 JAR をストリーミング取得してアトミックに保存する共通ヘルパー。"""
+    tmp_path = jar_path + ".part"
+    task = TaskManager.create(
+        label=task_label,
+        task_type="download",
+        server_id=server.id,
+        detail=dl_url,
+    )
+    await notify_progress_cb(
+        1,
+        "servers.server_setup_downloading",
+        server=server.display_name or server.name or "",
+        type=server_type,
+        version=version_display,
+        sub_progress=0,
+        sub_label_key="tasks.phase_downloading",
+    )
+    reporter = _ProgressReporter(task.id, detail=dl_url)
+
+    urls_to_try = [dl_url]
+    if fallback_url and fallback_url != dl_url:
+        urls_to_try.append(fallback_url)
+
+    last_exc: Optional[BaseException] = None
+    for idx, candidate_url in enumerate(urls_to_try):
+        try:
+            req_headers = {"User-Agent": API_USER_AGENT} if server_type != "bedrock" else None
+            async with client.stream(
+                "GET",
+                candidate_url,
+                follow_redirects=True,
+                headers=req_headers,
+            ) as r:
+                r.raise_for_status()
+                total = int(r.headers.get("content-length", 0))
+                downloaded = 0
+                with open(tmp_path, "wb") as f:
+                    async for chunk in r.aiter_bytes(65536):
+                        f.write(chunk)
+                        downloaded += len(chunk)
+                        if total > 0:
+                            pct = max(1, int(downloaded * 100 / total))
+                            reporter.emit(pct)
+                            await notify_progress_cb(
+                                max(1, pct),
+                                "servers.server_setup_downloading",
+                                server=server.display_name or server.name or "",
+                                type=server_type,
+                                version=version_display,
+                                sub_progress=pct,
+                                sub_label_key="tasks.phase_downloading",
+                            )
+            if downloaded <= 0:
+                raise ValueError(f"Downloaded JAR from {candidate_url} is empty")
+            os.replace(tmp_path, jar_path)
+            reporter.emit(100, force=True)
+            TaskManager.done(task.id)
+            return
+        except (httpx.HTTPError, OSError, ValueError) as exc:
+            last_exc = exc
+            if os.path.exists(tmp_path):
+                try:
+                    os.remove(tmp_path)
+                except OSError:
+                    pass
+            if idx + 1 < len(urls_to_try):
+                logger.warning(
+                    "Primary download failed for %s (%s), retrying with fallback URL %s: %s",
+                    server_type,
+                    candidate_url,
+                    urls_to_try[idx + 1],
+                    exc,
+                )
+                continue
+            TaskManager.error(task.id, str(exc)[:200])
+            raise
+    if last_exc:
+        raise last_exc
 
 
 async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str = "") -> bool:
@@ -373,140 +1664,46 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
         async with httpx.AsyncClient(
             timeout=300,
             follow_redirects=True,
-            headers={
-                "User-Agent": (
-                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-                    "AppleWebKit/537.36 (KHTML, like Gecko) "
-                    "Chrome/122.0.0.0 Safari/537.36"
-                ),
-            },
+            headers={"User-Agent": BROWSER_DOWNLOAD_USER_AGENT},
         ) as client:
-            if server_type == "paper":
-                # Extract build number from jar_file if possible (e.g., paper-1.21.4-127.jar)
-                build_num = None
-                m = re.search(r"paper-[\d.]+-(.+?)\.jar", server.jar_file or "")
-                if m and m.group(1).isdigit():
-                    build_num = int(m.group(1))
-
-                if not build_num:
-                    # Fallback to latest build using v3 API
-                    builds_url = f"https://fill.papermc.io/v3/projects/paper/versions/{mc_version}"
-                    resp = await client.get(builds_url)
-                    resp.raise_for_status()
-                    builds_data = resp.json()
-                    build_ids = builds_data.get("builds", [])
-                    if not build_ids:
-                        raise ValueError(f"Paper builds not found for {mc_version}")
-                    build_num = sorted(build_ids, reverse=True)[0]
-
-                # Get build details
-                build_detail_url = f"https://fill.papermc.io/v3/projects/paper/versions/{mc_version}/builds/{build_num}"
-                detail_resp = await client.get(build_detail_url)
-                detail_resp.raise_for_status()
-                build_detail = detail_resp.json()
-
-                downloads = build_detail.get("downloads", {})
-                dl_info = downloads.get("server:default", downloads.get("application", {}))
-                dl_url = dl_info.get("url")
-
-                if not dl_url:
-                    raise ValueError(f"Download URL not found for Paper {mc_version} build {build_num}")
-
-                jar_path = os.path.join(server_dir, server.jar_file)
-                logger.info(f"Downloading Paper JAR (build {build_num}) → {jar_path}")
-                task = TaskManager.create(
-                    label=f"Paper {mc_version} build-{build_num}",
-                    task_type="download",
-                    server_id=server.id,
-                    detail=dl_url,
+            if server_type in ("paper", "vanilla", "purpur", "folia", "velocity", "bungeecord", "youer"):
+                build_hint = _extract_embedded_build_from_jar(server_type, mc_version, server.jar_file or "")
+                dl_url = await resolve_download_url(
+                    server_type,
+                    mc_version,
+                    build=build_hint,
+                    allow_latest_fallback=(server_type == "vanilla"),
+                    client=client,
                 )
-                await _notify_progress(
-                    1,
-                    "servers.server_setup_downloading",
-                    server=server.display_name or server.name or "",
-                    type=server_type,
-                    version=mc_version,
-                    sub_progress=0,
-                    sub_label_key="tasks.phase_downloading",
-                )
-                reporter = _ProgressReporter(task.id, detail=dl_url)
-                async with client.stream("GET", dl_url) as r:
-                    r.raise_for_status()
-                    total = int(r.headers.get("content-length", 0))
-                    downloaded = 0
-                    with open(jar_path, "wb") as f:
-                        async for chunk in r.aiter_bytes(65536):
-                            f.write(chunk)
-                            downloaded += len(chunk)
-                            if total > 0:
-                                pct = max(1, int(downloaded * 100 / total))
-                                reporter.emit(pct)
-                                # 改修④: 通知レコード側も同じペースで全体進捗を更新
-                                await _notify_progress(
-                                    max(1, pct),
-                                    "servers.server_setup_downloading",
-                                    server=server.display_name or server.name or "",
-                                    type=server_type,
-                                    version=mc_version,
-                                    sub_progress=pct,
-                                    sub_label_key="tasks.phase_downloading",
-                                )
-                TaskManager.done(task.id)
 
-            elif server_type == "vanilla":
-                manifest_url = "https://launchermeta.mojang.com/mc/game/version_manifest_v2.json"
-                resp = await client.get(manifest_url)
-                resp.raise_for_status()
-                data = resp.json()
-                versions = data.get("versions", [])
-                ver_info = next((v for v in versions if v["id"] == mc_version), None)
-                if not ver_info:
-                    latest_release = data.get("latest", {}).get("release", "")
-                    ver_info = next((v for v in versions if v["id"] == latest_release), None)
-                if not ver_info:
-                    raise ValueError(f"Version {mc_version} not found in Mojang manifest")
-                ver_resp = await client.get(ver_info["url"])
-                ver_resp.raise_for_status()
-                dl_url = ver_resp.json()["downloads"]["server"]["url"]
-                jar_path = os.path.join(server_dir, server.jar_file)
-                logger.info(f"Downloading Vanilla JAR → {jar_path}")
-                task = TaskManager.create(
-                    label=f"Vanilla {mc_version}",
-                    task_type="download",
-                    server_id=server.id,
-                    detail=dl_url,
+                fallback_dl_url: Optional[str] = None
+                if server_type == "youer" and mc_version and dl_url.startswith(YOUER_API_BASE):
+                    ver_tok = _validate_version_token(mc_version, "version")
+                    fallback_dl_url = f"{YOUER_LEGACY_API_BASE}/projects/youer/{ver_tok}/builds/latest/download"
+
+                target_name = _validate_safe_filename(
+                    server.jar_file or default_jar_filename_for_type(server_type, mc_version, build_hint),
+                    default_jar_filename_for_type(server_type, mc_version, build_hint),
                 )
-                await _notify_progress(
-                    1,
-                    "servers.server_setup_downloading",
-                    server=server.display_name or server.name or "",
-                    type=server_type,
-                    version=mc_version,
-                    sub_progress=0,
-                    sub_label_key="tasks.phase_downloading",
+                jar_path = str(resolve_within(server_dir, target_name))
+                label_title = SERVER_TYPE_LABELS.get(server_type, server_type.capitalize())
+                ver_display = mc_version or ("latest" if server_type == "bungeecord" else "")
+                task_label = f"{label_title} {ver_display}".strip()
+                if build_hint:
+                    task_label = f"{task_label} build-{build_hint}"
+
+                logger.info("Downloading %s JAR (%s) → %s", label_title, dl_url, jar_path)
+                await _stream_direct_jar_download(
+                    client=client,
+                    dl_url=dl_url,
+                    jar_path=jar_path,
+                    task_label=task_label,
+                    server=server,
+                    server_type=server_type,
+                    version_display=ver_display,
+                    notify_progress_cb=_notify_progress,
+                    fallback_url=fallback_dl_url,
                 )
-                reporter = _ProgressReporter(task.id, detail=dl_url)
-                async with client.stream("GET", dl_url) as r:
-                    r.raise_for_status()
-                    total = int(r.headers.get("content-length", 0))
-                    downloaded = 0
-                    with open(jar_path, "wb") as f:
-                        async for chunk in r.aiter_bytes(65536):
-                            f.write(chunk)
-                            downloaded += len(chunk)
-                            if total > 0:
-                                pct = max(1, int(downloaded * 100 / total))
-                                reporter.emit(pct)
-                                await _notify_progress(
-                                    max(1, pct),
-                                    "servers.server_setup_downloading",
-                                    server=server.display_name or server.name or "",
-                                    type=server_type,
-                                    version=mc_version,
-                                    sub_progress=pct,
-                                    sub_label_key="tasks.phase_downloading",
-                                )
-                TaskManager.done(task.id)
 
             elif server_type == "forge":
                 # ──────────────────────────────────────────────────────────────
@@ -523,23 +1720,19 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                 if m:
                     forge_version = m.group(1)
 
-                if not forge_version:
-                    fv = await _fetch_forge_versions(mc_version)
-                    forge_version = (
-                        fv.get("recommended") or fv.get("latest") or (fv["versions"][0] if fv["versions"] else None)
-                    )
-                if not forge_version:
-                    raise ValueError(f"No Forge version found for MC {mc_version}")
-
-                installer_name = f"forge-{mc_version}-{forge_version}-installer.jar"
-                installer_url = (
-                    f"https://maven.minecraftforge.net/net/minecraftforge/forge/"
-                    f"{mc_version}-{forge_version}/"
-                    f"{installer_name}"
+                installer_url = await resolve_download_url(
+                    "forge",
+                    mc_version,
+                    forge_version=forge_version or None,
+                    client=client,
                 )
-                installer_path = os.path.join(server_dir, installer_name)
+                installer_name = _validate_safe_filename(installer_url.rsplit("/", 1)[-1])
+                m_resolved = re.search(r"forge-[\d.]+-(.+?)-installer\.jar", installer_name)
+                if m_resolved:
+                    forge_version = m_resolved.group(1)
+                installer_path = str(resolve_within(server_dir, installer_name))
 
-                logger.info(f"Downloading Forge installer: {installer_url}")
+                logger.info("Downloading Forge installer: %s", installer_url)
                 forge_task = TaskManager.create(
                     label=f"Forge {mc_version}-{forge_version}",
                     task_type="download",
@@ -623,7 +1816,7 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                             break
                     env[path_key] = f"{java_bin_dir}{os.pathsep}{env.get(path_key, '')}"
 
-                logger.info(f"Running Forge --installServer in {server_dir} with Java {java_path}")
+                logger.info("Running Forge --installServer in %s with Java %s", server_dir, java_path)
                 proc = await asyncio.create_subprocess_exec(
                     java_path,
                     "-jar",
@@ -668,7 +1861,7 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                 await asyncio.gather(_read_install_output(), proc.wait())
 
                 if proc.returncode != 0:
-                    logger.error(f"Forge installer failed (rc={proc.returncode})")
+                    logger.error("Forge installer failed (rc=%s)", proc.returncode)
                     TaskManager.error(install_task.id, f"exit code: {proc.returncode}")
                     await _emit_server_setup_notification(
                         server=server,
@@ -694,8 +1887,9 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
 
                 if not has_run_script and not has_libraries:
                     logger.error(
-                        f"Forge installer ran but neither run script nor libraries dir found. "
-                        f"Installation may have failed. Contents: {os.listdir(server_dir)}"
+                        "Forge installer ran but neither run script nor libraries dir found. "
+                        "Installation may have failed. Contents: %s",
+                        os.listdir(server_dir),
                     )
                     await _emit_server_setup_notification(
                         server=server,
@@ -716,13 +1910,15 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                     try:
                         st = os.stat(run_script_linux)
                         os.chmod(run_script_linux, st.st_mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH)
-                        logger.info(f"chmod +x applied to {run_script_linux}")
+                        logger.info("chmod +x applied to %s", run_script_linux)
                     except OSError as e:
-                        logger.warning(f"chmod failed: {e}")
+                        logger.warning("chmod failed: %s", e)
 
                 logger.info(
-                    f"Forge server setup complete at {server_dir} "
-                    f"(run_script={has_run_script}, libraries={has_libraries})"
+                    "Forge server setup complete at %s (run_script=%s, libraries=%s)",
+                    server_dir,
+                    has_run_script,
+                    has_libraries,
                 )
                 TaskManager.update(install_task.id, 100, "i18n:tasks.status_done")
                 TaskManager.done(install_task.id)
@@ -779,12 +1975,17 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                     )
                     raise ValueError(msg)
 
-                installer_name = f"neoforge-{neoforge_version}-installer.jar"
-                installer_url = _build_neoforge_installer_url(neoforge_version)
-                installer_path = os.path.join(server_dir, installer_name)
+                installer_url = await resolve_download_url(
+                    "neoforge",
+                    mc_version,
+                    neoforge_version=neoforge_version,
+                    client=client,
+                )
+                installer_name = _validate_safe_filename(installer_url.rsplit("/", 1)[-1])
+                installer_path = str(resolve_within(server_dir, installer_name))
                 installer_tmp = installer_path + ".part"
 
-                logger.info(f"Downloading NeoForge installer: {installer_url}")
+                logger.info("Downloading NeoForge installer: %s", installer_url)
 
                 # ── ダウンロード開始: TaskManager + 統一通知 ──
                 neoforge_dl_task = TaskManager.create(
@@ -840,7 +2041,7 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                     try:
                         if os.path.exists(installer_tmp):
                             os.remove(installer_tmp)
-                    except ValueError:
+                    except OSError:
                         pass
                     TaskManager.error(neoforge_dl_task.id, str(dl_exc)[:200])
                     await _emit_server_setup_notification(
@@ -915,7 +2116,7 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                             break
                     env[path_key] = f"{java_bin_dir}{os.pathsep}{env.get(path_key, '')}"
 
-                logger.info(f"Running NeoForge --installServer in {server_dir} with Java {java_path}")
+                logger.info("Running NeoForge --installServer in %s with Java %s", server_dir, java_path)
                 try:
                     proc = await asyncio.create_subprocess_exec(
                         java_path,
@@ -976,7 +2177,7 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                 await asyncio.gather(_read_nf_install_output(), proc.wait())
 
                 if proc.returncode != 0:
-                    logger.error(f"NeoForge installer failed (rc={proc.returncode})")
+                    logger.error("NeoForge installer failed (rc=%s)", proc.returncode)
                     TaskManager.error(nf_install_task.id, f"exit code: {proc.returncode}")
                     await _emit_server_setup_notification(
                         server=server,
@@ -1009,7 +2210,8 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                 # チェックされる。
                 if not (has_run_script or has_user_jvm_args) and not has_libraries:
                     logger.error(
-                        f"NeoForge installer ran but expected artifacts not found. Contents: {os.listdir(server_dir)}"
+                        "NeoForge installer ran but expected artifacts not found. Contents: %s",
+                        os.listdir(server_dir),
                     )
                     await _emit_server_setup_notification(
                         server=server,
@@ -1034,14 +2236,16 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                             run_script_linux,
                             st.st_mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH,
                         )
-                        logger.info(f"chmod +x applied to {run_script_linux}")
+                        logger.info("chmod +x applied to %s", run_script_linux)
                     except OSError as e:
-                        logger.warning(f"chmod failed: {e}")
+                        logger.warning("chmod failed: %s", e)
 
                 logger.info(
-                    f"NeoForge server setup complete at {server_dir} "
-                    f"(run_script={has_run_script}, libraries={has_libraries}, "
-                    f"user_jvm_args={has_user_jvm_args})"
+                    "NeoForge server setup complete at %s (run_script=%s, libraries=%s, user_jvm_args=%s)",
+                    server_dir,
+                    has_run_script,
+                    has_libraries,
+                    has_user_jvm_args,
                 )
                 TaskManager.update(nf_install_task.id, 100, "i18n:tasks.status_done")
                 TaskManager.done(nf_install_task.id)
@@ -1081,43 +2285,19 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                     fabric_loader_ver = fabric_loader_ver or _fb_loader or ""
                     fabric_installer_ver = fabric_installer_ver or _fb_installer or ""
 
-                if not fabric_loader_ver:
-                    try:
-                        r = await client.get(
-                            f"https://meta.fabricmc.net/v2/versions/loader/{mc_version}",
-                            timeout=15,
-                        )
-                        r.raise_for_status()
-                        loaders = r.json()
-                        if loaders:
-                            fabric_loader_ver = loaders[0]["loader"]["version"]
-                    except Exception as ex:  # noqa: BLE001
-                        logger.warning(f"Fabric loader list error: {ex}")
-
-                if not fabric_installer_ver:
-                    try:
-                        r = await client.get(
-                            "https://meta.fabricmc.net/v2/versions/installer",
-                            timeout=15,
-                        )
-                        r.raise_for_status()
-                        installers = r.json()
-                        if installers:
-                            fabric_installer_ver = installers[0]["version"]
-                    except Exception as ex:  # noqa: BLE001
-                        logger.warning(f"Fabric installer list error: {ex}")
-
-                if not fabric_loader_ver or not fabric_installer_ver:
-                    raise ValueError(
-                        f"Could not resolve Fabric versions for MC {mc_version}: "
-                        f"loader={fabric_loader_ver!r} installer={fabric_installer_ver!r}"
-                    )
-
-                fabric_jar_url = (
-                    f"https://meta.fabricmc.net/v2/versions/loader"
-                    f"/{mc_version}/{fabric_loader_ver}/{fabric_installer_ver}/server/jar"
+                fabric_jar_url = await resolve_download_url(
+                    "fabric",
+                    mc_version,
+                    loader_version=fabric_loader_ver or None,
+                    installer_version=fabric_installer_ver or None,
+                    client=client,
                 )
-                logger.info(f"Downloading Fabric server jar from: {fabric_jar_url}")
+                url_parts = urlparse(fabric_jar_url).path.strip("/").split("/")
+                if len(url_parts) >= 6:
+                    fabric_loader_ver = url_parts[-4]
+                    fabric_installer_ver = url_parts[-3]
+
+                logger.info("Downloading Fabric server jar from: %s", fabric_jar_url)
                 task_fab = TaskManager.create(
                     label=f"Fabric {mc_version} loader-{fabric_loader_ver}",
                     task_type="download",
@@ -1134,11 +2314,12 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                     sub_label_key="tasks.phase_downloading",
                 )
                 reporter = _ProgressReporter(task_fab.id, detail=fabric_jar_url)
+                target_jar_name = _validate_safe_filename(server.jar_file or "fabric-server.jar", "fabric-server.jar")
+                target_jar = str(resolve_within(server_dir, target_jar_name))
                 async with client.stream("GET", fabric_jar_url, timeout=120) as r_fab:
                     r_fab.raise_for_status()
                     total_fab = int(r_fab.headers.get("content-length", 0))
                     downloaded_fab = 0
-                    target_jar = os.path.join(server_dir, server.jar_file or "fabric-server.jar")
                     with open(target_jar, "wb") as fh:
                         async for chunk in r_fab.aiter_bytes(65536):
                             fh.write(chunk)
@@ -1157,12 +2338,12 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                                 )
                 reporter.emit(100, force=True)
                 TaskManager.done(task_fab.id)
-                logger.info(f"Fabric server jar saved → {target_jar}")
+                logger.info("Fabric server jar saved → %s", target_jar)
 
                 for d in ["mods", "config"]:
                     os.makedirs(os.path.join(server_dir, d), exist_ok=True)
 
-                with open(os.path.join(server_dir, ".fabric_versions"), "w") as fh:
+                with open(os.path.join(server_dir, ".fabric_versions"), "w", encoding="utf-8") as fh:
                     fh.write(f"{mc_version},{fabric_loader_ver},{fabric_installer_ver}\n")
 
                 # [改修③] 解決した Fabric バージョンを専用カラムへ永続化し、
@@ -1190,11 +2371,14 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                         )
                         await session.commit()
                 except Exception as _persist_exc:  # noqa: BLE001
-                    logger.warning(f"Fabric meta persist failed: {_persist_exc}")
+                    logger.warning("Fabric meta persist failed: %s", _persist_exc)
 
                 logger.info(
-                    f"Fabric server setup complete at {server_dir} "
-                    f"(mc={mc_version} loader={fabric_loader_ver} installer={fabric_installer_ver})"
+                    "Fabric server setup complete at %s (mc=%s loader=%s installer=%s)",
+                    server_dir,
+                    mc_version,
+                    fabric_loader_ver,
+                    fabric_installer_ver,
                 )
 
             elif server_type == "bedrock":
@@ -1214,22 +2398,18 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                         _manual_url = _part.split("=", 1)[1]
                         break
 
+                dl_url = await resolve_download_url(
+                    "bedrock",
+                    mc_version if mc_version and mc_version != "latest" else "latest",
+                    bedrock_manual_url=_manual_url,
+                    client=client,
+                )
+                _m = re.search(r"bedrock-server-([\d.]+)\.zip", dl_url)
+                bedrock_version = _m.group(1) if _m else ("manual" if _manual_url else "")
                 if _manual_url:
-                    dl_url = _manual_url
-                    _m = re.search(r"bedrock-server-([\d.]+)\.zip", dl_url)
-                    bedrock_version = _m.group(1) if _m else "manual"
-                    logger.info(f"Bedrock: using manual URL: {dl_url}")
-                else:
-                    bedrock_version = await _fetch_bedrock_latest_version(client)
-                    if not bedrock_version:
-                        # [TSK-02/i18n] ハードコード英語を廃止し i18n キー形式へ置換。
-                        raise ValueError(_i18n_message("api.servers.bedrock_manual_url_failed"))
-                    if is_win:
-                        dl_url = f"https://www.minecraft.net/bedrockdedicatedserver/bin-win/bedrock-server-{bedrock_version}.zip"
-                    else:
-                        dl_url = f"https://www.minecraft.net/bedrockdedicatedserver/bin-linux/bedrock-server-{bedrock_version}.zip"
+                    logger.info("Bedrock: using manual URL: %s", dl_url)
 
-                logger.info(f"Downloading Bedrock server ZIP (v{bedrock_version}) → {server_dir}")
+                logger.info("Downloading Bedrock server ZIP (v%s) → %s", bedrock_version, server_dir)
                 task = TaskManager.create(
                     label=f"Bedrock {bedrock_version or 'latest'}",
                     task_type="download",
@@ -1300,6 +2480,7 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                 def _extract_bedrock_zip(content_bytes, dest_dir, task_id):
                     with zipfile.ZipFile(io.BytesIO(content_bytes)) as zf:
                         members = zf.infolist()
+                        validate_archive_members(dest_dir, [m.filename for m in members])
                         total = len(members)
                         current = 0
                         for member in members:
@@ -1326,12 +2507,13 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                     _props_exist = os.path.isfile(os.path.join(server_dir, "server.properties"))
                     sync_server_properties(server, create=not _props_exist)
                     logger.info(
-                        f"Re-synced server.properties after Bedrock ZIP extraction "
-                        f"(server={getattr(server, 'name', '')}, create={not _props_exist})"
+                        "Re-synced server.properties after Bedrock ZIP extraction (server=%s, create=%s)",
+                        getattr(server, "name", ""),
+                        not _props_exist,
                     )
                 except Exception as _sync_exc:  # noqa: BLE001
                     # 同期失敗は起動フローを阻害しない (起動前同期が別途存在する)
-                    logger.warning(f"Post-extraction properties sync failed: {_sync_exc}")
+                    logger.warning("Post-extraction properties sync failed: %s", _sync_exc)
 
                 TaskManager.update(task.id, 99, "i18n:tasks.phase_finalizing")
                 await _notify_progress(
@@ -1349,26 +2531,26 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                     if os.path.exists(exe_path):
                         st = os.stat(exe_path)
                         os.chmod(exe_path, st.st_mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH)
-                        logger.info(f"chmod +x applied: {exe_path}")
+                        logger.info("chmod +x applied: %s", exe_path)
 
                 if bedrock_version:
-                    with open(os.path.join(server_dir, ".bedrock_version"), "w") as vf:
+                    with open(os.path.join(server_dir, ".bedrock_version"), "w", encoding="utf-8") as vf:
                         vf.write(bedrock_version)
 
-                logger.info(f"Bedrock server ready at {server_dir} (v{bedrock_version})")
+                logger.info("Bedrock server ready at %s (v%s)", server_dir, bedrock_version)
                 if "task" in locals():
                     TaskManager.update(task.id, 100, "i18n:tasks.status_done")
                     TaskManager.done(task.id)
 
             else:
-                raise ValueError(f"Unknown server type: {server_type}")
+                raise InvalidDownloadRequestError(f"Unknown server type: {server_type}")
 
         if initial_task_id:
             t_init = TaskManager.get(initial_task_id)
             if t_init and t_init.status == "running":
                 TaskManager.done(initial_task_id)
 
-        logger.info(f"Download complete: {server_dir}")
+        logger.info("Download complete: %s", server_dir)
         await _emit_server_setup_notification(
             server=server,
             status="success",
@@ -1383,8 +2565,8 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
             clear_sub=True,
         )
         return True
-    except OSError as e:
-        logger.error(f"Download failed for server {server.id}: {e}")
+    except (OSError, ValueError, RuntimeError, httpx.HTTPError) as e:
+        logger.error("Download failed for server %s: %s", server.id, e)
         for t in TaskManager.list_all():
             if str(t.server_id) == str(server.id) and t.status == "running":
                 TaskManager.error(t.id, str(e)[:200])

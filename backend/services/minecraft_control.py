@@ -56,7 +56,6 @@ MinecraftManager への登録) が *HTTP ルータ内部にのみ存在* して�
 
 from __future__ import annotations
 
-import logging
 import os
 from dataclasses import dataclass, field
 
@@ -64,6 +63,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Optional
 
+from core.logging import get_logger
 from models import MinecraftServer
 from sqlalchemy import select
 
@@ -80,7 +80,7 @@ from services.minecraft import (
     NeoForgeProcess,
 )
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 # ---------------------------------------------------------------------------
@@ -214,7 +214,7 @@ async def _build_process_for(server: MinecraftServer) -> MinecraftProcess:
             launch_file=(getattr(server, "launch_file", "") or "").strip(),
         )
 
-    java_path = await ensure_java(server.mc_version)
+    java_path = await ensure_java(server.mc_version, server_type=server.server_type)
 
     # [改修①-2] 起動ファイル名を全タイプのプロセスへ統一的に渡すため共通化。
     launch_file = (getattr(server, "launch_file", "") or "").strip()
@@ -268,6 +268,7 @@ async def _build_process_for(server: MinecraftServer) -> MinecraftProcess:
         min_mem=server.min_memory,
         max_mem=server.max_memory,
         jvm_args=server.jvm_args,
+        server_type=server.server_type,
     )
 
 
@@ -310,7 +311,7 @@ async def ensure_minecraft_process(
     # 起動可能性チェック
     if not _dir_exists(server):
         return None, server, "server_dir_missing"
-    if not server.eula_accepted:
+    if not server.eula_accepted and (server.server_type or "").lower() not in ("velocity", "bungeecord"):
         return None, server, "eula_not_accepted"
     if not _check_jar_ready(server):
         # [改修①-2] ユーザーへ原因を正確に伝えるため、
@@ -365,7 +366,7 @@ async def perform_server_start(db: Any, server_id: str) -> ServerControlResult:
             # [今回追加] スケジューラ経由の起動でも最終起動日時を記録する。
             server.last_started_at = datetime.now(timezone.utc)
             if server.server_type != "bedrock":
-                server.java_version = str(get_required_java(server.mc_version))
+                server.java_version = str(get_required_java(server.mc_version, server_type=server.server_type))
             await db.commit()
         except Exception as exc:  # noqa: BLE001
             logger.warning("server_start: DB status update failed: %s", exc)
@@ -450,7 +451,7 @@ async def perform_server_restart(db: Any, server_id: str) -> ServerControlResult
             # [今回追加] 再起動成功時も最終起動日時を更新する。
             server.last_started_at = datetime.now(timezone.utc)
             if server.server_type != "bedrock":
-                server.java_version = str(get_required_java(server.mc_version))
+                server.java_version = str(get_required_java(server.mc_version, server_type=server.server_type))
             await db.commit()
         except Exception as exc:  # noqa: BLE001
             logger.warning("server_restart: DB status update failed: %s", exc)
@@ -521,7 +522,7 @@ async def perform_server_force_restart(db: Any, server_id: str) -> ServerControl
             # [今回追加] 強制再起動成功時も最終起動日時を更新する。
             server.last_started_at = datetime.now(timezone.utc)
             if server.server_type != "bedrock":
-                server.java_version = str(get_required_java(server.mc_version))
+                server.java_version = str(get_required_java(server.mc_version, server_type=server.server_type))
             await db.commit()
         except Exception as exc:  # noqa: BLE001
             logger.warning("server_force_restart: DB status update failed: %s", exc)

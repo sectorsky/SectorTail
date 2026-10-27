@@ -179,13 +179,18 @@ export function extractErrorMessage(
 // 互換のため参照が残っていた場合に備えて検索済み: 現在どの画面からも参照されていない。
 
 export const SERVER_TYPE_COLORS: Record<string, string> = {
-  vanilla: 'bg-green-100 text-green-700',
-  paper:   'bg-blue-100 text-blue-700',
-  spigot:  'bg-yellow-100 text-yellow-700',
-  forge:   'bg-orange-100 text-orange-700',
-  fabric:  'bg-purple-100 text-purple-700',
-  neoforge: 'bg-teal-100 text-teal-700',
-  bedrock: 'bg-pink-100 text-pink-700',
+  vanilla:    'bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300',
+  paper:      'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300',
+  spigot:     'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/40 dark:text-yellow-300',
+  forge:      'bg-orange-100 text-orange-700 dark:bg-orange-900/40 dark:text-orange-300',
+  fabric:     'bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300',
+  neoforge:   'bg-teal-100 text-teal-700 dark:bg-teal-900/40 dark:text-teal-300',
+  bedrock:    'bg-pink-100 text-pink-700 dark:bg-pink-900/40 dark:text-pink-300',
+  purpur:     'bg-fuchsia-100 text-fuchsia-700 dark:bg-fuchsia-900/40 dark:text-fuchsia-300',
+  folia:      'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300',
+  velocity:   'bg-cyan-100 text-cyan-700 dark:bg-cyan-900/40 dark:text-cyan-300',
+  bungeecord: 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300',
+  youer:      'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300',
 }
 
 export const STATUS_COLORS: Record<string, string> = {

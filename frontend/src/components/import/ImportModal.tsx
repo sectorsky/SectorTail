@@ -26,9 +26,12 @@ import {
 import toast from 'react-hot-toast'
 
 import { serverApi } from '@/lib/api'
+import { logger } from '@/lib/logger'
 import { useI18n } from '@/contexts/I18nContext'
 import { extractErrorMessage, formatBytes } from '@/lib/utils'
 import { refreshNotificationsNow } from '@/lib/notificationStore'
+import { getCategoryByServerType, isProxyServerType } from '@/lib/serverTypes'
+import ServerCategoryAppSelector from '@/components/server/ServerCategoryAppSelector'
 import McVersionSelector from '@/components/server/McVersionSelector'
 import {
   collectDropEntries, collectPickerEntries, buildFolderManifest,
@@ -39,7 +42,6 @@ import { useImportSession } from './useImportSession'
 import LocalServerDirectoryPicker from './LocalServerDirectoryPicker'
 
 const INPUT_CLS = 'w-full px-3 py-2.5 rounded-xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white font-semibold focus:outline-none focus:border-pastel-blue text-sm'
-const SERVER_TYPES = ['vanilla', 'paper', 'forge', 'neoforge', 'fabric', 'bedrock'] as const
 const TERMINAL = ['completed', 'failed', 'cancelled', 'expired']
 const ACTIVE = ['created', 'uploading', 'extracting', 'processing', 'registering', 'commit_pending']
 
@@ -80,32 +82,67 @@ export default function ImportModal({ onClose, onImported }: Props) {
   const [showDetail, setShowDetail] = useState(false)
   const [uploading, setUploading] = useState(false)
   const uploadStarted = useRef(false)
+  const userTouchedServerType = useRef(false)
+  const lastSyncedDetectedType = useRef('')
   const { session, busy, patchError, clearPatchError, patchSession, flushPatch, commitSession, cancelSession, refresh } = useImportSession(sessionId)
 
   const isBedrock = form.server_type === 'bedrock'
+  const isProxy = isProxyServerType(form.server_type)
   const status = session?.status || ''
   const eulaKnown = Boolean(session?.config?.eula_accepted)
   const warnings: any[] = useMemo(() => (Array.isArray(session?.config?.warnings) ? session!.config.warnings : []), [session])
   const sanitized: any[] = useMemo(() => (Array.isArray(session?.config?.sanitized) ? session!.config.sanitized : []), [session])
 
   // セッション作成応答の値でフォームを自動入力 (編集可。REQ-021)
+  // detected_type / server_type が返った場合は getCategoryByServerType() で親カテゴリも連動する
   const applyCreateResponse = useCallback((data: any) => {
     if (data.limits) setLimits(data.limits)
     if (data.storage) setStorage(data.storage)
-    
+
     const newName = data.suggested_name || data.target_server_name
     const newPort = data.suggested_port ?? data.assigned_port
-    
+    const detectedType =
+      data.server_type ||
+      data.detected_type ||
+      data.config?.server_type ||
+      data.config?.detected_type
+    const detectedVersion =
+      data.mc_version ||
+      data.detected_version ||
+      data.config?.mc_version ||
+      data.config?.detected_version
+
+    if (detectedType) {
+      getCategoryByServerType(detectedType)
+      lastSyncedDetectedType.current = String(detectedType)
+    }
+
     setForm((f) => ({
       ...f,
       name: newName || f.name,
       display_name: data.display_name || newName || f.display_name,
-      server_type: data.server_type || f.server_type,
-      mc_version: data.mc_version || f.mc_version,
+      server_type: detectedType || f.server_type,
+      mc_version: detectedVersion || f.mc_version,
       port: newPort != null ? String(newPort) : f.port,
       port_secondary: data.port_secondary != null ? String(data.port_secondary) : f.port_secondary,
     }))
   }, [])
+
+  // バックエンドの非同期検査で config.detected_type / config.server_type が判明した際にも連動
+  useEffect(() => {
+    if (userTouchedServerType.current || !session?.config) return
+    const detectedType = session.config.detected_type || session.config.server_type
+    const detectedVer = session.config.detected_version || session.config.mc_version
+    if (detectedType && String(detectedType) !== lastSyncedDetectedType.current) {
+      getCategoryByServerType(detectedType)
+      lastSyncedDetectedType.current = String(detectedType)
+      setForm((f) => ({
+        ...f,
+        server_type: String(detectedType),
+        mc_version: detectedVer ? String(detectedVer) : f.mc_version,
+      }))
+    }
+  }, [session?.config])
 
   const handleError = useCallback((e: any) => {
     const detail = e?.response?.data?.detail
@@ -114,7 +151,7 @@ export default function ImportModal({ onClose, onImported }: Props) {
     } else if (detail && typeof detail === 'object' && detail.code) {
       setError({ code: detail.code, i18nKey: detail.i18n_key, params: detail.params || {} })
     } else {
-      console.error('Import upload error:', e)
+      logger.error('Import upload error', e)
       setError({ code: 'IMPORT_INTERNAL', i18nKey: 'api.import.internal_error', params: {} })
     }
   }, [])
@@ -147,6 +184,8 @@ export default function ImportModal({ onClose, onImported }: Props) {
   const selectSource = useCallback(async (file: File | null, entries: FolderEntry[]) => {
     setError(null)
     clearPatchError()
+    userTouchedServerType.current = false
+    lastSyncedDetectedType.current = ''
     if (sessionId) {
       try { await serverApi.importCancel(sessionId) } catch { /* 旧セッションの破棄失敗は致命的でない */ }
       setSessionId(null)
@@ -183,7 +222,7 @@ export default function ImportModal({ onClose, onImported }: Props) {
             }
           }
         })
-        .catch(console.error)
+        .catch((err) => logger.warn('Failed to fetch active import sessions', err))
     }
   }, [sessionId, applyCreateResponse])
 
@@ -273,7 +312,7 @@ export default function ImportModal({ onClose, onImported }: Props) {
         className="card-puffy w-full max-w-lg p-8 relative max-h-[90vh] overflow-y-auto">
         <button onClick={() => {
             if (['created', 'uploading'].includes(status)) {
-              toast.success(t('import.bg_continue_toast') || 'アップロードはバックグラウンドで継続します。再度インポート画面を開いて進捗を確認できます。')
+              toast.success(t('import.bg_continue_toast'))
             }
             onClose()
           }} className="absolute top-4 right-4 p-2 rounded-xl hover:bg-gray-100 dark:hover:bg-dream-surface" aria-label={t('common.close')}><X size={18} /></button>
@@ -311,7 +350,7 @@ export default function ImportModal({ onClose, onImported }: Props) {
               <p className="text-xs text-gray-400 mb-3">
                 {processingFiles ? (
                   <span className="flex items-center justify-center gap-2 text-pastel-blue">
-                    <Loader2 size={14} className="animate-spin" /> {t('common.loading') || '読み込み中...'}
+                    <Loader2 size={14} className="animate-spin" /> {t('common.loading')}
                   </span>
                 ) : kind === 'archive' && archiveFile ? archiveFile.name
                   : kind === 'folder' && folderEntries.length > 0 ? t('import.folder_selected', { count: folderEntries.length })
@@ -364,19 +403,26 @@ export default function ImportModal({ onClose, onImported }: Props) {
                       onChange={(e) => { const v = e.target.value; setForm((f) => ({ ...f, display_name: v })); patchField({ display_name: v }) }} />
                   </div>
                 </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-xs font-bold text-gray-500 mb-1 block">{t('servers.server_type')}</label>
-                    <select value={form.server_type} className={INPUT_CLS}
-                      onChange={(e) => { const v = e.target.value; setForm((f) => ({ ...f, server_type: v })); patchField({ server_type: v }) }}>
-                      {SERVER_TYPES.map((st) => <option key={st} value={st}>{t(`server.type.${st}`) || st}</option>)}
-                    </select>
-                  </div>
-                  <McVersionSelector value={form.mc_version} serverType={form.server_type}
-                    onChange={(v) => { setForm((f) => ({ ...f, mc_version: v })); patchField({ mc_version: v }) }}
-                    showSnapshot={showSnapshot} setShowSnapshot={setShowSnapshot} onLoadingChange={setVersionsLoading} />
-                </div>
-                <div className={`grid gap-3 ${isBedrock ? 'grid-cols-2' : 'grid-cols-4'}`}>
+                <ServerCategoryAppSelector
+                  value={form.server_type}
+                  onChange={(nextType) => {
+                    userTouchedServerType.current = true
+                    setForm((f) => ({ ...f, server_type: nextType, mc_version: '' }))
+                    patchField({ server_type: nextType })
+                  }}
+                />
+                <McVersionSelector
+                  value={form.mc_version}
+                  serverType={form.server_type}
+                  onChange={(v) => {
+                    setForm((f) => ({ ...f, mc_version: v }))
+                    patchField({ mc_version: v })
+                  }}
+                  showSnapshot={showSnapshot}
+                  setShowSnapshot={setShowSnapshot}
+                  onLoadingChange={setVersionsLoading}
+                />
+                <div className={`grid gap-3 ${isBedrock ? 'grid-cols-2' : isProxy ? 'grid-cols-3' : 'grid-cols-4'}`}>
                   {!isBedrock && <>
                     <div><label className="text-xs font-bold text-gray-500 mb-1 block">{t('servers.max_memory')}</label>
                       <input value={form.max_memory} className={INPUT_CLS} onChange={(e) => { const v = e.target.value; setForm((f) => ({ ...f, max_memory: v })); patchField({ max_memory: v }) }} /></div>
@@ -385,8 +431,10 @@ export default function ImportModal({ onClose, onImported }: Props) {
                   </>}
                   <div><label className="text-xs font-bold text-gray-500 mb-1 block">{isBedrock ? t('servers.port_ipv4') : t('servers.port')}</label>
                     <input type="number" value={form.port} className={INPUT_CLS} onChange={(e) => { const v = e.target.value; setForm((f) => ({ ...f, port: v })); patchField({ assigned_port: v ? Number(v) : undefined }) }} /></div>
-                  <div><label className="text-xs font-bold text-gray-500 mb-1 block">{isBedrock ? t('servers.port_ipv6') : t('servers.query_port')}</label>
-                    <input type="number" value={form.port_secondary} className={INPUT_CLS} onChange={(e) => { const v = e.target.value; setForm((f) => ({ ...f, port_secondary: v })); patchField({ port_secondary: v ? Number(v) : undefined }) }} /></div>
+                  {!isProxy && (
+                    <div><label className="text-xs font-bold text-gray-500 mb-1 block">{isBedrock ? t('servers.port_ipv6') : t('servers.query_port')}</label>
+                      <input type="number" value={form.port_secondary} className={INPUT_CLS} onChange={(e) => { const v = e.target.value; setForm((f) => ({ ...f, port_secondary: v })); patchField({ port_secondary: v ? Number(v) : undefined }) }} /></div>
+                  )}
                 </div>
                 {isBedrock && <p className="text-xs text-gray-400">{t('servers.memory_not_required_bedrock')}</p>}
                 {patchError && (
@@ -462,7 +510,7 @@ export default function ImportModal({ onClose, onImported }: Props) {
                   <div className="flex gap-3">
                     <button type="button" onClick={() => {
                         if (['created', 'uploading'].includes(status)) {
-                          toast.success(t('import.bg_continue_toast') || 'アップロードはバックグラウンドで継続します。再度インポート画面を開いて進捗を確認できます。')
+                          toast.success(t('import.bg_continue_toast'))
                         }
                         onClose()
                       }}
@@ -518,17 +566,18 @@ export default function ImportModal({ onClose, onImported }: Props) {
                 onChange={(e) => setForm((f) => ({ ...f, name: e.target.value, _local_path: e.target.value } as any))}
               />
             </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="text-xs font-bold text-gray-500 mb-1 block">{t('servers.server_type')}</label>
-                <select value={form.server_type} onChange={(e) => setForm((f) => ({ ...f, server_type: e.target.value }))} className={INPUT_CLS}>
-                  {SERVER_TYPES.map((st) => <option key={st} value={st}>{t(`server.type.${st}`) || st}</option>)}
-                </select>
-              </div>
-              <McVersionSelector value={form.mc_version} serverType={form.server_type}
-                onChange={(v) => setForm((f) => ({ ...f, mc_version: v }))}
-                showSnapshot={showSnapshot} setShowSnapshot={setShowSnapshot} onLoadingChange={setVersionsLoading} />
-            </div>
+            <ServerCategoryAppSelector
+              value={form.server_type}
+              onChange={(nextType) => setForm((f) => ({ ...f, server_type: nextType, mc_version: '' }))}
+            />
+            <McVersionSelector
+              value={form.mc_version}
+              serverType={form.server_type}
+              onChange={(v) => setForm((f) => ({ ...f, mc_version: v }))}
+              showSnapshot={showSnapshot}
+              setShowSnapshot={setShowSnapshot}
+              onLoadingChange={setVersionsLoading}
+            />
             <motion.button type="button" whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
               disabled={!form.name.trim() || versionsLoading}
               onClick={handleLocalSubmit}

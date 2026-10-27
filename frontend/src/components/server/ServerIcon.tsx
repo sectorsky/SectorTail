@@ -15,7 +15,8 @@
  *      ユーザーがゲーム内サーバーリストと同じアイコンを管理画面上でも目にできる。
  *   2. server-icon.png が無い場合 / 初期作成直後の場合
  *      → エディション別のデフォルト SVG アイコン (lib/serverIcon.ts の
- *        SERVER_TYPE_ICONS。vanilla / paper / forge / neoforge / fabric / bedrock)。
+ *        SERVER_TYPE_ICONS。vanilla / bedrock / forge / neoforge / fabric /
+ *        paper / purpur / folia / velocity / bungeecord / youer)。
  *   3. server-icon.png 取得中 (一瞬) もデフォルトアイコンを先に表示してちらつきを抑える。
  *
  * 互換性 (Windows / Ubuntu / Termux):

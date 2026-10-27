@@ -32,13 +32,18 @@ import { logger } from '@/lib/logger'
  * 詳細画面・ファイル管理画面もこれに統一する (旧: 詳細画面は絵文字表示だった)。
  */
 export const SERVER_TYPE_ICONS: Record<string, string> = {
-  vanilla:  '/images/icon-vanilla.svg',
-  paper:    '/images/icon-paper.svg',
-  spigot:   '/images/icon-paper.svg',
-  forge:    '/images/icon-forge.svg',
-  neoforge: '/images/icon-neoforge.svg',
-  fabric:   '/images/icon-fabric.svg',
-  bedrock:  '/images/icon-bedrock.svg',
+  vanilla:    '/images/icon-vanilla.svg',
+  paper:      '/images/icon-paper.svg',
+  spigot:     '/images/icon-paper.svg',
+  forge:      '/images/icon-forge.svg',
+  neoforge:   '/images/icon-neoforge.svg',
+  fabric:     '/images/icon-fabric.svg',
+  bedrock:    '/images/icon-bedrock.svg',
+  purpur:     '/images/icon-purpur.svg',
+  folia:      '/images/icon-folia.svg',
+  velocity:   '/images/icon-velocity.svg',
+  bungeecord: '/images/icon-bungeecord.svg',
+  youer:      '/images/icon-youer.svg',
 }
 
 /** 未知の server_type 用の汎用フォールバックアイコン。 */
@@ -48,7 +53,8 @@ export const SERVER_ICON_FALLBACK = '/images/icon-grass.svg'
  * server_type からデフォルトアイコンのパスを返す (server-icon.png 不在時に使用)。
  */
 export function getDefaultServerIcon(serverType: string): string {
-  return SERVER_TYPE_ICONS[serverType] || SERVER_ICON_FALLBACK
+  const key = (serverType || '').trim().toLowerCase()
+  return SERVER_TYPE_ICONS[key] || SERVER_ICON_FALLBACK
 }
 
 // ── server-icon.png の読み込み (fetch → Blob → Object URL) ──────────────

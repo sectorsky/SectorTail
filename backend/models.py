@@ -206,6 +206,12 @@ class MinecraftServer(Base):
     id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     name: Mapped[str] = mapped_column(String(128))
     display_name: Mapped[str] = mapped_column(String(128), default="")
+    # 許可される server_type (11種類):
+    #   official: vanilla (後方互換のため DB 値は 'vanilla' を維持), bedrock
+    #   mod     : forge, neoforge, fabric
+    #   plugin  : paper, purpur, folia
+    #   proxy   : velocity, bungeecord
+    #   hybrid  : youer
     server_type: Mapped[str] = mapped_column(String(32), default="vanilla")
     mc_version: Mapped[str] = mapped_column(String(32), default="")
     java_version: Mapped[str] = mapped_column(String(32), default="")

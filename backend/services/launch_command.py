@@ -60,6 +60,9 @@ _BEDROCK_TYPES = {"bedrock"}
 # argfile (win_args.txt / unix_args.txt) 起動を持つ Modded タイプ
 _MODDED_TYPES = {"forge", "neoforge"}
 
+# プロキシサーバー (Velocity / BungeeCord は JOptSimple により --nogui 引数を拒否するため付与しない)
+_PROXY_TYPES = {"velocity", "bungeecord"}
+
 # JVM 引数として渡してはいけないメタ情報プレフィックス
 # (services/minecraft.py:FabricProcess._clean_jvm_args と整合)
 _META_PREFIXES = ("fabric_loader=", "fabric_installer=", "bedrock_manual_url=")
@@ -249,14 +252,17 @@ def build_launch_argv(
                 return ["cmd.exe", "/d", "/c", run_script, "nogui"]
             return ["bash", run_script, "nogui"]
 
-    # --- Vanilla / Paper / Fabric / (argfile 無しの Forge/NeoForge) ---
+    # --- Vanilla / Paper / Purpur / Folia / Fabric / Youer / Proxy / (argfile 無しの Forge/NeoForge) ---
     cmd = [java_path or "java"]
     if min_mem:
         cmd.append(f"-Xms{min_mem}")
     if max_mem:
         cmd.append(f"-Xmx{max_mem}")
     cmd.extend(_split_jvm_args(jvm_args))
-    cmd.extend(["-jar", lf, "--nogui"])
+    if stype in _PROXY_TYPES:
+        cmd.extend(["-jar", lf])
+    else:
+        cmd.extend(["-jar", lf, "--nogui"])
     return cmd
 
 

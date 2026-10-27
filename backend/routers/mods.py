@@ -130,7 +130,8 @@ async def modrinth_install(
         raise HTTPException(400, detail="i18n:api.mods.file_url_required")
 
     # mod は plugins/ または mods/ フォルダへ
-    if "fabric" in (server.server_type or "") or "forge" in (server.server_type or ""):
+    st = (server.server_type or "").lower()
+    if "fabric" in st or "forge" in st or "youer" in st:
         dest_dir = os.path.join(server.directory, "mods")
     else:
         dest_dir = os.path.join(server.directory, "plugins")
@@ -285,7 +286,8 @@ async def curseforge_install(
         raise HTTPException(400, detail="i18n:api.mods.file_url_required")
 
     # mod は plugins/ または mods/ フォルダへ (Modrinth 側と同一ルール)
-    if "fabric" in (server.server_type or "") or "forge" in (server.server_type or ""):
+    st = (server.server_type or "").lower()
+    if "fabric" in st or "forge" in st or "youer" in st:
         dest_dir = os.path.join(server.directory, "mods")
     else:
         dest_dir = os.path.join(server.directory, "plugins")

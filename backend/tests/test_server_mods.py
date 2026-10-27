@@ -1,7 +1,10 @@
 
+from pathlib import Path
+
 import pytest
 from httpx import AsyncClient
 from models import MinecraftServer
+from routers.server_mods import _find_mod_file, _get_mods_dir, _get_mods_dirs
 
 
 @pytest.mark.asyncio
@@ -73,3 +76,74 @@ async def test_server_mods_lifecycle(async_client: AsyncClient, db_session, admi
     resp = await async_client.post("/api/servers/test-server-mods/mods/upload", headers=headers, files=files)
     assert resp.status_code == 200
     assert (plugins_dir / "newplugin.jar").exists()
+
+
+def test_server_mods_youer_hybrid(tmp_path):
+    """Youer (NeoForge + Bukkit/Paper ハイブリッド) の mods と plugins 両方走査テスト"""
+    server_dir = tmp_path / "server_youer"
+    server_dir.mkdir()
+    mods_dir = server_dir / "mods"
+    mods_dir.mkdir()
+    plugins_dir = server_dir / "plugins"
+    plugins_dir.mkdir()
+
+    server = MinecraftServer(
+        id="test-youer-mods", name="Test Youer Server", directory=str(server_dir), server_type="youer"
+    )
+
+    # 1. ディレクトリリストが mods と plugins の両方を含む
+    dirs = _get_mods_dirs(server)
+    assert str(mods_dir) in dirs
+    assert str(plugins_dir) in dirs
+    assert _get_mods_dir(server) == str(mods_dir)
+
+    # 2. mods/ に 1 つ、plugins/ に 1 つ作成
+    (mods_dir / "somemod.jar").write_text("mod")
+    (plugins_dir / "someplugin.jar").write_text("plugin")
+
+    # 3. _find_mod_file で plugins 側のファイルを発見できる
+    p_dir, p_path = _find_mod_file(server, "someplugin.jar")
+    assert p_dir == str(plugins_dir)
+    assert Path(p_path) == (plugins_dir / "someplugin.jar")
+
+    # 4. _find_mod_file で mods 側のファイルを発見できる
+    m_dir, m_path = _find_mod_file(server, "somemod.jar")
+    assert m_dir == str(mods_dir)
+    assert Path(m_path) == (mods_dir / "somemod.jar")
+
+    # 5. 存在しないファイル
+    not_dir, not_path = _find_mod_file(server, "nonexistent.jar")
+    assert not_dir is None
+    assert not_path is None
+
+
+def test_server_mods_search_loaders_mappings():
+    from routers.server_mods_search import (
+        get_curseforge_class_id,
+        get_curseforge_modloader_type,
+        get_modrinth_loaders,
+        get_modrinth_project_type,
+    )
+
+    # Modrinth loaders
+    assert "purpur" in get_modrinth_loaders("purpur")
+    assert "folia" in get_modrinth_loaders("folia")
+    assert "velocity" in get_modrinth_loaders("velocity")
+    assert "bungeecord" in get_modrinth_loaders("bungeecord")
+    assert "neoforge" in get_modrinth_loaders("youer")
+
+    # Project type
+    assert get_modrinth_project_type("purpur") == "plugin"
+    assert get_modrinth_project_type("folia") == "plugin"
+    assert get_modrinth_project_type("velocity") == "plugin"
+    assert get_modrinth_project_type("bungeecord") == "plugin"
+    assert get_modrinth_project_type("youer") == "mod"
+
+    # CurseForge class id
+    assert get_curseforge_class_id("purpur") == 5
+    assert get_curseforge_class_id("velocity") == 5
+    assert get_curseforge_class_id("youer") == 6
+
+    # CurseForge modloader
+    assert get_curseforge_modloader_type("youer") == 6
+    assert get_curseforge_modloader_type("velocity") == 0

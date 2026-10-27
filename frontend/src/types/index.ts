@@ -92,8 +92,28 @@ export interface EffectivePermission {
   } | null
 }
 
-export type ServerType = 'vanilla' | 'paper' | 'forge' | 'neoforge' | 'fabric' | 'bedrock'
+export type ServerCategory = 'official' | 'mod' | 'plugin' | 'proxy' | 'hybrid'
+export type ServerType =
+  | 'vanilla'
+  | 'bedrock'
+  | 'forge'
+  | 'neoforge'
+  | 'fabric'
+  | 'paper'
+  | 'purpur'
+  | 'folia'
+  | 'velocity'
+  | 'bungeecord'
+  | 'youer'
 export type ServerStatus = 'running' | 'stopped' | 'starting' | 'stopping' | 'crashed' | 'lost'
+
+export interface DownloadPreview {
+  server_type: ServerType
+  category: ServerCategory
+  version: string
+  download_url: string
+  filename: string
+}
 
 export type BackupStorageType =
   | 'local'
@@ -121,6 +141,7 @@ export interface MinecraftServer {
   name: string
   display_name: string
   server_type: ServerType
+  category?: ServerCategory
   mc_version: string
   java_version: string
   port: number

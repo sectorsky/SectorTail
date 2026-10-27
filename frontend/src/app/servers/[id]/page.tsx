@@ -21,6 +21,7 @@ import { PERM } from '@/lib/permissions'
 import { useAppSettings } from '@/contexts/SettingsContext'
 import api, { backupApi, metricsApi, serverApi } from '@/lib/api'
 import { cn, extractErrorMessage, langToBcp47, SERVER_TYPE_COLORS } from '@/lib/utils'
+import { getCategoryByServerType } from '@/lib/serverTypes'
 import { Backup, MinecraftServer, ServerStatusInfo } from '@/types'
 // [改修①-アイコン] アイコン描画を ServerIcon コンポーネントに集約。
 // server-icon.png があればそれを、無ければエディション別 SVG を表示する。
@@ -618,9 +619,12 @@ export default function ServerDetailPage() {
               <div className="min-w-0">
                 <h2 className="truncate text-lg font-black text-gray-800 dark:text-white sm:text-xl">{server.display_name || server.name}</h2>
                 <div className="mt-1 flex flex-wrap items-center gap-2">
-                  {/* [i18n] サーバー種別ラベルはハードコード英語 (SERVER_TYPE_LABELS) を廃止し、
-                      i18n キー server.type.* から取得する (ja / en 両対応)。 */}
-                  <span className={cn('rounded-full px-2 py-0.5 text-xs font-bold', SERVER_TYPE_COLORS[server.server_type])}>{t(`server.type.${server.server_type}`) || server.server_type}</span>
+                  <span className="rounded-full px-2 py-0.5 text-xs font-bold bg-pastel-blue/20 dark:bg-dream-bg text-gray-600 dark:text-gray-300 border border-pastel-blue/30 dark:border-dream-border">
+                    {t(`server.category.${server.category || getCategoryByServerType(server.server_type)}`)}
+                  </span>
+                  <span className={cn('rounded-full px-2 py-0.5 text-xs font-bold', SERVER_TYPE_COLORS[server.server_type])}>
+                    {t(`server.type.${server.server_type}`) || server.server_type}
+                  </span>
                   <span className="text-xs text-gray-400">{isBedrock ? (server.bedrock_version ? `v${server.bedrock_version}` : t('server_detail.bedrock_latest')) : server.mc_version}</span>
                   <span className={cn('text-xs font-bold', STATUS_COLORS[server.status])}>● {t(`server.status.${server.status}`) || server.status}</span>
                 </div>

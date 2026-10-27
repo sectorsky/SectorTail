@@ -100,10 +100,12 @@ class MinecraftProcess:
         max_mem: str,
         jvm_args: str,
         launch_file: Optional[str] = None,
+        server_type: str = "vanilla",
     ):
         self.server_id = server_id
         self.server_dir = server_dir
         self.jar_file = jar_file
+        self.server_type = (server_type or "vanilla").strip().lower()
         # [改修①] サーバー単位の起動ファイル名。未指定 (None/空) は jar_file にフォールバック。
         # 実際の起動コマンド (-jar の引数) にはこちらを使用する。
         self.launch_file = (launch_file or "").strip() or jar_file
@@ -235,7 +237,7 @@ class MinecraftProcess:
         # [改修①-2] 起動コマンドは単一ソース (build_launch_argv) から生成する。
         # 設定画面のプレビューと実起動で同じコマンドが使われることを保証する。
         cmd = build_launch_argv(
-            "vanilla",
+            self.server_type,
             self.launch_file,
             self.min_mem,
             self.max_mem,
@@ -405,7 +407,14 @@ class MinecraftProcess:
 
     async def stop(self) -> bool:
         self.status = "stopping"
-        await self.send_command("stop")
+        stype = (self.server_type or "").lower()
+        if stype == "bungeecord":
+            stop_cmd = "end"
+        elif stype == "velocity":
+            stop_cmd = "shutdown"
+        else:
+            stop_cmd = "stop"
+        await self.send_command(stop_cmd)
         try:
             # Forge は world 保存に時間がかかるため 60 秒待機する
             await asyncio.wait_for(self.process.wait(), timeout=60)
@@ -567,7 +576,14 @@ class BedrockProcess(MinecraftProcess):
 
     async def stop(self) -> bool:
         self.status = "stopping"
-        await self.send_command("stop")
+        stype = (self.server_type or "").lower()
+        if stype == "bungeecord":
+            stop_cmd = "end"
+        elif stype == "velocity":
+            stop_cmd = "shutdown"
+        else:
+            stop_cmd = "stop"
+        await self.send_command(stop_cmd)
         try:
             # Forge は world 保存に時間がかかるため 60 秒待機する
             await asyncio.wait_for(self.process.wait(), timeout=60)

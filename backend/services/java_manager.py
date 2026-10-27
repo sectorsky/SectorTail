@@ -15,7 +15,6 @@ Fetches and manages Java binaries from Adoptium API
 """
 
 import glob
-import logging
 import os
 import platform
 import stat
@@ -25,9 +24,10 @@ from pathlib import Path
 
 import httpx
 from core.config import settings
+from core.logging import get_logger
 from core.platform_utils import is_termux
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 ADOPTIUM_API = "https://api.adoptium.net/v3"
 
@@ -55,10 +55,14 @@ MC_JAVA_MAP = {
 }
 
 
-def get_required_java(mc_version: str) -> int:
-    """MCバージョンから必要なJavaバージョンを返す"""
+def get_required_java(mc_version: str, server_type: str = "") -> int:
+    """MCバージョンおよびサーバー種別から必要なJavaバージョンを返す"""
+    stype = (server_type or "").strip().lower()
+    if stype in ("velocity", "bungeecord"):
+        return 21
+    ver = (mc_version or "").strip()
     for prefix, java_ver in sorted(MC_JAVA_MAP.items(), reverse=True):
-        if mc_version.startswith(prefix):
+        if ver.startswith(prefix):
             return java_ver
     return 25  # default latest
 
@@ -133,7 +137,7 @@ def get_java_executable(java_dir: str) -> str:
     return "java"  # fallback to system java
 
 
-async def ensure_java(mc_version: str) -> str:
+async def ensure_java(mc_version: str, server_type: str = "") -> str:
     """
     MCバージョンに合ったJavaを確保し実行ファイルパスを返す。
 
@@ -147,7 +151,7 @@ async def ensure_java(mc_version: str) -> str:
 
       Windows / Ubuntu では従来通り Adoptium からのダウンロードを行う。
     """
-    java_ver = get_required_java(mc_version)
+    java_ver = get_required_java(mc_version, server_type=server_type)
     java_dir = Path(settings.JAVA_DIR) / f"jdk-{java_ver}"
 
     exe = get_java_executable(str(java_dir))

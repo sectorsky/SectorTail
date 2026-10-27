@@ -15,14 +15,37 @@ router = APIRouter()
 logger = logging.getLogger(__name__)
 
 
-def _get_mods_dir(server: MinecraftServer) -> str:
-    """サーバータイプに応じて mods または plugins フォルダのパスを返す"""
+def _get_mods_dirs(server: MinecraftServer) -> list[str]:
+    """サーバータイプに応じてスキャン対象ディレクトリのリストを返す"""
     st = (server.server_type or "").lower()
-    if "fabric" in st or "forge" in st or "neoforge" in st:
-        return os.path.join(server.directory, "mods")
+    if st == "youer":
+        # youer はハイブリッドのため mods と plugins の両方を対象とする
+        return [
+            os.path.join(server.directory, "mods"),
+            os.path.join(server.directory, "plugins"),
+        ]
+    elif "fabric" in st or "forge" in st or "neoforge" in st:
+        return [os.path.join(server.directory, "mods")]
     else:
         # vanilla, bedrock, paper 等は一律 plugins または対象外
-        return os.path.join(server.directory, "plugins")
+        return [os.path.join(server.directory, "plugins")]
+
+
+def _get_mods_dir(server: MinecraftServer) -> str:
+    """サーバータイプに応じた既定の配置先フォルダ (upload 等) のパスを返す"""
+    return _get_mods_dirs(server)[0]
+
+
+def _find_mod_file(server: MinecraftServer, filename: str) -> tuple[str, str] | tuple[None, None]:
+    """指定されたファイルが存在するディレクトリと完全パスを探す"""
+    for d in _get_mods_dirs(server):
+        try:
+            p = safe_join(d, filename)
+            if os.path.exists(p):
+                return d, p
+        except Exception:  # noqa: BLE001
+            continue
+    return None, None
 
 
 @router.get("/{server_id}/mods")
@@ -37,34 +60,39 @@ async def list_server_mods(
     if not server:
         raise HTTPException(404, detail="i18n:api.files.server_not_found")
 
-    target_dir = _get_mods_dir(server)
-    if not os.path.exists(target_dir):
-        return {"mods": []}
-
+    dirs = _get_mods_dirs(server)
     mods = []
-    for entry in os.scandir(target_dir):
-        if entry.is_file():
-            name = entry.name
-            # .jar, .disabled, .old を対象とする
-            if not (name.endswith(".jar") or name.endswith(".disabled") or name.endswith(".old")):
-                continue
+    seen_names = set()
 
-            status = "enabled"
-            if name.endswith(".disabled"):
-                status = "disabled"
-            elif name.endswith(".old"):
-                status = "old"
+    for d in dirs:
+        if not os.path.exists(d):
+            continue
+        for entry in os.scandir(d):
+            if entry.is_file():
+                name = entry.name
+                if name in seen_names:
+                    continue
+                # .jar, .disabled, .old を対象とする
+                if not (name.endswith(".jar") or name.endswith(".disabled") or name.endswith(".old")):
+                    continue
 
-            stat = entry.stat()
-            mods.append(
-                {
-                    "filename": name,
-                    "status": status,
-                    "size": stat.st_size,
-                    "modified_at": stat.st_mtime,
-                    "relative_path": os.path.relpath(entry.path, server.directory).replace("\\", "/"),
-                }
-            )
+                status = "enabled"
+                if name.endswith(".disabled"):
+                    status = "disabled"
+                elif name.endswith(".old"):
+                    status = "old"
+
+                stat = entry.stat()
+                seen_names.add(name)
+                mods.append(
+                    {
+                        "filename": name,
+                        "status": status,
+                        "size": stat.st_size,
+                        "modified_at": stat.st_mtime,
+                        "relative_path": os.path.relpath(entry.path, server.directory).replace("\\", "/"),
+                    }
+                )
 
     # ファイル名でソート
     mods.sort(key=lambda x: x["filename"].lower())
@@ -88,10 +116,8 @@ async def enable_server_mod(
     if not server:
         raise HTTPException(404, detail="i18n:api.files.server_not_found")
 
-    target_dir = _get_mods_dir(server)
-    old_path = safe_join(target_dir, filename)
-
-    if not os.path.exists(old_path):
+    target_dir, old_path = _find_mod_file(server, filename)
+    if not target_dir or not old_path or not os.path.exists(old_path):
         raise HTTPException(404, detail="i18n:api.files.not_found")
 
     new_filename = filename[:-9]  # remove .disabled
@@ -132,10 +158,8 @@ async def disable_server_mod(
     if not server:
         raise HTTPException(404, detail="i18n:api.files.server_not_found")
 
-    target_dir = _get_mods_dir(server)
-    old_path = safe_join(target_dir, filename)
-
-    if not os.path.exists(old_path):
+    target_dir, old_path = _find_mod_file(server, filename)
+    if not target_dir or not old_path or not os.path.exists(old_path):
         raise HTTPException(404, detail="i18n:api.files.not_found")
 
     new_filename = filename + ".disabled"
@@ -175,10 +199,8 @@ async def delete_server_mod(
     if not server:
         raise HTTPException(404, detail="i18n:api.files.server_not_found")
 
-    target_dir = _get_mods_dir(server)
-    target_path = safe_join(target_dir, filename)
-
-    if not os.path.exists(target_path):
+    target_dir, target_path = _find_mod_file(server, filename)
+    if not target_dir or not target_path or not os.path.exists(target_path):
         raise HTTPException(404, detail="i18n:api.files.not_found")
 
     os.remove(target_path)

@@ -18,6 +18,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { serverApi } from '@/lib/api'
+import { logger } from '@/lib/logger'
 
 /** セッション詳細 (GET /sessions/{id} 応答)。 */
 export interface ImportSessionState {
@@ -130,7 +131,7 @@ export function useImportSession(sessionId: string | null): UseImportSessionResu
       if (detail && typeof detail === 'object' && detail.code) {
         setPatchError({ code: detail.code, i18nKey: detail.i18n_key, params: detail.params || {} })
       } else {
-        console.error('Import patch error:', e)
+        logger.error('Import patch error', e)
         setPatchError({ code: 'IMPORT_INTERNAL', i18nKey: 'api.import.internal_error', params: {} })
       }
     }

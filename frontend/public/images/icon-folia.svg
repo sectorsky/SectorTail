@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <radialGradient id="bgicon-folia" cx="40%" cy="35%" r="60%">
+      <stop offset="0%" stop-color="white" stop-opacity="0.6"/>
+      <stop offset="100%" stop-color="#34D399" stop-opacity="1"/>
+    </radialGradient>
+    <filter id="shadowicon-folia">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#00000033"/>
+    </filter>
+  </defs>
+  <rect rx="28" ry="28" x="8" y="8" width="112" height="112"
+        fill="url(#bgicon-folia)" filter="url(#shadowicon-folia)"/>
+  <g fill="none" stroke="#ffffff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M64 88 C64 60 40 56 36 34 C58 34 68 48 64 72" fill="#ffffff" fill-opacity="0.25"/>
+    <path d="M64 88 C64 56 88 52 92 30 C70 30 60 46 64 72" fill="#ffffff" fill-opacity="0.25"/>
+    <line x1="64" y1="54" x2="64" y2="92"/>
+  </g>
+  <text x="64" y="112" text-anchor="middle" font-size="16"
+        font-family="system-ui,sans-serif" font-weight="900" fill="#ffffff"
+        style="letter-spacing:1.2px">FOLIA</text>
+</svg>

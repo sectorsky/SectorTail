@@ -537,6 +537,61 @@ def test_detect_server(tmp_path):
     assert result.ambiguous is True
     assert result.candidates == ["a.jar", "b.jar"]
 
+    # purpur.yml + server.jar -> purpur
+    root_purpur = tmp_path / "purpur_srv"
+    root_purpur.mkdir()
+    (root_purpur / "purpur.yml").write_text("settings: {}\n")
+    (root_purpur / "server.jar").write_bytes(b"fake")
+    res_purpur = minecraft_detect.detect_server(root_purpur)
+    assert res_purpur.server_type == "purpur"
+    assert res_purpur.jar_file == "server.jar"
+
+    # velocity.toml + server.jar -> velocity
+    root_velocity = tmp_path / "velocity_srv"
+    root_velocity.mkdir()
+    (root_velocity / "velocity.toml").write_text("bind = '0.0.0.0:25577'\n")
+    (root_velocity / "server.jar").write_bytes(b"fake")
+    res_velocity = minecraft_detect.detect_server(root_velocity)
+    assert res_velocity.server_type == "velocity"
+
+    # config.yml (listeners) + server.jar -> bungeecord
+    root_bungee = tmp_path / "bungee_srv"
+    root_bungee.mkdir()
+    (root_bungee / "config.yml").write_text("listeners:\n  - query_port: 25577\nip_forward: true\n")
+    (root_bungee / "server.jar").write_bytes(b"fake")
+    res_bungee = minecraft_detect.detect_server(root_bungee)
+    assert res_bungee.server_type == "bungeecord"
+
+    # youer-config/ + server.jar -> youer
+    root_youer = tmp_path / "youer_srv"
+    root_youer.mkdir()
+    (root_youer / "youer-config").mkdir()
+    (root_youer / "server.jar").write_bytes(b"fake")
+    res_youer = minecraft_detect.detect_server(root_youer)
+    assert res_youer.server_type == "youer"
+
+    # folia.yml + server.jar -> folia
+    root_folia = tmp_path / "folia_srv"
+    root_folia.mkdir()
+    (root_folia / "folia.yml").write_text("threaded-regions: {}\n")
+    (root_folia / "server.jar").write_bytes(b"fake")
+    res_folia = minecraft_detect.detect_server(root_folia)
+    assert res_folia.server_type == "folia"
+
+    # JAR 内部エントリ検査 (folia + version.json)
+    import io
+    import zipfile
+    root_jar_entry = tmp_path / "jar_entry_srv"
+    root_jar_entry.mkdir()
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("io/papermc/paper/threadedregions/Region.class", b"fakeclass")
+        zf.writestr("version.json", '{"id": "1.20.2", "name": "1.20.2"}')
+    (root_jar_entry / "server.jar").write_bytes(buf.getvalue())
+    res_entry = minecraft_detect.detect_server(root_jar_entry)
+    assert res_entry.server_type == "folia"
+    assert res_entry.mc_version == "1.20.2"
+
 
 # ──────────────────────────────────────────────
 # Phase 4 E2E (アーカイブ登録 / EULA / 監査)

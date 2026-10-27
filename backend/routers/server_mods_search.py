@@ -21,7 +21,7 @@ CURSEFORGE_API = "https://api.curseforge.com/v1"
 
 def _get_mods_dir(server: MinecraftServer) -> str:
     st = (server.server_type or "").lower()
-    if "fabric" in st or "forge" in st or "neoforge" in st:
+    if "fabric" in st or "forge" in st or "neoforge" in st or "youer" in st:
         return os.path.join(server.directory, "mods")
     else:
         return os.path.join(server.directory, "plugins")
@@ -35,14 +35,20 @@ def get_modrinth_loaders(server_type: str) -> List[str]:
         return ["forge"]
     elif st == "neoforge":
         return ["neoforge"]
-    elif st in ("paper", "spigot", "purpur"):
-        return ["paper", "spigot", "purpur"]
+    elif st in ("paper", "spigot", "purpur", "folia"):
+        return ["paper", "spigot", "purpur", "folia"]
+    elif st == "velocity":
+        return ["velocity"]
+    elif st == "bungeecord":
+        return ["bungeecord", "waterfall"]
+    elif st == "youer":
+        return ["neoforge", "forge", "paper", "spigot", "purpur"]
     return []
 
 
 def get_modrinth_project_type(server_type: str) -> str:
     st = server_type.lower()
-    if st in ("paper", "spigot", "purpur"):
+    if st in ("paper", "spigot", "purpur", "folia", "velocity", "bungeecord"):
         return "plugin"
     return "mod"
 
@@ -53,14 +59,14 @@ def get_curseforge_modloader_type(server_type: str) -> int:
         return 1
     if st == "fabric":
         return 4
-    if st == "neoforge":
+    if st in ("neoforge", "youer"):
         return 6
     return 0
 
 
 def get_curseforge_class_id(server_type: str) -> int:
     st = server_type.lower()
-    if st in ("paper", "spigot", "purpur"):
+    if st in ("paper", "spigot", "purpur", "folia", "bungeecord", "velocity"):
         return 5  # Bukkit Plugins
     return 6  # Mods
 

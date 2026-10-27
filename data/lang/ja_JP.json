@@ -118,19 +118,44 @@
       "lost": "紛失"
     },
     "type": {
-      "vanilla": "バニラ",
+      "vanilla": "Java Vanilla",
       "paper": "Paper",
       "spigot": "Spigot",
       "forge": "Forge",
       "fabric": "Fabric",
       "bedrock": "Bedrock",
-      "neoforge": "NeoForge"
+      "neoforge": "NeoForge",
+      "purpur": "Purpur",
+      "folia": "Folia",
+      "velocity": "Velocity",
+      "bungeecord": "BungeeCord",
+      "youer": "Youer"
     },
     "action": {
       "start": "起動",
       "stop": "停止",
       "restart": "再起動",
       "force_kill": "強制終了"
+    },
+    "category": {
+      "official": "公式サーバー",
+      "mod": "Modサーバー",
+      "plugin": "プラグインサーバー",
+      "proxy": "プロキシサーバー",
+      "hybrid": "ハイブリッドサーバー"
+    },
+    "description": {
+      "vanilla": "Mojang 公式の標準 Java Edition サーバー",
+      "bedrock": "統合版 (スマートフォン・コンソール・Windows) 公式サーバー",
+      "forge": "定番の大型 Mod ローダー対応サーバー",
+      "neoforge": "Forge から派生した次世代 Mod ローダー対応サーバー",
+      "fabric": "軽量・高速で最新バージョンへの対応が早い Mod サーバー",
+      "paper": "高パフォーマンスな定番 Bukkit/Spigot/Paper プラグインサーバー",
+      "purpur": "Paper ベースで豊富なカスタマイズ設定を備えたプラグインサーバー",
+      "folia": "PaperMC 公式のマルチスレッド領域分割型・大規模向けプラグインサーバー",
+      "velocity": "PaperMC 製の高速・高セキュリティな次世代プロキシサーバー",
+      "bungeecord": "SpigotMC 公式の複数サーバー連携プロキシサーバー",
+      "youer": "MohistMC 製の NeoForge Mod・プラグイン両対応ハイブリッドサーバー"
     }
   },
   "dashboard": {
@@ -277,7 +302,8 @@
       "rcon_regenerate": "パスワードを再生成",
       "rcon_note_plain": "パスワードは server.properties に平文で書き込まれます (Minecraft 本体の仕様)",
       "rcon_restart_note": "RCON 設定の変更はサーバー再起動後に反映されます",
-      "rcon_bedrock_unavailable": "統合版 (Bedrock) では RCON を利用できません"
+      "rcon_bedrock_unavailable": "統合版 (Bedrock) では RCON を利用できません",
+      "rcon_proxy_unavailable": "プロキシサーバー (Velocity / BungeeCord) では RCON を利用できません"
     },
     "import_tab_orphan": "未登録サーバー再登録",
     "import_tab_folder": "フォルダアップロード",
@@ -298,7 +324,24 @@
     "import_zip_queued": "ZIP のインポートを受け付けました。通知センターで進捗を確認できます。",
     "import_mc_version_hint": "Minecraft バージョンを選択してください。",
     "import_done": "インポートが完了しました。",
-    "memory_not_required_bedrock": "統合版ではメモリ指定は不要です。"
+    "memory_not_required_bedrock": "統合版ではメモリ指定は不要です。",
+    "server_category": "サーバー種別",
+    "server_application": "サーバーアプリケーション",
+    "purpur_build": "Purpur ビルド",
+    "purpur_hint": "MCバージョンを選択するとPurpurビルド一覧が表示されます",
+    "folia_build": "Folia ビルド",
+    "folia_hint": "MCバージョンを選択するとFoliaビルド一覧が表示されます",
+    "velocity_version": "Velocity バージョン",
+    "velocity_build": "Velocity ビルド",
+    "velocity_hint": "Velocity バージョンを選択するとビルド一覧が表示されます",
+    "bungeecord_build": "BungeeCord ビルド",
+    "bungeecord_latest": "最新ビルド (latest)",
+    "bungeecord_hint": "SpigotMC 公式 Jenkins のビルド番号を選択できます",
+    "youer_hint": "Youer 対応の MC バージョンを選択してください",
+    "download_preview_label": "ダウンロードURL プレビュー",
+    "download_preview_loading": "ダウンロードURLを解決中...",
+    "download_preview_error": "ダウンロードURLを取得できませんでした",
+    "download_preview_filename": "保存ファイル名: {filename}"
   },
   "console": {
     "title": "サーバーコンソール",
@@ -314,7 +357,7 @@
     "server_offline_hint": "サーバーが停止しています。起動ボタンを押してください。",
     "crash_keyword": "サーバーがクラッシュしました (検出キーワード: {kw})",
     "crash_exit_code": "サーバーがクラッシュしました (終了コード: {code})",
-    "bedrock_not_supported_termux": "Bedrock Dedicated Server は Android Termux 環境では動作しません (公式バイナリは x86_64 Linux のみ配布)。Java 版 (Vanilla/Paper/Forge/Fabric/NeoForge) をご利用ください。",
+    "bedrock_not_supported_termux": "Bedrock Dedicated Server は Android Termux 環境では動作しません (公式バイナリは x86_64 Linux のみ配布)。Java 版 (Java Vanilla/Paper/Forge/Fabric/NeoForge) をご利用ください。",
     "launch_file_not_found": "起動ファイルが見つかりません: {file}",
     "command_placeholder": "コマンドを入力...",
     "history_hint": "矢印ボタンで履歴を表示できます",
@@ -2905,7 +2948,11 @@
     "phase_finalizing": "最終処理中",
     "phase_scanning": "ZIP を検査中",
     "phase_registering": "サーバーを登録中",
-    "phase_moving": "ファイルを配置中"
+    "phase_moving": "ファイルを配置中",
+    "eta_label": "残り",
+    "eta_seconds": "約{seconds}秒",
+    "eta_minutes": "約{minutes}分{seconds}秒",
+    "eta_hours": "約{hours}時間{minutes}分"
   },
   "notifications": {
     "title": "通知センター",
@@ -3196,7 +3243,10 @@
     "icon_delete": "アイコンを削除",
     "icon_failed": "アイコン操作に失敗しました",
     "metrics_retention_days": "メトリクス保持日数",
-    "metrics_retention_hint": "0 は無期限保持（削除しない）を意味します。1 以上を指定するとサーバー個別の保持日数として適用されます。"
+    "metrics_retention_hint": "0 は無期限保持（削除しない）を意味します。1 以上を指定するとサーバー個別の保持日数として適用されます。",
+    "server_category": "サーバー種別",
+    "server_application": "サーバーアプリケーション",
+    "server_application_hint": "実行バイナリの自動入れ替えは行われません。既存のサーバー構成に合わせて種別を変更できます。"
   },
   "motd_editor": {
     "title": "MOTD エディタ",
@@ -3483,7 +3533,7 @@
       "launch_file_not_found": "起動ファイル '{file}' が見つかりません。サーバー設定の起動ファイル名を確認してください",
       "not_found": "サーバーが見つかりません",
       "invalid_server_type": "サーバー種別 '{type}' は使用できません",
-      "bedrock_not_supported_termux": "Bedrock Dedicated Server は Android Termux 環境では動作しません。公式バイナリは x86_64 Linux / Windows のみ配布されています。Termux 上では Java 版 (Vanilla/Paper/Forge/Fabric/NeoForge) をご利用ください。",
+      "bedrock_not_supported_termux": "Bedrock Dedicated Server は Android Termux 環境では動作しません。公式バイナリは x86_64 Linux / Windows のみ配布されています。Termux 上では Java 版 (Java Vanilla/Paper/Forge/Fabric/NeoForge) をご利用ください。",
       "port_in_use": "ポート {port} は既に使用中です",
       "invalid_port": "ポート番号 {port} は無効です。1〜65535 の範囲で指定してください",
       "invalid_server_name": "サーバー名 (server-name) にセミコロン (;) は使用できません",
@@ -3537,10 +3587,16 @@
     },
     "console": {
       "process_not_found": "サーバープロセスが見つかりません",
-      "logs_cleared": "ログをクリアしました"
+      "logs_cleared": "ログをクリアしました",
+      "bedrock_no_log_file": "Bedrockサーバーには永続ログファイルがありません"
     },
     "files": {
-      "server_not_found": "サーバーが見つかりません"
+      "server_not_found": "サーバーが見つかりません",
+      "saved": "保存しました",
+      "unsupported_encoding": "指定された文字コードには対応していません: {encoding}",
+      "path_traversal": "不正なパスです (ディレクトリ外へのアクセスは許可されていません)",
+      "invalid_path": "指定されたパスが不正です",
+      "download_ticket_invalid": "ダウンロードチケットが無効・期限切れ・または使用済みです"
     },
     "scheduler": {
       "profile_not_found": "スケジューラプロファイルが見つかりません"
@@ -3549,7 +3605,13 @@
       "source_not_found": "転送元サーバーが見つかりません",
       "dest_not_found": "転送先サーバーが見つかりません",
       "failed": "転送に失敗しました",
-      "completed": "転送が完了しました"
+      "completed": "転送が完了しました",
+      "no_paths": "転送対象が指定されていません",
+      "invalid_operation": "転送種別が不正です",
+      "invalid_strategy": "競合解決方法が不正です",
+      "invalid_path": "不正なパスが指定されました",
+      "source_path_not_found": "転送元のファイルまたはフォルダが見つかりません",
+      "started": "転送を開始しました"
     },
     "mods": {
       "file_url_required": "file_url と filename が必要です",
@@ -3605,27 +3667,6 @@
       "by_author": "by {author}",
       "no_compatible_versions": "このサーバーと互換性のあるバージョンが見つかりませんでした。"
     },
-
-    "transfer": {
-      "source_not_found": "転送元サーバーが見つかりません",
-      "dest_not_found": "転送先サーバーが見つかりません",
-      "failed": "転送に失敗しました",
-      "completed": "転送が完了しました",
-      "no_paths": "転送対象が指定されていません",
-      "invalid_operation": "転送種別が不正です",
-      "invalid_strategy": "競合解決方法が不正です",
-      "invalid_path": "不正なパスが指定されました",
-      "source_path_not_found": "転送元のファイルまたはフォルダが見つかりません",
-      "started": "転送を開始しました"
-    },
-    "files": {
-      "server_not_found": "サーバーが見つかりません",
-      "saved": "保存しました",
-      "unsupported_encoding": "指定された文字コードには対応していません: {encoding}",
-      "path_traversal": "不正なパスです (ディレクトリ外へのアクセスは許可されていません)",
-      "invalid_path": "指定されたパスが不正です",
-      "download_ticket_invalid": "ダウンロードチケットが無効・期限切れ・または使用済みです"
-    },
     "oauth": {
       "invalid_provider": "不明な OAuth プロバイダです",
       "client_id_required": "Client ID は必須です",
@@ -3643,11 +3684,6 @@
       "webhook_test_sent": "テスト送信しました",
       "webhook_test_title": "✅ SectorTail Webhook テスト",
       "webhook_test_description": "Webhook の設定が正常に完了しました！"
-    },
-    "console": {
-      "process_not_found": "サーバープロセスが見つかりません",
-      "logs_cleared": "ログをクリアしました",
-      "bedrock_no_log_file": "Bedrockサーバーには永続ログファイルがありません"
     },
     "settings": {
       "unknown_key": "不明な設定キーです: {key}",
@@ -4603,7 +4639,11 @@
     "status_cancelled": "キャンセル済み",
     "status_interrupted": "中断 (再開可能)",
     "status_expired": "期限切れ",
-    "status_cancelling": "キャンセル中"
+    "status_cancelling": "キャンセル中",
+    "upload_failed": "アップロード失敗",
+    "folder_empty_error": "フォルダ内にファイルが見つかりませんでした",
+    "folder_selection_unsupported": "このブラウザではフォルダ選択に対応していません",
+    "optional": "任意"
   },
   "notif": {
     "import_completed": "サーバーのインポートが完了しました ({name} / ポート {port})",

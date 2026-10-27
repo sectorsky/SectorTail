@@ -20,6 +20,8 @@ import ServerTagManager from '@/components/server/ServerTagManager'
 import DiscordCredentialsPanel from '@/components/discord/DiscordCredentialsPanel'
 import { serverApi, discordApi, serverIconApi } from '@/lib/api'
 import { MinecraftServer } from '@/types'
+import { isProxyServerType } from '@/lib/serverTypes'
+import ServerCategoryAppSelector from '@/components/server/ServerCategoryAppSelector'
 import MotdField from '@/components/server/MotdField'
 import {
   decodeMotdFromProperties, encodeMotdForProperties,
@@ -48,7 +50,9 @@ export default function ServerSettingsPage() {
   const [deleteFiles,   setDeleteFiles]   = useState(false)
   const [deleteConfirm, setDeleteConfirm] = useState('')
   const [form, setForm] = useState({
-    display_name: '', motd: '',
+    display_name: '',
+    server_type: 'vanilla',
+    motd: '',
     // [改修①] ポート番号を設定画面からも変更可能にする。
     // 保存時にバックエンドが server.properties へ即時同期する。
     port: '',
@@ -83,7 +87,7 @@ export default function ServerSettingsPage() {
     const timer = setTimeout(async () => {
       try {
         const res = await serverApi.launchPreview(serverId, {
-          server_type: server.server_type,
+          server_type: form.server_type || server.server_type,
           launch_file: form.launch_file,
           jar_file: server.jar_file,
           min_memory: form.min_memory,
@@ -97,7 +101,7 @@ export default function ServerSettingsPage() {
       } catch { /* プレビュー生成失敗時は表示を更新しない (保存自体は可能) */ }
     }, 300)
     return () => clearTimeout(timer)
-  }, [server, serverId, form.launch_file, form.min_memory, form.max_memory, form.jvm_args])
+  }, [server, serverId, form.server_type, form.launch_file, form.min_memory, form.max_memory, form.jvm_args])
 
   const load = useCallback(async () => {
     try {
@@ -106,6 +110,7 @@ export default function ServerSettingsPage() {
       setServer(s)
       setForm({
         display_name: s.display_name,
+        server_type: s.server_type || 'vanilla',
         // [今回改修] DB/API の値は保存形式 (Java=§/\n/必要に応じ\uXXXX) のため、
         // UI 内部表現 (§ 記法 + 実改行 + 非 ASCII そのまま) へデコードして表示する。
         // Bedrock の場合は server-name (単一行) として正規化する。
@@ -134,13 +139,12 @@ export default function ServerSettingsPage() {
 
   const save = async () => {
     if (!server) return
-    // [TSK-01] isBedrock はハンドラ冒頭で宣言する。
-    // 以前は RCON 分岐が宣言より前に参照しており、TDZ の ReferenceError で
-    // try 全体が catch に落下し「保存に失敗しました」が常に表示されていた。
-    const isBedrock = server.server_type === 'bedrock'
+    const effectiveType = (form.server_type || server.server_type || 'vanilla').toLowerCase()
+    const isBedrock = effectiveType === 'bedrock'
+    const isProxy = isProxyServerType(effectiveType)
     setSaving(true)
     try {
-      const payload: any = { ...form }
+      const payload: any = { ...form, server_type: effectiveType }
       payload.metrics_retention_days = payload.metrics_retention_days ? Number(payload.metrics_retention_days) : 0
       if (!payload.discord_bot_token) delete payload.discord_bot_token
 
@@ -162,7 +166,7 @@ export default function ServerSettingsPage() {
 
       // [改修④] サブポート (Bedrock=server-portv6 / Java=query.port) の検証。
       // 空欄は「未設定 (自動)」として payload から除外する。
-      if (!form.port_secondary) {
+      if (!form.port_secondary || isProxy) {
         delete payload.port_secondary
       } else {
         const newSecondary = parseInt(String(form.port_secondary), 10)
@@ -176,7 +180,7 @@ export default function ServerSettingsPage() {
 
       // [改修②] Forge / NeoForge は起動ファイル名を持たないため (argfile / run.sh で起動)、
       // launch_file は送信しない。
-      const isModded = server.server_type === 'forge' || server.server_type === 'neoforge'
+      const isModded = effectiveType === 'forge' || effectiveType === 'neoforge'
       if (isModded) {
         delete payload.launch_file
       } else {
@@ -191,8 +195,8 @@ export default function ServerSettingsPage() {
         payload.launch_file = lf
       }
 
-      // [TSK-06] RCON 設定 (Java 版のみ)。Bedrock では送信しない。
-      if (isBedrock) {
+      // [TSK-06] RCON 設定 (Java 版のみ)。Bedrock / プロキシでは送信しない。
+      if (isBedrock || isProxy) {
         delete payload.rcon_enabled
         delete payload.rcon_port
       } else {
@@ -216,10 +220,6 @@ export default function ServerSettingsPage() {
       }
 
       // [今回改修] MOTD / server-name のバリデーションと保存形式への変換。
-      //   Java    : UI 内部表現 → server.properties 保存形式
-      //             (§→§, 改行→\n, 1.19 以下は非 ASCII を \uXXXX)
-      //   Bedrock : server-name は単一行文字列 (セミコロン禁止)
-      // [TSK-01] isBedrock は save 冒頭で宣言済み (重複宣言は再宣言エラーのため削除)
       if (isBedrock) {
         const nameErr = validateBedrockServerName(form.motd)
         if (nameErr) {
@@ -228,14 +228,16 @@ export default function ServerSettingsPage() {
           return
         }
         payload.motd = normalizeBedrockServerName(form.motd)
+      } else if (isProxy) {
+        delete payload.motd
       } else {
-        payload.motd = encodeMotdForProperties(form.motd, server.server_type, server.mc_version)
+        payload.motd = encodeMotdForProperties(form.motd, effectiveType, server.mc_version)
       }
 
       await serverApi.update(serverId, payload)
       toast.success(t('server_settings.save_success'))
       // [TSK-06] RCON 設定変更時は「再起動後に有効」の旨を通知する
-      if (!isBedrock && ('rcon_enabled' in payload || 'rcon_port' in payload)) {
+      if (!isBedrock && !isProxy && ('rcon_enabled' in payload || 'rcon_port' in payload)) {
         toast(t('servers.settings.rcon_restart_note'))
       }
       await load()
@@ -307,6 +309,10 @@ export default function ServerSettingsPage() {
   if (loading) return <AppLayout requiredPermission="server.settings.read" title={t('server_settings.title')}><LoadingSpinner className="py-20" /></AppLayout>
   if (!server) return <AppLayout requiredPermission="server.settings.read" title={t('server_settings.title')}><div className="text-center py-20 text-red-400">{t('server_settings.not_found')}</div></AppLayout>
 
+  const effectiveServerType = (form.server_type || server.server_type || 'vanilla').toLowerCase()
+  const isBedrockType = effectiveServerType === 'bedrock'
+  const isProxyType = isProxyServerType(effectiveServerType)
+
   return (
     <AppLayout requiredPermission="server.settings.read" title={pageTitle}>
       <div className="max-w-2xl space-y-6">
@@ -322,31 +328,39 @@ export default function ServerSettingsPage() {
               <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1">{t('server_settings.display_name')}</label>
               <input value={form.display_name} onChange={e => setForm(f => ({ ...f, display_name: e.target.value }))} className={INPUT_CLS} />
             </div>
-            {/* [今回改修] MOTD 項目。
-                Java 版: 色・装飾・改行を反映した MOTD 表示エリア + 編集ボタン
-                         (ポップアップの専用エディタで編集し即時反映)。
-                Bedrock: 既存テキストボックス形式を維持し、
-                         server.properties の server-name を読込・保存する。 */}
-            <MotdField
-              serverType={server.server_type}
-              mcVersion={server.mc_version}
-              value={form.motd}
-              onChange={v => setForm(f => ({ ...f, motd: v }))}
-              inputClassName={INPUT_CLS}
-            />
-            {/* [改修①] ポート番号編集欄。保存時に server.properties へ同期される */}
-            {/* [改修④] サーバー種別 (統合版/Java版) に応じてサブポートの編集欄を出し分ける */}
-            <div className={server.server_type === 'bedrock' ? 'grid grid-cols-2 gap-3' : ''}>
+            <div>
+              <ServerCategoryAppSelector
+                value={effectiveServerType}
+                onChange={(nextType) => setForm(f => ({ ...f, server_type: nextType }))}
+                disabled={!canWriteSettings}
+                categoryLabelKey="server_settings.server_category"
+                applicationLabelKey="server_settings.server_application"
+                variant="settings"
+              />
+              <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">
+                {t('server_settings.server_application_hint')}
+              </p>
+            </div>
+            {!isProxyType && (
+              <MotdField
+                serverType={effectiveServerType}
+                mcVersion={server.mc_version}
+                value={form.motd}
+                onChange={v => setForm(f => ({ ...f, motd: v }))}
+                inputClassName={INPUT_CLS}
+              />
+            )}
+            <div className={isBedrockType ? 'grid grid-cols-2 gap-3' : ''}>
               <div>
                 <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1">
-                  {server.server_type === 'bedrock' ? t('server_settings.port_ipv4') : t('server_settings.port')}
+                  {isBedrockType ? t('server_settings.port_ipv4') : t('server_settings.port')}
                 </label>
                 <input type="number" min={1} max={65535} value={form.port}
                   onChange={e => setForm(f => ({ ...f, port: e.target.value }))}
                   className={INPUT_CLS + ' font-mono'} />
                 <p className="text-xs text-gray-400 mt-1">{t('server_settings.port_hint')}</p>
               </div>
-              {server.server_type === 'bedrock' && (
+              {isBedrockType && (
                 <div>
                   <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1">{t('server_settings.port_ipv6')}</label>
                   <input type="number" min={1} max={65535} value={form.port_secondary}
@@ -357,7 +371,7 @@ export default function ServerSettingsPage() {
                 </div>
               )}
             </div>
-            {server.server_type !== 'bedrock' && (
+            {!isBedrockType && !isProxyType && (
               <div>
                 <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1">{t('server_settings.query_port')}</label>
                 <input type="number" min={1} max={65535} value={form.port_secondary}
@@ -367,24 +381,20 @@ export default function ServerSettingsPage() {
                 <p className="text-xs text-gray-400 mt-1">{t('server_settings.query_port_hint')}</p>
               </div>
             )}
-            {/* [改修②] 起動ファイル名は Forge / NeoForge では不要 (argfile / run.sh で起動するため)。
-                Vanilla / Paper / Fabric / Bedrock のみ表示する。 */}
-            {server.server_type !== 'forge' && server.server_type !== 'neoforge' && (
+            {effectiveServerType !== 'forge' && effectiveServerType !== 'neoforge' && (
               <div>
                 <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1">{t('server_settings.launch_file')}</label>
                 <input value={form.launch_file} onChange={e => setForm(f => ({ ...f, launch_file: e.target.value }))}
-                  placeholder={server.server_type === 'bedrock'
+                  placeholder={isBedrockType
                     ? t('server_settings.launch_file_placeholder_bedrock')
                     : t('server_settings.launch_file_placeholder_java')}
                   className={INPUT_CLS + ' font-mono text-sm'} />
-                <p className="text-xs text-gray-400 mt-1">{server.server_type === 'bedrock'
+                <p className="text-xs text-gray-400 mt-1">{isBedrockType
                   ? t('server_settings.launch_file_hint_bedrock')
                   : t('server_settings.launch_file_hint_java')}</p>
               </div>
             )}
-            {/* [改修①] 最大/最小メモリと JVM 引数は Java 版固有の設定のため、
-                統合版 (Bedrock) では表示しない (起動コマンドにも含まれない)。 */}
-            {server.server_type !== 'bedrock' && (
+            {!isBedrockType && (
               <>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
@@ -428,13 +438,17 @@ export default function ServerSettingsPage() {
         {/* [今回追加] タグ管理 */}
         <ServerTagManager serverId={serverId} autoTags={autoTags} />
 
-        {/* [TSK-06] RCON 連携 (Java 版のみ。Bedrock は非対応のため注記のみ表示) */}
-        {server.server_type === 'bedrock' ? (
+        {/* [TSK-06] RCON 連携 (Java サーバーのみ。Bedrock / プロキシは注記のみ表示) */}
+        {isBedrockType || isProxyType ? (
           <div className="card-puffy p-6">
             <h2 className="font-black text-gray-800 dark:text-white text-xl mb-2 flex items-center gap-2">
               <KeyRound size={20} className="text-pastel-blue" /> {t('servers.settings.rcon_section')}
             </h2>
-            <p className="text-sm text-gray-500">{t('servers.settings.rcon_bedrock_unavailable')}</p>
+            <p className="text-sm text-gray-500 dark:text-gray-400">
+              {isBedrockType
+                ? t('servers.settings.rcon_bedrock_unavailable')
+                : t('servers.settings.rcon_proxy_unavailable')}
+            </p>
           </div>
         ) : (
           <div className="card-puffy p-6">

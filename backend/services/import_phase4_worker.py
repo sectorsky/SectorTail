@@ -389,13 +389,17 @@ async def run_import_phase4(task_id: str, session_id: str) -> None:
             _save_config(session, config)
 
             # ── ⑥ EULA (REQ-016: 明示同意時のみ生成/更新 + 監査) ──
+            # プロキシサーバー (velocity, bungeecord) は EULA 不要のため常時 accepted=True とする
             eula_path = work_root / "eula.txt"
             consent = bool(config.get("eula_accepted"))
             existing_eula = await asyncio.to_thread(_eula_file_accepted, eula_path)
             if consent:
                 await asyncio.to_thread(_write_eula_true, eula_path)
                 await svc.audit_import(db, owner, "import.eula_change", session, "eula=true")
-            eula_accepted = consent or existing_eula
+            if (server_type or "").lower() in ("velocity", "bungeecord"):
+                eula_accepted = True
+            else:
+                eula_accepted = consent or existing_eula
 
             # ── ⑦ 名前競合の再確認 (DB + FS。REQ-017) ──
             await _set_phase("registering", "registering")

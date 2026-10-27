@@ -118,19 +118,44 @@
       "lost": "Lost"
     },
     "type": {
-      "vanilla": "Vanilla",
+      "vanilla": "Java Vanilla",
       "paper": "Paper",
       "spigot": "Spigot",
       "forge": "Forge",
       "fabric": "Fabric",
       "bedrock": "Bedrock",
-      "neoforge": "NeoForge"
+      "neoforge": "NeoForge",
+      "purpur": "Purpur",
+      "folia": "Folia",
+      "velocity": "Velocity",
+      "bungeecord": "BungeeCord",
+      "youer": "Youer"
     },
     "action": {
       "start": "Start",
       "stop": "Stop",
       "restart": "Restart",
       "force_kill": "Force Kill"
+    },
+    "category": {
+      "official": "Official Server",
+      "mod": "Mod Server",
+      "plugin": "Plugin Server",
+      "proxy": "Proxy Server",
+      "hybrid": "Hybrid Server"
+    },
+    "description": {
+      "vanilla": "Official standard Mojang Java Edition server",
+      "bedrock": "Official Bedrock Dedicated Server for mobile, console, and Windows",
+      "forge": "Classic mod-loader server supporting Forge mods",
+      "neoforge": "Modern community fork of Forge for modded Java servers",
+      "fabric": "Lightweight, fast mod-loader server with rapid version updates",
+      "paper": "High-performance plugin server compatible with Bukkit, Spigot, and Paper",
+      "purpur": "Drop-in Paper fork with extensive gameplay customization options",
+      "folia": "PaperMC multithreaded regionized server for high player counts",
+      "velocity": "Modern, high-performance proxy server developed by PaperMC",
+      "bungeecord": "Classic SpigotMC proxy server linking multiple Minecraft servers",
+      "youer": "MohistMC hybrid server supporting both NeoForge mods and plugins"
     }
   },
   "dashboard": {
@@ -277,7 +302,8 @@
       "rcon_regenerate": "Regenerate password",
       "rcon_note_plain": "The password is written to server.properties in plain text (Minecraft server specification)",
       "rcon_restart_note": "RCON changes take effect after the server restarts",
-      "rcon_bedrock_unavailable": "RCON is not available on Bedrock Edition"
+      "rcon_bedrock_unavailable": "RCON is not available on Bedrock Edition",
+      "rcon_proxy_unavailable": "RCON is not available on proxy servers (Velocity / BungeeCord)"
     },
     "import_tab_orphan": "Re-register orphaned server",
     "import_tab_folder": "Upload folder",
@@ -298,7 +324,24 @@
     "import_zip_queued": "ZIP import queued. Track progress in the notification center.",
     "import_mc_version_hint": "Please select a Minecraft version.",
     "import_done": "Import completed.",
-    "memory_not_required_bedrock": "Memory settings are not required for Bedrock Edition."
+    "memory_not_required_bedrock": "Memory settings are not required for Bedrock Edition.",
+    "server_category": "Server Category",
+    "server_application": "Server Application",
+    "purpur_build": "Purpur Build",
+    "purpur_hint": "Select an MC version to list Purpur builds",
+    "folia_build": "Folia Build",
+    "folia_hint": "Select an MC version to list Folia builds",
+    "velocity_version": "Velocity Version",
+    "velocity_build": "Velocity Build",
+    "velocity_hint": "Select a Velocity version to list builds",
+    "bungeecord_build": "BungeeCord Build",
+    "bungeecord_latest": "Latest build (latest)",
+    "bungeecord_hint": "Select a build from SpigotMC official Jenkins",
+    "youer_hint": "Select a Youer-supported MC version",
+    "download_preview_label": "Download URL Preview",
+    "download_preview_loading": "Resolving download URL...",
+    "download_preview_error": "Could not resolve download URL",
+    "download_preview_filename": "Target file: {filename}"
   },
   "console": {
     "title": "Server Console",
@@ -314,7 +357,7 @@
     "server_offline_hint": "The server is stopped. Press the start button to launch it.",
     "crash_keyword": "Server crashed (keyword detected: {kw})",
     "crash_exit_code": "Server crashed (exit code: {code})",
-    "bedrock_not_supported_termux": "Bedrock Dedicated Server does not run on Android Termux (official binaries are only distributed for x86_64 Linux). Please use a Java Edition server (Vanilla/Paper/Forge/Fabric/NeoForge).",
+    "bedrock_not_supported_termux": "Bedrock Dedicated Server does not run on Android Termux (official binaries are only distributed for x86_64 Linux). Please use a Java Edition server (Java Vanilla/Paper/Forge/Fabric/NeoForge).",
     "launch_file_not_found": "Launch file not found: {file}",
     "command_placeholder": "Enter command...",
     "history_hint": "Use arrow buttons for history",
@@ -2905,7 +2948,11 @@
     "phase_finalizing": "Finalizing",
     "phase_scanning": "Scanning archive",
     "phase_registering": "Registering server",
-    "phase_moving": "Moving files"
+    "phase_moving": "Moving files",
+    "eta_label": "ETA",
+    "eta_seconds": "{seconds}s",
+    "eta_minutes": "{minutes}m {seconds}s",
+    "eta_hours": "{hours}h {minutes}m"
   },
   "notifications": {
     "title": "Notification Center",
@@ -3196,7 +3243,10 @@
     "icon_delete": "Delete icon",
     "icon_failed": "Icon operation failed",
     "metrics_retention_days": "Metrics retention days",
-    "metrics_retention_hint": "0 means keep forever (never delete). Any value >= 1 overrides the default retention days for this server."
+    "metrics_retention_hint": "0 means keep forever (never delete). Any value >= 1 overrides the default retention days for this server.",
+    "server_category": "Server Category",
+    "server_application": "Server Application",
+    "server_application_hint": "Does not automatically replace server binaries. Update this to match your server setup."
   },
   "motd_editor": {
     "title": "MOTD Editor",
@@ -3483,7 +3533,7 @@
       "launch_file_not_found": "Launch file '{file}' was not found. Please check the launch file name in the server settings",
       "not_found": "Server not found",
       "invalid_server_type": "Server type '{type}' is not allowed",
-      "bedrock_not_supported_termux": "Bedrock Dedicated Server does not run on Android Termux. Official binaries are only distributed for x86_64 Linux / Windows. Please use a Java Edition server (Vanilla/Paper/Forge/Fabric/NeoForge) on Termux.",
+      "bedrock_not_supported_termux": "Bedrock Dedicated Server does not run on Android Termux. Official binaries are only distributed for x86_64 Linux / Windows. Please use a Java Edition server (Java Vanilla/Paper/Forge/Fabric/NeoForge) on Termux.",
       "port_in_use": "Port {port} is already in use",
       "invalid_port": "Port {port} is invalid. Specify a value between 1 and 65535",
       "invalid_server_name": "The server name (server-name) cannot contain semicolons (;)",
@@ -3537,10 +3587,16 @@
     },
     "console": {
       "process_not_found": "Server process not found",
-      "logs_cleared": "Logs cleared"
+      "logs_cleared": "Logs cleared",
+      "bedrock_no_log_file": "Bedrock servers do not provide a persistent log file"
     },
     "files": {
-      "server_not_found": "Server not found"
+      "server_not_found": "Server not found",
+      "saved": "File saved",
+      "unsupported_encoding": "Unsupported encoding: {encoding}",
+      "path_traversal": "Invalid path (access outside the base directory is not allowed)",
+      "invalid_path": "The specified path is invalid",
+      "download_ticket_invalid": "The download ticket is invalid, expired, or already used"
     },
     "scheduler": {
       "profile_not_found": "Scheduler profile not found"
@@ -3549,7 +3605,13 @@
       "source_not_found": "Source server not found",
       "dest_not_found": "Destination server not found",
       "failed": "Transfer failed",
-      "completed": "Transfer completed"
+      "completed": "Transfer completed",
+      "no_paths": "No transfer targets specified",
+      "invalid_operation": "Invalid transfer operation",
+      "invalid_strategy": "Invalid conflict resolution strategy",
+      "invalid_path": "An invalid path was specified",
+      "source_path_not_found": "Source file or folder not found",
+      "started": "Transfer started"
     },
     "mods": {
       "file_url_required": "file_url and filename are required",
@@ -3612,26 +3674,6 @@
       "saved": "Settings saved",
       "invalid_webhook_url": "The webhook URL is invalid or not allowed ({reason})"
     },
-    "transfer": {
-      "source_not_found": "Source server not found",
-      "dest_not_found": "Destination server not found",
-      "failed": "Transfer failed",
-      "completed": "Transfer completed",
-      "no_paths": "No transfer targets specified",
-      "invalid_operation": "Invalid transfer operation",
-      "invalid_strategy": "Invalid conflict resolution strategy",
-      "invalid_path": "An invalid path was specified",
-      "source_path_not_found": "Source file or folder not found",
-      "started": "Transfer started"
-    },
-    "files": {
-      "server_not_found": "Server not found",
-      "saved": "File saved",
-      "unsupported_encoding": "Unsupported encoding: {encoding}",
-      "path_traversal": "Invalid path (access outside the base directory is not allowed)",
-      "invalid_path": "The specified path is invalid",
-      "download_ticket_invalid": "The download ticket is invalid, expired, or already used"
-    },
     "oauth": {
       "invalid_provider": "Unknown OAuth provider",
       "client_id_required": "Client ID is required",
@@ -3649,11 +3691,6 @@
       "webhook_test_sent": "Test message sent",
       "webhook_test_title": "✅ SectorTail Webhook Test",
       "webhook_test_description": "Your webhook has been configured successfully!"
-    },
-    "console": {
-      "process_not_found": "Server process not found",
-      "logs_cleared": "Logs cleared",
-      "bedrock_no_log_file": "Bedrock servers do not provide a persistent log file"
     },
     "import": {
       "not_found": "Import session not found",
@@ -4602,7 +4639,11 @@
     "status_cancelled": "Cancelled",
     "status_interrupted": "Interrupted (resumable)",
     "status_expired": "Expired",
-    "status_cancelling": "Cancelling"
+    "status_cancelling": "Cancelling",
+    "upload_failed": "Upload failed",
+    "folder_empty_error": "No files were found in the selected folder",
+    "folder_selection_unsupported": "Folder selection is not supported in this browser",
+    "optional": "Optional"
   },
   "notif": {
     "import_completed": "Server import completed ({name} / port {port})",

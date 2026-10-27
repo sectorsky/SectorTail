@@ -227,9 +227,40 @@ export const serverApi = {
   downloadJar: (id: string) => api.post(`/servers/${id}/download-jar`),
   status: (id: string) => api.get(`/servers/${id}/status`),
   getStatus: (id: string) => api.get(`/servers/${id}/status`),
-  getMcVersions: () => api.get('/servers/mc-versions'),
+  getMcVersions: (includeSnapshots = false) =>
+    api.get('/servers/mc-versions', { params: { include_snapshots: includeSnapshots } }),
+  getServerTypes: () => api.get('/servers/server-types'),
   getFabricVersions: (mcVersion: string) => api.get(`/servers/fabric-versions?mc_version=${mcVersion}`),
+  getFabricLoaders: (mcVersion: string) =>
+    api.get('/servers/fabric-loaders', { params: { mc_version: mcVersion } }),
+  getFabricInstallers: () => api.get('/servers/fabric-installers'),
+  getForgeVersions: (mcVersion: string) =>
+    api.get('/servers/forge-versions', { params: { mc_version: mcVersion } }),
   getNeoForgeVersions: () => api.get('/servers/neoforge-versions'),
+  getPaperVersions: () => api.get('/servers/paper-versions'),
+  getPaperBuilds: (mcVersion: string) =>
+    api.get('/servers/paper-builds', { params: { mc_version: mcVersion } }),
+  getPurpurVersions: () => api.get('/servers/purpur-versions'),
+  getPurpurBuilds: (mcVersion: string) =>
+    api.get('/servers/purpur-builds', { params: { mc_version: mcVersion } }),
+  getFoliaVersions: () => api.get('/servers/folia-versions'),
+  getFoliaBuilds: (mcVersion: string) =>
+    api.get('/servers/folia-builds', { params: { mc_version: mcVersion } }),
+  getVelocityVersions: () => api.get('/servers/velocity-versions'),
+  getVelocityBuilds: (version: string) =>
+    api.get('/servers/velocity-builds', { params: { version } }),
+  getBungeeCordVersions: () => api.get('/servers/bungeecord-versions'),
+  getYouerVersions: () => api.get('/servers/youer-versions'),
+  getBedrockVersion: () => api.get('/servers/bedrock-version'),
+  getDownloadPreview: (
+    params: Record<string, string | number | undefined>,
+    signal?: AbortSignal,
+  ) =>
+    api.get('/servers/download-preview', {
+      params,
+      signal,
+      skipErrorLog: true,
+    } as any),
   systemInfo: () => api.get('/servers/system/info'),
   broadcast: (id: string, message: string) => api.post(`/servers/${id}/broadcast`, { message }),
   launchPreview: (id: string, data: any) => api.post(`/servers/${id}/launch-preview`, data),

@@ -228,6 +228,36 @@ class UserRoleAssign(BaseModel):
     role_ids: List[str] = Field(default_factory=list)
 
 
+ServerCategoryLiteral = Literal["official", "mod", "plugin", "proxy", "hybrid"]
+ServerTypeLiteral = Literal[
+    "vanilla",
+    "bedrock",
+    "forge",
+    "neoforge",
+    "fabric",
+    "paper",
+    "purpur",
+    "folia",
+    "velocity",
+    "bungeecord",
+    "youer",
+]
+
+_SCHEMA_SERVER_CATEGORY_MAP: Dict[str, str] = {
+    "vanilla": "official",
+    "bedrock": "official",
+    "forge": "mod",
+    "neoforge": "mod",
+    "fabric": "mod",
+    "paper": "plugin",
+    "purpur": "plugin",
+    "folia": "plugin",
+    "velocity": "proxy",
+    "bungeecord": "proxy",
+    "youer": "hybrid",
+}
+
+
 class ServerCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=128)
     display_name: str = ""
@@ -245,6 +275,11 @@ class ServerCreate(BaseModel):
     auto_restart: bool = False
     forge_version: Optional[str] = None
     paper_build: Optional[int] = None
+    purpur_build: Optional[str] = None
+    folia_build: Optional[int] = None
+    velocity_build: Optional[int] = None
+    youer_build: Optional[str] = None
+    build: Optional[str] = None
     fabric_loader_version: Optional[str] = None
     fabric_installer_version: Optional[str] = None
     bedrock_manual_url: Optional[str] = None
@@ -284,6 +319,7 @@ class ServerOut(BaseModel):
     name: str
     display_name: str
     server_type: str
+    category: str = ""
     mc_version: str
     java_version: str
     port: int
@@ -311,6 +347,12 @@ class ServerOut(BaseModel):
     rcon_port: Optional[int] = None
     rcon_password_set: bool = False
 
+    @model_validator(mode="after")
+    def _populate_server_category(self) -> "ServerOut":
+        if not self.category:
+            self.category = _SCHEMA_SERVER_CATEGORY_MAP.get((self.server_type or "").lower(), "official")
+        return self
+
     @field_serializer("created_at")
     def _ser_server_created_at(self, value: datetime) -> str:
         return _ensure_utc_iso(value)
@@ -321,7 +363,7 @@ class ServerOut(BaseModel):
 
 
 # ────────────────────────────────────────────────────────────
-# [既存] サーバータグ / 起動プレビュー
+# [既存] サーバータグ / 起動プレビュー / ダウンロードURLプレビュー
 # ────────────────────────────────────────────────────────────
 class LaunchPreviewRequest(BaseModel):
     server_type: str = "vanilla"
@@ -338,6 +380,42 @@ class LaunchPreviewOut(BaseModel):
     command: str
     edition: str
     notes: Dict[str, Any]
+
+
+class DownloadPreviewRequest(BaseModel):
+    server_type: str
+    version: str = ""
+    mc_version: Optional[str] = None
+    build: Optional[str] = None
+    paper_build: Optional[int] = None
+    forge_version: Optional[str] = None
+    neoforge_version: Optional[str] = None
+    loader_version: Optional[str] = None
+    installer_version: Optional[str] = None
+    fabric_loader_version: Optional[str] = None
+    fabric_installer_version: Optional[str] = None
+    bedrock_manual_url: Optional[str] = None
+
+
+class DownloadPreviewOut(BaseModel):
+    server_type: str
+    category: str
+    version: str
+    download_url: str
+    filename: str = ""
+
+
+class ServerTypeMetadataOut(BaseModel):
+    server_type: str
+    category: str
+    label: str
+
+
+class ServerTypesCatalogOut(BaseModel):
+    categories: List[str]
+    by_category: Dict[str, List[str]]
+    category_map: Dict[str, str]
+    types: List[ServerTypeMetadataOut]
 
 
 class ServerTagCreate(BaseModel):

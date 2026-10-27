@@ -428,7 +428,7 @@ def sync_server_properties(server, *, create: bool = True) -> None:
     if not server_dir:
         return
 
-    port = int(server.port)
+    port = int(server.port or 25565)
     server_type = (server.server_type or "").lower()
     keys = _port_keys(server_type)
 
@@ -491,6 +491,11 @@ def sync_server_properties(server, *, create: bool = True) -> None:
                     port_values[_RCON_PASSWORD_KEY] = rcon_password
 
     props_path = _props_path(server_dir)
+
+    # プロキシサーバー (velocity, bungeecord) は server.properties を標準利用しないため
+    # 既存ファイルが存在しない場合の新規作成はスキップする
+    if server_type in ("velocity", "bungeecord") and not os.path.isfile(props_path):
+        return
 
     if not os.path.isfile(props_path):
         if not create:

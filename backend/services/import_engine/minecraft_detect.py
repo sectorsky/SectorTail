@@ -19,15 +19,30 @@ OS 依存処理なし (pathlib / 文字列処理のみ)。
 
 from __future__ import annotations
 
-import logging
+import json
 import re
+import zipfile
 from pathlib import Path
 from typing import NamedTuple, Optional
 
-logger = logging.getLogger(__name__)
+from core.logging import get_logger
 
-# 許可されるサーバー種別 (routers/servers.py の ALLOWED_SERVER_TYPES と同一集合)
-ALLOWED_SERVER_TYPES = ("vanilla", "paper", "forge", "neoforge", "fabric", "bedrock")
+logger = get_logger(__name__)
+
+# 許可されるサーバー種別 (routers/servers.py / services/server_download.py の ALLOWED_SERVER_TYPES と同一集合)
+ALLOWED_SERVER_TYPES = (
+    "vanilla",
+    "paper",
+    "forge",
+    "neoforge",
+    "fabric",
+    "bedrock",
+    "purpur",
+    "folia",
+    "velocity",
+    "bungeecord",
+    "youer",
+)
 
 
 class DetectResult(NamedTuple):
@@ -40,6 +55,11 @@ class DetectResult(NamedTuple):
 
 # JAR ファイル名からサーバー種別を推定するパターン (先勝ち)
 _TYPE_PATTERNS: tuple[tuple[re.Pattern, str], ...] = (
+    (re.compile(r"purpur", re.IGNORECASE), "purpur"),
+    (re.compile(r"folia", re.IGNORECASE), "folia"),
+    (re.compile(r"velocity", re.IGNORECASE), "velocity"),
+    (re.compile(r"bungeecord", re.IGNORECASE), "bungeecord"),
+    (re.compile(r"youer", re.IGNORECASE), "youer"),
     (re.compile(r"paper", re.IGNORECASE), "paper"),
     (re.compile(r"neoforge", re.IGNORECASE), "neoforge"),
     (re.compile(r"forge", re.IGNORECASE), "forge"),
@@ -114,6 +134,122 @@ def _infer_type_and_version_from_jar(jar_name: str) -> tuple[Optional[str], Opti
     return detected_type, version
 
 
+def _inspect_config_files(root: Path) -> Optional[str]:
+    """設定ファイル・特有ディレクトリの存在からサーバー種別を推定する。"""
+    try:
+        # Purpur
+        if (root / "purpur.yml").is_file():
+            return "purpur"
+        # Velocity
+        if (root / "velocity.toml").is_file():
+            return "velocity"
+        # Youer (Youer / Mohist 系統)
+        if (
+            (root / "youer-config").is_dir()
+            or (root / "mohist-config").is_dir()
+            or (root / "youer.yml").is_file()
+        ):
+            return "youer"
+        # Folia
+        if (
+            (root / "folia.yml").is_file()
+            or (root / "folia-global.yml").is_file()
+            or (root / "config" / "folia-global.yml").is_file()
+        ):
+            return "folia"
+        # BungeeCord: config.yml 内の listeners: または ip_forward:
+        cfg = root / "config.yml"
+        if cfg.is_file():
+            try:
+                content = cfg.read_bytes().decode("utf-8", errors="replace")
+                if "listeners:" in content or "ip_forward:" in content:
+                    return "bungeecord"
+            except (OSError, PermissionError):
+                pass
+        # Paper
+        if (
+            (root / "paper.yml").is_file()
+            or (root / "config" / "paper-global.yml").is_file()
+        ):
+            return "paper"
+    except (OSError, PermissionError):
+        return None
+    return None
+
+
+def _inspect_jar_entries(jar_path: Path) -> tuple[Optional[str], Optional[str]]:
+    """JAR 内部のエントリ一覧からサーバー種別とバージョンを安全に推定する。"""
+    if not jar_path.is_file():
+        return None, None
+    try:
+        if not zipfile.is_zipfile(jar_path):
+            return None, None
+    except (OSError, PermissionError):
+        return None, None
+
+    detected_type: Optional[str] = None
+    detected_ver: Optional[str] = None
+
+    try:
+        with zipfile.ZipFile(jar_path, "r") as zf:
+            namelist = zf.namelist()
+
+            # バージョン抽出 (version.json があれば優先)
+            if "version.json" in namelist:
+                try:
+                    data = json.loads(zf.read("version.json").decode("utf-8", errors="replace"))
+                    vid = str(data.get("id") or "").strip()
+                    m = _VERSION_PATTERN.search(vid)
+                    if m:
+                        detected_ver = m.group(1)
+                except Exception:  # noqa: BLE001
+                    pass
+
+            # エントリパスからサーバー種別を特定 (シグネチャの独自性順)
+            for entry in namelist:
+                low = entry.lower()
+                # Folia (Threaded regions)
+                if "threadedregions" in low or ("folia" in low and not low.endswith(".png")):
+                    detected_type = "folia"
+                    break
+                # Purpur
+                if "org/purpurmc/purpur" in low or "purpur.yml" in low:
+                    detected_type = "purpur"
+                    break
+                # Velocity
+                if "velocity.toml" in low or "com/velocitypowered" in low:
+                    detected_type = "velocity"
+                    break
+                # BungeeCord
+                if "net/md_5/bungee" in low:
+                    detected_type = "bungeecord"
+                    break
+                # Youer
+                if "net/youer" in low or "com/mohistmc/youer" in low:
+                    detected_type = "youer"
+                    break
+                # NeoForge
+                if "net/neoforged" in low:
+                    detected_type = "neoforge"
+                    break
+                # Forge
+                if "net/minecraftforge" in low:
+                    detected_type = "forge"
+                    break
+                # Fabric
+                if "net/fabricmc" in low:
+                    detected_type = "fabric"
+                    break
+                # Paper
+                if "io/papermc/paper" in low or "com/destroystokyo/paper" in low:
+                    detected_type = "paper"
+                    break
+    except Exception:  # noqa: BLE001
+        return None, None
+
+    return detected_type, detected_ver
+
+
 def detect_server(root: Path) -> DetectResult:
     """展開済みルートからサーバー種別 / MC バージョン / 起動 jar を推定する。
 
@@ -170,9 +306,22 @@ def detect_server(root: Path) -> DetectResult:
 
     jar = jars[0]
     detected_type, version_from_name = _infer_type_and_version_from_jar(jar)
-    mc_version = version_from_name or props.get("version") or props.get("level-name") or ""
+
+    # JAR 名で特定できない場合は設定ファイル・JAR内部エントリを検査
+    config_type = _inspect_config_files(root)
+    entry_type, entry_ver = _inspect_jar_entries(root / jar)
+
+    final_type = detected_type or config_type or entry_type or "vanilla"
+    mc_version = (
+        version_from_name
+        or entry_ver
+        or props.get("version")
+        or props.get("level-name")
+        or ""
+    )
+
     return DetectResult(
-        server_type=detected_type or "vanilla",
+        server_type=final_type,
         mc_version=mc_version,
         jar_file=jar,
         ambiguous=False,

@@ -18,12 +18,32 @@ logger = logging.getLogger(__name__)
 MODRINTH_API = "https://api.modrinth.com/v2"
 
 
-def _get_mods_dir(server: MinecraftServer) -> str:
+def _get_mods_dirs(server: MinecraftServer) -> list[str]:
     st = (server.server_type or "").lower()
-    if "fabric" in st or "forge" in st or "neoforge" in st:
-        return os.path.join(server.directory, "mods")
+    if st == "youer":
+        return [
+            os.path.join(server.directory, "mods"),
+            os.path.join(server.directory, "plugins"),
+        ]
+    elif "fabric" in st or "forge" in st or "neoforge" in st:
+        return [os.path.join(server.directory, "mods")]
     else:
-        return os.path.join(server.directory, "plugins")
+        return [os.path.join(server.directory, "plugins")]
+
+
+def _get_mods_dir(server: MinecraftServer) -> str:
+    return _get_mods_dirs(server)[0]
+
+
+def _find_mod_file(server: MinecraftServer, filename: str) -> str | None:
+    for d in _get_mods_dirs(server):
+        try:
+            p = safe_join(d, filename)
+            if os.path.exists(p):
+                return p
+        except Exception:  # noqa: BLE001
+            continue
+    return None
 
 
 def _compute_sha1(filepath: str) -> str:
@@ -62,7 +82,6 @@ async def check_server_mods_updates(
     if not server:
         raise HTTPException(404, detail="i18n:api.files.server_not_found")
 
-    target_dir = _get_mods_dir(server)
     file_hashes: Dict[str, str] = {}
     hash_to_file: Dict[str, str] = {}
 
@@ -71,8 +90,8 @@ async def check_server_mods_updates(
         if not fname.endswith(".jar"):
             continue
         try:
-            path = safe_join(target_dir, fname)
-            if os.path.exists(path):
+            path = _find_mod_file(server, fname)
+            if path and os.path.exists(path):
                 h = _compute_sha1(path)
                 file_hashes[fname] = h
                 hash_to_file[h] = fname
@@ -94,8 +113,14 @@ async def check_server_mods_updates(
         loaders = ["forge"]
     elif st == "neoforge":
         loaders = ["neoforge"]
-    elif st in ("paper", "spigot", "purpur"):
-        loaders = ["paper", "spigot", "purpur"]
+    elif st in ("paper", "spigot", "purpur", "folia"):
+        loaders = ["paper", "spigot", "purpur", "folia"]
+    elif st == "velocity":
+        loaders = ["velocity"]
+    elif st == "bungeecord":
+        loaders = ["bungeecord", "waterfall"]
+    elif st == "youer":
+        loaders = ["neoforge", "forge", "paper", "spigot", "purpur"]
 
     # 1. Map hashes to Modrinth versions/projects
     try:

@@ -22,9 +22,9 @@ Servers router — 全面修正版
 
 import asyncio
 import glob
-import logging
 import os
 import platform
+import re
 import shutil
 import stat
 
@@ -43,6 +43,7 @@ from core.dependencies import CurrentUser, DbSession, ReauthDep
 
 # [今回改修 TSK-BUG-C] i18n パラメタの URL エスケープユーティリティ。
 from core.i18n_helper import _i18n_param
+from core.logging import get_logger
 
 # [今回追加] require_permission (作成系) / require_server_permission
 # (サーバー単位の権限 + スコープ検査) に移行。require_admin への直接依存は廃止。
@@ -56,7 +57,17 @@ from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Re
 # FileResponse インポート。画像バイナリを認証付きで返すのに使用する。
 from fastapi.responses import FileResponse
 from models import AuditLog, MinecraftServer, User
-from schemas import LaunchPreviewOut, LaunchPreviewRequest, ServerCreate, ServerOut, ServerUpdate
+from schemas import (
+    DownloadPreviewOut,
+    DownloadPreviewRequest,
+    LaunchPreviewOut,
+    LaunchPreviewRequest,
+    ServerCreate,
+    ServerOut,
+    ServerTypeMetadataOut,
+    ServerTypesCatalogOut,
+    ServerUpdate,
+)
 
 # [第4回追加: 監査 Phase2 / 改修6] ライフサイクルイベントの記録 (イベント相関)。
 # エンジンのステータスウォッチャーと 5 秒デデュープ窓で二重記録を防ぐ。
@@ -99,7 +110,31 @@ from services.neoforge_version import (
 from services.neoforge_version import (
     mc_version_sort_key as _neoforge_mc_sort_key,
 )
-from services.server_download import _download_jar_for_server
+from services.server_download import (
+    ALLOWED_SERVER_TYPES,
+    SERVER_CATEGORIES,
+    SERVER_CATEGORY_MAP,
+    SERVER_TYPE_LABELS,
+    SERVER_TYPES_BY_CATEGORY,
+    InvalidDownloadRequestError,
+    VersionNotFoundError,
+    _download_jar_for_server,
+    _fetch_bedrock_latest_version,
+    default_jar_filename_for_type,
+    extract_filename_from_resolved_url,
+    fetch_bungeecord_versions,
+    fetch_folia_builds,
+    fetch_folia_versions,
+    fetch_paper_builds,
+    fetch_paper_versions,
+    fetch_purpur_builds,
+    fetch_purpur_versions,
+    fetch_velocity_builds,
+    fetch_velocity_versions,
+    fetch_youer_versions,
+    get_server_category,
+    resolve_download_url,
+)
 from services.server_properties import (
     # [今回改修] Java=§記法MOTD / Bedrock=server-name の分岐ヘルパー
     encode_java_motd_for_properties,
@@ -119,13 +154,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter()
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 # ──────────────────────────────────────────────
 # 定数
 # ──────────────────────────────────────────────
-# NeoForge を追加。Forge / NeoForge は独立したエディションとして扱う。
-ALLOWED_SERVER_TYPES = {"vanilla", "paper", "forge", "neoforge", "fabric", "bedrock"}
+# ALLOWED_SERVER_TYPES (全 11 種類) とカテゴリ定義は services.server_download を単一ソースとする。
 
 # [改修③] Fabric の loader / installer バージョンはインストール時にのみ使うメタ情報であり、
 # JVM 引数 (起動コマンド) に混入させない。 jvm_args に埋め込まれた旧データを除去するために使う。
@@ -248,6 +282,7 @@ def _server_to_dict(server: MinecraftServer) -> Dict[str, Any]:
         "name": server.name,
         "display_name": server.display_name,
         "server_type": server.server_type,
+        "category": get_server_category(server.server_type) or "official",
         "mc_version": server.mc_version,
         "java_version": server.java_version,
         "port": server.port,
@@ -441,94 +476,31 @@ async def get_mc_versions(*, current_user: CurrentUser):
 
 @router.get("/paper-versions")
 async def get_paper_versions(*, current_user: CurrentUser):
-    """
-    PaperMC の全バージョン一覧を fill.papermc.io/v3 から取得する。
-    paper.json 構造: { "versions": { "1.21":["1.21.11", ...], ... } }
-    """
+    """PaperMC の全バージョン一覧を PaperMC Fill v3 API から取得する。"""
     try:
-        async with httpx.AsyncClient(timeout=15, follow_redirects=True) as client:
-            resp = await client.get("https://fill.papermc.io/v3/projects/paper")
-            resp.raise_for_status()
-            data = resp.json()
-        # versions は dict { "1.21":["1.21.11", ...], ... }
-        versions_dict = data.get("versions", {})
-        if isinstance(versions_dict, dict):
-            # フラットな配列に展開して最新順にソート
-            all_versions: list[str] = []
-            for group_versions in versions_dict.values():
-                all_versions.extend(group_versions)
-            # stable っぽいもの（RC/pre 含まない）を先頭に
-            stable = [v for v in all_versions if not any(x in v for x in ["-rc", "-pre", "-snapshot"])]
-
-            # バージョン文字列でソート（降順）
-            def ver_sort(v: str):
-                parts = v.replace("-", ".").split(".")
-                result = []
-                for p in parts:
-                    try:
-                        result.append(int(p))
-                    except:  # noqa: E722
-                        result.append(0)
-                return result
-
-            stable.sort(key=ver_sort, reverse=True)
-            all_versions_sorted = sorted(all_versions, key=ver_sort, reverse=True)
-            return {
-                "versions": all_versions_sorted,
-                "stable_versions": stable,
-                "latest": stable[0] if stable else (all_versions_sorted[0] if all_versions_sorted else ""),
-            }
-        elif isinstance(versions_dict, list):
-            # 旧 API 形式（フラット配列）
-            return {
-                "versions": versions_dict,
-                "stable_versions": versions_dict,
-                "latest": versions_dict[0] if versions_dict else "",
-            }
+        versions = await fetch_paper_versions()
+        stable = [
+            v for v in versions
+            if not any(x in v.lower() for x in ["-rc", "-pre", "-snapshot", "-alpha", "-beta"])
+        ]
+        return {
+            "versions": versions,
+            "stable_versions": stable if stable else versions,
+            "latest": stable[0] if stable else (versions[0] if versions else ""),
+        }
     except Exception as e:  # noqa: BLE001
+        logger.warning("Paper versions API error: %s", e)
         raise HTTPException(502, detail=f"PaperMC API error: {e}") from None
 
 
 @router.get("/paper-builds")
 async def get_paper_builds(*, mc_version: str, current_user: CurrentUser):
-    """
-    指定 MC バージョンの PaperMC ビルド一覧を fill.papermc.io/v3 から取得する。
-    f_txt.json 構造: { "version": {...}, "builds": [127, 126, ...] }
-    127.json 構造:  { "id": 127, "downloads": { "server:default": { "url": "...", "name": "..." } } }
-    """
+    """指定 MC バージョンの PaperMC ビルド一覧を PaperMC Fill v3 API から取得する。"""
+    target_ver = (mc_version or "").strip()
     try:
-        async with httpx.AsyncClient(timeout=20, follow_redirects=True) as client:
-            # ビルド一覧取得
-            builds_resp = await client.get(f"https://fill.papermc.io/v3/projects/paper/versions/{mc_version}")
-            builds_resp.raise_for_status()
-            builds_data = builds_resp.json()
-            build_ids = builds_data.get("builds", [])
-            if not build_ids:
-                return {"builds": [], "latest": None}
-            # builds は降順（新しい順）で返ってくる
-            build_ids_sorted = sorted(build_ids, reverse=True)
-            latest_build_id = build_ids_sorted[0]
-            # 最新ビルドの詳細を取得してダウンロード URL を確認
-            build_detail_resp = await client.get(
-                f"https://fill.papermc.io/v3/projects/paper/versions/{mc_version}/builds/{latest_build_id}"
-            )
-            build_detail_resp.raise_for_status()
-            build_detail = build_detail_resp.json()
-            downloads = build_detail.get("downloads", {})
-            # "server:default" キーを探す
-            dl_info = downloads.get("server:default", downloads.get("application", {}))
-            dl_url = dl_info.get("url", "")
-            dl_name = dl_info.get("name", f"paper-{mc_version}-{latest_build_id}.jar")
-
-        return {
-            "builds": [
-                {"build": b, "channel": "default", "promoted": (b == latest_build_id)} for b in build_ids_sorted
-            ],
-            "latest": latest_build_id,
-            "latest_download_url": dl_url,
-            "latest_jar_name": dl_name,
-        }
+        return await fetch_paper_builds(target_ver)
     except Exception as e:  # noqa: BLE001
+        logger.warning("Paper builds API error for %s: %s", target_ver, e)
         raise HTTPException(502, detail=f"PaperMC API error: {e}") from None
 
 
@@ -762,6 +734,301 @@ async def get_fabric_versions(
         raise HTTPException(502, detail=f"Fabric API error: {e}") from None
 
 
+# ──────────────────────────────────────────────
+# サーバー種別カタログ / 新規サーバーアプリ バージョン一覧 / 統一ダウンロード URL プレビュー
+# ──────────────────────────────────────────────
+@router.get("/server-types", response_model=ServerTypesCatalogOut)
+async def get_server_types_catalog(*, current_user: CurrentUser):
+    """許可される全 11 種類の server_type と 5 つのカテゴリ定義を返却する。"""
+    types_list = [
+        ServerTypeMetadataOut(
+            server_type=stype,
+            category=cat,
+            label=SERVER_TYPE_LABELS.get(stype, stype),
+        )
+        for cat in SERVER_CATEGORIES
+        for stype in SERVER_TYPES_BY_CATEGORY.get(cat, ())
+    ]
+    return ServerTypesCatalogOut(
+        categories=list(SERVER_CATEGORIES),
+        by_category={cat: list(SERVER_TYPES_BY_CATEGORY.get(cat, ())) for cat in SERVER_CATEGORIES},
+        category_map=dict(SERVER_CATEGORY_MAP),
+        types=types_list,
+    )
+
+
+@router.get("/purpur-versions")
+async def get_purpur_versions(*, current_user: CurrentUser):
+    """Purpur の対応 Minecraft バージョン一覧を新しい順で取得する。"""
+    try:
+        versions = await fetch_purpur_versions()
+        return {
+            "versions": versions,
+            "latest": versions[0] if versions else "",
+        }
+    except (httpx.HTTPError, OSError, ValueError) as exc:
+        logger.warning("Purpur versions API error: %s", exc)
+        raise HTTPException(502, detail=f"Purpur API error: {exc}") from None
+
+
+@router.get("/purpur-builds")
+async def get_purpur_builds(
+    *,
+    mc_version: Optional[str] = None,
+    version: Optional[str] = None,
+    current_user: CurrentUser,
+):
+    """指定 Minecraft バージョンの Purpur ビルド一覧と最新ビルド番号を取得する。"""
+    target_ver = (version or mc_version or "").strip()
+    try:
+        return await fetch_purpur_builds(target_ver)
+    except InvalidDownloadRequestError as exc:
+        raise HTTPException(400, detail=str(exc)) from None
+    except VersionNotFoundError as exc:
+        raise HTTPException(404, detail=str(exc)) from None
+    except (httpx.HTTPError, OSError, ValueError) as exc:
+        logger.warning("Purpur builds API error for %s: %s", target_ver, exc)
+        raise HTTPException(502, detail=f"Purpur API error: {exc}") from None
+
+
+@router.get("/folia-versions")
+async def get_folia_versions(*, current_user: CurrentUser):
+    """Folia の対応 Minecraft バージョン一覧を新しい順で取得する。"""
+    try:
+        versions = await fetch_folia_versions()
+        stable = [
+            v for v in versions
+            if not any(x in v.lower() for x in ["-rc", "-pre", "-snapshot", "-alpha", "-beta"])
+        ]
+        return {
+            "versions": versions,
+            "stable_versions": stable if stable else versions,
+            "latest": stable[0] if stable else (versions[0] if versions else ""),
+        }
+    except (httpx.HTTPError, OSError, ValueError) as exc:
+        logger.warning("Folia versions API error: %s", exc)
+        raise HTTPException(502, detail=f"Folia API error: {exc}") from None
+
+
+@router.get("/folia-builds")
+async def get_folia_builds(
+    *,
+    mc_version: Optional[str] = None,
+    version: Optional[str] = None,
+    current_user: CurrentUser,
+):
+    """指定 Minecraft バージョンの Folia ビルド一覧を取得する。"""
+    target_ver = (version or mc_version or "").strip()
+    if not target_ver:
+        return {"builds": [], "latest": None}
+    try:
+        return await fetch_folia_builds(target_ver)
+    except InvalidDownloadRequestError as exc:
+        raise HTTPException(400, detail=str(exc)) from None
+    except VersionNotFoundError:
+        return {"builds": [], "latest": None}
+    except (httpx.HTTPError, OSError, ValueError) as exc:
+        logger.warning("Folia builds API error for %s: %s", target_ver, exc)
+        raise HTTPException(502, detail=f"Folia API error: {exc}") from None
+
+
+@router.get("/velocity-versions")
+async def get_velocity_versions(*, current_user: CurrentUser):
+    """Velocity 自身のバージョン一覧を新しい順で取得する。"""
+    try:
+        versions = await fetch_velocity_versions()
+        stable = [
+            v for v in versions
+            if not any(x in v.lower() for x in ["-rc", "-pre", "-snapshot", "-alpha", "-beta"])
+        ]
+        return {
+            "versions": versions,
+            "stable_versions": stable if stable else versions,
+            "latest": stable[0] if stable else (versions[0] if versions else ""),
+        }
+    except (httpx.HTTPError, OSError, ValueError) as exc:
+        logger.warning("Velocity versions API error: %s", exc)
+        raise HTTPException(502, detail=f"Velocity API error: {exc}") from None
+
+
+@router.get("/velocity-builds")
+async def get_velocity_builds(
+    *,
+    version: Optional[str] = None,
+    mc_version: Optional[str] = None,
+    current_user: CurrentUser,
+):
+    """指定 Velocity バージョンのビルド一覧を取得する。"""
+    target_ver = (version or mc_version or "").strip()
+    if not target_ver:
+        return {"builds": [], "latest": None}
+    try:
+        return await fetch_velocity_builds(target_ver)
+    except InvalidDownloadRequestError as exc:
+        raise HTTPException(400, detail=str(exc)) from None
+    except VersionNotFoundError:
+        return {"builds": [], "latest": None}
+    except (httpx.HTTPError, OSError, ValueError) as exc:
+        logger.warning("Velocity builds API error for %s: %s", target_ver, exc)
+        raise HTTPException(502, detail=f"Velocity API error: {exc}") from None
+
+
+@router.get("/bungeecord-versions")
+async def get_bungeecord_versions(*, current_user: CurrentUser):
+    """SpigotMC 公式 Jenkins API から BungeeCord の成功ビルド番号一覧を取得する。"""
+    versions = await fetch_bungeecord_versions()
+    latest_numeric = versions[1] if len(versions) > 1 else (versions[0] if versions else "latest")
+    return {
+        "versions": versions,
+        "latest": latest_numeric,
+    }
+
+
+@router.get("/youer-versions")
+async def get_youer_versions(*, current_user: CurrentUser):
+    """MohistMC 公式 API (フォールバック付き) から Youer のバージョン一覧を新しい順で取得する。"""
+    try:
+        versions = await fetch_youer_versions()
+        return {
+            "versions": versions,
+            "latest": versions[0] if versions else "",
+        }
+    except (httpx.HTTPError, OSError, ValueError) as exc:
+        logger.warning("Youer versions API error: %s", exc)
+        raise HTTPException(502, detail=f"Youer API error: {exc}") from None
+
+
+@router.get("/bedrock-version")
+async def get_bedrock_latest_version(*, current_user: CurrentUser):
+    """Bedrock 公式配布の最新安定バージョンとダウンロード URL を取得する。"""
+    try:
+        async with httpx.AsyncClient(timeout=20, follow_redirects=True) as client:
+            latest_ver = await _fetch_bedrock_latest_version(client)
+            if not latest_ver:
+                raise HTTPException(502, detail="Failed to resolve latest Bedrock version")
+            dl_url = await resolve_download_url("bedrock", latest_ver, client=client)
+        return {"version": latest_ver, "download_url": dl_url}
+    except HTTPException:
+        raise
+    except (httpx.HTTPError, OSError, ValueError) as exc:
+        logger.warning("Bedrock version lookup failed: %s", exc)
+        raise HTTPException(502, detail=f"Bedrock version lookup failed: {exc}") from None
+
+
+async def _handle_download_preview(
+    *,
+    server_type: str,
+    version: Optional[str] = None,
+    mc_version: Optional[str] = None,
+    build: Optional[str] = None,
+    paper_build: Optional[int] = None,
+    forge_version: Optional[str] = None,
+    neoforge_version: Optional[str] = None,
+    loader_version: Optional[str] = None,
+    installer_version: Optional[str] = None,
+    fabric_loader_version: Optional[str] = None,
+    fabric_installer_version: Optional[str] = None,
+    bedrock_manual_url: Optional[str] = None,
+) -> DownloadPreviewOut:
+    """全 11 種類の server_type 共通で最終ダウンロード URL を解決して返す内部ヘルパー。"""
+    stype = (server_type or "").strip().lower()
+    eff_version = (version or mc_version or "").strip()
+    eff_build: Optional[str] = None
+    if build is not None and str(build).strip() != "":
+        eff_build = str(build).strip()
+    elif paper_build is not None:
+        eff_build = str(paper_build)
+    eff_loader = (loader_version or fabric_loader_version or "").strip() or None
+    eff_installer = (installer_version or fabric_installer_version or "").strip() or None
+
+    try:
+        dl_url = await resolve_download_url(
+            stype,
+            eff_version,
+            build=eff_build,
+            forge_version=forge_version,
+            neoforge_version=neoforge_version,
+            loader_version=eff_loader,
+            installer_version=eff_installer,
+            bedrock_manual_url=bedrock_manual_url,
+        )
+    except InvalidDownloadRequestError as exc:
+        raise HTTPException(400, detail=str(exc)) from None
+    except VersionNotFoundError as exc:
+        raise HTTPException(404, detail=str(exc)) from None
+    except (httpx.HTTPError, OSError, RuntimeError, ValueError) as exc:
+        logger.warning("Download preview resolution failed for %s (%s): %s", stype, eff_version, exc)
+        raise HTTPException(502, detail=f"Download URL resolution failed: {exc}") from None
+
+    category = get_server_category(stype) or "official"
+    resolved_ver = eff_version or ("latest" if stype in ("bungeecord", "bedrock", "velocity", "vanilla") else "")
+    filename = extract_filename_from_resolved_url(stype, dl_url, resolved_ver)
+    return DownloadPreviewOut(
+        server_type=stype,
+        category=category,
+        version=resolved_ver,
+        download_url=dl_url,
+        filename=filename,
+    )
+
+
+@router.get("/download-preview", response_model=DownloadPreviewOut)
+async def get_download_preview(
+    *,
+    server_type: str,
+    version: Optional[str] = None,
+    mc_version: Optional[str] = None,
+    build: Optional[str] = None,
+    paper_build: Optional[int] = None,
+    forge_version: Optional[str] = None,
+    neoforge_version: Optional[str] = None,
+    loader_version: Optional[str] = None,
+    installer_version: Optional[str] = None,
+    fabric_loader_version: Optional[str] = None,
+    fabric_installer_version: Optional[str] = None,
+    bedrock_manual_url: Optional[str] = None,
+    current_user: CurrentUser,
+):
+    """全サーバーアプリケーション対応のダウンロード URL プレビュー解決 API (GET)。"""
+    return await _handle_download_preview(
+        server_type=server_type,
+        version=version,
+        mc_version=mc_version,
+        build=build,
+        paper_build=paper_build,
+        forge_version=forge_version,
+        neoforge_version=neoforge_version,
+        loader_version=loader_version,
+        installer_version=installer_version,
+        fabric_loader_version=fabric_loader_version,
+        fabric_installer_version=fabric_installer_version,
+        bedrock_manual_url=bedrock_manual_url,
+    )
+
+
+@router.post("/download-preview", response_model=DownloadPreviewOut)
+async def post_download_preview(
+    *,
+    payload: DownloadPreviewRequest,
+    current_user: CurrentUser,
+):
+    """全サーバーアプリケーション対応のダウンロード URL プレビュー解決 API (POST)。"""
+    return await _handle_download_preview(
+        server_type=payload.server_type,
+        version=payload.version,
+        mc_version=payload.mc_version,
+        build=payload.build,
+        paper_build=payload.paper_build,
+        forge_version=payload.forge_version,
+        neoforge_version=payload.neoforge_version,
+        loader_version=payload.loader_version,
+        installer_version=payload.installer_version,
+        fabric_loader_version=payload.fabric_loader_version,
+        fabric_installer_version=payload.fabric_installer_version,
+        bedrock_manual_url=payload.bedrock_manual_url,
+    )
+
+
 @router.get("/system/info")
 async def system_info(
     # [今回改修] ダッシュボード表示権限 (menu.dashboard.read)。admin は短絡通過。
@@ -921,17 +1188,50 @@ async def create_server(
     server_dir = os.path.join(os.path.abspath(settings.SERVERS_DIR), payload.name)
     os.makedirs(server_dir, exist_ok=True)
 
-    java_ver = get_required_java(payload.mc_version) if payload.mc_version and not is_bedrock else 25
+    mc_ver = (payload.mc_version or "").strip()
+    if stype == "bungeecord" and not mc_ver:
+        mc_ver = (
+            str(payload.build).strip()
+            if payload.build is not None and str(payload.build).strip()
+            else "latest"
+        )
+
+    java_ver = get_required_java(mc_ver, server_type=stype) if not is_bedrock else 25
 
     # Forge の jar_file 名に forge バージョンを埋め込む
     jar_file = payload.jar_file
     if stype == "forge" and hasattr(payload, "forge_version") and payload.forge_version:
-        jar_file = f"forge-{payload.mc_version}-{payload.forge_version}-installer.jar"
+        jar_file = f"forge-{mc_ver}-{payload.forge_version}-installer.jar"
 
     # NeoForge: installer jar 名は "neoforge-<neoforge_version>-installer.jar" とする。
     # これは NeoForged Maven 上のファイル名規則と一致させるため。
     if stype == "neoforge" and getattr(payload, "neoforge_version", None):
         jar_file = f"neoforge-{payload.neoforge_version}-installer.jar"
+
+    # Paper / Purpur / Folia / Velocity / BungeeCord / Youer の既定 JAR ファイル名を解決する。
+    if stype == "paper":
+        explicit_paper_build = payload.paper_build if payload.paper_build is not None else payload.build
+        if (not jar_file or jar_file == "server.jar") and explicit_paper_build is not None and str(explicit_paper_build).strip():
+            jar_file = default_jar_filename_for_type("paper", mc_ver, explicit_paper_build)
+    elif stype == "purpur":
+        explicit_purpur_build = payload.purpur_build or payload.build
+        if not jar_file or jar_file == "server.jar":
+            jar_file = default_jar_filename_for_type("purpur", mc_ver, explicit_purpur_build)
+    elif stype == "folia":
+        explicit_folia_build = payload.folia_build if payload.folia_build is not None else payload.build
+        if not jar_file or jar_file == "server.jar":
+            jar_file = default_jar_filename_for_type("folia", mc_ver, explicit_folia_build)
+    elif stype == "velocity":
+        explicit_velocity_build = payload.velocity_build if payload.velocity_build is not None else payload.build
+        if not jar_file or jar_file == "server.jar":
+            jar_file = default_jar_filename_for_type("velocity", mc_ver, explicit_velocity_build)
+    elif stype == "bungeecord":
+        if not jar_file or jar_file == "server.jar":
+            jar_file = default_jar_filename_for_type("bungeecord", mc_ver, payload.build)
+    elif stype == "youer":
+        explicit_youer_build = payload.youer_build or payload.build
+        if not jar_file or jar_file == "server.jar":
+            jar_file = default_jar_filename_for_type("youer", mc_ver, explicit_youer_build)
 
     # [改修③] Fabric の loader/installer バージョンは jvm_args に埋め込まず、
     # 専用カラム (fabric_loader_version / fabric_installer_version) に保存する。
@@ -975,7 +1275,7 @@ async def create_server(
         name=payload.name,
         display_name=payload.display_name or payload.name,
         server_type=stype,
-        mc_version=payload.mc_version,
+        mc_version=mc_ver,
         java_version=str(java_ver),
         port=port,
         port_secondary=port_secondary,
@@ -1000,7 +1300,7 @@ async def create_server(
         motd=(
             normalize_bedrock_server_name(payload.motd)
             if stype == "bedrock"
-            else encode_java_motd_for_properties(payload.motd, payload.mc_version)
+            else encode_java_motd_for_properties(payload.motd, mc_ver)
         ),
         auto_restart=payload.auto_restart,
         directory=server_dir,
@@ -1009,6 +1309,7 @@ async def create_server(
         # 自動生成→暗号化→DB 保存される (ここでは空のまま)。
         rcon_enabled=rcon_enabled,
         rcon_port=rcon_port,
+        eula_accepted=(stype in ("velocity", "bungeecord")),
     )
     db.add(server)
     await _log_audit(
@@ -1026,9 +1327,10 @@ async def create_server(
     # 作成画面で指定したポート番号 (および MOTD) を即座に反映させる。
     # 従来はファイルが存在しなかったため初回起動時に Minecraft 側のデフォルト
     # (Java=25565 / Bedrock=19132) で生成され、管理画面の表示とズレていた。
+    # Velocity / BungeeCord はプロキシサーバーで server.properties を使用しないため create=False とする。
     # [TSK-06] RCON 有効時はパスワードが自動生成され server.rcon_password へ
     # 暗号化保存されるため、同期後に再 commit して永続化する。
-    _sync_server_properties_for(server, create=True)
+    _sync_server_properties_for(server, create=(stype not in ("velocity", "bungeecord")))
     if server.server_type != "bedrock" and getattr(server, "rcon_password", ""):
         try:
             await db.commit()
@@ -1243,6 +1545,14 @@ async def update_server(
     # [今回改修] Bedrock の server-name バリデーション / 正規化。
     # サーバー種別の変更と同時に motd が送られるケースを考慮し、
     # 更新後の種別で判定する。Microsoft Learn 仕様: セミコロンを含まない任意文字列。
+    if "server_type" in update_data and update_data["server_type"] is not None:
+        normalized_stype = str(update_data["server_type"]).strip().lower()
+        if normalized_stype not in ALLOWED_SERVER_TYPES:
+            raise HTTPException(
+                400,
+                detail=f"i18n:api.servers.invalid_server_type?type={update_data['server_type']}",
+            )
+        update_data["server_type"] = normalized_stype
     new_server_type = (update_data.get("server_type") or server.server_type or "").lower()
     if "motd" in update_data and update_data["motd"] is not None:
         if new_server_type == "bedrock":
@@ -1311,7 +1621,7 @@ async def update_server(
         and server.directory
         and os.path.isdir(server.directory)
     ):
-        _sync_server_properties_for(server, create=True)
+        _sync_server_properties_for(server, create=(new_server_type not in ("velocity", "bungeecord")))
         # [TSK-06] RCON パスワードが自動生成された場合は DB へ永続化する
         if getattr(server, "rcon_password", "") and "rcon_password" not in update_data:
             try:
@@ -1554,7 +1864,7 @@ async def start_server(
     if proc and proc.status == "running":
         raise HTTPException(400, detail="i18n:api.servers.already_running")
 
-    if not server.eula_accepted:
+    if not server.eula_accepted and (server.server_type or "").lower() not in ("velocity", "bungeecord"):
         raise HTTPException(400, detail="i18n:api.servers.eula_required")
 
     if not _check_jar_ready(server):
@@ -1575,9 +1885,12 @@ async def start_server(
         raise HTTPException(400, detail="i18n:api.servers.jar_missing")
 
     # [改修①] 起動直前にポート同期 (Bedrock も含め全タイプで同期する)。
-    # Bedrock も server-port / server-portv6 を持つため除外する理由は無い。
+    # Velocity / BungeeCord はプロキシサーバーで server.properties を使用しないため create=False とする。
     if server.directory:
-        _sync_server_properties_for(server, create=True)
+        _sync_server_properties_for(
+            server,
+            create=(server.server_type not in ("velocity", "bungeecord")),
+        )
 
     if server.server_type == "bedrock":
         # [改修①] サーバー単位の起動ファイル名を Bedrock プロセスへ渡す。
@@ -1589,7 +1902,7 @@ async def start_server(
     else:
         java_ver_to_request = server.mc_version
 
-        java_path = await ensure_java(java_ver_to_request)
+        java_path = await ensure_java(java_ver_to_request, server_type=server.server_type)
 
         # Forge の場合はインストール済みフラグを確認
         if server.server_type == "forge":
@@ -1639,6 +1952,7 @@ async def start_server(
                 min_mem=server.min_memory,
                 max_mem=server.max_memory,
                 jvm_args=server.jvm_args,
+                server_type=server.server_type,
             )
 
     MinecraftManager.set(server_id, proc)
@@ -1649,7 +1963,7 @@ async def start_server(
         # プロセスの started_at はメモリ上の値で再起動で消えるため、DB に永続化する。
         server.last_started_at = datetime.now(timezone.utc)
         if server.server_type != "bedrock":
-            server.java_version = str(get_required_java(server.mc_version))
+            server.java_version = str(get_required_java(server.mc_version, server_type=server.server_type))
         await _log_audit(
             db,
             current_user,
@@ -1755,7 +2069,7 @@ async def restart_server(
     if not _dir_exists(server):
         raise HTTPException(400, detail="i18n:api.servers.dir_missing")
 
-    if not server.eula_accepted:
+    if not server.eula_accepted and (server.server_type or "").lower() not in ("velocity", "bungeecord"):
         raise HTTPException(400, detail="i18n:api.servers.eula_required")
 
     if not _check_jar_ready(server):
@@ -1797,7 +2111,7 @@ async def restart_server(
             launch_file=(getattr(server, "launch_file", "") or "").strip(),
         )
     else:
-        java_path = await ensure_java(server.mc_version)
+        java_path = await ensure_java(server.mc_version, server_type=server.server_type)
         launch_file = (getattr(server, "launch_file", "") or "").strip()
         if server.server_type == "forge":
             proc = ForgeProcess(
@@ -1842,6 +2156,7 @@ async def restart_server(
                 min_mem=server.min_memory,
                 max_mem=server.max_memory,
                 jvm_args=server.jvm_args,
+                server_type=server.server_type,
             )
 
     MinecraftManager.set(server_id, proc)
@@ -1853,7 +2168,7 @@ async def restart_server(
     # [改修①-2] 再起動成功時も最終起動日時を更新する (start と挙動を揃える)。
     server.last_started_at = datetime.now(timezone.utc)
     if server.server_type != "bedrock":
-        server.java_version = str(get_required_java(server.mc_version))
+        server.java_version = str(get_required_java(server.mc_version, server_type=server.server_type))
     await _log_audit(
         db,
         current_user,
@@ -2185,11 +2500,22 @@ async def _load_mc_version_whitelist() -> set:
 async def _validate_mc_version(mc_version: Optional[str], stype: str) -> str:
     """[TSK-01] インポート全経路共通の mc_version バリデータ。
 
-    Bedrock はバックエンド側でバージョン自動選定のため検証対象外 ("latest" を返す)。
-    Java 系は空文字 / ホワイトリスト未収録を HTTPException(400) で拒否する。
+    Bedrock / BungeeCord はバージョン自動選定 ("latest") やビルド番号を許容し、
+    Velocity は自身のバージョン体系 (3.4.0-SNAPSHOT 等) を安全なトークンとして検証する。
+    それ以外の Java 系は空文字 / Mojang ホワイトリスト未収録を HTTPException(400) で拒否する。
     """
     if stype == "bedrock":
         return (mc_version or "").strip() or "latest"
+    if stype == "bungeecord":
+        v_bc = (mc_version or "").strip().lstrip("#") or "latest"
+        if v_bc != "latest" and not v_bc.isdigit():
+            raise HTTPException(400, detail="i18n:api.servers.mc_version_required_or_invalid")
+        return v_bc
+    if stype == "velocity":
+        v_vel = (mc_version or "").strip()
+        if not v_vel or not re.match(r"^[A-Za-z0-9._+-]{1,128}$", v_vel) or ".." in v_vel:
+            raise HTTPException(400, detail="i18n:api.servers.mc_version_required_or_invalid")
+        return v_vel
     v = (mc_version or "").strip()
     if not v:
         raise HTTPException(400, detail="i18n:api.servers.mc_version_required_or_invalid")
@@ -2404,7 +2730,7 @@ async def _register_existing_server_dir(
     # [TSK-05] Bedrock ではメモリ値を "" で保存する。
     max_memory_v, min_memory_v = _import_memory_values(stype, max_memory, min_memory)
 
-    java_ver = get_required_java(mc_version) if mc_version and not is_bedrock else 25
+    java_ver = get_required_java(mc_version, server_type=stype) if not is_bedrock else 25
     server = MinecraftServer(
         name=name,
         display_name=(display_name or "").strip() or name,
@@ -2443,7 +2769,7 @@ async def _register_existing_server_dir(
     await db.commit()
     await db.refresh(server)
     # 管理ポートを server.properties へ反映 (Bedrock は server-portv6 も同期)。
-    _sync_server_properties_for(server, create=True)
+    _sync_server_properties_for(server, create=(stype not in ("velocity", "bungeecord")))
     if getattr(server, "rcon_password", ""):
         try:
             await db.commit()
