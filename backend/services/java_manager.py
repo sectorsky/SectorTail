@@ -17,8 +17,10 @@ Fetches and manages Java binaries from Adoptium API
 import glob
 import os
 import platform
+import shutil
 import stat
 import tarfile
+from typing import Any, Optional
 import zipfile
 from pathlib import Path
 
@@ -362,13 +364,177 @@ async def download_java(java_ver: int, target_dir: str) -> bool:
         return False
 
 
-async def list_installed_javas() -> list:
-    result = []
+def get_java_major_from_identifier(identifier: Optional[str | int]) -> Optional[int]:
+    """'21', 'jdk-21', 'java-21' などの文字列からメジャーバージョン番号 (int) を抽出する。"""
+    if identifier is None:
+        return None
+    raw = str(identifier).strip().lower()
+    if raw.isdigit():
+        return int(raw)
+    import re
+    m = re.search(r"(?:jdk|java|version)[-_]?(\d+)", raw)
+    if m:
+        return int(m.group(1))
+    return None
+
+
+def resolve_java_path_for_version(java_version: Optional[str | int]) -> Optional[str]:
+    """
+    指定された java_version (例: "21", "jdk-21") に対応する Java 実行ファイルの絶対パスを解決する。
+    見つからない場合は None を返す。
+    """
+    if not java_version or not str(java_version).strip():
+        return None
+    ver_str = str(java_version).strip()
+    major = get_java_major_from_identifier(ver_str)
     base = Path(settings.JAVA_DIR)
-    if not base.exists():
-        return result
-    for d in base.iterdir():
-        if d.is_dir():
-            exe = get_java_executable(str(d))
-            result.append({"version": d.name, "path": exe, "installed": os.path.exists(exe)})
+
+    candidates_dirs: list[Path] = []
+    if base.exists():
+        d_direct = base / ver_str
+        if d_direct.is_dir():
+            candidates_dirs.append(d_direct)
+        if major is not None:
+            d_major = base / f"jdk-{major}"
+            if d_major.is_dir() and d_major not in candidates_dirs:
+                candidates_dirs.append(d_major)
+        for d in sorted(base.iterdir()):
+            if d.is_dir() and d not in candidates_dirs:
+                d_major_num = get_java_major_from_identifier(d.name)
+                if major is not None and d_major_num == major:
+                    candidates_dirs.append(d)
+
+    for d in candidates_dirs:
+        exe = get_java_executable(str(d))
+        if os.path.isfile(exe):
+            return os.path.abspath(exe)
+
+    # Termux 環境のフォールバック
+    if is_termux() and major is not None:
+        termux_java = _find_termux_java(required_major=major)
+        if termux_java != "java" and os.path.isfile(termux_java):
+            detected = _detect_java_major_version(termux_java)
+            if detected == major:
+                return os.path.abspath(termux_java)
+
+    return None
+
+
+async def resolve_java_for_server(server: Any) -> str:
+    """
+    サーバー単位で指定された Java バージョン (server.java_version) を優先して解決し、
+    未指定 (None / 空文字) の場合は Minecraft バージョンに応じた自動解決 (ensure_java) を行う。
+    """
+    stype = (getattr(server, "server_type", "") or "").strip().lower()
+    if stype == "bedrock":
+        return "java"
+
+    custom_jv = (getattr(server, "java_version", "") or "").strip()
+    if custom_jv:
+        resolved_path = resolve_java_path_for_version(custom_jv)
+        if resolved_path:
+            return resolved_path
+
+        s_name = getattr(server, "display_name", "") or getattr(server, "name", "") or getattr(server, "id", "")
+        logger.warning(
+            "Configured Java '%s' for server '%s' was not found on system. Falling back to auto-ensured Java...",
+            custom_jv,
+            s_name,
+        )
+
+    mc_ver = getattr(server, "mc_version", "") or ""
+    return await ensure_java(mc_ver, server_type=stype)
+
+
+async def list_installed_javas() -> list[dict]:
+    result: list[dict] = []
+    seen_paths: set[str] = set()
+    base = Path(settings.JAVA_DIR)
+    if base.exists():
+        for d in sorted(base.iterdir()):
+            if d.is_dir():
+                exe = get_java_executable(str(d))
+                installed = os.path.exists(exe)
+                major = get_java_major_from_identifier(d.name)
+                if installed:
+                    detected_major = _detect_java_major_version(exe)
+                    if detected_major is not None:
+                        major = detected_major
+                abs_path = os.path.abspath(exe) if installed else exe
+                seen_paths.add(abs_path)
+                result.append({
+                    "version": d.name,
+                    "major": major,
+                    "path": abs_path,
+                    "installed": installed,
+                    "vendor": "Adoptium" if "jdk-" in d.name else "Custom",
+                })
+
+    if is_termux():
+        termux_java = _find_termux_java()
+        if termux_java != "java" and termux_java not in seen_paths and os.path.isfile(termux_java):
+            major = _detect_java_major_version(termux_java)
+            seen_paths.add(termux_java)
+            result.append({
+                "version": f"termux-{major}" if major else "termux-java",
+                "major": major,
+                "path": termux_java,
+                "installed": True,
+                "vendor": "Termux OpenJDK",
+            })
+
     return result
+
+
+async def get_java_usage_counts(db: Any) -> dict[str, int]:
+    """各 Java バージョン (またはメジャー) を使用しているサーバー数を集計する。"""
+    from models import MinecraftServer
+    from sqlalchemy import select
+
+    result: dict[str, int] = {}
+    try:
+        stmt = select(MinecraftServer.java_version).where(
+            MinecraftServer.server_type != "bedrock",
+            MinecraftServer.java_version.isnot(None),
+            MinecraftServer.java_version != "",
+        )
+        rows = await db.execute(stmt)
+        for (jv,) in rows:
+            if not jv:
+                continue
+            key = str(jv).strip()
+            result[key] = result.get(key, 0) + 1
+            major = get_java_major_from_identifier(key)
+            if major is not None:
+                m_key = str(major)
+                if m_key != key:
+                    result[m_key] = result.get(m_key, 0) + 1
+                jdk_key = f"jdk-{major}"
+                if jdk_key != key:
+                    result[jdk_key] = result.get(jdk_key, 0) + 1
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Failed to count Java usage: %s", exc)
+    return result
+
+
+def delete_java(version: str) -> bool:
+    """指定された Java ランタイムディレクトリを安全に削除する。"""
+    if not version or not str(version).strip():
+        return False
+    v_clean = str(version).strip()
+    if ".." in v_clean or "/" in v_clean or "\\" in v_clean:
+        raise ValueError("Invalid Java version identifier")
+
+    base = Path(settings.JAVA_DIR).resolve()
+    target = (base / v_clean).resolve()
+    if not str(target).startswith(str(base)):
+        raise ValueError("Path traversal detected")
+
+    if not target.exists() and v_clean.isdigit():
+        target = (base / f"jdk-{v_clean}").resolve()
+
+    if target.exists() and target.is_dir():
+        shutil.rmtree(target)
+        logger.info("Deleted Java runtime: %s", target)
+        return True
+    return False

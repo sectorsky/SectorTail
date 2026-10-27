@@ -214,7 +214,7 @@ class MinecraftServer(Base):
     #   hybrid  : youer
     server_type: Mapped[str] = mapped_column(String(32), default="vanilla")
     mc_version: Mapped[str] = mapped_column(String(32), default="")
-    java_version: Mapped[str] = mapped_column(String(32), default="")
+    java_version: Mapped[str | None] = mapped_column(String(32), nullable=True, default=None)
     port: Mapped[int] = mapped_column(Integer, default=25565)
     metrics_retention_days: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)
     port_secondary: Mapped[int | None] = mapped_column(Integer, nullable=True)

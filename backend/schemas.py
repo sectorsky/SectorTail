@@ -287,6 +287,7 @@ class ServerCreate(BaseModel):
     # [TSK-06] RCON 連携 (Java 版のみ)。None = サーバー既定 (有効 / 25575 / 自動生成)。
     rcon_enabled: Optional[bool] = None
     rcon_port: Optional[int] = Field(default=None, ge=1, le=65535)
+    java_version: Optional[str] = None
 
 
 class ServerUpdate(BaseModel):
@@ -311,6 +312,7 @@ class ServerUpdate(BaseModel):
     # [TSK-06] RCON 連携 (Java 版のみ)。パスワードは更新不可 (再生成 API を使用)。
     rcon_enabled: Optional[bool] = None
     rcon_port: Optional[int] = Field(default=None, ge=1, le=65535)
+    java_version: Optional[str] = None
 
 
 class ServerOut(BaseModel):
@@ -321,7 +323,7 @@ class ServerOut(BaseModel):
     server_type: str
     category: str = ""
     mc_version: str
-    java_version: str
+    java_version: Optional[str] = None
     port: int
     port_secondary: Optional[int] = None
     max_memory: str
@@ -372,7 +374,8 @@ class LaunchPreviewRequest(BaseModel):
     min_memory: str = "1G"
     max_memory: str = "2G"
     jvm_args: str = ""
-    java_path: str = "java"
+    java_path: Optional[str] = None
+    java_version: Optional[str] = None
 
 
 class LaunchPreviewOut(BaseModel):

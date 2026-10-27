@@ -3208,6 +3208,12 @@
     "launch_preview_title": "Launch Command (Preview)",
     "launch_preview_hint": "The server is started with this command. Changes to the fields are reflected in real time.",
     "launch_file_missing_warning": "The launch file '{file}' does not exist in the server directory. The server cannot be started with this setting.",
+    "java_version": "Java Version",
+    "java_version_auto": "Default (Auto-detect / Recommended: Java {major})",
+    "java_version_auto_plain": "Default (Auto-detect)",
+    "java_version_hint": "Specify the Java runtime used to launch the server. If 'Default' is selected, the recommended Java for the Minecraft version will be used.",
+    "java_version_missing_warning": "Configured Java ({version}) is not installed or cannot be detected. Launching will fall back to default Java.",
+    "java_manage_link": "Manage and install Java runtimes here",
     "auto_restart": "Auto-restart on crash",
     "discord_title": "Discord Integration",
     "discord_bot_token": "Discord Bot Token",
@@ -3528,7 +3534,12 @@
     "mins": "{m}m"
   },
   "api": {
+    "java": {
+      "in_use_by_servers": "Cannot delete because it is used by {count} server(s)",
+      "not_found": "Specified Java runtime was not found"
+    },
     "servers": {
+      "invalid_java_version": "Invalid Java version specified",
       "invalid_launch_file": "Invalid launch file name (file name only)",
       "launch_file_not_found": "Launch file '{file}' was not found. Please check the launch file name in the server settings",
       "not_found": "Server not found",
@@ -4164,8 +4175,19 @@
       "path": "Executable path",
       "vendor": "Vendor",
       "arch": "Architecture",
-      "platform": "OS"
+      "platform": "OS",
+      "servers": "Used by Servers",
+      "actions": "Actions"
     },
+    "action": {
+      "delete": "Delete"
+    },
+    "delete": {
+      "confirm": "Are you sure you want to uninstall (delete) Java {version}?",
+      "success": "Deleted Java {version}",
+      "in_use": "Cannot delete because it is used by {count} server(s)"
+    },
+    "custom_input": "Manual input (Custom)...",
     "required": {
       "title": "Required Java version",
       "input_label": "Minecraft version",

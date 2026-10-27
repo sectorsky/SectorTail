@@ -67,7 +67,7 @@ from core.logging import get_logger
 from models import MinecraftServer
 from sqlalchemy import select
 
-from services.java_manager import ensure_java, get_required_java
+from services.java_manager import ensure_java, get_required_java, resolve_java_for_server
 
 # [改修①-2] 起動ファイル名の正規化と実在判定は単一ソース (launch_command) を使う。
 from services.launch_command import _bedrock_default_exe, launch_file_exists
@@ -214,7 +214,7 @@ async def _build_process_for(server: MinecraftServer) -> MinecraftProcess:
             launch_file=(getattr(server, "launch_file", "") or "").strip(),
         )
 
-    java_path = await ensure_java(server.mc_version, server_type=server.server_type)
+    java_path = await resolve_java_for_server(server)
 
     # [改修①-2] 起動ファイル名を全タイプのプロセスへ統一的に渡すため共通化。
     launch_file = (getattr(server, "launch_file", "") or "").strip()
@@ -365,8 +365,6 @@ async def perform_server_start(db: Any, server_id: str) -> ServerControlResult:
             server.status = "running"
             # [今回追加] スケジューラ経由の起動でも最終起動日時を記録する。
             server.last_started_at = datetime.now(timezone.utc)
-            if server.server_type != "bedrock":
-                server.java_version = str(get_required_java(server.mc_version, server_type=server.server_type))
             await db.commit()
         except Exception as exc:  # noqa: BLE001
             logger.warning("server_start: DB status update failed: %s", exc)
@@ -450,8 +448,6 @@ async def perform_server_restart(db: Any, server_id: str) -> ServerControlResult
             server.status = "running"
             # [今回追加] 再起動成功時も最終起動日時を更新する。
             server.last_started_at = datetime.now(timezone.utc)
-            if server.server_type != "bedrock":
-                server.java_version = str(get_required_java(server.mc_version, server_type=server.server_type))
             await db.commit()
         except Exception as exc:  # noqa: BLE001
             logger.warning("server_restart: DB status update failed: %s", exc)
@@ -521,8 +517,6 @@ async def perform_server_force_restart(db: Any, server_id: str) -> ServerControl
             server.status = "running"
             # [今回追加] 強制再起動成功時も最終起動日時を更新する。
             server.last_started_at = datetime.now(timezone.utc)
-            if server.server_type != "bedrock":
-                server.java_version = str(get_required_java(server.mc_version, server_type=server.server_type))
             await db.commit()
         except Exception as exc:  # noqa: BLE001
             logger.warning("server_force_restart: DB status update failed: %s", exc)

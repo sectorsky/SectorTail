@@ -847,6 +847,7 @@ export const transferApi = {
 export const javaApi = {
   installed: () => api.get('/java/installed'),
   download: (version: number) => api.post('/java/download', { version }),
+  delete: (version: string) => api.delete(`/java/${encodeURIComponent(version)}`),
   required: (mc_version: string) => api.get('/java/required', { params: { mc_version } }),
 }
 

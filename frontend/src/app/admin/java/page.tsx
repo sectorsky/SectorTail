@@ -5,15 +5,17 @@ import AppLayout from '@/components/layout/AppLayout'
 import { javaApi, serverApi } from '@/lib/api'
 import { useI18n } from '@/contexts/I18nContext'
 import { extractErrorMessage } from '@/lib/utils'
-import { Download, Info, RefreshCw, Search, Terminal, X } from 'lucide-react'
+import { Download, Info, RefreshCw, Search, Terminal, Trash2, X } from 'lucide-react'
 import toast from 'react-hot-toast'
 
 type JavaRuntime = {
   version?: string
+  major?: number
   path?: string
   vendor?: string
   arch?: string
   installed?: boolean
+  server_count?: number
 }
 
 type SystemInfo = {
@@ -35,6 +37,7 @@ export default function JavaManagementPage() {
   const [downloadVersion, setDownloadVersion] = useState('21')
   const [isCustomDownloadVersion, setIsCustomDownloadVersion] = useState(false)
   const [downloading, setDownloading] = useState(false)
+  const [deletingVersion, setDeletingVersion] = useState<string | null>(null)
   const isTermux = systemInfo?.is_termux === true || systemInfo?.os === 'termux'
 
   const loadInstalled = async () => {
@@ -55,6 +58,28 @@ export default function JavaManagementPage() {
     // but not dashboard metrics permission on an older installation.
     serverApi.systemInfo().then(response => setSystemInfo(response.data)).catch(() => setSystemInfo(null))
   }, [])
+
+  const handleDelete = async (item: JavaRuntime) => {
+    const version = item.version
+    if (!version) return
+    if (item.server_count && item.server_count > 0) {
+      toast.error(t('java.delete.in_use', { count: item.server_count }))
+      return
+    }
+    if (!window.confirm(t('java.delete.confirm', { version }))) {
+      return
+    }
+    setDeletingVersion(version)
+    try {
+      await javaApi.delete(version)
+      toast.success(t('java.delete.success', { version }))
+      await loadInstalled()
+    } catch (error) {
+      toast.error(extractErrorMessage(error, t('server_settings.save_error'), t))
+    } finally {
+      setDeletingVersion(null)
+    }
+  }
 
   const checkRequiredJava = async () => {
     if (!mcVersion.trim()) return
@@ -121,6 +146,8 @@ export default function JavaManagementPage() {
                     <th className="px-3 py-2 whitespace-nowrap">{t('java.column.vendor')}</th>
                     <th className="px-3 py-2 whitespace-nowrap">{t('java.column.arch')}</th>
                     <th className="px-3 py-2 whitespace-nowrap">{t('java.column.platform')}</th>
+                    <th className="px-3 py-2 whitespace-nowrap text-center">{t('java.column.servers')}</th>
+                    <th className="px-3 py-2 whitespace-nowrap text-right">{t('java.column.actions')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -135,6 +162,31 @@ export default function JavaManagementPage() {
                       <td className="px-3 py-3 text-gray-500">{item.vendor ?? t('common.unknown')}</td>
                       <td className="px-3 py-3 text-gray-500">{item.arch ?? t('common.unknown')}</td>
                       <td className="px-3 py-3 text-gray-500">{isTermux ? t('java.platform.termux') : (systemInfo?.os ?? t('common.unknown'))}</td>
+                      <td className="px-3 py-3 text-center">
+                        <span className={`inline-flex items-center justify-center px-2 py-0.5 rounded-full text-xs font-bold ${
+                          (item.server_count ?? 0) > 0
+                            ? 'bg-pastel-blue/20 text-pastel-blue dark:bg-pastel-blue/30 dark:text-blue-300'
+                            : 'bg-gray-100 text-gray-400 dark:bg-dream-border dark:text-gray-400'
+                        }`}>
+                          {item.server_count ?? 0}
+                        </span>
+                      </td>
+                      <td className="px-3 py-3 text-right">
+                        <button
+                          type="button"
+                          onClick={() => void handleDelete(item)}
+                          disabled={deletingVersion === item.version || (item.server_count ?? 0) > 0}
+                          title={(item.server_count ?? 0) > 0 ? t('java.delete.in_use', { count: item.server_count ?? 0 }) : t('java.action.delete')}
+                          className="btn-puffy px-2.5 py-1 text-xs font-bold text-red-500 hover:text-red-600 dark:text-red-400 disabled:opacity-40 inline-flex items-center gap-1"
+                        >
+                          {deletingVersion === item.version ? (
+                            <RefreshCw size={12} className="animate-spin" />
+                          ) : (
+                            <Trash2 size={12} />
+                          )}
+                          <span>{t('java.action.delete')}</span>
+                        </button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -182,7 +234,7 @@ export default function JavaManagementPage() {
                   <option value="1.16.5">1.16.5</option>
                   <option value="1.12.2">1.12.2</option>
                   <option value="1.8.8">1.8.8</option>
-                  <option value="custom">手動入力 (Custom)...</option>
+                  <option value="custom">{t('java.custom_input')}</option>
                 </select>
               )}
               <button type="button" onClick={() => void checkRequiredJava()} disabled={requiredLoading} className="btn-puffy shrink-0 px-4 text-sm font-bold text-gray-700 disabled:opacity-50">
@@ -223,7 +275,7 @@ export default function JavaManagementPage() {
                 <option value="17">Java 17 (LTS)</option>
                 <option value="11">Java 11 (LTS)</option>
                 <option value="8">Java 8 (LTS)</option>
-                <option value="custom">手動入力 (Custom)...</option>
+                <option value="custom">{t('java.custom_input')}</option>
               </select>
             )}
             {isTermux && (

@@ -3208,6 +3208,12 @@
     "launch_preview_title": "起動コマンド (プレビュー)",
     "launch_preview_hint": "このコマンドでサーバーが起動されます。項目の変更はリアルタイムに反映されます。",
     "launch_file_missing_warning": "起動ファイル '{file}' がサーバーディレクトリに存在しません。この設定のままではサーバーを起動できません。",
+    "java_version": "Java バージョン",
+    "java_version_auto": "デフォルト (自動検出 / 推奨: Java {major})",
+    "java_version_auto_plain": "デフォルト (自動検出)",
+    "java_version_hint": "サーバー起動時に使用する Java ランタイムを指定します。「デフォルト」を選択すると Minecraft バージョンに応じた推奨 Java が自動選択されます。",
+    "java_version_missing_warning": "現在設定されている Java ({version}) はインストールされていないか検出できません。起動時はデフォルトの Java にフォールバックされます。",
+    "java_manage_link": "Java ランタイムの管理・インストールはこちら",
     "auto_restart": "クラッシュ時に自動再起動",
     "discord_title": "Discord連携",
     "discord_bot_token": "Discord Bot Token",
@@ -3528,7 +3534,12 @@
     "mins": "{m}分"
   },
   "api": {
+    "java": {
+      "in_use_by_servers": "{count}台のサーバーで使用されているため削除できません",
+      "not_found": "指定された Java は見つかりません"
+    },
     "servers": {
+      "invalid_java_version": "指定された Java バージョンが無効です",
       "invalid_launch_file": "起動ファイル名が不正です (ファイル名のみ指定できます)",
       "launch_file_not_found": "起動ファイル '{file}' が見つかりません。サーバー設定の起動ファイル名を確認してください",
       "not_found": "サーバーが見つかりません",
@@ -4164,8 +4175,19 @@
       "path": "実行ファイルパス",
       "vendor": "ベンダー",
       "arch": "アーキテクチャ",
-      "platform": "OS"
+      "platform": "OS",
+      "servers": "使用サーバー数",
+      "actions": "操作"
     },
+    "action": {
+      "delete": "削除"
+    },
+    "delete": {
+      "confirm": "Java {version} をアンインストール（削除）しますか？",
+      "success": "Java {version} を削除しました",
+      "in_use": "{count}台のサーバーで使用中のため削除できません"
+    },
+    "custom_input": "手動入力 (Custom)...",
     "required": {
       "title": "必要 Java バージョン照会",
       "input_label": "Minecraft バージョン",

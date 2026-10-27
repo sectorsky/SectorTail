@@ -85,7 +85,12 @@ from services import security_notification_service as secnotify
 # セキュリティ系通知は監査ログのみに移行したが、サーバー関連通知は
 # 従来通り通知センターへ表示する (起動 / 停止 / 再起動 / 強制停止 / 削除 / 新規構築)。
 from services import server_notification_service as srvnotify
-from services.java_manager import ensure_java, get_required_java
+from services.java_manager import (
+    ensure_java,
+    get_required_java,
+    resolve_java_for_server,
+    resolve_java_path_for_version,
+)
 
 # [改修①-2] 起動コマンド生成 (実起動 / プレビュー共通の単一ソース) と
 # 起動ファイル実在判定の共通ヘルパー。
@@ -1220,7 +1225,15 @@ async def create_server(
             else "latest"
         )
 
-    java_ver = get_required_java(mc_ver, server_type=stype) if not is_bedrock else 25
+    custom_java_ver: str | None = None
+    if not is_bedrock:
+        jv_candidate = (payload.java_version or "").strip()
+        if jv_candidate:
+            import re
+
+            if not re.match(r"^[A-Za-z0-9._-]{1,32}$", jv_candidate):
+                raise HTTPException(400, detail="i18n:api.servers.invalid_java_version")
+            custom_java_ver = jv_candidate
 
     # Forge の jar_file 名に forge バージョンを埋め込む
     jar_file = payload.jar_file
@@ -1300,7 +1313,7 @@ async def create_server(
         display_name=payload.display_name or payload.name,
         server_type=stype,
         mc_version=mc_ver,
-        java_version=str(java_ver),
+        java_version=custom_java_ver,
         port=port,
         port_secondary=port_secondary,
         max_memory=max_memory_v,
@@ -1627,6 +1640,23 @@ async def update_server(
         if _new_rcon_port == _eff_port or (_eff_secondary is not None and _new_rcon_port == int(_eff_secondary)):
             raise HTTPException(400, detail=f"i18n:api.servers.rcon_port_in_use?port={_new_rcon_port}")
 
+    # [今回追加] サーバーごとの Java バージョン設定。
+    # Bedrock サーバーは Java 不要のため常に None に正規化。
+    # Java サーバーで明示指定された場合はバリデーションし、空文字または None は None (デフォルト/自動解決) とする。
+    if "java_version" in payload.model_fields_set:
+        if new_server_type == "bedrock":
+            update_data["java_version"] = None
+        else:
+            jv_val = (payload.java_version or "").strip()
+            if jv_val:
+                import re
+
+                if not re.match(r"^[A-Za-z0-9._-]{1,32}$", jv_val):
+                    raise HTTPException(400, detail="i18n:api.servers.invalid_java_version")
+                update_data["java_version"] = jv_val
+            else:
+                update_data["java_version"] = None
+
     for field, value in update_data.items():
         setattr(server, field, value)
 
@@ -1736,6 +1766,22 @@ async def launch_preview(
 
     # [改修①-2] jar_file / server_dir を渡し、Forge / NeoForge の argfile /
     # run.sh 起動分岐もプレビューへ反映させる (表示 = 実起動の一致を保証)。
+    eff_java_path = (payload.java_path or "").strip()
+    if (not eff_java_path or eff_java_path == "java") and stype != "bedrock":
+        eff_jv = payload.java_version if "java_version" in payload.model_fields_set else server.java_version
+        eff_jv = (eff_jv or "").strip() or None
+        if eff_jv:
+            resolved_jv_path = resolve_java_path_for_version(eff_jv)
+            if resolved_jv_path:
+                eff_java_path = resolved_jv_path
+        if not eff_java_path or eff_java_path == "java":
+            try:
+                eff_java_path = await ensure_java(server.mc_version, server_type=stype)
+            except Exception:
+                eff_java_path = "java"
+    elif not eff_java_path:
+        eff_java_path = "java"
+
     preview = build_launch_preview(
         server_type=stype,
         launch_file=launch_file,
@@ -1743,7 +1789,7 @@ async def launch_preview(
         max_mem=max_mem,
         jvm_args=jvm_args or "",
         jar_file=(payload.jar_file or "").strip() or server.jar_file or "",
-        java_path=(payload.java_path or "java"),
+        java_path=eff_java_path,
         server_dir=server.directory or "",
     )
     # [改修①-2] 指定された起動ファイルが実在するかを notes に含める。
@@ -1924,9 +1970,7 @@ async def start_server(
             launch_file=(getattr(server, "launch_file", "") or "").strip(),
         )
     else:
-        java_ver_to_request = server.mc_version
-
-        java_path = await ensure_java(java_ver_to_request, server_type=server.server_type)
+        java_path = await resolve_java_for_server(server)
 
         # Forge の場合はインストール済みフラグを確認
         if server.server_type == "forge":
@@ -1986,8 +2030,6 @@ async def start_server(
         # [今回追加] サーバー最終起動日時を記録する (詳細画面の「最終起動日時」表示用)。
         # プロセスの started_at はメモリ上の値で再起動で消えるため、DB に永続化する。
         server.last_started_at = datetime.now(timezone.utc)
-        if server.server_type != "bedrock":
-            server.java_version = str(get_required_java(server.mc_version, server_type=server.server_type))
         await _log_audit(
             db,
             current_user,
@@ -2135,7 +2177,7 @@ async def restart_server(
             launch_file=(getattr(server, "launch_file", "") or "").strip(),
         )
     else:
-        java_path = await ensure_java(server.mc_version, server_type=server.server_type)
+        java_path = await resolve_java_for_server(server)
         launch_file = (getattr(server, "launch_file", "") or "").strip()
         if server.server_type == "forge":
             proc = ForgeProcess(
@@ -2191,8 +2233,6 @@ async def restart_server(
     server.status = "running"
     # [改修①-2] 再起動成功時も最終起動日時を更新する (start と挙動を揃える)。
     server.last_started_at = datetime.now(timezone.utc)
-    if server.server_type != "bedrock":
-        server.java_version = str(get_required_java(server.mc_version, server_type=server.server_type))
     await _log_audit(
         db,
         current_user,
@@ -2754,13 +2794,12 @@ async def _register_existing_server_dir(
     # [TSK-05] Bedrock ではメモリ値を "" で保存する。
     max_memory_v, min_memory_v = _import_memory_values(stype, max_memory, min_memory)
 
-    java_ver = get_required_java(mc_version, server_type=stype) if not is_bedrock else 25
     server = MinecraftServer(
         name=name,
         display_name=(display_name or "").strip() or name,
         server_type=stype,
         mc_version=mc_version,
-        java_version=str(java_ver),
+        java_version=None,
         port=assigned_port,
         port_secondary=port_secondary,
         max_memory=max_memory_v,

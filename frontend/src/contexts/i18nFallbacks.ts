@@ -441,7 +441,12 @@ export const BUILTIN_FALLBACK_EN: LangData = {
   },
   // [TSK-04/TSK-06] API errors (prevents raw key exposure when t is not provided) and RCON results
   api: {
+    java: {
+      in_use_by_servers: 'Cannot delete because it is used by {count} server(s)',
+      not_found: 'Specified Java runtime was not found',
+    },
     servers: {
+      invalid_java_version: 'Invalid Java version specified',
       start_failed_spawn: 'Failed to spawn the server process (check the executable path and working directory)',
       rcon_regenerated: 'RCON password regenerated. It takes effect after the server restarts',
       rcon_port_in_use: 'RCON port {port} conflicts with the main/secondary port',
@@ -547,6 +552,12 @@ export const BUILTIN_FALLBACK_EN: LangData = {
     server_category: 'Server Category',
     server_application: 'Server Application',
     server_application_hint: 'Does not automatically replace server binaries. Update this to match your server setup.',
+    java_version: 'Java Version',
+    java_version_auto: 'Default (Auto-detect / Recommended: Java {major})',
+    java_version_auto_plain: 'Default (Auto-detect)',
+    java_version_hint: 'Specify the Java runtime used to launch the server. If \'Default\' is selected, the recommended Java for the Minecraft version will be used.',
+    java_version_missing_warning: 'Configured Java ({version}) is not installed or cannot be detected. Launching will fall back to default Java.',
+    java_manage_link: 'Manage and install Java runtimes here',
   },
   // [F-205] 7-Zip not installed error
   backup: {
@@ -629,6 +640,21 @@ export const BUILTIN_FALLBACK_EN: LangData = {
     },
     // [TSK-03] ライセンス JSON 更新の自動再取得トースト
     updated_toast: 'License data was updated. Reloading the list',
+  },
+  java: {
+    column: {
+      servers: 'Used by Servers',
+      actions: 'Actions',
+    },
+    action: {
+      delete: 'Delete',
+    },
+    delete: {
+      confirm: 'Are you sure you want to uninstall (delete) Java {version}?',
+      success: 'Deleted Java {version}',
+      in_use: 'Cannot delete because it is used by {count} server(s)',
+    },
+    custom_input: 'Manual input (Custom)...',
   },
   footer: '© 2026 Shimarisu All Rights Reserved.',
 }

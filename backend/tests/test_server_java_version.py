@@ -1,0 +1,252 @@
+"""サーバー単位の Java バージョン選択・起動解決・上書き防止・Java管理連携のテスト。"""
+
+import os
+from unittest.mock import AsyncMock, patch
+
+import pytest
+from fastapi import HTTPException
+from models import MinecraftServer, User
+from routers.java import remove_java_version
+from routers.servers import create_server, launch_preview, update_server
+from schemas import LaunchPreviewRequest, ServerCreate, ServerUpdate
+from services import java_manager
+from services.java_manager import (
+    delete_java,
+    get_java_usage_counts,
+    resolve_java_for_server,
+    resolve_java_path_for_version,
+)
+from services.minecraft_control import _build_process_for
+
+
+@pytest.mark.anyio
+async def test_resolve_java_for_server_default():
+    """server.java_version が None のとき、ensure_java で動的自動解決されること"""
+    server = MinecraftServer(
+        id="srv-auto",
+        name="Auto Java Server",
+        mc_version="1.21.1",
+        server_type="paper",
+        java_version=None,
+    )
+    with patch("services.java_manager.ensure_java", new=AsyncMock(return_value="/opt/java/bin/java")) as mock_ensure:
+        resolved = await resolve_java_for_server(server)
+        assert resolved == "/opt/java/bin/java"
+        mock_ensure.assert_awaited_once_with("1.21.1", server_type="paper")
+
+
+@pytest.mark.anyio
+async def test_resolve_java_for_server_specified():
+    """server.java_version が指定されているとき、該当の Java パスが優先解決されること"""
+    server = MinecraftServer(
+        id="srv-custom",
+        name="Custom Java Server",
+        mc_version="1.21.1",
+        server_type="paper",
+        java_version="17",
+    )
+    with (
+        patch("services.java_manager.resolve_java_path_for_version", return_value="/opt/jdk-17/bin/java") as mock_res,
+        patch("services.java_manager.ensure_java", new=AsyncMock(return_value="/opt/default/bin/java")) as mock_ensure,
+    ):
+        resolved = await resolve_java_for_server(server)
+        assert resolved == "/opt/jdk-17/bin/java"
+        mock_res.assert_called_once_with("17")
+        mock_ensure.assert_not_called()
+
+
+@pytest.mark.anyio
+async def test_resolve_java_for_server_fallback_when_missing():
+    """指定された Java が見つからない場合、警告ログを出して自動解決にフォールバックすること"""
+    server = MinecraftServer(
+        id="srv-missing",
+        name="Missing Java Server",
+        mc_version="1.21.1",
+        server_type="paper",
+        java_version="non-existent-java",
+    )
+    with (
+        patch("services.java_manager.resolve_java_path_for_version", return_value=None),
+        patch("services.java_manager.ensure_java", new=AsyncMock(return_value="/opt/fallback/bin/java")) as mock_ensure,
+    ):
+        resolved = await resolve_java_for_server(server)
+        assert resolved == "/opt/fallback/bin/java"
+        mock_ensure.assert_awaited_once_with("1.21.1", server_type="paper")
+
+
+@pytest.mark.anyio
+async def test_minecraft_control_does_not_overwrite_java_version(tmp_path):
+    """_create_minecraft_process 起動プロセス生成時に server.java_version が上書きされないこと"""
+    srv_dir = tmp_path / "paper_server"
+    srv_dir.mkdir()
+    (srv_dir / "paper.jar").write_bytes(b"dummy")
+
+    server = MinecraftServer(
+        id="srv-control",
+        name="Control Server",
+        directory=str(srv_dir),
+        mc_version="1.21.1",
+        server_type="paper",
+        jar_file="paper.jar",
+        launch_file="paper.jar",
+        java_version=None,
+    )
+
+    with patch("services.minecraft_control.resolve_java_for_server", new=AsyncMock(return_value="/opt/java/bin/java")):
+        proc = await _build_process_for(server)
+        assert proc is not None
+        assert proc.java_path == "/opt/java/bin/java"
+        # server.java_version が None のまま維持されていること
+        assert server.java_version is None
+
+
+@pytest.mark.anyio
+async def test_java_usage_counts():
+    """get_java_usage_counts がサーバーの java_version を正しく集計すること"""
+    from unittest.mock import MagicMock
+
+    db = MagicMock()
+    # サーバー1: "17", サーバー2: "17", サーバー3: "jdk-21", サーバー4: None
+    db.execute = AsyncMock(return_value=[("17",), ("17",), ("jdk-21",), (None,)])
+
+    counts = await get_java_usage_counts(db)
+    assert counts.get("17") == 2
+    assert counts.get("jdk-21") == 1
+    assert None not in counts
+    assert "" not in counts
+
+
+@pytest.mark.anyio
+async def test_delete_java_validation(tmp_path):
+    """delete_java のパストラバーサル防止および削除の動作"""
+    with pytest.raises(ValueError):
+        delete_java("../outside")
+
+    with pytest.raises(ValueError):
+        delete_java("/bin/sh")
+
+    with pytest.raises(ValueError):
+        delete_java("..")
+
+    # 存在しないバージョンの場合は False
+    with patch("services.java_manager.settings.JAVA_DIR", str(tmp_path)):
+        assert delete_java("jdk-999") is False
+
+        # 存在するディレクトリを作成して削除
+        jdk_dir = tmp_path / "jdk-888"
+        jdk_dir.mkdir()
+        assert jdk_dir.is_dir()
+        assert delete_java("jdk-888") is True
+        assert not jdk_dir.exists()
+
+
+@pytest.mark.anyio
+async def test_delete_installed_java_endpoint_blocks_when_in_use():
+    """使用中サーバーが存在する場合、DELETE /api/java/{version} が 400 でブロックされること"""
+    from unittest.mock import MagicMock
+
+    db = MagicMock()
+    # サーバーで "21" を使用中
+    db.execute = AsyncMock(return_value=[("21",)])
+
+    admin = User(id="u1", username="admin", role="admin")
+
+    with pytest.raises(HTTPException) as exc_info:
+        await remove_java_version(version="21", db=db, current_user=admin)
+
+    assert exc_info.value.status_code == 400
+    assert "i18n:api.java.in_use_by_servers" in exc_info.value.detail
+
+
+@pytest.mark.anyio
+async def test_launch_preview_with_java_version(tmp_path):
+    """launch_preview API で指定した java_version のパスがコマンドラインに反映されること"""
+    from unittest.mock import MagicMock
+
+    db = MagicMock()
+    server = MinecraftServer(
+        id="srv-preview",
+        name="Preview Server",
+        directory=str(tmp_path),
+        mc_version="1.21.1",
+        server_type="paper",
+        jar_file="paper.jar",
+        launch_file="paper.jar",
+        java_version=None,
+    )
+    mock_res = MagicMock()
+    mock_res.scalar_one_or_none.return_value = server
+    db.execute = AsyncMock(return_value=mock_res)
+
+    user = User(id="u1", username="user", role="user")
+
+    with patch("routers.servers.resolve_java_path_for_version", return_value="/custom/jdk-17/bin/java"):
+        req = LaunchPreviewRequest(
+            server_type="paper",
+            launch_file="paper.jar",
+            java_version="17",
+        )
+        res = await launch_preview(server_id="srv-preview", payload=req, db=db, current_user=user)
+        assert res.command.startswith("/custom/jdk-17/bin/java")
+
+
+@pytest.mark.anyio
+async def test_update_server_java_version(tmp_path):
+    """update_server で java_version が更新され、リセットや Bedrock の正規化が正しく動作すること"""
+    from datetime import datetime, timezone
+    from unittest.mock import MagicMock
+
+    db = MagicMock()
+    server = MinecraftServer(
+        id="srv-update",
+        name="Update Server",
+        display_name="Update Server",
+        directory=str(tmp_path),
+        mc_version="1.21.1",
+        server_type="paper",
+        port=25565,
+        max_memory="2G",
+        min_memory="1G",
+        jar_file="paper.jar",
+        launch_file="paper.jar",
+        status="stopped",
+        auto_restart=False,
+        eula_accepted=True,
+        motd="A Minecraft Server",
+        discord_channel_id="",
+        dynmap_url="",
+        created_at=datetime.now(timezone.utc),
+        rcon_enabled=False,
+        java_version=None,
+    )
+    mock_res = MagicMock()
+    mock_res.scalar_one_or_none.return_value = server
+    db.execute = AsyncMock(return_value=mock_res)
+    db.commit = AsyncMock()
+    db.refresh = AsyncMock()
+
+    user = User(id="u1", username="admin", role="admin")
+    req_mock = MagicMock()
+    req_mock.client.host = "127.0.0.1"
+
+    # 1. "17" への更新
+    update_payload = ServerUpdate(java_version="17")
+    await update_server(server_id="srv-update", payload=update_payload, request=req_mock, db=db, current_user=user)
+    assert server.java_version == "17"
+
+    # 2. 空文字への更新 (None / デフォルトにリセット)
+    reset_payload = ServerUpdate(java_version="")
+    await update_server(server_id="srv-update", payload=reset_payload, request=req_mock, db=db, current_user=user)
+    assert server.java_version is None
+
+    # 3. 不正な文字列 (パストラバーサル・記号) は 400 エラー
+    invalid_payload = ServerUpdate(java_version="../evil/path")
+    with pytest.raises(HTTPException) as exc_info:
+        await update_server(server_id="srv-update", payload=invalid_payload, request=req_mock, db=db, current_user=user)
+    assert exc_info.value.status_code == 400
+    assert "i18n:api.servers.invalid_java_version" in exc_info.value.detail
+
+    # 4. Bedrock サーバー種別への変更時は自動的に None に正規化される
+    bedrock_payload = ServerUpdate(server_type="bedrock", java_version="21")
+    await update_server(server_id="srv-update", payload=bedrock_payload, request=req_mock, db=db, current_user=user)
+    assert server.java_version is None

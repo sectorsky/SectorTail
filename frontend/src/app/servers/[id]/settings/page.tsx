@@ -13,13 +13,14 @@
  */
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useParams } from 'next/navigation'
+import Link from 'next/link'
 import AppLayout from '@/components/layout/AppLayout'
 import LoadingSpinner from '@/components/LoadingSpinner'
 import BackButton from '@/components/BackButton'
 import ServerTagManager from '@/components/server/ServerTagManager'
 import DiscordCredentialsPanel from '@/components/discord/DiscordCredentialsPanel'
-import { serverApi, discordApi, serverIconApi } from '@/lib/api'
-import { MinecraftServer } from '@/types'
+import { serverApi, discordApi, serverIconApi, javaApi } from '@/lib/api'
+import { MinecraftServer, JavaRuntime } from '@/types'
 import { isProxyServerType } from '@/lib/serverTypes'
 import ServerCategoryAppSelector from '@/components/server/ServerCategoryAppSelector'
 import MotdField from '@/components/server/MotdField'
@@ -27,7 +28,7 @@ import {
   decodeMotdFromProperties, encodeMotdForProperties,
   validateBedrockServerName, normalizeBedrockServerName,
 } from '@/lib/motd'
-import { Save, Bell, Globe, Zap, Trash2, KeyRound, RefreshCw } from 'lucide-react'
+import { Save, Bell, Globe, Zap, Trash2, KeyRound, RefreshCw, Coffee, AlertTriangle } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useI18n } from '@/contexts/I18nContext'
 import { extractErrorMessage } from '@/lib/utils'
@@ -35,11 +36,30 @@ import { extractErrorMessage } from '@/lib/utils'
 import { useAuth } from '@/contexts/AuthContext'
 import { PERM } from '@/lib/permissions'
 
+function getRecommendedJava(mcVersion: string, serverType: string): number {
+  const stype = (serverType || '').toLowerCase()
+  if (stype === 'bedrock') return 25
+  const clean = (mcVersion || '').trim()
+  if (!clean || clean.toLowerCase() === 'latest') return 21
+  const parts = clean.split('.').map(p => {
+    const m = p.match(/^\d+/)
+    return m ? parseInt(m[0], 10) : 0
+  })
+  const minor = parts[1] ?? 0
+  const patch = parts[2] ?? 0
+  if (minor >= 21) return 21
+  if (minor === 20 && patch >= 5) return 21
+  if (minor >= 18) return 17
+  if (minor === 17) return 16
+  return 8
+}
+
 export default function ServerSettingsPage() {
   const { t } = useI18n()
   const params   = useParams()
   const serverId = params.id as string
   const [server,        setServer]        = useState<MinecraftServer | null>(null)
+  const [installedJavas, setInstalledJavas] = useState<JavaRuntime[]>([])
   // [今回追加] 設定変更権限。最終強制はバックエンド API (server.update) が行う。
   // [改修①] サーバー依存権限は対象サーバー単位で評価し、個別 deny をロールより優先。
   const { hasServerPermission } = useAuth()
@@ -62,6 +82,7 @@ export default function ServerSettingsPage() {
     max_memory: '2G', min_memory: '1G', jvm_args: '',
     // [改修①] 起動ファイル名 (Java=jar名 / Bedrock=実行ファイル名)。
     launch_file: '',
+    java_version: '',
     auto_restart: false, metrics_retention_days: '',
     discord_bot_token: '', discord_channel_id: '', dynmap_url: '',
     // [TSK-06/TSK-02] RCON 連携設定 (Java 版のみ)。既定は無効 (false) に統一
@@ -93,6 +114,7 @@ export default function ServerSettingsPage() {
           min_memory: form.min_memory,
           max_memory: form.max_memory,
           jvm_args: form.jvm_args,
+          java_version: form.java_version || undefined,
         })
         setLaunchPreview(res.data?.command || '')
         // notes.launch_file_exists が明示的に false のときのみ警告対象とする
@@ -101,7 +123,7 @@ export default function ServerSettingsPage() {
       } catch { /* プレビュー生成失敗時は表示を更新しない (保存自体は可能) */ }
     }, 300)
     return () => clearTimeout(timer)
-  }, [server, serverId, form.server_type, form.launch_file, form.min_memory, form.max_memory, form.jvm_args])
+  }, [server, serverId, form.server_type, form.launch_file, form.min_memory, form.max_memory, form.jvm_args, form.java_version])
 
   const load = useCallback(async () => {
     try {
@@ -123,6 +145,7 @@ export default function ServerSettingsPage() {
         metrics_retention_days: s.metrics_retention_days != null ? String(s.metrics_retention_days) : '',
         // [改修①] 起動ファイル名。旧データ (未設定) は jar_file を初期値とする。
         launch_file: s.launch_file || s.jar_file || '',
+        java_version: s.java_version || '',
         discord_bot_token: '', discord_channel_id: s.discord_channel_id,
         dynmap_url: s.dynmap_url,
         // [TSK-06] RCON 設定 (Java 版のみ)。パスワード本体は API から返らない。
@@ -136,6 +159,14 @@ export default function ServerSettingsPage() {
   }, [serverId, t])
 
   useEffect(() => { load() }, [load])
+
+  useEffect(() => {
+    javaApi.installed().then(res => {
+      setInstalledJavas(res.data?.javas || [])
+    }).catch(() => {
+      setInstalledJavas([])
+    })
+  }, [])
 
   const save = async () => {
     if (!server) return
@@ -234,6 +265,12 @@ export default function ServerSettingsPage() {
         payload.motd = encodeMotdForProperties(form.motd, effectiveType, server.mc_version)
       }
 
+      if (isBedrock) {
+        payload.java_version = null
+      } else {
+        payload.java_version = form.java_version ? form.java_version.trim() : null
+      }
+
       await serverApi.update(serverId, payload)
       toast.success(t('server_settings.save_success'))
       // [TSK-06] RCON 設定変更時は「再起動後に有効」の旨を通知する
@@ -300,6 +337,20 @@ export default function ServerSettingsPage() {
     return Array.from(new Set(out))
   }, [server])
 
+  const effectiveServerType = (form.server_type || server?.server_type || 'vanilla').toLowerCase()
+  const isBedrockType = effectiveServerType === 'bedrock'
+  const isProxyType = isProxyServerType(effectiveServerType)
+
+  const recommendedMajor = useMemo(() => {
+    if (!server) return null
+    return getRecommendedJava(server.mc_version, effectiveServerType)
+  }, [server, effectiveServerType])
+
+  const isCustomJavaMissing = useMemo(() => {
+    if (!form.java_version) return false
+    return !installedJavas.some(j => j.version === form.java_version || String(j.major) === form.java_version)
+  }, [form.java_version, installedJavas])
+
   // [改修①] 他のサーバー単位ページと表示形式を統一するため、タイトル生成に
   // i18n キー common.server_page_title ("{server} - {page}") を使用する。
   const pageTitle = server
@@ -308,10 +359,6 @@ export default function ServerSettingsPage() {
 
   if (loading) return <AppLayout requiredPermission="server.settings.read" title={t('server_settings.title')}><LoadingSpinner className="py-20" /></AppLayout>
   if (!server) return <AppLayout requiredPermission="server.settings.read" title={t('server_settings.title')}><div className="text-center py-20 text-red-400">{t('server_settings.not_found')}</div></AppLayout>
-
-  const effectiveServerType = (form.server_type || server.server_type || 'vanilla').toLowerCase()
-  const isBedrockType = effectiveServerType === 'bedrock'
-  const isProxyType = isProxyServerType(effectiveServerType)
 
   return (
     <AppLayout requiredPermission="server.settings.read" title={pageTitle}>
@@ -410,6 +457,48 @@ export default function ServerSettingsPage() {
                   <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1">{t('server_settings.jvm_args')}</label>
                   <input value={form.jvm_args} onChange={e => setForm(f => ({ ...f, jvm_args: e.target.value }))}
                     placeholder={t('server_settings.jvm_placeholder')} className={INPUT_CLS + ' font-mono text-sm'} />
+                </div>
+                <div>
+                  <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1 flex items-center gap-1.5">
+                    <Coffee size={16} className="text-pastel-pink" />
+                    <span>{t('server_settings.java_version')}</span>
+                  </label>
+                  <select
+                    value={form.java_version}
+                    onChange={e => setForm(f => ({ ...f, java_version: e.target.value }))}
+                    disabled={!canWriteSettings}
+                    className={INPUT_CLS + ' font-medium'}
+                  >
+                    <option value="">
+                      {recommendedMajor
+                        ? t('server_settings.java_version_auto', { major: recommendedMajor })
+                        : t('server_settings.java_version_auto_plain')}
+                    </option>
+                    {installedJavas.map((j, idx) => (
+                      <option key={`${j.version}-${idx}`} value={j.version}>
+                        Java {j.major ?? j.version} ({j.version})
+                      </option>
+                    ))}
+                    {isCustomJavaMissing && (
+                      <option value={form.java_version}>
+                        Java {form.java_version} ({t('common.unknown')})
+                      </option>
+                    )}
+                  </select>
+                  {isCustomJavaMissing && (
+                    <div className="mt-2 p-3 rounded-xl border border-amber-300/60 bg-amber-50 dark:border-amber-700/40 dark:bg-amber-900/20 text-xs text-amber-700 dark:text-amber-300 space-y-1">
+                      <div className="flex items-start gap-1.5 font-semibold">
+                        <AlertTriangle size={14} className="shrink-0 mt-0.5" />
+                        <span>{t('server_settings.java_version_missing_warning', { version: form.java_version })}</span>
+                      </div>
+                      <div>
+                        <Link href="/admin/java" className="underline hover:text-amber-800 dark:hover:text-amber-200">
+                          {t('server_settings.java_manage_link')} →
+                        </Link>
+                      </div>
+                    </div>
+                  )}
+                  <p className="text-xs text-gray-400 mt-1">{t('server_settings.java_version_hint')}</p>
                 </div>
               </>
             )}

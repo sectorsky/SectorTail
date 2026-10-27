@@ -318,8 +318,10 @@ app.include_router(groups.router, prefix="/api/groups", tags=["groups"])
 app.include_router(delegation.router, prefix="/api/delegation", tags=["delegation"])
 # [今回追加] MFA / 再認証 / セッション管理 API (/api/security/...)
 app.include_router(security.router, prefix="/api/security", tags=["security"])
-app.include_router(servers.router, prefix="/api/servers", tags=["servers"])
+# [先勝ちマッチ回避] server_tags_router は /api/servers/tags (全タグ集約) を持つため、
+# servers.router (/api/servers/{server_id}) より先に登録する。
 app.include_router(server_tags_router, prefix="/api/servers", tags=["server-tags"])
+app.include_router(servers.router, prefix="/api/servers", tags=["servers"])
 app.include_router(server_mods_router, prefix="/api/servers", tags=["server-mods"])
 app.include_router(server_mods_search_router, prefix="/api/servers", tags=["server-mods-search"])
 app.include_router(server_mods_updates_router, prefix="/api/servers", tags=["server-mods-updates"])

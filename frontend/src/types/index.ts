@@ -143,7 +143,7 @@ export interface MinecraftServer {
   server_type: ServerType
   category?: ServerCategory
   mc_version: string
-  java_version: string
+  java_version?: string | null
   port: number
   port_secondary?: number | null
   metrics_retention_days?: number | null
@@ -724,4 +724,14 @@ export interface SavedView {
   id: string; owner_id: string; owner_name: string; name: string
   config: Record<string, any>; share_scope: string; shared_user_ids: string[]
   created_at?: string | null; updated_at?: string | null
+}
+
+export interface JavaRuntime {
+  version: string
+  major?: number
+  path: string
+  installed: boolean
+  vendor?: string
+  arch?: string
+  server_count?: number
 }

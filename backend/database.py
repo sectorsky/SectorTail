@@ -71,6 +71,8 @@ async def _run_migrations(conn):
         # [改修③] Fabric loader / installer バージョンを jvm_args から分離。
         "ALTER TABLE minecraft_servers ADD COLUMN fabric_loader_version VARCHAR(64) NOT NULL DEFAULT ''",
         "ALTER TABLE minecraft_servers ADD COLUMN fabric_installer_version VARCHAR(64) NOT NULL DEFAULT ''",
+        # [今回追加] サーバー単位の指定 Java バージョン (NULL / 空 = デフォルト自動解決)。
+        "ALTER TABLE minecraft_servers ADD COLUMN java_version VARCHAR(32)",
         # [既存] ユーザー管理基盤の拡張カラム。
         "ALTER TABLE users ADD COLUMN permission_level INTEGER NOT NULL DEFAULT 100",
         "ALTER TABLE users ADD COLUMN updated_at DATETIME",
