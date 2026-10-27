@@ -1,20 +1,17 @@
 """サーバー単位の Java バージョン選択・起動解決・上書き防止・Java管理連携のテスト。"""
 
-import os
 from unittest.mock import AsyncMock, patch
 
 import pytest
 from fastapi import HTTPException
 from models import MinecraftServer, User
 from routers.java import remove_java_version
-from routers.servers import create_server, launch_preview, update_server
-from schemas import LaunchPreviewRequest, ServerCreate, ServerUpdate
-from services import java_manager
+from routers.servers import launch_preview, update_server
+from schemas import LaunchPreviewRequest, ServerUpdate
 from services.java_manager import (
     delete_java,
     get_java_usage_counts,
     resolve_java_for_server,
-    resolve_java_path_for_version,
 )
 from services.minecraft_control import _build_process_for
 

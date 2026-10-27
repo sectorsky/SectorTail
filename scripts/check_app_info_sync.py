@@ -45,7 +45,7 @@ def main() -> int:
 
     try:
         app_info = _read_json(APP_INFO_PATH)
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         print(f"ERROR: Failed to parse SSOT file {APP_INFO_PATH}: {e}", file=sys.stderr)
         return 1
 
@@ -67,7 +67,7 @@ def main() -> int:
             errors.append(
                 f"[manifest.json] 'short_name' mismatch: got {manifest.get('short_name')!r}, expected {expected_name!r}"
             )
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         errors.append(f"[manifest.json] check failed: {e}")
 
     # 2. frontend/package.json
@@ -82,7 +82,7 @@ def main() -> int:
             errors.append(
                 f"[package.json] 'license' mismatch: got {pkg.get('license')!r}, expected {expected_spdx!r}"
             )
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         errors.append(f"[package.json] check failed: {e}")
 
     # 3. frontend/src/lib/appInfo.generated.json
@@ -93,7 +93,7 @@ def main() -> int:
             errors.append(
                 f"[appInfo.generated.json] content mismatch: does not deep equal {APP_INFO_PATH.relative_to(ROOT)}"
             )
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         errors.append(f"[appInfo.generated.json] check failed: {e}")
 
     # 4. pyproject.toml
@@ -111,7 +111,7 @@ def main() -> int:
             errors.append(
                 f"[pyproject.toml] 'project.license.file' mismatch: got {lic.get('file')!r}, expected 'LICENSE'"
             )
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         errors.append(f"[pyproject.toml] check failed: {e}")
 
     # 5. data/lang/ja_JP.json
@@ -127,7 +127,7 @@ def main() -> int:
             errors.append(
                 f"[ja_JP.json] 'pwa.manifest_short_name' mismatch: got {pwa_ja.get('manifest_short_name')!r}, expected {expected_name!r}"
             )
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         errors.append(f"[ja_JP.json] check failed: {e}")
 
     # 6. data/lang/en_US.json
@@ -143,7 +143,7 @@ def main() -> int:
             errors.append(
                 f"[en_US.json] 'pwa.manifest_short_name' mismatch: got {pwa_en.get('manifest_short_name')!r}, expected {expected_name!r}"
             )
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         errors.append(f"[en_US.json] check failed: {e}")
 
     # 7. README.md
@@ -158,7 +158,7 @@ def main() -> int:
             errors.append(
                 f"[README.md] copyright year mismatch: {expected_year!r} not found in README.md"
             )
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         errors.append(f"[README.md] check failed: {e}")
 
     if errors:

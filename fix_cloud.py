@@ -1,5 +1,3 @@
-import re
-
 with open('backend/services/storage/cloud.py', 'r') as f:
     content = f.read()
 

@@ -67,7 +67,7 @@ from core.logging import get_logger
 from models import MinecraftServer
 from sqlalchemy import select
 
-from services.java_manager import ensure_java, get_required_java, resolve_java_for_server
+from services.java_manager import resolve_java_for_server
 
 # [改修①-2] 起動ファイル名の正規化と実在判定は単一ソース (launch_command) を使う。
 from services.launch_command import _bedrock_default_exe, launch_file_exists

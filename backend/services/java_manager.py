@@ -20,9 +20,9 @@ import platform
 import shutil
 import stat
 import tarfile
-from typing import Any, Optional
 import zipfile
 from pathlib import Path
+from typing import Any, Optional
 
 import httpx
 from core.config import settings

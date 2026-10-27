@@ -87,7 +87,6 @@ from services import security_notification_service as secnotify
 from services import server_notification_service as srvnotify
 from services.java_manager import (
     ensure_java,
-    get_required_java,
     resolve_java_for_server,
     resolve_java_path_for_version,
 )
@@ -1777,7 +1776,7 @@ async def launch_preview(
         if not eff_java_path or eff_java_path == "java":
             try:
                 eff_java_path = await ensure_java(server.mc_version, server_type=stype)
-            except Exception:
+            except Exception:  # noqa: BLE001
                 eff_java_path = "java"
     elif not eff_java_path:
         eff_java_path = "java"
