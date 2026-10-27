@@ -1,4 +1,5 @@
 import { useState, useCallback, useEffect } from 'react'
+import { logger } from '@/lib/logger'
 
 export interface EditorTab {
   path: string
@@ -28,7 +29,7 @@ export function useEditorState(serverId: string) {
         }
       }
     } catch (e) {
-      console.error('Failed to load draft', e)
+      logger.error('Failed to load draft', e)
     } finally {
       setIsLoaded(true)
     }
@@ -45,7 +46,7 @@ export function useEditorState(serverId: string) {
         localStorage.removeItem(draftKey)
       }
     } catch (e) {
-      console.error('Failed to save draft', e)
+      logger.error('Failed to save draft', e)
     }
   }, [tabs, isLoaded, draftKey])
 
