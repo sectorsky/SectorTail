@@ -2,6 +2,8 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import { AnimatePresence } from 'framer-motion'
 import { fileApi } from '@/lib/api'
+import { logger } from '@/lib/logger'
+import { isMonacoCancelation } from '@/hooks/useMonacoTheme'
 import toast from 'react-hot-toast'
 import { useI18n } from '@/contexts/I18nContext'
 import { useEditorState } from '@/hooks/useEditorState'
@@ -76,6 +78,7 @@ function safeStringify(reason: unknown): string {
 }
 
 const NOISE_PATTERNS = [
+  /\bcancelation\b/i,
   /\bcanceled\b/i,
   /\bcancelled\b/i,
   /\baborted\b/i,
@@ -94,11 +97,14 @@ const NOISE_NAMES = new Set([
 ])
 
 function isMonacoNoise(reason: unknown, message: string): boolean {
+  if (isMonacoCancelation(reason)) return true
   // 完全に空 / プレーンな {} は Monaco が投げる無名 Canceled object と見なす。
   if (reason == null) return true
   if (typeof reason === 'object' && reason !== null) {
     const r = reason as Record<string, unknown>
     if (typeof r.name === 'string' && NOISE_NAMES.has(r.name)) return true
+    if (r.type === 'cancelation' || r.type === 'cancellation') return true
+    if (r.msg === 'operation is manually canceled') return true
     // {} のように識別不能な object も握りつぶし対象 (Next.js が `[object Object]` 表示する元)
     const keys = Object.keys(r)
     if (keys.length === 0) return true
@@ -153,18 +159,13 @@ export default function EditorContainer({ serverId, initialPath, isDark, onToggl
         // Next.js DevTools の coerceError / onUnhandledRejection に
         // 渡らないように握りつぶす。
         event.preventDefault()
-        // 開発者には無音で握りつぶしたことを debug ログで残す。
-        // (production console には漏れないよう warn は使わない)
-         
-        if (typeof window !== 'undefined' && (window as any).__SECTOR_TAIL_DEBUG__) {
-          console.debug('[editor] swallowed monaco rejection:', message)
-        }
+        event.stopImmediatePropagation()
+        logger.debug('[editor] swallowed monaco rejection', { message })
         return
       }
-      // それ以外の真に未捕捉な reject は console.warn にロギングし、
+      // それ以外の真に未捕捉な reject は logger.warn にロギングし、
       // ユーザーには控えめなトーストだけ出す (画面崩壊を避ける)。
-       
-      console.warn('[editor] unhandled rejection:', message, reason)
+      logger.warn('[editor] unhandled rejection', { message, reason: safeStringify(reason) })
       try {
         toast.error(t('editor.runtime_error_hint'), { id: 'editor-runtime-noise' })
       } catch {
@@ -181,14 +182,15 @@ export default function EditorContainer({ serverId, initialPath, isDark, onToggl
         /coerceError|ResolvedPath|monaco/i.test(message)
       ) {
         event.preventDefault()
+        event.stopImmediatePropagation()
       }
     }
 
-    window.addEventListener('unhandledrejection', handleUnhandledRejection)
-    window.addEventListener('error', handleError)
+    window.addEventListener('unhandledrejection', handleUnhandledRejection, true)
+    window.addEventListener('error', handleError, true)
     return () => {
-      window.removeEventListener('unhandledrejection', handleUnhandledRejection)
-      window.removeEventListener('error', handleError)
+      window.removeEventListener('unhandledrejection', handleUnhandledRejection, true)
+      window.removeEventListener('error', handleError, true)
     }
   }, [t])
 
@@ -234,8 +236,7 @@ export default function EditorContainer({ serverId, initialPath, isDark, onToggl
         } catch (err) {
           // useAutoSave 内で onSave が rejected すると unhandledrejection に流れるので
           // ここで必ず捕捉して toast.error に変換する。
-           
-          console.warn('[editor] autosave failed:', err)
+          logger.warn('[editor] autosave failed', { error: err instanceof Error ? err.message : String(err) })
         }
       }
     },
@@ -250,8 +251,7 @@ export default function EditorContainer({ serverId, initialPath, isDark, onToggl
       toast.dismiss(tid)
       if (window.innerWidth < 768) setIsSidebarOpen(false)
     } catch (err) {
-       
-      console.warn('[editor] open file failed:', err)
+      logger.warn('[editor] open file failed', { error: err instanceof Error ? err.message : String(err) })
       toast.error(t('editor.file_not_found'), { id: tid })
     }
   }
@@ -259,8 +259,7 @@ export default function EditorContainer({ serverId, initialPath, isDark, onToggl
   const handleSaveRequest = (path: string) => {
     const content = tabs.find(t => t.path === path)?.content || ''
     performSave(path, content).catch((err) => {
-       
-      console.warn('[editor] save failed:', err)
+      logger.warn('[editor] save failed', { error: err instanceof Error ? err.message : String(err) })
     })
   }
 
@@ -271,8 +270,7 @@ export default function EditorContainer({ serverId, initialPath, isDark, onToggl
       markSaved(path)
       toast.success(t('editor.saved'))
     } catch (err) {
-       
-      console.warn('[editor] write failed:', err)
+      logger.warn('[editor] write failed', { error: err instanceof Error ? err.message : String(err) })
       toast.error(t('editor.save_error'))
     } finally {
       setIsSaving(false)
@@ -290,8 +288,7 @@ export default function EditorContainer({ serverId, initialPath, isDark, onToggl
     const target = encodingTarget
     setEncodingTarget(null)
     performSave(activeTab.path, activeTab.content, target).catch((err) => {
-       
-      console.warn('[editor] encoding-convert save failed:', err)
+      logger.warn('[editor] encoding-convert save failed', { error: err instanceof Error ? err.message : String(err) })
     })
   }
 
@@ -321,8 +318,7 @@ export default function EditorContainer({ serverId, initialPath, isDark, onToggl
           await performSave(tab.path, tab.content)
         } catch (err) {
           // 失敗しても次に進めない方がユーザーは混乱するため、saveエラー後も close は実行
-           
-          console.warn('[editor] save-and-close failed:', err)
+          logger.warn('[editor] save-and-close failed', { error: err instanceof Error ? err.message : String(err) })
         }
         closeFile(tab.path)
       }
@@ -353,13 +349,11 @@ export default function EditorContainer({ serverId, initialPath, isDark, onToggl
       const ret = action.run()
       if (ret && typeof (ret as any).then === 'function') {
         ;(ret as Promise<unknown>).catch((err) => {
-           
-          console.debug('[editor] action canceled:', actionId, err)
+          logger.debug('[editor] action canceled', { actionId, error: err instanceof Error ? err.message : String(err) })
         })
       }
     } catch (err) {
-       
-      console.debug('[editor] action threw:', actionId, err)
+      logger.debug('[editor] action threw', { actionId, error: err instanceof Error ? err.message : String(err) })
     }
   }, [])
 
@@ -417,16 +411,14 @@ export default function EditorContainer({ serverId, initialPath, isDark, onToggl
                 try {
                   editorRef.current?.trigger('keyboard', 'undo', null)
                 } catch (err) {
-                   
-                  console.debug('[editor] undo trigger threw:', err)
+                  logger.debug('[editor] undo trigger threw', { error: err instanceof Error ? err.message : String(err) })
                 }
               }}
               onRedo={() => {
                 try {
                   editorRef.current?.trigger('keyboard', 'redo', null)
                 } catch (err) {
-                   
-                  console.debug('[editor] redo trigger threw:', err)
+                  logger.debug('[editor] redo trigger threw', { error: err instanceof Error ? err.message : String(err) })
                 }
               }}
               onToggleWrap={() => setIsWrap(!isWrap)}
@@ -504,16 +496,14 @@ export default function EditorContainer({ serverId, initialPath, isDark, onToggl
               setShowBackupModal(false)
               performSave(pendingSavePath, tabs.find(t => t.path === pendingSavePath)?.content || '')
                 .catch((err) => {
-                   
-                  console.warn('[editor] backup-confirm save failed:', err)
+                  logger.warn('[editor] backup-confirm save failed', { error: err instanceof Error ? err.message : String(err) })
                 })
             }}
             onSkip={() => {
               setShowBackupModal(false)
               performSave(pendingSavePath, tabs.find(t => t.path === pendingSavePath)?.content || '')
                 .catch((err) => {
-                   
-                  console.warn('[editor] backup-skip save failed:', err)
+                  logger.warn('[editor] backup-skip save failed', { error: err instanceof Error ? err.message : String(err) })
                 })
             }}
             onClose={() => setShowBackupModal(false)}

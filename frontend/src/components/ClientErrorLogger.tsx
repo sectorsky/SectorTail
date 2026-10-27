@@ -3,6 +3,8 @@
 import { useEffect } from 'react'
 
 import { logger } from '@/lib/logger'
+import { isBackgroundNetworkError } from '@/lib/api'
+import { isMonacoCancelation } from '@/hooks/useMonacoTheme'
 
 const IGNORED_ERROR_PATTERNS = [
   'ResizeObserver loop limit exceeded',
@@ -11,6 +13,31 @@ const IGNORED_ERROR_PATTERNS = [
 
 function isBenignBrowserError(message: string): boolean {
   return IGNORED_ERROR_PATTERNS.some((pattern) => message.includes(pattern))
+}
+
+function serializeRejectionReason(reason: unknown): Record<string, unknown> {
+  if (reason instanceof Error) {
+    return {
+      name: reason.name,
+      message: reason.message,
+      stack: reason.stack,
+    }
+  }
+  if (reason && typeof reason === 'object') {
+    const obj = reason as Record<string, unknown>
+    return {
+      type: obj.type ?? obj.name ?? Object.prototype.toString.call(reason),
+      message: obj.message ?? obj.msg ?? String(reason),
+      detail: (() => {
+        try {
+          return JSON.stringify(reason)
+        } catch {
+          return String(reason)
+        }
+      })(),
+    }
+  }
+  return { reason: String(reason) }
 }
 
 export default function ClientErrorLogger() {
@@ -32,6 +59,15 @@ export default function ClientErrorLogger() {
 
     const handleUnhandledRejection = (event: PromiseRejectionEvent) => {
       const reason: unknown = event.reason
+
+      // ① Monaco / Loader のキャンセル Rejection をキャプチャフェーズで完全抑制
+      if (isMonacoCancelation(reason)) {
+        event.preventDefault()
+        event.stopImmediatePropagation()
+        return
+      }
+
+      // 既に SectorTail 側でハンドリング・ロギング済みのエラーは二重出力しない
       if (
         reason !== null &&
         typeof reason === 'object' &&
@@ -39,6 +75,8 @@ export default function ClientErrorLogger() {
       ) {
         return
       }
+
+      // 標準のキャンセル・中断エラーはスキップ
       if (
         reason instanceof Error &&
         (reason.name === 'AbortError' || reason.name === 'CanceledError')
@@ -46,18 +84,22 @@ export default function ClientErrorLogger() {
         return
       }
 
-      if (reason instanceof Error) {
-        logger.error(`Unhandled promise rejection: ${reason.message}`, reason)
-      } else {
-        logger.error('Unhandled promise rejection', reason)
+      // バックグラウンド移行時の通信切断エラーは warn に抑制
+      if (isBackgroundNetworkError(reason)) {
+        logger.warn('Background network error in unhandled rejection', serializeRejectionReason(reason))
+        return
       }
+
+      const serialized = serializeRejectionReason(reason)
+      const errorMsg = reason instanceof Error ? reason.message : String(serialized.message ?? 'Unknown reason')
+      logger.error(`Unhandled promise rejection: ${errorMsg}`, serialized)
     }
 
     window.addEventListener('error', handleWindowError)
-    window.addEventListener('unhandledrejection', handleUnhandledRejection)
+    window.addEventListener('unhandledrejection', handleUnhandledRejection, true)
     return () => {
       window.removeEventListener('error', handleWindowError)
-      window.removeEventListener('unhandledrejection', handleUnhandledRejection)
+      window.removeEventListener('unhandledrejection', handleUnhandledRejection, true)
     }
   }, [])
 

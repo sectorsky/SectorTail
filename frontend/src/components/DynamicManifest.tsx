@@ -134,6 +134,7 @@ export default function DynamicManifest() {
               ? description
               : base.description,
           lang: langToBcp47(lang),
+          orientation: 'any',
         }
 
         // [②] PWA ヘッダー色 = 現在のページ背景色 (--color-bg)。

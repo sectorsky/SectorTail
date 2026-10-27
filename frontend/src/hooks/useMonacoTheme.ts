@@ -1,32 +1,50 @@
 import { useEffect } from 'react'
-import { useMonaco } from '@monaco-editor/react'
+import { loader, type Monaco } from '@monaco-editor/react'
 import { DESIGN_HEX } from '@/lib/designTokens'
+import { logger } from '@/lib/logger'
 
-export function useMonacoTheme(isDark: boolean) {
-  const monaco = useMonaco()
+export function isMonacoCancelation(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false
+  const record = err as Record<string, unknown>
+  return (
+    record.type === 'cancelation' ||
+    record.type === 'cancellation' ||
+    record.name === 'Canceled' ||
+    record.name === 'CancellationError' ||
+    record.message === 'Canceled' ||
+    record.msg === 'operation is manually canceled'
+  )
+}
 
-  useEffect(() => {
-    if (!monaco) return
-
-    // Minecraftログ用カスタム言語の登録
-    monaco.languages.register({ id: 'mclog' })
-    monaco.languages.setMonarchTokensProvider('mclog', {
-      tokenizer: {
-        root: [
-          [/\[[0-9:\-\s]+\]/, 'custom-date'],
-          [/\[.*?\/INFO\]/, 'custom-info'],
-          [/\[.*?\/WARN(?:ING)?\]/, 'custom-warn'],
-          [/\[.*?\/(?:ERROR|FATAL)\]/, 'custom-error'],[/<.*?>/, 'custom-player'],
-          [/joined the game|left the game/, 'custom-action'],
-        ]
-      }
-    })
+/**
+ * Monaco エディタのカスタム言語・テーマを登録する共通関数。
+ * beforeMount コールバックや loader.init() 完了時に呼び出せる。
+ */
+export function registerMonacoCustomThemes(monaco: Monaco, isDark?: boolean) {
+  try {
+    // Minecraftログ用カスタム言語の登録 (未登録の場合のみ)
+    const existingLangs = monaco.languages.getLanguages()
+    if (!existingLangs.some((l: { id: string }) => l.id === 'mclog')) {
+      monaco.languages.register({ id: 'mclog' })
+      monaco.languages.setMonarchTokensProvider('mclog', {
+        tokenizer: {
+          root: [
+            [/\[[0-9:\-\s]+\]/, 'custom-date'],
+            [/\[.*?\/INFO\]/, 'custom-info'],
+            [/\[.*?\/WARN(?:ING)?\]/, 'custom-warn'],
+            [/\[.*?\/(?:ERROR|FATAL)\]/, 'custom-error'],
+            [/<.*?>/, 'custom-player'],
+            [/joined the game|left the game/, 'custom-action'],
+          ],
+        },
+      })
+    }
 
     // ライトモード（ゆめかわ）テーマ
     monaco.editor.defineTheme('yumekawa-light', {
       base: 'vs',
       inherit: true,
-      rules:[
+      rules: [
         { token: 'custom-date', foreground: '888888' },
         { token: 'custom-info', foreground: '3b82f6' },
         { token: 'custom-warn', foreground: 'eab308' },
@@ -43,14 +61,14 @@ export function useMonacoTheme(isDark: boolean) {
         'editorCursor.foreground': DESIGN_HEX.pastelPink,
         'editorIndentGuide.background': `${DESIGN_HEX.pastelBlue}33`,
         'editorIndentGuide.activeBackground': `${DESIGN_HEX.pastelBlue}88`,
-      }
+      },
     })
 
     // ダークモード（トワイライトネイビー）テーマ
     monaco.editor.defineTheme('yumekawa-dark', {
       base: 'vs-dark',
       inherit: true,
-      rules:[
+      rules: [
         { token: 'custom-date', foreground: 'a1a1aa' },
         { token: 'custom-info', foreground: '60a5fa' },
         { token: 'custom-warn', foreground: 'fde047' },
@@ -67,9 +85,46 @@ export function useMonacoTheme(isDark: boolean) {
         'editorCursor.foreground': DESIGN_HEX.neonPink,
         'editorIndentGuide.background': `${DESIGN_HEX.dreamBorder}33`,
         'editorIndentGuide.activeBackground': `${DESIGN_HEX.dreamBorder}88`,
-      }
+      },
     })
 
-    monaco.editor.setTheme(isDark ? 'yumekawa-dark' : 'yumekawa-light')
-  }, [monaco, isDark])
+    if (isDark !== undefined) {
+      monaco.editor.setTheme(isDark ? 'yumekawa-dark' : 'yumekawa-light')
+    }
+  } catch (err) {
+    if (!isMonacoCancelation(err)) {
+      logger.warn('Failed to define Monaco custom themes', {
+        error: err instanceof Error ? err.message : String(err),
+      })
+    }
+  }
+}
+
+/**
+ * useMonaco() の未処理 Promise Rejection バグを回避しつつ、
+ * テーマ切り替えを安全に行うフック。
+ */
+export function useMonacoTheme(isDark: boolean) {
+  useEffect(() => {
+    let active = true
+
+    loader
+      .init()
+      .then((monacoInstance) => {
+        if (!active) return
+        registerMonacoCustomThemes(monacoInstance, isDark)
+      })
+      .catch((err: unknown) => {
+        if (isMonacoCancelation(err)) return
+        logger.warn('Monaco loader initialization warning', {
+          error: err instanceof Error ? err.message : String(err),
+        })
+      })
+
+    return () => {
+      active = false
+      // ※ cancelable.cancel() を呼ぶと @monaco-editor/loader が
+      // { type: 'cancelation' } で reject するため、active フラグのみでガードする
+    }
+  }, [isDark])
 }

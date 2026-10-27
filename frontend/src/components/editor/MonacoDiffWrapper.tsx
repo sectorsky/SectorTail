@@ -1,7 +1,7 @@
-import { useRef } from 'react'
 import { DiffEditor } from '@monaco-editor/react'
-import { useMonacoTheme } from '@/hooks/useMonacoTheme'
+import { useMonacoTheme, registerMonacoCustomThemes } from '@/hooks/useMonacoTheme'
 import { getLanguageFromPath } from '@/lib/editorUtils'
+import LoadingSpinner from '@/components/LoadingSpinner'
 
 interface Props {
   path: string
@@ -14,6 +14,10 @@ export default function MonacoDiffWrapper({ path, original, modified, isDark }: 
   useMonacoTheme(isDark)
   const language = getLanguageFromPath(path)
 
+  const handleBeforeMount = (monacoInstance: any) => {
+    registerMonacoCustomThemes(monacoInstance, isDark)
+  }
+
   return (
     <div className="w-full h-full rounded-3xl overflow-hidden shadow-puffy border-2 border-pastel-blue/30 dark:border-dream-border bg-white dark:bg-dream-surface p-1 sm:p-2">
       <DiffEditor
@@ -22,6 +26,7 @@ export default function MonacoDiffWrapper({ path, original, modified, isDark }: 
         original={original}
         modified={modified}
         theme={isDark ? 'yumekawa-dark' : 'yumekawa-light'}
+        beforeMount={handleBeforeMount}
         options={{
           readOnly: true,
           renderSideBySide: true,
@@ -34,7 +39,7 @@ export default function MonacoDiffWrapper({ path, original, modified, isDark }: 
         }}
         loading={
           <div className="flex items-center justify-center h-full w-full bg-transparent">
-            <div className="w-8 h-8 rounded-full border-4 border-pastel-blue/30 border-t-pastel-pink animate-spin" />
+            <LoadingSpinner hideText />
           </div>
         }
       />
