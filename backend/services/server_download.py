@@ -82,7 +82,6 @@ PURPUR_API_BASE = "https://api.purpurmc.org/v2/purpur"
 BUNGEECORD_JENKINS_BASE = "https://hub.spigotmc.org/jenkins/job/BungeeCord"
 BUNGEECORD_DEFAULT_ARTIFACT_PATH = "bootstrap/target/BungeeCord.jar"
 YOUER_API_BASE = "https://api.mohistmc.com"
-YOUER_LEGACY_API_BASE = "https://mohistmc.com/api/v2"
 NEOFORGE_MAVEN_BASE = "https://maven.neoforged.net/releases/net/neoforged/neoforge"
 NEOFORGE_METADATA_XML_URL = f"{NEOFORGE_MAVEN_BASE}/maven-metadata.xml"
 FORGE_MAVEN_BASE = "https://maven.minecraftforge.net/net/minecraftforge/forge"
@@ -903,22 +902,12 @@ def _extract_youer_versions_payload(payload: Any) -> list[str]:
 
 
 async def fetch_youer_versions(client: Optional[httpx.AsyncClient] = None) -> list[str]:
-    """MohistMC 公式 REST API (失敗・空時は v2 フォールバック) から Youer のバージョン一覧を新しい順で返す。"""
+    """MohistMC 公式 REST API から Youer のバージョン一覧を新しい順で返す。"""
     primary_url = f"{YOUER_API_BASE}/project/youer/versions"
-    fallback_url = f"{YOUER_LEGACY_API_BASE}/projects/youer"
 
     async def _run(c: httpx.AsyncClient) -> list[str]:
-        versions: list[str] = []
-        try:
-            resp = await _get_with_retry(c, primary_url, timeout=15.0)
-            versions = _extract_youer_versions_payload(resp.json())
-        except (httpx.HTTPError, OSError, ValueError) as exc:
-            logger.warning("Youer primary versions API (%s) failed, trying legacy fallback: %s", primary_url, exc)
-
-        if not versions:
-            resp_fb = await _get_with_retry(c, fallback_url, timeout=15.0)
-            versions = _extract_youer_versions_payload(resp_fb.json())
-
+        resp = await _get_with_retry(c, primary_url, timeout=15.0)
+        versions = _extract_youer_versions_payload(resp.json())
         return sorted(versions, key=_version_sort_key, reverse=True)
 
     if client is not None:
@@ -1164,6 +1153,12 @@ async def _resolve_bungeecord_url(
 
 def _extract_youer_build_id(entry: Any) -> Optional[str]:
     """Youer ビルドオブジェクトからビルド識別子を抽出する。"""
+    if isinstance(entry, (int, str)):
+        val = str(entry).strip()
+        try:
+            return _validate_version_token(val, "build")
+        except InvalidDownloadRequestError:
+            return None
     if not isinstance(entry, dict):
         return None
     raw = entry.get("id")
@@ -1171,6 +1166,10 @@ def _extract_youer_build_id(entry: Any) -> Optional[str]:
         raw = entry.get("number")
     if raw is None:
         raw = entry.get("build")
+    if raw is None:
+        raw = entry.get("name")
+    if raw is None:
+        raw = entry.get("build_number")
     if raw is None or str(raw).strip() == "":
         return None
     try:
@@ -1179,60 +1178,55 @@ def _extract_youer_build_id(entry: Any) -> Optional[str]:
         return None
 
 
+async def fetch_youer_builds(
+    version: str,
+    client: Optional[httpx.AsyncClient] = None,
+) -> list[str]:
+    """MohistMC 公式 REST API から Youer の指定バージョンのビルド一覧を新しい順で返す。"""
+    ver = _validate_version_token(version, "version")
+    builds_url = f"{YOUER_API_BASE}/project/youer/{ver}/builds"
+
+    async def _run(c: httpx.AsyncClient) -> list[str]:
+        resp = await _get_with_retry(c, builds_url, timeout=15.0)
+        payload = resp.json()
+        entries = payload if isinstance(payload, list) else (
+            payload.get("builds", []) if isinstance(payload, dict) else []
+        )
+        builds: list[str] = []
+        if isinstance(entries, list):
+            for entry in entries:
+                b_id = _extract_youer_build_id(entry)
+                if b_id and b_id not in builds:
+                    builds.append(b_id)
+        return list(reversed(builds))
+
+    if client is not None:
+        return await _run(client)
+    async with _create_api_client(timeout=15.0) as owned_client:
+        return await _run(owned_client)
+
+
 async def _resolve_youer_url(
-    client: httpx.AsyncClient,
+    client: Optional[httpx.AsyncClient],
     version: str,
     build: Optional[str | int] = None,
 ) -> str:
-    """MohistMC 公式 REST API (およびレガシー v2 フォールバック) から Youer のダウンロード URL を解決する。"""
+    """MohistMC 公式 REST API から Youer のダウンロード URL を解決する。
+
+    ビルド指定がない場合 ("latest" または None / 空文字) は、
+    無駄な事前 API コールを行わず公式の最新ビルド直リンクを直接返す。
+    特定のビルド番号 (数値) が指定されている場合のみ、指定ビルドの直リンクを返す。
+    "server" や "latest" 等の非数値が渡された場合は最新ビルド直リンクにフォールバックする。
+    """
     ver = _validate_version_token(version, "version")
-    if build is not None and str(build).strip() != "" and str(build).strip().lower() != "latest":
-        b_tok = _validate_version_token(str(build), "build")
-        return _validate_safe_download_url(f"{YOUER_API_BASE}/project/youer/{ver}/builds/{b_tok}/download")
+    b_str = str(build).strip() if build is not None else ""
+    if b_str and b_str.lower() not in ("latest", "server", "none", ""):
+        if b_str.isdigit():
+            b_tok = _validate_version_token(b_str, "build")
+            return _validate_safe_download_url(f"{YOUER_API_BASE}/project/youer/{ver}/builds/{b_tok}/download")
+        logger.warning("Ignoring non-numeric Youer build '%s' for version %s, using latest", b_str, ver)
 
-    primary_reachable = False
-    latest_meta_url = f"{YOUER_API_BASE}/project/youer/{ver}/builds/latest"
-    try:
-        resp = await _get_with_retry(client, latest_meta_url, timeout=15.0, retries=1)
-        primary_reachable = True
-        try:
-            payload = resp.json()
-        except ValueError:
-            payload = None
-        b_id = _extract_youer_build_id(payload)
-        if b_id:
-            return _validate_safe_download_url(f"{YOUER_API_BASE}/project/youer/{ver}/builds/{b_id}/download")
-        return _validate_safe_download_url(f"{YOUER_API_BASE}/project/youer/{ver}/builds/latest/download")
-    except httpx.HTTPStatusError as exc:
-        if exc.response.status_code < 500:
-            primary_reachable = True
-            logger.debug("Youer /builds/latest returned HTTP %s for %s; checking /builds list", exc.response.status_code, ver)
-        else:
-            logger.warning("Youer primary /builds/latest server error for %s: %s", ver, exc)
-    except (httpx.HTTPError, OSError) as exc:
-        logger.warning("Youer primary API (%s) unreachable for %s: %s", latest_meta_url, ver, exc)
-
-    if primary_reachable:
-        builds_list_url = f"{YOUER_API_BASE}/project/youer/{ver}/builds"
-        try:
-            resp_list = await _get_with_retry(client, builds_list_url, timeout=15.0, retries=1)
-            payload_list = resp_list.json()
-            entries = payload_list if isinstance(payload_list, list) else (
-                payload_list.get("builds", []) if isinstance(payload_list, dict) else []
-            )
-            if isinstance(entries, list) and entries:
-                b_id = _extract_youer_build_id(entries[-1]) or _extract_youer_build_id(entries[0])
-                if b_id:
-                    return _validate_safe_download_url(f"{YOUER_API_BASE}/project/youer/{ver}/builds/{b_id}/download")
-            return _validate_safe_download_url(f"{YOUER_API_BASE}/project/youer/{ver}/builds/latest/download")
-        except httpx.HTTPStatusError as exc:
-            if exc.response.status_code == 404:
-                raise VersionNotFoundError(f"Youer version {ver} not found") from None
-        except (httpx.HTTPError, OSError, ValueError) as exc:
-            logger.warning("Youer /builds list lookup failed for %s: %s", ver, exc)
-
-    # api.mohistmc.com 側が応答しない場合のレガシーフォールバック URL
-    return _validate_safe_download_url(f"{YOUER_LEGACY_API_BASE}/projects/youer/{ver}/builds/latest/download")
+    return _validate_safe_download_url(f"{YOUER_API_BASE}/project/youer/{ver}/builds/latest/download")
 
 
 async def resolve_download_url(
@@ -1516,7 +1510,14 @@ def _extract_embedded_build_from_jar(server_type: str, mc_version: str, jar_file
     pattern = rf"^{re.escape(server_type)}-{ver_esc}-([A-Za-z0-9._+-]+)\.jar$"
     m = re.match(pattern, jf)
     if m:
-        return m.group(1)
+        candidate = m.group(1).strip()
+        # "server", "latest", "release", "installer" などのキーワードはビルド番号ではない
+        if candidate.lower() in ("server", "latest", "release", "installer"):
+            return None
+        # Youer のビルド識別子は数字 (MohistMC のビルド番号) のみ許可
+        if server_type == "youer" and not candidate.isdigit():
+            return None
+        return candidate
     if server_type == "paper":
         m_legacy = re.search(r"paper-[\d.]+-(.+?)\.jar", jf)
         if m_legacy and m_legacy.group(1).isdigit():
@@ -1562,7 +1563,10 @@ async def _stream_direct_jar_download(
     last_exc: Optional[BaseException] = None
     for idx, candidate_url in enumerate(urls_to_try):
         try:
-            req_headers = {"User-Agent": API_USER_AGENT} if server_type != "bedrock" else None
+            req_headers = {
+                "User-Agent": BROWSER_DOWNLOAD_USER_AGENT if server_type in ("bedrock", "youer") else API_USER_AGENT,
+                "Accept": "application/octet-stream, */*",
+            }
             async with client.stream(
                 "GET",
                 candidate_url,
@@ -1662,7 +1666,7 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
 
     try:
         async with httpx.AsyncClient(
-            timeout=300,
+            timeout=httpx.Timeout(300.0, connect=30.0),
             follow_redirects=True,
             headers={"User-Agent": BROWSER_DOWNLOAD_USER_AGENT},
         ) as client:
@@ -1675,11 +1679,6 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                     allow_latest_fallback=(server_type == "vanilla"),
                     client=client,
                 )
-
-                fallback_dl_url: Optional[str] = None
-                if server_type == "youer" and mc_version and dl_url.startswith(YOUER_API_BASE):
-                    ver_tok = _validate_version_token(mc_version, "version")
-                    fallback_dl_url = f"{YOUER_LEGACY_API_BASE}/projects/youer/{ver_tok}/builds/latest/download"
 
                 target_name = _validate_safe_filename(
                     server.jar_file or default_jar_filename_for_type(server_type, mc_version, build_hint),
@@ -1702,7 +1701,6 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                     server_type=server_type,
                     version_display=ver_display,
                     notify_progress_cb=_notify_progress,
-                    fallback_url=fallback_dl_url,
                 )
 
             elif server_type == "forge":

@@ -317,23 +317,20 @@ def test_fetch_bungeecord_versions_success_and_fallback():
 
 
 @pytest.mark.parametrize(
-    ("primary_status", "primary_body"),
+    ("primary_status", "primary_body", "expected"),
     [
-        (200, ["1.20.1", "1.21.4", "1.21.1"]),
-        (200, [{"name": "1.20.1"}, {"version": "1.21.1"}, {"minecraft_version": "1.21.4"}]),
-        (200, {"versions": ["1.20.1", "1.21.1", "1.21.4"]}),
-        (500, None),
-        (200, []),
+        (200, ["1.20.1", "1.21.4", "1.21.1"], ["1.21.4", "1.21.1", "1.20.1"]),
+        (200, [{"name": "1.20.1"}, {"version": "1.21.1"}, {"minecraft_version": "1.21.4"}], ["1.21.4", "1.21.1", "1.20.1"]),
+        (200, {"versions": ["1.20.1", "1.21.1", "1.21.4"]}, ["1.21.4", "1.21.1", "1.20.1"]),
+        (200, [], []),
     ],
 )
-def test_fetch_youer_versions_formats_and_legacy_fallback(primary_status: int, primary_body: Any):
+def test_fetch_youer_versions_formats(primary_status: int, primary_body: Any, expected: list[str]):
     def handler(req: httpx.Request) -> httpx.Response:
         if str(req.url) == "https://api.mohistmc.com/project/youer/versions":
             if primary_status != 200:
                 return httpx.Response(primary_status, text="error")
             return httpx.Response(200, json=primary_body)
-        if str(req.url) == "https://mohistmc.com/api/v2/projects/youer":
-            return httpx.Response(200, json={"versions": ["1.20.1", "1.21.1", "1.21.4"]})
         return httpx.Response(404)
 
     async def _run():
@@ -341,7 +338,35 @@ def test_fetch_youer_versions_formats_and_legacy_fallback(primary_status: int, p
             return await sd.fetch_youer_versions(client=client)
 
     versions = asyncio.run(_run())
-    assert versions == ["1.21.4", "1.21.1", "1.20.1"]
+    assert versions == expected
+
+
+def test_fetch_youer_versions_error_raises():
+    def handler(req: httpx.Request) -> httpx.Response:
+        if str(req.url) == "https://api.mohistmc.com/project/youer/versions":
+            return httpx.Response(500, text="Internal Server Error")
+        return httpx.Response(404)
+
+    async def _run():
+        async with _mock_client(handler) as client:
+            return await sd.fetch_youer_versions(client=client)
+
+    with pytest.raises(httpx.HTTPStatusError):
+        asyncio.run(_run())
+
+
+def test_fetch_youer_builds():
+    def handler(req: httpx.Request) -> httpx.Response:
+        if str(req.url) == "https://api.mohistmc.com/project/youer/1.21.1/builds":
+            return httpx.Response(200, json=[{"id": 88}, {"number": 89}, {"build": 90}])
+        return httpx.Response(404)
+
+    async def _run():
+        async with _mock_client(handler) as client:
+            return await sd.fetch_youer_builds("1.21.1", client=client)
+
+    builds = asyncio.run(_run())
+    assert builds == ["90", "89", "88"]
 
 
 # ──────────────────────────────────────────────────────────────────────
@@ -500,9 +525,7 @@ def test_resolve_download_url_all_11_server_types():
                 },
             )
 
-        # 7) Youer
-        if url == "https://api.mohistmc.com/project/youer/1.21.1/builds/latest":
-            return httpx.Response(200, json={"id": 88, "number": 88})
+        # 7) Youer: 最新ビルド直リンク解決では事前 API リクエストを行わないためハンドラー定義不要
 
         # 8) Forge metadata
         if url == "https://files.minecraftforge.net/net/minecraftforge/forge/maven-metadata.json":
@@ -561,6 +584,7 @@ def test_resolve_download_url_all_11_server_types():
                 "bungeecord_latest": await sd.resolve_download_url("bungeecord", "latest", client=c),
                 "bungeecord_hash": await sd.resolve_download_url("bungeecord", "#2105", client=c),
                 "youer": await sd.resolve_download_url("youer", "1.21.1", client=c),
+                "youer_explicit": await sd.resolve_download_url("youer", "1.21.1", build="88", client=c),
                 "forge_auto": await sd.resolve_download_url("forge", "1.21.4", client=c),
                 "forge_explicit": await sd.resolve_download_url(
                     "forge", "1.21.4", forge_version="54.0.9", client=c
@@ -585,7 +609,8 @@ def test_resolve_download_url_all_11_server_types():
     assert resolved["bungeecord_hash"] == (
         "https://hub.spigotmc.org/jenkins/job/BungeeCord/2105/artifact/bootstrap/target/BungeeCord.jar"
     )
-    assert resolved["youer"] == "https://api.mohistmc.com/project/youer/1.21.1/builds/88/download"
+    assert resolved["youer"] == "https://api.mohistmc.com/project/youer/1.21.1/builds/latest/download"
+    assert resolved["youer_explicit"] == "https://api.mohistmc.com/project/youer/1.21.1/builds/88/download"
     assert resolved["forge_auto"] == (
         "https://maven.minecraftforge.net/net/minecraftforge/forge/1.21.4-54.1.0/forge-1.21.4-54.1.0-installer.jar"
     )
@@ -633,9 +658,6 @@ def test_resolve_download_url_fallbacks_for_purpur_bungeecord_paper_youer():
         # BungeeCord Jenkins JSON が 503 の場合は lastSuccessfulBuild 直リンク
         if url.startswith("https://hub.spigotmc.org/jenkins/job/BungeeCord/"):
             return httpx.Response(503)
-        # Youer api.mohistmc.com が 502 の場合はレガシー mohistmc.com/api/v2
-        if url.startswith("https://api.mohistmc.com/"):
-            return httpx.Response(502)
         return httpx.Response(404)
 
     async def _run():
@@ -656,7 +678,7 @@ def test_resolve_download_url_fallbacks_for_purpur_bungeecord_paper_youer():
         "https://hub.spigotmc.org/jenkins/job/BungeeCord/lastSuccessfulBuild/artifact/"
         "bootstrap/target/BungeeCord.jar"
     )
-    assert youer_u == "https://mohistmc.com/api/v2/projects/youer/1.21.1/builds/latest/download"
+    assert youer_u == "https://api.mohistmc.com/project/youer/1.21.1/builds/latest/download"
 
 
 # ──────────────────────────────────────────────────────────────────────
@@ -672,15 +694,13 @@ def test_download_jar_reuses_resolve_download_url_and_follows_redirects(
     def handler(req: httpx.Request) -> httpx.Response:
         url = str(req.url)
         seen_urls.append(url)
-        if url == "https://api.mohistmc.com/project/youer/1.21.1/builds/latest":
-            return httpx.Response(200, json={"id": 91})
-        if url == "https://api.mohistmc.com/project/youer/1.21.1/builds/91/download":
+        if url == "https://api.mohistmc.com/project/youer/1.21.1/builds/latest/download":
             # MohistMC Youer 配布 API 特有の 302 リダイレクトを再現
             return httpx.Response(
                 302,
-                headers={"Location": "https://cdn.mohistmc.com/youer/1.21.1/youer-1.21.1-91.jar"},
+                headers={"Location": "https://cdn.mohistmc.com/youer/1.21.1/youer-1.21.1-latest.jar"},
             )
-        if url == "https://cdn.mohistmc.com/youer/1.21.1/youer-1.21.1-91.jar":
+        if url == "https://cdn.mohistmc.com/youer/1.21.1/youer-1.21.1-latest.jar":
             return httpx.Response(
                 200,
                 content=jar_payload,
@@ -723,11 +743,96 @@ def test_download_jar_reuses_resolve_download_url_and_follows_redirects(
 
     preview_url, ok = asyncio.run(_run())
     assert ok is True
-    assert preview_url == "https://api.mohistmc.com/project/youer/1.21.1/builds/91/download"
+    assert preview_url == "https://api.mohistmc.com/project/youer/1.21.1/builds/latest/download"
     assert preview_url in seen_urls
+    # 実ダウンロード処理が要求した最初の URL がプレビュー URL と完全一致すること
+    assert seen_urls[0] == preview_url
+    # 廃止されたレガシー URL mohistmc.com/api/v2 へのアクセスが一切発生していないこと
+    assert not any("mohistmc.com/api/v2" in u for u in seen_urls)
     saved_jar = srv_dir / "youer-1.21.1.jar"
     assert saved_jar.is_file()
     assert saved_jar.read_bytes() == jar_payload
+
+
+def test_youer_preview_and_download_url_identical_and_no_legacy_fallback(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """Youer サーバーのプレビュー URL と実ダウンロード処理の URL が完全一致し、レガシー URL を呼ばないこと。"""
+    jar_content = b"PK\x03\x04FAKE_YOUER_JAR"
+    requested_urls: list[str] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        url = str(req.url)
+        requested_urls.append(url)
+        if url == "https://api.mohistmc.com/project/youer/26.2/builds/latest/download":
+            return httpx.Response(200, content=jar_content, headers={"Content-Length": str(len(jar_content))})
+        if url == "https://api.mohistmc.com/project/youer/26.2/builds/45/download":
+            return httpx.Response(200, content=jar_content, headers={"Content-Length": str(len(jar_content))})
+        return httpx.Response(404)
+
+    monkeypatch.setattr(sd, "_emit_server_setup_notification", lambda **_kw: asyncio.sleep(0, result="notif-id"))
+
+    real_async_client = httpx.AsyncClient
+
+    def patched_async_client(*_args: Any, **kwargs: Any) -> httpx.AsyncClient:
+        return real_async_client(
+            transport=httpx.MockTransport(handler),
+            follow_redirects=kwargs.get("follow_redirects", True),
+            headers=kwargs.get("headers"),
+            timeout=kwargs.get("timeout", 30),
+        )
+
+    monkeypatch.setattr(sd.httpx, "AsyncClient", patched_async_client)
+
+    # 1. 最新ビルド (未指定)
+    async def _test_latest():
+        preview = await sd.resolve_download_url("youer", "26.2")
+        srv_dir = tmp_path / "youer-latest"
+        srv = MinecraftServer(
+            id="srv-youer-latest",
+            name="youer-latest",
+            display_name="Youer Latest",
+            server_type="youer",
+            mc_version="26.2",
+            jar_file="youer-26.2.jar",
+            directory=str(srv_dir),
+        )
+        ok = await sd._download_jar_for_server(srv)
+        return preview, ok
+
+    preview_latest, ok_latest = asyncio.run(_test_latest())
+    assert preview_latest == "https://api.mohistmc.com/project/youer/26.2/builds/latest/download"
+    assert ok_latest is True
+    assert preview_latest in requested_urls
+    assert requested_urls[0] == preview_latest
+
+    # 2. 明示ビルド指定
+    requested_urls.clear()
+
+    async def _test_explicit():
+        preview = await sd.resolve_download_url("youer", "26.2", build="45")
+        srv_dir = tmp_path / "youer-build45"
+        srv = MinecraftServer(
+            id="srv-youer-45",
+            name="youer-45",
+            display_name="Youer 45",
+            server_type="youer",
+            mc_version="26.2",
+            jar_file="youer-26.2-45.jar",
+            directory=str(srv_dir),
+        )
+        ok = await sd._download_jar_for_server(srv)
+        return preview, ok
+
+    preview_exp, ok_exp = asyncio.run(_test_explicit())
+    assert preview_exp == "https://api.mohistmc.com/project/youer/26.2/builds/45/download"
+    assert ok_exp is True
+    assert preview_exp in requested_urls
+    assert requested_urls[0] == preview_exp
+
+    # 廃止されたレガシー API が一度も呼ばれていないことの検証
+    assert not any("mohistmc.com/api/v2" in u for u in requested_urls)
 
 
 # ──────────────────────────────────────────────────────────────────────
@@ -817,6 +922,9 @@ def test_new_version_endpoints_and_download_preview_endpoints(
     async def fake_youer_versions():
         return ["1.21.4", "1.21.1"]
 
+    async def fake_youer_builds(ver: str, **_kw: Any):
+        return ["89", "88"]
+
     async def fake_resolve(
         server_type: str,
         version: str = "",
@@ -848,6 +956,7 @@ def test_new_version_endpoints_and_download_preview_endpoints(
     monkeypatch.setattr(servers_router, "fetch_velocity_versions", fake_velocity_versions)
     monkeypatch.setattr(servers_router, "fetch_bungeecord_versions", fake_bungeecord_versions)
     monkeypatch.setattr(servers_router, "fetch_youer_versions", fake_youer_versions)
+    monkeypatch.setattr(servers_router, "fetch_youer_builds", fake_youer_builds)
     monkeypatch.setattr(servers_router, "resolve_download_url", fake_resolve)
 
     assert _asgi_request("GET", "/api/servers/purpur-versions").json()["versions"] == ["1.21.4", "1.21.3"]
@@ -859,6 +968,10 @@ def test_new_version_endpoints_and_download_preview_endpoints(
     bc_json = _asgi_request("GET", "/api/servers/bungeecord-versions").json()
     assert bc_json == {"versions": ["latest", "2106", "2105"], "latest": "2106"}
     assert _asgi_request("GET", "/api/servers/youer-versions").json()["versions"] == ["1.21.4", "1.21.1"]
+    assert _asgi_request("GET", "/api/servers/youer-builds", params={"version": "1.21.1"}).json() == {
+        "builds": ["89", "88"],
+        "latest": "89",
+    }
 
     # 全 11 種類の GET & POST /api/servers/download-preview 応答確認
     for stype in sd.ALLOWED_SERVER_TYPES:
@@ -1046,3 +1159,35 @@ def test_papermc_fill_v3_folia_and_velocity_spec():
     assert v_vers == ["3.4.0-SNAPSHOT", "3.3.0-SNAPSHOT"]
     assert v_builds["latest"] == 500
     assert v_url == "https://fill-data.papermc.io/v1/objects/v500/velocity-3.4.0-SNAPSHOT-500.jar"
+
+
+def test_extract_embedded_build_from_jar_ignores_keywords_and_non_numeric():
+    # "server", "latest", "release", "installer" はビルド番号として抽出されないこと
+    assert sd._extract_embedded_build_from_jar("youer", "26.2", "youer-26.2-server.jar") is None
+    assert sd._extract_embedded_build_from_jar("youer", "26.2", "youer-26.2-latest.jar") is None
+    assert sd._extract_embedded_build_from_jar("youer", "26.2", "youer-26.2-release.jar") is None
+    assert sd._extract_embedded_build_from_jar("youer", "26.2", "youer-26.2-installer.jar") is None
+    assert sd._extract_embedded_build_from_jar("youer", "26.2", "youer-26.2-custom.jar") is None
+    # Youer の数値ビルド番号は正しく抽出されること
+    assert sd._extract_embedded_build_from_jar("youer", "26.2", "youer-26.2-88.jar") == "88"
+    assert sd._extract_embedded_build_from_jar("youer", "26.2", "youer-26.2.jar") is None
+
+    # 他のサーバー種別でも予約語がビルド番号として抽出されないこと
+    assert sd._extract_embedded_build_from_jar("paper", "1.21.4", "paper-1.21.4-server.jar") is None
+    assert sd._extract_embedded_build_from_jar("purpur", "1.21.4", "purpur-1.21.4-server.jar") is None
+    assert sd._extract_embedded_build_from_jar("folia", "1.21.4", "folia-1.21.4-server.jar") is None
+
+
+def test_resolve_youer_url_ignores_server_and_non_numeric_build():
+    async def _run():
+        url_server = await sd.resolve_download_url("youer", "26.2", build="server")
+        url_custom = await sd.resolve_download_url("youer", "26.2", build="custom")
+        url_numeric = await sd.resolve_download_url("youer", "26.2", build="88")
+        url_none = await sd.resolve_download_url("youer", "26.2")
+        return url_server, url_custom, url_numeric, url_none
+
+    u_srv, u_cust, u_num, u_none = asyncio.run(_run())
+    assert u_srv == "https://api.mohistmc.com/project/youer/26.2/builds/latest/download"
+    assert u_cust == "https://api.mohistmc.com/project/youer/26.2/builds/latest/download"
+    assert u_none == "https://api.mohistmc.com/project/youer/26.2/builds/latest/download"
+    assert u_num == "https://api.mohistmc.com/project/youer/26.2/builds/88/download"

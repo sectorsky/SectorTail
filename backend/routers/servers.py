@@ -131,6 +131,7 @@ from services.server_download import (
     fetch_purpur_versions,
     fetch_velocity_builds,
     fetch_velocity_versions,
+    fetch_youer_builds,
     fetch_youer_versions,
     get_server_category,
     resolve_download_url,
@@ -886,7 +887,7 @@ async def get_bungeecord_versions(*, current_user: CurrentUser):
 
 @router.get("/youer-versions")
 async def get_youer_versions(*, current_user: CurrentUser):
-    """MohistMC 公式 API (フォールバック付き) から Youer のバージョン一覧を新しい順で取得する。"""
+    """MohistMC 公式 API から Youer のバージョン一覧を新しい順で取得する。"""
     try:
         versions = await fetch_youer_versions()
         return {
@@ -895,6 +896,29 @@ async def get_youer_versions(*, current_user: CurrentUser):
         }
     except (httpx.HTTPError, OSError, ValueError) as exc:
         logger.warning("Youer versions API error: %s", exc)
+        raise HTTPException(502, detail=f"Youer API error: {exc}") from None
+
+
+@router.get("/youer-builds")
+async def get_youer_builds(
+    *,
+    mc_version: Optional[str] = None,
+    version: Optional[str] = None,
+    current_user: CurrentUser,
+):
+    """指定 Minecraft バージョンの Youer ビルド一覧を取得する。"""
+    target_ver = (version or mc_version or "").strip()
+    if not target_ver:
+        return {"builds": [], "latest": None}
+    try:
+        builds = await fetch_youer_builds(target_ver)
+        return {"builds": builds, "latest": builds[0] if builds else None}
+    except InvalidDownloadRequestError as exc:
+        raise HTTPException(400, detail=str(exc)) from None
+    except VersionNotFoundError:
+        return {"builds": [], "latest": None}
+    except (httpx.HTTPError, OSError, ValueError) as exc:
+        logger.warning("Youer builds API error for %s: %s", target_ver, exc)
         raise HTTPException(502, detail=f"Youer API error: {exc}") from None
 
 

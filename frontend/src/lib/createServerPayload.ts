@@ -78,7 +78,7 @@ export function buildCreateServerPayload(
     payload.build = bBuild
     payload.jar_file = 'BungeeCord.jar'
   } else if (stype === 'youer') {
-    payload.jar_file = `youer-${form.mc_version}-server.jar`
+    payload.jar_file = `youer-${form.mc_version}.jar`
   } else if (stype === 'bedrock') {
     payload.jar_file = ''
     payload.launch_file = ''
