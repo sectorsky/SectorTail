@@ -10,10 +10,10 @@
  * 後方互換のため AppLayout 経由でも使えるよう、useTaskOverlay フックと
  * 組み合わせて使う設計にする。
  */
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Activity, X, CheckCircle2, Loader2, AlertCircle, ChevronDown, ChevronUp, Link } from 'lucide-react'
-import api from '@/lib/api'
+import api, { isDocumentHidden, isBackgroundNetworkError } from '@/lib/api'
 import { useI18n } from '@/contexts/I18nContext'
 
 export interface BgTask {
@@ -239,26 +239,48 @@ export default function TaskOverlay() {
  */
 export function useTaskPoller() {
   const [tasks, setTasks] = useState<BgTask[]>([])
+  const inFlightRef = useRef(false)
 
   const poll = useCallback(async () => {
+    if (isDocumentHidden() || inFlightRef.current) return
+    inFlightRef.current = true
     try {
       const res = await api.get('/tasks/')
       setTasks(res.data.tasks ?? [])
-    } catch {}
-  },[])
+    } catch (err) {
+      if (!isBackgroundNetworkError(err)) {
+        // バックグラウンド起因以外のエラー
+      }
+    } finally {
+      inFlightRef.current = false
+    }
+  }, [])
 
   useEffect(() => {
     poll()
-    const timer = setInterval(poll, 2000)
-    const handleTaskStarted = () => {
-      poll()
-      setTimeout(poll, 500)
-      setTimeout(poll, 1500)
+    let timer = setInterval(poll, 2000)
+
+    const handleVisibilityChange = () => {
+      if (!isDocumentHidden()) {
+        clearInterval(timer)
+        void poll()
+        timer = setInterval(poll, 2000)
+      }
     }
+
+    const handleTaskStarted = () => {
+      void poll()
+      setTimeout(() => { void poll() }, 500)
+      setTimeout(() => { void poll() }, 1500)
+    }
+
     window.addEventListener('task-started', handleTaskStarted)
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+
     return () => {
       clearInterval(timer)
       window.removeEventListener('task-started', handleTaskStarted)
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
     }
   }, [poll])
 

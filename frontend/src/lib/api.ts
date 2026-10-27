@@ -16,6 +16,8 @@ declare module 'axios' {
     skipErrorLog?: boolean
     /** 指定した HTTP ステータスコード (例: [404]) のエラーログ出力をバイパスする */
     suppressErrorStatuses?: number[]
+    /** ドキュメントが非表示（バックグラウンド）中に開始されたリクエストか */
+    _startedWhileHidden?: boolean
   }
 }
 
@@ -76,6 +78,48 @@ export function resolveBuiltinMessage(key: string): string {
   return pick(primary) ?? pick(secondary) ?? key
 }
 
+export const BACKGROUND_GRACE_MS = 3000
+let lastVisibilityTransitionAt = typeof document !== 'undefined' ? Date.now() : 0
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    lastVisibilityTransitionAt = Date.now()
+  })
+}
+
+/**
+ * ドキュメントが非表示（バックグラウンド移行中）であるかを安全に判定する (SSR セーフ)。
+ */
+export function isDocumentHidden(): boolean {
+  if (typeof document === 'undefined') return false
+  return document.visibilityState === 'hidden' || document.hidden
+}
+
+/**
+ * モバイル・ブラウザのバックグラウンド移行や画面復帰（OSによる通信遮断）に
+ * 起因するネットワークエラーかを判定する。
+ */
+export function isBackgroundNetworkError(err: unknown): boolean {
+  if (!axios.isAxiosError(err)) return false
+  // サーバーからの明示レスポンス (4xx/5xx) はネットワーク遮断エラーではない
+  if (err.response) return false
+
+  const isNetErr =
+    err.code === 'ERR_NETWORK' ||
+    err.message === 'Network Error' ||
+    err.code === 'ECONNABORTED' ||
+    err.code === 'ETIMEDOUT'
+
+  if (!isNetErr) return false
+
+  const now = Date.now()
+  const isHidden = isDocumentHidden()
+  const inGracePeriod = now - lastVisibilityTransitionAt < BACKGROUND_GRACE_MS
+  const startedWhileHidden = Boolean((err.config as any)?._startedWhileHidden)
+
+  return isHidden || inGracePeriod || startedWhileHidden
+}
+
 const API_BASE = getApiBase()
 
 function cookieOptions(): Cookies.CookieAttributes {
@@ -95,6 +139,7 @@ const api = axios.create({
 })
 
 api.interceptors.request.use((config) => {
+  ;(config as any)._startedWhileHidden = isDocumentHidden()
   // [F-102] 二重防御: 相対 API パスのトレーリングスラッシュを自動除去する。
   // FastAPI の redirect_slashes (307) → オリジン横断リダイレクト時の
   // Authorization ヘッダー剥奪チェーンを構造的に防ぐ
@@ -150,13 +195,15 @@ api.interceptors.response.use(
     const skipByStatus = typeof status === 'number' && suppressStatuses.includes(status)
     const isExpectedServerIcon404 = status === 404 && SERVER_ICON_PATH_RE.test(url)
     const shouldSkipGlobalErrorLog = skipByFlag || skipByStatus || isExpectedServerIcon404
+    const isBackgroundNetErr = isBackgroundNetworkError(err)
 
     if (
       !isCanceled &&
       !isClientLogEndpoint &&
       !isReauthChallenge &&
       !isUnauthBootstrap &&
-      !shouldSkipGlobalErrorLog
+      !shouldSkipGlobalErrorLog &&
+      !isBackgroundNetErr
     ) {
       err.__sectorTailLogged = true
       const method = String(err.config?.method || 'GET').toUpperCase()
@@ -167,6 +214,14 @@ api.interceptors.response.use(
       } else {
         logger.error(summary)
       }
+    } else if (isBackgroundNetErr) {
+      // モバイルバックグラウンド移行／画面復帰直後のネットワーク遮断は
+      // Next.js の Console Error オーバーレイを誘発しないよう warn レベルで静かに記録する
+      err.__sectorTailLogged = true
+      const method = String(err.config?.method || 'GET').toUpperCase()
+      logger.warn(
+        `Suppressed background network error during page hidden/resume: ${method} ${url || '(unknown)'} -> ${err?.code ?? 'NETWORK_ERROR'}`,
+      )
     } else if (shouldSkipGlobalErrorLog) {
       err.__sectorTailLogged = true
     }

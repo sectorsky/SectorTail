@@ -10,7 +10,7 @@
  * を行う。純ロジック変更のため Windows / Ubuntu / Termux の互換性影響なし。
  */
 import toast from 'react-hot-toast'
-import { notificationApi, resolveBuiltinMessage } from '@/lib/api'
+import { notificationApi, resolveBuiltinMessage, isDocumentHidden, isBackgroundNetworkError } from '@/lib/api'
 import type { NotificationItem } from '@/components/NotificationCenter'
 
 const POLL_INTERVAL_RUNNING = 1500
@@ -91,7 +91,7 @@ function scheduleNext() {
 }
 
 async function pollOnce() {
-  if (stopped || inFlight) return
+  if (stopped || inFlight || isDocumentHidden()) return
   inFlight = true
   try {
     const res = await notificationApi.list({ limit: 50 })
@@ -112,6 +112,10 @@ async function pollOnce() {
       // ログイン画面へ遷移させるため、これ以上の再試行は無意味かつログ汚染。
       stopped = true
       if (timer) { clearTimeout(timer); timer = null }
+      return
+    }
+    if (isBackgroundNetworkError(e)) {
+      // バックグラウンド移行または復帰直後の通信遮断エラーは失敗カウント加算やエラー通知を行わない
       return
     }
     consecutiveFailures += 1
@@ -181,6 +185,6 @@ if (typeof window !== 'undefined') {
   // queuedImmediate ガードにより最大 2 回のフェッチに収まる)。
   window.addEventListener('task-started', () => refreshNotificationsNow())
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) startNotificationPolling()
+    if (!isDocumentHidden()) refreshNotificationsNow()
   })
 }

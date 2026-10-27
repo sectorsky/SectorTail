@@ -9,7 +9,7 @@ import ImportModal from '@/components/import/ImportModal'
 import LoadingSpinner from '@/components/LoadingSpinner'
 import { useAuth } from '@/contexts/AuthContext'
 import { PERM } from '@/lib/permissions'
-import { serverApi } from '@/lib/api'
+import { serverApi, isDocumentHidden, isBackgroundNetworkError } from '@/lib/api'
 import { MinecraftServer } from '@/types'
 import { Plus, RefreshCw, Trash2, AlertTriangle, HardDriveDownload } from 'lucide-react'
 import toast from 'react-hot-toast'
@@ -123,18 +123,28 @@ export default function ServersPage() {
   const tRef = useRef(t)
   tRef.current = t
   const lastErrorToastRef = useRef(false)
+  const isFetchingRef = useRef(false)
 
   const load = useCallback(async (silent = false) => {
+    if (silent && isDocumentHidden()) {
+      return
+    }
+    if (isFetchingRef.current) return
+    isFetchingRef.current = true
+
     try {
       const res = await serverApi.list()
       setServers(res.data)
       lastErrorToastRef.current = false
-    } catch {
-      if (!silent && !lastErrorToastRef.current) {
-        lastErrorToastRef.current = true
-        toast.error(tRef.current('servers.load_error'))
+    } catch (e: any) {
+      if (!isBackgroundNetworkError(e)) {
+        if (!silent && !lastErrorToastRef.current) {
+          lastErrorToastRef.current = true
+          toast.error(tRef.current('servers.load_error'))
+        }
       }
     } finally {
+      isFetchingRef.current = false
       setLoading(false)
     }
   }, [])
@@ -148,8 +158,22 @@ export default function ServersPage() {
 
   useEffect(() => {
     load(false)
-    const timer = setInterval(() => load(true), 8000)
-    return () => clearInterval(timer)
+    let timer = setInterval(() => { void load(true) }, 8000)
+
+    const handleVisibilityChange = () => {
+      if (!isDocumentHidden()) {
+        clearInterval(timer)
+        void load(true)
+        timer = setInterval(() => { void load(true) }, 8000)
+      }
+    }
+
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+    }
   }, [load])
 
   const ghostCount = servers.filter((s) => s.status === 'lost').length
