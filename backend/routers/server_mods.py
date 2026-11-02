@@ -8,6 +8,7 @@ from core.security import require_server_permission
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from models import MinecraftServer, User
 from services import alert_events as _alertevt
+from services.mod_parser import parse_mod_jar
 from services.path_safety import safe_join
 from sqlalchemy import select
 
@@ -84,6 +85,7 @@ async def list_server_mods(
 
                 stat = entry.stat()
                 seen_names.add(name)
+                meta = parse_mod_jar(entry.path)
                 mods.append(
                     {
                         "filename": name,
@@ -91,6 +93,11 @@ async def list_server_mods(
                         "size": stat.st_size,
                         "modified_at": stat.st_mtime,
                         "relative_path": os.path.relpath(entry.path, server.directory).replace("\\", "/"),
+                        "name": meta.get("name"),
+                        "version": meta.get("version"),
+                        "description": meta.get("description"),
+                        "authors": meta.get("authors", []),
+                        "icon": meta.get("icon"),
                     }
                 )
 

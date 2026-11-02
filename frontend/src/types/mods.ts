@@ -1,0 +1,77 @@
+export interface ModFileItem {
+  url?: string | null
+  filename: string
+  primary?: boolean
+  downloadable?: boolean
+}
+
+export interface DependencyItem {
+  project_id?: string
+  version_id?: string
+  title?: string
+  filename: string
+  file_url?: string | null
+  type?: string
+  already_installed?: boolean
+}
+
+export interface ModVersionItem {
+  id: string
+  name: string
+  version_number?: string
+  game_versions?: string[]
+  loaders?: string[]
+  date_published?: string
+  dependencies?: any[]
+  files?: ModFileItem[]
+}
+
+export interface ModDetailData {
+  id: string
+  provider: 'modrinth' | 'curseforge'
+  title: string
+  description?: string
+  body?: string
+  author?: string
+  downloads?: number
+  icon_url?: string
+  website_url?: string
+  client_side?: string
+  server_side?: string
+  versions: ModVersionItem[]
+}
+
+export interface ModHitItem {
+  id: string
+  provider: 'modrinth' | 'curseforge'
+  slug?: string
+  title: string
+  description?: string
+  author?: string
+  downloads?: number
+  icon_url?: string
+  supported_versions?: string[]
+  loaders?: string[]
+}
+
+export interface InstalledMod {
+  filename: string
+  status: 'enabled' | 'disabled' | 'old'
+  size: number
+  modified_at: number
+  relative_path: string
+  name?: string | null
+  version?: string | null
+  description?: string | null
+  authors?: string[] | null
+  icon?: string | null
+}
+
+export interface UpdateInfo {
+  status: 'latest' | 'update_available' | 'check_failed' | 'unknown'
+  version?: string
+  file_url?: string
+  new_filename?: string
+  provider?: string
+}
+

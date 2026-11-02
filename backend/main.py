@@ -58,7 +58,6 @@ from routers.i18n import router as i18n_router  # noqa: E402
 from routers.licenses import (  # noqa: E402
     router as licenses_router,  # [今回追加] ライセンス配信 API (公開・読み取り専用)
 )
-from routers.mods import router as mods_router  # noqa: E402
 from routers.server_mods import router as server_mods_router  # noqa: E402
 from routers.server_mods_search import router as server_mods_search_router  # noqa: E402
 from routers.server_mods_updates import router as server_mods_updates_router  # noqa: E402
@@ -353,7 +352,6 @@ app.include_router(transfer.router, prefix="/api/transfer", tags=["transfer"])
 app.include_router(notifications.router, prefix="/api/notifications", tags=["notifications"])
 app.include_router(settings_router, prefix="/api/settings", tags=["settings"])
 app.include_router(system_router, prefix="/api/system", tags=["system"])
-app.include_router(mods_router, prefix="/api/mods", tags=["mods"])
 app.include_router(tasks_router, prefix="/api/tasks", tags=["tasks"])
 app.include_router(i18n_router, prefix="/api/i18n", tags=["i18n"])
 # [今回追加: TSK-01] ライセンス配信 API (/api/licenses/...)。認証不要の公開 API。

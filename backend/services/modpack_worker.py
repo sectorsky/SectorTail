@@ -11,7 +11,7 @@ from models import MinecraftServer
 from sqlalchemy import select
 
 from services import alert_events as _alertevt
-from services.path_safety import safe_join
+from services.path_safety import safe_join, validate_archive_members
 from services.task_manager import TaskManager
 
 logger = logging.getLogger(__name__)
@@ -53,6 +53,7 @@ async def run_modpack_install(task_id: str, server_id: str, file_url: str, provi
             os.makedirs(extract_dir, exist_ok=True)
 
             with zipfile.ZipFile(archive_path, "r") as zip_ref:
+                validate_archive_members(extract_dir, zip_ref.namelist())
                 zip_ref.extractall(extract_dir)
 
             if provider == "modrinth":

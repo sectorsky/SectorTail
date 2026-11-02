@@ -1,6 +1,7 @@
 import hashlib
 import logging
 import os
+import re
 from typing import Annotated, Dict
 
 import httpx
@@ -290,9 +291,9 @@ async def rollback_server_mod(
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.file.write"))],
 ):
-    filename = body.get("filename")  # The .jar file we want to rollback
-    if not filename:
-        raise HTTPException(400, detail="Missing filename")
+    old_filename = body.get("old_filename") or body.get("filename")
+    if not old_filename or not old_filename.endswith(".old"):
+        raise HTTPException(400, detail="Invalid old_filename")
 
     result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
     server = result.scalar_one_or_none()
@@ -300,37 +301,38 @@ async def rollback_server_mod(
         raise HTTPException(404, detail="i18n:api.files.server_not_found")
 
     target_dir = _get_mods_dir(server)
-
-    # If the user gives us `mod.jar`, the backup is `mod.jar.old` or some other `.old`.
-    # Wait, if the filename changed during update (e.g. mod-1.0.jar -> mod-2.0.jar),
-    # rollback would require knowing the exact old filename.
-    # If we pass `filename = mod-1.0.jar.old`, we just restore it and user can delete mod-2.0.jar.
-    # The requirement says:
-    # "現在の .jar を安全に退避, .old を復元, 新しい .jar を削除"
-    # Actually, if we just let user restore a specific .old file to .jar
-
-    old_filename = body.get("old_filename")  # e.g. "mod-1.0.jar.old"
-    if not old_filename or not old_filename.endswith(".old"):
-        raise HTTPException(400, detail="Invalid old_filename")
-
     old_path = safe_join(target_dir, old_filename)
     if not os.path.exists(old_path):
         raise HTTPException(404, detail="Backup not found")
 
-    # The new name should be without .old
     restored_filename = old_filename[:-4]
     restored_path = safe_join(target_dir, restored_filename)
 
-    if os.path.exists(restored_path):
-        # We need to remove the existing one, but to be safe we can rename it to .old? No, just remove it or overwrite.
-        # But wait, if they updated from mod-1.0 to mod-2.0, the old is mod-1.0.jar.old.
-        # If we restore it, we get mod-1.0.jar. But mod-2.0.jar is still there!
-        # Unless we pass the "current_filename" (mod-2.0.jar) to delete.
-        current_filename = body.get("current_filename")
-        if current_filename:
+    # 1. 明示的に渡された current_filename の新バージョン .jar を削除
+    current_filename = body.get("current_filename")
+    if current_filename and current_filename != old_filename:
+        try:
             curr_path = safe_join(target_dir, current_filename)
             if os.path.exists(curr_path):
                 os.remove(curr_path)
+        except Exception as e:  # noqa: BLE001
+            logger.warning(f"Failed to remove current jar {current_filename}: {e}")
+
+    # 2. 自動検出: 同一プレフィックスを持つアクティブな新バージョン .jar を削除し二重ロードを防止
+    prefix = re.split(r"[-_][0-9vV]", restored_filename)[0].lower()
+    if len(prefix) >= 3 and os.path.exists(target_dir):
+        for entry in os.scandir(target_dir):
+            if entry.is_file() and entry.name.endswith(".jar") and not entry.name.endswith(".old"):
+                if entry.name != restored_filename and entry.name.lower().startswith(prefix):
+                    try:
+                        os.remove(entry.path)
+                        logger.info(f"Removed newer version jar during rollback: {entry.name}")
+                    except Exception as e:  # noqa: BLE001
+                        logger.warning(f"Failed to remove conflicting jar {entry.name}: {e}")
+
+    # 3. 復元先ファイルが既に存在する場合は削除して上書き可能にする
+    if os.path.exists(restored_path):
+        os.remove(restored_path)
 
     os.rename(old_path, restored_path)
 

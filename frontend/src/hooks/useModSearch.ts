@@ -1,0 +1,284 @@
+'use client'
+
+import { useState, useCallback, useEffect } from 'react'
+import Cookies from 'js-cookie'
+import toast from 'react-hot-toast'
+import { getApiBase } from '@/lib/api'
+import { useI18n } from '@/contexts/I18nContext'
+import { ModHitItem, ModDetailData, ModVersionItem, DependencyItem } from '@/types/mods'
+import { useModVersions } from '@/hooks/useModVersions'
+
+export function useModSearch(serverId: string, onInstalled: () => void, initialServerVersion?: string) {
+  const { t } = useI18n()
+
+  const [provider, setProvider] = useState<'modrinth' | 'curseforge'>('modrinth')
+  const [projectType, setProjectType] = useState<'auto' | 'modpack'>('auto')
+  const [query, setQuery] = useState('')
+  const [debouncedQuery, setDebouncedQuery] = useState('')
+  const [hits, setHits] = useState<ModHitItem[]>([])
+  const [loading, setLoading] = useState(false)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [totalHits, setTotalHits] = useState(0)
+  const [offset, setOffset] = useState(0)
+
+  const [sort, setSort] = useState('relevance')
+  const [category, setCategory] = useState('')
+  const [envClient, setEnvClient] = useState('')
+  const [envServer, setEnvServer] = useState('')
+
+  const {
+    version,
+    setVersion,
+    serverVersion,
+    availableVersions,
+    isServerVersionOnly,
+    toggleServerVersionOnly,
+    handleVersionChange,
+  } = useModVersions(serverId, initialServerVersion)
+
+  const [selectedModId, setSelectedModId] = useState<string | null>(null)
+  const [modDetails, setModDetails] = useState<ModDetailData | null>(null)
+  const [detailsLoading, setDetailsLoading] = useState(false)
+
+  const [confirmVersion, setConfirmVersion] = useState<ModVersionItem | null>(null)
+  const [installing, setInstalling] = useState(false)
+  const [resolvedDeps, setResolvedDeps] = useState<DependencyItem[]>([])
+  const [resolvingDeps, setResolvingDeps] = useState(false)
+  const [depSelection, setDepSelection] = useState<Record<string, boolean>>({})
+
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedQuery(query), 300)
+    return () => clearTimeout(timer)
+  }, [query])
+
+  const search = useCallback(
+    async (isLoadMore = false) => {
+      if (isLoadMore && (loading || loadingMore)) return
+      const currentOffset = isLoadMore ? offset + 50 : 0
+      if (!isLoadMore) {
+        setLoading(true)
+        setHits([])
+        setOffset(0)
+      } else {
+        setLoadingMore(true)
+      }
+
+      try {
+        const url = new URL(`${getApiBase()}/api/servers/${serverId}/mods/search`)
+        if (debouncedQuery.trim()) url.searchParams.set('query', debouncedQuery.trim())
+        url.searchParams.set('provider', provider)
+        url.searchParams.set('offset', currentOffset.toString())
+        if (projectType !== 'auto') url.searchParams.set('project_type', projectType)
+        if (sort) url.searchParams.set('sort', sort)
+        if (category) url.searchParams.set('category', category)
+        if (envClient) url.searchParams.set('env_client', envClient)
+        if (envServer) url.searchParams.set('env_server', envServer)
+        if (version) url.searchParams.set('version', version)
+
+        const res = await fetch(url.toString(), {
+          headers: { Authorization: `Bearer ${Cookies.get('token')}` },
+        })
+        if (!res.ok) {
+          let msg = 'Search failed'
+          try {
+            const errData = await res.json()
+            if (errData.detail) msg = errData.detail
+          } catch {}
+          throw new Error(msg)
+        }
+        const data = await res.json()
+        setHits((prev) => (isLoadMore ? [...prev, ...(data.hits || [])] : data.hits || []))
+        setTotalHits(data.total || 0)
+        setOffset(currentOffset)
+      } catch (e: any) {
+        const msg = e.message || t('common.error')
+        toast.error(msg.startsWith('i18n:') ? t(msg.slice(5)) : msg)
+      } finally {
+        setLoading(false)
+        setLoadingMore(false)
+      }
+    },
+    [debouncedQuery, provider, projectType, sort, category, envClient, envServer, version, offset, serverId, loading, loadingMore, t]
+  )
+
+  useEffect(() => {
+    search(false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [debouncedQuery, provider, projectType, sort, category, envClient, envServer, version])
+
+  const fetchDetails = useCallback(
+    async (id: string) => {
+      setDetailsLoading(true)
+      setSelectedModId(id)
+      try {
+        const res = await fetch(`${getApiBase()}/api/servers/${serverId}/mods/search/${provider}/${id}`, {
+          headers: { Authorization: `Bearer ${Cookies.get('token')}` },
+        })
+        if (!res.ok) {
+          let msg = 'Failed to fetch details'
+          try {
+            const err = await res.json()
+            if (err.detail) msg = err.detail
+          } catch {}
+          throw new Error(msg)
+        }
+        const data = await res.json()
+        setModDetails(data)
+      } catch (e: any) {
+        const msg = e.message || t('common.error')
+        toast.error(msg.startsWith('i18n:') ? t(msg.slice(5)) : msg)
+        setSelectedModId(null)
+      } finally {
+        setDetailsLoading(false)
+      }
+    },
+    [provider, serverId, t]
+  )
+
+  const handleInstallClick = useCallback(
+    async (targetVersion: ModVersionItem) => {
+      setConfirmVersion(targetVersion)
+      setResolvedDeps([])
+      setDepSelection({})
+
+      if (projectType === 'modpack') return
+
+      const hasDeps = targetVersion.dependencies && targetVersion.dependencies.length > 0
+      if (hasDeps || provider === 'curseforge') {
+        setResolvingDeps(true)
+        try {
+          const res = await fetch(`${getApiBase()}/api/servers/${serverId}/mods/resolve_dependencies`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${Cookies.get('token')}` },
+            body: JSON.stringify({
+              provider,
+              dependencies: targetVersion.dependencies || [],
+              mod_id: selectedModId,
+            }),
+          })
+          if (res.ok) {
+            const data = await res.json()
+            const resolved: DependencyItem[] = data.resolved || []
+            setResolvedDeps(resolved)
+            const sel: Record<string, boolean> = {}
+            resolved.forEach((d) => {
+              const key = d.project_id || d.filename
+              sel[key] = !d.already_installed
+            })
+            setDepSelection(sel)
+          }
+        } catch {
+        } finally {
+          setResolvingDeps(false)
+        }
+      }
+    },
+    [projectType, provider, serverId, selectedModId]
+  )
+
+  const toggleDep = useCallback((key: string) => {
+    setDepSelection((prev) => ({ ...prev, [key]: !prev[key] }))
+  }, [])
+
+  const confirmInstall = useCallback(async () => {
+    if (!confirmVersion || !confirmVersion.files || confirmVersion.files.length === 0) return
+    const file = confirmVersion.files.find((f) => f.primary) || confirmVersion.files[0]
+    if (!file.url) {
+      toast.error(t('api.mods.external_download_required'))
+      return
+    }
+
+    setInstalling(true)
+    try {
+      if (projectType === 'modpack') {
+        const res = await fetch(`${getApiBase()}/api/servers/${serverId}/mods/install_modpack`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${Cookies.get('token')}` },
+          body: JSON.stringify({ file_url: file.url, filename: file.filename, provider }),
+        })
+        if (!res.ok) throw new Error('Failed to start modpack installation')
+        toast.success(t('api.mods.modpack_started'))
+        onInstalled()
+        return
+      }
+
+      const reqs = [
+        fetch(`${getApiBase()}/api/servers/${serverId}/mods/install`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${Cookies.get('token')}` },
+          body: JSON.stringify({ file_url: file.url, filename: file.filename, provider }),
+        }),
+      ]
+
+      for (const dep of resolvedDeps) {
+        if (depSelection[dep.project_id || dep.filename] && dep.file_url) {
+          reqs.push(
+            fetch(`${getApiBase()}/api/servers/${serverId}/mods/install`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${Cookies.get('token')}` },
+              body: JSON.stringify({ file_url: dep.file_url, filename: dep.filename, provider }),
+            })
+          )
+        }
+      }
+
+      await Promise.all(reqs)
+      toast.success(t('api.mods.download_started'))
+      window.dispatchEvent(new Event('task-started'))
+      onInstalled()
+    } catch (e: any) {
+      const msg = e.message || t('common.error')
+      toast.error(msg.startsWith('i18n:') ? t(msg.slice(5)) : msg)
+    } finally {
+      setInstalling(false)
+    }
+  }, [confirmVersion, projectType, serverId, provider, resolvedDeps, depSelection, t, onInstalled])
+
+  const isClientOnly = Boolean(
+    modDetails?.client_side === 'required' && modDetails?.server_side === 'unsupported'
+  )
+
+  return {
+    provider,
+    setProvider,
+    projectType,
+    setProjectType,
+    query,
+    setQuery,
+    hits,
+    loading,
+    loadingMore,
+    totalHits,
+    sort,
+    setSort,
+    category,
+    setCategory,
+    envClient,
+    setEnvClient,
+    envServer,
+    setEnvServer,
+    version,
+    setVersion,
+    serverVersion,
+    availableVersions,
+    isServerVersionOnly,
+    toggleServerVersionOnly,
+    handleVersionChange,
+    selectedModId,
+    setSelectedModId,
+    modDetails,
+    detailsLoading,
+    confirmVersion,
+    setConfirmVersion,
+    installing,
+    resolvedDeps,
+    resolvingDeps,
+    depSelection,
+    isClientOnly,
+    search,
+    fetchDetails,
+    handleInstallClick,
+    toggleDep,
+    confirmInstall,
+  }
+}

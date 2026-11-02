@@ -1,6 +1,7 @@
 import logging
 import os
-from typing import Annotated, List
+import re
+from typing import Annotated, List, Set
 
 import httpx
 from core.config import settings
@@ -25,6 +26,33 @@ def _get_mods_dir(server: MinecraftServer) -> str:
         return os.path.join(server.directory, "mods")
     else:
         return os.path.join(server.directory, "plugins")
+
+
+def _get_installed_mod_names(server: MinecraftServer) -> Set[str]:
+    """サーバーにインストール済みのファイル名、ベース名、プレフィックスを小文字セットで返す"""
+    st = (server.server_type or "").lower()
+    dirs = [os.path.join(server.directory, "mods")]
+    if st == "youer" or any(p in st for p in ("paper", "purpur", "spigot", "folia", "velocity", "bungeecord")):
+        dirs.append(os.path.join(server.directory, "plugins"))
+
+    names = set()
+    for d in dirs:
+        if os.path.exists(d):
+            try:
+                for entry in os.scandir(d):
+                    if entry.is_file():
+                        raw_name = entry.name.lower()
+                        names.add(raw_name)
+                        # .jar / .disabled / .old を除いた名前
+                        clean = re.sub(r"\.(jar|disabled|old)$", "", raw_name)
+                        names.add(clean)
+                        # バージョン番号等を除いたプレフィックス (例: fabric-api-0.92.0 -> fabric-api)
+                        prefix = re.sub(r"[-_][vV]?\d+.*$", "", clean)
+                        if prefix:
+                            names.add(prefix)
+            except Exception:  # noqa: BLE001
+                pass
+    return names
 
 
 def get_modrinth_loaders(server_type: str) -> List[str]:
@@ -74,7 +102,7 @@ def get_curseforge_class_id(server_type: str) -> int:
 @router.get("/{server_id}/mods/search")
 async def search_mods(
     *, server_id: str,
-    query: Annotated[str, Query()] = ...,
+    query: Annotated[str, Query()] = "",
     provider: Annotated[str, Query()] = 'modrinth',  # "modrinth" or "curseforge"
     project_type: Annotated[str, Query()] = None,  # None (auto), "modpack", "resourcepack"
     limit: Annotated[int, Query()] = 50,
@@ -94,12 +122,16 @@ async def search_mods(
 
     st = (server.server_type or "").lower()
     mc_version = server.mc_version or ""
+    query_str = (query or "").strip()
 
     if provider == "modrinth":
-        loaders = get_modrinth_loaders(st)  # noqa: F841
+        loaders = get_modrinth_loaders(st)
         ptype = project_type or get_modrinth_project_type(st)
 
         facets = [f'["project_type:{ptype}"]']
+        if loaders and ptype != "modpack":
+            loader_elements = [f'"categories:{ldr}"' for ldr in loaders]
+            facets.append(f"[{','.join(loader_elements)}]")
         if version:
             facets.append(f'["versions:{version}"]')
         if category:
@@ -110,13 +142,19 @@ async def search_mods(
             facets.append(f'["server_side:{env_server}"]')
 
         facets_str = f"[{','.join(facets)}]"
+        chosen_index = sort if sort in ("relevance", "downloads", "newest", "updated") else "relevance"
+        if not query_str and chosen_index == "relevance":
+            chosen_index = "downloads"
+
         params = {
-            "query": query,
             "facets": facets_str,
             "limit": min(limit, 50),
             "offset": offset,
-            "index": sort if sort in ("relevance", "downloads", "newest", "updated") else "relevance",
+            "index": chosen_index,
         }
+        if query_str:
+            params["query"] = query_str
+
         async with httpx.AsyncClient(timeout=15) as client:
             resp = await client.get(f"{MODRINTH_API}/search", params=params)
             resp.raise_for_status()
@@ -152,15 +190,20 @@ async def search_mods(
         }
 
         cid = 4471 if project_type == "modpack" else get_curseforge_class_id(st)
+        cf_sort = sort_map.get(sort, 1)
+        if not query_str and sort == "relevance":
+            cf_sort = 6  # fallback to popular downloads when query is empty
+
         params = {
             "gameId": 432,
             "classId": cid,
-            "searchFilter": query,
             "pageSize": min(limit, 50),
             "index": offset,
-            "sortField": sort_map.get(sort, 1),
+            "sortField": cf_sort,
             "sortOrder": "desc",
         }
+        if query_str:
+            params["searchFilter"] = query_str
         if version:
             params["gameVersion"] = version
 
@@ -243,6 +286,9 @@ async def get_mod_details(
             "author": proj.get("author"),
             "downloads": proj.get("downloads"),
             "icon_url": proj.get("icon_url"),
+            "client_side": proj.get("client_side"),
+            "server_side": proj.get("server_side"),
+            "website_url": f"https://modrinth.com/{proj.get('project_type', 'mod')}/{proj.get('slug', proj.get('id'))}",
             "versions": [
                 {
                     "id": v.get("id"),
@@ -252,7 +298,13 @@ async def get_mod_details(
                     "loaders": v.get("loaders", []),
                     "date_published": v.get("date_published"),
                     "dependencies": v.get("dependencies", []),
-                    "files": v.get("files", []),
+                    "files": [
+                        {
+                            **f,
+                            "downloadable": bool(f.get("url")),
+                        }
+                        for f in v.get("files", [])
+                    ],
                 }
                 for v in versions
             ],
@@ -283,6 +335,8 @@ async def get_mod_details(
             versions = v_resp.json().get("data", [])
 
         logo = proj.get("logo") or {}
+        links = proj.get("links") or {}
+        website_url = links.get("websiteUrl") or f"https://www.curseforge.com/minecraft/mc-mods/{proj.get('slug', project_id)}"
         return {
             "id": str(proj.get("id")),
             "provider": "curseforge",
@@ -292,6 +346,7 @@ async def get_mod_details(
             "author": proj.get("authors", [{}])[0].get("name", ""),
             "downloads": proj.get("downloadCount"),
             "icon_url": logo.get("thumbnailUrl"),
+            "website_url": website_url,
             "versions": [
                 {
                     "id": str(v.get("id")),
@@ -301,7 +356,14 @@ async def get_mod_details(
                     "loaders": [],
                     "date_published": v.get("fileDate"),
                     "dependencies": v.get("dependencies", []),
-                    "files": [{"url": v.get("downloadUrl"), "filename": v.get("fileName"), "primary": True}],
+                    "files": [
+                        {
+                            "url": v.get("downloadUrl"),
+                            "filename": v.get("fileName"),
+                            "primary": True,
+                            "downloadable": bool(v.get("downloadUrl")),
+                        }
+                    ],
                 }
                 for v in versions
             ],
@@ -316,8 +378,8 @@ async def resolve_dependencies(
     current_user: Annotated[User, Depends(require_server_permission("server.file.read"))],
 ):
     """
-    Given a list of dependencies, resolves them to their primary file URLs.
-    This is a simplified 1-level resolver.
+    Given a list of dependencies, recursively resolves them to their primary file URLs
+    up to depth 3, and detects if they are already installed on the server.
     """
     provider = body.get("provider", "modrinth")
     dependencies = body.get("dependencies", [])
@@ -327,33 +389,138 @@ async def resolve_dependencies(
     if not server:
         raise HTTPException(404, detail="i18n:api.files.server_not_found")
 
+    st = (server.server_type or "").lower()
+    mc_version = server.mc_version or ""
+    loaders = get_modrinth_loaders(st)
+
+    installed_names = _get_installed_mod_names(server)
     resolved = []
+    visited_projects = set()
+    visited_versions = set()
 
     if provider == "modrinth":
         async with httpx.AsyncClient(timeout=15) as client:
-            for dep in dependencies:
+            queue = [(d, 1) for d in dependencies]
+            while queue and len(resolved) < 25:
+                dep, depth = queue.pop(0)
                 version_id = dep.get("version_id")
                 project_id = dep.get("project_id")
-                if not version_id and not project_id:
+                dep_type = dep.get("dependency_type", "required")
+
+                if project_id and project_id in visited_projects:
+                    continue
+                if version_id and version_id in visited_versions:
                     continue
 
-                # If we have version_id, get that specific version
+                target_vdata = None
                 if version_id:
+                    visited_versions.add(version_id)
                     resp = await client.get(f"{MODRINTH_API}/version/{version_id}")
                     if resp.status_code == 200:
-                        vdata = resp.json()
-                        files = vdata.get("files", [])
-                        if files:
-                            f = next((x for x in files if x.get("primary")), files[0])
+                        target_vdata = resp.json()
+                elif project_id:
+                    visited_projects.add(project_id)
+                    v_params = {}
+                    if loaders:
+                        v_params["loaders"] = f"[{','.join([f'{chr(34)}{ldr}{chr(34)}' for ldr in loaders])}]"
+                    if mc_version:
+                        v_params["game_versions"] = f'["{mc_version}"]'
+                    resp = await client.get(f"{MODRINTH_API}/project/{project_id}/version", params=v_params)
+                    if resp.status_code == 200:
+                        v_list = resp.json()
+                        if v_list:
+                            target_vdata = v_list[0]
+                            version_id = target_vdata.get("id")
+
+                if target_vdata:
+                    actual_proj_id = target_vdata.get("project_id") or project_id
+                    if actual_proj_id:
+                        visited_projects.add(actual_proj_id)
+                    files = target_vdata.get("files", [])
+                    if files:
+                        f = next((x for x in files if x.get("primary")), files[0])
+                        fname = f.get("filename", "")
+                        clean_fname = re.sub(r"\.(jar|disabled|old)$", "", fname.lower())
+                        prefix = re.sub(r"[-_][vV]?\d+.*$", "", clean_fname)
+
+                        is_installed = (
+                            fname.lower() in installed_names
+                            or clean_fname in installed_names
+                            or (prefix and prefix in installed_names)
+                            or (actual_proj_id and actual_proj_id.lower() in installed_names)
+                        )
+
+                        resolved.append(
+                            {
+                                "project_id": actual_proj_id,
+                                "version_id": target_vdata.get("id"),
+                                "title": target_vdata.get("name") or fname,
+                                "filename": fname,
+                                "file_url": f.get("url"),
+                                "type": dep_type,
+                                "already_installed": is_installed,
+                            }
+                        )
+
+                        if depth < 3:
+                            for sub in target_vdata.get("dependencies", []):
+                                if sub.get("dependency_type") in ("required", "optional"):
+                                    queue.append((sub, depth + 1))
+
+    elif provider == "curseforge":
+        if settings.CURSEFORGE_API_KEY:
+            headers = {"x-api-key": settings.CURSEFORGE_API_KEY}
+            async with httpx.AsyncClient(timeout=15) as client:
+                queue = [(d, 1) for d in dependencies]
+                while queue and len(resolved) < 25:
+                    dep, depth = queue.pop(0)
+                    mod_id = dep.get("modId") or dep.get("project_id")
+                    if not mod_id or str(mod_id) in visited_projects:
+                        continue
+                    visited_projects.add(str(mod_id))
+
+                    rel_type = dep.get("relationType", 3)
+                    type_str = "required" if rel_type == 3 else "optional"
+
+                    v_params = {}
+                    if mc_version:
+                        v_params["gameVersion"] = mc_version
+                    modloader = get_curseforge_modloader_type(st)
+                    if modloader != 0:
+                        v_params["modLoaderType"] = modloader
+
+                    resp = await client.get(f"{CURSEFORGE_API}/mods/{mod_id}/files", params=v_params, headers=headers)
+                    if resp.status_code == 200:
+                        cf_files = resp.json().get("data", [])
+                        if cf_files:
+                            target_f = cf_files[0]
+                            fname = target_f.get("fileName")
+                            dl_url = target_f.get("downloadUrl")
+
+                            clean_fname = re.sub(r"\.(jar|disabled|old)$", "", fname.lower())
+                            prefix = re.sub(r"[-_][vV]?\d+.*$", "", clean_fname)
+                            is_installed = (
+                                fname.lower() in installed_names
+                                or clean_fname in installed_names
+                                or (prefix and prefix in installed_names)
+                            )
+
                             resolved.append(
                                 {
-                                    "project_id": project_id,
-                                    "version_id": version_id,
-                                    "filename": f["filename"],
-                                    "file_url": f["url"],
-                                    "type": dep.get("dependency_type"),
+                                    "project_id": str(mod_id),
+                                    "version_id": str(target_f.get("id")),
+                                    "title": target_f.get("displayName") or fname,
+                                    "filename": fname,
+                                    "file_url": dl_url,
+                                    "type": type_str,
+                                    "already_installed": is_installed,
                                 }
                             )
+
+                            if depth < 3:
+                                for sub in target_f.get("dependencies", []):
+                                    if sub.get("relationType") in (2, 3):
+                                        queue.append((sub, depth + 1))
 
     return {"resolved": resolved}
 
