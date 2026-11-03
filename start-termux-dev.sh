@@ -1,10 +1,11 @@
 #!/data/data/com.termux/files/usr/bin/bash
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
-# [修正] Termux は venv 運用をやめ、システムPythonへ直接 pip install する
-#   従来方式に戻したため、.venv の存在チェック/activate は行わない。
-#   uvicorn はシステムPythonの site-packages にインストールされている前提。
 command -v uvicorn >/dev/null || { echo "Run ./setup-termux.sh first." >&2; exit 1; }
+
+# 環境設定ファイルの存在を確認・初回初期化
+python scripts/init_env.py --quiet || true
+
 export HOST="${HOST:-0.0.0.0}" PORT="${PORT:-11443}" PYTHONPATH="${PYTHONPATH:-$PWD:$PWD/backend}" NODE_ENV="development"
 if [[ -z "${LOG_DIR:-}" && -f .env ]]; then
   LOG_DIR="$(grep -E '^[[:space:]]*LOG_DIR=' .env | tail -n 1 | cut -d= -f2- | tr -d '\r"'\''' || true)"
@@ -15,10 +16,6 @@ NEXT_LOG_DIR="$LOG_DIR/server"
 mkdir -p "$NEXT_LOG_DIR"
 export SECTOR_TAIL_NEXT_LOG_FILE="$NEXT_LOG_DIR/nextjs.log"
 
-# [修正] このスクリプトは元々 backend (uvicorn) しか起動しておらず、
-#   frontend (Next.js, port 3000) が一切立ち上がっていなかったため
-#   localhost:3000 にアクセス拒否されていた。旧 start-termux.sh の
-#   frontend+backend 同時起動 + Ctrl+C で両方終了する trap パターンを踏襲する。
 BACKEND_PID=""
 FRONTEND_PID=""
 
@@ -38,6 +35,5 @@ FRONTEND_PID=$!
 printf 'SectorTail dev started (backend PID=%s, frontend PID=%s).\n' "$BACKEND_PID" "$FRONTEND_PID"
 printf 'Press Ctrl+C to stop both services.\n\n'
 
-# どちらかが停止したら trap が残りも終了させる。
 wait -n "$BACKEND_PID" "$FRONTEND_PID"
 exit $?

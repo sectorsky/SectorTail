@@ -1,4 +1,5 @@
-"""[今回追加] バックエンドテスト共通設定。
+"""
+バックエンドテスト共通設定。
 
 backend/ ディレクトリを import パスへ追加し、
 services / routers / models をパッケージとして import できるようにする。

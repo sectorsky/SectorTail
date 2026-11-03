@@ -80,7 +80,7 @@ class SectorTailSFTPServer(asyncssh.SFTPServer):
 
 
 class SectorTailSSHServer(asyncssh.SSHServer):
-    """Sector-Tail認証を使ったSSHサーバー (Keyboard-Interactive MFA 対応)"""
+    """SectorTail認証を使ったSSHサーバー (Keyboard-Interactive MFA 対応)"""
 
     def __init__(self, auth_callback, mfa_callback=None):
         self.auth_callback = auth_callback

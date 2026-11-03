@@ -38,8 +38,8 @@ Minecraft サーバーを実行するには、対象バージョンに対応し�
 ### 1. リポジトリ取得と環境変数
 
 ```bash
-git clone https://github.com/yourname/sector-tail.git
-cd sector-tail
+git clone https://github.com/sectorsky/SectorTail.git
+cd SectorTail
 cp .env.example .env
 ```
 
@@ -131,7 +131,7 @@ npm run licenses   # ライセンス JSON の再生成 + バリデーション
 ## ディレクトリ構成
 
 ```text
-sector-tail/
+SectorTail/
 ├── backend/
 │   ├── main.py                 FastAPI アプリ、lifespan、ルーター登録
 │   ├── core/                   設定、認証、暗号、ログ、OS 判定

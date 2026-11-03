@@ -443,10 +443,10 @@ async def run_import_phase4(task_id: str, session_id: str) -> None:
                 jar_file=("" if is_bedrock else jar_file),
                 launch_file=(default_launch if is_bedrock else jar_file),
                 motd=(
-                    server_properties.normalize_bedrock_server_name("A Minecraft Server powered by Sector-Tail")
+                    server_properties.normalize_bedrock_server_name("A Minecraft Server powered by SectorTail")
                     if is_bedrock
                     else server_properties.encode_java_motd_for_properties(
-                        "A Minecraft Server powered by Sector-Tail", mc_version
+                        "A Minecraft Server powered by SectorTail", mc_version
                     )
                 ),
                 auto_restart=False,

@@ -5,6 +5,10 @@ if not exist ".venv\Scripts\activate.bat" (
   echo .venv is missing. Run setup-windows.ps1 first.
   exit /b 1
 )
+
+REM 環境設定ファイルの存在を確認・初回初期化
+call ".venv\Scripts\python.exe" scripts\init_env.py --quiet 2>nul
+
 if "%HOST%"=="" set "HOST=0.0.0.0"
 if "%PORT%"=="" set "PORT=11443"
 if "%LOG_DIR%"=="" set "LOG_DIR=logs"

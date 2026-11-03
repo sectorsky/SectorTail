@@ -22,18 +22,7 @@ Push-Location frontend
 npm ci
 Pop-Location
 
-if (-not (Test-Path '.env')) { Copy-Item .env.example .env }
-$envText = Get-Content .env -Raw
-# [修正] .env.example のプレースホルダーは
-#   "change-me-to-a-random-secret-key-at-least-32-chars" であり、
-#   従来の比較対象 "sector-tail-secret-key-please-change-in-production"
-#   (config.py 側のPythonハードコードのデフォルト値) とは異なる文字列だった。
-#   一致しない正規表現のため、このランダム生成が一度も実行されず、
-#   .env.example のプレースホルダーがそのまま本番のSECRET_KEYとして
-#   残ってしまう欠陥があった。
-if ($envText -match '(?m)^SECRET_KEY=change-me-to-a-random-secret-key-at-least-32-chars\s*$') {
-  $secret = -join ((1..64) | ForEach-Object { '{0:x2}' -f (Get-Random -Maximum 256) })
-  $envText = $envText -replace '(?m)^SECRET_KEY=.*$', "SECRET_KEY=$secret"
-  Set-Content .env $envText -NoNewline
-}
+# 環境設定 (.env) の生成 (既存 .env は保護され、安全な SECRET_KEY が割り当てられます)
+& .\.venv\Scripts\python.exe scripts\init_env.py
+
 Write-Host 'Setup complete. Use start-windows-dev.bat or start-windows-prod.bat.'

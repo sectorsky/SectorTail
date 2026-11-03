@@ -1,6 +1,6 @@
 # ==============================================================================
-# GitHub Actions Workflow: Python Lint
-# Python コード品質・文法チェック ワークフロー
+# GitHub Actions Workflow: Python Lint & Config Validation
+# Python コード品質・文法チェックおよび設定管理整合性検証ワークフロー
 # ==============================================================================
 name: lint
 
@@ -25,10 +25,15 @@ jobs:
       - name: Set up uv / uv のセットアップ
         uses: astral-sh/setup-uv@v5
 
-      # Step 3: Run Ruff check against the backend directory
-      # Pinning the minor version (@0.9) ensures consistent and reproducible CI results.
-      # backend ディレクトリに対して Ruff チェックを実行
-      # マイナーバージョン (@0.9) を固定し、常に再現性のあるチェック環境を維持します。
+      # Step 3: Run Ruff check against backend and scripts directories
+      # backend および scripts ディレクトリに対して Ruff チェックを実行
       - name: Run Ruff check / Ruff による静的解析の実行
-        run: uvx ruff@0.9 check backend
+        run: uvx ruff@0.9 check backend scripts
 
+      # Step 4: Verify application info synchronization and configuration integrity
+      # SSOT (app-info.json) 同期チェックおよび設定整合性リンターの実行
+      - name: Run AppInfo & Config integrity checks / 設定管理整合性チェックの実行
+        run: |
+          uv pip install --system -r backend/requirements.txt
+          python3 scripts/check_app_info_sync.py
+          python3 scripts/check_config.py

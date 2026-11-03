@@ -4,6 +4,11 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 [[ -x .venv/bin/uvicorn ]] || { echo "Run ./setup-ubuntu.sh first." >&2; exit 1; }
 
+# 環境設定ファイルの存在を確認・初回初期化
+if [[ -x .venv/bin/python ]]; then
+  .venv/bin/python scripts/init_env.py --quiet || true
+fi
+
 export SECTOR_TAIL_HOME="${SECTOR_TAIL_HOME:-$PWD}"
 export HOST="${HOST:-0.0.0.0}"
 export PORT="${PORT:-11443}"
@@ -24,14 +29,14 @@ export SECTOR_TAIL_NEXT_LOG_FILE="$NEXT_LOG_DIR/nextjs.log"
 
 # オプション: systemd サービスとして登録したい場合は `--install-systemd` を指定
 if [[ "${1:-}" == "--install-systemd" ]]; then
-  for unit in deploy/sector-tail-backend.service deploy/sector-tail-frontend.service; do
+  for unit in deploy/sectortail-backend.service deploy/sectortail-frontend.service; do
     sed -e "s#__SECTOR_TAIL_HOME__#${SECTOR_TAIL_HOME}#g" \
         -e "s#__SECTOR_TAIL_HOST__#${HOST}#g" \
         -e "s#__SECTOR_TAIL_PORT__#${PORT}#g" \
         "$unit" | sudo tee "/etc/systemd/system/$(basename "$unit")" >/dev/null
   done
   sudo systemctl daemon-reload
-  sudo systemctl enable --now sector-tail-backend.service sector-tail-frontend.service
+  sudo systemctl enable --now sectortail-backend.service sectortail-frontend.service
   exit 0
 fi
 
@@ -71,7 +76,7 @@ cleanup_all() {
   STOP_REQUESTED=1
   stop_process_tree "$BACKEND_PID"
   stop_process_tree "$FRONTEND_PID"
-  rm -f sector-tail.pid sector-tail-frontend.pid
+  rm -f sectortail.pid sectortail-frontend.pid sector-tail.pid sector-tail-frontend.pid
 }
 
 on_signal() {
@@ -92,12 +97,12 @@ while true; do
     exec npm run start >> "$SECTOR_TAIL_NEXT_LOG_FILE" 2>&1
   ) &
   FRONTEND_PID=$!
-  echo "$FRONTEND_PID" > sector-tail-frontend.pid
+  echo "$FRONTEND_PID" > sectortail-frontend.pid
 
   echo "[SectorTail] Starting production Backend (Uvicorn on ${HOST}:${PORT})..."
   .venv/bin/uvicorn backend.main:app --host "$HOST" --port "$PORT" --workers 1 &
   BACKEND_PID=$!
-  echo "$BACKEND_PID" > sector-tail.pid
+  echo "$BACKEND_PID" > sectortail.pid
 
   set +e
   wait "$BACKEND_PID"
@@ -106,7 +111,7 @@ while true; do
 
   # Backend 終了時は常に Frontend も一旦停止する (新 .next の再読込または通常終了のため)
   stop_process_tree "$FRONTEND_PID"
-  rm -f sector-tail.pid sector-tail-frontend.pid
+  rm -f sectortail.pid sectortail-frontend.pid sector-tail.pid sector-tail-frontend.pid
 
   if [[ "$STOP_REQUESTED" -eq 1 ]]; then
     exit 0

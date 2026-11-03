@@ -128,7 +128,7 @@ async def _ensure_local_archive(
 
     storage_type = destination.get("storage_type")
     # 一時ディレクトリ: 呼び出し元 (restore_backup / preview_backup) が finally で削除
-    tmpdir = tempfile.mkdtemp(prefix="sector-tail-restore-src-")
+    tmpdir = tempfile.mkdtemp(prefix="sectortail-restore-src-")
     file_name = os.path.basename(remote_path) or os.path.basename(backup_path) or "backup.archive"
     local_path = os.path.join(tmpdir, file_name)
 

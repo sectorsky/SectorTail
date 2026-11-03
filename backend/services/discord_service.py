@@ -128,7 +128,7 @@ class DiscordService:
         embed = {
             "title": title,
             "color": color,
-            "footer": {"text": "Sector-Tail by SectorTail"},
+            "footer": {"text": "SectorTail"},
         }
 
         # Webhook があればそちらを優先（Bot不要）
@@ -159,7 +159,7 @@ class DiscordService:
             logger.warning(f"Discord send error: {e}")
 
     async def send_notification(self, server_id: str, channel_id: str, message: str):
-        await self.send_embed(server_id, channel_id, "📢 Sector-Tail", message)
+        await self.send_embed(server_id, channel_id, "📢 SectorTail", message)
 
     async def close(self):
         for bot in self.bots.values():

@@ -1,6 +1,6 @@
 ---
 # ============================================================================
-# Sector-Tail DESIGN.md
+# SectorTail DESIGN.md
 # Google 公式 DESIGN.md 仕様 (google-labs-code/design.md) 準拠
 #   - YAML フロントマター: 機械可読デザイントークン (Source of Truth)
 #   - Markdown 本文      : 人間・AI 両方が読む設計根拠とガイダンス
@@ -8,10 +8,10 @@
 # globals.css・コンポーネント・本ファイルのいずれかを変更する場合は、
 # 必ず残りすべてを同じ PR で同期してください。
 # ============================================================================
-name: "Sector-Tail — Yumekawa Design System"
+name: "SectorTail — Yumekawa Design System"
 version: "1.0.0"
 meta:
-  product: "Sector-Tail (Minecraft サーバー統合管理プラットフォーム)"
+  product: "SectorTail (Minecraft サーバー統合管理プラットフォーム)"
   concept: "専門知識不要で、直感的かつ『かわいく』サーバー運用ができるツール"
   stack: "Next.js 16 (App Router) / Tailwind CSS v4 / framer-motion / React 19"
   source_of_truth: "frontend/src/app/globals.css の @theme ブロックと共通クラス群"
@@ -77,10 +77,10 @@ tokens:
     css-keyframes: "bounce-soft / pulse-glow / float / loading-dot (@theme 定義)"
 ---
 
-# Sector-Tail DESIGN.md — "Yumekawa" Design System
+# SectorTail DESIGN.md — "Yumekawa" Design System
 
 > 本ファイルは Google 公式 [DESIGN.md 仕様](https://github.com/google-labs-code/design.md) に準拠した、
-> Sector-Tail の視覚的アイデンティティ定義書です。
+> SectorTail の視覚的アイデンティティ定義書です。
 > **人間・AI コーディングエージェント双方が、このファイルをデザインの「憲法」として参照してください。**
 > ここに書かれていない色・形状・動きを新規に導入してはいけません。
 
@@ -88,7 +88,7 @@ tokens:
 
 ## 1. Overview (Brand & Style)
 
-Sector-Tail は **「ゆめかわ (Yumekawa)」** をテーマにした、Minecraft サーバー統合管理プラットフォームです。
+SectorTail は **「ゆめかわ (Yumekawa)」** をテーマにした、Minecraft サーバー統合管理プラットフォームです。
 
 - **ブランドパーソナリティ:** やさしい・かわいい・親しみやすい。サーバー運用という「難しそうな作業」を、パステルカラーと丸みのある形で心理的ハードルを下げる。
 - **ターゲット:** Minecraft サーバーを趣味で運営する個人〜小規模コミュニティ。CLI やインフラの専門知識を前提としない。

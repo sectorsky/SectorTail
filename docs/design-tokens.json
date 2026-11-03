@@ -1,6 +1,6 @@
 {
   "$schema": "https://www.designtokens.org/tr/2025.10/format/",
-  "description": "Sector-Tail Yumekawa Design System の機械可読トークン。DESIGN.md の YAML フロントマターと frontend/src/app/globals.css の @theme と常に同一内容を維持すること。",
+  "description": "SectorTail Yumekawa Design System の機械可読トークン。DESIGN.md の YAML フロントマターと frontend/src/app/globals.css の @theme と常に同一内容を維持すること。",
   "color": {
     "light": {
       "pastel-blue":   { "value": "#BDE0FE", "description": "プライマリ" },

@@ -3,7 +3,10 @@
 set -euo pipefail
 ROOT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 
-# [今回修正] tzdata 未導入のまま起動した場合の事前警告。
+# 環境設定ファイルの存在を確認・初回初期化
+python "$ROOT_DIR/scripts/init_env.py" --quiet || true
+
+# tzdata 未導入のまま起動した場合の事前警告
 #   コード側に pytz/UTC フォールバックがあるため起動は失敗しないが、
 #   tzdata が入っていれば zoneinfo が直接解決できて最も確実なので、
 #   未導入時だけ一度だけ注意を表示する (処理は止めない)。

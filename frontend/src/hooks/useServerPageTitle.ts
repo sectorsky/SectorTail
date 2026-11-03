@@ -18,7 +18,7 @@
  * - 組み立てたタイトルを `document.title` にも反映する。
  *   PWA (standalone) のタスクスイッチャーやブラウザタブのタイトルが
  *   選択言語 (ja/en) に追従するようにするため。
- * - i18n キー `pwa.page_title` ("{page} | Sector-Tail") で整形し、
+ * - i18n キー `pwa.page_title` ("{page} | SectorTail") で整形し、
  *   アンマウント時は `pwa.document_title` (既定タイトル) に戻す。
  */
 import { useEffect, useState } from 'react'

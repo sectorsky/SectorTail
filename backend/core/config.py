@@ -10,19 +10,13 @@ from typing import Any, ClassVar, List, Union
 from pydantic import BaseModel, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-# プロジェクトルート直下の絶対パス (このファイル core/config.py の 2 階層上)
+# プロジェクトルート直下の絶対パス (core/config.py の 2 階層上)
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 
-# [修正] env_file をカレントディレクトリ非依存の絶対パスにする。
-#   従来は相対パス ".env" だったため、起動時のカレントディレクトリ
-#   (例: start-termux.sh が `cd backend` してから起動する場合) によって
-#   参照先がプロジェクトルートの .env と食い違い、.env が読み込まれずに
-#   デフォルトの SECRET_KEY にフォールバックする問題があった。
-#   このファイル (core/config.py) の2つ上の階層 = プロジェクトルート直下の
-#   .env を常に参照するようにする。
+# .env ファイルへの絶対パス (カレントディレクトリに依存せず常にプロジェクトルートを参照)
 _ENV_FILE = _PROJECT_ROOT / ".env"
 
-# [SSOT 一元管理] アプリケーション基本情報およびライセンス情報の正本ファイル。
+# アプリケーション基本情報およびライセンス情報の正本ファイル (Single Source of Truth)
 _APP_INFO_FILE = _PROJECT_ROOT / "data" / "app-info.json"
 
 
@@ -81,27 +75,23 @@ APP_VERSION: str = APP_INFO["version"]
 
 
 class Settings(BaseSettings):
-    # Application
+    # Application (APP_NAME は data/app-info.json を正本とし、未設定時は自動補完されます)
     APP_NAME: str = APP_NAME
     APP_HOST: str = "0.0.0.0"
     APP_PORT: int = 11443
     APP_DEBUG: bool = False
 
     # Security
-    # [F-020] 既定値のまま本番モード (APP_DEBUG=false) で起動すると拒否される。
-    # .env で必ずランダムな値に上書きすること (setup スクリプトが自動生成する)。
-    SECRET_KEY: str = "sector-tail-secret-key-please-change-in-production"
+    # 本番運用 (APP_DEBUG=false) では既定プレースホルダーのままの起動は拒否されます。
+    # .env で必ず暗号学的に安全なランダム値に上書きしてください。
+    SECRET_KEY: str = "sectortail-secret-key-please-change-in-production"
     JWT_ALGORITHM: str = "HS256"
     JWT_EXPIRE_MINUTES: int = 1440
 
-    # [F-203] ProxyHeadersMiddleware の信頼ホスト (X-Forwarded-* を信頼する
-    # プロキシの IP をカンマ区切りで指定)。既定はループバックのみで、
-    # 同一マシンの Next.js rewrites / nginx 構成はそのまま動作する。
-    # "*" は全クライアントの X-Forwarded-For を信頼し監査ログ IP の偽装を
-    # 許すため使用しないこと (従来の既定挙動は "*" だったため設定で緩和可能)。
+    # ProxyHeadersMiddleware の信頼ホスト (X-Forwarded-* を解釈するプロキシの IP をカンマ区切りで指定)
     PROXY_TRUSTED_HOSTS: str = "127.0.0.1,::1"
 
-    # [今回追加] MFA (TOTP) / 再認証 / 期限付き権限の自動失効
+    # MFA (TOTP) / 再認証 / 期限付き権限の自動失効設定
     MFA_ISSUER_NAME: str = APP_NAME
     # ログイン第 1 段階 (パスワード成功) 後に発行する MFA 入力待ちトークンの有効分数
     MFA_PENDING_TOKEN_TTL_MINUTES: int = 5
@@ -113,27 +103,9 @@ class Settings(BaseSettings):
     GRANT_EXPIRY_NOTIFY_MINUTES: int = 60
 
     # Database
-    # [修正] .env 側 (.env.example) では sqlite:///... という同期ドライバの
-    #   書式が使われている一方、database.py は create_async_engine() で
-    #   非同期エンジンを構築しているため、そのままだと
-    #   "asyncio extension requires an async driver" で起動失敗する。
-    #   これまで .env が読み込まれず常にこの非同期デフォルト値が使われて
-    #   いたため問題が表面化していなかった。下の parse_database_url で
-    #   sqlite:// 系のURLは自動的に sqlite+aiosqlite:// に正規化する。
     DATABASE_URL: str = "sqlite+aiosqlite:///./data/sector_tail.db"
 
-    # [F-019] CORS 許可オリジン。ワイルドカードは使用せず、開発用の既定
-    # ホワイトリストのみ許可する。本番では .env の CORS_ORIGINS を
-    # カンマ区切りの明示オリジンで上書きすること。
-    # [修正] 型を `Union[str, List[str]]` にする。
-    #   pydantic-settings は複合型 (List[str] 単体) を .env から読む際、
-    #   値をまず json.loads() でデコードしようとし、失敗すると即エラーで
-    #   起動を停止する。.env.example の書式であるカンマ区切り文字列
-    #   ("http://a,http://b") は正当な JSON ではないため、これが原因で
-    #   起動失敗していた。
-    #   Union 型にすると、JSON デコードに失敗した場合は例外にせず生の
-    #   文字列のまま下の parse_cors (mode="before" validator) に渡して
-    #   くれるため、カンマ区切り書式をそのまま活かせる。
+    # CORS 許可オリジン (カンマ区切り文字列またはリスト形式に対応)
     CORS_ORIGINS: Union[str, List[str]] = [
         "http://localhost:3000",
         "http://127.0.0.1:3000",
@@ -144,14 +116,14 @@ class Settings(BaseSettings):
     SFTP_PORT: int = 2222
     SFTP_HOST: str = "0.0.0.0"
 
-    # Discord
+    # Discord (任意)
     DISCORD_BOT_TOKEN: str = ""
     DISCORD_GUILD_ID: str = ""
 
-    # CurseForge
+    # CurseForge (任意)
     CURSEFORGE_API_KEY: str = ""
 
-    # System Update (プログラム更新・オフラインZIP手動更新)
+    # System Update (プログラム更新・オフライン手動更新)
     GITHUB_REPO: str = "sectorsky/SectorTail"
     GITHUB_API_BASE_URL: str = "https://api.github.com"
     GITHUB_TOKEN: str = ""
@@ -171,8 +143,7 @@ class Settings(BaseSettings):
     METRICS_INTERVAL_SECONDS: int = 10
     METRICS_RETENTION_DAYS: int = 30
 
-    # [今回追加: インポート刷新 Part 01 / REQ-027] インポート基盤の設定値。
-    #   既定値は指示書 全体編 §F-4 の確定仕様。.env の IMPORT_* で上書き可能。
+    # サーバーインポート基盤の設定値
     # アーカイブのチャンクサイズ (バイト)。既定 8MiB
     IMPORT_CHUNK_SIZE_BYTES: int = 8388608
     # フォルダアップロードのセッションあたり並列数
@@ -189,14 +160,14 @@ class Settings(BaseSettings):
     IMPORT_INTERRUPT_MINUTES: int = 30
     # 完了済みセッションの保持日数
     IMPORT_COMPLETED_RETENTION_DAYS: int = 7
-    # インポート GC の実行間隔 (秒)〔補完 C-11〕
+    # インポート GC の実行間隔 (秒)
     IMPORT_GC_INTERVAL_SECONDS: int = 60
-    # 空きポート探索の走査上限 (既存デフォルト動作維持の範囲で設定可能化)
+    # 空きポート探索の走査上限
     IMPORT_PORT_SCAN_LIMIT: int = 200
     # アップロード帯域制限 (バイト/秒)。0 = 無制限
     IMPORT_UPLOAD_RATE_LIMIT_BYTES: int = 0
 
-    # SSL
+    # SSL (任意)
     SSL_CERTFILE: str = ""
     SSL_KEYFILE: str = ""
 
@@ -223,14 +194,7 @@ class Settings(BaseSettings):
         10: "DEBUG",
     }
 
-    # [修正] extra="ignore" を追加。
-    #   プロジェクトルートの .env はフロントエンド (Next.js が process.env で
-    #   直接参照する FRONTEND_PORT / NEXT_ALLOWED_ORIGINS 等) とバックエンドで
-    #   共有されている。pydantic-settings の BaseSettings はデフォルトで
-    #   extra="forbid" のため、Settings モデルに未定義のフロントエンド用の
-    #   キーが .env に含まれているだけで ValidationError (extra_forbidden) と
-    #   なり起動できなかった。extra="ignore" にして、モデルで定義していない
-    #   キーは無視するようにする。
+    # extra="ignore" により、フロントエンド専用設定などが .env に同居していても安全に読み込みます。
     model_config = SettingsConfigDict(
         env_file=_ENV_FILE,
         env_file_encoding="utf-8-sig",
@@ -238,19 +202,79 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
+    @field_validator("APP_NAME", mode="before")
+    @classmethod
+    def normalize_app_name(cls, v: Any) -> str:
+        if not v or not isinstance(v, str) or not v.strip():
+            return APP_NAME
+        return v.strip()
+
+    @field_validator("MFA_ISSUER_NAME", mode="before")
+    @classmethod
+    def normalize_mfa_issuer_name(cls, v: Any) -> str:
+        if not v or not isinstance(v, str) or not v.strip():
+            return APP_NAME
+        return v.strip()
+
+    @field_validator("APP_PORT", "SFTP_PORT", mode="after")
+    @classmethod
+    def validate_port_range(cls, v: int) -> int:
+        if not (1 <= v <= 65535):
+            raise ValueError(f"Port must be between 1 and 65535, got {v}")
+        return v
+
+    @field_validator(
+        "JWT_EXPIRE_MINUTES",
+        "MFA_PENDING_TOKEN_TTL_MINUTES",
+        "REAUTH_TOKEN_TTL_MINUTES",
+        "GRANT_EXPIRY_CHECK_INTERVAL_SECONDS",
+        "GRANT_EXPIRY_NOTIFY_MINUTES",
+        "BACKUP_MAX_COUNT",
+        "METRICS_INTERVAL_SECONDS",
+        "METRICS_RETENTION_DAYS",
+        "IMPORT_CHUNK_SIZE_BYTES",
+        "IMPORT_FOLDER_PARALLEL",
+        "IMPORT_MAX_SESSIONS",
+        "IMPORT_MAX_EXTRACT_BYTES",
+        "IMPORT_MAX_COMPRESSION_RATIO",
+        "IMPORT_DECLARE_TOLERANCE_PERCENT",
+        "IMPORT_INTERRUPT_MINUTES",
+        "IMPORT_COMPLETED_RETENTION_DAYS",
+        "IMPORT_GC_INTERVAL_SECONDS",
+        "IMPORT_PORT_SCAN_LIMIT",
+        mode="after",
+    )
+    @classmethod
+    def validate_positive_integers(cls, v: int) -> int:
+        if v <= 0:
+            raise ValueError(f"Value must be greater than 0, got {v}")
+        return v
+
+    @field_validator("IMPORT_UPLOAD_RATE_LIMIT_BYTES", mode="after")
+    @classmethod
+    def validate_non_negative_rate_limit(cls, v: int) -> int:
+        if v < 0:
+            raise ValueError(f"Value must be non-negative (0 = unlimited), got {v}")
+        return v
+
+    @field_validator("PROXY_TRUSTED_HOSTS", mode="before")
+    @classmethod
+    def normalize_proxy_trusted_hosts(cls, v: Any) -> str:
+        if isinstance(v, str):
+            return ",".join(h.strip() for h in v.split(",") if h.strip())
+        return "127.0.0.1,::1"
+
     @field_validator("CORS_ORIGINS", mode="before")
     @classmethod
-    def parse_cors(cls, v):
+    def parse_cors(cls, v: Any) -> Any:
         if isinstance(v, str):
             return [origin.strip() for origin in v.split(",") if origin.strip()]
         return v
 
     @field_validator("DATABASE_URL", mode="before")
     @classmethod
-    def parse_database_url(cls, v):
-        # sqlite:// / sqlite+pysqlite:// (同期ドライバ) を
-        # sqlite+aiosqlite:// (非同期ドライバ) に自動正規化する。
-        # 他のDB (postgresql+asyncpg 等) はそのまま通す。
+    def parse_database_url(cls, v: Any) -> Any:
+        # sqlite:// 形式を非同期ドライバ sqlite+aiosqlite:// に自動正規化
         if isinstance(v, str) and v.startswith("sqlite://") and "+aiosqlite" not in v:
             return v.replace("sqlite://", "sqlite+aiosqlite://", 1)
         if isinstance(v, str) and v.startswith("sqlite+pysqlite://"):
@@ -326,19 +350,19 @@ class Settings(BaseSettings):
     def clamp_update_max_zip_size(cls, v: int) -> int:
         return max(1, v)
 
-    # [F-020] 既定 SECRET_KEY (環境変数では上書きされない固定参照値)
-    DEFAULT_SECRET_KEY: ClassVar[str] = "sector-tail-secret-key-please-change-in-production"
+    @field_validator("SSL_CERTFILE", "SSL_KEYFILE", mode="before")
+    @classmethod
+    def normalize_ssl_paths(cls, v: Any) -> str:
+        if isinstance(v, str):
+            return v.strip()
+        return ""
 
-    # [修正] .env.example のプレースホルダー ("change-me-to-a-random-secret-key-
-    #   at-least-32-chars") は DEFAULT_SECRET_KEY (Pythonコード側のハードコード
-    #   デフォルト) と全く別の文字列だった。そのため setup-ubuntu.sh /
-    #   setup-windows.ps1 が (誤って DEFAULT_SECRET_KEY の文字列と比較していた
-    #   ために) ランダム値への置換に失敗していても、is_default_secret は
-    #   .env.example のプレースホルダーをデフォルト値として検知できず、
-    #   本番起動拒否ロジックが素通しになってしまう欠陥があった。
-    #   既知のプレースホルダーを両方とも "デフォルトのまま" として扱うことで、
-    #   セットアップスクリプト側の不具合が残っていても安全側に倒す。
+    # 既定 SECRET_KEY
+    DEFAULT_SECRET_KEY: ClassVar[str] = "sectortail-secret-key-please-change-in-production"
+
+    # 既知のプレースホルダー一覧 (本番起動拒否の判定用)
     _KNOWN_PLACEHOLDER_SECRETS: ClassVar[set] = {
+        "sectortail-secret-key-please-change-in-production",
         "sector-tail-secret-key-please-change-in-production",
         "change-me-to-a-random-secret-key-at-least-32-chars",
     }

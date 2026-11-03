@@ -183,7 +183,7 @@ class BaseStorageAdapter(ABC):
     # -- Helpers --------------------------------------------------------------
     async def copy_checksum_manifest(self, file_name: str, md5: str, sha256: str) -> None:
         payload = json.dumps({"file": file_name, "md5": md5, "sha256": sha256}, ensure_ascii=False).encode()
-        with tempfile.TemporaryDirectory(prefix="sector-tail-") as temp_dir:
+        with tempfile.TemporaryDirectory(prefix="sectortail-") as temp_dir:
             temp_path = Path(temp_dir) / f"{file_name}.checksums.json"
             temp_path.write_bytes(payload)
             try:

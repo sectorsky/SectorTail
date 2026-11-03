@@ -1143,7 +1143,7 @@ async def upload_to_destination(
 ):
     profile = await _get_profile(db, server_id, profile_id)
     target = _resolve_destination(profile, target_id)
-    with tempfile.TemporaryDirectory(prefix="sector-tail-dst-") as tmpdir:
+    with tempfile.TemporaryDirectory(prefix="sectortail-dst-") as tmpdir:
         local_path = os.path.join(tmpdir, file.filename)
         with open(local_path, "wb") as dst:
             shutil.copyfileobj(file.file, dst)

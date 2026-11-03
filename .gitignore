@@ -1,5 +1,5 @@
 # ===========================
-# Sector-Tail .gitignore
+# SectorTail .gitignore
 # ===========================
 
 # Python
@@ -107,7 +107,7 @@ temp/
 .venv/
 
 # 実行時 PID ファイル (start-termux-prod.sh がプロジェクトルートに
-# sector-tail.pid / sector-tail-frontend.pid を生成)
+# sectortail.pid / sectortail-frontend.pid を生成)
 *.pid
 
 # SFTP ホスト鍵 (実行時に自動生成される秘密鍵。拡張子が無いため

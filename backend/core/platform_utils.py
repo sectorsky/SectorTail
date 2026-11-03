@@ -2,9 +2,7 @@
 プラットフォーム検出ユーティリティ
 =====================================
 
-[今回追加] Android Termux 対応。
-
-Sector-Tail は元々 Windows / Ubuntu (汎用 Linux) 向けに作られており、
+SectorTail は Windows / Ubuntu (汎用 Linux) / Android Termux に対応しており、
 ``platform.system().lower()`` が ``"windows"`` か否か、だけで分岐していた。
 
 Termux (Android 上の Linux 互換環境) でも ``platform.system()`` は

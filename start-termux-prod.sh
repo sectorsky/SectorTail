@@ -5,6 +5,9 @@ cd "$(dirname "${BASH_SOURCE[0]}")"
 # Termux はシステム Python へ直接 pip install する構成のため .venv は使用しない
 command -v uvicorn >/dev/null || { echo "Run ./setup-termux.sh first." >&2; exit 1; }
 
+# 環境設定ファイルの存在を確認・初回初期化
+python scripts/init_env.py --quiet || true
+
 export HOST="${HOST:-0.0.0.0}"
 export PORT="${PORT:-11443}"
 export PYTHONPATH="${PYTHONPATH:-$PWD:$PWD/backend}"
@@ -59,7 +62,7 @@ cleanup_all() {
   STOP_REQUESTED=1
   stop_process_tree "$BACKEND_PID"
   stop_process_tree "$FRONTEND_PID"
-  rm -f sector-tail.pid sector-tail-frontend.pid
+  rm -f sectortail.pid sectortail-frontend.pid sector-tail.pid sector-tail-frontend.pid
 }
 
 on_signal() {
@@ -80,12 +83,12 @@ while true; do
     exec npm run start >> "$NEXT_LOG_FILE" 2>&1
   ) &
   FRONTEND_PID=$!
-  echo "$FRONTEND_PID" > sector-tail-frontend.pid
+  echo "$FRONTEND_PID" > sectortail-frontend.pid
   echo "SectorTail production frontend started with PID $FRONTEND_PID (log: $NEXT_LOG_FILE)."
 
-  uvicorn backend.main:app --host "$HOST" --port "$PORT" --workers 1 >> sector-tail.log 2>&1 &
+  uvicorn backend.main:app --host "$HOST" --port "$PORT" --workers 1 >> sectortail.log 2>&1 &
   BACKEND_PID=$!
-  echo "$BACKEND_PID" > sector-tail.pid
+  echo "$BACKEND_PID" > sectortail.pid
   echo "SectorTail production backend started with PID $BACKEND_PID."
 
   set +e
@@ -94,7 +97,7 @@ while true; do
   set -e
 
   stop_process_tree "$FRONTEND_PID"
-  rm -f sector-tail.pid sector-tail-frontend.pid
+  rm -f sectortail.pid sectortail-frontend.pid sector-tail.pid sector-tail-frontend.pid
 
   if [[ "$STOP_REQUESTED" -eq 1 ]]; then
     exit 0

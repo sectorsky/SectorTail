@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-check_design.py — Sector-Tail デザイン一貫性リンター
+check_design.py — SectorTail デザイン一貫性リンター
 
 DESIGN.md / AGENTS.md で定めた禁止パターンを frontend/src から検出し、
 違反があれば終了コード 1 で失敗させる。GitHub Actions (design-lint) から実行される想定。

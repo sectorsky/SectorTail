@@ -4,6 +4,9 @@ cd "$(dirname "${BASH_SOURCE[0]}")"
 
 [[ -x .venv/bin/python ]] || { echo "Run ./setup-ubuntu.sh first." >&2; exit 1; }
 
+# 環境設定ファイルの存在を確認・初回初期化
+.venv/bin/python scripts/init_env.py --quiet || true
+
 export HOST="${HOST:-0.0.0.0}"
 export PORT="${PORT:-11443}"
 export PYTHONPATH="${PYTHONPATH:-$PWD:$PWD/backend}"

@@ -1,4 +1,4 @@
-# Sector-Tail backend requirements for Android Termux
+# SectorTail backend requirements for Android Termux
 # ===================================================
 #
 # [今回追加] Termux (Android) 向けの依存関係ファイル。

@@ -1,4 +1,4 @@
-# Sector-Tail backend development requirements
+# SectorTail backend development requirements
 # ===================================================
 #
 # 開発者向けツール群の依存関係ファイル (本番環境には不要)。
