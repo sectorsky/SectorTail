@@ -151,6 +151,13 @@ class Settings(BaseSettings):
     # CurseForge
     CURSEFORGE_API_KEY: str = ""
 
+    # System Update (プログラム更新・オフラインZIP手動更新)
+    GITHUB_REPO: str = "sectorsky/SectorTail"
+    GITHUB_API_BASE_URL: str = "https://api.github.com"
+    GITHUB_TOKEN: str = ""
+    UPDATE_CHECK_CACHE_TTL: int = 7200
+    UPDATE_MAX_ZIP_SIZE_MB: int = 250
+
     # Paths
     SERVERS_DIR: str = "./servers"
     BACKUP_DIR: str = "./backups"
@@ -292,6 +299,32 @@ class Settings(BaseSettings):
     @classmethod
     def clamp_non_negative_log_ints(cls, v: int) -> int:
         return max(0, v)
+
+    @field_validator("GITHUB_REPO", mode="before")
+    @classmethod
+    def normalize_github_repo(cls, v: Any) -> str:
+        if isinstance(v, str):
+            cleaned = v.strip().strip("/")
+            return cleaned or "sectorsky/SectorTail"
+        return "sectorsky/SectorTail"
+
+    @field_validator("GITHUB_API_BASE_URL", mode="before")
+    @classmethod
+    def normalize_github_api_base_url(cls, v: Any) -> str:
+        if isinstance(v, str):
+            cleaned = v.strip().rstrip("/")
+            return cleaned or "https://api.github.com"
+        return "https://api.github.com"
+
+    @field_validator("UPDATE_CHECK_CACHE_TTL", mode="after")
+    @classmethod
+    def clamp_update_cache_ttl(cls, v: int) -> int:
+        return max(0, v)
+
+    @field_validator("UPDATE_MAX_ZIP_SIZE_MB", mode="after")
+    @classmethod
+    def clamp_update_max_zip_size(cls, v: int) -> int:
+        return max(1, v)
 
     # [F-020] 既定 SECRET_KEY (環境変数では上書きされない固定参照値)
     DEFAULT_SECRET_KEY: ClassVar[str] = "sector-tail-secret-key-please-change-in-production"

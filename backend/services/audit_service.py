@@ -151,6 +151,14 @@ class AuditAction:
     ALERT_INCIDENT_UPDATE = "alert.incident.update"  # インシデント状態更新
     ALERT_ACTION_EXECUTE = "alert.action.execute"  # 承認済み自動対応の実行
 
+    # システム更新 / ロールバック
+    SYSTEM_UPDATE_START = "system.update.start"
+    SYSTEM_UPDATE_COMPLETED = "system.update.completed"
+    SYSTEM_UPDATE_FAILED = "system.update.failed"
+    SYSTEM_ROLLBACK_START = "system.rollback.start"
+    SYSTEM_ROLLBACK_COMPLETED = "system.rollback.completed"
+    SYSTEM_ROLLBACK_FAILED = "system.rollback.failed"
+
 
 # [今回追加] 高危険操作の通知対象となる監査アクション。
 # これらが記録された場合は管理者へ通知センター経由で通知する。
@@ -171,6 +179,12 @@ HIGH_RISK_ACTIONS = frozenset(
         AuditAction.MFA_FORCE_RESET,
         # [第4回追加] 自動対応の実行 (再起動を含む) は高危険操作として通知対象に含める。
         AuditAction.ALERT_ACTION_EXECUTE,
+        AuditAction.SYSTEM_UPDATE_START,
+        AuditAction.SYSTEM_UPDATE_COMPLETED,
+        AuditAction.SYSTEM_UPDATE_FAILED,
+        AuditAction.SYSTEM_ROLLBACK_START,
+        AuditAction.SYSTEM_ROLLBACK_COMPLETED,
+        AuditAction.SYSTEM_ROLLBACK_FAILED,
     }
 )
 

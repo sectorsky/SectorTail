@@ -1,9 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
+
 cd "$(dirname "${BASH_SOURCE[0]}")"
 [[ -x .venv/bin/uvicorn ]] || { echo "Run ./setup-ubuntu.sh first." >&2; exit 1; }
+
 export SECTOR_TAIL_HOME="${SECTOR_TAIL_HOME:-$PWD}"
-export HOST="${HOST:-0.0.0.0}" PORT="${PORT:-11443}"
+export HOST="${HOST:-0.0.0.0}"
+export PORT="${PORT:-11443}"
+export PYTHONPATH="${PYTHONPATH:-$SECTOR_TAIL_HOME:$SECTOR_TAIL_HOME/backend}"
+export APP_DEBUG="${APP_DEBUG:-false}"
+
 if [[ -z "${LOG_DIR:-}" && -f .env ]]; then
   LOG_DIR="$(grep -E '^[[:space:]]*LOG_DIR=' .env | tail -n 1 | cut -d= -f2- | tr -d '\r"'\''' || true)"
 fi
@@ -13,17 +19,105 @@ NEXT_LOG_DIR="$LOG_DIR/server"
 mkdir -p "$NEXT_LOG_DIR"
 export SECTOR_TAIL_NEXT_LOG_FILE="$NEXT_LOG_DIR/nextjs.log"
 
-# [修正] setup-ubuntu.sh は `npm ci` (依存関係インストール) までしか行わず、
-#   `npm run build` (本番ビルド) が一度も実行されていなかった。
-#   sector-tail-frontend.service は `npm run start` を実行するが、これは
-#   事前に `next build` で生成された .next ディレクトリを前提とするため、
-#   ビルドなしでは "Could not find a production build" で必ず失敗する。
-#   Windows版 (start-windows-prod.bat) と同様に、起動のたびに最新コードで
-#   ビルドし直す。
-( cd frontend && NODE_ENV=production npm run build )
+# 初回起動時に本番ビルド (.next) を確実に生成する
+( cd frontend && NEXT_TELEMETRY_DISABLED=1 NODE_ENV=production npm run build )
 
-for unit in deploy/sector-tail-backend.service deploy/sector-tail-frontend.service; do
-  sed -e "s#__SECTOR_TAIL_HOME__#${SECTOR_TAIL_HOME}#g" -e "s#__SECTOR_TAIL_HOST__#${HOST}#g" -e "s#__SECTOR_TAIL_PORT__#${PORT}#g" "$unit" | sudo tee "/etc/systemd/system/$(basename "$unit")" >/dev/null
+# オプション: systemd サービスとして登録したい場合は `--install-systemd` を指定
+if [[ "${1:-}" == "--install-systemd" ]]; then
+  for unit in deploy/sector-tail-backend.service deploy/sector-tail-frontend.service; do
+    sed -e "s#__SECTOR_TAIL_HOME__#${SECTOR_TAIL_HOME}#g" \
+        -e "s#__SECTOR_TAIL_HOST__#${HOST}#g" \
+        -e "s#__SECTOR_TAIL_PORT__#${PORT}#g" \
+        "$unit" | sudo tee "/etc/systemd/system/$(basename "$unit")" >/dev/null
+  done
+  sudo systemctl daemon-reload
+  sudo systemctl enable --now sector-tail-backend.service sector-tail-frontend.service
+  exit 0
+fi
+
+BACKEND_PID=""
+FRONTEND_PID=""
+STOP_REQUESTED=0
+
+stop_process_tree() {
+  local root_pid="${1:-}"
+  [[ -n "$root_pid" ]] || return 0
+  if ! kill -0 "$root_pid" 2>/dev/null; then
+    return 0
+  fi
+
+  local children=""
+  if command -v pgrep >/dev/null 2>&1; then
+    children="$(pgrep -P "$root_pid" 2>/dev/null || true)"
+  fi
+  for child in $children; do
+    stop_process_tree "$child"
+  done
+
+  kill -TERM "$root_pid" 2>/dev/null || true
+  for _ in {1..25}; do
+    if ! kill -0 "$root_pid" 2>/dev/null; then
+      break
+    fi
+    sleep 0.2
+  done
+  if kill -0 "$root_pid" 2>/dev/null; then
+    kill -KILL "$root_pid" 2>/dev/null || true
+  fi
+  wait "$root_pid" 2>/dev/null || true
+}
+
+cleanup_all() {
+  STOP_REQUESTED=1
+  stop_process_tree "$BACKEND_PID"
+  stop_process_tree "$FRONTEND_PID"
+  rm -f sector-tail.pid sector-tail-frontend.pid
+}
+
+on_signal() {
+  echo ""
+  echo "[SectorTail] Interrupt received. Stopping Backend and Frontend..."
+  cleanup_all
+  exit 0
+}
+
+trap on_signal INT TERM
+
+while true; do
+  echo "[SectorTail] Starting production Frontend (Next.js)..."
+  (
+    cd frontend
+    export SECTOR_TAIL_NEXT_LOG_REDIRECTED=1
+    export NODE_ENV=production
+    exec npm run start >> "$SECTOR_TAIL_NEXT_LOG_FILE" 2>&1
+  ) &
+  FRONTEND_PID=$!
+  echo "$FRONTEND_PID" > sector-tail-frontend.pid
+
+  echo "[SectorTail] Starting production Backend (Uvicorn on ${HOST}:${PORT})..."
+  .venv/bin/uvicorn backend.main:app --host "$HOST" --port "$PORT" --workers 1 &
+  BACKEND_PID=$!
+  echo "$BACKEND_PID" > sector-tail.pid
+
+  set +e
+  wait "$BACKEND_PID"
+  BACKEND_EXIT=$?
+  set -e
+
+  # Backend 終了時は常に Frontend も一旦停止する (新 .next の再読込または通常終了のため)
+  stop_process_tree "$FRONTEND_PID"
+  rm -f sector-tail.pid sector-tail-frontend.pid
+
+  if [[ "$STOP_REQUESTED" -eq 1 ]]; then
+    exit 0
+  fi
+
+  if [[ "$BACKEND_EXIT" -eq 42 ]]; then
+    echo "[SectorTail] Update/Rollback restart requested (exit code 42). Restarting Backend and Frontend..."
+    sleep 1
+    continue
+  fi
+
+  echo "[SectorTail] Backend exited with code ${BACKEND_EXIT}. Shutting down."
+  exit "$BACKEND_EXIT"
 done
-sudo systemctl daemon-reload
-sudo systemctl enable --now sector-tail-backend.service sector-tail-frontend.service

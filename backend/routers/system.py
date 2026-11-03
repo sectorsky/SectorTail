@@ -1,10 +1,14 @@
-"""System router — フロントエンドからのクライアントエラーログ集約 API。
+"""System router — クライアントログ集約・ヘルスチェック・プログラム更新 & ロールバック API。
 
-保護仕様:
-  - slowapi (core.rate_limiter.limiter) による IP 単位のレート制限 (DoS 対策)
-  - リクエストボディ上限 64KB (Content-Length 検査 + ストリーム逐次読込によるメモリ保護)
-  - スタックトレース文字列は最大 2000 文字で自動トランケート
-  - 改行・制御文字の正規化によるログインジェクション防止 + core.logging の機密マスク適用
+提供エンドポイント (`/api/system` プレフィックス配下):
+  - `POST /client-logs`: フロントエンドからのクライアントエラーログ集約 (64KB上限・レート制限)
+  - `GET  /health`: 認証不要のヘルスチェック・現在バージョン応答 (再起動復帰検知用)
+  - `GET  /update/check`: Admin 必須 — GitHub Releases 最新確認 (404・オフライン耐性)
+  - `GET  /update/status`: Admin 必須 — 実行中/直近の更新・ロールバックジョブ状態取得
+  - `POST /update/apply`: Admin 必須 — GitHub からのオンライン更新開始
+  - `POST /update/inspect-zip`: Admin 必須 — オフライン手動更新用 ZIP のアップロード & 事前検査
+  - `POST /update/apply-zip`: Admin 必須 — 検査済み `upload_token` からの手動 ZIP 更新開始
+  - `POST /update/rollback`: Admin 必須 — 直前バックアップ世代へのロールバック開始
 """
 
 from __future__ import annotations
@@ -13,12 +17,14 @@ import json
 import logging
 import re
 from datetime import datetime, timezone
-from typing import Any, Optional, Union
+from typing import Annotated, Any, Optional, Union
 
+from core.dependencies import AdminUser, DbSession
 from core.logging import LOG_LEVEL_MAP, get_logger, resolve_log_level
 from core.rate_limiter import limiter
-from fastapi import APIRouter, HTTPException, Request, status
+from fastapi import APIRouter, Body, File, HTTPException, Query, Request, Response, UploadFile, status
 from pydantic import BaseModel, Field, ValidationError, field_validator
+from services import update_service
 
 router = APIRouter()
 logger = get_logger("client.frontend")
@@ -99,6 +105,20 @@ class ClientLogPayload(BaseModel):
         if v is None or (isinstance(v, str) and not v.strip()):
             return datetime.now(timezone.utc).isoformat()
         return str(v).strip()[:128]
+
+
+class UpdateApplyRequest(BaseModel):
+    stop_running_servers: bool = False
+
+
+class UpdateApplyZipRequest(BaseModel):
+    upload_token: Optional[str] = None
+    stop_running_servers: bool = False
+
+
+class UpdateRollbackRequest(BaseModel):
+    restore_db: bool = True
+    stop_running_servers: bool = True
 
 
 async def _read_bounded_body(request: Request, max_bytes: int = MAX_CLIENT_LOG_BODY_BYTES) -> bytes:
@@ -191,3 +211,136 @@ async def ingest_client_log(request: Request):
         logger.log(level_int, "%s", log_line)
 
     return {"status": "accepted"}
+
+
+# ── システムヘルスチェック (認証不要・再起動復帰検知用) ─────────────────
+
+
+@router.get("/health")
+@router.get("/health/", include_in_schema=False)
+async def get_system_health(response: Response):
+    """再起動待機からの復帰検知用ヘルスエンドポイント (認証不要)。"""
+    response.headers["Cache-Control"] = "no-store"
+    return {
+        "status": "ok",
+        "version": update_service.get_current_version(),
+    }
+
+
+# ── システム更新・オフラインZIP手動更新・ロールバック (Admin権限必須) ───
+
+
+@router.get("/update/check")
+@router.get("/update/check/", include_in_schema=False)
+async def check_system_update(
+    _admin: AdminUser,
+    db: DbSession,
+    force: Annotated[bool, Query(description="Bypass update check cache")] = False,
+):
+    """GitHub Releases から最新更新を確認する (未リリース404・オフライン環境でも200応答)。"""
+    return await update_service.check_for_updates(force_refresh=force, db=db)
+
+
+@router.get("/update/status")
+@router.get("/update/status/", include_in_schema=False)
+async def get_system_update_status(_admin: AdminUser):
+    """現在または直近の更新/ロールバックジョブ進捗状態を返す。"""
+    return update_service.get_update_job_status()
+
+
+@router.post("/update/apply", status_code=status.HTTP_202_ACCEPTED)
+@router.post("/update/apply/", status_code=status.HTTP_202_ACCEPTED, include_in_schema=False)
+async def apply_online_system_update(
+    request: Request,
+    admin: AdminUser,
+    db: DbSession,
+    payload: Annotated[Optional[UpdateApplyRequest], Body()] = None,
+    stop_running_servers: Annotated[Optional[bool], Query()] = None,
+):
+    """GitHub Releases からの自動オンライン更新を開始する。"""
+    effective_stop = (
+        stop_running_servers
+        if stop_running_servers is not None
+        else (payload.stop_running_servers if payload is not None else False)
+    )
+    return await update_service.start_online_update(
+        db,
+        actor=admin,
+        stop_running_servers=effective_stop,
+        request=request,
+    )
+
+
+@router.post("/update/inspect-zip")
+@router.post("/update/inspect-zip/", include_in_schema=False)
+async def inspect_manual_update_zip(
+    _admin: AdminUser,
+    file: Annotated[UploadFile, File(description="SectorTail release .zip archive")],
+):
+    """手動更新用の `.zip` ファイルをアップロードし、破損・Zip Slip・構造・バージョンを検査する。"""
+    return await update_service.inspect_uploaded_update_zip(file)
+
+
+@router.post("/update/apply-zip", status_code=status.HTTP_202_ACCEPTED)
+@router.post("/update/apply-zip/", status_code=status.HTTP_202_ACCEPTED, include_in_schema=False)
+async def apply_manual_update_zip(
+    request: Request,
+    admin: AdminUser,
+    db: DbSession,
+    payload: Annotated[Optional[UpdateApplyZipRequest], Body()] = None,
+    upload_token: Annotated[Optional[str], Query()] = None,
+    stop_running_servers: Annotated[Optional[bool], Query()] = None,
+):
+    """事前検査済みの `upload_token` を指定してオフライン手動 ZIP 更新を開始する。"""
+    effective_token = (
+        upload_token
+        if upload_token is not None
+        else (payload.upload_token if payload is not None else None)
+    )
+    if not effective_token:
+        raise HTTPException(
+            status_code=HTTP_422_INVALID,
+            detail="upload_token is required.",
+        )
+    effective_stop = (
+        stop_running_servers
+        if stop_running_servers is not None
+        else (payload.stop_running_servers if payload is not None else False)
+    )
+    return await update_service.apply_uploaded_update_zip(
+        db,
+        upload_token=effective_token,
+        actor=admin,
+        stop_running_servers=effective_stop,
+        request=request,
+    )
+
+
+@router.post("/update/rollback", status_code=status.HTTP_202_ACCEPTED)
+@router.post("/update/rollback/", status_code=status.HTTP_202_ACCEPTED, include_in_schema=False)
+async def rollback_system_update(
+    request: Request,
+    admin: AdminUser,
+    db: DbSession,
+    payload: Annotated[Optional[UpdateRollbackRequest], Body()] = None,
+    restore_db: Annotated[Optional[bool], Query()] = None,
+    stop_running_servers: Annotated[Optional[bool], Query()] = None,
+):
+    """直前の軽量バックアップ世代へロールバックを開始する。"""
+    effective_restore_db = (
+        restore_db
+        if restore_db is not None
+        else (payload.restore_db if payload is not None else True)
+    )
+    effective_stop = (
+        stop_running_servers
+        if stop_running_servers is not None
+        else (payload.stop_running_servers if payload is not None else True)
+    )
+    return await update_service.start_rollback(
+        db,
+        actor=admin,
+        restore_db=effective_restore_db,
+        stop_running_servers=effective_stop,
+        request=request,
+    )

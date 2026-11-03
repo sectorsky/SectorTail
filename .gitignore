@@ -127,3 +127,10 @@ data/lang/*
 
 # インポートファイル
 .import-staging
+
+# TypeScript インクリメンタルビルドキャッシュ
+frontend/tsconfig.tsbuildinfo
+
+# システム更新バックアップ・一時ステージング領域
+data/update_backups/
+data/update_staging/

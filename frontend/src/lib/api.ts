@@ -9,6 +9,13 @@ import { BUILTIN_FALLBACK_JA, BUILTIN_FALLBACK_EN, type LangData } from '@/conte
 // ・getReauthToken: 再試行リクエストへの X-Reauth-Token ヘッダ自動付与
 import { logger } from '@/lib/logger'
 import { getReauthToken, withReauth } from '@/lib/reauth'
+import type {
+  SystemHealthResponse,
+  SystemUpdateCheckResponse,
+  SystemUpdateJobStatus,
+  SystemUpdateStartResponse,
+  SystemUpdateZipInspectResponse,
+} from '@/types'
 
 declare module 'axios' {
   export interface AxiosRequestConfig {
@@ -168,6 +175,12 @@ api.interceptors.request.use((config) => {
 
 const SERVER_ICON_PATH_RE = /\/servers\/[^/?#]+\/icon(?:[/?#]|$)/
 
+/** システム更新・ロールバックの再起動待機中は通信切断エラーログ・401強制遷移を抑止する */
+let isSystemRestarting = false
+export function setSystemRestarting(active: boolean): void {
+  isSystemRestarting = active
+}
+
 api.interceptors.response.use(
   (res) => res,
   (err) => {
@@ -194,7 +207,8 @@ api.interceptors.response.use(
       : []
     const skipByStatus = typeof status === 'number' && suppressStatuses.includes(status)
     const isExpectedServerIcon404 = status === 404 && SERVER_ICON_PATH_RE.test(url)
-    const shouldSkipGlobalErrorLog = skipByFlag || skipByStatus || isExpectedServerIcon404
+    const shouldSkipGlobalErrorLog =
+      skipByFlag || skipByStatus || isExpectedServerIcon404 || isSystemRestarting
     const isBackgroundNetErr = isBackgroundNetworkError(err)
 
     if (
@@ -227,7 +241,7 @@ api.interceptors.response.use(
     }
 
     if (
-      status === 401 && hadAuth && !isAuthPath &&
+      status === 401 && !isSystemRestarting && hadAuth && !isAuthPath &&
       typeof window !== 'undefined' && window.location.pathname !== '/'
     ) {
       clearAuthCookie()
@@ -923,6 +937,99 @@ export const modsApi = {
 export const notificationApi = {
   list: (params: any) => api.get('/notifications', { params }),
   export: (params: any) => api.get('/notifications/export', { params, responseType: 'blob' }),
+}
+
+// ────────────────────────────────────────────────────────────
+// システム更新・オフラインZIP手動更新・ロールバック API
+// ────────────────────────────────────────────────────────────
+
+export async function checkSystemUpdate(
+  force = false,
+  options?: { silent?: boolean },
+): Promise<SystemUpdateCheckResponse> {
+  const res = await api.get<SystemUpdateCheckResponse>('/system/update/check', {
+    params: force ? { force: true } : undefined,
+    skipErrorLog: Boolean(options?.silent),
+  })
+  return res.data
+}
+
+export async function getSystemUpdateStatus(
+  options?: { silent?: boolean },
+): Promise<SystemUpdateJobStatus> {
+  const res = await api.get<SystemUpdateJobStatus>('/system/update/status', {
+    skipErrorLog: options?.silent ?? true,
+  })
+  return res.data
+}
+
+export async function applySystemUpdate(options?: {
+  stop_running_servers?: boolean
+}): Promise<SystemUpdateStartResponse> {
+  const res = await api.post<SystemUpdateStartResponse>('/system/update/apply', {
+    stop_running_servers: Boolean(options?.stop_running_servers),
+  })
+  return res.data
+}
+
+export async function inspectSystemUpdateZip(
+  file: File,
+): Promise<SystemUpdateZipInspectResponse> {
+  const form = new FormData()
+  form.append('file', file)
+  const res = await api.post<SystemUpdateZipInspectResponse>('/system/update/inspect-zip', form, {
+    timeout: 120000,
+    suppressErrorStatuses: [400, 409, 413, 422],
+  })
+  const raw = res.data
+  return {
+    ...raw,
+    valid: raw.valid ?? true,
+    size_bytes: typeof raw.size_bytes === 'number' ? raw.size_bytes : (raw.file_size ?? file.size),
+  }
+}
+
+export async function applySystemUpdateZip(payload: {
+  upload_token: string
+  stop_running_servers?: boolean
+}): Promise<SystemUpdateStartResponse> {
+  const res = await api.post<SystemUpdateStartResponse>('/system/update/apply-zip', {
+    upload_token: payload.upload_token,
+    stop_running_servers: Boolean(payload.stop_running_servers),
+  })
+  return res.data
+}
+
+export async function rollbackSystemUpdate(options?: {
+  restore_db?: boolean
+  stop_running_servers?: boolean
+}): Promise<SystemUpdateStartResponse> {
+  const res = await api.post<SystemUpdateStartResponse>('/system/update/rollback', {
+    restore_db: options?.restore_db ?? true,
+    stop_running_servers: options?.stop_running_servers ?? true,
+  })
+  return res.data
+}
+
+export async function checkSystemHealth(): Promise<SystemHealthResponse> {
+  // CORS allow_headers 制限に抵触しないよう非標準/非Safelistリクエストヘッダーは送らず、
+  // クエリパラメータ (_t) とバックエンド側の Cache-Control: no-store で確実にキャッシュ回避する。
+  const res = await api.get<SystemHealthResponse>('/system/health', {
+    params: { _t: Date.now() },
+    timeout: 4000,
+    skipErrorLog: true,
+  })
+  return res.data
+}
+
+export const systemUpdateApi = {
+  check: checkSystemUpdate,
+  status: getSystemUpdateStatus,
+  apply: applySystemUpdate,
+  inspectZip: inspectSystemUpdateZip,
+  applyZip: applySystemUpdateZip,
+  rollback: rollbackSystemUpdate,
+  health: checkSystemHealth,
 }
 
 export default api

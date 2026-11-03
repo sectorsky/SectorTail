@@ -34,6 +34,26 @@ let stopToastShown = false
 let timer: ReturnType<typeof setTimeout> | null = null
 // [TSK-04] フェッチ進行中に即時リフレッシュ要求が届いた場合の予約フラグ
 let queuedImmediate = false
+// システム更新の再起動待機中は不要なネットワークエラーを防ぐため一時停止する
+let pausedForRestart = false
+
+export function pauseNotificationPolling(): void {
+  pausedForRestart = true
+  if (timer) {
+    clearTimeout(timer)
+    timer = null
+  }
+}
+
+export function resumeNotificationPolling(): void {
+  if (!pausedForRestart) return
+  pausedForRestart = false
+  consecutiveFailures = 0
+  stopToastShown = false
+  if (started && !stopped) {
+    void pollOnce()
+  }
+}
 
 export function getNotificationsSnapshot(): NotificationItem[] {
   return snapshot
@@ -91,7 +111,7 @@ function scheduleNext() {
 }
 
 async function pollOnce() {
-  if (stopped || inFlight || isDocumentHidden()) return
+  if (stopped || pausedForRestart || inFlight || isDocumentHidden()) return
   inFlight = true
   try {
     const res = await notificationApi.list({ limit: 50 })

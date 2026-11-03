@@ -1,0 +1,185 @@
+# ==============================================================================
+# GitHub Actions Workflow: Release Packaging & Publishing
+# SectorTail リリース検証・クリーン配布アーカイブ (SectorTail-v{version}.zip) 自動生成
+# ==============================================================================
+name: release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository / リポジトリのチェックアウト
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js / Node.js のセットアップ
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Set up Python / Python のセットアップ
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Set up uv / uv のセットアップ
+        uses: astral-sh/setup-uv@v5
+
+      - name: Verify version SSOT & tag consistency / タグと data/app-info.json の整合性検証
+        id: version_check
+        run: |
+          TAG_NAME="${GITHUB_REF_NAME}"
+          TAG_VERSION="${TAG_NAME#v}"
+          APP_VERSION="$(python3 -c 'import json; print(json.load(open("data/app-info.json", encoding="utf-8-sig"))["version"])')"
+          echo "Tag version: ${TAG_VERSION}, app-info.json version: ${APP_VERSION}"
+          if [[ "${TAG_VERSION}" != "${APP_VERSION}" ]]; then
+            echo "::error::Git tag (${TAG_NAME}) does not match data/app-info.json version (${APP_VERSION})."
+            exit 1
+          fi
+          echo "version=${APP_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "archive_name=SectorTail-v${APP_VERSION}.zip" >> "$GITHUB_OUTPUT"
+
+      - name: Run SSOT sync, design lint, and Ruff check / 事前検証スクリプトの実行
+        run: |
+          node frontend/scripts/sync-app-info.js
+          git diff --exit-code frontend/package.json frontend/src/generated/app-info.json
+          python3 scripts/check_app_info_sync.py
+          python3 scripts/check_design.py
+          uvx ruff@0.9 check backend scripts/rollback_update.py
+
+      - name: Build clean release archive / クリーン配布アーカイブの生成と自己検査
+        env:
+          RELEASE_VERSION: ${{ steps.version_check.outputs.version }}
+          ARCHIVE_NAME: ${{ steps.version_check.outputs.archive_name }}
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          import pathlib
+          import zipfile
+
+          root = pathlib.Path(".").resolve()
+          version = os.environ["RELEASE_VERSION"]
+          archive_name = os.environ["ARCHIVE_NAME"]
+          prefix = f"SectorTail-v{version}"
+          out_zip = root / archive_name
+
+          app_code_dirs = (
+              "backend",
+              "frontend/src",
+              "frontend/public",
+              "frontend/scripts",
+              "data/lang",
+              "data/license",
+              "scripts",
+              "deploy",
+              "docs",
+          )
+          app_code_files = (
+              "frontend/package.json",
+              "frontend/package-lock.json",
+              "frontend/next.config.js",
+              "frontend/tsconfig.json",
+              "frontend/postcss.config.js",
+              "frontend/eslint.config.mjs",
+              "frontend/next-env.d.ts",
+              "data/app-info.json",
+              "data/config/executable_allowlist.default.json",
+              "pyproject.toml",
+              "uv.lock",
+              "README.md",
+              "LICENSE",
+              "CONTRIBUTING.md",
+              "AGENTS.md",
+              "DESIGN.md",
+              ".env.example",
+              "setup-ubuntu.sh",
+              "setup-termux.sh",
+              "setup-windows.ps1",
+              "start-ubuntu-dev.sh",
+              "start-ubuntu-dev-concurrently.sh",
+              "start-ubuntu-prod.sh",
+              "start-termux.sh",
+              "start-termux-dev.sh",
+              "start-termux-prod.sh",
+              "start-windows-dev.bat",
+              "start-windows-prod.bat",
+              "rollback.sh",
+              "rollback.bat",
+          )
+          excluded_dirs = {
+              "__pycache__",
+              ".pytest_cache",
+              ".ruff_cache",
+              ".mypy_cache",
+              ".venv",
+              "venv",
+              "env",
+              "node_modules",
+              ".next",
+              ".git",
+              "servers",
+              "backups",
+              "java_runtimes",
+              "logs",
+          }
+          excluded_suffixes = (".pyc", ".pyo", ".pyd", ".db", ".db-wal", ".db-shm", ".sqlite", ".sqlite3", ".pid", ".log")
+
+          collected: dict[str, pathlib.Path] = {}
+          for rel in app_code_files:
+              p = root / rel
+              if p.is_file():
+                  collected[rel] = p
+
+          for d in app_code_dirs:
+              base = root / d
+              if not base.is_dir():
+                  continue
+              for curr, dirs, files in os.walk(base, topdown=True):
+                  curr_p = pathlib.Path(curr)
+                  rel_curr = curr_p.relative_to(root).as_posix()
+                  dirs[:] = sorted(
+                      sub for sub in dirs
+                      if sub not in excluded_dirs and not (rel_curr == "backend" and sub == "data")
+                  )
+                  for f in sorted(files):
+                      if f == "tsconfig.tsbuildinfo" or f.endswith(excluded_suffixes):
+                          continue
+                      fp = curr_p / f
+                      if fp.is_file() and not fp.is_symlink():
+                          collected[f"{rel_curr}/{f}"] = fp
+
+          for req in ("backend/main.py", "frontend/package.json", "data/app-info.json"):
+              assert req in collected, f"Missing required release file: {req}"
+
+          with zipfile.ZipFile(out_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
+              for rel_posix in sorted(collected):
+                  zf.write(collected[rel_posix], arcname=f"{prefix}/{rel_posix}")
+
+          with zipfile.ZipFile(out_zip, "r") as zf:
+              assert zf.testzip() is None, "Generated ZIP failed integrity test"
+              parsed = json.loads(zf.read(f"{prefix}/data/app-info.json").decode("utf-8-sig"))
+              assert parsed["version"] == version
+
+          digest = hashlib.sha256(out_zip.read_bytes()).hexdigest()
+          sha_file = pathlib.Path(f"{archive_name}.sha256")
+          sha_file.write_text(f"{digest}  {archive_name}\n", encoding="utf-8")
+          print(f"Built {archive_name} ({len(collected)} files, sha256={digest})")
+          PY
+
+      - name: Publish GitHub Release / GitHub Release への公開と添付
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            ${{ steps.version_check.outputs.archive_name }}
+            ${{ steps.version_check.outputs.archive_name }}.sha256

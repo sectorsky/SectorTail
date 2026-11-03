@@ -735,3 +735,71 @@ export interface JavaRuntime {
   arch?: string
   server_count?: number
 }
+
+// ────────────────────────────────────────────────────────────
+// システム更新・オフラインZIP手動更新・ロールバック型定義
+// ────────────────────────────────────────────────────────────
+export interface SystemUpdateCheckResponse {
+  current_version: string
+  latest_version: string
+  has_update: boolean
+  release_published: boolean
+  is_offline: boolean
+  offline_reason?: string | null
+  release_name: string | null
+  release_notes: string | null
+  published_at: string | null
+  html_url: string | null
+  download_url?: string | null
+  can_rollback: boolean
+  last_backup_version: string | null
+  last_backup_at?: string | null
+  running_servers_count: number
+  checked_at: string | null
+}
+
+export interface SystemUpdateZipInspectResponse {
+  valid: boolean
+  upload_token: string
+  filename: string
+  size_bytes: number
+  file_size?: number
+  target_version: string
+  current_version: string
+  app_name?: string
+  entries_count?: number
+  is_newer?: boolean
+  is_same_version: boolean
+  is_downgrade: boolean
+  inspected_at?: string
+}
+
+export interface SystemUpdateStartResponse {
+  status: 'started'
+  mode: 'online' | 'manual_zip' | 'rollback'
+  task_id: string
+  notification_id: string
+  current_version: string
+  target_version: string
+  backup_id?: string | null
+}
+
+export interface SystemUpdateJobStatus {
+  status: 'idle' | 'running' | 'completed' | 'failed'
+  mode: 'online' | 'manual_zip' | 'rollback' | null
+  task_id: string | null
+  notification_id: string | null
+  current_version: string | null
+  target_version: string | null
+  progress: number
+  step: string | null
+  detail: string
+  error: string | null
+  rolled_back: boolean
+  updated_at: string | null
+}
+
+export interface SystemHealthResponse {
+  status: string
+  version: string
+}

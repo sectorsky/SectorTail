@@ -17,14 +17,19 @@ import { useI18n } from '@/contexts/I18nContext'
 interface Props {
   /** 表示に必要な permission key。未指定なら常に表示する。 */
   permission?: string
+  /** true の場合、role === 'admin' の管理者のみ表示を許可する。 */
+  adminOnly?: boolean
   children: ReactNode
 }
 
-export default function PermissionGate({ permission, children }: Props) {
-  const { hasPermission } = useAuth()
+export default function PermissionGate({ permission, adminOnly = false, children }: Props) {
+  const { user, hasPermission } = useAuth()
   const { t } = useI18n()
 
-  if (permission && !hasPermission(permission)) {
+  const deniedByAdmin = adminOnly && (!user || !user.is_active || user.role !== 'admin')
+  const deniedByPermission = Boolean(permission && !hasPermission(permission))
+
+  if (deniedByAdmin || deniedByPermission) {
     return (
       <div className="card-puffy flex flex-col items-center justify-center gap-3 py-16 text-center">
         <ShieldX size={40} className="text-gray-300 dark:text-gray-600" />

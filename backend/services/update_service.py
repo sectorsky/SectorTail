@@ -1,0 +1,1565 @@
+"""SectorTail プログラム更新・オフラインZIP手動更新・ロールバックサービス。
+
+主な責務:
+  1. GitHub Releases API による最新リリース確認 (キャッシュ・404未公開耐性・オフライン耐性)
+  2. オフライン環境向けの手動 `.zip` アップロード事前検査 (`inspect_uploaded_update_zip`)
+  3. 共通の安全更新パイプライン (オンライン更新 / 手動ZIP更新 共通):
+     - Step 0: プリフライト検査 (稼働サーバー停止連携・競合タスク・node/npm・空き容量500MB)
+     - Step 1: ホワイトリスト軽量スナップショット退避 (最大2世代保持)
+     - Step 2: アーカイブ取得・検証・安全展開 + 依存定義ハッシュ記録
+     - Step 3: 保護対象を維持したクリーン同期適用
+     - Step 4: スマート依存関係更新 (ハッシュ比較によるオフライン通信スキップ) & フロントエンドビルド
+     - Step 2〜4 失敗時の自動ロールバック (プロセス継続稼働)
+     - Step 5: 完了記録・3秒待機・終了コード 42 による再起動トリガー
+  4. バックアップ世代からの手動ロールバック (`start_rollback`)
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import os
+import re
+import secrets
+import shutil
+import subprocess
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Optional
+
+import httpx
+from core.config import APP_VERSION, settings
+from core.logging import get_logger
+from core.platform_utils import is_termux
+from database import AsyncSessionLocal
+from fastapi import HTTPException, Request, UploadFile, status
+from models import ImportSession, MinecraftServer, Notification, User
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from services import audit_service
+from services.audit_service import AuditAction
+from services.minecraft import MinecraftManager
+from services.minecraft_control import perform_server_stop
+from services.notification_service import NotificationService
+from services.task_manager import TaskManager
+from services.update_archive import (
+    APP_CODE_DIRS,
+    APP_CODE_FILES,
+    APP_CODE_TARGETS,
+    CLEAN_SYNC_DIRS,
+    REQUIRED_ARCHIVE_FILES,
+    UpdateValidationError,
+    apply_clean_sync,
+    compute_file_sha256,
+    create_lightweight_snapshot,
+    inspect_archive_file,
+    is_protected_rel_path,
+    iter_whitelisted_files,
+    load_latest_backup_manifest,
+    prune_old_backups,
+    resolve_sqlite_db_path,
+    restore_from_snapshot,
+    safe_extract_archive,
+)
+
+__all__ = [
+    "APP_CODE_DIRS",
+    "APP_CODE_FILES",
+    "APP_CODE_TARGETS",
+    "CLEAN_SYNC_DIRS",
+    "REQUIRED_ARCHIVE_FILES",
+    "PROJECT_ROOT",
+    "RESTART_EXIT_CODE",
+    "UpdateValidationError",
+    "apply_uploaded_update_zip",
+    "check_for_updates",
+    "compare_versions",
+    "get_current_version",
+    "get_running_server_ids",
+    "get_update_job_status",
+    "inspect_uploaded_update_zip",
+    "invalidate_update_cache",
+    "is_newer_version",
+    "is_protected_rel_path",
+    "iter_whitelisted_files",
+    "normalize_version",
+    "prune_old_backups",
+    "start_online_update",
+    "start_rollback",
+    "wait_for_active_job",
+]
+
+logger = get_logger(__name__)
+
+PROJECT_ROOT: Path = Path(__file__).resolve().parent.parent.parent
+MIN_FREE_DISK_BYTES: int = 500 * 1024 * 1024  # 500 MiB
+RESTART_EXIT_CODE: int = 42
+RESTART_DELAY_SECONDS: float = 3.0
+OFFLINE_CACHE_MAX_TTL_SECONDS: int = 60
+
+_UPLOAD_TOKEN_RE = re.compile(r"^[0-9a-f]{32}$")
+_ACTIVE_IMPORT_STATUSES = ("uploading", "extracting", "processing", "registering")
+_HTTP_413 = getattr(status, "HTTP_413_CONTENT_TOO_LARGE", 413)
+
+# 排他ロックとジョブ状態管理
+_update_lock = asyncio.Lock()
+_active_job_task: Optional[asyncio.Task[Any]] = None
+_active_update_state: dict[str, Any] = {
+    "status": "idle",  # "idle" | "running" | "completed" | "failed"
+    "mode": None,
+    "task_id": None,
+    "notification_id": None,
+    "current_version": None,
+    "target_version": None,
+    "progress": 0,
+    "step": None,
+    "detail": "",
+    "error": None,
+    "rolled_back": False,
+    "updated_at": None,
+}
+
+# オンライン更新確認キャッシュ
+_check_cache: Optional[dict[str, Any]] = None
+_check_cache_monotonic: float = 0.0
+
+
+# ── バージョン取得・SemVer比較ヘルパー ──────────────────────────────────
+
+
+def _resolve_root(project_root: Optional[Path] = None) -> Path:
+    return (project_root or PROJECT_ROOT).resolve()
+
+
+def get_current_version(project_root: Optional[Path] = None) -> str:
+    """`data/app-info.json` から現在のアプリケーションバージョンを取得する。"""
+    root = _resolve_root(project_root)
+    app_info_path = root / "data" / "app-info.json"
+    if app_info_path.is_file():
+        try:
+            raw = json.loads(app_info_path.read_text(encoding="utf-8-sig"))
+            ver = str(raw.get("version") or "").strip()
+            if ver:
+                return normalize_version(ver)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Failed to read version from %s: %s", app_info_path, exc)
+    return normalize_version(APP_VERSION)
+
+
+def normalize_version(raw: str) -> str:
+    """先頭の `v` / `V` や前後の空白を除去してバージョン文字列を正規化する。"""
+    cleaned = (raw or "").strip()
+    if cleaned.startswith(("v", "V")) and len(cleaned) > 1 and cleaned[1].isdigit():
+        cleaned = cleaned[1:]
+    return cleaned
+
+
+def _semver_sort_key(raw: str) -> tuple[tuple[int, ...], int, tuple[tuple[int, Any], ...]]:
+    norm = normalize_version(raw)
+    without_build = norm.split("+", 1)[0]
+    if "-" in without_build:
+        core_part, pre_part = without_build.split("-", 1)
+    else:
+        core_part, pre_part = without_build, ""
+
+    nums: list[int] = []
+    for seg in core_part.split("."):
+        digits = re.match(r"^(\d+)", seg)
+        nums.append(int(digits.group(1)) if digits else 0)
+    while len(nums) < 3:
+        nums.append(0)
+
+    if not pre_part:
+        return (tuple(nums), 1, ())
+
+    pre_tokens: list[tuple[int, Any]] = []
+    for token in pre_part.split("."):
+        if token.isdigit():
+            pre_tokens.append((0, int(token)))
+        else:
+            pre_tokens.append((1, token))
+    return (tuple(nums), 0, tuple(pre_tokens))
+
+
+def compare_versions(candidate: str, current: str) -> int:
+    """`candidate` と `current` を比較し、新しいなら `1`、同一なら `0`、古いなら `-1` を返す。"""
+    k_cand = _semver_sort_key(candidate)
+    k_curr = _semver_sort_key(current)
+    if k_cand > k_curr:
+        return 1
+    if k_cand < k_curr:
+        return -1
+    return 0
+
+
+def is_newer_version(candidate: str, current: str) -> bool:
+    """`candidate` が `current` より新しいバージョンであれば True。"""
+    return compare_versions(candidate, current) > 0
+
+
+def invalidate_update_cache() -> None:
+    """更新確認キャッシュを破棄する。"""
+    global _check_cache, _check_cache_monotonic
+    _check_cache = None
+    _check_cache_monotonic = 0.0
+
+
+def get_update_job_status() -> dict[str, Any]:
+    """現在または直近の更新/ロールバックジョブの状態スナップショットを返す。"""
+    return dict(_active_update_state)
+
+
+async def wait_for_active_job(timeout: float = 60.0) -> Optional[dict[str, Any]]:
+    """実行中の非同期更新/ロールバックタスクがあれば完了まで待機する (テスト・制御用)。"""
+    task = _active_job_task
+    if task is not None and not task.done():
+        await asyncio.wait_for(asyncio.shield(task), timeout=timeout)
+    return get_update_job_status()
+
+
+def _set_job_state(**updates: Any) -> None:
+    _active_update_state.update(updates)
+    _active_update_state["updated_at"] = datetime.now(timezone.utc).isoformat()
+
+
+# ── 稼働中サーバー・競合タスク・環境チェック ────────────────────────────
+
+
+async def get_running_server_ids(db: Optional[AsyncSession] = None) -> list[str]:
+    """現在稼働中 (running / starting / stopping) の Minecraft サーバー ID 一覧を返す。"""
+    running_ids: set[str] = set()
+    for srv_id, proc in MinecraftManager.all().items():
+        if getattr(proc, "status", None) in ("running", "starting", "stopping"):
+            running_ids.add(srv_id)
+
+    async def _query_db(session: AsyncSession) -> None:
+        res = await session.execute(
+            select(MinecraftServer.id).where(MinecraftServer.status.in_(["running", "starting"]))
+        )
+        for (sid,) in res.all():
+            proc = MinecraftManager.get(sid)
+            # プロセス管理側に登録済みで明確に stopped の場合は除外
+            if proc is not None and getattr(proc, "status", None) == "stopped":
+                continue
+            running_ids.add(sid)
+
+    try:
+        if db is not None:
+            await _query_db(db)
+        else:
+            async with AsyncSessionLocal() as session:
+                await _query_db(session)
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("Could not query running servers from DB: %s", exc)
+
+    return sorted(running_ids)
+
+
+async def _find_conflicting_tasks(
+    db: Optional[AsyncSession] = None,
+    *,
+    exclude_task_id: Optional[str] = None,
+) -> list[str]:
+    """実行中の重要バックグラウンドタスク・インポートセッションがあれば説明リストを返す。"""
+    conflicts: list[str] = []
+    for t in TaskManager.list_all():
+        if t.id == exclude_task_id:
+            continue
+        if t.status == "running":
+            conflicts.append(f"task:{t.type}({t.label})")
+
+    async def _query_imports(session: AsyncSession) -> None:
+        res = await session.execute(
+            select(ImportSession.id, ImportSession.status).where(
+                ImportSession.deleted_at.is_(None),
+                ImportSession.status.in_(_ACTIVE_IMPORT_STATUSES),
+            )
+        )
+        for imp_id, imp_status in res.all():
+            conflicts.append(f"import_session:{imp_id}({imp_status})")
+
+    try:
+        if db is not None:
+            await _query_imports(db)
+        else:
+            async with AsyncSessionLocal() as session:
+                await _query_imports(session)
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("Could not query ImportSession during preflight: %s", exc)
+
+    return conflicts
+
+
+def _resolve_build_tools() -> tuple[Optional[str], Optional[str]]:
+    """PATH 上の `node` および `npm` 実行ファイルを解決する。"""
+    node_bin = shutil.which("node")
+    npm_bin = shutil.which("npm")
+    return node_bin, npm_bin
+
+
+def _get_free_disk_bytes(target_dir: Path) -> int:
+    """対象ディレクトリの空きディスク容量 (bytes) を返す。"""
+    check_path = target_dir if target_dir.exists() else target_dir.parent
+    usage = shutil.disk_usage(check_path)
+    return int(usage.free)
+
+
+def _build_github_headers(current_version: str, *, accept: str = "application/vnd.github+json") -> dict[str, str]:
+    """GitHub API 通信用ヘッダーを組み立てる (GITHUB_TOKEN は設定時のみ付与しログには絶対出力しない)。"""
+    headers = {
+        "Accept": accept,
+        "User-Agent": f"SectorTail/{current_version}",
+        "X-GitHub-Api-Version": "2022-11-28",
+    }
+    token = (settings.GITHUB_TOKEN or "").strip()
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    return headers
+
+
+def _select_release_archive_url(payload: dict[str, Any], latest_version: str, raw_tag: str) -> Optional[str]:
+    """GitHub Release ペイロードから更新用 ZIP アセットのダウンロード URL を選択する。"""
+    assets = payload.get("assets")
+    if isinstance(assets, list):
+        preferred_names = {
+            f"sectortail-v{latest_version.lower()}.zip",
+            f"sectortail-{raw_tag.lower()}.zip",
+            f"sectortail-{latest_version.lower()}.zip",
+        }
+        # 第1優先: SectorTail-v{version}.zip
+        for asset in assets:
+            if not isinstance(asset, dict):
+                continue
+            name = str(asset.get("name") or "").strip().lower()
+            dl_url = str(asset.get("browser_download_url") or "").strip()
+            if name in preferred_names and dl_url:
+                return dl_url
+
+        # 第2優先: 任意の .zip アセット (.sha256 等は除外)
+        for asset in assets:
+            if not isinstance(asset, dict):
+                continue
+            name = str(asset.get("name") or "").strip().lower()
+            dl_url = str(asset.get("browser_download_url") or "").strip()
+            if name.endswith(".zip") and dl_url:
+                return dl_url
+
+    zipball = str(payload.get("zipball_url") or "").strip()
+    return zipball or None
+
+
+# ── 3. オンライン更新確認＆オフライン耐性 ───────────────────────────────
+
+
+async def check_for_updates(
+    force_refresh: bool = False,
+    *,
+    db: Optional[AsyncSession] = None,
+    project_root: Optional[Path] = None,
+) -> dict[str, Any]:
+    """GitHub Releases から最新バージョンを確認する。
+
+    - HTTP 404 (リリース未公開): エラーにせず `release_published=False, is_offline=False` を返す。
+    - 接続不可 / タイムアウト / DNS失敗 (オフライン): 例外を送出せず `is_offline=True` を返す。
+    """
+    global _check_cache, _check_cache_monotonic
+
+    root = _resolve_root(project_root)
+    current_version = get_current_version(root)
+    latest_backup = load_latest_backup_manifest(root)
+    running_ids = await get_running_server_ids(db)
+
+    local_context = {
+        "current_version": current_version,
+        "can_rollback": latest_backup is not None,
+        "last_backup_version": latest_backup.get("version") if latest_backup else None,
+        "last_backup_at": latest_backup.get("created_at") if latest_backup else None,
+        "running_servers_count": len(running_ids),
+    }
+
+    now_mono = time.monotonic()
+    ttl = int(settings.UPDATE_CHECK_CACHE_TTL)
+    if not force_refresh and _check_cache is not None and ttl > 0:
+        effective_ttl = min(ttl, OFFLINE_CACHE_MAX_TTL_SECONDS) if _check_cache.get("is_offline") else ttl
+        if (now_mono - _check_cache_monotonic) < effective_ttl:
+            cached = dict(_check_cache)
+            cached.update(local_context)
+            if cached.get("release_published"):
+                cached["has_update"] = is_newer_version(str(cached["latest_version"]), current_version)
+            else:
+                cached["latest_version"] = current_version
+                cached["has_update"] = False
+            return cached
+
+    api_url = f"{settings.GITHUB_API_BASE_URL.rstrip('/')}/repos/{settings.GITHUB_REPO.strip('/')}/releases/latest"
+    headers = _build_github_headers(current_version)
+    checked_at = datetime.now(timezone.utc).isoformat()
+
+    result: dict[str, Any]
+    try:
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(10.0, connect=5.0),
+            follow_redirects=True,
+        ) as client:
+            resp = await client.get(api_url, headers=headers)
+
+        if resp.status_code == 200:
+            payload = resp.json()
+            raw_tag = str(payload.get("tag_name") or "").strip()
+            latest_version = normalize_version(raw_tag) or current_version
+            download_url = _select_release_archive_url(payload, latest_version, raw_tag)
+            raw_html_url = str(payload.get("html_url") or "").strip()
+            safe_html_url = (
+                raw_html_url if raw_html_url.lower().startswith(("https://", "http://")) else None
+            )
+            result = {
+                **local_context,
+                "latest_version": latest_version,
+                "has_update": is_newer_version(latest_version, current_version),
+                "release_published": True,
+                "is_offline": False,
+                "offline_reason": None,
+                "release_name": payload.get("name") or raw_tag or f"v{latest_version}",
+                "release_notes": payload.get("body") or "",
+                "published_at": payload.get("published_at"),
+                "html_url": safe_html_url,
+                "download_url": download_url,
+                "checked_at": checked_at,
+            }
+        elif resp.status_code == 404:
+            logger.debug("No published GitHub release found for %s (HTTP 404).", settings.GITHUB_REPO)
+            result = {
+                **local_context,
+                "latest_version": current_version,
+                "has_update": False,
+                "release_published": False,
+                "is_offline": False,
+                "offline_reason": None,
+                "release_name": None,
+                "release_notes": "",
+                "published_at": None,
+                "html_url": None,
+                "download_url": None,
+                "checked_at": checked_at,
+            }
+        else:
+            reason = f"GitHub API returned HTTP {resp.status_code}"
+            logger.warning("Update check received non-200 status from GitHub API: %s", reason)
+            result = {
+                **local_context,
+                "latest_version": current_version,
+                "has_update": False,
+                "release_published": False,
+                "is_offline": True,
+                "offline_reason": reason,
+                "release_name": None,
+                "release_notes": "",
+                "published_at": None,
+                "html_url": None,
+                "download_url": None,
+                "checked_at": checked_at,
+            }
+    except (httpx.RequestError, OSError, ValueError) as exc:
+        reason = f"{type(exc).__name__}: {str(exc).splitlines()[0] if str(exc) else 'network unreachable'}"
+        logger.info("Update check running in offline fallback mode (%s).", reason)
+        result = {
+            **local_context,
+            "latest_version": current_version,
+            "has_update": False,
+            "release_published": False,
+            "is_offline": True,
+            "offline_reason": reason[:240],
+            "release_name": None,
+            "release_notes": "",
+            "published_at": None,
+            "html_url": None,
+            "download_url": None,
+            "checked_at": checked_at,
+        }
+
+    _check_cache = dict(result)
+    _check_cache_monotonic = time.monotonic()
+    return result
+
+
+# ── 4. オフラインZIP手動アップロード＆事前検査 ───────────────────────────
+
+
+def _cleanup_old_uploaded_zips(staging_dir: Path, *, keep_token: Optional[str] = None) -> None:
+    """`data/update_staging/` 内の古い未適用 `uploaded_*` ファイルを削除する。"""
+    if not staging_dir.is_dir():
+        return
+    keep_names = set()
+    if keep_token:
+        keep_names.add(f"uploaded_{keep_token}.zip")
+        keep_names.add(f"uploaded_{keep_token}.meta.json")
+
+    for entry in staging_dir.glob("uploaded_*"):
+        if entry.name in keep_names:
+            continue
+        if entry.is_file():
+            try:
+                entry.unlink()
+            except OSError:
+                pass
+
+
+async def inspect_uploaded_update_zip(
+    upload_file: UploadFile,
+    *,
+    project_root: Optional[Path] = None,
+) -> dict[str, Any]:
+    """アップロードされた `.zip` をストリーム保存し、破損・Zip Slip・構造・バージョンを事前検査する。"""
+    if _update_lock.locked():
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Another system update or rollback is currently running.",
+        )
+
+    root = _resolve_root(project_root)
+    staging_dir = root / "data" / "update_staging"
+    staging_dir.mkdir(parents=True, exist_ok=True)
+
+    # 古い未適用の uploaded_*.zip を自動クリーンアップ
+    _cleanup_old_uploaded_zips(staging_dir)
+
+    upload_token = secrets.token_hex(16)
+    zip_path = staging_dir / f"uploaded_{upload_token}.zip"
+    meta_path = staging_dir / f"uploaded_{upload_token}.meta.json"
+    max_bytes = int(settings.UPDATE_MAX_ZIP_SIZE_MB) * 1024 * 1024
+
+    written_bytes = 0
+    try:
+        with zip_path.open("wb") as out_f:
+            while True:
+                chunk = await upload_file.read(65536)
+                if not chunk:
+                    break
+                written_bytes += len(chunk)
+                if written_bytes > max_bytes:
+                    out_f.close()
+                    zip_path.unlink(missing_ok=True)
+                    raise HTTPException(
+                        status_code=_HTTP_413,
+                        detail=f"Update archive exceeds maximum allowed size ({settings.UPDATE_MAX_ZIP_SIZE_MB} MB).",
+                    )
+                out_f.write(chunk)
+    except HTTPException:
+        zip_path.unlink(missing_ok=True)
+        raise
+    except Exception as exc:  # noqa: BLE001
+        zip_path.unlink(missing_ok=True)
+        logger.error("Failed while saving uploaded update ZIP: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Failed to read uploaded archive stream.",
+        ) from exc
+    finally:
+        await upload_file.close()
+
+    if written_bytes == 0:
+        zip_path.unlink(missing_ok=True)
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Uploaded file is empty.",
+        )
+
+    try:
+        archive_info = await asyncio.to_thread(inspect_archive_file, zip_path)
+    except UpdateValidationError as exc:
+        zip_path.unlink(missing_ok=True)
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+
+    current_version = get_current_version(root)
+    target_version = normalize_version(archive_info["target_version"])
+    cmp_val = compare_versions(target_version, current_version)
+    inspected_at = datetime.now(timezone.utc).isoformat()
+    safe_filename = Path(upload_file.filename or "update.zip").name
+
+    inspection_result = {
+        "valid": True,
+        "upload_token": upload_token,
+        "filename": safe_filename,
+        "size_bytes": written_bytes,
+        "file_size": written_bytes,
+        "current_version": current_version,
+        "target_version": target_version,
+        "app_name": archive_info["app_name"],
+        "entries_count": archive_info["entries_count"],
+        "is_newer": cmp_val > 0,
+        "is_same_version": cmp_val == 0,
+        "is_downgrade": cmp_val < 0,
+        "inspected_at": inspected_at,
+    }
+    meta_path.write_text(json.dumps(inspection_result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    logger.info(
+        "Inspected uploaded update archive %s (size=%d bytes, current=%s, target=%s)",
+        safe_filename,
+        written_bytes,
+        current_version,
+        target_version,
+    )
+    return inspection_result
+
+
+# ── 5. 共通の安全更新パイプライン・コマンド実行ヘルパー ──────────────────
+
+
+def _run_cmd_sync(
+    argv: list[str],
+    *,
+    cwd: Path,
+    extra_env: Optional[dict[str, str]] = None,
+    timeout: int = 900,
+) -> tuple[int, str]:
+    env = os.environ.copy()
+    if extra_env:
+        env.update(extra_env)
+
+    completed = subprocess.run(
+        argv,
+        cwd=str(cwd),
+        env=env,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=timeout,
+        check=False,
+    )
+    combined_output = ((completed.stdout or "") + "\n" + (completed.stderr or "")).strip()
+    return completed.returncode, combined_output
+
+
+async def _run_cmd(
+    argv: list[str],
+    *,
+    cwd: Path,
+    extra_env: Optional[dict[str, str]] = None,
+    timeout: int = 900,
+) -> tuple[int, str]:
+    """外部コマンドを非同期スレッド経由で安全に実行し `(returncode, output)` を返す。"""
+    return await asyncio.to_thread(
+        _run_cmd_sync,
+        argv,
+        cwd=cwd,
+        extra_env=extra_env,
+        timeout=timeout,
+    )
+
+
+async def _verify_python_environment(root: Path, req_path: Path) -> tuple[bool, str]:
+    """`pip install` 失敗時 (オフライン等) に既存 Python 環境で要件と import が充足されているか検証する。"""
+    check_script = (
+        "import importlib.metadata as md, pathlib, re, sys\n"
+        "req_file = pathlib.Path(sys.argv[1])\n"
+        "missing = []\n"
+        "if req_file.is_file():\n"
+        "    for raw in req_file.read_text(encoding='utf-8').splitlines():\n"
+        "        line = raw.split('#', 1)[0].strip()\n"
+        "        if not line or line.startswith('-'):\n"
+        "            continue\n"
+        "        pkg = re.split(r'[<>=!~;\\[]', line, maxsplit=1)[0].strip()\n"
+        "        if not pkg:\n"
+        "            continue\n"
+        "        try:\n"
+        "            md.distribution(pkg)\n"
+        "        except md.PackageNotFoundError:\n"
+        "            missing.append(pkg)\n"
+        "if missing:\n"
+        "    print('Missing distributions: ' + ', '.join(missing))\n"
+        "    sys.exit(1)\n"
+        "import main\n"
+    )
+    py_path = f"{root}{os.pathsep}{root / 'backend'}"
+    code, out = await _run_cmd(
+        [sys.executable, "-c", check_script, str(req_path)],
+        cwd=root / "backend",
+        extra_env={"PYTHONPATH": py_path},
+        timeout=60,
+    )
+    return code == 0, out
+
+
+async def _download_release_zip(url: str, dest_zip: Path, current_version: str) -> None:
+    """GitHub Release から更新用 ZIP をサイズ上限付きでストリームダウンロードする。"""
+    dest_zip.parent.mkdir(parents=True, exist_ok=True)
+    max_bytes = int(settings.UPDATE_MAX_ZIP_SIZE_MB) * 1024 * 1024
+    headers = _build_github_headers(current_version, accept="application/octet-stream, application/vnd.github+json;q=0.9, */*;q=0.8")
+
+    downloaded = 0
+    async with httpx.AsyncClient(
+        timeout=httpx.Timeout(120.0, connect=10.0),
+        follow_redirects=True,
+    ) as client:
+        async with client.stream("GET", url, headers=headers) as resp:
+            if resp.status_code != 200:
+                raise RuntimeError(f"Failed to download release archive (HTTP {resp.status_code}).")
+            with dest_zip.open("wb") as out_f:
+                async for chunk in resp.aiter_bytes(chunk_size=65536):
+                    downloaded += len(chunk)
+                    if downloaded > max_bytes:
+                        raise RuntimeError(
+                            f"Downloaded archive exceeds UPDATE_MAX_ZIP_SIZE_MB ({settings.UPDATE_MAX_ZIP_SIZE_MB} MB)."
+                        )
+                    out_f.write(chunk)
+
+    if downloaded == 0:
+        raise RuntimeError("Downloaded release archive was empty.")
+
+
+def _select_python_requirements_rel(root: Path) -> str:
+    if is_termux() and (root / "backend" / "requirements-termux.txt").is_file():
+        return "backend/requirements-termux.txt"
+    return "backend/requirements.txt"
+
+
+async def _run_smart_dependencies_and_build(
+    root: Path,
+    *,
+    node_bin: str,
+    npm_bin: str,
+    pre_py_hash: Optional[str],
+    pre_pkg_lock_hash: Optional[str],
+    pre_pkg_json_hash: Optional[str],
+    task_id: str,
+) -> dict[str, bool]:
+    """Step 4: ハッシュ比較に基づくスマート依存関係インストールとフロントエンド本番ビルド。"""
+    req_rel = _select_python_requirements_rel(root)
+    req_abs = root / req_rel
+    post_py_hash = compute_file_sha256(req_abs)
+
+    pip_executed = False
+    if post_py_hash is not None and post_py_hash != pre_py_hash:
+        TaskManager.update(task_id, 60, "Installing updated Python dependencies...")
+        _set_job_state(progress=60, step="pip_install", detail="Installing Python dependencies")
+        logger.info("Python requirements (%s) changed; running pip install.", req_rel)
+        rc, out = await _run_cmd(
+            [sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "-r", str(req_abs)],
+            cwd=root,
+            timeout=600,
+        )
+        pip_executed = True
+        if rc != 0:
+            logger.warning("pip install exited with code %d; checking existing environment compatibility.", rc)
+            ok_env, verify_out = await _verify_python_environment(root, req_abs)
+            if not ok_env:
+                raise RuntimeError(
+                    f"pip install failed (code {rc}) and current environment lacks required packages: {verify_out or out[-400:]}"
+                )
+            logger.info("Existing Python environment satisfies requirements despite offline pip failure.")
+    else:
+        logger.info("Python requirements (%s) unchanged; skipping pip install.", req_rel)
+
+    # アプリ基本情報のフロントエンド同期
+    sync_script = root / "frontend" / "scripts" / "sync-app-info.js"
+    if sync_script.is_file():
+        TaskManager.update(task_id, 70, "Synchronizing app-info metadata...")
+        _set_job_state(progress=70, step="sync_app_info", detail="Synchronizing app-info.json")
+        rc, out = await _run_cmd([node_bin, str(sync_script)], cwd=root, timeout=120)
+        if rc != 0:
+            raise RuntimeError(f"sync-app-info.js failed (code {rc}): {out[-400:]}")
+
+    # Node 依存関係のハッシュ比較
+    post_pkg_lock_hash = compute_file_sha256(root / "frontend" / "package-lock.json")
+    post_pkg_json_hash = compute_file_sha256(root / "frontend" / "package.json")
+    node_modules_exists = (root / "frontend" / "node_modules").is_dir()
+    node_deps_unchanged = (post_pkg_lock_hash == pre_pkg_lock_hash) and (post_pkg_json_hash == pre_pkg_json_hash)
+
+    npm_executed = False
+    if node_deps_unchanged and node_modules_exists:
+        logger.info("Frontend package-lock.json / package.json unchanged and node_modules exists; skipping npm install.")
+    else:
+        TaskManager.update(task_id, 78, "Installing frontend Node dependencies...")
+        _set_job_state(progress=78, step="npm_install", detail="Installing frontend dependencies")
+        logger.info("Frontend dependencies changed or node_modules missing; running npm install.")
+        rc, out = await _run_cmd(
+            [npm_bin, "install", "--prefer-offline", "--no-audit", "--no-fund"],
+            cwd=root / "frontend",
+            timeout=900,
+        )
+        npm_executed = True
+        if rc != 0:
+            raise RuntimeError(f"npm install failed (code {rc}): {out[-500:]}")
+
+    # Next.js 本番ビルド
+    TaskManager.update(task_id, 88, "Building frontend production bundle...")
+    _set_job_state(progress=88, step="npm_build", detail="Building frontend production bundle")
+    rc, out = await _run_cmd(
+        [npm_bin, "run", "build"],
+        cwd=root / "frontend",
+        extra_env={"NEXT_TELEMETRY_DISABLED": "1", "NODE_ENV": "production"},
+        timeout=1200,
+    )
+    if rc != 0:
+        raise RuntimeError(f"Frontend production build failed (code {rc}): {out[-600:]}")
+
+    return {"pip_executed": pip_executed, "npm_executed": npm_executed}
+
+
+def _trigger_restart_exit(exit_code: int = RESTART_EXIT_CODE) -> None:
+    """ログバッファを確実にフラッシュした上で終了コード 42 でプロセスを終了させる。"""
+    logger.info("Triggering SectorTail process exit with code %d for update restart.", exit_code)
+    try:
+        for handler in logging.getLogger().handlers:
+            try:
+                handler.flush()
+            except Exception:  # noqa: BLE001
+                pass
+    finally:
+        os._exit(exit_code)
+
+
+async def _record_audit_and_notification_final(
+    *,
+    actor_id: Optional[str],
+    actor_username: Optional[str],
+    ip_address: str,
+    action: str,
+    target: str,
+    detail: dict[str, Any],
+    notif_id: str,
+    notif_type: str,
+    notif_title: str,
+    notif_status: str,
+    notif_message: str,
+    notif_progress: int,
+) -> None:
+    """DB 復元後でも確実に監査ログと完了/失敗通知が永続化されるよう独立セッションで記録する。"""
+    try:
+        async with AsyncSessionLocal() as session:
+            actor_obj: Optional[User] = None
+            if actor_id:
+                res = await session.execute(select(User).where(User.id == actor_id))
+                actor_obj = res.scalar_one_or_none()
+
+            if actor_obj is None and actor_username:
+                detail = {**detail, "actor_username": actor_username}
+
+            audit_service.record(
+                session,
+                action,
+                actor=actor_obj,
+                target=target,
+                detail=detail,
+                ip_address=ip_address,
+            )
+            await session.commit()
+
+            existing_notif = await session.execute(select(Notification.id).where(Notification.id == notif_id))
+            if existing_notif.scalar_one_or_none() is not None:
+                await NotificationService.update(
+                    session,
+                    id=notif_id,
+                    progress=notif_progress,
+                    status=notif_status,
+                    message=notif_message,
+                )
+            else:
+                await NotificationService.create(
+                    session,
+                    type=notif_type,
+                    title=notif_title,
+                    message=notif_message,
+                    user_id=actor_obj.id if actor_obj else None,
+                    status=notif_status,
+                    progress=notif_progress,
+                )
+    except Exception as exc:  # noqa: BLE001
+        logger.error("Failed to record post-update audit/notification: %s", exc)
+
+
+async def _stop_all_running_servers_gracefully(task_id: str) -> None:
+    running_ids = await get_running_server_ids()
+    if not running_ids:
+        return
+    TaskManager.update(task_id, 8, f"Stopping {len(running_ids)} running Minecraft server(s)...")
+    _set_job_state(progress=8, step="stop_servers", detail=f"Stopping {len(running_ids)} running server(s)")
+    async with AsyncSessionLocal() as session:
+        for srv_id in running_ids:
+            res = await perform_server_stop(session, srv_id)
+            if not res.ok:
+                raise RuntimeError(f"Failed to stop running Minecraft server '{srv_id}': {res.message}")
+
+
+async def _preflight_validate_or_raise(
+    db: AsyncSession,
+    root: Path,
+    *,
+    stop_running_servers: bool,
+) -> tuple[str, str]:
+    """HTTP リクエスト受付時の即時プリフライト検証。失敗時は適切な HTTPException を送出する。"""
+    running_ids = await get_running_server_ids(db)
+    if running_ids and not stop_running_servers:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                f"Minecraft server(s) are currently running ({len(running_ids)} active). "
+                "Stop them first or set stop_running_servers=true."
+            ),
+        )
+
+    conflicts = await _find_conflicting_tasks(db)
+    if conflicts:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Cannot start update while critical tasks are running: {', '.join(conflicts[:3])}",
+        )
+
+    node_bin, npm_bin = _resolve_build_tools()
+    if not node_bin or not npm_bin:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Required build tools ('node' and 'npm') were not found in PATH.",
+        )
+
+    free_bytes = _get_free_disk_bytes(root)
+    if free_bytes < MIN_FREE_DISK_BYTES:
+        free_mb = free_bytes // (1024 * 1024)
+        raise HTTPException(
+            status_code=status.HTTP_507_INSUFFICIENT_STORAGE,
+            detail=f"Insufficient free disk space ({free_mb} MB available; at least 500 MB required).",
+        )
+
+    return node_bin, npm_bin
+
+
+async def _execute_update_pipeline(
+    *,
+    mode: str,  # "online" | "manual_zip"
+    root: Path,
+    current_version: str,
+    target_version: str,
+    source_zip_path: Optional[Path],
+    download_url: Optional[str],
+    stop_running_servers: bool,
+    node_bin: str,
+    npm_bin: str,
+    task_id: str,
+    notif_id: str,
+    actor_id: Optional[str],
+    actor_username: Optional[str],
+    ip_address: str,
+) -> None:
+    """オンライン更新・手動ZIP更新共通の非同期安全更新パイプライン。"""
+    staging_dir = root / "data" / "update_staging"
+    snapshot_manifest: Optional[dict[str, Any]] = None
+    db_path = resolve_sqlite_db_path(root)
+
+    async with _update_lock:
+        try:
+            _set_job_state(
+                status="running",
+                mode=mode,
+                task_id=task_id,
+                notification_id=notif_id,
+                current_version=current_version,
+                target_version=target_version,
+                progress=5,
+                step="preflight",
+                detail="Running preflight checks",
+                error=None,
+                rolled_back=False,
+            )
+
+            # Step 0: 稼働中サーバーの停止 & 再確認
+            if stop_running_servers:
+                await _stop_all_running_servers_gracefully(task_id)
+            else:
+                still_running = await get_running_server_ids()
+                if still_running:
+                    raise RuntimeError("Minecraft servers started before update lock acquisition; aborting.")
+
+            conflicts = await _find_conflicting_tasks(exclude_task_id=task_id)
+            if conflicts:
+                raise RuntimeError(f"Conflicting background tasks detected: {', '.join(conflicts)}")
+
+            if _get_free_disk_bytes(root) < MIN_FREE_DISK_BYTES:
+                raise RuntimeError("Insufficient free disk space (< 500 MB).")
+
+            # Step 1: 軽量スナップショット作成 (直近2世代保持)
+            TaskManager.update(task_id, 18, "Creating lightweight snapshot backup...")
+            _set_job_state(progress=18, step="snapshot", detail="Creating lightweight backup snapshot")
+            snapshot_manifest = await asyncio.to_thread(
+                create_lightweight_snapshot,
+                root,
+                current_version,
+                db_path=db_path,
+                keep_generations=2,
+            )
+
+        except Exception as pre_exc:  # noqa: BLE001
+            err_msg = str(pre_exc)
+            logger.error("Update aborted before code modification: %s", err_msg)
+            TaskManager.error(task_id, err_msg)
+            _set_job_state(status="failed", step="aborted", detail=err_msg, error=err_msg, rolled_back=False)
+            await _record_audit_and_notification_final(
+                actor_id=actor_id,
+                actor_username=actor_username,
+                ip_address=ip_address,
+                action=AuditAction.SYSTEM_UPDATE_FAILED,
+                target=f"{current_version}->{target_version}",
+                detail={"mode": mode, "stage": "preflight_or_snapshot", "error": err_msg},
+                notif_id=notif_id,
+                notif_type="system_update",
+                notif_title="SectorTail Update",
+                notif_status="failed",
+                notif_message=err_msg,
+                notif_progress=0,
+            )
+            return
+
+        # Step 2〜4: コード展開・適用・ビルド (失敗時は必ず自動ロールバック)
+        try:
+            req_rel = _select_python_requirements_rel(root)
+            pre_py_hash = compute_file_sha256(root / req_rel)
+            pre_pkg_lock_hash = compute_file_sha256(root / "frontend" / "package-lock.json")
+            pre_pkg_json_hash = compute_file_sha256(root / "frontend" / "package.json")
+
+            staging_dir.mkdir(parents=True, exist_ok=True)
+            if mode == "online":
+                if not download_url:
+                    raise RuntimeError("Missing release download URL for online update.")
+                TaskManager.update(task_id, 32, f"Downloading SectorTail v{target_version}...")
+                _set_job_state(progress=32, step="download", detail=f"Downloading v{target_version}")
+                archive_path = staging_dir / "downloaded_release.zip"
+                await _download_release_zip(download_url, archive_path, current_version)
+            else:
+                if source_zip_path is None or not source_zip_path.is_file():
+                    raise RuntimeError("Uploaded update ZIP archive is missing.")
+                archive_path = source_zip_path
+
+            TaskManager.update(task_id, 44, "Validating and extracting update archive...")
+            _set_job_state(progress=44, step="extract", detail="Extracting and verifying archive")
+            extracted_dir = staging_dir / "extracted"
+            await asyncio.to_thread(safe_extract_archive, archive_path, extracted_dir)
+
+            # Step 3: クリーン同期適用
+            TaskManager.update(task_id, 52, "Applying clean program file sync...")
+            _set_job_state(progress=52, step="apply_sync", detail="Synchronizing application files")
+            sync_stats = await asyncio.to_thread(apply_clean_sync, extracted_dir, root)
+
+            # Step 4: スマート依存関係更新 & フロントエンド本番ビルド
+            build_stats = await _run_smart_dependencies_and_build(
+                root,
+                node_bin=node_bin,
+                npm_bin=npm_bin,
+                pre_py_hash=pre_py_hash,
+                pre_pkg_lock_hash=pre_pkg_lock_hash,
+                pre_pkg_json_hash=pre_pkg_json_hash,
+                task_id=task_id,
+            )
+
+        except Exception as apply_exc:  # noqa: BLE001
+            err_msg = str(apply_exc)
+            logger.error("Update failed (%s); starting automatic rollback to %s.", err_msg, current_version)
+            TaskManager.update(task_id, 90, "Update failed; rolling back to previous snapshot...")
+            _set_job_state(progress=90, step="auto_rollback", detail="Restoring previous snapshot", error=err_msg)
+
+            rollback_ok = False
+            try:
+                await asyncio.to_thread(
+                    restore_from_snapshot,
+                    root,
+                    snapshot_manifest,
+                    restore_db=True,
+                    override_db_path=db_path,
+                )
+                sync_script = root / "frontend" / "scripts" / "sync-app-info.js"
+                if sync_script.is_file():
+                    await _run_cmd([node_bin, str(sync_script)], cwd=root, timeout=120)
+                await _run_cmd(
+                    [npm_bin, "run", "build"],
+                    cwd=root / "frontend",
+                    extra_env={"NEXT_TELEMETRY_DISABLED": "1", "NODE_ENV": "production"},
+                    timeout=1200,
+                )
+                rollback_ok = True
+                logger.info("Automatic rollback to %s completed successfully.", current_version)
+            except Exception as rb_exc:  # noqa: BLE001
+                logger.fatal("Automatic rollback encountered an error: %s", rb_exc)
+                err_msg = f"{err_msg} (Auto-rollback error: {rb_exc})"
+            finally:
+                shutil.rmtree(staging_dir, ignore_errors=True)
+
+            TaskManager.error(task_id, err_msg)
+            _set_job_state(
+                status="failed",
+                progress=100,
+                step="failed",
+                detail=err_msg,
+                error=err_msg,
+                rolled_back=rollback_ok,
+            )
+            await _record_audit_and_notification_final(
+                actor_id=actor_id,
+                actor_username=actor_username,
+                ip_address=ip_address,
+                action=AuditAction.SYSTEM_UPDATE_FAILED,
+                target=f"{current_version}->{target_version}",
+                detail={
+                    "mode": mode,
+                    "error": err_msg,
+                    "auto_rolled_back": rollback_ok,
+                    "backup_id": snapshot_manifest.get("backup_id"),
+                },
+                notif_id=notif_id,
+                notif_type="system_update",
+                notif_title="SectorTail Update",
+                notif_status="failed",
+                notif_message=err_msg,
+                notif_progress=100,
+            )
+            return
+
+        # Step 5: 完了記録・ステージング削除・3秒待機後に終了コード 42 で再起動
+        shutil.rmtree(staging_dir, ignore_errors=True)
+        invalidate_update_cache()
+        final_version = get_current_version(root)
+        done_msg = f"Updated SectorTail from v{current_version} to v{final_version}. Restarting..."
+
+        TaskManager.done(task_id, done_msg)
+        _set_job_state(
+            status="completed",
+            target_version=final_version,
+            progress=100,
+            step="completed",
+            detail=done_msg,
+            error=None,
+        )
+        await _record_audit_and_notification_final(
+            actor_id=actor_id,
+            actor_username=actor_username,
+            ip_address=ip_address,
+            action=AuditAction.SYSTEM_UPDATE_COMPLETED,
+            target=f"{current_version}->{final_version}",
+            detail={
+                "mode": mode,
+                "from_version": current_version,
+                "to_version": final_version,
+                "backup_id": snapshot_manifest.get("backup_id"),
+                **sync_stats,
+                **build_stats,
+            },
+            notif_id=notif_id,
+            notif_type="system_update",
+            notif_title="SectorTail Update",
+            notif_status="success",
+            notif_message=done_msg,
+            notif_progress=100,
+        )
+
+        await asyncio.sleep(RESTART_DELAY_SECONDS)
+        _trigger_restart_exit(RESTART_EXIT_CODE)
+
+
+async def _execute_rollback_pipeline(
+    *,
+    root: Path,
+    manifest: dict[str, Any],
+    restore_db: bool,
+    stop_running_servers: bool,
+    node_bin: str,
+    npm_bin: str,
+    task_id: str,
+    notif_id: str,
+    actor_id: Optional[str],
+    actor_username: Optional[str],
+    ip_address: str,
+) -> None:
+    """直前バックアップ世代への手動ロールバック非同期パイプライン。"""
+    current_version = get_current_version(root)
+    target_version = str(manifest.get("version") or "unknown")
+    db_path = resolve_sqlite_db_path(root)
+
+    async with _update_lock:
+        try:
+            _set_job_state(
+                status="running",
+                mode="rollback",
+                task_id=task_id,
+                notification_id=notif_id,
+                current_version=current_version,
+                target_version=target_version,
+                progress=10,
+                step="preflight",
+                detail=f"Preparing rollback to v{target_version}",
+                error=None,
+                rolled_back=False,
+            )
+
+            if stop_running_servers:
+                await _stop_all_running_servers_gracefully(task_id)
+            else:
+                still_running = await get_running_server_ids()
+                if still_running:
+                    raise RuntimeError("Minecraft servers are running; cannot safely rollback.")
+
+            req_rel = _select_python_requirements_rel(root)
+            pre_py_hash = compute_file_sha256(root / req_rel)
+            pre_pkg_lock_hash = compute_file_sha256(root / "frontend" / "package-lock.json")
+            pre_pkg_json_hash = compute_file_sha256(root / "frontend" / "package.json")
+
+            TaskManager.update(task_id, 40, f"Restoring snapshot {manifest.get('backup_id')}...")
+            _set_job_state(progress=40, step="restore_snapshot", detail="Restoring program files and database")
+            restore_stats = await asyncio.to_thread(
+                restore_from_snapshot,
+                root,
+                manifest,
+                restore_db=restore_db,
+                override_db_path=db_path,
+            )
+
+            build_stats = await _run_smart_dependencies_and_build(
+                root,
+                node_bin=node_bin,
+                npm_bin=npm_bin,
+                pre_py_hash=pre_py_hash,
+                pre_pkg_lock_hash=pre_pkg_lock_hash,
+                pre_pkg_json_hash=pre_pkg_json_hash,
+                task_id=task_id,
+            )
+        except Exception as exc:  # noqa: BLE001
+            err_msg = str(exc)
+            logger.error("Manual rollback failed: %s", err_msg)
+            TaskManager.error(task_id, err_msg)
+            _set_job_state(status="failed", progress=100, step="failed", detail=err_msg, error=err_msg)
+            await _record_audit_and_notification_final(
+                actor_id=actor_id,
+                actor_username=actor_username,
+                ip_address=ip_address,
+                action=AuditAction.SYSTEM_ROLLBACK_FAILED,
+                target=f"{current_version}->{target_version}",
+                detail={"backup_id": manifest.get("backup_id"), "restore_db": restore_db, "error": err_msg},
+                notif_id=notif_id,
+                notif_type="system_rollback",
+                notif_title="SectorTail Rollback",
+                notif_status="failed",
+                notif_message=err_msg,
+                notif_progress=100,
+            )
+            return
+
+        invalidate_update_cache()
+        restored_ver = get_current_version(root)
+        done_msg = f"Rolled back SectorTail to v{restored_ver}. Restarting..."
+        TaskManager.done(task_id, done_msg)
+        _set_job_state(
+            status="completed",
+            target_version=restored_ver,
+            progress=100,
+            step="completed",
+            detail=done_msg,
+            error=None,
+            rolled_back=True,
+        )
+        await _record_audit_and_notification_final(
+            actor_id=actor_id,
+            actor_username=actor_username,
+            ip_address=ip_address,
+            action=AuditAction.SYSTEM_ROLLBACK_COMPLETED,
+            target=f"{current_version}->{restored_ver}",
+            detail={
+                "backup_id": manifest.get("backup_id"),
+                "restore_db": restore_db,
+                **restore_stats,
+                **build_stats,
+            },
+            notif_id=notif_id,
+            notif_type="system_rollback",
+            notif_title="SectorTail Rollback",
+            notif_status="success",
+            notif_message=done_msg,
+            notif_progress=100,
+        )
+
+        await asyncio.sleep(RESTART_DELAY_SECONDS)
+        _trigger_restart_exit(RESTART_EXIT_CODE)
+
+
+# ── ルーター向け公開エントリーポイント ──────────────────────────────────
+
+
+async def start_online_update(
+    db: AsyncSession,
+    *,
+    actor: User,
+    stop_running_servers: bool = False,
+    request: Optional[Request] = None,
+    project_root: Optional[Path] = None,
+) -> dict[str, Any]:
+    """GitHub Releases からのオンライン更新を開始する。"""
+    global _active_job_task
+    if _update_lock.locked():
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Another system update or rollback is already in progress.",
+        )
+
+    root = _resolve_root(project_root)
+    check_info = await check_for_updates(force_refresh=True, db=db, project_root=root)
+    if check_info.get("is_offline"):
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Cannot run online update while offline ({check_info.get('offline_reason')}). Use manual ZIP update instead.",
+        )
+    if not check_info.get("release_published") or not check_info.get("download_url"):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No published GitHub release archive is available.",
+        )
+    if not check_info.get("has_update"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="SectorTail is already at the latest version.",
+        )
+
+    node_bin, npm_bin = await _preflight_validate_or_raise(db, root, stop_running_servers=stop_running_servers)
+    current_version = str(check_info["current_version"])
+    target_version = str(check_info["latest_version"])
+    download_url = str(check_info["download_url"])
+    ip_addr = audit_service.client_ip(request)
+
+    audit_service.record(
+        db,
+        AuditAction.SYSTEM_UPDATE_START,
+        actor=actor,
+        target=f"{current_version}->{target_version}",
+        detail={"mode": "online", "stop_running_servers": stop_running_servers},
+        request=request,
+    )
+    await db.commit()
+
+    notif = await NotificationService.create(
+        db,
+        type="system_update",
+        title="SectorTail Update",
+        message=f"Updating SectorTail from v{current_version} to v{target_version}...",
+        user_id=actor.id,
+        status="running",
+        progress=5,
+    )
+    bg_task = TaskManager.create(
+        label=f"SectorTail Update (v{target_version})",
+        task_type="system_update",
+        detail="Starting online update...",
+    )
+
+    _active_job_task = asyncio.create_task(
+        _execute_update_pipeline(
+            mode="online",
+            root=root,
+            current_version=current_version,
+            target_version=target_version,
+            source_zip_path=None,
+            download_url=download_url,
+            stop_running_servers=stop_running_servers,
+            node_bin=node_bin,
+            npm_bin=npm_bin,
+            task_id=bg_task.id,
+            notif_id=notif.id,
+            actor_id=actor.id,
+            actor_username=actor.username,
+            ip_address=ip_addr,
+        )
+    )
+
+    return {
+        "status": "started",
+        "mode": "online",
+        "task_id": bg_task.id,
+        "notification_id": notif.id,
+        "current_version": current_version,
+        "target_version": target_version,
+    }
+
+
+async def apply_uploaded_update_zip(
+    db: AsyncSession,
+    *,
+    upload_token: str,
+    actor: User,
+    stop_running_servers: bool = False,
+    request: Optional[Request] = None,
+    project_root: Optional[Path] = None,
+) -> dict[str, Any]:
+    """事前検査済みの `uploaded_{token}.zip` を用いてオフライン手動更新を開始する。"""
+    global _active_job_task
+    if _update_lock.locked():
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Another system update or rollback is already in progress.",
+        )
+
+    cleaned_token = (upload_token or "").strip().lower()
+    if not _UPLOAD_TOKEN_RE.fullmatch(cleaned_token):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid upload_token format.",
+        )
+
+    root = _resolve_root(project_root)
+    staging_dir = root / "data" / "update_staging"
+    zip_path = (staging_dir / f"uploaded_{cleaned_token}.zip").resolve()
+    if not zip_path.is_relative_to(staging_dir.resolve()) or not zip_path.is_file():
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Inspected update archive was not found or has expired. Please upload the ZIP again.",
+        )
+
+    try:
+        archive_meta = await asyncio.to_thread(inspect_archive_file, zip_path)
+    except UpdateValidationError as exc:
+        zip_path.unlink(missing_ok=True)
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    node_bin, npm_bin = await _preflight_validate_or_raise(db, root, stop_running_servers=stop_running_servers)
+    current_version = get_current_version(root)
+    target_version = normalize_version(archive_meta["target_version"])
+    ip_addr = audit_service.client_ip(request)
+
+    audit_service.record(
+        db,
+        AuditAction.SYSTEM_UPDATE_START,
+        actor=actor,
+        target=f"{current_version}->{target_version}",
+        detail={"mode": "manual_zip", "stop_running_servers": stop_running_servers},
+        request=request,
+    )
+    await db.commit()
+
+    notif = await NotificationService.create(
+        db,
+        type="system_update",
+        title="SectorTail Manual ZIP Update",
+        message=f"Applying manual ZIP update (v{current_version} -> v{target_version})...",
+        user_id=actor.id,
+        status="running",
+        progress=5,
+    )
+    bg_task = TaskManager.create(
+        label=f"SectorTail ZIP Update (v{target_version})",
+        task_type="system_update",
+        detail="Starting manual ZIP update...",
+    )
+
+    _active_job_task = asyncio.create_task(
+        _execute_update_pipeline(
+            mode="manual_zip",
+            root=root,
+            current_version=current_version,
+            target_version=target_version,
+            source_zip_path=zip_path,
+            download_url=None,
+            stop_running_servers=stop_running_servers,
+            node_bin=node_bin,
+            npm_bin=npm_bin,
+            task_id=bg_task.id,
+            notif_id=notif.id,
+            actor_id=actor.id,
+            actor_username=actor.username,
+            ip_address=ip_addr,
+        )
+    )
+
+    return {
+        "status": "started",
+        "mode": "manual_zip",
+        "task_id": bg_task.id,
+        "notification_id": notif.id,
+        "current_version": current_version,
+        "target_version": target_version,
+    }
+
+
+async def start_rollback(
+    db: AsyncSession,
+    *,
+    actor: User,
+    restore_db: bool = True,
+    stop_running_servers: bool = True,
+    request: Optional[Request] = None,
+    project_root: Optional[Path] = None,
+) -> dict[str, Any]:
+    """直前の軽量バックアップ世代へロールバックを開始する。"""
+    global _active_job_task
+    if _update_lock.locked():
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Another system update or rollback is already in progress.",
+        )
+
+    root = _resolve_root(project_root)
+    manifest = load_latest_backup_manifest(root)
+    if manifest is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No backup snapshot is available for rollback.",
+        )
+
+    node_bin, npm_bin = await _preflight_validate_or_raise(db, root, stop_running_servers=stop_running_servers)
+    current_version = get_current_version(root)
+    target_version = str(manifest.get("version") or "unknown")
+    ip_addr = audit_service.client_ip(request)
+
+    audit_service.record(
+        db,
+        AuditAction.SYSTEM_ROLLBACK_START,
+        actor=actor,
+        target=f"{current_version}->{target_version}",
+        detail={
+            "backup_id": manifest.get("backup_id"),
+            "restore_db": restore_db,
+            "stop_running_servers": stop_running_servers,
+        },
+        request=request,
+    )
+    await db.commit()
+
+    notif = await NotificationService.create(
+        db,
+        type="system_rollback",
+        title="SectorTail Rollback",
+        message=f"Rolling back SectorTail to v{target_version}...",
+        user_id=actor.id,
+        status="running",
+        progress=5,
+    )
+    bg_task = TaskManager.create(
+        label=f"SectorTail Rollback (v{target_version})",
+        task_type="system_rollback",
+        detail="Starting rollback...",
+    )
+
+    _active_job_task = asyncio.create_task(
+        _execute_rollback_pipeline(
+            root=root,
+            manifest=manifest,
+            restore_db=restore_db,
+            stop_running_servers=stop_running_servers,
+            node_bin=node_bin,
+            npm_bin=npm_bin,
+            task_id=bg_task.id,
+            notif_id=notif.id,
+            actor_id=actor.id,
+            actor_username=actor.username,
+            ip_address=ip_addr,
+        )
+    )
+
+    return {
+        "status": "started",
+        "mode": "rollback",
+        "task_id": bg_task.id,
+        "notification_id": notif.id,
+        "current_version": current_version,
+        "target_version": target_version,
+        "backup_id": manifest.get("backup_id"),
+    }

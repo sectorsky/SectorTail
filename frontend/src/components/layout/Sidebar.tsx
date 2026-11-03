@@ -21,6 +21,8 @@ import {
   BellRing, History,
   // [今回追加: TSK-03] 「アプリについて」導線ボタンのアイコン
   Info,
+  // システム更新メニュー用アイコン
+  ArrowUpCircle, Sparkles,
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
@@ -31,6 +33,8 @@ import { PuffySpinnerVisual } from '@/components/LoadingSpinner'
 import { JavaCupIcon } from '@/components/icons/JavaCupIcon'
 // [今回追加: TSK-02/TSK-03] 「アプリについて」共通モーダル (ログイン前後共通)
 import AboutAppModal from '@/components/about/AboutAppModal'
+import AppVersionBadge from '@/components/layout/AppVersionBadge'
+import { useSystemUpdateCheck } from '@/hooks/useSystemUpdateCheck'
 import { appInfo, resolveLocalizedText } from '@/lib/appInfo'
 
 interface NavItem {
@@ -41,6 +45,7 @@ interface NavItem {
   /** [今回追加] 表示に必要な permission key。未指定は admin 特権のみで表示。 */
   requiredPermission?: string
   showTaskBadge?: boolean
+  showUpdateBadge?: boolean
 }
 
 // [今回改修] 各メニュー項目に menu.*.read permission を割り当て、
@@ -77,6 +82,8 @@ const ADMIN_NAV: NavItem[] = [
   { href: '/admin/audit',     labelKey: 'nav.audit',     icon: FileText,    adminOnly: true, requiredPermission: 'menu.audit.read' },
   { href: '/admin/scheduler', labelKey: 'nav.scheduler', icon: Calendar,    adminOnly: true, requiredPermission: 'menu.scheduler.read' },
   { href: '/admin/settings',  labelKey: 'nav.settings',  icon: Settings,    adminOnly: true, requiredPermission: 'menu.settings.read' },
+  // システム更新・手動ZIP更新・ロールバック (Admin特権のみ)
+  { href: '/admin/update',    labelKey: 'nav.system_update', icon: ArrowUpCircle, adminOnly: true, showUpdateBadge: true },
 ]
 
 function NavigationOverlay() {
@@ -177,7 +184,7 @@ export function isNavItemActive(itemHref: string, allHrefs: string[], pathname: 
 }
 
 function NavLink({
-  item, pathname, allHrefs, onClick, label, taskCount = 0,
+  item, pathname, allHrefs, onClick, label, taskCount = 0, hasUpdate = false, updateBadgeLabel = '',
 }: {
   item: NavItem
   pathname: string
@@ -185,6 +192,8 @@ function NavLink({
   onClick?: () => void
   label: string
   taskCount?: number
+  hasUpdate?: boolean
+  updateBadgeLabel?: string
 }) {
   const active = isNavItemActive(item.href, allHrefs, pathname)
 
@@ -211,6 +220,18 @@ function NavLink({
         {item.showTaskBadge && taskCount > 0 && (
           <TaskBadge count={taskCount} />
         )}
+        {item.showUpdateBadge && hasUpdate && (
+          <motion.span
+            initial={{ scale: 0.6, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            exit={{ scale: 0.6, opacity: 0 }}
+            transition={{ type: 'spring', damping: 18, stiffness: 360 }}
+            className="flex-shrink-0 inline-flex items-center gap-1 rounded-full border border-amber-300/80 dark:border-dream-neon-yellow/50 bg-pastel-yellow/90 dark:bg-dream-neon-yellow/20 px-2 py-0.5 text-[10px] font-black text-amber-800 dark:text-dream-neon-yellow shadow-sm"
+          >
+            <Sparkles size={10} className="flex-shrink-0" />
+            <span>{updateBadgeLabel}</span>
+          </motion.span>
+        )}
       </AnimatePresence>
     </Link>
   )
@@ -231,6 +252,8 @@ export default function Sidebar() {
   // [今回追加: TSK-03] 「アプリについて」モーダルの開閉状態。
   // 権限ゲートは一切付けず、全ユーザー・全ロールで常時利用可能とする。
   const [aboutOpen, setAboutOpen] = useState(false)
+  const { info: updateInfo } = useSystemUpdateCheck()
+  const hasSystemUpdate = Boolean(user?.role === 'admin' && updateInfo?.has_update)
 
   useEffect(() => {
     setMounted(true)
@@ -348,6 +371,8 @@ export default function Sidebar() {
                 onClick={onClose}
                 label={t(item.labelKey)}
                 taskCount={0}
+                hasUpdate={hasSystemUpdate}
+                updateBadgeLabel={t('update.badge_available')}
               />
             ))}
           </>
@@ -396,6 +421,9 @@ export default function Sidebar() {
           >
             <LogOut size={16} />
           </button>
+        </div>
+        <div className="px-4 pt-1 flex items-center justify-center">
+          <AppVersionBadge variant="sidebar" onNavigate={onClose} />
         </div>
       </div>
     </div>

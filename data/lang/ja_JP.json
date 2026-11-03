@@ -44,7 +44,8 @@
     "java": "Java 管理",
     "alerts": "アラート設定",
     "alert_incidents": "インシデント履歴",
-    "about": "アプリについて"
+    "about": "アプリについて",
+    "system_update": "システム更新"
   },
   "common": {
     "download": "ダウンロード",
@@ -508,7 +509,13 @@
       "metrics_view_delete": "保存済みビュー削除",
       "metrics_retention_run": "メトリクス保持削除の即時実行",
       "user_anonymize": "ユーザー識別情報の匿名化",
-      "user_data_export": "自分のデータのエクスポート"
+      "user_data_export": "自分のデータのエクスポート",
+      "system_update_start": "システム更新の開始",
+      "system_update_completed": "システム更新の完了",
+      "system_update_failed": "システム更新の失敗",
+      "system_rollback_start": "システムロールバックの開始",
+      "system_rollback_completed": "システムロールバックの完了",
+      "system_rollback_failed": "システムロールバックの失敗"
     },
     "actor": "実行者",
     "action_filter": {
@@ -4630,7 +4637,8 @@
     "detail_label_copyright_holder": "著作権者",
     "license_text_heading": "ライセンス条文",
     "show_more": "さらに表示 (残り {count} 件)",
-    "showing_count": "全 {total} 件中 {shown} 件を表示"
+    "showing_count": "全 {total} 件中 {shown} 件を表示",
+    "open_system_update": "システム更新・手動更新画面へ"
   },
   "api.import.archive_unsupported": "サポートされていないアーカイブ形式です",
   "api.import.too_large": "アーカイブの展開後サイズまたは圧縮率が上限を超えています",
@@ -4718,5 +4726,116 @@
     "import_failed": "サーバーのインポートに失敗しました ({name} / {code})",
     "import_cancelled": "サーバーのインポートがキャンセルされました",
     "import_interrupted": "サーバーのインポートが中断されました。再開またはキャンセルを選択してください"
+  },
+  "update": {
+    "page_title": "システム更新",
+    "page_description": "SectorTail 本体のオンライン更新・オフライン環境向けの ZIP 手動更新・以前のバージョンへのロールバックを行います。Minecraft サーバーのワールドデータやバックアップは一切変更されません。",
+    "badge_available": "更新あり",
+    "footer_admin_tooltip": "更新の確認・手動更新画面へ",
+    "online": {
+      "title": "オンライン更新（GitHub Releases）",
+      "desc": "GitHub 公式リリースから最新バージョンを確認し、ワンクリックで安全にアップデートします。",
+      "check_btn": "更新を確認",
+      "checking_btn": "確認中...",
+      "current_version": "現在のバージョン",
+      "latest_version": "最新バージョン",
+      "version_offline": "オフライン",
+      "last_checked": "最終確認: {time}",
+      "not_checked_yet": "まだ更新確認を実行していません",
+      "running_servers_badge": "稼働中のMinecraftサーバー: {count}台",
+      "offline_banner_title": "オフライン環境のためオンライン確認をスキップしました",
+      "offline_banner_desc": "インターネット（GitHub）に接続できない環境のため、オンライン確認をスキップしました。下の『ZIPファイルから手動更新』をご利用いただけます。",
+      "published_at": "公開日時: {time}",
+      "view_release_link": "GitHub リリースページを開く",
+      "release_notes_label": "リリースノート",
+      "no_release_notes": "このリリースにはリリースノートが記載されていません。",
+      "apply_btn": "今すぐオンライン更新を実行",
+      "up_to_date_title": "最新のバージョンをご利用中です",
+      "up_to_date_desc": "現在稼働中の SectorTail (v{version}) は最新です。",
+      "no_published_release_title": "公開済みのリリースはまだありません",
+      "no_published_release_desc": "GitHub リポジトリに公開済みのリリースが存在しないため、現在のバージョンをそのままご利用いただけます。",
+      "toast_update_found": "新しいバージョン v{version} が利用可能です！",
+      "toast_up_to_date": "最新バージョンです",
+      "toast_offline": "オフライン環境のためオンライン確認をスキップしました"
+    },
+    "zip": {
+      "title": "ZIPファイルから手動更新（オフライン対応）",
+      "desc": "インターネットに接続できない環境や、特定のリリース配布用 .zip ファイルを直接適用したい場合にご利用ください。",
+      "dropzone_title": "ここに SectorTail リリース ZIP をドラッグ＆ドロップ",
+      "dropzone_hint": "選択後すぐにパッケージ構造とバージョンを自動検査します（.zip 形式）",
+      "select_btn": "ZIPファイルを選択",
+      "inspecting": "ZIPパッケージを検査中...",
+      "preview_size": "ファイルサイズ: {size}",
+      "current_version": "現在のバージョン",
+      "target_version": "検出されたパッケージバージョン",
+      "badge_upgrade": "アップデート可能",
+      "badge_same_version": "同一バージョンの再適用",
+      "badge_downgrade": "古いバージョンへのダウングレード",
+      "apply_btn": "このZIPファイルで更新を実行",
+      "invalid_extension": "拡張子が .zip のファイルを選択してください。",
+      "error_not_sectortail": "SectorTail の正規リリース ZIP ではありません（Modpack やサーバーデータ等の ZIP は適用できません）。",
+      "error_corrupt": "ZIP ファイルが空か破損しているため読み取れませんでした。",
+      "error_too_large": "ZIP ファイルのサイズが許可されている上限を超えています。",
+      "error_unsafe": "安全でないファイルパスまたはシンボリックリンクが含まれているため拒否されました。",
+      "error_generic": "ZIP パッケージの検査に失敗しました。"
+    },
+    "rollback": {
+      "title": "ロールバック（復元）＆緊急復旧ガイド",
+      "desc": "アップデート後に問題が発生した場合、直前に自動退避された軽量バックアップへ即座に戻すことができます。",
+      "safe_data_notice": "ロールバックを実行しても、Minecraft サーバーのワールド・設定・バックアップ・Java ランタイムは一切変更されません。",
+      "available_label": "復元可能なバックアップ世代",
+      "backup_created_at": "バックアップ作成日時: {time}",
+      "btn": "前のバージョンへロールバック",
+      "no_backup": "ロールバック可能なバックアップはまだありません（アップデート実行時に自動で作成されます）。",
+      "restore_db_label": "管理データベースもアップデート直前の状態に復元する（推奨）",
+      "restore_db_hint": "スキーマ変更を含むアップデートから戻す際の不整合を防ぎます。"
+    },
+    "cli": {
+      "title": "CLI 緊急復旧コマンド（サーバーが起動しない場合）",
+      "desc": "万が一 Web 管理画面にアクセスできなくなった場合は、SectorTail のインストールフォルダで以下のコマンドを実行すると直前のバージョンへ復旧できます。",
+      "linux_label": "Linux / Ubuntu / Termux (ターミナル)",
+      "windows_label": "Windows (コマンドプロンプト / PowerShell)",
+      "copy_btn": "コピー",
+      "copied_short": "完了",
+      "copied": "復旧コマンドをクリップボードにコピーしました"
+    },
+    "confirm": {
+      "online_title": "オンライン更新を実行しますか？",
+      "online_desc": "現在のプログラムと管理データベースの軽量バックアップを自動作成した後、最新バージョンを適用してシステムを再起動します。",
+      "zip_title": "ZIPファイルから手動更新を実行しますか？",
+      "zip_desc": "現在の状態の軽量バックアップを自動作成した後、選択された ZIP パッケージを適用してシステムを再起動します。",
+      "rollback_title": "前のバージョンへロールバックしますか？",
+      "rollback_desc": "バックアップされているプログラムコード（および選択時は管理データベース）を復元し、フロントエンドを再ビルドして再起動します。",
+      "stop_servers_label": "稼働中のMinecraftサーバー（{count}台）を安全に停止してから更新する",
+      "stop_servers_hint": "ワールド破損を防ぐため、セーブ処理を行って安全に停止してから更新を開始します。",
+      "must_stop_warning": "稼働中の Minecraft サーバーがある状態では更新できません。チェックを有効にするか、手動で停止してください。",
+      "execute_update_btn": "更新を開始する",
+      "execute_rollback_btn": "ロールバックを実行",
+      "starting_btn": "開始しています..."
+    },
+    "progress": {
+      "running_update_title": "SectorTail をアップデートしています...",
+      "running_rollback_title": "前のバージョンへロールバックしています...",
+      "do_not_close_notice": "完了すると自動的に再起動・再読み込みされます。この画面のまましばらくお待ちください。",
+      "restarting_message": "システムを再起動しています... 新しいバージョンへの切り替えを待機中です",
+      "restarting_submessage": "サーバーの復帰を確認次第、キャッシュを更新して自動的にページを再読み込みします。",
+      "reloading_title": "新しいバージョンを確認しました！再読み込みしています...",
+      "step_stop_servers": "稼働中サーバーの安全停止・事前チェック",
+      "step_snapshot": "軽量バックアップの作成",
+      "step_prepare_rollback": "ロールバック事前検証",
+      "step_extract": "アーカイブの検証・展開・ファイル同期",
+      "step_restore_snapshot": "バックアップ世代からの復元",
+      "step_build": "依存関係の確認・フロントエンド本番ビルド",
+      "step_restart": "システムの再起動と復帰確認",
+      "failed_title": "処理中にエラーが発生しました",
+      "failed_subtitle": "エラー内容を確認してください。システムは稼働を継続しています。",
+      "auto_rolled_back_notice": "アップデート処理中にエラーが発生したため、直前のバージョンへ自動ロールバックしました。環境は安全に維持されています。",
+      "long_wait_hint": "開発モード等で自動再起動スクリプトを使用していない場合は、サーバープロセスを手動で再起動した後に再読み込みしてください。",
+      "manual_reload_btn": "今すぐ再読み込み"
+    },
+    "error": {
+      "check_failed": "更新情報の確認に失敗しました",
+      "start_failed": "処理を開始できませんでした"
+    }
   }
 }

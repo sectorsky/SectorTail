@@ -11,7 +11,8 @@ Environment=PORT=__SECTOR_TAIL_PORT__
 Environment=APP_DEBUG=false
 ExecStart=__SECTOR_TAIL_HOME__/.venv/bin/uvicorn backend.main:app --host __SECTOR_TAIL_HOST__ --port __SECTOR_TAIL_PORT__ --workers 1
 Restart=on-failure
-RestartSec=5
+RestartForceExitStatus=42
+RestartSec=3
 
 [Install]
 WantedBy=multi-user.target

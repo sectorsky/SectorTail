@@ -51,11 +51,14 @@
  *   (summary / summaryEtag は TSK-03 の即時反映機構が担保するため保持する)。
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import Link from 'next/link'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ChevronDown, Info, Package, Search, X, RefreshCw, ExternalLink } from 'lucide-react'
+import { ArrowUpCircle, ChevronDown, Info, Package, Search, Sparkles, X, RefreshCw, ExternalLink } from 'lucide-react'
 import toast from 'react-hot-toast'
 
+import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
+import { useSystemUpdateCheck } from '@/hooks/useSystemUpdateCheck'
 import { getApiBase } from '@/lib/api'
 import { extractErrorMessage } from '@/lib/utils'
 import { AppInfo, appInfo, resolveLocalizedText } from '@/lib/appInfo'
@@ -146,6 +149,9 @@ function classifyLicenseError(
 
 export default function AboutAppModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t, lang } = useI18n()
+  const { user } = useAuth()
+  const { info: updateInfo } = useSystemUpdateCheck()
+  const isAdmin = Boolean(user && user.is_active && user.role === 'admin')
   const [tab, setTab] = useState<TabKey>('app')
   const [query, setQuery] = useState('')
   const [summary, setSummary] = useState<LicenseSummary | null>(null)
@@ -655,19 +661,52 @@ export default function AboutAppModal({ open, onClose }: { open: boolean; onClos
 
     return (
       <div className="space-y-5">
-        <div className="flex items-center gap-4">
-          <div className="h-14 w-14 flex-shrink-0 overflow-hidden rounded-2xl shadow-btn">
-            <img src={activeAppInfo.logo} alt={t('common.logo_alt')} className="h-full w-full object-contain" />
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-4 min-w-0">
+            <div className="h-14 w-14 flex-shrink-0 overflow-hidden rounded-2xl shadow-btn">
+              <img src={activeAppInfo.logo} alt={t('common.logo_alt')} className="h-full w-full object-contain" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xl font-black text-gray-800 dark:text-white">{activeAppInfo.name}</p>
+              <p className="text-sm font-semibold text-gray-500 dark:text-gray-400">
+                {t('about.version_label')}: v{updateInfo?.current_version || activeAppInfo.version}
+              </p>
+              <p className="text-xs font-bold text-gray-400 dark:text-gray-500">
+                © {activeAppInfo.copyright.year} {activeAppInfo.copyright.holder}
+              </p>
+            </div>
           </div>
-          <div className="min-w-0">
-            <p className="text-xl font-black text-gray-800 dark:text-white">{activeAppInfo.name}</p>
-            <p className="text-sm font-semibold text-gray-500 dark:text-gray-400">
-              {t('about.version_label')}: {activeAppInfo.version}
-            </p>
-            <p className="text-xs font-bold text-gray-400 dark:text-gray-500">
-              © {activeAppInfo.copyright.year} {activeAppInfo.copyright.holder}
-            </p>
-          </div>
+
+          {isAdmin && (
+            <Link
+              href="/admin/update"
+              onClick={() => {
+                onClose()
+                if (typeof window !== 'undefined' && window.location.pathname !== '/admin/update') {
+                  window.dispatchEvent(new CustomEvent('navigation-start'))
+                }
+              }}
+              className={
+                updateInfo?.has_update
+                  ? 'inline-flex items-center gap-2 rounded-2xl border border-amber-300/80 dark:border-dream-neon-yellow/50 bg-pastel-yellow/80 dark:bg-dream-neon-yellow/20 px-4 py-2 text-xs font-black text-amber-800 dark:text-dream-neon-yellow shadow-btn hover:scale-[1.02] transition-all'
+                  : 'btn-puffy inline-flex items-center gap-2 px-4 py-2 text-xs font-black text-gray-800'
+              }
+            >
+              {updateInfo?.has_update ? (
+                <>
+                  <Sparkles size={14} className="flex-shrink-0" />
+                  <span>
+                    v{updateInfo.current_version} → v{updateInfo.latest_version} ({t('update.badge_available')})
+                  </span>
+                </>
+              ) : (
+                <>
+                  <ArrowUpCircle size={15} className="flex-shrink-0" />
+                  <span>{t('about.open_system_update')}</span>
+                </>
+              )}
+            </Link>
+          )}
         </div>
 
         <p className="text-sm font-bold text-gray-700 dark:text-gray-200">

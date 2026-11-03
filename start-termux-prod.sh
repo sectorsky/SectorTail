@@ -1,11 +1,16 @@
 #!/data/data/com.termux/files/usr/bin/bash
 set -euo pipefail
+
 cd "$(dirname "${BASH_SOURCE[0]}")"
-# [修正] Termux は venv 運用をやめ、システムPythonへ直接 pip install する
-#   従来方式に戻したため、.venv の存在チェック/activate は行わない。
-#   uvicorn はシステムPythonの site-packages にインストールされている前提。
+# Termux はシステム Python へ直接 pip install する構成のため .venv は使用しない
 command -v uvicorn >/dev/null || { echo "Run ./setup-termux.sh first." >&2; exit 1; }
-export HOST="${HOST:-0.0.0.0}" PORT="${PORT:-11443}" PYTHONPATH="${PYTHONPATH:-$PWD:$PWD/backend}" NODE_ENV="production"
+
+export HOST="${HOST:-0.0.0.0}"
+export PORT="${PORT:-11443}"
+export PYTHONPATH="${PYTHONPATH:-$PWD:$PWD/backend}"
+export NODE_ENV="production"
+export APP_DEBUG="${APP_DEBUG:-false}"
+
 if [[ -z "${LOG_DIR:-}" && -f .env ]]; then
   LOG_DIR="$(grep -E '^[[:space:]]*LOG_DIR=' .env | tail -n 1 | cut -d= -f2- | tr -d '\r"'\''' || true)"
 fi
@@ -14,17 +19,93 @@ NEXT_LOG_DIR="$LOG_DIR/server"
 [[ "$NEXT_LOG_DIR" = /* ]] || NEXT_LOG_DIR="$PWD/$NEXT_LOG_DIR"
 mkdir -p "$NEXT_LOG_DIR"
 NEXT_LOG_FILE="$NEXT_LOG_DIR/nextjs.log"
-nohup uvicorn backend.main:app --host "$HOST" --port "$PORT" --workers 1 >> sector-tail.log 2>&1 &
-echo $! > sector-tail.pid
-echo "SectorTail production backend started with PID $(cat sector-tail.pid)."
 
-# [修正] このスクリプトは元々 backend (uvicorn) しか起動しておらず、
-#   frontend (Next.js, port 3000) が一切立ち上がっていなかったため
-#   localhost:3000 にアクセス拒否されていた。start-windows-prod.bat と同様に
-#   本番ビルド (npm run build) してから npm run start を起動する。
-#   build から start まで一連の処理全体を nohup で包み、途中で build 中に
-#   ターミナルが閉じても (SIGHUP) 処理が中断しないようにする。
-#   stdout/stderr は責務別ディレクトリ構成に従い logs/server/nextjs.log へ追記する。
-SECTOR_TAIL_NEXT_LOG_REDIRECTED=1 SECTOR_TAIL_NEXT_LOG_FILE="$NEXT_LOG_FILE" nohup bash -c "cd frontend && NODE_ENV=production npm run build && npm run start" >> "$NEXT_LOG_FILE" 2>&1 &
-echo $! > sector-tail-frontend.pid
-echo "SectorTail production frontend started with PID $(cat sector-tail-frontend.pid) (log: $NEXT_LOG_FILE)."
+# 初回起動時に本番ビルド (.next) を確実に生成する
+( cd frontend && NEXT_TELEMETRY_DISABLED=1 NODE_ENV=production npm run build )
+
+BACKEND_PID=""
+FRONTEND_PID=""
+STOP_REQUESTED=0
+
+stop_process_tree() {
+  local root_pid="${1:-}"
+  [[ -n "$root_pid" ]] || return 0
+  if ! kill -0 "$root_pid" 2>/dev/null; then
+    return 0
+  fi
+
+  local children=""
+  if command -v pgrep >/dev/null 2>&1; then
+    children="$(pgrep -P "$root_pid" 2>/dev/null || true)"
+  fi
+  for child in $children; do
+    stop_process_tree "$child"
+  done
+
+  kill -TERM "$root_pid" 2>/dev/null || true
+  for _ in {1..25}; do
+    if ! kill -0 "$root_pid" 2>/dev/null; then
+      break
+    fi
+    sleep 0.2
+  done
+  if kill -0 "$root_pid" 2>/dev/null; then
+    kill -KILL "$root_pid" 2>/dev/null || true
+  fi
+  wait "$root_pid" 2>/dev/null || true
+}
+
+cleanup_all() {
+  STOP_REQUESTED=1
+  stop_process_tree "$BACKEND_PID"
+  stop_process_tree "$FRONTEND_PID"
+  rm -f sector-tail.pid sector-tail-frontend.pid
+}
+
+on_signal() {
+  echo ""
+  echo "[SectorTail] Interrupt received. Stopping Termux Backend and Frontend..."
+  cleanup_all
+  exit 0
+}
+
+trap on_signal INT TERM
+
+while true; do
+  (
+    cd frontend
+    export SECTOR_TAIL_NEXT_LOG_REDIRECTED=1
+    export SECTOR_TAIL_NEXT_LOG_FILE="$NEXT_LOG_FILE"
+    export NODE_ENV=production
+    exec npm run start >> "$NEXT_LOG_FILE" 2>&1
+  ) &
+  FRONTEND_PID=$!
+  echo "$FRONTEND_PID" > sector-tail-frontend.pid
+  echo "SectorTail production frontend started with PID $FRONTEND_PID (log: $NEXT_LOG_FILE)."
+
+  uvicorn backend.main:app --host "$HOST" --port "$PORT" --workers 1 >> sector-tail.log 2>&1 &
+  BACKEND_PID=$!
+  echo "$BACKEND_PID" > sector-tail.pid
+  echo "SectorTail production backend started with PID $BACKEND_PID."
+
+  set +e
+  wait "$BACKEND_PID"
+  BACKEND_EXIT=$?
+  set -e
+
+  stop_process_tree "$FRONTEND_PID"
+  rm -f sector-tail.pid sector-tail-frontend.pid
+
+  if [[ "$STOP_REQUESTED" -eq 1 ]]; then
+    exit 0
+  fi
+
+  if [[ "$BACKEND_EXIT" -eq 42 ]]; then
+    echo "[SectorTail] Update/Rollback restart requested (exit code 42). Restarting Backend and Frontend..."
+    sleep 1
+    continue
+  fi
+
+  echo "[SectorTail] Termux backend exited with code ${BACKEND_EXIT}. Shutting down."
+  exit "$BACKEND_EXIT"
+done

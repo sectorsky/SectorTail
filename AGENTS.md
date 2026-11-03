@@ -66,3 +66,14 @@
 - `INFO`: サーバー起動/停止、設定変更、監査イベント、バッチ完了等の重要運用イベント（既定値）。
 - `DEBUG`: 開発・障害調査用のパラメータ、フォールバック検知、内部状態遷移。
 
+## リリース・バージョン管理と更新基盤ルール
+
+詳細なリリース手順・配布アーカイブ仕様・オフライン手動更新・緊急ロールバック手順は **`docs/releasing.md`**（英語版: `docs/releasing.en.md`）を必ず参照すること。
+
+1. **バージョンの Single Source of Truth (SSOT)**:
+   - アプリケーションバージョン・名称・著作権・ライセンス定義の正本は **`data/app-info.json`** ただ 1 箇所とする。
+   - `frontend/package.json` や `frontend/src/generated/app-info.json` のバージョンを直接手編集してはならない。`data/app-info.json` を変更した際は必ず **`node frontend/scripts/sync-app-info.js`** を実行して同期し、続けて **`python3 scripts/check_app_info_sync.py`** がパスすることを確認する。
+2. **更新ホワイトリストとユーザーデータの厳格保護**:
+   - リリース構成ファイルやスクリプトをルート・`data/` 配下に新設する場合は、`backend/services/update_archive.py`（および `.github/workflows/release.yml` / `docs/releasing.md`）のホワイトリスト定義（`APP_CODE_TARGETS` / `CLEAN_SYNC_DIRS`）との整合性を必ず確認する。
+   - Minecraft サーバーデータ（`servers/`）、バックアップ（`backups/`）、Java ランタイム（`data/java/`, `java_runtimes/`）、`.env`、仮想環境（`.venv/`）、`node_modules/` を更新スナップショットの走査対象に絶対に含めてはならない。
+
