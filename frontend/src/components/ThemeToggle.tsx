@@ -1,9 +1,18 @@
 'use client'
 
+/**
+ * EN: Theme mode toggle button switching between light and dark palette modes.
+ * JA: ライトモードとダークモードの表示パレットを切り替えるテーマ切替ボタンコンポーネント。
+ */
+
 import { useEffect, useState } from 'react'
 import { Sun, Moon } from 'lucide-react'
 import { useI18n } from '@/contexts/I18nContext'
 
+/**
+ * EN: ThemeToggle toggles dark class on html root and persists choice in localStorage.
+ * JA: html ルート要素の dark クラスをトグルし、選択状態を localStorage へ保存します。
+ */
 export default function ThemeToggle() {
   const { t } = useI18n()
   const [mounted, setMounted] = useState(false)

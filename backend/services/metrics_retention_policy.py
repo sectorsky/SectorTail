@@ -1,17 +1,6 @@
-"""[第6回追加: 指示4 / 監査 C-15 最終化] メトリクス保持ポリシーの解決と削除プレビュー。
-
-保持日数の仕様を「表示・計算・削除」の 3 箇所で同一にするための純粋関数群。
-- 0 日の意味: 「無期限保持 (削除しない)」。UI の説明文・バックエンドの実効値・
-  プレビュー API の 3 者でこの意味を一致させる (旧実装の max(1, days) 補正は
-  第1回で廃止済みであり、本モジュールで契約を固定する)。
-- 削除対象:
-    生データ (server_metrics)        : サーバー個別設定 → 全体既定 (30 日)。
-    集計データ (metric_rollups)      : 粒度別 (5m=90 / 1h=366 / 1d=1825 日)。
-  いずれも 0 以下は無期限保持。
-- resolve_* / plan_* は DB・asyncio に依存しない純粋関数とし、
-  テストと API と削除ジョブで同一ロジックを共有する。
-
-OS 依存処理なし (標準ライブラリのみ。Windows / Ubuntu / Termux 共通)。
+"""
+EN: Data retention policy planner resolving raw and rollup retention windows across servers.
+JA: サーバーごとの生データおよび集計データ保持期間ウィンドウを解決・計画する保持ポリシー計画サービス。
 """
 
 from __future__ import annotations
@@ -27,7 +16,10 @@ ROLLUP_GRANULARITIES = ("5m", "1h", "1d")
 
 
 def normalize_days(value: Any, default: int) -> int:
-    """保持日数を整数へ正規化する。None/変換不能は default。負値は 0 (無期限) 扱い。"""
+    """
+    EN: Normalize retention days parameter into integer value treating negative numbers as indefinite.
+    JA: 保持日数パラメータを整数値へ正規化し、負値は無期限（0）として扱う。
+    """
     try:
         if value is None or (isinstance(value, str) and not value.strip()):
             return int(default)
@@ -38,10 +30,9 @@ def normalize_days(value: Any, default: int) -> int:
 
 
 def retention_cutoff(days: int, now: datetime) -> Optional[datetime]:
-    """保持日数から削除境界時刻 (UTC) を返す。0 以下は None (無期限 = 削除しない)。
-
-    0 日の意味を「即時削除」ではなく「無期限保持」に固定する契約。
-    (UI ヒント・本関数・metrics_retention.resolve_retention_cutoff が同一仕様)
+    """
+    EN: Return UTC cutoff timestamp for retention days parameter (returns None if indefinite).
+    JA: 保持日数パラメータから UTC 削除境界時刻を算出し、無期限時は None を返す。
     """
     days = normalize_days(days, 0)
     if days <= 0:
@@ -50,21 +41,30 @@ def retention_cutoff(days: int, now: datetime) -> Optional[datetime]:
 
 
 def resolve_raw_retention_days(server_days: Optional[int], default_days: int) -> int:
-    """生データ保持日数を解決する。サーバー個別設定が未設定 (None) なら全体既定。"""
+    """
+    EN: Resolve raw telemetry retention days preferring server-specific setting over system default.
+    JA: 全体既定設定よりもサーバー個別設定を優先して生テレメトリ保持日数を解決する。
+    """
     if server_days is None:
         return normalize_days(default_days, DEFAULT_RAW_RETENTION_DAYS)
     return normalize_days(server_days, DEFAULT_RAW_RETENTION_DAYS)
 
 
 def resolve_rollup_retention_days(granularity: str, configured: Optional[int]) -> int:
-    """集計データの保持日数を解決する (粒度別既定値付き)。"""
+    """
+    EN: Resolve rollup telemetry retention days with granularity-specific default fallbacks.
+    JA: 粒度別既定フォールバックを用いて集計ロールアップデータの保持日数を解決する。
+    """
     default = DEFAULT_ROLLUP_RETENTION_DAYS.get(granularity, 90)
     return normalize_days(configured, default)
 
 
 @dataclass(frozen=True)
 class RetentionTarget:
-    """削除対象 1 件分の計画 (表示と削除ジョブで共有する)。"""
+    """
+    EN: Container representing planned retention purge target parameters shared between UI and worker.
+    JA: UI プレビュー表示および削除実行ワーカー間で共有される削除計画ターゲットコンテナ。
+    """
 
     layer: str  # "raw" | "rollup"
     granularity: str  # raw は ""、rollup は "5m"/"1h"/"1d"
@@ -80,7 +80,10 @@ def plan_raw_retention(
     days: int,
     now: datetime,
 ) -> RetentionTarget:
-    """生データ (server_metrics) の削除計画を作る (純粋関数)。"""
+    """
+    EN: Construct retention purge execution plan for raw server_metrics table as pure function.
+    JA: 生データ (server_metrics) テーブルに対する削除実行計画を純粋関数として構築する。
+    """
     return RetentionTarget(
         layer="raw",
         granularity="",
@@ -96,7 +99,10 @@ def plan_rollup_retention(
     days: int,
     now: datetime,
 ) -> RetentionTarget:
-    """集計データ (metric_rollups) の削除計画を作る (純粋関数)。"""
+    """
+    EN: Construct retention purge execution plan for metric_rollups table as pure function.
+    JA: 集計データ (metric_rollups) テーブルに対する削除実行計画を純粋関数として構築する。
+    """
     return RetentionTarget(
         layer="rollup",
         granularity=granularity,

@@ -1,15 +1,10 @@
-"""Admin log download router — トラブルシューティング用の管理者限定ログ取得 API。
+"""
+EN: Administrator system logs download and inspection router.
+JA: 管理者限定システムログダウンロードおよび照会ルーター。
 
-セキュリティ仕様:
-  - Admin 権限必須 (core.dependencies.AdminUser = Depends(require_admin))
-  - 責務別ディレクトリ構成対応 (app / client / tasks / audit / instances / server / archive/YYYY-MM)
-  - パストラバーサル防止の多層防御:
-      1. バックスラッシュ ('\\')、親ディレクトリ参照 ('..')、ドライブ指定 (':')、NULL バイト等を即時拒否 (400)
-      2. 許可サブディレクトリ + ファイル名の厳格ホワイトリスト正規表現検証
-      3. 中間ディレクトリおよび対象ファイルのシンボリックリンク (is_symlink()) 検査・拒否
-      4. Path.resolve() による LOG_DIR 配下包含検証 (is_relative_to)
-  - Windows ローテーション耐性:
-      実ファイルを長時間ロックしないよう SpooledTemporaryFile へ短時間スナップショット後に配信
+Provides secured endpoints for administrators to query available log files across
+subdirectories (app, client, tasks, audit, instances, archives) and safely stream
+spooled ZIP archives or individual log files with multi-layered path traversal prevention.
 """
 
 from __future__ import annotations
@@ -48,7 +43,10 @@ _STREAM_CHUNK_BYTES = 64 * 1024  # 64KB チャンク
 
 
 def _resolve_log_dir() -> Path:
-    """現在の設定値からログ保存ディレクトリの正規化済み絶対パスを解決する。"""
+    """
+    EN: Resolve normalized absolute Path to the log storage directory from configuration.
+    JA: 現在の設定値からログ保存ディレクトリの正規化済み絶対パスを解決する。
+    """
     raw_dir = Path(_config_mod.settings.LOG_DIR)
     if not raw_dir.is_absolute():
         raw_dir = (_config_mod._PROJECT_ROOT / raw_dir).resolve()
@@ -56,7 +54,10 @@ def _resolve_log_dir() -> Path:
 
 
 def _flush_log_handlers() -> None:
-    """取得直前にルートロガー配下の全ハンドラをフラッシュし、最新行を反映させる。"""
+    """
+    EN: Flush all root logging handlers to ensure latest lines are written to disk before streaming.
+    JA: 取得直前にルートロガー配下の全ハンドラをフラッシュし、最新行を反映させる。
+    """
     for handler in list(logging.getLogger().handlers):
         try:
             handler.flush()
@@ -65,7 +66,10 @@ def _flush_log_handlers() -> None:
 
 
 def resolve_safe_log_path(log_dir: Path, filename: str) -> Path:
-    """相対ログファイルパスを厳格検証し、LOG_DIR 配下の正当な実ファイルパスのみを返す。"""
+    """
+    EN: Strictly validate relative log filename and return resolved safe Path within LOG_DIR.
+    JA: 相対ログファイルパスを厳格検証し、LOG_DIR 配下の正当な実ファイルパスのみを返す。
+    """
     if not isinstance(filename, str) or not filename:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -125,7 +129,10 @@ def _collect_safe_log_files(
     *,
     include_archives: bool = False,
 ) -> list[Path]:
-    """LOG_DIR 配下の許可サブディレクトリから正当なログファイルのみを最新順で収集する。"""
+    """
+    EN: Collect safe active and archived log files across permitted subdirectories in reverse chronological order.
+    JA: LOG_DIR 配下の許可サブディレクトリから正当なログファイルのみを最新順で収集する。
+    """
     resolved_dir = log_dir.resolve()
     if not resolved_dir.is_dir():
         return []
@@ -241,7 +248,10 @@ async def list_admin_logs(
     request: Request,
     admin: AdminUser,
 ):
-    """管理者向けに取得可能なシステムログおよび過去アーカイブ一覧を返却する。"""
+    """
+    EN: Return available active system logs and historical archive files for administrators.
+    JA: 管理者向けに取得可能なシステムログおよび過去アーカイブ一覧を返却する。
+    """
     _flush_log_handlers()
     log_dir = _resolve_log_dir()
     files = _collect_safe_log_files(log_dir, max_files=100, include_archives=True)
@@ -277,7 +287,10 @@ async def download_admin_logs(
     file: Annotated[Optional[str], Query(include_in_schema=False)] = None,
     max_files: Annotated[int, Query(ge=1, le=50, description="ZIP 同梱する直近ログの最大ファイル数")] = 15,
 ):
-    """管理者限定でシステムログ (直近ログ一式 ZIP または指定単一ファイル) を安全にダウンロードする。"""
+    """
+    EN: Stream spooled ZIP archive of logs or download a specified individual log file.
+    JA: 管理者限定でシステムログ（直近ログ一式 ZIP または指定単一ファイル）を安全にダウンロードする。
+    """
     target_name = filename if filename is not None else file
     client_ip = request.client.host if request.client and request.client.host else "-"
     actor_name = getattr(admin, "username", None) or f"user_id:{getattr(admin, 'id', 'admin')}"

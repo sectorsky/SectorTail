@@ -1,7 +1,17 @@
+'use client'
+
+/**
+ * EN: Simple modal text editor dialog for quick configuration and script editing.
+ * JA: 設定ファイルやスクリプトを迅速に編集・保存するための簡易テキストエディタモーダル。
+ */
 import { useState, useEffect } from 'react'
 import { motion } from 'framer-motion'
 import { X, Save, ArrowLeft } from 'lucide-react'
 
+/**
+ * EN: Props for FileEditorModal component.
+ * JA: FileEditorModal コンポーネントのプロパティ定義。
+ */
 interface Props {
   path: string
   initialContent: string

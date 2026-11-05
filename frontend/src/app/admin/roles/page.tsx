@@ -1,13 +1,8 @@
 'use client'
+
 /**
- * [今回追加] ロール管理画面 (/admin/roles)
- *
- * ・ロール一覧 (システムロール優先 / name 昇順)
- * ・新規作成 / 編集 / 削除 モーダル起動
- * ・詳細 (permissions / user_count) はテーブル内に展開表示
- *
- * 権限は role.read / role.create / role.update / role.delete に基づく。
- * 既存 admin ユーザーは全アクションが実行可能。
+ * EN: Role management administration page (/admin/roles) with permission scopes and modal controls.
+ * JA: ロール一覧表示、権限スコープ設定、作成・編集・削除モーダルを提供するロール管理画面 (/admin/roles)。
  */
 import { useCallback, useEffect, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -33,7 +28,8 @@ export default function RolesPage() {
   const canUpdate = hasPermission('role.update')
   const canDelete = hasPermission('role.delete')
 
-  // [今回改修] サーバー一覧 (アクセス可能サーバーの名前解決用) を取得する。
+  // EN: Map of server IDs to display names for accessible server scopes.
+  // JA: アクセス可能サーバースコープ表示用のサーバーID・表示名マッピング。
   const [serverNameMap, setServerNameMap] = useState<Record<string, string>>({})
 
   useEffect(() => {
@@ -105,9 +101,8 @@ export default function RolesPage() {
                   <tr className="text-left text-xs font-black text-gray-400 uppercase tracking-wider">
                     <th className="px-3 py-2">{t('roles.col_name')}</th>
                     <th className="px-3 py-2">{t('roles.col_description')}</th>
-                    {/* ロールごとの「アクセス可能なサーバー」を一覧でも可視化する。
-                        [今回改修⑤] 縦長端末で 1 文字ずつ改行されないよう、
-                        whitespace-nowrap と最小幅を確保する。 */}
+                    {/* EN: Render accessible server scopes with nowrap to prevent text wrapping on mobile devices.
+                        JA: 縦長端末での不自然な改行を防ぎつつ、アクセス可能サーバースコープ一覧を表示。 */}
                     <th className="px-3 py-2 whitespace-nowrap min-w-[120px]">{t('roles.col_accessible_servers')}</th>
                     <th className="px-3 py-2 whitespace-nowrap min-w-[64px]">{t('roles.col_users')}</th>
                     <th className="px-3 py-2">{t('roles.col_updated')}</th>
@@ -134,11 +129,8 @@ export default function RolesPage() {
                       <td className="px-3 py-2 text-gray-600 dark:text-gray-300 max-w-[280px] truncate">
                         {r.description || <span className="text-gray-300">—</span>}
                       </td>
-                      {/* [今回改修⑤] 「アクセス可能なサーバー」の表示を修正。
-                          従来はバックエンド RoleOut スキーマに server_scope フィールドが
-                          未定義で API 応答から落ちていたため、何を設定しても
-                          「アクセスなし」と表示されていた (schemas.py 側も修正済み)。
-                          全許可時は「すべてのサーバー」、個別許可時はサーバー名を表示する。 */}
+                      {/* EN: Display accessible server scope summary: all servers, none, or comma-separated names.
+                          JA: アクセス可能サーバースコープの概要表示（全サーバー許可、アクセスなし、またはサーバー名一覧）。 */}
                       <td className="px-3 py-2 text-xs text-gray-600 dark:text-gray-300">
                         {(() => {
                           if (r.server_scope?.allow_all) return t('roles.scope_all_label')

@@ -1,7 +1,6 @@
 """
-比較演算子の実装。
-
-condition_eval._compare をここに分離し、評価エンジン本体を読みやすく保つ。
+EN: Comparison operator evaluator for scheduler conditional rules and threshold checks.
+JA: スケジューラの条件ルールおよびしきい値判定用比較演算子評価モジュール。
 """
 
 from __future__ import annotations

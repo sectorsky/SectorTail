@@ -1,9 +1,8 @@
 /**
- * Cron 式の解析 / 構築 / 簡易バリデーション (フロント側)。
- *
- * バックエンド (services/scheduler_engine/cron_utils.py) と表現を合わせる。
- * 厳密な次回実行予定はバックエンドの /scheduler/cron/preview を呼ぶ。
+ * EN: Client-side cron expression validation, parsing, and GUI field builder utilities.
+ * JA: フロントエンド側Cron式の妥当性検証、構文解析、およびGUIフィールドビルダー関数群。
  */
+
 import type { CronFieldSpec, CronFieldsState } from './types'
 
 const DAY_NAMES: Record<string, number> = {
@@ -104,7 +103,8 @@ function buildField(spec: CronFieldSpec | undefined, fallback: string): string {
 }
 
 /**
- * フィールド毎の表示用ラベル (自然文)。i18n キーは呼び出し側で組み立てる。
+ * EN: Field display label mapping for cron builder component.
+ * JA: Cronビルダーコンポーネント向けのフィールド表示ラベルマッピング。
  */
 export function fieldHumanText(spec: CronFieldSpec | undefined, dayNames = false): string {
   if (!spec || spec.mode === 'any') return '*'

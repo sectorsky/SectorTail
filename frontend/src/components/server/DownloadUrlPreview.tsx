@@ -1,14 +1,10 @@
 'use client'
+
 /**
- * DownloadUrlPreview.tsx
- *
- * 全 11 種類のサーバーアプリケーション (`vanilla`, `bedrock`, `forge`, `neoforge`,
- * `fabric`, `paper`, `purpur`, `folia`, `velocity`, `bungeecord`, `youer`) 共通の
- * ダウンロード URL プレビュー表示コンポーネント。
- *
- * フェーズ1で整備した `GET /api/servers/download-preview` をデバウンス + AbortController
- * 付きで呼び出し、解決された最終ダウンロード URL と保存ファイル名を表示する。
+ * EN: Server binary download URL preview component verifying download URLs and target filenames.
+ * JA: 解決されたサーバーバイナリのダウンロード URL および保存ファイル名を表示・確認するプレビューコンポーネント。
  */
+
 import { useEffect, useState } from 'react'
 import axios from 'axios'
 import { AlertCircle, Link2 } from 'lucide-react'
@@ -19,25 +15,52 @@ import type { DownloadPreview, ServerType } from '@/types'
 
 export interface DownloadUrlPreviewProps {
   serverType: ServerType | string
-  /** MC バージョン（Velocity の場合は Velocity バージョン、BungeeCord の場合はビルド） */
+  /**
+   * EN: Target Minecraft version (or proxy version/build).
+   * JA: 対象 Minecraft バージョン（プロキシの場合はプロキシバージョンまたはビルド番号）。
+   */
   version?: string
-  /** Paper / Purpur / Folia / Velocity / BungeeCord 等のビルド指定 */
+  /**
+   * EN: Build number or identifier for Paper, Purpur, Folia, Velocity, or BungeeCord.
+   * JA: Paper、Purpur、Folia、Velocity、BungeeCord 等のビルド番号または識別子。
+   */
   build?: string | number
-  /** Forge バージョン (`forge` 選択時) */
+  /**
+   * EN: Specific Forge version identifier.
+   * JA: Forge 選択時の Forge バージョン識別子。
+   */
   forgeVersion?: string
-  /** NeoForge バージョン (`neoforge` 選択時) */
+  /**
+   * EN: Specific NeoForge version identifier.
+   * JA: NeoForge 選択時の NeoForge バージョン識別子。
+   */
   neoforgeVersion?: string
-  /** Fabric Loader バージョン (`fabric` 選択時) */
+  /**
+   * EN: Fabric loader version identifier.
+   * JA: Fabric 選択時の Fabric Loader バージョン識別子。
+   */
   fabricLoaderVersion?: string
-  /** Fabric Installer バージョン (`fabric` 選択時) */
+  /**
+   * EN: Fabric installer version identifier.
+   * JA: Fabric 選択時の Fabric Installer バージョン識別子。
+   */
   fabricInstallerVersion?: string
-  /** Bedrock 手動 URL (`bedrock` で手動入力モード時) */
+  /**
+   * EN: Manual download URL for Bedrock server archives.
+   * JA: 統合版（Bedrock）手動入力モード時のアーカイブダウンロード URL。
+   */
   bedrockManualUrl?: string
-  /** 親側でバージョン一覧取得中の場合は待機させる */
+  /**
+   * EN: Whether parent component is currently fetching version candidates.
+   * JA: 親コンポーネント側でバージョン一覧を取得中であるかを示す待機フラグ。
+   */
   parentLoading?: boolean
 }
 
-/** プレビュー API を呼び出すために必要な最低条件を満たしているか判定する */
+/**
+ * EN: Evaluates whether prerequisite parameters are present to query download URL preview.
+ * JA: ダウンロード URL プレビュー API を呼び出すための必須入力条件を満たしているかを判定する。
+ */
 function canRequestPreview(props: DownloadUrlPreviewProps): boolean {
   const st = (props.serverType || '').trim().toLowerCase()
   if (!st) return false

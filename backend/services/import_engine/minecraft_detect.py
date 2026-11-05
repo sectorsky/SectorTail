@@ -1,20 +1,6 @@
-"""[今回追加: インポート刷新 Part 04] Minecraft サーバー種別 / バージョン判定。
-
-要件 REQ-012、全体編 §H-3 の確定シグネチャどおりに実装する。
-
-detect_server(root) -> DetectResult:
-  JAR ファイル・bedrock_server[.exe]・server.properties (enable-bedrock 等) を
-  材料に、サーバー種別 (vanilla/paper/forge/neoforge/fabric/bedrock) と
-  MC バージョン、起動 jar を推定する。
-
-  既存の routers/servers.py の _detect_orphan_meta (種別の骨格) と
-  _register_existing_server_dir (JAR 検出: installer 除外) の考え方を
-  拡張・共通化したもの。判定不能/曖昧 (複数候補の JAR 等) の場合は
-  ambiguous=True と candidates を返し、呼び出し側 (Phase 4 ワーカー) が
-  ユーザー再選択を要求する (failed + IMPORT_VALIDATION) 判断材料とする。
-
-Java バージョンの決定は java_manager.get_required_java (既存) を利用する。
-OS 依存処理なし (pathlib / 文字列処理のみ)。
+"""
+EN: Minecraft server type and version detector inspecting config files and jar manifest entries.
+JA: 設定ファイルおよびJARマニフェストエントリを走査してMinecraftサーバー種別とバージョンを推定する判定モジュール。
 """
 
 from __future__ import annotations
@@ -46,6 +32,10 @@ ALLOWED_SERVER_TYPES = (
 
 
 class DetectResult(NamedTuple):
+    """
+    EN: Result container representing inferred server type, Minecraft version, startup jar, and ambiguity status.
+    JA: 推定されたサーバー種別、Minecraftバージョン、起動JAR名、および曖昧状態を保持する結果コンテナ。
+    """
     server_type: str
     mc_version: str
     jar_file: str
@@ -75,10 +65,9 @@ _EXCLUDE_JAR_KEYWORDS = ("installer", "install")
 
 
 def _parse_server_properties(path: Path) -> dict[str, str]:
-    """server.properties を key=value の dict として読む (失敗時は空 dict)。
-
-    routers/servers.py の _parse_server_properties と同等の寛容なパーサ。
-    壊れたバイト列・権限エラーでも例外を外へ出さない。
+    """
+    EN: Parse server.properties file into key-value dictionary handling comments and encodings safely.
+    JA: コメントやエンコーディングを安全に処理しながらserver.propertiesファイルを辞書として解析する。
     """
     props: dict[str, str] = {}
     try:
@@ -95,6 +84,10 @@ def _parse_server_properties(path: Path) -> dict[str, str]:
 
 
 def _list_root_names(root: Path) -> set[str]:
+    """
+    EN: List all direct child file and folder names under the extracted root directory.
+    JA: 展開ルート直下のすべてのファイル名およびディレクトリ名を一覧化する。
+    """
     try:
         return {entry.name for entry in root.iterdir()}
     except OSError:
@@ -102,7 +95,10 @@ def _list_root_names(root: Path) -> set[str]:
 
 
 def _find_jars(root: Path) -> list[str]:
-    """直下のサーバー本体候補 JAR 名一覧 (installer 等を除外)。"""
+    """
+    EN: Enumerate candidate server JAR filenames excluding installer and tool binaries.
+    JA: インストーラーやツール系バイナリを除外したサーバー本体候補のJARファイル名一覧を抽出する。
+    """
     jars: list[str] = []
     try:
         for entry in root.iterdir():
@@ -121,7 +117,10 @@ def _find_jars(root: Path) -> list[str]:
 
 
 def _infer_type_and_version_from_jar(jar_name: str) -> tuple[Optional[str], Optional[str]]:
-    """JAR ファイル名から (種別, バージョン) を推定する。得られなければ None。"""
+    """
+    EN: Infer server type and version string from candidate JAR filename patterns.
+    JA: 候補JARファイル名のパターンからサーバー種別およびバージョン文字列を推定する。
+    """
     detected_type: Optional[str] = None
     for pattern, stype in _TYPE_PATTERNS:
         if pattern.search(jar_name):
@@ -135,7 +134,10 @@ def _infer_type_and_version_from_jar(jar_name: str) -> tuple[Optional[str], Opti
 
 
 def _inspect_config_files(root: Path) -> Optional[str]:
-    """設定ファイル・特有ディレクトリの存在からサーバー種別を推定する。"""
+    """
+    EN: Infer server type based on characteristic configuration files and directory structures.
+    JA: 特有の設定ファイルやディレクトリ構造の存在からサーバー種別を推定する。
+    """
     try:
         # Purpur
         if (root / "purpur.yml").is_file():
@@ -178,7 +180,10 @@ def _inspect_config_files(root: Path) -> Optional[str]:
 
 
 def _inspect_jar_entries(jar_path: Path) -> tuple[Optional[str], Optional[str]]:
-    """JAR 内部のエントリ一覧からサーバー種別とバージョンを安全に推定する。"""
+    """
+    EN: Safely inspect internal zip entries and manifests inside JAR files to infer server type and version.
+    JA: JARファイル内のZIPエントリおよびマニフェストを安全に走査してサーバー種別とバージョンを推定する。
+    """
     if not jar_path.is_file():
         return None, None
     try:
@@ -251,18 +256,9 @@ def _inspect_jar_entries(jar_path: Path) -> tuple[Optional[str], Optional[str]]:
 
 
 def detect_server(root: Path) -> DetectResult:
-    """展開済みルートからサーバー種別 / MC バージョン / 起動 jar を推定する。
-
-    判定順序:
-      1. bedrock_server[.exe] の存在、または server.properties の
-         enable-bedrock=true → bedrock
-      2. 直下の JAR (installer 除外) から種別・バージョンを推定
-         - JAR が 1 個: それを採用。種別は名前パターン、無ければ vanilla。
-         - JAR が複数: ambiguous=True、candidates に全候補を返す。
-      3. バージョンは JAR 名の 1.x[.y] → server.properties の version/level-name の順。
-
-    判定不能 (JAR も bedrock バイナリも無い) は server_type="vanilla" のまま
-    ambiguous=False で返す (呼び出し側が server.properties の有無等で検証する)。
+    """
+    EN: Detect server type, Minecraft version, and primary startup jar from extracted directory root.
+    JA: 展開済みルートディレクトリからサーバー種別、Minecraftバージョン、および起動JARを推定する。
     """
     root = Path(root)
     names = _list_root_names(root)

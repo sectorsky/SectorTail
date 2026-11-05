@@ -1,20 +1,8 @@
 /**
- * 自然言語サマリ (フロントエンド表示用) を生成するヘルパー。
- *
- * 表記はハードコードせず、 i18n キーから組み立てる。
- *
- * [今回修正]
- *  ・describeExecution に options.includeServerTags を追加。
- *    サーバー単位スケジューラでは include_tags / exclude_tags を UI で
- *    隠す方針のため、自然文サマリ側でも該当行を抑制する。
- *  ・既存呼び出し (options 未指定) は従来どおり全て出力するため後方互換。
- *
- * [1回のみ日時ズレ修正]
- *  ・describeSchedule の once ケースで、保存値の ISO をそのまま表示すると
- *    UTC 表示に見えて誤解を負うため、対象 TZ の壁時計に整形して表示する。
- *    options.globalTimezone を渡すと schedule.timezone が空のときのフォールバック
- *    に使う。未指定のときはより互換的に 'Asia/Tokyo' に倒す。
+ * EN: Natural language summary generator for scheduler rules, intervals, and execution policies.
+ * JA: スケジューラルール、間隔実行、および実行制御を自然言語説明文へ変換する記述生成ヘルパー。
  */
+
 import { formatIsoForDisplay, resolveEffectiveTimezone } from './datetimeLocal'
 import type {
   ConditionGroup,
@@ -31,9 +19,8 @@ type Translator = (key: string, params?: Record<string, string | number>) => str
 const WEEKDAY_LABELS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT']
 
 /**
- * describeSchedule のオプション。
- * globalTimezone を渡すと、 once の自然文表示に使うタイムゾーンを
- * schedule.timezone が空のときのフォールバックとして使用する。
+ * EN: Configuration options for describeSchedule helper.
+ * JA: describeScheduleヘルパーの構成オプション。
  */
 export interface DescribeScheduleOptions {
   globalTimezone?: string
@@ -219,10 +206,8 @@ function isGroup(node: ConditionNode): node is ConditionGroup {
 }
 
 /**
- * 実行制御の自然文サマリを返す。
- *
- * options.includeServerTags=false にすると include_tags / exclude_tags 行を
- * 出力しない (サーバー単位スケジューラでは UI 側で非表示にするため整合させる)。
+ * EN: Return localized natural language summary of execution control parameters.
+ * JA: 実行制御パラメータのローカライズ済み自然言語サマリーを返す。
  */
 export function describeExecution(
   t: Translator,

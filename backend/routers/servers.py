@@ -1,23 +1,11 @@
 """
-Servers router — 全面修正版
-修正項目:
-  1. Forge: 公式サイトから最新/推奨バージョンを動的取得し、インストーラーで確実にセットアップ
-  2. Bedrock: 正式バイナリURLから最新バージョンを特定し ZIPを展開、バージョン番号を保存
-  3. Fabric: meta API からインストーラーを取得し実行
-  4. ポート分離: Bedrock は 19132 起点、Java は 25565 起点
-  5. server.properties 同期: ポート変更時・起動前に自動書き換え
-  6. インポート機能: ディレクトリ指定 / ZIP アップロードでの登録
-  7. Forge 26.1+ Java 25 要件対応
-  8. [Fix④] 幽霊プロセス対策: get_server, list_servers 時にプロセスの生存確認を呼び出し、死んでいればステータスをリセットする。
-  9. [改修①] ポート番号の server.properties 反映/同期の強化:
-     - 同期ロジックを services/server_properties.py に集約 (本ファイル内の重複実装は薄いラッパー化)。
-     - サーバー作成直後に server.properties を「生成」し、作成時に指定したポートを即時反映
-       (従来は初回起動までファイルが無く、デフォルト 25565 で生成されて管理画面とズレていた)。
-     - Bedrock 版は server-port (IPv4) / server-portv6 (IPv6, +1) の双方を同期。
-     - get_server / list_servers で server.properties → DB の逆方向同期を行い、
-       ファイルエディタ等で手動変更されたポートも管理画面へ反映する。
-     - 本 router が返すユーザー向けメッセージを i18n キー (`i18n:<key>?param=...`) 化し、
-       フロントエンド側で ja_JP / en_US に翻訳表示できるようにした。
+EN: Minecraft server management router.
+JA: Minecraftサーバー管理ルーター。
+
+Provides REST endpoints for server creation, lifecycle management (start/stop/restart/kill),
+configuration updates (server.properties synchronization, RCON, Java runtime mapping),
+download previews across supported server types (Vanilla, Paper, Forge, Fabric, Bedrock, etc.),
+and server process monitoring.
 """
 
 import asyncio
@@ -28,7 +16,8 @@ import re
 import shutil
 import stat
 
-# [今回追加] サーバー最終起動日時 (last_started_at) の記録用。
+# EN: Used to record server last started timestamp.
+# JA: サーバー最終起動日時の記録用。
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Annotated, Any, Dict, List, Optional
@@ -37,24 +26,26 @@ import httpx
 import psutil
 from core.config import settings
 
-# [TSK-06] RCON パスワードの暗号化 (平文 DB 保存禁止)
+# EN: Encryption for RCON passwords (plain text DB storage prohibited).
+# JA: RCON パスワードの暗号化（平文 DB 保存禁止）。
 from core.crypto import encrypt_str
 from core.dependencies import CurrentUser, DbSession, ReauthDep
 
-# [今回改修 TSK-BUG-C] i18n パラメタの URL エスケープユーティリティ。
+# EN: URL escape utility for i18n parameters.
+# JA: i18n パラメタの URL エスケープユーティリティ。
 from core.i18n_helper import _i18n_param
 from core.logging import get_logger
 
-# [今回追加] require_permission (作成系) / require_server_permission
-# (サーバー単位の権限 + スコープ検査) に移行。require_admin への直接依存は廃止。
+# EN: Permission checks combining global and server-scoped rights.
+# JA: グローバル権限およびサーバースコープ検査を組み合わせた権限検証。
 from core.security import (
     require_permission,
     require_server_permission,
 )
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Request, UploadFile
 
-# [改修①-アイコン] server-icon.png をブラウザ (<img>) へ直接配信するための
-# FileResponse インポート。画像バイナリを認証付きで返すのに使用する。
+# EN: FileResponse import for serving server-icon.png to authenticated browser requests.
+# JA: 認証付きブラウザ要求に対して server-icon.png を直接配信するための FileResponse。
 from fastapi.responses import FileResponse
 from models import AuditLog, MinecraftServer, User
 from schemas import (
@@ -69,19 +60,23 @@ from schemas import (
     ServerUpdate,
 )
 
-# [第4回追加: 監査 Phase2 / 改修6] ライフサイクルイベントの記録 (イベント相関)。
+# EN: Record server lifecycle events for audit and event correlation.
+# JA: 監査およびイベント相関のためのサーバーライフサイクルイベントを記録する。
 # エンジンのステータスウォッチャーと 5 秒デデュープ窓で二重記録を防ぐ。
 from services import alert_events as alertevt
 
 # [インポート刷新 Part 06] 旧インポート非同期ワーカー (services/server_import_service) は
 # 新基盤 (/api/v1/import/*) へ移行済みのため import を削除した (REQ-028)。
-# [今回追加] サーバースコープ評価 (list_servers のフィルタ) に使用。
+# EN: Used for evaluating server-level scope in list filtering.
+# JA: 一覧フィルタリングにおけるサーバースコープ評価に使用。
 from services import permission_service as perms
 
-# [今回追加] 高危険操作の管理者通知 (サーバー削除 / 強制停止)。
+# EN: Administrative notifications for critical operations (server deletion / force kill).
+# JA: 高危険操作（サーバー削除 / 強制停止）の管理者通知。
 from services import security_notification_service as secnotify
 
-# [今回追加] サーバーライフサイクル通知 (通知センター表示)。
+# EN: Server lifecycle events notification.
+# JA: サーバーライフサイクルイベント通知。
 # セキュリティ系通知は監査ログのみに移行したが、サーバー関連通知は
 # 従来通り通知センターへ表示する (起動 / 停止 / 再起動 / 強制停止 / 削除 / 新規構築)。
 from services import server_notification_service as srvnotify
@@ -91,7 +86,7 @@ from services.java_manager import (
     resolve_java_path_for_version,
 )
 
-# [改修①-2] 起動コマンド生成 (実起動 / プレビュー共通の単一ソース) と
+# EN: Command generator shared between actual launch and preview.
 # 起動ファイル実在判定の共通ヘルパー。
 from services.launch_command import (
     _bedrock_default_exe,
@@ -141,14 +136,14 @@ from services.server_download import (
     resolve_download_url,
 )
 from services.server_properties import (
-    # [今回改修] Java=§記法MOTD / Bedrock=server-name の分岐ヘルパー
+    # EN: Helper for Java §-encoded MOTD and Bedrock server-name.
     encode_java_motd_for_properties,
     normalize_bedrock_server_name,
     read_server_properties_max_players,
     sync_properties_to_db,
 )
 
-# [改修①] ポート同期ロジックの集約先。
+# EN: Centralized logic for server.properties synchronization.
 #   sync_server_properties   : DB -> server.properties (作成/更新の双方に対応)
 #   sync_properties_to_db    : server.properties -> DB (手動編集の取り込み)
 from services.server_properties import (
@@ -166,17 +161,15 @@ logger = get_logger(__name__)
 # ──────────────────────────────────────────────
 # ALLOWED_SERVER_TYPES (全 11 種類) とカテゴリ定義は services.server_download を単一ソースとする。
 
-# [改修③] Fabric の loader / installer バージョンはインストール時にのみ使うメタ情報であり、
+# EN: Fabric loader/installer metadata used during installation only.
 # JVM 引数 (起動コマンド) に混入させない。 jvm_args に埋め込まれた旧データを除去するために使う。
 _FABRIC_META_PREFIXES = ("fabric_loader=", "fabric_installer=")
 
 
 def _clean_fabric_meta_from_jvm_args(jvm_args: Optional[str]) -> str:
-    """jvm_args から fabric_loader= / fabric_installer= トークンを除去した文字列を返す。
-
-    [改修③] 旧バージョンでは Fabric のインストール用メタ情報が jvm_args に埋め込まれて
-    いたため、設定画面（JVM引数）にそのまま表示されていた。このヘルパで読み出し/保存時に
-    除去し、ユーザー向けにはクリーンな値だけを返す。
+    """
+    EN: Remove fabric_loader= and fabric_installer= metadata tokens from JVM args string.
+    JA: jvm_args から fabric_loader= / fabric_installer= トークンを除去した文字列を返す。
     """
     if not jvm_args:
         return ""
@@ -190,7 +183,10 @@ def _clean_fabric_meta_from_jvm_args(jvm_args: Optional[str]) -> str:
 
 
 def _next_java_port(used: list[int]) -> int:
-    """Java 版は 25565 起点"""
+    """
+    EN: Return next available port for Java servers starting from 25565.
+    JA: Java版サーバー用の次の空きポート番号を返す（25565起点）。
+    """
     port = 25565
     while port in used:
         port += 1
@@ -198,7 +194,10 @@ def _next_java_port(used: list[int]) -> int:
 
 
 def _next_bedrock_port(used: list[int]) -> int:
-    """Bedrock 版は 19132 起点（Java と分離）"""
+    """
+    EN: Return next available port for Bedrock servers starting from 19132.
+    JA: Bedrock版サーバー用の次の空きポート番号を返す（19132起点）。
+    """
     port = 19132
     while port in used:
         port += 1
@@ -222,13 +221,13 @@ def _check_jar_ready(server: MinecraftServer) -> bool:
     if not server.directory:
         return False
     if server.server_type == "bedrock":
-        # [今回追加] Termux では Bedrock 公式バイナリが動作しないため、
+        # EN: Bedrock official binaries do not run under Termux environment.
         # jar_ready を False に倒して UI 側で開始不可とする。
         from core.platform_utils import is_termux
 
         if is_termux():
             return False
-        # [改修①-2] 実在判定ロジックを単一ソース (launch_file_exists) に統一。
+        # EN: Unified existence check using launch_file_exists.
         # 未指定時は OS 既定の実行ファイル名 (従来挙動) で判定する。
         return _launch_file_exists(
             server.directory,
@@ -237,12 +236,10 @@ def _check_jar_ready(server: MinecraftServer) -> bool:
             _bedrock_default_exe(),
         )
     if server.server_type in ("forge", "neoforge"):
-        # [改修①-2] Forge / NeoForge は argfile (unix_args.txt / win_args.txt) や
+        # EN: Forge/NeoForge support argfile or run scripts.
         # run.sh / run.bat 経由で起動するため、起動ファイル (jar) そのものは不要。
         # この 2 タイプでは「argfile または run スクリプトが存在するか」で起動可否を判定し、
         # 起動ファイル名の実在チェックは行わない (argfile 内のライブラリパスが実体)。
-        # 旧実装は launch_file (jar) の実在を先に見てしまい、
-        # argfile 起動が可能でも「ファイル無し」と誤判定することがあった。
         arg_name = "win_args.txt" if platform.system().lower() == "windows" else "unix_args.txt"
         if server.server_type == "forge":
             sub = ("libraries", "net", "minecraftforge", "forge")
@@ -253,8 +250,8 @@ def _check_jar_ready(server: MinecraftServer) -> bool:
         run_script = "run.bat" if platform.system().lower() == "windows" else "run.sh"
         return os.path.isfile(os.path.join(server.directory, run_script))
 
-    # [改修①] 起動ファイル名 (launch_file) 優先で実在確認する。
-    # [改修①-2] 実在判定ロジックを単一ソース (launch_file_exists) に統一。
+    # EN: Prioritize configured launch_file when checking existence.
+    # EN: Unified existence check using launch_file_exists.
     return _launch_file_exists(
         server.directory,
         server.server_type,
@@ -291,18 +288,18 @@ def _server_to_dict(server: MinecraftServer) -> Dict[str, Any]:
         "mc_version": server.mc_version,
         "java_version": server.java_version,
         "port": server.port,
-        # [改修④] サブポート (Bedrock=server-portv6 / Java=query.port)。
+        # EN: Secondary port (server-portv6 for Bedrock, query.port for Java).
         # 未設定 (None) のまま返し、フロントでは空欄=自動 (従来挙動) として扱う。
         "port_secondary": server.port_secondary,
         "max_memory": server.max_memory,
         "min_memory": server.min_memory,
-        # [改修③] Fabric メタ情報を除去したクリーンな JVM 引数を返す (設定画面表示用)。
+        # EN: Return clean JVM arguments stripped of Fabric metadata for settings display.
         "jvm_args": _clean_fabric_meta_from_jvm_args(server.jvm_args),
-        # [改修③] Fabric の loader / installer バージョンを専用フィールドとして返す。
+        # EN: Return Fabric loader/installer versions in dedicated fields.
         "fabric_loader_version": getattr(server, "fabric_loader_version", "") or "",
         "fabric_installer_version": getattr(server, "fabric_installer_version", "") or "",
         "jar_file": server.jar_file,
-        # [改修①] 起動ファイル名 (Java=jar名 / Bedrock=実行ファイル名)。
+        # EN: Launch file name (JAR file for Java, executable for Bedrock).
         # 旧データ (NULL/空) は jar_file にフォールバックして返す。
         "launch_file": (getattr(server, "launch_file", "") or "").strip() or server.jar_file,
         "status": "lost" if ghost else server.status,
@@ -315,16 +312,16 @@ def _server_to_dict(server: MinecraftServer) -> Dict[str, Any]:
         "dynmap_url": server.dynmap_url,
         "created_at": server.created_at,
         "bedrock_version": bv,
-        # [今回追加] サーバー最終起動日時。未起動の場合は None。
+        # EN: Server last started timestamp (None if never started).
         "last_started_at": server.last_started_at,
-        # [TSK-06] RCON 設定。パスワード本体は返さず設定済みフラグのみ返却。
+        # EN: RCON configuration; returns configured flag without leaking password.
         "rcon_enabled": getattr(server, "rcon_enabled", True),
         "rcon_port": getattr(server, "rcon_port", None),
         "rcon_password_set": bool(getattr(server, "rcon_password", "") or ""),
     }
 
 
-# [TSK-02] Bedrock 作成・更新・インポート共通の launch_file / jar_file 正規化。
+# EN: Bedrock launch_file and jar_file normalization.
 # Bedrock には jar_file 概念が存在しないため空文字とし、起動ファイルは
 # OS 既定 (bedrock_server[.exe]) へ正規化する。ユーザーが明示指定した
 # カスタム名 (自己差し替えバイナリ名) は尊重する。
@@ -353,12 +350,9 @@ def _safe_rmtree(path: str):
 # ──────────────────────────────────────────────
 # server.properties 同期
 # ──────────────────────────────────────────────
-# [改修①] 実装は services/server_properties.py に集約した。
-# ここには「既存呼び出し (server_dir, port) との互換」を保つ薄いラッパーのみ残す。
-# 旧実装との差分:
-#   - Bedrock 版も server-portv6 を同期 (旧実装は Java の server-port/query.port のみ)。
-#   - server.properties が存在しない場合でも作成できる (create=True 指定時)。
-#   - MOTD も併せて同期する。
+# EN: Synchronizer implementation centralized in services/server_properties.py.
+# ここには互換性を保つ薄いラッパーのみを残す。
+# Bedrock 版の server-portv6、Java 版の server-port/query.port、MOTD の同期に対応する。
 
 
 def _sync_server_properties(
@@ -370,20 +364,18 @@ def _sync_server_properties(
     port_secondary: Optional[int] = None,
     create: bool = False,
 ) -> None:
-    """(server_dir, port) ベースの旧呼び出しを集約実装へ橋渡しする薄いラッパー。
-
-    引数で渡された値だけで同期したいケース (import 等、MinecraftServer の完全な
-    インスタンスが無い経路) のために残している。新規コードは可能な限り
-    ``_sync_server_properties_for(server)`` を使うこと。
-    ``motd=None`` の場合は MOTD 行を一切触らない (既存値を空で上書きしない)。
-    [改修④] ``port_secondary`` を渡すと Bedrock=server-portv6 / Java=query.port に
-    その値が使われる。None の場合は従来挙動 (Bedrock=port+1 / Java=port)。
+    """
+    EN: Adapter wrapper synchronizing server.properties using raw directory and port parameters.
+    JA: ディレクトリとポート番号の直接指定で server.properties を同期するアダプターラッパー。
     """
 
     class _ServerShim:
-        """services.server_properties が必要とする属性のみを持つ軽量オブジェクト。"""
+        """
+        EN: Lightweight shim exposing attributes required by server_properties synchronizer.
+        JA: server_properties 同期処理が必要とする属性のみを持つ軽量シムオブジェクト。
+        """
 
-        # [今回改修] mc_version を追加 (Java 版 MOTD の 1.19 以下\uXXXX 判定に必要)。
+        # EN: Include mc_version for Java MOTD escaping rules on version <= 1.19.
         __slots__ = ("directory", "port", "server_type", "motd", "name", "port_secondary", "mc_version")
 
         def __init__(
@@ -405,10 +397,9 @@ def _sync_server_properties(
 
 
 def _sync_server_properties_for(server: MinecraftServer, *, create: bool = True) -> None:
-    """MinecraftServer レコード全体 (port / motd / server_type) を使って同期する。
-
-    [改修①] 既定で create=True とし、server.properties が未生成の状態
-    (サーバー作成直後など) でもファイルを作成してポートを反映させる。
+    """
+    EN: Synchronize server.properties from a MinecraftServer database record.
+    JA: MinecraftServer レコード全体の属性を用いて server.properties を同期する。
     """
     if not server.directory:
         return
@@ -418,8 +409,8 @@ def _sync_server_properties_for(server: MinecraftServer, *, create: bool = True)
 @router.get("/mc-versions")
 async def get_mc_versions(*, current_user: CurrentUser):
     """
-    Mojang version_manifest_v2.json から全 MC バージョン一覧を取得する。
-    type フィールド（release/snapshot）付きで返し、フロントで表示制御できるようにする。
+    EN: Fetch Minecraft versions manifest from Mojang official API.
+    JA: Mojang 公式 API から Minecraft バージョン一覧（リリース・スナップショット）を取得する。
     """
     try:
         async with httpx.AsyncClient(timeout=15, follow_redirects=True) as client:
@@ -481,7 +472,10 @@ async def get_mc_versions(*, current_user: CurrentUser):
 
 @router.get("/paper-versions")
 async def get_paper_versions(*, current_user: CurrentUser):
-    """PaperMC の全バージョン一覧を PaperMC Fill v3 API から取得する。"""
+    """
+    EN: Fetch supported Minecraft versions for PaperMC from PaperMC API.
+    JA: PaperMC API から対応する Minecraft バージョン一覧を取得する。
+    """
     try:
         versions = await fetch_paper_versions()
         stable = [
@@ -500,7 +494,10 @@ async def get_paper_versions(*, current_user: CurrentUser):
 
 @router.get("/paper-builds")
 async def get_paper_builds(*, mc_version: str, current_user: CurrentUser):
-    """指定 MC バージョンの PaperMC ビルド一覧を PaperMC Fill v3 API から取得する。"""
+    """
+    EN: Fetch available PaperMC builds for a specific Minecraft version.
+    JA: 指定された Minecraft バージョンの PaperMC ビルド一覧を取得する。
+    """
     target_ver = (mc_version or "").strip()
     try:
         return await fetch_paper_builds(target_ver)
@@ -515,9 +512,8 @@ async def get_forge_versions(
     current_user: CurrentUser,
 ):
     """
-    Forge バージョン一覧を maven-metadata.xml から取得する。
-    XML 構造: <versions><version>1.21-51.0.33</version>...</versions>
-    指定 mc_version に合致するビルドをフィルタし、降順で返す。
+    EN: Fetch Forge builds for a Minecraft version from Forge Maven metadata.
+    JA: Forge Maven メタデータから指定 Minecraft バージョンの Forge ビルド一覧を取得する。
     """
     try:
         async with httpx.AsyncClient(timeout=20, follow_redirects=True) as client:
@@ -587,24 +583,8 @@ async def get_neoforge_versions(
     *, current_user: CurrentUser,
 ):
     """
-    NeoForge バージョン一覧を NeoForged Maven の maven-metadata.xml から取得する。
-
-    レスポンス例::
-
-        {
-          "versions": [
-            { "version": "21.1.95",      "mc_version": "1.21.1", "stable": true  },
-            { "version": "21.4.123-beta", "mc_version": "1.21.4", "stable": false },
-            ...
-          ],
-          "mc_versions": ["1.21.4", "1.21.1", "1.20.4", ...],   # 降順、ユニーク
-          "by_mc_version": {
-              "1.21.4": [{"version": "21.4.123-beta", "stable": false}, ...],
-              "1.21.1": [{"version": "21.1.95",      "stable": true},  ...],
-              ...
-          },
-          "latest_stable": "21.1.95"
-        }
+    EN: Fetch NeoForge releases from NeoForged Maven, grouped by Minecraft version.
+    JA: NeoForged Maven から NeoForge バージョン一覧を取得し、Minecraft バージョンごとに分類して返す。
     """
     META_URL = "https://maven.neoforged.net/releases/net/neoforged/neoforge/maven-metadata.xml"
     try:
@@ -702,8 +682,8 @@ async def get_fabric_versions(
     current_user: CurrentUser,
 ):
     """
-    Fabric loader / installer バージョン一覧を meta.fabricmc.net から取得する。
-    stable フラグでフィルタリング可能。
+    EN: Fetch Fabric loader and installer version lists for a Minecraft version.
+    JA: Fabric 公式メタ API から指定 Minecraft バージョンのローダー・インストーラー一覧を取得する。
     """
     try:
         async with httpx.AsyncClient(timeout=20, follow_redirects=True) as client:
@@ -744,7 +724,10 @@ async def get_fabric_versions(
 # ──────────────────────────────────────────────
 @router.get("/server-types", response_model=ServerTypesCatalogOut)
 async def get_server_types_catalog(*, current_user: CurrentUser):
-    """許可される全 11 種類の server_type と 5 つのカテゴリ定義を返却する。"""
+    """
+    EN: Return supported server types catalog with categories and display labels.
+    JA: サポートされる全サーバー種別のカタログとカテゴリ定義および表示ラベルを返す。
+    """
     types_list = [
         ServerTypeMetadataOut(
             server_type=stype,
@@ -764,7 +747,10 @@ async def get_server_types_catalog(*, current_user: CurrentUser):
 
 @router.get("/purpur-versions")
 async def get_purpur_versions(*, current_user: CurrentUser):
-    """Purpur の対応 Minecraft バージョン一覧を新しい順で取得する。"""
+    """
+    EN: Fetch supported Minecraft versions for Purpur server software.
+    JA: Purpur の対応 Minecraft バージョン一覧を新しい順で取得する。
+    """
     try:
         versions = await fetch_purpur_versions()
         return {
@@ -783,7 +769,10 @@ async def get_purpur_builds(
     version: Optional[str] = None,
     current_user: CurrentUser,
 ):
-    """指定 Minecraft バージョンの Purpur ビルド一覧と最新ビルド番号を取得する。"""
+    """
+    EN: Fetch Purpur build numbers and latest release for a Minecraft version.
+    JA: 指定された Minecraft バージョンの Purpur ビルド番号一覧と最新ビルドを取得する。
+    """
     target_ver = (version or mc_version or "").strip()
     try:
         return await fetch_purpur_builds(target_ver)
@@ -798,7 +787,10 @@ async def get_purpur_builds(
 
 @router.get("/folia-versions")
 async def get_folia_versions(*, current_user: CurrentUser):
-    """Folia の対応 Minecraft バージョン一覧を新しい順で取得する。"""
+    """
+    EN: Fetch supported Minecraft versions for Folia multi-threaded server.
+    JA: Folia サーバーが対応する Minecraft バージョン一覧を新しい順で取得する。
+    """
     try:
         versions = await fetch_folia_versions()
         stable = [
@@ -822,7 +814,10 @@ async def get_folia_builds(
     version: Optional[str] = None,
     current_user: CurrentUser,
 ):
-    """指定 Minecraft バージョンの Folia ビルド一覧を取得する。"""
+    """
+    EN: Fetch Folia builds for a specific Minecraft version.
+    JA: 指定された Minecraft バージョンの Folia ビルド一覧を取得する。
+    """
     target_ver = (version or mc_version or "").strip()
     if not target_ver:
         return {"builds": [], "latest": None}
@@ -839,7 +834,10 @@ async def get_folia_builds(
 
 @router.get("/velocity-versions")
 async def get_velocity_versions(*, current_user: CurrentUser):
-    """Velocity 自身のバージョン一覧を新しい順で取得する。"""
+    """
+    EN: Fetch supported release versions for Velocity proxy.
+    JA: Velocity プロキシのバージョン一覧を新しい順で取得する。
+    """
     try:
         versions = await fetch_velocity_versions()
         stable = [
@@ -863,7 +861,10 @@ async def get_velocity_builds(
     mc_version: Optional[str] = None,
     current_user: CurrentUser,
 ):
-    """指定 Velocity バージョンのビルド一覧を取得する。"""
+    """
+    EN: Fetch available builds for a given Velocity release.
+    JA: 指定された Velocity バージョンのビルド一覧を取得する。
+    """
     target_ver = (version or mc_version or "").strip()
     if not target_ver:
         return {"builds": [], "latest": None}
@@ -880,7 +881,10 @@ async def get_velocity_builds(
 
 @router.get("/bungeecord-versions")
 async def get_bungeecord_versions(*, current_user: CurrentUser):
-    """SpigotMC 公式 Jenkins API から BungeeCord の成功ビルド番号一覧を取得する。"""
+    """
+    EN: Fetch successful build numbers for BungeeCord from SpigotMC Jenkins.
+    JA: SpigotMC 公式 Jenkins API から BungeeCord のビルド番号一覧を取得する。
+    """
     versions = await fetch_bungeecord_versions()
     latest_numeric = versions[1] if len(versions) > 1 else (versions[0] if versions else "latest")
     return {
@@ -891,7 +895,10 @@ async def get_bungeecord_versions(*, current_user: CurrentUser):
 
 @router.get("/youer-versions")
 async def get_youer_versions(*, current_user: CurrentUser):
-    """MohistMC 公式 API から Youer のバージョン一覧を新しい順で取得する。"""
+    """
+    EN: Fetch supported Minecraft versions for Youer hybrid server.
+    JA: MohistMC 公式 API から Youer ハイブリッドサーバーの対応バージョン一覧を取得する。
+    """
     try:
         versions = await fetch_youer_versions()
         return {
@@ -910,7 +917,10 @@ async def get_youer_builds(
     version: Optional[str] = None,
     current_user: CurrentUser,
 ):
-    """指定 Minecraft バージョンの Youer ビルド一覧を取得する。"""
+    """
+    EN: Fetch Youer build list for a given Minecraft version.
+    JA: 指定された Minecraft バージョンの Youer ビルド一覧を取得する。
+    """
     target_ver = (version or mc_version or "").strip()
     if not target_ver:
         return {"builds": [], "latest": None}
@@ -928,7 +938,10 @@ async def get_youer_builds(
 
 @router.get("/bedrock-version")
 async def get_bedrock_latest_version(*, current_user: CurrentUser):
-    """Bedrock 公式配布の最新安定バージョンとダウンロード URL を取得する。"""
+    """
+    EN: Fetch latest stable Bedrock Dedicated Server release version and download URL.
+    JA: Bedrock 公式配布の最新安定バージョンとダウンロード URL を取得する。
+    """
     try:
         async with httpx.AsyncClient(timeout=20, follow_redirects=True) as client:
             latest_ver = await _fetch_bedrock_latest_version(client)
@@ -958,7 +971,10 @@ async def _handle_download_preview(
     fabric_installer_version: Optional[str] = None,
     bedrock_manual_url: Optional[str] = None,
 ) -> DownloadPreviewOut:
-    """全 11 種類の server_type 共通で最終ダウンロード URL を解決して返す内部ヘルパー。"""
+    """
+    EN: Internal helper resolving final download URL and filename across all server types.
+    JA: 全サーバー種別共通で最終ダウンロードURLおよびファイル名を解決する内部ヘルパー。
+    """
     stype = (server_type or "").strip().lower()
     eff_version = (version or mc_version or "").strip()
     eff_build: Optional[str] = None
@@ -1017,7 +1033,10 @@ async def get_download_preview(
     bedrock_manual_url: Optional[str] = None,
     current_user: CurrentUser,
 ):
-    """全サーバーアプリケーション対応のダウンロード URL プレビュー解決 API (GET)。"""
+    """
+    EN: Resolve server download URL preview via HTTP GET query parameters.
+    JA: GET クエリパラメータからサーバーバイナリのダウンロードプレビューを解決する。
+    """
     return await _handle_download_preview(
         server_type=server_type,
         version=version,
@@ -1040,7 +1059,10 @@ async def post_download_preview(
     payload: DownloadPreviewRequest,
     current_user: CurrentUser,
 ):
-    """全サーバーアプリケーション対応のダウンロード URL プレビュー解決 API (POST)。"""
+    """
+    EN: Resolve server download URL preview via HTTP POST request body.
+    JA: POST リクエストボディからサーバーバイナリのダウンロードプレビューを解決する。
+    """
     return await _handle_download_preview(
         server_type=payload.server_type,
         version=payload.version,
@@ -1059,12 +1081,11 @@ async def post_download_preview(
 
 @router.get("/system/info")
 async def system_info(
-    # [今回改修] ダッシュボード表示権限 (menu.dashboard.read)。admin は短絡通過。
+    # EN: Require dashboard read permission; admin bypasses.
     current_user: Annotated[User, Depends(require_permission("menu.dashboard.read"))],
 ):
-    # [今回修正] Termux (Android) 対応:
-    #   デバイスルート "/" は権限エラーになり得るため、Termux では $PREFIX 等を使う。
-    #   Windows / Ubuntu では従来通り "/" が返るため挙動は変わらない。
+    # EN: Termux environment disk root support.
+    # JA: Termux環境における適切なディスクルートの参照。
     import platform
 
     from core.platform_utils import (
@@ -1075,14 +1096,8 @@ async def system_info(
         termux_memory_info,
     )
 
-    # [不具合1 修正] Termux では psutil が /proc/stat / /proc/meminfo を
-    #   非 root で読めず PermissionError を投げるため、psutil を呼ばずに
-    #   自プロセスの /proc/self/stat と os.statvfs() ベースで安全に値を返す。
-    #   取れない値は 0.0 を返す (無理に取ろうとしない)。
-    #   Windows / Ubuntu の分岐は一切変更していないので既存挙動は完全維持。
-    # [不具合② 修正] cpu_percent は interval 明示 + 0–100 クランプ + コア数正規化を
-    #   共通ヘルパー ``cpu_percent_safe`` で実施 (旧: コア合算/プロセス値が無加工
-    #   で返り 100% 超え表示の原因になっていた)。
+    # EN: Termux environment non-root fallback; safely read self stat and clamp metrics via cpu_percent_safe.
+    # JA: Termux環境の非rootフォールバック。自プロセス情報とcpu_percent_safeを用いて安全にメトリクスを収集する。
     if is_termux():
         mem_t = termux_memory_info()
         disk_t = termux_disk_usage()
@@ -1118,14 +1133,15 @@ async def system_info(
 # ──────────────────────────────────────────────
 
 
-# [F-101] スラッシュ有り/無しの両方で直接マッチさせ、FastAPI の 307 リダイレクト (redirect_slashes) を根絶する。
+# EN: Match routes with or without trailing slash to prevent HTTP 307 redirects.
+# JA: 末尾スラッシュの有無に関わらず一致させ、HTTP 307リダイレクトを防止する。
 @router.get("", response_model=List[ServerOut])
 @router.get("/", response_model=List[ServerOut])
 async def list_servers(
     *, db: DbSession,
     current_user: CurrentUser,
 ):
-    # [今回追加] サーバースコープで一覧をフィルタする。
+    # EN: Filter server list according to user's server scope.
     # スコープ外のサーバーはレスポンス自体に含めない
     # (フロントの非表示制御と二重防御。API 直接実行でも見えない)。
     _allowed = await perms.allowed_server_ids(db, current_user)
@@ -1141,7 +1157,7 @@ async def list_servers(
                 MinecraftManager.remove(s.id)
             s.status = "lost"
         else:
-            # [改修①] server.properties -> DB の逆方向同期。
+            # EN: Synchronize manual edits from server.properties back into database.
             # ファイルエディタ等で server-port / motd が手動変更されていた場合に
             # 一覧表示 (サーバー管理画面) へも最新値を反映させる。
             try:
@@ -1152,7 +1168,8 @@ async def list_servers(
 
             proc = MinecraftManager.get(s.id)
             if proc:
-                # [Fix④] 幽霊プロセス対策: get_resource_usage() を呼んで生存確認をトリガー
+                # EN: Verify process liveness to detect and clear ghost process states.
+                # JA: プロセスの生存確認を行い、ゴーストプロセスの状態を検知・リセットする。
                 proc.get_resource_usage()
                 s.status = proc.status
         d = _server_to_dict(s)
@@ -1165,7 +1182,8 @@ async def list_servers(
     return out
 
 
-# [F-101] スラッシュ有り/無しの両方で直接マッチさせ、FastAPI の 307 リダイレクト (redirect_slashes) を根絶する。
+# EN: Match routes with or without trailing slash to prevent HTTP 307 redirects.
+# JA: 末尾スラッシュの有無に関わらず一致させ、HTTP 307リダイレクトを防止する。
 @router.post("", response_model=ServerOut)
 @router.post("/", response_model=ServerOut)
 async def create_server(
@@ -1176,13 +1194,13 @@ async def create_server(
     current_user: Annotated[User, Depends(require_permission("server.create"))],
 ):
     # バリデーション
-    # [改修①/i18n] ユーザー向けエラーは i18n キー形式で返す
+    # EN: Return error details using i18n keys.
     # (フロントの extractErrorMessage が `i18n:<key>?params` を翻訳する)。
     stype = payload.server_type.lower()
     if stype not in ALLOWED_SERVER_TYPES:
         raise HTTPException(400, detail=f"i18n:api.servers.invalid_server_type?type={payload.server_type}")
 
-    # [今回追加] Termux では Bedrock 公式バイナリ (x86_64/glibc) が実行できないため、
+    # EN: Reject Bedrock creation on Termux where x86_64 glibc binaries cannot run.
     # 作成自体を拒否して利用者に理由を明示する。
     if stype == "bedrock":
         from core.platform_utils import is_termux
@@ -1199,7 +1217,7 @@ async def create_server(
     is_bedrock = stype == "bedrock"
     if payload.port:
         port = payload.port
-        # [改修①] ポート番号の範囲バリデーション (1-65535)
+        # EN: Validate port range (1-65535).
         if not (1 <= port <= 65535):
             raise HTTPException(400, detail=f"i18n:api.servers.invalid_port?port={port}")
         if port in used_ports:
@@ -1207,7 +1225,7 @@ async def create_server(
     else:
         port = _next_bedrock_port(used_ports) if is_bedrock else _next_java_port(used_ports)
 
-    # [改修④] サブポート (Bedrock=server-portv6 / Java=query.port) の検証。
+    # EN: Validate secondary port (Bedrock server-portv6 / Java query.port).
     # 未指定 (None) は許容し、その場合は従来挙動 (Bedrock=port+1 / Java=port) で同期される。
     port_secondary = payload.port_secondary
     if port_secondary is not None and not (1 <= port_secondary <= 65535):
@@ -1269,7 +1287,7 @@ async def create_server(
         if not jar_file or jar_file == "server.jar":
             jar_file = default_jar_filename_for_type("youer", mc_ver, explicit_youer_build)
 
-    # [改修③] Fabric の loader/installer バージョンは jvm_args に埋め込まず、
+    # EN: Persist Fabric loader/installer in dedicated columns.
     # 専用カラム (fabric_loader_version / fabric_installer_version) に保存する。
     # 起動時に JVM 引数として渡されないようにする (インストール時のメタ情報のため)。
     # 旧バージョンで jvm_args に埋め込まれていた名残を防ぐため、
@@ -1283,7 +1301,7 @@ async def create_server(
         if not jar_file or jar_file == "server.jar":
             jar_file = "fabric-server.jar"
     elif stype == "bedrock":
-        # [TSK-02] Bedrock には jar_file 概念が存在しないため空文字に強制する。
+        # EN: Enforce empty jar_file for Bedrock servers.
         # schemas.ServerCreate.jar_file の既定値 "server.jar" がそのまま DB に
         # 流入すると launch_file_exists が server.jar を探して起動不可となる。
         jar_file = ""
@@ -1292,19 +1310,19 @@ async def create_server(
         if manual_url:
             extra_jvm = f"bedrock_manual_url={manual_url}"
 
-    # [TSK-06/TSK-02] RCON 設定。未指定 (None) の既定は無効 (false) に統一。
+    # EN: Default RCON to disabled when unspecified.
     # Bedrock では RCON 非対応のため常に無効として保持される (既定が False のため
     # 明示指定がなければ自動的に無効)。
     rcon_enabled = False if payload.rcon_enabled is None else bool(payload.rcon_enabled)
     rcon_port = payload.rcon_port
-    # [TSK-06] RCON ポートの範囲・重複バリデーション (port / port_secondary との重複拒否)
+    # EN: Validate RCON port range and check conflicts against server ports.
     if rcon_port is not None:
         if not (1 <= rcon_port <= 65535):
             raise HTTPException(400, detail=f"i18n:api.servers.invalid_port?port={rcon_port}")
         if rcon_port == port or (port_secondary is not None and rcon_port == port_secondary):
             raise HTTPException(400, detail=f"i18n:api.servers.rcon_port_in_use?port={rcon_port}")
 
-    # [TSK-05] Bedrock では JVM メモリ指定を無視し "" で保存する。
+    # Bedrock では JVM メモリ指定を無視し "" で保存する。
     max_memory_v, min_memory_v = _import_memory_values(stype, payload.max_memory, payload.min_memory)
 
     server = MinecraftServer(
@@ -1317,20 +1335,20 @@ async def create_server(
         port_secondary=port_secondary,
         max_memory=max_memory_v,
         min_memory=min_memory_v,
-        # [改修③] jvm_args には Fabric メタ情報を混ぜない。Bedrock の手動 URL のみ併合する。
+        # jvm_args には Fabric メタ情報を混ぜない。Bedrock の手動 URL のみ併合する。
         jvm_args=" ".join(filter(None, [_clean_fabric_meta_from_jvm_args(payload.jvm_args), extra_jvm])),
-        # [改修③] Fabric メタ情報を専用カラムへ保存する。
+        # Fabric メタ情報を専用カラムへ保存する。
         fabric_loader_version=fabric_loader_ver,
         fabric_installer_version=fabric_installer_ver,
         jar_file=jar_file,
-        # [改修①] 起動ファイル名。未指定 (空) 時は jar_file を初期値とする。
-        # [TSK-02] Bedrock は jar_file="" のため、OS 既定の bedrock_server[.exe] へ正規化。
+        # 起動ファイル名。未指定 (空) 時は jar_file を初期値とする。
+        # Bedrock は jar_file="" のため、OS 既定の bedrock_server[.exe] へ正規化。
         launch_file=(
             _normalize_bedrock_launch(getattr(payload, "launch_file", ""))
             if stype == "bedrock"
             else (getattr(payload, "launch_file", "") or "").strip() or jar_file
         ),
-        # [今回改修] 作成時に渡された motd は UI 内部表現 (Java=§記法+実改行) の
+        # 作成時に渡された motd は UI 内部表現 (Java=§記法+実改行) の
         # 可能性があるため、ここで保存形式へエンコードして DB を統一する。
         # Bedrock の場合は server-name (単一行) として正規化する。
         motd=(
@@ -1341,7 +1359,7 @@ async def create_server(
         auto_restart=payload.auto_restart,
         directory=server_dir,
         status="stopped",
-        # [TSK-06] RCON 設定。パスワードは sync_server_properties 側で
+        # RCON 設定。パスワードは sync_server_properties 側で
         # 自動生成→暗号化→DB 保存される (ここでは空のまま)。
         rcon_enabled=rcon_enabled,
         rcon_port=rcon_port,
@@ -1359,12 +1377,12 @@ async def create_server(
     await db.commit()
     await db.refresh(server)
 
-    # [改修①] サーバー作成時点で server.properties を生成し、
+    # サーバー作成時点で server.properties を生成し、
     # 作成画面で指定したポート番号 (および MOTD) を即座に反映させる。
     # 従来はファイルが存在しなかったため初回起動時に Minecraft 側のデフォルト
     # (Java=25565 / Bedrock=19132) で生成され、管理画面の表示とズレていた。
     # Velocity / BungeeCord はプロキシサーバーで server.properties を使用しないため create=False とする。
-    # [TSK-06] RCON 有効時はパスワードが自動生成され server.rcon_password へ
+    # RCON 有効時はパスワードが自動生成され server.rcon_password へ
     # 暗号化保存されるため、同期後に再 commit して永続化する。
     _sync_server_properties_for(server, create=(stype not in ("velocity", "bungeecord")))
     if server.server_type != "bedrock" and getattr(server, "rcon_password", ""):
@@ -1375,7 +1393,7 @@ async def create_server(
             logger.warning(f"RCON password persist failed for {server.id}: {e}")
 
     # タスクを即時登録してフロントエンドが即座にポーリングできるようにする
-    # 改修③: detail のハードコード英語 ("Starting...") を i18n キー形式へ変更。
+    # detail のハードコード英語 ("Starting...") を i18n キー形式へ変更。
     initial_task = TaskManager.create(
         label=server.display_name or server.name,
         task_type="download",
@@ -1410,10 +1428,10 @@ async def get_server(
     if not _dir_exists(server):
         server.status = "lost"
     else:
-        # [改修①] server.properties -> DB の逆方向同期。
+        # EN: Synchronize manual edits from server.properties back into database.
         # 管理画面のファイルエディタ等で server-port / motd が手動変更されていた
         # 場合に、その値を管理画面 (本 API のレスポンス) へ反映させる。
-        # [TSK-01] 稼働中サーバーに対してはポートの DB 取り込みをスキップする。
+        # 稼働中サーバーに対してはポートの DB 取り込みをスキップする。
         # 稼働中のポート変更は Minecraft が再起動まで反映しないため、ファイル側の
         # 値を DB に取り込むと表示と実態が再乖離する (ZIP 展開による既定値上書き
         # からの逆流汚染もここで防ぐ)。
@@ -1444,14 +1462,15 @@ async def get_server(
 
         proc = MinecraftManager.get(server_id)
         if proc:
-            # [Fix④] 幽霊プロセス対策: get_resource_usage() を呼んで生存確認をトリガー
+            # EN: Verify process liveness to detect and clear ghost process states.
+            # JA: プロセスの生存確認を行い、ゴーストプロセスの状態を検知・リセットする。
             proc.get_resource_usage()
             server.status = proc.status
     d = _server_to_dict(server)
     return ServerOut(**d)
 
 
-# [改修①-アイコン] サーバーアイコン配信エンドポイント。
+# サーバーアイコン配信エンドポイント。
 #
 # 目的:
 #   各サーバーディレクトリ直下に Minecraft 標準の `server-icon.png` が存在する場合、
@@ -1552,12 +1571,12 @@ async def update_server(
         raise HTTPException(404, detail="i18n:api.servers.not_found")
 
     old_port = server.port
-    # [改修④] サブポート (Bedrock=server-portv6 / Java=query.port) の変更検知用。
+    # サブポート (Bedrock=server-portv6 / Java=query.port) の変更検知用。
     old_port_secondary = server.port_secondary
     old_motd = server.motd
     update_data = payload.model_dump(exclude_none=True)
 
-    # [改修①] ポート変更時のバリデーション (範囲 + 他サーバーとの重複)
+    # ポート変更時のバリデーション (範囲 + 他サーバーとの重複)
     if "port" in update_data and update_data["port"] is not None:
         new_port = int(update_data["port"])
         if not (1 <= new_port <= 65535):
@@ -1572,13 +1591,13 @@ async def update_server(
             if dup.scalar_one_or_none():
                 raise HTTPException(400, detail=f"i18n:api.servers.port_in_use?port={new_port}")
 
-    # [改修④] サブポートの範囲バリデーション
+    # サブポートの範囲バリデーション
     if "port_secondary" in update_data and update_data["port_secondary"] is not None:
         new_secondary = int(update_data["port_secondary"])
         if not (1 <= new_secondary <= 65535):
             raise HTTPException(400, detail=f"i18n:api.servers.invalid_port?port={new_secondary}")
 
-    # [今回改修] Bedrock の server-name バリデーション / 正規化。
+    # Bedrock の server-name バリデーション / 正規化。
     # サーバー種別の変更と同時に motd が送られるケースを考慮し、
     # 更新後の種別で判定する。Microsoft Learn 仕様: セミコロンを含まない任意文字列。
     if "server_type" in update_data and update_data["server_type"] is not None:
@@ -1604,12 +1623,12 @@ async def update_server(
             if "\u00a7" in raw_motd or "\n" in raw_motd or "\r" in raw_motd:
                 update_data["motd"] = encode_java_motd_for_properties(raw_motd, server.mc_version or "")
 
-    # [改修③] jvm_args に埋め込まれた Fabric メタ情報を除去して保存する
+    # jvm_args に埋め込まれた Fabric メタ情報を除去して保存する
     # (旧データの後始末と、設定画面からの再保存時の二重登録防止)。
     if "jvm_args" in update_data and update_data["jvm_args"] is not None:
         update_data["jvm_args"] = _clean_fabric_meta_from_jvm_args(str(update_data["jvm_args"]))
 
-    # [改修①] 起動ファイル名 (launch_file) / jar_file の安全性チェック。
+    # 起動ファイル名 (launch_file) / jar_file の安全性チェック。
     # サーバーディレクトリ内のファイル名のみ許可し、パス区切り (/, \\) や
     # トラバーサル (..) を含む値は拒否する (Windows / Ubuntu / Termux 共通)。
     for _lf_key in ("launch_file", "jar_file"):
@@ -1621,7 +1640,7 @@ async def update_server(
                 raise HTTPException(400, detail="i18n:api.servers.invalid_launch_file")
             update_data[_lf_key] = _lf_val
 
-    # [TSK-02] Bedrock では jar_file を空文字に強制し、launch_file を
+    # Bedrock では jar_file を空文字に強制し、launch_file を
     # OS 既定 (bedrock_server[.exe]) へ正規化する。ユーザー指定のカスタム名は尊重。
     if new_server_type == "bedrock":
         update_data["jar_file"] = ""
@@ -1629,7 +1648,7 @@ async def update_server(
             str(update_data.get("launch_file") or getattr(server, "launch_file", "") or "")
         )
 
-    # [TSK-06] RCON ポートの範囲・重複バリデーション
+    # EN: Validate RCON port range and check conflicts against server ports.
     if "rcon_port" in update_data and update_data["rcon_port"] is not None:
         _new_rcon_port = int(update_data["rcon_port"])
         if not (1 <= _new_rcon_port <= 65535):
@@ -1639,7 +1658,7 @@ async def update_server(
         if _new_rcon_port == _eff_port or (_eff_secondary is not None and _new_rcon_port == int(_eff_secondary)):
             raise HTTPException(400, detail=f"i18n:api.servers.rcon_port_in_use?port={_new_rcon_port}")
 
-    # [今回追加] サーバーごとの Java バージョン設定。
+    # EN: Per-server Java runtime major version configuration.
     # Bedrock サーバーは Java 不要のため常に None に正規化。
     # Java サーバーで明示指定された場合はバリデーションし、空文字または None は None (デフォルト/自動解決) とする。
     if "java_version" in payload.model_fields_set:
@@ -1659,10 +1678,10 @@ async def update_server(
     for field, value in update_data.items():
         setattr(server, field, value)
 
-    # [改修①] ポート (または MOTD) が変更された場合は server.properties へ即時反映する。
+    # EN: Immediately reflect port or MOTD changes into server.properties.
     # ファイルがまだ無い場合でも作成する (作成時同期と同じくズレを残さないため)。
-    # [改修④] サブポートの変更も同期トリガに含める。
-    # [TSK-06] RCON 設定変更も同期トリガに含める
+    # EN: Secondary port modification triggers server.properties synchronization.
+    # EN: RCON configuration change triggers server.properties synchronization.
     _rcon_changed = "rcon_enabled" in update_data or "rcon_port" in update_data
     if (
         (
@@ -1675,14 +1694,14 @@ async def update_server(
         and os.path.isdir(server.directory)
     ):
         _sync_server_properties_for(server, create=(new_server_type not in ("velocity", "bungeecord")))
-        # [TSK-06] RCON パスワードが自動生成された場合は DB へ永続化する
+        # EN: Persist auto-generated RCON password to database.
         if getattr(server, "rcon_password", "") and "rcon_password" not in update_data:
             try:
                 await db.commit()
             except Exception as e:  # noqa: BLE001
                 logger.warning(f"RCON password persist failed for {server_id}: {e}")
 
-    # [第5回追加: 改修7] 設定変更イベント (グラフマーカー) の自動記録。
+    # 設定変更イベント (グラフマーカー) の自動記録。
     # Minecraft 版 / サーバー種別 / JVM 引数 / メモリ割当の変更を監査可能な
     # イベントとして残す (作成者 = 操作ユーザー、作成元 = auto)。
     # イベント記録の失敗は本体処理に影響しない (emit_event 内で例外捕捉)。
@@ -1738,13 +1757,9 @@ async def launch_preview(
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.read"))],
 ):
-    """[改修①] 起動コマンドプレビュー生成 API。
-
-    サーバー設定画面で編集中の値 (起動ファイル名 / 最大・最小メモリ / JVM引数)
-    を受け取り、実際に起動されるコマンドラインの表示用プレビューを返す。
-    - 実際の起動処理 (services/minecraft.py) には影響しない読み取り専用 API。
-    - server_type=bedrock ではメモリ / JVM引数を含まないコマンドを返す。
-    - 空欄の項目は DB の現在値にフォールバックする (未編集項目の混在に対応)。
+    """
+    EN: Generate command line preview for server startup without launching the process.
+    JA: プロセスを起動せずに、サーバー起動コマンドラインの表示用プレビューを生成する。
     """
     result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
     server = result.scalar_one_or_none()
@@ -1752,7 +1767,7 @@ async def launch_preview(
         raise HTTPException(404, detail="i18n:api.servers.not_found")
 
     stype = (payload.server_type or server.server_type or "").lower()
-    # [改修①-2] バグ修正: 旧実装は空欄の launch_file を DB 値 → jar_file へ
+    # EN: Resolve empty launch_file falling back to DB jar_file.
     # フォールバックしていたため、Bedrock で空欄 (＝OS 既定の実行ファイル名で
     # 起動する意図) の場合でも、実際には使われない jar_file (例: server.jar) を
     # プレビュー表示してしまっていた。実起動と同じ解決規則
@@ -1763,7 +1778,7 @@ async def launch_preview(
     max_mem = (payload.max_memory or "").strip() or server.max_memory
     jvm_args = payload.jvm_args if payload.jvm_args is not None else server.jvm_args
 
-    # [改修①-2] jar_file / server_dir を渡し、Forge / NeoForge の argfile /
+    # EN: Pass jar_file and server_dir for Forge/NeoForge launch scripts.
     # run.sh 起動分岐もプレビューへ反映させる (表示 = 実起動の一致を保証)。
     eff_java_path = (payload.java_path or "").strip()
     if (not eff_java_path or eff_java_path == "java") and stype != "bedrock":
@@ -1791,7 +1806,7 @@ async def launch_preview(
         java_path=eff_java_path,
         server_dir=server.directory or "",
     )
-    # [改修①-2] 指定された起動ファイルが実在するかを notes に含める。
+    # EN: Note existence of launch file in preview metadata.
     # フロント側で「存在しない起動ファイル名」を警告表示するために使用する。
     notes = dict(preview.get("notes") or {})
     notes["launch_file_exists"] = _launch_file_exists(
@@ -1811,7 +1826,7 @@ async def delete_server(
     delete_files: bool = False,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.delete"))],
-    # [今回追加] サーバー削除は高危険操作のため再認証 (X-Reauth-Token) を必須化。
+    # EN: Require re-authentication for server deletion.
     # 未提示の場合は 403 + i18n:auth.reauth_required を返し、フロントエンドが
     # 再認証モーダルを開いて自動リトライする (frontend/src/lib/reauth.ts)。
     _reauth: ReauthDep,
@@ -1852,7 +1867,7 @@ async def delete_server(
     await db.execute(_sql_delete(ServerMetricEvent).where(ServerMetricEvent.server_id == server_id))
     await db.execute(_sql_delete(ServerMetric).where(ServerMetric.server_id == server_id))
 
-    # [今回追加] 外部キー制約違反を防ぐため、リレーション未定義のレコードを削除・NULL化する
+    # EN: Clean up or nullify dependent records to prevent foreign key errors.
     await db.execute(_sql_delete(PlayerSessionHash).where(PlayerSessionHash.server_id == server_id))
     await db.execute(_sql_delete(Notification).where(Notification.server_id == server_id))
     await db.execute(_sql_update(ImportSession).where(ImportSession.server_id == server_id).values(server_id=None))
@@ -1863,13 +1878,13 @@ async def delete_server(
     player_presence.reset(server_id)
     await db.delete(server)
     await db.commit()
-    # [今回改修] 高危険操作イベントは監査ログへのみ記録 (通知センターには表示しない、9)
+    # EN: High-risk actions logged directly to audit trail without noisy alert events.
     await secnotify.notify_high_risk_operation(
         actor=current_user.username,
         action="server_delete",
         target=server_name,
     )
-    # [今回追加] サーバー削除を通知センターへ通知 (10.2)
+    # EN: Emit notification for server deletion.
     await srvnotify.notify_server_event(
         srvnotify.EVENT_SERVER_DELETE,
         server_name=server_name,
@@ -1937,7 +1952,7 @@ async def start_server(
         raise HTTPException(400, detail="i18n:api.servers.eula_required")
 
     if not _check_jar_ready(server):
-        # [改修①-2] 起動失敗の原因を正確にユーザーへ伝えるため、
+        # EN: Inspect launch target existence to provide descriptive failure reasons.
         # 「設定された起動ファイル名が実在しない」ケースを区別する。
         # 不正なファイル名 (未配置/タイポ) を設定したまま起動しようとした場合に、
         # どのファイルが足りないかを明示したエラーを返す。
@@ -1953,7 +1968,7 @@ async def start_server(
             )
         raise HTTPException(400, detail="i18n:api.servers.jar_missing")
 
-    # [改修①] 起動直前にポート同期 (Bedrock も含め全タイプで同期する)。
+    # EN: Synchronize server.properties immediately prior to process launch.
     # Velocity / BungeeCord はプロキシサーバーで server.properties を使用しないため create=False とする。
     if server.directory:
         _sync_server_properties_for(
@@ -1962,7 +1977,7 @@ async def start_server(
         )
 
     if server.server_type == "bedrock":
-        # [改修①] サーバー単位の起動ファイル名を Bedrock プロセスへ渡す。
+        # EN: Pass server launch filename to Bedrock process manager.
         proc = BedrockProcess(
             server_id=server.id,
             server_dir=server.directory,
@@ -2026,7 +2041,7 @@ async def start_server(
     success = await proc.start()
     if success:
         server.status = "running"
-        # [今回追加] サーバー最終起動日時を記録する (詳細画面の「最終起動日時」表示用)。
+        # EN: Record server last started timestamp for UI display.
         # プロセスの started_at はメモリ上の値で再起動で消えるため、DB に永続化する。
         server.last_started_at = datetime.now(timezone.utc)
         await _log_audit(
@@ -2038,14 +2053,14 @@ async def start_server(
             server_id=server.id,
         )
         await db.commit()
-        # [今回追加] サーバー起動を通知センターへ通知 (10.2)
+        # EN: Emit notification for server startup.
         await srvnotify.notify_server_event(
             srvnotify.EVENT_SERVER_START,
             server_id=str(server.id),
             server_name=server.name,
             actor=current_user.username,
         )
-        # [第4回追加: 改修6] 起動イベントをメトリクス相関イベントとして記録。
+        # 起動イベントをメトリクス相関イベントとして記録。
         await alertevt.emit_event(
             alertevt.EVT_SERVER_START,
             server_id=str(server.id),
@@ -2053,7 +2068,7 @@ async def start_server(
         )
         return {"message": "i18n:api.servers.started"}
     else:
-        # [TSK-04] 起動失敗の原因種別をクエリパラメータで付与する。
+        # EN: Append failure category query parameter for localized error display.
         # プロセス生成失敗 (Errno 2 等) は spawn_failed、それ以外は汎用 start_failed。
         _reason = "spawn_failed" if getattr(proc, "status", "") == "crashed" else ""
         if _reason:
@@ -2072,7 +2087,7 @@ async def stop_server(
     current_user: Annotated[User, Depends(require_server_permission("server.lifecycle.stop"))],
 ):
     proc = MinecraftManager.get(server_id)
-    # [TSK-03] 起動処理中 (starting) の stop は通常の not_running (400) と区別し、
+    # EN: Return 409 Conflict if attempting to stop while server is still starting.
     #   専用 i18n キー + 409 (Conflict) で明示拒否する。
     #   UI は「起動処理中のため不可」と表示でき、force_kill は従来どおり許可。
     if proc and proc.status == "starting":
@@ -2093,14 +2108,14 @@ async def stop_server(
             server_id=server.id,
         )
         await db.commit()
-        # [今回追加] サーバー停止を通知センターへ通知 (10.2)
+        # EN: Emit notification for server shutdown.
         await srvnotify.notify_server_event(
             srvnotify.EVENT_SERVER_STOP,
             server_id=str(server.id),
             server_name=server.name,
             actor=current_user.username,
         )
-        # [第4回追加: 改修6] 停止イベントを記録。
+        # 停止イベントを記録。
         await alertevt.emit_event(
             alertevt.EVT_SERVER_STOP,
             server_id=str(server.id),
@@ -2116,7 +2131,7 @@ async def restart_server(
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.lifecycle.restart"))],
 ):
-    # [改修①-2] 旧実装は登録済みプロセス (MinecraftManager) のインスタンスを
+    # EN: Restart running instance directly or trigger clean start if inactive.
     # そのまま stop → start していた。プロセスは前回起動時のパラメータ
     # (起動ファイル名 / メモリ / JVM 引数) を保持し続けるため、
     # 設定画面で起動ファイル名を変更しても再起動には反映されなかった
@@ -2138,7 +2153,7 @@ async def restart_server(
         raise HTTPException(400, detail="i18n:api.servers.eula_required")
 
     if not _check_jar_ready(server):
-        # [改修①-2] start と同じく、起動ファイル不在を明示したエラーを返す。
+        # EN: Return explicit error if launch target does not exist on restart.
         _lf = (getattr(server, "launch_file", "") or "").strip()
         if server.server_type not in ("forge", "neoforge") and not _launch_file_exists(
             server.directory or "", server.server_type or "", _lf, server.jar_file or ""
@@ -2154,7 +2169,7 @@ async def restart_server(
     # 既存プロセスがあれば停止してから破棄する
     # (古いパラメータを保持したインスタンスを使い回さない)。
     old_proc = MinecraftManager.get(server_id)
-    # [TSK-03] 起動処理中 (starting) の restart も stop と同様に 409 で明示拒否する。
+    # EN: Return 409 Conflict if attempting to restart while still starting.
     #   (starting 中に stop → start を走らせると状態機械が不整合になるため)
     if old_proc and old_proc.status == "starting":
         raise HTTPException(409, detail="i18n:api.servers.not_running_starting")
@@ -2230,7 +2245,7 @@ async def restart_server(
         raise HTTPException(500, detail="i18n:api.servers.start_failed")
 
     server.status = "running"
-    # [改修①-2] 再起動成功時も最終起動日時を更新する (start と挙動を揃える)。
+    # EN: Update last started timestamp upon successful restart.
     server.last_started_at = datetime.now(timezone.utc)
     await _log_audit(
         db,
@@ -2241,14 +2256,14 @@ async def restart_server(
         server_id=server.id,
     )
     await db.commit()
-    # [今回追加] サーバー再起動を通知センターへ通知 (10.2)
+    # EN: Emit notification for server restart.
     await srvnotify.notify_server_event(
         srvnotify.EVENT_SERVER_RESTART,
         server_id=str(server.id),
         server_name=server.name,
         actor=current_user.username,
     )
-    # [第4回追加: 改修6] 再起動イベントを記録。
+    # 再起動イベントを記録。
     await alertevt.emit_event(
         alertevt.EVT_SERVER_RESTART,
         server_id=str(server.id),
@@ -2262,16 +2277,13 @@ async def regenerate_rcon_password(
     *, server_id: str,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.settings.write"))],
-    # [TSK-06] 危険操作 (パスワード再生成) のため既存の再認証フローに乗せる。
+    # EN: Re-authentication dependency for security-sensitive password regeneration.
+    # JA: パスワード再生成の高危険操作に対する再認証依存。
     _reauth: ReauthDep,
 ):
-    """[TSK-06] RCON パスワードを再生成し server.properties へ同期する。
-
-    - Java 版のみ有効 (Bedrock では RCON 非対応)。
-    - 再生成したパスワードは暗号化して DB 保存し、server.properties には平文で書き込む
-      (Minecraft 本体の仕様上不可避。設定画面にその旨の注記を表示)。
-    - Minecraft 側は再起動まで新パスワードを反映しないため、
-      レスポンスに「再起動後に有効」の i18n キーを含める。
+    """
+    EN: Regenerate RCON password, persist encrypted to DB, and synchronize to server.properties.
+    JA: RCON パスワードを再生成し、DB へ暗号化保存して server.properties に同期する。
     """
     result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
     server = result.scalar_one_or_none()
@@ -2304,7 +2316,7 @@ async def force_kill_server(
     request: Request,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.lifecycle.force_stop"))],
-    # [今回追加] 強制停止は高危険操作のため再認証 (X-Reauth-Token) を必須化。
+    # EN: Require re-authentication for force termination.
     _reauth: ReauthDep,
 ):
     proc = MinecraftManager.get(server_id)
@@ -2323,20 +2335,20 @@ async def force_kill_server(
             server_id=server.id,
         )
         await db.commit()
-        # [今回改修] 高危険操作イベントは監査ログへのみ記録 (通知センターには表示しない、9)
+        # EN: High-risk actions logged directly to audit trail without noisy alert events.
         await secnotify.notify_high_risk_operation(
             actor=current_user.username,
             action="server_force_kill",
             target=server.name,
         )
-        # [今回追加] サーバー強制停止を通知センターへ通知 (10.2)
+        # EN: Emit notification for force termination.
         await srvnotify.notify_server_event(
             srvnotify.EVENT_SERVER_FORCE_KILL,
             server_id=str(server.id),
             server_name=server.name,
             actor=current_user.username,
         )
-        # [第4回追加: 改修6] 強制停止は停止イベントとして記録。
+        # 強制停止は停止イベントとして記録。
         await alertevt.emit_event(
             alertevt.EVT_SERVER_STOP,
             server_id=str(server.id),
@@ -2383,17 +2395,9 @@ async def server_status(
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.lifecycle.read"))],
 ):
-    """サーバー単位のリアルタイム状態 (CPU / メモリ / 連続稼働時間 / 最終起動日時)。
-
-    [今回改修] サーバー詳細画面の④(現在のメモリ使用量)⑤(CPU 使用率)⑥(連続稼働時間)
-    ⑦(最終起動日時)の表示用に、このエンドポイントのレスポンスを拡張した。
-    - cpu / memory_mb はプロセス単位 (psutil) でリアルタイム取得する。
-    - uptime_seconds はプロセス起動時刻 (started_at) からの経過秒。
-    - last_started_at は DB 永続化された最終起動日時 (バックエンド再起動後も保持)。
-    従来の戻り値キー (status / cpu / memory_mb / uptime_seconds) は維持するため
-    既存呼び出し側への影響はない。
-    [改修⑥] プレイヤー数表示のため online_players (list コマンド出力の解析)
-    と max_players (server.properties の max-players) を追加した。
+    """
+    EN: Return real-time runtime metrics (CPU, memory, uptime, player counts, last started timestamp).
+    JA: リアルタイムのサーバー稼働状態（CPU、メモリ、稼働時間、プレイヤー数、最終起動日時）を返す。
     """
     # DB から最終起動日時を取得 (プロセスの有無に関わらず返すため先に読む)。
     last_started_at = None
@@ -2410,7 +2414,7 @@ async def server_status(
         else:
             last_started_at = last_started_at.astimezone(timezone.utc)
 
-    # [改修⑥] 最大参加人数 (max-players) を server.properties から読む。
+    # EN: Read max-players configuration from server.properties.
     # 停止中でもファイルは読めるため、プロセスの有無に関わらず返す。
     max_players = None
     try:
@@ -2437,7 +2441,7 @@ async def server_status(
     uptime = 0
     if proc.started_at:
         uptime = int((datetime.now(timezone.utc) - proc.started_at).total_seconds())
-    # [改修⑥] 現在の参加プレイヤー数。稼働中のみ list コマンドの出力解析で取得する
+    # EN: Query active player count via live list command.
     # (停止中・タイムアウト時は None = 取得不可)。
     online_players = None
     if proc.status == "running":
@@ -2456,8 +2460,8 @@ async def server_status(
 async def broadcast(
     server_id: str,
     body: dict,
-    # [F-018] コンソール書き込み操作 (say コマンド) は server.console.write 権限で
-    # 保護する (旧: server.lifecycle.restart はライフサイクル権限であり不適切)。
+    # EN: Protect console say command broadcasts using dedicated server.console.write permission.
+    # JA: コンソール say コマンドによるブロードキャストを専用の server.console.write 権限で保護する。
     current_user: Annotated[User, Depends(require_server_permission("server.console.write"))],
 ):
     proc = MinecraftManager.get(server_id)
@@ -2470,34 +2474,17 @@ async def broadcast(
 # ──────────────────────────────────────────────
 # インポート機能
 # ──────────────────────────────────────────────
-# [今回改修 TSK-01〜05 / TSK-BUG-A〜D] インポート系エンドポイント全面刷新:
-#   - TSK-01: 全インポート経路で mc_version を Mojang version_manifest_v2 由来の
-#     ホワイトリスト (_load_mc_version_whitelist) で検証し、空/不正値を 400 で拒否。
-#   - TSK-02: GET /import/orphans + POST /import/orphan を新設し、SERVERS_DIR 直下の
-#     DB 未登録ディレクトリ (孤児サーバー) を選択式で再登録できるようにした。
-#     旧 POST /import/directory は後方互換の薄いラッパとして残置。
-#   - TSK-03: ZIP インポートは tempfile へのチャンク受信 + BackgroundTasks による
-#     非同期展開 (HTTP 202 + task_id 即時返却) へ刷新。展開・登録の実体は
-#     services/server_import_service.run_zip_import。Zip Slip 対策
-#     (validate_archive_members) を展開前に必ず通す (TSK-BUG-D)。
-#   - TSK-04: フォルダアップロード (start → upload × N → finalize) の 3 段 API を新設。
-#   - TSK-05: Bedrock では max_memory / min_memory を無視し "" で保存 (_import_memory_values)。
-#   - TSK-BUG-A: 名前重複 / ディレクトリ衝突の検査を makedirs より必ず先に行い、
-#     失敗経路では _safe_rmtree (ワーカー側) で作りかけを回収する。
-#   - TSK-BUG-B: PermissionError を HTTPException(403, i18n キー) へ変換。
-#   - TSK-BUG-C: i18n パラメタ埋め込みは core.i18n_helper._i18n_param で
-#     URL エンコードしてから行い、パーサ衝突 (? & =) を防ぐ。
+# EN: Server import and orphan directory registration helpers.
+# JA: サーバーインポートおよび孤児ディレクトリの再登録ヘルパー。
 
-# [TSK-01] Mojang manifest 由来バージョンリストのキャッシュ (1 時間)。
+# EN: In-memory cache for Mojang version whitelist (1-hour TTL).
 _MC_VERSION_WHITELIST_CACHE: Dict[str, Any] = {"expires": 0.0, "versions": set()}
 
 
 async def _load_mc_version_whitelist() -> set:
-    """[TSK-01] Mojang version_manifest_v2 由来の MC バージョンホワイトリストを返す。
-
-    インポート時にクライアント入力の mc_version を検証するために使用する。
-    1 時間メモリキャッシュし、取得失敗時は既知の安定版リストで縮退する
-    (空集合にはしない = ネットワーク障害時に全入力を拒否しないためのフェイルセーフ)。
+    """
+    EN: Fetch and cache official Minecraft version whitelist from Mojang manifest.
+    JA: Mojang マニフェストから公式 Minecraft バージョンのホワイトリストを取得・キャッシュする。
     """
     now = datetime.now(timezone.utc).timestamp()
     cached = _MC_VERSION_WHITELIST_CACHE.get("versions") or set()
@@ -2561,11 +2548,9 @@ async def _load_mc_version_whitelist() -> set:
 
 
 async def _validate_mc_version(mc_version: Optional[str], stype: str) -> str:
-    """[TSK-01] インポート全経路共通の mc_version バリデータ。
-
-    Bedrock / BungeeCord はバージョン自動選定 ("latest") やビルド番号を許容し、
-    Velocity は自身のバージョン体系 (3.4.0-SNAPSHOT 等) を安全なトークンとして検証する。
-    それ以外の Java 系は空文字 / Mojang ホワイトリスト未収録を HTTPException(400) で拒否する。
+    """
+    EN: Validate Minecraft version string according to target server software type.
+    JA: サーバー種別に応じて Minecraft バージョン文字列を検証する。
     """
     if stype == "bedrock":
         return (mc_version or "").strip() or "latest"
@@ -2589,17 +2574,19 @@ async def _validate_mc_version(mc_version: Optional[str], stype: str) -> str:
 
 
 def _import_memory_values(stype: str, max_memory: Optional[str], min_memory: Optional[str]):
-    """[TSK-05] Bedrock では JVM メモリ指定を無視し "" で保存する。"""
+    """
+    EN: Normalize JVM memory bounds for imported servers (empty strings for Bedrock).
+    JA: インポートサーバー用の JVM メモリ上限・下限を正規化する（Bedrock では空文字）。
+    """
     if stype == "bedrock":
         return "", ""
     return (max_memory or "2G"), (min_memory or "1G")
 
 
 def _parse_server_properties(path: Path) -> Dict[str, str]:
-    """server.properties を key=value の dict として読む (失敗時は空 dict)。
-
-    読み取りは bytes.decode("utf-8", errors="replace") で行い、
-    壊れたバイト列・権限エラーでも例外を外へ出さない (TSK-BUG-B 配慮)。
+    """
+    EN: Safely parse server.properties into a dictionary, handling decoding errors gracefully.
+    JA: デコードエラーを安全に処理しながら server.properties をキー・値の辞書としてパースする。
     """
     props: Dict[str, str] = {}
     try:
@@ -2616,11 +2603,9 @@ def _parse_server_properties(path: Path) -> Dict[str, str]:
 
 
 def _detect_orphan_meta(entry_path: Path):
-    """[TSK-02] 孤児候補ディレクトリのサーバー種別 / MC バージョンを推定する。
-
-    種別: bedrock_server[.exe] が存在、または server.properties の
-    enable-bedrock=true なら "bedrock"、それ以外は "vanilla"。
-    バージョン: server.properties の version= / level-name= を併用推定。
+    """
+    EN: Detect server type and Minecraft version from unmanaged server directory files.
+    JA: 未管理サーバーディレクトリ内の配置ファイルからサーバー種別およびバージョンを推定する。
     """
     detected_type = "vanilla"
     detected_version: Optional[str] = None
@@ -2639,7 +2624,7 @@ def _detect_orphan_meta(entry_path: Path):
     return detected_type, detected_version
 
 
-# [TSK-02] 孤児候補とみなすサーバー要素マーカー (直下に 1 つでもあれば候補化)。
+# EN: Marker files used to detect candidate unmanaged server directories.
 _ORPHAN_MARKERS = (
     "server.properties",
     "server.jar",
@@ -2651,16 +2636,8 @@ _ORPHAN_MARKERS = (
 
 
 # ──────────────────────────────────────────────
-# [インポート刷新 Part 06] 旧インポート API の廃止 (REQ-028 / §F-3-9〔判断 H-03〕)
-#
-# 旧 /api/servers/import/* の 7 エンドポイントは新基盤 (/api/v1/import/*) へ
-# 移行済みのため、HTTP 410 Gone + 安定コード IMPORT_LEGACY_REMOVED
-# (i18n_key=api.import.legacy_removed) の廃止応答を返す。
-# リクエスト本体の読み取りや副作用のある処理は一切行わない。
-# 共通ヘルパ (_next_java_port / _next_bedrock_port / _safe_rmtree /
-# _normalize_bedrock_launch / ALLOWED_SERVER_TYPES / _detect_orphan_meta /
-# _ORPHAN_MARKERS / _import_memory_values / _register_existing_server_dir) は
-# 新基盤・他機能が利用するため残置する。
+# EN: Legacy import endpoints returning HTTP 410 Gone; superseded by /api/v1/import/*.
+# JA: HTTP 410 Gone を返す旧インポートエンドポイント（/api/v1/import/* へ移行済み）。
 # ──────────────────────────────────────────────
 
 _LEGACY_IMPORT_REMOVED_DETAIL = {
@@ -2671,49 +2648,73 @@ _LEGACY_IMPORT_REMOVED_DETAIL = {
 
 
 def _raise_import_legacy_removed() -> None:
-    """旧インポート API 共通の 410 廃止応答を送出する (必ず例外を送出し返らない)。"""
+    """
+    EN: Raise HTTP 410 Gone indicating legacy import endpoint has been superseded.
+    JA: 旧インポートエンドポイントが廃止されたことを示す HTTP 410 Gone 例外を送出する。
+    """
     raise HTTPException(status_code=410, detail=dict(_LEGACY_IMPORT_REMOVED_DETAIL))
 
 
 @router.post("/import/zip")
 async def import_from_zip_legacy_removed() -> None:
-    """[廃止] 旧 ZIP インポート API。410 IMPORT_LEGACY_REMOVED。"""
+    """
+    EN: Deprecated ZIP import endpoint returning HTTP 410 Gone.
+    JA: 廃止された旧 ZIP インポート API（HTTP 410 Gone を返却）。
+    """
     _raise_import_legacy_removed()
 
 
 @router.post("/import/folder/start")
 async def import_folder_start_legacy_removed() -> None:
-    """[廃止] 旧フォルダインポート開始 API。410 IMPORT_LEGACY_REMOVED。"""
+    """
+    EN: Deprecated folder import start endpoint returning HTTP 410 Gone.
+    JA: 廃止された旧フォルダインポート開始 API（HTTP 410 Gone を返却）。
+    """
     _raise_import_legacy_removed()
 
 
 @router.post("/import/folder/upload")
 async def import_folder_upload_legacy_removed() -> None:
-    """[廃止] 旧フォルダインポートアップロード API。410 IMPORT_LEGACY_REMOVED。"""
+    """
+    EN: Deprecated folder import upload endpoint returning HTTP 410 Gone.
+    JA: 廃止された旧フォルダインポートアップロード API（HTTP 410 Gone を返却）。
+    """
     _raise_import_legacy_removed()
 
 
 @router.post("/import/folder/finalize")
 async def import_folder_finalize_legacy_removed() -> None:
-    """[廃止] 旧フォルダインポート確定 API。410 IMPORT_LEGACY_REMOVED。"""
+    """
+    EN: Deprecated folder import finalize endpoint returning HTTP 410 Gone.
+    JA: 廃止された旧フォルダインポート確定 API（HTTP 410 Gone を返却）。
+    """
     _raise_import_legacy_removed()
 
 
 @router.post("/import/directory")
 async def import_from_directory_legacy_removed() -> None:
-    """[廃止] 旧ディレクトリ登録 API。410 IMPORT_LEGACY_REMOVED。"""
+    """
+    EN: Deprecated directory import endpoint returning HTTP 410 Gone.
+    JA: 廃止された旧ディレクトリ登録 API（HTTP 410 Gone を返却）。
+    """
     _raise_import_legacy_removed()
 
 
 @router.post("/import/orphan")
 async def import_from_orphan_legacy_removed() -> None:
-    """[廃止] 旧 Orphan 登録 API。410 IMPORT_LEGACY_REMOVED。"""
+    """
+    EN: Deprecated orphan import endpoint returning HTTP 410 Gone.
+    JA: 廃止された旧 Orphan 登録 API（HTTP 410 Gone を返却）。
+    """
     _raise_import_legacy_removed()
 
 
 @router.get("/import/orphans")
 async def list_import_orphans_legacy_removed() -> None:
-    """[廃止] 旧 Orphan 一覧 API。410 IMPORT_LEGACY_REMOVED。"""
+    """
+    EN: Deprecated orphan list endpoint returning HTTP 410 Gone.
+    JA: 廃止された旧 Orphan 一覧 API（HTTP 410 Gone を返却）。
+    """
     _raise_import_legacy_removed()
 
 
@@ -2733,16 +2734,14 @@ async def _register_existing_server_dir(
     min_memory: Optional[str] = None,
     audit_action: str = "server_import",
 ) -> MinecraftServer:
-    """[TSK-02] 既存ディレクトリを管理下に登録する共通内部関数。
-
-    import_from_directory (後方互換ラッパ) と import_from_orphan の双方から
-    呼ばれる。JAR 自動検出 / EULA 判定 / ポート採番 / server.properties 同期を
-    一括で行い、登録済み MinecraftServer を返す。
+    """
+    EN: Register an existing filesystem directory into managed MinecraftServer entity.
+    JA: 既存のファイルシステムディレクトリを管理対象の MinecraftServer レコードとして登録する。
     """
     name = (name or "").strip()
     stype = (stype or "vanilla").lower()
     is_bedrock = stype == "bedrock"
-    # [TSK-01] mc_version 検証 (Bedrock は自動選定)。
+    # EN: Validate mc_version against whitelist or format requirements.
     mc_version = await _validate_mc_version(mc_version, stype)
 
     dup = await db.execute(select(MinecraftServer).where(MinecraftServer.name == name))
@@ -2777,7 +2776,7 @@ async def _register_existing_server_dir(
                         jar_file = entry.name
                         break
         except PermissionError:
-            # [TSK-BUG-B] 権限エラーを 403 + i18n キーへ変換 (Termux $HOME 外等)。
+            # EN: Translate filesystem permission errors into 403 with localized keys.
             raise HTTPException(403, detail="i18n:api.servers.dir_permission_denied") from None
         jar_file = jar_file or "server.jar"
 
@@ -2790,7 +2789,7 @@ async def _register_existing_server_dir(
         except (PermissionError, OSError):
             pass
 
-    # [TSK-05] Bedrock ではメモリ値を "" で保存する。
+    # EN: Enforce empty memory settings for Bedrock servers.
     max_memory_v, min_memory_v = _import_memory_values(stype, max_memory, min_memory)
 
     server = MinecraftServer(

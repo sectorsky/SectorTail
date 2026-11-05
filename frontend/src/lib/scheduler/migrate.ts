@@ -1,24 +1,16 @@
 /**
- * 旧 trigger_config (cron / resource) → 新統合モデル (NormalizedProfileConfig)
- * への変換と、その逆 (シリアライズ) を担当する。
- *
- * 既存データを壊さず、UI 側で常に新モデルとして扱えるようにする。
- *
- * [今回修正]
- *  ・UI から削除された条件 (host.logon / host.idle / host.wake_from_sleep,
- *    player.join_during_sleep / permission_group / afk_count, log.missing_log,
- *    manual.logon / session_changed / idle / wake_from_sleep) が保存値に含まれて
- *    いた場合、安全な代替条件 (host.cpu_percent ge 0) に読み替える。
- *    これにより既存プロファイルを開いてもクラッシュしない。
- *  ・ExecutionControl の削除フィールド (only_when_idle / require_user_approval /
- *    skip_when_maintenance) を読み込んでも黙って捨てる。
- *    require_user_approval は require_confirmation に統合する。
+ * EN: Migration normalizer converting legacy trigger configurations to unified scheduler models.
+ * JA: 旧形式のトリガー設定構造を新統合スケジューラモデルへ読み替えるマイグレーション関数。
  */
+
 import { defaultProfileConfig, newConditionLeaf, newId } from './defaults'
 import { parseCronToFields } from './cron'
 import type { NormalizedProfileConfig } from './types'
 
-/** UI から削除済みの条件 (cat, kind) リスト。 */
+/**
+ * EN: List of deprecated condition tuples removed from current UI builder.
+ * JA: 現在のUIビルダーから削除された非推奨条件タプルの一覧。
+ */
 export const OBSOLETE_CONDITION_KINDS: ReadonlyArray<readonly [string, string]> = [
   ['host', 'logon'],
   ['host', 'idle'],
@@ -124,7 +116,10 @@ function mergeWithDefaults(base: NormalizedProfileConfig, cfg: any): NormalizedP
   return merged
 }
 
-/** 旧スキーマの category/kind/operator を新スキーマに読み替える。 */
+/**
+ * EN: Map legacy schema categories and operators to current unified scheduler specifications.
+ * JA: 旧スキーマのカテゴリおよび演算子を新統合スケジューラ仕様へ読み替える。
+ */
 function migrateLeafShape(node: any): any {
   const category = node.category || 'host'
   let kind = node.kind || 'cpu_percent'
@@ -144,7 +139,7 @@ function migrateLeafShape(node: any): any {
   // UI から削除された条件は安全な代替条件 (host.cpu_percent ge 0) に読み替える。
   // ※「常時 ge 0」のため事実上どんなホストでも True 評価になりかねないので、
   //   代替後のリーフは negate=true を立てて、保存済みプロファイルが
-  //   削除された条件の意味で勝手に発火することを防ぐ (= 旧仕様の意図に近い停止状態)。
+  //   削除された条件の意味で勝手に発火することを防ぐ (= 従来仕様の意図に近い停止状態)。
   if (isObsoleteCondition(category, kind)) {
     return {
       ...node,

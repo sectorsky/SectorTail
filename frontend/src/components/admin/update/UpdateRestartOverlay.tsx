@@ -1,11 +1,8 @@
 'use client'
+
 /**
- * UpdateRestartOverlay — 更新・ロールバック進捗表示＆再起動待機→自動リロード全画面オーバーレイ
- *
- * - task_id に基づくリアルタイムステップ表示
- *   (サーバー安全停止 ➔ 軽量バックアップ作成 ➔ アーカイブ展開 ➔ ビルド ➔ 再起動)
- * - 完了・切断検知時は「システムを再起動しています... 新しいバージョンへの切り替えを待機中です」を表示
- * - LoadingSpinner 共通の PuffySpinnerVisual ＆ globals.css の .loading-dot を使用
+ * EN: Fullscreen overlay monitoring update execution progress, restart countdown, and automatic reload.
+ * JA: 更新処理の進行状況、再起動待機カウントダウン、および自動リロードを監視・表示する全画面オーバーレイ。
  */
 import { AnimatePresence, motion } from 'framer-motion'
 import { AlertTriangle, CheckCircle2, RefreshCw, ShieldCheck } from 'lucide-react'
@@ -94,7 +91,7 @@ export default function UpdateRestartOverlay({
             className="card-puffy w-full max-w-lg p-6 sm:p-7 space-y-6"
           >
             {isFailed ? (
-              /* 失敗時 (自動ロールバック済み・プロセス継続中) */
+              /* EN: Failure state notification (automatic rollback completed, process running). JA: 失敗時の通知（自動ロールバック完了・プロセス継続中）。 */
               <div className="space-y-4">
                 <div className="flex items-center gap-3">
                   <div className="h-11 w-11 rounded-2xl bg-red-100 dark:bg-red-950/50 flex items-center justify-center flex-shrink-0">
@@ -156,7 +153,7 @@ export default function UpdateRestartOverlay({
                     </p>
                   </div>
 
-                  {/* 3点ローディングドット (globals.css .loading-dot) */}
+                  {/* EN: Three-dot loading animation via .loading-dot class. JA: .loading-dot クラスによる3点アニメーション。 */}
                   <div className="flex gap-1.5 justify-center pt-0.5" aria-hidden="true">
                     <div className="w-2 h-2 bg-pastel-pink rounded-full loading-dot loading-dot--1" />
                     <div className="w-2 h-2 bg-pastel-blue rounded-full loading-dot loading-dot--2" />
@@ -164,7 +161,7 @@ export default function UpdateRestartOverlay({
                   </div>
                 </div>
 
-                {/* プログレスバー & task_id */}
+                {/* EN: Progress bar and task identifier. JA: プログレスバーおよびタスク識別子。 */}
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between text-xs font-bold text-gray-500 dark:text-gray-400">
                     <span>

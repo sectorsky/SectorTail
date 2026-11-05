@@ -1,9 +1,9 @@
 """
-バックエンドテスト共通設定。
-
-backend/ ディレクトリを import パスへ追加し、
-services / routers / models をパッケージとして import できるようにする。
+EN: Common pytest configuration, path setups, and shared test fixtures.
+JA: バックエンドテストスイート共通のpytest設定、インポートパス、および共有フィクスチャ。
 """
+
+from __future__ import annotations
 
 import os
 import sys
@@ -11,3 +11,81 @@ import sys
 _BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _BACKEND_DIR not in sys.path:
     sys.path.insert(0, _BACKEND_DIR)
+
+import pytest
+import pytest_asyncio
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from core.security import create_access_token, get_current_user, hash_password, require_admin
+from database import Base, get_db
+from main import app
+from models import User
+
+
+@pytest_asyncio.fixture
+async def db_session(tmp_path):
+    """
+    EN: Provide an isolated async database session backed by a temporary SQLite file.
+    JA: 一時SQLiteファイルによる分離された非同期テスト用データベースセッションを提供する。
+    """
+    test_db = tmp_path / "test_suite.db"
+    engine = create_async_engine(f"sqlite+aiosqlite:///{test_db}")
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    session_factory = async_sessionmaker(engine, expire_on_commit=False)
+    async with session_factory() as session:
+        yield session
+
+
+@pytest_asyncio.fixture
+async def admin_user(db_session):
+    """
+    EN: Ensure and provide an admin user instance.
+    JA: 管理者ユーザーインスタンスを取得または作成して提供する。
+    """
+    result = await db_session.execute(select(User).where(User.username == "test_admin"))
+    user = result.scalar_one_or_none()
+    if not user:
+        user = User(
+            username="test_admin",
+            hashed_password=hash_password("test_admin_pass"),
+            role="admin",
+            is_active=True,
+        )
+        db_session.add(user)
+        await db_session.commit()
+        await db_session.refresh(user)
+    return user
+
+
+@pytest.fixture
+def admin_token(admin_user):
+    """
+    EN: Generate a valid JWT access token for admin user.
+    JA: 管理者ユーザー用の有効なJWTアクセストークンを生成する。
+    """
+    return create_access_token({"sub": admin_user.username, "role": "admin"})
+
+
+@pytest_asyncio.fixture
+async def async_client(db_session, admin_user):
+    """
+    EN: Provide an async HTTP test client connected to the FastAPI application.
+    JA: FastAPIアプリケーションに接続された非同期HTTPテストクライアントを提供する。
+    """
+    async def _test_get_db():
+        yield db_session
+
+    app.dependency_overrides[get_db] = _test_get_db
+    app.dependency_overrides[get_current_user] = lambda: admin_user
+    app.dependency_overrides[require_admin] = lambda: admin_user
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        yield client
+
+    app.dependency_overrides.pop(get_db, None)
+    app.dependency_overrides.pop(get_current_user, None)
+    app.dependency_overrides.pop(require_admin, None)

@@ -1,22 +1,8 @@
-'use client'
+'use client';
+
 /**
- * SettingsContext — アプリ全体設定（タイムゾーン等）グローバル配信
- *
- * 【修正内容】
- * 旧実装: reload() の中で Cookies.get('token') を呼んでいたが、
- * reload はコンポーネント初期化直後の useEffect で呼ばれるため
- * SSR ⇒ CSR ハイドレーション境界で Cookies が未定義になる場合があった。
- * → mounted フラグで reload を useEffect 内に確実に閉じ込める（変更なし）。
- * → Cookies.get は js-cookie が browser-only なので型安全に扱う。
- *
- * ● バックエンド /api/settings/ から設定を取得してキャッシュ
- * ● formatDateTZ() でタイムゾーン対応の日時フォーマットを提供
- * ● SSR 時は Asia/Tokyo をデフォルトにして hydration ズレを防止
- *
- * 修正 (HTTPS 環境対応):
- *   独自に持っていた `getApiBase()` を `@/lib/api` のものに統一する。
- *   旧実装は HTTPS 配下でも `https://<host>:11443` を組み立てていたため、
- *   nginx Proxy Manager 配下で全体設定の取得が失敗していた。
+ * EN: Global settings context providing application-wide configuration, timezone formatting, and brand settings.
+ * JA: アプリケーション全体設定、タイムゾーン考慮の日時フォーマット、およびブランド設定を提供するコンテキスト。
  */
 import React, {
   createContext, useContext, useState,
@@ -51,7 +37,10 @@ const DEFAULT_SETTINGS: AppSettings = {
 
 const SettingsContext = createContext<SettingsContextType | null>(null)
 
-/** Cookies.get をブラウザ環境のみで安全に実行 */
+/**
+ * EN: Safely read cookie value in browser environment only.
+ * JA: ブラウザ環境のみでCookies.getを安全に実行する。
+ */
 function getToken(): string {
   if (typeof document === 'undefined') return ''
   try {
@@ -72,8 +61,8 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     const token = getToken()
     if (!token) return
     try {
-      // [F-102] 生 fetch を廃止し axios クライアント (settingsApi) に統一。
-      // これにより F-102 のスラッシュ自動除去と F-104 の 401 インターセプタ
+      //  生 fetch を廃止し axios クライアント (settingsApi) に統一。
+      // これにより  のスラッシュ自動除去と  の 401 インターセプタ
       // (セッション切れ時の正規ログアウト遷移) の保護対象になる。
       const res = await settingsApi.get()
       setSettings(prev => ({ ...prev, ...res.data }))

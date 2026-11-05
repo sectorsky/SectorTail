@@ -1,23 +1,17 @@
 /**
- * [F-105] 通知ポーリング共有ストア (シングルトン)。
- *
- * 背景 (不具合⑦): Header (useNotificationPoller 1.5s/5s) と Sidebar
- * (pollTasks 3s) が同一 API (/api/notifications) を 2 系統でポーリングし、
- * catch で 401 を握りつぶして無限再試行するため、バックエンドログに
- * 307/401 が湧き続ける状態だった。本ストアでポーリングを 1 系統に統合し、
- *   - 401 受信時: 即座に停止 (task-completed / visibilitychange / 再ログインで再開)
- *   - 連続失敗時: 指数バックオフ (5s → 10s → 30s → 上限 60s) + 一時停止通知
- * を行う。純ロジック変更のため Windows / Ubuntu / Termux の互換性影響なし。
+ * EN: Shared notification store managing polling, unread counts, and optimistic state updates.
+ * JA: ポーリング制御、未読カウント、および楽観的更新を管理する通知センター共有ストア。
  */
+
 import toast from 'react-hot-toast'
 import { notificationApi, resolveBuiltinMessage, isDocumentHidden, isBackgroundNetworkError } from '@/lib/api'
 import type { NotificationItem } from '@/components/NotificationCenter'
 
 const POLL_INTERVAL_RUNNING = 1500
-// [TSK-04] アイドル間隔を 5000ms → 3000ms に短縮 (タスク反映遅延の改善。
+//  アイドル間隔を 5000ms → 3000ms に短縮 (タスク反映遅延の改善。
 // サーバー負荷への配慮として 3000ms 未満にはしない。バックオフ上限 60s は維持)
 const POLL_INTERVAL_IDLE = 3000
-// [F-105] 連続失敗時の指数バックオフ (上限 60 秒)
+//  連続失敗時の指数バックオフ (上限 60 秒)
 const BACKOFF_STEPS_MS = [5000, 10000, 30000, 60000]
 const FAILURE_TOAST_THRESHOLD = 5
 
@@ -32,7 +26,7 @@ let hasRunning = false
 let consecutiveFailures = 0
 let stopToastShown = false
 let timer: ReturnType<typeof setTimeout> | null = null
-// [TSK-04] フェッチ進行中に即時リフレッシュ要求が届いた場合の予約フラグ
+//  フェッチ進行中に即時リフレッシュ要求が届いた場合の予約フラグ
 let queuedImmediate = false
 // システム更新の再起動待機中は不要なネットワークエラーを防ぐため一時停止する
 let pausedForRestart = false
@@ -128,7 +122,7 @@ async function pollOnce() {
   } catch (e: any) {
     const status = e?.response?.status
     if (status === 401) {
-      // [F-105] 401 を受けたら即座に停止する。F-104 のインターセプタが
+      //  401 を受けたら即座に停止する。 のインターセプタが
       // ログイン画面へ遷移させるため、これ以上の再試行は無意味かつログ汚染。
       stopped = true
       if (timer) { clearTimeout(timer); timer = null }
@@ -146,7 +140,7 @@ async function pollOnce() {
   } finally {
     inFlight = false
   }
-  // [TSK-04] フェッチ進行中に refreshNotificationsNow() が呼ばれていた場合は
+  //  フェッチ進行中に refreshNotificationsNow() が呼ばれていた場合は
   // 直後にもう一度 pollOnce を実行し、最新のタスク状態を即座に反映する。
   if (queuedImmediate) {
     queuedImmediate = false
@@ -160,9 +154,8 @@ async function pollOnce() {
 }
 
 /**
- * ポーリング開始 / 再開。Header / Sidebar のマウント時・task-completed
- * イベント・タブ復帰 (visibilitychange) ・再ログイン後に呼ばれる。
- * 401 で停止中でも再開できるよう stopped フラグをリセットする。
+ * EN: Start or resume notification polling on mount, task completion, or window focus.
+ * JA: マウント時、タスク完了時、またはウィンドウフォーカス復帰時にポーリングを開始・再開する。
  */
 export function startNotificationPolling() {
   if (typeof window === 'undefined') return
@@ -175,13 +168,8 @@ export function startNotificationPolling() {
 }
 
 /**
- * [TSK-04] タスク起動直後などに呼ぶ即時リフレッシュ。
- *  - 停止中 (401 停止含む) / 未開始なら startNotificationPolling() に委譲して再開。
- *  - フェッチ進行中なら queuedImmediate を立て、終了直後にもう一度 pollOnce を
- *    予約する (二重フェッチ防止の inFlight ガードは既存のまま活用)。
- *  - それ以外は予約済みタイマーをキャンセルして即時 pollOnce を実行する。
- * 連続失敗バックオフ中の即時呼び出しは 1 回のフェッチ失敗としてカウントされ、
- * 既存バックオフに自然に統合される。
+ * EN: Trigger immediate notification refresh upon task dispatch, resetting polling interval.
+ * JA: タスク起動時などに即座に通知を再取得し、ポーリング間隔を再スケジュールする。
  */
 export function refreshNotificationsNow() {
   if (typeof window === 'undefined') return
@@ -197,10 +185,10 @@ export function refreshNotificationsNow() {
   void pollOnce()
 }
 
-// [F-105] 再開トリガの登録 (モジュール読み込み時に 1 回だけ)。
+//  再開トリガの登録 (モジュール読み込み時に 1 回だけ)。
 if (typeof window !== 'undefined') {
   window.addEventListener('task-completed', () => startNotificationPolling())
-  // [TSK-04] 'task-started' を発火する全操作 (アップロード・削除等を含む) で
+  //  'task-started' を発火する全操作 (アップロード・削除等を含む) で
   // 即時リフレッシュを行う (明示呼び出しと併用。連続呼び出しは inFlight /
   // queuedImmediate ガードにより最大 2 回のフェッチに収まる)。
   window.addEventListener('task-started', () => refreshNotificationsNow())

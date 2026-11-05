@@ -1,16 +1,6 @@
-"""[第4回追加: 監査 Phase2 / 改修10] アラート基盤の回帰テスト。
-
-監査レポート §6 の受け入れ基準のうち、本フェーズ範囲の項目を検証する:
-  - 閾値境界 (>= / <= / > / < の等号を含む境界)
-  - 欠測 (None) / 未計測 / サーバー停止 / データなしを正常値として扱わないこと
-  - 持続時間条件 (「N 秒継続」で発火し、途中の正常値で連鎖が途切れること)
-  - ヒステリシス (発火閾値と復旧閾値の分離)
-  - スケジュール評価が UTC 基準で DST の影響を受けないこと
-  - インシデント状態遷移の妥当性 (終端状態からの再オープン不可)
-  - 同一イベントの重複排除 (プロセス内デデュープ窓)
-  - 秘密情報のマスキング (Webhook URL / 監査 detail の秘匿キー)
-  - 通知チャネルの検証 (未知チャネルの排除)
-  - 通知テンプレートに秘密情報を含まないこと
+"""
+EN: Alert engine statistical anomaly detection and evaluation unit tests.
+JA: アラートエンジンの統計的異常検知および評価ロジックの単体テスト。
 """
 
 from datetime import datetime, timezone
@@ -40,7 +30,10 @@ UTC = timezone.utc
 
 
 def _sample(epoch: float, value, state: str = "running", status: str = "ok", tps_status: str = "ok", duration_ms=50):
-    """テスト用サンプル (SimpleNamespace)。value=None は欠測を表す。"""
+    """
+    EN: Helper to build a test metric sample object where value=None denotes missing data.
+    JA: 欠測をNoneで表現するテスト用メトリクスサンプルオブジェクトを生成するヘルパー。
+    """
     return SimpleNamespace(
         sampled_at=datetime.fromtimestamp(epoch, UTC),
         cpu_percent=value,
@@ -320,9 +313,12 @@ def test_collection_delay_maps_to_duration_ms():
     assert res["current_value"] == 9000.0
 
 
-# ── [第8回追加: F-30] 統計的異常検知 (Zスコア / スパイク) ───────────
+# ── [第8回追加: ] 統計的異常検知 (Zスコア / スパイク) ───────────
 def test_statistical_anomaly_zscore_evaluation():
-    """統計的異常検知 (anomaly_zscore): 平常値では未発火、突発スパイクで発火し Zスコアを記録。"""
+    """
+    EN: Verify that statistical z-score anomaly evaluation triggers on sharp metric spikes.
+    JA: 統計的Zスコア異常検知が突発的なスパイクで発火しZスコアを記録することを検証する。
+    """
     base = datetime(2026, 9, 1, tzinfo=UTC).timestamp()
     # 平常値系列 (平均 50.0 付近)
     normal_samples = [_sample(base + i * 10, 50.0 + (i % 3) * 1.0) for i in range(10)]
@@ -352,7 +348,10 @@ def test_statistical_anomaly_zscore_evaluation():
 
 
 def test_statistical_anomaly_spike_evaluation():
-    """統計的異常検知 (anomaly_spike): 急変率判定でプレイヤー急増が検知される。"""
+    """
+    EN: Verify that spike anomaly evaluation detects sudden rates of change.
+    JA: 急変率判定により急激な変動が正しく検知されることを検証する。
+    """
     base = datetime(2026, 9, 1, tzinfo=UTC).timestamp()
     # 平常時 10 人前後
     samples = [_sample(base + i * 10, 10.0) for i in range(8)]
@@ -371,7 +370,10 @@ def test_statistical_anomaly_spike_evaluation():
 
 
 def test_statistical_anomaly_missing_and_stopped_handling():
-    """統計的異常検知において、直近サンプル欠測は未発火、停止中サンプルは除外される。"""
+    """
+    EN: Verify that missing samples do not trigger false alerts and stopped samples are excluded.
+    JA: 直近サンプルの欠測で誤検知せず、停止中サーバーのサンプルが除外されることを検証する。
+    """
     base = datetime(2026, 9, 1, tzinfo=UTC).timestamp()
     samples = [
         _sample(base, 50.0),
@@ -391,7 +393,7 @@ def test_statistical_anomaly_missing_and_stopped_handling():
     assert res["eval_status"] == EVAL_MISSING
 
 
-# ── [第8回追加: UI 不具合修正] サイドメニューアクティブ判定ロジック検証 ──
+# ──  サイドメニューアクティブ判定ロジック検証 ──
 def is_nav_item_active(item_href: str, all_hrefs: list, pathname: str) -> bool:
     """Frontend isNavItemActive (Sidebar.tsx) と完全同等の純粋関数判定ロジック。"""
     if pathname == item_href:
@@ -406,7 +408,10 @@ def is_nav_item_active(item_href: str, all_hrefs: list, pathname: str) -> bool:
 
 
 def test_sidebar_active_path_matching():
-    """親パス (/alerts) と子パス (/alerts/incidents) の重複ハイライトが解消されていることを検証。"""
+    """
+    EN: Verify that navigation active route matching resolves correctly without prefix collisions.
+    JA: ナビゲーションのアクティブルート判定が前方一致衝突を起こさず解決されることを検証する。
+    """
     nav_hrefs = ["/dashboard", "/servers", "/analytics", "/alerts", "/alerts/incidents", "/mods", "/files"]
 
     # 1. /alerts 閲覧時は /alerts のみがアクティブ

@@ -1,8 +1,17 @@
 'use client'
+
+/**
+ * EN: Interactive console command input bar with command history navigation.
+ * JA: コマンド履歴ナビゲーションを備えた対話型コンソールコマンド入力バー。
+ */
 import { useState } from 'react'
 import { Send, ArrowUp, ArrowDown } from 'lucide-react'
 import { useI18n } from '@/contexts/I18nContext'
 
+/**
+ * EN: Props for ConsoleInput component.
+ * JA: ConsoleInput コンポーネントのプロパティ定義。
+ */
 interface Props {
   onSendCommand: (cmd: string) => void
   connected: boolean
@@ -58,12 +67,7 @@ export default function ConsoleInput({ onSendCommand, connected }: Props) {
             disabled={!connected}
             className="w-full px-4 py-3 pr-20 rounded-2xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white font-mono font-semibold focus:outline-none focus:border-pastel-blue bg-white disabled:opacity-60"
           />
-          {/*
-            [i18n] 履歴ナビゲーションボタン。
-            過去はコメントも含めハードコーディングされていたため、
-            aria-label / title を i18n キー console.history_prev / history_next で
-            言語切替可能にする。ja/en 双方の辞書にキーを追加済み。
-          */}
+          {/* EN: Accessible command history navigation buttons. JA: 履歴ナビゲーションボタン。 */}
           <div className="absolute right-2 flex gap-1">
             <button
               type="button"

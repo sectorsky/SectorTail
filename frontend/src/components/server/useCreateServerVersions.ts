@@ -1,10 +1,10 @@
 'use client'
+
 /**
- * useCreateServerVersions.ts
- *
- * サーバー新規作成モーダル用の全 11 種類サーバーアプリケーションの
- * バージョン・ビルド・ローダー一覧取得および選択状態を管理するカスタムフック。
+ * EN: Custom hook managing version, build, and loader candidate fetching for server creation.
+ * JA: サーバー新規作成時におけるバージョン、ビルド、およびローダー候補の取得と選択状態を管理するカスタムフック。
  */
+
 import { useCallback, useEffect, useState } from 'react'
 import { serverApi } from '@/lib/api'
 import type { ServerType } from '@/types'

@@ -1,21 +1,10 @@
-/**
- * Cron の単一フィールド (秒/分/時/日/月/曜日/年) を、
- * 「毎回」「単一値」「複数選択」「範囲指定」「間隔指定」 で編集する UI。
- *
- * 自由入力を最小限にするため、モード選択 + セレクト / チェックボックスを優先する。
- *
- * [今回修正 — 数値欄の値削除許容]
- *  ・step モード (間隔指定) の `start` / `step` は旧実装で
- *      value={spec.start ?? lo}  onChange={e => onChange({ start: Number(e.target.value) })}
- *      value={spec.step ?? 1}    onChange={e => onChange({ step:  Number(e.target.value) })}
- *    のため、空欄編集中に Number('') = 0 が親 spec に流れ込み、
- *    結果として `?? lo` / `?? 1` の側にも巻き戻ったように見えるバグがあった。
- *    時刻タブ全体のスケジュール設定の一部であるため、本ファイルも同タブの
- *    範疇として共通の NumberDraftInput に置換した。
- *  ・他のモード (any / single / list / range) は select でモード選択 or
- *    数値リスト/2 つの数値 select のため、空欄削除問題は発生しない。
- */
 'use client'
+
+/**
+ * EN: Cron field editor managing wildcard, single, multiple, range, and interval specifications.
+ * JA: 毎回、単一値、複数選択、範囲指定、および間隔指定を編集する Cron フィールドエディター。
+ */
+
 import { useMemo } from 'react'
 import { useI18n } from '@/contexts/I18nContext'
 import type { CronFieldSpec } from '@/lib/scheduler'

@@ -1,16 +1,6 @@
-"""[今回追加: インポート刷新 Part 04] ルート平坦化。
-
-要件 REQ-011、全体編 §H-3 の確定シグネチャどおりに実装する。
-
-maybe_flatten(root):
-  展開結果の直下が「ディレクトリ 1 個のみ」かつ「その配下にサーバーマーカー
-  (server.properties / *.jar / bedrock_server[.exe]) が存在する」場合のみ、
-  その一段を除去する (直下へ内容を移動する)〔補完 C-12〕。
-  複数独立ディレクトリやマーカー不在では除去しない (False を返す)。
-
-既存のフォルダ import の単一ディレクトリアンラップ (services/server_import_service)
-の考え方を拡張し、マーカー存在を必須条件として誤平坦化を防ぐ。
-OS 依存処理なし (pathlib のみ。shutil.move で同一 FS 内の移動を行う)。
+"""
+EN: Archive root directory flattening utility removing redundant single top-level folders.
+JA: 冗長な単一トップレベルディレクトリを検出し解除するアーカイブ平坦化ユーティリティ。
 """
 
 from __future__ import annotations
@@ -21,12 +11,15 @@ from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
-# サーバー本体が直下にあることを示すマーカー (REQ-011 / §F-5-②)
+# サーバー本体が直下にあることを示すマーカー ( / -②)
 _SERVER_MARKERS_FILE = ("server.properties", "bedrock_server", "bedrock_server.exe")
 
 
 def _has_server_marker(directory: Path) -> bool:
-    """直下に server.properties / *.jar / bedrock_server[.exe] のいずれかがあるか。"""
+    """
+    EN: Check whether candidate directory directly contains Minecraft server indicator files.
+    JA: 判定対象ディレクトリの直下にMinecraftサーバーの標識ファイルが存在するか確認する。
+    """
     try:
         names = {entry.name for entry in directory.iterdir()}
     except OSError:
@@ -39,11 +32,9 @@ def _has_server_marker(directory: Path) -> bool:
 
 
 def maybe_flatten(root: Path) -> bool:
-    """直下が単一ディレクトリかつ配下にサーバーマーカーがある場合のみ一段除去する。
-
-    返り値は平坦化を実施したかどうか (True=除去した)。
-    直下に複数エントリ、または唯一のディレクトリの配下にマーカーが無い場合は
-    何もせず False を返す (REQ-011: 複数独立ディレクトリでは平坦化しない)。
+    """
+    EN: Flatten root directory by one level if root contains only a single subfolder enclosing server markers.
+    JA: 直下が単一サブディレクトリのみで構成され配下にサーバー標識が存在する場合に一段階平坦化する。
     """
     root = Path(root)
     if not root.is_dir():

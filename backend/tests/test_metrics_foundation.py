@@ -1,8 +1,14 @@
+"""
+EN: Unit tests for metrics foundation models, probes, and aggregation math.
+JA: メトリクス基盤モデル、プローブ、および集約計算の単体テスト。
+"""
+
 from schemas import MetricOut  # noqa: E402
 
-"""[今回追加: 改修12] メトリクス基盤の回帰テスト。
+"""EN: Regression tests for metrics foundation.
+JA: メトリクス基盤の回帰テスト。
 
-監査レポート §6 の受け入れ基準のうち、本フェーズ範囲の項目を検証する:
+テレメトリ基盤の受け入れ基準項目を検証する:
   - TPS が固定値ではなく実測値または未計測 (not_supported) として返ること
   - プレイヤー数取得失敗と実際の 0 人が区別されること
   - エラーメッセージに秘密情報 (パスワード等) が含まれないこと
@@ -47,7 +53,10 @@ validate_metrics_query = _mr.validate_metrics_query
 
 
 class _FakeProc:
-    """ログバッファとコマンド送信を模倣するフェイクプロセス。"""
+    """
+    EN: Fake process mock simulating log buffer and command response dispatch.
+    JA: ログバッファおよびコマンド応答送信をシミュレートするモックプロセス。
+    """
 
     def __init__(self, scripted_lines=None, send_ok=True):
         self.log_buffer = []

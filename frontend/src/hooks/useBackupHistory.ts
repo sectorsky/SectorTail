@@ -1,27 +1,10 @@
-'use client'
+'use client';
+
 /**
- * バックアップ履歴 / プロファイル状態を管理するカスタムフック。
- *
- * 旧 `app/servers/[id]/backup/page.tsx` のロード / ポーリング / トースト抑制
- * 関連ロジックをまとめて取り出したもの。 page 側はこのフックの返り値だけを
- * 使ってレンダリングに集中する。
- *
- * ──────────────────────────────────────────────────────────────────
- * 今回 (バックアップ履歴の上書き・重複表示問題) の修正点
- * ──────────────────────────────────────────────────────────────────
- *
- * バックエンドの ``backup_history.list_backups`` が
- * 「1 ``Backup`` row = 1 履歴カード」 (集約しない) になったため、
- *
- *   - 各カードは ``backup.id`` (UUID) を一意キーとして持つ
- *   - ``setBackups(...)`` は通常どおり API レスポンスで全置換 (= 並びは
- *     ``created_at DESC`` のまま)
- *
- * とすれば、 React の差分計算が安定して動く。明示的な ``unshift`` /
- * ``concat`` を実装する必要は無い (= 既存カードを **意図せず置き換える**
- * 経路はもう存在しない)。リアルタイム反映の責務は引き続き
- * ``startPolling`` / ``task-completed`` イベントが担当する。
+ * EN: Custom hook managing server backup history lists, profile states, and status polling.
+ * JA: サーバーバックアップ履歴一覧、プロファイル状態、および状態ポーリングを管理するカスタムフック。
  */
+
 import { useCallback, useEffect, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 
@@ -40,9 +23,15 @@ export interface UseBackupHistoryResult {
   profiles: BackupProfile[]
   backups: Backup[]
   loading: boolean
-  /** API を 1 度だけ叩き、 profiles / backups を最新に更新する。 */
+  /**
+ * EN: Query API once to update profiles and backups to latest state.
+ * JA: APIを一度呼び出してプロファイルおよびバックアップ一覧を最新に更新する。
+ */
   load: (silent?: boolean) => Promise<boolean>
-  /** バックアップ実行直後など、追加で短期間ポーリングを始めたいときに呼ぶ。 */
+  /**
+ * EN: Trigger short-interval status polling following backup execution.
+ * JA: バックアップ実行直後などに短期間のポーリングを開始する。
+ */
   startPolling: (durationMs?: number) => void
   /** ポーリングを即時停止する。 */
   stopPolling: () => void
@@ -61,9 +50,8 @@ export function useBackupHistory(serverId: string): UseBackupHistoryResult {
   const pollExpiryRef = useRef<number>(0)
 
   /**
-   * 履歴 + プロファイル一覧を取得して state にセットする。
-   * `silent=true` のときも初回失敗 / N 回ごとはトーストを出す
-   * (トースト爆発を防ぎつつ、見えない問題化も防ぐ)。
+   * EN: Fetch backup history and profile list into state, throttling toasts to prevent spam.
+   * JA: 履歴およびプロファイル一覧を取得してstateへ設定し、過度なトースト通知を抑制する。
    */
   const load = useCallback(async (silent: boolean = false): Promise<boolean> => {
     try {
@@ -175,9 +163,8 @@ export function useBackupHistory(serverId: string): UseBackupHistoryResult {
 }
 
 /**
- * "Other" プロファイルを表す内部キー。バックエンドが
- * ロケール非依存の固定キー ``__other__`` を採用しているのに合わせて、
- * フロントもこの定数で識別する。
+ * EN: Internal key representing Other profile, aligning with backend locale-independent identifier.
+ * JA: ロケール非依存のバックエンド固定キーと協調するOtherプロファイル識別用定数。
  */
 export const OTHER_PROFILE_KEY = '__other__'
 const LEGACY_OTHER_NAMES = new Set(['その他', 'Other', 'Otros', '其他', '기타'])
@@ -189,8 +176,8 @@ export function isOtherProfileName(name?: string | null): boolean {
 }
 
 /**
- * プロファイル名 (= バックエンドの内部キー or 表示名) を、
- * UI 上でユーザーが読む文字列に解決するヘルパー。
+ * EN: Helper resolving internal profile name key to human-readable UI label.
+ * JA: 内部プロファイル名キーを可読なUI表示用文字列へ解決するヘルパー。
  */
 export function useResolveProfileName() {
   const { t } = useI18n()

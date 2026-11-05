@@ -1,29 +1,17 @@
-/**
- * 実行制御タブの「排他グループ」「対象サーバータグ」「除外サーバータグ」プルダウン
- * 候補をかき集めるカスタムフック。
- *
- * - 排他グループ候補: 既存スケジューラプロファイル一覧 (server-scope / global-scope)
- *   から `execution.exclusive_group` の実値を集計する。重複排除 + ソート。
- * - サーバータグ候補: 以下の 3 種を「分類」して返す。
- *     ・typeTags  : 実在サーバーの server_type から自動収集 (paper / forge 等)
- *     ・statusTags: ステータスを表すタグ。現時点で該当サーバーがなくても
- *                   常に固定セットを表示する (running / stopped / starting /
- *                   stopping / crashed / lost)。
- *     ・customTags: 各サーバーの設定画面から手動追加されたユーザー定義タグ。
- *
- * [今回修正]
- *  ・ステータス系タグを「現在その状態のサーバーがあるかどうか」に依らず
- *    常に候補として出すよう、固定セットを導入。
- *  ・タグの種類ごとに分類して返すよう ExecutionCandidates の型を拡張。
- *  ・各サーバーの手動タグ (ServerTag) を非同期に取得し、customTags に集約する。
- *
- * 後方互換のため、フラットな `serverTags` も合わせて返す。
- */
 'use client'
+
+/**
+ * EN: Custom hook aggregating candidate values for exclusive groups, server types, statuses, and custom tags.
+ * JA: 排他グループ名、サーバー種別、稼働ステータス、およびカスタムタグの候補一覧を集計するカスタムフック。
+ */
+
 import { useEffect, useMemo, useState } from 'react'
 import { schedulerApi, serverTagApi } from '@/lib/api'
 
-/** ステータス系の固定タグ。type/index.ts の ServerStatus と整合させる。 */
+/**
+ * EN: Fixed set of recognized server runtime statuses for filter tags.
+ * JA: フィルタータグとして利用される確定済みサーバー稼働ステータス定数一覧。
+ */
 export const FIXED_STATUS_TAGS: readonly string[] = [
   'running',
   'stopped',
@@ -34,19 +22,34 @@ export const FIXED_STATUS_TAGS: readonly string[] = [
 ] as const
 
 export interface ServerTagGroups {
-  /** server_type 由来 (paper / forge / fabric / vanilla / bedrock 等) */
+  /**
+   * EN: Tags derived from server platform types.
+   * JA: サーバープラットフォーム種別に由来するタグ。
+   */
   typeTags: string[]
-  /** ステータス系の固定タグ (常時表示) */
+  /**
+   * EN: Static runtime status tags.
+   * JA: 常時選択可能な静的稼働ステータスタグ。
+   */
   statusTags: string[]
-  /** サーバー設定画面で手動追加された ServerTag.name (ユニーク) */
+  /**
+   * EN: User-defined custom server tags.
+   * JA: サーバー設定で手動登録されたユーザー定義タグ。
+   */
   customTags: string[]
 }
 
 export interface ExecutionCandidates {
   exclusiveGroups: string[]
-  /** 後方互換: 全てのタグをフラットに重複排除した配列 */
+  /**
+   * EN: Flat array of deduplicated tags for backward compatibility.
+   * JA: 後方互換用の重複排除済みフラットタグ配列。
+   */
   serverTags: string[]
-  /** 分類済みタグ群 (TagSelector で見出し表示するために使う) */
+  /**
+   * EN: Categorized tag groups for sectioned rendering.
+   * JA: グループ別表示用の分類済みタグコレクション。
+   */
   serverTagGroups: ServerTagGroups
 }
 

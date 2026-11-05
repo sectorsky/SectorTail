@@ -1,29 +1,6 @@
 """
-スケジューラ「タスク」タブ拡張 — タスク分類 / タスク定義の中央データ。
-
-第1回完成: server_start / stop / restart / force_stop / force_restart /
-          backup_run_profile / command / script / wait(相対秒のみ)
-第2回完成: wait(複数モード) / notify / webhook / http_request
-第3回完成: discord_send (Webhook/Bot/Embed/テンプレ/raw JSON) /
-          schedule_enable / schedule_disable
-
-UI / バックエンドで共通利用するため、文言はハードコードせず i18n キーで返す。
-
-DESIGN NOTE:
-  - 「フロントの散在した if 文を廃して定義データ駆動にする」ための土台。
-  - 新規タスク追加は本ファイルに 1 エントリ追加し、task_handler_*.py を 1 ファイル
-    増やすだけで完了する構造を維持している。
-
-[第3回追加メタ]
-  - disabled_when : show_when と同じ条件式構文。条件成立時にフィールドを
-    "非活性" (描画はするが入力不可) にする。
-    + 値が「他レコードの内部状態」に依存する場合 (例: 選択中の資格情報セットに
-      チャンネルIDが含まれているか) は disabled_when では表現できないため、
-      フロント側の TaskDynamicForm で特別処理する (channel_id フィールド)。
-  - 新値タイプ:
-      discord_credential  : 資格情報セットID 参照 (種別フィルタ + scope 連動)
-      scheduler_profile   : スケジューラープロファイルID 参照 (同名対策補助表示付き)
-      embed_fields        : Discord Embed の name/value/inline 配列
+EN: Scheduler task registry defining supported task types, categories, and parameter schemas.
+JA: スケジューラで利用可能なタスク種別、分類カテゴリ、およびパラメータスキーマの定義レジストリ。
 """
 
 from __future__ import annotations
@@ -52,7 +29,7 @@ VT_DATETIME = "datetime"
 VT_TIME = "time"
 VT_WEEKDAYS = "weekdays"
 VT_HEADERS = "headers"
-# [第3回追加]
+# 
 VT_DISCORD_CREDENTIAL = "discord_credential"
 VT_SCHEDULER_PROFILE = "scheduler_profile"
 VT_EMBED_FIELDS = "embed_fields"
@@ -108,13 +85,9 @@ def _field(
     advanced: bool = False,
     meta: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """フォームフィールド定義の生成ヘルパー。
-
-    [第3回追加]
-      disabled_when : show_when と同形式の条件。成立時、UI 側で「描画はする
-                      が入力不可」にする (背景はグレー、Tooltip で理由を出す)。
-      meta          : フィールド固有の追加メタ。フロント専用のヒント
-                      (e.g. {"credential_kind": "webhook"}) をここに乗せる。
+    """
+    EN: Helper to build parameter field metadata descriptors for task definition schemas.
+    JA: タスク定義スキーマ向けにパラメータフィールド記述子辞書を生成するヘルパー。
     """
     entry: dict[str, Any] = {
         "name": name,

@@ -1,3 +1,8 @@
+"""
+EN: API and worker tests for Modpack manifest import and installation.
+JA: ModpackマニフェストインポートおよびインストールAPIのテスト。
+"""
+
 import pytest
 from httpx import AsyncClient
 from models import MinecraftServer

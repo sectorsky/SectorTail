@@ -1,6 +1,8 @@
 'use client'
+
 /**
- * RollbackRecoveryCard — セクション3：ロールバック（復元）＆緊急復旧ガイド
+ * EN: System update rollback and emergency CLI recovery guide card component.
+ * JA: システムアップデートのロールバック実行および緊急 CLI 復旧手順を案内するカードコンポーネント。
  */
 import { useState } from 'react'
 import { Check, Copy, History, RotateCcw, ShieldCheck, Terminal } from 'lucide-react'
@@ -9,9 +11,25 @@ import { useI18n } from '@/contexts/I18nContext'
 import { useAppSettings } from '@/contexts/SettingsContext'
 import type { SystemUpdateCheckResponse } from '@/types'
 
+/**
+ * EN: Props for RollbackRecoveryCard component.
+ * JA: RollbackRecoveryCard コンポーネントのプロパティ定義。
+ */
 interface RollbackRecoveryCardProps {
+  /**
+   * EN: Update state containing rollback snapshot availability.
+   * JA: ロールバックスナップショットの存在状態を含む更新情報。
+   */
   info: SystemUpdateCheckResponse | null
+  /**
+   * EN: Whether an update or rollback task is currently running.
+   * JA: アップデートまたはロールバックが実行中かどうか。
+   */
   isBusy: boolean
+  /**
+   * EN: Callback requesting confirmation before initiating rollback.
+   * JA: ロールバック実行の確認を要求するコールバック。
+   */
   onRequestRollback: () => void
 }
 
@@ -80,7 +98,7 @@ export default function RollbackRecoveryCard({
         </p>
       </div>
 
-      {/* 1. Web UI からのロールバック */}
+      {/* EN: Rollback initiation from Web UI. JA: Web UI からのロールバック実行。 */}
       <div className="rounded-3xl border border-pastel-purple/50 dark:border-dream-border bg-pastel-purple/15 dark:bg-dream-bg/60 p-5 space-y-4">
         <div className="flex items-center gap-2 text-xs font-bold text-gray-600 dark:text-gray-300">
           <ShieldCheck size={15} className="text-emerald-600 dark:text-dream-neon-green flex-shrink-0" />
@@ -122,7 +140,7 @@ export default function RollbackRecoveryCard({
         )}
       </div>
 
-      {/* 2. CLI 緊急復旧コマンド案内 */}
+      {/* EN: CLI emergency recovery guide. JA: CLI 緊急復旧コマンド案内。 */}
       <div className="rounded-3xl border border-pastel-blue/40 dark:border-dream-border bg-white/80 dark:bg-dream-bg/70 p-5 space-y-3 shadow-sm">
         <div className="flex items-center gap-2">
           <Terminal size={18} className="text-blue-500 dark:text-dream-neon-blue flex-shrink-0" />

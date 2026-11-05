@@ -1,3 +1,9 @@
+'use client'
+
+/**
+ * EN: Main Monaco code and configuration file editor container managing tabs, dirty states, and saving.
+ * JA: タブ管理、未保存状態追跡、自動保存を統括する Monaco コード・設定ファイルエディタコンテナ。
+ */
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import { AnimatePresence } from 'framer-motion'
@@ -19,10 +25,15 @@ import MonacoEditorWrapper from './MonacoEditorWrapper'
 import MonacoDiffWrapper from './MonacoDiffWrapper'
 import BackupConfirmModal from './BackupConfirmModal'
 import UnsavedConfirmModal from './UnsavedConfirmModal'
-// [AUDIT-08] これまで未参照で画面に出なかったエンコーディング変換モーダルを接続
+// EN: Modal component handling file character encoding conversions.
+// JA: 文字エンコーディング変換を処理するモーダルコンポーネント。
 import EncodingConfirmModal from './EncodingConfirmModal'
 import LoadingSpinner from '../LoadingSpinner'
 
+/**
+ * EN: Props for EditorContainer component.
+ * JA: EditorContainer コンポーネントのプロパティ定義。
+ */
 interface Props {
   serverId: string
   initialPath: string
@@ -31,32 +42,8 @@ interface Props {
 }
 
 /**
- * 不具合 ③ (今回): Next.js 16.2.2 の DevTools が `unhandledrejection` を捕捉して
- *   `[object Object]` をそのまま表示する問題への対策。
- *
- *   旧仕様の問題点:
- *     - `event.reason?.message || event.reason?.toString() || ''` だけでは、
- *       Monaco / @monaco-editor/react が投げるプレーンオブジェクト
- *       (例: `{ name: 'Canceled', message: '' }`) を `String(reason)` した結果が
- *       `'[object Object]'` になり、`'operation is manually canceled'`
- *       や `'coerceError'` 判定にマッチせず、Next.js DevTools の
- *       `coerceError → onUnhandledRejection` に流れて
- *       Runtime Error として `[object Object]` が表示されていた。
- *     - JSON / YAML / TXT を開く・保存する・フォーマットする・閉じるの
- *       いずれも Promise を内部で発行するため、cancellation race で
- *       同種のエラーが頻発しやすい。
- *
- *   新仕様 (本修正):
- *     - reason の構造に依らず安全に文字列化する `safeStringify(reason)` を導入。
- *     - `name === 'Canceled' / 'AbortError' / 'CancellationError'`、
- *       メッセージに `canceled / cancelled / aborted / coerceError /
- *       ResolvedPath / dispose` を含む、もしくは
- *       reason 自体が `null/undefined/{}` (= 文字列化で `[object Object]` になる) の場合は
- *       無害なノイズとみなして握りつぶし、Next.js Runtime Error を抑止する。
- *     - それ以外は console.warn にロギングのみ行い (見えない問題化を防ぐ)、
- *       UI には controlled な toast / 空ステートで通知する。
- *     - `handleFormat / handleSearch / handleGotoLine` の `getAction(...).run()` も
- *       try-catch で包み、`Thenable` を `.catch(() => {})` で潰す。
+ * EN: Converts arbitrary rejection reasons safely to strings avoiding '[object Object]' representations.
+ * JA: 任意の rejection reason を '[object Object]' にならずに安全に文字列化します。
  */
 function safeStringify(reason: unknown): string {
   if (reason == null) return ''
@@ -137,7 +124,8 @@ export default function EditorContainer({ serverId, initialPath, isDark, onToggl
   const [showBackupModal, setShowBackupModal] = useState(false)
   const [pendingSavePath, setPendingSavePath] = useState<string | null>(null)
 
-  // [AUDIT-08] エンコーディング変換モーダルの表示状態と変換先
+  // EN: State for target character encoding conversion.
+  // JA: 対象文字エンコーディング変換モーダルの表示状態。
   const [encodingTarget, setEncodingTarget] = useState<string | null>(null)
 
   // 未保存確認モーダルの対象 ('exit' = エディタ全体終了, string = 特定のファイルパス)
@@ -148,9 +136,8 @@ export default function EditorContainer({ serverId, initialPath, isDark, onToggl
 
   const editorRef = useRef<any>(null)
 
-  // [Fix 不具合 ③]:
-  //   Monaco / Next.js DevTools 起因の Unhandled Rejection を握りつぶし、
-  //   `[object Object]` Runtime Error を表面化させない。
+  // EN: Suppress non-actionable cancellation rejections from Monaco editor lifecycle.
+  // JA: Monaco エディタのライフサイクルに起因する無害なキャンセル例外を抑制。
   useEffect(() => {
     const handleUnhandledRejection = (event: PromiseRejectionEvent) => {
       const reason = event.reason
@@ -449,7 +436,7 @@ export default function EditorContainer({ serverId, initialPath, isDark, onToggl
                 />
               )}
 
-              {/* 差分トグルボタン (Floating) */}
+              {/* EN: Floating diff view toggle button. JA: 差分表示切替フローティングボタン。 */}
               {activeTab.isDirty && !showDiff && (
                 <button
                   onClick={() => setShowDiff(true)}
@@ -478,7 +465,7 @@ export default function EditorContainer({ serverId, initialPath, isDark, onToggl
           </>
         ) : (
           <div className="flex-1 flex flex-col items-center justify-center text-gray-400">
-            {/* [TSK-03] alt のハードコード英語を廃止し i18n キー common.logo_alt を適用 */}
+            {/* EN: Brand logo. JA: ブランドロゴ。 */}
             <img src="/images/logo.svg" alt={t('common.logo_alt')} className="mb-4 h-16 w-16 opacity-20" />
             <p className="font-bold">{t('editor.file_not_found')}</p>
             <button onClick={handleExitRequest} className="mt-4 px-4 py-2 rounded-xl border-2 border-pastel-blue/30 hover:bg-pastel-blue/10 transition-colors text-sm font-bold">
@@ -510,7 +497,7 @@ export default function EditorContainer({ serverId, initialPath, isDark, onToggl
           />
         )}
 
-        {/* [AUDIT-08] エンコーディング変換モーダル (旧: 未接続の残骸だった) */}
+        {/* EN: Character encoding conversion modal. JA: 文字エンコーディング変換確認モーダル。 */}
         {encodingTarget && activeTab && (
           <EncodingConfirmModal
             path={activeTab.path}

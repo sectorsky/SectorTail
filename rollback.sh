@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
-# SectorTail Emergency Offline Rollback Script (Ubuntu / Linux / Termux)
+# ==============================================================================
+# EN: SectorTail emergency offline rollback script (Ubuntu / Linux / Termux).
+# JA: SectorTail 緊急復旧オフラインロールバックスクリプト (Ubuntu / Linux / Termux)。
+# ==============================================================================
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
+# EN: Discover available Python binary prioritizing local virtual environment.
+# JA: ローカル仮想環境を優先して利用可能な Python バイナリを探索・決定する。
 if [[ -x ".venv/bin/python" ]]; then
   PYTHON_BIN=".venv/bin/python"
 elif [[ -x "backend/.venv/bin/python" ]]; then

@@ -1,15 +1,6 @@
-"""[F-023] 共通パストラバーサル対策ユーティリティ。
-
-ファイル管理 / Mod インストール / バックアップ復元 / 7z 展開など、
-ユーザー由来の相対パスをファイルシステム上の実パスへ解決する全経路で
-共通利用する境界検証ヘルパー。
-
-- resolve_within: サービス層向け。base 外への逸脱時は ValueError。
-- safe_join:      ルーター層向け。逸脱時は HTTPException(400) + i18n キー。
-- validate_archive_members: Zip Slip 対策。アーカイブ内メンバー名の一覧を
-  展開先ディレクトリに対して一括検証する (逸脱があれば ValueError)。
-
-pathlib のみ使用するため Windows / Ubuntu / Termux で同一に動作する。
+"""
+EN: Path traversal protection utilities ensuring filesystem paths remain strictly within bounds.
+JA: ファイルシステムパスが指定ベース境界内に留まることを保証する共通パストラバーサル対策ユーティリティ。
 """
 
 from __future__ import annotations
@@ -25,10 +16,9 @@ I18N_PATH_TRAVERSAL = "i18n:api.files.path_traversal"
 
 
 def resolve_within(base: PathLike, rel: str) -> Path:
-    """base 配下に rel を解決する。base 外に逸脱する場合は ValueError。
-
-    旧来の str.startswith による判定は ``/base2`` が ``/base`` に前方一致
-    してしまう欠陥があったため、Path.relative_to による厳密な親子検証に統一。
+    """
+    EN: Resolve relative path within base directory, raising ValueError if it escapes boundary.
+    JA: ベースディレクトリ配下に相対パスを解決し、境界外に逸脱する場合は ValueError を送出する。
     """
     base_p = Path(base).resolve()
     target = (base_p / str(rel)).resolve()
@@ -40,7 +30,10 @@ def resolve_within(base: PathLike, rel: str) -> Path:
 
 
 def safe_join(base: PathLike, rel: str) -> Path:
-    """resolve_within のルーター向け版。逸脱時は 400 + i18n キーを送出する。"""
+    """
+    EN: Resolve path for API routers, raising HTTPException(400) if it escapes base boundary.
+    JA: API ルーター向けにパスを解決し、ベース境界外に逸脱した場合は 400 エラーを送出する。
+    """
     try:
         return resolve_within(base, rel)
     except ValueError:

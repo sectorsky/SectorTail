@@ -1,27 +1,10 @@
-/**
- * SchedulerProfileModal のロジック (state 管理 / 定義データ取得 / 変換) を分離したカスタムフック。
- * UI 部 (.tsx) を 300 行以内に収めるための責務分割。
- *
- * [第1回タスクタブ拡張]
- *  ・tasks state を SchedulerTaskItem[] (共通メタ + params) に切り替え。
- *  ・読み込み時、保存済み旧形式 (フラットな {type, command, ...}) も
- *    migrateTaskArray で新形式に自動正規化する → UI は常に新形式のみ扱う。
- *  ・保存時は serializeTaskArray で uid を落とし、JSON 文字列にする。
- *  ・definitions.task_default_meta が来ていればそれを共通メタ初期値として使う。
- *
- * [第2回拡張]
- *  ・serializeTaskArray に taskDefs を渡し、show_when 不満足の field を保存
- *    payload から除外する。
- *
- * [第3回拡張]
- *  ・Discord 資格情報セット一覧を fetch (全体 + サーバー専用 マージ)。
- *  ・スケジューラープロファイル一覧を fetch (target_profile_id 選択用)。
- *  ・Discord 送信テンプレート定義は definitions.discord_templates から取得し、
- *    無ければフォールバックを使う。
- *  ・これらは props として SchedulerTaskList / TaskItemEditor / TaskDynamicForm に
- *    伝搬され、動的フォームで利用される。
- */
 'use client'
+
+/**
+ * EN: Custom hook encapsulating state management, definitions fetching, and payload building for scheduler profiles.
+ * JA: スケジューラプロファイルの state 管理、定義情報フェッチ、およびペイロード変換を統括するカスタムフック。
+ */
+
 import { useEffect, useMemo, useState } from 'react'
 import { discordCredentialsApi, schedulerApi } from '@/lib/api'
 import {

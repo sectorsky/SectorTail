@@ -1,35 +1,6 @@
 """
-バックアップアーカイバ。
-
-不具合②対応 (各タスク内部進捗の取得):
-  ``create_archive`` / ``encrypt_file_with_progress`` / ``calculate_hashes``
-  に進捗コールバック ``progress_cb(done_bytes, total_bytes)`` を追加し、
-  通知センターのサブ進捗バーを駆動できるようにした。
-  既存呼び出し (cb=None) は従来動作のまま。
-
-不具合①対応:
-  ライブバックアップは ``backup_runtime`` 側で
-  「ステージングコピー → そのコピーを source としてアーカイブ作成」
-  という形に切り替わった。本モジュール自体は staging_dir をそのまま
-  ``server_dir`` 引数として渡される前提で動く (後方互換のため
-  実サーバーディレクトリを直接渡されても従来通り動作する)。
-
-不具合④対応:
-  ``verify_archive_contents(archive_path, fmt, expected_rels)`` を新設し、
-  「事前確定した対象ファイル一覧」と「実際のアーカイブ内容」を突き合わせる。
-  欠損 / サイズ不一致を検出して呼び出し側に返し、これを根拠に
-  「対象ファイル欠損のバックアップを success にしない」を実現する。
-
-今回 (不具合 ① / ②) の追加修正:
-  Minecraft の ``session.lock`` は **常に** バックアップ対象から除外する。
-  (Minecraft は world ディレクトリを持つ各レベルで session.lock を排他制御に
-  使用しており、稼働中のサーバーが書き込みハンドルを掴み続けているため、
-  そもそもコピーしてはいけない。リストア時にも有害。)
-  - ``collect_backup_items`` で物理ファイル名 ``session.lock`` を絶対に
-    収集しない (ユーザー指定の include / exclude より優先)。
-  - ``verify_archive_contents`` も「期待リスト = collect_backup_items 由来」 に
-    なっており、session.lock は最初から含まれないため、整合性チェックでも
-    必須扱いされない (= UI に「欠損」として通知されない)。
+EN: Backup archiver collecting server files, filtering patterns, computing hashes, and building archives.
+JA: サーバーファイルの収集、パターン除外、ハッシュ計算、およびアーカイブ作成を行うバックアップアーカイバ。
 """
 
 import hashlib
@@ -62,7 +33,10 @@ ALWAYS_SKIPPED_BASENAMES: frozenset[str] = frozenset({"session.lock"})
 
 
 def _is_always_skipped_basename(name: str) -> bool:
-    """``session.lock`` 等、**実体ファイル名**で常にスキップすべきか判定する。"""
+    """
+    EN: Determine whether physical file basename must always be excluded from archives (e.g. session.lock).
+    JA: session.lock 等、実体ファイル名でアーカイブから常に除外すべきかを判定する。
+    """
     return name in ALWAYS_SKIPPED_BASENAMES
 
 
@@ -86,12 +60,8 @@ def resolve_level(mode: str, preset: str, custom_level: int) -> int:
 
 def collect_backup_items(server_dir: str, includes: List[str], excludes: List[str]) -> List[Tuple[str, str]]:
     """
-    バックアップ対象ファイルを収集する。
-
-    不具合 ① / ②:
-      ``session.lock`` (= ``ALWAYS_SKIPPED_BASENAMES``) は、ユーザーが
-      include / exclude 何も指定していなくても、また include で明示的に
-      ファイルパスを指定していても、必ず除外する。
+    EN: Collect eligible server backup files returning list of (absolute_path, relative_path) tuples.
+    JA: 対象サーバーファイルを収集し、(絶対パス, 相対パス) タプルのリストおよび合計バイト数を返す。
     """
     roots: Iterable[str]
     if includes:
@@ -175,9 +145,8 @@ def create_archive(
 
 def calculate_hashes(file_path: str, progress_cb: ProgressCb = None) -> dict[str, str]:
     """
-    MD5 / SHA256 を計算する。
-
-    不具合②: progress_cb で読み取りバイト数を通知 (検証フェーズの内部進捗用)。
+    EN: Compute MD5 and SHA-256 hexadecimal digests for archive integrity verification.
+    JA: アーカイブ整合性検証用に MD5 および SHA-256 16進ダイジェストを計算する。
     """
     md5_hash = hashlib.md5()
     sha256_hash = hashlib.sha256()
@@ -219,8 +188,8 @@ def verify_archive_integrity(archive_path: str, fmt: str) -> bool:
 # ---------------------------------------------------------------------------
 def _list_archive_entries(archive_path: str, fmt: str) -> dict[str, int]:
     """
-    アーカイブ内のファイル一覧を ``{normalized_rel: size}`` で返す。
-    ディレクトリエントリは除外し、size が取れない場合は -1 を入れる。
+    EN: Inspect archive contents returning dictionary of normalized relative paths and uncompressed sizes.
+    JA: アーカイブ内部エントリを検査し、正規化相対パスと非圧縮バイトサイズの辞書を返す。
     """
     entries: dict[str, int] = {}
     if fmt == "zip":

@@ -1,37 +1,8 @@
 'use client'
+
 /**
- * バックアップ事前/事後タスクエディタ。
- *
- * 当初要件:
- *  - `なし / サーバー停止 / サーバー起動 / サーバー再起動 / 任意のコマンド` の
- *    **1 つだけ** を選択する。
- *  - `任意のコマンド` を選んだ場合のみ複数行入力欄を表示し、1 行 1 コマンドを
- *    上から順番に実行する。
- *
- * 修正 (今回 / 不具合 ④):
- *  旧実装では「任意のコマンド (旧: シェルコマンド)」を選んでも、
- *  内部状態 (`tasks: BackupTaskItem[]`) が空配列のまま残り、`deriveSelected` が
- *  `kind=none` を返してしまっていた。結果として:
- *    1. select の表示は `なし` のまま固定
- *    2. textarea も出てこない
- *    3. 保存しても何もタスクが入らない
- *  根本原因は `updateKind('command')` 内で
- *    `onChange(commandText.split('\n').filter(Boolean).map(...))`
- *  をしており、`commandText` が空のときは空配列を emit してしまうこと。
- *
- *  本修正:
- *    - `command` が選ばれている事実を「sentinel エントリ」 `[{type:'command', command:''}]`
- *      として保持する。`deriveSelected` は `tasks.some(t => t.type === 'command')` で
- *      `command` モード判定する。
- *    - これにより、コマンドテキストが未入力でも `command` モードのまま留まり、
- *      textarea が表示され続ける。
- *    - `updateCommandText` も同様に、空入力では sentinel を残し、command モードを維持。
- *    - 文言は `任意のコマンド` (i18n キー: `backup.task_command`) に変更済み。
- *
- *  実行時:
- *    - 既存の `parse_tasks` (backend) は `command` 型かつ `command` フィールドが
- *      非空のときだけシェル実行するため、空コマンド sentinel は無視される。
- *    - 複数行は1行ずつ実行する仕様 (現実装) を維持。
+ * EN: Editor for pre-backup and post-backup lifecycle tasks and custom commands.
+ * JA: バックアップ実行の事前・事後タスクおよび任意コマンドを設定するエディタコンポーネント。
  */
 import { Sparkles, Terminal } from 'lucide-react'
 
@@ -52,17 +23,8 @@ const INPUT =
   'w-full rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-2.5 text-sm text-gray-700 outline-none focus:border-pastel-pink/60 dark:border-dream-border dark:bg-dream-bg dark:text-white'
 
 /**
- * 既存の `BackupTaskItem[]` から、UI が表示すべき `kind` と `commandText` を導出する。
- *
- *  - `command` 型のエントリが 1 つでもあれば → `kind='command'`、commandText は連結
- *  - server action が先頭にあれば → その種別を採用
- *  - それ以外 → `kind='none'`
- *
- * 修正ポイント:
- *   - 旧来は `commandLines.length > 0` (= 非空コマンドが 1 行以上) のときだけ
- *     `command` と判定していたため、選択直後の空配列状態で `none` に戻っていた。
- *   - 今回は `tasks.some(t => t.type === 'command')` で判定する。
- *     空文字 sentinel `{type:'command', command:''}` も `command` 扱いになる。
+ * EN: Derives the UI presentation task kind and combined command text from task items.
+ * JA: タスク一覧から UI 表示用のタスク種別と結合されたコマンド文字列を導出します。
  */
 function deriveSelected(tasks: BackupTaskItem[]): { kind: SelectedKind; commandText: string } {
   const hasCommandEntry = tasks.some((task) => task.type === 'command')
@@ -90,10 +52,8 @@ function deriveSelected(tasks: BackupTaskItem[]): { kind: SelectedKind; commandT
 }
 
 /**
- * 修正: command モードを維持するための sentinel タスク。
- *       commandText が空のときでも 1 件入れておくことで、
- *       deriveSelected が `kind='command'` を返し続け、
- *       select 表示と textarea 表示が "なし" に戻らないようにする。
+ * EN: Sentinel task entry preserving command mode state when command text is empty.
+ * JA: コマンド文字列が未入力でもコマンドモード状態を維持するための番兵タスク定義。
  */
 const COMMAND_SENTINEL: BackupTaskItem = { type: 'command', command: '' }
 

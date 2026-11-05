@@ -1,5 +1,10 @@
 'use client'
 
+/**
+ * EN: Detailed mod information panel rendering sanitized markdown descriptions, gallery, and versions.
+ * JA: サニタイズ済み Markdown 説明文、ギャラリー、およびバージョン一覧を描画する MOD 詳細ビュー。
+ */
+
 import React from 'react'
 import { Package, Download, ExternalLink } from 'lucide-react'
 import { useI18n } from '@/contexts/I18nContext'

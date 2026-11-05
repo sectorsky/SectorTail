@@ -1,4 +1,9 @@
-'use client'
+'use client';
+
+/**
+ * EN: Java runtime manager page providing runtime installation, version scanning, and removal.
+ * JA: ランタイムのインストール、バージョン走査、および削除を提供するJava管理ページ。
+ */
 
 import { useEffect, useState } from 'react'
 import AppLayout from '@/components/layout/AppLayout'

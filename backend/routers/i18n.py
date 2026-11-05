@@ -1,4 +1,7 @@
-"""言語リソース配信・管理 API。標準辞書を保護し、カスタム辞書を安全に即時反映する。"""
+"""
+EN: Language resource delivery and management API protecting standard locales and persisting custom translations.
+JA: 標準辞書を保護し、カスタム辞書を安全に即時反映・配信する言語リソース管理 API。
+"""
 
 from __future__ import annotations
 
@@ -25,6 +28,10 @@ _MAX_BYTES = 20 * 1024 * 1024
 
 
 def canonicalize_code(value: str) -> str:
+    """
+    EN: Validate and canonicalize language code into lowercase language and uppercase region (e.g. ja_JP).
+    JA: 言語コードを検証し、小文字言語・大文字地域の形式（例: ja_JP）に正規化する。
+    """
     stem = Path(value).name
     if stem.lower().endswith(".json"):
         stem = stem[:-5]
@@ -40,10 +47,18 @@ def canonicalize_code(value: str) -> str:
 
 
 def _path(code: str) -> Path:
+    """
+    EN: Return filesystem path for specified canonical language code dictionary.
+    JA: 指定された正規化言語コード辞書のファイルシステムパスを返す。
+    """
     return _LANG_DIR / f"{canonicalize_code(code)}.json"
 
 
 def _read(code: str) -> dict[str, Any]:
+    """
+    EN: Read and parse JSON language resource file, rejecting UTF-8 BOM and corrupt data.
+    JA: JSON言語リソースファイルを読み込んでパースし、UTF-8 BOM や破損データを検証して拒絶する。
+    """
     path = _path(code)
     if not path.is_file():
         raise HTTPException(404, detail="i18n:language.not_found")
@@ -60,6 +75,10 @@ def _read(code: str) -> dict[str, Any]:
 
 
 def _missing_keys(base: Any, value: Any, prefix: str = "") -> list[str]:
+    """
+    EN: Recursively find missing dictionary keys compared against standard base translation dictionary.
+    JA: 基準となる標準辞書と比較し、欠落している翻訳キーのパス一覧を再帰的に検出する。
+    """
     if not isinstance(base, dict):
         return []
     if not isinstance(value, dict):
@@ -76,6 +95,10 @@ def _missing_keys(base: Any, value: Any, prefix: str = "") -> list[str]:
 
 @router.get("/languages")
 async def list_languages():
+    """
+    EN: List all available language resources indicating standard vs custom status.
+    JA: 標準・カスタムの区分および表示名を含む利用可能な全言語リソースの一覧を返す。
+    """
     _LANG_DIR.mkdir(parents=True, exist_ok=True)
     result = []
     for path in sorted(_LANG_DIR.glob("*.json")):
@@ -90,17 +113,29 @@ async def list_languages():
 
 @router.get("/{lang_code}")
 async def get_language(lang_code: str):
+    """
+    EN: Retrieve full translation dictionary for requested language code.
+    JA: 指定された言語コードの全翻訳辞書データを取得する。
+    """
     return JSONResponse(content=_read(lang_code))
 
 
 @router.get("/{lang_code}/download")
 async def download_language(lang_code: str):
+    """
+    EN: Download language dictionary file as JSON attachment.
+    JA: 言語辞書ファイルを JSON 添付ファイルとしてダウンロード配信する。
+    """
     code = canonicalize_code(lang_code)
     return FileResponse(_path(code), media_type="application/json", filename=f"{code}.json")
 
 
 @router.post("/upload")
-async def upload_language(file: UploadFile, _: Any = Depends(require_permission("menu.settings.write"))):  # noqa: B008  # noqa: B008
+async def upload_language(file: UploadFile, _: Any = Depends(require_permission("menu.settings.write"))):  # noqa: B008
+    """
+    EN: Upload and validate custom language JSON file, atomically persisting to disk and clearing cache.
+    JA: カスタム言語 JSON ファイルを検証・安全にアトミック保存し、実行時翻訳キャッシュを破棄する。
+    """
     if not file.filename:
         raise HTTPException(400, detail="i18n:language.filename_required")
     code = canonicalize_code(file.filename)
@@ -132,9 +167,8 @@ async def upload_language(file: UploadFile, _: Any = Depends(require_permission(
     finally:
         if os.path.exists(temp_name):
             os.unlink(temp_name)
-    # [今回修正] カスタム辞書の上書きアップロード時に i18n_helper の
-    # lru_cache が残っていると、Discord 通知などバックエンド側の翻訳が
-    # 古い辞書内容のままになる片落ちがあったため、保存成功時に破棄する。
+    # EN: Clear in-memory translation cache so background services immediately load updated dictionary.
+    # JA: バックエンド側翻訳処理が更新後の辞書内容を即座に参照できるようメモリキャッシュを破棄する。
     i18n_helper._load.cache_clear()
     return {
         "code": code,
@@ -145,7 +179,11 @@ async def upload_language(file: UploadFile, _: Any = Depends(require_permission(
 
 
 @router.delete("/{lang_code}")
-async def delete_language(lang_code: str, _: Any = Depends(require_permission("menu.settings.write"))):  # noqa: B008  # noqa: B008
+async def delete_language(lang_code: str, _: Any = Depends(require_permission("menu.settings.write"))):  # noqa: B008
+    """
+    EN: Delete custom language resource file and invalidate translation cache.
+    JA: カスタム言語リソースファイルを削除し、実行時翻訳キャッシュを破棄する。
+    """
     code = canonicalize_code(lang_code)
     if code in _STANDARD:
         raise HTTPException(403, detail="i18n:language.standard_protected")
@@ -153,7 +191,7 @@ async def delete_language(lang_code: str, _: Any = Depends(require_permission("m
     if not path.exists():
         raise HTTPException(404, detail="i18n:language.not_found")
     path.unlink()
-    # [今回修正] 削除後もバックエンド側翻訳 (Discord 通知等) が削除済み
-    # 辞書を参照し続けないようキャッシュを破棄する。
+    # EN: Invalidate memory cache so services no longer reference deleted language resources.
+    # JA: 削除済み言語リソースへの参照が残存しないようメモリキャッシュを破棄する。
     i18n_helper._load.cache_clear()
     return {"code": code, "deleted": True}

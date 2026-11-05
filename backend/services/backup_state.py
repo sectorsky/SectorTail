@@ -1,21 +1,6 @@
 """
-バックアップ状態管理。
-
-修正方針 (今回の不具合②: キャンセル機能不整合):
-  従来実装では `register_cancel_event` がジョブ実行ループ側 (= バックグラウンド
-  タスク内) で呼ばれていたため、API ハンドラが notif を作成した直後にユーザーが
-  キャンセルを押すと、まだ event が登録されていない状態で `request_cancel` が呼ばれ、
-  「job is not running or cannot be cancelled」エラーになっていた。
-
-  さらに、バックアップ処理が `asyncio.to_thread` で長時間ブロッキングしている間は
-  `raise_if_cancelled` が走らず、結果として状態が cancelling のまま固着していた。
-
-  本モジュールは以下を提供することでこれを解消する:
-    - `request_cancel(notif_id)` は event 未登録の状態でも「キャンセル要求」を
-      永続化する。後から `register_cancel_event` が呼ばれた瞬間に即座に set される。
-    - `is_cancelled(notif_id)` は event の有無に関わらず、要求が立っていれば True。
-    - `mark_job_running` / `mark_job_terminated` でジョブ実体の生存を追跡する。
-      cancel API はこの情報も使って「実行中だがキャンセル可能」を判定する。
+EN: In-memory backup state and cooperative cancellation coordinator for running backup jobs.
+JA: 実行中バックアップジョブのインメモリ状態管理および協調的キャンセルコーディネーター。
 """
 
 import asyncio
@@ -51,7 +36,10 @@ def get_lock(server_id: str) -> asyncio.Lock:
 #      生成直後の event を set する (= preempt cancel)。
 #   3) `clear_cancel_event` は両方をクリアする。
 class BackupCancelled(Exception):
-    """ジョブが UI から協調的にキャンセル要求されたことを示す例外。"""
+    """
+    EN: Exception indicating backup job was cooperatively cancelled via user cancellation request.
+    JA: ユーザーによるキャンセル要求によりバックアップジョブが協調的に中断されたことを示す例外。
+    """
 
 
 _cancel_events: dict[str, asyncio.Event] = {}
@@ -104,7 +92,10 @@ def get_cancel_event(notif_id: str) -> asyncio.Event | None:
 
 
 def is_cancelled(notif_id: str) -> bool:
-    """event の有無に関わらず、キャンセル要求が立っていれば True。"""
+    """
+    EN: Check whether cooperative cancellation has been requested for specified backup job.
+    JA: 指定されたバックアップジョブに対して協調的キャンセル要求が立っているか判定する。
+    """
     if _cancel_requests.get(notif_id):
         return True
     event = _cancel_events.get(notif_id)
@@ -119,7 +110,10 @@ def clear_cancel_event(notif_id: str) -> None:
 
 
 def raise_if_cancelled(notif_id: str) -> None:
-    """キャンセル要求が来ていたら ``BackupCancelled`` を投げる。"""
+    """
+    EN: Raise BackupCancelled exception if cancellation has been flagged for job.
+    JA: ジョブにキャンセル要求が設定されている場合に BackupCancelled 例外を送出する。
+    """
     if is_cancelled(notif_id):
         raise BackupCancelled("backup job cancelled by user")
 
@@ -133,7 +127,10 @@ def mark_job_running(notif_id: str, server_id: str) -> None:
 
 
 def mark_job_terminated(notif_id: str) -> None:
-    """ジョブの実行ループが終端 (success/failed/cancelled) に達したら呼ぶ。"""
+    """
+    EN: Clean up job runtime tracking state upon reaching terminal state (success, fail, cancel).
+    JA: ジョブが終端状態（成功、失敗、キャンセル）に到達した際にランタイム追跡状態を解放する。
+    """
     _running_jobs.pop(notif_id, None)
 
 

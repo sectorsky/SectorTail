@@ -1,8 +1,8 @@
 'use client'
+
 /**
- * MfaStepForm — MFA (TOTP) 第 2 段階認証フォームコンポーネント
- *
- * ログイン画面から切り出し、300 行ルールおよび単一責任の原則に適合させる。
+ * EN: Two-factor authentication (TOTP) step form extracted from login view.
+ * JA: ログイン画面から分離された 2 要素認証 (TOTP) 第 2 段階認証フォームコンポーネント。
  */
 import { motion } from 'framer-motion'
 import QrCode from '@/components/security/QrCode'

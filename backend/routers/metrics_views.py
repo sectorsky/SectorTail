@@ -1,19 +1,10 @@
-"""[第5回追加: 改修9 / 監査 F-37] 保存済みビュー API。
+"""
+EN: Saved metrics views router for customized analysis dashboards.
+JA: カスタマイズされた分析ダッシュボード用の保存済みビューAPIルーター。
 
-分析画面の表示状態 (サーバー / 期間 / 系列 / 閾値 / タイムゾーン / 粒度) を
-名前付きで保存・共有する。
-
-権限設計 (共有範囲を超える情報露出の防止):
-  - 作成: config 内の全サーバーに対し server.metrics.read を要求。
-    権限の無いサーバーを含むビューは作成させない (存在の推測も防ぐため 403)。
-  - 共有 (share_scope="all" / shared_user_ids): 所有者自身が
-    metrics.view.share 権限を持つ場合のみ許可。
-  - 閲覧: share_scope="private" は所有者 + shared_user_ids + admin のみ。
-    share_scope="all" でも、config 内のサーバーに対する server.metrics.read を
-    持たないユーザーにはそのビューを返さない (リストからも除外)。
-  - 更新 / 削除: 所有者または admin のみ。共有設定の変更は上記権限を再検証。
-
-OS 依存処理なし (Windows / Ubuntu / Termux 共通)。
+Allows saving, updating, sharing, and deleting named metrics view configurations
+(server IDs, time ranges, series, thresholds, timezone, granularity) with strict server
+scoping and sharing permission boundaries.
 """
 
 from __future__ import annotations
@@ -35,7 +26,8 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
-# config の許可キー (想定外キー・秘匿値の混入を防ぐホワイトリスト)
+# EN: Whitelist of allowed configuration keys to prevent unexpected parameters or secret leakage.
+# JA: 想定外のキーや秘匿値の混入を防ぐための設定許可キーのホワイトリスト。
 _ALLOWED_CONFIG_KEYS = {
     "server_ids",
     "hours",
@@ -57,13 +49,16 @@ _MAX_VIEWS_PER_USER = 100
 
 
 def _validate_config(raw: Any) -> Dict[str, Any]:
-    """config を検証・正規化する (ホワイトリスト方式)。不正は HTTPException。"""
+    """
+    EN: Validate and normalize view configuration dictionary against allowed whitelist keys.
+    JA: 許可されたホワイトリストキーに基づき、ビュー設定辞書を検証・正規化する。
+    """
     if not isinstance(raw, dict):
         raise HTTPException(status_code=422, detail="i18n:views.invalid_config")
     cfg: Dict[str, Any] = {}
     for key, value in raw.items():
         if key not in _ALLOWED_CONFIG_KEYS:
-            continue  # 未知キーは黙って捨てる (将来拡張の前方互換)
+            continue  # EN: Discard unknown keys for forward compatibility / JA: 未知キーは将来拡張の前方互換のため除外
         if key == "server_ids":
             if not isinstance(value, list) or len(value) > _MAX_SERVER_IDS:
                 raise HTTPException(status_code=422, detail="i18n:views.invalid_config")
@@ -75,7 +70,6 @@ def _validate_config(raw: Any) -> Dict[str, Any]:
         elif key == "thresholds":
             if not isinstance(value, dict):
                 raise HTTPException(status_code=422, detail="i18n:views.invalid_config")
-            # 閾値は数値のみ (キー名・件数も制限)
             th: Dict[str, float] = {}
             for tk, tv in list(value.items())[:16]:
                 if isinstance(tv, (int, float)) and not isinstance(tv, bool):
@@ -87,6 +81,10 @@ def _validate_config(raw: Any) -> Dict[str, Any]:
 
 
 def _shared_user_ids(raw: str) -> List[str]:
+    """
+    EN: Parse JSON string of shared user IDs into a string list.
+    JA: 共有先ユーザーIDのJSON文字列を文字列リストにパースする。
+    """
     try:
         value = json.loads(raw) if raw else []
         return [str(v) for v in value] if isinstance(value, list) else []
@@ -95,7 +93,10 @@ def _shared_user_ids(raw: str) -> List[str]:
 
 
 async def _check_config_servers(db: AsyncSession, user, cfg: Dict[str, Any]) -> None:
-    """config 内の全サーバーに対する閲覧権限を検証する (非 admin のみ)。"""
+    """
+    EN: Verify non-admin user possesses server.metrics.read for all servers in the view config.
+    JA: ビュー設定に含まれる全サーバーに対して非管理者ユーザーがメトリクス閲覧権限を持つことを検証する。
+    """
     if getattr(user, "role", "user") == "admin":
         return
     for sid in cfg.get("server_ids", []):
@@ -105,7 +106,10 @@ async def _check_config_servers(db: AsyncSession, user, cfg: Dict[str, Any]) -> 
 
 
 async def _check_share_permission(db: AsyncSession, user, share_scope: str, shared: List[str]) -> None:
-    """共有設定の変更には metrics.view.share 権限を要求する (非 admin)。"""
+    """
+    EN: Enforce metrics.view.share permission when configuring public or targeted view sharing.
+    JA: パブリックまたは特定ユーザーへの共有を設定する際、metrics.view.share 権限を要求する。
+    """
     if share_scope == "private" and not shared:
         return
     if getattr(user, "role", "user") == "admin":
@@ -116,17 +120,21 @@ async def _check_share_permission(db: AsyncSession, user, share_scope: str, shar
 
 
 def _can_read(view: SavedView, user, cfg_server_ids: List[str], readable: List[str]) -> bool:
-    """閲覧可否。owner / admin / 共有対象かつ config サーバー全てが閲覧可能。"""
+    """
+    EN: Evaluate read permission; requires ownership, admin, or valid share plus access to all servers.
+    JA: 閲覧可否を評価する。所有者、管理者、または共有対象かつ設定内全サーバーへの権限が必要。
+    """
     if view.owner_id == user.id or getattr(user, "role", "user") == "admin":
-        pass  # 所有者/管理者はビュー自体は閲覧可 (サーバーデータは別途 API が保護)
+        pass  # EN: Owner/admin can view the saved view entity itself / JA: 所有者/管理者はビュー定義自体を閲覧可能
     elif view.share_scope == "all":
         pass
     elif user.id in _shared_user_ids(view.shared_user_ids):
         pass
     else:
         return False
-    # 共有範囲を超える情報露出の防止: config のサーバーが 1 つでも
-    # 閲覧不可能なら、所有者/admin 以外にはビューを見せない。
+
+    # EN: Prevent info leakage: hide view if user cannot access any server in the config.
+    # JA: 情報漏洩防止: 閲覧不能なサーバーが設定内に1つでも含まれる場合、ビューを非表示にする。
     if view.owner_id != user.id and getattr(user, "role", "user") != "admin":
         if any(sid not in readable for sid in cfg_server_ids):
             return False
@@ -134,6 +142,10 @@ def _can_read(view: SavedView, user, cfg_server_ids: List[str], readable: List[s
 
 
 def _to_out(view: SavedView, owner_name: str = "") -> SavedViewOut:
+    """
+    EN: Transform SavedView ORM model to SavedViewOut response schema.
+    JA: SavedView ORM モデルを SavedViewOut レスポンススキーマに変換する。
+    """
     try:
         cfg = json.loads(view.config) if view.config else {}
         if not isinstance(cfg, dict):
@@ -158,7 +170,10 @@ async def list_views(
     *, db: DbSession,
     current_user: CurrentUser,
 ):
-    """自分が閲覧可能なビュー一覧 (所有 + 共有)。権限外は返さない。"""
+    """
+    EN: List all saved views accessible to the current user (owned or shared).
+    JA: 現在のユーザーが閲覧可能な保存済みビュー一覧（所有または共有）を取得する。
+    """
     from models import User
 
     views = (await db.execute(select(SavedView))).scalars().all()
@@ -184,6 +199,10 @@ async def create_view(
     db: DbSession,
     current_user: CurrentUser,
 ):
+    """
+    EN: Create a new saved metrics view configuration.
+    JA: 新しい保存済みメトリクスビュー設定を作成する。
+    """
     cfg = _validate_config(payload.config)
     await _check_config_servers(db, current_user, cfg)
     await _check_share_permission(db, current_user, payload.share_scope, payload.shared_user_ids)
@@ -219,6 +238,10 @@ async def update_view(
     db: DbSession,
     current_user: CurrentUser,
 ):
+    """
+    EN: Update an existing saved metrics view (owner or admin only).
+    JA: 既存の保存済みメトリクスビューを更新する（所有者または管理者のみ）。
+    """
     view = (await db.execute(select(SavedView).where(SavedView.id == view_id))).scalar_one_or_none()
     if view is None:
         raise HTTPException(status_code=404, detail="i18n:views.not_found")
@@ -259,6 +282,10 @@ async def delete_view(
     db: DbSession,
     current_user: CurrentUser,
 ):
+    """
+    EN: Delete a saved metrics view (owner or admin only).
+    JA: 保存済みメトリクスビューを削除する（所有者または管理者のみ）。
+    """
     view = (await db.execute(select(SavedView).where(SavedView.id == view_id))).scalar_one_or_none()
     if view is None:
         raise HTTPException(status_code=404, detail="i18n:views.not_found")

@@ -1,3 +1,7 @@
+# ==============================================================================
+# EN: Systemd service unit definition for SectorTail frontend web application.
+# JA: SectorTail フロントエンド Web アプリケーションの systemd サービス定義。
+# ==============================================================================
 [Unit]
 Description=SectorTail Frontend
 After=network.target sectortail-backend.service

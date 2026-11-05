@@ -1,13 +1,8 @@
 'use client'
+
 /**
- * [今回追加] セキュリティ設定ページ (/admin/security)。
- *
- * ・MFA (TOTP) の設定 / 解除 (components/security/MfaSetupCard)
- * ・アクティブセッションの一覧表示 / 個別失効 / 他端末一括ログアウト
- *
- * 表示権限は user.read (サイドバーの他の管理項目と同じ粒度)。
- * バックエンド側では各 API が「自分自身の情報のみ」を返すため、
- * 最終的な強制は API 側で行われる。
+ * EN: Security settings page (/admin/security) managing TOTP MFA and active sessions.
+ * JA: TOTP二要素認証 (MFA) の設定とアクティブセッション管理を提供するセキュリティ設定ページ (/admin/security)。
  */
 import { useCallback, useEffect, useState } from 'react'
 import { MonitorSmartphone, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react'
@@ -15,7 +10,8 @@ import toast from 'react-hot-toast'
 
 import AppLayout from '@/components/layout/AppLayout'
 import MfaSetupCard from '@/components/security/MfaSetupCard'
-// [今回追加] 管理者向け: 全ユーザーのアクティブセッション管理 (8)
+// EN: Administrator card for managing active sessions across all users.
+// JA: 全ユーザーのアクティブセッションを管理する管理者専用カード。
 import AdminSessionsCard from '@/components/security/AdminSessionsCard'
 import { useAppSettings } from '@/contexts/SettingsContext'
 import { useAuth } from '@/contexts/AuthContext'
@@ -23,6 +19,10 @@ import { useI18n } from '@/contexts/I18nContext'
 import { securityApi } from '@/lib/api'
 import { extractErrorMessage } from '@/lib/utils'
 
+/**
+ * EN: Session information schema for authenticated user connections.
+ * JA: 認証済みユーザー接続のセッション情報スキーマ。
+ */
 interface SessionInfo {
   jti: string
   ip_address: string
@@ -33,6 +33,10 @@ interface SessionInfo {
   current: boolean
 }
 
+/**
+ * EN: Security settings page component.
+ * JA: セキュリティ設定ページコンポーネント。
+ */
 export default function SecurityPage() {
   const { t } = useI18n()
   const { user } = useAuth()
@@ -92,10 +96,10 @@ export default function SecurityPage() {
           </div>
         </div>
 
-        {/* MFA 設定 */}
+        {/* EN: MFA configuration card. / JA: MFA設定カード。 */}
         <MfaSetupCard />
 
-        {/* セッション管理 */}
+        {/* EN: Active sessions management card. / JA: アクティブセッション管理カード。 */}
         <div className="card-puffy p-5">
           <div className="mb-3 flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -133,9 +137,8 @@ export default function SecurityPage() {
                 >
                   <MonitorSmartphone size={18} className="flex-shrink-0 text-gray-400" />
                   <div className="min-w-0 flex-1">
-                    {/* [今回改修④] User-Agent は長大になりうるため、バッジ行から
-                        切り離して横スクロール可能な専用領域に移動する。
-                        これにより「この端末」バッジが縦長に潰されない。 */}
+                    {/* EN: Render user agent string in a horizontally scrollable container to prevent badge distortion.
+                        JA: 「この端末」バッジの潰れを防ぐため、User-Agent文字列を横スクロール可能な専用領域に配置。 */}
                     <div className="flex items-center gap-2">
                       <span className="overflow-x-auto whitespace-nowrap text-sm font-bold text-gray-700 dark:text-white">
                         {s.user_agent || t('common.unknown')}
@@ -171,8 +174,8 @@ export default function SecurityPage() {
             </div>
           )}
         </div>
-        {/* [今回追加] 管理者向け: 全ユーザーのアクティブセッション管理 (8)。
-            管理者機能のため対象ユーザーの権限レベルによる制限はない (8.5)。 */}
+        {/* EN: Administrator card for viewing and revoking active sessions across all users.
+            JA: 全ユーザーのアクティブセッションを確認・失効できる管理者向け専用カード。 */}
         {user?.role === 'admin' && <AdminSessionsCard />}
       </div>
     </AppLayout>

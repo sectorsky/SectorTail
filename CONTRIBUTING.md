@@ -33,6 +33,12 @@ SectorTail では、**外部からのコード Pull Request（PR）の直接マ�
 3. **独立した独自実装**: PR で提示されたアイデア、不具合の解析結果、または再現コードを参考にさせていただき、メンテナ（SectorSky）が**ゼロから独立して独自実装（Clean Room 実装）**を行います。
 4. **クレジット（謝辞）の明記**: 有益なアイデア、不具合の指摘、解決方針の提案を行ってくださった貢献者の方には、関連するコミットメッセージおよびリリースノートにて、お名前・GitHub アカウントを記載して深く感謝の意を表します。
 
+### 3. ソースコード・コメント規約（日英2言語併記・禁止表現基準）
+
+SectorTail では、すべてのソースコードにおいて **英語（`EN:`）と日本語（`JA:`）の2言語併記** を義務付けています。
+また、初期リリース基準として開発時の仮番号・フェーズ番号、リリース前の改修履歴表現、コメントアウトされた死にコードの残存を厳格に禁止しています。
+詳細な規約および監査方法は **`docs/commenting.md`**（英語版: **`docs/commenting.en.md`**）をご確認ください。
+
 ---
 
 <a id="english"></a>
@@ -63,6 +69,12 @@ To preserve long-term licensing flexibility, ensure crystal-clear copyright owne
 2. **No direct copying of submitted code**: We will not copy or cherry-pick the submitted code directly into the repository.
 3. **Independent Clean-Room Reimplementation**: The maintainer (SectorSky) will independently reimplement the solution from scratch, utilizing the issue description, reproduction steps, or architectural suggestions provided.
 4. **Attribution and Acknowledgement**: If you provided an impactful bug diagnosis, proposal, or solution concept, you will be proudly credited in the commit message and release notes.
+
+### 3. Source Code Commenting Guidelines (Bilingual EN/JA Standards)
+
+All source code in SectorTail requires **bilingual documentation in both English (`EN:`) and Japanese (`JA:`)**.
+Additionally, temporary development phase numbers, pre-release changelog comments, and commented-out dead code are strictly prohibited in the release codebase.
+For detailed guidelines and programmatic linting procedures, please refer to **`docs/commenting.en.md`** (Japanese: **`docs/commenting.md`**).
 
 ---
 

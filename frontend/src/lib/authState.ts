@@ -1,25 +1,23 @@
 /**
- * 保存先の認証状態 (BackupDestinationAuthState) を
- * フロントで一貫して導出するためのユーティリティ。
- *
- * 修正 (不具合 ①):
- *   - 編集画面で保存後に毎回「認証済み(期限切れ)」になっていた問題を修正。
- *     原因は `deriveAuthState` が単純に `expires_at < now` だけで `expired`
- *     と判定していたこと。実行系では refresh_token を用いて自動再取得できるため、
- *     UI 上も `refresh_token` 保存済み (= server-side で更新可能) なら
- *     `authenticated` を返すようにする。
- *   - バックエンドが `has_refresh_token` / `has_access_token` / `has_client_secret`
- *     metadata を返すようになったため、`target` 経由でそれらも参照する。
+ * EN: Storage destination authentication state resolution and credential requirements.
+ * JA: 保存先ストレージの認証状態解決および必須クレデンシャル定義。
  */
+
 import { BackupDestinationAuthState, BackupStorageType, BackupStorageTarget } from '@/types'
 
-/** OAuth ベースの保存先種別 */
+/**
+ * EN: OAuth-based storage destination types.
+ * JA: OAuth認証を使用する保存先種別識別子。
+ */
 const OAUTH_TYPES: BackupStorageType[] = ['google_drive', 'onedrive', 'dropbox']
 export function isOAuthType(type: BackupStorageType): boolean {
   return OAUTH_TYPES.includes(type)
 }
 
-/** 保存先種別ごとの必須 credential 項目 (未入力なら not_configured 扱い) */
+/**
+ * EN: Required credential keys per storage destination type.
+ * JA: 保存先種別ごとの必須クレデンシャル設定項目。
+ */
 export const REQUIRED_CREDS: Record<BackupStorageType, string[]> = {
   local: [],
   google_drive: ['client_id', 'client_secret'],
@@ -34,8 +32,8 @@ export const REQUIRED_CREDS: Record<BackupStorageType, string[]> = {
 }
 
 /**
- * 修正: バックエンドから返される「登録済みを示すマスク値」 `••••••••` は
- *       値が存在するものとして扱う。
+ * EN: Check whether a credential value is non-empty, treating masked placeholders as configured.
+ * JA: マスク済みプレースホルダーを登録済みとみなし、値が設定されているかを判定する。
  */
 export const SECRET_MASK = '••••••••'
 export function isSecretPresent(value: any): boolean {
@@ -50,12 +48,8 @@ function nowSec(): number {
 }
 
 /**
- * credentials から認証状態を推論する。
- *
- * 修正 (不具合 ①):
- *   `target` 引数を受け取り、`has_refresh_token` などの metadata を考慮する。
- *   refresh_token が保存済みなら、access_token が期限切れでも `authenticated` 扱い。
- *   (実行系では `_ensure_oauth_token` が自動 refresh するため。)
+ * EN: Infer authentication state from storage credentials and target metadata.
+ * JA: 保存先クレデンシャルおよびターゲットメタデータから認証状態を導出する。
  */
 export function deriveAuthState(
   type: BackupStorageType,
@@ -104,7 +98,10 @@ export function deriveAuthState(
   return 'configured'
 }
 
-/** 保存先ターゲットオブジェクトから credentials を安全に取得する */
+/**
+ * EN: Safely extract credentials dictionary from storage target object.
+ * JA: 保存先ターゲットオブジェクトからクレデンシャル辞書を安全に抽出する。
+ */
 export function readCredentials(target: BackupStorageTarget | null | undefined): Record<string, any> {
   if (!target) return {}
   if (target.credentials && typeof target.credentials === 'object') return target.credentials
@@ -117,9 +114,8 @@ export function readCredentials(target: BackupStorageTarget | null | undefined):
 }
 
 /**
- * フォルダ選択ボタンを押してよいか。
- * 修正 (不具合 ①): バックエンドの metadata `has_access_token` も考慮する
- *   (UI 上の credentials が masked のみでも、保存済みなら true と扱う)。
+ * EN: Determine whether destination folder browsing can be enabled.
+ * JA: 保存先フォルダ選択ブラウザの実行可否を判定する。
  */
 export function canBrowseDestination(
   type: BackupStorageType,
@@ -167,11 +163,8 @@ export function nextActionHintKey(type: BackupStorageType, state: BackupDestinat
 }
 
 /**
- * (互換) 直接文字列を返す API。
- * [F-206] 日本語ハードコードのフォールバックを全廃した。
- * 必ず nextActionHintKey() の i18n キー経由で解決し、t 未指定時は
- * キー文字列をそのまま返す (fail-visible = 辞書不足が検出できる)。
- * 呼び出し元は nextActionHintKey() + t() の組み合わせを使うこと。
+ * EN: Return localized description string for backup destination authentication state.
+ * JA: バックアップ保存先の認証状態に対応するローカライズ済み説明文字列を返す。
  */
 export function nextActionHint(
   type: BackupStorageType,

@@ -1,3 +1,8 @@
+/**
+ * EN: Custom hook managing directory tree hierarchy, expanded folder states, and node traversal.
+ * JA: ディレクトリツリー階層構造、展開状態、およびノード走査を管理するカスタムフック。
+ */
+
 import { useState, useCallback } from 'react'
 import { fileApi } from '@/lib/api'
 import { FileItem } from '@/types'

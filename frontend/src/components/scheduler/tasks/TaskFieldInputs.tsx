@@ -1,36 +1,10 @@
-/**
- * スケジューラ「タスク」タブ拡張 — 値タイプ別の入力コンポーネント集。
- *
- * [第1回・第2回基盤]
- *  - 1 ファイル 300 行制約を守る
- *  - 値タイプ追加時 (datetime/time/weekdays/headers 等) の影響範囲を小さく保つ
- *  - 各入力コンポーネントは props で完結 — どのフォームからでも再利用可能
- *
- * [第3回追加]
- *  - DiscordCredentialSelectInput : Discord 資格情報セット選択 (kind フィルタ + scope バッジ)
- *  - SchedulerProfileSelectInput  : スケジューラープロファイル選択 (同名対策補助表示)
- *  - EmbedFieldsInput             : Discord Embed の name/value/inline 配列編集
- *  - ColorInput                   : Embed 色 (#RRGGBB) を color picker + hex 直接入力
- *  - すべての input が disabled prop を受け取り、disabled_when と連動する
- *
- * UI 文言・例文・プレースホルダはすべて i18n キー経由 (ハードコード禁止)。
- *
- * [今回修正 — 数値欄の値削除許容]
- *  ・IntInput は旧実装:
- *      value={value ?? ''}
- *      onChange={e => onChange(Number.isFinite(Number(e.target.value))
- *                              ? Number(e.target.value) : 0)}
- *    のため、Number('') = 0 / Number.isFinite(0) = true となり、空欄入力時に
- *    onChange(0) が呼ばれ、親 task.params[key] が即座に 0 に上書きされる
- *    (= 初期値 0 が即再入力されたように見える) UX バグがあった。
- *  ・useNumberDraft ベースに書き換え、編集中は空欄を保持しつつ、数値として
- *    解釈できたときだけ親 params に number として反映する。
- *  ・field.min を尊重し、min 未満の値は親に伝播しない (ドラフトには残る)。
- *  ・既存の StringInput / TextareaInput / SecretInput / 各種 select 系は
- *    文字列を扱っており空文字 '' を許容する側のため、`value ?? ''` の挙動で
- *    既に空欄削除に耐えるため変更不要。
- */
 'use client'
+
+/**
+ * EN: Specialized form input components tailored for each task parameter schema type.
+ * JA: タスクパラメータの各スキーマ型に応じた専用フォーム入力コンポーネント群。
+ */
+
 import { Minus, Plus } from 'lucide-react'
 
 import { useI18n } from '@/contexts/I18nContext'
@@ -48,7 +22,10 @@ import type {
 } from '@/lib/scheduler/taskTypes'
 import { useNumberDraft } from '../useNumberDraft'
 
-/** Discord 公式ブランドカラー。外部サービス固定色のためトークン化せず HEX を保持する。 */
+/**
+ * EN: Discord official brand color. Preserved as an external fixed color without theme tokenization.
+ * JA: Discord 公式ブランドカラー。外部サービス固定色のためデザイントークン化せず HEX を保持。
+ */
 const DISCORD_BRAND_HEX = '#5865F2' // design-allow: discord ブランド色 (外部固定色)
 
 
@@ -92,13 +69,8 @@ export function SecretInput({ field, value, onChange, disabled }: BaseProps) {
 }
 
 /**
- * 整数値入力。
- *
- * [今回修正]
- *  - useNumberDraft を使い、空欄編集中も値を保持できる
- *  - field.min が指定されていれば min 未満の値は親に反映しない (ドラフトには残す)
- *  - field.required や必須チェックは TaskDynamicForm / SchedulerProfileModal が
- *    submit タイミングで判定する想定 (= 入力中の空欄は許容)
+ * EN: Integer input preserving temporary empty string drafts during editing.
+ * JA: 編集中の空欄ドラフトを保持可能な整数値入力コンポーネント。
  */
 export function IntInput({ field, value, onChange, disabled }: BaseProps) {
   const { t } = useI18n()
@@ -207,7 +179,10 @@ export function TimeInput({ value, onChange, disabled }: BaseProps) {
   )
 }
 
-/** 曜日選択。日(0)〜土(6) のチップ群。 */
+/**
+ * EN: Day-of-week selector chips ranging from Sunday (0) to Saturday (6).
+ * JA: 日曜日 (0) から土曜日 (6) までの曜日を選択するチップ群コンポーネント。
+ */
 export function WeekdaysInput({ value, onChange, disabled }: BaseProps) {
   // field は今後のラベルカスタマイズ余地として受け取る (現状未使用)
   void undefined
@@ -241,7 +216,10 @@ export function WeekdaysInput({ value, onChange, disabled }: BaseProps) {
   )
 }
 
-/** HTTP / Webhook 用の headers 入力。 */
+/**
+ * EN: Key-value header editor for HTTP and Webhook request tasks.
+ * JA: HTTP および Webhook タスク用のキー・バリュー形式リクエストヘッダーエディター。
+ */
 export function HeadersInput({ value, onChange, disabled }: BaseProps) {
   void undefined
   const { t } = useI18n()
@@ -376,7 +354,10 @@ interface DiscordCredSelectProps {
   value: string
   credentials: DiscordCredentialSetSafe[]
   onChange: (next: string) => void
-  /** 'webhook' | 'bot' | undefined (= 制限なし) */
+  /**
+   * EN: Optional filter restricting credential sets to 'webhook' or 'bot'.
+   * JA: 資格情報セットを 'webhook' または 'bot' に限定する種別フィルター（省略時は全種別）。
+   */
   kindFilter?: 'webhook' | 'bot'
   disabled?: boolean
 }
@@ -593,7 +574,10 @@ function normalizeHex(raw: any): string {
   return DISCORD_BRAND_HEX
 }
 
-/** i18n.t() が「キーそのまま」を返したときに null を返す簡易ヘルパー。 */
+/**
+ * EN: Helper returning null when translation key lacks a localized entry.
+ * JA: 多言語化エントリが存在せずキー文字列そのものが返された場合に null を返すヘルパー。
+ */
 function tryTranslate(
   t: (key: string, params?: any) => string,
   key: string,

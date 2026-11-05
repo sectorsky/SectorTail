@@ -1,15 +1,10 @@
-/**
- * サーバー設定画面の「タグ管理」セクションで使うカスタムフック。
- *
- * 責務:
- *  - 指定サーバーの手動タグ一覧を取得する
- *  - 新規追加 / 名称変更 / 削除 を呼び出す
- *  - 楽観 UI 更新 + 失敗時のロールバック
- *
- * ServerTagManager.tsx (UI) から呼ばれる。
- * ファイル分割の方針 (1ファイル最大300行) に従い、UI とロジックを分離している。
- */
 'use client'
+
+/**
+ * EN: Custom hook managing server tag operations with optimistic updates and error rollback.
+ * JA: 楽観的 UI 更新とエラー時ロールバックを備えたサーバータグ操作管理カスタムフック。
+ */
+
 import { useCallback, useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 
@@ -20,16 +15,28 @@ import type { ServerTag } from '@/types'
 export interface UseServerTagsResult {
   tags: ServerTag[]
   loading: boolean
-  /** タグの新規追加 (重複・空文字は API 側でも弾くがクライアントでも一次チェック)。 */
+  /**
+   * EN: Creates a new tag for the target server.
+   * JA: 対象サーバーに対して新しいタグを作成する。
+   */
   create: (name: string) => Promise<boolean>
-  /** タグ名の変更。 */
+  /**
+   * EN: Updates the display name of an existing tag.
+   * JA: 既存のタグ名を変更・更新する。
+   */
   update: (tagId: string, name: string) => Promise<boolean>
-  /** タグの削除。 */
+  /**
+   * EN: Deletes a tag from the target server.
+   * JA: 対象サーバーからタグを削除する。
+   */
   remove: (tagId: string) => Promise<boolean>
   reload: () => Promise<void>
 }
 
-/** クライアント側で簡易チェックする正規表現 (バックエンドと同じ文字種)。 */
+/**
+ * EN: Regular expression validating server tag characters against backend constraints.
+ * JA: バックエンド制約と整合したタグ名文字列を検証する正規表現。
+ */
 const TAG_NAME_RE = /^[\w\u3040-\u30ff\u4e00-\u9fff\-\.]+$/u
 
 function normalize(raw: string): string {

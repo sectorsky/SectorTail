@@ -1,35 +1,37 @@
 /**
- * [今回追加: インポート刷新 Part 06] インポートアップロード純ロジック (REQ-003/004/005)。
- *
- * 本モジュールは表示文字列を一切持たない純ロジック層 (P4-1)。
- * UI は別レイヤ (components/import/*) が i18n 経由で表示を構成する。
- *
- * 提供機能:
- *   - チャンク分割 (chunk_size_bytes はセッション作成応答の limits.chunk_size_bytes)
- *   - 1 チャンクごとの SHA-256 (Web Crypto crypto.subtle.digest)
- *   - archive: 直列送信 + resume.next_chunk_index からの冪等再送
- *   - folder : 並列 limits.folder_parallel のワーカーキュー (マニフェスト突合)
- *   - 選択後のファイルが lastModified / サイズ変化した場合は
- *     UploadSourceChangedError を送出して再確認を要求する (REQ-005)
- *   - 全体 SHA-256 は計算しない (REQ-003/REQ-004 確定仕様)
+ * EN: Chunked archive upload client, folder manifest hashing, and transfer resume coordinator.
+ * JA: チャンク分割アーカイブアップロード、フォルダマニフェスト生成、および中断再開制御クライアント。
  */
+
 import { serverApi } from '@/lib/api'
 
-/** レジューム状態 (GET 応答の resume)。archive は次チャンク、folder は受信済み一覧。 */
+/**
+ * EN: Resume state tracking next chunk index for archives or received files for folders.
+ * JA: アーカイブの次回チャンクインデックスまたはフォルダの受信済み一覧を保持する再開状態。
+ */
 export type ImportResumeState =
   | { next_chunk_index?: number }
   | { received_files?: string[] }
 
-/** フォルダ選択の 1 ファイル (選択時の署名を保持する)。 */
+/**
+ * EN: Single file entry within folder selection retaining selection-time signature.
+ * JA: 選択時の署名メタデータを保持するフォルダ選択ファイルエントリ。
+ */
 export interface FolderEntry {
   file: File
-  /** POSIX スラッシュ正規化済みの相対パス (先頭スラッシュなし) */
+/**
+ * EN: POSIX-normalized relative path without leading slashes.
+ * JA: 先頭スラッシュを除去したPOSIX正規化済み相対パス。
+ */
   relPath: string
   size: number
   lastModified: number
 }
 
-/** フォルダアップロードのマニフェスト (POST /sessions 要求契約 §F-3-1)。 */
+/**
+ * EN: Folder upload manifest contract listing files, sizes, and relative paths.
+ * JA: 相対パスとファイルサイズを一覧化するフォルダアップロードマニフェスト。
+ */
 export interface FolderManifest {
   files: { path: string; size: number; last_modified: number }[]
   empty_dirs: string[]
@@ -37,7 +39,10 @@ export interface FolderManifest {
   total_bytes: number
 }
 
-/** アップロード元が選択時と変化した場合の中断エラー (IMPORT_SOURCE_CHANGED 相当)。 */
+/**
+ * EN: Error thrown when source files change after initial folder selection.
+ * JA: フォルダ選択後にファイルサイズや更新日時が変更された場合に送出されるエラー。
+ */
 export class UploadSourceChangedError extends Error {
   constructor(message: string) {
     super(message)
@@ -57,12 +62,18 @@ export interface FolderUploadResult {
   uploadComplete: boolean
 }
 
-/** 相対パスを POSIX スラッシュへ正規化する (Windows ブラウザの \ 混入対策)。 */
+/**
+ * EN: Normalize relative paths to forward slashes for cross-platform compatibility.
+ * JA: クロスプラットフォーム互換性のため相対パスをスラッシュ区切りへ正規化する。
+ */
 export function normalizeRelPath(raw: string): string {
   return raw.replace(/\\/g, '/').replace(/^\/+/, '')
 }
 
-/** DataTransfer からフォルダ内の全 File を (空フォルダ保持のため dropEntry 経由で) 収集する。 */
+/**
+ * EN: Extract all files from DataTransfer including empty directory representations.
+ * JA: 空ディレクトリ表現を含めてDataTransferから全ファイルを抽出する。
+ */
 async function collectDroppedFiles(item: DataTransferItem, prefix: string): Promise<FolderEntry[]> {
   const out: FolderEntry[] = []
   const entry = (item as any).webkitGetAsEntry?.() as FileSystemEntry | null
@@ -118,7 +129,10 @@ async function collectDroppedFiles(item: DataTransferItem, prefix: string): Prom
   return out
 }
 
-/** FileSystemDirectoryEntry 配下を再帰収集する (空フォルダも返す)。 */
+/**
+ * EN: Recursively scan FileSystemDirectoryEntry tree including empty directories.
+ * JA: 空ディレクトリを含めてFileSystemDirectoryEntry配下を再帰的に走査する。
+ */
 async function collectDirectoryEntry(
   dir: FileSystemDirectoryEntry,
   prefix: string,
@@ -153,7 +167,10 @@ async function collectDirectoryEntry(
   return out
 }
 
-/** D&D の DataTransfer からフォルダエントリ一覧を構築する。 */
+/**
+ * EN: Construct folder entry list from drag-and-drop DataTransfer items.
+ * JA: ドラッグ＆ドロップのDataTransfer項目からフォルダエントリ一覧を構築する。
+ */
 export async function collectDropEntries(dt: DataTransfer): Promise<FolderEntry[]> {
   const out: FolderEntry[] = []
   for (const item of Array.from(dt.items || [])) {
@@ -173,14 +190,20 @@ export function collectPickerEntries(files: FileList | File[]): FolderEntry[] {
   }))
 }
 
-/** 選択時と現在の署名 (size/lastModified) を突合し、変化していれば再確認を要求する。 */
+/**
+ * EN: Compare current file signatures against selection snapshot to detect modifications.
+ * JA: 選択時のスナップショットと現在の署名を突合して変更を検知する。
+ */
 export function assertSourceUnchanged(entry: FolderEntry): void {
   if (entry.file.size !== entry.size || entry.file.lastModified !== entry.lastModified) {
     throw new UploadSourceChangedError(entry.relPath)
   }
 }
 
-/** フォルダエントリからマニフェストを生成する (全体 SHA は計算しない。REQ-004)。 */
+/**
+ * EN: Generate folder manifest payload from collected folder entries.
+ * JA: 収集されたフォルダエントリからマニフェストペイロードを生成する。
+ */
 export function buildFolderManifest(entries: FolderEntry[]): FolderManifest {
   const files = entries.map((e) => ({
     path: e.relPath,
@@ -211,12 +234,8 @@ async function sha256Hex(buf: ArrayBuffer): Promise<string> {
 }
 
 /**
- * archive アップロード: 直列チャンク送信。
- *
- * - chunkSize はセッション作成応答の limits.chunk_size_bytes (8MiB 既定) を使う。
- * - resumeFrom (GET の resume.next_chunk_index) 以降から送信し、既受信分は送らない。
- * - 1 チャンクごとに SHA-256 を計算して X-Chunk-* ヘッダで送る (サーバーが照合)。
- * - 送信中に選択ファイルの size/lastModified が変化したら UploadSourceChangedError で中断。
+ * EN: Sequentially upload archive chunks reporting progress and supporting resume.
+ * JA: 進捗通知および中断再開をサポートしながらアーカイブチャンクを直列アップロードする。
  */
 export async function uploadArchiveChunks(
   sessionId: string,
@@ -252,11 +271,8 @@ export async function uploadArchiveChunks(
 }
 
 /**
- * folder アップロード: 並列 limits.folder_parallel のワーカーキュー。
- *
- * - resume.received_files (相対パス一覧) に含まれるファイルは再送しない (REQ-005)。
- * - 1 ファイル 1 リクエストで X-File-* ヘッダを付ける (§F-3-5)。
- * - 並列数はセッション作成応答の limits.folder_parallel (既定 6)。
+ * EN: Concurrently upload folder files using a parallel worker queue.
+ * JA: 並列ワーカーキューを用いてフォルダ内の全ファイルを並列アップロードする。
  */
 export async function uploadFolderFiles(
   sessionId: string,

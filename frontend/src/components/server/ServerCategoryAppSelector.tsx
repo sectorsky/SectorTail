@@ -1,15 +1,10 @@
 'use client'
+
 /**
- * ServerCategoryAppSelector.tsx
- *
- * 「① サーバー種別 (Category) ➔ ② サーバーアプリケーション (ServerType)」の
- * 二段階選択 UI コンポーネント。
- *
- * - サーバー新規作成モーダル・サーバーインポートモーダル・サーバー設定画面で共通利用。
- * - 外部からの `value` (`server_type`) 更新時（インポート自動検出や設定読込時など）は、
- *   `getCategoryByServerType()` で第1段階の種別も自動同期される。
- * - 第1段階の種別を切り替えた場合は、その種別に属する先頭アプリケーションを自動選択する。
+ * EN: Two-step selector coordinating server category and application choices across forms.
+ * JA: サーバー種別（カテゴリ）からアプリケーションへの2段階選択を統括するセレクターコンポーネント。
  */
+
 import { useEffect, useState } from 'react'
 import { useI18n } from '@/contexts/I18nContext'
 import type { ServerCategory, ServerType } from '@/types'
@@ -23,21 +18,45 @@ import { getDefaultServerIcon } from '@/lib/serverIcon'
 import { cn, SERVER_TYPE_COLORS } from '@/lib/utils'
 
 export interface ServerCategoryAppSelectorProps {
-  /** 現在選択されている server_type ('vanilla', 'paper', 等) */
+  /**
+   * EN: Currently selected server_type ('vanilla', 'paper', etc.).
+   * JA: 現在選択されているサーバー種別キー（'vanilla'、'paper' 等）。
+   */
   value: string
-  /** server_type 変更コールバック */
+  /**
+   * EN: Callback invoked when server_type changes.
+   * JA: サーバー種別が変更された際に呼び出されるコールバック。
+   */
   onChange: (nextServerType: ServerType) => void
-  /** 入力無効化フラグ */
+  /**
+   * EN: Whether inputs are disabled.
+   * JA: 入力を無効化するかどうか。
+   */
   disabled?: boolean
-  /** Termux 環境フラグ (`bedrock` を選択不可にする) */
+  /**
+   * EN: Flag indicating Termux environment where Bedrock servers are unsupported.
+   * JA: Bedrock サーバーが非対応となる Termux 環境フラグ。
+   */
   isTermux?: boolean
-  /** 第1段階ラベルの翻訳キー (既定: 'servers.server_category') */
+  /**
+   * EN: Translation key for category label.
+   * JA: 第1段階カテゴリラベルの翻訳キー（既定: 'servers.server_category'）。
+   */
   categoryLabelKey?: string
-  /** 第2段階ラベルの翻訳キー (既定: 'servers.server_application') */
+  /**
+   * EN: Translation key for application label.
+   * JA: 第2段階アプリケーションラベルの翻訳キー（既定: 'servers.server_application'）。
+   */
   applicationLabelKey?: string
-  /** ラベルスタイル ('compact' = モーダル用 text-xs / 'settings' = 設定画面用 text-sm) */
+  /**
+   * EN: Visual variant for modal or settings layout.
+   * JA: モーダル用または設定画面用の表示スタイル種別。
+   */
   variant?: 'compact' | 'settings'
-  /** 選択中アプリケーションのアイコン＋説明バッジを表示するか (既定: true) */
+  /**
+   * EN: Whether to render description badge for selected application.
+   * JA: 選択中アプリケーションのアイコンおよび説明バッジを描画するかどうか。
+   */
   showDescription?: boolean
 }
 

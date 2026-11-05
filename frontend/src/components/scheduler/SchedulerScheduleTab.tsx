@@ -1,37 +1,10 @@
-/**
- * スケジューラプロファイル編集モーダルの「スケジュール」タブ。
- * cron / interval / once / manual と、Cron GUI ビルダー / 遅延 / ジッター / TZ を扱う。
- *
- * [Fix ①] スケジュール種別 manual のラベルを i18n 経由で「条件 / 手動実行のみ」に整合。
- * [Fix ②] delay_seconds / jitter_seconds に、それぞれ意味を明示するヘルプ文と
- *         i アイコン (title 属性ツールチップ) を付与する。
- * [Fix ⑤] timezone を全体設定 UI と同じ TimezonePicker に統合し、初期値を全体設定から継承。
- *
- * [日時ズレ修正]
- *  ・「1回のみ」の `run_at` 入出力で、ブラウザのローカル TZ を当てにせず、
- *    `schedule.timezone` (空ならグローバル TZ = 既定 Asia/Tokyo) で解釈する。
- *  ・保存値はタイムゾーンオフセット付き ISO8601 ("...+09:00") に統一する。
- *  ・表示は対象 TZ で再フォーマットしてから `datetime-local` に流す
- *    (旧実装の `run_at.slice(0,16)` は UTC 文字列を切り取っていたため 9 時間ずれていた)。
- *  ・TZ が変更されたら、保存値も新 TZ で「同じ壁時計」を維持するよう再エンコードする。
- *
- * [今回修正 — 修正1: 数値欄の値削除を許容]
- *  ・interval_seconds / delay_seconds / jitter_seconds の数値 input は、
- *    旧実装 (`|| 60` や Number('') = 0) のせいで「空欄にした瞬間に初期値へ巻き戻る」
- *    挙動になっていた。useNumberDraft フックで「文字列ドラフトを保持し、
- *    数値として解釈できるときだけ親 state に反映する」方式に切り替えることで、
- *    ユーザーは値を一度空にしてから再入力できる。
- *  ・空値の必須チェックは保存 (submit) 時に親モーダル側で行う。
- *  ・初期表示・kind 切替・プロファイル再ロードでは外部値で再同期される
- *    (useNumberDraft が dirty フラグで判定)。
- *
- * [今回修正 — 修正2: Cron 時の timezone 二重表示解消]
- *  ・以前は CronDirectInput 内にも timezone のテキスト入力欄があり、
- *    本タブ下部の TimezonePicker と重複していた。CronDirectInput 側の
- *    timezone UI を撤去し、TZ 設定は本タブ下部の TimezonePicker
- *    (= 全体設定と同じプルダウン) に一本化した。
- */
 'use client'
+
+/**
+ * EN: Schedule tab configuring cron expressions, recurring intervals, one-time triggers, and timezones.
+ * JA: Cron 式、繰り返し間隔、1回のみ実行、およびタイムゾーンを設定するスケジュールタブ。
+ */
+
 import { useI18n } from '@/contexts/I18nContext'
 import { useAppSettings } from '@/contexts/SettingsContext'
 import CronBuilder from './cron/CronBuilder'
@@ -58,7 +31,10 @@ interface Props {
 const INPUT_CLS =
   'w-full rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-2.5 text-sm text-gray-700 outline-none focus:border-pastel-blue dark:border-dream-border dark:bg-dream-surface dark:text-white'
 
-/** ラベル + Tooltip (hover / focus / tap 全対応)。 */
+/**
+ * EN: Renders field label paired with an accessible tooltip.
+ * JA: アクセシブルなツールチップを備えた項目ラベルを描画する。
+ */
 function FieldLabel({ text, tip }: { text: string; tip?: string }) {
   return (
     <label className="mb-1 flex items-center gap-1 text-xs font-bold text-gray-500">
@@ -89,16 +65,23 @@ export default function SchedulerScheduleTab({ config, presets, scheduleKinds, o
   // (schedule.timezone が空ならグローバル TZ にフォールバック)
   const effectiveTz = resolveEffectiveTimezone(config.schedule.timezone, globalTz)
 
-  /** datetime-local input の表示値 (対象 TZ の壁時計 "YYYY-MM-DDTHH:MM")。 */
+  /**
+   * EN: Formatted datetime-local value in the effective target timezone.
+   * JA: 対象タイムゾーンにおける datetime-local 形式の表示日時文字列。
+   */
   const runAtLocal = isoToDatetimeLocal(config.schedule.run_at, effectiveTz)
 
-  /** datetime-local input の onChange ハンドラ。対象 TZ で解釈し、オフセット付き ISO で保存。 */
+  /**
+   * EN: Change handler for datetime-local input converting local wall-clock to offset ISO string.
+   * JA: datetime-local 入力を対象タイムゾーンのオフセット付き ISO 文字列へ変換する変更ハンドラー。
+   */
   const handleRunAtChange = (value: string) => {
     setSched({ run_at: value ? datetimeLocalToIso(value, effectiveTz) : '' })
   }
 
-  /** TimezonePicker の onChange ハンドラ。
-   *  TZ 変更前後で「壁時計」を維持するため、once の run_at は新 TZ で再エンコードする。
+  /**
+   * EN: Timezone change handler re-encoding one-time triggers to preserve local wall-clock time.
+   * JA: タイムゾーン変更時に壁時計時刻を維持するよう1回のみ実行日時を再エンコードするハンドラー。
    */
   const handleTimezoneChange = (newTz: string) => {
     const oldEffective = effectiveTz

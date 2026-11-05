@@ -1,42 +1,8 @@
 'use client'
+
 /**
- * RestoreModal — 高度なリストアダイアログ。
- *
- * 過去の修正 (維持):
- *   ② 複数保存先からの復元: backup.sources[] から復元元を選択。
- *   ③ プレビューのツリー化: flat items を `/` 区切りで TreeNode に組む。
- *   ④ 停止確認フロー: 起動中サーバーへの確認ダイアログ。
- *   ⑤ 通知文言の i18n キー化。
- *   tri-state チェックボックス対応 (子孫一括 ON/OFF / 親 indeterminate)。
- *
- * ───────────────────────────────────────────────────────────────────
- * 今回追加修正 (不具合 ① — リストア元の存在チェック / 削除済み判定):
- *
- *   旧仕様の問題点:
- *     - ローカル以外の保存先に対する `available` がバックエンドから常に `null` で返り、
- *       UI 上で「未確認」のまま表示され続けていた。
- *     - 削除済み・存在しないバックアップも選択肢として有効に出てしまい、
- *       押すとプレビュー欄に "エラーが発生しました" が出るだけで
- *       何が起きているか分からなかった。
- *     - プレビュー失敗時のメッセージが画一的で、状況を伝えられていなかった。
- *
- *   新仕様 (本修正):
- *     - モーダル表示直後 (= sources を表示する瞬間) に、
- *       `backupApi.checkSource(...)` を各 source に対し並列発行し、
- *       実存判定が未確定 (`available == null`) の source の状態を
- *       バックエンドに HEAD/metadata 相当のチェックで詰めてもらう。
- *     - 結果を `sources[].available` / `sources[].unavailable_reason` に反映し、
- *       UI 表示を以下のように分岐:
- *         - available=true                        → 「利用可能」
- *         - available=false, reason="missing"     → 「削除済み」 (選択不可)
- *         - available=null,  reason="unauthorized"→ 「アクセス不可」 (選択不可)
- *         - available=null,  reason="network_error"→「確認に失敗」 (選択は可能だが警告)
- *         - available=null,  reason=null          → 「確認中…」 (チェック実行中)
- *     - 押せない選択肢は disabled にし、不正な保存先を選んだ結果
- *       プレビュー欄が "エラーが発生しました" になるパスを完全に塞ぐ。
- *     - プレビュー失敗時は HTTP ステータス + i18n キーから状況を判別し、
- *       「アーカイブが見つかりません」「アクセス権限がありません」
- *       「アーカイブの読み込みに失敗しました」を出し分ける。
+ * EN: Comprehensive backup restore dialog supporting selective folder restoration and destination checks.
+ * JA: 保存先の存在確認および選択的ファイル復元に対応した高度なリストアダイアログモーダル。
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
@@ -84,11 +50,17 @@ interface TreeNode {
   is_dir: boolean
   size: number
   children: TreeNode[]
-  /** 配下の葉ノード一覧 (tri-state 判定 / 一括 toggle 用) */
+  /**
+   * EN: List of descendant leaf file paths for tri-state toggling.
+   * JA: tri-state 判定および一括切り替え用の配下葉ノードパス一覧。
+   */
   leafPaths: string[]
 }
 
-/** flat な [{name:"a/b/c.txt", is_dir:false}] を tree に変換する。 */
+/**
+ * EN: Transforms flat path items into a nested tree structure.
+ * JA: フラットなパス項目配列を階層ツリー構造へ変換します。
+ */
 function buildTree(items: PreviewItem[]): TreeNode {
   const root: TreeNode = {
     name: '', path: '', is_dir: true, size: 0, children: [], leafPaths: [],
@@ -443,12 +415,8 @@ function buildTargetPaths(root: TreeNode, selectedLeaves: Set<string>): string[]
 }
 
 /**
- * 不具合 ① (今回): 各 source の `available` 状態に基づいて、
- * UI 用のラベル・色・disabled 判定をまとめる。
- *
- *   - "selectable" = ボタンとして押せる (= 利用可能 もしくは ローカル実存)
- *   - "warn"       = 押せるが警告 (確認失敗・不明)
- *   - "blocked"    = 押せない (削除済み / アクセス不可)
+ * EN: Computes UI labels, colors, and availability state based on source verification status.
+ * JA: 保存元の検証状態に基づいて UI 表示ラベル、配色、および選択可否状態を算出します。
  */
 type SourceUiState = {
   selectable: boolean
@@ -531,9 +499,8 @@ function deriveSourceUi(
 }
 
 /**
- * 不具合 ① (今回): プレビュー API のエラーから i18n キーを推定する。
- * バックエンドが `i18n:backup.preview_source_*` を返すケースを尊重しつつ、
- * HTTP ステータスからのフォールバックも備える。
+ * EN: Resolves localized error keys from preview API response exceptions.
+ * JA: プレビュー API のエラーレスポンスから適切なローカライズエラーキーを判定します。
  */
 function detectPreviewErrorKey(err: any): string {
   const detail = err?.response?.data?.detail
@@ -780,7 +747,7 @@ export default function RestoreModal({ serverId, backup, onRestore, onClose }: P
             return
           }
         } catch {
-          /* status 取得失敗時はそのまま進む */
+          /* EN: Proceed on server status check failure. JA: サーバー状態の取得失敗時は処理を継続。 */
         }
       }
 

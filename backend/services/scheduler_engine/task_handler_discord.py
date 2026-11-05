@@ -1,20 +1,6 @@
 """
-スケジューラ「タスク」タブ拡張 第3回 — Discord 送信タスクの実行ハンドラ。
-
-実装対象:
-  - discord_send : Webhook 方式 / Bot 方式の両対応
-                   本文 (content) / Embed / テンプレート / raw JSON 詳細設定
-
-責務:
-  - 資格情報セット (DiscordCredentialSet) を解決し、必要なシークレットを取り出す
-  - mode=webhook: httpx で POST 送信
-  - mode=bot:    services.discord_service.DiscordService を再利用
-  - チャンネルID は資格情報セット.default_channel_id > params.channel_id の順
-  - secret 値は detail にも message にも絶対に出さない (mask 済み URL を残す)
-  - raw_payload_json があれば、その JSON を最終 payload にマージする
-    (Embed や content より優先 → 上級者向け詳細設定としての立ち位置)
-
-1 ファイル 300 行以内に収めるため、payload 構築と HTTP 送信を分割している。
+EN: Scheduler task handler executing Discord webhook notifications and bot message dispatches.
+JA: Discord Webhook通知およびBotメッセージ送信タスクを実行するスケジューラハンドラ。
 """
 
 from __future__ import annotations
@@ -45,7 +31,10 @@ async def _resolve_credential(
     credential_id: str,
     kind_expected: str,
 ) -> Optional[DiscordCredentialSet]:
-    """ID から DiscordCredentialSet を解決。種別不一致 / 無効化済みは None。"""
+    """
+    EN: Resolve DiscordCredentialSet from database by ID verifying credential type and validity.
+    JA: 認証情報IDからデータベース上のDiscordCredentialSetを解決し種別と有効性を検証する。
+    """
     if not credential_id:
         return None
     res = await db.execute(select(DiscordCredentialSet).where(DiscordCredentialSet.id == credential_id))
@@ -191,17 +180,9 @@ async def _send_via_bot(
     channel_id: str,
     payload: dict[str, Any],
 ) -> tuple[bool, str]:
-    """discord.py の Client を一時起動して送信する軽量実装。
-
-    既存 DiscordService は server_id 別の常駐 bot で、スケジューラから
-    任意の token で送信する用途には向かないため、ここでは「都度ログイン →
-    on_ready で 1 メッセージ送信 → close」する短命クライアントを使う。
-
-    deadlock 対策:
-      - client.start(token) は close するまで戻らない設計のため、外側で
-        asyncio.wait_for() タイムアウトが発生したら finally 節で
-        確実に client.close() を呼ぶ。
-      - on_ready 内で例外が出ても必ず close を試みる。
+    """
+    EN: Ephemerally start a Discord bot client to send a message to the target channel.
+    JA: 指定チャンネルへメッセージを送信するために一時的なDiscord Botクライアントを起動して送信する。
     """
     try:
         import discord

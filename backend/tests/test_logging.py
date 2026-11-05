@@ -1,13 +1,6 @@
-"""SectorTail ロギング基盤・責務別ディレクトリ分割・自動zip圧縮・エラー集約・管理者取得APIの自動テスト。
-
-検証対象:
-  1. 5段階ログレベル (DEBUG, INFO, WARN/WARNING, ERROR, FATAL/CRITICAL) の正規化とフィルタリング
-  2. 責務別ディレクトリ (app / client / tasks / audit) への名前空間自動ルーティングと監査サービス連携
-  3. パスワード・トークン等の機密文字列がログファイル内で ***MASKED*** に置換されること
-  4. 過去ログの自動 zip 圧縮アーカイブ (archive/YYYY-MM/)、LOG_RETENTION_DAYS 超過削除、Windows ロック耐性
-  5. Minecraft プロセス標準出力の logs/instances/<server_id>.log 分離ストリーミング
-  6. POST /api/system/client-logs の client/frontend_*.log 記録・2000文字トランケート・64KB制限(413)・レート制限(429)
-  7. GET /api/admin/logs/download の Admin 認可(401/403)・ZIP/Raw 取得(200)・パストラバーサル/シンボリックリンク防止(400)
+"""
+EN: Unit tests for structured logging, log level filtering, log rotation archiving, and error capture.
+JA: 構造化ロギング、ログレベルフィルタ、ローテーションアーカイブ、およびエラー集約の単体テスト。
 """
 
 from __future__ import annotations
@@ -55,7 +48,10 @@ from services.minecraft import MinecraftProcess  # noqa: E402
 
 @pytest.fixture(autouse=True)
 def _isolated_logging_and_overrides(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    """各テストを独立した一時ログディレクトリで実行し、終了後にロガーと依存オーバーライドを復元する。"""
+    """
+    EN: Run each test with an isolated temporary log directory, restoring state after completion.
+    JA: 各テストを独立した一時ログディレクトリで実行し、終了後にロガーと依存関係を復元する。
+    """
     root_logger = logging.getLogger()
     orig_handlers = list(root_logger.handlers)
     orig_level = root_logger.level
@@ -135,7 +131,7 @@ def test_invalid_log_level_fallback_in_settings_and_rejected_in_client_schema(tm
     with pytest.warns(RuntimeWarning, match="Unknown LOG_LEVEL"):
         cfg = Settings(LOG_LEVEL="TRACE")
     assert cfg.LOG_LEVEL == "INFO"
-    # Windows PowerShell が出力する UTF-8 BOM + 日本語コメント付き .env でも文字化けせず読めること
+    # Windows PowerShell が出力する UT BOM + 日本語コメント付き .env でも文字化けせず読めること
     bom_env = tmp_path / "windows_bom.env"
     bom_env.write_bytes("LOG_LEVEL=WARN\n# 日本語コメント\nLOG_RETENTION_DAYS=21\n".encode("utf-8-sig"))
     bom_cfg = Settings(_env_file=bom_env)

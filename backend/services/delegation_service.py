@@ -1,37 +1,6 @@
-"""委任管理サービス (中間管理者への限定委任)。
-
-責務:
-  - 委任ルール (DelegationRule) の CRUD 補助と、委任範囲の統一的バリデーション。
-  - 「自分が持たない権限を他者へ付与不可」ルールの一元チェック。
-  - グループ管理 (ロール付与 / 個別権限付与) にも同じ委任制約を適用する。
-
-委任ルールのセマンティクス [今回追加]:
-  - max_permission_level: 管理可能ユーザーの最大 permission_level。
-    数値が小さいほど強いため、委任先 (delegatee) が管理できるのは
-      permission_level >= max_permission_level のユーザーのみ。
-    (これより強いユーザー = 数値が小さいユーザーは管理不可)
-  - allowed_role_ids: 付与可能なロールの制限。空 = ロール付与禁止。
-  - allowed_permission_keys: 付与可能な permission の制限。空 = 個別権限付与禁止。
-  - allowed_server_ids: 管理可能サーバー範囲。[\"*\"] = 全サーバー、空 = サーバー操作なし。
-  - 委任先は常に「自分が持たない権限を他者へ付与できない」制約を受ける
-    (admin 基本区分は除く)。
-
-判定順序:
-  1. User.role == \"admin\" は委任制約なし (従来通り全操作可能)。
-  2. 委任ルールが 1 件も無い非 admin は委任対象外 (常に拒否)。
-  3. 管理対象ユーザー:
-     - User.role == \"admin\" のユーザーは管理不可。
-     - permission_level < 有効 max_permission_level のユーザーは管理不可 (強すぎる)。
-     - 既存の can_edit (自分より強い相手は編集不可) も併用する (呼び出し側で適用)。
-  4. ロール割り当て: 付与先ロールが allowed_role_ids に含まれ、かつ
-     そのロールが持つ permission を委任先自身が全て保持している必要がある。
-  5. 個別権限付与: permission key が allowed_permission_keys に含まれ、
-     サーバー限定なら allowed_server_ids の範囲内、かつ委任先自身がその権限を
-     保持している必要がある。
-  6. グループへのロール / 個別権限付与も同じ制約を受ける。
-
-※ API 直接実行でも必ず本サービス経由でチェックされる
-  (routers/users.py / routers/groups.py / routers/delegation.py が参照)。
+"""
+EN: Delegation service managing scoped administrative access and privilege delegation rules.
+JA: スコープ付き管理権限および権限委任ルールを管理する委任管理サービス。
 """
 
 from __future__ import annotations
@@ -51,7 +20,10 @@ SERVER_ALL = "*"
 
 
 def is_admin_user(user: User) -> bool:
-    """User.role == \"admin\" (既存の基本区分) は委任制約の対象外。"""
+    """
+    EN: Check whether user is a system admin exempt from delegation boundaries.
+    JA: ユーザーが委任制約の対象外であるシステム管理者であるか判定する。
+    """
     return getattr(user, "role", "user") == "admin"
 
 
@@ -68,7 +40,10 @@ def _parse_json_list(raw: Optional[str]) -> List[str]:
 
 
 def _parse_server_scope(raw: Optional[str]) -> List[str]:
-    """allowed_server_ids の生値をパースする。\"*\" は [\"*\"] に正規化。"""
+    """
+    EN: Parse raw allowed server IDs string, normalizing wildcard '*' to list.
+    JA: 許可サーバーIDの生文字列をパースし、ワイルドカード '*' をリストに正規化する。
+    """
     if raw is None:
         return [SERVER_ALL]
     s = str(raw).strip()
@@ -81,7 +56,10 @@ def _parse_server_scope(raw: Optional[str]) -> List[str]:
 # 委任ルール CRUD 補助
 # ────────────────────────────────────────────────────────────
 async def rule_to_dict(db: AsyncSession, rule: DelegationRule) -> dict:
-    """委任ルールを API レスポンス用 dict に変換する (名前解決込み)。"""
+    """
+    EN: Convert delegation rule ORM entity to API response dictionary with resolved names.
+    JA: 委任ルール ORM エンティティを名前解決済みの API レスポンス辞書へ変換する。
+    """
     from models import Permission  # 局所 import (循環回避)
 
     granter = (await db.execute(select(User).where(User.id == rule.granter_id))).scalar_one_or_none()
@@ -150,12 +128,9 @@ async def get_rule_for_delegatee(
 # 委任範囲の合成 (複数ルールの和集合 / 最大制約)
 # ────────────────────────────────────────────────────────────
 class DelegationLimits:
-    """委任先の実効的な制約セット。
-
-    複数ルールがある場合は:
-      - max_permission_level は最大値 (最も厳しい制約) を採用。
-      - allowed_role_ids / allowed_permission_keys は和集合 (どれかのルールで許可)。
-      - allowed_server_ids は「1 つでも * があれば全サーバー」、それ以外は和集合。
+    """
+    EN: Effective delegation constraints container aggregated across active delegation rules.
+    JA: 有効な委任ルール群から集約された委任先の実効的な制約セット。
     """
 
     def __init__(self, active: bool = False):
@@ -190,7 +165,10 @@ class DelegationLimits:
 
 
 async def effective_limits(db: AsyncSession, user: User) -> DelegationLimits:
-    """委任先の実効制約を組み立てる。ルールが無ければ active=False。"""
+    """
+    EN: Aggregate effective delegation constraints for delegatee across active rules.
+    JA: 有効なルール群を横断して委任先の実効制約セットを組み立てる。
+    """
     limits = DelegationLimits()
     if is_admin_user(user):
         # admin は委任制約なし (active=True だが全項目無制限として扱う)
@@ -206,7 +184,10 @@ async def effective_limits(db: AsyncSession, user: User) -> DelegationLimits:
 
 
 def server_allowed(limits: DelegationLimits, server_id: str) -> bool:
-    """server_id が委任範囲に含まれるか。\"*\" は常に許可。"""
+    """
+    EN: Check whether target server ID is included in effective delegation scope.
+    JA: 対象のサーバーIDが実効委任スコープに含まれているか判定する。
+    """
     if not limits.active:
         return False
     if limits.all_server_scope:
@@ -224,12 +205,9 @@ async def can_manage_target(
     actor: User,
     target: User,
 ) -> Tuple[bool, Optional[str]]:
-    """actor が target をユーザー管理操作の対象にできるか。
-
-    拒否理由 (i18n キー):
-      - delegation.error_not_delegated   : 委任ルールが無い
-      - delegation.error_cannot_manage_admin : admin ユーザーは管理不可
-      - delegation.error_target_too_strong   : 管理対象が委任上限より強い
+    """
+    EN: Check whether actor has permission to perform user management operations on target.
+    JA: 実行者が対象ユーザーに対してユーザー管理操作を実行可能か判定する。
     """
     if is_admin_user(actor):
         return True, None
@@ -251,7 +229,10 @@ async def can_set_permission_level(
     actor: User,
     new_level: int,
 ) -> Tuple[bool, Optional[str]]:
-    """actor が権限レベル new_level のユーザーを管理できるか (新規作成・レベル変更時)。"""
+    """
+    EN: Validate whether actor can assign specified permission level to a user.
+    JA: 実行者が指定された権限レベルをユーザーへ割り当て可能か検証する。
+    """
     if is_admin_user(actor):
         return True, None
     limits = await effective_limits(db, actor)
@@ -267,13 +248,9 @@ async def validate_role_assignment(
     actor: User,
     role_ids: List[str],
 ) -> Tuple[bool, Optional[str]]:
-    """actor が role_ids のロールを他者 / グループへ付与できるか。
-
-    制約:
-      1. 委任ルールが無い非 admin は拒否。
-      2. role_ids は allowed_role_ids の範囲内に限る。
-      3. 付与するロールが持つ permission は actor 自身が全て保持している必要がある
-         (自分が持たない権限を他者へ付与不可)。
+    """
+    EN: Validate whether actor can assign specified roles to target user or group.
+    JA: 実行者が指定されたロール群を対象ユーザーまたはグループへ付与可能か検証する。
     """
     if is_admin_user(actor):
         return True, None
@@ -301,14 +278,9 @@ async def validate_permission_grant(
     permission_key: str,
     server_id: Optional[str],
 ) -> Tuple[bool, Optional[str]]:
-    """actor が permission_key の個別権限 (allow/deny) を付与できるか。
-
-    制約:
-      1. 委任ルールが無い非 admin は拒否。
-      2. permission_key は allowed_permission_keys の範囲内に限る。
-      3. サーバー依存キーは allowed_server_ids の範囲内に限る。
-      4. actor 自身がその権限を持っている必要がある
-         (自分が持たない権限を他者へ付与不可)。
+    """
+    EN: Validate whether actor can grant or deny granular permission key.
+    JA: 実行者が指定された個別権限キー（allow/deny）を付与可能か検証する。
     """
     if is_admin_user(actor):
         return True, None
@@ -351,7 +323,10 @@ async def _role_permission_keys(db: AsyncSession, role_ids: List[str]) -> Set[st
 # レスポンス整形補助
 # ────────────────────────────────────────────────────────────
 async def delegatee_summary(db: AsyncSession, user: User) -> Dict[str, Any]:
-    """委任先本人向けに「自分が委任されている内容」を返す。"""
+    """
+    EN: Return summary dictionary of delegated capabilities for active delegatee user.
+    JA: ログイン中の委任先ユーザー向けに委任内容の概要サマリーを返す。
+    """
     limits = await effective_limits(db, user)
     from services import permission_service as perms
 

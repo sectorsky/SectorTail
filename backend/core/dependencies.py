@@ -1,3 +1,8 @@
+"""
+EN: FastAPI dependency injection type aliases for database sessions, authentication, and security scopes.
+JA: データベースセッション、認証、およびセキュリティスコープのためのFastAPI依存性注入型エイリアス。
+"""
+
 from typing import Annotated, Any, Optional
 
 from database import get_db

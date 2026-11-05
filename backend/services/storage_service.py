@@ -1,9 +1,6 @@
 """
-StorageService — 保存先設定の正規化、直列アップロード、UI 連携 API。
-
-- 保存先は BackupProfile.storage_targets に JSON 文字列で保持される。
-- `priority` 昇順で並び替え、`is_enabled=true` のみを対象に **直列** でアップロードする（並列不可）。
-- 認証情報は可能な場合のみ暗号化して保存する（先頭が "gAAAA" 以外の値は平文として扱い後方互換）。
+EN: Storage destination management service handling encryption, redaction, and target normalization.
+JA: 暗号化、機密値マスク、および保存先正規化を処理するストレージ保存先管理サービス。
 """
 
 from __future__ import annotations
@@ -36,7 +33,10 @@ _ENCRYPTED_PREFIX = "enc:v1:"
 
 
 def _maybe_encrypt_credentials(raw: Any) -> str:
-    """保存用に認証情報を文字列化（可能なら暗号化）する。"""
+    """
+    EN: Serialize and encrypt storage credential dictionary for secure database storage.
+    JA: DB 保存用にストレージ認証情報辞書をシリアライズし、暗号化文字列へ変換する。
+    """
     if not raw:
         return ""
     if isinstance(raw, str):
@@ -58,7 +58,10 @@ def _maybe_encrypt_credentials(raw: Any) -> str:
 
 
 def _decrypt_credentials(stored: Any) -> dict[str, Any]:
-    """DB に格納された認証情報を dict に復号。"""
+    """
+    EN: Decrypt stored credentials string from database into credential dictionary.
+    JA: データベースに格納された暗号化認証情報文字列を辞書へ復号する。
+    """
     if not stored:
         return {}
     if isinstance(stored, dict):
@@ -75,7 +78,10 @@ def _decrypt_credentials(stored: Any) -> dict[str, Any]:
 
 
 def _redact_credentials(creds: dict[str, Any]) -> dict[str, Any]:
-    """UI に返すためにシークレットをマスクする。"""
+    """
+    EN: Mask sensitive credential fields (passwords, tokens, secrets) for safe UI presentation.
+    JA: UI 表示用に機密フィールド（パスワード、トークン、秘密鍵等）を安全にマスクする。
+    """
     masked: dict[str, Any] = {}
     secret_keys = {
         "password",
@@ -105,7 +111,10 @@ class StorageService:
     # ------------------------------------------------------------------
     @staticmethod
     def normalize_targets(raw_targets: str | list[dict[str, Any]] | None) -> List[dict[str, Any]]:
-        """保存先リストを正規化し、`priority` 昇順にソートする。"""
+        """
+        EN: Normalize storage target list, assign UUIDs, and sort by ascending priority order.
+        JA: 保存先リストを正規化し、UUID を補完して priority 昇順にソートする。
+        """
         if not raw_targets:
             return []
         if isinstance(raw_targets, str):
@@ -153,7 +162,10 @@ class StorageService:
 
     @staticmethod
     def to_storage_json(targets: List[dict[str, Any]]) -> str:
-        """保存先リストを profile.storage_targets 用の JSON に整形する（暗号化込み）。"""
+        """
+        EN: Format and encrypt storage targets list into persistent JSON for backup profile schema.
+        JA: バックアッププロファイル保存用に暗号化を施して保存先リストを JSON 文字列へ変換する。
+        """
         storable: list[dict[str, Any]] = []
         for target in targets:
             credentials = target.get("credentials")
@@ -181,7 +193,10 @@ class StorageService:
 
     @staticmethod
     def public_view(target: dict[str, Any]) -> dict[str, Any]:
-        """UI 向けのシークレットマスク済みビュー。"""
+        """
+        EN: Return sanitized storage target list with masked credentials for UI display.
+        JA: UI 表示用に機密値をマスクした安全な保存先設定リストを返す。
+        """
         creds = target.get("credentials") or _decrypt_credentials(target.get("credentials_json"))
         view = {k: v for k, v in target.items() if k not in {"credentials", "credentials_json"}}
         view["credentials"] = _redact_credentials(creds or {})

@@ -1,20 +1,18 @@
 'use client'
+
+/**
+ * EN: Modal inspecting missing probe intervals, downsampling segments, and collector downtime details.
+ * JA: 欠測データ区間、ダウンサンプリング間隔、およびプローブ停止詳細を分析する診断モーダル。
+ */
+
 import { useMemo } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { AlertTriangle, X } from 'lucide-react'
 import type { Metric } from '@/types'
 
 /**
- * [TSK-05 新規] 欠測データ内訳モーダル。
- *
- * 画面トップの欠測バッジ (analytics.error_partial_detail) をタッチ可能なボタン化し、
- * クリックで本モーダルを開いて「何が欠損し、何が収集できているか」を一覧表示する。
- * データは既にページ側が保持する metrics 配列からフロント側で集計するため、
- * 追加の API 呼び出しは行わない。
- *
- * モーダル作法は既存実装 (旧 PrivacyConsentModal) に倣う:
- *  framer-motion の AnimatePresence / motion、z-[10000]、背景クリックで閉じる、
- *  role="dialog" / aria-modal="true"、max-h-[90vh] overflow-y-auto でモバイル対応。
+ * EN: Missing data diagnostic modal presenting probe status and downsampling details.
+ * JA: プローブ状態およびサンプリング欠測の内訳を表示する診断モーダルダイアログ。
  */
 
 interface Props {

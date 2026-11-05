@@ -1,5 +1,10 @@
 'use client'
 
+/**
+ * EN: Confirmation dialog resolving and selecting optional dependencies prior to mod installation.
+ * JA: MOD インストール前に依存関係を自動解決し、同梱対象を選択・確認するダイアログ。
+ */
+
 import React from 'react'
 import { Download, ExternalLink, CheckSquare, Square, AlertTriangle } from 'lucide-react'
 import { useI18n } from '@/contexts/I18nContext'

@@ -1,16 +1,10 @@
 'use client'
+
 /**
- * [今回追加] 管理者向け: 全ユーザーのアクティブセッション管理カード (8)。
- *
- * ・管理者は全ユーザーのログイン中セッションを一覧表示できる (8.1)。
- * ・表示情報: ユーザー名 / IP アドレス / 端末情報 / ブラウザ情報 / OS 情報 /
- *   現在のセッションかどうか / ログイン時刻 / 最終アクセス時刻 /
- *   概算の国・地域情報 (8.2)。
- * ・ユーザー単位のフィルタリングが可能 (8.3)。
- * ・任意のアクティブセッションを個別にログアウトできる (8.4)。
- * ・管理者機能として提供するため、対象ユーザーの権限レベルによる制限はない (8.5)。
- * 文言はすべて i18n キー (ja_JP / en_US) 経由でハードコーディングなし。
+ * EN: Admin dashboard card displaying active user sessions with revocation and geographic inspection.
+ * JA: アクティブなユーザーセッションの確認・強制終了および接続地域診断を提供する管理者用セッション管理カード。
  */
+
 import { useCallback, useEffect, useState } from 'react'
 import { MonitorSmartphone, RefreshCw, Trash2, Users } from 'lucide-react'
 import toast from 'react-hot-toast'
@@ -94,7 +88,10 @@ export default function AdminSessionsCard() {
     }
   }
 
-  /** 概算地域コードの表示変換 (LAN / LOOPBACK / 不明)。 */
+  /**
+   * EN: Converts approximate geographic region code into localized display label.
+   * JA: 概算地域コード（LAN / ループバック / 不明）をローカライズされた表示ラベルへ変換する。
+   */
   const regionLabel = (code: string) => {
     if (!code) return t('sessions.region_unknown')
     if (code === 'LAN') return t('sessions.region_lan')
@@ -145,7 +142,7 @@ export default function AdminSessionsCard() {
               <MonitorSmartphone size={18} className="flex-shrink-0 text-gray-400" />
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
-                  {/* [今回改修④] ユーザー名は長くなりうるためバッジ行から切り離し、
+                  {/* ユーザー名は長くなりうるためバッジ行から切り離し、
                       横スクロール可能な領域とする。バッジ (「この端末」) には
                       flex-shrink-0 を付与して縦長表示を防止する。 */}
                   <span className="overflow-x-auto whitespace-nowrap text-sm font-bold text-gray-700 dark:text-white">
@@ -158,7 +155,7 @@ export default function AdminSessionsCard() {
                   )}
                 </div>
                 {/* [今回追加] 端末 / OS / ブラウザ / IP / 概算地域 / ログイン・最終アクセス時刻 (8.2)
-                    [今回改修④] 端末情報 (User-Agent 由来) も長大になりうるため、
+                    端末情報 (User-Agent 由来) も長大になりうるため、
                     折り返しで他項目を圧迫しないよう横スクロール可能な独立行に分離する。 */}
                 <div className="mt-0.5 overflow-x-auto whitespace-nowrap text-[11px] text-gray-400">
                   {[s.device_info, s.os_info, s.browser_info].filter(Boolean).join(' / ') || s.user_agent || t('common.unknown')}

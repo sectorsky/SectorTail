@@ -1,33 +1,10 @@
-/**
- * 実行制御 (サーバー状態 / メンテナンス / 重複実行 / 排他グループ /
- * 最大実行回数 / 確認待ち / 対象サーバータグ / 除外サーバータグ) の編集 UI。
- *
- * [既存修正]
- *  ・サーバー単位スケジューラ (serverId が与えられているケース) では、
- *    対象サーバーが当該サーバーに固定されるため「対象サーバータグ /
- *    除外サーバータグ」は意味を持たない。
- *    → コンテキスト (props.isAdminMode) で表示・入力可否を制御し、
- *       サーバー単位のときは当該セクションを非表示にする。
- *    → 共通コンポーネントはそのまま使い続け、画面ごとに別実装を
- *       複製しない方針。
- *  ・タグ候補は種別 / 状態 / ユーザー定義 の 3 グループに分類して
- *    TagSelector に渡す。ステータス系タグは現状の在席に依らず常時表示。
- *  ・モバイル/タブレット幅でも横はみ出しが起きないよう、全行を
- *    grid + min-w-0 + flex-wrap で組み、Tooltip は portal 描画 (Tooltip 側で対応)。
- *  ・ロジック (候補集計) は execution/useExecutionCandidates に分離。
- *
- * [今回修正 — 数値欄の値削除許容]
- *  ・max_runs_per_period / period_seconds は旧実装
- *      value={value.x}   onChange={e => set({ x: Number(e.target.value) })}
- *    のため、空欄に編集した瞬間に Number('') = 0 が親 state へ流れ込み、
- *    結果として「初期値 (0) に即時巻き戻ったように見える」UX バグがあった。
- *    これを共通の NumberDraftInput に置換し、編集中は空欄を保持できる
- *    ようにする (= 親 state は前回値のまま、ドラフトは空)。
- *  ・必須チェックはここでは行わず、SchedulerProfileModal の submit ハンドラに
- *    委譲する (= 入力中の空値を許容)。
- *  ・既存仕様で「0 = 制限なし / 上限なし」の意味は変えない。
- */
 'use client'
+
+/**
+ * EN: Execution control editor managing concurrency, status gates, maintenance flags, and exclusive locks.
+ * JA: 多重起動制御、ステータス条件、メンテナンス時動作、および排他ロックを設定する実行制御エディター。
+ */
+
 import { useI18n } from '@/contexts/I18nContext'
 import Tooltip from '@/components/Tooltip'
 import type { ExecutionControl } from '@/lib/scheduler'
@@ -40,8 +17,8 @@ interface Props {
   value: ExecutionControl
   servers?: Array<{ id?: string; server_type?: string; status?: string }>
   /**
-   * 管理者用グローバル版なら true、サーバー単位スケジューラ編集中なら false。
-   * 未指定時は従来挙動 (= true) を維持して既存呼び出しを壊さない。
+   * EN: True for global admin view; false for single-server scheduler.
+   * JA: グローバル管理者画面の場合は true、個別サーバー単位画面の場合は false。
    */
   isAdminMode?: boolean
   onChange: (next: ExecutionControl) => void
@@ -66,7 +43,10 @@ const FLAGS: FlagDef[] = [
   { key: 'require_confirmation', labelKey: 'scheduler.exec.require_confirmation', helpKey: 'scheduler.exec.require_confirmation_help' },
 ]
 
-/** ラベル + i ボタン Tooltip を 1 行で組むヘルパー。 */
+/**
+ * EN: Renders form field label accompanied by an interactive contextual tooltip.
+ * JA: コンテキスト補足ツールチップを備えた入力項目フィールドラベルを描画する。
+ */
 function FieldLabel({ text, tip }: { text: string; tip?: string }) {
   return (
     <label className="mb-1 flex flex-wrap items-center gap-1 text-xs font-bold text-gray-500">

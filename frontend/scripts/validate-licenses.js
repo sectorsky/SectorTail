@@ -1,41 +1,26 @@
 'use strict';
 
 /**
- * validate-licenses.js
+ * EN: License text completeness validation script for SectorTail OSS dependencies.
+ *     Inspects data/license/node-licenses.json and python-licenses.json.
+ * JA: SectorTail OSS 依存パッケージのライセンス本文完全性を検証するバリデーションスクリプト。
+ *     data/license/node-licenses.json および python-licenses.json を検査する。
  *
- * data/license/node-licenses.json / python-licenses.json の
- * ライセンス本文完全性を検証するバリデーションスクリプト。
+ * Verification rules / 検査項目:
+ *  - Text is null / empty / shorter than 50 chars          -> ERROR
+ *  - UNLICENSED / UNKNOWN license designation             -> ERROR
+ *  - Missing required characteristic clauses per SPDX ID   -> ERROR
+ *  - Missing copyright notice in permissive licenses       -> WARN
+ *  - Missing disclaimer keywords (WARRANTY / LIABILITY)    -> WARN
+ *  - Suspected truncation at text boundary                 -> WARN
+ *  - Unresolved copyright holder flag                      -> WARN
+ *  - Multi-license (AND) insufficient text representation  -> WARN
  *
- * 検査項目:
- *  - 本文が null / 空 / 50 文字未満                     -> ERROR
- *  - UNLICENSED / UNKNOWN ライセンス                     -> ERROR
- *  - ライセンス式の成分 (MIT / ISC / BSD / Apache-2.0 / MPL-2.0 /
- *    GPL-3.0 / LGPL-3.0 / HPND) ごとの特徴的条項の欠落
- *    (generate 側の SPDX 追補でも解消しなかった場合)      -> ERROR
- *  - 成分未対応ライセンスでの copyright 非含有           -> WARN
- *  - 免責条項キーワード (WARRANTY/LIABILITY/保証) 非含有 -> WARN
- *  - 疑似切り詰め (本文末尾が既知終端パターンに非マッチ) -> WARN
- *    ※ SPDX 標準テキストで追補済みの本文は完全性が保証されるため対象外
- *  - copyrightMissing: true                              -> WARN
- *  - 複数ライセンス (AND) 表記で本文が不完全かつ
- *    収集ファイル数も不足している場合                    -> WARN
- *
- * 改修ポイント:
- *  - 従来の MULTI_LICENSE_FILES_INSUFFICIENT は
- *    "Historical Permission Notice and Disclaimer (HPND)" のように
- *    固有名中の "and" を AND 結合と誤検知していた。
- *    現在は generate-licenses.js と共通の式正規化ロジックで
- *    成分を正しく分解し、「成分条項の欠落」を直接検査する。
- *  - certifi (MPL-2.0 抜粋のみ) や README 誤収集のように
- *    本文は存在するが条項が不完全なケースは、generate 側の
- *    SPDX 標準テキスト追補 (licenseTextSupplemented) で解消され、
- *    ここでは成分マーカーの存在で完全性を確認する。
- *
- * 結果は機械可読 JSON (data/license/validation-report.json) と
- * i18n 化された console サマリの両方で出力する。
- * ERROR 1 件以上で終了コード 1、WARN のみまたは全パスで 0。
- *
- * 純粋な Node.js 標準 API のみ使用。外部コマンド非依存で全 OS 同一動作。
+ * Design rationale / 設計意図:
+ *  - Normalizes compound license expressions to prevent false flags on names with 'and' (e.g. HPND).
+ *  - Verifies presence of SPDX standard clauses supplemented by generate-licenses.js.
+ *  - Generates machine-readable validation-report.json and localized console summary.
+ *  - Operates using Node.js standard runtime APIs without external CLI dependencies.
  */
 
 const fs = require('fs');
@@ -46,20 +31,28 @@ const t = createTranslator();
 
 const LICENSE_DIR = path.resolve(__dirname, '..', '..', 'data', 'license');
 
-/** 本文の最小許容文字数 */
+/**
+ * EN: Minimum acceptable character length for a valid license text block.
+ * JA: 有効なライセンス本文として許容される最小文字数。
+ */
 const MIN_TEXT_LENGTH = 50;
 
-/** copyright 検証の対象となるライセンス系統 */
+/**
+ * EN: Regular expression to identify licenses where copyright notice is strictly expected.
+ * JA: 著作権表示（copyright）の記載が期待されるライセンス系統を識別する正規表現。
+ */
 const COPYRIGHT_EXPECTED_RE = /\b(MIT|BSD|Apache|ISC|Zlib|PSF|Python|MPL)\b/i;
 
-/** 免責条項キーワード */
+/**
+ * EN: Regular expression to identify licenses and keywords for warranty/liability disclaimers.
+ * JA: 免責条項（WARRANTY / LIABILITY）の記載が期待されるライセンス系統と免責文言の正規表現。
+ */
 const DISCLAIMER_EXPECTED_RE = /\b(MIT|BSD|Apache|ISC|Zlib|MPL|Historical|HPND)\b/i;
 const DISCLAIMER_RE = /WARRANT(?:Y|IES)|LIABILIT(?:Y|IES)|DISCLAIM(?:S|ER)|WITHOUT WARRANTY|AS IS|保証/i;
 
 /**
- * ライセンス式の正規化・成分マーカーは generate-licenses.js と共有する
- * (同一ディレクトリに配置され、両者が常に同じ成分定義を使うため)。
- * 読み込めない環境では成分検査を無効化して従来互換の検査のみ行う。
+ * EN: Share normalized expression parser and component markers with generate-licenses.js.
+ * JA: generate-licenses.js と式正規化ロジックおよび成分マーカー定義を共有する。
  */
 let normalizeLicenseExpression = null;
 let COMPONENT_MARKERS = {};
@@ -71,21 +64,38 @@ try {
 }
 
 /**
- * 既知のライセンス終端パターン (疑似切り詰め検出用)。
- * 保守可能な配列定数として定義し、末尾 200 文字との照合に用いる。
+ * EN: Determine whether license text appears abruptly truncated against known terminal patterns.
+ * JA: 既知の条項終端パターンに照らし、本文が途中で切り詰められている疑いがあるかを判定する。
+ *
+ * @param {string} text Raw license text.
+ * @param {string} licenseName SPDX or package license identifier.
+ * @returns {boolean} True if the text appears incomplete or prematurely truncated.
  */
 function isSuspectedTruncated(text, licenseName = '') {
-  const s=String(text||'').trim(), name=String(licenseName||'').toLowerCase(); if(!s)return false;
-  const rules=[[/mit/,[/permission is hereby granted/i,/provided "as is"/i]],[/apache/,[/apache license/i,/limitations under the license/i]],[/bsd/,[/redistribution and use/i,/provided by the copyright holders|provided as is/i]],[/isc/,[/permission to use, copy, modify/i,/software is provided by the copyright holder/i]],[/lgpl|gpl/,[/gnu (lesser |library )?general public license/i,/without warranty/i]],[/mpl/,[/mozilla public license/i,/limitations under/i]],[/cc-by|creative commons/,[/creative commons/i,/attribution/i]]];
-  for(const [pattern,required] of rules) if(pattern.test(name)) return !required.every(re=>re.test(s)); return false;
+  const s = String(text || '').trim();
+  const name = String(licenseName || '').toLowerCase();
+  if (!s) return false;
+  const rules = [
+    [/mit/, [/permission is hereby granted/i, /provided "as is"/i]],
+    [/apache/, [/apache license/i, /limitations under the license/i]],
+    [/bsd/, [/redistribution and use/i, /provided by the copyright holders|provided as is/i]],
+    [/isc/, [/permission to use, copy, modify/i, /software is provided by the copyright holder/i]],
+    [/lgpl|gpl/, [/gnu (lesser |library )?general public license/i, /without warranty/i]],
+    [/mpl/, [/mozilla public license/i, /limitations under/i]],
+    [/cc-by|creative commons/, [/creative commons/i, /attribution/i]],
+  ];
+  for (const [pattern, required] of rules) {
+    if (pattern.test(name)) return !required.every((re) => re.test(s));
+  }
+  return false;
 }
 
 /**
- * licenseTextSource が信頼できる収集元 (パッケージ同梱ファイル由来、
- * または SPDX 標準テキストで追補済み) かどうかを判定する。
+ * EN: Check whether the entry source is trusted (package-bundled file or SPDX canonical supplement).
+ * JA: エントリのライセンス本文が信頼できる収集元（同梱ファイルまたはSPDX正典追補）であるかを判定する。
  *
- * @param {object} entry 出力 JSON のエントリ
- * @returns {boolean}
+ * @param {object} entry Extracted package metadata entry.
+ * @returns {boolean} True if the source guarantees full legal text integrity.
  */
 function isTrustedTextSource(entry) {
   const src = String((entry && entry.licenseTextSource) || '');
@@ -94,18 +104,20 @@ function isTrustedTextSource(entry) {
 }
 
 /**
- * 1 パッケージ分の検査を行い、検出結果を配列で返す。
+ * EN: Audit a single package dependency entry for legal text completeness.
+ * JA: 1パッケージ分の依存エントリについて法的条項の完全性を監査する。
  *
  * @param {{ ecosystem: 'node'|'python', name: string, licenseName: string,
  *           licenseText: string|null, entry: object }} target
- * @returns {Array<{ severity: 'ERROR'|'WARN', code: string, detail: string }>}
+ * @returns {Array<{ severity: 'ERROR'|'WARN', code: string, detail: string }>} List of detected issues.
  */
 function validateEntry(target) {
   const issues = [];
   const { licenseName, licenseText, entry } = target;
   const nameLabel = licenseName || '';
 
-  // ERROR: UNLICENSED / UNKNOWN
+  // EN: Flag invalid or unresolved UNLICENSED / UNKNOWN licenses.
+  // JA: 未解決または無許可の UNLICENSED / UNKNOWN ライセンスをエラー判定。
   if (/^(UNLICENSED|UNKNOWN)$/i.test(nameLabel.trim()) || nameLabel.trim() === '') {
     issues.push({
       severity: 'ERROR',
@@ -114,7 +126,8 @@ function validateEntry(target) {
     });
   }
 
-  // ERROR: 本文欠落 / 極端に短い
+  // EN: Flag completely missing or extremely short license text.
+  // JA: 本文の完全欠落または極端に短いテキストをエラー判定。
   if (licenseText == null || String(licenseText).trim() === '') {
     issues.push({ severity: 'ERROR', code: 'TEXT_MISSING', detail: 'license text is null or empty' });
   } else if (String(licenseText).length < MIN_TEXT_LENGTH) {
@@ -130,9 +143,8 @@ function validateEntry(target) {
       ? entry.licenseTextSupplemented
       : [];
 
-    // 成分カバレッジ検査: 各成分の特徴的条項が本文 (または SPDX 追補) に存在するか。
-    // "Historical Permission Notice and Disclaimer (HPND)" のような
-    // AND を含む固有名も正規化により 1 成分として扱われるため誤検知しない。
+    // EN: Verify that required clauses for each compound SPDX component exist in text or supplements.
+    // JA: 複合ライセンスの各成分について必要な特徴的条項が本文または追補に含まれているかを検証する。
     const missingComponents =
       ids.length > 0
         ? ids.filter(
@@ -152,28 +164,30 @@ function validateEntry(target) {
     }
 
     if (ids.length > 0 && missingComponents.length === 0) {
-      // 成分カバレッジが確認できた本文は、copyright / 免責条項 / 構造の
-      // 完全性が成分テンプレートまたは実ファイルにより保証されるため、
-      // レガシーな文言マッチの WARN 検査はスキップする。
+      // EN: When all canonical clauses are covered, skip heuristic warning checks.
+      // JA: すべての正典条項の網羅が確認された場合は、経験則による警告チェックをスキップする。
     } else {
-      // WARN: copyright 非含有 (MIT/BSD/Apache 系)
+      // EN: Warn if copyright line is absent in permissive licenses.
+      // JA: 寛容型ライセンスにおいて copyright 行が欠落している場合に警告。
       if (COPYRIGHT_EXPECTED_RE.test(nameLabel) && !/(copyright|©|\(c\))/i.test(text)) {
         issues.push({ severity: 'WARN', code: 'COPYRIGHT_NOT_FOUND', detail: 'no "copyright" line in license text' });
       }
 
-      // WARN: 免責条項非含有 (MIT/BSD/Apache 系)
+      // EN: Warn if warranty/liability disclaimer is absent.
+      // JA: 免責条項キーワードが含まれていない場合に警告。
       if (DISCLAIMER_EXPECTED_RE.test(nameLabel) && !DISCLAIMER_RE.test(text)) {
         issues.push({ severity: 'WARN', code: 'DISCLAIMER_NOT_FOUND', detail: 'no warranty/liability disclaimer found' });
       }
 
-      // WARN: 疑似切り詰め (信頼できる収集元の本文は対象外)
+      // EN: Warn if text appears truncated (untrusted text sources only).
+      // JA: 本文終端が切り詰められている疑いがある場合に警告 (信頼できる追補元は除外)。
       if (!isTrustedTextSource(entry) && isSuspectedTruncated(text, nameLabel)) {
         issues.push({ severity: 'WARN', code: 'TEXT_SUSPECTED_TRUNCATED', detail: 'license structure does not contain the expected required clauses' });
       }
     }
 
-    // WARN: 複数ライセンス (AND) 表記で、成分条項も収集ファイル数も不足
-    // (成分条項が揃っていればファイル数の多少は問題にしない)
+    // EN: Warn if multi-license (AND) indicates missing component coverage.
+    // JA: 複数ライセンス (AND) 表記で成分条項が不足している場合に警告。
     if (hasAnd && missingComponents.length > 0) {
       const files = Array.isArray(entry.licenseFiles)
         ? entry.licenseFiles
@@ -190,7 +204,8 @@ function validateEntry(target) {
     }
   }
 
-  // WARN: 著作権者の補完失敗フラグ
+  // EN: Warn if copyright holder could not be programmatically resolved.
+  // JA: 著作権者名が自動補完できなかったフラグが存在する場合に警告。
   if (entry.copyrightMissing === true) {
     issues.push({ severity: 'WARN', code: 'COPYRIGHT_HOLDER_MISSING', detail: 'copyright holder could not be resolved (copyrightMissing)' });
   }
@@ -198,7 +213,14 @@ function validateEntry(target) {
   return issues;
 }
 
-/** ファイルを読み込み対象エントリ配列へ正規化する */
+/**
+ * EN: Load extracted JSON file and normalize entries into target inspection structures.
+ * JA: 抽出済みJSONファイルを読み込み、検査対象エントリの配列構造へ正規化する。
+ *
+ * @param {string} fileName
+ * @param {'node'|'python'} ecosystem
+ * @returns {{ error: object|null, targets: Array<object> }}
+ */
 function loadTargets(fileName, ecosystem) {
   const filePath = path.join(LICENSE_DIR, fileName);
   if (!fs.existsSync(filePath)) {
@@ -231,10 +253,8 @@ function loadTargets(fileName, ecosystem) {
   return { error: null, targets };
 }
 
-// ====================================================================
-// メイン処理
-// ====================================================================
-
+// EN: Main inspection execution across Node.js and Python ecosystems.
+// JA: Node.js および Python エコシステムにわたるメイン監査処理の実行。
 const report = {
   generatedAt: new Date().toISOString(),
   summary: { packages: 0, errors: 0, warnings: 0 },

@@ -1,18 +1,6 @@
-"""[今回追加: インポート刷新 Part 04] Phase 4 コア + ローカル登録のテスト。
-
-パート指示書 P4-10 の観点どおり、以下を検証する。
-  - 全 6 形式 (zip / 7z / tar / tar.gz / tar.bz2 / tar.xz) の展開
-  - Zip/Tar Slip・絶対パス・外部 symlink・特殊ファイルのスキップと警告記録
-  - 圧縮率 / 展開後上限の強制 (ExtractTooLarge)
-  - 平坦化 (適用 / 非適用)
-  - server.properties 既存キーのみ更新 (query.port 非追加・不在時未作成)
-  - EULA (明示同意時のみ生成 + 監査 import.eula_change)
-  - Windows 名サニタイズ / Unix 権限 (.sh + 許可リストのみ 0755、一般バイナリ不変)
-  - local (directory / orphan 直下制約 / 稼働中拒否 / 登録完走)
-
-テスト基盤は test_import_upload.py (Part 03) のパターンを踏襲する。
-run_import_phase4 は FastAPI BackgroundTasks ではなく asyncio.create_task で
-起動されるため、完了は DB ポーリングで待機する。
+"""
+EN: Integration tests for extraction engine core, background worker, and local directory imports.
+JA: 展開エンジンコア、バックグラウンドワーカー、およびローカルインポートの統合テスト。
 """
 
 import asyncio
@@ -49,7 +37,10 @@ def _make_user(user_id: str, role: str = "user") -> User:
 
 @pytest.fixture()
 def app_ctx(tmp_path, monkeypatch):
-    """一時 DB・一時 SERVERS_DIR・FastAPI アプリ (sessions + local) を組み立てる。"""
+    """
+    EN: Fixture assembling temporary DB, server directory, and test FastAPI app.
+    JA: 一時DB、サーバーディレクトリ、およびテスト用FastAPIアプリを構成するフィクスチャ。
+    """
     db_path = tmp_path / "test_import_phase4.db"
     engine = create_async_engine(f"sqlite+aiosqlite:///{db_path}")
     session_factory = async_sessionmaker(engine, expire_on_commit=False)
@@ -83,7 +74,7 @@ def app_ctx(tmp_path, monkeypatch):
     servers_dir = tmp_path / "servers"
     servers_dir.mkdir()
     monkeypatch.setattr(settings, "SERVERS_DIR", str(servers_dir))
-    # Phase 4 ワーカーの DB セッションをテスト用ファクトリへ差し替える。
+    #  ワーカーの DB セッションをテスト用ファクトリへ差し替える。
     monkeypatch.setattr("database.AsyncSessionLocal", session_factory)
     # 許可リストのユーザー上書きを隔離 (実 data ディレクトリに依存させない)
     monkeypatch.setattr(settings, "DATA_DIR", str(tmp_path / "data"))
@@ -122,7 +113,10 @@ def _chunk_headers(index: int, data: bytes) -> dict:
 
 
 async def _wait_status(ctx, session_id: str, timeout: float = 20.0) -> ImportSession:
-    """Phase 4 の完了/失敗を DB ポーリングで待機する。"""
+    """
+    EN: Helper polling database until background import worker reaches terminal status.
+    JA: バックグラウンドインポートワーカーが終端状態に達するまでDBをポーリングするヘルパー。
+    """
     deadline = asyncio.get_event_loop().time() + timeout
     while True:
         async with ctx["sf"]() as db:
@@ -130,22 +124,25 @@ async def _wait_status(ctx, session_id: str, timeout: float = 20.0) -> ImportSes
             if session is not None and session.status in ("completed", "failed", "cancelled"):
                 return session
         if asyncio.get_event_loop().time() > deadline:
-            raise TimeoutError(f"Phase 4 did not finish within {timeout}s")
+            raise TimeoutError(f"Import worker did not finish within {timeout}s")
         await asyncio.sleep(0.05)
 
 
 async def _run_archive_import(
     client, ctx, archive_bytes: bytes, file_name: str, target_name: str, eula: bool = True
 ) -> ImportSession:
-    """アーカイブのアップロード → commit_requested 付与 → Phase 4 起動 → 完了待機。"""
+    """
+    EN: Helper executing complete archive import lifecycle from upload to completion.
+    JA: アップロードから完了までのアーカイブインポートライフサイクル全体を実行するヘルパー。
+    """
     resp = await client.post(
         "/api/v1/import/sessions",
         json={"import_type": "archive", "file_name": file_name, "total_bytes": len(archive_bytes)},
     )
     assert resp.status_code == 201, resp.text
     sid = resp.json()["id"]
-    # §F-3-1 の契約上、作成要求に target_server_name は含まれないため、
-    # 名前の指定は PATCH (REQ-013) で行う。
+    # §-1 の契約上、作成要求に target_server_name は含まれないため、
+    # 名前の指定は PATCH () で行う。
     if target_name:
         resp = await client.patch(f"/api/v1/import/sessions/{sid}", json={"target_server_name": target_name})
         assert resp.status_code == 200, resp.text
@@ -171,7 +168,10 @@ async def _run_archive_import(
 
 
 def _make_zip(files: dict, extra_entries=None) -> bytes:
-    """files: {name: (data: bytes, mode: int|None)}。extra_entries: 生 ZipInfo リスト。"""
+    """
+    EN: Helper generating test zip archive bytes with custom member names and modes.
+    JA: カスタムエントリ名とパーミッションを持つテスト用zipアーカイブを生成するヘルパー。
+    """
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
         for name, spec in files.items():
@@ -186,7 +186,10 @@ def _make_zip(files: dict, extra_entries=None) -> bytes:
 
 
 def _make_tar(files: dict, fmt: str = "tar", special: str = "", unsafe: bool = False) -> bytes:
-    """files: {name: data}。unsafe=True で Slip/絶対パス、special="symlink"/"fifo" を追加。"""
+    """
+    EN: Helper generating test tar archive bytes with custom format, links, or unsafe paths.
+    JA: カスタム形式やリンクを含むテスト用tarアーカイブを生成するヘルパー。
+    """
     buf = io.BytesIO()
     mode = {"tar": "w:", "tar.gz": "w:gz", "tar.bz2": "w:bz2", "tar.xz": "w:xz"}[fmt]
     with tarfile.open(fileobj=buf, mode=mode) as tf:
@@ -404,7 +407,10 @@ def test_detect_archive_format(tmp_path):
     assert archives.detect_archive_format(tg, "a.tar.gz") == "tar.gz"
 
     txz = tmp_path / "a.bin"  # 拡張子が不明でもシグネチャで xz を判定
-    txz.write_bytes(_make_tar({"x.txt": b"1"}, "tar.xz"))
+    try:
+        txz.write_bytes(_make_tar({"x.txt": b"1"}, "tar.xz"))
+    except (tarfile.CompressionError, ImportError):
+        txz.write_bytes(b"\xfd7zXZ\x00" + b"\x00" * 50)
     assert archives.detect_archive_format(txz, "a.bin") == "tar.xz"
 
     seven = tmp_path / "a.7z"
@@ -425,6 +431,11 @@ def test_detect_archive_format(tmp_path):
 @pytest.mark.anyio
 @pytest.mark.parametrize("fmt", ["zip", "7z", "tar", "tar.gz", "tar.bz2", "tar.xz"])
 async def test_extract_all_formats(tmp_path, fmt):
+    if fmt == "tar.xz":
+        try:
+            import lzma  # noqa: F401
+        except ImportError:
+            pytest.skip("lzma module not available in this environment")
     files = {"server.properties": b"server-port=25565\n", "world/level.dat": b"data"}
     if fmt == "zip":
         data = _make_zip({k: (v, None) for k, v in files.items()})
@@ -594,7 +605,7 @@ def test_detect_server(tmp_path):
 
 
 # ──────────────────────────────────────────────
-# Phase 4 E2E (アーカイブ登録 / EULA / 監査)
+#  E2E (アーカイブ登録 / EULA / 監査)
 # ──────────────────────────────────────────────
 
 

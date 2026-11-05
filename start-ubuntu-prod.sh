@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
+# ==============================================================================
+# EN: SectorTail production startup launcher and supervisor for Ubuntu / Linux.
+# JA: Ubuntu / Linux 向けSectorTail本番起動ランチャーおよびプロセス監視スクリプト。
+# ==============================================================================
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")"
 [[ -x .venv/bin/uvicorn ]] || { echo "Run ./setup-ubuntu.sh first." >&2; exit 1; }
 
-# 環境設定ファイルの存在を確認・初回初期化
+# EN: Ensure configuration file exists; initialize from .env.example if missing.
+# JA: 環境設定ファイルの存在を確認し、未作成の場合は .env.example から初期化する。
 if [[ -x .venv/bin/python ]]; then
   .venv/bin/python scripts/init_env.py --quiet || true
 fi
@@ -24,10 +29,12 @@ NEXT_LOG_DIR="$LOG_DIR/server"
 mkdir -p "$NEXT_LOG_DIR"
 export SECTOR_TAIL_NEXT_LOG_FILE="$NEXT_LOG_DIR/nextjs.log"
 
-# 初回起動時に本番ビルド (.next) を確実に生成する
+# EN: Ensure Next.js production build (.next) is generated before starting.
+# JA: 起動前に Next.js 本番バンドル (.next) が確実にビルドされていることを保証する。
 ( cd frontend && NEXT_TELEMETRY_DISABLED=1 NODE_ENV=production npm run build )
 
-# オプション: systemd サービスとして登録したい場合は `--install-systemd` を指定
+# EN: Optional helper to install and enable systemd units when --install-systemd is provided.
+# JA: --install-systemd 引数が渡された場合に systemd ユニットとして登録・有効化する。
 if [[ "${1:-}" == "--install-systemd" ]]; then
   for unit in deploy/sectortail-backend.service deploy/sectortail-frontend.service; do
     sed -e "s#__SECTOR_TAIL_HOME__#${SECTOR_TAIL_HOME}#g" \
@@ -44,6 +51,8 @@ BACKEND_PID=""
 FRONTEND_PID=""
 STOP_REQUESTED=0
 
+# EN: Recursively terminate a process and all of its spawned children.
+# JA: プロセスおよびそのすべての子プロセスツリーを再帰的に停止する。
 stop_process_tree() {
   local root_pid="${1:-}"
   [[ -n "$root_pid" ]] || return 0
@@ -88,6 +97,8 @@ on_signal() {
 
 trap on_signal INT TERM
 
+# EN: Main production supervisor loop supporting seamless restarts upon update/rollback (exit 42).
+# JA: アップデート/ロールバック時のシームレスな再起動 (終了コード 42) をサポートする本番監視ループ。
 while true; do
   echo "[SectorTail] Starting production Frontend (Next.js)..."
   (
@@ -109,7 +120,8 @@ while true; do
   BACKEND_EXIT=$?
   set -e
 
-  # Backend 終了時は常に Frontend も一旦停止する (新 .next の再読込または通常終了のため)
+  # EN: Stop frontend process whenever backend exits to ensure state synchronization.
+  # JA: バックエンド停止時は常にフロントエンドも停止しプロセスの不整合を防止する。
   stop_process_tree "$FRONTEND_PID"
   rm -f sectortail.pid sectortail-frontend.pid sector-tail.pid sector-tail-frontend.pid
 

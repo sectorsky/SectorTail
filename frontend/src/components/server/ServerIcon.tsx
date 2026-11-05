@@ -1,27 +1,8 @@
 'use client'
+
 /**
- * [改修①-アイコン] サーバーアイコン表示コンポーネント。
- *
- * 目的:
- *   サーバー一覧画面 (ServerCard) とサーバー詳細画面、およびファイル管理画面の
- *   サーバー選択で使うアイコン描画を 1 コンポーネントに統一する。
- *   これにより、旧来発生していた「一覧 = SVG アイコン / 詳細 = 絵文字」という
- *   表示の不一致を解消し、すべての画面で同一の見た目に揃える。
- *
- * 表示ロジック (優先順位):
- *   1. サーバーディレクトリ直下の `server-icon.png`
- *      (GET /api/servers/{id}/icon を fetch + Blob で読み込み、Object URL 化して表示)。
- *      Minecraft 標準の server-icon.png をそのまま利用できるため、
- *      ユーザーがゲーム内サーバーリストと同じアイコンを管理画面上でも目にできる。
- *   2. server-icon.png が無い場合 / 初期作成直後の場合
- *      → エディション別のデフォルト SVG アイコン (lib/serverIcon.ts の
- *        SERVER_TYPE_ICONS。vanilla / bedrock / forge / neoforge / fabric /
- *        paper / purpur / folia / velocity / bungeecord / youer)。
- *   3. server-icon.png 取得中 (一瞬) もデフォルトアイコンを先に表示してちらつきを抑える。
- *
- * 互換性 (Windows / Ubuntu / Termux):
- *   - 本コンポーネントはブラウザのみで動作し、OS 依存処理は一切持たない。
- *   - 画像の有無判定はバックエンド (servers.py) 側に委譲済み。
+ * EN: Server icon renderer displaying custom server-icon.png with fallback to edition default SVGs.
+ * JA: 独自 server-icon.png を表示し、未設定時にエディション別デフォルト SVG へフォールバックするアイコンコンポーネント。
  */
 
 import { useEffect, useState } from 'react'
@@ -34,9 +15,15 @@ import {
 
 interface Props {
   server: Pick<MinecraftServer, 'id' | 'server_type'>
-  /** 表示サイズ (px)。w/h ともこの値で正方形に描画する。 */
+  /**
+   * EN: Display size in pixels (rendered as a square container).
+   * JA: 表示サイズ（ピクセル単位）。幅・高さ共通の正方形として描画。
+   */
   size?: number
-  /** 外側コンテナに追加するクラス。 */
+  /**
+   * EN: Additional CSS classes applied to the outer container.
+   * JA: 外側コンテナに追加適用するスタイルクラス。
+   */
   className?: string
 }
 

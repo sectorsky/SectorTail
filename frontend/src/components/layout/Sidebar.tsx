@@ -1,12 +1,8 @@
 'use client'
+
 /**
- * Sidebar
- *
- * [今回拡張: ロール管理基盤]
- *   - admin セクションに「ロール管理」ナビ項目を追加。
- *   - 表示条件を「user.role === 'admin' もしくは role.read permission を持つ」に緩和。
- *     これにより将来的に admin 以外のユーザーがロール閲覧権限を持てば管理画面へアクセスできる。
- *   - 既存 admin 特権を維持するため、admin ロールの表示挙動は従来通り。
+ * EN: Responsive application navigation sidebar with permission-filtered links and theme controls.
+ * JA: 保有権限による動的フィルタリングとテーマ切替を備えたレスポンシブナビゲーションサイドバー。
  */
 import { useEffect, useState, useRef, useCallback } from 'react'
 import { usePathname } from 'next/navigation'
@@ -17,9 +13,11 @@ import {
   Users, FileText, Calendar, Menu, X, LogOut,
   Package, Moon, Sun,
   FolderOpen, Bell, ShieldCheck, UserPlus, UserCog, KeyRound,
-  // [第4回追加: 監査 Phase2] アラート運用メニューのアイコン
+  // EN: Alert operations and incident history icons.
+  // JA: アラート運用およびインシデント履歴アイコン。
   BellRing, History,
-  // [今回追加: TSK-03] 「アプリについて」導線ボタンのアイコン
+  // EN: About application modal icon.
+  // JA: 「アプリについて」モーダルアイコン。
   Info,
   // システム更新メニュー用アイコン
   ArrowUpCircle, Sparkles,
@@ -27,62 +25,61 @@ import {
 import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
 import { useNotificationPoller } from '@/components/NotificationCenter'
-// [TSK-01] ロゴなしローリングアニメーションの共通視覚要素（LoadingSpinner と統一）
+// EN: Visual spinner element shared with LoadingSpinner.
+// JA: LoadingSpinner と共通化されたスピナー視覚要素。
 import { PuffySpinnerVisual } from '@/components/LoadingSpinner'
-// [TSK-02] Java 管理メニュー用オリジナル SVG アイコン（商標クリーンな蒸気付きカップ）
+// EN: Original trademark-clean cup icon for Java management.
+// JA: 商標に配慮した Java 管理用のオリジナルカップアイコン。
 import { JavaCupIcon } from '@/components/icons/JavaCupIcon'
-// [今回追加: TSK-02/TSK-03] 「アプリについて」共通モーダル (ログイン前後共通)
+// EN: Modal displaying application info and licenses.
+// JA: アプリケーション情報およびライセンスを表示するモーダル。
 import AboutAppModal from '@/components/about/AboutAppModal'
 import AppVersionBadge from '@/components/layout/AppVersionBadge'
 import { useSystemUpdateCheck } from '@/hooks/useSystemUpdateCheck'
 import { appInfo, resolveLocalizedText } from '@/lib/appInfo'
 
+/**
+ * EN: Sidebar navigation item definition with permission metadata.
+ * JA: 権限メタデータを備えたサイドバーナビゲーション項目定義。
+ */
 interface NavItem {
   href: string
   labelKey: string
   icon: React.ComponentType<{ size?: number; className?: string }>
   adminOnly?: boolean
-  /** [今回追加] 表示に必要な permission key。未指定は admin 特権のみで表示。 */
+  /**
+   * EN: Required permission key to view this navigation item.
+   * JA: 本ナビゲーション項目の表示に必要な権限キー。
+   */
   requiredPermission?: string
   showTaskBadge?: boolean
   showUpdateBadge?: boolean
 }
 
-// [今回改修] 各メニュー項目に menu.*.read permission を割り当て、
-// 権限を持たない項目はサイドメニューに表示しない (表示制御)。
+// EN: Navigation menu items mapped to granular read permissions.
+// JA: 機能単位の閲覧権限に紐づけられたナビゲーションメニュー項目。
 const NAV_ITEMS: NavItem[] = [
   { href: '/dashboard',  labelKey: 'nav.dashboard',  icon: LayoutDashboard, requiredPermission: 'menu.dashboard.read' },
   { href: '/servers',    labelKey: 'nav.servers',     icon: Server, showTaskBadge: true, requiredPermission: 'menu.servers.read' },
   { href: '/analytics',  labelKey: 'nav.analytics',   icon: BarChart3, requiredPermission: 'menu.metrics.read' },
-  // [第4回追加: 監査 Phase2] アラート設定 / インシデント履歴
   { href: '/alerts',     labelKey: 'nav.alerts',      icon: BellRing, requiredPermission: 'menu.alerts.read' },
   { href: '/alerts/incidents', labelKey: 'nav.alert_incidents', icon: History, requiredPermission: 'menu.alerts.read' },
-  // { href: '/mods',       labelKey: 'nav.mods',        icon: Package, requiredPermission: 'menu.mods.read' },
   { href: '/files',      labelKey: 'nav.files',       icon: FolderOpen, requiredPermission: 'menu.files.read' },
-  // [今回改修] サイドメニューの「サーバー間転送」(/transfer) は削除。
-  // 転送機能はファイルマネージャーの右クリック/一括操作メニューに統合された。
   { href: '/notifications', labelKey: 'nav.notifications', icon: Bell, requiredPermission: 'menu.notifications.read' },
 ]
 
+// EN: Administrative navigation items filtered by granular permissions or admin privilege.
+// JA: 管理者特権または個別権限によって表示制御される管理者ナビゲーション項目。
 const ADMIN_NAV: NavItem[] = [
-  // ユーザー管理は user.read で表示可能
   { href: '/admin/users',     labelKey: 'nav.users',     icon: Users,       adminOnly: true, requiredPermission: 'user.read' },
-  // [今回追加] ロール管理 — role.read で表示可能
   { href: '/admin/roles',     labelKey: 'nav.roles',     icon: ShieldCheck, adminOnly: true, requiredPermission: 'role.read' },
-  // [今回追加] グループ管理 — group.read で表示可能
   { href: '/admin/groups',    labelKey: 'nav.groups',    icon: UserPlus,    adminOnly: true, requiredPermission: 'group.read' },
-  // [今回追加] 委任管理 — delegation.read で表示可能
   { href: '/admin/delegation', labelKey: 'nav.delegation', icon: UserCog,   adminOnly: true, requiredPermission: 'delegation.read' },
-  // [今回追加] セキュリティ設定 (MFA / セッション管理) — user.read で表示可能
   { href: '/admin/security',  labelKey: 'nav.security',  icon: KeyRound,    adminOnly: true, requiredPermission: 'user.read' },
-  // [TSK-02] Java 管理アイコンを KeyRound からオリジナルの JavaCupIcon に差し替え。
-  // 直上のセキュリティ設定 (KeyRound) との同一アイコン連続を解消し視認性を向上。
   { href: '/admin/java',      labelKey: 'nav.java',      icon: JavaCupIcon, adminOnly: true, requiredPermission: 'menu.settings.read' },
-  // [今回改修] 監査 / スケジューラ / 設定も menu.*.read permission で表示制御する。
   { href: '/admin/audit',     labelKey: 'nav.audit',     icon: FileText,    adminOnly: true, requiredPermission: 'menu.audit.read' },
   { href: '/admin/scheduler', labelKey: 'nav.scheduler', icon: Calendar,    adminOnly: true, requiredPermission: 'menu.scheduler.read' },
   { href: '/admin/settings',  labelKey: 'nav.settings',  icon: Settings,    adminOnly: true, requiredPermission: 'menu.settings.read' },
-  // システム更新・手動ZIP更新・ロールバック (Admin特権のみ)
   { href: '/admin/update',    labelKey: 'nav.system_update', icon: ArrowUpCircle, adminOnly: true, showUpdateBadge: true },
 ]
 
@@ -127,7 +124,7 @@ function NavigationOverlay() {
             exit={{ scale: 0.8, opacity: 0 }}
             className="flex flex-col items-center gap-3 p-6 rounded-3xl bg-white/90 dark:bg-dream-surface/90 shadow-puffy"
           >
-            {/* [TSK-01] ロゴなしスピナーを LoadingSpinner 側の共通サブコンポーネントに統一 */}
+            {/* EN: Shared visual spinner without embedded logo. JA: ロゴを含まない共通スピナー視覚要素。 */}
             <PuffySpinnerVisual sizeClass="w-12 h-12" />
             <p className="text-sm font-black text-gray-600 dark:text-gray-300">
               {t('common.loading')}
@@ -163,13 +160,8 @@ function TaskBadge({ count }: { count: number }) {
 }
 
 /**
- * ナビゲーション項目のアクティブ判定を行う純粋関数。
- *
- * - 完全一致 (pathname === itemHref) は常にアクティブ。
- * - 前方一致 (pathname.startsWith(itemHref + '/')) の場合、
- *   全ナビゲーション項目の中に、現在の pathname にマッチし、かつ itemHref より
- *   長い（深い階層の）パスを持つ項目が存在する場合はそちらを優先し、親項目はアクティブにしない。
- *   例: pathname が /alerts/incidents の場合、/alerts ではなく /alerts/incidents のみがアクティブになる。
+ * EN: Pure function determining whether a navigation item is active based on exact or longest prefix match.
+ * JA: 完全一致または最長前方一致に基づいてナビゲーション項目がアクティブかを判定する純粋関数。
  */
 export function isNavItemActive(itemHref: string, allHrefs: string[], pathname: string): boolean {
   if (pathname === itemHref) return true
@@ -245,12 +237,11 @@ export default function Sidebar() {
   const sidebarRef = useRef<HTMLDivElement>(null)
   const [dark, setDark] = useState(false)
   const [mounted, setMounted] = useState(false)
-  // [F-105] Sidebar 独自の通知ポーリング (3 秒周期) を廃止し、共有ストア
-  // (lib/notificationStore) の結果を購読する。Header との 2 系統ポーリング
-  // (= 不具合⑦の 307/401 ログ洪水の増幅要因) を解消する。
+  // EN: Subscribe to the shared notification store to avoid redundant polling.
+  // JA: 重複ポーリングを防ぐため共有通知ストアを購読。
   const { runningCount: runningTaskCount } = useNotificationPoller()
-  // [今回追加: TSK-03] 「アプリについて」モーダルの開閉状態。
-  // 権限ゲートは一切付けず、全ユーザー・全ロールで常時利用可能とする。
+  // EN: Open state of the about modal, accessible to all users.
+  // JA: 全ユーザーが利用可能な「アプリについて」モーダルの開閉状態。
   const [aboutOpen, setAboutOpen] = useState(false)
   const { info: updateInfo } = useSystemUpdateCheck()
   const hasSystemUpdate = Boolean(user?.role === 'admin' && updateInfo?.has_update)
@@ -293,7 +284,8 @@ export default function Sidebar() {
     return () => document.removeEventListener('mousedown', handler)
   }, [open])
 
-  // [今回追加] admin セクション表示判定 — role admin か、いずれかの admin 系 permission を持つ場合。
+  // EN: Admin section visibility check (admin role or any granted administrative permission).
+  // JA: admin セクション表示判定（admin ロールまたはいずれかの管理権限を保持）。
   const isAdmin = user?.role === 'admin'
   const canSeeAdminSection = isAdmin
     || hasPermission('user.read')
@@ -311,7 +303,8 @@ export default function Sidebar() {
     return hasPermission(item.requiredPermission)
   })
 
-  // [今回追加] 通常メニューも menu.*.read permission でフィルタする。
+  // EN: Filter navigation items based on granted read permissions.
+  // JA: 保有する閲覧権限に基づいて通常メニューをフィルタリング。
   const visibleNavItems = NAV_ITEMS.filter(item => {
     if (isAdmin) return true
     if (!item.requiredPermission) return true
@@ -327,9 +320,7 @@ export default function Sidebar() {
     <div className="flex flex-col h-full">
       <div className="px-4 py-5 border-b border-pastel-blue/20 dark:border-dream-border">
         <div className="flex items-center gap-3">
-          {/* [改修③] サイドメニュー上部の 🚀 アイコンを icon-pwa.svg に変更 */}
           <div className="w-10 h-10 flex-shrink-0">
-            {/* [TSK-03] alt のハードコード英語を廃止し i18n キー common.logo_alt を適用 */}
             <img src={appInfo.logo} alt={t('common.logo_alt')} className="w-full h-full object-contain" />
           </div>
           <div>
@@ -391,9 +382,7 @@ export default function Sidebar() {
             {dark ? t('nav.light_mode') : t('nav.dark_mode')}
           </button>
         )}
-        {/* [今回追加: TSK-03] 「アプリについて」導線ボタン (権限不問・常時表示)。
-            ページ遷移は行わず共通モーダルを開く。モバイルドロワーから開く場合は
-            ドロワーを閉じてからモーダルを表示する (モーダルは z-[10000] で上位)。 */}
+        {/* EN: Button triggering About modal without navigation. JA: ページ遷移を行わずに「アプリについて」モーダルを開くボタン。 */}
         <button
           onClick={() => {
             onClose?.()
@@ -432,8 +421,7 @@ export default function Sidebar() {
   return (
     <>
       <NavigationOverlay />
-      {/* [今回追加: TSK-03] 「アプリについて」共通モーダル。
-          fixed 配置のため既存レイアウトへの影響はない。 */}
+      {/* EN: About application modal. JA: 「アプリについて」共通モーダル。 */}
       <AboutAppModal open={aboutOpen} onClose={() => setAboutOpen(false)} />
       <aside className="hidden lg:flex w-64 flex-shrink-0 bg-white/80 dark:bg-dream-surface/80 backdrop-blur-md border-r border-pastel-blue/20 dark:border-dream-border h-screen sticky top-0 flex-col">
         {renderSidebarContent()}

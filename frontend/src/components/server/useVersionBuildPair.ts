@@ -1,10 +1,10 @@
 'use client'
+
 /**
- * useVersionBuildPair.ts
- *
- * Paper / Purpur / Folia / Velocity 等、「バージョン一覧 → 選択バージョンのビルド一覧」の
- * 2階層 API フェッチを共通化する軽量カスタムフック。
+ * EN: Custom hook coordinating two-stage version and build fetching across Minecraft server platforms.
+ * JA: バージョン一覧およびビルド一覧の2段階 API 取得を共通化するカスタムフック。
  */
+
 import { useEffect, useState } from 'react'
 
 export interface UseVersionBuildPairOptions<TBuild> {

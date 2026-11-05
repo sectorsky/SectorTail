@@ -1,3 +1,10 @@
+'use client'
+
+/**
+ * EN: Floating contextual menu providing file manipulation actions with viewport boundary protection.
+ * JA: 画面外へのはみ出し防止機能を備えたファイル操作用フローティングコンテキストメニュー。
+ */
+
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { FileItem } from '@/types'
@@ -18,15 +25,18 @@ interface Props {
   onClose: () => void
   onAction: (action: string, item: FileItem) => void
   canPaste: boolean
-  /** [今回追加] server.file.write / server.file.delete 権限。 */
+  /**
+   * EN: File write and delete permission flags.
+   * JA: ファイル書き込みおよび削除権限フラグ。
+   */
   canWrite: boolean
   canDelete: boolean
   t: (key: string) => string
 }
 
 /**
- * 画面端の余白 (メニューと画面外縁の間に必ず確保する px)。
- * PC でも Termux/モバイルでもタップ/カーソル操作が破綻しない値に調整。
+ * EN: Edge viewport padding margin in pixels.
+ * JA: 画面外縁とメニューの間に確保するパディング余白（ピクセル）。
  */
 const VIEWPORT_MARGIN = 8
 
@@ -34,23 +44,8 @@ export default function FileContextMenu({ state, onClose, onAction, canPaste, ca
   const menuRef = useRef<HTMLDivElement>(null)
 
   /**
-   * [改修②] 画面端でのメニューはみ出し対策。
-   *
-   * 旧実装は `Math.min(y, innerHeight - 300)` のように「高さ 300px 決め打ち」で
-   * クランプしていたため、
-   *   ・実際のメニュー高さが 300px より大きいと下端がはみ出す
-   *   ・小さい画面（Termux 縦持ち等）ではメニュー上端が画面上端を突き抜ける
-   *   ・幅も 220px 決め打ちで左端はみ出しには未対応
-   * という不具合があった。
-   *
-   * 新実装:
-   *   1. 一旦画面外 (opacity:0) にレンダリングして実寸を測定
-   *   2. viewport (visualViewport 優先, なければ window) と実寸から
-   *      左右上下すべてクランプした最終座標を確定
-   *   3. その座標にメニューを表示する
-   *
-   * これにより「メニュー項目数が増えても」「小さな画面でも」
-   * 必ず画面内に収まる。
+   * EN: Clamps context menu position to prevent viewport overflow on small or narrow screens.
+   * JA: 画面外へのはみ出しを防ぐため実 DOM サイズに基づいてメニュー座標をクランプします。
    */
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null)
 
@@ -146,7 +141,7 @@ export default function FileContextMenu({ state, onClose, onAction, canPaste, ca
     onClose()
   }
 
-  // [改修②] 実寸計測が終わるまでは opacity:0 で画面外に置いて "ちらつき" を防ぐ。
+  // 実寸計測が終わるまでは opacity:0 で画面外に置いて "ちらつき" を防ぐ。
   const style: React.CSSProperties = pos
     ? { top: pos.top, left: pos.left, opacity: 1 }
     : {
@@ -173,7 +168,7 @@ export default function FileContextMenu({ state, onClose, onAction, canPaste, ca
           exit={{ scale: 0.9, opacity: 0 }}
           transition={{ type: 'spring', damping: 25, stiffness: 400 }}
           style={style}
-          // [改修②] 大量項目でも viewport 内に収まるよう max-h と overflow-y-auto を付与。
+          // 大量項目でも viewport 内に収まるよう max-h と overflow-y-auto を付与。
           // 幅は従来の w-56 を維持。
           className="absolute w-56 max-h-[85vh] overflow-y-auto bg-white/90 dark:bg-dream-surface/90 backdrop-blur-md rounded-2xl shadow-puffy border border-pastel-blue/30 dark:border-dream-border p-2 flex flex-col gap-1"
         >
@@ -182,13 +177,13 @@ export default function FileContextMenu({ state, onClose, onAction, canPaste, ca
           </div>
 
           <MenuItem icon={item.is_dir ? FolderOpen : Edit2} label={t('files.open')} onClick={() => handle('open')} color="text-blue-500" />
-          {/* [今回追加] リネームは server.file.write 権限保持時のみ表示 */}
+          {/* EN: Rename action requiring write permission. JA: 書き込み権限が必要なリネーム操作。 */}
           {canWrite && (
             <MenuItem icon={Type} label={t('files.rename')} onClick={() => handle('rename')} />
           )}
           <div className="h-px bg-gray-100 dark:bg-dream-border my-1" />
           
-          {/* [今回追加] コピー / 移動 / 貼り付けは server.file.write 権限保持時のみ表示 */}
+          {/* EN: Copy/move/paste actions requiring write permission. JA: 書き込み権限が必要なコピー/移動/貼り付け操作。 */}
           {canWrite && (
             <>
               <MenuItem icon={Copy} label={t('files.copy')} onClick={() => handle('copy')} />
@@ -199,14 +194,12 @@ export default function FileContextMenu({ state, onClose, onAction, canPaste, ca
             <MenuItem icon={ClipboardPaste} label={t('files.paste')} onClick={() => handle('paste')} color="text-green-500" />
           )}
 
-          {/* [今回追加] サーバー間転送 (ファイル管理統合)。
-              ファイル/ディレクトリ双方・単一/複数選択に対応。
-              転送先権限はモーダル側 (eligible-servers API) で絞り込まれる。 */}
+          {/* EN: Cross-server transfer menu item. JA: サーバー間転送メニュー項目。 */}
           <MenuItem icon={ArrowLeftRight} label={t('transfer.menu_label')} onClick={() => handle('transfer')} color="text-indigo-500" />
 
           <div className="h-px bg-gray-100 dark:bg-dream-border my-1" />
           
-          {/* [今回追加] 圧縮 / 解凍は server.file.write 権限保持時のみ表示 */}
+          {/* EN: Archive/extract actions requiring write permission. JA: 書き込み権限が必要な圧縮/解凍操作。 */}
           {canWrite && (
             <MenuItem icon={FileArchive} label={t('files.archive')} onClick={() => handle('compress')} />
           )}
@@ -219,7 +212,7 @@ export default function FileContextMenu({ state, onClose, onAction, canPaste, ca
           )}
           
           <div className="h-px bg-gray-100 dark:bg-dream-border my-1" />
-          {/* [今回追加] 削除は server.file.delete 権限保持時のみ表示 */}
+          {/* EN: Delete action requiring delete permission. JA: 削除権限が必要な削除操作。 */}
           {canDelete && (
             <MenuItem icon={Trash2} label={t('files.delete')} onClick={() => handle('delete')} color="text-red-500" />
           )}

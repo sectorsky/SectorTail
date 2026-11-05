@@ -1,10 +1,19 @@
 'use client'
+
+/**
+ * EN: Modal allowing instant execution of an existing backup profile for a server.
+ * JA: サーバーに登録済みのバックアッププロファイルを即時実行するためのモーダル。
+ */
 import { motion } from 'framer-motion'
 import { Archive, Play, X } from 'lucide-react'
 
 import { useI18n } from '@/contexts/I18nContext'
 import { BackupCompressionPreset, BackupProfile } from '@/types'
 
+/**
+ * EN: Props for BackupRunProfileModal component.
+ * JA: BackupRunProfileModal コンポーネントのプロパティ定義。
+ */
 interface Props {
   profiles: BackupProfile[]
   onClose: () => void

@@ -1,18 +1,30 @@
 'use client'
+
+/**
+ * EN: Server configuration file editor page (/servers/[id]/edit) embedding dynamic Monaco Editor.
+ * JA: 動的ロードされたMonaco Editorを埋め込み設定ファイル編集を提供するエディタ画面 (/servers/[id]/edit)。
+ */
+
 import { useEffect, useState } from 'react'
 import { useParams, useSearchParams } from 'next/navigation'
 import dynamic from 'next/dynamic'
 import LoadingSpinner from '@/components/LoadingSpinner'
-// [今回追加] ファイルエディタは server.file.read 権限を要求。
+// EN: Permission gate requiring server file read permission (server.file.read).
+// JA: サーバーファイル読込権限 (server.file.read) を要求するパーミッションゲート。
 import PermissionGate from '@/components/PermissionGate'
 import { PERM } from '@/lib/permissions'
 
-// Monaco Editor は SSR できないため、クライアントサイドのみでロードする
+// EN: Load Monaco Editor dynamically on client side only to avoid SSR issues.
+// JA: SSR制約を回避するためクライアントサイド限定でMonaco Editorを動的ロード。
 const EditorContainer = dynamic(
   () => import('@/components/editor/EditorContainer'),
   { ssr: false, loading: () => <LoadingSpinner fullPage /> }
 )
 
+/**
+ * EN: File editor page component.
+ * JA: ファイルエディタページコンポーネント。
+ */
 export default function EditorPage() {
   const params = useParams()
   const searchParams = useSearchParams()
@@ -24,7 +36,8 @@ export default function EditorPage() {
 
   useEffect(() => {
     setMounted(true)
-    // テーマの初期化
+    // EN: Initialize theme from local storage or system preference.
+    // JA: ローカルストレージまたはシステム環境設定からテーマを初期化。
     const saved = localStorage.getItem('theme')
     if (saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
       document.documentElement.classList.add('dark')
@@ -34,7 +47,8 @@ export default function EditorPage() {
       setIsDark(false)
     }
     
-    // 他のコンポーネントからのテーマ変更イベントを監視
+    // EN: Listen for theme change events dispatched from other components.
+    // JA: 他コンポーネントから発行されるテーマ変更イベントを購読。
     const handleThemeChange = (e: Event) => {
       const detail = (e as CustomEvent<{ dark: boolean }>).detail
       setIsDark(detail.dark)

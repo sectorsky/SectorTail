@@ -1,3 +1,8 @@
+/**
+ * EN: Minecraft server log line classifier identifying info, warning, error, and player join events.
+ * JA: 情報、警告、エラー、およびプレイヤー参加等のMinecraftサーバーログ行分類モジュール。
+ */
+
 export interface ILogClassifier {
   getCategories(line: string): string[]
 }

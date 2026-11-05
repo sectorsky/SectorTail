@@ -1,7 +1,11 @@
+# ==============================================================================
+# EN: GitHub Actions Workflow: SectorTail Design Consistency Linter
+# JA: GitHub Actions ワークフロー: SectorTail デザイン一貫性リンター
+#
+# EN: Programmatically validates compliance with DESIGN.md (Yumekawa Design System).
+# JA: DESIGN.md (Yumekawa Design System) への準拠を機械的に検証する。
+# ==============================================================================
 name: design-lint
-
-# DESIGN.md (Yumekawa Design System) への準拠を機械的に検査する。
-# HEX 直書き・Tailwind 任意色クラスなどの「デザインのブレの元」を PR 段階で弾く。
 
 on:
   push:
@@ -20,5 +24,5 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Run design consistency linter
+      - name: Run design consistency linter / デザイン一貫性リンターの実行
         run: python3 scripts/check_design.py

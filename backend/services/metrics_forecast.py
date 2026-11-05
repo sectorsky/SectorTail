@@ -1,17 +1,6 @@
-"""[第5回追加: 改修8 / 監査 F-40 系] 容量予測の純粋関数。
-
-ディスク増加率 (world_size_mb / disk_free_mb)、メモリ傾向 (memory_mb)、
-プレイヤー増加傾向 (player_count) を単純線形回帰で予測する。
-
-設計 (過剰な予測を出さないことを優先):
-  - 実測点数が MIN_POINTS 未満、観測期間が MIN_SPAN_DAYS 未満なら
-    status='insufficient_data' (予測不能)。
-  - 決定係数 R² が MIN_R2 未満なら status='unstable' (傾向が不安定)。
-  - 曜日ごとの平均値の分散比 (η²) が SEASONALITY_ETA2 超なら
-    status='seasonal' (週次季節性が強く線形予測を信頼できない)。
-  - 予測値には計算期間 (窓)、方法 ("linear_regression")、95% 信頼区間
-    (lower / upper) を必ず付記する。
-  - 外挿は MAX_HORIZON_DAYS まで。DB 非依存の純粋関数。
+"""
+EN: Trend forecasting service predicting resource exhaustion deadlines using linear regression.
+JA: 線形回帰を用いてリソース枯渇までの到達日数を予測するトレンド予測サービス。
 """
 
 from __future__ import annotations
@@ -164,9 +153,9 @@ def days_until_threshold(
     threshold: float,
     now: Optional[datetime] = None,
 ) -> Dict[str, Any]:
-    """「現在傾向のままなら閾値へ到達するまでの日数」(例: ディスク残量 0)。
-
-    予測不能な場合は status を引き継ぎ days=None (推測値を出さない)。
+    """
+    EN: Estimate number of days until metric value reaches critical threshold based on current trend.
+    JA: 現在の傾向が継続した場合に対象指標が危険閾値へ到達するまでの予測日数を算出する。
     """
     fc = forecast_trend(samples, field, MAX_HORIZON_DAYS, now=now)
     out: Dict[str, Any] = {

@@ -1,17 +1,10 @@
-"""[第5回追加: 監査 Phase4 / 改修1,2,3,6,7,8] メトリクス拡張 API。
+"""
+EN: Server telemetry metrics export, aggregation, baseline comparison, and forecasting router.
+JA: サーバーテレメトリメトリクスのエクスポート、粒度集計、ベースライン比較、容量予測ルーター。
 
-エクスポート (CSV/JSON) / 集計バケット (5m/1h/1d) / ベースライン比較 /
-容量予測 / 変更イベント (グラフマーカー) の 5 系統を 1 ルーターに集約する。
-(すべて「大量データをブラウザへ無制限に返さない」が最優先要件)
-
-- 権限: 閲覧系は server.metrics.read、エクスポートは server.metrics.export、
-  変更イベントの登録は server.metrics.write (いずれもロール×サーバー単位)。
-- 上限: EXPORT_MAX_ROWS / EXPORT_MAX_DAYS / AGG の MAX_BUCKETS を超える
-  要求は 422。エクスポートはさらに slowapi レート制限 (既定 10/分)。
-- 監査: エクスポート要求は監査ログ (metrics.export) へ記録し、
-  打ち切り (truncated) も detail に残す。変更イベントの登録も記録する。
-
-OS 依存処理なし (標準ライブラリ + 既存依存のみ、Windows / Ubuntu / Termux 共通)。
+Provides REST endpoints for streaming CSV/JSON/Excel metrics exports with audit logging,
+bucket aggregation (5m, 1h, 1d), comparative baseline analysis, capacity trend forecasting,
+and server change event markers.
 """
 
 from __future__ import annotations
@@ -106,7 +99,10 @@ def _validate_fields(fields_param: Optional[str]) -> List[str]:
 
 
 def _resolve_tz(tz_name: Optional[str]):
-    """指定タイムゾーンを解決。不正は UTC (明示的フォールバック)。"""
+    """
+    EN: Resolve ZoneInfo from timezone string, falling back to UTC if invalid or unspecified.
+    JA: タイムゾーン文字列からZoneInfoを解決し、無効または未指定時はUTCへフォールバックする。
+    """
     if not tz_name:
         return None, "UTC"
     try:
@@ -118,7 +114,8 @@ def _resolve_tz(tz_name: Optional[str]):
 
 
 # ──────────────────────────────────────────────────────────────
-# [改修1] CSV / JSON エクスポート (ストリーミング + 監査ログ)
+# EN: Streaming metrics export (CSV, JSON, Excel) with audit logging.
+# JA: 監査ログ記録付きストリーミングメトリクスエクスポート（CSV、JSON、Excel）。
 # ──────────────────────────────────────────────────────────────
 @router.get("/{server_id}/export")
 @limiter.limit(EXPORT_RATE_LIMIT)
@@ -137,6 +134,10 @@ async def export_metrics(
     db: AsyncSession = Depends(get_db),  # noqa: B008
     current_user=Depends(require_server_permission("server.metrics.export")),  # noqa: B008
 ):
+    """
+    EN: Stream exported server telemetry metrics in CSV, JSON (NDJSON), or Excel format.
+    JA: サーバーテレメトリメトリクスをCSV、JSON（NDJSON）、またはExcel形式でストリーミングエクスポートする。
+    """
     if format not in _EXPORT_FORMATS:
         raise HTTPException(status_code=422, detail="i18n:metrics.invalid_format")
     if granularity not in ("raw", "5m", "1h", "1d"):
@@ -193,7 +194,10 @@ async def export_metrics(
     release_bg = BackgroundTask(export_concurrency.release)
 
     async def _row_source():
-        """DB からチャンク単位で取得しつつ上限を強制する非同期ジェネレータ。"""
+        """
+        EN: Async generator streaming metric rows from database in chunks with budget bounds.
+        JA: 上限レコード数を強制しながらデータベースからチャンク単位でメトリクス行を取得する非同期ジェネレータ。
+        """
         from database import AsyncSessionLocal
 
         offset = 0
@@ -222,7 +226,8 @@ async def export_metrics(
     fmt_ext = "xlsx" if format in ("xlsx", "excel") else format
     filename = build_export_filename(server.name, lang_code, granularity, fmt_ext)
 
-    # [F-34] 複数シート構造の Excel (.xlsx) 出力
+    # EN: Multi-sheet structured Excel (.xlsx) workbook export.
+    # JA: 複数シート構造の Excel (.xlsx) ワークブック出力。
     if format in ("xlsx", "excel"):
         from fastapi import Response
         from models import AlertIncident, ServerMetricEvent
@@ -396,7 +401,8 @@ async def export_metrics(
 
 
 # ──────────────────────────────────────────────────────────────
-# [改修3] 粒度集計エンドポイント (5m / 1h / 1d、min/max/avg/p95)
+# EN: Metric granularity aggregation endpoint (5m, 1h, 1d).
+# JA: 粒度別メトリクス集約エンドポイント（5分、1時間、1日）。
 # ──────────────────────────────────────────────────────────────
 @router.get("/{server_id}/aggregate", response_model=AggregateResponseOut)
 async def get_aggregate(
@@ -410,6 +416,10 @@ async def get_aggregate(
     db: AsyncSession = Depends(get_db),  # noqa: B008
     current_user=Depends(require_server_permission("server.metrics.read")),  # noqa: B008
 ):
+    """
+    EN: Aggregate server metrics into time buckets (5m, 1h, 1d) with statistical summaries.
+    JA: サーバーメトリクスを指定粒度（5分、1時間、1日）の時間バケットに集約し統計値を返す。
+    """
     if granularity not in GRANULARITY_SECONDS:
         raise HTTPException(status_code=422, detail=f"i18n:metrics.invalid_granularity?value={granularity}")
     since, until = _resolve_range(hours, start, end)
@@ -463,7 +473,8 @@ async def get_aggregate(
 
 
 # ──────────────────────────────────────────────────────────────
-# [改修6] 比較用ベースライン (前日 / 前週 / 前月 / イベント前後)
+# EN: Baseline comparison (prev day, prev week, prev month, event).
+# JA: 比較用ベースライン（前日、前週、前月、イベント前後）。
 # ──────────────────────────────────────────────────────────────
 @router.get("/{server_id}/baseline", response_model=BaselineCompareOut)
 async def get_baseline(
@@ -477,6 +488,10 @@ async def get_baseline(
     db: AsyncSession = Depends(get_db),  # noqa: B008
     current_user=Depends(require_server_permission("server.metrics.read")),  # noqa: B008
 ):
+    """
+    EN: Compare current metrics window against a historical baseline (prev_day, prev_week, event).
+    JA: 現在のメトリクス期間を過去のベースライン（前日、前週、イベント前後）と比較する。
+    """
     if baseline not in tuple(BASELINE_PRESETS.keys()) + ("event",):
         raise HTTPException(status_code=422, detail=f"i18n:metrics.invalid_baseline?value={baseline}")
     if metric not in AGGREGATABLE_FIELDS:
@@ -545,7 +560,8 @@ async def get_baseline(
 
 
 # ──────────────────────────────────────────────────────────────
-# [改修8] 容量予測 (ディスク / メモリ / プレイヤー傾向)
+# EN: Capacity forecasting endpoint (disk, memory, player trends).
+# JA: 容量予測エンドポイント（ディスク、メモリ、プレイヤー傾向）。
 # ──────────────────────────────────────────────────────────────
 @router.get("/{server_id}/forecast", response_model=ForecastOut)
 async def get_forecast(
@@ -556,6 +572,10 @@ async def get_forecast(
     db: AsyncSession = Depends(get_db),  # noqa: B008
     current_user=Depends(require_server_permission("server.metrics.read")),  # noqa: B008
 ):
+    """
+    EN: Calculate linear capacity usage trend forecast and projected threshold dates.
+    JA: 線形回帰に基づいて容量使用傾向の予測および閾値到達予測日を算出する。
+    """
     if metric not in metrics_forecast.SUPPORTED_FORECAST_METRICS:
         raise HTTPException(status_code=422, detail=f"i18n:metrics.invalid_forecast_metric?value={metric}")
     now = datetime.now(timezone.utc)
@@ -595,7 +615,8 @@ async def get_forecast(
 
 
 # ──────────────────────────────────────────────────────────────
-# [改修7] 変更イベント (グラフマーカー) の手動登録
+# EN: Manual registration of server change event markers.
+# JA: サーバー変更イベントマーカーの手動登録。
 # ──────────────────────────────────────────────────────────────
 @router.post("/{server_id}/events", response_model=MetricEventOut, status_code=201)
 async def create_change_event(
@@ -605,11 +626,9 @@ async def create_change_event(
     db: AsyncSession = Depends(get_db),  # noqa: B008
     current_user=Depends(require_server_permission("server.metrics.write")),  # noqa: B008
 ):
-    """Minecraft 版変更 / MOD 変更 / 設定変更 / JVM 引数変更 / バックアップ復元等の
-    変更イベントを手動登録する (自動記録イベントと同じテーブル)。
-
-    作成者 (現在のユーザー名)・作成元 ("manual")・時刻 (UTC)・関連サーバーを
-    監査可能な形で記録し、監査ログにも残す。
+    """
+    EN: Manually record a significant server change event marker (version, mod, config, backup).
+    JA: サーバーの重大な変更イベント（バージョン更新、Mod追加、設定変更、バックアップ等）を手動登録する。
     """
     server = (await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))).scalars().first()
     if server is None:

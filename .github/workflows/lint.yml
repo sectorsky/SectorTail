@@ -1,39 +1,44 @@
 # ==============================================================================
-# GitHub Actions Workflow: Python Lint & Config Validation
-# Python コード品質・文法チェックおよび設定管理整合性検証ワークフロー
+# EN: GitHub Actions Workflow: Python Lint & Config Validation
+# JA: GitHub Actions ワークフロー: Python 静的解析・設定管理整合性検証
 # ==============================================================================
 name: lint
 
-# Trigger conditions / 実行トリガー
-# Runs on pushes and pull requests across all branches.
-# すべてのブランチへの push および pull_request で実行されます。
+# EN: Trigger on pushes and pull requests across all branches.
+# JA: すべてのブランチへの push および pull_request で実行されます。
 on:
   push:
   pull_request:
 
 jobs:
   python-lint:
-    # Runner environment / 実行マシン環境
     runs-on: ubuntu-latest
 
     steps:
-      # Step 1: Check out the repository source code / ソースコードの取得
+      # EN: Check out the repository source code.
+      # JA: リポジトリソースコードのチェックアウト。
       - name: Check out repository / リポジトリのチェックアウト
         uses: actions/checkout@v4
 
-      # Step 2: Install fast Python package manager 'uv' / 高速パッケージマネージャ 'uv' のセットアップ
+      # EN: Install fast Python package manager 'uv'.
+      # JA: 高速パッケージマネージャ 'uv' のセットアップ。
       - name: Set up uv / uv のセットアップ
         uses: astral-sh/setup-uv@v5
 
-      # Step 3: Run Ruff check against backend and scripts directories
-      # backend および scripts ディレクトリに対して Ruff チェックを実行
+      # EN: Run Ruff check against backend and scripts directories.
+      # JA: backend および scripts ディレクトリに対して Ruff 静的解析を実行。
       - name: Run Ruff check / Ruff による静的解析の実行
         run: uvx ruff@0.9 check backend scripts
 
-      # Step 4: Verify application info synchronization and configuration integrity
-      # SSOT (app-info.json) 同期チェックおよび設定整合性リンターの実行
+      # EN: Verify application info synchronization and configuration integrity.
+      # JA: SSOT (app-info.json) 同期チェックおよび設定整合性リンターの実行。
       - name: Run AppInfo & Config integrity checks / 設定管理整合性チェックの実行
         run: |
           uv pip install --system -r backend/requirements.txt
           python3 scripts/check_app_info_sync.py
           python3 scripts/check_config.py
+
+      # EN: Verify bilingual comments and prohibited temporary marker rules.
+      # JA: 日英2言語コメント規約および禁止表現の厳格検証。
+      - name: Run bilingual comments audit / 日英コメント規約厳格検証の実行
+        run: python3 scripts/check_comments.py --strict

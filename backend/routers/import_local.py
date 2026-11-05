@@ -1,19 +1,6 @@
-"""[今回追加: インポート刷新 Part 04] ローカル登録 API (directory / orphan)。
-
-要件 REQ-018 / REQ-019 / REQ-026 / REQ-029、全体編 §F-3-8 の確定契約どおり。
-
-POST /api/v1/import/local (201)
-  本体: {"import_type":"directory"|"orphan", "path":"...", "target_server_name"?,
-         "server_type"?, "mc_version"?, "assigned_port"?, "max_memory"?,
-         "min_memory"?, "eula_accepted"?}
-  - directory: 既存ディレクトリをスキャン・検証して登録。稼働中は 409 IMPORT_DIR_RUNNING。
-  - orphan: SERVERS_DIR 直下のみ許可 (現行 orphan_out_of_root 判定を踏襲)。
-  - import_sessions 行を import_type=directory|orphan で作成 → import_tasks 生成
-    → run_import_phase4 起動 (upload フェーズはスキップ。§F-2〔判断 H-01〕)。
-  - 同名は自動上書きせず 409 IMPORT_NAME_IN_USE (ユーザー判断)。
-
-スコープ外 (P2 厳守): コミット API・GC・通知配線は Part 05。旧 API の廃止は Part 06。
-エラーは §F-3 の安定コード形式 (code / i18n_key / params)。
+"""
+EN: Local server registration router handling directory scans and unmanaged orphan server imports.
+JA: ディレクトリスキャンおよび未管理孤立サーバーのローカル登録を処理するインポートルーター。
 """
 
 from __future__ import annotations
@@ -40,16 +27,20 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
-# import_sessions と同じ理由で、依存関数は単一インスタンスを使い回す
-# (テストの dependency_overrides で差し替え可能にするため)。
+# EN: Reuse single permission dependency instance to support test dependency overrides.
+# JA: テスト時の dependency_overrides 差し替えを可能にするため、権限依存インスタンスを再利用する。
 _REQUIRE_CREATE = require_permission("server.create")
 
-# 稼働中とみなすサーバーステータス (stopped 以外は稼働/遷移中として拒否)
+# EN: Active server statuses treated as in-use/transitioning (any state other than stopped is rejected).
+# JA: 稼働中または状態遷移中とみなすサーバーステータス（stopped 以外は重複登録を拒否）。
 _RUNNING_STATUSES = ("running", "starting", "stopping", "restarting")
 
 
 def _resolve_path(raw_path: str) -> Path:
-    """入力パスを解決する。相対パスは SERVERS_DIR 基準で解決し逸脱を拒否する。解決不能・未入力は 400 IMPORT_VALIDATION。"""
+    """
+    EN: Resolve directory path, enforcing boundary within configured servers root directory.
+    JA: 入力パスを検証解決し、設定されたサーバー基底ディレクトリの境界内であることを検証する。
+    """
     raw = (raw_path or "").strip()
     if not raw:
         raise svc._err(400, "IMPORT_VALIDATION", "api.import.invalid_request", {"reason": "path_required"})
@@ -69,7 +60,10 @@ def _resolve_path(raw_path: str) -> Path:
 
 
 async def _registered_server_at(db: AsyncSession, dir_path: Path) -> Optional[MinecraftServer]:
-    """同一ディレクトリが既に登録済みかを返す (稼働中判定にも使用)。"""
+    """
+    EN: Check whether directory path is already registered by an existing server instance.
+    JA: 指定されたディレクトリパスが既存のサーバーインスタンスに登録済みかを判定する。
+    """
     result = await db.execute(select(MinecraftServer))
     for server in result.scalars().all():
         if not server.directory:
@@ -88,7 +82,10 @@ async def import_local(
     db: DbSession,
     current_user: Annotated[User, Depends(_REQUIRE_CREATE)],
 ):
-    """既存ディレクトリ / Orphan を共通 Session 基盤経由で登録する (REQ-018)。"""
+    """
+    EN: Register existing local directory or orphan server through import session pipeline.
+    JA: 既存ディレクトリまたは孤立サーバーをインポートセッション基盤経由で登録する。
+    """
     import_type = str(body.get("import_type") or "").lower()
     if import_type not in ("directory", "orphan"):
         raise svc._err(
@@ -100,7 +97,8 @@ async def import_local(
 
     dir_path = _resolve_path(str(body.get("path") or body.get("directory") or ""))
 
-    # orphan は SERVERS_DIR 直下のみ許可 (現行 orphan_out_of_root 判定を踏襲)
+    # EN: Enforce orphan server directories to reside directly within root servers directory.
+    # JA: 孤立サーバーのディレクトリはサーバー基底ディレクトリ直下に存在することを検証する。
     if import_type == "orphan":
         base = Path(settings.SERVERS_DIR).resolve()
         if dir_path == base or base not in dir_path.parents:
@@ -111,7 +109,8 @@ async def import_local(
             400, "IMPORT_VALIDATION", "api.import.invalid_request", {"reason": "dir_not_found", "path": str(dir_path)}
         )
     try:
-        # 読み取り権限の事前確認 (現行 TSK-BUG-B の考え方を踏襲)
+        # EN: Pre-validate directory read permissions to fail early on restricted access.
+        # JA: 権限不足時に早期エラーを返すため、ディレクトリ読み取り権限を事前確認する。
         with os.scandir(dir_path):
             pass
     except PermissionError:
@@ -119,14 +118,16 @@ async def import_local(
             403, "IMPORT_FORBIDDEN", "api.import.invalid_request", {"reason": "dir_permission_denied"}
         ) from None
 
-    # 登録済みディレクトリの拒否と稼働中拒否 (409 IMPORT_DIR_RUNNING)
+    # EN: Reject already registered directories, especially when target server is currently running.
+    # JA: 登録済みディレクトリの重複登録を拒絶し、対象が稼働中の場合は競合エラーを送出する。
     existing = await _registered_server_at(db, dir_path)
     if existing is not None:
         if (existing.status or "stopped") in _RUNNING_STATUSES or (existing.status or "") != "stopped":
             raise svc._err(409, "IMPORT_DIR_RUNNING", "api.import.dir_running", {"path": str(dir_path)})
         raise svc._err(409, "IMPORT_NAME_IN_USE", "api.import.name_in_use", {"name": existing.name})
 
-    # サーバー種別の検証
+    # EN: Validate requested Minecraft server platform type.
+    # JA: 指定された Minecraft サーバー種別の有効性を検証する。
     server_type = str(body.get("server_type") or "").strip().lower()
     if server_type and server_type not in ALLOWED_SERVER_TYPES:
         raise svc._err(
@@ -136,14 +137,16 @@ async def import_local(
             {"reason": "invalid_server_type", "server_type": server_type},
         )
 
-    # 名前の決定 (ユーザー指定 > ディレクトリ名。自動改名しない。REQ-013)
+    # EN: Resolve unique target server name without automatic renaming.
+    # JA: 自動改名は行わず、指定名またはディレクトリ名から一意なサーバー名を決定する。
     name = str(body.get("target_server_name") or body.get("name") or "").strip() or dir_path.name
     if not name:
         raise svc._err(400, "IMPORT_VALIDATION", "api.import.invalid_request", {"reason": "name_empty"})
     if await svc._is_name_in_use(db, name):
         raise svc._err(409, "IMPORT_NAME_IN_USE", "api.import.name_in_use", {"name": name})
 
-    # ポート予約 (REQ-014。既存の予約機構を再利用)
+    # EN: Reserve required primary and secondary ports for server type.
+    # JA: サーバー種別に応じたメインポートおよび追加ポートを予約する。
     preferred = body.get("assigned_port") or body.get("port")
     try:
         preferred_port = int(preferred) if preferred is not None else None
@@ -151,7 +154,8 @@ async def import_local(
         raise svc._err(409, "IMPORT_PORT_UNAVAILABLE", "api.import.port_unavailable", {"port": preferred}) from None
     port, port_secondary = await svc.reserve_port(db, server_type or "vanilla", preferred_port)
 
-    # import_sessions 行の作成 (upload 系フェーズをスキップするため commit_requested=True)
+    # EN: Initialize import session record (skipping upload phase since files already exist locally).
+    # JA: ローカルにファイルが実在するためアップロードをスキップしたインポートセッション行を作成する。
     config = {
         "server_type": server_type,
         "mc_version": str(body.get("mc_version") or ""),
@@ -191,7 +195,8 @@ async def import_local(
         logger.error("local インポートセッションの作成に失敗しました", exc_info=True)
         raise svc._err(500, "IMPORT_INTERNAL", "api.import.internal_error", {}) from None
 
-    # Phase 4 を起動する (一回性は config_json.phase4_dispatched で保証〔補完 C-20〕)
+    # EN: Dispatch post-upload extraction and registration pipeline (idempotently guarded).
+    # JA: ファイル展開・サーバー登録パイプラインを起動する（重複起動は設定フラグで防止）。
     task_id = await svc.maybe_dispatch_phase4(session.id)
     await db.refresh(session)
     return {"id": session.id, "status": session.status, "task_id": task_id}
@@ -202,7 +207,10 @@ async def list_local_directories(
     *, db: DbSession,
     current_user: Annotated[User, Depends(_REQUIRE_CREATE)],
 ):
-    """SERVERS_DIR 直下の未登録ディレクトリ一覧を返す (REQ-003 / REQ-004)。"""
+    """
+    EN: List unregistered directories directly located under root servers directory.
+    JA: サーバー基底ディレクトリ直下の未登録ディレクトリ一覧を返す。
+    """
     base = Path(settings.SERVERS_DIR).resolve()
     if not base.exists():
         try:
@@ -216,7 +224,8 @@ async def list_local_directories(
         logger.warning("SERVERS_DIR の走査に失敗しました: %s", base, exc_info=True)
         raise svc._err(500, "IMPORT_DIRECTORY_LIST_FAILED", "api.import.directory_list_failed", {}) from None
 
-    # 既存登録済みサーバーの directory を resolved path で取得
+    # EN: Collect resolved directory paths of all registered servers.
+    # JA: 既存登録済みサーバーの解決済みディレクトリパス一覧を取得する。
     result = await db.execute(select(MinecraftServer.directory))
     registered_paths: set[Path] = set()
     for row in result.all():
@@ -232,10 +241,12 @@ async def list_local_directories(
             if not entry.is_dir(follow_symlinks=True):
                 continue
             entry_path = Path(entry.path).resolve()
-            # SERVERS_DIR 外へ解決されるシンボリックリンクは除外 (REQ-003 / 〔C-15〕)
+            # EN: Exclude symbolic links resolving outside servers root directory.
+            # JA: サーバー基底ディレクトリ外へ解決されるシンボリックリンクを除外する。
             if entry_path == base or base not in entry_path.parents:
                 continue
-            # 既存登録済みディレクトリは除外 (REQ-003)
+            # EN: Exclude directories already managed by existing servers.
+            # JA: 既存サーバーに登録済みのディレクトリを除外する。
             if entry_path in registered_paths:
                 continue
             items.append(
@@ -247,6 +258,7 @@ async def list_local_directories(
         except OSError:
             continue
 
-    # 大小文字を区別しない名前順でソート (REQ-003 / 〔C-12〕)
+    # EN: Sort candidate directory items alphabetically (case-insensitive).
+    # JA: 候補ディレクトリ一覧を大文字小文字を区別せずアルファベット順にソートする。
     items.sort(key=lambda x: x["name"].lower())
     return {"items": items}

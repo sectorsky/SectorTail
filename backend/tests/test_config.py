@@ -1,27 +1,6 @@
 """
-backend/tests/test_config.py — SectorTail 設定管理・検証基盤のユニットテスト
-
-検証項目:
-  1. Settings デフォルト値・SSOT 遵守
-     - APP_NAME が data/app-info.json から自動反映されること
-     - MFA_ISSUER_NAME が未設定時に APP_NAME にフォールバックすること
-  2. バリデーション & 境界値
-     - ポート番号 (1〜65535) の範囲検証
-     - 正の整数設定値 (JWT 有効期限、バックアップ保持数など) の 0 以下拒否
-     - レート制限 (0 = 無制限) の非負数検証
-     - PROXY_TRUSTED_HOSTS の空白除去・正規化
-     - CORS_ORIGINS のカンマ区切り文字列デコード
-     - DATABASE_URL の sqlite:// -> sqlite+aiosqlite:// 自動正規化
-  3. セキュリティ (SECRET_KEY)
-     - 既定プレースホルダー検知 (is_default_secret)
-     - ランダム生成キーの受付
-  4. scripts/init_env.py の冪等性 & 安全生成
-     - .env が存在しない場合の新設とランダムキー生成
-     - 既存 .env の保護 (上書き防止)
-  5. scripts/check_config.py 整合性チェッカー
-     - 現在のリポジトリ状態でエラーゼロパス
-     - SSOT 違反 (.env.example への APP_NAME 混入) 検知
-     - 秘密情報公開 (NEXT_PUBLIC_SECRET 等) 検知
+EN: Unit tests for application settings configuration, environment parsing, and validation checks.
+JA: アプリケーション設定管理、環境変数パース、およびバリデーションの単体テスト。
 """
 
 from pathlib import Path
@@ -35,7 +14,10 @@ from backend.core.config import APP_NAME, Settings
 
 
 def test_settings_default_values_and_ssot():
-    """Settings のデフォルト値が SSOT (data/app-info.json) に準拠していることを検証。"""
+    """
+    EN: Verify that default settings adhere to SSOT configuration in app-info.json.
+    JA: Settingsのデフォルト値がapp-info.jsonのSSOTに準拠していることを検証する。
+    """
     s = Settings(_env_file=None)
     assert s.APP_NAME == APP_NAME
     assert s.APP_NAME == "SectorTail"
@@ -50,7 +32,10 @@ def test_settings_default_values_and_ssot():
 
 
 def test_settings_mfa_issuer_fallback():
-    """MFA_ISSUER_NAME が空文字列の場合は APP_NAME にフォールバックすること。"""
+    """
+    EN: Verify that MFA_ISSUER_NAME falls back to APP_NAME when empty.
+    JA: MFA_ISSUER_NAMEが空文字列の場合はAPP_NAMEにフォールバックすることを検証する。
+    """
     s = Settings(MFA_ISSUER_NAME="")
     assert s.MFA_ISSUER_NAME == "SectorTail"
 
@@ -59,7 +44,10 @@ def test_settings_mfa_issuer_fallback():
 
 
 def test_settings_port_range_validation():
-    """ポート番号が 1〜65535 の範囲外である場合に ValidationError となること。"""
+    """
+    EN: Verify that port numbers outside 1-65535 trigger ValidationError.
+    JA: ポート番号が1〜65535の範囲外である場合にValidationErrorとなることを検証する。
+    """
     # 正常値
     s1 = Settings(APP_PORT=1, SFTP_PORT=65535)
     assert s1.APP_PORT == 1
@@ -81,7 +69,10 @@ def test_settings_port_range_validation():
 
 
 def test_settings_positive_integers_validation():
-    """正の整数が要求されるフィールドに 0 や負数を指定した場合に ValidationError となること。"""
+    """
+    EN: Verify that zero or negative values in positive-integer fields trigger ValidationError.
+    JA: 正の整数が要求されるフィールドに0や負数を指定した場合にValidationErrorとなることを検証する。
+    """
     for field in ("JWT_EXPIRE_MINUTES", "BACKUP_MAX_COUNT", "METRICS_INTERVAL_SECONDS", "IMPORT_MAX_SESSIONS"):
         with pytest.raises(ValidationError):
             Settings(**{field: 0})
@@ -91,7 +82,10 @@ def test_settings_positive_integers_validation():
 
 
 def test_settings_rate_limit_non_negative_validation():
-    """IMPORT_UPLOAD_RATE_LIMIT_BYTES は 0 (無制限) を許容し、負数は拒否すること。"""
+    """
+    EN: Verify that rate limit accepts 0 for unlimited and rejects negative numbers.
+    JA: レート制限設定が0（無制限）を許容し負数を拒否することを検証する。
+    """
     s0 = Settings(IMPORT_UPLOAD_RATE_LIMIT_BYTES=0)
     assert s0.IMPORT_UPLOAD_RATE_LIMIT_BYTES == 0
 
@@ -103,13 +97,19 @@ def test_settings_rate_limit_non_negative_validation():
 
 
 def test_settings_proxy_trusted_hosts_normalization():
-    """PROXY_TRUSTED_HOSTS の前後の空白が正規化されること。"""
+    """
+    EN: Verify that whitespace around PROXY_TRUSTED_HOSTS items is normalized.
+    JA: PROXY_TRUSTED_HOSTSの前後の空白が正規化されることを検証する。
+    """
     s = Settings(PROXY_TRUSTED_HOSTS=" 127.0.0.1 , ::1 , 192.168.1.10 ")
     assert s.PROXY_TRUSTED_HOSTS == "127.0.0.1,::1,192.168.1.10"
 
 
 def test_settings_cors_origins_parsing():
-    """CORS_ORIGINS がカンマ区切り文字列でも List[str] でも正しくパースされること。"""
+    """
+    EN: Verify that CORS_ORIGINS parses comma-separated strings and lists accurately.
+    JA: CORS_ORIGINSがカンマ区切り文字列でもリストでも正しくパースされることを検証する。
+    """
     s_str = Settings(CORS_ORIGINS="http://localhost:3000, https://sectortail.example.com ")
     assert s_str.CORS_ORIGINS == ["http://localhost:3000", "https://sectortail.example.com"]
 
@@ -118,7 +118,10 @@ def test_settings_cors_origins_parsing():
 
 
 def test_settings_database_url_normalization():
-    """sqlite:// ドライバ URL が sqlite+aiosqlite:// に自動変換されること。"""
+    """
+    EN: Verify that sqlite:// URLs are automatically normalized to async sqlite+aiosqlite://.
+    JA: sqlite://ドライバURLが非同期用sqlite+aiosqlite://に自動変換されることを検証する。
+    """
     s_sqlite = Settings(DATABASE_URL="sqlite:///./data/test.db")
     assert s_sqlite.DATABASE_URL == "sqlite+aiosqlite:///./data/test.db"
 
@@ -127,7 +130,10 @@ def test_settings_database_url_normalization():
 
 
 def test_settings_secret_key_security_check():
-    """既知のプレースホルダーは is_default_secret == True となり、十分なランダムキーは False となること。"""
+    """
+    EN: Verify detection of default insecure placeholder secret keys.
+    JA: デフォルトの危険なプレースホルダー秘密鍵が正しく検知されることを検証する。
+    """
     s_default = Settings(SECRET_KEY="sectortail-secret-key-please-change-in-production")
     assert s_default.is_default_secret is True
 
@@ -142,7 +148,10 @@ def test_settings_secret_key_security_check():
 
 
 def test_init_env_lifecycle(tmp_path: Path, monkeypatch):
-    """scripts/init_env.py の初回生成と既存ファイル保護 (冪等性) を検証。"""
+    """
+    EN: Verify initial environment generation and non-destructive idempotency.
+    JA: 環境設定スクリプトの初回生成と既存ファイル保護（冪等性）を検証する。
+    """
     env_file = tmp_path / ".env"
     example_file = tmp_path / ".env.example"
 
@@ -174,13 +183,19 @@ def test_init_env_lifecycle(tmp_path: Path, monkeypatch):
 
 
 def test_check_config_current_repository_passes():
-    """現在のリポジトリに対して check_config.check_configuration() が 0 件エラーでパスすること。"""
+    """
+    EN: Verify that check_config passes with zero errors on current repository.
+    JA: 現在のリポジトリに対してcheck_configがエラー0件でパスすることを検証する。
+    """
     errors = check_config.check_configuration()
     assert errors == [], f"Unexpected config check errors: {errors}"
 
 
 def test_check_config_detects_ssot_violation(tmp_path: Path, monkeypatch):
-    """APP_NAME が .env.example に混入した場合に SSOT 違反として検出されること。"""
+    """
+    EN: Verify that check_config detects hardcoded SSOT values in sample env files.
+    JA: サンプル環境ファイル内にSSOT値が混入した場合に正しく検出されることを検証する。
+    """
     fake_example = tmp_path / ".env.example"
     fake_example.write_text(
         "APP_NAME=SectorTail\n"
@@ -194,7 +209,10 @@ def test_check_config_detects_ssot_violation(tmp_path: Path, monkeypatch):
 
 
 def test_check_config_detects_sensitive_public_var(tmp_path: Path, monkeypatch):
-    """NEXT_PUBLIC_* に機密キーワードが含まれている場合にセキュリティ警告として検出されること。"""
+    """
+    EN: Verify that check_config detects sensitive tokens in public frontend variables.
+    JA: 公開フロントエンド変数に機密キーワードが含まれる場合に警告されることを検証する。
+    """
     fake_example = tmp_path / ".env.example"
     fake_example.write_text(
         "NEXT_PUBLIC_ADMIN_SECRET_TOKEN=abc\n",

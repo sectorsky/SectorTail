@@ -1,24 +1,19 @@
 'use client'
+
 /**
- * [F-152] 過去ビルドの Service Worker / Cache Storage の確実なパージ。
- *
- * 背景 (不具合⑤): 現行ソースでは SW 登録コードは削除済みだが、Service
- * Worker はオリジン単位でブラウザに永続する。過去に SW が登録されていた
- * 端末 (特に LAN IP オリジン http://192.168.x.x:3000 は localhost と別
- * オリジンのため片方だけ汚染される) では、旧 SW + 旧
- * controllerchange→location.reload() コードにより永続的な再読み込み
- * ループ (=「ずっと読み込み中」) が発生し得た。
- *
- * 本コンポーネントは初回マウント時に 1 回だけ全 SW 登録を解除し、
- * Cache Storage を全削除する (実行済みフラグは localStorage に保持)。
- * HTTPS 必須の SW を「使う」のではなく「捨てる」ことで、HTTP の LAN IP
- * アクセスでも安定動作させる方針 (不具合⑤の別アプローチ多層防御の一環)。
+ * EN: Client utility purging stale Service Worker registrations and Cache Storage instances once on startup.
+ * JA: 起動時に古い Service Worker 登録および Cache Storage インスタンスを確実にパージするユーティリティ。
  */
+
 import { useEffect } from 'react'
 
 const PURGE_FLAG = 'sector-tail-sw-purged'
 const PURGE_VERSION = 'v1'
 
+/**
+ * EN: SwCleanup unregisters persistent service workers to prevent cache pollution and reload loops.
+ * JA: 永続化された Service Worker を解除し、キャッシュ汚染や無限リロードループを防止します。
+ */
 export default function SwCleanup() {
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return

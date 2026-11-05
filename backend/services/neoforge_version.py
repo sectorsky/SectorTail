@@ -1,47 +1,6 @@
 """
-NeoForge バージョン文字列ハンドリングの専用ヘルパー。
-
-NeoForge のバージョン体系は 2026 年の Minecraft 26.1 リリースを境に二系統に分かれた。
-NeoForged 公式の versioning ドキュメント
-(https://docs.neoforged.net/docs/gettingstarted/versioning/) に基づき、本モジュールでは
-両系列を NeoForge 領域に閉じた形で取り扱う。
-
-旧系列 (Minecraft 1.x.y 対応, NeoForge major < 26)
------------------------------------------------------
-NeoForge version format::
-
-    <MC_MINOR>.<MC_PATCH>.<BUILD>(-prerelease)?
-
-例:
-    21.1.95         -> Minecraft 1.21.1
-    20.4.237        -> Minecraft 1.20.4
-    21.4.123-beta   -> Minecraft 1.21.4
-
-MC patch (= parts[1]) が 0 の場合は "1.<MC_MINOR>" とする。
-
-新系列 (Minecraft calver, NeoForge major >= 26)
-------------------------------------------------
-Minecraft 26.1 以降は calver-inspired な ``<year>.<release>.<patch>`` に変わり、
-NeoForge も MC バージョン番号をフルに埋め込む形に変更されている。
-NeoForge version format::
-
-    <MC_YEAR>.<MC_RELEASE>.<MC_PATCH>.<NF_BUILD>(-prerelease)?
-
-例 (NeoForged Maven 上の実在バージョン):
-    26.1.0.5-beta   -> Minecraft 26.1
-    26.1.1.5-beta   -> Minecraft 26.1.1 (1st hotfix)
-    26.1.2.71       -> Minecraft 26.1.2 (2nd hotfix)
-    26.2.0.6-beta   -> Minecraft 26.2
-
-MC patch (= parts[2]) が 0 の場合は "<MC_YEAR>.<MC_RELEASE>" とする
-(MC 自体が patch 番号を省略するため)。
-
-判定境界
----------
-NeoForge major (= parts[0]) が **26 以上** を新系列とみなす。
-NeoForge プロジェクトは 26.0 系列を発行せず、calver は 26.1 から始まるが、
-将来 26 系で別の patch 体系が登場しても、major>=26 で安全に新系列へ倒せるよう
-"26 以上" を境界に採用している。
+EN: NeoForge version sorting and compatibility helper functions for version selection menus.
+JA: バージョン選択メニュー用の NeoForge バージョンソートおよび互換性判定ヘルパー関数群。
 """
 
 from __future__ import annotations
@@ -137,15 +96,8 @@ def derive_mc_version(neoforge_version: str) -> Optional[str]:
 
 def mc_version_sort_key(mc_version: str) -> Tuple[int, ...]:
     """
-    Minecraft バージョン文字列を NeoForge ドリルダウン上で並べるためのソートキー。
-
-    新系列 ("26.1", "26.1.2", "26.2" など) と
-    旧系列 ("1.21.1", "1.20.4" など) を同じ基準で扱う:
-        - 旧系列は先頭の "1." を落として比較する (1.21.1 -> (21, 1))
-        - 新系列はそのままタプル化する          (26.1.2 -> (26, 1, 2))
-
-    こうすると数値タプル比較で新系列 (>= 26) が旧系列 (<= 25) より大きくなり、
-    降順ソート時に「新系列が上、旧系列が下」という直感的な並びになる。
+    EN: Calculate semantic version sort key for Minecraft version strings in NeoForge compatibility lists.
+    JA: NeoForge 互換性リストにおいて Minecraft バージョン文字列を正しく並べるためのソートキーを算出する。
     """
     if not mc_version:
         return (0,)

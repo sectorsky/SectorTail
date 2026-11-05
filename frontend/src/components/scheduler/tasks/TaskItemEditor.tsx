@@ -1,38 +1,10 @@
-/**
- * スケジューラ「タスク」タブ拡張 — 単一タスク行エディター。
- *
- * 構成:
- *  ┌─ 並び順 / 削除 操作 ─┐
- *  │  [分類プルダウン] → [タスク種別プルダウン]                   │
- *  │  [動的フォーム (TaskDynamicForm)]                            │
- *  │  [共通メタ (TaskCommonMetaEditor)]                            │
- *
- * - 分類未選択時はタスク一覧プルダウンを disabled
- * - 分類変更時に taskType をリセット (params もスキーマに合わせて再構築)
- * - タスク未選択時はフォーム非表示 (= プレースホルダー)
- * - 危険度バッジ表示 (danger / caution)
- * - サーバー単位画面 (context=server) ではサーバー選択フィールドを隠す
- *
- * [第3回追加]
- *  - credentials / schedulerProfiles / discordTemplates を TaskDynamicForm に伝搬
- *  - onParamsReplace を提供 (テンプレ適用で複数 params をまとめて差し替える)
- *
- * [今回不具合修正]
- *  - 旧実装では「分類値」を task.task_type から派生 (categoryOfTask) でしか
- *    持っておらず、task_type が空のままカテゴリだけ選んでも値が保存されず、
- *    タスク種別プルダウンが永久に非活性 / 候補空となる不具合があった。
- *  - これを修正するため、コンポーネント内に "選択中の分類" を独立した
- *    ローカル state (selectedCategory) として保持する。
- *  - 外部から task.task_type が変わった場合 (編集モード初期化 / リセット時)
- *    にも追従するよう、useEffect で derivedCategory に同期する。
- *  - サーバー単位画面 / グローバル画面いずれでも同じ TaskItemEditor が
- *    使われており、双方で同じバグが出ていたため、ここを直すと両方で
- *    解消される。
- *  - disabled 判定もシンプルに `!currentCategory` に整理。
- *  - 分類は選んだが該当タスクが0件 (capability filter / context filter で
- *    候補が無い) の場合に、専用のヒントを表示する。
- */
 'use client'
+
+/**
+ * EN: Single scheduler task item editor combining category selection, dynamic forms, and common metadata.
+ * JA: カテゴリ選択、動的パラメータフォーム、および共通メタ設定を統合したタスクエディター。
+ */
+
 import { ArrowDown, ArrowUp, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 
@@ -67,11 +39,20 @@ interface Props {
   taskDefs: TaskDefinition[]
   servers: any[]
   backupProfiles: any[]
-  /** [第3回] Discord 資格情報セット (全体 + サーバー専用 マージ済み) */
+  /**
+   * EN: Registered Discord credential sets.
+   * JA: 登録済み Discord 資格情報セット一覧。
+   */
   credentials: DiscordCredentialSetSafe[]
-  /** [第3回] スケジューラープロファイル一覧 */
+  /**
+   * EN: Available scheduler profiles.
+   * JA: 利用可能なスケジューラープロファイル一覧。
+   */
   schedulerProfiles: SchedulerProfileLite[]
-  /** [第3回] Discord テンプレート定義 */
+  /**
+   * EN: Predefined Discord message templates.
+   * JA: 定型 Discord メッセージテンプレート定義一覧。
+   */
   discordTemplates: DiscordTemplateDef[]
   onChange: (patch: Partial<SchedulerTaskItem>) => void
   onMove: (dir: -1 | 1) => void

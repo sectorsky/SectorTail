@@ -1,7 +1,6 @@
-"""[F-101/F-103/F-204] トレーリングスラッシュ 307 根絶・401 i18n 化・CSV ヘッダー i18n のテスト。
-
-pytest プラグイン (pytest-asyncio 等) に依存しないよう、ASGI 呼び出しは
-asyncio.run() で包んだ同期テストとして実装する。
+"""
+EN: Tests eliminating trailing-slash 307 redirects and verifying authentication i18n localization.
+JA: 末尾スラッシュによる307リダイレクト排除および認証エラーi18nローカライズのテスト。
 """
 
 import asyncio
@@ -23,7 +22,7 @@ def _request(method: str, path: str):
     return asyncio.run(_call())
 
 
-# [F-101] スラッシュ有り/無しの双方で 307 リダイレクトが発生せず、
+# [] スラッシュ有り/無しの双方で 307 リダイレクトが発生せず、
 # 未認証リクエストが直接 401 を返すこと (主要ルートを網羅)。
 @pytest.mark.parametrize(
     "path",
@@ -54,7 +53,7 @@ def test_no_trailing_slash_redirect(path):
     assert res.status_code == 401
 
 
-# [F-103] トークン欠落時の 401 detail が i18n キー形式であること
+# [] トークン欠落時の 401 detail が i18n キー形式であること
 # (FastAPI 既定の英語 "Not authenticated" を返さない)。
 def test_unauthenticated_detail_is_i18n_key():
     res = _request("GET", "/api/servers")
@@ -62,7 +61,7 @@ def test_unauthenticated_detail_is_i18n_key():
     assert res.json()["detail"] == "i18n:auth.not_authenticated"
 
 
-# [F-101] POST も同様 (307 経由だとブラウザが Authorization ヘッダーを剥奪する)。
+# [] POST も同様 (307 経由だとブラウザが Authorization ヘッダーを剥奪する)。
 def test_create_server_post_no_redirect():
     for path in ("/api/servers", "/api/servers/"):
         res = _request("POST", path)
@@ -70,7 +69,7 @@ def test_create_server_post_no_redirect():
         assert res.status_code == 401
 
 
-# [F-204] 通知 CSV ヘッダーの言語切替 (i18n_helper 経由の解決)。
+# [] 通知 CSV ヘッダーの言語切替 (i18n_helper 経由の解決)。
 def test_notification_csv_headers_i18n():
     from services.i18n_helper import translate
 

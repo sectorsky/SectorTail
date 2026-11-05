@@ -1,17 +1,6 @@
-"""SectorTail プログラム更新・オフラインZIP手動更新・ロールバックサービス。
-
-主な責務:
-  1. GitHub Releases API による最新リリース確認 (キャッシュ・404未公開耐性・オフライン耐性)
-  2. オフライン環境向けの手動 `.zip` アップロード事前検査 (`inspect_uploaded_update_zip`)
-  3. 共通の安全更新パイプライン (オンライン更新 / 手動ZIP更新 共通):
-     - Step 0: プリフライト検査 (稼働サーバー停止連携・競合タスク・node/npm・空き容量500MB)
-     - Step 1: ホワイトリスト軽量スナップショット退避 (最大2世代保持)
-     - Step 2: アーカイブ取得・検証・安全展開 + 依存定義ハッシュ記録
-     - Step 3: 保護対象を維持したクリーン同期適用
-     - Step 4: スマート依存関係更新 (ハッシュ比較によるオフライン通信スキップ) & フロントエンドビルド
-     - Step 2〜4 失敗時の自動ロールバック (プロセス継続稼働)
-     - Step 5: 完了記録・3秒待機・終了コード 42 による再起動トリガー
-  4. バックアップ世代からの手動ロールバック (`start_rollback`)
+"""
+EN: System update pipeline service coordinating online/offline updates, preflight checks, and rollback.
+JA: オンライン/オフライン更新、事前検証、およびロールバックを統括するシステム更新パイプラインサービス。
 """
 
 from __future__ import annotations
@@ -136,7 +125,10 @@ def _resolve_root(project_root: Optional[Path] = None) -> Path:
 
 
 def get_current_version(project_root: Optional[Path] = None) -> str:
-    """`data/app-info.json` から現在のアプリケーションバージョンを取得する。"""
+    """
+    EN: Read current application version string from SSOT data/app-info.json.
+    JA: バージョン情報正本 (data/app-info.json) から現在のアプリケーションバージョンを取得する。
+    """
     root = _resolve_root(project_root)
     app_info_path = root / "data" / "app-info.json"
     if app_info_path.is_file():
@@ -151,7 +143,10 @@ def get_current_version(project_root: Optional[Path] = None) -> str:
 
 
 def normalize_version(raw: str) -> str:
-    """先頭の `v` / `V` や前後の空白を除去してバージョン文字列を正規化する。"""
+    """
+    EN: Normalize version string stripping leading 'v' prefix and whitespace.
+    JA: 先頭の 'v' 接頭辞および前後の空白文字を除去してバージョン文字列を正規化する。
+    """
     cleaned = (raw or "").strip()
     if cleaned.startswith(("v", "V")) and len(cleaned) > 1 and cleaned[1].isdigit():
         cleaned = cleaned[1:]
@@ -186,7 +181,10 @@ def _semver_sort_key(raw: str) -> tuple[tuple[int, ...], int, tuple[tuple[int, A
 
 
 def compare_versions(candidate: str, current: str) -> int:
-    """`candidate` と `current` を比較し、新しいなら `1`、同一なら `0`、古いなら `-1` を返す。"""
+    """
+    EN: Compare candidate version against current, returning 1 (newer), 0 (equal), or -1 (older).
+    JA: 候補バージョンと現在バージョンを比較し、新しいなら 1、等しいなら 0、古いなら -1 を返す。
+    """
     k_cand = _semver_sort_key(candidate)
     k_curr = _semver_sort_key(current)
     if k_cand > k_curr:
@@ -197,7 +195,10 @@ def compare_versions(candidate: str, current: str) -> int:
 
 
 def is_newer_version(candidate: str, current: str) -> bool:
-    """`candidate` が `current` より新しいバージョンであれば True。"""
+    """
+    EN: Determine whether candidate version is strictly newer than current version.
+    JA: 候補バージョンが現在のバージョンより真に新しいかを判定する。
+    """
     return compare_versions(candidate, current) > 0
 
 
@@ -209,12 +210,18 @@ def invalidate_update_cache() -> None:
 
 
 def get_update_job_status() -> dict[str, Any]:
-    """現在または直近の更新/ロールバックジョブの状態スナップショットを返す。"""
+    """
+    EN: Return status snapshot of active or most recent system update/rollback execution job.
+    JA: 現在実行中または直近のシステム更新/ロールバックジョブの状態スナップショットを返す。
+    """
     return dict(_active_update_state)
 
 
 async def wait_for_active_job(timeout: float = 60.0) -> Optional[dict[str, Any]]:
-    """実行中の非同期更新/ロールバックタスクがあれば完了まで待機する (テスト・制御用)。"""
+    """
+    EN: Await completion of active background update or rollback task if running.
+    JA: 実行中の非同期更新またはロールバックタスクがあれば完了まで待機する。
+    """
     task = _active_job_task
     if task is not None and not task.done():
         await asyncio.wait_for(asyncio.shield(task), timeout=timeout)
@@ -230,7 +237,10 @@ def _set_job_state(**updates: Any) -> None:
 
 
 async def get_running_server_ids(db: Optional[AsyncSession] = None) -> list[str]:
-    """現在稼働中 (running / starting / stopping) の Minecraft サーバー ID 一覧を返す。"""
+    """
+    EN: Return list of Minecraft server IDs currently in active state (running, starting, stopping).
+    JA: 現在稼働中（running / starting / stopping）の Minecraft サーバー ID 一覧を返す。
+    """
     running_ids: set[str] = set()
     for srv_id, proc in MinecraftManager.all().items():
         if getattr(proc, "status", None) in ("running", "starting", "stopping"):
@@ -264,7 +274,10 @@ async def _find_conflicting_tasks(
     *,
     exclude_task_id: Optional[str] = None,
 ) -> list[str]:
-    """実行中の重要バックグラウンドタスク・インポートセッションがあれば説明リストを返す。"""
+    """
+    EN: Check for active background operations that conflict with update execution.
+    JA: 更新実行と競合する実行中の重要バックグラウンドタスクやセッションを探索する。
+    """
     conflicts: list[str] = []
     for t in TaskManager.list_all():
         if t.id == exclude_task_id:
@@ -295,14 +308,20 @@ async def _find_conflicting_tasks(
 
 
 def _resolve_build_tools() -> tuple[Optional[str], Optional[str]]:
-    """PATH 上の `node` および `npm` 実行ファイルを解決する。"""
+    """
+    EN: Discover node and npm executable binaries on system PATH.
+    JA: システム PATH 上の node および npm 実行バイナリを解決する。
+    """
     node_bin = shutil.which("node")
     npm_bin = shutil.which("npm")
     return node_bin, npm_bin
 
 
 def _get_free_disk_bytes(target_dir: Path) -> int:
-    """対象ディレクトリの空きディスク容量 (bytes) を返す。"""
+    """
+    EN: Return available free disk space in bytes for specified directory partition.
+    JA: 指定ディレクトリパーティションの実空きディスク容量をバイト数で返す。
+    """
     check_path = target_dir if target_dir.exists() else target_dir.parent
     usage = shutil.disk_usage(check_path)
     return int(usage.free)
@@ -490,7 +509,10 @@ async def check_for_updates(
 
 
 def _cleanup_old_uploaded_zips(staging_dir: Path, *, keep_token: Optional[str] = None) -> None:
-    """`data/update_staging/` 内の古い未適用 `uploaded_*` ファイルを削除する。"""
+    """
+    EN: Delete stale uploaded update ZIP archives from update staging directory.
+    JA: 更新ステージングディレクトリ内の古い未適用アップロード ZIP ファイルを削除する。
+    """
     if not staging_dir.is_dir():
         return
     keep_names = set()
@@ -645,7 +667,10 @@ async def _run_cmd(
     extra_env: Optional[dict[str, str]] = None,
     timeout: int = 900,
 ) -> tuple[int, str]:
-    """外部コマンドを非同期スレッド経由で安全に実行し `(returncode, output)` を返す。"""
+    """
+    EN: Execute external system command asynchronously returning exit returncode and output.
+    JA: 外部システムコマンドを非同期に安全実行し、終了コードと出力を返す。
+    """
     return await asyncio.to_thread(
         _run_cmd_sync,
         argv,
@@ -731,7 +756,10 @@ async def _run_smart_dependencies_and_build(
     pre_pkg_json_hash: Optional[str],
     task_id: str,
 ) -> dict[str, bool]:
-    """Step 4: ハッシュ比較に基づくスマート依存関係インストールとフロントエンド本番ビルド。"""
+    """
+    EN: Install dependencies based on lockfile changes and build production frontend assets.
+    JA: ロックファイルの変更差分に応じて依存関係をインストールし、フロントエンド本番ビルドを実行する。
+    """
     req_rel = _select_python_requirements_rel(root)
     req_abs = root / req_rel
     post_py_hash = compute_file_sha256(req_abs)
@@ -805,7 +833,10 @@ async def _run_smart_dependencies_and_build(
 
 
 def _trigger_restart_exit(exit_code: int = RESTART_EXIT_CODE) -> None:
-    """ログバッファを確実にフラッシュした上で終了コード 42 でプロセスを終了させる。"""
+    """
+    EN: Flush log buffers and terminate backend process with status 42 for supervisor auto-restart.
+    JA: ログバッファをフラッシュし、サービスマネージャーの自動再起動用に終了コード 42 でプロセスを終了する。
+    """
     logger.info("Triggering SectorTail process exit with code %d for update restart.", exit_code)
     try:
         for handler in logging.getLogger().handlers:
@@ -832,7 +863,10 @@ async def _record_audit_and_notification_final(
     notif_message: str,
     notif_progress: int,
 ) -> None:
-    """DB 復元後でも確実に監査ログと完了/失敗通知が永続化されるよう独立セッションで記録する。"""
+    """
+    EN: Record final completion or failure audit event and notification using independent database session.
+    JA: 独立した DB セッションを用いて完了または失敗の最終監査ログおよび通知を確実に永続化する。
+    """
     try:
         async with AsyncSessionLocal() as session:
             actor_obj: Optional[User] = None
@@ -895,7 +929,10 @@ async def _preflight_validate_or_raise(
     *,
     stop_running_servers: bool,
 ) -> tuple[str, str]:
-    """HTTP リクエスト受付時の即時プリフライト検証。失敗時は適切な HTTPException を送出する。"""
+    """
+    EN: Perform immediate preflight validation checks prior to scheduling update job.
+    JA: 更新ジョブのスケジュール前に即時プリフライト事前検証を実行し、不適格時は例外を送出する。
+    """
     running_ids = await get_running_server_ids(db)
     if running_ids and not stop_running_servers:
         raise HTTPException(
@@ -948,7 +985,10 @@ async def _execute_update_pipeline(
     actor_username: Optional[str],
     ip_address: str,
 ) -> None:
-    """オンライン更新・手動ZIP更新共通の非同期安全更新パイプライン。"""
+    """
+    EN: Asynchronous execution pipeline for online and offline system updates.
+    JA: オンラインおよびオフラインのシステム更新を実行する非同期安全更新パイプライン。
+    """
     staging_dir = root / "data" / "update_staging"
     snapshot_manifest: Optional[dict[str, Any]] = None
     db_path = resolve_sqlite_db_path(root)
@@ -969,7 +1009,7 @@ async def _execute_update_pipeline(
                 rolled_back=False,
             )
 
-            # Step 0: 稼働中サーバーの停止 & 再確認
+            # pipeline stage: 稼働中サーバーの停止 & 再確認
             if stop_running_servers:
                 await _stop_all_running_servers_gracefully(task_id)
             else:
@@ -984,7 +1024,7 @@ async def _execute_update_pipeline(
             if _get_free_disk_bytes(root) < MIN_FREE_DISK_BYTES:
                 raise RuntimeError("Insufficient free disk space (< 500 MB).")
 
-            # Step 1: 軽量スナップショット作成 (直近2世代保持)
+            # pipeline stage: 軽量スナップショット作成 (直近2世代保持)
             TaskManager.update(task_id, 18, "Creating lightweight snapshot backup...")
             _set_job_state(progress=18, step="snapshot", detail="Creating lightweight backup snapshot")
             snapshot_manifest = await asyncio.to_thread(
@@ -1016,7 +1056,7 @@ async def _execute_update_pipeline(
             )
             return
 
-        # Step 2〜4: コード展開・適用・ビルド (失敗時は必ず自動ロールバック)
+        # pipeline stage〜4: コード展開・適用・ビルド (失敗時は必ず自動ロールバック)
         try:
             req_rel = _select_python_requirements_rel(root)
             pre_py_hash = compute_file_sha256(root / req_rel)
@@ -1041,12 +1081,12 @@ async def _execute_update_pipeline(
             extracted_dir = staging_dir / "extracted"
             await asyncio.to_thread(safe_extract_archive, archive_path, extracted_dir)
 
-            # Step 3: クリーン同期適用
+            # pipeline stage: クリーン同期適用
             TaskManager.update(task_id, 52, "Applying clean program file sync...")
             _set_job_state(progress=52, step="apply_sync", detail="Synchronizing application files")
             sync_stats = await asyncio.to_thread(apply_clean_sync, extracted_dir, root)
 
-            # Step 4: スマート依存関係更新 & フロントエンド本番ビルド
+            # pipeline stage: スマート依存関係更新 & フロントエンド本番ビルド
             build_stats = await _run_smart_dependencies_and_build(
                 root,
                 node_bin=node_bin,
@@ -1119,7 +1159,7 @@ async def _execute_update_pipeline(
             )
             return
 
-        # Step 5: 完了記録・ステージング削除・3秒待機後に終了コード 42 で再起動
+        # pipeline stage: 完了記録・ステージング削除・3秒待機後に終了コード 42 で再起動
         shutil.rmtree(staging_dir, ignore_errors=True)
         invalidate_update_cache()
         final_version = get_current_version(root)
@@ -1174,7 +1214,10 @@ async def _execute_rollback_pipeline(
     actor_username: Optional[str],
     ip_address: str,
 ) -> None:
-    """直前バックアップ世代への手動ロールバック非同期パイプライン。"""
+    """
+    EN: Asynchronous execution pipeline rolling back project files and database to previous snapshot.
+    JA: プロジェクトファイルおよびデータベースを直前のスナップショット世代へ復元するロールバックパイプライン。
+    """
     current_version = get_current_version(root)
     target_version = str(manifest.get("version") or "unknown")
     db_path = resolve_sqlite_db_path(root)
@@ -1390,7 +1433,10 @@ async def apply_uploaded_update_zip(
     request: Optional[Request] = None,
     project_root: Optional[Path] = None,
 ) -> dict[str, Any]:
-    """事前検査済みの `uploaded_{token}.zip` を用いてオフライン手動更新を開始する。"""
+    """
+    EN: Start offline manual update workflow using pre-validated uploaded archive token.
+    JA: 事前検証済みのアップロード済みアーカイブトークンを用いてオフライン手動更新を開始する。
+    """
     global _active_job_task
     if _update_lock.locked():
         raise HTTPException(
@@ -1488,7 +1534,10 @@ async def start_rollback(
     request: Optional[Request] = None,
     project_root: Optional[Path] = None,
 ) -> dict[str, Any]:
-    """直前の軽量バックアップ世代へロールバックを開始する。"""
+    """
+    EN: Start system rollback workflow to restore preceding lightweight snapshot generation.
+    JA: 直前の軽量バックアップ世代へのシステムロールバックワークフローを開始する。
+    """
     global _active_job_task
     if _update_lock.locked():
         raise HTTPException(

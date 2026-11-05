@@ -1,17 +1,8 @@
 'use client'
+
 /**
- * AppVersionBadge — フッター・サイドバー共通のバージョン表示＆更新通知バッジ
- *
- * 仕様:
- *   1. 一般ユーザー (!isAdmin):
- *      - /system/update/check API は呼び出さない (403 防止)。
- *      - appInfo.version を用いて Muted カラーでクリック不可のテキスト表示とする。
- *   2. 管理者 (isAdmin) + 更新あり (has_update === true):
- *      - パステルアンバー系の強調バッジ + スパークルアイコン + パルスドットで
- *        `v0.1.0 → v0.2.0 (更新あり)` を表示し、クリックで `/admin/update` へ遷移。
- *   3. 管理者 (isAdmin) + 更新なし / オフライン (has_update === false):
- *      - 落ち着いた Muted カラーで `v0.1.0` を表示し、クリックで `/admin/update` へ遷移可能。
- *      - ホバー時の控えめなアンダーラインとツールチップ「更新の確認・手動更新画面へ」を備える。
+ * EN: Version display and update notification badge shared across footer and sidebar.
+ * JA: フッターおよびサイドバーで共通利用されるバージョン表示および更新通知バッジ。
  */
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
@@ -20,8 +11,20 @@ import { useI18n } from '@/contexts/I18nContext'
 import { useSystemUpdateCheck } from '@/hooks/useSystemUpdateCheck'
 import { appInfo } from '@/lib/appInfo'
 
+/**
+ * EN: Props for AppVersionBadge component.
+ * JA: AppVersionBadge コンポーネントのプロパティ定義。
+ */
 interface AppVersionBadgeProps {
+  /**
+   * EN: Render placement variant ('footer' or 'sidebar').
+   * JA: 配置バリアント（'footer' または 'sidebar'）。
+   */
   variant?: 'footer' | 'sidebar'
+  /**
+   * EN: Callback invoked when navigating to the update page.
+   * JA: 更新画面へ遷移する際に呼び出されるコールバック。
+   */
   onNavigate?: () => void
 }
 
@@ -46,7 +49,8 @@ export default function AppVersionBadge({
     onNavigate?.()
   }
 
-  // 1. 一般ユーザー (!isAdmin): クリック不可の Muted テキスト
+  // EN: Standard users (!isAdmin): Non-clickable muted version text.
+  // JA: 一般ユーザー: クリック不可の淡色テキスト表示。
   if (!isAdmin) {
     return (
       <span className="inline-flex items-center font-semibold text-xs text-gray-400 dark:text-gray-500 select-text">
@@ -55,7 +59,8 @@ export default function AppVersionBadge({
     )
   }
 
-  // 2. 管理者 + 更新あり (パターンA): 強調ハイライトバッジ
+  // EN: Administrators with available updates: Highlighted update badge.
+  // JA: 管理者かつ更新あり: 強調更新バッジ表示。
   if (hasUpdate) {
     return (
       <Link
@@ -76,7 +81,8 @@ export default function AppVersionBadge({
     )
   }
 
-  // 3. 管理者 + 更新なし / オフライン (パターンB): 落ち着いた Muted リンク
+  // EN: Administrators with no pending updates: Subtle navigation link.
+  // JA: 管理者かつ更新なし / オフライン: 控えめな遷移リンク。
   return (
     <Link
       href="/admin/update"

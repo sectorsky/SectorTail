@@ -1,10 +1,8 @@
 /**
- * Discord 送信テンプレート — フロントエンド側定義 (第3回追加)。
- *
- * バックエンドの services/scheduler_engine/discord_templates.py と同期。
- * API レスポンス /api/scheduler/definitions の discord_templates を優先利用し、
- * 取得できない場合のフォールバックとしてここに定義しておく。
+ * EN: Preset Discord notification message templates and automatic parameter populator.
+ * JA: Discord通知アクション向けのプリセットメッセージテンプレートおよびパラメータ自動補完。
  */
+
 import type { DiscordTemplateDef } from './taskTypes'
 
 export const FALLBACK_DISCORD_TEMPLATES: DiscordTemplateDef[] = [
@@ -68,10 +66,8 @@ export function findDiscordTemplate(
 }
 
 /**
- * テンプレ選択時の自動反映: 既存 params に対し、空欄項目だけ埋める。
- * (ユーザーが既に入力した値は壊さない)
- *
- * t は useI18n() の翻訳関数。i18n キーが未定義なら値もセットしない。
+ * EN: Populate empty task parameters with preset template values preserving user edits.
+ * JA: ユーザー入力値を保持しながら未入力パラメータをプリセットテンプレート値で自動補完する。
  */
 export function applyDiscordTemplate(
   template: DiscordTemplateDef | undefined,

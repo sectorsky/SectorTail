@@ -1,38 +1,8 @@
 'use client'
+
 /**
- * バックアッププロファイル編集モーダル。
- *
- * 修正 (今回):
- *   - 不具合 ① :
- *       新規作成モーダルでも OAuth 完了後にモーダルが閉じず、入力内容と認証状態を
- *       保持できるようにする。
- *       (a) `useRef` で「マウント時の最初の effect」だけで draft 復元を行い、
- *           OAuth 完了後の親再レンダリング (profile/serverId 参照変化) で
- *           フィールドがリセットされる事故を防ぐ。
- *       (b) 新規作成セッション ID (`createSessionIdRef`) を導入し、
- *           「いま開いている新規モーダル」と sessionStorage 上の draft を
- *           1:1 で対応付ける。複数回開閉しても draft が他セッションへ
- *           漏れないようにする。
- *       (c) backdrop click で閉じる挙動を、`onMouseDown` → `onMouseUp` で
- *           「同じ要素上でクリックが完結したか」を確認するパターンに変更。
- *           OAuth ポップアップが閉じた直後に発生しうる擬似クリック / 擬似フォーカス
- *           で意図せず閉じてしまう事故を防ぐ。
- *       (d) OAuth ログイン直後 `OAUTH_GUARD_MS` ミリ秒は backdrop click を無視する。
- *   - 不具合 ③ :
- *       「対象 / 除外」を切り替えるたびに `BackupPathTree` が再マウントされて
- *       全体ちらつきが発生していた問題を解消。
- *       共通インスタンスに `mode` だけを渡し、`include` / `exclude` の選択リストは
- *       内部的に分離保持して mode 切替で再 fetch しないようにする。
- *   - 不具合 ④ :
- *       「対象」項目のファイルマネージャー上部メッセージを、選択中モードに応じた
- *       自然な日本語へ置き換える (翻訳キー化)。
- *   - 不具合 ⑥ :
- *       OAuth 飛び先で親ウィンドウが遷移してしまった場合に備え、
- *       OAuth ログイン直前にフォーム編集中の状態を sessionStorage へ退避する。
- *   - 不具合 ① / ② :
- *       BackupStorageTargetsEditor に serverId / profileId を渡し、
- *       保存済み destination のフォルダピッカーが backend の真の credentials を
- *       使えるようにする。
+ * EN: Modal dialog for creating and editing backup profiles, compression settings, and destinations.
+ * JA: バックアッププロファイル、圧縮設定、保存先ターゲットを作成・編集するモーダルダイアログ。
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
@@ -234,12 +204,9 @@ export default function BackupProfileModal({ serverId, profile, onSave, onClose 
   ])
 
   // ---------------------------------------------------------------------
-  // 修正 (不具合 ①):
-  //   モーダル mount 時に **1 回だけ** sessionStorage を確認し、
-  //   直近の draft があれば復元する。`useRef` のフラグで二重発火を防ぐ。
-  //   依存配列を空にして profile/serverId が再レンダリングで参照変化しても
-  //   フィールドリセットを起こさないようにする (旧実装で「OAuth 後に親再描画
-  //   → profile prop 参照変化 → useEffect 再実行 → リセット」 が起きていた)。
+  // EN: Restore draft from sessionStorage on mount (single execution).
+  // JA: モーダル mount 時に 1 回だけ sessionStorage からドラフトを復元し、
+  //     再レンダリング時のフィールドリセットを防止する。
   // ---------------------------------------------------------------------
   const initializedRef = useRef(false)
   useEffect(() => {

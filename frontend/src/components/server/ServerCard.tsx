@@ -1,4 +1,10 @@
 'use client'
+
+/**
+ * EN: Server card component displaying server status, resources, action buttons, and background tasks.
+ * JA: 稼働状態、リソース使用量、操作ボタン、およびバックグラウンドタスク進捗を表示するサーバーカード。
+ */
+
 import Link from 'next/link'
 import { motion } from 'framer-motion'
 import { MinecraftServer } from '@/types'
@@ -11,7 +17,7 @@ import { PERM } from '@/lib/permissions'
 import { extractErrorMessage } from '@/lib/utils'
 import { useState } from 'react'
 import { useTaskPoller } from '@/components/TaskOverlay'
-// [改修①-アイコン] アイコン描画を ServerIcon コンポーネントに集約。
+// アイコン描画を ServerIcon コンポーネントに集約。
 // server-icon.png があればそれを、無ければエディション別 SVG を表示する。
 import ServerIcon from '@/components/server/ServerIcon'
 
@@ -30,7 +36,7 @@ const STATUS_COLORS: Record<string, string> = {
   lost:     'bg-purple-100 text-purple-600 dark:bg-purple-900/30 dark:text-purple-400',
 }
 
-// [改修①-アイコン] 旧 TYPE_ICONS マップは lib/serverIcon.ts の
+// サーバーアイコン描画は lib/serverIcon.ts の
 // SERVER_TYPE_ICONS に移設した (詳細画面・ファイル管理画面と共通利用するため)。
 
 export default function ServerCard({ server, onRefresh, onDelete }: Props) {
@@ -39,7 +45,7 @@ export default function ServerCard({ server, onRefresh, onDelete }: Props) {
   // [今回追加] サーバーライフサイクル / 削除権限に基づくボタン表示制御。
   //   バックエンドの require_server_permission が最終防御であり、
   //   ここでの制御は UI 上の見た目 (非表示) のみを担う。
-  // [改修①] サーバー依存権限は hasServerPermission (対象サーバー単位評価) で判定し、
+  // サーバー依存権限は hasServerPermission (対象サーバー単位評価) で判定し、
   //   ロール由来の全許可より個別 deny (例: サーバー1 のみ起動拒否) を優先させる。
   const { hasServerPermission } = useAuth()
   const canStart = hasServerPermission(PERM.LIFECYCLE_START, server.id)
@@ -49,8 +55,7 @@ export default function ServerCard({ server, onRefresh, onDelete }: Props) {
   const canDelete = hasServerPermission(PERM.SERVER_DELETE, server.id)
   const [actionLoading, setActionLoading] = useState<'start' | 'stop' | 'restart' | 'force_kill' | null>(null)
 
-  // [Fix②] インストール・ダウンロード中のタスクがあるか確認
-  // [TSK-03/TSK-04] インポート (type === 'import') タスクも「作成中」表示に取り込む。
+  // EN: Checks for running install, download, or import background tasks. JA: 実行中のインストール・ダウンロード・インポートタスクの有無を確認。
   const runningTask = tasks.find(t => t.server_id === server.id && t.status === 'running' && (t.type === 'download' || t.type === 'install' || t.type === 'import'))
   const isInstalling = !!runningTask
 
@@ -59,7 +64,7 @@ export default function ServerCard({ server, onRefresh, onDelete }: Props) {
     : (STATUS_COLORS[server.status] ?? STATUS_COLORS.stopped)
     
   const statusLabel = isInstalling
-    // [TSK-03] import タスクは「展開中」フェーズラベルを表示する。
+    // EN: Extraction progress label for import tasks. JA: インポートタスク用の展開中進捗ラベル。
     ? (runningTask.type === 'install'
         ? t('tasks.phase_installing')
         : runningTask.type === 'import'
@@ -67,11 +72,7 @@ export default function ServerCard({ server, onRefresh, onDelete }: Props) {
           : t('tasks.phase_downloading'))
     : (t(`server.status.${server.status}`) || server.status)
 
-  // [改修②-種別名] 種別名の表示揺れを解消する。
-  //   一覧画面はこれまで生の server_type ("vanilla" 等) をそのまま表示していたが、
-  //   詳細画面では i18n キー server.type.* (ja: バニラ / en: Vanilla) を使っていた。
-  //   詳細画面側に統一し、ここでも同じ i18n キーから取得する。
-  //   未知の種別の場合は生の値にフォールバックする (t() は未登録キーをそのまま返す)。
+  // EN: Resolves localized display name for server type with raw fallback. JA: サーバー種別のローカライズ表示名解決。
   const serverTypeLabel = t(`server.type.${server.server_type}`) || server.server_type
 
   const start = async (e: React.MouseEvent) => {
@@ -84,7 +85,7 @@ export default function ServerCard({ server, onRefresh, onDelete }: Props) {
       setTimeout(onRefresh, 1500)
     } catch (err: any) {
       toast.error(err?.response?.data?.detail || t('server_detail.action_error'))
-      // [Fix④] 失敗時にフロントエンド側でも状態を自己修復する
+      // EN: Re-synchronizes frontend state on action failure. JA: アクション失敗時に最新状態へ再同期。
       onRefresh()
     } finally {
       setActionLoading(null)
@@ -126,7 +127,7 @@ export default function ServerCard({ server, onRefresh, onDelete }: Props) {
   const forceKill = async (e: React.MouseEvent) => {
     e.preventDefault()
     if (!confirm(t('server_detail.force_kill_confirm'))) return
-    // [TSK-01] 強制終了も actionLoading で二重送信を防ぐ
+    // 強制終了も actionLoading で二重送信を防ぐ
     setActionLoading('force_kill')
     try {
       await serverApi.forceKill(server.id)
@@ -151,7 +152,7 @@ export default function ServerCard({ server, onRefresh, onDelete }: Props) {
     >
       <Link href={`/servers/${server.id}`} className="block">
         <div className="flex items-start gap-4">
-          {/* [改修①-アイコン] アイコン描画を ServerIcon に統一。
+          {/* アイコン描画を ServerIcon に統一。
               server-icon.png が存在すればそれを優先し、無い場合はエディション別
               SVG (従来の TYPE_ICONS と同じ見た目) を表示する。 */}
           <ServerIcon server={server} size={56} className="rounded-2xl" />
@@ -163,7 +164,7 @@ export default function ServerCard({ server, onRefresh, onDelete }: Props) {
                   {server.display_name || server.name}
                 </h3>
                 <p className="text-xs text-gray-400 mt-0.5 font-mono">
-                  {/* [改修②-種別名] 生の server_type ではなく i18n 済みの種別名
+                  {/* 生の server_type ではなく i18n 済みの種別名
                       (詳細画面と同一) を表示する。 */}
                   {serverTypeLabel} {server.server_type === 'bedrock' ? (server.bedrock_version ? `· v${server.bedrock_version}` : `· ${t('server_detail.bedrock_latest') || 'Latest'}`) : (server.mc_version && `· ${server.mc_version}`)} · :{server.port}
                 </p>
@@ -184,7 +185,7 @@ export default function ServerCard({ server, onRefresh, onDelete }: Props) {
               </div>
             )}
 
-            {/* [改修-i18n] ハードコードされていた日本語フォールバック
+            {/* ハードコードされていた日本語フォールバック
                 ('ディレクトリが見つかりません') を廃止。
                 servers.ghost_warning は ja_JP / en_US 両辞書に登録済みのため、
                 t() のみで両言語に対応できる。 */}

@@ -1,6 +1,11 @@
+/**
+ * EN: Common utility functions including Tailwind class merging, error parsing, and i18n formatters.
+ * JA: Tailwindクラス結合、APIエラー解析、および言語コード変換などの共通ユーティリティ。
+ */
+
 import { clsx, type ClassValue } from 'clsx'
 import { twMerge } from 'tailwind-merge'
-// [F-206] t 未指定時のフォールバック解決用 (日本語ハードコード廃止)。
+//  t 未指定時のフォールバック解決用 (日本語ハードコード廃止)。
 import { BUILTIN_FALLBACK_JA, BUILTIN_FALLBACK_EN, type LangData } from '@/contexts/i18nFallbacks'
 
 export function cn(...inputs: ClassValue[]) {
@@ -22,13 +27,13 @@ export function formatUptime(
   const days  = Math.floor(seconds / 86400)
   const hours = Math.floor((seconds % 86400) / 3600)
   const mins  = Math.floor((seconds % 3600) / 60)
-  // [改修①/i18n] ハードコードされていた日本語単位 (日/時間/分) を i18n キー化。
+  // ハードコードされていた日本語単位 (日/時間/分) を i18n キー化。
   if (t) {
     if (days  > 0) return t('uptime.days_hours',   { d: days, h: hours })
     if (hours > 0) return t('uptime.hours_mins',   { h: hours, m: mins })
     return t('uptime.mins', { m: mins })
   }
-  // [F-206] t 未渡し時の日本語ハードコード (「○日○時間」等) を廃止し、
+  //  t 未渡し時の日本語ハードコード (「○日○時間」等) を廃止し、
   // 内蔵フォールバック辞書 (i18nFallbacks の uptime.* キー、ja/en 対称) から
   // localStorage / ブラウザ言語に応じて解決する。
   const fb = (key: string, params: Record<string, number>) =>
@@ -38,7 +43,10 @@ export function formatUptime(
   return fb('uptime.mins', { m: mins })
 }
 
-/** [F-206] 内蔵フォールバック辞書からキーを解決する (フック外・t 未指定用)。 */
+/**
+ * EN: Resolve localized message from built-in fallback dictionaries outside React hooks.
+ * JA: Reactフック外コンテキストから内蔵フォールバック辞書を用いてメッセージを解決する。
+ */
 function builtinLookup(key: string, params: Record<string, string | number>): string | undefined {
   let isJa = true
   try {
@@ -58,7 +66,7 @@ function builtinLookup(key: string, params: Record<string, string | number>): st
     params[k] !== undefined ? String(params[k]) : `{${k}}`)
 }
 
-// [改修 i18n] 'ja-JP' ハードコードを廃止。
+// 'ja-JP' ハードコードを廃止。
 // 呼び出し側 (I18nContext の lang) から BCP47 ロケールを受け取れるよう
 // オプション引数 locale を追加した (省略時は従来挙動 'ja-JP' を維持し後方互換を確保)。
 export function formatDate(iso: string, timezone: string = 'Asia/Tokyo', locale: string = 'ja-JP'): string {
@@ -94,25 +102,12 @@ export function formatDateShort(iso: string, timezone: string = 'Asia/Tokyo', lo
 }
 
 /**
- * API エラーレスポンスからユーザー向けメッセージを抽出する。
- *
- * [改修①/i18n] バックエンドが返す `i18n:<key>?param=value&...` 形式の
- * detail を検出し、第 3 引数で渡された `t()` で現在の表示言語 (ja_JP/en_US)
- * に翻訳して返す。NotificationCenter / RestoreModal 等で既に使われている
- * 通知向け i18n キー方式と同じ仕組みを API エラーにも適用する。
- *
- * t を渡さない既存呼び出しでは従来通り detail 文字列をそのまま返すので、
- * 後方互換性は完全に維持される。
+ * EN: Extract user-facing error message string from Axios error response payload.
+ * JA: Axiosエラーレスポンスからユーザー向けのローカライズエラーメッセージを抽出する。
  */
 /**
- * [今回追加] i18n 言語コード (ja_JP / en_US / zh_Hant_TW 等) を
- * Intl / toLocaleString で使用できる BCP 47 タグ (ja-JP / en-US) へ変換する。
- *
- * 従来は各所で `lang.replace('_', '-')` としていたが、これは最初の 1 個しか
- * 置換しないため 3 セグメントのコード (例: zh_Hant_TW) が不正なタグ
- * "zh-Hant_TW" になり、Intl.DateTimeFormat が RangeError を送出して
- * catch 側のフォールバックに落ちる (日時フォーマット連動が働かない) 不具合があった。
- * 本関数はすべての区切りを正規化し、不正値は 'ja-JP' にフォールバックする。
+ * EN: Convert internal i18n language code into BCP 47 compliant locale tag.
+ * JA: 内部i18n言語コードをBCP 47準拠のロケールタグへ変換する。
  */
 export function langToBcp47(lang: string | undefined | null): string {
   if (!lang) return 'ja-JP'
@@ -160,7 +155,7 @@ export function extractErrorMessage(
         // キーが未定義の場合 t() はキー文字列をそのまま返す → fallback に倒す
         return translated !== key ? translated : fallback
       }
-      // [TSK-04] t 未指定時の堅牢化: i18n: キーを素通りさせず、
+      //  t 未指定時の堅牢化: i18n: キーを素通りさせず、
       // 内蔵フォールバック辞書 (i18nFallbacks) での翻訳を試み、
       // 解決できない場合のみ fallback を返す (キー生表示を構造的に防ぐ)。
       const builtin = builtinLookup(key, params)
@@ -172,7 +167,7 @@ export function extractErrorMessage(
   return fallback
 }
 
-// [改修②-種別名/i18n] ハードコードされていた英語固定の SERVER_TYPE_LABELS を廃止した。
+// ハードコードされていた英語固定の SERVER_TYPE_LABELS を廃止した。
 // サーバー種別の表示名は i18n キー `server.type.*` (data/lang/ja_JP.json / en_US.json)
 // から取得する方式に統一し、一覧画面・詳細画面・作成/インポートモーダルの
 // すべてで同じラベル (ja: バニラ / en: Vanilla 等) が表示されるようにした。

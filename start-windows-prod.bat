@@ -1,4 +1,8 @@
 @echo off
+REM ==============================================================================
+REM EN: SectorTail production startup launcher and supervisor loop for Windows.
+REM JA: Windows向けSectorTail本番起動ランチャーおよびプロセス監視ループ。
+REM ==============================================================================
 setlocal EnableExtensions
 cd /d "%~dp0"
 
@@ -7,7 +11,8 @@ if not exist ".venv\Scripts\python.exe" (
   exit /b 1
 )
 
-REM 環境設定ファイルの存在を確認・初回初期化
+REM EN: Ensure environment configuration exists; initialize from template if missing.
+REM JA: 環境設定ファイルの存在を確認し、未作成の場合はテンプレートから初期化する。
 ".venv\Scripts\python.exe" scripts\init_env.py --quiet 2>nul
 
 if "%HOST%"=="" set "HOST=0.0.0.0"
@@ -18,7 +23,8 @@ set "APP_DEBUG=false"
 
 if not exist "%LOG_DIR%\server" mkdir "%LOG_DIR%\server"
 
-REM 初回起動時に Next.js 本番ビルドを生成
+REM EN: Ensure Next.js production bundle (.next) is generated before running.
+REM JA: 実行前に Next.js 本番バンドル (.next) を生成する。
 pushd frontend
 set "NODE_ENV=production"
 set "NEXT_TELEMETRY_DISABLED=1"
@@ -41,7 +47,8 @@ echo [SectorTail] Starting production Backend (Uvicorn on %HOST%:%PORT%)...
 ".venv\Scripts\python.exe" -m uvicorn backend.main:app --host %HOST% --port %PORT% --workers 1
 set "BACKEND_EXIT=%ERRORLEVEL%"
 
-REM Backend 終了時は稼働中の Frontend プロセスツリーも確実に停止する
+REM EN: Stop running frontend process tree whenever backend exits to preserve state.
+REM JA: バックエンド停止時は稼働中のフロントエンドプロセスツリーも確実に停止する。
 if exist "sectortail-frontend.pid" (
   for /f "usebackq tokens=*" %%P in ("sectortail-frontend.pid") do (
     taskkill /PID %%P /T /F >nul 2>nul

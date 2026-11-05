@@ -1,8 +1,6 @@
-"""7z backend with a Termux-safe external-command implementation.
-
-Android's bionic libc does not implement pthread_cancel().  py7zr's optional
-PPMd extension therefore cannot be built on Termux.  On Termux we use the
-packaged 7-Zip executable instead; all other platforms keep using py7zr.
+"""
+EN: 7-Zip CLI wrapper service providing safe archive extraction, creation, and path protection.
+JA: パストラバーサル保護を伴うアーカイブ展開および作成を提供する 7-Zip CLI ラッパーサービス。
 """
 
 from __future__ import annotations
@@ -14,11 +12,14 @@ from typing import Iterable
 
 from core.platform_utils import is_termux
 
-from services.path_safety import validate_archive_members  # [F-023] Zip Slip 対策
+from services.path_safety import validate_archive_members  #  Zip Slip 対策
 
 
 class SevenZipUnavailable(RuntimeError):
-    """Raised when the selected 7z backend is not installed."""
+    """
+    EN: Exception raised when the required 7-Zip executable binary is unavailable on host system.
+    JA: ホストシステム上に必要な 7-Zip 実行可能バイナリが存在しない場合に送出される例外。
+    """
 
 
 def _command() -> str:
@@ -26,7 +27,7 @@ def _command() -> str:
         executable = shutil.which(candidate)
         if executable:
             return executable
-    # [F-205] 英語ハードコードを廃止し i18n キー形式に変更。
+    #  英語ハードコードを廃止し i18n キー形式に変更。
     # フロントの extractErrorMessage() が表示言語に翻訳する。
     raise SevenZipUnavailable("i18n:backup.sevenzip_not_installed")
 
@@ -35,13 +36,16 @@ def _py7zr():
     try:
         import py7zr  # type: ignore
     except ImportError as exc:
-        # [F-205] 英語ハードコードを廃止し i18n キー形式に変更。
+        #  英語ハードコードを廃止し i18n キー形式に変更。
         raise SevenZipUnavailable("i18n:backup.sevenzip_not_installed") from exc
     return py7zr
 
 
 def create(archive_path: str, level: int, items: Iterable[tuple[str, str]]) -> None:
-    """Create a 7z archive from (absolute path, archive-relative path) pairs."""
+    """
+    EN: Create 7-Zip archive from specified item paths with configurable compression level.
+    JA: 指定された圧縮レベルで指定対象パス群から 7-Zip アーカイブを作成する。
+    """
     entries = list(items)
     if is_termux():
         command = _command()
@@ -80,7 +84,10 @@ def test(archive_path: str) -> bool:
 
 
 def list_entries(archive_path: str) -> list[dict[str, object]]:
-    """Return normalized file metadata used by preview and verification."""
+    """
+    EN: Return normalized archive file metadata dictionary used for previewing and verifying contents.
+    JA: アーカイブ内容のプレビューおよび検証に使用される正規化ファイルメタデータ辞書を返す。
+    """
     if not is_termux():
         with _py7zr().SevenZipFile(archive_path, mode="r") as archive:
             results: list[dict[str, object]] = []
@@ -126,7 +133,7 @@ def list_entries(archive_path: str) -> list[dict[str, object]]:
 
 
 def extract(archive_path: str, destination: str, targets: list[str] | None = None) -> None:
-    # [F-023] Zip Slip 対策: 展開対象 (明示 targets または全メンバー) の相対パスが
+    #  Zip Slip 対策: 展開対象 (明示 targets または全メンバー) の相対パスが
     # destination 配下に収まることを事前検証する (悪意あるアーカイブによる
     # ディレクトリ外書き込みを防止)。OS 非依存 (pathlib ベース)。
     member_names = [str(t) for t in targets] if targets else [str(e["name"]) for e in list_entries(archive_path)]

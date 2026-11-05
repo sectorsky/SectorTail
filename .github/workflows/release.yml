@@ -1,6 +1,6 @@
 # ==============================================================================
-# GitHub Actions Workflow: Release Packaging & Publishing
-# SectorTail リリース検証・クリーン配布アーカイブ (SectorTail-v{version}.zip) 自動生成
+# EN: GitHub Actions Workflow: Release Packaging & Publishing
+# JA: GitHub Actions ワークフロー: リリースパッケージングおよび自動配布公開
 # ==============================================================================
 name: release
 
@@ -33,6 +33,8 @@ jobs:
       - name: Set up uv / uv のセットアップ
         uses: astral-sh/setup-uv@v5
 
+      # EN: Verify that the git tag version strictly matches version defined in data/app-info.json.
+      # JA: Git タグバージョンが data/app-info.json の正本バージョンと完全に一致することを検証する。
       - name: Verify version SSOT & tag consistency / タグと data/app-info.json の整合性検証
         id: version_check
         run: |
@@ -47,6 +49,8 @@ jobs:
           echo "version=${APP_VERSION}" >> "$GITHUB_OUTPUT"
           echo "archive_name=SectorTail-v${APP_VERSION}.zip" >> "$GITHUB_OUTPUT"
 
+      # EN: Execute linters and synchronization checks before building release artifacts.
+      # JA: リリースアーカイブ生成前にリンターおよび同期チェックを実行する。
       - name: Run SSOT sync, design lint, and Ruff check / 事前検証スクリプトの実行
         run: |
           node frontend/scripts/sync-app-info.js
@@ -55,6 +59,8 @@ jobs:
           python3 scripts/check_design.py
           uvx ruff@0.9 check backend scripts/rollback_update.py
 
+      # EN: Package allowlisted program files into a clean release archive and compute SHA-256 digest.
+      # JA: ホワイトリスト化されたプログラムファイルをクリーンアーカイブへ格納し、SHA-256 チェックサムを算出する。
       - name: Build clean release archive / クリーン配布アーカイブの生成と自己検査
         env:
           RELEASE_VERSION: ${{ steps.version_check.outputs.version }}
@@ -73,6 +79,8 @@ jobs:
           prefix = f"SectorTail-v{version}"
           out_zip = root / archive_name
 
+          # EN: Allowlisted directories and files to include in release archive.
+          # JA: リリースアーカイブに含めるホワイトリスト対象ディレクトリおよびファイル。
           app_code_dirs = (
               "backend",
               "frontend/src",
@@ -176,6 +184,8 @@ jobs:
           print(f"Built {archive_name} ({len(collected)} files, sha256={digest})")
           PY
 
+      # EN: Create GitHub Release entry and attach release archive with SHA-256 digest.
+      # JA: GitHub Release を作成し、配布アーカイブおよび SHA-256 チェックサムを添付する。
       - name: Publish GitHub Release / GitHub Release への公開と添付
         uses: softprops/action-gh-release@v2
         with:

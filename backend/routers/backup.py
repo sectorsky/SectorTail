@@ -1,61 +1,10 @@
 """
-バックアップ API ルーター。
+EN: Backup and restore management router.
+JA: バックアップおよびリストア管理ルーター。
 
-修正 (今回 — 不具合 ②③):
-  - `cancel_backup_job` を以下のように再設計した:
-      * Notification の status を見て「実行中 / cancelling / 終端済 / 不明」を厳密に判定
-      * preempt cancel: ジョブ実行ループ前に押されたキャンセルでも受け付ける
-        (services.backup_state.request_cancel が event 不在でも要求を保持する)
-      * 終端済ジョブには 409 + i18n key を返し、UI は日本語/英語に翻訳して表示
-      * `mark_job_running` 中にもキャンセルを受け付ける
-  - `run_profile_backup`: API ハンドラ内で `register_cancel_event` を先に呼んでおく
-    ことで、_run() 開始前にユーザーがキャンセルしても 409 にならない。
-  - HTTPException の detail を `i18n:notifications.cancel_failed_*` 形式にし、
-    フロント側で翻訳できるようにする (英語ハードコード排除)。
-
-過去の修正 (維持):
-  - 不具合 ② : `OTHER_PROFILE_NAME` を locale 依存の文字列から `__other__` に変更。
-  - 不具合 ⑥ : 接続テスト後の verified 検証。
-  - 不具合 ⑤ : 「ローカルから追加」アップロードを Backup 履歴に必ず登録する。
-  - 不具合 ⑧ : ジョブキャンセル API。
-  - `FileResponse` import 修正。
-
-──────────────────────────────────────────────────────────────────────
-今回追加修正 (不具合 ② — 外部ストレージのフォルダ選択で `destination not found`):
-  ・共通原因:
-    フロントの「フォルダ選択」は `/profiles/{profile_id}/destinations/{target_id}/browse`
-    (browseSaved) を叩く。これは DB の保存済みスナップショット (profile.storage_targets)
-    から target を引き当てるが、UI 上で:
-      - 新しいターゲットを「追加」してすぐ「フォルダ選択」を押した場合
-      - 既存ターゲットの credentials を編集してから「フォルダ選択」を押した場合
-      - OAuth ログイン直後 (まだ DB 保存していない) の場合
-    ターゲット ID あるいは credentials が DB に存在せず、404 `destination not found`
-    が返るため、全種別で同じ症状になる。
-
-  ・修正方針:
-    `/profiles/{profile_id}/destinations/{target_id}/browse` のリクエストボディに
-    任意の `override_target` を受け付け、これがあれば DB スナップショットの
-    target を **完全置換** して `StorageService.browse` を実行する。
-    DB はあくまで「シークレットの差分埋め直し (mask 復元)」に使うのみ。
-    こうすることで、UI が現在編集中の値で picker を開いても DB の id/credentials
-    に依存しない。マスク済み credentials は DB の真値で埋め直すため、
-    `Authorization: Bearer ••••••••` 由来の ASCII codec エラーも防げる。
-
-  ・error 文言:
-    UI 側で翻訳できるよう、 detail を `i18n:backup.destination.browserDestinationNotFound`
-    に統一。ASCII codec / 401 expired もそれぞれ i18n キーで返す。
-
-  ・回避策 (互換):
-    `override_target` が指定されない既存呼び出し (古いフロント) も従来通り動く。
-
-──────────────────────────────────────────────────────────────────────
-今回追加修正 (不具合 ① — リストア機能の存在チェック):
-  ・GET `/{server_id}/list?check_existence=true` をサポート。
-    フロントがリストアモーダル表示直前にこのフラグを立てて呼ぶことで、
-    各保存先の実存チェックを並列で済ませた結果が `sources[].available` /
-    `sources[].unavailable_reason` に入って返る。
-  ・POST `/{server_id}/check-source` を追加。
-    1 つの source に対する存在チェックを再実行する (UI 側のリトライ用)。
+Provides endpoints for managing backup profiles, initiating asynchronous backups,
+canceling in-progress backup jobs, listing backups across local and cloud storage,
+validating backup integrity/existence, and performing full server restores.
 """
 
 from __future__ import annotations
@@ -375,9 +324,8 @@ async def list_backups(
     current_user: Annotated[User, Depends(require_server_permission("server.backup.read"))],  # noqa: F821
 ):
     """
-    不具合 ① (今回): クライアントが `?check_existence=true` を付けたとき、
-    各バックアップの外部保存先について実存確認まで済ませた結果を返す。
-    既存呼び出し (フラグ無し) は従来通り available=null で返す (= 高速)。
+    EN: List backups for a server, optionally verifying existence in external storage targets.
+    JA: サーバーのバックアップ一覧を取得する（オプションで外部ストレージ上の実存を確認）。
     """
     items = await backup_service.list_backups(db, server_id, check_existence=check_existence)
     return {"backups": items}
@@ -391,16 +339,8 @@ async def check_backup_source(
     current_user: Annotated[User, Depends(require_server_permission("server.backup.read"))],  # noqa: F821
 ):
     """
-    不具合 ① (今回): 1 件の RestoreSource に対する存在チェックを再実行する。
-
-    body:
-      {
-        "profile_id": "<uuid>",     # destination 検査時必須
-        "path": "<local archive path>",
-        "name": "<backup name>",
-        "format": "zip" | "tar.gz" | "7z",
-        "source": { "kind": "local" | "destination", ... }
-      }
+    EN: Re-verify existence and accessibility of a specific backup restore source.
+    JA: 指定されたリストア元バックアップの実存およびアクセス可能性を再確認する。
     """
     source = body.get("source") or {}
     profile_id = body.get("profile_id")
@@ -434,13 +374,14 @@ async def run_profile_backup(
     notif = await NotificationService.create(
         db,
         type="backup",
-        # 改修⑤: ハードコード英語 ("Backup: ...") を i18n キー形式へ変更。
+        # ハードコード英語 ("Backup: ...") を i18n キー形式へ変更。
         title=f"i18n:backup.notif_title?profile={profile.name}",
         message="i18n:backup.notif.starting",
         server_id=server_id,
         user_id=current_user.id,
     )
-    # [第4回追加: 監査 Phase2 / 改修6] バックアップ開始をイベント相関へ記録。
+    # EN: Record backup start in alert event correlation.
+    # JA: バックアップ開始をアラートイベント相関へ記録する。
     try:
         from services import alert_events as _aev
 
@@ -604,8 +545,8 @@ async def preview_backup(
     current_user: Annotated[User, Depends(require_server_permission("server.backup.create"))],  # noqa: F821
 ):
     """
-    不具合 ① (今回): プレビュー失敗の理由を i18n キーで返し、
-    フロントが「ファイルが存在しない / アクセス不可 / 不明」を識別できるようにする。
+    EN: Preview contents and metadata of an archive before initiating restore.
+    JA: リストア実行前にアーカイブ内のファイル構成とメタデータをプレビューする。
     """
     backup_path = body.get("path", "")
     profile = await _resolve_profile_for_source(db, server_id, body)
@@ -660,7 +601,7 @@ async def restore_backup(
     notif = await NotificationService.create(
         db,
         type="restore",
-        # 改修⑤: ハードコード英語 ("Restore: ...") を i18n キー形式へ変更。
+        # ハードコード英語 ("Restore: ...") を i18n キー形式へ変更。
         title=(
             f"i18n:backup.notif_restore_title?name={os.path.basename(backup_path) or source.get('remote_path', '')}"
         ),
@@ -668,7 +609,8 @@ async def restore_backup(
         server_id=server_id,
         user_id=current_user.id,
     )
-    # [第4回追加: 監査 Phase2 / 改修6] リストア開始をイベント相関へ記録。
+    # EN: Record restore start in alert event correlation.
+    # JA: リストア開始をアラートイベント相関へ記録する。
     try:
         import os as _os
 
@@ -835,7 +777,7 @@ async def upload_backup(
     notif = await NotificationService.create(
         db,
         type="backup",
-        # 改修⑤: ハードコード英語 ("Upload: ...") を i18n キー形式へ変更。
+        # ハードコード英語 ("Upload: ...") を i18n キー形式へ変更。
         title=f"i18n:backup.notif_upload_title?name={file.filename}",
         message="i18n:backup.notif.upload_start",
         server_id=server_id,
@@ -977,7 +919,8 @@ async def oauth_callback(
     db: DbSession,
     current_user: Annotated[User, Depends(require_permission("server.backup.create"))],  # noqa: F821
 ):
-    # [F-013] client_secret はフロントから受け取らずバックエンド金庫を参照する
+    # EN: Resolve OAuth client_secret securely from backend vault rather than client payload.
+    # JA: client_secret はフロントから受け取らずバックエンド金庫から安全に参照する。
     try:
         return await exchange_oauth_callback(body, db)
     except ValueError as exc:
@@ -990,7 +933,8 @@ async def oauth_refresh(
     db: DbSession,
     current_user: Annotated[User, Depends(require_permission("server.backup.create"))],  # noqa: F821
 ):
-    # [F-013] client_secret はフロントから受け取らずバックエンド金庫を参照する
+    # EN: Resolve OAuth client_secret securely from backend vault rather than client payload.
+    # JA: client_secret はフロントから受け取らずバックエンド金庫から安全に参照する。
     try:
         return await refresh_oauth(body, db)
     except ValueError as exc:
@@ -1180,7 +1124,10 @@ def _resolve_destination(profile: BackupProfile, target_id: str) -> dict[str, An
 
 
 def _resolve_destination_or_none(profile: BackupProfile, target_id: str) -> dict[str, Any] | None:
-    """非破壊版: 見つからなければ None を返す。"""
+    """
+    EN: Resolve target by ID from profile storage targets, returning None if not found.
+    JA: プロファイルの保存先一覧から指定IDのターゲットを解決し、存在しない場合はNoneを返す。
+    """
     targets = StorageService.normalize_targets(profile.storage_targets)
     for t in targets:
         if t.get("id") == target_id:

@@ -1,13 +1,10 @@
-'use client'
+'use client';
+
 /**
- * useSystemUpdateCheck — 管理者向けシステム更新チェック共有ストア＆フック
- *
- * - 一般ユーザー (!isAdmin) では /api/system/update/check を一切呼び出さない (403 防止)。
- * - 管理者 (user.role === 'admin') のみログイン後にバックグラウンドで静かに 1 回取得し、
- *   フッター (AppLayout) / サイドバー (Sidebar) / アプリについて (AboutAppModal) /
- *   専用更新画面 (/admin/update) の全箇所で状態を共有する (重複通信防止)。
- * - タブが非表示 (document.hidden) の間は自動取得をスキップし、表示復帰時に遅延取得する。
+ * EN: Custom hook and shared store managing system update availability checks and release notifications.
+ * JA: システム更新の確認、最新リリース情報の取得、および通知を管理する共有ストア＆フック。
  */
+
 import { useCallback, useEffect, useState } from 'react'
 import { useAuth } from '@/contexts/AuthContext'
 import { checkSystemUpdate, isDocumentHidden } from '@/lib/api'
@@ -110,7 +107,10 @@ export interface UseSystemUpdateCheckResult {
 }
 
 export function useSystemUpdateCheck(options?: {
-  /** false にするとマウント時の自動バックグラウンド取得を行わず共有状態のみ購読する */
+  /**
+ * EN: If false, skip automatic background fetch on mount and only subscribe to shared state.
+ * JA: false指定時はマウント時の自動取得を行わず共有状態のみを購読する。
+ */
   autoFetch?: boolean
 }): UseSystemUpdateCheckResult {
   const { user } = useAuth()

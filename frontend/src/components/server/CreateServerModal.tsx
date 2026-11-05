@@ -1,11 +1,10 @@
 'use client'
+
 /**
- * CreateServerModal.tsx
- *
- * サーバー新規作成モーダル。
- * - Step 1: サーバー種別 (`ServerCategory`) ➔ Step 2: サーバーアプリケーション (`ServerType`) の2段階選択
- * - 全 11 種類のサーバーアプリケーションのバージョン・ビルド選択とダウンロード URL プレビュー
+ * EN: Modal dialog for creating new Minecraft servers with category selection, version resolution, and config.
+ * JA: サーバー種別選択、バージョン解決、および初期設定を行うサーバー新規作成モーダルダイアログ。
  */
+
 import { useCallback, useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
 import { X } from 'lucide-react'

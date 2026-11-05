@@ -1,26 +1,6 @@
-"""[今回追加: インポート刷新 Part 02] 共通 Import Session 管理 API。
-
-要件 REQ-002 / REQ-013 / REQ-014 / REQ-026 / REQ-029 / REQ-008(事前確認)。
-全体編 §F-3 / 契約 §H-4 の確定仕様どおりに実装する。
-
-エンドポイント:
-  POST   /api/v1/import/sessions        (201) セッション作成
-  PATCH  /api/v1/import/sessions/{id}   (200) 設定更新
-  GET    /api/v1/import/sessions/{id}   (200) 詳細取得
-  GET    /api/v1/import/sessions        (200) 一覧 (offset/limit/status)
-  DELETE /api/v1/import/sessions/{id}   (200) キャンセル (冪等)
-  PUT    /api/v1/import/sessions/{id}/chunks (200) チャンク/ファイル受信
-         [今回追加: インポート刷新 Part 03]
-  POST   /api/v1/import/sessions/{id}/commit (200) コミット (冪等)
-         [今回追加: インポート刷新 Part 05]
-
-- 全エンドポイントで認証 + 権限 ``server.create`` を要求する (require_permission)。
-  新規権限は追加しない (§H-4)。非所有セッションは 404 (存在秘匿)〔REQ-029〕。
-- エラーは §F-3 の形式 {"code","i18n_key","params"} (サービス層が送出)。
-- GET/PATCH 成功時に last_heartbeat を現在時刻へ更新する〔補完 C-09〕。
-- GET 応答の progress は Part 05 で追加された
-  import_session_service.compute_session_progress (§F-7 の重み付け・
-  直近 30 秒移動平均の速度・ETA) で算出する。
+"""
+EN: Common import session management router handling session creation, chunk uploads, status queries, and commits.
+JA: セッション作成、チャンク受信、ステータス取得、および確定処理を統括する共通インポートセッション管理ルーター。
 """
 
 from __future__ import annotations
@@ -38,7 +18,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from models import ImportSession, ImportTask, User
 from schemas import ImportSessionCommit, ImportSessionCreate, ImportSessionOut, ImportSessionPatch
 from services import import_session_service as svc
-from services import import_upload_service as upload_svc  # [今回追加: Part 03]
+from services import import_upload_service as upload_svc
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -46,15 +26,16 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
-# 権限依存関数を共有インスタンス化する。
-# require_permission("server.create") を各デコレータで都度呼ぶと別インスタンスになり、
-# FastAPI の dependency_overrides (同一オブジェクトをキーとする) で差し替えできなく
-# なるため、単一インスタンスを使い回す (テストで同一キーでオーバーライド可能)。
+# EN: Reuse single permission dependency instance to support test dependency overrides.
+# JA: テスト時の dependency_overrides 差し替えを可能にするため、権限依存インスタンスを再利用する。
 _REQUIRE_CREATE = require_permission("server.create")
 
 
 def _load_config(session: ImportSession) -> dict[str, Any]:
-    """config_json を安全に辞書化する (破損時は空 dict。握りつぶしではなく安全側)。"""
+    """
+    EN: Safely deserialize session config JSON into dictionary, falling back to empty dict on corruption.
+    JA: セッションの config_json を安全に辞書へ復元し、破損時は安全側に倒して空辞書を返す。
+    """
     try:
         value = json.loads(session.config_json or "{}")
     except (ValueError, TypeError):
@@ -63,7 +44,10 @@ def _load_config(session: ImportSession) -> dict[str, Any]:
 
 
 def _error_out(session: ImportSession) -> Optional[dict[str, Any]]:
-    """エラー情報の応答形式 (§F-3)。error_code 未設定時は None。"""
+    """
+    EN: Format error payload structure or return None if session is healthy.
+    JA: エラー情報構造を整形し、セッションにエラーが設定されていない場合は None を返す。
+    """
     if not session.error_code:
         return None
     return {
@@ -74,7 +58,10 @@ def _error_out(session: ImportSession) -> Optional[dict[str, Any]]:
 
 
 def _resume_out(session: ImportSession) -> dict[str, Any]:
-    """レジューム状態 (§F-3-3)。archive は次チャンク、folder は受信済み一覧。"""
+    """
+    EN: Build resume state dictionary containing next chunk index for archives or received files for folders.
+    JA: アーカイブ用の次回チャンク番号またはフォルダ用の受信済みファイル一覧を含むレジューム情報を構築する。
+    """
     if session.import_type == "archive":
         return {"next_chunk_index": session.next_chunk_index}
     config = _load_config(session)
@@ -83,10 +70,9 @@ def _resume_out(session: ImportSession) -> dict[str, Any]:
 
 
 async def _current_task_id(db: AsyncSession, session: ImportSession) -> Optional[str]:
-    """セッションに紐づく最新タスクの task_id (実行中を優先)。
-
-    relationship の遅延ロードは非同期セッションで MissingGreenlet となるため、
-    明示的な SELECT で取得する。
+    """
+    EN: Retrieve latest active task ID associated with import session using explicit query.
+    JA: 明示的な SELECT クエリを用いてインポートセッションに紐づく最新のアクティブタスク ID を取得する。
     """
     result = await db.execute(
         select(ImportTask.task_id)
@@ -99,7 +85,10 @@ async def _current_task_id(db: AsyncSession, session: ImportSession) -> Optional
 
 
 async def _to_out(db: AsyncSession, session: ImportSession) -> ImportSessionOut:
-    """ImportSession → ImportSessionOut (§F-3-3 の応答スキーマ)。"""
+    """
+    EN: Transform ImportSession database entity into API response schema with computed progress.
+    JA: 算出された進捗情報を含めて ImportSession DB エンティティを API 応答スキーマへ変換する。
+    """
     config = _load_config(session)
     warnings = config.get("warnings")
     warnings_count = len(warnings) if isinstance(warnings, list) else 0
@@ -118,7 +107,8 @@ async def _to_out(db: AsyncSession, session: ImportSession) -> ImportSessionOut:
         received_files=session.received_files,
         next_chunk_index=session.next_chunk_index,
         commit_requested=session.commit_requested,
-        # [今回変更: インポート刷新 Part 05] 進捗を compute_session_progress で算出
+        # EN: Calculate real-time upload and execution progress using moving-average telemetry.
+        # JA: 移動平均速度テレメトリに基づいてリアルタイムのアップロードおよび実行進捗を算出する。
         progress=await svc.compute_session_progress(session),
         error=_error_out(session),
         task_id=await _current_task_id(db, session),
@@ -137,8 +127,10 @@ async def create_import_session(
     db: DbSession,
     current_user: Annotated[User, Depends(_REQUIRE_CREATE)],
 ):
-    """セッション作成 (archive / folder)。201 で id・名前候補・ポート候補・
-    ストレージ情報を返し、DB に status='created' の行と監査 import.create を記録する。"""
+    """
+    EN: Create new archive or folder import session, returning suggested name, port, and storage checks.
+    JA: アーカイブまたはフォルダの新規インポートセッションを作成し、候補名・ポート・ストレージ判定を返す。
+    """
     session = await svc.create_session(
         db,
         user=current_user,
@@ -177,7 +169,10 @@ async def patch_import_session(
     db: DbSession,
     current_user: Annotated[User, Depends(_REQUIRE_CREATE)],
 ):
-    """セッション設定更新 (許可状態のみ)。PATCH 成功で last_heartbeat 更新〔C-09〕。"""
+    """
+    EN: Update import session configuration and refresh session heartbeat timestamp.
+    JA: インポートセッションの設定を更新し、セッションのハートビート更新日時を更新する。
+    """
     session = await svc.get_session_for_user(db, session_id, current_user)
     session = await svc.patch_session(db, session, payload.model_dump(exclude_none=True))
     return await _to_out(db, session)
@@ -189,7 +184,10 @@ async def get_import_session(
     db: DbSession,
     current_user: Annotated[User, Depends(_REQUIRE_CREATE)],
 ):
-    """セッション詳細取得。GET 成功で last_heartbeat 更新〔C-09〕。"""
+    """
+    EN: Retrieve detailed import session status and update session heartbeat timestamp.
+    JA: 詳細なインポートセッション状態を取得し、セッションのハートビート更新日時を更新する。
+    """
     session = await svc.get_session_for_user(db, session_id, current_user)
     session.last_heartbeat = datetime.now(timezone.utc)
     await db.commit()
@@ -205,9 +203,9 @@ async def list_import_sessions(
     db: DbSession,
     current_user: Annotated[User, Depends(_REQUIRE_CREATE)],
 ):
-    """セッション一覧 (既定 limit=20・最大 100〔補完 C-24〕、status フィルタ)。
-
-    一般ユーザーは本人のみ、管理者は全件 (REQ-029)。
+    """
+    EN: List paginated import sessions filtered by optional status, scoped by user permission.
+    JA: ユーザー権限スコープおよび任意のステータスフィルタに基づき、ページ分割されたインポートセッション一覧を返す。
     """
     if status is not None and status not in svc.SESSION_STATUSES:
         status = None
@@ -230,20 +228,26 @@ async def delete_import_session(
     db: DbSession,
     current_user: Annotated[User, Depends(_REQUIRE_CREATE)],
 ):
-    """セッションのキャンセル (冪等)。ポート予約とステージングを解放し
-    監査 import.cancel を記録する。終端状態への再 DELETE も成功 (200)。"""
+    """
+    EN: Idempotently cancel an import session, releasing reserved ports and staging storage.
+    JA: インポートセッションを冪等にキャンセルし、予約ポートおよびステージング領域を解放する。
+    """
     session = await svc.get_session_for_user(db, session_id, current_user)
     session = await svc.cancel_session(db, session, current_user)
     return await _to_out(db, session)
 
 
-# ──────────────────────────────────────────────
-# [今回追加: インポート刷新 Part 03] PUT /sessions/{id}/chunks
-# ──────────────────────────────────────────────
+# -----------------------------------------------------------
+# EN: Chunk and file upload helpers and endpoints
+# JA: チャンクおよびファイルアップロード用ヘルパーとエンドポイント
+# -----------------------------------------------------------
 
 
 def _required_header(request: Request, name: str) -> str:
-    """必須ヘッダを取得する。欠落時は 400 IMPORT_VALIDATION (§F-3 形式)。"""
+    """
+    EN: Extract required header value or raise HTTP 400 validation error if missing or empty.
+    JA: 必須ヘッダー値を取得し、欠落または空値の場合は HTTP 400 検証エラーを送出する。
+    """
     value = request.headers.get(name)
     if value is None or value == "":
         raise svc._err(
@@ -253,7 +257,10 @@ def _required_header(request: Request, name: str) -> str:
 
 
 def _int_header(request: Request, name: str) -> int:
-    """必須ヘッダを int として取得する。不正時は 400 IMPORT_VALIDATION。"""
+    """
+    EN: Extract required integer header value or raise HTTP 400 validation error on parse failure.
+    JA: 必須整数ヘッダー値を取得し、パース失敗時は HTTP 400 検証エラーを送出する。
+    """
     raw = _required_header(request, name)
     try:
         return int(raw)
@@ -264,7 +271,10 @@ def _int_header(request: Request, name: str) -> int:
 
 
 def _float_header(request: Request, name: str) -> float:
-    """必須ヘッダを float として取得する。不正時は 400 IMPORT_VALIDATION。"""
+    """
+    EN: Extract required float header value or raise HTTP 400 validation error on parse failure.
+    JA: 必須浮動小数点数ヘッダー値を取得し、パース失敗時は HTTP 400 検証エラーを送出する。
+    """
     raw = _required_header(request, name)
     try:
         return float(raw)
@@ -281,19 +291,9 @@ async def upload_import_chunk(
     db: DbSession,
     current_user: Annotated[User, Depends(_REQUIRE_CREATE)],
 ):
-    """チャンク/ファイル受信 (Part 03。REQ-003 / REQ-004 / REQ-005 / REQ-008 定期再確認)。
-
-    - archive: ヘッダ ``X-Chunk-Index`` / ``X-Chunk-SHA256`` / ``X-Chunk-Size`` を
-      解釈し、直列・冪等のチャンク受信を行う (§F-3-5)。
-      応答: ``{"next_chunk_index","received_bytes","upload_complete"}``。
-    - folder: ヘッダ ``X-File-Path`` / ``X-File-Size`` / ``X-File-Last-Modified`` を
-      解釈し、マニフェスト突合つきで 1 ファイルを受信する。
-      応答: ``{"received_files","total_files","upload_complete"}``。
-    - 受信可能な状態は created / uploading / interrupted のみ。created /
-      interrupted からの初回受信時は uploading へ遷移する (§F-2 遷移表)。
-    - upload_complete 時は ``mark_upload_complete`` で遷移する
-      (Part 05 確定契約: commit_requested 済みなら Phase 4 へ自動移行、
-      未押下なら commit_pending で待機。REQ-006)。
+    """
+    EN: Receive binary chunk stream for archive import or individual file payload for folder import.
+    JA: アーカイブインポート用バイナリチャンクストリームまたはフォルダ用個別ファイルを受信する。
     """
     session = await svc.get_session_for_user(db, session_id, current_user)
     if session.import_type not in ("archive", "folder"):
@@ -333,9 +333,10 @@ async def upload_import_chunk(
     return result
 
 
-# ──────────────────────────────────────────────
-# [今回追加: インポート刷新 Part 05] POST /sessions/{id}/commit (REQ-006 / REQ-026)
-# ──────────────────────────────────────────────
+# -----------------------------------------------------------
+# EN: Commit endpoint finalizing import pipeline
+# JA: インポートパイプラインを確定するコミットエンドポイント
+# -----------------------------------------------------------
 
 
 @router.post("/sessions/{session_id}/commit")
@@ -345,25 +346,14 @@ async def commit_import_session(
     db: DbSession,
     current_user: Annotated[User, Depends(_REQUIRE_CREATE)],
 ):
-    """セッションのコミット (「インポートする」押下)。冪等 (REQ-006)。
-
-    全体編 §F-3-6 / §F-2 の確定契約どおり:
-      - 本体 ``{"eula_accepted": bool}``〔補完 C-18〕を ``config_json.eula_accepted``
-        へ保存し、``commit_requested=true`` を永続化する。
-      - 既に ``commit_requested=true`` なら冪等に成功応答する (再押下・通信再送)。
-      - 監査 ``import.commit`` は初回のコミット要求時のみ記録する (冪等再送で
-        監査が増殖しないようにする)。
-      - アップロード完了済みなら ``maybe_dispatch_phase4`` を呼び Phase 4 を起動し、
-        応答に ``task_id`` を含める。``config_json.phase4_dispatched`` による
-        一回性保証のため、2 回目以降の commit では二重起動しない。
-      - アップロード未完ならそのまま待機し、完了時 (mark_upload_complete) に
-        自動移行する。
-      - 終端状態 (completed/failed/cancelled/expired) からのコミットは
-        409 IMPORT_INVALID_STATE〔補完 C-19 の類推。§F-3 の安定コード〕。
+    """
+    EN: Idempotently commit import session, accepting EULA and dispatching server registration pipeline.
+    JA: EULA 承諾を保存してサーバー登録・展開パイプラインを起動し、インポートセッションを冪等に確定する。
     """
     session = await svc.get_session_for_user(db, session_id, current_user)
 
-    # 終端状態からのコミットは拒否 (進行中への再コミットは冪等成功とする)
+    # EN: Reject commit requests from terminal states unless already marked as commit requested.
+    # JA: すでにコミット要求済みの場合を除き、終端状態からのコミット要求は拒絶する。
     if not session.commit_requested and session.status in ("completed", "failed", "cancelled", "expired"):
         raise svc._err(
             409,
@@ -374,7 +364,8 @@ async def commit_import_session(
 
     first_commit = not session.commit_requested
 
-    # config_json.eula_accepted を保存し commit_requested=true を永続化する
+    # EN: Record EULA acceptance preference into configuration and persist commit flag.
+    # JA: EULA 承諾設定を構成辞書に記録し、コミット要求フラグを永続化する。
     config = _load_config(session)
     config["eula_accepted"] = bool(payload.eula_accepted)
     session.config_json = json.dumps(config, ensure_ascii=False)
@@ -387,9 +378,8 @@ async def commit_import_session(
     await db.commit()
     await db.refresh(session)
 
-    # アップロード完了済み (または commit_pending で待機中) なら Phase 4 を起動する。
-    # maybe_dispatch_phase4 は冪等 (phase4_dispatched) かつ、未完の場合は None を
-    # 返すだけで状態を変えないため、無条件に呼んでよい (§H-3 契約)。
+    # EN: Dispatch post-upload processing pipeline if upload is already completed.
+    # JA: アップロード完了済みまたは確定待機中の場合、サーバー展開・登録パイプラインを起動する。
     task_id = await svc.maybe_dispatch_phase4(session.id)
     if task_id is None:
         task_id = await _current_task_id(db, session)

@@ -1,3 +1,8 @@
+/**
+ * EN: Global Tailwind CSS theme tokens, puffy card and button classes, and keyframe animations.
+ * JA: グローバルTailwind CSSテーマトークン、パフィー共通クラス、およびキーフレームアニメーション定義。
+ */
+
 @import "tailwindcss";
 
 @custom-variant dark (&:where(.dark, .dark *));
@@ -73,24 +78,10 @@
 }
 
 /*
- * 修正 (不具合 ①):
- *   起動アニメーションの 3 点ドットが静止して見える問題を解消するため、
- *   独立したキーフレーム `loading-dot` を新設する。
- *
- *   - 旧実装は Tailwind v4 の `animate-bounce` (animation shorthand) に
- *     `style={{ animationDelay: 'XXms' }}` を併用していた。
- *     一部の描画パス (Tailwind v4 + Next.js SSR + 一部ブラウザ) では
- *     animation shorthand が animation-delay を 0s に上書きしてしまい、
- *     3 ドットが完全に同期して動くため「静止しているように」見えていた。
- *
- *   - 本キーフレームは scale + opacity + 緩いふわっと動きを組み合わせ、
- *     視認性がありつつうるさすぎないローディング表現にする。
- *   - delay は CSS クラス (`loading-dot--1/2/3`) 側で長手形式
- *     `animation-delay` のみを上書きするため shorthand 衝突は発生しない。
- *   - `prefers-reduced-motion: reduce` 環境では opacity の緩いフェードのみに
- *     縮退し、過度なモーションを与えない。
- *   - ライト / ダーク両テーマで自然に見えるよう、色は class 側で指定して
- *     CSS には明度操作を含めない。
+ * EN: Three-dot bounce loading indicator keyframes.
+ * JA: 独立したキーフレームによる 3 点ドットローディングアニメーション。
+ *     CSS クラス (.loading-dot--1/2/3) 側の animation-delay で同期ずれを防ぎ、
+ *     視認性の高いスムーズなローディング表現を実現する。
  */
 @keyframes loading-dot {
   0%,
@@ -106,23 +97,27 @@
 }
 
 .loading-dot {
+  display: inline-block;
   animation-name: loading-dot;
   animation-duration: 1.2s;
   animation-iteration-count: infinite;
   animation-timing-function: cubic-bezier(0.45, 0.05, 0.55, 0.95);
   animation-fill-mode: both;
-  /* 念のため delay を 0s に明示 (shorthand との競合回避) */
+  /* EN: Explicit 0s delay to avoid shorthand property conflicts. / JA: shorthand指定との競合を防ぐため 0s を明示。 */
   animation-delay: 0s;
   will-change: transform, opacity;
 }
 
-.loading-dot--1 {
+.loading-dot--1,
+.loading-dot-1 {
   animation-delay: 0s;
 }
-.loading-dot--2 {
+.loading-dot--2,
+.loading-dot-2 {
   animation-delay: 0.18s;
 }
-.loading-dot--3 {
+.loading-dot--3,
+.loading-dot-3 {
   animation-delay: 0.36s;
 }
 
@@ -147,8 +142,8 @@
   --color-primary: #bde0fe;
   --color-secondary: #ffc8dd;
   --color-bg: #f8fbff;
-  /* [改修⑦] OS のカラースキームではなくアプリのテーマに
-     ネイティブフォーム部品 (チェックボックス等) を追従させる */
+  /* EN: Sync native form controls with application theme. /
+     JA: ネイティブフォーム部品 (チェックボックス等) をアプリテーマに追従させる。 */
   color-scheme: light;
 }
 
@@ -162,19 +157,14 @@ body {
 }
 
 /*
- * 修正 (不具合 ⑤):
- *   カード背景が上部だけページ背景と同じ色になり、境目が分かりづらかった問題を解消。
- *   - グラデーションを「ほぼ単色」のソフトな白基調へ調整 (上端まで白)。
- *   - 細い境界線とリングシャドウを併用し、ページ背景との分離感を強める。
- *   - ダークモードでも `dream-bg` から `dream-surface` への分離が見えるよう、
- *     surface 寄りの濃さに統一 + 境界線/シャドウで仕切る。
- *   全体のデザインテイスト (角丸・パステル) は維持。
+ * EN: Soft puffy card container with distinct border gradient and elevated shadow.
+ * JA: 境界グラデーションと立体感のあるシャドウを備えたパフィカードコンテナ。
  */
 .card-puffy {
   @apply rounded-3xl border border-pastel-blue/40 bg-white shadow-puffy;
   background: #ffffff;
   background-image: linear-gradient(180deg, #ffffff 0%, #f6faff 100%);
-  /* リングを 1px 加えてページ背景とのコントラストを上げる */
+  /* EN: Subtle 1px ring shadow to enhance contrast against page background. / JA: ページ背景とのコントラストを明確にする1pxリングシャドウ。 */
   box-shadow:
     0 0 0 1px rgba(189, 224, 254, 0.55),
     0 8px 28px rgba(120, 150, 200, 0.18),
@@ -217,9 +207,8 @@ body {
   background: linear-gradient(135deg, #85c1ff, #6aafff);
 }
 
-/* [改修⑥] 強制停止ボタン用トーン。
-   停止 (pink) より強い警告操作であることを示す紫系グラデーション。
-   サーバー詳細画面・サーバーコンソール画面の双方で共通使用する。 */
+/* EN: Violet tone for force stop action button. /
+   JA: 強制停止ボタン用トーン (警告操作であることを示す紫系グラデーション)。 */
 .btn-puffy-violet {
   background: linear-gradient(135deg, #cdb4f6, #b197fc);
 }
@@ -284,11 +273,8 @@ body {
 }
 
 /*
- * 修正 (不具合 ⑤):
- *   バックアップ履歴・通知一覧などのカード一覧で、内側カード (例: bg-pastel-blue/10)
- *   とページ背景の境目を強めるための補助クラス。既存 className を壊さないよう
- *   `.card-row-divider` を追加し、必要箇所でのみ採用する形にする (今回は CSS 共通
- *   設定にとどめる)。
+ * EN: Subtle divider class for nested card list items.
+ * JA: ネストされたカード一覧用の微小境界線クラス。
  */
 .card-row-divider {
   border: 1px solid rgba(189, 224, 254, 0.45);
@@ -298,11 +284,8 @@ body {
 }
 
 /*
- * 改修 (不具合 ①): ライトモードでテキスト入力の文字色が白になり
- *   テキストボックスの背景色と同化して読めない問題を解消する。
- *   - 要素セレクタで既定色を指定するため、各画面の Tailwind クラス
- *     (text-gray-700 等のユーティリティ) が指定されている場合はそちらが優先される。
- *   - ライト: gray-700 相当 / ダーク: 白。プレースホルダは従来通り gray-400 系。
+ * EN: Form text input contrast rules across light and dark modes.
+ * JA: 入力フォーム要素のテキストコントラスト規定 (ライト: gray-700 / ダーク: 白)。
  */
 input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"]):not([type="submit"]),
 select,
@@ -317,14 +300,8 @@ textarea {
 }
 
 /*
- * 改修 (不具合 ⑦): チェックボックスの配色統一。
- *   - 基準は MFA 案内の「次回から表示しない」(accent-pastel-blue) の配色。
- *   - 画面ごとにバラバラだった accent 色 (accent-blue-400 / accent-red-500 等) を
- *     ここで上書きし、チェック色・背景色をアプリ全体で統一する。
- *   - 未選択時の背景・枠色は上記 color-scheme 指定により、
- *     ライト=白背景・明るい枠 / ダーク=暗色 に自動追従する (ライトモードで
- *     ダークモード同様の暗い見た目になる問題の解消)。
- *   - sr-only で不可視化されたカスタムチェックボックス (EULA 同意等) は対象外。
+ * EN: Unified checkbox styling matching application pastel theme.
+ * JA: アプリ全体のチェックボックス配色統一 (accent-pastel-blue)。
  */
 input[type="checkbox"]:not(.sr-only) {
   accent-color: var(--color-pastel-blue) !important;

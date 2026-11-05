@@ -1,26 +1,6 @@
 """
-[Phase0 維持 + 今回拡張: 監査 Phase1 / ダッシュボード改修] メトリクス取得アダプター層。
-
-Phase0 の責務 (実測 TPS / 欠測と 0 の分離 / 秘密情報を含まない安全なエラー文言) を
-維持しつつ、今回以下を拡張する:
-
-  1. ホスト指標 (改修3, 4): ホスト CPU / ホストメモリ / ディスク使用率・空き容量 /
-     ディスク読み書き I/O / ネットワーク送受信帯域 / IO wait を psutil + shutil
-     (標準ライブラリ) で収集する。取得できないプラットフォーム
-     (Termux のブロックデバイスカウンタ、Windows の iowait 等) では
-     値を捏造せず None + not_supported + error_code を返す。
-  2. ワールド指標 (改修5): Forge/NeoForge では `forge entity list` 応答から
-     エンティティ数を取得する。コンソールコマンドから原理的に取得できない指標
-     (tile entity 数、ロード済みチャンク数、ワールドロード時間) は
-     edition_capabilities() が理由コード付きの not_supported として公開し、
-     UI が「なぜ表示できないか」をユーザーへ説明できるようにする。
-  3. ワールドサイズはサーバーディレクトリ配下のファイルサイズ合計を
-     別スレッド (asyncio.to_thread) で計測し、イベントループをブロックしない。
-
-互換性:
-  全ての計測は標準ライブラリ + psutil + stdin/stdout テキスト入出力のみで構成し、
-  WMI・/proc 直接参照・シグナル等の OS 依存 API は使用しない。
-  そのため Windows / Ubuntu / Termux の全環境で同一コードパスで動作する。
+EN: Telemetry probe adapter layer gathering CPU, memory, TPS, and world statistics across platforms.
+JA: 各プラットフォームから CPU、メモリ、TPS、およびワールド指標を安全に収集するプローブアダプター層。
 """
 
 import asyncio
@@ -63,18 +43,18 @@ ERR_PROCESS_MISSING = "process_missing"
 ERR_IO_UNSUPPORTED = "io_unsupported"  # Termux 等で I/O カウンタを読めない
 ERR_PLATFORM_UNSUPPORTED = "platform_unsupported"  # OS が指標を提供しない (例: Windows の iowait)
 ERR_MEASURE_FAILED = "measure_failed"
-# [第7回追加: 監査 F-14/F-16] JMX / RCON / プラグイン連携用エラーコード。
+#  JMX / RCON / プラグイン連携用エラーコード。
 ERR_JMX_NOT_CONFIGURED = "jmx_not_configured"  # JMX 連携が無効・未設定
 ERR_JMX_HOST_NOT_ALLOWED = "jmx_host_not_allowed"  # SSRF 防止: localhost 以外を拒否
 ERR_RCON_NOT_CONFIGURED = "rcon_not_configured"  # RCON が無効・未設定
-# [TSK-05] JMX 未設定時のローカル計測 (jcmd) が利用できない環境 (Termux 等)。
+# [spec] JMX 未設定時のローカル計測 (jcmd) が利用できない環境 (Termux 等)。
 ERR_JCMD_UNAVAILABLE = "jcmd_unavailable"
 ERR_CONNECTION_FAILED = "connection_failed"  # 連携先への TCP 接続失敗
 ERR_AUTH_FAILED = "auth_failed"  # RCON 認証失敗
 ERR_PLUGIN_MISSING = "plugin_missing"  # 対応プラグイン/MOD 未導入
 ERR_PROTOCOL_ERROR = "protocol_error"  # 連携応答の解釈失敗            # psutil / ファイルシステム計測の失敗
 
-# ── tps_status の値 (Phase0 維持) ─────────────────────────
+# ── tps_status の値 (telemetry probe pipeline 維持) ─────────────────────────
 TPS_MEASURED = "measured"
 TPS_NOT_SUPPORTED = "not_supported"
 TPS_TIMEOUT = "timeout"
@@ -93,11 +73,11 @@ SAFE_ERROR_MESSAGES = {
     ERR_IO_UNSUPPORTED: "io counters are not readable on this platform",
     ERR_PLATFORM_UNSUPPORTED: "metric is not provided by this operating system",
     ERR_MEASURE_FAILED: "failed to measure host metric",
-    # [第7回追加] いずれも秘密情報 (パスワード・URL 内トークン) を含まない固定文言。
+    #  いずれも秘密情報 (パスワード・URL 内トークン) を含まない固定文言。
     ERR_JMX_NOT_CONFIGURED: "jmx integration is not configured",
     ERR_JMX_HOST_NOT_ALLOWED: "jmx endpoint must be on localhost",
     ERR_RCON_NOT_CONFIGURED: "rcon is not configured for this server",
-    # [TSK-05] jcmd が見つからない環境 (Termux の openjdk パッケージ等)。
+    # [spec] jcmd が見つからない環境 (Termux の openjdk パッケージ等)。
     ERR_JCMD_UNAVAILABLE: "the local JVM measurement tool (jcmd) is not available",
     ERR_CONNECTION_FAILED: "could not connect to the integration endpoint",
     ERR_AUTH_FAILED: "integration authentication failed",
@@ -107,31 +87,40 @@ SAFE_ERROR_MESSAGES = {
 
 
 def safe_error_message(code: Optional[str]) -> str:
-    """error_code から秘密情報を含まない固定文言を返す。"""
+    """
+    EN: Return sanitized fixed error message without secret information based on error code.
+    JA: エラーコードから機密情報を含まない安全な固定エラー文言を返す。
+    """
     if not code:
         return ""
     return SAFE_ERROR_MESSAGES.get(code, "metric collection failed")
 
 
 def running_on_termux() -> bool:
-    """Termux 環境かどうかを環境変数 PREFIX で判定する (OS 依存 API 不使用)。"""
+    """
+    EN: Check whether running in Termux environment based on the PREFIX environment variable.
+    JA: PREFIX環境変数に基づいてTermux環境で動作しているかどうかを判定する。
+    """
     return "com.termux" in (os.environ.get("PREFIX") or "")
 
 
 @dataclass
 class ProbeResult:
-    """1 サンプル分の計測結果。値が取れない指標は None (欠測) とする。"""
+    """
+    EN: Single sample measurement result container where unavailable metrics are stored as None.
+    JA: 1サンプル分の計測結果コンテナ。取得できない指標はNone（欠測）として保持する。
+    """
 
     player_count: Optional[int] = None
-    player_max: Optional[int] = None  # [今回追加] list 応答の最大接続数 (C-13)
+    player_max: Optional[int] = None  # EN: Max connections from list response. / JA: list応答の最大接続数。
     tps: Optional[float] = None
     mspt: Optional[float] = None
     tick_lag_ms: Optional[float] = None
-    # [今回追加: 改修5] ワールド指標
+    # EN: World metrics indicators. / JA: ワールド指標。
     entity_count: Optional[int] = None
     tile_entity_count: Optional[int] = None  # 現行コンソール経由では常に None
     loaded_chunks_count: Optional[int] = None  # 同上 (capabilities で理由を公開)
-    # [第7回追加: F-14/F-16] JVM / ワールド高度指標 (JMX / RCON / プラグイン連携)。
+    #  JVM / ワールド高度指標 (JMX / RCON / プラグイン連携)。
     jvm_heap_used_mb: Optional[float] = None
     jvm_heap_max_mb: Optional[float] = None
     gc_time_ms: Optional[float] = None
@@ -147,7 +136,10 @@ class ProbeResult:
 
 @dataclass
 class HostMetrics:
-    """[今回追加: 改修3, 4] ホスト/ディスク/ネットワーク指標の計測結果。"""
+    """
+    EN: Host, disk, and network metrics measurement result container.
+    JA: ホスト・ディスク・ネットワーク指標の計測結果コンテナ。
+    """
 
     host_cpu_percent: Optional[float] = None
     host_memory_percent: Optional[float] = None
@@ -177,14 +169,14 @@ _RE_TPS_FORGE_OVERALL = re.compile(r"Overall\s*:\s*Mean tick time:\s*([\d.]+)\s*
 _RE_TPS_FORGE_DIM = re.compile(r"Mean tick time:\s*([\d.]+)\s*ms\.\s*Mean TPS:\s*([\d.]+)", re.I)
 # [今回追加] Forge/NeoForge `forge entity list` の合計行: "Total: 123"
 _RE_FORGE_ENTITY_TOTAL = re.compile(r"Total:\s*(\d+)\s*$", re.I)
-# [第3回追加: 改修1] list 応答の名前列 (コロン以降のカンマ区切り) を抽出する。
+#  list 応答の名前列 (コロン以降のカンマ区切り) を抽出する。
 _RE_PLAYER_NAMES = re.compile(r"players online\s*:?\s*(.*)$", re.I)
 _RE_UNKNOWN_COMMAND = re.compile(r"Unknown or incomplete command|Unknown command|Incorrect argument", re.I)
 
-# [第7回追加] spark プラグインの /spark tps 応答:
+#  spark プラグインの /spark tps 応答:
 #   "TPS from last 5s, 10s, 1m, 5m, 15m: 20.0, 20.0, ..." (Paper 形式と別期間構成)
 _RE_TPS_SPARK = re.compile(r"TPS from last [0-9a-z, ]*:\s*\*?([\d.]+)", re.I)
-# [第7回追加] RCON/プラグイン連携応答の解析パターン (複数フォーマットを許容)。
+#  RCON/プラグイン連携応答の解析パターン (複数フォーマットを許容)。
 #   spark 系: "Tile entities: 1,234" / "Loaded chunks: 567" / "World load time: 890 ms"
 _RE_TE = re.compile(r"tile\s*entities\s*:\s*([\d,]+)", re.I)
 _RE_CHUNKS = re.compile(r"loaded\s*chunks\s*:\s*([\d,]+)", re.I)
@@ -215,11 +207,8 @@ async def _capture_response(
     poll_interval: float = 0.2,
 ):
     """
-    コマンドを送信し、ログバッファに現れる応答を matcher で拾う。
-
-    戻り値: (match結果 or None, error_code or None)
-      - 送信失敗: (None, ERR_COMMAND_FAILED)
-      - タイムアウト: (None, ERR_TIMEOUT)
+    EN: Send command to process and capture response matching matcher from log buffer.
+    JA: プロセスにコマンドを送信し、ログバッファに現れる応答をmatcherで抽出する。
     """
     before = len(proc.log_buffer)
     if not await proc.send_command(command):
@@ -234,20 +223,13 @@ async def _capture_response(
     return None, ERR_TIMEOUT
 
 
-# ── [今回追加: 改修3, 4] ホスト指標の収集 ──────────────────
+# ── ホスト指標の収集 ──────────────────
 
 
 def _sample_host_sync(server_dir: Optional[str]) -> HostMetrics:
     """
-    ホスト指標を同期的に計測する (asyncio.to_thread のワーカー内で実行)。
-
-    - CPU は interval=0.2 のブロッキング計測 (スレッド内のためループを阻害しない)。
-    - ディスク I/O とネットワークは 0.5 秒間隔のカウンタ差分で KB/s を算出する。
-    - Termux では /proc 上のブロックデバイスカウンタを読めず
-      psutil.disk_io_counters() が PermissionError となるため、
-      None 扱いとして not_supported + ERR_IO_UNSUPPORTED を返す (捏造しない)。
-    - iowait は Linux 系 (かつ Termux 以外) のみ。Windows では指標自体が
-      存在しないため not_supported + ERR_PLATFORM_UNSUPPORTED とする。
+    EN: Synchronously sample host, disk, and network metrics within a worker thread.
+    JA: ワーカースレッド内でホスト、ディスク、およびネットワーク指標を同期的に計測する。
     """
     out = HostMetrics()
 
@@ -323,7 +305,10 @@ def _sample_host_sync(server_dir: Optional[str]) -> HostMetrics:
 
 
 async def probe_host_metrics(server_dir: Optional[str]) -> HostMetrics:
-    """ホスト指標を別スレッドで計測する。失敗しても例外は投げない。"""
+    """
+    EN: Probe host metrics asynchronously in a worker thread without raising exceptions on failure.
+    JA: ワーカースレッドでホスト指標を非同期計測し、失敗時も例外をスローせずステータスとして返す。
+    """
     try:
         return await asyncio.to_thread(_sample_host_sync, server_dir)
     except Exception:  # noqa: BLE001
@@ -336,11 +321,14 @@ async def probe_host_metrics(server_dir: Optional[str]) -> HostMetrics:
         return out
 
 
-# ── [今回追加: 改修5] ワールドサイズ (ファイルシステム計測) ──
+# ── ワールドサイズ (ファイルシステム計測) ──
 
 
 def _dir_size_mb_sync(root: str) -> Optional[float]:
-    """ディレクトリ配下の合計サイズ (MB)。シンボリックリンクは辿らない。"""
+    """
+    EN: Calculate total directory size in megabytes synchronously without following symbolic links.
+    JA: シンボリックリンクを辿らずにディレクトリ配下の合計バイトサイズ（MB）を同期計算する。
+    """
     total = 0
     for dirpath, _dirnames, filenames in os.walk(root):
         for name in filenames:
@@ -352,7 +340,10 @@ def _dir_size_mb_sync(root: str) -> Optional[float]:
 
 
 async def probe_world_size_mb(server_dir: Optional[str]) -> Optional[float]:
-    """ワールドサイズを別スレッドで計測する。失敗・未設定時は None。"""
+    """
+    EN: Sample world directory byte size in background thread, returning None on error.
+    JA: 別スレッドでワールドディレクトリサイズ（MB）を計測し、失敗または未設定時は None を返す。
+    """
     if not server_dir:
         return None
     try:
@@ -362,7 +353,7 @@ async def probe_world_size_mb(server_dir: Optional[str]) -> Optional[float]:
 
 
 # ══════════════════════════════════════════════════════════════
-# [第7回追加: 監査 F-14/F-16] RCON / JMX / プラグイン連携アダプター
+#  RCON / JMX / プラグイン連携アダプター
 #
 # 設計方針:
 #   - すべて標準ライブラリ (socket / struct / urllib) のみで実装し、
@@ -401,11 +392,9 @@ def _rcon_recv_exact(sock: socket.socket, nbytes: int) -> bytes:
 def rcon_execute_sync(
     host: str, port: int, password: str, command: str, timeout: float
 ) -> Tuple[Optional[str], Optional[str]]:
-    """RCON で 1 コマンドを実行する (同期)。例外は投げず (応答, error_code) を返す。
-
-    戻り値: (応答テキスト or None, error_code or None)
-      - 認証失敗: ERR_AUTH_FAILED / 接続失敗: ERR_CONNECTION_FAILED /
-        タイムアウト: ERR_TIMEOUT / フレーム異常: ERR_PROTOCOL_ERROR
+    """
+    EN: Execute single RCON console command synchronously returning response string and error code.
+    JA: RCON 経由で単一コマンドを同期実行し、例外を送出せず (応答, エラーコード) を返す。
     """
     try:
         with socket.create_connection((host, port), timeout=max(0.5, timeout)) as sock:
@@ -436,7 +425,10 @@ def rcon_execute_sync(
 async def rcon_execute(
     host: str, port: int, password: str, command: str, timeout: float
 ) -> Tuple[Optional[str], Optional[str]]:
-    """RCON 実行の非同期ラッパー (イベントループをブロックしない)。"""
+    """
+    EN: Asynchronous wrapper executing RCON command without blocking asyncio event loop.
+    JA: イベントループをブロックせずに RCON コマンドを実行する非同期ラッパー関数。
+    """
     return await asyncio.to_thread(rcon_execute_sync, host, int(port), password, command, float(timeout))
 
 
@@ -473,7 +465,10 @@ def parse_advanced_metrics(text: str) -> Dict[str, Optional[float]]:
 
 
 def _is_loopback_url(url: str) -> bool:
-    """JMX 接続先が loopback アドレスか判定する (SSRF 防止)。"""
+    """
+    EN: Verify whether destination JMX URL resolves strictly to loopback address preventing SSRF.
+    JA: SSRF 攻撃を防止するため、JMX 接続先 URL がループバックアドレスに解決されるかを検証する。
+    """
     try:
         host = urllib.parse.urlparse(url).hostname or ""
     except Exception:  # noqa: BLE001
@@ -495,7 +490,10 @@ def _http_get_sync(url: str, timeout: float) -> Tuple[Optional[str], Optional[st
 
 
 def parse_jolokia_memory(payload: str) -> Dict[str, Optional[float]]:
-    """Jolokia の java.lang:type=Memory 応答から Heap 使用量 (MB) を抽出する。"""
+    """
+    EN: Extract heap memory usage in megabytes from Jolokia java.lang:type=Memory response.
+    JA: Jolokia の java.lang:type=Memory MBean 応答から Heap 使用量（MB）を抽出する。
+    """
     out: Dict[str, Optional[float]] = {"jvm_heap_used_mb": None, "jvm_heap_max_mb": None}
     try:
         usage = (json.loads(payload).get("value") or {}).get("HeapMemoryUsage") or {}
@@ -510,7 +508,10 @@ def parse_jolokia_memory(payload: str) -> Dict[str, Optional[float]]:
 
 
 def parse_jolokia_gc_time(payload: str) -> Optional[float]:
-    """Jolokia の GarbageCollector 応答から全コレクタの CollectionTime 合計 (ms)。"""
+    """
+    EN: Sum total collection time in milliseconds across all collectors from Jolokia GC response.
+    JA: Jolokia の GarbageCollector 応答から全コレクタの CollectionTime 合計時間（ms）を算出する。
+    """
     try:
         value = json.loads(payload).get("value") or {}
         total, found = 0.0, False
@@ -551,7 +552,7 @@ def parse_prometheus_jvm(text: str) -> Dict[str, Optional[float]]:
     }
 
 
-# ── [TSK-05] jcmd ローカル計測プローブ ──────────────────────────
+# ── [spec] jcmd ローカル計測プローブ ──────────────────────────
 # JMX (Jolokia / Prometheus) 未設定時のデフォルト経路として、
 # SectorTail が spawn した管理対象 JVM に対して jcmd <pid> PerfCounter.print
 # を実行し、ヒープ使用量 / ヒープ最大 / GC 累積時間をパースする。
@@ -560,11 +561,9 @@ def parse_prometheus_jvm(text: str) -> Dict[str, Optional[float]]:
 
 
 def _resolve_jcmd(java_path_hint: str = "") -> Optional[str]:
-    """同梱 JDK の bin ディレクトリまたは PATH から jcmd 実行ファイルを解決する。
-
-    java_path_hint (= ensure_java が返した java 実行ファイル) から
-    <java_dir>/bin/jcmd[.exe] を導出する。見つからなければ shutil.which にフォールバック。
-    どちらも無ければ None (Termux 等)。
+    """
+    EN: Locate jcmd diagnostic binary path in bundled JDK directory or system PATH.
+    JA: 同梱 JDK の bin ディレクトリまたはシステム PATH から jcmd 実行バイナリを解決する。
     """
     is_win = platform.system().lower() == "windows"
     jcmd_name = "jcmd.exe" if is_win else "jcmd"
@@ -647,7 +646,8 @@ async def probe_jvm_metrics_local(
     java_path_hint: str = "",
     timeout: float = 3.0,
 ):
-    """[TSK-05] jcmd <pid> PerfCounter.print によるローカル JVM 計測。
+    """EN: Local JVM measurement via jcmd PerfCounter.print.
+    JA: jcmd PerfCounter.print によるローカル JVM 計測。
 
     JMX 未設定時のデフォルト経路。対象は SectorTail が spawn した PID のみ
     (外部からの PID 指定・パス指定は API 引数にしない)。
@@ -691,16 +691,17 @@ async def probe_jvm_metrics_local(
 
 
 def jcmd_local_available(java_path_hint: str = "") -> bool:
-    """[TSK-05] ローカル計測 (jcmd) が利用可能かを返す (capabilities 判定用)。"""
+    """
+    EN: Determine whether local JVM diagnostics (jcmd) is available on current host system.
+    JA: 現在のホスト環境においてローカル JVM 計測（jcmd）が利用可能であるかを判定する。
+    """
     return _resolve_jcmd(java_path_hint) is not None
 
 
 async def probe_jvm_metrics(jmx_url: str, timeout: float):
-    """JMX 連携 (Jolokia / Prometheus) から JVM 指標を取得する。
-
-    戻り値: (jvm_heap_used_mb, jvm_heap_max_mb, gc_time_ms, status, error_code)
-      - 未設定: not_supported + ERR_JMX_NOT_CONFIGURED (値は捏造しない)
-      - localhost 以外の URL: not_supported + ERR_JMX_HOST_NOT_ALLOWED (SSRF 防止)
+    """
+    EN: Sample JVM telemetry metrics (heap memory, GC duration) via configured JMX bridge.
+    JA: 設定された JMX 連携ブリッジ経由で JVM テレメトリ指標（Heap メモリ、GC 時間）を取得する。
     """
     if not jmx_url:
         return None, None, None, STATUS_NOT_SUPPORTED, ERR_JMX_NOT_CONFIGURED
@@ -734,7 +735,10 @@ async def probe_jvm_metrics(jmx_url: str, timeout: float):
 
 
 class MetricsProbe:
-    """エディション差を吸収するメトリクスプローブの基底クラス。"""
+    """
+    EN: Abstract base metrics probe class encapsulating edition-specific telemetry collection logic.
+    JA: エディション固有のテレメトリ収集仕様をカプセル化するメトリクスプローブの基底抽象クラス。
+    """
 
     #: TPS 計測に使用するコマンド。None = TPS 非対応エディション。
     tps_command: Optional[str] = None
@@ -742,14 +746,20 @@ class MetricsProbe:
     entity_command: Optional[str] = None
 
     def _match_player(self, line: str):
-        """(player_count, player_max) を抽出する。"""
+        """
+        EN: Extract active player count and maximum player slots from list command output.
+        JA: list コマンド出力から在席プレイヤー数および最大参加スロット数を抽出する。
+        """
         m = _RE_PLAYERS_JAVA.search(line) or _RE_PLAYERS_BEDROCK.search(line)
         if m:
             return int(m.group(1)), int(m.group(2))
         return None
 
     async def probe_player_count_ex(self, proc, timeout: float):
-        """(player_count, player_max, status, error_code) を返す。0 人は 0 を返す。"""
+        """
+        EN: Return tuple of player count, max players, probe status, and error code.
+        JA: プレイヤー数、最大プレイヤー数、プローブステータス、およびエラーコードのタプルを返す。
+        """
         result, err = await _capture_response(proc, "list", timeout, self._match_player)
         if err is None:
             count, maxp = result
@@ -758,12 +768,18 @@ class MetricsProbe:
         return None, None, status, err
 
     async def probe_player_count(self, proc, timeout: float):
-        """(player_count or None, status, error_code) を返す (Phase0 互換シグネチャ)。"""
+        """
+        EN: Return player count tuple with backwards compatibility for legacy probe callers.
+        JA: 以前のプローブ呼び出し元との後方互換性を保ち、プレイヤー数タプルを返す。
+        """
         count, _maxp, status, err = await self.probe_player_count_ex(proc, timeout)
         return count, status, err
 
     def _match_tps(self, line: str):
-        """応答行から (tps, mspt) を抽出する。未対応と判明したら 'UNSUPPORTED'。"""
+        """
+        EN: Extract TPS and MSPT metrics from server response line string.
+        JA: サーバーコンソール応答文字列から TPS および MSPT 指標数値を抽出する。
+        """
         if _RE_UNKNOWN_COMMAND.search(line):
             return "UNSUPPORTED"
         m = _RE_TPS_PAPER.search(line) or _RE_TPS_LEGACY.search(line) or _RE_TPS_SPARK.search(line)
@@ -776,7 +792,10 @@ class MetricsProbe:
         return None
 
     def _match_player_names(self, line: str):
-        """list 応答からプレイヤー名リストを抽出する (存在しなければ None)。"""
+        """
+        EN: Extract active player usernames list from list command response string.
+        JA: list コマンド応答文字列から在席プレイヤー名リストを抽出する。
+        """
         m = self._match_player(line)
         if m is None:
             return None
@@ -789,9 +808,9 @@ class MetricsProbe:
         return [n.strip() for n in raw.split(",") if n.strip()]
 
     async def probe_player_names(self, proc, timeout: float):
-        """[第3回追加: 改修1] list 応答からプレイヤー名の配列を返す。
-
-        取得不能・0人の場合は空配列を返す (例外は投げない)。
+        """
+        EN: Return list of active player names retrieved from server list command output.
+        JA: サーバーの list コマンド出力から取得された在席プレイヤー名配列を返す。
         """
         result, err = await _capture_response(proc, "list", timeout, self._match_player_names)
         if err is not None or result is None:
@@ -800,8 +819,8 @@ class MetricsProbe:
 
     async def probe_tps(self, proc, timeout: float):
         """
-        (tps, mspt, tick_lag_ms, tps_status, tps_error_code) を返す。
-        未対応エディションでは値を捏造せず not_supported を返す。
+        EN: Probe TPS, MSPT, and tick lag metrics from running Minecraft server process.
+        JA: 稼働中 Minecraft サーバープロセスから TPS、MSPT、および Tick 遅延指標を取得する。
         """
         if self.tps_command is None:
             return None, None, None, TPS_NOT_SUPPORTED, ERR_NOT_SUPPORTED
@@ -824,8 +843,8 @@ class MetricsProbe:
 
     async def probe_world_metrics(self, proc, timeout: float):
         """
-        [今回追加: 改修5] (entity_count, world_probe_status, error_code) を返す。
-        非対応エディションでは値を捏造せず not_supported を返す。
+        EN: Probe active entity count, loaded chunks, and world metrics via server console commands.
+        JA: サーバーコンソールコマンド経由でエンティティ数、ロード済みチャンク等のワールド指標を取得する。
         """
         if self.entity_command is None:
             return None, STATUS_NOT_SUPPORTED, ERR_NOT_SUPPORTED
@@ -838,17 +857,9 @@ class MetricsProbe:
         return result, STATUS_OK, None
 
     async def probe_world_metrics_ex(self, proc, timeout: float, rcon=None):
-        """[第7回追加: F-16] ワールド高度指標を含む拡張ワールドプローブ。
-
-        戻り値: (entity_count, tile_entity_count, loaded_chunks_count,
-                 world_load_time_ms, world_probe_status, error_code)
-
-        取得経路の優先順位:
-          1. RCON (rcon=(host, port, password) 指定時): spark 等の計測
-             プラグイン応答から Tile Entity 数・チャンク数・ロード時間を解析。
-             プラグイン未導入なら not_supported + plugin_missing。
-          2. コンソール (従来): entity_command によるエンティティ数のみ。
-          3. いずれも不可: 値を捏造せず None + 理由コード。
+        """
+        EN: Probe extended world metrics including tile entities, chunk counts, and load times via RCON or console fallback.
+        JA: RCON連携またはコンソールフォールバックを介してタイルエンティティ数、チャンク数、ワールドロード時間を含む拡張ワールド指標をプローブする。
         """
         entity_count, status, _err = await self.probe_world_metrics(proc, timeout)
         if rcon is None:
@@ -869,7 +880,10 @@ class MetricsProbe:
         return entity_count, tile, chunks, adv["world_load_time_ms"], combined, None
 
     async def probe(self, proc, timeout: float) -> ProbeResult:
-        """稼働中プロセスからプレイヤー数と TPS 系指標を取得する。"""
+        """
+        EN: Execute full telemetry probe pass sampling player counts, TPS, and server state.
+        JA: 稼働中プロセスからプレイヤー数、TPS、およびサーバー状態を総合計測する。
+        """
         out = ProbeResult()
         count, maxp, p_status, p_err = await self.probe_player_count_ex(proc, timeout)
         out.player_count = count
@@ -886,12 +900,17 @@ class MetricsProbe:
 
 
 class VanillaMetricsProbe(MetricsProbe):
-    """バニラ: tps / entity コマンドが存在しないため非対応 (捏造しない)。"""
+    """
+    EN: Telemetry probe for vanilla Minecraft servers reporting unmeasured status for TPS commands.
+    JA: バニラ Minecraft サーバー向けプローブ（非対応コマンドは捏造せず未計測ステータスを報告）。
+    """
 
 
 class PaperMetricsProbe(MetricsProbe):
-    """Paper/Spigot 系: /tps で 1 分平均 TPS を取得する。エンティティ数の
-    コンソールコマンドは存在しないため entity は非対応。"""
+    """
+    EN: Telemetry probe for Paper, Spigot, and Purpur servers parsing /tps command responses.
+    JA: /tps コマンド応答を解析して指標を取得する Paper、Spigot、および Purpur 向けプローブ。
+    """
 
     tps_command = "tps"
 
@@ -910,7 +929,10 @@ class FabricMetricsProbe(MetricsProbe):
 
 
 class BedrockMetricsProbe(MetricsProbe):
-    """Bedrock: 公式に TPS / エンティティ取得コマンドが無いため非対応 (捏造しない)。"""
+    """
+    EN: Telemetry probe for Bedrock Dedicated Server reporting unmeasured status for Java-only probes.
+    JA: Bedrock Dedicated Server 向けプローブ（Java 専用指標は捏造せず未計測ステータスを報告）。
+    """
 
 
 _PROBE_BY_SERVER_TYPE = {
@@ -926,7 +948,10 @@ _PROBE_BY_SERVER_TYPE = {
 
 
 def get_probe_for_server(server_type: str) -> MetricsProbe:
-    """server_type に対応するプローブを返す。未知の種別はバニラ相当 (安全側)。"""
+    """
+    EN: Return appropriate MetricsProbe instance for server type, defaulting safely to Vanilla probe.
+    JA: サーバー種別に対応するプローブインスタンスを返し、未知の種別は安全側にバニラプローブを返す。
+    """
     cls = _PROBE_BY_SERVER_TYPE.get((server_type or "").lower(), VanillaMetricsProbe)
     return cls()
 
@@ -935,23 +960,12 @@ def edition_capabilities(
     server_type: str,
     rcon_configured: bool = False,
     jmx_configured: bool = False,
-    # [TSK-05] JMX 未設定時のローカル計測 (jcmd) フォールバックの利用可否。
-    # 既存呼び出しとの互換のため既定 False (追加のみ・既存コード値の改名なし)。
     jvm_local_available: bool = False,
     jvm_local_reason: Optional[str] = None,
 ) -> Dict[str, object]:
     """
-    エディション × プラットフォーム × 連携設定の計測能力情報。
-
-    [第7回拡張: 監査 F-14/F-16]
-      - JVM 指標 (jvm_heap / gc_time) は JMX 連携 (Jolokia / Prometheus) が
-        設定済みの場合のみ supported。未設定なら reason=jmx_not_configured。
-      - Tile Entity 数 / ロード済みチャンク数 / ワールドロード時間は
-        RCON 連携が設定済みの場合のみ supported (実行時に spark 等の
-        プラグイン未導入が判明した場合は plugin_missing で欠測記録)。
-      - integrations セクションで Console / RCON / JMX / Plugin の
-        連携方式ごとの対応状態を明示する。
-    理由コードの翻訳は data/lang/*.json の analytics.cap_reason_* キーで行う。
+    EN: Return measurement capability matrix across server editions, platforms, and configured integrations.
+    JA: サーバーエディション、プラットフォーム、および設定済み連携方式に基づく計測能力マトリクスを返す。
     """
     st = (server_type or "vanilla").lower()
     probe_cls = _PROBE_BY_SERVER_TYPE.get(st, VanillaMetricsProbe)
@@ -968,7 +982,7 @@ def edition_capabilities(
         }
 
     plugin_note = "requires_spark_plugin" if rcon_configured else None
-    # [TSK-03] RCON をサポートしないエディション (Bedrock 等) の判定。
+    # [spec] RCON をサポートしないエディション (Bedrock 等) の判定。
     # 将来のエディション追加に備え集合で管理する。
     # 非対応エディションでは RCON 依存指標の理由コードを "rcon_not_configured"
     # ではなく "edition_not_supported" で返す (Bedrock には RCON 自体が存在せず、
@@ -993,7 +1007,7 @@ def edition_capabilities(
             "network_io": _cap(True),
             "io_wait": _cap(is_linux and not termux, reason="platform_not_supported"),
             "entity_count": _cap(entity_supported, reason="requires_forge_or_neoforge"),
-            # [第7回: F-14 / TSK-05 拡張] JVM Heap / GC は JMX (Jolokia / Prometheus)
+            #  JVM Heap / GC は JMX (Jolokia / Prometheus)
             # 連携、または JMX 未設定時はローカル計測 (jcmd) フォールバックで計測可能。
             # どちらも利用不能なら理由コード (jmx_not_configured / jcmd_unavailable 等) を返す。
             "jvm_heap": _cap(
@@ -1006,21 +1020,21 @@ def edition_capabilities(
                 reason=(jvm_local_reason or "jmx_not_configured"),
                 note="local_jcmd" if (jvm_local_available and not jmx_configured) else None,
             ),
-            # [第7回: F-16] Tile Entity / チャンク / ロード時間は
+            #  Tile Entity / チャンク / ロード時間は
             # RCON + 計測プラグイン連携経由 (未設定なら理由コードを返す)。
-            # [TSK-03] Bedrock 等の RCON 非対応エディションは edition_not_supported。
+            # [spec] Bedrock 等の RCON 非対応エディションは edition_not_supported。
             "tile_entity_count": _cap(rcon_capable and rcon_configured, reason=rcon_reason, note=rcon_note),
             "loaded_chunks_count": _cap(rcon_capable and rcon_configured, reason=rcon_reason, note=rcon_note),
             "world_load_time": _cap(rcon_capable and rcon_configured, reason=rcon_reason, note=rcon_note),
             "world_size_mb": _cap(True),
             "player_analysis": _cap(True),
         },
-        # [第7回追加] 連携方式 (Console / RCON / JMX / Plugin) ごとの対応状態。
+        #  連携方式 (Console / RCON / JMX / Plugin) ごとの対応状態。
         "integrations": {
             "console": _cap(True),
             "rcon": _cap(rcon_capable and rcon_configured, reason=rcon_reason),
             "jmx": _cap(jmx_configured, reason="jmx_not_configured"),
-            # [TSK-05] ローカル計測 (jcmd) 連携の対応状態を追加 (既存キーは不変更)。
+            # [spec] ローカル計測 (jcmd) 連携の対応状態を追加 (既存キーは不変更)。
             "jcmd": _cap(
                 jvm_local_available,
                 reason=(jvm_local_reason or "jcmd_unavailable"),

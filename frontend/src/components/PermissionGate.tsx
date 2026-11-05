@@ -1,27 +1,37 @@
 'use client'
+
 /**
- * PermissionGate — [今回追加] 機能単位権限による画面表示制御コンポーネント。
- *
- * 指定された permission key を現在ユーザーが保持しない場合、
- * children の代わりに「権限なし」メッセージ (i18n: common.no_permission) を
- * 表示する。AppLayout の requiredPermission 経由で各ページに適用される。
- *
- * 注意: これは UI 上の表示制御であり、最終的な強制は
- * バックエンド API (require_permission / require_server_permission) が行う。
+ * EN: UI display gate component conditionally rendering children based on user permissions.
+ * JA: ユーザーの保有権限に基づいて子要素の表示を制御するアクセス制御コンポーネント。
  */
+
 import { ReactNode } from 'react'
 import { ShieldX } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
 
+/**
+ * EN: Props for PermissionGate component.
+ * JA: PermissionGate コンポーネントのプロパティ定義。
+ */
 interface Props {
-  /** 表示に必要な permission key。未指定なら常に表示する。 */
+  /**
+   * EN: Required permission key (always displayed if omitted).
+   * JA: 表示に必要な権限キー（未指定時は常に表示）。
+   */
   permission?: string
-  /** true の場合、role === 'admin' の管理者のみ表示を許可する。 */
+  /**
+   * EN: When true, restricts access strictly to active administrators.
+   * JA: true の場合、有効な管理者 (role === 'admin') のみに表示を限定。
+   */
   adminOnly?: boolean
   children: ReactNode
 }
 
+/**
+ * EN: PermissionGate checks permissions and displays a fallback notice if access is denied.
+ * JA: 権限を検証し、拒否された場合はアクセス不可メッセージを代替表示します。
+ */
 export default function PermissionGate({ permission, adminOnly = false, children }: Props) {
   const { user, hasPermission } = useAuth()
   const { t } = useI18n()

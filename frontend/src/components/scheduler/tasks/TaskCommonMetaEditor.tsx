@@ -1,28 +1,10 @@
-/**
- * スケジューラ「タスク」タブ拡張 第1回 — 共通メタ編集 UI。
- *
- * 1 タスクごとの共通項目を編集する:
- *   - 有効/無効
- *   - 失敗時継続可否
- *   - 再試行回数 / 再試行間隔 (秒)
- *   - タイムアウト (秒) — 0 = 無制限
- *   - ラベル (任意)
- *
- * 並び順 (drag/move) と削除は親側 (TaskItemEditor) が担当する。
- * Tooltip は既存の @/components/Tooltip を流用する (新規実装しない)。
- *
- * [今回修正 — 数値欄の値削除許容]
- *  ・retry_count / retry_interval_seconds / timeout_seconds は旧実装で
- *      onChange={e => onChange({ x: Math.max(0, Number(e.target.value) || 0) })}
- *    のパターンになっており、空欄入力時に Number('') = 0 が即時に
- *    親 task state へ流れ込み、結果 0 に巻き戻る UX バグがあった。
- *  ・共通 NumberDraftInput に置換し、編集中は空欄を保持できるようにする。
- *    数値として解釈できたときだけ task[key] に number として反映する。
- *  ・「0 = 再試行なし / タイムアウト無制限」の意味は維持。
- *  ・保存時の最終チェック (必須項目があれば) は SchedulerProfileModal の
- *    submit ハンドラ側で行う方針 (= 入力中の空値は許容)。
- */
 'use client'
+
+/**
+ * EN: Common task metadata editor managing enabled status, continue-on-error, retries, and timeouts.
+ * JA: 有効状態、エラー時継続、リトライ設定、およびタイムアウトを設定するタスク共通メタエディター。
+ */
+
 import Tooltip from '@/components/Tooltip'
 import { useI18n } from '@/contexts/I18nContext'
 import type { SchedulerTaskItem } from '@/lib/scheduler/taskTypes'

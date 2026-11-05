@@ -1,32 +1,6 @@
 """
-スケジューラの「タスク」実行パイプライン (第2回拡張版)。
-
-[第1回拡張]
-  ・タスク配列を共通メタ付きの新形式 (task_normalize.normalize_task) で受ける。
-  ・有効/無効・並び順・失敗時継続可否・再試行・タイムアウトを反映する逐次実行へ。
-  ・taskType ごとの実行は task_handlers レジストリへ完全に委譲し、本ファイルから
-    if 連鎖を排除する (後続回のタスク追加が register デコレータ 1 行で済むように)。
-  ・実行種別 (通常 / 手動 / テスト安全 / テスト本番 / 補償) を run_mode で表現する
-    余地を持たせる。第1回では "normal" 経路のみ通すが、引数として保存可能にする。
-  ・実行ログ・通知・履歴に流す値は task_normalize.mask_task_for_log を必ず経由し、
-    秘匿情報 (token/secret/password 系) が露出しないようにする。
-
-[第2回拡張]
-  ・実行履歴 (Notification.detail) に run_mode と各タスクの実行種別を必ず記録する。
-  ・wait タスクや HTTP/Webhook タスクの逐次実行が整合するよう、ハンドラ完了後の
-    detail もマスキング層を経由してから保存する。
-  ・通知送信 (notify) タスクは別 type の通知レコードとして履歴に残り、本パイプライン
-    の進捗通知とは独立に通知センター / 過去通知画面から確認できる。
-  ・送信 payload は visible_params() で「動的フォーム上で見えていた field のみ」を
-    通すよう pruning する (互換性のない入力値が実行ロジックに影響しないように)。
-  ・実行種別の通常 / 手動 / テスト安全 / テスト本番 / 補償 のいずれの場合でも、
-    後方互換のため値が不明であれば "normal" にフォールバックする。
-
-DESIGN NOTE:
-  ・旧呼び出し: run_profile_tasks(db, profile, server_id) は維持する。
-    scheduler_service.py 側を一切壊さない。
-  ・default_server は profile.server_id (サーバー単位画面起源) or ターゲット
-    解決後の server_id。
+EN: Scheduler task execution pipeline executing sequential tasks with retries, timeouts, and logging.
+JA: 再試行、タイムアウト、およびログ記録を制御しながらタスク配列を逐次実行するスケジューラパイプライン。
 """
 
 from __future__ import annotations
@@ -67,13 +41,9 @@ async def run_profile_tasks(
     *,
     run_mode: str = "normal",
 ) -> None:
-    """profile.tasks を順番に逐次実行する。
-
-    - profile.tasks は新形式 (共通メタ + params) でも旧形式 (フラット) でも可
-    - 各タスクは enabled=False ならスキップ
-    - 失敗時、continue_on_failure=True なら継続、False ならパイプライン中断
-    - retry_count > 0 なら指定回数まで再試行 (retry_interval_seconds の間隔)
-    - timeout_seconds > 0 ならハンドラ単位でタイムアウト適用 (task_handlers.run_task)
+    """
+    EN: Sequentially execute profile tasks respecting execution control flags and recording step results.
+    JA: 実行制御フラグを尊重しステップごとの結果を記録しながらプロファイルタスクを逐次実行する。
     """
     run_mode = _normalize_run_mode(run_mode)
     default_server = server_id or profile.server_id
@@ -87,7 +57,7 @@ async def run_profile_tasks(
     runnable = [t for t in tasks if t.get("enabled", True) and t.get("task_type")]
     total = max(1, len(runnable))
 
-    # 改修⑤: タイトル/本文は i18n キー形式で発行し、UI 側の表示言語に追従させる。
+    # タイトル/本文は i18n キー形式で発行し、UI 側の表示言語に追従させる。
     # (ハードコード英語 "Schedule: ..." / "Starting tasks..." を排除)
     notif = await NotificationService.create(
         db,
@@ -219,7 +189,10 @@ async def _exec_with_retry(
     default_server: Optional[str],
     run_mode: str,
 ) -> TaskExecResult:
-    """単一タスクを retry_count に従って再試行付きで実行する。"""
+    """
+    EN: Execute a single task dispatch with configured retry count and exponential backoff delay.
+    JA: 設定された再試行回数およびバックオフ待機を適用して単一タスクの実行をディスパッチする。
+    """
     retries = max(0, int(task.get("retry_count") or 0))
     interval = max(0, int(task.get("retry_interval_seconds") or 0))
     attempt = 0
@@ -292,7 +265,7 @@ def _mask_result_detail(task: dict[str, Any], detail: dict[str, Any]) -> dict[st
                         masked.append(item)
                 out[key] = masked
                 continue
-        # [修正] URL 値: Discord Webhook URL は全体伏字、
+        #  URL 値: Discord Webhook URL は全体伏字、
         # それ以外は ?token=xxx 系を伏字化
         if lk == "url" and isinstance(value, str):
             if value and _DISCORD_WEBHOOK_URL_RE.search(value):

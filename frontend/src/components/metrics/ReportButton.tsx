@@ -1,12 +1,10 @@
 'use client'
+
 /**
- * [第5回追加: 監査 Phase4 / 改修5 / F-35] 日次・週次レポートボタン。
- *
- * バックエンドが生成するレポート (稼働率 / 傾向 / アラート / 欠測率 / 容量推移)
- * をブラウザ表示 (HTML) またはネイティブ PDF としてダウンロードする。
- * 文言は ja/en、日時は表示タイムゾーンに従う。
- * 失敗・権限不足を i18n メッセージで表示する。
+ * EN: Report generation button initiating on-demand HTML viewing or native PDF report download.
+ * JA: HTML 表示またはネイティブ PDF 形式での定期メトリクスレポート出力を実行するボタンコンポーネント。
  */
+
 import { useState } from 'react'
 import { getApiBase, metricsApi } from '@/lib/api'
 import { useI18n } from '@/contexts/I18nContext'

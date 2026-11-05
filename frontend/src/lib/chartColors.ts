@@ -1,9 +1,6 @@
 /**
- * Chart.js 用カラーパレット定義
- * 
- * Chart.js では CSS クラス名ではなく HEX などのカラーコードを直接
- * 指定する必要があるため、このファイルで外部色として一元管理します。
- * (check_design.py の ALLOW_FILE_HINTS = "chart" により検証をバイパス)
+ * EN: Chart.js color palette definitions and alpha channel utilities conforming to design tokens.
+ * JA: デザイントークンに準拠したChart.js向けカラーパレット定義およびアルファ値調整関数。
  */
 
 export const EVENT_COLORS: Record<string, string> = {

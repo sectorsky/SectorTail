@@ -1,23 +1,6 @@
-"""[今回追加] セッションレジストリ (アクティブセッション管理)。
-
-従来の JWT はステートレスで「どの端末がログイン中か」を把握できなかった。
-本サービスはログイン成功時に発行した JWT の jti を users とは別テーブル
-(user_sessions) に記録し、以下を実現する:
-
-  - セッション一覧 (自分のログイン中端末の表示)
-  - 他端末ログアウト (jti 単位 / 一括の失効)
-  - 権限変更時のセッション失効 (revoke_all_sessions で全端末を強制再ログイン)
-
-失効判定は get_current_user (core/security.py) が毎リクエスト行う:
-  1. user_sessions に jti があるか (無ければ失効 = 権限変更等による全失効)
-  2. revoked_at が NULL か (個別失効 / 他端末ログアウト)
-  3. expires_at が未来か
-
-既存の token_invalid_before 方式 (services/session_service.py) も併用され、
-どちらかで失効と判定されれば拒否される (二重防御)。
-
-期限切れレコードは一覧取得 / 登録のタイミングで随時パージする
-(バックグラウンドタスク不要のシンプル構成)。
+"""
+EN: User session registry tracking active sessions, revocation states, and device fingerprints.
+JA: アクティブセッション、失効状態、および端末情報を追跡・管理するセッションレジストリ。
 """
 
 from __future__ import annotations
@@ -123,7 +106,10 @@ async def register_session(
     ip_address: str = "",
     user_agent: str = "",
 ) -> UserSession:
-    """ログイン成功時にセッションを登録する (commit は呼び出し元)。"""
+    """
+    EN: Register new user session upon successful login authentication.
+    JA: ログイン成功時に新規ユーザーセッションレコードを登録する。
+    """
     await purge_expired_sessions(db, user.id)
     # [今回追加] 端末 / OS / ブラウザ / 概算地域を登録時に解析して保存する
     # (セッション管理画面での表示用。一覧取得のたびに再解析しない)。
@@ -148,7 +134,10 @@ async def register_session(
 
 
 async def purge_expired_sessions(db: AsyncSession, user_id: Optional[str] = None) -> None:
-    """期限切れのセッションレコードを削除する (commit は呼び出し元)。"""
+    """
+    EN: Delete expired user session records from database to maintain table size.
+    JA: データベースから期限切れのユーザーセッションレコードを削除する。
+    """
     stmt = delete(UserSession).where(UserSession.expires_at <= utcnow())
     if user_id is not None:
         stmt = stmt.where(UserSession.user_id == user_id)
@@ -159,7 +148,10 @@ async def purge_expired_sessions(db: AsyncSession, user_id: Optional[str] = None
 
 
 async def list_active_sessions(db: AsyncSession, user: User) -> List[UserSession]:
-    """自分の有効なセッション一覧 (未失効・期限内) を新しい順で返す。"""
+    """
+    EN: Return list of active unrevoked sessions for user ordered by last touch time.
+    JA: 最終アクセス順でソートされた、対象ユーザーの有効な未失効セッション一覧を返す。
+    """
     await purge_expired_sessions(db, user.id)
     rows = (
         (
@@ -190,7 +182,10 @@ async def get_session_by_jti(
 
 
 async def touch_session(db: AsyncSession, session: UserSession) -> None:
-    """最終確認日時を更新する (頻度抑制のため 60 秒以内の更新はスキップ)。"""
+    """
+    EN: Update session last active timestamp, throttling updates within 60 seconds.
+    JA: セッションの最終アクセス日時を更新する（60秒以内の連続更新は抑制）。
+    """
     now = utcnow()
     last = _as_utc(session.last_seen_at)
     if last is not None and (now - last).total_seconds() < 60:
@@ -199,7 +194,10 @@ async def touch_session(db: AsyncSession, session: UserSession) -> None:
 
 
 async def revoke_session(db: AsyncSession, user: User, jti: str) -> bool:
-    """指定 jti のセッションを失効させる。対象が無ければ False。"""
+    """
+    EN: Revoke specific session by token identifier (JTI).
+    JA: 指定されたトークン識別子（JTI）のセッションを失効させる。
+    """
     result = await db.execute(
         update(UserSession)
         .where(
@@ -213,7 +211,10 @@ async def revoke_session(db: AsyncSession, user: User, jti: str) -> bool:
 
 
 async def revoke_other_sessions(db: AsyncSession, user: User, current_jti: str) -> int:
-    """現在のセッション以外を全て失効させる (他端末ログアウト)。件数を返す。"""
+    """
+    EN: Revoke all other active sessions for user except current session.
+    JA: 現在のセッションを除き、対象ユーザーの他のすべてのアクティブセッションを失効させる。
+    """
     result = await db.execute(
         update(UserSession)
         .where(
@@ -230,10 +231,9 @@ async def list_all_active_sessions(
     db: AsyncSession,
     user_id: Optional[str] = None,
 ) -> List[Tuple[UserSession, str, str]]:
-    """[今回追加] 管理者向け: 全ユーザーの有効セッション一覧 (ユーザー名同梱)。
-
-    user_id を指定するとそのユーザーのみにフィルタする。
-    管理者機能として提供するため、対象ユーザーの権限レベルによる制限は設けない。
+    """
+    EN: Return list of all active sessions across users for administrative dashboard.
+    JA: 管理者ダッシュボード向けに、全ユーザーのアクティブセッション一覧を返す。
     """
     await purge_expired_sessions(db)
     stmt = (
@@ -253,7 +253,10 @@ async def list_all_active_sessions(
 
 
 async def admin_revoke_session(db: AsyncSession, user_id: str, jti: str) -> bool:
-    """[今回追加] 管理者による任意ユーザーのセッション個別失効。対象が無ければ False。"""
+    """
+    EN: Revoke target session by administrative action.
+    JA: 管理者操作により対象セッションを個別に失効させる。
+    """
     result = await db.execute(
         update(UserSession)
         .where(
@@ -267,20 +270,17 @@ async def admin_revoke_session(db: AsyncSession, user_id: str, jti: str) -> bool
 
 
 async def revoke_all_sessions(db: AsyncSession, user_id: str) -> None:
-    """権限変更時のセッション失効: 対象ユーザーのセッションレコードを全削除する。
-
-    レコードが存在しない jti は get_current_user 側で失効扱いとなるため、
-    削除 = 全端末の強制ログアウトとなる。commit は呼び出し元に従う。
+    """
+    EN: Delete all session records for target user upon credential or role changes.
+    JA: 資格情報または権限変更時に対象ユーザーのセッションレコードを全削除する。
     """
     await db.execute(delete(UserSession).where(UserSession.user_id == user_id))
 
 
 async def is_session_active(db: AsyncSession, user: User, jti: str) -> bool:
-    """指定 jti のセッションが現在有効か (get_current_user から毎回呼ばれる)。
-
-    ・レコード無し → False (権限変更による一括失効後の古いトークン)
-    ・revoked 済み / 期限切れ → False
-    レコードが存在して有効な場合のみ True。最終確認日時も更新する。
+    """
+    EN: Verify whether session identified by JTI is currently active and unrevoked.
+    JA: 指定された JTI のセッションが現在有効かつ未失効であるかを検証する。
     """
     if not jti:
         return False

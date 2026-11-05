@@ -1,21 +1,6 @@
-"""[今回追加] サーバー関連通知サービス (通知センター表示)。
-
-セキュリティ関連通知は監査ログのみに移行した (security_notification_service.py)
-一方、サーバー関連の通知は従来通り通知センターへ表示する。
-
-通知対象 (type="server" で記録):
-  ・サーバー起動 / 停止 / 再起動 / 強制停止 / 削除
-  ・サーバーの新規構築 (作成)
-  ※ バックアップ / リストア / ファイルアップロード等は既存実装で
-    既に通知センターへ通知されている (routers/backup.py / routers/files.py)。
-
-表現は既存のバックアップ通知と同じ "i18n:<key>?params" 形式で保存し、
-フロントエンド (NotificationCenter.translateNotifText) が表示言語に翻訳する。
-
-トランザクション方針:
-  呼び出し元の DB トランザクションに影響しないよう、
-  AsyncSessionLocal で独立セッションを開いて記録する。
-  失敗しても本体処理 (起動 / 停止など) を失敗させないよう、例外はログのみ。
+"""
+EN: Server notification dispatch service publishing Minecraft server lifecycle notifications.
+JA: Minecraft サーバーのライフサイクル通知を発行するサーバー通知配信サービス。
 """
 
 from __future__ import annotations
@@ -43,7 +28,10 @@ EVENT_SERVER_DELETE = "server_delete"  # 削除
 
 
 def _build_i18n_text(key: str, params: Optional[Dict[str, Any]] = None) -> str:
-    """i18n: 形式の通知テキストを組み立てる (値は URL エンコード)。"""
+    """
+    EN: Format notification message using parameterized i18n URL-encoded string syntax.
+    JA: パラメータ付き i18n URL エンコード文字列形式で通知メッセージを構築する。
+    """
     if not params:
         return f"i18n:{key}"
     clean = {k: str(v) for k, v in params.items() if v is not None}
@@ -59,9 +47,9 @@ async def notify_server_event(
     server_name: str = "",
     actor: str = "",
 ) -> None:
-    """サーバーライフサイクル通知を 1 件作成する (即時完了ステータス)。
-
-    失敗しても本体処理 (起動 / 停止など) を失敗させないよう、例外はログのみ。
+    """
+    EN: Record server lifecycle notification with completed status without blocking core operations.
+    JA: サーバーライフサイクル通知を即時完了ステータスで記録する（本体処理の失敗は防止）。
     """
     try:
         async with AsyncSessionLocal() as session:

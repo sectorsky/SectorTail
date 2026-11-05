@@ -1,8 +1,13 @@
 @echo off
-REM SectorTail Emergency Offline Rollback Script (Windows)
+REM ==============================================================================
+REM EN: SectorTail emergency offline rollback script for Windows.
+REM JA: SectorTail 緊急復旧オフラインロールバックスクリプト (Windows)。
+REM ==============================================================================
 setlocal
 cd /d "%~dp0"
 
+REM EN: Discover available Python binary prioritizing local virtual environment.
+REM JA: ローカル仮想環境を優先して利用可能な Python バイナリを探索・実行する。
 if exist ".venv\Scripts\python.exe" (
   ".venv\Scripts\python.exe" "scripts\rollback_update.py" %*
   exit /b %ERRORLEVEL%

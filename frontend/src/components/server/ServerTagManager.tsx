@@ -1,19 +1,10 @@
-/**
- * サーバー設定画面に表示する「タグ管理」セクション。
- *
- * 機能:
- *  - 既存のユーザー定義タグを一覧表示 (削除 / 編集ボタン付き)
- *  - 新規タグの追加 (Enter / 追加ボタン)
- *  - インライン編集 (Enter で確定、Esc でキャンセル)
- *  - 自動生成タグ (server_type / status) は読み取り専用で「自動」バッジ付き
- *
- * レスポンシブ:
- *  - チップを flex-wrap + max-w-full + break-words で組み、モバイルでも横はみ出ししない。
- *  - 編集中の input は min-w-0 + w-full で枠内に収める。
- *
- * ロジックは useServerTags フックに切り出し、本ファイルは UI に専念する。
- */
 'use client'
+
+/**
+ * EN: Server tag manager providing inline creation, editing, and deletion of custom user tags.
+ * JA: ユーザー定義タグのインライン追加、編集、および削除を提供するサーバータグ管理コンポーネント。
+ */
+
 import { Check, Pencil, Plus, Tag as TagIcon, Trash2, X } from 'lucide-react'
 import { useState } from 'react'
 
@@ -22,7 +13,10 @@ import { useServerTags } from './useServerTags'
 
 interface Props {
   serverId: string
-  /** 自動生成タグ (server_type / status) — 表示専用 (削除不可)。 */
+  /**
+   * EN: Read-only auto-generated tags (server_type, status).
+   * JA: 自動生成された表示専用タグ（server_type、ステータス等）。
+   */
   autoTags?: string[]
 }
 

@@ -1,3 +1,8 @@
+/**
+ * EN: Custom hook tracking visual viewport dimensions to prevent mobile virtual keyboard layout shifts.
+ * JA: モバイル仮想キーボードによるレイアウト崩れを防ぐためビジュアルビューポート寸法を追跡するカスタムフック。
+ */
+
 import { useState, useEffect } from 'react'
 
 /**

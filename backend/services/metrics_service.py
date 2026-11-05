@@ -1,26 +1,6 @@
 """
-Metrics Collector - periodically collects server metrics
-
-[Phase0 維持 + 今回拡張: 監査 Phase1 / ダッシュボード改修3, 4, 5]
-  8. ホスト指標 (ホスト CPU/メモリ、ディスク使用率・空き容量、ディスク I/O、
-     ネットワーク送受信、IO wait) を services.metrics_probe.probe_host_metrics
-     経由で収集する。プラットフォーム上で取得できない指標は
-     NULL + 各 *_status ('not_supported') として保存し、値を捏造しない。
-  9. ワールド指標 (エンティティ数、ワールドサイズ) を
-     metrics_world_probe_interval_samples 周回に 1 回の間引きで収集する
-     (コンソールコマンド発行・ディスク走査の負荷を常時かけないため)。
-     tile entity 数・ロード済みチャンク数・ロード時間はコンソールから
-     取得不能のため常に NULL。理由は capabilities API 経由で公開する。
- 10. list 応答の最大接続数 (player_max) も併せて保存する (C-13)。
-
-[Phase0 から維持している仕様]
-  1. TPS 固定値 20.0 廃止。実測または tps=NULL + tps_status。
-  2. player_count は nullable。失敗は 0 ではなく NULL + status/error_code。
-  3. sampled_at / collected_at / duration_ms を UTC で分離保存。
-  4. (server_id, sampled_at) 一意制約違反はスキップ。
-  5. asyncio.gather + Semaphore による並行計測、設定は app_settings 経由。
-  6. 停止/未起動/到達不能の状態サンプルを記録 (プロセス API は呼ばない)。
-  7. 保持削除は metrics_retention 日次ジョブへ分離済み (0 日 = 無期限保持)。
+EN: Core metrics collection daemon polling server telemetry, writing database records, and triggering alerts.
+JA: サーバーテレメトリを定期計測し、DB レコード保存およびアラート評価を統括するメトリクス基盤サービス。
 """
 
 import asyncio
@@ -87,23 +67,15 @@ def _read_properties_sync(server_dir: str) -> dict:
 
 
 async def resolve_rcon_config(server_dir: str, server=None):
-    """[第7回追加: F-16 / TSK-06 拡張] RCON 連携設定を解決する。無効・未設定なら None。
-
-    - 全体設定 metrics_rcon_enabled (既定 true) で連携自体を無効化できる。
-    - [TSK-06] server (MinecraftServer) が渡された場合は DB 値 (rcon_enabled /
-      rcon_port / rcon_password) を優先し、未設定時のみ server.properties へ
-      フォールバックする (再起動前のズレを DB 優先で吸収)。
-    - server 未指定時は従来通り server.properties のみを読む (後方互換)。
-    - パスワードは app 設定 metrics_rcon_password で上書き可能
-      (server.properties に平文を置きたくない運用向け)。
-    - 接続先は同一ホストのサーバープロセスを前提とし 127.0.0.1 に限定する。
-    - パスワードはログ・DB・エラーメッセージへ一切出力しない。
+    """
+    EN: Resolve RCON connection credentials for server, returning None if disabled or unconfigured.
+    JA: サーバーの RCON 接続設定を解決し、無効または未設定の場合は None を返す。
     """
     enabled = await get_app_setting_bool("metrics_rcon_enabled", True)
     if not enabled:
         return None
 
-    # [TSK-06] DB 値優先 (server 指定時)
+    # [spec] DB 値優先 (server 指定時)
     if server is not None:
         from services.server_properties import read_rcon_config_from_server
 
@@ -134,12 +106,9 @@ async def resolve_rcon_config(server_dir: str, server=None):
 
 
 async def resolve_jmx_url(server_id: str) -> str:
-    """[第7回追加: F-14] JMX 連携 URL を解決する。未設定なら空文字。
-
-    - 全体設定 metrics_jmx_enabled (既定 false) で有効化。
-    - metrics_jmx_url_{server_id} でサーバー個別の URL を優先設定でき、
-      未設定時は共通の metrics_jmx_url を使う。
-    - 接続先の loopback 制限は probe 側 (_is_loopback_url) で強制する。
+    """
+    EN: Resolve JMX connection endpoint URL for server, returning empty string if unconfigured.
+    JA: サーバーの JMX 接続エンドポイント URL を解決し、未設定の場合は空文字を返す。
     """
     enabled = await get_app_setting_bool("metrics_jmx_enabled", False)
     if not enabled:
@@ -218,7 +187,7 @@ class MetricsCollector:
                         retry_max=retry_max,
                         backoff_ms=backoff_ms,
                         world_every=world_every,
-                        # [TSK-06] RCON 解決の DB 優先化のためサーバーレコードを渡す
+                        # [spec] RCON 解決の DB 優先化のためサーバーレコードを渡す
                         server=server,
                     )
                 except Exception as exc:  # noqa: BLE001
@@ -240,7 +209,10 @@ class MetricsCollector:
         world_every: int,
         server=None,
     ):
-        """1 サーバー分のサンプルを計測して保存する。"""
+        """
+        EN: Measure telemetry metrics for single server and persist record to database.
+        JA: 単一サーバー分のテレメトリ指標を計測し、データベースへレコードを保存する。
+        """
         from models import ServerMetric
 
         sampled_at = datetime.now(timezone.utc)
@@ -260,7 +232,7 @@ class MetricsCollector:
         entity_count = None
         world_size_mb = None
         world_probe_status = "not_measured"
-        # [第7回追加: F-14/F-16] JVM / ワールド高度指標 (既定は NULL + not_measured)
+        #  JVM / ワールド高度指標 (既定は NULL + not_measured)
         tile_entity_count = None
         loaded_chunks_count = None
         world_load_time_ms = None
@@ -320,10 +292,10 @@ class MetricsCollector:
             # TPS / MSPT / tick lag を実測する (非対応なら not_supported)。
             tps, mspt, tick_lag_ms, tps_status, _tps_err = await probe.probe_tps(proc, timeout=sample_timeout)
 
-            # [第3回追加: 改修1] プレイヤー名スナップショットの保持。
+            #  プレイヤー名スナップショットの保持。
             # list 応答から名前だけを抽出し、ハッシュ化せず生のまま保持する。
-            # 保持方針 (同意・保持・匿名化) は改修レポート §2 改修1 を参照。
-            # [第3回追加: 改修1 / 第8回拡張: F-17, F-42] プレイヤー在席の記録。
+            # 保持方針 (同意・保持・匿名化) はプライバシー設定および保持ポリシー定義を参照。
+            #  プレイヤー在席の記録。
             # list 応答から名前を抽出し、メモリ内一時スナップショットを更新。
             # 管理者が同意・有効化している場合のみ、後続のトランザクションで
             # ソルト付き SHA-256 ハッシュとして永続化する (平文は一切保存しない)。
@@ -337,16 +309,16 @@ class MetricsCollector:
                 except Exception as exc:  # noqa: BLE001
                     logger.debug("player presence snapshot failed for %s: %s", server_id, exc)
 
-            # [今回追加: 改修3, 4] ホスト/ディスク/ネットワーク指標。
+            # ホスト/ディスク/ネットワーク指標。
             # 計測は別スレッドで行い、失敗しても None + status で表現する。
             host = await probe_host_metrics(server_dir or None)
 
-            # [今回追加: 改修5] ワールド指標は間引き実行 (負荷軽減)。
+            # ワールド指標は間引き実行 (負荷軽減)。
             counter = self._world_counters.get(server_id, 0) + 1
             self._world_counters[server_id] = counter
-            # [第7回追加: F-16 / TSK-06 拡張] RCON 連携設定を解決し、拡張ワールドプローブで
+            #  RCON 連携設定を解決し、拡張ワールドプローブで
             # Tile Entity / チャンク / ロード時間の取得を試みる。
-            # [TSK-06] DB 値 (rcon_enabled / rcon_port / rcon_password) を優先し、
+            # [spec] DB 値 (rcon_enabled / rcon_port / rcon_password) を優先し、
             # 未設定時のみ server.properties へフォールバックする。
             # 未設定時は値を捏造せず not_supported + 理由コードで記録する。
             rcon_cfg = await resolve_rcon_config(server_dir or "", server=server)
@@ -361,9 +333,9 @@ class MetricsCollector:
                 ) = await probe.probe_world_metrics_ex(proc, timeout=sample_timeout, rcon=rcon_cfg)
                 world_size_mb = await probe_world_size_mb(server_dir or None)
 
-            # [第7回追加: F-14 / TSK-05 拡張] JVM Heap / GC 指標。
+            #  JVM Heap / GC 指標。
             # JMX (Jolokia / Prometheus) が設定済みなら従来経路を優先する。
-            # 未設定時は [TSK-05] ローカル計測 (jcmd) をデフォルト経路として試みる
+            # 未設定時は [spec] ローカル計測 (jcmd) をデフォルト経路として試みる
             # (ゼロコンフィグ)。Bedrock / プロセス未稼働 / jcmd 不在は従来通り
             # not_supported + 理由コードで記録する (値は捏造しない)。
             jmx_url = await resolve_jmx_url(server_id)
@@ -376,7 +348,7 @@ class MetricsCollector:
                     jvm_error_code,
                 ) = await probe_jvm_metrics(jmx_url, timeout=sample_timeout)
             else:
-                # [TSK-05] ローカル計測フォールバック (jcmd)。
+                # [spec] ローカル計測フォールバック (jcmd)。
                 # Bedrock は JVM を持たないため対象外。プロセス稼働中かつ
                 # java_path が解決できる場合のみ試みる。
                 _is_bedrock = (server_type or "").lower() == "bedrock"
@@ -432,7 +404,7 @@ class MetricsCollector:
             tile_entity_count=tile_entity_count,
             world_size_mb=world_size_mb,
             loaded_chunks_count=loaded_chunks_count,
-            # [第7回追加: F-14/F-16] JVM / ワールド高度指標。
+            #  JVM / ワールド高度指標。
             world_load_time_ms=world_load_time_ms,
             jvm_heap_used_mb=jvm_heap_used_mb,
             jvm_heap_max_mb=jvm_heap_max_mb,
@@ -470,7 +442,7 @@ class MetricsCollector:
                 await db.rollback()
                 logger.warning("metric insert failed for %s: %s", server_id, exc)
 
-            # [第8回追加: F-17/F-42] 同意が有効な場合のみソルト付き SHA-256 ハッシュを一時保存
+            #  同意が有効な場合のみソルト付き SHA-256 ハッシュを一時保存
             if names_snapshot:
                 try:
                     from services import player_presence

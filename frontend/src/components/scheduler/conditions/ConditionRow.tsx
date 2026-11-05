@@ -1,16 +1,10 @@
-/**
- * 単一条件 (ConditionLeaf) の編集行 UI。
- * カテゴリ → 条件種別 → 演算子 → 値 → 時間修飾 → 反転 を 1 行で扱う。
- *
- * [今回修正]
- *  ・「実装困難 (implementable=false)」の警告 / ⚠ 表記を完全に削除。
- *    そもそも UI に出してはいけない条件は definitions から削除済み。
- *  ・Tooltip text に \n を埋めず、本文だけを渡す (Tooltip 側で空白整形)。
- *  ・値入力部 / 修飾子セクションをサブコンポーネント
- *    (ConditionValueInput / ConditionModifierPanel) に分割し、可読性を維持。
- *  ・レスポンシブ崩れ防止のため、各セルに min-w-0 + flex-1 を維持。
- */
 'use client'
+
+/**
+ * EN: Single condition leaf row editor binding categories, kinds, operators, and target values.
+ * JA: カテゴリ、条件種別、演算子、および目標値を設定する単一条件リーフ編集行コンポーネント。
+ */
+
 import { Trash2, ChevronDown, ChevronRight } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useI18n } from '@/contexts/I18nContext'

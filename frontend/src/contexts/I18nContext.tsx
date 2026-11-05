@@ -1,26 +1,8 @@
-'use client'
+'use client';
+
 /**
- * I18nContext — 多言語化コンテキスト (Pending State 完全実装版)
- *
- * [F-151] 不具合⑤「LAN IP 直打ちでログイン画面が永久ローディング」対策:
- *   1. 各 fetch に AbortController + タイムアウト (4 秒) を設定。
- *      AbortSignal.timeout() が使える環境ではそれを利用し、不可なら
- *      setTimeout + controller.abort() にフォールバック (いずれも Web 標準
- *      API のみで OS 非依存。Windows / Ubuntu / Termux の全ブラウザで動作)。
- *      旧実装は「応答もエラーも返さず保留し続ける fetch」(プロキシ /
- *      ファイアウォールでの接続停止等) に無限待機していた。
- *   2. ウォッチドッグ: 初期化開始から 8 秒経っても isReady が true に
- *      ならない場合、内蔵フォールバック辞書 (i18nFallbacks.ts の
- *      BUILTIN_FALLBACK_JA/EN) で強制的に isReady=true とする。
- *      バックエンドが応答不能でもログイン画面は必ず描画されることを
- *      構造的に保証する (=「ログイン画面が表示されない」事象の封じ込め)。
- *   3. 辞書取得失敗時は login.network_error (既存キー) のトーストで
- *      バックエンド未接続であることをユーザーへ通知する。
- *
- * 過去の修正 (維持):
- *   - 不具合①「起動アニメーションの 3 点ドットが静止に見える」:
- *     globals.css の独自 keyframe `loading-dot` + delay クラスで描画。
- *   - `useI18n()` の `t()` には頼らず、辞書フェッチ前でも文言が出るようにする。
+ * EN: Internationalization context managing locale state, dictionary loading, timeouts, and fallbacks.
+ * JA: ロケール状態、辞書読み込み、タイムアウト制御、およびフォールバック機構を管理する多言語化コンテキスト。
  */
 import React, {
   createContext, useContext, useState,
@@ -42,15 +24,24 @@ export interface I18nContextType {
   applyLang: (code: string) => void
   availableLanguages: { code: string; label: string }[]
   isReady: boolean
-  /** [F-151] バックエンドの辞書 API に到達できなかった場合 true。 */
+  /**
+   * EN: True if backend dictionary API could not be reached.
+   * JA: バックエンドの辞書APIに到達できなかった場合true。
+   */
   networkError: boolean
 }
 
 const I18nContext = createContext<I18nContextType | null>(null)
 
-/** [F-151] fetch タイムアウト (辞書取得の無限保留を防ぐ) */
+/**
+ * EN: Fetch timeout in milliseconds to prevent indefinite pending on network stalls.
+ * JA: ネットワーク停止時の無限保留を防止するfetchタイムアウト（ミリ秒）。
+ */
 const FETCH_TIMEOUT_MS = 4000
-/** [F-151] ウォッチドッグ (この時間を超えたら内蔵辞書で強制描画) */
+/**
+ * EN: Watchdog threshold in milliseconds after which built-in fallback dictionaries are applied.
+ * JA: 組み込みフォールバック辞書を適用して描画を強制するウォッチドッグ閾値（ミリ秒）。
+ */
 const WATCHDOG_MS = 8000
 
 function getNestedValue(obj: LangData, path: string): string | undefined {
@@ -99,7 +90,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   const [networkError, setNetworkError] = useState<boolean>(false)
   const isReadyRef = useRef(false)
 
-  // [F-151] ウォッチドッグとのレースを避けるため、ref と state を同時に立てる。
+  //  ウォッチドッグとのレースを避けるため、ref と state を同時に立てる。
   const markReady = useCallback(() => {
     isReadyRef.current = true
     setIsReady(true)
@@ -112,7 +103,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     return getNestedValue(primary, k) ?? getNestedValue(secondary, k)
   }, [lang])
 
-  // [F-151] タイムアウト付き fetch。AbortSignal.timeout() 優先、
+  //  タイムアウト付き fetch。AbortSignal.timeout() 優先、
   // 非対応環境では setTimeout + abort() にフォールバックする。
   const fetchWithTimeout = useCallback(
     async (url: string, timeoutMs: number = FETCH_TIMEOUT_MS): Promise<Response> => {
@@ -175,7 +166,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let cancelled = false
-    // [F-151] 2. ウォッチドッグ: 初期化チェーンのどこかが保留し続けても、
+    //  2. ウォッチドッグ: 初期化チェーンのどこかが保留し続けても、
     // 8 秒後には内蔵フォールバック辞書で強制的に描画を開始する。
     const watchdog = setTimeout(() => {
       if (!cancelled && !isReadyRef.current) {
@@ -197,7 +188,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       setLang(initial)
       // 選択言語に応じて初期フォールバックを同期
       setLangData(initial.startsWith('ja') ? BUILTIN_FALLBACK_JA : BUILTIN_FALLBACK_EN)
-      // [F-151] 辞書 API の到達可否を en_US フェッチで判定する。
+      //  辞書 API の到達可否を en_US フェッチで判定する。
       let backendFailed = false
       try {
         const english = await fetchWithTimeout(`${getApiBase()}/api/i18n/en_US`)
@@ -206,7 +197,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       } catch { backendFailed = true }
       await fetchLang(initial)
       if (cancelled) return
-      // [F-151] 3. 辞書取得に失敗した場合はネットワークエラーとして通知する。
+      //  3. 辞書取得に失敗した場合はネットワークエラーとして通知する。
       if (backendFailed) setNetworkError(true)
       markReady()
     })()
@@ -224,7 +215,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     }
   }, [fetchLang, fetchLanguages, fetchWithTimeout, markReady])
 
-  // [F-151] 3. 辞書取得失敗時はバックエンド未接続をトーストで通知する
+  //  3. 辞書取得失敗時はバックエンド未接続をトーストで通知する
   // (ログイン画面が描画された直後に表示される)。
   useEffect(() => {
     if (isReady && networkError) {
@@ -246,7 +237,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
                   ?? getNestedValue(englishData, key)
                   ?? getFallback(key)
     if (!value) {
-      // [TSK-07] 再発防止: 未定義キー (翻訳結果がキー文字列と一致) を
+      // 再発防止: 未定義キー (翻訳結果がキー文字列と一致) を
       // 開発ビルドでのみ console.warn で検出する。本番ビルドでは no-op であり、
       // 既存表示への影響はない開発支援のみの変更。
       if (process.env.NODE_ENV !== 'production' && typeof console !== 'undefined') {

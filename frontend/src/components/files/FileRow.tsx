@@ -1,9 +1,19 @@
+'use client'
+
+/**
+ * EN: Single file or directory row entry rendering metadata, selection checkboxes, and click handlers.
+ * JA: メタデータ、選択チェックボックス、およびクリック操作を描画する単一ファイル/ディレクトリエントリ。
+ */
 import { useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 import { FileItem } from '@/types'
 import { Folder, FileText, Check } from 'lucide-react'
 import { formatBytes } from '@/lib/utils'
 
+/**
+ * EN: Props for FileRow component.
+ * JA: FileRow コンポーネントのプロパティ定義。
+ */
 interface Props {
   item: FileItem
   viewMode: 'table' | 'grid' | 'list'

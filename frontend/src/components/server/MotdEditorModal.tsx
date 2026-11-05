@@ -1,32 +1,10 @@
 'use client'
+
 /**
- * MotdEditorModal — Java版 MOTD 専用エディタ (モーダル)
- * ======================================================
- *
- * [今回追加] (MOTD 改修: Java版専用エディタ)
- *
- * 汎用リッチテキストエディタではなく、Minecraft の MOTD 仕様に特化した
- * 専用 UI として実装する。
- *
- * サポート機能
- * ------------
- * - 2 行までの編集 (textarea / 改行挿入ボタン / 行数バリデーション)
- * - 16 色の色指定 (カラーパレットから §x コードを挿入)
- * - 装飾指定 (bold / italic / underline / strikethrough / obfuscated / reset)
- * - 改行挿入ボタン
- * - ライブプレビュー (MotdPreview と同一コンポーネントで描画)
- * - コピー可能な出力表示 (server.properties 保存形式 = § / \n / 必要に応じ \uXXXX)
- * - バリデーション表示 (行数超過など)
- *
- * 設計意図
- * --------
- * - エディタ内部では UI 内部表現 (§ 記法 + 実改行 + 非 ASCII はそのまま)
- *   のみを扱い、ユーザーに § や \uXXXX を直接編集させない。
- * - 保存形式への変換は lib/motd.ts の encodeMotdForProperties() に委譲し、
- *   backend (services/server_properties.py) と同一ロジックを保つ。
- * - 「保存」ボタン押下時に onSave(内部表現) を呼び、
- *   呼び出し元 (サーバー設定画面) の MOTD 表示エリアへ即時反映させる。
+ * EN: Rich MOTD editor modal featuring color palettes, format buttons, and live Minecraft preview.
+ * JA: カラーパレット、書式ボタントリガー、およびライブ描画プレビューを備えた MOTD 編集モーダル。
  */
+
 import React, { useState, useRef, useMemo } from 'react'
 import { X, Copy, Bold, Italic, Underline, Strikethrough, Shuffle, RotateCcw } from 'lucide-react'
 import toast from 'react-hot-toast'
@@ -39,16 +17,28 @@ import {
 } from '@/lib/motd'
 
 interface MotdEditorModalProps {
-  /** 初期値 (UI 内部表現: § 記法 + 実改行) */
+  /**
+   * EN: Initial MOTD string (internal format: section sign § + real line breaks).
+   * JA: 初期 MOTD 文字列（内部表現: セクション記号 § + 実改行）。
+   */
   initialValue: string
-  /** 保存形式プレビュー用の MC バージョン (1.19 以下判定に利用) */
+  /**
+   * EN: Target Minecraft version for storage format preview.
+   * JA: 保存形式プレビュー用の対象 Minecraft バージョン。
+   */
   mcVersion: string
-  /** 保存時コールバック (内部表現のまま返す) */
+  /**
+   * EN: Save callback returning internal MOTD representation.
+   * JA: 編集後の MOTD 内部表現を返す保存コールバック。
+   */
   onSave: (value: string) => void
   onClose: () => void
 }
 
-/** 装飾ボタン用のアイコンをコードから選ぶ */
+/**
+ * EN: Resolves formatting icon associated with MOTD styling code.
+ * JA: MOTD 装飾コードに対応するアイコンコンポーネントを解決する。
+ */
 function formatIcon(code: string) {
   switch (code) {
     case 'l': return <Bold size={13} />
@@ -78,7 +68,10 @@ export default function MotdEditorModal({ initialValue, mcVersion, onSave, onClo
     [text],
   )
 
-  /** textarea のカーソル位置にコード/改行を挿入し、カーソルを追従させる */
+  /**
+   * EN: Inserts formatting code or line break at current cursor position and maintains selection.
+   * JA: textarea の現在カーソル位置に書式コードまたは改行を挿入し、カーソル位置を追従維持する。
+   */
   const applyInsert = (maker: (s: number, e: number) => { text: string; caret: number } | null) => {
     const el = areaRef.current
     const s = el ? el.selectionStart : text.length

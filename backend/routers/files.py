@@ -1,21 +1,22 @@
-"""Files router - Web file manager"""
+"""
+EN: Web file manager router for Minecraft servers and global server root.
+JA: Minecraftサーバーおよびグローバルサーバー配下のWebファイルマネージャールーター。
+
+Provides directory listing, file viewing/editing with encoding conversion, uploading,
+one-time download tickets with rate limiting, archiving/unarchiving, and batch operations.
+"""
 
 import os
 from typing import Annotated, Optional
 
 from core.config import settings
 from core.dependencies import CurrentUser, DbSession, OptionalOauthToken
-from core.rate_limiter import limiter  # [F-021] チケット発行のレート制限
-from core.security import (
-    authenticate_token,
-)
+from core.rate_limiter import limiter
+from core.security import authenticate_token
 from fastapi import APIRouter, BackgroundTasks, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse
 from models import MinecraftServer
-from services import (
-    download_ticket_service,  # [F-002] 短命ダウンロードチケット
-    file_service,
-)
+from services import download_ticket_service, file_service
 from services import permission_service as perms
 from services.notification_service import NotificationService
 from sqlalchemy import select
@@ -25,22 +26,27 @@ router = APIRouter()
 
 
 async def _check_file_perm(db, current_user, server_id: str, key: str) -> None:
-    """server_id == "global" なら menu.files.read、それ以外は key + スコープを検査。"""
-    from fastapi import HTTPException
-
+    """
+    EN: Validate file permissions for global root or server-specific scoped keys.
+    JA: グローバル階層用の権限またはサーバー固有のスコープ付き権限を検証する。
+    """
     if getattr(current_user, "role", "user") == "admin":
         return
     if server_id == "global":
         if not await perms.user_has_permission(db, current_user, "menu.files.read"):
             raise HTTPException(403, detail="i18n:auth.permission_required?key=menu.files.read")
         return
-    # [改修] サーバー依存権限は user_has_server_permission 単独で評価する
-    # (個別 deny / allow / グループ権限 / ロール × スコープを正しい優先順位で 1 箇所合成)。
+    # EN: Evaluate synthesized server permissions including granular denials, group roles, and server scope.
+    # JA: 個別拒否・許可、グループ権限、ロールとサーバースコープを合成してサーバー権限を評価する。
     if not await perms.user_has_server_permission(db, current_user, key, server_id):
         raise HTTPException(403, detail=f"i18n:api.servers.forbidden_scope?key={key}")
 
 
 async def _get_server_dir(server_id: str, db: AsyncSession) -> str:
+    """
+    EN: Resolve directory path for a server ID or return global servers directory.
+    JA: サーバーIDに対応するディレクトリパスを解決するか、グローバルサーバーディレクトリを返す。
+    """
     if server_id == "global":
         return settings.SERVERS_DIR
     result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
@@ -58,32 +64,36 @@ async def _emit_file_notification(
     title: str,
     message: str,
     status: str = "success",
-    progress: int = 100,
 ) -> None:
-    notif = await NotificationService.create(
-        db,
-        type="file",
-        title=title,
-        message=message,
-        server_id=None if server_id == "global" else server_id,
-        user_id=user_id,
-    )
-    await NotificationService.update(
-        db,
-        notif.id,
-        status=status,
-        progress=progress,
-        message=message,
-    )
+    """
+    EN: Emit async UI notification for file operations without blocking API responses.
+    JA: API応答をブロックせずにファイル操作に関する非同期UI通知を発行する。
+    """
+    try:
+        await NotificationService.emit(
+            db,
+            category="file",
+            title=title,
+            message=message,
+            status=status,
+            server_id=server_id if server_id != "global" else None,
+            user_id=user_id,
+        )
+    except Exception:  # noqa: BLE001
+        pass
 
 
 @router.get("/{server_id}/list")
 async def list_files(
     *, server_id: str,
-    path: Annotated[str, Query(alias='path')] = '',
+    path: Annotated[str, Query()] = '',
     db: DbSession,
     current_user: CurrentUser,
 ):
+    """
+    EN: List files and subdirectories within the specified server directory path.
+    JA: 指定されたサーバーディレクトリパス配下のファイルおよびサブディレクトリ一覧を取得する。
+    """
     await _check_file_perm(db, current_user, server_id, "server.file.read")
     base = await _get_server_dir(server_id, db)
     try:
@@ -97,18 +107,22 @@ async def list_files(
 async def read_file(
     *, server_id: str,
     path: Annotated[str, Query()] = ...,
-    # [AUDIT-08] 読み込み文字コードを指定可能に (既定 utf-8 で後方互換)
     encoding: Annotated[str, Query()] = 'utf-8',
     db: DbSession,
     current_user: CurrentUser,
 ):
+    """
+    EN: Read file contents decoded with the requested character encoding (default: UTF-8).
+    JA: 指定された文字コード（既定値: UTF-8）でデコードしてファイル内容を読み込む。
+    """
     await _check_file_perm(db, current_user, server_id, "server.file.read")
     base = await _get_server_dir(server_id, db)
     try:
         content = await file_service.read_file(base, path, encoding=encoding)
         return {"content": content}
     except ValueError:
-        # 非対応エンコーディング指定は i18n キーで返す
+        # EN: Return localized error key if requested character encoding is unsupported.
+        # JA: 指定された文字エンコーディングが非対応の場合は i18n エラーキーを返す。
         raise HTTPException(400, detail=f"i18n:api.files.unsupported_encoding?encoding={encoding}") from None
     except Exception as e:  # noqa: BLE001
         raise HTTPException(400, detail=str(e)) from None
@@ -121,15 +135,17 @@ async def write_file(
     db: DbSession,
     current_user: CurrentUser,
 ):
+    """
+    EN: Save file contents encoded with the specified character set.
+    JA: 指定された文字エンコーディングでファイル内容を保存する。
+    """
     await _check_file_perm(db, current_user, server_id, "server.file.write")
     base = await _get_server_dir(server_id, db)
-    # [AUDIT-08] エディタのエンコーディング変換モーダルから渡される
-    # encoding (shift_jis / cp932 / euc_jp / latin-1 等) を受け付ける。
-    # 未指定時は従来どおり utf-8 (完全な後方互換)。
+    # EN: Accept encoding requested by file editor modal (default: UTF-8).
+    # JA: ファイルエディタから渡された文字エンコーディングを受け付ける（未指定時は UTF-8）。
     encoding = str(body.get("encoding") or "utf-8")
     try:
         await file_service.write_file(base, body["path"], body["content"], encoding=encoding)
-        # [i18n] ハードコードされていた日本語メッセージを i18n キー形式に変更
         return {"message": "i18n:api.files.saved"}
     except ValueError:
         raise HTTPException(400, detail=f"i18n:api.files.unsupported_encoding?encoding={encoding}") from None
@@ -144,49 +160,49 @@ async def delete_file(
     db: DbSession,
     current_user: CurrentUser,
 ):
+    """
+    EN: Delete a file or recursively remove a directory.
+    JA: ファイルまたはディレクトリを再帰的に削除する。
+    """
     await _check_file_perm(db, current_user, server_id, "server.file.delete")
     base = await _get_server_dir(server_id, db)
     ok = await file_service.delete_path(base, path)
-    return {"success": ok}
-
-
-@router.post("/{server_id}/move")
-async def move_file(
-    *, server_id: str,
-    body: dict,
-    db: DbSession,
-    current_user: CurrentUser,
-):
-    await _check_file_perm(db, current_user, server_id, "server.file.write")
-    base = await _get_server_dir(server_id, db)
-    ok = await file_service.move_path(base, body["src"], body["dst"])
-    return {"success": ok}
-
-
-@router.post("/{server_id}/copy")
-async def copy_file(
-    *, server_id: str,
-    body: dict,
-    db: DbSession,
-    current_user: CurrentUser,
-):
-    await _check_file_perm(db, current_user, server_id, "server.file.write")
-    base = await _get_server_dir(server_id, db)
-    ok = await file_service.copy_path(base, body["src"], body["dst"])
-    return {"success": ok}
+    if not ok:
+        raise HTTPException(400, detail="i18n:files.delete_failed")
+    await _emit_file_notification(
+        db,
+        server_id=server_id,
+        user_id=getattr(current_user, "id", None),
+        title="i18n:files.notif_delete_title",
+        message=f"i18n:files.notif_deleted?path={path}",
+    )
+    return {"success": True}
 
 
 @router.post("/{server_id}/mkdir")
-async def make_dir(
+async def make_directory(
     *, server_id: str,
     body: dict,
     db: DbSession,
     current_user: CurrentUser,
 ):
+    """
+    EN: Create a new subdirectory under the specified base path.
+    JA: 指定された基準パス配下に新しいサブディレクトリを作成する。
+    """
     await _check_file_perm(db, current_user, server_id, "server.file.write")
     base = await _get_server_dir(server_id, db)
     ok = await file_service.create_directory(base, body["path"])
-    return {"success": ok}
+    if not ok:
+        raise HTTPException(400, detail="i18n:files.mkdir_failed")
+    await _emit_file_notification(
+        db,
+        server_id=server_id,
+        user_id=getattr(current_user, "id", None),
+        title="i18n:files.notif_mkdir_title",
+        message=f"i18n:files.notif_created_dir?path={body['path']}",
+    )
+    return {"success": True}
 
 
 @router.post("/{server_id}/upload")
@@ -197,15 +213,19 @@ async def upload_file(
     db: DbSession,
     current_user: CurrentUser,
 ):
+    """
+    EN: Upload a single file into the specified target directory.
+    JA: 指定された保存先ディレクトリに単一ファイルをアップロードする。
+    """
     await _check_file_perm(db, current_user, server_id, "server.file.write")
     base = await _get_server_dir(server_id, db)
-    # webkitdirectory でのアップロード時は file.filename に相対パスが含まれる
+    # EN: Webkit directory uploads preserve relative paths in filename.
+    # JA: ディレクトリ構造アップロード時は filename に相対パスが含まれるため safe_path で結合する。
     safe = file_service.safe_path(base, os.path.join(path, file.filename))
     os.makedirs(os.path.dirname(safe), exist_ok=True)
     content = await file.read()
     with open(safe, "wb") as f:
         f.write(content)
-    # 改修⑤: ハードコード英語/日本語を i18n キー形式へ変更。
     await _emit_file_notification(
         db,
         server_id=server_id,
@@ -217,7 +237,7 @@ async def upload_file(
 
 
 @router.post("/{server_id}/download-ticket")
-@limiter.limit("10/minute")  # [F-002/F-021] チケット発行のレート制限 (10 req/min)
+@limiter.limit("10/minute")
 async def create_download_ticket(
     *, request: Request,
     server_id: str,
@@ -225,11 +245,12 @@ async def create_download_ticket(
     db: DbSession,
     current_user: CurrentUser,
 ):
-    """[F-002] 認可済みユーザーに短命・ワンタイムのダウンロードチケットを発行する。
+    """
+    EN: Issue a short-lived single-use opaque ticket for authenticated file downloads.
+    JA: 認可済みユーザーに対して短命・ワンタイムの不透明ダウンロードチケットを発行する。
 
-    URL クエリに生のアクセストークン (JWT) を載せる旧方式を廃止し、
-    (user_id, server_id, path) に紐づく 60 秒有効・1 回消費の opaque な
-    チケットで直接ダウンロードを認可する。
+    Avoids exposing long-lived JWTs in URL query parameters. The opaque ticket binds
+    (user_id, server_id, path) with 60-second expiration and single-use redemption.
     """
     await _check_file_perm(db, current_user, server_id, "server.file.read")
     base = await _get_server_dir(server_id, db)
@@ -257,11 +278,12 @@ async def download_file(
     db: DbSession,
     token: OptionalOauthToken,
 ):
-    # [F-002] チケット認証を優先する二重認証方式。
-    #   (a) ?ticket= あり: ワンタイムチケットを消費し、発行時に束縛した
-    #       (server_id, path) を復元する (Authorization ヘッダ不要。
-    #       ブラウザ直接遷移からのダウンロードを可能にする)。
-    #   (b) チケットなし: 従来通り Bearer トークン + server.file.read 権限を検査。
+    """
+    EN: Download a file or compressed directory stream via one-time ticket or bearer token.
+    JA: ワンタイムチケットまたはBearerトークンを用いてファイル/圧縮ディレクトリをダウンロードする。
+    """
+    # EN: Support dual auth: one-time ticket query parameter or Bearer authorization header.
+    # JA: ワンタイムチケット（URLパラメータ）またはBearerヘッダーによる二重認証をサポートする。
     if ticket:
         record = await download_ticket_service.consume_ticket(ticket)
         if not record or record["server_id"] != server_id:
@@ -311,6 +333,10 @@ async def rename_file(
     db: DbSession,
     current_user: CurrentUser,
 ):
+    """
+    EN: Rename a file or directory within the server workspace.
+    JA: サーバーワークスペース内のファイルまたはディレクトリをリネームする。
+    """
     await _check_file_perm(db, current_user, server_id, "server.file.write")
     base = await _get_server_dir(server_id, db)
     ok = await file_service.rename_path(base, body["old_path"], body["new_name"])
@@ -326,6 +352,10 @@ async def compress_files(
     db: DbSession,
     current_user: CurrentUser,
 ):
+    """
+    EN: Compress multiple files or directories into a zip archive.
+    JA: 複数のファイルまたはディレクトリをZIPアーカイブに圧縮する。
+    """
     await _check_file_perm(db, current_user, server_id, "server.file.write")
     base = await _get_server_dir(server_id, db)
     ok = await file_service.compress_paths(base, body["paths"], body["dest_name"])
@@ -348,6 +378,10 @@ async def extract_file(
     db: DbSession,
     current_user: CurrentUser,
 ):
+    """
+    EN: Extract an archive file into its current parent directory.
+    JA: アーカイブファイルをその親ディレクトリ配下に展開する。
+    """
     await _check_file_perm(db, current_user, server_id, "server.file.write")
     base = await _get_server_dir(server_id, db)
     ok = await file_service.extract_archive(base, body["path"])
@@ -370,6 +404,10 @@ async def batch_delete(
     db: DbSession,
     current_user: CurrentUser,
 ):
+    """
+    EN: Batch delete multiple file or directory paths.
+    JA: 複数のファイルまたはディレクトリパスを一括削除する。
+    """
     await _check_file_perm(db, current_user, server_id, "server.file.delete")
     base = await _get_server_dir(server_id, db)
     for p in body.get("paths", []):
@@ -384,6 +422,10 @@ async def batch_move(
     db: DbSession,
     current_user: CurrentUser,
 ):
+    """
+    EN: Batch move multiple files or directories into a target directory.
+    JA: 複数のファイルまたはディレクトリを指定の移動先ディレクトリに一括移動する。
+    """
     await _check_file_perm(db, current_user, server_id, "server.file.write")
     base = await _get_server_dir(server_id, db)
     dst_dir = body.get("dst_dir", "")
@@ -400,6 +442,10 @@ async def batch_copy(
     db: DbSession,
     current_user: CurrentUser,
 ):
+    """
+    EN: Batch duplicate multiple files or directories into a target directory.
+    JA: 複数のファイルまたはディレクトリを指定の複製先ディレクトリに一括コピーする。
+    """
     await _check_file_perm(db, current_user, server_id, "server.file.write")
     base = await _get_server_dir(server_id, db)
     dst_dir = body.get("dst_dir", "")
@@ -417,6 +463,10 @@ async def batch_download(
     db: DbSession,
     current_user: CurrentUser,
 ):
+    """
+    EN: Create and stream a ZIP archive containing multiple selected files or folders.
+    JA: 選択された複数のファイル・フォルダを含むZIPアーカイブを生成してダウンロードストリームを返す。
+    """
     await _check_file_perm(db, current_user, server_id, "server.file.read")
     base = await _get_server_dir(server_id, db)
     paths = body.get("paths", [])

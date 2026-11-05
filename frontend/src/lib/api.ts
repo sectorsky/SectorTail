@@ -1,10 +1,15 @@
+/**
+ * EN: Axios-based API client with interceptors, error handling, auth headers, and endpoint modules.
+ * JA: インターセプター、エラーハンドリング、認証ヘッダー、およびエンドポイント群を提供するAxiosクライアント。
+ */
+
 import axios from 'axios'
 import Cookies from 'js-cookie'
-// [F-104/F-105] フック外 (axios インターセプタ / 通知ポーラー) から
+// / フック外 (axios インターセプタ / 通知ポーラー) から
 // 内蔵フォールバック辞書を直接引くための参照 (i18n 必須要件)。
 import toast from 'react-hot-toast'
 import { BUILTIN_FALLBACK_JA, BUILTIN_FALLBACK_EN, type LangData } from '@/contexts/i18nFallbacks'
-// [今回追加] 高危険操作の再認証ヘルパー (lib/reauth.ts)。
+//  高危険操作の再認証ヘルパー (lib/reauth.ts)。
 // ・withReauth: 再認証要求 (403 + i18n:auth.reauth_required) 時にモーダル → 自動再試行
 // ・getReauthToken: 再試行リクエストへの X-Reauth-Token ヘッダ自動付与
 import { logger } from '@/lib/logger'
@@ -19,11 +24,20 @@ import type {
 
 declare module 'axios' {
   export interface AxiosRequestConfig {
-    /** true の場合、共通レスポンスインターセプターでの logger.error 出力をバイパスする */
+    /**
+ * EN: If true, bypass logger.error emission in common response interceptor.
+ * JA: trueの場合、共通レスポンスインターセプターでのlogger.error出力をバイパスする。
+ */
     skipErrorLog?: boolean
-    /** 指定した HTTP ステータスコード (例: [404]) のエラーログ出力をバイパスする */
+    /**
+ * EN: Bypass error logging for specified HTTP status codes (e.g. [404]).
+ * JA: 指定したHTTPステータスコード（例: [404]）のエラーログ出力をバイパスする。
+ */
     suppressErrorStatuses?: number[]
-    /** ドキュメントが非表示（バックグラウンド）中に開始されたリクエストか */
+    /**
+ * EN: Indicates whether request was initiated while document was hidden in background.
+ * JA: ドキュメントが非表示（バックグラウンド）中に開始されたリクエストかを示すフラグ。
+ */
     _startedWhileHidden?: boolean
   }
 }
@@ -48,23 +62,22 @@ export function getApiBase(): string {
 
 export function getWsBase(): string {
   if (typeof window === 'undefined') return 'ws://localhost:11443'
-  // [TSK-03] 直接ポート接続が必要な環境向けの明示上書きのみ残す。
+  //  直接ポート接続が必要な環境向けの明示上書きのみ残す。
   if (process.env.NEXT_PUBLIC_WS_URL) return process.env.NEXT_PUBLIC_WS_URL
   if (process.env.NEXT_PUBLIC_API_URL) {
     return process.env.NEXT_PUBLIC_API_URL.replace(/^http/, 'ws')
   }
-  // [TSK-03] HTTP API (getApiBase) と方針統一: 常に同一オリジン (window.location.host)
+  //  HTTP API (getApiBase) と方針統一: 常に同一オリジン (window.location.host)
   // の WS を既定とし、Next.js rewrites 経由でバックエンドへ到達させる。
   // これにより HTTPS / リバースプロキシ / LAN IP 直打ちの全経路で
-  // WS が HTTP API と同一の到達性を持つ (旧実装の ws://<hostname>:11443 直結を廃止)。
+  // WS が HTTP API と同一の到達性を持つ。
   const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
   return `${proto}//${window.location.host}`
 }
 
 /**
- * [F-104/F-105] フック外コンテキスト (axios インターセプタ / ポーラー) から
- * 内蔵フォールバック辞書の文言を解決する。localStorage の言語設定
- * (sector-tail-lang) → ブラウザ言語の順に判定し ja/en を出し分ける。
+ * EN: Resolve localized API error messages outside React hooks context.
+ * JA: Reactフック外コンテキストからローカライズされたAPIエラーメッセージを解決する。
  */
 export function resolveBuiltinMessage(key: string): string {
   let code = 'en_US'
@@ -95,7 +108,8 @@ if (typeof document !== 'undefined') {
 }
 
 /**
- * ドキュメントが非表示（バックグラウンド移行中）であるかを安全に判定する (SSR セーフ)。
+ * EN: Safely check whether document is hidden in background (SSR-safe).
+ * JA: ドキュメントが非表示（バックグラウンド移行中）であるかを安全に判定する（SSRセーフ）。
  */
 export function isDocumentHidden(): boolean {
   if (typeof document === 'undefined') return false
@@ -103,8 +117,8 @@ export function isDocumentHidden(): boolean {
 }
 
 /**
- * モバイル・ブラウザのバックグラウンド移行や画面復帰（OSによる通信遮断）に
- * 起因するネットワークエラーかを判定する。
+ * EN: Check whether error is benign network termination caused by mobile app backgrounding.
+ * JA: モバイルやブラウザのバックグラウンド移行による通信切断エラーであるかを判定する。
  */
 export function isBackgroundNetworkError(err: unknown): boolean {
   if (!axios.isAxiosError(err)) return false
@@ -147,7 +161,7 @@ const api = axios.create({
 
 api.interceptors.request.use((config) => {
   ;(config as any)._startedWhileHidden = isDocumentHidden()
-  // [F-102] 二重防御: 相対 API パスのトレーリングスラッシュを自動除去する。
+  //  二重防御: 相対 API パスのトレーリングスラッシュを自動除去する。
   // FastAPI の redirect_slashes (307) → オリジン横断リダイレクト時の
   // Authorization ヘッダー剥奪チェーンを構造的に防ぐ
   // (将来の新規呼び出しがスラッシュ付きでも安全)。
@@ -166,7 +180,7 @@ api.interceptors.request.use((config) => {
   }
   const token = Cookies.get('token')
   if (token) config.headers.Authorization = `Bearer ${token}`
-  // [今回追加] 再認証完了直後の再試行リクエストに再認証トークンを 1 回だけ付与する。
+  //  再認証完了直後の再試行リクエストに再認証トークンを 1 回だけ付与する。
   // (getReauthToken は取り出し時に消費される = トークンの使い回しを防止)
   const reauthToken = getReauthToken()
   if (reauthToken) config.headers['X-Reauth-Token'] = reauthToken
@@ -175,7 +189,10 @@ api.interceptors.request.use((config) => {
 
 const SERVER_ICON_PATH_RE = /\/servers\/[^/?#]+\/icon(?:[/?#]|$)/
 
-/** システム更新・ロールバックの再起動待機中は通信切断エラーログ・401強制遷移を抑止する */
+/**
+ * EN: Suppress network disconnect error logs and 401 redirects during system restart polling.
+ * JA: システム再起動待機中は通信切断エラーログおよび401強制遷移を抑止する。
+ */
 let isSystemRestarting = false
 export function setSystemRestarting(active: boolean): void {
   isSystemRestarting = active
@@ -184,7 +201,7 @@ export function setSystemRestarting(active: boolean): void {
 api.interceptors.response.use(
   (res) => res,
   (err) => {
-    // [F-104] 401 ハンドリングの修正:
+    //  401 ハンドリングの修正:
     //   ・旧コードの `!window.location.pathname.includes('/')` は全パスが '/'
     //     を含むため常に false で、ログイン画面へ一切遷移しないバグだった。
     //   ・修正後は「ログイン画面以外」かつ「認証系エンドポイント以外」かつ
@@ -261,13 +278,13 @@ export const authApi = {
   },
   me: () => api.get('/auth/me'),
   logout: () => api.post('/auth/logout'),
-  // [今回追加] MFA 第 2 段階: mfa_token + TOTP コードでログインを完了する。
+  //  MFA 第 2 段階: mfa_token + TOTP コードでログインを完了する。
   mfaVerify: (token: string, code: string) => api.post('/auth/mfa/verify', { token, code }),
-  // [今回改修] 初回 MFA セットアップ (ログイン途中のシークレット発行 / 全ユーザー対象)。
+  //  初回 MFA セットアップ (ログイン途中のシークレット発行 / 全ユーザー対象)。
   mfaBootstrap: (token: string) => api.post('/auth/mfa/bootstrap', { token }),
-  // [今回追加] 運用区分「任意」のユーザーが初回セットアップをスキップしてログイン完了する。
+  //  運用区分「任意」のユーザーが初回セットアップをスキップしてログイン完了する。
   mfaSkip: (token: string) => api.post('/auth/mfa/skip', { token }),
-  // [今回追加] ログイン時の MFA 設定案内を「次回から表示しない」にする
+  //  ログイン時の MFA 設定案内を「次回から表示しない」にする
   // (ログイン画面のチェックボックスから呼び出す。セキュリティ設定で再表示可能)。
   mfaDismiss: (token: string) => api.post('/auth/mfa/dismiss', { token }),
 }
@@ -285,12 +302,12 @@ export const serverApi = {
   get: (id: string) => api.get(`/servers/${id}`),
   create: (data: any) => api.post('/servers', data),
   update: (id: string, data: any) => api.patch(`/servers/${id}`, data),
-  // [今回追加] サーバー削除は高危険操作のため再認証 (withReauth) を必須化。
+  //  サーバー削除は高危険操作のため再認証 (withReauth) を必須化。
   delete: (id: string, deleteFiles = false) => withReauth(() => api.delete(`/servers/${id}`, { params: { delete_files: deleteFiles } })),
   start: (id: string) => api.post(`/servers/${id}/start`),
   stop: (id: string) => api.post(`/servers/${id}/stop`),
   restart: (id: string) => api.post(`/servers/${id}/restart`),
-  // [今回追加] 強制停止は高危険操作のため再認証 (withReauth) を必須化。
+  //  強制停止は高危険操作のため再認証 (withReauth) を必須化。
   forceKill: (id: string) => withReauth(() => api.post(`/servers/${id}/force-kill`)),
   acceptEula: (id: string) => api.post(`/servers/${id}/eula`),
   downloadJar: (id: string) => api.post(`/servers/${id}/download-jar`),
@@ -333,12 +350,12 @@ export const serverApi = {
   systemInfo: () => api.get('/servers/system/info'),
   broadcast: (id: string, message: string) => api.post(`/servers/${id}/broadcast`, { message }),
   launchPreview: (id: string, data: any) => api.post(`/servers/${id}/launch-preview`, data),
-  // [TSK-06] RCON パスワード再生成 (高危険操作のため再認証 withReauth を必須化)。
+  //  RCON パスワード再生成 (高危険操作のため再認証 withReauth を必須化)。
   regenerateRcon: (id: string) => withReauth(() => api.post(`/servers/${id}/rcon/regenerate`)),
   // ── [インポート刷新 Part 06] 新インポート基盤 (/api/v1/import/*) クライアント ──
   // 旧 API (listOrphans / startZipImport / startFolderImport / uploadFolderChunk /
   // finalizeFolderImport) はバックエンドで HTTP 410 IMPORT_LEGACY_REMOVED に
-  // 廃止 (REQ-028) されたため削除し、共通 Import Session 基盤の API へ差し替えた。
+  // 廃止 () されたため削除し、共通 Import Session 基盤の API へ差し替えた。
   importCreateSession: (data: any) => api.post('/v1/import/sessions', data),
   importPatchSession: (id: string, data: any) => api.patch(`/v1/import/sessions/${id}`, data),
   importGetSession: (id: string) => api.get(`/v1/import/sessions/${id}`),
@@ -389,7 +406,7 @@ export const fileApi = {
     form.append('file', file)
     return api.post(`/files/${serverId}/upload`, form, { params: { path } })
   },
-  // [F-002] 短命ダウンロードチケット方式。URL クエリに生のアクセストークンを
+  //  短命ダウンロードチケット方式。URL クエリに生のアクセストークンを
   // 載せる旧 downloadUrl (?token=<JWT>) は廃止。
   requestDownloadTicket: async (serverId: string, path: string) => {
     const res = await api.post(`/files/${serverId}/download-ticket`, { path })
@@ -520,8 +537,8 @@ export const serverIconApi = {
 };
 
 /**
- * [今回改修: 監査 改修8, 11] メトリクス API クライアント。
- * granularity / limit / offset を渡せるようにし、レスポンス型を強化した。
+ * EN: Server metrics API client handling queries, summaries, capabilities, and historical samples.
+ * JA: サーバーメトリクス、サマリー、計測能力、および履歴サンプルを取得するAPIクライアント。
  */
 export interface MetricsQueryParams {
   hours?: number
@@ -544,63 +561,63 @@ export const metricsApi = {
       }
     return api.get(`/metrics/${serverId}`, { params: query })
   },
-  // [今回追加: Phase1 改修1, 6] 期間集計サマリー (KPI カード + 稼働率)
-  // [第3回拡張: 改修4] hours 数値に加え {start,end} (検証済み UTC ISO) を受理する。
+  // 期間集計サマリー (KPI カード + 稼働率)
+  // hours 数値に加え {start,end} (検証済み UTC ISO) を受理する。
   summary: (serverId: string, params: number | Record<string, string | number>) =>
     api.get(`/metrics/${serverId}/summary`, {
       params: typeof params === 'number' ? { hours: params } : params,
     }),
-  // [今回追加: Phase1 改修2,3,4,5] サーバー個別の計測能力情報
+  // サーバー個別の計測能力情報
   capabilities: (serverId: string) =>
     api.get(`/metrics/${serverId}/capabilities`),
-  // [今回追加: Phase1 改修3, 4] プラットフォーム共通の計測能力情報
+  // プラットフォーム共通の計測能力情報
   platformCapabilities: () => api.get('/metrics/capabilities/platform'),
-  // [今回追加: Phase1 改修7] 全サーバー最新状態サマリー
+  // 全サーバー最新状態サマリー
   serverSummary: () => api.get('/metrics/summary'),
-  // [第3回追加: 改修1] プレイヤー分析
+  // プレイヤー分析
   playerAnalysis: (serverId: string, params: Record<string, string | number>) =>
     api.get(`/metrics/${serverId}/player-analysis`, { params }),
-  // [第8回追加: 監査 F-17/F-42] プレイヤー詳細分析 設定・ソルト管理
+  // [第8回追加: 監査 / プレイヤー詳細分析 設定・ソルト管理
   playerAnalysisSettings: (serverId: string) =>
     api.get(`/metrics/${serverId}/player-analysis/settings`),
   updatePlayerAnalysisSettings: (serverId: string, data: { enabled: boolean }) =>
     api.post(`/metrics/${serverId}/player-analysis/settings`, data),
   rotatePlayerSalt: (serverId: string) =>
     api.post(`/metrics/${serverId}/player-analysis/rotate-salt`),
-  // [第8回追加: 監査 F-41] 組織横断メトリクスサマリー
+  // [第8回追加: 監査  組織横断メトリクスサマリー
   organizationSummary: () =>
     api.get('/metrics/organization/summary'),
-  // [第3回追加: 改修2] 曜日×時間ヒートマップ
+  // 曜日×時間ヒートマップ
   heatmap: (serverId: string, params: Record<string, string | number>) =>
     api.get(`/metrics/${serverId}/heatmap`, { params }),
-  // [第3回追加: 改修3] 複数サーバー比較
+  // 複数サーバー比較
   compare: (params: Record<string, string | number>) =>
     api.get('/metrics/compare', { params }),
-  // [第4回追加: 監査 Phase2 / 改修6] メトリクス相関イベント (グラフマーカー用)
+  // メトリクス相関イベント (グラフマーカー用)
   getEvents: (serverId: string, params: Record<string, string | number>) =>
     api.get(`/metrics/${serverId}/events`, { params }),
-  // [第5回追加: 監査 Phase4 / 改修1] CSV/JSON エクスポート (Blob ダウンロード)
+  // CSV/JSON エクスポート (Blob ダウンロード)
   exportFile: (serverId: string, params: Record<string, string | number>) =>
     api.get(`/metrics/${serverId}/export`, { params, responseType: 'blob', timeout: 120000 }),
-  // [第5回追加: 改修2] 生データ取得 (カーソルページング / ソート方向)
+  // 生データ取得 (カーソルページング / ソート方向)
   getRaw: (serverId: string, params: Record<string, string | number>) =>
     api.get(`/metrics/${serverId}`, { params }),
-  // [第5回追加: 改修3] 粒度集計 (5m / 1h / 1d、min/max/avg/p95)
+  // 粒度集計 (5m / 1h / 1d、min/max/avg/p95)
   aggregate: (serverId: string, params: Record<string, string | number>) =>
     api.get(`/metrics/${serverId}/aggregate`, { params }),
-  // [第5回追加: 改修6] ベースライン比較 (前日 / 前週 / 前月 / イベント前後)
+  // ベースライン比較 (前日 / 前週 / 前月 / イベント前後)
   baseline: (serverId: string, params: Record<string, string | number>) =>
     api.get(`/metrics/${serverId}/baseline`, { params }),
-  // [第5回追加: 改修8] 容量予測
+  // 容量予測
   forecast: (serverId: string, params: Record<string, string | number>) =>
     api.get(`/metrics/${serverId}/forecast`, { params }),
-  // [第5回追加: 改修7] 変更イベント (グラフマーカー) の手動登録
+  // 変更イベント (グラフマーカー) の手動登録
   createEvent: (serverId: string, data: { event_type: string; label?: string; detail?: Record<string, any>; occurred_at?: string }) =>
     api.post(`/metrics/${serverId}/events`, data),
-  // [第5回追加: 改修5] 日次 / 週次レポート (自己完結 HTML)
+  // 日次 / 週次レポート (自己完結 HTML)
   report: (serverId: string, params: Record<string, string | number>) =>
     api.get(`/metrics/${serverId}/report`, { params, responseType: 'text', timeout: 120000 }),
-  // [F-35] 日次 / 週次レポート PDF (ネイティブ PDF バイナリ Blob)
+  //  日次 / 週次レポート PDF (ネイティブ PDF バイナリ Blob)
   reportPdf: (serverId: string, params: Record<string, string | number>) =>
     api.get(`/metrics/${serverId}/report`, { params: { ...params, format: 'pdf' }, responseType: 'blob', timeout: 120000 }),
   // [第6回追加: 最終品質仕上げ / 指示1] 組織横断サマリー (権限スコープ済み。
@@ -614,7 +631,8 @@ export const metricsApi = {
 }
 
 /**
- * [F-35] 定型レポート (日次 / 週次 PDF) API クライアント。
+ * EN: Scheduled metrics report (daily / weekly PDF) API client.
+ * JA: 定型レポート（日次 / 週次 PDF）APIクライアント。
  */
 export const reportsApi = {
   dailyPdf: (serverId: string, params?: Record<string, string | number>) =>
@@ -632,8 +650,8 @@ export const reportsApi = {
 }
 
 /**
- * [第5回追加: 監査 Phase4 / 改修9] 保存済みビュー API クライアント。
- * 権限はバックエンド (server.metrics.read / metrics.view.share) が強制する。
+ * EN: Saved dashboard custom view API client.
+ * JA: 保存済みダッシュボードカスタムビューAPIクライアント。
  */
 export const viewsApi = {
   list: () => api.get('/metrics/views'),
@@ -644,9 +662,8 @@ export const viewsApi = {
 }
 
 /**
- * [第4回追加: 監査 Phase2] アラート運用 API クライアント。
- * 権限はバックエンド (alert.rule.* / alert.incident.* / alert.action.*) が強制する。
- * executeAction は破壊的操作を含むため再認証 (withReauth) 必須。
+ * EN: Alert operational rules and incidents API client.
+ * JA: アラートルールおよびインシデント管理APIクライアント。
  */
 export const alertApi = {
   capabilities: () => api.get('/alerts/capabilities'),
@@ -668,18 +685,18 @@ export const userApi = {
   list: (params: any = {}) => api.get('/users', { params }),
   create: (data: any) => api.post('/users', data),
   update: (id: string, data: any) => api.patch(`/users/${id}`, data),
-  // [今回追加] ユーザー削除は高危険操作のため再認証 (withReauth) を必須化。
+  //  ユーザー削除は高危険操作のため再認証 (withReauth) を必須化。
   delete: (id: string) => withReauth(() => api.delete(`/users/${id}`)),
   updateMyLanguage: (language_preference: string) => api.patch('/users/me/language', { language_preference }),
   changeMyPassword: (data: { current_password: string; new_password: string }) =>
     api.post('/users/me/password', data),
   resetPassword: (id: string, new_password: string) =>
     api.post(`/users/${id}/password`, { new_password }),
-  // [今回追加] ユーザーへのロール割り当て取得 / 一括置き換え。
+  //  ユーザーへのロール割り当て取得 / 一括置き換え。
   getRoles: (id: string) => api.get(`/users/${id}/roles`),
   assignRoles: (id: string, role_ids: string[]) =>
     api.put(`/users/${id}/roles`, { role_ids }),
-  // [今回追加] ユーザー単位個別権限 (permission grant)。
+  //  ユーザー単位個別権限 (permission grant)。
   //   upsert: 同一キー・同一スコープは上書き (冪等)。server_id 省略 = 全サーバー。
   listPermissionGrants: (id: string) => api.get(`/users/${id}/permission-grants`),
   upsertPermissionGrant: (id: string, data: {
@@ -691,9 +708,9 @@ export const userApi = {
   }) => api.post(`/users/${id}/permission-grants`, data),
   deletePermissionGrant: (id: string, grantId: string) =>
     api.delete(`/users/${id}/permission-grants/${grantId}`),
-  // [今回追加] 実効権限一覧 (ロール由来 + 個別由来の合成結果と由来情報)。
+  //  実効権限一覧 (ロール由来 + 個別由来の合成結果と由来情報)。
   effectivePermissions: (id: string) => api.get(`/users/${id}/effective-permissions`),
-  // [今回追加] MFA 管理 (ユーザー管理画面からのみ)。
+  //  MFA 管理 (ユーザー管理画面からのみ)。
   //   運用区分の変更は mfa.policy.change 権限、強制解除は mfa.force_reset 権限が必要。
   //   対象は自分より権限レベルが低いユーザーのみ (バックエンドで強制)。
   getMfa: (id: string) => api.get(`/users/${id}/mfa`),
@@ -703,18 +720,12 @@ export const userApi = {
 }
 
 /**
- * [今回追加] ロール管理 API クライアント。
- *
- * ・list: ロール一覧 (permissions / user_count 含む)。ロール一覧画面で使用。
- * ・get: ロール詳細。
- * ・create: 新規作成。permission_keys で許可 permission を指定する。
- * ・update: name / description / permission_keys の差分更新。system ロールは名称変更不可。
- * ・remove: 削除。system ロールは 400 で拒否される。
- * ・permissions: permission マスタ (ロール編集画面のチェックボックス生成用)。
+ * EN: Role management and permission matrix API client.
+ * JA: ロール管理およびパーミッション定義APIクライアント。
  */
 /**
- * [今回追加] グループ管理 API。
- * グループ由来の権限はバックエンド (permission_service) が合成する。
+ * EN: User group administration and assignment API client.
+ * JA: ユーザーグループ管理および所属割り当てAPIクライアント。
  */
 export const groupApi = {
   list: () => api.get('/groups'),
@@ -730,9 +741,8 @@ export const groupApi = {
 }
 
 /**
- * [今回追加] 委任管理 API。
- * 委任ルールに基づくユーザー管理操作の制限はバックエンド
- * (services/delegation_service.py) が一元チェックする。
+ * EN: Role delegation rules administration API client.
+ * JA: 権限委任ルール管理APIクライアント。
  */
 export const delegationApi = {
   list: () => api.get('/delegation/rules'),
@@ -745,7 +755,7 @@ export const delegationApi = {
 export const roleApi = {
   list: () => api.get('/roles'),
   get: (id: string) => api.get(`/roles/${id}`),
-  // [今回追加] server_scope を同梱するとロール作成と同時に
+  //  server_scope を同梱するとロール作成と同時に
   // 「アクセス可能なサーバー」も設定される (省略時は全サーバー許可)。
   create: (data: {
     name: string
@@ -761,13 +771,8 @@ export const roleApi = {
 }
 
 /**
- * [今回改修] サーバースコープ (サーバー単位アクセス制御) API クライアント。
- *
- * ・my: 自分がアクセス可能なサーバー ID 一覧 (null=全許可)。
- * ・ロール単位: GET/PUT /roles/{id}/server-scope
- *
- * アクセス可能なサーバーはロール単位のみで管理する仕様のため、
- * ユーザー単位スコープ API (GET/PUT /users/{id}/server-scope) は廃止した。
+ * EN: Server-scoped access control rules API client.
+ * JA: サーバー単位アクセス制御スコープAPIクライアント。
  */
 export const serverScopeApi = {
   my: () => api.get('/server-scope/my'),
@@ -777,21 +782,21 @@ export const serverScopeApi = {
 }
 
 export const auditApi = {
-  // [今回追加] キーワード / アクション種別フィルタに対応。
+  //  キーワード / アクション種別フィルタに対応。
   list: (limit = 100, params: any = {}) => api.get('/audit', { params: { limit, ...params } }),
   actions: () => api.get('/audit/actions'),
 }
 
 /**
- * [今回追加] セキュリティ API (MFA / 再認証 / セッション管理)。
- * すべて自分自身の情報のみを対象とする (/api/security/...)。
+ * EN: Security settings API client (MFA, reauthentication, and session tokens).
+ * JA: セキュリティ設定APIクライアント（MFA、再認証、セッション管理）。
  */
 export const securityApi = {
   mfaStatus: () => api.get('/security/mfa/status'),
   mfaSetup: () => api.post('/security/mfa/setup'),
   mfaConfirm: (code: string) => api.post('/security/mfa/confirm', { code }),
   mfaDisable: (password: string) => api.post('/security/mfa/disable', { password }),
-  // [今回追加] ログイン時の MFA 設定案内の再表示制御 (本人のみ)。
+  //  ログイン時の MFA 設定案内の再表示制御 (本人のみ)。
   // dismissed=true で非表示 / false で再表示 (セキュリティ設定画面のチェックボックス用)。
   mfaSetupDismissed: (dismissed: boolean) =>
     api.put('/security/mfa/setup-dismissed', { dismissed }),
@@ -800,7 +805,7 @@ export const securityApi = {
   sessions: () => api.get('/security/sessions'),
   revokeSession: (jti: string) => api.delete(`/security/sessions/${jti}`),
   revokeOthers: () => api.post('/security/sessions/revoke-others'),
-  // [今回追加] 管理者向け: 全ユーザーのアクティブセッション一覧 / 個別失効 (8)。
+  //  管理者向け: 全ユーザーのアクティブセッション一覧 / 個別失効 (8)。
   // 管理者機能のため対象ユーザーの権限レベルによる制限は設けない。
   listAllSessions: (userId?: string) =>
     api.get('/security/sessions/all', { params: userId ? { user_id: userId } : {} }),
@@ -835,11 +840,8 @@ export const schedulerApi = {
 }
 
 /**
- * [今回改修] サーバー間転送 API クライアント。
- * ファイル管理統合に伴い以下の 3 エンドポイント構成となった。
- *   - eligibleServers: 3 権限 (write/delete/read) をすべて保有する転送先候補一覧
- *   - checkConflicts : 転送先ディレクトリ内の同名競合検出
- *   - transfer       : 転送ジョブ開始 (バックグラウンド実行。notification_id を返す)
+ * EN: Server-to-server file transfer operations API client.
+ * JA: サーバー間ファイル転送操作APIクライアント。
  */
 export const transferApi = {
   transfer: (data: {
@@ -908,9 +910,9 @@ export const settingsApi = {
   get: () => api.get('/settings'),
   update: (data: any) => api.patch('/settings', data),
   timezones: () => api.get('/settings/timezones'),
-  // [今回改修: 環境変数表示] .env 由来の実効値 (機密値はマスク済み) を取得する。
+  // 環境変数表示: .env 由来の実効値 (機密値はマスク済み) を取得する。
   getEnv: () => api.get('/settings/env'),
-  // [F-013] OAuth クライアント設定 (client_secret のバックエンド金庫)
+  //  OAuth クライアント設定 (client_secret のバックエンド金庫)
   listOauthClients: () => api.get('/settings/oauth-clients'),
   saveOauthClient: (data: { provider: string; client_id: string; client_secret?: string }) =>
     api.post('/settings/oauth-clients', data),
@@ -929,7 +931,7 @@ export const modsApi = {
   modrinthInstall: (serverId: string, fileUrl: string, filename: string) => api.post(`/mods/modrinth/${serverId}/install`, { file_url: fileUrl, filename }),
   curseforgeSearch: (query: string, params: any = {}) => api.get('/mods/curseforge/search', { params: { query, ...params } }),
   curseforgeFiles: (modId: number, gameVersion = '') => api.get(`/mods/curseforge/${modId}/files`, { params: gameVersion ? { game_version: gameVersion } : {} }),
-  // [今回改修] CurseForge 専用インストールエンドポイント
+  //  CurseForge 専用インストールエンドポイント
   // (従来は Modrinth 用を流用していたため分離)。
   curseforgeInstall: (serverId: string, fileUrl: string, filename: string) => api.post(`/mods/curseforge/${serverId}/install`, { file_url: fileUrl, filename }),
 }

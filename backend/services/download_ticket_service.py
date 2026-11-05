@@ -1,22 +1,6 @@
-"""[F-002] 短命・ワンタイムのファイルダウンロードチケット発行サービス。
-
-背景:
-  従来の単体ダウンロードは URL クエリ (?token=<JWT>) にアクセストークンを
-  載せる設計だったが、バックエンド側にクエリトークンを読む認証経路が無く
-  認証が成立しないうえ、アクセスログへのトークン残留リスクがあった。
-
-方式:
-  1. 認可済みユーザーが POST /api/files/{server_id}/download-ticket で
-     (user_id, server_id, path) に紐づくワンタイムチケットを取得する。
-  2. ブラウザは GET /api/files/{server_id}/download?ticket=... へ直接遷移し、
-     バックエンドはチケットを 1 回だけ消費してファイルを返す。
-
-特徴:
-  - secrets.token_urlsafe(32) による opaque なトークン (平文パスワード/JWT ではない)。
-  - 既定 TTL 60 秒、1 回消費で無効化 (URL コピーによる横流しを無力化)。
-  - 単一プロセス運用のためメモリ保持 (asyncio.Lock 付き dict) とし、
-    30 秒間隔のクリーンアップタスクで期限切れを除去する。
-  - OS 依存処理なし (Windows / Ubuntu / Termux 共通)。
+"""
+EN: One-time short-lived file download ticket service preventing credential leakage in download URLs.
+JA: ダウンロード URL での認証情報漏洩を防ぐ短命・ワンタイムファイルダウンロードチケット発行サービス。
 """
 
 from __future__ import annotations
@@ -43,7 +27,10 @@ async def create_ticket(
     path: str,
     ttl_seconds: int = DEFAULT_TTL_SECONDS,
 ) -> dict:
-    """チケットを発行する。戻り値: {"token": str, "expires_at": ISO8601 str}"""
+    """
+    EN: Issue single-use download ticket token with designated expiration timestamp.
+    JA: 指定された有効期限を持つ1回限りのダウンロードチケットトークンを発行する。
+    """
     token = secrets.token_urlsafe(32)
     expires = time.time() + ttl_seconds
     async with _LOCK:
@@ -60,7 +47,10 @@ async def create_ticket(
 
 
 async def consume_ticket(token: str) -> Optional[dict]:
-    """チケットを 1 回だけ消費する。無効 / 期限切れ / 消費済みなら None。"""
+    """
+    EN: Consume single-use download ticket, returning metadata or None if invalid or expired.
+    JA: ワンタイムダウンロードチケットを消費し、無効または期限切れの場合は None を返す。
+    """
     if not token:
         return None
     async with _LOCK:
@@ -73,10 +63,9 @@ async def consume_ticket(token: str) -> Optional[dict]:
 
 
 async def cleanup_loop() -> None:
-    """期限切れチケットを定期的に除去するバックグラウンドループ。
-
-    main.py の lifespan から asyncio.create_task で起動し、
-    シャットダウン時に cancel されることを前提とする。
+    """
+    EN: Background loop periodically purging expired download tickets from memory.
+    JA: 期限切れダウンロードチケットを定期的にメモリから除去するバックグラウンドループ。
     """
     while True:
         try:

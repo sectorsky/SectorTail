@@ -1,16 +1,6 @@
-"""[今回追加: インポート刷新 Part 04] アーカイブ安全性判定と Windows 名サニタイズ。
-
-要件 REQ-009 / REQ-024、全体編 §H-3 の確定シグネチャどおりに実装する。
-
-- classify_member:       エントリ単位で "ok" / "skip" を判定する (全体中断しない)。
-                         絶対パス / ".." 逸脱 / 外部リンク / 特殊ファイルは "skip"。
-- is_safe_link_target:   リンクターゲットが展開ルート内に解決できる場合のみ True。
-- sanitize_windows_name: 禁止文字・制御文字→"_"、予約デバイス名は末尾 "_"、
-                         末尾 dot/space 除去。〔補完 C-13〕
-
-パス判定は PurePosixPath ベースの文字列処理のみで行い、実ファイルシステムには
-触れない (アーカイブメンバー名は常に POSIX 形式として正規化済みの前提)。
-Windows / Ubuntu / Termux 共通。
+"""
+EN: Archive member safety classification and Windows reserved filename sanitization.
+JA: アーカイブエントリの安全性分類およびWindows予約ファイル名サニタイズを提供するモジュール。
 """
 
 from __future__ import annotations
@@ -19,7 +9,7 @@ import posixpath
 import re
 
 # ──────────────────────────────────────────────
-# エントリ安全性判定 (REQ-009)
+# エントリ安全性判定 ()
 # ──────────────────────────────────────────────
 
 # Windows デバイス予約名 (拡張子が付いていても予約扱い: CON.txt 等)
@@ -32,10 +22,9 @@ _WINDOWS_FORBIDDEN_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 
 
 def _normalize_member_path(name: str) -> str:
-    """メンバー名を POSIX 形式の相対パス文字列へ正規化する。
-
-    バックスラッシュ→スラッシュ、先頭 "./" 除去、重複スラッシュ除去。
-    絶対パス ("  /..." / "C:/..." / "C:\\...") の判定材料として使う。
+    """
+    EN: Normalize archive member path to POSIX relative path removing leading slashes and redundant segments.
+    JA: 先頭スラッシュや冗長セグメントを除去し、アーカイブエントリ名をPOSIX相対パス文字列へ正規化する。
     """
     n = (name or "").replace("\\", "/")
     # 先頭の "./" を剥がす (繰り返し)
@@ -47,7 +36,10 @@ def _normalize_member_path(name: str) -> str:
 
 
 def _is_absolute(name: str) -> bool:
-    """POSIX 絶対パス / Windows ドライブレター / UNC のいずれかなら True。"""
+    """
+    EN: Check whether a given path is an absolute POSIX path, Windows drive path, or UNC path.
+    JA: 指定されたパスがPOSIX絶対パス、Windowsドライブパス、またはUNCパスであるかを判定する。
+    """
     if name.startswith("/"):
         return True
     if name.startswith("//"):
@@ -67,14 +59,9 @@ def classify_member(
     is_special: bool,
     size: int,
 ) -> str:
-    """エントリを "ok" / "skip" に分類する (REQ-009)。
-
-    全体中断せず危険エントリのみ除外するための判定。次を "skip" とする:
-      - 特殊ファイル (fifo/デバイス/ソケット等。is_special=True)
-      - 絶対パス ("/..." / "C:/..." / UNC) による逸脱
-      - ".." セグメントによる上位ディレクトリへの逸脱 (Zip/Tar Slip)
-      - 展開ルート外を指すシンボリックリンク/ハードリンク
-      - 空名 (正規化後に空)
+    """
+    EN: Classify archive entry as ok or skip based on directory traversal and file safety rules.
+    JA: ディレクトリトラバーサル防止およびファイル安全性基準に基づいてエントリをokまたはskipに分類する。
     """
     if is_special:
         return "skip"
@@ -101,11 +88,9 @@ def classify_member(
 
 
 def is_safe_link_target(link_target: str, member_name: str) -> bool:
-    """リンクターゲットが展開ルート内に解決できる場合のみ True を返す。
-
-    - 絶対パスのターゲットは常に外部とみなし False。
-    - 相対ターゲットは、リンク自身の親ディレクトリ基準で正規化し、
-      ".." でルート外に出るなら False。
+    """
+    EN: Verify whether a symlink target resolves safely within extraction destination boundaries.
+    JA: シンボリックリンクの参照先が展開先ディレクトリ境界内に安全に収まるかを検証する。
     """
     target = (link_target or "").replace("\\", "/")
     if not target:
@@ -122,13 +107,9 @@ def is_safe_link_target(link_target: str, member_name: str) -> bool:
 
 
 def sanitize_windows_name(name: str) -> tuple[str, bool]:
-    """Windows 向けにファイル/ディレクトリ名をサニタイズする〔補完 C-13〕。
-
-    返り値は ``(新しい名前, 変更有無)``。
-      - 禁止文字 ``<>:"/\\|?*`` と制御文字 (0x00-0x1F) を ``_`` へ置換
-      - 予約デバイス名 (CON/PRN/AUX/NUL/COM1-9/LPT1-9) は末尾に ``_`` を付与
-      - 末尾の dot/space を除去
-    変更後に空になった場合は ``"_"`` を返す (空名はファイルシステム上不正)。
+    """
+    EN: Sanitize filenames for Windows compatibility replacing reserved device names and illegal characters.
+    JA: Windows互換性のため予約デバイス名および禁止文字を安全な文字に置換してサニタイズする。
     """
     original = name
     new = _WINDOWS_FORBIDDEN_CHARS.sub("_", name)

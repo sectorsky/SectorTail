@@ -1,19 +1,6 @@
-"""[第5回追加: 改修5 / 監査 F-35, F-40 系] 日次・週次レポート生成基盤。
-
-稼働率 / ピークプレイヤー数 / CPU・メモリ・TPS・MSPT の傾向 / アラート /
-欠測率 / 容量推移を 1 つの HTML レポートとして生成する。
-
-設計:
-  - 追加依存なし (標準ライブラリのみ) で自己完結 HTML を生成する。
-    PDF 化は「ブラウザの印刷 → PDF」または後続フェーズで wkhtmltopdf 等を
-    噛ませる拡張点とし、HTML を正規出力形式とする (PDF/Excel は計画書どおり
-    今回スコープ外)。
-  - レポート内の表示文言は i18n (services.i18n_helper.translate) で
-    ja / en を切り替え、日時は指定タイムゾーン (zoneinfo + tzdata) で表示。
-  - グラフはインライン SVG (ライブラリ不要) で描画する。
-  - 欠測・非対応指標は 0 ではなく「—」表示 (捏造しない)。
-  - DB 非依存の純粋関数 (build_report_html) + DB 集約関数 (collect_report_data)
-    に分離し、単体テスト可能にする。
+"""
+EN: Telemetry reporting service assembling standalone HTML reports, summary cards, and inline SVG charts.
+JA: 自己完結型 HTML レポート、サマリーカード、およびインライン SVG グラフを生成するレポートサービス。
 """
 
 from __future__ import annotations
@@ -34,7 +21,10 @@ _TREND_METRICS = ("cpu_percent", "memory_mb", "player_count", "tps", "mspt")
 
 
 def report_window(kind: str, now: Optional[datetime] = None) -> tuple:
-    """レポート種別から期間 [since, until] を返す (UTC)。"""
+    """
+    EN: Resolve UTC start and end timestamps [since, until] for requested report preset window.
+    JA: 要求されたレポートプリセット期間に対応する UTC 開始・終了日時 [since, until] を解決する。
+    """
     if now is None:
         now = datetime.now(timezone.utc)
     days = 1 if kind == "daily" else 7
@@ -67,7 +57,10 @@ def _fmt_num(v: Any, digits: int = 2) -> str:
 
 
 def _sparkline_svg(points: List[Optional[float]], width: int = 560, height: int = 120) -> str:
-    """時系列をインライン SVG の折れ線で描く (欠測は線を切る)。追加依存なし。"""
+    """
+    EN: Render lightweight inline SVG sparkline polyline without external plotting dependencies.
+    JA: 外部描画依存なしで時系列折れ線インライン SVG スパークラインを軽量描画する（欠測は不連続）。
+    """
     vals = [p for p in points if p is not None]
     if len(vals) < 2:
         return ""
@@ -104,7 +97,10 @@ def collect_report_data(
     interval_seconds: int,
     now: Optional[datetime] = None,
 ) -> Dict[str, Any]:
-    """レポート用の集計データをまとめる (DB 非依存、純粋関数)。"""
+    """
+    EN: Assemble aggregated telemetry report summary data from sample series in pure function.
+    JA: テレメトリサンプル列からレポート用の集計サマリーデータを純粋関数として構築する。
+    """
     since, until = report_window(kind, now)
     aggs = {f: aggregate_field(samples, f) for f in _TREND_METRICS}
     quality = compute_data_quality(samples)
@@ -145,7 +141,10 @@ def build_report_html(
     lang: Optional[str] = "ja_JP",
     tz_name: str = "UTC",
 ) -> str:
-    """集計データから自己完結 HTML を生成する (文言 i18n / 日時 TZ 対応)。"""
+    """
+    EN: Generate standalone self-contained HTML report with localized strings and timezone awareness.
+    JA: 地域化文言およびタイムゾーンを考慮し、自己完結型の HTML レポート文書を生成する。
+    """
     try:
         tz = ZoneInfo(tz_name)
     except Exception:  # noqa: BLE001
@@ -245,9 +244,9 @@ def build_report_pdf(
     lang: Optional[str] = "ja_JP",
     tz_name: str = "UTC",
 ) -> bytes:
-    """[F-35] 集計データからネイティブ PDF レポートを生成する (Pillow + Pure Python)。
-
-    Windows / Ubuntu / Termux でフォント非依存に動作する。
+    """
+    EN: Generate native PDF report from aggregated metrics data using Pillow and pure Python rendering without external binary dependencies.
+    JA: 外部バイナリ依存を持たずにPillowとPure Pythonレンダリングを用いて集約メトリクスデータからネイティブPDFレポートを生成する。
     """
     from services.metrics_pdf_renderer import render_report_pdf
 

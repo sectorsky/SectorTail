@@ -1,10 +1,6 @@
-"""[今回追加: インポート刷新 Part 01 基盤] 基盤ユニットテスト。
-
-検証対象 (P4-6):
-  ・new_uuid7() の形式 (UUID として parse 可能・version=7) と単調性
-  ・一時 SQLite への import_sessions / import_tasks テーブル作成と必須カラム検証
-  ・接続 PRAGMA (foreign_keys=ON / busy_timeout=5000) が接続に効くこと
-  ・Settings の IMPORT_* 11 既定値と .env / 環境変数からの上書き
+"""
+EN: Foundational unit tests for UUID v7 generation, table schemas, and configuration defaults.
+JA: UUID v7生成、テーブルスキーマ検証、および設定既定値の基盤単体テスト。
 """
 
 import asyncio
@@ -23,7 +19,10 @@ if _BACKEND_DIR not in sys.path:
 
 
 def test_new_uuid7_format_and_version():
-    """UUID として parse 可能で、version=7 / variant=RFC 4122 であること。"""
+    """
+    EN: Verify that generated UUID conforms to UUID v7 specification.
+    JA: 生成されたUUIDがUUID v7仕様に準拠していることを検証する。
+    """
     from core.ids import new_uuid7
 
     value = new_uuid7()
@@ -35,7 +34,10 @@ def test_new_uuid7_format_and_version():
 
 
 def test_new_uuid7_monotonic():
-    """連続生成で単調増加 (文字列比較で時刻順になる) し、重複しないこと。"""
+    """
+    EN: Verify that sequentially generated UUID v7 instances are monotonically increasing.
+    JA: 連続生成されたUUID v7が単調増加し重複しないことを検証する。
+    """
     from core.ids import new_uuid7
 
     ids = [new_uuid7() for _ in range(2000)]
@@ -44,11 +46,9 @@ def test_new_uuid7_monotonic():
 
 
 def test_new_uuid7_timestamp_is_unix_ms():
-    """上位 48bit が Unix 時刻 (ms) であり、時計逆行しないこと。
-
-    注: 同一ミリ秒内の大量生成では単調性保証のためタイムスタンプが
-    意図的に +1ms ずつ繰り上がる (設計どおり)。そのため上限ではなく
-    「現在時刻以降である」ことだけを検証する。
+    """
+    EN: Verify that high 48 bits of UUID v7 encode Unix millisecond timestamps.
+    JA: UUID v7の上位48ビットがUnixミリ秒時刻をエンコードしていることを検証する。
     """
     import time
 
@@ -66,7 +66,10 @@ def test_new_uuid7_timestamp_is_unix_ms():
 
 
 async def _create_and_verify(db_path):
-    """一時 SQLite に import 2 テーブルを作成し、必須カラム検証と PRAGMA を確認する。"""
+    """
+    EN: Helper to create import tables in temporary SQLite and verify required columns.
+    JA: 一時SQLiteにインポートテーブルを作成し必須カラムを検証するヘルパー。
+    """
     import models  # noqa: F401  (メタデータ登録)
     from database import _IMPORT_REQUIRED_COLUMNS, Base, _set_sqlite_pragma, _verify_import_tables
     from sqlalchemy import event
@@ -102,7 +105,10 @@ def test_import_tables_created_and_pragma(tmp_path):
 
 
 async def _verify_missing_column_raises(db_path):
-    """必須カラムが欠落したテーブルに対し _verify_import_tables が RuntimeError を送出すること。"""
+    """
+    EN: Verify that table schema verification raises RuntimeError on missing columns.
+    JA: 必須カラム欠落時にテーブル検証がRuntimeErrorを送出することを検証する。
+    """
     from database import _verify_import_tables
     from sqlalchemy.ext.asyncio import create_async_engine
 
@@ -147,7 +153,10 @@ _IMPORT_DEFAULTS = {
 
 
 def test_settings_import_defaults():
-    """IMPORT_* 11 変数が既定値 (全体編 §F-4) どおりであること。"""
+    """
+    EN: Verify that default import settings match configuration specification.
+    JA: インポート設定の既定値が仕様定義と一致することを検証する。
+    """
     from core.config import settings
 
     for key, expected in _IMPORT_DEFAULTS.items():
@@ -155,7 +164,10 @@ def test_settings_import_defaults():
 
 
 def test_settings_import_env_override(monkeypatch):
-    """環境変数 IMPORT_MAX_SESSIONS=5 が Settings 読込に反映されること (受入基準)。"""
+    """
+    EN: Verify that environment variables correctly override import configuration defaults.
+    JA: 環境変数によるインポート設定の上書きが正しく反映されることを検証する。
+    """
     from core.config import Settings
 
     monkeypatch.setenv("IMPORT_MAX_SESSIONS", "5")

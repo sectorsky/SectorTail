@@ -1,12 +1,8 @@
 'use client'
+
 /**
- * /admin/update — 管理者専用のシステム更新・オフラインZIP手動更新・ロールバック画面
- *
- * - Admin 以外のユーザーがアクセスした場合は AppLayout の adminOnly ゲートで保護する。
- * - セクション1: オンライン更新確認＆ワンクリック更新 (GitHub連携)
- * - セクション2: オフライン環境対応・ZIPファイルからの手動更新
- * - セクション3: ロールバック（復元）＆緊急復旧ガイド
- * - 共通オーバーレイ: 進捗ステップ表示 ➔ 再起動待機 ➔ キャッシュクリア ➔ 自動リロード
+ * EN: System update administration page (/admin/update) providing online updates, offline ZIP uploads, and rollback recovery.
+ * JA: オンライン更新、オフラインZIP手動更新、およびロールバック復旧を提供する管理者専用システム更新画面 (/admin/update)。
  */
 import toast from 'react-hot-toast'
 import AppLayout from '@/components/layout/AppLayout'
@@ -22,6 +18,10 @@ import { appInfo } from '@/lib/appInfo'
 import { extractErrorMessage } from '@/lib/utils'
 import type { SystemUpdateZipInspectResponse } from '@/types'
 
+/**
+ * EN: System update administration page component.
+ * JA: システム更新管理ページコンポーネント。
+ */
 export default function SystemUpdatePage() {
   const { t } = useI18n()
   const { isAdmin, info, loading: checking, refresh } = useSystemUpdateCheck()

@@ -1,4 +1,7 @@
-"""[第3回追加: 改修1,2,3,4,12] プレイヤー分析・ヒートマップ・比較・期間検証のテスト。"""
+"""
+EN: Tests for player analytics, heatmap distribution, server comparison, and time-range validation.
+JA: プレイヤー分析、ヒートマップ分布、サーバー比較、および期間検証のテスト。
+"""
 
 import importlib.util
 import pathlib

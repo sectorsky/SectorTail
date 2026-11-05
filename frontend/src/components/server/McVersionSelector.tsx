@@ -1,18 +1,10 @@
 'use client'
+
 /**
- * McVersionSelector.tsx
- *
- * サーバー作成モーダル / インポートモーダルで共有するバージョン選択 UI。
- * 選択中の `serverType` に応じて最適なバージョン/ビルド一覧 API を呼び出す。
- *
- * - vanilla / fabric: Mojang MC バージョン一覧（スナップショット切替あり）
- * - forge: Mojang リリース版一覧
- * - neoforge: NeoForge 対応 MC バージョン一覧
- * - paper / purpur / folia / youer: 各プロジェクトの対応 MC バージョン一覧
- * - velocity: Velocity バージョン一覧
- * - bungeecord: BungeeCord ビルド一覧 (`latest` 含む)
- * - bedrock: 統合版（任意入力 / latest）
+ * EN: Minecraft version selector fetching available versions and builds based on selected server type.
+ * JA: 選択中のサーバーアプリケーション種別に応じて利用可能なバージョンやビルド一覧を取得・選択するセレクター。
  */
+
 import { useEffect, useMemo, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { serverApi } from '@/lib/api'

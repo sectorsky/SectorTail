@@ -1,15 +1,6 @@
-"""Discord bot router - [F-009] 権限を server.discord.manage へ移設 + i18n 化
-
-[今回改修]
-  - サーバー単位の Discord Bot 操作 (start / stop / notify / webhook-test) を
-    システム管理者専用 (require_admin) から、サーバー単位権限
-    "server.discord.manage" を持つ委任ユーザーにも開放する。
-    全体 Bot Token などのシステム設定は引き続き管理者専用 (settings / env) とする。
-  - status (読み取り) は "server.settings.read" 権限に変更し、
-    サーバー設定の閲覧者が Bot 稼働状態を参照できるようにする。
-  - ハードコードされていた日本語メッセージを i18n キー形式に変更。
-    Discord へ送信する埋め込み文面のみ最終文字列が必要なため、
-    services/i18n_helper.py でアプリ設定言語の文言を解決する。
+"""
+EN: Discord bot router for server-scoped bot lifecycle control, notifications, and webhook testing.
+JA: サーバー単位のDiscord Botライフサイクル制御、通知送信、およびWebhookテストを提供するルーター。
 """
 
 from typing import Annotated
@@ -26,7 +17,10 @@ router = APIRouter()
 
 
 async def _app_language(db: AsyncSession) -> str:
-    """アプリ全体設定の表示言語 (language) を返す。未設定時は ja_JP。"""
+    """
+    EN: Retrieve configured application language from database or fallback to ja_JP.
+    JA: データベースから設定されたアプリケーション表示言語を取得し、未設定時は ja_JP を返す。
+    """
     row = (await db.execute(select(AppSetting).where(AppSetting.key == "language"))).scalar_one_or_none()
     return row.value if row and row.value else "ja_JP"
 
@@ -36,9 +30,14 @@ async def start_discord_bot(
     *, server_id: str,
     request: Request,
     db: DbSession,
-    # [F-009] require_admin → server.discord.manage (サーバー単位の委任を許可)
+    # EN: Require server.discord.manage permission to control server-scoped Discord bot.
+    # JA: サーバー単位の Discord Bot 制御には server.discord.manage 権限を要求する。
     current_user: Annotated[User, Depends(require_server_permission("server.discord.manage"))],
 ):
+    """
+    EN: Start Discord bot instance associated with specified Minecraft server.
+    JA: 指定された Minecraft サーバーに紐づく Discord Bot インスタンスを起動する。
+    """
     result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
     server = result.scalar_one_or_none()
     if not server or not server.discord_bot_token:
@@ -52,9 +51,14 @@ async def start_discord_bot(
 async def stop_discord_bot(
     *, server_id: str,
     request: Request,
-    # [F-009] require_admin → server.discord.manage
+    # EN: Require server.discord.manage permission to stop server-scoped Discord bot.
+    # JA: サーバー単位の Discord Bot 停止には server.discord.manage 権限を要求する。
     current_user: Annotated[User, Depends(require_server_permission("server.discord.manage"))],
 ):
+    """
+    EN: Stop running Discord bot instance for specified Minecraft server.
+    JA: 指定された Minecraft サーバーの実行中 Discord Bot インスタンスを停止する。
+    """
     discord_svc = request.app.state.discord
     await discord_svc.stop_bot(server_id)
     return {"message": "i18n:api.discord.bot_stopped"}
@@ -66,9 +70,14 @@ async def send_notification(
     body: dict,
     request: Request,
     db: DbSession,
-    # [F-009] require_admin → server.discord.manage
+    # EN: Require server.discord.manage permission to send messages via Discord bot.
+    # JA: Discord Bot 経由でのメッセージ送信には server.discord.manage 権限を要求する。
     current_user: Annotated[User, Depends(require_server_permission("server.discord.manage"))],
 ):
+    """
+    EN: Send notification message through server's configured Discord bot channel.
+    JA: サーバーに設定された Discord チャンネルへ Bot 経由で通知メッセージを送信する。
+    """
     result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
     server = result.scalar_one_or_none()
     if not server:
@@ -84,10 +93,14 @@ async def test_webhook(
     body: dict,
     request: Request,
     db: DbSession,
-    # [F-009] require_admin → server.discord.manage
+    # EN: Require server.discord.manage permission to test webhook transmission.
+    # JA: Webhook 送信テストには server.discord.manage 権限を要求する。
     current_user: Annotated[User, Depends(require_server_permission("server.discord.manage"))],
 ):
-    """Webhook URLのテスト送信"""
+    """
+    EN: Send localized test embed message to verify Discord webhook URL reachability.
+    JA: Discord Webhook URL の到達性を確認するため、ローカライズされたテスト埋め込みメッセージを送信する。
+    """
     webhook_url = body.get("webhook_url", "")
     if not webhook_url:
         raise HTTPException(400, detail="i18n:api.discord.webhook_url_required")
@@ -96,7 +109,8 @@ async def test_webhook(
     await discord_svc.send_webhook(
         webhook_url,
         embed={
-            # [i18n] ハードコード日本語を言語リソース解決に変更
+            # EN: Resolve localized embed strings from dictionary based on application language.
+            # JA: アプリケーション設定言語に基づいて言語辞書からローカライズ埋め込み文言を解決する。
             "title": i18n_helper.translate("api.discord.webhook_test_title", lang),
             "description": i18n_helper.translate("api.discord.webhook_test_description", lang),
             "color": 0x57F287,
@@ -109,10 +123,14 @@ async def test_webhook(
 async def discord_status(
     server_id: str,
     request: Request,
-    # [F-009] 読み取り専用のため閲覧系権限 (server.settings.read) で保護
+    # EN: Require server.settings.read permission for inspecting Discord bot status.
+    # JA: Discord Bot の稼働状態閲覧には server.settings.read 権限を要求する。
     current_user: Annotated[User, Depends(require_server_permission("server.settings.read"))],
 ):
-    """Discord Bot の稼働状態を返す"""
+    """
+    EN: Return Discord bot process status, bot username, and joined guild count.
+    JA: Discord Bot の稼働状態、Bot ユーザー名、および参加ギルド数を返す。
+    """
     discord_svc = request.app.state.discord
     bot = discord_svc.bots.get(server_id)
     if bot:

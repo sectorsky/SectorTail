@@ -1,8 +1,10 @@
-/**
- * 条件グループ (AND / OR / NOT / 入れ子) の編集 UI。
- * 子要素として条件 (ConditionLeaf) または別の ConditionGroup を持つ。
- */
 'use client'
+
+/**
+ * EN: Condition group editor managing logical operators (AND/OR/NOT) and nested condition trees.
+ * JA: 論理演算子（AND/OR/NOT）および入れ子構造の条件ツリーを編集する条件グループエディター。
+ */
+
 import { Plus, FolderPlus, Trash2 } from 'lucide-react'
 import { useI18n } from '@/contexts/I18nContext'
 import {

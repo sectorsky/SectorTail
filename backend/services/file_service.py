@@ -1,5 +1,6 @@
 """
-File Service - directory listing, read, write, move, copy, delete, compress, extract
+EN: Server file management service providing secure file operations, reading, writing, and encoding support.
+JA: 安全なファイル操作、閲覧、保存、およびエンコーディング変換を提供するサーバーファイル管理サービス。
 """
 
 import asyncio
@@ -19,7 +20,10 @@ logger = logging.getLogger(__name__)
 
 
 def safe_path(base: str, rel: str) -> str:
-    """パストラバーサル対策を共通ユーティリティへ委譲する。"""
+    """
+    EN: Resolve relative path safely within base directory delegating to path safety utilities.
+    JA: パストラバーサル対策ユーティリティへ委譲し、ベースディレクトリ配下に安全にパスを解決する。
+    """
     return str(resolve_within(base, rel))
 
 
@@ -66,7 +70,10 @@ _ALLOWED_ENCODINGS = {
 
 
 def _normalize_encoding(encoding: str) -> str:
-    """エンコーディング名を正規化・検証する。非対応なら ValueError。"""
+    """
+    EN: Validate and normalize character encoding name, raising ValueError if unsupported.
+    JA: 文字エンコーディング名を検証・正規化し、非対応の場合は ValueError を送出する。
+    """
     import codecs
 
     raw = (encoding or "utf-8").strip().lower().replace("_", "-")

@@ -1,14 +1,10 @@
 'use client'
+
 /**
- * [第5回追加: 監査 Phase4 / 改修1, 10, 11 / F-34, F-35] メトリクスエクスポートパネル。
- *
- * - CSV / JSON / Excel (マルチシート: サマリー・生データ・インシデント・イベント) /
- *   PDF (定型レポート: KPI・数値表・トレンドグラフ) を指定してダウンロードする。
- * - ダウンロード中 / 成功 / 失敗 / 権限不足 (403) / レート制限 (429) /
- *   セッション期限切れ (401) を日本語・英語の i18n メッセージで表示する。
- * - 列名・ファイル名はバックエンド側が lang パラメータで i18n 化する。
- * - ぷっくりパステルデザイン (DESIGN.md 準拠、LoadingSpinner 連携)。
+ * EN: Export panel downloading metrics data in CSV, JSON, multi-sheet Excel, and formatted PDF reports.
+ * JA: CSV、JSON、マルチシート Excel、および定型 PDF レポート形式でメトリクスを書き出すエクスポートパネル。
  */
+
 import { useState } from 'react'
 import { metricsApi } from '@/lib/api'
 import { useI18n } from '@/contexts/I18nContext'

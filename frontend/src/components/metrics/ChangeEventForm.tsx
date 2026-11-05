@@ -1,10 +1,10 @@
 'use client'
+
 /**
- * [第5回追加: 監査 Phase4 / 改修7] 変更イベント (グラフマーカー) の登録フォーム。
- *
- * Minecraft 版変更 / MOD 変更 / 設定変更 / JVM 引数変更 / 保守作業 / メモを
- * 手動で記録する。作成者・時刻・関連サーバーはバックエンドが監査可能に保持する。
+ * EN: Form for registering system change events (versions, mods, configuration edits) as chart markers.
+ * JA: グラフマーカーとして記録するシステム変更イベント（バージョン、MOD、設定変更）の登録フォーム。
  */
+
 import { useState } from 'react'
 import { metricsApi } from '@/lib/api'
 import { useI18n } from '@/contexts/I18nContext'

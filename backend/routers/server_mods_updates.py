@@ -1,3 +1,11 @@
+"""
+EN: Mod and plugin update checking, safe atomic updating, and modpack installation router.
+JA: Mod・プラグインの更新確認、安全なアトミック更新、およびModパック導入ルーター。
+
+Provides hash-based update detection via Modrinth API, transactional file replacement
+with rollback support, and candidate detection for configuration files.
+"""
+
 import hashlib
 import logging
 import os
@@ -71,7 +79,9 @@ async def check_server_mods_updates(
     current_user: Annotated[User, Depends(require_server_permission("server.file.read"))],
 ):
     """
-    Check updates for specific files via Modrinth API using hashes.
+    EN: Check for mod/plugin updates via Modrinth API hash matching.
+    JA: Modrinth APIのハッシュ照合を用いて特定Mod/プラグインの更新有無を確認する。
+
     Body format: {"filenames": ["mod1.jar", "mod2.jar"]}
     """
     filenames = body.get("filenames", [])
@@ -187,8 +197,8 @@ async def update_server_mod(
     current_user: Annotated[User, Depends(require_server_permission("server.file.write"))],
 ):
     """
-    Safely update a single mod:
-    rename existing .jar to .old -> download .part -> rename .part to .jar
+    EN: Safely update a single mod by renaming old to .old, downloading .part, and finalizing.
+    JA: 既存ファイルを.oldへ退避し、.partへダウンロード後にアトミック置換して安全に更新する。
     """
     old_filename = body.get("old_filename")
     file_url = body.get("file_url")
@@ -259,7 +269,8 @@ async def install_server_modpack(
     current_user: Annotated[User, Depends(require_server_permission("server.file.write"))],
 ):
     """
-    Starts a background task to download and extract a modpack.
+    EN: Start a background task to download and extract a modpack into the server directory.
+    JA: Modパックをダウンロードしてサーバーディレクトリに展開するバックグラウンドタスクを開始する。
     """
     file_url = body.get("file_url")
     provider = body.get("provider")
@@ -355,7 +366,8 @@ async def get_config_candidates(
     current_user: Annotated[User, Depends(require_server_permission("server.file.read"))],
 ):
     """
-    Find config file candidates for a given mod/plugin filename.
+    EN: Find configuration file and directory candidates for a given mod/plugin filename.
+    JA: 指定されたMod/プラグインファイル名に対応する設定ファイル・ディレクトリの候補を検出する。
     """
     result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
     server = result.scalar_one_or_none()
@@ -382,17 +394,21 @@ async def get_config_candidates(
     config_dir = safe_join(server.directory, "config")
     plugins_dir = safe_join(server.directory, "plugins")
 
+    prefix = clean_name.split("-")[0].lower() if "-" in clean_name else clean_name.lower()
+
     # 1. config/ModName.*
     if os.path.exists(config_dir):
         for entry in os.scandir(config_dir):
-            if entry.is_file() and entry.name.lower().startswith(clean_name.lower()):
+            ename = entry.name.lower()
+            if entry.is_file() and (ename.startswith(clean_name.lower()) or (len(prefix) >= 3 and ename.startswith(prefix))):
                 rel = os.path.relpath(entry.path, server.directory).replace("\\", "/")
                 candidates.append(rel)
 
     # 2. plugins/PluginName/config.*
     if os.path.exists(plugins_dir):
         for entry in os.scandir(plugins_dir):
-            if entry.is_dir() and entry.name.lower().startswith(clean_name.lower()):
+            ename = entry.name.lower()
+            if entry.is_dir() and (ename.startswith(clean_name.lower()) or (len(prefix) >= 3 and ename.startswith(prefix))):
                 for sub_entry in os.scandir(entry.path):
                     if sub_entry.is_file() and sub_entry.name.lower() in ("config.yml", "config.json", "config.toml"):
                         rel = os.path.relpath(sub_entry.path, server.directory).replace("\\", "/")

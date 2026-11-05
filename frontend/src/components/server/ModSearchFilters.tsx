@@ -1,5 +1,10 @@
 'use client'
 
+/**
+ * EN: Mod search filters panel controlling loaders, game versions, project types, and categories.
+ * JA: MOD ローダー、対象バージョン、プロジェクト種別、およびカテゴリを絞り込む検索フィルター。
+ */
+
 import React from 'react'
 import { Search, Check } from 'lucide-react'
 import { useI18n } from '@/contexts/I18nContext'

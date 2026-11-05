@@ -1,19 +1,6 @@
-"""Roles router — ロール管理 CRUD + permission key 一覧。
-
-  GET    /api/roles/            ロール一覧 (permissions / user_count 含む)
-  GET    /api/roles/{role_id}   ロール詳細
-  POST   /api/roles/            ロール新規作成 (server_scope 同梱可 [今回追加])
-  PATCH  /api/roles/{role_id}   ロール編集 (名称 / 説明 / permissions)
-  DELETE /api/roles/{role_id}   ロール削除 (システムロールは削除禁止)
-  GET    /api/roles/permissions/all  permission key マスタ一覧 (編集画面用)
-
-すべて permission key ベースの依存関数 (require_permission) で保護される。
-- role.read   -> 一覧 / 詳細 / permissions マスタ取得
-- role.create -> 作成
-- role.update -> 編集
-- role.delete -> 削除
-
-既存の admin ユーザー (User.role == "admin") は require_permission で常に通過する。
+"""
+EN: Role management router for CRUD operations, permission mapping, and server scope assignments.
+JA: ロールのCRUD操作、権限マッピング、およびサーバースコープ設定を処理するロール管理ルーター。
 """
 
 from typing import Annotated, Any, List, Optional
@@ -58,15 +45,17 @@ def _audit(
     request: Optional[Request],
     detail: Any = None,
 ):
-    """[今回改修] 監査記録は services/audit_service.py に一元化。"""
+    """
+    EN: Record role administration events to the centralized audit service.
+    JA: ロール管理イベントを一元化された監査サービスへ記録する。
+    """
     audit_service.record(db, action, actor=actor, target=target, detail=detail, request=request)
 
 
 async def _revoke_role_holder_sessions(db: AsyncSession, role: Role) -> List[str]:
-    """[今回追加] ロール権限変更の影響ユーザーのセッションを失効させ、ID 一覧を返す。
-
-    影響ユーザー = ロールを直接保持するユーザー + グループ経由で保持するユーザー。
-    commit は呼び出し元のトランザクションに従う。
+    """
+    EN: Invalidate active sessions for all users holding the modified role directly or via groups.
+    JA: 変更対象ロールを直接またはグループ経由で保持する全ユーザーのセッションを失効させID一覧を返す。
     """
     user_ids = [r[0] for r in (await db.execute(select(UserRole.user_id).where(UserRole.role_id == role.id))).all()]
     group_ids = [r[0] for r in (await db.execute(select(GroupRole.group_id).where(GroupRole.role_id == role.id))).all()]
@@ -87,7 +76,10 @@ async def _notify_role_change(
     change: str,
     user_ids: List[str],
 ) -> None:
-    """[今回追加] ロール権限変更の影響ユーザーへ権限変更 / セッション失効通知を送る。"""
+    """
+    EN: Dispatch notifications regarding permission changes and session revocations to affected users.
+    JA: 影響を受けるユーザーに対して権限変更およびセッション失効通知を配信する。
+    """
     for uid in user_ids:
         await secnotify.notify_permission_changed(
             uid,
@@ -106,7 +98,10 @@ async def list_all_permissions(
     *, db: DbSession,
     _: Annotated[Any, Depends(require_permission("role.read"))],
 ):
-    """permissions テーブルの全レコードを返す (key 昇順)。"""
+    """
+    EN: List all available permission key definitions ordered by key ascending.
+    JA: 全ての利用可能な権限定義レコードをキー昇順で取得する。
+    """
     from models import Permission
 
     rows = (await db.execute(select(Permission).order_by(Permission.key.asc()))).scalars().all()
@@ -116,14 +111,18 @@ async def list_all_permissions(
 # ────────────────────────────────────────────────────────────
 # ロール一覧 / 詳細
 # ────────────────────────────────────────────────────────────
-# [F-101] スラッシュ有り/無しの両方で直接マッチさせ、FastAPI の 307 リダイレクト (redirect_slashes) を根絶する。
+# EN: Support both with and without trailing slashes to avoid 307 redirects.
+# JA: 307リダイレクトを防止するため末尾スラッシュの有無両方に対応。
 @router.get("", response_model=List[RoleOut])
 @router.get("/", response_model=List[RoleOut])
 async def list_roles(
     *, db: DbSession,
     _: Annotated[Any, Depends(require_permission("role.read"))],
 ):
-    """ロール一覧。system ロールを先頭に、name 昇順で並べる。"""
+    """
+    EN: List all roles with attached user counts and server scopes, system roles first.
+    JA: システムロールを先頭に、所属ユーザー数およびサーバースコープを含むロール一覧を取得する。
+    """
     roles = await perms.list_roles_with_stats(db)
     # [今回追加] 一覧にもサーバースコープを同梱する (管理画面での可視化用)。
     for _r in roles:
@@ -139,6 +138,10 @@ async def get_role(
     db: DbSession,
     _: Annotated[Any, Depends(require_permission("role.read"))],
 ):
+    """
+    EN: Retrieve detailed role information including granted permissions and server scope.
+    JA: 付与された権限およびサーバースコープを含むロール詳細情報を取得する。
+    """
     role = await perms.get_role_or_none(db, role_id)
     if role is None:
         raise _err(404, "roles.error_not_found")
@@ -151,7 +154,8 @@ async def get_role(
 # ────────────────────────────────────────────────────────────
 # ロール作成 / 編集 / 削除
 # ────────────────────────────────────────────────────────────
-# [F-101] スラッシュ有り/無しの両方で直接マッチさせ、FastAPI の 307 リダイレクト (redirect_slashes) を根絶する。
+# EN: Support both with and without trailing slashes to avoid 307 redirects.
+# JA: 307リダイレクトを防止するため末尾スラッシュの有無両方に対応。
 @router.post("", response_model=RoleOut)
 @router.post("/", response_model=RoleOut)
 async def create_role(
@@ -160,6 +164,10 @@ async def create_role(
     db: DbSession,
     current_user: Annotated[User, Depends(require_permission("role.create"))],
 ):
+    """
+    EN: Create a new custom role with designated permissions and optional server scopes.
+    JA: 指定された権限および任意のサーバースコープを持つ新規カスタムロールを作成する。
+    """
     # 名称重複チェック
     exists = (await db.execute(select(Role).where(Role.name == payload.name))).scalar_one_or_none()
     if exists is not None:
@@ -213,6 +221,10 @@ async def update_role(
     db: DbSession,
     current_user: Annotated[User, Depends(require_permission("role.update"))],
 ):
+    """
+    EN: Update role name, description, or permissions with session revocation for holders.
+    JA: ロール名、説明、または権限リストを更新し、保持ユーザーのセッションを失効させる。
+    """
     role = await perms.get_role_or_none(db, role_id)
     if role is None:
         raise _err(404, "roles.error_not_found")
@@ -266,6 +278,10 @@ async def delete_role(
     db: DbSession,
     current_user: Annotated[User, Depends(require_permission("role.delete"))],
 ):
+    """
+    EN: Delete a custom role after verifying it is not a protected system role.
+    JA: 保護されたシステムロールではないことを検証した上でカスタムロールを削除する。
+    """
     role = await perms.get_role_or_none(db, role_id)
     if role is None:
         raise _err(404, "roles.error_not_found")
@@ -299,7 +315,10 @@ async def get_role_server_scope(
     db: DbSession,
     _: Annotated[Any, Depends(require_permission("role.read"))],
 ):
-    """ロールのサーバースコープを返す (allow_all / server_ids)。"""
+    """
+    EN: Retrieve server scope configuration (allow_all flag and server_ids) for a role.
+    JA: ロールに設定されたサーバースコープ (allow_all フラグおよび許可サーバーIDリスト) を取得する。
+    """
     role = await perms.get_role_or_none(db, role_id)
     if role is None:
         raise _err(404, "roles.error_not_found")
@@ -314,14 +333,9 @@ async def set_role_server_scope(
     db: DbSession,
     current_user: Annotated[User, Depends(require_permission("role.update"))],
 ):
-    """ロールのサーバースコープを一括設定する。
-
-    ・allow_all=True  : 全サーバー許可 (server_ids は無視)。
-    ・allow_all=False : server_ids のみ許可。空配列 = アクセスなし。
-    ・[今回改修] アクセス可能なサーバーはロール単位のみで管理する
-      (ユーザー個別スコープ users.allowed_servers は廃止)。
-    ・システムロールにも設定可能だが、admin 基本区分 (User.role=="admin") は
-      従来通り全許可のため実効影響はない。
+    """
+    EN: Configure accessible server scopes for a role and revoke sessions of affected users.
+    JA: ロールのアクセス可能サーバースコープを一括設定し、影響ユーザーのセッションを失効させる。
     """
     role = await perms.get_role_or_none(db, role_id)
     if role is None:

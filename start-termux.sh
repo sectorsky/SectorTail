@@ -1,15 +1,17 @@
 #!/data/data/com.termux/files/usr/bin/bash
-# Start the Python API and Next.js UI in one Termux session.
+# ==============================================================================
+# EN: Start SectorTail API and Next.js UI in a single Termux terminal session.
+# JA: 単一の Termux ターミナルセッションで API と Next.js UI を起動するスクリプト。
+# ==============================================================================
 set -euo pipefail
 ROOT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 
-# 環境設定ファイルの存在を確認・初回初期化
+# EN: Ensure configuration file exists; initialize from .env.example if missing.
+# JA: 環境設定ファイルの存在を確認し、未作成の場合は .env.example から初期化する。
 python "$ROOT_DIR/scripts/init_env.py" --quiet || true
 
-# tzdata 未導入のまま起動した場合の事前警告
-#   コード側に pytz/UTC フォールバックがあるため起動は失敗しないが、
-#   tzdata が入っていれば zoneinfo が直接解決できて最も確実なので、
-#   未導入時だけ一度だけ注意を表示する (処理は止めない)。
+# EN: Warn if tzdata is missing on Android; fallback timezones are supported but tzdata is ideal.
+# JA: Android 上で tzdata が未導入の場合に警告を表示する (内蔵フォールバックがあるため処理は継続)。
 if ! python -c "import tzdata" 2>/dev/null; then
   printf '[SectorTail] note: python package "tzdata" is not installed.\n' >&2
   printf '  It is recommended to run ./setup-termux.sh (or: pip install tzdata).\n' >&2
@@ -43,6 +45,7 @@ FRONTEND_PID=$!
 printf 'SectorTail started in this terminal (backend PID=%s, frontend PID=%s).\n' "$BACKEND_PID" "$FRONTEND_PID"
 printf 'Press Ctrl+C to stop both services.\n\n'
 
-# Exit as soon as either service stops; the trap terminates the remaining one.
+# EN: Exit as soon as either service stops; trap handles terminating the companion service.
+# JA: いずれかのサービスが停止した時点で終了し、trap により残存サービスもクリーンアップする。
 wait -n "$BACKEND_PID" "$FRONTEND_PID"
 exit $?

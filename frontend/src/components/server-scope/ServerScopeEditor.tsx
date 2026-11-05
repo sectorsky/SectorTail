@@ -1,28 +1,10 @@
 'use client'
+
 /**
- * 「アクセス可能なサーバー」編集コンポーネント (ロール単位)。
- *
- * ・「すべてのサーバー」(allow_all) / 「指定したサーバーのみ」(個別選択) /
- *   「アクセスなし」(個別選択で未選択) の 3 状態を表現する。
- * ・バックエンド API との対応:
- *     - ロール編集:   GET/PUT /api/roles/{role_id}/server-scope
- *     - ロール新規作成: roleId 未指定 (targetId="") の場合は API を呼ばず、
- *       初期状態 allow_all=true (すべてのサーバー) で表示し、getPayload() 経由で
- *       親フォーム (POST /api/roles/ の server_scope) に値を委譲する。
- * ・表示文言はすべて i18n キー (server_scope.* / common.*) 経由で、
- *   ja_JP / en_US の両言語に対応する (ハードコーディングなし)。
- *
- * ▼ 今回の改修:
- *   - [仕様変更] ユーザー単位スコープ (kind='user') を廃止し、ロール単位のみに集約。
- *     「アクセス可能なサーバー」の管理はロール単位のみで行う。
- *   - [新規] 作成モード対応: targetId="" のとき API 通信を行わずローカル state のみ
- *     保持し、getPayload() で親に値を渡す (ロール新規作成画面でスコープ設定可能に)。
- *   - ラベル名は i18n キー server_scope.role_title (「アクセス可能なサーバー」) で
- *     表示する (旧名称「サーバースコープ」から改称)。
- *
- * OS 互換性: ブラウザ上の React コンポーネントのみの変更であり、
- * Windows / Ubuntu / Termux での挙動差は発生しない。
+ * EN: Server scope editor configuring accessible Minecraft servers per role.
+ * JA: ロールごとにアクセス可能な Minecraft サーバーの範囲を設定するサーバースコープエディター。
  */
+
 import { forwardRef, useEffect, useImperativeHandle, useState } from 'react'
 import toast from 'react-hot-toast'
 import { serverApi, serverScopeApi } from '@/lib/api'
@@ -31,23 +13,43 @@ import { extractErrorMessage } from '@/lib/utils'
 import type { MinecraftServer, ServerScope } from '@/types'
 
 interface Props {
-  /** [今回改修] ロール単位のみ (ユーザー単位スコープは廃止)。 */
+  /**
+   * EN: Target entity scope kind (role-based).
+   * JA: スコープ対象の種別（ロール単位）。
+   */
   kind: 'role'
-  /** ロール ID。新規作成時は空文字を渡す (API 通信せずローカル state のみ)。 */
+  /**
+   * EN: Role ID to configure, or empty string during creation mode.
+   * JA: 設定対象のロール ID（新規作成時は空文字列）。
+   */
   targetId: string
   onChanged?: () => void
-  /** true のとき全コントロールを操作不可 (参照専用) にする。 */
+  /**
+   * EN: Whether controls are disabled in read-only mode.
+   * JA: 参照専用モードとして全コントロールを無効化するかどうか。
+   */
   disabled?: boolean
-  /** false のとき内部の保存ボタンを描画しない (親フォームの保存に集約)。 */
+  /**
+   * EN: Whether to render internal save button or rely on parent form.
+   * JA: 内部の保存ボタンを描画するか、親フォームの保存に委譲するか。
+   */
   showSaveButton?: boolean
 }
 
-/** 親フォームから保存 / 値取得を委譲するためのハンドル。 */
+/**
+ * EN: Imperative handle exposing save and payload extraction to parent forms.
+ * JA: 親フォームから保存実行および設定ペイロード取得を行うための命令的ハンドル。
+ */
 export interface ServerScopeEditorHandle {
-  /** 現在の編集内容を保存する。成功=true / 失敗=false (失敗時はトースト表示済み)。
-      作成モード (targetId 空) では常に true (API 保存は親のロール作成に同梱)。 */
+  /**
+   * EN: Saves current scope configuration via API.
+   * JA: 編集されたスコープ設定を API 経由で保存する。
+   */
   save: () => Promise<boolean>
-  /** 現在の編集内容を API ペイロード形式で返す (ロール新規作成時の同梱用)。 */
+  /**
+   * EN: Returns current scope payload formatted for creation requests.
+   * JA: ロール作成リクエスト用のスコープ設定ペイロードを返す。
+   */
   getPayload: () => { allow_all: boolean; server_ids: string[] }
 }
 
@@ -58,7 +60,7 @@ const ServerScopeEditor = forwardRef<ServerScopeEditorHandle, Props>(
     const isCreateMode = !targetId
     const [loading, setLoading] = useState(!isCreateMode)
     const [saving, setSaving] = useState(false)
-    // [今回改修] 作成モードの既定は「すべてのサーバー」(従来の既定動作と同一)。
+    // 作成モードの既定は「すべてのサーバー」(従来の既定動作と同一)。
     const [allowAll, setAllowAll] = useState(isCreateMode ? true : false)
     const [selected, setSelected] = useState<Set<string>>(new Set())
     const [servers, setServers] = useState<MinecraftServer[]>([])

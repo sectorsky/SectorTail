@@ -1,3 +1,10 @@
+'use client'
+
+/**
+ * EN: Main server filesystem manager managing uploads, downloads, sorting, and directory navigation.
+ * JA: アップロード、ダウンロード、並び替え、およびディレクトリ探索を管理するファイルマネージャー本体。
+ */
+
 import { useState, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import { FileItem } from '@/types'
@@ -5,7 +12,8 @@ import { useFileManager } from '@/hooks/useFileManager'
 import { useFileSelection } from '@/hooks/useFileSelection'
 import { useFileOperations } from '@/hooks/useFileOperations'
 import { useAppSettings } from '@/contexts/SettingsContext'
-// [今回追加] ファイル機能単位権限 (read / write / delete) による UI 表示制御。
+// EN: UI display control based on granular file permissions (read / write / delete).
+// JA: 機能単位ファイル権限（read / write / delete）による UI 表示制御。
 import { useAuth } from '@/contexts/AuthContext'
 import { PERM } from '@/lib/permissions'
 import { fileApi } from '@/lib/api'
@@ -34,7 +42,7 @@ export default function FileManager({ serverId, serverName, t }: Props) {
   const router = useRouter()
   const { formatDateTZ } = useAppSettings()
   // [今回追加] 権限判定。最終強制はバックエンド API (_check_file_perm) が行う。
-  // [改修①] サーバー依存権限は対象サーバー単位で評価し、個別 deny をロールより優先。
+  // サーバー依存権限は対象サーバー単位で評価し、個別 deny をロールより優先。
   const { hasServerPermission } = useAuth()
   const canWrite  = hasServerPermission(PERM.FILE_WRITE, serverId)
   const canDelete = hasServerPermission(PERM.FILE_DELETE, serverId)
@@ -177,7 +185,7 @@ export default function FileManager({ serverId, serverName, t }: Props) {
         onBatchCopy={() => handleBatchCopy(Array.from(selectedPaths))}
         onBatchMove={() => handleBatchMove(Array.from(selectedPaths))}
         onBatchCompress={() => handleCompress(Array.from(selectedPaths), currentPath)}
-        // [改修①] 一括解凍を FileActionBar から呼び出せるよう配線。
+        // 一括解凍を FileActionBar から呼び出せるよう配線。
         // 実際の表示可否 (areAllExtractable) は FileActionBar 内部で判定する。
         onBatchExtract={() => handleBatchExtract(Array.from(selectedPaths))}
         // [今回追加] チェックボックス一括操作からのサーバー間転送。
@@ -206,9 +214,7 @@ export default function FileManager({ serverId, serverName, t }: Props) {
         )}
       </AnimatePresence>
 
-      {/* [今回追加] サーバー間転送モーダル。
-          移動が完了した場合に備え、開始時に選択状態をクリアし転送元一覧を再読込する。
-          (実際の進捗はバックグラウンド処理のため通知バーに表示される) */}
+      {/* EN: Cross-server transfer modal dialog. JA: サーバー間転送モーダルダイアログ。 */}
       <AnimatePresence>
         {transferPaths && transferPaths.length > 0 && (
           <TransferModal

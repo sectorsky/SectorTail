@@ -1,24 +1,6 @@
 """
-Minecraft Process Management Service
-Controls server start/stop/restart, reads logs via WebSocket
-
-[Fix②] 文字化けとエラーポップアップの修正:
-  - _read_output() でマルチエンコーディング対応
-    (utf-8 → cp932 → latin-1 の順で試行)
-  - _watch_process() で正常終了 (stopped/stopping) 時は
-    クラッシュメッセージを出さないよう修正
-  - プロセス終了コード 0 はクラッシュではなく正常終了として扱う
-[Fix④] 幽霊プロセス対策:
-  - get_resource_usage() 呼び出し時に psutil.pid_exists で生存確認を行い、
-    死んでいれば status を 'stopped' にリセットする。
-[AUDIT-04 修正] クラッシュ時の自動再起動:
-  サーバー設定の「クラッシュ時に自動再起動」トグル (minecraft_servers.auto_restart)
-  や全体設定の auto_restart_on_crash を立てても、プロセス監視ループ
-  (_watch_process) は status を crashed に変えて終わるだけで、再起動する
-  ロジックが存在しなかった。本修正で _watch_process のクラッシュ検出直後に
-  実効フラグを評価し、有効なら猶予 (5 秒) を置いて start() を再呼び出しする。
-  優先順位は「サーバー個別設定 (DB) → 全体設定 (app_settings)」で、
-  どちらも取得不能なら安全側 (再起動しない) に倒す。
+EN: Minecraft process management service handling process lifecycle, output encoding, and status polling.
+JA: プロセスライフサイクル、出力エンコーディング、および状態監視を管理する Minecraft プロセス管理サービス。
 """
 
 import asyncio
@@ -37,7 +19,7 @@ from core.platform_utils import is_termux, process_cpu_percent_safe
 
 from services.java_manager import ensure_java
 
-# [改修①-2] 起動コマンド生成を単一ソース (services/launch_command.py) へ集約。
+# 起動コマンド生成を単一ソース (services/launch_command.py) へ集約。
 # 実起動と設定画面プレビューが同じロジックを使うため両者は常に一致する。
 from services.launch_command import build_launch_argv, find_modded_argfile
 from services.neoforge_version import derive_mc_version as _neoforge_derive_mc_version
@@ -45,7 +27,7 @@ from services.neoforge_version import derive_mc_version as _neoforge_derive_mc_v
 logger = get_logger("app.minecraft")
 
 
-# [改修①-2/i18n] コンソールへ配信するユーザー向けシステムメッセージは
+# コンソールへ配信するユーザー向けシステムメッセージは
 # ハードコードせず ``[i18n:<key>?param=value]`` 形式で送る。
 # フロントエンド (ConsoleViewer) がこの形式を検出して現在言語 (ja/en) に翻訳する。
 def _i18n_msg(key: str, **params) -> str:
@@ -59,9 +41,8 @@ def _i18n_msg(key: str, **params) -> str:
 
 def _decode_line(raw: bytes) -> str:
     """
-    [Fix②] バイト列をデコードする。
-    Java / Windows サーバー (Forge 等) は cp932 / Shift-JIS を出力することがあるため、
-    utf-8 → cp932 → latin-1 の順で試行する。
+    EN: Decode raw process output bytes trying UTF-8, CP932, and Latin-1 encodings in order.
+    JA: UTF-8、CP932、および Latin-1 の順で試行してプロセス標準出力バイト列を安全にデコードする。
     """
     for enc in ("utf-8", "cp932", "latin-1"):
         try:
@@ -72,7 +53,7 @@ def _decode_line(raw: bytes) -> str:
     return raw.decode("utf-8", errors="replace")
 
 
-# [TSK-04] exec 系 API へ渡す実行ファイルパスの絶対パス化ガード (防御的・二重防御)。
+# exec 系 API へ渡す実行ファイルパスの絶対パス化ガード (防御的・二重防御)。
 # java_path がパス区切り文字を含みかつ絶対パスでない場合のみ abspath 化する。
 # "java" のような裸のコマンド名 (PATH 解決に委ねる特殊値) は変換しない。
 # 純粋関数として実装し単体テスト可能とする。OS 非依存 (Windows / Ubuntu / Termux 共通)。
@@ -106,7 +87,7 @@ class MinecraftProcess:
         self.server_dir = server_dir
         self.jar_file = jar_file
         self.server_type = (server_type or "vanilla").strip().lower()
-        # [改修①] サーバー単位の起動ファイル名。未指定 (None/空) は jar_file にフォールバック。
+        # サーバー単位の起動ファイル名。未指定 (None/空) は jar_file にフォールバック。
         # 実際の起動コマンド (-jar の引数) にはこちらを使用する。
         self.launch_file = (launch_file or "").strip() or jar_file
         self.java_path = java_path
@@ -143,10 +124,9 @@ class MinecraftProcess:
                 pass
 
     def _open_instance_log_stream(self):
-        """プロセスの stdout/stderr ストリーミング出力先 (<LOG_DIR>/instances/<server_id>.log) を開く。
-
-        システムロガー (core/logging.py) には流し込まず、インスタンス専用ファイルへ UTF-8 で分離追記する。
-        起動時に LOG_MAX_BYTES を超過していた場合は日付付きファイル (<server_id>_YYYY-MM-DD.log) へ退避する。
+        """
+        EN: Open instance append-only log file stream (<LOG_DIR>/instances/<server_id>.log).
+        JA: インスタンス追記専用ログファイルストリーム (<LOG_DIR>/instances/<server_id>.log) を開く。
         """
         try:
             log_path = get_instance_log_path(self.server_id)
@@ -174,9 +154,9 @@ class MinecraftProcess:
             return None
 
     async def _read_output(self):
-        """[Fix②] プロセスの標準出力・エラー出力を読み取り、ログバッファおよび
-        <LOG_DIR>/instances/<server_id>.log にストリーミング追記する。
-        マルチエンコーディング対応 (_decode_line) で文字化けを防ぐ。
+        """
+        EN: Stream process stdout/stderr into memory ring buffer and instance log file with multi-encoding support.
+        JA: マルチエンコーディング対応でプロセス出力をメモリリングバッファおよびインスタンスログファイルへ追記する。
         """
         self._reading = True
         instance_stream = self._open_instance_log_stream()
@@ -234,7 +214,7 @@ class MinecraftProcess:
         if self.process and self.process.returncode is None:
             return False
 
-        # [改修①-2] 起動コマンドは単一ソース (build_launch_argv) から生成する。
+        # 起動コマンドは単一ソース (build_launch_argv) から生成する。
         # 設定画面のプレビューと実起動で同じコマンドが使われることを保証する。
         cmd = build_launch_argv(
             self.server_type,
@@ -246,7 +226,7 @@ class MinecraftProcess:
             java_path=self.java_path,
             server_dir=self.server_dir,
         )
-        # [TSK-04] 起動 argv 先頭トークン (java_path) の防御的絶対パス化。
+        # 起動 argv 先頭トークン (java_path) の防御的絶対パス化。
         # cwd=server_dir 指定の子プロセスは相対パスを子の cwd 基準で解決するため、
         # 相対パスが混入すると [Errno 2] で起動不能となる (Ubuntu / Termux で顕在)。
         if cmd:
@@ -268,18 +248,15 @@ class MinecraftProcess:
             logger.info(f"Server {self.server_id} started (PID={self.pid})")
             return True
         except Exception as e:  # noqa: BLE001
-            # [TSK-04] 診断性向上: 解決済み argv と cwd を ERROR ログに含める。
+            # 診断性向上: 解決済み argv と cwd を ERROR ログに含める。
             logger.error(f"Failed to start server {self.server_id}: {e} (cmd={cmd!r}, cwd={self.server_dir})")
             self.status = "crashed"
             return False
 
     async def _watch_process(self):
         """
-        [Fix②] プロセス終了を監視する。
-        - status が 'running' のまま終了した場合のみクラッシュとして扱う
-        - stop() / force_kill() から呼ばれた場合 (status == 'stopping'/'stopped') は
-          クラッシュメッセージを出さない
-        - 終了コード 0 は正常終了として扱う
+        EN: Monitor process exit code and update server status, alerting on crashes while ignoring normal shutdowns.
+        JA: プロセス終了コードを監視してサーバー状態を更新し、正常停止を除外してクラッシュ時のみ検知する。
         """
         if not self.process:
             return
@@ -306,12 +283,9 @@ class MinecraftProcess:
             asyncio.create_task(self._auto_restart_after_crash(returncode))
 
     async def _get_effective_auto_restart(self) -> bool:
-        """[AUDIT-04] 自動再起動の実効フラグを解決する。
-
-        優先順位: サーバー個別 (minecraft_servers.auto_restart)
-                  → 全体設定 (app_settings.auto_restart_on_crash)
-        いずれの取得にも失敗した場合は False (再起動しない = 安全側)。
-        イベントループ内で同期的に動くため DB アクセスは AsyncSessionLocal を使う。
+        """
+        EN: Resolve effective auto-restart policy comparing per-server preferences with global app settings.
+        JA: サーバー個別設定と全体設定を比較し、クラッシュ後の実効的な自動再起動ポリシーを解決する。
         """
         try:
             from database import AsyncSessionLocal
@@ -336,11 +310,9 @@ class MinecraftProcess:
             return False
 
     async def _auto_restart_after_crash(self, returncode: int) -> None:
-        """[AUDIT-04] クラッシュ検出後の自動再起動ワーカー。
-
-        再起動ループ防止のため 5 秒の猶予を置き、その間に手動停止等で
-        状態が変わっていないか (status が 'crashed' のままか) を確認してから
-        start() を呼ぶ。start() 自体は既に二重起動ガードを持つ。
+        """
+        EN: Background worker executing delayed automatic restart following unexpected server crash.
+        JA: 予期せぬクラッシュ発生後に遅延を設けて自動再起動を実行するバックグラウンドワーカー。
         """
         try:
             if not await self._get_effective_auto_restart():
@@ -377,7 +349,7 @@ class MinecraftProcess:
         return [x.strip() for x in tail.split(",") if x.strip() and not x.strip().isdigit()]
 
     async def get_online_player_count(self, timeout: float = 5.0) -> Optional[int]:
-        """[改修⑥] 現在の参加プレイヤー数を取得する。
+        """現在の参加プレイヤー数を取得する。
 
         コンソールコマンド ``list`` を送信し、ログバッファに新たに出力される
         "There are X of a max of Y players online" (Java 版) /
@@ -435,8 +407,8 @@ class MinecraftProcess:
 
     def get_resource_usage(self) -> dict:
         """
-        [Fix④] リソース取得時にプロセスの生存確認を行う。
-        プロセスが死んでいればステータスを 'stopped' にリセットする。
+        EN: Sample CPU and memory telemetry, verifying process liveness and resetting status if deceased.
+        JA: CPU およびメモリ使用率テレメトリを計測し、プロセスの生存を確認して異常終了時は stopped へリセットする。
         """
         if not self.pid:
             return {"cpu": 0.0, "memory_mb": 0.0}
@@ -489,7 +461,7 @@ class BedrockProcess(MinecraftProcess):
         )
 
     def _get_executable(self) -> str:
-        # [改修①] サーバー単位の起動ファイル名 (launch_file) が指定されていれば優先使用。
+        # サーバー単位の起動ファイル名 (launch_file) が指定されていれば優先使用。
         # 未指定時は OS 既定の実行ファイル名 (従来挙動) を使う。
         custom = (self.launch_file or "").strip()
         if custom:
@@ -518,7 +490,7 @@ class BedrockProcess(MinecraftProcess):
         #   ここで明示的に起動を拒否し、理由をコンソールへ通知する。
         if is_termux():
             logger.error(f"Server {self.server_id}: Bedrock Dedicated Server is not supported on Termux")
-            # [改修①-2/i18n] ハードコード日本語を廃止し i18n キーで配信する。
+            # ハードコード日本語を廃止し i18n キーで配信する。
             await self._broadcast(_i18n_msg("console.bedrock_not_supported_termux"))
             self.status = "crashed"
             return False
@@ -526,7 +498,7 @@ class BedrockProcess(MinecraftProcess):
         exe = self._get_executable()
         if not os.path.exists(exe):
             logger.error(f"Bedrock executable not found: {exe}")
-            # [改修①-2] 実行ファイル不在時もユーザーへ理由を通知する。
+            # 実行ファイル不在時もユーザーへ理由を通知する。
             await self._broadcast(_i18n_msg("console.launch_file_not_found", file=os.path.basename(exe)))
             self.status = "crashed"
             return False
@@ -538,7 +510,7 @@ class BedrockProcess(MinecraftProcess):
             existing = env.get("LD_LIBRARY_PATH", "")
             env["LD_LIBRARY_PATH"] = f"{self.server_dir}:{existing}" if existing else self.server_dir
 
-        # [TSK-04] Bedrock 実行ファイルも絶対パス化してから spawn する
+        # Bedrock 実行ファイルも絶対パス化してから spawn する
         # (cwd=server_dir 基準の相対解決を防ぐ横断適用)。
         exe = _absolutize_executable_path(exe)
 
@@ -604,7 +576,10 @@ class FabricProcess(MinecraftProcess):
     _META_PREFIXES = ("fabric_loader=", "fabric_installer=")
 
     def _clean_jvm_args(self) -> list[str]:
-        """jvm_args から Fabric メタトークンを除いた JVM オプションリストを返す"""
+        """
+        EN: Return list of clean JVM options stripped of internal Fabric meta-tokens.
+        JA: 内部 Fabric メタトークンを除外したクリーンな JVM オプション引数リストを返す。
+        """
         result = []
         for token in (self.jvm_args or "").split():
             if not any(token.startswith(p) for p in self._META_PREFIXES):
@@ -615,7 +590,7 @@ class FabricProcess(MinecraftProcess):
         if self.process and self.process.returncode is None:
             return False
 
-        # [改修①-2] 起動コマンドは単一ソース (build_launch_argv) から生成する。
+        # 起動コマンドは単一ソース (build_launch_argv) から生成する。
         # fabric_loader= / fabric_installer= 等のメタ情報プレフィックスは
         # build_launch_argv 側で除外される (FabricProcess._clean_jvm_args と同一規則)。
         cmd = build_launch_argv(
@@ -628,7 +603,7 @@ class FabricProcess(MinecraftProcess):
             java_path=self.java_path,
             server_dir=self.server_dir,
         )
-        # [TSK-04] 起動 argv 先頭トークン (java_path) の防御的絶対パス化。
+        # 起動 argv 先頭トークン (java_path) の防御的絶対パス化。
         if cmd:
             cmd[0] = _absolutize_executable_path(cmd[0])
 
@@ -654,12 +629,15 @@ class FabricProcess(MinecraftProcess):
 
 
 class ForgeProcess(MinecraftProcess):
-    """Forge サーバー専用プロセス: argfile を優先して直接 Java を起動する。"""
+    """
+    EN: Minecraft server process subclass specialized for Forge loaders prioritizing direct argfile execution.
+    JA: argfile を優先して直接 Java を起動する Forge ローダー専用プロセスサブクラス。
+    """
 
     def _detect_forge_runtime_version(self) -> str:
         """
-        Forge 1.17+ のランタイム識別子 (例: ``26.1.2-64.0.1``) を返す。
-        まず jar_file 名から推定し、取れなければ libraries 以下を走査する。
+        EN: Resolve Forge 1.17+ runtime version identifier from server filesystem structure.
+        JA: サーバーディレクトリ構造から Forge 1.17+ のランタイムバージョン識別子を解決する。
         """
         m = re.search(r"(?:neo)?forge-([\d.]+-[\d.]+(?:\.[\d.]+)*)-installer\.jar", self.jar_file or "")
         if m:
@@ -685,16 +663,15 @@ class ForgeProcess(MinecraftProcess):
         return rel.replace(os.sep, "/")
 
     def _find_forge_argfile(self) -> Optional[str]:
-        # [改修①-2] 検出ロジックは services/launch_command.find_modded_argfile に委譲する。
+        # 検出ロジックは services/launch_command.find_modded_argfile に委譲する。
         # これにより「実起動の argfile 選択」と「プレビュー表示の argfile 選択」が
         # 完全に一致する (ランタイム識別子優先 → glob フォールバックは同一)。
         return find_modded_argfile("forge", self.server_dir, self.jar_file)
 
     def _build_direct_launch_cmd(self, argfile_path: str) -> list[str]:
         """
-        Forge 1.17+ の推奨起動形式。
-        run.bat / run.sh を経由せず、Java を直接起動することで
-        Windows の .bat 実行差異やシェル依存を回避する。
+        EN: Build direct Java invocation arguments using modern Forge and NeoForge launch specifications.
+        JA: モダン Forge および NeoForge 仕様に従って直接 Java 起動コマンド引数を構築する。
         """
         cmd = [
             self.java_path,
@@ -723,13 +700,8 @@ class ForgeProcess(MinecraftProcess):
 
         argfile_path = self._find_forge_argfile()
 
-        # [改修①-2] バグ修正 + 単一ソース化:
-        #   旧実装では `cmd.extend(["-jar", self.launch_file, "--nogui"])` が
-        #   パッチ適用時のインデント崩れで if/else の外に出てしまい、
-        #   argfile / run.sh 経由の起動コマンド末尾にも -jar が重複追記されていた。
-        #   さらにプレビュー表示とは別ロジックだったため両者が食い違っていた。
-        #   build_launch_argv に一本化し、argfile → run.sh → jar 直起動の
-        #   分岐を単一ソースから取得する。
+        # 起動 argv の生成は build_launch_argv に集約し、
+        # argfile → run スクリプト → jar 直起動の分岐を単一ソースから取得する。
         run_script = "run.bat" if platform.system().lower() == "windows" else "run.sh"
         run_script_path = os.path.join(self.server_dir, run_script)
         if not argfile_path and os.path.isfile(run_script_path) and platform.system().lower() != "windows":
@@ -746,7 +718,7 @@ class ForgeProcess(MinecraftProcess):
             java_path=self.java_path,
             server_dir=self.server_dir,
         )
-        # [TSK-04] 起動 argv 先頭トークン (java_path) の防御的絶対パス化。
+        # 起動 argv 先頭トークン (java_path) の防御的絶対パス化。
         # run.sh / argfile 経由起動でも先頭は java 実行ファイルのため共通適用。
         if cmd:
             cmd[0] = _absolutize_executable_path(cmd[0])
@@ -789,18 +761,8 @@ class ForgeProcess(MinecraftProcess):
 
 class NeoForgeProcess(ForgeProcess):
     """
-    NeoForge サーバー専用プロセス。
-
-    NeoForge は Forge 1.17+ と同じように ``run.sh`` / ``run.bat`` や
-    ``user_jvm_args.txt`` / ``libraries/.../unix_args.txt`` を生成するが、
-    libraries 下のパスが::
-
-        libraries/net/neoforged/neoforge/<version>/...
-
-    と Forge (``net/minecraftforge/forge``) と異なるため、argfile / runtime
-    バージョン検出部分のみオーバーライドする。
-    起動コマンド組み立てや Java 解決、run.sh フォールバックは親クラスの
-    振る舞いをそのまま再利用する。
+    EN: Minecraft server process subclass specialized for modern NeoForge launch specifications.
+    JA: モダン NeoForge 起動仕様に対応した NeoForge サーバー専用プロセスサブクラス。
     """
 
     def _detect_forge_runtime_version(self) -> str:
@@ -847,10 +809,9 @@ class NeoForgeProcess(ForgeProcess):
         return _neoforge_derive_mc_version(runtime_version) or ""
 
     def _find_forge_argfile(self) -> Optional[str]:
-        """NeoForge の argfile は libraries/net/neoforged/neoforge/<ver>/ 下にある。
-
-        [改修①-2] 検出ロジックは services/launch_command.find_modded_argfile に委譲し、
-        実起動とプレビュー表示で同一の argfile が選ばれることを保証する。
+        """
+        EN: Locate Forge or NeoForge argfile path under libraries directory structure.
+        JA: libraries ディレクトリ配下の Forge または NeoForge argfile パスを探索する。
         """
         return find_modded_argfile("neoforge", self.server_dir, self.jar_file)
 
@@ -867,7 +828,7 @@ class NeoForgeProcess(ForgeProcess):
 
         argfile_path = self._find_forge_argfile()
 
-        # [改修①-2] ForgeProcess と同様に、パッチ適用時のインデント崩れで
+        # ForgeProcess と同様に、パッチ適用時のインデント崩れで
         # argfile / run.sh 経由のコマンド末尾にも -jar が重複追記されていたバグを修正し、
         # コマンド生成を単一ソース (build_launch_argv) に統一する。
         run_script = "run.bat" if platform.system().lower() == "windows" else "run.sh"
@@ -886,7 +847,7 @@ class NeoForgeProcess(ForgeProcess):
             java_path=self.java_path,
             server_dir=self.server_dir,
         )
-        # [TSK-04] 起動 argv 先頭トークン (java_path) の防御的絶対パス化。
+        # 起動 argv 先頭トークン (java_path) の防御的絶対パス化。
         if cmd:
             cmd[0] = _absolutize_executable_path(cmd[0])
         launch_mode = "argfile" if argfile_path else ("run_script" if os.path.isfile(run_script_path) else "jar_direct")

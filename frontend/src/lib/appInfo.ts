@@ -1,3 +1,8 @@
+/**
+ * EN: Application metadata accessor reading build-time generated SSOT app info.
+ * JA: ビルド時に生成されたSSOTアプリケーション基本情報を参照するアクセサー。
+ */
+
 import rawAppInfo from './appInfo.generated.json'
 
 export interface CopyrightInfo {

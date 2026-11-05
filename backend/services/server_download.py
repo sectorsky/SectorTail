@@ -1,3 +1,8 @@
+"""
+EN: Minecraft server distribution downloader fetching official, modded, and proxy server executables.
+JA: 公式、Mod、およびプロキシサーバー実行ファイルを配布元から取得するダウンロードサービス。
+"""
+
 import asyncio
 import io
 import os
@@ -102,15 +107,24 @@ BROWSER_DOWNLOAD_USER_AGENT = (
 
 
 class InvalidDownloadRequestError(ValueError):
-    """不正な server_type / バージョン文字列 / SSRF・トラバーサル疑いの入力エラー。"""
+    """
+    EN: Exception indicating invalid server type, version string, or suspected traversal/SSRF payload.
+    JA: 不正なサーバー種別、バージョン文字列、またはトラバーサル/SSRF 疑いの入力エラー例外。
+    """
 
 
 class VersionNotFoundError(ValueError):
-    """指定されたバージョンまたはビルドが配布元 API 上に存在しない場合のエラー。"""
+    """
+    EN: Exception indicating requested version or build does not exist on distribution API.
+    JA: 要求されたバージョンまたはビルドが配布元 API 上に存在しない場合のエラー例外。
+    """
 
 
 def get_server_category(server_type: str) -> Optional[str]:
-    """server_type に対応するカテゴリ ('official'|'mod'|'plugin'|'proxy'|'hybrid') を返す。"""
+    """
+    EN: Return server distribution category ('official', 'mod', 'plugin', 'proxy', 'hybrid') for type.
+    JA: サーバー種別に対応するカテゴリ ('official'|'mod'|'plugin'|'proxy'|'hybrid') を返す。
+    """
     return SERVER_CATEGORY_MAP.get((server_type or "").strip().lower())
 
 
@@ -119,7 +133,10 @@ def default_jar_filename_for_type(
     version: str = "",
     build: Optional[str | int] = None,
 ) -> str:
-    """server_type ごとの既定保存ファイル名を返す。"""
+    """
+    EN: Return default target executable filename for specified server platform type.
+    JA: 指定されたサーバープラットフォーム種別ごとの既定保存ファイル名を返す。
+    """
     stype = (server_type or "").strip().lower()
     ver = (version or "").strip()
     b_str = str(build).strip() if build is not None and str(build).strip() != "" else ""
@@ -166,7 +183,10 @@ _SAFE_JENKINS_REL_RE = re.compile(r"^[A-Za-z0-9._/-]{1,256}$")
 
 
 def _validate_version_token(value: Optional[str], field_name: str = "version") -> str:
-    """URL パスへ埋め込むバージョン・ビルド識別子を検証し、パストラバーサルやクエリ注入を防ぐ。"""
+    """
+    EN: Validate version or build token preventing path traversal and URL injection attacks.
+    JA: パストラバーサルおよび URL 注入攻撃を防ぐため、バージョン識別子を安全に検証する。
+    """
     token = (value or "").strip()
     if not token:
         raise InvalidDownloadRequestError(f"{field_name} is required")
@@ -178,7 +198,10 @@ def _validate_version_token(value: Optional[str], field_name: str = "version") -
 
 
 def _validate_safe_filename(filename: Optional[str], fallback: str = "server.jar") -> str:
-    """保存先・URL 末尾のファイル名を検証する (ディレクトリ区切り・.. を拒否)。"""
+    """
+    EN: Validate filename token rejecting directory separators and traversal patterns.
+    JA: ディレクトリ区切り文字や相対トラバーサル表記を拒絶してファイル名を検証する。
+    """
     cand = (filename or "").strip() or fallback
     if (
         cand in (".", "..")
@@ -213,7 +236,10 @@ def _validate_jenkins_relative_path(
 
 
 def _validate_safe_download_url(url: str) -> str:
-    """外部ダウンロード URL のスキーム・ホスト安全性を検証する (SSRF 対策)。"""
+    """
+    EN: Validate external download URL scheme and destination address against SSRF attacks.
+    JA: SSRF 攻撃を防ぐため、外部ダウンロード URL のスキームおよび接続先安全性を検証する。
+    """
     cleaned = (url or "").strip()
     if not cleaned or len(cleaned) > 2048:
         raise InvalidDownloadRequestError("Download URL is empty or too long")
@@ -232,7 +258,10 @@ def _validate_safe_download_url(url: str) -> str:
 
 
 def _create_api_client(timeout: float = 20.0) -> httpx.AsyncClient:
-    """外部バージョン API 問い合わせ用の標準 AsyncClient を生成する。"""
+    """
+    EN: Create standard asynchronous HTTP client for external distribution API queries.
+    JA: 外部配布元 API 問い合わせ用の標準非同期 HTTP クライアントを生成する。
+    """
     return httpx.AsyncClient(
         timeout=timeout,
         follow_redirects=True,
@@ -248,7 +277,10 @@ async def _get_with_retry(
     timeout: float = 20.0,
     headers: Optional[Dict[str, str]] = None,
 ) -> httpx.Response:
-    """一時的なネットワーク障害・HTTP 5xx に対してリトライを行う GET ヘルパー。"""
+    """
+    EN: Execute HTTP GET request with exponential backoff retry for transient network errors.
+    JA: 一時的なネットワーク障害や HTTP 5xx に対して指数バックオフで再試行を行う GET ヘルパー。
+    """
     _validate_safe_download_url(url)
     req_headers = dict(DEFAULT_API_HEADERS)
     if headers:
@@ -278,7 +310,10 @@ async def _get_with_retry(
 
 
 def _version_sort_key(version_str: str) -> tuple:
-    """Minecraft / 汎用バージョン文字列を新しい順に並べるための比較キー。"""
+    """
+    EN: Return semantic version comparison sort key for ordering versions in descending order.
+    JA: バージョン文字列を新しい順（降順）に並べるためのセマンティック比較ソートキーを返す。
+    """
     parts = re.split(r"[.\-+_]", (version_str or "").strip())
     key: list[int] = []
     for p in parts:
@@ -332,7 +367,10 @@ def _extract_neoforge_version_from_server(server: MinecraftServer) -> Optional[s
 
 
 def _looks_like_neoforge_version(version_str: str) -> bool:
-    """与えられた文字列が MC バージョンではなく NeoForge 自身のバージョンかを判定する。"""
+    """
+    EN: Determine whether string represents a NeoForge loader version rather than a Minecraft version.
+    JA: 入力文字列が Minecraft バージョンではなく NeoForge ローダー自身のバージョンであるかを判定する。
+    """
     v = (version_str or "").strip()
     if not v or v.startswith("1."):
         return False
@@ -352,7 +390,10 @@ async def _resolve_neoforge_version_for_mc(
     mc_version: str,
     client: httpx.AsyncClient,
 ) -> Optional[str]:
-    """MC バージョン (例: '1.21.1') から最新の対応 NeoForge バージョンを解決する。"""
+    """
+    EN: Resolve latest compatible NeoForge loader version for given Minecraft version string.
+    JA: 指定された Minecraft バージョンに対応する最新の NeoForge ローダーバージョンを解決する。
+    """
     resp = await _get_with_retry(client, NEOFORGE_METADATA_XML_URL, timeout=20.0)
     root = ET.fromstring(resp.text)
     versioning = root.find("versioning")
@@ -373,11 +414,8 @@ async def _resolve_neoforge_version_for_mc(
 
 def _i18n_message(key: str, **params: Any) -> str:
     """
-    通知メッセージ用の i18n エンコード文字列を組み立てる。
-
-    形式: ``i18n:<key>?param=value&...``
-    NotificationCenter / 通知一覧ページの translateNotifText() がこの形式を
-    解釈して、クライアントの表示言語 (ja_JP / en_US) でレンダリングする。
+    EN: Assemble parameterized i18n URL-encoded notification message string.
+    JA: パラメータ付き i18n URL エンコード通知メッセージ文字列を組み立てる。
     """
     qs = urlencode({k: str(v) for k, v in params.items() if v is not None})
     return f"i18n:{key}" + (f"?{qs}" if qs else "")
@@ -390,7 +428,7 @@ async def _emit_server_setup_notification(
     progress: int,
     message: str,
     notif_id: Optional[str] = None,
-    # 改修④: 全体進捗 (progress) に加えて「現在フェーズの内部進捗」を
+    # 全体進捗 (progress) に加えて「現在ステージの内部進捗」を
     # detail JSON の sub_progress / sub_label_key として付与する。
     # UI (NotificationCenter / 通知一覧) は既にこのフィールドを描画可能。
     sub_progress: Optional[int] = None,
@@ -398,15 +436,8 @@ async def _emit_server_setup_notification(
     clear_sub: bool = False,
 ) -> Optional[str]:
     """
-    サーバー作成時のダウンロード/インストール状況を通知センターへ反映する。
-
-    改修①②③: 通知は「1 サーバー作成 = 1 通知レコード」に統一する。
-      - NeoForge / Forge は旧来「ダウンロード通知」「初期インストール通知」と
-        2 通発行していたが、本関数が担う単一レコードへ集約した。
-      - タイトル・本文はすべて ``i18n:<key>?params`` 形式で発行し、
-        クライアント側の表示言語に追従させる (英語ハードコード排除)。
-      - 進捗はダウンロードフェーズ (0〜60%) と初期セットアップフェーズ
-        (60〜100%) に線形マッピングしてリアルタイム更新する (改修④)。
+    EN: Dispatch server creation download and installation progress updates to notification center.
+    JA: サーバー作成時のダウンロードおよびインストール進捗状況を通知センターへ通知更新する。
     """
     title = _i18n_message(
         "servers.server_setup_notif_title",
@@ -546,14 +577,14 @@ async def _fetch_bedrock_latest_version(
             return None
 
     try:
-        logger.info("Bedrock Phase1: httpx → %s", GITHUB_JSON_URL)
+        logger.info("Bedrock fetch (httpx) → %s", GITHUB_JSON_URL)
         resp = await client.get(
             GITHUB_JSON_URL,
             headers=GITHUB_HEADERS,
             follow_redirects=True,
             timeout=20,
         )
-        logger.info("Phase1: HTTP %s", resp.status_code)
+        logger.info("Bedrock httpx: HTTP %s", resp.status_code)
         if resp.status_code == 200:
             try:
                 json_data = resp.json()
@@ -562,14 +593,14 @@ async def _fetch_bedrock_latest_version(
             version = _parse_version(json_data)
             if version:
                 return version
-            logger.warning("Phase1: JSON OK but no stable version found")
+            logger.warning("Bedrock httpx: JSON OK but no stable version found")
         else:
-            logger.warning("Phase1: HTTP %s", resp.status_code)
+            logger.warning("Bedrock httpx: HTTP %s", resp.status_code)
     except (OSError, httpx.HTTPError) as e:
-        logger.warning("Phase1 failed: %s: %s", type(e).__name__, e)
+        logger.warning("Bedrock httpx failed: %s: %s", type(e).__name__, e)
 
     try:
-        logger.info("Bedrock Phase2: curl → %s", GITHUB_JSON_URL)
+        logger.info("Bedrock fetch (curl fallback) → %s", GITHUB_JSON_URL)
         curl_cmd = [
             "curl",
             "-s",
@@ -589,7 +620,7 @@ async def _fetch_bedrock_latest_version(
         )
         if proc.returncode == 0:
             curl_output = proc.stdout.decode("utf-8", errors="replace")
-            logger.info("Phase2: curl OK (%d chars)", len(curl_output))
+            logger.info("Bedrock curl: OK (%d chars)", len(curl_output))
             try:
                 json_data = _json.loads(curl_output)
             except ValueError:
@@ -597,17 +628,17 @@ async def _fetch_bedrock_latest_version(
             version = _parse_version(json_data)
             if version:
                 return version
-            logger.warning("Phase2: JSON OK but no stable version found")
+            logger.warning("Bedrock curl: JSON OK but no stable version found")
         else:
             stderr_out = proc.stderr.decode("utf-8", errors="replace")[:200]
-            logger.warning("Phase2: curl exit %s: %s", proc.returncode, stderr_out)
+            logger.warning("Bedrock curl: exit %s: %s", proc.returncode, stderr_out)
     except FileNotFoundError:
-        logger.warning("Phase2: curl not found")
+        logger.warning("Bedrock curl: not found")
     except (OSError, _subprocess.SubprocessError) as e:
-        logger.warning("Phase2 failed: %s: %s", type(e).__name__, e)
+        logger.warning("Bedrock curl failed: %s: %s", type(e).__name__, e)
 
     logger.error(
-        "Bedrock fetch failed: Phase1 (httpx) and Phase2 (curl) both failed. "
+        "Bedrock fetch failed: httpx and curl fallbacks both failed. "
         "Source: %s. Please provide a manual download URL.",
         GITHUB_JSON_URL,
     )
@@ -618,7 +649,10 @@ async def _fetch_bedrock_latest_version(
 # 2. 新規 5 サーバーアプリケーションのバージョン一覧・ビルド一覧取得
 # ──────────────────────────────────────────────────────────────────
 async def fetch_purpur_versions(client: Optional[httpx.AsyncClient] = None) -> list[str]:
-    """Purpur の対応 Minecraft バージョン一覧を新しい順 (降順) で取得する。"""
+    """
+    EN: Fetch list of supported Minecraft versions from Purpur API in descending order.
+    JA: Purpur API から対応 Minecraft バージョン一覧を新しい順（降順）で取得する。
+    """
 
     async def _run(c: httpx.AsyncClient) -> list[str]:
         resp = await _get_with_retry(c, PURPUR_API_BASE, timeout=15.0)
@@ -636,7 +670,10 @@ async def fetch_purpur_builds(
     version: str,
     client: Optional[httpx.AsyncClient] = None,
 ) -> Dict[str, Any]:
-    """指定 Minecraft バージョンの Purpur ビルド一覧と最新ビルド番号を取得する。"""
+    """
+    EN: Fetch list of available builds and latest build number for specified Purpur Minecraft version.
+    JA: 指定された Minecraft バージョンの Purpur ビルド一覧および最新ビルド番号を取得する。
+    """
     ver = _validate_version_token(version, "version")
 
     async def _run(c: httpx.AsyncClient) -> Dict[str, Any]:
@@ -665,7 +702,10 @@ async def fetch_purpur_builds(
 
 
 def _papermc_version_sort_key(v: str) -> list[int]:
-    """PaperMC バージョン文字列のセマンティック比較用キー (降順ソートに使用)。"""
+    """
+    EN: Return semantic version comparison sort key for PaperMC versions.
+    JA: PaperMC バージョン文字列のセマンティック降順ソート用キーを返す。
+    """
     parts = str(v).replace("-", ".").split(".")
     res: list[int] = []
     for p in parts:
@@ -1067,7 +1107,10 @@ async def _resolve_purpur_url(
     version: str,
     build: Optional[str | int] = None,
 ) -> str:
-    """Purpur のダウンロード URL を解決する。"""
+    """
+    EN: Resolve direct download URL for Purpur server build executable.
+    JA: Purpur サーバービルド実行ファイルの直接ダウンロード URL を解決する。
+    """
     ver = _validate_version_token(version, "version")
     if build is not None and str(build).strip() != "" and str(build).strip().lower() != "latest":
         b_tok = _validate_version_token(str(build), "build")
@@ -1152,7 +1195,10 @@ async def _resolve_bungeecord_url(
 
 
 def _extract_youer_build_id(entry: Any) -> Optional[str]:
-    """Youer ビルドオブジェクトからビルド識別子を抽出する。"""
+    """
+    EN: Extract build identifier token from Youer build descriptor object.
+    JA: Youer ビルドオブジェクトからビルド識別子文字列を抽出する。
+    """
     if isinstance(entry, (int, str)):
         val = str(entry).strip()
         try:
@@ -1242,10 +1288,9 @@ async def resolve_download_url(
     allow_latest_fallback: bool = False,
     client: Optional[httpx.AsyncClient] = None,
 ) -> str:
-    """全 11 種類の server_type に対して、実ファイルをダウンロードせず最終ダウンロード URL を解決する。
-
-    プレビュー表示 API と実際のサーバー構築ダウンロード処理の双方が本関数を単一ソースとして呼び出すため、
-    プレビューされる URL と実際に取得される URL は完全に一致する。
+    """
+    EN: Resolve canonical download URL across all server platform types without downloading files.
+    JA: 全プラットフォーム種別に対して、実体をダウンロードせず最終ダウンロード URL を解決する。
     """
     stype = (server_type or "").strip().lower()
     if stype not in ALLOWED_SERVER_TYPES:
@@ -1443,7 +1488,10 @@ def extract_filename_from_resolved_url(
     download_url: str,
     version: str = "",
 ) -> str:
-    """解決済み URL から表示・保存用の代表ファイル名を推定する。"""
+    """
+    EN: Infer representative filename from resolved distribution download URL.
+    JA: 解決済み配布元 URL から表示・保存用の代表ファイル名を推定抽出する。
+    """
     stype = (server_type or "").strip().lower()
     tail = urlparse(download_url).path.rstrip("/").rsplit("/", 1)[-1]
     if tail.endswith((".jar", ".zip")):
@@ -1455,10 +1503,10 @@ def extract_filename_from_resolved_url(
 
 
 # ──────────────────────────────────────────────────────────────────
-# 改修④: リアルタイム進捗ヘルパー
+# リアルタイム進捗ヘルパー
 #   - ダウンロード進捗は 1% 刻みの更新が頻発するため、TaskManager への反映を
 #     時間ベース (0.15s 毎) でスロットルしつつ「必ず変化のたびに細かく記録」する。
-#   - 通知レコードは (全体進捗, フェーズ内進捗) の 2 層で更新する。
+#   - 通知レコードは (全体進捗, ステージ内進捗) の 2 層で更新する。
 #     * インストーラ不要 (vanilla/paper/purpur/folia/velocity/bungeecord/youer/fabric/bedrock):
 #       DL 進捗を 1〜100 に直結。
 #     * インストーラ必要 (forge/neoforge): DL = 1〜60%、install = 60〜100% に
@@ -1469,13 +1517,8 @@ _DL_PROGRESS_MIN_INTERVAL = 0.15  # TaskManager 更新の最短間隔 (秒)
 
 class _ProgressReporter:
     """
-    チャンクループ内で呼ぶ進捗レポーター。
-
-    TaskManager.update() を頻発させるとポーリング UI が追いつかず
-    「1% → 100% に見える」ため、直前の通知から一定時間 (0.15s) 経過した
-    タイミングのみ中間更新を流す。最後の 100% は必ず別途通知される前提。
-    通知レコード (DB) 側も同じ値で同期させ、NotificationCenter の
-    1.5s ポーリングでも滑らかに見えるようにする (改修④)。
+    EN: Progress reporting callback helper tracking byte download chunks.
+    JA: ダウンロードチャンク受信バイト数を追跡する進捗レポーターヘルパー。
     """
 
     def __init__(self, task_id: str, *, detail: str = "") -> None:
@@ -1497,12 +1540,18 @@ class _ProgressReporter:
 
 
 def _installer_overall(downloaded_ratio: float) -> int:
-    """forge / neoforge: ダウンロード進捗率 (0..1) → 全体進捗 1..60%。改修④"""
+    """
+    EN: Scale installer download progress percentage into overall server setup progress range.
+    JA: インストーラーダウンロード進捗率をサーバーセットアップ全体の進捗パーセンテージへ変換する。
+    """
     return max(1, min(60, 1 + int(max(0.0, min(1.0, downloaded_ratio)) * 59)))
 
 
 def _extract_embedded_build_from_jar(server_type: str, mc_version: str, jar_file: str) -> Optional[str]:
-    """jar_file 名 (例: paper-1.21.4-222.jar / purpur-1.21.4-2416.jar) からビルド番号を抽出する。"""
+    """
+    EN: Extract embedded build integer from server jar filename string.
+    JA: サーバー JAR ファイル名文字列から埋め込みビルド番号数値を抽出する。
+    """
     jf = (jar_file or "").strip()
     if not jf:
         return None
@@ -1537,7 +1586,10 @@ async def _stream_direct_jar_download(
     notify_progress_cb: Any,
     fallback_url: Optional[str] = None,
 ) -> None:
-    """単一実行可能 JAR をストリーミング取得してアトミックに保存する共通ヘルパー。"""
+    """
+    EN: Stream download server JAR executable atomically with progress reporting and checksum checks.
+    JA: 進捗報告とチェックサム確認を伴い、単一サーバー JAR 実行ファイルをアトミックにストリーミング保存する。
+    """
     tmp_path = jar_path + ".part"
     task = TaskManager.create(
         label=task_label,
@@ -1626,7 +1678,7 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
     server_type = server.server_type.lower()
     os.makedirs(server_dir, exist_ok=True)
 
-    # 改修①②③: 作成〜ダウンロード〜初期セットアップまでを 1 つの通知で表現する。
+    # 作成〜ダウンロード〜初期セットアップまでを 1 つの通知で表現する。
     # タイトル/本文は i18n キー形式で発行し、UI 側の表示言語に追従させる。
     setup_notif_id: Optional[str] = await _emit_server_setup_notification(
         server=server,
@@ -1651,7 +1703,10 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
         clear_sub: bool = False,
         **msg_params: Any,
     ) -> None:
-        """setup_notif_id を伴う進捗更新の簡易ラッパ (改修④)。"""
+        """
+        EN: Update notification center progress percentage for server setup notification.
+        JA: サーバーセットアップ通知の進捗パーセンテージを通知センターへ更新通知する。
+        """
         nonlocal setup_notif_id
         setup_notif_id = await _emit_server_setup_notification(
             server=server,
@@ -1707,11 +1762,11 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                 # ──────────────────────────────────────────────────────────────
                 # Forge ダウンロード + --installServer 実行
                 #
-                # 改修②: NeoForge と同様に「ダウンロード」「初期セットアップ」を
+                # NeoForge と同様に「ダウンロード」「初期セットアップ」を
                 # 1 つの通知レコードで表現する。進捗は
                 #   ダウンロード: 1〜60% (実測バイト数から算出)
-                #   初期セットアップ: 60〜100% (インストーラ出力のフェーズ推定)
-                # にマッピングし、リアルタイムに更新する (改修④)。
+                #   初期セットアップ: 60〜100% (インストーラ出力に基づく進捗推定)
+                # にマッピングし、リアルタイムに更新する ()。
                 # ──────────────────────────────────────────────────────────────
                 forge_version = (server.jvm_args or "").strip()
                 m = re.search(r"(?:neo)?forge-[\d.]+-(.+?)-installer\.jar", server.jar_file or "")
@@ -1761,7 +1816,7 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                             forge_downloaded += len(chunk)
                             if forge_total > 0:
                                 ratio = forge_downloaded / forge_total
-                                # 改修④: タスク表示は実測 %、通知は 1〜60% にマッピング
+                                # タスク表示は実測 %、通知は 1〜60% にマッピング
                                 reporter.emit(max(1, int(ratio * 100)))
                                 dl_pct = max(1, int(ratio * 100))
                                 await _notify_progress(
@@ -1826,7 +1881,7 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                     stderr=asyncio.subprocess.STDOUT,
                 )
 
-                # 改修④: インストーラの出力行数から擬似的にフェーズ内進捗を推定し、
+                # インストーラの出力行数から擬似的にステージ内進捗を推定し、
                 # 60〜95% の範囲で少しずつ前進させる (出力が停滞しても上限で待機)。
                 install_lines = 0
                 install_last_pct = -1
@@ -1842,7 +1897,7 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                             install_lines += 1
                             sub_pct = min(95, int(install_lines * 2))
                             TaskManager.update(install_task.id, max(1, sub_pct), decoded[:60])
-                            # 改修④: 通知レコードの更新は 2% 変化毎にスロットル
+                            # 通知レコードの更新は 2% 変化毎にスロットル
                             # (1 行ごとに DB 更新するとインストーラの大量出力で遅延する)
                             if sub_pct - install_last_pct >= 2:
                                 install_last_pct = sub_pct
@@ -1939,11 +1994,11 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                 # ──────────────────────────────────────────────────────────────
                 # NeoForge ダウンロード + --installServer 実行
                 #
-                # 改修①: 旧来は「ダウンロード通知」と「初期インストール通知」の
+                # ダウンロードおよび初期インストールの通知は統合され、
                 # 2 通を発行していたが、_emit_server_setup_notification の
                 # 1 通知に統一した (タイトルが途中で切り替わらないため UX が安定)。
                 #
-                # 進捗マッピング (改修④):
+                # 進捗マッピング ():
                 #   ダウンロード: 1〜60% (実測バイト数)
                 #   初期セットアップ: 60〜100% (インストーラ出力から推定)
                 #
@@ -2143,7 +2198,7 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                     )
                     raise
 
-                # 改修④: インストーラ出力の行数からフェーズ内進捗を推定して
+                # インストーラ出力の行数からステージ内進捗を推定して
                 # 60〜95% を少しずつ前進させる (Forge と同じロジック)。
                 nf_install_lines = 0
                 nf_install_last_pct = -1
@@ -2159,7 +2214,7 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                             nf_install_lines += 1
                             sub_pct = min(95, int(nf_install_lines * 2))
                             TaskManager.update(nf_install_task.id, max(1, sub_pct), decoded[:60])
-                            # 改修④: 通知レコードの更新は 2% 変化毎にスロットル
+                            # 通知レコードの更新は 2% 変化毎にスロットル
                             if sub_pct - nf_install_last_pct >= 2:
                                 nf_install_last_pct = sub_pct
                                 await _notify_progress(
@@ -2274,7 +2329,7 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                             installer = part.split("=", 1)[1]
                     return loader, installer
 
-                # [改修③] 専用カラム (fabric_loader_version / fabric_installer_version) を優先し、
+                # 専用カラム (fabric_loader_version / fabric_installer_version) を優先し、
                 # 無ければ旧バージョン後方互換として jvm_args から後読みする。
                 fabric_loader_ver = getattr(server, "fabric_loader_version", "") or ""
                 fabric_installer_ver = getattr(server, "fabric_installer_version", "") or ""
@@ -2344,7 +2399,7 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                 with open(os.path.join(server_dir, ".fabric_versions"), "w", encoding="utf-8") as fh:
                     fh.write(f"{mc_version},{fabric_loader_ver},{fabric_installer_ver}\n")
 
-                # [改修③] 解決した Fabric バージョンを専用カラムへ永続化し、
+                # 解決した Fabric バージョンを専用カラムへ永続化し、
                 # jvm_args にメタ情報が残らないようにする。
                 try:
                     server.fabric_loader_version = fabric_loader_ver
@@ -2386,7 +2441,7 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                 #   ダウンロードだけ通して後で起動失敗、という UX を避けるため、
                 #   ここで早期に明確なエラーを返す。
                 if is_termux():
-                    # [TSK-02/i18n] ハードコード日本語を廃止し i18n キー形式へ置換。
+                    # ハードコード日本語を廃止し i18n キー形式へ置換。
                     raise ValueError(_i18n_message("api.servers.bedrock_not_supported_termux"))
                 is_win = platform.system().lower() == "windows"
 
@@ -2435,7 +2490,7 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                         downloaded += len(chunk)
                         if total > 0:
                             ratio = downloaded / total
-                            # Bedrock は展開フェーズが残るため DL 側は 5〜80% に留める (改修④)
+                            # Bedrock はアーカイブ展開処理が残るため DL 側は 5〜80% に留める
                             pct = max(5, int(5 + ratio * 75))
                             reporter.emit(pct)
                             await _notify_progress(
@@ -2490,7 +2545,7 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
 
                 await asyncio.to_thread(_extract_bedrock_zip, resp.content, server_dir, task.id)
 
-                # [TSK-01] ZIP 展開で上書きされた管理値 (server-port / server-portv6 /
+                # ZIP 展開で上書きされた管理値 (server-port / server-portv6 /
                 # server-name) を DB → properties の順方向同期で再適用する。
                 # Bedrock 公式 ZIP には既定値 (server-port=19132 / server-portv6=19133)
                 # の server.properties が同梱されており、zf.extract が作成時に生成した

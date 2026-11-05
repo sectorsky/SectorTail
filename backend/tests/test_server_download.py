@@ -1,12 +1,6 @@
-"""SectorTail サーバー種別 (Category)・11種サーバーアプリ・バージョン取得・統一ダウンロードURLプレビューの単体テスト。
-
-検証対象:
-  1. 5カテゴリ (`official`, `mod`, `plugin`, `proxy`, `hybrid`) と 11種 `server_type` 定義・後方互換 (`vanilla` 維持)
-  2. 新規5サーバーアプリ (`purpur`, `folia`, `velocity`, `bungeecord`, `youer`) のバージョン/ビルド一覧取得とフォールバック
-  3. 全11種 `server_type` に対する `resolve_download_url` のURL解決 (実ファイル未取得でのプレビュー)
-  4. `_download_jar_for_server` における `resolve_download_url` 再利用一致とリダイレクト追従 (`follow_redirects=True`)
-  5. パストラバーサル・SSRF 防御 (ループバック/リンクローカルIP、不正スキーム、Jenkins不正パスの拒否/無害化)
-  6. `/api/servers/server-types`, 各 `*-versions`, `GET/POST /api/servers/download-preview` エンドポイントおよび起動コマンド互換性
+"""
+EN: Tests for server software metadata resolution, version parsing, and download URL builders.
+JA: サーバーソフトウェアメタデータ解決、バージョン解析、およびダウンロードURL生成のテスト。
 """
 
 from __future__ import annotations
@@ -30,7 +24,10 @@ from services.launch_command import build_launch_preview
 
 
 def _mock_client(handler: Callable[[httpx.Request], httpx.Response]) -> httpx.AsyncClient:
-    """外部通信を一切行わない MockTransport ベースの AsyncClient を生成する。"""
+    """
+    EN: Helper generating AsyncClient backed by MockTransport without external network traffic.
+    JA: 外部通信を行わないMockTransportベースのAsyncClientを生成するヘルパー。
+    """
     return httpx.AsyncClient(
         transport=httpx.MockTransport(handler),
         headers=dict(sd.DEFAULT_API_HEADERS),
@@ -55,7 +52,10 @@ def _asgi_request(
 
 @pytest.fixture()
 def auth_override():
-    """認証済みユーザー依存を注入し、テスト終了時に確実にクリアする。"""
+    """
+    EN: Fixture injecting authenticated user dependencies and clearing on completion.
+    JA: 認証済みユーザー依存を注入しテスト終了時にクリアするフィクスチャ。
+    """
     fake_user = SimpleNamespace(
         id="user-test-1",
         username="tester",
@@ -632,7 +632,10 @@ def test_resolve_download_url_all_11_server_types():
 
 
 def test_resolve_download_url_fallbacks_for_purpur_bungeecord_paper_youer():
-    """上流メタデータ API の一時エラー時に仕様通りの直リンク/フォールバックURLへ切り替わること。"""
+    """
+    EN: Verify direct fallback URLs on upstream metadata provider temporary errors.
+    JA: 上流メタデータエラー時に仕様通りのフォールバックURLへ切り替わることを検証する。
+    """
 
     def handler(req: httpx.Request) -> httpx.Response:
         url = str(req.url)
@@ -758,7 +761,10 @@ def test_youer_preview_and_download_url_identical_and_no_legacy_fallback(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ):
-    """Youer サーバーのプレビュー URL と実ダウンロード処理の URL が完全一致し、レガシー URL を呼ばないこと。"""
+    """
+    EN: Verify that Youer server preview and download URLs match without legacy fallback.
+    JA: YouerサーバーのプレビューURLと実ダウンロードURLが一致することを検証する。
+    """
     jar_content = b"PK\x03\x04FAKE_YOUER_JAR"
     requested_urls: list[str] = []
 

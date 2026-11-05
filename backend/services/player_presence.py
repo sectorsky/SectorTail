@@ -1,23 +1,6 @@
 """
-[第3回追加: 改修1] プレイヤー名スナップショットの保持と集計補助。
-[第3回追加 / 第8回拡張: 監査 F-17/F-42] プレイヤー在席スナップショットおよび
-プライバシー配慮型セッションハッシュ永続化サービス。
-
-設計方針 (第6回方針と矛盾しない最小限設計):
-  - プレイヤー名は「在席状況の算出」のみに使い、永続化しない (メモリ内のみ)。
-  - ユニークユーザー数・初回/再訪は「識別子を保存しない」方針のため本フェーズでは
-    永続化しない。保存する場合の同意・保持・匿名化方針は改修レポート §2 改修1 を参照。
-  - ここでは「直近 N サンプルで在席したプレイヤー名の集合」のみを
-    サーバー単位でオンメモリ保持し、ユニーク数の概算に利用する。
-設計方針:
-  - プレイヤー名平文は絶対に DB / ログに保存しない (メモリ内一時スナップショットのみ)。
-  - 管理者が「プレイヤー分析の詳細収集」を明示的に有効化した場合のみ、
-    暗号論的疑似乱数によるサーバー別ソルト付き SHA-256 ハッシュを
-    player_session_hashes テーブルへ保存する。
-  - 管理者が「ソルト再生成」を実行すると新しいソルトが即時生成され、
-    過去データはプレイヤー名との照合が数学的に永久遮断され、即時完全匿名化される。
-  - 保持期限 (metrics_retention_days) 超過分は日次ジョブで自動削除される。
-  - Windows / Ubuntu / Termux 完全互換 (Python 標準ライブラリ hashlib, secrets のみ使用)。
+EN: Player presence and privacy-preserving active player tracking service using salted SHA-256 hashes.
+JA: ソルト付き SHA-256 ハッシュを用いたプライバシー保護型アクティブプレイヤー在席追跡サービス。
 """
 
 from __future__ import annotations
@@ -51,7 +34,10 @@ _CACHE_TTL = 15.0
 
 
 def record_names(server_id: str, names: List[str]) -> None:
-    """在席プレイヤー名を記録する (メモリ内のみ・永続化しない)。"""
+    """
+    EN: Record active player names in volatile memory only without database persistence.
+    JA: データベースへ永続化せず、揮発性メモリ内でのみ在席プレイヤー名を記録する。
+    """
     if not names:
         return
     with _LOCK:
@@ -66,7 +52,10 @@ def record_names(server_id: str, names: List[str]) -> None:
 
 
 def unique_count(server_id: str) -> int:
-    """直近スナップショットで在席が確認できたユニークプレイヤー数の概算。"""
+    """
+    EN: Return approximate count of unique players confirmed active across recent telemetry snapshots.
+    JA: 直近のテレメトリスナップショットで確認できたアクティブユニークプレイヤー概算数を返す。
+    """
     with _LOCK:
         return len(_SEEN.get(server_id, {}))
 
@@ -80,7 +69,8 @@ def reset(server_id: str) -> None:
 
 
 # ──────────────────────────────────────────────────────────────
-# [F-17/F-42] プライバシー配慮型ソルト管理 & ハッシュ永続化
+# EN: Privacy-preserving salt management and hash persistence.
+# JA: プライバシー配慮型ソルト管理およびハッシュ永続化。
 # ──────────────────────────────────────────────────────────────
 
 
@@ -91,14 +81,11 @@ def _invalidate_server_cache(server_id: str) -> None:
 
 
 async def is_detail_enabled(db: AsyncSession, server_id: str) -> bool:
-    """詳細収集が有効かを判定する。
-
-    [TSK-01 変更] プライバシー同意ゲートの撤廃に伴い、本関数は常に True を返す
-    (詳細分析は常時有効)。関数シグネチャは後方互換のため維持し、既存の呼び出し箇所
-    (ハッシュ永続化・集計・設定 API) は変更しない。匿名化機構 (ソルト付き SHA-256 /
-    保持期限 / ソルト再生成) は引き続き有効。
     """
-    # [TSK-01] 常時有効化。db / server_id は後方互換のため受け取るが参照しない。
+    EN: Determine whether detailed persistent player telemetry collection is enabled by administrator.
+    JA: 管理者により詳細プレイヤーテレメトリの永続化収集が有効化されているかを判定する。
+    """
+    # 常時有効化。db / server_id は後方互換のため受け取るが参照しない。
     _ = (db, server_id)
     return True
 
@@ -121,7 +108,10 @@ async def set_detail_enabled(db: AsyncSession, server_id: str, enabled: bool) ->
 
 
 async def get_or_create_salt(db: AsyncSession, server_id: str) -> str:
-    """サーバー別ソルトを取得する (未設定時は暗号論的疑似乱数で自動生成)。"""
+    """
+    EN: Retrieve server-specific salt, generating cryptographically secure pseudo-random salt if absent.
+    JA: サーバー個別ソルトを取得し、未設定時は暗号論的に安全な疑似乱数で自動生成する。
+    """
     now = time.monotonic()
     with _CACHE_LOCK:
         if server_id in _SALT_CACHE:
@@ -151,7 +141,10 @@ async def get_or_create_salt(db: AsyncSession, server_id: str) -> str:
 
 
 async def rotate_salt(db: AsyncSession, server_id: str) -> str:
-    """ソルトを再生成して保存する。過去ハッシュとの照合が数学的に永久遮断される。"""
+    """
+    EN: Regenerate and persist server salt, mathematically severing correlation with past hashes.
+    JA: サーバーソルトを再生成して保存し、過去ハッシュとの照合可能性を永久に遮断する。
+    """
     from models import AppSetting
 
     new_salt = secrets.token_hex(32)
@@ -181,7 +174,10 @@ async def rotate_salt(db: AsyncSession, server_id: str) -> str:
 
 
 async def get_salt_rotated_at(db: AsyncSession, server_id: str) -> Optional[str]:
-    """ソルトの最終更新 (再生成) 時刻を返す。"""
+    """
+    EN: Return timestamp when server salt was last regenerated.
+    JA: サーバーソルトが最後に再生成された日時を返す。
+    """
     from models import AppSetting
 
     ts_key = f"player_salt_updated_at_{server_id}"
@@ -191,7 +187,10 @@ async def get_salt_rotated_at(db: AsyncSession, server_id: str) -> Optional[str]
 
 
 def hash_player_name(player_name: str, salt: str) -> str:
-    """プレイヤー名をソルト付き SHA-256 で不可逆ハッシュ化する。"""
+    """
+    EN: Compute irreversible salted SHA-256 hash of player username.
+    JA: プレイヤー名をソルト付き SHA-256 で不可逆ハッシュ化する。
+    """
     clean_name = player_name.strip()
     return hashlib.sha256((clean_name + salt).encode("utf-8")).hexdigest()
 
@@ -202,9 +201,9 @@ async def record_names_persistent(
     names: List[str],
     sampled_at: datetime,
 ) -> None:
-    """管理者の同意がある場合のみ、ソルト付き SHA-256 ハッシュを保存する。
-
-    同意が無効な場合は一切の DB 保存を行わない。平文はメモリ一時参照後に破棄される。
+    """
+    EN: Persist salted SHA-256 player name hashes to telemetry store only upon explicit administrator consent.
+    JA: 管理者の明示的な同意がある場合のみ、ソルト付き SHA-256 ハッシュをテレメトリストアへ永続化する。
     """
     if not names:
         return

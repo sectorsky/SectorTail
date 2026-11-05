@@ -1,24 +1,6 @@
-"""[今回追加] 実行時のアプリ全体設定リーダー (AUDIT-07 対応)。
-
-UI の「全体設定」画面で保存された値は DB の ``app_settings`` テーブルに
-格納されるが、バックエンドの各サービスは ``core.config.settings``
-(起動時に確定する .env 由来の静的値) しか参照していなかった。
-そのため UI で ``metrics_interval_seconds`` / ``backup_max_count`` /
-``auto_restart_on_crash`` を変更しても実行時の動作に一切反映されなかった。
-
-本モジュールは「DB 設定 → 環境変数 → コード既定値」の優先順位で
-値を解決するヘルパーを提供し、各サービスが実行時に DB を引きに行ける
-ようにする。
-
-設計方針:
-  - キャッシュ TTL はデフォルト 30 秒。設定画面から保存直後に
-    最大 30 秒の遅延で反映される (リアルタイム性と DB 負荷のバランス)。
-  - キャッシュの有効期限は ``invalidate_app_settings_cache()`` で
-    即時破棄できる (routers/settings.py の PATCH 成功時に呼ぶ)。
-  - DB 障害時は直前のキャッシュ値、それも無ければ .env / 既定値に
-    フォールバックするため、設定テーブル未作成の初回起動でも落ちない。
-  - 全て標準ライブラリ + SQLAlchemy (aiosqlite) のみで構成しており、
-    Windows / Ubuntu / Termux で同一コードパスで動作する。
+"""
+EN: Application settings helper reading configuration with DB-first, env-var fallback hierarchy.
+JA: DB優先、環境変数フォールバック階層で設定値を読み取るアプリケーション設定ヘルパー。
 """
 
 from __future__ import annotations
@@ -58,12 +40,18 @@ _DEFAULTS: dict[str, dict[str, str]] = {
 
 
 def invalidate_app_settings_cache() -> None:
-    """設定キャッシュを全破棄する (設定保存直後に呼ぶ)。"""
+    """
+    EN: Invalidate in-memory app settings cache immediately upon configuration updates.
+    JA: 設定更新時にインメモリアプリケーション設定キャッシュを即時破棄する。
+    """
     _cache.clear()
 
 
 async def _fetch_from_db(key: str) -> Optional[str]:
-    """DB の app_settings から値を取得する。失敗時は None。"""
+    """
+    EN: Fetch raw setting value string from database, returning None if absent or upon error.
+    JA: データベースから設定値文字列を取得し、未設定またはエラー時は None を返す。
+    """
     try:
         from database import AsyncSessionLocal
         from models import AppSetting
@@ -89,7 +77,10 @@ def _fallback_value(key: str) -> str:
 
 
 async def get_app_setting(key: str) -> str:
-    """設定値を文字列で返す。優先順位: DB(キャッシュ) → .env → 既定値。"""
+    """
+    EN: Retrieve string setting value following precedence: cached DB -> .env -> code default.
+    JA: キャッシュ済みDB設定 → .env → コード既定値の優先順位で設定文字列を取得する。
+    """
     now = time.monotonic()
     hit = _cache.get(key)
     if hit and (now - hit[1]) < _CACHE_TTL_SECONDS:
@@ -104,7 +95,10 @@ async def get_app_setting(key: str) -> str:
 
 
 async def get_app_setting_int(key: str, default: int) -> int:
-    """整数設定値を返す。変換不能時は default。"""
+    """
+    EN: Retrieve integer setting value, returning default value if parsing fails.
+    JA: 整数設定値を取得し、数値変換に失敗した場合は既定値を返す。
+    """
     raw = await get_app_setting(key)
     try:
         return int(str(raw).strip())
@@ -113,7 +107,10 @@ async def get_app_setting_int(key: str, default: int) -> int:
 
 
 async def get_app_setting_bool(key: str, default: bool) -> bool:
-    """真偽値設定を返す。"true/false/1/0/yes/no/on/off" を受理する。"""
+    """
+    EN: Retrieve boolean setting value, parsing common truthy and falsy strings.
+    JA: 一般的な真偽値文字列をパースして真偽値設定を取得する。
+    """
     raw = (await get_app_setting(key) or "").strip().lower()
     if raw in ("true", "1", "yes", "on"):
         return True

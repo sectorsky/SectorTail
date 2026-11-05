@@ -1,3 +1,11 @@
+"""
+EN: Mod and plugin search router integrating Modrinth and CurseForge.
+JA: ModrinthおよびCurseForgeと連携するMod・プラグイン検索ルーター。
+
+Provides search, project detail lookup, version resolution, dependency resolution,
+and automated installation endpoints for Minecraft mods and server plugins.
+"""
+
 import logging
 import os
 import re
@@ -29,7 +37,10 @@ def _get_mods_dir(server: MinecraftServer) -> str:
 
 
 def _get_installed_mod_names(server: MinecraftServer) -> Set[str]:
-    """サーバーにインストール済みのファイル名、ベース名、プレフィックスを小文字セットで返す"""
+    """
+    EN: Return lowercased filenames, base names, and prefixes of already installed mods/plugins.
+    JA: サーバーにインストール済みのファイル名、ベース名、プレフィックスを小文字セットで返す。
+    """
     st = (server.server_type or "").lower()
     dirs = [os.path.join(server.directory, "mods")]
     if st == "youer" or any(p in st for p in ("paper", "purpur", "spigot", "folia", "velocity", "bungeecord")):
@@ -378,8 +389,8 @@ async def resolve_dependencies(
     current_user: Annotated[User, Depends(require_server_permission("server.file.read"))],
 ):
     """
-    Given a list of dependencies, recursively resolves them to their primary file URLs
-    up to depth 3, and detects if they are already installed on the server.
+    EN: Recursively resolve mod dependencies up to depth 3 and check installation status.
+    JA: Mod依存関係を最大深さ3まで再帰的に解決し、サーバーへのインストール状況を判定する。
     """
     provider = body.get("provider", "modrinth")
     dependencies = body.get("dependencies", [])

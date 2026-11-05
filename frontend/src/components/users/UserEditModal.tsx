@@ -1,4 +1,10 @@
 'use client'
+
+/**
+ * EN: Modal dialog for editing user profiles, language preferences, roles, and granular permissions.
+ * JA: ユーザー基本情報、表示言語、ロール割り当て、および個別権限を編集するモーダルダイアログ。
+ */
+
 import { useEffect, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 import { X, Lock } from 'lucide-react'
@@ -10,7 +16,7 @@ import { extractErrorMessage } from '@/lib/utils'
 import type { Role, User } from '@/types'
 import UserRoleSelector from './UserRoleSelector'
 import UserPermissionPanel from './UserPermissionPanel'
-// [今回追加] MFA 管理タブ (他ユーザーの運用区分 / 強制解除。ユーザー管理画面からのみ、6.2)
+// EN: MFA management tab for admin controls. JA: 管理者用 MFA 運用区分・解除管理タブ。
 import UserMfaPanel from './UserMfaPanel'
 
 interface Props {
@@ -20,28 +26,8 @@ interface Props {
 }
 
 /**
- * ユーザー編集モーダル
- *
- * ▼ 過去の改修 (用語分離):
- *   - 「ロール」(管理者 / 一般ユーザーのドロップダウン) → 「アカウント種別 (account_type)」に改称。
- *   - 「割り当てられたロール」→ 「ロール (roles_section)」に改称。
- *   - 内部 state のキー `role` は API 互換性維持のためそのまま。
- *
- * ▼ 今回の改修:
- *   [仕様変更] 「アクセス可能サーバー」(ユーザー単位スコープ) セクションを削除。
- *     アクセス可能なサーバーの管理はロール単位のみで行う仕様に変更されたため、
- *     ユーザー管理画面からはサーバー直接指定の UI / API 呼び出しを撤廃した。
- *   [改修①] admin アカウント (アカウント種別=管理者) は常に全権限を保持するため、
- *     「ロール」セクションを操作不可 (参照専用) にする。
- *     保存時もロール割り当て API は呼ばない。
- *   [改修②] 保存ボタンに加えてキャンセルボタンを追加し、
- *     基本情報 / 個別権限のどちらのタブからも常に見えるよう、
- *     ボタン行をフォーム外 (タブ共通のフッター) に配置した。
- *   [改修⑥] 個別権限タブの保存タイミングを変更。
- *     「付与」押下時点では UserPermissionPanel 側で表示のみ更新し、
- *     このモーダルの保存ボタン押下時にまとめて API 保存する
- *     (onRegisterSave / onDirtyChange で連携)。
- *   文言はすべて i18n キー (ja_JP / en_US) 経由でハードコーディングなし。
+ * EN: User edit modal coordinating basic info, role selection, MFA policy, and permission grant tabs.
+ * JA: 基本情報、ロール選択、MFA 運用区分、および個別権限タブを統括するユーザー編集モーダル。
  */
 export default function UserEditModal({ user, onClose, onSaved }: Props) {
   const { t, availableLanguages } = useI18n()
@@ -56,7 +42,7 @@ export default function UserEditModal({ user, onClose, onSaved }: Props) {
     new_password: '',
   })
   const [submitting, setSubmitting] = useState(false)
-  // [改修①] アカウント種別が admin の場合はロール/スコープを操作不可にする。
+  // アカウント種別が admin の場合はロール/スコープを操作不可にする。
   // フォーム上で種別を切り替えた場合にも即時反映されるよう state から導出する。
   const isAdminUser = form.role === 'admin'
 
@@ -64,7 +50,7 @@ export default function UserEditModal({ user, onClose, onSaved }: Props) {
   // [今回追加] MFA 管理タブの表示可否 (mfa.policy.change / mfa.force_reset のいずれか)。
   // バックエンド側でも対象ユーザーの権限レベル制限が強制される (3.3 / 7.2)。
   const canSeeMfaTab = hasPermission('mfa.policy.change') || hasPermission('mfa.force_reset')
-  // [今回改修] 「基本情報」「個別権限」に加えて「MFA」タブを追加 (権限保持者のみ表示)。
+  // 「基本情報」「個別権限」に加えて「MFA」タブを追加 (権限保持者のみ表示)。
   const [activeTab, setActiveTab] = useState<'basic' | 'grants' | 'mfa'>('basic')
 
   const [allRoles, setAllRoles] = useState<Role[]>([])
@@ -73,7 +59,7 @@ export default function UserEditModal({ user, onClose, onSaved }: Props) {
   )
   const [rolesLoaded, setRolesLoaded] = useState(false)
 
-  // [改修⑥] 個別権限タブ (UserPermissionPanel) との連携。
+  // 個別権限タブ (UserPermissionPanel) との連携。
   // grantsSaveRef: 保存ボタン押下時に呼ぶ保留分の保存関数。
   // grantsDirty: 未保存の保留変更があるか (キャンセル時の破棄確認用)。
   const grantsSaveRef = useRef<(() => Promise<boolean>) | null>(null)
@@ -130,7 +116,7 @@ export default function UserEditModal({ user, onClose, onSaved }: Props) {
     }
     if (form.new_password) payload.password = form.new_password
     try {
-      // [改修⑥] 個別権限タブで保留された付与 / 削除を先に保存する。
+      // 個別権限タブで保留された付与 / 削除を先に保存する。
       // 失敗時はモーダルを閉じずに留まる (エラートーストは Panel 側で表示済み)。
       if (grantsSaveRef.current) {
         const grantsOk = await grantsSaveRef.current()
@@ -138,7 +124,7 @@ export default function UserEditModal({ user, onClose, onSaved }: Props) {
       }
       if (Object.keys(payload).length > 0) await userApi.update(user.id, payload)
 
-      // [改修①] admin は常に全権限を持つため、ロール割り当ては変更対象外
+      // admin は常に全権限を持つため、ロール割り当ては変更対象外
       // (UI も操作不可)。
       // [仕様変更] 「アクセス可能サーバー」はロール単位のみで管理するため、
       // ここでのユーザー単位スコープ保存は行わない。
@@ -161,7 +147,10 @@ export default function UserEditModal({ user, onClose, onSaved }: Props) {
     }
   }
 
-  /** [改修②] キャンセル: 個別権限の未保存変更がある場合のみ破棄確認を行う。 */
+  /**
+   * EN: Cancel handler prompting for discard confirmation if unsaved permission grants exist.
+   * JA: 個別権限の未保存変更が存在する場合に破棄確認を表示するキャンセルハンドラー。
+   */
   const handleCancel = () => {
     if (grantsDirty && !confirm(t('common.discard_confirm'))) return
     onClose()
@@ -197,10 +186,10 @@ export default function UserEditModal({ user, onClose, onSaved }: Props) {
           ))}
         </div>
 
-        {/* [改修②] 保存 / キャンセルボタンを両タブ共通にするため、
+        {/* 保存 / キャンセルボタンを両タブ共通にするため、
             フォーム (type=submit) をタブコンテンツ全体に広げ、
             ボタン行をタブ表示の外 (下部) に配置する。
-            [改修⑥] grants タブは display:none で DOM に残し、
+            grants タブは display:none で DOM に残し、
             タブ切替で保留中の個別権限 state が失われないようにする。 */}
         <form onSubmit={submit} className="flex-1 flex flex-col min-h-0">
           <div className={`overflow-y-auto flex-1 pr-1 pb-1 ${activeTab === 'grants' ? '' : 'hidden'}`}>
@@ -253,7 +242,7 @@ export default function UserEditModal({ user, onClose, onSaved }: Props) {
           </div>
 
           {/* [i18n] 旧「割り当てられたロール」→「ロール」
-              [改修①] admin は常に全権限を持つため操作不可 (参照専用) にし、
+              admin は常に全権限を持つため操作不可 (参照専用) にし、
               その旨のヒント (i18n) を表示する。 */}
           <div>
             <label className="block text-xs font-bold text-gray-500 mb-1">{t('users.roles_section_label')}</label>
@@ -287,7 +276,7 @@ export default function UserEditModal({ user, onClose, onSaved }: Props) {
           </div>
           </div>
 
-          {/* [改修②] 保存 / キャンセルボタン: 基本情報・個別権限の
+          {/* 保存 / キャンセルボタン: 基本情報・個別権限の
               どちらのタブでも常に表示される共通フッター。
               (ユーザー情報 + ロール + 個別権限の保留分をまとめて保存) */}
           <div className="pt-3 mt-2 flex-shrink-0 border-t border-pastel-blue/20 dark:border-dream-border flex gap-2">

@@ -1,4 +1,10 @@
-'use client'
+'use client';
+
+/**
+ * EN: System dashboard page displaying real-time server statuses, host resource usage, and quick actions.
+ * JA: リアルタイムサーバー稼働状態、ホストリソース使用率、およびクイック操作を表示するダッシュボードページ。
+ */
+
 import { useEffect, useState, useCallback } from 'react'
 import { motion } from 'framer-motion'
 import AppLayout from '@/components/layout/AppLayout'

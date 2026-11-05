@@ -1,4 +1,10 @@
 'use client'
+
+/**
+ * EN: Minecraft server instance list page (/servers) displaying server cards, creation, import, and deletion modals.
+ * JA: サーバーカード一覧、新規作成、インポート、および削除モーダルを提供するMinecraftサーバー一覧画面 (/servers)。
+ */
+
 import { useEffect, useState, useCallback, useRef } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -16,7 +22,10 @@ import toast from 'react-hot-toast'
 import { useI18n } from '@/contexts/I18nContext'
 import { extractErrorMessage } from '@/lib/utils'
 
-// ────────────────────────────── DeleteModal ──────────────────────────────────
+/**
+ * EN: Confirmation modal for deleting a Minecraft server instance.
+ * JA: Minecraftサーバーインスタンスの削除確認モーダル。
+ */
 function DeleteModal({
   server,
   onClose,
@@ -107,7 +116,10 @@ function DeleteModal({
   )
 }
 
-// ────────────────────────────── ServersPage ──────────────────────────────────
+/**
+ * EN: Servers list page component.
+ * JA: サーバー一覧ページコンポーネント。
+ */
 export default function ServersPage() {
   const { t } = useI18n()
   const searchParams = useSearchParams()

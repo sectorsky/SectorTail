@@ -1,11 +1,17 @@
 #!/data/data/com.termux/files/usr/bin/bash
+# ==============================================================================
+# EN: SectorTail production startup launcher and supervisor for Android Termux.
+# JA: Android Termux 向けSectorTail本番起動ランチャーおよびプロセス監視スクリプト。
+# ==============================================================================
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")"
-# Termux はシステム Python へ直接 pip install する構成のため .venv は使用しない
+# EN: Termux installs packages directly into system Python environment without .venv.
+# JA: Termux ではシステム Python へ直接パッケージを導入する構成のため .venv は使用しない。
 command -v uvicorn >/dev/null || { echo "Run ./setup-termux.sh first." >&2; exit 1; }
 
-# 環境設定ファイルの存在を確認・初回初期化
+# EN: Ensure configuration file exists; initialize from .env.example if missing.
+# JA: 環境設定ファイルの存在を確認し、未作成の場合は .env.example から初期化する。
 python scripts/init_env.py --quiet || true
 
 export HOST="${HOST:-0.0.0.0}"
@@ -23,7 +29,8 @@ NEXT_LOG_DIR="$LOG_DIR/server"
 mkdir -p "$NEXT_LOG_DIR"
 NEXT_LOG_FILE="$NEXT_LOG_DIR/nextjs.log"
 
-# 初回起動時に本番ビルド (.next) を確実に生成する
+# EN: Ensure Next.js production build (.next) is generated before starting.
+# JA: 起動前に Next.js 本番バンドル (.next) が確実にビルドされていることを保証する。
 ( cd frontend && NEXT_TELEMETRY_DISABLED=1 NODE_ENV=production npm run build )
 
 BACKEND_PID=""
@@ -74,6 +81,8 @@ on_signal() {
 
 trap on_signal INT TERM
 
+# EN: Termux production supervisor loop supporting seamless restarts upon update/rollback (exit 42).
+# JA: アップデート/ロールバック時のシームレスな再起動 (終了コード 42) をサポートする Termux 本番監視ループ。
 while true; do
   (
     cd frontend

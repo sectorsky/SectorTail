@@ -1,34 +1,6 @@
 """
-クラウド系の保存先アダプタ (S3 互換 / Google Drive / OneDrive / Dropbox)。
-
-- アップロード (大容量は multipart / createUploadSession / upload_session を使用)
-- ディレクトリ列挙 (ファイルマネージャー風 UI 用)
-- OAuth トークン更新
-- 接続確認
-
-修正:
-  - OAuth 系 (Google Drive / OneDrive / Dropbox) で access_token が無いまま
-    list_directory / upload_file / upload_temp_file が呼ばれた場合、
-    KeyError('access_token') が発生し、そのまま `/api/backup/destinations/browse` の
-    HTTPException detail として `'access_token'` という文言だけが UI に漏れる問題があった。
-    → 各所で明示的に `ValueError("OAuth access_token is not set...")` を raise。
-    → auth_state が `not_configured` / `expired` と判定できるよう、
-      `test_connection` も認証情報欠落時に丁寧な状態値を返す。
-  - 401 応答時は `auth_state="expired"` を返して UI で再ログインを促せるようにする。
-
-  --- 追加修正 (今回) ---
-  Google Drive の「マイドライブが空に見える／root しか出ない」問題を解消するため:
-   (1) `DriveStorageAdapter.DEFAULT_SCOPE` を、ユーザーのドライブ全体を参照可能な
-       `drive` スコープに拡張。従来の `drive.file` はアプリが作成したファイルしか
-       列挙できず、既存の「マイドライブ」配下が見えなかった。
-   (2) `list_directory` では、
-         - parent が未指定／"root"／"My Drive"／"mydrive" の場合は明示的に "root" に解釈
-         - `spaces=drive`・`supportsAllDrives=true`・`includeItemsFromAllDrives=true`
-         - `corpora=user` を指定して、マイドライブ + 共有ドライブの両方を安定して列挙
-         - `fields=files(id,name,mimeType,size,modifiedTime,parents)` を取り切って
-           UI 側で階層ナビゲーションを正しく行えるようにする。
-         - `BrowseResult.parent` に実際の親 ID を埋めて「上へ」ボタンを機能させる。
-   (3) ページングを実装 (Drive API は最大 1000 件 / ページ)。
+EN: Cloud storage destination adapters (S3 compatible, Google Drive, OneDrive, Dropbox).
+JA: クラウド系ストレージ保存先アダプタ（S3互換、Google Drive、OneDrive、Dropbox）。
 """
 
 from __future__ import annotations
@@ -64,16 +36,16 @@ _DRIVE_ROOT_DISPLAY_NAME = "My Drive"
 
 
 
-# 修正: OAuth 系で access_token 欠落を検知したときに出す共通メッセージ。
+# OAuth 系で access_token 欠落を検知したときに出す共通メッセージ。
 _NO_ACCESS_TOKEN_MSG = (
     "OAuth access_token is not set. Please complete OAuth login and save the destination configuration first."
 )
 
-# 修正: 「マイドライブ」「root」など、UI から渡されうる「ルート相当」の別名。
+# 「マイドライブ」「root」など、UI から渡されうる「ルート相当」の別名。
 #       いずれも Google Drive API では `"root"` という特別なエイリアスに解決する。
 _DRIVE_ROOT_ALIASES = {"", "root", "my drive", "mydrive", "/", "/root"}
 
-# 修正: Google Drive folder ID として使える文字は
+# Google Drive folder ID として使える文字は
 #       Base64-url セーフな ASCII のみ。
 #       以前の保存データ上、うっかり表示パスや日本語フォルダ名が
 #       remote_path / folder_id に動いていると、httpx が URL パスを
@@ -104,7 +76,10 @@ def _safe_url_segment(value: str) -> str:
 
 
 def _require_access_token(credentials: dict) -> str:
-    """OAuth 系アダプタで access_token の存在を担保する。"""
+    """
+    EN: Ensure that an OAuth access token exists in credentials and return it.
+    JA: 認証情報内にOAuthアクセストークンが存在することを保証して返す。
+    """
     token = credentials.get("access_token")
     if not token:
         # ValueError は /destinations/browse 側で HTTPException(400) に包まれる。
@@ -138,7 +113,7 @@ class S3StorageAdapter(BaseStorageAdapter):
     # ------------------------------------------------------------------
     async def test_connection(self) -> ConnectionTestResult:
         start = time.monotonic()
-        # 修正: 必須 credential が抜けている場合は not_configured を返す
+        # 必須 credential が抜けている場合は not_configured を返す
         for key in self.required_credentials:
             if not self.credentials.get(key):
                 return ConnectionTestResult(False, f"missing credential: {key}", 0, "not_configured")
@@ -160,7 +135,7 @@ class S3StorageAdapter(BaseStorageAdapter):
             return ConnectionTestResult(False, str(exc), 0, "error")
 
     async def list_directory(self, path: str | None = None) -> BrowseResult:
-        # 修正: 必須 credential 欠落時は ValueError にして上位で 400 Bad Request にする
+        # 必須 credential 欠落時は ValueError にして上位で 400 Bad Request にする
         for key in self.required_credentials:
             if not self.credentials.get(key):
                 raise ValueError(f"S3 credential is missing: {key}")
@@ -237,7 +212,7 @@ class S3StorageAdapter(BaseStorageAdapter):
             location, remote_size = await asyncio.to_thread(_run)
         except Exception as exc:  # noqa: BLE001
             return UploadResult(False, "", False, f"s3 upload error: {exc}")
-        # 修正 (不具合 ⑥): post-upload verification を success と直結させる。
+        # post-upload verification を success と直結させる。
         verified = remote_size == size
         if not verified:
             return UploadResult(
@@ -267,7 +242,7 @@ class DriveStorageAdapter(BaseStorageAdapter):
 
     AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
     TOKEN_URL = "https://oauth2.googleapis.com/token"
-    # 修正: マイドライブ全体を列挙できるよう、`drive` (full access) を既定スコープにする。
+    # マイドライブ全体を列挙できるよう、`drive` (full access) を既定スコープにする。
     #       旧: "https://www.googleapis.com/auth/drive.file"  ← アプリ作成ファイルしか見えない
     #       新: "https://www.googleapis.com/auth/drive"        ← マイドライブ全体を列挙・作成可
     DEFAULT_SCOPE = "https://www.googleapis.com/auth/drive"
@@ -288,7 +263,7 @@ class DriveStorageAdapter(BaseStorageAdapter):
         if candidate.lower() in _DRIVE_ROOT_ALIASES:
             return "root"
         if not _is_safe_drive_id(candidate):
-            # 以前保存された display_path (例: "My Drive / backups / サーバ1") が
+            # 保存された display_path (例: "My Drive / backups / サーバ1") が
             # 誤って folder_id フィールドに流れ込んだケースや、
             # 日本語フォルダ名がセットされていたケースに備えて、
             # ここで root に退避させる。
@@ -381,7 +356,7 @@ class DriveStorageAdapter(BaseStorageAdapter):
                 self.credentials["access_token"] = payload["access_token"]
             if payload.get("expires_in"):
                 self.credentials["expires_at"] = int(time.time()) + int(payload["expires_in"])
-            # 修正: Google は refresh レスポンスで refresh_token を返さないことが多い。
+            # Google は refresh レスポンスで refresh_token を返さないことが多い。
             #       返ってきたときだけ上書きし、それ以外は既存を保つ。
             if payload.get("refresh_token"):
                 self.credentials["refresh_token"] = payload["refresh_token"]
@@ -396,7 +371,7 @@ class DriveStorageAdapter(BaseStorageAdapter):
         if not token:
             return ConnectionTestResult(False, "missing access_token", 0, "not_configured")
         folder_id = self._normalize_parent(self.remote_path, self.credentials) or "root"
-        # 修正: folder_id に万一ユニコードが混ざると httpx が
+        # folder_id に万一ユニコードが混ざると httpx が
         #       'ascii' codec エラーを起こすため、パーセントエンコードしておく。
         url = f"https://www.googleapis.com/drive/v3/files/{_safe_url_segment(folder_id)}"
         start = time.monotonic()
@@ -423,7 +398,7 @@ class DriveStorageAdapter(BaseStorageAdapter):
           - 親 ID を entries の `parents[0]` から拾い、`BrowseResult.parent` に詰める
             (UI の「上へ」ナビゲーションを成立させるため)。
         """
-        # 修正: アクセストークン欠落時は丁寧なメッセージを投げる。
+        # アクセストークン欠落時は丁寧なメッセージを投げる。
         token = _require_access_token(self.credentials)
         parent = self._normalize_parent(path, self.credentials)
         if not parent:
@@ -435,7 +410,7 @@ class DriveStorageAdapter(BaseStorageAdapter):
         parent_of_parent: str | None = None
 
         page_token: str | None = None
-        # 修正: 表示用パスと親の表示パスを両方計算するためのキャッシュ。
+        # 表示用パスと親の表示パスを両方計算するためのキャッシュ。
         chain_cache: dict[str, dict[str, Any]] = {}
         current_display_path = _DRIVE_ROOT_DISPLAY_NAME
         parent_display_path = ""
@@ -499,7 +474,7 @@ class DriveStorageAdapter(BaseStorageAdapter):
                     params=params,
                     headers={"Authorization": f"Bearer {token}"},
                 )
-                # 修正: 401 はトークン期限切れとして扱う
+                # 401 はトークン期限切れとして扱う
                 if r.status_code == 401:
                     raise ValueError("Google Drive token expired (401). Please re-login.")
                 r.raise_for_status()
@@ -515,7 +490,7 @@ class DriveStorageAdapter(BaseStorageAdapter):
                             modified = datetime.fromisoformat(f["modifiedTime"].replace("Z", "+00:00")).timestamp()
                         except Exception:  # noqa: BLE001
                             modified = 0.0
-                    # 修正: 子エントリの display_path は
+                    # 子エントリの display_path は
                     #       「<current_display_path> / <name>」 として UI に出し、
                     #       フォルダ ID そのものは path として伝える。
                     name = f.get("name", "")
@@ -545,20 +520,20 @@ class DriveStorageAdapter(BaseStorageAdapter):
         )
 
     async def upload_file(self, file_path: str, md5: str, sha256: str) -> UploadResult:
-        # 修正: トークン欠落で UploadResult.success=False を返す
+        # トークン欠落で UploadResult.success=False を返す
         token = self.credentials.get("access_token")
         if not token:
             logger.warning("google_drive upload skipped: missing access_token")
             return UploadResult(False, "", False, _NO_ACCESS_TOKEN_MSG)
-        # 修正: 保存先 folder_id の取得順位を明確化。
+        # 保存先 folder_id の取得順位を明確化。
         #       1) credentials.folder_id (明示的に手入力されたフォルダ ID)
         #       2) target.remote_path / root_path_or_id (フォルダ選択 UI で選んだフォルダ ID)
         folder_id = self.credentials.get("folder_id") or (self.remote_path if self.remote_path else None)
-        # 修正: "root" 別名をそのまま `parents=[...]` に渡すと Drive API が 404 を返すため、
+        # "root" 別名をそのまま `parents=[...]` に渡すと Drive API が 404 を返すため、
         #       別名の場合は明示的に "root" に正規化しておく。
         if folder_id and str(folder_id).strip().lower() in _DRIVE_ROOT_ALIASES:
             folder_id = "root"
-        # 修正: 万一 folder_id に unsafe な値 (日本語 display_path など) が残っていた場合は
+        # 万一 folder_id に unsafe な値 (日本語 display_path など) が残っていた場合は
         #       システムトレースを付けてエラーを明示し、アップロードを中断する。
         if folder_id and folder_id != "root" and not _is_safe_drive_id(str(folder_id)):
             msg = "Google Drive folder_id is not a valid identifier. Re-select the destination folder via the picker."
@@ -588,7 +563,7 @@ class DriveStorageAdapter(BaseStorageAdapter):
         except Exception as exc:  # noqa: BLE001
             return UploadResult(False, "", False, str(exc))
         data = r.json() if r.content else {}
-        # 修正 (不具合 ⑥): HTTP 成功 + remote size 一致でのみ実保存成功と扱う。
+        # HTTP 成功 + remote size 一致でのみ実保存成功と扱う。
         http_ok = bool(r.is_success)
         verified = http_ok and int(data.get("size", 0)) == size
         if http_ok and verified:
@@ -631,7 +606,7 @@ class DriveStorageAdapter(BaseStorageAdapter):
             return r
 
     async def upload_temp_file(self, temp_path: str, directory: str) -> None:
-        # 修正: トークン欠落時は静かに何もしない (チェックサムマニフェスト保存は best-effort)
+        # トークン欠落時は静かに何もしない (チェックサムマニフェスト保存は best-effort)
         token = self.credentials.get("access_token")
         if not token:
             return
@@ -705,7 +680,7 @@ class OneDriveStorageAdapter(BaseStorageAdapter):
         return ConnectionTestResult(True, "onedrive ok", latency, "authenticated")
 
     async def list_directory(self, path: str | None = None) -> BrowseResult:
-        # 修正: access_token 欠落時の KeyError を ValueError に変更
+        # access_token 欠落時の KeyError を ValueError に変更
         token = _require_access_token(self.credentials)
         parent = path or self.credentials.get("folder_id") or ""
         if parent:
@@ -718,7 +693,7 @@ class OneDriveStorageAdapter(BaseStorageAdapter):
                 headers={"Authorization": f"Bearer {token}"},
                 params={"$top": 200, "$select": "id,name,size,folder,lastModifiedDateTime,parentReference"},
             )
-        # 修正: 401 もフレンドリーに
+        # 401 もフレンドリーに
         if r.status_code == 401:
             raise ValueError("OneDrive token expired (401). Please re-login.")
         r.raise_for_status()
@@ -741,7 +716,7 @@ class OneDriveStorageAdapter(BaseStorageAdapter):
         return BrowseResult(current=parent or "root", parent=parent_id, entries=entries)
 
     async def upload_file(self, file_path: str, md5: str, sha256: str) -> UploadResult:
-        # 修正: アクセストークン欠落チェック
+        # アクセストークン欠落チェック
         token = self.credentials.get("access_token")
         if not token:
             return UploadResult(False, "", False, _NO_ACCESS_TOKEN_MSG)
@@ -763,7 +738,7 @@ class OneDriveStorageAdapter(BaseStorageAdapter):
         except Exception as exc:  # noqa: BLE001
             return UploadResult(False, "", False, str(exc))
         data = r.json() if r.content else {}
-        # 修正 (不具合 ⑥): OneDrive も実書き込みサイズで成功判定する。
+        # OneDrive も実書き込みサイズで成功判定する。
         http_ok = bool(r.is_success)
         verified = http_ok and int(data.get("size", 0)) == size
         if http_ok and verified:
@@ -813,7 +788,7 @@ class OneDriveStorageAdapter(BaseStorageAdapter):
                 return r
 
     async def upload_temp_file(self, temp_path: str, directory: str) -> None:
-        # 修正: token 欠落時は何もしない (best-effort)
+        # token 欠落時は何もしない (best-effort)
         token = self.credentials.get("access_token")
         if not token:
             return
@@ -873,7 +848,7 @@ class DropboxStorageAdapter(BaseStorageAdapter):
         return ConnectionTestResult(True, "dropbox ok", latency, "authenticated")
 
     async def list_directory(self, path: str | None = None) -> BrowseResult:
-        # 修正: access_token 欠落時の KeyError を ValueError に変更
+        # access_token 欠落時の KeyError を ValueError に変更
         token = _require_access_token(self.credentials)
         folder = path if path is not None else (self.credentials.get("folder_path") or self.remote_path or "")
         folder = folder.strip("/")
@@ -905,7 +880,7 @@ class DropboxStorageAdapter(BaseStorageAdapter):
         return BrowseResult(current=folder, parent=parent, entries=entries)
 
     async def upload_file(self, file_path: str, md5: str, sha256: str) -> UploadResult:
-        # 修正: アクセストークン欠落チェック
+        # アクセストークン欠落チェック
         token = self.credentials.get("access_token")
         if not token:
             return UploadResult(False, "", False, _NO_ACCESS_TOKEN_MSG)
@@ -929,7 +904,7 @@ class DropboxStorageAdapter(BaseStorageAdapter):
         except Exception as exc:  # noqa: BLE001
             return UploadResult(False, "", False, str(exc))
         data = r.json() if r.content else {}
-        # 修正 (不具合 ⑥): Dropbox もサイズ一致を実保存成功の条件にする。
+        # Dropbox もサイズ一致を実保存成功の条件にする。
         http_ok = bool(r.is_success)
         verified = http_ok and int(data.get("size", 0)) == size
         if http_ok and verified:
@@ -997,7 +972,7 @@ class DropboxStorageAdapter(BaseStorageAdapter):
             raise RuntimeError("Dropbox session upload did not finish")
 
     async def upload_temp_file(self, temp_path: str, directory: str) -> None:
-        # 修正: token 欠落時は何もしない (best-effort)
+        # token 欠落時は何もしない (best-effort)
         token = self.credentials.get("access_token")
         if not token:
             return

@@ -1,13 +1,6 @@
 """
-スケジューラの単発イベント / 継続状態を覚えるインメモリトラッカー。
-
-要件: 単発イベントは発生時刻を持ち、継続状態は現在値・直前値・状態開始時刻・
-継続時間を持てるようにする。
-
-評価エンジンは本トラッカーを通じて
-  - 直前値 / 状態開始時刻 / 継続秒数 / イベント発生回数
-  - クールダウン / デバウンス / スロットリング
-を判定する。
+EN: In-memory state tracker recording one-shot trigger events and continuous metrics persistence.
+JA: 単発トリガーイベントおよび継続メトリクス状態を管理・評価するインメモリステートトラッカー。
 """
 
 from __future__ import annotations
@@ -18,7 +11,10 @@ from typing import Any, Deque, Optional
 
 
 class SchedulerStateTracker:
-    """プロセス内シングルトンとして利用する状態保持クラス。"""
+    """
+    EN: In-memory state repository tracking event occurrences and metric persistence.
+    JA: イベント発生履歴およびメトリクス継続状態を追跡するインメモリーリポジトリ。
+    """
 
     _instance: Optional["SchedulerStateTracker"] = None
 
@@ -45,9 +41,9 @@ class SchedulerStateTracker:
     # ---- 継続状態 -----------------------------------------------------------
 
     def update_continuous(self, server_id: str, kind: str, current_value: Any) -> dict[str, Any]:
-        """連続的に観測されるメトリクス値を更新する。
-
-        戻り値: {"prev": 旧値, "since": 状態開始時刻, "duration_seconds": int}
+        """
+        EN: Update continuously observed metric state and calculate sustained duration.
+        JA: 連続的に観測されるメトリクス状態を更新し、しきい値超過の継続時間を算出する。
         """
         now = datetime.now(timezone.utc)
         key = (server_id or "_global", kind)

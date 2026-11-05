@@ -1,24 +1,6 @@
-"""[今回追加: インポート刷新 Part 04] アーカイブ形式判定と安全性付き展開。
-
-要件 REQ-009 / REQ-010、全体編 §H-3 の確定シグネチャどおりに実装する。
-
-- detect_archive_format: 先頭シグネチャ優先・拡張子フォールバックで 6 形式
-  ("zip" / "7z" / "tar" / "tar.gz" / "tar.bz2" / "tar.xz") を判定する。
-  判定不能は ValueError (呼び出し側で 400 IMPORT_ARCHIVE_UNSUPPORTED)。
-- extract_archive: 危険エントリは safety.classify_member で "skip" と判定した
-  もののみ除外し ExtractReport.skipped / warnings に記録する (全体中断しない。
-  REQ-009)。ExtractLimits.max_extract_bytes (展開後上限) と max_ratio
-  (圧縮率) を強制し、超過時は ExtractTooLarge を送出する。
-
-展開バックエンド:
-  - ZIP: 標準 zipfile。メンバー名は _normalize_member_name (Shift_JIS 正規化。
-    services/server_import_service から import_engine 側へ移設。旧参照の
-    更新は Part 06) を適用する。
-  - 7z: Windows/Ubuntu は py7zr、Termux は services/sevenzip 経由の外部
-    7z コマンド (OS 分岐は platform_utils.is_termux())。
-  - tar 系: 標準 tarfile (展開前にメンバー検証)。
-
-重い処理はすべて asyncio.to_thread で逃がし、イベントループをブロックしない。
+"""
+EN: Archive format detection and safe extraction engine supporting zip, 7z, and tar archives with resource limits.
+JA: リソース上限検査を備えたzip、7z、tarアーカイブの形式判定および安全展開エンジン。
 """
 
 from __future__ import annotations
@@ -40,7 +22,7 @@ from services.import_engine.safety import classify_member
 
 logger = logging.getLogger(__name__)
 
-# 判定可能なアーカイブ形式 (§H-3 の 6 値)
+# 判定可能なアーカイブ形式 ( の 6 値)
 ARCHIVE_FORMATS: frozenset[str] = frozenset({"zip", "7z", "tar", "tar.gz", "tar.bz2", "tar.xz"})
 
 # 先頭シグネチャ → 圧縮形式 (tar かどうかは別途 ustar で確認する)
@@ -75,12 +57,9 @@ _TAR_MODES = {"tar": "r:", "tar.gz": "r:gz", "tar.bz2": "r:bz2", "tar.xz": "r:xz
 
 
 def _normalize_member_name(name: str) -> str:
-    """ZIP 内のファイル名を正規化する。
-
-    services/server_import_service._normalize_member_name からの移設 (Part 06 で
-    旧参照を更新する)。zipfile は UTF-8 フラグが無いエントリ名を CP437 で
-    デコードするため、Windows (日本語環境) で作成された ZIP の日本語名が
-    文字化けする。raw bytes に戻して UTF-8 → CP932 の順に再デコードを試みる。
+    """
+    EN: Normalize archive member path and decode encoding artifacts across UTF-8, CP437, and CP932.
+    JA: アーカイブエントリ名を正規化し、UTF-8、CP437、CP932にわたる文字コード化けを再デコードする。
     """
     try:
         raw = name.encode("cp437")
@@ -95,19 +74,30 @@ def _normalize_member_name(name: str) -> str:
 
 
 class ExtractLimits(NamedTuple):
+    """
+    EN: Resource extraction limit configuration for uncompressed byte size, entry counts, and compression ratio.
+    JA: 展開後バイトサイズ、エントリ数、および圧縮率に関するリソース展開上限設定。
+    """
     max_extract_bytes: int
     max_ratio: float
     chunk_size: int
 
 
 class ExtractReport(NamedTuple):
+    """
+    EN: Extraction summary report recording total members, skipped unsafe entries, and output directory.
+    JA: 総エントリ数、スキップされた危険エントリ、および出力先ディレクトリを記録する展開概要レポート。
+    """
     extracted_bytes: int
     skipped: list[dict]
     warnings: list[dict]
 
 
 class ExtractTooLarge(Exception):
-    """展開後上限または圧縮率の上限を超過した (呼び出し側で 413 IMPORT_TOO_LARGE)。"""
+    """
+    EN: Exception raised when uncompressed size or compression ratio exceeds configured safety limits.
+    JA: 展開後サイズまたは圧縮率が設定された安全上限を超過した場合に送出される例外。
+    """
 
     def __init__(self, reason: str, *, extracted: int = 0, limit: int = 0):
         super().__init__(reason)
@@ -117,11 +107,17 @@ class ExtractTooLarge(Exception):
 
 
 class ArchiveInvalid(Exception):
-    """アーカイブが破損している、または形式として読み取り不能 (呼び出し側で IMPORT_ARCHIVE_INVALID)。"""
+    """
+    EN: Exception raised when archive file is corrupted or unreadable under supported formats.
+    JA: アーカイブファイルが破損しているかサポート形式として読み取り不能な場合に送出される例外。
+    """
 
 
 def default_limits() -> ExtractLimits:
-    """設定 (§F-4) から既定の展開上限を組み立てる。"""
+    """
+    EN: Assemble default extraction limits from application configuration.
+    JA: アプリケーション設定から既定の展開上限を組み立てる。
+    """
     return ExtractLimits(
         max_extract_bytes=int(settings.IMPORT_MAX_EXTRACT_BYTES),
         max_ratio=float(settings.IMPORT_MAX_COMPRESSION_RATIO),
@@ -130,10 +126,9 @@ def default_limits() -> ExtractLimits:
 
 
 def detect_archive_format(path: Path, file_name: str) -> str:
-    """アーカイブ形式を判定する (シグネチャ優先・拡張子フォールバック)。
-
-    戻り値は "zip" / "7z" / "tar" / "tar.gz" / "tar.bz2" / "tar.xz" のいずれか。
-    判定不能な場合は ValueError を送出する (→ 400 IMPORT_ARCHIVE_UNSUPPORTED)。
+    """
+    EN: Detect archive format by inspecting magic bytes signature with extension fallback.
+    JA: マジックバイトシグネチャを検査し、拡張子フォールバックを用いてアーカイブ形式を判定する。
     """
     head = b""
     try:
@@ -173,6 +168,10 @@ def detect_archive_format(path: Path, file_name: str) -> str:
 
 
 def _format_from_extension(file_name: str) -> Optional[str]:
+    """
+    EN: Fallback archive format detector based on file extension.
+    JA: ファイル拡張子に基づいてアーカイブ形式をフォールバック判定する。
+    """
     lower = (file_name or "").lower()
     for suffix, fmt in _EXTENSION_MAP:
         if lower.endswith(suffix):
@@ -181,7 +180,10 @@ def _format_from_extension(file_name: str) -> Optional[str]:
 
 
 def _check_limits(total_declared: int, compressed_bytes: int, limits: ExtractLimits) -> None:
-    """展開後上限と圧縮率を検査する (REQ-008)。"""
+    """
+    EN: Validate cumulative uncompressed size and compression ratio against extraction safety limits.
+    JA: 累積展開後サイズおよび圧縮率を展開安全上限に照らして検証する。
+    """
     if total_declared > limits.max_extract_bytes:
         raise ExtractTooLarge("max_extract_bytes", extracted=total_declared, limit=limits.max_extract_bytes)
     if compressed_bytes > 0 and total_declared > int(compressed_bytes * limits.max_ratio):
@@ -189,7 +191,10 @@ def _check_limits(total_declared: int, compressed_bytes: int, limits: ExtractLim
 
 
 def _dest_for(dest_dir: Path, name: str) -> Optional[Path]:
-    """正規化済みメンバー名を展開先配下のパスへ解決する (多層防御)。"""
+    """
+    EN: Resolve normalized member path safely within target root directory preventing directory traversal.
+    JA: ディレクトリトラバーサルを防止しつつ正規化済みエントリ名を展開先ルート配下の安全なパスへ解決する。
+    """
     parts = [p for p in name.replace("\\", "/").split("/") if p not in ("", ".", "..")]
     if not parts:
         return None
@@ -197,6 +202,10 @@ def _dest_for(dest_dir: Path, name: str) -> Optional[Path]:
 
 
 def _skip_record(name: str, reason: str) -> dict:
+    """
+    EN: Helper to build a skipped entry record dictionary.
+    JA: スキップされた危険エントリの記録用辞書を生成するヘルパー。
+    """
     return {"code": "unsafe_entry", "path": name, "detail": reason}
 
 
@@ -206,6 +215,10 @@ def _skip_record(name: str, reason: str) -> dict:
 
 
 def _extract_zip_sync(archive_path: Path, dest_dir: Path, limits: ExtractLimits) -> ExtractReport:
+    """
+    EN: Synchronously extract zip archive members applying safety checks and limits.
+    JA: 安全性検査および展開上限を適用しながらzipアーカイブエントリを同期展開する。
+    """
     skipped: list[dict] = []
     warnings: list[dict] = []
     extracted_bytes = 0
@@ -263,7 +276,7 @@ def _extract_zip_sync(archive_path: Path, dest_dir: Path, limits: ExtractLimits)
             except (zipfile.BadZipFile, EOFError) as exc:
                 raise ArchiveInvalid(f"corrupt member in zip: {name} ({exc})") from exc
             extracted_bytes += int(info.file_size)
-            # アーカイブの実行属性を維持する (REQ-024)。無ければ触らない。
+            # アーカイブの実行属性を維持する ()。無ければ触らない。
             perm = (int(info.external_attr) >> 16) & 0o777
             if perm:
                 try:
@@ -279,6 +292,10 @@ def _extract_zip_sync(archive_path: Path, dest_dir: Path, limits: ExtractLimits)
 
 
 def _extract_tar_sync(archive_path: Path, dest_dir: Path, limits: ExtractLimits, fmt: str) -> ExtractReport:
+    """
+    EN: Synchronously extract tar archive members applying safety checks and limits.
+    JA: 安全性検査および展開上限を適用しながらtarアーカイブエントリを同期展開する。
+    """
     skipped: list[dict] = []
     warnings: list[dict] = []
     extracted_bytes = 0
@@ -359,7 +376,7 @@ def _extract_tar_sync(archive_path: Path, dest_dir: Path, limits: ExtractLimits,
             except (tarfile.TarError, EOFError) as exc:
                 raise ArchiveInvalid(f"corrupt member in tar: {name} ({exc})") from exc
             extracted_bytes += int(member.size)
-            # アーカイブの実行属性を維持する (REQ-024)
+            # アーカイブの実行属性を維持する ()
             if member.mode:
                 try:
                     os.chmod(dst, int(member.mode) & 0o777)
@@ -374,10 +391,9 @@ def _extract_tar_sync(archive_path: Path, dest_dir: Path, limits: ExtractLimits,
 
 
 def _extract_7z_py7zr(archive_path: Path, dest_dir: Path, limits: ExtractLimits) -> ExtractReport:
-    """Windows/Ubuntu 向け 7z 展開 (py7zr)。
-
-    py7zr の FileInfo は UNIX 属性・リンクターゲットを安定して公開しないため、
-    シンボリックリンクは保守的にすべてスキップする (REQ-009 のスキップ方式)。
+    """
+    EN: Extract 7z archive using py7zr library on Windows and Ubuntu environments.
+    JA: WindowsおよびUbuntu環境においてpy7zrライブラリを用いて7zアーカイブを展開する。
     """
     import py7zr  # Termux ではインストールされないため遅延 import
 
@@ -434,11 +450,9 @@ def _extract_7z_py7zr(archive_path: Path, dest_dir: Path, limits: ExtractLimits)
 
 
 def _extract_7z_termux(archive_path: Path, dest_dir: Path, limits: ExtractLimits) -> ExtractReport:
-    """Termux 向け 7z 展開 (services/sevenzip 経由の外部 7z コマンド)。
-
-    安全メンバーのみを targets として外部コマンドへ渡すことで、危険エントリを
-    スキップしつつ展開を継続する (REQ-009)。sevenzip.extract 内部でも
-    validate_archive_members による再検証が行われる (多層防御)。
+    """
+    EN: Extract 7z archive using external 7z command in Termux environment.
+    JA: Termux環境において外部7zコマンドを呼び出して7zアーカイブを展開する。
     """
     try:
         entries = sevenzip.list_entries(str(archive_path))
@@ -482,7 +496,7 @@ def _extract_7z_termux(archive_path: Path, dest_dir: Path, limits: ExtractLimits
 
 
 # ──────────────────────────────────────────────
-# 公開 API (§H-3 契約)
+# 公開 API ( 契約)
 # ──────────────────────────────────────────────
 
 
@@ -494,12 +508,9 @@ async def extract_archive(
     limits: ExtractLimits,
     password: None = None,
 ) -> ExtractReport:
-    """アーカイブを安全性チェック付きで展開する (REQ-009 / REQ-010)。
-
-    - 危険エントリはスキップし skipped/warnings に記録する (全体中断しない)。
-    - 展開後上限・圧縮率超過は ExtractTooLarge を送出する。
-    - 内部は asyncio.to_thread で実行し、イベントループをブロックしない。
-    - password は将来拡張用の予約引数 (現状は None のみ許容)。
+    """
+    EN: Asynchronously extract archive to destination directory with entry safety checks and resource bounds.
+    JA: エントリ安全性検査およびリソース境界を適用しながら展開先ディレクトリへアーカイブを非同期展開する。
     """
     if fmt not in ARCHIVE_FORMATS:
         raise ValueError(f"unsupported archive format: {fmt}")

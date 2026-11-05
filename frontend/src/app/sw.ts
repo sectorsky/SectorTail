@@ -1,3 +1,8 @@
+/**
+ * EN: Serwist service worker managing offline precaching, runtime asset caches, and push notifications.
+ * JA: オフライン事前キャッシュ、ランタイムキャッシュ、およびプッシュ通知を制御するSerwistサービスワーカー。
+ */
+
 import { defaultCache } from '@serwist/next/worker'
 import type { PrecacheEntry, SerwistGlobalConfig } from 'serwist'
 import { NetworkOnly, Serwist } from 'serwist'
@@ -18,7 +23,7 @@ const serwist = new Serwist({
   runtimeCaching: defaultCache,
 })
 
-// [TSK-03] ライセンス配信 API は常にネットワークから最新を取得させる。
+//  ライセンス配信 API は常にネットワークから最新を取得させる。
 // defaultCache より先に評価させるため addEventListeners() の前に登録する
 // (Serwist の runtimeCaching ルートより registerRoute() 直登録のルートが
 // 先に評価される)。これによりライセンス JSON 再生成後も SW キャッシュに

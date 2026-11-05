@@ -1,25 +1,6 @@
 """
-条件駆動プロファイルの発火ループ。
-
-旧 trigger_type=resource プロファイルの監視に加え、
-[AUDIT-01 修正] 新形式 (trigger_type='composite') で
-スケジュール種別が「条件 / 手動実行のみ」(schedule.kind == 'manual') の
-プロファイルも定期的に条件評価し、条件を満たした場合に能動的に
-発火 (execute_profile を呼び出す) するようにした。
-
-旧実装では ``_register_profile`` が manual プロファイルを
-「APScheduler ジョブ無し」として登録スキップするだけで、
-UI 上で条件 (CPU > 90% が 60 秒継続、プレイヤー参加 等) を設定しても
-それを評価して発火させるワーカーが存在しなかった (= 設定が沈黙していた)。
-本モジュールのループがその発火ディスパッチャの役割を担う。
-
-ポーリング周期は 10 秒 (CPU 負荷と応答性のバランス)。
-同一プロファイルの連続発火を防ぐため、プロファイル側の
-execution.max_runs_per_period / period_seconds と、
-評価後の tracker.mark_run (= _execute_profile 内で呼ばれる) に
-基づくクールダウンを利用する。
-
-scheduler_service.py を 300 行程度に保つために分離した。
+EN: Monitor and evaluation loop for resource-driven and conditional manual scheduler profiles.
+JA: リソース駆動型および条件付き手動スケジューラプロファイルを監視・評価するバックグラウンドループ。
 """
 
 from __future__ import annotations
@@ -49,8 +30,10 @@ async def monitor_legacy_resource_profiles(
     tracker: SchedulerStateTracker,
     execute_profile: Callable[[str], Awaitable[None]],
 ) -> None:
-    """旧 resource プロファイルと manual (条件駆動) プロファイルを
-    一定間隔でチェックする無限ループ。"""
+    """
+    EN: Background loop evaluating resource profiles and condition-driven manual profiles.
+    JA: リソースプロファイルおよび条件駆動手動プロファイルを定期評価するバックグラウンドループ。
+    """
     while is_running():
         try:
             from database import AsyncSessionLocal
@@ -67,7 +50,7 @@ async def monitor_legacy_resource_profiles(
                         # 旧形式 (後方互換)
                         await _check_legacy_resource(profile, tracker, execute_profile)
                     elif profile.trigger_type == "composite":
-                        # [AUDIT-01] 新形式の条件駆動 (manual) プロファイル
+                        #  新形式の条件駆動 (manual) プロファイル
                         await _check_manual_condition_profile(profile, tracker, execute_profile)
         except Exception as exc:  # noqa: BLE001
             logger.error("Resource/condition monitor error: %s", exc)
@@ -102,7 +85,10 @@ async def _check_legacy_resource(
 
 
 def _manual_target_server_ids(profile: Any, normalized: Any) -> list[str]:
-    """条件評価の対象となるサーバー ID 一覧を返す (空 = グローバル)。"""
+    """
+    EN: Return list of target server IDs for conditional profile evaluation (empty indicates global).
+    JA: 条件評価の対象となるサーバーID一覧を返す（空はグローバル対象を示す）。
+    """
     ids: list[str] = []
     if profile.server_id:
         ids.append(profile.server_id)
@@ -114,12 +100,9 @@ def _manual_target_server_ids(profile: Any, normalized: Any) -> list[str]:
 
 
 def _manual_cooldown_seconds(profile: Any, normalized: Any) -> int:
-    """manual プロファイルの再発火抑制時間を決定する。
-
-    優先順位:
-      1. execution.max_runs_per_period / period_seconds が設定されていれば
-         period_seconds をクールダウンとして使う。
-      2. それ以外は _MANUAL_MIN_COOLDOWN_SECONDS の下限。
+    """
+    EN: Determine refire cooldown duration in seconds for condition-driven manual profiles.
+    JA: 条件駆動手動プロファイルの再発火抑制クールダウン秒数を決定する。
     """
     period = int(getattr(normalized.execution, "period_seconds", 0) or 0)
     if period > 0:
@@ -132,8 +115,10 @@ async def _check_manual_condition_profile(
     tracker: SchedulerStateTracker,
     execute_profile: Callable[[str], Awaitable[None]],
 ) -> None:
-    """[AUDIT-01] schedule.kind == 'manual' のプロファイルの条件を評価し、
-    成立していれば発火する。"""
+    """
+    EN: Evaluate conditions for a manual trigger profile and dispatch execution if met.
+    JA: 手動トリガープロファイルの条件を評価し、満たされている場合に実行をディスパッチする。
+    """
     try:
         normalized = normalize_profile_config(profile.trigger_type, profile.trigger_config, profile.server_id)
     except Exception as exc:  # noqa: BLE001

@@ -1,9 +1,14 @@
 #!/data/data/com.termux/files/usr/bin/bash
+# ==============================================================================
+# EN: SectorTail development startup launcher for Android Termux.
+# JA: Android Termux 向けSectorTail開発サーバー起動ランチャー。
+# ==============================================================================
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 command -v uvicorn >/dev/null || { echo "Run ./setup-termux.sh first." >&2; exit 1; }
 
-# 環境設定ファイルの存在を確認・初回初期化
+# EN: Ensure configuration file exists; initialize from .env.example if missing.
+# JA: 環境設定ファイルの存在を確認し、未作成の場合は .env.example から初期化する。
 python scripts/init_env.py --quiet || true
 
 export HOST="${HOST:-0.0.0.0}" PORT="${PORT:-11443}" PYTHONPATH="${PYTHONPATH:-$PWD:$PWD/backend}" NODE_ENV="development"

@@ -1,4 +1,9 @@
-'use client'
+'use client';
+
+/**
+ * EN: Custom hook searching mods and plugins across Modrinth and CurseForge upstream APIs.
+ * JA: ModrinthおよびCurseForge上流APIを通じてModやプラグインを検索するカスタムフック。
+ */
 
 import { useState, useCallback, useEffect } from 'react'
 import Cookies from 'js-cookie'

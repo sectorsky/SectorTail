@@ -1,3 +1,8 @@
+"""
+EN: Tests for mod update checking, bulk upgrades, and configuration inspection.
+JA: Mod更新確認、一括アップグレード、および設定ファイル候補検出のテスト。
+"""
+
 import pytest
 from httpx import AsyncClient
 from models import MinecraftServer

@@ -1,29 +1,6 @@
 """
-スケジューラ「タスク」タブ拡張 第3回 — スケジュール制御タスクの実行ハンドラ。
-
-実装対象:
-  - schedule_enable  : 指定スケジューラープロファイルを有効化
-  - schedule_disable : 指定スケジューラープロファイルを無効化
-
-責務:
-  - SchedulerProfile.is_enabled を切り替える (DB 更新)
-  - 切替後に app.state.scheduler.reload_from_db() を呼び、APScheduler の
-    ジョブを実体反映する。
-  - 「自分自身を対象」とした場合:
-      * schedule_enable は no-op の成功扱い (= 既に動作中なので)
-      * schedule_disable は許容し、is_enabled=False を書き込む。
-        ただし現在実行中のステップ列 (= 今動いているこのタスク列) は
-        止めず、次回以降の発火を抑止する。
-        - これは reload_from_db() が「現在実行中のジョブ」をキャンセル
-          せず、scheduler.add_job/remove_all_jobs によって "次回スケジュール"
-          を再構築する性質を利用したもの。
-
-依存:
-  - ctx.profile (起動元の SchedulerProfile) — 自分自身判定に使用
-  - グローバル app.state.scheduler を参照するため、main.py 側で app.state を
-    パッケージ変数に晒さない場合は scheduler_service の global シングルトンを
-    使う。第2回までの設計に合わせ、ctx.profile から間接的に参照する経路を
-    使う実装としている。
+EN: Scheduler task handler for dynamic profile state management (enabling, disabling, and triggers).
+JA: プロファイル状態の動的管理（有効化、無効化、即時発火）を実行するスケジューラタスクハンドラ。
 """
 
 from __future__ import annotations
@@ -81,7 +58,10 @@ async def _set_enabled(
     target_profile_id: str,
     value: bool,
 ) -> tuple[bool, Optional[SchedulerProfile], str]:
-    """target_profile_id の is_enabled を value に更新。"""
+    """
+    EN: Update is_enabled state of a target scheduler profile.
+    JA: 対象スケジューラプロファイルのis_enabled状態を更新する。
+    """
     if not target_profile_id:
         return False, None, "target_profile_id_required"
     res = await db.execute(select(SchedulerProfile).where(SchedulerProfile.id == target_profile_id))

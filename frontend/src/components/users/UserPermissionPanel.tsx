@@ -1,4 +1,10 @@
 'use client'
+
+/**
+ * EN: Granular permission management panel for staged granting, revocation, and previewing effective rights.
+ * JA: 個別権限のステージング付与・削除および実効権限プレビューを提供する権限管理パネル。
+ */
+
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Lock, Plus, Trash2, Info } from 'lucide-react'
 import toast from 'react-hot-toast'
@@ -14,28 +20,28 @@ import type {
 
 interface Props {
   /**
-   * 編集モード: 既存ユーザー (個別権限の取得 / 付与 / 削除 API と連携)。
-   * 省略時は作成モード (ユーザー追加モーダルからの利用)。
+   * EN: Target user for edit mode, or omitted in creation preview mode.
+   * JA: 編集モード対象ユーザー（作成プレビュー時は省略）。
    */
   user?: User
-  /** admin アカウントは常に全権限を保持するため、参照専用 (編集不可) にする。 */
+  /**
+   * EN: Whether user is an admin account with permanent full access.
+   * JA: 管理者アカウントとして全権限を常時保持しているか（編集不可）。
+   */
   isAdminUser: boolean
   /**
-   * 作成モード専用: 作成フォームで選択中のロールが持つ権限キーの和集合。
-   * 個別権限はユーザー作成後にしか付与できないため、作成モードでは
-   * 「ロール由来で付与される権限のプレビュー」のみを表示する。
+   * EN: Union of permission keys derived from selected roles in creation mode.
+   * JA: 作成モードで選択されたロールに紐づく権限キーの集合（プレビュー用）。
    */
   createSelectedKeys?: ReadonlySet<string>
   /**
-   * [改修⑥] 未保存の変更 (追加 / 削除の保留) があるかどうかを親へ通知する。
-   * 親 (UserEditModal) はキャンセル時の破棄確認などに利用する。
+   * EN: Callback notifying parent modal of unsaved staged changes.
+   * JA: 未保存のステージング変更が存在するかを親モーダルへ通知するコールバック。
    */
   onDirtyChange?: (dirty: boolean) => void
   /**
-   * [改修⑥] 「付与」押下時点では画面表示のみを更新し、実際の保存は
-   * 親モーダルの保存ボタン押下時にまとめて行うため、親へ保存関数を登録する。
-   * 登録される関数は Promise<boolean> を返し、false の場合は保存失敗
-   * (親はモーダルを閉じずに留まる)。null で登録解除。
+   * EN: Registers the staged changes persistence function with the parent modal.
+   * JA: 親モーダルの保存トリガーにステージング変更の永続化関数を登録するコールバック。
    */
   onRegisterSave?: (fn: (() => Promise<boolean>) | null) => void
 }
@@ -47,9 +53,8 @@ interface ServerOption {
 }
 
 /**
- * [改修⑥] 保存前に「付与」ボタンで積み上げる保留中の個別権限。
- * tempId は画面表示上の識別子で、保存時に API へ送信されて初めて
- * 正式な grant id が払い出される。
+ * EN: Staged pending permission grant queued for batch persistence.
+ * JA: 一括保存用にステージングされた保留中の個別権限定義。
  */
 interface PendingGrant {
   tempId: string
@@ -61,38 +66,15 @@ interface PendingGrant {
 }
 
 /**
- * ユーザー編集 / 追加モーダル内の「個別権限」タブ。
- *
- * ロールでは表現できない例外対応として、ユーザーへ権限 (permission key) を
- * 直接 allow / deny できるようにする。
- *
- * 機能 (編集モード):
- *   - 個別権限の付与 (権限 / 許可・拒否 / 対象サーバー / 有効期限 / 理由)
- *   - 付与中の個別権限一覧と削除
- *   - 実効権限一覧 (ロール由来 + 個別由来の合成結果と由来ラベル)
- * 機能 (作成モード):
- *   - 個別権限の付与はユーザー作成後に行う旨の案内
- *   - 選択中ロールから付与される権限のプレビュー
- *
- * 優先順位ルール (バックエンド permission_service.py と同一):
- *   disabled 全拒否 > admin 全許可 > 個別 deny > 個別 allow > ロール由来 > 未設定 (拒否)
- *
- * ▼ 今回の改修 (改修⑥):
- *   - 「付与」ボタン (旧称: 個別権限を付与) を押した段階では API を呼ばず、
- *     画面上の一覧 (付与中一覧 / 実効権限プレビュー) のみを更新する。
- *     実際の保存 (POST / DELETE) は親モーダル下部の「保存」ボタン押下時に
- *     onRegisterSave で登録した関数経由でまとめて実行される。
- *   - 削除も同様に「削除予定」として保留し、保存ボタンで初めて反映される。
- *   - 保留中の追加行には「未保存」バッジ (common.unsaved) を表示し、
- *     保存タイミングの案内 (users.grants_pending_hint) を表示する。
- *   文言はすべて i18n キー (ja_JP / en_US) 経由でハードコーディングなし。
+ * EN: Dedicated panel for inspecting and staging granular user permission overrides.
+ * JA: ユーザーの個別権限オーバーライドを検査およびステージング管理する専用パネル。
  */
 export default function UserPermissionPanel({
   user, isAdminUser, createSelectedKeys, onDirtyChange, onRegisterSave,
 }: Props) {
   const { t } = useI18n()
   const { hasPermission } = useAuth()
-  // [改修③] 作成モード判定: user 未指定 = ユーザー追加モーダルからの利用。
+  // EN: Creation mode check when user is not yet created. JA: ユーザー作成前は作成モードと判定。
   const isCreateMode = !user
   const canManage = !isCreateMode && hasPermission('user.update') && !isAdminUser
 
@@ -111,7 +93,7 @@ export default function UserPermissionPanel({
   const [reason, setReason] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
-  // [改修⑥] 保存待ちの変更。付与は pendingAdds、削除は pendingDeletes に積み、
+  // 保存待ちの変更。付与は pendingAdds、削除は pendingDeletes に積み、
   // 親モーダルの保存ボタン押下時にまとめて API へ送信する。
   const [pendingAdds, setPendingAdds] = useState<PendingGrant[]>([])
   const [pendingDeletes, setPendingDeletes] = useState<Set<string>>(new Set())
@@ -126,7 +108,7 @@ export default function UserPermissionPanel({
   const load = async () => {
     try {
       if (isCreateMode) {
-        // [改修③] 作成モード: 個別権限 / 実効権限 API はユーザー ID が必要な
+        // 作成モード: 個別権限 / 実効権限 API はユーザー ID が必要な
         // ため呼ばず、権限マスタとサーバー一覧のみ取得する (プレビュー用)。
         const [p, s] = await Promise.all([roleApi.permissions(), serverApi.list()])
         setPermMaster(p.data as Permission[])
@@ -156,15 +138,17 @@ export default function UserPermissionPanel({
   const isScopedKey = isServerScopedPermission(permKey)
 
   /**
-   * [改修②④] 権限の表示名は各言語の説明文を使う。
-   * perm_desc.* i18n キーを優先し、未登録なら DB の description、
-   * それも無ければキー自体にフォールバックする (キーの直接表示は最終手段)。
+   * EN: Resolves localized display label for a permission object.
+   * JA: 権限オブジェクトの多言語化表示ラベルを解決する。
    */
   const permLabel = (p: Permission) => {
     const localized = t(`perm_desc.${p.key}`)
     return localized !== `perm_desc.${p.key}` ? localized : (p.description || p.key)
   }
-  /** キー文字列から説明文を引く (権限マスタ未取得キーにも対応)。 */
+  /**
+   * EN: Resolves localized display label directly from a permission key string.
+   * JA: 権限キー文字列から直接多言語化表示ラベルを解決する。
+   */
   const permLabelByKey = (key: string) => {
     const master = permMaster.find(p => p.key === key)
     if (master) return permLabel(master)
@@ -172,9 +156,12 @@ export default function UserPermissionPanel({
     return localized !== `perm_desc.${key}` ? localized : key
   }
 
-  // ── [改修⑥] 付与 / 削除は保留 (ステージング) のみ行う ─────────────
+  // EN: Staged local modifications for additions and deletions. JA: 追加・削除の保留（ステージング）状態管理。
 
-  /** 「付与」ボタン: API は呼ばず、保留リストへの追加と画面更新のみ行う。 */
+  /**
+   * EN: Stages a new permission grant into local pending state without immediate API call.
+   * JA: 即座に API を呼ばずローカル保留状態へ新規個別権限をステージング追加する。
+   */
   const stageAdd = () => {
     if (!permKey || !user || !canManage) return
     tempIdSeq.current += 1
@@ -190,25 +177,31 @@ export default function UserPermissionPanel({
     setScopeServerId(''); setExpiresAt(''); setReason('')
   }
 
-  /** 既存 grant の削除を「削除予定」として保留する (保存ボタンで確定)。 */
+  /**
+   * EN: Marks an existing permission grant for deletion upon batch save.
+   * JA: 一括保存時に削除対象となるよう既存権限の削除を保留する。
+   */
   const stageRemove = (grantId: string) => {
     if (!user || !confirm(t('users.grant_delete_confirm'))) return
     setPendingDeletes(prev => new Set(prev).add(grantId))
   }
 
-  /** 保留中の追加を取り消す (API 不要)。 */
+  /**
+   * EN: Removes a staged addition from pending queue.
+   * JA: 保留中の追加キューから指定項目を取り消す。
+   */
   const unstageAdd = (tempId: string) => {
     setPendingAdds(prev => prev.filter(p => p.tempId !== tempId))
   }
 
   const dirty = pendingAdds.length > 0 || pendingDeletes.size > 0
 
-  // [改修⑥] 未保存状態を親モーダルへ通知する (キャンセル時の破棄確認用)。
+  // EN: Notify parent modal of dirty state. JA: 未保存状態を親モーダルへ通知。
   useEffect(() => { onDirtyChange?.(dirty) }, [dirty, onDirtyChange])
 
   /**
-   * [改修⑥] 親モーダルの保存ボタンから呼ばれる保存関数。
-   * 保留中の削除 → 追加の順に API を実行し、全件成功時のみ true を返す。
+   * EN: Persists all staged additions and deletions sequentially via user API.
+   * JA: 保留中の削除および追加を API 経由で順次実行して永続化する。
    */
   const persistChanges = useCallback(async (): Promise<boolean> => {
     if (!user) return true
@@ -241,22 +234,24 @@ export default function UserPermissionPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user, pendingAdds, pendingDeletes, t])
 
-  // [改修⑥] 保存関数を親へ登録 / アンマウント時に解除する。
+  // EN: Register persist callback with parent. JA: 親モーダルへ保存関数を登録。
   useEffect(() => {
     onRegisterSave?.(persistChanges)
     return () => onRegisterSave?.(null)
   }, [onRegisterSave, persistChanges])
 
-  /** 表示用の付与中一覧: 既存 (削除予定を除く) + 保留中の追加。 */
+  /**
+   * EN: Computes visible active grants merging existing non-deleted grants with pending additions.
+   * JA: 削除保留を除く既存権限と追加保留中の権限を合成した表示用リストを算出する。
+   */
   const visibleGrants = useMemo(
     () => grants.filter(g => !pendingDeletes.has(g.id)),
     [grants, pendingDeletes],
   )
 
   /**
-   * [改修⑥] 実効権限プレビュー: サーバー取得値に保留中の変更を合成する。
-   * 変更のあるキーのみ再計算し、それ以外はサーバー取得値をそのまま表示する
-   * (あくまでプレビューであり、最終的な強制はバックエンドが行う)。
+   * EN: Merges staged grant overrides into effective permission preview calculations.
+   * JA: 実効権限プレビューの算出結果へステージング中の変更を合成する。
    */
   const mergedEffective = useMemo(() => {
     if (!dirty) return effective
@@ -337,7 +332,10 @@ export default function UserPermissionPanel({
     )
   }
 
-  /** [改修⑥] 保留中 (未保存) の変更につけるバッジ。 */
+  /**
+   * EN: Visual badge indicating unsaved pending modifications.
+   * JA: 未保存の変更が存在することを示す視覚バッジ。
+   */
   const pendingBadge = (
     <span className="text-[10px] font-black px-1.5 py-0.5 rounded whitespace-nowrap bg-amber-100 text-amber-700">
       {t('common.unsaved')}
@@ -345,12 +343,9 @@ export default function UserPermissionPanel({
   )
 
   /**
-   * [改修①] 入力項目のフィールドラベル。
-   * わかりにくい項目には「?」アイコンのツールチップ (title 属性) で補足を表示する。
+   * EN: Form field label accompanied by an interactive contextual tooltip.
+   * JA: コンテキスト補足ツールチップを備えた入力項目フィールドラベル。
    */
-  // [改修③] フィールドラベルのツールチップを、従来の「?」(title属性のみで
-  //   クリックしても何も表示されない) から、スケジューラと同デザインの
-  //   共有 Tooltip (i マーク、hover / focus / タップ対応) に統一する。
   const FieldLabel = ({ label, tip }: { label: string; tip?: string }) => (
     <label className="mb-1 flex flex-wrap items-center gap-1 text-xs font-bold text-gray-500">
       <span className="break-words">{label}</span>
@@ -360,8 +355,7 @@ export default function UserPermissionPanel({
 
   if (!loaded) return <p className="text-xs text-gray-400">{t('common.loading')}</p>
 
-  // ── [改修③] 作成モード: 個別権限の付与は作成後のみ可能なため、
-  //    案内 + 選択中ロールの権限プレビューを表示する。 ──────────────
+  // EN: Creation mode renders preview of role permissions only. JA: 作成モード時はロール由来権限プレビューのみ描画。
   if (isCreateMode) {
     const keys = Array.from(createSelectedKeys || [])
     return (
@@ -381,7 +375,7 @@ export default function UserPermissionPanel({
               {keys.map(k => (
                 <div key={k} className="flex items-center gap-2 px-2 py-1 rounded-lg text-xs">
                   <span className="w-2 h-2 rounded-full flex-shrink-0 bg-green-400" />
-                  {/* [改修②④] キーは表示せず説明文のみ (キーは title で確認可) */}
+                  {/* キーは表示せず説明文のみ (キーは title で確認可) */}
                   <span className="font-bold text-gray-700 dark:text-gray-200 flex-1 break-words" title={k}>
                     {permLabelByKey(k)}
                   </span>
@@ -404,13 +398,13 @@ export default function UserPermissionPanel({
       )}
 
       {/* ── 個別権限の付与フォーム ─────────────────────────── */}
-      {/* [改修⑥] 付与は API を呼ばず保留リストに積むだけに変更したため、
+      {/* 付与は API を呼ばず保留リストに積むだけに変更したため、
           親モーダルの保存フォームと入れ子にならないよう form ではなく
           div + type="button" で構成する。 */}
       <div className="space-y-2 border border-pastel-blue/20 dark:border-dream-border rounded-xl p-3">
         <label className="block text-xs font-bold text-gray-500">{t('users.grant_add_section')}</label>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          {/* [改修①] 権限 + ツールチップ / [改修②④] 選択肢は説明文のみ */}
+          {/* 権限 + ツールチップ / 選択肢は説明文のみ */}
           <div>
             <FieldLabel label={t('users.grant_field_permission')} tip={t('users.grant_field_permission_tip')} />
             <select value={permKey} onChange={e => { setPermKey(e.target.value); setScopeAll(true); setScopeServerId('') }}
@@ -421,7 +415,7 @@ export default function UserPermissionPanel({
               ))}
             </select>
           </div>
-          {/* [改修①] 許可 / 拒否 + ツールチップ */}
+          {/* 許可 / 拒否 + ツールチップ */}
           <div>
             <FieldLabel label={t('users.grant_field_effect')} tip={t('users.grant_field_effect_tip')} />
             <select value={effect} onChange={e => setEffect(e.target.value as 'allow' | 'deny')}
@@ -433,7 +427,7 @@ export default function UserPermissionPanel({
         </div>
         {/* スコープ: サーバー依存キーのみスコープ (対象サーバー) を選択可能にする。 */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          {/* [改修①] 対象サーバー + ツールチップ */}
+          {/* 対象サーバー + ツールチップ */}
           <div>
             <FieldLabel label={t('users.grant_field_scope')} tip={t('users.grant_field_scope_tip')} />
             <select value={scopeAll ? '*' : scopeServerId}
@@ -448,7 +442,7 @@ export default function UserPermissionPanel({
               ))}
             </select>
           </div>
-          {/* [改修①] 有効期限 + ツールチップ */}
+          {/* 有効期限 + ツールチップ */}
           <div>
             <FieldLabel label={t('users.grant_field_expires')} tip={t('users.grant_field_expires_tip')} />
             <input type="datetime-local" value={expiresAt}
@@ -460,7 +454,7 @@ export default function UserPermissionPanel({
         {!isScopedKey && permKey && (
           <p className="text-[11px] text-gray-400">{t('users.grant_scope_global_only_hint')}</p>
         )}
-        {/* [改修①] 理由 (監査用メモ) + ツールチップ */}
+        {/* 理由 (監査用メモ) + ツールチップ */}
         <div>
           <FieldLabel label={t('users.grant_field_reason')} tip={t('users.grant_field_reason_tip')} />
           <input type="text" value={reason} onChange={e => setReason(e.target.value)}
@@ -469,7 +463,7 @@ export default function UserPermissionPanel({
         </div>
         {canManage && (
           <div className="flex flex-wrap items-center gap-2">
-            {/* [改修⑥] ボタン名を「付与」に改称。押下時点では表示のみ更新し、
+            {/* ボタン名を「付与」に改称。押下時点では表示のみ更新し、
                 保存は親モーダル下部の保存ボタンで行う旨の案内を併記する。 */}
             <button type="button" onClick={stageAdd} disabled={submitting || !permKey}
               className="btn-puffy px-4 py-2 text-gray-700 font-bold text-sm flex items-center gap-2 disabled:opacity-60">
@@ -493,7 +487,7 @@ export default function UserPermissionPanel({
                 <span className={`text-[10px] font-black px-1.5 py-0.5 rounded ${g.effect === 'deny' ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}`}>
                   {g.effect === 'deny' ? t('users.grant_effect_deny') : t('users.grant_effect_allow')}
                 </span>
-                {/* [改修②④] キーは表示せず説明文のみ (キーは title で確認可) */}
+                {/* キーは表示せず説明文のみ (キーは title で確認可) */}
                 <span className="font-bold text-gray-700 dark:text-gray-200 flex-1 break-words" title={g.permission_key}>
                   {permLabelByKey(g.permission_key)}
                 </span>
@@ -514,7 +508,7 @@ export default function UserPermissionPanel({
                 )}
               </div>
             ))}
-            {/* [改修⑥] 保留中の追加行 (未保存バッジ付き。× で取り消し可) */}
+            {/* 保留中の追加行 (未保存バッジ付き。× で取り消し可) */}
             {pendingAdds.map(p => (
               <div key={p.tempId} className="flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs bg-amber-50/60 dark:bg-amber-900/10">
                 <span className={`text-[10px] font-black px-1.5 py-0.5 rounded ${p.effect === 'deny' ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}`}>
@@ -546,7 +540,7 @@ export default function UserPermissionPanel({
       </div>
 
       {/* ── 実効権限一覧 (ロール由来 + 個別由来の合成結果) ──── */}
-      {/* [改修⑥] 保留中の変更を合成したプレビューを表示する
+      {/* 保留中の変更を合成したプレビューを表示する
           (最終的な強制は保存後にバックエンドが行う)。 */}
       <div>
         <label className="block text-xs font-bold text-gray-500 mb-1">{t('users.effective_section_label')}</label>
@@ -555,7 +549,7 @@ export default function UserPermissionPanel({
           {mergedEffective.map(ep => (
             <div key={ep.key} className="flex items-center gap-2 px-2 py-1 rounded-lg text-xs">
               <span className={`w-2 h-2 rounded-full flex-shrink-0 ${ep.allowed ? 'bg-green-400' : 'bg-gray-300'}`} />
-              {/* [改修②④] キーは表示せず説明文のみ (キーは title で確認可) */}
+              {/* キーは表示せず説明文のみ (キーは title で確認可) */}
               <span className="font-bold text-gray-700 dark:text-gray-200 flex-1 break-words" title={ep.key}>
                 {permLabelByKey(ep.key)}
               </span>

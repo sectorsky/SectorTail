@@ -1,4 +1,10 @@
-'use client'
+'use client';
+
+/**
+ * EN: In-app notification center page listing alerts, announcements, and task completion notices.
+ * JA: アラート、システムアナウンス、およびタスク完了通知を一覧表示する通知センターページ。
+ */
+
 import { useEffect, useState, useCallback } from 'react'
 import { Download, Search, Bell, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react'
 import { motion } from 'framer-motion'
@@ -10,11 +16,11 @@ import { useI18n } from '@/contexts/I18nContext'
 import { useAppSettings } from '@/contexts/SettingsContext'
 import { notificationApi, serverApi } from '@/lib/api'
 
-// 修正 (不具合 ②⑨):
+// 修正 (問題⑨):
 //   通知一覧でも `i18n:<key>?<params>` 形式を翻訳し、
 //   `__other__` 等のプロファイル内部キーを「その他」へ展開する。
 //
-// 修正 (今回 — 不具合②: 内部進捗表示):
+// 修正 (今回 — 問題: 内部進捗表示):
 //   通知 detail JSON の sub_progress / sub_label_key / sub_eta_seconds /
 //   task_index / task_total を、リスト表示でもサブバーとして見せる。
 const NOTIFICATION_LEGACY_OTHER = new Set(['その他', 'Other', 'Otros', '其他', '기타'])
@@ -178,7 +184,7 @@ export default function NotificationsPage() {
           </div>
           <select value={filters.type} onChange={(e) => setFilters((f) => ({ ...f, type: e.target.value }))} className="rounded-xl border-2 border-pastel-blue/40 px-4 py-2.5 focus:outline-none dark:border-dream-border dark:bg-dream-surface dark:text-white">
             <option value="">{t('notifications.filter_all_types')}</option>
-            {/* [今回改修] ハードコードされていた英語の種別名を i18n キー化し、
+            {/*  ハードコードされていた英語の種別名を i18n キー化し、
                 セキュリティ通知 (type=security) を追加 */}
             <option value="backup">{t('notifications.type_backup')}</option>
             <option value="restore">{t('notifications.type_restore')}</option>
@@ -189,7 +195,7 @@ export default function NotificationsPage() {
           </select>
           <select value={filters.status} onChange={(e) => setFilters((f) => ({ ...f, status: e.target.value }))} className="rounded-xl border-2 border-pastel-blue/40 px-4 py-2.5 focus:outline-none dark:border-dream-border dark:bg-dream-surface dark:text-white">
             <option value="">{t('notifications.filter_all_status')}</option>
-            {/* [今回改修] ハードコードされていた英語のステータス名を i18n キー化 */}
+            {/*  ハードコードされていた英語のステータス名を i18n キー化 */}
             <option value="running">{t('notifications.status_running')}</option>
             <option value="success">{t('notifications.status_success')}</option>
             <option value="failed">{t('notifications.status_failed')}</option>
@@ -234,7 +240,7 @@ export default function NotificationsPage() {
                       </div>
                       <p className="mt-1 break-all text-sm text-gray-600 dark:text-gray-300">{translateNotifText(notification.message)}</p>
 
-                      {/* 不具合②: メイン進捗 (全体) + サブ進捗 (現在タスク内部) */}
+                      {/* 問題: メイン進捗 (全体) + サブ進捗 (現在タスク内部) */}
                       {(notification.status === 'running' || showSub) && (
                         <div className="mt-2 space-y-2">
                           <div className="space-y-1">

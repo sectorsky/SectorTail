@@ -1,21 +1,19 @@
 #!/data/data/com.termux/files/usr/bin/bash
-# SectorTail Termux bootstrap. This file is intentionally Termux-only.
-#
-# tzdata: Android (Termux) にはシステムの IANA タイムゾーン DB がないため
-# requirements-termux.txt 経由で tzdata を導入。
-# OpenJDK: Minecraft の要求バージョンに応じて利用可能な JDK パッケージを探索。
-# Termux ではシステム site-packages への直接インストール運用を行います。
+# ==============================================================================
+# EN: SectorTail environment bootstrap script for Android Termux environments.
+# JA: Android Termux 環境向けSectorTail環境セットアップスクリプト。
+# ==============================================================================
 set -euo pipefail
 ROOT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 
+# EN: Update package catalog and install required system utilities and build tools.
+# JA: パッケージカタログを更新し、必要なシステムユーティリティおよびビルドツールを導入する。
 pkg update -y
 pkg install -y python python-psutil nodejs-lts 7zip clang make pkg-config
 
 # ---------------------------------------------------------------------------
-# OpenJDK インストール (フォールバックチェーン)
-# ---------------------------------------------------------------------------
-#   Minecraft 26.1+ は Java 25 以上を要求。Termux の pkg に収載されている
-#   バージョンに応じて順次試行します。
+# EN: OpenJDK installation with fallback search chain across available versions.
+# JA: 利用可能なバージョンに応じた OpenJDK パッケージの探索とインストール。
 # ---------------------------------------------------------------------------
 JDK_INSTALLED=""
 for jdk in openjdk-25 openjdk-24 openjdk-23 openjdk-21; do
@@ -34,20 +32,18 @@ if [ -z "$JDK_INSTALLED" ]; then
 fi
 
 if [ "$JDK_INSTALLED" != "openjdk-25" ]; then
-  printf '\n[SectorTail] NOTE: Minecraft 26.1+ requires Java 25 or newer.\n' >&2
-  printf '  This machine has %s installed. It is enough for Minecraft up to the version\n' "${JDK_INSTALLED:-<none>}" >&2
-  printf '  supported by that JDK, but Minecraft 26.1+ servers will refuse to start\n' >&2
-  printf '  until openjdk-25 becomes available on Termux (or is installed manually).\n' >&2
-  printf '  Once available, run:  pkg install openjdk-25\n\n' >&2
+  printf '\n[SectorTail] NOTE: Modern Minecraft versions require newer Java runtimes.\n' >&2
+  printf '  This machine has %s installed. Servers will run up to the supported version.\n' "${JDK_INSTALLED:-<none>}" >&2
 fi
 
+# EN: Install Python backend requirements directly into Termux site-packages.
+# JA: Termux のシステム site-packages に直接バックエンド依存パッケージをインストールする。
 python -m pip install --upgrade pip setuptools wheel
 python -m pip install -r "$ROOT_DIR/backend/requirements-termux.txt"
 ( cd "$ROOT_DIR/frontend" && npm install )
 
-# ---------------------------------------------------------------------------
-# 環境設定 (.env) の生成 (既存 .env は保護され、安全な SECRET_KEY が割り当てられます)
-# ---------------------------------------------------------------------------
+# EN: Initialize .env configuration file on first setup with secure random SECRET_KEY.
+# JA: 初回セットアップ時に安全な SECRET_KEY を自動生成して .env を作成する (既存 .env は保護)。
 python "$ROOT_DIR/scripts/init_env.py"
 
 printf '\nSetup completed. Start SectorTail with:\n  ./start-termux-dev.sh\n# For production, use ./start-termux-prod.sh\n'

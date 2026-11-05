@@ -1,29 +1,6 @@
 """
-バックアップ履歴・リストア候補生成サービス。
-
-==============================================================================
-今回 (バックアップ履歴の上書き・重複表示問題) の主要修正点
-==============================================================================
-
-旧 ``backup_service.list_backups`` は、 ``checksum_sha256`` (空ならば
-``profile_id + name + format``) をキーに「同じバックアップが複数の保存先に
-存在する場合に履歴行を集約する」ロジックを持っていた。
-
-しかし、現在の実装では:
-
-  * 1 回のバックアップ実行 = 1 行 ``Backup`` レコード
-  * ``profile.storage_targets`` で構成された外部保存先は、
-    ``Backup`` レコードと **同じ row** に対する候補として
-    ``_profile_destination_sources()`` で都度生成される
-
-という設計のため、「複数の保存先がある場合に履歴 row が複数発生する」
-ケースは存在しない。にもかかわらず ``_aggregate_key`` で集約していたため、
-checksum が偶然一致した (あるいは将来空欄のまま記録された) 場合に、
-新規 row が既存カードへ **マージ** され、最新カードが上書きされたように
-見える + リストア候補に複数バックアップ実体が混在する不具合が出ていた。
-
-修正: 集約をやめ、各 ``Backup`` row を 1 つの履歴カードとして必ず返す。
-``Backup.id`` がそのカードの安定キーとなり、React の key にも使える。
+EN: Backup history service managing un-aggregated records, storage source discovery, and health checks.
+JA: 非集約バックアップ履歴レコード、外部ストレージ先検出、および存在確認を管理する履歴サービス。
 """
 
 from __future__ import annotations
@@ -69,7 +46,10 @@ def _join_remote(root: str, name: str) -> str:
 
 
 def _strip_internal_fields(source: dict[str, Any]) -> dict[str, Any]:
-    """UI に返す前に、内部用 (credentials 同梱) フィールドを落とす。"""
+    """
+    EN: Remove sensitive credential and internal connection fields prior to returning API responses.
+    JA: API レスポンス返却前に、認証情報や内部接続用フィールドを安全に除去する。
+    """
     return {k: v for k, v in source.items() if not k.startswith("_")}
 
 
@@ -85,9 +65,9 @@ def _apply_existence(source: dict[str, Any], result: ExistenceResult) -> dict[st
 # Source ビルダ
 # ---------------------------------------------------------------------------
 def _local_source(item: Any) -> dict[str, Any] | None:
-    """ローカル保存実体 1 件分を 1 source として生成する。
-
-    実体がなくても UI に「削除済み」を伝えるため source 自体は返す。
+    """
+    EN: Construct source descriptor dictionary for locally stored backup archive entity.
+    JA: ローカルに保存されたバックアップ実体用のストレージソース記述子辞書を生成する。
     """
     path = getattr(item, "path", "") or ""
     if not path:
@@ -111,10 +91,9 @@ def _profile_destination_sources(
     file_name: str,
     fmt: str,
 ) -> list[dict[str, Any]]:
-    """``BackupProfile.storage_targets`` から外部保存先候補を生成する。
-
-    ``available`` の初期値は ``None`` (未確認)。 ``check_existence`` 段階で
-    並列に書き換える。
+    """
+    EN: Resolve remote external storage destinations configured on backup profile.
+    JA: バックアッププロファイルに設定された外部保存先ストレージ候補一覧を解決する。
     """
     targets = StorageService.normalize_targets(profile_targets_raw)
     sources: list[dict[str, Any]] = []
@@ -160,7 +139,10 @@ def _profile_destination_sources(
 # 履歴一覧
 # ---------------------------------------------------------------------------
 def _build_entry(item: Any, profile_targets_raw: str | None) -> dict[str, Any]:
-    """1 ``Backup`` row → 1 履歴エントリ (UI カード相当)。"""
+    """
+    EN: Assemble single UI backup card entry from Backup ORM entity with attached storage sources.
+    JA: ストレージソース群を紐付け、Backup ORM エンティティから単一の UI バックアップカードを生成する。
+    """
     sources: list[dict[str, Any]] = []
     local_src = _local_source(item)
     if local_src:
@@ -195,10 +177,9 @@ async def list_backups(
     *,
     check_existence: bool = False,
 ) -> list[dict[str, Any]]:
-    """バックアップ履歴を **集約せず 1 row = 1 カード** で返す。
-
-    ``check_existence=True`` 時は外部保存先の実存チェックも並列実行する。
-    並びは ``created_at DESC`` (最新が一番上)。
+    """
+    EN: Retrieve list of backup history entries in descending order without row aggregation.
+    JA: レコード集約を行わず、作成日時降順でバックアップ履歴エントリ一覧を取得する。
     """
     from models import Backup, BackupProfile
 
@@ -248,7 +229,10 @@ async def refresh_source_existence(
     backup_format: str,
     source: dict[str, Any],
 ) -> dict[str, Any]:
-    """1 件の source の存在チェックを再実行する。"""
+    """
+    EN: Re-verify physical existence for single storage source of target backup entry.
+    JA: 対象バックアップエントリの特定ストレージソースに対して実在チェックを再実行する。
+    """
     kind = (source or {}).get("kind") or "local"
     if kind == "local":
         path = (source or {}).get("remote_path") or backup_local_path or ""

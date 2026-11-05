@@ -1,15 +1,6 @@
-"""[SSOT] アプリケーション基本情報 (data/app-info.json) ロード機能のユニットテスト。
-
-検証項目:
-  1. 正常系:
-     - backend.core.config.APP_INFO, APP_NAME, APP_VERSION が期待通りの値を持つこと。
-     - name == "SectorTail", version == "0.0.1", copyright.holder == "SectorSky", year == 2026.
-     - license.spdx == "GPL-3.0-or-later".
-     - UTF-8 with BOM 付きファイルが正しくロードされること。
-  2. 異常系:
-     - ファイルが存在しない場合に RuntimeError が送出されること。
-     - 不正な JSON 構文の場合に RuntimeError が送出されること。
-     - 必須キー欠落・不正な型の場合に Pydantic 検証エラーに起因する RuntimeError が送出されること。
+"""
+EN: Unit tests for application metadata loader (data/app-info.json) and schema verification.
+JA: アプリケーション基本情報ロード機能およびスキーマ検証の単体テスト。
 """
 
 import json
@@ -28,7 +19,10 @@ from backend.core.config import (
 
 
 def test_app_info_constants():
-    """正本ファイル (data/app-info.json) からロードされた定数の値と型を検証。"""
+    """
+    EN: Verify values and types of constants loaded from Single Source of Truth app-info.json.
+    JA: SSOTファイル（app-info.json）からロードされた定数の値と型を検証する。
+    """
     assert APP_NAME == "SectorTail"
     assert APP_VERSION == "0.0.1"
     assert APP_INFO["name"] == "SectorTail"
@@ -48,7 +42,10 @@ def test_app_info_constants():
 
 
 def test_app_info_pydantic_schema_validation():
-    """AppInfoConfig モデルで正常な辞書が検証できること。"""
+    """
+    EN: Validate valid dictionary payloads against AppInfoConfig Pydantic model.
+    JA: AppInfoConfigモデルで正常な辞書が検証できることを確認する。
+    """
     cfg = AppInfoConfig.model_validate(APP_INFO)
     assert cfg.name == "SectorTail"
     assert cfg.version == "0.0.1"
@@ -56,7 +53,10 @@ def test_app_info_pydantic_schema_validation():
 
 
 def test_load_app_info_utf8_bom(monkeypatch, tmp_path: Path):
-    """UTF-8 BOM 付きファイルでも正常にロードできること。"""
+    """
+    EN: Verify that app-info.json files with UTF-8 BOM are loaded correctly.
+    JA: UTF-8 BOM付きファイルでも正常にロードできることを検証する。
+    """
     bom_file = tmp_path / "app-info-bom.json"
     content = json.dumps(APP_INFO, ensure_ascii=False)
     bom_file.write_bytes(b"\xef\xbb\xbf" + content.encode("utf-8"))
@@ -68,7 +68,10 @@ def test_load_app_info_utf8_bom(monkeypatch, tmp_path: Path):
 
 
 def test_load_app_info_missing_file(monkeypatch, tmp_path: Path):
-    """ファイルが存在しない場合に RuntimeError が発生すること。"""
+    """
+    EN: Verify that RuntimeError is raised when app-info.json is missing.
+    JA: app-info.jsonが存在しない場合にRuntimeErrorが発生することを検証する。
+    """
     missing_file = tmp_path / "non_existent.json"
     monkeypatch.setattr(config, "_APP_INFO_FILE", missing_file)
 
@@ -77,7 +80,10 @@ def test_load_app_info_missing_file(monkeypatch, tmp_path: Path):
 
 
 def test_load_app_info_invalid_json(monkeypatch, tmp_path: Path):
-    """JSON 構文不正の場合に RuntimeError が発生すること。"""
+    """
+    EN: Verify that RuntimeError is raised when app-info.json contains invalid JSON syntax.
+    JA: JSON構文不正の場合にRuntimeErrorが発生することを検証する。
+    """
     broken_file = tmp_path / "broken.json"
     broken_file.write_text("{ broken json: true ", encoding="utf-8")
     monkeypatch.setattr(config, "_APP_INFO_FILE", broken_file)
@@ -87,7 +93,10 @@ def test_load_app_info_invalid_json(monkeypatch, tmp_path: Path):
 
 
 def test_load_app_info_missing_required_key(monkeypatch, tmp_path: Path):
-    """必須フィールド (例: license, copyright) が欠落している場合に RuntimeError が発生すること。"""
+    """
+    EN: Verify that RuntimeError is raised when required keys are missing from app-info.json.
+    JA: 必須フィールドが欠落している場合にRuntimeErrorが発生することを検証する。
+    """
     invalid_data = {
         "name": "SectorTail",
         "version": "0.0.1",

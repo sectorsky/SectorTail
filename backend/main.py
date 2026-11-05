@@ -1,3 +1,7 @@
+"""
+EN: SectorTail backend application entrypoint and FastAPI initialization.
+JA: SectorTail バックエンドアプリケーションのエントリーポイントおよび FastAPI 初期化。
+"""
 import warnings  # noqa: E402
 
 warnings.filterwarnings("ignore", message=".*ARC4 has been moved.*", category=DeprecationWarning)
@@ -9,7 +13,9 @@ from contextlib import asynccontextmanager  # noqa: E402
 
 from core.config import APP_NAME, APP_VERSION, settings  # noqa: E402
 from core.logging import get_logger, setup_logging, unify_uvicorn_loggers  # noqa: E402
-from core.rate_limiter import limiter  # slowapi Limiter の共有インスタンス  # noqa: E402
+# EN: Shared slowapi Limiter instance for rate-limiting.
+# JA: レート制限用の slowapi Limiter 共有インスタンス。
+from core.rate_limiter import limiter  # noqa: E402
 from database import (  # noqa: E402
     create_default_admin,
     create_default_roles_and_permissions,
@@ -76,12 +82,17 @@ logger = get_logger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    """
+    EN: Lifespan context manager handling application startup and shutdown procedures.
+    JA: アプリケーションの起動およびシャットダウン処理を制御するライフスパンコンテキストマネージャ。
+    """
     if not logging.getLogger().handlers:
         setup_logging()
     else:
         unify_uvicorn_loggers()
     logger.info("SectorTail Backend starting up...")
-    # 本番運用 (APP_DEBUG=false) で既定プレースホルダーのままなら起動を拒否する
+    # EN: Reject startup if default placeholder secret key is used in production (APP_DEBUG=false).
+    # JA: 本番運用 (APP_DEBUG=false) で既定プレースホルダーのままなら起動を拒否する。
     if settings.is_default_secret:
         if settings.APP_DEBUG:
             logger.warning("SECRET_KEY is using the DEFAULT value. Allowed only in debug mode.")
@@ -95,7 +106,8 @@ async def lifespan(app: FastAPI):
     await init_db()
     await migrate_metrics_retention_days()
     await create_default_admin()
-    # 初期 permission と system role をシード投入し、既存 admin ユーザーに system admin ロールを紐付ける
+    # EN: Seed initial permissions and system roles; associate system admin role to admin user.
+    # JA: 初期 permission と system role をシード投入し、既存 admin ユーザーに system admin ロールを紐付ける。
     await create_default_roles_and_permissions()
     from database import AsyncSessionLocal as _ASL
     from services import permission_service as _perm_svc
@@ -109,6 +121,8 @@ async def lifespan(app: FastAPI):
     from models import MinecraftServer
     from sqlalchemy import update
 
+    # EN: Reset ghost server statuses on startup in case of unexpected previous shutdown.
+    # JA: 異常終了時の残存ステータスを解消するため、起動時にサーバー状態を stopped にリセットする。
     async with AsyncSessionLocal() as db:
         await db.execute(
             update(MinecraftServer)
@@ -121,16 +135,19 @@ async def lifespan(app: FastAPI):
     metrics_collector = MetricsCollector()
     app.state.metrics_collector = metrics_collector
     asyncio.create_task(metrics_collector.start())
-    # 古いメトリクス削除を収集ループから分離した日次ジョブ
+    # EN: Periodic job separated from collection loop to clean up aged metrics data.
+    # JA: 古いメトリクス削除を収集ループから分離した日次ジョブ。
     metrics_retention_task = asyncio.create_task(retention_cleanup_loop())
     app.state.metrics_retention_task = metrics_retention_task
 
-    # アラート評価エンジン (専用 asyncio タスクで動作)
+    # EN: Alert evaluation engine task.
+    # JA: アラート評価エンジン (専用 asyncio タスクで動作)。
     from services.alert_service import start_alert_engine
 
     app.state.alert_engine_task = start_alert_engine()
 
-    # メトリクスのダウンサンプリング (ロールアップ) 日次ジョブ
+    # EN: Metrics downsampling (rollup) background daily task.
+    # JA: メトリクスのダウンサンプリング (ロールアップ) 日次ジョブ。
     from services.metrics_downsample import rollup_loop
 
     metrics_rollup_task = asyncio.create_task(rollup_loop())
@@ -141,17 +158,20 @@ async def lifespan(app: FastAPI):
     scheduler_service.start()
     await scheduler_service.reload_from_db()
 
-    # 期限付き権限の自動失効 / 失効前通知ウォッチャー
+    # EN: Background watcher for temporary permission grant expiry and notifications.
+    # JA: 期限付き権限の自動失効 / 失効前通知ウォッチャー。
     from services.grant_expiry_service import grant_expiry_loop
 
     grant_expiry_task = asyncio.create_task(grant_expiry_loop())
 
-    # ダウンロードチケットの期限切れクリーンアップ (30 秒間隔)
+    # EN: Cleanup expired file download tickets periodically.
+    # JA: ダウンロードチケットの期限切れクリーンアップ (30 秒間隔)。
     from services import download_ticket_service
 
     download_ticket_task = asyncio.create_task(download_ticket_service.cleanup_loop())
 
-    # インポートセッションの起動時復旧と GC ループ
+    # EN: Startup recovery and garbage collection loop for server import sessions.
+    # JA: インポートセッションの起動時復旧と GC ループ。
     from services import import_session_service as import_session_svc
 
     try:
@@ -170,6 +190,10 @@ async def lifespan(app: FastAPI):
         app.state.sftp = sftp
 
         async def _sftp_auth(username: str, password: str):
+            """
+            EN: Authenticate SFTP username and password against active database users.
+            JA: アクティブなデータベースユーザーに対して SFTP ユーザー名とパスワードを認証する。
+            """
             from core.security import verify_password
             from database import AsyncSessionLocal
             from models import User
@@ -187,6 +211,10 @@ async def lifespan(app: FastAPI):
             return None
 
         async def _sftp_mfa(username: str, code: str) -> bool:
+            """
+            EN: Verify SFTP TOTP second-factor authentication code.
+            JA: SFTP 向けの TOTP 二要素認証コードを検証する。
+            """
             from database import AsyncSessionLocal
             from models import User
             from services import mfa_service
@@ -239,7 +267,8 @@ app = FastAPI(
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
-# CORS 許可オリジン設定
+# EN: Configure CORS middleware origins and allowed HTTP methods.
+# JA: CORS 許可オリジンおよび許可 HTTP メソッドを設定。
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.CORS_ORIGINS,
@@ -258,7 +287,8 @@ app.add_middleware(
     ],
 )
 
-# ProxyHeadersMiddleware (リバースプロキシ配下でのクライアント IP 解釈)
+# EN: Reverse proxy client IP handling middleware.
+# JA: ProxyHeadersMiddleware (リバースプロキシ配下でのクライアント IP 解釈)。
 _proxy_trusted_hosts = [h.strip() for h in settings.PROXY_TRUSTED_HOSTS.split(",") if h.strip()]
 app.add_middleware(
     ProxyHeadersMiddleware,
@@ -266,14 +296,16 @@ app.add_middleware(
 )
 
 app.include_router(auth.router, prefix="/api/auth", tags=["auth"])
-# users_me_router は users.router より先に登録する (先勝ちマッチ回避)
+# EN: Mount users_me_router before users.router to avoid path matching shadowing.
+# JA: users_me_router は users.router より先に登録する (先勝ちマッチ回避)。
 app.include_router(users_me_router, prefix="/api/users", tags=["users"])
 app.include_router(users.router, prefix="/api/users", tags=["users"])
 app.include_router(roles.router, prefix="/api/roles", tags=["roles"])
 app.include_router(groups.router, prefix="/api/groups", tags=["groups"])
 app.include_router(delegation.router, prefix="/api/delegation", tags=["delegation"])
 app.include_router(security.router, prefix="/api/security", tags=["security"])
-# server_tags_router は /api/servers/tags を持つため、servers.router より先に登録する
+# EN: Mount server_tags_router before servers.router because it defines /api/servers/tags.
+# JA: server_tags_router は /api/servers/tags を持つため、servers.router より先に登録する。
 app.include_router(server_tags_router, prefix="/api/servers", tags=["server-tags"])
 app.include_router(servers.router, prefix="/api/servers", tags=["servers"])
 app.include_router(server_mods_router, prefix="/api/servers", tags=["server-mods"])
@@ -288,9 +320,11 @@ app.include_router(discord_bot.router, prefix="/api/discord", tags=["discord"])
 app.include_router(discord_credentials.router, prefix="/api/discord", tags=["discord-credentials"])
 app.include_router(discord_credentials.server_router, prefix="/api/servers", tags=["discord-credentials"])
 app.include_router(scheduler.router, prefix="/api/scheduler", tags=["scheduler"])
-# 保存済みビューは /api/metrics/{server_id} より先に登録する
+# EN: Register saved metrics views route before parameterized /api/metrics/{server_id}.
+# JA: 保存済みビューは /api/metrics/{server_id} より先に登録する。
 app.include_router(metrics_views.router, prefix="/api/metrics/views", tags=["metrics-views"])
-# 組織集計・保持ポリシー・プライバシー API
+# EN: Organization aggregates, metrics retention policies, and privacy APIs.
+# JA: 組織集計・保持ポリシー・プライバシー API。
 app.include_router(metrics_admin.router, prefix="/api/metrics", tags=["metrics-admin"])
 app.include_router(metrics.router, prefix="/api/metrics", tags=["metrics"])
 app.include_router(metrics_export.router, prefix="/api/metrics", tags=["metrics-export"])
@@ -314,11 +348,19 @@ app.include_router(import_local.router, prefix="/api/v1/import", tags=["import"]
 
 @app.get("/api/health")
 async def health_check():
+    """
+    EN: Return health status and application metadata.
+    JA: ヘルスチェック状態およびアプリケーションメタデータを返す。
+    """
     return {"status": "ok", "app": APP_NAME, "version": APP_VERSION}
 
 
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
+    """
+    EN: Global unhandled exception handler logging critical error trace and returning 500 JSON.
+    JA: 捕捉されなかった例外をログ記録し 500 JSON レスポンスを返すグローバル例外ハンドラー。
+    """
     logger.error(f"Unhandled exception: {exc}", exc_info=True)
     return JSONResponse(status_code=500, content={"detail": "Internal server error"})
 

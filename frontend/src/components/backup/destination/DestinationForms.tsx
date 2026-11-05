@@ -1,15 +1,8 @@
 'use client'
+
 /**
- * 保存先種別ごとのフォームコンポーネント群。
- *
- * 修正 (今回):
- *  - 不具合 ② :
- *      Google Drive など ID ベース保存先で `保存先ルート` 入力欄に folderId が
- *      生で出ていた問題を解消。`RootPathField` は人間可読の
- *      `rootDisplayPath` を優先して表示する readonly テキストにし、
- *      ID は小さく補助表示する。
- *      ラベルも「保存先ルート (フォルダパス / ID)」から「保存先ルート」へ簡素化し、
- *      補助行に「Google Drive フォルダ」 / 「ローカルパス」等を出す。
+ * EN: Form component suite for configuring specific remote backup storage types and credentials.
+ * JA: 特定の保存先プロトコルおよび認証情報を入力・設定するためのフォームコンポーネント群。
  */
 import {
   Lock,
@@ -33,7 +26,10 @@ export interface FormProps {
   remotePath: string
   onRemotePathChange?: (path: string) => void
   onRootBrowseRequest?: () => void
-  /** Google Drive など ID ベース保存先の「人間が読めるパス」 */
+  /**
+   * EN: Human-readable directory path for ID-based storage.
+   * JA: ID ベース保存先用の人間可読ディレクトリパス。
+   */
   rootDisplayPath?: string
 
   authState?: BackupDestinationAuthState

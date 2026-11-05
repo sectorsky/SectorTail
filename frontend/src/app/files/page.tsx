@@ -1,14 +1,10 @@
-'use client'
+'use client';
+
 /**
- * グローバルファイル管理ページ（サイドバー「ファイル管理」）
- *
- * [タスク①] 共通化
- * 旧実装では独自の FileManagerPanel を持ち、右クリックメニュー・アクションバー等の
- * 拡張機能が実装されていなかった。
- * servers/[id]/files/page.tsx と同様に共通の FileManager コンポーネントを使用し、
- * 全ての拡張機能（右クリックメニュー、複数選択、アクションバー、ドラッグ＆ドロップ等）を
- * サイドバーからのアクセスでも利用可能にする。
+ * EN: Global file manager page supporting directory navigation, text editing, uploading, and archives.
+ * JA: ディレクトリ移動、テキスト編集、アップロード、およびアーカイブ操作を統合したファイルマネージャーページ。
  */
+
 import { useEffect, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Suspense } from 'react'
@@ -18,14 +14,14 @@ import LoadingSpinner from '@/components/LoadingSpinner'
 import { serverApi } from '@/lib/api'
 import { motion } from 'framer-motion'
 import { Server, FolderOpen, ArrowLeft } from 'lucide-react'
-// [改修①-アイコン] サーバー選択カードのアイコンを ServerIcon に統一。
+// サーバー選択カードのアイコンを ServerIcon に統一。
 // (一覧/詳細画面と同じく、server-icon.png 優先 + エディション別 SVG フォールバック)
 import ServerIcon from '@/components/server/ServerIcon'
 import { useI18n } from '@/contexts/I18nContext'
 
 /**
- * 共通 FileManager を next/dynamic で遅延読み込み。
- * ChunkLoadError 対策と SSR ハイドレーション不整合を防止する。
+ * EN: Dynamically import FileManager with chunk error handling for resilience against deploy staleness.
+ * JA: デプロイ跨ぎによるチャンク失効を防ぐエラーハンドリングを備えたFileManager遅延読み込み定義。
  */
 const FileManager = dynamic(
   () => import('@/components/files/FileManager'),
@@ -106,7 +102,7 @@ function FilesPageInner() {
                   onClick={() => selectServer(s.id, s.display_name || s.name)}
                   className="card-puffy p-5 text-left flex items-center gap-4 w-full"
                 >
-                  {/* [改修①-アイコン] 絵文字表記を廃止し ServerIcon に統一。
+                  {/* 絵文字表記を廃止し ServerIcon に統一。
                       サーバー一覧画面と同じアイコンが表示される。 */}
                   <ServerIcon server={s} size={48} className="rounded-2xl" />
                   <div className="min-w-0 flex-1">

@@ -1,20 +1,6 @@
-"""[今回追加: インポート刷新 Part 04] OS 補正 (Windows 名サニタイズ / Unix 権限)。
-
-要件 REQ-024、全体編 §H-3 の確定シグネチャどおりに実装する。
-
-load_executable_allowlist():
-  既定 ``data/config/executable_allowlist.default.json`` (リポジトリ同梱) と
-  ユーザー上書き ``Path(settings.DATA_DIR)/"config"/"executable_allowlist.json"``
-  を union して返す〔補完 C-15〕。読み込み失敗時は既定のみで継続する。
-
-apply_os_fixups(root, *, server_type):
-  - Windows: sanitize_windows_name を再帰適用し、変更一覧を返す (権限操作なし)。
-  - Unix/Termux: ``.sh`` と許可リスト一致ファイルのみ 0755、それ以外は
-    アーカイブの実行属性を維持する (一般バイナリ一律 0755 は禁止)。
-  返り値は ``{"renamed": [{"from","to"}], "chmod": [str]}`` (監査・通知用)。
-
-chown は禁止 (§16)。subprocess は使わない。pathlib 優先。OS 判定は
-core.platform_utils.is_windows / is_termux を用いる。
+"""
+EN: Platform-specific post-extraction fixups including Windows filename sanitization and Unix executable permissions.
+JA: Windowsファイル名サニタイズおよびUnix実行可能権限補正を含むプラットフォーム固有の展開後調整モジュール。
 """
 
 from __future__ import annotations
@@ -38,7 +24,10 @@ _DEFAULT_ALLOWLIST_PATH = (
 
 
 def _load_allowlist_file(path: Path) -> set[str]:
-    """許可リスト JSON を読み、executables 配列を set で返す (失敗時は空 set)。"""
+    """
+    EN: Load executable allowlist JSON file and return configured executable names as a set.
+    JA: 実行可能バイナリ許可リストJSONファイルを読み込み、定義された実行ファイル名の集合を返す。
+    """
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -50,11 +39,9 @@ def _load_allowlist_file(path: Path) -> set[str]:
 
 
 def load_executable_allowlist() -> set[str]:
-    """実行可能バイナリ許可リストを返す (既定とユーザー上書きの union)〔補完 C-15〕。
-
-    - 既定: ``data/config/executable_allowlist.default.json`` (同梱)
-    - ユーザー上書き: ``Path(settings.DATA_DIR)/"config"/"executable_allowlist.json"``
-    読み込み失敗時は例外を外へ出さず、読めた分のみで継続する (安全側)。
+    """
+    EN: Return aggregated executable filename allowlist combining built-in defaults with user overrides.
+    JA: 組み込み既定値とユーザー定義の上書き設定を統合した実行可能バイナリ許可ファイル名一覧を返す。
     """
     allowlist: set[str] = set()
     allowlist |= _load_allowlist_file(_DEFAULT_ALLOWLIST_PATH)
@@ -70,11 +57,9 @@ def load_executable_allowlist() -> set[str]:
 
 
 def _apply_windows_sanitize(root: Path) -> list[dict[str, str]]:
-    """配下の全ファイル/ディレクトリ名を sanitize_windows_name で補正する。
-
-    変更があったエントリのみ ``{"from","to"}`` (root からの相対パス) を記録する。
-    下位から順に (深い階層から) リネームし、親リネームで子のパスが無効化
-    しないようにする。衝突時は ``" (n)"`` サフィックスで一意化する。
+    """
+    EN: Sanitize invalid Windows filenames and reserved characters across extracted tree.
+    JA: 展開ツリー全体のWindows不正ファイル名および予約文字を安全な名称に置換してサニタイズする。
     """
     renamed: list[dict[str, str]] = []
     root = Path(root)
@@ -89,7 +74,7 @@ def _apply_windows_sanitize(root: Path) -> list[dict[str, str]]:
                 continue
             src = current_dir / name
             dst = current_dir / new_name
-            # 衝突回避: " (n)" サフィックス〔補完 C-13〕
+            # 衝突回避: " (n)" サフィックス〔〕
             counter = 2
             while dst.exists():
                 stem, dot, suffix = new_name.rpartition(".")
@@ -117,10 +102,9 @@ def _apply_windows_sanitize(root: Path) -> list[dict[str, str]]:
 
 
 def _apply_unix_permissions(root: Path, allowlist: set[str]) -> list[str]:
-    """.sh と許可リスト一致ファイルのみ 0755 へ設定する。それ以外は変更しない。
-
-    返り値は chmod したファイルの (root からの) 相対パス一覧。
-    一般バイナリを一律 0755 化しない (REQ-024: アーカイブ属性を維持)。
+    """
+    EN: Set 0755 execute permissions on shell scripts and allowlisted executable binaries under Unix.
+    JA: Unix環境においてシェルスクリプトおよび許可リストに合致するバイナリに0755実行権限を付与する。
     """
     chmodded: list[str] = []
     root = Path(root)
@@ -140,13 +124,9 @@ def _apply_unix_permissions(root: Path, allowlist: set[str]) -> list[str]:
 
 
 def apply_os_fixups(root: Path, *, server_type: str) -> dict:
-    """OS に応じた補正を適用する。
-
-    - Windows: 名前サニタイズのみ (権限操作なし)。
-    - Unix/Termux: .sh と許可リスト一致のみ 0755。
-
-    戻り値 ``{"renamed": [{"from","to"}], "chmod": [str]}``。
-    ``server_type`` は将来の種別分岐用に受け取る (現状は補正内容に影響しない)。
+    """
+    EN: Apply platform-specific filename sanitization and executable permission fixups.
+    JA: 実行プラットフォームに応じたファイル名サニタイズおよび実行権限補正を適用する。
     """
     root = Path(root)
     if is_windows():

@@ -1,43 +1,10 @@
-/**
- * SchedulerProfileModal — 複合条件スケジューラ対応版。
- *
- * タブ構成: basic / schedule / conditions / execution / targets / tasks
- * 自然文プレビュー + 次回実行予定は SchedulerPreviewPanel が常時表示する。
- *
- * UI 部 (本ファイル) はタブ表示と各サブコンポーネントへの委譲に専念し、
- * state ロジックは useSchedulerProfileForm.ts、各タブは別ファイルに分割している。
- *
- * [既存修正]
- *  ・ExecutionControlEditor に servers と isAdminMode を渡し、サーバー単位
- *    スケジューラでは「対象サーバータグ / 除外サーバータグ」が非表示になる
- *    ようにする。
- *  ・SchedulerPreviewPanel にも isAdminMode を渡し、describeExecution が
- *    サーバー単位時に include/exclude tags の自然文出力を抑制できるようにする。
- *
- * [第1回タスクタブ拡張]
- *  ・SchedulerTaskList に taskDefs / taskCategories / taskMeta を渡す。
- *
- * [第3回タスクタブ拡張]
- *  ・SchedulerTaskList に credentials / schedulerProfiles / discordTemplates を
- *    渡し、Discord送信タスクとスケジュール制御タスクの動的フォームが
- *    必要なデータを参照できるようにする。
- *
- * [今回修正 — 入力中の空値許容 + 保存時必須チェック]
- *  ・時刻タブ / 条件タブ / 実行制御タブ / タスクタブの数値欄を、各サブ
- *    コンポーネント側で NumberDraftInput (= useNumberDraft 共通フック) に
- *    統一した。入力中の空欄は一時的に保持され、親 state には反映されない。
- *  ・本ファイルでは「保存 (submit) 時にだけ必須チェックを実行する」方針を
- *    維持しつつ、タスクタブの必須項目チェックも追加する:
- *      - 各タスクの task_type が空のままなら未選択エラー
- *      - 各タスクの可視 (show_when 満たす) かつ required フィールドが
- *        空 / undefined / '' / 配列なら length=0 なら未入力エラー
- *      - エラー時は tasks タブへ自動切替し、対象タスクが何番目かを toast で
- *        知らせる (= 入力漏れの場所が分かる)
- *    これにより「入力中は空値を許容し、保存時にだけチェックする」要件を
- *    全タブで満たす。
- *  ・既存の interval_seconds / run_at 必須チェックはそのまま維持。
- */
 'use client'
+
+/**
+ * EN: Modal dialog managing scheduler profiles across schedule, conditions, execution, targets, and tasks.
+ * JA: スケジュール、発火条件、実行制御、対象サーバー、およびタスクを統括するプロファイル編集モーダル。
+ */
+
 import { motion } from 'framer-motion'
 import { Calendar, Filter, ListOrdered, Save, Server, Settings, ShieldCheck, X } from 'lucide-react'
 import { useState } from 'react'
@@ -76,9 +43,8 @@ const INPUT_CLS =
 type Tab = 'basic' | 'schedule' | 'conditions' | 'execution' | 'targets' | 'tasks'
 
 /**
- * 「未入力」判定ヘルパー。
- * 空文字 / null / undefined / 空配列 を未入力とみなす。
- * 数値 0 や false は未入力扱いにしない (= 明示的にユーザーが設定し得る値)。
+ * EN: Checks whether a value is blank (null, undefined, whitespace string, or empty array).
+ * JA: 値が未入力（null、undefined、空文字、または空配列）であるかを判定する。
  */
 function isBlank(v: any): boolean {
   if (v === null || v === undefined) return true
@@ -114,21 +80,8 @@ export default function SchedulerProfileModal({
   } = useSchedulerProfileForm(profile, serverId)
 
   /**
-   * [今回修正] 保存時の必須チェック (全タブ横断版)。
-   *
-   *  ・時刻タブ: interval_seconds は kind === 'interval' のときのみ必須、
-   *    run_at は kind === 'once' のときのみ必須。
-   *  ・タスクタブ: 各タスクについて
-   *      - task_type が未選択 → エラー
-   *      - show_when を満たす required フィールドが未入力 → エラー
-   *    入力中は useNumberDraft 等で空値を保持できるが、最終 submit では
-   *    ここで確実にチェックする。
-   *  ・条件タブ / 実行制御タブ: 数値欄は「0 = 制限なし / 無制限」の意味で
-   *    使われているため、空値を 0 と等価に扱ってよい。required 項目は無いため
-   *    特段の追加チェックは不要 (= 空のままでも保存可能)。
-   *
-   * 不備があれば該当タブへ自動で切り替えてエラーメッセージを toast 表示し、
-   * 保存処理を中断する。
+   * EN: Validates required inputs across all tabs upon profile submission.
+   * JA: プロファイル保存時に全タブ横断で必須項目の入力を検証する。
    */
   const validateForSubmit = (): string | null => {
     const sched = state.config.schedule

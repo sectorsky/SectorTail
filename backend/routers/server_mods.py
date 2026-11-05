@@ -1,3 +1,11 @@
+"""
+EN: Minecraft server mods and plugins file management router.
+JA: MinecraftサーバーのMod・プラグインファイル管理ルーター。
+
+Provides endpoints for listing, enabling, disabling, uploading, and deleting
+JAR files located in the server's mods or plugins directory based on server type.
+"""
+
 import logging
 import os
 import shutil
@@ -17,10 +25,14 @@ logger = logging.getLogger(__name__)
 
 
 def _get_mods_dirs(server: MinecraftServer) -> list[str]:
-    """サーバータイプに応じてスキャン対象ディレクトリのリストを返す"""
+    """
+    EN: Return list of mod and plugin directories to scan based on server type.
+    JA: サーバータイプに応じてスキャン対象ディレクトリのリストを返す。
+    """
     st = (server.server_type or "").lower()
     if st == "youer":
-        # youer はハイブリッドのため mods と plugins の両方を対象とする
+        # EN: Hybrid servers support both mods and plugins directories.
+        # JA: ハイブリッド型サーバーのため mods と plugins の両方を対象とする。
         return [
             os.path.join(server.directory, "mods"),
             os.path.join(server.directory, "plugins"),
@@ -28,17 +40,24 @@ def _get_mods_dirs(server: MinecraftServer) -> list[str]:
     elif "fabric" in st or "forge" in st or "neoforge" in st:
         return [os.path.join(server.directory, "mods")]
     else:
-        # vanilla, bedrock, paper 等は一律 plugins または対象外
+        # EN: Bukkit/Paper family or vanilla/bedrock default to plugins directory.
+        # JA: Bukkit/Paper 系またはバニラ/Bedrock では plugins ディレクトリを既定とする。
         return [os.path.join(server.directory, "plugins")]
 
 
 def _get_mods_dir(server: MinecraftServer) -> str:
-    """サーバータイプに応じた既定の配置先フォルダ (upload 等) のパスを返す"""
+    """
+    EN: Return primary destination directory for mod/plugin uploads.
+    JA: サーバータイプに応じた既定の配置先フォルダ（アップロード先など）のパスを返す。
+    """
     return _get_mods_dirs(server)[0]
 
 
 def _find_mod_file(server: MinecraftServer, filename: str) -> tuple[str, str] | tuple[None, None]:
-    """指定されたファイルが存在するディレクトリと完全パスを探す"""
+    """
+    EN: Locate the directory and absolute path for a specified mod/plugin filename.
+    JA: 指定されたファイルが存在するディレクトリと完全パスを探す。
+    """
     for d in _get_mods_dirs(server):
         try:
             p = safe_join(d, filename)
@@ -55,7 +74,10 @@ async def list_server_mods(
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.file.read"))],
 ):
-    """サーバーにインストール済みのMod/Plugin一覧を取得"""
+    """
+    EN: List installed mods and plugins for a server, including metadata and enable status.
+    JA: サーバーにインストール済みのMod/プラグイン一覧（メタデータおよび有効状態含む）を取得する。
+    """
     result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
     server = result.scalar_one_or_none()
     if not server:
@@ -73,7 +95,8 @@ async def list_server_mods(
                 name = entry.name
                 if name in seen_names:
                     continue
-                # .jar, .disabled, .old を対象とする
+                # EN: Target active .jar, disabled .disabled, and backup .old files.
+                # JA: 有効な .jar、無効化された .disabled、バックアップ .old を対象とする。
                 if not (name.endswith(".jar") or name.endswith(".disabled") or name.endswith(".old")):
                     continue
 
@@ -101,7 +124,8 @@ async def list_server_mods(
                     }
                 )
 
-    # ファイル名でソート
+    # EN: Sort alphabetically by filename for deterministic presentation.
+    # JA: 決定論的な表示順序のためファイル名で昇順ソートする。
     mods.sort(key=lambda x: x["filename"].lower())
     return {"mods": mods}
 
@@ -113,7 +137,10 @@ async def enable_server_mod(
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.file.write"))],
 ):
-    """Mod/Pluginを有効化 (xxx.jar.disabled -> xxx.jar)"""
+    """
+    EN: Enable a disabled mod or plugin by renaming .jar.disabled back to .jar.
+    JA: .jar.disabled を .jar にリネームしてMod/プラグインを有効化する。
+    """
     filename = body.get("filename")
     if not filename or not filename.endswith(".disabled"):
         raise HTTPException(400, detail="i18n:api.mods.invalid_filename")
@@ -135,7 +162,8 @@ async def enable_server_mod(
 
     os.rename(old_path, new_path)
 
-    # 監査イベント
+    # EN: Emit audit event for enabling mod.
+    # JA: Mod有効化の監査イベントを発行する。
     await _alertevt.emit_event(
         "config.mod",
         server_id=server_id,
@@ -155,7 +183,10 @@ async def disable_server_mod(
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.file.write"))],
 ):
-    """Mod/Pluginを無効化 (xxx.jar -> xxx.jar.disabled)"""
+    """
+    EN: Disable an active mod or plugin by appending .disabled to its filename.
+    JA: ファイル名末尾に .disabled を付与してMod/プラグインを無効化する。
+    """
     filename = body.get("filename")
     if not filename or not filename.endswith(".jar"):
         raise HTTPException(400, detail="i18n:api.mods.invalid_filename")
@@ -177,7 +208,8 @@ async def disable_server_mod(
 
     os.rename(old_path, new_path)
 
-    # 監査イベント
+    # EN: Emit audit event for disabling mod.
+    # JA: Mod無効化の監査イベントを発行する。
     await _alertevt.emit_event(
         "config.mod",
         server_id=server_id,
@@ -197,7 +229,10 @@ async def delete_server_mod(
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.file.delete"))],
 ):
-    """Mod/Pluginを削除"""
+    """
+    EN: Permanently remove a mod or plugin JAR file from the server.
+    JA: サーバーからModまたはプラグインのJARファイルを完全に削除する。
+    """
     if not filename:
         raise HTTPException(400, detail="i18n:api.mods.invalid_filename")
 
@@ -212,7 +247,8 @@ async def delete_server_mod(
 
     os.remove(target_path)
 
-    # 監査イベント
+    # EN: Emit audit event for deleting mod.
+    # JA: Mod削除の監査イベントを発行する。
     await _alertevt.emit_event(
         "config.mod",
         server_id=server_id,
@@ -232,7 +268,10 @@ async def upload_server_mod(
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.file.write"))],
 ):
-    """Mod/Pluginを手動アップロード"""
+    """
+    EN: Manually upload a mod or plugin JAR file to the server.
+    JA: サーバーにModまたはプラグインのJARファイルを手動アップロードする。
+    """
     if not file.filename or not file.filename.endswith(".jar"):
         raise HTTPException(400, detail="i18n:api.mods.invalid_filename")
 
@@ -249,7 +288,8 @@ async def upload_server_mod(
     with open(target_path, "wb") as buffer:
         shutil.copyfileobj(file.file, buffer)
 
-    # 監査イベント
+    # EN: Emit audit event for uploaded mod.
+    # JA: Modアップロードの監査イベントを発行する。
     await _alertevt.emit_event(
         "config.mod",
         server_id=server_id,

@@ -1,3 +1,8 @@
+"""
+EN: API tests for searching and installing mods and plugins from upstream repositories.
+JA: 上流リポジトリからのMod・プラグイン検索およびインストールAPIのテスト。
+"""
+
 import pytest
 from httpx import AsyncClient
 from models import MinecraftServer
@@ -37,6 +42,14 @@ async def test_server_mods_search_modrinth(async_client: AsyncClient, db_session
 @pytest.mark.asyncio
 async def test_server_mods_install_validation(async_client: AsyncClient, db_session, admin_user, admin_token, tmp_path):
     # install API validation checks
+    server_dir = tmp_path / "server_mods_val"
+    server_dir.mkdir()
+    server = MinecraftServer(
+        id="test-mods-search", name="Test Mods", directory=str(server_dir), server_type="fabric", mc_version="1.20.1"
+    )
+    db_session.add(server)
+    await db_session.commit()
+
     headers = {"Authorization": f"Bearer {admin_token}"}
 
     # Missing server

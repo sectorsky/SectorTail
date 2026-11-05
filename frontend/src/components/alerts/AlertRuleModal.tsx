@@ -1,15 +1,8 @@
 'use client'
+
 /**
- * [第4回追加: 監査 Phase2 / 改修1, 2, 3, 4, 7] アラートルール作成・編集モーダル。
- *
- * - 指標 / 条件 / 閾値 / 単位 / 重大度 / 対象サーバー / スケジュールを編集する。
- * - 持続時間 (duration_seconds) と復旧閾値 (recover_threshold = ヒステリシス)、
- *   クールダウン / 再通知間隔 / 最大通知数を設定できる。
- * - 通知チャネルは「設定済み (利用可能)」なものだけ選択可能。
- *   未設定のチャネルは disabled で表示する (改修4)。
- * - 自動対応は安全な段階 (警告 / バックアップ提案 / 再起動提案) のみ。
- *   自動再起動のような破壊的な自動実行は選択肢に存在しない (改修7)。
- * - 全てのラベルは i18n キー経由 (ハードコード禁止)。
+ * EN: Alert rule creation and editing modal configuring metrics, thresholds, duration, and notifications.
+ * JA: 監視指標、閾値条件、持続時間、通知チャネルを設定するアラートルール作成・編集モーダル。
  */
 import { useEffect, useState } from 'react'
 import { X } from 'lucide-react'

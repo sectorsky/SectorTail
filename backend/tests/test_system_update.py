@@ -1,16 +1,6 @@
-"""SectorTail プログラム更新・オフラインZIP手動更新・ロールバックの単体/統合テスト (`Phase 1 / 3`)。
-
-検証対象:
-  1. `/api/system/health` (未認証 200 OK) および更新系 API の Admin 認可制御
-  2. GitHub API `200` (新バージョン検出 / トークンヘッダー)、`404` (未リリース)、`ConnectError` (オフライン環境) の正常動作
-  3. 手動 ZIP 事前検査 (`inspect-zip`):
-     - 正常な SectorTail アーカイブ (トップフォルダ付き・フラット両方) のバージョン読取と古い `uploaded_*.zip` 自動掃除
-     - 無関係な Modpack ZIP・Zip Slip (`..` / 絶対パス)・サイズ上限超過の拒否と即時削除
-  4. オフライン環境での手動 ZIP 更新 (`apply-zip`):
-     - `requirements.txt` / `package-lock.json` 未変更時に `pip install` / `npm install` がスキップされビルド完了・Exit `42` が呼ばれること
-     - `CLEAN_SYNC_DIRS` 内の廃止ファイル削除と、ホワイトリスト外 (`servers/`, `data/java/`, `.env`, `executable_allowlist.json`) の完全保護
-  5. ビルド失敗時の自動ロールバック (`app_code.zip` + `sectortail.db.bak` 復元・監査/通知記録・Exit `42` 非発火) とバックアップ2世代上限管理
-  6. 稼働中 Minecraft サーバーのプリフライト保護・手動ロールバック API・CLI 緊急復旧スクリプト (`scripts/rollback_update.py`)
+"""
+EN: Tests for system online updates, offline zip packages, health check endpoints, and rollback actions.
+JA: システムオンライン更新、オフラインzip手動更新、ヘルスチェック、およびロールバックのテスト。
 """
 
 from __future__ import annotations
@@ -137,7 +127,10 @@ def _populate_project_tree(root: Path, version: str = "0.1.0") -> None:
 
 @pytest.fixture()
 def update_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    """独立した一時プロジェクトルート・SQLite DB・FastAPI アプリを構築するフィクスチャ。"""
+    """
+    EN: Fixture assembling isolated temporary project root, SQLite DB, and FastAPI app.
+    JA: 独立した一時プロジェクトルート、SQLite DB、およびFastAPIアプリを構築するフィクスチャ。
+    """
     project_root = tmp_path / "sectortail_root"
     project_root.mkdir(parents=True, exist_ok=True)
     _populate_project_tree(project_root, version="0.1.0")
@@ -237,7 +230,10 @@ def _client(app: FastAPI) -> AsyncClient:
 
 
 def test_health_unauthenticated_and_admin_guard(update_env: dict[str, Any]):
-    """`/api/system/health` は認証不要で 200 を返し、`/api/system/update/*` は Admin 必須であること。"""
+    """
+    EN: Verify unauthenticated health endpoint and admin protection on update routes.
+    JA: 認証不要のヘルスチェックおよび更新エンドポイントの管理者保護を検証する。
+    """
     from main import app as real_app
 
     async def _run() -> None:

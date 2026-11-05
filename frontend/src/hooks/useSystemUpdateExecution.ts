@@ -1,12 +1,10 @@
-'use client'
+'use client';
+
 /**
- * useSystemUpdateExecution — オンライン更新・手動ZIP更新・ロールバックの実行＆再起動待機フック
- *
- * 1. task_id / /system/update/status に基づきリアルタイム進捗をポーリングする。
- * 2. status === 'completed' または再起動に伴う通信切断を検知すると全画面の再起動待機フェーズへ移行する。
- * 3. 再起動待機中は 2.5 秒おきに checkSystemHealth() (/api/system/health) を静かにポーリングする。
- * 4. サーバー復帰確認後、window.caches クリア＆既存 Service Worker 更新を試行し window.location.reload() する。
+ * EN: Custom hook executing system update installation workflows, rollback checkpoints, and progress monitoring.
+ * JA: システム更新のインストール、ロールバックチェックポイント、および進捗監視を実行するカスタムフック。
  */
+
 import { useCallback, useEffect, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 import { useI18n } from '@/contexts/I18nContext'
@@ -108,7 +106,7 @@ export function useSystemUpdateExecution(options: {
     }
   }, [])
 
-  // Step 1: バックエンド更新ジョブの進捗ポーリング (phase === 'running')
+  // 実行段階: バックエンド更新ジョブの進捗ポーリング (phase === 'running')
   useEffect(() => {
     if (phase !== 'running') return
     let active = true
@@ -151,7 +149,7 @@ export function useSystemUpdateExecution(options: {
     }
   }, [phase, enterRestarting, onRefreshCheck])
 
-  // Step 2: 再起動待機 ➔ ヘルスチェック復帰確認 ➔ キャッシュクリア ➔ 自動リロード
+  // 実行段階: 再起動待機 ➔ ヘルスチェック復帰確認 ➔ キャッシュクリア ➔ 自動リロード
   useEffect(() => {
     if (phase !== 'restarting') return
     let active = true

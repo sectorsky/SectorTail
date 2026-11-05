@@ -1,4 +1,10 @@
 'use client'
+
+/**
+ * EN: Live server console terminal page (/servers/[id]/console) with WebSocket streaming, HTTP polling fallback, and command execution.
+ * JA: WebSocketストリーミング、HTTPポーリングフォールバック、およびコマンド実行を備えたサーバーコンソール画面 (/servers/[id]/console)。
+ */
+
 import { useEffect, useRef, useState, useCallback } from 'react'
 import { useParams } from 'next/navigation'
 import AppLayout from '@/components/layout/AppLayout'
@@ -8,7 +14,8 @@ import { Terminal, Trash2, Download, Play, Square, RotateCcw, RefreshCw, Zap } f
 import { useI18n } from '@/contexts/I18nContext'
 import { useServerPageTitle } from '@/hooks/useServerPageTitle'
 import { serverApi, consoleApi, getWsBase } from '@/lib/api'
-// [改修⑥] ライフサイクル権限 (ロール紐付け) に基づくボタン表示制御。
+// EN: Authentication context for lifecycle and console permissions.
+// JA: ライフサイクルおよびコンソール権限判定用の認証コンテキスト。
 import { useAuth } from '@/contexts/AuthContext'
 import { PERM } from '@/lib/permissions'
 import { extractErrorMessage } from '@/lib/utils'
@@ -18,50 +25,51 @@ import ConsoleInput from '@/components/console/ConsoleInput'
 
 type ServerStatus = 'running' | 'stopped' | 'starting' | 'stopping' | 'crashed' | 'lost' | null
 
-// Fix (HTTPS support): WebSocket base URL resolution is unified in getWsBase() of @/lib/api.
-//   - Under HTTPS  -> wss://<same origin>        (assumes nginx Proxy Manager also proxies WebSocket)
-//   - HTTP dev     -> ws://<hostname>:11443      (preserves the previous behavior)
+// EN: WebSocket base URL resolution via getWsBase() in @/lib/api handles both secure and standard protocols.
+// JA: @/lib/api の getWsBase() によるWebSocketベースURL解決（セキュアおよび標準プロトコルの両対応）。
 
 const MAX_LOGS = 2000
 const RECONNECT_DELAY_MS = 4000
 const STATUS_POLL_MS     = 3000
-// [TSK-04] HTTP フォールバック中の WS 再試行間隔 (8 秒)。
-//   バックグラウンドでも負荷にならない程度の周期で WS 復帰を試みる。
+// EN: WebSocket retry interval (8 seconds) while operating in HTTP polling fallback mode.
+// JA: HTTPポーリングフォールバック稼働時のWebSocket再接続試行間隔（8秒）。
 const WS_RETRY_MS        = 8000
 
+/**
+ * EN: Server console page component.
+ * JA: サーバーコンソールページコンポーネント。
+ */
 export default function ConsolePage() {
   const params   = useParams()
   const serverId = params.id as string
   const { t } = useI18n()
-  // [改修①] ページタイトルを「サーバー名 - ページ名」形式で表示する。
+  // ページタイトルを「サーバー名 - ページ名」形式で表示する。
   // 文言・並び順は i18n キー common.server_page_title で管理。
   const { title: pageTitle } = useServerPageTitle(serverId, 'console.title')
 
-  // [改修⑥] 起動/停止/再起動/強制停止ボタンの表示制御を、
+  // 起動/停止/再起動/強制停止ボタンの表示制御を、
   // サーバー詳細画面と同じライフサイクル権限 (ロール紐付け) 判定に統一する。
   // 強制停止は server.lifecycle.force_stop 権限保持時のみ表示する。
   // 最終的な強制はバックエンドの require_server_permission が行う。
-  // [改修①] サーバー依存権限は対象サーバー単位で評価し、個別 deny をロールより優先。
+  // EN: Evaluate server-scoped permissions prioritizing server overrides.
+  // JA: サーバー個別設定を優先したサーバー単位の権限評価。
   const { hasServerPermission } = useAuth()
   const canStart      = hasServerPermission(PERM.LIFECYCLE_START, serverId)
   const canStop       = hasServerPermission(PERM.LIFECYCLE_STOP, serverId)
   const canRestart    = hasServerPermission(PERM.LIFECYCLE_RESTART, serverId)
   const canForceKill  = hasServerPermission(PERM.LIFECYCLE_FORCE_STOP, serverId)
-  // [今回追加] コンソール書き込み (コマンド送信 / ログクリア) 権限。
+  // EN: Console write permission for command dispatch and log clear.
+  // JA: コマンド送信およびログ消去のためのコンソール書き込み権限。
   const canConsoleWrite = hasServerPermission(PERM.CONSOLE_WRITE, serverId)
 
   const [logs,         setLogs]         = useState<string[]>([])
   const [connected,    setConnected]    = useState(false)
-  // [F-153] WS 未接続時の HTTP ポーリングモード (表示用 state)。
+  // EN: Fallback state flag indicating HTTP polling mode when WebSocket connection fails.
+  // JA: WebSocket接続不能時にHTTPポーリングモードで稼働中であることを示すステートフラグ。
   const [wsFallback,   setWsFallback]   = useState(false)
   const [serverStatus, setServerStatus] = useState<ServerStatus>(null)
   const [serverType,   setServerType]   = useState<string>('vanilla')
-  // [改修⑥] actionLoading に 'force_kill' を追加 (強制停止の二重送信防止)。
   const [actionLoading, setActionLoading] = useState<'start'|'stop'|'restart'|'force_kill'|null>(null)
-  // [改修①] コンソール画面でもサーバー詳細画面と同じ起動可否判定を使う。
-  //   - jarReady    : 起動ファイル (jar / 実行ファイル / argfile・run.sh) の実在
-  //   - eulaAccepted: EULA 同意済みか
-  // バックエンドの GET /servers/{id} が返す jar_ready / eula_accepted を保持する。
   const [jarReady, setJarReady] = useState<boolean>(true)
   const [eulaAccepted, setEulaAccepted] = useState<boolean>(true)
 
@@ -69,16 +77,14 @@ export default function ConsolePage() {
   const reconnectTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pollTimer      = useRef<ReturnType<typeof setInterval> | null>(null)
   const unmountedRef   = useRef(false)
-  // [F-153] HTTP ポーリングフォールバック用の制御 ref 群。
+  // EN: State refs managing HTTP polling fallback loop and connection status.
+  // JA: HTTPポーリングフォールバックのポーリング間隔および接続状態を管理するRef群。
   const wsFallbackRef      = useRef(false)
   const wsAttemptsRef      = useRef(0)
   const wasConnectedRef    = useRef(false)
   const fallbackToastRef   = useRef(false)
   const logPollTimer       = useRef<ReturnType<typeof setInterval> | null>(null)
   const wsConnectTimeout   = useRef<ReturnType<typeof setTimeout> | null>(null)
-  // [TSK-04] フォールバック中の WS 再試行タイマー /
-  //   再試行関数 (connect ↔ tryReconnectWs ↔ enterHttpFallback の
-  //   相互参照を TDZ なしで解決するため ref 経由で保持)。
   const wsRetryTimer       = useRef<ReturnType<typeof setInterval> | null>(null)
   const tryReconnectWsRef  = useRef<() => void>(() => {})
 
@@ -89,10 +95,8 @@ export default function ConsolePage() {
   const serverStopped = serverStatus !== null &&
     (serverStatus === 'stopped' || serverStatus === 'crashed' || serverStatus === 'lost')
 
-  // ── [F-153] HTTP ポーリングフォールバック ──────────────────────────
-  // WS が接続できない環境 (LAN で 11443 番ポート未開放等) でも、既存の
-  // HTTP API (consoleApi) でコンソールを動作させる。consoleApi は axios
-  // 経由のため Next.js rewrites (同一オリジン :3000) で到達できる。
+  // EN: HTTP polling fallback handler fetching logs incrementally via REST API when WebSocket is blocked.
+  // JA: WebSocketが遮断されている環境でREST API経由で差分ログを取得するHTTPポーリングフォールバック。
   const stopLogPolling = useCallback(() => {
     if (logPollTimer.current) {
       clearInterval(logPollTimer.current)
@@ -100,7 +104,8 @@ export default function ConsolePage() {
     }
   }, [])
 
-  // [TSK-04] フォールバック中の WS 再試行タイマー停止。
+  // EN: Stop background WebSocket reconnect timer during fallback mode.
+  // JA: フォールバック中のバックグラウンドWebSocket再試行タイマーを停止。
   const stopWsRetry = useCallback(() => {
     if (wsRetryTimer.current) {
       clearInterval(wsRetryTimer.current)
@@ -115,7 +120,7 @@ export default function ConsolePage() {
       const d: any = res.data
       const lines: string[] = Array.isArray(d) ? d : (d?.logs ?? d?.lines ?? [])
       setLogs(lines.slice(-MAX_LOGS))
-    } catch { /* noop (次のポーリングで再試行) */ }
+    } catch { /* EN: Retry on next polling tick. / JA: 次回ポーリングで再試行。 */ }
   }, [serverId])
 
   const enterHttpFallback = useCallback(() => {
@@ -125,32 +130,32 @@ export default function ConsolePage() {
     setConnected(false)
     if (!fallbackToastRef.current) {
       fallbackToastRef.current = true
-      // [F-153] i18n キー console.ws_fallback でポーリングモード移行を通知
+      // EN: Notify user of degradation to HTTP polling mode.
+      // JA: HTTPポーリングモードへの移行をトースト通知。
       toast(t('console.ws_fallback'))
     }
     void refreshLogsHttp()
     stopLogPolling()
     logPollTimer.current = setInterval(() => { void refreshLogsHttp() }, STATUS_POLL_MS)
-    // [TSK-04] HTTP ポーリング開始と並行して WS 再試行タイマーを起動する。
-    //   成功次第 onopen 内の resetWsFallback() がポーリングを停止し WS へ復帰する。
+    // EN: Initiate periodic background WebSocket reconnection attempts.
+    // JA: バックグラウンドでの定期的なWebSocket再接続試行を開始。
     stopWsRetry()
     wsRetryTimer.current = setInterval(() => { tryReconnectWsRef.current() }, WS_RETRY_MS)
   }, [refreshLogsHttp, stopLogPolling, stopWsRetry, t])
 
-  // [F-153] 起動 / 再起動などで WS 接続をやり直す際はフォールバックを解除する。
+  // EN: Reset fallback state upon server restart or explicit reconnection.
+  // JA: サーバー起動・再起動時または再接続時にフォールバックモードをリセット。
   const resetWsFallback = useCallback(() => {
     wsFallbackRef.current = false
     wsAttemptsRef.current = 0
     setWsFallback(false)
     stopLogPolling()
-    // [TSK-04] WS 再試行タイマーも併せて停止する
     stopWsRetry()
   }, [stopLogPolling, stopWsRetry])
 
   const connect = useCallback((opts?: { ignoreFallback?: boolean }) => {
-    // [F-153] HTTP フォールバック中は通常経路では WS 再接続を試みない。
-    // [TSK-04] ただしフォールバック中のバックグラウンド再試行 (tryReconnectWs) は
-    //   ignoreFallback=true を指定してこのガードを明示的に回避する。
+    // EN: Suppress standard connection attempts while in fallback mode unless explicitly requested.
+    // JA: 明示的な再接続要求を除きフォールバックモード中は通常の接続試行を抑制。
     if (wsFallbackRef.current && !opts?.ignoreFallback) return
     if (unmountedRef.current) return
     if (wsRef.current && (wsRef.current.readyState === WebSocket.OPEN || wsRef.current.readyState === WebSocket.CONNECTING)) return
@@ -161,24 +166,24 @@ export default function ConsolePage() {
     const ws     = new WebSocket(url)
     wsRef.current = ws
 
-    // [F-153] 接続保留 (LAN 経路不通等で応答が返らない) に対するタイムアウト。
-    // 8 秒で切断し onclose → フォールバック判定へ進ませる (無限 CONNECTING 防止)。
+    // EN: Connection timeout (8s) preventing infinite CONNECTING state on unresponsive networks.
+    // JA: 応答のないネットワークで接続中状態が無限に続くのを防ぐタイムアウト（8秒）。
     wsConnectTimeout.current = setTimeout(() => {
       if (ws.readyState === WebSocket.CONNECTING) ws.close()
     }, 8000)
 
     ws.onopen = () => {
       if (unmountedRef.current) return
-      // [F-153] 接続成功: 試行カウンタと接続タイムアウトをリセット
+      // EN: Reset attempts counter and timeout upon successful connection.
+      // JA: 接続成功: 試行カウンタとタイムアウトタイマーをリセット。
       wsAttemptsRef.current = 0
       wasConnectedRef.current = true
       if (wsConnectTimeout.current) {
         clearTimeout(wsConnectTimeout.current)
         wsConnectTimeout.current = null
       }
-      // [TSK-04] HTTP フォールバック中に WS が復帰した場合:
-      //   HTTP ポーリングを停止してフォールバックを解除し、ログをクリアして
-      //   history を受け直す。復帰トーストは i18n キー console.ws_restored を使用。
+      // EN: When restored from fallback, clear logs and re-fetch message history.
+      // JA: フォールバックからの復帰時はログを初期化して履歴を再取得。
       if (wsFallbackRef.current) {
         resetWsFallback()
         historyLoadedRef.current = false
@@ -193,11 +198,11 @@ export default function ConsolePage() {
         clearTimeout(wsConnectTimeout.current)
         wsConnectTimeout.current = null
       }
-      // [今回追加] 権限拒否 (close code 4003) の場合は再接続しない
+      // EN: Do not retry if closed due to permission refusal (code 4003).
+      // JA: 権限拒否（コード 4003）による切断の場合は再接続しない。
       if (ev && ev.code === 4003) { setConnected(false); return }
-      // [TSK-03] サーバー停止中 (close code 4004) の場合は再接続・HTTP フォールバックを
-      // 行わず「サーバー停止中」表示へ遷移する。onmessage より先に onclose が発火する
-      // ケースでも誤ってフォールバックへ落ちないようにする。
+      // EN: Transition to stopped state on code 4004 without triggering fallback.
+      // JA: サーバー停止（コード 4004）時はフォールバックに移行せず停止状態へ遷移。
       if (ev && ev.code === 4004) {
         serverStoppedRef.current = true
         setServerStatus('stopped')
@@ -206,15 +211,15 @@ export default function ConsolePage() {
         return
       }
       if (unmountedRef.current) return
-      // [F-153] 確立済み接続の切断は i18n キーで通知する
+      // EN: Notify user of disconnect event. / JA: 切断発生をユーザーに通知。
       if (wasConnectedRef.current) {
         wasConnectedRef.current = false
         toast(t('console.ws_disconnected'))
       }
       setConnected(false)
       if (!serverStoppedRef.current) {
-        // [F-153] 再接続は最大 2 回まで。超過したら HTTP ポーリングモードへ
-        // 移行し、失敗を握りつぶした無限再試行は行わない (不具合⑦と同原則)。
+        // EN: Switch to HTTP polling mode if reconnection attempts exceed threshold.
+        // JA: 再試行回数が上限を超過した場合はHTTPポーリングモードへ切り替え。
         wsAttemptsRef.current += 1
         if (wsAttemptsRef.current >= 2) {
           enterHttpFallback()
@@ -263,7 +268,7 @@ export default function ConsolePage() {
     }
   }, [serverId, enterHttpFallback, resetWsFallback, t])
 
-  // [TSK-04] HTTP フォールバック中のバックグラウンド WS 再試行。
+  // HTTP フォールバック中のバックグラウンド WS 再試行。
   //   connect() 冒頭の wsFallbackRef ガードを ignoreFallback で回避して接続を試みる。
   //   サーバー停止中 (close code 4004 受信済み) は既存仕様どおり接続しない。
   const tryReconnectWs = useCallback(() => {
@@ -284,7 +289,7 @@ export default function ConsolePage() {
       const status: ServerStatus = res.data?.status ?? null
       setServerStatus(status)
       setServerType(res.data?.server_type ?? 'vanilla')
-      // [改修①] 起動可否も詳細画面と揃えてポーリングで取得する。
+      // 起動可否も詳細画面と揃えてポーリングで取得する。
       setJarReady(res.data?.jar_ready ?? true)
       setEulaAccepted(res.data?.eula_accepted ?? true)
 
@@ -322,7 +327,7 @@ export default function ConsolePage() {
 
     pollTimer.current = setInterval(pollStatus, STATUS_POLL_MS)
 
-    // [TSK-04] フォアグラウンド復帰 (visibilitychange) / ネットワーク復帰 (online) を
+    // フォアグラウンド復帰 (visibilitychange) / ネットワーク復帰 (online) を
     //   トリガーに、フォールバック中なら即時 WS 再試行を行う。
     //   ブラウザ標準 API のみ使用 (OS 依存コードなし・Termux 上のブラウザでも動作)。
     const onVisibilityChange = () => {
@@ -347,8 +352,8 @@ export default function ConsolePage() {
   }, [connect, pollStatus, stopLogPolling, stopWsRetry])
 
   const handleSendCommand = async (cmd: string) => {
-    // [F-153] HTTP フォールバックモードでは REST API でコマンドを送信し、
-    // 直後にログを再取得して反映を速める。
+    // EN: Dispatch command via REST API when in fallback mode and refresh logs.
+    // JA: フォールバック稼働時はREST API経由でコマンドを送信し直後にログを再取得。
     if (wsFallbackRef.current) {
       try {
         await consoleApi.sendCommand(serverId, cmd)
@@ -400,7 +405,7 @@ export default function ConsolePage() {
         pollStatus()
       }, 2000)
     } catch (err: any) {
-      // [TSK-04] i18n キー生表示を防ぐため extractErrorMessage に t を必ず渡す
+      // i18n キー生表示を防ぐため extractErrorMessage に t を必ず渡す
       toast.error(extractErrorMessage(err, t('server_detail.action_error'), t))
       await pollStatus()
     } finally {
@@ -418,7 +423,7 @@ export default function ConsolePage() {
       toast.success(t('server_detail.stop_success'))
       await pollStatus()
     } catch (err: any) {
-      // [TSK-04] i18n キー生表示を防ぐため extractErrorMessage に t を必ず渡す
+      // i18n キー生表示を防ぐため extractErrorMessage に t を必ず渡す
       toast.error(extractErrorMessage(err, t('server_detail.action_error'), t))
       await pollStatus()
     } finally {
@@ -447,7 +452,7 @@ export default function ConsolePage() {
         pollStatus()
       }, 3000)
     } catch (err: any) {
-      // [TSK-04] i18n キー生表示を防ぐため extractErrorMessage に t を必ず渡す
+      // i18n キー生表示を防ぐため extractErrorMessage に t を必ず渡す
       toast.error(extractErrorMessage(err, t('server_detail.action_error'), t))
       await pollStatus()
     } finally {
@@ -455,13 +460,13 @@ export default function ConsolePage() {
     }
   }
 
-  // [改修⑥] 強制停止 (SIGKILL 相当) ハンドラ。
+  // 強制停止 (SIGKILL 相当) ハンドラ。
   //   通常の停止が何らかの理由で失敗した際の救出手段。
   //   ワールド保存等を待たずプロセスを即時 kill するため、実行前に
   //   データ損失の可能性を伝える確認ダイアログ (i18n) を挟む。
   const handleForceStop = async (e: React.MouseEvent) => {
     e.preventDefault()
-    // [TSK-01 改修] 二重送信を防ぐのは強制終了自身の実行中のみとし、
+    // 二重送信を防ぐのは強制終了自身の実行中のみとし、
     // 起動/停止/再起動アクション中でも救出手段として強制終了を許可する。
     if (actionLoading === 'force_kill') return
     if (!confirm(t('server_detail.force_kill_confirm'))) return
@@ -481,7 +486,7 @@ export default function ConsolePage() {
     }
   }
 
-  // [TSK-05] starting / stopping を別状態として扱う。
+  // starting / stopping を別状態として扱う。
   //   starting 中でも強制終了を救出手段として表示できるようにするための分割。
   const isStarting = serverStatus === 'starting'
   const isStopping = serverStatus === 'stopping'
@@ -523,13 +528,12 @@ export default function ConsolePage() {
           </div>
 
           <div className="flex gap-2 flex-wrap">
-            {/* [改修⑥] 各ライフサイクルボタンは権限保持時のみ表示する
-                (サーバー詳細画面と同じ判定・同じデザインに統一)。 */}
+            {/* EN: Lifecycle action buttons: start, stop, restart, and force kill.
+                JA: 起動・停止・再起動・強制停止のライフサイクル操作ボタン群。 */}
             {serverStopped ? (
               canStart && (
                 <button
                   onClick={handleStart}
-                  // [改修①] 詳細画面と同様に、起動ファイル未配置 / EULA 未同意では起動不可にする。
                   disabled={!!actionLoading || !jarReady || !eulaAccepted}
                   className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl btn-puffy btn-puffy-green text-gray-700 font-bold text-xs disabled:opacity-50"
                 >
@@ -546,16 +550,9 @@ export default function ConsolePage() {
                   <RefreshCw size={12} className="animate-spin" />
                   {t('server_detail.processing')}
                 </span>
-                {/* [改修⑥] 停止処理 (stopping) が何らかの理由で完了しない場合の救出手段として、
-                    停止処理中でも「強制停止」ボタンを操作可能にする。
-                    権限 server.lifecycle.force_stop 保持時のみ表示 (ロールに紐付け)。 */}
-                {/* [TSK-05] starting / stopping の両方で強制終了を表示可能にする。
-                    (旧実装は stopping 限定で、starting 中に救出手段がなかった) */}
                 {(isStarting || isStopping) && canForceKill && (
                   <button
                     onClick={handleForceStop}
-                    // [TSK-01 改修] 強制終了自身の実行中のみ無効化し、
-                    // 起動/停止アクション中の actionLoading には連動させない。
                     disabled={actionLoading === 'force_kill'}
                     className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl btn-puffy btn-puffy-violet text-gray-700 font-bold text-xs disabled:opacity-50"
                   >
@@ -595,8 +592,6 @@ export default function ConsolePage() {
                     {t('server.action.restart')}
                   </button>
                 )}
-                {/* [改修⑥] 強制停止ボタン。停止/再起動ボタンの横に配置する。
-                    権限 server.lifecycle.force_stop 保持時のみ表示 (ロールに紐付け)。 */}
                 {canForceKill && (
                   <button
                     onClick={handleForceStop}
@@ -620,7 +615,7 @@ export default function ConsolePage() {
             >
               <Download size={13} /> {t('console.save_logs')}
             </button>
-            {/* [今回追加] ログクリアは server.console.write 権限保持時のみ表示 */}
+            {/* EN: Clear log buffer button shown when user has console write permission. / JA: コンソール書き込み権限保持時のみログ消去ボタンを表示。 */}
             {canConsoleWrite && (
               <button
                 onClick={clearLogs}
@@ -634,9 +629,7 @@ export default function ConsolePage() {
 
         <ConsoleViewer logs={logs} serverStopped={serverStopped} connected={connected} serverType={serverType} />
 
-        {/* [今回追加] コマンド入力は server.console.write 権限保持時のみ表示。
-             権限が無くても WS の受信 (ログ閲覧) は可能で、
-             送信はバックエンド側でも必ず拒否される。 */}
+        {/* EN: Command input bar shown when user has console write permission. / JA: コンソール書き込み権限保持時のみコマンド入力バーを表示。 */}
         {canConsoleWrite && (
           <ConsoleInput onSendCommand={handleSendCommand} connected={connected} />
         )}

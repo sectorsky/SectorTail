@@ -1,16 +1,6 @@
-"""[F-35] ネイティブ PDF レポート生成エンジン。
-
-Pillow (既存依存) を活用し、数値表・KPI カード・グラフィカルなサマリー
-(折れ線トレンドチャート、閾値破線) を含む定型レポート PDF を生成する。
-
-設計:
-  - フォント非依存: Windows / Ubuntu / Termux のシステムフォントを探索し、
-    見つからない場合は ImageFont.load_default() へ安全にフォールバック。
-    どの環境でもクラッシュや文字化けを起こさず 100% 確実に動作する。
-  - デザイン規約 (DESIGN.md): Yumekawa パステルブルー (#BDE0FE)、パステルピンク
-    (#FFC8DD)、カード角丸、テーブル枠線、クレイモーフ風の清潔なスタイリング。
-  - 多言語対応 (i18n): 見出し、列名、KPI、日付フォーマットを ja/en で出力。
-  - OS 依存外部バイナリ (wkhtmltopdf, weasyprint 等) は一切使用しない。
+"""
+EN: Telemetry PDF report rendering service drawing multi-page A4 PDF documents with charts.
+JA: チャートおよびサマリーを含むマルチページ A4 PDF ドキュメントを描画出力するレポート描画サービス。
 """
 
 from __future__ import annotations
@@ -42,7 +32,10 @@ _CLR_WARN = (243, 156, 18)  # warning threshold line
 
 
 def _get_font(size: int = 14, bold: bool = False) -> ImageFont.ImageFont:
-    """Windows / Ubuntu / Termux 環境に対応したフォント非依存フォールバック機構。"""
+    """
+    EN: Resolve system fallback font across Windows, Ubuntu, and Termux environments.
+    JA: Windows、Ubuntu、および Termux 環境に対応したフォント非依存フォールバック機構。
+    """
     candidates = [
         # Linux / Ubuntu
         "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
@@ -103,7 +96,10 @@ def render_report_pdf(
     lang: Optional[str] = "ja_JP",
     tz_name: str = "UTC",
 ) -> bytes:
-    """レポートデータを A4 解像度 150 DPI (1240x1754 px) の高品質 PDF として描画・出力する。"""
+    """
+    EN: Render structured telemetry report data into high-resolution A4 PDF document bytes.
+    JA: レポートデータを A4 解像度 150 DPI の高品質 PDF ドキュメントバイト列として描画・出力する。
+    """
     try:
         tz = ZoneInfo(tz_name)
     except Exception:  # noqa: BLE001

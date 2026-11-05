@@ -1,23 +1,8 @@
 'use client'
+
 /**
- * [今回追加] サーバー間転送モーダル。
- *
- * ファイル管理機能へのサーバー間転送統合に伴い新設。
- * 旧来のサイドメニュー「サーバー間転送」画面 (/transfer) を廃止し、
- * ファイルマネージャーの右クリックメニュー / 一括操作メニューから起動する。
- *
- * 要件対応:
- *  - 転送種別: 「コピー」/「移動」の選択 UI。
- *  - 転送先サーバー一覧: バックエンド GET /api/transfer/eligible-servers が
- *    「file.write / file.delete / file.read」3 権限をすべて保有するサーバーのみ返す。
- *  - 転送先選択: ファイル管理と同じ FileItem / fileApi.list を使った
- *    ファイルマネージャー形式のディレクトリブラウザ (表示・操作体系を踏襲)。
- *  - 重複時: POST /api/transfer/conflicts で事前検出し、競合解決モーダルで
- *    「削除して上書き / 上書き / 重複ファイルを除外」の 3 択を選択させる。
- *  - 実行確認: 最終確認モーダルを挟み、明示承認時のみ POST /api/transfer/ を呼ぶ。
- *  - 実行後はバックグラウンドで処理され、進捗は通知バー (通知センター) に表示される。
- *
- * i18n: すべての表示文字列は t() 経由 (ハードコードされた日本語/英語なし)。
+ * EN: Cross-server file transfer modal managing server selection, target directory browsing, and conflict strategies.
+ * JA: 転送先サーバー選択、ディレクトリ探索、および競合解決方針を管理するサーバー間ファイル転送モーダル。
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -30,9 +15,16 @@ import toast from 'react-hot-toast'
 import { fileApi, transferApi } from '@/lib/api'
 import { FileItem } from '@/types'
 
-/** 転送種別 */
+/**
+ * EN: Transfer operation mode ('copy' or 'move').
+ * JA: 転送操作種別（'copy' または 'move'）。
+ */
 type Operation = 'copy' | 'move'
-/** 競合解決方法 (バックエンド transfer_service.VALID_CONFLICT_STRATEGIES と一致) */
+
+/**
+ * EN: Conflict resolution strategy matching backend transfer service.
+ * JA: バックエンドと一致する競合解決方針（'overwrite_delete', 'overwrite', 'skip'）。
+ */
 type ConflictStrategy = 'overwrite_delete' | 'overwrite' | 'skip'
 
 interface EligibleServer {
@@ -44,12 +36,21 @@ interface EligibleServer {
 interface Props {
   /** 転送元サーバー ID */
   sourceServerId: string
-  /** 転送元サーバー名 (表示用) */
+  /**
+   * EN: Source server display name.
+   * JA: 転送元サーバー表示名。
+   */
   sourceServerName: string
-  /** 転送対象パス (ファイル/ディレクトリ混在・複数可) */
+  /**
+   * EN: List of file and directory paths to transfer.
+   * JA: 転送対象となるファイルおよびディレクトリパス一覧。
+   */
   paths: string[]
   onClose: () => void
-  /** 移動完了後などに転送元一覧を再読込させる */
+  /**
+   * EN: Callback invoked after transfer task has been submitted.
+   * JA: 転送タスク登録後に呼び出されるコールバック。
+   */
   onStarted?: () => void
   t: (key: string, params?: Record<string, string | number>) => string
 }
@@ -173,7 +174,7 @@ export default function TransferModal({
         transition={{ type: 'spring', damping: 26, stiffness: 320 }}
         className="card-puffy w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6 space-y-5"
       >
-        {/* ヘッダ */}
+        {/* EN: Modal header. JA: モーダルヘッダー。 */}
         <div className="flex items-center justify-between">
           <h2 className="flex items-center gap-2 font-black text-gray-800 dark:text-white text-lg">
             <FolderOpen size={20} className="text-pastel-blue" />
@@ -184,7 +185,7 @@ export default function TransferModal({
           </button>
         </div>
 
-        {/* 転送対象 */}
+        {/* EN: Transfer target item summary. JA: 転送対象の概要表示。 */}
         <div className="rounded-2xl bg-pastel-blue/10 dark:bg-dream-bg p-4">
           <p className="text-xs font-black text-gray-500 dark:text-gray-400 mb-2">
             {t('transfer.modal_targets', { count: paths.length })}
@@ -196,7 +197,7 @@ export default function TransferModal({
           </ul>
         </div>
 
-        {/* 転送種別 (コピー / 移動) */}
+        {/* EN: Transfer mode selection (copy or move). JA: 転送種別（コピー/移動）選択。 */}
         <div>
           <p className="mb-2 text-xs font-black text-gray-500 dark:text-gray-400">{t('transfer.operation_label')}</p>
           <div className="flex gap-2">
@@ -215,7 +216,7 @@ export default function TransferModal({
           </div>
         </div>
 
-        {/* 転送先サーバー (権限保有サーバーのみ) */}
+        {/* EN: Target server selection. JA: 転送先サーバー選択。 */}
         <div>
           <p className="mb-2 text-xs font-black text-gray-500 dark:text-gray-400">{t('transfer.dest_server_label')}</p>
           {servers === null ? (
@@ -234,11 +235,11 @@ export default function TransferModal({
           )}
         </div>
 
-        {/* 転送先ディレクトリ (ファイルマネージャー形式) */}
+        {/* EN: Destination directory browser. JA: 転送先ディレクトリブラウザー。 */}
         {destServerId && (
           <div>
             <p className="mb-2 text-xs font-black text-gray-500 dark:text-gray-400">{t('transfer.dest_dir_label')}</p>
-            {/* パンくず (既存 FileBreadcrumbs の操作体系を踏襲) */}
+            {/* EN: Breadcrumb navigation. JA: パンくずリスト表示。 */}
             <div className="mb-2 flex flex-wrap items-center gap-1 text-xs font-bold text-gray-500 dark:text-gray-300">
               <button onClick={() => loadDestDir(destServerId, '')} className="flex items-center gap-1 rounded-lg px-2 py-1 hover:bg-pastel-blue/20 dark:hover:bg-dream-bg">
                 <Home size={12} /> {destServer?.display_name || destServer?.name}
@@ -255,7 +256,7 @@ export default function TransferModal({
                 </span>
               ))}
             </div>
-            {/* ディレクトリ一覧 (既存 FileList の見た目を踏襲したフォルダのみ表示) */}
+            {/* EN: Folder-only directory listing. JA: フォルダのみの一覧表示。 */}
             <div className="max-h-48 overflow-y-auto rounded-2xl border-2 border-pastel-blue/30 dark:border-dream-border">
               {destDir && (
                 <button
@@ -281,7 +282,7 @@ export default function TransferModal({
                 </button>
               ))}
             </div>
-            {/* 現在選択中の転送先 */}
+            {/* EN: Currently selected destination path. JA: 現在選択中の転送先パス。 */}
             <p className="mt-2 flex items-center gap-1.5 text-xs font-bold text-blue-500">
               <ShieldCheck size={13} />
               {t('transfer.dest_current_dir', { path: destDir || t('transfer.dest_root') })}
@@ -289,7 +290,7 @@ export default function TransferModal({
           </div>
         )}
 
-        {/* 実行ボタン */}
+        {/* EN: Execution action button. JA: 転送実行ボタン。 */}
         <button
           onClick={handleExecute}
           disabled={!destServerId || paths.length === 0 || starting}
@@ -301,7 +302,7 @@ export default function TransferModal({
         </button>
       </motion.div>
 
-      {/* ── 競合解決モーダル ── */}
+      {/* EN: Conflict resolution configuration modal. JA: 競合解決設定モーダル。 */}
       <AnimatePresence>
         {conflicts && (
           <motion.div
@@ -352,7 +353,7 @@ export default function TransferModal({
         )}
       </AnimatePresence>
 
-      {/* ── 最終確認モーダル (誤操作防止) ── */}
+      {/* EN: Final confirmation dialog preventing accidental moves. JA: 誤操作防止の最終確認モーダル。 */}
       <AnimatePresence>
         {confirming && (
           <motion.div

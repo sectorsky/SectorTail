@@ -1,7 +1,6 @@
 """
-バックグラウンドタスク進捗管理サービス
-バックアップ・ダウンロード・コピー等の進捗率(0-100)をメモリ上で管理する。
-TaskOverlay コンポーネントが 2秒ごとに GET /api/tasks/ をポーリングして表示する。
+EN: Background task lifecycle management service tracking execution states, progress, and cancel tokens.
+JA: 実行状態、進捗率、およびキャンセル通知を追跡するバックグラウンドタスク管理サービス。
 """
 
 import uuid
@@ -23,12 +22,15 @@ class BgTask:
 
 
 class TaskManager:
-    """全バックグラウンドタスクをメモリ上で一元管理するシングルトン"""
+    """
+    EN: Task manager registry storing active and completed asynchronous background task states.
+    JA: 実行中および完了済み非同期バックグラウンドタスクの状態を管理するタスクマネージャーレジストリ。
+    """
 
     _tasks: Dict[str, BgTask] = {}
     _MAX_FINISHED = 20  # 完了/エラー済みを保持する最大件数
 
-    # 改修③④: detail に格納された "i18n:<key>" をタスク種別ごとに
+    # detail に格納された "i18n:<key>" をタスク種別ごとに
     # UI 表示用の翻訳キーへ付け替えるためのマッピング。
     # (label はフロントが type ベースで翻訳済みのため、detail のみ処理する)
     _DETAIL_KEY_BY_TYPE: Dict[str, Dict[str, str]] = {
@@ -42,7 +44,10 @@ class TaskManager:
 
     @classmethod
     def resolve_detail_key(cls, task_type: str, detail_key: str) -> str:
-        """タスク種別に応じた最終的な i18n キーを返す。未定義なら入力をそのまま返す。"""
+        """
+        EN: Resolve localized i18n detail message key corresponding to task type.
+        JA: タスク種別に対応するローカライズされた詳細 i18n メッセージキーを解決する。
+        """
         if not detail_key.startswith("i18n:"):
             return detail_key
         bare = detail_key[len("i18n:") :]
@@ -98,7 +103,10 @@ class TaskManager:
 
     @classmethod
     def list_all(cls) -> List[BgTask]:
-        """実行中を先頭に、古い完了/エラーを末尾に並べて返す"""
+        """
+        EN: Return list of all tracked tasks with active tasks ordered first and completed tasks last.
+        JA: 実行中タスクを先頭に、完了・失敗タスクを末尾に並べて追跡タスク一覧を返す。
+        """
         tasks = list(cls._tasks.values())
         tasks.sort(
             key=lambda t: (0 if t.status == "running" else 1, t.created_at),
@@ -107,7 +115,10 @@ class TaskManager:
 
     @classmethod
     def _gc(cls) -> None:
-        """完了/エラー済みが上限を超えたら古いものを削除"""
+        """
+        EN: Prune old completed or failed task tracking records when capacity limit is reached.
+        JA: 保持上限を超過した場合に古い完了または失敗済みタスクレコードを削除する。
+        """
         finished = [t for t in cls._tasks.values() if t.status in ("done", "error")]
         if len(finished) > cls._MAX_FINISHED:
             to_delete = sorted(finished, key=lambda t: t.created_at)[: len(finished) - cls._MAX_FINISHED]

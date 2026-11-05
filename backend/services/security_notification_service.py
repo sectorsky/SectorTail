@@ -1,25 +1,6 @@
-"""[今回改修] セキュリティ関連イベントの監査記録サービス。
-
-[今回改修 (通知センター方針変更)]
-  権限・認証・再認証・セッション等のセキュリティ関連イベントは、
-  通知センター (type="security") へは表示せず、監査ログへの記録のみで
-  要件を満たすものとする。
-  対象: 権限変更通知 / 高危険操作通知 / ログイン連続失敗 / MFA 失敗 /
-        再認証失敗 / 期限付き権限の失効前通知 / 権限失効通知 /
-        セッション失効通知 など、サーバー関連ではない security 系イベント。
-  サーバー関連の通知 (起動 / 停止 / 再起動 / 強制停止 / 削除 / 新規構築等) は
-  従来通り通知センターへ表示する (services/server_notification_service.py 参照)。
-
-互換性:
-  既存の呼び出し元 (routers/users.py / routers/auth.py 等) が使う
-  関数名・引数は維持し、内部の保存先のみを Notification → AuditLog に
-  切り替える。監査アクション名は "security.<event>" 形式で、
-  監査画面では i18n キー audit.actions.security_<event> に対応する。
-
-トランザクション方針 (従来通り):
-  呼び出し元の DB トランザクションに影響しないよう、
-  AsyncSessionLocal で独立セッションを開いて記録する。
-  失敗しても本体処理 (権限変更など) を失敗させないよう、例外はログのみ。
+"""
+EN: Security event audit dispatching service recording authentication and authorization changes.
+JA: 認証および権限変更イベントを監査ログへ記録するセキュリティイベント監査サービス。
 """
 
 from __future__ import annotations
@@ -47,9 +28,9 @@ async def record_security_event(
     target: str = "",
     detail: Optional[Dict[str, Any]] = None,
 ) -> None:
-    """[今回改修] セキュリティイベントを監査ログに 1 件記録する (通知は行わない)。
-
-    失敗しても本体処理 (権限変更など) を失敗させないよう、例外はログのみ。
+    """
+    EN: Record single security event to audit logs with isolated exception handling.
+    JA: 例外を隔離してセキュリティイベントを監査ログへ1件記録する。
     """
     try:
         async with AsyncSessionLocal() as session:
@@ -72,7 +53,10 @@ async def notify_permission_changed(
     change: str,
     detail: str = "",
 ) -> None:
-    """[今回改修] 権限変更イベント → 監査ログのみ (旧: 対象ユーザー宛通知)。"""
+    """
+    EN: Record permission configuration change event to audit logs.
+    JA: 権限設定の変更イベントを監査ログへ記録する。
+    """
     await record_security_event(
         EVENT_PERMISSION_CHANGED,
         target=user_id,
@@ -86,7 +70,10 @@ async def notify_high_risk_operation(
     action: str,
     target: str = "",
 ) -> None:
-    """[今回改修] 高危険操作イベント → 監査ログのみ (旧: 管理者宛通知)。"""
+    """
+    EN: Record execution of high-risk administrative operation to audit logs.
+    JA: 高危険な管理者操作の実行イベントを監査ログへ記録する。
+    """
     await record_security_event(
         EVENT_HIGH_RISK,
         target=target,
@@ -101,7 +88,10 @@ async def notify_grant_expiring(
     expires_at: str,
     server_name: str = "",
 ) -> None:
-    """[今回改修] 期限付き権限の失効前イベント → 監査ログのみ (旧: 対象ユーザー宛通知)。"""
+    """
+    EN: Record imminent grant expiration warning event to audit logs.
+    JA: 期限付き権限の失効予告イベントを監査ログへ記録する。
+    """
     await record_security_event(
         EVENT_GRANT_EXPIRING,
         target=user_id,
@@ -115,7 +105,10 @@ async def notify_grant_expired(
     permission_key: str,
     server_name: str = "",
 ) -> None:
-    """[今回改修] 権限失効イベント → 監査ログのみ (旧: 対象ユーザー宛通知)。"""
+    """
+    EN: Record grant expiration event to audit logs.
+    JA: 期限付き権限の失効イベントを監査ログへ記録する。
+    """
     await record_security_event(
         EVENT_GRANT_EXPIRED,
         target=user_id,
@@ -124,7 +117,10 @@ async def notify_grant_expired(
 
 
 async def notify_sessions_revoked(user_id: str, *, reason: str = "") -> None:
-    """[今回改修] セッション失効イベント → 監査ログのみ (旧: 対象ユーザー宛通知)。"""
+    """
+    EN: Record bulk session revocation event to audit logs.
+    JA: セッション一括失効イベントを監査ログへ記録する。
+    """
     await record_security_event(
         EVENT_SESSIONS_REVOKED,
         target=user_id,

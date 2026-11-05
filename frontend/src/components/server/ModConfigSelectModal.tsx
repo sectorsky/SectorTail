@@ -1,5 +1,10 @@
 'use client'
 
+/**
+ * EN: Modal dialog prompting user to select a target configuration file when multiple matches exist.
+ * JA: 複数の設定ファイル候補が存在する場合に対象ファイルを選択させるモーダルダイアログ。
+ */
+
 import React from 'react'
 import { motion } from 'framer-motion'
 import { FileCode, X, ChevronRight } from 'lucide-react'

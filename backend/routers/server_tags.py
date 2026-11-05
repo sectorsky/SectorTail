@@ -1,18 +1,9 @@
 """
-サーバー単位のユーザー定義タグ CRUD API。
+EN: User-defined server tags CRUD router.
+JA: サーバー単位のユーザー定義タグCRUDルーター。
 
-[今回追加]
-  ・サーバーごとに手動でタグを追加 / 編集 / 削除できるエンドポイントを提供する。
-  ・既存の自動タグ生成 (server_type / status をタグとして扱う層) は壊さない。
-    本 API のタグは ServerTag テーブルに永続化される「ユーザー定義タグ」で、
-    スケジューラの include_tags / exclude_tags 候補に追加される。
-
-エンドポイント:
-  GET    /api/servers/{server_id}/tags
-  POST   /api/servers/{server_id}/tags
-  PATCH  /api/servers/{server_id}/tags/{tag_id}
-  DELETE /api/servers/{server_id}/tags/{tag_id}
-  GET    /api/servers/tags                 — 全サーバーの手動タグ集約 (一覧/ユニーク)
+Provides endpoints for manually adding, editing, listing, and deleting tags per server.
+User-defined tags are persisted in the ServerTag table and used by scheduler targeting.
 """
 
 from __future__ import annotations
@@ -32,17 +23,24 @@ from sqlalchemy.ext.asyncio import AsyncSession
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
-# 許容するタグ名のパターン (英数字 / 日本語 / ハイフン / アンダースコア / ドット)。
-# スケジューラ側でも問題なく扱える文字種に絞る。
+# EN: Allowed characters for tag names (alphanumerics, Japanese, hyphens, underscores, dots).
+# JA: タグ名に許容する文字種（英数字、日本語、ハイフン、アンダースコア、ドット）。
 _TAG_NAME_PATTERN = re.compile(r"^[\w\u3040-\u30ff\u4e00-\u9fff\-\.]+$", re.UNICODE)
 
 
 def _normalize_tag_name(raw: str) -> str:
-    """前後の空白を除去し、長さを 64 にクリップする。"""
+    """
+    EN: Strip surrounding whitespace and clamp length to 64 characters.
+    JA: 前後の空白を除去し、長さを64文字にクリップする。
+    """
     return (raw or "").strip()[:64]
 
 
 def _validate_tag_name(name: str) -> None:
+    """
+    EN: Validate tag name against emptiness and allowed character patterns.
+    JA: タグ名が空でないことおよび許可された文字種パターンに合致することを検証する。
+    """
     if not name:
         raise HTTPException(400, detail="タグ名は空にできません")
     if not _TAG_NAME_PATTERN.match(name):
@@ -53,6 +51,10 @@ def _validate_tag_name(name: str) -> None:
 
 
 async def _get_server_or_404(db: AsyncSession, server_id: str) -> MinecraftServer:
+    """
+    EN: Fetch Minecraft server entity by ID or raise HTTP 404.
+    JA: サーバーIDでサーバー実体を取得し、存在しない場合はHTTP 404を送出する。
+    """
     result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
     srv = result.scalar_one_or_none()
     if not srv:
@@ -61,6 +63,10 @@ async def _get_server_or_404(db: AsyncSession, server_id: str) -> MinecraftServe
 
 
 async def _log_audit(db: AsyncSession, user, action: str, target: str, detail: str = "", ip: str = "") -> None:
+    """
+    EN: Record administrative audit log entry for tag operations.
+    JA: タグ操作に関する管理監査ログエントリを記録する。
+    """
     db.add(
         AuditLog(
             user_id=user.id,
@@ -72,26 +78,32 @@ async def _log_audit(db: AsyncSession, user, action: str, target: str, detail: s
     )
 
 
-# ─── 全サーバーのタグ候補集約 ─────────────────────────────────
-# サーバー単位ではなくグローバル管理者用スケジューラから利用する想定。
+# ─── Global User Tag Aggregation ──────────────────────────────────
 @router.get("/tags", response_model=List[str])
 async def list_all_user_tags(
     *, db: DbSession,
     current_user: CurrentUser,
 ):
-    """全サーバーに付与された手動タグの名前一覧を重複排除して返す。"""
+    """
+    EN: List all distinct manual tags assigned across all servers.
+    JA: 全サーバーに付与された手動タグの名前一覧を重複排除して返す。
+    """
     result = await db.execute(select(ServerTag.name))
     names = sorted({row[0] for row in result.all() if row[0]})
     return names
 
 
-# ─── サーバー単位 ─────────────────────────────────────────────
+# ─── Server Tag Operations ─────────────────────────────────────────
 @router.get("/{server_id}/tags", response_model=List[ServerTagOut])
 async def list_server_tags(
     *, server_id: str,
     db: DbSession,
     current_user: CurrentUser,
 ):
+    """
+    EN: List all manual tags assigned to a specific server.
+    JA: 指定サーバーに紐付く手動タグ一覧を取得する。
+    """
     await _get_server_or_404(db, server_id)
     result = await db.execute(
         select(ServerTag).where(ServerTag.server_id == server_id).order_by(ServerTag.created_at.asc())
@@ -107,11 +119,16 @@ async def create_server_tag(
     db: DbSession,
     current_user: AdminUser,
 ):
+    """
+    EN: Create a new manual tag for a server.
+    JA: サーバーに新しい手動タグを作成・紐付けする。
+    """
     server = await _get_server_or_404(db, server_id)
     name = _normalize_tag_name(payload.name)
     _validate_tag_name(name)
 
-    # 既存タグとの重複チェック (大文字小文字は区別する。スケジューラの一致比較に合わせる)
+    # EN: Check for duplicates within the target server (case-sensitive).
+    # JA: 対象サーバー内でのタグ名重複をチェックする（大文字小文字を区別）。
     dup = await db.execute(select(ServerTag).where(ServerTag.server_id == server_id, ServerTag.name == name))
     if dup.scalar_one_or_none():
         raise HTTPException(409, detail=f"タグ '{name}' は既に存在します")
@@ -144,6 +161,10 @@ async def update_server_tag(
     db: DbSession,
     current_user: AdminUser,
 ):
+    """
+    EN: Update the name of an existing server tag.
+    JA: 既存のサーバータグの名前を更新する。
+    """
     server = await _get_server_or_404(db, server_id)
     result = await db.execute(select(ServerTag).where(ServerTag.id == tag_id, ServerTag.server_id == server_id))
     tag = result.scalar_one_or_none()
@@ -155,7 +176,8 @@ async def update_server_tag(
     if new_name == tag.name:
         return tag
 
-    # 同名衝突チェック
+    # EN: Prevent duplicate tag names on the same server.
+    # JA: 同一サーバー内でのタグ名衝突を防止する。
     dup = await db.execute(
         select(ServerTag).where(
             ServerTag.server_id == server_id,
@@ -193,6 +215,10 @@ async def delete_server_tag(
     db: DbSession,
     current_user: AdminUser,
 ):
+    """
+    EN: Delete a server tag.
+    JA: サーバータグを削除する。
+    """
     server = await _get_server_or_404(db, server_id)
     result = await db.execute(select(ServerTag).where(ServerTag.id == tag_id, ServerTag.server_id == server_id))
     tag = result.scalar_one_or_none()

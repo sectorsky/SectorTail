@@ -1,3 +1,8 @@
+/**
+ * EN: Custom hook managing editor buffer state, dirty flags, and active file metadata.
+ * JA: エディタバッファ状態、変更検知フラグ、およびアクティブファイルメタデータを管理するカスタムフック。
+ */
+
 import { useState, useCallback, useEffect } from 'react'
 import { logger } from '@/lib/logger'
 

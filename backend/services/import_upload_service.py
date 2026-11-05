@@ -1,34 +1,6 @@
-"""[今回追加: インポート刷新 Part 03] アップロードエンジン。
-
-要件 REQ-003 / REQ-004 / REQ-005 / REQ-008(定期再確認)。
-全体編 §F-3-5 の API 契約と §H-3 のシグネチャ契約どおりに実装する。
-
-担当範囲 (P2):
-  - アーカイブのチャンク直列受信 (8MiB 末尾追記、順序検証、SHA-256 照合、
-    永続化 next_chunk_index による冪等再送、申告容量 110% ハードリミット)
-  - フォルダの 1 ファイル 1 リクエスト受信 (パス多層防御、マニフェスト突合、
-    空フォルダ作成、received_files 永続化によるレジューム)
-  - レジューム状態 (archive: next_chunk_index / folder: received_files)
-  - ストレージ定期再確認 (受信が前回確認から 1GiB 増えるごとに実空き再確認〔C-23〕)
-
-後続パートで確定した契約 (Part 05):
-  - アップロード完了時の遷移は「commit_requested 済みなら
-    import_session_service.maybe_dispatch_phase4 で Phase 4 へ自動移行、
-    未押下なら commit_pending で待機」(REQ-006)。
-
-設計上の確定事項:
-  - 同一セッションへの並行 PUT はセッション単位 asyncio.Lock で直列化する (§11)。
-    next_chunk_index / received_bytes はトランザクション内で読み書きする。
-  - 全体 SHA-256 は計算しない (要件 §12)。ハッシュ計算・ファイル書き込みは
-    asyncio.to_thread で逃がしイベントループをブロックしない (§11/§17)。
-  - ハッシュ/順序/容量の異常は安定コードで返し、中途ファイルは残して
-    再開可能にする (削除しない) (§9)。
-  - アップロード完了時は commit_requested の有無で分岐する (Part 05
-    確定契約: 押下済みなら Phase 4 自動移行、未押下なら commit_pending)。
-
-OS 依存処理なし (Windows / Ubuntu / Termux 共通)。パスは pathlib、
-ディスク空き確認は import_session_service._free_disk_bytes (Part 02 の安全側
-ヘルパー) を再利用する。
+"""
+EN: Chunked upload streaming service handling archive segments, directory trees, and checksum verification.
+JA: アーカイブ分割チャンク、ディレクトリツリー、およびチェックサム検証を処理するアップロード配信サービス。
 """
 
 from __future__ import annotations
@@ -65,7 +37,7 @@ _ARCHIVE_FILE_NAME = "archive.bin"
 _MANIFEST_FILE_NAME = "manifest.json"
 
 # フォルダ受信のセッション単位並列数は IMPORT_FOLDER_PARALLEL (既定 6) を上限とする
-# 〔REQ-004〕。ロック取得前の同時実行数を絞ることでイベントループの過負荷を防ぐ。
+# 〔requirement〕。ロック取得前の同時実行数を絞ることでイベントループの過負荷を防ぐ。
 
 # ──────────────────────────────────────────────
 # セッション単位の直列化ロック / 並列セマフォ (プロセス内)
@@ -76,7 +48,10 @@ _FOLDER_LOCKS: dict[str, asyncio.Lock] = {}
 
 
 def _archive_lock(session_id: str) -> asyncio.Lock:
-    """セッション単位の直列化ロックを返す (archive チャンク受信用)。"""
+    """
+    EN: Return session-scoped mutex lock serializing concurrent archive chunk uploads.
+    JA: 並列アーカイブチャンクアップロードを直列化するセッション単位の排他ロックを返す。
+    """
     lock = _ARCHIVE_LOCKS.get(session_id)
     if lock is None:
         lock = asyncio.Lock()
@@ -85,7 +60,10 @@ def _archive_lock(session_id: str) -> asyncio.Lock:
 
 
 def _folder_lock(session_id: str) -> asyncio.Lock:
-    """セッション単位の直列化ロックを返す (folder 受信用。状態更新・コミット競合防止)。"""
+    """
+    EN: Return session-scoped mutex lock serializing folder upload operations.
+    JA: フォルダアップロード操作を直列化するセッション単位の排他ロックを返す。
+    """
     lock = _FOLDER_LOCKS.get(session_id)
     if lock is None:
         lock = asyncio.Lock()
@@ -98,7 +76,7 @@ _folder_semaphore = _folder_lock
 
 
 # ──────────────────────────────────────────────
-# エラー組み立て (§F-3 の安定コード形式。Part 02 の _err を再利用)
+# エラー組み立て (import protocol specification の安定コード形式。Part 02 の _err を再利用)
 # ──────────────────────────────────────────────
 
 
@@ -112,7 +90,10 @@ def _err(status_code: int, code: str, i18n_key: str, params: Optional[dict[str, 
 
 
 def _load_config(session: ImportSession) -> dict[str, Any]:
-    """config_json を安全に辞書化する (破損時は空 dict。握りつぶしではなく安全側)。"""
+    """
+    EN: Safely parse session configuration JSON returning empty dictionary on corrupt data.
+    JA: セッション設定 JSON を安全にパースし、破損データ時は安全側に空辞書を返す。
+    """
     try:
         value = json.loads(session.config_json or "{}")
     except (ValueError, TypeError):
@@ -147,13 +128,9 @@ def _manifest_staging_path(session: ImportSession) -> Path:
 
 
 def _normalize_rel_path(raw_path: str) -> str:
-    """``X-File-Path`` (URL エンコード相対パス) を正規化して返す。
-
-    - URL デコード → バックスラッシュ→スラッシュ → 先頭スラッシュ除去
-    - 空 / "." セグメント除去、".." 拒否、ドライブレター (C:) 拒否
-    - 逸脱が検出された場合は 400 IMPORT_VALIDATION (folder_path_escape) を送出
-
-    現行フォルダ upload (routers/servers.py) の多層防御を踏襲する。
+    """
+    EN: Normalize and validate relative file path from URL-encoded request header.
+    JA: URL エンコードされたリクエストヘッダーから相対ファイルパスを正規化・検証する。
     """
     decoded = urllib.parse.unquote(raw_path or "")
     rel = decoded.replace("\\", "/").lstrip("/")
@@ -171,7 +148,10 @@ def _normalize_rel_path(raw_path: str) -> str:
 
 
 def _resolve_under_staging(staging: Path, rel_path: str) -> Path:
-    """正規化済み相対パスをステージング配下へ解決し、逸脱を最終確認する (多層防御)。"""
+    """
+    EN: Resolve relative path strictly within session staging directory with defense-in-depth checks.
+    JA: 多層防御チェックを行い、相対パスをセッションステージング配下に厳格に解決する。
+    """
     dst = staging.joinpath(*rel_path.split("/"))
     try:
         dst.resolve().relative_to(staging.resolve())
@@ -188,11 +168,9 @@ def _resolve_under_staging(staging: Path, rel_path: str) -> Path:
 
 
 async def _read_stream(body_stream) -> bytes:
-    """Request.stream() の非同期イテレータを全量読み取る。
-
-    大容量でも 8MiB ごとに逐次結合し、メモリに全体を保持し続けないよう
-    bytearray ではなく chunks リストで受ける。呼び出し側が直後に
-    to_thread で書き込むため、ここでは受け取りのみ行う。
+    """
+    EN: Read complete byte stream from asynchronous request body iterator.
+    JA: 非同期リクエストボディイテレータからバイトストリームを全量読み取る。
     """
     chunks: list[bytes] = []
     async for part in body_stream:
@@ -202,18 +180,14 @@ async def _read_stream(body_stream) -> bytes:
 
 
 # ──────────────────────────────────────────────
-# ストレージ定期再確認 (REQ-008 定期再確認〔補完 C-23〕)
+# ストレージ定期再確認 
 # ──────────────────────────────────────────────
 
 
 async def _recheck_storage_if_needed(session: ImportSession, config: dict[str, Any], *, added_bytes: int) -> None:
-    """受信バイトが前回確認から 1GiB 増えるごとに実空きを再確認する。
-
-    前回確認時の受信量を ``config_json.storage_checked_received`` に保持し、
-    差分が 1GiB 以上なら ``_free_disk_bytes`` (Part 02 の安全側ヘルパー) で
-    実空きを取得する。不足 (残量が安全余裕を下回る) と判断した場合は
-    507 IMPORT_STORAGE_EXHAUSTED を送出し、書き込みを停止する。
-    セッションとステージングは残すため、空き確保後に再開可能である。
+    """
+    EN: Periodically verify remaining disk storage as uploaded bytes accumulate.
+    JA: 受信バイト蓄積に応じてストレージ実空き容量を定期的に再確認する。
     """
     last_checked = int(config.get("storage_checked_received") or 0)
     current_received = int(session.received_bytes) + int(added_bytes)
@@ -236,10 +210,9 @@ async def _recheck_storage_if_needed(session: ImportSession, config: dict[str, A
 
 
 def _manifest_entries(session: ImportSession, config: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    """マニフェストの files を {path: entry} の辞書で返す。
-
-    config_json に manifest が無い場合 (Part 02 時点の既存セッション) は
-    ステージングの manifest.json から読み込むフォールバックを行う。
+    """
+    EN: Return manifest files map keyed by normalized relative path.
+    JA: 正規化相対パスをキーとするマニフェストファイルの辞書マップを返す。
     """
     manifest = config.get("manifest")
     if not isinstance(manifest, dict):
@@ -271,19 +244,9 @@ async def handle_archive_chunk(
     chunk_size: int,
     body_stream,
 ) -> dict:
-    """アーカイブのチャンクを直列受信する (REQ-003)。
-
-    - セッション単位 asyncio.Lock で直列化する (§11)。
-    - ``X-Chunk-Index`` が ``session.next_chunk_index`` と一致する場合のみ
-      追記する。SHA-256 (``X-Chunk-SHA256``) とサイズを検証し、ステージング
-      ``archive.bin`` へ末尾追記したうえで、トランザクション内で
-      ``next_chunk_index+1`` / ``received_bytes += size`` を永続化する。
-    - 既受信チャンク (index < next_chunk_index) の再送は、そのチャンクの期待
-      サイズ・ハッシュと一致すれば追記せず冪等成功、不一致なら
-      400 IMPORT_CHUNK_HASH_MISMATCH。
-    - 未来のチャンク (index > next_chunk_index) は 409 IMPORT_CHUNK_ORDER。
-    - ``received_bytes`` が ``total_bytes * IMPORT_DECLARE_TOLERANCE_PERCENT/100``
-      を超えたら 413 IMPORT_DECLARE_EXCEEDED。
+    """
+    EN: Process single archive chunk upload segment, validating range and verifying integrity.
+    JA: 単一のアーカイブチャンク分割セグメントを受信し、範囲および整合性を検証する。
     """
     body = await _read_stream(body_stream)
     received_size = len(body)
@@ -376,7 +339,10 @@ def _append_bytes(path: Path, data: bytes) -> None:
 
 
 def _record_chunk_meta(config: dict[str, Any], index: int, size: int, sha: str) -> None:
-    """受信チャンクのサイズ・ハッシュを config_json.chunk_meta に記録する (冪等再送検証用)。"""
+    """
+    EN: Persist chunk metadata (size, hash) in session configuration for idempotent retransmission.
+    JA: 冪等再送検証用に受信チャンクのメタ情報（サイズ、ハッシュ）を設定辞書に記録する。
+    """
     meta = config.get("chunk_meta")
     if not isinstance(meta, dict):
         meta = {}
@@ -395,7 +361,10 @@ def _expected_chunk_meta(session: ImportSession, index: int) -> Optional[tuple[i
 
 
 def _archive_upload_complete(session: ImportSession) -> bool:
-    """アーカイブの受信完了判定: 受信バイトが申告容量に達したか。"""
+    """
+    EN: Check whether archive upload is complete by comparing received bytes against declared size.
+    JA: 受信バイト数が申告容量に達しているかを確認し、アーカイブアップロード完了を判定する。
+    """
     return session.total_bytes > 0 and int(session.received_bytes) >= int(session.total_bytes)
 
 
@@ -408,15 +377,9 @@ async def handle_folder_file(
     declared_mtime: float,
     body_stream,
 ) -> dict:
-    """フォルダの 1 ファイルを受信する (REQ-004)。
-
-    - ``X-File-Path`` (URL エンコード相対パス) を多層防御で正規化する。
-    - マニフェスト (``config_json.manifest``。無い場合はステージング manifest.json)
-      とパス・サイズ・``X-File-Last-Modified`` を突合する。サイズ/更新日時の
-      不一致は 409 IMPORT_SOURCE_CHANGED (そのまま継続しない)。パス未登録は
-      400 IMPORT_MANIFEST_MISMATCH。
-    - ステージングへ書き込み、空フォルダは ``config_json.empty_dirs`` から作成する。
-    - 受信済みファイル一覧を ``config_json.received_files`` に永続化する (レジューム用)。
+    """
+    EN: Process upload stream for single file within folder import, verifying path and size.
+    JA: フォルダインポート内の単一ファイルアップロードストリームを処理し、パスとサイズを検証する。
     """
     normalized = _normalize_rel_path(rel_path)
     body = await _read_stream(body_stream)
@@ -483,7 +446,10 @@ def _write_file(path: Path, data: bytes) -> None:
 
 
 def _create_empty_dirs(staging: Path, config: dict[str, Any]) -> None:
-    """マニフェストの空フォルダをステージングへ作成する (冪等)。"""
+    """
+    EN: Create empty directories in staging tree idempotently as declared in manifest.
+    JA: マニフェストに定義された空ディレクトリ群をステージングツリー内に冪等に作成する。
+    """
     if config.get("empty_dirs_created"):
         return
     for d in config.get("empty_dirs") or []:
@@ -510,7 +476,10 @@ def _create_empty_dirs(staging: Path, config: dict[str, Any]) -> None:
 
 
 def _folder_upload_complete(session: ImportSession, config: dict[str, Any]) -> bool:
-    """フォルダの受信完了判定: マニフェストと受信状態の件数・サイズ・パス・更新日時が一致。"""
+    """
+    EN: Verify folder upload completeness by matching count, sizes, paths, and mtimes with manifest.
+    JA: ファイル件数、サイズ、パス、および更新日時をマニフェストと突合してフォルダ受信完了を判定する。
+    """
     received = config.get("received_files")
     if not isinstance(received, list):
         return False
@@ -527,9 +496,9 @@ def _folder_upload_complete(session: ImportSession, config: dict[str, Any]) -> b
 
 
 async def get_resume_state(session: ImportSession) -> dict:
-    """レジューム状態を返す (REQ-005)。
-
-    archive: ``{"next_chunk_index": int}`` / folder: ``{"received_files": [str, ...]}``
+    """
+    EN: Return upload resume state dictionary containing next chunk index or received files list.
+    JA: 次回チャンク番号または受信済みファイル一覧を含むアップロード再開ステータス辞書を返す。
     """
     if session.import_type == "archive":
         return {"next_chunk_index": int(session.next_chunk_index)}
@@ -539,20 +508,9 @@ async def get_resume_state(session: ImportSession) -> dict:
 
 
 async def mark_upload_complete(db: AsyncSession, session: ImportSession) -> None:
-    """アップロード完了の突合検証を行い、完了時の遷移を実行する (REQ-006)。
-
-    - 完了判定は archive は受信バイト≧申告容量、folder はマニフェスト突合。
-    - 未完の場合は 409 IMPORT_INVALID_STATE を送出する。
-    - [今回変更: インポート刷新 Part 05] 完了時の遷移は Part 03 の中間実装
-      (常に commit_pending) を置き換え、確定契約どおりに分岐する:
-        - ``commit_requested=True`` (「インポートする」押下済み) なら
-          ``import_session_service.maybe_dispatch_phase4(session.id)`` を呼び、
-          Phase 4 へ一度だけ自動移行する (``config_json.phase4_dispatched``
-          による一回性保証。§F-2 / §F-3-6)。
-        - 未押下なら ``commit_pending`` で待機する (コミット API 押下時に移行)。
-    - §F-2 の遷移表上 created/interrupted から commit_pending への直接遷移は
-      許可されていないため、ルータ側で先に uploading へ遷移させたうえで
-      本関数が呼ばれる前提とする。commit_pending への再呼出は冪等に成功する。
+    """
+    EN: Validate uploaded files against declaration, transitioning session state and triggering commit.
+    JA: アップロード完了の突合検証を行い、セッション状態を遷移して確定処理を起動する。
     """
     config = _load_config(session)
     if session.import_type == "archive":
@@ -568,7 +526,7 @@ async def mark_upload_complete(db: AsyncSession, session: ImportSession) -> None
         )
 
     if session.commit_requested:
-        # 「インポートする」押下済み: 完了と同時に Phase 4 へ自動移行する。
+        # 「インポートする」押下済み: 完了と同時に commit finalization へ自動移行する。
         # maybe_dispatch_phase4 が uploading → commit_pending の中間遷移と
         # import_tasks 作成・ワーカー起動を冪等に行う (§H-3 契約)。
         task_id = await svc.maybe_dispatch_phase4(session.id)
@@ -576,7 +534,7 @@ async def mark_upload_complete(db: AsyncSession, session: ImportSession) -> None
             # 起動条件を満たさなかった場合 (状態不整合等) は安全側の待機状態へ
             # 倒し、ユーザー操作 (再コミット / キャンセル) を可能にする (§9)。
             logger.warning(
-                "upload 完了時の Phase 4 自動移行に失敗しました (session=%s, status=%s)。commit_pending で待機します",
+                "upload 完了時のワーカー自動起動に失敗しました (session=%s, status=%s)。commit_pending で待機します",
                 session.id,
                 session.status,
             )
@@ -587,7 +545,7 @@ async def mark_upload_complete(db: AsyncSession, session: ImportSession) -> None
             await db.refresh(session)
         return
 
-    # 未押下: commit_pending で待機する (コミット押下時に Phase 4 へ移行)。
+    # 未押下: commit_pending で待機する (コミット押下時に commit finalization へ移行)。
     if session.status == "uploading":
         await svc.transition(db, session, "commit_pending")
     session.last_heartbeat = svc._utcnow()

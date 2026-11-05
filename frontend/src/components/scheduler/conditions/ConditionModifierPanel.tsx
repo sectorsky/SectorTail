@@ -1,22 +1,10 @@
-/**
- * ConditionLeaf の時間修飾子 (継続秒 / 以内秒 / クールダウン秒 /
- * 発生回数 / 集計窓 / 状態変化エッジ) のパネル UI。
- *
- * ConditionRow の「修飾子」ボタンを開くと表示される。
- *
- * [今回修正 — 数値欄の値削除許容]
- *  ・旧実装は
- *      value={leaf.duration_seconds || 0}
- *      onChange={e => onChange({ duration_seconds: Number(e.target.value) })}
- *    のため、空欄に編集した瞬間に Number('') = 0 が親 (ConditionLeaf) に
- *    伝わり、`|| 0` で 0 が即時表示される (= 初期値が即再入力されたように
- *    見える) UX バグがあった。
- *  ・共通の NumberDraftInput に置換し、編集中は空欄を保持しつつ、数値として
- *    解釈できたときだけ親 leaf に反映する方式へ変更。
- *  ・保存時の必須チェックは ConditionLeaf 単位での厳密な必須項目はないため
- *    そのまま (空 = 既存値維持、0 のままなら 0 のまま)。
- */
 'use client'
+
+/**
+ * EN: Time modifier panel configuring duration, cooldown, occurrence counts, and edge detection.
+ * JA: 継続秒数、クールダウン、発生回数、および状態変化エッジを設定する時間修飾子パネル。
+ */
+
 import Tooltip from '@/components/Tooltip'
 import type { ConditionLeaf, SchedulerDefinitions } from '@/lib/scheduler'
 import NumberDraftInput from '../NumberDraftInput'

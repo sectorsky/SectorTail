@@ -1,21 +1,16 @@
 'use client'
+
+/**
+ * EN: Auto-refresh interval controller for metrics dashboards with live countdown and delay tracking.
+ * JA: リアルタイムカウントダウンとデータ遅延追跡を備えたメトリクス自動更新コントローラー。
+ */
+
 import { useEffect, useState } from 'react'
 import { formatDuration } from '@/lib/metricsFormat'
 
 /**
- * [第3回追加: 改修7] 自動更新コントロール。
- *
- * - 更新間隔を選択可能 (オフ / 10秒 / 30秒 / 60秒)。
- * - 更新中・最終更新時刻・最新サンプル時刻・データ遅延 (今 - 最新サンプル)・
- *   停止中 (タブ非表示で一時停止) を表示する。
- * - タイマー管理・visibility 連動・古いレスポンスの上書き防止 (リクエスト ID)
- *   は呼び出し側 (分析画面) が行い、ここは表示と間隔選択のみを担当する。
- *
- * [TSK-03] データ遅延を秒固定表示から formatDuration (時・分・秒の複合表記) へ変更。
- * [TSK-04] 遅延表示を 1 秒ティックの now state で毎秒再計算し、
- *   最終更新時点で凍結していた表示を実時間追従へ修正。
- *   タブ非表示時はティックを停止し、アンマウント時に clearInterval する
- *   (タイマーリーク防止)。
+ * EN: Metrics auto-refresh control panel with selectable interval and live delay counter.
+ * JA: 選択可能な更新間隔とリアルタイム遅延カウンターを備えたメトリクス自動更新パネル。
  */
 
 interface Props {
@@ -32,7 +27,8 @@ interface Props {
 export default function AutoRefreshControl({
   intervalSec, onChange, updating, paused, lastUpdatedAt, latestSampleAt, t, fmtTime,
 }: Props) {
-  // [TSK-04] データ遅延を実時間で追従させるための 1 秒ティック。
+  // EN: One-second tick tracking elapsed time since last data refresh.
+  // JA: 最終更新からの経過時間を追従するための1秒ティック。
   // レンダー中に Date.now() (非純粋関数) を呼ばないよう、interval のコールバック内で
   // state 更新のみを行う。タブ非表示 (paused) または最新サンプルが無い場合は
   // タイマーを張らず、アンマウント/依存変更時に必ず clearInterval する。
@@ -83,8 +79,7 @@ export default function AutoRefreshControl({
       )}
       {delaySec != null && (
         <span className={delaySec > 60 ? 'text-amber-500' : ''}>
-          {/* [TSK-03] 秒固定から formatDuration による時・分・秒の複合表記へ。
-              i18n キーは文字列埋め込み型 (遅延: {value}) に変更済み。 */}
+          {/* EN: Elapsed delay rendered with compound duration format. JA: 複合期間フォーマットによる遅延時間表示。 */}
           {t('analytics.refresh_delay', { value: formatDuration(delaySec, t) })}
         </span>
       )}

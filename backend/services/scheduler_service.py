@@ -1,19 +1,6 @@
 """
-スケジューラサービス本体 (新エンジン版)。
-
-- composite (新形式) の trigger_config から ScheduleSpec / Conditions / ExecutionControl を復元
-- APScheduler の CronTrigger / IntervalTrigger / DateTrigger に変換して登録
-- 発火時に conditions / execution を評価して、満たさない場合は実行を抑制
-
-詳細なタスク実行ロジックは scheduler_engine/task_executor.py に分離。
-
-[今回修正]
-  ・ExecutionControl の整理に伴い、削除フィールド (only_when_idle /
-    require_user_approval / skip_when_maintenance) のチェックを除去。
-  ・include_tags / exclude_tags を「対象サーバーのタグでフィルタ」する
-    実評価として実装 (これまで UI 上だけで実装が無かった)。
-  ・状態遷移の橋渡し / server_tag フィルタは server_status_bridge.py に、
-    旧 resource プロファイル監視は legacy_resource_monitor.py に分離。
+EN: Scheduled task coordination service bridging scheduled job definitions with the execution engine.
+JA: 定期スケジュールタスク定義と実行エンジンを連携調整するスケジューラー連携サービス。
 """
 
 from __future__ import annotations
@@ -336,7 +323,7 @@ class SchedulerService:
             from database import AsyncSessionLocal
 
             detail = json.dumps({"suppressed": reason, "evaluation_notes": reasons or []}, ensure_ascii=False)
-            # 改修⑤: タイトル/本文を i18n キー形式へ変更。
+            # タイトル/本文を i18n キー形式へ変更。
             # reason (exclusive_group_busy / max_runs_reached / awaiting_confirmation /
             # skip_not_running 等の機械コード) は辞書キー scheduler.suppressed_reason_<code>
             # として翻訳する。
@@ -353,7 +340,10 @@ class SchedulerService:
             logger.warning("record_suppression failed: %s", exc)
 
     async def run_now(self, profile_id: str, run_mode: str = "manual") -> None:
-        """手動実行。run_mode は "manual" / "test_safe" / "test_real" / "compensate"。"""
+        """
+        EN: Trigger immediate on-demand manual execution of scheduled task in specified run mode.
+        JA: 指定された実行モードでスケジュールタスクのオンデマンド即時手動実行を起動する。
+        """
         prev = getattr(self, "_current_run_mode", "normal")
         self._current_run_mode = run_mode or "manual"
         try:

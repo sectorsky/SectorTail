@@ -1,22 +1,26 @@
 'use client'
+
+/**
+ * EN: Key Performance Indicators (KPI) card grid displaying averages, extrema, and percentiles.
+ * JA: 平均値、最小・最大値、および 95 パーセンタイル値を要約表示する主要業績指標 (KPI) カードグリッド。
+ */
+
 import type { MetricsSummaryResponse } from '@/types'
 import { formatDuration } from '@/lib/metricsFormat'
 
 /**
- * [今回追加: 監査 Phase1 / ダッシュボード改修1, 6, 12] KPI カード群。
- *
- * - 各指標の平均/最小/最大/p95/最新値 + 実測数/欠測数をカード表示する。
- *   null は「未計測」(0 ではない) として表示する。
- * - サンプル数・欠測数・欠測率・最終収集時刻・データ粒度の品質カードと、
- *   サンプル間隔ベースの稼働率カードを含む。
- * - 画面幅が狭い場合も grid の折り返しで横にはみ出さない。
+ * EN: KPI cards presenting metric aggregates, data quality indicators, and probe uptime.
+ * JA: 指標集計値、データ品質評価、およびプローブ稼働率を提示する主要業績指標カード群。
  */
 
 interface Props {
   summary: MetricsSummaryResponse
   t: (key: string, params?: Record<string, string | number>) => string
   fmtTime: (iso: string | null) => string
-  /** 表示する指標 (フィールド名, タイトルキー, フォーマッタ) */
+  /**
+   * EN: Configured metric fields to render with title keys and custom value formatters.
+   * JA: タイトルキーおよびカスタムフォーマッタを備えた表示対象指標の定義配列。
+   */
   fields: Array<{ key: string; titleKey: string; format: (v: number | null) => string }>
 }
 
@@ -54,15 +58,13 @@ export default function KpiCards({ summary, t, fmtTime, fields }: Props) {
                 {stat('kpi_latest', agg.latest)}
                 <div className="min-w-0">
                   <div className="text-[11px] font-semibold text-gray-400">{t('analytics.dq_missing')}</div>
-                  {/* [TSK-03] サンプル件数であることが分かるよう単位 (件/samples) を付与し、
-                      tooltip に実測/欠測の意味の補足 (dq_measured_help) を表示する */}
+                  {/* EN: Missing sample count with descriptive tooltip. JA: 欠測サンプル件数および説明ツールチップ。 */}
                   <div className="truncate text-sm font-black text-gray-800 dark:text-white" title={t('analytics.dq_measured_help')}>
                     {agg.missing_count} {t('analytics.dq_samples_unit')}
                   </div>
                 </div>
               </div>
-              {/* [TSK-03] 実測/欠測は i18n 更新済みキーで単位 (件/samples) 付き表示となり、
-                  さらに tooltip と小字注記で「サンプル件数」である旨の補足を併記する */}
+              {/* EN: Measured and missing sample breakdown note. JA: 実測・欠測サンプル件数の内訳注記。 */}
               <div className="mt-1 text-[11px] font-semibold text-gray-400" title={t('analytics.dq_measured_help')}>
                 {t('analytics.dq_measured', { measured: agg.measured_count, missing: agg.missing_count })}
               </div>

@@ -1,14 +1,6 @@
-"""[今回追加] MFA (TOTP) / 再認証サービス。
-
-- TOTP (RFC 6238) による多要素認証。pyotp (pure Python) を使うため
-  Windows / Ubuntu / Termux で同一に動作する。
-- TOTP シークレットは core/crypto.py の Fernet で暗号化して DB に保存する
-  (平文保存しない)。
-- 再認証トークンは scope="reauth" の短期 JWT。通常のアクセストークンと
-  区別するため get_current_user 側で scope 付きトークンは拒否される。
-
-平文のシークレットがメモリ外 (DB / ログ) に出るのはセットアップ時の
-API レスポンスのみ (ユーザーが認証アプリへ登録するために必要)。
+"""
+EN: Multi-Factor Authentication (TOTP) and privileged action reauthentication token service.
+JA: 多要素認証（TOTP）および特権操作再認証トークンを管理する MFA サービス。
 """
 
 from __future__ import annotations
@@ -27,12 +19,18 @@ REAUTH_SCOPE = "reauth"
 
 
 def generate_totp_secret() -> str:
-    """新規 TOTP シークレット (Base32) を生成する。"""
+    """
+    EN: Generate a cryptographically secure random TOTP secret in Base32 format.
+    JA: 暗号論的に安全な Base32 形式の新規 TOTP シークレットを生成する。
+    """
     return pyotp.random_base32()
 
 
 def encrypt_secret(secret: str) -> str:
-    """TOTP シークレットを DB 保存用に暗号化する。"""
+    """
+    EN: Encrypt plain TOTP secret using application crypto key for secure database storage.
+    JA: データベースへの安全な保存のため、アプリケーション暗号鍵で TOTP シークレットを暗号化する。
+    """
     return encrypt_str(secret)
 
 
@@ -45,10 +43,9 @@ def provisioning_uri(plain_secret: str, username: str) -> str:
 
 
 def verify_totp(encrypted_secret: str, code: str) -> bool:
-    """保存済み (暗号化) シークレットに対して TOTP コードを検証する。
-
-    ・前後空白 / スペースを除去してから検証する。
-    ・時計ずれ吸収のため valid_window=1 (前後 30 秒) を許容する。
+    """
+    EN: Verify user submitted 6-digit TOTP code against encrypted secret with drift window.
+    JA: ドリフト許容幅を持たせて、暗号化済みシークレットに対して入力された6桁コードを検証する。
     """
     if not encrypted_secret or not code:
         return False
@@ -66,12 +63,9 @@ def verify_totp(encrypted_secret: str, code: str) -> bool:
 
 
 def create_mfa_pending_token(username: str) -> str:
-    """[今回追加] MFA コード入力待ち用の短期トークンを発行する。
-
-    ログイン第 1 段階 (パスワード成功) 後に発行し、TOTP 検証 API
-    (/api/auth/mfa/verify) でのみ使用できる (scope=mfa_pending)。
-    get_current_user は scope 付きトークンを拒否するため、
-    このトークンでは通常 API を呼べない。
+    """
+    EN: Issue short-lived pending JWT token for completing second-factor authentication.
+    JA: 第2要素認証（MFAコード入力）完了用の短期ペンディング JWT トークンを発行する。
     """
     from core.security import create_access_token  # 局所 import (循環回避)
 
@@ -82,10 +76,9 @@ def create_mfa_pending_token(username: str) -> str:
 
 
 def create_reauth_token(username: str) -> tuple[str, int]:
-    """[今回追加] 高危険操作の再認証トークンを発行する。
-
-    戻り値: (トークン文字列, 有効秒数)。
-    高危険操作 API は X-Reauth-Token ヘッダでこのトークンを要求する。
+    """
+    EN: Issue high-privilege reauthentication token required for sensitive operations.
+    JA: 高危険操作の実行に必要な再認証トークン（短時間有効）を発行する。
     """
     from core.security import create_access_token  # 局所 import (循環回避)
 

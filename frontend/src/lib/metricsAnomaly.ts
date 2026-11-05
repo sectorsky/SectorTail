@@ -1,9 +1,8 @@
 /**
- * [第8回追加: 監査 F-30] 統計的異常検知・ボリンジャーバンド計算ユーティリティ。
- *
- * フロントエンドの時系列描画向けに、移動平均 (SMA) と標準偏差 (σ) を用いた
- * ボリンジャーバンド帯域 (Upper Band, Lower Band, SMA) および外れ値マーカーを算出する。
+ * EN: Frontend anomaly detection visualizer mapping Bollinger Band deviations to chart markers.
+ * JA: ボリンジャーバンド帯域外れ点をグラフイベントマーカーへ変換する異常検知可視化モジュール。
  */
+
 import type { AdvancedPoint, ChartEvent } from '@/components/metrics/AdvancedChart'
 
 export type SensitivityLevel = 'low' | 'medium' | 'high' | 'custom'
@@ -110,12 +109,8 @@ export function calculateBollingerBands(
 }
 
 /**
- * ボリンジャーバンドの帯域外れ点を抽出し、ChartEvent 配列として返す。
- *
- * [TSK-03] 表示文言 (label) の責務は呼出側 (コンポーネント層) が持つ。
- * ライブラリ層に自然言語のデフォルト値を残さないため必須引数とする
- * (既存の呼出元 AdvancedChart は t('analytics.anomaly_detected') を渡す)。
- * なお '↑' '↓' は言語非依存の記号のため許容。
+ * EN: Extract Bollinger Band outlier points and return them as chart event markers.
+ * JA: ボリンジャーバンドの帯域外れ点を抽出し、グラフイベントマーカー配列として返す。
  */
 export function extractAnomalyEvents(
   data: AdvancedPoint[],

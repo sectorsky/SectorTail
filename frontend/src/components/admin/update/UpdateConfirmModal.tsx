@@ -1,10 +1,8 @@
 'use client'
+
 /**
- * UpdateConfirmModal — オンライン更新・手動ZIP更新・ロールバック実行確認モーダル
- *
- * DESIGN.md / AGENTS.md 準拠:
- *   - オーバーレイ: bg-black/40 backdrop-blur-sm
- *   - パネル: .card-puffy + framer-motion (scale 0.9->1, y 20->0, spring damping 26, stiffness 310)
+ * EN: Confirmation modal for online updates, manual archive updates, and system rollbacks.
+ * JA: オンライン更新、手動アーカイブ更新、およびシステムロールバックの実行確認モーダル。
  */
 import { useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'

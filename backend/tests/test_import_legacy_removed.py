@@ -1,14 +1,6 @@
-"""[インポート刷新 Part 06] 旧インポート API の 410 廃止応答テスト (REQ-028)。
-
-routers/servers.py の旧 7 エンドポイント
-(POST /import/zip, /import/folder/start, /import/folder/upload,
- /import/folder/finalize, /import/directory, /import/orphan, GET /import/orphans)
-が HTTP 410 Gone と安定コード IMPORT_LEGACY_REMOVED
-(i18n_key=api.import.legacy_removed) を返すことを検証する。
-
-廃止応答は副作用を持たないため、認証・DB 依存なしにサーバールータのみを
-マウントした最小アプリで検証できる (prefix は main.py 側の責務であり、
-410 挙動はパスプレフィックスに依存しない)。
+"""
+EN: Tests verifying 410 Gone responses for deprecated legacy import endpoints.
+JA: 廃止された旧インポートエンドポイントが410 Goneを返すことを検証するテスト。
 """
 
 import os
@@ -26,7 +18,7 @@ from fastapi import FastAPI  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from routers import servers  # noqa: E402
 
-# §F-3-9 の旧 7 エンドポイント (メソッド, ルータ相対パス)
+# §-9 の旧 7 エンドポイント (メソッド, ルータ相対パス)
 _LEGACY_ENDPOINTS = [
     ("POST", "/servers/import/zip"),
     ("POST", "/servers/import/folder/start"),
@@ -47,7 +39,10 @@ def client():
 
 @pytest.mark.parametrize("method,path", _LEGACY_ENDPOINTS)
 def test_legacy_import_endpoints_return_410(client, method, path):
-    """旧エンドポイントが 410 + IMPORT_LEGACY_REMOVED を返すこと。"""
+    """
+    EN: Verify that legacy import endpoints return 410 Gone status.
+    JA: 旧インポートエンドポイントが410 Goneステータスを返すことを検証する。
+    """
     res = client.request(method, path, json={} if method == "POST" else None)
     assert res.status_code == 410, f"{method} {path} -> {res.status_code}: {res.text}"
     detail = res.json()["detail"]
@@ -56,7 +51,10 @@ def test_legacy_import_endpoints_return_410(client, method, path):
 
 
 def test_legacy_removed_i18n_key_exists_in_both_languages():
-    """api.import.legacy_removed が ja/en 両辞書に存在すること (REQ-025)。"""
+    """
+    EN: Verify that legacy removal i18n translation keys exist in both ja and en catalogs.
+    JA: 旧エンドポイント廃止のi18n翻訳キーが日英両辞書に存在することを検証する。
+    """
     import json
 
     lang_dir = os.path.abspath(os.path.join(_BACKEND_DIR, "..", "data", "lang"))

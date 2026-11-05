@@ -1,8 +1,17 @@
 'use client'
+
+/**
+ * EN: Log category filtering popover component for Minecraft server console streams.
+ * JA: Minecraft サーバーのコンソールストリームに対するログカテゴリ抽出・絞り込みポップオーバー。
+ */
 import { useState, useRef, useEffect } from 'react'
 import { Filter, X } from 'lucide-react'
 import { useI18n } from '@/contexts/I18nContext'
 
+/**
+ * EN: Props for ConsoleFilter component.
+ * JA: ConsoleFilter コンポーネントのプロパティ定義。
+ */
 interface Props {
   serverType: string
   selectedCategories: string[]

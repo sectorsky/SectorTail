@@ -1,3 +1,8 @@
+/**
+ * EN: Custom hook managing debounced auto-saving for editor file content.
+ * JA: エディタファイル内容のデバウンス自動保存を管理するカスタムフック。
+ */
+
 import { useEffect, useRef } from 'react'
 
 export function useAutoSave(

@@ -1,48 +1,6 @@
 """
-起動コマンド生成ロジック (表示用 / 実起動用の単一ソース)
-==========================================================
-
-[改修①-2 (今回修正)]
-前回改修 ([改修①]) では「設定画面への表示用プレビュー」だけを生成する
-``build_launch_preview`` を新設したが、実際の起動処理 (services/minecraft.py)
-はこのモジュールを使わず独自にコマンドを組み立てていた。
-その結果、以下の乖離が生じ「設定に表示される起動コマンド」と
-「実際に使われる起動コマンド」が一致しない不具合となっていた。
-
-  - ForgeProcess / NeoForgeProcess は argfile (unix_args.txt / win_args.txt) や
-    run.sh / run.bat 経由で起動する分岐を持つが、プレビューは常に
-    ``java ... -jar <launch_file> --nogui`` 形式を表示していた。
-  - さらに minecraft.py 側のパッチ適用ミス (インデント崩れ) により、
-    Forge / NeoForge では argfile / run.sh 経由の起動コマンド末尾にも
-    無条件で ``-jar <launch_file> --nogui`` が追記されていた。
-
-本モジュールは「実際に起動で使う argv」を生成する ``build_launch_argv`` を
-単一ソース (Single Source of Truth) として提供し、
-services/minecraft.py (実起動) と routers/servers.py (プレビュー表示) の
-双方が同じ関数を呼ぶ構成に統一する。これにより表示と実起動は常に一致する。
-
-プラットフォーム互換
---------------------
-- Windows / Ubuntu / Termux 共通の純粋ロジックのみで構成する。
-  実行ファイル名判定のみ Windows: bedrock_server.exe / それ以外: bedrock_server。
-- argfile 検出は OS ごとのファイル名 (win_args.txt / unix_args.txt) を使い分ける。
-
-戻り値
-------
-build_launch_argv(server_type, launch_file, min_mem, max_mem, jvm_args,
-                  *, jar_file="", java_path="java", server_dir="")
-    -> List[str]   # 実起動でそのまま使う argv (要素は個別トークン)
-
-build_launch_preview(...)  # 後方互換ラッパー
-    -> {
-        "argv": [str, ...],
-        "command": str,       # 表示用に shlex.quote 済みトークンを join
-        "edition": "java" | "bedrock",
-        "notes": {"memory_relevant": bool, "jvm_args_relevant": bool},
-      }
-
-launch_file_exists(directory, server_type, launch_file, jar_file)
-    -> bool        # 指定された起動ファイルがサーバーディレクトリに存在するか
+EN: Minecraft launch command resolution service constructing process arguments across mod loaders.
+JA: 各種 Mod ローダーに対応してプロセス起動引数を組み立てる Minecraft 起動コマンド解決サービス。
 """
 
 from __future__ import annotations
@@ -77,16 +35,17 @@ def _is_windows() -> bool:
 
 
 def _bedrock_default_exe() -> str:
-    """OS に応じた Bedrock 実行ファイル名 (拡張子付き) を返す。"""
+    """
+    EN: Return default Bedrock server executable filename with platform-specific extension.
+    JA: プラットフォームに応じた拡張子を持つ Bedrock サーバーの既定実行ファイル名を返す。
+    """
     return "bedrock_server.exe" if _is_windows() else "bedrock_server"
 
 
 def _normalize_launch_file(server_type: str, launch_file: str | None) -> str:
-    """起動ファイル名を正規化する。
-
-    - Bedrock: 空欄なら OS ごとの既定実行ファイル名。
-    - Java 版: 空欄なら "server.jar" を既定値とする。
-    - どちらもユーザー指定を尊重する。前後空白のみ除去。
+    """
+    EN: Normalize custom launch script or executable filename stripping unsafe path segments.
+    JA: 危険なパス文字を除去してカスタム起動スクリプトまたは実行ファイル名を正規化する。
     """
     lf = (launch_file or "").strip()
     if _is_bedrock(server_type):
@@ -95,12 +54,9 @@ def _normalize_launch_file(server_type: str, launch_file: str | None) -> str:
 
 
 def _split_jvm_args(jvm_args: str | None) -> List[str]:
-    """JVM 引数文字列をトークン化する。
-
-    - 空 / None は空リスト。
-    - fabric_loader= / fabric_installer= / bedrock_manual_url= といった
-      "メタ情報プレフィックス" は起動コマンドとしては渡されないため除外する
-      (services/minecraft.py:FabricProcess._clean_jvm_args と整合)。
+    """
+    EN: Tokenize raw JVM argument string into argument list handling quoted substrings.
+    JA: クォート文字列を適切に処理しながら JVM 引数文字列をトークンリストへ分割する。
     """
     if not jvm_args:
         return []
@@ -147,12 +103,9 @@ def find_modded_argfile(
     server_dir: str,
     jar_file: str = "",
 ) -> Optional[str]:
-    """Forge / NeoForge の argfile (win_args.txt / unix_args.txt) を検出する。
-
-    services/minecraft.py の ForgeProcess._find_forge_argfile /
-    NeoForgeProcess._find_forge_argfile と同一の探索手順:
-      1. ランタイム識別子が特定できれば、そのバージョン直下の argfile を優先
-      2. ダメなら libraries 以下を glob して最新 (ソート末尾) を使う
+    """
+    EN: Detect Forge or NeoForge launch argument file (win_args.txt or unix_args.txt) in server directory.
+    JA: サーバーディレクトリ内の Forge または NeoForge 起動 argfile を検出する。
     """
     stype = (server_type or "").strip().lower()
     if stype not in _MODDED_TYPES or not server_dir:
@@ -170,7 +123,10 @@ def find_modded_argfile(
 
 
 def _to_rel_argfile(path: str, server_dir: str) -> str:
-    """argfile のパスをサーバーディレクトリ基準の相対パス (\"/\" 区切り) にする。"""
+    """
+    EN: Convert absolute argfile path into normalized relative path anchored to server root.
+    JA: argfile の絶対パスをサーバーディレクトリ基準の正規化スラッシュ区切り相対パスへ変換する。
+    """
     rel = os.path.relpath(path, server_dir)
     return rel.replace(os.sep, "/")
 
@@ -194,7 +150,7 @@ def build_launch_argv(
     Parameters
     ----------
     server_type : str
-        "vanilla" / "paper" / "forge" / "neoforge" / "fabric" / "bedrock"
+        "vanilla" / "paper" / "forge" / "neoforge" / "fabric" / "bedrock" / "youer" 等
     launch_file : str
         起動ファイル名 (Java版=jar名 / Bedrock=実行ファイル名)。
         空欄の場合は jar_file → 既定値 の順でフォールバックする
@@ -258,6 +214,19 @@ def build_launch_argv(
         cmd.append(f"-Xms{min_mem}")
     if max_mem:
         cmd.append(f"-Xmx{max_mem}")
+
+    # EN: For Youer servers using TerminalConsoleAppender and JLine, inject terminal flags
+    #     to enable DumbTerminal under non-interactive piped stdin, ensuring console commands and clean stop.
+    # JA: TerminalConsoleAppender および JLine を採用する Youer サーバー向けに、
+    #     パイプ経由の非対話的標準入力下でも DumbTerminal を有効化し、
+    #     コンソールコマンド受付および正常停止を可能にするフラグを付与する。
+    if stype == "youer":
+        user_args = jvm_args or ""
+        if "-Dterminal.jline=" not in user_args:
+            cmd.append("-Dterminal.jline=true")
+        if "-Dterminal.ansi=" not in user_args:
+            cmd.append("-Dterminal.ansi=true")
+
     cmd.extend(_split_jvm_args(jvm_args))
     if stype in _PROXY_TYPES:
         cmd.extend(["-jar", lf])
@@ -277,10 +246,9 @@ def build_launch_preview(
     java_path: str = "java",
     server_dir: str = "",
 ) -> Dict[str, Any]:
-    """起動コマンドのプレビュー (表示用) を生成する。
-
-    [改修①-2] 内部で build_launch_argv (実起動と同一ロジック) を呼ぶため、
-    設定画面の表示と実際の起動コマンドは常に一致する。
+    """
+    EN: Construct display preview string of server launch command for UI configuration screens.
+    JA: UI 設定画面表示用にサーバー起動コマンドのプレビュー文字列を生成する。
     """
     stype = (server_type or "").strip().lower()
     argv = build_launch_argv(
@@ -312,11 +280,9 @@ def launch_file_exists(
     launch_file: str,
     jar_file: str = "",
 ) -> bool:
-    """指定された起動ファイルがサーバーディレクトリに実在するかを返す。
-
-    起動前チェック (実起動) と設定画面プレビュー (表示) の双方で同じ判定を
-    使うための共通ヘルパー。空欄は既定値 (Bedrock=OS既定exe / Java=jar_file
-    または "server.jar") に正規化してから判定する。
+    """
+    EN: Verify whether specified launch executable or script physically exists in server directory.
+    JA: 指定された起動実行ファイルまたはスクリプトがサーバーディレクトリ内に実在するか確認する。
     """
     if not directory or not os.path.isdir(directory):
         return False

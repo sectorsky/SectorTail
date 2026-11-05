@@ -1,4 +1,10 @@
 'use client'
+
+/**
+ * EN: JVM heap memory usage, garbage collection latency, and world loaded chunk metrics panel.
+ * JA: JVM ヒープ使用量、ガベージコレクション停止時間、およびロード済みチャンク数を表示するパネル。
+ */
+
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { DESIGN_HEX } from '@/lib/designTokens'
 import { formatCount, formatMb, formatMs } from '@/lib/metricsFormat'
@@ -10,17 +16,16 @@ interface Props {
   data: (Metric & { time?: string })[]
   caps: MetricsCapabilities | null
   t: (key: string, params?: Record<string, string | number>) => string
-  /** サーバー詳細パネル等での埋め込み時に高さを抑える */
+  /**
+   * EN: Chart height override for compact embedded views.
+   * JA: 埋め込み表示時のチャート高さ指定。
+   */
   height?: number
 }
 
 /**
- * [第7回追加: 監査 F-14/F-16] JVM Heap・GC / Tile Entity・チャンク表示パネル。
- *
- * - 単位別にグラフを分離する (MB 軸 / ms 軸 / 個数軸を混在させない)。
- * - 連携未設定・非対応の場合は値を捏造せず、「未計測 + 理由」を表示する
- *   (理由は capabilities API の reason/note コードを i18n 翻訳)。
- * - gc_time_ms は JVM 起動からの累積ミリ秒 (単調増加) であることを注記する。
+ * EN: JVM heap memory, garbage collection, and world chunk metrics breakdown panel.
+ * JA: JVM ヒープメモリ、GC レイテンシ、およびワールドチャンク統計の内訳パネル。
  */
 export default function JvmWorldPanel({ data, caps, t, height = 200 }: Props) {
   const capOf = (key: string): Cap | undefined => caps?.metrics?.[key] as Cap | undefined
@@ -50,7 +55,7 @@ export default function JvmWorldPanel({ data, caps, t, height = 200 }: Props) {
     <div className="space-y-4">
       <h2 className="font-black text-gray-800 dark:text-white">{t('analytics.section_jvm_world')}</h2>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        {/* ── F-14: JVM Heap 使用量 (MB 軸) ── */}
+        {/* EN: JVM Heap memory usage (MB axis). JA: JVM ヒープメモリ使用量 (MB 軸)。 */}
         <div className="card-puffy p-6 min-w-0" role="figure" aria-label={`${t('analytics.chart_aria_prefix')}${t('analytics.jvm_heap_title')}`}>
           <h3 className="mb-3 font-black text-gray-800 dark:text-white break-words">{t('analytics.jvm_heap_title')}</h3>
           {jvmCap && !jvmCap.supported ? noteBox(reasonText(jvmCap)) : !hasJvm ? (
@@ -73,7 +78,7 @@ export default function JvmWorldPanel({ data, caps, t, height = 200 }: Props) {
           )}
         </div>
 
-        {/* ── F-14: GC 時間 (ms 軸・累積値) ── */}
+        {/* EN: Garbage collection pause latency (ms axis). JA: ガベージコレクション停止時間 (ms 軸)。 */}
         <div className="card-puffy p-6 min-w-0" role="figure" aria-label={`${t('analytics.chart_aria_prefix')}${t('analytics.jvm_gc_title')}`}>
           <h3 className="mb-3 font-black text-gray-800 dark:text-white break-words">{t('analytics.jvm_gc_title')}</h3>
           {jvmCap && !jvmCap.supported ? noteBox(reasonText(jvmCap)) : !hasGc ? (
@@ -94,7 +99,7 @@ export default function JvmWorldPanel({ data, caps, t, height = 200 }: Props) {
           )}
         </div>
 
-        {/* ── F-16: Tile Entity 数 / ロード済みチャンク数 (個数軸) ── */}
+        {/* EN: Loaded chunk and tile entity count (count axis). JA: ロード済みチャンク数およびタイルエンティティ数 (個数軸)。 */}
         <div className="card-puffy p-6 min-w-0 lg:col-span-2" role="figure" aria-label={`${t('analytics.chart_aria_prefix')}${t('analytics.world_advanced_title')}`}>
           <div className="mb-3 flex items-center justify-between gap-2 flex-wrap">
             <h3 className="font-black text-gray-800 dark:text-white break-words">{t('analytics.world_advanced_title')}</h3>

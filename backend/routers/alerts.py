@@ -1,20 +1,10 @@
-"""[第4回追加: 監査 Phase2] アラートルール / インシデント / 通知能力 API。
+"""
+EN: Alert rules, incident lifecycle management, and notification capabilities router.
+JA: アラートルール、インシデントライフサイクル管理、および通知能力ルーター。
 
-改修1  : サーバー単位の閾値ルール CRUD + 有効/無効化。
-         ルールは指標・条件・閾値・単位・重大度・対象サーバー・スケジュールを持つ。
-改修4  : GET /capabilities は「設定済みの通知チャネル」のみを返し、
-         UI が利用可能な設定だけを選択肢に出せるようにする。
-改修5  : インシデント履歴 (open / acknowledged / in_progress / resolved /
-         suppressed) の閲覧・更新・コメント・担当者記録。
-         状態遷移は alert_service.STATUS_TRANSITIONS で検証する。
-改修7  : 承認済み自動対応の実行 POST /incidents/{id}/execute。
-         実行には alert.action.execute 権限 (サーバースコープ) + 再認証
-         (X-Reauth-Token) + 監査ログ + クールダウンを必須とする。
-         自動再起動等の破壊的操作はエンジンからは実行されず、
-         本エンドポイント経由の明示的な承認実行のみ (デフォルト無効)。
-権限   : ルール系は alert.rule.read / alert.rule.write、
-         インシデント系は alert.incident.read / alert.incident.update。
-         非 admin はサーバースコープ外のルール / インシデントを閲覧できない。
+Provides REST endpoints for metric threshold rule configuration, incident listing
+and status updates, notification channel capability discovery, and approved manual
+action execution with re-authentication and cooldown protection.
 """
 
 from __future__ import annotations
@@ -109,7 +99,10 @@ def _validate_rule_fields(
     channels: Optional[List[str]],
     action_config: Optional[dict],
 ) -> None:
-    """ルールの値域検証。不正値は 422 + i18n キーで拒否する。"""
+    """
+    EN: Validate alert rule field values and raise HTTP 422 with i18n keys on invalid values.
+    JA: アラートルールの設定値を検証し、不正な値が存在する場合はHTTP 422とi18nキーを送出する。
+    """
     if metric is not None and metric not in alert_engine.SUPPORTED_METRICS:
         raise HTTPException(422, detail=f"i18n:alerts.invalid_metric?value={metric}")
     if operator is not None and operator not in alert_engine.OPERATORS:
@@ -127,7 +120,10 @@ def _validate_rule_fields(
 
 
 async def _check_scope(db: AsyncSession, user, server_id: Optional[str]) -> bool:
-    """非 admin のサーバースコープ検査 (None = グローバルは admin のみ)。"""
+    """
+    EN: Verify non-admin server scope access (None/global targets require admin role).
+    JA: 非管理者ユーザーのサーバースコープ権限を検証する（None/グローバル対象は管理者のみ許可）。
+    """
     if getattr(user, "role", "user") == "admin":
         return True
     if server_id is None:
@@ -169,7 +165,7 @@ async def _incident_out(db: AsyncSession, inc: AlertIncident) -> AlertIncidentOu
 
 
 # ──────────────────────────────────────────────────────────────
-# [改修4] 通知能力 (設定済みチャネルのみ True)
+# 通知能力 (設定済みチャネルのみ True)
 # ──────────────────────────────────────────────────────────────
 @router.get("/capabilities", response_model=AlertCapabilitiesOut)
 async def get_alert_capabilities(
@@ -179,7 +175,7 @@ async def get_alert_capabilities(
 
 
 # ──────────────────────────────────────────────────────────────
-# [改修1] アラートルール CRUD
+# アラートルール CRUD
 # ──────────────────────────────────────────────────────────────
 @router.get("/rules", response_model=List[AlertRuleOut])
 async def list_rules(
@@ -353,7 +349,7 @@ async def toggle_rule(
 
 
 # ──────────────────────────────────────────────────────────────
-# [改修5] インシデント履歴
+# インシデント履歴
 # ──────────────────────────────────────────────────────────────
 @router.get("/incidents", response_model=AlertIncidentsResponse)
 async def list_incidents(
@@ -508,15 +504,13 @@ async def execute_incident_action(
     request: Request,
     db: DbSession,
     current_user: Annotated[User, Depends(require_permission("alert.action.execute"))],
-    # [改修7] 破壊的操作を含むため再認証 (X-Reauth-Token) を必須化する。
+    # EN: Require re-authentication (X-Reauth-Token) for executing destructive incident actions.
+    # JA: 破壊的操作を含むインシデント対応の実行に対して再認証（X-Reauth-Token）を必須化する。
     _reauth: ReauthDep,
 ):
-    """承認済み自動対応の手動実行。
-
-    - alert.action.execute 権限 + サーバースコープ + 再認証を必須とする。
-    - 直近 EXECUTE_COOLDOWN_SECONDS 以内の同一サーバー実行は 429 で拒否
-      (クールダウン。監査ログで永続判定するため再起動後も有効)。
-    - 実行結果は監査ログとインシデントのタイムラインに記録する。
+    """
+    EN: Execute approved incident action with server scoping, re-authentication, and cooldown.
+    JA: サーバースコープ検査、再認証、およびクールダウン制御のもとで承認済みインシデントアクションを実行する。
     """
     if body.action not in EXECUTABLE_ACTIONS:
         raise HTTPException(422, detail=f"i18n:alerts.invalid_action?value={body.action}")

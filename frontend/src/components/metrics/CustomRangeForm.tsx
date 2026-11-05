@@ -1,15 +1,16 @@
 'use client'
+
+/**
+ * EN: Form for specifying custom analytical date-time ranges converted from local wall-clock time to UTC.
+ * JA: ローカル壁時計時刻から UTC へ変換してカスタム集計期間を指定するフォームコンポーネント。
+ */
+
 import { useState } from 'react'
 import { wallTimeToUtcIso } from '@/lib/datetimeTz'
 
 /**
- * [第3回追加: 改修4] カスタム期間フォーム。
- *
- * - 開始・終了を「ユーザーの表示タイムゾーンの壁時計時刻」(datetime-local) で
- *   受け取り、wallTimeToUtcIso で検証済み UTC ISO へ変換して親へ渡す。
- * - クライアント側でも 空 / 逆転 (開始 >= 終了) / 許容期間超過 (366日) /
- *   未来期間 を拒否し、サーバー側 (validate_custom_range) と二重に防御する。
- * - エラー文言はすべて i18n キー経由。
+ * EN: Form component for specifying custom date-time ranges converted to UTC ISO strings.
+ * JA: タイムゾーン壁時計時刻から UTC ISO 文字列へ相互変換するカスタム集計期間入力フォーム。
  */
 
 const MAX_RANGE_MS = 366 * 86400 * 1000

@@ -1,20 +1,9 @@
-/**
- * Discord 資格情報セット — 継承作成モーダル (第3回追加)。
- *
- * 仕様:
- *  - 既存セットを「継承元」として選び、メタ情報 (kind / description /
- *    default_channel_id) を初期値としてコピーした新セットを作る
- *  - 機密値 (Webhook URL / Bot Token) は **継承されず、必ず新規入力**
- *    → 「閲覧経由で機密値を別セットに引き継ぐ」抜け道を防ぐ
- *  - 継承元が global、コピー先が server の場合も許容 (UI上明示)
- *
- * 仕様上の重要な UI 表現:
- *  - 「参照して使う」 (= 既存セットを Discord送信タスクから選ぶ) と
- *    「継承して新しい独立セットを作る」 (= このモーダル) を明確に分離
- *  - 継承元選択は名称で選択し、scope / kind を補助表示
- *  - 機密値の "再表示" は構造的に不可能 (API レスポンスに含まれない)
- */
 'use client'
+
+/**
+ * EN: Modal creating a new Discord credential set by inheriting metadata from an existing set.
+ * JA: 既存のセットからメタ情報を継承して新しい Discord 資格情報セットを作成するモーダル。
+ */
 import { motion } from 'framer-motion'
 import { Copy, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
@@ -27,11 +16,20 @@ const INPUT_CLS =
   'w-full rounded-2xl border-2 border-pastel-blue/40 bg-white px-3 py-2 text-sm text-gray-700 outline-none focus:border-pastel-blue dark:border-dream-border dark:bg-dream-surface dark:text-white'
 
 interface Props {
-  /** 継承元候補一覧 (UI 側で scope に応じて事前に絞り込んでから渡す) */
+  /**
+   * EN: Candidate source credential sets to inherit from.
+   * JA: 継承元となる資格情報セット候補一覧。
+   */
   sources: DiscordCredentialSetSafe[]
-  /** 新セットの scope */
+  /**
+   * EN: Scope for the new inherited credential set ('global' or 'server').
+   * JA: 新規作成する資格情報セットの適用スコープ（'global' または 'server'）。
+   */
   targetScope: 'global' | 'server'
-  /** scope='server' のときの所属サーバー */
+  /**
+   * EN: Belonging server ID when scope='server'.
+   * JA: scope='server' の場合の所属サーバー ID。
+   */
   serverId?: string | null
   onCancel: () => void
   onSubmit: (payload: {

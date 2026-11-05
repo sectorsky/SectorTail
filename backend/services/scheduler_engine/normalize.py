@@ -1,16 +1,6 @@
 """
-旧 trigger_config 形式 → 新統合モデル (NormalizedProfile) への正規化。
-
-DB 上の SchedulerProfile.trigger_config は JSON 文字列。
-バージョン変更を伴うフィールドは "version": 2 を含めて新形式として保存する。
-
-[今回修正]
-  ・ExecutionControl の整理に伴い、削除されたフィールド
-    (only_when_idle / require_user_approval / skip_when_maintenance) は
-    旧データから読み込んでも黙って捨てる (= 互換維持)。
-  ・UI から削除された条件 (definitions.OBSOLETE_CONDITION_KINDS) を保存値に
-    含むプロファイルは、当該リーフを「無効リーフ」マーク付きで残し、
-    評価エンジン側で常時 False になるようにする。クラッシュは起こさない。
+EN: Normalizer converting legacy trigger configuration structures to the unified scheduler model.
+JA: 旧形式のトリガー設定構造を統合スケジューラモデルへ変換する正規化モジュール。
 """
 
 from __future__ import annotations

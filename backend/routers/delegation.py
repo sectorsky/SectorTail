@@ -1,24 +1,6 @@
-"""Delegation router — 中間管理者への限定委任ルール管理。
-
-  GET    /api/delegation/rules/          委任ルール一覧 (管理画面用。全ルール表示)
-  POST   /api/delegation/rules/          委任ルール新規作成
-  PATCH  /api/delegation/rules/{rule_id} 委任ルール編集
-  DELETE /api/delegation/rules/{rule_id} 委任ルール削除
-  GET    /api/delegation/rules/mine      自分に委任されている内容 (ログイン中ユーザー)
-
-保護:
-  - 一覧 / 作成 / 編集 / 削除は delegation.read / create / update / delete。
-  - /rules/mine は認証のみ (委任内容の確認は本人がいつでも可能)。
-
-委任ルールのセマンティクス [今回追加]:
-  - max_permission_level: 管理可能ユーザーの最大 permission_level。
-    数値が小さいほど強いため、委任先が管理できるのは
-      permission_level >= max_permission_level のユーザーのみ。
-  - allowed_role_ids: 付与可能ロールの制限。空 = ロール付与禁止。
-  - allowed_permission_keys: 付与可能 permission の制限。空 = 個別権限付与禁止。
-  - allowed_server_ids: 管理可能サーバー範囲。[\"*\"] = 全サーバー、空 = サーバー操作なし。
-  - 委任先は常に「自分が持たない権限を他者へ付与できない」制約を受ける。
-実効制約の合成・チェックは services/delegation_service.py に集約する。
+"""
+EN: Permission delegation router for scoped administrative rules and intermediary management.
+JA: 中間管理者向けの限定権限委任ルールおよび管理範囲を制御する委任管理ルーター。
 """
 
 import json
@@ -50,7 +32,10 @@ def _audit(
     request: Optional[Request],
     detail: Any = None,
 ):
-    """[今回改修] 監査記録は services/audit_service.py に一元化。"""
+    """
+    EN: Record delegation administration events to the centralized audit service.
+    JA: 委任管理イベントを一元化された監査サービスへ記録する。
+    """
     audit_service.record(db, action, actor=actor, target=target, detail=detail, request=request)
 
 
@@ -96,7 +81,10 @@ async def _validate_rule_references(
     permission_keys: List[str],
     server_ids: List[str],
 ) -> None:
-    """存在チェック: ロール / permission / サーバー (admin は全操作可能のため省略可)。"""
+    """
+    EN: Verify the existence of referenced roles, permission keys, and server instances.
+    JA: 委任ルールで参照されているロール、権限キー、およびサーバーインスタンスの実在性を検証する。
+    """
     from models import MinecraftServer, Permission, Role  # 局所 import
 
     role_list = [str(x) for x in role_ids or []]
@@ -128,19 +116,24 @@ async def _validate_rule_references(
 # ────────────────────────────────────────────────────────────
 # 委任ルール CRUD
 # ────────────────────────────────────────────────────────────
-# [F-101] スラッシュ有り/無しの両方で直接マッチさせ、FastAPI の 307 リダイレクト (redirect_slashes) を根絶する。
+# EN: Support both with and without trailing slashes to avoid 307 redirects.
+# JA: 307リダイレクトを防止するため末尾スラッシュの有無両方に対応。
 @router.get("/rules", response_model=List[DelegationRuleOut])
 @router.get("/rules/", response_model=List[DelegationRuleOut])
 async def list_rules(
     *, db: DbSession,
     _: Annotated[Any, Depends(require_permission("delegation.read"))],
 ):
-    """委任ルール一覧 (granter / delegatee の名前と、制限内容の展開込み)。"""
+    """
+    EN: List all delegation rules expanded with granter, delegatee, and scoped constraint details.
+    JA: 付与者、委任先、および制限内容を展開した委任ルール一覧を取得する。
+    """
     rules = await deleg.list_rules(db)
     return [await deleg.rule_to_dict(db, r) for r in rules]
 
 
-# [F-101] スラッシュ有り/無しの両方で直接マッチさせ、FastAPI の 307 リダイレクト (redirect_slashes) を根絶する。
+# EN: Support both with and without trailing slashes to avoid 307 redirects.
+# JA: 307リダイレクトを防止するため末尾スラッシュの有無両方に対応。
 @router.post("/rules", response_model=DelegationRuleOut)
 @router.post("/rules/", response_model=DelegationRuleOut)
 async def create_rule(
@@ -149,11 +142,9 @@ async def create_rule(
     db: DbSession,
     current_user: Annotated[User, Depends(require_permission("delegation.create"))],
 ):
-    """委任ルールを新規作成する。
-
-    ・delegatee は存在する非 admin ユーザーである必要がある。
-    ・自分自身への委任は禁止。
-    ・同一 granter × delegatee の重複作成は禁止。
+    """
+    EN: Create a new delegation rule defining administrative boundaries for an intermediary user.
+    JA: 中間管理者向けの管理境界および権限範囲を定めた新規委任ルールを作成する。
     """
     if payload.delegatee_id == current_user.id:
         raise _err(400, "delegation.error_self_delegation")
@@ -227,12 +218,15 @@ async def update_rule(
     db: DbSession,
     current_user: Annotated[User, Depends(require_permission("delegation.update"))],
 ):
-    """委任ルールを編集する (全フィールド任意)。"""
+    """
+    EN: Update an existing delegation rule and revoke sessions for affected delegatees.
+    JA: 既存の委任ルールを更新し、対象の委任先ユーザーのセッションを失効させる。
+    """
     rule = await _get_rule_or_404(db, rule_id)
 
     data = payload.model_dump(exclude_unset=True)
 
-    # [改修⑨] 委任先 (delegatee) の変更に対応。
+    # 委任先 (delegatee) の変更に対応。
     #   ・存在する非 admin ユーザーであること
     #   ・granter 自身への委任は禁止 (作成時と同じルール)
     #   ・同一 granter × delegatee のルールが他に存在する場合は禁止
@@ -314,6 +308,10 @@ async def delete_rule(
     db: DbSession,
     current_user: Annotated[User, Depends(require_permission("delegation.delete"))],
 ):
+    """
+    EN: Delete a delegation rule and revoke active sessions for the delegatee.
+    JA: 委任ルールを削除し、対象の委任先ユーザーのセッションを失効させる。
+    """
     rule = await _get_rule_or_404(db, rule_id)
     # [今回追加] 委任の削除は委任先の権限喪失のためセッション失効 + 通知
     await session_registry.revoke_all_sessions(db, rule.delegatee_id)
@@ -343,6 +341,9 @@ async def get_my_delegation(
     *, db: DbSession,
     current_user: CurrentUser,
 ):
-    """ログイン中ユーザーに委任されている内容 (実効制約の合成結果) を返す。"""
+    """
+    EN: Retrieve effective merged delegation constraints and scopes for the authenticated user.
+    JA: ログイン中ユーザーに委任されている制約内容および管理可能範囲の合成結果を取得する。
+    """
     summary = await deleg.delegatee_summary(db, current_user)
     return summary

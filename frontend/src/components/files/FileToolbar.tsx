@@ -1,3 +1,10 @@
+'use client'
+
+/**
+ * EN: Toolbar for file operations including file/folder creation, uploads, search, and view mode switching.
+ * JA: 新規作成、アップロード、検索、表示切替を提供するファイルマネージャーツールバー。
+ */
+
 import { LayoutGrid, List, Table, FolderPlus, Upload, RefreshCw, ClipboardPaste } from 'lucide-react'
 import { motion } from 'framer-motion'
 import { ViewMode } from '@/hooks/useFileManager'
@@ -12,7 +19,10 @@ interface Props {
   loading: boolean
   clipboard: ClipboardState | null
   onPaste: () => void
-  /** [今回追加] server.file.write 権限。false なら作成/アップロード系を非表示。 */
+  /**
+   * EN: File write permission. When false, creation and upload buttons are hidden.
+   * JA: ファイル書き込み権限。false の場合は作成およびアップロードボタンを非表示。
+   */
   canWrite: boolean
   t: (key: string) => string
 }
@@ -66,7 +76,7 @@ export default function FileToolbar({
           <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
         </button>
 
-        {/* [今回追加] 新規フォルダ作成は server.file.write 権限保持時のみ表示 */}
+        {/* EN: New folder creation requiring write permission. JA: 書き込み権限が必要な新規フォルダ作成ボタン。 */}
         {canWrite && (
           <button
             onClick={onNewFolder}
@@ -77,7 +87,7 @@ export default function FileToolbar({
           </button>
         )}
 
-        {/* [今回追加] アップロード (ファイル / フォルダ) は server.file.write 権限保持時のみ表示 */}
+        {/* EN: Upload buttons requiring write permission. JA: 書き込み権限が必要なアップロードボタン群。 */}
         {canWrite && (
           <>
         <label className="btn-puffy px-4 py-2.5 text-gray-700 font-bold text-sm cursor-pointer flex items-center gap-2">
@@ -91,7 +101,7 @@ export default function FileToolbar({
           />
         </label>
         
-        {/* フォルダアップロード用 (webkitdirectory) */}
+        {/* EN: Directory upload input using webkitdirectory. JA: webkitdirectory を利用したフォルダアップロード入力。 */}
         <label className="btn-puffy px-4 py-2.5 text-gray-700 font-bold text-sm cursor-pointer flex items-center gap-2 bg-gradient-to-br from-pastel-purple to-purple-300">
           <FolderPlus size={16} />
           <span className="hidden sm:inline">{t('files.upload_folder')}</span>

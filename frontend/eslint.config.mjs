@@ -1,6 +1,14 @@
+/**
+ * EN: ESLint flat configuration for SectorTail Next.js frontend application.
+ * JA: SectorTail Next.js フロントエンドアプリケーション向け ESLint 設定。
+ */
 import nextVitals from 'eslint-config-next/core-web-vitals'
 import nextTypescript from 'eslint-config-next/typescript'
 
+/**
+ * EN: Strip conflicting react/* rules from Next.js defaults to allow fine-grained linting.
+ * JA: 競合を防ぐため Next.js の既定設定から react/* 規則を除外する。
+ */
 const stripReactRules = (config) => {
   if (!config?.rules) {
     return config

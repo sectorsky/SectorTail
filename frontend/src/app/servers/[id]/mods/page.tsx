@@ -1,5 +1,10 @@
 'use client'
 
+/**
+ * EN: Server mods and plugins management page (/servers/[id]/mods) for search, installation, updates, and config editing.
+ * JA: MOD・プラグインの検索、インストール、更新、有効化切替、および設定編集を提供するサーバーMOD管理画面 (/servers/[id]/mods)。
+ */
+
 import React, { useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -28,6 +33,10 @@ import { useServerPageTitle } from '@/hooks/useServerPageTitle'
 import { useServerMods } from '@/hooks/useServerMods'
 import { useInstalledModsFilter } from '@/hooks/useInstalledModsFilter'
 
+/**
+ * EN: Server mods management page component.
+ * JA: サーバーMOD管理ページコンポーネント。
+ */
 export default function ServerModsPage() {
   const { id: serverId } = useParams() as { id: string }
   const router = useRouter()
@@ -138,7 +147,7 @@ export default function ServerModsPage() {
           </div>
         </div>
 
-        {/* サーバー再起動インテリジェンスバナー */}
+        {/* EN: Server restart intelligence banner. / JA: サーバー再起動インテリジェンスバナー。 */}
         <AnimatePresence>
           {needsRestart && server?.status === 'running' && (
             <ModRestartBanner onRestart={handleRestartServer} restarting={restarting} />
@@ -208,7 +217,7 @@ export default function ServerModsPage() {
           </motion.div>
         )}
 
-        {/* フィルター・ソートツールバー */}
+        {/* EN: Filter and sort toolbar. / JA: フィルター・ソートツールバー。 */}
         {!loading && mods.length > 0 && (
           <InstalledModFilterBar
             searchQuery={searchQuery}
@@ -277,7 +286,7 @@ export default function ServerModsPage() {
         )}
       </AnimatePresence>
 
-      {/* 設定ファイル複数候補選択モーダル */}
+      {/* EN: Configuration file candidate selection modal. / JA: 設定ファイル複数候補選択モーダル。 */}
       <AnimatePresence>
         {configCandidatesData && (
           <ModConfigSelectModal

@@ -1,8 +1,18 @@
+'use client'
+
+/**
+ * EN: Monaco side-by-side diff editor wrapper highlighting modifications against saved file content.
+ * JA: 保存済みファイル内容との差分をハイライト表示する Monaco 差分エディタラッパーコンポーネント。
+ */
 import { DiffEditor } from '@monaco-editor/react'
 import { useMonacoTheme, registerMonacoCustomThemes } from '@/hooks/useMonacoTheme'
 import { getLanguageFromPath } from '@/lib/editorUtils'
 import LoadingSpinner from '@/components/LoadingSpinner'
 
+/**
+ * EN: Props for MonacoDiffWrapper component.
+ * JA: MonacoDiffWrapper コンポーネントのプロパティ定義。
+ */
 interface Props {
   path: string
   original: string

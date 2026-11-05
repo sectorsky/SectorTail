@@ -1,3 +1,8 @@
+/**
+ * EN: Role selection checkbox list with administrative locking and scrollable container.
+ * JA: 管理者保護ロックおよびスクロールコンテナを備えたロール選択チェックボックス一覧。
+ */
+
 import { Lock } from 'lucide-react'
 import { useI18n } from '@/contexts/I18nContext'
 import { Role } from '@/types'
@@ -7,22 +12,16 @@ interface Props {
   selectedRoleIds: Set<string>
   onToggleRole: (roleId: string) => void
   loaded: boolean
-  /** [今回追加] true のとき全チェックボックスを操作不可にする (admin ユーザー用)。 */
+  /**
+   * EN: Whether controls are locked in read-only mode for protected accounts.
+   * JA: 保護された管理者アカウント向けに操作不可（参照専用）とするかどうか。
+   */
   disabled?: boolean
 }
 
 /**
- * ユーザーへ割り当てる「ロール」を選択するチェックボックス群。
- *
- * ▼ 用語整理 (過去の改修):
- *   - 旧 UI では管理者/一般ユーザーを選ぶドロップダウンが「ロール」で、
- *     ここで扱う複数選択が「割り当てられたロール」だった。
- *   - 改修後は前者を「アカウント種別 (account_type)」、
- *     ここで扱う複数選択のみを「ロール」と呼ぶ。
- *
- * ▼ 今回の改修 (改修①):
- *   - disabled プロパティを追加。admin アカウントは常に全権限を保持するため、
- *     ロール割り当てを変更する意味がなく、参照専用 (操作不可) で表示する。
+ * EN: Checkbox group allowing assignment of one or more security roles to a user.
+ * JA: ユーザーに対して1つ以上のセキュリティロールを割り当てるチェックボックスグループ。
  */
 export default function UserRoleSelector({ allRoles, selectedRoleIds, onToggleRole, loaded, disabled = false }: Props) {
   const { t } = useI18n()

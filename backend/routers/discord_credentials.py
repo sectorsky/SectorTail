@@ -1,31 +1,6 @@
 """
-Discord 資格情報セット API (第3回追加)。
-
-エンドポイント:
-  全体設定 (scope="global"):
-    GET    /api/discord/credentials                       — 一覧
-    POST   /api/discord/credentials                       — 新規
-    PATCH  /api/discord/credentials/{credential_id}       — 更新 (機密値は任意)
-    DELETE /api/discord/credentials/{credential_id}       — 削除
-    POST   /api/discord/credentials/{credential_id}/inherit — 継承作成
-
-  サーバー単位 (scope="server"):
-    GET    /api/servers/{server_id}/discord/credentials
-    POST   /api/servers/{server_id}/discord/credentials
-    PATCH  /api/servers/{server_id}/discord/credentials/{credential_id}
-    DELETE /api/servers/{server_id}/discord/credentials/{credential_id}
-    POST   /api/servers/{server_id}/discord/credentials/{credential_id}/inherit
-
-  タスクフォーム選択肢用:
-    GET    /api/discord/credentials/for-task
-                ?server_id=xxx&kind=webhook|bot
-           → 全体設定 + サーバー専用 (server_id 指定時) のマージ一覧。
-              UI が "全体設定由来 / サーバー専用" を識別できるよう scope を保持。
-
-セキュリティ:
-  - レスポンスは常に safe_dict (has_secret フラグのみ) — 平文機密値は返さない
-  - 削除 / 更新 / 継承は require_admin (管理者) が必要
-  - 一覧 / for-task は閲覧専用なので get_current_user 程度に留める
+EN: Discord credential sets router managing global and server-scoped bot tokens and webhook URLs.
+JA: グローバルおよびサーバー単位のDiscord Botトークン・Webhook URLを管理する認証情報セットルーター。
 """
 
 from __future__ import annotations
@@ -50,9 +25,14 @@ router = APIRouter()
 
 
 # ===========================================================================
-# 共通ハンドラ
+# EN: Common helper functions
+# JA: 共通ヘルパー関数
 # ===========================================================================
 async def _fetch_or_404(db: AsyncSession, credential_id: str) -> DiscordCredentialSet:
+    """
+    EN: Fetch credential set by ID or raise HTTP 404 if not found.
+    JA: ID で資格情報セットを取得し、存在しない場合は HTTP 404 を送出する。
+    """
     cred = await svc.get_credential(db, credential_id)
     if not cred:
         raise HTTPException(404, detail="credential_not_found")
@@ -60,7 +40,10 @@ async def _fetch_or_404(db: AsyncSession, credential_id: str) -> DiscordCredenti
 
 
 def _ensure_server_match(cred: DiscordCredentialSet, server_id: Optional[str]) -> None:
-    """サーバー単位 API に対し、credential が同一サーバー所属かチェック。"""
+    """
+    EN: Verify that credential scope and server ID match the target request context.
+    JA: 資格情報のスコープおよびサーバー ID が要求対象のコンテキストと一致することを検証する。
+    """
     if server_id is None:
         if cred.scope != "global":
             raise HTTPException(403, detail="credential_scope_mismatch")
@@ -70,7 +53,8 @@ def _ensure_server_match(cred: DiscordCredentialSet, server_id: Optional[str]) -
 
 
 # ===========================================================================
-# 全体設定
+# EN: Global credential endpoints
+# JA: グローバル資格情報エンドポイント
 # ===========================================================================
 @router.get("/credentials")
 async def list_global_credentials(
@@ -78,6 +62,10 @@ async def list_global_credentials(
     db: DbSession,
     current_user: CurrentUser,
 ) -> list[dict[str, Any]]:
+    """
+    EN: List all global Discord credentials with masked secrets.
+    JA: 機密値をマスクしたグローバル Discord 資格情報セットの一覧を返す。
+    """
     creds = await svc.list_credentials(db, scope="global", kind=kind)
     return [svc.to_safe_dict(c) for c in creds]
 
@@ -88,6 +76,10 @@ async def create_global_credential(
     db: DbSession,
     current_user: AdminUser,
 ) -> dict[str, Any]:
+    """
+    EN: Create a new global Discord credential set with encrypted secret storage.
+    JA: 機密値を暗号化保存して新しいグローバル Discord 資格情報セットを作成する。
+    """
     if payload.scope != "global":
         raise HTTPException(400, detail="scope_must_be_global")
     try:
@@ -114,6 +106,10 @@ async def update_global_credential(
     db: DbSession,
     current_user: AdminUser,
 ) -> dict[str, Any]:
+    """
+    EN: Update an existing global Discord credential set.
+    JA: 既存のグローバル Discord 資格情報セットを更新する。
+    """
     cred = await _fetch_or_404(db, credential_id)
     _ensure_server_match(cred, None)
     try:
@@ -137,6 +133,10 @@ async def delete_global_credential(
     db: DbSession,
     current_user: AdminUser,
 ) -> dict[str, Any]:
+    """
+    EN: Delete a global Discord credential set by ID.
+    JA: ID で指定されたグローバル Discord 資格情報セットを削除する。
+    """
     cred = await _fetch_or_404(db, credential_id)
     _ensure_server_match(cred, None)
     await svc.delete_credential(db, cred)
@@ -150,6 +150,10 @@ async def inherit_global_credential(
     db: DbSession,
     current_user: AdminUser,
 ) -> dict[str, Any]:
+    """
+    EN: Create a new credential set cloned/inherited from an existing global credential.
+    JA: 既存のグローバル資格情報を継承・複製して新しい資格情報セットを作成する。
+    """
     src = await _fetch_or_404(db, credential_id)
     try:
         new_cred = await svc.inherit_from(
@@ -169,7 +173,8 @@ async def inherit_global_credential(
 
 
 # ===========================================================================
-# サーバー単位
+# EN: Server-scoped credential endpoints
+# JA: サーバー単位の資格情報エンドポイント
 # ===========================================================================
 server_router = APIRouter()
 
@@ -181,6 +186,10 @@ async def list_server_credentials(
     db: DbSession,
     current_user: CurrentUser,
 ) -> list[dict[str, Any]]:
+    """
+    EN: List Discord credentials scoped to a specific server.
+    JA: 特定サーバーにスコープされた Discord 資格情報セットの一覧を返す。
+    """
     creds = await svc.list_credentials(db, scope="server", server_id=server_id, kind=kind)
     return [svc.to_safe_dict(c) for c in creds]
 
@@ -192,6 +201,10 @@ async def create_server_credential(
     db: DbSession,
     current_user: AdminUser,
 ) -> dict[str, Any]:
+    """
+    EN: Create a new Discord credential set scoped to a specific server.
+    JA: 特定サーバーにスコープされた新しい Discord 資格情報セットを作成する。
+    """
     if payload.scope != "server":
         raise HTTPException(400, detail="scope_must_be_server")
     try:
@@ -219,6 +232,10 @@ async def update_server_credential(
     db: DbSession,
     current_user: AdminUser,
 ) -> dict[str, Any]:
+    """
+    EN: Update an existing server-scoped Discord credential set.
+    JA: 既存のサーバー専用 Discord 資格情報セットを更新する。
+    """
     cred = await _fetch_or_404(db, credential_id)
     _ensure_server_match(cred, server_id)
     try:
@@ -243,6 +260,10 @@ async def delete_server_credential(
     db: DbSession,
     current_user: AdminUser,
 ) -> dict[str, Any]:
+    """
+    EN: Delete a server-scoped Discord credential set by ID.
+    JA: ID で指定されたサーバー専用 Discord 資格情報セットを削除する。
+    """
     cred = await _fetch_or_404(db, credential_id)
     _ensure_server_match(cred, server_id)
     await svc.delete_credential(db, cred)
@@ -257,11 +278,16 @@ async def inherit_server_credential(
     db: DbSession,
     current_user: AdminUser,
 ) -> dict[str, Any]:
+    """
+    EN: Inherit a credential set into a server scope from either global or server origin.
+    JA: グローバルまたはサーバー専用の資格情報セットを特定サーバー向けに継承・複製する。
+    """
     src = await _fetch_or_404(db, credential_id)
-    # 継承元は global / server どちらでも OK (= 全体設定セットをサーバー専用に
-    # 引き継ぐ運用を許可するための仕様)
+    # EN: Source credential can be global or server scope (allowing promotion/customization).
+    # JA: 継承元は全体設定・サーバー専用のいずれも許容し、サーバー専用セットへ引き継ぐ。
     try:
-        # scope と server_id を新セット側で強制 (このエンドポイントは server scope 用)
+        # EN: Enforce server scope for newly created inherited set.
+        # JA: 新規作成される継承セットのスコープをサーバー専用に強制する。
         new_scope = payload.scope or "server"
         new_server_id = payload.server_id or server_id
         if new_scope == "server" and new_server_id != server_id:
@@ -283,7 +309,8 @@ async def inherit_server_credential(
 
 
 # ===========================================================================
-# タスクフォーム選択肢
+# EN: Task form candidate endpoints
+# JA: タスクフォーム選択肢エンドポイント
 # ===========================================================================
 @router.get("/credentials/for-task")
 async def list_for_task(
@@ -292,6 +319,10 @@ async def list_for_task(
     db: DbSession,
     current_user: CurrentUser,
 ) -> list[dict[str, Any]]:
+    """
+    EN: List candidates for task selection merging global and server-scoped credentials.
+    JA: グローバルおよび対象サーバー専用の資格情報を統合したタスク設定用選択肢一覧を返す。
+    """
     creds = await svc.list_for_task_selection(db, server_id=server_id)
     if kind:
         creds = [c for c in creds if c.kind == kind]

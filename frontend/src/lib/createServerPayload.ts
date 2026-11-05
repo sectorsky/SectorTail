@@ -1,9 +1,8 @@
 /**
- * createServerPayload.ts
- *
- * サーバー新規作成モーダルのフォーム状態とバージョン選択状態から、
- * `POST /api/servers` へ送信するリクエストペイロードを組み立てる純粋ヘルパー。
+ * EN: Server creation request payload normalizer and form data validator.
+ * JA: サーバー新規作成リクエストのペイロード正規化およびフォーム入力検証モジュール。
  */
+
 import { isProxyServerType } from '@/lib/serverTypes'
 import type { ServerType } from '@/types'
 import type { useCreateServerVersions } from '@/components/server/useCreateServerVersions'

@@ -1,19 +1,10 @@
-/**
- * Cron GUI ビルダー — 直接入力モード。
- * Cron 式 + 秒 + 年 をテキストで直接編集できる。
- *
- * [今回修正 — 修正2: timezone 二重表示の解消]
- *  ・以前はこのカード内にも timezone のテキスト入力欄があり、
- *    `SchedulerScheduleTab` 下部の共通 TimezonePicker (プルダウン) と
- *    重複していた。混乱を招くだけでなく、片方を編集してもう片方は
- *    旧値のまま見える、という見た目の不整合も起きていた。
- *  ・今回、CronDirectInput からは timezone UI を完全に撤去し、
- *    TZ は時刻タブ下部の共通 TimezonePicker に一本化した。
- *  ・onChange の payload 形状 (timezone を含む) は後方互換のため維持し、
- *    値は親から受け取った現在値をそのまま転送する。
- *  ・タイムゾーンが TimezonePicker 側で管理されている旨を helper 文で案内する。
- */
 'use client'
+
+/**
+ * EN: Cron direct expression input editor with seconds and year extension support.
+ * JA: 秒および年の拡張フィールドに対応した Cron 式直接入力エディター。
+ */
+
 import { useI18n } from '@/contexts/I18nContext'
 
 interface Props {

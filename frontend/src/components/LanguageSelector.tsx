@@ -1,27 +1,8 @@
 'use client'
+
 /**
- * LanguageSelector — 国旗付きリッチ言語セレクター (共通コンポーネント)
- *
- * [改修②] ログイン画面 / MFA 認証画面 / ユーザー設定モーダルの
- *   素の <select> による言語切替を、全体設定画面 (admin/settings) の
- *   リッチなデザイン (国旗 + 言語名 + コード + 検索付きモーダル) に統一するため
- *   新設した共通コンポーネント。
- *
- * 設計:
- *   - トリガーボタン: 国旗絵文字 + 言語ラベル + 言語コード + ChevronDown。
- *     ライト/ダーク両モードでコントラストが取れるよう、
- *     light: 白背景 + pastel-pink ボーダー / dark: dream-surface + dream-border。
- *   - モーダル: 検索ボックス付き言語一覧 (admin/settings の LangSearchModal と
- *     同等の UI)。選択済み言語にはグラデーションのチェックバッジを表示。
- *   - 非制御 (props なし): クリック即時に applyLang() でアプリ全体へ適用
- *     (ログイン画面など保存を伴わない場面向け)。
- *   - 制御 (value / onChange 指定): 値の選択のみを通知し、保存は呼び出し側に
- *     委ねる (ユーザー設定モーダルのように「保存」ボタンで確定する場面向け)。
- *
- * i18n:
- *   表示文字列はすべて既存の辞書キー (settings.language_section /
- *   settings.lang_search_placeholder / settings.language_count_suffix /
- *   mods.no_results / language.language) を参照し、ハードコードしない。
+ * EN: Rich language selector modal and dropdown trigger component with national flag emojis.
+ * JA: 国旗絵文字と検索モーダルを備えた共通リッチ言語セレクターコンポーネント。
  */
 import { useMemo, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -29,9 +10,8 @@ import { Globe, Search, X, Check, ChevronDown } from 'lucide-react'
 import { useI18n } from '@/contexts/I18nContext'
 
 /**
- * 言語コード → 国旗絵文字。
- * admin/settings/page.tsx にあった langToFlag を共通化したもの。
- * 任意の言語コード (例: fr_FR, en_US, ja) から国旗絵文字を生成する。
+ * EN: Generates national flag emoji from language or locale code.
+ * JA: 言語コードまたはロケール識別子から対応する国旗絵文字を生成します。
  */
 export function langToFlag(code: string): string {
   try {
@@ -54,15 +34,32 @@ export function langToFlag(code: string): string {
   }
 }
 
+/**
+ * EN: Props for the LanguageSelector component.
+ * JA: LanguageSelector コンポーネントのプロパティ定義。
+ */
 interface LanguageSelectorProps {
-  /** 制御モード: 現在選択中の言語コード (省略時は i18n の現在言語) */
+  /**
+   * EN: Currently selected language code in controlled mode (omitted for active i18n language).
+   * JA: 制御モード時の選択中言語コード（省略時は現在の i18n 言語）。
+   */
   value?: string
-  /** 制御モード: 選択時コールバック (省略時は applyLang で即時適用) */
+  /**
+   * EN: Selection change callback in controlled mode (omitted to apply immediately via applyLang).
+   * JA: 制御モード時の選択変更コールバック（省略時は applyLang でアプリ全体へ即時適用）。
+   */
   onChange?: (code: string) => void
-  /** トリガーボタンを横幅いっぱいに広げる (モーダル内フォーム向け) */
+  /**
+   * EN: Whether trigger button expands to fill parent container width.
+   * JA: トリガーボタンを横幅いっぱいに広げるかどうか（モーダル内フォーム向け）。
+   */
   fullWidth?: boolean
 }
 
+/**
+ * EN: LanguageSelector renders a styled button and searchable modal for switching active locales.
+ * JA: アクティブな表示言語を切り替えるスタイル付きボタンおよび検索モーダルを描画します。
+ */
 export default function LanguageSelector({ value, onChange, fullWidth = false }: LanguageSelectorProps) {
   const { t, lang, applyLang, availableLanguages } = useI18n()
   const [open, setOpen] = useState(false)
@@ -88,7 +85,7 @@ export default function LanguageSelector({ value, onChange, fullWidth = false }:
 
   return (
     <>
-      {/* トリガーボタン (国旗 + 言語名 + コード) */}
+      {/* EN: Trigger button (flag emoji + language name + code). JA: トリガーボタン (国旗 + 言語名 + コード)。 */}
       <button
         type="button"
         onClick={() => setOpen(true)}
@@ -109,7 +106,7 @@ export default function LanguageSelector({ value, onChange, fullWidth = false }:
         <ChevronDown size={15} className="text-gray-400 group-hover:text-pastel-pink transition-colors flex-shrink-0" />
       </button>
 
-      {/* 検索付き言語選択モーダル (全体設定の LangSearchModal と同デザイン) */}
+      {/* EN: Searchable language selection modal. JA: 検索付き言語選択モーダル。 */}
       <AnimatePresence>
         {open && (
           <motion.div

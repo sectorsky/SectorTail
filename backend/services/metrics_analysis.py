@@ -1,16 +1,6 @@
 """
-[今回追加: 監査 Phase1 / ダッシュボード改修1, 6] メトリクス集計・稼働率の純粋関数。
-
-API ルータ (routers/metrics.py) とテストの双方から利用するため、
-DB / FastAPI に依存しない純粋関数として実装する。
-
-設計上の注意:
-  - 欠測 (None / NaN) を 0 として集計しない。avg / min / max / p95 / latest は
-    実測値のみから計算し、measured_count / missing_count を併記する (改修1)。
-  - 稼働率は「サンプル数の比率」ではなく、各サンプルが代表する時間幅
-    (次サンプルまでの間隔。系列末尾は名目収集間隔または期間終端まで) を
-    状態別に積算する (改修6)。期間内にサンプルが無い場合は
-    availability_percent=None + 理由コードを返す。
+EN: Telemetry analysis service computing percentiles, summaries, data quality, and uptime ratios.
+JA: パーセンタイル、サマリー統計、データ品質、および稼働率を算出するテレメトリ分析サービス。
 """
 
 from __future__ import annotations
@@ -39,7 +29,7 @@ AGGREGATED_FIELDS = (
     "tile_entity_count",
     "world_size_mb",
     "loaded_chunks_count",
-    # [第7回追加: 監査 F-14/F-16] JVM / ワールド高度指標も期間集計の対象にする。
+    # [第7回追加: 監査 spec/spec] JVM / ワールド高度指標も期間集計の対象にする。
     "jvm_heap_used_mb",
     "jvm_heap_max_mb",
     "gc_time_ms",
@@ -48,14 +38,20 @@ AGGREGATED_FIELDS = (
 
 
 def _attr(sample: Any, field: str) -> Any:
-    """ORM オブジェクト / dict のどちらからでも属性を取得する。"""
+    """
+    EN: Extract attribute value safely from either ORM model object or dictionary mapping.
+    JA: ORM モデルオブジェクトまたは辞書マッピングのいずれかから属性値を安全に取得する。
+    """
     if isinstance(sample, dict):
         return sample.get(field)
     return getattr(sample, field, None)
 
 
 def percentile(sorted_vals: Sequence[float], pct: float) -> Optional[float]:
-    """線形補間つきパーセンタイル。空なら None。"""
+    """
+    EN: Compute linear interpolation percentile across float sequence, returning None if empty.
+    JA: 数値シーケンスに対して線形補間パーセンタイルを算出し、空列時は None を返す。
+    """
     n = len(sorted_vals)
     if n == 0:
         return None
@@ -70,9 +66,8 @@ def percentile(sorted_vals: Sequence[float], pct: float) -> Optional[float]:
 
 def aggregate_field(samples: Sequence[Any], field: str) -> Dict[str, Any]:
     """
-    1 指標の平均/最小/最大/p95/最新値/実測数/欠測数を返す。
-    None / NaN は欠測として除外する (0 へ置換しない)。
-    latest は時系列順に見て最後の実測値。
+    EN: Compute mean, min, max, p95, latest, count, and missing statistics for single telemetry metric.
+    JA: 単一のテレメトリ指標に対して平均、最小、最大、p95、最新値、実測数、欠測数を算出する。
     """
     vals: List[float] = []
     latest: Optional[float] = None
@@ -108,8 +103,8 @@ def aggregate_metrics(samples: Sequence[Any]) -> Dict[str, Dict[str, Any]]:
 
 def compute_data_quality(samples: Sequence[Any], truncated: bool = False) -> Dict[str, Any]:
     """
-    サンプル数・欠測数・欠測率・最終収集時刻を返す。
-    欠測は collection_status != 'ok' のサンプル (部分欠測/失敗/停止/到達不能)。
+    EN: Return sample count, missing count, missing rate percentage, and latest collection timestamp.
+    JA: サンプル総数、欠測数、欠測率パーセンテージ、および最終収集時刻サマリーを返す。
     """
     total = len(samples)
     counts = {"ok": 0, "partial": 0, "failed": 0, "not_running": 0, "unreachable": 0, "other": 0}
@@ -137,7 +132,10 @@ def compute_data_quality(samples: Sequence[Any], truncated: bool = False) -> Dic
 
 
 def classify_state(server_state: Optional[str], collection_status: Optional[str]) -> str:
-    """サンプルを稼働率バケット (running/stopped/error/unreachable) へ分類する。"""
+    """
+    EN: Classify server state sample into uptime bucket (running, stopped, error, unreachable).
+    JA: サーバー状態サンプルを稼働率分類バケット（稼働、停止、エラー、到達不能）へ分類する。
+    """
     if server_state == "unreachable" or collection_status == "unreachable":
         return "unreachable"
     if server_state in ("crashed", "starting", "stopping"):
@@ -163,14 +161,8 @@ def compute_uptime(
     nominal_interval_seconds: float,
 ) -> Dict[str, Any]:
     """
-    期間 [since, until] の稼働時間をサンプル間隔ベースで積算する。
-
-    - 各サンプルは「次のサンプルが観測されるまで」の時間幅を代表する。
-      系列末尾は名目収集間隔または期間終端の早い方まで代表する。
-    - 期間先頭〜最初のサンプル、最後のサンプル代表幅〜期間終端は「未観測」
-      (unobserved) として分離し、可用性の分母に含めない。
-    - サンプルが 0 件の場合は availability_percent=None +
-      unavailable_reason='no_samples'。観測時間が 0 の場合は 'insufficient_data'。
+    EN: Integrate server uptime durations across interval [since, until] based on sample delta intervals.
+    JA: サンプル間隔時間幅に基づいて期間 [since, until] におけるサーバー稼働時間を積算算出する。
     """
     buckets = {"running": 0.0, "stopped": 0.0, "error": 0.0, "unreachable": 0.0, "unobserved": 0.0}
     pts = [s for s in samples if isinstance(_attr(s, "sampled_at"), datetime)]

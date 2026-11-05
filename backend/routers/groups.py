@@ -1,33 +1,6 @@
-"""Groups router — グループ管理 CRUD + メンバー / ロール / 個別権限。
-
-  GET    /api/groups/                   グループ一覧
-  POST   /api/groups/                   グループ新規作成 (メンバー / ロール同梱可)
-  GET    /api/groups/{group_id}         グループ詳細
-  PATCH  /api/groups/{group_id}         グループ編集 (名称 / 説明)
-  DELETE /api/groups/{group_id}         グループ削除
-  PUT    /api/groups/{group_id}/members メンバー一括設定
-  PUT    /api/groups/{group_id}/roles   ロール一括設定
-  GET    /api/groups/{group_id}/permission-grants  グループ個別権限一覧
-  POST   /api/groups/{group_id}/permission-grants  グループ個別権限付与
-  DELETE /api/groups/{group_id}/permission-grants/{grant_id}  グループ個別権限削除
-
-すべて permission key ベースの依存関数 (require_permission) で保護される。
-- group.read            -> 一覧 / 詳細 / 個別権限一覧
-- group.create          -> 作成
-- group.update          -> 編集
-- group.delete          -> 削除
-- group.manage_members  -> メンバー設定
-- group.grant           -> ロール / 個別権限の付与・解除
-
-委任制約 [今回追加]:
-  ・非 admin で委任ルールを持つ中間管理者は、付与可能ロール / 付与可能権限 /
-    管理可能サーバー範囲の制限を受ける (services/delegation_service.py)。
-  ・システムロール \"admin\" はグループへ付与不可 (グループ経由の管理者権限付与を防止)。
-  ・ロール付与は「自分が持たない権限を他者へ付与不可」ルールも適用される。
-
-グループ由来権限の合成は services/permission_service.py に集約する
-(group_permission_keys / group_allowed_server_ids / user_has_permission /
-user_has_server_permission)。
+"""
+EN: User group management router for CRUD operations, member management, and group permission grants.
+JA: グループのCRUD操作、所属メンバー設定、およびグループ権限付与を処理するユーザーグループ管理ルーター。
 """
 
 from typing import Annotated, Any, List, Optional
@@ -77,12 +50,18 @@ def _audit(
     request: Optional[Request],
     detail: Any = None,
 ):
-    """[今回改修] 監査記録は services/audit_service.py に一元化。"""
+    """
+    EN: Record group administration events to the centralized audit service.
+    JA: グループ管理イベントを一元化された監査サービスへ記録する。
+    """
     audit_service.record(db, action, actor=actor, target=target, detail=detail, request=request)
 
 
 async def _revoke_member_sessions(db: AsyncSession, user_ids: List[str]) -> List[str]:
-    """[今回追加] グループ由来の権限変更の影響メンバーのセッションを失効させる。"""
+    """
+    EN: Invalidate active sessions for all users belonging to the specified group.
+    JA: 指定グループに所属する全ユーザーのアクティブセッションを失効させる。
+    """
     unique_ids = list(dict.fromkeys(user_ids or []))
     for uid in unique_ids:
         await session_registry.revoke_all_sessions(db, uid)
@@ -95,7 +74,10 @@ async def _notify_members(
     change: str,
     user_ids: List[str],
 ) -> None:
-    """[今回追加] グループ由来の権限変更の影響メンバーへ権限変更 / セッション失効通知。"""
+    """
+    EN: Dispatch notifications regarding permission changes and session revocations to group members.
+    JA: グループメンバーに対して権限変更およびセッション失効通知を配信する。
+    """
     for uid in user_ids:
         await secnotify.notify_permission_changed(
             uid,
@@ -164,9 +146,7 @@ async def _serialize_group(db: AsyncSession, group: Usergroup) -> dict:
     role_permission_keys = sorted({pk for r in roles for pk in await _role_keys(db, r.id)})
 
     # グループ個別権限
-    # [改修⑤] メンバー不在のグループでも grants を返す
-    # (旧実装は member_ids が空だと grants を常に [] にしてしまい、
-    #  グループ個別権限が保存・表示されない不具合の一因だった)。
+    # メンバー所属の有無にかかわらずグループに定義された個別権限を返却する。
     grants = []
     if True:
         rows = (
@@ -211,7 +191,10 @@ async def _serialize_group(db: AsyncSession, group: Usergroup) -> dict:
 
 
 async def _role_keys(db: AsyncSession, role_id: str) -> List[str]:
-    """指定ロールが持つ permission key 一覧 (RolePermission 経由)。"""
+    """
+    EN: Retrieve list of permission keys granted to a specific role.
+    JA: 指定ロールが保持する権限キー一覧を取得する。
+    """
     rows = (
         await db.execute(
             select(Permission.key)
@@ -251,14 +234,18 @@ async def _validate_role_ids(db: AsyncSession, role_ids: List[str]) -> None:
 # ────────────────────────────────────────────────────────────
 # グループ一覧 / 詳細
 # ────────────────────────────────────────────────────────────
-# [F-101] スラッシュ有り/無しの両方で直接マッチさせ、FastAPI の 307 リダイレクト (redirect_slashes) を根絶する。
+# EN: Support both with and without trailing slashes to avoid 307 redirects.
+# JA: 307リダイレクトを防止するため末尾スラッシュの有無両方に対応。
 @router.get("", response_model=List[GroupOut])
 @router.get("/", response_model=List[GroupOut])
 async def list_groups(
     *, db: DbSession,
     _: Annotated[Any, Depends(require_permission("group.read"))],
 ):
-    """グループ一覧 (メンバー数 / ロール数の集計込み)。"""
+    """
+    EN: List all user groups with aggregate member and role counts.
+    JA: メンバー数およびロール数の集計情報を含んだユーザーグループ一覧を取得する。
+    """
     groups = (await db.execute(select(Usergroup).order_by(Usergroup.name.asc()))).scalars().all()
     result = []
     for g in groups:
@@ -283,7 +270,8 @@ async def get_group(
 # ────────────────────────────────────────────────────────────
 # グループ作成 / 編集 / 削除
 # ────────────────────────────────────────────────────────────
-# [F-101] スラッシュ有り/無しの両方で直接マッチさせ、FastAPI の 307 リダイレクト (redirect_slashes) を根絶する。
+# EN: Support both with and without trailing slashes to avoid 307 redirects.
+# JA: 307リダイレクトを防止するため末尾スラッシュの有無両方に対応。
 @router.post("", response_model=GroupOut)
 @router.post("/", response_model=GroupOut)
 async def create_group(
@@ -459,13 +447,9 @@ async def upsert_group_permission_grant(
     db: DbSession,
     current_user: Annotated[User, Depends(require_permission("group.grant"))],
 ):
-    """グループへ個別権限を付与 / 更新する (同一キー・同一スコープは上書き / 冪等)。
-
-    ・未登録の permission key は 400 (fail-safe)。
-    ・サーバー非依存キーに server_id は指定できない (400)。
-    ・存在しない server_id は 400。
-    ・[今回追加] 委任制約: 付与可能権限 / 管理可能サーバー範囲 /
-      自分が持たない権限を付与不可 (services/delegation_service.py)。
+    """
+    EN: Upsert an individual permission grant or denial for a user group.
+    JA: ユーザーグループに対して個別権限の付与または拒否設定を登録・更新する。
     """
     group = await _get_group_or_404(db, group_id)
     perm = (await db.execute(select(Permission).where(Permission.key == payload.permission_key))).scalar_one_or_none()
@@ -549,7 +533,10 @@ async def upsert_group_grant(
     expires_at,
     reason: str,
 ) -> GroupPermissionGrant:
-    """グループ個別権限を作成または更新する (冪等)。"""
+    """
+    EN: Idempotently insert or update an individual permission grant for a group.
+    JA: グループ向けの個別権限レコードを冪等に作成または更新する。
+    """
     stmt = select(GroupPermissionGrant).where(
         GroupPermissionGrant.group_id == group.id,
         GroupPermissionGrant.permission_id == permission.id,

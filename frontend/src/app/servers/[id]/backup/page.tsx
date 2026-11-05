@@ -1,33 +1,10 @@
 'use client'
+
 /**
- * バックアップ管理ページ。
- *
- * ──────────────────────────────────────────────────────────────────
- * 今回 (バックアップ履歴の上書き・重複表示問題) の修正点
- * ──────────────────────────────────────────────────────────────────
- *
- *   * バックエンド側 (``services/backup_history.py``) で
- *     「1 ``Backup`` row = 1 履歴カード」 (集約しない) に変更されたため、
- *     このページ側では:
- *       - React の key を ``backup.id`` を最優先で用いる安定キーに統一
- *         (旧: ``backup.id || backup.path || `${profile_id}:${name}``)
- *       - load / polling / トースト抑制等のロジックは
- *         ``useBackupHistory`` フックに切り出して page.tsx を薄くする
- *       - 履歴カードのプレゼンテーションは ``BackupHistoryList`` に分離
- *
- *     これにより、 「1 件・2 件・3 件以降カードがある状態で
- *     再度バックアップを実行 → 既存カードが上書きされる」 経路が
- *     存在しなくなる (= 既存カードと新規カードは ``backup.id`` が
- *     必ず違うので、 React の差分計算で別カード扱いになる)。
- *
- *   * リストア候補表示も同フック経由のデータをそのまま渡すだけで、
- *     「3 つ目と 4 つ目の実体が両方候補として並ぶ」 不具合は解消される
- *     (= バックエンドが集約しなくなったため、 ``backup.sources`` には
- *      その row 1 件分のローカル + 同プロファイルの外部保存先のみが入る)。
- *
- *   * 過去の修正 (リアルタイム反映 / トースト抑制 / リストア前の
- *     ``check_existence`` 詰め直し) はそのまま維持している。
+ * EN: Server backup administration page (/servers/[id]/backup) managing backup profiles, execution, restore, and history.
+ * JA: バックアッププロファイル設定、手動実行、リストア、履歴確認を提供するサーバーバックアップ管理画面 (/servers/[id]/backup)。
  */
+
 import { useCallback, useMemo, useState } from 'react'
 import { useParams } from 'next/navigation'
 import { AnimatePresence, motion } from 'framer-motion'
@@ -35,7 +12,8 @@ import { Archive, CalendarRange, Play, Plus, Settings, Trash2, Upload } from 'lu
 import toast from 'react-hot-toast'
 
 import BackButton from '@/components/BackButton'
-// [TSK-04] バックアップ / リストア開始直後に通知ストアへ即時リフレッシュを要求
+// EN: Request immediate notification store refresh upon backup or restore trigger.
+// JA: バックアップ・リストアタスク開始直後に通知ストアへ即時更新を要求。
 import { refreshNotificationsNow } from '@/lib/notificationStore'
 import BackupProfileModal from '@/components/backup/BackupProfileModal'
 import BackupHistoryList from '@/components/backup/BackupHistoryList'
@@ -47,7 +25,8 @@ import { backupApi } from '@/lib/api'
 import { extractErrorMessage } from '@/lib/utils'
 import { Backup, BackupProfile } from '@/types'
 import { useBackupHistory, useResolveProfileName } from '@/hooks/useBackupHistory'
-// [今回追加] バックアップ機能単位権限 (create / restore / delete) による UI 表示制御。
+// EN: Evaluate server-scoped backup permissions (create, restore, delete).
+// JA: サーバー単位のバックアップ権限（作成、リストア、削除）を評価。
 import { useAuth } from '@/contexts/AuthContext'
 import { PERM } from '@/lib/permissions'
 
@@ -57,15 +36,20 @@ const FILTER =
 const normalizePreset = (preset?: string) =>
   preset === 'store' ? 'none' : (preset || 'medium')
 
+/**
+ * EN: Server backup administration page component.
+ * JA: サーバーバックアップ管理ページコンポーネント。
+ */
 export default function BackupPage() {
   const { t } = useI18n()
   const resolveProfileName = useResolveProfileName()
   const params = useParams()
   const serverId = params.id as string
-  // [改修①] ページタイトルを「サーバー名 - ページ名」形式で表示する
+  // EN: Dynamic page title hook generating "Server Name - Page Name".
+  // JA: 「サーバー名 - ページ名」形式でページタイトルを生成するフック。
   // (i18n キー common.server_page_title を使用)。
   const { title: pageTitle } = useServerPageTitle(serverId, 'backup.management_title')
-  // [改修①] サーバー依存権限は対象サーバー単位で評価し、個別 deny をロールより優先。
+  // サーバー依存権限は対象サーバー単位で評価し、個別 deny をロールより優先。
   const { hasServerPermission } = useAuth()
   const canBackupCreate  = hasServerPermission(PERM.BACKUP_CREATE, serverId)
   const canBackupRestore = hasServerPermission(PERM.BACKUP_RESTORE, serverId)
@@ -111,7 +95,7 @@ export default function BackupPage() {
     try {
       await backupApi.runProfile(serverId, id)
       window.dispatchEvent(new CustomEvent('task-started'))
-      // [TSK-04] バックアップ開始を通知ストアへ即時反映
+      // バックアップ開始を通知ストアへ即時反映
       refreshNotificationsNow()
       startPolling()
       toast.success(t('backup.create_success'))
@@ -131,18 +115,14 @@ export default function BackupPage() {
     toast.success(t('backup.restore_success'))
     setRestoreTarget(null)
     window.dispatchEvent(new CustomEvent('task-started'))
-    // [TSK-04] リストア開始を通知ストアへ即時反映
+    // EN: Dispatch task start event and trigger immediate notification refresh.
+    // JA: リストア開始時にタスク開始イベントを発行し通知ストアを即時更新。
     refreshNotificationsNow()
   }
 
   /**
-   * リストアボタン押下時に ``check_existence=true`` で履歴を詳細取得し、
-   * 各 source の available / unavailable_reason を最新化してからモーダルを開く。
-   * 失敗してもモーダルは開ける (RestoreModal 側でも個別チェックする)。
-   *
-   * 不具合修正: 「1 row = 1 カード」 になったので、 ``b.id === backup.id``
-   * の照合が常に意図通り動く (= 旧仕様では複数 row が同じカードに集約され、
-   * id 突き合わせの結果に他バックアップ実体まで混ざっていた)。
+   * EN: Enrich backup existence checks before opening restore modal to determine available storage sources.
+   * JA: リストアモーダル表示前に保存先の存在チェックを実行し、利用可能なストレージソースを最新化する。
    */
   const openRestoreModal = useCallback(async (backup: Backup) => {
     try {
@@ -241,7 +221,7 @@ export default function BackupPage() {
             <Archive size={20} className="text-purple-400" />
             <h2 className="font-black text-gray-800 dark:text-white">{t('backup.profiles')}</h2>
           </div>
-          {/* [今回追加] プロファイル作成は server.backup.create 権限保持時のみ表示 */}
+          {/* EN: Create profile button shown when user has backup create permission. / JA: バックアップ作成権限保持時のみプロファイル作成ボタンを表示。 */}
           {canBackupCreate && (
             <motion.button whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.96 }} onClick={() => { setEditProfile(null); setShowModal(true) }} className="btn-puffy px-5 py-3 text-sm font-black text-gray-700">
               <Plus size={14} className="mr-2 inline" />
@@ -258,7 +238,7 @@ export default function BackupPage() {
                   <p className="mt-1 text-xs text-gray-400">{t('backup.format_label')}: {profile.format} · {t(`backup.compression_preset_${normalizePreset(profile.compression_preset)}`)}</p>
                 </div>
                 <div className="flex gap-2">
-                  {/* [今回追加] プロファイル編集は server.backup.create、削除は server.backup.delete 権限保持時のみ表示 */}
+                  {/* EN: Profile edit and delete buttons shown when user has corresponding permissions. / JA: 対応権限保持時のみプロファイル編集・削除ボタンを表示。 */}
                   {canBackupCreate && (
                     <button onClick={() => { setEditProfile(profile); setShowModal(true) }} className="min-h-12 min-w-12 rounded-2xl p-3 text-gray-500 transition hover:bg-pastel-blue/20 dark:hover:bg-dream-bg"><Settings size={20} /></button>
                   )}
@@ -271,7 +251,7 @@ export default function BackupPage() {
                 <p>{t('backup.keep_label')}: {profile.max_keep_count || '∞'} / {profile.max_keep_days || '∞'} / {Math.floor(profile.max_keep_bytes / (1024 ** 3)) || '∞'} GB</p>
                 <p>{t('backup.local_storage_path')}: {profile.storage_path || t('backup.default_destination')}</p>
               </div>
-              {/* [今回追加] バックアップ実行は server.backup.create 権限保持時のみ表示 */}
+              {/* EN: Backup execution button shown when user has backup create permission. / JA: バックアップ作成権限保持時のみ即時実行ボタンを表示。 */}
               {canBackupCreate && (
                 <motion.button whileHover={{ scale: 1.03, y: -1 }} whileTap={{ scale: 0.97 }} onClick={() => runProfile(profile.id)} className="btn-puffy w-full py-3 text-sm font-black text-gray-700">
                   <Play size={14} className="mr-2 inline" />
@@ -306,7 +286,7 @@ export default function BackupPage() {
                 <input type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} className={`${FILTER} flex-1 basis-[11rem] sm:min-w-[9rem]`} />
               </div>
             </div>
-            {/* [今回追加] アーカイブのアップロードは server.backup.create 権限保持時のみ表示 */}
+            {/* EN: Backup archive upload control shown when user has backup create permission. / JA: バックアップ作成権限保持時のみアーカイブアップロード欄を表示。 */}
             {canBackupCreate && (
               <label className="btn-puffy flex cursor-pointer items-center justify-center px-4 py-3 text-sm font-black text-gray-700 xl:self-center">
                 <Upload size={14} className="mr-2 inline" />

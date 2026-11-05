@@ -1,19 +1,8 @@
 'use client'
+
 /**
- * バックアップ履歴一覧の純粋プレゼンテーションコンポーネント。
- *
- * 旧 ``app/servers/[id]/backup/page.tsx`` のうち、履歴カード表示部分を
- * 切り出した。 page 側を 300 行程度に収めるための分割であり、ロジックは
- * 一切持たない (= state も API call も無し)。
- *
- * 不具合修正 (履歴の上書き・重複表示) との関係:
- *   * React の key は ``backupCardKey(backup)`` を経由して
- *     ``backup.id`` (UUID) を最優先に用いる。
- *   * バックエンドが「1 ``Backup`` row = 1 履歴カード」 で返すように
- *     なったため、このコンポーネントが受け取る ``backups`` 配列の中で
- *     ``backup.id`` が衝突する経路は存在しない (= 既存カードを意図せず
- *     置き換えるリスクが無い)。
- *   * 並びは呼び出し側で ``created_at DESC`` 済みの想定。
+ * EN: Pure presentation component rendering the list of server backup history cards.
+ * JA: サーバーバックアップ履歴カードの一覧を表示するプレゼンテーションコンポーネント。
  */
 import { Archive, Download } from 'lucide-react'
 
@@ -24,9 +13,8 @@ import { formatBytes } from '@/lib/utils'
 import { Backup } from '@/types'
 
 /**
- * バックアップカード 1 件の React key。
- * バックエンドが集約しなくなったため、 ``backup.id`` (UUID) が
- * カード単位で必ず一意になる。
+ * EN: Computes a unique React key for a single backup card.
+ * JA: バックアップカード 1 件に対する一意な React key を生成します。
  */
 export function backupCardKey(backup: Backup): string {
   if (backup.id) return `id:${backup.id}`
@@ -34,6 +22,10 @@ export function backupCardKey(backup: Backup): string {
   return `name:${backup.profile_id || ''}:${backup.name}`
 }
 
+/**
+ * EN: Props for BackupHistoryList component.
+ * JA: BackupHistoryList コンポーネントのプロパティ定義。
+ */
 interface Props {
   loading: boolean
   backups: Backup[]
@@ -42,8 +34,15 @@ interface Props {
   onRestore: (backup: Backup) => void
   onDelete: (path: string) => void
   downloadingPath: string | null
-  /** [今回追加] 権限: false なら該当ボタンを非表示にする。 */
+  /**
+   * EN: Whether restore action button is permitted.
+   * JA: リストア操作ボタンの表示権限。
+   */
   canRestore?: boolean
+  /**
+   * EN: Whether delete action button is permitted.
+   * JA: 削除操作ボタンの表示権限。
+   */
   canDelete?: boolean
 }
 
@@ -109,7 +108,7 @@ export default function BackupHistoryList({
               <Download size={14} className="mr-1 inline" />
               {downloadingPath === backup.path ? t('common.loading') : t('backup.download')}
             </button>
-            {/* [今回追加] リストアは server.backup.restore、削除は server.backup.delete 権限保持時のみ表示 */}
+            {/* EN: Restore and delete buttons rendered only when permitted. JA: 権限を保持している場合のみリストアおよび削除ボタンを表示。 */}
             {canRestore && (
               <button
                 onClick={() => onRestore(backup)}

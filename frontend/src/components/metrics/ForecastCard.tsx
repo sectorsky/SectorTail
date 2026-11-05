@@ -1,11 +1,10 @@
 'use client'
+
 /**
- * [第5回追加: 監査 Phase4 / 改修8] 容量予測カード。
- *
- * ディスク空き容量 / メモリ / プレイヤー数の傾向を線形回帰で予測する。
- * データ不足・傾向不安定・季節性が強い場合は「予測不能」を明示し、
- * 予測値には計算期間・方法・95% 信頼区間を併記する。
+ * EN: Predictive capacity forecast card estimating disk, memory, and player trends via linear regression.
+ * JA: 線形回帰分析を用いてディスク空き容量、メモリ、プレイヤー数の推移を予測する容量予測カード。
  */
+
 import { useEffect, useState } from 'react'
 import { metricsApi } from '@/lib/api'
 import { useI18n } from '@/contexts/I18nContext'
@@ -29,7 +28,8 @@ export default function ForecastCard({ serverId }: { serverId: string }) {
     return () => { cancelled = true }
   }, [serverId, metric, days])
 
-  // [TSK-07] バックエンドが将来新しい status を返してもキーが生表示されないよう、
+  // EN: Localized status text resolution with fallback.
+  // JA: フォールバック付きのローカライズステータス文言解決。
   // 翻訳結果がキーと一致 (= 未定義) なら forecast_status_unknown へフォールバックする。
   const statusText = data && data.status !== 'ok'
     ? (() => {
@@ -58,8 +58,7 @@ export default function ForecastCard({ serverId }: { serverId: string }) {
       )}
       {data?.status === 'ok' && data.prediction && (
         <div className="text-xs space-y-1 font-semibold text-gray-700 dark:text-gray-200">
-          {/* [TSK-05] 信頼区間の文字列連結を廃止し、プレースホルダー付きキー
-              analytics.forecast_ci_range ({lower}/{upper}) へ置換 */}
+          {/* EN: Prediction value and confidence interval display. JA: 予測値および信頼区間の表示。 */}
           <p>{t('analytics.forecast_prediction', { days })}: {data.prediction.value}
             {' '}({t('analytics.forecast_ci_range', { lower: data.prediction.lower, upper: data.prediction.upper })})</p>
           <p className="text-gray-400">

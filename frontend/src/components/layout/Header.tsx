@@ -1,5 +1,9 @@
 'use client'
-// [改修④] ユーザー設定ボタンを鍵アイコン (KeyRound) から UserCog に変更
+
+/**
+ * EN: Sticky top navigation header providing page titles, notifications, and user settings.
+ * JA: ページタイトル、通知センター、およびユーザー設定を提供する固定トップヘッダー。
+ */
 import { Moon, Sun, Bell, UserCog } from 'lucide-react'
 import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -8,7 +12,15 @@ import UserSettingsModal from '@/components/users/UserSettingsModal'
 import { useI18n } from '@/contexts/I18nContext'
 import { appInfo } from '@/lib/appInfo'
 
+/**
+ * EN: Props for Header component.
+ * JA: Header コンポーネントのプロパティ定義。
+ */
 interface HeaderProps {
+  /**
+   * EN: Optional page title overriding default application name.
+   * JA: 既定のアプリ名を上書きする任意のページタイトル。
+   */
   title?: string
 }
 
@@ -17,7 +29,8 @@ export default function Header({ title }: HeaderProps) {
   const[dark,        setDark]        = useState(false)
   const [mounted,     setMounted]     = useState(false)
   const [taskOpen,    setTaskOpen]    = useState(false)
-  // [今回追加] 自分自身のパスワード変更モーダルの開閉状態
+  // EN: Open state of the current user settings modal.
+  // JA: ユーザー自身の設定・パスワード変更モーダルの開閉状態。
   const [settingsOpen, setSettingsOpen] = useState(false)
 
   const { notifications, runningCount } = useNotificationPoller()
@@ -102,7 +115,7 @@ export default function Header({ title }: HeaderProps) {
               aria-label={t('user_settings')}
               title={t('user_settings')}
               >
-              {/* [改修④] ユーザー設定であることが伝わる UserCog アイコン */}
+              {/* ユーザー設定であることが伝わる UserCog アイコン */}
               <UserCog size={18} className="text-gray-500 dark:text-gray-300" />
             </button>
           )}

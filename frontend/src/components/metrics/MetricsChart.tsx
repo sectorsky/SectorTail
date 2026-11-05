@@ -1,17 +1,17 @@
 'use client'
+
+/**
+ * EN: Standard time-series area chart rendering metric trends with threshold reference lines.
+ * JA: 閾値基準線とグラデーション面描画を備えた標準時系列メトリクスチャートコンポーネント。
+ */
+
 import { Area, AreaChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { DESIGN_HEX } from '@/lib/designTokens'
 import type { Metric } from '@/types'
 
 /**
- * [今回追加: 監査 Phase1 / ダッシュボード改修2, 9, 10] 共通メトリクスチャート。
- *
- * - 指標別・単位別に独立したグラフを描画する (同一軸への混在を禁止)。
- * - valueFormatter 経由で単位付き表示。null は「未計測」とし connectNulls=false で
- *   欠測区間を線接続しない。
- * - threshold を渡すと閾値ライン (ReferenceLine) を凡例付きで表示する (改修2)。
- * - unmeasuredNote を渡すと、実測値が 0 件の場合にグラフの代わりに
- *   「未計測/未対応 + 理由」を表示する (改修10 の状態区別)。
+ * EN: Dedicated time-series area chart with threshold lines and missing data gap handling.
+ * JA: 閾値基準線および欠測ギャップ処理を備えた指標専用時系列エリアチャート。
  */
 
 export interface ChartPoint extends Metric {
@@ -65,7 +65,7 @@ export default function MetricsChart({
                 seriesName,
               ]}
             />
-            {/* 改修2: 閾値ライン (TPS 下限 / MSPT 警戒値など) */}
+            {/* EN: Reference threshold line (e.g. TPS minimum or latency warning). JA: 閾値基準線（TPS 下限やレイテンシ警戒値など）。 */}
             {threshold && (
               <ReferenceLine
                 y={threshold.value}

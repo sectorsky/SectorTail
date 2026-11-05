@@ -1,23 +1,10 @@
-/**
- * Cron GUI ビルダー — 簡単指定モード。
- * 「毎日」「毎週」「毎月」など、プリセット中心で設定する UI。
- * 選んだプリセットの cron 式を上位コンポーネントへ通知する。
- *
- * [今回修正 — 数値欄の値削除許容]
- *  ・「時 / 分 / 日」の数値 input は旧実装
- *      value={hour} onChange={e => setHour(Number(e.target.value))}
- *    のため、空欄編集中に Number('') = 0 が即時 state に反映され、
- *    結果として「初期値 3 を消そうとした瞬間 0 になる」UX バグが
- *    時刻タブ (Cron 簡単指定) でも発生していた。
- *  ・共通 NumberDraftInput に置換し、編集中は空欄を保持できるよう
- *    にする。数値として解釈できたときだけ親 state に反映される。
- *  ・「適用」ボタンを押した時にだけ cron 式を組み立てるため、
- *    数値が空欄の状態で apply* を呼んでも cron に NaN が混ざらない
- *    よう、hour/minute/dayOfMonth が有効数値かどうか build 直前に
- *    確認する (Number.isFinite チェック)。空欄なら toast 等は出さず、
- *    apply* は no-op にとどめる (= 押下しても無反応で済む)。
- */
 'use client'
+
+/**
+ * EN: Cron easy mode editor configuring recurring schedules via daily, weekly, or monthly presets.
+ * JA: 毎日、毎週、毎月などのプリセットを軸に定期スケジュールを構築する Cron 簡単指定エディター。
+ */
+
 import { useEffect, useState } from 'react'
 import { useI18n } from '@/contexts/I18nContext'
 import type { CronPresetDef } from '@/lib/scheduler'

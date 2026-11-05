@@ -1,20 +1,8 @@
 'use client'
+
 /**
- * AppLayout.tsx
- *
- * [Fix②] router を依存配列から除外してリダイレクトループを防ぐ
- *
- * 旧実装:
- *   useEffect([user, isLoading, router]) に router が含まれていた。
- *   Next.js 16 + React 19 では useRouter() が毎レンダリングで異なる参照を
- *   返す場合があり、router の変化で effect が再実行 → router.push('/') が
- *   繰り返し呼ばれるループが発生していた。
- *   この症状が /servers/[id]/files の無限 GET ループの原因であった。
- *   （files ページで未認証判定が繰り返され、/ へのリダイレクトが連続した）
- *
- * 修正:
- *   page.tsx と同様に routerRef パターンを採用し、router を安定化させる。
- *   また、ヘッダー下の不要な隙間を削除するため、main タグの pt-14 lg:pt-6 を削除。
+ * EN: Primary authenticated application layout providing persistent sidebar, header, and permission gates.
+ * JA: 永続サイドバー、ヘッダー、および権限制御ゲートを提供する認証済みメインレイアウト。
  */
 import { ReactNode, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
@@ -24,17 +12,27 @@ import Header from '@/components/layout/Header'
 import LoadingSpinner from '@/components/LoadingSpinner'
 import { useI18n } from '@/contexts/I18nContext'
 import PermissionGate from '@/components/PermissionGate'
-// [今回追加] 高危険操作の再認証モーダル (全認証済みページで共通利用)。
-// lib/reauth.ts の withReauth() が発行するイベントで開かれる。
+// EN: High-security re-authentication modal triggered by withReauth().
+// JA: withReauth() からのイベントで起動される高危険操作の再認証モーダル。
 import ReauthModal from '@/components/ReauthModal'
 import AppVersionBadge from '@/components/layout/AppVersionBadge'
 
+/**
+ * EN: Props for AppLayout component.
+ * JA: AppLayout コンポーネントのプロパティ定義。
+ */
 interface AppLayoutProps {
   children: ReactNode
   title?: string
-  /** [今回追加] 表示に必要な permission key。未指定はログインのみで表示。 */
+  /**
+   * EN: Required permission key to view content (only login required if omitted).
+   * JA: 表示に必要な権限キー（未指定時はログインのみで閲覧可能）。
+   */
   requiredPermission?: string
-  /** 管理者ロール (role === 'admin') のみ表示を許可するか */
+  /**
+   * EN: When true, restricts view access strictly to administrator accounts.
+   * JA: true の場合、管理者ロール (role === 'admin') のみにアクセスを限定。
+   */
   adminOnly?: boolean
 }
 
@@ -47,9 +45,8 @@ export default function AppLayout({
   const { user, isLoading } = useAuth()
   const { t } = useI18n()
   const router = useRouter()
-  //[Fix②] router を ref で安定化する。
-  // useRouter() は毎レンダリングで同一オブジェクトを返すとは限らないため
-  // 依存配列には含めず、ref 経由で安全に参照する。
+  // EN: Stabilize router reference via ref to avoid infinite redirect loops in React 19.
+  // JA: React 19 での無限リダイレクトループを防ぐため router 参照を ref で安定化。
   const routerRef = useRef(router)
   useEffect(() => { routerRef.current = router }, [router])
 
@@ -59,7 +56,8 @@ export default function AppLayout({
     }
    
   }, [user, isLoading])
-  // 意図的に router を依存から外している（ref 経由で参照するため）
+  // EN: Router intentionally omitted from dependencies and referenced through ref.
+  // JA: ref 経由で参照するため router は意図的に依存配列から除外。
 
   if (isLoading) {
     return <LoadingSpinner fullPage />
@@ -72,9 +70,9 @@ export default function AppLayout({
       <Sidebar />
       <div className="flex-1 flex flex-col min-w-0">
         <Header title={title} />
-        {/* [追加修正] ヘッダー下の不要な隙間を削除するため、pt-14 lg:pt-6 を削除 */}
+        {/* EN: Main content container. JA: メインコンテンツ描画領域。 */}
         <main className="flex-1 p-4 lg:p-6">
-          {/* [今回追加] 機能単位権限によるページ表示制御。最終強制はバックエンド API。 */}
+          {/* EN: Granular UI permission gating with ultimate enforcement at API endpoints. JA: 機能単位権限による表示制御（最終強制は API）。 */}
           <PermissionGate permission={requiredPermission} adminOnly={adminOnly}>
             {children}
           </PermissionGate>
@@ -87,7 +85,7 @@ export default function AppLayout({
           <AppVersionBadge variant="footer" />
         </footer>
       </div>
-      {/* [今回追加] 高危険操作時の再認証モーダル */}
+      {/* EN: Re-authentication modal for high-privilege actions. JA: 高危険操作用の再認証モーダル。 */}
       <ReauthModal />
     </div>
   )

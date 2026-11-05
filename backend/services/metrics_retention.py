@@ -1,17 +1,6 @@
 """
-[今回追加: 監査 F-10 / 改修7] メトリクス保持期間の管理 (日次クリーンアップ)。
-
-収集ループ (MetricsCollector) から削除処理を分離し、日次の専用ジョブとして
-実行する。削除処理の失敗が計測処理を停止させないよう、例外は本モジュール内で
-捕捉してログのみ残す。
-
-保持日数の仕様 (UI と同一):
-  - サーバー個別設定 minecraft_servers.metrics_retention_days が優先。
-  - 未設定 (NULL) の場合は全体設定 app_settings.metrics_retention_days_default
-    (既定 30 日) を使う。
-  - 0 以下は「無期限保持」(削除しない) を意味する。
-    ※ 旧実装は max(1, days) で最低 1 日保持に補正していたが、
-      UI の説明と齟齬があったため本改修で明確化した。
+EN: Telemetry data retention cleaner purging expired raw samples and rollups based on policy limits.
+JA: 保持ポリシー制限に基づいて期限切れの生サンプルおよび集計データを削除するクリーンアップサービス。
 """
 
 import asyncio
@@ -31,8 +20,8 @@ _INTERVAL_SECONDS = 24 * 60 * 60
 
 def resolve_retention_cutoff(days, now: datetime):
     """
-    保持日数から削除境界時刻を返す。0 以下は None (無期限保持 = 削除しない)。
-    純粋関数として切り出し、バックエンドとテストで同一仕様を検証できるようにする。
+    EN: Calculate UTC cutoff timestamp from retention days integer (returns None if indefinite).
+    JA: 保持日数数値から UTC 削除境界時刻を算出し、無期限設定（0以下）時は None を返す。
     """
     try:
         days_int = int(days)
@@ -44,7 +33,10 @@ def resolve_retention_cutoff(days, now: datetime):
 
 
 async def run_retention_cleanup() -> int:
-    """全サーバーの古いメトリクスを削除する。削除した行数の合計を返す。"""
+    """
+    EN: Execute single retention purge cycle across all servers returning total count of deleted rows.
+    JA: 全サーバーの古いテレメトリデータを削除するクリーンアップサイクルを実行し削除行数を返す。
+    """
     from database import AsyncSessionLocal
     from models import MinecraftServer, PlayerSessionHash, ServerMetric
 
@@ -69,7 +61,7 @@ async def run_retention_cleanup() -> int:
                 )
                 total_deleted += result.rowcount or 0
 
-                # [第8回追加: F-17/F-42] 保持期限超過のプレイヤーセッションハッシュの自動削除
+                # [第8回追加: spec/spec] 保持期限超過のプレイヤーセッションハッシュの自動削除
                 res_hash = await db.execute(
                     delete(PlayerSessionHash).where(
                         PlayerSessionHash.server_id == server.id,
@@ -78,7 +70,7 @@ async def run_retention_cleanup() -> int:
                 )
                 total_deleted += res_hash.rowcount or 0
             except Exception as exc:  # noqa: BLE001
-                # [改修7] 1 サーバーの削除失敗が他サーバー・計測処理へ波及しないよう
+                # 1 サーバーの削除失敗が他サーバー・計測処理へ波及しないよう
                 # ここで捕捉して継続する。
                 await db.rollback()
                 logger.warning("metrics retention cleanup failed for %s: %s", server.id, exc)
@@ -90,12 +82,15 @@ async def run_retention_cleanup() -> int:
 
 
 async def retention_cleanup_loop():
-    """日次クリーンアップジョブ。起動 60 秒後に初回実行し、以後 24 時間周期。"""
+    """
+    EN: Daily daemon task executing retention cleanup 60 seconds after startup and recurring daily.
+    JA: 起動60秒後に初回実行し、以降24時間周期で実行される日次保持期間クリーンアップ常駐ループ。
+    """
     await asyncio.sleep(_INITIAL_DELAY_SECONDS)
     while True:
         try:
             await run_retention_cleanup()
         except Exception as exc:  # noqa: BLE001
-            # [改修7] 削除ジョブの失敗でアプリケーションや計測を停止させない。
+            # 削除ジョブの失敗でアプリケーションや計測を停止させない。
             logger.warning("metrics retention cleanup error: %s", exc)
         await asyncio.sleep(_INTERVAL_SECONDS)

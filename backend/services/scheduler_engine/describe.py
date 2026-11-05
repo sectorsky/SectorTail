@@ -1,13 +1,6 @@
 """
-スケジュール / 条件 / 実行制御 を自然言語化するロジック。
-
-実テキストはハードコードせず、 i18n キー + パラメータ をフロントへ渡す。
-バックエンド単体での簡易表示用に英語ベースの fallback も生成する。
-
-[今回修正]
-  ・ExecutionControl の整理に伴い、削除されたフィールド
-    (only_when_idle / require_user_approval / skip_when_maintenance) は
-    出力しない。
+EN: Natural language description generator for schedules, condition groups, and execution controls.
+JA: スケジュール、条件グループ、および実行制御を自然言語説明文へ変換する記述生成モジュール。
 """
 
 from __future__ import annotations

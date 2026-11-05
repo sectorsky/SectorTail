@@ -1,4 +1,7 @@
-"""サーバー単位の Java バージョン選択・起動解決・上書き防止・Java管理連携のテスト。"""
+"""
+EN: Tests for server-specific Java runtime resolution, fallback logic, and runtime management.
+JA: サーバー個別Javaランタイム解決、フォールバックロジック、および管理APIのテスト。
+"""
 
 from unittest.mock import AsyncMock, patch
 
@@ -18,7 +21,10 @@ from services.minecraft_control import _build_process_for
 
 @pytest.mark.anyio
 async def test_resolve_java_for_server_default():
-    """server.java_version が None のとき、ensure_java で動的自動解決されること"""
+    """
+    EN: Verify dynamic automatic resolution when server.java_version is None.
+    JA: server.java_version未指定時に動的自動解決されることを検証する。
+    """
     server = MinecraftServer(
         id="srv-auto",
         name="Auto Java Server",
@@ -34,7 +40,10 @@ async def test_resolve_java_for_server_default():
 
 @pytest.mark.anyio
 async def test_resolve_java_for_server_specified():
-    """server.java_version が指定されているとき、該当の Java パスが優先解決されること"""
+    """
+    EN: Verify prioritized resolution of specified server.java_version runtime path.
+    JA: 指定されたJavaバージョンが優先解決されることを検証する。
+    """
     server = MinecraftServer(
         id="srv-custom",
         name="Custom Java Server",
@@ -54,7 +63,10 @@ async def test_resolve_java_for_server_specified():
 
 @pytest.mark.anyio
 async def test_resolve_java_for_server_fallback_when_missing():
-    """指定された Java が見つからない場合、警告ログを出して自動解決にフォールバックすること"""
+    """
+    EN: Verify warning log and fallback resolution when specified Java is missing.
+    JA: 指定Java未検出時に警告を出力し自動解決へフォールバックすることを検証する。
+    """
     server = MinecraftServer(
         id="srv-missing",
         name="Missing Java Server",
@@ -73,7 +85,10 @@ async def test_resolve_java_for_server_fallback_when_missing():
 
 @pytest.mark.anyio
 async def test_minecraft_control_does_not_overwrite_java_version(tmp_path):
-    """_create_minecraft_process 起動プロセス生成時に server.java_version が上書きされないこと"""
+    """
+    EN: Verify process creation preserves server.java_version without overwriting.
+    JA: プロセス生成時にserver.java_versionが上書きされず維持されることを検証する。
+    """
     srv_dir = tmp_path / "paper_server"
     srv_dir.mkdir()
     (srv_dir / "paper.jar").write_bytes(b"dummy")
@@ -99,7 +114,10 @@ async def test_minecraft_control_does_not_overwrite_java_version(tmp_path):
 
 @pytest.mark.anyio
 async def test_java_usage_counts():
-    """get_java_usage_counts がサーバーの java_version を正しく集計すること"""
+    """
+    EN: Verify accurate calculation of active server counts using each Java version.
+    JA: 各Javaバージョンを使用する稼働サーバー数が正しく集計されることを検証する。
+    """
     from unittest.mock import MagicMock
 
     db = MagicMock()
@@ -115,7 +133,10 @@ async def test_java_usage_counts():
 
 @pytest.mark.anyio
 async def test_delete_java_validation(tmp_path):
-    """delete_java のパストラバーサル防止および削除の動作"""
+    """
+    EN: Verify path traversal prevention and deletion validation for Java runtimes.
+    JA: Javaランタイム削除時のパストラバーサル防止および妥当性検証を確認する。
+    """
     with pytest.raises(ValueError):
         delete_java("../outside")
 
@@ -139,7 +160,10 @@ async def test_delete_java_validation(tmp_path):
 
 @pytest.mark.anyio
 async def test_delete_installed_java_endpoint_blocks_when_in_use():
-    """使用中サーバーが存在する場合、DELETE /api/java/{version} が 400 でブロックされること"""
+    """
+    EN: Verify that deleting an in-use Java runtime is blocked with 400 error.
+    JA: 使用中サーバーが存在するJavaランタイムの削除が400エラーで阻止されることを検証する。
+    """
     from unittest.mock import MagicMock
 
     db = MagicMock()
@@ -189,7 +213,10 @@ async def test_launch_preview_with_java_version(tmp_path):
 
 @pytest.mark.anyio
 async def test_update_server_java_version(tmp_path):
-    """update_server で java_version が更新され、リセットや Bedrock の正規化が正しく動作すること"""
+    """
+    EN: Verify updating server java_version including reset and Bedrock normalization.
+    JA: serverのjava_version更新、リセット、およびBedrock正規化を検証する。
+    """
     from datetime import datetime, timezone
     from unittest.mock import MagicMock
 

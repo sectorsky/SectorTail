@@ -1,13 +1,10 @@
-/**
- * 設定中のプロファイル全体について、自然文サマリ + 次回実行予定 + 抑制メモを表示するパネル。
- * バックエンド /scheduler/preview を呼び出す。
- *
- * [今回修正]
- *  ・isAdminMode を受け取り、サーバー単位スケジューラの自然文サマリでは
- *    対象/除外サーバータグの行を出力しない (UI と整合)。
- *  ・グローバル版 (isAdminMode=true) では従来どおり出力する。
- */
 'use client'
+
+/**
+ * EN: Scheduler preview panel displaying natural language schedule descriptions and next run timestamps.
+ * JA: スケジュールの自然言語による要約および次回実行予定時刻を表示するプレビューパネル。
+ */
+
 import { useEffect, useState } from 'react'
 import { useI18n } from '@/contexts/I18nContext'
 import { useAppSettings } from '@/contexts/SettingsContext'
@@ -27,7 +24,10 @@ interface Props {
   config: NormalizedProfileConfig
   serverId?: string
   definitions?: SchedulerDefinitions | null
-  /** サーバー単位スケジューラでは false。未指定なら従来挙動 (グローバル版扱い)。 */
+  /**
+   * EN: True for global admin view; false for single-server scheduler.
+   * JA: グローバル管理者画面の場合は true、個別サーバー単位画面の場合は false。
+   */
   isAdminMode?: boolean
 }
 

@@ -1,54 +1,8 @@
 'use client'
+
 /**
- * AboutAppModal — 「アプリについて」共通モーダル
- *
- * [今回追加: ライセンス画面 TSK-02]
- *   - ログイン前 (app/page.tsx) / ログイン後 (Sidebar.tsx) の双方から同一コンポーネントを開く。
- *   - コンテンツ構成 (タブ切り替え):
- *       タブ1 アプリ情報 (アプリ名 / バージョン / ライセンス・利用規約 [仮おき文言])
- *       タブ2 フロントエンド (Node.js) / タブ3 バックエンド (Python)
- *       → /api/licenses/summary の一覧をアコーディオン表示し、展開時に
- *         /node/detail / python/detail を遅延フェッチして本文・NOTICE・内包ライブラリを描画。
- *   - 閉じる操作: ①×ボタン ②オーバーレイクリック (e.target === e.currentTarget) ③Esc キー。
- *   - 表示中は document.body.style.overflow を切り替えて背面スクロールを抑止
- *     (クリーンアップで必ず復元)。
- *   - レスポンシブ: PC (lg 以上) は中央ダイアログ (max-w-2xl / max-h-[85vh])、
- *     モバイルは画面下部ボトムシート (h-[92dvh]・上辺のみ角丸・y スライドイン)。
- *     dvh 単位でモバイルブラウザのアドレスバー変動に追従する。
- *   - XSS 対策: ライセンス本文 / NOTICE は必ず文字列として描画
- *     (dangerouslySetInnerHTML 不使用・pre-wrap の <pre> 要素)。
- *   - 既存のモーダル規約 (card-puffy / AnimatePresence / dark: クラス) に準拠し、
- *     新規依存は追加しない (framer-motion / lucide-react / react-hot-toast は既存依存)。
- *   - 全文言は useI18n() の t() 経由 (about.* / licenses.* キー。ハードコード禁止)。
- *
- * [TSK-01: サマリー取得 useEffect の自己キャンセル (デッドロック) 修正]
- *   従来はフェッチ effect 内で setSummaryLoading(true) を呼び、依存配列に
- *   summaryLoading / summary / t を含めていたため、state 更新による effect 再実行で
- *   クリーンアップの cancelled = true が立ち、成功した fetch の結果が一切 state に
- *   反映されず「読み込み中...」のまま固定されていた (言語切替の t 参照変化でも同様)。
- *   修正後は:
- *     - ローディング開始を独立した先行 effect に分離し、フェッチ effect の依存は
- *       [open, reloadKey] のみとする (summary / summaryLoading / t への依存を排除)。
- *     - fetch の中断はフラグではなく AbortController で行い、中断されていない限り
- *       成功結果は必ず state に反映する。
- *     - 文言解決 (t) は tRef 経由で最新参照を使うため言語切替で effect が再実行されない。
- *
- * [TSK-02: 大量一覧の描画性能]
- *   新規 npm 依存は追加せず、CSS content-visibility: auto + 段階的描画
- *   (初期 INITIAL_VISIBLE_COUNT 件 +「さらに表示」で +VISIBLE_COUNT_STEP 件) で
- *   初回レンダリングコストを抑制する。検索・タブ切替時に表示件数を初期値へリセット。
- *
- * [TSK-03: ライセンス JSON 更新の即時反映]
- *   サマリー取得成功時に etag を保持し、モーダル表示中のみ META_POLL_INTERVAL_MS 間隔で
- *   GET /api/licenses/meta をポーリング (タブ非表示時はスキップ)。etag 差分検知時は
- *   サマリー・詳細キャッシュを破棄して自動再取得し、トーストで更新を通知する。
- *
- * [TSK-04: エラー識別 + モーダル再オープン時の状態リセット]
- *   タイムアウト (licenses.api.timeout) / HTTP エラー (バックエンド detail キー) /
- *   ネットワーク到達不能 (licenses.api.network_error) を識別して表示する。
- *   モーダルを閉じる (open: true → false) タイミングで details / requestedRef /
- *   expandedKey / query をリセットし、前回の失敗状態を持ち越さない
- *   (summary / summaryEtag は TSK-03 の即時反映機構が担保するため保持する)。
+ * EN: About modal displaying app information, system versions, and third-party dependency licenses.
+ * JA: アプリケーション情報、稼働バージョン、およびサードパーティ依存ライセンス一覧を表示する共通モーダル。
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
@@ -71,7 +25,10 @@ interface LicenseSummary {
   generated: { node: number; python: number }
   node: Array<Record<string, any>>
   python: Array<Record<string, any>>
-  /** [TSK-03] 更新検知用バージョン識別子 (バックエンドが mtime_ns + size から生成) */
+  /**
+   * EN: Version identifier for license change detection generated from mtime_ns and size.
+   * JA: mtime_ns とファイルサイズから生成されるライセンス更新検知用バージョン識別子。
+   */
   etag?: string
 }
 
@@ -86,17 +43,22 @@ const TABS: { key: TabKey; labelKey: string }[] = [
   { key: 'python', labelKey: 'about.tab_python' },
 ]
 
-/** [TSK-02] 段階的描画の初期表示件数 / 「さらに表示」1 回あたりの追加件数。 */
+/**
+ * EN: Initial rendering count and incremental count per 'show more' action.
+ * JA: 段階的描画の初期表示件数および「さらに表示」1 回あたりの追加表示件数。
+ */
 const INITIAL_VISIBLE_COUNT = 50
 const VISIBLE_COUNT_STEP = 100
 
-/** [TSK-03] ライセンス更新検知ポーリング間隔 (モーダル表示中のみ)。 */
+/**
+ * EN: Polling interval for detecting license file updates while the modal is visible.
+ * JA: モーダル表示中にライセンスファイルの更新を検知するためのポーリング間隔。
+ */
 const META_POLL_INTERVAL_MS = 30_000
 
 /**
- * [F-151 準拠] fetch タイムアウト。AbortSignal.timeout() を優先し、
- * 非対応環境では setTimeout + controller.abort() にフォールバックする
- * (いずれも Web 標準 API のみで OS 非依存)。I18nContext と同様に 8 秒。
+ * EN: Fetch with timeout using AbortSignal.timeout() falling back to setTimeout and controller.abort().
+ * JA: AbortSignal.timeout() を優先し、非対応時は setTimeout と controller.abort() にフォールバックするフェッチ関数。
  */
 async function fetchWithTimeout(url: string, timeoutMs: number): Promise<Response> {
   const controller = new AbortController()
@@ -117,7 +79,10 @@ async function fetchWithTimeout(url: string, timeoutMs: number): Promise<Respons
   }
 }
 
-/** HTTP エラーレスポンスの detail を extractErrorMessage で解決できる形に包んで投げる。 */
+/**
+ * EN: Throws an HTTP error wrapping response detail for extraction by extractErrorMessage.
+ * JA: extractErrorMessage で抽出可能な形式で HTTP エラーレスポンス detail をラップしてスローします。
+ */
 async function throwHttpError(res: Response): Promise<never> {
   let detail: unknown = null
   try { detail = (await res.json())?.detail } catch { /* noop */ }
@@ -125,13 +90,8 @@ async function throwHttpError(res: Response): Promise<never> {
 }
 
 /**
- * [TSK-04] エラー分類: 例外の種別を判別して適切な i18n キーにマッピングする。
- *   - AbortError (タイムアウト含む) → licenses.api.timeout
- *   - HTTP エラー (err.response.status を持つ) → バックエンド detail の
- *     licenses:api.* キーを extractErrorMessage で解決
- *   - 上記以外 (TypeError: Failed to fetch 等) → licenses.api.network_error
- * licenses.api.timeout / licenses.api.network_error はフロント側ローカル解決専用キー
- * (バックエンドのエラーコード体系 licenses:api.* とは競合しない)。
+ * EN: Categorizes license fetch exceptions and maps them to localized error translation keys.
+ * JA: ライセンス取得例外の種別を判定し、対応するローカライズエラーキーにマッピングします。
  */
 function classifyLicenseError(
   err: unknown,
@@ -188,12 +148,15 @@ export default function AboutAppModal({ open, onClose }: { open: boolean; onClos
   // 詳細の二重フェッチ防止 (パッケージごとに 1 回のみ要求する)。
   const requestedRef = useRef<Set<string>>(new Set())
   const [isDesktop, setIsDesktop] = useState(false)
-  // [TSK-02] 段階的描画の表示件数 (タブごとではなく共通で持ち、
+  // EN: Incremental rendering display count shared across tabs.
+  // JA: タブ間で共通保持する段階的描画の表示件数。
   // タブ切替 / 検索クエリ変更時に初期値へリセットする)。
   const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_COUNT)
-  // [TSK-03] サマリー取得時に保持する etag (更新検知ポーリングの比較元)。
+  // EN: ETag stored during summary retrieval for change detection.
+  // JA: 更新検知ポーリングの比較元として保持する etag。
   const [summaryEtag, setSummaryEtag] = useState<string | null>(null)
-  // [TSK-01] 依存配列に state / t を含めないための最新値ミラー。
+  // EN: Ref mirroring latest t translator to exclude from effect dependencies.
+  // JA: effect 依存配列から除外するための最新翻訳関数参照ミラー。
   // summary の有無判定は state でなくこの ref を使い、effect の自己キャンセルを防ぐ。
   const summaryRef = useRef<LicenseSummary | null>(null)
   const tRef = useRef(t)
@@ -202,7 +165,8 @@ export default function AboutAppModal({ open, onClose }: { open: boolean; onClos
     tRef.current = t
   })
 
-  // [今回追加] 無限スクロール用 IntersectionObserver
+  // EN: IntersectionObserver for infinite scrolling.
+  // JA: 無限スクロール用 IntersectionObserver。
   const observerRef = useRef<IntersectionObserver | null>(null)
   const loadMoreRef = useCallback((node: HTMLDivElement | null) => {
     if (observerRef.current) {
@@ -241,7 +205,8 @@ export default function AboutAppModal({ open, onClose }: { open: boolean; onClos
     }
   }, [open, onClose])
 
-  // [TSK-01] ローディング開始の先行 effect。
+  // EN: Preceding effect initializing loading indicator.
+  // JA: ローディング表示を開始する先行 effect。
   // open / reloadKey が立ち上がったタイミングでだけローディング状態を初期化する。
   // summary の判定は state ではなく ref のミラーを使い、この effect の依存配列に
   // summary / summaryLoading / t を含めない (フェッチ effect との分離)。
@@ -249,9 +214,11 @@ export default function AboutAppModal({ open, onClose }: { open: boolean; onClos
     if (open && !summaryRef.current) setSummaryLoading(true)
   }, [open, reloadKey])
 
-  // [TSK-01] open 時にサマリーを 1 回だけ取得 (取得済みなら再利用する簡易キャッシュ)。
+  // EN: Fetch summary on modal open using simple cache.
+  // JA: open 時にサマリーを取得（取得済みなら再利用するキャッシュ方式）。
   // バックエンド未到達 (ログイン前・オフライン) でも例外を投げず、
-  // エラー分類済みのインライン表示 + 再試行ボタンにフォールバックする (TSK-04)。
+  // EN: Fallback to categorized inline error display and retry button.
+      // JA: エラー分類済みのインライン表示および再試行ボタンにフォールバック。
   // 中断はフラグではなく AbortController で行い、中断されていない限り
   // 成功結果は必ず state に反映する (成功した fetch を自分で捨てない)。
   useEffect(() => {
@@ -265,18 +232,21 @@ export default function AboutAppModal({ open, onClose }: { open: boolean; onClos
         return (await res.json()) as LicenseSummary
       })
       .then((data) => {
-        // [TSK-01 エッジケース] 200 でも期待する配列構造でない場合は破損扱いとする。
+        // EN: Treat unparseable responses as corrupted even on HTTP 200.
+        // JA: 200 応答でも配列構造が破損している場合はエラー扱いとする。
         if (!data || !Array.isArray(data.node) || !Array.isArray(data.python)) {
           throw { response: { status: 200, data: { detail: 'licenses:api.corrupt' } } }
         }
         if (signal.aborted) return
         setSummary(data)
-        // [TSK-03] 更新検知ポーリングの比較元となる etag を保持する。
+        // EN: Retain ETag as base comparator for update polling.
+        // JA: 更新検知ポーリングの比較元となる etag を保持。
         setSummaryEtag(typeof data.etag === 'string' ? data.etag : null)
       })
       .catch((err) => {
         if (signal.aborted) return
-        // AbortController 由来の中断はエラー表示にしない (TSK-01)。
+        // EN: Ignore abort controller cancellations without triggering errors.
+        // JA: AbortController による中断はエラー表示しない。
         if ((err as any)?.name === 'AbortError' && signal.aborted) return
         setSummaryError(classifyLicenseError(err, tRef.current))
       })
@@ -287,7 +257,8 @@ export default function AboutAppModal({ open, onClose }: { open: boolean; onClos
     return () => { controller.abort() }
   }, [open, reloadKey])
 
-  // [TSK-03] ライセンス JSON 更新の即時反映。
+  // EN: Real-time update reflection for license JSON.
+  // JA: ライセンス JSON 更新の即時反映。
   // モーダル表示中かつサマリー取得成功後のみ、GET /api/licenses/meta を定期ポーリングし、
   // etag 差分検知時にサマリー / 詳細キャッシュを破棄して自動再取得 + トースト通知する。
   // タブが非表示の間はポーリングしない (モバイルのバッテリ配慮)。
@@ -316,9 +287,11 @@ export default function AboutAppModal({ open, onClose }: { open: boolean; onClos
     return () => clearInterval(intervalId)
   }, [open, summaryEtag])
 
-  // [TSK-04] モーダルを閉じる (open: true → false) タイミングで一時状態をリセットする。
+  // EN: Reset transient inspection states when modal closes.
+    // JA: モーダルを閉じるタイミングで一時状態をリセット。
   // 詳細取得失敗の持ち越し (requestedRef 残存による再試行不能) を防ぐ。
-  // summary / summaryEtag は TSK-03 の即時反映機構が担保するため保持する
+  // EN: Preserve summary and summaryEtag to allow cached re-opening.
+    // JA: 再オープン時の高速表示のため summary と summaryEtag は保持。
   // (開くたびの全件再取得は避ける)。
   useEffect(() => {
     if (open) return
@@ -329,7 +302,8 @@ export default function AboutAppModal({ open, onClose }: { open: boolean; onClos
   }, [open])
 
   const retrySummary = () => {
-    // [TSK-01] 完全リセット: 詳細キャッシュも含めて破棄してから再取得する。
+    // EN: Full reset discarding detailed cache before re-fetching.
+    // JA: 詳細キャッシュも含めて破棄してから完全再取得。
     requestedRef.current.clear()
     setDetails({})
     setExpandedKey(null)
@@ -503,7 +477,8 @@ export default function AboutAppModal({ open, onClose }: { open: boolean; onClos
   const renderRow = (ecosystem: Ecosystem, item: Record<string, any>) => {
     const id = String(item.id ?? '')
     const license = ecosystem === 'node' ? item.licenses : item.License
-    // [TSK-02] 安定キー維持: 「さらに表示」の追加描画で展開中行が unmount されないよう
+    // EN: Retain stable key so expanded accordion items remain mounted.
+    // JA: 展開中行が unmount されないよう安定キーを維持。
     // 現行どおり `${ecosystem}:${id}` を key に使う。
     const cacheKey = `${ecosystem}:${id}`
     const expanded = expandedKey === cacheKey
@@ -511,7 +486,8 @@ export default function AboutAppModal({ open, onClose }: { open: boolean; onClos
     return (
       <div
         key={cacheKey}
-        // [TSK-02] 画面外行のレイアウト・ペイントをスキップさせる
+        // EN: Skip layout and painting for offscreen items via CSS content-visibility.
+        // JA: 画面外行のレイアウト・ペイントをスキップさせる content-visibility 制御。
         // (Chrome/Edge/Firefox 108+ / Safari 17+ で有効、非対応環境では無害に無視される)。
         style={{ contentVisibility: 'auto', containIntrinsicSize: '0 44px' }}
         className="overflow-hidden rounded-2xl border border-pastel-blue/20 dark:border-dream-border"
@@ -602,7 +578,8 @@ export default function AboutAppModal({ open, onClose }: { open: boolean; onClos
       )
     }
     const items = ecosystem === 'node' ? nodeItems : pythonItems
-    // [TSK-02] 段階的描画: 初回 INITIAL_VISIBLE_COUNT 件のみ描画し、
+    // EN: Incremental rendering showing initial batch first.
+    // JA: 初回件数を制限して描画する段階的表示制御。
     // 残りは「さらに表示」押下で VISIBLE_COUNT_STEP 件ずつ追加する。
     const shownCount = Math.min(visibleCount, items.length)
     const visibleItems = items.slice(0, shownCount)
@@ -618,7 +595,8 @@ export default function AboutAppModal({ open, onClose }: { open: boolean; onClos
             type="text"
             value={query}
             onChange={(e) => {
-              // [TSK-02] 検索クエリ変更時は表示件数を初期値へリセットする。
+              // EN: Reset visible count on search query modification.
+              // JA: 検索クエリ変更時は表示件数を初期値へリセット。
               setQuery(e.target.value)
               setVisibleCount(INITIAL_VISIBLE_COUNT)
             }}
@@ -794,7 +772,8 @@ export default function AboutAppModal({ open, onClose }: { open: boolean; onClos
                     type="button"
                     onClick={() => {
                       setTab(key)
-                      // [TSK-02] タブ切替時は表示件数を初期値へリセットする。
+                      // EN: Reset visible count when switching tabs.
+                      // JA: タブ切替時は表示件数を初期値へリセット。
                       setQuery('')
                       setExpandedKey(null)
                       setVisibleCount(INITIAL_VISIBLE_COUNT)

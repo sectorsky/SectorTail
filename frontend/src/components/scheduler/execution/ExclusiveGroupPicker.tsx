@@ -1,27 +1,30 @@
-/**
- * 排他グループ選択 UI。
- * - 既存プロファイルから集めた候補をプルダウンで選択
- * - 「未指定」で空にできる
- * - 「+ 新しいグループ名」で自由入力にフォールバック
- *
- * バックエンドの scheduler_service._check_global_execution は、
- * 同名 exclusive_group を宣言した別プロファイルが実行中だと当該プロファイルを
- * スキップする。つまり「同時に走らせたくないプロファイル群」を 1 つの名前で
- * くくる仕組み。UI でも同じ名前の集合をプルダウンに出すことで、何を選べば
- * よいかが判別できるようにする。
- */
 'use client'
+
+/**
+ * EN: Exclusive group picker selecting or creating mutex concurrency groups for scheduler profiles.
+ * JA: スケジューラプロファイル間で排他制御を行う同時実行ロックグループを選択または入力するピッカー。
+ */
+
 import { useMemo, useState } from 'react'
 
 interface Props {
   value: string
   candidates: string[]
   onChange: (next: string) => void
-  /** 自由入力モード時の placeholder。 */
+  /**
+   * EN: Placeholder text for custom group input mode.
+   * JA: 自由入力モード時のプレースホルダー文字列。
+   */
   placeholder?: string
-  /** 「未指定」選択肢のラベル。 */
+  /**
+   * EN: Localized label for none/unspecified option.
+   * JA: 「未指定」選択肢の多言語化ラベル。
+   */
   noneLabel: string
-  /** 「新しいグループ名」選択肢のラベル。 */
+  /**
+   * EN: Localized label for custom input option.
+   * JA: 「新しいグループ名」選択肢の多言語化ラベル。
+   */
   customLabel: string
 }
 

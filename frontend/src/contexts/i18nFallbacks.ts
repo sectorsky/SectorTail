@@ -1,9 +1,6 @@
 /**
- * i18nFallbacks — 辞書フェッチ失敗時 / 初期ロード用の組み込みフォールバック辞書
- *
- * バックエンドとの通信確立前やオフライン時でも、ログイン画面・MFA・
- * ナビゲーション・共通 UI のキーが剥き出しになるのを防ぐため、
- * 日英両方の主要キーを網羅して保持する。
+ * EN: Built-in internationalization fallback dictionaries for Japanese and English locales.
+ * JA: 辞書フェッチ失敗時および初期ロード用の日本語・英語組み込みフォールバック辞書。
  */
 export type LangData = Record<string, any>
 
@@ -35,7 +32,7 @@ export const BUILTIN_FALLBACK_JA: LangData = {
     delegation: '委任管理',
     alerts: 'アラート設定',
     alert_incidents: 'インシデント履歴',
-    // [今回追加: ライセンス画面 TSK-03] サイドバー「アプリについて」導線
+    // サイドバー「アプリについて」導線
     about: 'アプリについて',
     system_update: 'システム更新',
   },
@@ -48,17 +45,31 @@ export const BUILTIN_FALLBACK_JA: LangData = {
     saving: '保存中...',
     save: '保存',
     cancel: 'キャンセル',
-    // [TSK-02] 3 画面 (DiscordCredentialsPanel / admin/scheduler / servers/[id]/scheduler)
+    // 3 画面 (DiscordCredentialsPanel / admin/scheduler / servers/[id]/scheduler)
     // が参照する既存キー。サーバー辞書 (data/lang) と 1:1 で同期。
     edit: '編集',
     back_to_server: 'サーバー詳細に戻る',
     network_error: 'サーバーに接続できません。バックエンドが起動しているか確認してください',
-    // [F-105] ポーラー一時停止の通知
+    //  ポーラー一時停止の通知
     polling_stopped: '接続エラーのため自動更新を一時停止しました。',
     retry: '再試行',
     close: '閉じる',
     back: '戻る',
     no_permission: 'この機能を利用する権限がありません。管理者に権限の付与を依頼してください。',
+  },
+  reauth: {
+    title: '再認証が必要です',
+    modal_title: '再認証が必要です',
+    description: 'これは高危険操作です。続行するには現在のパスワード (MFA 有効時は認証コードも) を入力してください。',
+    modal_desc: 'これは高危険操作です。続行するには現在のパスワード (MFA 有効時は認証コードも) を入力してください。',
+    password_label: '現在のパスワード',
+    totp_label: '認証コード (MFA)',
+    totp_placeholder: '123456',
+    confirm_btn: '認証して続行',
+    confirm_button: '認証して続行',
+    verifying: '確認中...',
+    failed: '再認証に失敗しました',
+    invalid_credentials: '再認証に失敗しました',
   },
   login: {
     title: 'おかえりなさい！',
@@ -135,16 +146,16 @@ export const BUILTIN_FALLBACK_JA: LangData = {
     invalid_reauth_token: '再認証トークンが無効または期限切れです。再度認証してください',
     invalid_password: 'パスワードが正しくありません',
     logged_out: 'ログアウトしました',
-    // [F-103/F-104] 401 (トークン欠落) / セッション切れ
+    // / 401 (トークン欠落) / セッション切れ
     not_authenticated: '認証されていません。再度ログインしてください。',
     session_expired: 'セッションが切れたか、認証が解除されました。再度ログインしてください。',
   },
-  // [TSK-02/TSK-03] analytics 理由メッセージ (data/lang と同期・ja/en 対称)
+  // analytics 理由メッセージ (data/lang と同期・ja/en 対称)
   analytics: {
     cap_reason_rcon_not_configured: 'RCON が未設定です (server.properties で enable-rcon=true と rcon.password を設定するか、サーバー設定画面の RCON セクションで有効化してください)',
     cap_reason_edition_not_supported: 'このエディションでは取得できません',
   },
-  // [F-153] コンソールの WS フォールバック通知
+  //  コンソールの WS フォールバック通知
   console: {
     ws_fallback: 'WebSocket に接続できないため、HTTP ポーリングモードで動作しています(コンソール更新が遅れる場合があります)。',
     ws_disconnected: 'コンソール接続が切断されました。再接続中…',
@@ -220,11 +231,11 @@ export const BUILTIN_FALLBACK_JA: LangData = {
     server_application: 'サーバーアプリケーション',
     server_application_hint: '実行バイナリの自動入れ替えは行われません。既存のサーバー構成に合わせて種別を変更できます。',
   },
-  // [F-205] 7-Zip 未導入エラー
+  //  7-Zip 未導入エラー
   backup: {
     sevenzip_not_installed: '7-Zip がインストールされていないため .7z 形式のバックアップは利用できません。(Ubuntu: sudo apt install p7zip-full / Termux: pkg install 7zip)',
   },
-  // [F-206] formatUptime の t 未指定フォールバック
+  //  formatUptime の t 未指定フォールバック
   uptime: {
     days_hours: '{d}日 {h}時間',
     hours_mins: '{h}時間 {m}分',
@@ -235,7 +246,7 @@ export const BUILTIN_FALLBACK_JA: LangData = {
     button: 'タスク',
     running_count: '{count} 実行中',
     empty: '実行中のタスクはありません',
-      // [TSK-03/TSK-04] インポートタスクのフェーズ表示 (data/lang と同期)。
+      // EN: Import task progress labels (synchronized with data/lang). JA: インポートタスクの進捗表示（data/lang と同期）。
     phase_scanning: 'ZIP を検査中',
     phase_extracting: 'ZIP を展開中',
     phase_registering: 'サーバーを登録中',
@@ -260,8 +271,8 @@ export const BUILTIN_FALLBACK_JA: LangData = {
     applying_lang_btn: '適用中...',
     lang_search_placeholder: '言語を検索...',
   },
-  // [今回追加: ライセンス画面 TSK-02/TSK-04] 「アプリについて」モーダル文言。
-  // data/lang/ja_JP.json の about.* と 1:1 対称 (ログイン前・オフライン時の表示保証 [F-151])。
+  // 「アプリについて」モーダル文言。
+  // data/lang/ja_JP.json の about.* と 1:1 対称 (ログイン前・オフライン時の表示保証 )。
   about: {
     link: 'アプリについて',
     title: 'アプリについて',
@@ -282,12 +293,12 @@ export const BUILTIN_FALLBACK_JA: LangData = {
     detail_label_bundled: '内包ライブラリ',
     detail_label_copyright_holder: '著作権者',
     license_text_heading: 'ライセンス条文',
-    // [TSK-02] 段階的描画の「さらに表示」ボタン / 表示件数の併記
+    // 段階的描画の「さらに表示」ボタン / 表示件数の併記
     show_more: 'さらに表示 (残り {count} 件)',
     showing_count: '全 {total} 件中 {shown} 件を表示',
     open_system_update: 'システム更新・手動更新画面へ',
   },
-  // [今回追加: ライセンス画面 TSK-01/TSK-04] ライセンス配信 API エラー文言。
+  // ライセンス配信 API エラー文言。
   // missing_text は既存キー (data/lang と同一値) のミラー。
   licenses: {
     missing_text: 'ライセンス条文が見つかりませんでした',
@@ -296,11 +307,11 @@ export const BUILTIN_FALLBACK_JA: LangData = {
       file_not_found: 'ライセンス情報ファイルが見つかりません',
       corrupt: 'ライセンス情報ファイルが破損しています',
       package_not_found: '指定されたパッケージが見つかりません',
-      // [TSK-04] フロント側ローカル解決専用キー (バックエンドの licenses:api.* 体系とは非競合)
+      // フロント側ローカル解決専用キー (バックエンドの licenses:api.* 体系とは非競合)
       timeout: 'ライセンス情報の取得がタイムアウトしました。時間をおいて再試行してください',
       network_error: 'サーバーに接続できません。バックエンドの起動状態とネットワークを確認してください',
     },
-    // [TSK-03] ライセンス JSON 更新の自動再取得トースト
+    // ライセンス JSON 更新の自動再取得トースト
     updated_toast: 'ライセンス情報が更新されました。一覧を再読み込みします',
   },
   audit: {
@@ -455,7 +466,7 @@ export const BUILTIN_FALLBACK_EN: LangData = {
     delegation: 'Delegation',
     alerts: 'Alerts',
     alert_incidents: 'Incidents',
-    // [今回追加: ライセンス画面 TSK-03] Sidebar "About" entry
+    // Sidebar "About" entry
     about: 'About',
     system_update: 'System Update',
   },
@@ -468,16 +479,30 @@ export const BUILTIN_FALLBACK_EN: LangData = {
     saving: 'Saving...',
     save: 'Save',
     cancel: 'Cancel',
-    // [TSK-02] Referenced by 3 screens; kept in 1:1 sync with data/lang dictionaries.
+    // Referenced by 3 screens; kept in 1:1 sync with data/lang dictionaries.
     edit: 'Edit',
     back_to_server: 'Back to server details',
     network_error: 'Unable to connect to server. Please ensure the backend is running.',
-    // [F-105] ポーラー一時停止の通知
+    //  ポーラー一時停止の通知
     polling_stopped: 'Auto-refresh paused due to a connection error.',
     retry: 'Retry',
     close: 'Close',
     back: 'Back',
     no_permission: 'You do not have permission to use this feature. Please ask an administrator to grant it.',
+  },
+  reauth: {
+    title: 'Re-authentication required',
+    modal_title: 'Re-authentication required',
+    description: 'This is a high-risk operation. Enter your current password (and MFA code if enabled) to continue.',
+    modal_desc: 'This is a high-risk operation. Enter your current password (and MFA code if enabled) to continue.',
+    password_label: 'Current password',
+    totp_label: 'Authentication code (MFA)',
+    totp_placeholder: '123456',
+    confirm_btn: 'Authenticate and continue',
+    confirm_button: 'Authenticate and continue',
+    verifying: 'Verifying...',
+    failed: 'Re-authentication failed',
+    invalid_credentials: 'Re-authentication failed',
   },
   login: {
     title: 'Welcome back!',
@@ -554,18 +579,18 @@ export const BUILTIN_FALLBACK_EN: LangData = {
     invalid_reauth_token: 'Re-authentication token invalid or expired. Please re-authenticate',
     invalid_password: 'Password is incorrect',
     logged_out: 'Logged out successfully',
-    // [F-103/F-104] 401 (missing token) / session expiry
+    // / 401 (missing token) / session expiry
     not_authenticated: 'Not authenticated. Please sign in again.',
     session_expired: 'Your session has expired or authentication was cleared. Please sign in again.',
   },
-  // [F-153] Console WebSocket fallback notices
+  //  Console WebSocket fallback notices
   console: {
     ws_fallback: 'WebSocket is unavailable; running in HTTP polling mode (console updates may be delayed).',
     ws_disconnected: 'Console connection lost. Reconnecting…',
-    // [TSK-03] Server stopped notice (WS close code 4004)
+    // Server stopped notice (WS close code 4004)
     server_stopped_notice: 'The server is stopped. The console will connect automatically when it starts',
   },
-  // [TSK-04/TSK-06] API errors (prevents raw key exposure when t is not provided) and RCON results
+  // API errors (prevents raw key exposure when t is not provided) and RCON results
   api: {
     java: {
       in_use_by_servers: 'Cannot delete because it is used by {count} server(s)',
@@ -577,7 +602,7 @@ export const BUILTIN_FALLBACK_EN: LangData = {
       rcon_regenerated: 'RCON password regenerated. It takes effect after the server restarts',
       rcon_port_in_use: 'RCON port {port} conflicts with the main/secondary port',
       bedrock_manual_url_failed: 'Could not determine the latest Bedrock version automatically. Please enter the download URL manually in the creation form',
-      // [TSK-01..05] Import API error fallbacks (synced with data/lang).
+      // Import API error fallbacks (synced with data/lang).
       import_queued: 'Import queued.',
       mc_version_required_or_invalid: 'The specified MC version is invalid or missing.',
       extract_failed: 'Failed to extract ZIP: {error}',
@@ -589,16 +614,16 @@ export const BUILTIN_FALLBACK_EN: LangData = {
       folder_upload_expired: 'The folder upload session has expired.',
     },
   },
-  // [TSK-07] Forecast card missing keys
+  // Forecast card missing keys
   analytics: {
     hm_field_disk_free_mb: 'Disk free space',
     hm_field_world_size_mb: 'World size',
     forecast_status_insufficient_data: 'Not enough data to forecast',
     forecast_status_unknown: 'Forecast unavailable (unknown state)',
     cap_reason_jcmd_unavailable: 'The local JVM measurement tool (jcmd) is not available in this environment (e.g. Termux)',
-    // [TSK-02] RCON 未設定メッセージにサーバー設定画面経路を追記 (data/lang と同期)
+    // RCON 未設定メッセージにサーバー設定画面経路を追記 (data/lang と同期)
     cap_reason_rcon_not_configured: 'RCON is not configured (set enable-rcon=true and rcon.password in server.properties, or enable it in the RCON section of the server settings page)',
-    // [TSK-03] Bedrock 等 RCON 非対応エディション向けの理由メッセージ
+    // Bedrock 等 RCON 非対応エディション向けの理由メッセージ
     cap_reason_edition_not_supported: 'Not available on this edition',
     jvm_source_jcmd: 'Source: local measurement (jcmd)',
     jvm_source_jmx: 'Source: JMX integration',
@@ -639,7 +664,7 @@ export const BUILTIN_FALLBACK_EN: LangData = {
       youer: 'MohistMC hybrid server supporting both NeoForge mods and plugins',
     },
   },
-  // [TSK-02/TSK-06] Server creation form / settings page keys
+  // Server creation form / settings page keys
   servers: {
     server_category: 'Server Category',
     server_application: 'Server Application',
@@ -685,11 +710,11 @@ export const BUILTIN_FALLBACK_EN: LangData = {
     java_version_missing_warning: 'Configured Java ({version}) is not installed or cannot be detected. Launching will fall back to default Java.',
     java_manage_link: 'Manage and install Java runtimes here',
   },
-  // [F-205] 7-Zip not installed error
+  //  7-Zip not installed error
   backup: {
     sevenzip_not_installed: '7-Zip is required for .7z backups and is not installed. (Ubuntu: sudo apt install p7zip-full / Termux: pkg install 7zip)',
   },
-  // [F-206] formatUptime fallback without t
+  //  formatUptime fallback without t
   uptime: {
     days_hours: '{d}d {h}h',
     hours_mins: '{h}h {m}m',
@@ -700,7 +725,7 @@ export const BUILTIN_FALLBACK_EN: LangData = {
     button: 'Tasks',
     running_count: '{count} running',
     empty: 'No tasks running',
-      // [TSK-03/TSK-04] Import task phase labels (synced with data/lang).
+      // Import task phase labels (synced with data/lang).
     phase_scanning: 'Scanning archive',
     phase_extracting: 'Extracting archive',
     phase_registering: 'Registering server',
@@ -725,7 +750,7 @@ export const BUILTIN_FALLBACK_EN: LangData = {
     applying_lang_btn: 'Applying...',
     lang_search_placeholder: 'Search language...',
   },
-  // [今回追加: ライセンス画面 TSK-02/TSK-04] "About This App" modal strings.
+  // "About This App" modal strings.
   // 1:1 sync with data/lang/en_US.json (about.*).
   about: {
     link: 'About this app',
@@ -747,12 +772,12 @@ export const BUILTIN_FALLBACK_EN: LangData = {
     detail_label_bundled: 'Bundled Libraries',
     detail_label_copyright_holder: 'Copyright Holder',
     license_text_heading: 'License Text',
-    // [TSK-02] 段階的描画の「さらに表示」ボタン / 表示件数の併記
+    // 段階的描画の「さらに表示」ボタン / 表示件数の併記
     show_more: 'Show more ({count} remaining)',
     showing_count: 'Showing {shown} of {total} packages',
     open_system_update: 'System Update & Manual Update',
   },
-  // [今回追加: ライセンス画面 TSK-01/TSK-04] License delivery API error strings.
+  // License delivery API error strings.
   // missing_text mirrors the existing data/lang key.
   licenses: {
     missing_text: 'License text not available',
@@ -761,11 +786,11 @@ export const BUILTIN_FALLBACK_EN: LangData = {
       file_not_found: 'License data file not found',
       corrupt: 'License data file is corrupted',
       package_not_found: 'The specified package was not found',
-      // [TSK-04] フロント側ローカル解決専用キー (バックエンドの licenses:api.* 体系とは非競合)
+      // フロント側ローカル解決専用キー (バックエンドの licenses:api.* 体系とは非競合)
       timeout: 'Timed out while fetching license data. Please try again later',
       network_error: 'Cannot reach the server. Check that the backend is running and the network connection',
     },
-    // [TSK-03] ライセンス JSON 更新の自動再取得トースト
+    // ライセンス JSON 更新の自動再取得トースト
     updated_toast: 'License data was updated. Reloading the list',
   },
   java: {

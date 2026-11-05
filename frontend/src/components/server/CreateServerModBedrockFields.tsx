@@ -1,10 +1,10 @@
 'use client'
+
 /**
- * CreateServerModBedrockFields.tsx
- *
- * Bedrock 手動 URL 入力・Forge バージョン・NeoForge バージョン・Fabric Loader/Installer
- * の追加設定パネルコンポーネント。
+ * EN: Additional configuration fields for Bedrock manual URLs, Forge, NeoForge, and Fabric loaders.
+ * JA: 統合版の手動 URL 入力、Forge、NeoForge、および Fabric ローダー設定を追加描画するコンポーネント。
  */
+
 import { RefreshCw } from 'lucide-react'
 import { useI18n } from '@/contexts/I18nContext'
 import type { ServerType } from '@/types'

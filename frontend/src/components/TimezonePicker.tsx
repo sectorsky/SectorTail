@@ -1,15 +1,9 @@
-/**
- * TimezonePicker — 全体設定とスケジューラで共通利用するタイムゾーン選択 UI。
- *
- * [Fix ⑤] スケジューラプロファイル側のタイムゾーンを全体設定と同じ操作感で
- *         扱えるようにするため、検索付きモーダル選択を共通コンポーネント化した。
- *         - バックエンド `/settings/timezones` から候補を取得 (キャッシュ)
- *         - 初期値は呼び出し側から `value` で渡す (空なら全体設定の TZ にフォールバック)
- *         - placeholder は呼び出し側から渡す
- *
- * 旧来の admin/settings/page.tsx の TzSearchModal とほぼ同等の見た目・候補一覧を持つ。
- */
 'use client'
+
+/**
+ * EN: Reusable timezone selection trigger button and searchable modal component.
+ * JA: 検索可能モーダルと選択トリガーボタンを備えた共通タイムゾーン選択 UI コンポーネント。
+ */
 import { useEffect, useMemo, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Clock, Search, X, Check, ChevronDown } from 'lucide-react'
@@ -18,28 +12,60 @@ import { useI18n } from '@/contexts/I18nContext'
 import { useAppSettings } from '@/contexts/SettingsContext'
 import { settingsApi } from '@/lib/api'
 
+/**
+ * EN: Timezone entry with IANA name and UTC offset in minutes.
+ * JA: IANA 名および分単位の UTC オフセットを持つタイムゾーンエントリ。
+ */
 export interface TzEntry {
   iana: string
   label: string
   offset_minutes: number
 }
 
+/**
+ * EN: Props for TimezonePicker component.
+ * JA: TimezonePicker コンポーネントのプロパティ定義。
+ */
 interface Props {
-  /** 現在値 (空文字列の場合は全体設定の TZ にフォールバック表示する) */
+  /**
+   * EN: Current selected IANA timezone (falls back to global timezone if empty).
+   * JA: 現在選択中の IANA タイムゾーン（空文字時は全体設定のタイムゾーンへフォールバック）。
+   */
   value: string
+  /**
+   * EN: Callback invoked when a timezone is selected.
+   * JA: タイムゾーンが選択された際に呼び出されるコールバック。
+   */
   onChange: (iana: string) => void
-  /** ボタンに添えるラベル (任意) */
+  /**
+   * EN: Optional label rendered above the selection button.
+   * JA: ボタン上部に表示する任意のラベル。
+   */
   label?: string
-  /** ボタン下部に表示するヘルプ (任意) */
+  /**
+   * EN: Optional helper text rendered below the selection button.
+   * JA: ボタン下部に表示する任意の補足説明文。
+   */
   helperText?: string
-  /** 値が空のときに「全体設定に従う」モードであることを伝えるか */
+  /**
+   * EN: Whether to indicate that an empty selection follows the global timezone.
+   * JA: 未指定時に全体設定へ従う旨のヒントを表示するかどうか。
+   */
   showFollowsGlobalHint?: boolean
+  /**
+   * EN: Optional wrapper CSS classes.
+   * JA: 任意のラッパー CSS クラス。
+   */
   className?: string
-  /** 縮小表示モード (スケジューラの一行配置で省スペース) */
+  /**
+   * EN: Compact mode for inline layout and narrow cards.
+   * JA: 省スペース配置用の縮小表示モード。
+   */
   compact?: boolean
 }
 
-// モジュールスコープに簡易キャッシュ。1 度取得すれば以降は再フェッチしない。
+// EN: Module-scoped cache to avoid redundant network requests.
+// JA: 重複フェッチを防止するためのモジュールスコープ簡易キャッシュ。
 let _cachedTzList: TzEntry[] | null = null
 
 export default function TimezonePicker({
@@ -165,6 +191,10 @@ export default function TimezonePicker({
   )
 }
 
+/**
+ * EN: Formats UTC offset minutes into '+HH:MM' badge notation.
+ * JA: 分単位の UTC オフセット値を '+HH:MM' 表記のバッジ文字列に整形します。
+ */
 function formatOffsetBadge(offsetMinutes: number): string {
   const sign = offsetMinutes >= 0 ? '+' : '-'
   const abs = Math.abs(offsetMinutes)
@@ -173,7 +203,10 @@ function formatOffsetBadge(offsetMinutes: number): string {
   return m === 0 ? `${sign}${h}` : `${sign}${h}:${m.toString().padStart(2, '0')}`
 }
 
-// ── 検索付きタイムゾーンセレクターモーダル ──────────────────────────
+/**
+ * EN: Searchable modal dialog listing all available IANA timezones.
+ * JA: 利用可能な全 IANA タイムゾーンを一覧表示・検索できるモーダルダイアログ。
+ */
 function TzSearchModal({
   tzList,
   currentIana,

@@ -1,5 +1,13 @@
-"""Java management router"""
+"""
+EN: Java runtime management router.
+JA: Javaランタイム管理ルーター。
 
+Provides endpoints for querying installed Java runtimes, downloading official JDKs,
+determining required Java version for Minecraft versions, and deleting unused runtimes.
+"""
+
+import os
+from core.config import settings
 from core.dependencies import AdminUser, CurrentUser, DbSession
 from fastapi import APIRouter, HTTPException
 from services.java_manager import (
@@ -16,7 +24,10 @@ router = APIRouter()
 
 @router.get("/installed")
 async def installed_javas(*, db: DbSession, current_user: CurrentUser):
-    """インストール済み Java ランタイム一覧を取得する (各ランタイムの使用サーバー数を含む)。"""
+    """
+    EN: List installed Java runtimes including active server usage counts.
+    JA: インストール済みJavaランタイム一覧を取得する（各ランタイムの使用サーバー数を含む）。
+    """
     javas = await list_installed_javas()
     usage = await get_java_usage_counts(db)
     for j in javas:
@@ -31,11 +42,11 @@ async def installed_javas(*, db: DbSession, current_user: CurrentUser):
 
 @router.post("/download")
 async def download_java_version(*, body: dict, current_user: AdminUser):
+    """
+    EN: Download and install a specified Java major version into the managed runtime directory.
+    JA: 指定されたJavaメジャーバージョンを管理対象ランタイムディレクトリにダウンロード・展開する。
+    """
     java_ver = body.get("version", 21)
-    import os
-
-    from core.config import settings
-
     target = os.path.join(settings.JAVA_DIR, f"jdk-{java_ver}")
     success = await download_java(int(java_ver), target)
     return {"success": success}
@@ -43,7 +54,10 @@ async def download_java_version(*, body: dict, current_user: AdminUser):
 
 @router.delete("/{version}")
 async def remove_java_version(*, version: str, db: DbSession, current_user: AdminUser):
-    """指定された Java ランタイムを削除する。サーバーで使用中の場合は拒否する。"""
+    """
+    EN: Delete a managed Java runtime, rejecting deletion if currently referenced by any server.
+    JA: 指定されたJavaランタイムを削除する。いずれかのサーバーで使用中の場合は拒否する。
+    """
     usage = await get_java_usage_counts(db)
     major = get_java_major_from_identifier(version)
     count = usage.get(version, 0)
@@ -66,4 +80,8 @@ async def remove_java_version(*, version: str, db: DbSession, current_user: Admi
 
 @router.get("/required")
 async def required_java(mc_version: str = "1.20"):
+    """
+    EN: Return recommended Java major version for the specified Minecraft release.
+    JA: 指定されたMinecraftバージョンに必要な推奨Javaメジャーバージョンを返す。
+    """
     return {"mc_version": mc_version, "java_version": get_required_java(mc_version)}

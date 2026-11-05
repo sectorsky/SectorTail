@@ -1,11 +1,10 @@
-'use client'
+'use client';
+
 /**
- * [第4回追加: 監査 Phase2 / 改修5] アラートのインシデント履歴画面。
- *
- * - open / acknowledged / in_progress / resolved / suppressed の状態フィルタ。
- * - 発生時刻・復旧時刻は UTC 保存値をユーザーの表示タイムゾーン (Intl) で表示。
- * - 権限不足 / エラー / 空状態を i18n キーで明示する (改修9)。
+ * EN: Alert incidents history page displaying fired alert states, severity badges, and remediation logs.
+ * JA: 発火したアラート状態、重要度バッジ、および対応履歴を一覧表示するインシデント履歴ページ。
  */
+
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { AlertTriangle, BellRing } from 'lucide-react'

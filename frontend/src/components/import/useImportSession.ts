@@ -1,26 +1,18 @@
 'use client'
+
 /**
- * [今回追加: インポート刷新 Part 06] インポートセッション状態フック (REQ-006/021/022)。
- *
- * セッションのライフサイクル (作成 → PATCH (デバウンス) → アップロード →
- * ポーリング → commit → 完了/失敗) を 1 箇所に集約する。UI (ImportModal) は
- * 本フックの状態を読み、表示のみを担当する (表示文字列はモーダル側で i18n 化)。
- *
- * 重要な挙動:
- *   - PATCH は 500ms デバウンス (連続編集で API を叩きすぎない)〔補完 C-10〕。
- *   - ポーリングはモーダルを閉じてもバックグラウンド継続する (REQ-021)。
- *     フックはアンマウントでタイマーを止めるが、サーバー側セッションは残るため
- *     再オープン時に GET で再追跡できる。
- *   - 選び直し (別ファイル/フォルダ選択) 時は旧セッションを DELETE してから
- *     新規作成する (旧受信データを流用しない)。
- *   - 名前競合などの 409 は即時エラー表示し、自動改名は行わない (REQ-013)。
+ * EN: React hook managing the full server import session lifecycle including debounced patching and polling.
+ * JA: デバウンス付き設定更新や進捗ポーリングを含むサーバーインポートセッションのライフサイクル管理フック。
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { serverApi } from '@/lib/api'
 import { logger } from '@/lib/logger'
 
-/** セッション詳細 (GET /sessions/{id} 応答)。 */
+/**
+ * EN: Detailed server import session state received from the session endpoint.
+ * JA: セッションエンドポイントから受信したインポートセッションの詳細状態。
+ */
 export interface ImportSessionState {
   id: string
   import_type: string
@@ -53,7 +45,10 @@ export interface ImportSessionState {
 export interface UseImportSessionResult {
   session: ImportSessionState | null
   busy: boolean
-  /** PATCH の送信に失敗したときのエラー (409 名前競合等を即時表示する) */
+  /**
+   * EN: Error message when patch request fails (e.g. 409 name conflicts).
+   * JA: PATCH 送信失敗時のエラーメッセージ（409 名前競合など）。
+   */
   patchError: { code: string; i18nKey: string; params: Record<string, any> } | null
   clearPatchError: () => void
   refresh: () => Promise<ImportSessionState | null>

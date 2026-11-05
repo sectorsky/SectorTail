@@ -1,7 +1,17 @@
+'use client'
+
+/**
+ * EN: Modal dialog prompting for a new filename or directory name.
+ * JA: 新しいファイル名またはディレクトリ名を入力するリネーム確認モーダルダイアログ。
+ */
 import { useState, useEffect } from 'react'
 import { motion } from 'framer-motion'
 import { X, Type } from 'lucide-react'
 
+/**
+ * EN: Props for RenameModal component.
+ * JA: RenameModal コンポーネントのプロパティ定義。
+ */
 interface Props {
   initialName: string
   onRename: (newName: string) => void

@@ -1,15 +1,10 @@
-'use client'
+'use client';
+
 /**
- * [第4回追加: 監査 Phase2 / 改修5, 7] インシデント詳細画面。
- *
- * - 状態遷移 (open → acknowledged → in_progress → resolved / suppressed) を
- *   権限 (alert.incident.update) に応じて実行する。不正遷移は API が 409 で拒否。
- * - 担当者の割当・コメントの記録・タイムライン (関連ルール / 通知配送結果 /
- *   自動対応の記録) を表示する。
- * - 承認済み自動対応 (警告 / バックアップ / 再起動) の実行は
- *   alert.action.execute 権限 + 再認証モーダル (withReauth) を必須とする (改修7)。
- * - 発生/復旧時刻は UTC 保存値をユーザーの表示タイムゾーンで表示する。
+ * EN: Alert incident detail page showing triggering metric snapshots, comments, and resolution actions.
+ * JA: トリガー時のメトリクススナップショット、コメント、および解決操作を提供するインシデント詳細ページ。
  */
+
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'

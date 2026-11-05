@@ -1,15 +1,7 @@
 # -*- coding: utf-8 -*-
-"""[第7回追加: 監査 F-14/F-16] JMX / RCON / プラグイン連携プローブの回帰テスト。
-
-検証項目:
-  - RCON パケットのフレーム構造 (little-endian int32 + ペイロード + 終端)
-  - RCON 実行: 正常応答 / 認証失敗 / 接続失敗 / タイムアウト時に値を捏造しない
-  - プラグイン応答パース (spark 形式 / Forge 形式のチャンク合計)
-  - JMX パース (Jolokia JSON / Prometheus テキスト)
-  - 未設定時のフォールバック (not_supported + 理由コード、値は None)
-  - SSRF 防止: localhost 以外の JMX URL を拒否する
-  - capabilities が連携設定有無を supported/reason へ正しく反映する
-  - エラーメッセージにパスワード等の秘密情報が含まれない
+"""
+EN: Regression tests for JMX, RCON, and plugin-integrated Minecraft metrics probes.
+JA: JMX、RCON、およびプラグイン連携Minecraftメトリクスプローブの回帰テスト。
 """
 
 import asyncio

@@ -1,24 +1,15 @@
-"""[第4回追加: 監査 Phase2 / 改修1, 2, 3] アラート閾値評価の純粋関数群。
-
-本モジュールは DB / asyncio / プロセス管理に一切依存しない純粋関数のみで構成し、
-単体テストから直接検証できるようにする。評価結果 (eval_status) は
-「単一サンプルや欠測を正常値として扱わない」ための契約であり、
-エンジン (services/alert_service.py) はこの結果だけを信頼して状態遷移を行う。
-
-設計上の約束:
-  - 値は全て float / None。None (欠測 / 未計測) は「正常」とは見なさず
-    unknown/missing/no_data として評価結果へ明示する (改修2)。
-  - 持続時間判定は「違反サンプルの連続時間幅 (max(ts)-min(ts)+interval)」で行う。
-    途中に非違反 (正常・欠測・停止) があれば連鎖は途切れる。
-  - DST / タイムゾーンの影響を受けないよう、時刻は全て epoch 秒 (UTC) で扱う。
+"""
+EN: Pure functions evaluating metric thresholds, anomaly detection, and hysteresis recovery conditions.
+JA: メトリクス閾値、異常検知、およびヒステリシス復旧条件を評価する純粋関数群。
 """
 
 from __future__ import annotations
 
 from typing import Any, Dict, List, Optional, Tuple
 
-# ── 指標 (metric) 定義 ──────────────────────────────────────────────
-# 9 指標をサポートする (改修1)。unit は通知文 / UI の単位表示に使う。
+# EN: Metric definitions and breach directions (high or low).
+# JA: 指標定義および異常判定方向（high または low）。
+# 9 指標をサポートする。unit は通知文 / UI の単位表示に使う。
 # direction は「高いほど悪い (high)」か「低いほど悪い (low)」か。
 METRIC_DEFS: Dict[str, Dict[str, Any]] = {
     "cpu_percent": {"unit": "%", "direction": "high"},
@@ -33,7 +24,8 @@ METRIC_DEFS: Dict[str, Dict[str, Any]] = {
 }
 SUPPORTED_METRICS: Tuple[str, ...] = tuple(METRIC_DEFS.keys())
 
-# ── 条件演算子 ──────────────────────────────────────────────────────
+# EN: Supported condition comparison operators.
+# JA: サポート対象の条件比較演算子一覧。
 OPERATORS: Tuple[str, ...] = (
     "gt",
     "ge",
@@ -48,7 +40,8 @@ OPERATORS: Tuple[str, ...] = (
 # ── 重大度 ──────────────────────────────────────────────────────────
 SEVERITIES: Tuple[str, ...] = ("info", "warning", "critical")
 
-# ── 評価ステータス (条件評価結果の明示) ─────────────────────────────
+# EN: Evaluation status codes indicating sample breach or measurement state.
+# JA: サンプルの閾値超過または計測状態を示す評価ステータスコード。
 EVAL_OK = "ok"  # 条件を満たす (発火中 / 復旧未達)
 EVAL_NOT_BREACHING = "not_breaching"  # 値はあるが条件を満たさない (正常)
 EVAL_MISSING = "missing"  # 直近サンプルが欠測 (値 None)
@@ -59,7 +52,10 @@ EVAL_UNKNOWN = "unknown"  # 上記以外の不定状態
 
 
 def compare(value: float, operator: str, threshold: float) -> bool:
-    """値と閾値を演算子で比較する。未知の演算子は False (fail-safe)。"""
+    """
+    EN: Compare value against threshold using operator with fail-safe False fallback.
+    JA: 指定された演算子で値と閾値を比較する（未知の演算子は安全側に False を返す）。
+    """
     if operator == "gt":
         return value > threshold
     if operator == "ge":
@@ -76,14 +72,17 @@ def compare(value: float, operator: str, threshold: float) -> bool:
 
 
 def default_direction(metric: str) -> str:
+    """
+    EN: Return default breach direction for metric.
+    JA: 指定されたメトリクスの既定の異常方向を返す。
+    """
     return str(METRIC_DEFS.get(metric, {}).get("direction", "high"))
 
 
 def default_recover_threshold(metric: str, operator: str, threshold: float) -> float:
-    """[改修3] 復旧閾値の既定値 (発火閾値と分離したヒステリシス)。
-
-    high 方向 (gt/ge) は閾値より 5% 低い値、low 方向 (lt/le) は 5% 高い値を
-    既定の復旧閾値とする。eq/ne は発火閾値と同値 (ヒステリシスなし)。
+    """
+    EN: Calculate default hysteresis recovery threshold separated from breach threshold.
+    JA: 発火閾値からヒステリシスを持たせた既定の復旧閾値を算出する。
     """
     if operator in ("gt", "ge"):
         return threshold * 0.95
@@ -93,11 +92,9 @@ def default_recover_threshold(metric: str, operator: str, threshold: float) -> f
 
 
 def _metric_value(sample: Any, metric: str) -> Optional[float]:
-    """サンプル (SimpleNamespace / ORM) から指標値を取り出す。
-
-    - uptime_percent / missing_rate_percent は派生指標のため
-      sample._derived (エンジンが付与した dict) から読む。
-    - それ以外は同名属性を float 化する。None / 変換不能は None。
+    """
+    EN: Extract numeric metric value from telemetry sample object, returning None if missing.
+    JA: テレメトリサンプルオブジェクトから数値指標を取り出し、欠測時は None を返す。
     """
     derived = getattr(sample, "_derived", None)
     if isinstance(derived, dict) and metric in derived:
@@ -115,7 +112,10 @@ def _metric_value(sample: Any, metric: str) -> Optional[float]:
 
 
 def _sample_epoch(sample: Any) -> Optional[float]:
-    """サンプルの計測時刻 (sampled_at) を epoch 秒で返す。"""
+    """
+    EN: Return sample timestamp as UTC epoch seconds or None if unavailable.
+    JA: サンプルの計測時刻を UTC epoch 秒で取得し、取得不能時は None を返す。
+    """
     ts = getattr(sample, "sampled_at", None) or getattr(sample, "timestamp", None)
     if ts is None:
         return None
@@ -126,15 +126,9 @@ def _sample_epoch(sample: Any) -> Optional[float]:
 
 
 def _sample_status(sample: Any, metric: str) -> Tuple[Optional[float], str]:
-    """1 サンプルの (値, サンプル状態) を返す。
-
-    サンプル状態は eval_status の元になる:
-      - not_running: server_state が running 以外 (停止/起動中/クラッシュ等)。
-        停止中のサンプルは条件評価から除外する (正常として扱わない)。
-      - missing: 値が None (欠測)。
-      - not_measured: 指標が計測対象外 (tps_status / 各 *_status が
-        not_measured / not_supported)。
-      - ok: 値あり。
+    """
+    EN: Resolve metric value and sample measurement status (e.g. ok, missing, not_running).
+    JA: サンプルの指標値および計測ステータス（ok, missing, not_running 等）を判定して返す。
     """
     server_state = getattr(sample, "server_state", "running")
     if server_state not in ("running", "unreachable"):
@@ -172,22 +166,9 @@ def evaluate_samples(
     recover_operator: Optional[str] = None,
     baseline_stats: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
-    """[改修1, 2, 3 / F-30 統計的異常検知] サンプル列に対するルール評価 (純粋関数)。
-
-    戻り値:
-      {
-        "eval_status": EVAL_* (直近サンプルの状態),
-        "breach": bool,           # 発火条件を満たすか (持続時間込み)
-        "recovered": bool,        # 復旧条件を満たすか (発火中のみ意味を持つ)
-        "current_value": float|None,   # 直近の測定値
-        "breach_started_at": float|None,  # 違反連鎖の開始 epoch
-        "breach_elapsed": float,  # 違反連鎖の経過秒
-        "sample_count": int,
-        "missing_count": int,     # 期間内の欠測/未計測サンプル数
-        "reason": str,            # 評価の人間可読な理由キー
-        "z_score": float|None,    # 統計的異常時の Zスコア
-        "deviation_str": str,     # 偏差度合い文字列 (例: "+3.2σ")
-      }
+    """
+    EN: Evaluate series of telemetry samples against threshold rule and duration requirements.
+    JA: 一連のテレメトリサンプル列に対して閾値ルールおよび継続時間要件を評価する（純粋関数）。
     """
     now_count = len(samples)
     result: Dict[str, Any] = {
@@ -227,7 +208,8 @@ def evaluate_samples(
         result["reason"] = last_status
         return result
 
-    # ── [F-30] 統計的異常検知演算子 (anomaly_zscore / anomaly_spike) ──
+    # EN: Statistical anomaly operators (anomaly_zscore / anomaly_spike).
+    # JA: 統計的異常検知演算子（anomaly_zscore / anomaly_spike）。
     if operator in ("anomaly_zscore", "anomaly_spike"):
         from services.metrics_anomaly import evaluate_statistical_anomalies
 
@@ -283,7 +265,8 @@ def evaluate_samples(
 
         return result
 
-    # ── 違反連鎖の検出 (末尾から遡り、連続する違反サンプルを数える) ──
+    # EN: Detect breach chain by traversing backwards through contiguous violating samples.
+    # JA: 末尾から過去へ遡り、連続して閾値を超過しているサンプル連鎖を検出する。
     # 持続時間判定: 連鎖の (最終 - 先頭) + interval >= duration で発火。
     breach_end_idx = -1
     breach_start_idx = -1
@@ -314,7 +297,8 @@ def evaluate_samples(
     else:
         result["reason"] = "not_breaching"
 
-    # ── 復旧判定 (ヒステリシス) ──────────────────────────────────────
+    # EN: Evaluate recovery condition with hysteresis to confirm clearance of active breach.
+    # JA: アクティブな発火状態を解消するため、ヒステリシスを持たせて復旧条件を評価する。
     # 発火中にのみ意味を持つ。復旧閾値は発火閾値と分離し、
     # 「復旧条件を満たす値が duration の間継続」した場合に復旧とみなす。
     if recover_operator is None:

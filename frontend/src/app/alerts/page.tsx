@@ -1,14 +1,10 @@
-'use client'
+'use client';
+
 /**
- * [第4回追加: 監査 Phase2 / 改修1, 4] アラート設定画面。
- *
- * - サーバー単位の閾値ルールの一覧 / 作成 / 編集 / 削除 / 有効・無効切替。
- * - 通知チャネルは /api/alerts/capabilities が返す「設定済み」のものだけ
- *   選択可能 (未設定チャネルはモーダル内で disabled 表示)。
- * - menu.settings.write 権限を持つ場合は、SMTP / Webhook の通知チャネル設定
- *   (パスワード・URL はマスク表示、秘密情報は画面に平文表示しない) を併設する。
- * - 権限不足 / エラー / 空状態を i18n キーで明示する (改修9)。
+ * EN: Alert rule administration page configuring threshold rules and notification channels.
+ * JA: しきい値ルールおよび通知チャンネルを設定・管理するアラートルール運用ページ。
  */
+
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import toast from 'react-hot-toast'

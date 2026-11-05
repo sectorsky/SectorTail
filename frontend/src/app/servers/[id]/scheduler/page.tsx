@@ -1,4 +1,10 @@
 'use client'
+
+/**
+ * EN: Server scheduler administration page (/servers/[id]/scheduler) for managing server-scoped recurring automation profiles.
+ * JA: サーバー単位の定期自動化タスクプロファイルを管理・即時実行するスケジューラー画面 (/servers/[id]/scheduler)。
+ */
+
 import { useEffect, useState, useCallback } from 'react'
 import { useParams } from 'next/navigation'
 import { Calendar, Plus, Trash2, Settings, ToggleLeft, ToggleRight, Zap } from 'lucide-react'
@@ -14,28 +20,29 @@ import { useServerPageTitle } from '@/hooks/useServerPageTitle'
 import { schedulerApi, backupApi } from '@/lib/api'
 import { buildSchedulerLastRunLabel, buildSchedulerTriggerSummary } from '@/lib/schedulerUi'
 import { extractErrorMessage, formatDate, langToBcp47 } from '@/lib/utils'
-// [今回追加] スケジューラ機能単位権限 (write / execute) による UI 表示制御。
+// EN: Permission checks for server scheduler operations (write, execute).
+// JA: サーバー単位のスケジューラー操作権限（書込、実行）の判定。
 import { useAuth } from '@/contexts/AuthContext'
 import { PERM } from '@/lib/permissions'
 
 const ICON_BUTTON = 'flex h-11 w-11 items-center justify-center rounded-2xl border border-white/60 bg-white/80 text-gray-500 shadow-sm transition hover:-translate-y-0.5 hover:bg-pastel-blue/20 dark:border-white/10 dark:bg-dream-bg/80 dark:text-gray-200 dark:hover:bg-dream-surface disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0 disabled:hover:bg-white/80 dark:disabled:hover:bg-dream-bg/80'
 
 /**
- * [今回修正 — 修正3] サーバー単位スケジューラ画面でも、プロファイルカードに
- * 「今すぐ実行」ボタンを追加。`schedulerApi.runNow` は全体 / サーバー単位を
- * 区別しない (profile_id 指定) ため、グローバル管理画面と同じ実装で扱える。
+ * EN: Server scheduler administration page component.
+ * JA: サーバー個別スケジューラー管理ページコンポーネント。
  */
 export default function ServerSchedulerPage() {
-  // [改修 i18n] lang を取り出し、日付フォーマットのロケールに反映する。
+  // EN: Retrieve current language and convert to BCP-47 locale format.
+  // JA: 日付フォーマット用に現在の言語を取得しBCP-47ロケール形式に変換。
   const { t, lang } = useI18n()
-  // [今回修正] 3 セグメントコード対応のため共通ユーティリティで変換
   const locale = langToBcp47(lang)
   const params = useParams()
   const serverId = params.id as string
-  // [改修①] ページタイトルを「サーバー名 - ページ名」形式で表示する
-  // (i18n キー common.server_page_title を使用)。
+  // EN: Dynamic page title hook generating "Server Name - Page Name".
+  // JA: 「サーバー名 - ページ名」形式でページタイトルを生成するフック。
   const { title: pageTitle } = useServerPageTitle(serverId, 'scheduler.title')
-  // [改修①] サーバー依存権限は対象サーバー単位で評価し、個別 deny をロールより優先。
+  // EN: Evaluate server-scoped permissions prioritizing server overrides.
+  // JA: サーバー個別設定を優先したサーバー単位の権限評価。
   const { hasServerPermission } = useAuth()
   const canSchedWrite   = hasServerPermission(PERM.SCHEDULER_WRITE, serverId)
   const canSchedExecute = hasServerPermission(PERM.SCHEDULER_EXECUTE, serverId)
@@ -44,7 +51,10 @@ export default function ServerSchedulerPage() {
   const [loading, setLoading] = useState(true)
   const [showModal, setShowModal] = useState(false)
   const [editProfile, setEditProfile] = useState<any | null>(null)
-  /** profile.id ごとの「今すぐ実行」実行中フラグ。多重クリック防止に使う。 */
+  /**
+   * EN: In-flight execution flags keyed by profile ID to prevent duplicate clicks.
+   * JA: 多重クリック実行を防止するためのプロファイルID別実行中フラグ。
+   */
   const [runningIds, setRunningIds] = useState<Record<string, boolean>>({})
 
   const load = useCallback(async () => {
@@ -94,9 +104,8 @@ export default function ServerSchedulerPage() {
   }
 
   /**
-   * 「今すぐ実行」ハンドラ。
-   * 開始時刻や cron 条件を無視して、対象プロファイルを 1 回だけ即時実行する。
-   * 通常スケジュール定義 (cron / run_at / is_enabled 等) には一切手を加えない。
+   * EN: Immediate execution handler triggering the target profile once without modifying its cron schedule.
+   * JA: スケジュール定義を変更することなく対象プロファイルを単発で即時実行するハンドラー。
    */
   const runNowProfile = async (id: string) => {
     if (runningIds[id]) return
@@ -127,7 +136,7 @@ export default function ServerSchedulerPage() {
             <Calendar size={20} className="text-yellow-500" />
             <h2 className="font-black text-gray-800 dark:text-white">{t('scheduler.title')}</h2>
           </div>
-          {/* [今回追加] プロファイル作成は server.scheduler.write 権限保持時のみ表示 */}
+          {/* EN: Create profile button shown when user has scheduler write permission. / JA: スケジューラー書込権限保持時のみプロファイル作成ボタンを表示。 */}
           {canSchedWrite && (
             <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} onClick={() => { setEditProfile(null); setShowModal(true) }} className="btn-puffy flex items-center gap-2 px-4 py-2.5 text-sm font-bold text-gray-700">
               <Plus size={14} /> {t('scheduler.create_profile')}
@@ -147,7 +156,7 @@ export default function ServerSchedulerPage() {
                   <div className="mb-3 flex items-start justify-between gap-3">
                     <h3 className="truncate font-bold text-gray-800 dark:text-white">{profile.name}</h3>
                     <div className="flex flex-wrap justify-end gap-2">
-                      {/* [今回追加] 今すぐ実行は server.scheduler.execute 権限保持時のみ表示 */}
+                      {/* EN: Run now button shown when user has scheduler execute permission. / JA: スケジューラー実行権限保持時のみ即時実行ボタンを表示。 */}
                       {canSchedExecute && (
                       <button
                         onClick={() => runNowProfile(profile.id)}
@@ -169,7 +178,7 @@ export default function ServerSchedulerPage() {
                         )}
                       </button>
                       )}
-                      {/* [今回追加] 有効切替 / 編集 / 削除は server.scheduler.write 権限保持時のみ表示 */}
+                      {/* EN: Profile toggle, edit, and delete buttons shown when user has write permission. / JA: スケジューラー書込権限保持時のみ有効切替・編集・削除ボタンを表示。 */}
                       {canSchedWrite && (
                       <>
                       <button onClick={() => toggleProfile(profile.id)} className={`${ICON_BUTTON} ${profile.is_enabled ? 'text-emerald-500 hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-emerald-500/10' : ''}`} title={profile.is_enabled ? t('scheduler.disable_title') : t('scheduler.enable_title')}>

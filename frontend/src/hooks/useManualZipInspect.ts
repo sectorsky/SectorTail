@@ -1,7 +1,10 @@
-'use client'
+'use client';
+
 /**
- * useManualZipInspect — 手動更新用 .zip ファイル選択・ドラッグ＆ドロップ・事前検査フック
+ * EN: Custom hook inspecting offline update zip files via drag-and-drop and client validation.
+ * JA: ドラッグ＆ドロップされた手動更新zipファイルを事前検査・検証するカスタムフック。
  */
+
 import { useCallback, useRef, useState, type ChangeEvent, type DragEvent } from 'react'
 import { useI18n } from '@/contexts/I18nContext'
 import { inspectSystemUpdateZip } from '@/lib/api'

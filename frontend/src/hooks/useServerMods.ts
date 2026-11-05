@@ -1,4 +1,9 @@
-'use client'
+'use client';
+
+/**
+ * EN: Custom hook managing server mod lifecycle, toggling enabled/disabled states, and uploads.
+ * JA: サーバーModの有効化/無効化切り替え、削除、およびアップロードを管理するカスタムフック。
+ */
 
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useRouter } from 'next/navigation'

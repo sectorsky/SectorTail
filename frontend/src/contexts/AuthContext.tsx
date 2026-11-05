@@ -1,17 +1,8 @@
-'use client'
+'use client';
+
 /**
- * AuthContext
- *
- * [今回拡張: ロール管理基盤]
- *   - AuthUser に roles / permissions を追加。
- *   - hasPermission(key) ヘルパを提供し、フロント UI (ナビ / ボタン活性化) の
- *     表示制御を permission key ベースに統一する。
- *   - 既存の admin ユーザー (role === "admin") は hasPermission が常に true を返す
- *     (バックエンドの require_admin / require_permission の挙動と整合)。
- *
- * [過去修正]
- *   - AuthUser に is_active / status / permission_level を追加。
- *   - logout() でサーバー側の /auth/logout を呼び監査ログを記録するようにした。
+ * EN: Authentication context providing user state, login/logout, MFA flows, and permission checks.
+ * JA: ユーザー状態、ログイン/ログアウト、MFAフロー、および権限判定を提供する認証コンテキスト。
  */
 import React, {
   createContext, useContext, useState,
@@ -36,28 +27,47 @@ export interface AuthUser {
   status: 'active' | 'disabled'
   permission_level: number
   language_preference: string
-  /** [今回追加] MFA (TOTP) が有効か */
+  /**
+   * EN: Whether MFA (TOTP) is active on this account.
+   * JA: アカウントでMFA (TOTP) が有効化されているかを示すフラグ。
+   */
   mfa_enabled?: boolean
-  /** [今回改修] MFA 運用区分が「必須」かつ未設定か (旧: 未設定の admin のみ true) */
+  /**
+   * EN: Whether MFA is mandatory under policy but not yet configured.
+   * JA: 運用方針上MFAが必須かつ未設定の状態であるかを示すフラグ。
+   */
   mfa_required?: boolean
-  /** [今回追加] MFA 運用区分 (required=必須 / optional=任意 / disabled=不要) */
+  /**
+   * EN: MFA policy category (required, optional, disabled, or exempt).
+   * JA: MFA運用区分（required=必須 / optional=任意 / disabled=不要 / exempt=免除）。
+   */
   mfa_policy?: 'required' | 'optional' | 'disabled'
-  /** [今回追加] ログイン時の MFA 案内を表示しない選択 (セキュリティ設定から再表示可能) */
+  /**
+   * EN: Whether user chose to dismiss login-time MFA setup prompt.
+   * JA: ログイン時のMFA設定案内を非表示にする設定フラグ。
+   */
   mfa_setup_dismissed?: boolean
-  // [今回改修] allowed_servers (ユーザー個別スコープ) は廃止したため API から返却されない。
-  /** [今回追加] 割り当てられているロール (最小情報) */
+  //  allowed_servers (ユーザー個別スコープ) は廃止したため API から返却されない。
+  /**
+   * EN: Roles assigned to user (minimal identifier and name).
+   * JA: ユーザーに割り当てられたロールの最小情報。
+   */
   roles?: RoleBrief[]
   /** [今回追加] ロール群から合算された permission key の配列 */
   permissions?: string[]
-  /** [今回追加] 有効な個別権限 (allow / deny と対象サーバー)。 */
+  /**
+   * EN: Active individual user-level permissions.
+   * JA: 有効なユーザー個別権限（allow / deny および対象サーバー）。
+   */
   permission_grants?: PermissionGrantBrief[]
-  /** [今回追加] グループ由来の個別権限 (allow / deny と対象サーバー。優先度はユーザー個別より低い)。 */
+  /**
+   * EN: Group-derived permissions with lower priority than user grants.
+   * JA: グループ由来の権限（優先度はユーザー個別権限より下位）。
+   */
   group_permission_grants?: PermissionGrantBrief[]
   /**
-   * [今回改修] サーバースコープ評価結果 (null=全サーバー許可 / 配列=許可 ID のみ)。
-   * 付与ロールの「アクセス可能なサーバー」和集合のみで評価される
-   * (ユーザー個別スコープは廃止)。
-   * undefined (未取得) は fail-safe で「何も許可しない」として扱う。
+   * EN: Server scope evaluation result (null=all servers allowed / string[]=allowed IDs only).
+   * JA: サーバースコープ評価結果（null=全サーバー許可 / 配列=許可サーバーIDのみ）。
    */
   server_scope_allowed?: string[] | null
 }
@@ -66,12 +76,18 @@ interface AuthContextType {
   user: AuthUser | null
   token: string | null
   login: (username: string, password: string) => Promise<void>
-  /** [今回追加] ログイン第 2 段階: mfa_token + TOTP コードでログインを完了する。 */
+  /**
+   * EN: Complete second-factor authentication with intermediate MFA token and TOTP code.
+   * JA: 中間MFAトークンとTOTPコードを用いて2段階認証ログインを完了する。
+   */
   loginWithMfa: (mfaToken: string, code: string) => Promise<void>
   logout: () => void
   isLoading: boolean
   refreshUser: () => Promise<void>
-  /** [今回追加] MFA 有効化直後などにユーザー情報を即時更新するためのセッター */
+  /**
+   * EN: Update user state immediately following MFA configuration changes.
+   * JA: MFA有効化時などにユーザー状態を即時更新するためのセッター。
+   */
   setUser: React.Dispatch<React.SetStateAction<AuthUser | null>>
   /**
    * [今回追加] 指定 permission key を現在ユーザーが保持しているかを判定する。
@@ -79,7 +95,10 @@ interface AuthContextType {
    * ・permissions が未取得 / 未定義の場合は false (fail-safe: 未設定なら拒否)。
    */
   hasPermission: (key: string) => boolean
-  /** [今回追加] サーバー依存 permission を「対象サーバー単位」で評価する。 */
+  /**
+   * EN: Evaluate server-scoped permission for a specific server instance.
+   * JA: 対象サーバーインスタンス単位でサーバースコープ権限を評価する。
+   */
   hasServerPermission: (key: string, serverId: string) => boolean
 }
 
@@ -121,7 +140,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = async (username: string, password: string) => {
     const res = await authApi.login(username, password)
     const data = res.data
-    // [今回改修] MFA のログイン挙動はユーザーごとの運用区分 (mfa_policy) に従う。
+    //  MFA のログイン挙動はユーザーごとの運用区分 (mfa_policy) に従う。
     //   ・MFA 有効        → コード入力 (MFA_REQUIRED)
     //   ・必須かつ未設定  → 初回セットアップ強制 (MFA_SETUP_REQUIRED)
     //   ・任意かつ未設定  → セットアップ案内 (MFA_SUGGESTED。スキップ可能)
@@ -144,7 +163,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(meRes.data as AuthUser)
   }
 
-  // [今回追加] ログイン第 2 段階: mfa_token + TOTP コードでログインを完了する。
+  //  ログイン第 2 段階: mfa_token + TOTP コードでログインを完了する。
   const loginWithMfa = async (mfaToken: string, code: string) => {
     const res = await authApi.mfaVerify(mfaToken, code)
     const { access_token } = res.data
@@ -176,7 +195,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return user.permissions.includes(key)
   }, [user])
 
-  // [今回追加] グループ由来の個別権限評価。戻り値: 'allow' / 'deny' / undefined。
+  //  グループ由来の個別権限評価。戻り値: 'allow' / 'deny' / undefined。
   // 対象サーバー限定 grant はグローバル grant より優先される。
   const hasGroupGrant = useCallback((key: string, serverId: string) => {
     if (!user || !key || !serverId) return undefined
@@ -192,7 +211,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return undefined
   }, [user])
 
-  // [今回改修] サーバー依存 permission を「対象サーバー単位」で優先順位どおり評価する。
+  //  サーバー依存 permission を「対象サーバー単位」で優先順位どおり評価する。
   //   (1) disabled → 拒否 / (2) admin → 許可
   //   (3) ユーザー個別 deny (対象 or グローバル) → 拒否
   //   (4) ユーザー個別 allow (対象 or グローバル) → 許可

@@ -1,4 +1,8 @@
 @echo off
+REM ==============================================================================
+REM EN: SectorTail development startup launcher for Windows command prompt.
+REM JA: Windowsコマンドプロンプト向けSectorTail開発サーバー起動スクリプト。
+REM ==============================================================================
 setlocal
 cd /d "%~dp0"
 if not exist ".venv\Scripts\activate.bat" (
@@ -6,7 +10,8 @@ if not exist ".venv\Scripts\activate.bat" (
   exit /b 1
 )
 
-REM 環境設定ファイルの存在を確認・初回初期化
+REM EN: Ensure environment configuration exists; initialize from template if missing.
+REM JA: 環境設定ファイルの存在を確認し、未作成の場合はテンプレートから初期化する。
 call ".venv\Scripts\python.exe" scripts\init_env.py --quiet 2>nul
 
 if "%HOST%"=="" set "HOST=0.0.0.0"
@@ -15,6 +20,9 @@ if "%LOG_DIR%"=="" set "LOG_DIR=logs"
 if "%PYTHONPATH%"=="" set "PYTHONPATH=%CD%;%CD%\backend"
 if not exist "%LOG_DIR%\server" mkdir "%LOG_DIR%\server"
 call ".venv\Scripts\activate.bat"
+
+REM EN: Launch backend API and frontend Next.js dev server in separate console windows.
+REM JA: バックエンドAPIおよびフロントエンド開発サーバーを別ウィンドウで起動する。
 start "SectorTail Backend (dev)" cmd /k "set PYTHONPATH=%PYTHONPATH%&& uvicorn backend.main:app --reload --host %HOST% --port %PORT%"
 start "SectorTail Frontend (dev)" /D "%CD%\frontend" cmd /k "set NODE_ENV=development&& npm run dev"
 echo SectorTail development services started (Next.js log: %LOG_DIR%\server\nextjs.log).

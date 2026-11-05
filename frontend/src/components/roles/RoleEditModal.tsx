@@ -1,38 +1,10 @@
 'use client'
+
 /**
- * ロール作成 / 編集モーダル。
- *
- * ・mode="create": 新規作成モード。
- * ・mode="edit":   既存ロールの編集モード (role が必須)。
- *
- * システムロール (is_system_role) の場合は名称変更を無効化する
- * (バックエンドの roles/update でも同じ制約を強制する)。
- *
- * ▼ 今回の改修:
- *   [セクション分割] 権限チェックボックスを「サーバー関連権限」と
- *     「その他の権限 (サーバー非依存)」の 2 セクションに分割して表示する。
- *     サーバー関連権限はロールごとの「アクセス可能なサーバー」の範囲内でのみ
- *     有効であり、それ以外は従来通りロール間 OR で評価される
- *     (frontend/src/lib/permissions.ts の isServerScopedPermission で分類)。
- *   [作成時スコープ] 新規作成モードでも「アクセス可能なサーバー」
- *     (旧称: サーバースコープ) を設定できるようにした。
- *     作成モードの ServerScopeEditor は API を呼ばず、getPayload() 経由で
- *     POST /api/roles/ の server_scope に同梱される (省略時は全サーバー許可)。
- *   [改修③] システム admin ロールは常に全権限・全サーバーアクセスを保持するため、
- *     権限チェックボックスと「アクセス可能なサーバー」を操作不可 (参照専用) にする。
- *     保存時も permission_keys / スコープ保存 API は送信しない。
- *   [改修④] 保存ボタンをモーダル下部の 1 つに集約。
- *     ServerScopeEditor 内部の保存ボタンは非表示化し、スコープの保存は
- *     ref 経由でモーダルの submit から呼び出す (作成時は POST 同梱)。
- *   [改修⑤] 権限リストの表示から Primary key (permission key 文字列) を外し、
- *     各言語の説明文 (perm_desc.* / DB description) のみを表示する。
- *     key は title 属性 (ホバー) でのみ確認できる。
- *
- * ▼ 今回の改修 (改修③):
- *   ロール追加 / 編集モーダル下部の保存ボタンに加えてキャンセルボタンを追加した。
- *   キャンセルは変更を保存せずモーダルを閉じるだけ (API は呼ばない)。
- *   文言はすべて i18n キー (ja_JP / en_US) 経由でハードコーディングなし。
+ * EN: Modal dialog for creating and editing user roles, permissions, and server scopes.
+ * JA: ユーザーロールの作成・編集、権限割り当て、およびサーバースコープを設定するモーダルダイアログ。
  */
+
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 import { X, Lock, Server, SlidersHorizontal } from 'lucide-react'
@@ -59,11 +31,11 @@ export default function RoleEditModal({ mode, role, onClose, onSaved }: Props) {
   const [allPerms, setAllPerms] = useState<Permission[]>([])
   const [submitting, setSubmitting] = useState(false)
   const [loadingPerms, setLoadingPerms] = useState(false)
-  // [改修④] ServerScopeEditor の保存 / 値取得をモーダルの保存ボタンから呼ぶための ref。
+  // ServerScopeEditor の保存 / 値取得をモーダルの保存ボタンから呼ぶための ref。
   const scopeRef = useRef<ServerScopeEditorHandle>(null)
 
   const isSystem = mode === 'edit' && !!role?.is_system_role
-  // [改修③] システム admin ロール判定。admin は常に全権限・全サーバーアクセスを
+  // システム admin ロール判定。admin は常に全権限・全サーバーアクセスを
   // 保持するため、権限と「アクセス可能なサーバー」は操作不可とする。
   const isSystemAdmin = mode === 'edit' && !!role?.is_system_role && role?.name === 'admin'
 
@@ -119,12 +91,12 @@ export default function RoleEditModal({ mode, role, onClose, onSaved }: Props) {
       } else if (role) {
         const payload: any = { description }
         if (!isSystem) payload.name = name
-        // [改修③] システム admin ロールは常に全権限を保持するため、
+        // システム admin ロールは常に全権限を保持するため、
         // permission_keys は送信しない (UI も操作不可)。
         if (!isSystemAdmin) payload.permission_keys = permission_keys
         await roleApi.update(role.id, payload)
-        // [改修④] 「アクセス可能なサーバー」の保存もこのモーダルの保存ボタンに集約。
-        // [改修③] admin ロールは全サーバーアクセス固定のためスコープ保存は行わない。
+        // 「アクセス可能なサーバー」の保存もこのモーダルの保存ボタンに集約。
+        // admin ロールは全サーバーアクセス固定のためスコープ保存は行わない。
         if (!isSystemAdmin) {
           const scopeSaved = await scopeRef.current?.save()
           // 失敗時は ServerScopeEditor 側でエラートースト表示済みのため中断する。
@@ -145,7 +117,10 @@ export default function RoleEditModal({ mode, role, onClose, onSaved }: Props) {
     'w-full px-3 py-2.5 rounded-xl border-2 border-pastel-blue/40 dark:border-dream-border ' +
     'dark:bg-dream-surface dark:text-white font-semibold focus:outline-none disabled:opacity-50'
 
-  /** [セクション分割] 1 セクション分の権限チェックボックス群を描画する。 */
+  /**
+   * EN: Renders a section of permission checkboxes grouped by category.
+   * JA: カテゴリ別にグループ化された権限チェックボックスのセクションを描画する。
+   */
   const renderSection = (groups: [string, Permission[]][], titleKey: string, hintKey: string, icon: 'server' | 'general') => (
     <div className="border border-pastel-blue/20 dark:border-dream-border rounded-2xl p-3 space-y-3">
       <p className="text-xs font-black text-gray-600 dark:text-gray-300 flex items-center gap-1.5">
@@ -157,7 +132,7 @@ export default function RoleEditModal({ mode, role, onClose, onSaved }: Props) {
         <p className="text-xs text-gray-300">{t('roles.no_permissions')}</p>
       ) : groups.map(([resource, perms]) => (
         <div key={resource}>
-          {/* [今回改修] グループ見出し (resource 名) も i18n 化。
+          {/* グループ見出し (resource 名) も i18n 化。
               未登録の resource は従来通り生の名前にフォールバックする。 */}
           <p className="text-[11px] font-black text-gray-400 uppercase tracking-wider mb-1">
             {t(`roles.resource_group.${resource}`) !== `roles.resource_group.${resource}`
@@ -166,7 +141,7 @@ export default function RoleEditModal({ mode, role, onClose, onSaved }: Props) {
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
             {perms.map(p => {
-              // [改修⑤] Primary key (p.key) は UI に表示せず、
+              // Primary key (p.key) は UI に表示せず、
               // 各言語の説明文のみを表示する。
               // 説明文は perm_desc.* i18n キーを優先し、
               // 未登録キーは DB の description (後方互換)、
@@ -182,7 +157,7 @@ export default function RoleEditModal({ mode, role, onClose, onSaved }: Props) {
                 >
                   <input
                     type="checkbox"
-                    // [改修③] admin ロールは全権限保持のため全チェック固定。
+                    // admin ロールは全権限保持のため全チェック固定。
                     checked={isSystemAdmin ? true : selected.has(p.key)}
                     onChange={() => toggle(p.key)}
                     disabled={isSystemAdmin}
@@ -217,7 +192,7 @@ export default function RoleEditModal({ mode, role, onClose, onSaved }: Props) {
             <Lock size={12} /> {t('roles.system_role_hint')}
           </p>
         )}
-        {/* [改修③] admin ロールは全権限・全サーバー固定である旨のヒント (i18n) */}
+        {/* admin ロールは全権限・全サーバー固定である旨のヒント (i18n) */}
         {isSystemAdmin && (
           <p className="text-[11px] text-yellow-600 mb-3 font-bold flex items-center gap-1">
             <Lock size={12} /> {t('roles.admin_role_locked_hint')}
@@ -258,7 +233,7 @@ export default function RoleEditModal({ mode, role, onClose, onSaved }: Props) {
                 {renderSection(grouped.other, 'roles.permissions_general_section', 'roles.permissions_general_section_hint', 'general')}
               </div>
             )}
-            {/* [改修③] admin ロール時は操作不可のヒントに切り替える */}
+            {/* admin ロール時は操作不可のヒントに切り替える */}
             <p className="text-[11px] text-gray-400 mt-1">
               {isSystemAdmin ? t('roles.admin_role_locked_hint') : t('roles.permissions_hint')}
             </p>
@@ -266,8 +241,8 @@ export default function RoleEditModal({ mode, role, onClose, onSaved }: Props) {
 
           {/* 「アクセス可能なサーバー」(旧称: サーバースコープ)。
               [作成時スコープ] 新規作成モードでも設定可能 (作成 API に同梱)。
-              [改修③] admin ロールは全サーバーアクセス固定のため操作不可。
-              [改修④] 内部保存ボタンは非表示 (showSaveButton=false) にし、
+              admin ロールは全サーバーアクセス固定のため操作不可。
+              内部保存ボタンは非表示 (showSaveButton=false) にし、
               保存はモーダル下部の保存ボタンから ref 経由で実行する。 */}
           <div>
             <label className="block text-xs font-bold text-gray-500 mb-1">{t('server_scope.role_title')}</label>
@@ -283,8 +258,8 @@ export default function RoleEditModal({ mode, role, onClose, onSaved }: Props) {
             )}
           </div>
 
-          {/* [改修④] 保存ボタンはこの 1 つに集約 (ロール情報 + 権限 + アクセス可能なサーバー)
-              [改修③] 保存ボタンに加えてキャンセルボタンを追加
+          {/* 保存ボタンはこの 1 つに集約 (ロール情報 + 権限 + アクセス可能なサーバー)
+              保存ボタンに加えてキャンセルボタンを配置
               (キャンセルは変更を保存せずモーダルを閉じる)。 */}
           <div className="flex gap-2">
             <button type="button" onClick={onClose} disabled={submitting}

@@ -1,4 +1,10 @@
 'use client'
+
+/**
+ * EN: Advanced time-series metrics chart featuring zoom brushes, Bollinger bands, and anomaly markers.
+ * JA: 範囲ズーム、ボリンジャーバンド帯域、および異常検知マーカーを備えた高機能時系列メトリクスチャート。
+ */
+
 import { useMemo, useState } from 'react'
 import {
   Brush, CartesianGrid, Legend, Line, LineChart, ReferenceArea, ReferenceLine,
@@ -11,17 +17,8 @@ import { calculateBollingerBands, extractAnomalyEvents } from '@/lib/metricsAnom
 import type { Metric } from '@/types'
 
 /**
- * [第3回追加: 改修5, 6, 9] 高機能共通チャート。
- *
- * - 改修5: ドラッグ範囲選択ズーム (ReferenceArea) / ブラシ / データ点詳細
- *   (Tooltip)。ズームリセット・ブラシ切替はボタンなのでキーボード操作可能。
- *   系列は色 + 破線パターン + 凡例名で識別し、色だけに依存しない。
- * - 改修6: 系列の表示・非表示 (aria-pressed 付きトグルボタン)、
- *   単位別の軸分離 (percent は左軸 0〜100、tps は 0〜20、その他は右軸)、
- *   グラフ高さの変更が可能。CPU% / MB / 人数 / TPS / MSPT を
- *   誤った同一軸で比較しない設計。
- * - 改修9: connectNulls={false} で欠測区間を線接続しない (欠測が視覚的に
- *   空白として示される)。X 軸は実測エポック (number) のため時間比例。
+ * EN: Advanced metrics chart featuring drag-to-zoom, brush controls, series toggling, and anomaly markers.
+ * JA: ドラッグズーム、ブラシ選択、系列表示切替、および異常検知マーカーを備えた高機能メトリクスチャート。
  */
 
 export interface SeriesDef {
@@ -36,7 +33,10 @@ export interface AdvancedPoint extends Metric {
   epoch: number
 }
 
-/** [第4回追加: 監査 Phase2 / 改修6] グラフ上のイベントマーカー。 */
+/**
+ * EN: Event marker overlaid on the metrics chart.
+ * JA: グラフ上に描画されるイベントマーカー定義。
+ */
 export interface ChartEvent {
   epoch: number
   type: string
@@ -54,17 +54,26 @@ interface Props {
   t: (key: string, params?: Record<string, string | number>) => string
   formatTime: (epoch: number) => string
   notMeasuredLabel: string
-  /** [第4回追加: 改修6] イベントマーカー (省略可) */
+  /**
+   * EN: Optional system change event markers.
+   * JA: 任意のシステム変更イベントマーカー一覧。
+   */
   events?: ChartEvent[]
-  /** イベント種別の表示名を返す i18n ラベラー (省略時は type をそのまま表示) */
+  /**
+   * EN: Event type display name labeler function.
+   * JA: イベント種別の表示名を解決する多言語化ラベラー関数。
+   */
   eventLabel?: (type: string) => string
 }
 
-/** 単位 → Y 軸グループ。単位の異なる指標を同一軸に載せないための写像。 */
+/**
+ * EN: Mapping of metric units to Y-axis groups preventing incompatible metrics on identical scales.
+ * JA: 異なる単位の指標が同一軸上に描画されることを防ぐための単位・Y軸グループマッピング。
+ */
 function axisOf(unit: MetricUnit): string {
   if (unit === 'percent') return 'percent'
   if (unit === 'tps') return 'tps'
-  if (unit === 'ms') return 'ms' // MSPT / tick lag は専用軸 (改修6)
+  if (unit === 'ms') return 'ms' // EN: Dedicated axis for millisecond latency metrics. JA: ミリ秒単位の専用軸。
   return 'value'
 }
 
@@ -79,7 +88,8 @@ export default function AdvancedChart({
   const [refRight, setRefRight] = useState<number | null>(null)
   const [showBrush, setShowBrush] = useState(false)
   const [height, setHeight] = useState(260)
-  // [F-30] 統計帯域 (ボリンジャーバンド) および 異常検知マーカーのトグル
+  // EN: Toggles for Bollinger bands and anomaly detection markers.
+  // JA: ボリンジャーバンド帯域および異常検知マーカーの表示切り替え。
   const [showBands, setShowBands] = useState(false)
   const [showAnomalies, setShowAnomalies] = useState(false)
 
@@ -138,7 +148,7 @@ export default function AdvancedChart({
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <h2 className="font-black text-gray-800 dark:text-white break-words">{title}</h2>
         <div className="ml-auto flex flex-wrap items-center gap-2">
-          {/* [F-30] 統計帯域・異常検知マーカートグル */}
+          {/* EN: Toggles for statistical bands and anomaly markers. JA: 統計帯域および異常検知マーカーの表示トグル。 */}
           <button
             type="button"
             onClick={() => setShowBands(b => !b)}
@@ -159,7 +169,7 @@ export default function AdvancedChart({
           >
             {t('analytics.anomaly_markers_toggle')}
           </button>
-          {/* 改修6: グラフ高さ */}
+          {/* EN: Chart container height. JA: グラフコンテナの高さ設定。 */}
           <label className="text-[11px] font-semibold text-gray-400">
             {t('analytics.height_label')}
             <select
@@ -191,7 +201,7 @@ export default function AdvancedChart({
         </div>
       </div>
 
-      {/* 改修6: 系列の表示・非表示 (キーボード操作可能なトグルボタン) */}
+      {/* EN: Metric series visibility toggle buttons. JA: 系列の表示・非表示を切り替えるトグルボタン群。 */}
       <div className="mb-2 flex flex-wrap gap-2" role="group" aria-label={t('analytics.series_visibility')}>
         {series.map((s, i) => {
           const on = !!visible[s.key as string]
@@ -254,7 +264,7 @@ export default function AdvancedChart({
               }}
             />
             <Legend />
-            {/* [F-30] ボリンジャーバンド帯域描画 */}
+            {/* EN: Bollinger band area rendering. JA: ボリンジャーバンド統計帯域の描画。 */}
             {showBands && (
               <>
                 <Line
@@ -319,7 +329,7 @@ export default function AdvancedChart({
                 fillOpacity={0.3}
               />
             )}
-            {/* [第4回追加: 改修6 / F-30 異常検知マーカー] */}
+            {/* EN: Anomaly detection marker points. JA: 異常検知マーカーポイント。 */}
             {allEvents.slice(0, 50).map((e, i) => (
               <ReferenceLine
                 key={`${e.type}-${e.epoch}-${i}`}
@@ -341,7 +351,7 @@ export default function AdvancedChart({
           </LineChart>
         </ResponsiveContainer>
       )}
-      {/* [第4回追加: 改修6 / F-30 異常検知マーカー凡例] */}
+      {/* EN: Anomaly marker legend items. JA: 異常検知マーカーの凡例表示。 */}
       {allEvents.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label={t('analytics.event_markers')}>
           {Array.from(new Set(allEvents.map(e => e.type))).map(type => (

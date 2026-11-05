@@ -1,42 +1,32 @@
-"""[今回追加: インポート刷新 Part 01 基盤] UUID v7 ジェネレータ。
-
-要件 REQ-001 / パート間契約 全体編 §H-1。
-RFC 9562 の UUID version 7 を標準ライブラリのみで生成する
-(外部依存なし、Windows / Ubuntu / Termux 共通)。
-
-レイアウト (128bit, RFC 9562 §5.7):
-  - bit  0..47 : Unix 時刻 (ミリ秒、big-endian)
-  - bit 48..51 : version = 0b0111 (7)
-  - bit 52..63 : rand_a (12bit 乱数)
-  - bit 64..65 : variant = 0b10
-  - bit 66..127: rand_b (62bit 乱数)
-
-単調性: 同一ミリ秒内の連続呼び出し (および時計逆行) ではタイムスタンプを
-+1ms ずつ進めて単調増加を保証する。import_sessions / import_tasks の
-主キーとして、時刻ソート可能で衝突しない ID を提供する。
+"""
+EN: Monotonically increasing time-ordered UUID version 7 generator (RFC 9562).
+JA: RFC 9562 に準拠した単調増加・時刻順序付け UUID version 7 ジェネレータ。
 """
 
 import os
 import time
 import uuid
 
-# 最後に払い出したタイムスタンプ (ms)。モジュール内で単調性を担保する。
+# EN: Last generated millisecond timestamp for guaranteeing strictly monotonic IDs within the process.
+# JA: プロセス内での厳格な単調増加を保証するための最終生成ミリ秒タイムスタンプ。
 _last_ms: int = 0
 
 
 def new_uuid7() -> str:
-    """UUID v7 (RFC 9562) を文字列で返す。os.urandom と時刻(ms)から生成。
-
-    外部依存なし・全 OS 共通。
+    """
+    EN: Generate a new UUID v7 string based on current millisecond timestamp and cryptographically secure entropy.
+    JA: 現在のミリ秒タイムスタンプと暗号学的に安全な乱数に基づき、新規 UUID v7 文字列を生成する。
     """
     global _last_ms
     ts_ms = int(time.time() * 1000)
     if ts_ms <= _last_ms:
-        # 同一ミリ秒 (または時計逆行) でも単調増加を保証する。
+        # EN: Guarantee monotonic progression even during clock skew or high-frequency invocations within the same ms.
+        # JA: 同一ミリ秒内の高頻度呼び出しや時計逆行時でも単調増加を保証する。
         ts_ms = _last_ms + 1
     _last_ms = ts_ms
 
-    # 80bit 乱数: 上位 12bit を rand_a、下位 62bit を rand_b に割り当てる。
+    # EN: 80 bits of cryptographic entropy: upper 12 bits for rand_a, lower 62 bits for rand_b.
+    # JA: 80ビットの暗号学的乱数: 上位12ビットをrand_a、下位62ビットをrand_bに割り当て。
     rand = int.from_bytes(os.urandom(10), "big")
     rand_a = (rand >> 68) & 0xFFF
     rand_b = rand & 0x3FFFFFFFFFFFFFFF

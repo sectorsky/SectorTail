@@ -1,31 +1,10 @@
-'use client'
+'use client';
+
 /**
- * グループ管理画面 (/admin/groups)
- *
- * ・グループ一覧 (メンバー数 / ロール数)
- * ・新規作成 / 編集 / 削除
- * ・メンバー追加・削除
- * ・グループへのロール付与 (グループ由来権限)
- * ・グループへの個別権限付与 (グループ個別 allow / deny)
- *
- * 権限は group.read / group.create / group.update / group.delete /
- * group.manage_members / group.grant に基づく。
- * 既存 admin ユーザーは全アクションが実行可能。
- * 最終的な強制はバックエンド (routers/groups.py + permission_service) が行う。
- *
- * ▼ 今回の改修:
- *   [改修④] 新しいグループ / グループを編集モーダルの下部に、保存ボタンに
- *     加えてキャンセルボタンを追加。ボタン行は「基本」「メンバー」「ロール」
- *     「個別権限」の全タブから常に見える共通フッターに配置し、
- *     各タブ内の個別保存ボタンは廃止して保存をモーダル下部の 1 つに集約した。
- *   [改修⑦] 個別権限タブの保存タイミングを変更。
- *     「付与」ボタン押下時点では API を呼ばず、画面上の一覧
- *     (付与中一覧 / 実効権限プレビュー) のみを更新する。
- *     追加・削除はすべて保留 (ステージング) され、モーダル下部の保存ボタンで
- *     初めて API へ反映される。保留中の追加行には「未保存」バッジを表示する。
- *     メンバー / ロールの変更も同様にステージングされ、保存ボタンで一括保存。
- *   文言はすべて i18n キー (ja_JP / en_US) 経由でハードコーディングなし。
+ * EN: User group administration page managing group memberships and collective permission grants.
+ * JA: 所属メンバーシップおよび集団パーミッション付与を管理するユーザーグループ管理ページ。
  */
+
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Plus, Users, Trash2, Pencil, Lock, X, Info } from 'lucide-react'
@@ -102,7 +81,7 @@ export default function GroupsPage() {
     }
   }
 
-  // [改修④⑦] 編集対象を開くときは最新の詳細 (メンバー / ロール / 個別権限) を
+  // 編集対象を開くときは最新の詳細 (メンバー / ロール / 個別権限) を
   // 取得してからモーダルへ渡す (一覧 API には含まれないため)。
   const openEdit = async (g: Group) => {
     try {
@@ -118,7 +97,7 @@ export default function GroupsPage() {
   return (
     <AppLayout title={t('groups.title')}>
       <div className="space-y-4">
-        {/* [改修②] 説明文と追加ボタンを別行に分離し、縦長画面での間延びを防ぐ */}
+        {/* 説明文と追加ボタンを別行に分離し、縦長画面での間延びを防ぐ */}
         <p className="text-sm text-gray-500 dark:text-gray-400">{t('groups.description')}</p>
         {canCreate && (
           <div className="flex justify-end">
@@ -138,7 +117,10 @@ export default function GroupsPage() {
           ) : groups.length === 0 ? (
             <p className="text-sm text-gray-400 text-center py-6">{t('groups.no_groups')}</p>
           ) : (
-            /* [改修①] 最小幅を確保して横スクロールにする (ユーザー / ロール管理と同仕様) */
+            /**
+ * EN: Enforce minimum table width ensuring horizontal scrolling on narrow screens.
+ * JA: 狭小画面で横スクロールを保証するためテーブル最小幅を設定。
+ */
             <div className="overflow-x-auto">
               <table className="w-full min-w-[720px] text-sm">
                 <thead>
@@ -215,9 +197,8 @@ export default function GroupsPage() {
 }
 
 /**
- * [改修⑦] 保存前に「付与」ボタンで積み上げる保留中の個別権限。
- * tempId は画面表示上の識別子で、保存時に API へ送信されて初めて
- * 正式な grant id が払い出される。
+ * EN: Staged pending permission grant queued for batch saving.
+ * JA: 保存前に「付与」ボタンで積み上げる保留中の個別権限エントリ。
  */
 interface PendingGroupGrant {
   tempId: string
@@ -231,7 +212,7 @@ interface PendingGroupGrant {
 // ────────────────────────────────────────────────────────────
 // グループ編集モーダル (タブ: 基本 / メンバー / ロール / 個別権限)
 //
-// ▼ 今回の改修 (改修④⑦):
+// ── グループ編集モーダル (メンバー/ロール/個別権限) ──
 //   ・保存ボタンはモーダル下部の共通フッター 1 つに集約し、
 //     キャンセルボタンを追加。どのタブからも常に操作できる。
 //   ・基本情報 / メンバー / ロール / 個別権限の変更はすべて
@@ -265,14 +246,14 @@ function GroupEditModal({
   const [submitting, setSubmitting] = useState(false)
   const [selectedMembers, setSelectedMembers] = useState<Set<string>>(new Set((group?.members || []).map(m => m.id)))
   const [selectedRoles, setSelectedRoles] = useState<Set<string>>(new Set((group?.roles || []).map(r => r.id)))
-  // [改修⑤] 個別権限フォーム (ユーザー管理の個別権限と同じ選択項目)
+  // 個別権限フォーム (ユーザー管理の個別権限と同じ選択項目)
   const [grantKey, setGrantKey] = useState('')
   const [grantEffect, setGrantEffect] = useState<'allow' | 'deny'>('allow')
   const [scopeAll, setScopeAll] = useState(true)
   const [scopeServerId, setScopeServerId] = useState('')
   const [expiresAt, setExpiresAt] = useState('')
   const [reason, setReason] = useState('')
-  // [改修⑦] 保存待ちの個別権限変更 (追加 / 削除の保留)
+  // 保存待ちの個別権限変更 (追加 / 削除の保留)
   const [pendingAdds, setPendingAdds] = useState<PendingGroupGrant[]>([])
   const [pendingDeletes, setPendingDeletes] = useState<Set<string>>(new Set())
   const tempIdSeq = useRef(0)
@@ -280,7 +261,7 @@ function GroupEditModal({
   const isCreateMode = !group
   // サーバー依存キーのみスコープ (対象サーバー) を選択可能にする。
   const isScopedKey = isServerScopedPermission(grantKey)
-  // [改修⑦] 作成モードでも個別権限の「付与予定」を積める (作成直後に適用)。
+  // 作成モードでも個別権限の「付与予定」を積める (作成直後に適用)。
   const canEditGrants = isCreateMode || canGrant
   const canEditMembers = isCreateMode || canManageMembers
   const canEditRoles = isCreateMode || canGrant
@@ -291,15 +272,21 @@ function GroupEditModal({
     return m
   }, [servers])
 
-  /** 保存済みの個別権限のうち、削除予定でないもの。 */
+  /**
+ * EN: Active saved permissions excluding those marked for deletion.
+ * JA: 保存済みの個別権限のうち、削除予定でないもの。
+ */
   const visibleGrants = useMemo(
     () => (group?.permission_grants || []).filter(g => !pendingDeletes.has(g.id)),
     [group, pendingDeletes],
   )
 
-  // ── [改修⑦] 付与 / 削除は保留 (ステージング) のみ行う ─────────────
+  // ── 付与 / 削除は保留 (ステージング) のみ行う ─────────────
 
-  /** 「付与」ボタン: API は呼ばず、保留リストへの追加と画面更新のみ行う。 */
+  /**
+ * EN: Stage permission grant to pending list without calling API immediately.
+ * JA: 即座にAPIを呼ばず保留リストへの追加と画面更新のみを行う。
+ */
   const stageAdd = () => {
     if (!grantKey || !canEditGrants) return
     tempIdSeq.current += 1
@@ -315,18 +302,27 @@ function GroupEditModal({
     setScopeServerId(''); setExpiresAt(''); setReason('')
   }
 
-  /** 既存 grant の削除を「削除予定」として保留する (保存ボタンで確定)。 */
+  /**
+ * EN: Mark existing grant for deletion pending confirmation on save.
+ * JA: 既存grantの削除を「削除予定」として保留する（保存時に確定）。
+ */
   const stageRemove = (grantId: string) => {
     if (!confirm(t('groups.grant_delete_confirm'))) return
     setPendingDeletes(prev => new Set(prev).add(grantId))
   }
 
-  /** 保留中の追加を取り消す (API 不要)。 */
+  /**
+ * EN: Revert staged pending grant without API invocation.
+ * JA: 保留中の追加を取り消す（API呼び出し不要）。
+ */
   const unstageAdd = (tempId: string) => {
     setPendingAdds(prev => prev.filter(p => p.tempId !== tempId))
   }
 
-  /** 未保存の変更があるか (キャンセル時の破棄確認用)。 */
+  /**
+ * EN: Check whether unsaved changes exist for discard confirmation.
+ * JA: 未保存の変更があるかを確認する（キャンセル時の破棄確認用）。
+ */
   const dirty = useMemo(() => {
     if (pendingAdds.length > 0 || pendingDeletes.size > 0) return true
     if (name !== (group?.name || '') || description !== (group?.description || '')) return true
@@ -340,11 +336,9 @@ function GroupEditModal({
   }, [group, name, description, selectedMembers, selectedRoles, pendingAdds, pendingDeletes])
 
   /**
-   * [改修④⑦] 保存: 全タブの変更をまとめて 1 回で保存する。
-   *   作成モード: グループ作成 (メンバー / ロール同梱) → 保留分の個別権限付与。
-   *   編集モード: 基本情報 → メンバー (差分時) → ロール (差分時) →
-   *               個別権限の削除 → 個別権限の追加、の順に実行する。
-   */
+ * EN: Save all tab modifications in a single batched atomic operation.
+ * JA: 全タブの変更内容をまとめて1回のアトミック操作で保存する。
+ */
   const submitAll = async (e: React.FormEvent) => {
     e.preventDefault()
     setSubmitting(true)
@@ -357,7 +351,7 @@ function GroupEditModal({
           role_ids: Array.from(selectedRoles),
         })
         const created = res?.data as Group | undefined
-        // [改修⑦] 作成直後に保留中の個別権限を付与する。
+        // 作成直後に保留中の個別権限を付与する。
         if (created?.id) {
           for (const p of pendingAdds) {
             await groupApi.upsertPermissionGrant(created.id, {
@@ -386,7 +380,7 @@ function GroupEditModal({
         if (rolesChanged) {
           await groupApi.setRoles(group.id, Array.from(selectedRoles))
         }
-        // [改修⑦] 保留された個別権限の削除 → 追加をまとめて反映する。
+        // 保留された個別権限の削除 → 追加をまとめて反映する。
         for (const grantId of Array.from(pendingDeletes)) {
           await groupApi.deletePermissionGrant(group.id, grantId)
         }
@@ -410,7 +404,10 @@ function GroupEditModal({
     }
   }
 
-  /** [改修④] キャンセル: 未保存の変更がある場合のみ破棄確認を行う。 */
+  /**
+ * EN: Cancel editing prompting for confirmation only when unsaved changes exist.
+ * JA: 未保存の変更がある場合のみ破棄確認ダイアログを表示して編集をキャンセルする。
+ */
   const handleCancel = () => {
     if (dirty && !confirm(t('common.discard_confirm'))) return
     onClose()
@@ -430,7 +427,7 @@ function GroupEditModal({
     'w-full px-3 py-2 rounded-xl border-2 border-pastel-blue/40 dark:border-dream-border ' +
     'dark:bg-dream-surface dark:text-white text-sm font-semibold focus:outline-none disabled:opacity-50'
 
-  // [改修④] タブバー (タイトル下部に独立配置。ユーザー管理のモーダルと同構成)
+  // タブバー (タイトル下部に独立配置。ユーザー管理のモーダルと同構成)
   const TABS: { key: GroupTab; label: string }[] = [
     { key: 'basic', label: t('groups.tab_basic') },
     { key: 'members', label: t('groups.tab_members') },
@@ -438,7 +435,7 @@ function GroupEditModal({
     { key: 'grants', label: t('groups.tab_grants') },
   ]
 
-  // [改修⑤] フィールドラベル + ツールチップ (UserPermissionPanel と同じ部品)
+  // フィールドラベル + ツールチップ (UserPermissionPanel と同じ部品)
   const FieldLabel = ({ label, tip }: { label: string; tip?: string }) => (
     <label className="mb-1 flex flex-wrap items-center gap-1 text-xs font-bold text-gray-500">
       <span className="break-words">{label}</span>
@@ -446,7 +443,7 @@ function GroupEditModal({
     </label>
   )
 
-  // [改修⑥⑦] 実効見通し: 選択中ロール (未保存の変更を含む) の権限 +
+  // 実効見通し: 選択中ロール (未保存の変更を含む) の権限 +
   // 個別権限 (保存済み - 削除予定 + 追加予定) の簡易合成プレビュー。
   // (あくまで表示用の見通しであり、最終的な強制はバックエンドが行う)
   const effectivePreview = useMemo(() => {
@@ -467,7 +464,10 @@ function GroupEditModal({
       .sort((a, b) => a.key.localeCompare(b.key))
   }, [roles, selectedRoles, visibleGrants, pendingAdds])
 
-  /** [改修⑦] 保留中 (未保存) の変更につけるバッジ。 */
+  /**
+ * EN: UI badge indicator denoting pending unsaved changes.
+ * JA: 保留中（未保存）の変更状態を示すUIバッジコンポーネント。
+ */
   const pendingBadge = (
     <span className="text-[10px] font-black px-1.5 py-0.5 rounded whitespace-nowrap bg-amber-100 text-amber-700">
       {t('common.unsaved')}
@@ -480,7 +480,7 @@ function GroupEditModal({
       onClick={e => e.target === e.currentTarget && onClose()}>
       <motion.div initial={{ scale: 0.9 }} animate={{ scale: 1 }} exit={{ scale: 0.9 }}
         className="card-puffy w-full max-w-2xl p-6 relative max-h-[90vh] flex flex-col">
-        {/* [改修④] 閉じるボタンを右上に配置 */}
+        {/* 閉じるボタンを右上に配置 */}
         <button onClick={onClose} className="absolute top-4 right-4 p-2 rounded-xl hover:bg-gray-100" aria-label={t('common.cancel')}>
           <X size={18} />
         </button>
@@ -488,7 +488,7 @@ function GroupEditModal({
           {group ? t('groups.edit_modal_title') : t('groups.create_modal_title')}
         </h2>
 
-        {/* [改修④] タブバー: タイトルの下に独立配置 (縦長画面でも間延びしない) */}
+        {/* タブバー: タイトルの下に独立配置 (縦長画面でも間延びしない) */}
         <div className="flex flex-wrap gap-1 mb-4 flex-shrink-0 border-b border-pastel-blue/20 dark:border-dream-border">
           {TABS.map(tab => (
             <button key={tab.key} type="button" onClick={() => setActiveTab(tab.key)}
@@ -502,7 +502,7 @@ function GroupEditModal({
           ))}
         </div>
 
-        {/* [改修④⑦] 保存 / キャンセルボタンを全タブ共通にするため、
+        {/* 保存 / キャンセルボタンを全タブ共通にするため、
             フォーム (type=submit) をタブコンテンツ全体に広げ、
             ボタン行をタブ表示の外 (下部) に配置する。
             各タブは display:none 方式で DOM を維持し、
@@ -523,7 +523,7 @@ function GroupEditModal({
             </div>
           </div>
 
-          {/* [改修③⑦] メンバー選択は保存ボタンでまとめて保存される */}
+          {/* メンバー選択は保存ボタンでまとめて保存される */}
           <div className={`overflow-y-auto flex-1 pr-1 pb-1 ${activeTab === 'members' ? '' : 'hidden'}`}>
             <div className="space-y-4">
               <p className="text-[11px] text-gray-400">
@@ -551,12 +551,12 @@ function GroupEditModal({
                 })}
                 {users.length === 0 && <p className="text-xs text-gray-400">{t('groups.no_members')}</p>}
               </div>
-              {/* [改修④⑦] タブ内の個別保存ボタンは廃止。保存は下部の共通ボタンで行う */}
+              {/* タブ内の個別保存ボタンは廃止。保存は下部の共通ボタンで行う */}
               <p className="text-[11px] text-gray-400">{t('groups.tab_save_hint')}</p>
             </div>
           </div>
 
-          {/* [改修③⑦] ロール選択は保存ボタンでまとめて保存される */}
+          {/* ロール選択は保存ボタンでまとめて保存される */}
           <div className={`overflow-y-auto flex-1 pr-1 pb-1 ${activeTab === 'roles' ? '' : 'hidden'}`}>
             <div className="space-y-4">
               <p className="text-[11px] text-gray-400">
@@ -587,7 +587,7 @@ function GroupEditModal({
                 })}
                 {roles.length === 0 && <p className="text-xs text-gray-400">{t('groups.no_roles_assigned')}</p>}
               </div>
-              {/* [改修④⑦] タブ内の個別保存ボタンは廃止。保存は下部の共通ボタンで行う */}
+              {/* タブ内の個別保存ボタンは廃止。保存は下部の共通ボタンで行う */}
               <p className="text-[11px] text-gray-400">{t('groups.tab_save_hint')}</p>
               {effectivePreview.length > 0 && (
                 <div>
@@ -609,14 +609,14 @@ function GroupEditModal({
             </div>
           </div>
 
-          {/* [改修⑤⑦] 個別権限タブ: 付与押下時点では表示のみ更新し、
+          {/* 個別権限タブ: 付与押下時点では表示のみ更新し、
               保存ボタンで初めて API へ保存する。作成モードでも付与予定を積める。 */}
           <div className={`overflow-y-auto flex-1 pr-1 pb-1 ${activeTab === 'grants' ? '' : 'hidden'}`}>
             <div className="space-y-4">
               <p className="text-[11px] text-gray-400">{t('groups.grants_hint')}</p>
 
               {/* 付与フォーム (対象サーバー / 有効期限 / 理由を含む)
-                  [改修⑦] 親フォームとの入れ子を避けるため div + type="button" で構成 */}
+                  親フォームとの入れ子を避けるため div + type="button" で構成 */}
               {canEditGrants && (
                 <div className="space-y-2 border border-pastel-blue/20 dark:border-dream-border rounded-xl p-3">
                   <label className="block text-xs font-bold text-gray-500">{t('groups.grant_add_section')}</label>
@@ -666,7 +666,7 @@ function GroupEditModal({
                     <input type="text" value={reason} onChange={e => setReason(e.target.value)}
                       placeholder={t('groups.grant_reason_placeholder')} className={inputSmCls} />
                   </div>
-                  {/* [改修⑦] 付与押下時点では表示のみ更新。保存はモーダル下部の
+                  {/* 付与押下時点では表示のみ更新。保存はモーダル下部の
                       保存ボタンで行う旨の案内を併記する。 */}
                   <div className="flex flex-wrap items-center gap-2">
                     <button type="button" onClick={stageAdd} disabled={submitting || !grantKey}
@@ -713,7 +713,7 @@ function GroupEditModal({
                         )}
                       </div>
                     ))}
-                    {/* [改修⑦] 保留中の追加行 (未保存バッジ付き。× で取り消し可) */}
+                    {/* 保留中の追加行 (未保存バッジ付き。× で取り消し可) */}
                     {pendingAdds.map(p => (
                       <div key={p.tempId} className="flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs bg-amber-50/60 dark:bg-amber-900/10">
                         <span className={`text-[10px] font-black px-1.5 py-0.5 rounded ${p.effect === 'deny' ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}`}>
@@ -741,7 +741,7 @@ function GroupEditModal({
                 )}
               </div>
 
-              {/* [改修⑥⑦] 実効見通し (選択中ロール + 個別権限の保留分を含む合成プレビュー) */}
+              {/* 実効見通し (選択中ロール + 個別権限の保留分を含む合成プレビュー) */}
               <div>
                 <label className="block text-xs font-bold text-gray-500 mb-1">{t('groups.effective_section_label')}</label>
                 <p className="text-[11px] text-gray-400 mb-1">{t('groups.effective_hint')}</p>
@@ -772,7 +772,7 @@ function GroupEditModal({
             </div>
           </div>
 
-          {/* [改修④] 保存 / キャンセルボタン: 基本 / メンバー / ロール / 個別権限の
+          {/* 保存 / キャンセルボタン: 基本 / メンバー / ロール / 個別権限の
               どのタブでも常に表示される共通フッター。
               (基本情報 + メンバー + ロール + 個別権限の保留分をまとめて保存) */}
           <div className="pt-3 mt-2 flex-shrink-0 border-t border-pastel-blue/20 dark:border-dream-border flex gap-2">

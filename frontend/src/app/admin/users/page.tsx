@@ -1,4 +1,10 @@
 'use client'
+
+/**
+ * EN: User management administration page (/admin/users) for listing, creating, editing, and filtering user accounts.
+ * JA: ユーザーアカウントの一覧表示、検索・フィルタリング、作成、編集、および削除を提供するユーザー管理画面 (/admin/users)。
+ */
+
 import { useCallback, useEffect, useState } from 'react'
 import AppLayout from '@/components/layout/AppLayout'
 import { userApi } from '@/lib/api'
@@ -14,20 +20,8 @@ import CreateUserModal from '@/components/users/CreateUserModal'
 import UserEditModal from '@/components/users/UserEditModal'
 
 /**
- * ユーザー管理画面
- *
- * ▼ 今回の改修 (用語分離):
- *   - フィルタ / ソートで扱う「ロール」(admin / user 二択) を「アカウント種別」へ改称。
- *     - filter_role_all → filter_account_type_all
- *     - sort_role       → sort_account_type
- *   - 内部 state / API パラメータ (`role`, `roleFilter`, `sort_by=role`) は
- *     互換性維持のため名称そのまま。UI 表示のみを差し替える。
- *   - ソートキー配列にも「アカウント種別」用の翻訳キーを対応させる。
- *
- * ▼ 今回の改修 (改修①):
- *   - ユーザー追加の保存後にユーザー編集モーダルへ自動遷移する挙動を廃止。
- *     CreateUserModal へ onCreatedEdit を渡さなくなり、作成成功時は
- *     従来通り一覧の再読み込み + モーダルを閉じるだけにした。
+ * EN: User management administration page component.
+ * JA: ユーザー管理画面コンポーネント。
  */
 export default function UsersPage() {
   const { t } = useI18n()
@@ -36,7 +30,8 @@ export default function UsersPage() {
   const [showCreate, setShowCreate] = useState(false)
   const [editTarget, setEditTarget] = useState<User | null>(null)
   const [q,          setQ]          = useState('')
-  // NOTE: API 側は `role` を維持するため state 名も変更しない
+  // EN: State retains roleFilter for backend query compatibility while UI displays account type.
+  // JA: バックエンドAPIの互換性を維持するためstate名はroleFilterのまま保持し、UI上はアカウント種別として表示。
   const [roleFilter,   setRoleFilter]   = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [sortBy,  setSortBy]  = useState('username')
@@ -69,9 +64,8 @@ export default function UsersPage() {
     }
   }
 
-  // [i18n] `role` (API 上のカラム名) は UI 上は「アカウント種別」として翻訳する。
-  //   sort_role キーは後方互換のため辞書に残しつつ、
-  //   表示では users.sort_account_type を優先する。
+  // EN: Map column keys to sort option translation keys, labeling role as account type.
+  // JA: ソートキーと翻訳キーのマッピング定義（ロール列はアカウント種別ラベルを表示）。
   const SORT_KEYS: { key: string; i18nKey: string }[] = [
     { key: 'username',         i18nKey: 'users.sort_username' },
     { key: 'display_name',     i18nKey: 'users.sort_display_name' },
@@ -89,7 +83,7 @@ export default function UsersPage() {
   return (
     <AppLayout title={t('users.title')}>
       <div className="space-y-4">
-        {/* ツールバー: 検索 / フィルタ / 並び替え / ユーザー追加 */}
+        {/* EN: Toolbar: search, filter, sort, and add user. / JA: ツールバー: 検索、フィルタ、並び替え、ユーザー追加。 */}
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative flex-1 min-w-[180px]">
             <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
@@ -99,7 +93,7 @@ export default function UsersPage() {
               className={`${selectCls} w-full pl-8`}
             />
           </div>
-          {/* [i18n] アカウント種別フィルタ (旧: ロールフィルタ) */}
+          {/* EN: Account type filter dropdown. / JA: アカウント種別フィルター。 */}
           <select value={roleFilter} onChange={e => setRoleFilter(e.target.value)} className={selectCls}>
             <option value="">{t('users.filter_account_type_all')}</option>
             <option value="admin">{t('users.account_type_admin')}</option>
@@ -142,8 +136,8 @@ export default function UsersPage() {
           <CreateUserModal
             onClose={() => setShowCreate(false)}
             onCreated={load}
-            // [改修①] 作成直後にユーザー編集モーダルへ自動遷移する挙動を廃止。
-            // (onCreatedEdit は渡さない。作成後は一覧再読み込み + モーダル終了のみ)
+            // EN: Reload user list upon creation and close modal without opening edit dialog.
+            // JA: ユーザー作成成功時は一覧を再読込してモーダルを閉じる。
           />
         )}
         {editTarget && <UserEditModal user={editTarget} onClose={() => setEditTarget(null)} onSaved={load} />}

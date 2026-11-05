@@ -1,6 +1,6 @@
 """Console router — WebSocket コンソール / コマンド送信 / ログ取得。
 
-[今回改修: サーバー機能単位の詳細権限制御]
+サーバー機能単位の詳細権限制御
   - WebSocket 接続時に server.console.read とサーバースコープを検査する。
     権限が無い場合は認証エラー (4001) と区別できるよう close code 4003 で拒否する。
   - コマンド送信 (WS の "command" メッセージ / POST /{server_id}/command) は
@@ -53,9 +53,8 @@ async def _ws_check_permission(server_id: str, username: str, key: str) -> bool:
                 return False
             if getattr(user, "role", "user") == "admin":
                 return True
-            # [改修] サーバー依存権限は user_has_server_permission 単独で評価する。
-            # 旧実装は user_has_permission で先に判定していたため、サーバー限定 allow や
-            # ユーザー個別 allow / グループ個別 deny の優先順位 (4 > 5) が崩れていた。
+            # サーバー依存権限は user_has_server_permission 単独で評価し、
+            # サーバー限定 allow や個別 deny の優先順位 (4 > 5) を確実に反映する。
             return await perms.user_has_server_permission(db, user, key, server_id)
     except Exception as e:  # noqa: BLE001
         logger.warning(f"console_ws permission check failed: {e!r}")
@@ -85,7 +84,7 @@ async def console_ws(server_id: str, websocket: WebSocket, token: str = ""):
 
     proc = MinecraftManager.get(server_id)
     if not proc:
-        # [TSK-03] プロセス未登録 (= サーバー停止中 / 起動失敗) は WS インフラ障害では
+        # プロセス未登録 (= サーバー停止中 / 起動失敗) は WS インフラ障害では
         # ないため、アプリケーション定義の close code 4004 で明示して切断する
         # (4001=認証失敗 / 4003=権限不足 の既存体系に連番で追加。WebSocket 標準の
         #  アプリケーションコード帯 4000-4999 内で全ブラウザ共通に扱える)。
@@ -194,7 +193,7 @@ async def console_ws(server_id: str, websocket: WebSocket, token: str = ""):
 async def send_command(
     *, server_id: str,
     payload: ConsoleCommand,
-    # [今回改修] コマンド送信は server.console.write + スコープを要求。
+    # コマンド送信は server.console.write + スコープを要求。
     current_user: Annotated[User, Depends(require_server_permission(CONSOLE_WRITE))],
 ):
     proc = MinecraftManager.get(server_id)
@@ -239,7 +238,7 @@ async def get_logs(
 @router.delete("/{server_id}/logs")
 async def clear_logs(
     *, server_id: str,
-    # [今回改修] ログクリアは書き込み操作とみなし server.console.write を要求。
+    # ログクリアは書き込み操作とみなし server.console.write を要求。
     current_user: Annotated[User, Depends(require_server_permission(CONSOLE_WRITE))],
 ):
     proc = MinecraftManager.get(server_id)

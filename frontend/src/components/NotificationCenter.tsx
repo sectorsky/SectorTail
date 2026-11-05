@@ -1,19 +1,8 @@
 'use client'
+
 /**
- * 通知センター。
- *
- * 修正 (今回 — 不具合 ⑤):
- *   - `useNotificationPoller` のポーリング間隔を 3000ms → 1500ms へ短縮し、
- *     バックエンドが頻繁に sub_progress を更新しても UI 反映が遅延しにくくする。
- *     さらに「実行中タスクがある時だけ短くする」アダプティブ方式とし、
- *     アイドル時 (実行中なし) は 5000ms に伸ばすことで全体負荷を抑える。
- *   - 過剰更新でブラウザが重くならないよう、結果が前回と同一の場合は
- *     state 更新そのものをスキップする (= 不要な再レンダ抑止)。
- *
- * 過去の修正 (維持):
- *   - 不具合②③: cancel 系 i18n / cancelling 状態 UX。
- *   - 不具合⑨: `i18n:<key>?param=value&...` 形式の翻訳。
- *   - 不具合⑧: 実行中バックアップに「キャンセル」ボタン。
+ * EN: Notification center dropdown and background task progress indicator.
+ * JA: 通知センターのドロップダウンおよびバックグラウンドタスク進捗表示コンポーネント。
  */
 import { useEffect, useState, useCallback, useMemo, useSyncExternalStore } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -91,16 +80,8 @@ function formatEta(seconds: number | undefined, t: (k: string, p?: any) => strin
 }
 
 /**
- * 不具合⑤: 通知ポーラー。
- *   - 実行中タスクがあるとき: 1500ms 間隔で更新 (UI 反映を体感的に滑らかに)
- *   - アイドル時:           5000ms 間隔 (全体負荷削減)
- *   - 同一スナップショットなら setState を呼ばず再レンダリング抑制
- */
-/**
- * [F-105] 通知ポーラー (共有ストア方式)。
- * 実体は @/lib/notificationStore のシングルトンで、Header / Sidebar の
- * 双方が同じポーリング結果を購読する (旧実装の 2 系統並走ポーリングを廃止)。
- * 401 受信時は即座に停止し、連続失敗時は指数バックオフで再試行する。
+ * EN: Poller hook backed by the shared notification store singleton with adaptive polling intervals.
+ * JA: アダプティブな間隔調整を行う共有通知ストアシングルトン購読フック。
  */
 export function useNotificationPoller() {
   const notifications = useSyncExternalStore(
@@ -194,9 +175,11 @@ export function NotificationCenter({ open, onClose, notifications }: Props) {
       case 'schedule': return <Calendar size={14} className="text-yellow-500" />
       case 'server': return <Server size={14} className="text-green-500" />
       case 'file': return <Download size={14} className="text-indigo-500" />
-      // [今回追加] セキュリティ通知 (権限変更 / 高危険操作 / 期限付き権限の失効)
+      // EN: Security notifications (permissions, critical operations, expiration).
+      // JA: セキュリティ通知 (権限変更 / 高危険操作 / 期限付き権限の失効)。
       case 'security': return <ShieldAlert size={14} className="text-amber-500" />
-      // [TSK-03/TSK-04] サーバーインポート (ZIP / フォルダ) タスクのアイコン。
+      // EN: Icon for server import (ZIP / directory) tasks.
+      // JA: サーバーインポート (ZIP / フォルダ) タスクのアイコン。
       case 'import': return <Archive size={14} className="text-teal-500" />
       default: return <Bell size={14} className="text-gray-500" />
     }
@@ -425,7 +408,8 @@ export function NotificationCenter({ open, onClose, notifications }: Props) {
                                   </p>
                                 )}
 
-                                {/* [インポート刷新 Part 06] type='import' の表示強化 (REQ-022):
+                                {/* EN: Enhanced progress presentation for server import tasks:
+                                   JA: サーバーインポートタスク用の強化進捗表示:
                                     完了時はサーバー名+確定ポートを表示し、警告/変更 (サニタイズ)
                                     件数はクリックで詳細 JSON を開く。他 type の表示は変更しない。 */}
                                 {notif.type === 'import' && notif.status === 'success' && (rest.server_name || rest.port != null) && (

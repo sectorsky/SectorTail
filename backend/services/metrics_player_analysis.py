@@ -1,21 +1,6 @@
 """
-[第3回追加: 改修1] プレイヤー分析の純粋関数。
-
-server_metrics の player_count 時系列から、
-  ・同時接続数 (avg / max / latest)
-  ・ピーク同時接続数とピーク時刻
-  ・ピーク時間帯 (上位時間帯)
-  ・セッション数 (0→正への遷移数)
-  ・平均セッション時間 (連続「>0」区間を代表幅で積算)
-を算出する。
-
-設計上の注意:
-  - 欠測 (None) は 0 とみなさず、各統計から除外する。
-  - サンプル間隔ベースの代表幅 (次サンプルまで) でセッション時間を積算し、
-    サンプル数の比率に頼らない (metrics_analysis.compute_uptime と同じ方式)。
-  - プレイヤー名・UUID 等の個人識別情報は一切保存しない。
-    ユニークユーザー数・初回/再訪はサーバー別ソルト付き SHA-256 ハッシュのみを
-    対象に算出する (同意ゲートは TSK-01 で撤廃し常時有効化。匿名化機構は維持)。
+EN: Privacy-preserving player activity and retention analysis service using hashed identities.
+JA: ハッシュ化識別子を用いてアクティビティおよびリテンションを算出するプライバシー保護型分析サービス。
 """
 
 from __future__ import annotations
@@ -137,31 +122,15 @@ async def compute_player_detail_analytics(
     until: datetime,
     nominal_interval_seconds: float = 10.0,
 ) -> Dict[str, Any]:
-    """[第8回追加: 監査 F-17/F-42] プライバシー配慮型 UU・リピーター・滞在時間分析。
-
-    [TSK-01 変更] 同意ゲートを撤廃し常時有効化した。detailed_analytics_enabled は
-    常に True、consent_required は常に False を返す (フィールド自体はスキーマ
-    後方互換のため維持)。匿名化機構 (ソルト付き SHA-256・保持期限・ソルト再生成)
-    は維持する。
-
-    [TSK-04 変更] SQL 集約化。期間 UU / 新規・リピーター判定は
-    count(distinct(player_hash)) と MIN(sampled_at) の DB 側集計へ置き換え、
-    期間前履歴の重複行転送を廃止した。日次推移は日別の distinct ハッシュのみを
-    取得して Python で累計分岐する (日別行数で済み全行展開を回避)。
-    平均滞在時間のみ「連続在席の積算」という時系列文脈が不可欠なため
-    (player_hash, sampled_at) の期間全行取得を維持する。
-
-    - プレイヤー名平文は一切使用せず、ソルト付き SHA-256 ハッシュのみを対象に集計。
-    - 日次 (直近24h)、週次 (直近7d)、月次 (直近30d)、期間 UU (DAU/WAU/MAU) を算出。
-    - 初回 vs リピーター: 各ハッシュの全期間最小 sampled_at が since 以前かで判定。
-    - 平均滞在時間: 代表幅および連続サンプル積算で算出。
-    - 日次 UU 推移: 日別の新規/リピーター/UU合計。
+    """
+    EN: Compute privacy-preserving player analytics including unique users (DAU/WAU/MAU), new vs returning ratios, and average session durations using salted SHA-256 hashes.
+    JA: ソルト付きSHA-256ハッシュを用いてプライバシーに配慮したユニークユーザー（DAU/WAU/MAU）、新規・リピーター比率、および平均滞在時間を算出する。
     """
     from models import PlayerSessionHash
 
     from services import player_presence
 
-    # [TSK-01] 常時有効化。DB 参照は不要のため引数の db は集計クエリのみに使用する。
+    # 常時有効化。DB 参照は不要のため引数の db は集計クエリのみに使用する。
     salt_rotated_at = await player_presence.get_salt_rotated_at(db, server_id)
 
     now = datetime.now(timezone.utc)
@@ -191,7 +160,7 @@ async def compute_player_detail_analytics(
     )
     monthly_uu = res_30d.scalar() or 0
 
-    # 2. [TSK-04] 期間 UU は DB 側の count(distinct) で算出 (全行転送を回避)
+    # 2. 期間 UU は DB 側の count(distinct) で算出 (全行転送を回避)
     res_period_uu = await db.execute(
         select(func.count(distinct(PlayerSessionHash.player_hash))).where(
             PlayerSessionHash.server_id == server_id,
@@ -201,7 +170,7 @@ async def compute_player_detail_analytics(
     )
     period_uu = int(res_period_uu.scalar() or 0)
 
-    # [TSK-04] 新規 vs リピーター判定と日次推移の分岐に必要な最小限の行のみ取得:
+    # 新規 vs リピーター判定と日次推移の分岐に必要な最小限の行のみ取得:
     #   (a) 期間内ハッシュごとの全期間最小 sampled_at (初回出現時刻)
     #   (b) 期間内の日別 distinct ハッシュ (日次 UU / 新規・リピーター分岐用)
     res_min_seen = await db.execute(
@@ -284,7 +253,7 @@ async def compute_player_detail_analytics(
             "salt_rotated_at": salt_rotated_at,
         }
 
-    # 3. [TSK-04] 初回 vs リピーター判定: 各ハッシュの全期間最小 sampled_at が
+    # 3. 初回 vs リピーター判定: 各ハッシュの全期間最小 sampled_at が
     #    期間開始 (since) 以前ならリピーター、そうでなければ新規。
     #    期間内ハッシュの初回出現時刻だけで判定できるため、期間前履歴の
     #    重複行を DB から転送する必要がない。

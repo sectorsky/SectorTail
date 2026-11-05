@@ -1,4 +1,7 @@
-"""後方互換のための再エクスポート。"""
+"""
+EN: Storage adapters mapping storage configurations to local, remote, and cloud storage providers.
+JA: ストレージ設定をローカル、リモート、およびクラウドストレージプロバイダーへマッピングするアダプター群。
+"""
 
 from services.storage import (
     ADAPTERS,

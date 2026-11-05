@@ -1,44 +1,21 @@
 /**
- * datetime-local <-> ISO8601(タイムゾーン付き) 双方向変換ヘルパー。
- *
- * 「1回のみ (once)」スケジュールの実行日時 (`schedule.run_at`) など、
- * "壁時計の時刻" を意味する値の扱いを一元化する。
- *
- * 旧実装の問題:
- *   - `new Date("YYYY-MM-DDTHH:mm").toISOString()` で保存していたため、
- *     ブラウザのローカル TZ で解釈 → UTC 化 → "...Z" として保存され、
- *     表示は ISO 文字列の先頭 16 文字 (UTC) を切り取って `datetime-local`
- *     に流していたので、JST 18:00 が UTC 09:00 として表示・実行されていた
- *     (9 時間ずれる)。
- *
- * 本ヘルパーの方針:
- *   1. ユーザーが UI で入力した「壁時計の時刻」は、`schedule.timezone`
- *      (空ならグローバル TZ = 既定 Asia/Tokyo) で解釈する。
- *   2. 保存値はタイムゾーンオフセット付きの ISO8601
- *      (`2026-06-23T18:00:00+09:00`) に統一する。
- *      バックエンドの `_parse_iso` / `parse_local_datetime` /
- *      APScheduler `DateTrigger` がいずれも正しく扱える。
- *   3. 表示は ISO 文字列を一旦パースし、対象 TZ の壁時計に再フォーマット
- *      してから `YYYY-MM-DDTHH:MM` 形式で datetime-local に流す。
- *      決して UTC 文字列を `slice(0, 16)` してはならない。
- *   4. タイムゾーンが変更された場合、保存値も新 TZ で「同じ壁時計」になる
- *      よう再フォーマットする (= 数字としての壁時計を維持する)。
- *
- * すべての関数はピュア関数で、副作用を持たない。
+ * EN: Localized ISO datetime conversion and timezone offset utilities for scheduler forms.
+ * JA: スケジューラフォーム向けのタイムゾーン考慮ISO日時変換およびオフセット算出関数。
  */
 
 export const FALLBACK_TIMEZONE = 'Asia/Tokyo'
 
-/** `schedule.timezone` が空でも必ず有効な IANA 名を返す。 */
+/**
+ * EN: Ensure a valid IANA timezone identifier is returned even if timezone is empty.
+ * JA: schedule.timezoneが空文字列の場合でも常に有効なIANAタイムゾーン識別子を返す。
+ */
 export function resolveEffectiveTimezone(scheduleTz: string, globalTz?: string): string {
   return (scheduleTz && scheduleTz.trim()) || (globalTz && globalTz.trim()) || FALLBACK_TIMEZONE
 }
 
 /**
- * Intl.DateTimeFormat を使って、指定 ISO 値 (UTC / オフセット付き / naive どれでも可)
- * を、対象 TZ における壁時計の各成分に分解する。
- *
- * 失敗した場合は null を返す。
+ * EN: Convert ISO timestamp string into datetime-local form value respecting timezone.
+ * JA: タイムゾーンを考慮してISOタイムスタンプ文字列をdatetime-localフォーム値へ変換する。
  */
 function getZonedParts(
   iso: string,
@@ -88,10 +65,8 @@ function getZonedParts(
 }
 
 /**
- * 指定 TZ における ISO のオフセット (分) を求める。
- * 例: Asia/Tokyo, 任意日時 → +540
- *     UTC 任意日時          → 0
- *     America/Los_Angeles, 任意日時 → -480 (DST 期間中は -420)
+ * EN: Calculate timezone offset in minutes for given ISO timestamp in target timezone.
+ * JA: 対象タイムゾーンにおける指定ISO日時のオフセット（分）を算出する。
  */
 function getTimezoneOffsetMinutes(iso: string, timezone: string): number {
   const d = new Date(iso)
@@ -126,11 +101,8 @@ function formatOffset(offsetMinutes: number): string {
 }
 
 /**
- * 保存値 (ISO8601: タイムゾーン付き / UTC `Z` / オフセット付き / naive いずれも可) を、
- * 指定 TZ における `datetime-local` 用文字列 ("YYYY-MM-DDTHH:MM") に変換する。
- *
- * 入力が空のときは "" を返す。
- * パースできない場合は "" を返す (UI 側で空表示)。
+ * EN: Parse ISO 8601 timestamp into Date and effective target timezone identifier.
+ * JA: タイムゾーン情報付きISO 8601タイムスタンプをDateオブジェクトと有効タイムゾーン名へパースする。
  */
 export function isoToDatetimeLocal(iso: string, timezone: string): string {
   if (!iso) return ''
@@ -171,16 +143,8 @@ export function datetimeLocalToIso(value: string, timezone: string): string {
 }
 
 /**
- * タイムゾーンが変更されたとき、保存値の「壁時計」を維持したまま、
- * 新 TZ で再エンコードする。
- *
- * 例: "2026-06-23T18:00:00+09:00" を America/Los_Angeles に変えると
- *     "2026-06-23T18:00:00-07:00" (またはその季節の正しいオフセット) になる。
- *
- * これにより、TZ を切り替えても UI 上に出ている数字が動かない (ユーザーが入力した
- * 値が勝手に書き換えられたように見えない)。
- *
- * 入力が空のときは "" を返す。
+ * EN: Re-encode datetime value into new timezone preserving local clock wall-time.
+ * JA: タイムゾーン変更時にローカル壁時計時刻を維持したまま新タイムゾーンで再エンコードする。
  */
 export function reencodeIsoForTimezone(
   iso: string,
@@ -195,12 +159,8 @@ export function reencodeIsoForTimezone(
 }
 
 /**
- * 自然文表示用: ISO 値を「対象 TZ の壁時計 + TZ 名」として読みやすくフォーマットする。
- *
- * 例: "2026-06-23T18:00:00+09:00", "Asia/Tokyo"
- *     → "2026-06-23 18:00 (Asia/Tokyo)"
- *
- * パース失敗時は元の文字列をそのまま返す (壊さない)。
+ * EN: Format ISO datetime value for natural language summary display in target timezone.
+ * JA: 自然文表示向けにISO日時を対象タイムゾーンの壁時計時刻およびタイムゾーン名として整形する。
  */
 export function formatIsoForDisplay(iso: string, timezone: string): string {
   if (!iso) return ''

@@ -1,11 +1,10 @@
 'use client'
+
 /**
- * [第5回追加: 監査 Phase4 / 改修6] ベースライン比較パネル。
- *
- * 前日 / 前週 / 前月 (30日前) の同じ指標・同じ長さの窓と比較し、
- * 差分・増減率・サンプル数を表示する。データ不足時は推測値を表示せず
- * 「比較不可」の理由を表示する。
+ * EN: Historical baseline comparison panel calculating metric deltas against previous days, weeks, or months.
+ * JA: 前日、前週、前月との指標差分および増減率を算出・比較するベースライン比較パネル。
  */
+
 import { useEffect, useState } from 'react'
 import { metricsApi } from '@/lib/api'
 import { useI18n } from '@/contexts/I18nContext'

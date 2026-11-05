@@ -1,14 +1,10 @@
-"""System router — クライアントログ集約・ヘルスチェック・プログラム更新 & ロールバック API。
+"""
+EN: System health checks, client error log ingestion, and application updates router.
+JA: システムヘルスチェック、クライアントエラーログ集約、およびアプリケーション更新ルーター。
 
-提供エンドポイント (`/api/system` プレフィックス配下):
-  - `POST /client-logs`: フロントエンドからのクライアントエラーログ集約 (64KB上限・レート制限)
-  - `GET  /health`: 認証不要のヘルスチェック・現在バージョン応答 (再起動復帰検知用)
-  - `GET  /update/check`: Admin 必須 — GitHub Releases 最新確認 (404・オフライン耐性)
-  - `GET  /update/status`: Admin 必須 — 実行中/直近の更新・ロールバックジョブ状態取得
-  - `POST /update/apply`: Admin 必須 — GitHub からのオンライン更新開始
-  - `POST /update/inspect-zip`: Admin 必須 — オフライン手動更新用 ZIP のアップロード & 事前検査
-  - `POST /update/apply-zip`: Admin 必須 — 検査済み `upload_token` からの手動 ZIP 更新開始
-  - `POST /update/rollback`: Admin 必須 — 直前バックアップ世代へのロールバック開始
+Provides endpoints for client frontend error telemetry collection, unauthenticated health
+checks, online update checks via GitHub Releases, offline manual ZIP update inspection and application,
+and zero-data-loss rollback to previous application code snapshots.
 """
 
 from __future__ import annotations
@@ -41,13 +37,19 @@ _RE_CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]")
 
 
 def _sanitize_single_line(value: str) -> str:
-    """ログ1行構造を壊す改行コードおよび端末制御文字(ANSIエスケープ等)を除去・正規化する。"""
+    """
+    EN: Sanitize log message string by replacing newlines and stripping terminal control characters.
+    JA: ログ1行構造を壊す改行コードおよび端末制御文字(ANSIエスケープ等)を除去・正規化する。
+    """
     cleaned = value.replace("\r\n", " ").replace("\r", " ").replace("\n", " ")
     return _RE_CONTROL_CHARS.sub("", cleaned).strip()
 
 
 def _sanitize_stack(value: str) -> str:
-    """スタックトレースを最大 2000 文字へトランケートし、改行・制御文字を安全に整形する。"""
+    """
+    EN: Truncate stack trace to 2000 characters and format line breaks safely with delimiters.
+    JA: スタックトレースを最大 2000 文字へトランケートし、改行・制御文字を安全に整形する。
+    """
     truncated = value[:MAX_STACK_LENGTH]
     normalized = truncated.replace("\r\n", "\n").replace("\r", "\n")
     normalized = _RE_CONTROL_CHARS.sub("", normalized)
@@ -122,7 +124,10 @@ class UpdateRollbackRequest(BaseModel):
 
 
 async def _read_bounded_body(request: Request, max_bytes: int = MAX_CLIENT_LOG_BODY_BYTES) -> bytes:
-    """最大 max_bytes までリクエストボディを読み取り、超過時は即座に 413 を送出する。"""
+    """
+    EN: Read request body stream up to max_bytes, raising HTTP 413 immediately on overflow.
+    JA: 最大 max_bytes までリクエストボディを読み取り、超過時は即座に 413 を送出する。
+    """
     content_length = request.headers.get("content-length")
     if content_length:
         try:
@@ -162,7 +167,10 @@ async def _read_bounded_body(request: Request, max_bytes: int = MAX_CLIENT_LOG_B
 @router.post("/client-logs/", status_code=status.HTTP_202_ACCEPTED, include_in_schema=False)
 @limiter.limit("30/minute")
 async def ingest_client_log(request: Request):
-    """フロントエンドのエラーログを受信し、[Frontend] プレフィックス付きでシステムログへ記録する。"""
+    """
+    EN: Ingest client-side error telemetry and write into system log with [Frontend] prefix.
+    JA: フロントエンドのエラーログを受信し、[Frontend] プレフィックス付きでシステムログへ記録する。
+    """
     raw_body = await _read_bounded_body(request, MAX_CLIENT_LOG_BODY_BYTES)
     if not raw_body:
         raise HTTPException(
@@ -219,7 +227,10 @@ async def ingest_client_log(request: Request):
 @router.get("/health")
 @router.get("/health/", include_in_schema=False)
 async def get_system_health(response: Response):
-    """再起動待機からの復帰検知用ヘルスエンドポイント (認証不要)。"""
+    """
+    EN: Unauthenticated health check endpoint returning status and current application version.
+    JA: 再起動待機からの復帰検知用ヘルスエンドポイント（認証不要）。
+    """
     response.headers["Cache-Control"] = "no-store"
     return {
         "status": "ok",
@@ -237,14 +248,20 @@ async def check_system_update(
     db: DbSession,
     force: Annotated[bool, Query(description="Bypass update check cache")] = False,
 ):
-    """GitHub Releases から最新更新を確認する (未リリース404・オフライン環境でも200応答)。"""
+    """
+    EN: Check for latest application releases on GitHub Releases with offline and cache resiliency.
+    JA: GitHub Releases から最新更新を確認する（未リリース404・オフライン環境でも200応答）。
+    """
     return await update_service.check_for_updates(force_refresh=force, db=db)
 
 
 @router.get("/update/status")
 @router.get("/update/status/", include_in_schema=False)
 async def get_system_update_status(_admin: AdminUser):
-    """現在または直近の更新/ロールバックジョブ進捗状態を返す。"""
+    """
+    EN: Return current or most recent application update or rollback task progress and status.
+    JA: 現在または直近の更新/ロールバックジョブ進捗状態を返す。
+    """
     return update_service.get_update_job_status()
 
 
@@ -257,7 +274,10 @@ async def apply_online_system_update(
     payload: Annotated[Optional[UpdateApplyRequest], Body()] = None,
     stop_running_servers: Annotated[Optional[bool], Query()] = None,
 ):
-    """GitHub Releases からの自動オンライン更新を開始する。"""
+    """
+    EN: Dispatch online application update job downloading latest release asset from GitHub.
+    JA: GitHub Releases からの自動オンライン更新を開始する。
+    """
     effective_stop = (
         stop_running_servers
         if stop_running_servers is not None
@@ -277,7 +297,10 @@ async def inspect_manual_update_zip(
     _admin: AdminUser,
     file: Annotated[UploadFile, File(description="SectorTail release .zip archive")],
 ):
-    """手動更新用の `.zip` ファイルをアップロードし、破損・Zip Slip・構造・バージョンを検査する。"""
+    """
+    EN: Upload and inspect offline update ZIP archive for integrity, Zip Slip safety, and structure.
+    JA: 手動更新用の .zip ファイルをアップロードし、破損・Zip Slip・構造・バージョンを検査する。
+    """
     return await update_service.inspect_uploaded_update_zip(file)
 
 
@@ -291,7 +314,10 @@ async def apply_manual_update_zip(
     upload_token: Annotated[Optional[str], Query()] = None,
     stop_running_servers: Annotated[Optional[bool], Query()] = None,
 ):
-    """事前検査済みの `upload_token` を指定してオフライン手動 ZIP 更新を開始する。"""
+    """
+    EN: Apply inspected manual update ZIP archive using verified upload token.
+    JA: 事前検査済みの upload_token を指定してオフライン手動 ZIP 更新を開始する。
+    """
     effective_token = (
         upload_token
         if upload_token is not None
@@ -326,7 +352,10 @@ async def rollback_system_update(
     restore_db: Annotated[Optional[bool], Query()] = None,
     stop_running_servers: Annotated[Optional[bool], Query()] = None,
 ):
-    """直前の軽量バックアップ世代へロールバックを開始する。"""
+    """
+    EN: Roll back application code and optional database snapshot to previous backup generation.
+    JA: 直前の軽量バックアップ世代へロールバックを開始する。
+    """
     effective_restore_db = (
         restore_db
         if restore_db is not None

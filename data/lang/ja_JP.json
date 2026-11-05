@@ -4176,14 +4176,18 @@
     "force_reset_error": "MFA の強制解除に失敗しました"
   },
   "reauth": {
+    "title": "再認証が必要です",
     "modal_title": "再認証が必要です",
+    "description": "これは高危険操作です。続行するには現在のパスワード (MFA 有効時は認証コードも) を入力してください。",
     "modal_desc": "これは高危険操作です。続行するには現在のパスワード (MFA 有効時は認証コードも) を入力してください。",
     "password_label": "現在のパスワード",
     "totp_label": "認証コード (MFA)",
     "totp_placeholder": "123456",
     "confirm_btn": "認証して続行",
+    "confirm_button": "認証して続行",
     "verifying": "確認中...",
-    "failed": "再認証に失敗しました"
+    "failed": "再認証に失敗しました",
+    "invalid_credentials": "再認証に失敗しました"
   },
   "sessions": {
     "title": "アクティブセッション",

@@ -1,4 +1,10 @@
 'use client'
+
+/**
+ * EN: Global scheduler administration page (/admin/scheduler) for creating and triggering recurring tasks.
+ * JA: 定期タスクの作成・管理および即時実行トリガーを提供する全体スケジューラー管理画面 (/admin/scheduler)。
+ */
+
 import { useEffect, useState, useCallback } from 'react'
 import { Calendar, Plus, Trash2, Settings, ToggleLeft, ToggleRight, Zap } from 'lucide-react'
 import toast from 'react-hot-toast'
@@ -15,16 +21,13 @@ import { extractErrorMessage, formatDate, langToBcp47 } from '@/lib/utils'
 const ICON_BUTTON = 'flex h-11 w-11 items-center justify-center rounded-2xl border border-white/60 bg-white/80 text-gray-500 shadow-sm transition hover:-translate-y-0.5 hover:bg-pastel-blue/20 dark:border-white/10 dark:bg-dream-bg/80 dark:text-gray-200 dark:hover:bg-dream-surface disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0 disabled:hover:bg-white/80 dark:disabled:hover:bg-dream-bg/80'
 
 /**
- * [今回修正 — 修正3] プロファイルカードに「今すぐ実行」ボタンを追加。
- *  ・schedulerApi.runNow(profileId) を呼ぶ (バックエンド既存 API)。
- *  ・開始時刻 / cron / 次回実行予定を一切変更せず、単発で発火するだけ。
- *  ・連打防止のため、profile.id 単位で実行中フラグを保持して disabled 制御する。
- *  ・成功 / 失敗を toast で通知。実行結果の詳細は通常の実行履歴 / 通知から確認できる。
+ * EN: Global scheduler administration page component.
+ * JA: 全体スケジューラー管理ページコンポーネント。
  */
 export default function AdminSchedulerPage() {
-  // [改修 i18n] lang を取り出し、日付フォーマットのロケールに反映する。
+  // EN: Retrieve current language and convert to BCP-47 locale for date formatting.
+  // JA: 日付フォーマット用に現在の言語を取得し BCP-47 ロケールに変換。
   const { t, lang } = useI18n()
-  // [今回修正] 3 セグメントコード対応のため共通ユーティリティで変換
   const locale = langToBcp47(lang)
   const [profiles, setProfiles] = useState<any[]>([])
   const [servers, setServers] = useState<any[]>([])
@@ -32,7 +35,10 @@ export default function AdminSchedulerPage() {
   const [loading, setLoading] = useState(true)
   const [showModal, setShowModal] = useState(false)
   const [editProfile, setEditProfile] = useState<any | null>(null)
-  /** profile.id ごとの「今すぐ実行」実行中フラグ。多重クリック防止に使う。 */
+  /**
+   * EN: In-flight execution flags keyed by profile ID to prevent rapid duplicate clicks.
+   * JA: 多重クリック実行を防止するためのプロファイルID別実行中フラグ。
+   */
   const [runningIds, setRunningIds] = useState<Record<string, boolean>>({})
 
   const load = useCallback(async () => {
@@ -84,8 +90,8 @@ export default function AdminSchedulerPage() {
   }
 
   /**
-   * 「今すぐ実行」ハンドラ。開始時刻 / Cron を無視して 1 回だけ即時実行する。
-   * プロファイル定義 (cron / run_at / is_enabled 等) は変更しない。
+   * EN: Immediate execution handler triggering the target profile once without modifying its cron schedule.
+   * JA: Cronスケジュールを変更することなく対象プロファイルを単発で即時実行するハンドラー。
    */
   const runNowProfile = async (id: string) => {
     if (runningIds[id]) return
@@ -93,12 +99,14 @@ export default function AdminSchedulerPage() {
     try {
       await schedulerApi.runNow(id)
       toast.success(t('scheduler.run_now_queued'))
-      // 実行履歴 / last_run の反映を取り込むため軽くリロード
+      // EN: Delay reload briefly to allow backend execution status and last_run timestamp to update.
+      // JA: バックエンドの実行ステータスと最終実行日時の更新を反映するため短時間遅延して再取得。
       setTimeout(() => { load() }, 800)
     } catch (e: any) {
       toast.error(extractErrorMessage(e, t('scheduler.run_now_failed')))
     } finally {
-      // 短時間ロックを残すことで連打抑制 (本来の実行はバックエンド側でキューイング)
+      // EN: Retain a brief UI lock to throttle duplicate clicks while task is queued on backend.
+      // JA: バックエンド側でキューイング処理中の連打を抑制するためクライアント側ロックを一時維持。
       setTimeout(() => {
         setRunningIds((cur) => {
           const next = { ...cur }

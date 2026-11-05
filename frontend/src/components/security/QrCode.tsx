@@ -1,12 +1,10 @@
 'use client'
+
 /**
- * [今回追加] ② MFA (TOTP) セットアップ用 QR コード表示コンポーネント。
- *
- * otpauth:// URI を QR コード画像 (Data URL) に変換して表示する。
- * 生成には pure JavaScript 製の qrcode パッケージを使うため、
- * Windows / Ubuntu / Termux のいずれでも同一に動作する
- * (ネイティブバイナリや外部コマンドに依存しない)。
+ * EN: Pure-JavaScript QR code generator rendering OTP auth URIs into data URLs.
+ * JA: ネイティブバイナリに依存せず OTP Auth URI を Data URL 画像へ変換描画する QR コードコンポーネント。
  */
+
 import { useEffect, useState } from 'react'
 import QRCode from 'qrcode'
 

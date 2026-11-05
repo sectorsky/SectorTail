@@ -1,54 +1,8 @@
 'use client'
+
 /**
- * 保存先ディレクトリ選択のためのファイルマネージャー風モーダル。
- *
- * 修正履歴:
- *   過去:
- *     (A) 不具合 ② / Google Drive のパスが folderId のままになる:
- *        - サーバー返しの `current_display_path` / `parent_display_path` を使い、
- *          パンくず・選択中・確定パスを人間可読にする。
- *     (B) 不具合 ① / フォルダ選択の ASCII codec エラー:
- *        - 編集画面 credentials が masked のまま adhoc browse へ送られると
- *          `Authorization: Bearer ••••••••` になり httpx が ASCII codec エラーを出す。
- *        - 保存済み destination は `browseSaved` を使い、DB の真値で browse する。
- *
- *   今回 (不具合 ② — `destination not found` が全種別で発生):
- *     原因:
- *        旧 `browseSaved` は DB スナップショットだけで destination を解決していたため、
- *        新規ターゲット追加直後 / credentials 編集中 / OAuth 直後など
- *        「DB に未保存の状態」では target_id が見つからず 404 になっていた。
- *
- *     修正:
- *        - `browseSaved` のリクエストボディに `override_target` を必ず添付。
- *          フロント現在 state の storage_type / credentials / remote_path / root_path_or_id
- *          を渡すことで、バックエンドは DB の保存済みシークレットだけ補完して browse する。
- *        - これにより全種別 (Google Drive / S3 / OneDrive / Dropbox / FTP / FTPS / SFTP /
- *          SMB / CIFS) で「接続確認は成功するのに picker だけ失敗する」現象が解消する。
- *        - エラー文言:
- *          - `i18n:backup.destination.browserDestinationNotFound` 等 i18n キーで返ってくる
- *            `i18n:` 接頭辞も解釈し、UI で日本語/英語に切り替える。
- *          - 404 `destination not found` を受け取ったら、最終フォールバックとして
- *            adhoc `browse` (DB を介さない) でリトライする (二段構え)。
- *
- *   今回修正 (不具合 ② — モバイルで「選択中」パスがつぶれる):
- *     原因:
- *        フッターの「選択中」表示部とパンくずが `truncate`
- *        (= white-space:nowrap; overflow:hidden; text-overflow:ellipsis) 固定だったため、
- *        スマホ幅だと右のボタン群が flex-wrap で下に折り返されても
- *        パス部分が min-width:0 + truncate で “…” 表示になり、
- *        どこを選んでいるのか見えなくなっていた。
- *
- *     修正:
- *        - 「選択中」パス表示部を、`overflow-x-auto whitespace-nowrap` の
- *          横スクロール可能領域に切り替え、`title` 属性でホバーした際にも
- *          フルパスを確認できるようにした。タップ領域を広く取り、
- *          スクロールヒントを i18n キーで提示する。
- *        - 上部のパンくず (breadcrumb) も同じく横スクロール可能にし、
- *          モバイルでもパスが読めるようにする。
- *        - Internal ID (folder ID など) も同様にスクロール可能とし、
- *          コピーしやすさを保つ。
- *        - Google Drive / S3 / OneDrive / Dropbox / FTP 等 すべての保存先種別で
- *          同じ modal コンポーネントを使うため、一括で修正される。
+ * EN: Remote directory picker modal browsing destination folders with breadcrumbs and error mapping.
+ * JA: パンくずリストとエラー翻訳を備えたリモート保存先ディレクトリ選択用ブラウザーモーダル。
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
@@ -76,19 +30,27 @@ import { useStorageTypeLabel } from '@/components/backup/destination/Destination
 interface Props {
   open: boolean
   onClose: () => void
-  /** path = folder ID (実体)、displayPath = 人間可読パス */
+  /**
+   * EN: Real path or ID alongside human-readable display path.
+   * JA: 実体パス/ID および人間可読な表示パス。
+   */
   onConfirm: (path: string, displayPath?: string) => void
   storageType: BackupStorageType
   credentials: Record<string, any>
   initialPath?: string
   title?: string
 
-  /** 保存済みプロファイル所属ターゲットの場合、これらが揃っていれば
-   *  `browseSaved` で DB credentials + override credentials を使う。 */
+  /**
+   * EN: Server, profile, and target identifiers for persisted destinations.
+   * JA: 保存済みプロファイル保存先をブラウズするための識別子群。
+   */
   serverId?: string
   profileId?: string
   targetId?: string
-  /** target metadata (has_access_token 等の判定に使う) */
+  /**
+   * EN: Target metadata for token presence evaluation.
+   * JA: トークン存在判定等に用いるターゲットメタデータ。
+   */
   target?: BackupStorageTarget
 }
 
@@ -96,9 +58,8 @@ const INPUT =
   'w-full rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-2.5 text-sm text-gray-700 outline-none focus:border-pastel-pink/60 dark:border-dream-border dark:bg-dream-bg dark:text-white'
 
 /**
- * バックエンドから来た detail 文字列を、UI が翻訳できる i18n キーに正規化する。
- * 修正 (不具合 ②): `i18n:` プレフィックスでそのまま帰ってくるパターンと、
- *   生のメッセージの双方をハンドリングする。
+ * EN: Normalizes backend error details into localized translation keys.
+ * JA: バックエンドから返却されたエラー詳細を多言語翻訳キーに正規化します。
  */
 function humanizeBackendErrorKey(raw: string, storageType: BackupStorageType): string {
   const s = (raw || '').toString().trim()
@@ -127,7 +88,8 @@ function humanizeBackendErrorKey(raw: string, storageType: BackupStorageType): s
 }
 
 /**
- * adhoc browse 用に credentials から `••••••••` マスクを取り除く。
+ * EN: Strips masked credential values for ad-hoc directory browsing.
+ * JA: ad-hoc ディレクトリ参照用にマスク済み認証情報を除外します。
  */
 function stripMaskedSecrets(creds: Record<string, any>): Record<string, any> {
   const out: Record<string, any> = {}
@@ -162,7 +124,8 @@ export default function DestinationBrowserModal({
   const [selectedDisplayPath, setSelectedDisplayPath] = useState<string>('')
   const historyRef = useRef<string[]>([])
 
-  /** 保存済みプロファイル所属ターゲットなら useSaved=true。 */
+  // EN: True if target belongs to a persisted profile.
+  // JA: 保存済みプロファイル所属ターゲットの場合は true。
   const useSaved = !!(serverId && profileId && targetId)
 
   const preflightError = useMemo<string>(() => {
@@ -179,12 +142,8 @@ export default function DestinationBrowserModal({
     return ''
   }, [open, storageType, credentials, target, t])
 
-  /**
-   * 修正 (不具合 ②):
-   *   browseSaved に渡す `override_target`。
-   *   フロント現在 state の値をそのままバックエンドへ。
-   *   バックエンド側で DB のシークレットだけ補完される。
-   */
+  // EN: Override target metadata sent to browseSaved endpoint.
+  // JA: 未保存ターゲットでもブラウズ可能にするためバックエンドへ送る override 情報。
   const buildOverrideTarget = useCallback(
     () => ({
       storage_type: storageType,
@@ -559,7 +518,7 @@ export default function DestinationBrowserModal({
                     {t('backup.destination.rootIdHint', { id: selected })}
                   </p>
                 )}
-                {/* モバイルユーザー向けの補助ヒント (sm 以上では隠す) */}
+                {/* EN: Mobile hint indicator. JA: モバイル表示向けの補助ヒント。 */}
                 <p className="mt-0.5 text-[10px] text-gray-400 sm:hidden">
                   {t('backup.destination.browserSelectedScrollHint')}
                 </p>

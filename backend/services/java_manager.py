@@ -1,17 +1,6 @@
 """
-Java Version Auto-Manager
-Fetches and manages Java binaries from Adoptium API
-
-[今回修正] Android Termux 対応:
-  - get_os_arch(): Termux では Adoptium API が "linux/aarch64" の JRE/JDK を
-    配布しておらず (glibc ではなく bionic libc のため)、ダウンロードしても
-    実行できない。そのため Termux 判定時はシステム Java
-    (pkg install openjdk-21 で導入される $PREFIX/lib/jvm/...) に
-    フォールバックする。
-  - get_java_executable(): Termux 上では権限・ファイル名規則が Ubuntu と
-    同じ (java) ためロジックは共通で問題ないが、コメントで明示する。
-  - ensure_java(): Termux ではダウンロードを試みず、即座にシステム Java
-    検索にフォールバックする。
+EN: Java runtime discovery and download management service supporting Termux, Linux, and Windows.
+JA: Termux、Linux、および Windows をサポートする Java ランタイム検出および自動ダウンロード管理サービス。
 """
 
 import glob
@@ -58,7 +47,10 @@ MC_JAVA_MAP = {
 
 
 def get_required_java(mc_version: str, server_type: str = "") -> int:
-    """MCバージョンおよびサーバー種別から必要なJavaバージョンを返す"""
+    """
+    EN: Return recommended Java major version based on Minecraft version and server platform type.
+    JA: Minecraft バージョンおよびサーバー種別に基づいて推奨 Java メジャーバージョンを返す。
+    """
     stype = (server_type or "").strip().lower()
     if stype in ("velocity", "bungeecord"):
         return 21
@@ -109,13 +101,8 @@ def get_os_arch() -> tuple[str, str]:
 
 def get_java_executable(java_dir: str) -> str:
     """
-    インストール済みJavaのパスを返す。
-
-    [今回修正] Termux 対応:
-      ファイル名規則は Ubuntu と同じく "java" (拡張子なし) のため、
-      探索ロジック自体は変更不要。ただし Termux 上で
-      os.walk がパーミッションエラーで中断する可能性を考慮し、
-      例外を安全に握りつぶす。
+    EN: Return absolute filesystem path to installed Java runtime executable matching major version.
+    JA: 指定メジャーバージョンに合致するインストール済み Java 実行ファイルの絶対パスを返す。
     """
     sys_os = platform.system().lower()
     exe = "java.exe" if sys_os == "windows" else "java"
@@ -124,7 +111,7 @@ def get_java_executable(java_dir: str) -> str:
             for f in files:
                 if f == exe:
                     full = os.path.join(root, f)
-                    # [TSK-04] exec 系 API (asyncio.create_subprocess_exec 等) へは
+                    # exec 系 API (asyncio.create_subprocess_exec 等) へは
                     # 必ず絶対パスを返す。子プロセスは cwd= (servers/<name>) 基準で
                     # 相対パスを解決するため、settings.JAVA_DIR ("./java_runtimes")
                     # 配下の相対パスをそのまま返すと [Errno 2] で起動不能となる
@@ -163,7 +150,8 @@ async def ensure_java(mc_version: str, server_type: str = "") -> str:
 
     # [Termux] Adoptium 非対応のため、Termux の JDK 配置を先に探す
     if is_termux():
-        # [不具合2 修正] 必要 Java バージョンを伝えて、要求以上の java を
+        # EN: Prefer Java runtime matching or exceeding required major version with fallback.
+        # JA: 要求メジャーバージョン以上を満たす java を優先選択し、未提供時は下位バージョンへフォールバックする。
         #   優先選択させる (openjdk-25 未提供なら openjdk-24/23/21 で fallback)。
         termux_java = _find_termux_java(required_major=java_ver)
         if termux_java != "java":
@@ -197,10 +185,8 @@ async def ensure_java(mc_version: str, server_type: str = "") -> str:
 
 def _detect_java_major_version(java_path: str) -> int | None:
     """
-    [不具合2 修正] 与えられた java 実行ファイルのメジャーバージョンを
-    数値で返す (例: 21, 24, 25)。失敗時は None。
-
-    `java -version` は stderr に出力されるので stderr をキャプチャする。
+    EN: Detect major version integer of given Java executable by parsing version command output.
+    JA: バージョンコマンド出力を解析し、指定された java 実行ファイルのメジャーバージョン数値を検出する。
     """
     if not java_path or not os.path.isfile(java_path):
         return None
@@ -225,7 +211,8 @@ def _detect_java_major_version(java_path: str) -> int | None:
     if not m:
         return None
     major = int(m.group(1))
-    # Java 8 以前は "1.8.x" 形式
+    # EN: Parse legacy Java 8 and earlier version strings formatted as 1.X.
+    # JA: Java 8 以前の '1.X' 形式バージョン文字列を解析する。
     if major == 1 and m.group(2):
         try:
             return int(m.group(2))
@@ -236,20 +223,8 @@ def _detect_java_major_version(java_path: str) -> int | None:
 
 def _find_termux_java(required_major: int | None = None) -> str:
     """
-    [今回追加 / 不具合2 拡張] Termux 環境で利用可能な java 実行ファイルを探す。
-
-    検索順:
-      1. $PREFIX/lib/jvm/java-*/bin/java  (openjdk-21, openjdk-24, openjdk-25 等)
-      2. $PREFIX/opt/openjdk*/bin/java    (パッケージの別レイアウト)
-      3. $PREFIX/bin/java                 (JAVA_HOME 未設定の直接配置)
-
-    required_major が指定された場合は、-version でメジャーを検知して
-    「要求バージョン以上」を満たす java を優先する。検知できない/
-    バージョン不足の場合は、見つかった中で最新のもの (ソート順末尾) を
-    フォールバックとして返す。
-
-    Returns:
-        str: 見つかった java の絶対パス。見つからなければ "java"。
+    EN: Discover available Java runtime executables in Termux environment matching required major version.
+    JA: 要求メジャーバージョンを満たす Termux 環境内の利用可能な java 実行ファイルを探索する。
     """
     prefix = os.environ.get("PREFIX", "/data/data/com.termux/files/usr")
     candidates: list[str] = []
@@ -280,7 +255,8 @@ def _find_termux_java(required_major: int | None = None) -> str:
     if not candidates:
         return "java"
 
-    # [不具合2 修正] 要求バージョン以上を満たす java を優先選択。
+    # EN: Prefer Java runtime satisfying required version, supporting available Termux OpenJDK packages.
+    # JA: 要求バージョンを満たす java を優先選択し、Termux の利用可能な OpenJDK パッケージをサポートする。
     #   Termux の pkg には openjdk-25 がまだ存在しないバージョンがあるため、
     #   openjdk-24 や openjdk-23 が代替として入るケースをサポートする。
     #   ソート順末尾 (つまり ‘java-25’ > ‘java-24’ > ...) を優先しつつ、
@@ -365,7 +341,10 @@ async def download_java(java_ver: int, target_dir: str) -> bool:
 
 
 def get_java_major_from_identifier(identifier: Optional[str | int]) -> Optional[int]:
-    """'21', 'jdk-21', 'java-21' などの文字列からメジャーバージョン番号 (int) を抽出する。"""
+    """
+    EN: Extract major version integer from string identifier (e.g. '21', 'jdk-21', 'java-21').
+    JA: '21', 'jdk-21', 'java-21' などのバージョン識別文字列からメジャーバージョン番号 (int) を抽出する。
+    """
     if identifier is None:
         return None
     raw = str(identifier).strip().lower()
@@ -380,8 +359,8 @@ def get_java_major_from_identifier(identifier: Optional[str | int]) -> Optional[
 
 def resolve_java_path_for_version(java_version: Optional[str | int]) -> Optional[str]:
     """
-    指定された java_version (例: "21", "jdk-21") に対応する Java 実行ファイルの絶対パスを解決する。
-    見つからない場合は None を返す。
+    EN: Resolve absolute executable path for given Java version identifier with fallback matching.
+    JA: 指定された java_version 識別子に対応する Java 実行ファイルの絶対パスを解決する。
     """
     if not java_version or not str(java_version).strip():
         return None
@@ -422,8 +401,8 @@ def resolve_java_path_for_version(java_version: Optional[str | int]) -> Optional
 
 async def resolve_java_for_server(server: Any) -> str:
     """
-    サーバー単位で指定された Java バージョン (server.java_version) を優先して解決し、
-    未指定 (None / 空文字) の場合は Minecraft バージョンに応じた自動解決 (ensure_java) を行う。
+    EN: Resolve Java runtime executable for server prioritizing server.java_version with platform fallback.
+    JA: サーバー個別設定 (server.java_version) を優先し、プラットフォームに応じた Java を解決する。
     """
     stype = (getattr(server, "server_type", "") or "").strip().lower()
     if stype == "bedrock":
@@ -487,7 +466,10 @@ async def list_installed_javas() -> list[dict]:
 
 
 async def get_java_usage_counts(db: Any) -> dict[str, int]:
-    """各 Java バージョン (またはメジャー) を使用しているサーバー数を集計する。"""
+    """
+    EN: Aggregate count of configured servers utilizing each installed Java runtime version.
+    JA: インストール済み各 Java ランタイムを使用しているサーバー数を集計して返す。
+    """
     from models import MinecraftServer
     from sqlalchemy import select
 
@@ -518,7 +500,10 @@ async def get_java_usage_counts(db: Any) -> dict[str, int]:
 
 
 def delete_java(version: str) -> bool:
-    """指定された Java ランタイムディレクトリを安全に削除する。"""
+    """
+    EN: Safely delete specified Java runtime directory tree from local installation storage.
+    JA: 指定された Java ランタイムディレクトリをローカルストレージから安全に削除する。
+    """
     if not version or not str(version).strip():
         return False
     v_clean = str(version).strip()

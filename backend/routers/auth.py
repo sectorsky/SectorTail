@@ -1,28 +1,14 @@
-"""Auth router
-
-[今回改修: 監査 / MFA / セッション管理]
-  - ログイン成功 / 失敗 / ロックアウト / MFA コード失敗を監査ログに記録する
-    (services/audit_service.py に集約。認証情報はログへ平文出力しない)。
-  - ログイン成功時に発行した JWT の jti をセッションレジストリ
-    (services/session_registry.py) に登録し、セッション一覧 / 他端末ログアウト /
-    権限変更時の一括失効を可能にする。
-  - MFA 有効ユーザー (および mfa 未設定の管理者) はパスワード認証後に
-    TOTP 検証 (/api/auth/mfa/verify) を経てからアクセストークンを得る 2 段階方式。
-    第 1 段階で発行する mfa_token (scope=mfa_pending) は get_current_user が拒否
-    するため、通常 API には使えない (用途限定)。
-  - ログイン失敗の連続でアカウントを一時ロック (セキュリティ通知を管理者へ)。
-
-[過去修正]
-  - /me に roles / permissions を追加。
-  - ログアウト時に監査ログを記録するようにした。
-  - エラーメッセージのハードコード日本語/英語を i18n キー形式に変更。
+"""
+EN: Authentication router for login, multi-factor authentication (MFA/TOTP), session issuance, and logout.
+JA: ログイン、多要素認証 (MFA/TOTP)、セッション発行、およびログアウトを処理する認証ルーター。
 """
 
 from datetime import datetime, timezone
 
 from core.dependencies import CurrentUser, DbSession
 
-# [F-021] 認証系エンドポイントのレート制限 (共有 Limiter)
+# EN: Rate limiting for authentication endpoints using shared Limiter instance.
+# JA: 共有Limiterインスタンスを用いた認証エンドポイントのレート制限。
 from core.rate_limiter import limiter
 from core.security import (
     create_access_token,
@@ -49,17 +35,20 @@ router = APIRouter()
 
 # ログイン失敗ロック: 同一ユーザー名でこの回数連続失敗したら一時ロック
 _LOGIN_FAIL_THRESHOLD = 5
-# [F-207] 失敗カウンタのメモリ蓄積 (軽微な DoS リスク) 対策:
-#   エントリ数上限と TTL を設け、ユーザー名無制限の増殖を防ぐ。
-_LOGIN_FAIL_TTL_SECONDS = 1800  # 30 分で失敗履歴を失効
-_LOGIN_FAIL_MAX_ENTRIES = 1000  # 追跡するユーザー名の上限
-# 失敗カウンタ (メモリ管理。プロセス再起動でリセットされる単純な保護)
-# 値は (連続失敗回数, 初回失敗のエポック秒)。
+# EN: Memory-bounded tracking of login failures to prevent unbounded map growth (TTL and entry limits).
+# JA: 無制限なメモリ肥大化を防ぐためのログイン失敗履歴追跡設定 (TTLおよび最大エントリ数)。
+_LOGIN_FAIL_TTL_SECONDS = 1800  # 30 minutes TTL
+_LOGIN_FAIL_MAX_ENTRIES = 1000  # Max tracked usernames
+# EN: Failure counter mapping: username -> (failure_count, first_failure_timestamp).
+# JA: 失敗カウンタマップ: username -> (連続失敗回数, 初回失敗タイムスタンプ)。
 _login_failures: dict[str, tuple[int, float]] = {}
 
 
 def _prune_login_failures() -> None:
-    """[F-207] 期限切れエントリの除去 + エントリ数上限の強制 (最古から削除)。"""
+    """
+    EN: Evict expired login failure entries and enforce maximum entry capacity using oldest-first eviction.
+    JA: 期限切れのログイン失敗エントリを除去し、最古エントリから削除して上限件数を強制する。
+    """
     now = datetime.now(timezone.utc).timestamp()
     expired = [k for k, (_, ts) in _login_failures.items() if now - ts > _LOGIN_FAIL_TTL_SECONDS]
     for k in expired:
@@ -72,7 +61,10 @@ def _prune_login_failures() -> None:
 
 
 def _login_fail_count(username: str) -> int:
-    """[F-207] TTL 内の連続失敗回数を返す。"""
+    """
+    EN: Return consecutive login failure count within active TTL window for a username.
+    JA: 指定ユーザー名の有効TTLウィンドウ内における連続ログイン失敗回数を返す。
+    """
     entry = _login_failures.get(username)
     if not entry:
         return 0
@@ -84,7 +76,10 @@ def _login_fail_count(username: str) -> int:
 
 
 def _record_login_failure(username: str) -> int:
-    """[F-207] 失敗を記録し、最新の連続失敗回数を返す (TTL 内のみカウント)。"""
+    """
+    EN: Record a failed login attempt and return updated failure count within the TTL window.
+    JA: ログイン失敗を記録し、有効TTL内における最新の連続失敗回数を返す。
+    """
     _prune_login_failures()
     now = datetime.now(timezone.utc).timestamp()
     entry = _login_failures.get(username)
@@ -113,7 +108,10 @@ async def _issue_session(
     user: User,
     request: Request,
 ) -> TokenResponse:
-    """ログイン完了後の共通処理: JWT 発行 + セッション登録 + 監査記録。"""
+    """
+    EN: Common post-authentication workflow: issue JWT, register session, and write audit log.
+    JA: 認証完了後の共通処理: JWT発行、セッション登録、および監査ログ記録。
+    """
     token = create_access_token({"sub": user.username})
     try:
         claims = decode_access_token(token)
@@ -141,7 +139,10 @@ async def _issue_session(
 
 
 def _resolve_mfa_pending_user(token: str) -> str:
-    """scope=mfa_pending トークンを検証し username を返す。無効なら 401。"""
+    """
+    EN: Validate a scope=mfa_pending token and return username, raising 401 if invalid.
+    JA: scope=mfa_pending トークンを検証してユーザー名を返す。無効な場合は401例外を発生させる。
+    """
     try:
         claims = decode_access_token(token)
     except Exception:  # noqa: BLE001
@@ -158,18 +159,15 @@ def _resolve_mfa_pending_user(token: str) -> str:
 
 
 @router.post("/login")
-@limiter.limit("10/minute")  # [F-021] ブルートフォース攻撃の抑止
+@limiter.limit("10/minute")  # EN: Rate limit to deter brute-force attacks / JA: ブルートフォース攻撃の抑止
 async def login(*, 
     request: Request,
     form: OAuth2PasswordRequestForm = Depends(),  # noqa: B008
     db: DbSession,
 ):
-    """ログイン。MFA 有効ユーザー / 未設定の管理者は第 2 段階 (TOTP) が必要。
-
-    [今回改修]
-      - 失敗時は user_id=None で監査ログへ記録 (ユーザー存在の有無を
-        応答で区別しない。監査上の target に入力ユーザー名のみ残す)。
-      - 認証情報 (パスワード) は一切ログへ出力しない。
+    """
+    EN: Authenticate user credentials, dispatch MFA challenges if required, or issue session tokens.
+    JA: ユーザー認証情報を検証し、必要に応じてMFAチャレンジを返し、またはアクセストークンを発行する。
     """
     username = form.username
     result = await db.execute(select(User).where(User.username == username))
@@ -181,7 +179,7 @@ async def login(*,
             detail="i18n:auth.account_disabled",
         )
 
-    # [今回追加] 連続失敗による一時ロック
+    # EN: Temporary account lock on repeated failures / JA: 連続失敗による一時ロック
     if _login_fail_count(username) >= _LOGIN_FAIL_THRESHOLD:
         audit_service.record(
             db,
@@ -206,7 +204,8 @@ async def login(*,
         )
         await db.commit()
         if _record_login_failure(username) >= _LOGIN_FAIL_THRESHOLD:
-            # [今回追加] 連続失敗は高危険イベントとして管理者へ通知
+            # EN: Notify administrators of repeated failures as high-risk security event
+        # JA: 連続失敗を高危険セキュリティイベントとして管理者へ通知
             await secnotify.notify_high_risk_operation(
                 actor=username,
                 action="auth.login.failed",
@@ -218,13 +217,8 @@ async def login(*,
         )
     _login_failures.pop(username, None)
 
-    # [今回改修] MFA 判定はユーザーごとの運用区分 (mfa_policy) に従う:
-    #   ・MFA 有効ユーザー             → 既存シークレットで TOTP 検証へ (強制)
-    #   ・運用区分「必須」かつ未設定    → セットアップ (bootstrap) を強制
-    #   ・運用区分「任意」かつ未設定    → セットアップ案内を表示 (スキップ可能)
-    #   ・運用区分「不要」              → MFA に関する案内・要求は一切表示しない
-    # いずれの場合も第 1 段階として短期 mfa_token のみを返す。
-    # (旧仕様「管理者は初回ログイン時に MFA 登録必須」は廃止し任意化)
+    # EN: MFA challenge evaluation follows per-user policy (mfa_policy: required / optional / disabled).
+    # JA: MFA判定はユーザー単位の運用ポリシー (mfa_policy: 必須 / 任意 / 不要) に従って評価される。
     if user.mfa_enabled:
         return {
             "mfa_required": True,
@@ -259,14 +253,9 @@ async def mfa_bootstrap(
     *, payload: MfaBootstrapRequest,
     db: DbSession,
 ):
-    """[今回改修] MFA 初回セットアップ開始 (ログイン途中専用 / 全ユーザー対象)。
-
-    mfa_setup_required=True (運用区分「必須」) または mfa_setup_suggested=True
-    (運用区分「任意」) のログイン応答に続いて呼び出す。
-    旧仕様の「管理者限定」は廃止し、運用区分に応じて全ユーザーが利用できる。
-    セットアップ用の TOTP シークレット (平文) と otpauth:// URI を返す。
-    シークレットは暗号化して保存し、mfa/verify でコード検証が通るまで
-    mfa_enabled=False のまま (次回ログインでも再セットアップ可能)。
+    """
+    EN: Initiate first-time MFA enrollment during login, generating a new TOTP secret and provisioning URI.
+    JA: ログイン途中にMFA初回セットアップを開始し、新規TOTPシークレットとプロビジョニングURIを発行する。
     """
     username = _resolve_mfa_pending_user(payload.token)
     user = (await db.execute(select(User).where(User.username == username))).scalar_one_or_none()
@@ -288,11 +277,9 @@ async def mfa_skip(
     request: Request,
     db: DbSession,
 ):
-    """[今回追加] 運用区分「任意」のユーザーが初回セットアップをスキップしてログインを完了する (4.2)。
-
-    mfa_setup_suggested=True のログイン応答に続いて呼び出す。
-    運用区分が「必須」のユーザーはスキップできない (400)。
-    スキップ後も、後からパスワード変更画面 (/api/security/mfa/*) で有効化できる (2.3)。
+    """
+    EN: Allow users with optional MFA policy to skip setup and complete login.
+    JA: 運用区分が任意のユーザーがMFA初回セットアップをスキップしてログインを完了する。
     """
     username = _resolve_mfa_pending_user(payload.token)
     user = (await db.execute(select(User).where(User.username == username))).scalar_one_or_none()
@@ -309,13 +296,9 @@ async def mfa_dismiss(
     *, payload: MfaDismissRequest,
     db: DbSession,
 ):
-    """[今回追加] ログイン時の MFA 設定案内を「次回から表示しない」にする。
-
-    ログイン途中 (scope=mfa_pending トークン) にログイン画面のチェックボックス
-    「次回から表示しない」から呼び出す。トークン所有者本人のみ変更できる。
-    案内は非表示になるだけで、MFA の設定自体は後からいつでも行える。
-    再度表示したい場合はセキュリティ設定画面
-    (PUT /api/security/mfa/setup-dismissed) から解除できる。
+    """
+    EN: Mark the login MFA setup prompt as dismissed for the authenticated user.
+    JA: 認証中ユーザーに対してログイン時のMFA設定案内を非表示に設定する。
     """
     username = _resolve_mfa_pending_user(payload.token)
     user = (await db.execute(select(User).where(User.username == username))).scalar_one_or_none()
@@ -327,17 +310,15 @@ async def mfa_dismiss(
 
 
 @router.post("/mfa/verify", response_model=TokenResponse)
-@limiter.limit("10/minute")  # [F-021] MFA コード総当たりの抑止
+@limiter.limit("10/minute")  # EN: Rate limit to deter brute-force TOTP attempts / JA: MFAコード総当たりの抑止
 async def mfa_verify(
     *, payload: MfaVerifyRequest,
     request: Request,
     db: DbSession,
 ):
-    """[今回追加] ログイン第 2 段階: mfa_token + TOTP コードで本認証を完了する。
-
-    ・MFA 有効ユーザー: 既存シークレットで検証。
-    ・セットアップ中の管理者: 検証成功時に mfa_enabled=True で確定し、
-      mfa.enable を監査ログに記録する。
+    """
+    EN: Validate second-stage TOTP authentication code and issue final access session token.
+    JA: 第2段階のTOTP認証コードを検証し、最終的なアクセストークンを発行する。
     """
     username = _resolve_mfa_pending_user(payload.token)
     user = (await db.execute(select(User).where(User.username == username))).scalar_one_or_none()
@@ -353,7 +334,8 @@ async def mfa_verify(
             request=request,
         )
         await db.commit()
-        # [今回追加] MFA 失敗も高危険イベントとして管理者へ通知
+        # EN: Notify administrators of repeated MFA failures as high-risk event
+        # JA: MFA検証失敗を高危険イベントとして管理者へ通知
         await secnotify.notify_high_risk_operation(
             actor=username,
             action="auth.login.mfa_failed",
@@ -378,10 +360,9 @@ async def me(
     *, current_user: CurrentUser,
     db: DbSession,
 ):
-    """現在ログイン中ユーザーの情報。roles / permissions を含む。
-
-    [今回追加] mfa_enabled / mfa_required を同梱する
-    (フロントの設定画面での MFA 状態表示用)。
+    """
+    EN: Retrieve details, assigned roles, effective permissions, and server scopes for the current user.
+    JA: 現在ログイン中のユーザー詳細、付与ロール、実効権限、およびサーバースコープを取得する。
     """
     roles = await perms.user_roles(db, current_user)
     perm_keys = await perms.user_permissions(db, current_user)
@@ -401,16 +382,14 @@ async def me(
         "status": "active" if current_user.is_active else "disabled",
         "permission_level": current_user.permission_level,
         "language_preference": current_user.language_preference or "",
-        # [今回改修] MFA 状態。mfa_required=True は「運用区分が必須かつ未設定」。
-        # (管理者の初回必須登録は廃止し、ユーザーごとの mfa_policy に従う)
+        # EN: User MFA status and requirement flag / JA: ユーザーのMFA状態および必須フラグ
         "mfa_enabled": bool(getattr(current_user, "mfa_enabled", False)),
         "mfa_required": (
             (getattr(current_user, "mfa_policy", "") or "optional") == "required"
             and not getattr(current_user, "mfa_enabled", False)
         ),
         "mfa_policy": getattr(current_user, "mfa_policy", "") or "optional",
-        # [今回追加] ログイン時の MFA 案内を表示しない選択の現在値
-        # (セキュリティ設定画面のチェックボックス表示用)。
+        # EN: State of login MFA prompt dismissal preference / JA: ログイン時MFA案内の非表示設定の現在値
         "mfa_setup_dismissed": bool(getattr(current_user, "mfa_setup_dismissed", False)),
         # 割り当てられているロールと合算した permission key の配列。
         # フロントの useAuth() から参照して UI 表示制御に使う。
@@ -449,6 +428,10 @@ async def logout(
     current_user: CurrentUser,
     db: DbSession,
 ):
+    """
+    EN: Invalidate active user session and record logout event in audit logs.
+    JA: 現在のユーザーセッションを無効化し、監査ログにログアウトイベントを記録する。
+    """
     audit_service.record(
         db,
         audit_service.AuditAction.LOGOUT,
@@ -457,5 +440,5 @@ async def logout(
         request=request,
     )
     await db.commit()
-    # [今回改修] ハードコード英語メッセージを i18n キー化
+    # EN: Return localized logout success message / JA: 国際化キーによるログアウト成功メッセージを返却
     return {"message": "i18n:auth.logged_out"}

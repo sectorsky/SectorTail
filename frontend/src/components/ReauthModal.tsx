@@ -1,14 +1,10 @@
 'use client'
+
 /**
- * [今回追加] 高危険操作の再認証モーダル。
- *
- * ・lib/reauth.ts の withReauth() が 403 + i18n:auth.reauth_required を検出した際に
- *   'sectortail:reauth-required' イベントで開かれる。
- * ・パスワード (+ MFA 有効ユーザーは TOTP コード) を /api/security/reauth で検証し、
- *   発行された短期トークン (scope=reauth) を保持して元の操作を自動再試行する。
- * ・AppLayout にマウントするため、全ての認証済みページで利用できる。
- * ・全ての文言は i18n キー (reauth.*) 経由 (ja_JP / en_US 対応)。
+ * EN: Modal dialog prompting password or TOTP re-authentication before executing sensitive operations.
+ * JA: 高危険操作の実行前にパスワードまたは TOTP 再認証を要求するモーダルダイアログ。
  */
+
 import { useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ShieldAlert, X } from 'lucide-react'
@@ -20,6 +16,10 @@ import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
 import { extractErrorMessage } from '@/lib/utils'
 
+/**
+ * EN: ReauthModal captures re-authentication events and exchanges credentials for short-lived reauth tokens.
+ * JA: 再認証要求イベントを捕捉し、認証情報を短期再認証トークンと交換します。
+ */
 export default function ReauthModal() {
   const { t } = useI18n()
   const { user } = useAuth()
@@ -46,10 +46,11 @@ export default function ReauthModal() {
       const res = await securityApi.reauth(password, totp || undefined)
       setReauthToken(res.data.reauth_token)
       setOpen(false)
-      // 再試行のトリガ (withReauth 側で待ち受けている)
+      // EN: Dispatch completion event so withReauth can automatically retry the original request.
+      // JA: withReauth 側で待機している元のリクエストを自動再試行するため完了イベントを発行。
       window.dispatchEvent(new CustomEvent('sectortail:reauth-completed'))
-    } catch (err: any) {
-      toast.error(extractErrorMessage(err, t('reauth.failed'), t))
+    } catch (err) {
+      toast.error(extractErrorMessage(err, t('reauth.failed')))
     } finally {
       setSubmitting(false)
     }
@@ -63,79 +64,92 @@ export default function ReauthModal() {
   return (
     <AnimatePresence>
       {open && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm"
-          onClick={(e) => e.target === e.currentTarget && cancel()}
-        >
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm">
           <motion.div
-            initial={{ scale: 0.95, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            exit={{ scale: 0.95, opacity: 0 }}
-            transition={{ type: 'spring', damping: 26, stiffness: 320 }}
-            className="card-puffy w-full max-w-sm p-6"
+            initial={{ scale: 0.9, opacity: 0, y: 20 }}
+            animate={{ scale: 1, opacity: 1, y: 0 }}
+            exit={{ scale: 0.9, opacity: 0, y: 20 }}
+            transition={{ type: 'spring', damping: 26, stiffness: 310 }}
+            className="card-puffy w-full max-w-md p-6 space-y-4"
           >
-            <div className="mb-4 flex items-start justify-between">
-              <div className="flex items-center gap-2">
-                <ShieldAlert size={20} className="text-amber-500" />
-                <h3 className="font-black text-gray-800 dark:text-white">{t('reauth.modal_title')}</h3>
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-pastel-pink">
+                <ShieldAlert size={22} />
+                <h3 className="font-bold text-gray-800 dark:text-white text-base">
+                  {t('reauth.modal_title')}
+                </h3>
               </div>
               <button
+                type="button"
                 onClick={cancel}
-                className="rounded-xl p-1.5 text-gray-400 hover:bg-gray-100 dark:hover:bg-dream-bg"
+                className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 transition-colors"
                 aria-label={t('common.cancel')}
               >
-                <X size={16} />
+                <X size={18} />
               </button>
             </div>
-            <p className="mb-4 text-xs text-gray-500 dark:text-gray-400">{t('reauth.modal_desc')}</p>
+
+            <p className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed">
+              {t('reauth.modal_desc')}
+            </p>
 
             <form onSubmit={submit} className="space-y-4">
               <div>
-                <label className="mb-1.5 block text-sm font-bold text-gray-600 dark:text-gray-300">
+                <label className="block text-xs font-bold text-gray-600 dark:text-gray-300 mb-1.5">
                   {t('reauth.password_label')}
                 </label>
                 <input
                   type="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
+                  autoFocus
                   required
                   autoComplete="current-password"
-                  className="w-full rounded-2xl border-2 border-pastel-blue/50 bg-white/80 px-4 py-2.5 font-semibold focus:border-pastel-blue focus:outline-none dark:border-dream-border dark:bg-dream-surface dark:text-white"
+                  className="w-full px-4 py-2.5 rounded-2xl border-2 border-pastel-blue/40 dark:border-dream-border bg-white dark:bg-dream-surface text-sm text-gray-800 dark:text-white font-semibold focus:outline-none focus:border-pastel-blue dark:focus:border-dream-neon-blue transition-colors"
                 />
               </div>
-              {/* MFA 有効ユーザーのみ TOTP コードを要求する */}
+
               {user?.mfa_enabled && (
                 <div>
-                  <label className="mb-1.5 block text-sm font-bold text-gray-600 dark:text-gray-300">
+                  <label className="block text-xs font-bold text-gray-600 dark:text-gray-300 mb-1.5">
                     {t('reauth.totp_label')}
                   </label>
                   <input
                     type="text"
                     inputMode="numeric"
-                    autoComplete="one-time-code"
+                    pattern="[0-9]*"
+                    maxLength={8}
                     value={totp}
-                    onChange={(e) => setTotp(e.target.value)}
-                    required
-                    placeholder={t('reauth.totp_placeholder')}
-                    className="w-full rounded-2xl border-2 border-pastel-blue/50 bg-white/80 px-4 py-2.5 text-center text-lg font-semibold tracking-[0.4em] focus:border-pastel-blue focus:outline-none dark:border-dream-surface dark:text-white"
+                    onChange={(e) => setTotp(e.target.value.trim())}
+                    autoComplete="one-time-code"
+                    placeholder={t('reauth.totp_placeholder') || '123456'}
+                    className="w-full px-4 py-2.5 rounded-2xl border-2 border-pastel-blue/40 dark:border-dream-border bg-white dark:bg-dream-surface text-sm text-gray-800 dark:text-white font-mono tracking-wider focus:outline-none focus:border-pastel-blue dark:focus:border-dream-neon-blue transition-colors"
                   />
                 </div>
               )}
-              <motion.button
-                type="submit"
-                disabled={submitting}
-                whileHover={{ scale: 1.02 }}
-                whileTap={{ scale: 0.98 }}
-                className="btn-puffy w-full rounded-2xl py-3 font-black text-gray-700 disabled:opacity-70"
-              >
-                {submitting ? t('reauth.verifying') : t('reauth.confirm_btn')}
-              </motion.button>
+
+              <div className="flex gap-3 pt-3">
+                <button
+                  type="button"
+                  onClick={cancel}
+                  disabled={submitting}
+                  className="flex-1 py-2.5 rounded-2xl border-2 border-pastel-blue/40 dark:border-dream-border font-bold text-sm text-gray-600 dark:text-gray-300 hover:bg-pastel-blue/10 dark:hover:bg-dream-surface transition-colors disabled:opacity-60"
+                >
+                  {t('common.cancel')}
+                </button>
+                <motion.button
+                  whileHover={{ scale: 1.02 }}
+                  whileTap={{ scale: 0.98 }}
+                  type="submit"
+                  disabled={submitting || !password}
+                  className="flex-1 py-2.5 btn-puffy btn-puffy-pink font-black text-sm text-gray-700 dark:text-gray-900 shadow-btn disabled:opacity-60"
+                >
+                  {submitting ? t('reauth.verifying') : t('reauth.confirm_btn')}
+                </motion.button>
+              </div>
             </form>
           </motion.div>
-        </motion.div>
+        </div>
       )}
     </AnimatePresence>
   )

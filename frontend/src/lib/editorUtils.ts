@@ -1,3 +1,8 @@
+/**
+ * EN: File editor helper utilities for extension resolution, MIME detection, and syntax modes.
+ * JA: 拡張子判別、MIME推定、およびシンタックスハイライト解決を行うエディタ補助関数。
+ */
+
 export function getLineCount(text: string): number {
   return text.split('\n').length
 }

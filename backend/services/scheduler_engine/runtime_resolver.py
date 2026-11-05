@@ -1,27 +1,6 @@
 """
-評価エンジンに渡す runtime 情報を組み立てるヘルパー。
-
-- 対象サーバーのプロセス状態 (running / stopped / crashed 等)
-- プレイヤー数 (ベストエフォート: ログから取れる場合のみ)
-- ホスト負荷 (psutil)
-- 最新メトリクス
-- 最近のログ行 (ConsoleViewer 等のキャッシュがあれば取得)
-
-[Fix ⑥] host_power_state を psutil から取得 (利用不可なら "unknown")。
-
-[追加修正]
-  ・disk_io_mbps / net_bandwidth_mbps をサンプル間差分で算出。
-  ・mc_chunk_loads_per_sec はログ末尾の "Chunks loaded" 系出力から算出。
-  ・mc_world_growth_mb は前回サンプル時のフォルダサイズとの差分。
-  ・player_count_change は state_tracker の継続値との差分。
-  ・依存条件 (dependency.*) 用に runtime["dependencies"] を空マップで初期化し、
-    呼び出し元 (scheduler_service) から差し替え可能にする。
-
-[今回修正]
-  ・resolve_target_servers の tags モードで使う _server_tags() を
-    server_status_bridge.server_tags() に委譲し、ユーザー定義タグ (ServerTag)
-    も対象にできるようにする。これにより、サーバー設定画面で手動追加した
-    タグを「対象サーバー解決」「対象/除外サーバータグ評価」の両方で共通利用できる。
+EN: Runtime state resolver collecting server process status, player counts, host loads, and target scopes.
+JA: サーバープロセス状態、プレイヤー数、ホスト負荷、および対象スコープを収集するランタイム状態解決モジュール。
 """
 
 from __future__ import annotations
@@ -54,7 +33,10 @@ _LAST_PLAYER_COUNT: dict[str, int] = {}  # server_id -> last count
 
 
 def build_runtime_state(server_id: Optional[str]) -> dict[str, Any]:
-    """条件評価で参照する runtime 辞書を返す。"""
+    """
+    EN: Build dictionary of runtime state metrics used during scheduler condition evaluation.
+    JA: スケジューラ条件評価時に参照するランタイムメトリクス状態辞書を構築する。
+    """
     state: dict[str, Any] = {
         "server_id": server_id or "",
         "metrics": {},
@@ -66,7 +48,7 @@ def build_runtime_state(server_id: Optional[str]) -> dict[str, Any]:
 
     # ホスト負荷 (psutil 利用可)
     #
-    # [不具合1 修正] Termux (Android) では /proc/stat / /proc/meminfo /
+    #  Termux (Android) では /proc/stat / /proc/meminfo /
     #   /proc/diskstats / /proc/net/dev などの非 root 読み取りが SELinux で
     #   拒否され、psutil.cpu_percent() / virtual_memory() / disk_io_counters() /
     #   net_io_counters() が PermissionError を投げる。従来コードは外側の
@@ -110,12 +92,12 @@ def build_runtime_state(server_id: Optional[str]) -> dict[str, Any]:
         try:
             import psutil  # type: ignore
 
-            # [不具合② 修正] 初回呼び出しが 0 を返す psutil の挙動を避けるため
+            #  初回呼び出しが 0 を返す psutil の挙動を避けるため
             # interval を明示し、コア合算 / 100 超えが起きても 0–100 に正規化する。
             cpu = cpu_percent_safe(interval=0.1)
             mem = psutil.virtual_memory()
             swap = psutil.swap_memory()
-            # [今回修正] Termux (Android) 対応:
+            #  Termux (Android) 対応:
             #   デバイスルート "/" は root 権限なしでは statvfs できない場合があり、
             #   disk_usage("/") が PermissionError/OSError を投げることがある。
             #   psutil_disk_root() は Termux では $PREFIX / $HOME を返すため、
@@ -197,7 +179,7 @@ def build_runtime_state(server_id: Optional[str]) -> dict[str, Any]:
 
 
 def _host_uptime_minutes() -> float:
-    # [不具合1 修正] Termux では psutil.boot_time() が /proc/stat を参照して
+    #  Termux では psutil.boot_time() が /proc/stat を参照して
     #   PermissionError になるため、/proc/uptime を直接読み (こちらは Android でも
     #   一般に読み取り可)、失敗時は 0.0 を返す。
     #   Windows / Ubuntu では従来通り psutil を使う。
@@ -225,11 +207,11 @@ def _host_uptime_minutes() -> float:
 
 
 def _power_state() -> str:
-    """ホストの電源状態を psutil から推測する。
-
-    Returns: "ac" | "battery" | "charging" | "low_power" | "unknown"
     """
-    # [不具合1 修正] Termux では psutil.sensors_battery() は未実装・例外になり
+    EN: Infer host power source state (ac, battery, charging, low_power, or unknown).
+    JA: ホストの電源供給状態（ac、battery、charging、low_power、またはunknown）を推測する。
+    """
+    #  Termux では psutil.sensors_battery() は未実装・例外になり
     #   やすい。termux-api のコマンドを直接呼べばバッテリ状態も取れるが、
     #   依存を増やさない方針のため Termux では "unknown" を返す。
     #   Windows / Ubuntu では従来通り psutil を使う (挙動変化なし)。
@@ -255,7 +237,10 @@ def _power_state() -> str:
 
 
 def _sample_disk_io() -> dict[str, float]:
-    """psutil.disk_io_counters() からサンプル間差分で MB/s を算出する。"""
+    """
+    EN: Sample disk I/O throughput in MB/s via counter differences over short sampling interval.
+    JA: 短時間のサンプリング間隔におけるカウンタ差分からディスクI/Oスループット（MB/s）を計測する。
+    """
     try:
         import psutil  # type: ignore
 
@@ -275,7 +260,10 @@ def _sample_disk_io() -> dict[str, float]:
 
 
 def _sample_net_io() -> dict[str, float]:
-    """psutil.net_io_counters() からサンプル間差分で Mbps / err 増分を算出する。"""
+    """
+    EN: Sample network bandwidth throughput in Mbps via counter differences over short interval.
+    JA: 短時間のインターバルにおけるカウンタ差分からネットワーク帯域スループット（Mbps）を計測する。
+    """
     try:
         import psutil  # type: ignore
 
@@ -316,7 +304,10 @@ def _sample_net_io() -> dict[str, float]:
 
 
 def _sample_world_size(server_id: str, server_dir: str) -> tuple[float | None, float | None]:
-    """ワールドフォルダのサイズを定期サンプリングし、GB と前回からの増加量(MB) を返す。"""
+    """
+    EN: Sample world directory total size in GB and incremental growth in MB since previous sample.
+    JA: ワールドディレクトリの合計サイズ（GB）および前回計測からの増加量（MB）をサンプリングする。
+    """
     if not server_dir:
         return None, None
     world_dir = os.path.join(server_dir, "world")
@@ -378,7 +369,10 @@ def resolve_target_servers(
     profile_server_id: Optional[str],
     all_servers: list[Any],
 ) -> list[str]:
-    """TargetSelector の dict 表現と全サーバー一覧から対象 server_id 群を解決する。"""
+    """
+    EN: Resolve candidate target server IDs matching TargetSelector rules against all active servers.
+    JA: 全稼働サーバー一覧に対してTargetSelectorルールに合致する対象サーバーID群を解決する。
+    """
     mode = (targets or {}).get("mode") or ("single" if profile_server_id else "all")
     if mode == "single":
         return [profile_server_id] if profile_server_id else []
@@ -401,11 +395,9 @@ def resolve_target_servers(
 
 
 def _server_tags(server: Any) -> set[str]:
-    """サーバーに紐づくタグ集合 (自動 + ユーザー定義) を返す。
-
-    [今回修正] server_status_bridge.server_tags() に委譲し、ServerTag テーブルの
-    ユーザー定義タグも対象にする。タグの真実の出所を 1 箇所にまとめることで、
-    含意ロジックの重複定義を防ぐ。
+    """
+    EN: Return combined set of automated system tags and user-defined tags for a server instance.
+    JA: サーバーインスタンスに紐づく自動システムタグおよびユーザー定義タグの統合集合を返す。
     """
     try:
         from .server_status_bridge import server_tags as _bridge_tags

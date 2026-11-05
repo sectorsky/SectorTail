@@ -1,28 +1,30 @@
-/**
- * 実在候補からの複数選択タグ UI。
- *
- * [今回修正]
- *  ・タグを「種別 (server_type) / 状態 (status) / ユーザー定義」の 3 グループに
- *    分類して見出し付きで表示する。
- *  ・候補が完全に空のときは自由入力フォールバックを維持。
- *  ・選択済みだが候補に含まれない値 (保存値との整合性確保) はカスタム枠の
- *    末尾に「保存済みタグ」グループとして残し、誤って消えないようにする。
- *  ・モバイル: チップが折り返し / 入力欄は w-full + min-w-0 で枠外に出ない。
- *
- * 後方互換のため、props.candidates のみ渡されたケース (旧 API) でも動作する。
- */
 'use client'
+
+/**
+ * EN: Tag selector filtering servers by categorized server types, runtime statuses, and custom tags.
+ * JA: サーバー種別、稼働ステータス、およびカスタムタグにより対象サーバーを絞り込むタグセレクター。
+ */
+
 import { useMemo, useState } from 'react'
 
 import type { ServerTagGroups } from './useExecutionCandidates'
 
 interface Props {
   value: string[]
-  /** 全候補フラット (後方互換 + 「現在選択中だが候補に無いもの」検出用) */
+  /**
+   * EN: Flat list of all available tag candidates for fallback matching.
+   * JA: フォールバック照合用の利用可能な全タグ候補のフラット配列。
+   */
   candidates: string[]
-  /** 分類済み候補 (今回追加)。未指定なら全候補を「種別」グループにまとめて出す。 */
+  /**
+   * EN: Grouped tag candidates organized by type, status, and custom tags.
+   * JA: 種別、ステータス、およびカスタムタグに分類された候補オブジェクト。
+   */
   groups?: ServerTagGroups
-  /** グループ見出しラベル (i18n 済みテキストを呼び出し側から渡す)。 */
+  /**
+   * EN: Localized section headers for each tag group.
+   * JA: 各タググループの見出し多言語化ラベル。
+   */
   groupLabels?: {
     type: string
     status: string

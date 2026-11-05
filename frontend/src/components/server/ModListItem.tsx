@@ -1,5 +1,10 @@
 'use client'
 
+/**
+ * EN: Installed mod list item rendering enable/disable toggles, update badges, and config links.
+ * JA: 有効/無効トグル、アップデート通知バッジ、および設定リンクを備えたインストール済み MOD リスト行。
+ */
+
 import React from 'react'
 import {
   Package,

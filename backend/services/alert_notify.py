@@ -1,24 +1,6 @@
-"""[第4回追加: 監査 Phase2 / 改修4] アラート通知チャネル配送サービス。
-
-対応チャネル (改修4):
-  - web      : 既存の通知センター (NotificationService, type="alert")
-  - discord  : 既存の Discord 連携 (DiscordCredentialSet の webhook / サーバーBot)
-  - email    : SMTP (app_settings の alert_smtp_* 設定。標準ライブラリ smtplib)
-  - webhook  : 汎用 Webhook (app_settings の alert_webhook_url 設定)
-
-セキュリティ方針 (改修4, 10):
-  - Webhook URL / SMTP パスワード等の秘密情報は core.crypto で暗号化して
-    DB に保存し (routers/settings.py 側)、本モジュール内でのみ復号する。
-  - ログ・通知文・エラーメッセージに秘密情報を一切出力しない。
-    URL は mask_url() でホスト名のみ残してマスクする。
-  - 送信は httpx / smtplib ともにタイムアウト付き (既定10秒)。
-    Webhook タイムアウト・SMTP 失敗は delivery_error として結果に記録し、
-    収集・評価処理をブロックしない (改修8)。
-
-i18n 方針 (改修9):
-  - 通知文のタイトル / 本文テンプレートは data/lang の alerts.notify_* キーから
-    生成する。言語は app_settings の language 設定 (ja_JP / en_US) を使う。
-    ソース中に日本語・英語の通知文をハードコードしない。
+"""
+EN: Alert notification delivery service supporting Web, Discord, Email, and Webhook channels.
+JA: Web通知センター、Discord、メール、および汎用Webhookチャネルへのアラート配送サービス。
 """
 
 from __future__ import annotations
@@ -68,7 +50,10 @@ _FALLBACK_TEMPLATES: Dict[str, Dict[str, str]] = {
 
 
 def mask_url(url: str) -> str:
-    """URL をログ/通知向けにマスクする (スキームとホスト名のみ残す)。"""
+    """
+    EN: Mask sensitive URL for logs and notifications, preserving only scheme and hostname.
+    JA: ログおよび通知向けにスキームとホスト名のみを残して URL をマスクする。
+    """
     try:
         parsed = urlparse(url or "")
         host = parsed.hostname or ""
@@ -90,7 +75,10 @@ async def _get_setting(key: str, default: str = "") -> str:
 
 
 async def _get_secret_setting(key: str) -> str:
-    """暗号化された設定値 (SMTP パスワード / Webhook URL) を復号して返す。"""
+    """
+    EN: Retrieve and decrypt sensitive application setting (e.g. SMTP password or webhook URL).
+    JA: 暗号化された設定値（SMTPパスワード、Webhook URL等）を復号して取得する。
+    """
     raw = await _get_setting(key, "")
     if not raw:
         return ""
@@ -103,9 +91,9 @@ async def _get_secret_setting(key: str) -> str:
 
 
 async def available_channels() -> Dict[str, bool]:
-    """[改修4] 現在有効な (設定済みの) 通知チャネル一覧を返す。
-
-    UI はこの情報を使い、利用可能な設定があるチャネルのみを選択肢に出す。
+    """
+    EN: Return dictionary of currently configured and available notification channels.
+    JA: 現在設定済みで利用可能な通知チャネルの一覧辞書を返す。
     """
     from database import AsyncSessionLocal
     from models import DiscordCredentialSet
@@ -140,7 +128,10 @@ async def available_channels() -> Dict[str, bool]:
 
 
 async def _load_templates() -> Dict[str, str]:
-    """app_settings の language に応じた通知テンプレートを読み込む。"""
+    """
+    EN: Load alert notification templates matching configured application language.
+    JA: アプリケーション言語設定に対応するアラート通知テンプレートを読み込む。
+    """
     lang = (await _get_setting("language", "ja_JP")) or "ja_JP"
     if lang not in _FALLBACK_TEMPLATES:
         lang = "en_US" if lang.startswith("en") else "ja_JP"
@@ -161,6 +152,10 @@ async def _load_templates() -> Dict[str, str]:
 
 
 def _fmt(template: str, params: Dict[str, Any]) -> str:
+    """
+    EN: Format template string with parameter replacements.
+    JA: パラメータ値を置換してテンプレート文字列を整形する。
+    """
     out = template
     for k, v in params.items():
         out = out.replace("{" + k + "}", str(v))
@@ -181,7 +176,10 @@ async def build_notification_text(
     resolved_at: str = "",
     link: str = "",
 ) -> Dict[str, str]:
-    """発火/復旧通知のタイトルと本文を i18n テンプレートから生成する。"""
+    """
+    EN: Generate alert fire or resolution notification title and body from localized templates.
+    JA: ローカライズテンプレートから発火または復旧通知のタイトルおよび本文を生成する。
+    """
     templates = await _load_templates()
     params = {
         "severity": severity.upper(),
@@ -207,7 +205,10 @@ async def build_notification_text(
 
 
 async def _send_web(channel: str, title: str, body: str, server_id: Optional[str]) -> str:
-    """通知センターへ記録する (常に成功扱い。失敗時はログのみ)。"""
+    """
+    EN: Persist notification record into Web notification center.
+    JA: Web 通知センターへ通知レコードを永続化する。
+    """
     try:
         from database import AsyncSessionLocal
 
@@ -230,7 +231,10 @@ async def _send_web(channel: str, title: str, body: str, server_id: Optional[str
 
 
 async def _send_discord(title: str, body: str, server_id: Optional[str]) -> str:
-    """既存 Discord 連携 (サーバー webhook 優先 → グローバル webhook) へ送信する。"""
+    """
+    EN: Send notification via Discord webhook (prioritizing server-scoped webhook over global).
+    JA: Discord Webhook 経由で通知を送信する（サーバー個別 Webhook をグローバルより優先）。
+    """
     from database import AsyncSessionLocal
     from models import DiscordCredentialSet
     from sqlalchemy import select
@@ -269,12 +273,15 @@ async def _send_discord(title: str, body: str, server_id: Optional[str]) -> str:
 
 
 async def _send_generic_webhook(title: str, body: str, payload: Dict[str, Any]) -> str:
-    """汎用 Webhook へ JSON POST する。URL は復号後にのみ使用し、記録しない。"""
+    """
+    EN: Post structured JSON payload to generic webhook URL with SSRF validation.
+    JA: SSRF 検証を行った上で汎用 Webhook URL へ構造化 JSON ペイロードを送信する。
+    """
     url = await _get_secret_setting("alert_webhook_url")
     if not url:
         return "not_configured"
-    # [第6回追加: 指示9] SSRF 防止: 送信直前に URL を再検証する
-    # (設定保存後に DNS レコードが書き換えられる DNS リバインド攻撃を考慮)。
+    # EN: Validate webhook URL against SSRF threats immediately before delivery.
+    # JA: 送信直前に URL を再検証し、SSRF および DNS リバインディング攻撃を防止する。
     try:
         from services import webhook_guard
 
@@ -310,7 +317,10 @@ def _send_email_sync(
     body: str,
     use_tls: bool,
 ) -> str:
-    """SMTP 送信 (同期)。asyncio.to_thread から呼ばれる。"""
+    """
+    EN: Synchronous SMTP delivery worker invoked via asyncio.to_thread.
+    JA: asyncio.to_thread 経由で呼び出される同期 SMTP 送信ワーカー。
+    """
     msg = EmailMessage()
     msg["Subject"] = subject
     msg["From"] = mail_from or user
@@ -333,6 +343,10 @@ def _send_email_sync(
 
 
 async def _send_email(title: str, body: str) -> str:
+    """
+    EN: Deliver email notification asynchronously via configured SMTP settings.
+    JA: 設定された SMTP 設定情報を用いてメール通知を非同期送信する。
+    """
     host = await _get_setting("alert_smtp_host", "")
     to_raw = await _get_setting("alert_smtp_to", "")
     if not host or not to_raw:
@@ -370,12 +384,9 @@ async def deliver(
     resolved_at: str = "",
     link: str = "",
 ) -> Dict[str, str]:
-    """[改修4] 指定チャネルへ通知を配送し、チャネルごとの結果を返す。
-
-    戻り値: {channel: "ok" | "not_configured" | "delivery_error" | "delivery_timeout"}
-    通知には重大度・サーバー・指標・現在値・閾値・発生時刻・復旧時刻・
-    分析画面へのリンクを含める (改修4)。
-    1 チャネルの失敗が他チャネルを妨げない (並行配送・例外隔離)。
+    """
+    EN: Dispatch alert notification across all specified channels with isolated error handling.
+    JA: 例外をチャネルごとに隔離しながら、指定された全チャネルへアラート通知を並行配送する。
     """
     text = await build_notification_text(
         kind,

@@ -1,30 +1,10 @@
-"""Players router - whitelist / ban / op / kick management
+"""
+EN: Minecraft players management router (whitelist, ban, OP, and kick).
+JA: Minecraftプレイヤー管理ルーター（ホワイトリスト、BAN、OP、キック管理）。
 
-[今回改修: サーバー機能単位の詳細権限制御]
-  - 参照系 (online / whitelist / banned) -> server.player.read
-  - キック                               -> server.player.kick
-  - BAN / BAN 解除                       -> server.player.ban
-  - OP 付与 / 剥奪                       -> server.player.op
-  - ホワイトリスト追加 / 削除            -> server.player.whitelist
-
-いずれのエンドポイントも require_server_permission により
-「permission key + サーバースコープ」の双方が検査されるため、
-UI の表示状態に関わらず API 直接実行は必ず拒否される。
-ハードコードされていた日本語メッセージは i18n キー形式に変更した。
-
-[AUDIT-06 修正] Bedrock (統合版) のコマンド非互換を解消:
-  旧実装はエディションを区別せず Java 版専用コマンド
-  (whitelist add / ban / op 等) をそのまま標準入力へ送っていた。
-  Bedrock Dedicated Server (BDS) ではコマンド体系が異なり、
-  実行してもエラーになるか無視されていた。
-  本修正では server.server_type == "bedrock" を判定し、以下のように分岐する:
-    - ホワイトリスト: ``whitelist`` → ``allowlist`` (add / remove とも)
-      ※ BDS 本体が allowlist.json を読むため、参照 API の読むファイルも
-        bedrock の場合は allowlist.json に切り替える。
-    - BAN / BAN 解除: 標準 BDS にはインゲームの ban コマンドが存在しないため、
-      コマンド送信は行わず 400 エラー (i18n キー) を返す。
-      (外部ツール / permissions.json 編集が必要なため)
-    - OP / DEOP / KICK: BDS にも存在するためそのまま送信する。
+All endpoints require specific server permissions validated by require_server_permission
+combined with server scope validation. Both Java Edition and Bedrock Dedicated Server (BDS)
+differences (e.g., allowlist vs whitelist, absence of in-game ban commands in BDS) are handled.
 """
 
 import json
@@ -42,18 +22,24 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter()
 
-# [今回追加] 機能権限 key (permission_service.INITIAL_PERMISSIONS と 1:1 対応)
+# EN: Granular player management permission keys mapped to permission_service.
+# JA: permission_service に対応するプレイヤー管理の機能権限キー。
 PLAYER_READ = "server.player.read"
 PLAYER_KICK = "server.player.kick"
 PLAYER_BAN = "server.player.ban"
 PLAYER_OP = "server.player.op"
 PLAYER_WHITELIST = "server.player.whitelist"
 
-# Bedrock (統合版) の server_type 識別子 (routers/servers.py の ALLOWED_SERVER_TYPES と一致)
+# EN: Bedrock Dedicated Server identifier matching allowed server types.
+# JA: 許可サーバータイプと一致する Bedrock Dedicated Server の識別子。
 _BEDROCK_TYPE = "bedrock"
 
 
 def _read_json(path: str) -> list:
+    """
+    EN: Safely read a JSON list from disk, returning an empty list on failure.
+    JA: ディスクから安全にJSONリストを読み出し、失敗時は空リストを返す。
+    """
     if os.path.exists(path):
         try:
             with open(path) as f:
@@ -64,7 +50,10 @@ def _read_json(path: str) -> list:
 
 
 async def _get_server(server_id: str, db: AsyncSession) -> MinecraftServer:
-    """サーバーを取得 (無ければ 404)。エディション判定に使う。"""
+    """
+    EN: Fetch Minecraft server entity by ID or raise HTTP 404.
+    JA: サーバーIDでサーバー実体を取得し、存在しない場合はHTTP 404を送出する。
+    """
     result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
     server = result.scalar_one_or_none()
     if not server:
@@ -73,11 +62,18 @@ async def _get_server(server_id: str, db: AsyncSession) -> MinecraftServer:
 
 
 def _is_bedrock(server: MinecraftServer) -> bool:
+    """
+    EN: Return True if the server is running Bedrock Dedicated Server.
+    JA: サーバーが Bedrock Dedicated Server で動作している場合に True を返す。
+    """
     return (server.server_type or "").lower() == _BEDROCK_TYPE
 
 
 def _whitelist_filename(server: MinecraftServer) -> str:
-    """ホワイトリスト JSON のファイル名。Bedrock は allowlist.json。"""
+    """
+    EN: Return whitelist filename (allowlist.json for Bedrock, whitelist.json for Java).
+    JA: ホワイトリストのファイル名を返す（Bedrock は allowlist.json、Java は whitelist.json）。
+    """
     return "allowlist.json" if _is_bedrock(server) else "whitelist.json"
 
 
@@ -87,14 +83,18 @@ async def online_players(
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission(PLAYER_READ))],
 ):
-    """ライブ list コマンドを優先し、失敗時はログへフォールバックする。"""
+    """
+    EN: Get online player list, prioritizing live query command and falling back to log parsing.
+    JA: オンラインプレイヤー一覧を取得する（ライブ照会コマンド優先、ログ解析へフォールバック）。
+    """
     proc = MinecraftManager.get(server_id)
     if not proc:
         return {"players": [], "count": 0, "source": "stopped"}
     names = await proc.get_online_player_names()
     if names is not None:
         return {"players": names, "count": len(names), "source": "live"}
-    # ログから参加・離脱をパース（簡易実装）
+    # EN: Parse join/leave events from process log buffer as fallback.
+    # JA: フォールバックとしてプロセスログバッファから参加・退出イベントを解析する。
     players = set()
     for line in proc.log_buffer:
         if "joined the game" in line:
@@ -116,8 +116,11 @@ async def get_whitelist(
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission(PLAYER_READ))],
 ):
+    """
+    EN: Retrieve configured whitelist entries from server directory.
+    JA: サーバーディレクトリからホワイトリスト設定エントリを取得する。
+    """
     server = await _get_server(server_id, db)
-    # [AUDIT-06] Bedrock は allowlist.json を読む
     data = _read_json(os.path.join(server.directory, _whitelist_filename(server)))
     return {"whitelist": data}
 
@@ -129,6 +132,10 @@ async def whitelist_add(
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission(PLAYER_WHITELIST))],
 ):
+    """
+    EN: Add a player to the whitelist, dispatching live console command or editing files directly.
+    JA: ホワイトリストにプレイヤーを追加する（起動中はコンソールコマンド送信、停止中はファイル直接編集）。
+    """
     server = await _get_server(server_id, db)
     proc = MinecraftManager.get(server_id)
     player = body.get("player", "").strip()
@@ -151,6 +158,10 @@ async def whitelist_remove(
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission(PLAYER_WHITELIST))],
 ):
+    """
+    EN: Remove a player from the whitelist via live command or file modification.
+    JA: プレイヤーをホワイトリストから削除する（起動中はコマンド送信、停止中はファイル直接編集）。
+    """
     server = await _get_server(server_id, db)
     proc = MinecraftManager.get(server_id)
     player = body.get("player", "").strip()
@@ -170,6 +181,10 @@ async def get_banned(
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission(PLAYER_READ))],
 ):
+    """
+    EN: Retrieve list of banned players from server directory.
+    JA: サーバーディレクトリからBANされたプレイヤー一覧を取得する。
+    """
     server = await _get_server(server_id, db)
     data = _read_json(os.path.join(server.directory, "banned-players.json"))
     return {"banned": data}
@@ -182,9 +197,13 @@ async def ban_player(
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission(PLAYER_BAN))],
 ):
+    """
+    EN: Ban a player from the server, rejecting if running Bedrock (unsupported in standard BDS).
+    JA: プレイヤーをBANする（標準 BDS ではインゲーム BAN が非対応のため明示的に拒否）。
+    """
     server = await _get_server(server_id, db)
-    # [AUDIT-06] 標準 BDS にはインゲームの ban コマンドが存在しないため、
-    # 送信しても無視される。ここで明示的に拒否する (i18n キーで通知)。
+    # EN: Bedrock Dedicated Server does not support in-game ban command; reject explicitly.
+    # JA: Bedrock Dedicated Server はインゲーム BAN コマンドを持たないため明示的に拒否する。
     if _is_bedrock(server):
         raise HTTPException(400, detail="i18n:players_api.ban_not_supported_bedrock")
     player = body.get("player", "").strip()
@@ -205,8 +224,11 @@ async def unban_player(
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission(PLAYER_BAN))],
 ):
+    """
+    EN: Remove ban for a player, rejecting if running Bedrock.
+    JA: プレイヤーのBANを解除する（Bedrock の場合は非対応のため拒否）。
+    """
     server = await _get_server(server_id, db)
-    # [AUDIT-06] Bedrock では pardon も存在しないため拒否
     if _is_bedrock(server):
         raise HTTPException(400, detail="i18n:players_api.ban_not_supported_bedrock")
     player = body.get("player", "").strip()
@@ -227,6 +249,10 @@ async def op_player(
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission(PLAYER_OP))],
 ):
+    """
+    EN: Grant operator privileges to a player.
+    JA: プレイヤーにサーバーオペレーター（OP）権限を付与する。
+    """
     server = await _get_server(server_id, db)
     player = body.get("player", "").strip()
     proc = MinecraftManager.get(server_id)
@@ -246,6 +272,10 @@ async def deop_player(
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission(PLAYER_OP))],
 ):
+    """
+    EN: Revoke operator privileges from a player.
+    JA: プレイヤーからサーバーオペレーター（OP）権限を剥奪する。
+    """
     server = await _get_server(server_id, db)
     player = body.get("player", "").strip()
     proc = MinecraftManager.get(server_id)
@@ -264,8 +294,12 @@ async def kick_player(
     body: dict,
     current_user: Annotated[User, Depends(require_server_permission(PLAYER_KICK))],
 ):
-    # [F-004] KICK はオフライン時に意味を持たない (永続化対象ではない) ため、
-    # 停止中は applied="skipped" を返し、UI 側で「実行不要」を明示する。
+    """
+    EN: Kick a player from an active server. Skipped if the server is stopped.
+    JA: 起動中サーバーからプレイヤーをキックする（停止中は不要なためスキップ）。
+    """
+    # EN: Kicking is an in-memory transient action without persistence; return skipped if stopped.
+    # JA: キックは揮発性のセッション切断操作であり永続化対象外のため、停止中はスキップを返す。
     proc = MinecraftManager.get(server_id)
     if proc:
         reason = body.get("reason", "")

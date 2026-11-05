@@ -1,57 +1,10 @@
 """
-SQLAlchemy データモデル定義。
-
-[今回追加: グループ管理 / 委任管理]
-  ・Usergroup / GroupMember / GroupRole / GroupPermissionGrant の 4 モデルを新規追加。
-    - Usergroup: 複数ユーザーをまとめて管理するグループ。
-    - GroupMember: グループ × ユーザー (多対多)。
-    - GroupRole: グループ × ロール (多対多)。グループにロールを付与すると、
-      グループの全メンバーがそのロールの権限を「グループ由来」として得る。
-    - GroupPermissionGrant: グループ単位の個別権限 (allow / deny)。
-      server_id / expires_at / reason を持ち、ユーザー単位の
-      UserPermissionGrant と同一のセマンティクスで合成される。
-  ・DelegationRule を新規追加。中間管理者 (delegatee) への「限定委任」を表現する。
-    - granter_id: 委任元 (通常は管理者)
-    - delegatee_id: 委任先 (中間管理者)
-    - max_permission_level: 管理可能ユーザーの最大権限レベル
-      (数値が小さいほど強いため、指定値より小さいレベルのユーザーは管理不可)
-    - allowed_role_ids: 付与可能ロールの制限 (JSON 配列文字列)
-    - allowed_permission_keys: 付与可能 permission の制限 (JSON 配列文字列)
-    - allowed_server_ids: 管理可能サーバー範囲の制限
-      ("*" = 全サーバー、それ以外は JSON 配列文字列)
-    実効権限への合成・委任範囲チェックは
-    services/permission_service.py / services/delegation_service.py に集約する。
-
-[今回修正: ロール管理基盤]
-  ・Role / Permission / RolePermission / UserRole の 4 モデルを新規追加。
-    - Role: 名称付きロール。description / is_system_role / created_at / updated_at を保持。
-      is_system_role=True のロールは (system) 系のシステムロールで、DB 削除禁止。
-    - Permission: 権限キー (resource.action 形式)。初期セット (user.read, role.read 等)。
-    - RolePermission: Role × Permission の中間テーブル (多対多)。
-    - UserRole: User × Role の中間テーブル (多対多。ユーザーは複数ロールを持てる)。
-  ・既存の User.role (\"admin\" / \"user\") は「基本区分」として残置し、既存のログイン・
-    ユーザー管理・require_admin 依存 API を壊さない。
-    新しい権限判定 (permission key) は User.roles → RolePermission 経由で行う。
-  ・システムロール \"admin\" は既存 admin ユーザーへ自動割り当て・削除禁止で運用する。
-
-[今回改修: サーバー単位アクセス制御]
-  ・RoleServerScope (ロール → 「アクセス可能なサーバー」) を唯一の正式仕様とする。
-    ユーザー個別スコープ (User.allowed_servers) は廃止した (権限評価には参照しない)。
-    ※ 既存 DB との互換のためカラム自体は残置するが、サービス層からの参照は削除済み。
-
-[今回改修: ユーザー単位個別権限 (permission grant)]
-  ・UserPermissionGrant を新規追加。ロールでは表現できない例外対応として、
-    ユーザーへ permission key を直接 allow / deny できる。
-    - effect: "allow" / "deny" (deny は allow より優先)
-    - server_id: NULL = 全サーバー (グローバル)。サーバー依存キーに対して
-      特定サーバーのみに限定した例外を表現できる。
-    - expires_at: NULL = 無期限。期限切れの grant は評価対象外 (fail-safe)。
-    - reason: 監査・管理上の理由メモ。
-    実効権限の合成は services/permission_service.py に集約する。
-
-[過去修正]
-  ・ServerTag / DiscordCredentialSet モデル (既存維持)
-  ・User.permission_level / updated_at / token_invalid_before (既存維持)
+EN: SQLAlchemy declarative ORM data models for SectorTail.
+    Defines database schema for users, roles, permissions, servers, backups,
+    metrics telemetry, alerting, and import sessions.
+JA: SectorTail の SQLAlchemy 宣言的 ORM データモデル定義。
+    ユーザー、ロール、権限、サーバー、バックアップ、メトリクステレメトリ、
+    アラート、およびインポートセッションのスキーマを定義する。
 """
 
 import uuid
@@ -64,10 +17,18 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 
 def utcnow():
+    """
+    EN: Return current UTC datetime with timezone awareness.
+    JA: タイムゾーン情報を持つ現在の UTC 日時を返す。
+    """
     return datetime.now(timezone.utc)
 
 
 class User(Base):
+    """
+    EN: Application user entity storing authentication credentials, role, preferences, and security state.
+    JA: 認証資格情報、基本ロール、表示設定、およびセキュリティ状態を保持するアプリケーションユーザー。
+    """
     __tablename__ = "users"
     id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     username: Mapped[str] = mapped_column(String(64), unique=True, index=True)
@@ -75,9 +36,8 @@ class User(Base):
     display_name: Mapped[str] = mapped_column(String(64), default="")
     role: Mapped[str] = mapped_column(String(16), default="user")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
-    # [今回改修] ユーザー個別スコープは廃止。アクセス可能なサーバーは
-    # ロール単位 (RoleServerScope) のみで管理する。
-    # 既存 DB との互換のためカラムは残置するが、権限評価からは参照しない。
+    # EN: Legacy user-level server scope; access control is centralized on RoleServerScope.
+    # JA: 従来のユーザー個別サーバースコープ（アクセス制御は RoleServerScope に一元化）。
     allowed_servers: Mapped[str] = mapped_column(Text, default="*")
     language_preference: Mapped[str] = mapped_column(String(16), default="", server_default="")
     # [既存] 権限レベル。1..100 の整数で、小さいほど強い権限。
@@ -90,21 +50,19 @@ class User(Base):
     # [既存] セッション失効基準時刻。これより前に発行 (iat) された JWT は
     # get_current_user で拒否される。disabled 化 / パスワード変更時に更新する。
     token_invalid_before: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    # [今回追加: MFA / 再認証] TOTP シークレット (Fernet 暗号化して保存) と有効フラグ。
-    # 平文のシークレットは DB に保存しない (services/mfa_service.py 参照)。
+    # EN: Two-factor authentication (TOTP) encrypted secret and enabled flag.
+    # JA: 二要素認証（TOTP）の暗号化シークレットおよび有効フラグ。
     mfa_secret: Mapped[str] = mapped_column(Text, default="", server_default="")
     mfa_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
-    # [今回追加: MFA 運用区分] "required" (必須) / "optional" (任意) / "disabled" (不要)。
-    # ログイン時の MFA 強制 / 案内表示の判定に使用する (routers/auth.py 参照)。
-    # 管理者の初回ログイン時の必須登録は廃止し、全ユーザーが区分に従う。
+    # EN: MFA enforcement policy: "required", "optional", or "disabled" (defaults to "optional").
+    # JA: MFA 運用区分: "required" (必須)、"optional" (任意)、"disabled" (不要)。
     mfa_policy: Mapped[str] = mapped_column(String(16), default="optional", server_default="optional")
-    # [今回追加: MFA 案内の再表示制御] True の間はログイン時の MFA 設定案内を
-    # 表示しない (ログイン画面の「次回から表示しない」チェックで設定)。
-    # セキュリティ設定画面から自分で False に戻せば再び案内が表示される。
+    # EN: Flag controlling dismissal of login MFA setup guidance prompts.
+    # JA: ログイン時の MFA 設定案内プロンプトの非表示状態フラグ。
     mfa_setup_dismissed: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     audit_logs = relationship("AuditLog", back_populates="user", lazy="select")
-    # [今回追加] ユーザーに割り当てられたロール群 (多対多)。
-    # cascade で UserRole レコードのみ削除、Role 実体は保持する。
+    # EN: Many-to-many relationship links between user and assigned roles.
+    # JA: ユーザーと割り当てられたロールとの多対多リレーションシップ。
     role_links = relationship(
         "UserRole",
         back_populates="user",
@@ -114,12 +72,9 @@ class User(Base):
 
 
 class Role(Base):
-    """[今回追加] ロール。ユーザーに複数割り当てられる権限グループ。
-
-    ・is_system_role=True のロールはシステム定義。UI / API から削除できない。
-      name の変更もサービス層でブロックする (システムロール名は権限判定の基盤)。
-    ・description は任意説明。
-    ・作成 / 更新日時は監査表示用。
+    """
+    EN: Named role entity grouping permissions assigned to users or user groups.
+    JA: ユーザーまたはグループへ割り当て可能な権限を束ねる名称付きロール。
     """
 
     __tablename__ = "roles"
@@ -146,12 +101,9 @@ class Role(Base):
 
 
 class Permission(Base):
-    """[今回追加] 権限キー (permission key)。
-
-    ・resource.action 形式で保持する (例: user.read, role.update)。
-    ・初期セットは services/permission_service.INITIAL_PERMISSIONS で定義。
-      DB は起動時 (create_default_permissions) にシード投入する。
-    ・未登録 permission は「拒否」を基本とする (permission_service.user_has_permission)。
+    """
+    EN: Granular permission key (e.g. server.read, user.write) assigned to roles or granted directly.
+    JA: ロールまたは個別付与に割り当てられる粒度の細かい権限キー（例: server.read, user.write）。
     """
 
     __tablename__ = "permissions"
@@ -170,7 +122,10 @@ class Permission(Base):
 
 
 class RolePermission(Base):
-    """[今回追加] Role × Permission の中間テーブル (多対多)。"""
+    """
+    EN: Many-to-many junction entity associating roles with permission keys.
+    JA: ロールと権限キーを関連付ける多対多の中間エンティティ。
+    """
 
     __tablename__ = "role_permissions"
     __table_args__ = (UniqueConstraint("role_id", "permission_id", name="uq_role_permissions_role_perm"),)
@@ -184,10 +139,9 @@ class RolePermission(Base):
 
 
 class UserRole(Base):
-    """[今回追加] User × Role の中間テーブル (多対多)。
-
-    ・同一ユーザーに同じロールを二重付与しないよう (user_id, role_id) にユニーク制約。
-    ・User / Role どちらの削除に対しても CASCADE で紐付けを掃除する。
+    """
+    EN: Many-to-many junction entity associating users with assigned roles.
+    JA: ユーザーと割り当てられたロールを関連付ける多対多の中間エンティティ。
     """
 
     __tablename__ = "user_roles"
@@ -202,6 +156,10 @@ class UserRole(Base):
 
 
 class MinecraftServer(Base):
+    """
+    EN: Minecraft server instance configuration, process state, resource limits, and network ports.
+    JA: Minecraft サーバーインスタンスの設定、プロセス状態、リソース制限、およびネットワークポート。
+    """
     __tablename__ = "minecraft_servers"
     id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     name: Mapped[str] = mapped_column(String(128))
@@ -234,12 +192,8 @@ class MinecraftServer(Base):
     discord_channel_id: Mapped[str] = mapped_column(String(64), default="")
     discord_bot_token: Mapped[str] = mapped_column(String(128), default="")
     dynmap_url: Mapped[str] = mapped_column(String(256), default="")
-    # [TSK-06] RCON 連携設定 (Java 版のみ。Bedrock では保持のみで無視される)。
-    # rcon_password は core.crypto.encrypt_str (Fernet) で暗号化して保持する
-    # (平文保存禁止。discord_bot_token 等と同じ取り扱い)。
-    # rcon_port: None = 未設定 (既定 25575 として同期される)。
-    # [TSK-02] RCON の既定を無効 (false) に変更。新規行の既定のみに効き、
-    # 既存レコードの値は変更しない (非破壊・後方互換)。
+    # EN: RCON integration settings for Java edition servers (null falls back to server.properties).
+    # JA: Java 版向け RCON 連携設定（NULL の場合は server.properties の設定値にフォールバック）。
     rcon_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     rcon_port: Mapped[int | None] = mapped_column(Integer, nullable=True)
     rcon_password: Mapped[str] = mapped_column(String(128), default="", server_default="")
@@ -266,6 +220,10 @@ class MinecraftServer(Base):
 
 
 class ServerTag(Base):
+    """
+    EN: Tag label entity for organizing, filtering, and categorizing Minecraft servers.
+    JA: Minecraft サーバーの分類・検索・整理を行うためのタグエンティティ。
+    """
     __tablename__ = "server_tags"
     __table_args__ = (UniqueConstraint("server_id", "name", name="uq_server_tags_server_name"),)
     id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
@@ -277,6 +235,10 @@ class ServerTag(Base):
 
 
 class DiscordCredentialSet(Base):
+    """
+    EN: Discord integration credential set storing webhook URLs or bot tokens with scope isolation.
+    JA: スコープ分離された Webhook URL または Bot トークンを保管する Discord 認証情報セット。
+    """
     __tablename__ = "discord_credential_sets"
     __table_args__ = (UniqueConstraint("scope", "server_id", "name", name="uq_discord_cred_scope_server_name"),)
     id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
@@ -298,16 +260,15 @@ class DiscordCredentialSet(Base):
     server = relationship("MinecraftServer", back_populates="discord_credentials")
 
 
-# [今回改修: 残骸削除] 未使用モデル StorageConfig (storage_configs テーブル) を削除。
-# バックアップ保存先は BackupProfile.storage_targets (JSON テキスト) に埋め込んで
-# 管理する仕様に一本化されており、本テーブルに対する CRUD ルーターは存在しなかった。
-# ・BackupProfile.storage_id は外部キー制約なしのプレーンな文字列カラムへ変更し、
-#   削除済みテーブルへの dangling 参照を解消する。
-# ・既存 DB 内の storage_configs テーブル自体は起動時 (database.py) に
-#   DROP TABLE IF EXISTS で削除する (SQLite 互換のため)。
+# EN: Legacy storage configs table was eliminated; storage targets are stored in BackupProfile.storage_targets.
+# JA: 保管先情報は BackupProfile.storage_targets に一元管理される。
 
 
 class BackupProfile(Base):
+    """
+    EN: Backup configuration profile defining target paths, compression, and retention policies.
+    JA: 対象パス、圧縮形式、および保持世代ポリシーを定義するバックアッププロファイル。
+    """
     __tablename__ = "backup_profiles"
     id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     server_id: Mapped[str] = mapped_column(String, ForeignKey("minecraft_servers.id"))
@@ -326,8 +287,8 @@ class BackupProfile(Base):
     storage_path: Mapped[str] = mapped_column(String(512), default="")
     storage_targets: Mapped[str] = mapped_column(Text, default="[]")
     retry_limit: Mapped[int] = mapped_column(Integer, default=2)
-    # [今回改修] StorageConfig モデル削除に伴い、外部キー制約なしの
-    # プレーンな文字列カラムへ変更 (既存行の値はそのまま保持される)。
+    # EN: Retained storage config identifier column without foreign key constraint.
+    # JA: 外部キー制約を持たない通常の文字列カラムとして維持されたストレージ構成識別子。
     storage_id: Mapped[str | None] = mapped_column(String, nullable=True)
     encryption_password: Mapped[str] = mapped_column(String(256), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
@@ -335,6 +296,10 @@ class BackupProfile(Base):
 
 
 class Backup(Base):
+    """
+    EN: Point-in-time server backup snapshot record storing archive metadata and storage location.
+    JA: アーカイブメタデータおよび保管先パスを記録する時点サーバーバックアップスナップショット。
+    """
     __tablename__ = "backups"
     id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     server_id: Mapped[str] = mapped_column(String, ForeignKey("minecraft_servers.id"))
@@ -354,6 +319,10 @@ class Backup(Base):
 
 
 class SchedulerProfile(Base):
+    """
+    EN: Automation schedule profile defining cron rules, condition guards, and execution actions.
+    JA: Cron 規則、実行条件ガード、および実行アクションを定義する自動化スケジュールプロファイル。
+    """
     __tablename__ = "scheduler_profiles"
     id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     server_id: Mapped[str | None] = mapped_column(String, ForeignKey("minecraft_servers.id"), nullable=True)
@@ -368,6 +337,10 @@ class SchedulerProfile(Base):
 
 
 class Notification(Base):
+    """
+    EN: Persistent notification record displayed in user notification center.
+    JA: ユーザー通知センターに表示される永続通知レコード。
+    """
     __tablename__ = "notifications"
     id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     user_id: Mapped[str | None] = mapped_column(String, ForeignKey("users.id"), nullable=True)
@@ -384,6 +357,10 @@ class Notification(Base):
 
 
 class ScheduledTask(Base):
+    """
+    EN: Scheduled server task execution record.
+    JA: スケジュールされたサーバータスクの実行レコード。
+    """
     __tablename__ = "scheduled_tasks"
     id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     server_id: Mapped[str | None] = mapped_column(String, ForeignKey("minecraft_servers.id"), nullable=True)
@@ -398,16 +375,9 @@ class ScheduledTask(Base):
 
 
 class ServerMetric(Base):
-    """[今回改修: 監査 Phase0 / 改修1〜4] server_metrics スキーマ再設計。
-
-    - 数値指標 (cpu_percent / memory_mb / player_count / tps / mspt / tick_lag_ms)
-      は全て nullable。取得不能なら NULL とし、値 0 と欠測を区別する。
-    - sampled_at (計測開始 UTC) / collected_at (保存確定 UTC) / duration_ms を
-      分離保持する。旧カラム timestamp は後方互換のため保持し、sampled_at と同値を書く。
-    - server_state / collection_status / error_code / error_message / tps_status
-      を追加し、稼働状態・失敗理由・TPS 非対応を分析側で表現できるようにする。
-    - (server_id, sampled_at) の複合一意制約で重複サンプルを防ぐ。
-      timestamp と (server_id, sampled_at) にインデックスを付与する。
+    """
+    EN: Periodic server performance telemetry record storing CPU, memory, TPS, and player count metrics.
+    JA: CPU、メモリ、TPS、プレイヤー数等の周期的サーバーパフォーマンス指標を記録するメトリクス。
     """
 
     __tablename__ = "server_metrics"
@@ -425,24 +395,24 @@ class ServerMetric(Base):
     tps: Mapped[float | None] = mapped_column(Float, nullable=True)
     mspt: Mapped[float | None] = mapped_column(Float, nullable=True)
     tick_lag_ms: Mapped[float | None] = mapped_column(Float, nullable=True)
-    # [今回追加: 監査 Phase1 / ダッシュボード改修] 拡張指標。
-    # 全て nullable。取得不能なら NULL + 各 *_status で理由を表現する (捏造しない)。
-    player_max: Mapped[int | None] = mapped_column(Integer, nullable=True)  # C-13
-    host_cpu_percent: Mapped[float | None] = mapped_column(Float, nullable=True)  # 改修3
-    host_memory_percent: Mapped[float | None] = mapped_column(Float, nullable=True)  # 改修3
-    disk_used_percent: Mapped[float | None] = mapped_column(Float, nullable=True)  # 改修4
+    # EN: Extended performance telemetry metrics (nullable; missing telemetry recorded in status flags).
+    # JA: 拡張パフォーマンス指標（nullable。取得不能時は status フラグに理由を記録）。
+    player_max: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    host_cpu_percent: Mapped[float | None] = mapped_column(Float, nullable=True)
+    host_memory_percent: Mapped[float | None] = mapped_column(Float, nullable=True)
+    disk_used_percent: Mapped[float | None] = mapped_column(Float, nullable=True)
     disk_free_mb: Mapped[float | None] = mapped_column(Float, nullable=True)
     disk_read_kbps: Mapped[float | None] = mapped_column(Float, nullable=True)
     disk_write_kbps: Mapped[float | None] = mapped_column(Float, nullable=True)
     net_sent_kbps: Mapped[float | None] = mapped_column(Float, nullable=True)
     net_recv_kbps: Mapped[float | None] = mapped_column(Float, nullable=True)
     io_wait_percent: Mapped[float | None] = mapped_column(Float, nullable=True)
-    entity_count: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 改修5
+    entity_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
     tile_entity_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
     world_size_mb: Mapped[float | None] = mapped_column(Float, nullable=True)
     loaded_chunks_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    # [第7回追加: 監査 F-14/F-16] JVM / ワールド高度指標 (JMX / RCON / プラグイン連携)。
-    # 全て nullable。取得不能は NULL + jvm_status / jvm_error_code で理由を表現する。
+    # EN: Advanced JVM and world telemetry collected via JMX, RCON, or monitoring bridge (nullable).
+    # JA: JMX、RCON、または監視ブリッジ経由で収集される高度 JVM / ワールド指標（nullable）。
     jvm_heap_used_mb: Mapped[float | None] = mapped_column(Float, nullable=True)
     jvm_heap_max_mb: Mapped[float | None] = mapped_column(Float, nullable=True)
     gc_time_ms: Mapped[float | None] = mapped_column(Float, nullable=True)
@@ -465,6 +435,10 @@ class ServerMetric(Base):
 
 
 class AuditLog(Base):
+    """
+    EN: Immutable audit trail record logging administrative actions, authentication events, and system changes.
+    JA: 管理操作、認証イベント、およびシステム変更を記録する改ざん防止監査ログレコード。
+    """
     __tablename__ = "audit_logs"
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     user_id: Mapped[str | None] = mapped_column(String, ForeignKey("users.id"), nullable=True)
@@ -484,17 +458,9 @@ class AuditLog(Base):
 
 
 class RoleServerScope(Base):
-    """[今回追加] ロール単位のサーバーアクセススコープ。
-
-    ・allow_all=True (server_id=NULL) の 1 行で「全サーバー許可」を表現する。
-    ・allow_all=False の行は server_id 単位の個別許可を表す (複数行で複数サーバー)。
-    ・レコードが 0 件のロールは「アクセスなし」(fail-safe: 未設定なら拒否)。
-    ・[今回改修] ユーザーのアクセス可能サーバーはロールスコープの和集合のみで
-      評価する (permission_service.allowed_server_ids)。
-      ユーザー個別スコープ (users.allowed_servers) は廃止した。
-    ・サーバー依存権限は「権限を許可し、かつ対象サーバーをスコープに含むロール」
-      が 1 つ以上ある場合のみ許可される (user_has_server_permission)。
-    ・Role 削除時は CASCADE で紐付けを掃除する。
+    """
+    EN: Server-level access scope granting a role access to specific Minecraft server instances.
+    JA: 特定の Minecraft サーバーインスタンスに対するアクセスをロールへ許可するサーバー単位スコープ。
     """
 
     __tablename__ = "role_server_scopes"
@@ -513,22 +479,9 @@ class RoleServerScope(Base):
 
 
 class UserPermissionGrant(Base):
-    """[今回追加] ユーザー単位の個別権限 (permission grant)。
-
-    ロールでは表現できない例外対応として、ユーザーへ permission key を
-    直接 allow / deny するためのモデル。
-
-    ・effect: "allow" / "deny"。deny は allow より優先される
-      (services/permission_service.py の実効権限評価参照)。
-    ・server_id: NULL = 全サーバー (グローバル) を意味する。サーバー依存の
-      permission key に対し、特定サーバーのみの例外を表現できる。
-      サーバー非依存キーでは UI / API ともに NULL のみ許可する (fail-safe)。
-    ・expires_at: NULL = 無期限。期限切れの grant は実効権限評価から除外される。
-    ・reason: 監査・運用管理のための理由メモ (任意)。
-    ・同一ユーザー / キー / スコープに対して 1 レコードのみ保持する
-      (uq_user_permission_grants_user_key_server)。
-    ・User / MinecraftServer 削除時は CASCADE で紐付けを掃除する。
-      (Permission は削除されない前提だが、万一削除された場合も CASCADE)。
+    """
+    EN: Direct user-level permission grant or denial with optional server scope and expiration time.
+    JA: サーバー限定スコープおよび有効期限を付与可能なユーザー個別権限（allow / deny）。
     """
 
     __tablename__ = "user_permission_grants"
@@ -561,7 +514,8 @@ class UserPermissionGrant(Base):
     )
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     reason: Mapped[str] = mapped_column(String(512), default="", server_default="")
-    # [今回追加] 失効前通知の送信日時 (NULL = 未通知)。二重通知防止用。
+    # EN: Timestamp of pre-expiration notification dispatch (null when not yet notified).
+    # JA: 失効前通知の送信日時タイムスタンプ（未通知時は NULL）。
     notified_expiry_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
@@ -572,6 +526,10 @@ class UserPermissionGrant(Base):
 
 
 class AppSetting(Base):
+    """
+    EN: Persistent key-value application setting record.
+    JA: 永続化されたキー・値ペアのアプリケーション全体設定レコード。
+    """
     __tablename__ = "app_settings"
     key: Mapped[str] = mapped_column(String(128), primary_key=True)
     value: Mapped[str] = mapped_column(Text, default="")
@@ -579,13 +537,9 @@ class AppSetting(Base):
 
 
 class Usergroup(Base):
-    """[今回追加] ユーザーグループ。
-
-    複数ユーザーをまとめて管理するためのグループ。
-    グループには「ロール」と「個別権限 (allow / deny)」を付与でき、
-    そのグループに属する全ユーザーが「グループ由来」の権限を得る。
-    実効権限はロール由来 + グループ由来 + 個別由来を合成して評価する
-    (services/permission_service.py 参照)。
+    """
+    EN: User group entity organizing multiple users for consolidated role and permission management.
+    JA: ロールおよび権限の一括管理のために複数ユーザーをまとめるグループ。
     """
 
     __tablename__ = "usergroups"
@@ -617,7 +571,10 @@ class Usergroup(Base):
 
 
 class GroupMember(Base):
-    """[今回追加] グループ × ユーザーの中間テーブル (多対多)。"""
+    """
+    EN: Many-to-many junction entity associating users with user groups.
+    JA: ユーザーとユーザーグループを関連付ける多対多の中間エンティティ。
+    """
 
     __tablename__ = "group_members"
     __table_args__ = (UniqueConstraint("group_id", "user_id", name="uq_group_members_group_user"),)
@@ -639,11 +596,9 @@ class GroupMember(Base):
 
 
 class GroupRole(Base):
-    """[今回追加] グループ × ロールの中間テーブル (多対多)。
-
-    グループにロールを付与すると、グループの全メンバーがそのロールが持つ
-    permission を「グループ由来」として取得する。サーバー依存権限は
-    そのロールの「アクセス可能なサーバー」(RoleServerScope) の範囲内でのみ有効。
+    """
+    EN: Many-to-many junction entity associating user groups with assigned roles.
+    JA: ユーザーグループと割り当てられたロールを関連付ける多対多の中間エンティティ。
     """
 
     __tablename__ = "group_roles"
@@ -666,15 +621,9 @@ class GroupRole(Base):
 
 
 class GroupPermissionGrant(Base):
-    """[今回追加] グループ単位の個別権限 (permission grant)。
-
-    ロール単位では表現できない例外対応として、グループへ permission key を
-    直接 allow / deny できる。ユーザー単位の UserPermissionGrant と同一ルール:
-      - effect: "allow" / "deny"。deny は allow より優先される。
-      - server_id: NULL = 全サーバー (グローバル)。サーバー依存キーのみ指定可。
-      - expires_at: NULL = 無期限。期限切れ grant は評価対象外 (fail-safe)。
-      - reason: 監査・管理上の理由メモ。
-    同一グループ / キー / スコープに対して 1 レコードのみ保持する。
+    """
+    EN: Group-level direct permission grant or denial inherited by all group members.
+    JA: 全メンバーに継承されるグループ単位の個別権限（allow / deny）。
     """
 
     __tablename__ = "group_permission_grants"
@@ -706,7 +655,8 @@ class GroupPermissionGrant(Base):
     )
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     reason: Mapped[str] = mapped_column(String(512), default="", server_default="")
-    # [今回追加] 失効前通知の送信日時 (NULL = 未通知)。二重通知防止用。
+    # EN: Timestamp of pre-expiration notification dispatch (null when not yet notified).
+    # JA: 失効前通知の送信日時タイムスタンプ（未通知時は NULL）。
     notified_expiry_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
@@ -717,24 +667,9 @@ class GroupPermissionGrant(Base):
 
 
 class DelegationRule(Base):
-    """[今回追加] 中間管理者への限定委任ルール。
-
-    委任元 (granter) が委任先 (delegatee) に対し、ユーザー管理操作の範囲を
-    限定して委任する。delegatee は本ルールの範囲内でのみ
-    ・ユーザーの作成 / 編集 / 削除 / パスワード変更
-    ・ロール割り当て
-    ・個別権限 (permission grant) の付与
-    を実行できる (services/delegation_service.py が一元チェック)。
-
-    - max_permission_level: 管理可能ユーザーの最大 permission_level。
-      数値が小さいほど強いため、delegatee が管理できるのは
-      permission_level >= max_permission_level のユーザーのみ。
-    - allowed_role_ids: 付与可能なロール ID の JSON 配列 (空 = ロール付与禁止)。
-    - allowed_permission_keys: 付与可能な permission key の JSON 配列
-      (空 = 個別権限付与禁止)。
-    - allowed_server_ids: 管理可能サーバー範囲。"*" = 全サーバー、
-      それ以外はサーバー ID の JSON 配列。
-    - 委任先は「自分が持たない権限を他者へ付与できない」制約も常に受ける。
+    """
+    EN: Scoped administrative delegation rule granting restricted delegation rights to intermediate admins.
+    JA: 中間管理者への限定的な管理権限の委任を定義する委任ルール。
     """
 
     __tablename__ = "delegation_rules"
@@ -762,14 +697,9 @@ class DelegationRule(Base):
 
 
 class OAuthClientSecret(Base):
-    """[F-013] セルフホスト型 OAuth アプリの client_id / client_secret 保管庫。
-
-    Google Drive / OneDrive / Dropbox 連携用の OAuth アプリ認証情報を
-    バックエンド DB のみに保持し、フロントエンドには client_secret を
-    渡さない設計とする。client_secret は core/crypto.py の対称暗号
-    (SECRET_KEY 派生 Fernet 鍵) で暗号化して保存する。
-    プロバイダ (google_drive / onedrive / dropbox) ごとに 1 レコード。
-    参照は OAuth コールバック / リフレッシュ時にバックエンド内でのみ行う。
+    """
+    EN: Vault storing self-hosted OAuth client ID and encrypted client secret for third-party services.
+    JA: 外部連携向けセルフホスト型 OAuth クライアント ID および暗号化シークレットの保管庫。
     """
 
     __tablename__ = "oauth_client_secrets"
@@ -782,16 +712,9 @@ class OAuthClientSecret(Base):
 
 
 class UserSession(Base):
-    """[今回追加] アクティブセッション (発行済み JWT) のレジストリ。
-
-    ログイン成功時に発行した JWT の jti を記録し、以下を実現する:
-      - セッション一覧 (自分のログイン中端末の表示)
-      - 他端末ログアウト (jti 単位 / 一括の失効)
-      - 権限変更時のセッション失効 (レコード全削除 = 全端末の強制ログアウト)
-
-    失効判定は core/security.py の get_current_user が毎リクエスト行う。
-    既存の users.token_invalid_before 方式と併用 (二重防御)。
-    管理ロジックは services/session_registry.py に集約する。
+    """
+    EN: Registry of active JWT sessions enabling token tracking, revocation, and concurrent session limits.
+    JA: トークン追跡、失効処理、および同時セッション数制限を可能にするアクティブセッションレジストリ。
     """
 
     __tablename__ = "user_sessions"
@@ -806,9 +729,8 @@ class UserSession(Base):
     jti: Mapped[str] = mapped_column(String(64), index=True)
     ip_address: Mapped[str] = mapped_column(String(64), default="", server_default="")
     user_agent: Mapped[str] = mapped_column(String(256), default="", server_default="")
-    # [今回追加: アクティブセッション管理拡張] User-Agent から解析した
-    # 端末 / OS / ブラウザ情報と、IP アドレスから推定した概算地域コード。
-    # いずれも pure Python で解析するため Windows / Ubuntu / Termux で同一に動作する。
+    # EN: Client device, operating system, browser, and approximate geographical region.
+    # JA: クライアント端末、OS、ブラウザ情報、および概算地域コード。
     device_info: Mapped[str] = mapped_column(String(64), default="", server_default="")
     os_info: Mapped[str] = mapped_column(String(64), default="", server_default="")
     browser_info: Mapped[str] = mapped_column(String(64), default="", server_default="")
@@ -823,23 +745,9 @@ class UserSession(Base):
 
 
 class AlertRule(Base):
-    """[第4回追加: 監査 Phase2 / 改修1, 2, 3] サーバー単位の閾値アラートルール。
-
-    - server_id: NULL = 全サーバー対象のグローバルルール。
-    - metric: alert_engine.SUPPORTED_METRICS のいずれか (cpu_percent / memory_mb /
-      tps / mspt / player_count / disk_free_mb / uptime_percent /
-      collection_delay_ms / missing_rate_percent)。
-    - operator / threshold: 発火条件。recover_threshold は発火と分離した
-      復旧閾値 (ヒステリシス)。NULL = alert_engine が方向に応じた既定値を使う。
-    - duration_seconds: 「N 秒継続」の持続時間条件 (0 = 即時)。
-    - cooldown_seconds / renotify_interval_seconds / max_notifications:
-      通知嵐防止のための再通知制御。
-    - channels: 通知チャネルの JSON 配列文字列 (web / discord / email / webhook)。
-    - schedule_config: 評価スケジュールの JSON ({"enabled":bool,
-      "start_minute":int|null,"end_minute":int|null,"weekdays":[0-6]|null})。
-      時刻は UTC 基準 (DST の影響を排除するため)。
-    - action_config: 自動対応の JSON ({"action":"none|warning|backup_proposal|
-      restart_proposal"})。破壊的操作は提案型のみで、自動再起動は行わない。
+    """
+    EN: Metric threshold alerting rule defining evaluation conditions, duration, and severity.
+    JA: 評価条件、継続時間、および重大度を定義するメトリクス閾値アラートルール。
     """
 
     __tablename__ = "alert_rules"
@@ -873,14 +781,9 @@ class AlertRule(Base):
 
 
 class AlertIncident(Base):
-    """[第4回追加: 監査 Phase2 / 改修5] アラートのインシデント履歴。
-
-    - status: open / acknowledged / in_progress / resolved / suppressed。
-    - 発火時刻 fired_at・復旧時刻 resolved_at は UTC 保存。
-    - notify_count / last_notified_at で再通知間隔・最大通知数を制御する。
-    - detail: 直近の評価結果 (eval_status / current_value / 配送結果) の JSON。
-      エンジンが再起動後もここから発火状態を復元できる (改修8)。
-    - 担当者 assignee_id・確認者 acknowledged_by・解決者 resolved_by を保持する。
+    """
+    EN: Incident lifecycle record triggered by alert rule evaluations.
+    JA: アラートルール評価によって発火したインシデントのライフサイクル履歴レコード。
     """
 
     __tablename__ = "alert_incidents"
@@ -918,12 +821,9 @@ class AlertIncident(Base):
 
 
 class AlertIncidentEntry(Base):
-    """[第4回追加: 監査 Phase2 / 改修5] インシデントのタイムライン記録。
-
-    entry_type: comment (担当者コメント) / status (状態遷移) / assignee
-    (担当者変更) / notify (通知配送結果) / action (自動対応・承認実行)。
-    関連イベント (グラフマーカーとの相関) は server_metric_events と
-    時刻・サーバーで紐付くため、本テーブルには参照情報のみ記録する。
+    """
+    EN: Timeline event entry within an alert incident tracking comments, status transitions, and actions.
+    JA: コメント、状態遷移、通知結果、自動対応等を記録するアラートインシデントのタイムライン項目。
     """
 
     __tablename__ = "alert_incident_entries"
@@ -943,13 +843,9 @@ class AlertIncidentEntry(Base):
 
 
 class ServerMetricEvent(Base):
-    """[第4回追加: 監査 Phase2 / 改修6] メトリクス時系列と相関させるイベント。
-
-    起動 / 停止 / クラッシュ / バックアップ / リストア / スケジューラー /
-    監査ログの出来事を記録し、分析画面のグラフ上にマーカーとして重ねる。
-    - occurred_at は UTC 保存。表示タイムゾーンへの変換はフロント側 (Intl)。
-    - (server_id, event_type, occurred_at) の一意制約で同一イベントの
-      重複記録を DB 層で防ぐ (改修10 テスト対象)。
+    """
+    EN: Event timeline marker correlated with server metric graphs (e.g. startup, backup, crash).
+    JA: メトリクス時系列グラフ上に重ねて相関表示するためのサーバーイベントマーカー。
     """
 
     __tablename__ = "server_metric_events"
@@ -965,8 +861,8 @@ class ServerMetricEvent(Base):
     label: Mapped[str] = mapped_column(String(256), default="", server_default="")
     detail: Mapped[str] = mapped_column(Text, default="{}", server_default="{}")
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
-    # [第5回追加: 改修7] 監査可能性: 作成者 (ユーザー名。自動記録は "system") と
-    # 作成元 (auto=システムフック / manual=手動登録 / api=API 直接)。
+    # EN: Audit attribution capturing creator identity and registration source.
+    # JA: 作成者識別子および登録元区分を記録する監査項目。
     created_by: Mapped[str] = mapped_column(String(64), default="system", server_default="system")
     source: Mapped[str] = mapped_column(String(16), default="auto", server_default="auto")
 
@@ -974,17 +870,9 @@ class ServerMetricEvent(Base):
 
 
 class MetricRollup(Base):
-    """[第5回追加: 改修4 / 監査 F-09] 長期データのダウンサンプリング集計テーブル。
-
-    生データ (server_metrics) とは別テーブルで保持し、既存データを壊さない。
-    - granularity: "5m" / "1h" / "1d"。バケット境界は UTC エポック整列 (5m/1h)
-      または UTC 暦日 (1d)。boundary_basis は API/レポートで明示する。
-    - metrics_json: { field: {min,max,avg,p95,measured_count,missing_count} }。
-      欠測は 0 に置換せず measured/missing 件数で表現する (services/metrics_aggregation)。
-    - 再計算方針: 既存バケットは DELETE→再挿入の冪等再計算
-      (services/metrics_downsample.rollup_server)。空バケットは保存しない。
-    - 保持期間: app_settings.metrics_rollup_retention_days_{5m,1h,1d}
-      (既定 90 / 366 / 1825 日、0 以下 = 無期限)。
+    """
+    EN: Downsampled rollups of historical server metrics (5m, 1h, 1d granularities).
+    JA: 長期保存向けにダウンサンプリング集計されたメトリクスデータ（5分、1時間、1日粒度）。
     """
 
     __tablename__ = "metric_rollups"
@@ -1004,15 +892,9 @@ class MetricRollup(Base):
 
 
 class SavedView(Base):
-    """[第5回追加: 改修9 / 監査 F-37] 分析画面の保存済みビュー。
-
-    - config: 表示状態 (サーバー / 期間 / 系列 / 閾値 / タイムゾーン / 粒度) の JSON。
-      内容のバリデーションはルーターで行い、秘匿値は保存しない。
-    - share_scope: "private" (所有者のみ) / "all" (全ユーザー)。
-      "all" でも config 内のサーバーに対する server.metrics.read 権限が無い
-      ユーザーには当該ビューを返さない (共有範囲を超える情報露出の防止)。
-    - shared_user_ids: share_scope="private" 時に個別共有するユーザー ID の JSON 配列。
-    - 所有者 (owner_id) と管理者のみが更新 / 削除できる (ルーターで検証)。
+    """
+    EN: Saved metric analytics dashboard view storing filter, range, and visualization settings.
+    JA: フィルタ、期間、可視化設定等を保持する分析ダッシュボードの保存済みビュー。
     """
 
     __tablename__ = "saved_views"
@@ -1033,14 +915,9 @@ class SavedView(Base):
 
 
 class PlayerSessionHash(Base):
-    """[今回追加: 監査 F-17/F-42] プライバシー配慮型プレイヤーセッションハッシュ。
-
-    - プレイヤー名平文は絶対に DB / ログへ保存しない。
-    - 管理者が明示的に同意・有効化した期間のみ、サーバー別ソルト付き SHA-256
-      ハッシュ (player_hash) を記録する。
-    - 日次 / 週次 / 月次 UU、初回 vs リピーター比率、平均滞在時間の算出に使用する。
-    - 保持期限 (metrics_retention_days) 超過分は metrics_retention ジョブで自動削除。
-    - ソルト再生成により、過去ハッシュはプレイヤー名と永久照合不能となり即時完全匿名化される。
+    """
+    EN: Privacy-preserving pseudonymized player session hash for gameplay telemetry.
+    JA: 平文名を保持せず不可逆ハッシュによりプライバシーを保護したプレイヤーセッション履歴。
     """
 
     __tablename__ = "player_session_hashes"
@@ -1057,20 +934,13 @@ class PlayerSessionHash(Base):
 
 
 # ────────────────────────────────────────────────────────────
-# [今回追加: インポート刷新 Part 01 基盤] 共通 Import Session 基盤のモデル。
-#   要件 REQ-001 / REQ-030。カラム・型・既定・インデックス・FK は
-#   指示書 全体編 §F-1 / パート間契約 §H-2 の確定仕様どおり。
-#   既存モデルへの変更は行わない (追加のみ)。
+# EN: Server import session foundation models.
+# JA: サーバーインポートセッション基盤モデル。
 # ────────────────────────────────────────────────────────────
 class ImportSession(Base):
-    """[今回追加] インポートセッション (import_sessions)。
-
-    archive / folder / directory / orphan の全インポート経路を共通管理する。
-    - id は UUID v7 (core.ids.new_uuid7)。時刻ソート可能で衝突しない。
-    - 論理削除 (deleted_at) で監査保持。物理削除は GC (Part 05) が行う。
-    - received_bytes / next_chunk_index は永続化された受信状態で、
-      チャンクの冪等再送・レジューム判定の根拠となる。
-    - config_json には設定・警告・phase4_dispatched 等を格納する (§F-6)。
+    """
+    EN: Common server import session tracking archive, folder, directory, and orphan upload pipelines.
+    JA: アーカイブ、フォルダ、ディレクトリ、孤立サーバーの全インポート経路を共通管理するセッション。
     """
 
     __tablename__ = "import_sessions"
@@ -1114,10 +984,9 @@ class ImportSession(Base):
 
 
 class ImportTask(Base):
-    """[今回追加] インポートタスク履歴 (import_tasks)。
-
-    セッションに紐づく実行単位 (Phase 4 等) を永続化する。
-    インメモリの TaskManager と対になり、再起動後の復旧・履歴表示の根拠となる。
+    """
+    EN: Persistent task phase tracking background progress during server import pipeline execution.
+    JA: サーバーインポートパイプライン実行中の非同期進捗を永続化するタスク履歴。
     """
 
     __tablename__ = "import_tasks"

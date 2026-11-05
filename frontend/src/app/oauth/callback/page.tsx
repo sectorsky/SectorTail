@@ -1,43 +1,15 @@
-'use client'
+'use client';
+
 /**
- * OAuth 2.0 Authorization Code Flow の「リダイレクト先」ページ。
- *
- * ルート: `/oauth/callback`
- *
- * このページは、Google / Microsoft (OneDrive) / Dropbox など、
- * OAuth 2.0 の `redirect_uri` に指定されるランディングページである。
- *
- * フロー:
- *   1. バックアップ保存先設定画面 (親ウィンドウ) が
- *      `window.open(auth_url, '_blank', ...)` で認可ポップアップを開く。
- *   2. ユーザーが Google (OneDrive / Dropbox) 上で許可すると、
- *      認可サーバーはこのページに `?code=...&state=...` を付けてリダイレクトする。
- *   3. このページ (ポップアップ内) は:
- *        (a) `code` / `state` / `error` を URL から取り出し、
- *        (b) `window.opener.postMessage({ source:'sector-tail-oauth', ... })` で
- *            親ウィンドウに通知し、
- *        (c) ポップアップが閉じてしまった or postMessage が届かなかった場合の
- *            フォールバックとして `localStorage` にも結果を一時保存する
- *            (親側 BackupStorageTargetsEditor が `storage` イベントで拾える)。
- *        (d) 数秒後に自身をクローズする。
- *   4. 親ウィンドウ (BackupStorageTargetsEditor) が message を受信し、
- *      バックエンド `/api/backup/destinations/oauth/callback` を叩いて
- *      `access_token` / `refresh_token` を取得・保存する。
- *
- * 修正 (今回, 不具合 ①):
- *   - 親ウィンドウが何らかの理由で再描画されてしまった場合に備え、
- *     `localStorage` (タブ間共有) にも結果を一時保存する。
- *     親側はこの値を pop して認証コードを受け取り、新規作成モーダルでも
- *     確実に OAuth 結果を反映できるようにする。
- *   - `unload` のタイミングでも postMessage を再送する (best-effort)。
- *
- * このページは認証不要で単独動作する。
+ * EN: OAuth callback handler page completing external authentication flows and closing popup windows.
+ * JA: 外部OAuth認証フローを完了しポップアップウィンドウを安全に閉じるコールバックハンドラーページ。
  */
+
 import { Suspense, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { useI18n } from '@/contexts/I18nContext'
 
-// 修正 (不具合 ①): ポップアップ -> 親 のフォールバック共有チャネル。
+// 修正 (問題): ポップアップ -> 親 のフォールバック共有チャネル。
 const OAUTH_RESULT_BRIDGE_KEY = 'sector-tail:oauth-result-bridge'
 
 function OAuthCallbackInner() {
@@ -84,7 +56,7 @@ function OAuthCallbackInner() {
     }
     tryPost()
 
-    // 2) 修正 (不具合 ①):
+    // 2) 修正 (問題):
     //    フォールバックとして localStorage にも書く。
     //    親側 BackupStorageTargetsEditor が `storage` イベントで拾える。
     //    存在は OAUTH_RESULT_BRIDGE_KEY、消費後は親が削除する。

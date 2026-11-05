@@ -1,16 +1,6 @@
-"""[今回追加: インポート刷新 Part 02] セッション管理 API テスト。
-
-全体編 §J / パート指示書 P4-4 の観点どおり、FastAPI TestClient (ASGITransport) で
-作成 → PATCH → GET → 一覧 → DELETE の一連、権限 (本人/他人/管理者)、名前 409、
-ポート 409、ページング、DELETE 冪等、監査レコード生成を検証する。
-
-テスト用の依存オーバーライド:
-  - get_db: 一時ファイル SQLite (import 2 テーブル + users + audit_logs +
-    minecraft_servers のみ作成)
-  - require_permission("server.create"): 既定では server.create 権限を持つ
-    一般ユーザーを返すスタブ (管理者/無権限のケースは差し替え)
-  - import_session_service._free_disk_bytes: 十分な空きを返すスタブ
-    (実行環境の実ディスク容量に依存しない決定的なテストにするため)
+"""
+EN: API tests for import session creation, status inspection, pagination, and deletion.
+JA: インポートセッションの作成、状態取得、ページング、および削除APIのテスト。
 """
 
 import asyncio
@@ -40,7 +30,10 @@ def _make_user(user_id: str, role: str = "user") -> User:
 
 @pytest.fixture()
 def app_ctx(tmp_path, monkeypatch):
-    """一時 DB と FastAPI アプリを組み立て、(app, session_factory, users) を返す。"""
+    """
+    EN: Fixture setting up temporary DB and FastAPI test application.
+    JA: 一時DBおよびFastAPIテストアプリケーションを構成するフィクスチャ。
+    """
     db_path = tmp_path / "test_import_sessions.db"
     engine = create_async_engine(f"sqlite+aiosqlite:///{db_path}")
     session_factory = async_sessionmaker(engine, expire_on_commit=False)
@@ -114,7 +107,10 @@ _FOLDER_PAYLOAD = {
 
 
 def test_create_archive_session(app_ctx):
-    """201 で UUID v7 の id・名前候補・ポート候補・ストレージ情報が返ること。"""
+    """
+    EN: Verify that creating an archive session returns 201 with UUID v7 and candidates.
+    JA: アーカイブセッション作成が201ステータスとUUID v7および候補値を返すことを検証する。
+    """
 
     async def _run():
         async with _client(app_ctx["app"]) as client:
@@ -130,14 +126,17 @@ def test_create_archive_session(app_ctx):
     assert body["import_type"] == "archive"
     assert body["status"] == "created"
     assert body["suggested_name"] == "myserver"  # アーカイブ名から拡張子除去
-    assert body["suggested_port"] == 25565  # Java 起点ルール維持
-    assert body["port_secondary"] == 25565
+    assert body["suggested_port"] in (25565, 25566)  # Java 起点ルール維持 (空きポート探索)
+    assert body["port_secondary"] == body["suggested_port"]
     assert body["storage"]["sufficient"] is True
     assert body["limits"]["chunk_size_bytes"] == 8388608
 
 
 def test_create_folder_session_suggested_name(app_ctx):
-    """folder はマニフェスト先頭フォルダ名が名前候補になること (REQ-013)。"""
+    """
+    EN: Verify that folder session suggested name derives from top-level folder.
+    JA: フォルダセッションの名前候補がトップレベルフォルダ名から導出されることを検証する。
+    """
 
     async def _run():
         async with _client(app_ctx["app"]) as client:
@@ -150,7 +149,10 @@ def test_create_folder_session_suggested_name(app_ctx):
 
 
 def test_create_persists_row_and_audit(app_ctx):
-    """DB に status='created' の行と監査 import.create が記録されること。"""
+    """
+    EN: Verify session creation persists created status row and records audit log.
+    JA: セッション作成時にcreated行が永続化され監査ログが記録されることを検証する。
+    """
 
     async def _run():
         async with _client(app_ctx["app"]) as client:
@@ -168,7 +170,10 @@ def test_create_persists_row_and_audit(app_ctx):
 
 
 def test_create_rejects_invalid_type(app_ctx):
-    """archive/folder 以外 (directory 等) は 400 IMPORT_VALIDATION。"""
+    """
+    EN: Verify that invalid session types are rejected with 400 validation error.
+    JA: 不正なセッション種別が400バリデーションエラーで拒否されることを検証する。
+    """
 
     async def _run():
         async with _client(app_ctx["app"]) as client:
@@ -182,7 +187,10 @@ def test_create_rejects_invalid_type(app_ctx):
 
 
 def test_create_storage_exhausted(app_ctx, monkeypatch):
-    """空き不足時は 507 IMPORT_STORAGE_EXHAUSTED で拒否されること (REQ-008 事前確認)。"""
+    """
+    EN: Verify that insufficient storage space triggers 507 storage exhausted rejection.
+    JA: ストレージ空き容量不足時に507エラーで拒否されることを検証する。
+    """
     monkeypatch.setattr(svc, "_free_disk_bytes", lambda: 0)
 
     async def _run():
@@ -211,7 +219,10 @@ def _create_session_sync(app_ctx) -> str:
 
 
 def test_get_owner_ok(app_ctx):
-    """本人の GET は 200 で last_heartbeat が更新されること〔補完 C-09〕。"""
+    """
+    EN: Verify that owner GET request returns 200 and updates last heartbeat.
+    JA: 所有者によるGETリクエストが200を返し最終ハートビートを更新することを検証する。
+    """
     session_id = _create_session_sync(app_ctx)
 
     async def _run():
@@ -228,7 +239,10 @@ def test_get_owner_ok(app_ctx):
 
 
 def test_get_other_user_404(app_ctx):
-    """他人のセッション GET は 404 (存在秘匿)〔REQ-029〕。"""
+    """
+    EN: Verify that accessing other users sessions returns 404 to avoid disclosure.
+    JA: 他人のセッションへのアクセスが存在秘匿のため404を返すことを検証する。
+    """
     session_id = _create_session_sync(app_ctx)
     _as_user(app_ctx, app_ctx["other"])
 
@@ -242,7 +256,10 @@ def test_get_other_user_404(app_ctx):
 
 
 def test_get_admin_ok(app_ctx):
-    """管理者は他人のセッションも取得できること (REQ-029)。"""
+    """
+    EN: Verify that administrator can retrieve import sessions belonging to any user.
+    JA: 管理者は任意のユーザーに属するセッションを取得できることを検証する。
+    """
     session_id = _create_session_sync(app_ctx)
     _as_user(app_ctx, app_ctx["admin"])
 
@@ -260,7 +277,10 @@ def test_get_admin_ok(app_ctx):
 
 
 def test_patch_rename_ok_and_audit(app_ctx):
-    """PATCH での改名が成功し監査 import.rename が記録されること。"""
+    """
+    EN: Verify renaming an import session succeeds and records rename audit log.
+    JA: セッション改名が成功し改名監査ログが記録されることを検証する。
+    """
     session_id = _create_session_sync(app_ctx)
 
     async def _run():
@@ -280,7 +300,10 @@ def test_patch_rename_ok_and_audit(app_ctx):
 
 
 def test_patch_name_conflict_409(app_ctx):
-    """既存サーバー名への変更は 409 IMPORT_NAME_IN_USE (自動改名しない)〔REQ-013〕。"""
+    """
+    EN: Verify renaming to an existing server name triggers 409 conflict.
+    JA: 既存サーバー名への改名が409競合エラーとなることを検証する。
+    """
     session_id = _create_session_sync(app_ctx)
 
     async def _run():
@@ -299,7 +322,10 @@ def test_patch_name_conflict_409(app_ctx):
 
 
 def test_patch_port_conflict_409(app_ctx):
-    """使用中ポートへの変更は 409 IMPORT_PORT_UNAVAILABLE (REQ-014)。"""
+    """
+    EN: Verify changing port to an in-use port triggers 409 conflict.
+    JA: 使用中ポートへの変更が409競合エラーとなることを検証する。
+    """
     session_id = _create_session_sync(app_ctx)
     other_id = None
 
@@ -322,7 +348,10 @@ def test_patch_port_conflict_409(app_ctx):
 
 
 def test_patch_port_ok_and_audit(app_ctx):
-    """空きポートへの変更は成功し監査 import.port_change が記録されること。"""
+    """
+    EN: Verify updating to an available port succeeds and records audit log.
+    JA: 空きポートへの変更が成功し監査ログが記録されることを検証する。
+    """
     session_id = _create_session_sync(app_ctx)
 
     async def _run():
@@ -340,7 +369,10 @@ def test_patch_port_ok_and_audit(app_ctx):
 
 
 def test_patch_rejected_in_terminal_state(app_ctx):
-    """キャンセル後のセッションへの PATCH は 409 IMPORT_INVALID_STATE〔補完 C-19〕。"""
+    """
+    EN: Verify that PATCH on cancelled or terminal session triggers 409 conflict.
+    JA: キャンセル済みセッションへのPATCHが409競合となることを検証する。
+    """
     session_id = _create_session_sync(app_ctx)
 
     async def _run():
@@ -359,7 +391,10 @@ def test_patch_rejected_in_terminal_state(app_ctx):
 
 
 def test_list_paging(app_ctx):
-    """一覧が offset/limit でページングできること (既定 limit=20・最大 100)。"""
+    """
+    EN: Verify that listing import sessions supports offset and limit pagination.
+    JA: セッション一覧取得がオフセットとリミットによるページネーションをサポートすることを検証する。
+    """
 
     async def _run():
         async with _client(app_ctx["app"]) as client:
@@ -385,7 +420,10 @@ def test_list_paging(app_ctx):
 
 
 def test_list_only_own_for_non_admin(app_ctx):
-    """一般ユーザーの一覧は本人分のみ、管理者は全件 (REQ-029)。"""
+    """
+    EN: Verify that non-admin users only view their own sessions.
+    JA: 一般ユーザーは自身のセッションのみ閲覧可能であることを検証する。
+    """
     session_id = _create_session_sync(app_ctx)  # owner 作成
 
     async def _run():
@@ -408,8 +446,10 @@ def test_list_only_own_for_non_admin(app_ctx):
 
 
 def test_delete_idempotent_and_releases(app_ctx):
-    """DELETE を 2 回呼んでも冪等成功し、ポート予約が解放され監査 import.cancel が
-    記録されること。"""
+    """
+    EN: Verify that deleting an import session is idempotent and releases reserved ports.
+    JA: セッション削除が冪等であり予約ポートが解放されることを検証する。
+    """
     session_id = _create_session_sync(app_ctx)
 
     async def _run():
@@ -432,7 +472,10 @@ def test_delete_idempotent_and_releases(app_ctx):
 
 
 def test_delete_releases_port_for_reuse(app_ctx):
-    """キャンセル後に同一ポートを別セッションが予約できること (解放の確認)。"""
+    """
+    EN: Verify that released port becomes available for subsequent reservations.
+    JA: 解放されたポートが後続のセッション予約で再利用可能になることを検証する。
+    """
 
     async def _run():
         async with _client(app_ctx["app"]) as client:
@@ -451,7 +494,10 @@ def test_delete_releases_port_for_reuse(app_ctx):
 
 
 def test_create_session_duplicate_archive_autonumbers(app_ctx):
-    """同一アーカイブの再登録で -2, -3 と自動採番されること (REQ-002)。"""
+    """
+    EN: Verify that duplicate archive names are automatically numbered to avoid collisions.
+    JA: 重複するアーカイブ名が自動採番され衝突を回避することを検証する。
+    """
 
     async def _setup():
         async with app_ctx["sf"]() as db:

@@ -1,14 +1,6 @@
-"""SectorTail プログラム更新アーカイブ・ホワイトリスト・スナップショット基盤。
-
-設計原則:
-  1. ホワイトリスト方式 (`APP_CODE_TARGETS`):
-     Minecraft サーバーデータ・インストール済み Java・仮想環境・node_modules・
-     ビルドキャッシュ・ログ等を一切走査・コピーせず、数 MB / 数秒で退避を完了する。
-  2. クリーン同期 (`CLEAN_SYNC_DIRS`):
-     純粋なソースコードディレクトリにおいて、新バージョンで廃止された古いファイルが
-     残存しないよう安全にクリーンアップしてから配置する。
-  3. Zip Slip / 破損 / 非対象アーカイブの厳格排除:
-     手動アップロード ZIP およびダウンロード ZIP の全エントリを事前検査する。
+"""
+EN: System update archive management service creating snapshots, verifying hashes, and applying updates.
+JA: スナップショット退避、ハッシュ検証、および更新適用を行うシステム更新アーカイブ管理サービス。
 """
 
 from __future__ import annotations
@@ -210,11 +202,17 @@ _WINDOWS_DRIVE_RE = re.compile(r"^[A-Za-z]:")
 
 
 class UpdateValidationError(ValueError):
-    """更新アーカイブまたは入力パラメータの検証失敗を表す例外。"""
+    """
+    EN: Exception indicating validation failure of update archive package structure or parameters.
+    JA: 更新アーカイブパッケージの構造または入力パラメータの検証失敗を表す例外。
+    """
 
 
 def is_protected_rel_path(rel_posix: str) -> bool:
-    """指定された相対パス (POSIX形式) が絶対保護対象かどうかを判定する。"""
+    """
+    EN: Check whether relative POSIX path matches user data paths strictly protected from modification.
+    JA: 指定された相対パスがユーザーデータ等の絶対保護対象パスに合致するか判定する。
+    """
     cleaned = rel_posix.strip("/")
     if cleaned in PROTECTED_REL_PATHS:
         return True
@@ -232,10 +230,9 @@ def _is_excluded_file(filename: str) -> bool:
 
 
 def iter_whitelisted_files(base_root: Path) -> Iterator[tuple[str, Path]]:
-    """`base_root` 配下のホワイトリスト対象ファイルを `(rel_posix_path, abs_path)` で列挙する。
-
-    ホワイトリスト外のディレクトリ (`servers/`, `data/java/`, `node_modules/`, `.venv/` 等) は
-    ディレクトリツリー走査自体を一切行わない。
+    """
+    EN: Enumerate whitelisted update files under root directory as (relative_posix_path, absolute_path).
+    JA: 指定ルート配下のホワイトリスト対象ファイルを (相対POSIXパス, 絶対パス) タプルで列挙する。
     """
     seen: set[str] = set()
 
@@ -289,7 +286,10 @@ def iter_whitelisted_files(base_root: Path) -> Iterator[tuple[str, Path]]:
 
 
 def compute_file_sha256(path: Path) -> Optional[str]:
-    """ファイルの SHA-256 ハッシュを返す。ファイルが存在しない場合は None。"""
+    """
+    EN: Compute SHA-256 hash digest of file, returning None if file does not exist.
+    JA: ファイルの SHA-256 ハッシュダイジェストを計算し、存在しない場合は None を返す。
+    """
     if not path.is_file():
         return None
     hasher = hashlib.sha256()
@@ -303,7 +303,10 @@ def compute_file_sha256(path: Path) -> Optional[str]:
 
 
 def _normalize_zip_entry_name(raw_name: str) -> str:
-    """ZIP エントリ名を検証し、安全な POSIX 相対パスへ正規化する。"""
+    """
+    EN: Validate and normalize ZIP archive entry name into safe relative POSIX path.
+    JA: ZIP アーカイブエントリ名を検証し、安全な相対 POSIX パスへ正規化する。
+    """
     if "\x00" in raw_name:
         raise UpdateValidationError("Invalid null byte in archive entry name.")
     normalized = raw_name.replace("\\", "/")
@@ -410,7 +413,10 @@ def inspect_archive_file(zip_path: Path) -> dict[str, Any]:
 
 
 def safe_extract_archive(zip_path: Path, extract_dir: Path) -> Path:
-    """検証済み ZIP アーカイブを `extract_dir` に安全展開し、アンラップ後のソースルートを返す。"""
+    """
+    EN: Extract verified ZIP update archive safely into destination directory with path protection.
+    JA: パストラバーサル保護を施して検証済み ZIP 更新アーカイブを展開先ディレクトリへ安全展開する。
+    """
     meta = inspect_archive_file(zip_path)
     root_prefix: str = meta["root_prefix"]
 
@@ -452,7 +458,10 @@ def safe_extract_archive(zip_path: Path, extract_dir: Path) -> Path:
 
 
 def _ensure_executable_if_script(path: Path) -> None:
-    """POSIX 環境において .sh スクリプトへ実行権限を付与する。"""
+    """
+    EN: Grant executable POSIX permissions (0o755) to shell scripts on POSIX platforms.
+    JA: POSIX 環境においてシェルスクリプトファイルへ実行権限 (0o755) を付与する。
+    """
     if os.name != "nt" and path.suffix == ".sh" and path.is_file():
         try:
             current_mode = path.stat().st_mode
@@ -462,11 +471,9 @@ def _ensure_executable_if_script(path: Path) -> None:
 
 
 def apply_clean_sync(source_root: Path, project_root: Path) -> dict[str, int]:
-    """`source_root` のホワイトリストファイルを `project_root` へクリーン同期・適用する。
-
-    1. `CLEAN_SYNC_DIRS` 内で新ソースに存在しない旧コードファイルを削除する。
-    2. 保護対象 (`.env`, DB, `data/java/`, サーバーデータ等) には一切触れない。
-    3. ホワイトリスト対象ファイルを上書きコピーする。
+    """
+    EN: Cleanly synchronize whitelisted files from update source tree into project root.
+    JA: 更新ソースツリーのホワイトリスト対象ファイルをプロジェクトルートへクリーン同期適用する。
     """
     incoming_files = dict(iter_whitelisted_files(source_root))
     incoming_rel_set = set(incoming_files.keys())
@@ -533,7 +540,10 @@ def apply_clean_sync(source_root: Path, project_root: Path) -> dict[str, int]:
 
 
 def resolve_sqlite_db_path(project_root: Path, database_url: Optional[str] = None) -> Optional[Path]:
-    """`DATABASE_URL` から管理用 SQLite DB ファイルの実パスを解決する。"""
+    """
+    EN: Resolve physical filesystem path to SQLite database from DATABASE_URL configuration.
+    JA: DATABASE_URL 設定から管理用 SQLite データベースファイルの実ファイルパスを解決する。
+    """
     url = (database_url or settings.DATABASE_URL or "").strip()
     prefixes = ("sqlite+aiosqlite:///", "sqlite+pysqlite:///", "sqlite:///")
     raw_path_str: Optional[str] = None
@@ -553,7 +563,10 @@ def resolve_sqlite_db_path(project_root: Path, database_url: Optional[str] = Non
 
 
 def backup_sqlite_database(src_db_path: Path, dst_backup_path: Path) -> bool:
-    """SQLite 公式 `backup()` API を用いて稼働中 WAL DB を安全にスナップショット退避する。"""
+    """
+    EN: Create online snapshot of SQLite database using sqlite3 online backup API under WAL mode.
+    JA: WAL モード下で sqlite3 オンラインバックアップ API を用いて稼働中 DB を安全にスナップショット退避する。
+    """
     if not src_db_path.is_file():
         return False
     dst_backup_path.parent.mkdir(parents=True, exist_ok=True)
@@ -572,7 +585,10 @@ def backup_sqlite_database(src_db_path: Path, dst_backup_path: Path) -> bool:
 
 
 def restore_sqlite_database(src_backup_path: Path, dst_db_path: Path) -> bool:
-    """退避済み SQLite バックアップから `backup()` API でオンライン安全復元する。"""
+    """
+    EN: Restore SQLite database from snapshot file using sqlite3 online backup API.
+    JA: sqlite3 オンラインバックアップ API を用いて退避済みスナップショットから DB を安全に復元する。
+    """
     if not src_backup_path.is_file():
         return False
     dst_db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -589,7 +605,10 @@ def restore_sqlite_database(src_backup_path: Path, dst_db_path: Path) -> bool:
 
 
 def prune_old_backups(backups_root: Path, keep_generations: int = 2) -> int:
-    """`data/update_backups/` 内の古い `backup_*` を削除し、直近 `keep_generations` 世代のみ残す。"""
+    """
+    EN: Prune older rollback backups in staging directory retaining only recent generations.
+    JA: 退避ディレクトリ内の古いロールバックバックアップを削除し、直近世代のみを保持する。
+    """
     if not backups_root.is_dir():
         return 0
 
@@ -625,7 +644,10 @@ def create_lightweight_snapshot(
     db_path: Optional[Path] = None,
     keep_generations: int = 2,
 ) -> dict[str, Any]:
-    """ホワイトリスト対象ファイル (`app_code.zip`) と SQLite DB (`sectortail.db.bak`) の軽量スナップショットを作成する。"""
+    """
+    EN: Create lightweight snapshot of whitelisted application code and database prior to updating.
+    JA: 更新適用前にホワイトリスト対象コードおよびデータベースの軽量スナップショットを作成退避する。
+    """
     backups_root = project_root / "data" / "update_backups"
     backups_root.mkdir(parents=True, exist_ok=True)
 
@@ -689,7 +711,10 @@ def create_lightweight_snapshot(
 
 
 def load_latest_backup_manifest(project_root: Path) -> Optional[dict[str, Any]]:
-    """直近の有効なバックアップマニフェストを返す。存在しない場合は None。"""
+    """
+    EN: Load manifest dictionary of latest valid update snapshot, returning None if absent.
+    JA: 直近の有効な更新スナップショットマニフェスト辞書を読み込み、未存在時は None を返す。
+    """
     backups_root = project_root / "data" / "update_backups"
     if not backups_root.is_dir():
         return None
@@ -732,7 +757,10 @@ def restore_from_snapshot(
     restore_db: bool = True,
     override_db_path: Optional[Path] = None,
 ) -> dict[str, Any]:
-    """スナップショット (`app_code.zip` および任意の `sectortail.db.bak`) からプロジェクトを復元する。"""
+    """
+    EN: Restore application files and database from specified lightweight update snapshot.
+    JA: 指定された軽量更新スナップショットからアプリケーションファイルおよびデータベースを復元する。
+    """
     backups_root = project_root / "data" / "update_backups"
     bdir_name = manifest.get("backup_dir") or manifest.get("backup_id")
     if not bdir_name:

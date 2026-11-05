@@ -1,3 +1,8 @@
+/**
+ * EN: Type definitions for Minecraft server mods, plugins, dependencies, and update statuses.
+ * JA: MinecraftサーバーのMod、プラグイン、依存関係、および更新状態に関する型定義。
+ */
+
 export interface ModFileItem {
   url?: string | null
   filename: string
@@ -74,4 +79,3 @@ export interface UpdateInfo {
   new_filename?: string
   provider?: string
 }
-

@@ -1,21 +1,10 @@
-"""[第5回追加: 改修5 / 監査 F-35, F-40 系 / F-34] 日次・週次レポート API。
+"""
+EN: Daily and weekly server telemetry operational report router.
+JA: 日次および週次サーバーテレメトリ運用レポートルーター。
 
-稼働率 / ピークプレイヤー数 / CPU・メモリ・TPS・MSPT の傾向 / アラート /
-欠測率 / 容量推移を含むレポートを生成・配信する。
-
-- 形式:
-  - HTML (ブラウザ表示・印刷用)
-  - PDF (サーバーサイドネイティブ生成、ストリーミング配信)
-- エンドポイント:
-  - GET /api/metrics/{server_id}/report (format=html|pdf)
-  - GET /api/metrics/{server_id}/report/pdf
-  - GET /api/reports/daily/pdf?server_id={server_id}
-  - GET /api/reports/weekly/pdf?server_id={server_id}
-- 文言: lang=ja/en で i18n (services.i18n_helper)。
-- 日時: tz パラメータのタイムゾーンで表示 (zoneinfo + tzdata)。
-- 権限: server.metrics.read (ロール×サーバー単位)。監査ログへ server_id FK 厳密記録。
-
-OS 依存処理なし (標準ライブラリ + Pillow、Windows / Ubuntu / Termux 共通)。
+Generates and streams operational reports in HTML and native PDF formats,
+covering server uptime, peak player counts, CPU/memory/TPS/MSPT trends,
+incidents, and telemetry data quality.
 """
 
 from __future__ import annotations
@@ -47,7 +36,10 @@ async def _generate_report_payload(
     db: AsyncSession,
     current_user,
 ) -> Response:
-    """レポート集計とレスポンス生成の共通処理。"""
+    """
+    EN: Shared handler aggregating telemetry data and generating report in requested format (HTML or PDF).
+    JA: テレメトリデータを集計し、要求された形式（HTMLまたはPDF）でレポートを生成・返却する共通ハンドラ。
+    """
     if kind not in metrics_report.REPORT_KINDS:
         raise HTTPException(status_code=422, detail="i18n:report.invalid_kind")
     lang_code = "ja_JP" if (lang or "").lower().startswith("ja") else "en_US"
@@ -133,7 +125,10 @@ async def get_report(
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.metrics.read"))],
 ):
-    """日次・週次レポートを HTML または PDF で取得する。"""
+    """
+    EN: Fetch daily or weekly server operational report in HTML or PDF format.
+    JA: 日次または週次のサーバー運用レポートをHTMLまたはPDF形式で取得する。
+    """
     return await _generate_report_payload(
         server_id=server_id,
         kind=kind,
@@ -156,7 +151,10 @@ async def get_report_pdf(
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.metrics.read"))],
 ):
-    """日次・週次レポートをネイティブ PDF で直接ストリーミング取得する。"""
+    """
+    EN: Stream daily or weekly server operational report as a native PDF file.
+    JA: 日次または週次のサーバー運用レポートをネイティブPDFとして直接ストリーミング取得する。
+    """
     return await _generate_report_payload(
         server_id=server_id,
         kind=kind,
@@ -178,7 +176,10 @@ async def get_direct_daily_pdf(
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.metrics.read"))],
 ):
-    """[F-35] GET /api/reports/daily/pdf: 定型日次 PDF レポートのストリーミング配信。"""
+    """
+    EN: Stream standardized daily operational report PDF for the specified server.
+    JA: 指定サーバーの定型日次運用PDFレポートをストリーミング配信する。
+    """
     return await _generate_report_payload(
         server_id=server_id,
         kind="daily",
@@ -200,7 +201,10 @@ async def get_direct_weekly_pdf(
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.metrics.read"))],
 ):
-    """[F-35] GET /api/reports/weekly/pdf: 定型週次 PDF レポートのストリーミング配信。"""
+    """
+    EN: Stream standardized weekly operational report PDF for the specified server.
+    JA: 指定サーバーの定型週次運用PDFレポートをストリーミング配信する。
+    """
     return await _generate_report_payload(
         server_id=server_id,
         kind="weekly",

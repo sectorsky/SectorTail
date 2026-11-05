@@ -1,55 +1,6 @@
 """
-バックアップ実行ランタイム。
-
-==============================================================================
-今回 (不具合①〜④) の主要修正点
-==============================================================================
-
-1. **進捗固着 / PermissionError 再発の根本対策**
-   従来は ``zipfile.write`` を Minecraft が稼働中のワールドファイルに直接かけて
-   いたため、Windows の共有違反 / Linux の稀な競合で進捗が止まり、結果として
-   ジョブが終端遷移しない不具合があった。
-   今回は ``services.backup_staging`` を使い、
-
-       freeze_world_writes (短時間)
-           ↓
-       stage_items: 対象一覧を一時ステージングディレクトリへ shutil.copy2
-           ↓ (= 静止点コピー / Linux/Windows 両対応 / 追加依存なし)
-       save-on で書き込み再開
-           ↓
-       create_archive: ステージング側を source としてアーカイブ
-           ↓
-       verify_archive_contents: manifest と突き合わせて欠損 / サイズ不一致を検査
-           ↓
-       cleanup_staging
-
-   という流れに切り替えた。Minecraft が動いていてもアーカイブ作成中に
-   PermissionError が再発しない構成になっている。
-
-2. **キャンセル制御**
-   - API ハンドラ側でも `register_cancel_event` を呼べるようにした
-   - ``mark_job_running`` / ``mark_job_terminated`` でジョブ実体の生存を追跡
-   - 進捗コールバック内でキャンセル要求を検知したら ``BackupCancelled`` を送出
-   - 終端 watchdog: ``request_cancel`` 後に一定時間内に終端しない場合に備え、
-     finally 節で確実に通知の status を終端 (cancelled / failed) にする。
-
-3. **不完全バックアップを success にしない**
-   - ステージング段階で「対象ファイルの完全な取得」に失敗した場合は
-     ``StagingIntegrityError`` を投げ、ジョブを failed として終端させる。
-   - アーカイブ作成後に ``verify_archive_contents`` でアーカイブ内容と manifest を
-     突き合わせ、欠損 / サイズ不一致があれば failed。
-
-4. **i18n**
-   通知メッセージはすべて ``i18n:<key>?<params>`` 形式で送り、フロント側で翻訳する。
-
-5. **進捗通知の更新頻度向上 (今回の追加 — 不具合 ⑤)**
-   - ``_SubReporter.min_interval`` を 0.4 秒 → 0.15 秒に短縮し、
-     「実際は処理が進んでいるのに UI が止まって見える」状態を解消する。
-   - 外部ストレージ転送の擬似進捗 (``_ticker_loop``) は wait timeout を
-     1.5 秒 → 0.6 秒に短縮し、止まって見えにくくする。
-   - いずれも「変化があった時だけ更新」+「完了 / 開始は即時通知」 のため、
-     イベント過多にはならない (アーカイブのファイル境界でしか emit されない / ticker は
-     ratio が変わったときだけ実 update を走らせるため、固定値の連投にならない)。
+EN: Backup execution runtime coordinating staging, verification, encryption, and storage delivery.
+JA: ステージング、検証、暗号化、およびストレージ配送を統括するバックアップ実行ランタイム。
 """
 
 import asyncio
@@ -125,7 +76,10 @@ _DEFAULT_TIMEZONE = "Asia/Tokyo"
 #   を入れることで、巨大ファイル 1 個を読み続ける間の重複更新を防ぐ。
 # ---------------------------------------------------------------------------
 class _SubReporter:
-    """現在実行中タスクの内部進捗を通知センターへ送るヘルパ。"""
+    """
+    EN: Sub-progress reporter helper relaying fine-grained stage progress to notification center.
+    JA: 通知センターへ詳細なステージ進捗を中継するサブ進捗レポーターヘルパー。
+    """
 
     # 不具合⑤: 既定更新間隔。0.15s を下回ると DB 書き込み負荷が一気に増えるため、
     # ここを下限とする。
@@ -308,7 +262,10 @@ def encrypt_file_with_progress(
     password: str,
     progress_cb,
 ) -> None:
-    """Fernet で暗号化する (進捗 cb 対応)。"""
+    """
+    EN: Encrypt archive file using Fernet symmetric encryption with chunked progress reporting.
+    JA: チャンク進捗報告を伴う Fernet 対称暗号化を用いてアーカイブファイルを暗号化する。
+    """
     from cryptography.fernet import Fernet
 
     key = base64.urlsafe_b64encode(hashlib.sha256(password.encode()).digest())
@@ -359,8 +316,8 @@ def _i18n(key: str, **params: Any) -> str:
 
 def _resolve_staging_root(server_id: str) -> str:
     """
-    ステージング用の親ディレクトリ。
-    BACKUP_DIR/<server_id>/.staging/<uuid> を使う。
+    EN: Resolve filesystem staging root directory for intermediate archive preparation.
+    JA: 中間アーカイブ作成用の一時ステージング親ディレクトリパスを解決する。
     """
     root = Path(settings.BACKUP_DIR) / server_id / ".staging"
     root.mkdir(parents=True, exist_ok=True)
@@ -1109,7 +1066,8 @@ async def create_with_verification(
     task_total: int = 9,
 ) -> dict[str, str]:
     """
-    アーカイブ作成 + 検証 (md5/sha256, 整合性, manifest 照合) のリトライループ。
+    EN: Create archive with retry verification checking hashes, integrity, and manifest completeness.
+    JA: ハッシュ、整合性、およびマニフェスト完全性を検証しながらリトライ付きでアーカイブを作成する。
     """
     attempts = max(1, retry_limit + 1)
     error = "verification-failed"
@@ -1239,12 +1197,9 @@ async def create_with_verification(
 async def cleanup_old_backups(db, server_id: str, profile) -> None:
     from models import Backup
 
-    # [AUDIT-07] 保持数上限の実効値を決定する。
+    # 保持数上限の実効値を決定する。
     # プロファイルに個別設定 (max_keep_count > 0) があればそれを優先し、
-    # 未設定 (0) の場合は全体設定画面の「バックアップ保持数」
-    # (app_settings.backup_max_count) を使う。
-    # 旧実装は profile.max_keep_count のみを見ていたため、全体設定で
-    # 変更しても保持上限に一切反映されなかった。
+    # 未設定 (0) の場合は全体設定のバックアップ保持数 (app_settings.backup_max_count) を適用する。
     keep_count = int(getattr(profile, "max_keep_count", 0) or 0)
     if keep_count <= 0:
         from services.app_settings_helper import get_app_setting_int

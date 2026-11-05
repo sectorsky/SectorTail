@@ -1,27 +1,6 @@
-"""[第6回追加: 指示9 / セキュリティ総点検] Webhook URL の SSRF 防止ガード。
-
-汎用 Webhook (alert_webhook_url) や Discord Webhook など、ユーザーが設定した
-URL へバックエンドが HTTP POST する機能は SSRF (Server-Side Request Forgery)
-の起点になり得る。本モジュールは送信前検証を一元化する。
-
-検証内容:
-  - スキームは http / https のみ許可 (file:// / gopher:// 等を拒否)。
-  - ホスト名が必須。ユーザー情報 (user:pass@host) を含む URL は拒否
-    (ホスト部の偽装による検証バイパスを防ぐ)。
-  - ホストが IP リテラル、または DNS 解決した全アドレスが
-    プライベート / ループバック / リンクローカル / マルチキャスト /
-    予約済み / 未指定アドレスのいずれかに該当する場合は拒否する
-    (127.0.0.0/8, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16,
-    169.254.0.0/16, ::1, fc00::/7, fe80::/10 等を網羅)。
-  - DNS 再バインド対策として、送信側は httpx の follow_redirects=False を
-    使い、リダイレクト先への追従 (検証済み URL から未検証 URL への脱出) を
-    行わない (alert_notify.py 側で強制)。
-
-戻り値の error_key は i18n キーの suffix であり、ルーターが
-i18n:api.settings.invalid_webhook_url?reason=<error_key> として返す。
-
-OS 依存処理なし (標準ライブラリ socket / ipaddress のみ。
-Windows / Ubuntu / Termux 共通)。
+"""
+EN: Webhook security guard validating destinations against SSRF, private IPs, and loopback addresses.
+JA: プライベート IP、ループバック、および SSRF 攻撃を防止する Webhook 送信先セキュリティ検証ガード。
 """
 
 from __future__ import annotations
@@ -40,14 +19,20 @@ _MAX_URL_LENGTH = 2048
 
 
 def _is_forbidden_ip(ip: ipaddress._BaseAddress) -> bool:
-    """プライベート / 特殊用途アドレスなら True (送信禁止)。"""
+    """
+    EN: Check whether IP address belongs to private, loopback, or reserved network ranges.
+    JA: 指定された IP アドレスがプライベート、ループバック、または予約アドレス範囲に該当するか判定する。
+    """
     return bool(
         ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved or ip.is_unspecified
     )
 
 
 def _check_host_literal_or_none(host: str) -> Optional[bool]:
-    """ホストが IP リテラルなら許可可否を返す。DNS 名なら None。"""
+    """
+    EN: Check IP address literal against forbidden network rules, returning None if hostname.
+    JA: ホスト名が IP リテラルの場合に禁止ネットワーク規則と照合し、ドメイン名の場合は None を返す。
+    """
     try:
         ip = ipaddress.ip_address(host.strip("[]"))
     except ValueError:
@@ -56,9 +41,9 @@ def _check_host_literal_or_none(host: str) -> Optional[bool]:
 
 
 async def resolve_host_ips(host: str) -> list:
-    """ホスト名を DNS 解決し、全 IP アドレスを返す (失敗時は空リスト)。
-
-    getaddrinfo はブロッキングのためスレッドへ逃がす (イベントループを塞がない)。
+    """
+    EN: Resolve all IPv4 and IPv6 addresses for hostname via DNS queries.
+    JA: DNS 問い合わせによりホスト名に対応するすべての IPv4 および IPv6 アドレスを解決する。
     """
     loop = asyncio.get_running_loop()
 

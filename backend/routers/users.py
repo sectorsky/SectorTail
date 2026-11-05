@@ -1,3 +1,8 @@
+"""
+EN: User management router for listing, creating, updating, role-assigning, and MFA administration.
+JA: ユーザーの一覧取得、新規作成、プロファイル更新、ロール割り当て、およびMFA管理を担うユーザー管理ルーター。
+"""
+
 from typing import Any, List, Optional
 
 from core.security import (
@@ -85,8 +90,10 @@ def _audit(
     request: Optional[Request],
     detail: Any = None,
 ):
-    """[今回改修] 監査記録は services/audit_service.py に一元化。
-    detail に認証情報相当のキーが含まれる場合は自動マスクされる。"""
+    """
+    EN: Record user administration events to the centralized audit logging service.
+    JA: ユーザー管理イベントを一元化された監査ログサービスへ記録する。
+    """
     audit_service.record(db, action, actor=actor, target=target, detail=detail, request=request)
 
 
@@ -99,11 +106,12 @@ async def _serialize_user(db: AsyncSession, user: User) -> dict:
         "display_name": user.display_name,
         "role": user.role,
         "is_active": user.is_active,
-        # [今回改修] allowed_servers (ユーザー個別スコープ) は廃止したため返却しない。
-        # アクセス可能なサーバーはロール単位のみで管理する。
+        # EN: Server scopes are resolved exclusively via assigned roles.
+        # JA: サーバースコープは割り当てられたロール単位でのみ解決される。
         "language_preference": user.language_preference or "",
         "permission_level": user.permission_level,
-        # [今回追加] MFA 状態 / 運用区分 (ユーザー管理画面での MFA 管理用)。
+        # EN: MFA status and policy configuration for administrative user views.
+        # JA: 管理画面表示用のMFA有効状態および運用ポリシー区分。
         "mfa_enabled": bool(getattr(user, "mfa_enabled", False)),
         "mfa_policy": getattr(user, "mfa_policy", "") or "optional",
         "created_at": user.created_at,
@@ -115,7 +123,8 @@ async def _serialize_user(db: AsyncSession, user: User) -> dict:
     return base
 
 
-# [F-101] スラッシュ有り/無しの両方で直接マッチさせ、FastAPI の 307 リダイレクト (redirect_slashes) を根絶する。
+# EN: Support both with and without trailing slashes to avoid 307 redirects.
+# JA: 307リダイレクトを防止するため末尾スラッシュの有無両方に対応。
 @router.get("", response_model=List[UserOut])
 @router.get("/", response_model=List[UserOut])
 async def list_users(
@@ -127,6 +136,10 @@ async def list_users(
     db: DbSession,
     current_user: Annotated[User, Depends(require_permission("user.read"))],
 ):
+    """
+    EN: List all users matching query filters with sorting and pagination support.
+    JA: 検索条件、並び順、およびステータスに応じたユーザー一覧を取得する。
+    """
     stmt = select(User)
     if q:
         like = f"%{q}%"
@@ -144,7 +157,8 @@ async def list_users(
     return [await _serialize_user(db, u) for u in users]
 
 
-# [F-101] スラッシュ有り/無しの両方で直接マッチさせ、FastAPI の 307 リダイレクト (redirect_slashes) を根絶する。
+# EN: Support both with and without trailing slashes to avoid 307 redirects.
+# JA: 307リダイレクトを防止するため末尾スラッシュの有無両方に対応。
 @router.post("", response_model=UserOut)
 @router.post("/", response_model=UserOut)
 async def create_user(
@@ -153,6 +167,10 @@ async def create_user(
     db: DbSession,
     current_user: Annotated[User, Depends(require_permission("user.create"))],
 ):
+    """
+    EN: Create a new user account with role assignment and audit logging.
+    JA: 新規ユーザーアカウントを作成し、ロール割り当ておよび監査ログ記録を行う。
+    """
     result = await db.execute(select(User).where(User.username == payload.username))
     if result.scalar_one_or_none():
         raise _err(400, "users.error_username_taken")
@@ -172,7 +190,7 @@ async def create_user(
         hashed_password=hash_password(payload.password),
         display_name=payload.display_name,
         role=payload.role,
-        # [今回改修] allowed_servers (ユーザー個別スコープ) は廃止。
+        # allowed_servers (ユーザー個別スコープ) は廃止。
         # アクセス可能なサーバーは割り当てたロールの設定から導出される。
         language_preference=payload.language_preference,
         permission_level=level,
@@ -209,9 +227,13 @@ async def update_user(
     db: DbSession,
     current_user: Annotated[User, Depends(require_permission("user.update"))],
 ):
+    """
+    EN: Update user profile details, status, or permission level.
+    JA: ユーザーのプロファイル情報、アクティブ状態、または権限レベルを更新する。
+    """
     target = await _get_user_or_404(db, user_id)
     if not us.can_edit(current_user, target):
-        # [今回改修] 初期 admin (スーパーユーザー) には専用エラーを返す
+        # 初期 admin (スーパーユーザー) には専用エラーを返す
         if us.is_superuser_admin(target):
             raise _err(403, "users.error_cannot_edit_superuser")
         raise _err(403, "users.error_cannot_edit_privileged")
@@ -348,6 +370,10 @@ async def admin_reset_password(
     db: DbSession,
     current_user: Annotated[User, Depends(require_permission("user.password.change"))],
 ):
+    """
+    EN: Administratively reset another user's password requiring step-up reauthentication.
+    JA: 再認証を経て管理者が他ユーザーのパスワードをリセットする。
+    """
     target = await _get_user_or_404(db, user_id)
     if not us.can_edit(current_user, target):
         raise _err(403, "users.error_cannot_edit_privileged")
@@ -366,11 +392,16 @@ async def delete_user(
     request: Request,
     db: DbSession,
     current_user: Annotated[User, Depends(require_permission("user.delete"))],
-    # [今回追加] ユーザー削除は高危険操作のため再認証 (X-Reauth-Token) を必須化。
+    # EN: Step-up reauthentication required for high-risk user deletion operation.
+    # JA: 高危険操作であるユーザー削除に対する再認証 (X-Reauth-Token) の必須化。
     _reauth: ReauthDep,
 ):
+    """
+    EN: Delete a user account after anonymization and validation guards.
+    JA: 事前検証および匿名化処理を経てユーザーアカウントを削除する。
+    """
     target = await _get_user_or_404(db, user_id)
-    # [今回改修] 初期 admin の削除不可判定は services/user_service.py の
+    # 初期 admin の削除不可判定は services/user_service.py の
     # is_superuser_admin (SUPERUSER_USERNAME) に集約 (ハードコード文字列の直接比較を廃止)。
     if us.is_superuser_admin(target):
         raise _err(400, "users.error_cannot_delete_admin")
@@ -383,9 +414,8 @@ async def delete_user(
     if not ok:
         raise _err(400, key)
     target_name = target.username
-    # [第6回追加: 指示3 / F-42] 削除要求に応じ、物理削除の前に識別情報を
-    # 匿名化する (表示名・認証情報の消去)。途中失敗時にも個人情報が残らない
-    # ようにする多層防御で、監査証跡 (user_id) は保持する。
+    # EN: Prior to physical deletion, anonymize personal attributes and credentials for defense-in-depth.
+    # JA: 物理削除の前に表示名や認証情報を匿名化し、多層防御として個人情報が残らないようにする。
     from services import privacy_service
 
     await privacy_service.anonymize_user(db, target, actor_name=current_user.username)
@@ -498,7 +528,7 @@ async def set_user_roles(
 
 
 # ────────────────────────────────────────────────────────────
-# [今回改修] ユーザー単位サーバースコープ API は廃止。
+# ユーザー単位サーバースコープ API は廃止。
 # アクセス可能なサーバーはロール単位 (routers/roles.py の
 # /roles/{role_id}/server-scope) のみで管理する。
 # ────────────────────────────────────────────────────────────
@@ -513,7 +543,10 @@ async def list_user_permission_grants(
     db: DbSession,
     _: Annotated[Any, Depends(require_permission("user.read"))],
 ):
-    """ユーザーの個別権限一覧 (期限切れを含む。is_active で有効性を示す)。"""
+    """
+    EN: List all direct permission grants assigned to a user, including expired grants.
+    JA: ユーザーに付与された個別権限一覧 (期限切れ分を含む) を取得する。
+    """
     target = await _get_user_or_404(db, user_id)
     return await perms.list_user_grants(db, target)
 
@@ -526,11 +559,9 @@ async def upsert_user_permission_grant(
     db: DbSession,
     current_user: Annotated[User, Depends(require_permission("user.update"))],
 ):
-    """個別権限を付与 / 更新する (同一キー・同一スコープは上書き / 冪等)。
-
-    ・未登録の permission key は 400 (fail-safe)。
-    ・サーバー非依存キーに server_id は指定できない (400)。
-    ・存在しない server_id は 400。
+    """
+    EN: Upsert an individual permission grant or denial for a specified user.
+    JA: 指定ユーザーに対して個別権限の付与または拒否設定を登録・更新する。
     """
     target = await _get_user_or_404(db, user_id)
     if not us.can_edit(current_user, target):
@@ -592,7 +623,10 @@ async def delete_user_permission_grant(
     db: DbSession,
     current_user: Annotated[User, Depends(require_permission("user.update"))],
 ):
-    """個別権限を削除する。"""
+    """
+    EN: Delete an individual permission grant assigned to a user.
+    JA: ユーザーに付与されている個別権限を削除する。
+    """
     target = await _get_user_or_404(db, user_id)
     if not us.can_edit(current_user, target):
         raise _err(403, "users.error_cannot_edit_privileged")
@@ -643,7 +677,10 @@ async def get_user_mfa_state(
     db: DbSession,
     _: Annotated[Any, Depends(require_permission("user.read"))],
 ):
-    """[今回追加] 対象ユーザーの MFA 状態 / 運用区分を返す (ユーザー管理画面用)。"""
+    """
+    EN: Retrieve MFA configuration status and policy requirement for a managed user.
+    JA: 管理対象ユーザーのMFA設定状態および適用ポリシー区分を取得する。
+    """
     target = await _get_user_or_404(db, user_id)
     return _mfa_state_out(target)
 
@@ -656,14 +693,13 @@ async def set_user_mfa_policy(
     db: DbSession,
     current_user: Annotated[User, Depends(require_permission("mfa.policy.change"))],
 ):
-    """[今回追加] 対象ユーザーの MFA 運用区分を変更する。
-
-    mfa.policy.change 権限が必要で、対象は自分より権限レベルが低い
-    ユーザーのみ (3.3)。同一レベル (自分自身を含む) には適用できない。
+    """
+    EN: Update the MFA enforcement policy (required, optional, disabled) for a user.
+    JA: 指定ユーザーのMFA適用ポリシー区分 (必須・任意・不要) を変更する。
     """
     target = await _get_user_or_404(db, user_id)
     if not us.can_manage_lower_level(current_user, target):
-        # [今回改修] 初期 admin (スーパーユーザー) の MFA 運用区分は変更不可
+        # 初期 admin (スーパーユーザー) の MFA 運用区分は変更不可
         if us.is_superuser_admin(target):
             raise _err(403, "users.error_cannot_edit_superuser")
         raise _err(403, "users.error_cannot_edit_privileged")
@@ -690,15 +726,13 @@ async def force_reset_user_mfa(
     db: DbSession,
     current_user: Annotated[User, Depends(require_permission("mfa.force_reset"))],
 ):
-    """[今回追加] 対象ユーザーの MFA 登録情報を強制解除する (7.1)。
-
-    mfa.force_reset 権限が必要で、対象は自分より権限レベルが低い
-    ユーザーのみ (7.2)。解除時は対象の全セッションを失効させ、
-    監査ログ (mfa.force_reset) に記録する。
+    """
+    EN: Administratively reset and disable MFA enrollment for a managed user with reauthentication.
+    JA: 再認証を経て管理対象ユーザーのMFA登録情報を強制リセット・無効化する。
     """
     target = await _get_user_or_404(db, user_id)
     if not us.can_manage_lower_level(current_user, target):
-        # [今回改修] 初期 admin (スーパーユーザー) の MFA は強制解除できない
+        # 初期 admin (スーパーユーザー) の MFA は強制解除できない
         if us.is_superuser_admin(target):
             raise _err(403, "users.error_cannot_edit_superuser")
         raise _err(403, "users.error_cannot_edit_privileged")
@@ -719,10 +753,9 @@ async def get_user_effective_permissions(
     db: DbSession,
     _: Annotated[Any, Depends(require_permission("user.read"))],
 ):
-    """実効権限一覧 (ロール由来 + 個別由来の合成結果と由来情報) を返す。
-
-    優先順位: disabled 全拒否 > admin 全許可 > 個別 deny > 個別 allow >
-    ロール由来 > 未設定 (拒否)。
+    """
+    EN: Retrieve effective merged permissions combining role grants and individual overrides.
+    JA: ロール由来および個別由来を合成したユーザーの実効権限一覧を取得する。
     """
     target = await _get_user_or_404(db, user_id)
     entries = await perms.user_effective_permissions(db, target)

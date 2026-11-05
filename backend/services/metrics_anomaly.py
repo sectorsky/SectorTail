@@ -1,25 +1,6 @@
-"""[第8回追加: 監査 F-30] 統計的異常検知エンジン (純粋関数・計算モジュール)。
-
-本モジュールは外部ライブラリ (numpy / scipy 等) に一切依存せず、
-Python 標準ライブラリ (math / statistics / datetime / typing) のみで構成する。
-Windows / Ubuntu / Android Termux の全環境で完全に同一コードベースで動作し、
-Termux や省電力ホストの CPU / メモリ負荷を最小化する設計とする。
-
-主な検知パターン:
-  1. Z スコア外れ値検知 (3-sigma 偏差):
-     移動平均 μ と標準偏差 σ に基づき、平常時からの偏差度合い (Z = (x - μ) / σ) を評価。
-     TPS 急落 (Z <= -3.0σ)、MSPT 急騰 (Z >= +3.0σ) などを捕捉。
-  2. 急変率・スパイク検知:
-     短期移動平均 (または直前区間) からの急激な変化率 (|x - ref| / ref) を評価。
-     プレイヤー数の突発的急増・急減や CPU の急上昇を捕捉。
-  3. 短時間バースト欠測検知:
-     直近短時間ウィンドウ内での欠測割合の急増を評価。
-
-データ品質保護:
-  - null (欠測) や非稼働期間 (server_state != 'running') は統計母集団から厳格に除外。
-  - サンプル数不足 (MIN_SAMPLES 未満) は insufficient_data として誤検知を防止。
-  - 変動ゼロによるゼロ除算を防ぐため、指標ごとの最小標準偏差 (EPSILON_STD) を適用。
-  - 長期ベースライン (7〜30日) は metric_rollups の集計統計量を活用したプール統計量計算に対応。
+"""
+EN: Statistical anomaly detection service calculating Z-scores, spike rates, and Bollinger bands.
+JA: Zスコア、急変スパイク率、およびボリンジャーバンドを算出する統計的異常検知サービス。
 """
 
 from __future__ import annotations
@@ -71,7 +52,10 @@ METRIC_ANOMALY_DIRECTION: Dict[str, str] = {
 
 
 def _extract_sample_value(sample: Any, field: str) -> Optional[float]:
-    """サンプルから対象指標の数値を取り出す。null/無効値は None。"""
+    """
+    EN: Extract numeric float value for target metric from telemetry sample object.
+    JA: テレメトリサンプルオブジェクトから対象指標の数値を抽出し、欠測時は None を返す。
+    """
     if sample is None:
         return None
     # 停止中や非稼働状態のサンプルは統計計算から除外
@@ -98,7 +82,10 @@ def _extract_sample_value(sample: Any, field: str) -> Optional[float]:
 
 
 def calculate_series_stats(values: Sequence[float], metric: str = "") -> Dict[str, Any]:
-    """実測値リストから平均・標準偏差・実効標準偏差を計算する純粋関数。"""
+    """
+    EN: Compute mean, standard deviation, and effective standard deviation for sample values.
+    JA: 実測値サンプル列から平均値、標準偏差、および実効標準偏差を算出する（純粋関数）。
+    """
     n = len(values)
     eps = EPSILON_STD.get(metric, 0.1)
     if n < MIN_SAMPLES:
@@ -132,10 +119,9 @@ def calculate_pooled_stats_from_rollups(
     rollups: Sequence[Any],
     field: str,
 ) -> Dict[str, Any]:
-    """metric_rollups の行からプールされた平均と標準偏差を高速算出する。
-
-    Termux や低スペック環境で数十万行の生データを読み込まず、
-    1h または 1d バケットの統計量を重み付き合算して高速に計算する。
+    """
+    EN: Rapidly compute pooled mean and standard deviation from metric_rollups pre-aggregated rows.
+    JA: 事前集計された metric_rollups 行からプールされた平均および標準偏差を高速算出する。
     """
     total_samples = 0
     sum_product = 0.0
@@ -206,7 +192,10 @@ def detect_zscore_anomaly(
     threshold_sigma: float = 3.0,
     direction: str = "both",
 ) -> Dict[str, Any]:
-    """単一の測定値に対する Z スコア外れ値検知。"""
+    """
+    EN: Detect statistical outlier anomaly for single measurement value against baseline series.
+    JA: ベースライン系列に対して単一の測定値の Z スコア外れ値異常を判定検出する。
+    """
     z_score = (value - mean) / effective_std if effective_std > 0 else 0.0
     sign_str = f"+{z_score:.1f}σ" if z_score >= 0 else f"{z_score:.1f}σ"
 
@@ -236,7 +225,10 @@ def detect_spike_anomaly(
     direction: str = "both",
     metric: str = "",
 ) -> Dict[str, Any]:
-    """直近値と基準値 (移動平均または直前値) の急変率・スパイク検知。"""
+    """
+    EN: Detect rapid percentage deviation or sudden spike against moving average or previous value.
+    JA: 移動平均または直前値に対する急激な変化率・スパイク異常を判定検出する。
+    """
     eps = EPSILON_STD.get(metric, 1.0)
     denominator = max(abs(reference_value), eps)
     delta = current_value - reference_value
@@ -271,7 +263,10 @@ def detect_burst_missing(
     window_size: int = 10,
     burst_threshold: float = 0.50,
 ) -> Dict[str, Any]:
-    """直近ウィンドウ内の短時間バースト欠測を検知する。"""
+    """
+    EN: Detect short-duration burst of missing telemetry samples within recent monitoring window.
+    JA: 直近監視ウィンドウ内における短時間バースト欠測の発生を判定検出する。
+    """
     if not samples:
         return {"is_anomaly": False, "missing_rate": 0.0, "missing_count": 0, "total": 0}
 
@@ -306,11 +301,9 @@ def evaluate_statistical_anomalies(
     threshold: float,
     baseline_stats: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
-    """サンプル列に対する統合統計的異常判定 (アラートエンジンから呼び出し可能)。
-
-    operator:
-      - anomaly_zscore: Zスコア外れ値検知 (threshold は σ値。例: 3.0)
-      - anomaly_spike : 急変率スパイク検知 (threshold は変化率%。例: 50.0)
+    """
+    EN: Evaluate comprehensive statistical anomalies across sample series for alerting engine.
+    JA: アラート評価エンジン向けに、サンプル列に対する統合的な統計的異常判定を実行する。
     """
     if not samples:
         return {"breach": False, "eval_status": "no_data", "reason": "no_data"}
@@ -393,17 +386,9 @@ def compute_bollinger_bands(
     window_size: int = 15,
     k: float = 2.0,
 ) -> List[Dict[str, Any]]:
-    """時系列データ点に対するボリンジャーバンド (Upper / Lower / SMA) を算出する純粋関数。
-
-    各データ点に対して以下を付与した辞書リストを返す:
-      {
-        "epoch": float,
-        "value": float|None,
-        "upper": float|None,
-        "lower": float|None,
-        "sma": float|None,
-        "is_anomaly": bool,
-      }
+    """
+    EN: Compute Bollinger Bands (Upper band, Lower band, Simple Moving Average) across series points.
+    JA: 時系列データ点列に対してボリンジャーバンド（上限、下限、移動平均）を算出する。
     """
     results: List[Dict[str, Any]] = []
     values_buffer: List[float] = []

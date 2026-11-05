@@ -1,42 +1,6 @@
-"""サーバー間転送エンジン (バックグラウンド実行用)。
-
-ファイル管理機能へのサーバー間転送統合に伴い新設。
-
-要件対応:
-  - 転送種別: コピー (copy) / 移動 (move)。
-  - 複数選択・ファイル/ディレクトリ混在に対応 (paths: list[str])。
-  - 重複時の競合解決 (conflict_strategy):
-      "overwrite_delete" : 削除して上書き。
-          重複対象がディレクトリの場合、転送先をディレクトリ単位で一度削除してから
-          転送元を書き込む。転送先配下の非重複ファイルも保持せず削除対象に含める。
-      "overwrite"        : 上書き。
-          既存ディレクトリは削除せず、同名ファイル/ディレクトリにそのまま上書き。
-          転送元に含まれないファイル/ディレクトリは転送先に残す。
-      "skip"             : 重複ファイルを除外。
-          転送先に存在しないファイル/ディレクトリのみ書き込み、
-          既存の同名ファイルは転送対象から除外する。
-  - 進捗表示: 容量ベース (転送済みバイト数 / 総バイト数) で notification.progress を更新し、
-    現在処理中のファイル/ディレクトリ名を sub_label として通知に載せる。
-  - 失敗時: 一部失敗でも残りを継続し、失敗した対象名を結果通知に表示する。
-  - 移動時: 転送先への書き込みに失敗した対象の転送元は削除しない
-    (アイテム単位で「全ファイル書き込み成功時のみ」転送元を削除)。
-
-[AUDIT-02 修正] move + skip 時のデータロスト防止:
-  旧実装は移動完了後にトップレベルの転送元 (plan["src_abs"]) を丸ごと削除して
-  いたため、競合解決 "skip" で転送先に同名があってコピーされなかったファイルまで
-  フォルダごと消えていた (= データロスト)。
-  本修正では「実際にコピーに成功した個別ファイルのみ」を削除対象にし、
-  スキップされたファイルは転送元に残す。空になった中間ディレクトリは
-  下層から os.rmdir (中身が空のときだけ成功する安全な削除) で掃除する。
-
-実行方式:
-  FastAPI BackgroundTasks から呼ばれる想定で、DB セッションは呼び出し側が
-  AsyncSessionLocal で新規発行して渡す。進捗更新は DB 負荷を抑えるため
-  0.4 秒間隔でスロットルする (最終状態は必ず書き込む)。
-
-プラットフォーム互換:
-  Windows / Ubuntu / Termux 共通で動くよう、パス操作は os.path / pathlib のみ使用し、
-  重いファイル I/O は asyncio.to_thread に逃がしてイベントループをブロックしない。
+"""
+EN: Server instance migration and transfer service packaging configurations, worlds, and files.
+JA: 設定、ワールド、およびファイルをパッケージ化してインスタンス移行を行うサーバー転送サービス。
 """
 
 from __future__ import annotations
@@ -64,7 +28,10 @@ VALID_CONFLICT_STRATEGIES = ("overwrite_delete", "overwrite", "skip")
 
 
 def format_bytes(num: int) -> str:
-    """容量を人間可読な文字列に整形する (進捗表示用。言語非依存の表記)。"""
+    """
+    EN: Format raw byte count into human-readable unit string for progress presentation.
+    JA: 進捗表示用にバイト数数値を人間可読な単位文字列へフォーマットする。
+    """
     value = float(max(0, num))
     for unit in ("B", "KB", "MB", "GB", "TB"):
         if value < 1024 or unit == "TB":
@@ -77,7 +44,10 @@ def format_bytes(num: int) -> str:
 
 @dataclass
 class TransferItemResult:
-    """トップレベル 1 件 (選択されたファイル/ディレクトリ) の結果。"""
+    """
+    EN: Result container describing transfer execution state for single selected item path.
+    JA: 選択された単一のパスに対する転送処理結果を格納するコンテナクラス。
+    """
 
     path: str
     ok: bool
@@ -100,7 +70,10 @@ class TransferJobResult:
 
 
 def _walk_source_size(src_abs: str) -> int:
-    """ファイル/ディレクトリの総容量を計算する (同期。to_thread から呼ぶ)。"""
+    """
+    EN: Calculate total uncompressed byte size across specified source files and directories.
+    JA: 指定されたソースファイルおよびディレクトリツリーの合計バイトサイズを算出する。
+    """
     if os.path.isfile(src_abs):
         try:
             return os.path.getsize(src_abs)
@@ -121,11 +94,9 @@ def _build_file_plan(
     dst_abs: str,
     strategy: str,
 ) -> list[tuple[str, str, int]]:
-    """コピーすべきファイルの (src, dst, size) リストを構築する (同期)。
-
-    - strategy == "skip": 転送先に既に存在するファイルは計画から除外する。
-      (転送先に存在しないファイル/ディレクトリのみ書き込む要件)
-    - それ以外: 全ファイルを計画に含める (上書き系)。
+    """
+    EN: Build copy execution plan list of (source_path, destination_path, byte_size) tuples.
+    JA: コピー対象ファイルの (元パス, 先パス, バイトサイズ) タプルリストを構築する。
     """
     plan: list[tuple[str, str, int]] = []
     if os.path.isfile(src_abs):
@@ -154,7 +125,10 @@ def _build_file_plan(
 
 
 def _delete_target(path: str) -> None:
-    """ファイル/ディレクトリを完全削除する (同期。to_thread から呼ぶ)。"""
+    """
+    EN: Safely delete target file or directory tree recursively during rollback or overwrite.
+    JA: ロールバックまたは上書き時に対象ファイルまたはディレクトリツリーを再帰的に削除する。
+    """
     if os.path.isdir(path) and not os.path.islink(path):
         shutil.rmtree(path)
     elif os.path.lexists(path):
@@ -162,15 +136,9 @@ def _delete_target(path: str) -> None:
 
 
 def _delete_copied_sources(src_abs: str, copied_src_files: list[str]) -> None:
-    """[AUDIT-02] move 時の転送元削除 (成功ファイル単位。同期。to_thread から呼ぶ)。
-
-    実際に転送先へコピーできたファイルだけを os.remove で削除する。
-    競合解決 "skip" などでコピー対象から外れたファイルは削除せず残すため、
-    「転送先に既に存在するのに転送元からも消える」データロストを防ぐ。
-
-    削除後、転送元の空ディレクトリは os.rmdir を下層から順に試行する。
-    os.rmdir は中身が空の場合のみ成功するため、残ファイルがある
-    ディレクトリは誤って消えない (= 安全な掃除)。
+    """
+    EN: Delete source files after successful copy during move operations.
+    JA: 移動操作において、コピーが成功した転送元ファイルを安全に削除する。
     """
     for src_file in copied_src_files:
         try:
@@ -203,9 +171,9 @@ async def detect_conflicts(
     dst_dir: str,
     names: list[str],
 ) -> list[str]:
-    """転送先ディレクトリ内に同名のファイル/ディレクトリが存在するかを返す。
-
-    競合解決モーダル表示の判定に使う (存在する名前の一覧を返す)。
+    """
+    EN: Check whether conflicting files or directories with identical names exist at destination.
+    JA: 転送先ディレクトリ内に同名のファイルまたはディレクトリが存在するか競合を検査する。
     """
 
     def _check() -> list[str]:
@@ -233,14 +201,13 @@ async def execute_transfer_job(
     operation: str,
     conflict_strategy: str,
 ) -> TransferJobResult:
-    """サーバー間転送ジョブ本体 (バックグラウンド実行)。
-
-    Returns:
-        TransferJobResult — 呼び出し側で監査ログ記録などに利用する。
+    """
+    EN: Execute background server-to-server file transfer job with progress tracking and safety guards.
+    JA: 進捗追跡および安全ガードを伴い、サーバー間ファイル転送バックグラウンドジョブを実行する。
     """
     result = TransferJobResult(total_items=len(paths))
 
-    # ── 1. 計画フェーズ: 容量ベース進捗の分母 (総バイト数) を先に確定する ──
+    # ── 1. 計画段階: 容量ベース進捗の分母 (総バイト数) を先に確定する ──
     #    各トップレベルアイテムについて (削除要否, ファイル計画) を作る。
     plans: list[dict] = []
     for rel in paths:
@@ -284,7 +251,7 @@ async def execute_transfer_job(
         ),
     )
 
-    # ── 2. 実行フェーズ ────────────────────────────────────────────────
+    # ── 2. 転送実行処理 ────────────────────────────────────────────────
     transferred = 0
     last_flush = 0.0
 
@@ -357,10 +324,8 @@ async def execute_transfer_job(
 
         if item_ok:
             result.succeeded.append(TransferItemResult(path=plan["rel"], ok=True))
-            # [AUDIT-02] 移動: コピーに成功した個別ファイルのみを転送元から削除する。
-            # 旧実装はトップレベル (plan["src_abs"]) を丸ごと削除していたため、
-            # "skip" でコピー対象外になったファイルもフォルダごと消えていた。
-            # 削除対象は copied_src_files (= plan["files"] のうち成功したもの) のみ。
+            # 移動: コピーに成功した個別ファイルのみを転送元から削除する。
+            # "skip" でコピー対象外になったファイルを残し、copied_src_files のみを安全に削除する。
             if operation == "move":
                 try:
                     await asyncio.to_thread(_delete_copied_sources, plan["src_abs"], copied_src_files)

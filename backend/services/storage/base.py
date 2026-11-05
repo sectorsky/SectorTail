@@ -1,13 +1,6 @@
 """
-保存先アダプタの共通基底と共通データ構造。
-
-各保存先アダプタは本クラスを継承して、以下の抽象メソッドを実装する。
-    - upload_file
-    - upload_temp_file
-    - list_directory
-    - test_connection
-    - validate_config
-OAuth を使うアダプタは refresh_auth を追加で実装する。
+EN: Common base class and data structures for external and local storage adapters.
+JA: 外部およびローカル保存先ストレージアダプタの共通基底クラスと共通データ構造。
 """
 
 from __future__ import annotations
@@ -46,10 +39,8 @@ class ConnectionTestResult:
 @dataclass
 class RemoteEntry:
     """
-    ファイルマネージャー風 UI で表示する 1 エントリ。
-
-    path        : 親から子へ遷移する際に使う識別子。クラウド系ではフォルダ ID を入れる。
-    display_path: UI に表示するパス（ヒューマンリーダブル）。
+    EN: Single file or directory entry for file manager UI display.
+    JA: ファイルマネージャー風UIで表示するファイルまたはディレクトリエントリ。
     """
 
     name: str
@@ -68,9 +59,8 @@ class BrowseResult:
     current: str
     parent: str | None
     entries: list[RemoteEntry] = field(default_factory=list)
-    # 修正: Google Drive など folder ID ベースの保存先で「人間が読めるパス」
-    #       (例: "My Drive / backups / server1") を UI に伝えるためのフィールド。
-    #       未対応アダプタでは空文字のまま。
+    # EN: Human-readable display path for folder-ID based storages (e.g. Google Drive).
+    # JA: Google Drive等のフォルダIDベースの保存先でUIに表示する可読パス。
     current_display_path: str = ""
     parent_display_path: str = ""
 
@@ -104,18 +94,10 @@ class BaseStorageAdapter(ABC):
 
     def __init__(self, target: dict[str, Any]):
         self.target = target
-        # 修正: 従来は `credentials_json` を優先して json.loads() していたため、
-        #       `normalize_targets` が返す dict を受けても
-        #       `credentials_json` (= 「暗号化済み文字列」 enc:v1:...) を先に拾ってしまい、
-        #       JSONDecodeError で self.credentials = {} になってしまうバグがあった。
-        #       これが「Google Drive アップロード時に access_token が見えない」という
-        #       不具合の根本原因 (bug ②)。
-        #       今回は credentials フィールド (復号済み dict) を **最優先** で採用し、
-        #       それが無い場合に限り credentials_json をパースする。
-        #       credentials_json が `enc:v1:` で始まる場合は StorageService の復号を使う。
+        # EN: Prefer decrypted credentials dictionary if present, falling back to credentials_json parsing.
+        # JA: 復号済み辞書が存在する場合は最優先で採用し、未設定時はcredentials_jsonをパースする。
         creds_field = target.get("credentials")
         if isinstance(creds_field, dict) and creds_field:
-            # normalize_targets が付与した復号済み dict。そのまま使う。
             self.credentials = dict(creds_field)
         else:
             raw = target.get("credentials_json") or creds_field or "{}"
@@ -123,8 +105,6 @@ class BaseStorageAdapter(ABC):
                 self.credentials = dict(raw)
             elif isinstance(raw, str):
                 if raw.startswith("enc:v1:"):
-                    # DB 保存値がそのまま渡されてきたケース (テスト以外の実行路では
-                    # normalize_targets を通して使うことが望ましいが、安全網として)。
                     try:
                         from services.storage_service import _decrypt_credentials  # local import
 
@@ -150,11 +130,17 @@ class BaseStorageAdapter(ABC):
         raise NotImplementedError
 
     async def list_directory(self, path: str | None = None) -> BrowseResult:
-        """保存先のディレクトリ一覧を返す。未対応アダプタはサブクラスで raise する。"""
+        """
+        EN: Return directory entries for target path, raising NotImplementedError if unsupported.
+        JA: 指定パスのディレクトリエントリ一覧を返し、未対応アダプタではNotImplementedErrorを送出する。
+        """
         raise NotImplementedError("list_directory is not implemented for this storage type")
 
     async def test_connection(self) -> ConnectionTestResult:
-        """最低限の疎通確認。デフォルト実装は list_directory を試行する。"""
+        """
+        EN: Test basic connectivity, defaulting to attempting directory listing.
+        JA: 基本的な疎通確認を実行し、既定実装ではディレクトリ一覧の取得を試行する。
+        """
         import time
 
         start = time.monotonic()
@@ -170,7 +156,10 @@ class BaseStorageAdapter(ABC):
 
     # -- Optional OAuth hooks -------------------------------------------------
     async def refresh_auth(self) -> dict[str, Any]:
-        """OAuth トークンの更新。OAuth を使わないアダプタは None を返す。"""
+        """
+        EN: Refresh OAuth access token, returning empty dict for non-OAuth adapters.
+        JA: OAuthアクセストークンを更新し、OAuthを使用しないアダプタでは空の辞書を返す。
+        """
         return {}
 
     def validate_config(self) -> ValidationResult:
@@ -189,7 +178,8 @@ class BaseStorageAdapter(ABC):
             try:
                 await self.upload_temp_file(str(temp_path), "")
             except Exception:  # noqa: BLE001
-                # マニフェスト保存失敗はアップロード失敗にしない
+                # EN: Checksum manifest upload failure does not invalidate main file upload.
+                # JA: チェックサムマニフェスト保存の失敗はメインファイルのアップロード失敗とはみなさない。
                 pass
 
 

@@ -1,9 +1,6 @@
 /**
- * [今回追加: 監査 Phase1 / ダッシュボード改修9] メトリクス表示の共通フォーマッタ。
- *
- * サーバー詳細・分析画面・サマリーテーブルで共有し、書式の散逸を防ぐ。
- * 欠測 (null) は 0 として表示せず、呼び出し側の「未計測」表示に委ねる
- * (ここでは空文字を返す)。
+ * EN: Formatting utilities for metrics values, uptime durations, rate limits, and chart labels.
+ * JA: メトリクス数値、稼働継続時間、レート制限値、および軸ラベルの共通フォーマッタ。
  */
 
 export function formatPercent(v: number | null | undefined): string {
@@ -36,7 +33,10 @@ export function formatCount(v: number | null | undefined): string {
   return String(Math.round(v))
 }
 
-/** 秒数を「1日 2時間 3分」形式へ。0 秒は 0秒相当。 */
+/**
+ * EN: Format second duration into human-readable day/hour/minute representation.
+ * JA: 秒数を日数、時間、分単位の可読文字列へフォーマットする。
+ */
 export function formatDuration(
   seconds: number | null | undefined,
   t: (key: string, params?: Record<string, string | number>) => string,
@@ -60,7 +60,7 @@ export function formatDuration(
   return parts.slice(0, 3).join(' ')
 }
 
-// ── [第3回追加] 単位 (unit) ベースのフォーマッタ ────────────────
+// ──  単位 (unit) ベースのフォーマッタ ────────────────
 // 系列・ヒートマップ・比較で単位をキーに安全にフォーマットする。
 // CPU% / MB / 人数 / TPS / ms を誤った軸で比較しないための共通土台。
 
@@ -79,7 +79,10 @@ export function formatByUnit(v: number | null | undefined, unit: MetricUnit): st
   }
 }
 
-/** 単位の表示ラベル (軸・凡例用)。i18n キー経由で呼び出し側が解決する。 */
+/**
+ * EN: Unit display label mapping for chart axes and legends.
+ * JA: グラフ軸および凡例向けの単位表示ラベルマッピング。
+ */
 export const UNIT_LABEL_KEY: Record<MetricUnit, string> = {
   percent: 'analytics.unit_percent',
   mb: 'analytics.unit_mb',

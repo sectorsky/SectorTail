@@ -1,15 +1,8 @@
 /**
- * 既存スケジューラ UI 用ヘルパー (旧形式と新形式の両方を扱える)。
- *
- * - schedulerTaskTypeOptions / schedulerTaskNeedsServer:
- *     旧 SchedulerTaskList のためのヘルパー。本ファイル単独で互換のため残す。
- *     第1回拡張でタスク一覧は定義データ駆動 (taskDefinitions.ts) に切り替えたため、
- *     新コード経路からは使われない。後続回で旧形式データを最終的に廃止できたら
- *     この 2 関数も削除する。
- * - buildSchedulerTriggerSummary: プロファイルカードのサマリ。新形式 (composite) と
- *   旧形式 (cron / resource) を自動判別して自然文を組み立てる。
- * - buildSchedulerLastRunLabel: 最終実行日時のラベル。
+ * EN: Scheduler UI helper utilities for trigger types, intervals, and cron expression helpers.
+ * JA: トリガー種別、実行間隔、およびCron式補助を提供するスケジューラUIヘルパー。
  */
+
 import { I18nContextType } from '@/contexts/I18nContext'
 import { describeConditions, describeSchedule, migrateTriggerConfig } from '@/lib/scheduler'
 
@@ -59,10 +52,8 @@ export function buildSchedulerLastRunLabel(
 }
 
 /**
- * @deprecated 第1回タスクタブ拡張で定義データ駆動に置き換え済み。
- *  新コードは @/lib/scheduler/taskDefinitions のヘルパーを使うこと。
- *  本関数は旧 SchedulerTaskList を直接呼んでいる箇所がまだ残っている場合の
- *  後方互換のために残置する。
+ * EN: Legacy task label resolver (deprecated in favor of taskDefinitions catalog).
+ * JA: 旧タスクラベル解決関数（taskDefinitionsカタログへの移行に伴い非推奨）。
  */
 export function schedulerTaskTypeOptions(t: Translator) {
   return [
@@ -76,7 +67,10 @@ export function schedulerTaskTypeOptions(t: Translator) {
   ]
 }
 
-/** @deprecated 同上。新コードは TaskDefinition.contexts / schema 経由で判定する。 */
+/**
+ * EN: Legacy parameter placeholder resolver (deprecated in favor of taskDefinitions schemas).
+ * JA: 旧パラメータプレースホルダー解決関数（taskDefinitionsスキーマ移行に伴い非推奨）。
+ */
 export function schedulerTaskNeedsServer(type: string): boolean {
   return !TASKS_WITHOUT_SERVER.has(type)
 }

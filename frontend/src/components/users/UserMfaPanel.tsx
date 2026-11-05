@@ -1,20 +1,10 @@
 'use client'
+
 /**
- * [今回追加] ユーザー管理画面用の MFA 管理パネル。
- *
- * 他ユーザーに対する MFA 運用区分 (必須 / 任意 / 不要) の変更と、
- * MFA 登録状態の管理 (強制解除) を行う (3.2 / 3.3 / 6.2 / 7)。
- *
- * 権限:
- *   ・運用区分の変更  → mfa.policy.change 権限が必要。
- *   ・MFA の強制解除  → mfa.force_reset 権限が必要。
- *   ・いずれも対象は「自分より権限レベルが低いユーザーのみ」
- *     (バックエンド routers/users.py が強制。同一レベル・自分自身は 403)。
- *
- * 一般ユーザー本人による MFA の有効化 / 無効化は
- * パスワード変更画面 (PasswordChangeModal) からのみ行う (6.1)。
- * 文言はすべて i18n キー (ja_JP / en_US) 経由でハードコーディングなし。
+ * EN: Administrative MFA management panel controlling policy modes and emergency resets for users.
+ * JA: 管理者がユーザーの MFA 運用ポリシー（必須・任意・不要）および強制解除を管理するパネル。
  */
+
 import { useCallback, useEffect, useState } from 'react'
 import { KeyRound, ShieldCheck, ShieldOff } from 'lucide-react'
 import toast from 'react-hot-toast'

@@ -1,28 +1,6 @@
-"""[第6回追加: 指示3 / 監査 F-42] プレイヤー識別情報の個人情報方針。
-
-方針 (デフォルトは集計・匿名化を優先):
-  - プレイヤー名は既定では永続化しない (メモリ内スナップショットのみ、
-    services/player_presence.py)。プレイヤー分析 (同時接続 / ピーク / セッション) は
-    プレイヤー数の時系列のみから算出し、個人を特定する情報を DB に保存しない。
-  - ハッシュ化して保持する運用を選択する場合の要件を本モジュールに定数として定義する:
-      POLICY_HASH_ALGORITHM = "sha256"  (復元不能な一方向ハッシュのみ許可)
-      POLICY_SALT_BYTES       = 32      (256bit ランダムソルト。secrets 生成)
-      POLICY_SALT_ROTATION_DAYS = 90    (ソルトは定期的にローテーションし、
-                                         ローテーション時に過去のハッシュとの
-                                         突き合わせを不可能にする)
-      POLICY_RETENTION_DAYS   = 30      (ハッシュ化しても保持は最小限)
-    これらは「将来ハッシュ保持を実装する場合の規約」であり、現行実装では
-    プレイヤー名の DB 保存は行わない (デフォルト匿名化方針をコードで強制)。
-  - ユーザー (管理者アカウント) の削除・匿名化要求、監査・保持期限、
-    データエクスポートの実装を提供する (指示3 の実装部分)。
-
-実装機能:
-  - anonymize_user(): ユーザー削除要求に対し、監査証跡を壊さない範囲で
-    表示名を匿名化し、アカウントを無効化・認証情報を失効させる (冪等)。
-  - retention_policy_document(): 上記方針を UI / レポート / ドキュメントから
-    参照するための機械可読な記述を返す (i18n キーと併用)。
-
-OS 依存処理なし (標準ライブラリのみ。Windows / Ubuntu / Termux 共通)。
+"""
+EN: Privacy compliance service providing machine-readable retention policies and user anonymization.
+JA: 機械可読な保持ポリシー定義およびユーザー匿名化処理を提供するプライバシー準拠サービス。
 """
 
 from __future__ import annotations
@@ -42,10 +20,9 @@ ANONYMIZED_DISPLAY_NAME = "deleted-user"
 
 
 def retention_policy_document(lang: str = "ja_JP") -> Dict[str, Any]:
-    """個人情報方針を機械可読な dict で返す (設定画面・ドキュメントの単一ソース)。
-
-    UI では返り値の i18n キー経由で説明文を表示する。値 (日数・アルゴリズム) は
-    ここで一元管理し、ドキュメントと実装が乖離しないようにする。
+    """
+    EN: Return machine-readable privacy and retention policy specification dictionary.
+    JA: 機械可読なプライバシーおよび保持ポリシー定義仕様辞書を返す。
     """
     return {
         "player_name_storage": POLICY_PLAYER_NAME_STORAGE,
@@ -63,15 +40,9 @@ def retention_policy_document(lang: str = "ja_JP") -> Dict[str, Any]:
 
 
 async def anonymize_user(db, user, *, actor_name: str = "system") -> Dict[str, Any]:
-    """ユーザーの削除・匿名化要求を実行する (冪等)。
-
-    - 表示名を匿名化し、アカウントを無効化する (論理削除)。
-    - パスワードハッシュと MFA シークレットを消去し、全セッションを失効させる。
-    - 監査ログ (AuditLog) は証跡として残す (user_id 外部キーは維持し、
-      表示名だけを匿名化する。過去の操作履歴の追跡可能性を壊さないため)。
-    - 既に匿名化済みの場合は何もしない (冪等)。
-
-    戻り値: 実施した処理のサマリー (監査ログの detail に使用)。
+    """
+    EN: Anonymize user personal data and delete associated records idempotently upon request.
+    JA: ユーザー削除・匿名化要求に基づき、個人データを匿名化し関連レコードを冪等に削除する。
     """
     from models import UserSession
     from sqlalchemy import update

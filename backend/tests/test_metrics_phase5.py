@@ -1,7 +1,6 @@
-"""[第5回追加: 改修12] Phase5 (エクスポート/集計/ベースライン/予測/ビュー) のテスト。
-
-対象: 大量データ境界、ページング、集計の null 扱い、DST、CSV エスケープ、
-Unicode、権限フィルタ、予測データ不足、保存済みビューのバリデーション。
+"""
+EN: Tests for metrics data export, rollups, dynamic baselines, forecasting, and custom dashboard views.
+JA: メトリクスデータエクスポート、集約ロールアップ、動的ベースライン、予測、およびカスタムビューのテスト。
 """
 
 import csv  # noqa: E402
@@ -76,7 +75,7 @@ def _mk(hours_ago, **kw):
     return SimpleNamespace(**d)
 
 
-# ── 集計 (改修3): null/欠測を 0 にしない、品質状態 ──
+# ── 集計 (): null/欠測を 0 にしない、品質状態 ──
 def test_aggregate_excludes_missing():
     samples = [_mk(3, cpu_percent=10.0), _mk(2, cpu_percent=None), _mk(1, cpu_percent=20.0)]
     r = agg.aggregate_buckets(samples, ["cpu_percent"], "1h", "UTC")
@@ -106,7 +105,7 @@ def test_too_many_buckets():
         agg.validate_range_granularity(since, now, "5m")
 
 
-# ── DST (改修12): 1d バケットは TZ 暦日基準、5m/1h は UTC 整列 ──
+# ── DST (): 1d バケットは TZ 暦日基準、5m/1h は UTC 整列 ──
 def test_daily_bucket_dst_aware():
     # America/New_York の DST 開始日 (2026-03-08) 前後
     tz_name = "America/New_York"
@@ -124,7 +123,7 @@ def test_invalid_tz_falls_back_utc():
     assert name == "UTC"
 
 
-# ── エクスポート (改修1): CSV エスケープ / Unicode / インジェクション ──
+# ── エクスポート (): CSV エスケープ / Unicode / インジェクション ──
 def test_csv_unicode_and_escaping():
     samples = [_mk(1, cpu_percent=12.5)]
     text = "".join(export.iter_csv_rows(samples, ["cpu_percent"], "ja_JP", None))
@@ -162,7 +161,7 @@ def test_export_tracker_limits():
     assert tr.check(2) is False and tr.truncated is True
 
 
-# ── ベースライン (改修6): データ不足時は推測値を出さない ──
+# ── ベースライン (): データ不足時は推測値を出さない ──
 def test_baseline_insufficient_data():
     cur = [_mk(1, cpu_percent=10.0)] * 3
     bas = [_mk(25, cpu_percent=5.0)] * 2  # MIN_BASELINE_SAMPLES 未満
@@ -196,7 +195,7 @@ def test_baseline_window_presets():
     assert err == "event_not_found"
 
 
-# ── 予測 (改修8): データ不足・不安定・季節性で予測不能 ──
+# ── 予測 (): データ不足・不安定・季節性で予測不能 ──
 def test_forecast_insufficient_points():
     samples = [_mk(i, disk_free_mb=1000.0) for i in range(5)]
     r = fc.forecast_trend(samples, "disk_free_mb", 30)
@@ -228,7 +227,7 @@ def test_forecast_invalid_metric():
     assert fc.forecast_trend([], "bogus", 30)["status"] == "invalid_metric"
 
 
-# ── 保存済みビュー (改修9): config バリデーション ──
+# ── 保存済みビュー (): config バリデーション ──
 def test_view_config_validation():
     import importlib.util
     import pathlib
@@ -259,7 +258,7 @@ def test_view_config_validation():
         mod._validate_config({"server_ids": ["x"] * 100})
 
 
-# ── [F-34] マルチシート Excel (.xlsx) 出力と i18n 検証 ──
+# ── [] マルチシート Excel (.xlsx) 出力と i18n 検証 ──
 def test_excel_multisheet_generation_and_i18n():
     import zipfile
 
@@ -354,7 +353,7 @@ def test_excel_multisheet_generation_and_i18n():
         assert "Raw Metrics" in wb_xml
 
 
-# ── [F-35] ネイティブ PDF レポート生成とフォント非依存検証 ──
+# ── [] ネイティブ PDF レポート生成とフォント非依存検証 ──
 def test_pdf_report_generation_font_independent():
     from services import metrics_report
 
@@ -395,7 +394,7 @@ def test_pdf_report_generation_font_independent():
     assert len(pdf_en) > 5000
 
 
-# ── [F-33] イベント相関の server_id FK 厳密化検証 ──
+# ── [] イベント相関の server_id FK 厳密化検証 ──
 def test_event_correlation_server_id_fk_strictness():
     from services import audit_service
 
@@ -445,4 +444,4 @@ if __name__ == "__main__":
     test_excel_multisheet_generation_and_i18n()
     test_pdf_report_generation_font_independent()
     test_event_correlation_server_id_fk_strictness()
-    print("All Phase 5 tests passed successfully!")
+    print("All telemetry tests passed successfully!")

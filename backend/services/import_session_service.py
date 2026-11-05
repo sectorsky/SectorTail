@@ -1,28 +1,6 @@
-"""[今回追加: インポート刷新 Part 02] 共通 Import Session 管理サービス。
-
-要件 REQ-002 / REQ-013 / REQ-014 / REQ-026 / REQ-029 / REQ-008(事前確認)。
-パート間契約 全体編 §H-3 の Part 02 担当分を実装する。
-
-- 本モジュールが内部状態 (SESSION_STATUSES) と遷移表 (ALLOWED_TRANSITIONS) の
-  唯一の正 (§H-1)。状態機械は §F-2 の確定仕様を忠実に写す。
-- セッションの作成 / 取得 / 一覧 / 更新 / キャンセルと、ポート予約・
-  ストレージ事前確認・監査記録を統合する。
-- エラーは §F-3 の安定コード形式 (code / i18n_key / params) で HTTPException を
-  送出し、原因の握りつぶし (裸の except: pass) は行わない。
-- 監査は models.AuditLog の ``ip_address`` カラムを使用する (旧コードの ``ip=``
-  はモデルに存在しない。全体編 §I-1 の疑義に基づく) 。
-
-パート構成 (§H-3 契約):
-  Part 02: CRUD / ポート予約 / 監査 / 状態遷移。
-  Part 03: (import_upload_service) アップロード受信。
-  Part 04: maybe_dispatch_phase4 (Phase 4 起動ディスパッチ)。
-  Part 05: 末尾の compute_session_progress / recover_sessions_on_startup /
-    gc_import_sessions / gc_loop (全体進捗・起動時復旧・GC)。
-PUT /{id}/chunks (Part 03) / POST /{id}/commit (Part 05) は routers/import_sessions.py。
-
-OS 依存処理なし (Windows / Ubuntu / Termux 共通)。パスは pathlib、
-ディスク確認は shutil.disk_usage / core.platform_utils.termux_disk_usage、
-ポート bind 確認は標準 socket のみで実装する。
+"""
+EN: Server import session management service coordinating state transitions, staging, and port reservations.
+JA: 状態遷移、ステージング、およびポート予約を統括するサーバーインポートセッション管理サービス。
 """
 
 from __future__ import annotations
@@ -47,7 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 logger = logging.getLogger(__name__)
 
 # ──────────────────────────────────────────────
-# 内部状態・種別・状態遷移表 (§F-2 / §H-1: 本モジュールが唯一の正)
+# 内部状態・種別・状態遷移表 (specification / architecture contract: 本モジュールが唯一の正)
 # ──────────────────────────────────────────────
 
 SESSION_STATUSES: frozenset[str] = frozenset(
@@ -69,7 +47,7 @@ SESSION_STATUSES: frozenset[str] = frozenset(
 
 IMPORT_TYPES: frozenset[str] = frozenset({"archive", "folder", "directory", "orphan"})
 
-# §F-2 の状態機械を忠実に写した遷移表。
+# specification の状態機械を忠実に写した遷移表。
 #  - 正常系: created → uploading → commit_pending → extracting → processing
 #           → registering → completed
 #  - directory / orphan は created から直接 processing 相当へ (upload 系を
@@ -90,7 +68,7 @@ ALLOWED_TRANSITIONS: dict[str, frozenset[str]] = {
     "expired": frozenset(),
 }
 
-# PATCH で設定の更新を許可する状態 (全体編 §F-3-2〔補完 C-19〕)
+# PATCH で設定の更新を許可する状態 (全体編 specification)
 _PATCHABLE_STATUSES: frozenset[str] = frozenset({"created", "uploading", "commit_pending"})
 
 # ポート予約を保持する状態 (キャンセル・失敗・期限切れ等の終端では解放する)
@@ -106,7 +84,7 @@ _PORT_RESERVED_STATUSES: frozenset[str] = frozenset(
     }
 )
 
-# フォルダマニフェストの件数上限〔補完 C-25〕
+# フォルダマニフェストの件数上限
 _MAX_MANIFEST_FILES: int = 2_000_000
 
 # ストレージ安全余裕 (64MiB)。申告容量 * 許容率 に加えて要求する。
@@ -118,7 +96,10 @@ _STORAGE_SAFETY_MARGIN_BYTES: int = 64 * 1024 * 1024
 
 
 def _err(status_code: int, code: str, i18n_key: str, params: Optional[dict[str, Any]] = None) -> HTTPException:
-    """§F-3 の安定エラー形式 {code, i18n_key, params} の HTTPException を組み立てる。"""
+    """
+    EN: Construct standard HTTPException payload containing stable code, i18n key, and parameters.
+    JA: 安定エラーコード、i18n キー、およびパラメータを含む標準 HTTPException ペイロードを組み立てる。
+    """
     return HTTPException(
         status_code=status_code,
         detail={"code": code, "i18n_key": i18n_key, "params": params or {}},
@@ -130,20 +111,17 @@ def _utcnow() -> datetime:
 
 
 def staging_dir_for(session_id: str) -> Path:
-    """セッションのステージングディレクトリ。
-
-    ``<SERVERS_DIR の親>/.import-staging/<session_id>``。
-    既存 server_import_service.folder_staging_root() と同一ルート規則を踏襲
-    する (§H-3 [確認済])。本関数はパスを返すだけで作成は行わない。
+    """
+    EN: Resolve absolute filesystem path for session staging directory.
+    JA: セッションの一時ステージングディレクトリの絶対ファイルパスを解決する。
     """
     return Path(settings.SERVERS_DIR).resolve().parent / ".import-staging" / session_id
 
 
 def check_port_bindable(port: int) -> bool:
-    """OS レベルでポートに bind 可能か確認する〔補完 C-21〕。
-
-    SO_REUSEADDR は付けずに bind → 即 close する。例外時は False。
-    実際に待受プロセスを残さないため、予約確認としてのみ機能する。
+    """
+    EN: Verify whether TCP port is bindable at OS socket level.
+    JA: OS ソケットレベルで対象 TCP ポートに bind 可能か検証する。
     """
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
@@ -154,11 +132,9 @@ def check_port_bindable(port: int) -> bool:
 
 
 def _free_disk_bytes() -> int:
-    """ステージング配置先ボリュームの実空き容量 (バイト)。
-
-    Termux は ``termux_disk_usage`` (os.statvfs ベース) の考え方に倣い安全側
-    を返し、それ以外は ``shutil.disk_usage`` を psutil_disk_root() 相当の
-    ルートに対して用いる。
+    """
+    EN: Return available free disk space in bytes for staging volume.
+    JA: ステージング配置先ボリュームの実空き容量をバイト数で返す。
     """
     if is_termux():
         usage = termux_disk_usage()
@@ -172,7 +148,10 @@ def _free_disk_bytes() -> int:
 
 
 async def _is_name_in_use(db: AsyncSession, name: str, *, exclude_session_id: Optional[str] = None) -> bool:
-    """既存サーバー名・他セッションの予約名との重複を確認する (REQ-013)。"""
+    """
+    EN: Check whether server name conflicts with active servers or reserved sessions.
+    JA: 既存サーバー名または他セッションの予約名との重複を確認する。
+    """
     result = await db.execute(select(MinecraftServer.id).where(MinecraftServer.name == name).limit(1))
     if result.first() is not None:
         return True
@@ -188,11 +167,9 @@ async def _is_name_in_use(db: AsyncSession, name: str, *, exclude_session_id: Op
 
 
 async def _owner_actor(db: AsyncSession, session: ImportSession) -> User:
-    """監査記録用の実行者 (セッション所有者) を取得する。
-
-    patch_session は契約 §H-3 上 actor を受け取らないため、監査の user_id は
-    セッション所有者とする。非同期セッションでの遅延ロード (MissingGreenlet) を
-    避けるため relationship ではなく db.get で取得する。
+    """
+    EN: Resolve session owner user entity for audit log recording.
+    JA: 監査ログ記録用にセッション所有ユーザーエンティティを解決する。
     """
     actor = await db.get(User, session.user_id)
     if actor is None:
@@ -201,16 +178,14 @@ async def _owner_actor(db: AsyncSession, session: ImportSession) -> User:
 
 
 # ──────────────────────────────────────────────
-# 監査 (REQ-026)
+# 監査 
 # ──────────────────────────────────────────────
 
 
 async def audit_import(db: AsyncSession, actor: User, action: str, session: ImportSession, detail: str) -> None:
-    """インポート操作の監査ログを記録する。
-
-    ``AuditLog.ip_address`` カラムを使用する (旧コードの ``ip=`` はモデルに
-    存在しない。全体編 §I-1)。detail にセッションIDを必ず含め、
-    ファイル内容・機密情報は記録しない。
+    """
+    EN: Record structured audit log event for import session lifecycle operations.
+    JA: インポートセッションの操作イベントを構造化監査ログへ記録する。
     """
     db.add(
         AuditLog(
@@ -225,19 +200,14 @@ async def audit_import(db: AsyncSession, actor: User, action: str, session: Impo
 
 
 # ──────────────────────────────────────────────
-# ポート予約 (REQ-014)
+# ポート予約 
 # ──────────────────────────────────────────────
 
 
 async def reserve_port(db: AsyncSession, server_type: str, preferred: Optional[int]) -> tuple[int, Optional[int]]:
-    """ポートを予約する。戻り値は (port, port_secondary)。
-
-    DB トランザクション内で ``minecraft_servers.port`` 使用分と
-    ``import_sessions.assigned_port`` (終端状態を除く) を読み、
-    既存 ``_next_java_port`` / ``_next_bedrock_port`` の起点ルール
-    (Java=25565〜 / Bedrock=19132〜) を維持して ``IMPORT_PORT_SCAN_LIMIT``
-    まで走査し、``check_port_bindable`` (OS bind 確認) で採番する。
-    preferred 指定時は空いていればそれを使い、使用中なら 409 を送出する。
+    """
+    EN: Reserve available server ports for import session returning primary and secondary ports.
+    JA: インポートセッション用に空きポートを予約し、プライマリおよびサブポート番号を返す。
     """
     result = await db.execute(select(MinecraftServer.port))
     used: set[int] = {row[0] for row in result.all() if row[0] is not None}
@@ -270,7 +240,10 @@ async def reserve_port(db: AsyncSession, server_type: str, preferred: Optional[i
 
 
 async def release_port_reservation(db: AsyncSession, session: ImportSession) -> None:
-    """セッションのポート予約を解放する (assigned_port / port_secondary を NULL 化)。"""
+    """
+    EN: Release reserved port numbers allocated to import session.
+    JA: インポートセッションに割り当てられたポート予約を解放する。
+    """
     if session.assigned_port is None and session.port_secondary is None:
         return
     session.assigned_port = None
@@ -279,12 +252,15 @@ async def release_port_reservation(db: AsyncSession, session: ImportSession) -> 
 
 
 # ──────────────────────────────────────────────
-# 警告追記 (config_json.warnings, 上限 1000〔補完 C-27〕)
+# 警告追記 (config_json.warnings, 上限 1000)
 # ──────────────────────────────────────────────
 
 
 async def append_warning(db: AsyncSession, session: ImportSession, code: str, path: str, detail: str) -> None:
-    """config_json.warnings へ警告を追記する (上限 1000 件)。"""
+    """
+    EN: Append non-fatal import warning message to session configuration metadata.
+    JA: セッション設定メタデータの warnings 配列へ非致命的警告メッセージを追記する。
+    """
     try:
         config = json.loads(session.config_json or "{}")
     except (ValueError, TypeError):
@@ -300,12 +276,15 @@ async def append_warning(db: AsyncSession, session: ImportSession, code: str, pa
 
 
 # ──────────────────────────────────────────────
-# 状態遷移 (§F-2)
+# 状態遷移 (specification)
 # ──────────────────────────────────────────────
 
 
 async def transition(db: AsyncSession, session: ImportSession, new_status: str) -> ImportSession:
-    """ALLOWED_TRANSITIONS に基づき状態を遷移する。不正遷移は ValueError。"""
+    """
+    EN: Transition import session lifecycle state according to permitted transition state machine.
+    JA: 許可された状態遷移表に従ってインポートセッションのライフサイクル状態を遷移する。
+    """
     if new_status not in SESSION_STATUSES:
         raise ValueError(f"unknown status: {new_status}")
     allowed = ALLOWED_TRANSITIONS.get(session.status, frozenset())
@@ -329,11 +308,9 @@ async def transition(db: AsyncSession, session: ImportSession, new_status: str) 
 
 
 async def create_session(db: AsyncSession, *, user: User, import_type: str, payload: dict[str, Any]) -> ImportSession:
-    """セッションを作成する (REQ-002 / REQ-013 / REQ-014 / REQ-026 / REQ-008)。
-
-    処理順序: 入力検証 → ストレージ事前確認 (不足は 507) → 名前候補決定
-    (重複は 409) → ポート予約 → INSERT (status='created') → 監査 import.create。
-    例外時はポート予約を解放して伝播させ、原因を握りつぶさない。
+    """
+    EN: Create new server import session validating disk space, names, and allocating staging area.
+    JA: 空き容量およびサーバー名を検証し、ステージング領域を確保して新規インポートセッションを作成する。
     """
     if import_type not in ("archive", "folder"):
         raise _err(400, "IMPORT_VALIDATION", "api.import.invalid_request", {"import_type": import_type})
@@ -359,7 +336,7 @@ async def create_session(db: AsyncSession, *, user: User, import_type: str, payl
         if total_files > _MAX_MANIFEST_FILES:
             raise _err(400, "IMPORT_TOO_LARGE", "api.import.too_large", {"total_files": total_files})
 
-    # ── ストレージ事前確認 (REQ-008 事前確認) ──
+    # ── ストレージ事前確認  ──
     tolerance = max(100, int(settings.IMPORT_DECLARE_TOLERANCE_PERCENT))
     required_bytes = int(total_bytes * (tolerance / 100.0)) + _STORAGE_SAFETY_MARGIN_BYTES
     free_bytes = _free_disk_bytes()
@@ -371,7 +348,7 @@ async def create_session(db: AsyncSession, *, user: User, import_type: str, payl
             {"free_bytes": free_bytes, "required_bytes": required_bytes},
         )
 
-    # ── 名前候補の決定 (REQ-013: ユーザー指定 > ルートフォルダ名 > アーカイブ名 > 自動生成) ──
+    # ── 名前候補の決定  ──
     requested_name = str(payload.get("target_server_name") or "").strip()
     if requested_name:
         candidate = requested_name
@@ -390,7 +367,7 @@ async def create_session(db: AsyncSession, *, user: User, import_type: str, payl
         candidate = stem or f"import-{new_uuid7()[:8]}"
     candidate = candidate.strip() or f"import-{new_uuid7()[:8]}"
 
-    # REQ-002: archive の自動初期候補の場合のみ、衝突時に <base>-2, <base>-3, ... を自動採番〔C-01/C-08〕
+    # requirement: archive の自動初期候補の場合のみ、衝突時に <base>-2, <base>-3, ... を自動採番
     if not requested_name and import_type == "archive":
         if await _is_name_in_use(db, candidate):
             base_name = candidate
@@ -404,7 +381,7 @@ async def create_session(db: AsyncSession, *, user: User, import_type: str, payl
     elif await _is_name_in_use(db, candidate):
         raise _err(409, "IMPORT_NAME_IN_USE", "api.import.name_in_use", {"name": candidate})
 
-    # ── ポート予約 (REQ-014) ──
+    # ── ポート予約  ──
     server_type = str(payload.get("server_type") or "vanilla")
     preferred = payload.get("assigned_port")
     port: Optional[int] = None
@@ -459,7 +436,10 @@ async def create_session(db: AsyncSession, *, user: User, import_type: str, payl
 
 
 async def get_session_for_user(db: AsyncSession, session_id: str, user: User) -> ImportSession:
-    """本人または管理者のみ取得。非所有は 404 IMPORT_NOT_FOUND (存在秘匿)〔REQ-029〕。"""
+    """
+    EN: Retrieve import session verifying ownership or administrative access.
+    JA: 所有権または管理者権限を検証してインポートセッションを取得する。
+    """
     result = await db.execute(
         select(ImportSession).where(
             ImportSession.id == session_id,
@@ -477,7 +457,10 @@ async def get_session_for_user(db: AsyncSession, session_id: str, user: User) ->
 async def list_sessions(
     db: AsyncSession, user: User, *, offset: int, limit: int, status: Optional[str]
 ) -> tuple[list[ImportSession], int]:
-    """セッション一覧。一般=本人のみ、管理者=全件可 (REQ-029)。ページング付き。"""
+    """
+    EN: List paginated import sessions filtered by user ownership and administrative privilege.
+    JA: ユーザー所有権および管理者権限に応じてフィルタリングされたインポートセッション一覧を返す。
+    """
     query = select(ImportSession).where(ImportSession.deleted_at.is_(None))
     count_query = select(func.count(ImportSession.id)).where(ImportSession.deleted_at.is_(None))
     if getattr(user, "role", "user") != "admin":
@@ -494,10 +477,9 @@ async def list_sessions(
 
 
 async def patch_session(db: AsyncSession, session: ImportSession, patch: dict[str, Any]) -> ImportSession:
-    """セッション設定を更新する (許可状態: created/uploading/commit_pending のみ)。
-
-    名前競合は 409 (自動改名しない)〔REQ-013〕、ポート不可は 409〔REQ-014〕。
-    監査 import.rename / import.port_change を記録する (REQ-026)。
+    """
+    EN: Update editable configuration parameters on active import session.
+    JA: 有効なインポートセッションの編集可能設定パラメータを更新する。
     """
     if session.status not in _PATCHABLE_STATUSES:
         raise _err(409, "IMPORT_INVALID_STATE", "api.import.invalid_state", {"status": session.status})
@@ -568,12 +550,9 @@ async def patch_session(db: AsyncSession, session: ImportSession, patch: dict[st
 
 
 async def cancel_session(db: AsyncSession, session: ImportSession, actor: User) -> ImportSession:
-    """セッションをキャンセルする (冪等)〔REQ-007 / REQ-026〕。
-
-    - 終端状態 (cancelled/failed/expired) への再呼出はそのまま成功 (冪等)。
-    - completed への呼出は論理削除 (監査保持、登録済みサーバーは削除しない)。
-    - それ以外は cancelling → ステージング/ポート/タスク解放 → cancelled。
-    - 監査 import.cancel を記録する。
+    """
+    EN: Cancel import session idempotently, freeing reserved ports and cleaning up staging files.
+    JA: 予約ポートを解放しステージングファイルを削除してインポートセッションを冪等にキャンセルする。
     """
     now = _utcnow()
     if session.status in ("cancelled", "failed", "expired"):
@@ -607,22 +586,14 @@ async def cancel_session(db: AsyncSession, session: ImportSession, actor: User) 
 
 
 # ──────────────────────────────────────────────
-# Phase 4 起動ディスパッチ (Part 04 が実装。呼び出し配線は Part 05)
+# commit finalization 起動ディスパッチ (Part 04 が実装。呼び出し配線は Part 05)
 # ──────────────────────────────────────────────
 
 
 async def maybe_dispatch_phase4(session_id: str) -> Optional[str]:
-    """commit_requested かつアップロード完了 (または local) なら Phase 4 を起動する。
-
-    全体編 §H-3 の確定契約:
-      - ``import_tasks`` 行を作成し、``import_phase4_worker.run_import_phase4`` を
-        ``asyncio.create_task`` で起動する。
-      - ``config_json.phase4_dispatched`` による一回性保証 (冪等)〔補完 C-20〕。
-      - 戻り値は task_id (起動しなかった場合は None)。
-
-    本パート (04) では本体のみ実装し、chunks 完了時 / commit 時の呼び出し配線は
-    Part 05 が行う (P2 スコープ外のため呼び出し点は追加しない)。
-    呼び出し側はセッションの db トランザクションを確定させてから呼ぶこと。
+    """
+    EN: Dispatch finalization commit worker if upload is completed and commit has been requested.
+    JA: アップロードが完了し確定要求が出ている場合にインポート確定バックグラウンドワーカーを起動する。
     """
     # 循環 import とテストでのセッションファクトリ差し替えのため遅延 import。
     from database import AsyncSessionLocal
@@ -674,22 +645,22 @@ async def maybe_dispatch_phase4(session_id: str) -> Optional[str]:
         await db.commit()
 
         asyncio.create_task(import_phase4_worker.run_import_phase4(task.task_id, session.id))
-        logger.info("Phase 4 を起動しました (session=%s, task=%s)", session.id, task.task_id)
+        logger.info("Import background worker を起動しました (session=%s, task=%s)", session.id, task.task_id)
         return task.task_id
 
 
 # ──────────────────────────────────────────────
 # [今回追加: インポート刷新 Part 05] 全体進捗・起動時復旧・GC
-# (REQ-006 / REQ-007 / REQ-020 / REQ-023。§H-3 契約の Part 05 担当分。
+# (requirement / requirement / requirement / requirement。architecture contract 契約の Part 05 担当分。
 #  Part 02/04 の既存関数は一切変更していない)
 # ──────────────────────────────────────────────
 
-# アップロード系フェーズの状態 (GC の interrupted 判定対象)
+# アップロード系ステータスの状態 (GC の interrupted 判定対象)
 _UPLOAD_PHASE_STATUSES: frozenset[str] = frozenset({"created", "uploading", "commit_pending"})
-# Phase 4 (永続化タスク) 実行中の状態 (起動時復旧の自動再開対象)
+# commit finalization (永続化タスク) 実行中の状態 (起動時復旧の自動再開対象)
 _PHASE4_STATUSES: frozenset[str] = frozenset({"extracting", "processing", "registering"})
 
-# 全体進捗の重み (全体編 §F-7〔補完 C-07〕): (下限, 上限) = (lo, hi)
+# 全体進捗の重み (全体編 specification): (下限, 上限) = (lo, hi)
 #   upload 系: upload 0-60 / extract 60-80 / process 80-92 / register 92-100
 #   local (directory/orphan): scan 0-10 / process 10-60 / register 60-100
 _PROGRESS_WEIGHTS_UPLOAD: dict[str, tuple[int, int]] = {
@@ -706,9 +677,9 @@ _PROGRESS_WEIGHTS_LOCAL: dict[str, tuple[int, int]] = {
     "registering": (60, 100),
 }
 
-# 速度・ETA の移動平均ウィンドウ: 直近 30 秒の受信バイト〔補完 C-08〕
+# 速度・ETA の移動平均ウィンドウ: 直近 30 秒の受信バイト
 _PROGRESS_WINDOW_SECONDS: float = 30.0
-# 速度推定に必要な最小サンプル数 (データ 3 点未満は None)〔補完 C-08〕
+# 速度推定に必要な最小サンプル数 (データ 3 点未満は None)
 _PROGRESS_MIN_SAMPLES: int = 3
 # プロセス内の進捗サンプル保持 (セッションID → [(時刻, received_bytes), ...])。
 # メモリリーク防止のため保持セッション数に上限を設け、終端化したセッションは
@@ -718,10 +689,9 @@ _PROGRESS_SAMPLE_MAX_SESSIONS: int = 256
 
 
 def _as_utc(value):
-    """DateTime(timezone=True) を SQLite が naive で返す場合への正規化。
-
-    naive は UTC とみなして tzinfo を付与し、aware はそのまま返す。
-    None は None のまま返す。
+    """
+    EN: Normalize datetime object to timezone-aware UTC datetime.
+    JA: 日時オブジェクトをタイムゾーン情報を持つ UTC 日時へ正規化する。
     """
     if value is None:
         return None
@@ -731,11 +701,9 @@ def _as_utc(value):
 
 
 async def _latest_task_progress(session_id: str) -> int:
-    """セッションの最新 import_tasks.progress_percent を返す (行が無ければ 0)。
-
-    呼び出し側 (GET) の db セッションと独立に最新コミット済み値を読むため、
-    専用セッションで取得する (遅延 import は循環 import とテストでの
-    セッションファクトリ差し替えのため)。
+    """
+    EN: Return latest task progress percentage for import session.
+    JA: インポートセッションの最新タスク進捗率数値を返す。
     """
     from database import AsyncSessionLocal
 
@@ -753,11 +721,9 @@ async def _latest_task_progress(session_id: str) -> int:
 
 
 def _estimate_speed_and_eta(session: ImportSession) -> tuple[Optional[float], Optional[int]]:
-    """直近 30 秒の受信バイト移動平均から速度・ETA を推定する〔補完 C-08〕。
-
-    - アップロード系フェーズ (created/uploading/commit_pending) のみ推定する
-      (Phase 4 以降はバイト受信が進まないため速度・ETA は意味を持たない)。
-    - サンプルが 3 点未満、または観測時間が 0 以下の場合は (None, None)。
+    """
+    EN: Estimate upload transfer speed and remaining ETA from moving average of received bytes.
+    JA: 受信バイト数の移動平均からアップロード転送速度および残り所要時間を推定する。
     """
     if session.status not in _UPLOAD_PHASE_STATUSES:
         return None, None
@@ -790,18 +756,9 @@ def _estimate_speed_and_eta(session: ImportSession) -> tuple[Optional[float], Op
 
 
 async def compute_session_progress(session: ImportSession) -> dict[str, Any]:
-    """セッションの全体進捗を算出する (REQ-020 / §F-7 / §H-3 契約)。
-
-    戻り値: ``{"overall_percent": int, "phase": str, "phase_percent": int,
-    "bytes_per_sec": float|None, "eta_seconds": int|None}``。
-
-    - 重み: upload 系は upload 0-60 / extract 60-80 / process 80-92 /
-      register 92-100、local (directory/orphan) は scan 0-10 /
-      process 10-60 / register 60-100〔補完 C-07〕。
-    - フェーズ内進捗: upload 系は受信量 (archive はバイト、folder は件数)、
-      Phase 4 系は import_tasks.progress_percent の最新値。
-    - 完了は常に 100、終端・異常系 (failed/cancelled/expired/interrupted 等) は
-      0 を返す (既知の重みが無いため)。
+    """
+    EN: Calculate aggregated overall import session progress percentage and transfer metrics.
+    JA: インポートセッション全体の集約進捗率および転送メトリクスを算出する。
     """
     if session.status == "completed":
         return {
@@ -850,10 +807,9 @@ async def compute_session_progress(session: ImportSession) -> dict[str, Any]:
 
 
 def _remove_staging_tree(path: Path) -> None:
-    """ステージングの物理削除 (Windows の読み取り専用ファイル考慮)。
-
-    既存 ``routers/servers.py._safe_rmtree`` と同じ考え方で、読み取り専用は
-    書き込み可能にしてから削除する。存在しなければ何もしない。
+    """
+    EN: Safely remove staging directory tree handling read-only file attributes.
+    JA: 読み取り専用属性を適切に処理しながらステージングディレクトリツリーを物理削除する。
     """
     import os as _os
     import platform as _platform
@@ -876,23 +832,9 @@ def _remove_staging_tree(path: Path) -> None:
 
 
 async def recover_sessions_on_startup() -> None:
-    """バックエンド再起動時の復旧 (REQ-007 / §F-7)。lifespan から 1 回呼ぶ。
-
-    - ``extracting``/``processing``/``registering`` で、かつ running の
-      import_tasks (Phase 4 永続化タスク) を持つセッションのみ、永続化済み
-      task_id で ``run_import_phase4`` を自動再開する (1 インポート 1 親
-      タスクの REQ-020 を維持するため新規タスク行は作らない)。
-      ※ ``maybe_dispatch_phase4`` は ``config_json.phase4_dispatched`` による
-      一回性保証〔補完 C-20〕で既起動セッションには no-op となる契約のため、
-      復旧では永続化タスクの直接再開で同等の再開を実現する
-      (§H-3 のシグネチャ契約自体は変更しない)。
-    - ``created``/``uploading``/``commit_pending`` (uploading 系) は
-      ``interrupted`` にする (ユーザー操作で再開/キャンセルを選ばせる。§9)。
-    - Phase 4 状態だが running タスクを持たない等の状態不明確なセッションも
-      ``interrupted`` にする (要件 §4「不明状態は interrupted」)。
-    - ``cancelling`` で停止したものはキャンセル処理を完了させる
-      (ステージング/ポート解放 → cancelled)。
-    - 全体が冪等で、1 セッションの失敗は他の復旧を止めない。
+    """
+    EN: Recover active import sessions upon backend restart, resuming interrupted commit tasks.
+    JA: バックエンド再起動時に有効セッションを復旧し、中断された確定タスクを再開する。
     """
     from database import AsyncSessionLocal
 
@@ -919,7 +861,7 @@ async def recover_sessions_on_startup() -> None:
                     if row is not None:
                         resume.append((row[0], session.id))
                     else:
-                        # Phase 4 状態だが永続化タスクが running でない = 状態不明確
+                        # commit finalization 状態だが永続化タスクが running でない = 状態不明確
                         await transition(db, session, "interrupted")
                         interrupted += 1
                 elif session.status in _UPLOAD_PHASE_STATUSES:
@@ -940,29 +882,18 @@ async def recover_sessions_on_startup() -> None:
     for task_id, session_id in resume:
         try:
             asyncio.create_task(import_phase4_worker.run_import_phase4(task_id, session_id))
-            logger.info("Phase 4 を自動再開しました (session=%s, task=%s)", session_id, task_id)
+            logger.info("Import background worker を自動再開しました (session=%s, task=%s)", session_id, task_id)
         except Exception:  # noqa: BLE001
-            logger.error("Phase 4 の自動再開に失敗しました (session=%s)", session_id, exc_info=True)
+            logger.error("Import background worker の自動再開に失敗しました (session=%s)", session_id, exc_info=True)
     _progress_samples.clear()
     if resume or interrupted:
         logger.info("起動時復旧が完了しました (再開=%d, interrupted=%d)", len(resume), interrupted)
 
 
 async def gc_import_sessions() -> None:
-    """インポートセッションの GC (REQ-023 / §F-7)。GC ループから周期的に呼ぶ。
-
-    規則 (§F-7 の確定仕様):
-      - ``created``/``uploading``/``commit_pending`` で ``last_heartbeat``
-        (未設定時 ``updated_at``) が ``IMPORT_INTERRUPT_MINUTES`` (既定 30 分)
-        超 → ``interrupted``。``last_heartbeat`` が更新されている (通信継続中の)
-        セッションは、単純な時間経過だけでは期限切れにしない。
-      - ``interrupted`` が ``IMPORT_COMPLETED_RETENTION_DAYS`` (既定 7 日)
-        無操作 → ``expired`` + ステージング物理削除 + ポート予約解放。
-      - ``completed`` は ``completed_at`` から 7 日保持 → 論理削除
-        (deleted_at。監査保持。登録済みサーバーは削除しない)。
-      - ``failed``/``cancelled`` のステージング残骸を整理する。
-    - 全体が冪等で、1 セッションの失敗は他の GC を止めない。
-      物理削除は asyncio.to_thread でイベントループをブロックしない (§17)。
+    """
+    EN: Garbage collect expired and completed import sessions, reclaiming staging disk space.
+    JA: 期限切れおよび完了済みインポートセッションを GC 回収し、ステージング容量を解放する。
     """
     from datetime import timedelta as _td
 

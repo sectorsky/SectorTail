@@ -1,51 +1,6 @@
 """
-バックアップリストア処理。
-
-不具合 ②③④⑤ 対応 (今回):
-  ② リストア元がローカル前提だった問題
-     - リストア対象を「ローカル絶対パス」だけでなく、
-       BackupProfile.storage_targets で設定された各保存先 (S3 / Google Drive /
-       OneDrive / Dropbox / FTP / FTPS / SFTP / SMB / CIFS) からも取得できるように
-       した。
-     - 取得経路は `_fetch_from_destination()` で統一し、
-       いずれの保存先でも一旦ローカル一時ディレクトリに DL してから既存の
-       展開ロジックに流し込む。
-     - リストア前のプレビュー (`preview_backup`) も同じ経路で動く。
-
-  ③ プレビューがフラットで全件見られなかった問題
-     - `preview_backup()` の戻り値を { items: [...], total_files, total_dirs,
-       truncated } に拡張。
-     - フロント側でツリー構築できるよう、フラット配列を従来どおり返す
-       (パス階層はフロントで安全に分割可能。`name` は POSIX 形式に正規化)。
-     - 旧実装は呼び出し元によっては全件返していたが、UI 側 100 件カットで
-       消えていた。バックエンド側はもともと全件返している (truncate しない)
-       ので、ここは補強として `truncated=False` を明示的に返す。
-
-  ④ サーバー停止確認フロー
-     - 旧 `restore_backup()` は「起動中 + auto_stop=True」 → 即停止、
-       「起動中 + auto_stop=False + force=False」 → 即失敗 だった。
-     - 当初仕様では「停止していいか確認」のステップが必要なので、
-       restore_backup() に新オプション `confirm_stop` を導入する。
-       UI 側で「サーバーが起動中ですが停止して続行しますか?」と尋ね、
-       確認後に同じ API を `confirm_stop=True` で再呼び出しする方式。
-     - `confirm_stop=True` または `force=True` の場合は停止処理を実施。
-     - 停止失敗時は `force=True` ならスキップして続行、それ以外は失敗扱い。
-     - 当該動作はすべて i18n キー文字列で通知に出す。
-
-  ⑤ 通知文言の英語ハードコードを排除
-     - `Stopping server...` / `Extracting files...` / `Restore completed` 等の
-       英語ハードコードを、`i18n:backup.notif.<key>?<params>` 形式の
-       国際化キー文字列に置換。
-     - フロントエンドの NotificationCenter (translateNotifText) が
-       既に `i18n:<key>?<params>` を翻訳できるため、UI 側でユーザー言語に
-       適合した表示が出る。
-
-過去機能の維持:
-  - サブセット復元 (target_paths) は維持。
-  - 「上書きしない=完全置換」 (`overwrite=False` + `target_paths` 空) は
-     既存ロジックで実装済み (server_dir を temp に退避 → 新規作成 → 復元)。
-     誤って既存の保護ファイルを巻き込まないよう、
-     既存実装を尊重したまま i18n 文言だけ整える。
+EN: Backup restoration service performing safe archive extraction, port resync, and rollback safety.
+JA: 安全なアーカイブ展開、ポート再同期、およびロールバック保護を行うバックアップ復元サービス。
 """
 
 from __future__ import annotations
@@ -78,8 +33,8 @@ def _result_response(
     extra: Optional[dict[str, Any]] = None,
 ) -> dict[str, Any]:
     """
-    フロントエンドが翻訳できるよう、
-    `error` フィールドは `i18n:backup.notif.<key>?<params>` 形式で返す。
+    EN: Format standard restoration operation result response payload.
+    JA: 標準的な復元処理結果レスポンスペイロードをフォーマットする。
     """
     payload: dict[str, Any] = {"success": success}
     if error_key:
@@ -96,23 +51,8 @@ async def _ensure_local_archive(
     notif_id: Optional[str] = None,
 ) -> tuple[str, Optional[str]]:
     """
-    保存先 (`source`) からアーカイブをローカルに用意する。
-
-    Returns:
-        (local_path, cleanup_dir):
-            - local_path: 展開やプレビューに使えるローカル絶対パス
-            - cleanup_dir: 一時ディレクトリ。終わったら呼び出し元が rmtree する。
-              不要 (= 元々ローカルだった) なら None。
-
-    source: {
-        "kind": "local" | "destination",
-        "destination": <storage_targets の 1 アイテム>,
-        "remote_path": "<保存先内部のフルパス>",
-    }
-
-    `kind == "local"` の場合は `backup_path` をそのまま返す (DL 不要)。
-    `kind == "destination"` の場合は `services.storage.*` のアダプタを使って
-    対応する保存先からファイルを取得し、temp に置く。
+    EN: Download or resolve local filesystem path for backup archive from storage source.
+    JA: ストレージソースからバックアップアーカイブを取得または解決し、ローカルファイルパスを準備する。
     """
     kind = (source or {}).get("kind", "local")
     if kind == "local":
@@ -156,10 +96,8 @@ async def _download_from_destination(
     local_path: str,
 ) -> None:
     """
-    保存先 1 件からファイルを取得してローカルに保存する。
-
-    保存先ごとに API/SDK が違うが、UI からは統一的に扱えるよう
-    本関数で吸収する。失敗時はそのまま例外を上位に投げる。
+    EN: Download backup archive file from remote storage destination with progress updates.
+    JA: 進捗通知を行いながら外部ストレージ先からバックアップアーカイブファイルをダウンロードする。
     """
     storage_type = destination.get("storage_type")
     credentials = destination.get("credentials") or {}  # noqa: F841
@@ -500,10 +438,8 @@ def _list_archive_entries(backup_path: str) -> list[dict[str, Any]]:
 
 async def check_server_running(server_id: str) -> dict[str, Any]:
     """
-    リストア前にサーバー稼働状態をチェックするための軽量 API ヘルパ。
-
-    Returns:
-        {"running": <bool>, "status": <str | None>}
+    EN: Check whether Minecraft server is currently running prior to executing restoration.
+    JA: 復元処理の実行前に Minecraft サーバーが現在稼働中であるかを検査する。
     """
     proc = MinecraftManager.get(server_id)
     if proc is None:
@@ -519,16 +455,8 @@ async def restore_backup(
     options: dict,
 ) -> dict[str, Any]:
     """
-    リストア本体。
-
-    options:
-        target_paths: list[str]   # 部分復元対象。空 (=全量復元)
-        overwrite:    bool        # False で「server_dir 完全置換」モード
-        auto_stop:    bool        # 起動中サーバーを停止して続行する
-        confirm_stop: bool        # UI で停止確認に「はい」を返したか
-        force:        bool        # 状態を無視して強制続行
-        source:       dict        # {"kind":"destination","destination":{...},"remote_path":"<...>"}
-                                   #   (省略時は local 扱い)
+    EN: Execute backup restoration workflow with archive extraction, port resync, and safe rollbacks.
+    JA: アーカイブ展開、ポート再同期、およびロールバック保護を伴うバックアップ復元処理を実行する。
     """
     lock = get_lock(server_id)
     async with lock:
@@ -659,7 +587,8 @@ async def restore_backup(
                 elif not full_restore and not overwrite:
                     # 部分復元: 対象パスだけ削除してから展開
                     for rel_path in target_paths:
-                        # [F-023] 部分復元の削除対象パスをサーバーディレクトリ配下に限定
+                        # EN: Restrict partial restore deletion targets strictly within server directory.
+                        # JA: 部分復元の削除対象パスをサーバーディレクトリ配下に厳格に限定する。
                         from services.path_safety import resolve_within
 
                         full_path = str(resolve_within(server_dir, rel_path))
@@ -696,9 +625,8 @@ async def restore_backup(
                         server.port = int(restored_port)  # noqa: F821
                         await db.commit()  # noqa: F821
                         logger.info("Restored server port synchronized: %s -> %s", old_port, restored_port)
-                        # [F-016] 復元後に server.properties 側のポートが DB 登録値と
-                        # 食い違っていた場合、DB を server.properties 側へ自動再同期
-                        # したことをユーザーへ通知する (黙って変えると監査上追えない)。
+                        # EN: Notify operator if restored server.properties port differs from database value upon resync.
+                        # JA: 復元後に server.properties 側のポートと DB 登録値に不一致があった場合、自動同期を通知する。
                         try:
                             await NotificationService.create(
                                 db,  # noqa: F821
@@ -733,7 +661,8 @@ def _extract_archive(backup_path: str, server_dir: str, target_paths: list[str] 
             members = archive.infolist()
             if target_paths:
                 members = [item for item in members if any(item.filename.startswith(path) for path in target_paths)]
-            # [F-023] Zip Slip 対策: 展開前に全メンバーのパスを検証
+            # EN: Validate archive member destinations against Zip Slip.
+            # JA: Zip Slip 対策として展開前に全メンバの展開先パスを検証する。
             validate_archive_members(server_dir, [m.filename for m in members])
             archive.extractall(server_dir, members=members)
         return
@@ -744,13 +673,14 @@ def _extract_archive(backup_path: str, server_dir: str, target_paths: list[str] 
             members = archive.getmembers()
             if target_paths:
                 members = [item for item in members if any(item.name.startswith(path) for path in target_paths)]
-            # [F-023] Zip Slip 対策: 展開前に全メンバーのパスを検証
+            # EN: Validate archive member destinations against Zip Slip.
+            # JA: Zip Slip 対策として展開前に全メンバの展開先パスを検証する。
             validate_archive_members(server_dir, [m.name for m in members])
             if any(member.issym() or member.islnk() for member in members):
                 raise ValueError("Archive links are not allowed")
             archive.extractall(server_dir, members=members)
         return
-    if backup_path.endswith(".7z"):  # [F-023] 7z は sevenzip.extract 内で検証済み
+    if backup_path.endswith(".7z"):  # EN: Validated inside sevenzip.extract / JA: sevenzip.extract 内で検証済み
         sevenzip.extract(backup_path, server_dir, target_paths)
         return
     raise ValueError("Unsupported archive format")

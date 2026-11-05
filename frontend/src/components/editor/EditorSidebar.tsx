@@ -1,8 +1,18 @@
+'use client'
+
+/**
+ * EN: Collapsible file tree sidebar for the file editor view.
+ * JA: ファイルエディタ画面用の折りたたみ可能なファイルツリーサイドバー。
+ */
 import { motion, AnimatePresence } from 'framer-motion'
 import { Folder, FolderOpen, FileText, ChevronRight, ChevronDown, X, ArrowLeft } from 'lucide-react'
 import { useI18n } from '@/contexts/I18nContext'
 import { TreeNode } from '@/hooks/useFileTree'
 
+/**
+ * EN: Props for EditorSidebar component.
+ * JA: EditorSidebar コンポーネントのプロパティ定義。
+ */
 interface Props {
   isOpen: boolean
   onClose: () => void

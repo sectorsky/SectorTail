@@ -1,11 +1,10 @@
 'use client'
+
 /**
- * [第5回追加: 監査 Phase4 / 改修9] 保存済みビューバー。
- *
- * 分析画面の表示状態 (サーバー / 期間 / 系列 / タイムゾーン / 粒度) を
- * 名前付きで保存・復元する。共有 (全ユーザー) はバックエンドが
- * metrics.view.share 権限と config 内サーバー権限を検証する。
+ * EN: Saved analytical views bar providing quick switching, sharing, and creation of dashboard presets.
+ * JA: 分析ダッシュボードの表示設定（サーバー、期間、系列）を保存・共有・切替できるプリセットバー。
  */
+
 import { useEffect, useState } from 'react'
 import { viewsApi } from '@/lib/api'
 import { useI18n } from '@/contexts/I18nContext'
@@ -65,8 +64,7 @@ export default function SavedViewsBar({
               className="px-3 py-1.5 rounded-xl bg-white dark:bg-dream-surface text-gray-600 dark:text-gray-200 font-bold border-2 border-pastel-blue/40">
               {v.name}{v.share_scope === 'all' ? ' 🌐' : ''}
             </button>
-            {/* [TSK-07] aria-label は結果通知 (views_deleted) ではなく
-                操作名キー (views_delete) を使用する */}
+            {/* EN: Accessible delete action button. JA: プリセット削除操作ボタン。 */}
             <button onClick={() => remove(v.id)} aria-label={t('analytics.views_delete')}
               className="text-gray-300 hover:text-red-400 font-bold">×</button>
           </span>

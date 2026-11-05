@@ -1,16 +1,15 @@
-"""Server scope router — サーバー単位アクセス制御の補助 API。
+"""
+EN: Server scope helper router — auxiliary API for server-level access control.
+JA: サーバースコープ補助ルーター — サーバー単位アクセス制御の補助API。
 
-  GET /api/server-scope/my   自分がアクセス可能なサーバー ID 一覧
-                             ({"allow_all": true, "allowed": null} = 全サーバー許可)
+    GET /api/server-scope/my   Returns accessible server IDs for the current user.
+                               ({"allow_all": true, "allowed": null} = all servers allowed)
 
-スコープ本体の設定は既存ルータの REST 規則に倣い以下に配置:
-  GET/PUT /api/roles/{role_id}/server-scope   (ロール単位)
+Server-level scope configuration endpoints are located according to REST standards:
+    GET/PUT /api/roles/{role_id}/server-scope   (Role-level scope)
 
-[今回改修] ユーザー単位スコープ API (GET/PUT /api/users/{user_id}/server-scope)
-は廃止。アクセス可能なサーバーはロール単位のみで管理する。
-
-すべての応答・エラーは i18n 前提 (エラーは i18n キー形式) で、
-フロントエンドの extractErrorMessage が ja_JP / en_US に翻訳する。
+All errors and responses support internationalization (i18n keys) handled
+by frontend extractErrorMessage.
 """
 
 from core.dependencies import CurrentUser, DbSession
@@ -25,16 +24,12 @@ async def get_my_server_scope(
     *, db: DbSession,
     current_user: CurrentUser,
 ):
-    """ログイン中ユーザーのサーバースコープ評価結果を返す。
+    """
+    EN: Evaluate and return accessible server IDs for the authenticated user.
+    JA: ログイン中ユーザーのサーバースコープ評価結果を返す。
 
-    ・allowed が null なら全サーバー許可 (admin / allow_all ロール)。
-    ・配列なら許可されたサーバー ID のみ (空配列 = アクセスなし)。
-
-    [今回改修] 評価は付与ロールの「アクセス可能なサーバー」の和集合のみ
-    (ユーザー個別スコープは廃止)。
-
-    UI はこの結果を使って「表示すべきサーバー」のクライアント側制御を行うが、
-    最終的な強制は必ずバックエンド (require_server_permission / 一覧フィルタ) で行う。
+    Returns allow_all=True if user has unrestricted access (admin or allow_all role).
+    Otherwise returns an array of explicitly permitted server IDs.
     """
     allowed = await perms.allowed_server_ids(db, current_user)
     return {

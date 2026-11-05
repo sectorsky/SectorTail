@@ -1,15 +1,10 @@
-/**
- * ConditionLeaf の値入力欄 (value_type ごとに UI 切替)。
- *
- * - bool   : true/false select
- * - enum   : value_choices select
- * - number / percent : 数値入力 + 単位 + 範囲比較時の value2
- * - task_ref / task_ref_list : 文字列入力 (placeholder で書式案内)
- * - string : 自由入力
- *
- * いずれもレスポンシブ対応 (flex-1 + min-w-0 + w-full)。
- */
 'use client'
+
+/**
+ * EN: Condition value input switching between boolean, enum, numeric, percent, and string editors.
+ * JA: 真偽値、列挙型、数値、百分率、および文字列入力を切り替える条件値入力コンポーネント。
+ */
+
 import Tooltip from '@/components/Tooltip'
 import type { ConditionKindDef, ConditionLeaf } from '@/lib/scheduler'
 

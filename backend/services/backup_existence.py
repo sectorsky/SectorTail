@@ -1,38 +1,6 @@
 """
-バックアップアーカイブの「保存先存在チェック」ヘルパー。
-
-不具合 ① (今回新規):
-  リストア元選択ポップアップで以下を実現するため、
-  各保存先 (S3 / Google Drive / OneDrive / Dropbox / FTP / FTPS / SFTP / SMB / CIFS)
-  に対する **軽量な存在チェック** を提供する。
-
-  - 削除済み・存在しないバックアップを「未確認」のまま表示しない
-  - リストアモーダル表示時／履歴一覧取得時に並列で実存確認を行う
-  - ファイル全体を DL せず、HEAD / metadata エンドポイントで判定する
-
-戻り値:
-    ExistenceResult(
-        available=True/False/None,
-        reason="missing" | "unauthorized" | "network_error" | "unsupported" | None,
-        size_bytes=<remote size or None>,
-    )
-
-  - available=True  : ファイル実存を確認できた
-  - available=False : 削除済み / 404 / そのプロトコル上で見つからない
-  - available=None  : チェック自体ができない (認証不可・ネットワーク異常等)
-
-タイムアウトは短め (= UI 体感を重視) で、失敗時は False ではなく None を返す
-ことで「削除済み」と「アクセス不可」を UI 側で区別できるようにする。
-
-今回修正 (不具合 ① 「実在する外部バックアップがアクセス不可と表示される」):
-  - `_dispatch_check` が読む destination キーを `_destination` / `destination`
-    の両方 (+ フロント直送 credentials) に拡張し、backup_service が
-    内部キー `_destination` に credentials を同梱していたケースでも
-    認証情報を見失わないようにした。
-  - 「アクセス可能 / 不可 / 未確認 / 削除済み」を UI とロジックで一貫して
-    扱えるよう、`reason` の表をコメントで明示した。
-  - 初期ロード時に authenticated トークンを持つ source でも、ログ redaction
-    を徹底し (`access_token` は一切出さない) セキュリティ要件に遵拠。
+EN: Backup archive existence verification helpers checking local and remote destination files.
+JA: ローカルおよびリモート保存先ファイルを検査するバックアップアーカイブ存在確認ヘルパー。
 """
 
 from __future__ import annotations
@@ -70,10 +38,8 @@ async def check_source_existence(
     timeout_s: float = DEFAULT_TIMEOUT_S,
 ) -> ExistenceResult:
     """
-    1 件の `source` (kind=local|destination) に対して存在を判定する。
-
-    source は backup_service._profile_destination_sources / _local_source が出す
-    辞書を期待する。
+    EN: Check physical existence of backup archive for given local or remote storage source.
+    JA: ローカルまたは外部ストレージ先に対してバックアップアーカイブの物理的実在を確認する。
     """
     if not isinstance(source, dict):
         return ExistenceResult(None, "unsupported")
@@ -98,8 +64,8 @@ async def check_sources_existence(
     timeout_s: float = DEFAULT_TIMEOUT_S,
 ) -> list[ExistenceResult]:
     """
-    複数 source を並列にチェックする。
-    `sources` の順序を保ったまま結果リストを返す。
+    EN: Check existence across multiple backup sources concurrently with individual timeouts.
+    JA: 個別タイムアウトを設けて複数ストレージ先のバックアップ実在確認を並列実行する。
     """
     if not sources:
         return []
@@ -124,16 +90,9 @@ async def _dispatch_check(kind: str, source: dict[str, Any]) -> ExistenceResult:
         source.get("remote_root", ""), source.get("remote_filename", "")
     )
     # ------------------------------------------------------------------
-    # 不具合 ① 修正 (今回): 旧実装は `source.get("destination")` だけを見ていたため、
-    #   呼び出し元 (backup_service._profile_destination_sources /
-    #   refresh_source_existence) が「内部用」として `_destination` キーで
-    #   credentials を同梱していたケースを完全に拾えていなかった。
-    #   結果、creds={} のまま OAuth 系 / S3 / FTP/SFTP/SMB の必須フィールドが
-    #   無いため一律 `unauthorized` を返してしまい、確実に存在する外部バックアップが
-    #   全て「アクセス不可」と表示されていた (= 本不具合の根本原因)。
-    #
-    #   修正: `_destination` (内部キー) と `destination` (公開キー) の両方を尊重し、
-    #         さらにフロントから直接 credentials が来た場合のフォールバックも残す。
+    # EN: Resolve destination credentials from internal or public sources.
+    # JA: 内部用 (_destination) および公開用 (destination) の双方を尊重し、
+    #     外部ストレージ (OAuth/S3/FTP/SFTP/SMB) の認証情報を安全に解決する。
     # ------------------------------------------------------------------
     destination = (
         source.get("_destination")

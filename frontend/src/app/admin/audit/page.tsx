@@ -1,4 +1,10 @@
-'use client'
+'use client';
+
+/**
+ * EN: Security audit log viewer page for inspecting administrative events and system actions.
+ * JA: 管理者操作およびシステムイベント履歴を検査するセキュリティ監査ログビューアページ。
+ */
+
 import { useEffect, useState } from 'react'
 import AppLayout from '@/components/layout/AppLayout'
 import { auditApi } from '@/lib/api'
@@ -11,7 +17,7 @@ export default function AuditPage() {
   const { formatDateTZ, timezone } = useAppSettings()
   const [logs, setLogs]       = useState<any[]>([])
   const [loading, setLoading] = useState(true)
-  // [今回追加] キーワードフィルタ (対象 / 実行者 / アクション名で検索)
+  //  キーワードフィルタ (対象 / 実行者 / アクション名で検索)
   const [keyword, setKeyword] = useState('')
   const [action, setAction] = useState('')
   const [actions, setActions] = useState<string[]>([])
@@ -41,7 +47,7 @@ export default function AuditPage() {
 
   // 監査アクションラベルをi18nから取得
   const getActionLabel = (action: string): string => {
-    // [今回改修⑥] バックエンドが記録するアクション名は
+    // バックエンドが記録するアクション名は
     //   "user.create" / "role.server_scope.update" のようなドット区切りと
     //   "server_create" のようなアンダースコア区切りが混在している。
     // t() はキーをドットでネスト探索するため、ドットをそのまま渡すと
@@ -72,8 +78,8 @@ export default function AuditPage() {
           </button>
         </div>
 
-        {/* [今回追加] キーワードフィルタ (権限変更・高危険操作の追跡用)
-            [TSK-05] flex-wrap 化し、狭幅 (縦長スマホ等) では入力欄が 1 行目を
+        {/*  キーワードフィルタ (権限変更・高危険操作の追跡用)
+            flex-wrap 化し、狭幅 (縦長スマホ等) では入力欄が 1 行目を
             専有し、セレクト + 検索ボタンが 2 行目へ折り返す構成に変更。
             sm 以上では従来の 1 行レイアウトを維持する。 */}
         <div className="card-puffy flex flex-wrap items-center gap-3 p-3">
@@ -108,10 +114,10 @@ export default function AuditPage() {
               <p className="text-gray-400">{t('audit.no_logs')}</p>
             </div>
           ) : (
-            /* [今回改修②③] 一覧をヘッダ付きテーブル化し、狭い画面では
-               コンテンツ全体を横スクロールできるようにする。
-               これにより縦長スマホでも「詳細」列が「日時」列の領域に
-               重なって表示されることがなくなる。 */
+            /**
+ * EN: Header table layout with horizontal scroll container for responsive mobile displays.
+ * JA: モバイル表示対応のため横スクロールコンテナを備えたヘッダー付きテーブルレイアウト。
+ */
             <div className="overflow-x-auto">
               <div className="overflow-y-auto max-h-[600px] min-w-[640px]">
                 <table className="w-full text-sm">

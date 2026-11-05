@@ -1,24 +1,6 @@
-"""[第4回追加: 監査 Phase2 / 改修1-3, 5, 7, 8] アラート評価エンジン (常駐タスク)。
-
-役割:
-  - 有効なアラートルールを定期的に評価し、発火 / 復旧 / 再通知を行う。
-  - インシデント (alert_incidents) の作成・解決とタイムライン記録。
-  - サーバーステータス遷移を監視し、起動 / 停止 / クラッシュの
-    イベント (server_metric_events) を記録する (改修6 のウォッチャー)。
-  - 発火時の安全な自動対応 (警告送信 / バックアップ提案 / 再起動提案) を実行する
-    (改修7。自動再起動等の破壊的操作は行わない)。
-
-設計 (改修8):
-  - 本ループはメトリクス収集ループ (MetricsCollector) とは別の asyncio タスクで
-    動作し、評価・通知送信が収集をブロックしない。
-    (Termux のプロセス制約を考慮し、追加プロセスは生成せず同一プロセス内の
-    asyncio タスクのみで構成する。Windows サービス運用でも動作する。)
-  - 評価間隔は app_settings の alert_eval_interval_seconds (既定 30 秒、最低 10 秒)。
-  - 発火中の状態は DB (alert_incidents) が正であり、プロセス内メモリは
-    派生指標の違反開始時刻の補助に留める。そのため再起動後も
-    open インシデントから状態を復元して評価を継続できる (再起動耐性)。
-  - 1 ルール / 1 サーバーの評価失敗が他の評価を止めないよう、
-    ペア単位で例外を隔離する (同時実行はせず逐次評価 + 例外隔離)。
+"""
+EN: Alert evaluation engine daemon managing evaluation loops, incident lifecycles, and automated actions.
+JA: 評価ループ、インシデントライフサイクル、および自動アクションを統括するアラート常駐エンジンサービス。
 """
 
 from __future__ import annotations
@@ -47,8 +29,8 @@ RESTART_EXECUTE_COOLDOWN_SECONDS = 300
 OPEN_STATUSES = ("open", "acknowledged", "in_progress")
 DERIVED_METRICS = ("uptime_percent", "missing_rate_percent")
 
-# [改修5] インシデント状態遷移の許可マップ。
-# resolved / suppressed は終端状態 (再オープン不可。再発火は新規インシデント)。
+# EN: Permitted incident lifecycle status transitions (resolved/suppressed are terminal states).
+# JA: インシデント状態遷移の許可マップ（resolved / suppressed は終端状態）。
 STATUS_TRANSITIONS: Dict[str, set] = {
     "open": {"acknowledged", "in_progress", "resolved", "suppressed"},
     "acknowledged": {"in_progress", "resolved", "suppressed"},
@@ -59,7 +41,10 @@ STATUS_TRANSITIONS: Dict[str, set] = {
 
 
 def is_valid_transition(current: str, new: str) -> bool:
-    """状態遷移の妥当性を返す (純粋関数。ルーターとテストから利用)。"""
+    """
+    EN: Check whether incident status transition from current to new status is valid.
+    JA: 現在のステータスから新しいステータスへの遷移が有効か判定する。
+    """
     return new in STATUS_TRANSITIONS.get(current, set())
 
 
@@ -73,6 +58,10 @@ _engine_task: Optional[asyncio.Task] = None
 
 
 def _utc(dt: Optional[datetime]) -> Optional[datetime]:
+    """
+    EN: Normalize datetime object to timezone-aware UTC.
+    JA: 日時オブジェクトをタイムゾーン付き UTC に正規化する。
+    """
     if dt is None:
         return None
     if dt.tzinfo is None:
@@ -86,7 +75,10 @@ def _iso(dt: Optional[datetime]) -> str:
 
 
 def parse_rule_channels(rule: Any) -> List[str]:
-    """ルールの通知チャネルを検証済みリストとして返す (未知チャネルは捨てる)。"""
+    """
+    EN: Return validated list of notification channels for rule, discarding unknown channels.
+    JA: ルールの通知チャネルを検証済みリストとして返す（未知のチャネルは除外）。
+    """
     from services.alert_notify import ALL_CHANNELS
 
     try:
@@ -112,13 +104,13 @@ def parse_rule_action(rule: Any) -> str:
 
 
 def schedule_allows(rule: Any, now: datetime) -> bool:
-    """[改修1] ルールの評価スケジュール (UTC 基準) を評価する純粋関数的判定。
+    """ルールの評価スケジュール (UTC 基準) を評価する純粋関数的判定。
 
     schedule_config JSON:
       {"enabled": bool, "start_minute": int|null, "end_minute": int|null,
        "weekdays": [0..6] | null}
     - 時刻は UTC の「時刻帯」(分) で指定する。ローカル TZ に変換しないため
-      DST の影響を受けない (改修10 テスト対象)。
+      DST の影響を受けない。
     - start > end の場合は日跨ぎ (例: 22:00-06:00) として評価する。
     """
     try:
@@ -150,6 +142,10 @@ def schedule_allows(rule: Any, now: datetime) -> bool:
 
 
 async def _fetch_window_samples(db, server_id: str, since: datetime) -> List[Any]:
+    """
+    EN: Fetch chronological server metric samples within evaluation window.
+    JA: 評価時間枠内の時系列サーバーメトリクスサンプルを取得する。
+    """
     from models import ServerMetric
     from sqlalchemy import select
 
@@ -166,12 +162,9 @@ async def _fetch_window_samples(db, server_id: str, since: datetime) -> List[Any
 
 
 def _compute_derived_value(samples: List[Any], metric: str) -> Optional[float]:
-    """派生指標 (稼働率 / 欠測率) をウィンドウ集計として計算する。
-
-    - uptime_percent: server_state == "running" のサンプル割合 (%)。
-      (停止時間を稼働として計上しない。欠測は稼働に含めない = 安全側)
-    - missing_rate_percent: collection_status != "ok" のサンプル割合 (%)。
-      (取得失敗・部分収集を「欠測」として率に反映する)
+    """
+    EN: Compute aggregated window value for derived metrics such as uptime or missing rate.
+    JA: 稼働率や欠測率などの派生指標をウィンドウ集計値として算出する。
     """
     if not samples:
         return None
@@ -194,7 +187,10 @@ async def _notify(
     fired_at: datetime,
     resolved_at: Optional[datetime] = None,
 ) -> Dict[str, str]:
-    """ルールのチャネルへ通知を配送する (失敗しても評価を止めない)。"""
+    """
+    EN: Deliver notifications to designated channels without blocking evaluation loop on failure.
+    JA: 指定されたチャネルへ通知を配信する（個別配送失敗時も評価ループは継続）。
+    """
     from services import alert_notify
     from services.alert_engine import METRIC_DEFS
 
@@ -239,12 +235,9 @@ async def _add_entry(
 
 
 async def _run_auto_action(db, rule: Any, incident: Any, server_name: str) -> None:
-    """[改修7] 発火時の安全な自動対応。
-
-    - warning: 稼働中サーバーのコンソールへ say 警告を送る (非破壊)。
-    - backup_proposal / restart_proposal: 通知センターへ「提案」を記録するだけで
-      実行はしない。実際のバックアップ / 再起動は UI からの承認 + 再認証
-      (POST /api/alerts/incidents/{id}/execute) を経由する。
+    """
+    EN: Execute safe automatic response action or record approval proposal upon breach firing.
+    JA: アラート発火時に安全な自動対応を実行するか、または手動承認要請プロポーザルを記録する。
     """
     from services.minecraft import MinecraftManager
 
@@ -310,7 +303,10 @@ async def _run_auto_action(db, rule: Any, incident: Any, server_name: str) -> No
 
 
 async def _evaluate_pair(db, rule: Any, server_id: str, server_name: str, interval: int, now: datetime) -> None:
-    """1 ルール × 1 サーバーの評価 (例外は呼び出し側で隔離される)。"""
+    """
+    EN: Evaluate single rule against single server telemetry pair with isolated exception handling.
+    JA: 単一のルールとサーバーの組み合わせに対してテレメトリを評価する（例外は呼び出し側で隔離）。
+    """
     from models import AlertIncident
     from sqlalchemy import select
 
@@ -425,7 +421,8 @@ async def _evaluate_pair(db, rule: Any, server_id: str, server_name: str, interv
         # 発火中インシデントの更新 (再起動後もここから評価が再開される)。
         open_incident.detail = json.dumps(eval_payload, ensure_ascii=False)[:2000]
         if recovered and eval_status == alert_engine.EVAL_OK:
-            # 復旧 (ヒステリシス充足)。欠測/停止/未計測では復旧させない (改修2)。
+            # EN: Resolve incident when hysteresis recovery condition is satisfied.
+            # JA: ヒステリシス復旧条件を満たした場合にインシデントを解決済みに遷移させる。
             open_incident.status = "resolved"
             open_incident.resolved_at = now
             open_incident.resolved_by = "system"
@@ -465,7 +462,8 @@ async def _evaluate_pair(db, rule: Any, server_id: str, server_name: str, interv
         return
 
     # クールダウン: 直近に解決/抑制された同一ルール・同一サーバーの
-    # インシデントがあれば、cooldown_seconds 経過まで再発火しない (改修3)。
+    # EN: Enforce cooldown period before refiring alerts for same rule and server.
+    # JA: 同一ルール・サーバーの再発火まで cooldown_seconds 待機する。
     cooldown = max(0, int(rule.cooldown_seconds or 0))
     if cooldown > 0:
         last_closed = (
@@ -521,7 +519,9 @@ async def _evaluate_pair(db, rule: Any, server_id: str, server_name: str, interv
 
 
 async def _watch_server_events(db, now: datetime) -> None:
-    """[改修6] サーバーステータス遷移を検出してイベントを記録する。
+    """
+    EN: Detect server process state transitions and emit corresponding timeline events.
+    JA: サーバープロセスの状態遷移を検知して対応するタイムラインイベントを記録する。
 
     ルーター側の直接フック (起動/停止/再起動) と 5 秒のデデュープ窓で
     重複排除されるため、二重記録されない。クラッシュ (ルーターを経由しない
@@ -562,7 +562,10 @@ async def _watch_server_events(db, now: datetime) -> None:
 
 
 async def run_evaluation_cycle() -> None:
-    """評価サイクルを 1 回実行する (テストから直接呼び出し可能)。"""
+    """
+    EN: Execute single pass of alert rule evaluation cycle across active servers.
+    JA: 稼働中サーバー群に対してアラートルール評価サイクルを1回実行する（テストから直接呼出可能）。
+    """
     from database import AsyncSessionLocal
     from models import AlertRule, MinecraftServer
     from sqlalchemy import select
@@ -598,7 +601,8 @@ async def run_evaluation_cycle() -> None:
                 srv = server_map.get(sid)
                 if srv is None:
                     continue
-                # 1 ペアの失敗が他を止めないよう隔離する (改修8: 同時実行制御)。
+                # EN: Isolate evaluation errors per server/rule pair.
+                # JA: 1 ペアの評価失敗が他を停止させないよう例外を隔離する。
                 async with AsyncSessionLocal() as pair_db:
                     try:
                         await _evaluate_pair(
@@ -639,7 +643,10 @@ async def _engine_loop() -> None:
 
 
 def start_alert_engine() -> asyncio.Task:
-    """エンジンを asyncio タスクとして起動する (冪等)。"""
+    """
+    EN: Start alert evaluation engine as background asyncio task idempotently.
+    JA: アラート評価エンジンをバックグラウンド asyncio タスクとして起動する（冪等）。
+    """
     global _engine_task
     if _engine_task is not None and not _engine_task.done():
         return _engine_task
@@ -648,6 +655,10 @@ def start_alert_engine() -> asyncio.Task:
 
 
 async def stop_alert_engine() -> None:
+    """
+    EN: Cancel and cleanly await alert evaluation engine daemon task.
+    JA: アラート評価エンジン常駐タスクをキャンセルして正常終了を待機する。
+    """
     global _engine_task
     if _engine_task is not None:
         _engine_task.cancel()
@@ -664,17 +675,9 @@ async def execute_approved_action(
     action: str,
     actor: str,
 ) -> Dict[str, Any]:
-    """[改修7] 承認・再認証済みの自動対応を実行する (ルーターから呼ばれる)。
-
-    - warning: サーバーコンソールへ警告 say を送信 (非破壊)。
-    - restart: 稼働中プロセスの停止 → 再起動。直近 RESTART_EXECUTE_COOLDOWN_SECONDS
-      以内の実行は監査ログで検出して拒否する (クールダウン)。
-      ロールバック方針: 起動失敗時はサーバーを「停止状態」に留め、
-      インシデントのタイムラインと通知センターに失敗を記録する
-      (中途半端な状態を残さない = 安全側へのロールバック)。
-    - backup: サーバーの最初のバックアッププロファイルを使い、
-      既存のバックアップ実行サービスへ委譲する。
-    戻り値: {"result": "ok"|"failed"|"cooldown"|"unsupported", ...}
+    """
+    EN: Execute approved and reauthenticated remediation action (restart, backup, or console warning).
+    JA: 承認・再認証済みの自動対応アクション（再起動、バックアップ、警告 say）を実行する。
     """
     from services.minecraft import MinecraftManager
 

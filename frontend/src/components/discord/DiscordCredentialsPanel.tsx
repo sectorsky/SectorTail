@@ -1,19 +1,9 @@
-/**
- * Discord 資格情報セット — 管理パネル (第3回追加)。
- *
- * 構成:
- *  - 一覧 (種別タブ: Webhook / Bot)
- *  - 新規追加ボタン / 継承して新規作成ボタン
- *  - 各行: 有効/無効トグル / 編集 / 削除
- *  - 機密値は一切表示せず、has_secret フラグだけを「設定済み」「未設定」で表示
- *
- * 全体設定 (scope="global") と サーバー単位 (scope="server") の両方で
- * このコンポーネントを使い回すため、props で scope と serverId を渡す。
- *
- * 「参照して使う」 (= タスクから既存セットを選ぶ) と「継承して新規作成」
- * (= このパネルの InheritModal) を UI 上で明確に分離している。
- */
 'use client'
+
+/**
+ * EN: Management panel listing, toggling, editing, and deleting Discord credential sets.
+ * JA: Discord 資格情報セットの一覧表示、有効無効切替、編集、および削除を担う管理パネル。
+ */
 import { AnimatePresence, motion } from 'framer-motion'
 import { Copy, Edit, Plus, ShieldCheck, ShieldOff, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'

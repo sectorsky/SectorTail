@@ -1,21 +1,6 @@
-"""[第4回追加: 監査 Phase2 / 改修6] メトリクス時系列と相関させるイベント記録サービス。
-
-イベント種別 (event_type):
-  server.start / server.stop / server.restart / server.crash /
-  backup.start / backup.success / backup.failed /
-  restore.start / restore.success / restore.failed /
-  scheduler.execute / audit
-
-設計:
-  - 発生時刻は全て UTC (timezone-aware) で保存する (改修6)。
-    表示タイムゾーンへの変換はフロントエンド側 (Intl) で行う。
-  - (server_id, event_type, occurred_at) の複合一意制約で
-    「同一イベントの重複記録」(改修10 テスト対象) を DB 層で防ぐ。
-  - 追加でプロセス内の短期デデュープ窓 (既定5秒) を持ち、
-    ルーター直接フックとウォッチャー (status 遷移検出) が
-    同一事象を二重に記録するのを吸収する。
-  - 記録に失敗しても本体処理 (起動 / 停止 / バックアップ等) を
-    失敗させないよう、例外はログ出力のみに留める。
+"""
+EN: Event recording service correlating server lifecycle and operational events with metric graphs.
+JA: サーバーライフサイクルおよび運用イベントを記録し、メトリクス時系列グラフと相関付けるイベント記録サービス。
 """
 
 from __future__ import annotations
@@ -30,7 +15,8 @@ from typing import Any, Dict, Optional
 
 logger = logging.getLogger(__name__)
 
-# イベント種別の定数 (i18n キー analytics.ev_<type> と対応)
+# EN: Event type constants corresponding to analytics.ev_<type> i18n keys.
+# JA: analytics.ev_<type> 多言語キーに対応するイベント種別定数。
 EVT_SERVER_START = "server.start"
 EVT_SERVER_STOP = "server.stop"
 EVT_SERVER_RESTART = "server.restart"
@@ -43,8 +29,8 @@ EVT_RESTORE_SUCCESS = "restore.success"
 EVT_RESTORE_FAILED = "restore.failed"
 EVT_SCHEDULER_EXECUTE = "scheduler.execute"
 EVT_AUDIT = "audit"
-# [第5回追加: 改修7] 変更イベント (グラフマーカー)。Minecraft 版変更 /
-# MOD 変更 / 設定変更 / JVM 引数変更 / 保守作業 / メモ。
+# EN: Configuration change and operational maintenance event types for graph markers.
+# JA: グラフマーカー表示用の設定変更および保守運用イベント種別。
 EVT_CONFIG_MC_VERSION = "config.mc_version"
 EVT_CONFIG_MOD = "config.mod"
 EVT_CONFIG_SETTINGS = "config.settings"
@@ -73,8 +59,8 @@ ALL_EVENT_TYPES = (
     EVT_NOTE,
 )
 
-# [改修7] 手動登録 (POST /api/metrics/{id}/events) で許可する種別。
-# 自動系イベント (server.start 等) の偽装を防ぐため変更系のみ許可する。
+# EN: Permitted event types for manual user-created marker events.
+# JA: ユーザー手動登録が許可されるイベント種別一覧。
 CHANGE_EVENT_TYPES = (
     EVT_CONFIG_MC_VERSION,
     EVT_CONFIG_MOD,
@@ -84,17 +70,29 @@ CHANGE_EVENT_TYPES = (
     EVT_NOTE,
 )
 
-# プロセス内デデュープ窓 (秒)。同一 (server, type) のイベントを
-# この時間内に再度記録しようとした場合はスキップする。
+# EN: In-process short deduplication window in seconds to prevent duplicate event ingestion.
+# JA: 重複イベントの多重記録を防ぐためのプロセス内短期デデュープ時間窓（秒）。
 _DEDUP_WINDOW_SECONDS = 5.0
 _last_emitted: Dict[str, float] = {}
 
 
 def _dedup_key(server_id: Optional[str], event_type: str, label: str) -> str:
+    """
+    EN: Generate cache key string for event deduplication.
+    JA: イベントの重複判定用キャッシュキー文字列を生成する。
+    """
     return f"{server_id or ''}|{event_type}|{label}"
 
 
 def _is_duplicate(server_id: Optional[str], event_type: str, label: str) -> bool:
+    """
+    EN: Check whether identical event was recently emitted within deduplication window.
+    JA: 同一イベントが直近のデデュープ時間窓内に記録済みか判定する。
+    """
+    """
+    EN: Check whether identical event was recently emitted within deduplication window.
+    JA: 同一イベントが直近のデデュープ時間窓内に記録済みか判定する。
+    """
     key = _dedup_key(server_id, event_type, label)
     now = time.monotonic()
     last = _last_emitted.get(key)
@@ -119,11 +117,9 @@ async def emit_event(
     created_by: Optional[str] = None,
     source: str = "auto",
 ) -> None:
-    """イベントを 1 件記録する (独立セッション・非同期・例外安全)。
-
-    detail に秘密情報 (トークン / パスワード等) を含めてはならない。
-    呼び出し側は audit_service.sanitize_detail と同じ方針でマスク済みの
-    値だけを渡すこと (本関数内でもキー名ベースの簡易マスクを行う)。
+    """
+    EN: Asynchronously record a single metric timeline event with sanitized detail payload.
+    JA: マスク処理済みの詳細情報を含め、単一のメトリクス時系列イベントを非同期に記録する。
     """
     try:
         if _is_duplicate(server_id, event_type, label):
@@ -148,7 +144,8 @@ async def emit_event(
             label=str(label or "")[:256],
             detail=safe_detail,
             occurred_at=at,
-            # [改修7] 監査可能性: 作成者 (自動記録は system) と作成元を記録。
+            # EN: Record creator identity and source origin for audit attribution.
+            # JA: 監査証跡用に作成者識別子および発生元区分を記録。
             created_by=(created_by or "system")[:64],
             source=(source or "auto")[:16],
         )
@@ -167,10 +164,9 @@ async def emit_event(
 
 
 def emit_event_bg(event_type: str, **kwargs: Any) -> None:
-    """同期コンテキストからイベントを発火する (fire-and-forget)。
-
-    実行中のイベントループがあればそこにタスクを積む。
-    ループが無い (テスト等) 場合は新規ループで実行する。
+    """
+    EN: Fire-and-forget helper dispatching emit_event from synchronous execution contexts.
+    JA: 同期実行コンテキストから emit_event を安全に非同期タスクとして発火する。
     """
     try:
         loop = asyncio.get_running_loop()
@@ -183,7 +179,10 @@ def emit_event_bg(event_type: str, **kwargs: Any) -> None:
 
 
 def serialize_event(row: Any) -> Dict[str, Any]:
-    """ORM 行を API 応答用の dict へ変換する (UTC ISO 時刻)。"""
+    """
+    EN: Serialize ORM event record into API response dictionary with UTC ISO timestamp.
+    JA: ORM イベントレコードを UTC ISO 時刻形式の API 応答辞書へシリアライズする。
+    """
     at = row.occurred_at
     if at is not None:
         if at.tzinfo is None:

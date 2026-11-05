@@ -1,4 +1,10 @@
 'use client'
+
+/**
+ * EN: Player retention panel visualizing unique visitors, return rates, and play frequency distributions.
+ * JA: ユニーク訪問者数、リピート率、およびプレイ頻度分布を可視化するプレイヤー定着分析パネル。
+ */
+
 import { useState, useEffect } from 'react'
 import {
   ShieldCheck, Users, UserPlus,
@@ -11,16 +17,8 @@ import { formatDuration } from '@/lib/metricsFormat'
 import { extractErrorMessage } from '@/lib/utils'
 
 /**
- * [第8回追加: 監査 F-17/F-42] プライバシー配慮型プレイヤー詳細分析パネル。
- *
- * [TSK-01 変更] プライバシー同意ゲートを撤廃し、詳細分析を常時有効化した。
- *  - 「収集・プライバシー設定」ボタンと同意モーダル (PrivacyConsentModal) を削除。
- *  - 未同意時の代替カード分岐 (pu_unconsented_*) を削除。
- *  - ステータスバッジは「詳細分析: 有効 (常時)」の静的表示 (非インタラクティブ)。
- *  - 匿名化機構 (ソルト付き SHA-256 / 保持期限表示 / ソルト再生成) は維持する
- *    (説明責任のため保持日数・ソルト更新日時は表示し続ける)。
- * [TSK-06 変更] KPI 補助文にハードコードされていた英語
- *  ('Past 24h' / 'Past 7d' / 'Past 30d') を i18n キーへ置換した。
+ * EN: Privacy-preserving player retention analytics panel with salted hash rotation.
+ * JA: ソルト付きハッシュローテーションと定着率指標を備えたプライバシー配慮型プレイヤー分析パネル。
  */
 
 interface Props {
@@ -104,9 +102,7 @@ export default function PlayerUniqueRepeatPanel({
 
   return (
     <div className="space-y-6" role="region" aria-label={t('analytics.tab_player_unique_repeat')}>
-      {/* 上部ステータス & プライバシーバー
-          [TSK-01] 同意ゲート撤廃に伴いステータスは常時有効の静的表示とし、
-          設定モーダルを開くボタンは削除。ソルト再生成ボタンは匿名化運用のため維持。 */}
+      {/* EN: Header status and privacy bar with salt rotation action. JA: ソルト再生成アクションを備えた上部ステータスおよびプライバシーバー。 */}
       <div className="card-puffy p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3 flex-wrap">
           <div className="flex items-center gap-2">
@@ -137,10 +133,9 @@ export default function PlayerUniqueRepeatPanel({
         </div>
       </div>
 
-      {/* [TSK-01] 常時有効化のため収集有効時のダッシュボードを無条件で表示する */}
+      {/* EN: Main player analytics dashboard view. JA: プレイヤー分析ダッシュボード表示領域。 */}
       <div className="space-y-6">
-        {/* KPI カードグリッド
-            [TSK-06] 補助文のハードコード英語を i18n キーへ置換 */}
+        {/* EN: KPI metrics card grid. JA: 主要業績指標 KPI カードグリッド。 */}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
           {kpiBox(t('analytics.pu_period_uu'), data?.period_uu ?? 0, <Users size={16} className="text-pastel-purple" />)}
           {kpiBox(t('analytics.pu_daily_uu'), data?.daily_uu ?? 0, <Users size={16} className="text-pastel-blue" />, t('analytics.pu_past_24h'))}

@@ -1,38 +1,6 @@
 """
-バックアップ用ステージング (一時退避コピー) サービス。
-
-不具合① の根本対策:
-  従来は ``zipfile.ZipFile.write(file)`` を Minecraft が稼働中の
-  ``world/region/r.0.0.mca`` 等に直接かけていたため、Windows では共有違反
-  (PermissionError / WinError 32)、Linux でも mmap 中ファイルへの稀な競合で
-  進捗が止まり、結果としてジョブが終端遷移しない不具合が発生していた。
-
-  ``save-off`` / ``save-all flush`` だけではすべてのケースを救えない:
-    - RCON 未実装 / stdin 経由のコマンド受信が遅延する
-    - mod / プラグインによっては独自スレッドからファイルを掴み続ける
-    - サーバー停止状態でも別プロセス (ウィルススキャナ等) がロックしうる
-
-  そのため本モジュールでは「ライブバックアップ用の一時ステージングコピー」を
-  提供する。流れは下記:
-
-    1) ``freeze_world_writes`` で短時間 save-off / save-all flush を試行
-       (ベストエフォート — 効かなくても続行)
-    2) 対象ファイルを ``staging_dir`` へ ``shutil.copy2`` でコピー
-    3) PermissionError / OSError が出たファイルは短い sleep を挟んで最大 N 回
-       リトライ。それでも失敗した場合は ``missing`` として記録し、最終的に
-       完全性検証で「対象ファイル欠損」として failed 扱いにする。
-    4) コピー完了後 ``save-on`` で復帰し、その後はサーバーが書き込みを再開しても
-       staging 側のスナップショットには影響しない。
-    5) アーカイブは staging_dir をルートとして生成する。
-
-  併せて manifest を生成する。
-
-不具合 ① / ② (今回の追加修正):
-  ``session.lock`` は **常に** ステージング対象から除外する。
-  collect_backup_items 側で取り除かれるのが基本だが、本関数も「items の
-  受け入れ口」として防衛的にスキップする。これにより、レガシー呼び出しが
-  万一 session.lock を含めて渡してきた場合でも、不要にコピー失敗 → failed と
-  判定される事故を防ぐ。
+EN: Backup staging service creating temporary copies of server files to guarantee archive consistency.
+JA: アーカイブ整合性を保証するためにサーバーファイルの一時コピーを作成するバックアップステージングサービス。
 """
 
 from __future__ import annotations
@@ -73,9 +41,8 @@ class StagingResult:
 
 class StagingIntegrityError(Exception):
     """
-    ステージング段階で対象ファイルの完全な取得に失敗したことを示す例外。
-    呼び出し側はこの例外を捕捉し、バックアップを **success ではなく failed** として
-    終端させること。
+    EN: Exception raised when staging verification fails due to file copying errors or mismatches.
+    JA: ファイルコピー失敗や不整合によりステージング検証が失敗した際に送出される例外。
     """
 
     def __init__(self, missing: List[str]):
@@ -94,8 +61,8 @@ def _ensure_dir(path: str) -> None:
 
 def _copy_one_file(src: str, dst: str) -> int:
     """
-    1 ファイルをコピーする。失敗時は呼び出し側でリトライさせるため例外を再送出する。
-    成功時はコピーしたバイト数を返す (= src の元サイズ)。
+    EN: Copy single file to staging destination, verifying copied byte size matches source.
+    JA: 単一ファイルをステージング先へコピーし、コピー後バイトサイズが一致することを検証する。
     """
     _ensure_dir(os.path.dirname(dst))
     shutil.copy2(src, dst)
@@ -116,14 +83,8 @@ def stage_items(
     retry_sleep: float = 0.4,
 ) -> StagingResult:
     """
-    ``collect_backup_items`` の結果 (= [(absolute_path, rel_path), ...]) を、
-    ``staging_dir`` へコピーし、manifest を生成して返す。
-
-    不具合 ① / ②:
-      ``session.lock`` は collect_backup_items 側で除外済みだが、本関数でも
-      防衛的にスキップする (= manifest にも archive にも入らない)。
-      これにより、整合性検証 / manifest 照合のいずれにおいても session.lock が
-      「欠損」として扱われない。
+    EN: Safely copy collected backup items to staging tree, building verified manifest dictionary.
+    JA: 収集されたバックアップ対象ファイルをステージングツリーへ安全にコピーし、マニフェストを生成する。
     """
     # 遅延 import で循環参照回避 (backup_state は backup_runtime/staging 両方から使う)
     from services.backup_archiver import ALWAYS_SKIPPED_BASENAMES
@@ -247,7 +208,10 @@ def stage_items(
 
 
 def cleanup_staging(staging_dir: str) -> None:
-    """ステージング用ディレクトリを最善努力で削除する。"""
+    """
+    EN: Perform best-effort recursive cleanup of temporary staging directory tree.
+    JA: 一時ステージングディレクトリツリーを最善努力で再帰的にクリーンアップ削除する。
+    """
     if not staging_dir:
         return
     try:
@@ -262,8 +226,8 @@ def manifest_items_for_archive(
     manifest: List[StagingManifestEntry],
 ) -> List[Tuple[str, str]]:
     """
-    ``create_archive`` が期待する ``items`` 形式 ``[(abs_path, rel_path), ...]``
-    を staging_dir + manifest から再構築する。
+    EN: Convert staged manifest dictionary into list of (absolute_path, relative_path) tuples for archiver.
+    JA: アーカイバ向けにステージング済みマニフェストを (絶対パス, 相対パス) タプルリストへ変換する。
     """
     out: List[Tuple[str, str]] = []
     for entry in manifest:

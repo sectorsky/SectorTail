@@ -1,30 +1,6 @@
 """
-バックアップサービスのファサード。
-
-==============================================================================
-今回 (バックアップ履歴の上書き・重複表示問題) の修正点
-==============================================================================
-
-旧ファイルが持っていた「履歴集約 (``_aggregate_key`` ベース)」ロジックを
-削除し、 ``services.backup_history`` に責務を移譲した。
-
-  * 旧仕様の問題:
-    ``checksum_sha256`` を集約キーとして使っていたため、 Minecraft が
-    停止状態などで連続バックアップ → 同一バイト列となり sha256 が一致した
-    ケースで、新規バックアップ row が古いカードに **マージ** され、
-    最新カードが上書きされたように見える + リストア候補に複数の
-    バックアップ実体が混在する不具合が発生していた。
-
-  * 新仕様 (今回):
-    1 ``Backup`` row = 1 履歴カード。集約は行わない。
-    各カードの ``sources`` はその row 自身のローカル実体と、
-    その row が属する ``BackupProfile.storage_targets`` のみで構成され、
-    他のバックアップ row のソースが混入しない。
-    並びは ``created_at DESC`` (最新が一番上)。
-
-このファイル自体は API ルーター (``backend/routers/backup.py``) や
-他サービスからインポートされるため、後方互換のシムとして
-``list_backups`` / ``refresh_source_existence`` を再 export している。
+EN: Facade service for backup operations coordinating archiving, storage, history, and restoration.
+JA: アーカイブ作成、ストレージ配送、履歴管理、および復元を統合調整するバックアップファサードサービス。
 """
 
 from __future__ import annotations
@@ -50,10 +26,8 @@ logger = get_logger("tasks.backup")
 
 async def delete_backup(db, backup_path: str) -> bool:
     """
-    指定パスのバックアップを物理ファイル + DB レコードの両方から削除する。
-
-    UI からの「削除」ボタンや、保持件数 / 保持日数 / 保持容量超過時の
-    自動削除 (= ``cleanup_old_backups``) で利用される。
+    EN: Delete backup archive from filesystem and database records across configured sources.
+    JA: 設定された保存先を横断してファイルシステムおよびデータベースからバックアップを削除する。
     """
     from models import Backup
 

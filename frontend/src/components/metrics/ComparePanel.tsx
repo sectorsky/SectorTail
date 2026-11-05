@@ -1,4 +1,10 @@
 'use client'
+
+/**
+ * EN: Multi-server comparison panel overlaying metrics (TPS, CPU, RAM, players) across servers.
+ * JA: 複数サーバーのメトリクス（TPS、CPU、メモリ、プレイヤー数）を重ね合わせて比較するパネル。
+ */
+
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
@@ -10,15 +16,8 @@ import { extractErrorMessage } from '@/lib/utils'
 import type { CompareNormalize, MetricsCompareResponse } from '@/types'
 
 /**
- * [第3回追加: 改修3] 複数サーバー比較パネル。
- *
- * - 同一期間・同一粒度 (raw)・同一単位 (選択した 1 指標のみ) で比較する。
- *   比較 API はサーバースコープ + server.metrics.read を満たすサーバーのみ
- *   返し、権限のないデータは series に混ざらない (除外件数のみ表示)。
- * - 正規化: none (生値) / max (各系列の最大値 = 100%) / capacity
- *   (player_count は同時刻の player_max 比、その他は最大値比にフォールバック)。
- * - 系列は色 + 破線パターン + 凡例名で識別 (色だけに依存しない)。
- * - 古いレスポンスが新しい条件を上書きしないようリクエスト ID で管理する。
+ * EN: Multi-server metrics comparison panel supporting raw and capacity-normalized line charts.
+ * JA: 生値および許容量比での正規化折れ線グラフをサポートする複数サーバーメトリクス比較パネル。
  */
 
 const COLORS = [

@@ -1,14 +1,6 @@
-"""[第5回追加: 改修6 / 監査 F-38 系] 比較用ベースラインの純粋関数。
-
-前日 / 前週 / 前月 / イベント前後の「同じ指標・同じ粒度・同じ長さの窓」を
-比較し、差分・増減率・信頼できるサンプル数を返す。
-
-設計:
-  - ベースライン窓の実測サンプル数が MIN_BASELINE_SAMPLES 未満、または
-    窓の期待サンプル数に対する充足率が MIN_COVERAGE 未満の場合は
-    「推測値を表示しない」= status='insufficient_data' で差分自体を None にする。
-  - avg が 0 のベースラインに対する増減率は定義不能のため None (0 除算回避)。
-  - DB 非依存の純粋関数 (ルーターとテストで共有)。
+"""
+EN: Historical baseline comparison service comparing active telemetry against past time windows.
+JA: 現在のテレメトリ指標と過去の同一時間枠ベースラインを比較・評価するベースライン比較サービス。
 """
 
 from __future__ import annotations
@@ -34,11 +26,9 @@ def resolve_baseline_window(
     until: datetime,
     event_at: Optional[datetime] = None,
 ) -> Tuple[Optional[datetime], Optional[datetime], Optional[str]]:
-    """ベースライン比較窓 [b_since, b_until) を返す。
-
-    event 指定時はイベント時刻を境界に「直前の同長窓」をベースラインとする
-    (現在窓はイベント直後の同長窓に再設定される点に注意)。
-    不明なプリセット / event 時刻欠落は (None, None, 理由コード)。
+    """
+    EN: Resolve historical baseline comparison time window [baseline_since, baseline_until).
+    JA: 比較対象となる過去のベースライン期間 [baseline_since, baseline_until) を解決する。
     """
     if since.tzinfo is None:
         since = since.replace(tzinfo=timezone.utc)
@@ -66,7 +56,10 @@ def _attr(sample: Any, field: str) -> Any:
 
 
 def _values(samples: Sequence[Any], field: str) -> Tuple[list, int]:
-    """実測値リストと欠測数を返す (None / NaN は欠測)。"""
+    """
+    EN: Return list of valid float samples and count of missing/NaN samples in series.
+    JA: 有効な測定値のリストおよび欠測・NaN サンプル数を返す。
+    """
     vals: list = []
     missing = 0
     for s in samples:
@@ -88,12 +81,9 @@ def compare_windows(
     field: str,
     nominal_interval_seconds: float = 10.0,
 ) -> Dict[str, Any]:
-    """現在窓とベースライン窓を同一指標で比較する。
-
-    返り値:
-      status: "ok" | "insufficient_data"
-      current / baseline: {avg, min, max, measured_count, missing_count, coverage}
-      diff / pct_change: status='ok' のみ数値。それ以外は None (推測値を出さない)。
+    """
+    EN: Compare current time window metrics against historical baseline window for given metric.
+    JA: 指定された指標について、現在の監視ウィンドウと過去のベースラインウィンドウを比較する。
     """
     cur_vals, cur_missing = _values(current_samples, field)
     base_vals, base_missing = _values(baseline_samples, field)

@@ -1,3 +1,8 @@
+"""
+EN: Modpack installation background worker extracting client and server packages with path protection.
+JA: パストラバーサル保護を施してクライアントおよびサーバーパッケージを展開する Modpack インストールワーカー。
+"""
+
 import json
 import logging
 import os
@@ -6,7 +11,7 @@ import tempfile
 import zipfile
 
 import httpx
-from database import async_session_maker
+from database import AsyncSessionLocal
 from models import MinecraftServer
 from sqlalchemy import select
 
@@ -21,7 +26,7 @@ async def run_modpack_install(task_id: str, server_id: str, file_url: str, provi
     TaskManager.update(task_id, 5, "Downloading modpack archive...")
 
     try:
-        async with async_session_maker() as db:
+        async with AsyncSessionLocal() as db:
             result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
             server = result.scalar_one_or_none()
             if not server:
@@ -188,7 +193,10 @@ async def run_modpack_install(task_id: str, server_id: str, file_url: str, provi
 
 
 def _copy_overrides(src_dir: str, dst_dir: str):
-    """Safely copy overrides while preventing path traversal"""
+    """
+    EN: Safely copy modpack override files preventing path traversal outside target directory.
+    JA: 対象ディレクトリ外へのパストラバーサルを防止しながら Modpack オーバーライドファイルを安全にコピーする。
+    """
     for root, dirs, files in os.walk(src_dir):  # noqa: B007
         rel_dir = os.path.relpath(root, src_dir)
         target_dir = safe_join(dst_dir, rel_dir)

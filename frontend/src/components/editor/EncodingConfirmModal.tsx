@@ -1,7 +1,17 @@
+'use client'
+
+/**
+ * EN: Modal confirming character encoding and newline ending conversion for editor files.
+ * JA: ファイルの文字エンコーディングおよび改行コード変換を確認・実行するモーダルダイアログ。
+ */
 import { motion } from 'framer-motion'
 import { FileCode2, X } from 'lucide-react'
 import { useI18n } from '@/contexts/I18nContext'
 
+/**
+ * EN: Props for EncodingConfirmModal component.
+ * JA: EncodingConfirmModal コンポーネントのプロパティ定義。
+ */
 interface Props {
   path: string
   currentEncoding: string

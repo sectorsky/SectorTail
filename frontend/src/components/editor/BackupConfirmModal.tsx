@@ -1,7 +1,17 @@
+'use client'
+
+/**
+ * EN: Confirmation modal asking whether to create a backup file before saving modifications.
+ * JA: ファイル保存前にバックアップコピーを作成するか確認するモーダルダイアログ。
+ */
 import { motion } from 'framer-motion'
 import { Archive, X } from 'lucide-react'
 import { useI18n } from '@/contexts/I18nContext'
 
+/**
+ * EN: Props for BackupConfirmModal component.
+ * JA: BackupConfirmModal コンポーネントのプロパティ定義。
+ */
 interface Props {
   path: string
   onConfirm: () => void

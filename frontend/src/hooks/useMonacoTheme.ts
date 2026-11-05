@@ -1,3 +1,8 @@
+/**
+ * EN: Custom hook registering custom languages, tokens, and puffy dark/light themes in Monaco Editor.
+ * JA: Monaco Editor向けにカスタム言語定義、トークン、およびパフィーテーマを登録するカスタムフック。
+ */
+
 import { useEffect } from 'react'
 import { loader, type Monaco } from '@monaco-editor/react'
 import { DESIGN_HEX } from '@/lib/designTokens'
@@ -17,8 +22,8 @@ export function isMonacoCancelation(err: unknown): boolean {
 }
 
 /**
- * Monaco エディタのカスタム言語・テーマを登録する共通関数。
- * beforeMount コールバックや loader.init() 完了時に呼び出せる。
+ * EN: Register custom Monaco Editor languages and themes during beforeMount or initialization.
+ * JA: beforeMountコールバックまたは初期化時にMonacoエディタのカスタム言語・テーマを登録する共通関数。
  */
 export function registerMonacoCustomThemes(monaco: Monaco, isDark?: boolean) {
   try {

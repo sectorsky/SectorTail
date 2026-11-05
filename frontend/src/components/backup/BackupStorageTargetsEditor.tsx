@@ -1,25 +1,8 @@
 'use client'
+
 /**
- * バックアップ保存先 (BackupStorageTarget[]) を編集する UI。
- *
- * 修正 (今回):
- *   - 不具合 ① :
- *       `deriveAuthState` に target metadata (`has_refresh_token` 等) を渡し、
- *       refresh_token が保存済みなら期限切れでも `authenticated` 表示にする。
- *   - 不具合 ② :
- *       フォルダピッカーから返る `displayPath` を `root_display_path` に保存。
- *       (旧実装: 1 引数しか受け取っていなかった。)
- *   - 不具合 ① :
- *       保存済み destination では DestinationBrowserModal に
- *       `serverId / profileId / targetId` を渡し、
- *       backend の `browseSaved` 端点で DB の真の credentials を使うようにする。
- *       これにより `Authorization: Bearer ••••••••` で起きる ASCII codec エラーを防ぐ。
- *   - 不具合 ⑥ :
- *       OAuth ログイン開始前に、現在の編集中フォーム状態を sessionStorage に
- *       退避する。ポップアップが利用できず親ウィンドウが OAuth プロバイダへ
- *       遷移してしまった場合でも、戻ってきた `/oauth/callback` 経由で
- *       入力途中だったプロファイルを復元できるようにする。
- *       (実復元は BackupProfileModal 側で行う)。
+ * EN: Editor component managing remote storage destinations and credentials for backup profiles.
+ * JA: バックアッププロファイルの保存先ターゲットおよび認証情報を管理するエディタコンポーネント。
  */
 import { useCallback, useMemo, useState } from 'react'
 import {
@@ -67,19 +50,20 @@ import {
 interface Props {
   value: BackupStorageTarget[]
   onChange: (targets: BackupStorageTarget[]) => void
-  /** 修正 (不具合 ① / ⑦): 保存済みプロファイルでは serverId / profileId が渡される。 */
+  /**
+   * EN: Server and profile IDs supplied for persisted profiles.
+   * JA: 保存済みプロファイルの場合に渡されるサーバーおよびプロファイル ID。
+   */
   serverId?: string
   profileId?: string | null
   /**
-   * 修正 (不具合 ⑦): OAuth ログイン直前にフォーム状態を保存するためのコールバック。
-   *   親 (BackupProfileModal) が sessionStorage に書き出す責務を持つ。
+   * EN: Callback to persist draft form state into sessionStorage before OAuth redirection.
+   * JA: OAuth 遷移前に現在のフォーム状態を sessionStorage に一時退避するコールバック。
    */
   onPersistDraftBeforeOAuth?: () => void
   /**
-   * 修正 (不具合 ①):
-   *   OAuth ログイン完了直後に呼ばれる。
-   *   親側で backdrop クリックガードをセットしたり、復元可能な draft を
-   *   再退避したりするために使う。
+   * EN: Callback invoked immediately after OAuth authorization completes.
+   * JA: OAuth 認証完了直後に呼び出されるコールバック。
    */
   onOAuthCompleted?: () => void
 }
@@ -629,7 +613,7 @@ export default function BackupStorageTargetsEditor({
               busy={testingId === target.id || oauthingId === target.id}
             />
 
-            {/* 修正 (不具合 ①): 保存済みクレデンシャルの metadata バナー。 */}
+            {/* EN: Saved credential metadata banner. JA: 保存済みクレデンシャルのメタデータバナー。 */}
             {(target.has_access_token || target.has_refresh_token || target.has_client_secret) && (
               <div className="rounded-2xl border border-pastel-blue/40 bg-pastel-blue/10 px-3 py-2 text-[11px] text-gray-600 dark:border-dream-border dark:bg-dream-bg/40 dark:text-gray-300">
                 {t('backup.destination.credentialsKept')}

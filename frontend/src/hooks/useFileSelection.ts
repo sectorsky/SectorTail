@@ -1,3 +1,8 @@
+/**
+ * EN: Custom hook managing multi-item selection state and range selection for file lists.
+ * JA: ファイル一覧における複数項目選択状態および範囲選択を管理するカスタムフック。
+ */
+
 import { useState, useCallback } from 'react'
 import { FileItem } from '@/types'
 
@@ -23,10 +28,7 @@ export function useFileSelection(items: FileItem[]) {
         return next
       }
 
-      // Ctrl/Cmd+クリック または チェックボックスクリック: 追加/削除トグル
-      // [Fix③] 旧実装では isCtrl=false 時に new Set([]) でリセットしていたため
-      // 普通のチェックボックスクリックで常に1件しか選択できなかった。
-      // チェックボックス操作（isCtrl=false でも）は既存選択を維持してトグルする。
+      // Ctrl/Cmd+クリック または チェックボックス操作: 既存選択を維持してトグルする。
       if (isCtrl) {
         const next = new Set(prev)
         if (next.has(path)) {

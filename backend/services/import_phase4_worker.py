@@ -1,29 +1,6 @@
-"""[今回追加: インポート刷新 Part 04] Phase 4 ワーカー。
-
-要件 REQ-009〜REQ-012 / REQ-015〜REQ-019 / REQ-020(import_tasks 永続化) /
-REQ-024 / REQ-026(完了/失敗/EULA/サニタイズ/スキップ)。
-全体編 §F-5 の 10 ステップと §H-3 のシグネチャ契約どおりに実装する。
-
-処理順序 (§F-5):
-  ① アーカイブ安全性付き展開 (エントリ単位スキップ + config_json.warnings 記録)
-  ② ルート平坦化 (単一フォルダ + サーバーマーカーのみ)
-  ③ Minecraft 種別/バージョン判定 (不能/曖昧は failed + IMPORT_VALIDATION)
-  ④ OS 補正 (Windows 名サニタイズ / Unix は .sh と許可リストのみ 0755)
-  ⑤ server.properties 既存キーのみ更新 (apply_import_properties。不在時は作成しない)
-  ⑥ EULA (明示同意時のみ eula.txt 生成/更新 + 監査 import.eula_change)
-  ⑦ 本番配置前の名前競合を DB + FS で再確認
-  ⑧ 同一 FS は atomic rename、跨ぎは copytree + 削除
-  ⑨ DB 登録 (MinecraftServer 挿入。AuditLog は ip_address を使用)
-  ⑩ import_sessions.status='completed'・server_id 記録 + バックアップ排他 (REQ-019)
-
-- TaskManager (type="import") の親タスク進捗と import_tasks の
-  phase/progress_percent 永続化を行う (フェーズ内/全体の分離は Part 05 の
-  compute_session_progress が担う)。
-- [今回追加: インポート刷新 Part 05] 完了時 / 失敗時に通知センターへ
-  NotificationService.create で通知する (REQ-022。既存 IF のみ利用)。
-- 重い処理は asyncio.to_thread で逃がし、イベントループをブロックしない (§11)。
-  asyncio.CancelledError は再送出する。
-- 失敗時は作りかけを回収し status='failed' + 安定コード + 監査 import.fail。
+"""
+EN: Import commit background worker extracting staging data, flattening structure, and registering servers.
+JA: ステージングデータの展開、ディレクトリ平坦化、およびサーバー登録を行うインポート確定バックグラウンドワーカー。
 """
 
 from __future__ import annotations
@@ -53,14 +30,17 @@ from services.task_manager import TaskManager
 
 logger = logging.getLogger(__name__)
 
-# フェーズごとの親タスク進捗 (import 側の重み付け §F-7: extract 60-80 / process 80-92 / register 92-100)
+# 各処理ステージの親タスク進捗配分 (extract 60-80 / process 80-92 / register 92-100)
 # local (directory/orphan) は scan 0-10 / process 10-60 / register 60-100〔補完 C-07〕
 _PHASE_PROGRESS_ARCHIVE = {"extracting": 70, "processing": 86, "registering": 96}
 _PHASE_PROGRESS_LOCAL = {"scanning": 5, "processing": 35, "registering": 80}
 
 
 class _Phase4Failure(Exception):
-    """記録済みの失敗 (_fail で DB・監査・タスクへ反映済み)。"""
+    """
+    EN: Internal exception indicating a handled commit failure already recorded to database and audit logs.
+    JA: データベースおよび監査ログに記録済みのインポート確定処理失敗を示す内部例外。
+    """
 
 
 class _Phase4Aborted(Exception):
@@ -145,7 +125,10 @@ def _save_config(session: ImportSession, config: dict[str, Any]) -> None:
 
 
 def _force_remove_readonly(func, path, _exc_info) -> None:
-    """Windows の読み取り専用ファイルを削除可能にする (routers/servers.py._safe_rmtree 相当)。"""
+    """
+    EN: Clear read-only file attributes on Windows to enable clean directory removal upon error recovery.
+    JA: エラー復旧時にディレクトリを確実に削除できるよう、Windows の読み取り専用属性を解除する。
+    """
     try:
         os.chmod(path, stat.S_IWRITE)
         func(path)
@@ -154,7 +137,10 @@ def _force_remove_readonly(func, path, _exc_info) -> None:
 
 
 def _remove_tree(path: Path) -> None:
-    """作りかけディレクトリを回収する (_safe_rmtree 相当。存在しなければ何もしない)。"""
+    """
+    EN: Remove temporary staging or partially created server directory trees safely during cleanup.
+    JA: クリーンアップ時、作りかけのサーバーディレクトリまたは一時ツリーを安全に削除する。
+    """
     if not path.exists():
         return
     if platform.system().lower() == "windows":
@@ -164,7 +150,10 @@ def _remove_tree(path: Path) -> None:
 
 
 def _eula_file_accepted(eula_path: Path) -> bool:
-    """既存 eula.txt に eula=true が含まれるか (読み取り失敗時は False)。"""
+    """
+    EN: Check whether existing eula.txt contains eula=true agreement flag.
+    JA: 既存の eula.txt に eula=true の同意フラグが含まれているか判定する。
+    """
     if not eula_path.is_file():
         return False
     try:
@@ -174,7 +163,10 @@ def _eula_file_accepted(eula_path: Path) -> bool:
 
 
 def _write_eula_true(eula_path: Path) -> None:
-    """eula.txt の eula キーを true にする (既存行・コメントを保持。無ければ追記)。"""
+    """
+    EN: Write eula=true to eula.txt preserving existing line comments and formatting.
+    JA: 既存のコメント行や構造を保持しながら eula.txt に eula=true を書き込む。
+    """
     lines: list[str] = []
     if eula_path.is_file():
         try:
@@ -196,12 +188,9 @@ def _write_eula_true(eula_path: Path) -> None:
 
 
 async def run_import_phase4(task_id: str, session_id: str) -> None:
-    """Phase 4 全体を実行する (§H-3 契約)。
-
-    TaskManager (type="import") の進捗更新と import_tasks の永続化を行う。
-    失敗時は status='failed' + 安定コード + 監査 import.fail を記録し、
-    作りかけのステージングを回収する。完了/失敗時は通知センターへ通知する
-    (Part 05 / REQ-022)。
+    """
+    EN: Execute server import finalization workflow (archive extraction, detection, DB registration).
+    JA: サーバーインポート確定ワークフロー（アーカイブ展開、検出、DB 登録）を実行する。
     """
     # テストでのセッションファクトリ差し替えと循環 import 回避のため遅延 import。
     from database import AsyncSessionLocal
@@ -210,7 +199,7 @@ async def run_import_phase4(task_id: str, session_id: str) -> None:
     async with AsyncSessionLocal() as db:
         session = await db.get(ImportSession, session_id)
         if session is None:
-            logger.error("Phase 4: セッションが見つかりません (id=%s)", session_id)
+            logger.error("Import Worker: セッションが見つかりません (id=%s)", session_id)
             TaskManager.error(bg.id, detail="i18n:api.import.not_found")
             return
         itask = await db.get(ImportTask, task_id)
@@ -229,7 +218,10 @@ async def run_import_phase4(task_id: str, session_id: str) -> None:
         dest = Path(settings.SERVERS_DIR).resolve() / session.target_server_name if move else work_root
 
         async def _fail(code: str, i18n_key: str, params: dict[str, Any]) -> None:
-            """失敗を記録する: 安定コード + failed + 監査 import.fail + ポート解放 + 残骸回収。"""
+            """
+            EN: Record import failure state, logging stable error code, auditing event, and releasing ports.
+            JA: 安定エラーコードを記録し、監査ログ出力およびポート解放を行ってインポート失敗状態を記録する。
+            """
             session.error_code = code
             session.error_detail = i18n_key
             if itask is not None:
@@ -257,7 +249,10 @@ async def run_import_phase4(task_id: str, session_id: str) -> None:
             raise _Phase4Failure(code)
 
         async def _set_phase(new_status: str, phase_label: str) -> None:
-            """状態遷移 + import_tasks 永続化 + TaskManager 進捗更新。キャンセル検知も行う。"""
+            """
+            EN: Transition import stage, persisting progress to database and checking for cancellation.
+            JA: インポートステージを遷移し、タスクマネージャーへ進捗を永続化してキャンセル要求を検知する。
+            """
             await db.refresh(session)
             if session.status in ("cancelling", "cancelled"):
                 raise _Phase4Aborted()
@@ -493,7 +488,7 @@ async def run_import_phase4(task_id: str, session_id: str) -> None:
         except _Phase4Failure:
             return
         except _Phase4Aborted:
-            logger.info("Phase 4 はキャンセルされました (session=%s)", session_id)
+            logger.info("Import Worker はキャンセルされました (session=%s)", session_id)
             try:
                 if itask is not None:
                     itask.status = "cancelled"
@@ -512,7 +507,7 @@ async def run_import_phase4(task_id: str, session_id: str) -> None:
             # §11: CancelledError は再送出する
             raise
         except Exception:  # noqa: BLE001
-            logger.error("Phase 4 が想定外の例外で失敗しました (session=%s)", session_id, exc_info=True)
+            logger.error("Import Worker が想定外の例外で失敗しました (session=%s)", session_id, exc_info=True)
             try:
                 await _fail("IMPORT_INTERNAL", "api.import.internal_error", {})
             except _Phase4Failure:

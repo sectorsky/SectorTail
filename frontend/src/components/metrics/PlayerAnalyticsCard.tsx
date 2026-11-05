@@ -1,14 +1,16 @@
 'use client'
+
+/**
+ * EN: Analytical card summarizing player concurrency, peak hours, and session statistics.
+ * JA: 同時接続数、ピーク時間帯、およびセッション滞在統計を要約表示するプレイヤー分析カード。
+ */
+
 import type { PlayerAnalysis } from '@/types'
 import { formatDuration } from '@/lib/metricsFormat'
 
 /**
- * [第3回追加: 改修1] プレイヤー分析カード。
- *
- * 同時接続数 / ピーク同時接続 / ピーク時刻 / ピーク時間帯 / セッション数 /
- * 平均セッション時間を表示する。個人識別子 (プレイヤー名) は表示しない。
- * ユニークユーザー数・初回/再訪は「識別子を保存しない」方針のため本画面には
- * 出さず、代わりに直近スナップショットのユニーク概算のみ補助表示する。
+ * EN: Player analytics card summarizing concurrent counts, peak hours, and session length.
+ * JA: 同時接続数、ピーク時間帯、および平均セッション時間を要約表示するプレイヤー分析カード。
  */
 
 interface Props {

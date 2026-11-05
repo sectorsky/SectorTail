@@ -1,15 +1,6 @@
 """
-スケジューラ API ルーター。
-
-旧 (cron / resource) 互換に加えて、新スケジューラエンジン用の
-プレビュー / 定義データ取得 / 手動実行 / 外部イベント受信 API を追加する。
-
-[第1回拡張]
-  ・/definitions のレスポンスにタスク分類 / タスク定義一覧 / タスク共通メタ
-    のデフォルトを含める。フロントの分類プルダウン → タスクプルダウン →
-    動的フォームは、このレスポンスだけを参照して描画される。
-  ・既存の条件側 definitions は構造を維持。`tasks`, `task_categories`,
-    `task_default_meta` を追加するだけの後方互換ある拡張。
+EN: Scheduler API router providing schedule profiles CRUD, definitions, previews, and manual triggers.
+JA: スケジュールプロファイルのCRUD、定義情報、プレビュー、および手動実行トリガーを提供するスケジューラルーター。
 """
 
 from __future__ import annotations
@@ -39,8 +30,8 @@ from services.scheduler_engine import (
     validate_cron,
 )
 from services.scheduler_engine.definitions import get_definitions
-
-# [第3回追加] Discord 送信テンプレート定義 (フロントが選択肢を描画するために参照)
+# EN: Discord notification template definitions referenced by client UI forms.
+# JA: クライアント UI フォームが参照する Discord 通知テンプレート定義。
 from services.scheduler_engine.discord_templates import DISCORD_TEMPLATES
 from services.scheduler_engine.models import ScheduleSpec
 from services.scheduler_engine.state_tracker import SchedulerStateTracker
@@ -55,7 +46,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 router = APIRouter()
 
 
-# ----------------------------------------------------------- profiles CRUD
+# -----------------------------------------------------------
+# EN: Profile CRUD endpoints
+# JA: プロファイル CRUD エンドポイント
+# -----------------------------------------------------------
 
 
 @router.get("/profiles", response_model=List[SchedulerProfileOut])
@@ -64,25 +58,30 @@ async def list_profiles(
     db: DbSession,
     current_user: CurrentUser,
 ):
+    """
+    EN: List scheduler profiles filtered by server ID or global scope.
+    JA: サーバー ID またはグローバルスコープでフィルタリングされたスケジュールプロファイル一覧を返す。
+    """
     stmt = select(SchedulerProfile)
     if server_id:
-        # [今回改修] サーバー単位の一覧は server.scheduler.read + スコープを要求。
+        # EN: Server-scoped profile listing requires server.scheduler.read permission.
+        # JA: サーバー単位の一覧取得には server.scheduler.read 権限を要求する。
         await _require_sched_perm(db, current_user, server_id, "server.scheduler.read")
         stmt = stmt.where(SchedulerProfile.server_id == server_id)
     else:
-        # [今回改修] グローバルスケジューラの一覧は menu.scheduler.read を要求。
+        # EN: Global scheduler profile listing requires menu.scheduler.read permission.
+        # JA: グローバルスケジューラプロファイルの一覧取得には menu.scheduler.read 権限を要求する。
         await _require_global_perm(db, current_user, "menu.scheduler.read")
         stmt = stmt.where(SchedulerProfile.server_id == None)  # noqa: E711
     result = await db.execute(stmt.order_by(SchedulerProfile.created_at.desc()))
     return result.scalars().all()
 
 
-# [今回追加] スケジューラ権限チェックのヘルパー。
-# _require_sched_perm  : サーバー単位 (permission key + スコープ)
-# _require_global_perm : グローバル (permission key のみ)
-# _resolve_profile     : プロファイルから属先サーバーを取得 (404 時は i18n キー)
-# いずれも User.role == "admin" は require_* と同様に短絡通過する。
 async def _require_global_perm(db: AsyncSession, current_user, key: str) -> None:
+    """
+    EN: Verify global permission for user, bypassing check for administrators.
+    JA: ユーザーのグローバル権限を検証し、管理者の場合はチェックを短絡通過させる。
+    """
     if getattr(current_user, "role", "user") == "admin":
         return
     if not await perms.user_has_permission(db, current_user, key):
@@ -90,15 +89,23 @@ async def _require_global_perm(db: AsyncSession, current_user, key: str) -> None
 
 
 async def _require_sched_perm(db: AsyncSession, current_user, server_id: str, key: str) -> None:
+    """
+    EN: Verify server-scoped permission for user, bypassing check for administrators.
+    JA: ユーザーのサーバー単位権限を検証し、管理者の場合はチェックを短絡通過させる。
+    """
     if getattr(current_user, "role", "user") == "admin":
         return
-    # [改修] サーバー依存権限は user_has_server_permission 単独で評価する
-    # (個別 deny / allow / グループ権限 / ロール × スコープを正しい優先順位で 1 箇所合成)。
+    # EN: Evaluate server permission composite (individual allow/deny, groups, and role scopes).
+    # JA: サーバー個別権限、グループ権限、ロール権限を合成評価する。
     if not await perms.user_has_server_permission(db, current_user, key, server_id):
         raise HTTPException(403, detail=f"i18n:api.servers.forbidden_scope?key={key}")
 
 
 async def _resolve_profile(db: AsyncSession, profile_id: str) -> SchedulerProfile:
+    """
+    EN: Resolve scheduler profile by ID or raise HTTP 404 with localized key.
+    JA: ID でスケジュールプロファイルを取得し、存在しない場合はローカライズキー付きで HTTP 404 を送出する。
+    """
     result = await db.execute(select(SchedulerProfile).where(SchedulerProfile.id == profile_id))
     profile = result.scalar_one_or_none()
     if not profile:
@@ -114,8 +121,12 @@ async def create_profile(
     db: DbSession,
     current_user: CurrentUser,
 ):
-    # [今回改修] 作成はサーバー単位なら server.scheduler.write、
-    # グローバルなら menu.scheduler.read を要求する。
+    """
+    EN: Create a new scheduler profile and notify scheduler service to reload.
+    JA: 新しいスケジュールプロファイルを作成し、スケジューラサービスへ再読込を通知する。
+    """
+    # EN: Validate write permissions for server or global scope.
+    # JA: サーバー単位またはグローバルスコープの書き込み権限を検証する。
     if server_id:
         await _require_sched_perm(db, current_user, server_id, "server.scheduler.write")
     else:
@@ -136,9 +147,13 @@ async def update_profile(
     db: DbSession,
     current_user: CurrentUser,
 ):
+    """
+    EN: Update an existing scheduler profile and reload running scheduler state.
+    JA: 既存のスケジュールプロファイルを更新し、実行中スケジューラの状態を再読込する。
+    """
     profile = await _resolve_profile(db, profile_id)
-    # [今回改修] 更新はサーバー単位なら server.scheduler.write、
-    # グローバルなら menu.scheduler.read を要求する。
+    # EN: Validate write permissions according to profile target scope.
+    # JA: プロファイルの対象スコープに応じた書き込み権限を検証する。
     if profile.server_id:
         await _require_sched_perm(db, current_user, profile.server_id, "server.scheduler.write")
     else:
@@ -158,9 +173,13 @@ async def delete_profile(
     db: DbSession,
     current_user: CurrentUser,
 ):
+    """
+    EN: Delete scheduler profile from database and reload running scheduler.
+    JA: データベースからスケジュールプロファイルを削除し、実行中スケジューラを再読込する。
+    """
     profile = await _resolve_profile(db, profile_id)
-    # [今回改修] 削除はサーバー単位なら server.scheduler.write、
-    # グローバルなら menu.scheduler.read を要求する。
+    # EN: Validate write permissions according to profile target scope.
+    # JA: プロファイルの対象スコープに応じた書き込み権限を検証する。
     if profile.server_id:
         await _require_sched_perm(db, current_user, profile.server_id, "server.scheduler.write")
     else:
@@ -178,9 +197,13 @@ async def toggle_profile(
     db: DbSession,
     current_user: CurrentUser,
 ):
+    """
+    EN: Toggle enabled state of scheduler profile and reload scheduler state.
+    JA: スケジュールプロファイルの有効/無効状態を切り替え、スケジューラ状態を再読込する。
+    """
     profile = await _resolve_profile(db, profile_id)
-    # [今回改修] 有効切替はサーバー単位なら server.scheduler.write、
-    # グローバルなら menu.scheduler.read を要求する。
+    # EN: Validate write permissions according to profile target scope.
+    # JA: プロファイルの対象スコープに応じた書き込み権限を検証する。
     if profile.server_id:
         await _require_sched_perm(db, current_user, profile.server_id, "server.scheduler.write")
     else:
@@ -198,10 +221,13 @@ async def run_now(
     db: DbSession,
     current_user: CurrentUser,
 ):
-    """手動実行 (テスト用)。条件評価をスキップせず、通常の発火経路を辿る。"""
+    """
+    EN: Trigger immediate execution of scheduler profile without bypassing condition evaluations.
+    JA: 条件評価をスキップせずにスケジュールプロファイルの即時実行をトリガーする。
+    """
     profile = await _resolve_profile(db, profile_id)
-    # [今回改修] 即時実行はサーバー単位なら server.scheduler.execute、
-    # グローバルなら menu.scheduler.read を要求する。
+    # EN: Verify execution permission for server or global scope.
+    # JA: サーバー単位またはグローバルスコープの実行権限を検証する。
     if profile.server_id:
         await _require_sched_perm(db, current_user, profile.server_id, "server.scheduler.execute")
     else:
@@ -210,26 +236,26 @@ async def run_now(
     return {"message": "queued"}
 
 
-# ----------------------------------------------------------- new APIs
+# -----------------------------------------------------------
+# EN: Definitions and preview endpoints
+# JA: 定義情報およびプレビューエンドポイント
+# -----------------------------------------------------------
 
 
 @router.get("/definitions")
-# [今回改修] 定義データはグローバル管理画面用のため menu.scheduler.read を要求。
 async def get_scheduler_definitions(
     *, current_user: Annotated[User, Depends(require_permission("menu.scheduler.read"))],
 ) -> dict[str, Any]:
-    """カテゴリ / 条件 / 比較演算子 / Cron プリセット等の定義データ。
-
-    [第1回拡張]
-      tasks            : タスク分類別の定義一覧 (新タスクタブの分類→種別→動的フォーム)
-      task_categories  : タスク分類一覧 (UI のプルダウン順)
-      task_default_meta: 共通メタの初期値 (enabled / continue_on_failure / 再試行等)
+    """
+    EN: Return metadata definitions for categories, conditions, comparison operators, and cron presets.
+    JA: カテゴリ、条件、比較演算子、および Cron プリセット等のメタデータ定義を返す。
     """
     base = get_definitions()
     base["task_categories"] = get_task_categories()
     base["tasks"] = get_all_tasks()
     base["task_default_meta"] = dict(TASK_DEFAULT_META)
-    # [第3回追加] Discord 送信テンプレート定義
+    # EN: Attach Discord notification template definitions.
+    # JA: Discord 送信テンプレート定義を結合する。
     base["discord_templates"] = list(DISCORD_TEMPLATES)
     return base
 
@@ -237,12 +263,13 @@ async def get_scheduler_definitions(
 @router.post("/cron/preview")
 async def preview_cron(
     *, payload: SchedulerCronPreviewRequest,
-    # [今回改修] cron プレビューはグローバル管理画面用のため menu.scheduler.read を要求。
+    # EN: Cron preview requires menu.scheduler.read permission.
+    # JA: Cron プレビューには menu.scheduler.read 権限を要求する。
     current_user: Annotated[User, Depends(require_permission("menu.scheduler.read"))],
 ) -> dict[str, Any]:
-    """Cron 式の検証 + 自然文 + 次回実行予定を返す。
-
-    payload.cron / payload.fields どちらかから組み立てる。
+    """
+    EN: Validate cron expression, returning human-readable description and upcoming run timestamps.
+    JA: Cron 式を検証し、自然文による説明および次回実行予定時刻一覧を返す。
     """
     if payload.fields:
         cron5, seconds, year = build_cron_from_fields(payload.fields)
@@ -275,10 +302,14 @@ async def preview_cron(
 @router.post("/preview")
 async def preview_profile(
     *, payload: SchedulerProfilePreviewRequest,
-    # [今回改修] プロファイルプレビューはグローバル管理画面用のため menu.scheduler.read を要求。
+    # EN: Profile preview requires menu.scheduler.read permission.
+    # JA: プロファイルプレビューには menu.scheduler.read 権限を要求する。
     current_user: Annotated[User, Depends(require_permission("menu.scheduler.read"))],
 ) -> dict[str, Any]:
-    """profile (新形式 trigger_config) の自然文サマリ + 次回実行予定を返す。"""
+    """
+    EN: Return human-readable summary and upcoming run timestamps for profile trigger configuration.
+    JA: プロファイルのトリガー設定に対する自然文サマリーおよび次回実行予定時刻一覧を返す。
+    """
     normalized = normalize_profile_config(
         payload.trigger_type or "composite",
         payload.trigger_config or "{}",
@@ -300,10 +331,14 @@ async def preview_profile(
 @router.post("/events")
 async def push_external_event(
     *, payload: SchedulerExternalEvent,
-    # [今回改修] 外部イベント受信はグローバル管理画面用のため menu.scheduler.read を要求。
+    # EN: Ingesting external events requires menu.scheduler.read permission.
+    # JA: 外部イベント受信には menu.scheduler.read 権限を要求する。
     current_user: Annotated[User, Depends(require_permission("menu.scheduler.read"))],
 ) -> dict[str, Any]:
-    """外部イベント (webhook 等) をスケジューラ評価エンジンへ通知する。"""
+    """
+    EN: Ingest external event into scheduler condition evaluation engine.
+    JA: 外部イベントをスケジューラ条件評価エンジンへ取り込む。
+    """
     tracker = SchedulerStateTracker.instance()
     tracker.push_external_event(payload.model_dump())
     return {"accepted": True}

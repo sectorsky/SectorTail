@@ -1,15 +1,6 @@
-"""[今回追加] ローカルインポート API テスト (REQ-003 / REQ-004)。
-
-- GET /api/v1/import/local/directories:
-  - SERVERS_DIR 直下の未登録ディレクトリのみ取得
-  - 登録済み MinecraftServer.directory は除外
-  - DB レコード削除後に物理フォルダが残るケース (Orphan) は取得
-  - SERVERS_DIR 外へ解決する symlink は除外
-  - server.create 権限が必要
-  - 取得結果が大小文字を区別しない名前順
-- POST /api/v1/import/local:
-  - 相対パスでの登録
-  - パストラバーサルの拒否
+"""
+EN: Tests for local server directory enumeration and registration import endpoints.
+JA: ローカルサーバーディレクトリ列挙および登録インポートエンドポイントのテスト。
 """
 
 import asyncio
@@ -40,7 +31,10 @@ def _make_user(user_id: str, role: str = "user") -> User:
 
 @pytest.fixture()
 def app_ctx(tmp_path, monkeypatch):
-    """一時 DB、一時 SERVERS_DIR、FastAPI アプリを組み立てる。"""
+    """
+    EN: Fixture setting up temporary DB, server directory, and FastAPI client.
+    JA: 一時DB、サーバーディレクトリ、およびFastAPIクライアントを設定するフィクスチャ。
+    """
     db_path = tmp_path / "test_import_local.db"
     engine = create_async_engine(f"sqlite+aiosqlite:///{db_path}")
     session_factory = async_sessionmaker(engine, expire_on_commit=False)
@@ -100,7 +94,10 @@ def _client(app):
 
 @pytest.mark.asyncio
 async def test_list_local_directories_returns_unmanaged_dirs_sorted(app_ctx):
-    """SERVERS_DIR 直下の未登録ディレクトリが名前順 (大小文字無視) で返ること。"""
+    """
+    EN: Verify that unmanaged local server directories are returned sorted case-insensitively.
+    JA: 未登録のローカルサーバーディレクトリが大文字小文字を区別せずソートされて返ることを検証する。
+    """
     servers_dir: Path = app_ctx["servers_dir"]
     (servers_dir / "server-Z").mkdir()
     (servers_dir / "server-a").mkdir()
@@ -117,14 +114,17 @@ async def test_list_local_directories_returns_unmanaged_dirs_sorted(app_ctx):
     assert names == ["server-a", "server-M", "server-Z"]
     for item in data["items"]:
         assert item["path"] == item["name"]
-        # 絶対パスを含まないこと (REQ-003 / 〔C-11〕)
+        # 絶対パスを含まないこと ( / 〔C-11〕)
         assert "/" not in item["path"]
         assert "\\" not in item["path"]
 
 
 @pytest.mark.asyncio
 async def test_list_local_directories_excludes_registered_servers(app_ctx):
-    """登録済み MinecraftServer.directory は一覧から除外されること。"""
+    """
+    EN: Verify that already registered server directories are excluded from candidate list.
+    JA: 登録済みのサーバーディレクトリが候補一覧から除外されることを検証する。
+    """
     servers_dir: Path = app_ctx["servers_dir"]
     reg_dir = servers_dir / "registered-server"
     reg_dir.mkdir()
@@ -154,7 +154,10 @@ async def test_list_local_directories_excludes_registered_servers(app_ctx):
 
 @pytest.mark.asyncio
 async def test_list_local_directories_includes_orphaned_directory_after_db_delete(app_ctx):
-    """DB 登録が削除され物理ディレクトリが残ったケース (REQ-004) は候補に含まれること。"""
+    """
+    EN: Verify that orphaned directories from deleted servers are included as import candidates.
+    JA: DB登録削除後に残存したディレクトリがインポート候補に含まれることを検証する。
+    """
     servers_dir: Path = app_ctx["servers_dir"]
     orphan_dir = servers_dir / "orphaned-server"
     orphan_dir.mkdir()
@@ -168,7 +171,10 @@ async def test_list_local_directories_includes_orphaned_directory_after_db_delet
 
 @pytest.mark.asyncio
 async def test_list_local_directories_excludes_symlinks_pointing_outside(app_ctx):
-    """SERVERS_DIR 外へ解決されるシンボリックリンクは候補から除外されること (REQ-003 / 〔C-15〕)。"""
+    """
+    EN: Verify that symlinks pointing outside the server directory are excluded for safety.
+    JA: サーバーディレクトリ外部を指すシンボリックリンクが安全のため除外されることを検証する。
+    """
     servers_dir: Path = app_ctx["servers_dir"]
     outside_dir = app_ctx["tmp_path"] / "outside_secret_dir"
     outside_dir.mkdir()
@@ -188,7 +194,10 @@ async def test_list_local_directories_excludes_symlinks_pointing_outside(app_ctx
 
 @pytest.mark.asyncio
 async def test_list_local_directories_requires_permission(app_ctx):
-    """server.create 権限がない場合は 403 となること。"""
+    """
+    EN: Verify that listing local directories requires servers:create permission.
+    JA: ローカルディレクトリ列挙にservers:create権限が必要であることを検証する。
+    """
     app = app_ctx["app"]
 
     def _deny():
@@ -203,7 +212,10 @@ async def test_list_local_directories_requires_permission(app_ctx):
 
 @pytest.mark.asyncio
 async def test_import_local_rejects_path_traversal(app_ctx):
-    """相対パスで .. により SERVERS_DIR 外へ出ようとする指定は 403 で拒否されること。"""
+    """
+    EN: Verify that path traversal directory names are rejected with validation error.
+    JA: パストラバーサルを含むディレクトリ名がバリデーションエラーで拒否されることを検証する。
+    """
     payload = {
         "import_type": "orphan",
         "path": "../evil",

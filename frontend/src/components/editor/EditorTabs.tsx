@@ -1,7 +1,17 @@
+'use client'
+
+/**
+ * EN: Horizontal tab bar managing open files, active tab selection, and dirty indicators.
+ * JA: 開いているファイル、アクティブタブ選択、および未保存インジケーターを管理するタブバー。
+ */
 import { X, FileText, Menu, ArrowLeft, Sun, Moon } from 'lucide-react'
 import { EditorTab } from '@/hooks/useEditorState'
 import { useI18n } from '@/contexts/I18nContext'
 
+/**
+ * EN: Props for EditorTabs component.
+ * JA: EditorTabs コンポーネントのプロパティ定義。
+ */
 interface Props {
   tabs: EditorTab[]
   activePath: string | null
@@ -66,7 +76,7 @@ export default function EditorTabs({ tabs, activePath, onSelect, onCloseRequest,
         })}
       </div>
 
-      {/* テーマ切り替えボタン */}
+      {/* EN: Theme toggle button. JA: テーマ切り替えボタン。 */}
       <div className="flex items-center border-l border-pastel-blue/20 dark:border-dream-border flex-shrink-0 px-1">
         <button
           onClick={onToggleTheme}

@@ -1,6 +1,16 @@
+'use client'
+
+/**
+ * EN: Breadcrumb navigation bar for filesystem hierarchy navigation in file manager.
+ * JA: ファイル管理画面でディレクトリ階層をナビゲーションするためのパンくずリストコンポーネント。
+ */
 import { motion } from 'framer-motion'
 import { Server, ChevronRight, Home } from 'lucide-react'
 
+/**
+ * EN: Props for FileBreadcrumbs component.
+ * JA: FileBreadcrumbs コンポーネントのプロパティ定義。
+ */
 interface Props {
   serverName: string
   currentPath: string

@@ -1,25 +1,8 @@
-'use client'
+'use client';
+
 /**
- * [改修①-アイコン] サーバーアイコン解決ユーティリティ。
- *
- * 目的:
- *   サーバー一覧画面 (ServerCard) とサーバー詳細画面 ([id]/page.tsx)、および
- *   ファイル管理画面のサーバー選択で表示するアイコンの「種類」を一元管理する。
- *
- * 優先順位:
- *   1. 各サーバーディレクトリ直下に `server-icon.png` が存在する場合
- *      → バックエンドの配信エンドポイント `GET /api/servers/{id}/icon` から読み込む
- *        (認証が必要なため fetch + Blob → Object URL で取得する)。
- *   2. 存在しない場合 / 初期作成直後 (JAR 未取得などでファイル未生成) の場合
- *      → エディション (server_type) に対応する静的 SVG アイコン
- *        (frontend/public/images/icon-*.svg) にフォールバックする。
- *   3. 未知の server_type の場合
- *      → 汎用アイコン (icon-grass.svg) にフォールバックする。
- *
- * 互換性 (Windows / Ubuntu / Termux):
- *   - 本モジュールはブラウザ側のみで動作し、パス結合や OS 依存 API は使わない。
- *   - アイコン実体の存在判定はバックエンド側 (os.path.isfile) で行うため、
- *     Termux のストレージ権限差異による挙動差は発生しない。
+ * EN: Minecraft server edition icon SVG resolvers and fallback brand graphic utilities.
+ * JA: MinecraftサーバーエディションごとのSVGアイコン解決およびフォールバックグラフィック関数。
  */
 
 import axios from 'axios'
@@ -27,9 +10,8 @@ import api from '@/lib/api'
 import { logger } from '@/lib/logger'
 
 /**
- * エディション (server_type) → デフォルトアイコン SVG の対応表。
- * サーバー一覧画面 (ServerCard) 側の既存マッピングを正とし、
- * 詳細画面・ファイル管理画面もこれに統一する (旧: 詳細画面は絵文字表示だった)。
+ * EN: Mapping from server edition (server_type) to default icon asset SVG path.
+ * JA: サーバーエディション（server_type）からデフォルトアイコンSVGパスへのマッピング表。
  */
 export const SERVER_TYPE_ICONS: Record<string, string> = {
   vanilla:    '/images/icon-vanilla.svg',
@@ -46,11 +28,15 @@ export const SERVER_TYPE_ICONS: Record<string, string> = {
   youer:      '/images/icon-youer.svg',
 }
 
-/** 未知の server_type 用の汎用フォールバックアイコン。 */
+/**
+ * EN: Generic fallback icon path for unrecognized server types.
+ * JA: 未知のserver_type向けの汎用フォールバックアイコンパス。
+ */
 export const SERVER_ICON_FALLBACK = '/images/icon-grass.svg'
 
 /**
- * server_type からデフォルトアイコンのパスを返す (server-icon.png 不在時に使用)。
+ * EN: Return default icon asset path for server type when server-icon.png is absent.
+ * JA: server-icon.pngが存在しない場合にserver_typeからデフォルトアイコンパスを返す。
  */
 export function getDefaultServerIcon(serverType: string): string {
   const key = (serverType || '').trim().toLowerCase()

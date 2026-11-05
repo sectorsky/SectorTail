@@ -1,4 +1,9 @@
-'use client'
+'use client';
+
+/**
+ * EN: Custom hook fetching and selecting compatible versions for a specific mod or plugin project.
+ * JA: 特定Mod・プラグインプロジェクトの互換バージョン一覧取得と選択を行うカスタムフック。
+ */
 
 import { useState, useCallback, useEffect } from 'react'
 import { serverApi } from '@/lib/api'

@@ -1,21 +1,8 @@
 'use client'
+
 /**
- * [今回追加: インポート刷新 Part 06] 新 ImportModal (REQ-021/022/025)。
- *
- * 全体編 §F-3 / パート 06 P4-3 の確定仕様どおり:
- *   - タブ「アップロード / 既存サーバー登録」。
- *   - D&D (archive / folder) とファイル/フォルダピッカー。
- *   - 選択後プリチェック (POST /sessions) → 即バックグラウンドアップロード開始。
- *   - サーバー名・ポート・メモリは自動入力 + 編集可 (名前変更は 500ms デバウンス
- *     PATCH、409 競合は即時表示・自動改名しない。REQ-013)。
- *   - 容量 (必要/空き/安全余裕) 表示。
- *   - 「インポートする」はアップロード開始ではなく最終確定 (commit) ボタン。
- *     アップロード完了前に押下済みなら完了と同時に Phase 4 へ自動移行し、
- *     未押下で完了なら commit_pending 待機表示となる (REQ-006)。
- *   - 閉じても処理はバックグラウンド継続 (通知センター / TaskOverlay で追跡可)。
- *   - EULA 未同意時のみ確認 UI。失敗時は安定エラーコード + i18n 説明 + 詳細。
- *   - 完了時は変更一覧 (sanitized / skipped / warnings) を確認できる。
- *   - beforeunload はアップロード途中で選択内容・再開情報を失う場合に限定。
+ * EN: Server import modal wizard supporting archive extraction, directory registration, and background progress tracking.
+ * JA: アーカイブ展開、既存ディレクトリ登録、およびバックグラウンド進捗追跡に対応したサーバーインポートウィザード。
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
@@ -187,7 +174,7 @@ export default function ImportModal({ onClose, onImported }: Props) {
     userTouchedServerType.current = false
     lastSyncedDetectedType.current = ''
     if (sessionId) {
-      try { await serverApi.importCancel(sessionId) } catch { /* 旧セッションの破棄失敗は致命的でない */ }
+      try { await serverApi.importCancel(sessionId) } catch { /* EN: Ignore session disposal failure. JA: 旧セッションの破棄失敗は無視。 */ }
       setSessionId(null)
       setStorage(null)
       setLimits(null)

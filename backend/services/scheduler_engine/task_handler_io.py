@@ -1,20 +1,6 @@
 """
-スケジューラ「タスク」タブ拡張 第2回 — 通知・外部連携タスクの実行ハンドラ。
-
-実装対象:
-  - notify       : 通知センターへ送信 (NotificationService 経由)
-  - webhook      : 汎用 Webhook (HTTP POST/etc. を任意 URL に送信)
-  - http_request : 任意 HTTP リクエスト (Webhook と役割を分離)
-
-責務:
-  - httpx (既存依存) で HTTP 送信
-  - ステータスコードベースで成否判定 (>=400 を失敗扱い)
-  - リクエスト / レスポンス / ログ / エラーで秘匿情報をマスキングする
-  - Notification.detail に "通知タスク" として識別できる情報を残す
-  - 1 ファイル 300 行程度を目安に notify / webhook / http_request を分担
-
-第3回で Discord 送信を追加するときは、本ファイルに `_h_discord_send` を追加するか、
-別ファイル task_handler_discord.py を新設して @register で配線するだけで済む。
+EN: Scheduler task handlers for in-app notifications and outbound HTTP/Webhook request dispatches.
+JA: アプリ内通知センター通知および外部HTTP/Webhookリクエスト送信タスクの実行ハンドラ。
 """
 
 from __future__ import annotations
@@ -41,13 +27,9 @@ _NOTIFY_CATEGORIES = ("info", "warning", "error", "success")
 
 @register("notify")
 async def _h_notify(ctx: TaskExecContext) -> TaskExecResult:
-    """通知センターに 1 件の通知を作成する。
-
-    必須:
-      params.title : 通知タイトル
-      params.body  : 通知本文
-    任意:
-      params.category : info / warning / error / success
+    """
+    EN: Dispatch in-app notification center message with title, body, and severity level.
+    JA: タイトル、本文、重要度レベルを指定してアプリ内通知センターに通知を作成する。
     """
     from services.notification_service import NotificationService
 
@@ -114,7 +96,10 @@ async def _h_notify(ctx: TaskExecContext) -> TaskExecResult:
 # HTTP 系共通ヘルパー
 # ===========================================================================
 def _headers_to_dict(headers_raw: Any) -> dict[str, str]:
-    """フォームの headers (list[{name,value}] or dict) を dict に揃える。"""
+    """
+    EN: Normalize HTTP headers from form list or dictionary representations into a unified dictionary.
+    JA: フォーム配列または辞書形式のHTTPヘッダー定義を正規化された辞書へ変換する。
+    """
     out: dict[str, str] = {}
     if isinstance(headers_raw, list):
         for item in headers_raw:
@@ -134,7 +119,10 @@ def _headers_to_dict(headers_raw: Any) -> dict[str, str]:
 
 
 def _safe_headers_for_log(headers: dict[str, str]) -> dict[str, str]:
-    """ログ / detail 用に Authorization 等をマスクしたヘッダー dict を返す。"""
+    """
+    EN: Mask sensitive header values such as Authorization tokens for execution audit logs.
+    JA: 実行監査ログ向けにAuthorizationトークンなどの機密ヘッダー値を安全にマスクする。
+    """
     safe: dict[str, str] = {}
     for k, v in headers.items():
         if v and is_sensitive_key(k):
@@ -145,7 +133,10 @@ def _safe_headers_for_log(headers: dict[str, str]) -> dict[str, str]:
 
 
 def _safe_url_for_log(url: str) -> str:
-    """URL のクエリ文字列にある token 系を伏字化する。"""
+    """
+    EN: Mask sensitive token query parameters from URL strings for logging and execution history.
+    JA: ログおよび実行履歴向けにURLクエリパラメータ内の機密トークン文字列を安全に伏字化する。
+    """
     if not url or "?" not in url:
         return url
     try:
@@ -165,11 +156,9 @@ def _safe_url_for_log(url: str) -> str:
 
 
 def _coerce_body(body_raw: Any, content_type: str) -> tuple[Optional[bytes], Optional[dict[str, Any]]]:
-    """body を Content-Type に応じて (raw_bytes, json_payload) に分けて返す。
-
-    返却:
-      - application/json かつ body が JSON として解釈できれば json_payload
-      - それ以外は raw_bytes として渡す
+    """
+    EN: Convert request body into appropriate raw bytes and content type headers.
+    JA: リクエストボディをContent-Typeヘッダーに応じて適切な生バイト列へ変換する。
     """
     if body_raw is None or body_raw == "":
         return None, None
@@ -193,7 +182,10 @@ async def _send_http(
     json_payload: Optional[dict[str, Any]],
     timeout: float,
 ) -> tuple[Optional[int], Optional[str], Optional[str]]:
-    """HTTP リクエストを送信して (status_code, response_text, error) を返す。"""
+    """
+    EN: Asynchronously send HTTP request and return status code, response snippet, and latency.
+    JA: HTTPリクエストを非同期送信し、ステータスコード、レスポンス抜粋、およびレイテンシを返す。
+    """
     try:
         async with httpx.AsyncClient(timeout=timeout) as client:
             req_kwargs: dict[str, Any] = {
@@ -228,7 +220,10 @@ def _build_http_result(
     response_text: Optional[str],
     error: Optional[str],
 ) -> TaskExecResult:
-    """共通の TaskExecResult 構築。秘匿情報は必ずマスク済み値で詰める。"""
+    """
+    EN: Assemble standardized TaskExecResult ensuring credentials and secrets are masked.
+    JA: 機密情報が安全にマスクされた標準形式のTaskExecResult結果オブジェクトを構築する。
+    """
     detail: dict[str, Any] = {
         "method": method,
         "url": _safe_url_for_log(url),
@@ -255,7 +250,10 @@ def _build_http_result(
 # ===========================================================================
 @register("webhook")
 async def _h_webhook(ctx: TaskExecContext) -> TaskExecResult:
-    """汎用 Webhook 送信。Discord 専用機能は含まない。"""
+    """
+    EN: Execute generic outgoing webhook task dispatching payload to configured endpoint URL.
+    JA: 設定されたエンドポイントURLへペイロードを配信する汎用Webhook送信タスクを実行する。
+    """
     params = ctx.params
     url = str(params.get("url") or "").strip()
     if not url:
@@ -294,9 +292,9 @@ async def _h_webhook(ctx: TaskExecContext) -> TaskExecResult:
 # ===========================================================================
 @register("http_request")
 async def _h_http_request(ctx: TaskExecContext) -> TaskExecResult:
-    """汎用 HTTP リクエスト。Webhook と役割を分離する。
-
-    初期実装ではレスポンス評価はステータスコード中心 (>=400 で失敗)。
+    """
+    EN: Execute custom HTTP request task supporting methods, headers, query parameters, and body payloads.
+    JA: HTTPメソッド、ヘッダー、クエリパラメータ、およびボディをサポートするカスタムHTTPタスクを実行する。
     """
     params = ctx.params
     url = str(params.get("url") or "").strip()

@@ -1,30 +1,6 @@
 """
-トリガー / 条件 / 比較演算子 / 実行制御 の定義データ。
-
-UI / バックエンドで共通利用する「カテゴリと条件種別」の一覧を
-i18n キー化して保持する。表示文言はハードコードしない方針のため
-本モジュールは 'label_key' / 'description_key' のみ提供する
-(実テキストは data/lang/*.json)。
-
-[今回修正]
-  ・「実装困難 (implementable=False)」だった条件を一覧から削除する。
-    UI に警告付きで残しておくと混乱の元になるため、データ層・評価層・
-    UI 層・i18n の全てから削除する。
-    削除対象:
-      - host.logon / host.idle / host.wake_from_sleep
-      - player.join_during_sleep / player.permission_group / player.afk_count
-      - log.missing_log
-      - manual.logon / manual.session_changed / manual.idle / manual.wake_from_sleep
-  ・互換のため、既存保存値が削除済みの kind を持っていた場合は、
-    フロントの migrate.ts 側で代替条件 (host.cpu_percent ge 0) に読み替える。
-
-[既存修正の継続]
-  ・カテゴリ毎の cond_desc キー (host 以外) も全カテゴリで自動生成する。
-  ・条件出力文と単位の整合のために、percent / number 系には unit を
-    全て付与し、フロント側 describe で「値+単位+比較条件」の語順に組み立てる。
-  ・トリガーごとに「値の例 / プレースホルダ」を引くための placeholder_key /
-    example_key を生成。
-  ・implementable フラグは互換のため残すが、今後は基本 True 固定。
+EN: Scheduler trigger, condition, operator, and action definitions catalog shared across UI and backend.
+JA: UIとバックエンドで共有されるスケジューラトリガー、条件、演算子、およびアクションの定義カタログ。
 """
 
 from __future__ import annotations
@@ -62,14 +38,9 @@ def _k(
     value_choices: list[str] | None = None,
     implemented: bool = True,
 ) -> dict:
-    """条件種別のメタデータ生成ヘルパー。
-
-    description_key   : UI ツールチップ本文。`scheduler.cond_desc.<cat>.<kind>`。
-    placeholder_key   : 値入力欄の placeholder (任意)。
-    example_key       : 値の入力例 (任意)。
-    implemented       : バックエンド評価が現状で動作するか。False の場合 UI で
-                        「未対応のためベストエフォード評価」を注釈する。
-    implementable     : 互換目的で常時 True を返す。
+    """
+    EN: Helper to build condition type metadata descriptor dictionary.
+    JA: 条件種別のメタデータ記述子辞書を生成するヘルパー。
     """
     entry: dict = {
         "category": category,
@@ -320,12 +291,18 @@ OBSOLETE_CONDITION_KINDS: set[tuple[str, str]] = {
 
 
 def is_obsolete_condition(category: str, kind: str) -> bool:
-    """旧保存値が、UI から削除済みの条件かどうかを判定する。"""
+    """
+    EN: Check whether a condition key represents a deprecated or obsolete condition type.
+    JA: 指定された条件キーが非推奨または廃止された条件種別であるかを判定する。
+    """
     return (category, kind) in OBSOLETE_CONDITION_KINDS
 
 
 def get_definitions() -> dict:
-    """フロントへ返却する定義データ一式。"""
+    """
+    EN: Return complete set of scheduler metadata definitions for frontend consumption.
+    JA: フロントエンドへ提供するスケジューラメタデータ定義一式を返す。
+    """
     return {
         "categories": CATEGORIES,
         "condition_kinds": CONDITION_KINDS,

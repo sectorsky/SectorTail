@@ -1,16 +1,26 @@
 'use client'
+
 /**
- * ReleaseNotesBox — GitHub Release Notes (Markdown) の安全な描画コンポーネント
- *
- * XSS 対策として dangerouslySetInnerHTML は一切使用せず、
- * 見出し・箇条書き・コードブロック・インライン装飾・https/http リンクのみを
- * React 要素として安全に描画する。
+ * EN: Safe GitHub release notes Markdown renderer preventing XSS without dangerouslySetInnerHTML.
+ * JA: dangerouslySetInnerHTML を使用せず安全に GitHub リリースノートを描画する Markdown 表示コンポーネント。
  */
 import type { ReactNode } from 'react'
 import { ExternalLink } from 'lucide-react'
 
+/**
+ * EN: Props for ReleaseNotesBox component.
+ * JA: ReleaseNotesBox コンポーネントのプロパティ定義。
+ */
 interface ReleaseNotesBoxProps {
+  /**
+   * EN: Raw Markdown content string to render.
+   * JA: 描画対象の生 Markdown 文字列。
+   */
   markdown: string | null | undefined
+  /**
+   * EN: Localized text displayed when markdown content is empty.
+   * JA: リリースノートが空の場合に表示するローカライズ文言。
+   */
   emptyLabel: string
 }
 

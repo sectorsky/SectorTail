@@ -1,4 +1,10 @@
 'use client'
+
+/**
+ * EN: Modal dialog for registering new users with account type, role assignments, and initial credentials.
+ * JA: アカウント種別、ロール割り当て、および初期認証情報を設定して新規ユーザーを登録するモーダルダイアログ。
+ */
+
 import { useState, useEffect } from 'react'
 import { motion } from 'framer-motion'
 import { X } from 'lucide-react'
@@ -17,23 +23,8 @@ interface Props {
 }
 
 /**
- * ユーザー追加モーダル
- *
- * ▼ 今回の改修:
- *   [仕様変更] 「アクセス可能サーバー」(ユーザー単位スコープ) の選択項目を削除。
- *     アクセス可能なサーバーの管理はロール単位のみで行う仕様に変更されたため、
- *     ユーザー作成画面からはサーバー直接指定を撤廃した。
- *     (作成されるユーザーのスコープは割り当てたロールから導出される。
- *      ロール未指定時に自動割り当てされるシステムロールは全サーバー許可。)
- *   [用語分離] 従前通り「アカウント種別 (account_type)」「ロール (roles_section)」表記。
- *
- * ▼ 今回の改修 (改修①②):
- *   [改修①] 保存後にユーザー編集モーダルへ自動遷移する挙動を廃止
- *     (onCreatedEdit prop を削除。作成成功時は一覧再読み込み + モーダル終了のみ)。
- *   [改修②] 下部に保存ボタンに加えてキャンセルボタンを追加し、
- *     「基本情報」「個別権限」の両タブから常に見えるように、
- *     ボタン行をフォームの外 (タブ共通のフッター) に移動した。
- *   文言はすべて i18n キー (ja_JP / en_US) 経由でハードコーディングなし。
+ * EN: Modal component for creating user accounts with credentials and role assignment tabs.
+ * JA: 認証情報設定およびロール割り当てタブを備えたユーザー新規作成モーダルコンポーネント。
  */
 export default function CreateUserModal({ onClose, onCreated }: Props) {
   const { t, availableLanguages } = useI18n()
@@ -76,7 +67,7 @@ export default function CreateUserModal({ onClose, onCreated }: Props) {
     })
   }
 
-  // [今回改修③] 「基本情報」「個別権限」のタブ切り替え (ユーザー編集と同一構成)。
+  // 「基本情報」「個別権限」のタブ切り替え (ユーザー編集と同一構成)。
   const [activeTab, setActiveTab] = useState<'basic' | 'grants'>('basic')
   // 個別権限タブのプレビュー用: 選択中ロールが持つ権限キーの和集合。
   // (個別権限そのものの付与はユーザー ID が必要なため作成後に行う)
@@ -92,14 +83,14 @@ export default function CreateUserModal({ onClose, onCreated }: Props) {
         ...form, 
         permission_level: Number(form.permission_level) 
       }
-      // [今回改修] allowed_servers (ユーザー個別スコープ) は廃止。
+      // allowed_servers (ユーザー個別スコープ) は廃止。
       // サーバーへのアクセスは割り当てたロールの「アクセス可能なサーバー」から導出される。
       if (selectedRoleIds.size > 0) {
         payload.role_ids = Array.from(selectedRoleIds)
       }
       await userApi.create(payload)
       toast.success(t('users.create_success'))
-      // [改修①] 作成直後のユーザー編集モーダルへの自動遷移は廃止。
+      // 作成直後のユーザー編集モーダルへの自動遷移は廃止。
       // 従来通り一覧の再読み込み + このモーダルを閉じるだけにする。
       onCreated(); onClose()
     } catch (err: any) {
@@ -130,7 +121,7 @@ export default function CreateUserModal({ onClose, onCreated }: Props) {
         </button>
         <h2 className="text-xl font-black text-gray-800 dark:text-white mb-3 flex-shrink-0">{t('users.add_modal_title')}</h2>
 
-        {/* [今回改修③] タブ: 基本情報 / 個別権限 (ユーザー編集と同一構成) */}
+        {/* タブ: 基本情報 / 個別権限 (ユーザー編集と同一構成) */}
         <div className="flex gap-1 mb-4 flex-shrink-0 border-b border-pastel-blue/20 dark:border-dream-border">
           {(['basic', 'grants'] as const).map(tab => (
             <button key={tab} type="button" onClick={() => setActiveTab(tab)}
@@ -144,7 +135,7 @@ export default function CreateUserModal({ onClose, onCreated }: Props) {
           ))}
         </div>
 
-        {/* [改修②] 保存 / キャンセルボタンを両タブ共通にするため、
+        {/* 保存 / キャンセルボタンを両タブ共通にするため、
             フォーム (type=submit) をタブコンテンツ全体に広げ、
             ボタン行をタブ表示の外 (下部) に配置する。 */}
         <form onSubmit={submit} className="flex-1 flex flex-col min-h-0">
@@ -163,7 +154,7 @@ export default function CreateUserModal({ onClose, onCreated }: Props) {
               <input type={type} required={required}
                 value={(form as any)[key]} onChange={e => setForm({ ...form, [key]: e.target.value })}
                 className={inputCls} />
-              {/* [今回改修] パスワード欄の直下に強度ルールのヒントを表示する。
+              {/* パスワード欄の直下に強度ルールのヒントを表示する。
                   パスワード変更モーダル・ユーザー編集モーダルとの表記の統一。
                   文言は i18n キー users.password_rules_hint を使用 (ja/en 対応)。 */}
               {key === 'password' && (
@@ -212,7 +203,7 @@ export default function CreateUserModal({ onClose, onCreated }: Props) {
         )}
         </div>
 
-        {/* [改修②] 保存 / キャンセルボタン: 基本情報・個別権限の
+        {/* 保存 / キャンセルボタン: 基本情報・個別権限の
             どちらのタブでも常に表示される共通フッター。 */}
         <div className="pt-3 mt-2 flex-shrink-0 border-t border-pastel-blue/20 dark:border-dream-border flex gap-2">
           <button type="button" onClick={onClose} disabled={submitting}

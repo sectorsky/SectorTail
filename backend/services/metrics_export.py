@@ -1,17 +1,6 @@
-"""[第5回追加: 改修1 / 監査 F-34, F-35 系] メトリクスエクスポート基盤。
-
-CSV / JSON をメモリ上で組み立てず、ジェネレータで逐行ストリーミングする
-(大量データをブラウザへ無制限に返さないための最優先要件)。
-
-設計:
-  - csv モジュール (標準ライブラリ) で RFC 4180 準拠のエスケープ
-    (カンマ / 改行 / ダブルクォート / Unicode を安全に処理)。
-  - CSV インジェクション対策: 先頭が = + - @ の文字列セルを " ' " でエスケープ。
-  - 欠測 (None) は空セル / JSON null で表現し、0 へ置換しない。
-  - 列名・ファイル名は言語 (ja/en) 指定で i18n 化 (translate 経由)。
-    不明言語は en_US へフォールバック。
-  - 日時は UTC ISO (既定) または指定タイムゾーンのローカル時刻文字列。
-  - 行数上限・タイムアウトは呼び出し側 (ルーター) がトラッカーで強制する。
+"""
+EN: Telemetry export service generating localized CSV, JSON, and XLSX data streams.
+JA: 地域化対応の CSV、JSON、および XLSX データストリームを生成するテレメトリエクスポートサービス。
 """
 
 from __future__ import annotations
@@ -56,7 +45,10 @@ _SAFE_NAME = re.compile(r"[^A-Za-z0-9._-]+")
 
 
 def sanitize_filename_part(value: str) -> str:
-    """ファイル名に使えない文字を '_' へ置換する (Unicode 名は保持)。"""
+    """
+    EN: Replace invalid filesystem filename characters with underscore preserving Unicode characters.
+    JA: Unicode 文字を保持しながら、ファイル名に使用できない文字をアンダースコアへ置換する。
+    """
     return _SAFE_NAME.sub("_", value or "")[:64] or "export"
 
 
@@ -66,14 +58,20 @@ def build_export_filename(
     granularity: str,
     fmt: str,
 ) -> str:
-    """ja/en 対応のエクスポートファイル名を生成する (i18n)。"""
+    """
+    EN: Assemble localized export filename with server ID, metric name, and timestamp.
+    JA: サーバーID、指標名、およびタイムスタンプを含む地域化対応エクスポートファイル名を生成する。
+    """
     stem = translate("export.file_stem", lang)  # 例: メトリクス / metrics
     sid = sanitize_filename_part(server_id)
     return f"{stem}_{sid}_{granularity}.{fmt}"
 
 
 def csv_columns(lang: Optional[str], fields: Sequence[str]) -> List[str]:
-    """CSV ヘッダ行 (i18n 列名)。見つからない場合はフィールド名そのまま。"""
+    """
+    EN: Return localized CSV column header labels corresponding to requested metric fields.
+    JA: 要求されたメトリクスフィールドに対応する地域化された CSV 列ヘッダー名を返す。
+    """
     cols = [translate("export.col.sampled_at", lang)]
     for f in fields:
         cols.append(translate(f"export.col.{f}", lang))
@@ -83,7 +81,10 @@ def csv_columns(lang: Optional[str], fields: Sequence[str]) -> List[str]:
 
 
 def _csv_safe(cell: Any) -> Any:
-    """CSV インジェクション対策 (=, +, -, @ 始まりの文字列)。"""
+    """
+    EN: Sanitize cell string values against CSV formula injection attacks starting with =, +, -, @.
+    JA: =, +, -, @ 等で始まる文字列による CSV 数式インジェクション攻撃を無害化サニタイズする。
+    """
     if isinstance(cell, str) and cell[:1] in ("=", "+", "-", "@"):
         return "'" + cell
     return cell
@@ -106,9 +107,9 @@ def iter_csv_rows(
     tz=None,
     include_header: bool = True,
 ) -> Iterator[str]:
-    """CSV を逐行生成するジェネレータ (BOM 付き UTF-8、Excel 互換)。
-
-    include_header=False でバッチ書き出し (ストリーミングの 2 バッチ目以降) に使う。
+    """
+    EN: Generate streaming CSV rows encoded in UTF-8 with BOM for Excel compatibility.
+    JA: Excel 互換性のため BOM 付き UTF-8 でエンコードされたストリーミング CSV 行を逐次生成する。
     """
     buf = io.StringIO()
     writer = csv.writer(buf, lineterminator="\r\n")
@@ -149,10 +150,9 @@ def iter_json_rows(
 
 
 class ExportTracker:
-    """1 エクスポート要求の行数 / 経過時間を追跡し、上限超過で打ち切る。
-
-    ストリーミング途中で打ち切るため、打ち切り時は truncated=True を
-    監査ログ detail に残す (ルーター側で参照)。
+    """
+    EN: Memory and time budget tracker terminating export requests exceeding rows or timeout limits.
+    JA: 行数上限またはタイムアウト時間を超過したエクスポート要求を中断する追跡トラッカー。
     """
 
     def __init__(self, max_rows: int, timeout_seconds: float):
@@ -169,7 +169,10 @@ class ExportTracker:
         return self
 
     def check(self, count: int) -> bool:
-        """count 行を追加できるなら True。上限/タイムアウト時は truncated を立て False。"""
+        """
+        EN: Check whether additional row count can be accommodated within export limits.
+        JA: 追加のデータ行数がエクスポート制限上限内に収まるか判定する。
+        """
         import time
 
         if self._started is None:
@@ -185,7 +188,10 @@ class ExportTracker:
 
 
 def _col_letter(col_idx: int) -> str:
-    """0-indexed 列番号を 'A', 'B', ... 'Z', 'AA', 'AB' ... に変換する。"""
+    """
+    EN: Convert zero-indexed column integer into Excel column letter representation (e.g. A, B, AA).
+    JA: 0始まりの列番号数値を Excel 列記号表記（A, B, AA 等）へ変換する。
+    """
     res = ""
     col_idx += 1
     while col_idx > 0:
@@ -195,7 +201,10 @@ def _col_letter(col_idx: int) -> str:
 
 
 def _escape_xml(v: Any) -> str:
-    """XML 特殊文字 (&, <, >, \") を安全にエスケープする。"""
+    """
+    EN: Escape special XML characters (&, <, >, ") safely for spreadsheet XML payload rendering.
+    JA: 表計算 XML ペイロード描画用に XML 特殊文字 (&, <, >, ") を安全にエスケープする。
+    """
     if v is None:
         return ""
     s = str(v)
@@ -239,16 +248,9 @@ def generate_metrics_excel(
     lang: Optional[str] = "ja_JP",
     tz=None,
 ) -> bytes:
-    """[F-34] 複数シート構造の Excel (.xlsx) ワークブックを Pure Python で生成する。
-
-    シート構成:
-      1. 「サマリー」: サーバー情報、稼働率、サンプル数、欠測率、ピークプレイヤー、各指標統計
-      2. 「時系列生データ」: sampled_at、各指標フィールド、状態コード
-      3. 「インシデント履歴」: fired_at, resolved_at, metric, severity, status, fired_value, details
-      4. 「イベント相関」: occurred_at, event_type, label, source, created_by, detail
-
-    依存ライブラリなし (標準ライブラリ zipfile + OpenXML 規格) のため、
-    Windows / Ubuntu / Android Termux で 100% 同一に動作する。
+    """
+    EN: Generate multi-sheet Excel (.xlsx) workbook containing telemetry summary and raw series in pure Python.
+    JA: テレメトリサマリーおよび時系列生データを含む複数シート構造の Excel ワークブックを生成する。
     """
     import zipfile
 

@@ -1,11 +1,10 @@
 'use client'
+
 /**
- * CreateServerVersionFields.tsx
- *
- * サーバー作成モーダルにおいて、選択されたサーバーアプリケーションごとの
- * バージョン / ビルド選択 UI と、全 11 種類共通の
- * ダウンロード URL プレビュー (`DownloadUrlPreview`) を描画するコンポーネント。
+ * EN: Version and build selection fields for server creation, integrating dynamic download URL preview.
+ * JA: サーバー作成時のバージョン・ビルド選択 UI および動的ダウンロード URL プレビューを描画するコンポーネント。
  */
+
 import { useI18n } from '@/contexts/I18nContext'
 import type { ServerType } from '@/types'
 import DownloadUrlPreview from '@/components/server/DownloadUrlPreview'

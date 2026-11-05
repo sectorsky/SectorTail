@@ -4176,14 +4176,18 @@
     "force_reset_error": "Failed to force reset MFA"
   },
   "reauth": {
+    "title": "Re-authentication required",
     "modal_title": "Re-authentication required",
+    "description": "This is a high-risk operation. Enter your current password (and MFA code if enabled) to continue.",
     "modal_desc": "This is a high-risk operation. Enter your current password (and MFA code if enabled) to continue.",
     "password_label": "Current password",
     "totp_label": "Authentication code (MFA)",
     "totp_placeholder": "123456",
     "confirm_btn": "Authenticate and continue",
+    "confirm_button": "Authenticate and continue",
     "verifying": "Verifying...",
-    "failed": "Re-authentication failed"
+    "failed": "Re-authentication failed",
+    "invalid_credentials": "Re-authentication failed"
   },
   "sessions": {
     "title": "Active Sessions",

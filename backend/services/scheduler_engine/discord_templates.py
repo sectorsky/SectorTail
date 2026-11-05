@@ -1,24 +1,6 @@
 """
-Discord 送信テンプレート (第3回追加)。
-
-フロントエンドのテンプレート選択時の「初期値自動反映」内容と一致させるため、
-バックエンドにも同じ定義を持たせる (フロントは frontend/src/lib/scheduler/discordTemplates.ts)。
-
-各テンプレートは以下を返す:
-  - title_key       : Embed タイトルの i18n キー
-  - description_key : Embed 説明の i18n キー
-  - color_hex       : Embed 色 (#RRGGBB)
-  - content_key     : 本文の i18n キー (Embed 無効時にも使われる)
-
-UI で「テンプレート」が選択された瞬間、フロント側がこの定義を読み出して
-タスクの params にプレフィルする。バックエンドはテンプレ名 (params.template)
-を直接解釈する必要はなく、最終的に届く params (title/description/...) を
-そのまま送信に利用する。
-
-テンプレート定義をバックエンドにも置く理由:
-  - API レスポンス /api/scheduler/definitions に "discord_templates" として
-    含め、フロントが独立メンテせずに済むようにする。
-  - 将来テンプレートを増やすときの一箇所メンテで済む。
+EN: Preset message templates and presets for Discord notification actions in scheduler profiles.
+JA: スケジューラプロファイルのDiscord通知アクション向けプリセットメッセージテンプレート集。
 """
 
 from __future__ import annotations

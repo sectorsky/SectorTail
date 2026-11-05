@@ -1,27 +1,6 @@
 """
-Minecraft ライブバックアップ用の保存制御 (save-off / save-all flush / save-on) ヘルパ。
-
-不具合①対応:
-  Minecraft サーバー稼働中に `zipfile.write()` を直接呼ぶと、サーバープロセスが
-  `level.dat` / `region/*.mca` 等をオープン中のため、Windows では共有違反、
-  Linux ではタイミングによっては EBUSY/PermissionError が発生する。
-  → 整合性あるライブバックアップを取るため、Vanilla / Paper / Forge / Fabric が共通で持つ
-     ``save-off`` → ``save-all flush`` → (flush 完了待機) → バックアップ → ``save-on``
-     の制御シーケンスを実行する。
-
-設計方針:
-  - 既存の MinecraftProcess.send_command (= プロセス標準入力に書き込み) を利用する。
-    RCON は本リポジトリには実装されていないため、標準入力経由を一次手段とする。
-    将来 RCON が実装された際は ``send_command`` 互換のメソッドを差し替えるだけで動く
-    ように、本ヘルパは MinecraftProcess インスタンスを受け取る形にしてある。
-  - Bedrock サーバーは ``save-off`` / ``save-all flush`` をサポートしないため、
-    本ヘルパは Java 系プロセスでのみ有効化する (BedrockProcess は no-op で素通し)。
-  - flush 完了は ``log_buffer`` (= サーバーの標準出力) を末尾から監視し、
-    ``Saved the game`` / ``Saved the world`` などの完了メッセージを検出するか、
-    一定時間タイムアウトで判定する。これにより RCON 無しでも整合性が取れる。
-  - 異常系 (タイムアウト・例外) でも ``finally`` で必ず ``save-on`` に復帰させ、
-    サーバーの保存状態 (= ディスク書き込み停止状態) を残さない。
-  - Windows / Ubuntu いずれでも動作する (subprocess.stdin 経由のため OS 差異なし)。
+EN: Minecraft server world save control coordinator pausing and resuming disk flush during backups.
+JA: バックアップ中にディスク書き込みの一時停止および再開を制御するワールドセーブコントローラー。
 """
 
 from __future__ import annotations
@@ -52,12 +31,18 @@ _SAVE_OFF_PATTERNS: tuple[str, ...] = (
 
 
 def _is_bedrock(proc: Any) -> bool:
-    """BedrockProcess かどうかを判定 (ダックタイピングで OK)。"""
+    """
+    EN: Determine whether process instance represents a Bedrock Dedicated Server.
+    JA: プロセスインスタンスが Bedrock Dedicated Server であるかを判定する。
+    """
     return type(proc).__name__ == "BedrockProcess"
 
 
 def _is_runnable(proc: Any) -> bool:
-    """save-off を送る価値があるか (running 状態の Java 系プロセスのみ)。"""
+    """
+    EN: Check whether server process is running and receptive to save-off console commands.
+    JA: サーバープロセスが稼働中かつ save-off コンソールコマンドを受理可能であるか判定する。
+    """
     if proc is None:
         return False
     if _is_bedrock(proc):
@@ -76,10 +61,8 @@ async def _wait_for_log(
     start_index: int,
 ) -> bool:
     """
-    proc.log_buffer を監視し、いずれかのパターンが現れるまで待機する。
-
-    log_buffer は MinecraftProcess._broadcast() で逐次追記される list。
-    start_index 以降のみを検査することで、過去ログの誤検知を避ける。
+    EN: Poll process log buffer awaiting confirmation of world save flush completion.
+    JA: ワールドセーブ書き込み完了のログ出力が確認されるまでログバッファを待機監視する。
     """
     deadline = time.monotonic() + max(0.5, float(timeout))
     while time.monotonic() < deadline:
@@ -94,7 +77,10 @@ async def _wait_for_log(
 
 
 async def _send(proc: Any, command: str) -> bool:
-    """送信失敗を握りつぶさず、結果を bool で返す薄いラッパー。"""
+    """
+    EN: Send console command to server process returning boolean indicating transmission success.
+    JA: サーバープロセスへコンソールコマンドを送信し、成否を真偽値で返す。
+    """
     try:
         ok = await proc.send_command(command)
         return bool(ok)

@@ -1,5 +1,10 @@
 'use client'
 
+/**
+ * EN: Filter and sorting toolbar for installed server mods, plugins, and update availability.
+ * JA: インストール済み MOD・プラグインの検索、ステータス絞り込み、および並び替えツールバー。
+ */
+
 import React from 'react'
 import { Search, X, Filter, ArrowUpDown } from 'lucide-react'
 import { useI18n } from '@/contexts/I18nContext'

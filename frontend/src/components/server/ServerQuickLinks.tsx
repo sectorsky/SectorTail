@@ -1,18 +1,10 @@
 'use client'
+
 /**
- * ServerQuickLinks
- *
- * [今回改修: サーバー機能単位の詳細権限制御]
- *   各機能リンク (コンソール / ファイル / バックアップ / スケジューラ /
- *   プレイヤー / 設定) に permission key を割り当て、権限を持たない
- *   リンクは表示しない (サーバー詳細タブの表示制御)。
- *   UI 上の制御であり、最終的な強制はバックエンド API 側で行われる。
- *
- * [今回改修: Dynmap クイックリンク追加]
- *   サーバーに dynmap_url が設定されている場合、「マップ (Dynmap/BlueMap)」の
- *   クイックリンクを追加表示し、クリックで別タブ (target="_blank") で開く。
- *   未設定の場合は従来通り非表示 (設定画面でのみ URL を管理する)。
+ * EN: Server quick navigation cards routing to console, files, backups, scheduler, players, and map.
+ * JA: コンソール、ファイル、バックアップ、スケジューラ、プレイヤー、およびマップへ誘導するクイックリンクカード群。
  */
+
 import Link from 'next/link'
 import { motion } from 'framer-motion'
 import { Archive, Calendar, FolderOpen, Map, Settings, Terminal, Users, Package } from 'lucide-react'
@@ -24,8 +16,7 @@ import { PERM } from '@/lib/permissions'
 interface Props {
   serverId: string
   t: (key: string, params?: Record<string, string | number>) => string
-  // [今回改修] サーバー設定画面で登録された Dynmap/BlueMap の URL。
-  // 設定済みの場合のみ「マップ」クイックリンクを表示する。
+  // EN: Optional live map URL configured in server settings. JA: サーバー設定で登録されたマップ URL。
   dynmapUrl?: string
 }
 
@@ -44,9 +35,9 @@ export default function ServerQuickLinks({ serverId, t, dynmapUrl }: Props) {
   const href = (key: string) => `/servers/${serverId}/${key === 'scheduler' ? 'scheduler' : key}`
   const label = (key: string) => (key === 'scheduler' ? t('nav.scheduler') : t(`server_detail.link_${key}`))
   // [今回追加] 権限を持つリンクのみ表示する (タブの非表示化)。
-  // [改修①] サーバー依存権限は対象サーバー単位で評価し、個別 deny をロールより優先。
+  // サーバー依存権限は対象サーバー単位で評価し、個別 deny をロールより優先。
   const visibleLinks = LINKS.filter(({ perm }) => hasServerPermission(perm, serverId))
-  // [今回改修] dynmap_url が設定されている場合のみマップリンクを表示する。
+  // dynmap_url が設定されている場合のみマップリンクを表示する。
   const mapUrl = (dynmapUrl || '').trim()
 
   return (
@@ -61,7 +52,7 @@ export default function ServerQuickLinks({ serverId, t, dynmapUrl }: Props) {
           </motion.div>
         </Link>
       ))}
-      {/* [今回改修] マップ (Dynmap/BlueMap) クイックリンク。
+      {/* マップ (Dynmap/BlueMap) クイックリンク。
           外部 URL のためアプリ内遷移 (next/link) ではなく
           target="_blank" の <a> タグとしてレンダリングし、別タブで開く。
           ラベルは i18n キー server_detail.link_map を使用 (ja/en 対応)。 */}

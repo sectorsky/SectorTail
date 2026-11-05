@@ -1,46 +1,6 @@
-"""ロール・権限管理サービス。
-
-責務:
-  - 初期 permission (INITIAL_PERMISSIONS) の DB シード投入。
-  - システムロール ("admin" / "user") の初期作成 と、既存 admin ユーザーへの
-    自動割り当て。
-  - ユーザーに割り当てられたロールから permission key 集合を集計する。
-  - 「未設定なら拒否」ポリシーで user_has_permission() を判定する。
-  - ロール CRUD の共通バリデーション (システムロール保護 / 名前重複 / 権限キー
-    存在チェック / 最後のシステム admin 保護)。
-  - [今回改修] サーバー依存権限の「ロール × サーバー」単位評価
-    (user_has_server_permission)。
-  - [今回改修] ユーザー単位個別権限 (UserPermissionGrant) の合成。
-    ロール由来 + 個別由来 (allow / deny) を合成して実効権限を計算する
-    (user_effective_permission)。
-
-権限判定の全体像 [今回改修]:
-  is_superuser_admin(user) == True (自動作成される初期 admin) のときは
-    permission key の登録有無に関わらず全ての権限を無条件で許可する
-    (特別ユーザー。未登録キーさえも拒否しない唯一の例外)。
-  is_admin(user)  == True (User.role == "admin") のときはショートカットで全許可。
-    → 既存の require_admin 依存 API との後方互換を維持するため。
-  優先順位ルール [今回追加]:
-    1. disabled ユーザー (is_active == False) は最優先で全拒否。
-       (認証段階で既に拒否されるが、判定関数単体でも fail-safe とする。)
-    2. User.role == "admin" (基本区分) は全許可 (既存挙動の維持)。
-    3. 個別権限 (UserPermissionGrant) の deny はあらゆる allow より優先。
-       サーバー依存キーでは「対象サーバー限定 deny > グローバル deny」とし、
-       グローバル deny は全サーバーに効く。
-    4. 個別権限の allow はロール由来の allow と OR 合成される
-       (ロールに無い権限を直接付与できる)。
-    5. 上記のいずれでも許可されなければ拒否 (未設定なら拒否 / fail-safe)。
-    ※ 個別権限は expires_at が未来のもの (または NULL = 無期限) のみ評価対象。
-  サーバー非依存の権限 (menu.* / user.* / role.* など):
-    従来通り、ユーザーに付与されたロールのいずれか 1 つでも許可していれば
-    利用可能 (user_has_permission のロール間 OR 評価) + 個別権限の合成。
-  サーバー依存の権限 (SERVER_SCOPED_PERMISSION_KEYS):
-    ロールごとの「アクセス可能なサーバー」(RoleServerScope) を考慮し、
-    「権限を許可し、かつ対象サーバーをスコープに含むロール」が 1 つ以上
-    ある場合のみ許可する (user_has_server_permission) + 個別権限の合成。
-  アクセス可能なサーバーはロール単位のみで管理する
-    (ユーザー個別スコープ users.allowed_servers は廃止)。
-  未登録キーはすべて拒否 (fail-safe)。
+"""
+EN: Role-based and granular permission management service with server scoping and grant evaluation.
+JA: サーバースコープおよび個別権限付与評価を伴うロールベースおよび詳細権限管理サービス。
 """
 
 from __future__ import annotations
@@ -117,20 +77,19 @@ INITIAL_PERMISSIONS: List[Tuple[str, str]] = [
     ("server.player.whitelist", "ホワイトリストの編集"),
     ("server.settings.read", "サーバー設定の閲覧"),
     ("server.settings.write", "サーバー設定の変更"),
-    # [今回追加: 監査 改修10] メトリクス閲覧を設定閲覧と分離するための専用権限。
+    # [今回追加: 監査 ] メトリクス閲覧を設定閲覧と分離するための専用権限。
     ("server.metrics.read", "サーバーのメトリクス (分析) 閲覧"),
     ("server.metrics.compare", "サーバーのメトリクス比較"),
-    # [第5回追加: 監査 Phase4] エクスポート / 変更イベント / 保存済みビュー共有の権限。
+    # EN: Metrics export, change events, and shared views permissions.
+    # JA: メトリクスエクスポート、変更イベント、および保存済みビュー共有の権限。
     ("server.metrics.export", "サーバーのメトリクスのエクスポート (CSV/JSON)"),
     ("server.metrics.write", "メトリクス変更イベント (グラフマーカー) の登録"),
     ("metrics.view.share", "分析画面の保存済みビューの共有"),
-    # [F-009] サーバー単位の Discord Bot 連携設定 / テスト送信権限。
-    # 全体設定 (システムの Bot Token 等) は従来通り管理者専用とし、
-    # サーバー個別の連携操作を委任ユーザーに開放するためのキー。
+    # EN: Server-scoped Discord bot management permission for delegated operators.
+    # JA: 委任運用者向けサーバー個別 Discord Bot 連携管理権限。
     ("server.discord.manage", "サーバー単位の Discord Bot 連携の設定 / テスト送信"),
-    # [第4回追加: 監査 Phase2] アラート / インシデント運用の権限。
-    # alert.action.execute はサーバー依存権限として「ロール × サーバー」単位で評価する
-    # (SERVER_SCOPED_PERMISSION_KEYS にも登録済み)。
+    # EN: Alert and incident operations permissions.
+    # JA: アラートおよびインシデント運用権限。
     ("menu.alerts.read", "アラート運用画面の表示"),
     ("alert.rule.read", "アラートルールの閲覧"),
     ("alert.rule.write", "アラートルールの作成 / 編集 / 有効化 / 無効化"),
@@ -144,12 +103,12 @@ INITIAL_PERMISSIONS: List[Tuple[str, str]] = [
     ("menu.servers.read", "サーバー一覧画面の表示"),
     ("menu.metrics.read", "メトリクス (分析) 画面の表示"),
     ("menu.mods.read", "MOD / プラグイン画面の表示"),
-    # [今回改修⑦] "menu.plugins.read" (プラグイン管理画面の表示) は
+    # "menu.plugins.read" (プラグイン管理画面の表示) は
     # 対応する画面が存在しないため廃止。INITIAL_PERMISSIONS / 既定ロールから除外し、
     # 既存 DB からは seed_initial_permissions 内のクリーンアップで削除する
     # (RolePermission / UserPermissionGrant 上の参照もカスケードで除去)。
     ("menu.files.read", "ファイル管理画面 (全サーバー共通) の表示"),
-    # [今回改修] "menu.transfer.read" (サーバー間転送画面の表示) は
+    # "menu.transfer.read" (サーバー間転送画面の表示) は
     # サーバー間転送のファイル管理機能への統合 (画面廃止) に伴い廃止。
     # DEPRECATED_PERMISSION_KEYS で既存 DB からも削除される。
     ("menu.notifications.read", "通知センター画面の表示"),
@@ -190,8 +149,8 @@ FEATURE_PERMISSION_PREFIXES: Tuple[str, ...] = (
     # [今回追加] MFA 管理権限 (mfa.policy.change / mfa.force_reset)。
     # seed_feature_permissions が不足分をシステム admin ロールへ補充付与する。
     "mfa.",
-    # [第4回追加: 監査 Phase2] アラート運用権限 (alert.* / menu.alerts.read は
-    # menu. プレフィックスで既にカバー済み)。
+    # EN: Alert operations permissions (menu.alerts.read covered by menu. prefix).
+    # JA: アラート運用権限（menu.alerts.read は menu. プレフィックスで包含）。
     "alert.",
 )
 
@@ -232,13 +191,15 @@ SERVER_SCOPED_PERMISSION_KEYS: frozenset = frozenset(
         "server.settings.read",
         "server.settings.write",
         "server.metrics.read",
-        # [第5回追加: 監査 Phase4] サーバー単位評価の権限。
+        # EN: Server-scoped telemetry export and change event permissions.
+        # JA: サーバー単位で評価されるテレメトリエクスポートおよび変更イベント権限。
         "server.metrics.export",
         "server.metrics.write",
-        # [F-009] サーバー依存権限として「ロール × サーバー」単位で評価する。
-        # frontend/src/lib/permissions.ts の SERVER_SCOPED_PERMISSION_KEYS と 1:1 対応。
+        # EN: Server-scoped Discord integration management permission.
+        # JA: サーバー単位で評価される Discord 連携管理権限。
         "server.discord.manage",
-        # [第4回追加: 監査 Phase2] 承認済み自動対応の実行は対象サーバー単位で評価する。
+        # EN: Approved auto-remediation execution scoped per target server.
+        # JA: 対象サーバー単位で評価される承認済み自動対応実行権限。
         "alert.action.execute",
     }
 )
@@ -271,7 +232,7 @@ DEFAULT_USER_ROLE_PERMISSIONS: List[str] = [
     "menu.metrics.read",
     "menu.mods.read",
     "menu.files.read",
-    # [今回改修] menu.transfer.read は画面廃止に伴い既定ロールからも除外。
+    # menu.transfer.read は画面廃止に伴い既定ロールからも除外。
     "menu.notifications.read",
     "menu.scheduler.read",
 ]
@@ -280,21 +241,20 @@ DEFAULT_USER_ROLE_PERMISSIONS: List[str] = [
 # ────────────────────────────────────────────────────────────
 # シード投入 (起動時)
 # ────────────────────────────────────────────────────────────
-# [今回改修⑦] 廃止された permission key。起動時シードで DB から削除する。
+# 廃止された permission key。起動時シードで DB から削除する。
 # (画面が存在しない「プラグイン管理画面の表示」など)
 DEPRECATED_PERMISSION_KEYS: Tuple[str, ...] = (
     "menu.plugins.read",
-    # [今回改修] サーバー間転送画面の廃止 (ファイル管理への統合) に伴う廃止キー。
+    # サーバー間転送画面の廃止 (ファイル管理への統合) に伴う廃止キー。
     # 起動時シードで Permission / RolePermission / UserPermissionGrant から除去される。
     "menu.transfer.read",
 )
 
 
 async def seed_initial_permissions(db: AsyncSession) -> None:
-    """INITIAL_PERMISSIONS を DB へ upsert する。既存キーは触らない。
-
-    あわせて DEPRECATED_PERMISSION_KEYS に列挙した廃止キーを DB から削除する
-    (ロール権限 / ユーザー個別権限からの参照は FK カスケードで除去される)。
+    """
+    EN: Upsert INITIAL_PERMISSIONS into database, preserving existing keys and seeding categories.
+    JA: INITIAL_PERMISSIONS をデータベースへ投入する（既存キーは維持しカテゴリを更新）。
     """
     removed = 0
     for dep_key in DEPRECATED_PERMISSION_KEYS:
@@ -317,12 +277,9 @@ async def seed_initial_permissions(db: AsyncSession) -> None:
 
 
 async def seed_system_roles(db: AsyncSession) -> None:
-    """システムロール "admin" / "user" を作成 (存在しなければ)。
-
-    - admin: 全 permission を保持する。
-    - user:  DEFAULT_USER_ROLE_PERMISSIONS のみ保持する。
-    既存レコードの permission 割り当ては尊重し、上書きしない
-    (運用者が権限を追加/削除した後にサーバー再起動しても壊れないため)。
+    """
+    EN: Seed built-in system roles (admin and user) if they do not exist.
+    JA: 組み込みシステムロール（admin および user）が存在しなければシード作成する。
     """
     # admin role
     admin_role = await _get_role_by_name(db, SYSTEM_ROLE_ADMIN)
@@ -424,10 +381,9 @@ async def group_permission_keys(db: AsyncSession, user: User) -> Set[str]:
 
 
 def _is_superuser_admin(user: User) -> bool:
-    """[今回改修] 初期 admin (スーパーユーザー) 判定の局所ラッパー。
-
-    user_service を import すると循環参照になるため、ここでは属性のみで判定する
-    (user_service.SUPERUSER_USERNAME と同一値)。
+    """
+    EN: Check whether user is the initial system superuser administrator.
+    JA: ユーザーがシステム初期管理者（スーパーユーザー）であるかを判定する。
     """
     return getattr(user, "username", "") == "admin" and getattr(user, "role", "user") == "admin"
 
@@ -435,7 +391,7 @@ def _is_superuser_admin(user: User) -> bool:
 async def user_permissions(db: AsyncSession, user: User) -> Set[str]:
     """ユーザーの実効 permission key 集合を返す (ロール由来 + グループ由来 + 個別権限の合成)。
 
-    合成ルール [今回改修]:
+    合成ルール:
       ・User.role == "admin" は従来通り「全 permission」を返す (fail-safe な包含)。
       ・それ以外はロール由来集合 + グループ由来集合 (GroupRole) に
         個別権限 (ユーザー個別 / グループ個別) を適用する。
@@ -485,7 +441,7 @@ async def user_permissions(db: AsyncSession, user: User) -> Set[str]:
 async def user_has_permission(db: AsyncSession, user: User, key: str) -> bool:
     """user が permission key を持つか。未登録キーは常に False。
 
-    [今回改修] 判定順序 (サーバー非依存キー用):
+    判定順序 (サーバー非依存キー用):
       1. disabled ユーザーは最優先で拒否。
       2. User.role == "admin" は全許可 (既存の admin 特権 / require_admin 相当)。
       3. ユーザー個別 deny (グローバル) → 拒否 (最優先)。
@@ -504,7 +460,7 @@ async def user_has_permission(db: AsyncSession, user: User, key: str) -> bool:
     if not getattr(user, "is_active", True):
         return False  # [今回追加] disabled ユーザーは最優先拒否 (fail-safe)
     if _is_superuser_admin(user):
-        return True  # [今回改修] 初期 admin は全ての権限を無条件に持つ
+        return True  # 初期 admin は全ての権限を無条件に持つ
         # (未登録キーを含め一切拒否しない唯一の例外)
     if getattr(user, "role", "user") == "admin":
         return True  # 既存の admin 特権 (require_admin 相当) を維持
@@ -514,7 +470,7 @@ async def user_has_permission(db: AsyncSession, user: User, key: str) -> bool:
         if g["permission_key"] == key and g["server_id"] is None:
             if g["effect"] == "deny":
                 return False
-    # [改修⑦] ユーザー個別 allow (グローバル) をグループ個別 deny より先に評価する。
+    # ユーザー個別 allow (グローバル) をグループ個別 deny より先に評価する。
     # 優先順位: ユーザー個別 deny > ユーザー個別 allow > グループ個別 deny >
     # グループ個別 allow > ユーザー直結ロール > グループロール由来 > 拒否。
     if any(g["permission_key"] == key and g["server_id"] is None and g["effect"] == "allow" for g in grants):
@@ -567,7 +523,10 @@ async def _group_role_has_permission_key(db: AsyncSession, user: User, key: str)
 
 
 async def user_roles(db: AsyncSession, user: User) -> List[Role]:
-    """ユーザーの Role 実体一覧 (RoleBrief 用)。"""
+    """
+    EN: Return list of active Role entities assigned to specified user.
+    JA: 指定されたユーザーに割り当てられている有効な Role エンティティ一覧を返す。
+    """
     stmt = (
         select(Role)
         .join(UserRole, UserRole.role_id == Role.id)
@@ -589,7 +548,10 @@ async def get_role_or_none(db: AsyncSession, role_id: str) -> Optional[Role]:
 
 
 async def list_roles_with_stats(db: AsyncSession) -> List[dict]:
-    """一覧用に (Role, permissions, user_count) を組み立てて返す。"""
+    """
+    EN: Return list of tuples containing Role, permission keys, and assigned user count.
+    JA: ロール、権限キー一覧、および所属ユーザー数を含むタプルのリストを返す。
+    """
     roles = (
         (
             await db.execute(
@@ -649,7 +611,10 @@ async def role_to_dict(db: AsyncSession, role: Role) -> dict:
 
 
 async def validate_permission_keys(db: AsyncSession, keys: Iterable[str]) -> Optional[str]:
-    """指定キーが全て permissions テーブルに存在するか。不足があれば i18n キーを返す。"""
+    """
+    EN: Validate that all requested permission keys exist in permissions table.
+    JA: 指定された全ての権限キーが permissions テーブルに存在することを検証する。
+    """
     keys = list(keys or [])
     if not keys:
         return None
@@ -663,7 +628,10 @@ async def validate_permission_keys(db: AsyncSession, keys: Iterable[str]) -> Opt
 
 
 async def replace_role_permissions(db: AsyncSession, role: Role, keys: Iterable[str]) -> None:
-    """ロールに紐付く permission を「与えられた key の集合」に置き換える。"""
+    """
+    EN: Replace permission assignments for role with specified set of permission keys.
+    JA: ロールに紐付く権限の割り当てを指定されたキー集合で完全に置き換える。
+    """
     # 既存リンクを全削除
     existing = (await db.execute(select(RolePermission).where(RolePermission.role_id == role.id))).scalars().all()
     for link in existing:
@@ -677,9 +645,9 @@ async def replace_role_permissions(db: AsyncSession, role: Role, keys: Iterable[
 
 
 async def is_last_system_admin_role_assignment(db: AsyncSession, user: User) -> bool:
-    """user が「システム admin ロール保持者の最後の 1 人」かどうか。
-
-    Fail-safe: システムロール admin を持つユーザーが 0 人になる操作を防ぐ。
+    """
+    EN: Determine whether user is the sole remaining assignee of the system admin role.
+    JA: ユーザーがシステム admin ロール保持者の最後の1人であるかを判定する。
     """
     admin_role = await _get_role_by_name(db, SYSTEM_ROLE_ADMIN)
     if admin_role is None:
@@ -710,10 +678,9 @@ SERVER_SCOPE_ALL = "*"
 
 
 async def role_allowed_server_ids(db: AsyncSession, user: User) -> Optional[Set[str]]:
-    """ユーザーのロール群が持つスコープの和。None=全サーバー許可 (いずれかのロールが allow_all)。
-
-    [今回改修] 旧来のユーザー個別スコープ (users.allowed_servers) との和集合評価は
-    廃止し、アクセス可能なサーバーはロール単位のみで管理する。
+    """
+    EN: Return union of server scopes across assigned roles (None represents all servers).
+    JA: 所属ロール群が持つサーバースコープの和集合を返す（None は全サーバー許可を表す）。
     """
     links = (
         (
@@ -732,11 +699,9 @@ async def role_allowed_server_ids(db: AsyncSession, user: User) -> Optional[Set[
 
 
 async def group_allowed_server_ids(db: AsyncSession, user: User) -> Optional[Set[str]]:
-    """[今回追加] グループに付与されたロールのスコープの和。None=全サーバー許可。
-
-    ユーザーが所属するグループに付与されたロール (GroupRole) の
-    RoleServerScope を集計する。いずれかのグループロールが allow_all なら
-    全サーバー許可 (None) を返す。
+    """
+    EN: Return union of server scopes across user groups (None represents all servers).
+    JA: 所属グループ経由で付与されたサーバースコープの和集合を返す（None は全サーバー許可）。
     """
     links = (
         (
@@ -759,20 +724,19 @@ def _merge_server_scopes(
     a: Optional[Set[str]],
     b: Optional[Set[str]],
 ) -> Optional[Set[str]]:
-    """[今回追加] 二つのスコープ集合を和集合合成する。None = 全サーバー許可。"""
+    """
+    EN: Compute union of two server scope sets where None represents unrestricted access.
+    JA: 2つのサーバースコープ集合の和集合を算出する（None は無制限アクセスを表す）。
+    """
     if a is None or b is None:
         return None
     return a | b
 
 
 async def allowed_server_ids(db: AsyncSession, user: User) -> Optional[Set[str]]:
-    """ユーザーがアクセス可能なサーバー ID 集合を返す。None=全サーバー許可。
-
-    評価規則 [今回改修]:
-      ・User.role == "admin" は従来通り全許可 (None)。
-      ・それ以外はロール単位スコープ + グループロール単位スコープの和集合で評価する
-        (ユーザー個別スコープ users.allowed_servers は廃止)。
-      ・どちらか一方でも allow_all なら全許可、両方スコープが無ければ「アクセスなし」。
+    """
+    EN: Return resolved set of server IDs accessible to user across all roles and groups.
+    JA: ロールおよびグループを横断してユーザーがアクセス可能なサーバーID集合を返す。
     """
     if getattr(user, "role", "user") == "admin":
         return None
@@ -782,7 +746,10 @@ async def allowed_server_ids(db: AsyncSession, user: User) -> Optional[Set[str]]
 
 
 def server_scope_allows(allowed: Optional[Set[str]], server_id: str) -> bool:
-    """スコープ評価結果 (allowed_server_ids) に server_id が含まれるか。"""
+    """
+    EN: Check whether evaluated server scope permits access to specified server ID.
+    JA: 評価済みサーバースコープが指定されたサーバーIDへのアクセスを許可するか判定する。
+    """
     return allowed is None or server_id in allowed
 
 
@@ -800,7 +767,7 @@ async def user_has_server_permission(
         対象 server_id を含む (allow_all または個別列挙)
     ものが 1 つ以上存在する場合のみ True を返す。
 
-    [今回改修] 権限を優先順位 (1 → 10) どおりに合成する:
+    権限を優先順位 (1 → 10) どおりに合成する:
       1. disabled ユーザーは最優先で拒否 (fail-safe)。
       2. User.role == "admin" は全許可 (既存挙動の維持)。
       3. ユーザー個別 deny (グローバル / サーバー限定) → 拒否 (最優先)。
@@ -823,7 +790,7 @@ async def user_has_server_permission(
     if not getattr(user, "is_active", True):
         return False  # [今回追加] disabled ユーザーは最優先拒否 (fail-safe)
     if _is_superuser_admin(user):
-        return True  # [今回改修] 初期 admin は全ての権限を無条件に持つ
+        return True  # 初期 admin は全ての権限を無条件に持つ
     if getattr(user, "role", "user") == "admin":
         return True  # 既存の admin 特権 (require_admin 相当) を維持
     # [今回追加] 個別権限: 対象サーバーにマッチする grant (サーバー限定優先 → グローバル)。
@@ -908,7 +875,10 @@ async def set_role_server_scope(
     allow_all: bool,
     server_ids: Iterable[str],
 ) -> None:
-    """ロールのサーバースコープを置き換える (冪等)。全削除後に再登録する。"""
+    """
+    EN: Replace allowed server scopes for role idempotently with given server IDs.
+    JA: 指定されたサーバーIDリストでロールのサーバースコープを冪等に置き換える。
+    """
     existing = (await db.execute(select(RoleServerScope).where(RoleServerScope.role_id == role.id))).scalars().all()
     for link in existing:
         await db.delete(link)
@@ -921,14 +891,9 @@ async def set_role_server_scope(
 
 
 async def seed_role_server_scopes(db: AsyncSession) -> None:
-    """[今回追加] システムロールの「アクセス可能なサーバー」初期化 (冪等)。
-
-    ユーザー個別スコープ (users.allowed_servers) 廃止に伴い、従来
-    既定 "*" (全サーバー許可) だった一般ユーザー・管理者の挙動を維持するため、
-    システムロール "admin" / "user" にスコープ未設定の場合のみ
-    全サーバー許可 (allow_all=True) を 1 行追加する。
-    既に何らかのスコープが設定されているロールは尊重し、上書きしない
-    (運用者がスコープを絞った後にサーバー再起動しても壊れないため)。
+    """
+    EN: Initialize server scope mappings for built-in system roles idempotently.
+    JA: 組み込みシステムロールのサーバースコープマッピングを冪等に初期化する。
     """
     for name in (SYSTEM_ROLE_ADMIN, SYSTEM_ROLE_USER):
         role = await _get_role_by_name(db, name)
@@ -946,11 +911,9 @@ async def seed_role_server_scopes(db: AsyncSession) -> None:
 
 
 async def seed_server_permissions(db: AsyncSession) -> None:
-    """[今回追加] サーバー系 permission の追加シードとシステム admin ロールへの付与 (冪等)。
-
-    既存 DB をアップグレードした場合、permissions テーブルへの INSERT は
-    seed_initial_permissions が冪等に行うが、既存のシステム admin ロールへの
-    紐付けは自動では増えないため、ここで不足分だけを補充する。
+    """
+    EN: Seed server lifecycle permissions and grant them to system admin role idempotently.
+    JA: サーバーライフサイクル権限をシード投入し、システム admin ロールへ冪等に付与する。
     """
     await seed_initial_permissions(db)
     admin_role = await _get_role_by_name(db, SYSTEM_ROLE_ADMIN)
@@ -972,12 +935,9 @@ async def seed_server_permissions(db: AsyncSession) -> None:
 
 
 async def seed_feature_permissions(db: AsyncSession) -> None:
-    """[今回追加] 機能単位 / メニュー系 permission の追加シードとシステム admin ロールへの付与 (冪等)。
-
-    seed_server_permissions と同じ方針で、既存 DB をアップグレードした場合に
-    新設した server.console.* / server.file.* / server.backup.* /
-    server.scheduler.* / server.player.* / server.settings.* / menu.* の
-    permission をシステム admin ロールへ不足分だけ補充付与する。
+    """
+    EN: Seed feature and menu navigation permissions and grant them to admin role idempotently.
+    JA: 機能単位およびメニュー遷移権限をシード投入し、admin ロールへ冪等に付与する。
     """
     await seed_initial_permissions(db)
     admin_role = await _get_role_by_name(db, SYSTEM_ROLE_ADMIN)
@@ -1019,7 +979,10 @@ def _as_utc(dt: Optional[datetime]) -> Optional[datetime]:
 
 
 def _is_grant_active(grant: UserPermissionGrant, now: Optional[datetime] = None) -> bool:
-    """expires_at を考慮し、grant が現在有効かを返す (期限切れは fail-safe で無効)。"""
+    """
+    EN: Check whether permission grant is active considering expiration timestamp.
+    JA: 有効期限を考慮し、個別権限付与が現在有効であるか判定する（期限切れは無効）。
+    """
     expires = _as_utc(grant.expires_at)
     if expires is None:
         return True  # 無期限
@@ -1027,10 +990,9 @@ def _is_grant_active(grant: UserPermissionGrant, now: Optional[datetime] = None)
 
 
 async def list_active_grants(db: AsyncSession, user: User) -> List[Dict[str, Any]]:
-    """ユーザーの「現在有効な」個別権限の軽量リストを返す (権限判定用)。
-
-    返却要素: { permission_key, effect, server_id, expires_at }
-    期限切れの grant は含まない (fail-safe)。
+    """
+    EN: Return lightweight list of currently active direct grants for permission checks.
+    JA: 権限判定用に、現在有効なユーザー直接付与の個別権限リストを返す。
     """
     rows = (
         await db.execute(
@@ -1056,16 +1018,9 @@ async def list_active_grants(db: AsyncSession, user: User) -> List[Dict[str, Any
 
 
 async def list_active_group_grants(db: AsyncSession, user: User) -> List[Dict[str, Any]]:
-    """[今回追加] ユーザーが所属するグループ由来の「現在有効な」個別権限を返す。
-
-    返却要素: { group_id, permission_key, effect, server_id, expires_at }
-    期限切れの grant は含まない (fail-safe)。同一キーでユーザー個別 grant と
-    グループ grant が存在する場合は各評価関数側の優先順位に従う。
-
-    [改修➇] 返却要素に group_id を追加。
-      従来は group_id が含まれていなかったため、routers/auth.py の /me が
-      g["group_id"] を参照した際に KeyError となり、グループに個別権限を
-      持つユーザーがログイン直後の /api/auth/me で 500 になっていた。
+    """
+    EN: Return list of currently active permission grants inherited from user groups.
+    JA: ユーザーが所属するグループ由来の現在有効な個別権限一覧を返す。
     """
     member_group_ids = select(GroupMember.group_id).where(GroupMember.user_id == user.id)
     rows = (
@@ -1082,7 +1037,7 @@ async def list_active_group_grants(db: AsyncSession, user: User) -> List[Dict[st
             continue
         result.append(
             {
-                # [改修➇] group_id を同梱 (routers/auth.py /me が参照する)
+                # group_id を同梱 (routers/auth.py /me が参照する)
                 "group_id": grant.group_id,
                 "permission_key": key,
                 "effect": grant.effect,
@@ -1094,7 +1049,10 @@ async def list_active_group_grants(db: AsyncSession, user: User) -> List[Dict[st
 
 
 async def list_user_grants(db: AsyncSession, user: User) -> List[Dict[str, Any]]:
-    """ユーザーの個別権限の一覧を返す (管理 UI 用。期限切れも含む)。"""
+    """
+    EN: Return comprehensive list of user permission grants including expired grants for admin UI.
+    JA: 管理 UI 向けに、期限切れを含むユーザーの個別権限付与一覧を返す。
+    """
     from models import MinecraftServer  # 局所 import (循環回避)
 
     rows = (
@@ -1149,10 +1107,9 @@ async def upsert_user_grant(
     expires_at: Optional[datetime],
     reason: str,
 ) -> UserPermissionGrant:
-    """個別権限を作成または更新する (冪等)。
-
-    同一ユーザー / permission / server_id の組み合わせは 1 レコードのみ保持する
-    (SQLite は UNIQUE 制約で NULL を区別しないため、存在確認はアプリ側で行う)。
+    """
+    EN: Create or update direct user permission grant idempotently.
+    JA: ユーザーの個別権限付与（allow/deny）を冪等に作成または更新する。
     """
     stmt = select(UserPermissionGrant).where(
         UserPermissionGrant.user_id == user.id,
@@ -1182,27 +1139,13 @@ async def upsert_user_grant(
 
 
 async def user_effective_permissions(db: AsyncSession, user: User) -> List[Dict[str, Any]]:
-    """[今回追加] 実効権限一覧を返す (ロール由来 + 個別由来の合成結果と由来情報)。
-
-    各エントリ:
-      key / description / is_server_scoped / allowed (実効結果) /
-      source (admin / disabled / role / grant_allow / grant_deny / none) /
-      role_allowed (個別権限適用前のロール由来評価) /
-      grant (個別権限の内訳: global_effect / allow_server_ids / deny_server_ids)
-
-    優先順位ルール:
-      1. disabled ユーザーは全拒否 (source=disabled)。
-      2. User.role == "admin" は全許可 (source=admin)。
-      3. 個別 deny (グローバル) はロール由来 allow より優先 (source=grant_deny)。
-      4. 個別 allow (グローバル) はロールに無い権限も許可 (source=grant_allow)。
-      5. ロール由来の許可 (source=role)。
-      6. サーバー限定の個別 allow のみ存在する場合も allowed=True とし、
-         適用サーバーは grant.allow_server_ids で示す (source=grant_allow)。
-      7. いずれにも該当しなければ拒否 (source=none / fail-safe)。
+    """
+    EN: Resolve complete effective permission list combining role, group, and direct grants.
+    JA: ロール、グループ、および直接付与を合成した完全な実効権限一覧を解決する。
     """
     all_perms = (await db.execute(select(Permission).order_by(Permission.key.asc()))).scalars().all()
     is_admin = getattr(user, "role", "user") == "admin"
-    # [今回改修] 初期 admin (スーパーユーザー) は実効権限一覧でも
+    # 初期 admin (スーパーユーザー) は実効権限一覧でも
     # 全て allowed=True (source=admin) として表示する。
     is_super = _is_superuser_admin(user)
     is_active = getattr(user, "is_active", True)
@@ -1235,7 +1178,7 @@ async def user_effective_permissions(db: AsyncSession, user: User) -> List[Dict[
         if not is_active:
             allowed, source = False, "disabled"
         elif is_super:
-            # [今回改修] 初期 admin は全ての権限を無条件に持つ (表示も同様)。
+            # 初期 admin は全ての権限を無条件に持つ (表示も同様)。
             allowed, source = True, "admin"
         elif is_admin:
             allowed, source = True, "admin"
@@ -1244,7 +1187,7 @@ async def user_effective_permissions(db: AsyncSession, user: User) -> List[Dict[
         elif global_allow:
             allowed, source = True, "grant_allow"
         elif g_global_deny:
-            # [改修⑦] グループ個別 deny はユーザー個別 allow より弱い (表示側も同順序に統一)
+            # グループ個別 deny はユーザー個別 allow より弱い (表示側も同順序に統一)
             allowed, source = False, "group_grant_deny"
         elif g_global_allow:
             allowed, source = True, "group_grant_allow"
@@ -1287,12 +1230,9 @@ async def user_effective_permissions(db: AsyncSession, user: User) -> List[Dict[
 
 
 async def seed_metrics_read_compatibility(db: AsyncSession) -> None:
-    """[今回追加: 監査 改修10] メトリクス閲覧権限の後方互換シード。
-
-    従来はメトリクス閲覧が server.settings.read に含まれていたため、既存ユーザーが
-    突然閲覧できなくならないよう「server.settings.read または menu.metrics.read を
-    保持するロール」に対し、server.metrics.read が未紐付けなら自動で付与する (冪等)。
-    新規デプロイでも同一処理で自然に付与される。
+    """
+    EN: Seed metrics read permission assignments for backwards compatibility with legacy scopes.
+    JA: 以前の仕様との後方互換性のためメトリクス閲覧権限の割り当てをシード投入する。
     """
     await seed_initial_permissions(db)
     metrics_perm = (
@@ -1330,13 +1270,9 @@ async def seed_metrics_read_compatibility(db: AsyncSession) -> None:
 
 
 async def seed_metrics_export_permissions_compatibility(db: AsyncSession) -> None:
-    """[第5回追加: 監査 Phase4] メトリクス拡張権限の後方互換シード (冪等)。
-
-    従来のメトリクス閲覧権限 (server.metrics.read) を持つロールに対し、
-    読み取り系の拡張 (server.metrics.export) を自動付与し、既存運用者が
-    エクスポートを利用できなくなる事態を防ぐ。
-    書き込み系 (server.metrics.write) と共有 (metrics.view.share) は
-    自動付与しない (安全側: 明示的な付与のみ)。
+    """
+    EN: Seed telemetry export permissions compatibility for roles with telemetry read rights idempotently.
+    JA: テレメトリ閲覧権限を持つロールへエクスポート権限を冪等に後方互換シード付与する。
     """
     await seed_initial_permissions(db)
     export_perm = (
@@ -1370,13 +1306,9 @@ async def seed_metrics_export_permissions_compatibility(db: AsyncSession) -> Non
 
 
 async def seed_alert_permissions_compatibility(db: AsyncSession) -> None:
-    """[第4回追加: 監査 Phase2] アラート運用権限の後方互換シード (冪等)。
-
-    従来メトリクス閲覧権限 (server.metrics.read / menu.metrics.read) を持つロールに
-    アラート「閲覧系」権限 (menu.alerts.read / alert.rule.read / alert.incident.read)
-    が未紐付けなら自動付与し、既存運用者が画面を見失わないようにする。
-    書き込み系 (alert.rule.write / alert.incident.update / alert.action.*) は
-    自動付与しない (安全側: 明示的な付与のみ)。
+    """
+    EN: Seed alert read permissions compatibility for roles with telemetry read rights idempotently.
+    JA: テレメトリ閲覧権限を持つロールへアラート閲覧系権限を冪等に後方互換シード付与する。
     """
     await seed_initial_permissions(db)
     read_keys = ("menu.alerts.read", "alert.rule.read", "alert.incident.read")

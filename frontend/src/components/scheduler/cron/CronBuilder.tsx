@@ -1,14 +1,10 @@
-/**
- * Cron GUI ビルダー本体。簡単指定 / 詳細指定 / 直接入力タブを切り替える。
- * 自然文プレビュー はバックエンド (/scheduler/cron/preview) で算出する。
- *
- * [Fix ④] 旧実装ではこのカード内にも「次回実行予定」を表示していたため、
- *         右側の SchedulerPreviewPanel と二重表示になっていた。
- *         次回実行予定の責務は SchedulerPreviewPanel に一本化し、
- *         本カードでは Cron 式 + 自然文 (プレビュー説明) のみを表示する。
- *         Cron 式 / 自然文 / 次回実行予定 のいずれの情報も UI 全体としては失っていない。
- */
 'use client'
+
+/**
+ * EN: Cron GUI builder switching between easy presets, advanced fields, and direct expression editing.
+ * JA: 簡単プリセット、詳細フィールド、および直接入力を切り替える Cron GUI ビルダー。
+ */
+
 import { useEffect, useMemo, useState } from 'react'
 import { useI18n } from '@/contexts/I18nContext'
 import { schedulerApi } from '@/lib/api'

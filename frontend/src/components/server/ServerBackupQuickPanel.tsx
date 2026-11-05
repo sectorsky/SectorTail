@@ -1,4 +1,10 @@
 'use client'
+
+/**
+ * EN: Quick backup management panel on server detail view for listing and manual backup execution.
+ * JA: サーバー詳細画面においてバックアップ一覧表示および手動実行を提供するクイックパネル。
+ */
+
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { AnimatePresence, motion } from 'framer-motion'
@@ -25,7 +31,7 @@ export default function ServerBackupQuickPanel({ backups, creatingBackup, loadin
   const [profiles, setProfiles] = useState<BackupProfile[]>([])
   const [showModal, setShowModal] = useState(false)
   const hasProfiles = useMemo(() => profiles.length > 0, [profiles])
-  // 修正: 全体設定のタイムゾーンを使って日付を表示する。
+  // EN: Formats timestamps according to application timezone setting. JA: 全体設定のタイムゾーンに従って日時を書式化。
   const { formatDateTZ } = useAppSettings()
 
   const openModal = async () => {

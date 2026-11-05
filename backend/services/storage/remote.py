@@ -1,39 +1,6 @@
 """
-ファイル転送プロトコル系アダプタ (FTP / FTPS / SFTP / SMB/CIFS)。
-
-- ディレクトリ列挙（ファイルマネージャー風 UI 用）
-- アップロード
-- 接続確認
-- SFTP の秘密鍵認証 / passphrase / Host Key 検証
-- FTPS の Explicit / Implicit / TLS 証明書検証
-
-修正 (不具合 ⑥):
-  各アダプタで「接続確認は成功するが実保存が完了しない」ケースを潰すため、
-  upload_file 内で必ず以下の post-upload 検証を行う。
-    1. リモートサイズ取得 (stat / size)
-    2. ローカルサイズと一致確認
-    3. 不一致の場合は `UploadResult(success=False, ...)` を返す
-       (旧実装: success=True, verified=False を返していたため、上位は
-        「成功扱い」で通知してしまっていた → 不具合 ⑥ の根本原因)
-  特に SMB は smbclient.register_session のセッション再利用や、書き込み権限が
-  無いシェアでも listdir は通るケースを想定する。
-
-追加修正 (SMB/CIFS 実保存バグ):
-  ブラウザ UI ( DestinationBrowserModal ) で SMB のフォルダを選択すると、
-  `entries[].path` には UNC 形式の絶対パス (例: \\\\server\\share\\sub) が入って返り、
-  そのまま `target.remote_path` に保存されてしまっていた。
-  従来の `_smb_path()` は `remote_path.strip("\\")` した結果を素朴に
-  `\\\\server\\share` の後ろに連結していたため、保存時のパスが
-  `\\\\server\\share\\server\\share\\sub\\file.zip` のように
-  サーバー名/シェア名が二重連結された無効 UNC になり、makedirs/open_file が
-  失敗していた (= 接続テストは通っても実保存だけ失敗する症状の本体)。
-  → `_smb_path()` 側で remote_path に含まれる先頭の `\\\\server\\share` を
-     除去し、share 配下の相対パスのみに正規化する。
-
-  さらに、FTP / SFTP でも同様の症状を予防するため、
-  remote_path が絶対パス (先頭 `/`) で来た場合に `client.cwd("/")`
-  → 部分 cwd を行うようにし、ログイン時 cwd を起点とする相対走査の
-  暗黙仮定をやめる。
+EN: File transfer protocol storage adapters (FTP, FTPS, SFTP, SMB/CIFS).
+JA: ファイル転送プロトコル系ストレージアダプタ（FTP、FTPS、SFTP、SMB/CIFS）。
 """
 
 from __future__ import annotations
@@ -142,18 +109,9 @@ class FtpStorageAdapter(BaseStorageAdapter):
         return BrowseResult(current=target, parent=parent, entries=entries)
 
     def store_binary(self, file_path: str) -> tuple[str, int]:
-        """ファイルを送信し、(URI, リモートサイズ) を返す。
-
-        修正 (不具合 ⑥):
-          リモートサイズ取得は post-upload 検証用に必須。
-          取得失敗時は明示的に例外を投げ、呼び出し元で `success=False` 扱いにさせる。
-
-        追加修正 (実保存バグ):
-          remote_path が `/srv/backups` のように先頭 `/` の絶対パスで
-          指定された場合、従来は `.strip("/")` してから 1 階層ずつ cwd していたため、
-          ログイン時 cwd を起点とする相対パスで解釈されてしまい、
-          ユーザー想定と異なる場所に保存されたり、書き込み失敗を起こしていた。
-          → 先頭が `/` なら一度 `cwd("/")` してから階層を辿る。
+        """
+        EN: Upload binary file over FTP/FTPS and verify uploaded file size.
+        JA: FTP/FTPS経由でバイナリファイルをアップロードし、リモートのファイルサイズを検証する。
         """
         raw_remote = self.remote_path or ""
         is_absolute = raw_remote.startswith("/")
@@ -199,8 +157,7 @@ class FtpStorageAdapter(BaseStorageAdapter):
             location, remote_size = await asyncio.to_thread(self.store_binary, file_path)
         except Exception as exc:  # noqa: BLE001
             return UploadResult(False, "", False, f"{self.storage_type} upload error: {exc}")
-        # 修正 (不具合 ⑥):
-        #   サイズ不明 (-1) も含め、ローカルサイズと一致しなければ失敗扱い。
+        #         #   サイズ不明 (-1) も含め、ローカルサイズと一致しなければ失敗扱い。
         if remote_size < 0:
             return UploadResult(
                 False,
@@ -340,8 +297,7 @@ class SftpStorageAdapter(BaseStorageAdapter):
     async def upload_file(self, file_path: str, md5: str, sha256: str) -> UploadResult:
         local_size = os.path.getsize(file_path)
         conn = await self._connect()
-        # 追加修正 (実保存バグ予防):
-        #   remote_path が絶対パス ("/srv/backups") で指定された場合は、
+        #         #   remote_path が絶対パス ("/srv/backups") で指定された場合は、
         #   asyncssh.SFTPClient の CWD (デフォルトはユーザー home) を起点とする
         #   相対パスとして解釈させると意図したディレクトリに保存されない。
         #   ここでは絶対パスの場合 leading "/" を保ったまま mkdir / put する。
@@ -365,7 +321,7 @@ class SftpStorageAdapter(BaseStorageAdapter):
                 else:
                     remote_file = os.path.basename(file_path)
                 await sftp.put(file_path, remote_file)
-                # 修正 (不具合 ⑥): post-upload に存在確認 + サイズ確認。
+                # post-upload に存在確認 + サイズ確認。
                 attr = await sftp.stat(remote_file)
                 size = int(attr.size or 0)
         except Exception as exc:  # noqa: BLE001
@@ -402,16 +358,9 @@ class SmbStorageAdapter(BaseStorageAdapter):
     required_credentials: tuple[str, ...] = ("server", "share")
 
     def _register(self) -> None:
-        """SMB セッションを (再)登録する。
-
-        修正 (不具合 ⑥):
-          smbprotocol の register_session は同一サーバーへの session を
-          プロセス内でキャッシュする。test_connection の直後に異なる
-          credentials で upload_file を呼ばれるとキャッシュが残ったままになり、
-          意図しない (古い) 接続で書き込みが行われたり、無権限で silently
-          失敗するケースがあった。
-          本実装では `connection_cache=None` を毎回付与する強引な手は使わず、
-          確実に毎回 `register_session` を呼ぶことで認証情報を上書きする。
+        """
+        EN: Register or re-register an authenticated SMB session.
+        JA: 認証済みのSMBセッションを登録または再登録する。
         """
         import smbclient
 
@@ -423,24 +372,9 @@ class SmbStorageAdapter(BaseStorageAdapter):
         )
 
     def _smb_path(self, sub_path: str = "") -> str:
-        """`\\\\<server>\\<share>\\<rel...>` 形式の UNC パスを安全に組み立てる。
-
-        追加修正 (SMB/CIFS 実保存バグ):
-          UI のフォルダブラウザは `entries[].path` に UNC 絶対パス
-          (例: `\\\\server\\share\\sub`) を返してくる。
-          ユーザーがそれを「このフォルダを使う」で確定すると、
-          `target.remote_path` に UNC がそのまま保存される。
-          旧実装はこの UNC を strip("\\") するだけだったため、
-          結果として `\\\\<server>\\<share>\\<server>\\<share>\\<sub>\\<file>`
-          のようにサーバー名 / シェア名が二重連結された不正パスが生成され、
-          `smbclient.makedirs` / `smbclient.open_file` がエラーになって
-          実保存が失敗していた。 (接続確認は remote_path が空の状態で行われると
-          通ってしまうため、テストは成功・実保存は失敗、という現象だった。)
-
-          本修正では、remote_path 先頭の `\\\\<server>\\<share>` を取り除き、
-          share 配下の相対パスだけに正規化してから合成する。
-          異なる server/share の UNC が紛れ込んだ場合 (例: 設定保存後に
-          server/share を変更した) も、share より上位の部分は安全に捨てる。
+        """
+        EN: Construct a normalized UNC path safely without duplicate server or share prefixes.
+        JA: サーバー名や共有名の重複を排除して正規化されたUNCパスを安全に構築する。
         """
         share = self.credentials["share"]
         server = self.credentials["server"]
@@ -558,7 +492,7 @@ class SmbStorageAdapter(BaseStorageAdapter):
                 dst.write(chunk)
                 bytes_written += len(chunk)
 
-        # 修正 (不具合 ⑥): 書き込み直後に必ずサーバーから stat を取って実体確認。
+        # 書き込み直後に必ずサーバーから stat を取って実体確認。
         try:
             st = smbclient.stat(remote)
             stat_size = int(st.st_size)

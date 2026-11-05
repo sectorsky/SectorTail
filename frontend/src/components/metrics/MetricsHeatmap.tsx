@@ -1,18 +1,18 @@
 'use client'
+
+/**
+ * EN: Day-of-week by hour activity heatmap visualizing player traffic density and resource load patterns.
+ * JA: 曜日×時間帯別のプレイヤー滞在密度および負荷傾向を可視化するアクティビティヒートマップ。
+ */
+
 import { useMemo } from 'react'
 import type { Heatmap, HeatmapField } from '@/types'
 import { formatByUnit, type MetricUnit } from '@/lib/metricsFormat'
 import { DESIGN_HEX } from '@/lib/designTokens'
 
 /**
- * [第3回追加: 改修2] 曜日×時間帯ヒートマップ。
- *
- * - 指標 (プレイヤー数 / CPU負荷 / TPS / MSPT / tick lag) を選択可能。
- * - バックエンド集計は UTC バケット。ローカル TZ への再分類は行わず、
- *   表示タイムゾーンを明示する (DST ポリシーは改修レポート §2 改修2)。
- * - セル色は avg を max_value で正規化。色だけに依存しないよう、
- *   ホバー/フォーカスで数値ツールチップと aria-label を提供する。
- * - 観測の無いセルは null (グレー) として「欠測」を視覚的に示す。
+ * EN: Day-of-week by hour activity heatmap normalizing metric averages.
+ * JA: 指標平均値を正規化表示する曜日×時間帯アクティビティヒートマップ。
  */
 
 interface Props {
@@ -20,8 +20,10 @@ interface Props {
   field: HeatmapField
   timezone: string
   t: (key: string, params?: Record<string, string | number>) => string
-  /** [TSK-03] 期間取得上限 (5000 件) 到達時の切り捨て警告表示フラグ。
-      analytics 画面の summary.data_quality.truncated から伝播される。 */
+  /**
+   * EN: Warning flag indicating server-side query sampling limit was reached.
+   * JA: サーバー側クエリ取得件数上限に達したことを示す警告フラグ。
+   */
   truncated?: boolean
 }
 
@@ -96,8 +98,7 @@ export default function MetricsHeatmap({ data, field, timezone, t, truncated = f
           {t('analytics.dq_measured', { measured: data.measured_count, missing: data.missing_count })}
         </span>
       </div>
-      {/* [TSK-03] 各セルの実測/欠測が「期間内のサンプル件数」であることの補足注記と、
-          期間取得上限到達時の切り捨て警告 (dq_truncated) を KPI カード側と同等に表示する */}
+      {/* EN: Heatmap data quality note and sample count breakdown. JA: ヒートマップデータ品質注記およびサンプル内訳。 */}
       <div className="mt-1 text-[10px] font-semibold text-gray-400">
         {t('analytics.heatmap_dq_note')}
       </div>

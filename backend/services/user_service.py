@@ -1,24 +1,6 @@
-"""[今回追加] ユーザー管理共通サービス。
-
-権限レベル (permission_level) に基づく編集可否判定、最後の管理者保護、
-セッション失効など、将来の権限委譲 / 個別権限でも再利用できる共通判定を
-API ルータから切り離して集約する。API 直接実行でも本サービス経由で
-同じ制約が必ず効く。
-
-権限モデル:
-  - permission_level は 1..100 の整数。小さいほど強い。
-  - [今回改修] システム初期 admin (自動作成される username=="admin") は
-    「スーパーユーザー」として全ての権限を無条件に持ち、編集 / 無効化 / 削除 /
-    MFA 運用区分変更 / MFA 強制解除などあらゆる管理操作の対象外とする。
-  - admin (role == "admin") は permission_level に関係なく最上位の特権。
-  - 非 admin は admin を編集 / 削除 / パスワード変更できない。
-  - 自分より強い (小さい permission_level の) 相手は編集できない。
-  - [今回改修] admin 同士は「初期 admin 自身が作った別の admin」→ その admin
-    のみ編集可能とし、その反対方向は不可とする (is_superuser_admin 参照)。
-    それ以外の同一権限レベルのユーザーは自分自身を含めて一切編集不可とする
-    (編集可能な対象は自分より権限レベルが低いユーザーのみ)。
-    本制御はユーザー基本情報の編集・権限設定・権限レベル変更を含む全ての
-    ユーザー管理操作に適用される (ALLOW_SAME_LEVEL_EDIT = False で明文化)。
+"""
+EN: User management service providing permission hierarchy validation, protection rules, and credential checks.
+JA: 権限階層バリデーション、保護ルール、および認証情報検証を提供するユーザー管理共通サービス。
 """
 
 import re
@@ -32,8 +14,8 @@ PERMISSION_MIN = 1
 PERMISSION_MAX = 100
 DEFAULT_USER_PERMISSION = 100  # 非 admin ユーザーの既定
 ADMIN_PERMISSION = 1  # 既存 admin へのマイグレーション用
-ALLOW_SAME_LEVEL_EDIT = False  # [今回改修] 同一レベルは自身を含め一切編集不可
-# [今回改修] システム初期管理者 (自動作成される唯一のスーパーユーザー)。
+ALLOW_SAME_LEVEL_EDIT = False  # 同一レベルは自身を含め一切編集不可
+# システム初期管理者 (自動作成される唯一のスーパーユーザー)。
 # このユーザー名は database.create_default_admin が自動作成する。
 SUPERUSER_USERNAME = "admin"
 
@@ -57,7 +39,10 @@ PASSWORD_COMMON_BLOCKLIST = {
 
 
 def effective_rank(user: User) -> int:
-    """小さいほど強い権威ランク。admin は常に 0 (permission_level より上位)。"""
+    """
+    EN: Return numeric authority rank where lower value indicates higher privilege (admin is 0).
+    JA: 権威ランク数値を返す（数値が小さいほど上位権限、admin は常に 0）。
+    """
     if getattr(user, "role", "user") == "admin":
         return 0
     level = getattr(user, "permission_level", None)
@@ -71,37 +56,26 @@ def is_admin(user: User) -> bool:
 
 
 def is_superuser_admin(user: User) -> bool:
-    """[今回改修] システム初期 admin (自動作成された唯一の特別ユーザー) か。
-
-    ・全ての権限を無条件に持つ (permission_service 側でも権限キー集合の
-      評価をバイパスして全許可する)。
-    ・他のユーザー (後から追加された admin を含む) からの編集 / 無効化 /
-      削除 / MFA 運用区分変更 / MFA 強制解除の対象にならない。
-    ・初期 admin が追加した別の admin ユーザーは初期 admin から編集できるが、
-      その反対 (追加 admin → 初期 admin) は不可。
+    """
+    EN: Determine whether user is the system initial superuser administrator.
+    JA: ユーザーがシステム初期作成のスーパーユーザー管理者であるかを判定する。
     """
     return getattr(user, "username", "") == SUPERUSER_USERNAME and is_admin(user)
 
 
 def can_edit(actor: User, target: User) -> bool:
-    """actor が target の属性を編集できるか (削除・パスワード変更にも適用)。
-
-    仕様 [今回改修]:
-      - 自分自身は一切編集できない (同一権限レベル扱いのため)。
-      - 非 admin は admin を編集できない。
-      - admin 同士 (同一権限レベル) も相互に編集不可
-        (最後の管理者保護は別関数で担保)。
-      - 非 admin 同士は「自分より強い相手」「同一レベルの相手」は編集不可。
-      - 編集可能なのは自分より権限レベルが低い (数値が大きい) ユーザーのみ。
+    """
+    EN: Determine whether actor has permission to modify target user attributes.
+    JA: 実行者が対象ユーザーの属性を編集可能であるかを判定する。
     """
     # 同一レベル (自分自身を含む) は一切編集不可。
     if target.id == actor.id:
         return False
-    # [今回改修] 初期 admin (スーパーユーザー) は他の誰からも編集できない。
+    # 初期 admin (スーパーユーザー) は他の誰からも編集できない。
     if is_superuser_admin(target):
         return False
     if is_admin(actor):
-        # [今回改修] 初期 admin が追加した別の admin ユーザーは編集可能。
+        # 初期 admin が追加した別の admin ユーザーは編集可能。
         # 反対方向は上の is_superuser_admin(target) ガードで常に不可。
         # 追加 admin 同士 (どちらもスーパーユーザーでない) は相互編集不可。
         return is_superuser_admin(actor) or not is_admin(target)
@@ -116,19 +90,17 @@ def can_edit(actor: User, target: User) -> bool:
 
 
 def can_manage_lower_level(actor: User, target: User) -> bool:
-    """[今回追加] 「自分より権限レベルが低いユーザーのみ」True を返す。
-
-    MFA 運用区分の変更 (3.3) や MFA 強制解除 (7.2) など、
-    同一レベルの admin 同士でも許可しない操作に使用する。
-    自分自身は常に False (自己操作は別ポリシーで制御する)。
+    """
+    EN: Check whether actor has strictly higher permission level than target.
+    JA: 実行者の権限レベルが対象ユーザーより真に高いか（下位レベルか）を判定する。
     """
     if target.id == actor.id:
         return False
-    # [今回改修] 初期 admin は MFA 運用区分変更 / 強制解除の対象にできない
+    # 初期 admin は MFA 運用区分変更 / 強制解除の対象にできない
     # (全ての権限を無条件に持つ特別ユーザー保護の一環)。
     if is_superuser_admin(target):
         return False
-    # [今回改修] 初期 admin からは追加した別の admin も管理できる
+    # 初期 admin からは追加した別の admin も管理できる
     # (can_edit と同じ非対称ルール)。
     if is_superuser_admin(actor):
         return True
@@ -143,15 +115,21 @@ async def count_admins(db: AsyncSession, only_active: bool = True) -> int:
 
 
 async def is_last_active_admin(db: AsyncSession, user: User) -> bool:
-    """そのユーザーが「最後のアクティブな admin」か。"""
+    """
+    EN: Check whether specified user is the sole remaining active administrator.
+    JA: 指定されたユーザーが最後のアクティブな管理者であるかを判定する。
+    """
     if not is_admin(user) or not user.is_active:
         return False
     return await count_admins(db, only_active=True) <= 1
 
 
 async def can_delete(actor: User, target: User, db: AsyncSession) -> tuple[bool, str | None]:
-    """削除可否。i18n キー (または None) を返す。"""
-    # [今回改修] 初期 admin (スーパーユーザー) は削除不可 (従来はルータ側で
+    """
+    EN: Validate whether actor can delete target user, returning rejection reason key or None.
+    JA: 実行者が対象ユーザーを削除可能か検証し、拒否理由 i18n キー（または None）を返す。
+    """
+    # 初期 admin (スーパーユーザー) は削除不可 (従来はルータ側で
     # username ハードコード比較していたものをサービス層に集約)。
     if is_superuser_admin(target):
         return False, "users.error_cannot_delete_admin"
@@ -165,7 +143,10 @@ async def can_delete(actor: User, target: User, db: AsyncSession) -> tuple[bool,
 
 
 async def can_disable(actor: User, target: User, db: AsyncSession) -> tuple[bool, str | None]:
-    """無効化可否。自己無効化と最後の admin 消失を防ぐ。"""
+    """
+    EN: Validate whether actor can disable target user, preventing self-disabling and last admin loss.
+    JA: 実行者が対象ユーザーを無効化可能か検証し、自己無効化や最後の管理者の消失を防ぐ。
+    """
     if target.id == actor.id:
         return False, "users.error_cannot_self_disable"
     if not can_edit(actor, target):
@@ -176,7 +157,10 @@ async def can_disable(actor: User, target: User, db: AsyncSession) -> tuple[bool
 
 
 def can_change_role(actor: User, target: User, new_role: str) -> tuple[bool, str | None]:
-    """管理区分 (role) 変更可否。自己の admin 剥奪は禁止。"""
+    """
+    EN: Validate whether actor can change role of target user, preventing self-demotion.
+    JA: 実行者が対象ユーザーのロールを変更可能か検証し、自身の管理者剥奪を防止する。
+    """
     if target.id == actor.id and is_admin(actor) and new_role != "admin":
         return False, "users.error_cannot_self_demote"
     if not can_edit(actor, target):
@@ -185,7 +169,10 @@ def can_change_role(actor: User, target: User, new_role: str) -> tuple[bool, str
 
 
 def validate_permission_level(level: int) -> int | None:
-    """permission_level の範囲検証。不正なら i18n キーを返す。"""
+    """
+    EN: Validate that permission level is within permitted integer bounds [0, 100].
+    JA: 権限レベルが許可範囲 [0, 100] 内の整数値であることを検証する。
+    """
     if not isinstance(level, int) or isinstance(level, bool):
         return "users.error_invalid_permission"
     if level < PERMISSION_MIN or level > PERMISSION_MAX:
@@ -194,7 +181,10 @@ def validate_permission_level(level: int) -> int | None:
 
 
 def validate_password_strength(password: str) -> str | None:
-    """パスワード強度の最低限検証。最初に違反した i18n キー (または None)。"""
+    """
+    EN: Validate password complexity against security policy requirements.
+    JA: セキュリティポリシー要件に従ってパスワード強度を検証する。
+    """
     if len(password) < PASSWORD_MIN_LENGTH:
         return "users.error_password_too_short"
     if len(password) > PASSWORD_MAX_LENGTH:
@@ -206,6 +196,6 @@ def validate_password_strength(password: str) -> str | None:
     return None
 
 
-# [今回改修] can_manage_server_scopes は廃止。
+# can_manage_server_scopes は廃止。
 # ユーザー単位スコープ (allowed_servers) の廃止に伴い、
 # 「アクセス可能なサーバー」はロール単位のみで管理する。

@@ -1,12 +1,6 @@
-"""[今回追加: 監査 F-17/F-41/F-42] プライバシー配慮型プレイヤー詳細分析および
-マルチテナント組織集計 API の単体テスト。
-
-- ソルト付き SHA-256 不可逆ハッシュ化・平文非保存の検証
-- ソルト再生成による過去データとの遮断 (即時完全匿名化・リセット)
-- プライバシー同意ゲート撤廃後の常時有効化契約 (TSK-01) の検証
-- 初回 vs リピーター比率・平均滞在時間・UU 集計ロジックの検証
-- filter_metrics_readable によるサーバースコープ二重評価と存在秘匿の検証
-- 保持期限超過データの自動削除 logic の検証
+"""
+EN: Tests for privacy-preserving player detail analytics, salted hashing, and multi-tenant summaries.
+JA: プライバシー配慮型プレイヤー詳細分析、ソルト付きハッシュ化、およびマルチテナント集約のテスト。
 """
 
 import hashlib
@@ -19,10 +13,16 @@ from sqlalchemy import column as sa_column
 
 
 class TestPlayerPrivacyAndHashing(unittest.TestCase):
-    """F-17/F-42: 不可逆ハッシュ化とソルト管理のテスト"""
+    """
+    EN: Test suite for irreversible salted player hashing and salt rotation.
+    JA: 不可逆ソルト付きプレイヤーハッシュ化およびソルトローテーションのテストスイート。
+    """
 
     def test_salted_hash_irreversibility(self):
-        """ソルト付きハッシュが64文字の16進数であり、平文を含まないこと"""
+        """
+        EN: Verify that salted hashes produce 64-character hex strings without plaintext.
+        JA: ソルト付きハッシュが平文を含まない64文字の16進数文字列であることを検証する。
+        """
         player = "Notch"
         salt = "a1b2c3d4e5f67890" * 2
         h = player_presence.hash_player_name(player, salt)
@@ -36,7 +36,10 @@ class TestPlayerPrivacyAndHashing(unittest.TestCase):
         self.assertNotIn(player.lower(), h)
 
     def test_different_salts_produce_different_hashes(self):
-        """同一プレイヤー名でもソルトが異なれば全く異なるハッシュになること"""
+        """
+        EN: Verify that different salts produce distinct hashes for the same player name.
+        JA: 同一プレイヤー名でも異なるソルトでは完全に異なるハッシュが生成されることを検証する。
+        """
         player = "Alex"
         salt1 = "salt_alpha_12345678901234567890"
         salt2 = "salt_beta__12345678901234567890"
@@ -47,7 +50,10 @@ class TestPlayerPrivacyAndHashing(unittest.TestCase):
         self.assertNotEqual(h1, h2)
 
     def test_salt_rotation_severs_correlation(self):
-        """ソルト再生成により同一プレイヤーの過去ハッシュと新規ハッシュが突合不能になること (即時完全匿名化)"""
+        """
+        EN: Verify that salt rotation severs correlation between old and new sessions.
+        JA: ソルト再生成により過去と新規のセッション突合が不可能になることを検証する。
+        """
         player = "Steve"
         old_salt = "old_salt_secret_11111111111111"
         new_salt = "new_salt_secret_22222222222222"
@@ -63,14 +69,20 @@ class TestPlayerPrivacyAndHashing(unittest.TestCase):
         )
 
     def test_whitespace_normalization(self):
-        """プレイヤー名の前後の余白が正規化されてハッシュ化されること"""
+        """
+        EN: Verify that whitespace around player names is normalized prior to hashing.
+        JA: ハッシュ化前にプレイヤー名の前後の空白が正規化されることを検証する。
+        """
         salt = "common_salt_test_12345678901234"
         h1 = player_presence.hash_player_name("PlayerOne", salt)
         h2 = player_presence.hash_player_name("  PlayerOne  ", salt)
         self.assertEqual(h1, h2)
 
     def test_in_memory_presence_reset(self):
-        """インメモリ一時スナップショットの登録とリセット動作"""
+        """
+        EN: Verify registration and reset lifecycle of in-memory presence snapshots.
+        JA: インメモリ一時スナップショットの登録とリセット動作を検証する。
+        """
         sid = "server-test-1"
         player_presence.reset(sid)
         self.assertEqual(player_presence.unique_count(sid), 0)
@@ -87,10 +99,16 @@ class TestPlayerPrivacyAndHashing(unittest.TestCase):
 
 
 class TestDetailConsentAndPersistence(unittest.IsolatedAsyncioTestCase):
-    """F-17/F-42: 同意管理と永続化処理のテスト"""
+    """
+    EN: Test suite for detail analytics consent management and persistence.
+    JA: 詳細分析の同意管理および永続化処理のテストスイート。
+    """
 
     async def test_detail_disabled_by_default_does_not_persist(self):
-        """詳細収集が無効 (未同意) の場合、DBへのハッシュ保存が一切行われないこと"""
+        """
+        EN: Verify that hashes are not persisted when detail analytics is disabled.
+        JA: 詳細収集が無効な場合にDBへのハッシュ保存が行われないことを検証する。
+        """
         db = AsyncMock()
         sid = "server-opt-out"
 
@@ -103,7 +121,10 @@ class TestDetailConsentAndPersistence(unittest.IsolatedAsyncioTestCase):
             db.commit.assert_not_called()
 
     async def test_detail_enabled_persists_hashes_only(self):
-        """詳細収集が有効な場合、ソルト付きハッシュのみが保存され平文は保存されないこと"""
+        """
+        EN: Verify that only salted hashes and no plaintext player names are persisted.
+        JA: 詳細収集が有効な場合にソルト付きハッシュのみが保存され平文が残らないことを検証する。
+        """
         db = AsyncMock()
         sid = "server-opt-in"
         test_salt = "mock_secure_salt_value_12345678"
@@ -140,12 +161,16 @@ class TestDetailConsentAndPersistence(unittest.IsolatedAsyncioTestCase):
 
 
 class TestMetricsPlayerDetailAnalytics(unittest.IsolatedAsyncioTestCase):
-    """F-17: 初回 vs リピーター・UU・滞在時間集計のテスト"""
+    """
+    EN: Test suite for first-time vs returning players, UU, and session durations.
+    JA: 初回 vs リピーター、UU数、および滞在時間集計のテストスイート。
+    """
 
     async def test_always_enabled_returns_detail_schema(self):
-        """[TSK-07] 常時有効化後の契約: 同意状態に関わらず
-        detailed_analytics_enabled: True / consent_required: False で
-        詳細集計スキーマが返ること (空スキーマ早期 return は廃止)"""
+        """
+        EN: Verify detail schema response contract under default analytics configuration.
+        JA: 常時有効化設定における詳細分析スキーマのレスポンス契約を検証する。
+        """
         from services import metrics_player_analysis
 
         db = AsyncMock()
@@ -170,7 +195,7 @@ class TestMetricsPlayerDetailAnalytics(unittest.IsolatedAsyncioTestCase):
             empty_rows,  # 期間内全サンプル (滞在時間用)
         ]
 
-        # [TSK-07] SQL 集約 (count(distinct) / min / strftime GROUP BY) を
+        # [] SQL 集約 (count(distinct) / min / strftime GROUP BY) を
         # 通すため、裸のモックではなく SQLAlchemy の column() を使う
         # (ステートメント構築は実物、実行は db.execute のモックが担う)。
         class MockPlayerSessionHash:
@@ -194,13 +219,19 @@ class TestMetricsPlayerDetailAnalytics(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(res["returning_players_count"], 0)
 
     async def test_is_detail_enabled_is_always_true(self):
-        """[TSK-07] is_detail_enabled() が常に True を返すこと (TSK-01 の常時有効化)"""
+        """
+        EN: Verify that is_detail_enabled consistently returns True.
+        JA: is_detail_enabledが常にTrueを返すことを検証する。
+        """
         db = AsyncMock()
         self.assertTrue(await player_presence.is_detail_enabled(db, "server-any-1"))
         self.assertTrue(await player_presence.is_detail_enabled(db, "server-any-2"))
 
     async def test_new_vs_returning_ratio_calculation(self):
-        """期間前の履歴有無により初回プレイヤーとリピーターが正確に分類されること"""
+        """
+        EN: Verify accurate categorization of new and returning players based on prior history.
+        JA: 期間前の履歴有無に基づいて初回プレイヤーとリピーターが正確に分類されることを検証する。
+        """
         from services import metrics_player_analysis
 
         db = AsyncMock()
@@ -227,7 +258,7 @@ class TestMetricsPlayerDetailAnalytics(unittest.IsolatedAsyncioTestCase):
         scalar_mock = MagicMock()
         scalar_mock.scalar.side_effect = [5, 10, 20, 3]
 
-        # [TSK-04] 初回出現時刻 (min sampled_at) モック:
+        # [] 初回出現時刻 (min sampled_at) モック:
         # hash_ret は期間前に初出現 (リピーター)、hash_new1/2 は期間内に初出現 (新規)
         min_seen_mock = MagicMock()
         min_seen_mock.all.return_value = [
@@ -254,7 +285,7 @@ class TestMetricsPlayerDetailAnalytics(unittest.IsolatedAsyncioTestCase):
             period_res_mock,  # 期間内全サンプル
         ]
 
-        # [TSK-07] SQL 集約 (count(distinct) / min / strftime GROUP BY) を
+        # [] SQL 集約 (count(distinct) / min / strftime GROUP BY) を
         # 通すため、裸のモックではなく SQLAlchemy の column() を使う
         # (ステートメント構築は実物、実行は db.execute のモックが担う)。
         class MockPlayerSessionHash:
@@ -280,7 +311,7 @@ class TestMetricsPlayerDetailAnalytics(unittest.IsolatedAsyncioTestCase):
             self.assertAlmostEqual(res["new_ratio"], round(2 / 3, 3))
             self.assertIsNotNone(res["avg_playtime_seconds"])
             self.assertGreater(len(res["daily_uu_trend"]), 0)
-            # [TSK-04] 日次推移の新規/リピーター分岐は初出現時刻 (min sampled_at) ベース。
+            # [] 日次推移の新規/リピーター分岐は初出現時刻 (min sampled_at) ベース。
             # hash_ret は期間前初出現のため全日程でリピーター、
             # hash_new1/2 は初出現日のみ新規、翌日以降はリピーターとなる。
             trend = {row["date"]: row for row in res["daily_uu_trend"]}
@@ -293,10 +324,16 @@ class TestMetricsPlayerDetailAnalytics(unittest.IsolatedAsyncioTestCase):
 
 
 class TestMultiTenantOrgSummary(unittest.IsolatedAsyncioTestCase):
-    """F-41: 組織横断メトリクス集計および存在秘匿のテスト"""
+    """
+    EN: Test suite for cross-server organization metrics aggregation and isolation.
+    JA: 組織横断メトリクス集計および存在秘匿のテストスイート。
+    """
 
     async def test_filter_metrics_readable_hides_unauthorized_servers(self):
-        """メトリクス閲覧権限のないサーバーが完全に除外され、存在が秘匿されること"""
+        """
+        EN: Verify that unauthorized servers are strictly hidden from metrics viewing.
+        JA: 閲覧権限のないサーバーがメトリクス閲覧から完全に除外されることを検証する。
+        """
         from services.metrics_permissions import filter_metrics_readable
 
         db = AsyncMock()
@@ -324,7 +361,10 @@ class TestMultiTenantOrgSummary(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("srv-secret-2", readable)
 
     async def test_admin_has_full_access(self):
-        """管理者ロールは全サーバーのメトリクス閲覧が可能であること"""
+        """
+        EN: Verify that admin role has access to view metrics across all servers.
+        JA: 管理者ロールが全サーバーのメトリクス閲覧権限を持つことを検証する。
+        """
         from services.metrics_permissions import filter_metrics_readable
 
         db = AsyncMock()
@@ -337,10 +377,16 @@ class TestMultiTenantOrgSummary(unittest.IsolatedAsyncioTestCase):
 
 
 class TestRetentionCleanupPlayerHash(unittest.TestCase):
-    """F-42: 保持期限自動クリーンアップのテスト"""
+    """
+    EN: Test suite for retention policy automated cleanup of old player hashes.
+    JA: 保持期限切れプレイヤーハッシュの自動クリーンアップテストスイート。
+    """
 
     def test_cutoff_resolution(self):
-        """保持日数が0の場合は無期限保持 (None)、正の整数の場合は過去の cutoff 日時が返ること"""
+        """
+        EN: Verify resolution of retention cutoff datetime strings and indefinite retention.
+        JA: 保持期限カットオフ日時の算出および無期限保持の判定を検証する。
+        """
         from services.metrics_retention import resolve_retention_cutoff
 
         now = datetime(2026, 9, 5, 12, 0, 0, tzinfo=timezone.utc)

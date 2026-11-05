@@ -1,5 +1,6 @@
 """
-Core configuration using pydantic-settings
+EN: Core configuration management using pydantic-settings.
+JA: pydantic-settings を使用したコア設定管理モジュール。
 """
 
 import json
@@ -10,32 +11,55 @@ from typing import Any, ClassVar, List, Union
 from pydantic import BaseModel, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-# プロジェクトルート直下の絶対パス (core/config.py の 2 階層上)
+# EN: Absolute path to the repository root directory (two levels above backend/core/config.py).
+# JA: リポジトリルート直下の絶対パス (backend/core/config.py の2階層上)。
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 
-# .env ファイルへの絶対パス (カレントディレクトリに依存せず常にプロジェクトルートを参照)
+# EN: Absolute path to the .env file (always resolves to repository root regardless of current working directory).
+# JA: .env ファイルへの絶対パス (カレントディレクトリに依存せず常にプロジェクトルートを参照)。
 _ENV_FILE = _PROJECT_ROOT / ".env"
 
-# アプリケーション基本情報およびライセンス情報の正本ファイル (Single Source of Truth)
+# EN: Single Source of Truth file for application identity and license definitions.
+# JA: アプリケーション基本情報およびライセンス情報の正本ファイル (Single Source of Truth)。
 _APP_INFO_FILE = _PROJECT_ROOT / "data" / "app-info.json"
 
 
 class CopyrightConfig(BaseModel):
+    """
+    EN: Schema for application copyright ownership metadata.
+    JA: アプリケーション著作権保有者情報のスキーマ。
+    """
+
     holder: str
     year: int
 
 
 class LocalizedText(BaseModel):
+    """
+    EN: Schema for localized bilingual text strings.
+    JA: 日英2言語のローカライズ文字列スキーマ。
+    """
+
     ja: str
     en: str
 
 
 class LicenseSummary(BaseModel):
+    """
+    EN: Schema for localized license summary descriptions.
+    JA: 日英2言語のライセンス要約記述スキーマ。
+    """
+
     ja: str
     en: str
 
 
 class LicenseConfig(BaseModel):
+    """
+    EN: Schema for software license details and SPDX identifiers.
+    JA: ソフトウェアライセンス詳細およびSPDX識別子のスキーマ。
+    """
+
     spdx: str
     name: str
     name_ja: str
@@ -44,6 +68,11 @@ class LicenseConfig(BaseModel):
 
 
 class AppInfoConfig(BaseModel):
+    """
+    EN: Schema for top-level application identity metadata defined in data/app-info.json.
+    JA: data/app-info.json に定義されたアプリケーション基本識別情報のスキーマ。
+    """
+
     name: str
     version: str
     logo: str
@@ -54,6 +83,10 @@ class AppInfoConfig(BaseModel):
 
 
 def _load_app_info() -> dict[str, Any]:
+    """
+    EN: Load and validate the application info Single Source of Truth file.
+    JA: アプリケーション情報のSSOT (正本) ファイルを読み込み検証する。
+    """
     if not _APP_INFO_FILE.exists():
         raise RuntimeError(f"Required app info file not found: {_APP_INFO_FILE}")
     try:
@@ -75,103 +108,107 @@ APP_VERSION: str = APP_INFO["version"]
 
 
 class Settings(BaseSettings):
-    # Application (APP_NAME は data/app-info.json を正本とし、未設定時は自動補完されます)
+    """
+    EN: Global application settings loaded from environment variables and .env file.
+    JA: 環境変数および .env ファイルから読み込まれるグローバル設定定義。
+    """
+
+    # EN: Application identity (APP_NAME is sourced from data/app-info.json by default).
+    # JA: アプリケーション基本情報 (APP_NAME は data/app-info.json を正本として自動補完)。
     APP_NAME: str = APP_NAME
     APP_HOST: str = "0.0.0.0"
     APP_PORT: int = 11443
     APP_DEBUG: bool = False
 
-    # Security
-    # 本番運用 (APP_DEBUG=false) では既定プレースホルダーのままの起動は拒否されます。
-    # .env で必ず暗号学的に安全なランダム値に上書きしてください。
+    # EN: Security and JWT credentials. Production deployment rejects default placeholders.
+    # JA: セキュリティおよびJWT認証設定。本番運用時は既定プレースホルダーのままの起動を拒否する。
     SECRET_KEY: str = "sectortail-secret-key-please-change-in-production"
     JWT_ALGORITHM: str = "HS256"
     JWT_EXPIRE_MINUTES: int = 1440
 
-    # ProxyHeadersMiddleware の信頼ホスト (X-Forwarded-* を解釈するプロキシの IP をカンマ区切りで指定)
+    # EN: Trusted proxy hosts for ProxyHeadersMiddleware (comma-separated IPs).
+    # JA: ProxyHeadersMiddleware の信頼ホスト (X-Forwarded-* を解釈するプロキシのIPをカンマ区切りで指定)。
     PROXY_TRUSTED_HOSTS: str = "127.0.0.1,::1"
 
-    # MFA (TOTP) / 再認証 / 期限付き権限の自動失効設定
+    # EN: MFA (TOTP), reauthentication, and grant expiration settings.
+    # JA: MFA (TOTP)、再認証、および期限付き権限の自動失効設定。
     MFA_ISSUER_NAME: str = APP_NAME
-    # ログイン第 1 段階 (パスワード成功) 後に発行する MFA 入力待ちトークンの有効分数
     MFA_PENDING_TOKEN_TTL_MINUTES: int = 5
-    # 高危険操作の再認証トークンの有効分数
     REAUTH_TOKEN_TTL_MINUTES: int = 5
-    # 期限付き権限の失効チェック間隔 (秒)
     GRANT_EXPIRY_CHECK_INTERVAL_SECONDS: int = 60
-    # 失効前通知を出す閾値 (分)。この時間以内に失効する grant が通知対象。
     GRANT_EXPIRY_NOTIFY_MINUTES: int = 60
 
-    # Database
+    # EN: Database connection URL.
+    # JA: データベース接続URL。
     DATABASE_URL: str = "sqlite+aiosqlite:///./data/sector_tail.db"
 
-    # CORS 許可オリジン (カンマ区切り文字列またはリスト形式に対応)
+    # EN: Permitted CORS origins (supports list or comma-delimited string).
+    # JA: CORS 許可オリジン (カンマ区切り文字列またはリスト形式に対応)。
     CORS_ORIGINS: Union[str, List[str]] = [
         "http://localhost:3000",
         "http://127.0.0.1:3000",
         "http://localhost:11443",
     ]
 
-    # SFTP
+    # EN: Integrated SFTP server configuration.
+    # JA: 統合SFTPサーバー設定。
     SFTP_PORT: int = 2222
     SFTP_HOST: str = "0.0.0.0"
 
-    # Discord (任意)
+    # EN: Optional Discord bot and webhook integration settings.
+    # JA: 任意のDiscord Bot・Webhook連携設定。
     DISCORD_BOT_TOKEN: str = ""
     DISCORD_GUILD_ID: str = ""
 
-    # CurseForge (任意)
+    # EN: Optional CurseForge Core API key for mod search.
+    # JA: MOD検索用CurseForge Core APIキー (任意)。
     CURSEFORGE_API_KEY: str = ""
 
-    # System Update (プログラム更新・オフライン手動更新)
+    # EN: System update configuration for online releases and offline bundles.
+    # JA: プログラム更新およびオフライン手動更新設定。
     GITHUB_REPO: str = "sectorsky/SectorTail"
     GITHUB_API_BASE_URL: str = "https://api.github.com"
     GITHUB_TOKEN: str = ""
     UPDATE_CHECK_CACHE_TTL: int = 7200
     UPDATE_MAX_ZIP_SIZE_MB: int = 250
 
-    # Paths
+    # EN: File storage paths on host filesystem.
+    # JA: ホストファイルシステム上の保存先ディレクトリパス。
     SERVERS_DIR: str = "./servers"
     BACKUP_DIR: str = "./backups"
     JAVA_DIR: str = "./java_runtimes"
     DATA_DIR: str = "./data"
 
-    # Backup
+    # EN: Backup management limits.
+    # JA: バックアップ保持上限設定。
     BACKUP_MAX_COUNT: int = 10
 
-    # Metrics
+    # EN: Metrics collection and retention configuration.
+    # JA: メトリクス収集間隔および保持日数設定。
     METRICS_INTERVAL_SECONDS: int = 10
     METRICS_RETENTION_DAYS: int = 30
 
-    # サーバーインポート基盤の設定値
-    # アーカイブのチャンクサイズ (バイト)。既定 8MiB
+    # EN: Server import infrastructure settings and safety boundaries.
+    # JA: サーバーインポート基盤の設定値および安全境界閾値。
     IMPORT_CHUNK_SIZE_BYTES: int = 8388608
-    # フォルダアップロードのセッションあたり並列数
     IMPORT_FOLDER_PARALLEL: int = 6
-    # 同時インポートセッション数の上限
     IMPORT_MAX_SESSIONS: int = 3
-    # 展開後の合計サイズ上限 (バイト)。既定 200GB
     IMPORT_MAX_EXTRACT_BYTES: int = 214748364800
-    # 圧縮率異常の検知閾値 (倍)
     IMPORT_MAX_COMPRESSION_RATIO: int = 100
-    # 申告容量に対する超過許容率 (%)
     IMPORT_DECLARE_TOLERANCE_PERCENT: int = 110
-    # 無更新から interrupted 判定までの分数
     IMPORT_INTERRUPT_MINUTES: int = 30
-    # 完了済みセッションの保持日数
     IMPORT_COMPLETED_RETENTION_DAYS: int = 7
-    # インポート GC の実行間隔 (秒)
     IMPORT_GC_INTERVAL_SECONDS: int = 60
-    # 空きポート探索の走査上限
     IMPORT_PORT_SCAN_LIMIT: int = 200
-    # アップロード帯域制限 (バイト/秒)。0 = 無制限
     IMPORT_UPLOAD_RATE_LIMIT_BYTES: int = 0
 
-    # SSL (任意)
+    # EN: Optional SSL/TLS certificate and private key paths.
+    # JA: 任意のSSL/TLS証明書および秘密鍵パス。
     SSL_CERTFILE: str = ""
     SSL_KEYFILE: str = ""
 
-    # Logging (5段階ログレベル制御・ローテーション設定)
+    # EN: Logging level, directory, retention, and max file size configuration.
+    # JA: ロギングレベル、出力先ディレクトリ、保持日数、および最大ファイルサイズ設定。
     LOG_LEVEL: str = Field(default="INFO", validate_default=True)
     LOG_DIR: str = Field(default="logs", validate_default=True)
     LOG_RETENTION_DAYS: int = 14
@@ -194,7 +231,8 @@ class Settings(BaseSettings):
         10: "DEBUG",
     }
 
-    # extra="ignore" により、フロントエンド専用設定などが .env に同居していても安全に読み込みます。
+    # EN: extra="ignore" allows frontend-specific env variables to safely coexist in .env.
+    # JA: extra="ignore" により、フロントエンド専用設定などが .env に同居していても安全に読み込む。
     model_config = SettingsConfigDict(
         env_file=_ENV_FILE,
         env_file_encoding="utf-8-sig",
@@ -274,7 +312,8 @@ class Settings(BaseSettings):
     @field_validator("DATABASE_URL", mode="before")
     @classmethod
     def parse_database_url(cls, v: Any) -> Any:
-        # sqlite:// 形式を非同期ドライバ sqlite+aiosqlite:// に自動正規化
+        # EN: Normalize sqlite:// URLs to use async aiosqlite driver sqlite+aiosqlite://.
+        # JA: sqlite:// 形式を非同期ドライバ sqlite+aiosqlite:// に自動正規化する。
         if isinstance(v, str) and v.startswith("sqlite://") and "+aiosqlite" not in v:
             return v.replace("sqlite://", "sqlite+aiosqlite://", 1)
         if isinstance(v, str) and v.startswith("sqlite+pysqlite://"):
@@ -357,10 +396,12 @@ class Settings(BaseSettings):
             return v.strip()
         return ""
 
-    # 既定 SECRET_KEY
+    # EN: Default insecure SECRET_KEY placeholder.
+    # JA: 既定の安全でない SECRET_KEY プレースホルダー。
     DEFAULT_SECRET_KEY: ClassVar[str] = "sectortail-secret-key-please-change-in-production"
 
-    # 既知のプレースホルダー一覧 (本番起動拒否の判定用)
+    # EN: Known insecure placeholder secrets for rejecting production startup.
+    # JA: 本番起動拒否の判定に用いる既知のプレースホルダー一覧。
     _KNOWN_PLACEHOLDER_SECRETS: ClassVar[set] = {
         "sectortail-secret-key-please-change-in-production",
         "sector-tail-secret-key-please-change-in-production",
@@ -369,7 +410,10 @@ class Settings(BaseSettings):
 
     @property
     def is_default_secret(self) -> bool:
-        """SECRET_KEY が既定値 (プレースホルダー) のままかどうか (本番起動拒否の判定用)。"""
+        """
+        EN: Check if SECRET_KEY remains at an insecure default placeholder.
+        JA: SECRET_KEYが安全でない既定のプレースホルダーのままか判定する。
+        """
         return self.SECRET_KEY in self._KNOWN_PLACEHOLDER_SECRETS
 
 

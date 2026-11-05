@@ -1,12 +1,8 @@
 /**
- * スケジューラ「タスク」タブ拡張 — フロント側タスク定義ヘルパー。
- *
- * [第1回] 分類→タスク→フォーム解決ロジック集約
- * [第2回] show_when による「表示中フィールド集合」の計算 / payload pruning /
- *         簡易設定 / 詳細設定の field 仕分け
- * [第3回] disabled_when 判定ヘルパー追加 / channel_id 連動ロジック追加 /
- *         embed_fields の正規化ヘルパー追加
+ * EN: Client-side task type definitions, parameter schemas, and category catalog for scheduler tasks.
+ * JA: スケジューラタスク種別、パラメータスキーマ、およびカテゴリカタログのフロント側定義。
  */
+
 import type {
   EmbedFieldPair,
   HeaderPair,
@@ -19,7 +15,10 @@ import type {
   TaskFieldDef,
 } from './taskTypes'
 
-/** 既定の共通メタ (バックエンド未取得時のフォールバック)。 */
+/**
+ * EN: Default fallback task metadata when backend definitions are not yet loaded.
+ * JA: バックエンド定義未取得時の既定タスクメタデータフォールバック。
+ */
 export const FALLBACK_TASK_META: TaskCommonMetaDefaults = {
   enabled: true,
   continue_on_failure: false,
@@ -29,7 +28,10 @@ export const FALLBACK_TASK_META: TaskCommonMetaDefaults = {
   label: '',
 }
 
-/** 旧 type 名 → 新 task_type 名のエイリアス (backend と同一)。 */
+/**
+ * EN: Task type legacy alias mapping matching backend resolution specifications.
+ * JA: バックエンド解決仕様と一致するタスク種別の旧エイリアスマッピング。
+ */
 export const TASK_TYPE_ALIASES: Record<string, string> = {
   start: 'server_start',
   stop: 'server_stop',
@@ -226,7 +228,10 @@ export function isShowWhenSatisfied(
   return true
 }
 
-/** [第3回追加] disabled_when は show_when と同形式で評価する。 */
+/**
+ * EN: Evaluate disabled_when conditions using same predicate format as show_when.
+ * JA: show_whenと同一の述語形式でdisabled_when条件を評価する。
+ */
 export function isDisabledWhenSatisfied(
   cond: ShowWhen | undefined,
   params: Record<string, any>,

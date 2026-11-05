@@ -1,23 +1,8 @@
 'use client'
+
 /**
- * バックアップ対象 / 除外対象を選択するファイルマネージャー風ツリー UI。
- *
- * 今回の修正 (不具合 ① / ③ / ④):
- *   ① `session.lock` をツリー上に**一切表示しない** (include / exclude 共通)。
- *      表示だけでなく、子要素数の集計や tri-state 計算からも完全に除外する。
- *   ③ tri-state チェックボックス (parent / child の整合):
- *        - 親をチェック → 配下すべてが選択
- *        - 親を解除   → 配下すべてが解除
- *        - 子の一部のみ選択 / 一部のみ未選択 → 親は indeterminate
- *      内部表現は従来通り `selected: string[]` (= バックエンドが
- *      "ディレクトリパスを含めると配下を全部含める" 仕様であるのを尊重) を保ち、
- *      互換性を壊さない。`loadedMap` に各ディレクトリの直下要素を蓄積し、
- *      それを根拠に「祖先チェック → 兄弟へ展開」操作を行う。
- *   ④ 何も選択していない時、選択モードに応じた「全量バックアップになる」旨の
- *      注意書きを表示する。文言は翻訳キー化。
- *
- * 過去の修正 (維持):
- *   - mode 切替時に再 fetch / 再マウントしない (ちらつき抑止)。
+ * EN: File tree component for selecting included and excluded backup paths with tri-state selection.
+ * JA: 3状態チェックボックスを備えたバックアップ対象および除外対象パス選択ファイルツリーコンポーネント。
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
@@ -27,15 +12,24 @@ import { fileApi } from '@/lib/api'
 import { FileItem } from '@/types'
 import { useI18n } from '@/contexts/I18nContext'
 
-/** 不具合①: バックアップ対象選択 UI で常に隠すファイル名。 */
+/**
+ * EN: File names strictly hidden from backup path selection UI.
+ * JA: バックアップ対象選択 UI から完全に除外・非表示とするファイル名。
+ */
 const HIDDEN_FILE_NAMES = new Set<string>(['session.lock'])
 
-/** UI / 集計から完全に取り除く対象かどうか。 */
+/**
+ * EN: Determines whether a file item is hidden from UI display and calculations.
+ * JA: ファイル項目が UI 表示および集計から除外される対象かを判定します。
+ */
 function isHiddenForBackupTree(item: FileItem): boolean {
   return !item.is_dir && HIDDEN_FILE_NAMES.has(item.name)
 }
 
-/** 表示用フィルタ。`session.lock` を一律で除外する。 */
+/**
+ * EN: Filters out excluded system files such as session.lock from tree items.
+ * JA: session.lock 等のシステムファイルを除外するツリー表示用フィルタ。
+ */
 function visibleItems(items: FileItem[]): FileItem[] {
   return items.filter((it) => !isHiddenForBackupTree(it))
 }
@@ -45,7 +39,10 @@ interface Props {
   mode: 'include' | 'exclude'
   selected: string[]
   onChange: (paths: string[]) => void
-  /** 旧 API 互換のため残置 (本コンポーネントではもう使わない)。 */
+  /**
+   * EN: Optional disabled state.
+   * JA: 無効化状態フラグ。
+   */
   disabled?: boolean
 }
 
@@ -67,13 +64,19 @@ const useTreeCtx = (): TreeCtxValue => {
   return v
 }
 
-/** path が anc の真の子孫かどうか (`/` 区切り)。 */
+/**
+ * EN: Determines whether a path is a strict descendant of an ancestor path.
+ * JA: パスが祖先パスの真の子孫であるかを判定します（'/' 区切り）。
+ */
 function isDescendantOf(path: string, anc: string): boolean {
   if (!anc) return false
   return path.startsWith(anc + '/')
 }
 
-/** 祖先 (anc) を loadedMap を頼りに展開し、target を **除外** した兄弟リストへ置換する。 */
+/**
+ * EN: Expands an ancestor directory into loaded children while excluding target path.
+ * JA: 祖先ディレクトリを展開し、対象パスを除外した兄弟要素リストへと置換します。
+ */
 function expandAncestorExcluding(
   selected: string[],
   ancestorPath: string,
@@ -273,7 +276,7 @@ export default function BackupPathTree(props: Props) {
             {selected.length}
           </span>
         </div>
-        {/* 不具合④: 何も選択されていない時の挙動を明示する */}
+        {/* EN: Clarifies behavior when no paths are explicitly selected. JA: 何も選択されていない場合の動作を明示する注記。 */}
         {selected.length === 0 && (
           <div className="rounded-2xl border border-amber-200/60 bg-amber-50/60 px-3 py-2 text-[11px] font-bold text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
             {emptyHint}

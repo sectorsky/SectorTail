@@ -1,17 +1,8 @@
 /**
- * スケジューラ拡張モデルのフロントエンド型定義。
- * バックエンドの services/scheduler_engine/models.py と対応する。
- *
- * [今回修正]
- *  - ExecutionControl から削除済みフィールド (only_when_idle /
- *    require_user_approval / skip_when_maintenance) を除去。
- *    旧データ互換は migrate.ts で吸収する。
- *  - ConditionKindDef の implementable は互換のため残すが、UI からは参照しない。
- *
- * [第1回タスクタブ拡張]
- *  - SchedulerDefinitions に tasks / task_categories / task_default_meta を追加。
- *    タスク関連の詳細型は ./taskTypes に定義し、本ファイルではそれを参照する。
+ * EN: TypeScript type definitions for unified scheduler profiles, triggers, conditions, and targets.
+ * JA: 統合スケジューラプロファイル、トリガー、条件、および対象セレクターに関する型定義。
  */
+
 import type {
   TaskCategoryDef,
   TaskCommonMetaDefaults,
@@ -89,8 +80,8 @@ export interface ConditionGroup {
 export type ConditionNode = ConditionGroup | ConditionLeaf
 
 /**
- * 実行制御モデル。
- * 削除済み: only_when_idle / require_user_approval / skip_when_maintenance
+ * EN: Execution control policy governing cooldowns, timeouts, retries, and concurrency limits.
+ * JA: クールダウン、タイムアウト、再試行、および同時実行制限を制御する実行ポリシー。
  */
 export interface ExecutionControl {
   only_when_empty: boolean
@@ -151,9 +142,15 @@ export interface ConditionKindDef {
   default_op: string
   unit?: string
   value_choices?: string[]
-  /** バックエンドで評価が実装されているか */
+  /**
+ * EN: Indicates whether condition evaluation is supported by backend engine.
+ * JA: バックエンド評価エンジンで実装がサポートされているかを示すフラグ。
+ */
   implemented?: boolean
-  /** 互換目的で残置。常に true 想定。 */
+  /**
+ * EN: Backward compatibility flag assumed to be true.
+ * JA: 互換性維持フラグ（常にtrueを想定）。
+ */
   implementable?: boolean
 }
 
@@ -176,11 +173,8 @@ export interface ScheduleKindDef {
 }
 
 /**
- * スケジューラ定義データ一式。
- *
- * [第1回拡張] tasks / task_categories / task_default_meta を追加。
- * フィールドは optional とし、サーバー側がまだ返さなくても壊れないようにしている
- * (フロント側で FALLBACK_TASK_META を参照する後方互換)。
+ * EN: Complete scheduler definition catalog served to frontend.
+ * JA: フロントエンドへ提供されるスケジューラ定義カタログ一式。
  */
 export interface SchedulerDefinitions {
   categories: CategoryDef[]
@@ -189,7 +183,10 @@ export interface SchedulerDefinitions {
   edges: { id: string; label_key: string }[]
   cron_presets: CronPresetDef[]
   schedule_kinds: ScheduleKindDef[]
-  /** タスク分類一覧 (UI プルダウン順)。 */
+  /**
+ * EN: Ordered task category descriptors for dropdown selector.
+ * JA: プルダウンセレクター用タスク分類一覧。
+ */
   task_categories?: TaskCategoryDef[]
   /** タスク種別定義一覧。 */
   tasks?: TaskDefinition[]

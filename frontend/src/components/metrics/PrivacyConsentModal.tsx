@@ -1,4 +1,10 @@
 'use client'
+
+/**
+ * EN: Privacy policy and consent management modal configuring player analytics data collection.
+ * JA: プレイヤー分析データの収集方針およびプライバシー同意状態を管理するモーダルダイアログ。
+ */
+
 import { useState, useEffect } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ShieldCheck, Lock, Clock, RefreshCw, X } from 'lucide-react'

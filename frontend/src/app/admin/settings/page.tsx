@@ -1,12 +1,8 @@
 'use client'
+
 /**
- * admin/settings/page.tsx
- *
- * [TZ FIX] タイムゾーン設定 UI の全面刷新:
- *  - バックエンドが { iana, label, offset_minutes }[] 形式で返すようになった
- *  - 検索バー付きモーダル（都市名・オフセットで絞り込み可能）
- *  - 選択済みタイムゾーンを label 形式（"Asia/Tokyo (UTC+9)"）で表示
- *  - 旧来の <select> + <optgroup> を廃止
+ * EN: System settings administration page (/admin/settings) configuring timezones, languages, OAuth, and runtime options.
+ * JA: タイムゾーン、言語、OAuthクライアント、およびランタイム設定を管理するシステム設定画面 (/admin/settings)。
  */
 import { useEffect, useState, useCallback, useMemo } from 'react'
 import AppLayout from '@/components/layout/AppLayout'
@@ -18,15 +14,21 @@ import {
 import toast from 'react-hot-toast'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useI18n } from '@/contexts/I18nContext'
-// [今回追加] 全体設定の変更権限 (menu.settings.write) による UI 表示制御。
+// EN: Permission check for modifying global settings (menu.settings.write).
+// JA: 全体設定変更権限 (menu.settings.write) の有無に基づくUI制御。
 import { useAuth } from '@/contexts/AuthContext'
 import { PERM } from '@/lib/permissions'
 import { useAppSettings } from '@/contexts/SettingsContext'
 import { settingsApi, sftpApi, userApi, languageApi, metricsApi } from '@/lib/api'
-// [今回修正] 言語ファイル操作の i18n エラーメッセージ翻訳用
+// EN: Utility for extracting translated error messages during language file operations.
+// JA: 言語ファイル操作時のエラーメッセージ翻訳抽出ユーティリティ。
 import { extractErrorMessage } from '@/lib/utils'
 import DiscordCredentialsPanel from '@/components/discord/DiscordCredentialsPanel'
 
+/**
+ * EN: Global system settings schema.
+ * JA: グローバルシステム設定値スキーマ。
+ */
 interface Settings {
   timezone: string
   language: string
@@ -35,16 +37,19 @@ interface Settings {
   auto_restart_on_crash: string
 }
 
-/** バックエンドから返ってくるタイムゾーンエントリ */
+/**
+ * EN: Timezone entry schema returned from backend timezone enumeration API.
+ * JA: バックエンドのタイムゾーン一覧取得APIから返却されるタイムゾーンエントリ。
+ */
 interface TzEntry {
   iana: string
-  label: string            // "Asia/Tokyo (UTC+9)"
+  label: string            // EN: Formatted label (e.g. "Asia/Tokyo (UTC+9)"). / JA: 表示用ラベル（例: "Asia/Tokyo (UTC+9)"）。
   offset_minutes: number
 }
 
 /**
- * [今回改修: 環境変数表示] バックエンド (GET /api/settings/env) が返す
- * .env 由来の実効値エントリ。機密値はバックエンド側でマスク済み。
+ * EN: Environment variable entry schema from backend with sensitive values masked.
+ * JA: バックエンドから取得した環境変数エントリ（機密値はマスク済み）。
  */
 interface EnvEntry {
   key: string
@@ -53,16 +58,16 @@ interface EnvEntry {
   masked: boolean
 }
 
-/** 
- * [Fix⑥] 言語コード → 国旗絵文字 
- * 任意の言語コード（例: fr_FR, en_US, ja）から正しく国旗絵文字を生成するよう堅牢化
+/**
+ * EN: Convert a language/locale code (e.g. ja_JP, en_US) into corresponding regional flag emoji.
+ * JA: 言語・ロケールコード（例: ja_JP, en_US）を対応する国旗絵文字に変換する。
  */
 function langToFlag(code: string): string {
   try {
     const match = code.match(/_([a-zA-Z]{2})$/)
     let country = match ? match[1].toUpperCase() : code.substring(0, 2).toUpperCase()
     
-    // 特殊なマッピング（言語コードと国コードが一致しない場合等）
+    // EN: Special locale to country code mappings. / JA: 特殊な言語コードと国コードの対応マッピング。
     if (country === 'EN') country = 'US'
     if (country === 'JA') country = 'JP'
     
@@ -78,9 +83,10 @@ function langToFlag(code: string): string {
   }
 }
 
-// ── [第6回追加: 指示3, 4] プライバシー方針と保持ポリシーの表示カード ──
-// 値はバックエンド (GET /api/metrics/privacy/policy, /retention/policy) の
-// 単一ソースから取得し、文言は i18n キーで表示する (ja/en 完全対応)。
+/**
+ * EN: Card displaying metrics privacy rules and data retention policies.
+ * JA: メトリクスのプライバシー保護方針とデータ保持ポリシーを表示するカード。
+ */
 function PrivacyRetentionCard() {
   const { t } = useI18n()
   const [privacy, setPrivacy] = useState<any>(null)
@@ -119,7 +125,10 @@ function PrivacyRetentionCard() {
   )
 }
 
-// ── 検索付き言語セレクターモーダル ─────────────────────────────────
+/**
+ * EN: Searchable language selector modal.
+ * JA: 検索フィルター付き言語選択モーダル。
+ */
 function LangSearchModal({
   availableLanguages, currentCode, onSelect, onClose, t,
 }: {
@@ -219,7 +228,10 @@ function LangSearchModal({
   )
 }
 
-// ── 検索付きタイムゾーンセレクターモーダル ──────────────────────────
+/**
+ * EN: Searchable timezone selector modal supporting IANA name and city filters.
+ * JA: IANA名および都市名で絞り込み可能な検索機能付きタイムゾーン選択モーダル。
+ */
 function TzSearchModal({
   tzList, currentIana, onSelect, onClose, t,
 }: {
@@ -240,7 +252,8 @@ function TzSearchModal({
     )
   }, [query, tzList])
 
-  // 現在選択中のエントリを先頭に移動して見つけやすくする
+  // EN: Keep currently selected entry prioritized in search results.
+  // JA: 現在選択中のエントリを検索結果内で見つけやすく保持。
   const sortedFiltered = useMemo(() => {
     if (!query) return filtered
     return filtered
@@ -379,7 +392,10 @@ function TzSearchModal({
   )
 }
 
-// ── メインページ ────────────────────────────────────────────────────
+/**
+ * EN: System settings administration page component.
+ * JA: システム設定管理ページコンポーネント。
+ */
 export default function AdminSettingsPage() {
   const { hasPermission } = useAuth()
   const canWriteSettings = hasPermission(PERM.MENU_SETTINGS_WRITE)
@@ -395,28 +411,30 @@ export default function AdminSettingsPage() {
     auto_restart_on_crash: 'true',
   })
 
-  // タイムゾーンリスト（バックエンドから取得した { iana, label, offset_minutes }[]）
+  // EN: Timezone list fetched from backend ({ iana, label, offset_minutes }[]).
+  // JA: バックエンドから取得したタイムゾーン一覧 ({ iana, label, offset_minutes }[])。
   const [tzList, setTzList]     = useState<TzEntry[]>([])
-  // [今回改修: 環境変数表示] .env 由来の実効値 (バックエンド API から取得)。
-  // 従来のハードコード ENV_ROWS を廃止し、実際の設定状態を表示する。
+  // EN: Effective environment variables from backend with sensitive values masked.
+  // JA: バックエンドAPIから取得した実効環境変数リスト（機密値マスク済み）。
   const [envList, setEnvList]   = useState<EnvEntry[]>([])
   const [saving,    setSaving]    = useState(false)
   const [loading,   setLoading]   = useState(true)
   const [sftpStatus, setSftpStatus] = useState<{ running: boolean; host: string; port: number; host_keys_loaded: boolean; last_error: string | null; started_at: string | null } | null>(null)
   const [sftpRestarting, setSftpRestarting] = useState(false)
 
-  // 言語選択 Pending State
+  // EN: Pending language selection state before user confirms application.
+  // JA: ユーザーが適用を確定する前の保留中言語選択ステート。
   const [pendingLang,   setPendingLang]   = useState<string | null>(null)
   const [langApplying,  setLangApplying]  = useState(false)
   const [showLangModal, setShowLangModal] = useState(false)
   const [languageFiles, setLanguageFiles] = useState<Array<{code:string; label:string; is_standard?:boolean}>>([])
   const [languageBusy, setLanguageBusy] = useState(false)
 
-  // タイムゾーン検索モーダル
+  // EN: Timezone modal open state. / JA: タイムゾーン選択モーダルの開閉ステート。
   const [showTzModal, setShowTzModal] = useState(false)
 
-  // [F-013] OAuth クライアント設定 (client_secret はサーバー側に暗号化保管し、
-  // ブラウザには保持しない)。登録済み情報には has_client_secret フラグのみ含まれる。
+  // EN: OAuth provider definitions; secrets are encrypted server-side and never sent to browser.
+  // JA: OAuthプロバイダー定義（シークレットはサーバー側で暗号化保管されブラウザには返却されない）。
   const OAUTH_PROVIDERS = ['google_drive', 'onedrive', 'dropbox'] as const
   const OAUTH_PROVIDER_LABELS: Record<string, string> = {
     google_drive: 'Google Drive', onedrive: 'OneDrive', dropbox: 'Dropbox',
@@ -428,7 +446,7 @@ export default function AdminSettingsPage() {
   const selectedLangCode = pendingLang ?? settings.language
   const hasPending = pendingLang !== null && pendingLang !== appliedLang
 
-  // 現在選択中のタイムゾーンの表示ラベル
+  // EN: Display label of currently selected timezone. / JA: 現在選択されているタイムゾーンの表示用ラベル。
   const currentTzEntry = useMemo(
     () => tzList.find(tz => tz.iana === settings.timezone),
     [tzList, settings.timezone],
@@ -440,15 +458,15 @@ export default function AdminSettingsPage() {
       const [sRes, tzRes, envRes, oauthRes] = await Promise.all([
         settingsApi.get(),
         settingsApi.timezones(),
-        // [今回改修] 環境変数の取得に失敗しても設定画面全体は表示できるよう、
-        // 個別に握りつぶして null にする。
+        // EN: Handle env and OAuth failures gracefully without crashing entire settings view.
+        // JA: 環境変数やOAuth設定の取得失敗時も設定画面全体の描画を継続するため安全にフォールバック。
         settingsApi.getEnv().catch(() => null),
-        // [F-013] OAuth クライアント設定一覧 (管理者のみ / 失敗時は空として継続)
         settingsApi.listOauthClients().catch(() => null),
       ])
       setSettings(sRes.data)
       if (envRes) setEnvList(envRes.data.env ?? [])
-      // [F-013] 登録済み OAuth クライアント (client_secret 本体は返らない)
+      // EN: Registered OAuth clients with client_secret redacted.
+      // JA: 登録済みOAuthクライアント一覧（シークレット本体はマスク）。
       if (oauthRes) {
         const clients = (oauthRes.data.clients ?? []) as Array<{ provider: string; client_id: string; has_client_secret: boolean; updated_at: string | null }>
         setOauthClients(clients)
@@ -461,11 +479,10 @@ export default function AdminSettingsPage() {
         })
       }
 
-      // バックエンド新 API: { timezones: TzEntry[] }
-      // 後方互換: 旧 API が string[] を返す場合は変換する
+      // EN: Normalize timezone payload supporting array of objects or strings.
+      // JA: タイムゾーンレスポンスの正規化（オブジェクト配列および旧形式文字列配列に対応）。
       const rawTz = tzRes.data.timezones ?? []
       if (rawTz.length > 0 && typeof rawTz[0] === 'string') {
-        // 旧形式フォールバック（string[]）
         setTzList((rawTz as string[]).map(iana => ({
           iana,
           label: iana,
@@ -486,10 +503,8 @@ export default function AdminSettingsPage() {
     try { const res = await languageApi.list(); setLanguageFiles(res.data.languages || []) } catch {}
   }, [])
   useEffect(() => { void reloadLanguageFiles() }, [reloadLanguageFiles])
-  // [今回修正] 言語ファイル操作のエラーを extractErrorMessage 経由で翻訳表示する。
-  // 旧実装はバックエンドの i18n:language.* キーを捨てて汎用 common.error のみを
-  // 表示していた (要件 4「API エラーレスポンスの多言語化」の片落ち)。
-  // 併せてアップロード成功時は不足キー件数を警告表示する (要件 5-2)。
+  // EN: Upload language pack file and display missing keys warning if any.
+  // JA: 言語パックファイルのアップロード処理と不足キーが存在する場合の警告通知。
   const uploadLanguageFile = async (file?: File) => {
     if (!file) return
     setLanguageBusy(true)
@@ -510,8 +525,8 @@ export default function AdminSettingsPage() {
     } catch (e) { toast.error(extractErrorMessage(e, t('common.download_error'), t)) }
   }
   const deleteLanguageFile = async (code: string) => {
-    // [今回修正] 削除は確認ダイアログを挟む (削除された言語を設定中の
-    // ユーザーは en_US へフォールバックする旨を明示)。文言は i18n キー化。
+    // EN: Confirm language deletion with fallback warning to default locale.
+    // JA: デフォルト言語へのフォールバック警告を含む言語ファイル削除確認。
     if (!window.confirm(t('common.delete_confirm', { code }))) return
     setLanguageBusy(true); try { await languageApi.remove(code); await reloadLanguageFiles(); toast.success(t('common.language_deleted')) } catch (e) { toast.error(extractErrorMessage(e, t('common.delete_error'), t)) } finally { setLanguageBusy(false) }
   }
@@ -549,8 +564,8 @@ export default function AdminSettingsPage() {
   const set = (key: keyof Settings, val: string) =>
     setSettings(prev => ({ ...prev, [key]: val }))
 
-  // [F-013] OAuth クライアント設定の保存 / 削除 (再認証必須 API のため
-  // 403 + i18n:auth.reauth_required 時は共通インターセプタが再認証モーダルを開く)
+  // EN: Save or remove OAuth client configuration requiring admin re-authentication on 403.
+  // JA: 管理者再認証が要求されるOAuthクライアント設定の保存および削除処理。
   const saveOauthClient = async (provider: string) => {
     const draft = oauthDrafts[provider] || { client_id: '', client_secret: '' }
     if (!draft.client_id.trim()) { toast.error(t('api.oauth.client_id_required')); return }
@@ -622,11 +637,8 @@ export default function AdminSettingsPage() {
 
   const selectedLangLabel = availableLanguages.find(l => l.code === selectedLangCode)?.label ?? selectedLangCode
 
-  // [今回改修: 環境変数表示] ハードコードされていた ENV_ROWS を廃止し、
-  // バックエンド (GET /api/settings/env) が返した .env の実効値をそのまま描画する。
-  // 機密値 (API キー / Bot トークン) はバックエンド側で末尾 4 文字以外がマスク済み。
-  // ラベルは i18n キー (settings.env_keys.*) から取得し、未設定値の「(未設定)」表記も
-  // i18n キー (settings.env_not_set) に置き換えて言語切替に対応させる。
+  // EN: Map environment variables to UI rows with masked values and translated keys.
+  // JA: 翻訳キーとマスク済み実効値を適用した環境変数表示行のマッピング。
   const ENV_ROWS = useMemo(() => envList.map(row => ({
     key:   row.key,
     label: t(`settings.env_keys.${row.key}`) || row.key,
@@ -640,7 +652,7 @@ export default function AdminSettingsPage() {
       ) : (
         <div className="max-w-2xl space-y-6">
 
-          {/* ── 🌐 言語設定 ──────────────────────────────────── */}
+          {/* EN: Language settings card. / JA: 言語設定カード。 */}
           <div className="card-puffy p-6">
             <h2 className="font-black text-gray-800 dark:text-white text-xl mb-1 flex items-center gap-2">
               <Globe size={22} className="text-pastel-pink" />
@@ -692,21 +704,18 @@ export default function AdminSettingsPage() {
               )}
             </AnimatePresence>
 
-            {/* [今回修正] ハードコードされていた日本語「言語対応」を i18n キー化 */}
+            {/* EN: Supported language count. / JA: 対応言語数の表示。 */}
             <p className="text-xs text-gray-400 mt-2 text-right">{t('common.supported_count', { count: availableLanguages.length })}</p>
           </div>
 
           <div className="card-puffy p-6">
-            {/* [今回修正] 見出しは common.language_file (旧 language.language_file は辞書未登録で
-                キー文字列がそのまま表示されていた)。説明文は言語ファイル管理向けの専用キーに差替。
-                アップロードボタンが「保存」、ダウンロードボタンも「保存」、削除ボタンが「キャンセル」と
-                表示されていた誤ラベルを、用途通りの i18n キー (upload / download / delete) に修正。 */}
+            {/* EN: Language pack file management. / JA: 言語パックファイル管理。 */}
             <h2 className="font-black text-gray-800 dark:text-white text-xl mb-1">{t('common.language_file')}</h2>
             <p className="text-sm text-gray-500 mb-4">{t('common.language_file_desc')}</p>
             {canWriteSettings && <label className="inline-flex cursor-pointer rounded-xl bg-pastel-blue px-4 py-2 text-sm font-bold text-white">{t('common.upload')}<input type="file" accept=".json,application/json" className="hidden" disabled={languageBusy} onChange={e => { void uploadLanguageFile(e.target.files?.[0]); e.currentTarget.value='' }} /></label>}
             <div className="mt-4 space-y-2">{languageFiles.map(file => <div key={file.code} className="flex items-center gap-2 rounded-xl bg-pastel-blue/10 p-3"><span className="flex-1 font-mono text-sm">{file.code}</span><button type="button" onClick={() => void downloadLanguageFile(file.code)} className="text-xs font-bold">{t('common.download')}</button>{canWriteSettings && !file.is_standard && <button type="button" disabled={languageBusy} onClick={() => void deleteLanguageFile(file.code)} className="text-xs font-bold text-red-500">{t('common.delete')}</button>}</div>)}</div>
           </div>
-          {/* ── 🕐 タイムゾーン設定（検索付き） ──────────────── */}
+          {/* EN: Timezone configuration section. / JA: タイムゾーン設定セクション。 */}
           <div className="card-puffy p-6">
             <h2 className="font-black text-gray-800 dark:text-white text-xl mb-1 flex items-center gap-2">
               <Clock size={22} className="text-pastel-blue" />
@@ -714,7 +723,7 @@ export default function AdminSettingsPage() {
             </h2>
             <p className="text-gray-500 text-sm mb-5">{t('settings.timezone_desc')}</p>
 
-            {/* タイムゾーン選択トリガーボタン */}
+            {/* EN: Timezone selection trigger button. / JA: タイムゾーン選択トリガーボタン。 */}
             <button
               type="button"
               onClick={() => setShowTzModal(true)}
@@ -759,7 +768,7 @@ export default function AdminSettingsPage() {
             </p>
           </div>
 
-          {/* ── ⏱️ バックアップ・メトリクス ──────────────────── */}
+          {/* EN: Backup and metrics intervals configuration. / JA: バックアップおよびメトリクス収集間隔設定。 */}
           <div className="card-puffy p-6">
             <h2 className="font-black text-gray-800 dark:text-white text-xl mb-4 flex items-center gap-2">
               <Clock size={22} className="text-pastel-blue" /> {t('settings.backup_metrics_section')}
@@ -787,15 +796,15 @@ export default function AdminSettingsPage() {
             </div>
           </div>
 
-          {/* ── [第6回追加: 指示3, 4] プライバシー & 保持ポリシー ── */}
+          {/* EN: Privacy and retention policy card. / JA: プライバシーおよびデータ保持ポリシーカード。 */}
           <PrivacyRetentionCard />
 
-          {/* ── 🔐 Discord 資格情報セット (第3回追加) ──────── */}
+          {/* EN: Discord webhook credentials panel. / JA: Discord Webhook資格情報パネル。 */}
           <div className="card-puffy p-6">
             <DiscordCredentialsPanel scope="global" />
           </div>
 
-          {/* ── 📡 SFTP状態 / 接続情報 ─────────────────────── */}
+          {/* EN: SFTP service status and connection info. / JA: SFTPサービス稼働状態および接続情報。 */}
           <div className="card-puffy p-6">
             <div className="flex items-start justify-between gap-3">
               <div>
@@ -831,7 +840,7 @@ export default function AdminSettingsPage() {
             </div>
           </div>
 
-          {/* ── ⚙️ 環境変数設定情報 ──────────────────────────── */}
+          {/* EN: Environment variables summary. / JA: 環境変数設定概要。 */}
           <div className="card-puffy p-6">
             <h2 className="font-black text-gray-800 dark:text-white text-xl mb-4">{t('settings.env_section')}</h2>
             <p className="text-gray-500 text-sm">
@@ -842,7 +851,7 @@ export default function AdminSettingsPage() {
               )}
             </p>
             <div className="mt-4 space-y-3">
-              {/* [今回改修] API から取得できなかった場合のみ案内を表示 (i18n)。 */}
+              {/* EN: Fallback message if environment info is unavailable. / JA: 環境情報取得不可時の案内メッセージ。 */}
               {ENV_ROWS.length === 0 && (
                 <p className="text-sm text-gray-400">{t('settings.env_unavailable')}</p>
               )}
@@ -858,7 +867,7 @@ export default function AdminSettingsPage() {
             </div>
           </div>
 
-          {/* ── 🔑 [F-013] OAuth クライアント設定 ──────────────── */}
+          {/* EN: OAuth client configuration section. / JA: OAuthクライアント設定セクション。 */}
           <div className="card-puffy p-6">
             <h2 className="font-black text-gray-800 dark:text-white text-xl mb-2">
               {t('settings.oauth_section.title')}
@@ -910,7 +919,7 @@ export default function AdminSettingsPage() {
             </div>
           </div>
 
-          {/* ── 💾 全設定保存ボタン ──────────────────────────── */}
+          {/* EN: Global settings save button. / JA: 全設定一括保存ボタン。 */}
           <motion.button
             whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
             onClick={save} disabled={saving}
@@ -921,7 +930,7 @@ export default function AdminSettingsPage() {
         </div>
       )}
 
-      {/* 言語選択モーダル */}
+      {/* EN: Language selector modal. / JA: 言語選択モーダル。 */}
       <AnimatePresence>
         {showLangModal && (
           <LangSearchModal
@@ -934,7 +943,7 @@ export default function AdminSettingsPage() {
         )}
       </AnimatePresence>
 
-      {/* タイムゾーン選択モーダル */}
+      {/* EN: Timezone selector modal. / JA: タイムゾーン選択モーダル。 */}
       <AnimatePresence>
         {showTzModal && (
           <TzSearchModal

@@ -1,26 +1,24 @@
 /**
- * スケジューラ「タスク」タブ拡張 — フロント側のタスク型定義。
- *
- * バックエンドの services/scheduler_engine/task_definitions.py /
- * task_normalize.py と完全に対応する。
- *
- * [第1回] 既存の TaskFieldType / TaskDefinition / SchedulerTaskItem の形を
- *         壊さないことを契約として固定する。
- * [第2回] datetime / time / weekdays / headers の値タイプを追加。
- *         show_when / advanced のメタを TaskFieldDef に追加。
- * [第3回] discord_credential / scheduler_profile / embed_fields / color
- *         の値タイプを追加。
- *         disabled_when メタを追加 (描画はするが入力不可)。
- *         meta フィールドで credential_kind 等のフロント側ヒントを伝搬。
+ * EN: TypeScript interfaces and type definitions for scheduler task executions and parameters.
+ * JA: スケジューラタスク実行、パラメータスキーマ、および結果に関する型定義。
  */
 
-/** 利用可能コンテキスト。サーバー単位画面 / 全体管理画面で使えるか。 */
+/**
+ * EN: Applicable context scope (server management screen or system admin console).
+ * JA: 利用可能な画面コンテキスト（サーバー個別画面またはシステム全体管理画面）。
+ */
 export type TaskContext = 'server' | 'global'
 
-/** 危険度。UI のバッジ色 / 確認モーダル制御に使う。 */
+/**
+ * EN: Task danger severity level controlling UI badge colors and confirmation dialogs.
+ * JA: UIバッジ色および確認ダイアログの表示を制御するタスク危険度レベル。
+ */
 export type TaskDanger = 'normal' | 'caution' | 'danger'
 
-/** フォームフィールドの値タイプ。 */
+/**
+ * EN: Form field value data type.
+ * JA: フォームフィールドの値データ型。
+ */
 export type TaskFieldType =
   | 'string'
   | 'int'
@@ -41,7 +39,10 @@ export type TaskFieldType =
   | 'embed_fields'
   | 'color'
 
-/** key=value のヘッダーペア (UI 編集用)。 */
+/**
+ * EN: Key-value HTTP header pair representation for UI editing.
+ * JA: UI編集用key=value形式HTTPヘッダーペア。
+ */
 export interface HeaderPair {
   name: string
   value: string
@@ -54,10 +55,16 @@ export interface EmbedFieldPair {
   inline?: boolean
 }
 
-/** show_when / disabled_when の条件式: 親 field 名 → 期待値 (単値 or 配列いずれか一致)。 */
+/**
+ * EN: Predicate condition map from parent field name to expected values (single value or array match).
+ * JA: show_when / disabled_when用述語条件マップ（親フィールド名 → 期待値：単値または配列いずれか一致）。
+ */
 export type ShowWhen = Record<string, any>
 
-/** フォームフィールド定義 (バックエンドの _field() と 1:1)。 */
+/**
+ * EN: Form field schema definition corresponding 1:1 with backend.
+ * JA: バックエンドの_field()と1:1に対応するフォームフィールド定義。
+ */
 export interface TaskFieldDef {
   name: string
   value_type: TaskFieldType
@@ -72,17 +79,32 @@ export interface TaskFieldDef {
   max?: number
   server_scope_only?: boolean
   global_scope_only?: boolean
-  /** 第2回: 他 field の値で表示・非表示を切り替える。 */
+  /**
+ * EN: Toggle visibility condition based on other field values.
+ * JA: 他フィールドの値に基づいて表示・非表示を切り替える条件。
+ */
   show_when?: ShowWhen
-  /** 第2回: "詳細設定" 領域に押し込むフィールド。 */
+  /**
+ * EN: Whether field is collapsed inside advanced settings accordion.
+ * JA: 詳細設定アコーディオン領域に配置するフィールドかどうか。
+ */
   advanced?: boolean
-  /** 第3回: show_when と同形式の条件。成立時に描画はするが入力不可。 */
+  /**
+ * EN: Disabled condition predicate rendering field read-only when met.
+ * JA: 成立時に要素を描画しつつ入力を無効化する条件式。
+ */
   disabled_when?: ShowWhen
-  /** 第3回: フロント専用のヒント (例: { credential_kind: 'webhook' | 'bot' })。 */
+  /**
+ * EN: Frontend-specific hints for credential kinds and input styling.
+ * JA: 認証情報種別や入力スタイルを制御するフロントエンド専用ヒント。
+ */
   meta?: Record<string, any>
 }
 
-/** タスク定義 (バックエンドの _task() と 1:1)。 */
+/**
+ * EN: Task definition descriptor corresponding 1:1 with backend.
+ * JA: バックエンドの_task()と1:1に対応するタスク定義記述子。
+ */
 export interface TaskDefinition {
   task_type: string
   category: string
@@ -97,14 +119,20 @@ export interface TaskDefinition {
   tooltip_key: string
 }
 
-/** タスク分類 (UI プルダウンの並び順そのまま)。 */
+/**
+ * EN: Task category grouping and display order descriptor.
+ * JA: タスク分類カテゴリおよびプルダウン表示順記述子。
+ */
 export interface TaskCategoryDef {
   id: string
   label_key: string
   description_key?: string
 }
 
-/** 共通メタの初期値 (バックエンド DEFAULT_META と一致)。 */
+/**
+ * EN: Default metadata values matching backend defaults.
+ * JA: バックエンド既定値と一致する共通メタデータの初期値。
+ */
 export interface TaskCommonMetaDefaults {
   enabled: boolean
   continue_on_failure: boolean
@@ -115,7 +143,8 @@ export interface TaskCommonMetaDefaults {
 }
 
 /**
- * UI が編集する単一タスクの型。
+ * EN: Single task configuration instance edited by UI.
+ * JA: UI上で編集される単一タスク設定インスタンスの型。
  */
 export interface SchedulerTaskItem {
   uid?: string
@@ -130,7 +159,10 @@ export interface SchedulerTaskItem {
   params: Record<string, any>
 }
 
-/** 第3回: Discord 資格情報セット (API レスポンス形)。 */
+/**
+ * EN: Discord credential set entity returned by API.
+ * JA: APIレスポンス形式のDiscord認証情報セット。
+ */
 export interface DiscordCredentialSetSafe {
   id: string
   name: string
@@ -146,7 +178,10 @@ export interface DiscordCredentialSetSafe {
   updated_at?: string | null
 }
 
-/** 第3回: Discord 送信テンプレート (バックエンドから配信)。 */
+/**
+ * EN: Preset Discord message template served by backend.
+ * JA: バックエンドから配信されるDiscord送信プリセットテンプレート。
+ */
 export interface DiscordTemplateDef {
   id: string
   label_key: string
@@ -156,7 +191,10 @@ export interface DiscordTemplateDef {
   color_hex: string
 }
 
-/** 第3回: スケジューラープロファイル選択用の薄い型。 */
+/**
+ * EN: Lightweight scheduler profile reference for selector dropdowns.
+ * JA: セレクタープルダウン用の軽量スケジューラプロファイル参照型。
+ */
 export interface SchedulerProfileLite {
   id: string
   name: string

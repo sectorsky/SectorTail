@@ -1,9 +1,10 @@
 'use client'
+
 /**
- * [今回追加] 自分自身のパスワード変更モーダル。
- * Header のキーアイコンから開く。変更成功時はサーバー側で全セッションが
- * 失効するため、logout() でログイン画面へ戻す。
+ * EN: Password change modal for the authenticated user, revoking existing sessions upon success.
+ * JA: 認証済みユーザー自身のパスワードを変更し、成功時に既存セッションを失効させるモーダルダイアログ。
  */
+
 import { useState } from 'react'
 import { motion } from 'framer-motion'
 import { X } from 'lucide-react'
@@ -12,7 +13,7 @@ import { userApi } from '@/lib/api'
 import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
 import { extractErrorMessage } from '@/lib/utils'
-// [今回追加] 一般ユーザー本人による MFA 設定は本画面 (パスワード変更) からのみ行う (6.1)。
+// EN: MFA configuration for self-service password update. JA: パスワード変更画面での MFA 設定。
 import MfaSetupCard from '@/components/security/MfaSetupCard'
 
 interface Props {

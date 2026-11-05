@@ -1,14 +1,6 @@
-"""[今回追加] セッション失効管理サービス。
-
-JWT はステートレスのため、発行後の強制失効には「トークン発行時刻 (iat) と
-ユーザーごとの失効基準時刻 (token_invalid_before) の比較」を用いる。
-この基準時刻を DB (users.token_invalid_before) に永続化する方式のため、
-バックエンド再起動後も失効が維持される。
-
-無効化のトリガ:
-  - ユーザーの disabled 化
-  - パスワード変更 (管理者による他者変更 / 自分自身の変更)
-  - ユーザー削除前
+"""
+EN: User session revocation management comparing token issued time against user invalidation threshold.
+JA: トークン発行日時とユーザー失効基準時刻を比較してセッション失効を判定する管理サービス。
 """
 
 from datetime import datetime, timezone
@@ -22,16 +14,18 @@ def utcnow() -> datetime:
 
 
 async def invalidate_user_sessions(db: AsyncSession, user: User) -> None:
-    """対象ユーザーの既存セッション (発行済み JWT) を全て失効させる。
-
-    新しい基準時刻を記録するだけで、古いトークンは get_current_user 側の
-    判定で拒否されるようになる。commit は呼び出し元のトランザクションに任せる。
+    """
+    EN: Invalidate all existing sessions for user by updating token revocation timestamp threshold.
+    JA: トークン失効基準時刻を更新することで、対象ユーザーの既存セッションを一括失効させる。
     """
     user.token_invalid_before = utcnow()
 
 
 def is_token_revoked(claims: dict, user: User) -> bool:
-    """JWT クレームが失効基準時刻より前に発行されたものかを判定する。"""
+    """
+    EN: Determine whether JWT token claims were issued prior to revocation threshold timestamp.
+    JA: JWT クレームの発行日時が失効基準時刻より前であるかを判定する。
+    """
     pivot = getattr(user, "token_invalid_before", None)
     if pivot is None:
         return False

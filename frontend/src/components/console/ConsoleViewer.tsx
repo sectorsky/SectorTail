@@ -1,4 +1,9 @@
 'use client'
+
+/**
+ * EN: Real-time server console viewer with syntax coloring, search navigation, and responsive viewport sizing.
+ * JA: 構文ハイライト、検索ナビゲーション、およびレスポンシブな高さ制御を備えたリアルタイムコンソールログビューア。
+ */
 import { useEffect, useRef, useState, useMemo } from 'react'
 import { Search, ChevronUp, ChevronDown, ArrowUpToLine, ArrowDownToLine } from 'lucide-react'
 import { useI18n } from '@/contexts/I18nContext'
@@ -22,9 +27,8 @@ function lineColor(line: string): string {
   return 'text-gray-700 dark:text-gray-300'
 }
 
-// [改修①-2/i18n] バックエンドがコンソールへ配信するユーザー向けシステム
-// メッセージの形式。``[i18n:<key>?param=value&...]`` を検出して現在の表示言語
-// (ja_JP / en_US) に翻訳する。従来形式 (生テキスト) のメッセージはそのまま表示する。
+// EN: Regex identifying parameterized system messages matching '[SectorTail] [i18n:<key>?params]'.
+// JA: '[SectorTail] [i18n:<key>?params]' 形式のパラメータ付きシステムメッセージを検出する正規表現。
 const I18N_LINE_RE = /^(\[Sector-?Tail\])\s*\[i18n:([a-zA-Z0-9_.]+)((?:\?[^\]]*)?)\]$/
 
 function parseI18nLine(line: string): { prefix: string, key: string, params: Record<string, string> } | null {
@@ -115,7 +119,7 @@ export default function ConsoleViewer({ logs, serverStopped, connected, serverTy
     const container = containerRef.current
     if (el && container) {
       autoScroll.current = false
-      // [改修①] scrollIntoView は祖先のスクロールコンテナ (ページ本体) まで
+      // scrollIntoView は祖先のスクロールコンテナ (ページ本体) まで
       // スクロールさせてしまい、ページ上部の「サーバー詳細に戻る」ボタンが
       // 画面外に押し出される原因となっていた。
       // スクロールをログ領域の内部に限定するため、offsetTop から目標位置を
@@ -152,7 +156,7 @@ export default function ConsoleViewer({ logs, serverStopped, connected, serverTy
     if (autoScroll.current) {
       requestAnimationFrame(() => {
         setTimeout(() => {
-          // [改修①] 不具合の主因: logsEndRef.scrollIntoView() は祖先の
+          // 不具合の主因: logsEndRef.scrollIntoView() は祖先の
           // スクロールコンテナ (ページ本体) まで巻き込んでスクロールするため、
           // ログ受信のたびにページ全体が下へ引きずられ、戻るボタンが
           // ページ上部に隠れてしまっていた。
@@ -173,14 +177,14 @@ export default function ConsoleViewer({ logs, serverStopped, connected, serverTy
   }
 
   const scrollToBottom = () => {
-    // [改修①] scrollIntoView からコンテナ内 scrollTo へ変更し、
+    // scrollIntoView からコンテナ内 scrollTo へ変更し、
     // ページ本体を一切スクロールさせないようにする。
     const container = containerRef.current
     container?.scrollTo({ top: container.scrollHeight, behavior: 'smooth' })
     autoScroll.current = true
   }
 
-  // [今回改修 ②] コンソールログ領域の高さ制御について
+  // コンソールログ領域の高さ制御について
   //   親ページ (console/page.tsx) 側の h-[calc(100dvh-…)] + overflow-hidden +
   //   overscroll-contain 固定レイアウトを撤去したため、ログ表示領域の高さ制御は
   //   このコンポーネント側で完結させる。
@@ -203,7 +207,7 @@ export default function ConsoleViewer({ logs, serverStopped, connected, serverTy
   //     - モバイルで「ログの端まで来たら親ページが動く」チェイン挙動を防ぐ。
   return (
     <div className="card-puffy relative flex flex-col overflow-hidden p-0">
-      {/* Search / filter toolbar */}
+      {/* EN: Search and filter toolbar. JA: 検索およびフィルタツールバー。 */}
       <div className="flex shrink-0 items-center gap-2 p-3 bg-pastel-blue/10 dark:bg-dream-surface border-b border-pastel-blue/20 dark:border-dream-border">
         <ConsoleFilter serverType={serverType} selectedCategories={selectedCategories} onChange={setSelectedCategories} />
         <div className="flex items-center gap-2 bg-white dark:bg-gray-900 px-3 py-1.5 rounded-xl flex-1 border border-pastel-blue/30 dark:border-gray-700">
@@ -233,18 +237,8 @@ export default function ConsoleViewer({ logs, serverStopped, connected, serverTy
         </div>
       </div>
 
-      {/*
-        [今回改修 ②] ログ表示領域。親ページ (console/page.tsx) を通常フローに
-        戻したため、高さ制御はここで完結させる。
-          - min-h-[16rem]                     : ログ空でも最低限見える
-          - max-h-[calc(100dvh-22rem)]        : モバイルでキーボード開閉に追従
-          - lg:max-h-[calc(100vh-24rem)]      : PC はビューポート基準
-          - overflow-y-auto                   : ログはこの領域内でのみスクロール
-          - overscroll-contain                : ページ本体へのスクロール連鎖を抑止
-        これにより、ログが多くても親 UI (戻るボタン / ヘッダー / コマンド入力)
-        は絶対に押し出されず、かつキーボードを閉じれば親ページも自由に
-        スクロールできるため戻るボタンが必ず再表示できる。
-      */}
+      {/* EN: Scrollable log viewer container with viewport boundary constraints.
+          JA: ビューポート境界に連動するスクロール可能なログ表示コンテナ。 */}
       <div
         ref={containerRef}
         onScroll={handleScroll}
@@ -260,7 +254,7 @@ export default function ConsoleViewer({ logs, serverStopped, connected, serverTy
           filteredLogs.map((rawLine, i) => {
             const isMatch = matchIndices.includes(i)
             const isCurrentMatch = matchIndices[currentMatchIdx] === i
-            // [改修①-2/i18n] バックエンド配信の i18n 形式メッセージを現在言語へ翻訳する。
+            // バックエンド配信の i18n 形式メッセージを現在言語へ翻訳する。
             // 翻訳キーが未定義の場合 (t() がキー文字列をそのまま返す) は
             // 生の行をそのまま表示して情報が失われないようにする。
             let line = rawLine
@@ -285,7 +279,7 @@ export default function ConsoleViewer({ logs, serverStopped, connected, serverTy
         <div ref={logsEndRef} />
       </div>
 
-      {/* Jump buttons (FAB) */}
+      {/* EN: Top and bottom jump action buttons. JA: 最上部および最下部ジャンプボタン。 */}
       <div className="absolute right-6 bottom-6 flex flex-col gap-2">
         <button onClick={scrollToTop} className="p-2 rounded-full bg-white dark:bg-gray-800 shadow-puffy border border-pastel-blue/30 dark:border-gray-700 text-gray-500 hover:text-blue-500 transition-colors" title={t('console.jump_top')} aria-label={t('console.jump_top')}>
           <ArrowUpToLine size={18} />

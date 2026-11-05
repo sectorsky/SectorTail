@@ -1,4 +1,7 @@
-"""保存先アダプタレジストリ。"""
+"""
+EN: Storage destination adapter registry and resolver mapping supported storage types.
+JA: 保存先アダプタレジストリおよびサポートされるストレージ種別の解決モジュール。
+"""
 
 from services.storage.base import (
     BaseStorageAdapter,
@@ -22,8 +25,10 @@ from services.storage.remote import (
     SmbStorageAdapter,
 )
 
-# 保存先種別 → アダプタクラスの解決表。
-# SMB と CIFS は UI 上は別カテゴリ扱いだが、実装上は同一アダプタを使う。
+# EN: Mapping from storage type identifier to adapter implementation class.
+#     SMB and CIFS are distinct UI categories but share the same underlying adapter.
+# JA: 保存先種別識別子からアダプタ実装クラスへの解決マップ。
+#     SMBとCIFSはUI上で区分されるが実装上は同一のアダプタを共有する。
 ADAPTERS: dict[str, type[BaseStorageAdapter]] = {
     "local": LocalStorageAdapter,
     "s3": S3StorageAdapter,
@@ -41,7 +46,10 @@ SUPPORTED_TYPES: tuple[str, ...] = tuple(ADAPTERS.keys())
 
 
 def resolve_adapter(storage_type: str, target: dict) -> BaseStorageAdapter:
-    """指定された保存先種別に対応するアダプタを返す。"""
+    """
+    EN: Return corresponding storage adapter instance for given storage type.
+    JA: 指定された保存先種別に対応するストレージアダプタインスタンスを返す。
+    """
     cls = ADAPTERS.get(storage_type)
     if not cls:
         raise ValueError(f"Unsupported storage type: {storage_type!r}")

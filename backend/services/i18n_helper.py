@@ -1,14 +1,6 @@
-"""バックエンド側で言語リソースを直接解決する簡易 i18n ヘルパー。
-
-フロントエンドへ返すメッセージは従来通り 'i18n:' キー形式で返すのが基本だが、
-Discord への送信文面など「バックエンド内で最終文字列が必要」な場合に、
-data/lang/*.json から表示文字列を解決するために使用する。
-
-辞書の構造はトップレベルがネスト dict、第 2 レベル以降は
-"files.server_not_found" のようなドット入りフラットキーが混在するため、
-ルックアップは「残り全体の完全一致 → 先頭 1 セグメントで降下」の順に試行する。
-
-OS 依存処理なし (Windows / Ubuntu / Termux 共通)。
+"""
+EN: Internationalization helper loading and resolving translated messages across backend services.
+JA: バックエンドサービス全体で翻訳メッセージを読み込み解決する国際化（i18n）ヘルパー。
 """
 
 from __future__ import annotations

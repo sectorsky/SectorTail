@@ -77,3 +77,18 @@
    - リリース構成ファイルやスクリプトをルート・`data/` 配下に新設する場合は、`backend/services/update_archive.py`（および `.github/workflows/release.yml` / `docs/releasing.md`）のホワイトリスト定義（`APP_CODE_TARGETS` / `CLEAN_SYNC_DIRS`）との整合性を必ず確認する。
    - Minecraft サーバーデータ（`servers/`）、バックアップ（`backups/`）、Java ランタイム（`data/java/`, `java_runtimes/`）、`.env`、仮想環境（`.venv/`）、`node_modules/` を更新スナップショットの走査対象に絶対に含めてはならない。
 
+## ソースコード・コメント規約 (日英2言語併記・禁止表現基準)
+
+詳細なコメント作成方針・Docstring 形式・自動監査スクリプトの仕様は **`docs/commenting.md`**（英語版: `docs/commenting.en.md`）を参照すること。
+
+1. **日英2言語併記 (English & Japanese)**:
+   - ファイル先頭、クラス、主要な関数・カスタムフック・コンポーネントの Docstring / JSDoc、および重要なインラインコメントは、英語（`EN:`）と日本語（`JA:`）の2言語で併記する。
+   - 単なる構文のなぞり（What）ではなく、なぜその制御・ガード・OS分岐が必要なのか（Why）を記述する。
+2. **禁止表現の完全撤廃 (初期リリース基準)**:
+   - 開発時の仮番号・フェーズ番号（`Phase 1`, `フェーズ2`, `Step 1-A`, `Prompt 3`, `R-01`, `B-1`, `F-2`, `T-1`, `Issue #` 等）は残存させない。
+   - リリース前の改修履歴・過去との比較（`Added in ...`, `Changed from ...`, `〜から変更`, `以前は〜`, `旧仕様` 等）を排除し、現在の設計意図として現在形で記述する。
+   - コメントアウトされた死にコード（Dead Code）は残さず完全に削除する。
+3. **コミット前コメント監査**:
+   - 変更後は必ず `python3 scripts/check_comments.py` を実行し、コメント品質・禁止表現違反がないことを確認する。
+
+

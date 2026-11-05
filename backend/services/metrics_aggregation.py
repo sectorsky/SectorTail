@@ -1,20 +1,6 @@
-"""[第5回追加: 改修3 / 監査 F-09 系] バケット集計 (5m / 1h / 1d) の純粋関数。
-
-設計:
-  - DB / FastAPI に依存しない純粋関数。ルーター (routers/metrics.py)、
-    ダウンサンプリング (metrics_downsample.py)、エクスポート (metrics_export.py)、
-    テストの全てが同一実装を共有する。
-  - 欠測 (None / NaN) は 0 に置換せず集計から除外し、measured_count /
-    missing_count と品質状態 (quality) を必ず返す (監査 F-03 系の方針継続)。
-  - バケット境界の基準 (boundary basis) を明文化する:
-      5m / 1h : UTC エポック整列 (DST の影響を受けない)。
-      1d      : ユーザー指定タイムゾーンの暦日 (既定 UTC)。
-                DST 発生日は 23/25 時間のバケットになり得ることを
-                レスポンスの timezone_basis / boundary_basis で明示する。
-  - 期間 × 粒度の組み合わせには MAX_BUCKETS の上限を設け、
-    ブラウザ / DB へ無制限のデータを返さない (今回改修の最優先要件)。
-
-OS 依存処理なし (zoneinfo + tzdata は pure Python、Windows / Ubuntu / Termux 共通)。
+"""
+EN: Telemetry data aggregation service bucketizing samples into granular time windows with timezone alignment.
+JA: タイムゾーン境界に合わせて時系列サンプルを粒度バケットへ集計するテレメトリ集計サービス。
 """
 
 from __future__ import annotations
@@ -55,7 +41,10 @@ AGGREGATABLE_FIELDS = (
 
 
 class TooManyBucketsError(ValueError):
-    """期間 × 粒度の組み合わせが上限を超えた場合に投げる (422 へ変換)。"""
+    """
+    EN: Exception raised when the requested range and granularity combination exceeds maximum bucket limit.
+    JA: 要求された期間と粒度の組み合わせが集計バケット数上限を超過した場合に送出される例外。
+    """
 
     def __init__(self, buckets: int, max_buckets: int):
         super().__init__(f"too many buckets: {buckets} > {max_buckets}")
@@ -64,7 +53,10 @@ class TooManyBucketsError(ValueError):
 
 
 def resolve_tz(tz_name: Optional[str]):
-    """IANA タイムゾーン名を解決する。不正 / 未指定は UTC へフォールバック。"""
+    """
+    EN: Resolve IANA timezone string into ZoneInfo object, falling back safely to UTC on error.
+    JA: IANA タイムゾーン名を ZoneInfo オブジェクトへ解決し、不正時は安全に UTC へフォールバックする。
+    """
     if not tz_name:
         return timezone.utc, "UTC"
     try:
@@ -74,9 +66,9 @@ def resolve_tz(tz_name: Optional[str]):
 
 
 def bucket_floor(dt: datetime, granularity: str, tz_name: Optional[str] = "UTC") -> datetime:
-    """サンプル時刻が属するバケットの開始時刻 (UTC) を返す。
-
-    5m / 1h は UTC エポック整列。1d は指定 TZ の暦日 0 時 (UTC へ逆変換)。
+    """
+    EN: Calculate the start timestamp (UTC) of the granularity bucket containing sample timestamp.
+    JA: サンプル時刻が属する粒度バケットの開始時刻 (UTC) を算出する。
     """
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=timezone.utc)
@@ -96,10 +88,9 @@ def bucket_range(
     granularity: str,
     tz_name: Optional[str] = "UTC",
 ) -> List[datetime]:
-    """期間 [since, until) を覆う連続バケットの開始時刻 (UTC) を生成する。
-
-    1d は TZ 暦日で 1 日ずつ進めるため、DST 遷移日は 23/25 時間のバケットに
-    なる (意図的: ユーザーの暦日感覚と一致させる)。
+    """
+    EN: Generate contiguous sequence of bucket start timestamps covering [since, until) range.
+    JA: 指定期間 [since, until) を網羅する連続した集計バケット開始時刻シーケンスを生成する。
     """
     start = bucket_floor(since, granularity, tz_name)
     out: List[datetime] = [start]
@@ -123,9 +114,9 @@ def bucket_range(
 
 
 def validate_range_granularity(since: datetime, until: datetime, granularity: str) -> int:
-    """期間 × 粒度の組み合わせを検証し、バケット数を返す。
-
-    上限超過時は TooManyBucketsError を投げる (ルーターが 422 + i18n キーへ変換)。
+    """
+    EN: Validate time range and granularity combination returning total number of expected buckets.
+    JA: 期間と粒度の組み合わせを検証し、生成される期待バケット数を返す。
     """
     if granularity == "raw":
         return 0
@@ -154,7 +145,10 @@ def _to_float(v: Any) -> Optional[float]:
 
 
 def _quality(measured: int, missing: int, samples: int) -> str:
-    """バケットの品質状態。欠測を 0 として集計しない代わりに品質を明示する。"""
+    """
+    EN: Determine data quality status of bucket without treating missing samples as zero values.
+    JA: 欠測サンプルをゼロ値として扱わず、バケットのデータ品質ステータスを判定明示する。
+    """
     if samples == 0:
         return "no_data"
     if missing == 0:
@@ -173,23 +167,9 @@ def aggregate_buckets(
     since: Optional[datetime] = None,
     until: Optional[datetime] = None,
 ) -> Dict[str, Any]:
-    """サンプル列を粒度バケットへ集計する。
-
-    返り値:
-      {
-        "granularity": str,
-        "timezone_basis": str,      # 実際に使われた TZ (不正指定時は "UTC")
-        "boundary_basis": str,      # "utc_epoch" (5m/1h) | "local_calendar" (1d)
-        "buckets": [
-          {
-            "bucket_start": datetime (UTC),
-            "sample_count": int,
-            "quality": "ok|degraded|poor|no_data",
-            "metrics": { field: {min,max,avg,p95,measured_count,missing_count} }
-          }, ...
-        ],
-        "total_samples": int,
-      }
+    """
+    EN: Aggregate raw telemetry sample sequence into aligned granularity buckets with summary stats.
+    JA: 一連の生テレメトリサンプル列をタイムゾーン境界バケットへ集計し統計サマリーを算出する。
     """
     if granularity not in GRANULARITY_SECONDS:
         raise ValueError(f"unsupported granularity: {granularity}")

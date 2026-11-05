@@ -1,3 +1,8 @@
+/**
+ * EN: Custom hook providing aggregated file manager state, directory navigation, and item actions.
+ * JA: ディレクトリ移動、ファイル操作、および統合ファイルマネージャー状態を提供するカスタムフック。
+ */
+
 import { useState, useCallback, useMemo, useEffect } from 'react'
 import { fileApi } from '@/lib/api'
 import { FileItem } from '@/types'
@@ -10,7 +15,7 @@ export type SortDirection = 'asc' | 'desc'
 export function useFileManager(serverId: string, t: (key: string) => string) {
   const [items, setItems] = useState<FileItem[]>([])
   const [currentPath, setCurrentPath] = useState('')
-  // [Fix②] 初期値を true にすることで、最初の loadDir 完了前に
+  //  初期値を true にすることで、最初の loadDir 完了前に
   // 「空のディレクトリです」が表示されるのを防ぐ
   const [loading, setLoading] = useState(true)
   const [viewMode, setViewMode] = useState<ViewMode>('table')
@@ -31,7 +36,7 @@ export function useFileManager(serverId: string, t: (key: string) => string) {
     }
   }, [serverId, currentPath, t])
 
-  // [Fix②] マウント時にルートディレクトリを自動ロードする
+  //  マウント時にルートディレクトリを自動ロードする
   // serverId が変わった場合も再ロードする
   useEffect(() => {
     loadDir('')

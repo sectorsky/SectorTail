@@ -1,20 +1,6 @@
-"""[今回追加] 監査ログ記録サービス (一元化)。
-
-目的:
-  権限変更や高危険操作を確実に追跡できるよう、監査ログの記録を
-  1 箇所に集約する。各ルーターは本サービスの record() を呼ぶだけでよい。
-
-設計上の注意:
-  - 認証情報 (パスワード / TOTP シークレット / トークン等) を
-    ログへ平文出力しない。detail に dict を渡した場合、キー名に
-    password / token / secret / totp / code / credential を含む値は
-    "***" にマスクしてから JSON 化する。
-  - action 名は「対象.操作」形式のドット区切りに統一する。
-    フロントエンド (frontend/src/app/admin/audit/page.tsx) は
-    ドットをアンダースコアへ正規化して i18n キー
-    audit.actions.<action> を引くため、言語ファイル側も同規則で登録する。
-  - 既存アクション名 (login / logout / user.create / server_start 等) は
-    互換維持のため変更しない。
+"""
+EN: Centralized audit logging service recording operations to database and structured file logs.
+JA: データベースおよび構造化ファイルログへ操作を記録する一元監査ログ記録サービス。
 """
 
 from __future__ import annotations
@@ -66,10 +52,9 @@ _DETAIL_MAX_LEN = 1024
 
 
 class AuditAction:
-    """監査アクション名の定数集。
-
-    既存のアクション名 (login / user.create / role.create / server_start 等) は
-    互換のためそのまま利用し、今回の改修で不足していた分を追加する。
+    """
+    EN: Audit action name constants for system operations, authentication, and permission events.
+    JA: システム操作、認証、および権限イベントの監査アクション名定数集。
     """
 
     # 認証
@@ -143,7 +128,8 @@ class AuditAction:
     TRANSFER_PARTIAL = "transfer.partial"  # 一部失敗
     TRANSFER_FAILED = "transfer.failed"  # 全件失敗 / ジョブ異常終了
 
-    # [第4回追加: 監査 Phase2] アラート運用
+    # EN: Alert and incident management operations.
+    # JA: アラートおよびインシデント管理操作。
     ALERT_RULE_CREATE = "alert.rule.create"  # ルール作成
     ALERT_RULE_UPDATE = "alert.rule.update"  # ルール編集
     ALERT_RULE_DELETE = "alert.rule.delete"  # ルール削除
@@ -190,14 +176,20 @@ HIGH_RISK_ACTIONS = frozenset(
 
 
 def client_ip(request: Optional[Request]) -> str:
-    """クライアント IP を安全に取得する (request 無しでも動作)。"""
+    """
+    EN: Extract client IP address safely from request state or fallback safely.
+    JA: リクエスト情報からクライアント IP を安全に取得する（リクエスト無指定時も安全に動作）。
+    """
     if request is not None and request.client:
         return request.client.host or ""
     return ""
 
 
 def _mask_value(value: Any) -> Any:
-    """再帰的に走査し、秘匿キーの値を "***" にマスクする。"""
+    """
+    EN: Recursively traverse nested structures and mask sensitive credential fields with asterisks.
+    JA: 入れ子のデータ構造を再帰的に走査し、機密キーの値をアスタリスクでマスクする。
+    """
     if isinstance(value, dict):
         masked = {}
         for k, v in value.items():
@@ -213,11 +205,9 @@ def _mask_value(value: Any) -> Any:
 
 
 def sanitize_detail(detail: Any) -> str:
-    """detail を監査ログ保存用の安全な文字列へ変換する。
-
-    - str はそのまま (長さ制限のみ)。
-    - dict / list は秘匿キーをマスクして JSON 化する。
-    これにより「認証情報をログに平文出力しない」制約を一元担保する。
+    """
+    EN: Sanitize and serialize audit detail payload into safe JSON string with masked secrets.
+    JA: 機密値を自動マスクし、監査ログ保存用の安全な JSON 文字列へシリアライズする。
     """
     if detail is None:
         return ""
@@ -230,12 +220,18 @@ def sanitize_detail(detail: Any) -> str:
 
 
 def _one_line(value: str) -> str:
-    """改行コードを空白へ正規化し、監査ファイルログの1行性を保証する。"""
+    """
+    EN: Normalize newlines into spaces to ensure single-line structure in audit log files.
+    JA: 改行コードを空白へ正規化し、監査ファイルログの1行構造を保証する。
+    """
     return value.replace("\r\n", " ").replace("\r", " ").replace("\n", " ").strip()
 
 
 def _resolve_audit_log_level(action: str) -> int:
-    """監査アクション名に応じたシステムログ出力レベルを返す。"""
+    """
+    EN: Resolve appropriate logging level according to audit action type.
+    JA: 監査アクション種別に応じた適切なシステムログ出力レベルを解決する。
+    """
     action_lower = (action or "").lower()
     if action_lower == AuditAction.TRANSFER_FAILED or action_lower.endswith((".error", "_error")):
         return logging.ERROR
@@ -284,12 +280,9 @@ def record(
     ip_address: Optional[str] = None,
     server_id: Optional[str] = None,
 ) -> AuditLog:
-    """監査ログを 1 件記録する (commit は呼び出し元のトランザクションに従う)。
-
-    - actor: 操作実行者。システム起因 (期限失効など) の場合は None。
-    - target: 操作対象の識別子 (ユーザー名 / ロール名 / サーバー名等)。
-    - detail: 追加情報。dict 推奨。秘匿値は自動マスクされる。
-    - server_id: サーバー操作の場合のサーバーID (FK)。
+    """
+    EN: Record single audit log event to database and structured log file.
+    JA: データベースおよび構造化ログファイルへ監査ログを1件記録する。
     """
     safe_target = str(target or "")[:256]
     safe_detail = sanitize_detail(detail)

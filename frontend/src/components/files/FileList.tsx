@@ -1,3 +1,9 @@
+'use client'
+
+/**
+ * EN: Interactive file list supporting table, grid, and list views with multi-item selection.
+ * JA: テーブル、グリッド、リスト表示および複数選択に対応したファイル一覧コンポーネント。
+ */
 import { useState, useRef } from 'react'
 import { FileItem } from '@/types'
 import { ViewMode, SortKey, SortDirection } from '@/hooks/useFileManager'
@@ -85,8 +91,8 @@ export default function FileList({
 
       {viewMode === 'table' && items.length > 0 && (
         <div className="flex items-center gap-3 px-4 py-2 mb-2 border-b border-pastel-blue/20 dark:border-dream-border">
-          <div className="w-9" /> {/* Checkbox spacer */}
-          <div className="w-5" /> {/* Icon spacer */}
+          <div className="w-9" /> {/* EN: Checkbox spacer. JA: チェックボックス用スペーサー。 */}
+          <div className="w-5" /> {/* EN: Icon spacer. JA: アイコン用スペーサー。 */}
           <div className="flex-1 flex items-center gap-1 sm:gap-4">
             <button onClick={() => onSort('name')} className="flex-1 flex items-center gap-1 text-xs font-bold text-gray-400 hover:text-gray-600">
               {t('files.sort_name')} <SortIcon column="name" />

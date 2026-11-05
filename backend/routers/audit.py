@@ -1,10 +1,9 @@
-"""Audit log router
+"""
+EN: Administrative audit log querying router.
+JA: 管理者向け監査ログ照会ルーター。
 
-[今回改修] 監査ログ閲覧 API を拡張:
-  - action / keyword フィルタを追加 (権限変更・高危険操作の追跡用)。
-  - 実行者ユーザー名 (actor_name) を JOIN で同梱する
-    (監査画面で「誰が」操作したかを直接表示できるようにする)。
-  - 既存クエリパラメータ (limit) と権限 (menu.audit.read) は維持。
+Provides REST endpoints for querying system audit trail records with filtering
+by action, actor, or target keywords, and retrieving distinct audit action categories.
 """
 
 from typing import Annotated, Optional
@@ -23,13 +22,17 @@ async def list_audit_actions(
     *, db: DbSession,
     current_user: Annotated[User, Depends(require_permission("menu.audit.read"))],
 ):
-    """Return distinct action names, with an empty value reserved for all actions."""
+    """
+    EN: Return distinct recorded audit action names, with an empty entry for 'all'.
+    JA: 記録済みのユニークな監査アクション名一覧を返す（'すべて' 用の空文字を含む）。
+    """
     result = await db.execute(select(AuditLog.action).distinct().limit(500))
     actions = sorted({row[0] for row in result.all() if row[0]})
     return ["", *actions]
 
 
-# [F-101] スラッシュ有り/無しの両方で直接マッチさせ、FastAPI の 307 リダイレクト (redirect_slashes) を根絶する。
+# EN: Support routes with or without trailing slash to avoid HTTP 307 redirects.
+# JA: HTTP 307リダイレクトを防止するため末尾スラッシュの有無に関わらずルーティングする。
 @router.get("")
 @router.get("/")
 async def list_audit_logs(
@@ -37,14 +40,15 @@ async def list_audit_logs(
     action: Optional[str] = None,
     keyword: Optional[str] = None,
     db: DbSession,
-    # 監査ログの閲覧は menu.audit.read permission で制御する。
-    # (User.role == "admin" は require_permission 内で短絡通過するため後方互換維持)
     current_user: Annotated[User, Depends(require_permission("menu.audit.read"))],
 ):
+    """
+    EN: List audit log entries with optional action and keyword filtering.
+    JA: アクション種別およびキーワード絞り込みをサポートする監査ログ一覧を取得する。
+    """
     stmt = (
         select(AuditLog, User.username).outerjoin(User, User.id == AuditLog.user_id).order_by(AuditLog.timestamp.desc())
     )
-    # [今回追加] アクション種別 / キーワード (対象・実行者) フィルタ
     if action:
         stmt = stmt.where(AuditLog.action == action)
     if keyword:
@@ -61,7 +65,7 @@ async def list_audit_logs(
         {
             "id": log.id,
             "user_id": log.user_id,
-            "actor_name": username or "",  # [今回追加] 実行者ユーザー名
+            "actor_name": username or "",
             "action": log.action,
             "target": log.target,
             "detail": log.detail,

@@ -1,14 +1,6 @@
-"""[F-013] OAuth クライアント認証情報 (client_id / client_secret) のバックエンド金庫。
-
-セルフホスト型 OAuth (ユーザー自身の OAuth アプリを使う設計) において、
-client_secret をフロントエンドに保持させず、バックエンド DB
-(oauth_client_secrets テーブル) に暗号化して保管するためのサービス層。
-
-- 暗号化は core/crypto.py の対称暗号 (SECRET_KEY 派生 Fernet 鍵) を使用。
-- プロバイダ (google_drive / onedrive / dropbox) ごとに 1 レコード。
-- 参照は OAuth コールバック / リフレッシュ時にバックエンド内でのみ行い、
-  API レスポンスには has_client_secret フラグのみを返す (本体は返さない)。
-- OS 依存処理なし (Windows / Ubuntu / Termux 共通)。
+"""
+EN: OAuth client secrets vault storing encrypted client IDs and secrets for external cloud providers.
+JA: 外部クラウドプロバイダー用の暗号化クライアント ID およびシークレットを保管する OAuth 金庫。
 """
 
 from __future__ import annotations
@@ -31,7 +23,10 @@ async def get_secret(
     provider: str,
     client_id: str,
 ) -> Optional[str]:
-    """登録済みの client_secret を復号して返す。未登録 / client_id 不一致なら None。"""
+    """
+    EN: Retrieve and decrypt stored client_secret from vault, returning None if absent or mismatch.
+    JA: 金庫から暗号化 client_secret を復号して取得し、未登録または不一致時は None を返す。
+    """
     row = (
         await db.execute(select(OAuthClientSecret).where(OAuthClientSecret.provider == provider))
     ).scalar_one_or_none()
@@ -47,10 +42,9 @@ async def upsert_client(
     client_id: str,
     client_secret: str,
 ) -> None:
-    """client_id / client_secret を登録・更新する (冪等)。
-
-    client_secret が空文字の場合は既存のシークレットを保持する
-    (管理 UI で client_id だけを更新するケース / 伏字再送信対策)。
+    """
+    EN: Create or update OAuth client ID and secret in encrypted database vault idempotently.
+    JA: 暗号化データベース金庫へ OAuth クライアント ID およびシークレットを冪等に登録・更新する。
     """
     row = (
         await db.execute(select(OAuthClientSecret).where(OAuthClientSecret.provider == provider))
@@ -71,7 +65,10 @@ async def upsert_client(
 
 
 async def list_clients(db: AsyncSession) -> list[dict[str, Any]]:
-    """登録済みクライアントの一覧 (client_secret 本体は含めない)。"""
+    """
+    EN: Return list of configured OAuth clients exposing presence flags without leaking plaintext secrets.
+    JA: 平文シークレットを露出させずに設定済み OAuth クライアントの登録状況一覧を返す。
+    """
     rows = (await db.execute(select(OAuthClientSecret))).scalars().all()
     return [
         {

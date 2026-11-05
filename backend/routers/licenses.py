@@ -1,41 +1,6 @@
-"""サードパーティライセンス配信 API (公開・読み取り専用)。
-
-[今回追加: ライセンス画面「アプリについて」TSK-01]
-  data/license/node-licenses.json (オブジェクト形式) と
-  data/license/python-licenses.json (配列形式) をフロントエンドへ配信する。
-
-  ・GET /summary        ... ライセンス本文を除いた軽量一覧 (初回描画の高速化)
-  ・GET /node/detail    ... Node パッケージの全フィールド (本文・NOTICE・内包ライブラリ含む)
-  ・GET /python/detail  ... Python パッケージの全フィールド
-
-[TSK-03: ライセンス JSON 更新の即時反映]
-  ・GET /summary のレスポンスに両ファイルの (mtime_ns, size) 由来の "etag" を付与。
-  ・GET /meta (新規・軽量) は { "etag": ... } のみを返し、フロントの定期ポーリングで
-    更新差分を検知できるようにする (summary 全件を毎回転送しない)。
-  ・/summary と /meta の両方に Cache-Control: no-store を付与し、
-    中間キャッシュ・ブラウザキャッシュの滞留を防止する。
-
-[TSK-05: mtime キャッシュ精度向上 + Python 詳細 O(1) 化]
-  ・キャッシュキーを (st_mtime_ns, st_size) タプルに変更。
-    秒精度の st_mtime のみでは同一秒内の連続更新を検出できない環境
-    (Termux の Android FUSE/sdcardfs 等) があるため、ns 精度 + サイズで判定する。
-    st_mtime_ns / st_size は pathlib.Path.stat() 由来で OS 非依存
-    (Windows NTFS / Ubuntu ext4 / Termux 全対応)。
-  ・Python 詳細参照用に `Name@Version` -> entry のインデックスを
-    _load() のキャッシュと同一ライフサイクルで保持し、O(n) 線形探索を廃止する。
-
-  設計パターンは routers/i18n.py に準拠する:
-    - pathlib によるリポジトリルート相対解決 (起動スクリプトの cwd 差異に非依存。
-      Windows bat / Ubuntu sh / Termux sh のいずれから起動しても同一パスを参照する)
-    - ファイル読み込みは encoding="utf-8" 明示 (BOM 付き UTF-8 は除去して受理)
-    - エラーレスポンスは detail="licenses:api.<キー>" 形式で返し、
-      フロント側の extractErrorMessage() で翻訳解決可能にする
-
-  ログイン前閲覧要件のため、認証依存 (require_permission / get_current_user) は
-  一切付与しない公開 API とする。OSS ライセンス情報は公開義務情報であり機密を含まず、
-  レスポンスにサーバー内部パスを新たに載せることもない (生成スクリプト側で保証済み)。
-  読み取り専用の公開情報のため、既存の共有 limiter による個別レート制限は適用せず、
-  グローバル例外ハンドラ / CORS 設定の枠組み内で動作させる。
+"""
+EN: Public read-only third-party licenses router delivering summary, metadata, and detail endpoints.
+JA: サマリー、更新検知用メタデータ、および詳細情報を提供する公開読み取り専用のサードパーティライセンスルーター。
 """
 
 from __future__ import annotations
@@ -52,46 +17,38 @@ from fastapi import APIRouter, HTTPException, Query, Response
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
-# routers/i18n.py の _LANG_DIR と同一パターン:
-# backend/routers/ から見て 2 階層上 = リポジトリルート。
-# pathlib のみ使用し、文字列結合やセパレータのハードコードを含まない。
+# EN: Resolve repository root relative to router module location.
+# JA: ルーターモジュールの配置位置からリポジトリルートを相対解決する。
 _LICENSE_DIR = Path(__file__).resolve().parents[2] / "data" / "license"
 _NODE_FILE = "node-licenses.json"
 _PYTHON_FILE = "python-licenses.json"
 
-# サマリーから除外する大容量フィールド (本文は詳細エンドポイントで返す)。
-# Node 側 (camelCase) / Python 側 (PascalCase) 双方に対応するため小文字正規化で判定する。
+# EN: Large license body fields excluded from summary payloads to optimize payload size.
+# JA: ペイロードサイズを最適化するため、サマリーレスポンスから除外するライセンス本文系フィールド名。
 _EXCLUDED_SUMMARY_KEYS = {"licensetext", "noticetext"}
 
-# [TSK-05] (mtime_ns, size) ベースの軽量キャッシュ:
-#   {filename: (mtime_ns, size, 解析済みオブジェクト)}。
-# services/i18n_helper の lru_cache と同等の意図。本データは生成スクリプト以外から
-# 更新される経路がなく、ファイル更新は (mtime_ns, size) 変化で自動検出されるため
-# cache_clear 連携は不要。
+# EN: In-memory cache holding (mtime_ns, size, parsed_object) keyed by filename.
+# JA: ファイル名をキーとして (mtime_ns, size, 解析済みオブジェクト) を保持するインメモリキャッシュ。
 _cache: dict[str, tuple[int, int, Any]] = {}
 
-# [TSK-05] Python 詳細用の O(1) インデックス (Name@Version -> entry)。
-# _load() が python-licenses.json を (再) パースするたびに再構築され、
-# キャッシュと同一ライフサイクルで保持される。
+# EN: O(1) lookup index for Python packages mapping Name@Version to parsed package dict.
+# JA: Name@Version から解析済み辞書への O(1) 参照を可能にする Python パッケージインデックス。
 _python_index: dict[str, dict[str, Any]] = {}
 
 
 def _stat_key(path: Path) -> tuple[int, int]:
-    """[TSK-05] キャッシュキー (mtime_ns, size) を 1 回の stat() で取得する。
-
-    st_mtime_ns は Windows NTFS / Linux ext4 / Termux (Android FUSE/sdcardfs) で
-    精度が異なるが、秒精度の st_mtime より粗い環境でも size 変化で確実に検出できる。
+    """
+    EN: Obtain cache validation key (mtime_ns, size) in a single filesystem stat call.
+    JA: 単一の stat 呼び出しからキャッシュ検証用キー (mtime_ns, size) を取得する。
     """
     st = path.stat()
     return (st.st_mtime_ns, st.st_size)
 
 
 def _load(filename: str) -> Any:
-    """ライセンス JSON を (mtime_ns, size) キャッシュ付きで読み込む。
-
-    ファイル不在時は 404、JSON 破損時は 500 を返す。
-    例外でプロセスを落とさない設計 (初回セットアップ直後の未生成環境でも
-    バックエンド全体は正常稼働し続ける)。
+    """
+    EN: Load and parse license JSON file with mtime/size cache validation.
+    JA: mtime/size に基づくキャッシュ検証を行いながらライセンス JSON ファイルを読み込む。
     """
     path = _LICENSE_DIR / filename
     if not path.is_file():
@@ -102,8 +59,8 @@ def _load(filename: str) -> Any:
         return cached[2]
     try:
         raw = path.read_bytes()
-        # BOM 付き UTF-8 は先頭 3 バイトを除去してからパースする
-        # (i18n.py は BOM を拒否するが、本 API は生成物を寛容に受理する方針)。
+        # EN: Strip optional UTF-8 byte order mark (BOM) before JSON parsing.
+        # JA: JSON パース前に UTF-8 BOM（存在する場合）を除去する。
         if raw.startswith(b"\xef\xbb\xbf"):
             raw = raw[len(b"\xef\xbb\xbf") :]
         value = json.loads(raw.decode("utf-8"))
@@ -117,15 +74,17 @@ def _load(filename: str) -> Any:
 
 
 def _python_id(entry: dict[str, Any]) -> str:
-    """Python パッケージの識別子を `Name@Version` 形式で生成する。"""
+    """
+    EN: Generate unique Python package identifier in Name@Version format.
+    JA: Name@Version 形式で Python パッケージの一意識別子を生成する。
+    """
     return f"{entry.get('Name', '')}@{entry.get('Version', '')}"
 
 
 def _rebuild_python_index(data: Any) -> None:
-    """[TSK-05] Python 詳細参照用インデックス (Name@Version -> entry) を再構築する。
-
-    現行データで id 重複がないことは確認済み。万一の重複時は先勝ちとし、
-    WARN ログを出力する (例外でプロセスを落とさない設計を維持)。
+    """
+    EN: Rebuild in-memory lookup index for Python license package entries.
+    JA: Python ライセンスパッケージ項目のインメモリ高速参照インデックスを再構築する。
     """
     _python_index.clear()
     if not isinstance(data, list):
@@ -141,12 +100,9 @@ def _rebuild_python_index(data: Any) -> None:
 
 
 def _current_etag() -> str:
-    """[TSK-03] 両ライセンスファイルの (mtime_ns, size) から短い etag を生成する。
-
-    ファイル更新で必ず変化するバージョン識別子。ファイル内容そのものは読まないため
-    ポーリング用途 (/meta) でも軽量であり、生成スクリプトによる書き換え途中の
-    一瞬の不整合でも例外にならない (mtime/size のみ参照)。
-    いずれかのファイルが不在の場合は "missing" を返す。
+    """
+    EN: Compute short etag digest from license file modification timestamps and sizes.
+    JA: ライセンスファイルの更新時刻およびサイズから軽量な etag ダイジェストを生成する。
     """
     parts: list[str] = []
     for filename in (_NODE_FILE, _PYTHON_FILE):
@@ -161,11 +117,9 @@ def _current_etag() -> str:
 
 
 def _strip_summary(entry: Any) -> Any:
-    """サマリー用にライセンス本文系フィールドを除去したコピーを返す。
-
-    除外対象: licenseText / noticeText / bundledLicenses[].licenseText
-    (PascalCase も小文字正規化で同時に除外)。
-    licenseTextMissing フラグは生成元で未定義のパッケージにも正規化して付与する。
+    """
+    EN: Return shallow copy of package dictionary excluding full license body texts.
+    JA: 全文ライセンス本文を除去したサマリー表示用パッケージ辞書の複製を返す。
     """
     if not isinstance(entry, dict):
         return entry
@@ -188,14 +142,20 @@ def _strip_summary(entry: Any) -> Any:
 
 
 def _node_packages(data: Any) -> dict[str, Any]:
-    """node-licenses.json のパッケージマップを返す (トップレベルがそのままマップ)。"""
+    """
+    EN: Extract package mapping dictionary from parsed Node.js license data.
+    JA: 解析済み Node.js ライセンスデータからパッケージ辞書マップを取得する。
+    """
     if isinstance(data, dict):
         return data
     return {}
 
 
 def _python_packages(data: Any) -> list[Any]:
-    """python-licenses.json のパッケージ配列を返す。"""
+    """
+    EN: Extract package list from parsed Python license data.
+    JA: 解析済み Python ライセンスデータからパッケージ一覧リストを取得する。
+    """
     if isinstance(data, list):
         return data
     return []
@@ -203,14 +163,9 @@ def _python_packages(data: Any) -> list[Any]:
 
 @router.get("/summary")
 async def get_summary(response: Response):
-    """アプリ情報 + 両エコシステムのパッケージ一覧 (ライセンス本文を除く軽量版)。
-
-    app.version は main.py の FastAPI version= と同一の共通定数
-    core.config.APP_VERSION を参照し、表示不整合を構造的に防止する。
-
-    [TSK-03] 後方互換を保ちつつ "etag" キーを追加する (既存キーの削除・
-    リネームなし)。Cache-Control: no-store を付与し、クライアント側の
-    古い応答の滞留を防止する。
+    """
+    EN: Return application metadata, package summaries, and freshness etag.
+    JA: アプリケーション情報、各エコシステムのライセンスサマリー、および鮮度判定用 etag を返す。
     """
     response.headers["Cache-Control"] = "no-store"
     node_pkgs = _node_packages(_load(_NODE_FILE))
@@ -222,7 +177,8 @@ async def get_summary(response: Response):
         if not isinstance(entry, dict):
             continue
         item = _strip_summary(entry)
-        # 元フィールド (Name / Version) は保持したまま id を付与する。
+        # EN: Attach composite identifier while preserving original fields.
+        # JA: 元フィールド（Name / Version）を保持したまま複合識別子 id を付与する。
         item["id"] = _python_id(entry)
         python_summary.append(item)
 
@@ -231,18 +187,17 @@ async def get_summary(response: Response):
         "generated": {"node": len(node_summary), "python": len(python_summary)},
         "node": node_summary,
         "python": python_summary,
-        # [TSK-03] 更新検知用バージョン識別子 (mtime_ns + size 由来ハッシュ)。
+        # EN: Short etag hash derived from modification times and file sizes for update detection.
+        # JA: 更新検知用の更新時刻およびファイルサイズ由来の etag ハッシュ値。
         "etag": _current_etag(),
     }
 
 
 @router.get("/meta")
 async def get_meta(response: Response):
-    """[TSK-03] 更新検知専用の軽量エンドポイント。etag のみを返す。
-
-    フロントエンドはモーダル表示中にこのエンドポイントを定期ポーリングし、
-    サマリー取得時に保持した etag と比較することで、summary 全件を毎回
-    転送せずにライセンス JSON の更新を検知する。
+    """
+    EN: Return lightweight metadata containing current etag for polling license updates.
+    JA: ライセンス更新検知の定期ポーリング向けに現在の etag のみを返す軽量エンドポイント。
     """
     response.headers["Cache-Control"] = "no-store"
     return {"etag": _current_etag()}
@@ -250,10 +205,9 @@ async def get_meta(response: Response):
 
 @router.get("/node/detail")
 async def get_node_detail(*, id: Annotated[str, Query(min_length=1)] = ...):
-    """Node パッケージの詳細 (ライセンス本文・NOTICE・内包ライブラリを含む全フィールド)。
-
-    id は `@scope/name@version` のようにスラッシュを含みうるため、
-    パスパラメータではなく URL エンコード済みクエリパラメータで受ける。
+    """
+    EN: Return complete Node package details including license body and notice text.
+    JA: ライセンス本文および NOTICE を含む Node パッケージの完全な詳細情報を返す。
     """
     pkgs = _node_packages(_load(_NODE_FILE))
     entry = pkgs.get(id)
@@ -264,12 +218,11 @@ async def get_node_detail(*, id: Annotated[str, Query(min_length=1)] = ...):
 
 @router.get("/python/detail")
 async def get_python_detail(*, id: Annotated[str, Query(min_length=1)] = ...):
-    """Python パッケージの詳細 (Name@Version 形式の id で指定)。
-
-    [TSK-05] _load() と同一ライフサイクルのインデックスから O(1) で参照する
-    (従来の全件線形探索を廃止)。
     """
-    _load(_PYTHON_FILE)  # ファイル不在 / 破損時の 404 / 500 応答は現行仕様を維持
+    EN: Return complete Python package details looked up by Name@Version identifier.
+    JA: Name@Version 形式の識別子で検索された Python パッケージの完全な詳細情報を返す。
+    """
+    _load(_PYTHON_FILE)
     entry = _python_index.get(id)
     if entry is None:
         raise HTTPException(404, detail="licenses:api.package_not_found")

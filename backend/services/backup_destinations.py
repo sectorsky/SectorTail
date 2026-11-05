@@ -1,19 +1,6 @@
 """
-バックアップ保存先に関するサービス関数。
-
-- サポート対象の保存先種別の公開
-- OAuth 認可 URL 生成 / コールバックのトークン交換 / リフレッシュ
-- Profile.storage_targets 上の保存先 (target) の変更ヘルパー
-
-OAuth クライアント ID / シークレットはリクエストに含めて渡してもらう形を
-基本とし、サーバーはあくまで仲介役 (state 検証・トークン交換・暗号化保存) に徹する。
-
-修正:
-  - Google Drive の既定スコープを `drive.file` から `drive` に変更。
-    旧スコープではアプリが作成したファイルのみが列挙対象となり、
-    UI のフォルダ選択で「マイドライブ配下のフォルダが何も見えない」状態だった。
-    新スコープでは、ユーザーのマイドライブ全体 (+共有ドライブ) を列挙できる。
-    (スコープの変更は認可 URL 生成側と、storage/cloud.py 側の両方で揃える。)
+EN: Backup storage destination service handling OAuth authorization, credentials, and token refresh.
+JA: OAuth 認可、資格情報、およびトークン更新を処理するバックアップ保存先サービス。
 """
 
 from __future__ import annotations
@@ -59,7 +46,10 @@ def _purge_states() -> None:
 
 
 def build_oauth_start(request: dict[str, Any]) -> dict[str, Any]:
-    """OAuth 認可リクエスト URL を生成する。"""
+    """
+    EN: Generate OAuth authorization request URL with cryptographic state parameter.
+    JA: 暗号論的な state パラメータを付加して OAuth 認可リクエスト URL を生成する。
+    """
     _purge_states()
     storage_type = request.get("type")
     client_id = request.get("client_id")
@@ -116,11 +106,9 @@ async def exchange_oauth_callback(
     request: dict[str, Any],
     db=None,
 ) -> dict[str, Any]:
-    """認可コードをアクセストークンに交換する。
-
-    [F-013] client_secret はリクエストから受け取らず、バックエンドの
-    oauth_client_secrets テーブル (金庫) から復号して使用する。
-    未登録の場合は i18n:api.oauth.client_secret_not_configured を送出する。
+    """
+    EN: Exchange authorization code for access and refresh tokens using backend client secret vault.
+    JA: バックエンド金庫から client_secret を取得し、認可コードをアクセストークン群へ交換する。
     """
     _purge_states()
     storage_type = request.get("type")
@@ -130,7 +118,8 @@ async def exchange_oauth_callback(
     redirect_uri = request.get("redirect_uri")
     if not (storage_type and code and client_id and redirect_uri):
         raise ValueError("type, code, client_id, redirect_uri are required")
-    # [F-013] バックエンド金庫から client_secret を取得 (フロントは保持しない)
+    # EN: Retrieve client_secret from backend vault (client never holds secrets).
+    # JA: バックエンド金庫から client_secret を取得（フロントエンドには保持させない）。
     from services import oauth_client_store
 
     client_secret = (await oauth_client_store.get_secret(db, storage_type, client_id)) if db is not None else None
@@ -197,9 +186,9 @@ async def refresh_oauth(
     request: dict[str, Any],
     db=None,
 ) -> dict[str, Any]:
-    """refresh_token を使ってアクセストークンを更新する。
-
-    [F-013] client_secret はリクエストから受け取らず、バックエンド金庫から取得する。
+    """
+    EN: Refresh expired OAuth access token using stored refresh token and vault credentials.
+    JA: 保存されたリフレッシュトークンと金庫資格情報を用いて期限切れアクセストークンを更新する。
     """
     storage_type = request.get("type")
     refresh_token = request.get("refresh_token")

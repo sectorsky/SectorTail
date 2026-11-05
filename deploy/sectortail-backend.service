@@ -1,3 +1,7 @@
+# ==============================================================================
+# EN: Systemd service unit definition for SectorTail backend API server.
+# JA: SectorTail バックエンド API サーバーの systemd サービス定義。
+# ==============================================================================
 [Unit]
 Description=SectorTail Backend
 After=network.target

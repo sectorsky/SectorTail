@@ -1,14 +1,8 @@
 'use client'
+
 /**
- * LocalServerDirectoryPicker.tsx
- *
- * 既存サーバー登録 (SERVERS_DIR 直下) の未登録フォルダを一覧取得し、
- * プルダウン選択できるコンポーネント (REQ-003 / REQ-004)。
- *
- * 規約:
- *   - DESIGN.md / AGENTS.md 準拠 (HEX 直書き禁止、dark: 必須、rounded-xl)。
- *   - i18n キーを完全利用しテキストをハードコードしない。
- *   - 取得失敗時も手入力入力欄を妨げない。
+ * EN: Dropdown directory picker for registering unmanaged server directories from the servers root.
+ * JA: サーバーデータディレクトリ直下に存在する未登録フォルダを選択するドロップダウンピッカー。
  */
 import { useEffect, useState } from 'react'
 import { AlertCircle, Folder, Loader2 } from 'lucide-react'

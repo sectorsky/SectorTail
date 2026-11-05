@@ -1,8 +1,10 @@
-/**
- * Cron GUI ビルダー — 詳細指定モード。
- * 秒 / 分 / 時 / 日 / 月 / 曜日 / 年 を個別に編集する。
- */
 'use client'
+
+/**
+ * EN: Cron advanced mode editor configuring individual fields (second, minute, hour, day, month, weekday, year).
+ * JA: 各フィールド（秒、分、時、日、月、曜日、年）を個別に指定する Cron 詳細設定エディター。
+ */
+
 import { useI18n } from '@/contexts/I18nContext'
 import CronFieldEditor from './CronFieldEditor'
 import type { CronFieldsState } from '@/lib/scheduler'

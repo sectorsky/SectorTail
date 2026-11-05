@@ -1,31 +1,10 @@
-/**
- * スケジューラ「タスク」タブ拡張 — 動的フォーム描画コンポーネント (第3回完成版)。
- *
- * 渡されたタスク定義 (TaskDefinition) のスキーマに従って、
- * params の編集 UI を組み立てる。
- *
- * [第1回基盤]
- *  - 値タイプごとに input/select/textarea を切替える
- *  - 既存スケジューラの Tooltip 実装 (@/components/Tooltip) を流用する
- *  - secret フィールドは type=password で表示し、UI からも盗み見しにくくする
- *
- * [第2回拡張]
- *  - show_when によるフィールド表示制御
- *  - 不要 field は描画しないだけでなく、送信 payload からも除外される
- *  - 基本フィールド / 詳細設定の二段表示
- *  - datetime / time / weekdays / headers 対応
- *
- * [第3回拡張 — 本ファイルで完成]
- *  - discord_credential / scheduler_profile / embed_fields / color の値タイプ
- *  - disabled_when 評価による input 非活性 (描画はする)
- *  - channel_id の特別制御: 選択中 Discord 資格情報セットに default_channel_id が
- *    含まれている場合、タスク側 channel_id 入力欄を非活性にし、補助説明文を出す
- *  - テンプレート選択 watcher: template が変わったら applyDiscordTemplate で
- *    既存ユーザー入力を壊さずに「空欄項目だけ」初期値を反映する
- *  - props で credentials / schedulerProfiles / discordTemplates を受け取り、
- *    対応する select コンポーネントに伝搬する
- */
 'use client'
+
+/**
+ * EN: Dynamic parameter form renderer constructing task input fields from schema definitions.
+ * JA: スキーマ定義に基づきタスクのパラメータ入力フィールドを動的に構築・描画するフォームコンポーネント。
+ */
+
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 
@@ -74,16 +53,31 @@ interface Props {
   definition: TaskDefinition
   servers: any[]
   backupProfiles: any[]
-  /** context によりすでに server_scope_only / global_scope_only を絞った field 集合 */
+  /**
+   * EN: Filtered field set constrained by server/global context.
+   * JA: サーバー単位またはグローバル文脈に応じて絞り込まれたフィールド定義配列。
+   */
   fields: TaskFieldDef[]
-  /** [第3回] Discord 資格情報セット一覧 (全体 + サーバー専用 マージ済み) */
+  /**
+   * EN: Available Discord credential sets.
+   * JA: 利用可能な Discord 資格情報セット一覧。
+   */
   credentials: DiscordCredentialSetSafe[]
-  /** [第3回] スケジューラープロファイル一覧 (target_profile_id 用) */
+  /**
+   * EN: Available scheduler profiles for cross-profile tasks.
+   * JA: 連携タスク用の利用可能なスケジューラープロファイル一覧。
+   */
   schedulerProfiles: SchedulerProfileLite[]
-  /** [第3回] Discord 送信テンプレート定義 (API 取得 or フォールバック) */
+  /**
+   * EN: Predefined Discord message templates.
+   * JA: 定型 Discord メッセージテンプレート定義一覧。
+   */
   discordTemplates: DiscordTemplateDef[]
   onParamChange: (key: string, value: any) => void
-  /** [第3回] 複数 params をまとめて差し替える (テンプレ適用時に使う) */
+  /**
+   * EN: Batch replaces multiple task parameters (used during template application).
+   * JA: テンプレート適用時などに複数のタスクパラメータを一括で差し替えるコールバック。
+   */
   onParamsReplace?: (next: Record<string, any>) => void
   onServerIdChange: (value: string) => void
 }

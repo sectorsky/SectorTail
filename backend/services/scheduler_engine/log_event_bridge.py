@@ -1,21 +1,6 @@
 """
-Minecraft サーバーのログ行を解析して、スケジューラの単発イベントとして
-record_event に橋渡しする。
-
-scheduler_service.py から定期的に呼び出され、新しく追加されたログ行を
-patternマッチして、対応する category.kind を tracker に記録する。
-
-[追加実装]
-  - log.error_log / warning_log / fatal / exception / chat / command_executed /
-    load_warning などのログイベントを発火
-  - player.join / leave / first_join / login_failed / kick / ban / whitelist_reject
-    の発火
-  - world.save_start / save_complete / save_failed / auto_save / world_corrupted /
-    playerdata_save_failed の発火
-  - server_state の sleep_enter / sleep_exit (PaperMC のメッセージ準拠)
-
-ログ全行を毎回スキャンしないよう、サーバー毎に「最後に処理したログ行のインデックス」
-を覚えておく。
+EN: Minecraft console log scanner detecting pattern matches and recording scheduler trigger events.
+JA: Minecraftコンソールログを走査してパターン一致を検出しスケジューラトリガーイベントを記録するブリッジ。
 """
 
 from __future__ import annotations
@@ -78,7 +63,10 @@ _PATTERNS: list[tuple[str, str, re.Pattern[str]]] = [
 
 
 def scan_logs_and_record(server_id: str, log_buffer: list[str], tracker: SchedulerStateTracker) -> None:
-    """log_buffer をスキャンして、新しい行に含まれるイベントを record_event に流す。"""
+    """
+    EN: Scan server log buffer for new lines matching log patterns and record scheduler events.
+    JA: サーバーログバッファを走査してパターンに一致する新しい行を検出しスケジューライベントを記録する。
+    """
     if not log_buffer:
         return
     last_idx = _LAST_LOG_INDEX.get(server_id, 0)
@@ -106,12 +94,18 @@ def scan_logs_and_record(server_id: str, log_buffer: list[str], tracker: Schedul
 
 
 def reset_log_index(server_id: str) -> None:
-    """サーバープロセス再起動時などに呼び出してインデックスをリセットする。"""
+    """
+    EN: Reset scanned log line index when server process restarts.
+    JA: サーバープロセスの再起動時などに走査済みログ行インデックスをリセットする。
+    """
     _LAST_LOG_INDEX.pop(server_id, None)
 
 
 def get_external_event_kind(payload: dict[str, Any]) -> str:
-    """外部 POST /scheduler/events で受信した payload から category.kind 文字列を組み立てる。"""
+    """
+    EN: Extract and normalize event kind identifier from external event webhook payload.
+    JA: 外部イベントWebhookペイロードからイベント種別識別子を抽出・正規化する。
+    """
     cat = payload.get("category") or ""
     kind = payload.get("kind") or ""
     if cat and kind:

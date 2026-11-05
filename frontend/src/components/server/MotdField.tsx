@@ -1,26 +1,10 @@
 'use client'
+
 /**
- * MotdField — サーバー設定画面の MOTD / server-name 入力欄
- * ==========================================================
- *
- * [今回追加] (MOTD 改修: Java / Bedrock 分岐の統括コンポーネント)
- *
- * サーバー種別 (server_type) に応じて、同じ設定欄の位置で
- * UI・ラベル・補助説明・バリデーションを切り替える。
- *
- * - Java 版 (vanilla / paper / forge / neoforge / fabric):
- *     ・単純なテキストボックスではなく、色・装飾・改行を反映した
- *       「MOTD 表示エリア」(MotdPreview) を表示する。
- *     ・横の「編集」ボタンから MOTD 専用エディタ (MotdEditorModal)
- *       をポップアップ表示し、保存内容を表示エリアへ即時反映する。
- *     ・保存先は server.properties の ``motd`` キー。
- * - Bedrock 版:
- *     ・既存のテキストボックス形式を維持する (専用エディタにはしない)。
- *     ・保存先は server.properties の ``server-name`` キーであり、
- *       単一行文字列として扱う (セミコロン禁止 / 前後空白・改行は正規化)。
- *     ・ラベルは「MOTD」ではなく「サーバー名 (server-name)」とし、
- *       Java 版との違いが分かる補助文を表示する (すべて i18n)。
+ * EN: MOTD input field component rendering inline preview and modal editor trigger button.
+ * JA: インラインプレビューおよびモーダル編集トリガーボタンを備えた MOTD 入力フィールドコンポーネント。
  */
+
 import React, { useState } from 'react'
 import { Pencil } from 'lucide-react'
 import { useI18n } from '@/contexts/I18nContext'
@@ -29,15 +13,30 @@ import MotdEditorModal from '@/components/server/MotdEditorModal'
 import { validateBedrockServerName } from '@/lib/motd'
 
 interface MotdFieldProps {
-  /** サーバー種別 ('bedrock' なら統合版扱い) */
+  /**
+   * EN: Server type identifier ('bedrock' renders single-line input).
+   * JA: サーバー種別識別子（'bedrock' の場合は単一行モードとして描画）。
+   */
   serverType: string
-  /** MC バージョン (Java 版の保存形式プレビューで 1.19 以下判定に利用) */
+  /**
+   * EN: Minecraft version for storage preview evaluation.
+   * JA: 保存形式プレビュー判定用の Minecraft バージョン。
+   */
   mcVersion: string
-  /** 現在値 (UI 内部表現: Java=§ 記法+実改行 / Bedrock=単一行) */
+  /**
+   * EN: Current value in internal representation (§ notation + real line breaks for Java).
+   * JA: 現在値（内部表現: Java 版は § 記法+実改行、Bedrock 版は単一行）。
+   */
   value: string
-  /** 値変更時コールバック (内部表現のまま返す) */
+  /**
+   * EN: Change callback receiving raw internal representation.
+   * JA: 値変更時に内部表現を返すコールバック。
+   */
   onChange: (value: string) => void
-  /** 入力欄のクラス (ページ側の INPUT_CLS を踏襲する) */
+  /**
+   * EN: CSS class name applied to input elements.
+   * JA: 入力欄要素に適用するスタイルクラス名。
+   */
   inputClassName: string
 }
 

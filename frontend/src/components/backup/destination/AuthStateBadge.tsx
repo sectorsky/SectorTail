@@ -1,27 +1,20 @@
 'use client'
+
 /**
- * 保存先の認証状態バッジ。
- *
- * 状態の可視化と、期限切れ/エラー時の UI フィードバックを提供する。
- *
- * 修正:
- *   (1) ラベル文字列を i18n キー (`googleDrive.auth.*`) で描画する。
- *       en / ja 両対応とし、言語切替にそのまま追随できる。
- *   (2) `variant` ("chip" | "inline") と `hint` をサポート。
- *       フォーム下部にも収まる「ラベル + 補足テキスト」の一体表示を可能にする。
- *   (3) 絵文字 (✅/⚠️/❌) は翻訳ファイル側に含めて、
- *       ここでは追加で結合しないようにする (二重表示防止)。
+ * EN: Visual badge indicating the authentication and token expiry state of remote storage destinations.
+ * JA: リモート保存先ターゲットの認証およびトークン有効期限状態を表示するバッジコンポーネント。
  */
 import { CheckCircle, Circle, AlertTriangle, XCircle, Clock } from 'lucide-react'
 import { BackupDestinationAuthState } from '@/types'
 import { useI18n } from '@/contexts/I18nContext'
 
+/**
+ * EN: Auth state visual configuration entry.
+ * JA: 認証状態の表示設定エントリ。
+ */
 type Entry = {
-  /** バッジの短い表示キー (i18n) */
   labelKey: string
-  /** 本文色 + 背景色 (Tailwind) */
   color: string
-  /** アイコン */
   Icon: any
 }
 
@@ -62,9 +55,15 @@ export default function AuthStateBadge({
   hint,
 }: {
   state: BackupDestinationAuthState | undefined
-  /** 'chip'=丸い小バッジ / 'inline'=フォーム下部のフル幅ラベル */
+  /**
+   * EN: Visual variant ('chip' or 'inline').
+   * JA: 表示バリアント（'chip' または 'inline'）。
+   */
   variant?: 'chip' | 'inline'
-  /** inline バリアント時に右側に表示する補足テキスト (すでに翻訳済み文字列) */
+  /**
+   * EN: Optional auxiliary hint text rendered alongside the badge.
+   * JA: バッジの右側に添えて表示する任意の補足テキスト。
+   */
   hint?: string
 }) {
   const { t } = useI18n()

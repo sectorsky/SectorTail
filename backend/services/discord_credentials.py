@@ -1,16 +1,6 @@
 """
-Discord 資格情報セット — サービス層 (第3回追加)。
-
-責務:
-  - DiscordCredentialSet の CRUD (作成 / 更新 / 削除 / 有効化トグル / 一覧)
-  - 機密値 (Webhook URL / Bot Token) の暗号化保存と復号取得
-  - API レスポンス用の「安全な dict 化」 (has_secret フラグのみ、平文は返さない)
-  - 継承作成 (既存セットのメタ情報だけをコピーし、機密値は引き継がない)
-
-セキュリティ方針:
-  - 平文機密値は外部に絶対露出させない (API / ログ / 通知 / 履歴で全てマスク)
-  - 継承時に「閲覧経由で機密値を読み出させない」ため、機密値は新規入力必須
-  - 名称重複防止は (scope, server_id, name) の UNIQUE 制約に依存
+EN: Discord credentials service managing encrypted storage of bot tokens and webhooks.
+JA: Bot トークンおよび Webhook の暗号化保存を管理する Discord 資格情報サービス。
 """
 
 from __future__ import annotations
@@ -36,7 +26,10 @@ def _now() -> datetime:
 
 
 def to_safe_dict(cred: DiscordCredentialSet) -> dict[str, Any]:
-    """API レスポンス用に安全な dict を返す。機密値は has_secret フラグのみ。"""
+    """
+    EN: Return safe dictionary representation for API response, masking secrets with has_secret flag.
+    JA: 機密値を has_secret フラグでマスクした安全な API レスポンス辞書表現を返す。
+    """
     return {
         "id": cred.id,
         "name": cred.name,
@@ -54,7 +47,10 @@ def to_safe_dict(cred: DiscordCredentialSet) -> dict[str, Any]:
 
 
 def decrypt_secret(cred: DiscordCredentialSet) -> str:
-    """実行時にのみ平文機密値を取り出す (UI/API には公開しない)。"""
+    """
+    EN: Decrypt stored ciphertext secret at execution time without exposing to public API.
+    JA: 実行時にのみ保存済み暗号文シークレットを平文へ復号する（API には非公開）。
+    """
     if not cred or not cred.secret_value:
         return ""
     try:
@@ -71,7 +67,10 @@ async def list_credentials(
     server_id: Optional[str] = None,
     kind: Optional[str] = None,
 ) -> list[DiscordCredentialSet]:
-    """scope / server_id / kind で絞り込んだ一覧を返す。"""
+    """
+    EN: List Discord credentials filtered by scope, server ID, and credential kind.
+    JA: スコープ、サーバーID、および資格情報種別で絞り込んだ認証情報一覧を返す。
+    """
     stmt = select(DiscordCredentialSet).where(DiscordCredentialSet.scope == scope)
     if scope == "server":
         stmt = stmt.where(DiscordCredentialSet.server_id == server_id)
@@ -88,9 +87,9 @@ async def list_for_task_selection(
     *,
     server_id: Optional[str] = None,
 ) -> list[DiscordCredentialSet]:
-    """タスクフォームの選択肢用に「サーバー専用 + 全体設定」を統合して返す。
-
-    UI が「全体設定由来 / サーバー専用」を識別できるよう scope は保持する。
+    """
+    EN: Return combined list of server-specific and global Discord credentials for task selection.
+    JA: タスクフォームの選択肢用にサーバー専用および全体設定の Discord 認証情報を統合して返す。
     """
     out: list[DiscordCredentialSet] = []
     out += await list_credentials(db, scope="global")
@@ -121,7 +120,10 @@ async def create_credential(
     is_enabled: bool = True,
     server_id: Optional[str] = None,
 ) -> DiscordCredentialSet:
-    """新規作成。機密値は必ず暗号化して保存する。"""
+    """
+    EN: Create new credential set, ensuring plain secret values are encrypted prior to persistence.
+    JA: 新規資格情報セットを作成する（平文シークレットは永続化前に必ず暗号化）。
+    """
     _validate_basic(name=name, kind=kind, scope=scope, server_id=server_id)
     if not secret_plain or not secret_plain.strip():
         raise ValueError("secret_value_required")
@@ -151,9 +153,9 @@ async def update_credential(
     is_enabled: Optional[bool] = None,
     secret_plain: Optional[str] = None,
 ) -> DiscordCredentialSet:
-    """更新。secret_plain が空文字 / None の場合は機密値を変更しない。
-
-    既存機密値の平文再表示は一切行わない (UI 側にも返さない)。
+    """
+    EN: Update Discord credential set, preserving existing secret when plain value is empty.
+    JA: Discord 認証情報を更新する（平文値が空の場合は既存の暗号化シークレットを維持）。
     """
     if name is not None:
         n = name.strip()
@@ -191,14 +193,9 @@ async def inherit_from(
     server_id: Optional[str] = None,
     is_enabled: bool = True,
 ) -> DiscordCredentialSet:
-    """継承して新セットを作成する。
-
-    継承の意味:
-      - メタ情報 (kind / 説明テンプレ / default_channel_id) はコピー OK
-      - 機密値は決してコピーしない (= new_secret_plain が必須)
-      - 名称 / scope / server_id は新セット側で再指定可能
-
-    これにより「閲覧経由で機密値を新セットに引き継ぐ」抜け道を作らない。
+    """
+    EN: Create new credential set inheriting configuration metadata from an existing set.
+    JA: 既存のセットから設定メタ情報を継承して新しい認証情報セットを作成する。
     """
     _validate_basic(
         name=new_name,

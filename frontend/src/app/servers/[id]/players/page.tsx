@@ -1,4 +1,10 @@
 'use client'
+
+/**
+ * EN: Server player management page (/servers/[id]/players) for managing online players, whitelists, and bans.
+ * JA: オンラインプレイヤー一覧、ホワイトリスト、およびBANリストを管理するサーバープレイヤー管理画面 (/servers/[id]/players)。
+ */
+
 import { useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
 import AppLayout from '@/components/layout/AppLayout'
@@ -8,18 +14,24 @@ import { Users, ShieldBan, Star } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useI18n } from '@/contexts/I18nContext'
 import { useServerPageTitle } from '@/hooks/useServerPageTitle'
-// [今回追加] プレイヤー機能単位権限 (kick / ban / op / whitelist) による UI 表示制御。
+// EN: Evaluate server-scoped player action permissions (kick, ban, op, whitelist).
+// JA: サーバー単位のプレイヤー操作権限（キック、BAN、OP付与、ホワイトリスト）を評価。
 import { useAuth } from '@/contexts/AuthContext'
 import { PERM } from '@/lib/permissions'
 
+/**
+ * EN: Server player management page component.
+ * JA: サーバープレイヤー管理ページコンポーネント。
+ */
 export default function PlayersPage() {
   const { t } = useI18n()
   const params   = useParams()
   const serverId = params.id as string
-  // [改修①] ページタイトルを「サーバー名 - ページ名」形式で表示する
-  // (i18n キー common.server_page_title を使用)。
+  // EN: Generate dynamic page title using server name.
+  // JA: サーバー名を含む動的ページタイトルを生成。
   const { title: pageTitle } = useServerPageTitle(serverId, 'players.title')
-  // [改修①] サーバー依存権限は対象サーバー単位で評価し、個別 deny をロールより優先。
+  // EN: Evaluate server-scoped permissions prioritizing server overrides.
+  // JA: サーバー個別設定を優先したサーバー単位の権限評価。
   const { hasServerPermission } = useAuth()
   const canKick      = hasServerPermission(PERM.PLAYER_KICK, serverId)
   const canBan       = hasServerPermission(PERM.PLAYER_BAN, serverId)
@@ -37,8 +49,8 @@ export default function PlayersPage() {
     playerApi.banned(serverId).then(r => setBanned(r.data.banned)).catch(() => {})
   }, [serverId])
 
-  // [F-004] バックエンドは { applied: "live" | "offline" | "offline_partial" | "skipped" }
-  // を返す。オフライン反映・部分反映・スキップを成功トーストと区別して表示する。
+  // EN: Execute player operation and display toast differentiating live vs offline application.
+  // JA: プレイヤー操作を実行し、オンライン反映・オフライン反映・スキップに応じた適切なトーストを表示。
   const act = async (fn: () => Promise<any>, msg: string) => {
     try {
       const res = await fn()
@@ -92,7 +104,7 @@ export default function PlayersPage() {
                         </div>
                         <span className="font-bold text-gray-700 dark:text-white">{p}</span>
                       </div>
-                      {/* [今回追加] kick / ban / op はそれぞれ対応権限保持時のみ表示 */}
+                      {/* EN: Player kick, ban, and op buttons rendered when user has corresponding permissions. / JA: 対応権限保持時のみキック・BAN・OP付与ボタンを表示。 */}
                       <div className="flex gap-2">
                         {canKick && (
                           <button onClick={() => act(() => playerApi.kick(serverId, p), t('players.kicked', { name: p }))} className="text-xs px-3 py-1 rounded-lg bg-yellow-100 text-yellow-700 font-bold hover:bg-yellow-200">{t('players.kick')}</button>
@@ -113,7 +125,7 @@ export default function PlayersPage() {
 
           {tab === 'whitelist' && (
             <div>
-              {/* [今回追加] ホワイトリスト編集は server.player.whitelist 権限保持時のみ表示 */}
+              {/* EN: Whitelist controls rendered when user has whitelist permission. / JA: ホワイトリスト権限保持時のみ追加フォームを表示。 */}
               {canWhitelist && (
               <div className="flex gap-2 mb-4">
                 <input value={playerInput} onChange={e => setPlayerInput(e.target.value)}
@@ -153,7 +165,7 @@ export default function PlayersPage() {
                         <span className="font-bold text-gray-700 dark:text-white">{p.name}</span>
                         {p.reason && <p className="text-xs text-gray-400">{t('players.ban_reason', { reason: p.reason })}</p>}
                       </div>
-                      {/* [今回追加] BAN 解除は server.player.ban 権限保持時のみ表示 */}
+                      {/* EN: Unban button rendered when user has ban permission. / JA: BAN権限保持時のみBAN解除ボタンを表示。 */}
                       {canBan && (
                         <button onClick={() => act(() => playerApi.unban(serverId, p.name), t('players.unbanned'))}
                           className="text-xs px-3 py-1 rounded-lg bg-green-100 text-green-700 font-bold">{t('players.unban')}</button>

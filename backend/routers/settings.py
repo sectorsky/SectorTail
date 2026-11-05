@@ -1,11 +1,6 @@
 """
-Settings router - アプリ全体設定（タイムゾーン・言語・Discord Webhook等）の取得・更新
-
-[TZ FIX] タイムゾーン一覧 API の改善:
-  - 旧来の略称タイムゾーン (Japan, US/Eastern など) を IANA 形式に統一
-  - UTCオフセット計算して "(UTC+9)" 形式の表示名を付与
-  - 重複エイリアス (Japan vs Asia/Tokyo 等) を除去
-  - 検索しやすいよう { iana: str, label: str, offset_minutes: int } 形式で返す
+EN: Application settings router providing global preferences, environment variables, OAuth clients, and timezones.
+JA: グローバル設定、環境変数実効値、OAuthクライアント、およびタイムゾーン一覧を提供するアプリケーション設定ルーター。
 """
 
 import re as _re
@@ -14,11 +9,12 @@ from typing import Annotated
 
 import pytz
 
-# [今回改修: 環境変数表示] core.config.settings から .env 由来の実値を返すための参照。
+# EN: Reference to runtime application configuration loaded from environment variables.
+# JA: 環境変数から読み込まれた実行時設定値への参照。
 from core.config import settings as _config
 
-# [第4回追加: 監査 Phase2 / 改修4] アラート通知チャネル設定の秘密値
-# (SMTP パスワード / 汎用 Webhook URL) を暗号化保存するためのヘルパー。
+# EN: Helper to encrypt secret settings (e.g. SMTP password, alert webhook URL).
+# JA: アラート通知チャネル設定の機密値（SMTPパスワード、汎用Webhook URL等）を暗号化保存するためのヘルパー。
 from core.crypto import encrypt_str
 from core.dependencies import AdminUser, CurrentUser, DbSession, ReauthDep
 from core.security import (
@@ -27,9 +23,8 @@ from core.security import (
 from fastapi import APIRouter, Depends, HTTPException
 from models import AppSetting, User
 
-# [AUDIT-07] 設定保存直後に実行時キャッシュを破棄し、
-# 各サービス (メトリクス収集間隔 / バックアップ保持数 / 自動再起動) が
-# 即座に新しい値を読めるようにする。
+# EN: Invalidate runtime configuration cache so background services pick up changed settings immediately.
+# JA: 設定保存直後に実行時キャッシュを破棄し、各サービスが即座に最新値を読めるようにする。
 from services.app_settings_helper import invalidate_app_settings_cache
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -42,8 +37,8 @@ _DEFAULTS = {
     "backup_max_count": "10",
     "metrics_interval_seconds": "10",
     "auto_restart_on_crash": "true",
-    # [第4回追加: 監査 Phase2 / 改修4, 8] アラート通知チャネル設定。
-    # 既定は全て無効 (空)。設定されたチャネルのみが通知先として選択可能になる。
+    # EN: Alert notification channel settings (empty by default; configured channels become selectable destinations).
+    # JA: アラート通知チャネル設定（既定はすべて空。設定されたチャネルのみが通知先として選択可能）。
     "alert_eval_interval_seconds": "30",
     "alert_smtp_host": "",
     "alert_smtp_port": "587",
@@ -55,17 +50,20 @@ _DEFAULTS = {
     "alert_webhook_url": "",
 }
 
-# [第4回追加] 暗号化して保存する秘密設定キー。
-# GET では値を返さず "********" (設定済み) または "" (未設定) のみ返す。
+# EN: Secret setting keys to encrypt at rest; masked in read responses ("********" when configured, "" when unset).
+# JA: 暗号化して保存する秘密設定キー（GETレスポンスでは設定済みの場合 "********"、未設定の場合 "" でマスク返却）。
 _SECRET_SETTING_KEYS = {"alert_smtp_password", "alert_webhook_url"}
 
-# [今回修正] 言語コード検証を routers/i18n.py の canonical 形式
-# ([a-z]{2,3}_[A-Z]{2,4}) に統一。旧正規表現は大文字小文字が混在可能かつ
-# 地域部 3 文字までで、4 文字地域コードを持つ辞書が設定できない片落ちだった。
+# EN: Canonical language code validation regex matching routers/i18n.py format ([a-z]{2,3}_[A-Z]{2,4}).
+# JA: routers/i18n.py の canonical 形式（[a-z]{2,3}_[A-Z]{2,4}）と整合させた言語コード検証正規表現。
 _VALID_LANG_RE = _re.compile(r"^[a-z]{2,3}_[A-Z]{2,4}$")
 
 
 async def _get_setting(db: AsyncSession, key: str) -> str:
+    """
+    EN: Retrieve single setting value by key or fallback to defaults.
+    JA: キーで単一設定値を取得し、未設定の場合はデフォルト値を返す。
+    """
     result = await db.execute(select(AppSetting).where(AppSetting.key == key))
     row = result.scalar_one_or_none()
     if row:
@@ -74,6 +72,10 @@ async def _get_setting(db: AsyncSession, key: str) -> str:
 
 
 async def _set_setting(db: AsyncSession, key: str, value: str):
+    """
+    EN: Upsert single setting key-value pair and commit to database.
+    JA: 単一設定のキー・値ペアを挿入または更新してコミットする。
+    """
     result = await db.execute(select(AppSetting).where(AppSetting.key == key))
     row = result.scalar_one_or_none()
     if row:
@@ -83,42 +85,53 @@ async def _set_setting(db: AsyncSession, key: str, value: str):
     await db.commit()
 
 
-# [F-101] スラッシュ有り/無しの両方で直接マッチさせ、FastAPI の 307 リダイレクト (redirect_slashes) を根絶する。
+# EN: Route both trailing and non-trailing slash patterns to avoid FastAPI 307 redirects.
+# JA: FastAPI の 307 リダイレクトを避けるため、末尾スラッシュの有無双方のパスを直接定義する。
 @router.get("")
 @router.get("/")
 async def get_all_settings(
     *, db: DbSession,
-    # [今回改修] 全体設定の閲覧は menu.settings.read を要求。
+    # EN: Require menu.settings.read permission for viewing global settings.
+    # JA: 全体設定の閲覧には menu.settings.read 権限を要求する。
     current_user: Annotated[User, Depends(require_permission("menu.settings.read"))],
 ):
-    """全設定値を返す"""
+    """
+    EN: Return dictionary of all global application settings with secrets masked.
+    JA: 秘密値をマスクした全アプリケーション設定の辞書を返す。
+    """
     settings_out = {}
     for key, default in _DEFAULTS.items():
         result = await db.execute(select(AppSetting).where(AppSetting.key == key))
         row = result.scalar_one_or_none()
         value = row.value if row else default
-        # [第4回追加] 秘密設定は平文を返さない (マスク表示のみ)。
+        # EN: Mask secret configuration entries to prevent plaintext exposure in API response.
+        # JA: APIレスポンスでの平文露出を防ぐため、秘密設定値はマスク表示する。
         if key in _SECRET_SETTING_KEYS:
             value = "********" if value else ""
         settings_out[key] = value
     return settings_out
 
 
-# [F-101] スラッシュ有り/無しの両方で直接マッチさせ、FastAPI の 307 リダイレクト (redirect_slashes) を根絶する。
+# EN: Route both trailing and non-trailing slash patterns to avoid FastAPI 307 redirects.
+# JA: FastAPI の 307 リダイレクトを避けるため、末尾スラッシュの有無双方のパスを直接定義する。
 @router.patch("")
 @router.patch("/")
 async def update_settings(
     *, body: dict,
     db: DbSession,
-    # [今回改修] 全体設定の更新は menu.settings.write を要求。
-    # エラーメッセージは i18n キー形式 (?key= で対象キーをフロントに渡す)。
+    # EN: Require menu.settings.write permission for updating global settings.
+    # JA: 全体設定の更新には menu.settings.write 権限を要求する。
     current_user: Annotated[User, Depends(require_permission("menu.settings.write"))],
 ):
-    """設定値を更新する"""
+    """
+    EN: Validate and persist updated application configuration entries.
+    JA: 入力検証を行った上で更新されたアプリケーション設定を永続化する。
+    """
     allowed = set(_DEFAULTS.keys())
     for key, value in body.items():
         if key not in allowed:
-            # [i18n 化] ハードコードされていた英語メッセージを i18n キーに変更。
+            # EN: Return structured i18n key for client-side localized message rendering.
+            # JA: クライアント側でローカライズ表示できるよう構造化 i18n キーを返却する。
             raise HTTPException(400, detail=f"i18n:api.settings.unknown_key?key={key}")
         if key == "timezone":
             if value not in pytz.all_timezones_set:
@@ -126,14 +139,13 @@ async def update_settings(
         if key == "language":
             if not _VALID_LANG_RE.match(str(value)):
                 raise HTTPException(400, detail=f"i18n:api.settings.invalid_language?key={value}")
-        # [第4回追加] 秘密設定は暗号化して保存する。
-        # マスク表示値 ("********") が送られた場合は既存値を維持する (上書きしない)。
+        # EN: Encrypt sensitive settings at rest; preserve existing value when receiving mask string ("********").
+        # JA: 機密設定は暗号化して保存し、マスク値（"********"）を受信した場合は既存値を保持する。
         if key in _SECRET_SETTING_KEYS:
             if value == "********":
                 continue
-            # [第6回追加: 指示9 / セキュリティ総点検] Webhook URL は保存前に
-            # SSRF 検証する (プライベート IP / 非 HTTP スキーム / userinfo 拒否)。
-            # 送信時にも alert_notify 側で再検証する二重防御。
+            # EN: Validate webhook URL against SSRF threats (private IP, non-HTTP scheme, userinfo rejection).
+            # JA: Webhook URL を保存前に SSRF 検証（プライベートIP、非HTTPスキーム、userinfoの拒絶）する。
             if key == "alert_webhook_url" and value:
                 from services import webhook_guard
 
@@ -145,16 +157,17 @@ async def update_settings(
                     )
             value = encrypt_str(str(value)) if value else ""
         await _set_setting(db, key, str(value))
-    # [AUDIT-07] 保存した設定を実行時参照側に即時反映させるためキャッシュを破棄
+    # EN: Invalidate runtime configuration cache to apply changes immediately across services.
+    # JA: 保存した設定を実行時参照側へ即時反映させるためキャッシュを破棄する。
     invalidate_app_settings_cache()
-    # [i18n] ハードコードされていた英語メッセージを i18n キー形式に変更
+    # EN: Return localized success message identifier.
+    # JA: ローカライズ成功メッセージ識別子を返却する。
     return {"message": "i18n:api.settings.saved"}
 
 
-# ── [F-013] OAuth クライアント設定 (client_secret のバックエンド金庫) ────
-# セルフホスト型 OAuth アプリの client_id / client_secret をバックエンド DB に
-# 暗号化保存する。管理は管理者 + 再認証トークン必須、OAuth コールバック側は
-# この金庫のみを参照し、client_secret がフロントエンドを経由しないようにする。
+# ── OAuth Client Settings (Encrypted Storage) ───────────────────────────
+# EN: Securely store self-hosted OAuth client ID and encrypted client secret in database.
+# JA: セルフホスト型 OAuth クライアント ID および暗号化シークレットを安全にデータベースへ保管する。
 
 
 @router.get("/oauth-clients")
@@ -162,7 +175,10 @@ async def list_oauth_clients(
     *, db: DbSession,
     current_user: AdminUser,
 ):
-    """登録済み OAuth クライアント一覧 (client_secret 本体は含まない)。"""
+    """
+    EN: List registered OAuth client providers without sensitive client secret values.
+    JA: client_secret 本体を含まない登録済み OAuth クライアント一覧を返す。
+    """
     from services import oauth_client_store
 
     return {"clients": await oauth_client_store.list_clients(db)}
@@ -175,10 +191,9 @@ async def upsert_oauth_client(
     current_user: AdminUser,
     _: ReauthDep,  # 高危険操作: 再認証必須
 ):
-    """OAuth クライアント (client_id / client_secret) を登録・更新する。
-
-    client_secret は暗号化して保存し、API レスポンスには一切含めない。
-    client_secret を空欄にした場合は既存のシークレットを保持する。
+    """
+    EN: Register or update OAuth client credentials with encrypted storage at rest.
+    JA: OAuth クライアント（client_id / client_secret）を暗号化保存して登録・更新する。
     """
     from services import oauth_client_store
 
@@ -200,7 +215,10 @@ async def delete_oauth_client(
     current_user: AdminUser,
     _: ReauthDep,  # 高危険操作: 再認証必須
 ):
-    """OAuth クライアント設定を削除する。"""
+    """
+    EN: Delete registered OAuth client provider configuration from database.
+    JA: 登録済み OAuth クライアント設定をデータベースから削除する。
+    """
     from services import oauth_client_store
 
     if provider not in oauth_client_store.OAUTH_PROVIDERS:
@@ -209,16 +227,12 @@ async def delete_oauth_client(
     return {"message": "i18n:api.oauth.client_deleted"}
 
 
-# ── [今回改修: 環境変数表示] .env 由来の設定値を返す API ─────────────
-#
-# 背景: フロントエンド全体設定画面 (admin/settings) の「⚙️ 環境変数設定情報」
-# セクションは、従来 ENV_ROWS に '(未設定)' やポート番号がハードコードされており、
-# 実際の .env の内容が画面上に反映されない仮実装状態だった。
-# 本エンドポイントは core.config.settings (pydantic-settings が .env を読み込んだ
-# 実効値) から該当キーを返し、フロントが正確な設定状態を表示できるようにする。
+# ── Environment Variable Settings API ─────────────────────────────────
+# EN: Provide masked effective values from environment settings for administrative visibility.
+# JA: 管理画面表示向けに環境変数設定の実効値（機密値はマスク済み）を提供する。
 
-# 公開を許可する環境変数キーとマスク要否。
-#   (キー名, 機密フラグ) — 機密フラグ=True の値は末尾 4 文字以外を '*' でマスクする。
+# EN: Permitted environment variable keys and sensitivity flag for masking.
+# JA: 公開を許可する環境変数キーとマスキング要否フラグの定義リスト。
 _ENV_PUBLIC_KEYS: list[tuple[str, bool]] = [
     ("APP_PORT", False),
     ("SFTP_PORT", False),
@@ -228,11 +242,9 @@ _ENV_PUBLIC_KEYS: list[tuple[str, bool]] = [
 
 
 def _mask_secret(value: str) -> str:
-    """機密値のマスキング。末尾 4 文字のみ表示し、それ以外を '*' に置き換える。
-
-    ・空文字 → "" (フロント側で「未設定」表示に変換)
-    ・4 文字以下 → 全体を '****' にマスク (末尾推測を防ぐ)
-    ・それ以外 → '******' + 末尾 4 文字
+    """
+    EN: Mask secret string showing only the last 4 characters for safe display.
+    JA: 安全な表示のため末尾4文字のみ残して機密文字列をマスクする。
     """
     if not value:
         return ""
@@ -245,21 +257,9 @@ def _mask_secret(value: str) -> str:
 async def get_env_settings(
     *, current_user: Annotated[User, Depends(require_permission("menu.settings.read"))],
 ):
-    """.env 由来の環境変数の実効値を返す (機密値はマスク済み)。
-
-    Response format:
-    {
-      "env": [
-        { "key": "APP_PORT", "value": "11443", "is_set": true,  "masked": false },
-        { "key": "DISCORD_BOT_TOKEN", "value": "******abcd", "is_set": true, "masked": true },
-        ...
-      ]
-    }
-
-    値は core.config.settings (.env を読み込んだ実効値) から取得するため、
-    .env の変更はプロセス再起動後に正しく反映される。
-    機密値 (API キー / Bot トークン) は末尾 4 文字以外を '*' でマスクして返却し、
-    平文のシークレットが API レスポンスに載らないようにする。
+    """
+    EN: Return list of effective environment settings with sensitive values safely masked.
+    JA: 機密値をマスクした上で、環境変数から読み込まれた実効設定値一覧を返す。
     """
     env = []
     for key, is_secret in _ENV_PUBLIC_KEYS:
@@ -277,16 +277,13 @@ async def get_env_settings(
     return {"env": env}
 
 
-# ── タイムゾーン一覧生成ロジック ───────────────────────────────────
+# ── Timezone List Generation Logic ────────────────────────────────────
 
 
 def _make_offset_label(iana: str) -> tuple[int, str]:
     """
-    IANA タイムゾーン名から現在の UTC オフセット（分）と表示ラベルを生成する。
-    夏時間（DST）は現在時刻のオフセットを使う。
-
-    Returns: (offset_minutes, label)
-    e.g. ("Asia/Tokyo", 540, "Asia/Tokyo (UTC+9:00)")
+    EN: Calculate current UTC offset in minutes and human-readable label for IANA timezone.
+    JA: IANA タイムゾーン名から現在の UTC オフセット（分）と表示ラベルを生成する。
     """
     try:
         tz = pytz.timezone(iana)
@@ -309,16 +306,11 @@ def _make_offset_label(iana: str) -> tuple[int, str]:
 
 def _build_timezone_list() -> list[dict]:
     """
-    IANA タイムゾーン一覧を構築する。
-
-    - 旧来の略称（Japan, US/Eastern, Etc/GMT+8 等）や重複エイリアスを除外
-    - Region/City 形式の IANA 名のみを残す
-    - UTC オフセットでソート（同オフセット内はアルファベット順）
-    - 主要タイムゾーンを先頭に固定
-
-    Returns list of { iana, label, offset_minutes }
+    EN: Build structured list of valid IANA timezones ordered by priority and UTC offset.
+    JA: 優先タイムゾーンおよび UTC オフセット順に整列された IANA タイムゾーン一覧を構築する。
     """
-    # 優先表示（先頭固定）する主要 IANA タイムゾーン
+    # EN: Priority IANA timezones placed at the top of the list.
+    # JA: 一覧の先頭に優先配置する主要 IANA タイムゾーン。
     PRIORITY = [
         "Asia/Tokyo",
         "Asia/Seoul",
@@ -467,20 +459,27 @@ def _build_timezone_list() -> list[dict]:
     )
 
     def _is_valid(iana: str) -> bool:
-        """IANA 名が有効な Region/City 形式かチェック"""
-        # Etc/UTC は許可
+        """
+        EN: Check whether timezone identifier follows standard Region/City format.
+        JA: タイムゾーン識別子が標準的な Region/City 形式に合致するか判定する。
+        """
+        # EN: Allow explicit UTC / Etc/UTC identifiers.
+        # JA: 明示的な UTC / Etc/UTC 識別子は許可する。
         if iana == "UTC" or iana == "Etc/UTC":
             return True
-        # 除外リストチェック
+        # EN: Filter out legacy or deprecated timezone prefixes.
+        # JA: 非推奨または古いプレフィックスを除外する。
         for prefix in EXCLUDE_PREFIXES:
             if iana.startswith(prefix) or iana == prefix.rstrip("/"):
                 return False
-        # Region/City 形式を要求（スラッシュ必須）
+        # EN: Require standard Region/City format containing forward slash.
+        # JA: スラッシュを含む標準的な Region/City 形式を要求する。
         if "/" not in iana:
             return False
         return True
 
-    # PRIORITY リストにある IANA 名を先頭として確定
+    # EN: Add prioritized timezones at the beginning of the list.
+    # JA: 優先タイムゾーンを一覧の先頭に確定配置する。
     seen: set[str] = set()
     result_priority: list[dict] = []
     for iana in PRIORITY:
@@ -495,7 +494,8 @@ def _build_timezone_list() -> list[dict]:
             )
             seen.add(iana)
 
-    # PRIORITY 以外の IANA タイムゾーンを追加
+    # EN: Append remaining validated IANA timezones.
+    # JA: 優先外の有効な IANA タイムゾーンを追加する。
     rest: list[dict] = []
     for iana in sorted(pytz.all_timezones):
         if iana in seen:
@@ -512,7 +512,8 @@ def _build_timezone_list() -> list[dict]:
         )
         seen.add(iana)
 
-    # PRIORITY 以外はオフセット → アルファベット順でソート
+    # EN: Sort remaining timezones by UTC offset, then alphabetically by name.
+    # JA: 優先外タイムゾーンを UTC オフセット順、次いでアルファベット順にソートする。
     rest.sort(key=lambda x: (x["offset_minutes"], x["iana"]))
 
     return result_priority + rest
@@ -521,17 +522,7 @@ def _build_timezone_list() -> list[dict]:
 @router.get("/timezones")
 async def list_timezones(*, current_user: CurrentUser):
     """
-    利用可能なタイムゾーン一覧を返す。
-
-    Response format:
-    {
-      "timezones": [
-        { "iana": "Asia/Tokyo", "label": "Asia/Tokyo (UTC+9)", "offset_minutes": 540 },
-        ...
-      ]
-    }
-
-    旧 API との後方互換のため "timezones" キーに配列を格納。
-    フロントエンドは label フィールドを表示テキストとして使用。
+    EN: Return list of all supported timezones with display labels and UTC offsets.
+    JA: 表示ラベルと UTC オフセットを含む利用可能なタイムゾーン一覧を返す。
     """
     return {"timezones": _build_timezone_list()}

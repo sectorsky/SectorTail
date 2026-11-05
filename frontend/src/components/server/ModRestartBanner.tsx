@@ -1,5 +1,10 @@
 'use client'
 
+/**
+ * EN: Server restart reminder banner displayed when mods or plugins have been modified.
+ * JA: MOD やプラグインが変更された際にサーバー再起動を促す通知バナーコンポーネント。
+ */
+
 import React from 'react'
 import { motion } from 'framer-motion'
 import { AlertTriangle, RotateCcw } from 'lucide-react'

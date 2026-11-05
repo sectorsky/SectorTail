@@ -1,4 +1,10 @@
 'use client'
+
+/**
+ * EN: Compact time-series metrics panel on server detail view rendering recent resource usage.
+ * JA: サーバー詳細画面において直近のリソース使用量を描画するコンパクトな時系列メトリクスパネル。
+ */
+
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { DESIGN_HEX } from '@/lib/designTokens'
 import { formatMb, formatPercent, formatTps } from '@/lib/metricsFormat'
@@ -7,20 +13,17 @@ import type { Metric } from '@/types'
 interface Props {
   metrics: (Metric & { time?: string })[]
   t: (key: string, params?: Record<string, string | number>) => string
-  /** 改修10: 読み込み中 / エラー / 権限不足を区別表示する */
+  /**
+   * EN: Status differentiation: loading, error, or permission denied.
+   * JA: 読み込み中、エラー、または権限不足の状態区分表示。
+   */
   loading?: boolean
   errorKey?: string | null
 }
 
 /**
- * サーバー詳細画面の直近1時間メトリクスパネル。
- *
- * [今回改修: 監査 Phase1 / ダッシュボード改修8, 10]
- *  - 改修8: 単位別に軸を分離 (CPU% は左軸 0〜100、TPS は 0〜20 の専用軸、
- *    メモリ MB / プレイヤー数は右軸)。期間は「直近1時間」と明記済み。
- *  - 改修10: 読み込み中・権限不足・取得エラー・データなしを区別表示する
- *    (空 catch で握りつぶさない)。
- *  - TPS は実測がある場合のみ系列表示し、非対応時は注記を表示。
+ * EN: Recent 1-hour metrics panel on server detail view separating CPU, TPS, and RAM/player axes.
+ * JA: CPU、TPS、およびメモリ/プレイヤー数を独立軸で描画するサーバー詳細用直近1時間メトリクスパネル。
  */
 export default function ServerMetricsPanel({ metrics, t, loading = false, errorKey = null }: Props) {
   const hasTps = metrics.some(m => m.tps != null)

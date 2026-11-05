@@ -1,8 +1,6 @@
 """
-Discord Bot Service - FIXED & Enhanced
-- Webhook support added
-- Server lifecycle notifications (start/stop/crash)
-- Bidirectional Minecraft ↔ Discord chat sync
+EN: Discord service managing bot client integration and server lifecycle notification broadcasts.
+JA: Bot クライアント連携およびサーバーライフサイクル通知配信を管理する Discord サービス。
 """
 
 import asyncio
@@ -114,7 +112,10 @@ class DiscordService:
     async def notify_server_event(
         self, server_id: str, channel_id: str, event: str, server_name: str, webhook_url: str = None
     ):
-        """サーバーイベント（start/stop/crash）をDiscordに通知"""
+        """
+        EN: Broadcast server lifecycle event (start, stop, crash) to configured Discord channels.
+        JA: サーバーライフサイクルイベント（起動、停止、クラッシュ）を設定済み Discord チャネルへ通知する。
+        """
         event_map = {
             "start": ("🟢", "起動", 0x57F287),
             "stop": ("🔴", "停止", 0xED4245),

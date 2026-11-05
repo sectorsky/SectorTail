@@ -1,4 +1,10 @@
 'use client'
+
+/**
+ * EN: User accounts data table with permission-based action buttons and localized timestamps.
+ * JA: 権限レベルに基づく操作ボタン制御とローカライズ日時表示を備えたユーザー一覧データテーブル。
+ */
+
 import { Pencil, Trash2, Lock } from 'lucide-react'
 import { useI18n } from '@/contexts/I18nContext'
 import { useAuth } from '@/contexts/AuthContext'
@@ -14,35 +20,17 @@ interface Props {
 }
 
 /**
- * ユーザー一覧テーブル
- *
- * ▼ 今回の改修 (用語分離):
- *   - カラム見出し「ロール」(admin/user) → 「アカウント種別」(users.account_type)。
- *   - カラム見出し「割り当てられたロール」 → 「ロール」(users.roles_section_label)。
- *   - バッジ表示のラベルも users.account_type_admin / account_type_user を使用。
- *
- * ▼ 今回の改修 (権限レベルによる編集制御):
- *   - 同一権限レベルのユーザー (自分自身を含む) は編集 / 削除ボタンを表示しない (1.1)。
- *     編集可能なのは自分より権限レベルが低いユーザーのみ (1.2)。
- *     最終的な強制はバックエンド (services/user_service.py can_edit) が行う。
- *   - [今回改修] 初期 admin (自動作成されたスーパーユーザー) は他のユーザーから
- *     一切編集 / 削除できないため、操作ボタン自体を表示しない。
- *     初期 admin 自身がログインしている場合のみ、追加した別の admin を編集できる
- *     (バックエンド can_edit と同じ非対称ルール)。
+ * EN: User accounts table rendering account types, roles, and administrative action buttons.
+ * JA: アカウント種別、ロール、および管理操作ボタンを表示するユーザーアカウントテーブル。
  */
 export default function UserTable({ users, onEdit, onDelete, canUpdate = true, canDelete = true }: Props) {
   const { t, lang } = useI18n()
   const { user: me } = useAuth()
-  // [今回修正] replace('_','-') は最初の 1 個しか置換しないため
-  // zh_Hant_TW 等の 3 セグメントコードで不正タグとなっていた。
+  // EN: Convert internal language code to valid BCP-47 locale tag. JA: 内部言語コードを有効な BCP-47 ロケールタグへ変換。
   const locale = langToBcp47(lang)
   const fmt = (iso?: string | null) => (iso ? formatDate(iso, 'Asia/Tokyo', locale) : '-')
 
-  // [今回追加] 権限レベルによる編集制御 (1.1 / 1.2)。
-  // 小さいほど強い (admin=0)。同一レベル・自分自身は編集不可。
-  // [今回改修] 初期 admin (スーパーユーザー) の特別ルール:
-  //   ・初期 admin は他の誰からも編集不可 (操作ボタン非表示)。
-  //   ・初期 admin 自身からは、追加した別の admin ユーザーを編集できる (その反対は不可)。
+  // EN: Permission-level editing rules: lower values have higher authority; equal/higher levels are locked. JA: 権限レベルに基づく編集制御ルール。
   const SUPERUSER_USERNAME = 'admin'
   const isSuper = (u?: { username?: string; role?: string } | null): boolean =>
     !!u && u.username === SUPERUSER_USERNAME && u.role === 'admin'
@@ -141,7 +129,7 @@ export default function UserTable({ users, onEdit, onDelete, canUpdate = true, c
                         <Pencil size={14} />
                       </button>
                     )}
-                    {/* [今回改修] 初期 admin 削除不可は isSuper() 側に集約済み */}
+                    {/* 初期 admin 削除不可は isSuper() 側に集約済み */}
                     {canDelete && canEditTarget(u) && u.id !== me?.id && (
                       <button onClick={() => onDelete(u)}
                         className="p-1.5 rounded-lg hover:bg-red-100 text-red-400"

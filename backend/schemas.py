@@ -1,27 +1,6 @@
 """
-Pydantic スキーマ定義。
-
-[今回追加: グループ管理 / 委任管理]
-  ・グループ管理: GroupCreate / GroupUpdate / GroupOut / GroupMembersSet /
-    GroupRolesSet / GroupPermissionGrantSet。
-  ・委任管理: DelegationRuleCreate / DelegationRuleUpdate / DelegationRuleOut。
-    - max_permission_level は「管理可能ユーザーの最大 permission_level」。
-      数値が小さいほど強いため、委任先が管理できるのは
-      permission_level >= max_permission_level のユーザーのみ。
-    - allowed_role_ids / allowed_permission_keys / allowed_server_ids で
-      付与可能ロール・付与可能権限・管理可能サーバー範囲を限定する。
-
-[今回修正: ロール管理基盤]
-  ・Role / Permission / UserRole 系スキーマを追加。
-    - RoleCreate / RoleUpdate / RoleOut
-    - PermissionOut
-    - UserRoleAssign (ユーザーへのロール割り当て一括更新)
-  ・UserOut に roles / permissions を追加し、フロントで permission key に基づく
-    表示制御 (ボタン活性/非活性) をできるようにする。
-
-[過去修正]
-  ・ServerTag 用の Create / Update / Out スキーマ (維持)
-  ・User の permission_level / status / updated_at (維持)
+EN: Pydantic schemas for request validation, data serialization, and API contracts.
+JA: リクエスト検証、データシリアライズ、およびAPI契約のためのPydanticスキーマ定義。
 """
 
 from datetime import datetime, timezone
@@ -41,42 +20,64 @@ def _ensure_utc_iso(dt: datetime | None) -> str | None:
 
 
 class LoginRequest(BaseModel):
+    """
+    EN: User login credentials payload.
+    JA: ユーザーログイン認証情報のペイロード。
+    """
     username: str
 
 
 class TokenResponse(BaseModel):
+    """
+    EN: Authentication response containing the JWT bearer access token.
+    JA: JWT Bearerアクセストークンを含む認証レスポンス。
+    """
     access_token: str
     token_type: str = "bearer"
 
 
 class UserCreate(BaseModel):
+    """
+    EN: Request payload for creating a new user account.
+    JA: 新規ユーザーアカウントを作成するためのリクエストペイロード。
+    """
     username: str = Field(..., min_length=3, max_length=64)
     password: str = Field(..., min_length=1, max_length=128)
     display_name: str = ""
     role: str = "user"
-    # [今回改修] allowed_servers (ユーザー個別スコープ) は廃止。
-    # アクセス可能なサーバーはロール単位 (RoleServerScope) のみで管理する。
+    # EN: Server access is managed exclusively via role scopes (RoleServerScope).
+    # JA: アクセス可能なサーバーはロール単位 (RoleServerScope) のみで管理する。
     language_preference: str = ""
-    # [既存] 権限レベル (1..100、小さいほど強い)。強度検証はサービス層で行う。
+    # EN: Permission level (1..100, where smaller is more privileged). Validated in service layer.
+    # JA: 権限レベル (1..100、小さいほど強い)。検証はサービス層で行う。
     permission_level: int = Field(default=100, ge=1, le=100)
-    # [今回追加] 作成時に付与するロール ID の一覧 (任意)。
-    # 未指定なら role 基本区分に応じたシステムロールがサービス層で自動割り当てされる。
+    # EN: Optional list of role IDs to assign upon creation.
+    # JA: 作成時に付与するロールIDの一覧 (任意)。
     role_ids: Optional[List[str]] = None
 
 
 class UserUpdate(BaseModel):
+    """
+    EN: Request payload for updating existing user profile details.
+    JA: 既存ユーザーのプロファイル情報を更新するためのリクエストペイロード。
+    """
     display_name: Optional[str] = None
     role: Optional[str] = None
     is_active: Optional[bool] = None
-    # [今回改修] allowed_servers (ユーザー個別スコープ) は廃止。
+    # EN: Server access is managed exclusively via role scopes (RoleServerScope).
+    # JA: アクセス可能なサーバーはロール単位 (RoleServerScope) のみで管理する。
     password: Optional[str] = None
     language_preference: Optional[str] = None
-    # [既存] 権限レベルの編集。admin ユーザーへの設定は無視される (常時 1)。
+    # EN: Permission level update. Ignored for admin users (permanently fixed at 1).
+    # JA: 権限レベルの編集。adminユーザーへの設定は無視される (常時 1)。
     permission_level: Optional[int] = Field(default=None, ge=1, le=100)
 
 
 class RoleBrief(BaseModel):
-    """[今回追加] UserOut に埋め込むための最小ロール情報。"""
+    """
+    EN: Compact role summary embedded within user response payloads.
+    JA: ユーザーレスポンスペイロードに埋め込まれるロールの要約情報。
+    """
 
     model_config = ConfigDict(from_attributes=True)
     id: str
@@ -85,27 +86,35 @@ class RoleBrief(BaseModel):
 
 
 class UserOut(BaseModel):
+    """
+    EN: Detailed user response payload with role and permission information.
+    JA: ロールおよび権限情報を含むユーザー詳細レスポンスペイロード。
+    """
     model_config = ConfigDict(from_attributes=True)
     id: str
     username: str
     display_name: str
     role: str
     is_active: bool
-    # [今回改修] allowed_servers (ユーザー個別スコープ) は廃止したため返却しない。
+    # EN: Server access is managed exclusively via role scopes (RoleServerScope).
+    # JA: アクセス可能なサーバーはロール単位 (RoleServerScope) のみで管理する。
     language_preference: str
     permission_level: int = 100
     created_at: datetime
     updated_at: Optional[datetime] = None
     last_login: Optional[datetime]
-    # [今回追加] このユーザーに割り当てられているロールと、そこから合算した permission key。
-    # 一覧 API では routers/users.py がここに詰めてから返す。
+    # EN: Roles assigned to this user and merged permission keys aggregated from them.
+    # JA: このユーザーに割り当てられているロールおよび合算された権限キー。
     roles: List[RoleBrief] = []
     permissions: List[str] = []
 
     @computed_field
     @property
     def status(self) -> str:
-        """[既存] アカウント状態。is_active から導出する表示用フィールド。"""
+        """
+        EN: Account state derived from is_active for display purposes.
+        JA: アカウント状態。is_activeから導出する表示用プロパティ。
+        """
         return "active" if self.is_active else "disabled"
 
     @field_serializer("created_at")
@@ -122,26 +131,32 @@ class UserOut(BaseModel):
 
 
 class PasswordChangeSelf(BaseModel):
-    """[既存] 自分自身のパスワード変更リクエスト。"""
+    """
+    EN: Request payload for changing the authenticated user's own password.
+    JA: 認証中ユーザー自身がパスワードを変更するためのリクエストペイロード。
+    """
 
     current_password: str = Field(..., min_length=1, max_length=128)
     new_password: str = Field(..., min_length=1, max_length=128)
 
 
 class PasswordChangeAdmin(BaseModel):
-    """[既存] 管理者による他ユーザーのパスワード変更リクエスト。"""
+    """
+    EN: Request payload for an administrator to reset another user's password.
+    JA: 管理者が他ユーザーのパスワードをリセットするためのリクエストペイロード。
+    """
 
     new_password: str = Field(..., min_length=1, max_length=128)
 
 
 # ────────────────────────────────────────────────────────────
-# [今回追加] ロール管理基盤スキーマ
+# EN: Role and permission schemas.
+# JA: ロールおよび権限定義スキーマ。
 # ────────────────────────────────────────────────────────────
 class RoleServerScopeSet(BaseModel):
-    """ロールの「アクセス可能なサーバー」一括設定。
-
-    ・allow_all=True  : 全サーバー許可 (server_ids は無視される)。
-    ・allow_all=False : server_ids に列挙したサーバーのみ許可。空配列 = アクセスなし。
+    """
+    EN: Request payload for configuring accessible server scopes for a role.
+    JA: ロールに対してアクセス可能なサーバースコープを設定するためのリクエストペイロード。
     """
 
     allow_all: bool = False
@@ -149,30 +164,31 @@ class RoleServerScopeSet(BaseModel):
 
 
 class RoleServerScopeOut(RoleServerScopeSet):
+    """
+    EN: Response payload representing server scope assignments for a role.
+    JA: ロールに割り当てられたサーバースコープ設定を表すレスポンスペイロード。
+    """
     role_id: str
 
 
 class RoleCreate(BaseModel):
-    """ロール新規作成リクエスト。
-
-    permission_keys は permissions テーブルに既に登録された key の配列を渡す。
-    未登録キーは routers/roles.py で 400 として拒否される。
-    [今回追加] server_scope を同梱すると、ロール作成と同時に
-    「アクセス可能なサーバー」も設定される (省略時はデフォルト: 全サーバー許可)。
+    """
+    EN: Request payload for creating a new role with permissions and optional server scopes.
+    JA: 権限および任意のサーバースコープを指定して新規ロールを作成するためのリクエストペイロード。
     """
 
     name: str = Field(..., min_length=1, max_length=64)
     description: str = Field("", max_length=256)
     permission_keys: List[str] = Field(default_factory=list)
-    # [今回追加] 作成時に設定する「アクセス可能なサーバー」(任意)。
+    # EN: Optional initial server scope configuration upon role creation.
+    # JA: ロール作成時に設定するアクセス可能なサーバー範囲 (任意)。
     server_scope: Optional[RoleServerScopeSet] = None
 
 
 class RoleUpdate(BaseModel):
-    """ロール編集リクエスト。
-
-    ・name はシステムロールでは変更禁止 (サービス層でチェック)。
-    ・permission_keys が None なら権限は据え置き、[] を渡すと全解除。
+    """
+    EN: Request payload for updating an existing role's name, description, or permissions.
+    JA: 既存ロールの名称、説明、または権限リストを更新するためのリクエストペイロード。
     """
 
     name: Optional[str] = Field(default=None, min_length=1, max_length=64)
@@ -181,7 +197,10 @@ class RoleUpdate(BaseModel):
 
 
 class RoleOut(BaseModel):
-    """ロール詳細レスポンス。permissions は permission key の一覧。"""
+    """
+    EN: Detailed role response payload with assigned permissions and server scopes.
+    JA: 割り当てられた権限およびサーバースコープを含むロール詳細レスポンスペイロード。
+    """
 
     model_config = ConfigDict(from_attributes=True)
     id: str
@@ -191,12 +210,11 @@ class RoleOut(BaseModel):
     created_at: datetime
     updated_at: Optional[datetime] = None
     permissions: List[str] = []
-    # [表示用] 何ユーザーに割り当てられているか (削除時の警告表示用)。
+    # EN: Number of users assigned to this role (for UI warnings upon deletion).
+    # JA: このロールが割り当てられているユーザー数 (削除警告表示用)。
     user_count: int = 0
-    # [今回改修⑤] ロールのサーバースコープを応答に含める。
-    # ルーター (routers/roles.py) 側では既に同梱しているが、本フィールドが
-    # 未定義だったためシリアライズ時に破棄され、管理画面の「アクセス可能な
-    # サーバー」列が常に「アクセスなし」と表示される不具合の原因となっていた。
+    # EN: Role server access scope serialized for administrative management views.
+    # JA: 管理画面向けのロール単位サーバースコープ設定。
     server_scope: Optional[dict] = None
 
     @field_serializer("created_at")
@@ -209,7 +227,10 @@ class RoleOut(BaseModel):
 
 
 class PermissionOut(BaseModel):
-    """permission key 一覧レスポンス (ロール編集画面のチェックボックス生成用)。"""
+    """
+    EN: Response payload representing an available permission key definition.
+    JA: 利用可能な権限定義キーを表すレスポンスペイロード。
+    """
 
     model_config = ConfigDict(from_attributes=True)
     id: str
@@ -218,11 +239,9 @@ class PermissionOut(BaseModel):
 
 
 class UserRoleAssign(BaseModel):
-    """ユーザーへのロール割り当て一括更新リクエスト。
-
-    role_ids に含まれるロールだけをユーザーに残す (含まれないロールは解除)。
-    ・admin システムロールを外そうとするような要求は routers/users.py 側で個別
-      バリデートする (最後の admin 保護と同様に「最後のシステム admin 解除」を防ぐ)。
+    """
+    EN: Request payload for batch-assigning roles to a specified user.
+    JA: 特定ユーザーに対してロールを一括割り当てするためのリクエストペイロード。
     """
 
     role_ids: List[str] = Field(default_factory=list)
@@ -259,6 +278,10 @@ _SCHEMA_SERVER_CATEGORY_MAP: Dict[str, str] = {
 
 
 class ServerCreate(BaseModel):
+    """
+    EN: Request payload for creating and configuring a new Minecraft server instance.
+    JA: 新規Minecraftサーバーインスタンスを作成・設定するためのリクエストペイロード。
+    """
     name: str = Field(..., min_length=1, max_length=128)
     display_name: str = ""
     server_type: str = "vanilla"
@@ -284,13 +307,18 @@ class ServerCreate(BaseModel):
     fabric_installer_version: Optional[str] = None
     bedrock_manual_url: Optional[str] = None
     neoforge_version: Optional[str] = None
-    # [TSK-06] RCON 連携 (Java 版のみ)。None = サーバー既定 (有効 / 25575 / 自動生成)。
+    # EN: RCON integration (Java Edition only). None indicates server default.
+    # JA: RCON連携 (Java版のみ)。Noneはサーバー規定値 (有効 / 25575 / 自動生成)。
     rcon_enabled: Optional[bool] = None
     rcon_port: Optional[int] = Field(default=None, ge=1, le=65535)
     java_version: Optional[str] = None
 
 
 class ServerUpdate(BaseModel):
+    """
+    EN: Request payload for updating server instance configurations and parameters.
+    JA: サーバーインスタンスの設定および起動パラメータを更新するためのリクエストペイロード。
+    """
     display_name: Optional[str] = None
     server_type: Optional[str] = None
     mc_version: Optional[str] = None
@@ -309,13 +337,18 @@ class ServerUpdate(BaseModel):
     discord_channel_id: Optional[str] = None
     discord_bot_token: Optional[str] = None
     dynmap_url: Optional[str] = None
-    # [TSK-06] RCON 連携 (Java 版のみ)。パスワードは更新不可 (再生成 API を使用)。
+    # EN: RCON integration (Java Edition only). Passwords must be regenerated via dedicated API.
+    # JA: RCON連携 (Java版のみ)。パスワード更新は専用再生成APIを使用する。
     rcon_enabled: Optional[bool] = None
     rcon_port: Optional[int] = Field(default=None, ge=1, le=65535)
     java_version: Optional[str] = None
 
 
 class ServerOut(BaseModel):
+    """
+    EN: Detailed response payload representing a Minecraft server instance.
+    JA: Minecraftサーバーインスタンスの構成および実行状態を表す詳細レスポンスペイロード。
+    """
     model_config = ConfigDict(from_attributes=True)
     id: str
     name: str
@@ -344,8 +377,9 @@ class ServerOut(BaseModel):
     created_at: datetime
     bedrock_version: Optional[str] = None
     last_started_at: Optional[datetime] = None
-    # [TSK-06] RCON 設定。パスワード本体は絶対に返さず、設定済みフラグのみ返却する。
-    rcon_enabled: bool = False  # [TSK-02] シリアライズ時の既定も OFF に統一
+    # EN: RCON configuration. Raw password is never returned; only existence flag is exposed.
+    # JA: RCON設定。パスワード本体は返却せず、設定済みフラグのみを返す。
+    rcon_enabled: bool = False
     rcon_port: Optional[int] = None
     rcon_password_set: bool = False
 
@@ -365,9 +399,14 @@ class ServerOut(BaseModel):
 
 
 # ────────────────────────────────────────────────────────────
-# [既存] サーバータグ / 起動プレビュー / ダウンロードURLプレビュー
+# EN: Server tags, launch preview, and download preview schemas.
+# JA: サーバータグ・起動プレビュー・ダウンロードプレビュー スキーマ。
 # ────────────────────────────────────────────────────────────
 class LaunchPreviewRequest(BaseModel):
+    """
+    EN: Request payload for previewing server startup command line arguments.
+    JA: サーバー起動コマンドライン引数をプレビューするためのリクエストペイロード。
+    """
     server_type: str = "vanilla"
     launch_file: str = ""
     jar_file: str = ""
@@ -379,6 +418,10 @@ class LaunchPreviewRequest(BaseModel):
 
 
 class LaunchPreviewOut(BaseModel):
+    """
+    EN: Response payload containing parsed startup command arguments and edition metadata.
+    JA: 解析済み起動コマンド引数およびエディション情報を含むレスポンスペイロード。
+    """
     argv: List[str]
     command: str
     edition: str
@@ -386,6 +429,10 @@ class LaunchPreviewOut(BaseModel):
 
 
 class DownloadPreviewRequest(BaseModel):
+    """
+    EN: Request payload for resolving server software download URLs and versions.
+    JA: サーバーソフトウェアのダウンロードURLおよびバージョンを解決するためのリクエストペイロード。
+    """
     server_type: str
     version: str = ""
     mc_version: Optional[str] = None
@@ -401,6 +448,10 @@ class DownloadPreviewRequest(BaseModel):
 
 
 class DownloadPreviewOut(BaseModel):
+    """
+    EN: Response payload containing the resolved server software download URL.
+    JA: 解決されたサーバーソフトウェアのダウンロードURL情報を含むレスポンスペイロード。
+    """
     server_type: str
     category: str
     version: str
@@ -409,12 +460,20 @@ class DownloadPreviewOut(BaseModel):
 
 
 class ServerTypeMetadataOut(BaseModel):
+    """
+    EN: Metadata payload describing a supported server software type.
+    JA: サポート対象のサーバーソフトウェア種別を表すメタデータペイロード。
+    """
     server_type: str
     category: str
     label: str
 
 
 class ServerTypesCatalogOut(BaseModel):
+    """
+    EN: Catalog response grouping supported server software types by category.
+    JA: カテゴリ別に分類されたサポート対象サーバー種別のカタログレスポンス。
+    """
     categories: List[str]
     by_category: Dict[str, List[str]]
     category_map: Dict[str, str]
@@ -422,14 +481,26 @@ class ServerTypesCatalogOut(BaseModel):
 
 
 class ServerTagCreate(BaseModel):
+    """
+    EN: Request payload for adding a tag to a server instance.
+    JA: サーバーインスタンスにタグを追加するためのリクエストペイロード。
+    """
     name: str = Field(..., min_length=1, max_length=64)
 
 
 class ServerTagUpdate(BaseModel):
+    """
+    EN: Request payload for modifying an existing server tag name.
+    JA: 既存のサーバータグ名を変更するためのリクエストペイロード。
+    """
     name: str = Field(..., min_length=1, max_length=64)
 
 
 class ServerTagOut(BaseModel):
+    """
+    EN: Response payload representing a server instance tag.
+    JA: サーバーインスタンスに紐づくタグ情報を表すレスポンスペイロード。
+    """
     model_config = ConfigDict(from_attributes=True)
     id: str
     server_id: str
@@ -443,14 +514,26 @@ class ServerTagOut(BaseModel):
 
 
 class ConsoleCommand(BaseModel):
+    """
+    EN: Request payload for executing a console command on a running server.
+    JA: 稼働中サーバーに対してコンソールコマンドを実行するためのリクエストペイロード。
+    """
     command: str
 
 
 class BackupCreate(BaseModel):
+    """
+    EN: Request payload for triggering a manual backup creation.
+    JA: 手動バックアップの作成を実行するためのリクエストペイロード。
+    """
     name: str = ""
 
 
 class BackupOut(BaseModel):
+    """
+    EN: Response payload representing a completed or ongoing backup archive.
+    JA: バックアップアーカイブの状態およびメタデータを表すレスポンスペイロード。
+    """
     model_config = ConfigDict(from_attributes=True)
     id: str
     server_id: str
@@ -472,6 +555,10 @@ class BackupOut(BaseModel):
 
 
 class BackupProfileCreate(BaseModel):
+    """
+    EN: Request payload for creating a backup profile configuration.
+    JA: バックアッププロファイル設定を作成するためのリクエストペイロード。
+    """
     name: str
     target_include: str = "[]"
     target_exclude: str = "[]"
@@ -492,6 +579,10 @@ class BackupProfileCreate(BaseModel):
 
 
 class BackupProfileOut(BackupProfileCreate):
+    """
+    EN: Response payload representing a stored backup profile configuration.
+    JA: 保存されたバックアッププロファイル設定を表すレスポンスペイロード。
+    """
     model_config = ConfigDict(from_attributes=True)
     id: str
     server_id: str
@@ -503,6 +594,10 @@ class BackupProfileOut(BackupProfileCreate):
 
 
 class SchedulerProfileCreate(BaseModel):
+    """
+    EN: Request payload for creating a recurring scheduled task profile.
+    JA: 定期実行スケジュールプロファイルを作成するためのリクエストペイロード。
+    """
     name: str
     trigger_type: str = "cron"
     trigger_config: str = "{}"
@@ -511,6 +606,10 @@ class SchedulerProfileCreate(BaseModel):
 
 
 class SchedulerProfileOut(SchedulerProfileCreate):
+    """
+    EN: Response payload representing a scheduled task profile and execution status.
+    JA: スケジュールタスクプロファイルおよび最終実行状態を表すレスポンスペイロード。
+    """
     model_config = ConfigDict(from_attributes=True)
     id: str
     server_id: Optional[str]
@@ -527,6 +626,10 @@ class SchedulerProfileOut(SchedulerProfileCreate):
 
 
 class SchedulerCronPreviewRequest(BaseModel):
+    """
+    EN: Request payload for previewing upcoming run times from a cron expression.
+    JA: Cron式から次回以降の実行予定時刻をプレビューするためのリクエストペイロード。
+    """
     cron: Optional[str] = None
     seconds: Optional[str] = "0"
     year: Optional[str] = "*"
@@ -536,6 +639,10 @@ class SchedulerCronPreviewRequest(BaseModel):
 
 
 class SchedulerProfilePreviewRequest(BaseModel):
+    """
+    EN: Request payload for previewing trigger execution timings for a scheduler profile.
+    JA: スケジューラプロファイルのトリガー実行タイミングをプレビューするためのリクエストペイロード。
+    """
     trigger_type: Optional[str] = "composite"
     trigger_config: str = "{}"
     server_id: Optional[str] = None
@@ -543,16 +650,21 @@ class SchedulerProfilePreviewRequest(BaseModel):
 
 
 class SchedulerExternalEvent(BaseModel):
+    """
+    EN: Payload representing an external trigger event dispatched to the scheduler.
+    JA: スケジューラに対してディスパッチされる外部トリガーイベントのペイロード。
+    """
     kind: str
     value: Optional[Any] = None
     server_id: Optional[str] = None
     metadata: Optional[Dict[str, Any]] = None
 
 
-# [今回改修: 残骸削除] StorageConfigCreate / StorageConfigOut を削除。
-# models.StorageConfig 自体を削除したため、対応する Pydantic スキーマも除去する
-# (どのルーターからも参照されていなかったデッドコード)。
 class NotificationOut(BaseModel):
+    """
+    EN: Response payload representing an asynchronous system notification or task progress.
+    JA: 非同期システム通知またはタスク進捗状況を表すレスポンスペイロード。
+    """
     model_config = ConfigDict(from_attributes=True)
     id: str
     user_id: Optional[str]
@@ -577,6 +689,10 @@ class NotificationOut(BaseModel):
 
 
 class TaskCreate(BaseModel):
+    """
+    EN: Request payload for registering a background recurring task.
+    JA: バックグラウンド定期実行タスクを登録するためのリクエストペイロード。
+    """
     server_id: Optional[str] = None
     name: str
     task_type: str
@@ -586,6 +702,10 @@ class TaskCreate(BaseModel):
 
 
 class TaskOut(BaseModel):
+    """
+    EN: Response payload representing a background task configuration and last run time.
+    JA: バックグラウンドタスクの設定および最終実行時刻を表すレスポンスペイロード。
+    """
     model_config = ConfigDict(from_attributes=True)
     id: str
     server_id: Optional[str]
@@ -607,13 +727,9 @@ class TaskOut(BaseModel):
 
 
 class MetricOut(BaseModel):
-    """[今回改修: 監査 Phase0 / 改修9] メトリクス応答スキーマ。
-
-    - timestamp / sampled_at / collected_at は UTC ISO-8601 (+00:00 付き) で返す。
-    - 各指標 (cpu_percent, memory_mb, player_count, tps, mspt, tick_lag_ms) は
-      nullable。単位: cpu_percent=% / memory_mb=MB / tps=tick per second /
-      mspt=milliseconds / tick_lag_ms=milliseconds。
-    - collection_status / error_code / tps_status によりデータ品質を明示する。
+    """
+    EN: Detailed telemetry snapshot response containing host, process, and game performance metrics.
+    JA: ホスト・プロセス・ゲーム性能の指標を含む詳細なテレメトリスナップショットレスポンス。
     """
 
     model_config = ConfigDict(from_attributes=True)
@@ -627,9 +743,8 @@ class MetricOut(BaseModel):
     tps: Optional[float] = None
     mspt: Optional[float] = None
     tick_lag_ms: Optional[float] = None
-    # [今回追加: 監査 Phase1 / ダッシュボード改修3, 4, 5, C-13] 拡張指標。
-    # 単位: host_*= % / disk_free_mb=MB / *_kbps=KB/s / *_count=個 / world_size_mb=MB。
-    # 取得不能は None のまま返し、各 *_status で理由を表現する。
+    # EN: Extended metrics. Units: host_*=%, disk_free_mb=MB, *_kbps=KB/s, world_size_mb=MB.
+    # JA: 拡張指標群。単位: host_*=%、disk_free_mb=MB、*_kbps=KB/s、world_size_mb=MB。
     player_max: Optional[int] = None
     host_cpu_percent: Optional[float] = None
     host_memory_percent: Optional[float] = None
@@ -655,9 +770,8 @@ class MetricOut(BaseModel):
     error_code: Optional[str] = None
     error_message: str = ""
     tps_status: str = "not_measured"
-    # [第7回追加: 監査 F-14/F-16] JVM / ワールド高度指標。
-    # 単位: jvm_heap_*=MB / gc_time_ms=ms (JVM 起動からの累積) /
-    # world_load_time_ms=ms。取得不能は None + jvm_status/jvm_error_code。
+    # EN: Advanced JVM and world metrics. Units: jvm_heap_*=MB, gc_time_ms=ms, world_load_time_ms=ms.
+    # JA: JVMおよびワールド高度指標。単位: jvm_heap_*=MB、gc_time_ms=ms、world_load_time_ms=ms。
     jvm_heap_used_mb: Optional[float] = None
     jvm_heap_max_mb: Optional[float] = None
     gc_time_ms: Optional[float] = None
@@ -679,11 +793,10 @@ class MetricOut(BaseModel):
 
 
 class MetricsResponseOut(BaseModel):
-    """[今回追加: 監査 改修9] GET /api/metrics/{server_id} のレスポンス契約。
-
-    [第5回拡張: 改修2] ページング強化。total (総件数推定) / next_cursor /
-    sort / since / until (集計範囲) を追加。既存クライアントは追加フィールドを
-    無視できるため後方互換を維持する。"""
+    """
+    EN: Paginated response contract for querying historical server telemetry metrics.
+    JA: サーバーの時系列テレメトリ指標をクエリするためのページネーション対応レスポンス契約。
+    """
 
     model_config = ConfigDict(from_attributes=True)
     server_id: str
@@ -703,8 +816,10 @@ class MetricsResponseOut(BaseModel):
 
 
 class MetricAggregateOut(BaseModel):
-    """[今回追加: 監査 Phase1 / ダッシュボード改修1] 1 指標の期間集計。
-    欠測 (None) は集計から除外し、0 へ置換しない。実測が 0 件なら全て None。"""
+    """
+    EN: Statistical summary aggregate (avg, min, max, p95) for a single metric over a time window.
+    JA: 指定期間内における単一指標の統計集計値 (平均・最小・最大・95パーセンタイル)。
+    """
 
     avg: Optional[float] = None
     min: Optional[float] = None
@@ -716,7 +831,10 @@ class MetricAggregateOut(BaseModel):
 
 
 class DataQualityOut(BaseModel):
-    """[今回追加: 改修1] サンプル数・欠測数・欠測率・最終収集時刻。"""
+    """
+    EN: Data quality summary indicating sample counts, missing rates, and collector status.
+    JA: サンプル数、欠測率、およびコレクターの状態を示すデータ品質サマリー。
+    """
 
     total: int = 0
     ok: int = 0
@@ -736,8 +854,10 @@ class DataQualityOut(BaseModel):
 
 
 class UptimeSummaryOut(BaseModel):
-    """[今回追加: 改修6] サンプル間隔ベースの稼働時間集計。
-    availability_percent が計算不能な場合は None + unavailable_reason (理由コード)。"""
+    """
+    EN: Server availability summary based on observed sample intervals and state durations.
+    JA: 観測サンプル間隔と状態継続時間に基づくサーバー可用性サマリー。
+    """
 
     running_seconds: float = 0.0
     stopped_seconds: float = 0.0
@@ -749,7 +869,10 @@ class UptimeSummaryOut(BaseModel):
 
 
 class MetricsSummaryOut(BaseModel):
-    """[今回追加: 改修1, 6] GET /api/metrics/{server_id}/summary のレスポンス契約。"""
+    """
+    EN: Comprehensive server metrics summary response combining aggregates, data quality, and uptime.
+    JA: 統計集計、データ品質、および稼働サマリーを統合した包括的メトリクスレスポンス。
+    """
 
     model_config = ConfigDict(from_attributes=True)
     server_id: str
@@ -768,9 +891,10 @@ class MetricsSummaryOut(BaseModel):
 
 
 class MetricCapability(BaseModel):
-    """[今回追加: 改修2, 3, 4, 5] 1 指標の計測能力。
-    supported=false の場合、reason (理由コード) を UI が翻訳表示する。
-    note は supported=true でも注意事項を示す補助コード (例: Carpet MOD が必要)。"""
+    """
+    EN: Measurement capability descriptor indicating whether a specific metric is supported.
+    JA: 特定の指標が収集可能かどうかを示す計測能力記述スキーマ。
+    """
 
     supported: bool
     reason: Optional[str] = None
@@ -778,18 +902,25 @@ class MetricCapability(BaseModel):
 
 
 class MetricsCapabilitiesOut(BaseModel):
-    """[今回追加: 改修2,3,4,5] エディション×プラットフォームの計測能力情報。"""
+    """
+    EN: Metric collection capabilities response across platform, edition, and integrations.
+    JA: プラットフォーム、エディション、および連携方式に応じた指標収集能力のレスポンス。
+    """
 
     server_id: Optional[str] = None
     platform: str = ""
     edition: str = ""
     metrics: Dict[str, MetricCapability]
-    # [第7回追加: F-14/F-16] 連携方式 (console/rcon/jmx/plugin) ごとの対応状態。
+    # EN: Capability states for each integration type (console/rcon/jmx/plugin).
+    # JA: 連携方式 (console/rcon/jmx/plugin) ごとの対応状態。
     integrations: Dict[str, MetricCapability] = {}
 
 
 class ServerSummaryItemOut(BaseModel):
-    """[今回追加: 改修7] 全サーバー最新状態サマリーの 1 行分。"""
+    """
+    EN: High-level server status item for the overall dashboard summary view.
+    JA: ダッシュボード全体サマリービュー向けのサーバー最新状態行アイテム。
+    """
 
     model_config = ConfigDict(from_attributes=True)
     server_id: str
@@ -809,7 +940,10 @@ class ServerSummaryItemOut(BaseModel):
 
 
 class DailyUUTrendItem(BaseModel):
-    """[第8回追加: F-17] 日次 UU 推移アイテム。"""
+    """
+    EN: Daily unique player count trend item including new and returning player counts.
+    JA: 新規・リピート数を含む日次ユニークプレイヤー推移アイテム。
+    """
 
     date: str
     uu: int
@@ -818,8 +952,10 @@ class DailyUUTrendItem(BaseModel):
 
 
 class PlayerAnalysisOut(BaseModel):
-    """[第3回追加: 改修1] プレイヤー分析。
-    個人識別子は保存しない。ユニークユーザー数・初回/再訪は本フェーズ非対象。"""
+    """
+    EN: Privacy-preserving player analytics response with concurrency and playtime statistics.
+    JA: 同時接続数およびプレイ時間統計を含むプライバシー配慮型プレイヤー分析レスポンス。
+    """
 
     """[第3回追加 / 第8回拡張: 監査 F-17/F-42] プレイヤー分析。
     個人識別子は平文で保存しない。管理者が同意した期間のみソルト付きハッシュで集計。"""
@@ -839,7 +975,8 @@ class PlayerAnalysisOut(BaseModel):
     avg_session_seconds: Optional[float] = None
     unavailable_reason: Optional[str] = None
 
-    # [第8回追加: F-17/F-42] プライバシー配慮型詳細分析フィールド
+    # EN: Privacy-aware detailed player analytics fields.
+    # JA: プライバシー配慮型プレイヤー詳細分析フィールド。
     detailed_analytics_enabled: bool = False
     consent_required: bool = True
     daily_uu: Optional[int] = None
@@ -860,16 +997,28 @@ class PlayerAnalysisOut(BaseModel):
 
 
 class PlayerDetailSettingsIn(BaseModel):
+    """
+    EN: Request payload for enabling or disabling detailed privacy-aware player analytics.
+    JA: プライバシー配慮型プレイヤー詳細分析の有効/無効を設定するリクエストペイロード。
+    """
     enabled: bool
 
 
 class PlayerDetailSettingsOut(BaseModel):
+    """
+    EN: Configuration status response for privacy-preserving player detailed analytics.
+    JA: プライバシー配慮型プレイヤー詳細分析の設定状態を表すレスポンス。
+    """
     enabled: bool
     retention_days: int
     salt_rotated_at: Optional[str] = None
 
 
 class OrgSummaryItemOut(BaseModel):
+    """
+    EN: Organization-level summary row item representing high-level server state and resource usage.
+    JA: 組織全体サマリー向けのサーバー状態およびリソース使用状況アイテム。
+    """
     server_id: str
     name: str
     display_name: str
@@ -882,6 +1031,10 @@ class OrgSummaryItemOut(BaseModel):
 
 
 class OrgSummaryOut(BaseModel):
+    """
+    EN: Organization-level aggregate response summarizing status across all accessible servers.
+    JA: アクセス可能な全サーバーの状態およびリソースを一括集計した組織サマリーレスポンス。
+    """
     generated_at: str
     server_count: int
     running_count: int
@@ -897,10 +1050,13 @@ class OrgSummaryOut(BaseModel):
 
 
 class HeatmapCellOut(BaseModel):
-    """[第3回追加: 改修2] 曜日×時間ヒートマップの 1 セル (UTC バケット)。"""
+    """
+    EN: Single UTC weekday-and-hour cell representation for activity heatmap visualization.
+    JA: アクティビティヒートマップ表示用のUTC曜日・時間別セルデータ。
+    """
 
-    weekday: int  # 0=月 〜 6=日
-    hour: int  # 0-23
+    weekday: int  # EN: 0=Mon..6=Sun / JA: 0=月..6=日
+    hour: int  # EN: 0-23 UTC hour / JA: 0-23 UTC時間
     avg: float
     max: float
     min: float
@@ -908,9 +1064,10 @@ class HeatmapCellOut(BaseModel):
 
 
 class HeatmapOut(BaseModel):
-    """[第3回追加: 改修2] ヒートマップ応答。
-    セル分類は UTC 基準 (DST の影響を受けない)。ローカル TZ への変換と
-    DST ポリシー (欠落=観測なし / 二重=同一セル加重平均) は FE の表示責務。"""
+    """
+    EN: Activity heatmap response data aggregated across weekday and hourly buckets.
+    JA: 曜日および時間バケット別に集計されたアクティビティヒートマップレスポンス。
+    """
 
     model_config = ConfigDict(from_attributes=True)
     server_id: str
@@ -930,7 +1087,10 @@ class HeatmapOut(BaseModel):
 
 
 class CompareSeriesOut(BaseModel):
-    """[第3回追加: 改修3] 複数サーバー比較の 1 サーバー分の系列。"""
+    """
+    EN: Time-series telemetry dataset for a single server within a multi-server comparison.
+    JA: 複数サーバー比較ビューにおける単一サーバーの時系列テレメトリデータ系列。
+    """
 
     model_config = ConfigDict(from_attributes=True)
     server_id: str
@@ -941,8 +1101,10 @@ class CompareSeriesOut(BaseModel):
 
 
 class MetricsCompareOut(BaseModel):
-    """[第3回追加: 改修3] 複数サーバー比較応答。
-    権限の無いサーバーは series に含めず excluded_servers で件数のみ示す。"""
+    """
+    EN: Comparative time-series telemetry response comparing multiple servers over a common window.
+    JA: 共通期間における複数サーバーのテレメトリ指標を比較評価するレスポンス。
+    """
 
     model_config = ConfigDict(from_attributes=True)
     metric: str = "player_count"
@@ -958,6 +1120,10 @@ class MetricsCompareOut(BaseModel):
 
 
 class AuditLogOut(BaseModel):
+    """
+    EN: Response payload representing an administrative audit log entry.
+    JA: 管理操作の監査ログエントリを表すレスポンスペイロード。
+    """
     model_config = ConfigDict(from_attributes=True)
     id: int
     user_id: Optional[str]
@@ -973,18 +1139,9 @@ class AuditLogOut(BaseModel):
 
 
 class FileTransferRequest(BaseModel):
-    """[今回改修] サーバー間転送ジョブの開始リクエスト。
-
-    ファイル管理統合に伴い、単一パス (source_path/destination_path) から
-    複数パス (paths) + 転送先ディレクトリ (destination_dir) 指定へ変更した。
-    旧フィールドは後方互換のため残し、指定された場合は paths/destination_dir
-    へ正規化する。
-
-    - paths: 転送対象 (ファイル/ディレクトリ混在・複数選択可)。
-    - destination_dir: 転送先ディレクトリ (FM UI で選択)。
-      各パスは destination_dir/<basename> へ書き込まれる。
-    - conflict_strategy: 重複時の競合解決方法。
-      overwrite_delete (削除して上書き) / overwrite (上書き) / skip (重複除外)。
+    """
+    EN: Request payload for initiating an inter-server file or directory transfer operation.
+    JA: サーバー間のファイルまたはディレクトリ転送ジョブを開始するためのリクエストペイロード。
     """
 
     source_server_id: str
@@ -993,25 +1150,30 @@ class FileTransferRequest(BaseModel):
     destination_dir: str = ""
     operation: str = "copy"
     conflict_strategy: str = "overwrite"
-    # 後方互換 (旧 API 呼び出し元向け)。
+    # EN: Backward compatibility for legacy single-path API callers.
+    # JA: 単一パス指定の旧APIクライアント向け後方互換フィールド。
     source_path: Optional[str] = None
     destination_path: Optional[str] = None
 
     @model_validator(mode="after")
     def _normalize_legacy_fields(self):
-        # 旧形式 (source_path / destination_path) が来た場合は新形式へ変換する。
+        # EN: Normalize legacy source_path/destination_path into paths and destination_dir.
+        # JA: 単一パス形式の指定を paths および destination_dir 形式へ正規化する。
         if not self.paths and self.source_path:
             self.paths = [self.source_path]
             if self.destination_path:
-                # 旧仕様は「destination_path = 書き込み先フルパス」だった。
-                # 新仕様の destination_dir + basename へ分解する。
+                # EN: Extract destination directory and basename from full destination path.
+                # JA: 書き込み先フルパスからディレクトリとベース名を抽出して格納する。
                 dst = self.destination_path.replace("\\", "/")
                 self.destination_dir = dst.rsplit("/", 1)[0] if "/" in dst else ""
         return self
 
 
 class TransferConflictCheckRequest(BaseModel):
-    """[今回追加] 転送先ディレクトリ内の同名競合検出リクエスト。"""
+    """
+    EN: Request payload for checking naming conflicts within a destination transfer directory.
+    JA: 転送先ディレクトリ内における同名競合の有無を事前検出するためのリクエストペイロード。
+    """
 
     destination_server_id: str
     destination_dir: str = ""
@@ -1019,9 +1181,14 @@ class TransferConflictCheckRequest(BaseModel):
 
 
 # ────────────────────────────────────────────────────────────
-# [第3回追加] Discord 資格情報セット スキーマ (既存維持)
+# EN: Discord credential set schemas.
+# JA: Discord 資格情報セット スキーマ。
 # ────────────────────────────────────────────────────────────
 class DiscordCredentialSetCreate(BaseModel):
+    """
+    EN: Request payload for creating a Discord credential set (bot token or webhook URL).
+    JA: Discord資格情報セット (BotトークンまたはWebhook URL) を作成するためのリクエストペイロード。
+    """
     name: str = Field(..., min_length=1, max_length=128)
     kind: str = Field(..., pattern=r"^(webhook|bot)$")
     scope: str = Field("global", pattern=r"^(global|server)$")
@@ -1033,6 +1200,10 @@ class DiscordCredentialSetCreate(BaseModel):
 
 
 class DiscordCredentialSetUpdate(BaseModel):
+    """
+    EN: Request payload for modifying an existing Discord credential set.
+    JA: 既存のDiscord資格情報セットを更新するためのリクエストペイロード。
+    """
     name: Optional[str] = None
     description: Optional[str] = None
     default_channel_id: Optional[str] = None
@@ -1041,6 +1212,10 @@ class DiscordCredentialSetUpdate(BaseModel):
 
 
 class DiscordCredentialSetInherit(BaseModel):
+    """
+    EN: Request payload for inheriting or cloning a Discord credential set for a specific server.
+    JA: 特定サーバー用にDiscord資格情報セットを継承・複製するためのリクエストペイロード。
+    """
     new_name: str = Field(..., min_length=1, max_length=128)
     new_secret_value: str = Field(..., min_length=1)
     description: Optional[str] = None
@@ -1051,6 +1226,10 @@ class DiscordCredentialSetInherit(BaseModel):
 
 
 class DiscordCredentialSetOut(BaseModel):
+    """
+    EN: Response payload representing Discord credential metadata without exposing raw secrets.
+    JA: 生のシークレットを露出させずにメタデータを表すDiscord資格情報レスポンスペイロード。
+    """
     model_config = ConfigDict(from_attributes=True)
     id: str
     name: str
@@ -1067,22 +1246,15 @@ class DiscordCredentialSetOut(BaseModel):
 
 
 # ────────────────────────────────────────────────────────────
-# [今回改修] ユーザー単位スコープ用スキーマ (UserServerScopeSet / Out) は廃止。
-# 「アクセス可能なサーバー」はロール単位 (RoleServerScopeSet / Out、上部に移動) のみで管理する。
-# ────────────────────────────────────────────────────────────
-
 
 # ────────────────────────────────────────────────────────────
-# [今回追加] ユーザー単位個別権限 (permission grant) スキーマ
+# EN: User permission grant schemas.
+# JA: ユーザー単位個別権限スキーマ。
 # ────────────────────────────────────────────────────────────
 class UserPermissionGrantSet(BaseModel):
-    """ユーザーへの個別権限付与 / 更新リクエスト。
-
-    ・permission_key: permissions テーブルに登録済みのキーのみ許可 (未登録は 400)。
-    ・effect: "allow" / "deny"。deny は allow より優先される。
-    ・server_id: None = 全サーバー (グローバル)。サーバー依存キーのみ指定可。
-    ・expires_at: None = 無期限。期限切れ grant は実効権限評価から除外される。
-    ・reason: 監査・運用管理のための理由メモ (任意)。
+    """
+    EN: Request payload for granting or denying a specific permission directly to a user.
+    JA: ユーザーに対して個別の権限を直接付与または拒否するためのリクエストペイロード。
     """
 
     permission_key: str = Field(..., min_length=1, max_length=128)
@@ -1093,14 +1265,13 @@ class UserPermissionGrantSet(BaseModel):
 
 
 # ────────────────────────────────────────────────────────────
-# [今回追加] グループ管理 / 委任管理スキーマ
+# EN: Group and delegation management schemas.
+# JA: グループ管理・委任管理スキーマ。
 # ────────────────────────────────────────────────────────────
 class GroupCreate(BaseModel):
-    """グループ新規作成リクエスト。
-
-    ・member_ids: 初期メンバー (任意)。
-    ・role_ids: 初期付与ロール (任意)。
-    ・permission_grants: 初期個別権限 (任意)。
+    """
+    EN: Request payload for creating a user group with optional initial members and roles.
+    JA: 初期メンバーおよびロールを指定してユーザーグループを作成するためのリクエストペイロード。
     """
 
     name: str = Field(..., min_length=1, max_length=64)
@@ -1110,14 +1281,20 @@ class GroupCreate(BaseModel):
 
 
 class GroupUpdate(BaseModel):
-    """グループ編集リクエスト (名称 / 説明のみ)。"""
+    """
+    EN: Request payload for updating a user group's name or description.
+    JA: ユーザーグループの名称または説明文を更新するためのリクエストペイロード。
+    """
 
     name: Optional[str] = Field(default=None, min_length=1, max_length=64)
     description: Optional[str] = Field(default=None, max_length=256)
 
 
 class GroupMemberBrief(BaseModel):
-    """グループメンバー情報 (一覧 / 詳細用の最小セット)。"""
+    """
+    EN: Compact user member summary within a group detail response.
+    JA: グループ詳細レスポンス内に含まれるユーザーメンバーの要約情報。
+    """
 
     id: str
     username: str
@@ -1127,7 +1304,10 @@ class GroupMemberBrief(BaseModel):
 
 
 class GroupRoleBrief(BaseModel):
-    """グループに付与されたロール情報。"""
+    """
+    EN: Compact role summary assigned to a group.
+    JA: グループに割り当てられたロールの要約情報。
+    """
 
     id: str
     name: str
@@ -1135,12 +1315,9 @@ class GroupRoleBrief(BaseModel):
 
 
 class GroupOut(BaseModel):
-    """グループ詳細レスポンス。
-
-    ・roles: 付与ロールの一覧 (権限の「グループ由来」部分に相当)。
-    ・members: メンバー一覧。
-    ・permission_grants: グループ単位の個別権限 (allow / deny)。
-    ・member_count / role_count: 一覧表示用の集計。
+    """
+    EN: Detailed user group response payload containing member, role, and permission grant lists.
+    JA: メンバー、ロール、および個別権限リストを含むユーザーグループ詳細レスポンス。
     """
 
     model_config = ConfigDict(from_attributes=True)
@@ -1166,34 +1343,27 @@ class GroupOut(BaseModel):
 
 
 class GroupMembersSet(BaseModel):
-    """グループメンバーの一括設定。
-
-    user_ids に含まれるユーザーのみをメンバーとして残す (含まれないユーザーは外れる)。
+    """
+    EN: Request payload for batch-updating member assignments of a user group.
+    JA: ユーザーグループの所属メンバーを一括更新するためのリクエストペイロード。
     """
 
     user_ids: List[str] = Field(default_factory=list)
 
 
 class GroupRolesSet(BaseModel):
-    """グループへ付与するロールの一括設定。
-
-    role_ids に含まれるロールのみを付与する (含まれないロールは解除)。
-    ・システムロール "admin" はグループへ付与不可 (グループ経由の管理者権限付与を防止)。
-    ・委任モードでは付与可能ロールが委任ルールの制限を受ける。
+    """
+    EN: Request payload for batch-updating role assignments granted to a user group.
+    JA: ユーザーグループに付与するロールを一括更新するためのリクエストペイロード。
     """
 
     role_ids: List[str] = Field(default_factory=list)
 
 
 class GroupPermissionGrantSet(BaseModel):
-    """グループへの個別権限付与 / 更新リクエスト。
-
-    ユーザー単位の UserPermissionGrantSet と同一のセマンティクス:
-    ・permission_key: permissions テーブルに登録済みのキーのみ許可。
-    ・effect: "allow" / "deny" (deny は allow より優先)。
-    ・server_id: None = 全サーバー。サーバー依存キーのみ指定可。
-    ・expires_at: None = 無期限。期限切れは評価対象外。
-    ・reason: 監査用メモ。
+    """
+    EN: Request payload for configuring individual permission grants or denials on a group.
+    JA: グループに対して個別の権限を付与または拒否設定するためのリクエストペイロード。
     """
 
     permission_key: str = Field(..., min_length=1, max_length=128)
@@ -1204,17 +1374,9 @@ class GroupPermissionGrantSet(BaseModel):
 
 
 class DelegationRuleCreate(BaseModel):
-    """委任ルール新規作成リクエスト。
-
-    ・delegatee_id: 委任先 (中間管理者)。granter (作成者) 自身は指定不可。
-    ・max_permission_level: 管理可能ユーザーの最大権限レベル。
-      指定値以上の permission_level を持つユーザーのみ管理可能
-      (数値が小さいほど強いため、これより強いユーザーは管理不可)。
-      1..100 の範囲。
-    ・allowed_role_ids: 付与可能ロール ID の一覧 (空 = ロール付与禁止)。
-    ・allowed_permission_keys: 付与可能 permission key の一覧 (空 = 個別権限付与禁止)。
-    ・allowed_server_ids: 管理可能サーバー範囲。["*"] = 全サーバー、
-      空配列 = サーバー操作なし、それ以外はサーバー ID の一覧。
+    """
+    EN: Request payload for creating a permission delegation rule to an intermediary manager.
+    JA: 中間管理者に対する権限委任ルールを作成するためのリクエストペイロード。
     """
 
     delegatee_id: str = Field(..., min_length=1)
@@ -1225,12 +1387,9 @@ class DelegationRuleCreate(BaseModel):
 
 
 class DelegationRuleUpdate(BaseModel):
-    """委任ルール編集リクエスト (全フィールド任意)。
-
-    [改修⑨] delegatee_id (委任先) も変更可能。変更時のみ指定する
-    (省略時は従来通り委任先は据え置き)。存在チェック / admin 禁止 /
-    自分自身禁止 / 同一 granter × delegatee の重複禁止は
-    ルータ側 (routers/delegation.py) で検証する。
+    """
+    EN: Request payload for modifying an existing permission delegation rule.
+    JA: 既存の権限委任ルールを更新するためのリクエストペイロード。
     """
 
     delegatee_id: Optional[str] = Field(default=None, min_length=1)
@@ -1241,10 +1400,9 @@ class DelegationRuleUpdate(BaseModel):
 
 
 class DelegationRuleOut(BaseModel):
-    """委任ルールレスポンス。
-
-    ・granter_name / delegatee_name: 管理画面表示用のユーザー名。
-    ・allowed_roles / allowed_permissions: 制限内容の人間可読な展開 (名前 / 説明)。
+    """
+    EN: Response payload representing an active permission delegation rule.
+    JA: 有効な権限委任ルールの設定内容を表すレスポンスペイロード。
     """
 
     model_config = ConfigDict(from_attributes=True)
@@ -1272,7 +1430,10 @@ class DelegationRuleOut(BaseModel):
 
 
 class UserPermissionGrantOut(BaseModel):
-    """個別権限のレスポンス。is_active=False は期限切れ (評価対象外)。"""
+    """
+    EN: Response payload representing an individual permission grant assigned to a user.
+    JA: ユーザーに割り当てられた個別権限付与設定を表すレスポンスペイロード。
+    """
 
     model_config = ConfigDict(from_attributes=True)
     id: str
@@ -1301,13 +1462,13 @@ class UserPermissionGrantOut(BaseModel):
 
 
 # ────────────────────────────────────────────────────────────
-# [今回追加] MFA / 再認証 / セッション管理スキーマ
+# EN: MFA, reauthentication, and session management schemas.
+# JA: MFA・再認証・セッション管理スキーマ。
 # ────────────────────────────────────────────────────────────
 class MfaVerifyRequest(BaseModel):
-    """ログイン第 2 段階: MFA 入力待ちトークン + TOTP コード。
-
-    ・token: /api/auth/login が返した mfa_token (scope=mfa_pending の短期 JWT)。
-    ・code: 認証アプリの 6 桁コード (前後空白はサーバー側で除去)。
+    """
+    EN: Second-stage login request payload with MFA pending token and TOTP verification code.
+    JA: MFA保留トークンおよびTOTP検証コードによる2段階ログインリクエストペイロード。
     """
 
     token: str = Field(..., min_length=1)
@@ -1315,63 +1476,70 @@ class MfaVerifyRequest(BaseModel):
 
 
 class MfaBootstrapRequest(BaseModel):
-    """[今回追加] 管理者の初回 MFA セットアップ開始 (ログイン途中)。
-
-    mfa_setup_required=True のログイン応答に続いて呼び出し、
-    セットアップ用シークレットを取得する。scope=mfa_pending トークンのみ有効。
+    """
+    EN: Request payload to initiate MFA setup during login when MFA enrollment is required.
+    JA: MFA必須ポリシー適用時にログイン途中でセットアップを開始するためのリクエストペイロード。
     """
 
     token: str = Field(..., min_length=1)
 
 
 class MfaConfirmRequest(BaseModel):
-    """MFA 有効化の確定 (セットアップ済みシークレットに対するコード検証)。"""
+    """
+    EN: Request payload for confirming MFA enrollment by validating a TOTP code against secret.
+    JA: 発行済みシークレットに対するTOTPコードを検証してMFA有効化を確定するリクエスト。
+    """
 
     code: str = Field(..., min_length=6, max_length=8)
 
 
 class MfaDismissRequest(BaseModel):
-    """[今回追加] ログイン時の MFA 設定案内を「次回から表示しない」にする。
-
-    ・token: /api/auth/login が返した mfa_token (scope=mfa_pending の短期 JWT)。
-      トークン所有者本人のみが変更できる (ログイン画面のチェックボックス用)。
+    """
+    EN: Request payload for dismissing the login MFA setup prompt for the current user.
+    JA: 現在のユーザーに対してログイン時のMFA設定案内を非表示化するためのリクエスト。
     """
 
     token: str = Field(..., min_length=1)
 
 
 class MfaDisableRequest(BaseModel):
-    """MFA 無効化。現在のパスワードによる本人確認を必須とする。"""
+    """
+    EN: Request payload for disabling MFA requiring confirmation with the user's current password.
+    JA: 現在のパスワードによる本人確認を経てMFAを無効化するためのリクエストペイロード。
+    """
 
     password: str = Field(..., min_length=1, max_length=128)
 
 
 class MfaStatusOut(BaseModel):
-    """MFA 状態。required=True は「運用区分が必須かつ未設定」。"""
+    """
+    EN: Response payload representing the user's current MFA enrollment status and policy.
+    JA: ユーザーの現在のMFA設定状態および適用ポリシーを表すレスポンスペイロード。
+    """
 
     enabled: bool = False
     required: bool = False
-    # [今回追加] MFA 運用区分 (required / optional / disabled)。
+    # EN: MFA policy mode (required / optional / disabled).
+    # JA: MFA運用区分 (required / optional / disabled)。
     policy: str = "optional"
-    # [今回追加] ログイン時の MFA 案内を表示しない選択の現在値。
+    # EN: Current flag indicating whether login MFA setup prompt has been dismissed.
+    # JA: ログイン時のMFA設定案内を非表示にする設定の現在値。
     setup_dismissed: bool = False
 
 
 class MfaSetupDismissedRequest(BaseModel):
-    """[今回追加] ログイン時の MFA 設定案内の再表示制御リクエスト。
-
-    dismissed=True  で「次回から表示しない」。セキュリティ設定画面から
-    dismissed=False に戻せば再び案内が表示される。
+    """
+    EN: Request payload for toggling whether the MFA setup recommendation prompt is shown.
+    JA: MFA設定推奨案内の再表示または非表示を切り替えるためのリクエストペイロード。
     """
 
     dismissed: bool
 
 
 class ReauthRequest(BaseModel):
-    """高危険操作前の再認証リクエスト。
-
-    ・password: 現在のパスワード (必須)。
-    ・totp_code: MFA 有効ユーザーのみ必須 (未設定なら省略可)。
+    """
+    EN: Request payload for sensitive action step-up reauthentication with password and TOTP.
+    JA: パスワードおよびTOTPによる機密操作前のステップアップ再認証リクエストペイロード。
     """
 
     password: str = Field(..., min_length=1, max_length=128)
@@ -1379,19 +1547,26 @@ class ReauthRequest(BaseModel):
 
 
 class ReauthResponse(BaseModel):
-    """再認証トークン。X-Reauth-Token ヘッダで高危険操作 API に提示する。"""
+    """
+    EN: Response payload returning a short-lived reauthentication token for sensitive actions.
+    JA: 機密操作APIに提示するための短命再認証トークンを返すレスポンスペイロード。
+    """
 
     reauth_token: str
     expires_in: int
 
 
 class SessionOut(BaseModel):
-    """アクティブセッション情報 (自分の端末一覧用)。"""
+    """
+    EN: Response payload representing an active user session and client device metadata.
+    JA: アクティブなユーザーセッションおよびクライアント端末メタデータを表すレスポンス。
+    """
 
     jti: str
     ip_address: str = ""
     user_agent: str = ""
-    # [今回追加] 端末 / OS / ブラウザ / 概算地域 (セッション管理拡張)。
+    # EN: Client device, OS, browser, and approximate geographical region metadata.
+    # JA: クライアント端末・OS・ブラウザ・概算地域のメタデータ情報。
     device_info: str = ""
     os_info: str = ""
     browser_info: str = ""
@@ -1407,7 +1582,10 @@ class SessionOut(BaseModel):
 
 
 class AdminSessionOut(SessionOut):
-    """[今回追加] 管理者向け全ユーザーセッション情報 (ユーザー情報を同梱)。"""
+    """
+    EN: Administrative session response payload including associated user account details.
+    JA: 紐づくユーザーアカウント情報を含んだ管理者向けセッションレスポンスペイロード。
+    """
 
     user_id: str = ""
     username: str = ""
@@ -1415,16 +1593,19 @@ class AdminSessionOut(SessionOut):
 
 
 class MfaPolicySetRequest(BaseModel):
-    """[今回追加] 他ユーザーの MFA 運用区分変更リクエスト。
-
-    required (必須) / optional (任意) / disabled (不要) のいずれか。
+    """
+    EN: Request payload for an administrator to update another user's MFA policy requirement.
+    JA: 管理者が他ユーザーのMFA適用ポリシー (必須/任意/無効) を変更するリクエスト。
     """
 
     policy: str = Field(..., pattern=r"^(required|optional|disabled)$")
 
 
 class MfaUserStateOut(BaseModel):
-    """[今回追加] ユーザー管理画面向けの対象ユーザー MFA 状態。"""
+    """
+    EN: Response payload detailing a managed user's MFA status and applied policy for admins.
+    JA: 管理者向けに管理対象ユーザーのMFA状態および適用ポリシーを表すレスポンス。
+    """
 
     user_id: str
     username: str
@@ -1436,11 +1617,14 @@ class MfaUserStateOut(BaseModel):
 
 
 # ────────────────────────────────────────────────────────────
-# [第4回追加: 監査 Phase2] アラート / インシデント / イベント相関スキーマ
+# EN: Alert, incident, and event correlation schemas.
+# JA: アラート・インシデント・イベント相関スキーマ。
 # ────────────────────────────────────────────────────────────
 class AlertRuleCreate(BaseModel):
-    """アラートルール作成リクエスト。metric / operator / severity / channels の
-    値域検証はルーター側で行い (i18n キー付き 422)、ここでは型と範囲のみ検証する。"""
+    """
+    EN: Request payload for creating an alerting rule with thresholds and notification channels.
+    JA: しきい値および通知チャネルを指定してアラートルールを作成するためのリクエスト。
+    """
 
     server_id: Optional[str] = None
     name: str = Field(default="", max_length=128)
@@ -1461,7 +1645,10 @@ class AlertRuleCreate(BaseModel):
 
 
 class AlertRuleUpdate(BaseModel):
-    """アラートルール更新リクエスト (部分更新)。"""
+    """
+    EN: Request payload for updating an existing alert rule's thresholds or configuration.
+    JA: 既存アラートルールのしきい値や構成設定を更新するためのリクエストペイロード。
+    """
 
     server_id: Optional[str] = None
     name: Optional[str] = Field(default=None, max_length=128)
@@ -1482,6 +1669,10 @@ class AlertRuleUpdate(BaseModel):
 
 
 class AlertRuleOut(BaseModel):
+    """
+    EN: Response payload representing an active alert rule configuration.
+    JA: 有効なアラートルール設定を表すレスポンスペイロード。
+    """
     model_config = ConfigDict(from_attributes=True)
     id: str
     server_id: Optional[str] = None
@@ -1510,6 +1701,10 @@ class AlertRuleOut(BaseModel):
 
 
 class AlertIncidentOut(BaseModel):
+    """
+    EN: Response payload representing a triggered alert incident and its lifecycle state.
+    JA: 発火したアラートインシデントおよびそのライフサイクル状態を表すレスポンス。
+    """
     model_config = ConfigDict(from_attributes=True)
     id: str
     rule_id: Optional[str] = None
@@ -1528,7 +1723,8 @@ class AlertIncidentOut(BaseModel):
     acknowledged_by: str = ""
     resolved_by: str = ""
     created_at: Optional[datetime] = None
-    # 表示用に結合して返す任意フィールド
+    # EN: Optional display fields populated via JOIN queries.
+    # JA: 表示用に結合して返す任意フィールド。
     rule_name: str = ""
     server_name: str = ""
 
@@ -1538,12 +1734,19 @@ class AlertIncidentOut(BaseModel):
 
 
 class AlertIncidentsResponse(BaseModel):
+    """
+    EN: Paginated list response for querying alert incidents.
+    JA: アラートインシデントの一覧および総件数を表すレスポンス。
+    """
     incidents: List[AlertIncidentOut] = []
     total: int = 0
 
 
 class AlertIncidentUpdateRequest(BaseModel):
-    """インシデント更新 (状態 / 担当者 / コメント)。状態遷移の妥当性はルーターで検証。"""
+    """
+    EN: Request payload for updating an incident's status, assignee, or resolution comments.
+    JA: インシデントの状態、担当者、または対応コメントを更新するためのリクエスト。
+    """
 
     status: Optional[str] = Field(default=None, max_length=16)
     assignee_id: Optional[str] = None
@@ -1551,6 +1754,10 @@ class AlertIncidentUpdateRequest(BaseModel):
 
 
 class AlertIncidentEntryOut(BaseModel):
+    """
+    EN: Response payload representing a timeline or comment entry on an alert incident.
+    JA: アラートインシデントのタイムラインまたはコメント履歴を表すレスポンスペイロード。
+    """
     model_config = ConfigDict(from_attributes=True)
     id: str
     incident_id: str
@@ -1566,35 +1773,54 @@ class AlertIncidentEntryOut(BaseModel):
 
 
 class AlertIncidentDetailOut(BaseModel):
+    """
+    EN: Response payload containing full details and timeline entries for an alert incident.
+    JA: アラートインシデントの詳細情報およびタイムライン履歴を含むレスポンスペイロード。
+    """
     incident: AlertIncidentOut
     entries: List[AlertIncidentEntryOut] = []
 
 
 class AlertCapabilitiesOut(BaseModel):
-    """現在有効な通知チャネル (設定済みのものだけ True)。"""
+    """
+    EN: Response payload indicating currently configured and available notification channels.
+    JA: 設定済みで現在利用可能な通知チャネルの状態を示すレスポンスペイロード。
+    """
 
     channels: Dict[str, bool] = {}
 
 
 class AlertActionExecuteRequest(BaseModel):
-    """承認された自動対応の手動実行リクエスト。"""
+    """
+    EN: Request payload for manually triggering an approved remediation action on an incident.
+    JA: インシデントに対して承認された自動対応アクションを手動実行するリクエスト。
+    """
 
     action: str = Field(..., max_length=32)  # warning / backup / restart
 
 
 class MetricEventOut(BaseModel):
+    """
+    EN: Response payload representing a metric annotation or server configuration change event.
+    JA: 指標グラフ上の注記またはサーバー構成変更イベントを表すレスポンスペイロード。
+    """
     id: str
     server_id: Optional[str] = None
     event_type: str
     label: str = ""
     detail: Dict[str, Any] = {}
     occurred_at: Optional[str] = None
-    # [第5回追加: 改修7] 監査可能性 (作成者 / 作成元)
+    # EN: Auditability tracking (creator identity and originating source).
+    # JA: 監査証跡情報 (作成者および作成元種別)。
     created_by: str = "system"
     source: str = "auto"
 
 
 class MetricsEventsResponse(BaseModel):
+    """
+    EN: Response payload listing metric annotation events within a specified time range.
+    JA: 指定期間内における指標注記イベント一覧を返却するレスポンスペイロード。
+    """
     server_id: str
     since: Optional[str] = None
     until: Optional[str] = None
@@ -1602,10 +1828,14 @@ class MetricsEventsResponse(BaseModel):
 
 
 # ────────────────────────────────────────────────────────────
-# [第5回追加: 監査 Phase4 / 改修2,3,6,7,8,9] メトリクス拡張スキーマ
+# EN: Extended metrics aggregation and forecasting schemas.
+# JA: メトリクス拡張集計・容量予測スキーマ。
 # ────────────────────────────────────────────────────────────
 class MetricBucketMetricOut(BaseModel):
-    """[改修3] バケット内 1 指標の集計。欠測は 0 にせず件数で表現する。"""
+    """
+    EN: Statistical metrics summary aggregated within a specific time bucket.
+    JA: 特定の時間バケット内で集計された統計指標サマリー。
+    """
 
     min: Optional[float] = None
     max: Optional[float] = None
@@ -1616,7 +1846,10 @@ class MetricBucketMetricOut(BaseModel):
 
 
 class MetricBucketOut(BaseModel):
-    """[改修3] 粒度バケット 1 件。quality: ok / degraded / poor / no_data。"""
+    """
+    EN: Single time-bucket representation within an aggregated metrics response.
+    JA: 集計メトリクスレスポンスにおける単一の時間バケットデータ。
+    """
 
     bucket_start: datetime
     sample_count: int = 0
@@ -1629,8 +1862,10 @@ class MetricBucketOut(BaseModel):
 
 
 class AggregateResponseOut(BaseModel):
-    """[改修3] GET /api/metrics/{server_id}/aggregate のレスポンス契約。
-    boundary_basis: "utc_epoch" (5m/1h) | "local_calendar" (1d、DST で 23/25h)。"""
+    """
+    EN: Response contract for querying metrics downsampled into uniform time buckets.
+    JA: 均等な時間バケットにダウンサンプリングされた集計メトリクスを返すレスポンス契約。
+    """
 
     server_id: str
     granularity: str = "1h"
@@ -1647,7 +1882,10 @@ class AggregateResponseOut(BaseModel):
 
 
 class BaselineWindowOut(BaseModel):
-    """[改修6] 比較窓の集計 (avg/min/max と信頼できるサンプル数)。"""
+    """
+    EN: Statistical metric summary computed over a baseline comparison time window.
+    JA: ベースライン比較期間において算出された統計指標サマリー。
+    """
 
     avg: Optional[float] = None
     min: Optional[float] = None
@@ -1658,8 +1896,10 @@ class BaselineWindowOut(BaseModel):
 
 
 class BaselineCompareOut(BaseModel):
-    """[改修6] ベースライン比較。status='insufficient_data' では diff/pct_change=None
-    (期間不足の場合は推測値を表示しない)。"""
+    """
+    EN: Metric comparison response comparing the current time window against a historical baseline.
+    JA: 現在の対象期間と過去のベースライン期間の指標を比較評価するレスポンス。
+    """
 
     server_id: str
     metric: str
@@ -1681,7 +1921,10 @@ class BaselineCompareOut(BaseModel):
 
 
 class ForecastPredictionOut(BaseModel):
-    """[改修8] 予測点。95% 信頼区間 (lower/upper) を必ず持つ。"""
+    """
+    EN: Projected metric forecast point with 95% confidence intervals.
+    JA: 95%信頼区間を伴うメトリクスの将来予測値データ点。
+    """
 
     at: str
     value: float
@@ -1690,8 +1933,10 @@ class ForecastPredictionOut(BaseModel):
 
 
 class ForecastOut(BaseModel):
-    """[改修8] 容量予測。status: ok / insufficient_data / unstable / seasonal。
-    ok 以外では prediction=None (予測不能を明示し推測値を出さない)。"""
+    """
+    EN: Resource capacity forecast response based on historical trend extrapolation.
+    JA: 過去のトレンド外挿に基づくリソース容量予測レスポンス。
+    """
 
     server_id: str
     metric: str
@@ -1709,9 +1954,10 @@ class ForecastOut(BaseModel):
 
 
 class MetricChangeEventCreate(BaseModel):
-    """[改修7] 変更イベント (グラフマーカー) の手動登録リクエスト。
-    event_type: config.mc_version / config.mod / config.settings /
-    config.jvm_args / restore.manual / maintenance / note。"""
+    """
+    EN: Request payload for manually recording a configuration change or maintenance event.
+    JA: 構成変更またはメンテナンスイベントを手動記録するためのリクエストペイロード。
+    """
 
     event_type: str = Field(..., min_length=1, max_length=32)
     label: str = Field(default="", max_length=256)
@@ -1720,7 +1966,10 @@ class MetricChangeEventCreate(BaseModel):
 
 
 class SavedViewCreate(BaseModel):
-    """[改修9] 保存済みビュー作成。config の許可キーはルーターで検証する。"""
+    """
+    EN: Request payload for saving a customized metrics dashboard view configuration.
+    JA: カスタマイズされたメトリクスダッシュボード表示設定を保存するリクエスト。
+    """
 
     name: str = Field(..., min_length=1, max_length=128)
     config: Dict[str, Any] = Field(default_factory=dict)
@@ -1729,7 +1978,10 @@ class SavedViewCreate(BaseModel):
 
 
 class SavedViewUpdate(BaseModel):
-    """[改修9] 保存済みビュー更新 (部分更新)。"""
+    """
+    EN: Request payload for modifying an existing saved metrics dashboard view.
+    JA: 既存の保存済みダッシュボード表示設定を更新するためのリクエストペイロード。
+    """
 
     name: Optional[str] = Field(default=None, min_length=1, max_length=128)
     config: Optional[Dict[str, Any]] = None
@@ -1738,6 +1990,10 @@ class SavedViewUpdate(BaseModel):
 
 
 class SavedViewOut(BaseModel):
+    """
+    EN: Response payload representing a saved metrics dashboard view configuration.
+    JA: 保存されたメトリクスダッシュボード表示設定を表すレスポンスペイロード。
+    """
     model_config = ConfigDict(from_attributes=True)
     id: str
     owner_id: str
@@ -1755,9 +2011,14 @@ class SavedViewOut(BaseModel):
 
 
 # ────────────────────────────────────────────────────────────
-# [第8回追加: 監査 F-30] 統計的異常検知・ボリンジャーバンド スキーマ
+# EN: Anomaly detection and Bollinger Bands schemas.
+# JA: 統計的異常検知・ボリンジャーバンド スキーマ。
 # ────────────────────────────────────────────────────────────
 class AnomalyBandPointOut(BaseModel):
+    """
+    EN: Time point within a Bollinger Band anomaly detection envelope.
+    JA: ボリンジャーバンド異常検知エンベロープにおける時系列データ点。
+    """
     epoch: float
     value: Optional[float] = None
     upper: Optional[float] = None
@@ -1767,6 +2028,10 @@ class AnomalyBandPointOut(BaseModel):
 
 
 class AnomalyEventOut(BaseModel):
+    """
+    EN: Detected statistical anomaly event with deviation score and classification.
+    JA: 偏差スコアおよび分類種別を含む検出された統計的異常イベント。
+    """
     epoch: float
     type: str
     value: float
@@ -1776,6 +2041,10 @@ class AnomalyEventOut(BaseModel):
 
 
 class AnomalyDetectionResponseOut(BaseModel):
+    """
+    EN: Response payload containing statistical anomaly detection bands and detected events.
+    JA: 統計的異常検知バンドおよび検出された異常イベントを含むレスポンスペイロード。
+    """
     server_id: str
     metric: str
     sensitivity: str
@@ -1787,15 +2056,12 @@ class AnomalyDetectionResponseOut(BaseModel):
 
 
 # ────────────────────────────────────────────────────────────
-# [今回追加: インポート刷新 Part 01 基盤] 共通 Import Session 基盤のスキーマ。
-#   要件 REQ-001 / REQ-002。フィールド構成は指示書 全体編 §F-3 / 契約 §H-4 の
-#   確定仕様どおり。既存スキーマへの変更は行わない (追加のみ)。
-# ────────────────────────────────────────────────────────────
+# EN: Import session and local import schemas.
+# JA: インポートセッション・ローカルインポート スキーマ。
 class ImportErrorDetail(BaseModel):
-    """[今回追加] 新 import API 共通のエラー形式〔補完 C-02〕。
-
-    HTTPException の detail に格納する言語非依存の安定エラー表現。
-    表示文言はフロントが i18n_key + params から翻訳する。
+    """
+    EN: Standardized error detail structure for import session failures with i18n support.
+    JA: 国際化対応されたインポートセッション失敗時の標準エラー詳細構造。
     """
 
     code: str
@@ -1804,11 +2070,9 @@ class ImportErrorDetail(BaseModel):
 
 
 class ImportSessionCreate(BaseModel):
-    """[今回追加] POST /api/v1/import/sessions の要求 (archive / folder)。
-
-    - archive: file_name と total_bytes (申告容量) を持つ。
-    - folder: manifest = {"files": [{"path","size","last_modified"}...],
-      "empty_dirs": [...], "total_files": N, "total_bytes": N}。
+    """
+    EN: Request payload for initializing a server import session from an archive or folder.
+    JA: アーカイブまたはフォルダからサーバーインポートセッションを開始するリクエスト。
     """
 
     import_type: Literal["archive", "folder"]
@@ -1818,10 +2082,9 @@ class ImportSessionCreate(BaseModel):
 
 
 class ImportSessionPatch(BaseModel):
-    """[今回追加] PATCH /api/v1/import/sessions/{id} の要求。
-
-    全体編 §F-3-2 の任意フィールド群。許可状態は
-    created / uploading / commit_pending のみ (検証はサービス層)。
+    """
+    EN: Request payload for updating metadata or configuration on an active import session.
+    JA: 進行中のインポートセッションのメタデータまたは構成設定を更新するリクエスト。
     """
 
     target_server_name: Optional[str] = None
@@ -1836,20 +2099,18 @@ class ImportSessionPatch(BaseModel):
 
 
 class ImportSessionCommit(BaseModel):
-    """[今回追加: インポート刷新 Part 05] POST /api/v1/import/sessions/{id}/commit の要求。
-
-    全体編 §F-3-6〔補完 C-18〕どおり。``eula_accepted`` は明示同意の記録で、
-    Phase 4 の EULA 処理 (REQ-016) で ``eula.txt`` 生成/更新の可否に使われる。
+    """
+    EN: Request payload for committing an import session to create the final server instance.
+    JA: インポートセッションをコミットしサーバーインスタンス生成を実行するリクエスト。
     """
 
     eula_accepted: bool = False
 
 
 class ImportLocalCreate(BaseModel):
-    """[今回追加] POST /api/v1/import/local の要求 (directory / orphan)。
-
-    全体編 §F-3-8 どおり。orphan は SERVERS_DIR 直下のみ許可する
-    (検証はサービス層 / Part 04)。
+    """
+    EN: Request payload for importing a local directory or orphaned server on the host filesystem.
+    JA: ホスト上のローカルディレクトリまたは孤立サーバーをインポートするリクエスト。
     """
 
     import_type: Literal["directory", "orphan"]
@@ -1864,22 +2125,28 @@ class ImportLocalCreate(BaseModel):
 
 
 class ImportLocalDirectoryItem(BaseModel):
-    """[今回追加] GET /api/v1/import/local/directories の各アイテム。"""
+    """
+    EN: Representation of a candidate directory available for local filesystem import.
+    JA: ローカルファイルシステムからインポート可能な候補ディレクトリを表すアイテム。
+    """
 
     name: str
     path: str
 
 
 class ImportLocalDirectoriesOut(BaseModel):
-    """[今回追加] GET /api/v1/import/local/directories の応答。"""
+    """
+    EN: Response payload listing candidate directories available for local import.
+    JA: ローカルインポート可能な候補ディレクトリの一覧を返すレスポンスペイロード。
+    """
 
     items: List[ImportLocalDirectoryItem]
 
 
 class ImportSessionOut(BaseModel):
-    """[今回追加] GET /api/v1/import/sessions/{id} の応答 (§F-3-3)。
-
-    progress / error / resume はサービス層が組み立てる dict をそのまま格納する。
+    """
+    EN: Detailed response payload representing the progress and state of an import session.
+    JA: インポートセッションの進捗および実行状態を表す詳細レスポンスペイロード。
     """
 
     id: str

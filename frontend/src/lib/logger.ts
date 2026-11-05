@@ -1,13 +1,6 @@
 /**
- * フロントエンド共通ロガー (5段階ログレベル制御 + バックエンドエラー集約送信)。
- *
- * 仕様:
- *   - ルート `.env` の `NEXT_PUBLIC_LOG_LEVEL` (既定: `INFO`) を `.toUpperCase()` で正規化して参照
- *   - 5段階 (`DEBUG`, `INFO`, `WARN` / `WARNING`, `ERROR`, `FATAL` / `CRITICAL`、大小文字不問) に対応
- *   - 設定レベル未満のブラウザ `console` 出力を抑止
- *   - `error` / `fatal` 呼び出し時は `/api/system/client-logs` へ非同期送信
- *     (`navigator.sendBeacon` 優先、失敗・非対応時は `fetch(..., { keepalive: true })`)
- *   - 同一エラーの短時間連続送信を抑止するデバウンス(重複間引き)機構を内蔵
+ * EN: Frontend structured logger with 5-level filtering and asynchronous backend error reporting.
+ * JA: 5段階のログレベル制御およびバックエンドへの非同期エラー集約送信を備えたフロントエンドロガー。
  */
 
 export type LogLevel = 'DEBUG' | 'INFO' | 'WARN' | 'ERROR' | 'FATAL'

@@ -1,32 +1,10 @@
-'use client'
+'use client';
+
 /**
- * 委任管理画面 (/admin/delegation)
- *
- * ・委任ルール一覧 (委任元 / 委任先 / 制限内容)
- * ・委任ルールの新規作成 / 編集 / 削除
- * ・自分の委任内容の確認 (ログイン中ユーザー)
- *
- * 権限は delegation.read / create / update / delete に基づく。
- * 既存 admin ユーザーは全アクションが実行可能。
- * 委任制約の強制はバックエンド (services/delegation_service.py +
- * routers/users.py / routers/groups.py) が行う。
- *
- * ▼ 今回の改修:
- *   [改修⑧] 追加 / 編集モーダルの右上に ✕ 閉じるボタンを新設
- *     (これまでタイトルのみで閉じる手段が背景クリックだけだった)。
- *   [改修⑨] 編集時にも委任先 (delegatee) を変更可能にする。
- *     変更がある場合のみ PATCH に delegatee_id を同梱する
- *     (バックエンド routers/delegation.py で存在チェック / admin 禁止 /
- *      自分自身禁止 / 重複禁止を検証)。
- *   [改修⑩] 委任ルール一覧テーブルに最小幅 (min-w-[960px]) を設定し、
- *     スマホ等の縦長画面ではユーザー管理 / ロール管理と同様に
- *     横スクロールで表示する (縦に間延びさせない)。
- *
- * ▼ 今回の改修 (改修⑤):
- *   委任ルール追加 / 編集モーダル下部の保存ボタンに加えてキャンセルボタンを追加した。
- *   キャンセルは変更を保存せずモーダルを閉じるだけ (API は呼ばない)。
- *   文言はすべて i18n キー (ja_JP / en_US) 経由でハードコーディングなし。
+ * EN: Role delegation policy administration page configuring user assignment constraints.
+ * JA: ユーザー管理操作の割り当て制約を定義する権限委任ポリシー管理ページ。
  */
+
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Plus, Trash2, Pencil, Info, X } from 'lucide-react'
@@ -158,7 +136,10 @@ export default function DelegationPage() {
           ) : rules.length === 0 ? (
             <p className="text-sm text-gray-400 text-center py-6">{t('delegation.no_rules')}</p>
           ) : (
-            /* [改修⑩] 最小幅を確保して横スクロールにする (ユーザー / ロール管理と同仕様) */
+            /**
+ * EN: Enforce minimum width for horizontal scrollable layout matching role management.
+ * JA: ユーザーおよびロール管理と統一された横スクロール可能な最小幅レイアウト。
+ */
             <div className="overflow-x-auto">
               <table className="w-full min-w-[960px] text-sm">
                 <thead>
@@ -269,7 +250,7 @@ function DelegationEditModal({
         allowed_server_ids: allServers ? ['*'] : Array.from(serverIds),
       }
       if (rule) {
-        // [改修⑨] 委任先が変更されている場合のみ delegatee_id を同梱する。
+        // 委任先が変更されている場合のみ delegatee_id を同梱する。
         if (delegateeId && delegateeId !== rule.delegatee_id) {
           payload.delegatee_id = delegateeId
         }
@@ -295,7 +276,7 @@ function DelegationEditModal({
       onClick={e => e.target === e.currentTarget && onClose()}>
       <motion.div initial={{ scale: 0.9 }} animate={{ scale: 1 }} exit={{ scale: 0.9 }}
         className="card-puffy w-full max-w-2xl p-6 relative max-h-[90vh] overflow-y-auto">
-        {/* [改修⑧] 閉じるボタンを右上に新設 */}
+        {/* 閉じるボタンを右上に新設 */}
         <button onClick={onClose} className="absolute top-4 right-4 p-2 rounded-xl hover:bg-gray-100" aria-label={t('common.cancel')}>
           <X size={18} />
         </button>
@@ -303,7 +284,7 @@ function DelegationEditModal({
           {rule ? t('delegation.edit_modal_title') : t('delegation.create_modal_title')}
         </h2>
         <form onSubmit={submit} className="space-y-4">
-          {/* [改修⑨] 委任先は編集時も変更可能 */}
+          {/* 委任先は編集時も変更可能 */}
           <div>
             <label className="block text-xs font-bold text-gray-500 mb-1">{t('delegation.delegatee_label')}</label>
             <select required value={delegateeId} onChange={e => setDelegateeId(e.target.value)} className={inputCls}>
@@ -389,7 +370,7 @@ function DelegationEditModal({
             <p className="text-[11px] text-gray-400 mt-1">{t('delegation.allowed_servers_hint')}</p>
           </div>
 
-          {/* [改修⑤] 保存ボタンに加えてキャンセルボタンを追加
+          {/* 保存ボタンに加えてキャンセルボタンを追加
               (キャンセルは変更を保存せずモーダルを閉じる)。 */}
           <div className="flex gap-2">
             <button type="button" onClick={onClose} disabled={submitting}

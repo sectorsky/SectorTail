@@ -1,22 +1,6 @@
-"""SectorTail バックエンド共通ロギング設定 (責務別ディレクトリ分割・自動zip圧縮アーカイブ対応)。
-
-機能概要:
-  1. 5段階ログレベル制御 (DEBUG, INFO, WARN/WARNING, ERROR, FATAL/CRITICAL、大小文字不問)
-  2. 機密情報マスクフィルター (SensitiveDataFilter / MaskingFormatter:
-     password, token, secret, authorization, cookie, Bearer トークン等を ***MASKED*** に自動置換)
-  3. 責務別のログディレクトリ構造とロガー名前空間ルーティング:
-     - app.* (およびデフォルトロガー)        -> <LOG_DIR>/app/api_YYYY-MM-DD.log
-     - client.* (フロントエンド受信ログ)     -> <LOG_DIR>/client/frontend_YYYY-MM-DD.log
-     - tasks.scheduler, tasks.metrics        -> <LOG_DIR>/tasks/scheduler_YYYY-MM-DD.log
-     - tasks.backup                          -> <LOG_DIR>/tasks/backup_YYYY-MM-DD.log
-     - audit.* (監査サービス連携)            -> <LOG_DIR>/audit/operations_YYYY-MM-DD.log
-     - Minecraft インスタンス標準出力        -> <LOG_DIR>/instances/<server_id>.log (システムロガー非経由)
-     - Next.js サーバープロセス出力          -> <LOG_DIR>/server/nextjs.log (起動スクリプト/ランチャー経由)
-  4. 過去ログの自動 zip 圧縮アーカイブ & 世代保持クリーンアップ:
-     - 起動時および日次ローテーション時に、前日以前の .log (および2日以上経過した未圧縮 .log) を
-       <LOG_DIR>/archive/YYYY-MM/<subdir>_YYYY-MM-DD.zip へ自動圧縮・移動
-     - LOG_RETENTION_DAYS (既定: 14日) を超過した過去 zip アーカイブを自動削除
-     - Windows のファイルロック (PermissionError / WinError 32) 耐性を備え、当日アクティブファイルは除外
+"""
+EN: Application-wide logging configuration with category separation, sensitive data masking, and automatic zip archiving.
+JA: 責務別ディレクトリ分割、機密情報自動マスク、および自動zip圧縮アーカイブを備えた共通ロギング設定。
 """
 
 from __future__ import annotations
@@ -153,7 +137,10 @@ _LAST_ARCHIVE_RUN_BY_DIR: dict[str, str] = {}
 
 
 def resolve_log_level(level: Union[str, int, None]) -> int:
-    """ログレベル指定 (文字列または数値) を標準 logging レベル定数へ解決する。"""
+    """
+    EN: Resolve a log level representation (string name or integer) to standard logging constants.
+    JA: ログレベル指定 (文字列または数値) を標準 logging レベル定数へ解決する。
+    """
     if isinstance(level, int) and not isinstance(level, bool):
         if level in (logging.CRITICAL, logging.ERROR, logging.WARNING, logging.INFO, logging.DEBUG):
             return level
@@ -166,7 +153,10 @@ def resolve_log_level(level: Union[str, int, None]) -> int:
 
 
 def classify_logger_category(logger_name: Optional[str]) -> str:
-    """ロガー名 (名前空間) から出力先カテゴリ識別子を判定する。"""
+    """
+    EN: Map a logger name or namespace hierarchy to a destination log category.
+    JA: ロガー名 (名前空間階層) から出力先カテゴリ識別子を判定する。
+    """
     name = (logger_name or "").strip()
     if not name:
         return "app"
@@ -205,7 +195,10 @@ def _resolve_base_log_dir(log_dir: Optional[Union[str, Path]] = None) -> Path:
 
 
 def ensure_log_directories(log_dir: Optional[Union[str, Path]] = None) -> Path:
-    """<LOG_DIR> 配下の責務別サブディレクトリ一式を安全に自動生成する。"""
+    """
+    EN: Safely initialize the complete set of category subdirectories under the base log directory.
+    JA: <LOG_DIR> 配下の責務別サブディレクトリ一式を安全に自動生成する。
+    """
     base_dir = _resolve_base_log_dir(log_dir)
     base_dir.mkdir(parents=True, exist_ok=True)
     for subdir in LOG_SUBDIRS:
@@ -219,7 +212,10 @@ def get_category_log_path(
     log_dir: Optional[Union[str, Path]] = None,
     date_str: Optional[str] = None,
 ) -> Path:
-    """指定カテゴリの当日 (または指定日) ログファイルパスを返す。"""
+    """
+    EN: Return the active daily log file path for a designated logging category.
+    JA: 指定カテゴリの当日 (または指定日) ログファイルパスを返す。
+    """
     base_dir = _resolve_base_log_dir(log_dir)
     day = date_str or datetime.now().strftime("%Y-%m-%d")
     for cat_key, subdir, prefix, _ in CATEGORY_FILE_SPECS:
@@ -233,7 +229,10 @@ def get_instance_log_path(
     *,
     log_dir: Optional[Union[str, Path]] = None,
 ) -> Path:
-    """Minecraft サーバーインスタンス個別のログファイルパス (<LOG_DIR>/instances/<server_id>.log) を返す。"""
+    """
+    EN: Return the isolated log file path for a specific Minecraft server instance.
+    JA: Minecraft サーバーインスタンス個別のログファイルパス (<LOG_DIR>/instances/<server_id>.log) を返す。
+    """
     base_dir = _resolve_base_log_dir(log_dir)
     inst_dir = base_dir / "instances"
     try:
@@ -246,7 +245,10 @@ def get_instance_log_path(
 
 
 def mask_sensitive_text(text: str) -> str:
-    """文字列内に含まれる機密情報を ***MASKED*** へ置換する。"""
+    """
+    EN: Replace sensitive credentials, tokens, hashes, and secrets in text with the masked placeholder.
+    JA: 文字列内に含まれる機密情報 (パスワード、トークン、秘密鍵等) を ***MASKED*** へ置換する。
+    """
     if not text:
         return text
     masked = _RE_JSON_QUOTED_VAL.sub(rf"\1\2\1\3\4{MASK_TOKEN}\4", text)
@@ -264,7 +266,10 @@ def mask_sensitive_text(text: str) -> str:
 
 
 class SensitiveDataFilter(logging.Filter):
-    """ログレコード内の機密情報を ***MASKED*** にサニタイズするフィルター。"""
+    """
+    EN: Logging filter that sanitizes sensitive secrets within log records prior to emission.
+    JA: ログレコード内の機密情報を ***MASKED*** にサニタイズするフィルター。
+    """
 
     def filter(self, record: logging.LogRecord) -> bool:
         try:
@@ -280,7 +285,10 @@ class SensitiveDataFilter(logging.Filter):
 
 
 class CategoryFilter(logging.Filter):
-    """ロガー名前空間に基づき対象カテゴリのレコードのみを通過させるフィルター。"""
+    """
+    EN: Logging filter that only passes log records belonging to a specific logger category.
+    JA: ロガー名前空間に基づき対象カテゴリのレコードのみを通過させるフィルター。
+    """
 
     def __init__(self, category: str) -> None:
         super().__init__()
@@ -291,7 +299,10 @@ class CategoryFilter(logging.Filter):
 
 
 class MaskingFormatter(logging.Formatter):
-    """例外スタックトレースを含む最終フォーマット済み文字列にも機密マスクを適用する。"""
+    """
+    EN: Formatter applying sensitive data masking to formatted messages and exception stack traces.
+    JA: 例外スタックトレースを含む最終フォーマット済み文字列にも機密マスクを適用するフォーマッタ。
+    """
 
     def format(self, record: logging.LogRecord) -> str:
         formatted = super().format(record)
@@ -299,7 +310,10 @@ class MaskingFormatter(logging.Formatter):
 
 
 def _collect_open_handler_paths() -> set[Path]:
-    """現在オープンされている全 FileHandler の実パス集合を返す (圧縮除外用)。"""
+    """
+    EN: Collect resolved filesystem paths of all currently open FileHandlers to prevent archiving collisions.
+    JA: 現在オープンされている全 FileHandler の実パス集合を返す (圧縮除外用)。
+    """
     open_paths: set[Path] = set()
     root = logging.getLogger()
     loggers: list[logging.Logger] = [root]
@@ -317,9 +331,9 @@ def _collect_open_handler_paths() -> set[Path]:
 
 
 def _append_file_to_zip(zip_path: Path, src_file: Path, arcname: str) -> bool:
-    """単一ログファイルを zip アーカイブへ安全に追記し、元ファイルを削除する。
-
-    Windows でファイルロック (PermissionError) が発生した場合は例外を握り潰して False を返す。
+    """
+    EN: Safely append a single log file into a zip archive and delete the original source file.
+    JA: 単一ログファイルを zip アーカイブへ安全に追記し、元ファイルを削除する。
     """
     try:
         zip_path.parent.mkdir(parents=True, exist_ok=True)
@@ -365,7 +379,10 @@ def archive_and_cleanup_logs(
     *,
     today_str: Optional[str] = None,
 ) -> dict[str, int]:
-    """前日以前の過去ログを zip 圧縮して archive/YYYY-MM/ へ移動し、期限切れ zip を削除する。"""
+    """
+    EN: Compress historical logs from previous days into monthly zip archives and purge expired files.
+    JA: 前日以前の過去ログを zip 圧縮して archive/YYYY-MM/ 配下へ移動し、期限切れ zip を削除する。
+    """
     base_dir = _resolve_base_log_dir(log_dir)
     effective_retention = (
         _config_mod.settings.LOG_RETENTION_DAYS
@@ -503,7 +520,10 @@ def archive_and_cleanup_logs(
 
 
 class SafeRotatingFileHandler(RotatingFileHandler):
-    """サイズ上限分割 + 保持日数削除 + Windows ロック耐性を備えたファイルハンドラ。"""
+    """
+    EN: Rotating file handler with file-size splitting, retention-based purge, and Windows lock resilience.
+    JA: サイズ上限分割、保持日数削除、および Windows ロック耐性を備えたファイルハンドラ。
+    """
 
     def __init__(
         self,
@@ -570,7 +590,10 @@ class SafeRotatingFileHandler(RotatingFileHandler):
                     pass
 
     def _cleanup_expired_logs(self) -> None:
-        """LOG_RETENTION_DAYS を超過したローテーション済みログファイルを安全に削除する。"""
+        """
+        EN: Safely remove rotated log files that have exceeded the retention threshold.
+        JA: LOG_RETENTION_DAYS を超過したローテーション済みログファイルを安全に削除する。
+        """
         if self.retention_days <= 0:
             return
         cutoff = time.time() - (self.retention_days * 86400)
@@ -593,7 +616,10 @@ class SafeRotatingFileHandler(RotatingFileHandler):
 
 
 class DailyCategoryFileHandler(SafeRotatingFileHandler):
-    """日付別ファイル名 (<prefix>_YYYY-MM-DD.log) + サイズ保護 + 日次自動 zip 圧縮ハンドラ。"""
+    """
+    EN: Date-partitioned rotating file handler with automatic daily rollover and zip compression triggers.
+    JA: 日付別ファイル名 (<prefix>_YYYY-MM-DD.log) と日次自動 zip 圧縮トリガーを備えたハンドラ。
+    """
 
     def __init__(
         self,
@@ -664,13 +690,19 @@ class DailyCategoryFileHandler(SafeRotatingFileHandler):
 
 
 def _logger_fatal(self: logging.Logger, msg: object, *args: object, **kwargs: Any) -> None:
-    """FATAL (logging.CRITICAL) レベルでログ出力するヘルパーメソッド。"""
+    """
+    EN: Helper method to log critical messages at FATAL (CRITICAL) severity.
+    JA: FATAL (logging.CRITICAL) レベルでログ出力するヘルパーメソッド。
+    """
     if self.isEnabledFor(logging.CRITICAL):
         self._log(logging.CRITICAL, msg, args, **kwargs)
 
 
 class SectorTailLogger(logging.Logger):
-    """FATAL 出力メソッドを正式サポートする拡張 Logger。"""
+    """
+    EN: Extended Logger class providing first-class support for fatal() log calls.
+    JA: fatal() メソッドを正式サポートする拡張 Logger クラス。
+    """
 
     fatal = _logger_fatal
 
@@ -681,14 +713,17 @@ logging.setLoggerClass(SectorTailLogger)
 
 
 def get_logger(name: Optional[str] = None) -> logging.Logger:
-    """FATAL ヘルパー対応のロガーを取得する。"""
+    """
+    EN: Retrieve a logger instance configured with fatal helper support.
+    JA: FATAL ヘルパー対応のロガーを取得する。
+    """
     return logging.getLogger(name)
 
 
 def log_fatal(logger_or_msg: Any, *args: object, **kwargs: Any) -> None:
-    """FATAL (CRITICAL) レベル出力用ヘルパー関数。
-
-    `log_fatal(logger, "message", ...)` と `log_fatal("message", ...)` の両方に対応する。
+    """
+    EN: Helper function to log fatal messages accepting either logger instance or raw message.
+    JA: ロガーインスタンスまたは直接メッセージを受け取って FATAL ログを出力するヘルパー関数。
     """
     if isinstance(logger_or_msg, logging.Logger):
         target_logger = logger_or_msg
@@ -703,13 +738,19 @@ def log_fatal(logger_or_msg: Any, *args: object, **kwargs: Any) -> None:
 
 
 def fatal(msg: object, *args: object, **kwargs: Any) -> None:
-    """アプリケーション共通ロガーで FATAL (CRITICAL) ログを出力するヘルパー関数。"""
+    """
+    EN: Helper function to log fatal messages directly to the default core application logger.
+    JA: アプリケーション共通ロガーで FATAL (CRITICAL) ログを出力するヘルパー関数。
+    """
     kwargs.setdefault("stacklevel", 2)
     logging.getLogger("app.core").critical(msg, *args, **kwargs)
 
 
 def unify_uvicorn_loggers() -> None:
-    """Uvicorn / FastAPI の標準ロガーをルートロガーのフォーマッタ・ハンドラへ統合する。"""
+    """
+    EN: Integrate Uvicorn and FastAPI framework loggers into the root logging configuration.
+    JA: Uvicorn / FastAPI の標準ロガーをルートロガーのフォーマッタ・ハンドラへ統合する。
+    """
     for name in _UNIFIED_LOGGER_NAMES:
         uv_logger = logging.getLogger(name)
         for handler in list(uv_logger.handlers):
@@ -733,7 +774,10 @@ def setup_logging(
     log_max_bytes: Optional[int] = None,
     log_retention_days: Optional[int] = None,
 ) -> None:
-    """コンソール + 責務別ディレクトリ分割ファイルハンドラ + 過去ログ自動圧縮を初期化する。"""
+    """
+    EN: Initialize console streaming, category-partitioned file handlers, and log archive management.
+    JA: コンソール出力、責務別ファイルハンドラ、および過去ログ自動圧縮を初期化する。
+    """
     cfg = _config_mod.settings
     console_level = resolve_log_level(cfg.LOG_LEVEL if log_level is None else log_level)
     resolved_dir = _resolve_base_log_dir(log_dir)

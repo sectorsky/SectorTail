@@ -1,12 +1,19 @@
 #!/usr/bin/env python3
-"""SectorTail 緊急復旧ロールバック CLI (`scripts/rollback_update.py`)。
+# -*- coding: utf-8 -*-
+"""
+EN: SectorTail offline emergency rollback CLI script (`scripts/rollback_update.py`).
+JA: SectorTail 緊急復旧ロールバック CLI (`scripts/rollback_update.py`)。
 
-特徴:
-  - Python 標準ライブラリのみで動作 (万一 `.venv` の外部パッケージが破損していても実行可能)
-  - Git コマンド非依存・完全オフライン対応
-  - `data/update_backups/latest_backup.json` (または最新の `backup_*`) から
-    ホワイトリストのプログラムコード (`app_code.zip`) と SQLite DB (`sectortail.db.bak`) を安全に復元
-  - 復元後に `node frontend/scripts/sync-app-info.js` と `npm run build` を再実行して復旧完了
+Features / 特徴:
+  - Operates using Python standard library only (functional even if virtualenv packages are broken).
+    (Python 標準ライブラリのみで動作し、万一 .venv の外部パッケージが破損していても実行可能)
+  - Independent of Git commands and fully offline-capable.
+    (Git コマンド非依存・完全オフライン対応)
+  - Restores allowlisted program code archive (`app_code.zip`) and SQLite DB (`sectortail.db.bak`)
+    from `data/update_backups/latest_backup.json` (or chosen `backup_*` directory).
+    (`data/update_backups/latest_backup.json` 等からホワイトリストコードと DB を安全に復元)
+  - Re-executes `node frontend/scripts/sync-app-info.js` and `npm run build` after restoration.
+    (復元後に SSOT 同期と本番ビルドを再実行して復旧を完遂)
 """
 
 from __future__ import annotations
@@ -25,6 +32,8 @@ import zipfile
 from pathlib import Path
 from typing import Any, Optional
 
+# EN: Directory targets subjected to clean synchronization upon restoring snapshot code.
+# JA: スナップショット復元時にクリーン同期（不要差分削除）の対象となるディレクトリ一覧。
 CLEAN_SYNC_DIRS: tuple[str, ...] = (
     "frontend/src",
     "frontend/public",
@@ -37,6 +46,8 @@ CLEAN_SYNC_DIRS: tuple[str, ...] = (
     "data/license",
 )
 
+# EN: File extensions allowed to be cleaned up if obsolete during snapshot restoration.
+# JA: スナップショット復元時に旧版ファイルとして削除が許可される拡張子一覧。
 CLEAN_SYNC_EXTENSIONS: frozenset[str] = frozenset(
     {
         ".py",
@@ -61,6 +72,8 @@ CLEAN_SYNC_EXTENSIONS: frozenset[str] = frozenset(
     }
 )
 
+# EN: Explicit relative paths protected from deletion or modification during rollback.
+# JA: ロールバック復元時に削除・上書きから厳格に保護される相対パス一覧。
 PROTECTED_REL_PATHS: frozenset[str] = frozenset(
     {
         ".env",
@@ -68,10 +81,11 @@ PROTECTED_REL_PATHS: frozenset[str] = frozenset(
         ".env.production",
         "data/config/executable_allowlist.json",
         "data/sftp_host_key",
-        "frontend/tsconfig.tsbuildinfo",
     }
 )
 
+# EN: Path prefixes protected from deletion or overwrite to prevent data loss.
+# JA: ユーザーデータやランタイムの消失を防ぐため復元対象から保護されるディレクトリ接頭辞。
 PROTECTED_REL_PREFIXES: tuple[str, ...] = (
     "data/java/",
     "java_runtimes/",
@@ -92,6 +106,10 @@ _WINDOWS_DRIVE_RE = re.compile(r"^[A-Za-z]:")
 
 
 def _is_protected(rel_posix: str) -> bool:
+    """
+    EN: Determine whether a given POSIX relative path is protected from deletion or modification.
+    JA: 指定されたPOSIX相対パスが削除や変更から保護されるべき対象かを判定する。
+    """
     cleaned = rel_posix.strip("/")
     if cleaned in PROTECTED_REL_PATHS:
         return True
@@ -99,12 +117,18 @@ def _is_protected(rel_posix: str) -> bool:
         if cleaned == prefix.rstrip("/") or cleaned.startswith(prefix):
             return True
     basename = cleaned.rsplit("/", 1)[-1]
+    # EN: Protect any live database files from accidental cleanup during code extraction.
+    # JA: コード展開中にアクティブなデータベースファイルが誤削除されるのを防止する。
     if any(fnmatch.fnmatch(basename, pat) for pat in ("*.db", "*.db-wal", "*.db-shm", "*.sqlite", "*.sqlite3")):
         return True
     return False
 
 
 def _normalize_zip_entry(raw_name: str) -> str:
+    """
+    EN: Validate and normalize an entry name from a ZIP archive against ZipSlip attacks.
+    JA: ZipSlip攻撃（ディレクトリトラバーサル）を防ぐためZIPエントリ名を正規化・検証する。
+    """
     if "\x00" in raw_name:
         raise ValueError("Invalid null byte in archive entry.")
     norm = raw_name.replace("\\", "/")
@@ -117,6 +141,10 @@ def _normalize_zip_entry(raw_name: str) -> str:
 
 
 def _read_database_url_from_env_file(project_root: Path) -> str:
+    """
+    EN: Resolve DATABASE_URL from environment variables or root .env file without external dependencies.
+    JA: 外部パッケージに依存せず、環境変数またはルートの .env ファイルから DATABASE_URL を解決する。
+    """
     env_val = os.environ.get("DATABASE_URL", "").strip()
     if env_val:
         return env_val
@@ -133,6 +161,10 @@ def _read_database_url_from_env_file(project_root: Path) -> str:
 
 
 def _resolve_db_path(project_root: Path, manifest: dict[str, Any]) -> Optional[Path]:
+    """
+    EN: Resolve the absolute filesystem path for the target SQLite database file.
+    JA: 復元先となる対象 SQLite データベースファイルの絶対パスを解決する。
+    """
     orig = manifest.get("db_original_path")
     if orig:
         p = Path(str(orig))
@@ -150,6 +182,10 @@ def _resolve_db_path(project_root: Path, manifest: dict[str, Any]) -> Optional[P
 
 
 def _list_available_manifests(backups_root: Path) -> list[dict[str, Any]]:
+    """
+    EN: Discover and list valid backup manifests sorted by modification timestamp descending.
+    JA: 有効なバックアップマニフェストを更新時刻の降順で走査・取得する。
+    """
     results: list[dict[str, Any]] = []
     if not backups_root.is_dir():
         return results
@@ -172,6 +208,10 @@ def _list_available_manifests(backups_root: Path) -> list[dict[str, Any]]:
 
 
 def _select_manifest(backups_root: Path, backup_id: Optional[str]) -> Optional[dict[str, Any]]:
+    """
+    EN: Select the target rollback manifest based on specified ID or fallback to latest backup.
+    JA: 指定されたIDに基づき、または最新のバックアップ記録から対象ロールバックマニフェストを選択する。
+    """
     if not backups_root.is_dir():
         return None
     if backup_id:
@@ -195,6 +235,13 @@ def _select_manifest(backups_root: Path, backup_id: Optional[str]) -> Optional[d
 
 
 def _restore_code_archive(project_root: Path, app_code_zip: Path) -> tuple[int, int]:
+    """
+    EN: Safely extract code archive into staging directory, sync to project, and prune obsolete files.
+    JA: コードアーカイブをステージング領域へ安全に展開し、プロジェクトへ同期した上で不要ファイルを削除する。
+
+    Returns:
+        tuple[int, int]: (copied_files_count, removed_files_count)
+    """
     staging_dir = project_root / "data" / "update_staging" / "_cli_restore"
     project_resolved = project_root.resolve()
 
@@ -281,6 +328,10 @@ def _restore_code_archive(project_root: Path, app_code_zip: Path) -> tuple[int, 
 
 
 def _restore_sqlite_db(bak_path: Path, dst_db_path: Path) -> None:
+    """
+    EN: Restore SQLite database file using online backup API to ensure transaction consistency.
+    JA: トランザクション整合性を保証するため、SQLiteオンラインバックアップAPIを用いてDBファイルを復元する。
+    """
     dst_db_path.parent.mkdir(parents=True, exist_ok=True)
     src_conn = sqlite3.connect(str(bak_path), timeout=30.0)
     dst_conn = sqlite3.connect(str(dst_db_path), timeout=30.0)
@@ -299,6 +350,10 @@ def run_cli_rollback(
     restore_db: bool = True,
     skip_build: bool = False,
 ) -> int:
+    """
+    EN: Execute full emergency rollback workflow including code restore, DB copy, and rebuild.
+    JA: コード復元、DBコピー、フロントエンド再ビルドを含む緊急ロールバックワークフローを実行する。
+    """
     backups_root = project_root / "data" / "update_backups"
     manifest = _select_manifest(backups_root, backup_id)
     if manifest is None:
@@ -370,6 +425,10 @@ def run_cli_rollback(
 
 
 def main(argv: Optional[list[str]] = None) -> int:
+    """
+    EN: Parse CLI arguments and dispatch rollback workflow.
+    JA: CLI引数を解析しロールバックワークフローを実行する。
+    """
     parser = argparse.ArgumentParser(description="SectorTail Offline Emergency Rollback Tool")
     parser.add_argument(
         "--project-root",

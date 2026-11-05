@@ -1,13 +1,6 @@
-"""[インポート刷新 Part 06] インポート関連テスト (旧 TSK-01〜05 スイートの更新版)。
-
-旧インポート基盤 (run_zip_import / FolderUploadSession / 旧 /import/* API) は
-Part 06 で廃止・削除された (REQ-028)。本スイートは次を検証する:
-  1. i18n パラメタエスケープ (既存・不変)
-  2. ZIP メンバー名正規化 (_normalize_member_name は Part 04 で
-     services/import_engine/archives へ移設。import 先を更新)
-  3. Zip Slip 検証 (既存 validate_archive_members。不変)
-  4. 旧 7 エンドポイントが 410 IMPORT_LEGACY_REMOVED を返すこと (REQ-028)
-  5. i18n キー対称性 (旧キー + 新基盤の api.import.* / import.* / notif.import_*)
+"""
+EN: Tests for import service filename normalization, legacy endpoint responses, and i18n keys.
+JA: インポートファイル名正規化、旧API応答、およびi18n言語キー整合性のテスト。
 """
 
 import json
@@ -25,12 +18,15 @@ _LANG_DIR = os.path.abspath(os.path.join(_BACKEND_DIR, "..", "data", "lang"))
 
 
 # ──────────────────────────────────────────────
-# [TSK-BUG-C] i18n パラメタエスケープ (既存テスト維持)
+#  i18n パラメタエスケープ (既存テスト維持)
 # ──────────────────────────────────────────────
 
 
 def test_i18n_param_escapes_query_breakers():
-    """? & = / 空白 を含む値がパーサを壊さないよう全て %XX 化されること。"""
+    """
+    EN: Verify that special query characters in i18n params are safely percent-encoded.
+    JA: i18nパラメータ内の特殊文字が安全にパーセントエンコードされることを検証する。
+    """
     from core.i18n_helper import _i18n_param
 
     assert _i18n_param("a?b&c=d e/f") == "a%3Fb%26c%3Dd%20e%2Ff"
@@ -42,7 +38,7 @@ def test_i18n_param_escapes_query_breakers():
 
 
 # ──────────────────────────────────────────────
-# [TSK-03→Part04] ZIP メンバー名正規化 (import 先を import_engine へ更新)
+# [→Part04] ZIP メンバー名正規化 (import 先を import_engine へ更新)
 # ──────────────────────────────────────────────
 
 
@@ -54,7 +50,10 @@ def test_normalize_member_name_ascii_passthrough():
 
 
 def test_normalize_member_name_cp932_restore():
-    """CP932 (Shift_JIS 拡張) で作られた ZIP の日本語名が復元できること。"""
+    """
+    EN: Verify that CP932 encoded Japanese filenames in zip archives are restored.
+    JA: zip内のCP932エンコード日本語ファイル名が正確に復元されることを検証する。
+    """
     from services.import_engine.archives import _normalize_member_name
 
     raw = "ワールド".encode("cp932")
@@ -63,14 +62,20 @@ def test_normalize_member_name_cp932_restore():
 
 
 def test_normalize_member_name_utf8_flagged_untouched():
-    """UTF-8 フラグ付きで正しくデコード済みの名前は変化しないこと。"""
+    """
+    EN: Verify that properly flagged UTF-8 archive member names remain untouched.
+    JA: UTF-8フラグ付きエントリ名が変更されず維持されることを検証する。
+    """
     from services.import_engine.archives import _normalize_member_name
 
     assert _normalize_member_name("plugins/設定.yml") == "plugins/設定.yml"
 
 
 def test_normalize_member_name_reexport_backward_compat():
-    """server_import_service の再エクスポートが import_engine と同一であること。"""
+    """
+    EN: Verify that re-exported normalization functions match import engine implementation.
+    JA: 再エクスポートされた正規化関数がインポートエンジン実装と一致することを検証する。
+    """
     from services import server_import_service
     from services.import_engine import archives
 
@@ -78,7 +83,7 @@ def test_normalize_member_name_reexport_backward_compat():
 
 
 # ──────────────────────────────────────────────
-# [TSK-BUG-D] Zip Slip 検証 (既存 validate_archive_members。不変)
+#  Zip Slip 検証 (既存 validate_archive_members。不変)
 # ──────────────────────────────────────────────
 
 
@@ -102,12 +107,15 @@ def test_validate_archive_members_allows_normal_entries(tmp_path):
 
 
 # ──────────────────────────────────────────────
-# [TSK-01/TSK-05] 純粋ヘルパー (router 側。import できる場合のみ)
+# [/] 純粋ヘルパー (router 側。import できる場合のみ)
 # ──────────────────────────────────────────────
 
 
 def test_import_memory_values_bedrock_blank():
-    """Bedrock ではメモリ値が "" に、Java 系では既定値が使われること。"""
+    """
+    EN: Verify memory configuration handling for Bedrock blank vs Java defaults.
+    JA: Bedrockでの空白メモリ値およびJava系での既定値適用を検証する。
+    """
     pytest.importorskip("routers.servers")
     from routers.servers import _import_memory_values
 
@@ -117,7 +125,7 @@ def test_import_memory_values_bedrock_blank():
 
 
 # ──────────────────────────────────────────────
-# [Part 06 / REQ-028] 旧インポート API の 410 廃止応答
+# [Part 06 / ] 旧インポート API の 410 廃止応答
 # ──────────────────────────────────────────────
 
 pytest.importorskip("routers.servers")
@@ -146,7 +154,10 @@ def legacy_client():
 
 @pytest.mark.parametrize("method,path", _LEGACY_ENDPOINTS)
 def test_legacy_import_api_returns_410_gone(legacy_client, method, path):
-    """旧 API が HTTP 410 + IMPORT_LEGACY_REMOVED (api.import.legacy_removed) を返すこと。"""
+    """
+    EN: Verify that deprecated legacy import routes return 410 Gone status.
+    JA: 廃止された旧インポートルートが410 Goneを返すことを検証する。
+    """
     res = legacy_client.request(method, path, json={} if method == "POST" else None)
     assert res.status_code == 410
     detail = res.json()["detail"]
@@ -159,7 +170,7 @@ def test_legacy_import_api_returns_410_gone(legacy_client, method, path):
 # ──────────────────────────────────────────────
 
 REQUIRED_I18N_KEYS = [
-    # 既存 (旧インポート改修時のキー。他機能も参照するため維持)
+    # 既存 (インポートメタデータの互換キー。他機能参照のため維持)
     "servers.delete_success",
     "servers.import_done",
     "servers.memory_not_required_bedrock",
@@ -231,7 +242,10 @@ def _flatten(d: dict, prefix: str = "") -> dict:
 
 
 def test_new_i18n_keys_symmetric_ja_en():
-    """i18n キーが ja_JP / en_US 双方に存在し、プレースホルダが一致すること。"""
+    """
+    EN: Verify that new i18n keys exist symmetrically in ja_JP and en_US dictionaries.
+    JA: 新規i18nキーが日英両辞書に対称に存在しプレースホルダが一致することを検証する。
+    """
     with open(os.path.join(_LANG_DIR, "ja_JP.json"), "r", encoding="utf-8") as f:
         ja = _flatten(json.load(f))
     with open(os.path.join(_LANG_DIR, "en_US.json"), "r", encoding="utf-8") as f:

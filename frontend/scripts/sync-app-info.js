@@ -1,11 +1,10 @@
 #!/usr/bin/env node
 /**
- * sync-app-info.js
- * ---------------------------------------------------------------
- * Single Source of Truth (data/app-info.json) から
- * フロントエンド用静的モジュール (frontend/src/lib/appInfo.generated.json)
- * を自動生成・同期するスクリプト。
- * ---------------------------------------------------------------
+ * EN: Script to synchronize metadata from Single Source of Truth (data/app-info.json)
+ *     to frontend generated module (frontend/src/lib/appInfo.generated.json).
+ * JA: Single Source of Truth (data/app-info.json) から
+ *     フロントエンド用静的モジュール (frontend/src/lib/appInfo.generated.json)
+ *     を自動生成・同期するスクリプト。
  */
 
 'use strict'
@@ -13,9 +12,17 @@
 const fs = require('fs')
 const path = require('path')
 
+// EN: Paths to the source SSOT file and the target generated JSON file.
+// JA: 正本となるSSOTファイルパスおよび生成先となるターゲットJSONパス。
 const SOURCE_PATH = path.resolve(__dirname, '..', '..', 'data', 'app-info.json')
 const TARGET_PATH = path.resolve(__dirname, '..', 'src', 'lib', 'appInfo.generated.json')
 
+/**
+ * EN: Read app-info.json, validate required fields, and write to generated module.
+ * JA: app-info.json を読み込み、必須フィールドを検証した上で生成先モジュールへ書き出す。
+ *
+ * @returns {object} Parsed app metadata object.
+ */
 function syncAppInfo() {
   if (!fs.existsSync(SOURCE_PATH)) {
     throw new Error(`[sync-app-info] Source app-info.json not found at ${SOURCE_PATH}`)
@@ -24,7 +31,8 @@ function syncAppInfo() {
   let raw
   try {
     raw = fs.readFileSync(SOURCE_PATH, 'utf-8')
-    // Remove UTF-8 BOM if present
+    // EN: Strip UTF-8 BOM if present to ensure proper JSON parsing.
+    // JA: 正常なJSON解析を保証するため、存在する場合はUTF-8のBOMを除去する。
     if (raw.charCodeAt(0) === 0xfeff) {
       raw = raw.slice(1)
     }
@@ -39,7 +47,8 @@ function syncAppInfo() {
     throw new Error(`[sync-app-info] Failed to parse JSON from ${SOURCE_PATH}: ${err.message}`)
   }
 
-  // Basic validation of required SSOT fields
+  // EN: Validate that mandatory SSOT fields exist in app-info.json.
+  // JA: app-info.json に必須のSSOTフィールドが存在することを検証する。
   const required = ['name', 'version', 'logo', 'copyright', 'license']
   for (const field of required) {
     if (!data[field]) {

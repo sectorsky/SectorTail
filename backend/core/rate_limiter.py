@@ -1,8 +1,6 @@
-"""[F-021] slowapi Limiter の共有インスタンス。
-
-main.py と各ルーター (auth / files 等) で同一インスタンスを共有するための
-共通モジュール。app.state.limiter にもこのインスタンスが設定される。
-OS 依存処理なし (Windows / Ubuntu / Termux 共通)。
+"""
+EN: Shared slowapi Limiter instance for API rate limiting across application routers.
+JA: 各ルーターおよびアプリケーション全体で共有される slowapi Limiter レート制限インスタンス。
 """
 
 from slowapi import Limiter

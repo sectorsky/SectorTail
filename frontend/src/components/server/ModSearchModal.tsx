@@ -1,5 +1,10 @@
 'use client'
 
+/**
+ * EN: Modrinth / CurseForge mod discovery and installation modal with live search and dependency resolution.
+ * JA: リアルタイム検索と依存関係自動解決を備えた Modrinth / CurseForge MOD 検索・導入モーダル。
+ */
+
 import React, { useMemo, useRef, useEffect } from 'react'
 import { motion } from 'framer-motion'
 import { Search, X, Package, ChevronLeft } from 'lucide-react'

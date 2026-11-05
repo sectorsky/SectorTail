@@ -1,4 +1,10 @@
-'use client'
+'use client';
+
+/**
+ * EN: Server mods and plugins management page providing project search, installation, and updates.
+ * JA: プロジェクト検索、インストール、および更新確認を提供するサーバーMod・プラグイン管理ページ。
+ */
+
 import { useState, useEffect, useCallback } from 'react'
 import AppLayout from '@/components/layout/AppLayout'
 import { Search, Download, Package, Loader } from 'lucide-react'
@@ -9,7 +15,7 @@ import axios from 'axios'
 import Cookies from 'js-cookie'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useI18n } from '@/contexts/I18nContext'
-// [今回追加] MOD インストールは server.file.write 権限を要求 (サーバーのファイルへの書き込み操作のため)。
+//  MOD インストールは server.file.write 権限を要求 (サーバーのファイルへの書き込み操作のため)。
 import { useAuth } from '@/contexts/AuthContext'
 import { PERM } from '@/lib/permissions'
 
@@ -65,7 +71,7 @@ export default function ModsPage() {
     { value: 'mod',         label: t('mods.type_mod') },
     { value: 'plugin',      label: t('mods.type_plugin') },
     { value: 'resourcepack',label: t('mods.type_resourcepack') },
-    // [今回改修 i18n] ハードコードされていた "Modpack" を i18n キーに置き換え。
+    // "Modpack" ラベルを i18n キーから参照。
     { value: 'modpack',     label: t('mods.type_modpack') },
   ]
 
@@ -130,7 +136,7 @@ export default function ModsPage() {
     }
     setInstalling(version.id)
     try {
-      // [今回改修] CurseForge のインストールは専用エンドポイントを呼び出す。
+      //  CurseForge のインストールは専用エンドポイントを呼び出す。
       // 従来は Modrinth 用エンドポイントを流用しており、API の責務として不適切だった
       // (CurseForge 側が API キー付きヘッダを要求する場合に 403 失敗するリスクがあった)。
       if (source === 'curseforge') {
@@ -200,7 +206,7 @@ export default function ModsPage() {
                   <span className="text-xs text-gray-400">⬇ {formatNumber(hit.downloads)}</span>
                 </div>
               </div>
-              {/* [今回追加] インストールは server.file.write 権限保持時のみ表示 */}
+              {/*  インストールは server.file.write 権限保持時のみ表示 */}
               {canInstallMod && (
               <button onClick={() => openVersions(hit)}
                 className="self-start p-2 rounded-xl bg-pastel-blue/20 hover:bg-pastel-blue/40 transition-colors flex-shrink-0"

@@ -1,26 +1,46 @@
+/**
+ * EN: Global TypeScript interface and type definitions across models, metrics, auth, and system states.
+ * JA: モデル、メトリクス、認証、およびシステム状態にわたるグローバルTypeScript型・インターフェース定義。
+ */
+
 export interface User {
   id: string
   username: string
   display_name: string
   role: 'admin' | 'user'
   is_active: boolean
-  // [今回改修] allowed_servers (ユーザー個別スコープ) は廃止したため API から返却されない。
+  // allowed_servers (ユーザー個別スコープ) は廃止したため API から返却されない。
   // アクセス可能なサーバーはロール単位のみで管理する。
   language_preference?: string
-  /** [既存] 権限レベル (1..100、小さいほど強い)。admin は常時 1。 */
+  /**
+   * EN: Permission level (1..100, lower is stronger). Admin is always 1.
+   * JA: 権限レベル (1..100、小さいほど強い)。adminは常に1。
+   */
   permission_level: number
-  /** [既存] アカウント状態。is_active から導出される表示用フィールド。 */
+  /**
+   * EN: Display account status derived from is_active.
+   * JA: is_activeから導出されるアカウント表示状態。
+   */
   status: 'active' | 'disabled'
   created_at: string
   updated_at?: string
   last_login?: string
-  /** [今回追加] このユーザーに割り当てられたロール (最小情報)。 */
+  /**
+   * EN: Roles assigned to this user (minimal summary).
+   * JA: ユーザーに割り当てられたロール概要。
+   */
   roles?: RoleBrief[]
-  /** [今回追加] ロール群から合算した permission key の配列。 */
+  /**  ロール群から合算した permission key の配列。 */
   permissions?: string[]
-  /** [今回追加] MFA が有効か (ユーザー管理画面の MFA 管理用)。 */
+  /**
+   * EN: Indicates whether MFA is enabled for user administration.
+   * JA: MFAが有効化されているかを示すフラグ。
+   */
   mfa_enabled?: boolean
-  /** [今回追加] MFA 運用区分 (required=必須 / optional=任意 / disabled=不要)。 */
+  /**
+   * EN: MFA operation state (required, optional, or disabled).
+   * JA: MFA運用区分（required=必須 / optional=任意 / disabled=不要）。
+   */
   mfa_policy?: 'required' | 'optional' | 'disabled'
 }
 
@@ -40,30 +60,48 @@ export interface Role extends RoleBrief {
   created_at: string
   updated_at?: string | null
   permissions: string[]
-  /** ロールに紐付いているユーザー数 (削除時の警告表示用) */
+  /**
+   * EN: Count of users assigned to this role for deletion warning checks.
+   * JA: ロールに紐づくユーザー数 (削除警告判定用)。
+   */
   user_count: number
-  /** [今回追加] ロールの「アクセス可能なサーバー」(一覧 / 詳細 API が同梱)。 */
+  /**
+   * EN: Accessible server identifiers bundled with role.
+   * JA: ロールがアクセス可能なサーバー識別子一覧。
+   */
   server_scope?: ServerScope
 }
 
-/** [今回追加] permission マスタ (ロール編集画面のチェックボックス生成用)。 */
+/**
+   * EN: Master permission definitions for role editor checkboxes.
+   * JA: ロール編集画面用パーミッションマスター定義。
+   */
 export interface Permission {
   id: string
   key: string
   description: string
 }
 
-/** [今回追加] ユーザー単位個別権限 (permission grant)。 */
+/**  ユーザー単位個別権限 (permission grant)。 */
 export interface UserPermissionGrant {
   id: string
   user_id: string
   permission_key: string
-  /** allow / deny (deny は allow より優先) */
+  /**
+   * EN: Grant effect (allow / deny, with deny taking precedence).
+   * JA: 付与効果 (allow / deny、deny優先)。
+   */
   effect: 'allow' | 'deny'
-  /** null = 全サーバー (グローバル) */
+  /**
+   * EN: Target server ID (null represents global scope).
+   * JA: 対象サーバーID (nullはグローバルスコープ)。
+   */
   server_id?: string | null
   server_name?: string | null
-  /** null = 無期限。期限切れは is_active=false になり評価対象外。 */
+  /**
+   * EN: Expiration timestamp (null indicates indefinite).
+   * JA: 有効期限日時 (nullは無期限)。
+   */
   expires_at?: string | null
   reason: string
   is_active: boolean
@@ -71,20 +109,38 @@ export interface UserPermissionGrant {
   updated_at?: string | null
 }
 
-/** [今回追加] 実効権限一覧の 1 エントリ (ロール由来 + 個別由来の合成結果)。 */
+/**
+   * EN: Single effective permission entry synthesized from roles and grants.
+   * JA: ロールおよび個別権限から合成された実効権限エントリ。
+   */
 export interface EffectivePermission {
   key: string
   description: string
-  /** サーバー依存キーか (サーバー限定 grant が設定可能か) */
+  /**
+   * EN: Whether permission can be scoped to specific servers.
+   * JA: サーバー限定スコープを設定可能かどうか。
+   */
   is_server_scoped: boolean
-  /** 実効結果 (disabled 最優先拒否 / deny 優先を合成済み) */
+  /**
+   * EN: Final evaluated permission result.
+   * JA: 最終評価された実効権限結果。
+   */
   allowed: boolean
-  /** 由来: admin / disabled / role / grant_allow / grant_deny / none */
+  /**
+   * EN: Origin source of permission evaluation (admin, disabled, role, grant, or none).
+   * JA: 権限評価の判定由来（admin / disabled / role / grant_allow / grant_deny / none）。
+   */
   source: 'admin' | 'disabled' | 'role' | 'grant_allow' | 'grant_deny' | 'none' |
           'group_role' | 'group_grant_allow' | 'group_grant_deny'
-  /** ロール由来で許可されているか (個別権限適用前の評価) */
+  /**
+   * EN: Whether permission is granted via role prior to individual grants.
+   * JA: 個別権限適用前のロール由来許可状態。
+   */
   role_allowed: boolean
-  /** 個別権限の内訳 (付与がある場合のみ) */
+  /**
+   * EN: Individual grant breakdown details if applicable.
+   * JA: 個別権限付与の内訳詳細。
+   */
   grant?: {
     global_effect?: 'allow' | 'deny' | null
     allow_server_ids: string[]
@@ -297,10 +353,8 @@ export interface ScheduledTask {
 }
 
 /**
- * [今回改修: 監査 Phase0 / 改修6, 11] メトリクス応答型。
- * バックエンド schemas.MetricOut と 1:1 で対応する。
- * 各指標は null 許容 (取得不能時)、単位は cpu_percent=% / memory_mb=MB /
- * tps=tick per second / mspt=ms / tick_lag_ms=ms。
+ * EN: Metrics response types corresponding 1:1 with backend schemas.MetricOut.
+ * JA: バックエンド schemas.MetricOut と1:1で対応するメトリクス応答型定義。
  */
 export type MetricCollectionStatus =
   | 'ok'
@@ -336,10 +390,15 @@ export interface Metric {
   tps: number | null
   mspt: number | null
   tick_lag_ms: number | null
-  /** [今回追加: Phase1] list 応答の最大接続数 (C-13) */
+  /**
+   * EN: Maximum player capacity parsed from list command response.
+   * JA: listコマンド応答から取得された最大接続数。
+   */
   player_max: number | null
-  /** [今回追加: Phase1 改修3,4,5] ホスト/ディスク/ネットワーク/ワールド指標。
-   *  取得不能は null、理由は各 *_status で表現。 */
+  /**
+   * EN: Host, disk, network, and world metrics where unavailable values are null.
+   * JA: ホスト、ディスク、ネットワーク、ワールド指標（取得不能時はnull）。
+   */
   host_cpu_percent: number | null
   host_memory_percent: number | null
   disk_used_percent: number | null
@@ -359,8 +418,10 @@ export interface Metric {
   net_status: string
   iowait_status: string
   world_probe_status: string
-  /** [第7回追加: F-14/F-16] JVM / ワールド高度指標。
-   *  jvm_heap_*=MB / gc_time_ms=累積ms / world_load_time_ms=ms。欠測は null。 */
+  /**
+   * EN: Advanced JVM and world metrics (heap in MB, GC in ms, world load in ms).
+   * JA: JVMおよびワールド高度指標 (ヒープ=MB、GC=累積ms、ワールドロード=ms)。
+   */
   jvm_heap_used_mb: number | null
   jvm_heap_max_mb: number | null
   gc_time_ms: number | null
@@ -374,7 +435,10 @@ export interface Metric {
   tps_status: MetricTpsStatus
 }
 
-/** [第3回追加: 改修1] プレイヤー分析 */
+/**
+   * EN: Player concurrency and analytics snapshot.
+   * JA: プレイヤー同時接続数および分析スナップショット。
+   */
 export interface DailyUUTrendItem {
   date: string
   uu: number
@@ -382,7 +446,10 @@ export interface DailyUUTrendItem {
   returning_count: number
 }
 
-/** [第3回追加 / 第8回拡張: 監査 F-17/F-42] プレイヤー分析 */
+/**
+   * EN: Player analytics aggregation including new vs returning counts and session metrics.
+   * JA: 新規・リピーター比率および滞在時間を含むプレイヤー分析集約。
+   */
 export interface PlayerAnalysis {
   server_id: string
   since: string
@@ -399,7 +466,7 @@ export interface PlayerAnalysis {
   avg_session_seconds: number | null
   unavailable_reason: string | null
 
-  // [第8回追加: F-17/F-42] プライバシー配慮型詳細分析
+  //  プライバシー配慮型詳細分析
   detailed_analytics_enabled?: boolean
   consent_required?: boolean
   daily_uu?: number | null
@@ -471,7 +538,10 @@ export interface MetricsResponse {
   metrics: Metric[]
 }
 
-/** [今回追加: Phase1 改修1] 1 指標の期間集計。欠測は 0 に置換されず除外される。 */
+/**
+   * EN: Metric aggregate across period where missing samples are excluded.
+   * JA: 欠測値を除外して算出された特定指標の期間集計。
+   */
 export interface MetricAggregate {
   avg: number | null
   min: number | null
@@ -506,7 +576,10 @@ export interface UptimeSummary {
   unavailable_reason: string | null
 }
 
-/** [今回追加: Phase1 改修1, 6] GET /api/metrics/{id}/summary の応答型 */
+/**
+   * EN: Response structure for server metrics summary endpoint.
+   * JA: サーバーメトリクスサマリーエンドポイントの応答構造。
+   */
 export interface MetricsSummaryResponse {
   server_id: string
   since: string
@@ -519,7 +592,10 @@ export interface MetricsSummaryResponse {
   uptime: UptimeSummary
 }
 
-/** [今回追加: Phase1 改修2,3,4,5] 計測能力情報。reason は翻訳キー suffix。 */
+/**
+   * EN: Metric capability descriptor indicating support and reason key suffix.
+   * JA: 計測対応可否および理由翻訳キーを示す計測能力記述子。
+   */
 export interface MetricCapability {
   supported: boolean
   reason: string | null
@@ -531,11 +607,17 @@ export interface MetricsCapabilities {
   platform: string
   edition: string
   metrics: Record<string, MetricCapability>
-  /** [第7回追加: F-14/F-16] 連携方式 (console/rcon/jmx/plugin) ごとの対応状態 */
+  /**
+   * EN: Integration capability matrix for console, RCON, JMX, and plugin probes.
+   * JA: コンソール、RCON、JMX、プラグイン各連携方式の対応状態マトリクス。
+   */
   integrations?: Record<string, MetricCapability>
 }
 
-/** [今回追加: Phase1 改修7] 全サーバー最新状態サマリー */
+/**
+   * EN: Latest status and metrics summary across all servers.
+   * JA: 全サーバーの最新稼働状態およびメトリクスサマリー。
+   */
 export interface ServerSummaryItem {
   server_id: string
   name: string
@@ -606,9 +688,15 @@ export interface ConnectionTestResult {
   auth_state: BackupDestinationAuthState
 }
 
-/** [今回改修] サーバースコープ (ロール単位の構造化表現。ユーザー単位は廃止)。 */
+/**
+   * EN: Server scope definition structured per role.
+   * JA: ロール単位で定義されるサーバースコープ構造。
+   */
 export interface ServerScope {
-  /** true = 全サーバー許可。false の場合は server_ids のみ許可 (空 = アクセスなし)。 */
+  /**
+   * EN: Flag granting access to all servers when true, or restricted to server_ids when false.
+   * JA: 全サーバー許可時はtrue、特定サーバー限定時はfalse。
+   */
   allow_all: boolean
   server_ids: string[]
   role_id?: string
@@ -616,10 +704,13 @@ export interface ServerScope {
 
 
 // ═══════════════════════════════════════════════════════════
-// [今回追加] グループ管理 / 委任管理の型定義
+//  グループ管理 / 委任管理の型定義
 // ═══════════════════════════════════════════════════════════
 
-/** [今回追加] グループ型定義。 */
+/**
+   * EN: User group definition container.
+   * JA: ユーザーグループ定義コンテナ。
+   */
 export interface Group {
   id: string
   name: string
@@ -632,7 +723,10 @@ export interface Group {
   roles?: GroupRoleBrief[]
   /** グループに付与されたロール由来の permission key (グループ由来) */
   role_permission_keys?: string[]
-  /** グループ単位の個別権限 (allow / deny) */
+  /**
+   * EN: Group-level individual permissions (allow / deny).
+   * JA: グループ単位の個別権限設定。
+   */
   permission_grants?: GroupPermissionGrant[]
 }
 
@@ -664,14 +758,20 @@ export interface GroupPermissionGrant {
   updated_at?: string | null
 }
 
-/** [今回追加] 委任ルール型定義。 */
+/**
+   * EN: Delegation rule definition container.
+   * JA: 権限委任ルール定義コンテナ。
+   */
 export interface DelegationRule {
   id: string
   granter_id: string
   delegatee_id: string
   granter_name: string
   delegatee_name: string
-  /** 管理可能ユーザーの最大 permission_level (これ以上強いユーザーは管理不可) */
+  /**
+   * EN: Maximum permission level of users eligible for delegation management.
+   * JA: 委任管理が可能な対象ユーザーの最大権限レベル。
+   */
   max_permission_level: number
   allowed_role_ids: string[]
   allowed_permission_keys: string[]
@@ -693,7 +793,7 @@ export interface DelegationSummary {
 }
 
 // ────────────────────────────────────────────────────────────
-// [第5回追加: 監査 Phase4 / 改修1,2,3,6,7,8,9] メトリクス拡張の型
+//  メトリクス拡張の型
 // ────────────────────────────────────────────────────────────
 export interface MetricBucketMetric {
   min: number | null; max: number | null; avg: number | null; p95: number | null

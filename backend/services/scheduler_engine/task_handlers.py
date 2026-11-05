@@ -1,24 +1,6 @@
 """
-スケジューラ「タスク」タブ拡張 — タスク実行ハンドラのレジストリ。
-
-責務:
-  - taskType ごとの実行ハンドラを `@register("xxx")` で登録できる構造を提供する
-  - タスク追加時は task_handler_xxx.py を 1 ファイル増やして @register するだけ
-  - 実装途中 / 未対応のタスクは "no-op (= 何もせず成功扱い)" にする
-
-ハンドラ契約 (TaskHandler):
-  async def handler(ctx: TaskExecContext) -> TaskExecResult
-
-[第2回拡張]
-  - wait → task_handler_wait.py
-  - notify / webhook / http_request → task_handler_io.py
-
-[第3回拡張]
-  - discord_send                          → task_handler_discord.py
-  - schedule_enable / schedule_disable    → task_handler_schedule.py
-  これらは本ファイルの placeholder では「上書きしない」ように setdefault で
-  配線されるため、副作用 import で正しいハンドラが先に register される必要がある。
-  __init__.py 側で import 順序を担保している。
+EN: Task handler registry and server lifecycle task execution dispatchers.
+JA: タスク実行ハンドラの中央レジストリおよびサーバーライフサイクルタスクのディスパッチャ。
 """
 
 from __future__ import annotations
@@ -95,16 +77,12 @@ async def run_task(ctx: TaskExecContext) -> TaskExecResult:
 
 
 # ---------------------------------------------------------------------------
-# 第1回で完成対象のタスクハンドラ (本ファイルに維持)
+# EN: Core server lifecycle task handlers.
+# JA: サーバーライフサイクル制御タスクハンドラ。
 # ---------------------------------------------------------------------------
-# [今回修正]
-#  旧実装は MinecraftManager.get() で取得した既存プロセスにのみ依存しており、
-#  まだ一度も起動されていないサーバーに対しては "server_not_found" で no-op に
-#  なっていた (= スケジューラ経由でサーバー起動タスクを設定しても起動しない
-#  事象の根本原因)。
 #
-#  サーバー制御 5 種は共通の高水準 API services.minecraft_control に集約し、
-#  ハンドラからは perform_server_xxx() を呼ぶだけにする。これにより:
+#  サーバー制御は共通の高水準 API services.minecraft_control に集約し、
+#  ハンドラからは perform_server_xxx() を呼ぶ。これにより:
 #    - 起動前に DB から ServerType に応じた MinecraftProcess を組み立て、
 #      MinecraftManager に登録する処理が常に実行される (= 起動が止まらない)。
 #    - 停止 / 強制停止は「もう止まっている」を no-op success として扱う。
@@ -112,9 +90,9 @@ async def run_task(ctx: TaskExecContext) -> TaskExecResult:
 #    - 履歴に server_id / server_name を埋め込み、成功 / 失敗 / no-op を
 #      区別できるようにする。
 def _get_proc(server_id: Optional[str]):
-    """後方互換用: 既存プロセスを返すだけ (新規作成しない)。
-    `command` ハンドラのように「既に起動中の対象に対してのみ意味がある」処理
-    から使う。
+    """
+    EN: Retrieve running Minecraft process instance without creating a new instance.
+    JA: 新規プロセスを起動せずに既存の稼働中Minecraftプロセスインスタンスを取得する。
     """
     from services.minecraft import MinecraftManager
 
@@ -124,7 +102,10 @@ def _get_proc(server_id: Optional[str]):
 
 
 def _to_task_result(res) -> TaskExecResult:
-    """services.minecraft_control.ServerControlResult → TaskExecResult"""
+    """
+    EN: Convert ServerControlResult into standardized TaskExecResult.
+    JA: ServerControlResultを標準のTaskExecResult実行結果構造へ変換する。
+    """
     return TaskExecResult(
         ok=bool(res.ok),
         skipped=bool(res.skipped),
@@ -213,7 +194,7 @@ async def _h_backup_run_profile(ctx: TaskExecContext) -> TaskExecResult:
     if not b_prof or not srv:
         return TaskExecResult(ok=False, message="backup_profile_or_server_not_found")
 
-    # 改修⑤: ハードコード英語 ("Backup: ...") を i18n キー形式へ変更。
+    # ハードコード英語 ("Backup: ...") を i18n キー形式へ変更。
     notif = await NotificationService.create(
         ctx.db,
         type="backup",

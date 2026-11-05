@@ -1,42 +1,9 @@
-/**
- * クロスプラットフォームなツールチップ (portal + 動的配置版)。
- *
- * - PC      : hover / focus で表示
- * - モバイル : タップでトグル表示 (タップ外しで閉じる)
- * - キーボード: Tab フォーカスで開く / Esc で閉じる
- *
- * [既存修正の継続]
- *  ・本体を `document.body` に portal でレンダリングし、祖先の
- *    overflow-hidden / transform / sticky / z-index に干渉されないようにする。
- *  ・トリガーの getBoundingClientRect から動的に位置を計算し、
- *    画面端 (左/右/上/下) で自動的に flip させてはみ出しを防ぐ。
- *  ・改行は whitespace-normal + word-break。元の text に \n が混ざっていても
- *    縦長になりすぎないよう改行を空白に正規化する。
- *  ・最大幅 min(92vw, 320px)。長文でも読める。
- *  ・z-index を 9999 にして常に最前面。
- *
- * [位置計算ちらつき対策]
- *  ・初回 open 時、useLayoutEffect が走るまでは pos が {top:0,left:0} の
- *    初期値のままで一瞬画面左上に描画されるのを防ぐため、位置計算が
- *    完了するまで visibility:hidden で隠す `positioned` フラグを使用。
- *  ・上下スペースが両方狭い場合 (狭いビューポート / モバイル) は
- *    placement を bottom にフォールバックする。
- *
- * [今回修正 — nested button hydration error 対応]
- *  ・従来はトリガーとして無条件に `<button type="button">` を描画していたが、
- *    Tooltip を `<button>` の内側に置く呼び出し箇所 (例: TaskDynamicForm の
- *    advanced セクション開閉トリガー) で `<button> cannot be a descendant of
- *    <button>` という validateDOMNesting エラー / hydration error が
- *    発生していた。
- *  ・トリガーを `<span role="button" tabIndex={0}>` ベースに変更し、
- *    キーボード操作 (Enter / Space) と aria 属性は手動で実装することで、
- *    親が button であっても DOM の入れ子問題を発生させずに済むようにした。
- *  ・span をフォーカス可能にすることで、Tab フォーカスでの開閉 / Esc で閉じる /
- *    aria-describedby 連携といったアクセシビリティ要件はそのまま満たす。
- *  ・実 DOM 上 button 要素が無くなるため、submit を巻き込む心配も無くなる
- *    (元々 type="button" だが、外側 button が submit の場合の安全マージン)。
- */
 'use client'
+
+/**
+ * EN: Accessible dynamic tooltip rendering in a portal with viewport edge flipping.
+ * JA: 画面端での自動反転とポータル描画に対応したアクセシブルな共通ツールチップコンポーネント。
+ */
 import { Info } from 'lucide-react'
 import {
   KeyboardEvent as ReactKeyboardEvent,
@@ -50,28 +17,57 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 
+/**
+ * EN: Props for the Tooltip component.
+ * JA: Tooltip コンポーネントのプロパティ定義。
+ */
 interface Props {
-  /** 本文。空なら何も描画しない (i アイコンも出さない)。 */
+  /**
+   * EN: Body text rendered in tooltip.
+   * JA: ツールチップ本文。
+   */
   text?: string
-  /** 副題 (例: 入力例 "60" / "30" など) を追加表示する。任意。 */
+  /**
+   * EN: Optional example or auxiliary subtitle.
+   * JA: 任意の入力例や補足の副題テキスト。
+   */
   example?: string
-  /** デフォルトは i アイコン。children を渡すとカスタムトリガーになる。 */
+  /**
+   * EN: Custom trigger node overriding default info icon.
+   * JA: 既定の info アイコンを上書きするカスタムトリガー要素。
+   */
   children?: ReactNode
-  /** ARIA 用のトリガーラベル (省略時 "info")。 */
+  /**
+   * EN: Accessible ARIA label for screen readers.
+   * JA: スクリーンリーダー用の ARIA ラベル。
+   */
   ariaLabel?: string
-  /** 警告色で表示。 */
+  /**
+   * EN: Visual color variant.
+   * JA: 視覚的な配色バリアント。
+   */
   variant?: 'default' | 'warning'
-  /** 配置位置の希望。実際の表示位置は画面端で自動 flip される。 */
+  /**
+   * EN: Desired placement; dynamically flipped on viewport boundary overflow.
+   * JA: 希望する配置位置（画面端ではみ出る場合は動的に反転）。
+   */
   placement?: 'top' | 'bottom' | 'right' | 'left'
 }
 
+/**
+ * EN: Computed tooltip coordinates and effective placement.
+ * JA: 計算済みのツールチップ座標および適用配置。
+ */
 interface PositionState {
   top: number
   left: number
   placement: 'top' | 'bottom' | 'right' | 'left'
 }
 
-/** 改行 (\n / \r / 連続スペース) を 1 スペースに正規化する。 */
+/**
+ * EN: Normalizes multiline text and multiple whitespace runs into a single space.
+ * JA: 改行および連続空白を単一スペースに正規化します。
+ */
 function normalizeText(raw: string): string {
   return raw.replace(/[\r\n]+/g, ' ').replace(/\s{2,}/g, ' ').trim()
 }
@@ -90,7 +86,8 @@ export default function Tooltip({
   // 位置計算が完了するまで描画を visibility:hidden で隠すフラグ。
   //   open 切替時には毎回 false に戻し、再計算後に true へ。
   const [positioned, setPositioned] = useState(false)
-  // [今回修正] トリガーを span 化したので、ref は HTMLSpanElement のまま。
+  // EN: Trigger uses HTMLSpanElement to prevent nested button validation issues.
+  // JA: ボタンの入れ子エラーを防ぐためトリガーに HTMLSpanElement を使用。
   //   ただし内側のフォーカス対象 span (role=button) 自体を ref として使う。
   const triggerRef = useRef<HTMLSpanElement | null>(null)
   const tipRef = useRef<HTMLDivElement | null>(null)

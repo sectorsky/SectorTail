@@ -1,15 +1,9 @@
-/**
- * Discord 資格情報セット — 新規 / 編集モーダル (第3回追加)。
- *
- * 仕様:
- *  - 新規作成: 機密値 (Webhook URL / Bot Token) を必須入力
- *  - 更新   : 機密値は「変更する場合のみ」入力可。空欄なら既存値維持
- *  - 既存機密値は API レスポンスに含まれないため、平文再表示は構造的に不可能
- *  - kind=bot のときのみ default_channel_id を入力可能
- *  - description / is_enabled 切替
- *  - サーバー単位画面なら scope="server"、それ以外は scope="global" に固定
- */
 'use client'
+
+/**
+ * EN: Modal for creating and editing Discord credential sets (Webhook URLs and Bot Tokens).
+ * JA: Discord 資格情報セット（Webhook URL および Bot トークン）の新規作成・編集用モーダル。
+ */
 import { motion } from 'framer-motion'
 import { Save, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -22,12 +16,21 @@ const INPUT_CLS =
   'w-full rounded-2xl border-2 border-pastel-blue/40 bg-white px-3 py-2 text-sm text-gray-700 outline-none focus:border-pastel-blue dark:border-dream-border dark:bg-dream-surface dark:text-white'
 
 interface Props {
-  /** 編集対象。null なら新規作成。 */
+  /**
+   * EN: Target credential set being edited (null for new creation).
+   * JA: 編集対象の資格情報セット（新規作成時は null）。
+   */
   initial?: DiscordCredentialSetSafe | null
   scope: 'global' | 'server'
-  /** scope='server' のときの所属サーバー */
+  /**
+   * EN: Belonging server ID when scope='server'.
+   * JA: scope='server' の場合の所属サーバー ID。
+   */
   serverId?: string | null
-  /** 既定の kind (新規作成時に種別タブで決まる) */
+  /**
+   * EN: Default credential kind ('webhook' or 'bot').
+   * JA: 既定の資格種別（'webhook' または 'bot'）。
+   */
   defaultKind?: 'webhook' | 'bot'
   onCancel: () => void
   onSubmit: (payload: {

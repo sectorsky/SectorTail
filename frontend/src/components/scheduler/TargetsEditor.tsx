@@ -1,14 +1,10 @@
-/**
- * 管理者向けスケジューラの「対象サーバー解決」編集 UI。
- *  - single (現サーバーのみ)
- *  - all   (全サーバー)
- *  - list  (複数選択)
- *  - tags  (タグ一致 — server_type 等を簡易タグとして扱う)
- *  - status (状態でフィルタ)
- *
- * server 単位スケジューラでは表示しない (mode=single 固定)。
- */
 'use client'
+
+/**
+ * EN: Target server selector configuring single, all, list, or tag-based execution scopes.
+ * JA: 単一、全サーバー、個別選択、またはタグ一致による対象実行スコープを設定するエディター。
+ */
+
 import { useI18n } from '@/contexts/I18nContext'
 import type { TargetSelector } from '@/lib/scheduler'
 

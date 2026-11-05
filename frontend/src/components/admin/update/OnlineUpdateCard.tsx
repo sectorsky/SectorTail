@@ -1,6 +1,8 @@
 'use client'
+
 /**
- * OnlineUpdateCard — セクション1：オンライン更新確認＆ワンクリック更新 (GitHub連携)
+ * EN: Online update card providing version check against GitHub releases and one-click update initiation.
+ * JA: GitHub リリースに対する更新確認およびワンクリック更新の実行を担当するカードコンポーネント。
  */
 import {
   ArrowRight,
@@ -109,7 +111,7 @@ export default function OnlineUpdateCard({
         </div>
       </div>
 
-      {/* チェック日時＆稼働中サーバー数 */}
+      {/* EN: Check timestamp and running server count. JA: チェック日時および稼働中サーバー数。 */}
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-gray-500 dark:text-gray-400">
         <span>
           {info?.checked_at
@@ -127,7 +129,7 @@ export default function OnlineUpdateCard({
       {checking && !info ? (
         <LoadingSpinner size="md" message={t('update.online.checking_btn')} />
       ) : isOffline ? (
-        /* オフライン案内バナー (エラー扱いにせず手動ZIP更新へ案内) */
+        /* EN: Offline guidance banner directing to manual ZIP updates. JA: 手動ZIP更新へ誘導するオフライン案内バナー。 */
         <div className="rounded-2xl border border-pastel-blue/60 dark:border-dream-neon-blue/40 bg-pastel-blue/20 dark:bg-dream-neon-blue/10 p-4 flex items-start gap-3">
           <CloudOff size={20} className="text-blue-600 dark:text-dream-neon-blue flex-shrink-0 mt-0.5" />
           <div className="space-y-1 min-w-0">
@@ -193,7 +195,7 @@ export default function OnlineUpdateCard({
           </div>
         </div>
       ) : (
-        /* 最新状態 or リリース未公開状態 */
+        /* EN: Up-to-date or unreleased state notification. JA: 最新状態またはリリース未公開状態の通知。 */
         <div className="rounded-2xl border border-pastel-green/60 dark:border-dream-neon-green/30 bg-pastel-green/20 dark:bg-dream-neon-green/10 p-4 flex items-center gap-3">
           <CheckCircle2 size={20} className="text-emerald-600 dark:text-dream-neon-green flex-shrink-0" />
           <div className="min-w-0">

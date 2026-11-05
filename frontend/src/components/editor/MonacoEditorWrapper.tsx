@@ -1,9 +1,19 @@
+'use client'
+
+/**
+ * EN: Monaco code editor wrapper configuring syntax highlighting, keybindings, and themes.
+ * JA: 構文ハイライト、キーバインド、およびテーマ設定を統合した Monaco エディタラッパーコンポーネント。
+ */
 import { useRef, useEffect } from 'react'
 import Editor from '@monaco-editor/react'
 import { useMonacoTheme, registerMonacoCustomThemes } from '@/hooks/useMonacoTheme'
 import { getLanguageFromPath } from '@/lib/editorUtils'
 import LoadingSpinner from '@/components/LoadingSpinner'
 
+/**
+ * EN: Props for MonacoEditorWrapper component.
+ * JA: MonacoEditorWrapper コンポーネントのプロパティ定義。
+ */
 interface Props {
   path: string
   content: string

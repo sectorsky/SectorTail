@@ -1,22 +1,6 @@
-"""[今回追加] 期限付き権限 (permission grant) の自動失効 / 失効前通知サービス。
-
-UserPermissionGrant / GroupPermissionGrant の expires_at を定期チェックし:
-
-  1. 失効前通知: expires_at が設定値 (GRANT_EXPIRY_NOTIFY_MINUTES) 以内に
-     迫った grant の持ち主へ通知センター経由で通知する (grant 1 件につき 1 回)。
-     グループ grant の場合はメンバー全員に通知する。
-  2. 自動失効: expires_at を過ぎた grant は、権限評価側
-     (permission_service._is_grant_active) が既に除外するため権限は自動的に失効する。
-     本サービスはその横切り処理として「権限失効通知」を送り、
-     監査ログに grant.expire (system 記録: user_id=NULL) を残す。
-
-実装上の注意:
-  - 失効判定そのものは permission_service 側の既存ロジックに一元化済みのため、
-    本サービスが停止していても権限は期限切れ通りに失効する (fail-safe)。
-  - 通知の二重送信防止は UserPermissionGrant.notified_expiry_at /
-    GroupPermissionGrant.notified_expiry_at で行う。
-  - asyncio タスクとして main.py の lifespan から起動する。
-    Windows / Ubuntu / Termux 共通 (asyncio のみ使用)。
+"""
+EN: Background daemon service monitoring expiring and expired user permission grants.
+JA: ユーザーの期限付き個別権限の失効前通知および失効処理を監視するバックグラウンド常駐サービス。
 """
 
 from __future__ import annotations
@@ -63,7 +47,10 @@ async def _server_name(db, server_id) -> str:
 
 
 async def process_expiring_grants() -> None:
-    """失効前通知 + 失効通知 + 監査記録を 1 サイクル実行する。"""
+    """
+    EN: Execute single evaluation cycle sending pre-expiry warnings and recording expirations.
+    JA: 失効前予告通知の送信および失効処理・監査記録の1サイクルを実行する。
+    """
     now = _utcnow()
     notify_before = now + timedelta(minutes=settings.GRANT_EXPIRY_NOTIFY_MINUTES)
 
@@ -165,7 +152,10 @@ async def process_expiring_grants() -> None:
 
 
 async def grant_expiry_loop() -> None:
-    """期限付き権限チェックの常駐ループ (lifespan からキャンセル可能タスクとして起動)。"""
+    """
+    EN: Background daemon loop periodically checking and processing expiring permission grants.
+    JA: 期限付き権限の失効状態を定期的に検査・処理するバックグラウンド常駐ループ。
+    """
     interval = max(10, int(settings.GRANT_EXPIRY_CHECK_INTERVAL_SECONDS))
     logger.info("Grant expiry watcher started (interval=%ss)", interval)
     while True:

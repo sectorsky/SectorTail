@@ -1,44 +1,6 @@
 """
-server.properties 同期ヘルパー
-===============================
-
-SectorTail の管理画面上で設定・表示される ``MinecraftServer.port`` と、
-実際のサーバーディレクトリ内の ``server.properties`` (Java 版) /
-``server.properties`` の ``server-port`` 系キー (Bedrock 版) を
-常に一致させるための共通モジュール。
-
-設計意図
---------
-- 旧実装では ``routers/servers.py`` と ``services/minecraft_control.py`` に
-  ``_sync_server_properties`` が *重複実装* されており、
-  (a) Java 版 (server-port / query.port) しか書き換えず
-      Bedrock 版 (server-portv6 等) は未対応だった、
-  (b) サーバー作成直後は server.properties が存在しないため
-      「作成時に設定したポート」がどこにも永続化されず、
-      起動時に Minecraft がデフォルト 25565 で生成する
-      ——という 2 つの不整合があった。
-- 本モジュールでは 1 箇所に同期ロジックを集約し、
-  「server.properties が無ければ *作成する*」ことで
-  サーバー作成直後から管理画面のポート番号と実ファイルを一致させる。
-- また、管理画面から server.properties を手動編集された場合でも
-  逆方向 (properties → DB) の同期でポート値を取り込めるようにする。
-
-公開関数
---------
-- ``sync_properties_to_db(server)``:
-      server.properties → DB (逆方向同期)。
-      ポート / MOTD がファイル側で変更されていれば server レコードを更新する。
-      呼び出し側は必要に応じて ``db.commit()`` すること。
-      戻り値は ``(changed_port, changed_motd)``。
-
-- ``sync_server_properties(server, *, create=True)``:
-      DB → server.properties (順方向同期)。
-      ``server.port`` / ``server.motd`` をファイルへ書き込む。
-      既存のコメント行・その他の設定行は一切破壊しない。
-      Bedrock の場合は IPv4 / IPv6 双方のポートキーを同期する。
-
-いずれも OS 依存の API は使わない (open/os.path のみ) ので、
-Windows / Ubuntu / Termux の全環境で同一の挙動となる。
+EN: server.properties file parser, encoder, and database synchronization helper service.
+JA: server.properties ファイルの解析、エンコード変換、および DB 同期を行うヘルパーサービス。
 """
 
 from __future__ import annotations
@@ -59,7 +21,7 @@ logger = logging.getLogger(__name__)
 # Bedrock 版: server-port (IPv4) / server-portv6 (IPv6) を管理ポートに揃える
 #             (query.port は Bedrock では使われない)。
 #
-# [改修④] 先頭キー (server-port) はメインポート (MinecraftServer.port)、
+# 先頭キー (server-port) はメインポート (MinecraftServer.port)、
 # 2番目キー (Bedrock=server-portv6 / Java=query.port) はサブポート
 # (MinecraftServer.port_secondary) と対応付け、個別に編集できるようにする。
 _PORT_KEYS_BY_TYPE: Dict[str, Tuple[str, ...]] = {
@@ -67,7 +29,7 @@ _PORT_KEYS_BY_TYPE: Dict[str, Tuple[str, ...]] = {
     "java": ("server-port", "query.port"),
 }
 
-# [改修④] サブポートキー (server_type -> サブポートに対応するプロパティキー)
+# サブポートキー (server_type -> サブポートに対応するプロパティキー)
 _SECONDARY_PORT_KEY_BY_TYPE: Dict[str, str] = {
     "bedrock": "server-portv6",
     "java": "query.port",
@@ -76,7 +38,7 @@ _SECONDARY_PORT_KEY_BY_TYPE: Dict[str, str] = {
 _BEDROCK_IPV6_OFFSET = 1  # Bedrock 既定: IPv4=19132 / IPv6=19133 (差分 +1)
 
 # ──────────────────────────────────────────────
-# [今回改修] MOTD 相当項目の保存先キー (サーバー種別で分岐)
+# MOTD 相当項目の保存先キー (サーバー種別で分岐)
 # ──────────────────────────────────────────────
 # Java 版  : ``motd``        (2行 / § 記法の色・装飾コード対応)
 # Bedrock 版: ``server-name`` (単一行 / セミコロン禁止の任意文字列)
@@ -90,7 +52,7 @@ _MOTD_KEY_BY_TYPE: Dict[str, str] = {
 _MOTD_KEY = "motd"  # 後方互換の参照用 (Java の保存先キー)
 
 # ──────────────────────────────────────────────
-# [TSK-06] RCON 連携設定キー (Java 版のみ。Bedrock は対象外)
+# RCON 連携設定キー (Java 版のみ。Bedrock は対象外)
 # ──────────────────────────────────────────────
 _RCON_ENABLE_KEY = "enable-rcon"
 _RCON_PORT_KEY = "rcon.port"
@@ -100,7 +62,10 @@ _RCON_DEFAULT_PORT = 25575
 
 
 def _read_rcon_password(server) -> str:
-    """server.rcon_password (暗号化済み) を復号して返す。失敗時は空文字。"""
+    """
+    EN: Decrypt and return RCON password string, returning empty string on failure.
+    JA: 暗号化された RCON パスワードを復号して取得し、失敗時は空文字を返す。
+    """
     raw = getattr(server, "rcon_password", "") or ""
     if not raw:
         return ""
@@ -112,11 +77,9 @@ def _read_rcon_password(server) -> str:
 
 
 def read_rcon_config_from_server(server) -> Optional[Tuple[str, int, str]]:
-    """[TSK-06] MinecraftServer レコードから RCON 接続設定 (host, port, password) を解決する。
-
-    - Java 版以外 / rcon_enabled=False / パスワード未設定の場合は None。
-    - ポート未設定 (None) は既定 25575。
-    - 接続先は同一ホストの管理下プロセス前提のため 127.0.0.1 固定。
+    """
+    EN: Resolve RCON connection credentials (host, port, decrypted password) from MinecraftServer record.
+    JA: MinecraftServer レコードから RCON 接続設定（host, port, 復号済み password）を解決する。
     """
     if getattr(server, "server_type", "").lower() == "bedrock":
         return None
@@ -132,13 +95,18 @@ def read_rcon_config_from_server(server) -> Optional[Tuple[str, int, str]]:
 
 
 def motd_property_key(server_type: str) -> str:
-    """サーバー種別に対応する MOTD 相当項目のプロパティキーを返す
-    (不明な種別は Java 扱い = ``motd``)。"""
+    """
+    EN: Return MOTD property key corresponding to server platform type (e.g. motd vs server-name).
+    JA: サーバープラットフォーム種別に対応する MOTD プロパティキーを返す。
+    """
     return _MOTD_KEY_BY_TYPE.get((server_type or "").lower(), _MOTD_KEY_BY_TYPE["java"])
 
 
 def secondary_port_key(server_type: str) -> str:
-    """サーバー種別に対応するサブポートのプロパティキーを返す (不明な種別は Java 扱い)。"""
+    """
+    EN: Return secondary port property key corresponding to server platform type (e.g. query.port).
+    JA: サーバー種別に対応するサブポートのプロパティキーを返す。
+    """
     return _SECONDARY_PORT_KEY_BY_TYPE.get((server_type or "").lower(), _SECONDARY_PORT_KEY_BY_TYPE["java"])
 
 
@@ -146,18 +114,14 @@ def _props_path(server_dir: str) -> str:
     return os.path.join(server_dir, "server.properties")
 
 
-# [改修⑥] server.properties の「最大参加人数」キー (Java 版 / Bedrock 版共通)。
+# server.properties の「最大参加人数」キー (Java 版 / Bedrock 版共通)。
 _MAX_PLAYERS_KEY = "max-players"
 
 
 def read_server_properties_max_players(server_dir: str) -> Optional[int]:
-    """[改修⑥] server.properties から最大参加人数 (max-players) を読み取る。
-
-    サーバー詳細画面上部の「プレイヤー数 (現在の参加人数 / 最大人数)」表示で
-    分母となる値。Java 版・Bedrock 版ともに ``max-players`` キーを持つため
-    サーバー種別を問わず共通で利用できる。
-    ファイル欠落・キー未設定・数値として解釈できない場合は None を返す
-    (呼び出し側は「取得不可」として表示をフォールバックする)。
+    """
+    EN: Read maximum permitted player count (max-players) from server.properties file.
+    JA: server.properties ファイルから最大参加人数（max-players）を読み取る。
     """
     props_path = _props_path(server_dir)
     if not os.path.isfile(props_path):
@@ -178,12 +142,15 @@ def read_server_properties_max_players(server_dir: str) -> Optional[int]:
 
 
 def _port_keys(server_type: str) -> Tuple[str, ...]:
-    """サーバー種別に応じたポートキー一覧を返す (不明な種別は Java 扱い)。"""
+    """
+    EN: Return tuple of recognized port property keys based on server platform type.
+    JA: サーバー種別に応じた認識対象ポートキーのタプルを返す。
+    """
     return _PORT_KEYS_BY_TYPE.get((server_type or "").lower(), _PORT_KEYS_BY_TYPE["java"])
 
 
 # ──────────────────────────────────────────────
-# [今回改修] Java 版 MOTD の保存形式エンコード
+# Java 版 MOTD の保存形式エンコード
 # ──────────────────────────────────────────────
 # UI の内部表現 (§ 記法 + 実改行 + 非 ASCII はそのまま) を
 # server.properties 保存形式へ変換する。
@@ -197,10 +164,9 @@ def _port_keys(server_type: str) -> Tuple[str, ...]:
 
 
 def mc_version_requires_unicode_escape(mc_version: str) -> bool:
-    r"""非 ASCII 文字を \uXXXX エスケープして保存すべきバージョンかを判定する。
-
-    1.19 以下 → True / 1.20 以降 → False。
-    "1.19.4" のようなリリース表記以外 (snapshot 等) は安全側で True。
+    """
+    EN: Determine whether Minecraft version requires non-ASCII characters escaped as \\uXXXX sequences.
+    JA: 非 ASCII 文字を \\uXXXX エスケープシーケンスとして保存すべきバージョンかを判定する。
     """
     parts = (mc_version or "").strip().split(".")
     try:
@@ -214,7 +180,10 @@ def mc_version_requires_unicode_escape(mc_version: str) -> bool:
 
 
 def _escape_non_ascii(text: str) -> str:
-    r"""非 ASCII 文字を \uXXXX エスケープシーケンスへ変換する (1.19 以下向け)。"""
+    r"""
+    EN: Convert non-ASCII unicode characters to \uXXXX escape sequences for legacy properties files.
+    JA: 以前の仕様の properties ファイル向けに非 ASCII 文字を \\uXXXX エスケープシーケンスへ変換する。
+    """
     out: list[str] = []
     for ch in text:
         cp = ord(ch)
@@ -232,7 +201,10 @@ def _escape_non_ascii(text: str) -> str:
 
 
 def encode_java_motd_for_properties(motd: str, mc_version: str) -> str:
-    """UI 内部表現の Java 版 MOTD を server.properties 保存形式へ変換する。"""
+    """
+    EN: Encode internal Java edition MOTD string representation for server.properties persistence.
+    JA: UI 内部表現の Java 版 MOTD を server.properties 保存形式へエンコード変換する。
+    """
     out = (motd or "").replace("\r\n", "\n").replace("\r", "\n")
     out = out.replace("\u00a7", "\\u00A7")
     out = out.replace("\n", "\\n")
@@ -242,18 +214,19 @@ def encode_java_motd_for_properties(motd: str, mc_version: str) -> str:
 
 
 def normalize_bedrock_server_name(name: str) -> str:
-    """Bedrock の server-name を単一行文字列へ正規化する
-    (前後空白を除去し、改行はスペースへ畳む)。"""
+    """
+    EN: Normalize Bedrock server name string into clean single-line representation.
+    JA: Bedrock の server-name プロパティを改行のない単一行文字列へ正規化する。
+    """
     import re
 
     return re.sub(r"\s*\r?\n\s*", " ", name or "").strip()
 
 
 def _parse_properties(lines: list[str]) -> Dict[str, str]:
-    """server.properties の行リストを key=value の dict に変換する。
-
-    - '#' / '!' で始まる行はコメントとして無視する。
-    - 先頭空白は許容する (Minecraft 自体は寛容に読むため)。
+    """
+    EN: Parse raw server.properties lines into key-value configuration dictionary.
+    JA: server.properties の行リストを key=value の設定辞書へパース変換する。
     """
     props: Dict[str, str] = {}
     for raw in lines:
@@ -268,10 +241,9 @@ def _parse_properties(lines: list[str]) -> Dict[str, str]:
 
 
 def read_server_properties_port(server_dir: str, server_type: str) -> Optional[int]:
-    """server.properties からポート番号を読み取る。存在しなければ None。
-
-    Java 版は ``server-port``、Bedrock 版は ``server-port`` (IPv4) を優先し、
-    数値として解釈できない場合は None を返す。
+    """
+    EN: Read primary server port from server.properties file, returning None if absent.
+    JA: server.properties ファイルからプライマリポート番号を読み取り、未設定時は None を返す。
     """
     props_path = _props_path(server_dir)
     if not os.path.isfile(props_path):
@@ -292,25 +264,9 @@ def read_server_properties_port(server_dir: str, server_type: str) -> Optional[i
 
 
 def sync_properties_to_db(server) -> Tuple[bool, bool]:
-    """server.properties → DB 方向の同期。
-
-    管理画面からファイルエディタ等で server.properties の
-    ``server-port`` / ``motd`` が手動変更されていた場合に、
-    その値を ``MinecraftServer`` レコードへ取り込む。
-
-    [改修④] サブポートキー (Bedrock=server-portv6 / Java=query.port) も
-    ``server.port_secondary`` へ取り込む。
-
-    Returns
-    -------
-    (port_changed, motd_changed)
-        いずれかが True の場合、呼び出し側で commit すれば永続化される。
-        (サブポートの変更も port_changed に含める)
-
-    Notes
-    -----
-    サーバーディレクトリが存在しない / server.properties が無い場合は
-    何もしない (作成時は順方向同期 ``sync_server_properties`` が作る)。
+    """
+    EN: Synchronize configuration values from server.properties file back into database model.
+    JA: server.properties ファイルの設定値をデータベースレコード側へ反映同期する。
     """
     if not server.directory or not os.path.isdir(server.directory):
         return False, False
@@ -341,7 +297,7 @@ def sync_properties_to_db(server) -> Tuple[bool, bool]:
         except (TypeError, ValueError):
             pass
 
-    # ── [改修④] サブポート: server-portv6 (Bedrock) / query.port (Java) を取り込む ──
+    # ── サブポート: server-portv6 (Bedrock) / query.port (Java) を取り込む ──
     raw_secondary = props.get(secondary_port_key(getattr(server, "server_type", "")))
     if raw_secondary is not None:
         try:
@@ -357,7 +313,7 @@ def sync_properties_to_db(server) -> Tuple[bool, bool]:
         except (TypeError, ValueError):
             pass
 
-    # ── [今回改修] MOTD / server-name: ファイル側が DB と異なれば取り込む ──
+    # ── MOTD / server-name: ファイル側が DB と異なれば取り込む ──
     # Java 版は motd キー、Bedrock 版は server-name キーを読む。
     file_motd = props.get(motd_property_key(getattr(server, "server_type", "")))
     if file_motd is not None and server.motd != file_motd:
@@ -365,7 +321,7 @@ def sync_properties_to_db(server) -> Tuple[bool, bool]:
         server.motd = file_motd
         motd_changed = True
 
-    # ── [TSK-06] RCON 設定の逆方向取り込み (Java 版のみ) ──
+    # ── RCON 設定の逆方向取り込み (Java 版のみ) ──
     # ファイルエディタ等で enable-rcon / rcon.port / rcon.password が
     # 手動変更されていた場合に DB へ取り込み、双方向整合を保つ。
     if (getattr(server, "server_type", "") or "").lower() != "bedrock":
@@ -430,7 +386,7 @@ def sync_server_properties(server, *, create: bool = True) -> None:
     server_type = (server.server_type or "").lower()
     keys = _port_keys(server_type)
 
-    # [改修④] サブポート。
+    # サブポート。
     # port_secondary が明示設定されていればそれを使い、未設定 (None) なら
     # 従来通り Bedrock=port+1 / Java=port で揃える (後方互換)。
     secondary = getattr(server, "port_secondary", None)
@@ -449,7 +405,7 @@ def sync_server_properties(server, *, create: bool = True) -> None:
             port_values[key] = str(port)
     # MOTD 相当項目は呼び出し元が明示的に値を持っている場合のみ同期する。
     # (motd=None の軽量シム経由で既存行を空に上書きしないため)
-    # [今回改修] 保存先キーは Java=motd / Bedrock=server-name。
+    # 保存先キーは Java=motd / Bedrock=server-name。
     # Java 版は mc_version に応じて保存形式へエンコードする
     # (§→\u00A7, 改行→\n, 1.19 以下は非 ASCII を \uXXXX)。
     # Bedrock 版は単一行文字列へ正規化する。
@@ -462,7 +418,7 @@ def sync_server_properties(server, *, create: bool = True) -> None:
                 str(raw_motd), getattr(server, "mc_version", "") or ""
             )
 
-    # ── [TSK-06] RCON 連携設定の順方向同期 (Java 版のみ) ──
+    # ── RCON 連携設定の順方向同期 (Java 版のみ) ──
     # enable-rcon / rcon.port / rcon.password を server.properties へ自動書き込みする。
     # rcon_enabled=True かつパスワード未設定の場合は secrets.token_urlsafe(24) で
     # 自動生成して DB へ保存する (呼び出し側で commit)。ゼロコンフィグ方針の中核。
@@ -475,7 +431,7 @@ def sync_server_properties(server, *, create: bool = True) -> None:
                 port_values[_RCON_PORT_KEY] = str(int(rcon_port))
                 rcon_password = _read_rcon_password(server)
                 if not rcon_password:
-                    # [TSK-06] パスワード自動生成 (OS CSPRNG 経由の secrets を使用)。
+                    # パスワード自動生成 (OS CSPRNG 経由の secrets を使用)。
                     # DB には暗号化して保存し、properties には Minecraft 本体仕様上
                     # やむを得ず平文で書き込む (設定画面にその旨の注意書きを表示)。
                     rcon_password = secrets.token_urlsafe(24)
@@ -509,7 +465,7 @@ def sync_server_properties(server, *, create: bool = True) -> None:
                 motd_key = motd_property_key(server_type)
                 if motd_key in port_values:
                     f.write(f"{motd_key}={port_values[motd_key]}\n")
-                # [TSK-06] RCON キーも新規作成時に含める (Java 版のみ port_values に存在)
+                # RCON キーも新規作成時に含める (Java 版のみ port_values に存在)
                 for rcon_key in _RCON_KEYS:
                     if rcon_key in port_values:
                         f.write(f"{rcon_key}={port_values[rcon_key]}\n")
@@ -562,18 +518,9 @@ def apply_import_properties(
     port: int,
     port_secondary: Optional[int],
 ) -> dict:
-    """インポート専用: server.properties が存在する場合のみ、既存キーのみ更新する。
-
-    全体編 §H-3 の確定仕様:
-      - ファイル不在: 作成せず ``{"updated": [], "created": False}`` を返す〔補完 C-16〕
-      - Java: ``server-port``=port (存在時のみ)、``query.port``=port_secondary (存在時のみ)
-      - Bedrock: ``server-port``=port、``server-portv6``=port_secondary (存在時のみ)
-      - 存在しないキーを新規追加しない。未知キー・コメント行・並び順は保持する。
-      - 戻り値 ``{"updated": [key, ...], "created": False}``
-
-    既存の ``sync_server_properties`` (create=True でファイル作成・キー追記し得る)
-    とは意図的に分離し、インポートでは既存ファイルの内容を最小限の変更に留める。
-    I/O 失敗時は警告ログのみで例外は投げない (登録フローを阻害しない)。
+    """
+    EN: Update existing configuration keys in server.properties during server import workflows.
+    JA: サーバーインポート時、server.properties に存在する既存キーのみを安全に更新適用する。
     """
     props_path = _props_path(directory)
     if not os.path.isfile(props_path):

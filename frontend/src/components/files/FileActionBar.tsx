@@ -1,3 +1,10 @@
+'use client'
+
+/**
+ * EN: Batch action bar for file manager handling bulk delete, move, copy, archive, and transfer.
+ * JA: ファイル管理画面で複数項目の削除、移動、コピー、圧縮、解凍、および転送を一括処理するアクションバー。
+ */
+
 import { motion, AnimatePresence } from 'framer-motion'
 import { Trash2, Download, Copy, MoveRight, FileArchive, FileBox, X, ArrowLeftRight } from 'lucide-react'
 import { areAllExtractable } from '@/lib/archiveUtils'
@@ -11,14 +18,19 @@ interface Props {
   onBatchMove: () => void
   onBatchCompress: () => void
   /**
-   * [改修①] 選択中ファイルの一括 ZIP 解凍。
-   * 全ての選択パスが解凍可能アーカイブ拡張子の場合のみ、
-   * このバーに「解凍」ボタンを表示する。
+   * EN: Batch extraction callback for selected archives.
+   * JA: 選択中アーカイブの一括解凍コールバック。
    */
   onBatchExtract: () => void
-  /** [今回追加] 選択項目のサーバー間転送 (ファイル/ディレクトリ混在可)。 */
+  /**
+   * EN: Callback for initiating cross-server transfer.
+   * JA: サーバー間転送モーダルを起動するコールバック。
+   */
   onTransfer: () => void
-  /** [今回追加] server.file.write / server.file.delete 権限。 */
+  /**
+   * EN: File write and delete permission flags.
+   * JA: ファイル書き込みおよび削除権限フラグ。
+   */
   canWrite: boolean
   canDelete: boolean
   t: (key: string) => string
@@ -31,7 +43,7 @@ export default function FileActionBar({
 }: Props) {
   const count = selectedPaths.length
 
-  // [改修①] 選択中の全アイテムが解凍可能な場合のみ「解凍」項目を表示。
+  // 選択中の全アイテムが解凍可能な場合のみ「解凍」項目を表示。
   // 1件でも非アーカイブ (フォルダ含む) が混ざっていれば非表示。
   const canExtractAll = areAllExtractable(selectedPaths)
 
@@ -59,7 +71,7 @@ export default function FileActionBar({
         >
           <div className="card-puffy shadow-[0_10px_40px_rgba(0,0,0,0.2)] border-2 border-pastel-blue">
 
-            {/* 選択件数 + クリアボタン */}
+            {/* EN: Selection count and clear button. JA: 選択件数および選択解除ボタン。 */}
             <div className="flex items-center gap-3 px-4 pt-3 pb-2 border-b border-pastel-blue/20 dark:border-dream-border">
               <button
                 onClick={onClearSelection}
@@ -78,7 +90,7 @@ export default function FileActionBar({
               ボタン群は2段に折り返し可能。
             */}
             <div className="flex flex-wrap items-center gap-2 px-4 pb-3 pt-2 justify-center">
-              {/* [今回追加] コピー / 移動 / 圧縮は server.file.write 権限保持時のみ表示 */}
+              {/* EN: Copy/move/archive operations requiring write permission. JA: 書き込み権限が必要なコピー/移動/圧縮操作。 */}
               {canWrite && (
                 <>
                   <ActionButton
@@ -102,7 +114,7 @@ export default function FileActionBar({
                 </>
               )}
               {/*
-                [改修①] 一括解凍ボタン: 選択中の全アイテムが zip/tar.gz/tgz/7z/rar
+                一括解凍ボタン: 選択中の全アイテムが zip/tar.gz/tgz/7z/rar
                 のときのみ表示。フォルダや非アーカイブが混ざっている場合は表示しない。
               */}
               {canExtractAll && canWrite && (
@@ -113,14 +125,14 @@ export default function FileActionBar({
                   color="text-purple-500"
                 />
               )}
-              {/* [今回追加] サーバー間転送 (一括操作)。選択中の全項目を対象とする。 */}
+              {/* EN: Cross-server batch transfer button. JA: サーバー間一括転送ボタン。 */}
               <ActionButton
                 icon={ArrowLeftRight}
                 label={t('transfer.menu_label')}
                 onClick={onTransfer}
                 color="text-indigo-500"
               />
-              {/* 区切り線: 折り返し時は非表示 */}
+              {/* EN: Divider hidden when wrapped. JA: 折り返し時に非表示となる区切り線。 */}
               <div className="w-px h-6 bg-gray-200 dark:bg-dream-border mx-1 hidden sm:block flex-shrink-0" />
               <ActionButton
                 icon={Download}
@@ -128,7 +140,7 @@ export default function FileActionBar({
                 onClick={onBatchDownload}
                 color="text-green-500"
               />
-              {/* [今回追加] 削除は server.file.delete 権限保持時のみ表示 */}
+              {/* EN: Batch deletion button requiring delete permission. JA: 削除権限が必要な一括削除ボタン。 */}
               {canDelete && (
                 <ActionButton
                   icon={Trash2}
@@ -163,7 +175,7 @@ function ActionButton({ icon: Icon, label, onClick, color }: {
       title={label}
     >
       <Icon size={18} />
-      {/* [タスク③] モバイル含む全幅でテキストを常時表示（text-[10px]） */}
+      {/* EN: Responsive label text. JA: レスポンシブラベル表示。 */}
       <span className="text-[10px] font-bold leading-tight text-center">{label}</span>
     </motion.button>
   )

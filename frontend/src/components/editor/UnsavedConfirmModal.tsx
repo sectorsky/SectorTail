@@ -1,7 +1,17 @@
+'use client'
+
+/**
+ * EN: Modal confirming whether to save or discard unsaved changes before closing files or exiting.
+ * JA: ファイルを閉じる、またはエディタを終了する前に未保存の変更を保存するか破棄するかを確認するモーダル。
+ */
 import { motion } from 'framer-motion'
 import { AlertTriangle, X, Save, Trash2 } from 'lucide-react'
 import { useI18n } from '@/contexts/I18nContext'
 
+/**
+ * EN: Props for UnsavedConfirmModal component.
+ * JA: UnsavedConfirmModal コンポーネントのプロパティ定義。
+ */
 interface Props {
   fileName?: string | null
   onSaveAndClose?: () => void

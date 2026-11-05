@@ -1,4 +1,9 @@
-'use client'
+'use client';
+
+/**
+ * EN: Custom hook tracking background task progression for modpack imports and bulk mod installations.
+ * JA: Modpackインポートや一括Modインストールのバックグラウンドタスク進捗を監視するカスタムフック。
+ */
 
 import { useState, useEffect, useCallback } from 'react'
 import Cookies from 'js-cookie'

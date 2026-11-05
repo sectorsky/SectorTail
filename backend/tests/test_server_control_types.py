@@ -1,20 +1,23 @@
-"""Minecraft サーバー各種別 (Velocity, BungeeCord, Purpur, Folia, Youer 等) の制御テスト。
-
-- 停止コマンド (BungeeCord: end, Velocity: shutdown, 他: stop)
-- EULA チェック (プロキシサーバー velocity/bungeecord は EULA スキップ)
+"""
+EN: Tests for edition-specific server control commands, EULA handling, and lifecycle operations.
+JA: エディション固有のサーバー制御コマンド、EULA処理、およびライフサイクルのテスト。
 """
 
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from models import MinecraftServer
+from services.launch_command import build_launch_argv
 from services.minecraft import MinecraftProcess
 from services.minecraft_control import ensure_minecraft_process
 
 
 @pytest.mark.anyio
 async def test_stop_command_selection():
-    """各種別に応じた停止コマンドが送信されるかの検証"""
+    """
+    EN: Verify selection of appropriate server stop commands across server editions.
+    JA: サーバー種別ごとに適切な停止コマンドが選択されることを検証する。
+    """
     # 1. BungeeCord -> end
     bungee_proc = MinecraftProcess(
         "srv-bungee", "/tmp", "bungeecord.jar", "java", "1G", "2G", "", server_type="bungeecord"
@@ -51,7 +54,10 @@ async def test_stop_command_selection():
 
 @pytest.mark.anyio
 async def test_proxy_eula_not_required(tmp_path):
-    """プロキシサーバー (velocity, bungeecord) は eula_accepted=False でも起動可能"""
+    """
+    EN: Verify that proxy server editions can start without requiring EULA agreement.
+    JA: プロキシ系サーバー（Velocity, BungeeCord）がEULA同意なしで起動可能であることを検証する。
+    """
     srv_dir = tmp_path / "velocity_server"
     srv_dir.mkdir()
     (srv_dir / "velocity.jar").write_bytes(b"dummy")
@@ -91,3 +97,36 @@ async def test_proxy_eula_not_required(tmp_path):
     result_mock.scalar_one_or_none.return_value = server_vanilla
     _, _, err_vanilla = await ensure_minecraft_process(mock_db, "van-1", require_startable=True)
     assert err_vanilla == "eula_not_accepted"
+
+
+def test_youer_launch_command_terminal_flags():
+    """
+    EN: Verify injection of JLine and ANSI terminal flags into launch arguments for Youer servers.
+    JA: Youer サーバーの起動引数に JLine および ANSI 端末フラグが注入されることを検証する。
+    """
+    # 1. 既定 Youer 起動: -Dterminal.jline=true と -Dterminal.ansi=true が自動挿入される
+    argv = build_launch_argv("youer", "youer-26.2.jar", "1G", "2G", "")
+    assert "-Dterminal.jline=true" in argv
+    assert "-Dterminal.ansi=true" in argv
+    assert argv == [
+        "java",
+        "-Xms1G",
+        "-Xmx2G",
+        "-Dterminal.jline=true",
+        "-Dterminal.ansi=true",
+        "-jar",
+        "youer-26.2.jar",
+        "--nogui",
+    ]
+
+    # 2. ユーザーが明示的に terminal.jline を指定した場合は重複しない
+    custom_args = "-Dterminal.jline=false -Dother=value"
+    argv_custom = build_launch_argv("youer", "youer-26.2.jar", "1G", "2G", custom_args)
+    assert argv_custom.count("-Dterminal.jline=false") == 1
+    assert "-Dterminal.jline=true" not in argv_custom
+    assert "-Dterminal.ansi=true" in argv_custom
+
+    # 3. Vanilla サーバー等には余計なフラグが付与されない
+    argv_vanilla = build_launch_argv("vanilla", "server.jar", "1G", "2G", "")
+    assert "-Dterminal.jline=true" not in argv_vanilla
+    assert "-Dterminal.ansi=true" not in argv_vanilla

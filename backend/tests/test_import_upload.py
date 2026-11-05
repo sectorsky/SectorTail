@@ -1,18 +1,6 @@
-"""[今回追加: インポート刷新 Part 03] アップロードエンジンのテスト。
-
-パート指示書 P4-3 の観点どおり、以下を検証する。
-  - チャンク順序拒否 (409 IMPORT_CHUNK_ORDER)
-  - 再送冪等 (二重追記されずファイルサイズが増えないこと)
-  - ハッシュ不一致 (400 IMPORT_CHUNK_HASH_MISMATCH。新規/受信済み再送の両方)
-  - 申告容量 110% 超過 (413 IMPORT_DECLARE_EXCEEDED)
-  - フォルダ突合 (パス未登録 400 IMPORT_MANIFEST_MISMATCH /
-    サイズ・更新日時不一致 409 IMPORT_SOURCE_CHANGED / パストラバーサル拒否)
-  - レジューム状態 (archive: next_chunk_index / folder: received_files)
-  - 完了時に必ず commit_pending へ遷移する (Part 05 前の安全な中間状態)
-
-テスト基盤は test_import_sessions_api.py (Part 02) のパターンを踏襲する。
-settings.SERVERS_DIR は一時ディレクトリへ差し替え、ステージングが
-テスト環境を汚染しないようにする。
+"""
+EN: Tests for chunked archive upload, folder manifest verification, and upload resume state.
+JA: チャンク分割アーカイブアップロード、フォルダマニフェスト検証、および再開状態のテスト。
 """
 
 import asyncio
@@ -44,7 +32,10 @@ def _make_user(user_id: str, role: str = "user") -> User:
 
 @pytest.fixture()
 def app_ctx(tmp_path, monkeypatch):
-    """一時 DB・一時ステージング・FastAPI アプリを組み立てる。"""
+    """
+    EN: Fixture assembling temporary DB, staging directory, and FastAPI app.
+    JA: 一時DB、ステージング領域、およびFastAPIアプリを構成するフィクスチャ。
+    """
     db_path = tmp_path / "test_import_upload.db"
     engine = create_async_engine(f"sqlite+aiosqlite:///{db_path}")
     session_factory = async_sessionmaker(engine, expire_on_commit=False)
@@ -79,6 +70,7 @@ def app_ctx(tmp_path, monkeypatch):
     servers_dir = tmp_path / "servers"
     servers_dir.mkdir()
     monkeypatch.setattr(settings, "SERVERS_DIR", str(servers_dir))
+    monkeypatch.setattr("database.AsyncSessionLocal", session_factory)
 
     async def _get_db():
         async with session_factory() as session:
@@ -143,12 +135,15 @@ def _archive_bin(session_id: str):
 
 
 # ──────────────────────────────────────────────
-# アーカイブ: チャンク順序拒否 (REQ-003)
+# アーカイブ: チャンク順序拒否 ()
 # ──────────────────────────────────────────────
 
 
 def test_archive_chunk_order_rejected(app_ctx):
-    """next_chunk_index=0 のとき index=1 (未来のチャンク) は 409 IMPORT_CHUNK_ORDER。"""
+    """
+    EN: Verify that out-of-order chunk uploads are rejected with 409 conflict.
+    JA: 順序が前後したチャンクアップロードが409競合で拒否されることを検証する。
+    """
 
     async def _run():
         async with _client(app_ctx["app"]) as client:
@@ -166,12 +161,15 @@ def test_archive_chunk_order_rejected(app_ctx):
 
 
 # ──────────────────────────────────────────────
-# アーカイブ: 再送冪等・完了遷移 (REQ-003 / REQ-005)
+# アーカイブ: 再送冪等・完了遷移 ( / )
 # ──────────────────────────────────────────────
 
 
 def test_archive_chunk_idempotent_resend_and_complete(app_ctx):
-    """同一チャンク再送は二重追記せず冪等成功。完了時は commit_pending へ遷移。"""
+    """
+    EN: Verify that resending already received chunk is idempotent without duplication.
+    JA: 受信済みチャンクの再送が重複追記されず冪等に成功することを検証する。
+    """
 
     async def _run():
         async with _client(app_ctx["app"]) as client:
@@ -225,12 +223,15 @@ def test_archive_chunk_idempotent_resend_and_complete(app_ctx):
 
 
 # ──────────────────────────────────────────────
-# アーカイブ: ハッシュ不一致 (REQ-003)
+# アーカイブ: ハッシュ不一致 ()
 # ──────────────────────────────────────────────
 
 
 def test_archive_chunk_hash_mismatch(app_ctx):
-    """新規チャンクのハッシュ不一致と、受信済みチャンクの改変再送は 400。"""
+    """
+    EN: Verify that chunk checksum mismatches are rejected with 400 error.
+    JA: チャンクチェックサム不一致が400エラーで拒否されることを検証する。
+    """
 
     async def _run():
         async with _client(app_ctx["app"]) as client:
@@ -272,12 +273,15 @@ def test_archive_chunk_hash_mismatch(app_ctx):
 
 
 # ──────────────────────────────────────────────
-# アーカイブ: 申告容量 110% 超過 (REQ-008)
+# アーカイブ: 申告容量 110% 超過 ()
 # ──────────────────────────────────────────────
 
 
 def test_archive_declare_exceeded(app_ctx):
-    """received_bytes が total_bytes の 110% を超える受信は 413 IMPORT_DECLARE_EXCEEDED。"""
+    """
+    EN: Verify that total bytes exceeding declared limit are rejected with 413.
+    JA: 申告サイズを超過するアップロードが413で拒否されることを検証する。
+    """
 
     async def _run():
         async with _client(app_ctx["app"]) as client:
@@ -298,12 +302,15 @@ def test_archive_declare_exceeded(app_ctx):
 
 
 # ──────────────────────────────────────────────
-# アーカイブ: レジューム状態 (REQ-005)
+# アーカイブ: レジューム状態 ()
 # ──────────────────────────────────────────────
 
 
 def test_archive_resume_state(app_ctx):
-    """受信後の GET で resume.next_chunk_index が返る (通信断からの再開用)。"""
+    """
+    EN: Verify that GET request returns next expected chunk index for upload resume.
+    JA: GETリクエストで中断再開用の次回期待チャンクインデックスが返ることを検証する。
+    """
 
     async def _run():
         async with _client(app_ctx["app"]) as client:
@@ -325,12 +332,15 @@ def test_archive_resume_state(app_ctx):
 
 
 # ──────────────────────────────────────────────
-# フォルダ: マニフェスト突合 (REQ-004)
+# フォルダ: マニフェスト突合 ()
 # ──────────────────────────────────────────────
 
 
 def test_folder_manifest_mismatch_path(app_ctx):
-    """マニフェストに存在しないパスは 400 IMPORT_MANIFEST_MISMATCH。"""
+    """
+    EN: Verify that unmanifested folder paths are rejected with 400.
+    JA: マニフェストに定義のないフォルダパスが400で拒否されることを検証する。
+    """
 
     async def _run():
         async with _client(app_ctx["app"]) as client:
@@ -348,7 +358,10 @@ def test_folder_manifest_mismatch_path(app_ctx):
 
 
 def test_folder_path_traversal_rejected(app_ctx):
-    """URL エンコードされた ``..`` を含むパスは 400 IMPORT_VALIDATION (多層防御)。"""
+    """
+    EN: Verify that path traversal in folder uploads is rejected for security.
+    JA: フォルダアップロード内のパストラバーサルが安全のため拒否されることを検証する。
+    """
 
     async def _run():
         async with _client(app_ctx["app"]) as client:
@@ -366,7 +379,10 @@ def test_folder_path_traversal_rejected(app_ctx):
 
 
 def test_folder_source_changed_size(app_ctx):
-    """マニフェストとサイズが不一致のファイルは 409 IMPORT_SOURCE_CHANGED。"""
+    """
+    EN: Verify that size mismatches against manifest trigger 409 error.
+    JA: マニフェストとファイルサイズが不一致の場合に409エラーとなることを検証する。
+    """
 
     async def _run():
         async with _client(app_ctx["app"]) as client:
@@ -384,7 +400,10 @@ def test_folder_source_changed_size(app_ctx):
 
 
 def test_folder_source_changed_mtime(app_ctx):
-    """マニフェストと更新日時が不一致のファイルは 409 IMPORT_SOURCE_CHANGED。"""
+    """
+    EN: Verify that modification time mismatches trigger 409 error.
+    JA: マニフェストと更新日時が不一致の場合に409エラーとなることを検証する。
+    """
 
     async def _run():
         async with _client(app_ctx["app"]) as client:
@@ -402,12 +421,15 @@ def test_folder_source_changed_mtime(app_ctx):
 
 
 # ──────────────────────────────────────────────
-# フォルダ: 完了・冪等再送・レジューム・空フォルダ (REQ-004 / REQ-005)
+# フォルダ: 完了・冪等再送・レジューム・空フォルダ ( / )
 # ──────────────────────────────────────────────
 
 
 def test_folder_upload_complete_resume_and_empty_dirs(app_ctx):
-    """突合一致で upload_complete=true → commit_pending。received_files がレジュームに返る。"""
+    """
+    EN: Verify that complete folder upload transitions state and preserves empty directories.
+    JA: 全ファイル突合完了で状態が遷移し空ディレクトリも保持されることを検証する。
+    """
 
     async def _run():
         async with _client(app_ctx["app"]) as client:
@@ -445,7 +467,10 @@ def test_folder_upload_complete_resume_and_empty_dirs(app_ctx):
 
 
 def test_folder_idempotent_resend_before_complete(app_ctx):
-    """受信中 (uploading) の同一ファイル再送は冪等で received_files を増やさない。"""
+    """
+    EN: Verify that resending files during active upload is idempotent.
+    JA: アップロード中の同一ファイル再送が冪等であることを検証する。
+    """
     payload = {
         "import_type": "folder",
         "manifest": {
@@ -547,7 +572,10 @@ def test_folder_upload_concurrent_files_success(app_ctx):
 
 
 def test_corrupt_archive_commit_fails_with_archive_invalid(app_ctx):
-    """壊れた ZIP をアップロードして commit した場合、Phase 4 が IMPORT_ARCHIVE_INVALID で失敗すること (REQ-001)。"""
+    """
+    EN: Verify that committing corrupted archive fails with archive invalid error.
+    JA: 破損アーカイブのコミットがアーカイブ破損エラーで失敗することを検証する。
+    """
     # 先頭は PK\x03\x04 だが不正な ZIP データ
     corrupt_zip = b"PK\x03\x04" + b"\x00" * 30 + b"corrupt payload that is not a valid zip"
     payload = {
@@ -566,7 +594,7 @@ def test_corrupt_archive_commit_fails_with_archive_invalid(app_ctx):
             r1 = await client.put(
                 f"/api/v1/import/sessions/{sid}/chunks",
                 content=corrupt_zip,
-                headers=_chunk_headers(0, len(corrupt_zip), corrupt_zip),
+                headers=_chunk_headers(0, corrupt_zip),
             )
             assert r1.status_code == 200, r1.text
 
@@ -574,7 +602,7 @@ def test_corrupt_archive_commit_fails_with_archive_invalid(app_ctx):
             commit_resp = await client.post(f"/api/v1/import/sessions/{sid}/commit", json={"eula_accepted": True})
             assert commit_resp.status_code == 200, commit_resp.text
 
-            # Phase 4 完了または失敗まで待機
+            #  完了または失敗まで待機
             for _ in range(50):
                 await asyncio.sleep(0.05)
                 g = await client.get(f"/api/v1/import/sessions/{sid}")

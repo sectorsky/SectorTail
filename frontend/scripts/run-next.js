@@ -1,45 +1,20 @@
 #!/usr/bin/env node
 /* eslint-disable */
 /**
- * run-next.js
- * ---------------------------------------------------------------
- * SectorTail フロントエンド起動ランチャー
+ * EN: SectorTail frontend launch runner for Next.js.
+ * JA: SectorTail フロントエンド起動ランチャー。
  *
- * 目的:
- *   Windows / Ubuntu (POSIX シェル) で同一挙動にするため、
- *   シェルの変数展開 ($FRONTEND_PORT) に依存せず、Node 側で
- *   .env を読み込み、引数を組み立てて next CLI を spawn する。
+ * Purpose & Rationale / 目的と設計意図:
+ *   EN: Resolves .env variables, validates port/host parameters, and spawns the Next.js CLI directly
+ *       within the Node.js process to ensure cross-platform parity across Windows, Ubuntu Linux,
+ *       and Android Termux without depending on shell-specific variable expansions ($FRONTEND_PORT).
+ *   JA: Windows / Ubuntu / Android Termux で同一挙動を担保するため、シェルの変数展開差分に依存せず
+ *       Node.js 内部で .env を読み込み、引数を組み立てて next CLI を直接 spawn する。
  *
- * 背景:
- *   従来 package.json の dev/start は
- *     dotenv -e ../.env -- cross-env-shell "next dev -p $FRONTEND_PORT"
- *   という形で書かれていたが、Ubuntu (POSIX sh) では npm が
- *   /bin/sh 経由でスクリプト文字列を実行する都合上、
- *   $FRONTEND_PORT が dotenv 注入より先にシェルで展開され、
- *   空文字になってしまっていた。
- *   結果として `next dev -p ` という形になり、
- *     error: option '-p, --port <port>' argument missing
- *   で起動できないクロスプラットフォーム不具合が発生していた。
- *
- *   このスクリプトは、上記の「シェル展開タイミング差」を回避するため、
- *   .env 読み込みも引数組み立ても Node 側で完結させる。
- *
- * 使い方:
+ * Usage / 使い方:
  *   node scripts/run-next.js dev
  *   node scripts/run-next.js start
  *   node scripts/run-next.js build
- *
- *   オプション:
- *     --webpack を必要に応じて付ける（dev/build のみ）
- *
- * 環境変数:
- *   FRONTEND_PORT  : リッスンポート (省略時は 3000)
- *   FRONTEND_HOST  : リッスンホスト (省略時は next 既定 = 0.0.0.0)
- *
- * .env の読み込み元:
- *   ../.env （= リポジトリルート直下の .env）
- *   既存運用を壊さないため、このパスは固定。
- * ---------------------------------------------------------------
  */
 
 'use strict'
@@ -49,7 +24,7 @@ const fs = require('fs')
 const { spawn } = require('child_process')
 
 // ---------------------------------------------------------------
-// 0. SSOT (data/app-info.json) 同期
+// 0. Single Source of Truth (data/app-info.json) synchronization
 // ---------------------------------------------------------------
 try {
   const { syncAppInfo } = require('./sync-app-info')
@@ -60,15 +35,13 @@ try {
 }
 
 // ---------------------------------------------------------------
-// 1. .env ロード（リポジトリルート直下 ../.env）
+// 1. Load environment configuration from repository root (.env)
 // ---------------------------------------------------------------
 const ENV_PATH = path.resolve(__dirname, '..', '..', '.env')
 
 try {
-  // dotenv-cli が依存している dotenv をそのまま流用する。
-  // dotenv-cli は frontend の devDependencies に入っているので
-  // node_modules/dotenv は確実に解決できる。
-  // ファイルが無い場合は黙ってスキップ（警告のみ）し、process.env のみで動かす。
+  // EN: Reuse dotenv from dependencies; fallback to current process.env if .env is missing.
+  // JA: 依存パッケージの dotenv を利用し、.env が存在しない場合は process.env のみで動作させる。
   if (fs.existsSync(ENV_PATH)) {
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     require('dotenv').config({ path: ENV_PATH, override: false })
@@ -84,36 +57,41 @@ try {
 }
 
 // ---------------------------------------------------------------
-// 2. サブコマンド解析
+// 2. Subcommand parsing and validation
 // ---------------------------------------------------------------
 const argv = process.argv.slice(2)
 if (argv.length === 0) {
-  console.error('[run-next] サブコマンドが指定されていません (dev|start|build)')
+  console.error('[run-next] Subcommand is required: dev | start | build')
   process.exit(1)
 }
 
 const subcommand = argv[0]
-const passthrough = argv.slice(1) // ユーザーが追加で渡した引数（--webpack など）
+const passthrough = argv.slice(1) // EN: User pass-through CLI flags (e.g. --webpack)
 
 const ALLOWED = new Set(['dev', 'start', 'build'])
 if (!ALLOWED.has(subcommand)) {
   console.error(
-    `[run-next] 未知のサブコマンドです: "${subcommand}" (許可: dev | start | build)`,
+    `[run-next] Unknown subcommand: "${subcommand}" (allowed: dev | start | build)`,
   )
   process.exit(1)
 }
 
 // ---------------------------------------------------------------
-// 3. ポート/ホストの解決とバリデーション
+// 3. Port and host resolution with validation
 // ---------------------------------------------------------------
 const DEFAULT_PORT = 3000
 
+/**
+ * EN: Resolve and validate the frontend port number from FRONTEND_PORT or default.
+ * JA: FRONTEND_PORT 環境変数またはデフォルト値からポート番号を解決・検証する。
+ *
+ * @returns {number}
+ */
 function resolvePort() {
   const raw = process.env.FRONTEND_PORT
-  // 未設定 / 空文字 → デフォルトへフォールバック
   if (raw === undefined || raw === null || String(raw).trim() === '') {
     console.warn(
-      `[run-next] FRONTEND_PORT が未設定または空のため、デフォルト ${DEFAULT_PORT} を使用します。`,
+      `[run-next] FRONTEND_PORT is not set; falling back to default ${DEFAULT_PORT}.`,
     )
     return DEFAULT_PORT
   }
@@ -122,17 +100,23 @@ function resolvePort() {
   const port = Number(trimmed)
   if (!Number.isInteger(port) || port <= 0 || port > 65535) {
     console.error(
-      `[run-next] FRONTEND_PORT の値が不正です: "${raw}" (1〜65535 の整数を指定してください)`,
+      `[run-next] Invalid FRONTEND_PORT value: "${raw}" (must be an integer between 1 and 65535)`,
     )
     process.exit(1)
   }
   return port
 }
 
+/**
+ * EN: Resolve optional bind host from FRONTEND_HOST environment variable.
+ * JA: FRONTEND_HOST 環境変数からバインドアドレスを解決する。
+ *
+ * @returns {string|null}
+ */
 function resolveHost() {
   const raw = process.env.FRONTEND_HOST
   if (raw === undefined || raw === null || String(raw).trim() === '') {
-    return null // 未指定なら -H を付けず Next の既定挙動に任せる
+    return null
   }
   return String(raw).trim()
 }
@@ -141,33 +125,29 @@ const port = resolvePort()
 const host = resolveHost()
 
 // ---------------------------------------------------------------
-// 4. next CLI の解決（Windows/POSIX 両対応で .bin の next を直接呼ぶ）
+// 4. Resolve Next.js binary across platforms
 // ---------------------------------------------------------------
+/**
+ * EN: Resolve the absolute path to the local Next.js CLI binary.
+ * JA: ローカルの Next.js CLI バイナリの絶対パスを解決する。
+ *
+ * @returns {string}
+ */
 function resolveNextBin() {
-  // frontend/node_modules/.bin/next(.cmd) をまず探す
   const isWin = process.platform === 'win32'
   const binName = isWin ? 'next.cmd' : 'next'
   const local = path.resolve(__dirname, '..', 'node_modules', '.bin', binName)
   if (fs.existsSync(local)) {
     return local
   }
-  // 念のためのフォールバック（PATH 上の next を使う）
   return isWin ? 'next.cmd' : 'next'
 }
 
 const nextBin = resolveNextBin()
 
 // ---------------------------------------------------------------
-// 5. 引数組み立て
+// 5. Construct CLI arguments
 // ---------------------------------------------------------------
-/**
- * Next.js の CLI 引数仕様:
- *   next dev   [-p <port>] [-H <host>] [--webpack ...]
- *   next start [-p <port>] [-H <host>]
- *   next build [--webpack ...]
- *
- * port/host は build には付けない。
- */
 const nextArgs = [subcommand]
 
 if (subcommand === 'dev' || subcommand === 'start') {
@@ -177,22 +157,27 @@ if (subcommand === 'dev' || subcommand === 'start') {
   }
 }
 
-// ユーザーが渡した追加引数（--webpack など）を末尾に連結
 for (const a of passthrough) {
   nextArgs.push(a)
 }
 
-// PORT 環境変数も冗長に渡しておく（一部ツール/ライブラリが PORT を見るため）
-// またルートの .env から読み込んだ NEXT_PUBLIC_LOG_LEVEL を大文字へ正規化し、空文字時は既定値 'INFO' を補完する
+// EN: Normalize client log level to uppercase, defaulting to INFO if unspecified.
+// JA: クライアント向けログレベルを大文字へ正規化し、未指定時は既定値 INFO を補完する。
 const resolvedPublicLogLevel =
   (process.env.NEXT_PUBLIC_LOG_LEVEL || '').trim().toUpperCase() || 'INFO'
 
 // ---------------------------------------------------------------
-// 5.5 Next.js サーバープロセスログ出力先 (logs/server/nextjs.log) の解決
+// 5.5 Resolve server log destination file (logs/server/nextjs.log)
 // ---------------------------------------------------------------
 const REPO_ROOT = path.resolve(__dirname, '..', '..')
 const ANSI_ESCAPE_RE = /\x1B\[[0-?]*[ -/]*[@-~]/g
 
+/**
+ * EN: Resolve the target file path for Next.js server logs.
+ * JA: Next.js サーバープロセスログの出力先ファイルパスを解決する。
+ *
+ * @returns {string}
+ */
 function resolveNextLogPath() {
   if (process.env.SECTOR_TAIL_NEXT_LOG_FILE && process.env.SECTOR_TAIL_NEXT_LOG_FILE.trim()) {
     return path.resolve(process.env.SECTOR_TAIL_NEXT_LOG_FILE.trim())
@@ -204,6 +189,13 @@ function resolveNextLogPath() {
   return path.join(baseLogDir, 'server', 'nextjs.log')
 }
 
+/**
+ * EN: Open a write stream for server logging with automatic file rotation on threshold.
+ * JA: 容量閾値に応じたファイルローテーションを備えたサーバーログ書き込みストリームを開く。
+ *
+ * @param {string} logFilePath
+ * @returns {fs.WriteStream|null}
+ */
 function openNextLogStream(logFilePath) {
   try {
     fs.mkdirSync(path.dirname(logFilePath), { recursive: true })
@@ -223,13 +215,15 @@ function openNextLogStream(logFilePath) {
         try {
           fs.renameSync(logFilePath, rotatedPath)
         } catch (_) {
-          // Windows ファイルロック時はローテーションをスキップして追記継続する
+          // EN: On Windows file lock, skip rename and continue appending.
+          // JA: Windows ファイルロック時はローテーションをスキップして追記を継続する。
         }
       }
     }
     const stream = fs.createWriteStream(logFilePath, { flags: 'a', encoding: 'utf8' })
     stream.on('error', () => {
-      // ログ書き込み失敗で Next.js 本体を停止させない
+      // EN: Prevent logging failures from aborting the main Next.js web application.
+      // JA: ログ書き込みエラーによって Next.js 本体を異常終了させない。
     })
     return stream
   } catch (err) {
@@ -244,6 +238,12 @@ const nextLogPath = resolveNextLogPath()
 const alreadyRedirected = process.env.SECTOR_TAIL_NEXT_LOG_REDIRECTED === '1'
 const nextLogStream = alreadyRedirected ? null : openNextLogStream(nextLogPath)
 
+/**
+ * EN: Write sanitized text lines (ANSI color codes removed) to log file stream.
+ * JA: ANSI カラーコードを除去したテキスト行をログファイルストリームへ書き込む。
+ *
+ * @param {string} text
+ */
 function writeNextLogLine(text) {
   if (!nextLogStream) return
   try {
@@ -265,7 +265,7 @@ if (host) {
 }
 
 // ---------------------------------------------------------------
-// 6. 起動
+// 6. Child process execution and signal forwarding
 // ---------------------------------------------------------------
 const startBanner =
   `[run-next] starting: ${path.basename(nextBin)} ${nextArgs.join(' ')} ` +
@@ -276,8 +276,8 @@ writeNextLogLine(`\n[${new Date().toISOString()}] ${startBanner}\n`)
 const child = spawn(nextBin, nextArgs, {
   stdio: nextLogStream ? ['inherit', 'pipe', 'pipe'] : 'inherit',
   env: childEnv,
-  // Windows の .cmd を spawn するため shell:true を有効化。
-  // POSIX 側でも引数が配列で組み立て済みなので問題ない。
+  // EN: Enable shell on Windows to properly invoke .cmd executables.
+  // JA: Windows 上で .cmd 実行ファイルを確実に起動するため shell:true を設定。
   shell: process.platform === 'win32',
 })
 
@@ -294,6 +294,12 @@ if (nextLogStream && child.stderr) {
   })
 }
 
+/**
+ * EN: Safely flush and close the logging write stream upon child termination.
+ * JA: 子プロセスの終了時にログ書き込みストリームをフラッシュして正常にクローズする。
+ *
+ * @param {() => void} done
+ */
 function closeNextLogStream(done) {
   if (!nextLogStream) {
     done()
@@ -316,7 +322,6 @@ child.on('error', (err) => {
 child.on('exit', (code, signal) => {
   closeNextLogStream(() => {
     if (signal) {
-      // シグナル終了は同じシグナルで親も終わらせる
       process.kill(process.pid, signal)
       return
     }
@@ -324,7 +329,8 @@ child.on('exit', (code, signal) => {
   })
 })
 
-// 親が SIGINT/SIGTERM を受けたら子にも伝播
+// EN: Propagate SIGINT and SIGTERM from parent process down to the child process.
+// JA: 親プロセスが受信した SIGINT / SIGTERM シグナルを子プロセスへ伝播する。
 for (const sig of ['SIGINT', 'SIGTERM']) {
   process.on(sig, () => {
     if (!child.killed) {

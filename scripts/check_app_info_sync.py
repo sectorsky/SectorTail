@@ -1,20 +1,23 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-check_app_info_sync.py — Single Source of Truth (data/app-info.json) 同期検証リンター
+EN: Single Source of Truth (data/app-info.json) synchronization validation linter.
+JA: Single Source of Truth (data/app-info.json) 同期検証リンター。
 
-正本 (data/app-info.json) の変更時に、関連設定ファイル・メタデータ・生成物が
-自動的に同期されているかを検証する。
-チェッカー自身に値はハードコードせず、実行時に data/app-info.json から動的に期待値をロードする。
+EN: Verifies that metadata, configuration files, and generated artifacts are
+    consistently synchronized with data/app-info.json. Dynamic expected values
+    are loaded directly from the SSOT file at runtime.
+JA: 正本 (data/app-info.json) の変更時に、関連設定ファイル・メタデータ・生成物が
+    自動的に同期されているかを検証する。実行時に data/app-info.json から動的に期待値をロードする。
 
-検証対象:
+Target verification files / 検証対象:
   1. frontend/public/manifest.json: name, short_name == appInfo["name"]
   2. frontend/package.json: version == appInfo["version"], license == appInfo["license"]["spdx"]
-  3. frontend/src/lib/appInfo.generated.json: data/app-info.json と完全一致 (ディープイコール)
+  3. frontend/src/lib/appInfo.generated.json: data/app-info.json deep equal
   4. pyproject.toml: project.version == appInfo["version"], project.license.file == "LICENSE"
   5. data/lang/ja_JP.json: pwa.manifest_name, pwa.manifest_short_name == appInfo["name"]
   6. data/lang/en_US.json: pwa.manifest_name, pwa.manifest_short_name == appInfo["name"]
-  7. README.md: 著作権表示に appInfo["copyright"]["holder"] と year が含まれること
+  7. README.md: Contains appInfo["copyright"]["holder"] and year
 """
 from __future__ import annotations
 
@@ -24,11 +27,17 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
+# EN: Project root path and SSOT data path.
+# JA: プロジェクトルートパスおよびSSOTデータパス。
 ROOT = Path(__file__).resolve().parent.parent
 APP_INFO_PATH = ROOT / "data" / "app-info.json"
 
 
 def _read_json(path: Path) -> dict[str, Any]:
+    """
+    EN: Read and parse JSON content from a file with UTF-8 encoding.
+    JA: UTF-8エンコーディングでファイルからJSONコンテンツを読み込み解析する。
+    """
     if not path.exists():
         raise FileNotFoundError(f"File not found: {path}")
     raw = path.read_text(encoding="utf-8-sig")
@@ -36,9 +45,14 @@ def _read_json(path: Path) -> dict[str, Any]:
 
 
 def main() -> int:
+    """
+    EN: Main entrypoint to inspect SSOT synchronization across all dependent files.
+    JA: すべての依存ファイルにわたるSSOT同期状態を検査するメインエントリーポイント。
+    """
     errors: list[str] = []
 
-    # 0. SSOT ロード
+    # EN: 0. Load Single Source of Truth file.
+    # JA: 0. SSOT正本ファイルの読み込み。
     if not APP_INFO_PATH.exists():
         print(f"ERROR: SSOT file not found: {APP_INFO_PATH}", file=sys.stderr)
         return 1
@@ -55,7 +69,8 @@ def main() -> int:
     expected_holder: str = app_info["copyright"]["holder"]
     expected_year: str = str(app_info["copyright"]["year"])
 
-    # 1. frontend/public/manifest.json
+    # EN: 1. Verify frontend/public/manifest.json.
+    # JA: 1. frontend/public/manifest.json の検証。
     manifest_path = ROOT / "frontend" / "public" / "manifest.json"
     try:
         manifest = _read_json(manifest_path)
@@ -70,7 +85,8 @@ def main() -> int:
     except Exception as e:  # noqa: BLE001
         errors.append(f"[manifest.json] check failed: {e}")
 
-    # 2. frontend/package.json
+    # EN: 2. Verify frontend/package.json.
+    # JA: 2. frontend/package.json の検証。
     pkg_path = ROOT / "frontend" / "package.json"
     try:
         pkg = _read_json(pkg_path)
@@ -85,7 +101,8 @@ def main() -> int:
     except Exception as e:  # noqa: BLE001
         errors.append(f"[package.json] check failed: {e}")
 
-    # 3. frontend/src/lib/appInfo.generated.json
+    # EN: 3. Verify frontend/src/lib/appInfo.generated.json.
+    # JA: 3. frontend/src/lib/appInfo.generated.json の検証。
     generated_path = ROOT / "frontend" / "src" / "lib" / "appInfo.generated.json"
     try:
         generated = _read_json(generated_path)
@@ -96,7 +113,8 @@ def main() -> int:
     except Exception as e:  # noqa: BLE001
         errors.append(f"[appInfo.generated.json] check failed: {e}")
 
-    # 4. pyproject.toml
+    # EN: 4. Verify pyproject.toml.
+    # JA: 4. pyproject.toml の検証。
     pyproject_path = ROOT / "pyproject.toml"
     try:
         raw_toml = pyproject_path.read_text(encoding="utf-8")
@@ -114,7 +132,8 @@ def main() -> int:
     except Exception as e:  # noqa: BLE001
         errors.append(f"[pyproject.toml] check failed: {e}")
 
-    # 5. data/lang/ja_JP.json
+    # EN: 5. Verify data/lang/ja_JP.json.
+    # JA: 5. data/lang/ja_JP.json の検証。
     ja_path = ROOT / "data" / "lang" / "ja_JP.json"
     try:
         ja_lang = _read_json(ja_path)
@@ -130,7 +149,8 @@ def main() -> int:
     except Exception as e:  # noqa: BLE001
         errors.append(f"[ja_JP.json] check failed: {e}")
 
-    # 6. data/lang/en_US.json
+    # EN: 6. Verify data/lang/en_US.json.
+    # JA: 6. data/lang/en_US.json の検証。
     en_path = ROOT / "data" / "lang" / "en_US.json"
     try:
         en_lang = _read_json(en_path)
@@ -146,7 +166,8 @@ def main() -> int:
     except Exception as e:  # noqa: BLE001
         errors.append(f"[en_US.json] check failed: {e}")
 
-    # 7. README.md
+    # EN: 7. Verify README.md copyright notice.
+    # JA: 7. README.md の著作権表示を検証。
     readme_path = ROOT / "README.md"
     try:
         readme_text = readme_path.read_text(encoding="utf-8")

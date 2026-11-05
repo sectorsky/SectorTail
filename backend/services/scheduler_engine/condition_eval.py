@@ -1,24 +1,6 @@
 """
-条件評価エンジン本体。
-
-- グループ (AND / OR / NOT / 入れ子) を再帰的に評価
-- ConditionLeaf を category × kind × operator に基づき評価
-- 時間修飾 (継続秒 / 以内 / クールダウン / デバウンス)
-- 回数条件 (一定時間内に N 回)
-- 単発イベントと継続状態を区別
-
-評価未実装の条件 (外部イベント・更新検知・ログ正規表現等) は
-ベストエフォードで「未評価」とし、グループ全体を不必要にブロックしない。
-未評価フラグは reasons に積んで呼び出し側でデバッグ可能にする。
-
-[今回修正]
-  ・「実装困難」だった条件 (host.logon / host.idle / host.wake_from_sleep,
-    manual.logon / session_changed / idle / wake_from_sleep, log.missing_log,
-    player.join_during_sleep / permission_group / afk_count) は
-    UI から削除されたが、旧保存データが流れ込む可能性があるため、
-    ここでは「常時 False」として安全に評価する (= 発火しない)。
-  ・_HOST_EVENT_KINDS から削除対象 (logon / idle / wake_from_sleep) を除去。
-  ・比較演算 (_compare / _to_number) を comparison.py に分離。
+EN: Scheduler condition evaluation engine supporting nested AND/OR/NOT groups and time persistence.
+JA: ネストされたAND/OR/NOTグループおよび時間継続条件を評価するスケジューラ条件評価エンジン。
 """
 
 from __future__ import annotations
@@ -42,7 +24,10 @@ def evaluate_conditions(
     tracker: SchedulerStateTracker,
     reasons: list[str] | None = None,
 ) -> bool:
-    """conditions ツリーを評価して bool を返す。"""
+    """
+    EN: Recursively evaluate condition tree against runtime state and return boolean result.
+    JA: ランタイム状態に対して条件ツリーを再帰的に評価しブール結果を返す。
+    """
     reasons = reasons if reasons is not None else []
     if isinstance(node, ConditionGroup):
         if not node.children:

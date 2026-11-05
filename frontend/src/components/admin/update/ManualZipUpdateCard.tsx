@@ -1,6 +1,8 @@
 'use client'
+
 /**
- * ManualZipUpdateCard — セクション2：オフライン環境対応・ZIPファイルからの手動更新
+ * EN: Manual offline update card handling archive upload, structure inspection, and update initiation.
+ * JA: オフライン環境での ZIP アーカイブ検査および手動アップデート実行を担当するカードコンポーネント。
  */
 import {
   AlertTriangle,
@@ -19,9 +21,25 @@ import { appInfo } from '@/lib/appInfo'
 import { formatBytes } from '@/lib/utils'
 import type { SystemUpdateZipInspectResponse } from '@/types'
 
+/**
+ * EN: Props for ManualZipUpdateCard component.
+ * JA: ManualZipUpdateCard コンポーネントのプロパティ定義。
+ */
 interface ManualZipUpdateCardProps {
+  /**
+   * EN: Currently active application version.
+   * JA: 現在稼働中のアプリケーションバージョン。
+   */
   currentVersion: string
+  /**
+   * EN: Whether an update or rollback task is actively executing.
+   * JA: アップデートまたはロールバック処理が実行中かどうか。
+   */
   isBusy: boolean
+  /**
+   * EN: Callback requesting confirmation before applying inspected ZIP package.
+   * JA: 検査済み ZIP パッケージの適用確認を要求するコールバック。
+   */
   onRequestApplyZip: (inspected: SystemUpdateZipInspectResponse) => void
 }
 
@@ -112,7 +130,7 @@ export default function ManualZipUpdateCard({
         )}
       </div>
 
-      {/* 検査エラー表示 (Modpack や不正な ZIP 等) */}
+      {/* EN: Inspection error display (invalid ZIP format or corrupt archive). JA: 不正な ZIP や破損アーカイブの検査エラー表示。 */}
       {errorInfo && (
         <div className="rounded-2xl border border-red-200 dark:border-red-500/40 bg-red-50/90 dark:bg-red-950/30 p-4 flex items-start justify-between gap-3">
           <div className="flex items-start gap-3 min-w-0">
@@ -211,7 +229,7 @@ export default function ManualZipUpdateCard({
         </div>
       )}
 
-      {/* 実行ボタン (検査合格時のみ有効化) */}
+      {/* EN: Execution button enabled only when inspection passes. JA: 検査合格時のみ有効化される更新実行ボタン。 */}
       <div className="flex justify-end">
         <button
           type="button"

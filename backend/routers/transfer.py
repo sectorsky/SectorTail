@@ -1,31 +1,13 @@
-"""Server-to-Server file transfer router
+"""
+EN: Server-to-server file transfer router.
+JA: サーバー間ファイル転送ルーター。
 
-[今回改修: ファイル管理機能へのサーバー間転送統合]
-  旧来の「単一パスを即時同期転送する」POST / のみの構成から、
-  ファイルマネージャー統合に必要な以下の API 構成へ拡張した。
-
-  - GET  /eligible-servers : 転送先候補サーバー一覧。
-        「server.file.write / server.file.delete / server.file.read」の
-        3 権限すべてを保有するサーバーのみ返す (1 つでも欠けるサーバーは除外)。
-  - POST /conflicts        : 転送先ディレクトリ内の同名ファイル/ディレクトリ検出。
-        競合解決モーダル (削除して上書き / 上書き / 重複ファイルを除外) の
-        表示判定に使用する。
-  - POST /                 : 転送ジョブを開始する (複数パス対応)。
-        処理は BackgroundTasks でバックグラウンド実行し、進捗は通知
-        (Notification) に容量ベースで書き込む。呼び出しは即時復帰する。
-
-  権限:
-  - 転送元サーバー: server.file.read  (+ サーバースコープ) を要求。
-  - 転送先サーバー: server.file.write / delete / read (+ サーバースコープ) を要求。
-    競合解決の「削除して上書き」が削除を伴い、一覧表示が read を必要とするため、
-    実行時にも 3 権限を検査する。
-  UI の表示状態に関わらず API 直接実行は必ずここで拒否される。
-
-  監査ログ:
-  - ジョブ開始時に transfer.start、終了時に transfer.completed / transfer.failed /
-    transfer.partial を証跡として記録する。
+Provides REST endpoints for querying eligible destination servers, detecting
+filename conflicts before transferring, and dispatching asynchronous background
+copy/move transfer jobs with audit trails and progress notifications.
 """
 
+import logging
 import os
 from urllib.parse import quote
 
@@ -45,14 +27,15 @@ from services.notification_service import NotificationService
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+logger = logging.getLogger(__name__)
 router = APIRouter()
 
-# [今回追加] 転送先候補として要求する権限一式。
-# UI 表示条件と実行時検査で同一セットを使い回す。
+# EN: Permissions required on destination server to allow file transfer operations.
+# JA: ファイル転送操作を許可するために転送先サーバーに要求される権限一式。
 DEST_REQUIRED_PERMISSIONS = (
-    "server.file.write",  # ファイルの作成 / 編集 / アップロード / 移動 / コピー / 圧縮 / 展開
-    "server.file.delete",  # ファイルの削除
-    "server.file.read",  # ファイルの閲覧 / ダウンロード
+    "server.file.write",   # EN: Create / edit / upload / move / copy / extract / JA: ファイル作成・編集・アップロード・移動・複製・展開
+    "server.file.delete",  # EN: Delete conflicting files / JA: 競合ファイルの削除
+    "server.file.read",    # EN: Browse and check existence / JA: ディレクトリ閲覧・実存確認
 )
 
 
@@ -62,15 +45,14 @@ async def _assert_transfer_permission(
     server_id: str,
     key: str,
 ) -> None:
-    """転送元 / 転送先それぞれに対して permission key とサーバースコープを検査する。
-
-    判定規則は core.security.require_server_permission と同一
-    (admin 短絡 / 未登録キーは拒否 / スコープ外は拒否)。
+    """
+    EN: Validate specific file permission key and server scope on source or destination server.
+    JA: 転送元または転送先サーバーに対して指定の権限キーとサーバースコープを検証する。
     """
     if getattr(current_user, "role", "user") == "admin":
         return
-    # サーバー依存権限は user_has_server_permission 単独で評価する
-    # (個別 deny / allow / グループ権限 / ロール × スコープを正しい優先順位で 1 箇所合成)。
+    # EN: Evaluate synthesized server permissions including denials, group rights, and scope.
+    # JA: 個別拒否・許可、グループ権限、ロールとサーバースコープを合成してサーバー権限を評価する。
     if not await perms.user_has_server_permission(db, current_user, key, server_id):
         raise HTTPException(403, detail=f"i18n:api.servers.forbidden_scope?key={key}")
 
@@ -80,6 +62,10 @@ async def _get_server_or_404(
     server_id: str,
     not_found_key: str,
 ) -> MinecraftServer:
+    """
+    EN: Fetch Minecraft server record or raise HTTP 404 with specified i18n key.
+    JA: サーバー実体を取得し、存在しない場合は指定のi18nキーでHTTP 404を送出する。
+    """
     result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
     server = result.scalar_one_or_none()
     if not server:
@@ -92,36 +78,40 @@ async def list_eligible_destination_servers(
     *, db: DbSession,
     current_user: CurrentUser,
 ):
-    """転送先候補サーバー一覧。
-
-    利用者が以下 3 権限すべてを保有するサーバーのみを返す。
-      - server.file.write (作成/編集/アップロード/移動/コピー/圧縮/展開)
-      - server.file.delete (削除)
-      - server.file.read   (閲覧/ダウンロード)
-    1 つでも欠けるサーバーは一覧に含めない。
     """
-    result = await db.execute(select(MinecraftServer))
-    servers = result.scalars().all()
+    EN: List servers eligible to act as file transfer destinations based on user permissions.
+    JA: ユーザーが保有する権限に基づき、転送先として選択可能なサーバー一覧を返す。
+    """
+    result = await db.execute(select(MinecraftServer).order_by(MinecraftServer.name.asc()))
+    all_servers = result.scalars().all()
+    if getattr(current_user, "role", "user") == "admin":
+        return [
+            {
+                "id": s.id,
+                "name": s.name,
+                "display_name": s.display_name or s.name,
+                "server_type": s.server_type,
+            }
+            for s in all_servers
+        ]
 
     eligible = []
-    is_admin = getattr(current_user, "role", "user") == "admin"
-    for server in servers:
-        if not is_admin:
-            ok = True
-            for key in DEST_REQUIRED_PERMISSIONS:
-                if not await perms.user_has_server_permission(db, current_user, key, server.id):
-                    ok = False
-                    break
-            if not ok:
-                continue
-        eligible.append(
-            {
-                "id": server.id,
-                "name": server.name,
-                "display_name": server.display_name,
-            }
-        )
-    return {"servers": eligible}
+    for s in all_servers:
+        has_all = True
+        for key in DEST_REQUIRED_PERMISSIONS:
+            if not await perms.user_has_server_permission(db, current_user, key, s.id):
+                has_all = False
+                break
+        if has_all:
+            eligible.append(
+                {
+                    "id": s.id,
+                    "name": s.name,
+                    "display_name": s.display_name or s.name,
+                    "server_type": s.server_type,
+                }
+            )
+    return eligible
 
 
 @router.post("/conflicts")
@@ -130,11 +120,23 @@ async def check_conflicts(
     db: DbSession,
     current_user: CurrentUser,
 ):
-    """転送先ディレクトリ内の同名ファイル/ディレクトリを検出する。"""
-    dst_server = await _get_server_or_404(db, payload.destination_server_id, "i18n:api.transfer.dest_not_found")
-    # 競合検出は転送先の閲覧に相当するため read 権限を要求する。
-    await _assert_transfer_permission(db, current_user, payload.destination_server_id, "server.file.read")
-    conflicts = await transfer_service.detect_conflicts(
+    """
+    EN: Detect existing files or directories in the destination directory matching transfer items.
+    JA: 転送先ディレクトリ内に転送対象と同名のファイル・ディレクトリが存在するかを検出する。
+    """
+    if payload.source_server_id == payload.destination_server_id:
+        raise HTTPException(400, detail="i18n:api.transfer.same_server")
+    await _assert_transfer_permission(
+        db, current_user, payload.source_server_id, "server.file.read"
+    )
+    for key in DEST_REQUIRED_PERMISSIONS:
+        await _assert_transfer_permission(
+            db, current_user, payload.destination_server_id, key
+        )
+    dst_server = await _get_server_or_404(
+        db, payload.destination_server_id, "i18n:api.transfer.dst_not_found"
+    )
+    conflicts = transfer_service.detect_conflicts(
         dst_base=dst_server.directory,
         dst_dir=payload.destination_dir,
         names=payload.names,
@@ -142,7 +144,8 @@ async def check_conflicts(
     return {"conflicts": conflicts}
 
 
-# [F-101] スラッシュ有り/無しの両方で直接マッチさせ、FastAPI の 307 リダイレクト (redirect_slashes) を根絶する。
+# EN: Support routes with or without trailing slash to prevent HTTP 307 redirects.
+# JA: HTTP 307リダイレクトを防止するため末尾スラッシュの有無に関わらずルーティングする。
 @router.post("")
 @router.post("/")
 async def transfer_files(
@@ -151,10 +154,9 @@ async def transfer_files(
     db: DbSession,
     current_user: CurrentUser,
 ):
-    """サーバー間転送ジョブを開始する (バックグラウンド実行)。
-
-    応答は即時返却し、実際の転送処理・進捗通知・監査記録は
-    バックグラウンドタスク内で行う。
+    """
+    EN: Initiate asynchronous background file transfer job between servers.
+    JA: サーバー間での非同期バックグラウンドファイル転送ジョブを開始する。
     """
     if not payload.paths:
         raise HTTPException(400, detail="i18n:api.transfer.no_paths")
@@ -162,44 +164,39 @@ async def transfer_files(
         raise HTTPException(400, detail="i18n:api.transfer.invalid_operation")
     if payload.conflict_strategy not in transfer_service.VALID_CONFLICT_STRATEGIES:
         raise HTTPException(400, detail="i18n:api.transfer.invalid_strategy")
+    if payload.source_server_id == payload.destination_server_id:
+        raise HTTPException(400, detail="i18n:api.transfer.same_server")
 
-    # 転送元は読み取り権限、転送先は write/delete/read の 3 権限を要求する。
     await _assert_transfer_permission(
-        db,
-        current_user,
-        payload.source_server_id,
-        "server.file.read",
+        db, current_user, payload.source_server_id, "server.file.read"
     )
     for key in DEST_REQUIRED_PERMISSIONS:
         await _assert_transfer_permission(
-            db,
-            current_user,
-            payload.destination_server_id,
-            key,
+            db, current_user, payload.destination_server_id, key
         )
 
-    src_server = await _get_server_or_404(db, payload.source_server_id, "i18n:api.transfer.source_not_found")
-    dst_server = await _get_server_or_404(db, payload.destination_server_id, "i18n:api.transfer.dest_not_found")
+    src_server = await _get_server_or_404(
+        db, payload.source_server_id, "i18n:api.transfer.src_not_found"
+    )
+    dst_server = await _get_server_or_404(
+        db, payload.destination_server_id, "i18n:api.transfer.dst_not_found"
+    )
 
-    # 転送元パスの存在確認 (早期エラー。パストラバーサルもここで弾く)。
-    for rel in payload.paths:
+    for p in payload.paths:
         try:
-            src_abs = file_service.safe_path(src_server.directory, rel)
+            src_abs = file_service.safe_path(src_server.directory, p)
         except ValueError:
             raise HTTPException(400, detail="i18n:api.transfer.invalid_path") from None
         if not os.path.lexists(src_abs):
             raise HTTPException(404, detail="i18n:api.transfer.source_path_not_found")
-    # 転送先ディレクトリの検証。
     try:
         file_service.safe_path(dst_server.directory, payload.destination_dir)
     except ValueError:
         raise HTTPException(400, detail="i18n:api.transfer.invalid_path") from None
 
-    # 進捗通知 (通知バー) を作成。タイトルには操作種別・件数・転送先を含める。
     notif = await NotificationService.create(
         db,
         type="transfer",
-        # 操作種別 (コピー/移動) はキー自体で分岐し、パラメータに生の英語値を載せない。
         title=(
             f"i18n:transfer.notif_title_{payload.operation}"
             f"?count={len(payload.paths)}"
@@ -210,7 +207,6 @@ async def transfer_files(
         user_id=current_user.id,
     )
 
-    # 監査ログ: 操作内容 (転送元/転送先/パス/種別/競合解決方法) を証跡として記録。
     audit_record(
         db,
         AuditAction.TRANSFER_START,
@@ -234,7 +230,10 @@ async def transfer_files(
     dst_name = dst_server.name
 
     async def _run() -> None:
-        """バックグラウンド転送本体。独立した DB セッションで実行する。"""
+        """
+        EN: Background transfer worker executing job in an isolated database session.
+        JA: 独立したデータベースセッションで実行されるバックグラウンド転送ワーカー本体。
+        """
         async with AsyncSessionLocal() as session:
             try:
                 result = await transfer_service.execute_transfer_job(
@@ -247,7 +246,6 @@ async def transfer_files(
                     operation=payload.operation,
                     conflict_strategy=payload.conflict_strategy,
                 )
-                # 監査ログ: 実行結果 (成功/一部失敗/失敗 と件数・失敗対象名) を記録。
                 actor = await session.get(User, actor_id)
                 if result.failed and result.succeeded:
                     action = AuditAction.TRANSFER_PARTIAL
@@ -271,7 +269,7 @@ async def transfer_files(
                 )
                 await session.commit()
             except Exception as exc:  # noqa: BLE001
-                logger.exception("transfer job failed: %s", exc)  # noqa: F821
+                logger.exception("transfer job failed: %s", exc)
                 try:
                     await NotificationService.update(
                         session,
@@ -289,7 +287,7 @@ async def transfer_files(
                     )
                     await session.commit()
                 except Exception:  # noqa: BLE001
-                    logger.exception("transfer failure handling failed")  # noqa: F821
+                    logger.exception("transfer failure handling failed")
 
     background_tasks.add_task(_run)
     return {

@@ -1,14 +1,8 @@
 'use client'
+
 /**
- * TaskOverlay.tsx — タスク進捗ポップアップ本体
- *
- * [タスク②] タスクボタンをヘッダーに移動したため、
- * このコンポーネントはポップアップ本体のみを担当する。
- * フローティングボタン（旧: fixed bottom-5 right-5）は Header.tsx に移動。
- *
- * 外部から open/onClose を受け取る「制御コンポーネント」に変更。
- * 後方互換のため AppLayout 経由でも使えるよう、useTaskOverlay フックと
- * 組み合わせて使う設計にする。
+ * EN: Background task overlay popup and periodic polling hook for task state management.
+ * JA: バックグラウンドタスクの進捗ポップアップ表示および定期ポーリングフックを提供するコンポーネント。
  */
 import { useEffect, useState, useCallback, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -48,9 +42,8 @@ function isUrl(s: string): boolean {
   return s.startsWith('http://') || s.startsWith('https://')
 }
 
-// 改修③: バックエンドから "i18n:<key>?param=value&..." 形式で渡される
-// タスク詳細文字列をクライアント側の言語辞書で翻訳する。
-// (NotificationCenter.tsx の translateNotifText と同じ形式)
+// EN: Translates task details formatted as 'i18n:<key>?param=value' using client dictionary.
+// JA: 'i18n:<key>?param=value' 形式で渡されるタスク詳細をクライアント辞書で解決します。
 function translateI18nText(
   raw: string,
   t: (key: string, params?: Record<string, string | number>) => string,
@@ -89,8 +82,8 @@ interface Props {
 }
 
 /**
- * タスクポップアップ本体。
- * open/onClose/tasks は Header 側の useTaskPoller から受け取る。
+ * EN: TaskPopup renders the floating modal with progress bars and task statuses.
+ * JA: 各タスクの進捗バーと実行ステータスを表示するフローティングモーダルを描画します。
  */
 export function TaskPopup({ open, onClose, tasks }: Props) {
   const { t } = useI18n()
@@ -102,7 +95,8 @@ export function TaskPopup({ open, onClose, tasks }: Props) {
     if (task.detail === 'done')  return t('tasks.status_done')
     if (task.detail === 'error') return t('tasks.status_error')
     if (isUrl(task.detail)) return null
-    // 改修③: i18n キー形式は表示言語で翻訳してから表示する
+    // EN: Resolve parameterized i18n keys into current display language.
+    // JA: パラメータ付き i18n キーを表示言語で翻訳して表示。
     if (task.detail.startsWith('i18n:')) return translateI18nText(task.detail, t)
     return task.detail
   }
@@ -224,18 +218,16 @@ export function TaskPopup({ open, onClose, tasks }: Props) {
 }
 
 /**
- * 後方互換ラッパー。
- * AppLayout からの <TaskOverlay /> 呼び出しは不要になるが、
- * 移行期間の安全のため空コンポーネントとして残す。
- * タスクボタンとポップアップは Header.tsx が一元管理する。
+ * EN: Backward compatibility stub for TaskOverlay; controls are managed by Header.
+ * JA: TaskOverlay の後方互換ラッパー（ヘッダーで一元管理されるため空コンポーネントとして配置）。
  */
 export default function TaskOverlay() {
   return null
 }
 
 /**
- * タスクポーリングフック。
- * Header.tsx から使用し、タスク一覧と実行中件数を提供する。
+ * EN: Hook providing polling logic for active background tasks and running count.
+ * JA: 実行中のバックグラウンドタスク一覧および件数をポーリング取得するカスタムフック。
  */
 export function useTaskPoller() {
   const [tasks, setTasks] = useState<BgTask[]>([])

@@ -1,57 +1,6 @@
 """
-Minecraft サーバー制御の共通ヘルパー
-=====================================
-
-サーバー起動 / 停止 / 再起動 / 強制停止 / 強制再起動 を
-HTTP ルータ (routers/servers.py) とスケジューラ
-(services/scheduler_engine/task_handlers.py) の双方から
-**同一ロジック** で呼び出せるようにするための共通サービス層。
-
-設計目的
---------
-旧実装では、サーバー起動に必要な ``MinecraftProcess`` インスタンスの組み立て
-(EULA 確認 / Java 解決 / Forge / Fabric / Bedrock 切替 / server.properties 同期 /
-MinecraftManager への登録) が *HTTP ルータ内部にのみ存在* していたため、
-スケジューラ経由でサーバー起動タスクを実行しても、
-
-    proc = MinecraftManager.get(server_id)   # → None (まだ作られていない)
-    if not proc: return "server_not_found"
-
-で silent failure になっていた。
-
-本モジュールは、その「プロセスを用意して MinecraftManager に登録する」処理を
-1 ヶ所に集約する。HTTP ルータ・スケジューラの双方は本モジュールを呼ぶだけで、
-同じ前提・同じ副作用でサーバー制御を実行できる。
-
-公開関数
---------
-- ``ensure_minecraft_process(db, server_id)`` :
-      DB レコードを引き、未登録なら適切な MinecraftProcess サブクラスを生成して
-      MinecraftManager に登録した上で、(proc, server, reason) を返す。
-      実体作成に失敗した場合 proc は None で reason に理由文字列を入れる。
-
-- ``perform_server_start / stop / restart / force_stop / force_restart`` :
-      スケジューラタスクハンドラから呼ぶための高水準 API。
-      DB の MinecraftServer.status を更新し、監査ログを残し、
-      成功 / 失敗 / no-op を区別した ``ServerControlResult`` を返す。
-
-戻り値設計
-----------
-``ServerControlResult`` は dataclass。
-
-- ``ok``       : True なら成功
-- ``skipped``  : True なら no-op (例: 既に起動中・既に停止中)
-- ``message``  : 英字キー (例: "started" / "already_running")。i18n キーへ写像可能。
-- ``detail``   : 追加メタ (server_id / status 等)
-
-ハンドラ層は ``TaskExecResult(ok=..., skipped=..., message=..., detail=...)``
-にそのまま転記できる構造になっている。
-
-セキュリティ
-------------
-本モジュールは認証情報 (token / password) を扱わない。
-監査ログ書き込みは省略可能 (``user`` が None なら audit_log を残さない)。
-履歴・通知へ流す詳細は server_id / server_name / status / exit_status 等のみ。
+EN: Minecraft server lifecycle operations controller handling start, stop, restart, and force-kill.
+JA: 起動、停止、再起動、および強制停止を統括する Minecraft サーバーライフサイクル操作コントローラー。
 """
 
 from __future__ import annotations
@@ -69,7 +18,7 @@ from sqlalchemy import select
 
 from services.java_manager import resolve_java_for_server
 
-# [改修①-2] 起動ファイル名の正規化と実在判定は単一ソース (launch_command) を使う。
+# 起動ファイル名の正規化と実在判定は単一ソース (launch_command) を使う。
 from services.launch_command import _bedrock_default_exe, launch_file_exists
 from services.minecraft import (
     BedrockProcess,
@@ -102,10 +51,9 @@ def _dir_exists(server: MinecraftServer) -> bool:
 
 
 def _check_jar_ready(server: MinecraftServer) -> bool:
-    """実行ファイルが揃っているかの簡易チェック。
-    routers/servers.py の同名関数と互換。完全な再実装は避け、最低限の確認のみ行う。
-    Forge / Fabric の細部チェックは MinecraftProcess.start() 側でも行うので、
-    ここでは「ディレクトリと jar (or run.sh / unix_args.txt) のどれかがある」程度で十分。
+    """
+    EN: Verify that server executable or launcher files are present before process startup.
+    JA: プロセス起動前にサーバー実行ファイルまたはランチャー構成が存在するか検査する。
     """
     import glob
     import platform
@@ -120,8 +68,8 @@ def _check_jar_ready(server: MinecraftServer) -> bool:
         # 起動可能チェック自体を False に倒して UI 側で開始不可とする。
         if is_termux():
             return False
-        # [改修①] 起動ファイル名 (launch_file) 指定時はその存在を確認する。
-        # [改修①-2] 実在判定ロジックを単一ソース (launch_file_exists) に統一。
+        # 起動ファイル名 (launch_file) 指定時はその存在を確認する。
+        # 実在判定ロジックを単一ソース (launch_file_exists) に統一。
         # 未指定時は OS 既定の実行ファイル名 (従来挙動) で判定する。
         return launch_file_exists(
             server.directory,
@@ -151,8 +99,8 @@ def _check_jar_ready(server: MinecraftServer) -> bool:
             server.jar_file,
         )
 
-    # [改修①] 起動ファイル名 (launch_file) 優先で実在確認する。
-    # [改修①-2] 実在判定ロジックを単一ソース (launch_file_exists) に統一。
+    # 起動ファイル名 (launch_file) 優先で実在確認する。
+    # 実在判定ロジックを単一ソース (launch_file_exists) に統一。
     return launch_file_exists(
         server.directory,
         server.server_type,
@@ -161,24 +109,21 @@ def _check_jar_ready(server: MinecraftServer) -> bool:
     )
 
 
-# [改修①] 旧来のローカル実装は廃止し、services/server_properties.py の
+# 旧来のローカル実装は廃止し、services/server_properties.py の
 # 集約実装へ委譲する (Java だけでなく Bedrock の server-portv6 にも対応し、
 # ファイルが存在しない場合は作成しない = 従来挙動を維持)。
 from services.server_properties import sync_server_properties as _sync_props_impl  # noqa: E402
 
 
 def _sync_server_properties(server_dir: str, port: int) -> None:
-    """server.properties の server-port / query.port (Bedrock は server-portv6) を
-    書き換える薄いラッパー。
-
-    スケジューラ経由の起動では「既に存在する server.properties だけを更新する」
-    従来挙動を保つため create=False で委譲する
-    (新規作成が必要な経路は routers/servers.py 側で create=True を使う)。
+    """
+    EN: Synchronize network port settings between database record and server.properties file.
+    JA: データベース登録値と server.properties ファイル間のネットワークポート設定を同期する。
     """
 
     class _ServerShim:
-        # [改修④] port_secondary を追加 (シム経由では未設定=None → 従来挙動を維持)。
-        # [今回改修] mc_version を追加 (Java 版 MOTD の保存形式エンコード判定用)。
+        # port_secondary を追加 (シム経由では未設定=None → 従来挙動を維持)。
+        # mc_version を追加 (Java 版 MOTD の保存形式エンコード判定用)。
         __slots__ = ("directory", "port", "server_type", "motd", "name", "port_secondary", "mc_version")
 
         def __init__(self, directory: str, port: int):
@@ -203,11 +148,12 @@ def _sync_server_properties(server_dir: str, port: int) -> None:
 # サーバー → MinecraftProcess インスタンスの生成 / 取得
 # ---------------------------------------------------------------------------
 async def _build_process_for(server: MinecraftServer) -> MinecraftProcess:
-    """``MinecraftServer`` レコードから適切なサブクラスのプロセスを new する。
-    router の start_server() と整合する構成。
+    """
+    EN: Instantiate appropriate MinecraftProcess subclass instance based on server platform type.
+    JA: サーバープラットフォーム種別に応じた適切な MinecraftProcess サブクラスインスタンスを生成する。
     """
     if server.server_type == "bedrock":
-        # [改修①] サーバー単位の起動ファイル名を Bedrock プロセスへ渡す。
+        # サーバー単位の起動ファイル名を Bedrock プロセスへ渡す。
         return BedrockProcess(
             server_id=server.id,
             server_dir=server.directory,
@@ -216,7 +162,7 @@ async def _build_process_for(server: MinecraftServer) -> MinecraftProcess:
 
     java_path = await resolve_java_for_server(server)
 
-    # [改修①-2] 起動ファイル名を全タイプのプロセスへ統一的に渡すため共通化。
+    # 起動ファイル名を全タイプのプロセスへ統一的に渡すため共通化。
     launch_file = (getattr(server, "launch_file", "") or "").strip()
 
     if server.server_type == "forge":
@@ -231,10 +177,7 @@ async def _build_process_for(server: MinecraftServer) -> MinecraftProcess:
             jvm_args=server.jvm_args,
         )
     if server.server_type == "neoforge":
-        # [改修①-2] バグ修正: 旧実装は NeoForge を汎用 MinecraftProcess で生成していたため、
-        # argfile (libraries/net/neoforged/...) / run.sh 経由の起動が一切使われず、
-        # 常に `-jar <jar_file>` で起動されていた (プレビューとの食い違いの一因)。
-        # HTTP ルータ (routers/servers.py) と同じ NeoForgeProcess を使うよう統一する。
+        # NeoForge は argfile / run.sh 経由の起動に対応するため専用の NeoForgeProcess を生成する。
         return NeoForgeProcess(
             server_id=server.id,
             server_dir=server.directory,
@@ -260,9 +203,7 @@ async def _build_process_for(server: MinecraftServer) -> MinecraftProcess:
         server_id=server.id,
         server_dir=server.directory,
         jar_file=server.jar_file,
-        # [改修①-2] バグ修正: 旧実装は Vanilla/Paper の MinecraftProcess に
-        # launch_file を渡していなかったため、スケジューラ経由の起動では
-        # 設定された起動ファイル名が無視されて常に jar_file で起動されていた。
+        # 起動ファイル名 (launch_file) を明示的に指定して起動する。
         launch_file=launch_file,
         java_path=java_path,
         min_mem=server.min_memory,
@@ -314,7 +255,7 @@ async def ensure_minecraft_process(
     if not server.eula_accepted and (server.server_type or "").lower() not in ("velocity", "bungeecord"):
         return None, server, "eula_not_accepted"
     if not _check_jar_ready(server):
-        # [改修①-2] ユーザーへ原因を正確に伝えるため、
+        # ユーザーへ原因を正確に伝えるため、
         # 「設定された起動ファイル名が実在しない」ケースを区別する。
         # (Forge/NeoForge は argfile / run.sh があれば jar 不在でも起動可能なため、
         #  ここに到達した時点で起動手段が存在しない = ファイル未配置が原因)
@@ -323,7 +264,7 @@ async def ensure_minecraft_process(
             return None, server, "launch_file_not_found"
         return None, server, "jar_not_ready"
 
-    # [改修①] 起動直前ポート同期。
+    # 起動直前ポート同期。
     # server レコードが完全に手元にあるため server_type まで正確に反映できる
     # 集約実装を直接呼ぶ (Bedrock も server-port / server-portv6 を同期)。
     if server.directory:
@@ -422,7 +363,10 @@ async def perform_server_stop(db: Any, server_id: str) -> ServerControlResult:
 
 
 async def perform_server_restart(db: Any, server_id: str) -> ServerControlResult:
-    """サーバー再起動。 stop → start。プロセス未登録でも起動できる。"""
+    """
+    EN: Execute graceful server restart workflow awaiting clean shutdown prior to launching process.
+    JA: プロセス再起動前に正常停止の完了を待機してサーバー再起動ワークフローを実行する。
+    """
     # まず起動可能性を確認 (EULA / jar / dir)
     proc, server, reason = await ensure_minecraft_process(db, server_id, require_startable=True)
     if not proc:
@@ -460,7 +404,10 @@ async def perform_server_restart(db: Any, server_id: str) -> ServerControlResult
 
 
 async def perform_server_force_stop(db: Any, server_id: str) -> ServerControlResult:
-    """強制停止 (SIGKILL 相当)。プロセスが無ければ no-op success。"""
+    """
+    EN: Execute immediate force-kill terminating process forcefully (SIGKILL equivalent).
+    JA: プロセスを即座に強制終了する（SIGKILL 相当の強制停止）。
+    """
     proc, server, reason = await ensure_minecraft_process(db, server_id, require_startable=False)
     if not server:
         return ServerControlResult(ok=False, message=reason or "server_not_found", detail={"server_id": server_id})
@@ -492,7 +439,10 @@ async def perform_server_force_stop(db: Any, server_id: str) -> ServerControlRes
 
 
 async def perform_server_force_restart(db: Any, server_id: str) -> ServerControlResult:
-    """強制再起動: force_kill → start。プロセス未登録でも起動できる。"""
+    """
+    EN: Execute force-restart workflow terminating process immediately followed by clean startup.
+    JA: プロセスを強制終了した直後に新規起動を行う強制再起動ワークフローを実行する。
+    """
     proc, server, reason = await ensure_minecraft_process(db, server_id, require_startable=True)
     if not proc:
         return ServerControlResult(ok=False, message=reason or "server_not_found", detail={"server_id": server_id})

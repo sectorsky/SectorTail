@@ -1,19 +1,10 @@
-"""Metrics router
+"""
+EN: Minecraft server metrics and telemetry analytics router.
+JA: Minecraftサーバーのメトリクスおよびテレメトリ分析ルーター。
 
-[Phase0 維持 + 今回拡張: 監査 Phase1 / ダッシュボード改修1, 2, 4, 5, 6, 7]
-  - GET /api/metrics/{server_id}          : 時系列 (Phase0 契約を維持しつつ拡張指標を返す)
-  - GET /api/metrics/{server_id}/summary  : [新設] 期間集計 (avg/min/max/p95/latest/
-                                            サンプル数/欠測数/欠測率/最終収集時刻/粒度) と
-                                            稼働率 (サンプル間隔ベース) を返す (改修1, 6)。
-  - GET /api/metrics/{server_id}/capabilities : [新設] エディション×プラットフォームの
-                                            計測能力 (supported/reason) を返す (改修2,3,4,5)。
-  - GET /api/metrics/capabilities/platform    : [新設] サーバー非依存のプラットフォーム能力。
-  - GET /api/metrics/summary                  : [新設] 全サーバーの最新状態サマリー。
-                                            サーバースコープ権限を超える情報は返さない (改修7)。
-
-閾値 (サーバーサマリーの閾値超過判定・FE の閾値ライン表示) は app_settings で変更可能:
-  metrics_threshold_cpu_percent (既定 90) / metrics_threshold_memory_mb (既定 0=無効) /
-  metrics_threshold_tps (既定 18) / metrics_threshold_mspt (既定 50)
+Provides REST endpoints for time-series telemetry data querying, summary rollups,
+platform and edition probe capabilities, cross-server organization overviews,
+player presence analytics, correlation events, and statistical anomaly detection.
 """
 
 from datetime import datetime, timedelta, timezone
@@ -62,9 +53,10 @@ router = APIRouter()
 MAX_HOURS = 24 * 366
 MAX_LIMIT = 10000
 DEFAULT_LIMIT = 2000
-# 現時点でサポートする粒度。集計粒度 (5m/1h/1d) は後続フェーズで追加する。
+# サポートする基本データ粒度 (raw)。
 SUPPORTED_GRANULARITIES = ("raw",)
-# [今回追加] サマリー集計に読み込む最大サンプル数。超過時は truncated=True を返す。
+# EN: Maximum sample budget loaded for summary aggregation; sets truncated=True when exceeded.
+# JA: サマリー集計に読み込む最大サンプル数。超過時は truncated=True を返す。
 SUMMARY_MAX_SAMPLES = 100000
 
 
@@ -77,9 +69,8 @@ def validate_metrics_query(
     offset: int,
 ) -> None:
     """
-    GET /api/metrics/{server_id} の入力検証。
-    不正な入力は 422 と i18n キー付きの detail で拒否する。
-    純粋関数として切り出し、単体テストから直接検証できるようにする。
+    EN: Validate query parameters for metrics endpoint and raise HTTP 422 with i18n keys on violation.
+    JA: メトリクス照会エンドポイントのクエリパラメータを検証し、違反時はHTTP 422とi18nキーを送出する。
     """
     if granularity not in SUPPORTED_GRANULARITIES:
         raise HTTPException(
@@ -107,17 +98,24 @@ def validate_summary_query(
     start: Optional[datetime],
     end: Optional[datetime],
 ) -> None:
-    """[今回追加] サマリー系エンドポイントの期間検証 (粒度/ページングは固定)。"""
+    """
+    EN: Validate time window parameters for summary and analytics endpoints.
+    JA: サマリーおよび分析エンドポイントの時間枠パラメータを検証する。
+    """
     validate_metrics_query(hours, start, end, "raw", 1, 0)
 
 
-# [第3回追加: 改修4] カスタム期間の境界検証 (サマリー/ヒートマップ/比較で共有)。
+# EN: Custom time range validation (shared across summary, heatmap, compare).
+# JA: カスタム期間の境界検証（サマリー、ヒートマップ、比較で共有）。
 MAX_RANGE_DAYS = 366
 MAX_FUTURE_SKEW_SECONDS = 300
 
 
 def validate_custom_range(since: datetime, until: datetime) -> None:
-    """カスタム期間の境界検証。空期間/未来期間/期間超過を 422 で拒否する。"""
+    """
+    EN: Validate custom start/end time boundaries and reject future, empty, or oversized spans.
+    JA: カスタム開始・終了日時の境界を検証し、未来時刻、空期間、または許容超過期間を拒否する。
+    """
     now = datetime.now(timezone.utc)
     if until <= since:
         raise HTTPException(status_code=422, detail="i18n:metrics.invalid_range")
@@ -131,7 +129,10 @@ def validate_custom_range(since: datetime, until: datetime) -> None:
 
 
 def _as_utc(dt: Optional[datetime]) -> Optional[datetime]:
-    """SQLite が返す naive datetime を UTC 付きへ正規化する (表示変換は行わない)。"""
+    """
+    EN: Normalize naive datetime (e.g., from SQLite) to explicit UTC timezone.
+    JA: SQLite等から返されるnaiveなdatetimeを明示的なUTCタイムゾーン付きオブジェクトに正規化する。
+    """
     if dt is None:
         return None
     if dt.tzinfo is None:
@@ -172,7 +173,7 @@ async def _fetch_samples(
 
 
 # ──────────────────────────────────────────────────────────────
-# [今回追加: 改修7] 全サーバー最新状態サマリー
+# 全サーバー最新状態サマリー
 #   /{server_id} より先に宣言し、パス競合を回避する。
 # ──────────────────────────────────────────────────────────────
 @router.get("/summary", response_model=List[ServerSummaryItemOut])
@@ -265,18 +266,17 @@ async def get_all_server_summaries(
 
 
 # ──────────────────────────────────────────────────────────────
-# [第8回追加: 監査 F-41] 組織横断サマリー (権限スコープ・存在秘匿)
+# EN: Organization-wide metrics summary scoped by permission.
+# JA: 権限スコープに基づく組織横断メトリクスサマリー。
 # ──────────────────────────────────────────────────────────────
 @router.get("/organization/summary", response_model=OrgSummaryOut)
 async def get_organization_summary(
     *, db: DbSession,
     current_user: Annotated[User, Depends(require_permission("menu.metrics.read"))],
 ):
-    """権限を持つサーバーのみを対象にした組織横断メトリクス集計を返す。
-
-    - ロール×サーバースコープ (filter_metrics_readable) の二重評価で
-      閲覧権限の無いサーバーを完全に除外・秘匿する。
-    - 総同時接続数、全体稼働率、メモリ総量、CPU 平均等を算出して提供。
+    """
+    EN: Return cross-server metrics summary across all servers permitted for current user.
+    JA: 現在のユーザーに権限があるサーバーのみを対象にした組織横断メトリクス集計を返す。
     """
     servers = (await db.execute(select(MinecraftServer))).scalars().all()
     server_ids = [s.id for s in servers]
@@ -359,7 +359,7 @@ async def get_organization_summary(
 
 
 # ──────────────────────────────────────────────────────────────
-# [今回追加: 改修2,3,4,5] 計測能力情報 (プラットフォーム共通)
+# 計測能力情報 (プラットフォーム共通)
 # ──────────────────────────────────────────────────────────────
 @router.get("/capabilities/platform", response_model=MetricsCapabilitiesOut)
 async def get_platform_capabilities(*, current_user: CurrentUser):
@@ -374,7 +374,7 @@ async def get_platform_capabilities(*, current_user: CurrentUser):
 
 
 # ──────────────────────────────────────────────────────────────
-# [今回追加: 改修1, 6] 期間集計サマリー + 稼働率
+# 期間集計サマリー + 稼働率
 # ──────────────────────────────────────────────────────────────
 @router.get("/{server_id}/summary", response_model=MetricsSummaryOut)
 async def get_metrics_summary(
@@ -390,7 +390,7 @@ async def get_metrics_summary(
 
     interval = max(1, await get_app_setting_int("metrics_interval_seconds", 10))
 
-    # [TSK-04] SQL 集約化: 指標別の avg/min/max/measured_count/total は
+    # SQL 集約化: 指標別の avg/min/max/measured_count/total は
     # func.avg / func.min / func.max / func.count を DB 側で実行し、
     # 最大10万行を ORM オブジェクトとしてメモリ展開する全行取得を廃止した。
     # SQLite (Termux/Ubuntu 既定) と他 DB の双方で動く SQLAlchemy 抽象 API のみ使用。
@@ -476,10 +476,9 @@ async def _aggregate_data_quality(
     until: datetime,
     truncated: bool,
 ) -> dict:
-    """[TSK-04] データ品質を SQL の GROUP BY 集計で返す (全行展開を回避)。
-
-    collection_status ごとの件数と最終収集時刻のみを DB から取得し、
-    metrics_analysis.compute_data_quality と同一のキー構成を組み立てる。
+    """
+    EN: Compute telemetry data quality statistics via SQL GROUP BY aggregation without loading all rows.
+    JA: 全行をメモリ展開せずにSQLのGROUP BY集計を用いてテレメトリデータ品質統計を算出する。
     """
     stmt = (
         select(ServerMetric.collection_status, func.count(ServerMetric.id))
@@ -526,14 +525,9 @@ async def _aggregate_heatmap_sql(
     until: datetime,
     field: str,
 ) -> dict:
-    """[TSK-04] 曜日×時間ヒートマップを SQL の GROUP BY 集計で返す。
-
-    metrics_heatmap.compute_heatmap と同一の戻り値構造を DB 集計のみで組み立てる。
-    - セル集計: extract('dow') / extract('hour') で GROUP BY し
-      func.avg / func.max / func.min / func.count を取得 (7×24=最大168行)。
-    - 曜日は SQL 標準の dow (日曜=0) を Python の weekday (月曜=0) へ正規化。
-    - measured/missing は対象指標の count / NULL 件数で算出。
-    SQLAlchemy 抽象 API (extract / func) のみ使用し、DB 方言の生 SQL は書かない。
+    """
+    EN: Aggregate day-of-week by hour heatmap grid via SQL queries directly in the database.
+    JA: 曜日×時間のヒートマップグリッドをデータベース内のSQLクエリで直接集計する。
     """
     if field not in metrics_heatmap.HEATMAP_FIELDS:
         field = "player_count"
@@ -607,7 +601,7 @@ async def _aggregate_heatmap_sql(
 
 
 # ──────────────────────────────────────────────────────────────
-# [今回追加: 改修2,3,4,5] サーバー個別の計測能力情報
+# サーバー個別の計測能力情報
 # ──────────────────────────────────────────────────────────────
 @router.get("/{server_id}/capabilities", response_model=MetricsCapabilitiesOut)
 async def get_server_capabilities(
@@ -618,15 +612,14 @@ async def get_server_capabilities(
     server = (await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))).scalars().first()
     if server is None:
         raise HTTPException(status_code=404, detail="i18n:api.servers.not_found")
-    # [第7回追加: F-14/F-16] RCON / JMX 連携の設定有無を能力情報へ反映する。
-    # [TSK-06] RCON 解決は DB 値優先 (server レコードを渡す)。
+    # EN: Reflect RCON and JMX integration status in capability metadata.
+    # JA: RCONおよびJMX連携の設定状態を能力メタデータへ反映する。
     from services.metrics_service import resolve_jmx_url, resolve_rcon_config
 
     rcon_cfg = await resolve_rcon_config(getattr(server, "directory", "") or "", server=server)
     jmx_url = await resolve_jmx_url(server_id)
-    # [TSK-05] JMX 未設定時のローカル計測 (jcmd) 利用可否を能力情報へ反映する。
-    # Bedrock は JVM を持たないため対象外。jcmd が解決できれば稼働中でなくても
-    # 「利用可能な能力」として supported=true とする (停止中の表示は not_measured)。
+    # EN: Reflect jcmd local probe capability when JMX is unconfigured (Java servers only).
+    # JA: JMX未設定時のjcmdローカル計測能力を反映する（Javaサーバーのみ対象）。
     from services.metrics_probe import jcmd_local_available
     from services.minecraft import MinecraftManager
 
@@ -651,7 +644,7 @@ async def get_server_capabilities(
 
 
 # ──────────────────────────────────────────────────────────────
-# [第3回追加: 改修3] 複数サーバー比較
+# 複数サーバー比較
 #   /{server_id} より先に宣言し、パス競合を回避する。
 #   権限の無いサーバーは series に含めず excluded_servers で件数のみ示す。
 # ──────────────────────────────────────────────────────────────
@@ -721,7 +714,7 @@ async def compare_metrics(
 
 
 # ──────────────────────────────────────────────────────────────
-# [第3回追加: 改修2] 曜日×時間ヒートマップ (UTC バケット)
+# 曜日×時間ヒートマップ (UTC バケット)
 # ──────────────────────────────────────────────────────────────
 @router.get("/{server_id}/heatmap", response_model=HeatmapOut)
 async def get_metrics_heatmap(
@@ -736,7 +729,7 @@ async def get_metrics_heatmap(
     validate_summary_query(hours, start, end)
     since, until = _resolve_range(hours, start, end)
     validate_custom_range(since, until)
-    # [TSK-04] SQL 集約化: 曜日×時間のセル集計 (avg/max/min/count) を
+    # SQL 集約化: 曜日×時間のセル集計 (avg/max/min/count) を
     # extract('dow') / extract('hour') の GROUP BY で DB 側に実行させ、
     # 最大10万行の全行展開を廃止した。extract() は SQLAlchemy の抽象関数で、
     # SQLite では strftime、PostgreSQL では EXTRACT へ自動変換されるため
@@ -757,7 +750,7 @@ async def get_metrics_heatmap(
 
 
 # ──────────────────────────────────────────────────────────────
-# [第3回追加: 改修1] プレイヤー分析
+# プレイヤー分析
 # ──────────────────────────────────────────────────────────────
 @router.get("/{server_id}/player-analysis", response_model=PlayerAnalysisOut)
 async def get_player_analysis(
@@ -785,7 +778,8 @@ async def get_player_analysis(
 
 
 # ──────────────────────────────────────────────────────────────
-# [第8回追加: 監査 F-17/F-42] プレイヤー詳細分析 設定 & ソルト管理 API
+# EN: Player presence detail analytics settings and salt management.
+# JA: プレイヤー詳細分析設定およびソルト管理API。
 # ──────────────────────────────────────────────────────────────
 @router.get("/{server_id}/player-analysis/settings", response_model=PlayerDetailSettingsOut)
 async def get_player_analysis_settings(
@@ -793,7 +787,10 @@ async def get_player_analysis_settings(
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.metrics.read"))],
 ):
-    """プレイヤー詳細分析 (ハッシュ収集) の有効状態および保持設定を返す。"""
+    """
+    EN: Return current status and retention settings for hashed player presence analytics.
+    JA: ハッシュ化プレイヤー詳細分析の有効状態および保持設定を取得する。
+    """
     enabled = await player_presence.is_detail_enabled(db, server_id)
     server = (await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))).scalar_one_or_none()
     default_days = await get_app_setting_int("metrics_retention_days_default", 30)
@@ -816,7 +813,10 @@ async def update_player_analysis_settings(
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.metrics.write"))],
 ):
-    """プレイヤー詳細分析 (ハッシュ収集) の有効/無効を更新する (管理権限必須・監査記録)。"""
+    """
+    EN: Update enable status and retention policy for hashed player analytics (admin audit required).
+    JA: ハッシュ化プレイヤー詳細分析の有効・無効および保持期間を更新する（管理者権限・監査必須）。
+    """
     await player_presence.set_detail_enabled(db, server_id, payload.enabled)
     await audit_service.log_action(
         db=db,
@@ -846,7 +846,10 @@ async def rotate_player_salt(
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.metrics.write"))],
 ):
-    """ソルトを即時再生成し、過去の全履歴を元のプレイヤー名と永久照合不能にする (即時匿名化・リセット)。"""
+    """
+    EN: Immediately rotate anonymization salt, permanently breaking linkage to past player identities.
+    JA: 匿名化ソルトを即時再生成し、過去の全ログと元のプレイヤー名との照合を永久に遮断する。
+    """
     await player_presence.rotate_salt(db, server_id)
     await audit_service.log_action(
         db=db,
@@ -871,8 +874,8 @@ async def rotate_player_salt(
 
 
 # ──────────────────────────────────────────────────────────────
-# [第4回追加: 監査 Phase2 / 改修6] メトリクス相関イベント API
-#   /{server_id} より先に宣言し、パス競合を回避する。
+# EN: Server metrics correlation events endpoint (declared prior to /{server_id} to avoid route conflicts).
+# JA: メトリクス相関イベントエンドポイント（パス競合防止のため /{server_id} より前に宣言）。
 # ──────────────────────────────────────────────────────────────
 @router.get("/{server_id}/events", response_model=MetricsEventsResponse)
 async def get_metric_events(
@@ -884,11 +887,9 @@ async def get_metric_events(
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.metrics.read"))],
 ):
-    """起動 / 停止 / クラッシュ / バックアップ / リストア / スケジューラー /
-    監査イベントを期間指定で返す (グラフのイベントマーカー用)。
-
-    イベント時刻は UTC 保存のものを ISO (+00:00) で返し、表示タイムゾーンへの
-    変換はフロントエンド (Intl) で行う (改修6: UTC 保存・ユーザー TZ 表示)。
+    """
+    EN: Query server lifecycle, backup, maintenance, and audit events within the specified time span.
+    JA: 指定期間内のサーバーライフサイクル、バックアップ、保守、および監査イベントを取得する。
     """
     from models import AuditLog, ServerMetricEvent
     from services.alert_events import EVT_AUDIT, serialize_event
@@ -972,10 +973,14 @@ async def get_metric_events(
 
 
 # ──────────────────────────────────────────────────────────────
-# 時系列 API (Phase0 契約。拡張指標カラムも MetricOut 経由で返す)
+# EN: Time-series metrics endpoints with extended metrics columns.
+# JA: 拡張指標カラムを含む時系列メトリクスエンドポイント。
 # ──────────────────────────────────────────────────────────────
 def _encode_cursor(dt: Optional[datetime], row_id: int) -> Optional[str]:
-    """[改修2] カーソル = "<epoch_ms>:<id>" を URL 安全 base64 で符号化。"""
+    """
+    EN: Encode timestamp and row ID into a URL-safe base64 pagination cursor string.
+    JA: タイムスタンプと行IDをURLセーフなBase64文字列のページネーションカーソルにエンコードする。
+    """
     if dt is None:
         return None
     import base64
@@ -987,7 +992,10 @@ def _encode_cursor(dt: Optional[datetime], row_id: int) -> Optional[str]:
 
 
 def _decode_cursor(raw: Optional[str]):
-    """カーソルを復号する。不正な形式は 422。"""
+    """
+    EN: Decode URL-safe base64 cursor into timestamp and row ID tuple, raising HTTP 422 if invalid.
+    JA: URLセーフなBase64カーソルをタイムスタンプと行IDのタプルに復号し、不正な場合はHTTP 422を送出する。
+    """
     if not raw:
         return None
     import base64
@@ -1016,10 +1024,9 @@ async def get_metrics(
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.metrics.read"))],
 ):
-    """[第5回改修2] ページング (cursor 優先 / offset 後方互換) + ソート方向。
-
-    レスポンスに next_cursor / 返却件数 / 総件数 / 粒度 / 集計範囲を含める。
-    cursor 指定時はキーセットページング (OFFSET 不要で大量データでも一定速度)。
+    """
+    EN: Return paginated time-series metrics samples supporting cursor or offset pagination.
+    JA: カーソルまたはオフセット方式によるページネーションをサポートする時系列メトリクスを返す。
     """
     validate_metrics_query(hours, start, end, granularity, limit, offset)
     if sort not in ("asc", "desc"):
@@ -1081,7 +1088,8 @@ async def get_metrics(
 
 
 # ──────────────────────────────────────────────────────────────
-# [第8回追加: 監査 F-30] 統計的異常検知・ボリンジャーバンド API
+# EN: Statistical anomaly detection and Bollinger bands endpoints.
+# JA: 統計的異常検知およびボリンジャーバンドエンドポイント。
 # ──────────────────────────────────────────────────────────────
 @router.get("/{server_id}/anomalies", response_model=AnomalyDetectionResponseOut)
 async def get_server_anomalies(
@@ -1093,11 +1101,9 @@ async def get_server_anomalies(
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.metrics.read"))],
 ):
-    """指定サーバー・指定指標に対する統計的異常およびボリンジャーバンドを算出する。
-
-    - 過去データから移動平均・標準偏差を算出し、3-sigma / Zスコア外れ値を検出。
-    - sensitivity: low (3.5σ) / medium (3.0σ) / high (2.0σ)。
-    - null や非稼働期間のサンプルは除外して誤検知を防止。
+    """
+    EN: Detect statistical metric anomalies and Bollinger bands using moving average and standard deviation.
+    JA: 移動平均および標準偏差を用いて統計的メトリクス異常値とボリンジャーバンドを算出する。
     """
     srv = (await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))).scalars().first()
     if not srv:

@@ -1,3 +1,8 @@
+/**
+ * EN: Custom hook handling file operations including creation, deletion, renaming, archiving, and extraction.
+ * JA: ファイルの作成、削除、改名、アーカイブ圧縮、および解凍操作を処理するカスタムフック。
+ */
+
 import { useState, useCallback } from 'react'
 import { fileApi } from '@/lib/api'
 import toast from 'react-hot-toast'
@@ -31,7 +36,7 @@ export function useFileOperations(
     }
   }
 
-  // [F-002] 単体ファイルの直接ダウンロード: 短命・ワンタイムのチケットを発行してから
+  //  単体ファイルの直接ダウンロード: 短命・ワンタイムのチケットを発行してから
   // ブラウザを直接遷移させる。axios blob 方式では大容量ファイルでメモリ負荷が高く、
   // URL クエリに JWT を載せる旧方式は漏えいリスクがあるため廃止。
   const handleDownload = async (path: string) => {
@@ -44,7 +49,7 @@ export function useFileOperations(
   }
 
   const handleBatchDownload = async (paths: string[]) => {
-    // [F-002] 単体ファイルはチケット方式のブラウザ直接遷移に切り替え (blob 不使用)。
+    //  単体ファイルはチケット方式のブラウザ直接遷移に切り替え (blob 不使用)。
     // 複数ファイル / ディレクトリは従来通りサーバー側で zip 化して blob 取得する。
     if (paths.length === 1) {
       await handleDownload(paths[0])
@@ -126,17 +131,8 @@ export function useFileOperations(
   }
 
   /**
-   * [改修①] 選択中の複数アーカイブを一括解凍する。
-   *
-   * バックエンドの `/files/{server_id}/extract` は 1 ファイル 1 リクエスト
-   * 前提のため、フロント側で逐次呼び出す。並列化しないのは、
-   *   ・大きな ZIP を同時展開するとディスク I/O が飽和する
-   *   ・Termux など弱いホストで OOM を誘発する可能性がある
-   * ため。1 件でも失敗した場合は完了トーストを失敗扱いにしつつ、
-   * 途中まで解凍された分は反映するため refresh() は必ず呼ぶ。
-   *
-   * 呼び出し元は「全パスが解凍可能拡張子であること」を areAllExtractable()
-   * で保証済みだが、防御的にここでも空チェックを行う。
+   * EN: Sequentially extract multiple selected archives to prevent disk I/O saturation and OOM on constrained hosts.
+   * JA: 低リソース環境でのI/O飽和やメモリ不足を防ぐため、選択中の複数アーカイブを逐次解凍する。
    */
   const handleBatchExtract = async (paths: string[]) => {
     if (!paths || paths.length === 0) return

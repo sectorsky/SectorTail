@@ -1,8 +1,6 @@
 """
-Cron 式の検証 / 解析 / 次回実行予定算出。
-
-croniter が利用可能ならそれを使い、無ければ APScheduler の CronTrigger で
-get_next_fire_time を繰り返し呼ぶフォールバックを使う。
+EN: Cron expression validation, parsing, next execution calculation, and GUI field conversion.
+JA: Cron式の妥当性検証、構文解析、次回実行予定の算出、およびGUIフィールド相互変換ユーティリティ。
 """
 
 from __future__ import annotations
@@ -33,7 +31,10 @@ _DAY_NAMES = {
 
 
 def _normalize_cron_expr(expr: str) -> str:
-    """L (月末) などの拡張記号を、サポート外なら一般形に置換する。"""
+    """
+    EN: Normalize cron expression substituting unsupported extended tokens with standard forms.
+    JA: 未サポートの拡張記号を標準形式に置換してCron式を正規化する。
+    """
     if not expr:
         return "0 3 * * *"
     parts = expr.strip().split()
@@ -47,7 +48,10 @@ def _normalize_cron_expr(expr: str) -> str:
 
 
 def validate_cron(expr: str) -> tuple[bool, Optional[str]]:
-    """Cron 式の妥当性を検証する。OK の場合 (True, None)、NG の場合 (False, reason)。"""
+    """
+    EN: Validate syntax and semantics of a cron expression string.
+    JA: Cron式文字列の構文および意味論的妥当性を検証する。
+    """
     expr = (expr or "").strip()
     if not expr:
         return False, "empty"
@@ -71,7 +75,10 @@ def validate_cron(expr: str) -> tuple[bool, Optional[str]]:
 
 
 def next_runs_for_schedule(schedule: dict, count: int = 5, base: Optional[datetime] = None) -> list[str]:
-    """ScheduleSpec.to_dict() から次回実行予定を ISO8601 (UTC) 文字列で count 件返す。"""
+    """
+    EN: Calculate list of upcoming execution timestamps in ISO 8601 format for a schedule specification.
+    JA: スケジュール仕様に対して次回以降の実行予定時刻一覧をISO 8601形式で算出する。
+    """
     base = base or datetime.now(timezone.utc)
     kind = schedule.get("kind", "cron")
     results: list[str] = []
@@ -138,15 +145,9 @@ def _parse_iso(value: str) -> Optional[datetime]:
 
 
 def parse_cron_to_fields(cron_expr: str, seconds: str = "0", year: str = "*") -> dict[str, Any]:
-    """Cron 式を GUI ビルダー用の 7 フィールド構造へ変換する。
-
-    各フィールドは以下のいずれかの mode を取る:
-      - {"mode": "any"}                       … 毎回 (*)
-      - {"mode": "single", "value": int}      … 単一値
-      - {"mode": "list", "values": [int, ...]} … 複数選択
-      - {"mode": "range", "start": int, "end": int} … 範囲指定
-      - {"mode": "step", "start": int, "step": int} … 間隔指定
-      - {"mode": "raw", "expr": "..."}        … 上記で表現できない場合の生式
+    """
+    EN: Parse standard cron expression into a dictionary of field components for GUI builder.
+    JA: 標準Cron式をGUIビルダー用のフィールド構成要素辞書へ分解する。
     """
     parts = (cron_expr or "0 3 * * *").strip().split()
     if len(parts) < 5:
@@ -203,7 +204,10 @@ def _parse_token(token: str, day_names: bool) -> int:
 
 
 def build_cron_from_fields(fields: dict[str, Any]) -> tuple[str, str, str]:
-    """parse_cron_to_fields の逆。 (cron 5 フィールド, 秒, 年) を返す。"""
+    """
+    EN: Reconstruct standard 5-field cron expression from GUI builder component fields.
+    JA: GUIビルダーのフィールド構成要素から標準5フィールドCron式を再構築する。
+    """
     second = _build_field(fields.get("second"), default="0")
     minute = _build_field(fields.get("minute"), default="0")
     hour = _build_field(fields.get("hour"), default="3")

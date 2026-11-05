@@ -1,18 +1,10 @@
 'use client'
+
 /**
- * [今回追加] MFA (TOTP) 設定カード。
- *
- * セキュリティ設定ページ (/admin/security) で使用する。
- * ・未設定: 「MFA を設定する」→ シークレット / otpauth URI 表示 → コード検証で有効化。
- * ・有効:   パスワード本人確認付きで無効化できる。
- * [今回改修]
- *   ・管理者の初回ログイン必須登録は廃止され、ユーザーごとの運用区分
- *     (mfa_policy: required / optional / disabled) に基づいて表示を制御する。
- *   ・運用区分「必須」のユーザーは自分では無効化 / セルフ再セットアップできない
- *     (ログイン時の強制フローのみ。バックエンドでも拒否される)。
- *   ・一般ユーザー本人による MFA 設定はパスワード変更画面からのみ行う (6.1)。
- * ・全ての文言は i18n キー (mfa.*) 経由 (ja_JP / en_US 対応)。
+ * EN: Multi-Factor Authentication (MFA / TOTP) configuration card for security settings.
+ * JA: セキュリティ設定画面における多要素認証 (MFA / TOTP) の有効化・解除を行う設定カード。
  */
+
 import { useState } from 'react'
 import { KeyRound, ShieldCheck, ShieldOff } from 'lucide-react'
 import toast from 'react-hot-toast'
@@ -21,7 +13,7 @@ import { securityApi } from '@/lib/api'
 import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
 import { extractErrorMessage } from '@/lib/utils'
-// [今回追加] ② MFA セットアップ用 QR コード表示コンポーネント
+// EN: QR code display component for MFA setup. JA: MFA セットアップ用 QR コード表示コンポーネント。
 import QrCode from '@/components/security/QrCode'
 
 export default function MfaSetupCard() {
@@ -37,7 +29,7 @@ export default function MfaSetupCard() {
 
   if (!user) return null
   const enabled = !!user.mfa_enabled
-  // [今回改修] required は「運用区分が必須かつ未設定」(旧: 未設定の admin)。
+  // required は「運用区分が必須かつ未設定」(旧: 未設定の admin)。
   const required = !!user.mfa_required
   const policy = user.mfa_policy || 'optional'
   // [今回追加] ログイン時の MFA 案内を表示しない選択の現在値。

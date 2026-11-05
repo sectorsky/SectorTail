@@ -1,34 +1,43 @@
 'use strict';
 
 /**
- * license-i18n.js
+ * EN: Minimal i18n dictionary loader for OSS license tools (generate-licenses.js / validate-licenses.js).
+ * JA: OSS ライセンス抽出ツール群（generate-licenses.js / validate-licenses.js）専用の小規模 i18n 辞書ローダー。
  *
- * OSS ライセンス抽出ツール群（generate-licenses.js / validate-licenses.js）専用の
- * 小規模 i18n 辞書ローダー。
- *
- * - data/lang/ja_JP.json / data/lang/en_US.json に定義された
- *   `license_tool.*` / `licenses.*` キー範囲のみを読み込む。
- *   既存の lang JSON スキーマには一切変更を加えない（読み取り専用）。
- * - 言語は `LICENSE_TOOL_LANG` 環境変数または `--lang <ja|en>` 引数で切り替える。
- *   既定は `en`。
- * - すべてのファイル IO は明示的に UTF-8 を指定する（Windows cp932 対策）。
+ * EN:
+ *  - Loads exclusively from `license_tool.*` and `licenses.*` sections in data/lang/ja_JP.json and en_US.json.
+ *  - Preserves existing lang JSON schemas without mutation (read-only access).
+ *  - Language can be switched via `LICENSE_TOOL_LANG` environment variable or `--lang <ja|en>` CLI argument (default: `en`).
+ *  - All file IO explicitly specifies UTF-8 encoding across Windows, POSIX, and Android Termux.
+ * JA:
+ *  - data/lang/ja_JP.json / data/lang/en_US.json に定義された `license_tool.*` / `licenses.*` キー範囲のみを読み込む。
+ *  - 既存の lang JSON スキーマには一切変更を加えない（読み取り専用）。
+ *  - 言語は `LICENSE_TOOL_LANG` 環境変数または `--lang <ja|en>` 引数で切り替える（既定: `en`）。
+ *  - すべてのファイル IO は明示的に UTF-8 を指定する（Windows cp932 対策）。
  */
 
 const fs = require('fs');
 const path = require('path');
 
-/** 言語コード -> lang ファイル名の対応表 */
+/**
+ * EN: Mapping of language code to translation dictionary filename.
+ * JA: 言語コードから翻訳辞書ファイル名への対応表。
+ */
 const LANG_FILES = {
   ja: 'ja_JP.json',
   en: 'en_US.json',
 };
 
-/** このツール群が利用する名前空間（トップレベルキー） */
+/**
+ * EN: Top-level namespaces consumed by the license tools.
+ * JA: このツール群が利用する名前空間（トップレベルキー）。
+ */
 const NAMESPACES = ['license_tool', 'licenses'];
 
 /**
- * 使用言語を決定する。
- * 優先順位: --lang 引数 > LICENSE_TOOL_LANG 環境変数 > 既定 (en)
+ * EN: Determine active language based on CLI arguments, environment variable, or default fallback.
+ * JA: CLI引数、環境変数、またはデフォルト値に基づきアクティブな言語を決定する。
+ *
  * @returns {'ja'|'en'}
  */
 function detectLang() {
@@ -43,8 +52,9 @@ function detectLang() {
 }
 
 /**
- * 指定言語の辞書を読み込み、`license_tool.*` / `licenses.*` の
- * ドット記法フラットマップを返す。
+ * EN: Read dictionary file for specified language and build flat key-value map.
+ * JA: 指定言語の辞書ファイルを読み込み、ドット記法のフラットマップを構築する。
+ *
  * @param {'ja'|'en'} lang
  * @returns {Record<string, string>}
  */
@@ -66,9 +76,9 @@ function loadDict(lang) {
 }
 
 /**
- * 翻訳関数 t(key, vars?) を生成する。
- * vars は `{ count: 3 }` のようなプレースホルダー置換マップ。
- * 辞書値中の `{count}` が `3` に置換される。
+ * EN: Create a translation helper function `t(key, vars?)` with variable interpolation.
+ * JA: 変数置換に対応した翻訳関数 `t(key, vars?)` を生成する。
+ *
  * @returns {(key: string, vars?: Record<string, string|number>) => string}
  */
 function createTranslator() {
@@ -77,7 +87,8 @@ function createTranslator() {
   return function t(key, vars) {
     let text = dict[key];
     if (typeof text !== 'string') {
-      // 辞書欠落時はキー名をそのまま返す（言語中立フォールバック）
+      // EN: Fallback to the raw key string if translation key is missing.
+      // JA: 辞書にキーが存在しない場合はキー名をそのまま返す。
       return key;
     }
     if (vars) {

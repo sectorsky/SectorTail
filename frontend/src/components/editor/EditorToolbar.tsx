@@ -1,3 +1,9 @@
+'use client'
+
+/**
+ * EN: Action toolbar for the editor providing save, undo/redo, wrap, format, and search commands.
+ * JA: 保存、元に戻す/やり直す、折り返し、フォーマット、検索操作を提供するエディタツールバー。
+ */
 import { motion } from 'framer-motion'
 import { Save, Undo2, Redo2, WrapText, AlignLeft, Code2, Search, ArrowRightToLine, Lock, Unlock } from 'lucide-react'
 import { useI18n } from '@/contexts/I18nContext'

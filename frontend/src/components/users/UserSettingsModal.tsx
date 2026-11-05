@@ -1,46 +1,10 @@
 'use client'
+
 /**
- * UserSettingsModal — ユーザー設定モーダル (言語・パスワード変更)
- *
- * 今回の改修 (①③ 関連):
- *   [① 言語変更エラー] 根本原因はバックエンド routers/users_me.py にあった。
- *     get_current_user が返す User は依存関数内部で開かれ `return` 時に閉じられた
- *     「別セッション」に属する detached オブジェクトであり、
- *     PATCH /users/me/language がハンドラ側の db セッションで
- *     commit()/refresh() しても DB に永続化されず、refresh が
- *     InvalidRequestError → HTTP 500 となっていた。フロントはその 500 を受けて
- *     「エラーが発生しました」(common.error) を表示し、言語も変わらない、
- *     という症状だった。バックエンド側で「必ずハンドラの db セッションで
- *     自分自身を再取得してから更新する」方式に修正済み (パスワード変更も同様)。
- *     フロント側は PATCH 成功後に refreshUser() で AuthContext を DB 確定値に
- *     同期し、applyLang() で表示言語へ即時反映する (この同期方式は維持)。
- *   [③ 保存ボタンの分離] 言語設定とパスワード変更で保存ボタンを分離した。
- *     ・言語: 全体設定 (admin/settings) と同じ表示方法の「設定を適用」ボタン
- *       (settings.apply_lang_btn / settings.applying_lang_btn) に変更。
- *       選択値が適用済み言語と異なる場合だけ「適用待ち」バッジ
- *       (settings.language_pending) + 適用バーを表示する UI に統一した。
- *     ・パスワード: 専用の「保存」ボタン (common.save / common.saving) を設け、
- *       3 欄すべて入力済みかつ新パスワードが一致する場合のみ有効化する。
- *     ・分離に伴い、旧実装の「言語→パスワード複合保存 + 片方失敗時の
- *       言語ロールバック」ロジックは不要になったため削除した
- *       (各操作が独立して完結し、DB・画面・表示言語が乖離しない)。
- *
- * i18n:
- *   すべての表示文言は data/lang/*.json のキー参照 (t()) で、
- *   ハードコードした日本語/英語は含めない。
- *   使用キー (ja_JP / en_US とも既存登録済み):
- *     user_settings / language.language /
- *     settings.language_pending / settings.apply_lang_btn /
- *     settings.applying_lang_btn / settings.language_applied /
- *     users.password_change / users.current_password / users.new_password /
- *     users.new_password_confirm / users.password_mismatch /
- *     users.password_show / users.password_hide / users.password_change_success /
- *     common.save / common.saving / common.cancel / common.error
- *
- * 互換性:
- *   OS 依存処理なし (Windows / Ubuntu / Termux 共通)。ブラウザ標準 API と
- *   lucide-react アイコンのみ使用。
+ * EN: Modal dialog for managing personal account settings, language preferences, and password updates.
+ * JA: ユーザー自身の個人設定、表示言語設定、およびパスワード更新を行うモーダルダイアログ。
  */
+
 import { useEffect, useState } from 'react'
 import { X, Eye, EyeOff, Check, RefreshCw } from 'lucide-react'
 import { useI18n } from '@/contexts/I18nContext'

@@ -1,16 +1,6 @@
 """
-スケジューラ「タスク」タブ拡張 第2回 — タイムゾーン解決ユーティリティ。
-
-責務:
-  - 「全体設定 (AppSetting.timezone)」を取得する共通関数を提供
-  - wait タスク等で「タスク側に明示指定があればそれを使い、無ければ全体設定」
-    という解決規則を一元化する
-  - ZoneInfo (Python 3.9+) 経由でタイムゾーン解釈を行う
-  - 既存の backup_runtime._get_app_timezone と挙動を揃え、二重実装を避ける
-
-注意:
-  本ユーティリティはあくまで読み取り。タイムゾーン設定の編集は
-  routers/settings.py に従い AppSetting テーブル経由で行う。
+EN: Timezone resolution utilities mapping application settings and task overrides to tzinfo objects.
+JA: アプリケーション全体設定およびタスク個別指定からtzinfoオブジェクトを解決するユーティリティ。
 """
 
 from __future__ import annotations
@@ -19,7 +9,7 @@ import logging
 from datetime import datetime, timezone
 from typing import Any, Optional
 
-# [Termux修正] タイムゾーン解決を timezone_resolver に一本化。
+#  タイムゾーン解決を timezone_resolver に一本化。
 # これまでここで直接 ZoneInfo(...) を呼んでいたが、Termux (Android) では
 # システム tzdata が無く ZoneInfoNotFoundError になる。
 # resolve_tz() は zoneinfo → pytz (tzdata 内蔵) → UTC の順にフォールバックし、
@@ -36,9 +26,9 @@ DEFAULT_TIMEZONE = "Asia/Tokyo"
 
 
 async def get_app_timezone(db: Any) -> str:
-    """AppSetting.timezone を読む。失敗時は DEFAULT_TIMEZONE。
-
-    既存の backup_runtime._get_app_timezone と挙動を揃える。
+    """
+    EN: Read configured timezone name from application settings with safe default fallback.
+    JA: アプリケーション設定からタイムゾーン文字列を取得し未設定時は安全な既定値を返す。
     """
     if db is None:
         return DEFAULT_TIMEZONE
@@ -56,11 +46,9 @@ async def get_app_timezone(db: Any) -> str:
 
 
 def resolve_zoneinfo(tz_name: str) -> Any:
-    """tz 名称から tzinfo を解決。失敗時は UTC を返す。
-
-    [Termux修正] 内部実装を timezone_resolver.resolve_tz に委譲。
-    関数名・戻り値の契約 (tzinfo または UTC) は従来どおりで、
-    呼び出し側 (task_handler_wait 等) の変更は不要。
+    """
+    EN: Resolve string timezone identifier into tzinfo object, falling back to UTC on failure.
+    JA: タイムゾーン識別子文字列からtzinfoオブジェクトを解決し、解決失敗時はUTCを返す。
     """
     return resolve_tz(tz_name)
 
@@ -84,7 +72,7 @@ def parse_local_datetime(value: str, tz_name: str) -> Optional[datetime]:
         s = str(value).strip().replace("Z", "+00:00")
         dt = datetime.fromisoformat(s)
         if dt.tzinfo is None:
-            # [Termux修正] pytz フォールバック時の LMT バグ (+09:19 等の
+            #  pytz フォールバック時の LMT バグ (+09:19 等の
             # 誤オフセット) を避けるため localize_tz() 経由で付与する。
             # zoneinfo / UTC では従来どおり replace(tzinfo=...) と同値。
             dt = localize_tz(dt, resolve_zoneinfo(tz_name))
@@ -94,7 +82,10 @@ def parse_local_datetime(value: str, tz_name: str) -> Optional[datetime]:
 
 
 async def resolve_task_timezone(db: Any, task_tz: Optional[str]) -> str:
-    """タスク側に tz 指定があればそれを使い、無ければ全体設定。"""
+    """
+    EN: Resolve effective timezone prioritizing task-specific override over global setting.
+    JA: タスク個別の上書き設定を最優先としてグローバル設定から有効タイムゾーンを解決する。
+    """
     cand = (task_tz or "").strip()
     if cand:
         # 不正な名称が混入してもクラッシュさせず、解決可能なものなら採用。

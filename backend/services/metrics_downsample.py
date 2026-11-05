@@ -1,26 +1,6 @@
-"""[第5回追加: 改修4 / 監査 F-09] 長期データのダウンサンプリング基盤。
-
-3 層の保持モデル:
-  - 生データ (server_metrics)         : 既存の保持設定 (metrics_retention)。
-  - 短期集計 (metric_rollups, 5m/1h)  : metrics_rollup_retention_days_5m / _1h。
-  - 長期集計 (metric_rollups, 1d)     : metrics_rollup_retention_days_1d。
-
-既定保持期間 (app_settings で変更可能、0 以下 = 無期限保持):
-  metrics_rollup_retention_days_5m = 90
-  metrics_rollup_retention_days_1h = 366
-  metrics_rollup_retention_days_1d = 1825
-
-再計算方針:
-  - 集計は冪等: 既存バケットは DELETE 後に再計算 (同じ入力なら同じ結果)。
-  - 計算は「完了済みバケット」のみ (現在進行中のバケットは次回実行で確定)。
-  - バケット境界は UTC エポック整列 (5m/1h) / UTC 暦日 (1d)。
-    boundary_basis をレスポンス・レポートに明記する。
-  - 既存データは壊さない: 生データの削除は既存 retention ジョブのまま、
-    集計テーブルは新設テーブルのみ (起動時の冪等マイグレーションで作成)。
-  - 起動時に 1 回のバックフィル (過去分の集計作成) を実行し、以後は
-    日次ループで追加分のみを集計する。失敗しても計測・保持処理を止めない。
-
-OS 依存処理なし (標準ライブラリ + SQLAlchemy のみ)。
+"""
+EN: Telemetry rollup and downsampling service maintaining daily, hourly, and 5-minute aggregations.
+JA: 日次、1時間、および5分足集計データを生成・管理するテレメトリロールアップサービス。
 """
 
 from __future__ import annotations
@@ -66,11 +46,9 @@ async def rollup_server(
     window_start: datetime,
     window_end: datetime,
 ) -> int:
-    """1 サーバー × 1 粒度 × 指定期間のロールアップを冪等に再計算する。
-
-    完了済みバケットのみを対象とし、既存バケットは削除→再挿入 (冪等)。
-    削除→再挿入は同一トランザクション内で行う (呼び出し側で commit)。
-    返り値は書き込んだバケット数。
+    """
+    EN: Recompute rollups for single server, granularity, and time range idempotently.
+    JA: 単一サーバー、指定粒度、および期間に対する集計ロールアップを冪等に再計算する。
     """
     from models import MetricRollup, ServerMetric
 
@@ -141,11 +119,9 @@ async def rollup_server(
 
 
 async def run_rollup_once(backfill_days: int = _BACKFILL_MAX_DAYS_PER_RUN) -> Dict[str, int]:
-    """全サーバー × 全粒度のロールアップを 1 回実行する (独立セッション)。
-
-    前回実行位置 (app_settings.metrics_rollup_cursor_<granularity>) から
-    最大 backfill_days ずつ進めるため、初回の大量バックフィルでも
-    1 回の実行時間が暴発しない。
+    """
+    EN: Execute single rollup cycle across all servers and granularities in independent DB session.
+    JA: 独立した DB セッションを用いて全サーバー・全粒度の集計ロールアップを1回実行する。
     """
     from database import AsyncSessionLocal
     from models import AppSetting, MinecraftServer
@@ -208,9 +184,9 @@ async def run_rollup_once(backfill_days: int = _BACKFILL_MAX_DAYS_PER_RUN) -> Di
 
 
 async def rollup_loop():
-    """日次ロールアップジョブ。起動直後に 1 回実行し、以後 24 時間周期。
-
-    失敗してもアプリ本体・計測・保持ジョブを停止させない (例外は捕捉)。
+    """
+    EN: Daily daemon task executing rollup calculation at startup and recurring 24-hour intervals.
+    JA: 起動直後および以降24時間周期で集計計算を実行する日次バックグラウンド常駐ループ。
     """
     await asyncio.sleep(_INITIAL_DELAY_SECONDS)
     while True:

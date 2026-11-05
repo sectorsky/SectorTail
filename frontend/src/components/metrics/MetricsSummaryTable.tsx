@@ -1,15 +1,16 @@
 'use client'
+
+/**
+ * EN: Multi-server summary table summarizing latest CPU, RAM, TPS, player counts, and alert states.
+ * JA: 各サーバーの最新 CPU、メモリ、TPS、プレイヤー数、およびアラート状態を一覧表示するサマリーテーブル。
+ */
+
 import type { ServerSummaryItem } from '@/types'
 import { formatCount, formatMb, formatPercent, formatTps } from '@/lib/metricsFormat'
 
 /**
- * [今回追加: 監査 Phase1 / ダッシュボード改修7, 12] 全サーバー最新状態サマリー。
- *
- * サーバー名 / 稼働状態 / CPU / メモリ / TPS / プレイヤー数 / 閾値超過 /
- * 最終更新時刻 / データ欠測状態を一覧表示する。
- * バックエンドが権限スコープ外のサーバーを返さないため、ここに来る行は
- * すべて閲覧可能なサーバー。欠測値は 0 ではなく「未計測」と表示する。
- * 画面が狭い場合は overflow-x-auto でカード内スクロールとし、レイアウトを崩さない。
+ * EN: Overview table displaying latest system status, resource metrics, and alert triggers across servers.
+ * JA: 複数サーバーの最新稼働状態、リソース使用量、およびアラート状態を一覧表示する概要テーブル。
  */
 
 interface Props {

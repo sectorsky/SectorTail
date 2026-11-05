@@ -1,22 +1,10 @@
-/**
- * スケジューラのタスクリスト編集 UI (第3回完成版)。
- *
- * [第1回拡張]
- *  ・単一タスク前提の構造を廃し、共通メタ + params の SchedulerTaskItem[] を扱う。
- *  ・タスク追加 UI は「分類プルダウン → タスク一覧プルダウン → 動的フォーム」の
- *    三段階構造 (TaskItemEditor に委譲)。
- *  ・並び替え / 有効無効切替 / 削除 / 追加 ができる。
- *
- * [第3回拡張]
- *  ・credentials / schedulerProfiles / discordTemplates を受け取り、
- *    各 TaskItemEditor に伝搬する。
- *  ・追加削除や並び替えは既存ロジックを維持。
- *
- * 後方互換:
- *  ・props は最小限の追加 (credentials / schedulerProfiles / discordTemplates) で、
- *    既存呼び出し側 (SchedulerProfileModal) も最小修正で済む。
- */
 'use client'
+
+/**
+ * EN: Scheduler task list editor coordinating task reordering, dynamic parameter forms, and actions.
+ * JA: タスクの順序入れ替え、動的パラメータ設定、および追加・削除を管理するタスクリストエディター。
+ */
+
 import { Plus } from 'lucide-react'
 import { useMemo } from 'react'
 
@@ -45,17 +33,35 @@ interface Props {
   servers: any[]
   backupProfiles: any[]
   serverId?: string
-  /** /api/scheduler/definitions のタスク定義一覧 */
+  /**
+   * EN: Available task definitions from scheduler metadata.
+   * JA: スケジューラ定義から取得された利用可能なタスク定義一覧。
+   */
   taskDefs: TaskDefinition[]
-  /** 同 上のタスク分類一覧 */
+  /**
+   * EN: Category classifications for grouping task types.
+   * JA: タスク種別を分類するカテゴリ定義一覧。
+   */
   taskCategories: TaskCategoryDef[]
-  /** 同 上の共通メタ初期値 */
+  /**
+   * EN: Default metadata values for new tasks.
+   * JA: 新規タスク用の共通メタ初期値。
+   */
   taskMeta?: TaskCommonMetaDefaults
-  /** [第3回] Discord 資格情報セット一覧 */
+  /**
+   * EN: Registered Discord credential sets for notification tasks.
+   * JA: 通知タスク用の登録済み Discord 資格情報セット一覧。
+   */
   credentials?: DiscordCredentialSetSafe[]
-  /** [第3回] スケジューラープロファイル一覧 (target_profile_id 用) */
+  /**
+   * EN: Available scheduler profiles for profile invocation tasks.
+   * JA: プロファイル連携タスク用の利用可能なスケジューラープロファイル一覧。
+   */
   schedulerProfiles?: SchedulerProfileLite[]
-  /** [第3回] Discord 送信テンプレート定義 */
+  /**
+   * EN: Predefined Discord message templates.
+   * JA: 定型 Discord メッセージテンプレート定義一覧。
+   */
   discordTemplates?: DiscordTemplateDef[]
   onChange: (next: SchedulerTaskItem[]) => void
 }

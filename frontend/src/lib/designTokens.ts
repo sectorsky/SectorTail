@@ -1,12 +1,8 @@
 /**
- * designTokens.ts — @theme (globals.css) の HEX ミラー
- *
- * recharts / Monaco Editor など、ライブラリの API が HEX 文字列しか
- * 受け付けない箇所で使用するための定数集。
- * 値は frontend/src/app/globals.css の @theme ブロックおよび
- * docs/design-tokens.json と常に同一に保つこと (DESIGN.md §8 / AGENTS.md 10)。
- * このファイル以外での HEX 直書きは scripts/check_design.py で検出される。
+ * EN: Design token constants for puffy borders, pastel colors, and dark mode theme surfaces.
+ * JA: パフィー境界線、パステルカラー、およびダークモード用デザイントークン定数定義。
  */
+
 export const DESIGN_HEX = {
   pastelBlue: '#BDE0FE', // design-allow: @theme --color-pastel-blue のミラー (recharts/monaco が HEX 要求)
   pastelPink: '#FFC8DD', // design-allow: @theme --color-pastel-pink のミラー (recharts/monaco が HEX 要求)

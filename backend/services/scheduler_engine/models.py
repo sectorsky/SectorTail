@@ -1,16 +1,6 @@
 """
-スケジューラ拡張のデータモデル。
-
-DB スキーマ (SchedulerProfile.trigger_config) は JSON 文字列のままで、
-本モデルはその JSON 構造を Python オブジェクトとして扱うためのラッパー。
-旧形式 (trigger_type=cron/resource) との互換は normalize.py 側で吸収する。
-
-[今回修正]
-  ・ExecutionControl から実装が曖昧 / 意味不明だった項目を整理:
-      - only_when_idle        : 削除 (host idle メトリクスが取れず実装無し)
-      - require_user_approval : 削除 (require_confirmation と挙動が同じだった)
-      - skip_when_maintenance : 削除 (only_when_maintenance と意味重複)
-  ・互換のため、normalize.py 側で旧フィールドが入ってきても無視する。
+EN: Data models and validation schemas for scheduler profiles, triggers, conditions, and targets.
+JA: スケジューラプロファイル、トリガー、条件、および対象セレクターのデータモデルと検証スキーマ。
 """
 
 from __future__ import annotations
@@ -21,7 +11,10 @@ from typing import Any, Optional
 
 @dataclass
 class ScheduleSpec:
-    """時刻条件 (1回実行 / 間隔 / Cron / プリセット を一つで扱う統合モデル)。"""
+    """
+    EN: Unified schedule specification representing interval, cron, preset, or one-off timing.
+    JA: 間隔実行、Cron、プリセット、または1回実行のタイミングを表現する統合スケジュール仕様。
+    """
 
     kind: str = "cron"  # "cron" | "interval" | "once" | "manual"
     cron: str = "0 3 * * *"
@@ -59,7 +52,10 @@ class ScheduleSpec:
 
 @dataclass
 class ConditionLeaf:
-    """単一条件 (例: TPS<=18 が 3分継続, プレイヤー数>=1, 等)。"""
+    """
+    EN: Single leaf condition evaluating metric thresholds and persistence durations.
+    JA: メトリクスしきい値および継続時間を評価する単一リーフ条件。
+    """
 
     id: str = ""
     category: str = "host"  # definitions.CATEGORIES の id
@@ -83,7 +79,10 @@ class ConditionLeaf:
 
 @dataclass
 class ConditionGroup:
-    """条件グループ。AND/OR、否定、入れ子。"""
+    """
+    EN: Group of conditions supporting AND/OR logical composition, negation, and nested subgroups.
+    JA: AND/OR論理合成、否定、および入れ子サブグループをサポートする条件グループ。
+    """
 
     id: str = ""
     type: str = "group"
@@ -103,10 +102,9 @@ class ConditionGroup:
 
 @dataclass
 class ExecutionControl:
-    """実行制御 (トリガー本体とは別枠)。
-
-    削除済みフィールド (only_when_idle / require_user_approval /
-    skip_when_maintenance) は normalize.py 側で吸収して落とす。
+    """
+    EN: Execution control policy governing cooldowns, timeouts, retries, and concurrency limits.
+    JA: クールダウン、タイムアウト、再試行、および同時実行制限を制御する実行ポリシー。
     """
 
     only_when_empty: bool = False  # 無人時のみ
@@ -129,7 +127,10 @@ class ExecutionControl:
 
 @dataclass
 class TargetSelector:
-    """管理者向けスケジューラの対象サーバー解決ルール。"""
+    """
+    EN: Target server selection rule resolving specific server IDs, tags, or wildcard all.
+    JA: 特定サーバーID、タグ、または全対象ワイルドカードを解決するサーバー選択ルール。
+    """
 
     mode: str = "single"
     server_ids: list[str] = field(default_factory=list)

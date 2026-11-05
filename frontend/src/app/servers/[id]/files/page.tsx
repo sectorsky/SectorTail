@@ -1,17 +1,10 @@
 'use client'
+
 /**
- * サーバーファイル管理ページ
- *
- * [Fix①: ChunkLoadError 対策]
- * FileManager は framer-motion / lucide-react / 複数のカスタムフックを同期 import しており、
- * ルートレイアウト (layout.js) チャンクのサイズを増大させ、
- * ローカルネットワーク（低速回線 / スマートフォン）での読み込みタイムアウトを引き起こしていた。
- *
- * next/dynamic を使って FileManager を Client-side のみで遅延読み込みに変更することで
- * ルートチャンクを軽量化し、ChunkLoadError を解消する。
- * ssr: false によりサーバー側レンダリングをスキップし、
- * ハイドレーション不整合（タッチ判定 / window 参照等）も防止する。
+ * EN: Server file manager page (/servers/[id]/files) dynamically loading file tree and file operations UI.
+ * JA: ファイルツリーとファイル操作UIをクライアント限定で動的ロードするサーバーファイル管理画面 (/servers/[id]/files)。
  */
+
 import { useParams } from 'next/navigation'
 import dynamic from 'next/dynamic'
 import AppLayout from '@/components/layout/AppLayout'
@@ -20,8 +13,8 @@ import LoadingSpinner from '@/components/LoadingSpinner'
 import { useI18n } from '@/contexts/I18nContext'
 import { useServerPageTitle } from '@/hooks/useServerPageTitle'
 
-// FileManager とその依存ツリー（framer-motion, lucide-react, hooks）を
-// サーバーチャンクから切り離し、クライアントで非同期ロードする
+// EN: Load FileManager dynamically on client side without SSR to optimize initial chunk size and prevent hydration mismatch.
+// JA: 初期チャンクサイズを削減しハイドレーション不整合を防ぐため、FileManagerをクライアント側限定で動的ロード。
 const FileManager = dynamic(
   () => import('@/components/files/FileManager'),
   {
@@ -30,12 +23,16 @@ const FileManager = dynamic(
   }
 )
 
+/**
+ * EN: Server file manager page component.
+ * JA: サーバーファイル管理ページコンポーネント。
+ */
 export default function FilesPage() {
   const { t } = useI18n()
   const params = useParams()
   const serverId = params.id as string
-  // [改修①] サーバー名の取得と「サーバー名 - ページ名」タイトル生成を
-  // 共通フック useServerPageTitle に集約 (サーバー名は FileManager にも渡す)。
+  // EN: Generate localized page title and retrieve server name via useServerPageTitle hook.
+  // JA: useServerPageTitleフックを使用してローカライズされたタイトルとサーバー名を取得。
   const { title: pageTitle, serverName } = useServerPageTitle(serverId, 'files.title')
 
   return (

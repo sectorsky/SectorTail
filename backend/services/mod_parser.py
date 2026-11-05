@@ -1,3 +1,8 @@
+"""
+EN: Minecraft mod and plugin archive metadata parser extracting IDs, names, and loader specifications.
+JA: ID、Mod名、および対応ローダー仕様を抽出する Minecraft Mod / プラグインメタデータ解析パーサー。
+"""
+
 import base64
 import json
 import os
@@ -93,7 +98,10 @@ def _parse_fabric_json(zf: zipfile.ZipFile) -> Optional[Dict[str, Any]]:
 
 
 def _parse_mods_toml(zf: zipfile.ZipFile) -> Optional[Dict[str, Any]]:
-    """META-INF/mods.toml (Forge / NeoForge) の解析"""
+    """
+    EN: Parse Forge and NeoForge META-INF/mods.toml configuration file for mod metadata.
+    JA: Forge および NeoForge の META-INF/mods.toml 設定ファイルを解析して Mod メタ情報を抽出する。
+    """
     try:
         content = zf.read("META-INF/mods.toml")
         data = tomllib.loads(content.decode("utf-8", errors="replace"))
@@ -127,7 +135,10 @@ def _parse_mods_toml(zf: zipfile.ZipFile) -> Optional[Dict[str, Any]]:
 
 
 def _parse_plugin_yml(zf: zipfile.ZipFile) -> Optional[Dict[str, Any]]:
-    """paper-plugin.yml / plugin.yml / bungee.yml の解析"""
+    """
+    EN: Parse Bukkit, Spigot, and Paper plugin descriptor YAML files for plugin metadata.
+    JA: Bukkit、Spigot、および Paper プラグイン設定 YAML ファイルを解析してメタ情報を抽出する。
+    """
     # PaperMC 専用定義 (paper-plugin.yml) を最優先で読み込む
     candidates = ["paper-plugin.yml", "plugin.yml", "bungee.yml"]
     for fname in candidates:
@@ -189,7 +200,10 @@ def _parse_plugin_yml(zf: zipfile.ZipFile) -> Optional[Dict[str, Any]]:
 
 
 def _parse_mcmod_info(zf: zipfile.ZipFile) -> Optional[Dict[str, Any]]:
-    """旧 Forge (1.12 以前) の mcmod.info の解析"""
+    """
+    EN: Parse legacy Forge mcmod.info JSON file for mod metadata.
+    JA: レガシー Forge の mcmod.info JSON ファイルを解析して Mod メタ情報を抽出する。
+    """
     try:
         content = zf.read("mcmod.info")
         data = json.loads(content.decode("utf-8", errors="replace"))
@@ -224,8 +238,8 @@ def _parse_mcmod_info(zf: zipfile.ZipFile) -> Optional[Dict[str, Any]]:
 
 def parse_mod_jar(file_path: str) -> Dict[str, Any]:
     """
-    JAR ファイルの内部メタデータをパースして Mod 情報を返す。
-    キャッシュにより同一ファイルの再解析を抑止する。
+    EN: Parse internal JAR archive metadata returning structured ModInfo descriptor dictionary.
+    JA: JAR アーカイブ内部メタデータを解析し、構造化された ModInfo 辞書を返す。
     """
     if not os.path.exists(file_path):
         return {}

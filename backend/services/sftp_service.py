@@ -1,28 +1,11 @@
+"""
+EN: Embedded SFTP server based on asyncssh providing secure file management with MFA support.
+JA: MFA 対応の安全なファイル管理を提供する asyncssh ベースの内蔵 SFTP サーバー。
+"""
+
 from fastapi import APIRouter, Request
 
-"""
-SFTP Server - asyncssh ベースの内蔵SFTPサーバー
-SectorTailのユーザー認証と連携し、各サーバーディレクトリへのアクセスを提供
 
-[AUDIT-03 修正] MFA (多要素認証) の迂回を防止:
-  旧実装は ID + パスワード (verify_password) しか検証していなかったため、
-  Web パネルで MFA を必須化していても、内蔵 SFTP サーバー経由では
-  パスワードだけでファイル改ざんが可能だった (MFA バイパス)。
-
-  本修正では SSH 標準の Keyboard-Interactive 認証を使い、
-  MFA 有効 (mfa_enabled=True) のユーザーにはパスワード検証成功後に
-  「認証コード (Verification Code)」の入力を求めるチャレンジを返し、
-  入力された TOTP コードを mfa_service.verify_totp で検証してから
-  初めてセッション確立を許可する。FileZilla / WinSCP / OpenSSH sftp
-  などの主要クライアントは Keyboard-Interactive に対応しており、
-  接続時にコード入力プロンプトが表示される。
-
-  プロンプトの文言は接続ユーザーの言語設定 (users.language_preference)
-  に応じて日本語 / 英語を出し分ける (i18n 要件対応)。
-
-  プラットフォーム互換: asyncssh は pure Python 実装のため、
-  Windows / Ubuntu / Termux で同一コードパスで動作する。
-"""
 
 import logging  # noqa: E402
 import os  # noqa: E402
@@ -49,7 +32,10 @@ _SFTP_MFA_TEXT = {
 
 
 def _mfa_text(language: str) -> dict:
-    """言語コード ("ja_JP" 等) から MFA プロンプト文言を返す。既定は英語。"""
+    """
+    EN: Return localized MFA verification prompt text for user language preference.
+    JA: 接続ユーザーの言語設定に応じたローカライズされた MFA プロンプト文言を返す。
+    """
     lang = (language or "").lower()
     if lang.startswith("ja"):
         return _SFTP_MFA_TEXT["ja"]
@@ -62,7 +48,10 @@ def _mfa_text(language: str) -> dict:
 
 
 class SectorTailSFTPServer(asyncssh.SFTPServer):
-    """SectorTailのサーバーディレクトリへのアクセスを提供するSFTPサーバー"""
+    """
+    EN: SectorTail SFTP server implementation providing virtual filesystem isolation per server.
+    JA: サーバーディレクトリごとの仮想ファイルシステム隔離を提供する SFTP サーバー実装。
+    """
 
     def __init__(self, conn, servers_dir: str, username: str, is_admin: bool):
         # ルートディレクトリをサーバーディレクトリに設定
@@ -110,7 +99,10 @@ class SectorTailSSHServer(asyncssh.SSHServer):
         return True
 
     async def validate_password(self, username, password):
-        """パスワード検証。MFA 有効ユーザーは Keyboard-Interactive へ誘導する。"""
+        """
+        EN: Validate SSH user credentials, prompting for Keyboard-Interactive MFA when required.
+        JA: SSH 資格情報を検証し、MFA 有効ユーザーには Keyboard-Interactive チャレンジへ誘導する。
+        """
         result = await self.auth_callback(username, password)
         if not result:
             return False
@@ -127,7 +119,10 @@ class SectorTailSSHServer(asyncssh.SSHServer):
         return True
 
     def get_kbdint_challenge(self, username, lang, submethods):
-        """[AUDIT-03] TOTP コード入力のチャレンジを返す。"""
+        """
+        EN: Return Keyboard-Interactive authentication challenge prompting for TOTP code.
+        JA: TOTP コードの入力を要求する Keyboard-Interactive 認証チャレンジを返す。
+        """
         if not self._mfa_pending or self._username != username:
             return None
         text = _mfa_text(self._language)
@@ -136,7 +131,10 @@ class SectorTailSSHServer(asyncssh.SSHServer):
         return ("", text["instructions"], "", [(text["prompt"], False)])
 
     async def validate_kbdint_response(self, username, responses):
-        """[AUDIT-03] 入力された TOTP コードを検証する。"""
+        """
+        EN: Verify submitted TOTP verification code against user encrypted MFA secret.
+        JA: 入力された TOTP 認証コードをユーザーの暗号化済み MFA シークレットと照合検証する。
+        """
         if not self._mfa_pending or self._username != username:
             return False
         if not responses:
@@ -179,7 +177,10 @@ class SFTPService:
         self.host_keys_loaded = False
 
     async def start(self, auth_callback, mfa_callback=None) -> bool:
-        """Start the SFTP service and retain a machine-readable failure state."""
+        """
+        EN: Start embedded SFTP server daemon task, logging active port and hostkey fingerprints.
+        JA: 稼働ポートおよびホスト鍵指紋をログ記録し、内蔵 SFTP サーバー常駐タスクを起動する。
+        """
         if self._running:
             return True
         self._auth_callback = auth_callback
@@ -290,14 +291,20 @@ def _create_server_handler(auth_callback, servers_dir: str, mfa_callback=None):
             return True
 
         def get_kbdint_challenge(self, username, lang, submethods):
-            """[AUDIT-03] TOTP コード入力のチャレンジを返す。"""
+            """
+            EN: Return Keyboard-Interactive authentication challenge prompting for TOTP code.
+            JA: TOTP コードの入力を要求する Keyboard-Interactive 認証チャレンジを返す。
+            """
             if not self._mfa_pending or self._username != username:
                 return None
             text = _mfa_text(self._language)
             return ("", text["instructions"], "", [(text["prompt"], False)])
 
         async def validate_kbdint_response(self, username, responses):
-            """[AUDIT-03] 入力された TOTP コードを検証する。"""
+            """
+            EN: Verify submitted TOTP verification code against user encrypted MFA secret.
+            JA: 入力された TOTP 認証コードをユーザーの暗号化済み MFA シークレットと照合検証する。
+            """
             if not self._mfa_pending or self._username != username:
                 return False
             if not responses:

@@ -1,18 +1,6 @@
 """
-スケジューラ「タスク」タブ拡張 第2回 — 待機 (wait) タスクの実行ハンドラ。
-
-責務:
-  - mode = relative / datetime / weekly の 3 モードで待機時間を計算する
-  - タイムゾーン解釈は services.scheduler_engine.tz_utils に従う
-    (タスク側 timezone > 全体設定 > UTC の順)
-  - 後続タスクの実行を正しく遅延させる (await asyncio.sleep)
-  - run_mode に応じた挙動分岐:
-      "test_safe" → 実待機をスキップし、計算結果のみ返す (最大 0.5s に圧縮)
-      その他      → 計算した秒数を素直に待機
-  - 待機中 / 再開後の状態が履歴上で破綻しないよう、計算した待機秒数と
-    解釈情報を detail に詰めて返す
-
-1 ファイル 300 行制約のため、ロジックは小さなヘルパーに分割している。
+EN: Scheduler task handler for relative delays, scheduled datetime pauses, and weekly time anchors.
+JA: 相対遅延待機、指定日時待機、および週間定刻アンカー待機を実行するスケジューラタスクハンドラ。
 """
 
 from __future__ import annotations
@@ -45,9 +33,9 @@ def _coerce_int(value: Any, default: int = 0) -> int:
 
 
 def _compute_relative_seconds(params: dict[str, Any]) -> int:
-    """relative モード: 日/時/分/秒 合計を秒で返す。
-
-    互換のため `seconds` 単独指定 (旧形式) もサポートする。
+    """
+    EN: Compute relative wait duration in seconds from days, hours, minutes, and seconds.
+    JA: 日、時間、分、秒の指定から合計相対待機秒数を算出する。
     """
     days = _coerce_int(params.get("relative_days"))
     hours = _coerce_int(params.get("relative_hours"))
@@ -61,7 +49,10 @@ def _compute_relative_seconds(params: dict[str, Any]) -> int:
 
 
 def _compute_datetime_seconds(params: dict[str, Any], tz_name: str) -> tuple[int, str]:
-    """datetime モード: run_at までの差分秒。"""
+    """
+    EN: Compute remaining seconds until specified target datetime in configured timezone.
+    JA: 設定されたタイムゾーンにおいて指定された目標日時までの残り秒数を算出する。
+    """
     raw = str(params.get("run_at") or "").strip()
     if not raw:
         return 0, "run_at_empty"
@@ -76,9 +67,9 @@ def _compute_datetime_seconds(params: dict[str, Any], tz_name: str) -> tuple[int
 
 
 def _normalize_weekdays(raw: Any) -> list[int]:
-    """0..6 (日=0, 月=1, …, 土=6) の集合へ正規化。
-
-    isoweekday (1..7, 月=1) 系で来ても受け入れる。
+    """
+    EN: Normalize weekday representations into a set of standard day integers (0=Sunday to 6=Saturday).
+    JA: 曜日文字表現を標準的な曜日整数値集合（0=日曜日〜6=土曜日）へ正規化する。
     """
     if not isinstance(raw, list):
         return []
@@ -97,7 +88,10 @@ def _normalize_weekdays(raw: Any) -> list[int]:
 
 
 def _parse_time_of_day(raw: Any) -> tuple[int, int, int]:
-    """HH:MM or HH:MM:SS を (h, m, s) に分解。"""
+    """
+    EN: Parse HH:MM or HH:MM:SS time string into hour, minute, and second integers.
+    JA: HH:MM または HH:MM:SS 形式の時刻文字列を時・分・秒の整数タプルへ分解する。
+    """
     text = str(raw or "").strip()
     if not text:
         return 9, 0, 0
@@ -112,9 +106,9 @@ def _parse_time_of_day(raw: Any) -> tuple[int, int, int]:
 
 
 def _compute_weekly_seconds(params: dict[str, Any], tz_name: str) -> tuple[int, str]:
-    """weekly モード: 次の (指定曜日, 指定時刻) までの差分秒。
-
-    曜日表現: 0=日, 1=月, ..., 6=土
+    """
+    EN: Compute seconds remaining until the next occurrence of specified weekday and time.
+    JA: 指定された曜日および時刻の次回到来タイミングまでの残り秒数を算出する。
     """
     weekdays = _normalize_weekdays(params.get("weekdays"))
     if not weekdays:
@@ -140,7 +134,10 @@ def _compute_weekly_seconds(params: dict[str, Any], tz_name: str) -> tuple[int, 
 
 
 async def _do_wait(seconds: int, ctx: TaskExecContext) -> None:
-    """実待機を行う。run_mode=test_safe の場合は実待機をスキップ。"""
+    """
+    EN: Execute asynchronous wait sleep, skipping delay during safe dry-run test mode.
+    JA: 非同期待機スリープを実行し、ドライランテスト実行モード時は待機をスキップする。
+    """
     if seconds <= 0:
         return
     if ctx.run_mode == "test_safe":

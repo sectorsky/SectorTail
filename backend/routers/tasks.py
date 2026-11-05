@@ -1,7 +1,9 @@
 """
-タスク進捗 API
-GET /api/tasks/  — バックグラウンドタスクの進捗一覧を返す
-フロントエンドの TaskOverlay コンポーネントが 2秒ごとにポーリングする。
+EN: Background task progress reporting router.
+JA: バックグラウンドタスク進捗通知ルーター。
+
+Provides REST endpoints for querying active background task execution progress,
+polled by the UI TaskOverlay component with localized detail messages.
 """
 
 from core.dependencies import CurrentUser
@@ -11,15 +13,14 @@ from services.task_manager import TaskManager
 router = APIRouter()
 
 
-# [F-101] スラッシュ有り/無しの両方で直接マッチさせ、FastAPI の 307 リダイレクト (redirect_slashes) を根絶する。
+# EN: Support routes with or without trailing slash to prevent HTTP 307 redirects.
+# JA: HTTP 307リダイレクトを防止するため末尾スラッシュの有無に関わらずルーティングする。
 @router.get("")
 @router.get("/")
 async def list_tasks(*, current_user: CurrentUser):
-    """全バックグラウンドタスクの現在の進捗を返す。
-
-    改修③: detail が "i18n:<key>" 形式の場合、タスク種別に応じた
-    最終的な翻訳キーへ解決してから返す。フロントエンド (TaskOverlay) は
-    "i18n:" プレフィックスを検出してクライアント側の言語辞書で表示する。
+    """
+    EN: Return current status and progress for all active and recently completed background tasks.
+    JA: 実行中および直近完了したすべてのバックグラウンドタスクの進捗状況を返す。
     """
     tasks = TaskManager.list_all()
     return {

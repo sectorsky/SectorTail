@@ -1,4 +1,9 @@
-'use client'
+'use client';
+
+/**
+ * EN: Custom hook filtering and categorizing installed mods and plugins by type and status.
+ * JA: インストール済みModおよびプラグインを種別やステータスでフィルタリング・分類するカスタムフック。
+ */
 
 import { useState, useMemo } from 'react'
 import { InstalledMod, UpdateInfo } from '@/types/mods'

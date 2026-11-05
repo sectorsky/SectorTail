@@ -1,3 +1,8 @@
+"""
+EN: Player data file service managing whitelist, ops, banned players, and user cache JSON files.
+JA: ホワイトリスト、OP、BAN プレイヤー、およびユーザーキャッシュ JSON ファイルを管理するプレイヤーファイルサービス。
+"""
+
 from __future__ import annotations
 
 import json
@@ -68,7 +73,7 @@ async def add_to_whitelist(directory, is_bedrock, name):
     )
     data.append(entry)
     _atomic_write_json(p, data)
-    # [F-004] Bedrock かつ XUID 未解決 ("") の場合のみ partial=True を返す。
+    #  Bedrock かつ XUID 未解決 ("") の場合のみ partial=True を返す。
     # Java 版は UUID 解決失敗でも uuid="" で登録するが BDS と違い起動時に
     # サーバーが名前解決して補完するため partial 扱いにしない。
     return bool(is_bedrock and not entry["xuid"])
@@ -120,7 +125,7 @@ async def add_op(directory, is_bedrock, name, level=4):
         is_bedrock and any(x.get("xuid") == "" and x.get("permission") == "operator" for x in data)
     ):
         return False
-    # [F-004] Java 版は Mojang API で UUID を解決して登録する (空 UUID だと
+    #  Java 版は Mojang API で UUID を解決して登録する (空 UUID だと
     # サーバー起動時の ops 適用に失敗するため)。Bedrock は XUID が未取得でも
     # name を残して警告側で partial として扱う。
     if is_bedrock:
