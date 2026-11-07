@@ -14,6 +14,7 @@ export const SERVER_CATEGORIES: readonly ServerCategory[] = [
   'mod',
   'plugin',
   'proxy',
+  'crossplay',
   'hybrid',
 ] as const
 
@@ -25,13 +26,23 @@ export const SERVER_TYPES_BY_CATEGORY: Record<ServerCategory, readonly ServerTyp
   official: ['vanilla', 'bedrock'],
   mod: ['forge', 'neoforge', 'fabric'],
   plugin: ['paper', 'purpur', 'folia'],
-  proxy: ['velocity', 'bungeecord'],
+  proxy: [
+    'velocity',
+    'bungeecord',
+    'waterdogpe',
+    'viaproxy',
+  ],
+  crossplay: [
+    'geyser_standalone',
+    'bedrock_connect',
+    'mc_xbox_broadcast',
+  ],
   hybrid: ['youer'],
 } as const
 
 /**
- * EN: All 11 supported server applications ordered by primary category.
- * JA: カテゴリ順に配列された全11種類のサーバーアプリケーション。
+ * EN: All 16 supported server applications ordered by primary category.
+ * JA: カテゴリ順に配列された全16種類のサーバーアプリケーション。
  */
 export const ALL_SERVER_TYPES: readonly ServerType[] = [
   'vanilla',
@@ -44,6 +55,11 @@ export const ALL_SERVER_TYPES: readonly ServerType[] = [
   'folia',
   'velocity',
   'bungeecord',
+  'waterdogpe',
+  'viaproxy',
+  'geyser_standalone',
+  'bedrock_connect',
+  'mc_xbox_broadcast',
   'youer',
 ] as const
 
@@ -62,6 +78,11 @@ export const SERVER_CATEGORY_MAP: Record<ServerType, ServerCategory> = {
   folia: 'plugin',
   velocity: 'proxy',
   bungeecord: 'proxy',
+  waterdogpe: 'proxy',
+  viaproxy: 'proxy',
+  geyser_standalone: 'crossplay',
+  bedrock_connect: 'crossplay',
+  mc_xbox_broadcast: 'crossplay',
   youer: 'hybrid',
 } as const
 
@@ -106,10 +127,33 @@ export function getDefaultServerTypeForCategory(
 }
 
 /**
- * EN: Check whether server type is a proxy (velocity or bungeecord).
- * JA: 指定サーバー種別がプロキシ系（velocityまたはbungeecord）か判定する。
+ * EN: Fixed set of proxy and cross-play companion server edition identifiers.
+ * JA: プロキシおよびクロスプレイ・接続補助サーバーエディションの識別子一覧。
+ */
+const PROXY_SERVER_TYPES: readonly string[] = [
+  'velocity',
+  'bungeecord',
+  'waterdogpe',
+  'viaproxy',
+  'geyser_standalone',
+  'bedrock_connect',
+  'mc_xbox_broadcast',
+]
+
+/**
+ * EN: Check whether server type is a proxy or cross-play companion server (non-gameplay-world edition).
+ * JA: 指定サーバー種別がプロキシまたはクロスプレイ・接続補助サーバー（ワールド不保持）であるかを判定する。
  */
 export function isProxyServerType(serverType: string | null | undefined): boolean {
   const normalized = (serverType || '').trim().toLowerCase()
-  return normalized === 'velocity' || normalized === 'bungeecord'
+  return PROXY_SERVER_TYPES.includes(normalized)
+}
+
+/**
+ * EN: Check whether server type specifically belongs to cross-play and companion category.
+ * JA: 指定サーバー種別がクロスプレイ・接続補助カテゴリに属するかを判定する。
+ */
+export function isCrossplayServerType(serverType: string | null | undefined): boolean {
+  const normalized = (serverType || '').trim().toLowerCase()
+  return (SERVER_TYPES_BY_CATEGORY.crossplay as readonly string[]).includes(normalized)
 }

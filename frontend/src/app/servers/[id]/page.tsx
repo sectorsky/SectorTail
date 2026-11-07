@@ -29,7 +29,7 @@ import { PERM } from '@/lib/permissions'
 import { useAppSettings } from '@/contexts/SettingsContext'
 import api, { backupApi, metricsApi, serverApi } from '@/lib/api'
 import { cn, extractErrorMessage, langToBcp47, SERVER_TYPE_COLORS } from '@/lib/utils'
-import { getCategoryByServerType } from '@/lib/serverTypes'
+import { getCategoryByServerType, isProxyServerType } from '@/lib/serverTypes'
 import { Backup, MinecraftServer, ServerStatusInfo } from '@/types'
 // EN: Standardized server icon component displaying custom icon or edition fallback.
 // JA: カスタムアイコンまたはエディション別SVGを表示するサーバーアイコン共通コンポーネント。
@@ -426,6 +426,7 @@ export default function ServerDetailPage() {
   const isStarting = server.status === 'starting'
   const isStopping = server.status === 'stopping'
   const isBedrock = server.server_type === 'bedrock'
+  const isProxy = isProxyServerType(server.server_type)
 
   // EN: Compute interpolated uptime seconds since last status fetch.
   // JA: ステータス取得時からの経過秒数を加算した補間稼働秒数の算出。
@@ -561,7 +562,7 @@ export default function ServerDetailPage() {
               {/* EN: Lifecycle action buttons: start, stop, restart, and force kill.
                   JA: 起動・停止・再起動・強制停止のライフサイクル操作ボタン群。 */}
               {isStopped && canStart && (
-                <ActionButton disabled={!!actionLoading || !server.eula_accepted || !server.jar_ready || runningTasks.length > 0} onClick={() => serverAction(() => serverApi.start(serverId), t('server_detail.start_success'), 'start')} tone="green">
+                <ActionButton disabled={!!actionLoading || (!isProxy && !server.eula_accepted) || !server.jar_ready || runningTasks.length > 0} onClick={() => serverAction(() => serverApi.start(serverId), t('server_detail.start_success'), 'start')} tone="green">
                   {actionLoading === 'start' ? <RefreshCw size={12} className="animate-spin" /> : <Play size={12} />} {t('server.action.start')}
                 </ActionButton>
               )}
@@ -605,19 +606,21 @@ export default function ServerDetailPage() {
 
           {/* EN: MOTD preview area displaying formatted message or empty placeholder.
               JA: フォーマット済みメッセージまたは未設定プレースホルダを表示するMOTDプレビュー領域。 */}
-          <div className="mt-3 sm:mt-4">
-            <div className="mb-1.5 flex items-center gap-1.5">
-              <MessageSquare size={12} className="text-gray-400 dark:text-gray-500" />
-              <span className="text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                {motdLabel}
-              </span>
+          {!isProxy && (
+            <div className="mt-3 sm:mt-4">
+              <div className="mb-1.5 flex items-center gap-1.5">
+                <MessageSquare size={12} className="text-gray-400 dark:text-gray-500" />
+                <span className="text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                  {motdLabel}
+                </span>
+              </div>
+              <MotdPreview
+                text={motdDecoded}
+                placeholder={motdPlaceholder}
+                variant="inline"
+              />
             </div>
-            <MotdPreview
-              text={motdDecoded}
-              placeholder={motdPlaceholder}
-              variant="inline"
-            />
-          </div>
+          )}
 
           {/* EN: Server information metrics grid.
               JA: サーバー基本情報メトリクスグリッド。 */}
@@ -649,7 +652,7 @@ export default function ServerDetailPage() {
           </div>
         </div>
 
-        {!server.eula_accepted && <div className="card-puffy border-2 border-pink-200 p-6 dark:border-pink-800/40">
+        {!server.eula_accepted && !isProxy && <div className="card-puffy border-2 border-pink-200 p-6 dark:border-pink-800/40">
           <h3 className="mb-3 flex items-center gap-2 text-lg font-black text-gray-800 dark:text-white"><CheckSquare size={20} className="text-pink-400" />{t('server_detail.eula_title')}</h3>
           <p className="mb-4 text-sm text-gray-500 dark:text-gray-400"><a href="https://aka.ms/MinecraftEULA" target="_blank" rel="noopener noreferrer" className="mx-1 font-semibold text-blue-500 underline">Minecraft EULA</a></p>
           <label className="group mb-4 flex cursor-pointer items-start gap-3"><input type="checkbox" checked={eulaChecked} onChange={(e) => setEulaChecked(e.target.checked)} className="sr-only" /><div className={cn('mt-0.5 flex h-6 w-6 items-center justify-center rounded-lg border-2 shadow-btn', eulaChecked ? 'border-transparent bg-gradient-to-br from-pastel-blue to-pastel-pink' : 'border-gray-300 bg-white group-hover:border-pink-300 dark:border-dream-border dark:bg-dream-surface')}>{eulaChecked && <span className="text-sm font-black text-white">✓</span>}</div><span className="text-sm font-semibold text-gray-700 dark:text-gray-200">{t('server_detail.eula_agree_label')}</span></label>
@@ -660,7 +663,7 @@ export default function ServerDetailPage() {
 
         {/* EN: Quick navigation links to console, files, backups, and maps.
             JA: コンソール、ファイル、バックアップ、マップへのクイックリンク。 */}
-        <ServerQuickLinks serverId={serverId} t={t} dynmapUrl={server.dynmap_url} />
+        <ServerQuickLinks serverId={serverId} t={t} dynmapUrl={server.dynmap_url} serverType={server.server_type} />
         <ServerBackupQuickPanel backups={backups} creatingBackup={creatingBackup} loadingBackups={loadingBackups} serverId={serverId} setCreatingBackup={setCreatingBackup} t={t} onRestore={restoreBackup} />
         <ServerMetricsPanel metrics={metrics} t={t} loading={metricsLoading} errorKey={metricsErrorKey} />
         {/* EN: Advanced JVM heap and world telemetry panel.

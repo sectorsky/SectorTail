@@ -148,7 +148,7 @@ export interface EffectivePermission {
   } | null
 }
 
-export type ServerCategory = 'official' | 'mod' | 'plugin' | 'proxy' | 'hybrid'
+export type ServerCategory = 'official' | 'mod' | 'plugin' | 'proxy' | 'crossplay' | 'hybrid'
 export type ServerType =
   | 'vanilla'
   | 'bedrock'
@@ -160,6 +160,11 @@ export type ServerType =
   | 'folia'
   | 'velocity'
   | 'bungeecord'
+  | 'waterdogpe'
+  | 'geyser_standalone'
+  | 'bedrock_connect'
+  | 'mc_xbox_broadcast'
+  | 'viaproxy'
   | 'youer'
 export type ServerStatus = 'running' | 'stopped' | 'starting' | 'stopping' | 'crashed' | 'lost'
 

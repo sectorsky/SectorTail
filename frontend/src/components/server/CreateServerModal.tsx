@@ -15,9 +15,10 @@ import { extractErrorMessage } from '@/lib/utils'
 import { refreshNotificationsNow } from '@/lib/notificationStore'
 import { isProxyServerType } from '@/lib/serverTypes'
 import { buildCreateServerPayload, type CreateServerFormState } from '@/lib/createServerPayload'
-import type { ServerType } from '@/types'
+import type { MinecraftServer, ServerType } from '@/types'
 import ServerCategoryAppSelector from '@/components/server/ServerCategoryAppSelector'
 import CreateServerVersionFields from '@/components/server/CreateServerVersionFields'
+import CreateServerResourceFields from '@/components/server/CreateServerResourceFields'
 import { useCreateServerVersions } from '@/components/server/useCreateServerVersions'
 
 const INPUT_CLS =
@@ -37,6 +38,7 @@ export default function CreateServerModal({ onClose, onCreated }: CreateServerMo
   }))
   const [loading, setLoading] = useState(false)
   const [systemInfo, setSystemInfo] = useState<{ os?: string; is_termux?: boolean } | null>(null)
+  const [existingServers, setExistingServers] = useState<MinecraftServer[]>([])
   const setMcVersion = useCallback((nextVer: string) => setForm((f) => ({ ...f, mc_version: nextVer })), [])
   const verState = useCreateServerVersions(form.server_type, form.mc_version, setMcVersion)
   const isTermux = systemInfo?.is_termux === true || systemInfo?.os === 'termux'
@@ -48,6 +50,9 @@ export default function CreateServerModal({ onClose, onCreated }: CreateServerMo
     serverApi.systemInfo()
       .then((res) => { if (!cancelled) setSystemInfo(res.data) })
       .catch(() => { if (!cancelled) setSystemInfo(null) })
+    serverApi.list()
+      .then((res) => { if (!cancelled) setExistingServers(Array.isArray(res.data) ? res.data : []) })
+      .catch(() => { if (!cancelled) setExistingServers([]) })
     return () => { cancelled = true }
   }, [])
 
@@ -175,97 +180,14 @@ export default function CreateServerModal({ onClose, onCreated }: CreateServerMo
             inputClassName={INPUT_CLS}
           />
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            {!isBedrock && (
-              <>
-                <div>
-                  <label className="text-xs font-bold text-gray-500 dark:text-gray-400 mb-1 block">
-                    {t('servers.max_memory')}
-                  </label>
-                  <input
-                    value={form.max_memory}
-                    onChange={(e) => setForm({ ...form, max_memory: e.target.value })}
-                    placeholder="2G"
-                    className={INPUT_CLS}
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-bold text-gray-500 dark:text-gray-400 mb-1 block">
-                    {t('servers.min_memory')}
-                  </label>
-                  <input
-                    value={form.min_memory}
-                    onChange={(e) => setForm({ ...form, min_memory: e.target.value })}
-                    placeholder="1G"
-                    className={INPUT_CLS}
-                  />
-                </div>
-              </>
-            )}
-            <div>
-              <label className="text-xs font-bold text-gray-500 dark:text-gray-400 mb-1 block">
-                {isBedrock ? t('servers.port_ipv4') : t('servers.port')}{' '}
-                {isBedrock ? t('servers.port_default_bedrock') : t('servers.port_default_java')}
-              </label>
-              <input
-                type="number"
-                value={form.port}
-                onChange={(e) => setForm({ ...form, port: e.target.value })}
-                placeholder={t('servers.port_auto')}
-                className={INPUT_CLS}
-              />
-            </div>
-            {isBedrock && (
-              <div>
-                <label className="text-xs font-bold text-gray-500 dark:text-gray-400 mb-1 block">
-                  {t('servers.port_ipv6')} {t('servers.port_default_bedrock_v6')}
-                </label>
-                <input
-                  type="number"
-                  value={form.port_secondary}
-                  onChange={(e) => setForm({ ...form, port_secondary: e.target.value })}
-                  placeholder={t('servers.port_auto')}
-                  className={INPUT_CLS}
-                />
-              </div>
-            )}
-          </div>
-
-          {!isBedrock && !isProxy && (
-            <div>
-              <label className="text-xs font-bold text-gray-500 dark:text-gray-400 mb-1 block">
-                {t('servers.query_port')}
-              </label>
-              <input
-                type="number"
-                value={form.port_secondary}
-                onChange={(e) => setForm({ ...form, port_secondary: e.target.value })}
-                placeholder={t('servers.query_port_auto')}
-                className={INPUT_CLS}
-              />
-              <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">
-                {t('servers.query_port_hint')}
-              </p>
-            </div>
-          )}
-
-          {!isBedrock && (
-            <div className="flex items-center gap-3">
-              <input
-                type="checkbox"
-                id="auto_restart"
-                checked={form.auto_restart}
-                onChange={(e) => setForm({ ...form, auto_restart: e.target.checked })}
-                className="w-4 h-4 rounded accent-pastel-blue"
-              />
-              <label
-                htmlFor="auto_restart"
-                className="text-sm font-semibold text-gray-600 dark:text-gray-300"
-              >
-                {t('servers.auto_restart')}
-              </label>
-            </div>
-          )}
+          <CreateServerResourceFields
+            form={form}
+            setForm={setForm}
+            isBedrock={isBedrock}
+            isProxy={isProxy}
+            inputClassName={INPUT_CLS}
+            existingServers={existingServers}
+          />
 
           <motion.button
             type="submit"

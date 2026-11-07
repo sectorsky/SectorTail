@@ -104,6 +104,21 @@ export default function McVersionSelector({
         } else if (normalizedType === 'bungeecord') {
           const res = await serverApi.getBungeeCordVersions()
           items = (res.data?.versions || []).map((id: string) => ({ id, type: 'release' }))
+        } else if (normalizedType === 'geyser_standalone') {
+          const res = await serverApi.getGeyserVersions()
+          items = (res.data?.versions || []).map((id: string) => ({ id, type: 'release' }))
+        } else if (normalizedType === 'bedrock_connect') {
+          const res = await serverApi.getBedrockConnectVersions()
+          items = (res.data?.versions || []).map((id: string) => ({ id, type: 'release' }))
+        } else if (normalizedType === 'mc_xbox_broadcast') {
+          const res = await serverApi.getMcXboxBroadcastVersions()
+          items = (res.data?.versions || []).map((id: string) => ({ id, type: 'release' }))
+        } else if (normalizedType === 'waterdogpe') {
+          const res = await serverApi.getWaterdogpeVersions()
+          items = (res.data?.versions || []).map((id: string) => ({ id, type: 'release' }))
+        } else if (normalizedType === 'viaproxy') {
+          const res = await serverApi.getViaproxyVersions()
+          items = (res.data?.versions || []).map((id: string) => ({ id, type: 'release' }))
         } else if (normalizedType === 'youer') {
           const res = await serverApi.getYouerVersions()
           items = (res.data?.versions || []).map((id: string) => ({ id, type: 'release' }))
@@ -147,7 +162,17 @@ export default function McVersionSelector({
       ? t('servers.velocity_version')
       : normalizedType === 'bungeecord'
         ? t('servers.bungeecord_build')
-        : t('servers.mc_version'))
+        : normalizedType === 'geyser_standalone'
+          ? t('servers.geyser_version')
+          : normalizedType === 'bedrock_connect'
+            ? t('servers.bedrock_connect_version')
+            : normalizedType === 'mc_xbox_broadcast'
+              ? t('servers.mc_xbox_broadcast_version')
+              : normalizedType === 'waterdogpe'
+                ? t('servers.waterdogpe_version')
+                : normalizedType === 'viaproxy'
+                  ? t('servers.viaproxy_version')
+                  : t('servers.mc_version'))
 
   if (normalizedType === 'bedrock') {
     return (

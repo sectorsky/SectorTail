@@ -210,7 +210,7 @@ async def reserve_port(db: AsyncSession, server_type: str, preferred: Optional[i
     JA: インポートセッション用に空きポートを予約し、プライマリおよびサブポート番号を返す。
     """
     result = await db.execute(select(MinecraftServer.port))
-    used: set[int] = {row[0] for row in result.all() if row[0] is not None}
+    server_ports: set[int] = {row[0] for row in result.all() if row[0] is not None}
     result = await db.execute(
         select(ImportSession.assigned_port).where(
             ImportSession.assigned_port.is_not(None),
@@ -218,17 +218,28 @@ async def reserve_port(db: AsyncSession, server_type: str, preferred: Optional[i
             ImportSession.status.in_(_PORT_RESERVED_STATUSES),
         )
     )
-    used |= {row[0] for row in result.all()}
+    session_reserved: set[int] = {row[0] for row in result.all()}
 
-    is_bedrock = server_type == "bedrock"
+    stype_lower = (server_type or "").lower()
+    is_bedrock = stype_lower == "bedrock"
     if preferred is not None:
+        # EN: Allow sharing the same port across stopped servers to support server preparation and exclusive switching.
+        # JA: サーバーの事前構築や排他切り替え運用を支えるため、停止中サーバー間での同一ポート設定を許容する。
         if not (1 <= preferred <= 65535):
             raise _err(409, "IMPORT_PORT_UNAVAILABLE", "api.import.port_unavailable", {"port": preferred})
-        if preferred in used or not check_port_bindable(preferred):
+        if preferred in session_reserved or not check_port_bindable(preferred):
             raise _err(409, "IMPORT_PORT_UNAVAILABLE", "api.import.port_unavailable", {"port": preferred})
         return preferred, (preferred + 1 if is_bedrock else preferred)
 
-    start = 19132 if is_bedrock else 25565
+    used = server_ports | session_reserved
+    if stype_lower in ("bedrock", "geyser_standalone", "bedrock_connect", "waterdogpe"):
+        start = 19132
+    elif stype_lower in ("velocity", "bungeecord"):
+        start = 25577
+    elif stype_lower == "viaproxy":
+        start = 25568
+    else:
+        start = 25565
     for offset in range(max(1, settings.IMPORT_PORT_SCAN_LIMIT)):
         candidate = start + offset
         if candidate > 65535:
@@ -506,8 +517,8 @@ async def patch_session(db: AsyncSession, session: ImportSession, patch: dict[st
             new_port = int(patch["assigned_port"])
             if not (1 <= new_port <= 65535):
                 raise _err(409, "IMPORT_PORT_UNAVAILABLE", "api.import.port_unavailable", {"port": new_port})
-            result = await db.execute(select(MinecraftServer.port))
-            used = {row[0] for row in result.all() if row[0] is not None}
+            # EN: Allow sharing the same port across stopped servers while preventing collisions between concurrent import sessions.
+            # JA: 停止中サーバー間での同一ポート設定を許容しつつ、同時進行中のインポートセッション間のポート競合を防止する。
             result = await db.execute(
                 select(ImportSession.assigned_port).where(
                     ImportSession.assigned_port.is_not(None),
@@ -516,8 +527,8 @@ async def patch_session(db: AsyncSession, session: ImportSession, patch: dict[st
                     ImportSession.status.in_(_PORT_RESERVED_STATUSES),
                 )
             )
-            used |= {row[0] for row in result.all()}
-            if new_port in used or not check_port_bindable(new_port):
+            session_reserved = {row[0] for row in result.all()}
+            if new_port in session_reserved or not check_port_bindable(new_port):
                 raise _err(409, "IMPORT_PORT_UNAVAILABLE", "api.import.port_unavailable", {"port": new_port})
             old_port = session.assigned_port
             session.assigned_port = new_port

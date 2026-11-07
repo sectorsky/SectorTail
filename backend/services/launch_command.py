@@ -18,8 +18,16 @@ _BEDROCK_TYPES = {"bedrock"}
 # argfile (win_args.txt / unix_args.txt) 起動を持つ Modded タイプ
 _MODDED_TYPES = {"forge", "neoforge"}
 
-# プロキシサーバー (Velocity / BungeeCord は JOptSimple により --nogui 引数を拒否するため付与しない)
-_PROXY_TYPES = {"velocity", "bungeecord"}
+# プロキシおよびネットワーク補助サーバー (--nogui 引数を付与しない)
+_PROXY_TYPES = {
+    "velocity",
+    "bungeecord",
+    "waterdogpe",
+    "mc_xbox_broadcast",
+    "geyser_standalone",
+    "bedrock_connect",
+    "viaproxy",
+}
 
 # JVM 引数として渡してはいけないメタ情報プレフィックス
 # (services/minecraft.py:FabricProcess._clean_jvm_args と整合)
@@ -228,7 +236,13 @@ def build_launch_argv(
             cmd.append("-Dterminal.ansi=true")
 
     cmd.extend(_split_jvm_args(jvm_args))
-    if stype in _PROXY_TYPES:
+    if stype == "geyser_standalone":
+        cmd.extend(["-jar", lf, "nogui"])
+    elif stype == "bedrock_connect":
+        cmd.extend(["-jar", lf, "nodb=true"])
+    elif stype == "viaproxy":
+        cmd.extend(["-jar", lf, "--cli"])
+    elif stype in _PROXY_TYPES:
         cmd.extend(["-jar", lf])
     else:
         cmd.extend(["-jar", lf, "--nogui"])

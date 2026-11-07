@@ -935,6 +935,23 @@ class BedrockMetricsProbe(MetricsProbe):
     """
 
 
+class ProxyMetricsProbe(MetricsProbe):
+    """
+    EN: Telemetry probe for proxy and network auxiliary servers without world simulation.
+    JA: ワールドシミュレーションを持たないプロキシおよびネットワーク補助サーバー向けプローブ。
+    """
+
+
+_PROXY_EDITIONS: tuple[str, ...] = (
+    "velocity",
+    "bungeecord",
+    "waterdogpe",
+    "geyser_standalone",
+    "bedrock_connect",
+    "mc_xbox_broadcast",
+    "viaproxy",
+)
+
 _PROBE_BY_SERVER_TYPE = {
     "vanilla": VanillaMetricsProbe,
     "paper": PaperMetricsProbe,
@@ -944,6 +961,13 @@ _PROBE_BY_SERVER_TYPE = {
     "neoforge": ForgeMetricsProbe,
     "fabric": FabricMetricsProbe,
     "bedrock": BedrockMetricsProbe,
+    "velocity": ProxyMetricsProbe,
+    "bungeecord": ProxyMetricsProbe,
+    "waterdogpe": ProxyMetricsProbe,
+    "geyser_standalone": ProxyMetricsProbe,
+    "bedrock_connect": ProxyMetricsProbe,
+    "mc_xbox_broadcast": ProxyMetricsProbe,
+    "viaproxy": ProxyMetricsProbe,
 }
 
 
@@ -987,7 +1011,7 @@ def edition_capabilities(
     # 非対応エディションでは RCON 依存指標の理由コードを "rcon_not_configured"
     # ではなく "edition_not_supported" で返す (Bedrock には RCON 自体が存在せず、
     # 「RCON が未設定です」という案内は誤導となるため)。
-    rcon_capable = st not in ("bedrock",)
+    rcon_capable = st not in ("bedrock", *_PROXY_EDITIONS)
     rcon_reason = "rcon_not_configured" if rcon_capable else "edition_not_supported"
     rcon_note = plugin_note if rcon_capable else None
     return {

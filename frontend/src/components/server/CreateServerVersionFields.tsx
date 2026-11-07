@@ -7,8 +7,10 @@
 
 import { useI18n } from '@/contexts/I18nContext'
 import type { ServerType } from '@/types'
+import { isProxyServerType } from '@/lib/serverTypes'
 import DownloadUrlPreview from '@/components/server/DownloadUrlPreview'
 import CreateServerModBedrockFields from '@/components/server/CreateServerModBedrockFields'
+import CreateServerProxyFields from '@/components/server/CreateServerProxyFields'
 import type { useCreateServerVersions } from '@/components/server/useCreateServerVersions'
 
 interface Props {
@@ -32,28 +34,40 @@ export default function CreateServerVersionFields({
   const isPaper = serverType === 'paper'
   const isPurpur = serverType === 'purpur'
   const isFolia = serverType === 'folia'
-  const isVelocity = serverType === 'velocity'
-  const isBungeeCord = serverType === 'bungeecord'
   const isYouer = serverType === 'youer'
+  const isProxy = isProxyServerType(serverType)
   const canShowSnapshot = serverType === 'vanilla' || serverType === 'fabric'
 
-  const primaryLabel = isVelocity
-    ? t('servers.velocity_version')
-    : isBungeeCord
-      ? t('servers.bungeecord_build')
-      : t('servers.mc_version')
+  const primaryLabel = (() => {
+    switch (serverType) {
+      case 'velocity':
+        return t('servers.velocity_version')
+      case 'bungeecord':
+        return t('servers.bungeecord_build')
+      case 'geyser_standalone':
+        return t('servers.geyser_version')
+      case 'bedrock_connect':
+        return t('servers.bedrock_connect_version')
+      case 'mc_xbox_broadcast':
+        return t('servers.mc_xbox_broadcast_version')
+      case 'waterdogpe':
+        return t('servers.waterdogpe_version')
+      case 'viaproxy':
+        return t('servers.viaproxy_version')
+      default:
+        return t('servers.mc_version')
+    }
+  })()
 
-  const activeBuild = isPaper
-    ? verState.paper.selectedBuild
-    : isPurpur
-      ? verState.purpur.selectedBuild
-      : isFolia
-        ? verState.folia.selectedBuild
-        : isVelocity
-          ? verState.velocity.selectedBuild
-          : isBungeeCord
-            ? mcVersion || 'latest'
-            : undefined
+  const activeBuild = (() => {
+    if (isPaper) return verState.paper.selectedBuild
+    if (isPurpur) return verState.purpur.selectedBuild
+    if (isFolia) return verState.folia.selectedBuild
+    if (serverType === 'velocity') return verState.proxy.velocity.selectedBuild
+    if (serverType === 'geyser_standalone') return verState.proxy.geyser.selectedBuild
+    if (serverType === 'bungeecord') return mcVersion || 'latest'
+    return undefined
+  })()
 
   const previewVersion = isNeoForge ? verState.neoforgeMcVersion || mcVersion : mcVersion
 
@@ -61,13 +75,12 @@ export default function CreateServerVersionFields({
     list: string[],
     loading: boolean,
     hintKey: string,
-    formatOption?: (item: string) => string,
   ) =>
     list.length > 0 ? (
       <select value={mcVersion} onChange={(e) => onChangeMcVersion(e.target.value)} className={inputClassName}>
         {list.map((v) => (
           <option key={v} value={v}>
-            {formatOption ? formatOption(v) : v}
+            {v}
           </option>
         ))}
       </select>
@@ -139,24 +152,20 @@ export default function CreateServerVersionFields({
               </span>
             </button>
           </div>
+        ) : isProxy ? (
+          <CreateServerProxyFields
+            serverType={serverType}
+            mcVersion={mcVersion}
+            onChangeMcVersion={onChangeMcVersion}
+            verState={verState}
+            inputClassName={inputClassName}
+          />
         ) : isPaper ? (
           renderSimpleVersionSelect(verState.paper.versions, verState.paper.versionsLoading, 'servers.paper_hint')
         ) : isPurpur ? (
           renderSimpleVersionSelect(verState.purpur.versions, verState.purpur.versionsLoading, 'servers.purpur_hint')
         ) : isFolia ? (
           renderSimpleVersionSelect(verState.folia.versions, verState.folia.versionsLoading, 'servers.folia_hint')
-        ) : isVelocity ? (
-          renderSimpleVersionSelect(verState.velocity.versions, verState.velocity.versionsLoading, 'servers.velocity_hint')
-        ) : isBungeeCord ? (
-          <div>
-            {renderSimpleVersionSelect(
-              verState.bungeecord.versions,
-              verState.bungeecord.versionsLoading,
-              'servers.bungeecord_hint',
-              (b) => (b === 'latest' ? t('servers.bungeecord_latest') : `#${b}`),
-            )}
-            <p className="text-[11px] text-gray-400 dark:text-gray-500 mt-1">{t('servers.bungeecord_hint')}</p>
-          </div>
         ) : isYouer ? (
           renderSimpleVersionSelect(verState.youer.versions, verState.youer.versionsLoading, 'servers.youer_hint')
         ) : isNeoForge ? (
@@ -192,11 +201,11 @@ export default function CreateServerVersionFields({
         inputClassName={inputClassName}
       />
 
-      {/* Paper / Purpur / Folia / Velocity ビルド選択 */}
-      {(isPaper || isFolia || isVelocity) && (() => {
-        const pair = isPaper ? verState.paper : isFolia ? verState.folia : verState.velocity
-        const labelKey = isPaper ? 'servers.paper_build' : isFolia ? 'servers.folia_build' : 'servers.velocity_build'
-        const hintKey = isPaper ? 'servers.paper_hint' : isFolia ? 'servers.folia_hint' : 'servers.velocity_hint'
+      {/* Paper / Folia ビルド選択 */}
+      {(isPaper || isFolia) && (() => {
+        const pair = isPaper ? verState.paper : verState.folia
+        const labelKey = isPaper ? 'servers.paper_build' : 'servers.folia_build'
+        const hintKey = isPaper ? 'servers.paper_hint' : 'servers.folia_hint'
         return (
           <div>
             <label className="text-xs font-bold text-gray-500 dark:text-gray-400 mb-1 block">{t(labelKey)}</label>
@@ -234,7 +243,7 @@ export default function CreateServerVersionFields({
         </div>
       )}
 
-      {/* 全 11 サーバーアプリケーション共通のダウンロード URL プレビュー */}
+      {/* サーバーアプリケーション共通のダウンロード URL プレビュー */}
       <DownloadUrlPreview
         serverType={serverType}
         version={previewVersion}

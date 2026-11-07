@@ -28,6 +28,11 @@ ALLOWED_SERVER_TYPES = (
     "velocity",
     "bungeecord",
     "youer",
+    "waterdogpe",
+    "geyser_standalone",
+    "bedrock_connect",
+    "mc_xbox_broadcast",
+    "viaproxy",
 )
 
 
@@ -45,6 +50,11 @@ class DetectResult(NamedTuple):
 
 # JAR ファイル名からサーバー種別を推定するパターン (先勝ち)
 _TYPE_PATTERNS: tuple[tuple[re.Pattern, str], ...] = (
+    (re.compile(r"geyser", re.IGNORECASE), "geyser_standalone"),
+    (re.compile(r"bedrockconnect", re.IGNORECASE), "bedrock_connect"),
+    (re.compile(r"mcxboxbroadcast", re.IGNORECASE), "mc_xbox_broadcast"),
+    (re.compile(r"waterdog", re.IGNORECASE), "waterdogpe"),
+    (re.compile(r"viaproxy", re.IGNORECASE), "viaproxy"),
     (re.compile(r"purpur", re.IGNORECASE), "purpur"),
     (re.compile(r"folia", re.IGNORECASE), "folia"),
     (re.compile(r"velocity", re.IGNORECASE), "velocity"),
@@ -145,6 +155,15 @@ def _inspect_config_files(root: Path) -> Optional[str]:
         # Velocity
         if (root / "velocity.toml").is_file():
             return "velocity"
+        # WaterdogPE
+        if (root / "waterdog.yml").is_file() or (root / "waterdogpe.yml").is_file():
+            return "waterdogpe"
+        # BedrockConnect
+        if (root / "serverlist.json").is_file():
+            return "bedrock_connect"
+        # ViaProxy
+        if (root / "viaproxy.yml").is_file() or (root / "viaproxy.conf").is_file():
+            return "viaproxy"
         # Youer (Youer / Mohist 系統)
         if (
             (root / "youer-config").is_dir()

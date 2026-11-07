@@ -103,6 +103,9 @@ export default function ServerCategoryAppSelector({
 
   const appLabel = t(`server.type.${normalizedValue}`) || normalizedValue
   const categoryLabel = t(`server.category.${selectedCategory}`) || selectedCategory
+  const categoryDescKey = `server.category_description.${selectedCategory}`
+  const rawCatDesc = t(categoryDescKey)
+  const categoryDesc = rawCatDesc !== categoryDescKey ? rawCatDesc : ''
   const descKey = `server.description.${normalizedValue}`
   const rawDesc = t(descKey)
   const appDesc = rawDesc !== descKey ? rawDesc : ''
@@ -124,6 +127,11 @@ export default function ServerCategoryAppSelector({
               </option>
             ))}
           </select>
+          {categoryDesc && (
+            <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-1 truncate" title={categoryDesc}>
+              {categoryDesc}
+            </p>
+          )}
         </div>
 
         <div>

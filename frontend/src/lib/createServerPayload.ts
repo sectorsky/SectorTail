@@ -64,7 +64,7 @@ export function buildCreateServerPayload(
       payload.jar_file = `folia-${form.mc_version}.jar`
     }
   } else if (stype === 'velocity') {
-    const b = verState.velocity.selectedBuild
+    const b = verState.proxy.velocity.selectedBuild
     if (b) {
       payload.velocity_build = Number(b)
       payload.jar_file = `velocity-${form.mc_version}-${b}.jar`
@@ -76,6 +76,22 @@ export function buildCreateServerPayload(
     payload.mc_version = bBuild
     payload.build = bBuild
     payload.jar_file = 'BungeeCord.jar'
+  } else if (stype === 'geyser_standalone') {
+    const b = verState.proxy.geyser.selectedBuild
+    if (b) {
+      payload.geyser_build = Number(b)
+      payload.jar_file = `Geyser-Standalone-${form.mc_version}-${b}.jar`
+    } else {
+      payload.jar_file = `Geyser-Standalone-${form.mc_version}.jar`
+    }
+  } else if (stype === 'bedrock_connect') {
+    payload.jar_file = `BedrockConnect-${form.mc_version}.jar`
+  } else if (stype === 'mc_xbox_broadcast') {
+    payload.jar_file = `MCXboxBroadcastStandalone-${form.mc_version}.jar`
+  } else if (stype === 'waterdogpe') {
+    payload.jar_file = `WaterdogPE-${form.mc_version}.jar`
+  } else if (stype === 'viaproxy') {
+    payload.jar_file = `ViaProxy-${form.mc_version}.jar`
   } else if (stype === 'youer') {
     payload.jar_file = `youer-${form.mc_version}.jar`
   } else if (stype === 'bedrock') {

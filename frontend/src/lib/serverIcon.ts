@@ -14,18 +14,23 @@ import { logger } from '@/lib/logger'
  * JA: サーバーエディション（server_type）からデフォルトアイコンSVGパスへのマッピング表。
  */
 export const SERVER_TYPE_ICONS: Record<string, string> = {
-  vanilla:    '/images/icon-vanilla.svg',
-  paper:      '/images/icon-paper.svg',
-  spigot:     '/images/icon-paper.svg',
-  forge:      '/images/icon-forge.svg',
-  neoforge:   '/images/icon-neoforge.svg',
-  fabric:     '/images/icon-fabric.svg',
-  bedrock:    '/images/icon-bedrock.svg',
-  purpur:     '/images/icon-purpur.svg',
-  folia:      '/images/icon-folia.svg',
-  velocity:   '/images/icon-velocity.svg',
-  bungeecord: '/images/icon-bungeecord.svg',
-  youer:      '/images/icon-youer.svg',
+  vanilla:            '/images/icon-vanilla.svg',
+  paper:              '/images/icon-paper.svg',
+  spigot:             '/images/icon-paper.svg',
+  forge:              '/images/icon-forge.svg',
+  neoforge:           '/images/icon-neoforge.svg',
+  fabric:             '/images/icon-fabric.svg',
+  bedrock:            '/images/icon-bedrock.svg',
+  purpur:             '/images/icon-purpur.svg',
+  folia:              '/images/icon-folia.svg',
+  velocity:           '/images/icon-velocity.svg',
+  bungeecord:         '/images/icon-bungeecord.svg',
+  youer:              '/images/icon-youer.svg',
+  geyser_standalone:  '/images/icon-geyser.svg',
+  bedrock_connect:    '/images/icon-bedrockconnect.svg',
+  mc_xbox_broadcast:  '/images/icon-mcxboxbroadcast.svg',
+  waterdogpe:         '/images/icon-waterdogpe.svg',
+  viaproxy:           '/images/icon-viaproxy.svg',
 }
 
 /**

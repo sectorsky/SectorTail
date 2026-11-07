@@ -8,7 +8,8 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass, field
 
-# [今回追加] サーバー最終起動日時 (last_started_at) の記録用。
+# EN: Used for recording server last started timestamp (last_started_at).
+# JA: サーバー最終起動日時 (last_started_at) の記録に使用する。
 from datetime import datetime, timezone
 from typing import Any, Optional
 
@@ -46,6 +47,59 @@ class ServerControlResult:
 # ---------------------------------------------------------------------------
 # 内部ユーティリティ (router 側の同名ヘルパーと整合)
 # ---------------------------------------------------------------------------
+# EN: Proxy and companion server types that do not require Minecraft EULA agreement.
+# JA: Minecraft EULA 同意を必要としないプロキシおよびネットワーク補助サーバー種別。
+_NON_EULA_TYPES: tuple[str, ...] = (
+    "velocity",
+    "bungeecord",
+    "waterdogpe",
+    "geyser_standalone",
+    "bedrock_connect",
+    "mc_xbox_broadcast",
+    "viaproxy",
+)
+
+# EN: Companion server types that operate as outbound clients without binding a listening port.
+# JA: 受信待受ポートをバインドせずアウトバウンドクライアントとして動作する補助サーバー種別。
+_NON_LISTENING_TYPES: tuple[str, ...] = ("mc_xbox_broadcast",)
+
+
+async def find_active_port_conflict(
+    db: Any,
+    server: MinecraftServer,
+) -> Optional[MinecraftServer]:
+    """
+    EN: Find another managed server that is currently running or starting on the same port.
+    JA: 同一ポート番号で現在稼働中または起動処理中の他の管理対象サーバーを検索する。
+    """
+    stype = (getattr(server, "server_type", "") or "").lower()
+    server_port = getattr(server, "port", None)
+    if stype in _NON_LISTENING_TYPES or not server_port:
+        return None
+
+    res = await db.execute(
+        select(MinecraftServer).where(
+            MinecraftServer.id != server.id,
+            MinecraftServer.port == server_port,
+        )
+    )
+    scalars = res.scalars()
+    candidates = scalars.all() if scalars is not None else []
+    for other in candidates:
+        if not isinstance(other, MinecraftServer):
+            continue
+        other_type = (getattr(other, "server_type", "") or "").lower()
+        if other_type in _NON_LISTENING_TYPES:
+            continue
+        other_proc = MinecraftManager.get(other.id)
+        if other_proc is not None:
+            if getattr(other_proc, "status", "") in ("running", "starting"):
+                return other
+        elif getattr(other, "status", "") in ("running", "starting"):
+            return other
+    return None
+
+
 def _dir_exists(server: MinecraftServer) -> bool:
     return bool(server.directory) and os.path.isdir(server.directory)
 
@@ -64,8 +118,8 @@ def _check_jar_ready(server: MinecraftServer) -> bool:
         return False
 
     if server.server_type == "bedrock":
-        # [今回追加] Termux では Bedrock 公式バイナリが動作しないため、
-        # 起動可能チェック自体を False に倒して UI 側で開始不可とする。
+        # EN: Official Bedrock binaries cannot run under Termux, so mark as not startable.
+        # JA: Termux 環境では Bedrock 公式バイナリが動作しないため起動不可と判定する。
         if is_termux():
             return False
         # 起動ファイル名 (launch_file) 指定時はその存在を確認する。
@@ -252,17 +306,21 @@ async def ensure_minecraft_process(
     # 起動可能性チェック
     if not _dir_exists(server):
         return None, server, "server_dir_missing"
-    if not server.eula_accepted and (server.server_type or "").lower() not in ("velocity", "bungeecord"):
+    if not server.eula_accepted and (server.server_type or "").lower() not in _NON_EULA_TYPES:
         return None, server, "eula_not_accepted"
     if not _check_jar_ready(server):
-        # ユーザーへ原因を正確に伝えるため、
-        # 「設定された起動ファイル名が実在しない」ケースを区別する。
-        # (Forge/NeoForge は argfile / run.sh があれば jar 不在でも起動可能なため、
-        #  ここに到達した時点で起動手段が存在しない = ファイル未配置が原因)
+        # EN: Distinguish missing launch target file from uninitialized server jar.
+        # JA: 設定された起動ファイル名が実在しないケースを区別して理由コードを返す。
         lf = (getattr(server, "launch_file", "") or "").strip()
         if not launch_file_exists(server.directory or "", server.server_type or "", lf, server.jar_file or ""):
             return None, server, "launch_file_not_found"
         return None, server, "jar_not_ready"
+
+    # EN: Block startup if another managed server is currently active on the same port to prevent socket bind failures.
+    # JA: ソケットバインド失敗を防ぐため、同一ポートを使用する他の管理対象サーバーが稼働中の場合は起動を拒否する。
+    conflict = await find_active_port_conflict(db, server)
+    if conflict is not None:
+        return None, server, "port_active_conflict"
 
     # 起動直前ポート同期。
     # server レコードが完全に手元にあるため server_type まで正確に反映できる
@@ -304,7 +362,8 @@ async def perform_server_start(db: Any, server_id: str) -> ServerControlResult:
     if ok and server is not None:
         try:
             server.status = "running"
-            # [今回追加] スケジューラ経由の起動でも最終起動日時を記録する。
+            # EN: Persist last started timestamp when started via scheduler or control service.
+            # JA: スケジューラや制御サービス経由の起動でも最終起動日時を記録する。
             server.last_started_at = datetime.now(timezone.utc)
             await db.commit()
         except Exception as exc:  # noqa: BLE001
@@ -390,7 +449,8 @@ async def perform_server_restart(db: Any, server_id: str) -> ServerControlResult
     if started and server is not None:
         try:
             server.status = "running"
-            # [今回追加] 再起動成功時も最終起動日時を更新する。
+            # EN: Update last started timestamp upon successful restart.
+            # JA: 再起動成功時も最終起動日時を更新する。
             server.last_started_at = datetime.now(timezone.utc)
             await db.commit()
         except Exception as exc:  # noqa: BLE001
@@ -465,7 +525,8 @@ async def perform_server_force_restart(db: Any, server_id: str) -> ServerControl
     if started and server is not None:
         try:
             server.status = "running"
-            # [今回追加] 強制再起動成功時も最終起動日時を更新する。
+            # EN: Update last started timestamp upon successful force-restart.
+            # JA: 強制再起動成功時も最終起動日時を更新する。
             server.last_started_at = datetime.now(timezone.utc)
             await db.commit()
         except Exception as exc:  # noqa: BLE001

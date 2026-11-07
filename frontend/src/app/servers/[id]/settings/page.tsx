@@ -22,7 +22,7 @@ import {
   decodeMotdFromProperties, encodeMotdForProperties,
   validateBedrockServerName, normalizeBedrockServerName,
 } from '@/lib/motd'
-import { Save, Bell, Globe, Zap, Trash2, KeyRound, RefreshCw, Coffee, AlertTriangle } from 'lucide-react'
+import { Save, Bell, Globe, Zap, Trash2, KeyRound, RefreshCw, Coffee, AlertTriangle, FolderOpen } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useI18n } from '@/contexts/I18nContext'
 import { extractErrorMessage } from '@/lib/utils'
@@ -62,6 +62,7 @@ export default function ServerSettingsPage() {
   const params   = useParams()
   const serverId = params.id as string
   const [server,        setServer]        = useState<MinecraftServer | null>(null)
+  const [allServers,    setAllServers]    = useState<MinecraftServer[]>([])
   const [installedJavas, setInstalledJavas] = useState<JavaRuntime[]>([])
   // EN: Evaluate server settings write permission (server.settings.write).
   // JA: サーバー設定変更権限 (server.settings.write) の評価。
@@ -157,6 +158,9 @@ export default function ServerSettingsPage() {
         rcon_port: (s as any).rcon_port != null ? String((s as any).rcon_port) : '',
       })
       setRconPasswordSet(Boolean((s as any).rcon_password_set))
+      serverApi.list()
+        .then(listRes => setAllServers(Array.isArray(listRes.data) ? listRes.data : []))
+        .catch(() => setAllServers([]))
     } catch { toast.error(t('server_settings.fetch_error')) }
     finally   { setLoading(false) }
   }, [serverId, t])
@@ -352,6 +356,19 @@ export default function ServerSettingsPage() {
     return !installedJavas.some(j => j.version === form.java_version || String(j.major) === form.java_version)
   }, [form.java_version, installedJavas])
 
+  // EN: Identify other managed servers sharing the same configured port to display a non-blocking warning.
+  // JA: 他の管理対象サーバーとポート番号が重複している場合に非ブロッキング警告を表示するための一覧を算出する。
+  const conflictingPortServerNames = useMemo<string[]>(() => {
+    if (effectiveServerType === 'mc_xbox_broadcast') return []
+    const trimmed = String(form.port || '').trim()
+    if (!trimmed) return []
+    const portNum = parseInt(trimmed, 10)
+    if (!Number.isFinite(portNum) || portNum < 1 || portNum > 65535) return []
+    return allServers
+      .filter(s => s.id !== serverId && (s.server_type || '').toLowerCase() !== 'mc_xbox_broadcast' && Number(s.port) === portNum)
+      .map(s => s.display_name || s.name)
+  }, [allServers, effectiveServerType, form.port, serverId])
+
   // 他のサーバー単位ページと表示形式を統一するため、タイトル生成に
   // i18n キー common.server_page_title ("{server} - {page}") を使用する。
   const pageTitle = server
@@ -389,6 +406,25 @@ export default function ServerSettingsPage() {
                 {t('server_settings.server_application_hint')}
               </p>
             </div>
+            {isProxyType && (
+              <div className="flex items-start gap-3 p-4 rounded-2xl bg-pastel-blue/15 dark:bg-dream-surface border border-pastel-blue/30 dark:border-dream-border">
+                <FolderOpen className="text-pastel-blue shrink-0 mt-0.5" size={20} />
+                <div className="flex-1 text-xs text-gray-600 dark:text-gray-300 space-y-2">
+                  <p className="font-bold text-gray-800 dark:text-white">
+                    {t('servers.settings_proxy_config_notice')}
+                  </p>
+                  <div>
+                    <Link
+                      href={`/servers/${serverId}/files`}
+                      className="inline-flex items-center gap-1.5 font-bold text-pastel-blue hover:underline"
+                    >
+                      <FolderOpen size={14} />
+                      <span>{t('servers.go_to_files')}</span>
+                    </Link>
+                  </div>
+                </div>
+              </div>
+            )}
             {!isProxyType && (
               <MotdField
                 serverType={effectiveServerType}
@@ -419,6 +455,17 @@ export default function ServerSettingsPage() {
                 </div>
               )}
             </div>
+            {conflictingPortServerNames.length > 0 && (
+              <div className="p-3 rounded-xl border border-amber-300/60 bg-amber-50 dark:border-amber-700/40 dark:bg-amber-900/20 text-xs text-amber-700 dark:text-amber-300 flex items-start gap-1.5 font-semibold">
+                <AlertTriangle size={14} className="shrink-0 mt-0.5" />
+                <span>
+                  {t('server_settings.port_duplicate_warning', {
+                    port: String(form.port || '').trim(),
+                    names: conflictingPortServerNames.join(', '),
+                  })}
+                </span>
+              </div>
+            )}
             {!isBedrockType && !isProxyType && (
               <div>
                 <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1">{t('server_settings.query_port')}</label>

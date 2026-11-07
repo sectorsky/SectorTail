@@ -61,6 +61,18 @@ _RCON_KEYS = (_RCON_ENABLE_KEY, _RCON_PORT_KEY, _RCON_PASSWORD_KEY)
 _RCON_DEFAULT_PORT = 25575
 
 
+# プロキシおよびネットワーク補助サーバー種別 (server.properties を使用しない)
+_PROXY_OR_AUX_TYPES = (
+    "velocity",
+    "bungeecord",
+    "waterdogpe",
+    "geyser_standalone",
+    "bedrock_connect",
+    "mc_xbox_broadcast",
+    "viaproxy",
+)
+
+
 def _read_rcon_password(server) -> str:
     """
     EN: Decrypt and return RCON password string, returning empty string on failure.
@@ -81,7 +93,8 @@ def read_rcon_config_from_server(server) -> Optional[Tuple[str, int, str]]:
     EN: Resolve RCON connection credentials (host, port, decrypted password) from MinecraftServer record.
     JA: MinecraftServer レコードから RCON 接続設定（host, port, 復号済み password）を解決する。
     """
-    if getattr(server, "server_type", "").lower() == "bedrock":
+    stype = getattr(server, "server_type", "").lower()
+    if stype == "bedrock" or stype in _PROXY_OR_AUX_TYPES:
         return None
     if not getattr(server, "rcon_enabled", True):
         return None
@@ -446,9 +459,9 @@ def sync_server_properties(server, *, create: bool = True) -> None:
 
     props_path = _props_path(server_dir)
 
-    # プロキシサーバー (velocity, bungeecord) は server.properties を標準利用しないため
+    # プロキシおよびネットワーク補助サーバーは server.properties を標準利用しないため
     # 既存ファイルが存在しない場合の新規作成はスキップする
-    if server_type in ("velocity", "bungeecord") and not os.path.isfile(props_path):
+    if server_type in _PROXY_OR_AUX_TYPES and not os.path.isfile(props_path):
         return
 
     if not os.path.isfile(props_path):

@@ -8,7 +8,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { serverApi } from '@/lib/api'
 import type { ServerType } from '@/types'
+import { isProxyServerType } from '@/lib/serverTypes'
 import { useVersionBuildPair } from '@/components/server/useVersionBuildPair'
+import { useProxyServerVersions } from '@/components/server/useProxyServerVersions'
 
 export type NeoForgeVersionItem = { version: string; stable: boolean }
 export type NeoForgeMeta = {
@@ -53,7 +55,7 @@ export function useCreateServerVersions(
   const [showBedrockManual, setShowBedrockManual] = useState(false)
   const [bedrockFetchFailed, setBedrockFetchFailed] = useState(false)
 
-  // Paper / Purpur / Folia / Velocity / BungeeCord / Youer (共通フック利用)
+  // Paper / Purpur / Folia / Youer (共通フック利用)
   const paper = useVersionBuildPair<BuildChannelItem>({
     enabled: serverType === 'paper',
     selectedVersion: mcVersion,
@@ -95,32 +97,15 @@ export function useCreateServerVersions(
     },
   })
 
-  const velocity = useVersionBuildPair<BuildChannelItem>({
-    enabled: serverType === 'velocity',
-    selectedVersion: mcVersion,
-    onSelectVersion: setMcVersion,
-    fetchVersions: async () => (await serverApi.getVelocityVersions()).data?.versions || [],
-    fetchBuilds: async (ver) => {
-      const res = await serverApi.getVelocityBuilds(ver)
-      const list: BuildChannelItem[] = res.data?.builds || []
-      const def = res.data?.latest ? String(res.data.latest) : list[0] ? String(list[0].build) : ''
-      return { builds: list, defaultBuild: def }
-    },
-  })
-
-  const bungeecord = useVersionBuildPair<never>({
-    enabled: serverType === 'bungeecord',
-    selectedVersion: mcVersion,
-    onSelectVersion: setMcVersion,
-    fetchVersions: async () => (await serverApi.getBungeeCordVersions()).data?.versions || ['latest'],
-  })
-
   const youer = useVersionBuildPair<never>({
     enabled: serverType === 'youer',
     selectedVersion: mcVersion,
     onSelectVersion: setMcVersion,
     fetchVersions: async () => (await serverApi.getYouerVersions()).data?.versions || [],
   })
+
+  // プロキシおよび補助サーバー（Velocity, BungeeCord, Geyser, BedrockConnect, MCXboxBroadcast, WaterdogPE, ViaProxy）
+  const proxy = useProxyServerVersions(serverType, mcVersion, setMcVersion)
 
   useEffect(() => {
     serverApi
@@ -230,17 +215,18 @@ export function useCreateServerVersions(
 
   const getDefaultVersionForType = useCallback(
     (nextType: ServerType): string => {
+      if (isProxyServerType(nextType)) {
+        return proxy.getDefaultVersionForProxyType(nextType)
+      }
       if (nextType === 'paper') return paper.versions[0] || ''
       if (nextType === 'purpur') return purpur.versions[0] || ''
       if (nextType === 'folia') return folia.versions[0] || ''
-      if (nextType === 'velocity') return velocity.versions[0] || ''
-      if (nextType === 'bungeecord') return bungeecord.versions[0] || 'latest'
       if (nextType === 'youer') return youer.versions[0] || ''
       if (nextType === 'bedrock') return ''
       if (nextType === 'neoforge') return neoforgeMcVersion || mcVersions[0] || ''
       return mcVersions[0] || ''
     },
-    [paper.versions, purpur.versions, folia.versions, velocity.versions, bungeecord.versions, youer.versions, neoforgeMcVersion, mcVersions],
+    [paper.versions, purpur.versions, folia.versions, youer.versions, proxy, neoforgeMcVersion, mcVersions],
   )
 
   const isAnyVersionLoading =
@@ -251,16 +237,18 @@ export function useCreateServerVersions(
     (serverType === 'paper' && (paper.versionsLoading || paper.buildsLoading)) ||
     (serverType === 'purpur' && (purpur.versionsLoading || purpur.buildsLoading)) ||
     (serverType === 'folia' && (folia.versionsLoading || folia.buildsLoading)) ||
-    (serverType === 'velocity' && (velocity.versionsLoading || velocity.buildsLoading)) ||
-    (serverType === 'bungeecord' && bungeecord.versionsLoading) ||
-    (serverType === 'youer' && youer.versionsLoading)
+    (serverType === 'youer' && youer.versionsLoading) ||
+    proxy.isProxyLoading
 
   return {
     mcVersions, versionsLoading, showSnapshot, setShowSnapshot,
     forgeVersions, forgeVersion, setForgeVersion, forgeLoading,
     neoforgeMeta, neoforgeMcVersion, setNeoforgeMcVersion, neoforgeVersion, setNeoforgeVersion, neoforgeLoading, showNeoforgeUnstable, setShowNeoforgeUnstable,
     fabricLoaders, fabricInstallers, fabricLoaderVer, setFabricLoaderVer, fabricInstallerVer, setFabricInstallerVer, showFabricUnstable, setShowFabricUnstable, fabricLoading,
-    paper, purpur, folia, velocity, bungeecord, youer,
+    paper, purpur, folia, youer,
+    velocity: proxy.velocity,
+    bungeecord: proxy.bungeecord,
+    proxy,
     bedrockManualUrl, setBedrockManualUrl, showBedrockManual, setShowBedrockManual, bedrockFetchFailed, setBedrockFetchFailed,
     getDefaultVersionForType, isAnyVersionLoading,
   }

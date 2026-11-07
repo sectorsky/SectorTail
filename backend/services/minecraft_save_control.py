@@ -29,6 +29,17 @@ _SAVE_OFF_PATTERNS: tuple[str, ...] = (
     "Turned off world auto-saving",
 )
 
+# ワールドデータを持たないプロキシおよびネットワーク補助サーバー種別
+_PROXY_OR_AUX_TYPES: tuple[str, ...] = (
+    "velocity",
+    "bungeecord",
+    "waterdogpe",
+    "geyser_standalone",
+    "bedrock_connect",
+    "mc_xbox_broadcast",
+    "viaproxy",
+)
+
 
 def _is_bedrock(proc: Any) -> bool:
     """
@@ -47,6 +58,9 @@ def _is_runnable(proc: Any) -> bool:
         return False
     if _is_bedrock(proc):
         return False
+    stype = (getattr(proc, "server_type", None) or "").strip().lower()
+    if stype in _PROXY_OR_AUX_TYPES:
+        return False
     if getattr(proc, "status", None) != "running":
         return False
     if getattr(proc, "process", None) is None:
@@ -59,7 +73,7 @@ async def _wait_for_log(
     patterns: tuple[str, ...],
     timeout: float,
     start_index: int,
-) -> bool:
+    ) -> bool:
     """
     EN: Poll process log buffer awaiting confirmation of world save flush completion.
     JA: ワールドセーブ書き込み完了のログ出力が確認されるまでログバッファを待機監視する。
@@ -103,8 +117,8 @@ async def freeze_world_writes(
         async with freeze_world_writes(proc):
             create_archive(...)
 
-    - サーバーが稼働中でない / Bedrock の場合は no-op で素通しする
-      (停止サーバーに対する `save-off` は不要、Bedrock は対応コマンドが無い)。
+    - サーバーが稼働中でない / Bedrock / プロキシ・補助サーバーの場合は no-op で素通しする
+      (停止サーバーに対する `save-off` は不要、Bedrock やプロキシ等はワールドデータを持たない)。
     - 整合性のために以下のシーケンスを実行する。
         1) ``save-off``
         2) ``save-all flush``
@@ -115,7 +129,7 @@ async def freeze_world_writes(
       「黙って成功扱い」にしないため)。
     """
     if not _is_runnable(proc):
-        # 停止中 / Bedrock / プロセス未起動: そのままバックアップを実行させる。
+        # 停止中 / Bedrock / プロキシ・補助サーバー / プロセス未起動: そのままバックアップを実行させる。
         yield {"frozen": False, "reason": "process-not-runnable"}
         return
 

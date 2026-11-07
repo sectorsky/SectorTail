@@ -10,6 +10,7 @@ import { motion } from 'framer-motion'
 import { Archive, Calendar, FolderOpen, Map, Settings, Terminal, Users, Package } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
+import { isProxyServerType } from '@/lib/serverTypes'
 import { useAuth } from '@/contexts/AuthContext'
 import { PERM } from '@/lib/permissions'
 
@@ -18,6 +19,9 @@ interface Props {
   t: (key: string, params?: Record<string, string | number>) => string
   // EN: Optional live map URL configured in server settings. JA: サーバー設定で登録されたマップ URL。
   dynmapUrl?: string
+  // EN: Server edition type used to adjust applicable navigation items.
+  // JA: 対象機能の該当性に応じてナビゲーションリンクを調整するためのサーバー種別。
+  serverType?: string
 }
 
 const LINKS = [
@@ -30,13 +34,17 @@ const LINKS = [
   { key: 'settings',  icon: Settings,   color: 'from-gray-400 to-slate-400',    perm: PERM.SERVER_SETTINGS_READ },
 ] as const
 
-export default function ServerQuickLinks({ serverId, t, dynmapUrl }: Props) {
+export default function ServerQuickLinks({ serverId, t, dynmapUrl, serverType }: Props) {
   const { hasServerPermission } = useAuth()
   const href = (key: string) => `/servers/${serverId}/${key === 'scheduler' ? 'scheduler' : key}`
   const label = (key: string) => (key === 'scheduler' ? t('nav.scheduler') : t(`server_detail.link_${key}`))
-  // [今回追加] 権限を持つリンクのみ表示する (タブの非表示化)。
-  // サーバー依存権限は対象サーバー単位で評価し、個別 deny をロールより優先。
-  const visibleLinks = LINKS.filter(({ perm }) => hasServerPermission(perm, serverId))
+  const isProxy = isProxyServerType(serverType)
+  // EN: Filter navigation links by permission and edition applicability (e.g. omit mods on proxies).
+  // JA: サーバー単位の操作権限およびエディション適合性（プロキシでのMOD非表示等）に応じてリンクを抽出する。
+  const visibleLinks = LINKS.filter(({ key, perm }) => {
+    if (key === 'mods' && isProxy) return false
+    return hasServerPermission(perm, serverId)
+  })
   // dynmap_url が設定されている場合のみマップリンクを表示する。
   const mapUrl = (dynmapUrl || '').trim()
 

@@ -380,19 +380,41 @@ class MinecraftProcess:
     async def stop(self) -> bool:
         self.status = "stopping"
         stype = (self.server_type or "").lower()
-        if stype == "bungeecord":
+        if stype in ("bungeecord", "waterdogpe"):
             stop_cmd = "end"
         elif stype == "velocity":
             stop_cmd = "shutdown"
+        elif stype == "mc_xbox_broadcast":
+            stop_cmd = "exit"
         else:
             stop_cmd = "stop"
         await self.send_command(stop_cmd)
+        if stype == "mc_xbox_broadcast":
+            await self.send_command("stop")
+
         try:
-            # Forge は world 保存に時間がかかるため 60 秒待機する
-            await asyncio.wait_for(self.process.wait(), timeout=60)
+            if stype in ("bedrock_connect", "mc_xbox_broadcast", "viaproxy"):
+                try:
+                    await asyncio.wait_for(self.process.wait(), timeout=2.5)
+                except asyncio.TimeoutError:
+                    if self.process and self.process.returncode is None:
+                        try:
+                            self.process.terminate()
+                        except Exception:  # noqa: BLE001
+                            pass
+                        await asyncio.wait_for(self.process.wait(), timeout=3.0)
+            elif stype in ("waterdogpe", "geyser_standalone", "velocity", "bungeecord"):
+                await asyncio.wait_for(self.process.wait(), timeout=15)
+            else:
+                # Forge 等は world 保存に時間がかかるため 60 秒待機する
+                await asyncio.wait_for(self.process.wait(), timeout=60)
         except asyncio.TimeoutError:
-            logger.warning(f"Server {self.server_id} did not stop within 60s, force killing")
+            logger.warning(f"Server {self.server_id} did not stop within timeout, force killing")
             await self.force_kill()
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(f"Server {self.server_id} stop wait encountered exception: {exc}")
+            await self.force_kill()
+
         self.status = "stopped"
         self.started_at = None
         return True
@@ -549,19 +571,41 @@ class BedrockProcess(MinecraftProcess):
     async def stop(self) -> bool:
         self.status = "stopping"
         stype = (self.server_type or "").lower()
-        if stype == "bungeecord":
+        if stype in ("bungeecord", "waterdogpe"):
             stop_cmd = "end"
         elif stype == "velocity":
             stop_cmd = "shutdown"
+        elif stype == "mc_xbox_broadcast":
+            stop_cmd = "exit"
         else:
             stop_cmd = "stop"
         await self.send_command(stop_cmd)
+        if stype == "mc_xbox_broadcast":
+            await self.send_command("stop")
+
         try:
-            # Forge は world 保存に時間がかかるため 60 秒待機する
-            await asyncio.wait_for(self.process.wait(), timeout=60)
+            if stype in ("bedrock_connect", "mc_xbox_broadcast", "viaproxy"):
+                try:
+                    await asyncio.wait_for(self.process.wait(), timeout=2.5)
+                except asyncio.TimeoutError:
+                    if self.process and self.process.returncode is None:
+                        try:
+                            self.process.terminate()
+                        except Exception:  # noqa: BLE001
+                            pass
+                        await asyncio.wait_for(self.process.wait(), timeout=3.0)
+            elif stype in ("waterdogpe", "geyser_standalone", "velocity", "bungeecord"):
+                await asyncio.wait_for(self.process.wait(), timeout=15)
+            else:
+                # Forge 等は world 保存に時間がかかるため 60 秒待機する
+                await asyncio.wait_for(self.process.wait(), timeout=60)
         except asyncio.TimeoutError:
-            logger.warning(f"Server {self.server_id} did not stop within 60s, force killing")
+            logger.warning(f"Server {self.server_id} did not stop within timeout, force killing")
             await self.force_kill()
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(f"Server {self.server_id} stop wait encountered exception: {exc}")
+            await self.force_kill()
+
         self.status = "stopped"
         self.started_at = None
         return True

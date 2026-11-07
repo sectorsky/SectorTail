@@ -274,3 +274,37 @@ async def test_update_server_java_version(tmp_path):
     bedrock_payload = ServerUpdate(server_type="bedrock", java_version="21")
     await update_server(server_id="srv-update", payload=bedrock_payload, request=req_mock, db=db, current_user=user)
     assert server.java_version is None
+
+
+@pytest.mark.anyio
+async def test_migrate_java_version_nullability_idempotent():
+    """
+    EN: Verify migration of java_version column to nullable in SQLite tables.
+    JA: SQLite テーブルにおいて java_version カラムが NULL 許容へ正常に移行されることを検証する。
+    """
+    from database import _migrate_java_version_nullability
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    test_engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    async with test_engine.begin() as conn:
+        # NOT NULL 制約付きのテーブルを作成
+        await conn.exec_driver_sql(
+            "CREATE TABLE minecraft_servers (id VARCHAR PRIMARY KEY, name VARCHAR, java_version VARCHAR(32) NOT NULL)"
+        )
+        # マイグレーション実行
+        await _migrate_java_version_nullability(conn)
+        res = await conn.exec_driver_sql("PRAGMA table_info(minecraft_servers)")
+        cols = res.fetchall()
+        jv_col = next((c for c in cols if c[1] == "java_version"), None)
+        assert jv_col is not None
+        assert jv_col[3] == 0
+
+        # 2回目のマイグレーション実行（冪等性検証）
+        await _migrate_java_version_nullability(conn)
+        res2 = await conn.exec_driver_sql("PRAGMA table_info(minecraft_servers)")
+        cols2 = res2.fetchall()
+        jv_col2 = next((c for c in cols2 if c[1] == "java_version"), None)
+        assert jv_col2 is not None
+        assert jv_col2[3] == 0
+    await test_engine.dispose()
+

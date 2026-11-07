@@ -272,6 +272,26 @@ async def _verify_import_tables(conn):
             raise RuntimeError(f"import 基盤テーブル '{table}' に必須カラムがありません: {sorted(missing)}")
 
 
+async def _migrate_java_version_nullability(conn) -> None:
+    """
+    EN: Ensure minecraft_servers.java_version column is nullable across SQLite databases.
+    JA: SQLite データベースにおいて minecraft_servers.java_version が NULL 許容であることを保証する。
+    """
+    if conn.dialect.name == "sqlite":
+        try:
+            result = await conn.exec_driver_sql("PRAGMA table_info(minecraft_servers)")
+            cols = result.fetchall()
+            jv_col = next((c for c in cols if c[1] == "java_version"), None)
+            if jv_col and jv_col[3] == 1:
+                await conn.exec_driver_sql("ALTER TABLE minecraft_servers RENAME COLUMN java_version TO _legacy_jv")
+                await conn.exec_driver_sql("ALTER TABLE minecraft_servers ADD COLUMN java_version VARCHAR(32)")
+                await conn.exec_driver_sql("UPDATE minecraft_servers SET java_version = NULLIF(_legacy_jv, '')")
+                await conn.exec_driver_sql("ALTER TABLE minecraft_servers DROP COLUMN _legacy_jv")
+                logger.info("Migrated minecraft_servers.java_version column to nullable")
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Failed to migrate java_version nullability: %s", exc)
+
+
 async def init_db():
     """
     EN: Initialize database schema, apply migrations, and verify import table contracts.
@@ -282,6 +302,7 @@ async def init_db():
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
         await _run_migrations(conn)
+        await _migrate_java_version_nullability(conn)
         await _verify_import_tables(conn)
     logger.info("Database initialized")
 

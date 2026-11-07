@@ -337,6 +337,13 @@ export const serverApi = {
     api.get('/servers/velocity-builds', { params: { version } }),
   getBungeeCordVersions: () => api.get('/servers/bungeecord-versions'),
   getYouerVersions: () => api.get('/servers/youer-versions'),
+  getGeyserVersions: () => api.get('/servers/geyser-versions'),
+  getGeyserBuilds: (version: string) =>
+    api.get('/servers/geyser-builds', { params: { version } }),
+  getBedrockConnectVersions: () => api.get('/servers/bedrock-connect-versions'),
+  getMcXboxBroadcastVersions: () => api.get('/servers/mc-xbox-broadcast-versions'),
+  getWaterdogpeVersions: () => api.get('/servers/waterdogpe-versions'),
+  getViaproxyVersions: () => api.get('/servers/viaproxy-versions'),
   getBedrockVersion: () => api.get('/servers/bedrock-version'),
   getDownloadPreview: (
     params: Record<string, string | number | undefined>,

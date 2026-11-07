@@ -15,6 +15,7 @@ from typing import Any, Dict, Optional
 from urllib.parse import urlencode, urlparse
 
 import httpx
+from core.config import settings
 from core.logging import get_logger
 from core.platform_utils import is_termux
 from database import AsyncSessionLocal
@@ -40,6 +41,7 @@ SERVER_CATEGORIES: tuple[str, ...] = (
     "mod",
     "plugin",
     "proxy",
+    "crossplay",
     "hybrid",
 )
 
@@ -47,7 +49,17 @@ SERVER_TYPES_BY_CATEGORY: Dict[str, tuple[str, ...]] = {
     "official": ("vanilla", "bedrock"),
     "mod": ("forge", "neoforge", "fabric"),
     "plugin": ("paper", "purpur", "folia"),
-    "proxy": ("velocity", "bungeecord"),
+    "proxy": (
+        "velocity",
+        "bungeecord",
+        "waterdogpe",
+        "viaproxy",
+    ),
+    "crossplay": (
+        "geyser_standalone",
+        "bedrock_connect",
+        "mc_xbox_broadcast",
+    ),
     "hybrid": ("youer",),
 }
 
@@ -63,6 +75,11 @@ SERVER_TYPE_LABELS: Dict[str, str] = {
     "velocity": "Velocity",
     "bungeecord": "BungeeCord",
     "youer": "Youer",
+    "geyser_standalone": "Geyser Standalone",
+    "bedrock_connect": "BedrockConnect",
+    "mc_xbox_broadcast": "MCXboxBroadcast Standalone",
+    "waterdogpe": "WaterdogPE",
+    "viaproxy": "ViaProxy",
 }
 
 SERVER_CATEGORY_MAP: Dict[str, str] = {
@@ -87,6 +104,8 @@ PURPUR_API_BASE = "https://api.purpurmc.org/v2/purpur"
 BUNGEECORD_JENKINS_BASE = "https://hub.spigotmc.org/jenkins/job/BungeeCord"
 BUNGEECORD_DEFAULT_ARTIFACT_PATH = "bootstrap/target/BungeeCord.jar"
 YOUER_API_BASE = "https://api.mohistmc.com"
+GEYSER_API_BASE = "https://download.geysermc.org/v2/projects/geyser"
+GITHUB_API_BASE = "https://api.github.com"
 NEOFORGE_MAVEN_BASE = "https://maven.neoforged.net/releases/net/neoforged/neoforge"
 NEOFORGE_METADATA_XML_URL = f"{NEOFORGE_MAVEN_BASE}/maven-metadata.xml"
 FORGE_MAVEN_BASE = "https://maven.minecraftforge.net/net/minecraftforge/forge"
@@ -171,6 +190,18 @@ def default_jar_filename_for_type(
         return f"neoforge-{ver}-installer.jar"
     if stype == "forge" and ver and b_str:
         return f"forge-{ver}-{b_str}-installer.jar"
+    if stype == "geyser_standalone":
+        if ver and b_str and b_str.lower() != "latest":
+            return f"Geyser-Standalone-{ver}-{b_str}.jar"
+        return f"Geyser-Standalone-{ver}.jar" if ver else "Geyser-Standalone.jar"
+    if stype == "bedrock_connect":
+        return f"BedrockConnect-{ver}.jar" if ver else "BedrockConnect.jar"
+    if stype == "mc_xbox_broadcast":
+        return f"MCXboxBroadcastStandalone-{ver}.jar" if ver else "MCXboxBroadcastStandalone.jar"
+    if stype == "waterdogpe":
+        return f"Waterdog-{ver}.jar" if ver else "Waterdog.jar"
+    if stype == "viaproxy":
+        return f"ViaProxy-{ver}.jar" if ver else "ViaProxy.jar"
     return "server.jar"
 
 
@@ -956,8 +987,235 @@ async def fetch_youer_versions(client: Optional[httpx.AsyncClient] = None) -> li
         return await _run(owned_client)
 
 
+def _build_github_api_headers() -> Dict[str, str]:
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "User-Agent": API_USER_AGENT,
+    }
+    tok = (getattr(settings, "GITHUB_TOKEN", None) or "").strip()
+    if tok:
+        headers["Authorization"] = f"Bearer {tok}"
+    return headers
+
+
+async def _fetch_github_releases(
+    repo: str,
+    client: Optional[httpx.AsyncClient] = None,
+) -> list[Dict[str, Any]]:
+    """
+    EN: Fetch release list from GitHub Releases API for specified repository.
+    JA: 指定リポジトリの GitHub Releases API からリリース一覧を取得する。
+    """
+    api_url = f"{GITHUB_API_BASE}/repos/{repo.strip('/')}/releases?per_page=30"
+    headers = _build_github_api_headers()
+
+    async def _run(c: httpx.AsyncClient) -> list[Dict[str, Any]]:
+        try:
+            resp = await _get_with_retry(c, api_url, headers=headers, timeout=15.0)
+            data = resp.json()
+            if isinstance(data, list):
+                return [r for r in data if isinstance(r, dict) and not r.get("draft")]
+            return []
+        except (httpx.HTTPError, OSError, ValueError) as exc:
+            logger.warning("GitHub releases fetch failed for %s: %s", repo, exc)
+            return []
+
+    if client is not None:
+        return await _run(client)
+    async with _create_api_client(timeout=15.0) as owned_client:
+        return await _run(owned_client)
+
+
+def _extract_github_release_tags(releases: list[Dict[str, Any]]) -> list[str]:
+    """
+    EN: Extract unique tag names preserving order from GitHub release objects.
+    JA: GitHub リリースオブジェクトから重複を除き順序を維持してタグ名を抽出する。
+    """
+    tags: list[str] = []
+    for r in releases:
+        tag = r.get("tag_name")
+        if isinstance(tag, str) and tag.strip() and tag.strip() not in tags:
+            tags.append(tag.strip())
+    return tags
+
+
+async def fetch_geyser_versions(client: Optional[httpx.AsyncClient] = None) -> list[str]:
+    """
+    EN: Fetch available Geyser versions from GeyserMC v2 Download API.
+    JA: GeyserMC v2 Download API から Geyser の利用可能バージョン一覧を新しい順で取得する。
+    """
+    async def _run(c: httpx.AsyncClient) -> list[str]:
+        try:
+            resp = await _get_with_retry(c, GEYSER_API_BASE, timeout=15.0)
+            data = resp.json()
+            raw_versions = data.get("versions", []) if isinstance(data, dict) else []
+            if isinstance(raw_versions, list) and raw_versions:
+                return list(reversed([str(v).strip() for v in raw_versions if str(v).strip()]))
+            return ["latest"]
+        except (httpx.HTTPError, OSError, ValueError) as exc:
+            logger.warning("Geyser version fetch failed, falling back to ['latest']: %s", exc)
+            return ["latest"]
+
+    if client is not None:
+        return await _run(client)
+    async with _create_api_client(timeout=15.0) as owned_client:
+        return await _run(owned_client)
+
+
+async def fetch_geyser_builds(
+    version: str,
+    client: Optional[httpx.AsyncClient] = None,
+) -> Dict[str, Any]:
+    """
+    EN: Fetch available build numbers for specified Geyser version.
+    JA: 指定された Geyser バージョンのビルド番号一覧を新しい順で取得する。
+    """
+    eff_ver = (version or "").strip()
+
+    async def _run(c: httpx.AsyncClient) -> Dict[str, Any]:
+        target = eff_ver
+        if not target or target.lower() == "latest":
+            v_list = await fetch_geyser_versions(client=c)
+            target = v_list[0] if v_list else "latest"
+
+        api_url = f"{GEYSER_API_BASE}/versions/{target}"
+        try:
+            resp = await _get_with_retry(c, api_url, timeout=15.0)
+            data = resp.json()
+            raw_builds = data.get("builds", []) if isinstance(data, dict) else []
+            build_nums: list[int] = []
+            if isinstance(raw_builds, list):
+                for b in raw_builds:
+                    if isinstance(b, int):
+                        build_nums.append(b)
+                    elif isinstance(b, dict) and isinstance(b.get("build"), int):
+                        build_nums.append(b["build"])
+                    elif isinstance(b, str) and b.isdigit():
+                        build_nums.append(int(b))
+            build_nums.sort(reverse=True)
+            build_strs = [str(n) for n in build_nums]
+            return {"builds": build_strs, "latest": build_strs[0] if build_strs else None}
+        except (httpx.HTTPError, OSError, ValueError) as exc:
+            logger.warning("Geyser builds fetch failed for %s: %s", target, exc)
+            return {"builds": [], "latest": None}
+
+    if client is not None:
+        return await _run(client)
+    async with _create_api_client(timeout=15.0) as owned_client:
+        return await _run(owned_client)
+
+
+async def fetch_bedrock_connect_versions(client: Optional[httpx.AsyncClient] = None) -> list[str]:
+    """
+    EN: Fetch available release versions for BedrockConnect from GitHub Releases API.
+    JA: GitHub Releases API から BedrockConnect のリリースバージョン一覧を取得する。
+    """
+    rels = await _fetch_github_releases("Pugmatt/BedrockConnect", client=client)
+    tags = _extract_github_release_tags(rels)
+    return tags if tags else ["latest"]
+
+
+async def fetch_mc_xbox_broadcast_versions(client: Optional[httpx.AsyncClient] = None) -> list[str]:
+    """
+    EN: Fetch available release versions for MCXboxBroadcast from GitHub Releases API.
+    JA: GitHub Releases API から MCXboxBroadcast のリリースバージョン一覧を取得する。
+    """
+    rels = await _fetch_github_releases("rtm516/MCXboxBroadcast", client=client)
+    tags = _extract_github_release_tags(rels)
+    return tags if tags else ["latest"]
+
+
+async def fetch_waterdogpe_versions(client: Optional[httpx.AsyncClient] = None) -> list[str]:
+    """
+    EN: Fetch available release versions for WaterdogPE from GitHub Releases API.
+    JA: GitHub Releases API から WaterdogPE のリリースバージョン一覧を取得する。
+    """
+    rels = await _fetch_github_releases("WaterdogPE/WaterdogPE", client=client)
+    tags = _extract_github_release_tags(rels)
+    return tags if tags else ["latest"]
+
+
+async def fetch_viaproxy_versions(client: Optional[httpx.AsyncClient] = None) -> list[str]:
+    """
+    EN: Fetch available release versions for ViaProxy from GitHub Releases API.
+    JA: GitHub Releases API から ViaProxy のリリースバージョン一覧を取得する。
+    """
+    rels = await _fetch_github_releases("ViaVersion/ViaProxy", client=client)
+    tags = _extract_github_release_tags(rels)
+    return tags if tags else ["latest"]
+
+
+async def _resolve_geyser_url(
+    c: httpx.AsyncClient,
+    version: str = "",
+    build: Optional[str | int] = None,
+) -> str:
+    """
+    EN: Resolve standalone JAR download URL from GeyserMC API v2.
+    JA: GeyserMC API v2 からスタンドアロン版 JAR のダウンロード URL を解決する。
+    """
+    eff_ver = (version or "").strip()
+    if not eff_ver or eff_ver.lower() == "latest":
+        v_list = await fetch_geyser_versions(client=c)
+        if not v_list:
+            raise VersionNotFoundError("No Geyser versions available")
+        eff_ver = v_list[0]
+
+    eff_build = str(build).strip() if build is not None and str(build).strip() != "" else ""
+    if not eff_build or eff_build.lower() == "latest":
+        b_info = await fetch_geyser_builds(eff_ver, client=c)
+        latest_b = b_info.get("latest")
+        if not latest_b:
+            raise VersionNotFoundError(f"No builds found for Geyser {eff_ver}")
+        eff_build = str(latest_b)
+
+    url = f"{GEYSER_API_BASE}/versions/{eff_ver}/builds/{eff_build}/downloads/standalone"
+    return _validate_safe_download_url(url)
+
+
+async def _resolve_github_release_asset_url(
+    c: httpx.AsyncClient,
+    repo: str,
+    tag: str,
+    asset_filter: Any,
+) -> str:
+    """
+    EN: Resolve browser download URL of specific release asset from GitHub repository.
+    JA: GitHub リポジトリのリリースアセットから条件に一致するダウンロード URL を解決する。
+    """
+    releases = await _fetch_github_releases(repo, client=c)
+    if not releases:
+        raise VersionNotFoundError(f"No releases found for GitHub repo {repo}")
+
+    target_rel = None
+    eff_tag = (tag or "").strip()
+    if not eff_tag or eff_tag.lower() == "latest":
+        target_rel = releases[0]
+    else:
+        for r in releases:
+            rtag = str(r.get("tag_name", "")).strip()
+            if rtag == eff_tag or rtag.lstrip("v") == eff_tag.lstrip("v"):
+                target_rel = r
+                break
+
+    if not target_rel:
+        raise VersionNotFoundError(f"Release {tag} not found in {repo}")
+
+    assets = target_rel.get("assets", [])
+    if isinstance(assets, list):
+        for a in assets:
+            if not isinstance(a, dict):
+                continue
+            name = str(a.get("name", ""))
+            dl_url = str(a.get("browser_download_url", ""))
+            if asset_filter(name) and dl_url:
+                return _validate_safe_download_url(dl_url)
+
+    raise VersionNotFoundError(f"Matching asset not found in {repo} release {target_rel.get('tag_name')}")
+
+
 # ──────────────────────────────────────────────────────────────────
-# 3. 全 11 サーバーアプリケーション統一 URL 解決関数 (プレビュー & 実 DL 共通)
+# 3. 全サーバーアプリケーション統一 URL 解決関数 (プレビュー & 実 DL 共通)
 # ──────────────────────────────────────────────────────────────────
 async def _resolve_papermc_fill_v3_url(
     client: httpx.AsyncClient,
@@ -1395,6 +1653,44 @@ async def resolve_download_url(
         if stype == "youer":
             return await _resolve_youer_url(c, ver_raw, build=build)
 
+        if stype == "geyser_standalone":
+            return await _resolve_geyser_url(c, ver_raw, build=build)
+
+        if stype == "bedrock_connect":
+            return await _resolve_github_release_asset_url(
+                c,
+                "Pugmatt/BedrockConnect",
+                ver_raw,
+                lambda name: name.endswith(".jar") and "setup" not in name.lower(),
+            )
+
+        if stype == "mc_xbox_broadcast":
+            return await _resolve_github_release_asset_url(
+                c,
+                "rtm516/MCXboxBroadcast",
+                ver_raw,
+                lambda name: name.endswith(".jar") and "standalone" in name.lower(),
+            )
+
+        if stype == "waterdogpe":
+            return await _resolve_github_release_asset_url(
+                c,
+                "WaterdogPE/WaterdogPE",
+                ver_raw,
+                lambda name: name.endswith(".jar"),
+            )
+
+        if stype == "viaproxy":
+            return await _resolve_github_release_asset_url(
+                c,
+                "ViaVersion/ViaProxy",
+                ver_raw,
+                lambda name: name.endswith(".jar")
+                and "+java8" not in name
+                and "-sources" not in name
+                and "-javadoc" not in name,
+            )
+
         if stype == "forge":
             mc_tok = _validate_version_token(ver_raw, "version")
             fv_meta = await _fetch_forge_versions(mc_tok, client=c)
@@ -1725,7 +2021,20 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
             follow_redirects=True,
             headers={"User-Agent": BROWSER_DOWNLOAD_USER_AGENT},
         ) as client:
-            if server_type in ("paper", "vanilla", "purpur", "folia", "velocity", "bungeecord", "youer"):
+            if server_type in (
+                "paper",
+                "vanilla",
+                "purpur",
+                "folia",
+                "velocity",
+                "bungeecord",
+                "youer",
+                "geyser_standalone",
+                "bedrock_connect",
+                "mc_xbox_broadcast",
+                "waterdogpe",
+                "viaproxy",
+            ):
                 build_hint = _extract_embedded_build_from_jar(server_type, mc_version, server.jar_file or "")
                 dl_url = await resolve_download_url(
                     server_type,

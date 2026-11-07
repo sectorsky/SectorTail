@@ -73,7 +73,7 @@ def auth_override():
 # 1. カテゴリ定義・11種類の server_type・vanilla 後方互換テスト
 # ──────────────────────────────────────────────────────────────────────
 def test_categories_and_allowed_server_types_mapping():
-    assert sd.SERVER_CATEGORIES == ("official", "mod", "plugin", "proxy", "hybrid")
+    assert sd.SERVER_CATEGORIES == ("official", "mod", "plugin", "proxy", "crossplay", "hybrid")
     assert sd.ALLOWED_SERVER_TYPES == {
         "vanilla",
         "bedrock",
@@ -86,8 +86,13 @@ def test_categories_and_allowed_server_types_mapping():
         "velocity",
         "bungeecord",
         "youer",
+        "waterdogpe",
+        "geyser_standalone",
+        "bedrock_connect",
+        "mc_xbox_broadcast",
+        "viaproxy",
     }
-    assert len(sd.ALLOWED_SERVER_TYPES) == 11
+    assert len(sd.ALLOWED_SERVER_TYPES) == 16
 
     expected_map = {
         "vanilla": "official",
@@ -100,6 +105,11 @@ def test_categories_and_allowed_server_types_mapping():
         "folia": "plugin",
         "velocity": "proxy",
         "bungeecord": "proxy",
+        "waterdogpe": "proxy",
+        "viaproxy": "proxy",
+        "geyser_standalone": "crossplay",
+        "bedrock_connect": "crossplay",
+        "mc_xbox_broadcast": "crossplay",
         "youer": "hybrid",
     }
     assert sd.SERVER_CATEGORY_MAP == expected_map
@@ -897,9 +907,19 @@ def test_server_types_catalog_endpoint(auth_override):
     resp = _asgi_request("GET", "/api/servers/server-types")
     assert resp.status_code == 200
     body = resp.json()
-    assert body["categories"] == ["official", "mod", "plugin", "proxy", "hybrid"]
+    assert body["categories"] == ["official", "mod", "plugin", "proxy", "crossplay", "hybrid"]
     assert body["by_category"]["plugin"] == ["paper", "purpur", "folia"]
-    assert body["by_category"]["proxy"] == ["velocity", "bungeecord"]
+    assert body["by_category"]["proxy"] == [
+        "velocity",
+        "bungeecord",
+        "waterdogpe",
+        "viaproxy",
+    ]
+    assert body["by_category"]["crossplay"] == [
+        "geyser_standalone",
+        "bedrock_connect",
+        "mc_xbox_broadcast",
+    ]
     assert body["by_category"]["hybrid"] == ["youer"]
     vanilla_item = next(t for t in body["types"] if t["server_type"] == "vanilla")
     assert vanilla_item == {
@@ -931,6 +951,24 @@ def test_new_version_endpoints_and_download_preview_endpoints(
     async def fake_youer_builds(ver: str, **_kw: Any):
         return ["89", "88"]
 
+    async def fake_geyser_versions():
+        return ["2.4.2", "2.4.1"]
+
+    async def fake_geyser_builds(ver: str, **_kw: Any):
+        return {"builds": ["600", "599"], "latest": "600"}
+
+    async def fake_bedrock_connect_versions():
+        return ["1.0", "0.9"]
+
+    async def fake_mc_xbox_broadcast_versions():
+        return ["1.5.0", "1.4.0"]
+
+    async def fake_waterdogpe_versions():
+        return ["2.0.2", "2.0.1"]
+
+    async def fake_viaproxy_versions():
+        return ["3.3.0", "3.2.0"]
+
     async def fake_resolve(
         server_type: str,
         version: str = "",
@@ -952,6 +990,11 @@ def test_new_version_endpoints_and_download_preview_endpoints(
             "bungeecord": "https://hub.spigotmc.org/jenkins/job/BungeeCord/2106/artifact/bootstrap/target/BungeeCord.jar",
             "youer": f"https://api.mohistmc.com/project/youer/{version}/builds/88/download",
             "bedrock": "https://www.minecraft.net/bedrockdedicatedserver/bin-linux/bedrock-server-1.21.62.01.zip",
+            "waterdogpe": "https://github.com/WaterdogPE/WaterdogPE/releases/download/1.0/Waterdog.jar",
+            "geyser_standalone": "https://download.geysermc.org/v2/projects/geyser/versions/2.4.2/builds/600/downloads/standalone",
+            "bedrock_connect": "https://github.com/Pugmatt/BedrockConnect/releases/download/1.0/BedrockConnect-1.0.jar",
+            "mc_xbox_broadcast": "https://github.com/rtm516/MCXboxBroadcast/releases/download/1.0/MCXboxBroadcastStandalone.jar",
+            "viaproxy": "https://github.com/ViaVersion/ViaProxy/releases/download/3.3.0/ViaProxy-3.3.0.jar",
         }
         return sample_urls[server_type]
 
@@ -963,6 +1006,12 @@ def test_new_version_endpoints_and_download_preview_endpoints(
     monkeypatch.setattr(servers_router, "fetch_bungeecord_versions", fake_bungeecord_versions)
     monkeypatch.setattr(servers_router, "fetch_youer_versions", fake_youer_versions)
     monkeypatch.setattr(servers_router, "fetch_youer_builds", fake_youer_builds)
+    monkeypatch.setattr(servers_router, "fetch_geyser_versions", fake_geyser_versions)
+    monkeypatch.setattr(servers_router, "fetch_geyser_builds", fake_geyser_builds)
+    monkeypatch.setattr(servers_router, "fetch_bedrock_connect_versions", fake_bedrock_connect_versions)
+    monkeypatch.setattr(servers_router, "fetch_mc_xbox_broadcast_versions", fake_mc_xbox_broadcast_versions)
+    monkeypatch.setattr(servers_router, "fetch_waterdogpe_versions", fake_waterdogpe_versions)
+    monkeypatch.setattr(servers_router, "fetch_viaproxy_versions", fake_viaproxy_versions)
     monkeypatch.setattr(servers_router, "resolve_download_url", fake_resolve)
 
     assert _asgi_request("GET", "/api/servers/purpur-versions").json()["versions"] == ["1.21.4", "1.21.3"]
@@ -978,6 +1027,12 @@ def test_new_version_endpoints_and_download_preview_endpoints(
         "builds": ["89", "88"],
         "latest": "89",
     }
+    assert _asgi_request("GET", "/api/servers/geyser-versions").json()["versions"] == ["2.4.2", "2.4.1"]
+    assert _asgi_request("GET", "/api/servers/geyser-builds", params={"version": "2.4.2"}).json()["builds"] == ["600", "599"]
+    assert _asgi_request("GET", "/api/servers/bedrock-connect-versions").json()["versions"] == ["1.0", "0.9"]
+    assert _asgi_request("GET", "/api/servers/mc-xbox-broadcast-versions").json()["versions"] == ["1.5.0", "1.4.0"]
+    assert _asgi_request("GET", "/api/servers/waterdogpe-versions").json()["versions"] == ["2.0.2", "2.0.1"]
+    assert _asgi_request("GET", "/api/servers/viaproxy-versions").json()["versions"] == ["3.3.0", "3.2.0"]
 
     # 全 11 種類の GET & POST /api/servers/download-preview 応答確認
     for stype in sd.ALLOWED_SERVER_TYPES:
@@ -1197,3 +1252,68 @@ def test_resolve_youer_url_ignores_server_and_non_numeric_build():
     assert u_cust == "https://api.mohistmc.com/project/youer/26.2/builds/latest/download"
     assert u_none == "https://api.mohistmc.com/project/youer/26.2/builds/latest/download"
     assert u_num == "https://api.mohistmc.com/project/youer/26.2/builds/88/download"
+
+
+@pytest.mark.anyio
+async def test_proxy_and_aux_server_downloads():
+    """
+    EN: Verify download URL resolution for Geyser Standalone, BedrockConnect, MCXboxBroadcast, WaterdogPE, and ViaProxy.
+    JA: Geyser Standalone, BedrockConnect, MCXboxBroadcast, WaterdogPE, ViaProxy のダウンロード URL 解決を検証する。
+    """
+    # 1. Geyser Standalone
+    def _geyser_handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        if url.endswith("/projects/geyser"):
+            return httpx.Response(200, json={"versions": ["2.2.0", "2.2.1"]})
+        if "/versions/2.2.1" in url:
+            return httpx.Response(200, json={"builds": [100, 101]})
+        return httpx.Response(404)
+
+    client_geyser = _mock_client(_geyser_handler)
+    g_url = await sd.resolve_download_url("geyser_standalone", "2.2.1", build="101", client=client_geyser)
+    assert g_url == "https://download.geysermc.org/v2/projects/geyser/versions/2.2.1/builds/101/downloads/standalone"
+
+    # 2. GitHub Releases ベース (BedrockConnect, MCXboxBroadcast, WaterdogPE, ViaProxy)
+    def _github_handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        if "Pugmatt/BedrockConnect" in url:
+            return httpx.Response(200, json=[{
+                "tag_name": "1.72.1",
+                "assets": [{"name": "BedrockConnect-1.0-SNAPSHOT.jar", "browser_download_url": "https://github.com/Pugmatt/BedrockConnect/releases/download/1.72.1/BedrockConnect-1.0-SNAPSHOT.jar"}]
+            }])
+        if "rtm516/MCXboxBroadcast" in url:
+            return httpx.Response(200, json=[{
+                "tag_name": "162",
+                "assets": [
+                    {"name": "MCXboxBroadcastExtension.jar", "browser_download_url": "https://example.com/ext.jar"},
+                    {"name": "MCXboxBroadcastStandalone.jar", "browser_download_url": "https://github.com/rtm516/MCXboxBroadcast/releases/download/162/MCXboxBroadcastStandalone.jar"}
+                ]
+            }])
+        if "WaterdogPE/WaterdogPE" in url:
+            return httpx.Response(200, json=[{
+                "tag_name": "v2.0.3",
+                "assets": [{"name": "Waterdog.jar", "browser_download_url": "https://github.com/WaterdogPE/WaterdogPE/releases/download/v2.0.3/Waterdog.jar"}]
+            }])
+        if "ViaVersion/ViaProxy" in url:
+            return httpx.Response(200, json=[{
+                "tag_name": "v3.4.14",
+                "assets": [
+                    {"name": "ViaProxy-3.4.14+java8.jar", "browser_download_url": "https://example.com/java8.jar"},
+                    {"name": "ViaProxy-3.4.14.jar", "browser_download_url": "https://github.com/ViaVersion/ViaProxy/releases/download/v3.4.14/ViaProxy-3.4.14.jar"}
+                ]
+            }])
+        return httpx.Response(404)
+
+    client_gh = _mock_client(_github_handler)
+
+    bc_url = await sd.resolve_download_url("bedrock_connect", "1.72.1", client=client_gh)
+    assert bc_url == "https://github.com/Pugmatt/BedrockConnect/releases/download/1.72.1/BedrockConnect-1.0-SNAPSHOT.jar"
+
+    mcb_url = await sd.resolve_download_url("mc_xbox_broadcast", "162", client=client_gh)
+    assert mcb_url == "https://github.com/rtm516/MCXboxBroadcast/releases/download/162/MCXboxBroadcastStandalone.jar"
+
+    wd_url = await sd.resolve_download_url("waterdogpe", "v2.0.3", client=client_gh)
+    assert wd_url == "https://github.com/WaterdogPE/WaterdogPE/releases/download/v2.0.3/Waterdog.jar"
+
+    vp_url = await sd.resolve_download_url("viaproxy", "v3.4.14", client=client_gh)
+    assert vp_url == "https://github.com/ViaVersion/ViaProxy/releases/download/v3.4.14/ViaProxy-3.4.14.jar"

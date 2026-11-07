@@ -52,7 +52,15 @@ def get_required_java(mc_version: str, server_type: str = "") -> int:
     JA: Minecraft バージョンおよびサーバー種別に基づいて推奨 Java メジャーバージョンを返す。
     """
     stype = (server_type or "").strip().lower()
-    if stype in ("velocity", "bungeecord"):
+    if stype in (
+        "velocity",
+        "bungeecord",
+        "waterdogpe",
+        "geyser_standalone",
+        "bedrock_connect",
+        "mc_xbox_broadcast",
+        "viaproxy",
+    ):
         return 21
     ver = (mc_version or "").strip()
     for prefix, java_ver in sorted(MC_JAVA_MAP.items(), reverse=True):

@@ -247,7 +247,7 @@ class UserRoleAssign(BaseModel):
     role_ids: List[str] = Field(default_factory=list)
 
 
-ServerCategoryLiteral = Literal["official", "mod", "plugin", "proxy", "hybrid"]
+ServerCategoryLiteral = Literal["official", "mod", "plugin", "proxy", "crossplay", "hybrid"]
 ServerTypeLiteral = Literal[
     "vanilla",
     "bedrock",
@@ -259,6 +259,11 @@ ServerTypeLiteral = Literal[
     "folia",
     "velocity",
     "bungeecord",
+    "waterdogpe",
+    "geyser_standalone",
+    "bedrock_connect",
+    "mc_xbox_broadcast",
+    "viaproxy",
     "youer",
 ]
 
@@ -273,6 +278,11 @@ _SCHEMA_SERVER_CATEGORY_MAP: Dict[str, str] = {
     "folia": "plugin",
     "velocity": "proxy",
     "bungeecord": "proxy",
+    "waterdogpe": "proxy",
+    "viaproxy": "proxy",
+    "geyser_standalone": "crossplay",
+    "bedrock_connect": "crossplay",
+    "mc_xbox_broadcast": "crossplay",
     "youer": "hybrid",
 }
 

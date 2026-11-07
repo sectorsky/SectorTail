@@ -103,6 +103,10 @@ from services.minecraft import (
     MinecraftProcess,
     NeoForgeProcess,
 )
+from services.minecraft_control import (
+    _NON_EULA_TYPES,
+    find_active_port_conflict,
+)
 from services.neoforge_version import (
     derive_mc_version as _neoforge_derive_mc_version,
 )
@@ -121,15 +125,21 @@ from services.server_download import (
     _fetch_bedrock_latest_version,
     default_jar_filename_for_type,
     extract_filename_from_resolved_url,
+    fetch_bedrock_connect_versions,
     fetch_bungeecord_versions,
     fetch_folia_builds,
     fetch_folia_versions,
+    fetch_geyser_builds,
+    fetch_geyser_versions,
+    fetch_mc_xbox_broadcast_versions,
     fetch_paper_builds,
     fetch_paper_versions,
     fetch_purpur_builds,
     fetch_purpur_versions,
     fetch_velocity_builds,
     fetch_velocity_versions,
+    fetch_viaproxy_versions,
+    fetch_waterdogpe_versions,
     fetch_youer_builds,
     fetch_youer_versions,
     get_server_category,
@@ -182,15 +192,33 @@ def _clean_fabric_meta_from_jvm_args(jvm_args: Optional[str]) -> str:
 # ──────────────────────────────────────────────
 
 
+def _next_port_for_type(stype: str, used: list[int]) -> int:
+    """
+    EN: Return next available port starting from the edition-specific default port.
+    JA: エディション固有の既定ポートを起点として次の空きポート番号を返す。
+    """
+    stype_lower = (stype or "").lower()
+    if stype_lower in ("bedrock", "geyser_standalone", "bedrock_connect", "waterdogpe"):
+        base_port = 19132
+    elif stype_lower in ("velocity", "bungeecord"):
+        base_port = 25577
+    elif stype_lower == "viaproxy":
+        base_port = 25568
+    else:
+        base_port = 25565
+
+    port = base_port
+    while port in used:
+        port += 1
+    return port
+
+
 def _next_java_port(used: list[int]) -> int:
     """
     EN: Return next available port for Java servers starting from 25565.
     JA: Java版サーバー用の次の空きポート番号を返す（25565起点）。
     """
-    port = 25565
-    while port in used:
-        port += 1
-    return port
+    return _next_port_for_type("vanilla", used)
 
 
 def _next_bedrock_port(used: list[int]) -> int:
@@ -198,10 +226,7 @@ def _next_bedrock_port(used: list[int]) -> int:
     EN: Return next available port for Bedrock servers starting from 19132.
     JA: Bedrock版サーバー用の次の空きポート番号を返す（19132起点）。
     """
-    port = 19132
-    while port in used:
-        port += 1
-    return port
+    return _next_port_for_type("bedrock", used)
 
 
 async def _log_audit(db, user, action, target, detail="", ip="", server_id=None):
@@ -956,6 +981,113 @@ async def get_bedrock_latest_version(*, current_user: CurrentUser):
         raise HTTPException(502, detail=f"Bedrock version lookup failed: {exc}") from None
 
 
+@router.get("/geyser-versions")
+@router.get("/geyser-standalone-versions")
+async def get_geyser_versions(*, current_user: CurrentUser):
+    """
+    EN: Fetch supported release versions for Geyser standalone proxy.
+    JA: Geyser スタンドアロンプロキシの利用可能バージョン一覧を取得する。
+    """
+    try:
+        versions = await fetch_geyser_versions()
+        return {
+            "versions": versions,
+            "latest": versions[0] if versions else "",
+        }
+    except (httpx.HTTPError, OSError, ValueError) as exc:
+        logger.warning("Geyser versions API error: %s", exc)
+        return {"versions": ["latest"], "latest": "latest"}
+
+
+@router.get("/geyser-builds")
+@router.get("/geyser-standalone-builds")
+async def get_geyser_builds(
+    *,
+    version: Optional[str] = None,
+    mc_version: Optional[str] = None,
+    current_user: CurrentUser,
+):
+    """
+    EN: Fetch available builds for a given Geyser release version.
+    JA: 指定された Geyser バージョンの利用可能ビルド一覧を取得する。
+    """
+    target_ver = (version or mc_version or "").strip()
+    try:
+        data = await fetch_geyser_builds(target_ver)
+        return data
+    except (httpx.HTTPError, OSError, ValueError) as exc:
+        logger.warning("Geyser builds API error for %s: %s", target_ver, exc)
+        return {"builds": [], "latest": None}
+
+
+@router.get("/bedrock-connect-versions")
+async def get_bedrock_connect_versions(*, current_user: CurrentUser):
+    """
+    EN: Fetch release versions for BedrockConnect proxy from GitHub Releases.
+    JA: GitHub Releases から BedrockConnect プロキシのリリース一覧を取得する。
+    """
+    try:
+        versions = await fetch_bedrock_connect_versions()
+        return {
+            "versions": versions,
+            "latest": versions[0] if versions else "",
+        }
+    except (httpx.HTTPError, OSError, ValueError) as exc:
+        logger.warning("BedrockConnect versions API error: %s", exc)
+        return {"versions": ["latest"], "latest": "latest"}
+
+
+@router.get("/mc-xbox-broadcast-versions")
+async def get_mc_xbox_broadcast_versions(*, current_user: CurrentUser):
+    """
+    EN: Fetch release versions for MCXboxBroadcast standalone bot from GitHub Releases.
+    JA: GitHub Releases から MCXboxBroadcast スタンドアロン Bot のリリース一覧を取得する。
+    """
+    try:
+        versions = await fetch_mc_xbox_broadcast_versions()
+        return {
+            "versions": versions,
+            "latest": versions[0] if versions else "",
+        }
+    except (httpx.HTTPError, OSError, ValueError) as exc:
+        logger.warning("MCXboxBroadcast versions API error: %s", exc)
+        return {"versions": ["latest"], "latest": "latest"}
+
+
+@router.get("/waterdogpe-versions")
+async def get_waterdogpe_versions(*, current_user: CurrentUser):
+    """
+    EN: Fetch release versions for WaterdogPE proxy from GitHub Releases.
+    JA: GitHub Releases から WaterdogPE プロキシのリリース一覧を取得する。
+    """
+    try:
+        versions = await fetch_waterdogpe_versions()
+        return {
+            "versions": versions,
+            "latest": versions[0] if versions else "",
+        }
+    except (httpx.HTTPError, OSError, ValueError) as exc:
+        logger.warning("WaterdogPE versions API error: %s", exc)
+        return {"versions": ["latest"], "latest": "latest"}
+
+
+@router.get("/viaproxy-versions")
+async def get_viaproxy_versions(*, current_user: CurrentUser):
+    """
+    EN: Fetch release versions for ViaProxy multi-version proxy from GitHub Releases.
+    JA: GitHub Releases から ViaProxy マルチバージョンプロキシのリリース一覧を取得する。
+    """
+    try:
+        versions = await fetch_viaproxy_versions()
+        return {
+            "versions": versions,
+            "latest": versions[0] if versions else "",
+        }
+    except (httpx.HTTPError, OSError, ValueError) as exc:
+        logger.warning("ViaProxy versions API error: %s", exc)
+        return {"versions": ["latest"], "latest": "latest"}
+
+
 async def _handle_download_preview(
     *,
     server_type: str,
@@ -1005,7 +1137,22 @@ async def _handle_download_preview(
         raise HTTPException(502, detail=f"Download URL resolution failed: {exc}") from None
 
     category = get_server_category(stype) or "official"
-    resolved_ver = eff_version or ("latest" if stype in ("bungeecord", "bedrock", "velocity", "vanilla") else "")
+    resolved_ver = eff_version or (
+        "latest"
+        if stype
+        in (
+            "bungeecord",
+            "bedrock",
+            "velocity",
+            "vanilla",
+            "waterdogpe",
+            "geyser_standalone",
+            "bedrock_connect",
+            "mc_xbox_broadcast",
+            "viaproxy",
+        )
+        else ""
+    )
     filename = extract_filename_from_resolved_url(stype, dl_url, resolved_ver)
     return DownloadPreviewOut(
         server_type=stype,
@@ -1217,13 +1364,12 @@ async def create_server(
     is_bedrock = stype == "bedrock"
     if payload.port:
         port = payload.port
-        # EN: Validate port range (1-65535).
+        # EN: Validate port range (1-65535). Allow sharing the same port across stopped servers to support server preparation and exclusive switching.
+        # JA: ポート範囲（1〜65535）を検証する。サーバーの事前構築や排他切り替え運用を支えるため、停止中サーバー間での同一ポート設定を許容する。
         if not (1 <= port <= 65535):
             raise HTTPException(400, detail=f"i18n:api.servers.invalid_port?port={port}")
-        if port in used_ports:
-            raise HTTPException(400, detail=f"i18n:api.servers.port_in_use?port={port}")
     else:
-        port = _next_bedrock_port(used_ports) if is_bedrock else _next_java_port(used_ports)
+        port = _next_port_for_type(stype, used_ports)
 
     # EN: Validate secondary port (Bedrock server-portv6 / Java query.port).
     # 未指定 (None) は許容し、その場合は従来挙動 (Bedrock=port+1 / Java=port) で同期される。
@@ -1286,6 +1432,21 @@ async def create_server(
         explicit_youer_build = payload.youer_build or payload.build
         if not jar_file or jar_file == "server.jar":
             jar_file = default_jar_filename_for_type("youer", mc_ver, explicit_youer_build)
+    elif stype == "geyser_standalone":
+        if not jar_file or jar_file == "server.jar":
+            jar_file = default_jar_filename_for_type("geyser_standalone", mc_ver, payload.build)
+    elif stype == "bedrock_connect":
+        if not jar_file or jar_file == "server.jar":
+            jar_file = default_jar_filename_for_type("bedrock_connect", mc_ver, payload.build)
+    elif stype == "mc_xbox_broadcast":
+        if not jar_file or jar_file == "server.jar":
+            jar_file = default_jar_filename_for_type("mc_xbox_broadcast", mc_ver, payload.build)
+    elif stype == "waterdogpe":
+        if not jar_file or jar_file == "server.jar":
+            jar_file = default_jar_filename_for_type("waterdogpe", mc_ver, payload.build)
+    elif stype == "viaproxy":
+        if not jar_file or jar_file == "server.jar":
+            jar_file = default_jar_filename_for_type("viaproxy", mc_ver, payload.build)
 
     # EN: Persist Fabric loader/installer in dedicated columns.
     # 専用カラム (fabric_loader_version / fabric_installer_version) に保存する。
@@ -1363,28 +1524,58 @@ async def create_server(
         # 自動生成→暗号化→DB 保存される (ここでは空のまま)。
         rcon_enabled=rcon_enabled,
         rcon_port=rcon_port,
-        eula_accepted=(stype in ("velocity", "bungeecord")),
+        eula_accepted=(
+            stype
+            in (
+                "velocity",
+                "bungeecord",
+                "waterdogpe",
+                "geyser_standalone",
+                "bedrock_connect",
+                "mc_xbox_broadcast",
+                "viaproxy",
+            )
+        ),
     )
-    db.add(server)
-    await _log_audit(
-        db,
-        current_user,
-        "server_create",
-        payload.name,
-        ip=request.client.host if request.client else "",
-        server_id=server.id,
-    )
-    await db.commit()
-    await db.refresh(server)
+    try:
+        db.add(server)
+        await _log_audit(
+            db,
+            current_user,
+            "server_create",
+            payload.name,
+            ip=request.client.host if request.client else "",
+            server_id=server.id,
+        )
+        await db.commit()
+        await db.refresh(server)
+    except Exception:
+        # EN: Clean up newly created empty directory on database failure to prevent orphan directories.
+        # JA: DB コミット失敗時に作成直後の空ディレクトリを削除し、孤立フォルダの残留を防ぐ。
+        if os.path.isdir(server_dir) and not os.listdir(server_dir):
+            try:
+                os.rmdir(server_dir)
+            except OSError:
+                pass
+        raise
 
     # サーバー作成時点で server.properties を生成し、
     # 作成画面で指定したポート番号 (および MOTD) を即座に反映させる。
     # 従来はファイルが存在しなかったため初回起動時に Minecraft 側のデフォルト
     # (Java=25565 / Bedrock=19132) で生成され、管理画面の表示とズレていた。
-    # Velocity / BungeeCord はプロキシサーバーで server.properties を使用しないため create=False とする。
+    # プロキシ・補助サーバーは server.properties を使用しないため create=False とする。
     # RCON 有効時はパスワードが自動生成され server.rcon_password へ
     # 暗号化保存されるため、同期後に再 commit して永続化する。
-    _sync_server_properties_for(server, create=(stype not in ("velocity", "bungeecord")))
+    is_proxy_or_aux = stype in (
+        "velocity",
+        "bungeecord",
+        "waterdogpe",
+        "geyser_standalone",
+        "bedrock_connect",
+        "mc_xbox_broadcast",
+        "viaproxy",
+    )
+    _sync_server_properties_for(server, create=(not is_proxy_or_aux))
     if server.server_type != "bedrock" and getattr(server, "rcon_password", ""):
         try:
             await db.commit()
@@ -1576,20 +1767,12 @@ async def update_server(
     old_motd = server.motd
     update_data = payload.model_dump(exclude_none=True)
 
-    # ポート変更時のバリデーション (範囲 + 他サーバーとの重複)
+    # EN: Validate port range (1-65535). Allow sharing the same port across stopped servers to support server preparation and exclusive switching.
+    # JA: ポート範囲（1〜65535）を検証する。サーバーの事前構築や排他切り替え運用を支えるため、停止中サーバー間での同一ポート設定を許容する。
     if "port" in update_data and update_data["port"] is not None:
         new_port = int(update_data["port"])
         if not (1 <= new_port <= 65535):
             raise HTTPException(400, detail=f"i18n:api.servers.invalid_port?port={new_port}")
-        if new_port != old_port:
-            dup = await db.execute(
-                select(MinecraftServer).where(
-                    MinecraftServer.port == new_port,
-                    MinecraftServer.id != server.id,
-                )
-            )
-            if dup.scalar_one_or_none():
-                raise HTTPException(400, detail=f"i18n:api.servers.port_in_use?port={new_port}")
 
     # サブポートの範囲バリデーション
     if "port_secondary" in update_data and update_data["port_secondary"] is not None:
@@ -1948,14 +2131,12 @@ async def start_server(
     if proc and proc.status == "running":
         raise HTTPException(400, detail="i18n:api.servers.already_running")
 
-    if not server.eula_accepted and (server.server_type or "").lower() not in ("velocity", "bungeecord"):
+    if not server.eula_accepted and (server.server_type or "").lower() not in _NON_EULA_TYPES:
         raise HTTPException(400, detail="i18n:api.servers.eula_required")
 
     if not _check_jar_ready(server):
         # EN: Inspect launch target existence to provide descriptive failure reasons.
-        # 「設定された起動ファイル名が実在しない」ケースを区別する。
-        # 不正なファイル名 (未配置/タイポ) を設定したまま起動しようとした場合に、
-        # どのファイルが足りないかを明示したエラーを返す。
+        # JA: 設定された起動ファイル名が実在しないケースを区別し、不足ファイル名を明示したエラーを返す。
         _lf = (getattr(server, "launch_file", "") or "").strip()
         if server.server_type not in ("forge", "neoforge") and not _launch_file_exists(
             server.directory or "", server.server_type or "", _lf, server.jar_file or ""
@@ -1968,12 +2149,22 @@ async def start_server(
             )
         raise HTTPException(400, detail="i18n:api.servers.jar_missing")
 
+    # EN: Block startup if another managed server is currently active on the same port to prevent socket bind failures.
+    # JA: ソケットバインド失敗を防ぐため、同一ポートを使用する他の管理対象サーバーが稼働中の場合は起動を拒否する。
+    conflict_srv = await find_active_port_conflict(db, server)
+    if conflict_srv is not None:
+        conflict_label = (conflict_srv.display_name or conflict_srv.name or "").strip() or conflict_srv.name
+        raise HTTPException(
+            409,
+            detail=f"i18n:api.servers.port_active_conflict?port={server.port}&server={_i18n_param(conflict_label)}",
+        )
+
     # EN: Synchronize server.properties immediately prior to process launch.
-    # Velocity / BungeeCord はプロキシサーバーで server.properties を使用しないため create=False とする。
+    # JA: プロセス起動直前に server.properties を同期する（プロキシ・補助サーバーは create=False）。
     if server.directory:
         _sync_server_properties_for(
             server,
-            create=(server.server_type not in ("velocity", "bungeecord")),
+            create=((server.server_type or "").lower() not in _NON_EULA_TYPES),
         )
 
     if server.server_type == "bedrock":
@@ -2149,11 +2340,12 @@ async def restart_server(
     if not _dir_exists(server):
         raise HTTPException(400, detail="i18n:api.servers.dir_missing")
 
-    if not server.eula_accepted and (server.server_type or "").lower() not in ("velocity", "bungeecord"):
+    if not server.eula_accepted and (server.server_type or "").lower() not in _NON_EULA_TYPES:
         raise HTTPException(400, detail="i18n:api.servers.eula_required")
 
     if not _check_jar_ready(server):
         # EN: Return explicit error if launch target does not exist on restart.
+        # JA: 再起動時に起動ファイルが存在しない場合は明示的なエラーを返す。
         _lf = (getattr(server, "launch_file", "") or "").strip()
         if server.server_type not in ("forge", "neoforge") and not _launch_file_exists(
             server.directory or "", server.server_type or "", _lf, server.jar_file or ""
@@ -2165,6 +2357,16 @@ async def restart_server(
                 detail=f"i18n:api.servers.launch_file_not_found?file={_q(_lf or server.jar_file)}",
             )
         raise HTTPException(400, detail="i18n:api.servers.jar_missing")
+
+    # EN: Block restart if another managed server is currently active on the same port to prevent socket bind failures.
+    # JA: ソケットバインド失敗を防ぐため、同一ポートを使用する他の管理対象サーバーが稼働中の場合は再起動を拒否する。
+    conflict_srv = await find_active_port_conflict(db, server)
+    if conflict_srv is not None:
+        conflict_label = (conflict_srv.display_name or conflict_srv.name or "").strip() or conflict_srv.name
+        raise HTTPException(
+            409,
+            detail=f"i18n:api.servers.port_active_conflict?port={server.port}&server={_i18n_param(conflict_label)}",
+        )
 
     # 既存プロセスがあれば停止してから破棄する
     # (古いパラメータを保持したインスタンスを使い回さない)。
@@ -2757,7 +2959,7 @@ async def _register_existing_server_dir(
             raise HTTPException(400, detail=f"i18n:api.servers.invalid_port?port={port}") from None
         if not (1 <= port <= 65535):
             raise HTTPException(400, detail=f"i18n:api.servers.invalid_port?port={port}")
-    assigned_port = port or (_next_bedrock_port(used_ports) if is_bedrock else _next_java_port(used_ports))
+    assigned_port = port or _next_port_for_type(stype, used_ports)
     if port_secondary is not None:
         try:
             port_secondary = int(port_secondary)
