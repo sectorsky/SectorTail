@@ -1,49 +1,69 @@
-"""Console router — WebSocket コンソール / コマンド送信 / ログ取得。
+"""
+EN: Console router providing WebSocket terminal streaming, command execution, and server log archive inspection.
+JA: WebSocket コンソールストリーミング、コマンド送信、およびサーバーログ・アーカイブ取得を提供するルーター。
 
-サーバー機能単位の詳細権限制御
-  - WebSocket 接続時に server.console.read とサーバースコープを検査する。
-    権限が無い場合は認証エラー (4001) と区別できるよう close code 4003 で拒否する。
-  - コマンド送信 (WS の "command" メッセージ / POST /{server_id}/command) は
-    server.console.write を要求する。WS は接続時に一度だけ評価し、
-    権限が無い場合はコマンドを実行せずエラーフレーム (i18n キー) を返す。
-  - GET    /{server_id}/logs -> server.console.read
-  - DELETE /{server_id}/logs -> server.console.write
-  - ハードコードされていた英語メッセージを i18n キー形式に変更した。
-
-いずれの判定も require_server_permission / _ws_check_permission が担い、
-UI の表示状態に関わらず API 直接実行は必ずここで拒否される。
+EN: Enforces fine-grained server-scoped permissions via require_server_permission and _ws_check_permission:
+  - WebSocket connection requires server.console.read and server scope (rejects with close code 4003 on lack of permission, 4001 on auth failure).
+  - Command dispatch (WebSocket "command" frame / POST /{server_id}/command) requires server.console.write.
+  - GET /{server_id}/logs, /{server_id}/logs/files, /{server_id}/logs/content, /{server_id}/logs/download require server.console.read.
+  - DELETE /{server_id}/logs requires server.console.write.
+JA: require_server_permission および _ws_check_permission によりサーバー単位の詳細権限制御を強制する:
+  - WebSocket 接続時に server.console.read とサーバースコープを検査する（認証エラー 4001 と区別し 4003 で拒否）。
+  - コマンド送信（WS の "command" メッセージ / POST /{server_id}/command）は server.console.write を要求する。
+  - GET /{server_id}/logs, /{server_id}/logs/files, /{server_id}/logs/content, /{server_id}/logs/download は server.console.read を要求する。
+  - DELETE /{server_id}/logs は server.console.write を要求する。
 """
 
 import asyncio
 import json
 import logging
-from typing import Annotated
+from typing import Annotated, Optional
+from urllib.parse import quote
 
+from core.dependencies import DbSession
 from core.security import decode_access_token, require_server_permission
 from database import AsyncSessionLocal
-from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, HTTPException, Query, WebSocket, WebSocketDisconnect
+from fastapi.responses import StreamingResponse
 from joserfc.errors import ClaimError, DecodeError, InvalidPayloadError
-from models import User
+from models import MinecraftServer, User
 from schemas import ConsoleCommand
 from services import permission_service as perms
 from services.minecraft import MinecraftManager
+from services.server_logs_service import (
+    DEFAULT_TAIL_LINES,
+    MAX_READ_LINES,
+    list_server_logs,
+    prepare_server_log_download,
+    read_server_log,
+)
 from sqlalchemy import select
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
-# [今回追加] 機能権限 key (permission_service.INITIAL_PERMISSIONS と 1:1 対応)
+# EN: Permission keys corresponding 1:1 with permission_service.INITIAL_PERMISSIONS.
+# JA: 機能権限キー（permission_service.INITIAL_PERMISSIONS と 1:1 対応）。
 CONSOLE_READ = "server.console.read"
 CONSOLE_WRITE = "server.console.write"
 
 
-async def _ws_check_permission(server_id: str, username: str, key: str) -> bool:
-    """WebSocket 用の permission key + サーバースコープ検査。
+async def _get_server_or_404(db: DbSession, server_id: str) -> MinecraftServer:
+    """
+    EN: Fetch the target MinecraftServer record by ID or raise HTTP 404 if not found.
+    JA: 指定された ID の MinecraftServer レコードを取得し、存在しない場合は HTTP 404 を送出する。
+    """
+    result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
+    server = result.scalar_one_or_none()
+    if server is None:
+        raise HTTPException(404, detail="i18n:api.servers.not_found")
+    return server
 
-    WS エンドポイントは FastAPI の Depends(get_current_user) を
-    利用しにくいため、トークンから復元した username を使って手動評価する。
-    判定規則は core.security.require_server_permission と同一
-    (admin 短絡 / 未登録キーは拒否 / スコープ外は拒否)。
+
+async def _ws_check_permission(server_id: str, username: str, key: str) -> bool:
+    """
+    EN: Verify permission key and server scope for WebSocket connections using the username decoded from JWT.
+    JA: JWT から復元した username を用いて WebSocket 接続用の機能権限キーとサーバースコープを検査する。
     """
     try:
         async with AsyncSessionLocal() as db:
@@ -53,8 +73,8 @@ async def _ws_check_permission(server_id: str, username: str, key: str) -> bool:
                 return False
             if getattr(user, "role", "user") == "admin":
                 return True
-            # サーバー依存権限は user_has_server_permission 単独で評価し、
-            # サーバー限定 allow や個別 deny の優先順位 (4 > 5) を確実に反映する。
+            # EN: Evaluate server-scoped permissions via user_has_server_permission to respect per-server allow/deny priority.
+            # JA: サーバー依存権限は user_has_server_permission 単独で評価し、サーバー限定 allow や個別 deny の優先順位を反映する。
             return await perms.user_has_server_permission(db, user, key, server_id)
     except Exception as e:  # noqa: BLE001
         logger.warning(f"console_ws permission check failed: {e!r}")
@@ -63,6 +83,10 @@ async def _ws_check_permission(server_id: str, username: str, key: str) -> bool:
 
 @router.websocket("/{server_id}/ws")
 async def console_ws(server_id: str, websocket: WebSocket, token: str = ""):
+    """
+    EN: Stream live server console output and accept console commands over WebSocket.
+    JA: WebSocket 経由でリアルタイムのコンソール出力配信およびコマンド受付を行う。
+    """
     try:
         claims = decode_access_token(token)
         username = claims.get("sub")
@@ -73,23 +97,21 @@ async def console_ws(server_id: str, websocket: WebSocket, token: str = ""):
         await websocket.close(code=4001)
         return
 
-    # [今回追加] コンソール閲覧権限 (server.console.read) + スコープ検査。
+    # EN: Verify console read permission (server.console.read) and server scope before accepting the socket.
+    # JA: コンソール閲覧権限 (server.console.read) およびサーバースコープを接続受理前に検査する。
     if not await _ws_check_permission(server_id, username, CONSOLE_READ):
         await websocket.close(code=4003)
         return
-    # [今回追加] コマンド送信可否 (server.console.write) を接続時に評価する。
+    # EN: Evaluate command execution permission (server.console.write) at connection time.
+    # JA: コマンド送信可否 (server.console.write) を接続時に評価する。
     can_write = await _ws_check_permission(server_id, username, CONSOLE_WRITE)
 
     await websocket.accept()
 
     proc = MinecraftManager.get(server_id)
     if not proc:
-        # プロセス未登録 (= サーバー停止中 / 起動失敗) は WS インフラ障害では
-        # ないため、アプリケーション定義の close code 4004 で明示して切断する
-        # (4001=認証失敗 / 4003=権限不足 の既存体系に連番で追加。WebSocket 標準の
-        #  アプリケーションコード帯 4000-4999 内で全ブラウザ共通に扱える)。
-        # フロントエンドは 4004 受信時に再接続・HTTP フォールバックを行わず
-        # 「サーバー停止中」表示へ遷移する。
+        # EN: Close with application code 4004 when no running process is registered so the client transitions to stopped state without retrying.
+        # JA: プロセス未登録（サーバー停止中）時はアプリケーション定義の close code 4004 で明示切断し、クライアント側の不要な再接続を抑止する。
         logger.info(f"console_ws: no managed process for server {server_id}; closing with code 4004 (server stopped)")
         try:
             await websocket.send_text(json.dumps({"type": "server_stopped"}))
@@ -159,7 +181,8 @@ async def console_ws(server_id: str, websocket: WebSocket, token: str = ""):
             if msg.get("type") == "command":
                 cmd = msg.get("command", "")
                 if cmd:
-                    # [今回追加] server.console.write 権限が無いコマンドは拒否する。
+                    # EN: Reject command execution when the user lacks server.console.write permission.
+                    # JA: server.console.write 権限が無いユーザーのコマンド送信を拒否する。
                     if not can_write:
                         try:
                             await websocket.send_text(
@@ -193,12 +216,14 @@ async def console_ws(server_id: str, websocket: WebSocket, token: str = ""):
 async def send_command(
     *, server_id: str,
     payload: ConsoleCommand,
-    # コマンド送信は server.console.write + スコープを要求。
     current_user: Annotated[User, Depends(require_server_permission(CONSOLE_WRITE))],
 ):
+    """
+    EN: Send a console command to a running server process (requires server.console.write).
+    JA: 稼働中のサーバープロセスへコンソールコマンドを送信する（server.console.write 権限が必要）。
+    """
     proc = MinecraftManager.get(server_id)
     if not proc:
-        # [i18n 化] ハードコードされていた英語メッセージを i18n キーに変更。
         raise HTTPException(404, detail="i18n:api.console.process_not_found")
     success = await proc.send_command(payload.command)
     return {"success": success}
@@ -210,13 +235,15 @@ async def get_logs(
     lines: int = 200,
     current_user: Annotated[User, Depends(require_server_permission(CONSOLE_READ))],
 ):
+    """
+    EN: Retrieve recent console lines from memory buffer or logs/latest.log fallback.
+    JA: オンメモリバッファまたは logs/latest.log から直近のコンソールログ行を取得する。
+    """
     proc = MinecraftManager.get(server_id)
     if proc:
         return {"logs": proc.log_buffer[-lines:], "source": "memory"}
     from collections import deque
     from pathlib import Path
-
-    from models import MinecraftServer
 
     async with AsyncSessionLocal() as db:
         result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
@@ -238,11 +265,73 @@ async def get_logs(
 @router.delete("/{server_id}/logs")
 async def clear_logs(
     *, server_id: str,
-    # ログクリアは書き込み操作とみなし server.console.write を要求。
     current_user: Annotated[User, Depends(require_server_permission(CONSOLE_WRITE))],
 ):
+    """
+    EN: Clear the in-memory console log buffer of a managed server process (requires server.console.write).
+    JA: 管理対象サーバープロセスのオンメモリログバッファを消去する（server.console.write 権限が必要）。
+    """
     proc = MinecraftManager.get(server_id)
     if proc:
         proc.log_buffer.clear()
-    # [i18n 化] ハードコードされていた英語メッセージを i18n キーに変更。
     return {"message": "i18n:api.console.logs_cleared"}
+
+
+@router.get("/{server_id}/logs/files")
+async def get_server_log_files(
+    *, server_id: str,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission(CONSOLE_READ))],
+):
+    """
+    EN: List available active logs, rotated log archives (.log.gz), crash reports, and memory console output for a server.
+    JA: サーバーの最新稼働ログ、過去ログアーカイブ（.log.gz）、クラッシュレポート、およびオンメモリコンソール出力の一覧を取得する。
+    """
+    server = await _get_server_or_404(db, server_id)
+    return await asyncio.to_thread(list_server_logs, server)
+
+
+@router.get("/{server_id}/logs/content")
+async def get_server_log_content(
+    *, server_id: str,
+    log_id: Annotated[str, Query(min_length=1, max_length=255)],
+    tail_lines: Annotated[Optional[int], Query(ge=1, le=MAX_READ_LINES)] = DEFAULT_TAIL_LINES,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission(CONSOLE_READ))],
+):
+    """
+    EN: Read, safely decompress, auto-decode, and structure lines from a specified server log or crash report.
+    JA: 指定されたサーバーログまたはクラッシュレポートを読み込み、安全な展開・文字コード自動判別・行レベル構造化を行って返す。
+    """
+    server = await _get_server_or_404(db, server_id)
+    return await asyncio.to_thread(read_server_log, server, log_id, tail_lines=tail_lines)
+
+
+@router.get("/{server_id}/logs/download")
+async def download_server_log_file(
+    *, server_id: str,
+    log_id: Annotated[str, Query(min_length=1, max_length=255)],
+    decompress: Annotated[bool, Query()] = True,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission(CONSOLE_READ))],
+):
+    """
+    EN: Stream a server log or crash report as a downloadable attachment, optionally decompressing .gz archives.
+    JA: サーバーログまたはクラッシュレポートをダウンロード用ファイルとして配信する（オプションで .gz を展開）。
+    """
+    server = await _get_server_or_404(db, server_id)
+    stream, filename, media_type = await asyncio.to_thread(
+        prepare_server_log_download,
+        server,
+        log_id,
+        decompress=decompress,
+    )
+    encoded_filename = quote(filename)
+    return StreamingResponse(
+        stream,
+        media_type=media_type,
+        headers={
+            "Content-Disposition": f"attachment; filename=\"{filename}\"; filename*=UTF-8''{encoded_filename}",
+            "Cache-Control": "no-store",
+        },
+    )

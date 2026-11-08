@@ -909,3 +909,74 @@ export interface SystemHealthResponse {
   status: string
   version: string
 }
+
+/**
+ * EN: Category classification for server logs and crash reports.
+ * JA: サーバーログおよびクラッシュレポートのカテゴリ区分。
+ */
+export type ServerLogCategory = 'active' | 'archive' | 'crash_report'
+
+/**
+ * EN: Severity level classification for structured log lines.
+ * JA: 構造化されたログ行の重要度レベル区分。
+ */
+export type ServerLogLevel = 'INFO' | 'WARN' | 'ERROR' | 'DEBUG' | 'OTHER'
+
+/**
+ * EN: Metadata for an individual server log file, archive (.log.gz), crash report, or memory console buffer.
+ * JA: 個別のサーバーログファイル、過去ログアーカイブ（.log.gz）、クラッシュレポート、またはオンメモリ出力バッファのメタデータ。
+ */
+export interface ServerLogFileItem {
+  id: string
+  name: string
+  category: ServerLogCategory
+  size_bytes: number
+  modified_at: string
+  is_compressed: boolean
+}
+
+/**
+ * EN: Response payload returned by GET /servers/{serverId}/logs/files.
+ * JA: GET /servers/{serverId}/logs/files が返すログ一覧レスポンス。
+ */
+export interface ServerLogFileListResponse {
+  server_id?: string
+  files: ServerLogFileItem[]
+  default_log_id: string | null
+  has_crash_reports: boolean
+  categories?: {
+    active: ServerLogFileItem[]
+    archive: ServerLogFileItem[]
+    crash_report: ServerLogFileItem[]
+  }
+}
+
+/**
+ * EN: Structured log line item with 1-based line number and inferred severity level.
+ * JA: 1始まりの行番号と推定ログレベルを持つ構造化ログ行アイテム。
+ */
+export interface ServerLogLineItem {
+  line_number: number
+  raw: string
+  level: ServerLogLevel
+}
+
+/**
+ * EN: Response payload returned by GET /servers/{serverId}/logs/content.
+ * JA: GET /servers/{serverId}/logs/content が返すログ本文および構造化行レスポンス。
+ */
+export interface ServerLogContentResponse {
+  log_id: string
+  name: string
+  category: ServerLogCategory
+  content: string
+  total_lines: number
+  returned_lines?: number
+  truncated: boolean
+  size_bytes: number
+  modified_at: string
+  is_compressed?: boolean
+  encoding?: string
+  level_counts?: Record<ServerLogLevel, number>
+  lines?: ServerLogLineItem[]
+}

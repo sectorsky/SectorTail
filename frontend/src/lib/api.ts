@@ -15,6 +15,8 @@ import { BUILTIN_FALLBACK_JA, BUILTIN_FALLBACK_EN, type LangData } from '@/conte
 import { logger } from '@/lib/logger'
 import { getReauthToken, withReauth } from '@/lib/reauth'
 import type {
+  ServerLogContentResponse,
+  ServerLogFileListResponse,
   SystemHealthResponse,
   SystemUpdateCheckResponse,
   SystemUpdateJobStatus,
@@ -396,6 +398,46 @@ export const consoleApi = {
   sendCommand: (id: string, command: string) => api.post(`/console/${id}/command`, { command }),
   getLogs: (id: string, lines = 200) => api.get(`/console/${id}/logs`, { params: { lines } }),
   clearLogs: (id: string) => api.delete(`/console/${id}/logs`),
+  getLogFiles: (serverId: string | number) =>
+    api.get<ServerLogFileListResponse>(`/servers/${serverId}/logs/files`),
+  getLogContent: (serverId: string | number, logId: string, tailLines?: number) =>
+    api.get<ServerLogContentResponse>(`/servers/${serverId}/logs/content`, {
+      params: { log_id: logId, ...(tailLines != null ? { tail_lines: tailLines } : {}) },
+    }),
+  downloadLogFile: (serverId: string | number, logId: string, decompress = true) =>
+    api.get<Blob>(`/servers/${serverId}/logs/download`, {
+      params: { log_id: logId, decompress },
+      responseType: 'blob',
+    }),
+}
+
+/**
+ * EN: Fetch categorized list of server logs, rotated archives (.log.gz), and crash reports.
+ * JA: サーバーの最新稼働ログ、過去ログアーカイブ（.log.gz）、およびクラッシュレポートの一覧を取得する。
+ */
+export function getServerLogFiles(serverId: string | number) {
+  return api.get<ServerLogFileListResponse>(`/servers/${serverId}/logs/files`)
+}
+
+/**
+ * EN: Fetch decompressed and structured log content for a specific server log or crash report.
+ * JA: 指定されたサーバーログまたはクラッシュレポートの展開済み本文・構造化行データを取得する。
+ */
+export function getServerLogContent(serverId: string | number, logId: string, tailLines?: number) {
+  return api.get<ServerLogContentResponse>(`/servers/${serverId}/logs/content`, {
+    params: { log_id: logId, ...(tailLines != null ? { tail_lines: tailLines } : {}) },
+  })
+}
+
+/**
+ * EN: Download a server log or crash report file as a Blob stream.
+ * JA: 指定されたサーバーログまたはクラッシュレポートをBlobとしてダウンロードする。
+ */
+export function downloadServerLogFile(serverId: string | number, logId: string, decompress = true) {
+  return api.get<Blob>(`/servers/${serverId}/logs/download`, {
+    params: { log_id: logId, decompress },
+    responseType: 'blob',
+  })
 }
 
 export const fileApi = {

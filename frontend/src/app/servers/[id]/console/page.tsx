@@ -7,10 +7,11 @@
 
 import { useEffect, useRef, useState, useCallback } from 'react'
 import { useParams } from 'next/navigation'
+import Link from 'next/link'
 import AppLayout from '@/components/layout/AppLayout'
 import BackButton from '@/components/BackButton'
 import Cookies from 'js-cookie'
-import { Terminal, Trash2, Download, Play, Square, RotateCcw, RefreshCw, Zap } from 'lucide-react'
+import { Terminal, Trash2, Download, Play, Square, RotateCcw, RefreshCw, Zap, FileText } from 'lucide-react'
 import { useI18n } from '@/contexts/I18nContext'
 import { useServerPageTitle } from '@/hooks/useServerPageTitle'
 import { serverApi, consoleApi, getWsBase } from '@/lib/api'
@@ -607,6 +608,16 @@ export default function ConsolePage() {
                 )}
               </>
             )}
+
+            {/* EN: Quick link to historical log archives and crash reports viewer (/servers/[id]/logs).
+                JA: 過去ログアーカイブ・クラッシュレポート閲覧画面 (/servers/[id]/logs) へのクイック移動ボタン。 */}
+            <Link
+              href={`/servers/${serverId}/logs`}
+              className="flex items-center gap-1.5 rounded-xl border border-pastel-blue/50 bg-pastel-blue/15 px-3 py-1.5 text-xs font-bold text-gray-700 shadow-btn transition-all hover:-translate-y-0.5 hover:bg-pastel-blue/25 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200"
+            >
+              <FileText size={13} />
+              {t('console.open_log_archives')}
+            </Link>
 
             <button
               onClick={downloadLogs}

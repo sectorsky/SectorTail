@@ -1,13 +1,13 @@
 'use client'
 
 /**
- * EN: Server quick navigation cards routing to console, files, backups, scheduler, players, and map.
- * JA: コンソール、ファイル、バックアップ、スケジューラ、プレイヤー、およびマップへ誘導するクイックリンクカード群。
+ * EN: Server quick navigation cards routing to console, logs, files, backups, scheduler, players, and map.
+ * JA: コンソール、ログ、ファイル、バックアップ、スケジューラ、プレイヤー、およびマップへ誘導するクイックリンクカード群。
  */
 
 import Link from 'next/link'
 import { motion } from 'framer-motion'
-import { Archive, Calendar, FolderOpen, Map, Settings, Terminal, Users, Package } from 'lucide-react'
+import { Archive, Calendar, FileText, FolderOpen, Map, Package, Settings, Terminal, Users } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import { isProxyServerType } from '@/lib/serverTypes'
@@ -17,7 +17,8 @@ import { PERM } from '@/lib/permissions'
 interface Props {
   serverId: string
   t: (key: string, params?: Record<string, string | number>) => string
-  // EN: Optional live map URL configured in server settings. JA: サーバー設定で登録されたマップ URL。
+  // EN: Optional live map URL configured in server settings.
+  // JA: サーバー設定で登録されたマップ URL。
   dynmapUrl?: string
   // EN: Server edition type used to adjust applicable navigation items.
   // JA: 対象機能の該当性に応じてナビゲーションリンクを調整するためのサーバー種別。
@@ -26,6 +27,7 @@ interface Props {
 
 const LINKS = [
   { key: 'console',   icon: Terminal,   color: 'from-blue-400 to-cyan-400',     perm: PERM.CONSOLE_READ },
+  { key: 'logs',      icon: FileText,   color: 'from-sky-400 to-indigo-400',    perm: PERM.CONSOLE_READ },
   { key: 'files',     icon: FolderOpen, color: 'from-yellow-400 to-orange-400', perm: PERM.FILE_READ },
   { key: 'mods',      icon: Package,    color: 'from-pink-400 to-rose-400',     perm: PERM.FILE_READ },
   { key: 'backup',    icon: Archive,    color: 'from-purple-400 to-pink-400',   perm: PERM.BACKUP_READ },
@@ -45,11 +47,12 @@ export default function ServerQuickLinks({ serverId, t, dynmapUrl, serverType }:
     if (key === 'mods' && isProxy) return false
     return hasServerPermission(perm, serverId)
   })
-  // dynmap_url が設定されている場合のみマップリンクを表示する。
+  // EN: Render external map quick link only when dynmap_url is configured.
+  // JA: dynmap_url が設定されている場合のみ外部マップリンクを表示する。
   const mapUrl = (dynmapUrl || '').trim()
 
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
       {visibleLinks.map(({ key, icon: Icon, color }) => (
         <Link key={key} href={href(key)}>
           <motion.div whileHover={{ y: -3, scale: 1.03 }} whileTap={{ scale: 0.97 }} className="card-puffy flex cursor-pointer flex-col items-center gap-2 p-4 text-center">
@@ -60,10 +63,8 @@ export default function ServerQuickLinks({ serverId, t, dynmapUrl, serverType }:
           </motion.div>
         </Link>
       ))}
-      {/* マップ (Dynmap/BlueMap) クイックリンク。
-          外部 URL のためアプリ内遷移 (next/link) ではなく
-          target="_blank" の <a> タグとしてレンダリングし、別タブで開く。
-          ラベルは i18n キー server_detail.link_map を使用 (ja/en 対応)。 */}
+      {/* EN: External web map (Dynmap/BlueMap) quick link opened in a new tab.
+          JA: 別タブで開く外部Webマップ（Dynmap/BlueMap）クイックリンク。 */}
       {mapUrl && (
         <a href={mapUrl} target="_blank" rel="noopener noreferrer">
           <motion.div whileHover={{ y: -3, scale: 1.03 }} whileTap={{ scale: 0.97 }} className="card-puffy flex cursor-pointer flex-col items-center gap-2 p-4 text-center">

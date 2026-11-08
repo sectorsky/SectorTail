@@ -54,11 +54,15 @@ world_nether/
 world_the_end/
 backend/servers/
 
-# Logs
-logs/
+# Logs (anchor to runtime directories so frontend/src/**/logs/ source folders are never ignored)
+/logs/
+backend/logs/
+servers/**/logs/
 *.log
 *.log.*
-crash-reports/
+/crash-reports/
+servers/**/crash-reports/
+!frontend/src/**
 
 # Backup files
 backups/

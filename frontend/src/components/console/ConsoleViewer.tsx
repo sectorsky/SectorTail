@@ -4,34 +4,28 @@
  * EN: Real-time server console viewer with syntax coloring, search navigation, and responsive viewport sizing.
  * JA: 構文ハイライト、検索ナビゲーション、およびレスポンシブな高さ制御を備えたリアルタイムコンソールログビューア。
  */
-import { useEffect, useRef, useState, useMemo } from 'react'
-import { Search, ChevronUp, ChevronDown, ArrowUpToLine, ArrowDownToLine } from 'lucide-react'
+
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowDownToLine, ArrowUpToLine, ChevronDown, ChevronUp, Search } from 'lucide-react'
+
 import { useI18n } from '@/contexts/I18nContext'
+import {
+  CONSOLE_HEADER_BG_CLS,
+  CONSOLE_VIEWPORT_BG_CLS,
+  getClassifier,
+  getLogLineColorClass,
+} from '@/lib/logClassifier'
 import ConsoleFilter from './ConsoleFilter'
-import { getClassifier } from '@/lib/logClassifier'
-
-const LOG_COLORS: Array<[RegExp, string]> = [
-  [/\[ERROR\]|error/i,        'text-red-500 dark:text-red-400'],
-  [/\[WARN\]|warn/i,          'text-yellow-600 dark:text-yellow-400'],
-  [/\[INFO\]|info/i,          'text-blue-600 dark:text-green-400'],
-  [/\[Sector-?Tail\]/,        'text-cyan-600 dark:text-cyan-400'],
-  [/joined the game/,         'text-emerald-600 dark:text-emerald-400'],
-  [/left the game/,           'text-orange-500 dark:text-orange-300'],
-  [/issued server command/,   'text-purple-600 dark:text-purple-300'],
-]
-
-function lineColor(line: string): string {
-  for (const [re, cls] of LOG_COLORS) {
-    if (re.test(line)) return cls
-  }
-  return 'text-gray-700 dark:text-gray-300'
-}
 
 // EN: Regex identifying parameterized system messages matching '[SectorTail] [i18n:<key>?params]'.
 // JA: '[SectorTail] [i18n:<key>?params]' 形式のパラメータ付きシステムメッセージを検出する正規表現。
 const I18N_LINE_RE = /^(\[Sector-?Tail\])\s*\[i18n:([a-zA-Z0-9_.]+)((?:\?[^\]]*)?)\]$/
 
-function parseI18nLine(line: string): { prefix: string, key: string, params: Record<string, string> } | null {
+/**
+ * EN: Parse a parameterized '[SectorTail] [i18n:...]' system log line into prefix, translation key, and query parameters.
+ * JA: '[SectorTail] [i18n:...]' 形式のシステムログ行をプレフィックス、翻訳キー、およびパラメータ辞書へ分解する。
+ */
+function parseI18nLine(line: string): { prefix: string; key: string; params: Record<string, string> } | null {
   const m = line.match(I18N_LINE_RE)
   if (!m) return null
   const params: Record<string, string> = {}
@@ -48,17 +42,31 @@ function parseI18nLine(line: string): { prefix: string, key: string, params: Rec
   return { prefix: m[1], key: m[2], params }
 }
 
-function HighlightedLine({ line, query, isCurrentMatch }: { line: string, query: string, isCurrentMatch: boolean }) {
+/**
+ * EN: Render a console log line with highlighted substring matches for the active search query.
+ * JA: 検索クエリに一致する部分文字列をハイライトしてコンソールログ行を描画する。
+ */
+function HighlightedLine({ line, query, isCurrentMatch }: { line: string; query: string; isCurrentMatch: boolean }) {
   if (!query) return <span>{line}</span>
-  const parts = line.split(new RegExp(`(${query})`, 'gi'))
+  const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const parts = line.split(new RegExp(`(${escaped})`, 'gi'))
   return (
     <span>
-      {parts.map((part, i) => 
+      {parts.map((part, i) =>
         part.toLowerCase() === query.toLowerCase() ? (
-          <mark key={i} className={`rounded px-0.5 ${isCurrentMatch ? "bg-orange-300 text-black" : "bg-yellow-200 text-black"}`}>{part}</mark>
+          <mark
+            key={i}
+            className={`rounded px-0.5 font-bold ${
+              isCurrentMatch
+                ? 'bg-orange-300 text-black dark:bg-orange-400 dark:text-gray-950'
+                : 'bg-yellow-200 text-black dark:bg-yellow-300/90 dark:text-gray-950'
+            }`}
+          >
+            {part}
+          </mark>
         ) : (
           <span key={i}>{part}</span>
-        )
+        ),
       )}
     </span>
   )
@@ -87,13 +95,14 @@ export default function ConsoleViewer({ logs, serverStopped, connected, serverTy
 
   const filteredLogs = useMemo(() => {
     if (selectedCategories.length === 0) return logs
-    return logs.filter(line => {
+    return logs.filter((line) => {
       const cats = classifier.getCategories(line)
-      return selectedCategories.some(c => cats.includes(c))
+      return selectedCategories.some((c) => cats.includes(c))
     })
   }, [logs, selectedCategories, classifier])
 
-  // Search handling
+  // EN: Recompute matching line indices and scroll to the first match when the search query or log list changes.
+  // JA: 検索クエリまたはログ一覧が変化した際に一致行インデックスを再計算し、先頭の一致行へスクロールする。
   useEffect(() => {
     if (!searchQuery) {
       setMatchIndices([])
@@ -114,17 +123,13 @@ export default function ConsoleViewer({ logs, serverStopped, connected, serverTy
     }
   }, [searchQuery, filteredLogs])
 
+  // EN: Confine scrolling strictly within containerRef using offsetTop so the outer page header never scrolls out of view.
+  // JA: 親ページ全体の巻き込みスクロールを防ぐため、offsetTop から目標位置を算出して containerRef 内部のみをスクロールさせる。
   const scrollToLine = (index: number) => {
     const el = lineRefs.current[index]
     const container = containerRef.current
     if (el && container) {
       autoScroll.current = false
-      // scrollIntoView は祖先のスクロールコンテナ (ページ本体) まで
-      // スクロールさせてしまい、ページ上部の「サーバー詳細に戻る」ボタンが
-      // 画面外に押し出される原因となっていた。
-      // スクロールをログ領域の内部に限定するため、offsetTop から目標位置を
-      // 計算して container.scrollTo() を使う。
-      // (container には relative が指定済みのため offsetTop はコンテナ基準)
       container.scrollTo({
         top: el.offsetTop - container.clientHeight / 2 + el.clientHeight / 2,
         behavior: 'smooth',
@@ -152,16 +157,12 @@ export default function ConsoleViewer({ logs, serverStopped, connected, serverTy
     autoScroll.current = isBottom
   }
 
+  // EN: Auto-scroll the log container to the bottom when new lines arrive while following tail output.
+  // JA: 末尾追従が有効な状態で新規ログを受信した際、コンテナ内部のスクロール位置を最下部へ更新する。
   useEffect(() => {
     if (autoScroll.current) {
       requestAnimationFrame(() => {
         setTimeout(() => {
-          // 不具合の主因: logsEndRef.scrollIntoView() は祖先の
-          // スクロールコンテナ (ページ本体) まで巻き込んでスクロールするため、
-          // ログ受信のたびにページ全体が下へ引きずられ、戻るボタンが
-          // ページ上部に隠れてしまっていた。
-          // containerRef 上で scrollTop を直接設定し、スクロールをログ領域の
-          // 内部に完全に閉じ込める。OS/ブラウザ非依存の DOM API 変更。
           const container = containerRef.current
           if (container) {
             container.scrollTop = container.scrollHeight
@@ -177,86 +178,63 @@ export default function ConsoleViewer({ logs, serverStopped, connected, serverTy
   }
 
   const scrollToBottom = () => {
-    // scrollIntoView からコンテナ内 scrollTo へ変更し、
-    // ページ本体を一切スクロールさせないようにする。
     const container = containerRef.current
     container?.scrollTo({ top: container.scrollHeight, behavior: 'smooth' })
     autoScroll.current = true
   }
 
-  // コンソールログ領域の高さ制御について
-  //   親ページ (console/page.tsx) 側の h-[calc(100dvh-…)] + overflow-hidden +
-  //   overscroll-contain 固定レイアウトを撤去したため、ログ表示領域の高さ制御は
-  //   このコンポーネント側で完結させる。
-  //     - min-h : ログが空でも最低限の高さは確保 (視認性維持)
-  //     - max-h : ログが大量に届いても親ページを押し流さないよう上限を設ける
-  //         * lg: (デスクトップ)   → 100vh - 24rem (ヘッダー行 / コマンド行分)
-  //         * それ以外 (モバイル) → 100dvh - 22rem
-  //           (dvh を使うことで、モバイルブラウザのアドレスバー表示/非表示や
-  //            ソフトキーボードの開閉に追従できる。キーボード表示中はビューが
-  //            自然に縮み、閉じたら元に戻る)
-  //     - overflow-y-auto でこの領域内部のみをスクロールさせる。
-  //   親側は通常フローなので、キーボードを閉じた後は指スクロールで
-  //   「サーバー詳細に戻る」ボタンが必ず再表示される。
-  //   min-h-0 / flex-1 のような親高さ依存 CSS は撤去 (親が固定高さでなくなった
-  //   ため、これらは 0 高さに畳まれてログが見えなくなる)。
-  //
-  //   overscroll-contain はここに残す:
-  //     - この要素の内部スクロールをページに連鎖させないだけで、
-  //       ページ全体のスクロールロックは引き起こさないため安全。
-  //     - モバイルで「ログの端まで来たら親ページが動く」チェイン挙動を防ぐ。
+  // EN: Manage viewport height within this component using dvh/vh caps and overscroll-contain to prevent scroll chaining on mobile and desktop.
+  // JA: モバイルおよびデスクトップでのスクロール連鎖を防ぐため、dvh/vh 上限と overscroll-contain を用いて表示高さをこのコンポーネント内で完結させる。
   return (
     <div className="card-puffy relative flex flex-col overflow-hidden p-0">
-      {/* EN: Search and filter toolbar. JA: 検索およびフィルタツールバー。 */}
-      <div className="flex shrink-0 items-center gap-2 p-3 bg-pastel-blue/10 dark:bg-dream-surface border-b border-pastel-blue/20 dark:border-dream-border">
+      {/* EN: Search and category filter toolbar. / JA: 検索およびカテゴリフィルタツールバー。 */}
+      <div className={`flex shrink-0 items-center gap-2 p-3 ${CONSOLE_HEADER_BG_CLS}`}>
         <ConsoleFilter serverType={serverType} selectedCategories={selectedCategories} onChange={setSelectedCategories} />
-        <div className="flex items-center gap-2 bg-white dark:bg-gray-900 px-3 py-1.5 rounded-xl flex-1 border border-pastel-blue/30 dark:border-gray-700">
+        <div className="flex flex-1 items-center gap-2 rounded-xl border border-pastel-blue/30 bg-white px-3 py-1.5 dark:border-gray-700 dark:bg-gray-900">
           <Search size={14} className="text-gray-400" />
           <input
             value={searchQuery}
-            onChange={e => setSearchQuery(e.target.value)}
+            onChange={(e) => setSearchQuery(e.target.value)}
             placeholder={t('console.search_placeholder')}
-            className="bg-transparent border-none focus:outline-none text-sm w-full text-gray-700 dark:text-gray-200"
+            className="w-full border-none bg-transparent text-sm text-gray-700 focus:outline-none dark:text-gray-200"
           />
           {matchIndices.length > 0 && (
-            <span className="text-xs text-gray-400 whitespace-nowrap">
+            <span className="whitespace-nowrap text-xs text-gray-400">
               {currentMatchIdx + 1} / {matchIndices.length}
             </span>
           )}
           {searchQuery && matchIndices.length === 0 && (
-            <span className="text-xs text-gray-400 whitespace-nowrap">{t('console.search_no_results')}</span>
+            <span className="whitespace-nowrap text-xs text-gray-400">{t('console.search_no_results')}</span>
           )}
         </div>
         <div className="flex gap-1">
-          <button onClick={prevMatch} disabled={matchIndices.length === 0} className="p-1.5 rounded-lg bg-white dark:bg-gray-800 border border-pastel-blue/30 dark:border-gray-700 disabled:opacity-50 hover:bg-pastel-blue/20 transition-colors" title={t('console.search_prev')} aria-label={t('console.search_prev')}>
+          <button onClick={prevMatch} disabled={matchIndices.length === 0} className="rounded-lg border border-pastel-blue/30 bg-white p-1.5 transition-colors hover:bg-pastel-blue/20 disabled:opacity-50 dark:border-gray-700 dark:bg-gray-800" title={t('console.search_prev')} aria-label={t('console.search_prev')}>
             <ChevronUp size={16} className="text-gray-600 dark:text-gray-300" />
           </button>
-          <button onClick={nextMatch} disabled={matchIndices.length === 0} className="p-1.5 rounded-lg bg-white dark:bg-gray-800 border border-pastel-blue/30 dark:border-gray-700 disabled:opacity-50 hover:bg-pastel-blue/20 transition-colors" title={t('console.search_next')} aria-label={t('console.search_next')}>
+          <button onClick={nextMatch} disabled={matchIndices.length === 0} className="rounded-lg border border-pastel-blue/30 bg-white p-1.5 transition-colors hover:bg-pastel-blue/20 disabled:opacity-50 dark:border-gray-700 dark:bg-gray-800" title={t('console.search_next')} aria-label={t('console.search_next')}>
             <ChevronDown size={16} className="text-gray-600 dark:text-gray-300" />
           </button>
         </div>
       </div>
 
-      {/* EN: Scrollable log viewer container with viewport boundary constraints.
-          JA: ビューポート境界に連動するスクロール可能なログ表示コンテナ。 */}
+      {/* EN: Scrollable log viewer container with light/dark surface contrast and viewport boundary constraints.
+          JA: ライト・ダーク両対応の背景コントラストとビューポート境界制約を備えたスクロール可能なログ表示コンテナ。 */}
       <div
         ref={containerRef}
         onScroll={handleScroll}
-        className="relative min-h-[16rem] max-h-[calc(100dvh-22rem)] lg:max-h-[calc(100vh-24rem)] overflow-y-auto overscroll-contain bg-white/50 p-4 font-mono text-sm dark:bg-gray-950"
+        className={`relative min-h-[16rem] max-h-[calc(100dvh-22rem)] overflow-y-auto overscroll-contain p-4 font-mono text-sm lg:max-h-[calc(100vh-24rem)] ${CONSOLE_VIEWPORT_BG_CLS}`}
       >
         {serverStopped && filteredLogs.length === 0 ? (
-          <p className="text-gray-500">{t('console.server_offline_hint')}</p>
+          <p className="text-gray-500 dark:text-gray-400">{t('console.server_offline_hint')}</p>
         ) : filteredLogs.length === 0 ? (
-          <p className="text-gray-500 dark:text-gray-600">
+          <p className="text-gray-500 dark:text-gray-400">
             {connected ? t('console.no_logs_connected') : t('console.no_logs_connecting')}
           </p>
         ) : (
           filteredLogs.map((rawLine, i) => {
-            const isMatch = matchIndices.includes(i)
             const isCurrentMatch = matchIndices[currentMatchIdx] === i
-            // バックエンド配信の i18n 形式メッセージを現在言語へ翻訳する。
-            // 翻訳キーが未定義の場合 (t() がキー文字列をそのまま返す) は
-            // 生の行をそのまま表示して情報が失われないようにする。
+            // EN: Translate backend '[SectorTail] [i18n:...]' system messages into the active user locale when defined.
+            // JA: バックエンド配信の '[SectorTail] [i18n:...]' 形式システムメッセージを現在言語へ翻訳する。
             let line = rawLine
             const parsed = parseI18nLine(rawLine)
             if (parsed) {
@@ -268,8 +246,12 @@ export default function ConsoleViewer({ logs, serverStopped, connected, serverTy
             return (
               <div
                 key={i}
-                ref={el => { lineRefs.current[i] = el }}
-                className={`leading-relaxed whitespace-pre-wrap break-all ${lineColor(rawLine)} ${isCurrentMatch ? 'bg-yellow-50 dark:bg-yellow-900/20' : ''}`}
+                ref={(el) => {
+                  lineRefs.current[i] = el
+                }}
+                className={`whitespace-pre-wrap break-all leading-relaxed ${getLogLineColorClass(rawLine)} ${
+                  isCurrentMatch ? 'bg-yellow-50 dark:bg-yellow-900/20' : ''
+                }`}
               >
                 <HighlightedLine line={line} query={searchQuery} isCurrentMatch={isCurrentMatch} />
               </div>
@@ -279,12 +261,22 @@ export default function ConsoleViewer({ logs, serverStopped, connected, serverTy
         <div ref={logsEndRef} />
       </div>
 
-      {/* EN: Top and bottom jump action buttons. JA: 最上部および最下部ジャンプボタン。 */}
+      {/* EN: Top and bottom jump action buttons. / JA: 最上部および最下部ジャンプボタン。 */}
       <div className="absolute right-6 bottom-6 flex flex-col gap-2">
-        <button onClick={scrollToTop} className="p-2 rounded-full bg-white dark:bg-gray-800 shadow-puffy border border-pastel-blue/30 dark:border-gray-700 text-gray-500 hover:text-blue-500 transition-colors" title={t('console.jump_top')} aria-label={t('console.jump_top')}>
+        <button
+          onClick={scrollToTop}
+          className="rounded-full border border-pastel-blue/30 bg-white p-2 text-gray-500 shadow-puffy transition-colors hover:text-blue-500 dark:border-gray-700 dark:bg-gray-800"
+          title={t('console.jump_top')}
+          aria-label={t('console.jump_top')}
+        >
           <ArrowUpToLine size={18} />
         </button>
-        <button onClick={scrollToBottom} className="p-2 rounded-full bg-white dark:bg-gray-800 shadow-puffy border border-pastel-blue/30 dark:border-gray-700 text-gray-500 hover:text-blue-500 transition-colors" title={t('console.jump_bottom')} aria-label={t('console.jump_bottom')}>
+        <button
+          onClick={scrollToBottom}
+          className="rounded-full border border-pastel-blue/30 bg-white p-2 text-gray-500 shadow-puffy transition-colors hover:text-blue-500 dark:border-gray-700 dark:bg-gray-800"
+          title={t('console.jump_bottom')}
+          aria-label={t('console.jump_bottom')}
+        >
           <ArrowDownToLine size={18} />
         </button>
       </div>

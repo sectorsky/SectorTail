@@ -42,11 +42,11 @@ from core.security import (
     require_permission,
     require_server_permission,
 )
-from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Request, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Query, Request, UploadFile
 
-# EN: FileResponse import for serving server-icon.png to authenticated browser requests.
-# JA: 認証付きブラウザ要求に対して server-icon.png を直接配信するための FileResponse。
-from fastapi.responses import FileResponse
+# EN: FileResponse and StreamingResponse imports for serving server icons and log archive downloads.
+# JA: 認証付きブラウザ要求に対する server-icon.png およびログアーカイブ配信用のレスポンスクラス。
+from fastapi.responses import FileResponse, StreamingResponse
 from models import AuditLog, MinecraftServer, User
 from schemas import (
     DownloadPreviewOut,
@@ -102,6 +102,13 @@ from services.minecraft import (
     MinecraftManager,
     MinecraftProcess,
     NeoForgeProcess,
+)
+from services.server_logs_service import (
+    DEFAULT_TAIL_LINES,
+    MAX_READ_LINES,
+    list_server_logs,
+    prepare_server_log_download,
+    read_server_log,
 )
 from services.minecraft_control import (
     _NON_EULA_TYPES,
@@ -2678,6 +2685,83 @@ async def broadcast(
         raise HTTPException(404, detail="i18n:api.servers.process_not_found")
     await proc.send_command(f"say {body.get('message', '')}")
     return {"message": "i18n:api.servers.broadcast_sent"}
+
+
+# ──────────────────────────────────────────────
+# EN: Server historical log archives and crash report endpoints.
+# JA: サーバー過去ログアーカイブおよびクラッシュレポート確認 API。
+# ──────────────────────────────────────────────
+
+
+@router.get("/{server_id}/logs/files")
+async def get_server_log_files(
+    *, server_id: str,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.console.read"))],
+):
+    """
+    EN: List available active logs, rotated log archives (.log.gz), crash reports, and memory console output for a server.
+    JA: サーバーの最新稼働ログ、過去ログアーカイブ（.log.gz）、クラッシュレポート、およびオンメモリコンソール出力の一覧を取得する。
+    """
+    result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
+    server = result.scalar_one_or_none()
+    if server is None:
+        raise HTTPException(404, detail="i18n:api.servers.not_found")
+    return await asyncio.to_thread(list_server_logs, server)
+
+
+@router.get("/{server_id}/logs/content")
+async def get_server_log_content(
+    *, server_id: str,
+    log_id: Annotated[str, Query(min_length=1, max_length=255)],
+    tail_lines: Annotated[Optional[int], Query(ge=1, le=MAX_READ_LINES)] = DEFAULT_TAIL_LINES,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.console.read"))],
+):
+    """
+    EN: Read, safely decompress, auto-decode, and structure lines from a specified server log or crash report.
+    JA: 指定されたサーバーログまたはクラッシュレポートを読み込み、安全な展開・文字コード自動判別・行レベル構造化を行って返す。
+    """
+    result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
+    server = result.scalar_one_or_none()
+    if server is None:
+        raise HTTPException(404, detail="i18n:api.servers.not_found")
+    return await asyncio.to_thread(read_server_log, server, log_id, tail_lines=tail_lines)
+
+
+@router.get("/{server_id}/logs/download")
+async def download_server_log_file(
+    *, server_id: str,
+    log_id: Annotated[str, Query(min_length=1, max_length=255)],
+    decompress: Annotated[bool, Query()] = True,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.console.read"))],
+):
+    """
+    EN: Stream a server log or crash report as a downloadable attachment, optionally decompressing .gz archives.
+    JA: サーバーログまたはクラッシュレポートをダウンロード用ファイルとして配信する（オプションで .gz を展開）。
+    """
+    from urllib.parse import quote as _url_quote
+
+    result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
+    server = result.scalar_one_or_none()
+    if server is None:
+        raise HTTPException(404, detail="i18n:api.servers.not_found")
+    stream, filename, media_type = await asyncio.to_thread(
+        prepare_server_log_download,
+        server,
+        log_id,
+        decompress=decompress,
+    )
+    encoded_filename = _url_quote(filename)
+    return StreamingResponse(
+        stream,
+        media_type=media_type,
+        headers={
+            "Content-Disposition": f"attachment; filename=\"{filename}\"; filename*=UTF-8''{encoded_filename}",
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 # ──────────────────────────────────────────────
