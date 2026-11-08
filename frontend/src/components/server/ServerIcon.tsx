@@ -14,7 +14,9 @@ import {
 } from '@/lib/serverIcon'
 
 interface Props {
-  server: Pick<MinecraftServer, 'id' | 'server_type'>
+  server: Pick<MinecraftServer, 'id' | 'server_type'> & {
+    has_custom_icon?: boolean
+  }
   /**
    * EN: Display size in pixels (rendered as a square container).
    * JA: 表示サイズ（ピクセル単位）。幅・高さ共通の正方形として描画。
@@ -25,25 +27,36 @@ interface Props {
    * JA: 外側コンテナに追加適用するスタイルクラス。
    */
   className?: string
+  /**
+   * EN: Optional cache-busting counter to force re-fetching after icon upload or deletion.
+   * JA: アイコンのアップロード・削除後に再取得を強制するためのキャッシュバスト用カウンタ。
+   */
+  refreshKey?: number
 }
 
-export default function ServerIcon({ server, size = 56, className = '' }: Props) {
+export default function ServerIcon({ server, size = 56, className = '', refreshKey = 0 }: Props) {
   const defaultSrc = getDefaultServerIcon(server.server_type)
   const [iconUrl, setIconUrl] = useState<string | null>(null)
 
-  // server-icon.png の取得を試みる。
-  // 取得できた場合のみ Object URL に差し替え、できなければデフォルトのまま。
+  // EN: Fetch custom server-icon.png when present; fall back immediately to edition SVG when has_custom_icon is false.
+  // JA: カスタムアイコンが存在する場合は server-icon.png を取得し、has_custom_icon が false の場合は即座にデフォルトSVGを表示する。
   useEffect(() => {
     let cancelled = false
     let objectUrl: string | null = null
 
-    // サーバー切替時は一旦デフォルトへ戻す (前サーバーのアイコンが残らないように)。
+    // EN: Reset to default icon first when switching servers or refreshing.
+    // JA: サーバー切替時や更新時は一旦デフォルトへ戻す。
     setIconUrl(null)
+
+    if (server.has_custom_icon === false) {
+      return () => {
+        cancelled = true
+      }
+    }
 
     fetchServerIconUrl(server.id)
       .then((url) => {
         if (cancelled) {
-          // キャンセル済みなら生成した Object URL だけ解放する。
           revokeServerIconUrl(url)
           return
         }
@@ -52,13 +65,16 @@ export default function ServerIcon({ server, size = 56, className = '' }: Props)
           setIconUrl(url)
         }
       })
-      .catch(() => { /* 失敗時はデフォルトアイコンのまま */ })
+      .catch(() => {
+        // EN: Keep default SVG icon if custom icon retrieval fails.
+        // JA: 取得失敗時はデフォルトSVGアイコンのまま維持する。
+      })
 
     return () => {
       cancelled = true
       revokeServerIconUrl(objectUrl)
     }
-  }, [server.id])
+  }, [server.id, server.has_custom_icon, refreshKey])
 
   const src = iconUrl || defaultSrc
 
@@ -73,8 +89,8 @@ export default function ServerIcon({ server, size = 56, className = '' }: Props)
         width={size}
         height={size}
         className="w-full h-full object-cover"
-        // server-icon.png 側で予期せぬエラーが起きた場合の保険として、
-        // 読み込み失敗時はデフォルトアイコンへ差し替える。
+        // EN: Fallback to default edition icon if image decoding fails.
+        // JA: 画像のデコードに失敗した場合はエディション別デフォルトアイコンへ差し替える。
         onError={(e) => {
           const img = e.target as HTMLImageElement
           if (img.src !== defaultSrc) img.src = defaultSrc

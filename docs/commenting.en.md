@@ -1,6 +1,6 @@
 # SectorTail Source Code Commenting Guidelines
 
-> This document defines the official code commenting standards and bilingual (English and Japanese) guidelines for SectorTail's initial release (v0.1.0) and future maintenance.
+> This document defines the official code commenting standards and bilingual (English and Japanese) guidelines for SectorTail's initial release (v0.0.1) and future maintenance.
 > AI coding agents and contributors must strictly adhere to these guidelines for all code modifications.
 
 ---
@@ -119,7 +119,7 @@ Description=SectorTail Backend
 
 ## 3. Strictly Prohibited Patterns
 
-In the initial release (v0.1.0) and clean repository state, the following patterns are **strictly prohibited** in comments:
+In the initial release (v0.0.1) and clean repository state, the following patterns are **strictly prohibited** in comments:
 
 ### 3.1 Temporary Development Labels and Phase Numbers
 - Do not retain internal development phase tags or tracking markers (e.g., `Phase 1`, `フェーズ2`, `Step 1-A`, `Prompt 3`, `R-01`, `B-1`, `F-2`, `T-1`, `Issue #42`).
@@ -127,7 +127,7 @@ In the initial release (v0.1.0) and clean repository state, the following patter
 
 ### 3.2 Pre-release Modification History and Legacy References
 - Do not include references to past iterations or pre-release refactoring (e.g., `Added in ...`, `Changed from ...`, `Refactored ...`, `Previously ...`, `Legacy ...`, `〜から変更`, `以前は〜だった`, `旧仕様`, `Bug fix #...`).
-- All comments must state the **current specification and design intent (Why)** at the v0.1.0 baseline in the present tense.
+- All comments must state the **current specification and design intent (Why)** at the v0.0.1 baseline in the present tense.
 
 ### 3.3 Commented-out Dead Code
 - Never leave obsolete or commented-out code blocks in source files.

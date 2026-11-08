@@ -226,6 +226,7 @@ export interface MinecraftServer {
   created_at: string
   bedrock_version?: string | null
   last_started_at?: string | null
+  has_custom_icon?: boolean
 }
 
 export interface ServerStatusInfo {

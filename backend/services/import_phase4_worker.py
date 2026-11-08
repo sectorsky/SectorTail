@@ -356,7 +356,7 @@ async def run_import_phase4(task_id: str, session_id: str) -> None:
                 config.get("jar_file") or detected.jar_file or ("" if server_type == "bedrock" else "server.jar")
             )
             mc_version = str(config.get("mc_version") or detected.mc_version or "")
-            java_ver = get_required_java(mc_version) if mc_version and server_type != "bedrock" else 25
+            java_ver = get_required_java(mc_version, server_type=server_type) if server_type != "bedrock" else 25
 
             # ── ④ OS 補正 (REQ-024) ──
             fixups = await asyncio.to_thread(os_fixups.apply_os_fixups, work_root, server_type=server_type)

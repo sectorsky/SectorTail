@@ -1,22 +1,141 @@
 """
-EN: Tests for server-specific Java runtime resolution, fallback logic, and runtime management.
-JA: サーバー個別Javaランタイム解決、フォールバックロジック、および管理APIのテスト。
+EN: Tests for server-specific Java runtime resolution, fallback logic, recommended Java matrix, and runtime management.
+JA: サーバー個別Javaランタイム解決、フォールバックロジック、推奨Java判定マトリクス、および管理APIのテスト。
 """
 
-from unittest.mock import AsyncMock, patch
+from datetime import datetime, timezone
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from fastapi import HTTPException
 from models import MinecraftServer, User
-from routers.java import remove_java_version
-from routers.servers import launch_preview, update_server
-from schemas import LaunchPreviewRequest, ServerUpdate
+from routers.java import remove_java_version, required_java
+from routers.servers import _server_to_dict, launch_preview, update_server
+from schemas import LaunchPreviewRequest, ServerOut, ServerUpdate
 from services.java_manager import (
+    SUPPORTED_JAVA_LTS_VERSIONS,
     delete_java,
     get_java_usage_counts,
+    get_required_java,
     resolve_java_for_server,
 )
 from services.minecraft_control import _build_process_for
+
+
+def test_supported_java_lts_versions_and_recommended_matrix():
+    """
+    EN: Verify supported LTS list (25, 21, 17, 11, 8) and recommended Java version matrix across MC releases and server types.
+    JA: サポート対象LTS一覧 (25, 21, 17, 11, 8) およびMCバージョン・サーバー種別別の推奨Java判定マトリクスを検証する。
+    """
+    assert SUPPORTED_JAVA_LTS_VERSIONS == (25, 21, 17, 11, 8)
+
+    # EN: MC 1.16.5 and older require Java 8 LTS.
+    # JA: MC 1.16.5 以下は Java 8 LTS が推奨されること。
+    for old_ver in ("1.7.10", "1.8.8", "1.12.2", "1.16.5"):
+        assert get_required_java(old_ver, "vanilla") == 8
+        assert get_required_java(old_ver, "forge") == 8
+
+    # EN: MC 1.17.x through 1.20.4 require Java 17 LTS.
+    # JA: MC 1.17.x 〜 1.20.4 は Java 17 LTS が推奨されること。
+    for mid_ver in ("1.17", "1.17.1", "1.18.2", "1.19.4", "1.20", "1.20.1", "1.20.4"):
+        assert get_required_java(mid_ver, "paper") == 17
+        assert get_required_java(mid_ver, "fabric") == 17
+
+    # EN: MC 1.20.5+ and 1.21.x require Java 21 LTS across standard and modded servers.
+    # JA: MC 1.20.5 以降および 1.21.x はバニラ・プラグイン・Modサーバーともに Java 21 LTS が推奨されること。
+    for modern_ver in ("1.20.5", "1.20.6", "1.21", "1.21.1", "1.21.4"):
+        for stype in ("vanilla", "paper", "purpur", "folia", "forge", "neoforge", "fabric", "youer"):
+            assert get_required_java(modern_ver, stype) == 21
+
+    # EN: Future MC 26.x / 1.26+ releases recommend Java 25 LTS.
+    # JA: MC 26.x / 1.26 以降は最新LTSの Java 25 が推奨されること。
+    assert get_required_java("26.1", "vanilla") == 25
+    assert get_required_java("1.26", "paper") == 25
+
+    # EN: Proxy and cross-play companion servers recommend modern LTS (21/25) and never fall back to Java 8.
+    # JA: プロキシおよびクロスプレイ・接続補助サーバーは最新系LTS（21または25）を返し、決して Java 8 にならないこと。
+    for proxy_or_companion in (
+        "velocity",
+        "bungeecord",
+        "waterdogpe",
+        "viaproxy",
+        "geyser_standalone",
+        "bedrock_connect",
+        "mc_xbox_broadcast",
+    ):
+        for sample_ver in ("", "latest", "2109", "3.4.0-SNAPSHOT", "1.15", "2.0.4"):
+            rec = get_required_java(sample_ver, proxy_or_companion)
+            assert rec in (21, 25)
+            assert rec != 8
+
+    # EN: Empty, "latest", or unparseable version strings never fall back to Java 8.
+    # JA: 空文字、"latest"、またはパース不能な文字列のデフォルトが絶対に Java 8 にならないこと。
+    assert get_required_java("", "vanilla") == 25
+    assert get_required_java("latest", "paper") == 25
+    assert get_required_java("unknown-build", "vanilla") == 25
+    assert get_required_java("", "forge") == 21
+
+
+@pytest.mark.anyio
+async def test_required_java_endpoint_returns_supported_lts():
+    """
+    EN: Verify /api/java/required returns the recommended major version and supported LTS list.
+    JA: /api/java/required エンドポイントが推奨メジャーバージョンとサポート対象LTS一覧を返すことを検証する。
+    """
+    res_117 = await required_java(mc_version="1.17.1", server_type="vanilla")
+    assert res_117["java_version"] == 17
+    assert res_117["required_major"] == 17
+    assert res_117["supported_lts"] == [25, 21, 17, 11, 8]
+
+    res_proxy = await required_java(mc_version="1.12", server_type="geyser_standalone")
+    assert res_proxy["java_version"] in (21, 25)
+
+
+def test_server_to_dict_has_custom_icon_flag(tmp_path):
+    """
+    EN: Verify _server_to_dict and ServerOut accurately reflect whether server-icon.png exists on disk.
+    JA: _server_to_dict および ServerOut が server-icon.png の存在有無 (has_custom_icon) を正確に反映することを検証する。
+    """
+    srv_dir = tmp_path / "icon_test_server"
+    srv_dir.mkdir()
+
+    server = MinecraftServer(
+        id="srv-icon",
+        name="icon_test_server",
+        display_name="Icon Test Server",
+        directory=str(srv_dir),
+        mc_version="1.21.4",
+        server_type="paper",
+        port=25565,
+        max_memory="2G",
+        min_memory="1G",
+        jvm_args="",
+        jar_file="paper.jar",
+        launch_file="paper.jar",
+        status="stopped",
+        auto_restart=False,
+        eula_accepted=True,
+        motd="A Minecraft Server",
+        discord_channel_id="",
+        dynmap_url="",
+        created_at=datetime.now(timezone.utc),
+    )
+
+    # EN: Without server-icon.png, has_custom_icon must be False.
+    # JA: server-icon.png が存在しない場合、has_custom_icon は False であること。
+    d_without = _server_to_dict(server)
+    assert d_without["has_custom_icon"] is False
+    out_without = ServerOut(**d_without)
+    assert out_without.has_custom_icon is False
+
+    # EN: Once server-icon.png is created in the server directory, has_custom_icon must be True.
+    # JA: サーバーディレクトリ直下に server-icon.png が存在する場合、has_custom_icon は True になること。
+    icon_file = srv_dir / "server-icon.png"
+    icon_file.write_bytes(b"\x89PNG\r\n\x1a\n")
+    d_with = _server_to_dict(server)
+    assert d_with["has_custom_icon"] is True
+    out_with = ServerOut(**d_with)
+    assert out_with.has_custom_icon is True
 
 
 @pytest.mark.anyio
@@ -108,7 +227,8 @@ async def test_minecraft_control_does_not_overwrite_java_version(tmp_path):
         proc = await _build_process_for(server)
         assert proc is not None
         assert proc.java_path == "/opt/java/bin/java"
-        # server.java_version が None のまま維持されていること
+        # EN: Confirm server.java_version remains None without being overwritten.
+        # JA: server.java_version が None のまま維持されていることを確認する。
         assert server.java_version is None
 
 
@@ -118,10 +238,9 @@ async def test_java_usage_counts():
     EN: Verify accurate calculation of active server counts using each Java version.
     JA: 各Javaバージョンを使用する稼働サーバー数が正しく集計されることを検証する。
     """
-    from unittest.mock import MagicMock
-
     db = MagicMock()
-    # サーバー1: "17", サーバー2: "17", サーバー3: "jdk-21", サーバー4: None
+    # EN: Mock four servers configured with "17", "17", "jdk-21", and None.
+    # JA: "17", "17", "jdk-21", None が設定された4台のサーバーをモックする。
     db.execute = AsyncMock(return_value=[("17",), ("17",), ("jdk-21",), (None,)])
 
     counts = await get_java_usage_counts(db)
@@ -146,11 +265,11 @@ async def test_delete_java_validation(tmp_path):
     with pytest.raises(ValueError):
         delete_java("..")
 
-    # 存在しないバージョンの場合は False
+    # EN: Deleting a non-existent version returns False; deleting an existing directory succeeds.
+    # JA: 存在しないバージョンは False を返し、存在するディレクトリは正常に削除されることを確認する。
     with patch("services.java_manager.settings.JAVA_DIR", str(tmp_path)):
         assert delete_java("jdk-999") is False
 
-        # 存在するディレクトリを作成して削除
         jdk_dir = tmp_path / "jdk-888"
         jdk_dir.mkdir()
         assert jdk_dir.is_dir()
@@ -164,10 +283,9 @@ async def test_delete_installed_java_endpoint_blocks_when_in_use():
     EN: Verify that deleting an in-use Java runtime is blocked with 400 error.
     JA: 使用中サーバーが存在するJavaランタイムの削除が400エラーで阻止されることを検証する。
     """
-    from unittest.mock import MagicMock
-
     db = MagicMock()
-    # サーバーで "21" を使用中
+    # EN: Simulate one server actively referencing Java "21".
+    # JA: サーバーで Java "21" を使用中の状態をモックする。
     db.execute = AsyncMock(return_value=[("21",)])
 
     admin = User(id="u1", username="admin", role="admin")
@@ -181,9 +299,10 @@ async def test_delete_installed_java_endpoint_blocks_when_in_use():
 
 @pytest.mark.anyio
 async def test_launch_preview_with_java_version(tmp_path):
-    """launch_preview API で指定した java_version のパスがコマンドラインに反映されること"""
-    from unittest.mock import MagicMock
-
+    """
+    EN: Verify launch_preview reflects the resolved executable path for the specified java_version.
+    JA: launch_preview API で指定した java_version のパスがコマンドラインに反映されることを検証する。
+    """
     db = MagicMock()
     server = MinecraftServer(
         id="srv-preview",
@@ -217,9 +336,6 @@ async def test_update_server_java_version(tmp_path):
     EN: Verify updating server java_version including reset and Bedrock normalization.
     JA: serverのjava_version更新、リセット、およびBedrock正規化を検証する。
     """
-    from datetime import datetime, timezone
-    from unittest.mock import MagicMock
-
     db = MagicMock()
     server = MinecraftServer(
         id="srv-update",
@@ -253,24 +369,28 @@ async def test_update_server_java_version(tmp_path):
     req_mock = MagicMock()
     req_mock.client.host = "127.0.0.1"
 
-    # 1. "17" への更新
+    # EN: Update java_version to "17".
+    # JA: java_version を "17" に更新する。
     update_payload = ServerUpdate(java_version="17")
     await update_server(server_id="srv-update", payload=update_payload, request=req_mock, db=db, current_user=user)
     assert server.java_version == "17"
 
-    # 2. 空文字への更新 (None / デフォルトにリセット)
+    # EN: Reset java_version to None when an empty string is provided.
+    # JA: 空文字が指定された場合は None（デフォルト自動検出）にリセットする。
     reset_payload = ServerUpdate(java_version="")
     await update_server(server_id="srv-update", payload=reset_payload, request=req_mock, db=db, current_user=user)
     assert server.java_version is None
 
-    # 3. 不正な文字列 (パストラバーサル・記号) は 400 エラー
+    # EN: Reject invalid java_version strings containing path traversal characters with HTTP 400.
+    # JA: パストラバーサル等を含む不正な文字列は 400 エラーで拒否する。
     invalid_payload = ServerUpdate(java_version="../evil/path")
     with pytest.raises(HTTPException) as exc_info:
         await update_server(server_id="srv-update", payload=invalid_payload, request=req_mock, db=db, current_user=user)
     assert exc_info.value.status_code == 400
     assert "i18n:api.servers.invalid_java_version" in exc_info.value.detail
 
-    # 4. Bedrock サーバー種別への変更時は自動的に None に正規化される
+    # EN: Switching server_type to bedrock normalizes java_version to None.
+    # JA: Bedrock サーバー種別への変更時は自動的に None に正規化される。
     bedrock_payload = ServerUpdate(server_type="bedrock", java_version="21")
     await update_server(server_id="srv-update", payload=bedrock_payload, request=req_mock, db=db, current_user=user)
     assert server.java_version is None
@@ -287,11 +407,13 @@ async def test_migrate_java_version_nullability_idempotent():
 
     test_engine = create_async_engine("sqlite+aiosqlite:///:memory:")
     async with test_engine.begin() as conn:
-        # NOT NULL 制約付きのテーブルを作成
+        # EN: Create a table with a NOT NULL constraint on java_version.
+        # JA: NOT NULL 制約付きのテーブルを作成する。
         await conn.exec_driver_sql(
             "CREATE TABLE minecraft_servers (id VARCHAR PRIMARY KEY, name VARCHAR, java_version VARCHAR(32) NOT NULL)"
         )
-        # マイグレーション実行
+        # EN: Execute migration and verify java_version is now nullable.
+        # JA: マイグレーションを実行し NULL 許容になったことを確認する。
         await _migrate_java_version_nullability(conn)
         res = await conn.exec_driver_sql("PRAGMA table_info(minecraft_servers)")
         cols = res.fetchall()
@@ -299,7 +421,8 @@ async def test_migrate_java_version_nullability_idempotent():
         assert jv_col is not None
         assert jv_col[3] == 0
 
-        # 2回目のマイグレーション実行（冪等性検証）
+        # EN: Execute migration a second time to verify idempotency.
+        # JA: 2回目のマイグレーションを実行し冪等性を検証する。
         await _migrate_java_version_nullability(conn)
         res2 = await conn.exec_driver_sql("PRAGMA table_info(minecraft_servers)")
         cols2 = res2.fetchall()
@@ -307,4 +430,3 @@ async def test_migrate_java_version_nullability_idempotent():
         assert jv_col2 is not None
         assert jv_col2[3] == 0
     await test_engine.dispose()
-

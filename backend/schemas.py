@@ -392,6 +392,9 @@ class ServerOut(BaseModel):
     rcon_enabled: bool = False
     rcon_port: Optional[int] = None
     rcon_password_set: bool = False
+    # EN: Indicates whether a custom server-icon.png file exists in the server directory.
+    # JA: サーバーディレクトリ直下にカスタムアイコン (server-icon.png) が存在するかどうかを示す。
+    has_custom_icon: bool = False
 
     @model_validator(mode="after")
     def _populate_server_category(self) -> "ServerOut":

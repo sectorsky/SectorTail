@@ -1,10 +1,9 @@
 #!/usr/bin/env node
 /**
  * EN: Script to synchronize metadata from Single Source of Truth (data/app-info.json)
- *     to frontend generated module (frontend/src/lib/appInfo.generated.json).
+ *     to frontend generated module, package manifests, and pyproject.toml.
  * JA: Single Source of Truth (data/app-info.json) から
- *     フロントエンド用静的モジュール (frontend/src/lib/appInfo.generated.json)
- *     を自動生成・同期するスクリプト。
+ *     フロントエンド用静的モジュール・パッケージマニフェスト・pyproject.toml を自動同期するスクリプト。
  */
 
 'use strict'
@@ -12,14 +11,37 @@
 const fs = require('fs')
 const path = require('path')
 
-// EN: Paths to the source SSOT file and the target generated JSON file.
-// JA: 正本となるSSOTファイルパスおよび生成先となるターゲットJSONパス。
-const SOURCE_PATH = path.resolve(__dirname, '..', '..', 'data', 'app-info.json')
+// EN: Paths to the source SSOT file and dependent target files.
+// JA: 正本となるSSOTファイルパスおよび同期先となるターゲットファイルパス群。
+const ROOT_DIR = path.resolve(__dirname, '..', '..')
+const SOURCE_PATH = path.resolve(ROOT_DIR, 'data', 'app-info.json')
 const TARGET_PATH = path.resolve(__dirname, '..', 'src', 'lib', 'appInfo.generated.json')
+const PACKAGE_JSON_PATH = path.resolve(__dirname, '..', 'package.json')
+const PACKAGE_LOCK_PATH = path.resolve(__dirname, '..', 'package-lock.json')
+const MANIFEST_JSON_PATH = path.resolve(__dirname, '..', 'public', 'manifest.json')
+const PYPROJECT_PATH = path.resolve(ROOT_DIR, 'pyproject.toml')
 
 /**
- * EN: Read app-info.json, validate required fields, and write to generated module.
- * JA: app-info.json を読み込み、必須フィールドを検証した上で生成先モジュールへ書き出す。
+ * EN: Synchronize a JSON file on disk only when its serialized content changes.
+ * JA: シリアライズ後の内容に変化がある場合のみディスク上のJSONファイルを更新する。
+ *
+ * @param {string} filePath Target file path.
+ * @param {object} obj JSON object to serialize.
+ */
+function writeJsonIfChanged(filePath, obj) {
+  const formatted = JSON.stringify(obj, null, 2) + '\n'
+  if (fs.existsSync(filePath)) {
+    const current = fs.readFileSync(filePath, 'utf-8')
+    if (current === formatted) {
+      return
+    }
+  }
+  fs.writeFileSync(filePath, formatted, 'utf-8')
+}
+
+/**
+ * EN: Read app-info.json, validate required fields, and synchronize all dependent files.
+ * JA: app-info.json を読み込み、必須フィールドを検証した上で全依存ファイルへ同期する。
  *
  * @returns {object} Parsed app metadata object.
  */
@@ -61,9 +83,58 @@ function syncAppInfo() {
     fs.mkdirSync(targetDir, { recursive: true })
   }
 
-  const formatted = JSON.stringify(data, null, 2) + '\n'
-  fs.writeFileSync(TARGET_PATH, formatted, 'utf-8')
-  console.log(`[sync-app-info] Successfully synced app-info.json -> ${path.relative(process.cwd(), TARGET_PATH)} (version: ${data.version})`)
+  writeJsonIfChanged(TARGET_PATH, data)
+
+  // EN: Synchronize version and SPDX license in frontend/package.json.
+  // JA: frontend/package.json のバージョンとSPDXライセンス識別子を同期する。
+  if (fs.existsSync(PACKAGE_JSON_PATH)) {
+    const pkg = JSON.parse(fs.readFileSync(PACKAGE_JSON_PATH, 'utf-8'))
+    pkg.version = data.version
+    if (data.license && data.license.spdx) {
+      pkg.license = data.license.spdx
+    }
+    writeJsonIfChanged(PACKAGE_JSON_PATH, pkg)
+  }
+
+  // EN: Synchronize root package version and license in frontend/package-lock.json.
+  // JA: frontend/package-lock.json のルートパッケージバージョンとライセンスを同期する。
+  if (fs.existsSync(PACKAGE_LOCK_PATH)) {
+    const lock = JSON.parse(fs.readFileSync(PACKAGE_LOCK_PATH, 'utf-8'))
+    lock.version = data.version
+    if (lock.packages && lock.packages['']) {
+      lock.packages[''].version = data.version
+      if (data.license && data.license.spdx) {
+        lock.packages[''].license = data.license.spdx
+      }
+    }
+    writeJsonIfChanged(PACKAGE_LOCK_PATH, lock)
+  }
+
+  // EN: Synchronize PWA manifest name fields in frontend/public/manifest.json.
+  // JA: frontend/public/manifest.json のPWAアプリケーション名称を同期する。
+  if (fs.existsSync(MANIFEST_JSON_PATH)) {
+    const manifest = JSON.parse(fs.readFileSync(MANIFEST_JSON_PATH, 'utf-8'))
+    manifest.name = data.name
+    manifest.short_name = data.name
+    writeJsonIfChanged(MANIFEST_JSON_PATH, manifest)
+  }
+
+  // EN: Synchronize project.version in pyproject.toml.
+  // JA: pyproject.toml の project.version を正本バージョンに同期する。
+  if (fs.existsSync(PYPROJECT_PATH)) {
+    const rawToml = fs.readFileSync(PYPROJECT_PATH, 'utf-8')
+    const updatedToml = rawToml.replace(
+      /^version\s*=\s*"[^"]*"/m,
+      `version = "${data.version}"`
+    )
+    if (updatedToml !== rawToml) {
+      fs.writeFileSync(PYPROJECT_PATH, updatedToml, 'utf-8')
+    }
+  }
+
+  console.log(
+    `[sync-app-info] Successfully synced app-info.json -> ${path.relative(process.cwd(), TARGET_PATH)} (version: ${data.version})`
+  )
   return data
 }
 

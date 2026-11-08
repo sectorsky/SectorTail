@@ -380,7 +380,11 @@
     "download_preview_label": "Download URL Preview",
     "download_preview_loading": "Resolving download URL...",
     "download_preview_error": "Could not resolve download URL",
-    "download_preview_filename": "Target file: {filename}"
+    "download_preview_filename": "Target file: {filename}",
+    "java_recommended": "Recommended",
+    "java_latest_lts": "Latest LTS",
+    "java_auto_follow": "Auto-follow recommended (Java {major})",
+    "java_recommended_hint": "Automatically selects the recommended runtime (Java {major}) for the chosen edition and version."
   },
   "console": {
     "title": "Server Console",
@@ -3289,6 +3293,9 @@
     "danger_confirm_error": "Please type the server name \"{name}\" to confirm",
     "icon_title": "Server icon",
     "icon_hint": "64x64 PNG, up to 128 KB",
+    "icon_select_file": "Select Image File",
+    "icon_status_custom": "Custom icon active",
+    "icon_status_default": "Using default icon",
     "icon_invalid": "Choose a 64x64 PNG up to 128 KB",
     "icon_uploaded": "Icon updated",
     "icon_deleted": "Icon deleted",
@@ -4285,6 +4292,8 @@
       "in_use": "Cannot delete because it is used by {count} server(s)"
     },
     "custom_input": "Manual input (Custom)...",
+    "option_lts_latest": "Java {version} (Latest LTS)",
+    "option_lts": "Java {version} (LTS)",
     "required": {
       "title": "Required Java version",
       "input_label": "Minecraft version",

@@ -100,7 +100,8 @@ def test_load_app_info_missing_required_key(monkeypatch, tmp_path: Path):
     invalid_data = {
         "name": "SectorTail",
         "version": "0.0.1",
-        # copyright, tagline, description, license 欠落
+        # EN: Omit required copyright, tagline, description, and license fields.
+        # JA: copyright, tagline, description, license を欠落させる。
     }
     invalid_file = tmp_path / "invalid_schema.json"
     invalid_file.write_text(json.dumps(invalid_data), encoding="utf-8")

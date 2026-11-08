@@ -5,7 +5,7 @@
  * JA: サーバー種別選択、バージョン解決、および初期設定を行うサーバー新規作成モーダルダイアログ。
  */
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { motion } from 'framer-motion'
 import { X } from 'lucide-react'
 import toast from 'react-hot-toast'
@@ -13,7 +13,7 @@ import { useI18n } from '@/contexts/I18nContext'
 import { serverApi } from '@/lib/api'
 import { extractErrorMessage } from '@/lib/utils'
 import { refreshNotificationsNow } from '@/lib/notificationStore'
-import { isProxyServerType } from '@/lib/serverTypes'
+import { getRecommendedJava, isProxyServerType } from '@/lib/serverTypes'
 import { buildCreateServerPayload, type CreateServerFormState } from '@/lib/createServerPayload'
 import type { MinecraftServer, ServerType } from '@/types'
 import ServerCategoryAppSelector from '@/components/server/ServerCategoryAppSelector'
@@ -32,10 +32,19 @@ interface CreateServerModalProps {
 export default function CreateServerModal({ onClose, onCreated }: CreateServerModalProps) {
   const { t } = useI18n()
   const [form, setForm] = useState<CreateServerFormState>(() => ({
-    name: '', display_name: '', server_type: 'vanilla', mc_version: '',
-    max_memory: '2G', min_memory: '1G', port: '', port_secondary: '',
-    motd: t('servers.default_motd'), auto_restart: false,
+    name: '',
+    display_name: '',
+    server_type: 'vanilla',
+    mc_version: '',
+    java_version: String(getRecommendedJava('', 'vanilla')),
+    max_memory: '2G',
+    min_memory: '1G',
+    port: '',
+    port_secondary: '',
+    motd: t('servers.default_motd'),
+    auto_restart: false,
   }))
+  const [javaManuallySelected, setJavaManuallySelected] = useState(false)
   const [loading, setLoading] = useState(false)
   const [systemInfo, setSystemInfo] = useState<{ os?: string; is_termux?: boolean } | null>(null)
   const [existingServers, setExistingServers] = useState<MinecraftServer[]>([])
@@ -44,6 +53,23 @@ export default function CreateServerModal({ onClose, onCreated }: CreateServerMo
   const isTermux = systemInfo?.is_termux === true || systemInfo?.os === 'termux'
   const isBedrock = form.server_type === 'bedrock'
   const isProxy = isProxyServerType(form.server_type)
+
+  // EN: Compute recommended Java LTS version based on selected server type and Minecraft version.
+  // JA: 選択中のサーバー種別とMinecraftバージョンから推奨Java LTSバージョンを算出する。
+  const effectiveMcVersion =
+    form.server_type === 'neoforge' ? verState.neoforgeMcVersion || form.mc_version : form.mc_version
+  const recommendedJava = useMemo(
+    () => getRecommendedJava(effectiveMcVersion, form.server_type),
+    [effectiveMcVersion, form.server_type],
+  )
+
+  // EN: Automatically synchronize Java version selection to the recommended LTS unless manually locked by the user.
+  // JA: ユーザーが手動でJavaバージョンを固定していない限り、サーバー種別やバージョンの変更に合わせて推奨Javaへ自動追従する。
+  useEffect(() => {
+    if (isBedrock || javaManuallySelected) return
+    const nextJava = String(recommendedJava)
+    setForm((curr) => (curr.java_version === nextJava ? curr : { ...curr, java_version: nextJava }))
+  }, [isBedrock, javaManuallySelected, recommendedJava])
 
   useEffect(() => {
     let cancelled = false
@@ -69,7 +95,23 @@ export default function CreateServerModal({ onClose, onCreated }: CreateServerMo
       return
     }
     const defaultVer = verState.getDefaultVersionForType(nextType)
-    setForm((f) => ({ ...f, server_type: nextType, mc_version: defaultVer }))
+    const nextRecJava = String(getRecommendedJava(defaultVer, nextType))
+    setForm((f) => ({
+      ...f,
+      server_type: nextType,
+      mc_version: defaultVer,
+      java_version: javaManuallySelected ? f.java_version : nextRecJava,
+    }))
+  }
+
+  const handleJavaVersionChange = (nextJava: string) => {
+    setJavaManuallySelected(true)
+    setForm((f) => ({ ...f, java_version: nextJava }))
+  }
+
+  const handleResetJavaAuto = () => {
+    setJavaManuallySelected(false)
+    setForm((f) => ({ ...f, java_version: String(recommendedJava) }))
   }
 
   const submit = async (e: React.FormEvent) => {
@@ -187,6 +229,10 @@ export default function CreateServerModal({ onClose, onCreated }: CreateServerMo
             isProxy={isProxy}
             inputClassName={INPUT_CLS}
             existingServers={existingServers}
+            recommendedJava={recommendedJava}
+            javaManuallySelected={javaManuallySelected}
+            onChangeJavaVersion={handleJavaVersionChange}
+            onResetJavaAuto={handleResetJavaAuto}
           />
 
           <motion.button

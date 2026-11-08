@@ -39,7 +39,11 @@ from services.minecraft import MinecraftManager  # noqa: E402
 from services.task_manager import TaskManager  # noqa: E402
 
 
-def _build_app_info_json(version: str = "0.1.0") -> str:
+def _build_app_info_json(version: str = "0.0.1") -> str:
+    """
+    EN: Build a valid app-info.json string with the specified version.
+    JA: 指定されたバージョンを持つ有効な app-info.json 文字列を生成する。
+    """
     data = {
         "name": "SectorTail",
         "version": version,
@@ -59,6 +63,10 @@ def _build_app_info_json(version: str = "0.1.0") -> str:
 
 
 def _make_zip_bytes(files: dict[str, str | bytes], *, prefix: str = "") -> bytes:
+    """
+    EN: Create an in-memory ZIP archive from a dictionary of relative paths and contents.
+    JA: 相対パスとコンテンツの辞書からインメモリのZIPアーカイブを生成する。
+    """
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         for rel_path, content in files.items():
@@ -75,7 +83,11 @@ def _base_archive_files(
     package_lock: str = '{"name": "sector-tail-frontend", "lockfileVersion": 3}\n',
     extra_files: dict[str, str] | None = None,
 ) -> dict[str, str]:
-    pkg_json = json.dumps({"name": "sector-tail-frontend", "version": "0.1.0", "private": True}, indent=2) + "\n"
+    """
+    EN: Assemble the baseline file map required for a valid SectorTail release archive.
+    JA: 有効な SectorTail リリースアーカイブに必要な基本ファイルマップを構築する。
+    """
+    pkg_json = json.dumps({"name": "sector-tail-frontend", "version": "0.0.1", "private": True}, indent=2) + "\n"
     files = {
         "backend/main.py": f'# SectorTail backend v{version}\nAPP_VER = "{version}"\n',
         "backend/requirements.txt": requirements_txt,
@@ -96,7 +108,11 @@ def _base_archive_files(
     return files
 
 
-def _populate_project_tree(root: Path, version: str = "0.1.0") -> None:
+def _populate_project_tree(root: Path, version: str = "0.0.1") -> None:
+    """
+    EN: Populate a temporary project directory with application files and protected user data.
+    JA: 一時プロジェクトディレクトリにアプリケーションファイルと保護対象のユーザーデータを配置する。
+    """
     for rel, content in _base_archive_files(
         version,
         extra_files={"frontend/src/obsolete_component.tsx": "export const OLD = true;\n"},
@@ -105,12 +121,14 @@ def _populate_project_tree(root: Path, version: str = "0.1.0") -> None:
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(content, encoding="utf-8")
 
-    # 既存 node_modules (オフラインで npm install をスキップするための前提)
+    # EN: Seed node_modules marker to satisfy the offline npm install skip precondition.
+    # JA: オフラインで npm install をスキップするための前提となる既存 node_modules マーカーを作成する。
     nm_marker = root / "frontend" / "node_modules" / ".package-lock.json"
     nm_marker.parent.mkdir(parents=True, exist_ok=True)
     nm_marker.write_text("{}", encoding="utf-8")
 
-    # 絶対保護対象 (Minecraft サーバーデータ・Java・ユーザー .env・カスタム allowlist)
+    # EN: Populate protected user data (Minecraft worlds, Java runtime, .env, custom allowlist).
+    # JA: 絶対保護対象（Minecraft サーバーデータ・Java・ユーザー .env・カスタム allowlist）を配置する。
     srv_level = root / "servers" / "my_survival" / "world" / "level.dat"
     srv_level.parent.mkdir(parents=True, exist_ok=True)
     srv_level.write_bytes(b"PRECIOUS_MINECRAFT_WORLD_DATA_DO_NOT_TOUCH")
@@ -133,7 +151,7 @@ def update_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """
     project_root = tmp_path / "sectortail_root"
     project_root.mkdir(parents=True, exist_ok=True)
-    _populate_project_tree(project_root, version="0.1.0")
+    _populate_project_tree(project_root, version="0.0.1")
 
     db_file = project_root / "data" / "sector_tail.db"
     db_file.parent.mkdir(parents=True, exist_ok=True)
@@ -167,7 +185,8 @@ def update_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
 
     asyncio.run(_seed())
 
-    # 設定・パス・セッションファクトリの差し替え
+    # EN: Override settings, paths, and database session factories for test isolation.
+    # JA: テスト分離のため設定・パス・データベースセッションファクトリを差し替える。
     monkeypatch.setattr(settings, "DATABASE_URL", db_url)
     monkeypatch.setattr(settings, "GITHUB_REPO", "sectorsky/SectorTail")
     monkeypatch.setattr(settings, "GITHUB_API_BASE_URL", "https://api.github.com")
@@ -178,7 +197,8 @@ def update_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(update_service, "PROJECT_ROOT", project_root)
     monkeypatch.setattr(update_service, "AsyncSessionLocal", session_factory)
     monkeypatch.setattr(db_module, "AsyncSessionLocal", session_factory)
-    # NotificationService も database.AsyncSessionLocal をインポートしているため同期
+    # EN: Synchronize NotificationService session factory as well.
+    # JA: NotificationService も database.AsyncSessionLocal を参照するため同期する。
     from services import notification_service as notif_mod
 
     monkeypatch.setattr(notif_mod, "AsyncSessionLocal", session_factory)
@@ -190,7 +210,8 @@ def update_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     exit_calls: list[int] = []
     monkeypatch.setattr(update_service, "_trigger_restart_exit", lambda code=42: exit_calls.append(code))
 
-    # タスク管理・キャッシュ・MinecraftManager のクリーン初期化
+    # EN: Reset task registries, caches, and process tracking state before each test.
+    # JA: 各テスト前にタスク管理・キャッシュ・MinecraftManager の状態をクリーン初期化する。
     TaskManager._tasks.clear()
     MinecraftManager._processes.clear()
     update_service.invalidate_update_cache()
@@ -223,10 +244,11 @@ def update_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
 
 
 def _client(app: FastAPI) -> AsyncClient:
+    """
+    EN: Create an httpx AsyncClient bound to the given FastAPI application.
+    JA: 指定されたFastAPIアプリケーションに接続する httpx AsyncClient を生成する。
+    """
     return AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver")
-
-
-# ── 1. ヘルスエンドポイント & 認可チェック ───────────────────────────────
 
 
 def test_health_unauthenticated_and_admin_guard(update_env: dict[str, Any]):
@@ -237,7 +259,8 @@ def test_health_unauthenticated_and_admin_guard(update_env: dict[str, Any]):
     from main import app as real_app
 
     async def _run() -> None:
-        # 実アプリで未認証リクエストを検証
+        # EN: Verify unauthenticated requests against the real application instance.
+        # JA: 実アプリで未認証リクエストを検証する。
         async with _client(real_app) as pub_client:
             h_res = await pub_client.get("/api/system/health")
             assert h_res.status_code == 200
@@ -256,15 +279,16 @@ def test_health_unauthenticated_and_admin_guard(update_env: dict[str, Any]):
     asyncio.run(_run())
 
 
-# ── 2. GitHub API 200 / 404 (未公開) / ConnectError (オフライン) ──────────
-
-
 def test_update_check_github_200_404_and_offline(update_env: dict[str, Any], monkeypatch: pytest.MonkeyPatch):
-    """GitHub API が 200・404・ConnectError を返した際にすべて正常な 200 レスポンスを組み立てること。"""
+    """
+    EN: Verify that GitHub API 200, 404, and ConnectError responses all produce valid 200 check payloads.
+    JA: GitHub API が 200・404・ConnectError を返した際にすべて正常な 200 レスポンスを組み立てることを検証する。
+    """
     app = update_env["app"]
     captured_headers: list[dict[str, str]] = []
 
-    # Case A: HTTP 200 (新バージョン v0.2.0 公開済み + GITHUB_TOKEN ヘッダー確認)
+    # EN: Configure GITHUB_TOKEN to verify Authorization header forwarding on HTTP 200.
+    # JA: HTTP 200 応答時に GITHUB_TOKEN ヘッダーが付与されることを確認する。
     monkeypatch.setattr(settings, "GITHUB_TOKEN", "ghp_test_secret_token")
 
     def _handler_200(request: httpx.Request) -> httpx.Response:
@@ -286,18 +310,17 @@ def test_update_check_github_200_404_and_offline(update_env: dict[str, Any], mon
             },
         )
 
-    # Case B: HTTP 404 (まだ一度も Release が作成されていないリポジトリ)
     def _handler_404(_request: httpx.Request) -> httpx.Response:
         return httpx.Response(404, json={"message": "Not Found"})
 
-    # Case C: ConnectError (完全オフライン環境)
     def _handler_offline(request: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("Temporary failure in name resolution", request=request)
 
     real_async_client = httpx.AsyncClient
 
     async def _run() -> None:
-        # 1) 200 OK
+        # EN: Verify HTTP 200 response with a newer release available.
+        # JA: 新リリースが存在する HTTP 200 応答を検証する。
         monkeypatch.setattr(
             update_service.httpx,
             "AsyncClient",
@@ -307,7 +330,7 @@ def test_update_check_github_200_404_and_offline(update_env: dict[str, Any], mon
             res = await client.get("/api/system/update/check?force=true")
             assert res.status_code == 200
             data = res.json()
-            assert data["current_version"] == "0.1.0"
+            assert data["current_version"] == "0.0.1"
             assert data["latest_version"] == "0.2.0"
             assert data["has_update"] is True
             assert data["release_published"] is True
@@ -318,7 +341,8 @@ def test_update_check_github_200_404_and_offline(update_env: dict[str, Any], mon
             assert data["running_servers_count"] == 0
             assert captured_headers[-1].get("authorization") == "Bearer ghp_test_secret_token"
 
-        # 2) 404 Not Found (未リリース)
+        # EN: Verify HTTP 404 response when no release has been published yet.
+        # JA: 未リリース時の HTTP 404 応答を検証する。
         monkeypatch.setattr(settings, "GITHUB_TOKEN", "")
         monkeypatch.setattr(
             update_service.httpx,
@@ -330,11 +354,12 @@ def test_update_check_github_200_404_and_offline(update_env: dict[str, Any], mon
             assert res_404.status_code == 200
             d404 = res_404.json()
             assert d404["has_update"] is False
-            assert d404["latest_version"] == "0.1.0"
+            assert d404["latest_version"] == "0.0.1"
             assert d404["release_published"] is False
             assert d404["is_offline"] is False
 
-        # 3) ConnectError (オフライン環境)
+        # EN: Verify ConnectError handling in an offline environment.
+        # JA: オフライン環境での ConnectError 応答を検証する。
         monkeypatch.setattr(
             update_service.httpx,
             "AsyncClient",
@@ -345,7 +370,7 @@ def test_update_check_github_200_404_and_offline(update_env: dict[str, Any], mon
             assert res_off.status_code == 200
             doff = res_off.json()
             assert doff["has_update"] is False
-            assert doff["latest_version"] == "0.1.0"
+            assert doff["latest_version"] == "0.0.1"
             assert doff["release_published"] is False
             assert doff["is_offline"] is True
             assert "ConnectError" in (doff["offline_reason"] or "")
@@ -353,20 +378,20 @@ def test_update_check_github_200_404_and_offline(update_env: dict[str, Any], mon
     asyncio.run(_run())
 
 
-# ── 3. 手動 ZIP アップロード事前検査 (`inspect-zip`) ───────────────────────
-
-
 def test_inspect_zip_valid_and_rejects_invalid_archives(
     update_env: dict[str, Any],
     monkeypatch: pytest.MonkeyPatch,
 ):
-    """正常な SectorTail ZIP は検査通過し、Modpack ZIP・Zip Slip・サイズ超過は拒否されファイル削除されること。"""
+    """
+    EN: Verify that valid SectorTail ZIPs pass inspection while invalid or unsafe ZIPs are rejected and deleted.
+    JA: 正常な SectorTail ZIP は検査通過し、Modpack ZIP・Zip Slip・サイズ超過は拒否されファイル削除されることを検証する。
+    """
     app = update_env["app"]
     root: Path = update_env["root"]
     staging_dir = root / "data" / "update_staging"
 
     valid_wrapped_zip = _make_zip_bytes(_base_archive_files("0.2.0"), prefix="SectorTail-v0.2.0")
-    valid_flat_zip = _make_zip_bytes(_base_archive_files("0.1.0"), prefix="")
+    valid_flat_zip = _make_zip_bytes(_base_archive_files("0.0.1"), prefix="")
     modpack_zip = _make_zip_bytes(
         {
             "manifest.json": '{"minecraft": {"version": "1.20.1"}, "name": "SomeModpack"}',
@@ -388,7 +413,8 @@ def test_inspect_zip_valid_and_rejects_invalid_archives(
 
     async def _run() -> None:
         async with _client(app) as client:
-            # 1) 正常なトップフォルダ付き SectorTail アーカイブ
+            # EN: Verify a valid SectorTail archive wrapped in a top-level folder.
+            # JA: 正常なトップフォルダ付き SectorTail アーカイブを検証する。
             r1 = await client.post(
                 "/api/system/update/inspect-zip",
                 files={"file": ("SectorTail-v0.2.0.zip", valid_wrapped_zip, "application/zip")},
@@ -398,12 +424,13 @@ def test_inspect_zip_valid_and_rejects_invalid_archives(
             token1 = j1["upload_token"]
             assert j1["valid"] is True
             assert j1["size_bytes"] == len(valid_wrapped_zip)
-            assert j1["current_version"] == "0.1.0"
+            assert j1["current_version"] == "0.0.1"
             assert j1["target_version"] == "0.2.0"
             assert j1["is_newer"] is True
             assert (staging_dir / f"uploaded_{token1}.zip").is_file()
 
-            # 2) 2回目の検査実行時に古い未適用 uploaded_{token1}.zip が自動クリーンアップされること
+            # EN: Verify that a second inspection cleans up the previous unapplied upload.
+            # JA: 2回目の検査実行時に古い未適用アップロードZIPが自動クリーンアップされることを検証する。
             r2 = await client.post(
                 "/api/system/update/inspect-zip",
                 files={"file": ("SectorTail-flat.zip", valid_flat_zip, "application/zip")},
@@ -415,7 +442,8 @@ def test_inspect_zip_valid_and_rejects_invalid_archives(
             assert not (staging_dir / f"uploaded_{token1}.zip").exists()
             assert (staging_dir / f"uploaded_{token2}.zip").is_file()
 
-            # 3) 無関係な Modpack ZIP は 400 で拒否され残骸が残らないこと
+            # EN: Verify that an unrelated Modpack ZIP is rejected with HTTP 400 and cleaned up.
+            # JA: 無関係な Modpack ZIP は 400 で拒否され残骸が残らないことを検証する。
             r_modpack = await client.post(
                 "/api/system/update/inspect-zip",
                 files={"file": ("BetterMC-Modpack.zip", modpack_zip, "application/zip")},
@@ -424,7 +452,8 @@ def test_inspect_zip_valid_and_rejects_invalid_archives(
             assert "SectorTail" in r_modpack.json()["detail"]
             assert list(staging_dir.glob("uploaded_*.zip")) == []
 
-            # 4) Zip Slip (`..`) を含む ZIP は 400 で拒否され削除されること
+            # EN: Verify that an archive containing Zip Slip traversal is rejected and deleted.
+            # JA: Zip Slip (`..`) を含む ZIP は 400 で拒否され削除されることを検証する。
             r_slip = await client.post(
                 "/api/system/update/inspect-zip",
                 files={"file": ("evil-slip.zip", zipslip_zip, "application/zip")},
@@ -433,7 +462,8 @@ def test_inspect_zip_valid_and_rejects_invalid_archives(
             assert "traversal" in r_slip.json()["detail"].lower()
             assert list(staging_dir.glob("uploaded_*.zip")) == []
 
-            # 5) 絶対パスを含む ZIP も 400 で拒否され削除されること
+            # EN: Verify that an archive containing absolute paths is rejected and deleted.
+            # JA: 絶対パスを含む ZIP も 400 で拒否され削除されることを検証する。
             r_abs = await client.post(
                 "/api/system/update/inspect-zip",
                 files={"file": ("evil-abs.zip", abspath_zip, "application/zip")},
@@ -441,14 +471,16 @@ def test_inspect_zip_valid_and_rejects_invalid_archives(
             assert r_abs.status_code == 400
             assert list(staging_dir.glob("uploaded_*.zip")) == []
 
-            # 6) 非ZIPバイナリは 400 で拒否されること
+            # EN: Verify that non-ZIP binary payloads are rejected with HTTP 400.
+            # JA: 非ZIPバイナリは 400 で拒否されることを検証する。
             r_notzip = await client.post(
                 "/api/system/update/inspect-zip",
                 files={"file": ("broken.zip", b"not-a-zip-archive-at-all", "application/zip")},
             )
             assert r_notzip.status_code == 400
 
-            # 7) サイズ上限 (UPDATE_MAX_ZIP_SIZE_MB=1) 超過時は 413 で拒否され削除されること
+            # EN: Verify that archives exceeding UPDATE_MAX_ZIP_SIZE_MB are rejected with HTTP 413.
+            # JA: サイズ上限超過時は 413 で拒否され削除されることを検証する。
             monkeypatch.setattr(settings, "UPDATE_MAX_ZIP_SIZE_MB", 1)
             oversized_payload = b"PK\x03\x04" + (b"A" * (1024 * 1024 + 2048))
             r_big = await client.post(
@@ -461,14 +493,14 @@ def test_inspect_zip_valid_and_rejects_invalid_archives(
     asyncio.run(_run())
 
 
-# ── 4. オフライン手動 ZIP 更新 (スマートビルド・保護対象・クリーン同期) ───
-
-
 def test_offline_zip_update_skips_pip_and_npm_and_protects_user_data(
     update_env: dict[str, Any],
     monkeypatch: pytest.MonkeyPatch,
 ):
-    """依存定義ハッシュ未変更時は pip/npm install をスキップしてビルド完走し、保護対象を一切傷つけないこと。"""
+    """
+    EN: Verify that unchanged dependency hashes skip pip/npm install while preserving protected user data.
+    JA: 依存定義ハッシュ未変更時は pip/npm install をスキップしてビルド完走し、保護対象を一切傷つけないことを検証する。
+    """
     app = update_env["app"]
     root: Path = update_env["root"]
     exit_calls: list[int] = update_env["exit_calls"]
@@ -487,7 +519,8 @@ def test_offline_zip_update_skips_pip_and_npm_and_protects_user_data(
 
     monkeypatch.setattr(update_service, "_run_cmd", _fake_run_cmd)
 
-    # requirements.txt と package-lock.json は 0.1.0 と完全同一ハッシュのまま 0.2.0 ZIP を作成
+    # EN: Build a v0.2.0 update ZIP keeping requirements.txt and package-lock.json hashes identical to v0.0.1.
+    # JA: requirements.txt と package-lock.json は 0.0.1 と完全同一ハッシュのまま 0.2.0 ZIP を作成する。
     update_zip_bytes = _make_zip_bytes(
         _base_archive_files(
             "0.2.0",
@@ -517,28 +550,33 @@ def test_offline_zip_update_skips_pip_and_npm_and_protects_user_data(
             assert final_state["status"] == "completed"
             assert final_state["target_version"] == "0.2.0"
 
-        # 1) pip install と npm install が一度も呼ばれていないこと (オフライン耐性の核心)
+        # EN: Confirm neither pip install nor npm install was invoked during the offline update.
+        # JA: pip install と npm install が一度も呼ばれていないことを確認する。
         flat_cmd_strs = [" ".join(cmd) for cmd, _, _ in executed_cmds]
         assert not any("pip install" in s for s in flat_cmd_strs), f"Unexpected pip install: {flat_cmd_strs}"
         assert not any("npm install" in s for s in flat_cmd_strs), f"Unexpected npm install: {flat_cmd_strs}"
 
-        # 2) sync-app-info.js と NEXT_TELEMETRY_DISABLED=1 npm run build が実行されていること
+        # EN: Confirm sync-app-info.js and npm run build with NEXT_TELEMETRY_DISABLED=1 were executed.
+        # JA: sync-app-info.js と NEXT_TELEMETRY_DISABLED=1 npm run build が実行されていることを確認する。
         assert any("sync-app-info.js" in s for s in flat_cmd_strs)
         build_calls = [(cmd, env) for cmd, _, env in executed_cmds if cmd[-2:] == ["run", "build"]]
         assert len(build_calls) == 1
         assert build_calls[0][1] is not None
         assert build_calls[0][1].get("NEXT_TELEMETRY_DISABLED") == "1"
 
-        # 3) Exit code 42 再起動トリガーが発火したこと
+        # EN: Confirm exit code 42 restart trigger fired.
+        # JA: Exit code 42 再起動トリガーが発火したことを確認する。
         assert exit_calls == [42]
 
-        # 4) バージョンが 0.2.0 に更新され、廃止された obsolete_component.tsx がクリーン削除されていること
+        # EN: Confirm version updated to 0.2.0 and obsolete files were removed cleanly.
+        # JA: バージョンが 0.2.0 に更新され、廃止された obsolete_component.tsx がクリーン削除されていることを確認する。
         assert update_service.get_current_version(root) == "0.2.0"
         assert (root / "frontend" / "src" / "new_update_page.tsx").is_file()
         assert not (root / "frontend" / "src" / "obsolete_component.tsx").exists()
         assert not (root / "data" / "update_staging").exists()
 
-        # 5) ホワイトリスト外ファイルが完全に無傷であり、かつバックアップ ZIP にも含まれていないこと
+        # EN: Confirm protected user files remain untouched and excluded from the backup archive.
+        # JA: 保護対象ファイルが完全に無傷であり、かつバックアップ ZIP にも含まれていないことを確認する。
         assert (root / "servers" / "my_survival" / "world" / "level.dat").read_bytes() == (
             b"PRECIOUS_MINECRAFT_WORLD_DATA_DO_NOT_TOUCH"
         )
@@ -550,7 +588,7 @@ def test_offline_zip_update_skips_pip_and_npm_and_protects_user_data(
 
         manifest = update_archive.load_latest_backup_manifest(root)
         assert manifest is not None
-        assert manifest["version"] == "0.1.0"
+        assert manifest["version"] == "0.0.1"
         backup_zip_path = root / "data" / "update_backups" / manifest["backup_dir"] / "app_code.zip"
         with zipfile.ZipFile(backup_zip_path, "r") as bzf:
             backed_up_names = set(bzf.namelist())
@@ -560,7 +598,8 @@ def test_offline_zip_update_skips_pip_and_npm_and_protects_user_data(
         assert ".env" not in backed_up_names
         assert "data/config/executable_allowlist.json" not in backed_up_names
 
-        # 6) 監査ログと通知が DB に永続化されていること
+        # EN: Confirm audit logs and notifications were persisted to the database.
+        # JA: 監査ログと通知が DB に永続化されていることを確認する。
         async with update_env["sf"]() as session:
             audits = (await session.execute(select(AuditLog.action))).scalars().all()
             assert AuditAction.SYSTEM_UPDATE_START in audits
@@ -572,21 +611,22 @@ def test_offline_zip_update_skips_pip_and_npm_and_protects_user_data(
     asyncio.run(_run())
 
 
-# ── 5. ビルド失敗時の自動ロールバック & 2世代プルーニング ─────────────────
-
-
 def test_build_failure_triggers_auto_rollback_and_prunes_old_backups(
     update_env: dict[str, Any],
     monkeypatch: pytest.MonkeyPatch,
 ):
-    """`npm run build` 失敗時に即座に `app_code.zip` と DB が自動復元され、プロセス終了(42)しないこと。"""
+    """
+    EN: Verify that a build failure automatically restores app_code.zip and DB without exiting with code 42.
+    JA: npm run build 失敗時に即座に app_code.zip と DB が自動復元され、プロセス終了(42)しないことを検証する。
+    """
     app = update_env["app"]
     root: Path = update_env["root"]
     exit_calls: list[int] = update_env["exit_calls"]
 
-    # 事前に2世代分の古いスナップショットを作成し、今回の更新で合計3世代→2世代へ自動整理されるかも同時に検証
-    b1 = update_archive.create_lightweight_snapshot(root, "0.0.8", keep_generations=2)
-    b2 = update_archive.create_lightweight_snapshot(root, "0.0.9", keep_generations=2)
+    # EN: Seed two older snapshots to verify automatic pruning to the latest 2 generations.
+    # JA: 事前に2世代分の古いスナップショットを作成し、最新2世代へ自動整理されることも同時に検証する。
+    b1 = update_archive.create_lightweight_snapshot(root, "0.0.0-alpha1", keep_generations=2)
+    b2 = update_archive.create_lightweight_snapshot(root, "0.0.0-alpha2", keep_generations=2)
     assert b1["backup_id"] != b2["backup_id"]
 
     async def _failing_build_on_v030(
@@ -631,26 +671,31 @@ def test_build_failure_triggers_auto_rollback_and_prunes_old_backups(
             assert final_state["status"] == "failed"
             assert final_state["rolled_back"] is True
 
-        # 1) プロセスは停止(42)せず稼働を継続していること
+        # EN: Confirm process did not trigger restart exit code 42.
+        # JA: プロセスは停止(42)せず稼働を継続していることを確認する。
         assert exit_calls == []
 
-        # 2) コードとバージョンが元の 0.1.0 に完全復元され、v0.3.0 の残骸ファイルも消えていること
-        assert update_service.get_current_version(root) == "0.1.0"
+        # EN: Confirm code and version were restored to 0.0.1 and broken v0.3.0 files were removed.
+        # JA: コードとバージョンが元の 0.0.1 に完全復元され、v0.3.0 の残骸ファイルも消えていることを確認する。
+        assert update_service.get_current_version(root) == "0.0.1"
         assert not (root / "frontend" / "src" / "broken_v030.tsx").exists()
         assert (root / "frontend" / "src" / "obsolete_component.tsx").is_file()
 
-        # 3) 保護対象データが引き続き無傷であること
+        # EN: Confirm protected user data remains intact.
+        # JA: 保護対象データが引き続き無傷であることを確認する。
         assert (root / "servers" / "my_survival" / "world" / "level.dat").read_bytes() == (
             b"PRECIOUS_MINECRAFT_WORLD_DATA_DO_NOT_TOUCH"
         )
         assert "super-secret-custom-production-key-9999" in (root / ".env").read_text(encoding="utf-8")
 
-        # 4) バックアップ世代が直近 2 世代のみに制限されていること
+        # EN: Confirm backup generations were pruned to 2.
+        # JA: バックアップ世代が直近 2 世代のみに制限されていることを確認する。
         backups_root = root / "data" / "update_backups"
         backup_dirs = [d for d in backups_root.iterdir() if d.is_dir() and d.name.startswith("backup_")]
         assert len(backup_dirs) == 2
 
-        # 5) DB 復元後に失敗監査ログと失敗通知が確実に記録されていること
+        # EN: Confirm failure audit log and notification were persisted after DB restore.
+        # JA: DB 復元後に失敗監査ログと失敗通知が確実に記録されていることを確認する。
         async with update_env["sf"]() as session:
             audits = (await session.execute(select(AuditLog.action))).scalars().all()
             assert AuditAction.SYSTEM_UPDATE_FAILED in audits
@@ -661,14 +706,14 @@ def test_build_failure_triggers_auto_rollback_and_prunes_old_backups(
     asyncio.run(_run())
 
 
-# ── 6. 稼働中サーバー保護・手動ロールバック API・CLI 緊急復旧スクリプト ───
-
-
 def test_running_server_guard_and_manual_and_cli_rollback(
     update_env: dict[str, Any],
     monkeypatch: pytest.MonkeyPatch,
 ):
-    """稼働中サーバー保護 (409 vs Graceful Stop)、API ロールバック、および CLI `rollback_update.py` を検証する。"""
+    """
+    EN: Verify running server conflict guard (409 vs Graceful Stop), API rollback, and CLI rollback_update.py.
+    JA: 稼働中サーバー保護 (409 vs Graceful Stop)、API ロールバック、および CLI rollback_update.py を検証する。
+    """
     app = update_env["app"]
     root: Path = update_env["root"]
     exit_calls: list[int] = update_env["exit_calls"]
@@ -678,14 +723,16 @@ def test_running_server_guard_and_manual_and_cli_rollback(
 
     monkeypatch.setattr(update_service, "_run_cmd", _ok_cmd)
 
-    # まず 0.1.0 スナップショットを作成したうえで現在環境を 0.2.0 状態に進める
+    # EN: Create a v0.0.1 snapshot first and advance the working tree to v0.2.0.
+    # JA: まず 0.0.1 スナップショットを作成したうえで現在環境を 0.2.0 状態に進める。
     db_file: Path = update_env["db_file"]
-    update_archive.create_lightweight_snapshot(root, "0.1.0", db_path=db_file, keep_generations=2)
+    update_archive.create_lightweight_snapshot(root, "0.0.1", db_path=db_file, keep_generations=2)
     (root / "data" / "app-info.json").write_text(_build_app_info_json("0.2.0"), encoding="utf-8")
     (root / "frontend" / "src" / "only_in_020.ts").write_text("export const X = 2;\n", encoding="utf-8")
     assert update_service.get_current_version(root) == "0.2.0"
 
-    # ダミー稼働中サーバーを登録
+    # EN: Register a dummy running server instance.
+    # JA: ダミー稼働中サーバーを登録する。
     class _DummyRunningProc:
         status = "running"
 
@@ -703,14 +750,16 @@ def test_running_server_guard_and_manual_and_cli_rollback(
 
     async def _run() -> None:
         async with _client(app) as client:
-            # 1) stop_running_servers=False の場合は 409 Conflict でブロックされること
+            # EN: Verify HTTP 409 Conflict when stop_running_servers is False.
+            # JA: stop_running_servers=False の場合は 409 Conflict でブロックされることを確認する。
             r_conflict = await client.post(
                 "/api/system/update/rollback",
                 json={"restore_db": True, "stop_running_servers": False},
             )
             assert r_conflict.status_code == 409
 
-            # 2) stop_running_servers=True の場合はサーバーを安全停止した上で 0.1.0 へロールバック完了すること
+            # EN: Verify graceful server stop and rollback to 0.0.1 when stop_running_servers is True.
+            # JA: stop_running_servers=True の場合はサーバーを安全停止した上で 0.0.1 へロールバック完了することを確認する。
             r_ok = await client.post(
                 "/api/system/update/rollback",
                 json={"restore_db": True, "stop_running_servers": True},
@@ -722,13 +771,14 @@ def test_running_server_guard_and_manual_and_cli_rollback(
             assert state["status"] == "completed"
 
         assert stopped_servers == ["srv-1"]
-        assert update_service.get_current_version(root) == "0.1.0"
+        assert update_service.get_current_version(root) == "0.0.1"
         assert not (root / "frontend" / "src" / "only_in_020.ts").exists()
         assert exit_calls == [42]
 
     asyncio.run(_run())
 
-    # 3) CLI 緊急復旧スクリプト (`scripts/rollback_update.py`) 単体動作検証 (Git非依存・完全オフライン)
+    # EN: Verify standalone CLI emergency rollback script (scripts/rollback_update.py).
+    # JA: CLI 緊急復旧スクリプト (scripts/rollback_update.py) の単体動作を検証する。
     (root / "data" / "app-info.json").write_text(_build_app_info_json("0.9.9-broken"), encoding="utf-8")
     (root / "frontend" / "src" / "corrupt_file.ts").write_text("bad", encoding="utf-8")
 
@@ -740,19 +790,19 @@ def test_running_server_guard_and_manual_and_cli_rollback(
 
     rc = cli_mod.main(["--project-root", str(root), "--skip-build"])
     assert rc == 0
-    assert update_service.get_current_version(root) == "0.1.0"
+    assert update_service.get_current_version(root) == "0.0.1"
     assert not (root / "frontend" / "src" / "only_in_020.ts").exists()
     assert not (root / "frontend" / "src" / "corrupt_file.ts").exists()
-
-
-# ── 7. GitHub からのオンライン更新 (`POST /api/system/update/apply`) ─────
 
 
 def test_online_update_apply_end_to_end(
     update_env: dict[str, Any],
     monkeypatch: pytest.MonkeyPatch,
 ):
-    """GitHub Releases から ZIP を自動取得し、オンライン更新パイプラインが完走すること。"""
+    """
+    EN: Verify end-to-end online update pipeline fetching the release ZIP from GitHub Releases.
+    JA: GitHub Releases から ZIP を自動取得し、オンライン更新パイプラインが完走することを検証する。
+    """
     app = update_env["app"]
     root: Path = update_env["root"]
     exit_calls: list[int] = update_env["exit_calls"]
@@ -807,4 +857,3 @@ def test_online_update_apply_end_to_end(
         assert exit_calls == [42]
 
     asyncio.run(_run())
-

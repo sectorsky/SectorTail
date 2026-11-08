@@ -12,6 +12,7 @@ export interface CreateServerFormState {
   display_name: string
   server_type: ServerType
   mc_version: string
+  java_version?: string
   max_memory: string
   min_memory: string
   port: string
@@ -31,6 +32,14 @@ export function buildCreateServerPayload(
     ...form,
     port: form.port ? Number(form.port) : undefined,
     port_secondary: !isProxy && form.port_secondary ? Number(form.port_secondary) : undefined,
+  }
+
+  if (stype === 'bedrock') {
+    delete payload.java_version
+  } else if (form.java_version && form.java_version.trim()) {
+    payload.java_version = form.java_version.trim()
+  } else {
+    delete payload.java_version
   }
 
   if (stype === 'forge' && verState.forgeVersion) {

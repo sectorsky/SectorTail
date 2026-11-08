@@ -157,3 +157,49 @@ export function isCrossplayServerType(serverType: string | null | undefined): bo
   const normalized = (serverType || '').trim().toLowerCase()
   return (SERVER_TYPES_BY_CATEGORY.crossplay as readonly string[]).includes(normalized)
 }
+
+/**
+ * EN: Supported Java LTS major versions ordered from newest to oldest.
+ * JA: サポート対象の Java LTS メジャーバージョン一覧（新しい順）。
+ */
+export const SUPPORTED_JAVA_LTS_VERSIONS = [25, 21, 17, 11, 8] as const
+
+const MOD_LOADER_SERVER_TYPES: readonly string[] = ['forge', 'neoforge', 'fabric', 'youer']
+
+/**
+ * EN: Determine the recommended Java LTS major version for a given Minecraft version and server type.
+ * JA: 指定された Minecraft バージョンおよびサーバー種別に対する推奨 Java LTS メジャーバージョンを判定する。
+ */
+export function getRecommendedJava(
+  mcVersion: string | null | undefined,
+  serverType?: string | null | undefined,
+): number {
+  const stype = (serverType || '').trim().toLowerCase()
+  if (stype === 'bedrock') return 25
+  if (isProxyServerType(stype)) return 21
+
+  const clean = (mcVersion || '').trim()
+  if (!clean || clean.toLowerCase() === 'latest') {
+    return MOD_LOADER_SERVER_TYPES.includes(stype) ? 21 : 25
+  }
+
+  if (clean === '26' || clean.startsWith('26.')) {
+    return 25
+  }
+
+  // EN: Parse standard 1.x.y Minecraft version strings to distinguish 1.20.5+ (Java 21), 1.17-1.20.4 (Java 17), and <=1.16.5 (Java 8).
+  // JA: 標準の 1.x.y 形式の Minecraft バージョンを解析し、1.20.5以降（Java 21）、1.17〜1.20.4（Java 17）、1.16.5以下（Java 8）を判定する。
+  const mcMatch = clean.match(/^1\.(\d+)(?:\.(\d+))?(?:$|[-+_a-zA-Z])/)
+  if (mcMatch) {
+    const minor = parseInt(mcMatch[1], 10)
+    const patch = mcMatch[2] ? parseInt(mcMatch[2], 10) : 0
+    if (minor >= 26) return 25
+    if (minor >= 21 || (minor === 20 && patch >= 5)) return 21
+    if ((minor >= 17 && minor <= 19) || (minor === 20 && patch <= 4)) return 17
+    if (minor >= 1 && minor <= 16) return 8
+  }
+
+  // EN: Fallback to modern LTS (21 for mod loaders, 25 for general/unknown versions) rather than legacy Java 8.
+  // JA: パース不能なバージョン文字列の場合は Java 8 ではなく最新系の LTS（Mod系は 21、それ以外は 25）へフォールバックする。
+  return MOD_LOADER_SERVER_TYPES.includes(stype) ? 21 : 25
+}

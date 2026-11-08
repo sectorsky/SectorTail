@@ -1,13 +1,14 @@
 'use client'
 
 /**
- * EN: Resource allocation and port configuration fields for server creation modal.
- * JA: サーバー新規作成モーダルにおけるリソース割り当ておよびポート設定フィールドコンポーネント。
+ * EN: Resource allocation, Java runtime selection, and port configuration fields for server creation modal.
+ * JA: サーバー新規作成モーダルにおけるリソース割り当て、Javaバージョン選択、およびポート設定フィールドコンポーネント。
  */
 
-import { AlertTriangle } from 'lucide-react'
+import { AlertTriangle, Coffee, RotateCcw } from 'lucide-react'
 import { useI18n } from '@/contexts/I18nContext'
 import type { CreateServerFormState } from '@/lib/createServerPayload'
+import { SUPPORTED_JAVA_LTS_VERSIONS, getRecommendedJava } from '@/lib/serverTypes'
 import type { MinecraftServer } from '@/types'
 
 interface Props {
@@ -17,6 +18,10 @@ interface Props {
   isProxy: boolean
   inputClassName: string
   existingServers?: MinecraftServer[]
+  recommendedJava?: number
+  javaManuallySelected?: boolean
+  onChangeJavaVersion?: (nextJava: string) => void
+  onResetJavaAuto?: () => void
 }
 
 export default function CreateServerResourceFields({
@@ -26,8 +31,15 @@ export default function CreateServerResourceFields({
   isProxy,
   inputClassName,
   existingServers = [],
+  recommendedJava,
+  javaManuallySelected = false,
+  onChangeJavaVersion,
+  onResetJavaAuto,
 }: Props) {
   const { t } = useI18n()
+  const effectiveRecommendedJava =
+    recommendedJava ?? getRecommendedJava(form.mc_version, form.server_type)
+  const selectedJava = form.java_version || String(effectiveRecommendedJava)
 
   // EN: Identify existing managed servers sharing the same port to display a non-blocking preparation/switchover warning.
   // JA: 事前準備・切り替え運用時の注意喚起として、同一ポート番号が設定された既存サーバーを検出する。
@@ -62,6 +74,57 @@ export default function CreateServerResourceFields({
 
   return (
     <div className="space-y-4">
+      {!isBedrock && (
+        <div>
+          <div className="flex items-center justify-between mb-1">
+            <label className="text-xs font-bold text-gray-500 dark:text-gray-400 flex items-center gap-1.5">
+              <Coffee size={14} className="text-pastel-pink" />
+              <span>{t('server_settings.java_version')}</span>
+            </label>
+            {javaManuallySelected && onResetJavaAuto && (
+              <button
+                type="button"
+                onClick={onResetJavaAuto}
+                className="text-[11px] font-bold text-pastel-blue hover:underline inline-flex items-center gap-1"
+              >
+                <RotateCcw size={11} />
+                <span>{t('servers.java_auto_follow', { major: effectiveRecommendedJava })}</span>
+              </button>
+            )}
+          </div>
+          <select
+            value={selectedJava}
+            onChange={(e) => {
+              const nextVal = e.target.value
+              if (onChangeJavaVersion) {
+                onChangeJavaVersion(nextVal)
+              } else {
+                setForm({ ...form, java_version: nextVal })
+              }
+            }}
+            className={inputClassName}
+          >
+            {SUPPORTED_JAVA_LTS_VERSIONS.map((ver) => {
+              const baseLabel =
+                ver === 25
+                  ? t('java.option_lts_latest', { version: ver })
+                  : t('java.option_lts', { version: ver })
+              const recSuffix =
+                ver === effectiveRecommendedJava ? ` — ${t('servers.java_recommended')}` : ''
+              return (
+                <option key={ver} value={String(ver)}>
+                  {baseLabel}
+                  {recSuffix}
+                </option>
+              )
+            })}
+          </select>
+          <p className="text-[11px] text-gray-400 dark:text-gray-500 mt-1">
+            {t('servers.java_recommended_hint', { major: effectiveRecommendedJava })}
+          </p>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         {!isBedrock && (
           <>

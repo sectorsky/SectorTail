@@ -12,7 +12,7 @@ SectorTail のアプリケーションバージョン・名称・著作権・ラ
 
 ### バージョン更新時の必須手順
 
-バージョン番号（例: `"0.1.0"` ➔ `"0.2.0"`）を変更する際は、`frontend/package.json` 等を直接手編集せず、必ず以下の順序で同期・検証を実行してください。
+バージョン番号（例: `"0.0.1"` ➔ `"0.2.0"`）を変更する際は、`frontend/package.json` 等を直接手編集せず、必ず以下の順序で同期・検証を実行してください。
 
 ```bash
 # 1. data/app-info.json の "version" を更新する
@@ -146,5 +146,5 @@ rollback.bat
 
 - `bash rollback.sh --list`: `data/update_backups/` に保存されている利用可能なバックアップ世代（最大直近 2 世代）を一覧表示
 - `bash rollback.sh --no-db`: SQLite データベースは現在のまま維持し、プログラムコードとフロントエンドビルドのみを復元
-- `bash rollback.sh --backup-id backup_0.1.0_...`: 特定のバックアップ世代を指定して復元
+- `bash rollback.sh --backup-id backup_0.0.1_...`: 特定のバックアップ世代を指定して復元
 - `bash rollback.sh --skip-build`: ファイルと DB の復元のみを行い、`npm run build` をスキップ

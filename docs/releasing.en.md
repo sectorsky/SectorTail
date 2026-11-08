@@ -15,7 +15,7 @@ The sole source of truth for SectorTail's version, name, copyright, and license 
 Never edit the version field in `frontend/package.json` or generated files manually. Always follow these steps in order:
 
 ```bash
-# 1. Update "version" in data/app-info.json (e.g., "0.1.0" -> "0.2.0")
+# 1. Update "version" in data/app-info.json (e.g., "0.0.1" -> "0.2.0")
 
 # 2. Synchronize metadata to frontend/package.json and generated assets
 node frontend/scripts/sync-app-info.js
@@ -141,5 +141,5 @@ rollback.bat
 
 - `bash rollback.sh --list`: List available backup snapshots in `data/update_backups/` (up to the latest 2 generations).
 - `bash rollback.sh --no-db`: Restore application code and rebuild the frontend without overwriting the SQLite database.
-- `bash rollback.sh --backup-id backup_0.1.0_...`: Restore a specific backup generation.
+- `bash rollback.sh --backup-id backup_0.0.1_...`: Restore a specific backup generation.
 - `bash rollback.sh --skip-build`: Restore code and database files without running `npm run build`.

@@ -246,6 +246,10 @@ export const BUILTIN_FALLBACK_JA: LangData = {
     viaproxy_version: 'ViaProxy バージョン',
     viaproxy_hint: 'GitHub Releases から利用可能なバージョンを選択できます',
     port_mc_xbox_broadcast_hint: 'MCXboxBroadcast は外部待受を行わない常駐Botです。ポート番号は通常変更不要です。',
+    java_recommended: 'Recommended',
+    java_latest_lts: 'Latest LTS',
+    java_auto_follow: 'Auto-follow recommended (Java {major})',
+    java_recommended_hint: 'Automatically selects the recommended runtime (Java {major}) for the chosen edition and version.',
     mods_not_supported_proxy_title: 'Mod・プラグイン管理は非対応です',
     mods_not_supported_proxy_desc: 'このサーバーはプロキシ・ネットワーク補助サーバーのため、Minecraft Mod は使用しません。接続先やポート等の設定は設定ファイルから直接編集してください。',
     go_to_files: 'ファイル管理へ移動',
@@ -797,6 +801,9 @@ export const BUILTIN_FALLBACK_EN: LangData = {
     java_version_hint: 'Specify the Java runtime used to launch the server. If \'Default\' is selected, the recommended Java for the Minecraft version will be used.',
     java_version_missing_warning: 'Configured Java ({version}) is not installed or cannot be detected. Launching will fall back to default Java.',
     java_manage_link: 'Manage and install Java runtimes here',
+    icon_select_file: 'Select Image File',
+    icon_status_custom: 'Custom icon active',
+    icon_status_default: 'Using default icon',
   },
   //  7-Zip not installed error
   backup: {
@@ -895,6 +902,8 @@ export const BUILTIN_FALLBACK_EN: LangData = {
       in_use: 'Cannot delete because it is used by {count} server(s)',
     },
     custom_input: 'Manual input (Custom)...',
+    option_lts_latest: 'Java {version} (Latest LTS)',
+    option_lts: 'Java {version} (LTS)',
   },
   audit: {
     actions: {

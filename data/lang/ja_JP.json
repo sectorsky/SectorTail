@@ -380,7 +380,11 @@
     "download_preview_label": "ダウンロードURL プレビュー",
     "download_preview_loading": "ダウンロードURLを解決中...",
     "download_preview_error": "ダウンロードURLを取得できませんでした",
-    "download_preview_filename": "保存ファイル名: {filename}"
+    "download_preview_filename": "保存ファイル名: {filename}",
+    "java_recommended": "推奨",
+    "java_latest_lts": "最新LTS",
+    "java_auto_follow": "推奨 (Java {major}) に自動追従",
+    "java_recommended_hint": "選択したエディション・バージョンに応じた推奨ランタイム (Java {major}) が自動選択されます。"
   },
   "console": {
     "title": "サーバーコンソール",
@@ -3289,6 +3293,9 @@
     "danger_confirm_error": "確認のためサーバー名「{name}」を入力してください",
     "icon_title": "サーバーアイコン",
     "icon_hint": "64x64 PNG、128KB以下",
+    "icon_select_file": "画像ファイルを選択",
+    "icon_status_custom": "カスタムアイコン設定済み",
+    "icon_status_default": "デフォルトアイコン使用中",
     "icon_invalid": "64x64 PNG（128KB以下）を指定してください",
     "icon_uploaded": "アイコンを更新しました",
     "icon_deleted": "アイコンを削除しました",
@@ -4285,6 +4292,8 @@
       "in_use": "{count}台のサーバーで使用中のため削除できません"
     },
     "custom_input": "手動入力 (Custom)...",
+    "option_lts_latest": "Java {version} (最新LTS)",
+    "option_lts": "Java {version} (LTS)",
     "required": {
       "title": "必要 Java バージョン照会",
       "input_label": "Minecraft バージョン",

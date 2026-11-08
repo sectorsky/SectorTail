@@ -85,8 +85,8 @@ def main() -> int:
     except Exception as e:  # noqa: BLE001
         errors.append(f"[manifest.json] check failed: {e}")
 
-    # EN: 2. Verify frontend/package.json.
-    # JA: 2. frontend/package.json の検証。
+    # EN: 2. Verify frontend/package.json and frontend/package-lock.json.
+    # JA: 2. frontend/package.json および frontend/package-lock.json の検証。
     pkg_path = ROOT / "frontend" / "package.json"
     try:
         pkg = _read_json(pkg_path)
@@ -100,6 +100,22 @@ def main() -> int:
             )
     except Exception as e:  # noqa: BLE001
         errors.append(f"[package.json] check failed: {e}")
+
+    pkg_lock_path = ROOT / "frontend" / "package-lock.json"
+    if pkg_lock_path.exists():
+        try:
+            pkg_lock = _read_json(pkg_lock_path)
+            if pkg_lock.get("version") != expected_version:
+                errors.append(
+                    f"[package-lock.json] 'version' mismatch: got {pkg_lock.get('version')!r}, expected {expected_version!r}"
+                )
+            root_pkg = (pkg_lock.get("packages") or {}).get("", {})
+            if isinstance(root_pkg, dict) and root_pkg.get("version") != expected_version:
+                errors.append(
+                    f"[package-lock.json] 'packages[\"\"].version' mismatch: got {root_pkg.get('version')!r}, expected {expected_version!r}"
+                )
+        except Exception as e:  # noqa: BLE001
+            errors.append(f"[package-lock.json] check failed: {e}")
 
     # EN: 3. Verify frontend/src/lib/appInfo.generated.json.
     # JA: 3. frontend/src/lib/appInfo.generated.json の検証。

@@ -340,9 +340,16 @@ def _server_to_dict(server: MinecraftServer) -> Dict[str, Any]:
         # EN: Server last started timestamp (None if never started).
         "last_started_at": server.last_started_at,
         # EN: RCON configuration; returns configured flag without leaking password.
-        "rcon_enabled": getattr(server, "rcon_enabled", True),
+        "rcon_enabled": bool(getattr(server, "rcon_enabled", False)),
         "rcon_port": getattr(server, "rcon_port", None),
         "rcon_password_set": bool(getattr(server, "rcon_password", "") or ""),
+        # EN: Flag indicating whether a custom server-icon.png exists in the server directory.
+        # JA: サーバーディレクトリにカスタム server-icon.png が存在するかどうかを示すフラグ。
+        "has_custom_icon": bool(
+            not ghost
+            and server.directory
+            and os.path.isfile(os.path.join(server.directory, "server-icon.png"))
+        ),
     }
 
 
