@@ -306,6 +306,10 @@ class ServerCreate(BaseModel):
     launch_file: str = ""
     motd: str = "A Minecraft Server"
     auto_restart: bool = False
+    auto_start_on_boot: bool = False
+    auto_restart_on_crash: bool = False
+    max_crash_restarts: int = Field(default=3, ge=1, le=10)
+    crash_restart_delay_sec: int = Field(default=10, ge=3, le=300)
     forge_version: Optional[str] = None
     paper_build: Optional[int] = None
     purpur_build: Optional[str] = None
@@ -343,6 +347,10 @@ class ServerUpdate(BaseModel):
     launch_file: Optional[str] = None
     motd: Optional[str] = None
     auto_restart: Optional[bool] = None
+    auto_start_on_boot: Optional[bool] = None
+    auto_restart_on_crash: Optional[bool] = None
+    max_crash_restarts: Optional[int] = Field(default=None, ge=1, le=10)
+    crash_restart_delay_sec: Optional[int] = Field(default=None, ge=3, le=300)
     eula_accepted: Optional[bool] = None
     discord_channel_id: Optional[str] = None
     discord_bot_token: Optional[str] = None
@@ -378,6 +386,10 @@ class ServerOut(BaseModel):
     launch_file: str = ""
     status: str
     auto_restart: bool
+    auto_start_on_boot: bool = False
+    auto_restart_on_crash: bool = False
+    max_crash_restarts: int = 3
+    crash_restart_delay_sec: int = 10
     eula_accepted: bool
     jar_ready: bool = False
     ghost: bool = False
@@ -409,6 +421,18 @@ class ServerOut(BaseModel):
     @field_serializer("last_started_at")
     def _ser_server_last_started_at(self, value: Optional[datetime]) -> Optional[str]:
         return _ensure_utc_iso(value)
+
+
+class ServerCloneRequest(BaseModel):
+    """
+    EN: Request payload for duplicating an existing Minecraft server instance.
+    JA: 既存の Minecraft サーバーインスタンスを複製するためのリクエストペイロード。
+    """
+    new_name: str = Field(..., min_length=1, max_length=128)
+    port_mode: Literal["inherit", "auto", "manual"] = "auto"
+    manual_port: Optional[int] = Field(default=None, ge=1, le=65535)
+    copy_tags: bool = True
+    overwrite_existing_by_name: bool = False
 
 
 # ────────────────────────────────────────────────────────────
@@ -495,8 +519,8 @@ class ServerTypesCatalogOut(BaseModel):
 
 class ServerTagCreate(BaseModel):
     """
-    EN: Request payload for adding a tag to a server instance.
-    JA: サーバーインスタンスにタグを追加するためのリクエストペイロード。
+    EN: Request payload for assigning a new tag to a server instance.
+    JA: サーバーインスタンスにタグを付与・登録するためのリクエストペイロード。
     """
     name: str = Field(..., min_length=1, max_length=64)
 

@@ -50,6 +50,7 @@ TASK_TYPE_ALIASES: dict[str, str] = {
     "force_stop": "server_force_stop",
     "force_restart": "server_force_restart",
     "backup": "backup_run_profile",
+    "clone": "clone_server",
     "broadcast": "notify",
 }
 
@@ -87,6 +88,12 @@ def normalize_task(raw: Any, default_server: str | None = None) -> dict[str, Any
     server_id = raw.get("server_id") or params.get("server_id") or default_server or None
     if server_id:
         params["server_id"] = server_id
+
+    if task_type == "clone_server":
+        params.setdefault("name_template", "{server_name} - Clone")
+        params.setdefault("port_mode", "inherit")
+        params.setdefault("overwrite_existing", True)
+        params.setdefault("copy_tags", True)
 
     return {
         "task_type": task_type,

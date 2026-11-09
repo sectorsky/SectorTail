@@ -48,30 +48,27 @@ export function getDefaultServerIcon(serverType: string): string {
   return SERVER_TYPE_ICONS[key] || SERVER_ICON_FALLBACK
 }
 
-// ── server-icon.png の読み込み (fetch → Blob → Object URL) ──────────────
-//
-// <img src> は Authorization ヘッダーを付けられないため、axios (api インスタンス)
-// 経由で Bearer 認証付き fetch を行い、得られた画像 Blob から Object URL を生成する。
-//
-// 失敗 (404 = server-icon.png なし / 401 / ネットワークエラー) 時は null を返し、
-// 呼び出し側 (<ServerIcon>) がデフォルトアイコンにフォールバックする。
-//
-// メモリ管理:
-//   生成した Object URL は revokeServerIconUrl() で解放する。
-//   <ServerIcon> 側が unmount / server 変更のタイミングで必ず呼ぶ。
-
-/** 指定サーバーの server-icon.png を取得し、表示用 Object URL を返す。未取得時は null。 */
-export async function fetchServerIconUrl(serverId: string): Promise<string | null> {
+/**
+ * EN: Fetch custom server-icon.png as an authenticated Blob and generate an Object URL.
+ * JA: 認証付きリクエストで server-icon.png を取得し、プレビュー表示用 Object URL を生成する。
+ */
+export async function fetchServerIconUrl(
+  serverId: string,
+  cacheBust?: string | number,
+): Promise<string | null> {
   try {
     const res = await api.get(`/servers/${serverId}/icon`, {
       responseType: 'blob',
       suppressErrorStatuses: [404],
+      params: cacheBust !== undefined ? { t: cacheBust } : undefined,
     })
-    // 念のため画像 MIME を確認 (エラーレスポンスが JSON で返った場合を除外)
+    // EN: Verify MIME type to exclude JSON error responses parsed as blobs.
+    // JA: JSONエラーレスポンスがBlobとして扱われた場合を除外するためMIME型を検証。
     if (!res.data || (res.data.type && !res.data.type.startsWith('image/'))) return null
     return URL.createObjectURL(res.data)
   } catch (err) {
-    // server-icon.png 未設定時の 404 は想定内の正常フォールバック状態のためエラー出力しない
+    // EN: A 404 response is normal fallback when custom icon is not set.
+    // JA: カスタムアイコン未設定時の404は正常なフォールバック状態として処理。
     if (axios.isAxiosError(err) && err.response?.status === 404) {
       logger.debug(`Server custom icon not set (404 fallback): serverId=${serverId}`)
     }
@@ -79,9 +76,17 @@ export async function fetchServerIconUrl(serverId: string): Promise<string | nul
   }
 }
 
-/** fetchServerIconUrl で生成した Object URL を解放する。 */
+/**
+ * EN: Revoke memory allocated for custom server icon Object URL.
+ * JA: カスタムサーバーアイコンの Object URL 用に確保されたメモリを解放する。
+ */
 export function revokeServerIconUrl(url: string | null | undefined): void {
   if (url && url.startsWith('blob:')) {
-    try { URL.revokeObjectURL(url) } catch {}
+    try {
+      URL.revokeObjectURL(url)
+    } catch {
+      // EN: Ignore revocation failure when URL is already invalidated.
+      // JA: 既に無効化されている場合の解放エラーは無視。
+    }
   }
 }

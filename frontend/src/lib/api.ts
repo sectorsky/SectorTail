@@ -15,6 +15,7 @@ import { BUILTIN_FALLBACK_JA, BUILTIN_FALLBACK_EN, type LangData } from '@/conte
 import { logger } from '@/lib/logger'
 import { getReauthToken, withReauth } from '@/lib/reauth'
 import type {
+  ServerClonePayload,
   ServerLogContentResponse,
   ServerLogFileListResponse,
   SystemHealthResponse,
@@ -303,6 +304,7 @@ export const serverApi = {
   list: () => api.get('/servers'),
   get: (id: string) => api.get(`/servers/${id}`),
   create: (data: any) => api.post('/servers', data),
+  clone: (id: string | number, payload: ServerClonePayload) => cloneServer(id, payload),
   update: (id: string, data: any) => api.patch(`/servers/${id}`, data),
   //  サーバー削除は高危険操作のため再認証 (withReauth) を必須化。
   delete: (id: string, deleteFiles = false) => withReauth(() => api.delete(`/servers/${id}`, { params: { delete_files: deleteFiles } })),
@@ -580,10 +582,52 @@ export const playerApi = {
   kick: (serverId: string, player: string, reason = '') => api.post(`/players/${serverId}/kick`, { player, reason }),
 }
 
+/**
+ * EN: Return browser-accessible URL for server-icon.png with optional cache busting.
+ * JA: 任意のキャッシュバストを付与した server-icon.png のブラウザアクセス用URLを生成する。
+ */
+export function getServerIconUrl(serverId: number | string, cacheBust?: string | number): string {
+  const base = `${getApiBase()}/api/servers/${serverId}/icon`
+  return cacheBust !== undefined ? `${base}?t=${cacheBust}` : base
+}
+
+/**
+ * EN: Upload server icon PNG blob to the server root directory via PUT request.
+ * JA: PUTリクエスト経由でサーバーディレクトリ直下へ server-icon.png をアップロードする。
+ */
+export async function uploadServerIcon(serverId: number | string, file: Blob | File): Promise<any> {
+  const form = new FormData()
+  form.append('file', file)
+  return api.put(`/servers/${serverId}/icon`, form, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  })
+}
+
+/**
+ * EN: Delete custom server-icon.png file reverting display to default edition icon.
+ * JA: カスタム server-icon.png を削除し、エディション別既定アイコン表示へ戻す。
+ */
+export async function deleteServerIcon(serverId: number | string): Promise<any> {
+  return api.delete(`/servers/${serverId}/icon`)
+}
+
+/**
+ * EN: Clone an existing server instance copying data files and configurations.
+ * JA: データファイルと設定を複製して既存サーバーインスタンスのクローンを作成する。
+ */
+export async function cloneServer(serverId: number | string, payload: ServerClonePayload): Promise<any> {
+  return api.post(`/servers/${serverId}/clone`, payload)
+}
+
+/**
+ * EN: Server icon API client exposing URL resolver, upload, and deletion functions.
+ * JA: サーバーアイコンのURL解決、アップロード、削除操作を提供するクライアント。
+ */
 export const serverIconApi = {
-  upload: (serverId: string, file: File) => { const form=new FormData(); form.append("file", file); return api.post(`/servers/${serverId}/icon`, form, { headers: { "Content-Type":"multipart/form-data" } }); },
-  remove: (serverId: string) => api.delete(`/servers/${serverId}/icon`),
-};
+  getUrl: getServerIconUrl,
+  upload: uploadServerIcon,
+  remove: deleteServerIcon,
+}
 
 /**
  * EN: Server metrics API client handling queries, summaries, capabilities, and historical samples.

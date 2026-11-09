@@ -13,6 +13,9 @@ import LoadingSpinner from '@/components/LoadingSpinner'
 import BackButton from '@/components/BackButton'
 import ServerTagManager from '@/components/server/ServerTagManager'
 import ServerIcon from '@/components/server/ServerIcon'
+import ServerLifecycleSettingsCard from '@/components/server/ServerLifecycleSettingsCard'
+import ServerIconUploaderCard from '@/components/server/ServerIconUploaderCard'
+import ServerCloneModal from '@/components/server/ServerCloneModal'
 import DiscordCredentialsPanel from '@/components/discord/DiscordCredentialsPanel'
 import { serverApi, discordApi, serverIconApi, javaApi } from '@/lib/api'
 import { MinecraftServer, JavaRuntime } from '@/types'
@@ -42,6 +45,7 @@ import {
   FolderOpen,
   Upload,
   Image as ImageIcon,
+  Copy,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useI18n } from '@/contexts/I18nContext'
@@ -72,10 +76,7 @@ export default function ServerSettingsPage() {
   const [deleteFiles, setDeleteFiles] = useState(false)
   const [deleteConfirm, setDeleteConfirm] = useState('')
   const [hasCustomIcon, setHasCustomIcon] = useState(false)
-  const [iconRefreshKey, setIconRefreshKey] = useState(0)
-  const [iconBusy, setIconBusy] = useState(false)
-  const [selectedIconName, setSelectedIconName] = useState('')
-  const iconInputRef = useRef<HTMLInputElement | null>(null)
+  const [showCloneModal, setShowCloneModal] = useState(false)
 
   const [form, setForm] = useState({
     display_name: '',
@@ -95,6 +96,10 @@ export default function ServerSettingsPage() {
     launch_file: '',
     java_version: '',
     auto_restart: false,
+    auto_start_on_boot: false,
+    auto_restart_on_crash: false,
+    max_crash_restarts: 3,
+    crash_restart_delay_sec: 10,
     metrics_retention_days: '',
     discord_bot_token: '',
     discord_channel_id: '',
@@ -169,6 +174,10 @@ export default function ServerSettingsPage() {
         min_memory: s.min_memory,
         jvm_args: s.jvm_args,
         auto_restart: s.auto_restart,
+        auto_start_on_boot: Boolean((s as any).auto_start_on_boot),
+        auto_restart_on_crash: Boolean((s as any).auto_restart_on_crash),
+        max_crash_restarts: (s as any).max_crash_restarts ?? 3,
+        crash_restart_delay_sec: (s as any).crash_restart_delay_sec ?? 10,
         metrics_retention_days: s.metrics_retention_days != null ? String(s.metrics_retention_days) : '',
         // EN: Startup file name initialized with jar_file if unset.
         // JA: 未設定の場合はjar_fileを初期値として起動ファイル名を設定。
@@ -311,6 +320,11 @@ export default function ServerSettingsPage() {
         payload.java_version = form.java_version ? form.java_version.trim() : null
       }
 
+      payload.auto_start_on_boot = Boolean(form.auto_start_on_boot)
+      payload.auto_restart_on_crash = Boolean(form.auto_restart_on_crash)
+      payload.max_crash_restarts = Number(form.max_crash_restarts) || 3
+      payload.crash_restart_delay_sec = Number(form.crash_restart_delay_sec) || 10
+
       await serverApi.update(serverId, payload)
       toast.success(t('server_settings.save_success'))
       // EN: Notify user that RCON changes take effect on the next server restart.
@@ -363,64 +377,6 @@ export default function ServerSettingsPage() {
       toast.success(t('server_settings.webhook_test_success'))
     } catch {
       toast.error(t('server_settings.webhook_test_error'))
-    }
-  }
-
-  // EN: Validate and upload a 64x64 PNG server icon file, then immediately refresh the preview and enable deletion.
-  // JA: 64x64 PNG サーバーアイコンを検証・アップロードし、即座にプレビュー更新と削除ボタンの有効化を行う。
-  const handleIconFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    e.target.value = ''
-    if (!file) return
-    if (file.type !== 'image/png' || file.size > 128 * 1024) {
-      toast.error(t('server_settings.icon_invalid'))
-      return
-    }
-    const objectUrl = URL.createObjectURL(file)
-    const img = new Image()
-    img.onload = async () => {
-      URL.revokeObjectURL(objectUrl)
-      if (img.width !== 64 || img.height !== 64) {
-        toast.error(t('server_settings.icon_invalid'))
-        return
-      }
-      setIconBusy(true)
-      try {
-        await serverIconApi.upload(serverId, file)
-        setSelectedIconName(file.name)
-        setHasCustomIcon(true)
-        setServer((prev) => (prev ? { ...prev, has_custom_icon: true } : prev))
-        setIconRefreshKey((k) => k + 1)
-        toast.success(t('server_settings.icon_uploaded'))
-      } catch {
-        toast.error(t('server_settings.icon_failed'))
-      } finally {
-        setIconBusy(false)
-      }
-    }
-    img.onerror = () => {
-      URL.revokeObjectURL(objectUrl)
-      toast.error(t('server_settings.icon_invalid'))
-    }
-    img.src = objectUrl
-  }
-
-  // EN: Delete custom server-icon.png, immediately disable the delete button, and revert preview to the default icon.
-  // JA: カスタム server-icon.png を削除し、削除ボタンの非活性化とデフォルトアイコンへのプレビュー復帰を即時反映する。
-  const handleIconDelete = async () => {
-    if (!hasCustomIcon || iconBusy || !canWriteSettings) return
-    setIconBusy(true)
-    try {
-      await serverIconApi.remove(serverId)
-      setHasCustomIcon(false)
-      setSelectedIconName('')
-      setServer((prev) => (prev ? { ...prev, has_custom_icon: false } : prev))
-      setIconRefreshKey((k) => k + 1)
-      toast.success(t('server_settings.icon_deleted'))
-    } catch {
-      toast.error(t('server_settings.icon_failed'))
-    } finally {
-      setIconBusy(false)
     }
   }
 
@@ -535,7 +491,7 @@ export default function ServerSettingsPage() {
 
   return (
     <AppLayout requiredPermission="server.settings.read" title={pageTitle}>
-      <div className="max-w-2xl space-y-6">
+      <div className="space-y-6">
         <BackButton serverId={serverId} />
 
         {/* EN: General server configuration section. / JA: サーバー基本設定セクション。 */}
@@ -786,20 +742,22 @@ export default function ServerSettingsPage() {
               )}
               <p className="text-xs text-gray-400 mt-1">{t('server_settings.launch_preview_hint')}</p>
             </div>
-            <div className="flex items-center gap-3">
-              <input
-                type="checkbox"
-                id="auto-restart"
-                checked={form.auto_restart}
-                onChange={(e) => setForm((f) => ({ ...f, auto_restart: e.target.checked }))}
-                className="w-4 h-4 accent-blue-400"
-              />
-              <label htmlFor="auto-restart" className="text-sm font-bold text-gray-700 dark:text-white">
-                {t('server_settings.auto_restart')}
-              </label>
-            </div>
           </div>
         </div>
+
+        {/* EN: Server lifecycle configuration (system boot auto-start and crash recovery watchdog).
+            JA: サーバーライフサイクル設定（システム起動時自動起動およびクラッシュ復旧ウォッチドッグ）。 */}
+        <ServerLifecycleSettingsCard
+          autoStartOnBoot={form.auto_start_on_boot}
+          autoRestartOnCrash={form.auto_restart_on_crash}
+          maxCrashRestarts={form.max_crash_restarts}
+          crashRestartDelaySec={form.crash_restart_delay_sec}
+          onChangeAutoStartOnBoot={(val) => setForm((f) => ({ ...f, auto_start_on_boot: val }))}
+          onChangeAutoRestartOnCrash={(val) => setForm((f) => ({ ...f, auto_restart_on_crash: val }))}
+          onChangeMaxCrashRestarts={(val) => setForm((f) => ({ ...f, max_crash_restarts: val }))}
+          onChangeCrashRestartDelaySec={(val) => setForm((f) => ({ ...f, crash_restart_delay_sec: val }))}
+          disabled={!canWriteSettings}
+        />
 
         {/* EN: Server tag manager section. / JA: サーバータグ管理セクション。 */}
         <ServerTagManager serverId={serverId} autoTags={autoTags} />
@@ -957,95 +915,18 @@ export default function ServerSettingsPage() {
           </div>
         </div>
 
-        {/* EN: Server icon preview, upload button, and delete control section.
-            JA: サーバーアイコンのプレビュー、ファイル選択ボタン、および削除制御セクション。 */}
-        <div className="card-puffy p-6 space-y-4">
-          <div className="flex items-center gap-2">
-            <ImageIcon size={20} className="text-pastel-blue" />
-            <h2 className="font-black text-gray-800 dark:text-white text-xl">
-              {t('server_settings.icon_title')}
-            </h2>
-          </div>
-
-          <input
-            ref={iconInputRef}
-            id="server-icon-upload"
-            type="file"
-            accept="image/png"
-            disabled={!canWriteSettings || iconBusy}
-            onChange={handleIconFileChange}
-            className="sr-only"
-          />
-
-          <div className="flex flex-col sm:flex-row sm:items-center gap-4 p-4 rounded-2xl border-2 border-pastel-blue/30 dark:border-dream-border bg-pastel-blue/5 dark:bg-dream-surface/50">
-            <label
-              htmlFor="server-icon-upload"
-              title={t('server_settings.icon_select_file')}
-              className={`group relative rounded-2xl p-1 border-2 border-dashed border-pastel-blue/50 dark:border-dream-border hover:border-pastel-blue transition-colors ${
-                canWriteSettings && !iconBusy ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'
-              }`}
-            >
-              <ServerIcon
-                server={{
-                  id: server.id,
-                  server_type: (form.server_type || server.server_type) as any,
-                  has_custom_icon: hasCustomIcon,
-                }}
-                size={64}
-                refreshKey={iconRefreshKey}
-                className="rounded-xl"
-              />
-            </label>
-
-            <div className="flex-1 space-y-1.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <span
-                  className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold ${
-                    hasCustomIcon
-                      ? 'bg-pastel-green/40 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300'
-                      : 'bg-gray-100 text-gray-600 dark:bg-dream-border dark:text-gray-300'
-                  }`}
-                >
-                  {hasCustomIcon
-                    ? t('server_settings.icon_status_custom')
-                    : t('server_settings.icon_status_default')}
-                </span>
-                {selectedIconName && (
-                  <span className="text-xs font-mono text-gray-500 dark:text-gray-400 truncate max-w-[220px]">
-                    {selectedIconName}
-                  </span>
-                )}
-              </div>
-              <p className="text-xs font-semibold text-gray-500 dark:text-gray-400">
-                {t('server_settings.icon_hint')}
-              </p>
-
-              <div className="flex flex-wrap items-center gap-3 pt-1">
-                <label
-                  htmlFor="server-icon-upload"
-                  className={`btn-puffy px-4 py-2 rounded-2xl text-xs font-bold text-gray-700 dark:text-gray-100 inline-flex items-center gap-2 cursor-pointer ${
-                    !canWriteSettings || iconBusy
-                      ? 'opacity-50 cursor-not-allowed pointer-events-none'
-                      : ''
-                  }`}
-                >
-                  <Upload size={14} className="text-pastel-blue" />
-                  <span>{t('server_settings.icon_select_file')}</span>
-                </label>
-
-                <button
-                  type="button"
-                  disabled={!hasCustomIcon || !canWriteSettings || iconBusy}
-                  onClick={handleIconDelete}
-                  className="btn-puffy px-4 py-2 rounded-2xl text-xs font-bold text-red-500 hover:text-red-600 dark:text-red-400 inline-flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none"
-                >
-                  <Trash2 size={14} />
-                  <span>{t('server_settings.icon_delete')}</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+        {/* EN: Server icon manager card with 64x64 canvas center-crop upload and deletion.
+            JA: 64x64 Canvas 中央クロップ自動リサイズアップロードおよび削除を提供するアイコン管理カード。 */}
+        <ServerIconUploaderCard
+          serverId={serverId}
+          serverType={effectiveServerType}
+          hasCustomIcon={hasCustomIcon}
+          canWriteSettings={canWriteSettings}
+          onIconChanged={(hasCustom) => {
+            setHasCustomIcon(hasCustom)
+            setServer((prev) => (prev ? { ...prev, has_custom_icon: hasCustom } : prev))
+          }}
+        />
 
         <div className="card-puffy p-6 space-y-3">
           <label className="font-bold text-gray-800 dark:text-white">
@@ -1076,6 +957,31 @@ export default function ServerSettingsPage() {
             {saving ? t('server_settings.saving') : t('server_settings.save_btn')}
           </button>
         )}
+
+        {/* EN: Server clone action card opening duplication configuration modal.
+            JA: サーバー複製設定モーダルを開くクローン操作カード。 */}
+        <div className="card-puffy p-6 space-y-3">
+          <div className="flex items-center gap-2">
+            <Copy size={20} className="text-pastel-blue" />
+            <h2 className="font-black text-gray-800 dark:text-white text-xl">
+              {t('server_settings.clone_section_title')}
+            </h2>
+          </div>
+          <p className="text-xs text-gray-500 dark:text-gray-400">
+            {t('server_settings.clone_section_desc')}
+          </p>
+          <div>
+            <button
+              type="button"
+              onClick={() => setShowCloneModal(true)}
+              disabled={!canWriteSettings}
+              className="btn-puffy px-5 py-2.5 text-sm font-bold text-gray-800 dark:text-white flex items-center gap-2 disabled:opacity-50"
+            >
+              <Copy size={16} />
+              {t('server_settings.clone_section_btn')}
+            </button>
+          </div>
+        </div>
 
         {/* EN: Danger zone section for server deletion. / JA: サーバー削除用の危険ゾーンセクション。 */}
         <div className="card-puffy p-6 border-2 border-red-200 dark:border-red-900">
@@ -1137,6 +1043,14 @@ export default function ServerSettingsPage() {
           )}
         </div>
       </div>
+
+      {/* EN: Server duplication configuration modal. / JA: サーバー複製設定モーダル。 */}
+      {showCloneModal && server && (
+        <ServerCloneModal
+          sourceServer={server}
+          onClose={() => setShowCloneModal(false)}
+        />
+      )}
     </AppLayout>
   )
 }

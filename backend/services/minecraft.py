@@ -103,6 +103,9 @@ class MinecraftProcess:
         self._reading = False
         self.status = "stopped"
         self.restart_count = 0
+        self.consecutive_crashes: int = 0
+        self._auto_restart_task: Optional[asyncio.Task] = None
+        self._stability_task: Optional[asyncio.Task] = None
 
     def subscribe(self) -> asyncio.Queue:
         q: asyncio.Queue = asyncio.Queue(maxsize=1000)
@@ -210,9 +213,36 @@ class MinecraftProcess:
                 except OSError:
                     pass
 
+    def _cancel_lifecycle_tasks(self) -> None:
+        """
+        EN: Cancel pending auto-restart and stability evaluation background tasks.
+        JA: 待機中の自動再起動タスクおよび安定稼働評価タスクをキャンセルする。
+        """
+        if self._auto_restart_task and not self._auto_restart_task.done():
+            self._auto_restart_task.cancel()
+        self._auto_restart_task = None
+        if self._stability_task and not self._stability_task.done():
+            self._stability_task.cancel()
+        self._stability_task = None
+
+    async def _monitor_stability(self, seconds: int = 180) -> None:
+        """
+        EN: Reset consecutive crash counter after continuous stable execution for specified duration.
+        JA: 指定秒数以上安定稼働を継続した場合に連続クラッシュ回数カウンターを 0 にリセットする。
+        """
+        try:
+            await asyncio.sleep(seconds)
+            if self.status == "running":
+                logger.info("Server %s reached stable runtime; reset consecutive crash counter", self.server_id)
+                self.consecutive_crashes = 0
+        except asyncio.CancelledError:
+            pass
+
     async def start(self) -> bool:
         if self.process and self.process.returncode is None:
             return False
+
+        self._cancel_lifecycle_tasks()
 
         # 起動コマンドは単一ソース (build_launch_argv) から生成する。
         # 設定画面のプレビューと実起動で同じコマンドが使われることを保証する。
@@ -245,6 +275,7 @@ class MinecraftProcess:
             self.status = "running"
             asyncio.create_task(self._read_output())
             asyncio.create_task(self._watch_process())
+            self._stability_task = asyncio.create_task(self._monitor_stability(180))
             logger.info(f"Server {self.server_id} started (PID={self.pid})")
             return True
         except Exception as e:  # noqa: BLE001
@@ -278,15 +309,17 @@ class MinecraftProcess:
             self.status = "crashed"
             logger.warning(f"Server {self.server_id} crashed (code={returncode})")
             await self._broadcast(_i18n_msg("console.crash_exit_code", code=returncode))
-            # [AUDIT-04] クラッシュ時自動再起動。DB の個別フラグ → 全体設定の順で
-            # 実効値を解決し、有効ならバックグラウンドで再起動を試みる。
-            asyncio.create_task(self._auto_restart_after_crash(returncode))
+            self._cancel_lifecycle_tasks()
+            self._auto_restart_task = asyncio.create_task(self._auto_restart_after_crash(returncode))
 
-    async def _get_effective_auto_restart(self) -> bool:
+    async def _get_crash_restart_policy(self) -> tuple[bool, int, int]:
         """
-        EN: Resolve effective auto-restart policy comparing per-server preferences with global app settings.
-        JA: サーバー個別設定と全体設定を比較し、クラッシュ後の実効的な自動再起動ポリシーを解決する。
+        EN: Resolve effective crash restart policy, maximum retry count, and delay seconds from DB.
+        JA: データベースから実効的なクラッシュ再起動ポリシー、最大再試行回数、および待機秒数を取得する。
         """
+        enabled = False
+        max_restarts = 3
+        delay_sec = 10
         try:
             from database import AsyncSessionLocal
             from models import MinecraftServer
@@ -294,20 +327,40 @@ class MinecraftProcess:
 
             async with AsyncSessionLocal() as db:
                 result = await db.execute(
-                    select(MinecraftServer.auto_restart).where(MinecraftServer.id == self.server_id)
+                    select(
+                        MinecraftServer.auto_restart_on_crash,
+                        MinecraftServer.auto_restart,
+                        MinecraftServer.max_crash_restarts,
+                        MinecraftServer.crash_restart_delay_sec,
+                    ).where(MinecraftServer.id == self.server_id)
                 )
-                value = result.scalar_one_or_none()
-                if value is not None:
-                    return bool(value)
+                row = result.first()
+                if row:
+                    on_crash, legacy_restart, m_restarts, d_sec = row
+                    enabled = bool(on_crash or legacy_restart)
+                    if m_restarts is not None:
+                        max_restarts = int(m_restarts)
+                    if d_sec is not None:
+                        delay_sec = int(d_sec)
+                    return enabled, max_restarts, delay_sec
         except Exception as exc:  # noqa: BLE001
-            logger.debug(f"auto_restart flag read failed for {self.server_id}: {exc}")
-        # 個別設定が取れない場合は全体設定にフォールバック
+            logger.debug(f"Crash restart policy read failed for {self.server_id}: {exc}")
+
         try:
             from services.app_settings_helper import get_app_setting_bool
 
-            return await get_app_setting_bool("auto_restart_on_crash", False)
+            enabled = await get_app_setting_bool("auto_restart_on_crash", False)
         except Exception:  # noqa: BLE001
-            return False
+            enabled = False
+        return enabled, max_restarts, delay_sec
+
+    async def _get_effective_auto_restart(self) -> bool:
+        """
+        EN: Resolve effective auto-restart policy comparing per-server preferences with global app settings.
+        JA: サーバー個別設定と全体設定を比較し、クラッシュ後の実効的な自動再起動ポリシーを解決する。
+        """
+        enabled, _, _ = await self._get_crash_restart_policy()
+        return enabled
 
     async def _auto_restart_after_crash(self, returncode: int) -> None:
         """
@@ -315,18 +368,63 @@ class MinecraftProcess:
         JA: 予期せぬクラッシュ発生後に遅延を設けて自動再起動を実行するバックグラウンドワーカー。
         """
         try:
-            if not await self._get_effective_auto_restart():
+            enabled, max_restarts, delay_sec = await self._get_crash_restart_policy()
+            if not enabled:
                 return
-            await asyncio.sleep(5)
+
+            self.consecutive_crashes += 1
+            if self.consecutive_crashes > max_restarts:
+                logger.error(
+                    "Server %s exceeded max crash restart attempts (%d/%d); auto-restart suspended",
+                    self.server_id,
+                    self.consecutive_crashes,
+                    max_restarts,
+                )
+                await self._broadcast(_i18n_msg("console.auto_restart_failed"))
+                try:
+                    from database import AsyncSessionLocal
+                    from services import audit_service
+                    from services.notification_service import NotificationService
+
+                    async with AsyncSessionLocal() as db:
+                        await NotificationService.create(
+                            db,
+                            type="server_crash",
+                            title=f"i18n:notifications.crash_limit_reached_title?server={self.server_id}",
+                            message=f"i18n:notifications.crash_limit_reached_body?server={self.server_id}&max={max_restarts}",
+                            server_id=self.server_id,
+                        )
+                        audit_service.record(
+                            db,
+                            action="server.crash_restart_limit_exceeded",
+                            target=f"server:{self.server_id}",
+                            detail=f"Consecutive crashes reached {self.consecutive_crashes}; auto-restart suspended",
+                            server_id=self.server_id,
+                        )
+                        await db.commit()
+                except Exception as notif_err:  # noqa: BLE001
+                    logger.warning("Failed to emit crash limit notification for %s: %s", self.server_id, notif_err)
+                return
+
+            logger.warning(
+                "Server %s auto-restarting after crash (attempt %d/%d, code=%d) in %d seconds",
+                self.server_id,
+                self.consecutive_crashes,
+                max_restarts,
+                returncode,
+                delay_sec,
+            )
+            await self._broadcast(_i18n_msg("console.auto_restarting", seconds=delay_sec))
+            await asyncio.sleep(delay_sec)
             if self.status != "crashed":
-                return  # 手動で停止/再起動された等
-            logger.warning(f"Server {self.server_id} auto-restarting after crash (code={returncode})")
-            await self._broadcast(_i18n_msg("console.auto_restarting", seconds=5))
+                return
             self.status = "starting"
             ok = await self.start()
             if not ok:
                 logger.error(f"Server {self.server_id} auto-restart failed")
                 await self._broadcast(_i18n_msg("console.auto_restart_failed"))
+        except asyncio.CancelledError:
+            pass
         except Exception as exc:  # noqa: BLE001
             logger.error(f"Auto-restart error for {self.server_id}: {exc}")
 
@@ -378,6 +476,7 @@ class MinecraftProcess:
         return None
 
     async def stop(self) -> bool:
+        self._cancel_lifecycle_tasks()
         self.status = "stopping"
         stype = (self.server_type or "").lower()
         if stype in ("bungeecord", "waterdogpe"):
@@ -420,6 +519,7 @@ class MinecraftProcess:
         return True
 
     async def force_kill(self):
+        self._cancel_lifecycle_tasks()
         if self.process:
             try:
                 self.process.kill()
@@ -505,7 +605,7 @@ class BedrockProcess(MinecraftProcess):
         if self.process and self.process.returncode is None:
             return False
 
-        # [今回追加] Termux (Android) 対応:
+        self._cancel_lifecycle_tasks()
         #   公式 Bedrock Dedicated Server は x86_64 / glibc 前提の Linux バイナリ
         #   のみ配布されており、ARM + bionic libc の Termux では実行できない。
         #   そのまま spawn すると不可解な Exec format error 等になるため、
@@ -550,6 +650,7 @@ class BedrockProcess(MinecraftProcess):
             self.status = "running"
             asyncio.create_task(self._read_output())
             asyncio.create_task(self._watch_process())
+            self._stability_task = asyncio.create_task(self._monitor_stability(180))
             logger.info(f"Bedrock server {self.server_id} started (PID={self.pid})")
             return True
         except Exception as e:  # noqa: BLE001
@@ -569,6 +670,7 @@ class BedrockProcess(MinecraftProcess):
             return False
 
     async def stop(self) -> bool:
+        self._cancel_lifecycle_tasks()
         self.status = "stopping"
         stype = (self.server_type or "").lower()
         if stype in ("bungeecord", "waterdogpe"):
@@ -634,6 +736,8 @@ class FabricProcess(MinecraftProcess):
         if self.process and self.process.returncode is None:
             return False
 
+        self._cancel_lifecycle_tasks()
+
         # 起動コマンドは単一ソース (build_launch_argv) から生成する。
         # fabric_loader= / fabric_installer= 等のメタ情報プレフィックスは
         # build_launch_argv 側で除外される (FabricProcess._clean_jvm_args と同一規則)。
@@ -664,6 +768,7 @@ class FabricProcess(MinecraftProcess):
             self.status = "running"
             asyncio.create_task(self._read_output())
             asyncio.create_task(self._watch_process())
+            self._stability_task = asyncio.create_task(self._monitor_stability(180))
             logger.info(f"Fabric server {self.server_id} started (PID={self.pid}) cmd={cmd!r}")
             return True
         except Exception as e:  # noqa: BLE001
@@ -737,6 +842,8 @@ class ForgeProcess(MinecraftProcess):
         if self.process and self.process.returncode is None:
             return False
 
+        self._cancel_lifecycle_tasks()
+
         mc_version = self._detect_mc_version()
         if mc_version.startswith("26."):
             logger.info(f"Forge runtime {mc_version} detected, ensuring Java 25...")
@@ -795,6 +902,7 @@ class ForgeProcess(MinecraftProcess):
             self.status = "running"
             asyncio.create_task(self._read_output())
             asyncio.create_task(self._watch_process())
+            self._stability_task = asyncio.create_task(self._monitor_stability(180))
             logger.info(f"Forge server {self.server_id} started (PID={self.pid}) mode={launch_mode} cmd={cmd!r}")
             return True
         except Exception as e:  # noqa: BLE001
@@ -863,6 +971,8 @@ class NeoForgeProcess(ForgeProcess):
         if self.process and self.process.returncode is None:
             return False
 
+        self._cancel_lifecycle_tasks()
+
         # NeoForge は Minecraft 1.20.2+ / Java 21+ 要求だが、Forge 1.21+ と仕様が近いため
         # Java 25 取得ロジックを ForgeProcess.start と揃えておく。
         mc_version = self._detect_mc_version()
@@ -872,9 +982,8 @@ class NeoForgeProcess(ForgeProcess):
 
         argfile_path = self._find_forge_argfile()
 
-        # ForgeProcess と同様に、パッチ適用時のインデント崩れで
-        # argfile / run.sh 経由のコマンド末尾にも -jar が重複追記されていたバグを修正し、
-        # コマンド生成を単一ソース (build_launch_argv) に統一する。
+        # EN: Unify command construction through build_launch_argv to ensure consistent execution.
+        # JA: 実行コマンドの整合性を保証するため build_launch_argv による生成に統一する。
         run_script = "run.bat" if platform.system().lower() == "windows" else "run.sh"
         run_script_path = os.path.join(self.server_dir, run_script)
         if not argfile_path and os.path.isfile(run_script_path) and platform.system().lower() != "windows":
@@ -923,6 +1032,7 @@ class NeoForgeProcess(ForgeProcess):
             self.status = "running"
             asyncio.create_task(self._read_output())
             asyncio.create_task(self._watch_process())
+            self._stability_task = asyncio.create_task(self._monitor_stability(180))
             logger.info(f"NeoForge server {self.server_id} started (PID={self.pid}) mode={launch_mode} cmd={cmd!r}")
             return True
         except Exception as e:  # noqa: BLE001

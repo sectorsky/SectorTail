@@ -54,7 +54,7 @@ export default function ServerIcon({ server, size = 56, className = '', refreshK
       }
     }
 
-    fetchServerIconUrl(server.id)
+    fetchServerIconUrl(server.id, refreshKey)
       .then((url) => {
         if (cancelled) {
           revokeServerIconUrl(url)

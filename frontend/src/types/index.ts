@@ -217,6 +217,10 @@ export interface MinecraftServer {
   launch_file: string
   status: ServerStatus
   auto_restart: boolean
+  auto_start_on_boot?: boolean
+  auto_restart_on_crash?: boolean
+  max_crash_restarts?: number
+  crash_restart_delay_sec?: number
   eula_accepted: boolean
   jar_ready: boolean
   ghost?: boolean
@@ -227,6 +231,18 @@ export interface MinecraftServer {
   bedrock_version?: string | null
   last_started_at?: string | null
   has_custom_icon?: boolean
+}
+
+/**
+ * EN: Request payload for cloning an existing server instance.
+ * JA: 既存サーバーインスタンスを複製するためのリクエストペイロード。
+ */
+export interface ServerClonePayload {
+  new_name: string
+  port_mode: 'inherit' | 'auto' | 'manual'
+  manual_port?: number | null
+  copy_tags?: boolean
+  overwrite_existing_by_name?: boolean
 }
 
 export interface ServerStatusInfo {

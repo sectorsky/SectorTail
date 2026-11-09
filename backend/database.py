@@ -201,6 +201,13 @@ async def _run_migrations(conn):
         "ALTER TABLE minecraft_servers ADD COLUMN rcon_enabled BOOLEAN NOT NULL DEFAULT 1",
         "ALTER TABLE minecraft_servers ADD COLUMN rcon_port INTEGER",
         "ALTER TABLE minecraft_servers ADD COLUMN rcon_password VARCHAR(128) NOT NULL DEFAULT ''",
+        # EN: Server auto-start on boot, crash auto-restart policy, and retry tuning columns.
+        # JA: サーバー起動時自動起動、クラッシュ時自動再起動ポリシー、および再試行設定カラム。
+        "ALTER TABLE minecraft_servers ADD COLUMN auto_start_on_boot BOOLEAN NOT NULL DEFAULT 0",
+        "ALTER TABLE minecraft_servers ADD COLUMN auto_restart_on_crash BOOLEAN NOT NULL DEFAULT 0",
+        "ALTER TABLE minecraft_servers ADD COLUMN max_crash_restarts INTEGER NOT NULL DEFAULT 3",
+        "ALTER TABLE minecraft_servers ADD COLUMN crash_restart_delay_sec INTEGER NOT NULL DEFAULT 10",
+        "UPDATE minecraft_servers SET auto_restart_on_crash = auto_restart WHERE auto_restart IS NOT NULL AND auto_restart = 1",
     ]
     for stmt in migrations:
         try:

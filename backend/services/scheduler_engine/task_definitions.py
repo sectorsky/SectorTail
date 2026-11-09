@@ -537,6 +537,48 @@ ALL_TASKS: list[dict[str, Any]] = [
             _field("profile_id", VT_BACKUP_PROFILE, required=True, label_key="scheduler.task_field.backup_profile_id"),
         ],
     ),
+    _task(
+        "clone_server",
+        "backup",
+        contexts=[CTX_SERVER, CTX_GLOBAL],
+        danger=DANGER_NORMAL,
+        handler="clone_server",
+        implemented=True,
+        schema=[
+            _SERVER_FIELD,
+            _field(
+                "name_template",
+                VT_STRING,
+                default="{server_name} - Clone",
+                required=False,
+                label_key="scheduler.task_field.name_template",
+                tooltip_key="scheduler.task_field_tip.name_template",
+                placeholder_key="scheduler.task_field_ph.name_template",
+            ),
+            _field(
+                "port_mode",
+                VT_ENUM,
+                default="inherit",
+                choices=["inherit", "auto"],
+                label_key="scheduler.task_field.port_mode",
+                tooltip_key="scheduler.task_field_tip.port_mode",
+            ),
+            _field(
+                "overwrite_existing",
+                VT_BOOL,
+                default=True,
+                label_key="scheduler.task_field.overwrite_existing",
+                tooltip_key="scheduler.task_field_tip.overwrite_existing",
+            ),
+            _field(
+                "copy_tags",
+                VT_BOOL,
+                default=True,
+                label_key="scheduler.task_field.copy_tags",
+                tooltip_key="scheduler.task_field_tip.copy_tags",
+            ),
+        ],
+    ),
     # ────── 任意処理 ─────────────────────────────────────────────
     _task(
         "command",

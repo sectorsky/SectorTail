@@ -9,6 +9,7 @@ import asyncio
 import logging
 import shlex
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any, Awaitable, Callable, Optional
 
 logger = logging.getLogger(__name__)
@@ -208,6 +209,66 @@ async def _h_backup_run_profile(ctx: TaskExecContext) -> TaskExecResult:
         message="backup_completed" if ok else "backup_failed",
         detail={"profile_id": profile_id, "notif_id": notif.id},
     )
+
+
+@register("clone_server")
+async def _h_clone_server(ctx: TaskExecContext) -> TaskExecResult:
+    """
+    EN: Execute server clone scheduler task resolving name template and executing safe duplication.
+    JA: 名前テンプレートを解決し、安全なデータ複製を実行するサーバークローンタスクハンドラ。
+    """
+    from models import MinecraftServer
+    from sqlalchemy import select
+
+    from services.server_clone_service import clone_server
+
+    if not ctx.server_id:
+        return TaskExecResult(ok=False, message="server_id_required")
+
+    s_res = await ctx.db.execute(select(MinecraftServer).where(MinecraftServer.id == ctx.server_id))
+    source_server = s_res.scalar_one_or_none()
+    if not source_server:
+        return TaskExecResult(ok=False, message="server_not_found")
+
+    raw_template = str(ctx.params.get("name_template") or "{server_name} - Clone").strip()
+    today_str = datetime.now().strftime("%Y-%m-%d")
+    target_name = (
+        raw_template.replace("{server_name}", source_server.name)
+        .replace("{date}", today_str)
+        .replace("YYYY-MM-DD", today_str)
+        .strip()
+    )
+
+    port_mode = str(ctx.params.get("port_mode") or "inherit").strip().lower()
+    if port_mode not in ("inherit", "auto"):
+        port_mode = "inherit"
+
+    overwrite_existing = bool(ctx.params.get("overwrite_existing", True))
+    copy_tags = bool(ctx.params.get("copy_tags", True))
+
+    try:
+        cloned = await clone_server(
+            db=ctx.db,
+            source_server_id=ctx.server_id,
+            new_name=target_name,
+            port_mode=port_mode,  # type: ignore[arg-type]
+            copy_tags=copy_tags,
+            overwrite_existing_by_name=overwrite_existing,
+            current_user=None,
+        )
+        return TaskExecResult(
+            ok=True,
+            message="clone_completed",
+            detail={
+                "source_server_id": ctx.server_id,
+                "cloned_server_id": cloned.id,
+                "cloned_server_name": cloned.name,
+                "port": cloned.port,
+            },
+        )
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("clone_server task failed for server %s: %s", ctx.server_id, exc)
+        return TaskExecResult(ok=False, message=f"clone_failed:{exc}")
 
 
 @register("script")

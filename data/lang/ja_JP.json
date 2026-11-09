@@ -1845,6 +1845,10 @@
     "value": {
       "bool_true": "はい (TRUE)",
       "bool_false": "いいえ (FALSE)",
+      "port_mode": {
+        "inherit": "元ポート引き継ぎ",
+        "auto": "自動割当"
+      },
       "host": {
         "power_state": {
           "ac": "AC 給電 (コンセント接続)",
@@ -1947,7 +1951,8 @@
       "leaf_event": "{head} が発生",
       "leaf_duration": "{body} の状態が {seconds} 秒継続",
       "leaf_occurrences": "{body} が {window} 秒以内に {count} 回",
-      "leaf_edge": "{body} ({edge})"
+      "leaf_edge": "{body} ({edge})",
+      "task_clone_server": "サーバー「{name}」を複製 (ポート: {port_mode})"
     },
     "cond": {
       "host": {
@@ -2362,7 +2367,8 @@
       "discord_send": "Discord 送信",
       "http_request": "HTTP リクエスト",
       "schedule_enable": "スケジュール有効化",
-      "schedule_disable": "スケジュール無効化"
+      "schedule_disable": "スケジュール無効化",
+      "clone_server": "サーバー複製"
     },
     "task_desc": {
       "server_start": "対象サーバーを起動します。既に起動中ならスキップされます。",
@@ -2379,7 +2385,8 @@
       "discord_send": "Webhook 方式 / Bot 方式の両対応で、Discord チャンネルへメッセージを送信します。Embed・テンプレート・raw JSON にも対応します。",
       "http_request": "任意の HTTP リクエストを送信します。レスポンスのステータスコードで成否を判定します。",
       "schedule_enable": "別のスケジューラープロファイルを有効化します。次回以降の発火が再開されます。",
-      "schedule_disable": "別のスケジューラープロファイルを無効化します。現在実行中のステップ列には影響せず、次回以降の発火を抑止します。"
+      "schedule_disable": "別のスケジューラープロファイルを無効化します。現在実行中のステップ列には影響せず、次回以降の発火を抑止します。",
+      "clone_server": "サーバーのデータと設定を複製して新しいサーバーインスタンスまたは同期クローンを作成します。"
     },
     "task_tip": {
       "server_start": "対象サーバーを起動します。",
@@ -2396,7 +2403,8 @@
       "discord_send": "Webhook / Bot を切替できます。資格情報セットを指定すると安全に送信できます。",
       "http_request": "任意の HTTP リクエスト。レスポンスはステータスコードで判定します。",
       "schedule_enable": "指定したスケジュールを有効化します。自分自身に対しては no-op の成功扱いになります。",
-      "schedule_disable": "指定したスケジュールを無効化します。自分自身も対象にできます (現在ステップ列は完走)。"
+      "schedule_disable": "指定したスケジュールを無効化します。自分自身も対象にできます (現在ステップ列は完走)。",
+      "clone_server": "元サーバーのワールドや設定を別名サーバーへ複製します。稼働中の場合は一時的に書き込みが安全にフラッシュされます。"
     },
     "task_result_msg": {
       "started": "起動しました",
@@ -2477,7 +2485,11 @@
       "discord_embed_thumbnail": "Embed サムネイル画像 URL",
       "discord_embed_image": "Embed 画像 URL",
       "discord_raw_json": "raw JSON 上書き",
-      "discord_timeout": "タイムアウト (秒)"
+      "discord_timeout": "タイムアウト (秒)",
+      "name_template": "クローン先サーバー名テンプレート",
+      "port_mode": "ポート設定モード",
+      "overwrite_existing": "同名クローンが存在する場合に上書き",
+      "copy_tags": "タグを引き継ぐ"
     },
     "task_field_tip": {
       "server_id": "実行対象のサーバーを選択します (全体管理画面のみ表示)。",
@@ -2539,7 +2551,11 @@
       "discord_embed_thumbnail": "Embed 右上のサムネイル画像 URL。",
       "discord_embed_image": "Embed の大画像 URL。",
       "discord_raw_json": "上級者向け: ここに有効な JSON を書くと、最終 payload に対してこの値で上書きされます。",
-      "discord_timeout": "応答待機時間。超過すると失敗扱いになります (1〜120 秒)。"
+      "discord_timeout": "応答待機時間。超過すると失敗扱いになります (1〜120 秒)。",
+      "name_template": "{server_name} や {date} などのプレースホルダーを利用できます。",
+      "port_mode": "元のポート番号を引き継ぐか、空きポートを自動採番するかを選択します。",
+      "overwrite_existing": "停止中の同名クローンサーバーが存在する場合、最新データで上書き同期します。",
+      "copy_tags": "元サーバーに付与されているタグをクローン先サーバーにも引き継ぎます。"
     },
     "task_field_ph": {
       "server_id": "サーバーを選択",
@@ -2602,7 +2618,8 @@
       "discord_embed_image": "https://example.com/image.png",
       "discord_raw_json": "{ \"content\": \"hello\" }",
       "discord_timeout": "15",
-      "discord_credential": "資格情報セットを選択"
+      "discord_credential": "資格情報セットを選択",
+      "name_template": "{server_name} - Clone"
     },
     "task_common_meta": "共通設定",
     "task_common_meta_tip": "このタスクの有効/無効・失敗時継続可否・再試行・タイムアウトなど、種別共通の項目です。",
@@ -3294,15 +3311,53 @@
     "danger_delete_error": "削除に失敗しました",
     "danger_confirm_error": "確認のためサーバー名「{name}」を入力してください",
     "icon_title": "サーバーアイコン",
+    "icon_desc": "サーバー一覧やマルチプレイ接続画面に表示される 64×64 PNG のサーバーアイコンを設定します。任意の画像を選択すると自動で 64×64 PNG に中央クロップされます。",
+    "icon_current_label": "現在のアイコン",
+    "icon_preview_ready": "変換完了（プレビュー）",
+    "icon_drop_hint": "画像をここにドラッグ＆ドロップ、またはクリックして選択",
+    "icon_format_note": "PNG, JPEG, WebP, GIF 等に対応。自動で 64×64 PNG に変換されます。",
+    "icon_upload_btn": "このアイコンを適用",
+    "icon_uploading": "アップロード中...",
+    "icon_delete_btn": "アイコンを削除",
+    "icon_deleting": "削除中...",
     "icon_hint": "64x64 PNG、128KB以下",
     "icon_select_file": "画像ファイルを選択",
     "icon_status_custom": "カスタムアイコン設定済み",
     "icon_status_default": "デフォルトアイコン使用中",
-    "icon_invalid": "64x64 PNG（128KB以下）を指定してください",
+    "icon_invalid": "画像ファイルを指定してください（自動で 64×64 PNG にリサイズされます）",
     "icon_uploaded": "アイコンを更新しました",
     "icon_deleted": "アイコンを削除しました",
     "icon_delete": "アイコンを削除",
     "icon_failed": "アイコン操作に失敗しました",
+    "lifecycle_title": "自動起動・クラッシュ復旧",
+    "auto_start_on_boot": "システム起動時に自動起動",
+    "auto_start_on_boot_desc": "SectorTail システムの起動時に、このサーバーを自動的に起動します。",
+    "auto_restart_on_crash": "クラッシュ時に自動再起動",
+    "auto_restart_on_crash_desc": "サーバープロセスが予期せず異常終了した際、自動的に再起動を試みます。",
+    "max_crash_restarts": "最大連続リトライ回数",
+    "max_crash_restarts_hint": "1〜10回。安定稼働後（約3分）にカウントは自動リセットされます。",
+    "crash_restart_delay_sec": "再起動待機秒数",
+    "crash_restart_delay_sec_hint": "3〜300秒。クラッシュ直後のプロセス停止とファイル書き込み完了を待ちます。",
+    "clone_section_title": "サーバーの複製（クローン）",
+    "clone_section_desc": "現在のサーバーデータ（ワールド・設定・プラグイン/Mod等）を丸ごと複製し、新しいサーバーを作成します。",
+    "clone_section_btn": "サーバーをクローン...",
+    "clone_modal_title": "サーバーの複製（クローン）",
+    "clone_modal_desc": "元サーバー「{source}」のファイルと設定を複製して新しいサーバーインスタンスを作成します。",
+    "clone_new_name_label": "クローン先サーバー名 *",
+    "clone_name_required": "クローン先サーバー名を入力してください",
+    "clone_port_mode_label": "ポート番号の設定方式 *",
+    "clone_port_mode_auto": "空きポートを自動割当 (auto) — 推奨",
+    "clone_port_mode_auto_desc": "利用可能なポートを自動で検索して割り当てます。元サーバーとの同時起動が可能です。",
+    "clone_port_mode_inherit": "元のポート番号を引き継ぐ (inherit: {port})",
+    "clone_port_mode_inherit_warn": "※ ポート競合が発生するため、元サーバーと同時に起動することはできません。",
+    "clone_port_mode_manual": "ポート番号を手動指定 (manual)",
+    "clone_port_mode_manual_desc": "任意のポート番号（1〜65535）を指定します。",
+    "clone_port_invalid": "有効なポート番号（1〜65535）を入力してください",
+    "clone_copy_tags": "元のサーバーのタグを引き継ぐ",
+    "clone_execute_btn": "クローンを作成",
+    "clone_executing": "複製処理中...",
+    "clone_success": "サーバーをクローンしました",
+    "clone_failed": "クローン作成に失敗しました",
     "metrics_retention_days": "メトリクス保持日数",
     "metrics_retention_hint": "0 は無期限保持（削除しない）を意味します。1 以上を指定するとサーバー個別の保持日数として適用されます。",
     "server_category": "サーバー種別",

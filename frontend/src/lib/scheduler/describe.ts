@@ -246,3 +246,26 @@ export function describeExecution(
   }
   return out
 }
+
+/**
+ * EN: Return localized natural language description of an individual scheduler task.
+ * JA: 個別スケジューラタスクのローカライズ済み自然言語説明サマリーを返す。
+ */
+export function describeTaskItem(
+  t: Translator,
+  task: { task_type: string; params?: Record<string, any>; server_id?: string | null },
+): string {
+  const taskType = task.task_type
+  const params = task.params || {}
+
+  if (taskType === 'clone_server') {
+    const nameTpl = String(params.name_template || '{server_name} - Clone')
+    const portModeKey = `scheduler.value.port_mode.${params.port_mode || 'inherit'}`
+    const portMode = t(portModeKey)
+    return t('scheduler.desc.task_clone_server', { name: nameTpl, port_mode: portMode })
+  }
+
+  const labelKey = `scheduler.task.${taskType}`
+  const translated = t(labelKey)
+  return translated && translated !== labelKey ? translated : taskType
+}

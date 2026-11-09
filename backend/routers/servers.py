@@ -53,6 +53,7 @@ from schemas import (
     DownloadPreviewRequest,
     LaunchPreviewOut,
     LaunchPreviewRequest,
+    ServerCloneRequest,
     ServerCreate,
     ServerOut,
     ServerTypeMetadataOut,
@@ -80,6 +81,7 @@ from services import security_notification_service as secnotify
 # セキュリティ系通知は監査ログのみに移行したが、サーバー関連通知は
 # 従来通り通知センターへ表示する (起動 / 停止 / 再起動 / 強制停止 / 削除 / 新規構築)。
 from services import server_notification_service as srvnotify
+from services.path_safety import safe_join
 from services.java_manager import (
     ensure_java,
     resolve_java_for_server,
@@ -336,6 +338,10 @@ def _server_to_dict(server: MinecraftServer) -> Dict[str, Any]:
         "launch_file": (getattr(server, "launch_file", "") or "").strip() or server.jar_file,
         "status": "lost" if ghost else server.status,
         "auto_restart": server.auto_restart,
+        "auto_start_on_boot": bool(getattr(server, "auto_start_on_boot", False)),
+        "auto_restart_on_crash": bool(getattr(server, "auto_restart_on_crash", False) or server.auto_restart),
+        "max_crash_restarts": int(getattr(server, "max_crash_restarts", 3) or 3),
+        "crash_restart_delay_sec": int(getattr(server, "crash_restart_delay_sec", 10) or 10),
         "eula_accepted": server.eula_accepted,
         "jar_ready": False if ghost else _check_jar_ready(server),
         "ghost": ghost,
@@ -1531,7 +1537,11 @@ async def create_server(
             if stype == "bedrock"
             else encode_java_motd_for_properties(payload.motd, mc_ver)
         ),
-        auto_restart=payload.auto_restart,
+        auto_restart=payload.auto_restart_on_crash or payload.auto_restart,
+        auto_start_on_boot=payload.auto_start_on_boot,
+        auto_restart_on_crash=payload.auto_restart_on_crash or payload.auto_restart,
+        max_crash_restarts=payload.max_crash_restarts,
+        crash_restart_delay_sec=payload.crash_restart_delay_sec,
         directory=server_dir,
         status="stopped",
         # RCON 設定。パスワードは sync_server_properties 側で
@@ -1675,28 +1685,59 @@ async def get_server(
     return ServerOut(**d)
 
 
-# サーバーアイコン配信エンドポイント。
+# EN: Server icon distribution and management endpoints.
+# JA: サーバーアイコン配信および管理用エンドポイント。
 #
-# 目的:
-#   各サーバーディレクトリ直下に Minecraft 標準の `server-icon.png` が存在する場合、
-#   サーバー一覧画面 (ServerCard) とサーバー詳細画面の両方でその画像をアイコンとして
-#   表示するため、ブラウザの <img> から直接参照できる配信用エンドポイントを追加する。
-#   存在しない場合は 404 を返し、フロントエンド側 (<ServerIcon> コンポーネント) が
-#   onError でエディション別のデフォルト SVG (frontend/public/images/icon-*.svg) へ
-#   フォールバックする。
-#
-# 互換性 (Windows / Ubuntu / Termux):
-#   - パス結合は os.path.join のみ使用し、OS ごとの区切り文字差異を吸収する。
-#   - ファイル存在確認は os.path.isfile (Termux の storage 権限でも安全に False を返す)。
-#   - 画像は読み取りのみで書き込み・外部コマンド実行を伴わないため、全 OS で同一挙動。
-#
-# セキュリティ:
-#   - パスはサーバーレコードの directory と固定ファイル名からのみ生成するため、
-#     パストラバーサルの余地はない。
+# EN: Serves custom server-icon.png if present, falling back to 404 for frontend default SVGs.
+# JA: 各サーバー直下に server-icon.png が存在する場合に配信し、未設定時は 404 を返しデフォルトSVGへフォールバックさせる。
 #   - 認証は他のサーバー API と同じく get_current_user (Bearer トークン) を要求する。
 #     ブラウザの <img> からは Authorization ヘッダーを付けられないため、フロントエンドは
 #     fetch(Authorization 付き) → blob URL 方式で読み込む (lib/serverIcon.ts 参照)。
 #
+def _process_and_validate_icon(data: bytes) -> bytes:
+    """
+    EN: Validate and resize server icon bytes to 64x64 RGBA PNG with Pillow or pure-Python fallback.
+    JA: Pillow または標準モジュールのフォールバックを用いてアイコン画像を 64x64 RGBA PNG に検証・リサイズする。
+    """
+    max_size = 1024 * 1024  # 1MB
+    if len(data) > max_size:
+        raise HTTPException(400, detail="i18n:api.servers.icon_too_large")
+    if not data:
+        raise HTTPException(400, detail="i18n:api.servers.icon_invalid_size")
+
+    # Pillow が利用可能な環境では 64x64 RGBA PNG へ自動変換
+    try:
+        import io
+        from PIL import Image
+
+        try:
+            with Image.open(io.BytesIO(data)) as img:
+                img = img.convert("RGBA")
+                if img.size != (64, 64):
+                    img = img.resize((64, 64), Image.Resampling.LANCZOS)
+                out = io.BytesIO()
+                img.save(out, format="PNG")
+                return out.getvalue()
+        except Exception:
+            raise HTTPException(400, detail="i18n:api.servers.icon_invalid_size") from None
+    except ImportError:
+        # Pillow 未導入環境（Termux 等）: 標準モジュールで 64x64 PNG を厳格検証
+        import struct
+
+        if len(data) < 24 or not data.startswith(b"\x89PNG\r\n\x1a\n"):
+            raise HTTPException(400, detail="i18n:api.servers.icon_invalid_type")
+
+        chunk_type = data[12:16]
+        if chunk_type != b"IHDR":
+            raise HTTPException(400, detail="i18n:api.servers.icon_invalid_type")
+
+        width, height = struct.unpack(">II", data[16:24])
+        if width != 64 or height != 64:
+            raise HTTPException(400, detail="i18n:api.servers.icon_invalid_size")
+
+        return data
+
+
 # キャッシュ:
 #   - server-icon.png はユーザーがサーバー内ファイルとして差し替え得るため、
 #     変更が即座に反映されるよう no-cache を付与する。
@@ -1711,16 +1752,17 @@ async def get_server_icon(
     if not server:
         # i18n キー形式 (フロントの extractErrorMessage が翻訳) に統一する。
         raise HTTPException(404, detail="i18n:api.servers.not_found")
-    icon_path = os.path.join(server.directory, "server-icon.png")
-    if not os.path.isfile(icon_path):
+    icon_path = safe_join(server.directory, "server-icon.png")
+    if not icon_path.is_file():
         raise HTTPException(404, detail="i18n:api.servers.server_icon_not_found")
     return FileResponse(
-        icon_path,
+        str(icon_path),
         media_type="image/png",
         headers={"Cache-Control": "no-cache"},
     )
 
 
+@router.put("/{server_id}/icon")
 @router.post("/{server_id}/icon")
 async def upload_server_icon(
     *, server_id: str,
@@ -1728,24 +1770,17 @@ async def upload_server_icon(
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.settings.write"))],
 ):
-    if file.content_type != "image/png":
-        raise HTTPException(400, detail="i18n:api.servers.icon_invalid_type")
+    result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
+    server = result.scalar_one_or_none()
+    if not server:
+        raise HTTPException(404, detail="i18n:api.servers.not_found")
+
     data = await file.read()
-    if len(data) > 128 * 1024:
-        raise HTTPException(400, detail="i18n:api.servers.icon_too_large")
-    try:
-        import io
+    png_bytes = _process_and_validate_icon(data)
 
-        from PIL import Image
-
-        with Image.open(io.BytesIO(data)) as img:
-            if img.format != "PNG" or img.size != (64, 64):
-                raise ValueError
-    except Exception:  # noqa: BLE001
-        raise HTTPException(400, detail="i18n:api.servers.icon_invalid_size") from None
-    server = await _get_server(server_id, db)  # noqa: F821
-    Path(server.directory).mkdir(parents=True, exist_ok=True)
-    (Path(server.directory) / "server-icon.png").write_bytes(data)
+    target_path = safe_join(server.directory, "server-icon.png")
+    target_path.parent.mkdir(parents=True, exist_ok=True)
+    target_path.write_bytes(png_bytes)
     return {"message": "i18n:api.servers.icon_updated"}
 
 
@@ -1755,11 +1790,42 @@ async def delete_server_icon(
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.settings.write"))],
 ):
-    server = await _get_server(server_id, db)  # noqa: F821
-    p = Path(server.directory) / "server-icon.png"
+    result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
+    server = result.scalar_one_or_none()
+    if not server:
+        raise HTTPException(404, detail="i18n:api.servers.not_found")
+
+    p = safe_join(server.directory, "server-icon.png")
     if p.exists():
         p.unlink()
     return {"message": "i18n:api.servers.icon_deleted"}
+
+
+@router.post("/{server_id}/clone", response_model=ServerOut)
+async def clone_server_endpoint(
+    *, server_id: str,
+    payload: ServerCloneRequest,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_permission("server.create"))],
+    _scope_check: Annotated[User, Depends(require_server_permission("server.read"))],
+):
+    """
+    EN: Clone an existing Minecraft server instance duplicating files and configurations.
+    JA: 既存の Minecraft サーバーインスタンスの設定とファイルを複製してクローンを作成する。
+    """
+    from services.server_clone_service import clone_server
+
+    cloned = await clone_server(
+        db=db,
+        source_server_id=server_id,
+        new_name=payload.new_name,
+        port_mode=payload.port_mode,
+        manual_port=payload.manual_port,
+        copy_tags=payload.copy_tags,
+        overwrite_existing_by_name=payload.overwrite_existing_by_name,
+        current_user=current_user,
+    )
+    return ServerOut(**_server_to_dict(cloned))
 
 
 @router.patch("/{server_id}", response_model=ServerOut)
@@ -1780,6 +1846,12 @@ async def update_server(
     old_port_secondary = server.port_secondary
     old_motd = server.motd
     update_data = payload.model_dump(exclude_none=True)
+
+    # クラッシュ時自動再起動フラグの後方互換同期
+    if "auto_restart_on_crash" in update_data and update_data["auto_restart_on_crash"] is not None:
+        update_data["auto_restart"] = bool(update_data["auto_restart_on_crash"])
+    elif "auto_restart" in update_data and update_data["auto_restart"] is not None:
+        update_data["auto_restart_on_crash"] = bool(update_data["auto_restart"])
 
     # EN: Validate port range (1-65535). Allow sharing the same port across stopped servers to support server preparation and exclusive switching.
     # JA: ポート範囲（1〜65535）を検証する。サーバーの事前構築や排他切り替え運用を支えるため、停止中サーバー間での同一ポート設定を許容する。

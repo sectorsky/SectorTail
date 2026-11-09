@@ -1845,6 +1845,10 @@
     "value": {
       "bool_true": "True",
       "bool_false": "False",
+      "port_mode": {
+        "inherit": "Inherit source port",
+        "auto": "Auto-assign"
+      },
       "host": {
         "power_state": {
           "ac": "AC powered",
@@ -1947,7 +1951,8 @@
       "leaf_event": "{head} occurred",
       "leaf_duration": "{body} sustained for {seconds}s",
       "leaf_occurrences": "{body} {count} times within {window}s",
-      "leaf_edge": "{body} ({edge})"
+      "leaf_edge": "{body} ({edge})",
+      "task_clone_server": "Clone server '{name}' (port: {port_mode})"
     },
     "cond": {
       "host": {
@@ -2362,7 +2367,8 @@
       "discord_send": "Send to Discord",
       "http_request": "HTTP request",
       "schedule_enable": "Enable schedule",
-      "schedule_disable": "Disable schedule"
+      "schedule_disable": "Disable schedule",
+      "clone_server": "Clone Server"
     },
     "task_desc": {
       "server_start": "Start the target server. Skipped if already running.",
@@ -2379,7 +2385,8 @@
       "discord_send": "Sends a message to a Discord channel via Webhook or Bot. Supports Embed, templates and raw JSON override.",
       "http_request": "Send an arbitrary HTTP request. Success is judged by the response status code.",
       "schedule_enable": "Enables another scheduler profile. Future runs will resume.",
-      "schedule_disable": "Disables another scheduler profile. The currently running step list is not affected; only future runs are suppressed."
+      "schedule_disable": "Disables another scheduler profile. The currently running step list is not affected; only future runs are suppressed.",
+      "clone_server": "Duplicates server data and configuration to create a new instance or synchronized clone."
     },
     "task_tip": {
       "server_start": "Start the target server.",
@@ -2396,7 +2403,8 @@
       "discord_send": "Toggle between Webhook and Bot mode. Selecting a credential set keeps secrets out of payloads.",
       "http_request": "Arbitrary HTTP request, evaluated by status code.",
       "schedule_enable": "Enable the chosen scheduler profile. Targeting yourself is a no-op success.",
-      "schedule_disable": "Disable the chosen scheduler profile. Targeting yourself is allowed (current step list still finishes)."
+      "schedule_disable": "Disable the chosen scheduler profile. Targeting yourself is allowed (current step list still finishes).",
+      "clone_server": "Duplicates worlds and configuration from source server. Flushes live world writes safely if running."
     },
     "task_result_msg": {
       "started": "Started",
@@ -2477,7 +2485,11 @@
       "discord_embed_thumbnail": "Embed thumbnail URL",
       "discord_embed_image": "Embed image URL",
       "discord_raw_json": "Raw JSON override",
-      "discord_timeout": "Timeout (s)"
+      "discord_timeout": "Timeout (s)",
+      "name_template": "Target Server Name Template",
+      "port_mode": "Port Mode",
+      "overwrite_existing": "Overwrite existing stopped clone with same name",
+      "copy_tags": "Copy Tags"
     },
     "task_field_tip": {
       "server_id": "Target server (shown only on the global admin page).",
@@ -2539,7 +2551,11 @@
       "discord_embed_thumbnail": "Thumbnail image URL (top-right of the Embed).",
       "discord_embed_image": "Large image URL.",
       "discord_raw_json": "Advanced: a valid JSON object here is merged over the final payload as the last step.",
-      "discord_timeout": "Response timeout. Exceeding fails the task (1-120 seconds)."
+      "discord_timeout": "Response timeout. Exceeding fails the task (1-120 seconds).",
+      "name_template": "Placeholders like {server_name} and {date} can be used.",
+      "port_mode": "Choose whether to inherit original port or auto-assign a free port.",
+      "overwrite_existing": "If a stopped clone server with the same name exists, sync and overwrite with latest data.",
+      "copy_tags": "Copy tags from the source server to the cloned server."
     },
     "task_field_ph": {
       "server_id": "Choose server",
@@ -2602,7 +2618,8 @@
       "discord_embed_image": "https://example.com/image.png",
       "discord_raw_json": "{ \"content\": \"hello\" }",
       "discord_timeout": "15",
-      "discord_credential": "Select a credential set"
+      "discord_credential": "Select a credential set",
+      "name_template": "{server_name} - Clone"
     },
     "task_common_meta": "Common settings",
     "task_common_meta_tip": "Per-task common settings: enable/disable, continue-on-failure, retry, timeout.",
@@ -3293,16 +3310,54 @@
     "danger_delete_success": "Server deleted",
     "danger_delete_error": "Failed to delete",
     "danger_confirm_error": "Please type the server name \"{name}\" to confirm",
-    "icon_title": "Server icon",
+    "icon_title": "Server Icon",
+    "icon_desc": "Configure a 64x64 PNG server icon displayed in server lists and multiplayer screens. Any selected image will be center-cropped to 64x64 PNG automatically.",
+    "icon_current_label": "Current Icon",
+    "icon_preview_ready": "Ready to apply (preview)",
+    "icon_drop_hint": "Drag & drop image here, or click to browse",
+    "icon_format_note": "Supports PNG, JPEG, WebP, GIF, etc. Automatically resized to 64x64 PNG.",
+    "icon_upload_btn": "Apply Icon",
+    "icon_uploading": "Uploading...",
+    "icon_delete_btn": "Delete Icon",
+    "icon_deleting": "Deleting...",
     "icon_hint": "64x64 PNG, up to 128 KB",
     "icon_select_file": "Select Image File",
     "icon_status_custom": "Custom icon active",
     "icon_status_default": "Using default icon",
-    "icon_invalid": "Choose a 64x64 PNG up to 128 KB",
+    "icon_invalid": "Please select a valid image file (will be resized to 64x64 PNG automatically)",
     "icon_uploaded": "Icon updated",
     "icon_deleted": "Icon deleted",
     "icon_delete": "Delete icon",
     "icon_failed": "Icon operation failed",
+    "lifecycle_title": "Auto-Start & Crash Recovery",
+    "auto_start_on_boot": "Start automatically on system boot",
+    "auto_start_on_boot_desc": "Automatically starts this server when SectorTail system boots up.",
+    "auto_restart_on_crash": "Restart automatically on crash",
+    "auto_restart_on_crash_desc": "Attempts to automatically restart the server if the process terminates unexpectedly.",
+    "max_crash_restarts": "Max consecutive retry count",
+    "max_crash_restarts_hint": "1-10 times. Counter resets automatically after stable runtime (~3 minutes).",
+    "crash_restart_delay_sec": "Restart delay (seconds)",
+    "crash_restart_delay_sec_hint": "3-300 seconds. Waits for complete process teardown and file flushing.",
+    "clone_section_title": "Clone Server",
+    "clone_section_desc": "Duplicate all server files (world, configs, plugins/mods) and create a new server instance.",
+    "clone_section_btn": "Clone Server...",
+    "clone_modal_title": "Clone Server",
+    "clone_modal_desc": "Duplicate files and configuration from '{source}' into a new server instance.",
+    "clone_new_name_label": "Target Server Name *",
+    "clone_name_required": "Please enter a name for the cloned server",
+    "clone_port_mode_label": "Port Assignment Mode *",
+    "clone_port_mode_auto": "Auto-assign available port (auto) — Recommended",
+    "clone_port_mode_auto_desc": "Finds and binds the next free port automatically. Can run concurrently with source server.",
+    "clone_port_mode_inherit": "Inherit source port (inherit: {port})",
+    "clone_port_mode_inherit_warn": "Note: Cannot run concurrently with the source server due to port conflict.",
+    "clone_port_mode_manual": "Specify port manually (manual)",
+    "clone_port_mode_manual_desc": "Specify custom port number between 1 and 65535.",
+    "clone_port_invalid": "Please enter a valid port number (1-65535)",
+    "clone_copy_tags": "Copy server tags from source server",
+    "clone_execute_btn": "Create Clone",
+    "clone_executing": "Cloning...",
+    "clone_success": "Server cloned successfully",
+    "clone_failed": "Failed to clone server",
     "metrics_retention_days": "Metrics retention days",
     "metrics_retention_hint": "0 means keep forever (never delete). Any value >= 1 overrides the default retention days for this server.",
     "server_category": "Server Category",

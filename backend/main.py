@@ -231,6 +231,13 @@ async def lifespan(app: FastAPI):
     except Exception as e:  # noqa: BLE001
         logger.warning(f"SFTP server could not start: {e}")
 
+    # EN: Launch boot-time auto-start servers in background task to avoid blocking API startup.
+    # JA: API起動をブロックしないよう、起動時自動起動サーバーをバックグラウンドタスクで順次起動する。
+    from services.server_lifecycle_service import auto_start_servers_on_boot
+
+    boot_auto_start_task = asyncio.create_task(auto_start_servers_on_boot())
+    app.state.boot_auto_start_task = boot_auto_start_task
+
     logger.info("SectorTail Backend ready!")
     yield
 
@@ -245,6 +252,8 @@ async def lifespan(app: FastAPI):
     metrics_retention_task.cancel()
     metrics_rollup_task.cancel()
     import_gc_task.cancel()
+    if hasattr(app.state, "boot_auto_start_task") and not app.state.boot_auto_start_task.done():
+        app.state.boot_auto_start_task.cancel()
     for _task in (grant_expiry_task, download_ticket_task, metrics_retention_task, metrics_rollup_task, import_gc_task):
         try:
             await _task

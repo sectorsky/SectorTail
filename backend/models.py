@@ -186,6 +186,12 @@ class MinecraftServer(Base):
     launch_file: Mapped[str] = mapped_column(String(256), default="server.jar", server_default="server.jar")
     status: Mapped[str] = mapped_column(String(16), default="stopped")
     auto_restart: Mapped[bool] = mapped_column(Boolean, default=False)
+    # EN: Automatic startup on backend boot, crash watchdog policy, retry limits, and restart delays.
+    # JA: バックエンド起動時の自動起動、クラッシュ監視ポリシー、再試行上限、および再起動待機秒数。
+    auto_start_on_boot: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    auto_restart_on_crash: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    max_crash_restarts: Mapped[int] = mapped_column(Integer, default=3, server_default="3")
+    crash_restart_delay_sec: Mapped[int] = mapped_column(Integer, default=10, server_default="10")
     eula_accepted: Mapped[bool] = mapped_column(Boolean, default=False)
     directory: Mapped[str] = mapped_column(String(512), default="")
     motd: Mapped[str] = mapped_column(String(256), default="A Minecraft Server")

@@ -119,3 +119,27 @@ def describe_execution_control(exec_ctl: ExecutionControl) -> dict[str, Any]:
         "exclude_tags": exec_ctl.exclude_tags,
         "fallback": ",".join(flags) or "no execution control",
     }
+
+
+def describe_task(task: dict[str, Any]) -> dict[str, Any]:
+    """
+    EN: Generate localized description payload for an individual scheduler task.
+    JA: スケジューラタスク個別のローカライズ説明文ペイロードを生成する。
+    """
+    task_type = str(task.get("task_type") or "").strip()
+    params = task.get("params") or {}
+
+    if task_type == "clone_server":
+        template = str(params.get("name_template") or "{server_name} - Clone")
+        port_mode = str(params.get("port_mode") or "inherit")
+        return {
+            "key": "scheduler.desc.task_clone_server",
+            "params": {"template": template, "port_mode": port_mode},
+            "fallback": f"Clone server to '{template}' (port: {port_mode})",
+        }
+
+    return {
+        "key": f"scheduler.task_label.{task_type}",
+        "params": params,
+        "fallback": task.get("label") or task_type or "(unnamed task)",
+    }
