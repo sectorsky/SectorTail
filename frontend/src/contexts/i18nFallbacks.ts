@@ -149,6 +149,8 @@ export const BUILTIN_FALLBACK_JA: LangData = {
     // / 401 (トークン欠落) / セッション切れ
     not_authenticated: '認証されていません。再度ログインしてください。',
     session_expired: 'セッションが切れたか、認証が解除されました。再度ログインしてください。',
+    default_password_warning: '初期管理者アカウントのパスワードが「admin」のままです。セキュリティのため速やかに変更してください。',
+    change_password: 'パスワードを変更',
   },
   // analytics 理由メッセージ (data/lang と同期・ja/en 対称)
   analytics: {
@@ -328,6 +330,20 @@ export const BUILTIN_FALLBACK_JA: LangData = {
   api: {
     servers: {
       port_active_conflict: 'ポート {port} は他の稼働中サーバー（{server}）で使用されているため起動できません',
+      port_in_use: 'ポート {port} は既に使用中です',
+      forbidden_jvm_arg: 'セキュリティ上禁止されているJVM引数が含まれています（-XX:OnError, -javaagent, -agentlib等）',
+      dynmap_url_invalid: 'マップURLには有効な http:// または https:// のURLを指定してください',
+    },
+    files: {
+      global_write_forbidden: 'グローバル階層配下でのファイル変更・アップロード・削除は管理者のみ実行できます',
+    },
+    scheduler: {
+      script_admin_only: 'ホストスクリプトを実行するタスクの登録・編集・実行は管理者のみ許可されています',
+      global_admin_only: 'グローバルスケジュールの作成・更新・削除・実行は管理者のみ許可されています',
+    },
+    players: {
+      invalid_player_name: 'プレイヤー名が無効です。半角英数字などの有効な名前を指定してください',
+      invalid_reason: '理由に改行文字を含めることはできません',
     },
   },
   //  7-Zip 未導入エラー
@@ -727,6 +743,8 @@ export const BUILTIN_FALLBACK_EN: LangData = {
     // / 401 (missing token) / session expiry
     not_authenticated: 'Not authenticated. Please sign in again.',
     session_expired: 'Your session has expired or authentication was cleared. Please sign in again.',
+    default_password_warning: 'The default administrator password (\'admin\') is still active. Please change it immediately for security.',
+    change_password: 'Change Password',
   },
   //  Console WebSocket fallback notices
   console: {
@@ -762,6 +780,20 @@ export const BUILTIN_FALLBACK_EN: LangData = {
       orphan_out_of_root: 'The specified directory is outside the servers root.',
       folder_path_escape: 'The uploaded path is invalid: {path}',
       folder_upload_expired: 'The folder upload session has expired.',
+      port_in_use: 'Port {port} is already in use',
+      forbidden_jvm_arg: 'Forbidden JVM argument detected for security reasons (-XX:OnError, -javaagent, -agentlib, etc.)',
+      dynmap_url_invalid: 'Map URL must be a valid http:// or https:// URL',
+    },
+    files: {
+      global_write_forbidden: 'Modifying, uploading, or deleting files in global root requires administrator privileges',
+    },
+    scheduler: {
+      script_admin_only: 'Registering, updating, or executing tasks running host OS scripts is restricted to administrators',
+      global_admin_only: 'Creating, updating, deleting, or executing global schedules is restricted to administrators',
+    },
+    players: {
+      invalid_player_name: 'Invalid player name. Please specify a valid username containing alphanumeric characters',
+      invalid_reason: 'Reason cannot contain newline characters',
     },
   },
   // Forecast card missing keys

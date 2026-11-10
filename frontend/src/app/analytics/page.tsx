@@ -25,7 +25,8 @@ import PlayerUniqueRepeatPanel from '@/components/metrics/PlayerUniqueRepeatPane
 import ComparePanel from '@/components/metrics/ComparePanel'
 //  欠測バッジの詳細モーダル
 import MissingDataDetailModal from '@/components/metrics/MissingDataDetailModal'
-// [第7回追加: 監査 / JVM Heap・GC / Tile Entity・チャンク表示
+// EN: JVM Heap, GC, Tile Entity, and chunk telemetry display panel.
+// JA: JVMヒープ、GC、Tile Entity、チャンク等の高度指標表示パネル。
 import JvmWorldPanel from '@/components/metrics/JvmWorldPanel'
 // エクスポート / ベースライン /
 // 容量予測 / 変更イベント / 保存済みビュー / レポートの統合コンポーネント
@@ -608,8 +609,8 @@ export default function AnalyticsPage() {
                   eventLabel={eventLabel}
                 />
 
-                {/* [第7回追加: 監査 / JVM Heap・GC / Tile Entity・チャンク。
-                    未設定・非対応時は値を捏造せず理由付きの未計測表示を行う。 */}
+                {/* EN: Advanced JVM Heap, GC, Tile Entity, and chunk telemetry panel.
+                    JA: JVMヒープ・GC・Tile Entity・チャンクの高度指標パネル（未計測時は理由表示）。 */}
                 <JvmWorldPanel data={metrics} caps={caps} t={t} />
 
                 {/* プレイヤー分析 */}

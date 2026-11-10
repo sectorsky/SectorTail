@@ -373,6 +373,13 @@ async def me(
     grant_list = await perms.list_active_grants(db, current_user)
     # グループ由来の個別権限も同梱する (ユーザー個別より優先度は低い)。
     group_grant_list = await perms.list_active_group_grants(db, current_user)
+    # EN: Detect whether default admin password is still active to advise immediate rotation.
+    # JA: 初期管理者パスワードがそのまま使用されているかを判定し、早期変更警告の対象とする。
+    default_password_active = False
+    if current_user.username == "admin":
+        from core.security import verify_password
+        default_password_active = verify_password("admin", current_user.hashed_password)
+
     return {
         "id": current_user.id,
         "username": current_user.username,
@@ -382,6 +389,7 @@ async def me(
         "status": "active" if current_user.is_active else "disabled",
         "permission_level": current_user.permission_level,
         "language_preference": current_user.language_preference or "",
+        "default_password_active": default_password_active,
         # EN: User MFA status and requirement flag / JA: ユーザーのMFA状態および必須フラグ
         "mfa_enabled": bool(getattr(current_user, "mfa_enabled", False)),
         "mfa_required": (

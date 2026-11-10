@@ -990,12 +990,9 @@ class DailyUUTrendItem(BaseModel):
 
 class PlayerAnalysisOut(BaseModel):
     """
-    EN: Privacy-preserving player analytics response with concurrency and playtime statistics.
-    JA: 同時接続数およびプレイ時間統計を含むプライバシー配慮型プレイヤー分析レスポンス。
+    EN: Privacy-preserving player analytics response aggregated via salted hashes without storing plaintext identifiers.
+    JA: 個人識別子を平文保存せずソルト付きハッシュで集計するプライバシー配慮型プレイヤー分析レスポンス。
     """
-
-    """[第3回追加 / 第8回拡張: 監査 F-17/F-42] プレイヤー分析。
-    個人識別子は平文で保存しない。管理者が同意した期間のみソルト付きハッシュで集計。"""
     model_config = ConfigDict(from_attributes=True)
     server_id: str
     since: datetime

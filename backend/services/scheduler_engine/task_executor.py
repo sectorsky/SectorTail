@@ -234,10 +234,9 @@ _MASK = "********"
 
 
 def _mask_result_detail(task: dict[str, Any], detail: dict[str, Any]) -> dict[str, Any]:
-    """ハンドラから返ってきた detail に対する最終ガード。
-
-    キー名ベースのマスキング + headers 内ヘッダーマスキング +
-    [修正] URL 値中の Discord Webhook や sensitive query も取り除く。
+    """
+    EN: Final masking guard on detail dictionaries returned by task handlers, sanitizing secrets and webhook URLs.
+    JA: タスクハンドラが返却した detail に対する機密情報・ヘッダー・Discord Webhook URL等のマスキングガード。
     """
     from .task_normalize import _DISCORD_WEBHOOK_URL_RE, is_sensitive_key  # 遅延 import
 

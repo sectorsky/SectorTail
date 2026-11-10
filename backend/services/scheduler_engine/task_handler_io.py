@@ -258,6 +258,15 @@ async def _h_webhook(ctx: TaskExecContext) -> TaskExecResult:
     url = str(params.get("url") or "").strip()
     if not url:
         return TaskExecResult(ok=False, message="url_required")
+
+    # EN: Protect local loopback, link-local, and private subnets against SSRF dispatch exploitation.
+    # JA: ループバックやプライベートIP宛てのSSRF不正送信を遮断するため、送信先URLを検証する。
+    from services.webhook_guard import validate_webhook_url
+
+    is_safe, reason = await validate_webhook_url(url, resolve_dns=True)
+    if not is_safe:
+        return TaskExecResult(ok=False, message=f"ssrf_rejected:{reason}")
+
     method = str(params.get("method") or "POST").upper().strip()
     content_type = str(params.get("content_type") or "application/json").strip()
     timeout = max(1, int(params.get("timeout_seconds") or 15))
@@ -300,6 +309,15 @@ async def _h_http_request(ctx: TaskExecContext) -> TaskExecResult:
     url = str(params.get("url") or "").strip()
     if not url:
         return TaskExecResult(ok=False, message="url_required")
+
+    # EN: Protect local loopback, link-local, and private subnets against SSRF dispatch exploitation.
+    # JA: ループバックやプライベートIP宛てのSSRF不正送信を遮断するため、送信先URLを検証する。
+    from services.webhook_guard import validate_webhook_url
+
+    is_safe, reason = await validate_webhook_url(url, resolve_dns=True)
+    if not is_safe:
+        return TaskExecResult(ok=False, message=f"ssrf_rejected:{reason}")
+
     method = str(params.get("method") or "GET").upper().strip()
     timeout = max(1, int(params.get("timeout_seconds") or 30))
 

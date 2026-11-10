@@ -1,24 +1,11 @@
 """
-スケジューラ「タスク」タブ拡張 — タスク配列の正規化と秘匿マスキング。
+EN: Scheduler task list normalization, validation, and secret masking pipeline.
+JA: スケジューラタスク配列の正規化、バリデーション、および秘匿情報のマスキング処理。
 
-責務:
-  - DB 保存上の `profile.tasks` (JSON 配列) を、共通メタ付きの新形式へ正規化する
-  - 旧形式 (フラットな {type, command, server_id, profile_id, seconds, message})
-    も受け取れる後方互換を保つ
-  - 実行時のログ / 通知 / 履歴に出してよい "安全表現" を生成する (秘匿マスキング)
-  - 旧 task_type 名 → 新 task_type 名のエイリアス解決
-
-[第2回拡張]
-  - HTTP / Webhook 系の headers / URL クエリ / body に対する自動マスキング
-  - show_when ベースの送信前 pruning
-
-[第3回拡張]
-  - Discord Webhook URL (キー名は "url" 系) は本来「secret」キー名規則に当たらない
-    が、Discord 送信タスク (discord_send) の場合は `webhook_url` を必ずマスク対象に。
-  - URL 値が `discord.com/api/webhooks/` または `discordapp.com/api/webhooks/`
-    を含むものは「URL そのものが秘匿」とみなして強制マスキング。
-  - 新値タイプ (embed_fields / discord_credential / scheduler_profile) の
-    pruning 動作を保証する。
+Responsibilities:
+  - Normalize stored task JSON arrays with standardized metadata and backward compatibility.
+  - Generate masked representations for safe emission to logs, notifications, and audit histories.
+  - Resolve legacy task type aliases and enforce conditional parameter pruning.
 """
 
 from __future__ import annotations
@@ -139,7 +126,8 @@ _SENSITIVE_KEY_RE = re.compile(
     re.IGNORECASE,
 )
 
-# [第3回] Discord Webhook URL のドメインパターン
+# EN: Regex pattern matching Discord webhook URLs for mandatory secret masking.
+# JA: 秘匿マスキング対象となる Discord Webhook URL のドメインパターン。
 _DISCORD_WEBHOOK_URL_RE = re.compile(
     r"https?://(?:[a-zA-Z0-9.-]+\.)?discord(?:app)?\.com/api/webhooks/",
     re.IGNORECASE,
@@ -182,13 +170,9 @@ def _mask_headers(headers: Any) -> Any:
 
 
 def mask_task_for_log(task: dict[str, Any]) -> dict[str, Any]:
-    """ログ / 通知 / 履歴に流す前に、秘匿フィールドを ***** で潰す。
-
-    [第3回追加]
-      ・discord_send タスクは webhook_url を必ず ***** にする
-        (secret_fields に明示登録済み)。
-      ・URL の値が Discord Webhook 風であれば、キー名が secret 系で無くとも
-        強制マスキング (例: raw_payload_json 内の url など)。
+    """
+    EN: Mask confidential task parameter fields (credentials, webhook URLs, tokens) with asterisks.
+    JA: ログや履歴への記録前にタスク設定内の機密フィールド（認証情報、Webhook URL、トークン）をマスクする。
     """
     if not isinstance(task, dict):
         return {}
@@ -234,13 +218,15 @@ def mask_task_for_log(task: dict[str, Any]) -> dict[str, Any]:
             except Exception:  # noqa: BLE001
                 pass
 
-    # 5. [第3回] Discord webhook URL を含むあらゆる string キーを強制マスキング
+    # 5. EN: Force masking for any string value matching Discord webhook URL formats.
+    #    JA: Discord Webhook URL 形式に一致するあらゆる文字列フィールドを強制マスキング。
     for key in list(params.keys()):
         val = params.get(key)
         if isinstance(val, str) and _looks_like_discord_webhook_url(val):
             params[key] = _MASK
 
-    # 6. [第3回] raw_payload_json 中の Webhook URL を簡易マスキング
+    # 6. EN: Mask webhook URLs inside raw payload JSON strings.
+    #    JA: raw_payload_json 内部の Webhook URL を伏字化。
     rpj = params.get("raw_payload_json")
     if isinstance(rpj, str) and _looks_like_discord_webhook_url(rpj):
         params["raw_payload_json"] = _DISCORD_WEBHOOK_URL_RE.sub(
@@ -327,14 +313,8 @@ def validate_task(task: dict[str, Any]) -> tuple[bool, str | None]:
                     continue
                 return False, f"{field['name']} is required"
 
-    # [第3回] discord_send の追加バリデーション:
-    #   - Webhook方式は webhook_credential_id か webhook_url のいずれかが必要
-    #   - Bot方式は bot_credential_id 必須 + チャンネルID は資格情報セット側か
-    #     params 側のどちらかに必要 (両方欠ければ NG)
-    #   ※ 資格情報セット側の値 (default_channel_id) はバックエンドのハンドラ実行時に
-    #     解決するため、保存時バリデーションではフォーマットレベル + params.channel_id
-    #     の有無のみ確認する。実行時に「資格情報セット側にも params 側にも無い」場合は
-    #     ハンドラ側で改めて NG にする (task_handler_discord._exec_bot 参照)。
+    # EN: Additional validation for discord_send tasks (ensuring credential ID or direct URL).
+    # JA: discord_send タスクの追加検証（資格情報IDまたは直接Webhook URLの存在確認）。
     if task_type == "discord_send":
         mode = str(params.get("mode") or "webhook").lower()
         if mode == "webhook":

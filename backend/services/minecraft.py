@@ -429,10 +429,17 @@ class MinecraftProcess:
             logger.error(f"Auto-restart error for {self.server_id}: {exc}")
 
     async def send_command(self, command: str) -> bool:
+        """
+        EN: Send server command to process standard input stream stripping embedded newlines.
+        JA: 改行文字を単一スペースへ置換してコマンドインジェクションを防止し、標準入力へ送信する。
+        """
         if not self.process or self.process.stdin is None:
             return False
+        safe_command = (command or "").replace("\r", " ").replace("\n", " ").strip()
+        if not safe_command:
+            return False
         try:
-            self.process.stdin.write((command + "\n").encode())
+            self.process.stdin.write((safe_command + "\n").encode())
             await self.process.stdin.drain()
             return True
         except Exception as e:  # noqa: BLE001
@@ -659,10 +666,17 @@ class BedrockProcess(MinecraftProcess):
             return False
 
     async def send_command(self, command: str) -> bool:
+        """
+        EN: Send server command to Bedrock process standard input stripping embedded newlines.
+        JA: 改行文字を単一スペースへ置換してコマンドインジェクションを防止し、標準入力へ送信する。
+        """
         if not self.process or self.process.stdin is None:
             return False
+        safe_command = (command or "").replace("\r", " ").replace("\n", " ").strip()
+        if not safe_command:
+            return False
         try:
-            self.process.stdin.write((command + "\n").encode())
+            self.process.stdin.write((safe_command + "\n").encode())
             await self.process.stdin.drain()
             return True
         except Exception as e:  # noqa: BLE001

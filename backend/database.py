@@ -316,16 +316,17 @@ async def init_db():
 
 async def create_default_admin():
     """
-    EN: Seed default administrator user if no admin user is present.
-    JA: 管理者ユーザーが存在しない場合に初期管理者をシード投入する。
+    EN: Seed default administrator user if no admin user is present and verify password posture.
+    JA: 管理者ユーザーが存在しない場合に初期管理者をシード投入し、パスワードの安全性を確認する。
     """
-    from core.security import hash_password
+    from core.security import hash_password, verify_password
     from models import User
     from sqlalchemy import select
 
     async with AsyncSessionLocal() as db:
         result = await db.execute(select(User).where(User.username == "admin"))
-        if result.scalar_one_or_none() is None:
+        admin = result.scalar_one_or_none()
+        if admin is None:
             admin = User(
                 username="admin",
                 hashed_password=hash_password("admin"),
@@ -336,7 +337,16 @@ async def create_default_admin():
             )
             db.add(admin)
             await db.commit()
-            logger.info("Default admin user created (admin/admin)")
+            logger.warning(
+                "SECURITY WARNING: Default admin user created (admin/admin). "
+                "Change default password immediately!"
+            )
+        else:
+            if verify_password("admin", admin.hashed_password):
+                logger.warning(
+                    "SECURITY WARNING: Default admin password ('admin') is still active! "
+                    "Change it immediately via user settings."
+                )
 
 
 async def create_default_roles_and_permissions():

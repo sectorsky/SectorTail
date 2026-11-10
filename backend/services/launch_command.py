@@ -33,6 +33,27 @@ _PROXY_TYPES = {
 # (services/minecraft.py:FabricProcess._clean_jvm_args と整合)
 _META_PREFIXES = ("fabric_loader=", "fabric_installer=", "bedrock_manual_url=")
 
+# EN: Dangerous JVM arguments capable of loading arbitrary native code or executing OS commands.
+# JA: 任意のネイティブコード読み込みやOSコマンド実行を引き起こす危険なJVM引数プレフィックス。
+FORBIDDEN_JVM_ARG_PREFIXES = (
+    "-xx:onerror=",
+    "-xx:onoutofmemoryerror=",
+    "-javaagent:",
+    "-agentlib:",
+    "-agentpath:",
+    "-xrun",
+    "-djava.library.path=",
+)
+
+
+def _is_safe_jvm_token(token: str) -> bool:
+    low = token.lower()
+    if any(low.startswith(p) for p in FORBIDDEN_JVM_ARG_PREFIXES):
+        return False
+    if any(token.startswith(p) for p in _META_PREFIXES):
+        return False
+    return True
+
 
 def _is_bedrock(server_type: str | None) -> bool:
     return (server_type or "").strip().lower() in _BEDROCK_TYPES
@@ -63,8 +84,8 @@ def _normalize_launch_file(server_type: str, launch_file: str | None) -> str:
 
 def _split_jvm_args(jvm_args: str | None) -> List[str]:
     """
-    EN: Tokenize raw JVM argument string into argument list handling quoted substrings.
-    JA: クォート文字列を適切に処理しながら JVM 引数文字列をトークンリストへ分割する。
+    EN: Tokenize raw JVM argument string into argument list handling quoted substrings and filtering unsafe options.
+    JA: クォート文字列を適切に処理しながら危険な引数を除去して JVM 引数文字列をトークンリストへ分割する。
     """
     if not jvm_args:
         return []
@@ -73,7 +94,7 @@ def _split_jvm_args(jvm_args: str | None) -> List[str]:
     except ValueError:
         # 引用符が閉じていない等の場合は素朴に split
         tokens = jvm_args.split()
-    return [t for t in tokens if not any(t.startswith(p) for p in _META_PREFIXES)]
+    return [t for t in tokens if _is_safe_jvm_token(t)]
 
 
 # ---------------------------------------------------------------------------

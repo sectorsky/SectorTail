@@ -50,7 +50,8 @@ export function useSchedulerProfileForm(profile: any, serverId?: string) {
   const [definitions, setDefinitions] = useState<SchedulerDefinitions | null>(null)
   const [defsError, setDefsError] = useState<string | null>(null)
 
-  // [第3回] 追加データ
+  // EN: State for auxiliary selector data (Discord credentials, scheduler profiles).
+  // JA: 補助セレクター用データ（Discord資格情報セット、スケジューラープロファイル）の状態。
   const [credentials, setCredentials] = useState<DiscordCredentialSetSafe[]>([])
   const [schedulerProfiles, setSchedulerProfiles] = useState<SchedulerProfileLite[]>([])
 
@@ -86,7 +87,8 @@ export function useSchedulerProfileForm(profile: any, serverId?: string) {
     }
   }, [])
 
-  // [第3回] Discord 資格情報セット fetch
+  // EN: Fetch Discord credential sets available for task configuration.
+  // JA: タスク設定で利用可能な Discord 資格情報セットを取得する。
   useEffect(() => {
     let cancelled = false
     const run = async () => {
@@ -108,7 +110,8 @@ export function useSchedulerProfileForm(profile: any, serverId?: string) {
     }
   }, [serverId])
 
-  // [第3回] スケジューラープロファイル fetch (target_profile_id 選択肢)
+  // EN: Fetch scheduler profiles for target_profile_id dropdown options.
+  // JA: target_profile_id 選択肢用のスケジューラープロファイルを取得する。
   useEffect(() => {
     let cancelled = false
     const run = async () => {

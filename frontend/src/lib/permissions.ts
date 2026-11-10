@@ -113,7 +113,7 @@ export const PERM = {
   /**  サーバー単位の Discord Bot 連携の設定 / テスト送信 */
   DISCORD_MANAGE: 'server.discord.manage',
 
-  // ── [第4回追加: 監査 ] アラート運用権限 ──────────────────
+  // ── アラート運用権限 / Alert Operation Permissions ──────────────────
   /** アラート運用画面の表示 */
   MENU_ALERTS_READ: 'menu.alerts.read',
   /** アラートルールの閲覧 */
@@ -205,7 +205,8 @@ export const SERVER_SCOPED_PERMISSION_KEYS: ReadonlySet<string> = new Set([
   'server.metrics.read',
   //  バックエンド permission_service.SERVER_SCOPED_PERMISSION_KEYS と 1:1 対応
   'server.discord.manage',
-  // [第4回追加: 監査 ] 承認済み自動対応の実行は対象サーバー単位で評価する。
+  // EN: Executing approved automatic actions is evaluated per target server.
+  // JA: 承認済み自動対応の実行は対象サーバー単位で評価する。
   'alert.action.execute',
 ])
 

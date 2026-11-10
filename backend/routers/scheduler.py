@@ -39,7 +39,10 @@ from services.scheduler_engine.task_definitions import (
     get_all_tasks,
     get_task_categories,
 )
-from services.scheduler_engine.task_normalize import DEFAULT_META as TASK_DEFAULT_META
+from services.scheduler_engine.task_normalize import (
+    DEFAULT_META as TASK_DEFAULT_META,
+    parse_tasks_field,
+)
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -113,6 +116,18 @@ async def _resolve_profile(db: AsyncSession, profile_id: str) -> SchedulerProfil
     return profile
 
 
+def _check_script_task_permission(current_user, tasks_raw: Any, server_id: Optional[str] = None) -> None:
+    """
+    EN: Restrict registration and execution of host OS script tasks to administrators.
+    JA: ホスト OS スクリプトを実行するタスクの登録・編集・実行を管理者ロールのみに限定する。
+    """
+    if getattr(current_user, "role", "user") == "admin":
+        return
+    parsed_tasks = parse_tasks_field(tasks_raw, server_id)
+    if any(t.get("task_type") == "script" for t in parsed_tasks):
+        raise HTTPException(403, detail="i18n:api.scheduler.script_admin_only")
+
+
 @router.post("/profiles", response_model=SchedulerProfileOut)
 async def create_profile(
     *, payload: SchedulerProfileCreate,
@@ -130,7 +145,9 @@ async def create_profile(
     if server_id:
         await _require_sched_perm(db, current_user, server_id, "server.scheduler.write")
     else:
-        await _require_global_perm(db, current_user, "menu.scheduler.read")
+        if getattr(current_user, "role", "user") != "admin":
+            raise HTTPException(403, detail="i18n:api.scheduler.global_admin_only")
+    _check_script_task_permission(current_user, payload.tasks, server_id)
     profile = SchedulerProfile(**payload.model_dump(), server_id=server_id)
     db.add(profile)
     await db.commit()
@@ -157,7 +174,9 @@ async def update_profile(
     if profile.server_id:
         await _require_sched_perm(db, current_user, profile.server_id, "server.scheduler.write")
     else:
-        await _require_global_perm(db, current_user, "menu.scheduler.read")
+        if getattr(current_user, "role", "user") != "admin":
+            raise HTTPException(403, detail="i18n:api.scheduler.global_admin_only")
+    _check_script_task_permission(current_user, payload.tasks, profile.server_id)
     for k, v in payload.model_dump().items():
         setattr(profile, k, v)
     await db.commit()
@@ -183,7 +202,8 @@ async def delete_profile(
     if profile.server_id:
         await _require_sched_perm(db, current_user, profile.server_id, "server.scheduler.write")
     else:
-        await _require_global_perm(db, current_user, "menu.scheduler.read")
+        if getattr(current_user, "role", "user") != "admin":
+            raise HTTPException(403, detail="i18n:api.scheduler.global_admin_only")
     await db.delete(profile)
     await db.commit()
     await request.app.state.scheduler.reload_from_db()
@@ -207,7 +227,8 @@ async def toggle_profile(
     if profile.server_id:
         await _require_sched_perm(db, current_user, profile.server_id, "server.scheduler.write")
     else:
-        await _require_global_perm(db, current_user, "menu.scheduler.read")
+        if getattr(current_user, "role", "user") != "admin":
+            raise HTTPException(403, detail="i18n:api.scheduler.global_admin_only")
     profile.is_enabled = not profile.is_enabled
     await db.commit()
     await request.app.state.scheduler.reload_from_db()
@@ -231,7 +252,9 @@ async def run_now(
     if profile.server_id:
         await _require_sched_perm(db, current_user, profile.server_id, "server.scheduler.execute")
     else:
-        await _require_global_perm(db, current_user, "menu.scheduler.read")
+        if getattr(current_user, "role", "user") != "admin":
+            raise HTTPException(403, detail="i18n:api.scheduler.global_admin_only")
+    _check_script_task_permission(current_user, profile.tasks, profile.server_id)
     await request.app.state.scheduler.run_now(profile_id)
     return {"message": "queued"}
 

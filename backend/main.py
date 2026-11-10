@@ -304,6 +304,20 @@ app.add_middleware(
     trusted_hosts=_proxy_trusted_hosts or ["127.0.0.1", "::1"],
 )
 
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    """
+    EN: Attach defense-in-depth HTTP security headers to all outbound responses.
+    JA: すべてのレスポンスに多層防御用の HTTP セキュリティヘッダーを付与する。
+    """
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=()"
+    return response
+
 app.include_router(auth.router, prefix="/api/auth", tags=["auth"])
 # EN: Mount users_me_router before users.router to avoid path matching shadowing.
 # JA: users_me_router は users.router より先に登録する (先勝ちマッチ回避)。

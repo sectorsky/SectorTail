@@ -313,7 +313,7 @@ def test_collection_delay_maps_to_duration_ms():
     assert res["current_value"] == 9000.0
 
 
-# ── [第8回追加: ] 統計的異常検知 (Zスコア / スパイク) ───────────
+# ── 統計的異常検知 (Zスコア / スパイク) / Statistical Anomaly Detection (Z-score / Spike) ───────────
 def test_statistical_anomaly_zscore_evaluation():
     """
     EN: Verify that statistical z-score anomaly evaluation triggers on sharp metric spikes.

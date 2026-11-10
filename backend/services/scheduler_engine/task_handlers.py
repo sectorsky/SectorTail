@@ -323,27 +323,3 @@ async def _h_script(ctx: TaskExecContext) -> TaskExecResult:
         )
     except Exception as exc:  # noqa: BLE001
         return TaskExecResult(ok=False, message=f"script_failed:{exc}")
-
-
-# ---------------------------------------------------------------------------
-# placeholder ハンドラ
-# ---------------------------------------------------------------------------
-# [第3回] discord_send / schedule_enable / schedule_disable は本実装済み。
-# 残る placeholder はもう無いが、構造を維持して将来の追加に備える。
-_PENDING_TASKS: tuple[str, ...] = ()
-
-
-def _make_pending_handler(name: str) -> TaskHandler:
-    async def _pending(ctx: TaskExecContext) -> TaskExecResult:
-        logger.info("Task '%s' is pending future implementation; skipping.", name)
-        return TaskExecResult(
-            ok=True,
-            skipped=True,
-            message=f"pending_implementation:{name}",
-        )
-
-    return _pending
-
-
-for _name in _PENDING_TASKS:
-    _REGISTRY.setdefault(_name, _make_pending_handler(_name))

@@ -225,8 +225,8 @@ export function buildFolderManifest(entries: FolderEntry[]): FolderManifest {
 
 async function sha256Hex(buf: ArrayBuffer): Promise<string> {
   if (typeof crypto === 'undefined' || !crypto.subtle) {
-    // [Fix] HTTP 環境 (LAN IP直打ち等) では Web Crypto API が無効化されるため、
-    // ハッシュ計算をスキップして空文字列を返す (バックエンド側で空の場合はハッシュ検証をスキップする仕様)。
+    // EN: Return empty string when Web Crypto API is unavailable in non-secure HTTP contexts.
+    // JA: 非セキュアな HTTP 環境等で Web Crypto API が使用できない場合、空文字列を返してバックエンド側の検証に委ねる。
     return ''
   }
   const digest = await crypto.subtle.digest('SHA-256', buf)

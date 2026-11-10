@@ -670,14 +670,16 @@ export const metricsApi = {
   // プレイヤー分析
   playerAnalysis: (serverId: string, params: Record<string, string | number>) =>
     api.get(`/metrics/${serverId}/player-analysis`, { params }),
-  // [第8回追加: 監査 / プレイヤー詳細分析 設定・ソルト管理
+  // EN: Player detail analysis settings and salt rotation management.
+  // JA: プレイヤー詳細分析の設定およびソルト更新管理。
   playerAnalysisSettings: (serverId: string) =>
     api.get(`/metrics/${serverId}/player-analysis/settings`),
   updatePlayerAnalysisSettings: (serverId: string, data: { enabled: boolean }) =>
     api.post(`/metrics/${serverId}/player-analysis/settings`, data),
   rotatePlayerSalt: (serverId: string) =>
     api.post(`/metrics/${serverId}/player-analysis/rotate-salt`),
-  // [第8回追加: 監査  組織横断メトリクスサマリー
+  // EN: Cross-organization summary metrics aggregation.
+  // JA: 組織横断メトリクスサマリー集計。
   organizationSummary: () =>
     api.get('/metrics/organization/summary'),
   // 曜日×時間ヒートマップ
@@ -713,12 +715,14 @@ export const metricsApi = {
   //  日次 / 週次レポート PDF (ネイティブ PDF バイナリ Blob)
   reportPdf: (serverId: string, params: Record<string, string | number>) =>
     api.get(`/metrics/${serverId}/report`, { params: { ...params, format: 'pdf' }, responseType: 'blob', timeout: 120000 }),
-  // [第6回追加: 最終品質仕上げ / 指示1] 組織横断サマリー (権限スコープ済み。
-  // 権限の無いサーバーはバックエンドが一覧から除外する)
+  // EN: Organization-wide summary metrics scoped by effective user permissions.
+  // JA: 権限スコープが適用された組織横断メトリクスサマリー。
   orgSummary: () => api.get('/metrics/org/summary'),
-  // [第6回追加: 指示4] 保持ポリシーと「いつ何が削除されるか」のプレビュー
+  // EN: Retention policy and deletion preview for collected time-series metrics.
+  // JA: 収集された時系列メトリクスの保持ポリシーおよび削除プレビュー。
   retentionPolicy: () => api.get('/metrics/retention/policy'),
-  // [第6回追加: 指示3] 個人情報方針の機械可読な記述
+  // EN: Machine-readable privacy policy and data governance statement.
+  // JA: 個人情報保護方針およびデータガバナンス方針の機械可読記述。
   privacyPolicy: (lang?: string) =>
     api.get('/metrics/privacy/policy', { params: lang ? { lang } : {} }),
 }
@@ -1017,16 +1021,6 @@ export const languageApi = {
   upload: (file: File) => { const form = new FormData(); form.append('file', file); return api.post('/i18n/upload', form, { headers: { 'Content-Type': 'multipart/form-data' } }) },
   download: (code: string) => api.get(`/i18n/${code}/download`, { responseType: 'blob' }),
   remove: (code: string) => api.delete(`/i18n/${code}`),
-}
-export const modsApi = {
-  modrinthSearch: (query: string, params: any = {}) => api.get('/mods/modrinth/search', { params: { query, ...params } }),
-  modrinthVersions: (projectId: string, gameVersion = '') => api.get(`/mods/modrinth/${projectId}/versions`, { params: gameVersion ? { game_version: gameVersion } : {} }),
-  modrinthInstall: (serverId: string, fileUrl: string, filename: string) => api.post(`/mods/modrinth/${serverId}/install`, { file_url: fileUrl, filename }),
-  curseforgeSearch: (query: string, params: any = {}) => api.get('/mods/curseforge/search', { params: { query, ...params } }),
-  curseforgeFiles: (modId: number, gameVersion = '') => api.get(`/mods/curseforge/${modId}/files`, { params: gameVersion ? { game_version: gameVersion } : {} }),
-  //  CurseForge 専用インストールエンドポイント
-  // (従来は Modrinth 用を流用していたため分離)。
-  curseforgeInstall: (serverId: string, fileUrl: string, filename: string) => api.post(`/mods/curseforge/${serverId}/install`, { file_url: fileUrl, filename }),
 }
 
 export const notificationApi = {

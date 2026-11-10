@@ -28,12 +28,10 @@ export type TaskFieldType =
   | 'backup_profile'
   | 'server'
   | 'textarea'
-  // 第2回追加
   | 'datetime'
   | 'time'
   | 'weekdays'
   | 'headers'
-  // 第3回追加
   | 'discord_credential'
   | 'scheduler_profile'
   | 'embed_fields'

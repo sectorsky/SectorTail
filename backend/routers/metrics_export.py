@@ -185,12 +185,13 @@ async def export_metrics(
 
     tracker = ExportTracker(max_rows, timeout_s).start()
 
-    # [第6回追加: 指示5] 同時エクスポート数の上限 (バックプレッシャー)。
-    # 上限超過は 429 で即時拒否し、メトリクス収集の DB/メモリを保護する。
+    # EN: Enforce concurrent export upper limit to prevent DB/memory exhaustion under load.
+    # JA: 同時エクスポート数の上限を適用し、高負荷時のDBおよびメモリ枯渇を防止する（429拒否）。
     max_concurrent = await get_app_setting_int("metrics_export_max_concurrent", DEFAULT_MAX_CONCURRENT)
     if not export_concurrency.try_acquire(max_concurrent):
         raise HTTPException(status_code=429, detail="i18n:metrics.export_busy")
-    # ストリーミング完了 (または途中切断) 時に必ずスロットを解放する。
+    # EN: Ensure the slot is unconditionally released when streaming finishes or aborts.
+    # JA: ストリーミング完了または切断時に必ずエクスポートスロットを解放する。
     release_bg = BackgroundTask(export_concurrency.release)
 
     async def _row_source():

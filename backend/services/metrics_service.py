@@ -75,7 +75,8 @@ async def resolve_rcon_config(server_dir: str, server=None):
     if not enabled:
         return None
 
-    # [spec] DB 値優先 (server 指定時)
+    # EN: Prioritize server DB record values when resolving RCON settings.
+    # JA: RCON設定の解決において、サーバーDBレコードの値を優先する。
     if server is not None:
         from services.server_properties import read_rcon_config_from_server
 
@@ -187,7 +188,8 @@ class MetricsCollector:
                         retry_max=retry_max,
                         backoff_ms=backoff_ms,
                         world_every=world_every,
-                        # [spec] RCON 解決の DB 優先化のためサーバーレコードを渡す
+                        # EN: Pass server record to prioritize DB RCON settings.
+                        # JA: DB上のRCON設定を優先解決するためサーバーレコードを渡す。
                         server=server,
                     )
                 except Exception as exc:  # noqa: BLE001
@@ -316,11 +318,8 @@ class MetricsCollector:
             # ワールド指標は間引き実行 (負荷軽減)。
             counter = self._world_counters.get(server_id, 0) + 1
             self._world_counters[server_id] = counter
-            #  RCON 連携設定を解決し、拡張ワールドプローブで
-            # Tile Entity / チャンク / ロード時間の取得を試みる。
-            # [spec] DB 値 (rcon_enabled / rcon_port / rcon_password) を優先し、
-            # 未設定時のみ server.properties へフォールバックする。
-            # 未設定時は値を捏造せず not_supported + 理由コードで記録する。
+            # EN: Prioritize DB settings (rcon_enabled / rcon_port / rcon_password) falling back to server.properties.
+            # JA: DB設定を優先し、未設定時のみ server.properties へフォールバックして取得を試みる。
             rcon_cfg = await resolve_rcon_config(server_dir or "", server=server)
             if (counter - 1) % world_every == 0:
                 (
@@ -333,11 +332,8 @@ class MetricsCollector:
                 ) = await probe.probe_world_metrics_ex(proc, timeout=sample_timeout, rcon=rcon_cfg)
                 world_size_mb = await probe_world_size_mb(server_dir or None)
 
-            #  JVM Heap / GC 指標。
-            # JMX (Jolokia / Prometheus) が設定済みなら従来経路を優先する。
-            # 未設定時は [spec] ローカル計測 (jcmd) をデフォルト経路として試みる
-            # (ゼロコンフィグ)。Bedrock / プロセス未稼働 / jcmd 不在は従来通り
-            # not_supported + 理由コードで記録する (値は捏造しない)。
+            # EN: JVM Heap and GC telemetry via JMX, or zero-config local jcmd probe fallback when unconfigured.
+            # JA: JMX設定時はJMX経由、未設定時はゼロコンフィグのローカルjcmdプローブでヒープ・GC指標を取得する。
             jmx_url = await resolve_jmx_url(server_id)
             if jmx_url:
                 (
@@ -348,9 +344,8 @@ class MetricsCollector:
                     jvm_error_code,
                 ) = await probe_jvm_metrics(jmx_url, timeout=sample_timeout)
             else:
-                # [spec] ローカル計測フォールバック (jcmd)。
-                # Bedrock は JVM を持たないため対象外。プロセス稼働中かつ
-                # java_path が解決できる場合のみ試みる。
+                # EN: Local JVM measurement probe fallback (jcmd) for active Java processes.
+                # JA: 稼働中Javaプロセスに対するローカル計測（jcmd）フォールバック。
                 _is_bedrock = (server_type or "").lower() == "bedrock"
                 _proc_running = proc is not None and getattr(proc, "status", "") == "running"
                 _pid = getattr(proc, "pid", None) if _proc_running else None

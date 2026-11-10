@@ -33,9 +33,13 @@ async def _check_file_perm(db, current_user, server_id: str, key: str) -> None:
     if getattr(current_user, "role", "user") == "admin":
         return
     if server_id == "global":
-        if not await perms.user_has_permission(db, current_user, "menu.files.read"):
-            raise HTTPException(403, detail="i18n:auth.permission_required?key=menu.files.read")
-        return
+        if key == "server.file.read":
+            if not await perms.user_has_permission(db, current_user, "menu.files.read"):
+                raise HTTPException(403, detail="i18n:auth.permission_required?key=menu.files.read")
+            return
+        # EN: Modifying or deleting files in global root requires administrator role.
+        # JA: グローバルルート配下でのファイル変更・削除・作成操作は管理者ロールを必須とする。
+        raise HTTPException(403, detail="i18n:api.files.global_write_forbidden")
     # EN: Evaluate synthesized server permissions including granular denials, group roles, and server scope.
     # JA: 個別拒否・許可、グループ権限、ロールとサーバースコープを合成してサーバー権限を評価する。
     if not await perms.user_has_server_permission(db, current_user, key, server_id):
@@ -223,9 +227,11 @@ async def upload_file(
     # JA: ディレクトリ構造アップロード時は filename に相対パスが含まれるため safe_path で結合する。
     safe = file_service.safe_path(base, os.path.join(path, file.filename))
     os.makedirs(os.path.dirname(safe), exist_ok=True)
-    content = await file.read()
+    # EN: Stream file chunks directly to disk to prevent RAM exhaustion on large transfers.
+    # JA: 大容量ファイル転送時のメモリ枯渇を防止するため、チャンク単位でディスクへストリーム書き込みを行う。
     with open(safe, "wb") as f:
-        f.write(content)
+        while chunk := await file.read(1024 * 1024):
+            f.write(chunk)
     await _emit_file_notification(
         db,
         server_id=server_id,

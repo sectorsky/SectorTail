@@ -151,9 +151,8 @@ export default function TaskDynamicForm({
     [task, credentials, t],
   )
 
-  // [第3回修正] 資格情報セット側に default_channel_id があるなら、
-  // タスク側 params.channel_id に古い値が残っていてもクリアする (実行時の
-  // 二重指定を防ぐ)。逆に inherited → manual に切り替わった瞬間は値を維持する。
+  // EN: Clear params.channel_id when credential set supplies default_channel_id to prevent conflicting specifications.
+  // JA: 資格情報セットに default_channel_id が設定されている場合は、二重指定を防ぐためタスク側の channel_id をクリアする。
   const lastInheritedRef = useRef<boolean>(false)
   useEffect(() => {
     if (definition.task_type !== 'discord_send') return

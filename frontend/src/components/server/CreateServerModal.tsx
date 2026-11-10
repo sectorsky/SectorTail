@@ -42,6 +42,8 @@ export default function CreateServerModal({ onClose, onCreated }: CreateServerMo
     port: '',
     port_secondary: '',
     motd: t('servers.default_motd'),
+    auto_start_on_boot: false,
+    auto_restart_on_crash: false,
     auto_restart: false,
   }))
   const [javaManuallySelected, setJavaManuallySelected] = useState(false)

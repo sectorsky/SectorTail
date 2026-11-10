@@ -47,7 +47,8 @@ ERR_MEASURE_FAILED = "measure_failed"
 ERR_JMX_NOT_CONFIGURED = "jmx_not_configured"  # JMX 連携が無効・未設定
 ERR_JMX_HOST_NOT_ALLOWED = "jmx_host_not_allowed"  # SSRF 防止: localhost 以外を拒否
 ERR_RCON_NOT_CONFIGURED = "rcon_not_configured"  # RCON が無効・未設定
-# [spec] JMX 未設定時のローカル計測 (jcmd) が利用できない環境 (Termux 等)。
+# EN: Local JVM measurement tool (jcmd) is unavailable in environments like Termux without full JDK.
+# JA: JMX未設定時のローカル計測（jcmd）が利用できない環境（Termux等）。
 ERR_JCMD_UNAVAILABLE = "jcmd_unavailable"
 ERR_CONNECTION_FAILED = "connection_failed"  # 連携先への TCP 接続失敗
 ERR_AUTH_FAILED = "auth_failed"  # RCON 認証失敗
@@ -77,7 +78,8 @@ SAFE_ERROR_MESSAGES = {
     ERR_JMX_NOT_CONFIGURED: "jmx integration is not configured",
     ERR_JMX_HOST_NOT_ALLOWED: "jmx endpoint must be on localhost",
     ERR_RCON_NOT_CONFIGURED: "rcon is not configured for this server",
-    # [spec] jcmd が見つからない環境 (Termux の openjdk パッケージ等)。
+    # EN: jcmd executable is not found in the environment.
+    # JA: jcmd 実行ファイルが環境内に見つからない。
     ERR_JCMD_UNAVAILABLE: "the local JVM measurement tool (jcmd) is not available",
     ERR_CONNECTION_FAILED: "could not connect to the integration endpoint",
     ERR_AUTH_FAILED: "integration authentication failed",
@@ -552,10 +554,9 @@ def parse_prometheus_jvm(text: str) -> Dict[str, Optional[float]]:
     }
 
 
-# ── [spec] jcmd ローカル計測プローブ ──────────────────────────
-# JMX (Jolokia / Prometheus) 未設定時のデフォルト経路として、
-# SectorTail が spawn した管理対象 JVM に対して jcmd <pid> PerfCounter.print
-# を実行し、ヒープ使用量 / ヒープ最大 / GC 累積時間をパースする。
+# ── jcmd ローカル計測プローブ / jcmd Local JVM Telemetry Probe ──────────────────────────
+# EN: Zero-config fallback to query running JVM via jcmd <pid> PerfCounter.print for heap and GC metrics.
+# JA: JMX未設定時のゼロコンフィグ計測として、起動中のJVMに対して jcmd <pid> PerfCounter.print を実行しヒープとGC情報を取得する。
 # 追加インストール・ポート開放・認証設定は一切不要 (ゼロコンフィグ)。
 # 実行は読み取り専用 (PerfCounter.print) のみ許可し、他サブコマンドは使わない。
 
@@ -1006,11 +1007,8 @@ def edition_capabilities(
         }
 
     plugin_note = "requires_spark_plugin" if rcon_configured else None
-    # [spec] RCON をサポートしないエディション (Bedrock 等) の判定。
-    # 将来のエディション追加に備え集合で管理する。
-    # 非対応エディションでは RCON 依存指標の理由コードを "rcon_not_configured"
-    # ではなく "edition_not_supported" で返す (Bedrock には RCON 自体が存在せず、
-    # 「RCON が未設定です」という案内は誤導となるため)。
+    # EN: For editions lacking RCON entirely (such as Bedrock), mark capability as edition_not_supported.
+    # JA: Bedrock等のRCON非対応エディションでは理由コードを rcon_not_configured ではなく edition_not_supported とする。
     rcon_capable = st not in ("bedrock", *_PROXY_EDITIONS)
     rcon_reason = "rcon_not_configured" if rcon_capable else "edition_not_supported"
     rcon_note = plugin_note if rcon_capable else None
@@ -1044,9 +1042,8 @@ def edition_capabilities(
                 reason=(jvm_local_reason or "jmx_not_configured"),
                 note="local_jcmd" if (jvm_local_available and not jmx_configured) else None,
             ),
-            #  Tile Entity / チャンク / ロード時間は
-            # RCON + 計測プラグイン連携経由 (未設定なら理由コードを返す)。
-            # [spec] Bedrock 等の RCON 非対応エディションは edition_not_supported。
+            # EN: Tile entities, chunks, and world load times collected via RCON + plugin integration.
+            # JA: Tile Entity・チャンク・ロード時間は RCON + 計測プラグイン経由で取得（非対応エディションは edition_not_supported）。
             "tile_entity_count": _cap(rcon_capable and rcon_configured, reason=rcon_reason, note=rcon_note),
             "loaded_chunks_count": _cap(rcon_capable and rcon_configured, reason=rcon_reason, note=rcon_note),
             "world_load_time": _cap(rcon_capable and rcon_configured, reason=rcon_reason, note=rcon_note),
@@ -1058,7 +1055,8 @@ def edition_capabilities(
             "console": _cap(True),
             "rcon": _cap(rcon_capable and rcon_configured, reason=rcon_reason),
             "jmx": _cap(jmx_configured, reason="jmx_not_configured"),
-            # [spec] ローカル計測 (jcmd) 連携の対応状態を追加 (既存キーは不変更)。
+            # EN: Local JVM measurement (jcmd) capability status.
+            # JA: ローカル計測（jcmd）連携の対応状態。
             "jcmd": _cap(
                 jvm_local_available,
                 reason=(jvm_local_reason or "jcmd_unavailable"),

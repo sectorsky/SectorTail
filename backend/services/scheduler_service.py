@@ -35,31 +35,21 @@ from services.scheduler_engine.server_status_bridge import (
 )
 from services.scheduler_engine.task_executor import run_profile_tasks
 
-# [Termux修正] タイムゾーン解決の共通ヘルパー。
-# Android (Termux) にはシステム tzdata が無く ZoneInfo が常に失敗するため、
-# pytz (tzdata 内蔵) → UTC の順でフォールバックする。
-# Windows / Ubuntu では従来どおり zoneinfo が解決されるため挙動は不変。
+# EN: Shared timezone resolution helper supporting environments without system tzdata (such as Android/Termux).
+# JA: システムtzdataが存在しない環境（Android/Termux等）でも動作するタイムゾーン解決ヘルパー。
 from services.scheduler_engine.timezone_resolver import resolve_tz
 
 logger = get_logger("tasks.scheduler")
 
-# [修正] schedule_enable / schedule_disable タスクハンドラが FastAPI Request
-# 不在の状態でも reload_from_db を使えるように、シングルトン参照を提供する。
-# main.py が app.state.scheduler を作る際に同時にここにも出しておくと、
-# scheduler_engine.task_handler_schedule が safe に取り出せる。
+# EN: Global singleton reference enabling task handlers (such as schedule_enable/disable) to reload scheduler state.
+# JA: schedule_enable / schedule_disable 等のタスクハンドラから安全にリロードを行うためのシングルトン参照。
 _GLOBAL_SCHEDULER_REF: Optional["SchedulerService"] = None
 
 
 class SchedulerService:
     def __init__(self) -> None:
-        # [Termux修正] AsyncIOScheduler() の既定引数は内部で
-        # tzlocal.get_localzone() を呼ぶ。Android/Termux では /etc/localtime が
-        # 無いため zoneinfo.ZoneInfo("Asia/Tokyo") 等の解決に進み、
-        # tzdata 不在のまま ZoneInfoNotFoundError で起動失敗していた。
-        # 既定生成を試み、失敗した場合のみ timezone=UTC を明示して生成する
-        # (UTC の解決には tzdata が不要。apscheduler 内部の fixed-offset
-        # 実装で動作する)。Windows / Ubuntu では従来どおりローカル TZ が
-        # 使われるため互換性は完全に維持される。
+        # EN: Initialize AsyncIOScheduler falling back to UTC if localzone resolution fails (e.g. Android/Termux lacking tzdata).
+        # JA: AsyncIOScheduler を生成。Android/Termux 等で localzone 解決が失敗する場合は UTC 指定でフォールバック生成する。
         try:
             self.scheduler = AsyncIOScheduler()
         except Exception as exc:  # noqa: BLE001
@@ -157,12 +147,8 @@ class SchedulerService:
             if schedule.year and schedule.year != "*":
                 kwargs["year"] = schedule.year
             if schedule.timezone:
-                # [Termux修正] cron トリガー側にタイムゾーン指定がある場合、
-                # 文字列のまま渡すと CronTrigger 内部で zoneinfo 解決され、
-                # tzdata の無い Termux で同様に失敗する。
-                # resolve_tz() で pytz/UTC フォールバック付きの tzinfo に
-                # 変換してから渡す。Windows / Ubuntu では従来どおり
-                # zoneinfo が返るため挙動は不変。
+                # EN: Resolve timezone to tzinfo with pytz/UTC fallback for environments lacking system tzdata.
+                # JA: システムtzdataの無い環境でも CronTrigger が例外を出さないよう resolve_tz で tzinfo へ変換して渡す。
                 kwargs["timezone"] = resolve_tz(schedule.timezone)
             return CronTrigger(**kwargs)
         if schedule.kind == "interval":
@@ -256,8 +242,8 @@ class SchedulerService:
                     if blocked:
                         await self._record_suppression(profile, blocked, server_id=server_id)
                         continue
-                    # [修正] APScheduler 起動 は "normal"、run_now() 経路は "manual" を
-                    # 使う。run_mode は self._current_run_mode で一時保持する。
+                    # EN: Distinguish standard scheduled triggers ("normal") from manual run_now() triggers ("manual").
+                    # JA: APScheduler定期トリガー（"normal"）と手動実行経路（"manual"）の実行モードを渡す。
                     rm = getattr(self, "_current_run_mode", "normal") or "normal"
                     await run_profile_tasks(db, profile, server_id, run_mode=rm)
                     self.tracker.mark_run(profile.id)

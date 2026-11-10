@@ -3705,7 +3705,9 @@
       "dir_permission_denied": "Permission denied when reading the specified directory.",
       "orphan_out_of_root": "The specified directory is outside the servers root.",
       "folder_path_escape": "The uploaded path is invalid: {path}",
-      "folder_upload_expired": "The folder upload session has expired."
+      "folder_upload_expired": "The folder upload session has expired.",
+      "forbidden_jvm_arg": "Forbidden JVM argument detected for security reasons (-XX:OnError, -javaagent, -agentlib, etc.)",
+      "dynmap_url_invalid": "Map URL must be a valid http:// or https:// URL"
     },
     "console": {
       "process_not_found": "Server process not found",
@@ -3718,10 +3720,13 @@
       "unsupported_encoding": "Unsupported encoding: {encoding}",
       "path_traversal": "Invalid path (access outside the base directory is not allowed)",
       "invalid_path": "The specified path is invalid",
-      "download_ticket_invalid": "The download ticket is invalid, expired, or already used"
+      "download_ticket_invalid": "The download ticket is invalid, expired, or already used",
+      "global_write_forbidden": "Modifying, uploading, or deleting files in global root requires administrator privileges"
     },
     "scheduler": {
-      "profile_not_found": "Scheduler profile not found"
+      "profile_not_found": "Scheduler profile not found",
+      "script_admin_only": "Registering, updating, or executing tasks running host OS scripts is restricted to administrators",
+      "global_admin_only": "Creating, updating, deleting, or executing global schedules is restricted to administrators"
     },
     "transfer": {
       "source_not_found": "Source server not found",
@@ -3877,6 +3882,10 @@
       "archive_unsupported": "Unsupported archive format",
       "too_large": "The archive exceeds the maximum extracted size or compression ratio",
       "dir_running": "The directory is in use by a running server and cannot be registered"
+    },
+    "players": {
+      "invalid_player_name": "Invalid player name. Please specify a valid username containing alphanumeric characters",
+      "invalid_reason": "Reason cannot contain newline characters"
     }
   },
   "auth": {
@@ -3892,7 +3901,9 @@
     "invalid_password": "Incorrect password",
     "logged_out": "Logged out",
     "not_authenticated": "Not authenticated. Please sign in again.",
-    "session_expired": "Your session has expired or authentication was cleared. Please sign in again."
+    "session_expired": "Your session has expired or authentication was cleared. Please sign in again.",
+    "default_password_warning": "The default administrator password ('admin') is still active. Please change it immediately for security.",
+    "change_password": "Change Password"
   },
   "roles": {
     "title": "Role Management",

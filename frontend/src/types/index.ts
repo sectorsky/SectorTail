@@ -42,6 +42,11 @@ export interface User {
    * JA: MFA運用区分（required=必須 / optional=任意 / disabled=不要）。
    */
   mfa_policy?: 'required' | 'optional' | 'disabled'
+  /**
+   * EN: Indicates whether the initial default administrator password is still in use.
+   * JA: 初期管理者パスワードがそのまま使用されているかを示す警告フラグ。
+   */
+  default_password_active?: boolean
 }
 
 /**

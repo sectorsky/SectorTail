@@ -1,41 +1,25 @@
 """
-SectorTail スケジューラ拡張エンジン
-====================================
+EN: SectorTail advanced composite scheduler engine package.
+JA: SectorTail 複合条件スケジューラエンジンパッケージ。
 
-複合条件スケジューラのバックエンド実装をまとめたパッケージ。
-
-責務分離:
-  - models           : 条件 / スケジュール / 実行制御の Pydantic 風データ構造定義
-  - definitions      : トリガー / 条件 / 比較演算子の i18n キー化された定義データ
-  - cron_utils       : Cron 式の妥当性検証 / 次回実行予定算出
-  - normalize        : 旧形式 (trigger_type=cron/resource) → 新統合モデルへの変換
-  - describe         : 設定内容を自然言語化 (i18n キー + パラメータ)
-  - state_tracker    : 単発イベント / 継続状態を覚えておくインメモリ tracker
-  - condition_eval   : 条件評価 (グループ / 比較 / 時間修飾 / 抑制)
-  - log_event_bridge : Minecraft ログ → tracker.record_event の橋渡し
-
-  ---- [第1回拡張] タスクタブ ----
-  - task_definitions : タスク分類 / タスク定義
-  - task_normalize   : タスク配列の正規化 + 秘匿マスキング + バリデーション
-  - task_handlers    : taskType ごとの実行ハンドラレジストリ
-  - task_executor    : 逐次実行パイプライン
-
-  ---- [第2回拡張] 待機 / 通知 / 外部連携 ----
-  - tz_utils         : AppSetting.timezone 解決 + ZoneInfo 解析
-  - task_handler_wait: 待機タスク (relative / datetime / weekly)
-  - task_handler_io  : 通知 / Webhook / HTTP リクエスト
-
-  ---- [第3回拡張] Discord / スケジュール制御 ----
-  - task_handler_discord  : Discord送信 (Webhook/Bot/Embed/テンプレート/raw JSON)
-  - task_handler_schedule : スケジュール有効化 / 無効化
-  - discord_templates     : Discord送信テンプレート (バックエンド側参照可)
+Modules:
+  - models: Pydantic-style data structures for conditions, triggers, and execution controls.
+  - definitions: Metadata descriptors for triggers, condition metrics, operators, and tasks.
+  - cron_utils: Cron expression validation and next run schedule projections.
+  - normalize: Profile configuration parsing and normalization.
+  - describe: Natural language descriptions of conditions and schedules with i18n support.
+  - state_tracker: In-memory tracker for server metrics, states, and log events.
+  - condition_eval: Composite condition group evaluations and rule suppression.
+  - log_event_bridge: Log stream scanner emitting structured events to state tracker.
+  - task_definitions: Task categories, schemas, and parameter validation rules.
+  - task_normalize: Sequential task array normalization and confidential secret masking.
+  - task_handlers: Dynamic task handler registry and execution delegates.
+  - task_executor: Pipeline executing multi-step tasks with retries and timeout controls.
+  - tz_utils: Timezone resolution and local datetime parsing.
 """
 
-# [第2回拡張] ハンドラ登録の副作用を起こすため import 必須。
-# task_handlers の後ろでなければならない (レジストリが先に生成される必要)。
-# [第3回拡張] Discord / スケジュール制御 ハンドラ。
-# task_handlers の placeholder (_PENDING_TASKS は空になっているが、念のため
-# setdefault 構造を維持しているので) を上書きせず正規ハンドラを優先する。
+# EN: Import handler modules to register task types in task_handlers._REGISTRY via decorators.
+# JA: デコレータ経由で task_handlers._REGISTRY へタスク型を登録するため各ハンドラモジュールをインポート。
 from . import (
     task_handler_discord,  # noqa: F401  — register('discord_send')
     task_handler_io,  # noqa: F401  — register('notify'/'webhook'/'http_request')
@@ -46,7 +30,8 @@ from .condition_eval import evaluate_conditions
 from .cron_utils import build_cron_from_fields, next_runs_for_schedule, parse_cron_to_fields, validate_cron
 from .describe import describe_conditions, describe_execution_control, describe_schedule
 
-# [第3回] Discord テンプレート (フロント/バック共有のため公開)
+# EN: Discord notification templates shared across frontend and backend.
+# JA: フロントエンドおよびバックエンド間で共有されるDiscord通知テンプレート。
 from .discord_templates import DISCORD_TEMPLATES, get_discord_template
 from .log_event_bridge import reset_log_index, scan_logs_and_record
 from .models import (
@@ -59,7 +44,8 @@ from .models import (
 from .normalize import normalize_profile_config, serialize_profile_config
 from .state_tracker import SchedulerStateTracker
 
-# 第1回拡張: タスク定義 / 正規化 / ハンドラ
+# EN: Task definitions, normalization, and execution handlers.
+# JA: タスク定義、正規化、および実行ハンドラ。
 from .task_definitions import (
     ALL_TASKS,
     TASK_CATEGORIES,
@@ -127,7 +113,8 @@ __all__ = [
     "SchedulerStateTracker",
     "scan_logs_and_record",
     "reset_log_index",
-    # 第1回拡張
+    # EN: Task categorization and metadata
+    # JA: タスク分類およびメタデータ
     "TASK_CATEGORIES",
     "ALL_TASKS",
     "get_task_categories",
@@ -151,14 +138,16 @@ __all__ = [
     "register_task_handler",
     "get_task_handler",
     "run_task",
-    # 第2回拡張
+    # EN: Timezone resolution utilities
+    # JA: タイムゾーン解決ユーティリティ
     "get_app_timezone",
     "resolve_task_timezone",
     "resolve_zoneinfo",
     "now_in",
     "parse_local_datetime",
     "TASK_DEFAULT_TIMEZONE",
-    # 第3回拡張
+    # EN: Discord templates
+    # JA: Discord テンプレート
     "DISCORD_TEMPLATES",
     "get_discord_template",
 ]

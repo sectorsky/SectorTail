@@ -47,9 +47,18 @@ export default function ServerQuickLinks({ serverId, t, dynmapUrl, serverType }:
     if (key === 'mods' && isProxy) return false
     return hasServerPermission(perm, serverId)
   })
-  // EN: Render external map quick link only when dynmap_url is configured.
-  // JA: dynmap_url が設定されている場合のみ外部マップリンクを表示する。
+  // EN: Render external map quick link only when dynmap_url is configured with a safe http/https scheme.
+  // JA: dynmap_url が設定されており、安全な http/https スキームの場合のみ外部マップリンクを表示する。
   const mapUrl = (dynmapUrl || '').trim()
+  const isSafeUrl = (target: string): boolean => {
+    try {
+      const parsed = new URL(target)
+      return parsed.protocol === 'http:' || parsed.protocol === 'https:'
+    } catch {
+      return false
+    }
+  }
+  const safeMapUrl = mapUrl && isSafeUrl(mapUrl) ? mapUrl : null
 
   return (
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
@@ -65,8 +74,8 @@ export default function ServerQuickLinks({ serverId, t, dynmapUrl, serverType }:
       ))}
       {/* EN: External web map (Dynmap/BlueMap) quick link opened in a new tab.
           JA: 別タブで開く外部Webマップ（Dynmap/BlueMap）クイックリンク。 */}
-      {mapUrl && (
-        <a href={mapUrl} target="_blank" rel="noopener noreferrer">
+      {safeMapUrl && (
+        <a href={safeMapUrl} target="_blank" rel="noopener noreferrer">
           <motion.div whileHover={{ y: -3, scale: 1.03 }} whileTap={{ scale: 0.97 }} className="card-puffy flex cursor-pointer flex-col items-center gap-2 p-4 text-center">
             <div className={cn('flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br shadow-btn', 'from-emerald-400 to-sky-400')}>
               <Map size={18} className="text-white" />

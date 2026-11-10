@@ -1349,6 +1349,24 @@ async def list_servers(
     return out
 
 
+def _validate_safe_jvm_args(jvm_args: str | None) -> None:
+    """
+    EN: Validate JVM arguments against dangerous flags capable of command or library execution.
+    JA: 任意のコマンド実行やネイティブライブラリ読み込みを引き起こす危険な JVM 引数を検査・拒否する。
+    """
+    if not jvm_args:
+        return
+    import shlex
+    from services.launch_command import FORBIDDEN_JVM_ARG_PREFIXES
+    try:
+        tokens = shlex.split(jvm_args)
+    except ValueError:
+        tokens = jvm_args.split()
+    for tok in tokens:
+        if any(tok.lower().startswith(p) for p in FORBIDDEN_JVM_ARG_PREFIXES):
+            raise HTTPException(400, detail="i18n:api.servers.forbidden_jvm_arg")
+
+
 # EN: Match routes with or without trailing slash to prevent HTTP 307 redirects.
 # JA: 末尾スラッシュの有無に関わらず一致させ、HTTP 307リダイレクトを防止する。
 @router.post("", response_model=ServerOut)
@@ -1366,6 +1384,7 @@ async def create_server(
     stype = payload.server_type.lower()
     if stype not in ALLOWED_SERVER_TYPES:
         raise HTTPException(400, detail=f"i18n:api.servers.invalid_server_type?type={payload.server_type}")
+    _validate_safe_jvm_args(payload.jvm_args)
 
     # EN: Reject Bedrock creation on Termux where x86_64 glibc binaries cannot run.
     # 作成自体を拒否して利用者に理由を明示する。
@@ -1895,7 +1914,18 @@ async def update_server(
     # jvm_args に埋め込まれた Fabric メタ情報を除去して保存する
     # (旧データの後始末と、設定画面からの再保存時の二重登録防止)。
     if "jvm_args" in update_data and update_data["jvm_args"] is not None:
+        _validate_safe_jvm_args(str(update_data["jvm_args"]))
         update_data["jvm_args"] = _clean_fabric_meta_from_jvm_args(str(update_data["jvm_args"]))
+
+    # EN: Validate dynmap_url ensuring only http/https URLs are permitted to prevent stored XSS.
+    # JA: ストアド XSS を防止するため、dynmap_url に http/https スキームのみを許容する。
+    if "dynmap_url" in update_data and update_data["dynmap_url"]:
+        d_url = str(update_data["dynmap_url"]).strip()
+        from urllib.parse import urlparse
+        parsed = urlparse(d_url)
+        if parsed.scheme not in ("http", "https") or not parsed.netloc:
+            raise HTTPException(400, detail="i18n:api.servers.dynmap_url_invalid")
+        update_data["dynmap_url"] = d_url
 
     # 起動ファイル名 (launch_file) / jar_file の安全性チェック。
     # サーバーディレクトリ内のファイル名のみ許可し、パス区切り (/, \\) や
@@ -2124,10 +2154,8 @@ async def delete_server(
         ip=request.client.host if request.client else "",
         server_id=server_id,
     )
-    # [第6回追加: 指示4] SQLite の PRAGMA foreign_keys が未設定の環境でも
-    # 孤児行が残らないよう、ORM リレーション未登録のメトリクス関連テーブル
-    # (metric_rollups / server_metric_events) を明示削除する (冪等)。
-    # server_metrics は ORM 関係 (cascade=all, delete-orphan) で処理される。
+    # EN: Explicitly delete related metrics records lacking ORM cascades to avoid orphaned rows across all SQLite configurations.
+    # JA: SQLite環境での孤児行残留を防ぐため、ORMリレーション未定義のメトリクス関連レコードを明示的に削除する（冪等）。
     from models import ImportSession, MetricRollup, Notification, PlayerSessionHash, ServerMetric, ServerMetricEvent
     from sqlalchemy import delete as _sql_delete
     from sqlalchemy import update as _sql_update
@@ -2141,7 +2169,8 @@ async def delete_server(
     await db.execute(_sql_delete(Notification).where(Notification.server_id == server_id))
     await db.execute(_sql_update(ImportSession).where(ImportSession.server_id == server_id).values(server_id=None))
 
-    # [第6回追加: 指示3] メモリ内のプレイヤー名スナップショットも消去する。
+    # EN: Purge in-memory active player snapshots for the deleted server.
+    # JA: 削除対象サーバーのインメモリプレイヤー名スナップショットを初期化する。
     from services import player_presence
 
     player_presence.reset(server_id)
@@ -2245,6 +2274,20 @@ async def start_server(
             detail=f"i18n:api.servers.port_active_conflict?port={server.port}&server={_i18n_param(conflict_label)}",
         )
 
+    # EN: Verify that server ports are not already bound by host OS process or external service.
+    # JA: サーバーポートがホストOSの他プロセスや別サービスにより既に使用されていないかを検査する。
+    from services.server_lifecycle_service import is_port_in_use
+    if is_port_in_use(server.port):
+        raise HTTPException(
+            409,
+            detail=f"i18n:api.servers.port_in_use?port={server.port}",
+        )
+    if server.port_secondary and is_port_in_use(server.port_secondary):
+        raise HTTPException(
+            409,
+            detail=f"i18n:api.servers.port_in_use?port={server.port_secondary}",
+        )
+
     # EN: Synchronize server.properties immediately prior to process launch.
     # JA: プロセス起動直前に server.properties を同期する（プロキシ・補助サーバーは create=False）。
     if server.directory:
@@ -2289,8 +2332,8 @@ async def start_server(
                 jvm_args=server.jvm_args,
             )
         elif server.server_type == "fabric":
-            # [Fix①] FabricProcess を使うことで jvm_args の fabric_loader= / fabric_installer=
-            # トークンが -jar の前に渡されて ClassNotFoundException になるバグを解消
+            # EN: Use FabricProcess to properly format and order loader/installer JVM arguments before -jar.
+            # JA: FabricProcess を使用して Fabric 固有の loader/installer 引数を適切に展開・起動する。
             proc = FabricProcess(
                 server_id=server.id,
                 server_dir=server.directory,
@@ -2452,6 +2495,20 @@ async def restart_server(
         raise HTTPException(
             409,
             detail=f"i18n:api.servers.port_active_conflict?port={server.port}&server={_i18n_param(conflict_label)}",
+        )
+
+    # EN: Verify that server ports are not already bound by host OS process or external service.
+    # JA: サーバーポートがホストOSの他プロセスや別サービスにより既に使用されていないかを検査する。
+    from services.server_lifecycle_service import is_port_in_use
+    if is_port_in_use(server.port):
+        raise HTTPException(
+            409,
+            detail=f"i18n:api.servers.port_in_use?port={server.port}",
+        )
+    if server.port_secondary and is_port_in_use(server.port_secondary):
+        raise HTTPException(
+            409,
+            detail=f"i18n:api.servers.port_in_use?port={server.port_secondary}",
         )
 
     # 既存プロセスがあれば停止してから破棄する
@@ -2755,7 +2812,8 @@ async def broadcast(
     proc = MinecraftManager.get(server_id)
     if not proc:
         raise HTTPException(404, detail="i18n:api.servers.process_not_found")
-    await proc.send_command(f"say {body.get('message', '')}")
+    msg = str(body.get("message", "")).replace("\r", " ").replace("\n", " ").strip()
+    await proc.send_command(f"say {msg}")
     return {"message": "i18n:api.servers.broadcast_sent"}
 
 

@@ -336,8 +336,8 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
     register_cancel_event(notif_id)
     mark_job_running(notif_id, server.id)
 
-    # [追加修正] スケジューライベントフック: backup.started を発火。
-    # SchedulerStateTracker が backup.* イベントを記録できるように tracker に push する。
+    # EN: Fire scheduler event hook for backup start into SchedulerStateTracker.
+    # JA: バックアップ開始イベント（backup.started）を SchedulerStateTracker へ記録する。
     try:
         from services.scheduler_engine.state_tracker import SchedulerStateTracker
 
@@ -659,7 +659,8 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
                     ),
                     clear_sub=True,
                 )
-            # [追加修正] backup.completed / verified_ok イベントを発火。
+            # EN: Fire scheduler event hooks for backup completion and verification into SchedulerStateTracker.
+            # JA: バックアップ完了および検証成功イベントを SchedulerStateTracker へ記録する。
             try:
                 from services.scheduler_engine.state_tracker import SchedulerStateTracker
 

@@ -18,7 +18,9 @@ export interface CreateServerFormState {
   port: string
   port_secondary: string
   motd: string
-  auto_restart: boolean
+  auto_start_on_boot: boolean
+  auto_restart_on_crash: boolean
+  auto_restart?: boolean
 }
 
 export function buildCreateServerPayload(
@@ -30,6 +32,9 @@ export function buildCreateServerPayload(
 
   const payload: Record<string, any> = {
     ...form,
+    auto_start_on_boot: Boolean(form.auto_start_on_boot),
+    auto_restart_on_crash: Boolean(form.auto_restart_on_crash),
+    auto_restart: Boolean(form.auto_restart_on_crash),
     port: form.port ? Number(form.port) : undefined,
     port_secondary: !isProxy && form.port_secondary ? Number(form.port_secondary) : undefined,
   }

@@ -158,7 +158,7 @@ _SERVER_FIELD = _field(
 )
 
 
-# ── 待機 (wait) — 第2回 ──────────────────────────────────────────────────
+# ── 待機 (wait) ────────────────────────────────────────────────────────
 _WAIT_SCHEMA = [
     _field(
         "mode",
@@ -190,7 +190,7 @@ _WAIT_SCHEMA = [
 ]
 
 
-# ── 通知送信 (notify) — 第2回 ───────────────────────────────────────────
+# ── 通知送信 (notify) ───────────────────────────────────────────────────
 _NOTIFY_SCHEMA = [
     _SERVER_FIELD,
     _field("title", VT_STRING, required=True, label_key="scheduler.task_field.notify_title"),
@@ -206,7 +206,7 @@ _NOTIFY_SCHEMA = [
 ]
 
 
-# ── Webhook (汎用) — 第2回 ───────────────────────────────────────────────
+# ── Webhook (汎用) ───────────────────────────────────────────────────────
 _WEBHOOK_SCHEMA = [
     _field("url", VT_STRING, required=True, label_key="scheduler.task_field.webhook_url"),
     _field(
@@ -239,7 +239,7 @@ _WEBHOOK_SCHEMA = [
 ]
 
 
-# ── HTTPリクエスト — 第2回 ──────────────────────────────────────────────
+# ── HTTPリクエスト ──────────────────────────────────────────────────────
 _HTTP_SCHEMA = [
     _field("url", VT_STRING, required=True, label_key="scheduler.task_field.http_url"),
     _field(
@@ -264,7 +264,7 @@ _HTTP_SCHEMA = [
 ]
 
 
-# ── Discord送信 (discord_send) — 第3回 本実装 ───────────────────────────
+# ── Discord送信 (discord_send) ───────────────────────────────────────────
 # 動的フォーム:
 #   1) mode で webhook / bot を切替
 #   2) Webhook方式: webhook_credential_id (推奨) または webhook_url 直接
@@ -459,7 +459,7 @@ _DISCORD_SCHEMA = [
 ]
 
 
-# ── スケジュール有効化 / 無効化 — 第3回 本実装 ──────────────────────────
+# ── スケジュール有効化 / 無効化 ──────────────────────────────────────────
 _SCHEDULE_ENABLE_SCHEMA = [
     _field(
         "target_profile_id",
@@ -604,7 +604,7 @@ ALL_TASKS: list[dict[str, Any]] = [
             _field("working_dir", VT_STRING, required=False),
         ],
     ),
-    # ────── 実行制御 (待機) — 第2回 ─────────────────────────────
+    # ────── 実行制御 (待機) ─────────────────────────────────────
     _task(
         "wait",
         "execution_control",
@@ -644,7 +644,7 @@ ALL_TASKS: list[dict[str, Any]] = [
         secret_fields=[],
         schema=_HTTP_SCHEMA,
     ),
-    # ────── Discord 送信 — 第3回 本実装 ─────────────────────────
+    # ────── Discord 送信 ─────────────────────────────────────────
     _task(
         "discord_send",
         "notification",
@@ -655,7 +655,7 @@ ALL_TASKS: list[dict[str, Any]] = [
         secret_fields=["webhook_url"],  # URL も明示秘匿対象
         schema=_DISCORD_SCHEMA,
     ),
-    # ────── スケジュール制御 — 第3回 本実装 ─────────────────────
+    # ────── スケジュール制御 ─────────────────────────────────────
     _task(
         "schedule_enable",
         "schedule_control",

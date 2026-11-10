@@ -70,6 +70,23 @@ export default function AppLayout({
       <Sidebar />
       <div className="flex-1 flex flex-col min-w-0">
         <Header title={title} />
+        {/* EN: Prominent security alert banner prompting password change when default admin credentials are in use.
+            JA: 初期管理者パスワードが使用されている場合にパスワード変更を促す重要セキュリティ警告バナー。 */}
+        {user.default_password_active && (
+          <div className="mx-4 mt-4 lg:mx-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300/80 bg-amber-50 dark:border-amber-700/40 dark:bg-amber-900/20 p-3.5 text-xs font-bold text-amber-800 dark:text-amber-200 shadow-sm">
+            <div className="flex items-center gap-2">
+              <span className="text-base" aria-hidden="true">⚠️</span>
+              <span>{t('auth.default_password_warning')}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => routerRef.current.push('/users')}
+              className="btn-puffy text-xs whitespace-nowrap"
+            >
+              {t('auth.change_password')}
+            </button>
+          </div>
+        )}
         {/* EN: Main content container. JA: メインコンテンツ描画領域。 */}
         <main className="flex-1 p-4 lg:p-6">
           {/* EN: Granular UI permission gating with ultimate enforcement at API endpoints. JA: 機能単位権限による表示制御（最終強制は API）。 */}

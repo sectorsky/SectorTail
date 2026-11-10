@@ -92,8 +92,11 @@ const nextConfig = {
         // JA: 静的アセットを除外したページおよびAPIレスポンスに対して no-store キャッシュ方針を適用する。
         source: '/((?!_next/static|_next/image|favicon.ico).*)',
         headers: [
-          { key: 'Cache-Control', value: 'no-store, must-revalidate' },
-          { key: 'Pragma',        value: 'no-cache' },
+          { key: 'Cache-Control',          value: 'no-store, must-revalidate' },
+          { key: 'Pragma',                 value: 'no-cache' },
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          { key: 'X-Frame-Options',        value: 'DENY' },
+          { key: 'Referrer-Policy',        value: 'strict-origin-when-cross-origin' },
         ],
       },
     ]

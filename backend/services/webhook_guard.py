@@ -84,6 +84,8 @@ async def validate_webhook_url(url: str, *, resolve_dns: bool = True) -> Tuple[b
     host = parsed.hostname
     if not host:
         return False, "invalid_url"
+    if host.lower() == "localhost" or host.lower().endswith(".localhost"):
+        return False, "private_address"
 
     literal_ok = _check_host_literal_or_none(host)
     if literal_ok is True:

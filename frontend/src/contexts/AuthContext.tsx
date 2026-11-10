@@ -47,6 +47,11 @@ export interface AuthUser {
    * JA: ログイン時のMFA設定案内を非表示にする設定フラグ。
    */
   mfa_setup_dismissed?: boolean
+  /**
+   * EN: Indicates whether the initial default administrator password is still in use.
+   * JA: 初期管理者パスワードがそのまま使用されているかを示す警告フラグ。
+   */
+  default_password_active?: boolean
   //  allowed_servers (ユーザー個別スコープ) は廃止したため API から返却されない。
   /**
    * EN: Roles assigned to user (minimal identifier and name).

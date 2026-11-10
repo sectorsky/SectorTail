@@ -53,8 +53,8 @@ export default function CronDirectInput({ cron, seconds, year, timezone, onChang
         </div>
       </div>
       {/*
-        [修正2] タイムゾーンは時刻タブ下部の共通 TimezonePicker に一本化したため、
-                ここでは「どこで設定するか」を案内するヒントだけを表示する。
+        EN: Timezone selection is unified in TimezonePicker; provide a guidance hint here.
+        JA: タイムゾーン設定は共通の TimezonePicker に集約されているため、設定場所を案内するヒントを表示。
       */}
       <p className="text-xs text-gray-400">
         {t('scheduler.cron_timezone_moved_hint')}

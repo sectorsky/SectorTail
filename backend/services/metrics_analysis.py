@@ -29,7 +29,8 @@ AGGREGATED_FIELDS = (
     "tile_entity_count",
     "world_size_mb",
     "loaded_chunks_count",
-    # [第7回追加: 監査 spec/spec] JVM / ワールド高度指標も期間集計の対象にする。
+    # EN: Include advanced JVM and world metrics in periodic aggregation calculations.
+    # JA: JVMメモリ指標およびワールド指標を期間集計の対象に含める。
     "jvm_heap_used_mb",
     "jvm_heap_max_mb",
     "gc_time_ms",

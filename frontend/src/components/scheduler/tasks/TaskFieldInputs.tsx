@@ -348,7 +348,8 @@ export function BackupProfileSelectInput({
 }
 
 // ──────────────────────────────────────────────────────────────────────────
-// [第3回追加] Discord 資格情報セット選択
+// EN: Discord credential set dropdown selector.
+// JA: Discord 資格情報セット選択ドロップダウン。
 // ──────────────────────────────────────────────────────────────────────────
 interface DiscordCredSelectProps {
   value: string
@@ -407,7 +408,8 @@ export function DiscordCredentialSelectInput({
 }
 
 // ──────────────────────────────────────────────────────────────────────────
-// [第3回追加] スケジューラープロファイル選択
+// EN: Scheduler profile dropdown selector.
+// JA: スケジューラープロファイル選択ドロップダウン。
 // ──────────────────────────────────────────────────────────────────────────
 interface SchedulerProfileSelectProps {
   value: string
@@ -458,7 +460,8 @@ export function SchedulerProfileSelectInput({
 }
 
 // ──────────────────────────────────────────────────────────────────────────
-// [第3回追加] Discord Embed フィールド配列編集
+// EN: Discord Embed field array input editor.
+// JA: Discord Embed フィールド配列編集コンポーネント。
 // ──────────────────────────────────────────────────────────────────────────
 export function EmbedFieldsInput({ value, onChange, disabled }: BaseProps) {
   const { t } = useI18n()
@@ -535,7 +538,8 @@ export function EmbedFieldsInput({ value, onChange, disabled }: BaseProps) {
 }
 
 // ──────────────────────────────────────────────────────────────────────────
-// [第3回追加] Color (#RRGGBB) 入力
+// EN: Hexadecimal color code (#RRGGBB) input component.
+// JA: 16進数カラーコード (#RRGGBB) 入力コンポーネント。
 // ──────────────────────────────────────────────────────────────────────────
 export function ColorInput({ field, value, onChange, disabled }: BaseProps) {
   const { t } = useI18n()

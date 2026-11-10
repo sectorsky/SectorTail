@@ -9,6 +9,7 @@ differences (e.g., allowlist vs whitelist, absence of in-game ban commands in BD
 
 import json
 import os
+import re
 from typing import Annotated
 
 from core.dependencies import DbSession
@@ -33,6 +34,32 @@ PLAYER_WHITELIST = "server.player.whitelist"
 # EN: Bedrock Dedicated Server identifier matching allowed server types.
 # JA: 許可サーバータイプと一致する Bedrock Dedicated Server の識別子。
 _BEDROCK_TYPE = "bedrock"
+
+_PLAYER_NAME_RE = re.compile(r"^[a-zA-Z0-9_ .#@-]{1,32}$")
+
+
+def _validate_player_name(player: str) -> str:
+    """
+    EN: Validate Minecraft player username or Bedrock gamertag against injection patterns.
+    JA: インジェクション攻撃を防止するためMinecraftユーザー名またはBedrockゲーマータグを検証する。
+    """
+    cleaned = (player or "").strip()
+    if not cleaned or "\n" in cleaned or "\r" in cleaned or not _PLAYER_NAME_RE.match(cleaned):
+        raise HTTPException(400, detail="i18n:api.players.invalid_player_name")
+    return cleaned
+
+
+def _validate_reason(reason: str | None) -> str:
+    """
+    EN: Validate kick/ban reason string, stripping disallowed newline characters.
+    JA: キック/BAN理由文字列を検証し、コマンドインジェクションにつながる改行を禁止する。
+    """
+    if not reason:
+        return ""
+    cleaned = str(reason).strip()
+    if "\n" in cleaned or "\r" in cleaned:
+        raise HTTPException(400, detail="i18n:api.players.invalid_reason")
+    return cleaned[:100]
 
 
 def _read_json(path: str) -> list:
@@ -138,9 +165,7 @@ async def whitelist_add(
     """
     server = await _get_server(server_id, db)
     proc = MinecraftManager.get(server_id)
-    player = body.get("player", "").strip()
-    if not player:
-        raise HTTPException(400, detail="i18n:players_api.player_required")
+    player = _validate_player_name(body.get("player", ""))
     if proc:
         verb = "allowlist add" if _is_bedrock(server) else "whitelist add"
         await proc.send_command(f"{verb} {player}")
@@ -164,7 +189,7 @@ async def whitelist_remove(
     """
     server = await _get_server(server_id, db)
     proc = MinecraftManager.get(server_id)
-    player = body.get("player", "").strip()
+    player = _validate_player_name(body.get("player", ""))
     if proc:
         verb = "allowlist remove" if _is_bedrock(server) else "whitelist remove"
         await proc.send_command(f"{verb} {player}")
@@ -206,13 +231,15 @@ async def ban_player(
     # JA: Bedrock Dedicated Server はインゲーム BAN コマンドを持たないため明示的に拒否する。
     if _is_bedrock(server):
         raise HTTPException(400, detail="i18n:players_api.ban_not_supported_bedrock")
-    player = body.get("player", "").strip()
+    player = _validate_player_name(body.get("player", ""))
+    reason = _validate_reason(body.get("reason", ""))
     proc = MinecraftManager.get(server_id)
     if proc:
-        await proc.send_command(f"ban {player} {body.get('reason', '')}")
+        cmd = f"ban {player} {reason}".strip()
+        await proc.send_command(cmd)
         applied = "live"
     else:
-        await player_files_service.add_ban(server.directory, False, player, body.get("reason", ""))
+        await player_files_service.add_ban(server.directory, False, player, reason)
         applied = "offline"
     return {"message": "i18n:players_api.banned", "applied": applied}
 
@@ -231,7 +258,7 @@ async def unban_player(
     server = await _get_server(server_id, db)
     if _is_bedrock(server):
         raise HTTPException(400, detail="i18n:players_api.ban_not_supported_bedrock")
-    player = body.get("player", "").strip()
+    player = _validate_player_name(body.get("player", ""))
     proc = MinecraftManager.get(server_id)
     if proc:
         await proc.send_command(f"pardon {player}")
@@ -254,7 +281,7 @@ async def op_player(
     JA: プレイヤーにサーバーオペレーター（OP）権限を付与する。
     """
     server = await _get_server(server_id, db)
-    player = body.get("player", "").strip()
+    player = _validate_player_name(body.get("player", ""))
     proc = MinecraftManager.get(server_id)
     if proc:
         await proc.send_command(f"op {player}")
@@ -277,7 +304,7 @@ async def deop_player(
     JA: プレイヤーからサーバーオペレーター（OP）権限を剥奪する。
     """
     server = await _get_server(server_id, db)
-    player = body.get("player", "").strip()
+    player = _validate_player_name(body.get("player", ""))
     proc = MinecraftManager.get(server_id)
     if proc:
         await proc.send_command(f"deop {player}")
@@ -302,7 +329,9 @@ async def kick_player(
     # JA: キックは揮発性のセッション切断操作であり永続化対象外のため、停止中はスキップを返す。
     proc = MinecraftManager.get(server_id)
     if proc:
-        reason = body.get("reason", "")
-        await proc.send_command(f"kick {body.get('player', '')} {reason}")
+        player = _validate_player_name(body.get("player", ""))
+        reason = _validate_reason(body.get("reason", ""))
+        cmd = f"kick {player} {reason}".strip()
+        await proc.send_command(cmd)
         return {"message": "i18n:players_api.kicked", "applied": "live"}
     return {"message": "i18n:players_api.kicked", "applied": "skipped"}

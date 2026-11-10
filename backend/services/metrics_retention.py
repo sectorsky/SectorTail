@@ -61,7 +61,8 @@ async def run_retention_cleanup() -> int:
                 )
                 total_deleted += result.rowcount or 0
 
-                # [第8回追加: spec/spec] 保持期限超過のプレイヤーセッションハッシュの自動削除
+                # EN: Automatically purge expired player session hashes past the retention cutoff.
+                # JA: 保持期限を超過したプレイヤーセッションハッシュレコードを自動削除する。
                 res_hash = await db.execute(
                     delete(PlayerSessionHash).where(
                         PlayerSessionHash.server_id == server.id,

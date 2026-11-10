@@ -215,23 +215,55 @@ export default function CreateServerResourceFields({
         </div>
       )}
 
-      {!isBedrock && (
-        <div className="flex items-center gap-3">
+      <div className="pt-2 border-t border-gray-100 dark:border-dream-border/50 space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <label
+              htmlFor="create_auto_start_on_boot"
+              className="text-xs font-bold text-gray-700 dark:text-gray-300 cursor-pointer block"
+            >
+              {t('server_settings.auto_start_on_boot')}
+            </label>
+            <p className="text-[11px] text-gray-400 dark:text-gray-500">
+              {t('server_settings.auto_start_on_boot_desc')}
+            </p>
+          </div>
           <input
             type="checkbox"
-            id="auto_restart"
-            checked={form.auto_restart}
-            onChange={(e) => setForm({ ...form, auto_restart: e.target.checked })}
-            className="w-4 h-4 rounded accent-pastel-blue"
+            id="create_auto_start_on_boot"
+            checked={Boolean(form.auto_start_on_boot)}
+            onChange={(e) => setForm({ ...form, auto_start_on_boot: e.target.checked })}
+            className="w-4 h-4 rounded accent-pastel-blue cursor-pointer"
           />
-          <label
-            htmlFor="auto_restart"
-            className="text-sm font-semibold text-gray-600 dark:text-gray-300"
-          >
-            {t('servers.auto_restart')}
-          </label>
         </div>
-      )}
+
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <label
+              htmlFor="create_auto_restart_on_crash"
+              className="text-xs font-bold text-gray-700 dark:text-gray-300 cursor-pointer block"
+            >
+              {t('server_settings.auto_restart_on_crash')}
+            </label>
+            <p className="text-[11px] text-gray-400 dark:text-gray-500">
+              {t('server_settings.auto_restart_on_crash_desc')}
+            </p>
+          </div>
+          <input
+            type="checkbox"
+            id="create_auto_restart_on_crash"
+            checked={Boolean(form.auto_restart_on_crash)}
+            onChange={(e) =>
+              setForm({
+                ...form,
+                auto_restart_on_crash: e.target.checked,
+                auto_restart: e.target.checked,
+              })
+            }
+            className="w-4 h-4 rounded accent-pastel-blue cursor-pointer"
+          />
+        </div>
+      </div>
     </div>
   )
 }

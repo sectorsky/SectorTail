@@ -163,7 +163,8 @@ HIGH_RISK_ACTIONS = frozenset(
         AuditAction.LOGIN_MFA_FAILED,
         AuditAction.REAUTH_FAILED,
         AuditAction.MFA_FORCE_RESET,
-        # [第4回追加] 自動対応の実行 (再起動を含む) は高危険操作として通知対象に含める。
+        # EN: Automated alert response execution (including reboots) treated as high-risk operation.
+        # JA: 自動対応アクションの実行（再起動を含む）は高危険度操作として通知対象に含める。
         AuditAction.ALERT_ACTION_EXECUTE,
         AuditAction.SYSTEM_UPDATE_START,
         AuditAction.SYSTEM_UPDATE_COMPLETED,

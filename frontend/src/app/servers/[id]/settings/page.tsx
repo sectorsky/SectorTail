@@ -55,6 +55,15 @@ import { extractErrorMessage } from '@/lib/utils'
 import { useAuth } from '@/contexts/AuthContext'
 import { PERM } from '@/lib/permissions'
 
+function isSafeHttpUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url)
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:'
+  } catch {
+    return false
+  }
+}
+
 /**
  * EN: Server settings page component.
  * JA: サーバー個別設定ページコンポーネント。
@@ -902,7 +911,7 @@ export default function ServerSettingsPage() {
               placeholder="http://your-server:8123"
               className={INPUT_CLS}
             />
-            {form.dynmap_url && (
+            {form.dynmap_url && isSafeHttpUrl(form.dynmap_url) && (
               <a
                 href={form.dynmap_url}
                 target="_blank"

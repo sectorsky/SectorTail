@@ -202,7 +202,3 @@ export const STATUS_COLORS: Record<string, string> = {
   lost:     'text-orange-400',
 }
 
-// [第6回削除: 指示10] ハードコードされた日本語の STATUS_LABELS を削除。
-// ステータス表示は翻訳キー t('server.status.<name>') (data/lang/ja_JP.json /
-// en_US.json に定義済み) を使うこと。本定数は未使用のデッドコードであり、
-// 削除しても呼び出し側への影響はない (tsc --noEmit で検証済み)。
