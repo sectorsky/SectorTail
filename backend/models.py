@@ -179,6 +179,12 @@ class MinecraftServer(Base):
     last_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     max_memory: Mapped[str] = mapped_column(String(16), default="2G")
     min_memory: Mapped[str] = mapped_column(String(16), default="1G")
+    # EN: Hard physical RSS memory limit in MB (null disables OS watchdog enforcement).
+    # JA: 物理メモリ (RSS) のハード上限値 (MB単位、NULL の場合は watchdog による強制制限を無効化)。
+    memory_max_mb: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)
+    # EN: CPU quota percentage limit across all cores (null disables CPU throttling).
+    # JA: CPU クォータ上限パーセンテージ (NULL の場合は CPU スロットル制限を無効化)。
+    cpu_quota_percent: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)
     jvm_args: Mapped[str] = mapped_column(Text, default="")
     fabric_loader_version: Mapped[str] = mapped_column(String(64), default="", server_default="")
     fabric_installer_version: Mapped[str] = mapped_column(String(64), default="", server_default="")

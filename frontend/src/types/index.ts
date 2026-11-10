@@ -236,6 +236,9 @@ export interface MinecraftServer {
   bedrock_version?: string | null
   last_started_at?: string | null
   has_custom_icon?: boolean
+  memory_max_mb?: number | null
+  cpu_quota_percent?: number | null
+  level_seed?: string | null
 }
 
 /**

@@ -207,6 +207,10 @@ async def _run_migrations(conn):
         "ALTER TABLE minecraft_servers ADD COLUMN auto_restart_on_crash BOOLEAN NOT NULL DEFAULT 0",
         "ALTER TABLE minecraft_servers ADD COLUMN max_crash_restarts INTEGER NOT NULL DEFAULT 3",
         "ALTER TABLE minecraft_servers ADD COLUMN crash_restart_delay_sec INTEGER NOT NULL DEFAULT 10",
+        # EN: Process-level physical memory and CPU quota limit columns.
+        # JA: プロセス単位の物理メモリ上限および CPU クォータ上限設定カラム。
+        "ALTER TABLE minecraft_servers ADD COLUMN memory_max_mb INTEGER",
+        "ALTER TABLE minecraft_servers ADD COLUMN cpu_quota_percent INTEGER",
         "UPDATE minecraft_servers SET auto_restart_on_crash = auto_restart WHERE auto_restart IS NOT NULL AND auto_restart = 1",
     ]
     for stmt in migrations:

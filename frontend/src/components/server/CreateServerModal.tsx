@@ -45,6 +45,7 @@ export default function CreateServerModal({ onClose, onCreated }: CreateServerMo
     auto_start_on_boot: false,
     auto_restart_on_crash: false,
     auto_restart: false,
+    level_seed: '',
   }))
   const [javaManuallySelected, setJavaManuallySelected] = useState(false)
   const [loading, setLoading] = useState(false)

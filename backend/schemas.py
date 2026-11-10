@@ -326,6 +326,9 @@ class ServerCreate(BaseModel):
     rcon_enabled: Optional[bool] = None
     rcon_port: Optional[int] = Field(default=None, ge=1, le=65535)
     java_version: Optional[str] = None
+    level_seed: Optional[str] = None
+    memory_max_mb: Optional[int] = Field(default=None, ge=128, le=1048576)
+    cpu_quota_percent: Optional[int] = Field(default=None, ge=10, le=1600)
 
 
 class ServerUpdate(BaseModel):
@@ -340,6 +343,8 @@ class ServerUpdate(BaseModel):
     port_secondary: Optional[int] = Field(default=None, ge=1, le=65535)
     max_memory: Optional[str] = None
     min_memory: Optional[str] = None
+    memory_max_mb: Optional[int] = Field(default=None, ge=128, le=1048576)
+    cpu_quota_percent: Optional[int] = Field(default=None, ge=10, le=1600)
     jvm_args: Optional[str] = None
     fabric_loader_version: Optional[str] = None
     fabric_installer_version: Optional[str] = None
@@ -379,6 +384,8 @@ class ServerOut(BaseModel):
     port_secondary: Optional[int] = None
     max_memory: str
     min_memory: str
+    memory_max_mb: Optional[int] = None
+    cpu_quota_percent: Optional[int] = None
     jvm_args: str
     fabric_loader_version: str = ""
     fabric_installer_version: str = ""
@@ -2210,3 +2217,158 @@ class ImportSessionOut(BaseModel):
     @field_serializer("created_at", "updated_at", "last_heartbeat")
     def _ser_import_dt(self, value: Optional[datetime]) -> Optional[str]:
         return _ensure_utc_iso(value)
+
+
+# ──────────────────────────────────────────────
+# EN: Schemas for server.properties, world management, upgrade, and player inspection.
+# JA: server.properties、ワールド管理、バージョン更新、およびプレイヤーデータ閲覧用スキーマ。
+# ──────────────────────────────────────────────
+
+
+class ServerPropertiesResponse(BaseModel):
+    """
+    EN: Categorized server.properties response payload with edition schema metadata.
+    JA: エディション別スキーマメタデータを含む分類済み server.properties レスポンス。
+    """
+    edition: str
+    server_type: str
+    has_game_properties: bool
+    is_proxy: bool = False
+    config_file: Optional[str] = None
+    properties: Dict[str, str] = Field(default_factory=dict)
+    schema_definitions: List[Dict[str, Any]] = Field(default_factory=list, alias="schema")
+    custom_properties: Dict[str, str] = Field(default_factory=dict)
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class ServerPropertiesUpdate(BaseModel):
+    """
+    EN: Request payload for updating server.properties key-value pairs.
+    JA: server.properties のキー・値ペアを更新するためのリクエストペイロード。
+    """
+    properties: Dict[str, Any] = Field(default_factory=dict)
+    updates: Dict[str, Any] = Field(default_factory=dict)
+
+
+class DimensionInfoOut(BaseModel):
+    """
+    EN: Details of a single Minecraft world dimension.
+    JA: 単一の Minecraft ワールドディメンション詳細情報。
+    """
+    id: str
+    name: str
+    path: str
+    exists: bool
+    size_bytes: int
+    size_mb: float
+    resettable: bool
+
+
+class ServerWorldInfoOut(BaseModel):
+    """
+    EN: Server world configuration, seed, and dimensions response payload.
+    JA: サーバーワールド構成、シード値、およびディメンション一覧レスポンス。
+    """
+    has_worlds: bool
+    is_proxy: bool
+    level_name: str
+    seed: Optional[str] = None
+    dimensions: List[DimensionInfoOut] = Field(default_factory=list)
+    total_size_mb: float
+
+
+class DimensionResetRequest(BaseModel):
+    """
+    EN: Request payload to wipe and reset a specified dimension (overworld, nether, or the_end).
+    JA: 対象ディメンション（overworld, nether, the_end）を初期化するためのリクエストペイロード。
+    """
+    dimension_id: str
+
+
+class ServerUpgradeRequest(BaseModel):
+    """
+    EN: Request payload for in-place Minecraft version or server core upgrade.
+    JA: 既存データ保持インプレース・バージョンまたはサーバーコア更新リクエストペイロード。
+    """
+    target_version: str
+    target_type: Optional[str] = None
+    target_server_type: Optional[str] = None
+    target_build: Optional[str] = None
+    loader_version: Optional[str] = None
+    installer_version: Optional[str] = None
+    forge_version: Optional[str] = None
+    neoforge_version: Optional[str] = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def unify_target_type(cls, values: Any) -> Any:
+        if isinstance(values, dict):
+            if "target_server_type" in values and not values.get("target_type"):
+                values["target_type"] = values["target_server_type"]
+        return values
+
+
+class ServerResourceLimitsUpdate(BaseModel):
+    """
+    EN: Request payload for process-level physical memory and CPU quota limits.
+    JA: プロセス単位の物理メモリ上限および CPU クォータ設定更新リクエストペイロード。
+    """
+    memory_max_mb: Optional[int] = Field(default=None, ge=128, le=1048576)
+    cpu_quota_percent: Optional[int] = Field(default=None, ge=10, le=1600)
+
+
+class PlayerSummaryOut(BaseModel):
+    """
+    EN: Summary item representing a player who has joined the server with online status and metrics.
+    JA: オンライン状態および統計情報を含むプレイヤー一覧アイテム。
+    """
+    uuid: str
+    name: str
+    is_online: bool
+    last_seen: Optional[str] = None
+    stats: Dict[str, Any] = Field(default_factory=dict)
+    has_data: bool
+
+
+class ItemSummaryOut(BaseModel):
+    """
+    EN: Parsed item stack representation with slot, identifier, count, and display name.
+    JA: スロット番号、アイテムID、個数、表示名を含むアイテムスタック表現。
+    """
+    slot: int
+    id: str
+    count: int
+    display_name: str = ""
+
+
+class InventoryCategorizedOut(BaseModel):
+    """
+    EN: Player inventory categorized into hotbar, main, armor, offhand, and dynamic mod slots.
+    JA: ホットバー、メイン、防具、オフハンド、および動的 MOD スロットへ分類されたインベントリ。
+    """
+    hotbar: List[ItemSummaryOut] = Field(default_factory=list)
+    main: List[ItemSummaryOut] = Field(default_factory=list)
+    armor: Dict[str, Optional[ItemSummaryOut]] = Field(default_factory=dict)
+    offhand: Optional[ItemSummaryOut] = None
+    extended_slots: List[ItemSummaryOut] = Field(default_factory=list)
+
+
+class PlayerDetailOut(BaseModel):
+    """
+    EN: Complete player state including health, food, XP, coordinates, inventory, and ender chest.
+    JA: 体力、満腹度、経験値、座標、インベントリ、エンダーチェストを含むプレイヤー詳細状態。
+    """
+    uuid: str
+    name: str
+    is_online: bool
+    health: float
+    food_level: int
+    xp_level: int
+    xp_progress: float
+    score: int
+    dimension: str
+    pos: List[float] = Field(default_factory=list)
+    inventory: InventoryCategorizedOut
+    ender_chest: List[ItemSummaryOut] = Field(default_factory=list)
+    stats: Dict[str, Any] = Field(default_factory=dict)
+

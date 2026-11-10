@@ -14,6 +14,10 @@ import BackButton from '@/components/BackButton'
 import ServerTagManager from '@/components/server/ServerTagManager'
 import ServerIcon from '@/components/server/ServerIcon'
 import ServerLifecycleSettingsCard from '@/components/server/ServerLifecycleSettingsCard'
+import ServerGamePropertiesCard from '@/components/server/ServerGamePropertiesCard'
+import ServerWorldManagementCard from '@/components/server/ServerWorldManagementCard'
+import ServerResourceLimitsCard from '@/components/server/ServerResourceLimitsCard'
+import ServerVersionUpgradeModal from '@/components/server/ServerVersionUpgradeModal'
 import ServerIconUploaderCard from '@/components/server/ServerIconUploaderCard'
 import ServerCloneModal from '@/components/server/ServerCloneModal'
 import DiscordCredentialsPanel from '@/components/discord/DiscordCredentialsPanel'
@@ -46,6 +50,7 @@ import {
   Upload,
   Image as ImageIcon,
   Copy,
+  ArrowUpCircle,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useI18n } from '@/contexts/I18nContext'
@@ -86,6 +91,7 @@ export default function ServerSettingsPage() {
   const [deleteConfirm, setDeleteConfirm] = useState('')
   const [hasCustomIcon, setHasCustomIcon] = useState(false)
   const [showCloneModal, setShowCloneModal] = useState(false)
+  const [showUpgradeModal, setShowUpgradeModal] = useState(false)
 
   const [form, setForm] = useState({
     display_name: '',
@@ -532,6 +538,26 @@ export default function ServerSettingsPage() {
                 {t('server_settings.server_application_hint')}
               </p>
             </div>
+
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl border border-pastel-blue/20 dark:border-dream-border bg-pastel-blue/5 dark:bg-dream-surface/30">
+              <div>
+                <span className="text-xs font-bold text-gray-800 dark:text-white block">
+                  {t('server_upgrade.title')}
+                </span>
+                <p className="text-xs text-gray-500 dark:text-gray-400">
+                  {t('server_upgrade.subtitle')}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowUpgradeModal(true)}
+                disabled={!canWriteSettings}
+                className="btn-puffy px-4 py-2 text-xs font-bold text-gray-700 dark:text-white flex items-center gap-1.5 self-start sm:self-auto disabled:opacity-50"
+              >
+                <ArrowUpCircle size={15} />
+                <span>{t('server_upgrade.open_btn')}</span>
+              </button>
+            </div>
             {isProxyType && (
               <div className="flex items-start gap-3 p-4 rounded-2xl bg-pastel-blue/15 dark:bg-dream-surface border border-pastel-blue/30 dark:border-dream-border">
                 <FolderOpen className="text-pastel-blue shrink-0 mt-0.5" size={20} />
@@ -766,6 +792,28 @@ export default function ServerSettingsPage() {
           onChangeMaxCrashRestarts={(val) => setForm((f) => ({ ...f, max_crash_restarts: val }))}
           onChangeCrashRestartDelaySec={(val) => setForm((f) => ({ ...f, crash_restart_delay_sec: val }))}
           disabled={!canWriteSettings}
+        />
+
+        <ServerGamePropertiesCard
+          serverId={serverId}
+          serverType={effectiveServerType}
+          isProxy={isProxyType}
+        />
+
+        <ServerWorldManagementCard
+          serverId={serverId}
+          serverStatus={server.status}
+          isProxy={isProxyType}
+        />
+
+        <ServerResourceLimitsCard
+          serverId={serverId}
+          memoryMaxMb={server.memory_max_mb}
+          cpuQuotaPercent={server.cpu_quota_percent}
+          serverType={effectiveServerType}
+          onSaved={(mem, cpu) => {
+            setServer((prev) => (prev ? { ...prev, memory_max_mb: mem, cpu_quota_percent: cpu } : null))
+          }}
         />
 
         {/* EN: Server tag manager section. / JA: サーバータグ管理セクション。 */}
@@ -1058,6 +1106,18 @@ export default function ServerSettingsPage() {
         <ServerCloneModal
           sourceServer={server}
           onClose={() => setShowCloneModal(false)}
+        />
+      )}
+
+      {showUpgradeModal && server && (
+        <ServerVersionUpgradeModal
+          isOpen={showUpgradeModal}
+          onClose={() => setShowUpgradeModal(false)}
+          serverId={serverId}
+          currentVersion={server.mc_version}
+          currentServerType={effectiveServerType}
+          serverStatus={server.status}
+          onUpgraded={() => void load()}
         />
       )}
     </AppLayout>

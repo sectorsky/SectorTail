@@ -22,9 +22,14 @@ interface HeaderProps {
    * JA: 既定のアプリ名を上書きする任意のページタイトル。
    */
   title?: string
+  /**
+   * EN: Optional callback to trigger user settings modal from parent layout.
+   * JA: 親レイアウトからユーザー設定モーダルを開くための任意コールバック。
+   */
+  onOpenSettings?: () => void
 }
 
-export default function Header({ title }: HeaderProps) {
+export default function Header({ title, onOpenSettings }: HeaderProps) {
   const { t } = useI18n()
   const[dark,        setDark]        = useState(false)
   const [mounted,     setMounted]     = useState(false)
@@ -107,15 +112,15 @@ export default function Header({ title }: HeaderProps) {
             </div>
           )}
 
-          {/* ユーザー設定（言語・パスワード） */}
+          {/* EN: User settings (language and password). JA: ユーザー設定（言語・パスワード）。 */}
           {mounted && (
             <button
-              onClick={() => setSettingsOpen(true)}
+              onClick={() => (onOpenSettings ? onOpenSettings() : setSettingsOpen(true))}
               className="p-2.5 rounded-xl hover:bg-pastel-blue/20 dark:hover:bg-dream-surface transition-colors"
               aria-label={t('user_settings')}
               title={t('user_settings')}
-              >
-              {/* ユーザー設定であることが伝わる UserCog アイコン */}
+            >
+              {/* EN: UserCog icon clearly indicating personal settings. JA: ユーザー設定であることが伝わる UserCog アイコン。 */}
               <UserCog size={18} className="text-gray-500 dark:text-gray-300" />
             </button>
           )}
@@ -137,7 +142,9 @@ export default function Header({ title }: HeaderProps) {
         </div>
       </header>
 
-      <UserSettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      {!onOpenSettings && (
+        <UserSettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      )}
 
       <NotificationCenter
         open={taskOpen}

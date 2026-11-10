@@ -197,6 +197,21 @@ export default function CreateServerResourceFields({
         </div>
       )}
 
+      {!isProxy && (
+        <div>
+          <label className="text-xs font-bold text-gray-500 dark:text-gray-400 mb-1 block">
+            {t('server_settings.level_seed')}
+          </label>
+          <input
+            type="text"
+            value={form.level_seed || ''}
+            onChange={(e) => setForm({ ...form, level_seed: e.target.value })}
+            placeholder={t('server_settings.level_seed_placeholder')}
+            className={inputClassName}
+          />
+        </div>
+      )}
+
       {!isBedrock && !isProxy && (
         <div>
           <label className="text-xs font-bold text-gray-500 dark:text-gray-400 mb-1 block">

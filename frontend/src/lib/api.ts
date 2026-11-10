@@ -383,6 +383,34 @@ export const serverApi = {
   importCancel: (id: string) => api.delete(`/v1/import/sessions/${id}`),
   importLocalCreate: (data: any) => api.post('/v1/import/local', data),
   importListLocalDirectories: () => api.get('/v1/import/local/directories'),
+  getProperties: (id: string | number) => api.get(`/servers/${id}/properties`),
+  updateProperties: (id: string | number, updates: Record<string, any>) =>
+    api.put(`/servers/${id}/properties`, { updates }),
+  getWorldInfo: (id: string | number) => api.get(`/servers/${id}/world`),
+  resetDimension: (id: string | number, dimensionId: string) =>
+    api.post(`/servers/${id}/world/reset-dimension`, { dimension_id: dimensionId }),
+  importWorld: (id: string | number, file: Blob | File) => {
+    const f = new FormData()
+    f.append('file', file)
+    return api.post(`/servers/${id}/world/import`, f, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    })
+  },
+  upgradeVersion: (
+    id: string | number,
+    data: {
+      target_version: string
+      target_type?: string
+      target_server_type?: string
+      target_build?: string
+      loader_version?: string
+      installer_version?: string
+      forge_version?: string
+      neoforge_version?: string
+    },
+  ) => api.post(`/servers/${id}/upgrade`, data),
+  updateResourceLimits: (id: string | number, data: { memory_max_mb?: number | null; cpu_quota_percent?: number | null }) =>
+    api.put(`/servers/${id}/resource-limits`, data),
 }
 
 export const serverTagApi = {
@@ -580,6 +608,9 @@ export const playerApi = {
   op: (serverId: string, player: string) => api.post(`/players/${serverId}/op`, { player }),
   deop: (serverId: string, player: string) => api.post(`/players/${serverId}/deop`, { player }),
   kick: (serverId: string, player: string, reason = '') => api.post(`/players/${serverId}/kick`, { player, reason }),
+  history: (serverId: string | number) => api.get(`/players/${serverId}/history`),
+  detail: (serverId: string | number, playerIdentifier: string) =>
+    api.get(`/players/${serverId}/player/${encodeURIComponent(playerIdentifier)}/detail`),
 }
 
 /**

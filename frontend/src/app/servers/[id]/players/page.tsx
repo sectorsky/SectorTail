@@ -9,8 +9,9 @@ import { useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
 import AppLayout from '@/components/layout/AppLayout'
 import BackButton from '@/components/BackButton'
+import PlayerInventoryModal from '@/components/player/PlayerInventoryModal'
 import { playerApi } from '@/lib/api'
-import { Users, ShieldBan, Star } from 'lucide-react'
+import { Users, ShieldBan, Star, History, Eye } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useI18n } from '@/contexts/I18nContext'
 import { useServerPageTitle } from '@/hooks/useServerPageTitle'
@@ -40,13 +41,16 @@ export default function PlayersPage() {
   const [online,      setOnline]      = useState<string[]>([])
   const [whitelist,   setWhitelist]   = useState<any[]>([])
   const [banned,      setBanned]      = useState<any[]>([])
-  const [tab,         setTab]         = useState<'online' | 'whitelist' | 'banned'>('online')
+  const [historyList, setHistoryList] = useState<any[]>([])
+  const [selectedPlayer, setSelectedPlayer] = useState<string | null>(null)
+  const [tab,         setTab]         = useState<'online' | 'whitelist' | 'banned' | 'history'>('online')
   const [playerInput, setPlayerInput] = useState('')
 
   useEffect(() => {
     playerApi.online(serverId).then(r => setOnline(r.data.players)).catch(() => {})
     playerApi.whitelist(serverId).then(r => setWhitelist(r.data.whitelist)).catch(() => {})
     playerApi.banned(serverId).then(r => setBanned(r.data.banned)).catch(() => {})
+    playerApi.history(serverId).then(r => setHistoryList(Array.isArray(r.data) ? r.data : [])).catch(() => {})
   }, [serverId])
 
   // EN: Execute player operation and display toast differentiating live vs offline application.
@@ -65,6 +69,7 @@ export default function PlayersPage() {
 
   const TABS = [
     { key: 'online',    label: t('players.online'),    icon: Users },
+    { key: 'history',   label: t('player_detail.history_tab'), icon: History },
     { key: 'whitelist', label: t('players.whitelist'), icon: Star },
     { key: 'banned',    label: t('players.ban_list'),  icon: ShieldBan },
   ] as const
@@ -104,8 +109,16 @@ export default function PlayersPage() {
                         </div>
                         <span className="font-bold text-gray-700 dark:text-white">{p}</span>
                       </div>
-                      {/* EN: Player kick, ban, and op buttons rendered when user has corresponding permissions. / JA: 対応権限保持時のみキック・BAN・OP付与ボタンを表示。 */}
+                      {/* EN: Player kick, ban, op, and inventory inspect buttons rendered. / JA: キック・BAN・OP付与・所持品確認ボタンを表示。 */}
                       <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedPlayer(p)}
+                          className="text-xs px-2.5 py-1 rounded-lg bg-pastel-blue/20 text-gray-700 dark:text-white font-bold hover:bg-pastel-blue/30 flex items-center gap-1"
+                        >
+                          <Eye size={12} />
+                          <span>{t('player_detail.inspect_btn')}</span>
+                        </button>
                         {canKick && (
                           <button onClick={() => act(() => playerApi.kick(serverId, p), t('players.kicked', { name: p }))} className="text-xs px-3 py-1 rounded-lg bg-yellow-100 text-yellow-700 font-bold hover:bg-yellow-200">{t('players.kick')}</button>
                         )}
@@ -176,8 +189,75 @@ export default function PlayersPage() {
               )}
             </div>
           )}
+          {tab === 'history' && (
+            <div>
+              {historyList.length === 0 ? (
+                <div className="text-center py-10 text-gray-400">
+                  <History size={40} className="mx-auto mb-2 opacity-30" />
+                  <p>{t('players.no_players')}</p>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {historyList.map((p: any) => (
+                    <div
+                      key={p.uuid || p.name}
+                      className="flex items-center justify-between px-4 py-3 bg-pastel-blue/10 dark:bg-dream-surface rounded-xl"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="w-8 h-8 bg-pastel-blue/30 rounded-lg flex items-center justify-center text-pastel-blue font-bold text-sm">
+                          {(p.name || 'P')[0]?.toUpperCase()}
+                        </div>
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="font-bold text-gray-700 dark:text-white">{p.name}</span>
+                            <span
+                              className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full ${
+                                p.is_online
+                                  ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30'
+                                  : 'bg-gray-200 dark:bg-gray-700 text-gray-500 dark:text-gray-400'
+                              }`}
+                            >
+                              {p.is_online ? t('player_detail.online') : t('player_detail.offline')}
+                            </span>
+                          </div>
+                          <p className="text-[10px] font-mono text-gray-400 dark:text-gray-500 truncate max-w-xs">
+                            {p.uuid || 'Offline / Unknown UUID'}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-3">
+                        {p.last_seen && (
+                          <span className="text-[11px] text-gray-400 hidden sm:inline">
+                            {new Date(p.last_seen).toLocaleDateString()}
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setSelectedPlayer(p.name)}
+                          className="btn-puffy px-3 py-1.5 text-xs font-bold text-gray-700 dark:text-white flex items-center gap-1"
+                        >
+                          <Eye size={12} />
+                          <span>{t('player_detail.inspect_btn')}</span>
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
+
+      {selectedPlayer && (
+        <PlayerInventoryModal
+          isOpen={Boolean(selectedPlayer)}
+          onClose={() => setSelectedPlayer(null)}
+          serverId={serverId}
+          playerIdentifier={selectedPlayer}
+        />
+      )}
     </AppLayout>
   )
 }

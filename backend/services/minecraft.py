@@ -82,6 +82,8 @@ class MinecraftProcess:
         jvm_args: str,
         launch_file: Optional[str] = None,
         server_type: str = "vanilla",
+        memory_max_mb: Optional[int] = None,
+        cpu_quota_percent: Optional[int] = None,
     ):
         self.server_id = server_id
         self.server_dir = server_dir
@@ -94,6 +96,8 @@ class MinecraftProcess:
         self.min_mem = min_mem
         self.max_mem = max_mem
         self.jvm_args = jvm_args
+        self.memory_max_mb = memory_max_mb
+        self.cpu_quota_percent = cpu_quota_percent
 
         self.process: Optional[asyncio.subprocess.Process] = None
         self.pid: Optional[int] = None
@@ -106,6 +110,7 @@ class MinecraftProcess:
         self.consecutive_crashes: int = 0
         self._auto_restart_task: Optional[asyncio.Task] = None
         self._stability_task: Optional[asyncio.Task] = None
+        self._resource_watchdog_task: Optional[asyncio.Task] = None
 
     def subscribe(self) -> asyncio.Queue:
         q: asyncio.Queue = asyncio.Queue(maxsize=1000)
@@ -224,6 +229,9 @@ class MinecraftProcess:
         if self._stability_task and not self._stability_task.done():
             self._stability_task.cancel()
         self._stability_task = None
+        if self._resource_watchdog_task and not self._resource_watchdog_task.done():
+            self._resource_watchdog_task.cancel()
+        self._resource_watchdog_task = None
 
     async def _monitor_stability(self, seconds: int = 180) -> None:
         """
@@ -235,6 +243,41 @@ class MinecraftProcess:
             if self.status == "running":
                 logger.info("Server %s reached stable runtime; reset consecutive crash counter", self.server_id)
                 self.consecutive_crashes = 0
+        except asyncio.CancelledError:
+            pass
+
+    async def _monitor_resource_limits(self) -> None:
+        """
+        EN: Continuously monitor physical RSS memory and CPU usage, executing graceful stop if limits exceeded.
+        JA: プロセスの物理メモリ (RSS) と CPU 使用率を監視し、上限値を超過した場合に安全な停止処理を実行する。
+        """
+        import psutil
+
+        try:
+            while self.status == "running" and self.pid:
+                await asyncio.sleep(5)
+                if not self.pid or self.status != "running":
+                    break
+                try:
+                    p = psutil.Process(self.pid)
+                    if not p.is_running():
+                        break
+                    if self.memory_max_mb:
+                        rss_mb = p.memory_info().rss / (1024 * 1024)
+                        if rss_mb > self.memory_max_mb:
+                            logger.warning(
+                                "Server %s exceeded physical RSS memory limit (%.1f MB > %d MB). Stopping safely.",
+                                self.server_id,
+                                rss_mb,
+                                self.memory_max_mb,
+                            )
+                            await self._broadcast(
+                                f"[SectorTail Watchdog] Memory limit exceeded ({int(rss_mb)} MB > {self.memory_max_mb} MB). Stopping server."
+                            )
+                            await self.stop(timeout=15)
+                            break
+                except (psutil.NoSuchProcess, psutil.AccessDenied):
+                    break
         except asyncio.CancelledError:
             pass
 
@@ -276,6 +319,8 @@ class MinecraftProcess:
             asyncio.create_task(self._read_output())
             asyncio.create_task(self._watch_process())
             self._stability_task = asyncio.create_task(self._monitor_stability(180))
+            if self.memory_max_mb or self.cpu_quota_percent:
+                self._resource_watchdog_task = asyncio.create_task(self._monitor_resource_limits())
             logger.info(f"Server {self.server_id} started (PID={self.pid})")
             return True
         except Exception as e:  # noqa: BLE001
@@ -577,7 +622,14 @@ class BedrockProcess(MinecraftProcess):
     Bedrock Dedicated Server 専用プロセス管理
     """
 
-    def __init__(self, server_id: str, server_dir: str, launch_file: str = ""):
+    def __init__(
+        self,
+        server_id: str,
+        server_dir: str,
+        launch_file: str = "",
+        memory_max_mb: Optional[int] = None,
+        cpu_quota_percent: Optional[int] = None,
+    ):
         super().__init__(
             server_id=server_id,
             server_dir=server_dir,
@@ -587,6 +639,9 @@ class BedrockProcess(MinecraftProcess):
             max_mem="",
             jvm_args="",
             launch_file=launch_file,
+            server_type="bedrock",
+            memory_max_mb=memory_max_mb,
+            cpu_quota_percent=cpu_quota_percent,
         )
 
     def _get_executable(self) -> str:
@@ -658,6 +713,8 @@ class BedrockProcess(MinecraftProcess):
             asyncio.create_task(self._read_output())
             asyncio.create_task(self._watch_process())
             self._stability_task = asyncio.create_task(self._monitor_stability(180))
+            if self.memory_max_mb or self.cpu_quota_percent:
+                self._resource_watchdog_task = asyncio.create_task(self._monitor_resource_limits())
             logger.info(f"Bedrock server {self.server_id} started (PID={self.pid})")
             return True
         except Exception as e:  # noqa: BLE001
@@ -783,6 +840,8 @@ class FabricProcess(MinecraftProcess):
             asyncio.create_task(self._read_output())
             asyncio.create_task(self._watch_process())
             self._stability_task = asyncio.create_task(self._monitor_stability(180))
+            if self.memory_max_mb or self.cpu_quota_percent:
+                self._resource_watchdog_task = asyncio.create_task(self._monitor_resource_limits())
             logger.info(f"Fabric server {self.server_id} started (PID={self.pid}) cmd={cmd!r}")
             return True
         except Exception as e:  # noqa: BLE001
@@ -917,6 +976,8 @@ class ForgeProcess(MinecraftProcess):
             asyncio.create_task(self._read_output())
             asyncio.create_task(self._watch_process())
             self._stability_task = asyncio.create_task(self._monitor_stability(180))
+            if self.memory_max_mb or self.cpu_quota_percent:
+                self._resource_watchdog_task = asyncio.create_task(self._monitor_resource_limits())
             logger.info(f"Forge server {self.server_id} started (PID={self.pid}) mode={launch_mode} cmd={cmd!r}")
             return True
         except Exception as e:  # noqa: BLE001

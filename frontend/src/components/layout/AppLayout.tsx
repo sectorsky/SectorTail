@@ -4,7 +4,7 @@
  * EN: Primary authenticated application layout providing persistent sidebar, header, and permission gates.
  * JA: 永続サイドバー、ヘッダー、および権限制御ゲートを提供する認証済みメインレイアウト。
  */
-import { ReactNode, useEffect, useRef } from 'react'
+import { ReactNode, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useAuth } from '@/contexts/AuthContext'
 import Sidebar from '@/components/layout/Sidebar'
@@ -16,6 +16,7 @@ import PermissionGate from '@/components/PermissionGate'
 // JA: withReauth() からのイベントで起動される高危険操作の再認証モーダル。
 import ReauthModal from '@/components/ReauthModal'
 import AppVersionBadge from '@/components/layout/AppVersionBadge'
+import UserSettingsModal from '@/components/users/UserSettingsModal'
 
 /**
  * EN: Props for AppLayout component.
@@ -45,6 +46,9 @@ export default function AppLayout({
   const { user, isLoading } = useAuth()
   const { t } = useI18n()
   const router = useRouter()
+  // EN: State controlling visibility of personal account settings and password change modal.
+  // JA: 個人アカウント設定およびパスワード変更モーダルの表示状態。
+  const [userSettingsOpen, setUserSettingsOpen] = useState(false)
   // EN: Stabilize router reference via ref to avoid infinite redirect loops in React 19.
   // JA: React 19 での無限リダイレクトループを防ぐため router 参照を ref で安定化。
   const routerRef = useRef(router)
@@ -69,7 +73,7 @@ export default function AppLayout({
     <div className="min-h-screen bg-gray-50 dark:bg-dream-bg flex">
       <Sidebar />
       <div className="flex-1 flex flex-col min-w-0">
-        <Header title={title} />
+        <Header title={title} onOpenSettings={() => setUserSettingsOpen(true)} />
         {/* EN: Prominent security alert banner prompting password change when default admin credentials are in use.
             JA: 初期管理者パスワードが使用されている場合にパスワード変更を促す重要セキュリティ警告バナー。 */}
         {user.default_password_active && (
@@ -80,7 +84,7 @@ export default function AppLayout({
             </div>
             <button
               type="button"
-              onClick={() => routerRef.current.push('/users')}
+              onClick={() => setUserSettingsOpen(true)}
               className="btn-puffy text-xs whitespace-nowrap"
             >
               {t('auth.change_password')}
@@ -102,6 +106,8 @@ export default function AppLayout({
           <AppVersionBadge variant="footer" />
         </footer>
       </div>
+      {/* EN: Personal account settings and password change modal. JA: 個人アカウント設定およびパスワード変更モーダル。 */}
+      <UserSettingsModal open={userSettingsOpen} onClose={() => setUserSettingsOpen(false)} />
       {/* EN: Re-authentication modal for high-privilege actions. JA: 高危険操作用の再認証モーダル。 */}
       <ReauthModal />
     </div>

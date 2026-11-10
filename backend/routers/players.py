@@ -16,7 +16,8 @@ from core.dependencies import DbSession
 from core.security import require_server_permission
 from fastapi import APIRouter, Depends, HTTPException
 from models import MinecraftServer, User
-from services import player_files_service
+from schemas import PlayerDetailOut, PlayerSummaryOut
+from services import player_files_service, player_history
 from services.minecraft import MinecraftManager
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -104,6 +105,32 @@ def _whitelist_filename(server: MinecraftServer) -> str:
     return "allowlist.json" if _is_bedrock(server) else "whitelist.json"
 
 
+async def _get_online_names(server_id: str) -> list[str]:
+    """
+    EN: Retrieve list of currently online player usernames for a server instance.
+    JA: サーバーインスタンスで現在オンラインのプレイヤー名一覧を取得する。
+    """
+    proc = MinecraftManager.get(server_id)
+    if not proc:
+        return []
+    names = await proc.get_online_player_names()
+    if names is not None:
+        return list(names)
+    players = set()
+    for line in proc.log_buffer:
+        if "joined the game" in line:
+            parts = line.split()
+            for i, p in enumerate(parts):
+                if p == "joined":
+                    players.add(parts[i - 1])
+        elif "left the game" in line:
+            parts = line.split()
+            for i, p in enumerate(parts):
+                if p == "left":
+                    players.discard(parts[i - 1])
+    return sorted(players)
+
+
 @router.get("/{server_id}/online")
 async def online_players(
     *, server_id: str,
@@ -122,19 +149,42 @@ async def online_players(
         return {"players": names, "count": len(names), "source": "live"}
     # EN: Parse join/leave events from process log buffer as fallback.
     # JA: フォールバックとしてプロセスログバッファから参加・退出イベントを解析する。
-    players = set()
-    for line in proc.log_buffer:
-        if "joined the game" in line:
-            parts = line.split()
-            for i, p in enumerate(parts):
-                if p == "joined":
-                    players.add(parts[i - 1])
-        elif "left the game" in line:
-            parts = line.split()
-            for i, p in enumerate(parts):
-                if p == "left":
-                    players.discard(parts[i - 1])
-    return {"players": sorted(players), "count": len(players), "source": "log_buffer"}
+    players = await _get_online_names(server_id)
+    return {"players": players, "count": len(players), "source": "log_buffer"}
+
+
+@router.get("/{server_id}/history", response_model=list[PlayerSummaryOut])
+async def player_history_list(
+    *, server_id: str,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission(PLAYER_READ))],
+):
+    """
+    EN: Get server player history with online status and statistics.
+    JA: プレイヤー履歴（オンライン状態・統計情報付き）を取得する。
+    """
+    server = await _get_server(server_id, db)
+    online_names = await _get_online_names(server_id)
+    return player_history.list_server_players(server.directory, online_names)
+
+
+@router.get("/{server_id}/player/{player_identifier}/detail", response_model=PlayerDetailOut)
+async def player_detail(
+    *, server_id: str,
+    player_identifier: str,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission(PLAYER_READ))],
+):
+    """
+    EN: Get detailed inventory, ender chest, and metrics for a player.
+    JA: プレイヤーの所持品・エンダーチェスト・詳細メトリクスを取得する。
+    """
+    server = await _get_server(server_id, db)
+    online_names = await _get_online_names(server_id)
+    detail = player_history.get_player_detail(server.directory, player_identifier, online_names)
+    if not detail:
+        raise HTTPException(404, detail="i18n:players_api.player_not_found")
+    return detail
 
 
 @router.get("/{server_id}/whitelist")

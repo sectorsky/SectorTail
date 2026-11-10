@@ -21,6 +21,7 @@ export interface CreateServerFormState {
   auto_start_on_boot: boolean
   auto_restart_on_crash: boolean
   auto_restart?: boolean
+  level_seed?: string
 }
 
 export function buildCreateServerPayload(
@@ -37,6 +38,7 @@ export function buildCreateServerPayload(
     auto_restart: Boolean(form.auto_restart_on_crash),
     port: form.port ? Number(form.port) : undefined,
     port_secondary: !isProxy && form.port_secondary ? Number(form.port_secondary) : undefined,
+    level_seed: form.level_seed?.trim() ? form.level_seed.trim() : undefined,
   }
 
   if (stype === 'bedrock') {

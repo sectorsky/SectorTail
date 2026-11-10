@@ -3362,7 +3362,9 @@
     "metrics_retention_hint": "0 は無期限保持（削除しない）を意味します。1 以上を指定するとサーバー個別の保持日数として適用されます。",
     "server_category": "サーバー種別",
     "server_application": "サーバーアプリケーション",
-    "server_application_hint": "実行バイナリの自動入れ替えは行われません。既存のサーバー構成に合わせて種別を変更できます。"
+    "server_application_hint": "実行バイナリの自動入れ替えは行われません。既存のサーバー構成に合わせて種別を変更できます。",
+    "level_seed": "ワールドシード値 (任意)",
+    "level_seed_placeholder": "例: -123456789 または空白"
   },
   "motd_editor": {
     "title": "MOTD エディタ",
@@ -3902,7 +3904,7 @@
     "logged_out": "ログアウトしました",
     "not_authenticated": "認証されていません。再度ログインしてください。",
     "session_expired": "セッションが切れたか、認証が解除されました。再度ログインしてください。",
-    "default_password_warning": "初期管理者アカウントのパスワードが「admin」のままです。セキュリティのため速やかに変更してください。",
+    "default_password_warning": "初期管理者アカウントのパスワードが初期設定のままです。セキュリティのため速やかに変更してください。",
     "change_password": "パスワードを変更"
   },
   "roles": {
@@ -5011,5 +5013,254 @@
     "empty_lines": "表示できるログ行がありません（フィルタ条件または検索キーワードを変更してください）",
     "fetch_files_error": "ログファイル一覧の取得に失敗しました",
     "fetch_content_error": "ログ内容の読み込みに失敗しました"
+  },
+  "server_properties": {
+    "title": "サーバー詳細設定 (server.properties)",
+    "subtitle": "ゲームルール、ワールド設定、難易度などをGUIで編集します。",
+    "tab_gameplay": "ゲームプレイ",
+    "tab_world": "ワールド",
+    "tab_network": "ネットワーク・セキュリティ",
+    "tab_custom": "カスタム項目",
+    "proxy_notice": "Proxy / Bridge サーバーはワールドやゲームプレイ設定を持たないため、server.properties はありません。設定は構成ファイルエディタから直接編集してください。",
+    "proxy_open_files": "設定ファイルを開く",
+    "save": "プロパティを保存",
+    "saving": "保存中...",
+    "saved": "server.properties を保存しました。反映にはサーバーの再起動が必要です。",
+    "save_failed": "プロパティの保存に失敗しました",
+    "add_custom_key": "キーを追加",
+    "custom_key_name": "キー名",
+    "custom_key_val": "値",
+    "delete_custom_key": "削除",
+    "empty_custom": "カスタムキーは設定されていません"
+  },
+  "world_manager": {
+    "title": "ワールド管理",
+    "subtitle": "ディメンション別リセット、シード値の確認、ワールドZIPのインポート・差し替えを行います。",
+    "level_seed": "ワールドシード値",
+    "seed_unknown": "未生成 / 起動後に取得",
+    "level_name": "ワールド名",
+    "total_size": "合計サイズ",
+    "dimensions": "ディメンション一覧",
+    "overworld": "オーバーワールド (通常世界)",
+    "nether": "ネザー (暗黒界)",
+    "the_end": "ジ・エンド (果ての世界)",
+    "bedrock_world": "Bedrock ワールド",
+    "reset_btn": "リセット",
+    "reset_confirm_title": "{dimension} のリセット確認",
+    "reset_confirm_desc": "{dimension} の地形・建築データを完全に削除し、次回起動時に新規再生成します。リセット直前のデータは安全バックアップ (backups/dimension_resets/) に自動保存されます。",
+    "reset_confirm_running": "サーバー起動中はディメンションをリセットできません。サーバーを停止してから実行してください。",
+    "reset_executing": "リセット中...",
+    "reset_success": "{dimension} をリセットしました。安全バックアップを作成しました。",
+    "reset_failed": "ディメンションのリセットに失敗しました",
+    "import_title": "ワールド差し替え・インポート",
+    "import_desc": "ZIP形式のワールドデータ（シングルプレイや別サーバーのワールドフォルダ）をアップロードして現在のワールドを差し替えます。現在のワールドは自動的に安全バックアップされます。",
+    "import_btn": "ワールドZIPを選択",
+    "importing": "インポート中...",
+    "import_success": "ワールドをインポートしました",
+    "import_failed": "ワールドのインポートに失敗しました",
+    "proxy_notice": "Proxy / Bridge サーバーはワールドデータを持ちません。",
+    "cancel": "キャンセル",
+    "execute_reset": "リセットを実行"
+  },
+  "server_upgrade": {
+    "title": "バージョン・サーバーコア アップグレード",
+    "subtitle": "ワールドや設定ファイルを維持したまま、Minecraft バージョンの更新や互換サーバーコアの切り替えを行います。",
+    "modal_title": "サーバーのアップグレード",
+    "current_version": "現在のバージョン",
+    "current_type": "現在のコア",
+    "target_version": "対象バージョン",
+    "target_version_placeholder": "例: 1.21.1",
+    "target_core": "対象サーバーコア (任意)",
+    "backup_notice": "アップグレード実行前に既存のサーバー起動ファイルは <ファイル名>.bak に自動退避されます。重要なデータは事前にフルバックアップを作成することを推奨します。",
+    "running_warn": "サーバー起動中はアップグレードを実行できません。停止してから実行してください。",
+    "btn": "アップグレードを実行",
+    "open_btn": "バージョンアップグレード",
+    "executing": "アップグレード中...",
+    "success": "サーバーのアップグレードが完了しました (旧ファイル: {backup})",
+    "failed": "アップグレードに失敗しました",
+    "cancel": "キャンセル"
+  },
+  "resource_limits": {
+    "title": "プロセス・ハードリソース制限",
+    "subtitle": "Java オフヒープメモリや Mod 暴走、Bedrock ネイティブスレッドの CPU 専有からホストマシンとデーモンを保護します。",
+    "rss_limit": "物理メモリ上限 (RSS, MB)",
+    "rss_hint": "Java の -Xmx (ヒープ上限) とは別に、JVM オフヒープ・Mod・OSプロセス全体の実物理メモリ消費上限を設定します。0 または空欄で無制限。",
+    "cpu_quota": "CPU 使用率上限 (%)",
+    "cpu_quota_hint": "全コア合算の CPU 使用率上限 (例: 100% = 1コア相当、200% = 2コア相当)。0 または空欄で無制限。",
+    "save_btn": "リソース制限を保存",
+    "saving": "保存中...",
+    "saved": "リソース制限を保存しました。次回サーバー起動時から適用されます。",
+    "save_failed": "リソース制限の保存に失敗しました"
+  },
+  "player_detail": {
+    "title": "プレイヤー詳細・インベントリ",
+    "inspect_btn": "詳細確認",
+    "tab_inventory": "インベントリ",
+    "tab_ender_chest": "エンダーチェスト",
+    "tab_stats": "統計",
+    "health": "体力",
+    "food": "満腹度",
+    "xp_level": "レベル",
+    "score": "スコア",
+    "dimension": "ディメンション",
+    "pos": "現在座標",
+    "hotbar": "ホットバー",
+    "main_inventory": "メインインベントリ",
+    "armor": "装備",
+    "offhand": "オフハンド",
+    "extended_slots": "Mod 拡張スロット (Curios / アクセサリ)",
+    "empty_slot": "空き",
+    "empty_inventory": "所持品はありません",
+    "empty_ender_chest": "エンダーチェストは空です",
+    "play_time": "プレイ時間",
+    "play_time_hours": "{hours} 時間 {minutes} 分",
+    "deaths": "死亡回数",
+    "mob_kills": "Mob 討伐数",
+    "player_kills": "プレイヤー討伐数",
+    "damage_dealt": "与ダメージ",
+    "damage_taken": "被ダメージ",
+    "offline_data_missing": "このプレイヤーの playerdata (*.dat) はまだ保存されていません",
+    "history_tab": "参加履歴",
+    "last_seen": "最終ログイン",
+    "online_now": "現在オンライン",
+    "status": "ステータス",
+    "online": "オンライン",
+    "offline": "オフライン",
+    "close": "閉じる"
+  },
+  "players_api.player_not_found": "プレイヤーデータが見つかりません",
+  "server_properties_fields": {
+    "difficulty": {
+      "label": "難易度",
+      "desc": "ゲームの難易度 (peaceful, easy, normal, hard)"
+    },
+    "gamemode": {
+      "label": "デフォルトゲームモード",
+      "desc": "新規参加時の初期ゲームモード (survival, creative, adventure, spectator)"
+    },
+    "hardcore": {
+      "label": "ハードコアモード",
+      "desc": "死亡時にリスポーンできず観戦固定となるモード"
+    },
+    "pvp": {
+      "label": "PvP (対人戦闘)",
+      "desc": "プレイヤー同士の攻撃・戦闘を許可するかどうか"
+    },
+    "allow-flight": {
+      "label": "飛行許可",
+      "desc": "サバイバルでの飛行検知による自動キックを無効化"
+    },
+    "enable-command-block": {
+      "label": "コマンドブロック",
+      "desc": "コマンドブロックの動作を有効にするかどうか"
+    },
+    "force-gamemode": {
+      "label": "ゲームモード強制",
+      "desc": "再参加時にデフォルトゲームモードを強制するかどうか"
+    },
+    "level-name": {
+      "label": "ワールド名",
+      "desc": "使用するワールドフォルダの名称"
+    },
+    "level-seed": {
+      "label": "ワールドシード値",
+      "desc": "初期地形生成に使用するシード値"
+    },
+    "level-type": {
+      "label": "ワールドタイプ",
+      "desc": "生成する地形タイプ (normal, flat, large_biomes, amplified)"
+    },
+    "allow-nether": {
+      "label": "ネザー許可",
+      "desc": "ネザーディメンションへの移動・ポータル生成を許可するか"
+    },
+    "generate-structures": {
+      "label": "構造物生成",
+      "desc": "村、要塞、ダンジョンなどの構造物を生成するか"
+    },
+    "spawn-monsters": {
+      "label": "モンスターのスポーン",
+      "desc": "敵対Mobのスポーンを許可するか"
+    },
+    "spawn-animals": {
+      "label": "動物のスポーン",
+      "desc": "友好Mobのスポーンを許可するか"
+    },
+    "spawn-npcs": {
+      "label": "NPCのスポーン",
+      "desc": "村人などのNPCのスポーンを許可するか"
+    },
+    "view-distance": {
+      "label": "視界距離 (View Distance)",
+      "desc": "クライアントに送信する最大チャンク半径 (3〜32)"
+    },
+    "simulation-distance": {
+      "label": "シミュレーション距離",
+      "desc": "Mobや植物の更新を行うチャンク半径 (3〜32)"
+    },
+    "online-mode": {
+      "label": "オンラインモード",
+      "desc": "Mojang / Xbox Live 公式アカウント認証を必須にするか"
+    },
+    "white-list": {
+      "label": "ホワイトリスト",
+      "desc": "登録されたプレイヤーのみサーバー参加を許可するか"
+    },
+    "enforce-whitelist": {
+      "label": "ホワイトリスト強制",
+      "desc": "ホワイトリスト更新時に未登録の接続中プレイヤーを切断するか"
+    },
+    "max-players": {
+      "label": "最大プレイヤー数",
+      "desc": "同時に接続可能なプレイヤーの上限数"
+    },
+    "player-idle-timeout": {
+      "label": "放置キック時間 (分)",
+      "desc": "無操作プレイヤーを自動切断する時間 (0で無効)"
+    },
+    "spawn-protection": {
+      "label": "スポーン保護半径",
+      "desc": "OP以外のブロック編集を制限する初期スポーン地点の半径"
+    },
+    "rate-limit": {
+      "label": "パケットレート制限",
+      "desc": "1秒間に受信可能なパケット数の上限 (0で無効)"
+    },
+    "network-compression-threshold": {
+      "label": "圧縮閾値 (バイト)",
+      "desc": "パケットを圧縮するデータサイズ閾値 (-1で無効, 既定256)"
+    },
+    "allow-cheats": {
+      "label": "チートコマンド許可",
+      "desc": "Bedrock サーバーでコマンドの使用を許可するか"
+    },
+    "default-player-permission-level": {
+      "label": "初期権限レベル",
+      "desc": "新規参加プレイヤーの権限 (visitor, member, operator)"
+    },
+    "server-name": {
+      "label": "サーバー表示名",
+      "desc": "サーバーリストに表示される名称 (Bedrock)"
+    },
+    "tick-distance": {
+      "label": "ティック距離 (Tick Distance)",
+      "desc": "Bedrock でのエンティティ動作チャンク半径 (4〜12)"
+    },
+    "texturepack-required": {
+      "label": "テクスチャパック必須化",
+      "desc": "サーバーリソースパックの適用を参加の必須条件にするか"
+    },
+    "content-log-file-enabled": {
+      "label": "コンテンツログ有効化",
+      "desc": "Bedrock サーバーのエラーログ出力をファイルに記録するか"
+    },
+    "server-authoritative-movement": {
+      "label": "サーバー主導移動判定",
+      "desc": "クライアントの移動不正を防止するサーバー主導判定"
+    },
+    "max-threads": {
+      "label": "最大ワーカースレッド数",
+      "desc": "Bedrock サーバーが使用する最大スレッド数 (0で自動)"
+    }
   }
 }

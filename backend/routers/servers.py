@@ -49,6 +49,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Qu
 from fastapi.responses import FileResponse, StreamingResponse
 from models import AuditLog, MinecraftServer, User
 from schemas import (
+    DimensionResetRequest,
     DownloadPreviewOut,
     DownloadPreviewRequest,
     LaunchPreviewOut,
@@ -56,18 +57,19 @@ from schemas import (
     ServerCloneRequest,
     ServerCreate,
     ServerOut,
+    ServerPropertiesResponse,
+    ServerPropertiesUpdate,
+    ServerResourceLimitsUpdate,
     ServerTypeMetadataOut,
     ServerTypesCatalogOut,
     ServerUpdate,
+    ServerUpgradeRequest,
+    ServerWorldInfoOut,
 )
 
 # EN: Record server lifecycle events for audit and event correlation.
 # JA: 監査およびイベント相関のためのサーバーライフサイクルイベントを記録する。
-# エンジンのステータスウォッチャーと 5 秒デデュープ窓で二重記録を防ぐ。
 from services import alert_events as alertevt
-
-# [インポート刷新 Part 06] 旧インポート非同期ワーカー (services/server_import_service) は
-# 新基盤 (/api/v1/import/*) へ移行済みのため import を削除した (REQ-028)。
 # EN: Used for evaluating server-level scope in list filtering.
 # JA: 一覧フィルタリングにおけるサーバースコープ評価に使用。
 from services import permission_service as perms
@@ -1561,6 +1563,8 @@ async def create_server(
         auto_restart_on_crash=payload.auto_restart_on_crash or payload.auto_restart,
         max_crash_restarts=payload.max_crash_restarts,
         crash_restart_delay_sec=payload.crash_restart_delay_sec,
+        memory_max_mb=payload.memory_max_mb,
+        cpu_quota_percent=payload.cpu_quota_percent,
         directory=server_dir,
         status="stopped",
         # RCON 設定。パスワードは sync_server_properties 側で
@@ -1619,6 +1623,12 @@ async def create_server(
         "viaproxy",
     )
     _sync_server_properties_for(server, create=(not is_proxy_or_aux))
+    if payload.level_seed and not is_proxy_or_aux:
+        from services.server_properties import save_categorized_properties
+        try:
+            save_categorized_properties(server, {"level-seed": payload.level_seed})
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(f"Failed to set initial level-seed for {server.id}: {exc}")
     if server.server_type != "bedrock" and getattr(server, "rcon_password", ""):
         try:
             await db.commit()
@@ -1845,6 +1855,226 @@ async def clone_server_endpoint(
         current_user=current_user,
     )
     return ServerOut(**_server_to_dict(cloned))
+
+
+@router.get("/{server_id}/properties", response_model=ServerPropertiesResponse)
+async def get_server_properties_endpoint(
+    *, server_id: str,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.settings.read"))],
+):
+    """
+    EN: Retrieve categorized server properties and schema metadata based on edition.
+    JA: サーバーエディションに応じた分類済み設定項目とスキーマメタデータを取得する。
+    """
+    result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
+    server = result.scalar_one_or_none()
+    if not server:
+        raise HTTPException(404, detail="i18n:api.servers.not_found")
+
+    from services.server_properties import read_categorized_properties
+    return ServerPropertiesResponse(**read_categorized_properties(server))
+
+
+@router.put("/{server_id}/properties", response_model=ServerPropertiesResponse)
+async def update_server_properties_endpoint(
+    *, server_id: str,
+    payload: ServerPropertiesUpdate,
+    request: Request,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.settings.write"))],
+):
+    """
+    EN: Update server.properties key-value pairs, preserving formatting and comments.
+    JA: 書式およびコメントを保持しながら server.properties のキー・値ペアを安全に更新する。
+    """
+    result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
+    server = result.scalar_one_or_none()
+    if not server:
+        raise HTTPException(404, detail="i18n:api.servers.not_found")
+
+    from services.server_properties import save_categorized_properties
+    try:
+        updates_data = payload.updates if payload.updates else payload.properties
+        updated = save_categorized_properties(server, updates_data)
+        await _log_audit(
+            db,
+            current_user,
+            "server_properties_update",
+            server.name,
+            ip=request.client.host if request.client else "",
+            server_id=server.id,
+        )
+        await db.commit()
+        await db.refresh(server)
+        return ServerPropertiesResponse(**updated)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(400, detail=str(exc))
+
+
+@router.get("/{server_id}/world", response_model=ServerWorldInfoOut)
+async def get_server_world_endpoint(
+    *, server_id: str,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.settings.read"))],
+):
+    """
+    EN: Retrieve world configuration, seed, and dimensions information for the server.
+    JA: サーバーのワールド構成、シード値、および各ディメンション情報を取得する。
+    """
+    result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
+    server = result.scalar_one_or_none()
+    if not server:
+        raise HTTPException(404, detail="i18n:api.servers.not_found")
+
+    from services.world_manager import get_world_info
+    return ServerWorldInfoOut(**get_world_info(server))
+
+
+@router.post("/{server_id}/world/reset-dimension")
+async def reset_world_dimension_endpoint(
+    *, server_id: str,
+    payload: DimensionResetRequest,
+    request: Request,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.settings.write"))],
+):
+    """
+    EN: Reset specified world dimension (overworld, nether, or the_end) with safety backup.
+    JA: 安全用バックアップを作成の上、対象ディメンション（オーバーワールド/ネザー/エンド）を初期化する。
+    """
+    result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
+    server = result.scalar_one_or_none()
+    if not server:
+        raise HTTPException(404, detail="i18n:api.servers.not_found")
+
+    from services.world_manager import reset_dimension
+    try:
+        res = reset_dimension(server, payload.dimension_id)
+        await _log_audit(
+            db,
+            current_user,
+            "server_dimension_reset",
+            f"{server.name}:{payload.dimension_id}",
+            ip=request.client.host if request.client else "",
+            server_id=server.id,
+        )
+        return res
+    except ValueError as exc:
+        raise HTTPException(400, detail=str(exc))
+
+
+@router.post("/{server_id}/world/import", response_model=ServerWorldInfoOut)
+async def import_world_endpoint(
+    *, server_id: str,
+    file: UploadFile = File(...),
+    request: Request,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.settings.write"))],
+):
+    """
+    EN: Upload and unpack a world zip archive to replace existing world after safety backup.
+    JA: 安全バックアップ後にアップロードされたワールド ZIP アーカイブを展開・差し替える。
+    """
+    result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
+    server = result.scalar_one_or_none()
+    if not server:
+        raise HTTPException(404, detail="i18n:api.servers.not_found")
+
+    content = await file.read()
+    if not content:
+        raise HTTPException(400, detail="i18n:api.servers.empty_file")
+
+    from services.world_manager import import_world_archive
+    try:
+        updated = import_world_archive(server, content)
+        await _log_audit(
+            db,
+            current_user,
+            "server_world_import",
+            server.name,
+            ip=request.client.host if request.client else "",
+            server_id=server.id,
+        )
+        return ServerWorldInfoOut(**updated)
+    except ValueError as exc:
+        raise HTTPException(400, detail=str(exc))
+
+
+@router.post("/{server_id}/upgrade")
+async def upgrade_server_endpoint(
+    *, server_id: str,
+    payload: ServerUpgradeRequest,
+    request: Request,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.settings.write"))],
+):
+    """
+    EN: Perform in-place Minecraft version or server core upgrade with JAR backup.
+    JA: 旧 JAR を退避バックアップの上で、既存データを保持したままバージョンまたはコアを更新する。
+    """
+    result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
+    server = result.scalar_one_or_none()
+    if not server:
+        raise HTTPException(404, detail="i18n:api.servers.not_found")
+
+    from services.server_upgrade import upgrade_server_version
+    try:
+        res = await upgrade_server_version(
+            server=server,
+            target_version=payload.target_version,
+            target_type=payload.target_type,
+            target_build=payload.target_build,
+            loader_version=payload.loader_version,
+            installer_version=payload.installer_version,
+            forge_version=payload.forge_version,
+            neoforge_version=payload.neoforge_version,
+        )
+        await _log_audit(
+            db,
+            current_user,
+            "server_version_upgrade",
+            f"{server.name} -> {payload.target_version}",
+            ip=request.client.host if request.client else "",
+            server_id=server.id,
+        )
+        await db.commit()
+        await db.refresh(server)
+        return res
+    except (ValueError, RuntimeError) as exc:
+        raise HTTPException(400, detail=str(exc))
+
+
+@router.put("/{server_id}/resource-limits", response_model=ServerOut)
+async def update_resource_limits_endpoint(
+    *, server_id: str,
+    payload: ServerResourceLimitsUpdate,
+    request: Request,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.settings.write"))],
+):
+    """
+    EN: Update hard physical memory (RSS) and CPU quota limits for server process.
+    JA: サーバープロセスのハード物理メモリ (RSS) および CPU クォータ上限値を更新する。
+    """
+    result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
+    server = result.scalar_one_or_none()
+    if not server:
+        raise HTTPException(404, detail="i18n:api.servers.not_found")
+
+    server.memory_max_mb = payload.memory_max_mb
+    server.cpu_quota_percent = payload.cpu_quota_percent
+    await _log_audit(
+        db,
+        current_user,
+        "server_resource_limits_update",
+        f"{server.name} (mem={server.memory_max_mb}MB, cpu={server.cpu_quota_percent}%)",
+        ip=request.client.host if request.client else "",
+        server_id=server.id,
+    )
+    await db.commit()
+    await db.refresh(server)
+    return ServerOut(**_server_to_dict(server))
 
 
 @router.patch("/{server_id}", response_model=ServerOut)
@@ -2297,11 +2527,13 @@ async def start_server(
         )
 
     if server.server_type == "bedrock":
-        # EN: Pass server launch filename to Bedrock process manager.
+        # EN: Pass server launch filename and resource limits to Bedrock process manager.
         proc = BedrockProcess(
             server_id=server.id,
             server_dir=server.directory,
             launch_file=(getattr(server, "launch_file", "") or "").strip(),
+            memory_max_mb=getattr(server, "memory_max_mb", None),
+            cpu_quota_percent=getattr(server, "cpu_quota_percent", None),
         )
     else:
         java_path = await resolve_java_for_server(server)
@@ -2317,6 +2549,8 @@ async def start_server(
                 min_mem=server.min_memory,
                 max_mem=server.max_memory,
                 jvm_args=server.jvm_args,
+                memory_max_mb=getattr(server, "memory_max_mb", None),
+                cpu_quota_percent=getattr(server, "cpu_quota_percent", None),
             )
         elif server.server_type == "neoforge":
             # NeoForge は Forge 同様 run.sh / argfile 起動を使うが、
@@ -2330,6 +2564,8 @@ async def start_server(
                 min_mem=server.min_memory,
                 max_mem=server.max_memory,
                 jvm_args=server.jvm_args,
+                memory_max_mb=getattr(server, "memory_max_mb", None),
+                cpu_quota_percent=getattr(server, "cpu_quota_percent", None),
             )
         elif server.server_type == "fabric":
             # EN: Use FabricProcess to properly format and order loader/installer JVM arguments before -jar.
@@ -2343,6 +2579,8 @@ async def start_server(
                 min_mem=server.min_memory,
                 max_mem=server.max_memory,
                 jvm_args=server.jvm_args,
+                memory_max_mb=getattr(server, "memory_max_mb", None),
+                cpu_quota_percent=getattr(server, "cpu_quota_percent", None),
             )
         else:
             proc = MinecraftProcess(
@@ -2355,6 +2593,8 @@ async def start_server(
                 max_mem=server.max_memory,
                 jvm_args=server.jvm_args,
                 server_type=server.server_type,
+                memory_max_mb=getattr(server, "memory_max_mb", None),
+                cpu_quota_percent=getattr(server, "cpu_quota_percent", None),
             )
 
     MinecraftManager.set(server_id, proc)
@@ -2534,6 +2774,8 @@ async def restart_server(
             server_id=server.id,
             server_dir=server.directory,
             launch_file=(getattr(server, "launch_file", "") or "").strip(),
+            memory_max_mb=getattr(server, "memory_max_mb", None),
+            cpu_quota_percent=getattr(server, "cpu_quota_percent", None),
         )
     else:
         java_path = await resolve_java_for_server(server)
@@ -2548,6 +2790,8 @@ async def restart_server(
                 min_mem=server.min_memory,
                 max_mem=server.max_memory,
                 jvm_args=server.jvm_args,
+                memory_max_mb=getattr(server, "memory_max_mb", None),
+                cpu_quota_percent=getattr(server, "cpu_quota_percent", None),
             )
         elif server.server_type == "neoforge":
             proc = NeoForgeProcess(
@@ -2559,6 +2803,8 @@ async def restart_server(
                 min_mem=server.min_memory,
                 max_mem=server.max_memory,
                 jvm_args=server.jvm_args,
+                memory_max_mb=getattr(server, "memory_max_mb", None),
+                cpu_quota_percent=getattr(server, "cpu_quota_percent", None),
             )
         elif server.server_type == "fabric":
             proc = FabricProcess(
@@ -2570,6 +2816,8 @@ async def restart_server(
                 min_mem=server.min_memory,
                 max_mem=server.max_memory,
                 jvm_args=server.jvm_args,
+                memory_max_mb=getattr(server, "memory_max_mb", None),
+                cpu_quota_percent=getattr(server, "cpu_quota_percent", None),
             )
         else:
             proc = MinecraftProcess(
@@ -2582,6 +2830,8 @@ async def restart_server(
                 max_mem=server.max_memory,
                 jvm_args=server.jvm_args,
                 server_type=server.server_type,
+                memory_max_mb=getattr(server, "memory_max_mb", None),
+                cpu_quota_percent=getattr(server, "cpu_quota_percent", None),
             )
 
     MinecraftManager.set(server_id, proc)
