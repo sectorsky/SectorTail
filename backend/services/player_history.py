@@ -8,12 +8,31 @@ from __future__ import annotations
 import json
 import os
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from core.logging import get_logger
-from services.nbt_parser import parse_playerdata
+from services.nbt_parser import parse_nbt_bytes, parse_playerdata
 
 logger = get_logger(__name__)
+
+
+def _get_level_name(server_dir: str) -> str:
+    """
+    EN: Read level-name property from server.properties, defaulting to 'world'.
+    JA: server.properties から level-name 設定値を読み取り、未設定時は 'world' を返す。
+    """
+    props_path = os.path.join(server_dir, "server.properties")
+    if os.path.isfile(props_path):
+        try:
+            with open(props_path, "r", encoding="utf-8", errors="replace") as f:
+                for line in f:
+                    if line.startswith("level-name="):
+                        val = line.split("=", 1)[1].strip()
+                        if val:
+                            return val
+        except Exception:  # noqa: BLE001
+            pass
+    return "world"
 
 
 def _read_usercache(server_dir: str) -> List[Dict[str, Any]]:
@@ -33,20 +52,96 @@ def _read_usercache(server_dir: str) -> List[Dict[str, Any]]:
         return []
 
 
+def _find_playerdata_file(server_dir: str, uuid_str: str) -> Optional[str]:
+    """
+    EN: Locate playerdata .dat file across legacy and Paper 26.x directory layouts.
+    JA: レガシーおよび Paper 26.x 等のディレクトリ構造を網羅して playerdata .dat を探索する。
+    """
+    level_name = _get_level_name(server_dir)
+    clean_uuid = uuid_str.replace("-", "")
+    candidates = [
+        # Paper 26.x+ layout (<world>/players/data/<uuid>.dat)
+        os.path.join(server_dir, level_name, "players", "data", f"{uuid_str}.dat"),
+        os.path.join(server_dir, "world", "players", "data", f"{uuid_str}.dat"),
+        os.path.join(server_dir, level_name, "players", "data", f"{clean_uuid}.dat"),
+        os.path.join(server_dir, "world", "players", "data", f"{clean_uuid}.dat"),
+        # Legacy Minecraft layout (<world>/playerdata/<uuid>.dat)
+        os.path.join(server_dir, level_name, "playerdata", f"{uuid_str}.dat"),
+        os.path.join(server_dir, "world", "playerdata", f"{uuid_str}.dat"),
+        os.path.join(server_dir, level_name, "playerdata", f"{clean_uuid}.dat"),
+        os.path.join(server_dir, "world", "playerdata", f"{clean_uuid}.dat"),
+        # Root fallbacks
+        os.path.join(server_dir, "playerdata", f"{uuid_str}.dat"),
+        os.path.join(server_dir, "players", "data", f"{uuid_str}.dat"),
+    ]
+    return next((c for c in candidates if os.path.isfile(c)), None)
+
+
+def _list_all_playerdata_files(server_dir: str) -> List[Tuple[str, str]]:
+    """
+    EN: Enumerate all existing playerdata .dat files, returning (uuid_str, path) pairs.
+    JA: 存在する全ての playerdata .dat ファイルを走査し、(UUID, パス) のペア一覧を返す。
+    """
+    level_name = _get_level_name(server_dir)
+    search_dirs = [
+        os.path.join(server_dir, level_name, "players", "data"),
+        os.path.join(server_dir, "world", "players", "data"),
+        os.path.join(server_dir, level_name, "playerdata"),
+        os.path.join(server_dir, "world", "playerdata"),
+        os.path.join(server_dir, "playerdata"),
+        os.path.join(server_dir, "players", "data"),
+    ]
+    found: Dict[str, str] = {}
+    for d in search_dirs:
+        if not os.path.isdir(d):
+            continue
+        try:
+            for fname in os.listdir(d):
+                if fname.endswith(".dat"):
+                    uuid_part = fname[:-4]
+                    if uuid_part not in found:
+                        found[uuid_part] = os.path.join(d, fname)
+        except OSError:
+            pass
+    return list(found.items())
+
+
+def _extract_name_from_pdata(pdata_path: str) -> Optional[str]:
+    """
+    EN: Extract player last known name from Bukkit metadata in playerdata NBT.
+    JA: playerdata NBT 内の Bukkit メタデータから最終記録プレイヤー名を取得する。
+    """
+    try:
+        with open(pdata_path, "rb") as f:
+            nbt = parse_nbt_bytes(f.read())
+            bukkit = nbt.get("bukkit", {})
+            if isinstance(bukkit, dict):
+                name = bukkit.get("lastKnownName")
+                if name:
+                    return str(name)
+    except Exception:  # noqa: BLE001
+        pass
+    return None
+
+
 def _read_stats_json(server_dir: str, uuid_str: str) -> Dict[str, Any]:
     """
-    EN: Parse stats/<uuid>.json for gameplay metrics such as playtime, deaths, and mob kills.
-    JA: stats/<uuid>.json からプレイ時間、死亡回数、討伐数等の統計メトリクスを抽出する。
+    EN: Parse stats/<uuid>.json across Paper 26.x and legacy layouts for gameplay metrics.
+    JA: Paper 26.x およびレガシー構造から stats/<uuid>.json を探索し、統計メトリクスを抽出する。
     """
+    level_name = _get_level_name(server_dir)
     clean_uuid = uuid_str.replace("-", "")
-    stats_dir = os.path.join(server_dir, "world", "stats")
-    if not os.path.isdir(stats_dir):
-        # Fallback to direct stats folder
-        stats_dir = os.path.join(server_dir, "stats")
-
     candidates = [
-        os.path.join(stats_dir, f"{uuid_str}.json"),
-        os.path.join(stats_dir, f"{clean_uuid}.json"),
+        os.path.join(server_dir, level_name, "players", "stats", f"{uuid_str}.json"),
+        os.path.join(server_dir, "world", "players", "stats", f"{uuid_str}.json"),
+        os.path.join(server_dir, level_name, "players", "stats", f"{clean_uuid}.json"),
+        os.path.join(server_dir, "world", "players", "stats", f"{clean_uuid}.json"),
+        os.path.join(server_dir, level_name, "stats", f"{uuid_str}.json"),
+        os.path.join(server_dir, "world", "stats", f"{uuid_str}.json"),
+        os.path.join(server_dir, level_name, "stats", f"{clean_uuid}.json"),
+        os.path.join(server_dir, "world", "stats", f"{clean_uuid}.json"),
+        os.path.join(server_dir, "stats", f"{uuid_str}.json"),
+        os.path.join(server_dir, "players", "stats", f"{uuid_str}.json"),
     ]
     target_file = next((c for c in candidates if os.path.isfile(c)), None)
     if not target_file:
@@ -56,7 +151,7 @@ def _read_stats_json(server_dir: str, uuid_str: str) -> Dict[str, Any]:
         with open(target_file, "r", encoding="utf-8", errors="replace") as f:
             raw = json.load(f)
             custom = raw.get("stats", {}).get("minecraft:custom", {})
-            # Ticks (20 ticks = 1 second)
+            # Ticks (20 ticks = 1 second, 1200 ticks = 1 minute)
             play_ticks = custom.get("minecraft:play_one_minute", custom.get("minecraft:play_time", 0))
             return {
                 "play_time_minutes": int(play_ticks // 1200),
@@ -92,15 +187,10 @@ def list_server_players(server_dir: str, online_names: Optional[List[str]] = Non
         seen_uuids.add(uuid_str)
 
         stats = _read_stats_json(server_dir, uuid_str)
-
-        # EN: Inspect playerdata file modification time for last seen timestamp.
-        # JA: playerdata ファイルの最終更新時刻から最終ログイン日時を推定。
-        pdata_path = os.path.join(server_dir, "world", "playerdata", f"{uuid_str}.dat")
-        if not os.path.isfile(pdata_path):
-            pdata_path = os.path.join(server_dir, "playerdata", f"{uuid_str}.dat")
+        pdata_path = _find_playerdata_file(server_dir, uuid_str)
 
         last_seen = None
-        if os.path.isfile(pdata_path):
+        if pdata_path and os.path.isfile(pdata_path):
             try:
                 mtime = os.path.getmtime(pdata_path)
                 last_seen = datetime.fromtimestamp(mtime, tz=timezone.utc).isoformat()
@@ -113,11 +203,37 @@ def list_server_players(server_dir: str, online_names: Optional[List[str]] = Non
             "is_online": name in online_set,
             "last_seen": last_seen,
             "stats": stats,
-            "has_data": os.path.isfile(pdata_path),
+            "has_data": bool(pdata_path and os.path.isfile(pdata_path)),
         })
 
-    # EN: Include any currently online players who might not yet be in usercache.
-    # JA: usercache 未反映だが現在オンラインのプレイヤーが存在する場合に補完追加。
+    # EN: Scan disk for any playerdata .dat files not present in usercache.json.
+    # JA: usercache.json に存在しない disk 上の playerdata .dat ファイルを走査して追加。
+    for file_uuid, pdata_path in _list_all_playerdata_files(server_dir):
+        if file_uuid in seen_uuids:
+            continue
+        seen_uuids.add(file_uuid)
+
+        inferred_name = _extract_name_from_pdata(pdata_path) or file_uuid
+        stats = _read_stats_json(server_dir, file_uuid)
+
+        last_seen = None
+        try:
+            mtime = os.path.getmtime(pdata_path)
+            last_seen = datetime.fromtimestamp(mtime, tz=timezone.utc).isoformat()
+        except OSError:
+            pass
+
+        results.append({
+            "uuid": file_uuid,
+            "name": inferred_name,
+            "is_online": inferred_name in online_set,
+            "last_seen": last_seen,
+            "stats": stats,
+            "has_data": True,
+        })
+
+    # EN: Include any currently online players who might not yet have disk data.
+    # JA: まだディスクデータが保存されていない現在オンラインのプレイヤーを補完追加。
     for on_name in online_set:
         if not any(r["name"] == on_name for r in results):
             results.append({
@@ -153,16 +269,23 @@ def get_player_detail(server_dir: str, player_identifier: str, online_names: Opt
             player_name = entry.get("name", player_name)
             break
 
-    # EN: Locate playerdata file.
-    # JA: playerdata ファイルの所在を探索。
-    candidates = [
-        os.path.join(server_dir, "world", "playerdata", f"{uuid_str}.dat"),
-        os.path.join(server_dir, "playerdata", f"{uuid_str}.dat"),
-    ]
-    pdata_file = next((c for c in candidates if os.path.isfile(c)), None)
+    # EN: Locate playerdata file using layout resolver.
+    # JA: レイアウト解決関数を用いて playerdata ファイルの所在を探索。
+    pdata_file = _find_playerdata_file(server_dir, uuid_str)
+
+    # EN: Fallback: if player_identifier is a username, search .dat files for matching lastKnownName.
+    # JA: フォールバック: プレイヤー名指定時に usercache 未登録の場合、.dat の lastKnownName から逆引き。
+    if not pdata_file and player_name:
+        for file_uuid, candidate_path in _list_all_playerdata_files(server_dir):
+            inferred = _extract_name_from_pdata(candidate_path)
+            if inferred and inferred.lower() == player_name.lower():
+                pdata_file = candidate_path
+                uuid_str = file_uuid
+                player_name = inferred
+                break
 
     playerdata_parsed: Dict[str, Any] = {}
-    if pdata_file:
+    if pdata_file and os.path.isfile(pdata_file):
         try:
             with open(pdata_file, "rb") as f:
                 playerdata_parsed = parse_playerdata(f.read())

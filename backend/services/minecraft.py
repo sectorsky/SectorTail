@@ -9,6 +9,7 @@ import os
 import platform
 import re
 import stat
+import time
 from datetime import datetime, timezone
 from typing import Dict, List, Optional, Set
 
@@ -111,6 +112,9 @@ class MinecraftProcess:
         self._auto_restart_task: Optional[asyncio.Task] = None
         self._stability_task: Optional[asyncio.Task] = None
         self._resource_watchdog_task: Optional[asyncio.Task] = None
+        self._online_names_lock = asyncio.Lock()
+        self._cached_online_names: Optional[List[str]] = None
+        self._cached_online_names_time: float = 0.0
 
     def subscribe(self) -> asyncio.Queue:
         q: asyncio.Queue = asyncio.Queue(maxsize=1000)
@@ -491,12 +495,65 @@ class MinecraftProcess:
             logger.error(f"Command send error: {e}")
             return False
 
-    async def get_online_player_names(self, timeout: float = 3.0):
-        response = await self._send_and_capture("list", timeout=timeout, pattern=re.compile(r"players online", re.I))
-        if not response:
+    async def _send_and_capture(
+        self, command: str, timeout: float = 3.0, pattern: Optional[re.Pattern] = None
+    ) -> Optional[str]:
+        """
+        EN: Send command to server stdin and capture matching response line from output buffer.
+        JA: 標準入力へコマンドを送信し、ログバッファの新規出力行からパターン一致行を待機取得する。
+        """
+        if self.status != "running" or not self.process:
             return None
-        tail = response.split(":", 1)[-1].replace("\n", ",").strip()
-        return [x.strip() for x in tail.split(",") if x.strip() and not x.strip().isdigit()]
+        before = len(self.log_buffer)
+        if not await self.send_command(command):
+            return None
+
+        attempts = max(1, int(timeout / 0.1))
+        for _ in range(attempts):
+            for line in self.log_buffer[before:]:
+                if pattern is None or pattern.search(line):
+                    return line
+            await asyncio.sleep(0.1)
+        return None
+
+    async def get_online_player_names(self, timeout: float = 3.0) -> Optional[List[str]]:
+        """
+        EN: Query online player list by sending 'list' command and parsing response with short cache.
+        JA: 'list' コマンドを送信して応答行を解析し、短期キャッシュ付きでオンラインプレイヤー名一覧を取得する。
+        """
+        now = time.monotonic()
+        if self._cached_online_names is not None and (now - self._cached_online_names_time) < 2.0:
+            return list(self._cached_online_names)
+
+        async with self._online_names_lock:
+            now = time.monotonic()
+            if self._cached_online_names is not None and (now - self._cached_online_names_time) < 2.0:
+                return list(self._cached_online_names)
+
+            pattern = re.compile(r"players online", re.I)
+            response = await self._send_and_capture("list", timeout=timeout, pattern=pattern)
+            if not response:
+                return None
+
+            match = re.search(
+                r"There are (\d+)(?:\s+of a max of\s+\d+|/\d+)?\s+players online:?\s*(.*)",
+                response,
+                re.I,
+            )
+            if match:
+                count = int(match.group(1))
+                if count == 0:
+                    names: List[str] = []
+                else:
+                    tail = match.group(2).strip()
+                    names = [x.strip() for x in tail.split(",") if x.strip() and not x.strip().isdigit()]
+            else:
+                tail = response.split("players online", 1)[-1].lstrip(":").strip()
+                names = [x.strip() for x in tail.split(",") if x.strip() and not x.strip().isdigit()]
+
+            self._cached_online_names = names
+            self._cached_online_names_time = time.monotonic()
+            return list(names)
 
     async def get_online_player_count(self, timeout: float = 5.0) -> Optional[int]:
         """現在の参加プレイヤー数を取得する。

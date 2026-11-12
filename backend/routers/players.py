@@ -7,12 +7,14 @@ combined with server scope validation. Both Java Edition and Bedrock Dedicated S
 differences (e.g., allowlist vs whitelist, absence of in-game ban commands in BDS) are handled.
 """
 
+import asyncio
 import json
 import os
 import re
 from typing import Annotated
 
 from core.dependencies import DbSession
+from core.logging import get_logger
 from core.security import require_server_permission
 from fastapi import APIRouter, Depends, HTTPException
 from models import MinecraftServer, User
@@ -21,6 +23,8 @@ from services import player_files_service, player_history
 from services.minecraft import MinecraftManager
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+
+logger = get_logger("app.players")
 
 router = APIRouter()
 
@@ -113,21 +117,33 @@ async def _get_online_names(server_id: str) -> list[str]:
     proc = MinecraftManager.get(server_id)
     if not proc:
         return []
-    names = await proc.get_online_player_names()
-    if names is not None:
-        return list(names)
-    players = set()
+    try:
+        names = await proc.get_online_player_names()
+        if names is not None:
+            return list(names)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Failed to query online player names via command for %s: %s", server_id, exc)
+
+    players: set[str] = set()
     for line in proc.log_buffer:
         if "joined the game" in line:
             parts = line.split()
             for i, p in enumerate(parts):
-                if p == "joined":
+                if p == "joined" and i > 0:
                     players.add(parts[i - 1])
         elif "left the game" in line:
             parts = line.split()
             for i, p in enumerate(parts):
-                if p == "left":
+                if p == "left" and i > 0:
                     players.discard(parts[i - 1])
+        elif "Player connected:" in line:
+            m = re.search(r"Player connected:\s*([^,]+)", line)
+            if m:
+                players.add(m.group(1).strip())
+        elif "Player disconnected:" in line:
+            m = re.search(r"Player disconnected:\s*([^,]+)", line)
+            if m:
+                players.discard(m.group(1).strip())
     return sorted(players)
 
 
@@ -144,9 +160,13 @@ async def online_players(
     proc = MinecraftManager.get(server_id)
     if not proc:
         return {"players": [], "count": 0, "source": "stopped"}
-    names = await proc.get_online_player_names()
-    if names is not None:
-        return {"players": names, "count": len(names), "source": "live"}
+    try:
+        names = await proc.get_online_player_names()
+        if names is not None:
+            return {"players": names, "count": len(names), "source": "live"}
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Failed to fetch online player list for %s: %s", server_id, exc)
+
     # EN: Parse join/leave events from process log buffer as fallback.
     # JA: フォールバックとしてプロセスログバッファから参加・退出イベントを解析する。
     players = await _get_online_names(server_id)
@@ -180,6 +200,15 @@ async def player_detail(
     JA: プレイヤーの所持品・エンダーチェスト・詳細メトリクスを取得する。
     """
     server = await _get_server(server_id, db)
+    proc = MinecraftManager.get(server_id)
+    if proc and proc.status == "running":
+        try:
+            # EN: Flush latest playerdata to disk by issuing save-all command before reading.
+            # JA: 読み取り前に save-all を送信し、最新のプレイヤーデータをディスクへフラッシュする。
+            await proc.send_command("save-all")
+            await asyncio.sleep(0.3)
+        except Exception:  # noqa: BLE001
+            pass
     online_names = await _get_online_names(server_id)
     detail = player_history.get_player_detail(server.directory, player_identifier, online_names)
     if not detail:

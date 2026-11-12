@@ -1,8 +1,8 @@
 'use client'
 
 /**
- * EN: Server player management page (/servers/[id]/players) for managing online players, whitelists, and bans.
- * JA: オンラインプレイヤー一覧、ホワイトリスト、およびBANリストを管理するサーバープレイヤー管理画面 (/servers/[id]/players)。
+ * EN: Server player management page (/servers/[id]/players) for managing online players, whitelists, bans, and history inspection.
+ * JA: オンラインプレイヤー一覧、ホワイトリスト、BANリスト、および履歴インベントリ閲覧を管理するサーバープレイヤー管理画面 (/servers/[id]/players)。
  */
 
 import { useEffect, useState } from 'react'
@@ -68,10 +68,10 @@ export default function PlayersPage() {
   }
 
   const TABS = [
-    { key: 'online',    label: t('players.online'),    icon: Users },
-    { key: 'history',   label: t('player_detail.history_tab'), icon: History },
-    { key: 'whitelist', label: t('players.whitelist'), icon: Star },
-    { key: 'banned',    label: t('players.ban_list'),  icon: ShieldBan },
+    { key: 'online',    label: t('players.online'),            icon: Users,     count: online.length },
+    { key: 'history',   label: t('player_detail.history_tab'), icon: History,   count: historyList.length },
+    { key: 'whitelist', label: t('players.whitelist'),         icon: Star,      count: whitelist.length },
+    { key: 'banned',    label: t('players.ban_list'),          icon: ShieldBan, count: banned.length },
   ] as const
 
   return (
@@ -83,7 +83,17 @@ export default function PlayersPage() {
           {TABS.map(tabItem => (
             <button key={tabItem.key} onClick={() => setTab(tabItem.key)}
               className={`flex items-center gap-2 px-4 py-2 rounded-xl font-bold text-sm transition-colors ${tab === tabItem.key ? 'bg-pastel-blue text-gray-700 shadow-btn' : 'bg-white dark:bg-dream-surface text-gray-500 hover:bg-pastel-blue/20'}`}>
-              <tabItem.icon size={14} /> {tabItem.label}
+              <tabItem.icon size={14} />
+              <span>{tabItem.label}</span>
+              {typeof tabItem.count === 'number' && (
+                <span className={`text-[11px] px-1.5 py-0.5 rounded-full font-mono ${
+                  tab === tabItem.key
+                    ? 'bg-black/10 dark:bg-white/20 text-gray-800 dark:text-white font-bold'
+                    : 'bg-black/5 dark:bg-white/10 text-gray-500 dark:text-gray-400'
+                }`}>
+                  {tabItem.count}
+                </span>
+              )}
             </button>
           ))}
         </div>
@@ -95,42 +105,56 @@ export default function PlayersPage() {
                 {t('players.online_count', { count: online.length })}
               </p>
               {online.length === 0 ? (
-                <div className="text-center py-10 text-gray-400">
-                  <Users size={40} className="mx-auto mb-2 opacity-30" />
+                <div className="text-center py-10 text-gray-400 space-y-3">
+                  <Users size={40} className="mx-auto opacity-30" />
                   <p>{t('players.no_online')}</p>
+                  {historyList.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setTab('history')}
+                      className="btn-puffy px-4 py-2 text-xs font-bold text-gray-700 dark:text-white inline-flex items-center gap-2"
+                    >
+                      <History size={14} />
+                      <span>{t('player_detail.history_tab')} ({historyList.length})</span>
+                    </button>
+                  )}
                 </div>
               ) : (
                 <div className="space-y-2">
-                  {online.map(p => (
-                    <div key={p} className="flex items-center justify-between px-4 py-3 bg-pastel-blue/10 dark:bg-dream-surface rounded-xl">
-                      <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 bg-gradient-to-br from-green-300 to-green-500 rounded-lg flex items-center justify-center text-white font-bold text-sm">
-                          {p[0].toUpperCase()}
+                  {online.map(p => {
+                    const matchedHist = historyList.find((h: any) => h.name === p)
+                    const inspectId = matchedHist?.uuid || p
+                    return (
+                      <div key={p} className="flex items-center justify-between px-4 py-3 bg-pastel-blue/10 dark:bg-dream-surface rounded-xl">
+                        <div className="flex items-center gap-3">
+                          <div className="w-8 h-8 bg-gradient-to-br from-green-300 to-green-500 rounded-lg flex items-center justify-center text-white font-bold text-sm">
+                            {p[0].toUpperCase()}
+                          </div>
+                          <span className="font-bold text-gray-700 dark:text-white">{p}</span>
                         </div>
-                        <span className="font-bold text-gray-700 dark:text-white">{p}</span>
+                        {/* EN: Player kick, ban, op, and inventory inspect buttons rendered. / JA: キック・BAN・OP付与・所持品確認ボタンを表示。 */}
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedPlayer(inspectId)}
+                            className="text-xs px-2.5 py-1 rounded-lg bg-pastel-blue/20 text-gray-700 dark:text-white font-bold hover:bg-pastel-blue/30 flex items-center gap-1"
+                          >
+                            <Eye size={12} />
+                            <span>{t('player_detail.inspect_btn')}</span>
+                          </button>
+                          {canKick && (
+                            <button onClick={() => act(() => playerApi.kick(serverId, p), t('players.kicked', { name: p }))} className="text-xs px-3 py-1 rounded-lg bg-yellow-100 text-yellow-700 font-bold hover:bg-yellow-200">{t('players.kick')}</button>
+                          )}
+                          {canBan && (
+                            <button onClick={() => act(() => playerApi.ban(serverId, p), t('players.banned_player', { name: p }))} className="text-xs px-3 py-1 rounded-lg bg-red-100 text-red-700 font-bold hover:bg-red-200">{t('players.ban_btn')}</button>
+                          )}
+                          {canOp && (
+                            <button onClick={() => act(() => playerApi.op(serverId, p), t('players.opped', { name: p }))} className="text-xs px-3 py-1 rounded-lg bg-blue-100 text-blue-700 font-bold hover:bg-blue-200">{t('players.op')}</button>
+                          )}
+                        </div>
                       </div>
-                      {/* EN: Player kick, ban, op, and inventory inspect buttons rendered. / JA: キック・BAN・OP付与・所持品確認ボタンを表示。 */}
-                      <div className="flex gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setSelectedPlayer(p)}
-                          className="text-xs px-2.5 py-1 rounded-lg bg-pastel-blue/20 text-gray-700 dark:text-white font-bold hover:bg-pastel-blue/30 flex items-center gap-1"
-                        >
-                          <Eye size={12} />
-                          <span>{t('player_detail.inspect_btn')}</span>
-                        </button>
-                        {canKick && (
-                          <button onClick={() => act(() => playerApi.kick(serverId, p), t('players.kicked', { name: p }))} className="text-xs px-3 py-1 rounded-lg bg-yellow-100 text-yellow-700 font-bold hover:bg-yellow-200">{t('players.kick')}</button>
-                        )}
-                        {canBan && (
-                          <button onClick={() => act(() => playerApi.ban(serverId, p), t('players.banned_player', { name: p }))} className="text-xs px-3 py-1 rounded-lg bg-red-100 text-red-700 font-bold hover:bg-red-200">{t('players.ban_btn')}</button>
-                        )}
-                        {canOp && (
-                          <button onClick={() => act(() => playerApi.op(serverId, p), t('players.opped', { name: p }))} className="text-xs px-3 py-1 rounded-lg bg-blue-100 text-blue-700 font-bold hover:bg-blue-200">{t('players.op')}</button>
-                        )}
-                      </div>
-                    </div>
-                  ))}
+                    )
+                  })}
                 </div>
               )}
             </div>
@@ -234,7 +258,7 @@ export default function PlayersPage() {
                         )}
                         <button
                           type="button"
-                          onClick={() => setSelectedPlayer(p.name)}
+                          onClick={() => setSelectedPlayer(p.uuid || p.name)}
                           className="btn-puffy px-3 py-1.5 text-xs font-bold text-gray-700 dark:text-white flex items-center gap-1"
                         >
                           <Eye size={12} />

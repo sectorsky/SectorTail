@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import gzip
 import io
+import json
 import struct
 from typing import Any, BinaryIO, Dict, List, Optional, Tuple
 
@@ -175,15 +176,32 @@ def extract_item_summary(item_dict: Dict[str, Any]) -> Dict[str, Any]:
     JA: MOD 固有のアイテム ID や付随タグを安全に処理しながら、アイテムの要約辞書を抽出する。
     """
     item_id = str(item_dict.get("id", "minecraft:air"))
-    count = int(item_dict.get("Count", 1))
-    slot = int(item_dict.get("Slot", 0))
+    # EN: Read item count supporting both lowercase 'count' (modern format) and uppercase 'Count' (legacy format).
+    # JA: 新旧フォーマットの双方に対応するため、小文字 'count' および大文字 'Count' の両方から個数を取得する。
+    count = int(item_dict.get("count", item_dict.get("Count", 1)))
+    slot = int(item_dict.get("Slot", item_dict.get("slot", 0)))
 
-    tag = item_dict.get("tag", {})
     display_name = ""
+    tag = item_dict.get("tag", {})
     if isinstance(tag, dict):
         display = tag.get("display", {})
         if isinstance(display, dict) and "Name" in display:
             display_name = str(display["Name"])
+
+    # EN: Support Minecraft 1.20.5+ data components for custom display names.
+    # JA: Minecraft 1.20.5 以降のデータコンポーネント (components) によるカスタム表示名に対応。
+    components = item_dict.get("components", {})
+    if isinstance(components, dict):
+        cname = components.get("minecraft:custom_name")
+        if cname:
+            if isinstance(cname, str) and cname.startswith("{"):
+                try:
+                    cname_json = json.loads(cname)
+                    display_name = cname_json.get("text", cname)
+                except Exception:
+                    display_name = cname
+            else:
+                display_name = str(cname)
 
     return {
         "slot": slot,
@@ -262,6 +280,22 @@ def parse_playerdata(raw_bytes: bytes) -> Dict[str, Any]:
     ender_raw = root.get("EnderItems", [])
 
     inventory_categorized = categorize_player_inventory(inv_raw if isinstance(inv_raw, list) else [])
+
+    # EN: Integrate Minecraft 1.21.5+ / 26.x equipment compound if standard slots are absent.
+    # JA: 標準スロットに防具が存在しない場合、1.21.5+ / 26.x の equipment タグから補完。
+    eq = root.get("equipment", {})
+    if isinstance(eq, dict):
+        if eq.get("head") and not inventory_categorized["armor"]["helmet"]:
+            inventory_categorized["armor"]["helmet"] = extract_item_summary(eq["head"])
+        if eq.get("chest") and not inventory_categorized["armor"]["chestplate"]:
+            inventory_categorized["armor"]["chestplate"] = extract_item_summary(eq["chest"])
+        if eq.get("legs") and not inventory_categorized["armor"]["leggings"]:
+            inventory_categorized["armor"]["leggings"] = extract_item_summary(eq["legs"])
+        if eq.get("feet") and not inventory_categorized["armor"]["boots"]:
+            inventory_categorized["armor"]["boots"] = extract_item_summary(eq["feet"])
+        if eq.get("offhand") and not inventory_categorized["offhand"]:
+            inventory_categorized["offhand"] = extract_item_summary(eq["offhand"])
+
     ender_chest: List[Dict[str, Any]] = []
     if isinstance(ender_raw, list):
         for item in ender_raw:
