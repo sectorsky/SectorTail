@@ -7,12 +7,14 @@
 
 import React, { useEffect, useState, useCallback } from 'react'
 import Link from 'next/link'
-import { Sliders, Save, ExternalLink, ShieldCheck, Globe, Gamepad2, Wrench } from 'lucide-react'
+import { Sliders, ExternalLink, ShieldCheck, Globe, Gamepad2, Wrench } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useI18n } from '@/contexts/I18nContext'
 import { serverApi } from '@/lib/api'
+import { areFlatRecordsEqual } from '@/lib/serverSettings'
 import { extractErrorMessage } from '@/lib/utils'
 import ServerPropertiesCustomKeysTab from '@/components/server/ServerPropertiesCustomKeysTab'
+import ServerSettingsTabFooter from '@/components/server/settings/ServerSettingsTabFooter'
 
 interface PropertySpec {
   key: string
@@ -39,6 +41,8 @@ interface Props {
   serverId: string | number
   serverType: string
   isProxy: boolean
+  disabled?: boolean
+  onDirtyChange?: (dirty: boolean) => void
 }
 
 type TabType = 'gameplay' | 'world' | 'network' | 'custom'
@@ -46,11 +50,20 @@ type TabType = 'gameplay' | 'world' | 'network' | 'custom'
 const INPUT_CLS =
   'w-full px-3 py-2 rounded-xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white focus:outline-none focus:border-pastel-blue bg-white text-sm font-semibold'
 
-export default function ServerGamePropertiesCard({ serverId, serverType, isProxy }: Props) {
+export default function ServerGamePropertiesCard({
+  serverId,
+  isProxy,
+  disabled = false,
+  onDirtyChange,
+}: Props) {
   const { t } = useI18n()
   const [data, setData] = useState<PropertiesResponse | null>(null)
   const [values, setValues] = useState<Record<string, any>>({})
   const [customKeys, setCustomKeys] = useState<Record<string, string>>({})
+  const [baseline, setBaseline] = useState<{
+    props: Record<string, any>
+    custom: Record<string, string>
+  }>({ props: {}, custom: {} })
   const [activeTab, setActiveTab] = useState<TabType>('gameplay')
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -63,9 +76,12 @@ export default function ServerGamePropertiesCard({ serverId, serverType, isProxy
     setLoading(true)
     try {
       const res = await serverApi.getProperties(serverId)
+      const props = res.data.properties || {}
+      const custom = res.data.custom_properties || {}
       setData(res.data)
-      setValues(res.data.properties || {})
-      setCustomKeys(res.data.custom_properties || {})
+      setValues(props)
+      setCustomKeys(custom)
+      setBaseline({ props, custom })
     } catch (err) {
       toast.error(extractErrorMessage(err, t('server_properties.save_failed')))
     } finally {
@@ -77,11 +93,20 @@ export default function ServerGamePropertiesCard({ serverId, serverType, isProxy
     void loadProperties()
   }, [loadProperties])
 
+  const isDirty =
+    !isProxy &&
+    (!areFlatRecordsEqual(values, baseline.props) ||
+      !areFlatRecordsEqual(customKeys, baseline.custom))
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty)
+  }, [isDirty, onDirtyChange])
+
   const handleSave = async () => {
     setSaving(true)
     try {
-      const payloadUpdates = { ...values, ...customKeys }
-      await serverApi.updateProperties(serverId, payloadUpdates)
+      await serverApi.updateProperties(serverId, { ...values, ...customKeys })
+      setBaseline({ props: { ...values }, custom: { ...customKeys } })
       toast.success(t('server_properties.saved'))
     } catch (err) {
       toast.error(extractErrorMessage(err, t('server_properties.save_failed')))
@@ -90,28 +115,16 @@ export default function ServerGamePropertiesCard({ serverId, serverType, isProxy
     }
   }
 
-  const handleAddCustom = (key: string, val: string) => {
-    setCustomKeys((prev) => ({ ...prev, [key]: val }))
+  const handleDiscard = () => {
+    setValues({ ...baseline.props })
+    setCustomKeys({ ...baseline.custom })
+    toast.success(t('server_settings.discard_done'))
   }
 
-  const handleDeleteCustom = (k: string) => {
-    setCustomKeys((prev) => {
-      const next = { ...prev }
-      delete next[k]
-      return next
-    })
-  }
-
-  const getPropLabel = (key: string) => {
-    const i18nKey = `server_properties_fields.${key}.label`
+  const resolvePropText = (key: string, suffix: 'label' | 'desc', fallback = '') => {
+    const i18nKey = `server_properties_fields.${key}.${suffix}`
     const val = t(i18nKey)
-    return val !== i18nKey ? val : key
-  }
-
-  const getPropDesc = (key: string) => {
-    const i18nKey = `server_properties_fields.${key}.desc`
-    const val = t(i18nKey)
-    return val !== i18nKey ? val : ''
+    return val !== i18nKey ? val : fallback
   }
 
   if (isProxy) {
@@ -135,12 +148,17 @@ export default function ServerGamePropertiesCard({ serverId, serverType, isProxy
     )
   }
 
-  const allSpecs = data?.schema || []
-  const specs = allSpecs.filter((s) => s.category === activeTab)
+  const specs = (data?.schema || []).filter((s) => s.category === activeTab)
+  const tabItems = [
+    { id: 'gameplay', label: t('server_properties.tab_gameplay'), icon: Gamepad2 },
+    { id: 'world', label: t('server_properties.tab_world'), icon: Globe },
+    { id: 'network', label: t('server_properties.tab_network'), icon: ShieldCheck },
+    { id: 'custom', label: t('server_properties.tab_custom'), icon: Wrench },
+  ] as const
 
   return (
-    <div className="card-puffy p-6 space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div className="space-y-6">
+      <div className="card-puffy p-6 space-y-6">
         <div>
           <h2 className="font-black text-gray-800 dark:text-white text-xl flex items-center gap-2">
             <Sliders size={20} className="text-pastel-blue" />
@@ -150,133 +168,126 @@ export default function ServerGamePropertiesCard({ serverId, serverType, isProxy
             {t('server_properties.subtitle')}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={handleSave}
-          disabled={saving || loading}
-          className="btn-puffy px-4 py-2.5 text-xs font-bold text-gray-700 dark:text-white flex items-center gap-1.5 self-start sm:self-auto disabled:opacity-50"
-        >
-          <Save size={16} />
-          {saving ? t('server_properties.saving') : t('server_properties.save')}
-        </button>
-      </div>
 
-      {/* EN: Category Tabs / JA: カテゴリ別タブ */}
-      <div className="flex flex-wrap gap-2 border-b border-pastel-blue/20 dark:border-dream-border/50 pb-3">
-        {(
-          [
-            { id: 'gameplay', label: t('server_properties.tab_gameplay'), icon: Gamepad2 },
-            { id: 'world', label: t('server_properties.tab_world'), icon: Globe },
-            { id: 'network', label: t('server_properties.tab_network'), icon: ShieldCheck },
-            { id: 'custom', label: t('server_properties.tab_custom'), icon: Wrench },
-          ] as const
-        ).map((tab) => {
-          const Icon = tab.icon
-          const active = activeTab === tab.id
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveTab(tab.id)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
-                active
-                  ? 'bg-pastel-blue text-white shadow-sm'
-                  : 'bg-pastel-blue/10 dark:bg-dream-surface text-gray-700 dark:text-gray-300 hover:bg-pastel-blue/20'
-              }`}
-            >
-              <Icon size={14} />
-              {tab.label}
-            </button>
-          )
-        })}
-      </div>
-
-      {loading ? (
-        <div className="py-8 text-center text-sm text-gray-500 dark:text-gray-400">
-          {t('common.loading')}
-        </div>
-      ) : activeTab === 'custom' ? (
-        <ServerPropertiesCustomKeysTab
-          customKeys={customKeys}
-          onAdd={handleAddCustom}
-          onDelete={handleDeleteCustom}
-          inputCls={INPUT_CLS}
-        />
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {specs.map((prop) => {
-            const curVal = values[prop.key]
-            const isBool = prop.type === 'bool' || prop.type === 'boolean'
-            const isInt = prop.type === 'int' || prop.type === 'integer'
-            const isEnum = prop.type === 'enum' && Array.isArray(prop.options)
-            const labelText = getPropLabel(prop.key)
-            const descText = getPropDesc(prop.key)
-
+        {/* EN: Category Tabs / JA: カテゴリ別タブ */}
+        <div className="flex flex-wrap gap-2 border-b border-pastel-blue/20 dark:border-dream-border/50 pb-3">
+          {tabItems.map((tab) => {
+            const Icon = tab.icon
+            const active = activeTab === tab.id
             return (
-              <div
-                key={prop.key}
-                className="p-3.5 rounded-2xl border border-pastel-blue/20 dark:border-dream-border/50 bg-pastel-blue/5 dark:bg-dream-surface/30 space-y-1.5"
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
+                  active
+                    ? 'bg-pastel-blue text-white shadow-sm'
+                    : 'bg-pastel-blue/10 dark:bg-dream-surface text-gray-700 dark:text-gray-300 hover:bg-pastel-blue/20'
+                }`}
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-black text-gray-800 dark:text-white">
-                    {labelText}
-                  </span>
-                  <span className="text-[10px] font-mono text-gray-400 dark:text-gray-500">
-                    {prop.key}
-                  </span>
-                </div>
-                {descText && (
-                  <p className="text-[11px] text-gray-500 dark:text-gray-400 leading-snug">
-                    {descText}
-                  </p>
-                )}
-
-                <div className="pt-1">
-                  {isBool ? (
-                    <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-bold text-gray-700 dark:text-gray-300">
-                      <input
-                        type="checkbox"
-                        checked={curVal === true || curVal === 'true'}
-                        onChange={(e) =>
-                          setValues((prev) => ({ ...prev, [prop.key]: e.target.checked }))
-                        }
-                        className="w-4 h-4 rounded accent-pastel-blue cursor-pointer"
-                      />
-                      <span>{curVal === true || curVal === 'true' ? 'true' : 'false'}</span>
-                    </label>
-                  ) : isEnum && prop.options ? (
-                    <select
-                      value={curVal ?? prop.options[0]}
-                      onChange={(e) =>
-                        setValues((prev) => ({ ...prev, [prop.key]: e.target.value }))
-                      }
-                      className={INPUT_CLS}
-                    >
-                      {prop.options.map((opt) => (
-                        <option key={opt} value={opt}>
-                          {opt}
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
-                    <input
-                      type={isInt ? 'number' : 'text'}
-                      value={curVal ?? ''}
-                      onChange={(e) =>
-                        setValues((prev) => ({
-                          ...prev,
-                          [prop.key]: isInt ? Number(e.target.value) : e.target.value,
-                        }))
-                      }
-                      className={INPUT_CLS}
-                    />
-                  )}
-                </div>
-              </div>
+                <Icon size={14} />
+                {tab.label}
+              </button>
             )
           })}
         </div>
-      )}
+
+        {loading ? (
+          <div className="py-8 text-center text-sm text-gray-500 dark:text-gray-400">
+            {t('common.loading')}
+          </div>
+        ) : activeTab === 'custom' ? (
+          <ServerPropertiesCustomKeysTab
+            customKeys={customKeys}
+            onAdd={(key, val) => setCustomKeys((prev) => ({ ...prev, [key]: val }))}
+            onDelete={(k) =>
+              setCustomKeys((prev) => {
+                const next = { ...prev }
+                delete next[k]
+                return next
+              })
+            }
+            inputCls={INPUT_CLS}
+          />
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {specs.map((prop) => {
+              const curVal = values[prop.key]
+              const isBool = prop.type === 'bool' || prop.type === 'boolean'
+              const isInt = prop.type === 'int' || prop.type === 'integer'
+              const isEnum = prop.type === 'enum' && Array.isArray(prop.options)
+              const labelText = resolvePropText(prop.key, 'label', prop.key)
+              const descText = resolvePropText(prop.key, 'desc')
+
+              return (
+                <div
+                  key={prop.key}
+                  className="p-3.5 rounded-2xl border border-pastel-blue/20 dark:border-dream-border/50 bg-pastel-blue/5 dark:bg-dream-surface/30 space-y-1.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-black text-gray-800 dark:text-white">{labelText}</span>
+                    <span className="text-[10px] font-mono text-gray-400 dark:text-gray-500">{prop.key}</span>
+                  </div>
+                  {descText && (
+                    <p className="text-[11px] text-gray-500 dark:text-gray-400 leading-snug">{descText}</p>
+                  )}
+
+                  <div className="pt-1">
+                    {isBool ? (
+                      <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-bold text-gray-700 dark:text-gray-300">
+                        <input
+                          type="checkbox"
+                          checked={curVal === true || curVal === 'true'}
+                          onChange={(e) => setValues((prev) => ({ ...prev, [prop.key]: e.target.checked }))}
+                          disabled={disabled}
+                          className="w-4 h-4 rounded accent-pastel-blue cursor-pointer disabled:opacity-60"
+                        />
+                        <span>{curVal === true || curVal === 'true' ? 'true' : 'false'}</span>
+                      </label>
+                    ) : isEnum && prop.options ? (
+                      <select
+                        value={curVal ?? prop.options[0]}
+                        onChange={(e) => setValues((prev) => ({ ...prev, [prop.key]: e.target.value }))}
+                        disabled={disabled}
+                        className={INPUT_CLS + ' disabled:opacity-60'}
+                      >
+                        {prop.options.map((opt) => (
+                          <option key={opt} value={opt}>
+                            {opt}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        type={isInt ? 'number' : 'text'}
+                        value={curVal ?? ''}
+                        onChange={(e) =>
+                          setValues((prev) => ({
+                            ...prev,
+                            [prop.key]: isInt ? Number(e.target.value) : e.target.value,
+                          }))
+                        }
+                        disabled={disabled}
+                        className={INPUT_CLS + ' disabled:opacity-60'}
+                      />
+                    )}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </div>
+
+      <ServerSettingsTabFooter
+        isDirty={isDirty}
+        saving={saving || loading}
+        canSave={!disabled}
+        saveLabel={t('server_settings.save_changes_btn')}
+        permissionMessageKey="server_settings.permission_settings_write_required"
+        onSave={handleSave}
+        onDiscard={handleDiscard}
+      />
     </div>
   )
 }

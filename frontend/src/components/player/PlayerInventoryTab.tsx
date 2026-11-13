@@ -11,6 +11,7 @@ import { useI18n } from '@/contexts/I18nContext'
 import PlayerItemSlotGrid, { type ItemSummary } from '@/components/player/PlayerItemSlotGrid'
 import PlayerItemListView from '@/components/player/PlayerItemListView'
 import { type IconLoadStatus } from '@/components/player/PlayerItemIcon'
+import { buildInventorySlotSlices } from '@/hooks/useInventoryIconProgress'
 
 export interface InventoryStructure {
   hotbar: ItemSummary[]
@@ -44,31 +45,17 @@ export default function PlayerInventoryTab({
 }: Props) {
   const { t } = useI18n()
 
-  const hotbarSlots: (ItemSummary | null)[] = Array.from({ length: 9 }, (_, i) => {
-    return inventory.hotbar?.find((it) => it.slot === i) || null
-  })
-  const mainSlots: (ItemSummary | null)[] = Array.from({ length: 27 }, (_, i) => {
-    return inventory.main?.find((it) => it.slot === i + 9) || null
-  })
-  const armorList: (ItemSummary | null)[] = [
-    inventory.armor?.helmet || null,
-    inventory.armor?.chestplate || null,
-    inventory.armor?.leggings || null,
-    inventory.armor?.boots || null,
-    inventory.offhand || null,
-  ]
-
-  const allItems: (ItemSummary | null)[] = [
-    ...armorList,
-    ...mainSlots,
-    ...hotbarSlots,
-    ...(inventory.extended_slots || []),
-  ]
+  const {
+    hotbarSlots,
+    mainSlots,
+    armorList,
+    allGridItems,
+  } = buildInventorySlotSlices(inventory)
 
   if (viewMode === 'list') {
     return (
       <PlayerItemListView
-        items={allItems}
+        items={allGridItems}
         selectedItem={selectedItem}
         onSelectItem={onSelectItem}
         onIconStatusChange={onIconStatusChange}

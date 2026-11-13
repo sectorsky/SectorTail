@@ -349,6 +349,7 @@ class ServerUpdate(BaseModel):
     mc_version: Optional[str] = None
     port: Optional[int] = Field(default=None, ge=1, le=65535)
     port_secondary: Optional[int] = Field(default=None, ge=1, le=65535)
+    metrics_retention_days: Optional[int] = Field(default=None, ge=0, le=3650)
     max_memory: Optional[str] = None
     min_memory: Optional[str] = None
     memory_max_mb: Optional[int] = Field(default=None, ge=128, le=1048576)
@@ -391,6 +392,7 @@ class ServerOut(BaseModel):
     java_version: Optional[str] = None
     port: int
     port_secondary: Optional[int] = None
+    metrics_retention_days: Optional[int] = None
     max_memory: str
     min_memory: str
     memory_max_mb: Optional[int] = None
@@ -2425,6 +2427,7 @@ class ItemSummaryOut(BaseModel):
     sub_type_key: Optional[str] = None
     icon_url: Optional[str] = None
     render_hash: str = ""
+    icon_cached: bool = False
 
     @model_validator(mode="before")
     @classmethod

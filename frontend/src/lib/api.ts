@@ -610,9 +610,15 @@ export const playerApi = {
   kick: (serverId: string, player: string, reason = '') => api.post(`/players/${serverId}/kick`, { player, reason }),
   history: (serverId: string | number, lang?: string) =>
     api.get(`/players/${serverId}/history`, { params: lang ? { lang } : undefined }),
-  detail: (serverId: string | number, playerIdentifier: string, lang?: string) =>
+  detail: (
+    serverId: string | number,
+    playerIdentifier: string,
+    lang?: string,
+    signal?: AbortSignal,
+  ) =>
     api.get(`/players/${serverId}/player/${encodeURIComponent(playerIdentifier)}/detail`, {
       params: lang ? { lang } : undefined,
+      signal,
     }),
   itemIconUrl: (serverId: string | number, namespace: string, itemName: string, hash?: string, tint?: string) => {
     const base = `${getApiBase()}/api/servers/${serverId}/players/item-icon/${namespace}/${itemName}`

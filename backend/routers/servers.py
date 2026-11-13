@@ -321,8 +321,11 @@ def _server_to_dict(server: MinecraftServer) -> Dict[str, Any]:
         "java_version": server.java_version,
         "port": server.port,
         # EN: Secondary port (server-portv6 for Bedrock, query.port for Java).
-        # 未設定 (None) のまま返し、フロントでは空欄=自動 (従来挙動) として扱う。
+        # JA: サブポート (Bedrock=server-portv6 / Java=query.port)。未設定 (None) 時は自動割当を示す。
         "port_secondary": server.port_secondary,
+        "metrics_retention_days": getattr(server, "metrics_retention_days", None),
+        "memory_max_mb": getattr(server, "memory_max_mb", None),
+        "cpu_quota_percent": getattr(server, "cpu_quota_percent", None),
         "max_memory": server.max_memory,
         "min_memory": server.min_memory,
         # EN: Return clean JVM arguments stripped of Fabric metadata for settings display.
@@ -2133,6 +2136,21 @@ async def update_server(
         new_secondary = int(update_data["port_secondary"])
         if not (1 <= new_secondary <= 65535):
             raise HTTPException(400, detail=f"i18n:api.servers.invalid_port?port={new_secondary}")
+    elif "port_secondary" in payload.model_fields_set and payload.port_secondary is None:
+        # EN: Clear secondary port to None when explicitly nulled so server.properties returns to automatic binding.
+        # JA: port_secondary が明示的に None 指定された場合は DB をクリアし、server.properties を自動割当へ戻す。
+        update_data["port_secondary"] = None
+
+    # EN: Allow resetting metrics_retention_days back to None (inherit system default) via partial PATCH.
+    # JA: 部分更新時に metrics_retention_days を明示的に None 指定してシステム既定継承へ戻せるようにする。
+    if "metrics_retention_days" in payload.model_fields_set and payload.metrics_retention_days is None:
+        update_data["metrics_retention_days"] = None
+
+    # EN: Allow clearing hard resource limit overrides back to None (unlimited) via partial PATCH.
+    # JA: 部分更新時にリソース制限の上書き値を明示的に None 指定して無制限設定へ戻せるようにする。
+    for limit_field in ("memory_max_mb", "cpu_quota_percent"):
+        if limit_field in payload.model_fields_set and getattr(payload, limit_field) is None:
+            update_data[limit_field] = None
 
     # Bedrock の server-name バリデーション / 正規化。
     # サーバー種別の変更と同時に motd が送られるケースを考慮し、
@@ -2197,15 +2215,20 @@ async def update_server(
             str(update_data.get("launch_file") or getattr(server, "launch_file", "") or "")
         )
 
-    # EN: Validate RCON port range and check conflicts against server ports.
+    # EN: Validate RCON port range and check conflicts against server ports; allow resetting to default (None).
+    # JA: RCON ポートの範囲およびサーバーポートとの競合を検証し、明示的な None 指定による既定値リセットも許可する。
     if "rcon_port" in update_data and update_data["rcon_port"] is not None:
         _new_rcon_port = int(update_data["rcon_port"])
         if not (1 <= _new_rcon_port <= 65535):
             raise HTTPException(400, detail=f"i18n:api.servers.invalid_port?port={_new_rcon_port}")
         _eff_port = int(update_data.get("port", server.port))
-        _eff_secondary = update_data.get("port_secondary", server.port_secondary)
+        _eff_secondary = (
+            update_data["port_secondary"] if "port_secondary" in payload.model_fields_set else server.port_secondary
+        )
         if _new_rcon_port == _eff_port or (_eff_secondary is not None and _new_rcon_port == int(_eff_secondary)):
             raise HTTPException(400, detail=f"i18n:api.servers.rcon_port_in_use?port={_new_rcon_port}")
+    elif "rcon_port" in payload.model_fields_set and payload.rcon_port is None:
+        update_data["rcon_port"] = None
 
     # EN: Per-server Java runtime major version configuration.
     # Bedrock サーバーは Java 不要のため常に None に正規化。

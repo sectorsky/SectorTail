@@ -295,3 +295,35 @@ def test_nbt_equipment_canonical_slots() -> None:
         inv["offhand"]["slot"],
     ]
     assert len(set(all_slots)) == 5
+
+
+def test_localize_item_summary_reports_icon_cached_status(tmp_path: Any, monkeypatch: Any) -> None:
+    """
+    EN: Verify item summary localization sets icon_cached accurately based on disk cache presence.
+    JA: ディスクキャッシュの有無に応じて localize_item_summary の icon_cached フラグが正しく返却されることを検証する。
+    """
+    cache_root = tmp_path / "icon_cache_root"
+    monkeypatch.setattr("services.item_icon_queue._CACHE_BASE_DIR", str(cache_root))
+    monkeypatch.setattr("services.item_asset_service._CACHE_BASE_DIR", str(cache_root))
+    monkeypatch.setattr("services.item_icon_queue.ItemIconQueue.enqueue", lambda *args, **kwargs: True)
+
+    server_dir = _create_sample_server_with_lang(tmp_path)
+    server_id = "test-cached-flag-srv"
+    ItemAssetService.ensure_server_indexed(server_dir, server_id, force=True)
+
+    raw_item: Dict[str, Any] = {
+        "slot": 0,
+        "id": "minecraft:diamond_sword",
+        "count": 1,
+    }
+    first_pass = ItemAssetService.localize_item_summary(server_dir, server_id, dict(raw_item), "ja_jp")
+    assert first_pass["icon_cached"] is False
+    assert first_pass["render_hash"]
+
+    cached_path = ItemIconQueue.get_cached_icon_path(server_id, first_pass["render_hash"])
+    os.makedirs(os.path.dirname(cached_path), exist_ok=True)
+    with open(cached_path, "wb") as f:
+        f.write(b"\x89PNG\r\n\x1a\n" + b"0" * 160)
+
+    second_pass = ItemAssetService.localize_item_summary(server_dir, server_id, dict(raw_item), "ja_jp")
+    assert second_pass["icon_cached"] is True

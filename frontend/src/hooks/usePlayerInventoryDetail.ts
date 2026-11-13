@@ -5,7 +5,8 @@
  * JA: プレイヤー詳細データの取得および初期選択アイテムの設定を管理するカスタムフック。
  */
 
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import axios from 'axios'
 import toast from 'react-hot-toast'
 import { useI18n } from '@/contexts/I18nContext'
 import { playerApi } from '@/lib/api'
@@ -52,23 +53,59 @@ export function usePlayerInventoryDetail({
   const [detail, setDetail] = useState<PlayerDetailData | null>(null)
   const [loading, setLoading] = useState(true)
   const [selectedItem, setSelectedItem] = useState<ItemSummary | null>(null)
-
-  const loadDetail = useCallback(async () => {
-    if (!playerIdentifier) return
-    setLoading(true)
-    try {
-      const res = await playerApi.detail(serverId, playerIdentifier, lang)
-      setDetail(res.data)
-    } catch (err) {
-      toast.error(extractErrorMessage(err, t('common.error')))
-    } finally {
-      setLoading(false)
-    }
-  }, [serverId, playerIdentifier, lang, t])
+  const tRef = useRef(t)
+  const requestIdRef = useRef(0)
 
   useEffect(() => {
-    if (isOpen) void loadDetail()
-  }, [isOpen, loadDetail])
+    tRef.current = t
+  }, [t])
+
+  useEffect(() => {
+    if (!isOpen || !playerIdentifier) {
+      setDetail(null)
+      setSelectedItem(null)
+      setLoading(false)
+      return
+    }
+
+    // EN: Abort superseded detail requests cleanly so StrictMode remounts or rapid player switches never overwrite state.
+    // JA: 重複・旧世代のプレイヤー詳細リクエストを AbortController で中断し、StrictMode 再マウントや高速切替時の状態上書きを防止する。
+    const requestId = ++requestIdRef.current
+    const controller = new AbortController()
+    setDetail(null)
+    setSelectedItem(null)
+    setLoading(true)
+
+    void (async () => {
+      try {
+        const res = await playerApi.detail(
+          serverId,
+          playerIdentifier,
+          lang,
+          controller.signal,
+        )
+        if (controller.signal.aborted || requestIdRef.current !== requestId) return
+        setDetail(res.data)
+      } catch (err: unknown) {
+        const errObj = err as { code?: string; name?: string } | null
+        const canceled =
+          controller.signal.aborted ||
+          axios.isCancel(err) ||
+          errObj?.code === 'ERR_CANCELED' ||
+          errObj?.name === 'AbortError'
+        if (canceled || requestIdRef.current !== requestId) return
+        toast.error(extractErrorMessage(err, tRef.current('common.error')))
+      } finally {
+        if (!controller.signal.aborted && requestIdRef.current === requestId) {
+          setLoading(false)
+        }
+      }
+    })()
+
+    return () => {
+      controller.abort()
+    }
+  }, [isOpen, serverId, playerIdentifier, lang])
 
   // EN: Auto-select first item for inspector panel when inventory data loads.
   // JA: インベントリ読み込み完了時に最初のアイテムを自動選択。
@@ -82,6 +119,7 @@ export function usePlayerInventoryDetail({
         detail.inventory.armor.leggings ||
         detail.inventory.armor.boots ||
         detail.inventory.offhand ||
+        detail.inventory.extended_slots?.find(Boolean) ||
         detail.ender_chest.find(Boolean) ||
         null
       setSelectedItem(firstItem)

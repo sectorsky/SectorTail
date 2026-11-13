@@ -16,7 +16,7 @@ import {
   List,
 } from 'lucide-react'
 import { useI18n } from '@/contexts/I18nContext'
-import PlayerItemSlotGrid, { type ItemSummary } from '@/components/player/PlayerItemSlotGrid'
+import PlayerItemSlotGrid from '@/components/player/PlayerItemSlotGrid'
 import PlayerItemListView from '@/components/player/PlayerItemListView'
 import PlayerItemInspector from '@/components/player/PlayerItemInspector'
 import PlayerInventoryTab from '@/components/player/PlayerInventoryTab'
@@ -24,7 +24,10 @@ import PlayerIconLoadingBanner from '@/components/player/PlayerIconLoadingBanner
 import PlayerStatsGrid from '@/components/player/PlayerStatsGrid'
 import PlayerVitalsBar from '@/components/player/PlayerVitalsBar'
 import LoadingSpinner from '@/components/LoadingSpinner'
-import { useInventoryIconProgress } from '@/hooks/useInventoryIconProgress'
+import {
+  buildEnderChestSlots,
+  useInventoryIconProgress,
+} from '@/hooks/useInventoryIconProgress'
 import { usePlayerInventoryDetail } from '@/hooks/usePlayerInventoryDetail'
 
 interface Props {
@@ -61,14 +64,13 @@ export default function PlayerInventoryModal({
     loading,
     detail,
     tab,
+    viewMode,
     selectedItem,
   })
 
   if (!isOpen) return null
 
-  const enderSlots: (ItemSummary | null)[] = Array.from({ length: 27 }, (_, i) => {
-    return detail?.ender_chest?.find((it) => it.slot === i) || null
-  })
+  const enderSlots = buildEnderChestSlots(detail?.ender_chest)
 
   return (
     <AnimatePresence>

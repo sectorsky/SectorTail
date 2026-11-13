@@ -62,6 +62,8 @@ interface InnerImageProps {
   onStatusChange?: (iconUrl: string, status: IconLoadStatus) => void
 }
 
+const UNREPORTED_HANDLER = Symbol('unreported')
+
 /**
  * EN: Inner image loader keyed by iconUrl so state resets cleanly whenever the target item changes.
  * JA: iconUrl をキーとして独立マウントし、対象アイテム切替時に読み込み状態を確実に初期化する内部画像ローダー。
@@ -75,17 +77,35 @@ function ItemIconImageLoader({
   const { t } = useI18n()
   const [status, setStatus] = useState<IconLoadStatus>('loading')
   const imgRef = useRef<HTMLImageElement | null>(null)
-  const settledStatusRef = useRef<IconLoadStatus | null>(null)
+  const settledStatusRef = useRef<'loaded' | 'error' | null>(null)
   const onStatusChangeRef = useRef(onStatusChange)
+  const lastReportedHandlerRef = useRef<
+    ((iconUrl: string, status: IconLoadStatus) => void) | undefined | typeof UNREPORTED_HANDLER
+  >(UNREPORTED_HANDLER)
 
+  // EN: Keep latest status callback active and re-sync already settled states whenever the handler identity refreshes.
+  // JA: 最新の通知コールバックを保持しつつ、ハンドラ参照が更新された場合も確定済みのアイコン状態を即座に再同期する。
   useEffect(() => {
     onStatusChangeRef.current = onStatusChange
-  }, [onStatusChange])
+    if (
+      settledStatusRef.current !== null &&
+      lastReportedHandlerRef.current !== onStatusChange
+    ) {
+      lastReportedHandlerRef.current = onStatusChange
+      onStatusChange?.(iconUrl, settledStatusRef.current)
+    }
+  }, [iconUrl, onStatusChange])
 
   const notifyOnce = useCallback(
     (nextStatus: 'loaded' | 'error') => {
-      if (settledStatusRef.current === nextStatus) return
+      if (
+        settledStatusRef.current === nextStatus &&
+        lastReportedHandlerRef.current === onStatusChangeRef.current
+      ) {
+        return
+      }
       settledStatusRef.current = nextStatus
+      lastReportedHandlerRef.current = onStatusChangeRef.current
       setStatus(nextStatus)
       onStatusChangeRef.current?.(iconUrl, nextStatus)
     },

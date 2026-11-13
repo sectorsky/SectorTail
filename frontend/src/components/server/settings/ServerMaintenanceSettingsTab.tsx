@@ -1,0 +1,200 @@
+'use client'
+
+/**
+ * EN: Maintenance & Operations tab for server type/app switching, metrics retention, core upgrades, cloning, and deletion.
+ * JA: 保守・管理タブ。サーバー種別・アプリケーション変更、メトリクス保持日数、アップグレード、複製、および危険ゾーンを扱う。
+ */
+
+import { ArrowUpCircle, Copy, Database, Info, Layers, RotateCcw } from 'lucide-react'
+import ServerCategoryAppSelector from '@/components/server/ServerCategoryAppSelector'
+import ServerDangerZoneCard from '@/components/server/settings/ServerDangerZoneCard'
+import ServerSettingsSectionDivider from '@/components/server/settings/ServerSettingsSectionDivider'
+import ServerSettingsTabFooter from '@/components/server/settings/ServerSettingsTabFooter'
+import { useI18n } from '@/contexts/I18nContext'
+import { ServerSettingsForm, SETTINGS_INPUT_CLS } from '@/lib/serverSettings'
+import { MinecraftServer } from '@/types'
+
+interface Props {
+  server: MinecraftServer
+  form: ServerSettingsForm
+  savedServerType: string
+  canUpdateServer: boolean
+  canWriteSettings: boolean
+  canCloneServer: boolean
+  canDeleteServer: boolean
+  isDirty: boolean
+  saving: boolean
+  onChangeForm: (patch: Partial<ServerSettingsForm>) => void
+  onSave: () => void
+  onDiscard: () => void
+  onOpenUpgradeModal: () => void
+  onOpenCloneModal: () => void
+}
+
+export default function ServerMaintenanceSettingsTab({
+  server,
+  form,
+  savedServerType,
+  canUpdateServer,
+  canWriteSettings,
+  canCloneServer,
+  canDeleteServer,
+  isDirty,
+  saving,
+  onChangeForm,
+  onSave,
+  onDiscard,
+  onOpenUpgradeModal,
+  onOpenCloneModal,
+}: Props) {
+  const { t } = useI18n()
+  const hasPendingTypeChange = (form.server_type || savedServerType).toLowerCase() !== savedServerType
+
+  return (
+    <div className="space-y-6">
+      {/* EN: Scope sticky save bar strictly to type/retention config cards above maintenance tools.
+          JA: 追従型保存バーの適用範囲を上部の種別・保持ポリシーフォーム群のみに限定する。 */}
+      <div className="space-y-6">
+        {/* EN: Server category and application configuration form card.
+            JA: サーバー種別およびアプリケーション種別の設定変更カード。 */}
+        <div className="card-puffy p-6 space-y-4">
+          <h2 className="font-black text-gray-800 dark:text-white text-xl flex items-center gap-2">
+            <Layers size={20} className="text-pastel-blue" /> {t('server_settings.maintenance_config_title')}
+          </h2>
+
+          <div className="space-y-2">
+            <ServerCategoryAppSelector
+              value={form.server_type || savedServerType}
+              onChange={(nextType) => onChangeForm({ server_type: nextType })}
+              disabled={!canUpdateServer}
+              categoryLabelKey="server_settings.server_category"
+              applicationLabelKey="server_settings.server_application"
+              variant="settings"
+            />
+            <p className="text-xs text-gray-400 dark:text-gray-500">
+              {t('server_settings.server_application_hint')}
+            </p>
+          </div>
+        </div>
+
+        {/* EN: Metrics retention override card supporting null reset back to system global policy.
+            JA: メトリクス保持日数の個別設定カード（空欄・クリアでシステム既定値へ復帰可能）。 */}
+        <div className="card-puffy p-6 space-y-4">
+          <h2 className="font-black text-gray-800 dark:text-white text-xl flex items-center gap-2">
+            <Database size={20} className="text-pastel-blue" /> {t('server_settings.metrics_retention_title')}
+          </h2>
+
+          <div className="space-y-2">
+            <label className="block text-sm font-bold text-gray-700 dark:text-white">
+              {t('server_settings.metrics_retention_days')}
+            </label>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                type="number"
+                min={0}
+                max={3650}
+                value={form.metrics_retention_days}
+                onChange={(e) => onChangeForm({ metrics_retention_days: e.target.value })}
+                disabled={!canUpdateServer}
+                placeholder={t('server_settings.metrics_retention_placeholder')}
+                className={SETTINGS_INPUT_CLS + ' flex-1 font-mono disabled:opacity-60'}
+              />
+              {form.metrics_retention_days !== '' && canUpdateServer && (
+                <button
+                  type="button"
+                  onClick={() => onChangeForm({ metrics_retention_days: '' })}
+                  className="px-4 py-2.5 rounded-2xl border-2 border-pastel-blue/40 dark:border-dream-border text-xs font-bold text-gray-600 dark:text-gray-300 hover:bg-pastel-blue/10 dark:hover:bg-dream-surface flex items-center gap-1.5 shrink-0 transition"
+                >
+                  <RotateCcw size={13} />
+                  <span>{t('server_settings.metrics_retention_reset_default')}</span>
+                </button>
+              )}
+            </div>
+            <p className="text-xs text-gray-500 dark:text-gray-400">
+              {t('server_settings.metrics_retention_hint')}
+            </p>
+          </div>
+        </div>
+
+        <ServerSettingsTabFooter
+          isDirty={isDirty}
+          saving={saving}
+          canSave={canUpdateServer}
+          saveLabel={t('server_settings.save_changes_btn')}
+          onSave={onSave}
+          onDiscard={onDiscard}
+        />
+      </div>
+
+      <ServerSettingsSectionDivider
+        title={t('server_settings.maintenance_operations_title')}
+        subtitle={t('server_settings.immediate_tools_section_desc')}
+        badgeLabel={t('server_settings.instant_apply_badge')}
+      />
+
+      {/* EN: Version and core software upgrade card opening ServerVersionUpgradeModal.
+          JA: バージョン・サーバーコアのアップグレードモーダルを開く運用カード。 */}
+      <div className="card-puffy p-6 space-y-3">
+        <div className="flex items-center gap-2">
+          <ArrowUpCircle size={20} className="text-pastel-blue" />
+          <h2 className="font-black text-gray-800 dark:text-white text-xl">
+            {t('server_upgrade.title')}
+          </h2>
+        </div>
+        <p className="text-xs text-gray-500 dark:text-gray-400">{t('server_upgrade.subtitle')}</p>
+
+        {hasPendingTypeChange && (
+          <div className="p-3 rounded-xl border border-amber-300/60 bg-amber-50 dark:border-amber-700/40 dark:bg-amber-900/20 text-xs font-semibold text-amber-700 dark:text-amber-300 flex items-start gap-2">
+            <Info size={14} className="shrink-0 mt-0.5" />
+            <span>{t('server_settings.upgrade_pending_type_note')}</span>
+          </div>
+        )}
+
+        {!canWriteSettings && (
+          <p className="text-xs font-semibold text-gray-500 dark:text-gray-400">
+            {t('server_settings.permission_settings_write_required')}
+          </p>
+        )}
+
+        <div>
+          <button
+            type="button"
+            onClick={onOpenUpgradeModal}
+            disabled={!canWriteSettings}
+            className="btn-puffy px-5 py-2.5 text-sm font-bold text-gray-800 dark:text-dream-bg flex items-center gap-2 disabled:opacity-50"
+          >
+            <ArrowUpCircle size={16} />
+            <span>{t('server_upgrade.open_btn')}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* EN: Server duplication card opening ServerCloneModal.
+          JA: サーバー複製設定モーダルを開くクローン操作カード。 */}
+      <div className="card-puffy p-6 space-y-3">
+        <div className="flex items-center gap-2">
+          <Copy size={20} className="text-pastel-blue" />
+          <h2 className="font-black text-gray-800 dark:text-white text-xl">
+            {t('server_settings.clone_section_title')}
+          </h2>
+        </div>
+        <p className="text-xs text-gray-500 dark:text-gray-400">
+          {t('server_settings.clone_section_desc')}
+        </p>
+        <div>
+          <button
+            type="button"
+            onClick={onOpenCloneModal}
+            disabled={!canCloneServer}
+            className="btn-puffy px-5 py-2.5 text-sm font-bold text-gray-800 dark:text-dream-bg flex items-center gap-2 disabled:opacity-50"
+          >
+            <Copy size={16} />
+            {t('server_settings.clone_section_btn')}
+          </button>
+        </div>
+      </div>
+
+      <ServerDangerZoneCard server={server} canDeleteServer={canDeleteServer} />
+    </div>
+  )
+}

@@ -782,10 +782,14 @@ class ItemAssetService:
         # Rich synthesized icon endpoint URL
         item["icon_url"] = f"/api/servers/{server_id}/players/item-icon/{ns}/{name}?hash={render_hash}"
 
-        # Enqueue background rendering if not yet cached
+        # EN: Report whether synthesized icon PNG already exists on disk and enqueue background synthesis only when missing.
+        # JA: 合成済みアイコン PNG がディスクキャッシュに存在するかを設定し、未キャッシュ時のみバックグラウンド描画を登録する。
         from services.item_icon_queue import ItemIconQueue
 
-        ItemIconQueue.enqueue(server_dir, server_id, ns, name, render_hash, tint)
+        is_cached = ItemIconQueue.is_cached(server_id, render_hash)
+        item["icon_cached"] = is_cached
+        if not is_cached:
+            ItemIconQueue.enqueue(server_dir, server_id, ns, name, render_hash, tint)
         return item
 
     @classmethod

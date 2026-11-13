@@ -32,6 +32,7 @@ export interface ItemSummary {
   max_damage?: number | null
   icon_url?: string | null
   render_hash?: string
+  icon_cached?: boolean
 }
 
 interface Props {

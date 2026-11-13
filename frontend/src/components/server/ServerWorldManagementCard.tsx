@@ -122,7 +122,7 @@ export default function ServerWorldManagementCard({ serverId, serverStatus, isPr
 
   return (
     <div className="card-puffy p-6 space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
         <div>
           <h2 className="font-black text-gray-800 dark:text-white text-xl flex items-center gap-2">
             <Globe size={20} className="text-pastel-blue" />
@@ -133,12 +133,17 @@ export default function ServerWorldManagementCard({ serverId, serverStatus, isPr
           </p>
         </div>
 
-        {isRunning && (
-          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-600 dark:text-amber-400 text-xs font-semibold">
-            <AlertCircle size={14} />
-            <span>{t('world_manager.reset_confirm_running')}</span>
-          </div>
-        )}
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <span className="px-3 py-1 rounded-full text-xs font-bold bg-pastel-blue/15 text-gray-700 dark:bg-dream-bg dark:text-gray-300 border border-pastel-blue/30 dark:border-dream-border">
+            {t('server_settings.immediate_action_no_save_badge')}
+          </span>
+          {isRunning && (
+            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-600 dark:text-amber-400 text-xs font-semibold">
+              <AlertCircle size={14} />
+              <span>{t('world_manager.reset_confirm_running')}</span>
+            </div>
+          )}
+        </div>
       </div>
 
       {loading ? (
