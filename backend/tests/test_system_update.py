@@ -324,7 +324,9 @@ def test_update_check_github_200_404_and_offline(update_env: dict[str, Any], mon
         monkeypatch.setattr(
             update_service.httpx,
             "AsyncClient",
-            lambda **kw: real_async_client(transport=httpx.MockTransport(_handler_200), **{k: v for k, v in kw.items() if k != "transport"}),
+            lambda **kw: real_async_client(
+                transport=httpx.MockTransport(_handler_200), **{k: v for k, v in kw.items() if k != "transport"}
+            ),
         )
         async with _client(app) as client:
             res = await client.get("/api/system/update/check?force=true")
@@ -347,7 +349,9 @@ def test_update_check_github_200_404_and_offline(update_env: dict[str, Any], mon
         monkeypatch.setattr(
             update_service.httpx,
             "AsyncClient",
-            lambda **kw: real_async_client(transport=httpx.MockTransport(_handler_404), **{k: v for k, v in kw.items() if k != "transport"}),
+            lambda **kw: real_async_client(
+                transport=httpx.MockTransport(_handler_404), **{k: v for k, v in kw.items() if k != "transport"}
+            ),
         )
         async with _client(app) as client:
             res_404 = await client.get("/api/system/update/check?force=true")
@@ -363,7 +367,9 @@ def test_update_check_github_200_404_and_offline(update_env: dict[str, Any], mon
         monkeypatch.setattr(
             update_service.httpx,
             "AsyncClient",
-            lambda **kw: real_async_client(transport=httpx.MockTransport(_handler_offline), **{k: v for k, v in kw.items() if k != "transport"}),
+            lambda **kw: real_async_client(
+                transport=httpx.MockTransport(_handler_offline), **{k: v for k, v in kw.items() if k != "transport"}
+            ),
         )
         async with _client(app) as client:
             res_off = await client.get("/api/system/update/check?force=true")
@@ -582,9 +588,9 @@ def test_offline_zip_update_skips_pip_and_npm_and_protects_user_data(
         )
         assert (root / "data" / "java" / "jdk-21" / "bin" / "java").read_bytes() == b"JAVA_RUNTIME_BINARY"
         assert "super-secret-custom-production-key-9999" in (root / ".env").read_text(encoding="utf-8")
-        assert '"user_customized": true' in (
-            root / "data" / "config" / "executable_allowlist.json"
-        ).read_text(encoding="utf-8")
+        assert '"user_customized": true' in (root / "data" / "config" / "executable_allowlist.json").read_text(
+            encoding="utf-8"
+        )
 
         manifest = update_archive.load_latest_backup_manifest(root)
         assert manifest is not None

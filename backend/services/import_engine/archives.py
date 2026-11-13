@@ -78,6 +78,7 @@ class ExtractLimits(NamedTuple):
     EN: Resource extraction limit configuration for uncompressed byte size, entry counts, and compression ratio.
     JA: 展開後バイトサイズ、エントリ数、および圧縮率に関するリソース展開上限設定。
     """
+
     max_extract_bytes: int
     max_ratio: float
     chunk_size: int
@@ -88,6 +89,7 @@ class ExtractReport(NamedTuple):
     EN: Extraction summary report recording total members, skipped unsafe entries, and output directory.
     JA: 総エントリ数、スキップされた危険エントリ、および出力先ディレクトリを記録する展開概要レポート。
     """
+
     extracted_bytes: int
     skipped: list[dict]
     warnings: list[dict]

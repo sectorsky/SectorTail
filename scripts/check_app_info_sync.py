@@ -19,6 +19,7 @@ Target verification files / 検証対象:
   6. data/lang/en_US.json: pwa.manifest_name, pwa.manifest_short_name == appInfo["name"]
   7. README.md: Contains appInfo["copyright"]["holder"] and year
 """
+
 from __future__ import annotations
 
 import json
@@ -75,9 +76,7 @@ def main() -> int:
     try:
         manifest = _read_json(manifest_path)
         if manifest.get("name") != expected_name:
-            errors.append(
-                f"[manifest.json] 'name' mismatch: got {manifest.get('name')!r}, expected {expected_name!r}"
-            )
+            errors.append(f"[manifest.json] 'name' mismatch: got {manifest.get('name')!r}, expected {expected_name!r}")
         if manifest.get("short_name") != expected_name:
             errors.append(
                 f"[manifest.json] 'short_name' mismatch: got {manifest.get('short_name')!r}, expected {expected_name!r}"
@@ -95,9 +94,7 @@ def main() -> int:
                 f"[package.json] 'version' mismatch: got {pkg.get('version')!r}, expected {expected_version!r}"
             )
         if pkg.get("license") != expected_spdx:
-            errors.append(
-                f"[package.json] 'license' mismatch: got {pkg.get('license')!r}, expected {expected_spdx!r}"
-            )
+            errors.append(f"[package.json] 'license' mismatch: got {pkg.get('license')!r}, expected {expected_spdx!r}")
     except Exception as e:  # noqa: BLE001
         errors.append(f"[package.json] check failed: {e}")
 
@@ -188,13 +185,9 @@ def main() -> int:
     try:
         readme_text = readme_path.read_text(encoding="utf-8")
         if expected_holder not in readme_text:
-            errors.append(
-                f"[README.md] copyright holder mismatch: {expected_holder!r} not found in README.md"
-            )
+            errors.append(f"[README.md] copyright holder mismatch: {expected_holder!r} not found in README.md")
         if expected_year not in readme_text:
-            errors.append(
-                f"[README.md] copyright year mismatch: {expected_year!r} not found in README.md"
-            )
+            errors.append(f"[README.md] copyright year mismatch: {expected_year!r} not found in README.md")
     except Exception as e:  # noqa: BLE001
         errors.append(f"[README.md] check failed: {e}")
 

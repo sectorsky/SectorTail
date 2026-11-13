@@ -11,6 +11,7 @@ Responsibilities / 役割:
   4. Ensure error reporting if .env.example template is missing.
   5. Operate strictly with Python standard library across Windows, Ubuntu Linux, and Termux.
 """
+
 from __future__ import annotations
 
 import re

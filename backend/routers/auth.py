@@ -160,7 +160,8 @@ def _resolve_mfa_pending_user(token: str) -> str:
 
 @router.post("/login")
 @limiter.limit("10/minute")  # EN: Rate limit to deter brute-force attacks / JA: ブルートフォース攻撃の抑止
-async def login(*, 
+async def login(
+    *,
     request: Request,
     form: OAuth2PasswordRequestForm = Depends(),  # noqa: B008
     db: DbSession,
@@ -205,7 +206,7 @@ async def login(*,
         await db.commit()
         if _record_login_failure(username) >= _LOGIN_FAIL_THRESHOLD:
             # EN: Notify administrators of repeated failures as high-risk security event
-        # JA: 連続失敗を高危険セキュリティイベントとして管理者へ通知
+            # JA: 連続失敗を高危険セキュリティイベントとして管理者へ通知
             await secnotify.notify_high_risk_operation(
                 actor=username,
                 action="auth.login.failed",
@@ -250,7 +251,8 @@ async def login(*,
 
 @router.post("/mfa/bootstrap")
 async def mfa_bootstrap(
-    *, payload: MfaBootstrapRequest,
+    *,
+    payload: MfaBootstrapRequest,
     db: DbSession,
 ):
     """
@@ -273,7 +275,8 @@ async def mfa_bootstrap(
 
 @router.post("/mfa/skip", response_model=TokenResponse)
 async def mfa_skip(
-    *, payload: MfaBootstrapRequest,
+    *,
+    payload: MfaBootstrapRequest,
     request: Request,
     db: DbSession,
 ):
@@ -293,7 +296,8 @@ async def mfa_skip(
 
 @router.post("/mfa/dismiss")
 async def mfa_dismiss(
-    *, payload: MfaDismissRequest,
+    *,
+    payload: MfaDismissRequest,
     db: DbSession,
 ):
     """
@@ -312,7 +316,8 @@ async def mfa_dismiss(
 @router.post("/mfa/verify", response_model=TokenResponse)
 @limiter.limit("10/minute")  # EN: Rate limit to deter brute-force TOTP attempts / JA: MFAコード総当たりの抑止
 async def mfa_verify(
-    *, payload: MfaVerifyRequest,
+    *,
+    payload: MfaVerifyRequest,
     request: Request,
     db: DbSession,
 ):
@@ -357,7 +362,8 @@ async def mfa_verify(
 
 @router.get("/me")
 async def me(
-    *, current_user: CurrentUser,
+    *,
+    current_user: CurrentUser,
     db: DbSession,
 ):
     """
@@ -378,6 +384,7 @@ async def me(
     default_password_active = False
     if current_user.username == "admin":
         from core.security import verify_password
+
         default_password_active = verify_password("admin", current_user.hashed_password)
 
     return {
@@ -432,7 +439,8 @@ async def me(
 
 @router.post("/logout")
 async def logout(
-    *, request: Request,
+    *,
+    request: Request,
     current_user: CurrentUser,
     db: DbSession,
 ):

@@ -16,10 +16,11 @@ from typing import Annotated
 from core.dependencies import DbSession
 from core.logging import get_logger
 from core.security import require_server_permission
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from models import MinecraftServer, User
 from schemas import PlayerDetailOut, PlayerSummaryOut
 from services import player_files_service, player_history
+from services.item_asset_service import ItemAssetService
 from services.minecraft import MinecraftManager
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -140,6 +141,10 @@ async def _get_online_names(server_id: str) -> list[str]:
             m = re.search(r"Player connected:\s*([^,]+)", line)
             if m:
                 players.add(m.group(1).strip())
+        elif "Player Spawned:" in line:
+            m = re.search(r"Player Spawned:\s*(.+?)\s+xuid:", line)
+            if m:
+                players.add(m.group(1).strip())
         elif "Player disconnected:" in line:
             m = re.search(r"Player disconnected:\s*([^,]+)", line)
             if m:
@@ -149,7 +154,8 @@ async def _get_online_names(server_id: str) -> list[str]:
 
 @router.get("/{server_id}/online")
 async def online_players(
-    *, server_id: str,
+    *,
+    server_id: str,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission(PLAYER_READ))],
 ):
@@ -175,7 +181,9 @@ async def online_players(
 
 @router.get("/{server_id}/history", response_model=list[PlayerSummaryOut])
 async def player_history_list(
-    *, server_id: str,
+    *,
+    server_id: str,
+    lang: str = Query("ja_JP", description="Language locale for player metrics and status"),
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission(PLAYER_READ))],
 ):
@@ -184,24 +192,34 @@ async def player_history_list(
     JA: プレイヤー履歴（オンライン状態・統計情報付き）を取得する。
     """
     server = await _get_server(server_id, db)
+    proc = MinecraftManager.get(server_id)
     online_names = await _get_online_names(server_id)
-    return player_history.list_server_players(server.directory, online_names)
+    stype = server.server_type if isinstance(getattr(server, "server_type", None), str) else None
+    return player_history.list_server_players(
+        server.directory,
+        online_names,
+        server_id=server_id,
+        server_type=stype,
+        extra_logs=proc.log_buffer if proc else None,
+    )
 
 
 @router.get("/{server_id}/player/{player_identifier}/detail", response_model=PlayerDetailOut)
 async def player_detail(
-    *, server_id: str,
+    *,
+    server_id: str,
     player_identifier: str,
+    lang: str = Query("ja_JP", description="Language locale for item and enchantment resolution"),
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission(PLAYER_READ))],
 ):
     """
-    EN: Get detailed inventory, ender chest, and metrics for a player.
-    JA: プレイヤーの所持品・エンダーチェスト・詳細メトリクスを取得する。
+    EN: Get detailed inventory, ender chest, and metrics for a player with multi-language resolution.
+    JA: 多言語名称解決を適用したプレイヤーの所持品・エンダーチェスト・詳細メトリクスを取得する。
     """
     server = await _get_server(server_id, db)
     proc = MinecraftManager.get(server_id)
-    if proc and proc.status == "running":
+    if proc and proc.status == "running" and not _is_bedrock(server):
         try:
             # EN: Flush latest playerdata to disk by issuing save-all command before reading.
             # JA: 読み取り前に save-all を送信し、最新のプレイヤーデータをディスクへフラッシュする。
@@ -210,15 +228,26 @@ async def player_detail(
         except Exception:  # noqa: BLE001
             pass
     online_names = await _get_online_names(server_id)
-    detail = player_history.get_player_detail(server.directory, player_identifier, online_names)
+    stype = server.server_type if isinstance(getattr(server, "server_type", None), str) else None
+    detail = player_history.get_player_detail(
+        server.directory,
+        player_identifier,
+        online_names,
+        server_id=server_id,
+        server_type=stype,
+        extra_logs=proc.log_buffer if proc else None,
+    )
     if not detail:
         raise HTTPException(404, detail="i18n:players_api.player_not_found")
-    return detail
+    detail_dict = detail.model_dump() if hasattr(detail, "model_dump") else dict(detail)
+    localized_data = ItemAssetService.localize_player_detail(detail_dict, server.directory, server_id, lang)
+    return PlayerDetailOut.model_validate(localized_data)
 
 
 @router.get("/{server_id}/whitelist")
 async def get_whitelist(
-    *, server_id: str,
+    *,
+    server_id: str,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission(PLAYER_READ))],
 ):
@@ -233,7 +262,8 @@ async def get_whitelist(
 
 @router.post("/{server_id}/whitelist/add")
 async def whitelist_add(
-    *, server_id: str,
+    *,
+    server_id: str,
     body: dict,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission(PLAYER_WHITELIST))],
@@ -257,7 +287,8 @@ async def whitelist_add(
 
 @router.post("/{server_id}/whitelist/remove")
 async def whitelist_remove(
-    *, server_id: str,
+    *,
+    server_id: str,
     body: dict,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission(PLAYER_WHITELIST))],
@@ -281,7 +312,8 @@ async def whitelist_remove(
 
 @router.get("/{server_id}/banned")
 async def get_banned(
-    *, server_id: str,
+    *,
+    server_id: str,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission(PLAYER_READ))],
 ):
@@ -296,7 +328,8 @@ async def get_banned(
 
 @router.post("/{server_id}/ban")
 async def ban_player(
-    *, server_id: str,
+    *,
+    server_id: str,
     body: dict,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission(PLAYER_BAN))],
@@ -325,7 +358,8 @@ async def ban_player(
 
 @router.post("/{server_id}/unban")
 async def unban_player(
-    *, server_id: str,
+    *,
+    server_id: str,
     body: dict,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission(PLAYER_BAN))],
@@ -350,7 +384,8 @@ async def unban_player(
 
 @router.post("/{server_id}/op")
 async def op_player(
-    *, server_id: str,
+    *,
+    server_id: str,
     body: dict,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission(PLAYER_OP))],
@@ -373,7 +408,8 @@ async def op_player(
 
 @router.post("/{server_id}/deop")
 async def deop_player(
-    *, server_id: str,
+    *,
+    server_id: str,
     body: dict,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission(PLAYER_OP))],
@@ -396,7 +432,8 @@ async def deop_player(
 
 @router.post("/{server_id}/kick")
 async def kick_player(
-    *, server_id: str,
+    *,
+    server_id: str,
     body: dict,
     current_user: Annotated[User, Depends(require_server_permission(PLAYER_KICK))],
 ):

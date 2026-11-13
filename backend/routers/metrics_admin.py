@@ -34,7 +34,8 @@ _ORG_SUMMARY_WINDOW_HOURS = 24
 @router.get("/org/summary")
 @router.get("/organization/summary")
 async def get_org_summary(
-    *, request: Request,
+    *,
+    request: Request,
     db: DbSession,
     current_user: Annotated[User, Depends(require_permission("menu.metrics.read"))],
 ):
@@ -125,7 +126,8 @@ async def get_org_summary(
 # ─── Data Retention Policy Preview & Execution ─────────────────────
 @router.get("/retention/policy")
 async def get_retention_policy(
-    *, db: DbSession,
+    *,
+    db: DbSession,
     current_user: Annotated[User, Depends(require_permission("menu.metrics.read"))],
 ):
     """
@@ -191,7 +193,8 @@ async def get_retention_policy(
 
 @router.post("/retention/run")
 async def run_retention_now(
-    *, request: Request,
+    *,
+    request: Request,
     db: DbSession,
     current_user: Annotated[User, Depends(require_permission("menu.settings.write"))],
 ):
@@ -215,7 +218,8 @@ async def run_retention_now(
 # ─── Machine-Readable Privacy Policy ────────────────────────────────
 @router.get("/privacy/policy")
 async def get_privacy_policy(
-    *, lang: Optional[str] = None,
+    *,
+    lang: Optional[str] = None,
     current_user: CurrentUser,
 ):
     """

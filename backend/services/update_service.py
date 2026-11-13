@@ -432,9 +432,7 @@ async def check_for_updates(
             latest_version = normalize_version(raw_tag) or current_version
             download_url = _select_release_archive_url(payload, latest_version, raw_tag)
             raw_html_url = str(payload.get("html_url") or "").strip()
-            safe_html_url = (
-                raw_html_url if raw_html_url.lower().startswith(("https://", "http://")) else None
-            )
+            safe_html_url = raw_html_url if raw_html_url.lower().startswith(("https://", "http://")) else None
             result = {
                 **local_context,
                 "latest_version": latest_version,
@@ -717,7 +715,9 @@ async def _download_release_zip(url: str, dest_zip: Path, current_version: str) 
     """GitHub Release から更新用 ZIP をサイズ上限付きでストリームダウンロードする。"""
     dest_zip.parent.mkdir(parents=True, exist_ok=True)
     max_bytes = int(settings.UPDATE_MAX_ZIP_SIZE_MB) * 1024 * 1024
-    headers = _build_github_headers(current_version, accept="application/octet-stream, application/vnd.github+json;q=0.9, */*;q=0.8")
+    headers = _build_github_headers(
+        current_version, accept="application/octet-stream, application/vnd.github+json;q=0.9, */*;q=0.8"
+    )
 
     downloaded = 0
     async with httpx.AsyncClient(
@@ -803,7 +803,9 @@ async def _run_smart_dependencies_and_build(
 
     npm_executed = False
     if node_deps_unchanged and node_modules_exists:
-        logger.info("Frontend package-lock.json / package.json unchanged and node_modules exists; skipping npm install.")
+        logger.info(
+            "Frontend package-lock.json / package.json unchanged and node_modules exists; skipping npm install."
+        )
     else:
         TaskManager.update(task_id, 78, "Installing frontend Node dependencies...")
         _set_job_state(progress=78, step="npm_install", detail="Installing frontend dependencies")

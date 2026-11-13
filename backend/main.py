@@ -2,6 +2,7 @@
 EN: SectorTail backend application entrypoint and FastAPI initialization.
 JA: SectorTail バックエンドアプリケーションのエントリーポイントおよび FastAPI 初期化。
 """
+
 import warnings  # noqa: E402
 
 warnings.filterwarnings("ignore", message=".*ARC4 has been moved.*", category=DeprecationWarning)
@@ -13,6 +14,7 @@ from contextlib import asynccontextmanager  # noqa: E402
 
 from core.config import APP_NAME, APP_VERSION, settings  # noqa: E402
 from core.logging import get_logger, setup_logging, unify_uvicorn_loggers  # noqa: E402
+
 # EN: Shared slowapi Limiter instance for rate-limiting.
 # JA: レート制限用の slowapi Limiter 共有インスタンス。
 from core.rate_limiter import limiter  # noqa: E402
@@ -38,6 +40,7 @@ from routers import (  # noqa: E402
     groups,
     import_local,
     import_sessions,
+    item_assets,
     java,
     metrics,
     metrics_admin,
@@ -58,6 +61,7 @@ from routers.i18n import router as i18n_router  # noqa: E402
 from routers.licenses import (  # noqa: E402
     router as licenses_router,
 )
+from routers.player_item_icons import router as player_item_icons_router  # noqa: E402
 from routers.server_mods import router as server_mods_router  # noqa: E402
 from routers.server_mods_search import router as server_mods_search_router  # noqa: E402
 from routers.server_mods_updates import router as server_mods_updates_router  # noqa: E402
@@ -97,9 +101,7 @@ async def lifespan(app: FastAPI):
         if settings.APP_DEBUG:
             logger.warning("SECRET_KEY is using the DEFAULT value. Allowed only in debug mode.")
         else:
-            logger.fatal(
-                "SECRET_KEY must be overridden in production mode. Set a random SECRET_KEY in your .env file."
-            )
+            logger.fatal("SECRET_KEY must be overridden in production mode. Set a random SECRET_KEY in your .env file.")
             raise RuntimeError(
                 "SECRET_KEY must be overridden in production mode. Set a random SECRET_KEY in your .env file."
             )
@@ -238,10 +240,17 @@ async def lifespan(app: FastAPI):
     boot_auto_start_task = asyncio.create_task(auto_start_servers_on_boot())
     app.state.boot_auto_start_task = boot_auto_start_task
 
+    # EN: Start CPU-adaptive background worker for synthesizing 3D item icons.
+    # JA: 3Dアイテムアイコン合成用のCPU負荷適応型バックグラウンドワーカーを起動する。
+    from services.item_icon_queue import ItemIconQueue
+
+    ItemIconQueue.start_worker()
+
     logger.info("SectorTail Backend ready!")
     yield
 
     logger.info("SectorTail Backend shutting down...")
+    await ItemIconQueue.stop_worker()
     from services.alert_service import stop_alert_engine
 
     await stop_alert_engine()
@@ -318,6 +327,7 @@ async def add_security_headers(request: Request, call_next):
     response.headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=()"
     return response
 
+
 app.include_router(auth.router, prefix="/api/auth", tags=["auth"])
 # EN: Mount users_me_router before users.router to avoid path matching shadowing.
 # JA: users_me_router は users.router より先に登録する (先勝ちマッチ回避)。
@@ -338,6 +348,12 @@ app.include_router(console.router, prefix="/api/console", tags=["console"])
 app.include_router(files.router, prefix="/api/files", tags=["files"])
 app.include_router(backup.router, prefix="/api/backup", tags=["backup"])
 app.include_router(players.router, prefix="/api/players", tags=["players"])
+# EN: Register player item icons, 3D render spec, and Write-Back cache endpoints.
+# JA: プレイヤーアイテムアイコン、3Dレンダースペック、および Write-Back キャッシュルーターを登録する。
+app.include_router(player_item_icons_router, prefix="/api/servers", tags=["player-icons"])
+# EN: Register asset resolution and texture streaming router for Minecraft items.
+# JA: Minecraft アイテムのアセット解決およびテクスチャ配信ルーターを登録する。
+app.include_router(item_assets.router, prefix="/api/assets", tags=["assets"])
 app.include_router(java.router, prefix="/api/java", tags=["java"])
 app.include_router(discord_bot.router, prefix="/api/discord", tags=["discord"])
 app.include_router(discord_credentials.router, prefix="/api/discord", tags=["discord-credentials"])

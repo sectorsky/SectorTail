@@ -592,6 +592,7 @@ def test_detect_server(tmp_path):
     # JAR 内部エントリ検査 (folia + version.json)
     import io
     import zipfile
+
     root_jar_entry = tmp_path / "jar_entry_srv"
     root_jar_entry.mkdir()
     buf = io.BytesIO()

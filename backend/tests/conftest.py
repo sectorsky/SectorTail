@@ -3,6 +3,8 @@ EN: Common pytest configuration, path setups, and shared test fixtures.
 JA: バックエンドテストスイート共通のpytest設定、インポートパス、および共有フィクスチャ。
 """
 
+# ruff: noqa: E402
+
 from __future__ import annotations
 
 import os
@@ -14,14 +16,13 @@ if _BACKEND_DIR not in sys.path:
 
 import pytest
 import pytest_asyncio
-from httpx import ASGITransport, AsyncClient
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-
 from core.security import create_access_token, get_current_user, hash_password, require_admin
 from database import Base, get_db
+from httpx import ASGITransport, AsyncClient
 from main import app
 from models import User
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 
 @pytest_asyncio.fixture
@@ -75,6 +76,7 @@ async def async_client(db_session, admin_user):
     EN: Provide an async HTTP test client connected to the FastAPI application.
     JA: FastAPIアプリケーションに接続された非同期HTTPテストクライアントを提供する。
     """
+
     async def _test_get_db():
         yield db_session
 

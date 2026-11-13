@@ -83,9 +83,7 @@ SERVER_TYPE_LABELS: Dict[str, str] = {
 }
 
 SERVER_CATEGORY_MAP: Dict[str, str] = {
-    stype: category
-    for category, stypes in SERVER_TYPES_BY_CATEGORY.items()
-    for stype in stypes
+    stype: category for category, stypes in SERVER_TYPES_BY_CATEGORY.items() for stype in stypes
 }
 
 ALLOWED_SERVER_TYPES: set[str] = set(SERVER_CATEGORY_MAP.keys())
@@ -119,9 +117,7 @@ DEFAULT_API_HEADERS: Dict[str, str] = {
 }
 # Bedrock 公式配布元 (minecraft.net / Akamai) は非ブラウザ UA を拒否する場合があるため維持
 BROWSER_DOWNLOAD_USER_AGENT = (
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-    "AppleWebKit/537.36 (KHTML, like Gecko) "
-    "Chrome/122.0.0.0 Safari/537.36"
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
 )
 
 
@@ -321,7 +317,9 @@ async def _get_with_retry(
         try:
             resp = await client.get(url, headers=req_headers, timeout=timeout, follow_redirects=True)
             if resp.status_code >= 500 and attempt < retries:
-                logger.warning("Upstream HTTP %s from %s (attempt %d/%d)", resp.status_code, url, attempt + 1, retries + 1)
+                logger.warning(
+                    "Upstream HTTP %s from %s (attempt %d/%d)", resp.status_code, url, attempt + 1, retries + 1
+                )
                 await asyncio.sleep(0.25 * (attempt + 1))
                 continue
             resp.raise_for_status()
@@ -669,8 +667,7 @@ async def _fetch_bedrock_latest_version(
         logger.warning("Bedrock curl failed: %s: %s", type(e).__name__, e)
 
     logger.error(
-        "Bedrock fetch failed: httpx and curl fallbacks both failed. "
-        "Source: %s. Please provide a manual download URL.",
+        "Bedrock fetch failed: httpx and curl fallbacks both failed. Source: %s. Please provide a manual download URL.",
         GITHUB_JSON_URL,
     )
     return None
@@ -718,8 +715,10 @@ async def fetch_purpur_builds(
         builds_obj = data.get("builds", {}) if isinstance(data, dict) else {}
         all_builds = [str(b).strip() for b in builds_obj.get("all", []) if b is not None and str(b).strip()]
         latest_raw = builds_obj.get("latest")
-        latest = str(latest_raw).strip() if latest_raw is not None and str(latest_raw).strip() else (
-            all_builds[-1] if all_builds else None
+        latest = (
+            str(latest_raw).strip()
+            if latest_raw is not None and str(latest_raw).strip()
+            else (all_builds[-1] if all_builds else None)
         )
         return {
             "builds": list(reversed(all_builds)),
@@ -774,17 +773,12 @@ async def fetch_papermc_fill_versions(
                             extracted.append(str(v_str).strip())
         elif isinstance(versions_data, list):
             for v in versions_data:
-                v_str = (
-                    v
-                    if isinstance(v, str)
-                    else (v.get("version") or v.get("id") if isinstance(v, dict) else None)
-                )
+                v_str = v if isinstance(v, str) else (v.get("version") or v.get("id") if isinstance(v, dict) else None)
                 if v_str and str(v_str).strip() and str(v_str).strip() not in extracted:
                     extracted.append(str(v_str).strip())
 
         stable = [
-            v for v in extracted
-            if not any(x in v.lower() for x in ["-rc", "-pre", "-snapshot", "-alpha", "-beta"])
+            v for v in extracted if not any(x in v.lower() for x in ["-rc", "-pre", "-snapshot", "-alpha", "-beta"])
         ]
         stable.sort(key=_papermc_version_sort_key, reverse=True)
         all_sorted = sorted(extracted, key=_papermc_version_sort_key, reverse=True)
@@ -837,24 +831,28 @@ async def fetch_papermc_fill_builds(
                 dl_info = downloads.get("server:default") or downloads.get("application") or {}
                 dl_url = dl_info.get("url") if isinstance(dl_info, dict) else None
                 dl_name = dl_info.get("name") if isinstance(dl_info, dict) else f"{proj}-{ver}-{b_num}.jar"
-                items.append({
-                    "build": int(b_num),
-                    "channel": channel.lower(),
-                    "promoted": False,
-                    "downloads": downloads,
-                    "download_url": dl_url,
-                    "jar_name": dl_name,
-                })
+                items.append(
+                    {
+                        "build": int(b_num),
+                        "channel": channel.lower(),
+                        "promoted": False,
+                        "downloads": downloads,
+                        "download_url": dl_url,
+                        "jar_name": dl_name,
+                    }
+                )
             elif isinstance(entry, int) or (isinstance(entry, str) and entry.isdigit()):
                 b_int = int(entry)
-                items.append({
-                    "build": b_int,
-                    "channel": "default",
-                    "promoted": False,
-                    "downloads": {},
-                    "download_url": None,
-                    "jar_name": f"{proj}-{ver}-{b_int}.jar",
-                })
+                items.append(
+                    {
+                        "build": b_int,
+                        "channel": "default",
+                        "promoted": False,
+                        "downloads": {},
+                        "download_url": None,
+                        "jar_name": f"{proj}-{ver}-{b_int}.jar",
+                    }
+                )
 
         items.sort(key=lambda x: x["build"], reverse=True)
         if not items:
@@ -1044,6 +1042,7 @@ async def fetch_geyser_versions(client: Optional[httpx.AsyncClient] = None) -> l
     EN: Fetch available Geyser versions from GeyserMC v2 Download API.
     JA: GeyserMC v2 Download API から Geyser の利用可能バージョン一覧を新しい順で取得する。
     """
+
     async def _run(c: httpx.AsyncClient) -> list[str]:
         try:
             resp = await _get_with_retry(c, GEYSER_API_BASE, timeout=15.0)
@@ -1266,16 +1265,16 @@ async def _resolve_papermc_fill_v3_url(
             except Exception as exc:  # noqa: BLE001
                 logger.debug(
                     "PaperMC Fill v3 build detail fallback failed for %s %s build %s: %s",
-                    proj, ver, selected["build"], exc
+                    proj,
+                    ver,
+                    selected["build"],
+                    exc,
                 )
 
         if dl_url:
             return _validate_safe_download_url(str(dl_url))
     except (httpx.HTTPError, OSError, ValueError, KeyError) as fill_exc:
-        logger.debug(
-            "PaperMC Fill v3 URL lookup failed for %s %s (trying v2 fallback): %s",
-            proj, ver, fill_exc
-        )
+        logger.debug("PaperMC Fill v3 URL lookup failed for %s %s (trying v2 fallback): %s", proj, ver, fill_exc)
         return await _resolve_papermc_v2_jar_url(
             client,
             base_url=f"https://api.papermc.io/v2/projects/{proj}",
@@ -1408,14 +1407,12 @@ async def _resolve_bungeecord_url(
             data = resp.json()
             build_num = data.get("number") if isinstance(data, dict) else None
             rel_path = BUNGEECORD_DEFAULT_ARTIFACT_PATH
-            for art in (data.get("artifacts", []) if isinstance(data, dict) else []):
+            for art in data.get("artifacts", []) if isinstance(data, dict) else []:
                 if isinstance(art, dict) and art.get("fileName") == "BungeeCord.jar":
                     rel_path = _validate_jenkins_relative_path(art.get("relativePath"))
                     break
             if build_num is not None and str(build_num).isdigit():
-                return _validate_safe_download_url(
-                    f"{BUNGEECORD_JENKINS_BASE}/{int(build_num)}/artifact/{rel_path}"
-                )
+                return _validate_safe_download_url(f"{BUNGEECORD_JENKINS_BASE}/{int(build_num)}/artifact/{rel_path}")
         except (httpx.HTTPError, OSError, ValueError) as exc:
             logger.warning("BungeeCord lastSuccessfulBuild lookup failed, using direct fallback URL: %s", exc)
         return _validate_safe_download_url(
@@ -1430,7 +1427,7 @@ async def _resolve_bungeecord_url(
     try:
         resp = await _get_with_retry(client, f"{BUNGEECORD_JENKINS_BASE}/{build_num_str}/api/json", timeout=15.0)
         data = resp.json()
-        for art in (data.get("artifacts", []) if isinstance(data, dict) else []):
+        for art in data.get("artifacts", []) if isinstance(data, dict) else []:
             if isinstance(art, dict) and art.get("fileName") == "BungeeCord.jar":
                 rel_path = _validate_jenkins_relative_path(art.get("relativePath"))
                 break
@@ -1493,8 +1490,8 @@ async def fetch_youer_builds(
     async def _run(c: httpx.AsyncClient) -> list[str]:
         resp = await _get_with_retry(c, builds_url, timeout=15.0)
         payload = resp.json()
-        entries = payload if isinstance(payload, list) else (
-            payload.get("builds", []) if isinstance(payload, dict) else []
+        entries = (
+            payload if isinstance(payload, list) else (payload.get("builds", []) if isinstance(payload, dict) else [])
         )
         builds: list[str] = []
         if isinstance(entries, list):
@@ -1579,9 +1576,7 @@ async def resolve_download_url(
             mc_tok = _validate_version_token(ver_raw, "version")
             ld_tok = _validate_version_token(fb_loader, "loader_version")
             in_tok = _validate_version_token(fb_installer, "installer_version")
-            return _validate_safe_download_url(
-                f"{FABRIC_META_BASE}/loader/{mc_tok}/{ld_tok}/{in_tok}/server/jar"
-            )
+            return _validate_safe_download_url(f"{FABRIC_META_BASE}/loader/{mc_tok}/{ld_tok}/{in_tok}/server/jar")
 
     if stype == "bedrock":
         if bedrock_manual_url and bedrock_manual_url.strip():
@@ -1685,10 +1680,9 @@ async def resolve_download_url(
                 c,
                 "ViaVersion/ViaProxy",
                 ver_raw,
-                lambda name: name.endswith(".jar")
-                and "+java8" not in name
-                and "-sources" not in name
-                and "-javadoc" not in name,
+                lambda name: (
+                    name.endswith(".jar") and "+java8" not in name and "-sources" not in name and "-javadoc" not in name
+                ),
             )
 
         if stype == "forge":
@@ -1757,9 +1751,7 @@ async def resolve_download_url(
 
             ld_tok = _validate_version_token(fb_loader, "loader_version")
             in_tok = _validate_version_token(fb_installer, "installer_version")
-            return _validate_safe_download_url(
-                f"{FABRIC_META_BASE}/loader/{mc_tok}/{ld_tok}/{in_tok}/server/jar"
-            )
+            return _validate_safe_download_url(f"{FABRIC_META_BASE}/loader/{mc_tok}/{ld_tok}/{in_tok}/server/jar")
 
         if stype == "bedrock":
             bedrock_ver = await _fetch_bedrock_latest_version(c)

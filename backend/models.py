@@ -29,6 +29,7 @@ class User(Base):
     EN: Application user entity storing authentication credentials, role, preferences, and security state.
     JA: 認証資格情報、基本ロール、表示設定、およびセキュリティ状態を保持するアプリケーションユーザー。
     """
+
     __tablename__ = "users"
     id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     username: Mapped[str] = mapped_column(String(64), unique=True, index=True)
@@ -160,6 +161,7 @@ class MinecraftServer(Base):
     EN: Minecraft server instance configuration, process state, resource limits, and network ports.
     JA: Minecraft サーバーインスタンスの設定、プロセス状態、リソース制限、およびネットワークポート。
     """
+
     __tablename__ = "minecraft_servers"
     id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     name: Mapped[str] = mapped_column(String(128))
@@ -236,6 +238,7 @@ class ServerTag(Base):
     EN: Tag label entity for organizing, filtering, and categorizing Minecraft servers.
     JA: Minecraft サーバーの分類・検索・整理を行うためのタグエンティティ。
     """
+
     __tablename__ = "server_tags"
     __table_args__ = (UniqueConstraint("server_id", "name", name="uq_server_tags_server_name"),)
     id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
@@ -251,6 +254,7 @@ class DiscordCredentialSet(Base):
     EN: Discord integration credential set storing webhook URLs or bot tokens with scope isolation.
     JA: スコープ分離された Webhook URL または Bot トークンを保管する Discord 認証情報セット。
     """
+
     __tablename__ = "discord_credential_sets"
     __table_args__ = (UniqueConstraint("scope", "server_id", "name", name="uq_discord_cred_scope_server_name"),)
     id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
@@ -281,6 +285,7 @@ class BackupProfile(Base):
     EN: Backup configuration profile defining target paths, compression, and retention policies.
     JA: 対象パス、圧縮形式、および保持世代ポリシーを定義するバックアッププロファイル。
     """
+
     __tablename__ = "backup_profiles"
     id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     server_id: Mapped[str] = mapped_column(String, ForeignKey("minecraft_servers.id"))
@@ -312,6 +317,7 @@ class Backup(Base):
     EN: Point-in-time server backup snapshot record storing archive metadata and storage location.
     JA: アーカイブメタデータおよび保管先パスを記録する時点サーバーバックアップスナップショット。
     """
+
     __tablename__ = "backups"
     id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     server_id: Mapped[str] = mapped_column(String, ForeignKey("minecraft_servers.id"))
@@ -335,6 +341,7 @@ class SchedulerProfile(Base):
     EN: Automation schedule profile defining cron rules, condition guards, and execution actions.
     JA: Cron 規則、実行条件ガード、および実行アクションを定義する自動化スケジュールプロファイル。
     """
+
     __tablename__ = "scheduler_profiles"
     id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     server_id: Mapped[str | None] = mapped_column(String, ForeignKey("minecraft_servers.id"), nullable=True)
@@ -353,6 +360,7 @@ class Notification(Base):
     EN: Persistent notification record displayed in user notification center.
     JA: ユーザー通知センターに表示される永続通知レコード。
     """
+
     __tablename__ = "notifications"
     id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     user_id: Mapped[str | None] = mapped_column(String, ForeignKey("users.id"), nullable=True)
@@ -373,6 +381,7 @@ class ScheduledTask(Base):
     EN: Scheduled server task execution record.
     JA: スケジュールされたサーバータスクの実行レコード。
     """
+
     __tablename__ = "scheduled_tasks"
     id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     server_id: Mapped[str | None] = mapped_column(String, ForeignKey("minecraft_servers.id"), nullable=True)
@@ -451,6 +460,7 @@ class AuditLog(Base):
     EN: Immutable audit trail record logging administrative actions, authentication events, and system changes.
     JA: 管理操作、認証イベント、およびシステム変更を記録する改ざん防止監査ログレコード。
     """
+
     __tablename__ = "audit_logs"
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     user_id: Mapped[str | None] = mapped_column(String, ForeignKey("users.id"), nullable=True)
@@ -542,6 +552,7 @@ class AppSetting(Base):
     EN: Persistent key-value application setting record.
     JA: 永続化されたキー・値ペアのアプリケーション全体設定レコード。
     """
+
     __tablename__ = "app_settings"
     key: Mapped[str] = mapped_column(String(128), primary_key=True)
     value: Mapped[str] = mapped_column(Text, default="")

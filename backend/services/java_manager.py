@@ -474,26 +474,30 @@ async def list_installed_javas() -> list[dict]:
                         major = detected_major
                 abs_path = os.path.abspath(exe) if installed else exe
                 seen_paths.add(abs_path)
-                result.append({
-                    "version": d.name,
-                    "major": major,
-                    "path": abs_path,
-                    "installed": installed,
-                    "vendor": "Adoptium" if "jdk-" in d.name else "Custom",
-                })
+                result.append(
+                    {
+                        "version": d.name,
+                        "major": major,
+                        "path": abs_path,
+                        "installed": installed,
+                        "vendor": "Adoptium" if "jdk-" in d.name else "Custom",
+                    }
+                )
 
     if is_termux():
         termux_java = _find_termux_java()
         if termux_java != "java" and termux_java not in seen_paths and os.path.isfile(termux_java):
             major = _detect_java_major_version(termux_java)
             seen_paths.add(termux_java)
-            result.append({
-                "version": f"termux-{major}" if major else "termux-java",
-                "major": major,
-                "path": termux_java,
-                "installed": True,
-                "vendor": "Termux OpenJDK",
-            })
+            result.append(
+                {
+                    "version": f"termux-{major}" if major else "termux-java",
+                    "major": major,
+                    "path": termux_java,
+                    "installed": True,
+                    "vendor": "Termux OpenJDK",
+                }
+            )
 
     return result
 

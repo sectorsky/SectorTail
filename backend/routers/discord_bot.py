@@ -27,7 +27,8 @@ async def _app_language(db: AsyncSession) -> str:
 
 @router.post("/{server_id}/start")
 async def start_discord_bot(
-    *, server_id: str,
+    *,
+    server_id: str,
     request: Request,
     db: DbSession,
     # EN: Require server.discord.manage permission to control server-scoped Discord bot.
@@ -49,7 +50,8 @@ async def start_discord_bot(
 
 @router.post("/{server_id}/stop")
 async def stop_discord_bot(
-    *, server_id: str,
+    *,
+    server_id: str,
     request: Request,
     # EN: Require server.discord.manage permission to stop server-scoped Discord bot.
     # JA: サーバー単位の Discord Bot 停止には server.discord.manage 権限を要求する。
@@ -66,7 +68,8 @@ async def stop_discord_bot(
 
 @router.post("/{server_id}/notify")
 async def send_notification(
-    *, server_id: str,
+    *,
+    server_id: str,
     body: dict,
     request: Request,
     db: DbSession,
@@ -89,7 +92,8 @@ async def send_notification(
 
 @router.post("/{server_id}/webhook-test")
 async def test_webhook(
-    *, server_id: str,
+    *,
+    server_id: str,
     body: dict,
     request: Request,
     db: DbSession,

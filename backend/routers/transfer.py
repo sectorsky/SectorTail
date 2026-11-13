@@ -33,9 +33,9 @@ router = APIRouter()
 # EN: Permissions required on destination server to allow file transfer operations.
 # JA: ファイル転送操作を許可するために転送先サーバーに要求される権限一式。
 DEST_REQUIRED_PERMISSIONS = (
-    "server.file.write",   # EN: Create / edit / upload / move / copy / extract / JA: ファイル作成・編集・アップロード・移動・複製・展開
+    "server.file.write",  # EN: Create / edit / upload / move / copy / extract / JA: ファイル作成・編集・アップロード・移動・複製・展開
     "server.file.delete",  # EN: Delete conflicting files / JA: 競合ファイルの削除
-    "server.file.read",    # EN: Browse and check existence / JA: ディレクトリ閲覧・実存確認
+    "server.file.read",  # EN: Browse and check existence / JA: ディレクトリ閲覧・実存確認
 )
 
 
@@ -75,7 +75,8 @@ async def _get_server_or_404(
 
 @router.get("/eligible-servers")
 async def list_eligible_destination_servers(
-    *, db: DbSession,
+    *,
+    db: DbSession,
     current_user: CurrentUser,
 ):
     """
@@ -116,7 +117,8 @@ async def list_eligible_destination_servers(
 
 @router.post("/conflicts")
 async def check_conflicts(
-    *, payload: TransferConflictCheckRequest,
+    *,
+    payload: TransferConflictCheckRequest,
     db: DbSession,
     current_user: CurrentUser,
 ):
@@ -126,16 +128,10 @@ async def check_conflicts(
     """
     if payload.source_server_id == payload.destination_server_id:
         raise HTTPException(400, detail="i18n:api.transfer.same_server")
-    await _assert_transfer_permission(
-        db, current_user, payload.source_server_id, "server.file.read"
-    )
+    await _assert_transfer_permission(db, current_user, payload.source_server_id, "server.file.read")
     for key in DEST_REQUIRED_PERMISSIONS:
-        await _assert_transfer_permission(
-            db, current_user, payload.destination_server_id, key
-        )
-    dst_server = await _get_server_or_404(
-        db, payload.destination_server_id, "i18n:api.transfer.dst_not_found"
-    )
+        await _assert_transfer_permission(db, current_user, payload.destination_server_id, key)
+    dst_server = await _get_server_or_404(db, payload.destination_server_id, "i18n:api.transfer.dst_not_found")
     conflicts = transfer_service.detect_conflicts(
         dst_base=dst_server.directory,
         dst_dir=payload.destination_dir,
@@ -149,7 +145,8 @@ async def check_conflicts(
 @router.post("")
 @router.post("/")
 async def transfer_files(
-    *, payload: FileTransferRequest,
+    *,
+    payload: FileTransferRequest,
     background_tasks: BackgroundTasks,
     db: DbSession,
     current_user: CurrentUser,
@@ -167,20 +164,12 @@ async def transfer_files(
     if payload.source_server_id == payload.destination_server_id:
         raise HTTPException(400, detail="i18n:api.transfer.same_server")
 
-    await _assert_transfer_permission(
-        db, current_user, payload.source_server_id, "server.file.read"
-    )
+    await _assert_transfer_permission(db, current_user, payload.source_server_id, "server.file.read")
     for key in DEST_REQUIRED_PERMISSIONS:
-        await _assert_transfer_permission(
-            db, current_user, payload.destination_server_id, key
-        )
+        await _assert_transfer_permission(db, current_user, payload.destination_server_id, key)
 
-    src_server = await _get_server_or_404(
-        db, payload.source_server_id, "i18n:api.transfer.src_not_found"
-    )
-    dst_server = await _get_server_or_404(
-        db, payload.destination_server_id, "i18n:api.transfer.dst_not_found"
-    )
+    src_server = await _get_server_or_404(db, payload.source_server_id, "i18n:api.transfer.src_not_found")
+    dst_server = await _get_server_or_404(db, payload.destination_server_id, "i18n:api.transfer.dst_not_found")
 
     for p in payload.paths:
         try:

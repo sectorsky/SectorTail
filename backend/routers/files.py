@@ -89,8 +89,9 @@ async def _emit_file_notification(
 
 @router.get("/{server_id}/list")
 async def list_files(
-    *, server_id: str,
-    path: Annotated[str, Query()] = '',
+    *,
+    server_id: str,
+    path: Annotated[str, Query()] = "",
     db: DbSession,
     current_user: CurrentUser,
 ):
@@ -109,9 +110,10 @@ async def list_files(
 
 @router.get("/{server_id}/read")
 async def read_file(
-    *, server_id: str,
+    *,
+    server_id: str,
     path: Annotated[str, Query()] = ...,
-    encoding: Annotated[str, Query()] = 'utf-8',
+    encoding: Annotated[str, Query()] = "utf-8",
     db: DbSession,
     current_user: CurrentUser,
 ):
@@ -134,7 +136,8 @@ async def read_file(
 
 @router.post("/{server_id}/write")
 async def write_file(
-    *, server_id: str,
+    *,
+    server_id: str,
     body: dict,
     db: DbSession,
     current_user: CurrentUser,
@@ -159,7 +162,8 @@ async def write_file(
 
 @router.delete("/{server_id}/delete")
 async def delete_file(
-    *, server_id: str,
+    *,
+    server_id: str,
     path: Annotated[str, Query()] = ...,
     db: DbSession,
     current_user: CurrentUser,
@@ -185,7 +189,8 @@ async def delete_file(
 
 @router.post("/{server_id}/mkdir")
 async def make_directory(
-    *, server_id: str,
+    *,
+    server_id: str,
     body: dict,
     db: DbSession,
     current_user: CurrentUser,
@@ -211,9 +216,10 @@ async def make_directory(
 
 @router.post("/{server_id}/upload")
 async def upload_file(
-    *, server_id: str,
+    *,
+    server_id: str,
     file: Annotated[UploadFile, File()] = ...,
-    path: Annotated[str, Query()] = '',
+    path: Annotated[str, Query()] = "",
     db: DbSession,
     current_user: CurrentUser,
 ):
@@ -245,7 +251,8 @@ async def upload_file(
 @router.post("/{server_id}/download-ticket")
 @limiter.limit("10/minute")
 async def create_download_ticket(
-    *, request: Request,
+    *,
+    request: Request,
     server_id: str,
     body: dict,
     db: DbSession,
@@ -277,8 +284,9 @@ async def create_download_ticket(
 
 @router.get("/{server_id}/download")
 async def download_file(
-    *, server_id: str,
-    path: Annotated[str, Query()] = '',
+    *,
+    server_id: str,
+    path: Annotated[str, Query()] = "",
     ticket: Annotated[Optional[str], Query()] = None,
     background_tasks: BackgroundTasks = BackgroundTasks(),  # noqa: B008
     db: DbSession,
@@ -334,7 +342,8 @@ async def download_file(
 
 @router.post("/{server_id}/rename")
 async def rename_file(
-    *, server_id: str,
+    *,
+    server_id: str,
     body: dict,
     db: DbSession,
     current_user: CurrentUser,
@@ -353,7 +362,8 @@ async def rename_file(
 
 @router.post("/{server_id}/compress")
 async def compress_files(
-    *, server_id: str,
+    *,
+    server_id: str,
     body: dict,
     db: DbSession,
     current_user: CurrentUser,
@@ -379,7 +389,8 @@ async def compress_files(
 
 @router.post("/{server_id}/extract")
 async def extract_file(
-    *, server_id: str,
+    *,
+    server_id: str,
     body: dict,
     db: DbSession,
     current_user: CurrentUser,
@@ -405,7 +416,8 @@ async def extract_file(
 
 @router.post("/{server_id}/batch-delete")
 async def batch_delete(
-    *, server_id: str,
+    *,
+    server_id: str,
     body: dict,
     db: DbSession,
     current_user: CurrentUser,
@@ -423,7 +435,8 @@ async def batch_delete(
 
 @router.post("/{server_id}/batch-move")
 async def batch_move(
-    *, server_id: str,
+    *,
+    server_id: str,
     body: dict,
     db: DbSession,
     current_user: CurrentUser,
@@ -443,7 +456,8 @@ async def batch_move(
 
 @router.post("/{server_id}/batch-copy")
 async def batch_copy(
-    *, server_id: str,
+    *,
+    server_id: str,
     body: dict,
     db: DbSession,
     current_user: CurrentUser,
@@ -463,7 +477,8 @@ async def batch_copy(
 
 @router.post("/{server_id}/batch-download")
 async def batch_download(
-    *, server_id: str,
+    *,
+    server_id: str,
     body: dict,
     background_tasks: BackgroundTasks,
     db: DbSession,

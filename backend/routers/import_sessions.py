@@ -123,7 +123,8 @@ async def _to_out(db: AsyncSession, session: ImportSession) -> ImportSessionOut:
 
 @router.post("/sessions", status_code=201)
 async def create_import_session(
-    *, payload: ImportSessionCreate,
+    *,
+    payload: ImportSessionCreate,
     db: DbSession,
     current_user: Annotated[User, Depends(_REQUIRE_CREATE)],
 ):
@@ -164,7 +165,8 @@ async def create_import_session(
 
 @router.patch("/sessions/{session_id}", response_model=ImportSessionOut)
 async def patch_import_session(
-    *, session_id: str,
+    *,
+    session_id: str,
     payload: ImportSessionPatch,
     db: DbSession,
     current_user: Annotated[User, Depends(_REQUIRE_CREATE)],
@@ -180,7 +182,8 @@ async def patch_import_session(
 
 @router.get("/sessions/{session_id}", response_model=ImportSessionOut)
 async def get_import_session(
-    *, session_id: str,
+    *,
+    session_id: str,
     db: DbSession,
     current_user: Annotated[User, Depends(_REQUIRE_CREATE)],
 ):
@@ -197,7 +200,8 @@ async def get_import_session(
 
 @router.get("/sessions")
 async def list_import_sessions(
-    *, offset: Annotated[int, Query(ge=0)] = 0,
+    *,
+    offset: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     status: Annotated[Optional[str], Query()] = None,
     db: DbSession,
@@ -224,7 +228,8 @@ async def list_import_sessions(
 
 @router.delete("/sessions/{session_id}", response_model=ImportSessionOut)
 async def delete_import_session(
-    *, session_id: str,
+    *,
+    session_id: str,
     db: DbSession,
     current_user: Annotated[User, Depends(_REQUIRE_CREATE)],
 ):
@@ -286,7 +291,8 @@ def _float_header(request: Request, name: str) -> float:
 
 @router.put("/sessions/{session_id}/chunks")
 async def upload_import_chunk(
-    *, session_id: str,
+    *,
+    session_id: str,
     request: Request,
     db: DbSession,
     current_user: Annotated[User, Depends(_REQUIRE_CREATE)],
@@ -341,7 +347,8 @@ async def upload_import_chunk(
 
 @router.post("/sessions/{session_id}/commit")
 async def commit_import_session(
-    *, session_id: str,
+    *,
+    session_id: str,
     payload: ImportSessionCommit,
     db: DbSession,
     current_user: Annotated[User, Depends(_REQUIRE_CREATE)],

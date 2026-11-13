@@ -112,13 +112,14 @@ def get_curseforge_class_id(server_type: str) -> int:
 
 @router.get("/{server_id}/mods/search")
 async def search_mods(
-    *, server_id: str,
+    *,
+    server_id: str,
     query: Annotated[str, Query()] = "",
-    provider: Annotated[str, Query()] = 'modrinth',  # "modrinth" or "curseforge"
+    provider: Annotated[str, Query()] = "modrinth",  # "modrinth" or "curseforge"
     project_type: Annotated[str, Query()] = None,  # None (auto), "modpack", "resourcepack"
     limit: Annotated[int, Query()] = 50,
     offset: Annotated[int, Query()] = 0,
-    sort: Annotated[str, Query()] = 'relevance',
+    sort: Annotated[str, Query()] = "relevance",
     category: Annotated[str, Query()] = None,
     env_client: Annotated[str, Query()] = None,
     env_server: Annotated[str, Query()] = None,
@@ -257,7 +258,8 @@ async def search_mods(
 
 @router.get("/{server_id}/mods/search/{provider}/{project_id}")
 async def get_mod_details(
-    *, server_id: str,
+    *,
+    server_id: str,
     provider: str,
     project_id: str,
     db: DbSession,
@@ -347,7 +349,9 @@ async def get_mod_details(
 
         logo = proj.get("logo") or {}
         links = proj.get("links") or {}
-        website_url = links.get("websiteUrl") or f"https://www.curseforge.com/minecraft/mc-mods/{proj.get('slug', project_id)}"
+        website_url = (
+            links.get("websiteUrl") or f"https://www.curseforge.com/minecraft/mc-mods/{proj.get('slug', project_id)}"
+        )
         return {
             "id": str(proj.get("id")),
             "provider": "curseforge",
@@ -383,7 +387,8 @@ async def get_mod_details(
 
 @router.post("/{server_id}/mods/resolve_dependencies")
 async def resolve_dependencies(
-    *, server_id: str,
+    *,
+    server_id: str,
     body: dict,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.file.read"))],
@@ -538,7 +543,8 @@ async def resolve_dependencies(
 
 @router.post("/{server_id}/mods/install")
 async def install_mod(
-    *, server_id: str,
+    *,
+    server_id: str,
     body: dict,
     background_tasks: BackgroundTasks,
     db: DbSession,

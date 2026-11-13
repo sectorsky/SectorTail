@@ -618,7 +618,8 @@ async def restore_backup(
                     from services.server_properties import read_server_properties_port
 
                     restored_port = read_server_properties_port(
-                        server_dir, getattr(server, "server_type", "") or "java"  # noqa: F821
+                        server_dir,
+                        getattr(server, "server_type", "") or "java",  # noqa: F821
                     )
                     if restored_port and int(restored_port) != int(server.port):  # noqa: F821
                         old_port = server.port  # noqa: F821

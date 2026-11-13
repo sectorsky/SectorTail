@@ -7,6 +7,7 @@ JA: SectorTail ソースコード・コメント品質および日英2言語（E
 Usage / 使用方法:
   python scripts/check_comments.py [--scope <path> ...] [--strict]
 """
+
 from __future__ import annotations
 
 import argparse
@@ -159,7 +160,9 @@ def _extract_js_ts_comments(source: str) -> list[CommentItem]:
             if end_idx != -1:
                 block_lines.append(line[: end_idx + 2])
                 full_block = "\n".join(block_lines)
-                kind = "header" if block_start_line <= 10 and ("EN:" in full_block or "JA:" in full_block) else "docstring"
+                kind = (
+                    "header" if block_start_line <= 10 and ("EN:" in full_block or "JA:" in full_block) else "docstring"
+                )
                 items.append(CommentItem(lineno=block_start_line, text=full_block, kind=kind))
                 in_block = False
                 block_lines = []
@@ -175,7 +178,9 @@ def _extract_js_ts_comments(source: str) -> list[CommentItem]:
             if end_idx != -1:
                 in_block = False
                 full_block = "\n".join(block_lines)
-                kind = "header" if block_start_line <= 10 and ("EN:" in full_block or "JA:" in full_block) else "docstring"
+                kind = (
+                    "header" if block_start_line <= 10 and ("EN:" in full_block or "JA:" in full_block) else "docstring"
+                )
                 items.append(CommentItem(lineno=block_start_line, text=full_block, kind=kind))
                 block_lines = []
             continue
@@ -265,7 +270,9 @@ def audit_file(path: Path) -> FileAuditResult:
         # JA: 実質的なDocstringの日英併記を検証 (純粋なJSDoc型アノテーションのみのブロックは除外)。
         if item.kind in ("header", "docstring") and len(item.text.strip()) > 20:
             cleaned = re.sub(r"/\*\*|\*/|\*|\s+", " ", item.text).strip()
-            if cleaned.startswith("@type") and not re.search(r"[A-Za-z]{3,}\s+[A-Za-z]{3,}", re.sub(r"@type\s*\{[^}]*\}", "", cleaned)):
+            if cleaned.startswith("@type") and not re.search(
+                r"[A-Za-z]{3,}\s+[A-Za-z]{3,}", re.sub(r"@type\s*\{[^}]*\}", "", cleaned)
+            ):
                 continue
             if not is_bilingual(item.text):
                 missing_bilingual_count += 1
@@ -316,9 +323,7 @@ def main() -> int:
     EN: Main entrypoint for comment quality audit CLI.
     JA: コメント品質監査CLIのメインエントリーポイント。
     """
-    parser = argparse.ArgumentParser(
-        description="SectorTail Code Comment Quality and Bilingual (EN/JA) Audit Linter"
-    )
+    parser = argparse.ArgumentParser(description="SectorTail Code Comment Quality and Bilingual (EN/JA) Audit Linter")
     parser.add_argument(
         "--scope",
         action="append",

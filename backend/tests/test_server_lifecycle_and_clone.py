@@ -5,24 +5,21 @@ JA: 起動時自動起動、クラッシュ監視、サーバーアイコン管�
 
 from __future__ import annotations
 
-import asyncio
-import io
-import os
 import struct
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock
 
 import pytest
 from fastapi import HTTPException
-from models import MinecraftServer, ServerTag, User
+from models import MinecraftServer, ServerTag
 from routers.servers import _process_and_validate_icon, _server_to_dict
-from schemas import ServerCloneRequest, ServerCreate, ServerOut, ServerUpdate
+from schemas import ServerOut
 from services.minecraft import MinecraftProcess
 from services.scheduler_engine.describe import describe_task
 from services.scheduler_engine.task_handlers import TaskExecContext, _h_clone_server
 from services.scheduler_engine.task_normalize import normalize_task
-from services.server_clone_service import clone_server, resolve_next_available_port
-from services.server_lifecycle_service import auto_start_servers_on_boot, is_port_in_use
+from services.server_clone_service import clone_server
+from services.server_lifecycle_service import auto_start_servers_on_boot
 
 
 def _create_minimal_png_bytes(width: int = 64, height: int = 64) -> bytes:
@@ -242,14 +239,18 @@ async def test_server_clone_service_full_workflow(db_session, tmp_path, monkeypa
 
     assert cloned.name == "ClonedServer"
     assert cloned.status == "stopped"
-    assert cloned.auto_start_on_boot is False  # EN: Always False for safety. / JA: 意図しない同時起動防止のため必ず False
+    assert (
+        cloned.auto_start_on_boot is False
+    )  # EN: Always False for safety. / JA: 意図しない同時起動防止のため必ず False
     assert cloned.port != 25565  # EN: Distinct port allocated. / JA: 自動採番により異なるポートとなること
 
     # EN: Verify copied destination directory files. / JA: クローン先ファイルの検証。
     cloned_dir = Path(cloned.directory)
     assert cloned_dir.is_dir()
     assert (cloned_dir / "world" / "level.dat").exists()
-    assert not (cloned_dir / "world" / "session.lock").exists()  # EN: Lock files excluded. / JA: ロックファイルが除外されていること
+    assert not (
+        cloned_dir / "world" / "session.lock"
+    ).exists()  # EN: Lock files excluded. / JA: ロックファイルが除外されていること
     assert not (cloned_dir / "active.lck").exists()
 
     # EN: Overwrite synchronization test in port inheritance mode.

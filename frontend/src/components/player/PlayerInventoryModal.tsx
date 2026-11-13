@@ -1,48 +1,31 @@
 'use client'
 
 /**
- * EN: Player detailed inspection modal showing live/offline vitals, inventory grid, ender chest, and stats.
- * JA: オンライン/オフラインプレイヤーの詳細ステータス、インベントリ、エンダーチェスト、統計を表示するモーダル。
+ * EN: Player detailed inspection modal showing live/offline vitals, responsive inventory, ender chest, and stats.
+ * JA: プレイヤーのバイタル、レスポンシブなインベントリ表示（グリッド/リスト切替）、詳細インスペクター、統計を表示するモーダル。
  */
 
-import React, { useEffect, useState, useCallback } from 'react'
+import React, { useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
-  X, Shield, Backpack, Box, BarChart3,
+  X,
+  Backpack,
+  Box,
+  BarChart3,
+  LayoutGrid,
+  List,
 } from 'lucide-react'
-import toast from 'react-hot-toast'
 import { useI18n } from '@/contexts/I18nContext'
-import { playerApi } from '@/lib/api'
-import { extractErrorMessage } from '@/lib/utils'
 import PlayerItemSlotGrid, { type ItemSummary } from '@/components/player/PlayerItemSlotGrid'
+import PlayerItemListView from '@/components/player/PlayerItemListView'
+import PlayerItemInspector from '@/components/player/PlayerItemInspector'
+import PlayerInventoryTab from '@/components/player/PlayerInventoryTab'
+import PlayerIconLoadingBanner from '@/components/player/PlayerIconLoadingBanner'
+import PlayerStatsGrid from '@/components/player/PlayerStatsGrid'
 import PlayerVitalsBar from '@/components/player/PlayerVitalsBar'
-
-interface PlayerDetailData {
-  uuid: string
-  name: string
-  is_online: boolean
-  health: number
-  food_level: number
-  xp_level: number
-  xp_progress: number
-  score: number
-  dimension: string
-  pos: [number, number, number]
-  inventory: {
-    hotbar: ItemSummary[]
-    main: ItemSummary[]
-    armor: {
-      helmet: ItemSummary | null
-      chestplate: ItemSummary | null
-      leggings: ItemSummary | null
-      boots: ItemSummary | null
-    }
-    offhand: ItemSummary | null
-    extended_slots: ItemSummary[]
-  }
-  ender_chest: ItemSummary[]
-  stats: Record<string, number>
-}
+import LoadingSpinner from '@/components/LoadingSpinner'
+import { useInventoryIconProgress } from '@/hooks/useInventoryIconProgress'
+import { usePlayerInventoryDetail } from '@/hooks/usePlayerInventoryDetail'
 
 interface Props {
   isOpen: boolean
@@ -52,6 +35,7 @@ interface Props {
 }
 
 type ModalTab = 'inventory' | 'ender_chest' | 'stats'
+type ViewMode = 'grid' | 'list'
 
 export default function PlayerInventoryModal({
   isOpen,
@@ -60,48 +44,31 @@ export default function PlayerInventoryModal({
   playerIdentifier,
 }: Props) {
   const { t } = useI18n()
-  const [detail, setDetail] = useState<PlayerDetailData | null>(null)
-  const [loading, setLoading] = useState(true)
   const [tab, setTab] = useState<ModalTab>('inventory')
-
-  const loadDetail = useCallback(async () => {
-    if (!playerIdentifier) return
-    setLoading(true)
-    try {
-      const res = await playerApi.detail(serverId, playerIdentifier)
-      setDetail(res.data)
-    } catch (err) {
-      toast.error(extractErrorMessage(err, t('common.error')))
-    } finally {
-      setLoading(false)
-    }
-  }, [serverId, playerIdentifier, t])
-
-  useEffect(() => {
-    if (isOpen) void loadDetail()
-  }, [isOpen, loadDetail])
+  const [viewMode, setViewMode] = useState<ViewMode>('grid')
+  const { detail, loading, selectedItem, setSelectedItem } = usePlayerInventoryDetail({
+    isOpen,
+    serverId,
+    playerIdentifier,
+  })
+  const {
+    handleIconStatusChange,
+    totalIcons,
+    settledIcons,
+    showBanner,
+  } = useInventoryIconProgress({
+    isOpen,
+    loading,
+    detail,
+    tab,
+    selectedItem,
+  })
 
   if (!isOpen) return null
 
-  // EN: Build fixed length slot arrays for vanilla 9-slot hotbar and 27-slot main inventory.
-  // JA: バニラの9スロットホットバーおよび27スロットメインインベントリ用に固定長配列を生成。
-  const hotbarSlots: (ItemSummary | null)[] = Array.from({ length: 9 }, (_, i) => {
-    return detail?.inventory?.hotbar?.find((it) => it.slot === i) || null
-  })
-  const mainSlots: (ItemSummary | null)[] = Array.from({ length: 27 }, (_, i) => {
-    return detail?.inventory?.main?.find((it) => it.slot === i + 9) || null
-  })
   const enderSlots: (ItemSummary | null)[] = Array.from({ length: 27 }, (_, i) => {
     return detail?.ender_chest?.find((it) => it.slot === i) || null
   })
-
-  const armorList: (ItemSummary | null)[] = [
-    detail?.inventory?.armor?.helmet || null,
-    detail?.inventory?.armor?.chestplate || null,
-    detail?.inventory?.armor?.leggings || null,
-    detail?.inventory?.armor?.boots || null,
-    detail?.inventory?.offhand || null,
-  ]
 
   return (
     <AnimatePresence>
@@ -111,7 +78,7 @@ export default function PlayerInventoryModal({
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.95, y: 15 }}
           transition={{ type: 'spring', damping: 26, stiffness: 310 }}
-          className="card-puffy max-w-2xl w-full p-6 space-y-5 relative bg-white dark:bg-dream-surface border-2 border-pastel-blue/40 shadow-xl max-h-[90vh] overflow-y-auto"
+          className="card-puffy max-w-2xl w-full p-6 space-y-4 relative bg-white dark:bg-dream-surface border-2 border-pastel-blue/40 shadow-xl max-h-[90vh] overflow-y-auto"
         >
           <button
             type="button"
@@ -148,9 +115,11 @@ export default function PlayerInventoryModal({
           </div>
 
           {loading ? (
-            <div className="py-12 text-center text-sm text-gray-500 dark:text-gray-400">
-              {t('common.loading')}
-            </div>
+            <LoadingSpinner
+              size="md"
+              className="py-10"
+              message={t('player_detail.loading_inventory')}
+            />
           ) : detail ? (
             <>
               <PlayerVitalsBar
@@ -160,117 +129,118 @@ export default function PlayerInventoryModal({
                 pos={detail.pos}
               />
 
-              {/* EN: Tab Navigation / JA: タブナビゲーション */}
-              <div className="flex gap-2 border-b border-pastel-blue/20 dark:border-dream-border/50 pb-2.5">
-                {(
-                  [
-                    { id: 'inventory', label: t('player_detail.tab_inventory'), icon: Backpack },
-                    { id: 'ender_chest', label: t('player_detail.tab_ender_chest'), icon: Box },
-                    { id: 'stats', label: t('player_detail.tab_stats'), icon: BarChart3 },
-                  ] as const
-                ).map((tItem) => {
-                  const Icon = tItem.icon
-                  const active = tab === tItem.id
-                  return (
+              {/* EN: Tab Navigation & View Mode Toggle / JA: タブナビゲーションおよび表示切替 */}
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-pastel-blue/20 dark:border-dream-border/50 pb-2.5">
+                <div className="flex gap-2">
+                  {(
+                    [
+                      { id: 'inventory', label: t('player_detail.tab_inventory'), icon: Backpack },
+                      { id: 'ender_chest', label: t('player_detail.tab_ender_chest'), icon: Box },
+                      { id: 'stats', label: t('player_detail.tab_stats'), icon: BarChart3 },
+                    ] as const
+                  ).map((tItem) => {
+                    const Icon = tItem.icon
+                    const active = tab === tItem.id
+                    return (
+                      <button
+                        key={tItem.id}
+                        type="button"
+                        onClick={() => setTab(tItem.id)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
+                          active
+                            ? 'bg-pastel-blue text-white shadow-sm'
+                            : 'bg-pastel-blue/10 dark:bg-dream-surface text-gray-700 dark:text-gray-300 hover:bg-pastel-blue/20'
+                        }`}
+                      >
+                        <Icon size={14} />
+                        {tItem.label}
+                      </button>
+                    )
+                  })}
+                </div>
+
+                {tab !== 'stats' && (
+                  <div className="flex items-center gap-1 bg-pastel-blue/10 dark:bg-dream-surface/60 p-1 rounded-xl">
                     <button
-                      key={tItem.id}
                       type="button"
-                      onClick={() => setTab(tItem.id)}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
-                        active
+                      onClick={() => setViewMode('grid')}
+                      title={t('player_detail.view_mode_grid')}
+                      className={`px-2 py-1 rounded-lg text-xs font-bold transition flex items-center gap-1 ${
+                        viewMode === 'grid'
                           ? 'bg-pastel-blue text-white shadow-sm'
-                          : 'bg-pastel-blue/10 dark:bg-dream-surface text-gray-700 dark:text-gray-300 hover:bg-pastel-blue/20'
+                          : 'text-gray-600 dark:text-gray-300 hover:text-pastel-blue'
                       }`}
                     >
-                      <Icon size={14} />
-                      {tItem.label}
+                      <LayoutGrid size={13} />
+                      <span className="hidden sm:inline">{t('player_detail.view_mode_grid')}</span>
                     </button>
-                  )
-                })}
+                    <button
+                      type="button"
+                      onClick={() => setViewMode('list')}
+                      title={t('player_detail.view_mode_list')}
+                      className={`px-2 py-1 rounded-lg text-xs font-bold transition flex items-center gap-1 ${
+                        viewMode === 'list'
+                          ? 'bg-pastel-blue text-white shadow-sm'
+                          : 'text-gray-600 dark:text-gray-300 hover:text-pastel-blue'
+                      }`}
+                    >
+                      <List size={13} />
+                      <span className="hidden sm:inline">{t('player_detail.view_mode_list')}</span>
+                    </button>
+                  </div>
+                )}
               </div>
 
+              {/* EN: Item Icon Generation Progress Banner / JA: アイコン生成進捗バナー */}
+              {tab !== 'stats' && (
+                <PlayerIconLoadingBanner
+                  visible={showBanner}
+                  doneCount={settledIcons}
+                  totalCount={totalIcons}
+                />
+              )}
+
+              {/* EN: Item Inspector Panel / JA: アイテム詳細インスペクター */}
+              {tab !== 'stats' && (
+                <PlayerItemInspector
+                  item={selectedItem}
+                  serverId={serverId}
+                  onIconStatusChange={handleIconStatusChange}
+                />
+              )}
+
+              {/* EN: Tab Content Views / JA: タブコンテンツ表示 */}
               {tab === 'inventory' ? (
-                <div className="space-y-4">
-                  <div>
-                    <span className="text-xs font-bold text-gray-500 dark:text-gray-400 flex items-center gap-1 mb-1.5">
-                      <Shield size={14} /> {t('player_detail.armor')} & {t('player_detail.offhand')}
-                    </span>
-                    <PlayerItemSlotGrid items={armorList} columns={5} />
-                  </div>
-
-                  <div>
-                    <span className="text-xs font-bold text-gray-500 dark:text-gray-400 block mb-1.5">
-                      {t('player_detail.main_inventory')}
-                    </span>
-                    <PlayerItemSlotGrid items={mainSlots} columns={9} />
-                  </div>
-
-                  <div>
-                    <span className="text-xs font-bold text-gray-500 dark:text-gray-400 block mb-1.5">
-                      {t('player_detail.hotbar')}
-                    </span>
-                    <PlayerItemSlotGrid items={hotbarSlots} columns={9} />
-                  </div>
-
-                  {detail.inventory.extended_slots.length > 0 && (
-                    <div>
-                      <span className="text-xs font-bold text-gray-500 dark:text-gray-400 block mb-1.5">
-                        {t('player_detail.extended_slots')}
-                      </span>
-                      <PlayerItemSlotGrid items={detail.inventory.extended_slots} columns={9} />
-                    </div>
-                  )}
-                </div>
+                <PlayerInventoryTab
+                  inventory={detail.inventory}
+                  viewMode={viewMode}
+                  selectedItem={selectedItem}
+                  onSelectItem={setSelectedItem}
+                  serverId={serverId}
+                  onIconStatusChange={handleIconStatusChange}
+                />
               ) : tab === 'ender_chest' ? (
-                <div className="space-y-2">
+                viewMode === 'grid' ? (
                   <PlayerItemSlotGrid
                     items={enderSlots}
                     columns={9}
                     emptyLabel={t('player_detail.empty_ender_chest')}
+                    selectedItem={selectedItem}
+                    onSelectItem={setSelectedItem}
+                    serverId={serverId}
+                    onIconStatusChange={handleIconStatusChange}
                   />
-                </div>
+                ) : (
+                  <PlayerItemListView
+                    items={enderSlots}
+                    selectedItem={selectedItem}
+                    onSelectItem={setSelectedItem}
+                    emptyLabel={t('player_detail.empty_ender_chest')}
+                    onIconStatusChange={handleIconStatusChange}
+                  />
+                )
               ) : (
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                  <div className="p-3 rounded-xl border border-pastel-blue/20 dark:border-dream-border bg-pastel-blue/5">
-                    <span className="text-[11px] text-gray-400 block">{t('player_detail.play_time')}</span>
-                    <span className="text-sm font-bold text-gray-800 dark:text-white">
-                      {t('player_detail.play_time_hours', {
-                        hours: Math.floor((detail.stats.play_time_minutes || 0) / 60),
-                        minutes: (detail.stats.play_time_minutes || 0) % 60,
-                      })}
-                    </span>
-                  </div>
-                  <div className="p-3 rounded-xl border border-pastel-blue/20 dark:border-dream-border bg-pastel-blue/5">
-                    <span className="text-[11px] text-gray-400 block">{t('player_detail.deaths')}</span>
-                    <span className="text-sm font-bold text-gray-800 dark:text-white">
-                      {detail.stats.deaths ?? 0}
-                    </span>
-                  </div>
-                  <div className="p-3 rounded-xl border border-pastel-blue/20 dark:border-dream-border bg-pastel-blue/5">
-                    <span className="text-[11px] text-gray-400 block">{t('player_detail.mob_kills')}</span>
-                    <span className="text-sm font-bold text-gray-800 dark:text-white">
-                      {detail.stats.mob_kills ?? 0}
-                    </span>
-                  </div>
-                  <div className="p-3 rounded-xl border border-pastel-blue/20 dark:border-dream-border bg-pastel-blue/5">
-                    <span className="text-[11px] text-gray-400 block">{t('player_detail.player_kills')}</span>
-                    <span className="text-sm font-bold text-gray-800 dark:text-white">
-                      {detail.stats.player_kills ?? 0}
-                    </span>
-                  </div>
-                  <div className="p-3 rounded-xl border border-pastel-blue/20 dark:border-dream-border bg-pastel-blue/5">
-                    <span className="text-[11px] text-gray-400 block">{t('player_detail.damage_dealt')}</span>
-                    <span className="text-sm font-bold text-gray-800 dark:text-white">
-                      {detail.stats.damage_dealt ?? 0}
-                    </span>
-                  </div>
-                  <div className="p-3 rounded-xl border border-pastel-blue/20 dark:border-dream-border bg-pastel-blue/5">
-                    <span className="text-[11px] text-gray-400 block">{t('player_detail.damage_taken')}</span>
-                    <span className="text-sm font-bold text-gray-800 dark:text-white">
-                      {detail.stats.damage_taken ?? 0}
-                    </span>
-                  </div>
-                </div>
+                <PlayerStatsGrid stats={detail.stats} />
               )}
             </>
           ) : (

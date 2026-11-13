@@ -70,6 +70,7 @@ from schemas import (
 # EN: Record server lifecycle events for audit and event correlation.
 # JA: 監査およびイベント相関のためのサーバーライフサイクルイベントを記録する。
 from services import alert_events as alertevt
+
 # EN: Used for evaluating server-level scope in list filtering.
 # JA: 一覧フィルタリングにおけるサーバースコープ評価に使用。
 from services import permission_service as perms
@@ -83,7 +84,6 @@ from services import security_notification_service as secnotify
 # セキュリティ系通知は監査ログのみに移行したが、サーバー関連通知は
 # 従来通り通知センターへ表示する (起動 / 停止 / 再起動 / 強制停止 / 削除 / 新規構築)。
 from services import server_notification_service as srvnotify
-from services.path_safety import safe_join
 from services.java_manager import (
     ensure_java,
     resolve_java_for_server,
@@ -107,13 +107,6 @@ from services.minecraft import (
     MinecraftProcess,
     NeoForgeProcess,
 )
-from services.server_logs_service import (
-    DEFAULT_TAIL_LINES,
-    MAX_READ_LINES,
-    list_server_logs,
-    prepare_server_log_download,
-    read_server_log,
-)
 from services.minecraft_control import (
     _NON_EULA_TYPES,
     find_active_port_conflict,
@@ -124,6 +117,7 @@ from services.neoforge_version import (
 from services.neoforge_version import (
     mc_version_sort_key as _neoforge_mc_sort_key,
 )
+from services.path_safety import safe_join
 from services.server_download import (
     ALLOWED_SERVER_TYPES,
     SERVER_CATEGORIES,
@@ -155,6 +149,13 @@ from services.server_download import (
     fetch_youer_versions,
     get_server_category,
     resolve_download_url,
+)
+from services.server_logs_service import (
+    DEFAULT_TAIL_LINES,
+    MAX_READ_LINES,
+    list_server_logs,
+    prepare_server_log_download,
+    read_server_log,
 )
 from services.server_properties import (
     # EN: Helper for Java §-encoded MOTD and Bedrock server-name.
@@ -361,9 +362,7 @@ def _server_to_dict(server: MinecraftServer) -> Dict[str, Any]:
         # EN: Flag indicating whether a custom server-icon.png exists in the server directory.
         # JA: サーバーディレクトリにカスタム server-icon.png が存在するかどうかを示すフラグ。
         "has_custom_icon": bool(
-            not ghost
-            and server.directory
-            and os.path.isfile(os.path.join(server.directory, "server-icon.png"))
+            not ghost and server.directory and os.path.isfile(os.path.join(server.directory, "server-icon.png"))
         ),
     }
 
@@ -526,8 +525,7 @@ async def get_paper_versions(*, current_user: CurrentUser):
     try:
         versions = await fetch_paper_versions()
         stable = [
-            v for v in versions
-            if not any(x in v.lower() for x in ["-rc", "-pre", "-snapshot", "-alpha", "-beta"])
+            v for v in versions if not any(x in v.lower() for x in ["-rc", "-pre", "-snapshot", "-alpha", "-beta"])
         ]
         return {
             "versions": versions,
@@ -555,7 +553,8 @@ async def get_paper_builds(*, mc_version: str, current_user: CurrentUser):
 
 @router.get("/forge-versions")
 async def get_forge_versions(
-    *, mc_version: str,
+    *,
+    mc_version: str,
     current_user: CurrentUser,
 ):
     """
@@ -627,7 +626,8 @@ async def get_forge_versions(
 # version から MC バージョンを導出した上で MC 単位にグルーピングして返す。
 @router.get("/neoforge-versions")
 async def get_neoforge_versions(
-    *, current_user: CurrentUser,
+    *,
+    current_user: CurrentUser,
 ):
     """
     EN: Fetch NeoForge releases from NeoForged Maven, grouped by Minecraft version.
@@ -725,7 +725,8 @@ async def get_neoforge_versions(
 
 @router.get("/fabric-versions")
 async def get_fabric_versions(
-    *, mc_version: str,
+    *,
+    mc_version: str,
     current_user: CurrentUser,
 ):
     """
@@ -841,8 +842,7 @@ async def get_folia_versions(*, current_user: CurrentUser):
     try:
         versions = await fetch_folia_versions()
         stable = [
-            v for v in versions
-            if not any(x in v.lower() for x in ["-rc", "-pre", "-snapshot", "-alpha", "-beta"])
+            v for v in versions if not any(x in v.lower() for x in ["-rc", "-pre", "-snapshot", "-alpha", "-beta"])
         ]
         return {
             "versions": versions,
@@ -888,8 +888,7 @@ async def get_velocity_versions(*, current_user: CurrentUser):
     try:
         versions = await fetch_velocity_versions()
         stable = [
-            v for v in versions
-            if not any(x in v.lower() for x in ["-rc", "-pre", "-snapshot", "-alpha", "-beta"])
+            v for v in versions if not any(x in v.lower() for x in ["-rc", "-pre", "-snapshot", "-alpha", "-beta"])
         ]
         return {
             "versions": versions,
@@ -1307,7 +1306,8 @@ async def system_info(
 @router.get("", response_model=List[ServerOut])
 @router.get("/", response_model=List[ServerOut])
 async def list_servers(
-    *, db: DbSession,
+    *,
+    db: DbSession,
     current_user: CurrentUser,
 ):
     # EN: Filter server list according to user's server scope.
@@ -1359,7 +1359,9 @@ def _validate_safe_jvm_args(jvm_args: str | None) -> None:
     if not jvm_args:
         return
     import shlex
+
     from services.launch_command import FORBIDDEN_JVM_ARG_PREFIXES
+
     try:
         tokens = shlex.split(jvm_args)
     except ValueError:
@@ -1374,7 +1376,8 @@ def _validate_safe_jvm_args(jvm_args: str | None) -> None:
 @router.post("", response_model=ServerOut)
 @router.post("/", response_model=ServerOut)
 async def create_server(
-    *, payload: ServerCreate,
+    *,
+    payload: ServerCreate,
     request: Request,
     background_tasks: BackgroundTasks,
     db: DbSession,
@@ -1423,11 +1426,7 @@ async def create_server(
 
     mc_ver = (payload.mc_version or "").strip()
     if stype == "bungeecord" and not mc_ver:
-        mc_ver = (
-            str(payload.build).strip()
-            if payload.build is not None and str(payload.build).strip()
-            else "latest"
-        )
+        mc_ver = str(payload.build).strip() if payload.build is not None and str(payload.build).strip() else "latest"
 
     custom_java_ver: str | None = None
     if not is_bedrock:
@@ -1452,7 +1451,11 @@ async def create_server(
     # Paper / Purpur / Folia / Velocity / BungeeCord / Youer の既定 JAR ファイル名を解決する。
     if stype == "paper":
         explicit_paper_build = payload.paper_build if payload.paper_build is not None else payload.build
-        if (not jar_file or jar_file == "server.jar") and explicit_paper_build is not None and str(explicit_paper_build).strip():
+        if (
+            (not jar_file or jar_file == "server.jar")
+            and explicit_paper_build is not None
+            and str(explicit_paper_build).strip()
+        ):
             jar_file = default_jar_filename_for_type("paper", mc_ver, explicit_paper_build)
     elif stype == "purpur":
         explicit_purpur_build = payload.purpur_build or payload.build
@@ -1625,6 +1628,7 @@ async def create_server(
     _sync_server_properties_for(server, create=(not is_proxy_or_aux))
     if payload.level_seed and not is_proxy_or_aux:
         from services.server_properties import save_categorized_properties
+
         try:
             save_categorized_properties(server, {"level-seed": payload.level_seed})
         except Exception as exc:  # noqa: BLE001
@@ -1661,7 +1665,8 @@ async def create_server(
 
 @router.get("/{server_id}", response_model=ServerOut)
 async def get_server(
-    *, server_id: str,
+    *,
+    server_id: str,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.read"))],
 ):
@@ -1737,6 +1742,7 @@ def _process_and_validate_icon(data: bytes) -> bytes:
     # Pillow が利用可能な環境では 64x64 RGBA PNG へ自動変換
     try:
         import io
+
         from PIL import Image
 
         try:
@@ -1747,22 +1753,22 @@ def _process_and_validate_icon(data: bytes) -> bytes:
                 out = io.BytesIO()
                 img.save(out, format="PNG")
                 return out.getvalue()
-        except Exception:
+        except Exception:  # noqa: BLE001
             raise HTTPException(400, detail="i18n:api.servers.icon_invalid_size") from None
     except ImportError:
         # Pillow 未導入環境（Termux 等）: 標準モジュールで 64x64 PNG を厳格検証
         import struct
 
         if len(data) < 24 or not data.startswith(b"\x89PNG\r\n\x1a\n"):
-            raise HTTPException(400, detail="i18n:api.servers.icon_invalid_type")
+            raise HTTPException(400, detail="i18n:api.servers.icon_invalid_type") from None
 
         chunk_type = data[12:16]
         if chunk_type != b"IHDR":
-            raise HTTPException(400, detail="i18n:api.servers.icon_invalid_type")
+            raise HTTPException(400, detail="i18n:api.servers.icon_invalid_type") from None
 
         width, height = struct.unpack(">II", data[16:24])
         if width != 64 or height != 64:
-            raise HTTPException(400, detail="i18n:api.servers.icon_invalid_size")
+            raise HTTPException(400, detail="i18n:api.servers.icon_invalid_size") from None
 
         return data
 
@@ -1772,7 +1778,8 @@ def _process_and_validate_icon(data: bytes) -> bytes:
 #     変更が即座に反映されるよう no-cache を付与する。
 @router.get("/{server_id}/icon")
 async def get_server_icon(
-    *, server_id: str,
+    *,
+    server_id: str,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.read"))],
 ):
@@ -1794,7 +1801,8 @@ async def get_server_icon(
 @router.put("/{server_id}/icon")
 @router.post("/{server_id}/icon")
 async def upload_server_icon(
-    *, server_id: str,
+    *,
+    server_id: str,
     file: Annotated[UploadFile, File()] = ...,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.settings.write"))],
@@ -1815,7 +1823,8 @@ async def upload_server_icon(
 
 @router.delete("/{server_id}/icon")
 async def delete_server_icon(
-    *, server_id: str,
+    *,
+    server_id: str,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.settings.write"))],
 ):
@@ -1832,7 +1841,8 @@ async def delete_server_icon(
 
 @router.post("/{server_id}/clone", response_model=ServerOut)
 async def clone_server_endpoint(
-    *, server_id: str,
+    *,
+    server_id: str,
     payload: ServerCloneRequest,
     db: DbSession,
     current_user: Annotated[User, Depends(require_permission("server.create"))],
@@ -1859,7 +1869,8 @@ async def clone_server_endpoint(
 
 @router.get("/{server_id}/properties", response_model=ServerPropertiesResponse)
 async def get_server_properties_endpoint(
-    *, server_id: str,
+    *,
+    server_id: str,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.settings.read"))],
 ):
@@ -1873,12 +1884,14 @@ async def get_server_properties_endpoint(
         raise HTTPException(404, detail="i18n:api.servers.not_found")
 
     from services.server_properties import read_categorized_properties
+
     return ServerPropertiesResponse(**read_categorized_properties(server))
 
 
 @router.put("/{server_id}/properties", response_model=ServerPropertiesResponse)
 async def update_server_properties_endpoint(
-    *, server_id: str,
+    *,
+    server_id: str,
     payload: ServerPropertiesUpdate,
     request: Request,
     db: DbSession,
@@ -1894,6 +1907,7 @@ async def update_server_properties_endpoint(
         raise HTTPException(404, detail="i18n:api.servers.not_found")
 
     from services.server_properties import save_categorized_properties
+
     try:
         updates_data = payload.updates if payload.updates else payload.properties
         updated = save_categorized_properties(server, updates_data)
@@ -1909,12 +1923,13 @@ async def update_server_properties_endpoint(
         await db.refresh(server)
         return ServerPropertiesResponse(**updated)
     except Exception as exc:  # noqa: BLE001
-        raise HTTPException(400, detail=str(exc))
+        raise HTTPException(400, detail=str(exc)) from exc
 
 
 @router.get("/{server_id}/world", response_model=ServerWorldInfoOut)
 async def get_server_world_endpoint(
-    *, server_id: str,
+    *,
+    server_id: str,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.settings.read"))],
 ):
@@ -1928,12 +1943,14 @@ async def get_server_world_endpoint(
         raise HTTPException(404, detail="i18n:api.servers.not_found")
 
     from services.world_manager import get_world_info
+
     return ServerWorldInfoOut(**get_world_info(server))
 
 
 @router.post("/{server_id}/world/reset-dimension")
 async def reset_world_dimension_endpoint(
-    *, server_id: str,
+    *,
+    server_id: str,
     payload: DimensionResetRequest,
     request: Request,
     db: DbSession,
@@ -1949,6 +1966,7 @@ async def reset_world_dimension_endpoint(
         raise HTTPException(404, detail="i18n:api.servers.not_found")
 
     from services.world_manager import reset_dimension
+
     try:
         res = reset_dimension(server, payload.dimension_id)
         await _log_audit(
@@ -1961,13 +1979,14 @@ async def reset_world_dimension_endpoint(
         )
         return res
     except ValueError as exc:
-        raise HTTPException(400, detail=str(exc))
+        raise HTTPException(400, detail=str(exc)) from exc
 
 
 @router.post("/{server_id}/world/import", response_model=ServerWorldInfoOut)
 async def import_world_endpoint(
-    *, server_id: str,
-    file: UploadFile = File(...),
+    *,
+    server_id: str,
+    file: Annotated[UploadFile, File(...)],
     request: Request,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.settings.write"))],
@@ -1986,6 +2005,7 @@ async def import_world_endpoint(
         raise HTTPException(400, detail="i18n:api.servers.empty_file")
 
     from services.world_manager import import_world_archive
+
     try:
         updated = import_world_archive(server, content)
         await _log_audit(
@@ -1998,12 +2018,13 @@ async def import_world_endpoint(
         )
         return ServerWorldInfoOut(**updated)
     except ValueError as exc:
-        raise HTTPException(400, detail=str(exc))
+        raise HTTPException(400, detail=str(exc)) from exc
 
 
 @router.post("/{server_id}/upgrade")
 async def upgrade_server_endpoint(
-    *, server_id: str,
+    *,
+    server_id: str,
     payload: ServerUpgradeRequest,
     request: Request,
     db: DbSession,
@@ -2019,6 +2040,7 @@ async def upgrade_server_endpoint(
         raise HTTPException(404, detail="i18n:api.servers.not_found")
 
     from services.server_upgrade import upgrade_server_version
+
     try:
         res = await upgrade_server_version(
             server=server,
@@ -2042,12 +2064,13 @@ async def upgrade_server_endpoint(
         await db.refresh(server)
         return res
     except (ValueError, RuntimeError) as exc:
-        raise HTTPException(400, detail=str(exc))
+        raise HTTPException(400, detail=str(exc)) from exc
 
 
 @router.put("/{server_id}/resource-limits", response_model=ServerOut)
 async def update_resource_limits_endpoint(
-    *, server_id: str,
+    *,
+    server_id: str,
     payload: ServerResourceLimitsUpdate,
     request: Request,
     db: DbSession,
@@ -2079,7 +2102,8 @@ async def update_resource_limits_endpoint(
 
 @router.patch("/{server_id}", response_model=ServerOut)
 async def update_server(
-    *, server_id: str,
+    *,
+    server_id: str,
     payload: ServerUpdate,
     request: Request,
     db: DbSession,
@@ -2152,6 +2176,7 @@ async def update_server(
     if "dynmap_url" in update_data and update_data["dynmap_url"]:
         d_url = str(update_data["dynmap_url"]).strip()
         from urllib.parse import urlparse
+
         parsed = urlparse(d_url)
         if parsed.scheme not in ("http", "https") or not parsed.netloc:
             raise HTTPException(400, detail="i18n:api.servers.dynmap_url_invalid")
@@ -2281,7 +2306,8 @@ async def update_server(
 
 @router.post("/{server_id}/launch-preview", response_model=LaunchPreviewOut)
 async def launch_preview(
-    *, server_id: str,
+    *,
+    server_id: str,
     payload: LaunchPreviewRequest,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.read"))],
@@ -2350,7 +2376,8 @@ async def launch_preview(
 
 @router.delete("/{server_id}")
 async def delete_server(
-    *, server_id: str,
+    *,
+    server_id: str,
     request: Request,
     delete_files: bool = False,
     db: DbSession,
@@ -2436,7 +2463,8 @@ async def delete_server(
 
 @router.post("/{server_id}/download-jar")
 async def download_jar(
-    *, server_id: str,
+    *,
+    server_id: str,
     background_tasks: BackgroundTasks,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.update"))],
@@ -2459,7 +2487,8 @@ async def download_jar(
 
 @router.post("/{server_id}/start")
 async def start_server(
-    *, server_id: str,
+    *,
+    server_id: str,
     request: Request,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.lifecycle.start"))],
@@ -2507,6 +2536,7 @@ async def start_server(
     # EN: Verify that server ports are not already bound by host OS process or external service.
     # JA: サーバーポートがホストOSの他プロセスや別サービスにより既に使用されていないかを検査する。
     from services.server_lifecycle_service import is_port_in_use
+
     if is_port_in_use(server.port):
         raise HTTPException(
             409,
@@ -2641,7 +2671,8 @@ async def start_server(
 
 @router.post("/{server_id}/stop")
 async def stop_server(
-    *, server_id: str,
+    *,
+    server_id: str,
     request: Request,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.lifecycle.stop"))],
@@ -2686,7 +2717,8 @@ async def stop_server(
 
 @router.post("/{server_id}/restart")
 async def restart_server(
-    *, server_id: str,
+    *,
+    server_id: str,
     request: Request,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.lifecycle.restart"))],
@@ -2740,6 +2772,7 @@ async def restart_server(
     # EN: Verify that server ports are not already bound by host OS process or external service.
     # JA: サーバーポートがホストOSの他プロセスや別サービスにより既に使用されていないかを検査する。
     from services.server_lifecycle_service import is_port_in_use
+
     if is_port_in_use(server.port):
         raise HTTPException(
             409,
@@ -2869,7 +2902,8 @@ async def restart_server(
 
 @router.post("/{server_id}/rcon/regenerate")
 async def regenerate_rcon_password(
-    *, server_id: str,
+    *,
+    server_id: str,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.settings.write"))],
     # EN: Re-authentication dependency for security-sensitive password regeneration.
@@ -2907,7 +2941,8 @@ async def regenerate_rcon_password(
 
 @router.post("/{server_id}/force-kill")
 async def force_kill_server(
-    *, server_id: str,
+    *,
+    server_id: str,
     request: Request,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.lifecycle.force_stop"))],
@@ -2960,7 +2995,8 @@ async def force_kill_server(
 
 @router.post("/{server_id}/eula")
 async def accept_eula(
-    *, server_id: str,
+    *,
+    server_id: str,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.update"))],
 ):
@@ -2986,7 +3022,8 @@ async def accept_eula(
 
 @router.get("/{server_id}/status")
 async def server_status(
-    *, server_id: str,
+    *,
+    server_id: str,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.lifecycle.read"))],
 ):
@@ -3075,7 +3112,8 @@ async def broadcast(
 
 @router.get("/{server_id}/logs/files")
 async def get_server_log_files(
-    *, server_id: str,
+    *,
+    server_id: str,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.console.read"))],
 ):
@@ -3092,7 +3130,8 @@ async def get_server_log_files(
 
 @router.get("/{server_id}/logs/content")
 async def get_server_log_content(
-    *, server_id: str,
+    *,
+    server_id: str,
     log_id: Annotated[str, Query(min_length=1, max_length=255)],
     tail_lines: Annotated[Optional[int], Query(ge=1, le=MAX_READ_LINES)] = DEFAULT_TAIL_LINES,
     db: DbSession,
@@ -3111,7 +3150,8 @@ async def get_server_log_content(
 
 @router.get("/{server_id}/logs/download")
 async def download_server_log_file(
-    *, server_id: str,
+    *,
+    server_id: str,
     log_id: Annotated[str, Query(min_length=1, max_length=255)],
     decompress: Annotated[bool, Query()] = True,
     db: DbSession,

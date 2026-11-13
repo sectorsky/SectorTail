@@ -78,7 +78,8 @@ async def _registered_server_at(db: AsyncSession, dir_path: Path) -> Optional[Mi
 
 @router.post("/local", status_code=201)
 async def import_local(
-    *, body: dict,
+    *,
+    body: dict,
     db: DbSession,
     current_user: Annotated[User, Depends(_REQUIRE_CREATE)],
 ):
@@ -204,7 +205,8 @@ async def import_local(
 
 @router.get("/local/directories", response_model=ImportLocalDirectoriesOut)
 async def list_local_directories(
-    *, db: DbSession,
+    *,
+    db: DbSession,
     current_user: Annotated[User, Depends(_REQUIRE_CREATE)],
 ):
     """

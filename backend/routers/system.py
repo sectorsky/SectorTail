@@ -319,9 +319,7 @@ async def apply_manual_update_zip(
     JA: 事前検査済みの upload_token を指定してオフライン手動 ZIP 更新を開始する。
     """
     effective_token = (
-        upload_token
-        if upload_token is not None
-        else (payload.upload_token if payload is not None else None)
+        upload_token if upload_token is not None else (payload.upload_token if payload is not None else None)
     )
     if not effective_token:
         raise HTTPException(
@@ -357,9 +355,7 @@ async def rollback_system_update(
     JA: 直前の軽量バックアップ世代へロールバックを開始する。
     """
     effective_restore_db = (
-        restore_db
-        if restore_db is not None
-        else (payload.restore_db if payload is not None else True)
+        restore_db if restore_db is not None else (payload.restore_db if payload is not None else True)
     )
     effective_stop = (
         stop_running_servers

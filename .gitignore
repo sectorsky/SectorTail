@@ -138,3 +138,4 @@ frontend/tsconfig.tsbuildinfo
 # システム更新バックアップ・一時ステージング領域
 data/update_backups/
 data/update_staging/
+data/cache/

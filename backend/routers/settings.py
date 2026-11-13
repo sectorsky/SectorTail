@@ -90,7 +90,8 @@ async def _set_setting(db: AsyncSession, key: str, value: str):
 @router.get("")
 @router.get("/")
 async def get_all_settings(
-    *, db: DbSession,
+    *,
+    db: DbSession,
     # EN: Require menu.settings.read permission for viewing global settings.
     # JA: 全体設定の閲覧には menu.settings.read 権限を要求する。
     current_user: Annotated[User, Depends(require_permission("menu.settings.read"))],
@@ -117,7 +118,8 @@ async def get_all_settings(
 @router.patch("")
 @router.patch("/")
 async def update_settings(
-    *, body: dict,
+    *,
+    body: dict,
     db: DbSession,
     # EN: Require menu.settings.write permission for updating global settings.
     # JA: 全体設定の更新には menu.settings.write 権限を要求する。
@@ -172,7 +174,8 @@ async def update_settings(
 
 @router.get("/oauth-clients")
 async def list_oauth_clients(
-    *, db: DbSession,
+    *,
+    db: DbSession,
     current_user: AdminUser,
 ):
     """
@@ -186,7 +189,8 @@ async def list_oauth_clients(
 
 @router.post("/oauth-clients")
 async def upsert_oauth_client(
-    *, body: dict,
+    *,
+    body: dict,
     db: DbSession,
     current_user: AdminUser,
     _: ReauthDep,  # 高危険操作: 再認証必須
@@ -210,7 +214,8 @@ async def upsert_oauth_client(
 
 @router.delete("/oauth-clients/{provider}")
 async def delete_oauth_client(
-    *, provider: str,
+    *,
+    provider: str,
     db: DbSession,
     current_user: AdminUser,
     _: ReauthDep,  # 高危険操作: 再認証必須
@@ -255,7 +260,8 @@ def _mask_secret(value: str) -> str:
 
 @router.get("/env")
 async def get_env_settings(
-    *, current_user: Annotated[User, Depends(require_permission("menu.settings.read"))],
+    *,
+    current_user: Annotated[User, Depends(require_permission("menu.settings.read"))],
 ):
     """
     EN: Return list of effective environment settings with sensitive values safely masked.

@@ -245,9 +245,7 @@ def test_fetch_velocity_versions_and_builds():
                 200,
                 json={
                     "project": {"id": "velocity"},
-                    "versions": {
-                        "3.0.0": ["3.4.0-SNAPSHOT", "3.3.0-SNAPSHOT", "3.1.2-SNAPSHOT"]
-                    },
+                    "versions": {"3.0.0": ["3.4.0-SNAPSHOT", "3.3.0-SNAPSHOT", "3.1.2-SNAPSHOT"]},
                 },
             )
         if str(req.url) == "https://fill.papermc.io/v3/projects/velocity/versions/3.4.0-SNAPSHOT/builds":
@@ -330,7 +328,11 @@ def test_fetch_bungeecord_versions_success_and_fallback():
     ("primary_status", "primary_body", "expected"),
     [
         (200, ["1.20.1", "1.21.4", "1.21.1"], ["1.21.4", "1.21.1", "1.20.1"]),
-        (200, [{"name": "1.20.1"}, {"version": "1.21.1"}, {"minecraft_version": "1.21.4"}], ["1.21.4", "1.21.1", "1.20.1"]),
+        (
+            200,
+            [{"name": "1.20.1"}, {"version": "1.21.1"}, {"minecraft_version": "1.21.4"}],
+            ["1.21.4", "1.21.1", "1.20.1"],
+        ),
         (200, {"versions": ["1.20.1", "1.21.1", "1.21.4"]}, ["1.21.4", "1.21.1", "1.20.1"]),
         (200, [], []),
     ],
@@ -408,9 +410,7 @@ def test_resolve_download_url_all_11_server_types():
                 200,
                 json={
                     "id": "1.21.4",
-                    "downloads": {
-                        "server": {"url": "https://piston-data.mojang.com/v1/objects/server1214/server.jar"}
-                    },
+                    "downloads": {"server": {"url": "https://piston-data.mojang.com/v1/objects/server1214/server.jar"}},
                 },
             )
 
@@ -596,9 +596,7 @@ def test_resolve_download_url_all_11_server_types():
                 "youer": await sd.resolve_download_url("youer", "1.21.1", client=c),
                 "youer_explicit": await sd.resolve_download_url("youer", "1.21.1", build="88", client=c),
                 "forge_auto": await sd.resolve_download_url("forge", "1.21.4", client=c),
-                "forge_explicit": await sd.resolve_download_url(
-                    "forge", "1.21.4", forge_version="54.0.9", client=c
-                ),
+                "forge_explicit": await sd.resolve_download_url("forge", "1.21.4", forge_version="54.0.9", client=c),
                 "neoforge_mc": await sd.resolve_download_url("neoforge", "1.21.4", client=c),
                 "neoforge_explicit": await sd.resolve_download_url(
                     "neoforge", "1.21.4", neoforge_version="21.4.125", client=c
@@ -633,9 +631,7 @@ def test_resolve_download_url_all_11_server_types():
     assert resolved["neoforge_explicit"] == (
         "https://maven.neoforged.net/releases/net/neoforged/neoforge/21.4.125/neoforge-21.4.125-installer.jar"
     )
-    assert resolved["fabric_auto"] == (
-        "https://meta.fabricmc.net/v2/versions/loader/1.21.4/0.16.10/1.0.1/server/jar"
-    )
+    assert resolved["fabric_auto"] == ("https://meta.fabricmc.net/v2/versions/loader/1.21.4/0.16.10/1.0.1/server/jar")
     assert resolved["bedrock_auto"] == (
         f"https://www.minecraft.net/bedrockdedicatedserver/{expected_bedrock_bin}/bedrock-server-1.21.62.01.zip"
     )
@@ -688,8 +684,7 @@ def test_resolve_download_url_fallbacks_for_purpur_bungeecord_paper_youer():
     )
     assert purpur_u == "https://api.purpurmc.org/v2/purpur/1.21.4/latest/download"
     assert bc_u == (
-        "https://hub.spigotmc.org/jenkins/job/BungeeCord/lastSuccessfulBuild/artifact/"
-        "bootstrap/target/BungeeCord.jar"
+        "https://hub.spigotmc.org/jenkins/job/BungeeCord/lastSuccessfulBuild/artifact/bootstrap/target/BungeeCord.jar"
     )
     assert youer_u == "https://api.mohistmc.com/project/youer/1.21.1/builds/latest/download"
 
@@ -1028,7 +1023,10 @@ def test_new_version_endpoints_and_download_preview_endpoints(
         "latest": "89",
     }
     assert _asgi_request("GET", "/api/servers/geyser-versions").json()["versions"] == ["2.4.2", "2.4.1"]
-    assert _asgi_request("GET", "/api/servers/geyser-builds", params={"version": "2.4.2"}).json()["builds"] == ["600", "599"]
+    assert _asgi_request("GET", "/api/servers/geyser-builds", params={"version": "2.4.2"}).json()["builds"] == [
+        "600",
+        "599",
+    ]
     assert _asgi_request("GET", "/api/servers/bedrock-connect-versions").json()["versions"] == ["1.0", "0.9"]
     assert _asgi_request("GET", "/api/servers/mc-xbox-broadcast-versions").json()["versions"] == ["1.5.0", "1.4.0"]
     assert _asgi_request("GET", "/api/servers/waterdogpe-versions").json()["versions"] == ["2.0.2", "2.0.1"]
@@ -1118,6 +1116,7 @@ def test_proxy_launch_args_java_version_and_import_detection(tmp_path: Path):
 
 def test_papermc_fill_v3_folia_and_velocity_spec():
     """PaperMC Fill v3 API 仕様 (Folia / Velocity / Paper) のテスト"""
+
     def handler(req: httpx.Request) -> httpx.Response:
         url = str(req.url)
         # Folia: versions が dict 形式
@@ -1260,6 +1259,7 @@ async def test_proxy_and_aux_server_downloads():
     EN: Verify download URL resolution for Geyser Standalone, BedrockConnect, MCXboxBroadcast, WaterdogPE, and ViaProxy.
     JA: Geyser Standalone, BedrockConnect, MCXboxBroadcast, WaterdogPE, ViaProxy のダウンロード URL 解決を検証する。
     """
+
     # 1. Geyser Standalone
     def _geyser_handler(request: httpx.Request) -> httpx.Response:
         url = str(request.url)
@@ -1277,37 +1277,81 @@ async def test_proxy_and_aux_server_downloads():
     def _github_handler(request: httpx.Request) -> httpx.Response:
         url = str(request.url)
         if "Pugmatt/BedrockConnect" in url:
-            return httpx.Response(200, json=[{
-                "tag_name": "1.72.1",
-                "assets": [{"name": "BedrockConnect-1.0-SNAPSHOT.jar", "browser_download_url": "https://github.com/Pugmatt/BedrockConnect/releases/download/1.72.1/BedrockConnect-1.0-SNAPSHOT.jar"}]
-            }])
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "tag_name": "1.72.1",
+                        "assets": [
+                            {
+                                "name": "BedrockConnect-1.0-SNAPSHOT.jar",
+                                "browser_download_url": "https://github.com/Pugmatt/BedrockConnect/releases/download/1.72.1/BedrockConnect-1.0-SNAPSHOT.jar",
+                            }
+                        ],
+                    }
+                ],
+            )
         if "rtm516/MCXboxBroadcast" in url:
-            return httpx.Response(200, json=[{
-                "tag_name": "162",
-                "assets": [
-                    {"name": "MCXboxBroadcastExtension.jar", "browser_download_url": "https://example.com/ext.jar"},
-                    {"name": "MCXboxBroadcastStandalone.jar", "browser_download_url": "https://github.com/rtm516/MCXboxBroadcast/releases/download/162/MCXboxBroadcastStandalone.jar"}
-                ]
-            }])
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "tag_name": "162",
+                        "assets": [
+                            {
+                                "name": "MCXboxBroadcastExtension.jar",
+                                "browser_download_url": "https://example.com/ext.jar",
+                            },
+                            {
+                                "name": "MCXboxBroadcastStandalone.jar",
+                                "browser_download_url": "https://github.com/rtm516/MCXboxBroadcast/releases/download/162/MCXboxBroadcastStandalone.jar",
+                            },
+                        ],
+                    }
+                ],
+            )
         if "WaterdogPE/WaterdogPE" in url:
-            return httpx.Response(200, json=[{
-                "tag_name": "v2.0.3",
-                "assets": [{"name": "Waterdog.jar", "browser_download_url": "https://github.com/WaterdogPE/WaterdogPE/releases/download/v2.0.3/Waterdog.jar"}]
-            }])
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "tag_name": "v2.0.3",
+                        "assets": [
+                            {
+                                "name": "Waterdog.jar",
+                                "browser_download_url": "https://github.com/WaterdogPE/WaterdogPE/releases/download/v2.0.3/Waterdog.jar",
+                            }
+                        ],
+                    }
+                ],
+            )
         if "ViaVersion/ViaProxy" in url:
-            return httpx.Response(200, json=[{
-                "tag_name": "v3.4.14",
-                "assets": [
-                    {"name": "ViaProxy-3.4.14+java8.jar", "browser_download_url": "https://example.com/java8.jar"},
-                    {"name": "ViaProxy-3.4.14.jar", "browser_download_url": "https://github.com/ViaVersion/ViaProxy/releases/download/v3.4.14/ViaProxy-3.4.14.jar"}
-                ]
-            }])
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "tag_name": "v3.4.14",
+                        "assets": [
+                            {
+                                "name": "ViaProxy-3.4.14+java8.jar",
+                                "browser_download_url": "https://example.com/java8.jar",
+                            },
+                            {
+                                "name": "ViaProxy-3.4.14.jar",
+                                "browser_download_url": "https://github.com/ViaVersion/ViaProxy/releases/download/v3.4.14/ViaProxy-3.4.14.jar",
+                            },
+                        ],
+                    }
+                ],
+            )
         return httpx.Response(404)
 
     client_gh = _mock_client(_github_handler)
 
     bc_url = await sd.resolve_download_url("bedrock_connect", "1.72.1", client=client_gh)
-    assert bc_url == "https://github.com/Pugmatt/BedrockConnect/releases/download/1.72.1/BedrockConnect-1.0-SNAPSHOT.jar"
+    assert (
+        bc_url == "https://github.com/Pugmatt/BedrockConnect/releases/download/1.72.1/BedrockConnect-1.0-SNAPSHOT.jar"
+    )
 
     mcb_url = await sd.resolve_download_url("mc_xbox_broadcast", "162", client=client_gh)
     assert mcb_url == "https://github.com/rtm516/MCXboxBroadcast/releases/download/162/MCXboxBroadcastStandalone.jar"

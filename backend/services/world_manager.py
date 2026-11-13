@@ -10,10 +10,10 @@ import os
 import shutil
 import zipfile
 from datetime import datetime, timezone
-from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 from core.logging import get_logger
+
 from services.nbt_parser import parse_level_dat
 
 logger = get_logger(__name__)
@@ -114,15 +114,17 @@ def get_world_info(server) -> Dict[str, Any]:
         world_dir = os.path.join(server_dir, "worlds", level_name)
         db_dir = os.path.join(world_dir, "db")
         size_bytes = _dir_size_bytes(world_dir)
-        dimensions.append({
-            "id": "overworld",
-            "name": "Bedrock World",
-            "path": world_dir,
-            "exists": os.path.isdir(world_dir),
-            "size_bytes": size_bytes,
-            "size_mb": round(size_bytes / (1024 * 1024), 2),
-            "resettable": os.path.isdir(db_dir),
-        })
+        dimensions.append(
+            {
+                "id": "overworld",
+                "name": "Bedrock World",
+                "path": world_dir,
+                "exists": os.path.isdir(world_dir),
+                "size_bytes": size_bytes,
+                "size_mb": round(size_bytes / (1024 * 1024), 2),
+                "resettable": os.path.isdir(db_dir),
+            }
+        )
     else:
         # Java edition
         world_dir = os.path.join(server_dir, level_name)
@@ -143,41 +145,47 @@ def get_world_info(server) -> Dict[str, Any]:
 
         # 1. Overworld
         overworld_size = _dir_size_bytes(world_dir)
-        dimensions.append({
-            "id": "overworld",
-            "name": "Overworld",
-            "path": world_dir,
-            "exists": os.path.isdir(world_dir),
-            "size_bytes": overworld_size,
-            "size_mb": round(overworld_size / (1024 * 1024), 2),
-            "resettable": os.path.isdir(world_dir),
-        })
+        dimensions.append(
+            {
+                "id": "overworld",
+                "name": "Overworld",
+                "path": world_dir,
+                "exists": os.path.isdir(world_dir),
+                "size_bytes": overworld_size,
+                "size_mb": round(overworld_size / (1024 * 1024), 2),
+                "resettable": os.path.isdir(world_dir),
+            }
+        )
 
         # 2. Nether
         nether_path = nether_paper if os.path.isdir(nether_paper) else nether_vanilla
         nether_size = _dir_size_bytes(nether_path)
-        dimensions.append({
-            "id": "nether",
-            "name": "Nether",
-            "path": nether_path,
-            "exists": os.path.isdir(nether_path),
-            "size_bytes": nether_size,
-            "size_mb": round(nether_size / (1024 * 1024), 2),
-            "resettable": os.path.isdir(nether_path),
-        })
+        dimensions.append(
+            {
+                "id": "nether",
+                "name": "Nether",
+                "path": nether_path,
+                "exists": os.path.isdir(nether_path),
+                "size_bytes": nether_size,
+                "size_mb": round(nether_size / (1024 * 1024), 2),
+                "resettable": os.path.isdir(nether_path),
+            }
+        )
 
         # 3. The End
         end_path = end_paper if os.path.isdir(end_paper) else end_vanilla
         end_size = _dir_size_bytes(end_path)
-        dimensions.append({
-            "id": "the_end",
-            "name": "The End",
-            "path": end_path,
-            "exists": os.path.isdir(end_path),
-            "size_bytes": end_size,
-            "size_mb": round(end_size / (1024 * 1024), 2),
-            "resettable": os.path.isdir(end_path),
-        })
+        dimensions.append(
+            {
+                "id": "the_end",
+                "name": "The End",
+                "path": end_path,
+                "exists": os.path.isdir(end_path),
+                "size_bytes": end_size,
+                "size_mb": round(end_size / (1024 * 1024), 2),
+                "resettable": os.path.isdir(end_path),
+            }
+        )
 
     total_bytes = sum(d["size_bytes"] for d in dimensions)
     return {
@@ -277,7 +285,7 @@ def import_world_archive(server, archive_bytes: bytes) -> Dict[str, Any]:
         for m in members:
             fname = m.filename
             if prefix and fname.startswith(prefix):
-                fname = fname[len(prefix):]
+                fname = fname[len(prefix) :]
             fname = fname.lstrip("/\\")
             if not fname or ".." in fname:
                 continue

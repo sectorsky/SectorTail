@@ -178,7 +178,8 @@ async def _fetch_samples(
 # ──────────────────────────────────────────────────────────────
 @router.get("/summary", response_model=List[ServerSummaryItemOut])
 async def get_all_server_summaries(
-    *, db: DbSession,
+    *,
+    db: DbSession,
     current_user: CurrentUser,
 ):
     from services import permission_service as perms
@@ -271,7 +272,8 @@ async def get_all_server_summaries(
 # ──────────────────────────────────────────────────────────────
 @router.get("/organization/summary", response_model=OrgSummaryOut)
 async def get_organization_summary(
-    *, db: DbSession,
+    *,
+    db: DbSession,
     current_user: Annotated[User, Depends(require_permission("menu.metrics.read"))],
 ):
     """
@@ -378,7 +380,8 @@ async def get_platform_capabilities(*, current_user: CurrentUser):
 # ──────────────────────────────────────────────────────────────
 @router.get("/{server_id}/summary", response_model=MetricsSummaryOut)
 async def get_metrics_summary(
-    *, server_id: str,
+    *,
+    server_id: str,
     hours: Annotated[Optional[int], Query()] = None,
     start: Annotated[Optional[datetime], Query()] = None,
     end: Annotated[Optional[datetime], Query()] = None,
@@ -605,7 +608,8 @@ async def _aggregate_heatmap_sql(
 # ──────────────────────────────────────────────────────────────
 @router.get("/{server_id}/capabilities", response_model=MetricsCapabilitiesOut)
 async def get_server_capabilities(
-    *, server_id: str,
+    *,
+    server_id: str,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.metrics.read"))],
 ):
@@ -655,12 +659,13 @@ COMPARE_PER_SERVER_LIMIT = 5000
 
 @router.get("/compare", response_model=MetricsCompareOut)
 async def compare_metrics(
-    *, server_ids: Annotated[str, Query()] = ...,
-    metric: Annotated[str, Query()] = 'player_count',
+    *,
+    server_ids: Annotated[str, Query()] = ...,
+    metric: Annotated[str, Query()] = "player_count",
     hours: Annotated[Optional[int], Query()] = None,
     start: Annotated[Optional[datetime], Query()] = None,
     end: Annotated[Optional[datetime], Query()] = None,
-    normalize: Annotated[str, Query()] = 'none',
+    normalize: Annotated[str, Query()] = "none",
     db: DbSession,
     current_user: CurrentUser,
 ):
@@ -718,8 +723,9 @@ async def compare_metrics(
 # ──────────────────────────────────────────────────────────────
 @router.get("/{server_id}/heatmap", response_model=HeatmapOut)
 async def get_metrics_heatmap(
-    *, server_id: str,
-    metric: Annotated[str, Query()] = 'player_count',
+    *,
+    server_id: str,
+    metric: Annotated[str, Query()] = "player_count",
     hours: Annotated[Optional[int], Query()] = None,
     start: Annotated[Optional[datetime], Query()] = None,
     end: Annotated[Optional[datetime], Query()] = None,
@@ -754,7 +760,8 @@ async def get_metrics_heatmap(
 # ──────────────────────────────────────────────────────────────
 @router.get("/{server_id}/player-analysis", response_model=PlayerAnalysisOut)
 async def get_player_analysis(
-    *, server_id: str,
+    *,
+    server_id: str,
     hours: Annotated[Optional[int], Query()] = None,
     start: Annotated[Optional[datetime], Query()] = None,
     end: Annotated[Optional[datetime], Query()] = None,
@@ -783,7 +790,8 @@ async def get_player_analysis(
 # ──────────────────────────────────────────────────────────────
 @router.get("/{server_id}/player-analysis/settings", response_model=PlayerDetailSettingsOut)
 async def get_player_analysis_settings(
-    *, server_id: str,
+    *,
+    server_id: str,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.metrics.read"))],
 ):
@@ -807,7 +815,8 @@ async def get_player_analysis_settings(
 
 @router.post("/{server_id}/player-analysis/settings", response_model=PlayerDetailSettingsOut)
 async def update_player_analysis_settings(
-    *, server_id: str,
+    *,
+    server_id: str,
     payload: PlayerDetailSettingsIn,
     request: Request,
     db: DbSession,
@@ -841,7 +850,8 @@ async def update_player_analysis_settings(
 
 @router.post("/{server_id}/player-analysis/rotate-salt", response_model=PlayerDetailSettingsOut)
 async def rotate_player_salt(
-    *, server_id: str,
+    *,
+    server_id: str,
     request: Request,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.metrics.write"))],
@@ -879,7 +889,8 @@ async def rotate_player_salt(
 # ──────────────────────────────────────────────────────────────
 @router.get("/{server_id}/events", response_model=MetricsEventsResponse)
 async def get_metric_events(
-    *, server_id: str,
+    *,
+    server_id: str,
     hours: Annotated[Optional[int], Query()] = None,
     start: Annotated[Optional[datetime], Query()] = None,
     end: Annotated[Optional[datetime], Query()] = None,
@@ -1012,14 +1023,15 @@ def _decode_cursor(raw: Optional[str]):
 
 @router.get("/{server_id}", response_model=MetricsResponseOut)
 async def get_metrics(
-    *, server_id: str,
+    *,
+    server_id: str,
     hours: Annotated[Optional[int], Query()] = None,
     start: Annotated[Optional[datetime], Query()] = None,
     end: Annotated[Optional[datetime], Query()] = None,
-    granularity: Annotated[str, Query()] = 'raw',
+    granularity: Annotated[str, Query()] = "raw",
     limit: Annotated[int, Query()] = DEFAULT_LIMIT,
     offset: Annotated[int, Query()] = 0,
-    sort: Annotated[str, Query()] = 'asc',
+    sort: Annotated[str, Query()] = "asc",
     cursor: Annotated[Optional[str], Query()] = None,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.metrics.read"))],
@@ -1093,10 +1105,11 @@ async def get_metrics(
 # ──────────────────────────────────────────────────────────────
 @router.get("/{server_id}/anomalies", response_model=AnomalyDetectionResponseOut)
 async def get_server_anomalies(
-    *, server_id: str,
-    metric: Annotated[str, Query()] = 'cpu_percent',
+    *,
+    server_id: str,
+    metric: Annotated[str, Query()] = "cpu_percent",
     hours: Annotated[int, Query(ge=1, le=720)] = 24,
-    sensitivity: Annotated[str, Query()] = 'medium',
+    sensitivity: Annotated[str, Query()] = "medium",
     k: Annotated[float, Query(ge=1.0, le=5.0)] = 2.0,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.metrics.read"))],

@@ -46,7 +46,8 @@ async def _get_user(db: AsyncSession, current_user) -> User:
 # ────────────────────────────────────────────────────────────
 @router.get("/mfa/status", response_model=MfaStatusOut)
 async def mfa_status(
-    *, current_user: CurrentUser,
+    *,
+    current_user: CurrentUser,
 ):
     """
     EN: Retrieve current user's MFA enrollment status and applied policy mode.
@@ -66,7 +67,8 @@ async def mfa_status(
 
 @router.put("/mfa/setup-dismissed")
 async def mfa_setup_dismissed(
-    *, payload: MfaSetupDismissedRequest,
+    *,
+    payload: MfaSetupDismissedRequest,
     request: Request,
     current_user: CurrentUser,
     db: DbSession,
@@ -100,7 +102,8 @@ async def mfa_setup_dismissed(
 
 @router.post("/mfa/setup")
 async def mfa_setup(
-    *, current_user: CurrentUser,
+    *,
+    current_user: CurrentUser,
     db: DbSession,
 ):
     """
@@ -123,7 +126,8 @@ async def mfa_setup(
 
 @router.post("/mfa/confirm")
 async def mfa_confirm(
-    *, payload: MfaConfirmRequest,
+    *,
+    payload: MfaConfirmRequest,
     request: Request,
     current_user: CurrentUser,
     db: DbSession,
@@ -155,7 +159,8 @@ async def mfa_confirm(
 
 @router.post("/mfa/disable")
 async def mfa_disable(
-    *, payload: MfaDisableRequest,
+    *,
+    payload: MfaDisableRequest,
     request: Request,
     current_user: CurrentUser,
     db: DbSession,
@@ -189,7 +194,8 @@ async def mfa_disable(
 # ────────────────────────────────────────────────────────────
 @router.post("/reauth", response_model=ReauthResponse)
 async def reauth(
-    *, payload: ReauthRequest,
+    *,
+    payload: ReauthRequest,
     request: Request,
     current_user: CurrentUser,
     db: DbSession,
@@ -257,7 +263,8 @@ def _current_jti(token: str) -> str:
 
 @router.get("/sessions", response_model=list[SessionOut])
 async def list_my_sessions(
-    *, token: OauthToken,
+    *,
+    token: OauthToken,
     current_user: CurrentUser,
     db: DbSession,
 ):
@@ -307,7 +314,8 @@ def _session_base(s) -> dict:
 
 @router.get("/sessions/all", response_model=list[AdminSessionOut])
 async def list_all_sessions(
-    *, user_id: Optional[str] = None,
+    *,
+    user_id: Optional[str] = None,
     token: OauthToken,
     db: DbSession,
     _admin=Depends(require_admin),  # noqa: B008
@@ -332,7 +340,8 @@ async def list_all_sessions(
 
 @router.delete("/sessions/all/{user_id}/{jti}")
 async def admin_revoke_user_session(
-    *, user_id: str,
+    *,
+    user_id: str,
     jti: str,
     request: Request,
     db: DbSession,
@@ -359,7 +368,8 @@ async def admin_revoke_user_session(
 
 @router.delete("/sessions/{jti}")
 async def revoke_my_session(
-    *, jti: str,
+    *,
+    jti: str,
     request: Request,
     token: OauthToken,
     current_user: CurrentUser,
@@ -388,7 +398,8 @@ async def revoke_my_session(
 
 @router.post("/sessions/revoke-others")
 async def revoke_other_sessions(
-    *, request: Request,
+    *,
+    request: Request,
     token: OauthToken,
     current_user: CurrentUser,
     db: DbSession,

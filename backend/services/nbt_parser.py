@@ -9,9 +9,16 @@ import gzip
 import io
 import json
 import struct
-from typing import Any, BinaryIO, Dict, List, Optional, Tuple
+from typing import Any, BinaryIO, Dict, List, Optional
 
 from core.logging import get_logger
+
+from services.player_files_service import (
+    build_item_icon_url,
+    compute_item_render_hash,
+    format_item_display_name,
+    normalize_item_id,
+)
 
 logger = get_logger(__name__)
 
@@ -170,44 +177,288 @@ def parse_nbt_bytes(raw_data: bytes) -> Dict[str, Any]:
     return _read_payload(stream, TAG_COMPOUND) or {}
 
 
+_DEFAULT_GLINT_ITEMS = {
+    "minecraft:enchanted_golden_apple",
+    "minecraft:nether_star",
+    "minecraft:end_crystal",
+    "minecraft:experience_bottle",
+}
+
+_BEDROCK_ENCHANT_ID_MAP: Dict[int, str] = {
+    0: "minecraft:protection",
+    1: "minecraft:fire_protection",
+    2: "minecraft:feather_falling",
+    3: "minecraft:blast_protection",
+    4: "minecraft:projectile_protection",
+    5: "minecraft:thorns",
+    6: "minecraft:respiration",
+    7: "minecraft:depth_strider",
+    8: "minecraft:aqua_affinity",
+    9: "minecraft:sharpness",
+    10: "minecraft:smite",
+    11: "minecraft:bane_of_arthropods",
+    12: "minecraft:knockback",
+    13: "minecraft:fire_aspect",
+    14: "minecraft:looting",
+    15: "minecraft:efficiency",
+    16: "minecraft:silk_touch",
+    17: "minecraft:unbreaking",
+    18: "minecraft:fortune",
+    19: "minecraft:power",
+    20: "minecraft:punch",
+    21: "minecraft:flame",
+    22: "minecraft:infinity",
+    23: "minecraft:luck_of_the_sea",
+    24: "minecraft:lure",
+    25: "minecraft:frost_walker",
+    26: "minecraft:mending",
+    27: "minecraft:binding_curse",
+    28: "minecraft:vanishing_curse",
+    29: "minecraft:impaling",
+    30: "minecraft:riptide",
+    31: "minecraft:loyalty",
+    32: "minecraft:channeling",
+    33: "minecraft:multishot",
+    34: "minecraft:piercing",
+    35: "minecraft:quick_charge",
+    36: "minecraft:soul_speed",
+    37: "minecraft:swift_sneak",
+}
+
+
+def _extract_text_component(val: Any) -> str:
+    """
+    EN: Parse Minecraft text component into clean human-readable plain text.
+    JA: Minecraft のテキストコンポーネント（JSON または平文）を解析してプレーンテキストを抽出する。
+    """
+    if val is None:
+        return ""
+    if isinstance(val, (int, float, bool)):
+        return str(val)
+    if isinstance(val, dict):
+        text = str(val.get("text", ""))
+        extra = val.get("extra", [])
+        if isinstance(extra, list):
+            text += "".join(_extract_text_component(x) for x in extra)
+        return text
+    if isinstance(val, list):
+        return "".join(_extract_text_component(x) for x in val)
+    if isinstance(val, str):
+        cleaned = val.strip()
+        if (cleaned.startswith("{") and cleaned.endswith("}")) or (cleaned.startswith("[") and cleaned.endswith("]")):
+            try:
+                parsed = json.loads(cleaned)
+                return _extract_text_component(parsed)
+            except Exception:  # noqa: BLE001
+                return cleaned
+        return cleaned
+    return str(val)
+
+
+def _rgb_to_hex(rgb_val: Any) -> Optional[str]:
+    """
+    EN: Convert RGB integer or compound dictionary to 6-digit hex color (#RRGGBB).
+    JA: RGB 整数またはコンパウンド辞書から 6 桁の 16 進カラーコード (#RRGGBB) を生成する。
+    """
+    if rgb_val is None:
+        return None
+    if isinstance(rgb_val, dict):
+        rgb_val = rgb_val.get("rgb", rgb_val.get("color"))
+    if isinstance(rgb_val, (int, float)):
+        int_val = int(rgb_val) & 0xFFFFFF
+        return f"#{int_val:06x}"
+    if isinstance(rgb_val, str) and rgb_val.startswith("#") and len(rgb_val) == 7:
+        return rgb_val.lower()
+    return None
+
+
 def extract_item_summary(item_dict: Dict[str, Any]) -> Dict[str, Any]:
     """
-    EN: Extract readable summary from Minecraft item compound, supporting modded IDs and extra tags.
-    JA: MOD 固有のアイテム ID や付随タグを安全に処理しながら、アイテムの要約辞書を抽出する。
+    EN: Extract readable summary from Minecraft item compound, supporting modded IDs, data components, and Bedrock.
+    JA: MOD 固有ID、1.20.5+ コンポーネント、および統合版 NBT を安全に処理してアイテムメタデータを抽出する。
     """
-    item_id = str(item_dict.get("id", "minecraft:air"))
+    raw_id = str(item_dict.get("id") or item_dict.get("Name") or item_dict.get("name") or "minecraft:air")
+    item_id = normalize_item_id(raw_id)
     # EN: Read item count supporting both lowercase 'count' (modern format) and uppercase 'Count' (legacy format).
     # JA: 新旧フォーマットの双方に対応するため、小文字 'count' および大文字 'Count' の両方から個数を取得する。
     count = int(item_dict.get("count", item_dict.get("Count", 1)))
     slot = int(item_dict.get("Slot", item_dict.get("slot", 0)))
 
+    custom_name: Optional[str] = None
     display_name = ""
+    lore: List[str] = []
+    enchantments: List[Dict[str, Any]] = []
+    has_glint = False
+    glint_override: Optional[bool] = None
+    tint_color: Optional[str] = None
+    damage: Optional[int] = None
+    max_damage: Optional[int] = None
+    sub_type_key: Optional[str] = None
+    trim: Optional[Dict[str, Any]] = None
+
+    # EN: Root level Damage attribute found in Bedrock or older items.
+    # JA: 統合版またはレガシーアイテムに存在するルート階層の Damage 属性。
+    if "Damage" in item_dict and isinstance(item_dict["Damage"], (int, float)):
+        damage = int(item_dict["Damage"])
+    elif "damage" in item_dict and isinstance(item_dict["damage"], (int, float)):
+        damage = int(item_dict["damage"])
+
+    # EN: Parse Java 1.20.4 and legacy tag compound.
+    # JA: Java 1.20.4 以前のレガシー tag コンパウンドの解析。
     tag = item_dict.get("tag", {})
     if isinstance(tag, dict):
         display = tag.get("display", {})
-        if isinstance(display, dict) and "Name" in display:
-            display_name = str(display["Name"])
+        if isinstance(display, dict):
+            if "Name" in display:
+                custom_name = _extract_text_component(display["Name"])
+            if "Lore" in display and isinstance(display["Lore"], list):
+                lore = [_extract_text_component(line) for line in display["Lore"] if line]
+            if "color" in display:
+                tint_color = _rgb_to_hex(display["color"])
 
-    # EN: Support Minecraft 1.20.5+ data components for custom display names.
-    # JA: Minecraft 1.20.5 以降のデータコンポーネント (components) によるカスタム表示名に対応。
+        if not tint_color and "customColor" in tag:
+            tint_color = _rgb_to_hex(tag["customColor"])
+        if not tint_color and "CustomPotionColor" in tag:
+            tint_color = _rgb_to_hex(tag["CustomPotionColor"])
+        if "Potion" in tag:
+            sub_type_key = str(tag["Potion"])
+        if "Damage" in tag and isinstance(tag["Damage"], (int, float)):
+            damage = int(tag["Damage"])
+        if "Trim" in tag and isinstance(tag["Trim"], dict):
+            trim = tag["Trim"]
+        if "instrument" in tag:
+            sub_type_key = str(tag["instrument"])
+        if not sub_type_key and "title" in tag:
+            sub_type_key = str(tag["title"])
+
+        # Java enchantments list: [{'id': 'minecraft:sharpness', 'lvl': 5}]
+        for ench_key in ("Enchantments", "StoredEnchantments"):
+            ench_list = tag.get(ench_key, [])
+            if isinstance(ench_list, list):
+                for e in ench_list:
+                    if isinstance(e, dict):
+                        eid = normalize_item_id(str(e.get("id", "")))
+                        lvl = int(e.get("lvl", e.get("level", 1)))
+                        enchantments.append(
+                            {
+                                "id": eid,
+                                "level": lvl,
+                                "display_name": format_item_display_name(eid),
+                            }
+                        )
+
+        # Bedrock numeric enchantments: [{'id': 9, 'lvl': 1}]
+        ench_bedrock = tag.get("ench", [])
+        if isinstance(ench_bedrock, list):
+            for e in ench_bedrock:
+                if isinstance(e, dict):
+                    raw_eid = e.get("id")
+                    if isinstance(raw_eid, int):
+                        eid = _BEDROCK_ENCHANT_ID_MAP.get(raw_eid, f"bedrock:{raw_eid}")
+                    else:
+                        eid = normalize_item_id(str(raw_eid or ""))
+                    lvl = int(e.get("lvl", e.get("level", 1)))
+                    enchantments.append(
+                        {
+                            "id": eid,
+                            "level": lvl,
+                            "display_name": format_item_display_name(eid),
+                        }
+                    )
+
+    # EN: Parse Java 1.20.5+ data components.
+    # JA: Java 1.20.5 以降のデータコンポーネント (components) の解析。
     components = item_dict.get("components", {})
     if isinstance(components, dict):
-        cname = components.get("minecraft:custom_name")
-        if cname:
-            if isinstance(cname, str) and cname.startswith("{"):
-                try:
-                    cname_json = json.loads(cname)
-                    display_name = cname_json.get("text", cname)
-                except Exception:
-                    display_name = cname
-            else:
-                display_name = str(cname)
+        if "minecraft:custom_name" in components:
+            custom_name = _extract_text_component(components["minecraft:custom_name"])
+        if "minecraft:item_name" in components:
+            display_name = _extract_text_component(components["minecraft:item_name"])
+        if "minecraft:lore" in components and isinstance(components["minecraft:lore"], list):
+            lore = [_extract_text_component(line) for line in components["minecraft:lore"] if line]
+        if "minecraft:dyed_color" in components:
+            tint_color = _rgb_to_hex(components["minecraft:dyed_color"])
+
+        potion_comp = components.get("minecraft:potion_contents")
+        if isinstance(potion_comp, dict):
+            if "potion" in potion_comp:
+                sub_type_key = str(potion_comp["potion"])
+            if not tint_color and "custom_color" in potion_comp:
+                tint_color = _rgb_to_hex(potion_comp["custom_color"])
+        elif isinstance(potion_comp, str):
+            sub_type_key = potion_comp
+
+        if "minecraft:enchantment_glint_override" in components:
+            glint_override = bool(components["minecraft:enchantment_glint_override"])
+        if "minecraft:damage" in components and isinstance(components["minecraft:damage"], (int, float)):
+            damage = int(components["minecraft:damage"])
+        if "minecraft:max_damage" in components and isinstance(components["minecraft:max_damage"], (int, float)):
+            max_damage = int(components["minecraft:max_damage"])
+        if "minecraft:trim" in components and isinstance(components["minecraft:trim"], dict):
+            trim = components["minecraft:trim"]
+        if "minecraft:instrument" in components:
+            sub_type_key = str(components["minecraft:instrument"])
+
+        book_comp = components.get("minecraft:written_book_content", components.get("minecraft:writable_book_content"))
+        if isinstance(book_comp, dict) and "title" in book_comp:
+            sub_type_key = str(book_comp["title"])
+
+        for comp_key in ("minecraft:enchantments", "minecraft:stored_enchantments"):
+            comp_val = components.get(comp_key)
+            if isinstance(comp_val, dict):
+                levels = comp_val.get("levels", comp_val)
+                if isinstance(levels, dict):
+                    for eid, lvl in levels.items():
+                        if isinstance(lvl, (int, float)):
+                            norm_eid = normalize_item_id(str(eid))
+                            enchantments.append(
+                                {
+                                    "id": norm_eid,
+                                    "level": int(lvl),
+                                    "display_name": format_item_display_name(norm_eid),
+                                }
+                            )
+
+    # EN: Resolve glint status respecting explicit override or active enchantments.
+    # JA: 明示的な上書きまたはエンチャント付与状態を考慮して輝き有無を決定。
+    if glint_override is not None:
+        has_glint = glint_override
+    else:
+        has_glint = bool(len(enchantments) > 0 or item_id in _DEFAULT_GLINT_ITEMS)
+
+    # EN: Resolve display name fallback.
+    # JA: 表示名未設定時のフォールバック解決。
+    if custom_name:
+        display_name = custom_name
+    elif not display_name:
+        display_name = format_item_display_name(item_id)
+
+    icon_url = build_item_icon_url(item_id)
+    render_hash = compute_item_render_hash(
+        item_id=item_id,
+        sub_type_key=sub_type_key,
+        tint_color=tint_color,
+        has_glint=has_glint,
+        trim=trim,
+    )
 
     return {
         "slot": slot,
         "id": item_id,
+        "item_id": item_id,
+        "raw_id": raw_id,
         "count": count,
         "display_name": display_name,
+        "custom_name": custom_name,
+        "lore": lore,
+        "enchantments": enchantments,
+        "has_glint": has_glint,
+        "tint_color": tint_color,
+        "damage": damage,
+        "max_damage": max_damage,
+        "sub_type_key": sub_type_key,
+        "icon_url": icon_url,
+        "render_hash": render_hash,
     }
 
 
@@ -281,20 +532,29 @@ def parse_playerdata(raw_bytes: bytes) -> Dict[str, Any]:
 
     inventory_categorized = categorize_player_inventory(inv_raw if isinstance(inv_raw, list) else [])
 
-    # EN: Integrate Minecraft 1.21.5+ / 26.x equipment compound if standard slots are absent.
-    # JA: 標準スロットに防具が存在しない場合、1.21.5+ / 26.x の equipment タグから補完。
+    # EN: Integrate Minecraft 1.21.5+ / 26.x equipment compound with canonical slot numbers if standard slots are absent.
+    # JA: 標準スロットに防具が存在しない場合、1.21.5+ / 26.x の equipment タグへ正規スロット番号を補完して統合。
     eq = root.get("equipment", {})
     if isinstance(eq, dict):
-        if eq.get("head") and not inventory_categorized["armor"]["helmet"]:
-            inventory_categorized["armor"]["helmet"] = extract_item_summary(eq["head"])
-        if eq.get("chest") and not inventory_categorized["armor"]["chestplate"]:
-            inventory_categorized["armor"]["chestplate"] = extract_item_summary(eq["chest"])
-        if eq.get("legs") and not inventory_categorized["armor"]["leggings"]:
-            inventory_categorized["armor"]["leggings"] = extract_item_summary(eq["legs"])
-        if eq.get("feet") and not inventory_categorized["armor"]["boots"]:
-            inventory_categorized["armor"]["boots"] = extract_item_summary(eq["feet"])
-        if eq.get("offhand") and not inventory_categorized["offhand"]:
-            inventory_categorized["offhand"] = extract_item_summary(eq["offhand"])
+        equipment_armor_slots = (
+            ("head", "helmet", 103),
+            ("chest", "chestplate", 102),
+            ("legs", "leggings", 101),
+            ("feet", "boots", 100),
+        )
+        for eq_key, armor_key, canonical_slot in equipment_armor_slots:
+            raw_eq = eq.get(eq_key)
+            if isinstance(raw_eq, dict) and not inventory_categorized["armor"][armor_key]:
+                summary = extract_item_summary(raw_eq)
+                if "Slot" not in raw_eq and "slot" not in raw_eq:
+                    summary["slot"] = canonical_slot
+                inventory_categorized["armor"][armor_key] = summary
+        raw_offhand = eq.get("offhand")
+        if isinstance(raw_offhand, dict) and not inventory_categorized["offhand"]:
+            summary = extract_item_summary(raw_offhand)
+            if "Slot" not in raw_offhand and "slot" not in raw_offhand:
+                summary["slot"] = -106
+            inventory_categorized["offhand"] = summary
 
     ender_chest: List[Dict[str, Any]] = []
     if isinstance(ender_raw, list):

@@ -253,9 +253,7 @@ def _format_audit_log_line(
     actor_name = getattr(actor, "username", None) if actor is not None else None
     actor_id = getattr(actor, "id", None) if actor is not None else None
     actor_label = (
-        _one_line(str(actor_name))
-        if actor_name
-        else (f"user_id:{actor_id}" if actor_id is not None else "system")
+        _one_line(str(actor_name)) if actor_name else (f"user_id:{actor_id}" if actor_id is not None else "system")
     )
     parts = [
         f"action={_one_line(action)}",

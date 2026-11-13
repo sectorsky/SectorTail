@@ -198,8 +198,7 @@ def test_check_config_detects_ssot_violation(tmp_path: Path, monkeypatch):
     """
     fake_example = tmp_path / ".env.example"
     fake_example.write_text(
-        "APP_NAME=SectorTail\n"
-        "APP_PORT=11443\n",
+        "APP_NAME=SectorTail\nAPP_PORT=11443\n",
         encoding="utf-8",
     )
     monkeypatch.setattr(check_config, "ENV_EXAMPLE_PATH", fake_example)

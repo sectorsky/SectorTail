@@ -5,8 +5,7 @@ JA: セキュリティ統制、権限検証、および不具合修正の自動�
 
 from __future__ import annotations
 
-import asyncio
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from fastapi import HTTPException
@@ -23,6 +22,7 @@ class DummyUser:
     EN: Mock user representation for authorization testing.
     JA: 認可テスト用のモックユーザー表現。
     """
+
     def __init__(self, username: str, role: str, user_id: str = "test-user-id"):
         self.id = user_id
         self.username = username

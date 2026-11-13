@@ -69,7 +69,8 @@ async def _get_self(db: AsyncSession, user_id: str) -> User:
 
 @me_router.patch("/me/language", response_model=UserOut)
 async def update_my_language(
-    *, body: dict,
+    *,
+    body: dict,
     db: DbSession,
     current_user: CurrentUser,
 ):
@@ -114,7 +115,8 @@ async def update_my_language(
 
 @me_router.get("/me/permission-grants")
 async def list_my_permission_grants(
-    *, db: DbSession,
+    *,
+    db: DbSession,
     current_user: CurrentUser,
 ):
     """
@@ -126,7 +128,8 @@ async def list_my_permission_grants(
 
 @me_router.get("/me/effective-permissions")
 async def get_my_effective_permissions(
-    *, db: DbSession,
+    *,
+    db: DbSession,
     current_user: CurrentUser,
 ):
     """
@@ -139,7 +142,8 @@ async def get_my_effective_permissions(
 
 @me_router.post("/me/password")
 async def change_my_password(
-    *, payload: PasswordChangeSelf,
+    *,
+    payload: PasswordChangeSelf,
     request: Request,
     db: DbSession,
     current_user: CurrentUser,
@@ -162,7 +166,8 @@ async def change_my_password(
 
 @me_router.get("/me/data-export")
 async def export_my_data(
-    *, request: Request,
+    *,
+    request: Request,
     db: DbSession,
     current_user: CurrentUser,
 ):

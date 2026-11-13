@@ -73,7 +73,8 @@ def _compute_sha512(filepath: str) -> str:
 
 @router.post("/{server_id}/mods/check_updates")
 async def check_server_mods_updates(
-    *, server_id: str,
+    *,
+    server_id: str,
     body: dict,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.file.read"))],
@@ -191,7 +192,8 @@ async def check_server_mods_updates(
 
 @router.post("/{server_id}/mods/update_install")
 async def update_server_mod(
-    *, server_id: str,
+    *,
+    server_id: str,
     body: dict,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.file.write"))],
@@ -262,7 +264,8 @@ async def update_server_mod(
 
 @router.post("/{server_id}/mods/install_modpack")
 async def install_server_modpack(
-    *, server_id: str,
+    *,
+    server_id: str,
     body: dict,
     background_tasks: BackgroundTasks,
     db: DbSession,
@@ -297,7 +300,8 @@ async def install_server_modpack(
 
 @router.post("/{server_id}/mods/rollback")
 async def rollback_server_mod(
-    *, server_id: str,
+    *,
+    server_id: str,
     body: dict,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.file.write"))],
@@ -360,7 +364,8 @@ async def rollback_server_mod(
 
 @router.get("/{server_id}/mods/config_candidates")
 async def get_config_candidates(
-    *, server_id: str,
+    *,
+    server_id: str,
     filename: Annotated[str, Query()] = ...,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.file.read"))],
@@ -400,7 +405,9 @@ async def get_config_candidates(
     if os.path.exists(config_dir):
         for entry in os.scandir(config_dir):
             ename = entry.name.lower()
-            if entry.is_file() and (ename.startswith(clean_name.lower()) or (len(prefix) >= 3 and ename.startswith(prefix))):
+            if entry.is_file() and (
+                ename.startswith(clean_name.lower()) or (len(prefix) >= 3 and ename.startswith(prefix))
+            ):
                 rel = os.path.relpath(entry.path, server.directory).replace("\\", "/")
                 candidates.append(rel)
 
@@ -408,7 +415,9 @@ async def get_config_candidates(
     if os.path.exists(plugins_dir):
         for entry in os.scandir(plugins_dir):
             ename = entry.name.lower()
-            if entry.is_dir() and (ename.startswith(clean_name.lower()) or (len(prefix) >= 3 and ename.startswith(prefix))):
+            if entry.is_dir() and (
+                ename.startswith(clean_name.lower()) or (len(prefix) >= 3 and ename.startswith(prefix))
+            ):
                 for sub_entry in os.scandir(entry.path):
                     if sub_entry.is_file() and sub_entry.name.lower() in ("config.yml", "config.json", "config.toml"):
                         rel = os.path.relpath(sub_entry.path, server.directory).replace("\\", "/")
@@ -419,7 +428,8 @@ async def get_config_candidates(
 
 @router.post("/{server_id}/mods/bulk_action")
 async def bulk_action_server_mods(
-    *, server_id: str,
+    *,
+    server_id: str,
     body: dict,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.file.write"))],

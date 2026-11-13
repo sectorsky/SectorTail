@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, Query
 from fastapi.responses import StreamingResponse
 from models import Notification, User
 from schemas import NotificationOut
+
 # EN: Resolve localized strings for CSV headers from data/lang/*.json dictionaries.
 # JA: data/lang/*.json 辞書からCSVヘッダーのローカライズ文言を解決する。
 from services.i18n_helper import translate
@@ -26,7 +27,8 @@ router = APIRouter()
 @router.get("", response_model=List[NotificationOut])
 @router.get("/", response_model=List[NotificationOut])
 async def list_notifications(
-    *, limit: Annotated[int, Query()] = 50,
+    *,
+    limit: Annotated[int, Query()] = 50,
     offset: Annotated[int, Query()] = 0,
     type: Optional[str] = None,
     status: Optional[str] = None,
@@ -100,7 +102,8 @@ async def list_notifications(
 
 
 @router.get("/export")
-async def export_notifications(*, 
+async def export_notifications(
+    *,
     # EN: Language code for localized CSV headers; falls back to user preference or system default.
     # JA: CSVヘッダーの言語コード（未指定時はユーザー言語設定またはシステム既定値にフォールバック）。
     lang: Annotated[Optional[str], Query()] = None,

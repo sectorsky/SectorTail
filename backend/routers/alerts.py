@@ -169,7 +169,8 @@ async def _incident_out(db: AsyncSession, inc: AlertIncident) -> AlertIncidentOu
 # ──────────────────────────────────────────────────────────────
 @router.get("/capabilities", response_model=AlertCapabilitiesOut)
 async def get_alert_capabilities(
-    *, current_user: Annotated[User, Depends(require_permission("menu.alerts.read"))],
+    *,
+    current_user: Annotated[User, Depends(require_permission("menu.alerts.read"))],
 ):
     return AlertCapabilitiesOut(channels=await alert_notify.available_channels())
 
@@ -179,7 +180,8 @@ async def get_alert_capabilities(
 # ──────────────────────────────────────────────────────────────
 @router.get("/rules", response_model=List[AlertRuleOut])
 async def list_rules(
-    *, server_id: Annotated[Optional[str], Query()] = None,
+    *,
+    server_id: Annotated[Optional[str], Query()] = None,
     db: DbSession,
     current_user: Annotated[User, Depends(require_permission("alert.rule.read"))],
 ):
@@ -201,7 +203,8 @@ async def list_rules(
 
 @router.post("/rules", response_model=AlertRuleOut, status_code=201)
 async def create_rule(
-    *, body: AlertRuleCreate,
+    *,
+    body: AlertRuleCreate,
     request: Request,
     db: DbSession,
     current_user: Annotated[User, Depends(require_permission("alert.rule.write"))],
@@ -255,7 +258,8 @@ async def create_rule(
 
 @router.patch("/rules/{rule_id}", response_model=AlertRuleOut)
 async def update_rule(
-    *, rule_id: str,
+    *,
+    rule_id: str,
     body: AlertRuleUpdate,
     request: Request,
     db: DbSession,
@@ -298,7 +302,8 @@ async def update_rule(
 
 @router.delete("/rules/{rule_id}")
 async def delete_rule(
-    *, rule_id: str,
+    *,
+    rule_id: str,
     request: Request,
     db: DbSession,
     current_user: Annotated[User, Depends(require_permission("alert.rule.write"))],
@@ -323,7 +328,8 @@ async def delete_rule(
 
 @router.post("/rules/{rule_id}/toggle", response_model=AlertRuleOut)
 async def toggle_rule(
-    *, rule_id: str,
+    *,
+    rule_id: str,
     request: Request,
     db: DbSession,
     current_user: Annotated[User, Depends(require_permission("alert.rule.write"))],
@@ -353,7 +359,8 @@ async def toggle_rule(
 # ──────────────────────────────────────────────────────────────
 @router.get("/incidents", response_model=AlertIncidentsResponse)
 async def list_incidents(
-    *, status: Annotated[Optional[str], Query()] = None,
+    *,
+    status: Annotated[Optional[str], Query()] = None,
     server_id: Annotated[Optional[str], Query()] = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
@@ -384,7 +391,8 @@ async def list_incidents(
 
 @router.get("/incidents/{incident_id}", response_model=AlertIncidentDetailOut)
 async def get_incident(
-    *, incident_id: str,
+    *,
+    incident_id: str,
     db: DbSession,
     current_user: Annotated[User, Depends(require_permission("alert.incident.read"))],
 ):
@@ -423,7 +431,8 @@ async def get_incident(
 
 @router.patch("/incidents/{incident_id}", response_model=AlertIncidentOut)
 async def update_incident(
-    *, incident_id: str,
+    *,
+    incident_id: str,
     body: AlertIncidentUpdateRequest,
     request: Request,
     db: DbSession,
@@ -499,7 +508,8 @@ async def update_incident(
 
 @router.post("/incidents/{incident_id}/execute")
 async def execute_incident_action(
-    *, incident_id: str,
+    *,
+    incident_id: str,
     body: AlertActionExecuteRequest,
     request: Request,
     db: DbSession,

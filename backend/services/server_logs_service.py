@@ -15,6 +15,7 @@ from typing import Any, Literal, Optional
 
 from core.logging import get_instance_log_path, get_logger
 from fastapi import HTTPException, status
+
 from services.minecraft import MinecraftManager
 
 logger = get_logger(__name__)
@@ -169,9 +170,7 @@ def _read_console_buffer_or_instance_log(server_id: str) -> tuple[list[str], str
     if proc and getattr(proc, "log_buffer", None):
         started_at = getattr(proc, "started_at", None)
         modified_iso = (
-            started_at.isoformat()
-            if isinstance(started_at, datetime)
-            else datetime.now(timezone.utc).isoformat()
+            started_at.isoformat() if isinstance(started_at, datetime) else datetime.now(timezone.utc).isoformat()
         )
         return list(proc.log_buffer), modified_iso
 

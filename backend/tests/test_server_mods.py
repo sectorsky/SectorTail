@@ -3,7 +3,6 @@ EN: Integration and unit tests for server mods and plugins lifecycle management.
 JA: サーバーModおよびプラグインのライフサイクル管理の統合・単体テスト。
 """
 
-
 from pathlib import Path
 
 import pytest

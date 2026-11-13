@@ -93,9 +93,7 @@ _RE_URL_QUERY = re.compile(
     re.IGNORECASE,
 )
 # 7) URL 内の Basic 認証情報 (scheme://user:pass@host)
-_RE_URL_USERINFO = re.compile(
-    r"\b([a-zA-Z][a-zA-Z0-9+.-]*://[^/\s:@\"']+:)(?!\*\*\*MASKED\*\*\*)([^@\s/\"']+)(@)"
-)
+_RE_URL_USERINFO = re.compile(r"\b([a-zA-Z][a-zA-Z0-9+.-]*://[^/\s:@\"']+:)(?!\*\*\*MASKED\*\*\*)([^@\s/\"']+)(@)")
 # 8) 平文 key=value / key: value (クォート付き値)
 _RE_KV_QUOTED = re.compile(
     rf'\b([A-Za-z0-9_.-]*?{_SENSITIVE_KEY_FRAGMENT}[A-Za-z0-9_.-]*?\s*[:=]\s*)(["\'])(?!\*\*\*MASKED\*\*\*\2)(?:\\.|(?!\2).)+\2',
@@ -385,9 +383,7 @@ def archive_and_cleanup_logs(
     """
     base_dir = _resolve_base_log_dir(log_dir)
     effective_retention = (
-        _config_mod.settings.LOG_RETENTION_DAYS
-        if retention_days is None
-        else max(0, int(retention_days))
+        _config_mod.settings.LOG_RETENTION_DAYS if retention_days is None else max(0, int(retention_days))
     )
     resolved_today_str = today_str or datetime.now().strftime("%Y-%m-%d")
     try:
@@ -815,9 +811,7 @@ def setup_logging(
             today_str=today_str,
         )
     except OSError as exc:
-        logging.getLogger("app.logging").warning(
-            "Log directory initialization warning for %s: %s", resolved_dir, exc
-        )
+        logging.getLogger("app.logging").warning("Log directory initialization warning for %s: %s", resolved_dir, exc)
 
     backup_count = max(retention_days * 3, 20) if retention_days > 0 else 20
     for category_key, subdir, prefix, delay_open in CATEGORY_FILE_SPECS:

@@ -214,7 +214,8 @@ async def console_ws(server_id: str, websocket: WebSocket, token: str = ""):
 
 @router.post("/{server_id}/command")
 async def send_command(
-    *, server_id: str,
+    *,
+    server_id: str,
     payload: ConsoleCommand,
     current_user: Annotated[User, Depends(require_server_permission(CONSOLE_WRITE))],
 ):
@@ -231,7 +232,8 @@ async def send_command(
 
 @router.get("/{server_id}/logs")
 async def get_logs(
-    *, server_id: str,
+    *,
+    server_id: str,
     lines: int = 200,
     current_user: Annotated[User, Depends(require_server_permission(CONSOLE_READ))],
 ):
@@ -264,7 +266,8 @@ async def get_logs(
 
 @router.delete("/{server_id}/logs")
 async def clear_logs(
-    *, server_id: str,
+    *,
+    server_id: str,
     current_user: Annotated[User, Depends(require_server_permission(CONSOLE_WRITE))],
 ):
     """
@@ -279,7 +282,8 @@ async def clear_logs(
 
 @router.get("/{server_id}/logs/files")
 async def get_server_log_files(
-    *, server_id: str,
+    *,
+    server_id: str,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission(CONSOLE_READ))],
 ):
@@ -293,7 +297,8 @@ async def get_server_log_files(
 
 @router.get("/{server_id}/logs/content")
 async def get_server_log_content(
-    *, server_id: str,
+    *,
+    server_id: str,
     log_id: Annotated[str, Query(min_length=1, max_length=255)],
     tail_lines: Annotated[Optional[int], Query(ge=1, le=MAX_READ_LINES)] = DEFAULT_TAIL_LINES,
     db: DbSession,
@@ -309,7 +314,8 @@ async def get_server_log_content(
 
 @router.get("/{server_id}/logs/download")
 async def download_server_log_file(
-    *, server_id: str,
+    *,
+    server_id: str,
     log_id: Annotated[str, Query(min_length=1, max_length=255)],
     decompress: Annotated[bool, Query()] = True,
     db: DbSession,

@@ -16,6 +16,7 @@ Validation items / 検証項目:
   4. Application naming consistency.
      - Ensure legacy spelling 'Sector-Tail' is not present in configuration files.
 """
+
 from __future__ import annotations
 
 import re
@@ -139,9 +140,7 @@ def check_configuration() -> list[str]:
         if field_name == "APP_NAME":
             continue
         if field_name not in all_example_keys:
-            errors.append(
-                f"[Missing in .env.example] Settings field '{field_name}' is not documented in .env.example."
-            )
+            errors.append(f"[Missing in .env.example] Settings field '{field_name}' is not documented in .env.example.")
 
     # EN: 5. Verify that all .env.example entries map to valid backend Settings or known frontend variables.
     # JA: 5. .env.example に記載された設定が Settings または Frontend 既知環境変数に存在するか検証。
@@ -158,17 +157,14 @@ def check_configuration() -> list[str]:
         if key.startswith("NEXT_PUBLIC_"):
             upper_key = key.upper()
             if any(pat in upper_key for pat in SUSPICIOUS_PUBLIC_PATTERNS):
-                errors.append(
-                    f"[Security Risk] Sensitive keyword found in public environment variable '{key}'."
-                )
+                errors.append(f"[Security Risk] Sensitive keyword found in public environment variable '{key}'.")
 
     # EN: 7. Verify uniform product naming (ensure legacy hyphenated spelling is eliminated).
     # JA: 7. アプリ名称統一検証 (.env.example に Sector-Tail 表記が残存していないこと)。
     example_text = ENV_EXAMPLE_PATH.read_text(encoding="utf-8-sig")
     if "Sector-Tail" in example_text:
         errors.append(
-            "[Naming violation] Found legacy 'Sector-Tail' spelling in .env.example. "
-            "Must be unified to 'SectorTail'."
+            "[Naming violation] Found legacy 'Sector-Tail' spelling in .env.example. Must be unified to 'SectorTail'."
         )
 
     return errors

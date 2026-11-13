@@ -31,9 +31,7 @@ logger = get_logger("app.admin_logs")
 audit_logger = get_logger("audit.operations")
 
 _ACTIVE_SUBDIRS: tuple[str, ...] = ("app", "client", "tasks", "audit", "instances", "server")
-_RE_ALLOWED_ACTIVE_LOG = re.compile(
-    r"^(?:app|client|tasks|audit|instances|server)/[A-Za-z0-9_.-]+\.log(?:\.\d+)?$"
-)
+_RE_ALLOWED_ACTIVE_LOG = re.compile(r"^(?:app|client|tasks|audit|instances|server)/[A-Za-z0-9_.-]+\.log(?:\.\d+)?$")
 _RE_ALLOWED_ARCHIVE_ZIP = re.compile(r"^archive/\d{4}-\d{2}/[A-Za-z0-9_.-]+\.zip$")
 _RE_SAFE_LEAF_NAME = re.compile(r"^[A-Za-z0-9_.-]+\.log(?:\.\d+)?$")
 _RE_SAFE_ZIP_LEAF_NAME = re.compile(r"^[A-Za-z0-9_.-]+\.zip$")
@@ -90,10 +88,7 @@ def resolve_safe_log_path(log_dir: Path, filename: str) -> Path:
             detail="Path traversal or invalid characters detected",
         )
 
-    if not (
-        _RE_ALLOWED_ACTIVE_LOG.fullmatch(filename)
-        or _RE_ALLOWED_ARCHIVE_ZIP.fullmatch(filename)
-    ):
+    if not (_RE_ALLOWED_ACTIVE_LOG.fullmatch(filename) or _RE_ALLOWED_ARCHIVE_ZIP.fullmatch(filename)):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Disallowed log filename",
@@ -314,11 +309,7 @@ async def download_admin_logs(
             if default_app_log.is_file() and not default_app_log.is_symlink():
                 target_files = [default_app_log.resolve()]
             else:
-                candidates = [
-                    p
-                    for p in _collect_safe_log_files(log_dir, max_files=20)
-                    if p.parent.name == "app"
-                ]
+                candidates = [p for p in _collect_safe_log_files(log_dir, max_files=20) if p.parent.name == "app"]
                 if not candidates:
                     raise HTTPException(
                         status_code=status.HTTP_404_NOT_FOUND,

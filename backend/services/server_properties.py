@@ -8,7 +8,7 @@ from __future__ import annotations
 import logging
 import os
 import secrets
-from typing import Dict, Optional, Tuple
+from typing import Any, Dict, Optional, Tuple
 
 from core.crypto import decrypt_str, encrypt_str
 
@@ -722,4 +722,3 @@ def save_categorized_properties(server, updates: dict[str, Any]) -> dict:
             pass
 
     return read_categorized_properties(server)
-

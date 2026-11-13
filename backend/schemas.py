@@ -24,6 +24,7 @@ class LoginRequest(BaseModel):
     EN: User login credentials payload.
     JA: ユーザーログイン認証情報のペイロード。
     """
+
     username: str
 
 
@@ -32,6 +33,7 @@ class TokenResponse(BaseModel):
     EN: Authentication response containing the JWT bearer access token.
     JA: JWT Bearerアクセストークンを含む認証レスポンス。
     """
+
     access_token: str
     token_type: str = "bearer"
 
@@ -41,6 +43,7 @@ class UserCreate(BaseModel):
     EN: Request payload for creating a new user account.
     JA: 新規ユーザーアカウントを作成するためのリクエストペイロード。
     """
+
     username: str = Field(..., min_length=3, max_length=64)
     password: str = Field(..., min_length=1, max_length=128)
     display_name: str = ""
@@ -61,6 +64,7 @@ class UserUpdate(BaseModel):
     EN: Request payload for updating existing user profile details.
     JA: 既存ユーザーのプロファイル情報を更新するためのリクエストペイロード。
     """
+
     display_name: Optional[str] = None
     role: Optional[str] = None
     is_active: Optional[bool] = None
@@ -90,6 +94,7 @@ class UserOut(BaseModel):
     EN: Detailed user response payload with role and permission information.
     JA: ロールおよび権限情報を含むユーザー詳細レスポンスペイロード。
     """
+
     model_config = ConfigDict(from_attributes=True)
     id: str
     username: str
@@ -168,6 +173,7 @@ class RoleServerScopeOut(RoleServerScopeSet):
     EN: Response payload representing server scope assignments for a role.
     JA: ロールに割り当てられたサーバースコープ設定を表すレスポンスペイロード。
     """
+
     role_id: str
 
 
@@ -292,6 +298,7 @@ class ServerCreate(BaseModel):
     EN: Request payload for creating and configuring a new Minecraft server instance.
     JA: 新規Minecraftサーバーインスタンスを作成・設定するためのリクエストペイロード。
     """
+
     name: str = Field(..., min_length=1, max_length=128)
     display_name: str = ""
     server_type: str = "vanilla"
@@ -336,6 +343,7 @@ class ServerUpdate(BaseModel):
     EN: Request payload for updating server instance configurations and parameters.
     JA: サーバーインスタンスの設定および起動パラメータを更新するためのリクエストペイロード。
     """
+
     display_name: Optional[str] = None
     server_type: Optional[str] = None
     mc_version: Optional[str] = None
@@ -372,6 +380,7 @@ class ServerOut(BaseModel):
     EN: Detailed response payload representing a Minecraft server instance.
     JA: Minecraftサーバーインスタンスの構成および実行状態を表す詳細レスポンスペイロード。
     """
+
     model_config = ConfigDict(from_attributes=True)
     id: str
     name: str
@@ -435,6 +444,7 @@ class ServerCloneRequest(BaseModel):
     EN: Request payload for duplicating an existing Minecraft server instance.
     JA: 既存の Minecraft サーバーインスタンスを複製するためのリクエストペイロード。
     """
+
     new_name: str = Field(..., min_length=1, max_length=128)
     port_mode: Literal["inherit", "auto", "manual"] = "auto"
     manual_port: Optional[int] = Field(default=None, ge=1, le=65535)
@@ -451,6 +461,7 @@ class LaunchPreviewRequest(BaseModel):
     EN: Request payload for previewing server startup command line arguments.
     JA: サーバー起動コマンドライン引数をプレビューするためのリクエストペイロード。
     """
+
     server_type: str = "vanilla"
     launch_file: str = ""
     jar_file: str = ""
@@ -466,6 +477,7 @@ class LaunchPreviewOut(BaseModel):
     EN: Response payload containing parsed startup command arguments and edition metadata.
     JA: 解析済み起動コマンド引数およびエディション情報を含むレスポンスペイロード。
     """
+
     argv: List[str]
     command: str
     edition: str
@@ -477,6 +489,7 @@ class DownloadPreviewRequest(BaseModel):
     EN: Request payload for resolving server software download URLs and versions.
     JA: サーバーソフトウェアのダウンロードURLおよびバージョンを解決するためのリクエストペイロード。
     """
+
     server_type: str
     version: str = ""
     mc_version: Optional[str] = None
@@ -496,6 +509,7 @@ class DownloadPreviewOut(BaseModel):
     EN: Response payload containing the resolved server software download URL.
     JA: 解決されたサーバーソフトウェアのダウンロードURL情報を含むレスポンスペイロード。
     """
+
     server_type: str
     category: str
     version: str
@@ -508,6 +522,7 @@ class ServerTypeMetadataOut(BaseModel):
     EN: Metadata payload describing a supported server software type.
     JA: サポート対象のサーバーソフトウェア種別を表すメタデータペイロード。
     """
+
     server_type: str
     category: str
     label: str
@@ -518,6 +533,7 @@ class ServerTypesCatalogOut(BaseModel):
     EN: Catalog response grouping supported server software types by category.
     JA: カテゴリ別に分類されたサポート対象サーバー種別のカタログレスポンス。
     """
+
     categories: List[str]
     by_category: Dict[str, List[str]]
     category_map: Dict[str, str]
@@ -529,6 +545,7 @@ class ServerTagCreate(BaseModel):
     EN: Request payload for assigning a new tag to a server instance.
     JA: サーバーインスタンスにタグを付与・登録するためのリクエストペイロード。
     """
+
     name: str = Field(..., min_length=1, max_length=64)
 
 
@@ -537,6 +554,7 @@ class ServerTagUpdate(BaseModel):
     EN: Request payload for modifying an existing server tag name.
     JA: 既存のサーバータグ名を変更するためのリクエストペイロード。
     """
+
     name: str = Field(..., min_length=1, max_length=64)
 
 
@@ -545,6 +563,7 @@ class ServerTagOut(BaseModel):
     EN: Response payload representing a server instance tag.
     JA: サーバーインスタンスに紐づくタグ情報を表すレスポンスペイロード。
     """
+
     model_config = ConfigDict(from_attributes=True)
     id: str
     server_id: str
@@ -562,6 +581,7 @@ class ConsoleCommand(BaseModel):
     EN: Request payload for executing a console command on a running server.
     JA: 稼働中サーバーに対してコンソールコマンドを実行するためのリクエストペイロード。
     """
+
     command: str
 
 
@@ -570,6 +590,7 @@ class BackupCreate(BaseModel):
     EN: Request payload for triggering a manual backup creation.
     JA: 手動バックアップの作成を実行するためのリクエストペイロード。
     """
+
     name: str = ""
 
 
@@ -578,6 +599,7 @@ class BackupOut(BaseModel):
     EN: Response payload representing a completed or ongoing backup archive.
     JA: バックアップアーカイブの状態およびメタデータを表すレスポンスペイロード。
     """
+
     model_config = ConfigDict(from_attributes=True)
     id: str
     server_id: str
@@ -603,6 +625,7 @@ class BackupProfileCreate(BaseModel):
     EN: Request payload for creating a backup profile configuration.
     JA: バックアッププロファイル設定を作成するためのリクエストペイロード。
     """
+
     name: str
     target_include: str = "[]"
     target_exclude: str = "[]"
@@ -627,6 +650,7 @@ class BackupProfileOut(BackupProfileCreate):
     EN: Response payload representing a stored backup profile configuration.
     JA: 保存されたバックアッププロファイル設定を表すレスポンスペイロード。
     """
+
     model_config = ConfigDict(from_attributes=True)
     id: str
     server_id: str
@@ -642,6 +666,7 @@ class SchedulerProfileCreate(BaseModel):
     EN: Request payload for creating a recurring scheduled task profile.
     JA: 定期実行スケジュールプロファイルを作成するためのリクエストペイロード。
     """
+
     name: str
     trigger_type: str = "cron"
     trigger_config: str = "{}"
@@ -654,6 +679,7 @@ class SchedulerProfileOut(SchedulerProfileCreate):
     EN: Response payload representing a scheduled task profile and execution status.
     JA: スケジュールタスクプロファイルおよび最終実行状態を表すレスポンスペイロード。
     """
+
     model_config = ConfigDict(from_attributes=True)
     id: str
     server_id: Optional[str]
@@ -674,6 +700,7 @@ class SchedulerCronPreviewRequest(BaseModel):
     EN: Request payload for previewing upcoming run times from a cron expression.
     JA: Cron式から次回以降の実行予定時刻をプレビューするためのリクエストペイロード。
     """
+
     cron: Optional[str] = None
     seconds: Optional[str] = "0"
     year: Optional[str] = "*"
@@ -687,6 +714,7 @@ class SchedulerProfilePreviewRequest(BaseModel):
     EN: Request payload for previewing trigger execution timings for a scheduler profile.
     JA: スケジューラプロファイルのトリガー実行タイミングをプレビューするためのリクエストペイロード。
     """
+
     trigger_type: Optional[str] = "composite"
     trigger_config: str = "{}"
     server_id: Optional[str] = None
@@ -698,6 +726,7 @@ class SchedulerExternalEvent(BaseModel):
     EN: Payload representing an external trigger event dispatched to the scheduler.
     JA: スケジューラに対してディスパッチされる外部トリガーイベントのペイロード。
     """
+
     kind: str
     value: Optional[Any] = None
     server_id: Optional[str] = None
@@ -709,6 +738,7 @@ class NotificationOut(BaseModel):
     EN: Response payload representing an asynchronous system notification or task progress.
     JA: 非同期システム通知またはタスク進捗状況を表すレスポンスペイロード。
     """
+
     model_config = ConfigDict(from_attributes=True)
     id: str
     user_id: Optional[str]
@@ -737,6 +767,7 @@ class TaskCreate(BaseModel):
     EN: Request payload for registering a background recurring task.
     JA: バックグラウンド定期実行タスクを登録するためのリクエストペイロード。
     """
+
     server_id: Optional[str] = None
     name: str
     task_type: str
@@ -750,6 +781,7 @@ class TaskOut(BaseModel):
     EN: Response payload representing a background task configuration and last run time.
     JA: バックグラウンドタスクの設定および最終実行時刻を表すレスポンスペイロード。
     """
+
     model_config = ConfigDict(from_attributes=True)
     id: str
     server_id: Optional[str]
@@ -1000,6 +1032,7 @@ class PlayerAnalysisOut(BaseModel):
     EN: Privacy-preserving player analytics response aggregated via salted hashes without storing plaintext identifiers.
     JA: 個人識別子を平文保存せずソルト付きハッシュで集計するプライバシー配慮型プレイヤー分析レスポンス。
     """
+
     model_config = ConfigDict(from_attributes=True)
     server_id: str
     since: datetime
@@ -1042,6 +1075,7 @@ class PlayerDetailSettingsIn(BaseModel):
     EN: Request payload for enabling or disabling detailed privacy-aware player analytics.
     JA: プライバシー配慮型プレイヤー詳細分析の有効/無効を設定するリクエストペイロード。
     """
+
     enabled: bool
 
 
@@ -1050,6 +1084,7 @@ class PlayerDetailSettingsOut(BaseModel):
     EN: Configuration status response for privacy-preserving player detailed analytics.
     JA: プライバシー配慮型プレイヤー詳細分析の設定状態を表すレスポンス。
     """
+
     enabled: bool
     retention_days: int
     salt_rotated_at: Optional[str] = None
@@ -1060,6 +1095,7 @@ class OrgSummaryItemOut(BaseModel):
     EN: Organization-level summary row item representing high-level server state and resource usage.
     JA: 組織全体サマリー向けのサーバー状態およびリソース使用状況アイテム。
     """
+
     server_id: str
     name: str
     display_name: str
@@ -1076,6 +1112,7 @@ class OrgSummaryOut(BaseModel):
     EN: Organization-level aggregate response summarizing status across all accessible servers.
     JA: アクセス可能な全サーバーの状態およびリソースを一括集計した組織サマリーレスポンス。
     """
+
     generated_at: str
     server_count: int
     running_count: int
@@ -1165,6 +1202,7 @@ class AuditLogOut(BaseModel):
     EN: Response payload representing an administrative audit log entry.
     JA: 管理操作の監査ログエントリを表すレスポンスペイロード。
     """
+
     model_config = ConfigDict(from_attributes=True)
     id: int
     user_id: Optional[str]
@@ -1230,6 +1268,7 @@ class DiscordCredentialSetCreate(BaseModel):
     EN: Request payload for creating a Discord credential set (bot token or webhook URL).
     JA: Discord資格情報セット (BotトークンまたはWebhook URL) を作成するためのリクエストペイロード。
     """
+
     name: str = Field(..., min_length=1, max_length=128)
     kind: str = Field(..., pattern=r"^(webhook|bot)$")
     scope: str = Field("global", pattern=r"^(global|server)$")
@@ -1245,6 +1284,7 @@ class DiscordCredentialSetUpdate(BaseModel):
     EN: Request payload for modifying an existing Discord credential set.
     JA: 既存のDiscord資格情報セットを更新するためのリクエストペイロード。
     """
+
     name: Optional[str] = None
     description: Optional[str] = None
     default_channel_id: Optional[str] = None
@@ -1257,6 +1297,7 @@ class DiscordCredentialSetInherit(BaseModel):
     EN: Request payload for inheriting or cloning a Discord credential set for a specific server.
     JA: 特定サーバー用にDiscord資格情報セットを継承・複製するためのリクエストペイロード。
     """
+
     new_name: str = Field(..., min_length=1, max_length=128)
     new_secret_value: str = Field(..., min_length=1)
     description: Optional[str] = None
@@ -1271,6 +1312,7 @@ class DiscordCredentialSetOut(BaseModel):
     EN: Response payload representing Discord credential metadata without exposing raw secrets.
     JA: 生のシークレットを露出させずにメタデータを表すDiscord資格情報レスポンスペイロード。
     """
+
     model_config = ConfigDict(from_attributes=True)
     id: str
     name: str
@@ -1287,6 +1329,7 @@ class DiscordCredentialSetOut(BaseModel):
 
 
 # ────────────────────────────────────────────────────────────
+
 
 # ────────────────────────────────────────────────────────────
 # EN: User permission grant schemas.
@@ -1714,6 +1757,7 @@ class AlertRuleOut(BaseModel):
     EN: Response payload representing an active alert rule configuration.
     JA: 有効なアラートルール設定を表すレスポンスペイロード。
     """
+
     model_config = ConfigDict(from_attributes=True)
     id: str
     server_id: Optional[str] = None
@@ -1746,6 +1790,7 @@ class AlertIncidentOut(BaseModel):
     EN: Response payload representing a triggered alert incident and its lifecycle state.
     JA: 発火したアラートインシデントおよびそのライフサイクル状態を表すレスポンス。
     """
+
     model_config = ConfigDict(from_attributes=True)
     id: str
     rule_id: Optional[str] = None
@@ -1779,6 +1824,7 @@ class AlertIncidentsResponse(BaseModel):
     EN: Paginated list response for querying alert incidents.
     JA: アラートインシデントの一覧および総件数を表すレスポンス。
     """
+
     incidents: List[AlertIncidentOut] = []
     total: int = 0
 
@@ -1799,6 +1845,7 @@ class AlertIncidentEntryOut(BaseModel):
     EN: Response payload representing a timeline or comment entry on an alert incident.
     JA: アラートインシデントのタイムラインまたはコメント履歴を表すレスポンスペイロード。
     """
+
     model_config = ConfigDict(from_attributes=True)
     id: str
     incident_id: str
@@ -1818,6 +1865,7 @@ class AlertIncidentDetailOut(BaseModel):
     EN: Response payload containing full details and timeline entries for an alert incident.
     JA: アラートインシデントの詳細情報およびタイムライン履歴を含むレスポンスペイロード。
     """
+
     incident: AlertIncidentOut
     entries: List[AlertIncidentEntryOut] = []
 
@@ -1845,6 +1893,7 @@ class MetricEventOut(BaseModel):
     EN: Response payload representing a metric annotation or server configuration change event.
     JA: 指標グラフ上の注記またはサーバー構成変更イベントを表すレスポンスペイロード。
     """
+
     id: str
     server_id: Optional[str] = None
     event_type: str
@@ -1862,6 +1911,7 @@ class MetricsEventsResponse(BaseModel):
     EN: Response payload listing metric annotation events within a specified time range.
     JA: 指定期間内における指標注記イベント一覧を返却するレスポンスペイロード。
     """
+
     server_id: str
     since: Optional[str] = None
     until: Optional[str] = None
@@ -2035,6 +2085,7 @@ class SavedViewOut(BaseModel):
     EN: Response payload representing a saved metrics dashboard view configuration.
     JA: 保存されたメトリクスダッシュボード表示設定を表すレスポンスペイロード。
     """
+
     model_config = ConfigDict(from_attributes=True)
     id: str
     owner_id: str
@@ -2060,6 +2111,7 @@ class AnomalyBandPointOut(BaseModel):
     EN: Time point within a Bollinger Band anomaly detection envelope.
     JA: ボリンジャーバンド異常検知エンベロープにおける時系列データ点。
     """
+
     epoch: float
     value: Optional[float] = None
     upper: Optional[float] = None
@@ -2073,6 +2125,7 @@ class AnomalyEventOut(BaseModel):
     EN: Detected statistical anomaly event with deviation score and classification.
     JA: 偏差スコアおよび分類種別を含む検出された統計的異常イベント。
     """
+
     epoch: float
     type: str
     value: float
@@ -2086,6 +2139,7 @@ class AnomalyDetectionResponseOut(BaseModel):
     EN: Response payload containing statistical anomaly detection bands and detected events.
     JA: 統計的異常検知バンドおよび検出された異常イベントを含むレスポンスペイロード。
     """
+
     server_id: str
     metric: str
     sensitivity: str
@@ -2230,6 +2284,7 @@ class ServerPropertiesResponse(BaseModel):
     EN: Categorized server.properties response payload with edition schema metadata.
     JA: エディション別スキーマメタデータを含む分類済み server.properties レスポンス。
     """
+
     edition: str
     server_type: str
     has_game_properties: bool
@@ -2246,6 +2301,7 @@ class ServerPropertiesUpdate(BaseModel):
     EN: Request payload for updating server.properties key-value pairs.
     JA: server.properties のキー・値ペアを更新するためのリクエストペイロード。
     """
+
     properties: Dict[str, Any] = Field(default_factory=dict)
     updates: Dict[str, Any] = Field(default_factory=dict)
 
@@ -2255,6 +2311,7 @@ class DimensionInfoOut(BaseModel):
     EN: Details of a single Minecraft world dimension.
     JA: 単一の Minecraft ワールドディメンション詳細情報。
     """
+
     id: str
     name: str
     path: str
@@ -2269,6 +2326,7 @@ class ServerWorldInfoOut(BaseModel):
     EN: Server world configuration, seed, and dimensions response payload.
     JA: サーバーワールド構成、シード値、およびディメンション一覧レスポンス。
     """
+
     has_worlds: bool
     is_proxy: bool
     level_name: str
@@ -2282,6 +2340,7 @@ class DimensionResetRequest(BaseModel):
     EN: Request payload to wipe and reset a specified dimension (overworld, nether, or the_end).
     JA: 対象ディメンション（overworld, nether, the_end）を初期化するためのリクエストペイロード。
     """
+
     dimension_id: str
 
 
@@ -2290,6 +2349,7 @@ class ServerUpgradeRequest(BaseModel):
     EN: Request payload for in-place Minecraft version or server core upgrade.
     JA: 既存データ保持インプレース・バージョンまたはサーバーコア更新リクエストペイロード。
     """
+
     target_version: str
     target_type: Optional[str] = None
     target_server_type: Optional[str] = None
@@ -2313,6 +2373,7 @@ class ServerResourceLimitsUpdate(BaseModel):
     EN: Request payload for process-level physical memory and CPU quota limits.
     JA: プロセス単位の物理メモリ上限および CPU クォータ設定更新リクエストペイロード。
     """
+
     memory_max_mb: Optional[int] = Field(default=None, ge=128, le=1048576)
     cpu_quota_percent: Optional[int] = Field(default=None, ge=10, le=1600)
 
@@ -2322,6 +2383,7 @@ class PlayerSummaryOut(BaseModel):
     EN: Summary item representing a player who has joined the server with online status and metrics.
     JA: オンライン状態および統計情報を含むプレイヤー一覧アイテム。
     """
+
     uuid: str
     name: str
     is_online: bool
@@ -2330,15 +2392,51 @@ class PlayerSummaryOut(BaseModel):
     has_data: bool
 
 
+class ItemEnchantmentOut(BaseModel):
+    """
+    EN: Enchantment metadata representing identifier, power level, and resolved display name.
+    JA: 識別子、レベル、および解決された表示名を含むエンチャント情報。
+    """
+
+    id: str
+    level: int = 1
+    display_name: str = ""
+
+
 class ItemSummaryOut(BaseModel):
     """
-    EN: Parsed item stack representation with slot, identifier, count, and display name.
-    JA: スロット番号、アイテムID、個数、表示名を含むアイテムスタック表現。
+    EN: Parsed item stack representation with slot, identifier, count, display name, and rich metadata.
+    JA: スロット番号、アイテムID、個数、表示名、および詳細メタデータを含むアイテムスタック表現。
     """
+
     slot: int
     id: str
-    count: int
+    item_id: str = ""
+    raw_id: str = ""
+    count: int = 1
     display_name: str = ""
+    custom_name: Optional[str] = None
+    lore: List[str] = Field(default_factory=list)
+    enchantments: List[ItemEnchantmentOut] = Field(default_factory=list)
+    has_glint: bool = False
+    tint_color: Optional[str] = None
+    damage: Optional[int] = None
+    max_damage: Optional[int] = None
+    sub_type_key: Optional[str] = None
+    icon_url: Optional[str] = None
+    render_hash: str = ""
+
+    @model_validator(mode="before")
+    @classmethod
+    def populate_fallback_ids(cls, values: Any) -> Any:
+        if isinstance(values, dict):
+            item_id = values.get("item_id") or values.get("id") or "minecraft:air"
+            raw_id = values.get("raw_id") or values.get("id") or item_id
+            values["item_id"] = item_id
+            values["raw_id"] = raw_id
+            if not values.get("id"):
+                values["id"] = item_id
+        return values
 
 
 class InventoryCategorizedOut(BaseModel):
@@ -2346,6 +2444,7 @@ class InventoryCategorizedOut(BaseModel):
     EN: Player inventory categorized into hotbar, main, armor, offhand, and dynamic mod slots.
     JA: ホットバー、メイン、防具、オフハンド、および動的 MOD スロットへ分類されたインベントリ。
     """
+
     hotbar: List[ItemSummaryOut] = Field(default_factory=list)
     main: List[ItemSummaryOut] = Field(default_factory=list)
     armor: Dict[str, Optional[ItemSummaryOut]] = Field(default_factory=dict)
@@ -2358,6 +2457,7 @@ class PlayerDetailOut(BaseModel):
     EN: Complete player state including health, food, XP, coordinates, inventory, and ender chest.
     JA: 体力、満腹度、経験値、座標、インベントリ、エンダーチェストを含むプレイヤー詳細状態。
     """
+
     uuid: str
     name: str
     is_online: bool
@@ -2371,4 +2471,3 @@ class PlayerDetailOut(BaseModel):
     inventory: InventoryCategorizedOut
     ender_chest: List[ItemSummaryOut] = Field(default_factory=list)
     stats: Dict[str, Any] = Field(default_factory=dict)
-

@@ -10,6 +10,7 @@ import shutil
 from typing import Any, Dict, Optional, Set
 
 from core.logging import get_logger
+
 from services.server_download import _download_jar_for_server
 
 logger = get_logger(__name__)
@@ -66,9 +67,7 @@ async def upgrade_server_version(
     new_type = (target_type or current_type).lower()
 
     if not check_upgrade_compatibility(current_type, new_type):
-        raise ValueError(
-            f"Cross-architecture core upgrade from '{current_type}' to '{new_type}' is not supported"
-        )
+        raise ValueError(f"Cross-architecture core upgrade from '{current_type}' to '{new_type}' is not supported")
 
     server_dir = getattr(server, "directory", "") or ""
     current_jar = getattr(server, "jar_file", "server.jar") or "server.jar"
@@ -86,7 +85,12 @@ async def upgrade_server_version(
 
     # EN: Derive appropriate jar filename for new version and core family.
     # JA: 更新先バージョンおよびコアファミリに応じた適切な JAR ファイル名を算出。
-    if current_jar and current_jar.lower() == "server.jar" and not target_build and new_type not in {"neoforge", "forge"}:
+    if (
+        current_jar
+        and current_jar.lower() == "server.jar"
+        and not target_build
+        and new_type not in {"neoforge", "forge"}
+    ):
         jar_filename = "server.jar"
     elif new_type == "neoforge" and neoforge_version:
         jar_filename = f"neoforge-{neoforge_version}-installer.jar"

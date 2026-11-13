@@ -77,9 +77,7 @@ async def test_stop_command_selection():
     geyser_proc.send_command.assert_awaited_once_with("stop")
 
     # 6. BedrockConnect -> stop
-    bc_proc = MinecraftProcess(
-        "srv-bc", "/tmp", "bc.jar", "java", "1G", "2G", "", server_type="bedrock_connect"
-    )
+    bc_proc = MinecraftProcess("srv-bc", "/tmp", "bc.jar", "java", "1G", "2G", "", server_type="bedrock_connect")
     bc_proc.status = "running"
     bc_proc.send_command = AsyncMock()
     bc_proc.process = MagicMock()
@@ -88,9 +86,7 @@ async def test_stop_command_selection():
     bc_proc.send_command.assert_awaited_once_with("stop")
 
     # 7. ViaProxy -> stop
-    vp_proc = MinecraftProcess(
-        "srv-vp", "/tmp", "viaproxy.jar", "java", "1G", "2G", "", server_type="viaproxy"
-    )
+    vp_proc = MinecraftProcess("srv-vp", "/tmp", "viaproxy.jar", "java", "1G", "2G", "", server_type="viaproxy")
     vp_proc.status = "running"
     vp_proc.send_command = AsyncMock()
     vp_proc.process = MagicMock()
@@ -99,9 +95,7 @@ async def test_stop_command_selection():
     vp_proc.send_command.assert_awaited_once_with("stop")
 
     # 8. Vanilla / Paper / Youer -> stop
-    paper_proc = MinecraftProcess(
-        "srv-paper", "/tmp", "paper.jar", "java", "1G", "2G", "", server_type="paper"
-    )
+    paper_proc = MinecraftProcess("srv-paper", "/tmp", "paper.jar", "java", "1G", "2G", "", server_type="paper")
     paper_proc.status = "running"
     paper_proc.send_command = AsyncMock()
     paper_proc.process = MagicMock()
@@ -117,9 +111,7 @@ async def test_aux_server_sigterm_graceful_stop():
     JA: 補助サーバーがコンソールコマンドで終了しない場合にSIGTERMによる正常停止へフォールバックすることを検証する。
     """
     for stype in ("bedrock_connect", "mc_xbox_broadcast", "viaproxy"):
-        proc = MinecraftProcess(
-            f"srv-{stype}", "/tmp", "server.jar", "java", "1G", "2G", "", server_type=stype
-        )
+        proc = MinecraftProcess(f"srv-{stype}", "/tmp", "server.jar", "java", "1G", "2G", "", server_type=stype)
         proc.status = "running"
         proc.send_command = AsyncMock()
         mock_subproc = MagicMock()
@@ -238,9 +230,7 @@ async def test_proxy_and_aux_freeze_world_writes_skipped():
         "viaproxy",
     )
     for stype in proxy_types:
-        proc = MinecraftProcess(
-            f"srv-{stype}", "/tmp", "server.jar", "java", "1G", "2G", "", server_type=stype
-        )
+        proc = MinecraftProcess(f"srv-{stype}", "/tmp", "server.jar", "java", "1G", "2G", "", server_type=stype)
         proc.status = "running"
         proc.send_command = AsyncMock()
         proc.process = MagicMock()
@@ -394,5 +384,3 @@ async def test_active_port_conflict_guard_on_startup(tmp_path):
     finally:
         MinecraftManager.remove("srv-a")
         MinecraftManager.remove("srv-b")
-
-

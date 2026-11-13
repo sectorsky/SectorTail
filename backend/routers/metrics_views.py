@@ -167,7 +167,8 @@ def _to_out(view: SavedView, owner_name: str = "") -> SavedViewOut:
 
 @router.get("", response_model=List[SavedViewOut])
 async def list_views(
-    *, db: DbSession,
+    *,
+    db: DbSession,
     current_user: CurrentUser,
 ):
     """
@@ -195,7 +196,8 @@ async def list_views(
 
 @router.post("", response_model=SavedViewOut, status_code=201)
 async def create_view(
-    *, payload: SavedViewCreate,
+    *,
+    payload: SavedViewCreate,
     db: DbSession,
     current_user: CurrentUser,
 ):
@@ -233,7 +235,8 @@ async def create_view(
 
 @router.patch("/{view_id}", response_model=SavedViewOut)
 async def update_view(
-    *, view_id: str,
+    *,
+    view_id: str,
     payload: SavedViewUpdate,
     db: DbSession,
     current_user: CurrentUser,
@@ -278,7 +281,8 @@ async def update_view(
 
 @router.delete("/{view_id}", status_code=204)
 async def delete_view(
-    *, view_id: str,
+    *,
+    view_id: str,
     db: DbSession,
     current_user: CurrentUser,
 ):

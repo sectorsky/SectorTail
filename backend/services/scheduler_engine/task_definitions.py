@@ -29,7 +29,7 @@ VT_DATETIME = "datetime"
 VT_TIME = "time"
 VT_WEEKDAYS = "weekdays"
 VT_HEADERS = "headers"
-# 
+#
 VT_DISCORD_CREDENTIAL = "discord_credential"
 VT_SCHEDULER_PROFILE = "scheduler_profile"
 VT_EMBED_FIELDS = "embed_fields"

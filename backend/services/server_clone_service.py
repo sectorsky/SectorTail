@@ -11,7 +11,7 @@ import shutil
 import stat
 import uuid
 from pathlib import Path
-from typing import Any, Literal, Optional
+from typing import Literal, Optional
 
 from core.config import settings
 from core.logging import get_logger
@@ -205,9 +205,7 @@ async def clone_server(
         # EN: Automatic port allocation mode avoiding all active and configured ports.
         # JA: 既存および設定済みポートを避けた空きポート自動採番モード。
         exclude_id = existing_target.id if existing_target else ""
-        used_res = await db.execute(
-            select(MinecraftServer.port).where(MinecraftServer.id != exclude_id)
-        )
+        used_res = await db.execute(select(MinecraftServer.port).where(MinecraftServer.id != exclude_id))
         used_ports = [r[0] for r in used_res.all() if r[0]]
         target_port = resolve_next_available_port(source_server.server_type, used_ports)
 
@@ -315,5 +313,11 @@ async def clone_server(
         server_id=cloned.id,
     )
 
-    logger.info("Successfully cloned server '%s' (%s) -> '%s' (%s)", source_server.name, source_server.id, cloned.name, cloned.id)
+    logger.info(
+        "Successfully cloned server '%s' (%s) -> '%s' (%s)",
+        source_server.name,
+        source_server.id,
+        cloned.name,
+        cloned.id,
+    )
     return cloned

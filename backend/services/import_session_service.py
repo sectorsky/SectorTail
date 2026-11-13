@@ -178,7 +178,7 @@ async def _owner_actor(db: AsyncSession, session: ImportSession) -> User:
 
 
 # ──────────────────────────────────────────────
-# 監査 
+# 監査
 # ──────────────────────────────────────────────
 
 
@@ -200,7 +200,7 @@ async def audit_import(db: AsyncSession, actor: User, action: str, session: Impo
 
 
 # ──────────────────────────────────────────────
-# ポート予約 
+# ポート予約
 # ──────────────────────────────────────────────
 
 

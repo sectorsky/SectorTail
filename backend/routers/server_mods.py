@@ -70,7 +70,8 @@ def _find_mod_file(server: MinecraftServer, filename: str) -> tuple[str, str] | 
 
 @router.get("/{server_id}/mods")
 async def list_server_mods(
-    *, server_id: str,
+    *,
+    server_id: str,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.file.read"))],
 ):
@@ -132,7 +133,8 @@ async def list_server_mods(
 
 @router.post("/{server_id}/mods/enable")
 async def enable_server_mod(
-    *, server_id: str,
+    *,
+    server_id: str,
     body: dict,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.file.write"))],
@@ -178,7 +180,8 @@ async def enable_server_mod(
 
 @router.post("/{server_id}/mods/disable")
 async def disable_server_mod(
-    *, server_id: str,
+    *,
+    server_id: str,
     body: dict,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.file.write"))],
@@ -224,7 +227,8 @@ async def disable_server_mod(
 
 @router.delete("/{server_id}/mods")
 async def delete_server_mod(
-    *, server_id: str,
+    *,
+    server_id: str,
     filename: str,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.file.delete"))],
@@ -263,7 +267,8 @@ async def delete_server_mod(
 
 @router.post("/{server_id}/mods/upload")
 async def upload_server_mod(
-    *, server_id: str,
+    *,
+    server_id: str,
     file: Annotated[UploadFile, File()] = ...,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.file.write"))],

@@ -95,7 +95,8 @@ async def _notify_role_change(
 # ────────────────────────────────────────────────────────────
 @router.get("/permissions/all", response_model=List[PermissionOut])
 async def list_all_permissions(
-    *, db: DbSession,
+    *,
+    db: DbSession,
     _: Annotated[Any, Depends(require_permission("role.read"))],
 ):
     """
@@ -116,7 +117,8 @@ async def list_all_permissions(
 @router.get("", response_model=List[RoleOut])
 @router.get("/", response_model=List[RoleOut])
 async def list_roles(
-    *, db: DbSession,
+    *,
+    db: DbSession,
     _: Annotated[Any, Depends(require_permission("role.read"))],
 ):
     """
@@ -134,7 +136,8 @@ async def list_roles(
 
 @router.get("/{role_id}", response_model=RoleOut)
 async def get_role(
-    *, role_id: str,
+    *,
+    role_id: str,
     db: DbSession,
     _: Annotated[Any, Depends(require_permission("role.read"))],
 ):
@@ -159,7 +162,8 @@ async def get_role(
 @router.post("", response_model=RoleOut)
 @router.post("/", response_model=RoleOut)
 async def create_role(
-    *, payload: RoleCreate,
+    *,
+    payload: RoleCreate,
     request: Request,
     db: DbSession,
     current_user: Annotated[User, Depends(require_permission("role.create"))],
@@ -215,7 +219,8 @@ async def create_role(
 
 @router.patch("/{role_id}", response_model=RoleOut)
 async def update_role(
-    *, role_id: str,
+    *,
+    role_id: str,
     payload: RoleUpdate,
     request: Request,
     db: DbSession,
@@ -273,7 +278,8 @@ async def update_role(
 
 @router.delete("/{role_id}")
 async def delete_role(
-    *, role_id: str,
+    *,
+    role_id: str,
     request: Request,
     db: DbSession,
     current_user: Annotated[User, Depends(require_permission("role.delete"))],
@@ -311,7 +317,8 @@ async def delete_role(
 # ────────────────────────────────────────────────────────────
 @router.get("/{role_id}/server-scope", response_model=RoleServerScopeOut)
 async def get_role_server_scope(
-    *, role_id: str,
+    *,
+    role_id: str,
     db: DbSession,
     _: Annotated[Any, Depends(require_permission("role.read"))],
 ):
@@ -327,7 +334,8 @@ async def get_role_server_scope(
 
 @router.put("/{role_id}/server-scope", response_model=RoleServerScopeOut)
 async def set_role_server_scope(
-    *, role_id: str,
+    *,
+    role_id: str,
     payload: RoleServerScopeSet,
     request: Request,
     db: DbSession,

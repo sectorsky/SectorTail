@@ -11,8 +11,20 @@ from typing import Any, Dict, List
 # JA: Java 版 server.properties 設定項目の仕様定義。
 JAVA_PROPERTIES_SPEC: List[Dict[str, Any]] = [
     # ── 基本ゲームプレイ (Gameplay) ──
-    {"key": "difficulty", "category": "gameplay", "type": "enum", "options": ["peaceful", "easy", "normal", "hard"], "default": "easy"},
-    {"key": "gamemode", "category": "gameplay", "type": "enum", "options": ["survival", "creative", "adventure", "spectator"], "default": "survival"},
+    {
+        "key": "difficulty",
+        "category": "gameplay",
+        "type": "enum",
+        "options": ["peaceful", "easy", "normal", "hard"],
+        "default": "easy",
+    },
+    {
+        "key": "gamemode",
+        "category": "gameplay",
+        "type": "enum",
+        "options": ["survival", "creative", "adventure", "spectator"],
+        "default": "survival",
+    },
     {"key": "hardcore", "category": "gameplay", "type": "bool", "default": False},
     {"key": "pvp", "category": "gameplay", "type": "bool", "default": True},
     {"key": "allow-flight", "category": "gameplay", "type": "bool", "default": False},
@@ -21,7 +33,13 @@ JAVA_PROPERTIES_SPEC: List[Dict[str, Any]] = [
     # ── ワールド・生成・描画 (World & Spawning) ──
     {"key": "level-name", "category": "world", "type": "string", "default": "world"},
     {"key": "level-seed", "category": "world", "type": "string", "default": ""},
-    {"key": "level-type", "category": "world", "type": "enum", "options": ["minecraft:normal", "minecraft:flat", "minecraft:large_biomes", "minecraft:amplified"], "default": "minecraft:normal"},
+    {
+        "key": "level-type",
+        "category": "world",
+        "type": "enum",
+        "options": ["minecraft:normal", "minecraft:flat", "minecraft:large_biomes", "minecraft:amplified"],
+        "default": "minecraft:normal",
+    },
     {"key": "allow-nether", "category": "world", "type": "bool", "default": True},
     {"key": "generate-structures", "category": "world", "type": "bool", "default": True},
     {"key": "spawn-monsters", "category": "world", "type": "bool", "default": True},
@@ -37,17 +55,42 @@ JAVA_PROPERTIES_SPEC: List[Dict[str, Any]] = [
     {"key": "player-idle-timeout", "category": "network", "type": "int", "min": 0, "max": 1440, "default": 0},
     {"key": "spawn-protection", "category": "network", "type": "int", "min": 0, "max": 64, "default": 16},
     {"key": "rate-limit", "category": "network", "type": "int", "min": 0, "max": 1000, "default": 0},
-    {"key": "network-compression-threshold", "category": "network", "type": "int", "min": -1, "max": 1024, "default": 256},
+    {
+        "key": "network-compression-threshold",
+        "category": "network",
+        "type": "int",
+        "min": -1,
+        "max": 1024,
+        "default": 256,
+    },
 ]
 
 # EN: Specification for Bedrock Dedicated Server server.properties fields.
 # JA: 統合版 (Bedrock Dedicated Server) server.properties 設定項目の仕様定義。
 BEDROCK_PROPERTIES_SPEC: List[Dict[str, Any]] = [
     # ── 基本ゲームプレイ (Gameplay) ──
-    {"key": "difficulty", "category": "gameplay", "type": "enum", "options": ["peaceful", "easy", "normal", "hard"], "default": "easy"},
-    {"key": "gamemode", "category": "gameplay", "type": "enum", "options": ["survival", "creative", "adventure"], "default": "survival"},
+    {
+        "key": "difficulty",
+        "category": "gameplay",
+        "type": "enum",
+        "options": ["peaceful", "easy", "normal", "hard"],
+        "default": "easy",
+    },
+    {
+        "key": "gamemode",
+        "category": "gameplay",
+        "type": "enum",
+        "options": ["survival", "creative", "adventure"],
+        "default": "survival",
+    },
     {"key": "allow-cheats", "category": "gameplay", "type": "bool", "default": False},
-    {"key": "default-player-permission-level", "category": "gameplay", "type": "enum", "options": ["visitor", "member", "operator"], "default": "member"},
+    {
+        "key": "default-player-permission-level",
+        "category": "gameplay",
+        "type": "enum",
+        "options": ["visitor", "member", "operator"],
+        "default": "member",
+    },
     # ── ワールド・描画 (World & Spawning) ──
     {"key": "server-name", "category": "world", "type": "string", "default": "Dedicated Server"},
     {"key": "level-name", "category": "world", "type": "string", "default": "Bedrock level"},
@@ -62,7 +105,13 @@ BEDROCK_PROPERTIES_SPEC: List[Dict[str, Any]] = [
     {"key": "max-players", "category": "network", "type": "int", "min": 1, "max": 10000, "default": 10},
     {"key": "player-idle-timeout", "category": "network", "type": "int", "min": 0, "max": 1440, "default": 30},
     {"key": "max-threads", "category": "network", "type": "int", "min": 0, "max": 64, "default": 8},
-    {"key": "server-authoritative-movement", "category": "network", "type": "enum", "options": ["server-auth", "client-auth", "server-auth-with-rewind"], "default": "server-auth"},
+    {
+        "key": "server-authoritative-movement",
+        "category": "network",
+        "type": "enum",
+        "options": ["server-auth", "client-auth", "server-auth-with-rewind"],
+        "default": "server-auth",
+    },
 ]
 
 # EN: Mapping from proxy / auxiliary server type to its primary configuration filename.

@@ -239,7 +239,8 @@ async def _validate_role_ids(db: AsyncSession, role_ids: List[str]) -> None:
 @router.get("", response_model=List[GroupOut])
 @router.get("/", response_model=List[GroupOut])
 async def list_groups(
-    *, db: DbSession,
+    *,
+    db: DbSession,
     _: Annotated[Any, Depends(require_permission("group.read"))],
 ):
     """
@@ -259,7 +260,8 @@ async def list_groups(
 
 @router.get("/{group_id}", response_model=GroupOut)
 async def get_group(
-    *, group_id: str,
+    *,
+    group_id: str,
     db: DbSession,
     _: Annotated[Any, Depends(require_permission("group.read"))],
 ):
@@ -275,7 +277,8 @@ async def get_group(
 @router.post("", response_model=GroupOut)
 @router.post("/", response_model=GroupOut)
 async def create_group(
-    *, payload: GroupCreate,
+    *,
+    payload: GroupCreate,
     request: Request,
     db: DbSession,
     current_user: Annotated[User, Depends(require_permission("group.create"))],
@@ -309,7 +312,8 @@ async def create_group(
 
 @router.patch("/{group_id}", response_model=GroupOut)
 async def update_group(
-    *, group_id: str,
+    *,
+    group_id: str,
     payload: GroupUpdate,
     request: Request,
     db: DbSession,
@@ -337,7 +341,8 @@ async def update_group(
 
 @router.delete("/{group_id}")
 async def delete_group(
-    *, group_id: str,
+    *,
+    group_id: str,
     request: Request,
     db: DbSession,
     current_user: Annotated[User, Depends(require_permission("group.delete"))],
@@ -358,7 +363,8 @@ async def delete_group(
 # ────────────────────────────────────────────────────────────
 @router.put("/{group_id}/members", response_model=GroupOut)
 async def set_group_members(
-    *, group_id: str,
+    *,
+    group_id: str,
     payload: GroupMembersSet,
     request: Request,
     db: DbSession,
@@ -394,7 +400,8 @@ async def set_group_members(
 # ────────────────────────────────────────────────────────────
 @router.put("/{group_id}/roles", response_model=GroupOut)
 async def set_group_roles(
-    *, group_id: str,
+    *,
+    group_id: str,
     payload: GroupRolesSet,
     request: Request,
     db: DbSession,
@@ -431,7 +438,8 @@ async def set_group_roles(
 # ────────────────────────────────────────────────────────────
 @router.get("/{group_id}/permission-grants")
 async def list_group_permission_grants(
-    *, group_id: str,
+    *,
+    group_id: str,
     db: DbSession,
     _: Annotated[Any, Depends(require_permission("group.read"))],
 ):
@@ -441,7 +449,8 @@ async def list_group_permission_grants(
 
 @router.post("/{group_id}/permission-grants")
 async def upsert_group_permission_grant(
-    *, group_id: str,
+    *,
+    group_id: str,
     payload: GroupPermissionGrantSet,
     request: Request,
     db: DbSession,
@@ -498,7 +507,8 @@ async def upsert_group_permission_grant(
 
 @router.delete("/{group_id}/permission-grants/{grant_id}")
 async def delete_group_permission_grant(
-    *, group_id: str,
+    *,
+    group_id: str,
     grant_id: str,
     request: Request,
     db: DbSession,

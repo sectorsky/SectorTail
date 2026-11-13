@@ -58,7 +58,8 @@ def _ensure_server_match(cred: DiscordCredentialSet, server_id: Optional[str]) -
 # ===========================================================================
 @router.get("/credentials")
 async def list_global_credentials(
-    *, kind: Annotated[Optional[str], Query(pattern='^(webhook|bot)$')] = None,
+    *,
+    kind: Annotated[Optional[str], Query(pattern="^(webhook|bot)$")] = None,
     db: DbSession,
     current_user: CurrentUser,
 ) -> list[dict[str, Any]]:
@@ -72,7 +73,8 @@ async def list_global_credentials(
 
 @router.post("/credentials")
 async def create_global_credential(
-    *, payload: DiscordCredentialSetCreate,
+    *,
+    payload: DiscordCredentialSetCreate,
     db: DbSession,
     current_user: AdminUser,
 ) -> dict[str, Any]:
@@ -101,7 +103,8 @@ async def create_global_credential(
 
 @router.patch("/credentials/{credential_id}")
 async def update_global_credential(
-    *, credential_id: str,
+    *,
+    credential_id: str,
     payload: DiscordCredentialSetUpdate,
     db: DbSession,
     current_user: AdminUser,
@@ -129,7 +132,8 @@ async def update_global_credential(
 
 @router.delete("/credentials/{credential_id}")
 async def delete_global_credential(
-    *, credential_id: str,
+    *,
+    credential_id: str,
     db: DbSession,
     current_user: AdminUser,
 ) -> dict[str, Any]:
@@ -145,7 +149,8 @@ async def delete_global_credential(
 
 @router.post("/credentials/{credential_id}/inherit")
 async def inherit_global_credential(
-    *, credential_id: str,
+    *,
+    credential_id: str,
     payload: DiscordCredentialSetInherit,
     db: DbSession,
     current_user: AdminUser,
@@ -181,8 +186,9 @@ server_router = APIRouter()
 
 @server_router.get("/{server_id}/discord/credentials")
 async def list_server_credentials(
-    *, server_id: str,
-    kind: Annotated[Optional[str], Query(pattern='^(webhook|bot)$')] = None,
+    *,
+    server_id: str,
+    kind: Annotated[Optional[str], Query(pattern="^(webhook|bot)$")] = None,
     db: DbSession,
     current_user: CurrentUser,
 ) -> list[dict[str, Any]]:
@@ -196,7 +202,8 @@ async def list_server_credentials(
 
 @server_router.post("/{server_id}/discord/credentials")
 async def create_server_credential(
-    *, server_id: str,
+    *,
+    server_id: str,
     payload: DiscordCredentialSetCreate,
     db: DbSession,
     current_user: AdminUser,
@@ -226,7 +233,8 @@ async def create_server_credential(
 
 @server_router.patch("/{server_id}/discord/credentials/{credential_id}")
 async def update_server_credential(
-    *, server_id: str,
+    *,
+    server_id: str,
     credential_id: str,
     payload: DiscordCredentialSetUpdate,
     db: DbSession,
@@ -255,7 +263,8 @@ async def update_server_credential(
 
 @server_router.delete("/{server_id}/discord/credentials/{credential_id}")
 async def delete_server_credential(
-    *, server_id: str,
+    *,
+    server_id: str,
     credential_id: str,
     db: DbSession,
     current_user: AdminUser,
@@ -272,7 +281,8 @@ async def delete_server_credential(
 
 @server_router.post("/{server_id}/discord/credentials/{credential_id}/inherit")
 async def inherit_server_credential(
-    *, server_id: str,
+    *,
+    server_id: str,
     credential_id: str,
     payload: DiscordCredentialSetInherit,
     db: DbSession,
@@ -314,8 +324,9 @@ async def inherit_server_credential(
 # ===========================================================================
 @router.get("/credentials/for-task")
 async def list_for_task(
-    *, server_id: Optional[str] = None,
-    kind: Annotated[Optional[str], Query(pattern='^(webhook|bot)$')] = None,
+    *,
+    server_id: Optional[str] = None,
+    kind: Annotated[Optional[str], Query(pattern="^(webhook|bot)$")] = None,
     db: DbSession,
     current_user: CurrentUser,
 ) -> list[dict[str, Any]]:

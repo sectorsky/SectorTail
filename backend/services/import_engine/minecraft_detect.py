@@ -41,6 +41,7 @@ class DetectResult(NamedTuple):
     EN: Result container representing inferred server type, Minecraft version, startup jar, and ambiguity status.
     JA: 推定されたサーバー種別、Minecraftバージョン、起動JAR名、および曖昧状態を保持する結果コンテナ。
     """
+
     server_type: str
     mc_version: str
     jar_file: str
@@ -165,11 +166,7 @@ def _inspect_config_files(root: Path) -> Optional[str]:
         if (root / "viaproxy.yml").is_file() or (root / "viaproxy.conf").is_file():
             return "viaproxy"
         # Youer (Youer / Mohist 系統)
-        if (
-            (root / "youer-config").is_dir()
-            or (root / "mohist-config").is_dir()
-            or (root / "youer.yml").is_file()
-        ):
+        if (root / "youer-config").is_dir() or (root / "mohist-config").is_dir() or (root / "youer.yml").is_file():
             return "youer"
         # Folia
         if (
@@ -188,10 +185,7 @@ def _inspect_config_files(root: Path) -> Optional[str]:
             except (OSError, PermissionError):
                 pass
         # Paper
-        if (
-            (root / "paper.yml").is_file()
-            or (root / "config" / "paper-global.yml").is_file()
-        ):
+        if (root / "paper.yml").is_file() or (root / "config" / "paper-global.yml").is_file():
             return "paper"
     except (OSError, PermissionError):
         return None
@@ -327,13 +321,7 @@ def detect_server(root: Path) -> DetectResult:
     entry_type, entry_ver = _inspect_jar_entries(root / jar)
 
     final_type = detected_type or config_type or entry_type or "vanilla"
-    mc_version = (
-        version_from_name
-        or entry_ver
-        or props.get("version")
-        or props.get("level-name")
-        or ""
-    )
+    mc_version = version_from_name or entry_ver or props.get("version") or props.get("level-name") or ""
 
     return DetectResult(
         server_type=final_type,

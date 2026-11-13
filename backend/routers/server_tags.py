@@ -81,7 +81,8 @@ async def _log_audit(db: AsyncSession, user, action: str, target: str, detail: s
 # ─── Global User Tag Aggregation ──────────────────────────────────
 @router.get("/tags", response_model=List[str])
 async def list_all_user_tags(
-    *, db: DbSession,
+    *,
+    db: DbSession,
     current_user: CurrentUser,
 ):
     """
@@ -96,7 +97,8 @@ async def list_all_user_tags(
 # ─── Server Tag Operations ─────────────────────────────────────────
 @router.get("/{server_id}/tags", response_model=List[ServerTagOut])
 async def list_server_tags(
-    *, server_id: str,
+    *,
+    server_id: str,
     db: DbSession,
     current_user: CurrentUser,
 ):
@@ -113,7 +115,8 @@ async def list_server_tags(
 
 @router.post("/{server_id}/tags", response_model=ServerTagOut)
 async def create_server_tag(
-    *, server_id: str,
+    *,
+    server_id: str,
     payload: ServerTagCreate,
     request: Request,
     db: DbSession,
@@ -154,7 +157,8 @@ async def create_server_tag(
 
 @router.patch("/{server_id}/tags/{tag_id}", response_model=ServerTagOut)
 async def update_server_tag(
-    *, server_id: str,
+    *,
+    server_id: str,
     tag_id: str,
     payload: ServerTagUpdate,
     request: Request,
@@ -209,7 +213,8 @@ async def update_server_tag(
 
 @router.delete("/{server_id}/tags/{tag_id}")
 async def delete_server_tag(
-    *, server_id: str,
+    *,
+    server_id: str,
     tag_id: str,
     request: Request,
     db: DbSession,

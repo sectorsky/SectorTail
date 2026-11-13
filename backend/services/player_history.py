@@ -8,9 +8,11 @@ from __future__ import annotations
 import json
 import os
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from core.logging import get_logger
+
+from services import bedrock_players
 from services.nbt_parser import parse_nbt_bytes, parse_playerdata
 
 logger = get_logger(__name__)
@@ -166,11 +168,25 @@ def _read_stats_json(server_dir: str, uuid_str: str) -> Dict[str, Any]:
         return {}
 
 
-def list_server_players(server_dir: str, online_names: Optional[List[str]] = None) -> List[Dict[str, Any]]:
+def list_server_players(
+    server_dir: str,
+    online_names: Optional[List[str]] = None,
+    server_id: Optional[str] = None,
+    server_type: Optional[str] = None,
+    extra_logs: Optional[Sequence[str]] = None,
+) -> List[Dict[str, Any]]:
     """
     EN: List all known players joining the server with online status and statistics.
     JA: サーバーに参加履歴のある全プレイヤーをオンライン状態・統計情報付きで一覧化する。
     """
+    if bedrock_players.is_bedrock_server(server_dir, server_type):
+        return bedrock_players.list_bedrock_players(
+            server_dir,
+            online_names=online_names,
+            server_id=server_id,
+            extra_logs=extra_logs,
+        )
+
     online_set = set(online_names or [])
     cached_players = _read_usercache(server_dir)
 
@@ -197,14 +213,16 @@ def list_server_players(server_dir: str, online_names: Optional[List[str]] = Non
             except OSError:
                 pass
 
-        results.append({
-            "uuid": uuid_str,
-            "name": name,
-            "is_online": name in online_set,
-            "last_seen": last_seen,
-            "stats": stats,
-            "has_data": bool(pdata_path and os.path.isfile(pdata_path)),
-        })
+        results.append(
+            {
+                "uuid": uuid_str,
+                "name": name,
+                "is_online": name in online_set,
+                "last_seen": last_seen,
+                "stats": stats,
+                "has_data": bool(pdata_path and os.path.isfile(pdata_path)),
+            }
+        )
 
     # EN: Scan disk for any playerdata .dat files not present in usercache.json.
     # JA: usercache.json に存在しない disk 上の playerdata .dat ファイルを走査して追加。
@@ -223,37 +241,57 @@ def list_server_players(server_dir: str, online_names: Optional[List[str]] = Non
         except OSError:
             pass
 
-        results.append({
-            "uuid": file_uuid,
-            "name": inferred_name,
-            "is_online": inferred_name in online_set,
-            "last_seen": last_seen,
-            "stats": stats,
-            "has_data": True,
-        })
+        results.append(
+            {
+                "uuid": file_uuid,
+                "name": inferred_name,
+                "is_online": inferred_name in online_set,
+                "last_seen": last_seen,
+                "stats": stats,
+                "has_data": True,
+            }
+        )
 
     # EN: Include any currently online players who might not yet have disk data.
     # JA: まだディスクデータが保存されていない現在オンラインのプレイヤーを補完追加。
     for on_name in online_set:
         if not any(r["name"] == on_name for r in results):
-            results.append({
-                "uuid": "",
-                "name": on_name,
-                "is_online": True,
-                "last_seen": datetime.now(timezone.utc).isoformat(),
-                "stats": {},
-                "has_data": False,
-            })
+            results.append(
+                {
+                    "uuid": "",
+                    "name": on_name,
+                    "is_online": True,
+                    "last_seen": datetime.now(timezone.utc).isoformat(),
+                    "stats": {},
+                    "has_data": False,
+                }
+            )
 
     results.sort(key=lambda x: (not x["is_online"], x["name"].lower()))
     return results
 
 
-def get_player_detail(server_dir: str, player_identifier: str, online_names: Optional[List[str]] = None) -> Dict[str, Any]:
+def get_player_detail(
+    server_dir: str,
+    player_identifier: str,
+    online_names: Optional[List[str]] = None,
+    server_id: Optional[str] = None,
+    server_type: Optional[str] = None,
+    extra_logs: Optional[Sequence[str]] = None,
+) -> Dict[str, Any]:
     """
     EN: Extract detailed inventory, ender chest, and metrics for a specific player by UUID or name.
     JA: UUID またはプレイヤー名から特定プレイヤーのインベントリ、エンダーチェスト、詳細ステータスを抽出する。
     """
+    if bedrock_players.is_bedrock_server(server_dir, server_type):
+        return bedrock_players.get_bedrock_player_detail(
+            server_dir,
+            player_identifier,
+            online_names=online_names,
+            server_id=server_id,
+            extra_logs=extra_logs,
+        )
+
     uuid_str = player_identifier
     player_name = player_identifier
 
@@ -306,13 +344,16 @@ def get_player_detail(server_dir: str, player_identifier: str, online_names: Opt
         "score": playerdata_parsed.get("score", 0),
         "dimension": playerdata_parsed.get("dimension", "minecraft:overworld"),
         "pos": playerdata_parsed.get("pos", [0.0, 0.0, 0.0]),
-        "inventory": playerdata_parsed.get("inventory", {
-            "hotbar": [],
-            "main": [],
-            "armor": {"helmet": None, "chestplate": None, "leggings": None, "boots": None},
-            "offhand": None,
-            "extended_slots": [],
-        }),
+        "inventory": playerdata_parsed.get(
+            "inventory",
+            {
+                "hotbar": [],
+                "main": [],
+                "armor": {"helmet": None, "chestplate": None, "leggings": None, "boots": None},
+                "offhand": None,
+                "extended_slots": [],
+            },
+        ),
         "ender_chest": playerdata_parsed.get("ender_chest", []),
         "stats": stats,
     }

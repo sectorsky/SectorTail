@@ -2,6 +2,7 @@
 EN: Database engine configuration, session management, and startup migrations.
 JA: データベースエンジンの設定、セッション管理、および起動時マイグレーション。
 """
+
 import logging
 import os
 
@@ -56,6 +57,7 @@ class Base(DeclarativeBase):
     EN: Declarative base class for all SQLAlchemy ORM models.
     JA: すべての SQLAlchemy ORM モデルの宣言的基底クラス。
     """
+
     pass
 
 
@@ -342,8 +344,7 @@ async def create_default_admin():
             db.add(admin)
             await db.commit()
             logger.warning(
-                "SECURITY WARNING: Default admin user created (admin/admin). "
-                "Change default password immediately!"
+                "SECURITY WARNING: Default admin user created (admin/admin). Change default password immediately!"
             )
         else:
             if verify_password("admin", admin.hashed_password):

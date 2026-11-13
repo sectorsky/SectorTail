@@ -7,6 +7,7 @@ determining required Java version for Minecraft versions, and deleting unused ru
 """
 
 import os
+
 from core.config import settings
 from core.dependencies import AdminUser, CurrentUser, DbSession
 from fastapi import APIRouter, HTTPException

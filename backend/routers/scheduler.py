@@ -30,6 +30,7 @@ from services.scheduler_engine import (
     validate_cron,
 )
 from services.scheduler_engine.definitions import get_definitions
+
 # EN: Discord notification template definitions referenced by client UI forms.
 # JA: クライアント UI フォームが参照する Discord 通知テンプレート定義。
 from services.scheduler_engine.discord_templates import DISCORD_TEMPLATES
@@ -41,6 +42,8 @@ from services.scheduler_engine.task_definitions import (
 )
 from services.scheduler_engine.task_normalize import (
     DEFAULT_META as TASK_DEFAULT_META,
+)
+from services.scheduler_engine.task_normalize import (
     parse_tasks_field,
 )
 from sqlalchemy import select
@@ -57,7 +60,8 @@ router = APIRouter()
 
 @router.get("/profiles", response_model=List[SchedulerProfileOut])
 async def list_profiles(
-    *, server_id: Optional[str] = None,
+    *,
+    server_id: Optional[str] = None,
     db: DbSession,
     current_user: CurrentUser,
 ):
@@ -130,7 +134,8 @@ def _check_script_task_permission(current_user, tasks_raw: Any, server_id: Optio
 
 @router.post("/profiles", response_model=SchedulerProfileOut)
 async def create_profile(
-    *, payload: SchedulerProfileCreate,
+    *,
+    payload: SchedulerProfileCreate,
     request: Request,
     server_id: Optional[str] = None,
     db: DbSession,
@@ -158,7 +163,8 @@ async def create_profile(
 
 @router.patch("/profiles/{profile_id}", response_model=SchedulerProfileOut)
 async def update_profile(
-    *, profile_id: str,
+    *,
+    profile_id: str,
     payload: SchedulerProfileCreate,
     request: Request,
     db: DbSession,
@@ -187,7 +193,8 @@ async def update_profile(
 
 @router.delete("/profiles/{profile_id}")
 async def delete_profile(
-    *, profile_id: str,
+    *,
+    profile_id: str,
     request: Request,
     db: DbSession,
     current_user: CurrentUser,
@@ -212,7 +219,8 @@ async def delete_profile(
 
 @router.patch("/profiles/{profile_id}/toggle")
 async def toggle_profile(
-    *, profile_id: str,
+    *,
+    profile_id: str,
     request: Request,
     db: DbSession,
     current_user: CurrentUser,
@@ -237,7 +245,8 @@ async def toggle_profile(
 
 @router.post("/profiles/{profile_id}/run-now")
 async def run_now(
-    *, profile_id: str,
+    *,
+    profile_id: str,
     request: Request,
     db: DbSession,
     current_user: CurrentUser,
@@ -267,7 +276,8 @@ async def run_now(
 
 @router.get("/definitions")
 async def get_scheduler_definitions(
-    *, current_user: Annotated[User, Depends(require_permission("menu.scheduler.read"))],
+    *,
+    current_user: Annotated[User, Depends(require_permission("menu.scheduler.read"))],
 ) -> dict[str, Any]:
     """
     EN: Return metadata definitions for categories, conditions, comparison operators, and cron presets.
@@ -285,7 +295,8 @@ async def get_scheduler_definitions(
 
 @router.post("/cron/preview")
 async def preview_cron(
-    *, payload: SchedulerCronPreviewRequest,
+    *,
+    payload: SchedulerCronPreviewRequest,
     # EN: Cron preview requires menu.scheduler.read permission.
     # JA: Cron プレビューには menu.scheduler.read 権限を要求する。
     current_user: Annotated[User, Depends(require_permission("menu.scheduler.read"))],
@@ -324,7 +335,8 @@ async def preview_cron(
 
 @router.post("/preview")
 async def preview_profile(
-    *, payload: SchedulerProfilePreviewRequest,
+    *,
+    payload: SchedulerProfilePreviewRequest,
     # EN: Profile preview requires menu.scheduler.read permission.
     # JA: プロファイルプレビューには menu.scheduler.read 権限を要求する。
     current_user: Annotated[User, Depends(require_permission("menu.scheduler.read"))],
@@ -353,7 +365,8 @@ async def preview_profile(
 
 @router.post("/events")
 async def push_external_event(
-    *, payload: SchedulerExternalEvent,
+    *,
+    payload: SchedulerExternalEvent,
     # EN: Ingesting external events requires menu.scheduler.read permission.
     # JA: 外部イベント受信には menu.scheduler.read 権限を要求する。
     current_user: Annotated[User, Depends(require_permission("menu.scheduler.read"))],

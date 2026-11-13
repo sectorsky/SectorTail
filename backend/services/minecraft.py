@@ -40,6 +40,22 @@ def _i18n_msg(key: str, **params) -> str:
     return f"[{settings.APP_NAME}] [i18n:{key}{qs}]"
 
 
+_CONSOLE_LOG_LINE_RE = re.compile(
+    r"^(?:\[\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}(?::\d+)?\s+[A-Z]+\]|"
+    r"\[\d{2}:\d{2}:\d{2}(?:\.\d+)?[^\]]*\]|"
+    r"---\s*\[\d{4}-|"
+    r"\[(?:INFO|WARN|WARNING|ERROR|FATAL)\b)"
+)
+
+
+def _is_console_log_header_line(line: str) -> bool:
+    """
+    EN: Detect whether a console line carries a standard timestamp/level prefix rather than continuation text.
+    JA: コンソール行が継続本文ではなくタイムスタンプやログレベルのヘッダを持つログ行であるかを判定する。
+    """
+    return bool(_CONSOLE_LOG_LINE_RE.match((line or "").lstrip()))
+
+
 def _decode_line(raw: bytes) -> str:
     """
     EN: Decode raw process output bytes trying UTF-8, CP932, and Latin-1 encodings in order.
@@ -103,6 +119,7 @@ class MinecraftProcess:
         self.process: Optional[asyncio.subprocess.Process] = None
         self.pid: Optional[int] = None
         self.log_buffer: List[str] = []
+        self._total_log_lines: int = 0
         self.log_subscribers: Set[asyncio.Queue] = set()
         self.started_at: Optional[datetime] = None
         self._reading = False
@@ -127,6 +144,7 @@ class MinecraftProcess:
 
     async def _broadcast(self, line: str):
         self.log_buffer.append(line)
+        self._total_log_lines += 1
         if len(self.log_buffer) > 2000:
             self.log_buffer = self.log_buffer[-2000:]
         for q in list(self.log_subscribers):
@@ -134,6 +152,29 @@ class MinecraftProcess:
                 q.put_nowait(line)
             except asyncio.QueueFull:
                 pass
+
+    def _snapshot_log_cursor(self) -> tuple[int, int]:
+        """
+        EN: Capture current monotonic log line sequence and buffer length before sending a console query.
+        JA: コンソールクエリ送信前の単調増加ログ行数とバッファ長のスナップショットを取得する。
+        """
+        return (getattr(self, "_total_log_lines", 0), len(self.log_buffer))
+
+    def _get_new_log_lines(self, cursor: tuple[int, int]) -> List[str]:
+        """
+        EN: Return log lines appended since cursor, remaining safe across 2000-line ring buffer trimming.
+        JA: カーソル取得以降に追記されたログ行一覧を返す（2000行リングバッファローテーション対応）。
+        """
+        before_seq, before_len = cursor
+        cur_seq = getattr(self, "_total_log_lines", 0)
+        if cur_seq > before_seq:
+            added = cur_seq - before_seq
+            if not self.log_buffer:
+                return []
+            return list(self.log_buffer[-min(added, len(self.log_buffer)) :])
+        if len(self.log_buffer) > before_len:
+            return list(self.log_buffer[before_len:])
+        return []
 
     def _open_instance_log_stream(self):
         """
@@ -157,9 +198,7 @@ class MinecraftProcess:
 
             stream = open(log_path, "a", encoding="utf-8", errors="replace", buffering=1)
             started_iso = datetime.now(timezone.utc).isoformat()
-            stream.write(
-                f"--- [{started_iso}] Server {self.server_id} session started (PID={self.pid}) ---\n"
-            )
+            stream.write(f"--- [{started_iso}] Server {self.server_id} session started (PID={self.pid}) ---\n")
             return stream
         except OSError as exc:
             logger.warning("Instance log file open failed for %s: %s", self.server_id, exc)
@@ -432,6 +471,7 @@ class MinecraftProcess:
                 await self._broadcast(_i18n_msg("console.auto_restart_failed"))
                 try:
                     from database import AsyncSessionLocal
+
                     from services import audit_service
                     from services.notification_service import NotificationService
 
@@ -504,13 +544,13 @@ class MinecraftProcess:
         """
         if self.status != "running" or not self.process:
             return None
-        before = len(self.log_buffer)
+        cursor = self._snapshot_log_cursor()
         if not await self.send_command(command):
             return None
 
         attempts = max(1, int(timeout / 0.1))
         for _ in range(attempts):
-            for line in self.log_buffer[before:]:
+            for line in self._get_new_log_lines(cursor):
                 if pattern is None or pattern.search(line):
                     return line
             await asyncio.sleep(0.1)
@@ -518,8 +558,8 @@ class MinecraftProcess:
 
     async def get_online_player_names(self, timeout: float = 3.0) -> Optional[List[str]]:
         """
-        EN: Query online player list by sending 'list' command and parsing response with short cache.
-        JA: 'list' コマンドを送信して応答行を解析し、短期キャッシュ付きでオンラインプレイヤー名一覧を取得する。
+        EN: Query online player list via 'list' supporting both single-line Java and multi-line Bedrock output.
+        JA: 'list' コマンドを送信して応答を解析し、Java版1行形式・統合版複数行形式の両方からプレイヤー名一覧を取得する。
         """
         now = time.monotonic()
         if self._cached_online_names is not None and (now - self._cached_online_names_time) < 2.0:
@@ -530,30 +570,68 @@ class MinecraftProcess:
             if self._cached_online_names is not None and (now - self._cached_online_names_time) < 2.0:
                 return list(self._cached_online_names)
 
-            pattern = re.compile(r"players online", re.I)
-            response = await self._send_and_capture("list", timeout=timeout, pattern=pattern)
-            if not response:
+            if self.status != "running" or not self.process:
                 return None
 
-            match = re.search(
+            cursor = self._snapshot_log_cursor()
+            if not await self.send_command("list"):
+                return None
+
+            pattern = re.compile(r"players online", re.I)
+            count_re = re.compile(
                 r"There are (\d+)(?:\s+of a max of\s+\d+|/\d+)?\s+players online:?\s*(.*)",
-                response,
                 re.I,
             )
-            if match:
-                count = int(match.group(1))
-                if count == 0:
-                    names: List[str] = []
-                else:
-                    tail = match.group(2).strip()
-                    names = [x.strip() for x in tail.split(",") if x.strip() and not x.strip().isdigit()]
-            else:
-                tail = response.split("players online", 1)[-1].lstrip(":").strip()
-                names = [x.strip() for x in tail.split(",") if x.strip() and not x.strip().isdigit()]
 
-            self._cached_online_names = names
-            self._cached_online_names_time = time.monotonic()
-            return list(names)
+            deadline = time.monotonic() + max(0.2, float(timeout))
+            header_idx: Optional[int] = None
+            header_match: Optional[re.Match[str]] = None
+
+            while time.monotonic() < deadline:
+                new_lines = self._get_new_log_lines(cursor)
+                if header_idx is None:
+                    for idx, line in enumerate(new_lines):
+                        if pattern.search(line):
+                            header_idx = idx
+                            header_match = count_re.search(line)
+                            break
+
+                if header_idx is not None:
+                    if header_match:
+                        count = int(header_match.group(1))
+                        if count == 0:
+                            names: List[str] = []
+                            self._cached_online_names = names
+                            self._cached_online_names_time = time.monotonic()
+                            return list(names)
+
+                        tail = header_match.group(2).strip()
+                        if tail:
+                            names = [x.strip() for x in tail.split(",") if x.strip() and not x.strip().isdigit()]
+                            self._cached_online_names = names
+                            self._cached_online_names_time = time.monotonic()
+                            return list(names)
+
+                        # EN: Bedrock Dedicated Server prints online player names on the line following 'There are X/Y players online:'.
+                        # JA: Bedrock Dedicated Server はヘッダ行 'There are X/Y players online:' の次行にプレイヤー名一覧を出力する。
+                        for cand in new_lines[header_idx + 1 :]:
+                            stripped = cand.strip()
+                            if not stripped or _is_console_log_header_line(stripped):
+                                continue
+                            names = [x.strip() for x in stripped.split(",") if x.strip() and not x.strip().isdigit()]
+                            self._cached_online_names = names
+                            self._cached_online_names_time = time.monotonic()
+                            return list(names)
+                    else:
+                        tail = new_lines[header_idx].split("players online", 1)[-1].lstrip(":").strip()
+                        names = [x.strip() for x in tail.split(",") if x.strip() and not x.strip().isdigit()]
+                        self._cached_online_names = names
+                        self._cached_online_names_time = time.monotonic()
+                        return list(names)
+
+                await asyncio.sleep(0.05)
+
+            return None
 
     async def get_online_player_count(self, timeout: float = 5.0) -> Optional[int]:
         """現在の参加プレイヤー数を取得する。
@@ -570,19 +648,20 @@ class MinecraftProcess:
         """
         if self.status != "running" or not self.process:
             return None
-        before = len(self.log_buffer)
-        if not await self.send_command("list"):
+        async with self._online_names_lock:
+            cursor = self._snapshot_log_cursor()
+            if not await self.send_command("list"):
+                return None
+            pattern_java = re.compile(r"There are (\d+) of a max of (\d+) players online")
+            pattern_bedrock = re.compile(r"There are (\d+)/(\d+) players online")
+            attempts = max(1, int(timeout / 0.2))
+            for _ in range(attempts):
+                for line in self._get_new_log_lines(cursor):
+                    m = pattern_java.search(line) or pattern_bedrock.search(line)
+                    if m:
+                        return int(m.group(1))
+                await asyncio.sleep(0.2)
             return None
-        pattern_java = re.compile(r"There are (\d+) of a max of (\d+) players online")
-        pattern_bedrock = re.compile(r"There are (\d+)/(\d+) players online")
-        attempts = max(1, int(timeout / 0.2))
-        for _ in range(attempts):
-            for line in self.log_buffer[before:]:
-                m = pattern_java.search(line) or pattern_bedrock.search(line)
-                if m:
-                    return int(m.group(1))
-            await asyncio.sleep(0.2)
-        return None
 
     async def stop(self) -> bool:
         self._cancel_lifecycle_tasks()

@@ -357,9 +357,7 @@ def run_cli_rollback(
     backups_root = project_root / "data" / "update_backups"
     manifest = _select_manifest(backups_root, backup_id)
     if manifest is None:
-        sys.stderr.write(
-            f"[ERROR] No valid rollback snapshot found in {backups_root}.\n"
-        )
+        sys.stderr.write(f"[ERROR] No valid rollback snapshot found in {backups_root}.\n")
         return 1
 
     bdir_name = str(manifest.get("backup_dir") or manifest.get("backup_id"))
@@ -449,9 +447,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             sys.stdout.write("No rollback snapshots found.\n")
             return 0
         for m in manifests:
-            sys.stdout.write(
-                f"{m.get('backup_id')}  version={m.get('version')}  created_at={m.get('created_at')}\n"
-            )
+            sys.stdout.write(f"{m.get('backup_id')}  version={m.get('version')}  created_at={m.get('created_at')}\n")
         return 0
 
     return run_cli_rollback(

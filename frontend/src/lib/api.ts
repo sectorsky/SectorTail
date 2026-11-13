@@ -608,9 +608,26 @@ export const playerApi = {
   op: (serverId: string, player: string) => api.post(`/players/${serverId}/op`, { player }),
   deop: (serverId: string, player: string) => api.post(`/players/${serverId}/deop`, { player }),
   kick: (serverId: string, player: string, reason = '') => api.post(`/players/${serverId}/kick`, { player, reason }),
-  history: (serverId: string | number) => api.get(`/players/${serverId}/history`),
-  detail: (serverId: string | number, playerIdentifier: string) =>
-    api.get(`/players/${serverId}/player/${encodeURIComponent(playerIdentifier)}/detail`),
+  history: (serverId: string | number, lang?: string) =>
+    api.get(`/players/${serverId}/history`, { params: lang ? { lang } : undefined }),
+  detail: (serverId: string | number, playerIdentifier: string, lang?: string) =>
+    api.get(`/players/${serverId}/player/${encodeURIComponent(playerIdentifier)}/detail`, {
+      params: lang ? { lang } : undefined,
+    }),
+  itemIconUrl: (serverId: string | number, namespace: string, itemName: string, hash?: string, tint?: string) => {
+    const base = `${getApiBase()}/api/servers/${serverId}/players/item-icon/${namespace}/${itemName}`
+    const params = new URLSearchParams()
+    if (hash) params.set('hash', hash)
+    if (tint) params.set('tint', tint)
+    const query = params.toString()
+    return query ? `${base}?${query}` : base
+  },
+  itemRenderSpec: (serverId: string | number, namespace: string, itemName: string) =>
+    api.get(`/servers/${serverId}/players/item-render-spec/${namespace}/${itemName}`),
+  itemIconCacheBatch: (
+    serverId: string | number,
+    icons: { render_hash: string; png_base64: string }[]
+  ) => api.post(`/servers/${serverId}/players/item-icon-cache`, { icons }),
 }
 
 /**

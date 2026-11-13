@@ -79,7 +79,9 @@ def _parse_fabric_json(zf: zipfile.ZipFile) -> Optional[Dict[str, Any]]:
             icon_path = raw_icon
         elif isinstance(raw_icon, dict):
             # 最大解像度または代表サイズを選択
-            icon_path = raw_icon.get("128") or raw_icon.get("64") or raw_icon.get("32") or next(iter(raw_icon.values()), None)
+            icon_path = (
+                raw_icon.get("128") or raw_icon.get("64") or raw_icon.get("32") or next(iter(raw_icon.values()), None)
+            )
 
         icon_data = _read_icon_as_data_url(zf, icon_path) if icon_path else None
 
@@ -262,12 +264,7 @@ def parse_mod_jar(file_path: str) -> Dict[str, Any]:
 
     try:
         with zipfile.ZipFile(file_path, "r") as zf:
-            parsed = (
-                _parse_fabric_json(zf)
-                or _parse_mods_toml(zf)
-                or _parse_plugin_yml(zf)
-                or _parse_mcmod_info(zf)
-            )
+            parsed = _parse_fabric_json(zf) or _parse_mods_toml(zf) or _parse_plugin_yml(zf) or _parse_mcmod_info(zf)
             if parsed:
                 result.update(parsed)
     except Exception as e:  # noqa: BLE001

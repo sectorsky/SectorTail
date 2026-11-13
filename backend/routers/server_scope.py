@@ -21,7 +21,8 @@ router = APIRouter()
 
 @router.get("/my")
 async def get_my_server_scope(
-    *, db: DbSession,
+    *,
+    db: DbSession,
     current_user: CurrentUser,
 ):
     """

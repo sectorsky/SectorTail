@@ -14,6 +14,7 @@ Allowed HEX values (external service fixed colors, etc.) / 許可される HEX:
   - Discord brand colors (#5865F2) when line contains 'discord'.
   - Inline exceptions when line contains 'design-allow' with explicit rationale.
 """
+
 from __future__ import annotations
 
 import re

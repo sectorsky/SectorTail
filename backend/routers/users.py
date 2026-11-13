@@ -128,7 +128,8 @@ async def _serialize_user(db: AsyncSession, user: User) -> dict:
 @router.get("", response_model=List[UserOut])
 @router.get("/", response_model=List[UserOut])
 async def list_users(
-    *, q: Optional[str] = None,
+    *,
+    q: Optional[str] = None,
     role: Optional[str] = None,
     status: Annotated[Optional[str], Query()] = None,
     sort_by: str = "username",
@@ -162,7 +163,8 @@ async def list_users(
 @router.post("", response_model=UserOut)
 @router.post("/", response_model=UserOut)
 async def create_user(
-    *, payload: UserCreate,
+    *,
+    payload: UserCreate,
     request: Request,
     db: DbSession,
     current_user: Annotated[User, Depends(require_permission("user.create"))],
@@ -221,7 +223,8 @@ async def create_user(
 
 @router.patch("/{user_id}", response_model=UserOut)
 async def update_user(
-    *, user_id: str,
+    *,
+    user_id: str,
     payload: UserUpdate,
     request: Request,
     db: DbSession,
@@ -364,7 +367,8 @@ async def update_user(
 
 @router.post("/{user_id}/password")
 async def admin_reset_password(
-    *, user_id: str,
+    *,
+    user_id: str,
     payload: PasswordChangeAdmin,
     request: Request,
     db: DbSession,
@@ -388,7 +392,8 @@ async def admin_reset_password(
 
 @router.delete("/{user_id}")
 async def delete_user(
-    *, user_id: str,
+    *,
+    user_id: str,
     request: Request,
     db: DbSession,
     current_user: Annotated[User, Depends(require_permission("user.delete"))],
@@ -485,7 +490,8 @@ async def _assign_roles(
 
 @router.get("/{user_id}/roles", response_model=List[RoleBrief])
 async def get_user_roles(
-    *, user_id: str,
+    *,
+    user_id: str,
     db: DbSession,
     _: Annotated[Any, Depends(require_permission("user.read"))],
 ):
@@ -495,7 +501,8 @@ async def get_user_roles(
 
 @router.put("/{user_id}/roles", response_model=UserOut)
 async def set_user_roles(
-    *, user_id: str,
+    *,
+    user_id: str,
     payload: UserRoleAssign,
     request: Request,
     db: DbSession,
@@ -539,7 +546,8 @@ async def set_user_roles(
 # ────────────────────────────────────────────────────────────
 @router.get("/{user_id}/permission-grants", response_model=List[UserPermissionGrantOut])
 async def list_user_permission_grants(
-    *, user_id: str,
+    *,
+    user_id: str,
     db: DbSession,
     _: Annotated[Any, Depends(require_permission("user.read"))],
 ):
@@ -553,7 +561,8 @@ async def list_user_permission_grants(
 
 @router.post("/{user_id}/permission-grants", response_model=UserPermissionGrantOut)
 async def upsert_user_permission_grant(
-    *, user_id: str,
+    *,
+    user_id: str,
     payload: UserPermissionGrantSet,
     request: Request,
     db: DbSession,
@@ -617,7 +626,8 @@ async def upsert_user_permission_grant(
 
 @router.delete("/{user_id}/permission-grants/{grant_id}")
 async def delete_user_permission_grant(
-    *, user_id: str,
+    *,
+    user_id: str,
     grant_id: str,
     request: Request,
     db: DbSession,
@@ -673,7 +683,8 @@ def _mfa_state_out(target: User) -> MfaUserStateOut:
 
 @router.get("/{user_id}/mfa", response_model=MfaUserStateOut)
 async def get_user_mfa_state(
-    *, user_id: str,
+    *,
+    user_id: str,
     db: DbSession,
     _: Annotated[Any, Depends(require_permission("user.read"))],
 ):
@@ -687,7 +698,8 @@ async def get_user_mfa_state(
 
 @router.put("/{user_id}/mfa/policy", response_model=MfaUserStateOut)
 async def set_user_mfa_policy(
-    *, user_id: str,
+    *,
+    user_id: str,
     payload: MfaPolicySetRequest,
     request: Request,
     db: DbSession,
@@ -721,7 +733,8 @@ async def set_user_mfa_policy(
 
 @router.post("/{user_id}/mfa/force-reset")
 async def force_reset_user_mfa(
-    *, user_id: str,
+    *,
+    user_id: str,
     request: Request,
     db: DbSession,
     current_user: Annotated[User, Depends(require_permission("mfa.force_reset"))],
@@ -749,7 +762,8 @@ async def force_reset_user_mfa(
 
 @router.get("/{user_id}/effective-permissions")
 async def get_user_effective_permissions(
-    *, user_id: str,
+    *,
+    user_id: str,
     db: DbSession,
     _: Annotated[Any, Depends(require_permission("user.read"))],
 ):

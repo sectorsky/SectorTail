@@ -242,7 +242,9 @@ def test_sensitive_strings_are_masked_in_log_file(_isolated_logging_and_override
 
     raw_jwt = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhZG1pbiIsInJvbGUiOiJhZG1pbiJ9.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c"
     raw_argon2 = "$argon2id$v=19$m=65536,t=3,p=4$c29tZXNhbHQ$RdescudvJCsgt3ub+b+dWRWJTmaaJObG"
-    sec_logger.info('JSON login {"username": "alice", "password": "MySuperSecretPassword!123", "secret": "TopSecret999"}')
+    sec_logger.info(
+        'JSON login {"username": "alice", "password": "MySuperSecretPassword!123", "secret": "TopSecret999"}'
+    )
     sec_logger.info("Headers Authorization: Bearer %s | Cookie: session_id=abc123xyz; theme=dark", raw_jwt)
     sec_logger.warning("Callback https://admin:PlainUrlPass@example.com/cb?token=QueryTok777&api_key=Key888&ok=1")
     sec_logger.error("KeyValue client_secret=CS_987654 totp=654321 standalone=%s hash=%s", raw_jwt, raw_argon2)
@@ -270,9 +272,7 @@ def test_sensitive_strings_are_masked_in_log_file(_isolated_logging_and_override
 
 
 # ── 4. 過去ログ自動zip圧縮・保持日数削除・Windows ファイルロック耐性 ──────────────
-def test_archive_past_logs_retention_cleanup_and_active_exclusion(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-):
+def test_archive_past_logs_retention_cleanup_and_active_exclusion(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     arch_logs = tmp_path / "arch_logs"
     for sub in LOG_SUBDIRS:
         (arch_logs / sub).mkdir(parents=True, exist_ok=True)
@@ -377,9 +377,7 @@ def test_daily_category_handler_midnight_rollover_archives_previous_day(tmp_path
     assert not first_day_path.exists()
 
 
-def test_safe_rotating_handler_and_windows_permission_error_resilience(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-):
+def test_safe_rotating_handler_and_windows_permission_error_resilience(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     rot_dir = tmp_path / "rot_logs"
     rot_dir.mkdir(parents=True, exist_ok=True)
     target_log = rot_dir / "api_2026-10-27.log"
@@ -448,7 +446,7 @@ def test_minecraft_process_streams_stdout_to_instances_log_isolated_from_system_
         stdout=_FakeStdout(
             [
                 b"[12:00:01] [Server thread/INFO]: Starting minecraft server version 1.21.4\n",
-                b"[12:00:02] [Server thread/INFO]: Done (1.234s)! For help, type \"help\"\n",
+                b'[12:00:02] [Server thread/INFO]: Done (1.234s)! For help, type "help"\n',
             ]
         ),
         kill=lambda: None,

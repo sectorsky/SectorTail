@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import socket
-from typing import Optional
+from typing import Any, Optional
 
 from core.logging import get_logger
 from database import AsyncSessionLocal
@@ -57,17 +57,13 @@ async def auto_start_servers_on_boot(db: Optional[Any] = None) -> None:
     try:
         if db is not None:
             result = await db.execute(
-                select(MinecraftServer)
-                .where(MinecraftServer.auto_start_on_boot)
-                .order_by(MinecraftServer.name)
+                select(MinecraftServer).where(MinecraftServer.auto_start_on_boot).order_by(MinecraftServer.name)
             )
             servers = list(result.scalars().all())
         else:
             async with AsyncSessionLocal() as session:
                 result = await session.execute(
-                    select(MinecraftServer)
-                    .where(MinecraftServer.auto_start_on_boot)
-                    .order_by(MinecraftServer.name)
+                    select(MinecraftServer).where(MinecraftServer.auto_start_on_boot).order_by(MinecraftServer.name)
                 )
                 servers = list(result.scalars().all())
 

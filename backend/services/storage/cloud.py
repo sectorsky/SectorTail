@@ -34,8 +34,6 @@ logger = logging.getLogger(__name__)
 _DRIVE_ROOT_DISPLAY_NAME = "My Drive"
 
 
-
-
 # OAuth 系で access_token 欠落を検知したときに出す共通メッセージ。
 _NO_ACCESS_TOKEN_MSG = (
     "OAuth access_token is not set. Please complete OAuth login and save the destination configuration first."

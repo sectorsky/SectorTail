@@ -121,7 +121,8 @@ async def _validate_rule_references(
 @router.get("/rules", response_model=List[DelegationRuleOut])
 @router.get("/rules/", response_model=List[DelegationRuleOut])
 async def list_rules(
-    *, db: DbSession,
+    *,
+    db: DbSession,
     _: Annotated[Any, Depends(require_permission("delegation.read"))],
 ):
     """
@@ -137,7 +138,8 @@ async def list_rules(
 @router.post("/rules", response_model=DelegationRuleOut)
 @router.post("/rules/", response_model=DelegationRuleOut)
 async def create_rule(
-    *, payload: DelegationRuleCreate,
+    *,
+    payload: DelegationRuleCreate,
     request: Request,
     db: DbSession,
     current_user: Annotated[User, Depends(require_permission("delegation.create"))],
@@ -212,7 +214,8 @@ async def create_rule(
 
 @router.patch("/rules/{rule_id}", response_model=DelegationRuleOut)
 async def update_rule(
-    *, rule_id: str,
+    *,
+    rule_id: str,
     payload: DelegationRuleUpdate,
     request: Request,
     db: DbSession,
@@ -303,7 +306,8 @@ async def update_rule(
 
 @router.delete("/rules/{rule_id}")
 async def delete_rule(
-    *, rule_id: str,
+    *,
+    rule_id: str,
     request: Request,
     db: DbSession,
     current_user: Annotated[User, Depends(require_permission("delegation.delete"))],
@@ -338,7 +342,8 @@ async def delete_rule(
 # ────────────────────────────────────────────────────────────
 @router.get("/rules/mine")
 async def get_my_delegation(
-    *, db: DbSession,
+    *,
+    db: DbSession,
     current_user: CurrentUser,
 ):
     """

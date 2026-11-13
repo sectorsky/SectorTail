@@ -17,18 +17,25 @@ from fastapi import HTTPException
 from models import MinecraftServer, User
 from routers.console import (
     download_server_log_file as console_download_log,
+)
+from routers.console import (
     get_server_log_content as console_get_log_content,
+)
+from routers.console import (
     get_server_log_files as console_get_log_files,
 )
 from routers.servers import (
     download_server_log_file as servers_download_log,
+)
+from routers.servers import (
     get_server_log_content as servers_get_log_content,
+)
+from routers.servers import (
     get_server_log_files as servers_get_log_files,
 )
 from services.server_logs_service import (
     MEMORY_CONSOLE_DISPLAY_NAME,
     MEMORY_CONSOLE_LOG_ID,
-    classify_log_lines,
     decode_log_bytes,
     list_server_logs,
     prepare_server_log_download,
@@ -207,7 +214,7 @@ def test_read_gzip_archive_and_stack_trace_level_inheritance(tmp_path: Path):
     gz_path = logs_dir / "2026-03-05-1.log.gz"
 
     sample_lines = [
-        "[14:00:00] [Server thread/INFO]: Done (3.123s)! For help, type \"help\"",
+        '[14:00:00] [Server thread/INFO]: Done (3.123s)! For help, type "help"',
         "[14:01:00] [Server thread/WARN]: Can't keep up! Is the server overloaded?",
         "java.lang.IllegalStateException: Tick loop delayed",
         "\tat net.minecraft.server.MinecraftServer.runServer(MinecraftServer.java:678)",
@@ -234,11 +241,11 @@ def test_read_gzip_archive_and_stack_trace_level_inheritance(tmp_path: Path):
 
     levels = [entry["level"] for entry in res["lines"]]
     assert levels == [
-        "INFO",   # Done
-        "WARN",   # Can't keep up
-        "WARN",   # java.lang.IllegalStateException (inherits WARN)
-        "WARN",   # at net.minecraft... (inherits WARN)
-        "WARN",   # ... 4 more (inherits WARN)
+        "INFO",  # Done
+        "WARN",  # Can't keep up
+        "WARN",  # java.lang.IllegalStateException (inherits WARN)
+        "WARN",  # at net.minecraft... (inherits WARN)
+        "WARN",  # ... 4 more (inherits WARN)
         "ERROR",  # Encountered an unexpected exception
         "ERROR",  # net.minecraft.ReportedException (inherits ERROR)
         "ERROR",  # at net.minecraft... (inherits ERROR)
@@ -506,4 +513,3 @@ def test_all_16_server_types_log_discovery_and_read(
         content = read_server_log(server, expected_default)
         assert content["returned_lines"] >= 1
         assert content["lines"][0]["level"] == "INFO"
-

@@ -73,7 +73,7 @@ async def _wait_for_log(
     patterns: tuple[str, ...],
     timeout: float,
     start_index: int,
-    ) -> bool:
+) -> bool:
     """
     EN: Poll process log buffer awaiting confirmation of world save flush completion.
     JA: ワールドセーブ書き込み完了のログ出力が確認されるまでログバッファを待機監視する。

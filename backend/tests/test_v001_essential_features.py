@@ -10,17 +10,15 @@ import io
 import os
 import shutil
 import tempfile
-import zipfile
-from unittest.mock import MagicMock, patch
 
 import pytest
-from fastapi import HTTPException
 from models import MinecraftServer
 from services.nbt_parser import (
     TAG_COMPOUND,
     TAG_END,
     TAG_LONG,
     TAG_STRING,
+    extract_item_summary,
     parse_level_dat,
     parse_playerdata,
 )
@@ -232,12 +230,16 @@ def test_player_history_and_detail_resolution():
     temp_srv = tempfile.mkdtemp()
     try:
         import json
+
         cache_file = os.path.join(temp_srv, "usercache.json")
         with open(cache_file, "w", encoding="utf-8") as f:
-            json.dump([
-                {"name": "Steve", "uuid": "00000000-0000-0000-0000-000000000001"},
-                {"name": "Alex", "uuid": "00000000-0000-0000-0000-000000000002"},
-            ], f)
+            json.dump(
+                [
+                    {"name": "Steve", "uuid": "00000000-0000-0000-0000-000000000001"},
+                    {"name": "Alex", "uuid": "00000000-0000-0000-0000-000000000002"},
+                ],
+                f,
+            )
 
         # Steve is online, Alex is offline
         players = list_server_players(temp_srv, online_names=["Steve"])
@@ -254,3 +256,124 @@ def test_player_history_and_detail_resolution():
         assert detail["health"] == 20.0
     finally:
         shutil.rmtree(temp_srv, ignore_errors=True)
+
+
+def test_nbt_item_summary_legacy_tag():
+    """
+    EN: Verify legacy tag compound extraction (display Name/Lore, color, Potion, Enchantments, glint, damage).
+    JA: レガシー tag コンパウンド（表示名・説明文・染色・ポーション・エンチャント・輝き・耐久）の抽出を検証する。
+    """
+    raw_item = {
+        "id": "minecraft:diamond_sword",
+        "Count": 1,
+        "Slot": 0,
+        "tag": {
+            "Damage": 42,
+            "display": {
+                "Name": '{"text":"Excalibur"}',
+                "Lore": ['{"text":"Legendary Sword"}'],
+                "color": 0xFF00AA,
+            },
+            "Potion": "minecraft:swiftness",
+            "Enchantments": [
+                {"id": "minecraft:sharpness", "lvl": 5},
+            ],
+        },
+    }
+    summary = extract_item_summary(raw_item)
+    assert summary["item_id"] == "minecraft:diamond_sword"
+    assert summary["custom_name"] == "Excalibur"
+    assert summary["display_name"] == "Excalibur"
+    assert summary["lore"] == ["Legendary Sword"]
+    assert summary["damage"] == 42
+    assert summary["tint_color"] == "#ff00aa"
+    assert summary["sub_type_key"] == "minecraft:swiftness"
+    assert summary["has_glint"] is True
+    assert len(summary["enchantments"]) == 1
+    assert summary["enchantments"][0]["id"] == "minecraft:sharpness"
+    assert summary["enchantments"][0]["level"] == 5
+    assert len(summary["render_hash"]) == 16
+
+
+def test_nbt_item_summary_components():
+    """
+    EN: Verify modern components extraction (custom_name, lore, dyed_color, glint override, trim, damage).
+    JA: 現代の components（カスタム名、説明文、染色、輝き上書き、トリム装飾、耐久値）の抽出を検証する。
+    """
+    raw_item = {
+        "id": "diamond_chestplate",
+        "count": 1,
+        "slot": 102,
+        "components": {
+            "minecraft:custom_name": '{"text":"Aegis Armor"}',
+            "minecraft:lore": ['{"text":"Protected by ancient magic"}'],
+            "minecraft:dyed_color": {"rgb": 0x00FF00},
+            "minecraft:enchantment_glint_override": False,
+            "minecraft:damage": 15,
+            "minecraft:max_damage": 528,
+            "minecraft:trim": {
+                "material": "minecraft:netherite",
+                "pattern": "minecraft:silence",
+            },
+            "minecraft:enchantments": {
+                "levels": {
+                    "minecraft:protection": 4,
+                }
+            },
+        },
+    }
+    summary = extract_item_summary(raw_item)
+    assert summary["item_id"] == "minecraft:diamond_chestplate"
+    assert summary["custom_name"] == "Aegis Armor"
+    assert summary["lore"] == ["Protected by ancient magic"]
+    assert summary["tint_color"] == "#00ff00"
+    assert summary["damage"] == 15
+    assert summary["max_damage"] == 528
+    # Glint override explicitly False despite having protection 4
+    assert summary["has_glint"] is False
+    assert len(summary["enchantments"]) == 1
+    assert summary["enchantments"][0]["id"] == "minecraft:protection"
+    assert summary["enchantments"][0]["level"] == 4
+
+
+def test_nbt_item_summary_bedrock_and_schema_validation():
+    """
+    EN: Verify Bedrock NBT parsing and Pydantic schema serialization compatibility.
+    JA: 統合版 NBT の正規化抽出と Pydantic スキーマの相互互換性を検証する。
+    """
+    from schemas import ItemSummaryOut
+
+    raw_bedrock_item = {
+        "Name": "iron_sword",
+        "Count": 1,
+        "Damage": 5,
+        "Slot": 1,
+        "tag": {
+            "customColor": 0x0000FF,
+            "ench": [
+                {"id": 9, "lvl": 2},  # Sharpness
+            ],
+        },
+    }
+    summary = extract_item_summary(raw_bedrock_item)
+    assert summary["item_id"] == "minecraft:iron_sword"
+    assert summary["damage"] == 5
+    assert summary["tint_color"] == "#0000ff"
+    assert summary["has_glint"] is True
+    assert len(summary["enchantments"]) == 1
+    assert summary["enchantments"][0]["id"] == "minecraft:sharpness"
+    assert summary["enchantments"][0]["level"] == 2
+
+    # Validate ItemSummaryOut schema parses both summary and legacy dict
+    out = ItemSummaryOut(**summary)
+    assert out.id == "minecraft:iron_sword"
+    assert out.item_id == "minecraft:iron_sword"
+    assert out.has_glint is True
+    assert out.tint_color == "#0000ff"
+
+    # Backward compatibility with minimal legacy schema
+    legacy_out = ItemSummaryOut(slot=2, id="minecraft:stick", count=4)
+    assert legacy_out.item_id == "minecraft:stick"
+    assert legacy_out.raw_id == "minecraft:stick"
+    assert legacy_out.count == 4
+    assert legacy_out.has_glint is False
