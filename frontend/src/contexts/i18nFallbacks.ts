@@ -329,6 +329,8 @@ export const BUILTIN_FALLBACK_JA: LangData = {
   },
   api: {
     servers: {
+      not_running_starting: '起動処理中のため、この操作は実行できません。完了までお待ちいただくか、強制終了をご利用ください。',
+      not_running_stopping: '停止処理中のため、この操作は実行できません。停止完了までお待ちください。',
       port_active_conflict: 'ポート {port} は他の稼働中サーバー（{server}）で使用されているため起動できません',
       port_in_use: 'ポート {port} は既に使用中です',
       forbidden_jvm_arg: 'セキュリティ上禁止されているJVM引数が含まれています（-XX:OnError, -javaagent, -agentlib等）',
@@ -950,6 +952,8 @@ export const BUILTIN_FALLBACK_EN: LangData = {
       folder_path_escape: 'The uploaded path is invalid: {path}',
       folder_upload_expired: 'The folder upload session has expired.',
       port_in_use: 'Port {port} is already in use',
+      not_running_starting: 'The server is still starting. Please wait until it finishes or use force stop.',
+      not_running_stopping: 'The server is currently stopping. Please wait until shutdown completes.',
       forbidden_jvm_arg: 'Forbidden JVM argument detected for security reasons (-XX:OnError, -javaagent, -agentlib, etc.)',
       dynmap_url_invalid: 'Map URL must be a valid http:// or https:// URL',
     },

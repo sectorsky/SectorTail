@@ -11,6 +11,7 @@ import tempfile
 import zipfile
 
 import httpx
+from core.i18n_helper import _i18n_param
 from database import AsyncSessionLocal
 from models import MinecraftServer
 from sqlalchemy import select
@@ -23,14 +24,14 @@ logger = logging.getLogger(__name__)
 
 
 async def run_modpack_install(task_id: str, server_id: str, file_url: str, provider: str, user_name: str):
-    TaskManager.update(task_id, 5, "Downloading modpack archive...")
+    TaskManager.update(task_id, 5, "i18n:api.mods.modpack_downloading_archive")
 
     try:
         async with AsyncSessionLocal() as db:
             result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
             server = result.scalar_one_or_none()
             if not server:
-                raise Exception("Server not found")
+                raise RuntimeError("i18n:api.files.server_not_found")
 
             server_dir = server.directory
             st = (server.server_type or "").lower()
@@ -51,7 +52,7 @@ async def run_modpack_install(task_id: str, server_id: str, file_url: str, provi
                         async for chunk in resp.aiter_bytes():
                             f.write(chunk)
 
-            TaskManager.update(task_id, 20, "Extracting and parsing manifest...")
+            TaskManager.update(task_id, 20, "i18n:api.mods.modpack_extracting")
 
             # 2. Extract & Parse
             extract_dir = os.path.join(tmpdir, "extracted")
@@ -65,7 +66,7 @@ async def run_modpack_install(task_id: str, server_id: str, file_url: str, provi
                 # Look for modrinth.index.json
                 index_path = os.path.join(extract_dir, "modrinth.index.json")
                 if not os.path.exists(index_path):
-                    raise Exception("modrinth.index.json not found in archive")
+                    raise RuntimeError("i18n:api.mods.modpack_missing_index")
 
                 with open(index_path, "r") as f:
                     manifest = json.load(f)
@@ -81,7 +82,7 @@ async def run_modpack_install(task_id: str, server_id: str, file_url: str, provi
                 if os.path.exists(overrides_dir):
                     _copy_overrides(overrides_dir, server_dir)
 
-                TaskManager.update(task_id, 40, f"Downloading {total_files} mods...")
+                TaskManager.update(task_id, 40, f"i18n:api.mods.modpack_downloading_mods?total={total_files}")
 
                 success_count = 0
                 async with httpx.AsyncClient(timeout=60) as client:
@@ -110,15 +111,20 @@ async def run_modpack_install(task_id: str, server_id: str, file_url: str, provi
                         except Exception as e:  # noqa: BLE001
                             logger.error(f"Failed to download modpack file: {e}")
 
-                        # Update progress
-                        progress = 40 + int((i / total_files) * 50)
-                        TaskManager.update(task_id, progress, f"Downloaded {success_count}/{total_files} mods...")
+                        # EN: Clamp denominator so empty or single-entry manifests avoid ZeroDivisionError.
+                        # JA: 空や単一要素のマニフェストでのゼロ除算を防ぐため分母を 1 以上に保つ。
+                        progress = 40 + int((i / max(total_files, 1)) * 50)
+                        TaskManager.update(
+                            task_id,
+                            progress,
+                            f"i18n:api.mods.modpack_progress?done={success_count}&total={total_files}",
+                        )
 
             elif provider == "curseforge":
                 # manifest.json
                 index_path = os.path.join(extract_dir, "manifest.json")
                 if not os.path.exists(index_path):
-                    raise Exception("manifest.json not found in archive")
+                    raise RuntimeError("i18n:api.mods.modpack_missing_manifest")
 
                 with open(index_path, "r") as f:
                     manifest = json.load(f)
@@ -134,7 +140,7 @@ async def run_modpack_install(task_id: str, server_id: str, file_url: str, provi
                 if os.path.exists(overrides_dir):
                     _copy_overrides(overrides_dir, server_dir)
 
-                TaskManager.update(task_id, 40, f"Resolving {total_files} CurseForge mods...")
+                TaskManager.update(task_id, 40, f"i18n:api.mods.modpack_resolving_cf?total={total_files}")
 
                 success_count = 0
                 # Curseforge requires querying API for each projectID/fileID to get download URL
@@ -143,7 +149,7 @@ async def run_modpack_install(task_id: str, server_id: str, file_url: str, provi
                 cf_key = settings.CURSEFORGE_API_KEY
 
                 if not cf_key:
-                    raise Exception("CurseForge API Key missing")
+                    raise RuntimeError("i18n:api.mods.curseforge_key_missing")
 
                 headers = {"x-api-key": cf_key}
                 async with httpx.AsyncClient(timeout=30) as client:
@@ -174,7 +180,11 @@ async def run_modpack_install(task_id: str, server_id: str, file_url: str, provi
                             logger.error(f"Failed to download Curseforge mod {pid}/{fid}: {e}")
 
                         progress = 40 + int((i / max(total_files, 1)) * 50)
-                        TaskManager.update(task_id, progress, f"Downloaded {success_count}/{total_files} mods...")
+                        TaskManager.update(
+                            task_id,
+                            progress,
+                            f"i18n:api.mods.modpack_progress?done={success_count}&total={total_files}",
+                        )
 
         # Emit audit
         await _alertevt.emit_event(
@@ -185,11 +195,17 @@ async def run_modpack_install(task_id: str, server_id: str, file_url: str, provi
             created_by=user_name,
             source="system",
         )
-        TaskManager.done(task_id, detail="Modpack installation complete")
+        TaskManager.done(task_id, detail="i18n:api.mods.modpack_complete")
 
     except Exception as e:  # noqa: BLE001
         logger.exception("Modpack installation failed")
-        TaskManager.error(task_id, detail=f"Failed: {str(e)}")
+        err_msg = str(e)
+        detail = (
+            err_msg
+            if err_msg.startswith("i18n:")
+            else f"i18n:api.mods.modpack_failed?reason={_i18n_param(err_msg[:120])}"
+        )
+        TaskManager.error(task_id, detail=detail)
 
 
 def _copy_overrides(src_dir: str, dst_dir: str):

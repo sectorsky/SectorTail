@@ -14,6 +14,7 @@ from typing import Annotated, List, Set
 import httpx
 from core.config import settings
 from core.dependencies import DbSession
+from core.i18n_helper import _i18n_param
 from core.security import require_server_permission
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from models import MinecraftServer, User
@@ -167,10 +168,14 @@ async def search_mods(
         if query_str:
             params["query"] = query_str
 
-        async with httpx.AsyncClient(timeout=15) as client:
-            resp = await client.get(f"{MODRINTH_API}/search", params=params)
-            resp.raise_for_status()
-            data = resp.json()
+        try:
+            async with httpx.AsyncClient(timeout=15) as client:
+                resp = await client.get(f"{MODRINTH_API}/search", params=params)
+                resp.raise_for_status()
+                data = resp.json()
+        except httpx.HTTPError as e:
+            logger.warning(f"Modrinth search request failed: {e}")
+            raise HTTPException(502, detail="i18n:api.mods.upstream_error") from None
 
         hits = []
         for h in data.get("hits", []):
@@ -224,10 +229,14 @@ async def search_mods(
         # We will strictly filter versions in the get_mod_details API instead.
 
         headers = {"x-api-key": settings.CURSEFORGE_API_KEY}
-        async with httpx.AsyncClient(timeout=15) as client:
-            resp = await client.get(f"{CURSEFORGE_API}/mods/search", params=params, headers=headers)
-            resp.raise_for_status()
-            data = resp.json()
+        try:
+            async with httpx.AsyncClient(timeout=15) as client:
+                resp = await client.get(f"{CURSEFORGE_API}/mods/search", params=params, headers=headers)
+                resp.raise_for_status()
+                data = resp.json()
+        except httpx.HTTPError as e:
+            logger.warning(f"CurseForge search request failed: {e}")
+            raise HTTPException(502, detail="i18n:api.mods.upstream_error") from None
 
         hits = []
         for m in data.get("data", []):
@@ -253,7 +262,7 @@ async def search_mods(
             "server_type": st,
         }
 
-    raise HTTPException(400, detail="Unknown provider")
+    raise HTTPException(400, detail="i18n:api.mods.unknown_provider")
 
 
 @router.get("/{server_id}/mods/search/{provider}/{project_id}")
@@ -275,20 +284,24 @@ async def get_mod_details(
 
     if provider == "modrinth":
         loaders = get_modrinth_loaders(st)
-        async with httpx.AsyncClient(timeout=15) as client:
-            resp = await client.get(f"{MODRINTH_API}/project/{project_id}")
-            resp.raise_for_status()
-            proj = resp.json()
+        try:
+            async with httpx.AsyncClient(timeout=15) as client:
+                resp = await client.get(f"{MODRINTH_API}/project/{project_id}")
+                resp.raise_for_status()
+                proj = resp.json()
 
-            params = {}
-            if loaders:
-                params["loaders"] = f"[{','.join([f'{chr(34)}{l}{chr(34)}' for l in loaders])}]"  # noqa: E741
-            if mc_version:
-                params["game_versions"] = f'["{mc_version}"]'
+                params = {}
+                if loaders:
+                    params["loaders"] = f"[{','.join([f'{chr(34)}{l}{chr(34)}' for l in loaders])}]"  # noqa: E741
+                if mc_version:
+                    params["game_versions"] = f'["{mc_version}"]'
 
-            v_resp = await client.get(f"{MODRINTH_API}/project/{project_id}/version", params=params)
-            v_resp.raise_for_status()
-            versions = v_resp.json()
+                v_resp = await client.get(f"{MODRINTH_API}/project/{project_id}/version", params=params)
+                v_resp.raise_for_status()
+                versions = v_resp.json()
+        except httpx.HTTPError as e:
+            logger.warning(f"Modrinth project details failed for {project_id}: {e}")
+            raise HTTPException(502, detail="i18n:api.mods.upstream_error") from None
 
         return {
             "id": proj.get("id"),
@@ -328,24 +341,28 @@ async def get_mod_details(
             raise HTTPException(400, detail="i18n:api.mods.curseforge_key_missing")
 
         headers = {"x-api-key": settings.CURSEFORGE_API_KEY}
-        async with httpx.AsyncClient(timeout=15) as client:
-            resp = await client.get(f"{CURSEFORGE_API}/mods/{project_id}", headers=headers)
-            resp.raise_for_status()
-            proj = resp.json().get("data", {})
+        try:
+            async with httpx.AsyncClient(timeout=15) as client:
+                resp = await client.get(f"{CURSEFORGE_API}/mods/{project_id}", headers=headers)
+                resp.raise_for_status()
+                proj = resp.json().get("data", {})
 
-            desc_resp = await client.get(f"{CURSEFORGE_API}/mods/{project_id}/description", headers=headers)
-            body = desc_resp.json().get("data", "") if desc_resp.status_code == 200 else ""
+                desc_resp = await client.get(f"{CURSEFORGE_API}/mods/{project_id}/description", headers=headers)
+                body = desc_resp.json().get("data", "") if desc_resp.status_code == 200 else ""
 
-            v_params = {}
-            if mc_version:
-                v_params["gameVersion"] = mc_version
-            modloader = get_curseforge_modloader_type(st)
-            if modloader != 0:
-                v_params["modLoaderType"] = modloader
+                v_params = {}
+                if mc_version:
+                    v_params["gameVersion"] = mc_version
+                modloader = get_curseforge_modloader_type(st)
+                if modloader != 0:
+                    v_params["modLoaderType"] = modloader
 
-            v_resp = await client.get(f"{CURSEFORGE_API}/mods/{project_id}/files", params=v_params, headers=headers)
-            v_resp.raise_for_status()
-            versions = v_resp.json().get("data", [])
+                v_resp = await client.get(f"{CURSEFORGE_API}/mods/{project_id}/files", params=v_params, headers=headers)
+                v_resp.raise_for_status()
+                versions = v_resp.json().get("data", [])
+        except httpx.HTTPError as e:
+            logger.warning(f"CurseForge project details failed for {project_id}: {e}")
+            raise HTTPException(502, detail="i18n:api.mods.upstream_error") from None
 
         logo = proj.get("logo") or {}
         links = proj.get("links") or {}
@@ -383,6 +400,8 @@ async def get_mod_details(
                 for v in versions
             ],
         }
+
+    raise HTTPException(400, detail="i18n:api.mods.unknown_provider")
 
 
 @router.post("/{server_id}/mods/resolve_dependencies")
@@ -591,11 +610,19 @@ async def install_mod(
 
     from services.task_manager import TaskManager
 
-    task = TaskManager.create(label=f"Install Mod: {filename}", task_type="install", server_id=server_id)
+    task = TaskManager.create(
+        label=f"i18n:api.mods.task_install_label?name={_i18n_param(filename)}",
+        task_type="install",
+        server_id=server_id,
+        detail="i18n:api.mods.task_connecting",
+    )
 
     background_tasks.add_task(_download_and_install_mod, file_url, final_path, task.id)
 
-    return {"message": f"i18n:api.mods.download_started?key={filename}"}
+    return {
+        "message": f"i18n:api.mods.download_started?key={_i18n_param(filename)}",
+        "task_id": task.id,
+    }
 
 
 async def _download_and_install_mod(url: str, final_path, task_id: str | None = None):
@@ -604,7 +631,7 @@ async def _download_and_install_mod(url: str, final_path, task_id: str | None = 
     part_path = str(final_path) + ".part"
     try:
         if task_id:
-            TaskManager.update(task_id, 0, "Connecting...")
+            TaskManager.update(task_id, 0, "i18n:api.mods.task_connecting")
         async with httpx.AsyncClient(timeout=60, follow_redirects=True) as client:
             async with client.stream("GET", url) as resp:
                 resp.raise_for_status()
@@ -618,17 +645,29 @@ async def _download_and_install_mod(url: str, final_path, task_id: str | None = 
                         if task_id:
                             if total_size > 0:
                                 progress = int((downloaded / total_size) * 100)
-                                TaskManager.update(task_id, progress, f"Downloading: {progress}%")
+                                TaskManager.update(
+                                    task_id,
+                                    progress,
+                                    f"i18n:api.mods.task_downloading_pct?progress={progress}",
+                                )
                             else:
                                 mb = downloaded / 1024 / 1024
-                                TaskManager.update(task_id, 0, f"Downloading: {mb:.1f} MB")
-        # Rename to final
+                                TaskManager.update(
+                                    task_id,
+                                    0,
+                                    f"i18n:api.mods.task_downloading_mb?mb={mb:.1f}",
+                                )
+        # EN: Atomically replace the final destination once download finishes.
+        # JA: ダウンロード完了後に一時ファイルを最終配置先へアトミックに置換。
         os.rename(part_path, final_path)
         if task_id:
-            TaskManager.done(task_id, "Download complete")
+            TaskManager.done(task_id, "i18n:api.mods.task_download_complete")
     except Exception as e:  # noqa: BLE001
         logger.error(f"Failed to download mod {url}: {e}")
         if os.path.exists(part_path):
             os.remove(part_path)
         if task_id:
-            TaskManager.error(task_id, str(e))
+            TaskManager.error(
+                task_id,
+                f"i18n:api.mods.task_download_failed?reason={_i18n_param(str(e))}",
+            )

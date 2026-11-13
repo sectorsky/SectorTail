@@ -64,12 +64,12 @@ export default function ServerModsPage() {
     uploadFilename,
     selectedMods,
     activeTasks,
+    dismissTask,
     fileInputRef,
     needsRestart,
     restarting,
     configCandidatesData,
     setConfigCandidatesData,
-    fetchMods,
     checkUpdates,
     handleFileUpload,
     toggleSelection,
@@ -79,7 +79,6 @@ export default function ServerModsPage() {
     rollbackMod,
     openConfig,
     handleRestartServer,
-    notifyChange,
   } = useServerMods(serverId, canRead, canWrite, canDelete)
 
   const {
@@ -125,7 +124,7 @@ export default function ServerModsPage() {
         <div className="flex flex-col lg:flex-row lg:items-center justify-between">
           <div className="flex items-center gap-4">
             <h2 className="text-2xl font-black text-gray-800 dark:text-white flex items-center gap-2">
-              <Package className="text-pastel-blue dark:text-dream-accent" />
+              <Package className="text-blue-600 dark:text-dream-neon-blue" />
               <span>{t('nav.mods')}</span>
             </h2>
           </div>
@@ -135,7 +134,7 @@ export default function ServerModsPage() {
               type="button"
               onClick={checkUpdates}
               disabled={checkingUpdates}
-              className="btn-puffy px-4 py-2 flex items-center gap-2 text-sm font-bold text-gray-700 dark:text-gray-200"
+              className="btn-puffy px-4 py-2 flex items-center gap-2 text-sm font-bold text-gray-800 dark:text-gray-900 disabled:opacity-50"
             >
               <RefreshCw size={16} className={checkingUpdates ? 'animate-spin' : ''} />
               <span>{t('common.check_update')}</span>
@@ -144,7 +143,7 @@ export default function ServerModsPage() {
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="btn-puffy px-4 py-2 flex items-center gap-2 text-sm font-black text-gray-700 dark:text-gray-200"
+                className="btn-puffy px-4 py-2 flex items-center gap-2 text-sm font-black text-gray-800 dark:text-gray-900"
               >
                 <Upload size={16} />
                 <span>{t('common.upload')} (.jar)</span>
@@ -153,7 +152,7 @@ export default function ServerModsPage() {
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
-              className="btn-puffy btn-puffy-pastel px-4 py-2 flex items-center gap-2 text-sm font-black text-pastel-blue dark:text-dream-accent shadow-btn"
+              className="btn-puffy px-4 py-2 flex items-center gap-2 text-sm font-black text-gray-800 dark:text-gray-900 shadow-btn"
             >
               <Plus size={16} />
               <span>{t('api.mods.search_and_add')}</span>
@@ -172,13 +171,14 @@ export default function ServerModsPage() {
           uploadProgress={uploadProgress}
           uploadFilename={uploadFilename}
           activeTasks={activeTasks}
+          onDismissTask={dismissTask}
         />
 
         {selectedMods.size > 0 && (
           <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} className="card-puffy p-3 flex flex-col lg:flex-row lg:items-center justify-between bg-pastel-blue/10 dark:bg-dream-surface">
             <div className="font-bold text-gray-800 dark:text-gray-200">{t('api.mods.items_selected', { count: selectedMods.size })}</div>
             <div className="flex flex-wrap items-center gap-2 mt-2 lg:mt-0">
-              <button type="button" onClick={bulkUpdate} className="btn-puffy px-3 py-1.5 text-xs font-bold flex items-center gap-1.5">
+              <button type="button" onClick={bulkUpdate} className="btn-puffy px-3 py-1.5 text-xs font-bold text-gray-800 dark:text-gray-900 flex items-center gap-1.5">
                 <DownloadCloud size={14} />
                 <span>{t('api.mods.update_btn')}</span>
               </button>
@@ -217,7 +217,7 @@ export default function ServerModsPage() {
 
         <div className="card-puffy overflow-hidden">
           {loading ? (
-            <div className="p-12"><LoadingSpinner /></div>
+            <LoadingSpinner size="md" className="py-12" />
           ) : mods.length === 0 ? (
             <div className="p-12 text-center text-gray-500 font-bold">{t('common.empty')}</div>
           ) : filteredMods.length === 0 ? (
@@ -261,11 +261,7 @@ export default function ServerModsPage() {
             serverId={serverId}
             serverVersion={server?.mc_version}
             onClose={() => setSearchOpen(false)}
-            onInstalled={() => {
-              setSearchOpen(false)
-              fetchMods()
-              notifyChange()
-            }}
+            onInstalled={() => setSearchOpen(false)}
           />
         )}
       </AnimatePresence>

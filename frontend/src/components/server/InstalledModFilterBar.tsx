@@ -56,7 +56,7 @@ export default function InstalledModFilterBar({
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder={t('api.mods.search_installed_placeholder')}
-            className="w-full pl-9 pr-8 py-2 rounded-xl text-sm font-bold bg-pastel-blue/10 dark:bg-black/20 border border-pastel-blue/30 dark:border-dream-border text-gray-800 dark:text-gray-100 placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:outline-none focus:border-pastel-blue dark:focus:border-dream-accent"
+            className="w-full pl-9 pr-8 py-2 rounded-xl text-sm font-bold bg-pastel-blue/10 dark:bg-black/20 border border-pastel-blue/30 dark:border-dream-border text-gray-800 dark:text-gray-100 placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:outline-none focus:border-pastel-blue dark:focus:border-dream-neon-blue"
           />
           {searchQuery && (
             <button
@@ -102,7 +102,7 @@ export default function InstalledModFilterBar({
                 onClick={() => setStatusFilter(tab.id)}
                 className={`px-3 py-1 rounded-xl text-xs font-bold transition-all ${
                   isActive
-                    ? 'btn-puffy bg-pastel-blue/20 dark:bg-dream-accent/20 text-pastel-blue dark:text-dream-accent border-pastel-blue/50 dark:border-dream-accent'
+                    ? 'btn-puffy bg-pastel-blue/20 dark:bg-dream-neon-blue/20 text-gray-800 dark:text-dream-bg border-pastel-blue/50 dark:border-dream-neon-blue'
                     : 'text-gray-600 dark:text-gray-400 hover:bg-pastel-blue/10 dark:hover:bg-white/5'
                 }`}
               >
@@ -114,11 +114,9 @@ export default function InstalledModFilterBar({
 
         <div className="text-xs font-bold text-gray-500 dark:text-gray-400 ml-auto">
           {filteredCount === totalCount ? (
-            <span>{totalCount} 件</span>
+            <span>{t('api.mods.count_total', { count: totalCount })}</span>
           ) : (
-            <span>
-              {filteredCount} / {totalCount} 件
-            </span>
+            <span>{t('api.mods.count_filtered', { filtered: filteredCount, total: totalCount })}</span>
           )}
         </div>
       </div>

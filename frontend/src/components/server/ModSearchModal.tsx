@@ -132,12 +132,12 @@ export default function ModSearchModal({
                 className="md:hidden inline-flex items-center gap-1 px-3 py-1.5 rounded-2xl font-bold text-xs bg-white dark:bg-dream-surface border-2 border-pastel-blue/40 dark:border-dream-border text-gray-600 dark:text-gray-300 shadow-btn hover:bg-pastel-blue/10 hover:-translate-y-0.5 active:translate-y-0 transition-all select-none mr-1 flex-shrink-0"
                 title={t('api.mods.back_to_list')}
               >
-                <ChevronLeft size={16} className="text-pastel-blue dark:text-dream-accent" />
+                <ChevronLeft size={16} className="text-blue-600 dark:text-dream-neon-blue" />
                 <span>{t('api.mods.back_to_list')}</span>
               </button>
             )}
             <h2 className="text-lg sm:text-xl font-black text-gray-800 dark:text-gray-100 flex items-center gap-2 truncate">
-              <Search className="text-pastel-blue dark:text-dream-accent flex-shrink-0" size={20} />
+              <Search className="text-blue-600 dark:text-dream-neon-blue flex-shrink-0" size={20} />
               <span className="truncate">
                 {confirmVersion
                   ? t('api.mods.confirm_install')
@@ -204,7 +204,7 @@ export default function ModSearchModal({
               {/* 検索結果一覧 */}
               {loading ? (
                 <div className="p-8 flex justify-center">
-                  <LoadingSpinner />
+                  <LoadingSpinner size="md" className="py-8" />
                 </div>
               ) : hits.length > 0 ? (
                 <div className="space-y-2.5">
@@ -227,7 +227,7 @@ export default function ModSearchModal({
                           />
                         ) : (
                           <div className="w-11 h-11 rounded-xl bg-pastel-blue/20 dark:bg-dream-surface flex items-center justify-center flex-shrink-0">
-                            <Package size={22} className="text-pastel-blue dark:text-dream-accent" />
+                            <Package size={22} className="text-blue-600 dark:text-dream-neon-blue" />
                           </div>
                         )}
                         <div className="flex-1 min-w-0">

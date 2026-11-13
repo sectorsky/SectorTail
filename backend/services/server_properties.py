@@ -61,8 +61,9 @@ _RCON_KEYS = (_RCON_ENABLE_KEY, _RCON_PORT_KEY, _RCON_PASSWORD_KEY)
 _RCON_DEFAULT_PORT = 25575
 
 
-# プロキシおよびネットワーク補助サーバー種別 (server.properties を使用しない)
-_PROXY_OR_AUX_TYPES = (
+# EN: Proxy and network auxiliary server editions that do not manage server.properties.
+# JA: プロキシおよびネットワーク補助サーバー種別 (server.properties を使用しない)。
+PROXY_OR_AUX_TYPES: Tuple[str, ...] = (
     "velocity",
     "bungeecord",
     "waterdogpe",
@@ -71,6 +72,11 @@ _PROXY_OR_AUX_TYPES = (
     "mc_xbox_broadcast",
     "viaproxy",
 )
+_PROXY_OR_AUX_TYPES = PROXY_OR_AUX_TYPES
+
+# EN: Companion editions operating purely as outbound clients without binding a listening port.
+# JA: 受信待受ポートをバインドせずアウトバウンドクライアントとして動作する補助エディション。
+NON_LISTENING_TYPES: Tuple[str, ...] = ("mc_xbox_broadcast",)
 
 
 def _read_rcon_password(server) -> str:

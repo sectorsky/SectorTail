@@ -41,9 +41,7 @@ export default function ModRestartBanner({ onRestart, restarting }: ModRestartBa
         className="btn-puffy btn-puffy-pink px-4 py-2 text-gray-800 dark:text-gray-900 font-black text-xs flex items-center gap-2 transition-opacity disabled:opacity-50 whitespace-nowrap flex-shrink-0"
       >
         {restarting ? (
-          <div className="w-4 h-4">
-            <LoadingSpinner />
-          </div>
+          <LoadingSpinner size="sm" hideText className="py-0" />
         ) : (
           <RotateCcw size={14} />
         )}

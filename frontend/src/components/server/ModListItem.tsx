@@ -63,7 +63,7 @@ export default function ModListItem({
         <button
           type="button"
           onClick={onToggleSelect}
-          className={`text-gray-400 hover:text-gray-600 ${selected ? 'text-pastel-blue dark:text-dream-accent' : ''}`}
+          className={`text-gray-400 hover:text-gray-600 ${selected ? 'text-blue-600 dark:text-dream-neon-blue' : ''}`}
         >
           {selected ? <CheckSquare size={18} /> : <Square size={18} />}
         </button>
@@ -95,17 +95,17 @@ export default function ModListItem({
               {displayName}
             </h3>
             {mod.version && (
-              <span className="px-2 py-0.5 rounded-full bg-pastel-blue/20 text-pastel-blue dark:bg-dream-surface dark:text-dream-accent text-xs font-bold whitespace-nowrap">
+              <span className="px-2 py-0.5 rounded-full bg-pastel-blue/20 text-blue-700 dark:bg-dream-surface dark:text-dream-neon-blue text-xs font-bold whitespace-nowrap">
                 v{mod.version}
               </span>
             )}
             {updateInfo?.status === 'update_available' && (
               <span className="px-2 py-0.5 rounded-full bg-pastel-pink/40 text-rose-800 dark:bg-dream-neon-pink/20 dark:text-dream-neon-pink text-xs font-bold whitespace-nowrap">
-                {t('api.mods.badge_update', { version: updateInfo.version ? String(updateInfo.version) : 'unknown' })}
+                {t('api.mods.badge_update', { version: updateInfo.version ? String(updateInfo.version) : t('common.unknown') })}
               </span>
             )}
             {updateInfo?.status === 'latest' && (
-              <span className="px-2 py-0.5 rounded-full bg-pastel-blue/20 text-pastel-blue dark:bg-dream-surface dark:text-dream-accent text-xs font-bold whitespace-nowrap">
+              <span className="px-2 py-0.5 rounded-full bg-pastel-blue/20 text-blue-700 dark:bg-dream-surface dark:text-dream-neon-blue text-xs font-bold whitespace-nowrap">
                 {t('api.mods.badge_latest')}
               </span>
             )}
@@ -128,7 +128,7 @@ export default function ModListItem({
                   : 'text-gray-400'
               }
             >
-              {mod.status.toUpperCase()}
+              {t(`api.mods.status_${mod.status}`)}
             </span>
           </div>
 
@@ -145,7 +145,7 @@ export default function ModListItem({
           <button
             type="button"
             onClick={onUpdate}
-            className="btn-puffy p-2 text-pastel-pink dark:text-dream-neon-pink"
+            className="btn-puffy p-2 text-rose-700 dark:text-rose-900"
             title={t('api.mods.update_btn')}
           >
             <DownloadCloud size={18} />
@@ -155,7 +155,7 @@ export default function ModListItem({
           <button
             type="button"
             onClick={onRollback}
-            className="btn-puffy p-2 text-rose-600 dark:text-dream-neon-pink"
+            className="btn-puffy p-2 text-rose-700 dark:text-rose-900"
             title={t('api.mods.rollback_btn')}
           >
             <RotateCcw size={18} />
@@ -164,7 +164,7 @@ export default function ModListItem({
         <button
           type="button"
           onClick={onOpenConfig}
-          className="btn-puffy p-2 text-pastel-blue dark:text-dream-accent"
+          className="btn-puffy p-2 text-gray-800 dark:text-gray-900"
           title={t('api.mods.config_btn')}
         >
           <FileCode size={18} />
@@ -175,8 +175,8 @@ export default function ModListItem({
             onClick={onToggleEnable}
             className={`btn-puffy p-2 ${
               mod.status === 'enabled'
-                ? 'text-emerald-600 dark:text-dream-neon-green'
-                : 'text-amber-500 dark:text-dream-neon-yellow'
+                ? 'text-emerald-700 dark:text-emerald-900'
+                : 'text-amber-700 dark:text-amber-900'
             }`}
             title={mod.status === 'enabled' ? t('api.mods.disable_btn') : t('api.mods.enable_btn')}
           >
@@ -187,7 +187,7 @@ export default function ModListItem({
           <button
             type="button"
             onClick={onDelete}
-            className="btn-puffy p-2 text-rose-500 dark:text-dream-neon-pink"
+            className="btn-puffy p-2 text-rose-700 dark:text-rose-900"
             title={t('api.mods.delete_btn')}
           >
             <Trash2 size={18} />

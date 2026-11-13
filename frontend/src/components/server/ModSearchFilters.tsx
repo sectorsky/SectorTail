@@ -89,8 +89,8 @@ export default function ModSearchFilters({
             type="button"
             className={`btn-puffy flex-1 py-1.5 font-bold text-sm transition-colors ${
               provider === 'modrinth'
-                ? 'bg-pastel-blue/20 dark:bg-dream-surface text-pastel-blue dark:text-dream-accent'
-                : 'opacity-70 text-gray-600 dark:text-gray-300'
+                ? 'text-gray-900 dark:text-dream-bg ring-2 ring-blue-500/40 dark:ring-dream-neon-blue/60'
+                : 'opacity-70 text-gray-700 dark:text-gray-800'
             }`}
             onClick={() => setProvider('modrinth')}
           >
@@ -100,8 +100,8 @@ export default function ModSearchFilters({
             type="button"
             className={`btn-puffy flex-1 py-1.5 font-bold text-sm transition-colors ${
               provider === 'curseforge'
-                ? 'bg-pastel-blue/20 dark:bg-dream-surface text-pastel-blue dark:text-dream-accent'
-                : 'opacity-70 text-gray-600 dark:text-gray-300'
+                ? 'text-gray-900 dark:text-dream-bg ring-2 ring-blue-500/40 dark:ring-dream-neon-blue/60'
+                : 'opacity-70 text-gray-700 dark:text-gray-800'
             }`}
             onClick={() => setProvider('curseforge')}
           >
@@ -113,8 +113,8 @@ export default function ModSearchFilters({
             type="button"
             className={`btn-puffy flex-1 py-1 text-xs font-bold transition-colors ${
               projectType === 'auto'
-                ? 'bg-pastel-blue/20 dark:bg-dream-surface text-pastel-blue dark:text-dream-accent'
-                : 'opacity-70 text-gray-600 dark:text-gray-300'
+                ? 'text-gray-900 dark:text-dream-bg ring-2 ring-blue-500/40 dark:ring-dream-neon-blue/60'
+                : 'opacity-70 text-gray-700 dark:text-gray-800'
             }`}
             onClick={() => setProjectType('auto')}
           >
@@ -124,8 +124,8 @@ export default function ModSearchFilters({
             type="button"
             className={`btn-puffy flex-1 py-1 text-xs font-bold transition-colors ${
               projectType === 'modpack'
-                ? 'bg-pastel-blue/20 dark:bg-dream-surface text-pastel-blue dark:text-dream-accent'
-                : 'opacity-70 text-gray-600 dark:text-gray-300'
+                ? 'text-gray-900 dark:text-dream-bg ring-2 ring-blue-500/40 dark:ring-dream-neon-blue/60'
+                : 'opacity-70 text-gray-700 dark:text-gray-800'
             }`}
             onClick={() => setProjectType('modpack')}
           >
@@ -144,7 +144,7 @@ export default function ModSearchFilters({
             placeholder={t('common.search')}
             className="flex-1 px-3.5 py-1.5 rounded-xl bg-gray-50 dark:bg-black/20 border border-pastel-blue/30 dark:border-dream-border focus:outline-none focus:ring-2 focus:ring-pastel-blue/50 font-bold text-sm"
           />
-          <button type="button" onClick={onSearch} className="btn-puffy px-3 py-1.5" title={t('common.search')}>
+          <button type="button" onClick={onSearch} className="btn-puffy px-3 py-1.5 text-gray-800 dark:text-gray-900" title={t('common.search')}>
             <Search size={18} />
           </button>
         </div>
@@ -157,8 +157,8 @@ export default function ModSearchFilters({
               onClick={toggleServerVersionOnly}
               className={`btn-puffy px-2.5 py-1 text-xs font-bold inline-flex items-center gap-1 transition-all ${
                 isServerVersionOnly
-                  ? 'bg-pastel-blue/30 dark:bg-dream-surface text-pastel-blue dark:text-dream-accent shadow-sm'
-                  : 'opacity-70 text-gray-600 dark:text-gray-400'
+                  ? 'text-gray-900 dark:text-dream-bg ring-2 ring-blue-500/40 dark:ring-dream-neon-blue/60 shadow-sm'
+                  : 'opacity-70 text-gray-700 dark:text-gray-800'
               }`}
             >
               <Check size={14} className={isServerVersionOnly ? 'opacity-100' : 'opacity-0'} />

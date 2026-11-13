@@ -669,6 +669,27 @@ async def stop_alert_engine() -> None:
         _engine_task = None
 
 
+async def _update_alert_server_status(server_id: str, status: str) -> None:
+    """
+    EN: Synchronize server status in DB after an alert remediation lifecycle transition.
+    JA: アラート自動対応に伴うサーバー状態遷移後に DB のステータスを同期更新する。
+    """
+    if not server_id:
+        return
+    try:
+        from database import AsyncSessionLocal
+        from models import MinecraftServer
+        from sqlalchemy import select
+
+        async with AsyncSessionLocal() as session:
+            srv = (await session.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))).scalar_one_or_none()
+            if srv is not None:
+                srv.status = status
+                await session.commit()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Failed to update server status for %s: %s", server_id, exc)
+
+
 async def execute_approved_action(
     incident: Any,
     server: Any,
@@ -689,6 +710,8 @@ async def execute_approved_action(
         return {"result": "ok" if ok else "failed"}
 
     if action == "restart":
+        from services.server_lifecycle_service import get_server_listening_ports, wait_for_ports_released
+
         proc = MinecraftManager.get(server.id) if server else None
         if proc is None or getattr(proc, "status", "") != "running":
             return {"result": "failed", "reason": "not_running"}
@@ -696,10 +719,17 @@ async def execute_approved_action(
             await proc.stop()
         except Exception as exc:  # noqa: BLE001
             return {"result": "failed", "reason": f"stop_{type(exc).__name__}"}
+
+        busy_port = await wait_for_ports_released(get_server_listening_ports(server))
+        if busy_port is not None:
+            await _update_alert_server_status(server.id, "stopped")
+            return {"result": "failed", "reason": "port_in_use"}
+
         success = await proc.start()
         if not success:
-            # ロールバック: サーバーは停止状態に留まる (中途状態を残さない)。
+            await _update_alert_server_status(server.id, "stopped")
             return {"result": "failed", "reason": "start_failed"}
+        await _update_alert_server_status(server.id, "running")
         return {"result": "ok"}
 
     if action == "backup":

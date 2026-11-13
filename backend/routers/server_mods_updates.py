@@ -14,6 +14,7 @@ from typing import Annotated, Dict
 
 import httpx
 from core.dependencies import DbSession
+from core.i18n_helper import _i18n_param
 from core.security import require_server_permission
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from models import MinecraftServer, User
@@ -207,7 +208,7 @@ async def update_server_mod(
     new_filename = body.get("new_filename")
 
     if not old_filename or not file_url or not new_filename:
-        raise HTTPException(400, detail="Missing parameters")
+        raise HTTPException(400, detail="i18n:api.mods.missing_parameters")
 
     result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
     server = result.scalar_one_or_none()
@@ -218,7 +219,7 @@ async def update_server_mod(
     old_path = safe_join(target_dir, old_filename)
 
     if not os.path.exists(old_path):
-        raise HTTPException(404, detail="File not found")
+        raise HTTPException(404, detail="i18n:api.files.not_found")
 
     if not new_filename.endswith(".jar"):
         new_filename += ".jar"
@@ -251,7 +252,7 @@ async def update_server_mod(
             created_by=current_user.username,
             source="user",
         )
-        return {"message": "Update successful"}
+        return {"message": "i18n:api.mods.update_successful"}
     except Exception as e:  # noqa: BLE001
         logger.error(f"Failed to update mod {old_filename}: {e}")
         # Rollback
@@ -259,7 +260,7 @@ async def update_server_mod(
             os.remove(part_path)
         if os.path.exists(old_backup_path) and not os.path.exists(old_path):
             os.rename(old_backup_path, old_path)
-        raise HTTPException(500, detail="Failed to update, rolled back.") from None
+        raise HTTPException(500, detail="i18n:api.mods.update_failed_rollback") from None
 
 
 @router.post("/{server_id}/mods/install_modpack")
@@ -279,7 +280,7 @@ async def install_server_modpack(
     provider = body.get("provider")
 
     if not file_url or not provider:
-        raise HTTPException(400, detail="Missing parameters")
+        raise HTTPException(400, detail="i18n:api.mods.missing_parameters")
 
     result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
     server = result.scalar_one_or_none()
@@ -290,12 +291,12 @@ async def install_server_modpack(
     from services.modpack_worker import run_modpack_install
     from services.task_manager import TaskManager
 
-    task_label = f"Modpack Install ({provider})"
+    task_label = f"i18n:api.mods.task_modpack_label?provider={_i18n_param(provider)}"
     task = TaskManager.create(label=task_label, task_type="install", server_id=server_id)
 
     background_tasks.add_task(run_modpack_install, task.id, server_id, file_url, provider, current_user.username)
 
-    return {"message": "Modpack installation started", "task_id": task.id}
+    return {"message": "i18n:api.mods.modpack_started", "task_id": task.id}
 
 
 @router.post("/{server_id}/mods/rollback")
@@ -308,7 +309,7 @@ async def rollback_server_mod(
 ):
     old_filename = body.get("old_filename") or body.get("filename")
     if not old_filename or not old_filename.endswith(".old"):
-        raise HTTPException(400, detail="Invalid old_filename")
+        raise HTTPException(400, detail="i18n:api.mods.invalid_old_filename")
 
     result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
     server = result.scalar_one_or_none()
@@ -318,7 +319,7 @@ async def rollback_server_mod(
     target_dir = _get_mods_dir(server)
     old_path = safe_join(target_dir, old_filename)
     if not os.path.exists(old_path):
-        raise HTTPException(404, detail="Backup not found")
+        raise HTTPException(404, detail="i18n:api.mods.backup_not_found")
 
     restored_filename = old_filename[:-4]
     restored_path = safe_join(target_dir, restored_filename)
@@ -359,7 +360,7 @@ async def rollback_server_mod(
         created_by=current_user.username,
         source="user",
     )
-    return {"message": "Rollback successful"}
+    return {"message": "i18n:api.mods.rollback_successful"}
 
 
 @router.get("/{server_id}/mods/config_candidates")
@@ -438,7 +439,7 @@ async def bulk_action_server_mods(
     filenames = body.get("filenames", [])
 
     if not action or not filenames:
-        raise HTTPException(400, detail="Invalid bulk action parameters")
+        raise HTTPException(400, detail="i18n:api.mods.invalid_bulk_params")
 
     result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
     server = result.scalar_one_or_none()

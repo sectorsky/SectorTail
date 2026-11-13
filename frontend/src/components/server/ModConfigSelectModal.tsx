@@ -36,7 +36,7 @@ export default function ModConfigSelectModal({
       >
         <div className="flex items-center justify-between p-4 border-b border-pastel-blue/20 dark:border-dream-border">
           <div className="flex items-center gap-2 min-w-0">
-            <div className="p-2 rounded-xl bg-pastel-blue/20 text-pastel-blue dark:bg-dream-surface dark:text-dream-accent">
+            <div className="p-2 rounded-xl bg-pastel-blue/20 text-blue-600 dark:bg-dream-surface dark:text-dream-neon-blue">
               <FileCode size={20} />
             </div>
             <div className="min-w-0">
@@ -71,7 +71,7 @@ export default function ModConfigSelectModal({
                 className="w-full text-left p-3 rounded-xl border border-pastel-blue/20 dark:border-dream-border hover:bg-pastel-blue/10 dark:hover:bg-dream-surface/80 transition-all flex items-center justify-between group"
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <FileCode size={16} className="text-pastel-blue dark:text-dream-accent flex-shrink-0" />
+                  <FileCode size={16} className="text-blue-600 dark:text-dream-neon-blue flex-shrink-0" />
                   <span className="font-mono text-xs font-bold text-gray-800 dark:text-gray-200 truncate">
                     {path}
                   </span>

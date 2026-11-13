@@ -10,6 +10,8 @@ import Cookies from 'js-cookie'
 import toast from 'react-hot-toast'
 import { getApiBase } from '@/lib/api'
 import { useI18n } from '@/contexts/I18nContext'
+import { extractErrorMessage, extractFetchError } from '@/lib/utils'
+import { dispatchModTaskStarted, readTaskIdFromResponse } from '@/lib/modTasks'
 import { ModHitItem, ModDetailData, ModVersionItem, DependencyItem } from '@/types/mods'
 import { useModVersions } from '@/hooks/useModVersions'
 
@@ -84,20 +86,14 @@ export function useModSearch(serverId: string, onInstalled: () => void, initialS
           headers: { Authorization: `Bearer ${Cookies.get('token')}` },
         })
         if (!res.ok) {
-          let msg = 'Search failed'
-          try {
-            const errData = await res.json()
-            if (errData.detail) msg = errData.detail
-          } catch {}
-          throw new Error(msg)
+          throw await extractFetchError(res, t('mods.search_error'), t)
         }
         const data = await res.json()
         setHits((prev) => (isLoadMore ? [...prev, ...(data.hits || [])] : data.hits || []))
         setTotalHits(data.total || 0)
         setOffset(currentOffset)
       } catch (e: any) {
-        const msg = e.message || t('common.error')
-        toast.error(msg.startsWith('i18n:') ? t(msg.slice(5)) : msg)
+        toast.error(extractErrorMessage(e, t('mods.search_error'), t))
       } finally {
         setLoading(false)
         setLoadingMore(false)
@@ -120,18 +116,12 @@ export function useModSearch(serverId: string, onInstalled: () => void, initialS
           headers: { Authorization: `Bearer ${Cookies.get('token')}` },
         })
         if (!res.ok) {
-          let msg = 'Failed to fetch details'
-          try {
-            const err = await res.json()
-            if (err.detail) msg = err.detail
-          } catch {}
-          throw new Error(msg)
+          throw await extractFetchError(res, t('common.error'), t)
         }
         const data = await res.json()
         setModDetails(data)
       } catch (e: any) {
-        const msg = e.message || t('common.error')
-        toast.error(msg.startsWith('i18n:') ? t(msg.slice(5)) : msg)
+        toast.error(extractErrorMessage(e, t('common.error'), t))
         setSelectedModId(null)
       } finally {
         setDetailsLoading(false)
@@ -161,24 +151,26 @@ export function useModSearch(serverId: string, onInstalled: () => void, initialS
               mod_id: selectedModId,
             }),
           })
-          if (res.ok) {
-            const data = await res.json()
-            const resolved: DependencyItem[] = data.resolved || []
-            setResolvedDeps(resolved)
-            const sel: Record<string, boolean> = {}
-            resolved.forEach((d) => {
-              const key = d.project_id || d.filename
-              sel[key] = !d.already_installed
-            })
-            setDepSelection(sel)
+          if (!res.ok) {
+            throw await extractFetchError(res, t('common.error'), t)
           }
-        } catch {
+          const data = await res.json()
+          const resolved: DependencyItem[] = data.resolved || []
+          setResolvedDeps(resolved)
+          const sel: Record<string, boolean> = {}
+          resolved.forEach((d) => {
+            const key = d.project_id || d.filename
+            sel[key] = !d.already_installed
+          })
+          setDepSelection(sel)
+        } catch (e: any) {
+          toast.error(extractErrorMessage(e, t('common.error'), t))
         } finally {
           setResolvingDeps(false)
         }
       }
     },
-    [projectType, provider, serverId, selectedModId]
+    [projectType, provider, serverId, selectedModId, t]
   )
 
   const toggleDep = useCallback((key: string) => {
@@ -201,8 +193,10 @@ export function useModSearch(serverId: string, onInstalled: () => void, initialS
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${Cookies.get('token')}` },
           body: JSON.stringify({ file_url: file.url, filename: file.filename, provider }),
         })
-        if (!res.ok) throw new Error('Failed to start modpack installation')
+        if (!res.ok) throw await extractFetchError(res, t('mods.install_error'), t)
+        const taskId = await readTaskIdFromResponse(res)
         toast.success(t('api.mods.modpack_started'))
+        dispatchModTaskStarted(serverId, taskId ? [taskId] : [])
         onInstalled()
         return
       }
@@ -227,13 +221,26 @@ export function useModSearch(serverId: string, onInstalled: () => void, initialS
         }
       }
 
-      await Promise.all(reqs)
-      toast.success(t('api.mods.download_started'))
-      window.dispatchEvent(new Event('task-started'))
+      const responses = await Promise.all(reqs)
+      const taskIds: string[] = []
+      let firstErrorRes: Response | null = null
+      for (const res of responses) {
+        if (!res.ok) {
+          if (!firstErrorRes) firstErrorRes = res
+          continue
+        }
+        const taskId = await readTaskIdFromResponse(res)
+        if (taskId) taskIds.push(taskId)
+      }
+      if (firstErrorRes) {
+        if (taskIds.length > 0) dispatchModTaskStarted(serverId, taskIds)
+        throw await extractFetchError(firstErrorRes, t('mods.install_error'), t)
+      }
+      toast.success(t('api.mods.download_started', { key: file.filename }))
+      dispatchModTaskStarted(serverId, taskIds)
       onInstalled()
     } catch (e: any) {
-      const msg = e.message || t('common.error')
-      toast.error(msg.startsWith('i18n:') ? t(msg.slice(5)) : msg)
+      toast.error(extractErrorMessage(e, t('mods.install_error'), t))
     } finally {
       setInstalling(false)
     }

@@ -5,6 +5,7 @@ JA: プロセスライフサイクル、出力エンコーディング、およ�
 
 import asyncio
 import glob
+import inspect
 import os
 import platform
 import re
@@ -707,13 +708,27 @@ class MinecraftProcess:
         return True
 
     async def force_kill(self):
+        """
+        EN: Forcefully terminate the process and await child process exit so held sockets are released promptly.
+        JA: プロセスを強制終了し、保持しているソケットが確実に解放されるよう子プロセスの終了を待機する。
+        """
         self._cancel_lifecycle_tasks()
-        if self.process:
+        proc = self.process
+        if proc:
             try:
-                self.process.kill()
+                proc.kill()
             except Exception:  # noqa: BLE001
                 pass
+            if getattr(proc, "returncode", None) is None and callable(getattr(proc, "wait", None)):
+                try:
+                    wait_res = proc.wait()
+                    if inspect.isawaitable(wait_res):
+                        await asyncio.wait_for(wait_res, timeout=5.0)
+                except Exception:  # noqa: BLE001
+                    pass
         self.status = "stopped"
+        self.pid = None
+        self.started_at = None
 
     def get_resource_usage(self) -> dict:
         """

@@ -9,6 +9,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { Activity, X, CheckCircle2, Loader2, AlertCircle, ChevronDown, ChevronUp, Link } from 'lucide-react'
 import api, { isDocumentHidden, isBackgroundNetworkError } from '@/lib/api'
 import { useI18n } from '@/contexts/I18nContext'
+import { translateI18nText } from '@/lib/utils'
 
 export interface BgTask {
   id: string
@@ -40,28 +41,6 @@ function ProgressBar({ progress, status }: { progress: number; status: BgTask['s
 
 function isUrl(s: string): boolean {
   return s.startsWith('http://') || s.startsWith('https://')
-}
-
-// EN: Translates task details formatted as 'i18n:<key>?param=value' using client dictionary.
-// JA: 'i18n:<key>?param=value' 形式で渡されるタスク詳細をクライアント辞書で解決します。
-function translateI18nText(
-  raw: string,
-  t: (key: string, params?: Record<string, string | number>) => string,
-): string {
-  if (!raw || !raw.startsWith('i18n:')) return raw
-  const body = raw.slice('i18n:'.length)
-  const qIndex = body.indexOf('?')
-  const key = qIndex >= 0 ? body.slice(0, qIndex) : body
-  const params: Record<string, string | number> = {}
-  if (qIndex >= 0) {
-    try {
-      const sp = new URLSearchParams(body.slice(qIndex + 1))
-      sp.forEach((value, name) => { params[name] = value })
-    } catch {
-      /* noop */
-    }
-  }
-  return t(key, params) || key
 }
 
 function shortenUrl(url: string): string {
@@ -178,7 +157,7 @@ export function TaskPopup({ open, onClose, tasks }: Props) {
                               {task.status === 'running' && <Loader2 size={13} className="animate-spin text-blue-400 flex-shrink-0" />}
                               {task.status === 'done'    && <CheckCircle2 size={13} className="text-green-400 flex-shrink-0" />}
                               {task.status === 'error'   && <AlertCircle  size={13} className="text-red-400 flex-shrink-0" />}
-                              <span className="font-bold text-sm text-gray-700 dark:text-white truncate">{task.label}</span>
+                              <span className="font-bold text-sm text-gray-700 dark:text-white truncate">{translateI18nText(task.label, t)}</span>
                             </div>
                             <span className="text-xs font-black text-gray-500 flex-shrink-0">{task.progress}%</span>
                           </div>

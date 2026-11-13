@@ -102,10 +102,6 @@ export function formatDateShort(iso: string, timezone: string = 'Asia/Tokyo', lo
 }
 
 /**
- * EN: Extract user-facing error message string from Axios error response payload.
- * JA: Axiosエラーレスポンスからユーザー向けのローカライズエラーメッセージを抽出する。
- */
-/**
  * EN: Convert internal i18n language code into BCP 47 compliant locale tag.
  * JA: 内部i18n言語コードをBCP 47準拠のロケールタグへ変換する。
  */
@@ -113,7 +109,8 @@ export function langToBcp47(lang: string | undefined | null): string {
   if (!lang) return 'ja-JP'
   try {
     const tag = String(lang).replace(/_/g, '-')
-    // 妥当性検証 (不正タグなら RangeError → catch で既定値)
+    // EN: Validate locale tag syntax using Intl.DateTimeFormat.
+    // JA: Intl.DateTimeFormat によりロケールタグ形式の妥当性を検証する。
     new Intl.DateTimeFormat(tag)
     return tag
   } catch {
@@ -121,11 +118,67 @@ export function langToBcp47(lang: string | undefined | null): string {
   }
 }
 
+type TranslatorFn = (key: string, params?: Record<string, string | number>) => string
+
+/**
+ * EN: Error wrapper carrying a pre-localized user-facing API message.
+ * JA: 事前ローカライズ済みの API エラーメッセージを保持するエラークラス。
+ */
+export class LocalizedApiError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'LocalizedApiError'
+  }
+}
+
+/**
+ * EN: Resolve an 'i18n:<key>?param=val' encoded string using client dictionary or built-in fallbacks.
+ * JA: 'i18n:<key>?param=val' 形式の文字列をクライアント翻訳辞書または内蔵フォールバック辞書で解決する。
+ */
+export function translateI18nText(
+  raw: string | null | undefined,
+  t?: TranslatorFn,
+  fallback?: string,
+): string {
+  if (!raw) return fallback ?? ''
+  if (!raw.startsWith('i18n:')) return raw
+  const body = raw.slice('i18n:'.length)
+  const qIndex = body.indexOf('?')
+  const key = qIndex >= 0 ? body.slice(0, qIndex) : body
+  const params: Record<string, string | number> = {}
+  if (qIndex >= 0) {
+    try {
+      const sp = new URLSearchParams(body.slice(qIndex + 1))
+      sp.forEach((value, name) => {
+        params[name] = value
+      })
+    } catch {
+      /* noop */
+    }
+  }
+  if (t) {
+    const translated = t(key, params)
+    // EN: Guard against missing keys where t() returns the raw key string.
+    // JA: 辞書未登録キーがキー名そのまま返されるのを防ぐため一致時はフォールバックへ回す。
+    if (translated && translated !== key) return translated
+  }
+  const builtin = builtinLookup(key, params)
+  if (builtin && builtin !== key) return builtin
+  return fallback ?? key
+}
+
+/**
+ * EN: Extract user-facing error message string from Axios or pre-localized API error objects.
+ * JA: Axios または事前ローカライズ済み API エラーオブジェクトからユーザー向けメッセージを抽出する。
+ */
 export function extractErrorMessage(
   e: any,
   fallback: string,
-  t?: (key: string, params?: Record<string, string | number>) => string,
+  t?: TranslatorFn,
 ): string {
+  if (e instanceof LocalizedApiError && e.message) {
+    return translateI18nText(e.message, t, fallback)
+  }
   const detail = e?.response?.data?.detail
   if (Array.isArray(detail)) {
     return detail.map((d: any) => d.msg || JSON.stringify(d)).join(', ')
@@ -136,35 +189,28 @@ export function extractErrorMessage(
   }
   if (typeof detail === 'string') {
     if (detail.startsWith('i18n:')) {
-      const body = detail.slice('i18n:'.length)
-      const qIndex = body.indexOf('?')
-      const key = qIndex >= 0 ? body.slice(0, qIndex) : body
-      const params: Record<string, string> = {}
-      if (qIndex >= 0) {
-        for (const pair of body.slice(qIndex + 1).split('&')) {
-          if (!pair) continue
-          const eq = pair.indexOf('=')
-          if (eq > 0) {
-            params[decodeURIComponent(pair.slice(0, eq))] =
-              decodeURIComponent(pair.slice(eq + 1))
-          }
-        }
-      }
-      if (t) {
-        const translated = t(key, params)
-        // キーが未定義の場合 t() はキー文字列をそのまま返す → fallback に倒す
-        return translated !== key ? translated : fallback
-      }
-      //  t 未指定時の堅牢化: i18n: キーを素通りさせず、
-      // 内蔵フォールバック辞書 (i18nFallbacks) での翻訳を試み、
-      // 解決できない場合のみ fallback を返す (キー生表示を構造的に防ぐ)。
-      const builtin = builtinLookup(key, params)
-      if (builtin && builtin !== key) return builtin
-      return fallback
+      return translateI18nText(detail, t, fallback)
     }
     return detail
   }
   return fallback
+}
+
+/**
+ * EN: Parse a failed Fetch API response JSON detail into a LocalizedApiError instance.
+ * JA: 失敗した Fetch API レスポンスの detail を解析し、ローカライズ済みメッセージを持つ例外を生成する。
+ */
+export async function extractFetchError(
+  res: Response,
+  fallback: string,
+  t?: TranslatorFn,
+): Promise<LocalizedApiError> {
+  try {
+    const data = await res.json()
+    return new LocalizedApiError(extractErrorMessage({ response: { data } }, fallback, t))
+  } catch {
+    return new LocalizedApiError(fallback)
+  }
 }
 
 // ハードコードされていた英語固定の SERVER_TYPE_LABELS を廃止した。

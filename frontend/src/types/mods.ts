@@ -79,3 +79,20 @@ export interface UpdateInfo {
   new_filename?: string
   provider?: string
 }
+
+export type ModInstallTaskStatus = 'running' | 'done' | 'error'
+
+export interface ModInstallTask {
+  id: string
+  label: string
+  progress: number
+  status: ModInstallTaskStatus
+  detail?: string
+  server_id?: string | null
+  created_at?: string
+}
+
+export interface ModTaskStartedDetail {
+  serverId?: string
+  taskIds?: string[]
+}

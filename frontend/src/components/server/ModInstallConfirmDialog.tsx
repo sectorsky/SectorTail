@@ -110,7 +110,7 @@ export default function ModInstallConfirmDialog({
                       <button
                         type="button"
                         onClick={() => toggleDep(key)}
-                        className={`p-1 rounded transition-colors ${selected ? 'text-pastel-blue dark:text-dream-accent' : 'text-gray-400'}`}
+                        className={`p-1 rounded transition-colors ${selected ? 'text-blue-600 dark:text-dream-neon-blue' : 'text-gray-400'}`}
                       >
                         {selected ? <CheckSquare size={18} /> : <Square size={18} />}
                       </button>
@@ -143,7 +143,7 @@ export default function ModInstallConfirmDialog({
           type="button"
           onClick={onCancel}
           disabled={installing}
-          className="btn-puffy px-4 py-2 text-sm font-bold text-gray-700 dark:text-gray-200 hover:text-gray-900 dark:hover:text-white transition-all select-none"
+          className="btn-puffy px-4 py-2 text-sm font-bold text-gray-800 dark:text-gray-900 disabled:opacity-50 transition-all select-none"
         >
           {t('common.cancel')}
         </button>
@@ -152,7 +152,7 @@ export default function ModInstallConfirmDialog({
             type="button"
             onClick={onConfirm}
             disabled={installing}
-            className="btn-puffy px-5 py-2 flex items-center gap-2 font-black text-pastel-blue dark:text-dream-accent shadow-btn transition-all select-none"
+            className="btn-puffy px-5 py-2 flex items-center gap-2 font-black text-gray-800 dark:text-gray-900 shadow-btn disabled:opacity-50 transition-all select-none"
           >
             {installing ? (
               <LoadingSpinner size="sm" hideText className="py-0" />

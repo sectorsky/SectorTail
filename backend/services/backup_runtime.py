@@ -1038,7 +1038,17 @@ async def execute_tasks(proc, tasks: list[dict[str, str]]) -> None:
         elif task_type == "restart_server" and proc:
             if proc.status == "running":
                 await proc.stop()
-            await proc.start()
+            from services.server_lifecycle_service import wait_for_server_ports_by_id
+
+            busy_port = await wait_for_server_ports_by_id(str(getattr(proc, "server_id", "") or ""))
+            if busy_port is not None:
+                logger.warning(
+                    "backup post/pre restart skipped for server %s: port %d is still in use",
+                    getattr(proc, "server_id", ""),
+                    busy_port,
+                )
+            else:
+                await proc.start()
         elif task_type == "command" and task.get("command"):
             await run_shell_command(task["command"])
         await asyncio.sleep(0.2)

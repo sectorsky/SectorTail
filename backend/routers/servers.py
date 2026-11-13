@@ -78,20 +78,20 @@ from services import permission_service as perms
 # EN: Administrative notifications for critical operations (server deletion / force kill).
 # JA: 高危険操作（サーバー削除 / 強制停止）の管理者通知。
 from services import security_notification_service as secnotify
+from services import server_lifecycle_service as _lifecycle_svc
 
-# EN: Server lifecycle events notification.
-# JA: サーバーライフサイクルイベント通知。
-# セキュリティ系通知は監査ログのみに移行したが、サーバー関連通知は
-# 従来通り通知センターへ表示する (起動 / 停止 / 再起動 / 強制停止 / 削除 / 新規構築)。
+# EN: Server lifecycle events notification shown in the notification center
+# (start / stop / restart / force kill / delete / create).
+# JA: 通知センターへ表示するサーバーライフサイクルイベント通知
+# (起動 / 停止 / 再起動 / 強制停止 / 削除 / 新規構築)。
 from services import server_notification_service as srvnotify
 from services.java_manager import (
     ensure_java,
-    resolve_java_for_server,
     resolve_java_path_for_version,
 )
 
 # EN: Command generator shared between actual launch and preview.
-# 起動ファイル実在判定の共通ヘルパー。
+# JA: 実起動コマンドと設定画面プレビューで共有する起動ファイル実在判定ヘルパー。
 from services.launch_command import (
     _bedrock_default_exe,
     build_launch_preview,
@@ -99,17 +99,12 @@ from services.launch_command import (
 from services.launch_command import (
     launch_file_exists as _launch_file_exists,
 )
-from services.minecraft import (
-    BedrockProcess,
-    FabricProcess,
-    ForgeProcess,
-    MinecraftManager,
-    MinecraftProcess,
-    NeoForgeProcess,
-)
+from services.minecraft import MinecraftManager
 from services.minecraft_control import (
     _NON_EULA_TYPES,
+    build_process_for_server,
     find_active_port_conflict,
+    find_conflicting_port_number,
 )
 from services.neoforge_version import (
     derive_mc_version as _neoforge_derive_mc_version,
@@ -2481,36 +2476,38 @@ async def download_jar(
 
 
 # ──────────────────────────────────────────────
-# 起動 / 停止 / 再起動 / 強制終了
+# EN: Lifecycle control endpoints (start, stop, restart, force kill).
+# JA: 起動 / 停止 / 再起動 / 強制終了エンドポイント。
 # ──────────────────────────────────────────────
 
+# EN: Track active non-blocking lifecycle transitions per server to prevent concurrent start/restart races without blocking force-kill.
+# JA: 強制終了をブロックせずに同一サーバーへの起動・再起動の多重競合のみを防ぐ非同期遷移中トラッカー。
+_IN_FLIGHT_LIFECYCLE: dict[str, str] = {}
 
-@router.post("/{server_id}/start")
-async def start_server(
-    *,
-    server_id: str,
-    request: Request,
-    db: DbSession,
-    current_user: Annotated[User, Depends(require_server_permission("server.lifecycle.start"))],
-):
-    result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
-    server = result.scalar_one_or_none()
-    if not server:
-        raise HTTPException(404, detail="i18n:api.servers.not_found")
 
+def _acquire_lifecycle_slot(server_id: str, op: str) -> None:
+    """
+    EN: Claim an exclusive non-blocking slot for start or restart operations on a server.
+    JA: 対象サーバーに対する起動・再起動操作の排他スロットを非ブロッキングで確保する。
+    """
+    active = _IN_FLIGHT_LIFECYCLE.get(server_id)
+    if active == "starting":
+        raise HTTPException(409, detail="i18n:api.servers.not_running_starting")
+    if active:
+        raise HTTPException(409, detail="i18n:api.servers.not_running_stopping")
+    _IN_FLIGHT_LIFECYCLE[server_id] = op
+
+
+def _assert_server_startable(server: MinecraftServer) -> None:
+    """
+    EN: Validate directory presence, EULA acceptance, and launch target readiness prior to launch.
+    JA: 起動および再起動に先立ち、ディレクトリ・EULA同意・起動ファイルの準備状態を検証する。
+    """
     if not _dir_exists(server):
         raise HTTPException(400, detail="i18n:api.servers.dir_missing")
-
-    proc = MinecraftManager.get(server_id)
-    if proc and proc.status == "running":
-        raise HTTPException(400, detail="i18n:api.servers.already_running")
-
     if not server.eula_accepted and (server.server_type or "").lower() not in _NON_EULA_TYPES:
         raise HTTPException(400, detail="i18n:api.servers.eula_required")
-
     if not _check_jar_ready(server):
-        # EN: Inspect launch target existence to provide descriptive failure reasons.
-        # JA: 設定された起動ファイル名が実在しないケースを区別し、不足ファイル名を明示したエラーを返す。
         _lf = (getattr(server, "launch_file", "") or "").strip()
         if server.server_type not in ("forge", "neoforge") and not _launch_file_exists(
             server.directory or "", server.server_type or "", _lf, server.jar_file or ""
@@ -2523,116 +2520,95 @@ async def start_server(
             )
         raise HTTPException(400, detail="i18n:api.servers.jar_missing")
 
-    # EN: Block startup if another managed server is currently active on the same port to prevent socket bind failures.
-    # JA: ソケットバインド失敗を防ぐため、同一ポートを使用する他の管理対象サーバーが稼働中の場合は起動を拒否する。
+
+async def _assert_no_managed_port_conflict(db: AsyncSession, server: MinecraftServer) -> None:
+    """
+    EN: Reject startup or restart when another active managed server overlaps on any listening port.
+    JA: 待受ポートが重複する別の管理対象サーバーが稼働中または起動中の場合に 409 Conflict を送出する。
+    """
     conflict_srv = await find_active_port_conflict(db, server)
     if conflict_srv is not None:
         conflict_label = (conflict_srv.display_name or conflict_srv.name or "").strip() or conflict_srv.name
+        conflict_port = find_conflicting_port_number(server, conflict_srv)
         raise HTTPException(
             409,
-            detail=f"i18n:api.servers.port_active_conflict?port={server.port}&server={_i18n_param(conflict_label)}",
+            detail=f"i18n:api.servers.port_active_conflict?port={conflict_port}&server={_i18n_param(conflict_label)}",
         )
 
-    # EN: Verify that server ports are not already bound by host OS process or external service.
-    # JA: サーバーポートがホストOSの他プロセスや別サービスにより既に使用されていないかを検査する。
-    from services.server_lifecycle_service import is_port_in_use
 
-    if is_port_in_use(server.port):
-        raise HTTPException(
-            409,
-            detail=f"i18n:api.servers.port_in_use?port={server.port}",
-        )
-    if server.port_secondary and is_port_in_use(server.port_secondary):
-        raise HTTPException(
-            409,
-            detail=f"i18n:api.servers.port_in_use?port={server.port_secondary}",
-        )
+def _assert_process_not_busy_for_start(proc: Optional[Any], *, allow_running: bool) -> None:
+    """
+    EN: Guard lifecycle endpoints against conflicting active process state transitions.
+    JA: 既存のプロセス状態（起動中・停止中・稼働中）との競合を検知して適切な HTTP エラーを送出する。
+    """
+    if not proc:
+        return
+    status = getattr(proc, "status", "")
+    if status == "starting":
+        raise HTTPException(409, detail="i18n:api.servers.not_running_starting")
+    if status == "stopping":
+        raise HTTPException(409, detail="i18n:api.servers.not_running_stopping")
+    if not allow_running and status == "running":
+        raise HTTPException(400, detail="i18n:api.servers.already_running")
 
-    # EN: Synchronize server.properties immediately prior to process launch.
-    # JA: プロセス起動直前に server.properties を同期する（プロキシ・補助サーバーは create=False）。
+
+async def _launch_prepared_process(server: MinecraftServer, db: AsyncSession) -> None:
+    """
+    EN: Synchronize server.properties, construct a fresh process instance from DB, and spawn it.
+    JA: server.properties を同期したうえで DB の最新設定からプロセスを構築し起動を実行する。
+    """
     if server.directory:
         _sync_server_properties_for(
             server,
             create=((server.server_type or "").lower() not in _NON_EULA_TYPES),
         )
 
-    if server.server_type == "bedrock":
-        # EN: Pass server launch filename and resource limits to Bedrock process manager.
-        proc = BedrockProcess(
-            server_id=server.id,
-            server_dir=server.directory,
-            launch_file=(getattr(server, "launch_file", "") or "").strip(),
-            memory_max_mb=getattr(server, "memory_max_mb", None),
-            cpu_quota_percent=getattr(server, "cpu_quota_percent", None),
-        )
-    else:
-        java_path = await resolve_java_for_server(server)
-
-        # Forge の場合はインストール済みフラグを確認
-        if server.server_type == "forge":
-            proc = ForgeProcess(
-                server_id=server.id,
-                server_dir=server.directory,
-                jar_file=server.jar_file,
-                launch_file=(getattr(server, "launch_file", "") or "").strip(),
-                java_path=java_path,
-                min_mem=server.min_memory,
-                max_mem=server.max_memory,
-                jvm_args=server.jvm_args,
-                memory_max_mb=getattr(server, "memory_max_mb", None),
-                cpu_quota_percent=getattr(server, "cpu_quota_percent", None),
-            )
-        elif server.server_type == "neoforge":
-            # NeoForge は Forge 同様 run.sh / argfile 起動を使うが、
-            # libraries チレイン (net/neoforged/neoforge) が異なるため専用プロセスを使う。
-            proc = NeoForgeProcess(
-                server_id=server.id,
-                server_dir=server.directory,
-                jar_file=server.jar_file,
-                launch_file=(getattr(server, "launch_file", "") or "").strip(),
-                java_path=java_path,
-                min_mem=server.min_memory,
-                max_mem=server.max_memory,
-                jvm_args=server.jvm_args,
-                memory_max_mb=getattr(server, "memory_max_mb", None),
-                cpu_quota_percent=getattr(server, "cpu_quota_percent", None),
-            )
-        elif server.server_type == "fabric":
-            # EN: Use FabricProcess to properly format and order loader/installer JVM arguments before -jar.
-            # JA: FabricProcess を使用して Fabric 固有の loader/installer 引数を適切に展開・起動する。
-            proc = FabricProcess(
-                server_id=server.id,
-                server_dir=server.directory,
-                jar_file=server.jar_file,
-                launch_file=(getattr(server, "launch_file", "") or "").strip(),
-                java_path=java_path,
-                min_mem=server.min_memory,
-                max_mem=server.max_memory,
-                jvm_args=server.jvm_args,
-                memory_max_mb=getattr(server, "memory_max_mb", None),
-                cpu_quota_percent=getattr(server, "cpu_quota_percent", None),
-            )
-        else:
-            proc = MinecraftProcess(
-                server_id=server.id,
-                server_dir=server.directory,
-                jar_file=server.jar_file,
-                launch_file=(getattr(server, "launch_file", "") or "").strip(),
-                java_path=java_path,
-                min_mem=server.min_memory,
-                max_mem=server.max_memory,
-                jvm_args=server.jvm_args,
-                server_type=server.server_type,
-                memory_max_mb=getattr(server, "memory_max_mb", None),
-                cpu_quota_percent=getattr(server, "cpu_quota_percent", None),
-            )
-
-    MinecraftManager.set(server_id, proc)
+    proc = await build_process_for_server(server)
+    MinecraftManager.set(server.id, proc)
     success = await proc.start()
-    if success:
+    if not success:
+        if server.status != "stopped":
+            server.status = "stopped"
+            await db.commit()
+        _reason = "spawn_failed" if getattr(proc, "status", "") == "crashed" else ""
+        if _reason:
+            raise HTTPException(500, detail="i18n:api.servers.start_failed_spawn?reason=spawn_failed")
+        raise HTTPException(500, detail="i18n:api.servers.start_failed")
+
+
+@router.post("/{server_id}/start")
+async def start_server(
+    *,
+    server_id: str,
+    request: Request,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.lifecycle.start"))],
+):
+    """
+    EN: Validate runtime readiness and port availability, then start the target server process.
+    JA: 起動前条件とポート空き状態を検証し、対象サーバープロセスを起動する。
+    """
+    _acquire_lifecycle_slot(server_id, "starting")
+    try:
+        result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
+        server = result.scalar_one_or_none()
+        if not server:
+            raise HTTPException(404, detail="i18n:api.servers.not_found")
+
+        _assert_process_not_busy_for_start(MinecraftManager.get(server_id), allow_running=False)
+        _assert_server_startable(server)
+
+        await _assert_no_managed_port_conflict(db, server)
+
+        busy_port = _lifecycle_svc.find_first_busy_port(_lifecycle_svc.get_server_listening_ports(server))
+        if busy_port is not None:
+            raise HTTPException(409, detail=f"i18n:api.servers.port_in_use?port={busy_port}")
+
+        await _launch_prepared_process(server, db)
+
         server.status = "running"
-        # EN: Record server last started timestamp for UI display.
-        # プロセスの started_at はメモリ上の値で再起動で消えるため、DB に永続化する。
+        # EN: Persist last started timestamp because in-memory process state does not survive restarts.
+        # JA: プロセスの started_at はバックエンド再起動で消失するため DB へ永続化する。
         server.last_started_at = datetime.now(timezone.utc)
         await _log_audit(
             db,
@@ -2643,30 +2619,22 @@ async def start_server(
             server_id=server.id,
         )
         await db.commit()
-        # EN: Emit notification for server startup.
+        # EN: Emit startup notification and metric correlation alert event.
+        # JA: サーバー起動通知およびメトリクス相関イベントを発行する。
         await srvnotify.notify_server_event(
             srvnotify.EVENT_SERVER_START,
             server_id=str(server.id),
             server_name=server.name,
             actor=current_user.username,
         )
-        # 起動イベントをメトリクス相関イベントとして記録。
         await alertevt.emit_event(
             alertevt.EVT_SERVER_START,
             server_id=str(server.id),
             label=server.name,
         )
         return {"message": "i18n:api.servers.started"}
-    else:
-        # EN: Append failure category query parameter for localized error display.
-        # プロセス生成失敗 (Errno 2 等) は spawn_failed、それ以外は汎用 start_failed。
-        _reason = "spawn_failed" if getattr(proc, "status", "") == "crashed" else ""
-        if _reason:
-            raise HTTPException(
-                500,
-                detail="i18n:api.servers.start_failed_spawn?reason=spawn_failed",
-            )
-        raise HTTPException(500, detail="i18n:api.servers.start_failed")
+    finally:
+        _IN_FLIGHT_LIFECYCLE.pop(server_id, None)
 
 
 @router.post("/{server_id}/stop")
@@ -2678,9 +2646,8 @@ async def stop_server(
     current_user: Annotated[User, Depends(require_server_permission("server.lifecycle.stop"))],
 ):
     proc = MinecraftManager.get(server_id)
-    # EN: Return 409 Conflict if attempting to stop while server is still starting.
-    #   専用 i18n キー + 409 (Conflict) で明示拒否する。
-    #   UI は「起動処理中のため不可」と表示でき、force_kill は従来どおり許可。
+    # EN: Return 409 Conflict if attempting to stop while server is still starting; force-kill remains available.
+    # JA: 起動処理中の停止要求は 409 Conflict で明示拒否し、強制終了操作は緊急手段として許可する。
     if proc and proc.status == "starting":
         raise HTTPException(409, detail="i18n:api.servers.not_running_starting")
     if not proc or proc.status != "running":
@@ -2723,181 +2690,90 @@ async def restart_server(
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.lifecycle.restart"))],
 ):
-    # EN: Restart running instance directly or trigger clean start if inactive.
-    # そのまま stop → start していた。プロセスは前回起動時のパラメータ
-    # (起動ファイル名 / メモリ / JVM 引数) を保持し続けるため、
-    # 設定画面で起動ファイル名を変更しても再起動には反映されなかった
-    # (「設定表示と実起動コマンドの食い違い」の直接原因の一つ)。
-    # また DB レコード未読込・EULA / 起動ファイル未チェックのまま起動され、
-    # 存在しないファイル名でも「起動できてしまった」ように見えていた。
-    #
-    # 修正後は「DB の現在値からプロセスを再生成して起動する」方式に統一する。
-    # (start エンドポイントおよびスケジューラ共通サービスと同一の前提となる)
-    result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
-    server = result.scalar_one_or_none()
-    if not server:
-        raise HTTPException(404, detail="i18n:api.servers.not_found")
+    """
+    EN: Gracefully stop an active server process, await port release, verify host availability, and relaunch with current DB config.
+    JA: 稼働中プロセスを停止してポート解放を待機・再検証したうえで、DB の最新設定を用いてサーバーを再起動する。
+    """
+    _acquire_lifecycle_slot(server_id, "restarting")
+    try:
+        result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
+        server = result.scalar_one_or_none()
+        if not server:
+            raise HTTPException(404, detail="i18n:api.servers.not_found")
 
-    if not _dir_exists(server):
-        raise HTTPException(400, detail="i18n:api.servers.dir_missing")
+        _assert_server_startable(server)
 
-    if not server.eula_accepted and (server.server_type or "").lower() not in _NON_EULA_TYPES:
-        raise HTTPException(400, detail="i18n:api.servers.eula_required")
+        old_proc = MinecraftManager.get(server_id)
+        _assert_process_not_busy_for_start(old_proc, allow_running=True)
 
-    if not _check_jar_ready(server):
-        # EN: Return explicit error if launch target does not exist on restart.
-        # JA: 再起動時に起動ファイルが存在しない場合は明示的なエラーを返す。
-        _lf = (getattr(server, "launch_file", "") or "").strip()
-        if server.server_type not in ("forge", "neoforge") and not _launch_file_exists(
-            server.directory or "", server.server_type or "", _lf, server.jar_file or ""
-        ):
-            from urllib.parse import quote as _q
+        # EN: Reject before stopping this server if another managed server already holds an overlapping port.
+        # JA: 他の管理対象サーバーとポートが競合する場合は、自サーバーを停止させる前に 409 Conflict で拒否する。
+        await _assert_no_managed_port_conflict(db, server)
 
-            raise HTTPException(
-                400,
-                detail=f"i18n:api.servers.launch_file_not_found?file={_q(_lf or server.jar_file)}",
-            )
-        raise HTTPException(400, detail="i18n:api.servers.jar_missing")
+        # EN: Stop and remove any existing process first so OS sockets are freed before checking host port availability.
+        # JA: 自サーバー自身がポートを保持しているため、OS ポート検査の前に既存プロセスを停止・破棄する。
+        had_existing_proc = old_proc is not None
+        if old_proc:
+            try:
+                if old_proc.status == "running":
+                    await old_proc.stop()
+                else:
+                    await old_proc.force_kill()
+            except Exception:  # noqa: BLE001
+                pass
+            MinecraftManager.remove(server_id)
 
-    # EN: Block restart if another managed server is currently active on the same port to prevent socket bind failures.
-    # JA: ソケットバインド失敗を防ぐため、同一ポートを使用する他の管理対象サーバーが稼働中の場合は再起動を拒否する。
-    conflict_srv = await find_active_port_conflict(db, server)
-    if conflict_srv is not None:
-        conflict_label = (conflict_srv.display_name or conflict_srv.name or "").strip() or conflict_srv.name
-        raise HTTPException(
-            409,
-            detail=f"i18n:api.servers.port_active_conflict?port={server.port}&server={_i18n_param(conflict_label)}",
-        )
+        if _IN_FLIGHT_LIFECYCLE.get(server_id) == "cancelled":
+            server.status = "stopped"
+            await db.commit()
+            raise HTTPException(409, detail="i18n:api.servers.not_running")
 
-    # EN: Verify that server ports are not already bound by host OS process or external service.
-    # JA: サーバーポートがホストOSの他プロセスや別サービスにより既に使用されていないかを検査する。
-    from services.server_lifecycle_service import is_port_in_use
-
-    if is_port_in_use(server.port):
-        raise HTTPException(
-            409,
-            detail=f"i18n:api.servers.port_in_use?port={server.port}",
-        )
-    if server.port_secondary and is_port_in_use(server.port_secondary):
-        raise HTTPException(
-            409,
-            detail=f"i18n:api.servers.port_in_use?port={server.port_secondary}",
-        )
-
-    # 既存プロセスがあれば停止してから破棄する
-    # (古いパラメータを保持したインスタンスを使い回さない)。
-    old_proc = MinecraftManager.get(server_id)
-    # EN: Return 409 Conflict if attempting to restart while still starting.
-    #   (starting 中に stop → start を走らせると状態機械が不整合になるため)
-    if old_proc and old_proc.status == "starting":
-        raise HTTPException(409, detail="i18n:api.servers.not_running_starting")
-    if old_proc:
-        try:
-            if old_proc.status == "running":
-                await old_proc.stop()
-            else:
-                await old_proc.force_kill()
-        except Exception:  # noqa: BLE001
-            pass
-        MinecraftManager.remove(server_id)
-
-    # DB の最新設定 (launch_file / メモリ / JVM 引数) からプロセスを再生成する。
-    if server.server_type == "bedrock":
-        proc = BedrockProcess(
-            server_id=server.id,
-            server_dir=server.directory,
-            launch_file=(getattr(server, "launch_file", "") or "").strip(),
-            memory_max_mb=getattr(server, "memory_max_mb", None),
-            cpu_quota_percent=getattr(server, "cpu_quota_percent", None),
-        )
-    else:
-        java_path = await resolve_java_for_server(server)
-        launch_file = (getattr(server, "launch_file", "") or "").strip()
-        if server.server_type == "forge":
-            proc = ForgeProcess(
-                server_id=server.id,
-                server_dir=server.directory,
-                jar_file=server.jar_file,
-                launch_file=launch_file,
-                java_path=java_path,
-                min_mem=server.min_memory,
-                max_mem=server.max_memory,
-                jvm_args=server.jvm_args,
-                memory_max_mb=getattr(server, "memory_max_mb", None),
-                cpu_quota_percent=getattr(server, "cpu_quota_percent", None),
-            )
-        elif server.server_type == "neoforge":
-            proc = NeoForgeProcess(
-                server_id=server.id,
-                server_dir=server.directory,
-                jar_file=server.jar_file,
-                launch_file=launch_file,
-                java_path=java_path,
-                min_mem=server.min_memory,
-                max_mem=server.max_memory,
-                jvm_args=server.jvm_args,
-                memory_max_mb=getattr(server, "memory_max_mb", None),
-                cpu_quota_percent=getattr(server, "cpu_quota_percent", None),
-            )
-        elif server.server_type == "fabric":
-            proc = FabricProcess(
-                server_id=server.id,
-                server_dir=server.directory,
-                jar_file=server.jar_file,
-                launch_file=launch_file,
-                java_path=java_path,
-                min_mem=server.min_memory,
-                max_mem=server.max_memory,
-                jvm_args=server.jvm_args,
-                memory_max_mb=getattr(server, "memory_max_mb", None),
-                cpu_quota_percent=getattr(server, "cpu_quota_percent", None),
-            )
+        ports = _lifecycle_svc.get_server_listening_ports(server)
+        if had_existing_proc:
+            busy_port = await _lifecycle_svc.wait_for_ports_released(ports)
         else:
-            proc = MinecraftProcess(
-                server_id=server.id,
-                server_dir=server.directory,
-                jar_file=server.jar_file,
-                launch_file=launch_file,
-                java_path=java_path,
-                min_mem=server.min_memory,
-                max_mem=server.max_memory,
-                jvm_args=server.jvm_args,
-                server_type=server.server_type,
-                memory_max_mb=getattr(server, "memory_max_mb", None),
-                cpu_quota_percent=getattr(server, "cpu_quota_percent", None),
+            busy_port = _lifecycle_svc.find_first_busy_port(ports)
+
+        if busy_port is not None:
+            if had_existing_proc or server.status != "stopped":
+                server.status = "stopped"
+                await db.commit()
+            raise HTTPException(
+                409,
+                detail=f"i18n:api.servers.port_in_use?port={busy_port}",
             )
 
-    MinecraftManager.set(server_id, proc)
-    success = await proc.start()
-    if not success:
-        raise HTTPException(500, detail="i18n:api.servers.start_failed")
+        await _launch_prepared_process(server, db)
 
-    server.status = "running"
-    # EN: Update last started timestamp upon successful restart.
-    server.last_started_at = datetime.now(timezone.utc)
-    await _log_audit(
-        db,
-        current_user,
-        "server_restart",
-        server.name,
-        ip=request.client.host if request.client else "",
-        server_id=server.id,
-    )
-    await db.commit()
-    # EN: Emit notification for server restart.
-    await srvnotify.notify_server_event(
-        srvnotify.EVENT_SERVER_RESTART,
-        server_id=str(server.id),
-        server_name=server.name,
-        actor=current_user.username,
-    )
-    # 再起動イベントを記録。
-    await alertevt.emit_event(
-        alertevt.EVT_SERVER_RESTART,
-        server_id=str(server.id),
-        label=server.name,
-    )
-    return {"message": "i18n:api.servers.restarted"}
+        server.status = "running"
+        # EN: Update last started timestamp upon successful restart.
+        # JA: 再起動成功時は最終起動日時を最新化する。
+        server.last_started_at = datetime.now(timezone.utc)
+        await _log_audit(
+            db,
+            current_user,
+            "server_restart",
+            server.name,
+            ip=request.client.host if request.client else "",
+            server_id=server.id,
+        )
+        await db.commit()
+        # EN: Emit restart notification and metric correlation alert event.
+        # JA: サーバー再起動通知およびメトリクス相関イベントを発行する。
+        await srvnotify.notify_server_event(
+            srvnotify.EVENT_SERVER_RESTART,
+            server_id=str(server.id),
+            server_name=server.name,
+            actor=current_user.username,
+        )
+        await alertevt.emit_event(
+            alertevt.EVT_SERVER_RESTART,
+            server_id=str(server.id),
+            label=server.name,
+        )
+        return {"message": "i18n:api.servers.restarted"}
+    finally:
+        _IN_FLIGHT_LIFECYCLE.pop(server_id, None)
 
 
 @router.post("/{server_id}/rcon/regenerate")
@@ -2949,6 +2825,8 @@ async def force_kill_server(
     # EN: Require re-authentication for force termination.
     _reauth: ReauthDep,
 ):
+    if server_id in _IN_FLIGHT_LIFECYCLE:
+        _IN_FLIGHT_LIFECYCLE[server_id] = "cancelled"
     proc = MinecraftManager.get(server_id)
     if proc:
         await proc.force_kill()

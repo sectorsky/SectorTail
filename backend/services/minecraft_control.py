@@ -18,8 +18,6 @@ from models import MinecraftServer
 from sqlalchemy import select
 
 from services.java_manager import resolve_java_for_server
-
-# 起動ファイル名の正規化と実在判定は単一ソース (launch_command) を使う。
 from services.launch_command import _bedrock_default_exe, launch_file_exists
 from services.minecraft import (
     BedrockProcess,
@@ -29,8 +27,18 @@ from services.minecraft import (
     MinecraftProcess,
     NeoForgeProcess,
 )
+from services.server_properties import NON_LISTENING_TYPES
+from services.server_properties import sync_server_properties as _sync_props_impl
 
 logger = get_logger(__name__)
+
+# EN: Mapping of Java server types that require specialized launcher classes.
+# JA: 専用ランチャークラスを要求する Java サーバー種別とプロセスクラスの対応表。
+_PROCESS_CLS_BY_TYPE: dict[str, type[MinecraftProcess]] = {
+    "forge": ForgeProcess,
+    "neoforge": NeoForgeProcess,
+    "fabric": FabricProcess,
+}
 
 
 # ---------------------------------------------------------------------------
@@ -61,7 +69,7 @@ _NON_EULA_TYPES: tuple[str, ...] = (
 
 # EN: Companion server types that operate as outbound clients without binding a listening port.
 # JA: 受信待受ポートをバインドせずアウトバウンドクライアントとして動作する補助サーバー種別。
-_NON_LISTENING_TYPES: tuple[str, ...] = ("mc_xbox_broadcast",)
+_NON_LISTENING_TYPES: tuple[str, ...] = NON_LISTENING_TYPES
 
 
 async def find_active_port_conflict(
@@ -69,27 +77,25 @@ async def find_active_port_conflict(
     server: MinecraftServer,
 ) -> Optional[MinecraftServer]:
     """
-    EN: Find another managed server that is currently running or starting on the same port.
-    JA: 同一ポート番号で現在稼働中または起動処理中の他の管理対象サーバーを検索する。
+    EN: Find another managed server that is currently running or starting on any overlapping listening port.
+    JA: 待受ポートが重複した状態で現在稼働中または起動処理中の他の管理対象サーバーを検索する。
     """
-    stype = (getattr(server, "server_type", "") or "").lower()
-    server_port = getattr(server, "port", None)
-    if stype in _NON_LISTENING_TYPES or not server_port:
+    from services import server_lifecycle_service
+
+    if not server:
+        return None
+    my_ports = set(server_lifecycle_service.get_server_listening_ports(server))
+    if not my_ports:
         return None
 
-    res = await db.execute(
-        select(MinecraftServer).where(
-            MinecraftServer.id != server.id,
-            MinecraftServer.port == server_port,
-        )
-    )
+    res = await db.execute(select(MinecraftServer).where(MinecraftServer.id != server.id))
     scalars = res.scalars()
     candidates = scalars.all() if scalars is not None else []
     for other in candidates:
         if not isinstance(other, MinecraftServer):
             continue
-        other_type = (getattr(other, "server_type", "") or "").lower()
-        if other_type in _NON_LISTENING_TYPES:
+        other_ports = set(server_lifecycle_service.get_server_listening_ports(other))
+        if not (my_ports & other_ports):
             continue
         other_proc = MinecraftManager.get(other.id)
         if other_proc is not None:
@@ -98,6 +104,21 @@ async def find_active_port_conflict(
         elif getattr(other, "status", "") in ("running", "starting"):
             return other
     return None
+
+
+def find_conflicting_port_number(server: Any, conflict: Any) -> int:
+    """
+    EN: Resolve the most specific overlapping port number between two server instances for diagnostics.
+    JA: エラーメッセージ表示用に2サーバー間で重複している具体的なポート番号を解決する。
+    """
+    from services import server_lifecycle_service
+
+    my_ports = server_lifecycle_service.get_server_listening_ports(server)
+    other_ports = set(server_lifecycle_service.get_server_listening_ports(conflict))
+    for p in my_ports:
+        if p in other_ports:
+            return p
+    return int(getattr(server, "port", 25565) or 25565)
 
 
 def _dir_exists(server: MinecraftServer) -> bool:
@@ -163,12 +184,6 @@ def _check_jar_ready(server: MinecraftServer) -> bool:
     )
 
 
-# 旧来のローカル実装は廃止し、services/server_properties.py の
-# 集約実装へ委譲する (Java だけでなく Bedrock の server-portv6 にも対応し、
-# ファイルが存在しない場合は作成しない = 従来挙動を維持)。
-from services.server_properties import sync_server_properties as _sync_props_impl  # noqa: E402
-
-
 def _sync_server_properties(server_dir: str, port: int) -> None:
     """
     EN: Synchronize network port settings between database record and server.properties file.
@@ -176,22 +191,18 @@ def _sync_server_properties(server_dir: str, port: int) -> None:
     """
 
     class _ServerShim:
-        # port_secondary を追加 (シム経由では未設定=None → 従来挙動を維持)。
-        # mc_version を追加 (Java 版 MOTD の保存形式エンコード判定用)。
         __slots__ = ("directory", "port", "server_type", "motd", "name", "port_secondary", "mc_version")
 
         def __init__(self, directory: str, port: int):
             self.directory = directory
             self.port = int(port)
-            # シム経路では MC バージョン不明 → 空文字 (安全側=エスケープで保存)。
             self.mc_version = ""
-            # server_type が不明な経路でも Java キー (server-port/query.port) は
-            # Bedrock でも存在するため、既定は Java キー群で同期する。
-            # Bedrock の IPv6 キーは routers 側 (server_type 判明済み) で同期される。
+            # EN: Default to Java keys when platform type is unknown; Bedrock sets IPv6 explicitly via router paths.
+            # JA: 種別不明経路では既定として Java キー群を同期し、Bedrock の IPv6 キーは詳細ルート側から同期する。
             self.server_type = ""
-            # motd=None → 集約実装が MOTD 行に触れない (既存値の空上書き防止)。
+            # EN: Leave motd unset so lightweight port sync never overwrites existing MOTD values.
+            # JA: MOTD の空上書きを防ぐため、ポート同期専用シムでは motd を None のままにする。
             self.motd = None
-            # port_secondary=None → Bedrock=port+1 / Java=port の従来挙動で同期。
             self.port_secondary = None
             self.name = os.path.basename(directory.rstrip(os.sep)) or directory
 
@@ -199,72 +210,95 @@ def _sync_server_properties(server_dir: str, port: int) -> None:
 
 
 # ---------------------------------------------------------------------------
-# サーバー → MinecraftProcess インスタンスの生成 / 取得
+# EN: Server process instantiation helper shared across routers and services.
+# JA: ルーターおよび制御サービス共通の MinecraftProcess 生成ヘルパー。
 # ---------------------------------------------------------------------------
-async def _build_process_for(server: MinecraftServer) -> MinecraftProcess:
+async def build_process_for_server(server: MinecraftServer) -> MinecraftProcess:
     """
-    EN: Instantiate appropriate MinecraftProcess subclass instance based on server platform type.
-    JA: サーバープラットフォーム種別に応じた適切な MinecraftProcess サブクラスインスタンスを生成する。
+    EN: Instantiate an appropriate MinecraftProcess subclass configured with current DB resource limits.
+    JA: データベース上の最新設定およびリソース上限を引き継いだ適切な MinecraftProcess サブクラスを生成する。
     """
+    launch_file = (getattr(server, "launch_file", "") or "").strip()
+    memory_max_mb = getattr(server, "memory_max_mb", None)
+    cpu_quota_percent = getattr(server, "cpu_quota_percent", None)
+
     if server.server_type == "bedrock":
-        # サーバー単位の起動ファイル名を Bedrock プロセスへ渡す。
         return BedrockProcess(
             server_id=server.id,
             server_dir=server.directory,
-            launch_file=(getattr(server, "launch_file", "") or "").strip(),
+            launch_file=launch_file,
+            memory_max_mb=memory_max_mb,
+            cpu_quota_percent=cpu_quota_percent,
         )
 
     java_path = await resolve_java_for_server(server)
+    proc_cls = _PROCESS_CLS_BY_TYPE.get(server.server_type)
+    if proc_cls is not None:
+        return proc_cls(
+            server_id=server.id,
+            server_dir=server.directory,
+            jar_file=server.jar_file,
+            launch_file=launch_file,
+            java_path=java_path,
+            min_mem=server.min_memory,
+            max_mem=server.max_memory,
+            jvm_args=server.jvm_args,
+            memory_max_mb=memory_max_mb,
+            cpu_quota_percent=cpu_quota_percent,
+        )
 
-    # 起動ファイル名を全タイプのプロセスへ統一的に渡すため共通化。
-    launch_file = (getattr(server, "launch_file", "") or "").strip()
-
-    if server.server_type == "forge":
-        return ForgeProcess(
-            server_id=server.id,
-            server_dir=server.directory,
-            jar_file=server.jar_file,
-            launch_file=launch_file,
-            java_path=java_path,
-            min_mem=server.min_memory,
-            max_mem=server.max_memory,
-            jvm_args=server.jvm_args,
-        )
-    if server.server_type == "neoforge":
-        # NeoForge は argfile / run.sh 経由の起動に対応するため専用の NeoForgeProcess を生成する。
-        return NeoForgeProcess(
-            server_id=server.id,
-            server_dir=server.directory,
-            jar_file=server.jar_file,
-            launch_file=launch_file,
-            java_path=java_path,
-            min_mem=server.min_memory,
-            max_mem=server.max_memory,
-            jvm_args=server.jvm_args,
-        )
-    if server.server_type == "fabric":
-        return FabricProcess(
-            server_id=server.id,
-            server_dir=server.directory,
-            jar_file=server.jar_file,
-            launch_file=launch_file,
-            java_path=java_path,
-            min_mem=server.min_memory,
-            max_mem=server.max_memory,
-            jvm_args=server.jvm_args,
-        )
     return MinecraftProcess(
         server_id=server.id,
         server_dir=server.directory,
         jar_file=server.jar_file,
-        # 起動ファイル名 (launch_file) を明示的に指定して起動する。
         launch_file=launch_file,
         java_path=java_path,
         min_mem=server.min_memory,
         max_mem=server.max_memory,
         jvm_args=server.jvm_args,
         server_type=server.server_type,
+        memory_max_mb=memory_max_mb,
+        cpu_quota_percent=cpu_quota_percent,
     )
+
+
+_build_process_for = build_process_for_server
+
+
+def validate_server_startable(server: MinecraftServer) -> Optional[str]:
+    """
+    EN: Verify filesystem directory, EULA acceptance, and launch file readiness before launching a server.
+    JA: 起動前前提条件（ディレクトリ存在、EULA 同意、起動ファイル準備状態）を検証し、不備時は理由コードを返す。
+    """
+    if not _dir_exists(server):
+        return "server_dir_missing"
+    if not server.eula_accepted and (server.server_type or "").lower() not in _NON_EULA_TYPES:
+        return "eula_not_accepted"
+    if not _check_jar_ready(server):
+        lf = (getattr(server, "launch_file", "") or "").strip()
+        if not launch_file_exists(
+            server.directory or "",
+            server.server_type or "",
+            lf,
+            server.jar_file or "",
+        ):
+            return "launch_file_not_found"
+        return "jar_not_ready"
+    return None
+
+
+async def _persist_stopped_status(db: Any, server: Optional[MinecraftServer], context: str) -> None:
+    """
+    EN: Persist DB server status as stopped when a lifecycle stop succeeds or a restart fails mid-flight.
+    JA: ライフサイクル停止後または再起動途中の失敗時に DB ステータスを stopped へ同期保存する。
+    """
+    if server is None:
+        return
+    try:
+        server.status = "stopped"
+        await db.commit()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("%s: DB status update failed: %s", context, exc)
 
 
 async def ensure_minecraft_process(
@@ -272,23 +306,12 @@ async def ensure_minecraft_process(
     server_id: str,
     *,
     require_startable: bool = False,
+    check_os_ports: bool = False,
+    rebuild_inactive: bool = False,
 ) -> tuple[Optional[MinecraftProcess], Optional[MinecraftServer], Optional[str]]:
-    """``server_id`` に対応するプロセスを取得 (なければ生成して登録) する。
-
-    Parameters
-    ----------
-    db: AsyncSession
-    server_id: str
-    require_startable: bool
-        True の場合: EULA / jar / ディレクトリの起動前チェックを行い、
-        通らなければ proc=None と理由を返す。
-        False の場合: 既存のプロセスを返すだけで OK (例: 停止 / 強制停止)。
-
-    Returns
-    -------
-    (proc, server, reason)
-        proc==None なら理由が reason に入る。
-        server も None の場合は DB レコードが見つからなかった意味。
+    """
+    EN: Resolve an existing MinecraftProcess for server_id or construct one after optional preflight checks.
+    JA: server_id に対応する MinecraftProcess を取得し、必要に応じた起動前検証を行って登録・返却する。
     """
     if not server_id:
         return None, None, "server_id_required"
@@ -303,52 +326,59 @@ async def ensure_minecraft_process(
     if not require_startable:
         return proc, server, None
 
-    # 起動可能性チェック
-    if not _dir_exists(server):
-        return None, server, "server_dir_missing"
-    if not server.eula_accepted and (server.server_type or "").lower() not in _NON_EULA_TYPES:
-        return None, server, "eula_not_accepted"
-    if not _check_jar_ready(server):
-        # EN: Distinguish missing launch target file from uninitialized server jar.
-        # JA: 設定された起動ファイル名が実在しないケースを区別して理由コードを返す。
-        lf = (getattr(server, "launch_file", "") or "").strip()
-        if not launch_file_exists(server.directory or "", server.server_type or "", lf, server.jar_file or ""):
-            return None, server, "launch_file_not_found"
-        return None, server, "jar_not_ready"
+    invalid_reason = validate_server_startable(server)
+    if invalid_reason is not None:
+        return None, server, invalid_reason
 
-    # EN: Block startup if another managed server is currently active on the same port to prevent socket bind failures.
-    # JA: ソケットバインド失敗を防ぐため、同一ポートを使用する他の管理対象サーバーが稼働中の場合は起動を拒否する。
+    # EN: Block startup if another managed server is currently active on an overlapping port.
+    # JA: ソケットバインド失敗を防ぐため、待受ポートが重複する他サーバーが稼働中の場合は起動を拒否する。
     conflict = await find_active_port_conflict(db, server)
     if conflict is not None:
         return None, server, "port_active_conflict"
 
-    # 起動直前ポート同期。
-    # server レコードが完全に手元にあるため server_type まで正確に反映できる
-    # 集約実装を直接呼ぶ (Bedrock も server-port / server-portv6 を同期)。
+    if check_os_ports:
+        from services import server_lifecycle_service
+
+        ports = server_lifecycle_service.get_server_listening_ports(server)
+        if server_lifecycle_service.find_first_busy_port(ports) is not None:
+            return None, server, "port_in_use"
+
     if server.directory:
         _sync_props_impl(server, create=False)
 
-    if not proc:
-        proc = await _build_process_for(server)
+    if not proc or (rebuild_inactive and getattr(proc, "status", "") not in ("running", "starting", "stopping")):
+        proc = await build_process_for_server(server)
         MinecraftManager.set(server_id, proc)
 
     return proc, server, None
 
 
 # ---------------------------------------------------------------------------
-# 高水準 API (スケジューラから呼ぶ)
+# EN: High-level lifecycle workflows shared by scheduler tasks and maintenance operations.
+# JA: スケジューラおよび保守処理から利用する高水準ライフサイクル制御 API。
 # ---------------------------------------------------------------------------
 async def perform_server_start(db: Any, server_id: str) -> ServerControlResult:
-    """サーバー起動。
-
-    semantics:
-      - server_id 不正 → ok=False
-      - DB に server なし → ok=False message=server_not_found
-      - 既に running → ok=True skipped=True message=already_running
-      - 起動成功 → ok=True message=started, DB の status を 'running' に更新
-      - 起動失敗 → ok=False message=start_failed
     """
-    proc, server, reason = await ensure_minecraft_process(db, server_id, require_startable=True)
+    EN: Execute server startup with managed-server and host OS port conflict verification.
+    JA: 管理サーバー間およびホスト OS レベルのポート検証を伴うサーバー起動を実行する。
+    """
+    existing_proc = MinecraftManager.get(server_id)
+    if existing_proc:
+        status = getattr(existing_proc, "status", "")
+        if status == "running":
+            return ServerControlResult(ok=True, skipped=True, message="already_running", detail={"server_id": server_id})
+        if status == "starting":
+            return ServerControlResult(ok=False, message="not_running_starting", detail={"server_id": server_id})
+        if status == "stopping":
+            return ServerControlResult(ok=False, message="not_running_stopping", detail={"server_id": server_id})
+
+    proc, server, reason = await ensure_minecraft_process(
+        db,
+        server_id,
+        require_startable=True,
+        check_os_ports=True,
+        rebuild_inactive=True,
+    )
     if not proc:
         msg = reason or "server_not_found"
         return ServerControlResult(ok=False, message=msg, detail={"server_id": server_id})
@@ -368,6 +398,9 @@ async def perform_server_start(db: Any, server_id: str) -> ServerControlResult:
             await db.commit()
         except Exception as exc:  # noqa: BLE001
             logger.warning("server_start: DB status update failed: %s", exc)
+    elif server is not None:
+        await _persist_stopped_status(db, server, "server_start")
+
     return ServerControlResult(
         ok=bool(ok),
         message="started" if ok else "start_failed",
@@ -376,14 +409,9 @@ async def perform_server_start(db: Any, server_id: str) -> ServerControlResult:
 
 
 async def perform_server_stop(db: Any, server_id: str) -> ServerControlResult:
-    """サーバー停止。
-
-    semantics:
-      - server_id 不正 → ok=False
-      - DB に server なし → ok=False message=server_not_found
-      - プロセスが無い or status!="running" → ok=True skipped=True message=already_stopped (no-op)
-      - 停止成功 → ok=True message=stopped, DB の status を 'stopped' に更新
-      - 停止失敗 → ok=False message=stop_failed
+    """
+    EN: Gracefully stop a running server and synchronize DB status.
+    JA: 稼働中サーバーを正常停止し、データベースの状態を stopped へ同期する。
     """
     proc, server, reason = await ensure_minecraft_process(db, server_id, require_startable=False)
     if not server:
@@ -392,16 +420,10 @@ async def perform_server_stop(db: Any, server_id: str) -> ServerControlResult:
     detail = {"server_id": server_id, "server_name": getattr(server, "name", "")}
 
     if not proc or proc.status != "running":
-        # 「もう止まっている」は no-op success
-        try:
-            if server.status != "stopped":
-                server.status = "stopped"
-                await db.commit()
-        except Exception:  # noqa: BLE001
-            pass
+        if server.status != "stopped":
+            await _persist_stopped_status(db, server, "server_stop")
         return ServerControlResult(ok=True, skipped=True, message="already_stopped", detail=detail)
 
-    ok = False
     try:
         ok = bool(await proc.stop())
     except Exception as exc:  # noqa: BLE001
@@ -409,11 +431,7 @@ async def perform_server_stop(db: Any, server_id: str) -> ServerControlResult:
         return ServerControlResult(ok=False, message="stop_failed", detail=detail)
 
     if ok:
-        try:
-            server.status = "stopped"
-            await db.commit()
-        except Exception as exc:  # noqa: BLE001
-            logger.warning("server_stop: DB status update failed: %s", exc)
+        await _persist_stopped_status(db, server, "server_stop")
     return ServerControlResult(
         ok=ok,
         message="stopped" if ok else "stop_failed",
@@ -421,32 +439,87 @@ async def perform_server_stop(db: Any, server_id: str) -> ServerControlResult:
     )
 
 
-async def perform_server_restart(db: Any, server_id: str) -> ServerControlResult:
+async def _execute_restart_workflow(
+    db: Any,
+    server_id: str,
+    *,
+    force_kill_existing: bool,
+) -> ServerControlResult:
     """
-    EN: Execute graceful server restart workflow awaiting clean shutdown prior to launching process.
-    JA: プロセス再起動前に正常停止の完了を待機してサーバー再起動ワークフローを実行する。
+    EN: Stop or kill any active process, await host socket release, rebuild process from DB, and restart.
+    JA: 既存プロセスを停止・破棄してソケット解放を待機し、最新設定からプロセスを再生成して起動する。
     """
-    # まず起動可能性を確認 (EULA / jar / dir)
-    proc, server, reason = await ensure_minecraft_process(db, server_id, require_startable=True)
-    if not proc:
-        return ServerControlResult(ok=False, message=reason or "server_not_found", detail={"server_id": server_id})
+    from services import server_lifecycle_service
 
-    detail = {"server_id": server_id, "server_name": getattr(server, "name", "")}
+    if not server_id:
+        return ServerControlResult(ok=False, message="server_id_required", detail={"server_id": server_id})
 
-    if proc.status == "running":
+    res = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
+    server = res.scalar_one_or_none()
+    if not server:
+        return ServerControlResult(ok=False, message="server_not_found", detail={"server_id": server_id})
+
+    detail: dict[str, Any] = {"server_id": server_id, "server_name": getattr(server, "name", "")}
+    action_label = "server_force_restart" if force_kill_existing else "server_restart"
+
+    invalid_reason = validate_server_startable(server)
+    if invalid_reason is not None:
+        return ServerControlResult(ok=False, message=invalid_reason, detail=detail)
+
+    old_proc = MinecraftManager.get(server_id)
+    if old_proc:
+        old_status = getattr(old_proc, "status", "")
+        if old_status == "starting":
+            return ServerControlResult(ok=False, message="not_running_starting", detail=detail)
+        if not force_kill_existing and old_status == "stopping":
+            return ServerControlResult(ok=False, message="not_running_stopping", detail=detail)
+
+    # EN: Reject before stopping this server if a different managed server already occupies an overlapping port.
+    # JA: 他の管理サーバーとポートが競合する場合は、自サーバーを無駄に停止させる前にエラーを返す。
+    conflict = await find_active_port_conflict(db, server)
+    if conflict is not None:
+        return ServerControlResult(ok=False, message="port_active_conflict", detail=detail)
+
+    had_existing_proc = old_proc is not None
+    if old_proc:
         try:
-            await proc.stop()
+            if force_kill_existing or getattr(old_proc, "status", "") != "running":
+                await old_proc.force_kill()
+            else:
+                await old_proc.stop()
         except Exception as exc:  # noqa: BLE001
-            logger.warning("server_restart: stop failed: %s", exc)
+            logger.warning("%s: stop/kill failed: %s", action_label, exc)
+        MinecraftManager.remove(server_id)
+
+    ports = server_lifecycle_service.get_server_listening_ports(server)
+    if had_existing_proc:
+        busy_port = await server_lifecycle_service.wait_for_ports_released(ports)
+    else:
+        busy_port = server_lifecycle_service.find_first_busy_port(ports)
+
+    if busy_port is not None:
+        await _persist_stopped_status(db, server, action_label)
+        return ServerControlResult(
+            ok=False,
+            message="port_in_use",
+            detail={**detail, "port": busy_port},
+        )
+
+    if server.directory:
+        _sync_props_impl(server, create=False)
+
+    proc = await build_process_for_server(server)
+    MinecraftManager.set(server_id, proc)
 
     started = False
     try:
         started = bool(await proc.start())
     except Exception as exc:  # noqa: BLE001
-        logger.warning("server_restart: start failed: %s", exc)
+        logger.warning("%s: start failed: %s", action_label, exc)
+        await _persist_stopped_status(db, server, action_label)
         return ServerControlResult(ok=False, message="start_failed", detail=detail)
 
-    if started and server is not None:
+    if started:
         try:
             server.status = "running"
             # EN: Update last started timestamp upon successful restart.
@@ -454,13 +527,24 @@ async def perform_server_restart(db: Any, server_id: str) -> ServerControlResult
             server.last_started_at = datetime.now(timezone.utc)
             await db.commit()
         except Exception as exc:  # noqa: BLE001
-            logger.warning("server_restart: DB status update failed: %s", exc)
+            logger.warning("%s: DB status update failed: %s", action_label, exc)
+    else:
+        await _persist_stopped_status(db, server, action_label)
 
+    success_msg = "force_restarted" if force_kill_existing else "restarted"
     return ServerControlResult(
         ok=started,
-        message="restarted" if started else "start_failed",
+        message=success_msg if started else "start_failed",
         detail=detail,
     )
+
+
+async def perform_server_restart(db: Any, server_id: str) -> ServerControlResult:
+    """
+    EN: Execute graceful server restart workflow awaiting clean shutdown prior to launching process.
+    JA: プロセス再起動前に正常停止とソケット解放の完了を待機してサーバー再起動ワークフローを実行する。
+    """
+    return await _execute_restart_workflow(db, server_id, force_kill_existing=False)
 
 
 async def perform_server_force_stop(db: Any, server_id: str) -> ServerControlResult:
@@ -475,12 +559,8 @@ async def perform_server_force_stop(db: Any, server_id: str) -> ServerControlRes
     detail = {"server_id": server_id, "server_name": getattr(server, "name", "")}
 
     if not proc or proc.status == "stopped":
-        try:
-            if server.status != "stopped":
-                server.status = "stopped"
-                await db.commit()
-        except Exception:  # noqa: BLE001
-            pass
+        if server.status != "stopped":
+            await _persist_stopped_status(db, server, "server_force_stop")
         return ServerControlResult(ok=True, skipped=True, message="already_stopped", detail=detail)
 
     try:
@@ -489,51 +569,13 @@ async def perform_server_force_stop(db: Any, server_id: str) -> ServerControlRes
         logger.warning("server_force_stop failed: %s", exc)
         return ServerControlResult(ok=False, message="force_kill_failed", detail=detail)
 
-    try:
-        server.status = "stopped"
-        await db.commit()
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("server_force_stop: DB status update failed: %s", exc)
-
+    await _persist_stopped_status(db, server, "server_force_stop")
     return ServerControlResult(ok=True, message="force_killed", detail=detail)
 
 
 async def perform_server_force_restart(db: Any, server_id: str) -> ServerControlResult:
     """
     EN: Execute force-restart workflow terminating process immediately followed by clean startup.
-    JA: プロセスを強制終了した直後に新規起動を行う強制再起動ワークフローを実行する。
+    JA: プロセスを強制終了しポート解放を確認したうえで再起動を行う強制再起動ワークフローを実行する。
     """
-    proc, server, reason = await ensure_minecraft_process(db, server_id, require_startable=True)
-    if not proc:
-        return ServerControlResult(ok=False, message=reason or "server_not_found", detail={"server_id": server_id})
-
-    detail = {"server_id": server_id, "server_name": getattr(server, "name", "")}
-
-    # force kill (running でなくても呼んで構わない / 例外は握りつぶす)
-    try:
-        await proc.force_kill()
-    except Exception:  # noqa: BLE001
-        pass
-
-    started = False
-    try:
-        started = bool(await proc.start())
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("server_force_restart: start failed: %s", exc)
-        return ServerControlResult(ok=False, message="start_failed", detail=detail)
-
-    if started and server is not None:
-        try:
-            server.status = "running"
-            # EN: Update last started timestamp upon successful force-restart.
-            # JA: 強制再起動成功時も最終起動日時を更新する。
-            server.last_started_at = datetime.now(timezone.utc)
-            await db.commit()
-        except Exception as exc:  # noqa: BLE001
-            logger.warning("server_force_restart: DB status update failed: %s", exc)
-
-    return ServerControlResult(
-        ok=started,
-        message="force_restarted" if started else "start_failed",
-        detail=detail,
-    )
+    return await _execute_restart_workflow(db, server_id, force_kill_existing=True)

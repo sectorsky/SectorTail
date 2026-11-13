@@ -37,7 +37,7 @@ export default function ModDetailView({
         <button
           type="button"
           onClick={() => onInstallClick(v)}
-          className="btn-puffy p-2 text-pastel-blue dark:text-dream-accent hover:opacity-90 rounded-xl transition-colors flex-shrink-0 ml-2"
+          className="btn-puffy p-2 text-gray-800 dark:text-gray-900 hover:opacity-90 rounded-xl transition-colors flex-shrink-0 ml-2"
           title={t('mods.install')}
         >
           <Download size={18} />
@@ -51,7 +51,7 @@ export default function ModDetailView({
           href={modDetails.website_url}
           target="_blank"
           rel="noreferrer noopener"
-          className="btn-puffy p-2 text-pastel-pink dark:text-dream-neon-pink hover:opacity-90 rounded-xl transition-colors flex-shrink-0 ml-2 inline-flex items-center"
+          className="btn-puffy p-2 text-rose-700 dark:text-rose-900 hover:opacity-90 rounded-xl transition-colors flex-shrink-0 ml-2 inline-flex items-center"
           title={t('api.mods.open_in_curseforge')}
         >
           <ExternalLink size={18} />
@@ -70,7 +70,7 @@ export default function ModDetailView({
     >
       {detailsLoading ? (
         <div className="h-full flex items-center justify-center">
-          <LoadingSpinner />
+          <LoadingSpinner size="md" className="py-8" />
         </div>
       ) : modDetails ? (
         <div className="space-y-4 flex flex-col h-full min-h-0">
@@ -83,7 +83,7 @@ export default function ModDetailView({
               />
             ) : (
               <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-pastel-blue/20 dark:bg-dream-surface flex items-center justify-center flex-shrink-0">
-                <Package size={32} className="text-pastel-blue dark:text-dream-accent" />
+                <Package size={32} className="text-blue-600 dark:text-dream-neon-blue" />
               </div>
             )}
             <div className="min-w-0 flex-1">

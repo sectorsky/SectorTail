@@ -12,7 +12,8 @@ import Cookies from 'js-cookie'
 import axios from 'axios'
 import { getApiBase, serverApi } from '@/lib/api'
 import { useI18n } from '@/contexts/I18nContext'
-import { InstalledMod, UpdateInfo } from '@/types/mods'
+import { extractErrorMessage, extractFetchError } from '@/lib/utils'
+import { InstalledMod, ModInstallTask, UpdateInfo } from '@/types/mods'
 import { useServerModTasks } from '@/hooks/useServerModTasks'
 
 export type { InstalledMod, UpdateInfo }
@@ -35,7 +36,6 @@ export function useServerMods(serverId: string, canRead: boolean, canWrite: bool
   const [configCandidatesData, setConfigCandidatesData] = useState<{ filename: string; candidates: string[] } | null>(null)
 
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const activeTasks = useServerModTasks(serverId)
 
   const refreshServer = useCallback(() => {
     if (!serverId) return
@@ -51,6 +51,16 @@ export function useServerMods(serverId: string, canRead: boolean, canWrite: bool
     if (server?.status === 'running') setNeedsRestart(true)
   }, [server?.status])
 
+  const postModJson = useCallback(async (path: string, body: unknown) => {
+    const res = await fetch(`${getApiBase()}/api/servers/${serverId}${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${Cookies.get('token')}` },
+      body: JSON.stringify(body),
+    })
+    if (!res.ok) throw await extractFetchError(res, t('common.error'), t)
+    return res.json()
+  }, [serverId, t])
+
   const fetchMods = useCallback(async () => {
     if (!canRead || !serverId) return
     try {
@@ -58,7 +68,7 @@ export function useServerMods(serverId: string, canRead: boolean, canWrite: bool
       const res = await fetch(`${getApiBase()}/api/servers/${serverId}/mods`, {
         headers: { Authorization: `Bearer ${Cookies.get('token')}` },
       })
-      if (!res.ok) throw new Error()
+      if (!res.ok) throw await extractFetchError(res, t('common.error'), t)
       const data = await res.json()
       setMods(data.mods || [])
       setSelectedMods((prev) => {
@@ -67,21 +77,26 @@ export function useServerMods(serverId: string, canRead: boolean, canWrite: bool
         for (const name of next) if (!currentNames.has(name)) next.delete(name)
         return next
       })
-    } catch {
-      toast.error(t('common.error'))
+    } catch (e: any) {
+      toast.error(extractErrorMessage(e, t('common.error'), t))
     } finally {
       setLoading(false)
     }
   }, [serverId, canRead, t])
 
-  const prevTasksCount = useRef(0)
-  useEffect(() => {
-    if (prevTasksCount.current > 0 && activeTasks.length === 0) {
-      fetchMods()
-      notifyChange()
-    }
-    prevTasksCount.current = activeTasks.length
-  }, [activeTasks.length, fetchMods, notifyChange])
+  const handleTaskSettled = useCallback(
+    (settledTasks: ModInstallTask[]) => {
+      if (settledTasks.some((task) => task.status === 'done')) {
+        fetchMods()
+        notifyChange()
+      }
+    },
+    [fetchMods, notifyChange]
+  )
+
+  const { activeTasks, dismissTask } = useServerModTasks(serverId, {
+    onTaskSettled: handleTaskSettled,
+  })
 
   useEffect(() => { fetchMods() }, [fetchMods])
 
@@ -90,17 +105,11 @@ export function useServerMods(serverId: string, canRead: boolean, canWrite: bool
     if (filenames.length === 0) return
     setCheckingUpdates(true)
     try {
-      const res = await fetch(`${getApiBase()}/api/servers/${serverId}/mods/check_updates`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${Cookies.get('token')}` },
-        body: JSON.stringify({ filenames }),
-      })
-      if (!res.ok) throw new Error()
-      const data = await res.json()
+      const data = await postModJson('/mods/check_updates', { filenames })
       setUpdates(data.updates || {})
       toast.success(t('api.mods.updates_checked'))
     } catch (e: any) {
-      toast.error(e.message?.startsWith('i18n:') ? t(e.message.slice(5)) : t('common.error'))
+      toast.error(extractErrorMessage(e, t('common.error'), t))
     } finally {
       setCheckingUpdates(false)
     }
@@ -112,7 +121,7 @@ export function useServerMods(serverId: string, canRead: boolean, canWrite: bool
     if (files.length === 0) return
 
     setUploading(true)
-    let count = 0
+    let count = 0, failCount = 0, lastError = ''
     for (let i = 0; i < files.length; i++) {
       const file = files[i]
       try {
@@ -125,15 +134,23 @@ export function useServerMods(serverId: string, canRead: boolean, canWrite: bool
           onUploadProgress: (p) => p.total && setUploadProgress(Math.round((p.loaded * 100) / p.total)),
         })
         count++
-      } catch {}
+      } catch (err: any) {
+        failCount++
+        lastError = extractErrorMessage(err, t('common.error'), t)
+      }
     }
     setUploading(false)
     setUploadProgress(null)
     setUploadFilename('')
     if (fileInputRef.current) fileInputRef.current.value = ''
-    toast.success(t('api.mods.upload_success', { count }))
+    if (count > 0) {
+      toast.success(t('api.mods.upload_success', { count }))
+      notifyChange()
+    }
+    if (failCount > 0) {
+      toast.error(lastError || t('common.error'))
+    }
     fetchMods()
-    if (count > 0) notifyChange()
   }
 
   const toggleSelection = (filename: string) => {
@@ -156,18 +173,12 @@ export function useServerMods(serverId: string, canRead: boolean, canWrite: bool
     if ((action === 'enable' || action === 'disable') && !canWrite) return
 
     try {
-      const res = await fetch(`${getApiBase()}/api/servers/${serverId}/mods/bulk_action`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${Cookies.get('token')}` },
-        body: JSON.stringify({ action, filenames: targetFiles }),
-      })
-      if (!res.ok) throw new Error()
-      const data = await res.json()
+      const data = await postModJson('/mods/bulk_action', { action, filenames: targetFiles })
       toast.success(t('api.mods.bulk_update_result', { success: data.success?.length || 0, fail: data.failed?.length || 0 }))
       fetchMods()
       if (data.success?.length > 0) notifyChange()
     } catch (e: any) {
-      toast.error(e.message?.startsWith('i18n:') ? t(e.message.slice(5)) : t('common.error'))
+      toast.error(extractErrorMessage(e, t('common.error'), t))
     }
   }
 
@@ -180,12 +191,11 @@ export function useServerMods(serverId: string, canRead: boolean, canWrite: bool
     for (const fname of toUpdate) {
       const upd = updates[fname]
       try {
-        const res = await fetch(`${getApiBase()}/api/servers/${serverId}/mods/update_install`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${Cookies.get('token')}` },
-          body: JSON.stringify({ old_filename: fname, file_url: upd.file_url, new_filename: upd.new_filename }),
+        await postModJson('/mods/update_install', {
+          old_filename: fname,
+          file_url: upd.file_url,
+          new_filename: upd.new_filename,
         })
-        if (!res.ok) throw new Error()
         success++
       } catch { fail++ }
     }
@@ -201,18 +211,17 @@ export function useServerMods(serverId: string, canRead: boolean, canWrite: bool
     if (!confirm(t('api.mods.bulk_update_confirm', { count: 1 }))) return
 
     try {
-      const res = await fetch(`${getApiBase()}/api/servers/${serverId}/mods/update_install`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${Cookies.get('token')}` },
-        body: JSON.stringify({ old_filename: filename, file_url: upd.file_url, new_filename: upd.new_filename }),
+      await postModJson('/mods/update_install', {
+        old_filename: filename,
+        file_url: upd.file_url,
+        new_filename: upd.new_filename,
       })
-      if (!res.ok) throw new Error()
       toast.success(t('api.mods.update_successful'))
       fetchMods()
       checkUpdates()
       notifyChange()
     } catch (e: any) {
-      toast.error(e.message?.startsWith('i18n:') ? t(e.message.slice(5)) : t('common.error'))
+      toast.error(extractErrorMessage(e, t('common.error'), t))
     }
   }
 
@@ -222,17 +231,15 @@ export function useServerMods(serverId: string, canRead: boolean, canWrite: bool
       const restored = filename.replace(/\.old$/, '')
       const prefix = restored.replace(/[-_][0-9vV].*$/, '').toLowerCase()
       const curr = mods.find((m) => m.filename.endsWith('.jar') && !m.filename.endsWith('.old') && m.filename.toLowerCase().startsWith(prefix))
-      const res = await fetch(`${getApiBase()}/api/servers/${serverId}/mods/rollback`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${Cookies.get('token')}` },
-        body: JSON.stringify({ old_filename: filename, current_filename: curr ? curr.filename : restored }),
+      await postModJson('/mods/rollback', {
+        old_filename: filename,
+        current_filename: curr ? curr.filename : restored,
       })
-      if (!res.ok) throw new Error()
       toast.success(t('api.mods.rollback_successful'))
       fetchMods()
       notifyChange()
     } catch (e: any) {
-      toast.error(e.message?.startsWith('i18n:') ? t(e.message.slice(5)) : t('common.error'))
+      toast.error(extractErrorMessage(e, t('common.error'), t))
     }
   }
 
@@ -241,14 +248,14 @@ export function useServerMods(serverId: string, canRead: boolean, canWrite: bool
       const res = await fetch(`${getApiBase()}/api/servers/${serverId}/mods/config_candidates?filename=${encodeURIComponent(filename)}`, {
         headers: { Authorization: `Bearer ${Cookies.get('token')}` },
       })
-      if (!res.ok) throw new Error()
+      if (!res.ok) throw await extractFetchError(res, t('common.error'), t)
       const data = await res.json()
       const candidates: string[] = data.candidates || []
       if (candidates.length === 0) toast.error(t('api.mods.no_configs'))
       else if (candidates.length === 1) router.push(`/servers/${serverId}/files?path=${encodeURIComponent(candidates[0])}`)
       else setConfigCandidatesData({ filename, candidates })
     } catch (e: any) {
-      toast.error(e.message?.startsWith('i18n:') ? t(e.message.slice(5)) : t('common.error'))
+      toast.error(extractErrorMessage(e, t('common.error'), t))
     }
   }
 
@@ -260,39 +267,17 @@ export function useServerMods(serverId: string, canRead: boolean, canWrite: bool
       setNeedsRestart(false)
       refreshServer()
     } catch (e: any) {
-      toast.error(e.message?.startsWith('i18n:') ? t(e.message.slice(5)) : t('common.error'))
+      toast.error(extractErrorMessage(e, t('common.error'), t))
     } finally {
       setRestarting(false)
     }
   }
 
   return {
-    server,
-    mods,
-    updates,
-    loading,
-    checkingUpdates,
-    uploading,
-    uploadProgress,
-    uploadFilename,
-    selectedMods,
-    activeTasks,
-    fileInputRef,
-    needsRestart,
-    restarting,
-    configCandidatesData,
-    setConfigCandidatesData,
-    fetchMods,
-    checkUpdates,
-    handleFileUpload,
-    toggleSelection,
-    toggleAll,
-    bulkAction,
-    bulkUpdate,
-    performSingleUpdate,
-    rollbackMod,
-    openConfig,
-    handleRestartServer,
-    notifyChange,
+    server, mods, updates, loading, checkingUpdates, uploading, uploadProgress, uploadFilename,
+    selectedMods, activeTasks, dismissTask, fileInputRef, needsRestart, restarting, configCandidatesData,
+    setConfigCandidatesData, fetchMods, checkUpdates, handleFileUpload, toggleSelection,
+    toggleAll, bulkAction, bulkUpdate, performSingleUpdate, rollbackMod, openConfig,
+    handleRestartServer, notifyChange,
   }
 }
