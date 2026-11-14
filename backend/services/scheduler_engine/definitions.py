@@ -292,8 +292,8 @@ OBSOLETE_CONDITION_KINDS: set[tuple[str, str]] = {
 
 def is_obsolete_condition(category: str, kind: str) -> bool:
     """
-    EN: Check whether a condition key represents a deprecated or obsolete condition type.
-    JA: 指定された条件キーが非推奨または廃止された条件種別であるかを判定する。
+    EN: Check whether a condition key represents an inactive or unsupported condition type.
+    JA: 指定された条件キーがサポート終了・無効扱いの条件種別であるかを判定する。
     """
     return (category, kind) in OBSOLETE_CONDITION_KINDS
 

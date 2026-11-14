@@ -5,6 +5,7 @@
 
 import { useState, useCallback } from 'react'
 import { fileApi } from '@/lib/api'
+import { logger } from '@/lib/logger'
 import { FileItem } from '@/types'
 
 export interface TreeNode extends FileItem {
@@ -22,7 +23,7 @@ export function useFileTree(serverId: string) {
       const res = await fileApi.list(serverId, '')
       setTree(res.data.items.map((i: FileItem) => ({ ...i, isOpen: false })))
     } catch (e) {
-      console.error('Failed to load root tree', e)
+      logger.error('Failed to load root tree', e)
     } finally {
       setLoading(false)
     }
@@ -62,7 +63,7 @@ export function useFileTree(serverId: string) {
       const children = res.data.items.map((i: FileItem) => ({ ...i, isOpen: false }))
       setTree(prev => updateTree(prev, nodePath, children))
     } catch (e) {
-      console.error('Failed to load children', e)
+      logger.error('Failed to load children', e)
     }
   }, [serverId, tree])
 

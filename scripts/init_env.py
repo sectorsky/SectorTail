@@ -14,6 +14,7 @@ Responsibilities / 役割:
 
 from __future__ import annotations
 
+import os
 import re
 import secrets
 import sys
@@ -82,7 +83,15 @@ def ensure_env_file(quiet: bool = False) -> bool:
         )
 
     try:
-        ENV_FILE.write_text(updated_content, encoding="utf-8")
+        if os.name != "nt":
+            # EN: Create .env with 0600 permissions atomically so SECRET_KEY is never readable by other local users.
+            # JA: SECRET_KEY が他ユーザーから読み取られないよう、.env を最初から 0600 パーミッションで安全に作成する。
+            fd = os.open(ENV_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as fp:
+                fp.write(updated_content)
+            os.chmod(ENV_FILE, 0o600)
+        else:
+            ENV_FILE.write_text(updated_content, encoding="utf-8")
         if not quiet:
             print("[init_env] Created .env from .env.example with a generated secure SECRET_KEY.")
         return True

@@ -58,7 +58,19 @@ class ItemIconQueue:
         EN: Return icon storage directory for server, ensuring parent folders exist.
         JA: サーバー用のアイコン保存ディレクトリを返却し、存在しない場合は作成する。
         """
-        icons_dir = os.path.join(_CACHE_BASE_DIR, str(server_id), "icons")
+        from services.path_safety import UnsafePathError, resolve_within
+
+        clean_sid = str(server_id or "").strip()
+        if (
+            not clean_sid
+            or clean_sid in (".", "..")
+            or "/" in clean_sid
+            or "\\" in clean_sid
+            or ".." in clean_sid
+            or "\x00" in clean_sid
+        ):
+            raise UnsafePathError(f"Unsafe server_id for icon cache: {server_id!r}")
+        icons_dir = str(resolve_within(_CACHE_BASE_DIR, f"{clean_sid}/icons"))
         os.makedirs(icons_dir, exist_ok=True)
         return icons_dir
 
@@ -68,7 +80,19 @@ class ItemIconQueue:
         EN: Return absolute file path for a cached icon PNG by server ID and render hash.
         JA: サーバー ID と描画ハッシュからキャッシュ済みアイコン PNG のファイルパスを返却する。
         """
-        return os.path.join(cls.get_icons_dir(server_id), f"{render_hash}.png")
+        from services.path_safety import UnsafePathError, resolve_within
+
+        clean_hash = str(render_hash or "").strip()
+        if (
+            not clean_hash
+            or clean_hash in (".", "..")
+            or "/" in clean_hash
+            or "\\" in clean_hash
+            or ".." in clean_hash
+            or "\x00" in clean_hash
+        ):
+            raise UnsafePathError(f"Unsafe render_hash: {render_hash!r}")
+        return str(resolve_within(cls.get_icons_dir(server_id), f"{clean_hash}.png"))
 
     @classmethod
     def is_cached(cls, server_id: str, render_hash: str) -> bool:

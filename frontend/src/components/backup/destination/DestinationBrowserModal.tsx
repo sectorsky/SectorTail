@@ -163,8 +163,8 @@ export default function DestinationBrowserModal({
       try {
         let res: any
         if (useSaved && serverId && profileId && targetId) {
-          // 修正 (不具合 ②): 保存済み destination でも `override_target` を必ず送ることで、
-          //   DB スナップショットに無いターゲットでも browse できる。
+          // EN: Always pass `override_target` so unsaved or draft targets can be browsed consistently.
+          // JA: DB スナップショット外のターゲットでもブラウズできるよう `override_target` を送信する。
           try {
             res = await backupDestApi.browseSaved(serverId, profileId, targetId, {
               path: targetPath || null,
@@ -172,8 +172,8 @@ export default function DestinationBrowserModal({
               override_target: buildOverrideTarget(),
             })
           } catch (savedErr: any) {
-            // 修正 (不具合 ②): 万一 404 destination not found が返った場合は
-            //   adhoc browse にフォールバック (古い backend や ID 完全不一致への保険)。
+            // EN: Fall back to ad-hoc browse when saved-destination lookup returns 404.
+            // JA: 保存済み保存先の参照で 404 が返った場合は ad-hoc browse へフォールバックする。
             const detail =
               savedErr?.response?.data?.detail ||
               savedErr?.message ||
@@ -392,12 +392,8 @@ export default function DestinationBrowserModal({
               </div>
             </div>
 
-            {/*
-              Breadcrumb — 修正 (不具合 ②):
-                モバイルでもパスが読めるよう、横スクロール可能領域にする。
-                flex-wrap をやめて flex-nowrap + overflow-x-auto + whitespace-nowrap
-                にし、 「/」 区切りをそのまま保ちつつパス全長をたどれるようにする。
-            */}
+            {/* EN: Horizontally scrollable breadcrumb bar keeping `/` separators single-line on narrow viewports.
+                JA: モバイルでも `/` 区切りのパス全長を読み取れるよう横スクロール可能 (`flex-nowrap` + `overflow-x-auto`) にする。 */}
             <div
               className="flex flex-nowrap items-center gap-1 overflow-x-auto whitespace-nowrap border-b border-pastel-blue/20 px-4 py-2 text-xs text-gray-500 dark:border-dream-border dark:text-gray-300 sm:px-6"
               title={data?.current_display_path || data?.current || ''}
@@ -480,12 +476,8 @@ export default function DestinationBrowserModal({
               )}
             </div>
 
-            {/*
-              修正 (不具合 ②): モバイルでパスとボタンが重ならないよう、
-              コンテナを sm 以下では縦積み、sm 以上では横並びに切り替える。
-              「選択中」パス部は overflow-x-auto + whitespace-nowrap で横スクロール
-              可能とし、 title (ホバーツールチップ) でも全長を見られるようにする。
-            */}
+            {/* EN: Responsive footer stacking vertically below `sm` so the scrollable selected path never overlaps buttons.
+                JA: モバイル幅でパス表示と操作ボタンが重ならないよう `sm` 未満は縦積みとし、選択パスは横スクロールと `title` ツールチップで全文確認可能にする。 */}
             <div className="flex flex-col items-stretch gap-3 border-t border-pastel-blue/30 px-4 py-4 dark:border-dream-border sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-6">
               <div className="min-w-0 flex-1">
                 <p className="text-[10px] font-black uppercase tracking-wide text-gray-400">

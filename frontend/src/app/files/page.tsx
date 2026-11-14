@@ -102,8 +102,7 @@ function FilesPageInner() {
                   onClick={() => selectServer(s.id, s.display_name || s.name)}
                   className="card-puffy p-5 text-left flex items-center gap-4 w-full"
                 >
-                  {/* 絵文字表記を廃止し ServerIcon に統一。
-                      サーバー一覧画面と同じアイコンが表示される。 */}
+                  {/* EN: Use unified `ServerIcon` matching the server list view. JA: サーバー一覧画面と共通の `ServerIcon` で描画する。 */}
                   <ServerIcon server={s} size={48} className="rounded-2xl" />
                   <div className="min-w-0 flex-1">
                     <p className="font-black text-gray-800 dark:text-white truncate">{s.display_name || s.name}</p>

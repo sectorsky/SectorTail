@@ -43,7 +43,8 @@ export default function PlayerUniqueRepeatPanel({
   const [rotateConfirmOpen, setRotateConfirmOpen] = useState(false)
   const [rotating, setRotating] = useState(false)
 
-  // 設定読み込み (保持日数・ソルト更新日時の表示用。同意トグルは廃止)
+  // EN: Fetch player retention settings to display configured retention days and salt rotation timestamps.
+  // JA: 保持日数とソルト更新日時の表示用にプレイヤー分析設定を取得する。
   const fetchSettings = async () => {
     if (!serverId) return
     setLoadingSettings(true)

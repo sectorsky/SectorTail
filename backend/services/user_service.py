@@ -129,8 +129,8 @@ async def can_delete(actor: User, target: User, db: AsyncSession) -> tuple[bool,
     EN: Validate whether actor can delete target user, returning rejection reason key or None.
     JA: 実行者が対象ユーザーを削除可能か検証し、拒否理由 i18n キー（または None）を返す。
     """
-    # 初期 admin (スーパーユーザー) は削除不可 (従来はルータ側で
-    # username ハードコード比較していたものをサービス層に集約)。
+    # EN: Superuser admin cannot be deleted; enforced centrally in the user service layer.
+    # JA: 初期管理者（スーパーユーザー）の削除禁止をサービス層で一元的に強制する。
     if is_superuser_admin(target):
         return False, "users.error_cannot_delete_admin"
     if target.id == actor.id:
@@ -196,6 +196,5 @@ def validate_password_strength(password: str) -> str | None:
     return None
 
 
-# can_manage_server_scopes は廃止。
-# ユーザー単位スコープ (allowed_servers) の廃止に伴い、
-# 「アクセス可能なサーバー」はロール単位のみで管理する。
+# EN: Accessible server scopes are managed strictly at the role level rather than per user.
+# JA: アクセス可能なサーバースコープはユーザー個別ではなくロール単位でのみ管理する。

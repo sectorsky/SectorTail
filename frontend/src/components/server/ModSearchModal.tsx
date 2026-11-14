@@ -96,17 +96,19 @@ export default function ModSearchModal({
     return () => observer.disconnect()
   }, [loading, loadingMore, hits.length, totalHits, search])
 
-  // XSS 対策: DOMPurify によるサニタイズと Modrinth マークダウンの HTML 変換
+  // EN: Convert Modrinth Markdown and sanitize third-party HTML while permitting safe URI schemes only.
+  // JA: Modrinth Markdown の変換結果および外部 HTML を安全な URI スキームのみ許可してサニタイズする。
   const sanitizedHtml = useMemo(() => {
     if (!modDetails) return ''
     try {
+      const sanitizeConfig = { ALLOWED_URI_REGEXP: /^(?:https?:|mailto:|#)/i }
       if (provider === 'curseforge') {
         const raw = modDetails.body || modDetails.description || ''
-        return DOMPurify.sanitize(raw)
+        return DOMPurify.sanitize(raw, sanitizeConfig)
       } else {
         const rawMarkdown = modDetails.body || modDetails.description || ''
         const parsed = marked.parse(rawMarkdown, { async: false }) as string
-        return DOMPurify.sanitize(parsed)
+        return DOMPurify.sanitize(parsed, sanitizeConfig)
       }
     } catch {
       return ''

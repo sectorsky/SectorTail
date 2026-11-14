@@ -31,14 +31,16 @@ export default function ReportButton({
         tz: timezone,
         format: 'html',
       })
+      const token = Cookies.get('token')
       const res = await fetch(
-        `${getApiBase()}/api/metrics/${serverId}/report?${params}`,
-        { headers: { Authorization: `Bearer ${Cookies.get('token') || ''}` } },
+        `${getApiBase()}/api/metrics/${encodeURIComponent(serverId)}/report?${params}`,
+        token ? { headers: { Authorization: `Bearer ${token}` } } : {},
       )
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const html = await res.text()
       const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }))
       window.open(url, '_blank', 'noopener')
+      setTimeout(() => URL.revokeObjectURL(url), 60_000)
     } catch {
       setErrorMsg(t('analytics.report_failed'))
     }

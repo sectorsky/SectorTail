@@ -344,11 +344,36 @@ async def download_java(java_ver: int, target_dir: str) -> bool:
                     async for chunk in stream_resp.aiter_bytes(chunk_size=65536):
                         f.write(chunk)
 
+        from services.path_safety import UnsafePathError, resolve_within, validate_archive_members
+
         if ext == "tar.gz":
             with tarfile.open(archive_path) as tf:
-                tf.extractall(target_dir)
+                members = tf.getmembers()
+                validate_archive_members(target_dir, [m.name for m in members])
+                for m in members:
+                    if not (m.isfile() or m.isdir() or m.issym() or m.islnk()):
+                        raise tarfile.TarError(f"Unsupported tar member type: {m.name}")
+                    if m.issym() or m.islnk():
+                        # EN: Allow internal relative links inside target_dir but block links escaping extraction root.
+                        # JA: 展開先ディレクトリ内部で完結するリンクのみ許可し、外部へ脱出するリンクを拒否する。
+                        member_dst = resolve_within(target_dir, m.name)
+                        base_dir = member_dst.parent if m.issym() else os.path.abspath(target_dir)
+                        link_target = os.path.abspath(os.path.join(str(base_dir), m.linkname))
+                        try:
+                            resolve_within(target_dir, os.path.relpath(link_target, os.path.abspath(target_dir)))
+                        except UnsafePathError as exc:
+                            raise tarfile.TarError(f"Unsafe tar link target: {m.name} -> {m.linkname}") from exc
+                if hasattr(tarfile, "fully_trusted_filter"):
+                    tf.extractall(target_dir, filter="fully_trusted")
+                else:
+                    tf.extractall(target_dir)
         else:
             with zipfile.ZipFile(archive_path) as zf:
+                infos = zf.infolist()
+                validate_archive_members(target_dir, [i.filename for i in infos])
+                for i in infos:
+                    if stat.S_ISLNK((int(i.external_attr) >> 16) & 0xFFFF):
+                        raise zipfile.BadZipFile(f"Unsafe symlink entry in Java archive: {i.filename}")
                 zf.extractall(target_dir)
 
         os.remove(archive_path)

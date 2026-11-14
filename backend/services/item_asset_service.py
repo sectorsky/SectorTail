@@ -58,9 +58,21 @@ class ItemAssetService:
         EN: Return SQLite database file path for the server asset index, ensuring directory exists.
         JA: サーバーアセット目次用の SQLite DB パスを返却し、親ディレクトリを自動生成する。
         """
-        cache_dir = os.path.join(_CACHE_BASE_DIR, str(server_id))
+        from services.path_safety import UnsafePathError, resolve_within
+
+        clean_sid = str(server_id or "").strip()
+        if (
+            not clean_sid
+            or clean_sid in (".", "..")
+            or "/" in clean_sid
+            or "\\" in clean_sid
+            or ".." in clean_sid
+            or "\x00" in clean_sid
+        ):
+            raise UnsafePathError(f"Unsafe server_id for asset index: {server_id!r}")
+        cache_dir = str(resolve_within(_CACHE_BASE_DIR, clean_sid))
         os.makedirs(cache_dir, exist_ok=True)
-        return os.path.join(cache_dir, "index.db")
+        return str(resolve_within(cache_dir, "index.db"))
 
     @classmethod
     def init_db(cls, db_path: str) -> None:

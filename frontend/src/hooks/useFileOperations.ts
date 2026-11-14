@@ -36,9 +36,8 @@ export function useFileOperations(
     }
   }
 
-  //  単体ファイルの直接ダウンロード: 短命・ワンタイムのチケットを発行してから
-  // ブラウザを直接遷移させる。axios blob 方式では大容量ファイルでメモリ負荷が高く、
-  // URL クエリに JWT を載せる旧方式は漏えいリスクがあるため廃止。
+  // EN: Request a short-lived single-use download ticket and navigate directly for large-file efficiency.
+  // JA: 単体ファイルダウンロード時は短命・ワンタイムのチケットを発行してブラウザを直接遷移させる。
   const handleDownload = async (path: string) => {
     try {
       const { ticket } = await fileApi.requestDownloadTicket(serverId, path)
@@ -49,8 +48,8 @@ export function useFileOperations(
   }
 
   const handleBatchDownload = async (paths: string[]) => {
-    //  単体ファイルはチケット方式のブラウザ直接遷移に切り替え (blob 不使用)。
-    // 複数ファイル / ディレクトリは従来通りサーバー側で zip 化して blob 取得する。
+    // EN: Use ticketed browser navigation for single files; archive multi-file or directory selections on demand.
+    // JA: 単体ファイルはチケット方式で直接取得し、複数ファイル・ディレクトリは ZIP アーカイブを Blob 取得する。
     if (paths.length === 1) {
       await handleDownload(paths[0])
       clearSelection()
@@ -66,6 +65,7 @@ export function useFileOperations(
       document.body.appendChild(link)
       link.click()
       link.remove()
+      setTimeout(() => window.URL.revokeObjectURL(url), 1000)
       toast.success(t('common.success'), { id: tid })
       clearSelection()
     } catch {

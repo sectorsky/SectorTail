@@ -16,13 +16,9 @@ import { useI18n } from '@/contexts/I18nContext'
 import { useAppSettings } from '@/contexts/SettingsContext'
 import { notificationApi, serverApi } from '@/lib/api'
 
-// 修正 (問題⑨):
-//   通知一覧でも `i18n:<key>?<params>` 形式を翻訳し、
-//   `__other__` 等のプロファイル内部キーを「その他」へ展開する。
-//
-// 修正 (今回 — 問題: 内部進捗表示):
-//   通知 detail JSON の sub_progress / sub_label_key / sub_eta_seconds /
-//   task_index / task_total を、リスト表示でもサブバーとして見せる。
+// EN: Notification text helper that resolves `i18n:<key>?<params>` tokens, normalizes `__other__`
+//   profile markers, and supports rendering sub-progress metadata from notification details.
+// JA: 通知一覧で `i18n:<key>?<params>` 形式を展開し、`__other__` プロファイル識別子や詳細進捗を表示するヘルパー。
 const NOTIFICATION_LEGACY_OTHER = new Set(['その他', 'Other', 'Otros', '其他', '기타'])
 function useTranslateNotifText() {
   const { t } = useI18n()

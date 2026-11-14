@@ -97,7 +97,8 @@ def _from_v2(cfg: dict, server_id: Optional[str]) -> NormalizedProfile:
         exclusive_group=exec_raw.get("exclusive_group", ""),
         max_runs_per_period=int(exec_raw.get("max_runs_per_period") or 0),
         period_seconds=int(exec_raw.get("period_seconds") or 0),
-        # require_user_approval は廃止 — require_confirmation に統合
+        # EN: Normalize legacy require_user_approval key cleanly into require_confirmation.
+        # JA: require_confirmation キーへ承認フラグを正規化する。
         require_confirmation=bool(exec_raw.get("require_confirmation") or exec_raw.get("require_user_approval")),
         include_tags=list(exec_raw.get("include_tags") or []),
         exclude_tags=list(exec_raw.get("exclude_tags") or []),
@@ -133,7 +134,8 @@ def _parse_condition_node(node: Any) -> Any:
         )
     category = node.get("category", "host")
     kind = node.get("kind", "")
-    # 廃止条件はそのまま leaf として残し、評価層で False に倒す
+    # EN: Preserve inactive historical condition leaves so rule evaluation safely resolves them to False.
+    # JA: サポート対象外の条件ノードもツリー構造上リーフとして保持し、評価層で False として安全に扱う。
     if is_obsolete_condition(category, kind):
         logger.info("Loaded obsolete condition (kept as no-op): %s.%s", category, kind)
     return ConditionLeaf(

@@ -46,16 +46,8 @@ def build_runtime_state(server_id: Optional[str]) -> dict[str, Any]:
 
     metrics: dict[str, Any] = {}
 
-    # ホスト負荷 (psutil 利用可)
-    #
-    #  Termux (Android) では /proc/stat / /proc/meminfo /
-    #   /proc/diskstats / /proc/net/dev などの非 root 読み取りが SELinux で
-    #   拒否され、psutil.cpu_percent() / virtual_memory() / disk_io_counters() /
-    #   net_io_counters() が PermissionError を投げる。従来コードは外側の
-    #   try/except Exception で拾ってはいたが、cpu_percent() の内部では
-    #   ERROR ログが大量に出るので、Termux 判定時はそもそも psutil を呼ばず
-    #   platform_utils.py の Termux 安全版ヘルパーを使う。
-    #   Windows / Ubuntu では従来通り psutil を直接呼ぶため、挙動は完全に変わらない。
+    # EN: Host metrics collection; bypass raw psutil calls on SELinux-restricted Termux using platform_utils fallbacks.
+    # JA: ホスト負荷計測。Termux 等 SELinux 制限環境では platform_utils 側の代替手段を使用し、通常 OS では psutil を使用する。
     from core.platform_utils import (
         cpu_percent_safe,
         is_termux,
@@ -97,11 +89,8 @@ def build_runtime_state(server_id: Optional[str]) -> dict[str, Any]:
             cpu = cpu_percent_safe(interval=0.1)
             mem = psutil.virtual_memory()
             swap = psutil.swap_memory()
-            #  Termux (Android) 対応:
-            #   デバイスルート "/" は root 権限なしでは statvfs できない場合があり、
-            #   disk_usage("/") が PermissionError/OSError を投げることがある。
-            #   psutil_disk_root() は Termux では $PREFIX / $HOME を返すため、
-            #   Windows / Ubuntu では従来通り "/" が使われ、挙動は変わらない。
+            # EN: Resolve writable filesystem mount root cleanly across OSes (e.g. $PREFIX/$HOME on Termux, "/" otherwise).
+            # JA: OS ごとの権限境界に応じて psutil_disk_root() で安全なディスク統計取得先パスを決定する。
             disk = psutil.disk_usage(psutil_disk_root())
             loadavg = (0.0, 0.0, 0.0)
             try:
@@ -179,10 +168,8 @@ def build_runtime_state(server_id: Optional[str]) -> dict[str, Any]:
 
 
 def _host_uptime_minutes() -> float:
-    #  Termux では psutil.boot_time() が /proc/stat を参照して
-    #   PermissionError になるため、/proc/uptime を直接読み (こちらは Android でも
-    #   一般に読み取り可)、失敗時は 0.0 を返す。
-    #   Windows / Ubuntu では従来通り psutil を使う。
+    # EN: Read /proc/uptime directly on Termux where psutil.boot_time() triggers SELinux /proc/stat denials; use psutil elsewhere.
+    # JA: Termux 環境では /proc/uptime から稼働時間を取得し、その他の環境では psutil.boot_time() を使用する。
     from core.platform_utils import is_termux
 
     if is_termux():
@@ -211,10 +198,8 @@ def _power_state() -> str:
     EN: Infer host power source state (ac, battery, charging, low_power, or unknown).
     JA: ホストの電源供給状態（ac、battery、charging、low_power、またはunknown）を推測する。
     """
-    #  Termux では psutil.sensors_battery() は未実装・例外になり
-    #   やすい。termux-api のコマンドを直接呼べばバッテリ状態も取れるが、
-    #   依存を増やさない方針のため Termux では "unknown" を返す。
-    #   Windows / Ubuntu では従来通り psutil を使う (挙動変化なし)。
+    # EN: Termux lacks clean unprivileged battery introspection without external tools; return "unknown" there and use psutil elsewhere.
+    # JA: Termux 環境では外部依存を避け "unknown" を返し、通常 OS では psutil で電源状態を判定する。
     from core.platform_utils import is_termux
 
     if is_termux():

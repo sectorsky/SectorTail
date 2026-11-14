@@ -135,11 +135,8 @@ export default function ExecutionControlEditor({ value, servers, isAdminMode = t
               text={t('scheduler.exec.max_runs_per_period')}
               tip={t('scheduler.exec.max_runs_per_period_help')}
             />
-            {/*
-              [今回修正] 旧 `Number(e.target.value)` から NumberDraftInput に置換。
-              空欄を一時的に許容し、削除→再入力ができるようにする。
-              保存時の最終正規化は親側 (submit) で行う方針。
-            */}
+            {/* EN: Use `NumberDraftInput` to allow transient empty input during typing; parent submit normalizes final values.
+                JA: 入力中の一時的な空欄を許容する `NumberDraftInput` を使用 (最終値は保存時に正規化)。 */}
             <NumberDraftInput
               value={value.max_runs_per_period}
               onChange={(n) => set({ max_runs_per_period: n })}

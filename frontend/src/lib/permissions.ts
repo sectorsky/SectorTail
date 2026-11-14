@@ -143,11 +143,7 @@ export const PERM = {
   MENU_SERVERS_READ: 'menu.servers.read',
   MENU_METRICS_READ: 'menu.metrics.read',
   MENU_MODS_READ: 'menu.mods.read',
-  // menu.plugins.read (プラグイン管理画面の表示) は
-  // 対応画面が存在しないため廃止 (バックエンドの権限マスタからも削除済み)。
   MENU_FILES_READ: 'menu.files.read',
-  //  MENU_TRANSFER_READ (menu.transfer.read) は「サーバー間転送」
-  // 画面の廃止に伴い削除 (バックエンドの権限マスタからも DEPRECATED として除去済み)。
   MENU_NOTIFICATIONS_READ: 'menu.notifications.read',
   MENU_AUDIT_READ: 'menu.audit.read',
   MENU_SCHEDULER_READ: 'menu.scheduler.read',
@@ -162,17 +158,12 @@ export const PERM = {
 export type ServerPermissionKey = (typeof PERM)[keyof typeof PERM]
 
 /**
- *  サーバー依存 permission key 一覧。
- *
- * これらのキーは「ロール × サーバー」単位で評価され、ロールごとの
- * 「アクセス可能なサーバー」の範囲内でのみ有効となる。
- * それ以外のキー (menu.* / user.* / role.* / server.create 等) は
- * サーバー非依存として従来通りロール間 OR で評価される。
- *
- * バックエンド backend/services/permission_service.py の
- * SERVER_SCOPED_PERMISSION_KEYS と 1:1 で対応させること。
- * ロール作成 / 編集画面ではこのセットを使って権限を
- * 「サーバー関連権限」「その他の権限」の 2 セクションに分けて表示する。
+ * EN: Server-scoped permission keys evaluated per `(role, server)` scope.
+ *   Non-scoped keys (`menu.*`, `user.*`, `role.*`, `server.create`, etc.) are OR-evaluated globally.
+ *   Keep 1:1 parity with `SERVER_SCOPED_PERMISSION_KEYS` in `backend/services/permission_service.py`.
+ * JA: サーバー依存 permission key 一覧。ロールごとの「アクセス可能なサーバー」範囲内で評価される。
+ *   それ以外のキーはロール間 OR で評価され、画面では「サーバー関連権限」「その他の権限」の 2 セクションに分けて表示する。
+ *   `backend/services/permission_service.py` の `SERVER_SCOPED_PERMISSION_KEYS` と 1:1 対応を維持する。
  */
 export const SERVER_SCOPED_PERMISSION_KEYS: ReadonlySet<string> = new Set([
   'server.read',

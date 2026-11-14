@@ -22,6 +22,16 @@ from services.storage.base import (
 )
 
 
+def _ensure_safe_ftp_arg(value: str, field_name: str = "path") -> str:
+    """
+    EN: Reject CR, LF, and null bytes from FTP paths and filenames to prevent command injection.
+    JA: FTP コマンドインジェクションを防止するため、パスやファイル名から CR/LF/NULL 文字を拒否する。
+    """
+    if "\r" in value or "\n" in value or "\x00" in value:
+        raise ValueError(f"Unsafe FTP {field_name}: control characters are not allowed")
+    return value
+
+
 # ---------------------------------------------------------------------------
 # FTP
 # ---------------------------------------------------------------------------
@@ -75,6 +85,7 @@ class FtpStorageAdapter(BaseStorageAdapter):
 
     async def list_directory(self, path: str | None = None) -> BrowseResult:
         target = (path or self.remote_path or "/").strip() or "/"
+        _ensure_safe_ftp_arg(target, "path")
 
         def _run() -> list[dict[str, Any]]:
             with self.connect() as client:
@@ -85,8 +96,11 @@ class FtpStorageAdapter(BaseStorageAdapter):
                     if n in (".", ".."):
                         continue
                     try:
+                        _ensure_safe_ftp_arg(n, "entry")
                         size = client.size(n) or 0
                         is_dir = False
+                    except ValueError:
+                        continue
                     except Exception:  # noqa: BLE001
                         size = 0
                         is_dir = True
@@ -114,8 +128,11 @@ class FtpStorageAdapter(BaseStorageAdapter):
         JA: FTP/FTPS経由でバイナリファイルをアップロードし、リモートのファイルサイズを検証する。
         """
         raw_remote = self.remote_path or ""
+        _ensure_safe_ftp_arg(raw_remote, "remote_path")
         is_absolute = raw_remote.startswith("/")
         remote_dir = raw_remote.strip("/")
+        name = os.path.basename(file_path)
+        _ensure_safe_ftp_arg(name, "filename")
         with self.connect() as client, open(file_path, "rb") as fh:
             if is_absolute:
                 # 絶対パス指定なら一度 root に降りてから階層を辿る
@@ -124,12 +141,12 @@ class FtpStorageAdapter(BaseStorageAdapter):
                 except Exception:  # noqa: BLE001
                     pass
             for part in filter(None, remote_dir.split("/")):
+                _ensure_safe_ftp_arg(part, "remote_dir")
                 try:
                     client.mkd(part)
                 except Exception:  # noqa: BLE001
                     pass
                 client.cwd(part)
-            name = os.path.basename(file_path)
             client.storbinary(f"STOR {name}", fh)
             try:
                 size = int(client.size(name) or 0)
@@ -157,7 +174,8 @@ class FtpStorageAdapter(BaseStorageAdapter):
             location, remote_size = await asyncio.to_thread(self.store_binary, file_path)
         except Exception as exc:  # noqa: BLE001
             return UploadResult(False, "", False, f"{self.storage_type} upload error: {exc}")
-        #         #   サイズ不明 (-1) も含め、ローカルサイズと一致しなければ失敗扱い。
+        # EN: Fail verification if the remote server cannot confirm an exact byte size match.
+        # JA: サイズ不明 (-1) も含め、ローカルサイズと一致しなければ失敗扱いとする。
         if remote_size < 0:
             return UploadResult(
                 False,
@@ -456,16 +474,12 @@ class SmbStorageAdapter(BaseStorageAdapter):
         return BrowseResult(current=target, parent=parent, entries=entries)
 
     def write_remote(self, file_path: str) -> tuple[str, int]:
-        """SMB へ書き込み、`(remote_path, 実書き込みサイズ)` を返す。
+        """
+        EN: Upload archive to SMB share and return `(remote_path, actual_bytes_written)`.
+        JA: SMB 共有へアーカイブを書き込み、`(remote_path, 実書き込みサイズ)` を返す。
 
-        修正 (不具合 ⑥):
-          - 親ディレクトリ作成失敗を `silently pass` していたが、
-            ENOENT/PermissionError 等は致命的なので例外を再送する。
-            (ただし「既に存在する」エラーは無視する)。
-          - 書き込み完了後に必ず stat でサイズ確認 (post-upload verification)。
-          - 書き込み中に socket 切断などが起きると smbclient は
-            "wrote 0 bytes" 状態でも例外を投げない場合があるため、
-            手動で `bytes_written` をカウントしてサイズ照合を二重チェック。
+        Propagates non-already-exists directory creation failures, manually counts
+        streamed bytes, and runs post-upload remote stat size verification.
         """
         import smbclient
 

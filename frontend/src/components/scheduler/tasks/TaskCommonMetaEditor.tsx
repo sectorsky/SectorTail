@@ -70,10 +70,8 @@ export default function TaskCommonMetaEditor({ task, onChange }: Props) {
             {t('scheduler.task_retry_count')}
             <Tooltip text={t('scheduler.task_retry_count_tip')} />
           </label>
-          {/*
-            [今回修正] 旧 Math.max(0, Number(...) || 0) から NumberDraftInput に置換。
-            空欄を保持しつつ、有効数値だけ親に反映。
-          */}
+          {/* EN: Use `NumberDraftInput` so transient blank states can be edited smoothly before valid numeric updates propagate.
+              JA: 編集中の一時的な空欄を許容し、有効数値入力時のみ親へ反映する `NumberDraftInput` を使用する。 */}
           <NumberDraftInput
             value={task.retry_count}
             onChange={(n) => onChange({ retry_count: n })}

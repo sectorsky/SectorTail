@@ -61,10 +61,12 @@ export default function SchedulerPreviewPanel({ config, serverId, definitions, i
     }
   }, [config, serverId])
 
-  // [日時ズレ修正] once の自然文を対象 TZ の壁時計で表示するため globalTz を渡す。
+  // EN: Pass `globalTimezone` so one-shot schedules format wall-clock time in the target timezone.
+  // JA: once の日時文を対象 TZ の壁時計で表示するため `globalTimezone` を渡す。
   const scheduleText = describeSchedule(t, config.schedule, { globalTimezone: globalTz })
   const condText = describeConditions(t, config.conditions, definitions || undefined)
-  // [今回修正] サーバー単位時は include/exclude tags の自然文行を抑制する。
+  // EN: Omit `includeServerTags` lines when scoping to an individual server.
+  // JA: サーバー単位設定時は include/exclude tags の要約行を抑制する。
   const execTexts = describeExecution(t, config.execution, { includeServerTags: isAdminMode })
 
   return (

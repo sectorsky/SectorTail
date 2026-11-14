@@ -207,6 +207,32 @@ def _list_available_manifests(backups_root: Path) -> list[dict[str, Any]]:
     return results
 
 
+def _safe_snapshot_dir(backups_root: Path, raw_id: str) -> Optional[Path]:
+    """
+    EN: Validate backup identifier and resolve snapshot directory strictly inside backups_root without following symlinks.
+    JA: バックアップ識別子を検証し、シンボリックリンクを追跡せず backups_root 配下に厳格解決する。
+    """
+    cleaned = (raw_id or "").strip()
+    if (
+        not cleaned
+        or cleaned in (".", "..")
+        or "/" in cleaned
+        or "\\" in cleaned
+        or ".." in cleaned
+        or "\x00" in cleaned
+    ):
+        return None
+    raw_dir = backups_root / cleaned
+    if raw_dir.is_symlink():
+        return None
+    try:
+        resolved = raw_dir.resolve()
+        resolved.relative_to(backups_root.resolve())
+    except ValueError:
+        return None
+    return resolved
+
+
 def _select_manifest(backups_root: Path, backup_id: Optional[str]) -> Optional[dict[str, Any]]:
     """
     EN: Select the target rollback manifest based on specified ID or fallback to latest backup.
@@ -214,19 +240,25 @@ def _select_manifest(backups_root: Path, backup_id: Optional[str]) -> Optional[d
     """
     if not backups_root.is_dir():
         return None
-    if backup_id:
-        mfile = backups_root / backup_id / "manifest.json"
-        if mfile.is_file():
+    if backup_id is not None:
+        bdir = _safe_snapshot_dir(backups_root, backup_id)
+        if bdir is None:
+            return None
+        mfile = bdir / "manifest.json"
+        if mfile.is_file() and not mfile.is_symlink():
             return json.loads(mfile.read_text(encoding="utf-8"))
         return None
 
     latest_file = backups_root / "latest_backup.json"
-    if latest_file.is_file():
+    if latest_file.is_file() and not latest_file.is_symlink():
         try:
             data = json.loads(latest_file.read_text(encoding="utf-8"))
-            bdir = backups_root / str(data.get("backup_dir") or data.get("backup_id") or "")
-            if (bdir / (data.get("app_code_zip") or "app_code.zip")).is_file():
-                return data
+            bdir = _safe_snapshot_dir(backups_root, str(data.get("backup_dir") or data.get("backup_id") or ""))
+            if bdir is not None:
+                zip_name = str(data.get("app_code_zip") or "app_code.zip")
+                zip_cand = bdir / zip_name
+                if zip_cand.is_file() and not zip_cand.is_symlink() and zip_cand.resolve().is_relative_to(bdir):
+                    return data
         except Exception:  # noqa: BLE001
             pass
 
@@ -309,8 +341,15 @@ def _restore_code_archive(project_root: Path, app_code_zip: Path) -> tuple[int, 
 
         copied = 0
         for rel_f in incoming_rels:
+            if _is_protected(rel_f):
+                continue
             src_file = staging_dir / rel_f
-            dst_file = (project_root / rel_f).resolve()
+            if src_file.is_symlink():
+                continue
+            dst_raw = project_root / rel_f
+            if dst_raw.is_symlink():
+                raise RuntimeError(f"Refusing to overwrite symlink outside policy: {rel_f}")
+            dst_file = dst_raw.resolve()
             if not dst_file.is_relative_to(project_resolved):
                 raise RuntimeError(f"Refusing to write outside project root: {rel_f}")
             dst_file.parent.mkdir(parents=True, exist_ok=True)
@@ -360,15 +399,19 @@ def run_cli_rollback(
         sys.stderr.write(f"[ERROR] No valid rollback snapshot found in {backups_root}.\n")
         return 1
 
-    bdir_name = str(manifest.get("backup_dir") or manifest.get("backup_id"))
-    backup_dir = (backups_root / bdir_name).resolve()
-    if not backup_dir.is_relative_to(backups_root.resolve()) or not backup_dir.is_dir():
-        sys.stderr.write(f"[ERROR] Snapshot directory missing: {backup_dir}\n")
+    bdir_name = str(manifest.get("backup_dir") or manifest.get("backup_id") or "")
+    backup_dir = _safe_snapshot_dir(backups_root, bdir_name)
+    if backup_dir is None or not backup_dir.is_dir():
+        sys.stderr.write(f"[ERROR] Snapshot directory missing or invalid: {bdir_name}\n")
         return 1
 
-    app_code_zip = backup_dir / str(manifest.get("app_code_zip") or "app_code.zip")
-    if not app_code_zip.is_file():
-        sys.stderr.write(f"[ERROR] Snapshot archive missing: {app_code_zip}\n")
+    app_code_zip = (backup_dir / str(manifest.get("app_code_zip") or "app_code.zip")).resolve()
+    if (
+        not app_code_zip.is_relative_to(backup_dir)
+        or (backup_dir / str(manifest.get("app_code_zip") or "app_code.zip")).is_symlink()
+        or not app_code_zip.is_file()
+    ):
+        sys.stderr.write(f"[ERROR] Snapshot archive missing or invalid: {app_code_zip}\n")
         return 1
 
     target_ver = manifest.get("version", "unknown")
@@ -379,9 +422,15 @@ def run_cli_rollback(
 
     db_bak_name = manifest.get("db_backup_file")
     if restore_db and db_bak_name:
-        bak_path = backup_dir / str(db_bak_name)
+        bak_raw = backup_dir / str(db_bak_name)
+        bak_path = bak_raw.resolve()
         target_db = _resolve_db_path(project_root, manifest)
-        if bak_path.is_file() and target_db is not None:
+        if (
+            not bak_raw.is_symlink()
+            and bak_path.is_relative_to(backup_dir)
+            and bak_path.is_file()
+            and target_db is not None
+        ):
             _restore_sqlite_db(bak_path, target_db)
             sys.stdout.write(f"  - Restored SQLite database to {target_db}.\n")
         else:

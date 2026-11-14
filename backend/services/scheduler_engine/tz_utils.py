@@ -9,11 +9,9 @@ import logging
 from datetime import datetime, timezone
 from typing import Any, Optional
 
-#  タイムゾーン解決を timezone_resolver に一本化。
-# これまでここで直接 ZoneInfo(...) を呼んでいたが、Termux (Android) では
-# システム tzdata が無く ZoneInfoNotFoundError になる。
-# resolve_tz() は zoneinfo → pytz (tzdata 内蔵) → UTC の順にフォールバックし、
-# Windows / Ubuntu では従来どおり zoneinfo が返るため挙動は不変。
+# EN: Centralize timezone lookup in timezone_resolver so Termux (lacking system tzdata) falls back via pytz to UTC
+#     while Windows/Linux resolve standard zoneinfo cleanly.
+# JA: 共通 timezone_resolver を用いて zoneinfo → pytz → UTC の順でタイムゾーンを解決し、OS 間の互換性を確保する。
 from services.scheduler_engine.timezone_resolver import (
     localize_tz,
     now_in_tz,
@@ -72,9 +70,8 @@ def parse_local_datetime(value: str, tz_name: str) -> Optional[datetime]:
         s = str(value).strip().replace("Z", "+00:00")
         dt = datetime.fromisoformat(s)
         if dt.tzinfo is None:
-            #  pytz フォールバック時の LMT バグ (+09:19 等の
-            # 誤オフセット) を避けるため localize_tz() 経由で付与する。
-            # zoneinfo / UTC では従来どおり replace(tzinfo=...) と同値。
+            # EN: Attach timezone via localize_tz to prevent LMT offset errors (+09:19) when pytz handles the fallback.
+            # JA: pytz フォールバック時の LMT 誤オフセットを防ぐため localize_tz() を経由してタイムゾーンを付与する。
             dt = localize_tz(dt, resolve_zoneinfo(tz_name))
         return dt
     except Exception:  # noqa: BLE001

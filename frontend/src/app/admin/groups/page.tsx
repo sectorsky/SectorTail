@@ -551,7 +551,8 @@ function GroupEditModal({
                 })}
                 {users.length === 0 && <p className="text-xs text-gray-400">{t('groups.no_members')}</p>}
               </div>
-              {/* タブ内の個別保存ボタンは廃止。保存は下部の共通ボタンで行う */}
+              {/* EN: Changes across tabs are persisted together via the shared modal save button.
+                  JA: 各タブの変更内容はモーダル下部の共通保存ボタンでまとめて保存する。 */}
               <p className="text-[11px] text-gray-400">{t('groups.tab_save_hint')}</p>
             </div>
           </div>
@@ -587,7 +588,8 @@ function GroupEditModal({
                 })}
                 {roles.length === 0 && <p className="text-xs text-gray-400">{t('groups.no_roles_assigned')}</p>}
               </div>
-              {/* タブ内の個別保存ボタンは廃止。保存は下部の共通ボタンで行う */}
+              {/* EN: Changes across tabs are persisted together via the shared modal save button.
+                  JA: 各タブの変更内容はモーダル下部の共通保存ボタンでまとめて保存する。 */}
               <p className="text-[11px] text-gray-400">{t('groups.tab_save_hint')}</p>
               {effectivePreview.length > 0 && (
                 <div>

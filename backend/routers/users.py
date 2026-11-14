@@ -56,11 +56,8 @@ def _err(status_code: int, i18n_key: str) -> HTTPException:
     return HTTPException(status_code, detail=f"i18n:{i18n_key}")
 
 
-# [今回修正] language_preference の検証を routers/i18n.py の canonical
-# 形式 ([a-z]{2,3}_[A-Z]{2,4}) と統一する。旧来は作成時に未検証、
-# 更新時にも未検証だったため、辞書に存在しない任意文字列が DB に
-# 保存され得た (フロント側は一覧に無いコードを無視するため実害は
-# 限定的だが、データ整合性の観点で修正する)。
+# EN: Validate language_preference against canonical locale format ([a-z]{2,3}_[A-Z]{2,4}) matching routers/i18n.py.
+# JA: language_preference が routers/i18n.py の正規ロケール形式 ([a-z]{2,3}_[A-Z]{2,4}) に一致するかを検証する。
 import re as _re  # noqa: E402
 from typing import Annotated  # noqa: E402
 
@@ -181,19 +178,24 @@ async def create_user(
     if key := us.validate_password_strength(payload.password):
         raise _err(400, key)
     level = us.ADMIN_PERMISSION if payload.role == "admin" else payload.permission_level
-    # [今回追加] 委任制約: 非 admin は委任ルールの範囲内でしかユーザーを管理できない
+    # EN: Enforce admin-only role assignment and delegation scope limits for non-admin creators.
+    # JA: 非管理者による作成では admin ロール付与を禁止し、委任ルールの上限範囲内に制限する。
     if not us.is_admin(current_user):
+        if payload.role == "admin":
+            raise _err(403, "auth.admin_required")
         ok, key = await deleg.can_set_permission_level(db, current_user, level)
         if not ok:
             raise _err(403, key)
+        if level < us.effective_rank(current_user):
+            raise _err(403, "users.error_cannot_grant_higher_permission")
     _validate_language_preference(payload.language_preference)
     user = User(
         username=payload.username,
         hashed_password=hash_password(payload.password),
         display_name=payload.display_name,
         role=payload.role,
-        # allowed_servers (ユーザー個別スコープ) は廃止。
-        # アクセス可能なサーバーは割り当てたロールの設定から導出される。
+        # EN: Server accessibility is resolved from assigned role scopes rather than per-user lists.
+        # JA: アクセス可能なサーバーは割り当てられたロールのスコープ設定から導出される。
         language_preference=payload.language_preference,
         permission_level=level,
     )
@@ -211,7 +213,8 @@ async def create_user(
     _audit(db, current_user, "user.create", user.username, request)
     await db.commit()
     await db.refresh(user)
-    # [今回追加] 権限変更通知: 新規ユーザーに「アカウントが作成された」ことを通知
+    # EN: Notify the newly created user about account provisioning and role assignment.
+    # JA: 新規ユーザーにアカウント作成および初期権限付与を通知する。
     await secnotify.notify_permission_changed(
         user.id,
         actor=current_user.username,
@@ -240,14 +243,16 @@ async def update_user(
         if us.is_superuser_admin(target):
             raise _err(403, "users.error_cannot_edit_superuser")
         raise _err(403, "users.error_cannot_edit_privileged")
-    # [今回追加] 委任制約: 非 admin は委任ルールの範囲内でしか対象ユーザーを管理できない
+    # EN: Restrict non-admin actors to targets permitted by their active delegation rules.
+    # JA: 非管理者は委任ルールで許可された管理対象ユーザーのみ編集できる。
     if not us.is_admin(current_user):
         ok, key = await deleg.can_manage_target(db, current_user, target)
         if not ok:
             raise _err(403, key)
     data = payload.model_dump(exclude_none=True)
 
-    # [今回追加] 権限変更の追跡フラグ (監査 / 通知 / セッション失効用)
+    # EN: Track privilege or activation state changes for auditing, notifications, and session revocation.
+    # JA: 監査・通知・セッション失効のための権限およびアカウント状態変更フラグ。
     role_changed = False
     level_changed_to: Optional[int] = None
     disabled_now = False
@@ -262,7 +267,8 @@ async def update_user(
             raise _err(403, key)
         if us.is_admin(target) and new_role != "admin" and await us.is_last_active_admin(db, target):
             raise _err(400, "users.error_last_admin")
-        # [今回追加] 基本区分 (admin/user) の変更は専用監査イベント + セッション全失効
+        # EN: Record base role transition and revoke all active sessions immediately.
+        # JA: 基本ロール区分 (admin/user) の変更を監査記録し、対象の全セッションを即座に失効させる。
         _audit(db, current_user, "user.role_change", target.username, request, {"from": target.role, "to": new_role})
         target.role = new_role
         role_changed = True
@@ -275,13 +281,14 @@ async def update_user(
     if new_level is not None and target.role != "admin":
         if not us.is_admin(current_user) and new_level < us.effective_rank(current_user):
             raise _err(403, "users.error_cannot_grant_higher_permission")
-        # [今回追加] 委任制約: 委任ルールの max_permission_level を超える
-        # (より強い) レベルを付与できない
+        # EN: Ensure permission level does not exceed delegation rule boundaries.
+        # JA: 委任ルールの max_permission_level を超える強い権限レベルを付与できないよう制限する。
         if not us.is_admin(current_user):
             ok, key = await deleg.can_set_permission_level(db, current_user, new_level)
             if not ok:
                 raise _err(403, key)
-        # [今回追加] 権限レベル変更の監査記録 (実際に値が変わった場合のみ)
+        # EN: Audit effective permission level transitions.
+        # JA: 権限レベル変更を監査記録する (値が変化した場合のみ)。
         if target.permission_level != new_level:
             _audit(
                 db,
@@ -302,14 +309,16 @@ async def update_user(
                 raise _err(400, key)
             target.is_active = False
             await sessions.invalidate_user_sessions(db, target)
-            # [今回追加] 無効化は専用監査イベント + セッションレジストリも全失効
+            # EN: Revoke all active registered sessions upon account deactivation.
+            # JA: アカウント無効化時はセッションレジストリからも全セッションを失効させる。
             await session_registry.revoke_all_sessions(db, target.id)
             disabled_now = True
             _audit(db, current_user, "user.disable", target.username, request)
         else:
             target.is_active = True
             enabled_now = True
-            # [今回追加] 再有効化の監査イベント
+            # EN: Record account reactivation audit event.
+            # JA: アカウント再有効化の監査イベントを記録する。
             _audit(db, current_user, "user.enable", target.username, request)
 
     new_password = data.pop("password", None)
@@ -318,6 +327,7 @@ async def update_user(
             raise _err(400, key)
         target.hashed_password = hash_password(new_password)
         await sessions.invalidate_user_sessions(db, target)
+        await session_registry.revoke_all_sessions(db, target.id)
         _audit(db, current_user, "user.password_reset", target.username, request)
 
     for k, v in data.items():
@@ -329,7 +339,8 @@ async def update_user(
     _audit(db, current_user, "user.update", target.username, request)
     await db.commit()
     await db.refresh(target)
-    # [今回追加] 権限変更系イベントの通知 (対象ユーザー + 管理者)
+    # EN: Deliver security notifications to the target user and administrators upon privilege changes.
+    # JA: 権限変更またはアカウント状態変更のセキュリティ通知を対象ユーザーと管理者へ送信する。
     if role_changed or level_changed_to is not None or disabled_now or enabled_now:
         change_desc = ",".join(
             filter(
@@ -375,16 +386,21 @@ async def admin_reset_password(
     current_user: Annotated[User, Depends(require_permission("user.password.change"))],
 ):
     """
-    EN: Administratively reset another user's password requiring step-up reauthentication.
-    JA: 再認証を経て管理者が他ユーザーのパスワードをリセットする。
+    EN: Administratively reset another user's password and revoke all active sessions.
+    JA: 管理権限により他ユーザーのパスワードをリセットし、既存の全セッションを失効させる。
     """
     target = await _get_user_or_404(db, user_id)
     if not us.can_edit(current_user, target):
         raise _err(403, "users.error_cannot_edit_privileged")
+    if not us.is_admin(current_user):
+        ok, key = await deleg.can_manage_target(db, current_user, target)
+        if not ok:
+            raise _err(403, key)
     if key := us.validate_password_strength(payload.new_password):
         raise _err(400, key)
     target.hashed_password = hash_password(payload.new_password)
     await sessions.invalidate_user_sessions(db, target)
+    await session_registry.revoke_all_sessions(db, target.id)
     _audit(db, current_user, "user.password_reset", target.username, request)
     await db.commit()
     return {"message": "ok"}
@@ -406,11 +422,12 @@ async def delete_user(
     JA: 事前検証および匿名化処理を経てユーザーアカウントを削除する。
     """
     target = await _get_user_or_404(db, user_id)
-    # 初期 admin の削除不可判定は services/user_service.py の
-    # is_superuser_admin (SUPERUSER_USERNAME) に集約 (ハードコード文字列の直接比較を廃止)。
+    # EN: Superuser admin status is centrally evaluated via is_superuser_admin.
+    # JA: 初期管理者アカウントの削除可否は services/user_service.py の is_superuser_admin に集約して判定する。
     if us.is_superuser_admin(target):
         raise _err(400, "users.error_cannot_delete_admin")
-    # [今回追加] 委任制約: 非 admin は委任ルールの範囲内でしか削除できない
+    # EN: Non-admin actors can delete only target accounts within their delegation boundaries.
+    # JA: 非管理者は委任ルールで許可された対象ユーザーのみ削除できる。
     if not us.is_admin(current_user):
         ok, key = await deleg.can_manage_target(db, current_user, target)
         if not ok:
@@ -426,12 +443,14 @@ async def delete_user(
     await privacy_service.anonymize_user(db, target, actor_name=current_user.username)
     _audit(db, current_user, "user.anonymize", target_name, request)
     await sessions.invalidate_user_sessions(db, target)
-    # [今回追加] セッションレジストリからも全失効させる
+    # EN: Invalidate all tracked session registry entries immediately upon deletion.
+    # JA: アカウント削除時にセッションレジストリからも対象の全セッションを失効させる。
     await session_registry.revoke_all_sessions(db, target.id)
     _audit(db, current_user, "user.delete", target_name, request)
     await db.delete(target)
     await db.commit()
-    # [今回追加] ユーザー削除は高危険操作として管理者へ通知
+    # EN: Notify administrators of high-risk user deletion events.
+    # JA: ユーザー削除は高危険操作として管理者へ通知する。
     await secnotify.notify_high_risk_operation(
         actor=current_user.username,
         action="user.delete",
@@ -457,7 +476,8 @@ async def _assign_roles(
     role_ids: List[str],
     actor: User,
 ) -> None:
-    # [今回追加] 委任制約: 付与可能ロールの制限 + 自分が持たない権限を付与不可
+    # EN: Non-admin actors cannot assign disallowed roles or permissions they do not own.
+    # JA: 非管理者は委任ルールで許可されたロールおよび自身が保持する権限の範囲内でのみ割り当て可能。
     if not us.is_admin(actor):
         ok, key = await deleg.validate_role_assignment(db, actor, role_ids or [])
         if not ok:
@@ -511,19 +531,22 @@ async def set_user_roles(
     target = await _get_user_or_404(db, user_id)
     if not us.can_edit(current_user, target):
         raise _err(403, "users.error_cannot_edit_privileged")
-    # [今回追加] 委任制約
+    # EN: Enforce delegation boundary checks for non-admin actors.
+    # JA: 非管理者が委任ルールの範囲外ユーザーを編集できないよう検証する。
     if not us.is_admin(current_user):
         ok, key = await deleg.can_manage_target(db, current_user, target)
         if not ok:
             raise _err(403, key)
 
     await _assign_roles(db, target, payload.role_ids, current_user)
-    # [今回追加] ロール割り当て変更は権限変更のため全セッション失効
+    # EN: Revoke active sessions when role memberships change so permission changes take immediate effect.
+    # JA: ロール割り当て変更時は権限変動を即時反映させるため全セッションを失効させる。
     await session_registry.revoke_all_sessions(db, target.id)
     _audit(db, current_user, "user.roles.update", target.username, request)
     await db.commit()
     await db.refresh(target)
-    # [今回追加] 権限変更通知 + セッション失効通知
+    # EN: Send permission change and session revocation alerts to the affected user.
+    # JA: 対象ユーザーへ権限変更およびセッション失効の通知を送信する。
     await secnotify.notify_permission_changed(
         target.id,
         actor=current_user.username,
@@ -535,14 +558,8 @@ async def set_user_roles(
 
 
 # ────────────────────────────────────────────────────────────
-# ユーザー単位サーバースコープ API は廃止。
-# アクセス可能なサーバーはロール単位 (routers/roles.py の
-# /roles/{role_id}/server-scope) のみで管理する。
-# ────────────────────────────────────────────────────────────
-
-
-# ────────────────────────────────────────────────────────────
-# [今回追加] ユーザー単位個別権限 (permission grant) API
+# EN: Per-user direct permission grant endpoints (server scopes are managed at role level via /roles/{role_id}/server-scope).
+# JA: ユーザー単位の個別権限 (permission grant) API。サーバースコープはロール単位 (/roles/{role_id}/server-scope) で管理する。
 # ────────────────────────────────────────────────────────────
 @router.get("/{user_id}/permission-grants", response_model=List[UserPermissionGrantOut])
 async def list_user_permission_grants(
@@ -575,7 +592,8 @@ async def upsert_user_permission_grant(
     target = await _get_user_or_404(db, user_id)
     if not us.can_edit(current_user, target):
         raise _err(403, "users.error_cannot_edit_privileged")
-    # [今回追加] 委任制約: 非 admin は委任ルールの範囲内でしか個別権限を付与できない
+    # EN: Non-admin actors may only grant permissions within their delegation scope.
+    # JA: 非管理者は委任ルールで許可された対象ユーザー・権限範囲内でのみ個別権限を付与できる。
     if not us.is_admin(current_user):
         ok, key = await deleg.can_manage_target(db, current_user, target)
         if not ok:
@@ -608,11 +626,13 @@ async def upsert_user_permission_grant(
         payload.expires_at,
         payload.reason,
     )
-    # [今回追加] 個別権限の付与 / 更新は権限変更のため全セッション失効
+    # EN: Revoke active sessions immediately whenever individual permission grants change.
+    # JA: 個別権限の変更時は権限反映のため対象の全セッションを失効させる。
     await session_registry.revoke_all_sessions(db, target.id)
     _audit(db, current_user, "user.permission_grant.upsert", f"{target.username}:{payload.permission_key}", request)
     await db.commit()
-    # [今回追加] 権限変更通知 + セッション失効通知
+    # EN: Deliver permission change and session revocation alerts.
+    # JA: 対象ユーザーへ権限変更通知およびセッション失効通知を送信する。
     await secnotify.notify_permission_changed(
         target.id,
         actor=current_user.username,
@@ -640,10 +660,26 @@ async def delete_user_permission_grant(
     target = await _get_user_or_404(db, user_id)
     if not us.can_edit(current_user, target):
         raise _err(403, "users.error_cannot_edit_privileged")
+    if not us.is_admin(current_user):
+        ok, key = await deleg.can_manage_target(db, current_user, target)
+        if not ok:
+            raise _err(403, key)
     grant = await perms.get_user_grant_or_none(db, target, grant_id)
     if grant is None:
         raise _err(404, "users.error_grant_not_found")
-    # [今回追加] 個別権限の剥奪は権限変更のため全セッション失効
+    if not us.is_admin(current_user):
+        perm = (await db.execute(select(Permission).where(Permission.id == grant.permission_id))).scalar_one_or_none()
+        if perm is not None:
+            ok, key = await deleg.validate_permission_grant(
+                db,
+                current_user,
+                perm.key,
+                grant.server_id or None,
+            )
+            if not ok:
+                raise _err(403, key)
+    # EN: Revoke active sessions immediately when individual permission grants are removed.
+    # JA: 個別権限の剥奪時は変更反映のため対象の全セッションを失効させる。
     await session_registry.revoke_all_sessions(db, target.id)
     _audit(db, current_user, "user.permission_grant.delete", target.username, request)
     await db.delete(grant)
@@ -659,15 +695,8 @@ async def delete_user_permission_grant(
 
 
 # ────────────────────────────────────────────────────────────
-# [今回追加] MFA 管理 (ユーザー管理画面からのみ: 6.2)
-#   ・他ユーザーの MFA 運用区分 (必須 / 任意 / 不要) の変更:
-#     mfa.policy.change 権限を持ち、かつ対象が自分より権限レベルが低い
-#     ユーザーのみ (3.3)。同一レベル (自分自身を含む) は変更不可。
-#   ・他ユーザーの MFA 強制解除:
-#     mfa.force_reset 権限を持ち、かつ対象が自分より権限レベルが低い
-#     ユーザーのみ (7.1 / 7.2)。解除時は対象の全セッションを失効させる。
-#   ※ 一般ユーザー本人による MFA の有効化 / 無効化は
-#     パスワード変更画面 (routers/security.py) からのみ行う (6.1)。
+# EN: Administrative MFA management endpoints (requires lower target privilege level).
+# JA: 管理対象ユーザー向けの MFA ポリシー設定および強制解除 API (自身より下位の権限レベルのユーザーのみ対象)。
 # ────────────────────────────────────────────────────────────
 def _mfa_state_out(target: User) -> MfaUserStateOut:
     return MfaUserStateOut(

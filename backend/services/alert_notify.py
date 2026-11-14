@@ -245,19 +245,30 @@ async def _send_discord(title: str, body: str, server_id: Optional[str]) -> str:
                 DiscordCredentialSet.is_enabled == True  # noqa: E712
             )
             creds = (await db.execute(stmt)).scalars().all()
+        from services import webhook_guard
+        from services.discord_credentials import decrypt_secret
+
         webhook_url = ""
-        # サーバー個別 (scope=server かつ server_id 一致) を優先する
+        # EN: Prefer server-scoped webhook credentials over global fallback entries.
+        # JA: サーバー固有 (scope=server かつ server_id 一致) の Webhook をグローバル設定より優先する。
         for cred in creds:
             if cred.kind == "webhook" and cred.scope == "server" and server_id and cred.server_id == server_id:
-                webhook_url = cred.secret_value
+                webhook_url = decrypt_secret(cred)
                 break
         if not webhook_url:
             for cred in creds:
                 if cred.kind == "webhook" and cred.scope == "global":
-                    webhook_url = cred.secret_value
+                    webhook_url = decrypt_secret(cred)
                     break
         if not webhook_url:
             return "not_configured"
+        try:
+            ok, _reason = await webhook_guard.validate_webhook_url(webhook_url)
+        except Exception:  # noqa: BLE001
+            ok = False
+        if not ok:
+            logger.warning("discord webhook blocked by SSRF guard (%s)", mask_url(webhook_url))
+            return "delivery_error"
         async with httpx.AsyncClient(timeout=_SEND_TIMEOUT_SECONDS, follow_redirects=False) as client:
             resp = await client.post(webhook_url, json={"content": f"**{title}**\n{body}"})
             if resp.status_code not in (200, 204):

@@ -226,8 +226,8 @@ async def login(
             "mfa_token": mfa_service.create_mfa_pending_token(user.username),
         }
     mfa_policy = getattr(user, "mfa_policy", "") or "optional"
-    # [今回追加] 「次回から表示しない」を選択したユーザーには MFA 案内を
-    # 出さずそのままログイン完了させる (セキュリティ設定から再度表示可能)。
+    # EN: Complete login directly when optional MFA setup prompt has been dismissed (re-enabling remains available in security settings).
+    # JA: MFA設定案内を次回から表示しない設定にしている場合は、そのままログインを完了する (セキュリティ設定から再度設定可能)。
     dismissed = bool(getattr(user, "mfa_setup_dismissed", False))
     if mfa_policy == "required":
         return {
@@ -263,6 +263,8 @@ async def mfa_bootstrap(
     user = (await db.execute(select(User).where(User.username == username))).scalar_one_or_none()
     if user is None or not user.is_active:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="i18n:auth.invalid_credentials")
+    if getattr(user, "mfa_enabled", False):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="i18n:mfa.already_enabled")
 
     secret = mfa_service.generate_totp_secret()
     user.mfa_secret = mfa_service.encrypt_secret(secret)
@@ -308,6 +310,9 @@ async def mfa_dismiss(
     user = (await db.execute(select(User).where(User.username == username))).scalar_one_or_none()
     if user is None or not user.is_active:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="i18n:auth.invalid_credentials")
+    policy = getattr(user, "mfa_policy", "") or "optional"
+    if getattr(user, "mfa_enabled", False) or policy != "optional":
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="i18n:mfa.skip_not_allowed")
     user.mfa_setup_dismissed = True
     await db.commit()
     return {"message": "i18n:mfa.setup_dismissed"}

@@ -52,6 +52,38 @@ def _ensure_server_match(cred: DiscordCredentialSet, server_id: Optional[str]) -
             raise HTTPException(403, detail="credential_scope_mismatch")
 
 
+async def _require_global_credential_read_access(db: AsyncSession, current_user: Any) -> None:
+    if getattr(current_user, "role", "user") == "admin":
+        return
+    from services import permission_service as perms
+
+    for key in (
+        "admin.settings",
+        "scheduler.read",
+        "server.settings.read",
+        "server.discord.manage",
+        "server.scheduler.read",
+        "server.scheduler.write",
+    ):
+        if await perms.user_has_permission(db, current_user, key):
+            return
+    raise HTTPException(403, detail="i18n:auth.no_access")
+
+
+async def _require_server_credential_read_access(db: AsyncSession, current_user: Any, server_id: str) -> None:
+    if getattr(current_user, "role", "user") == "admin":
+        return
+    from services import permission_service as perms
+
+    allowed = await perms.allowed_server_ids(db, current_user)
+    if not perms.server_scope_allows(allowed, server_id):
+        raise HTTPException(403, detail="i18n:auth.no_access")
+    for key in ("server.settings.read", "server.discord.manage", "server.scheduler.read", "server.scheduler.write"):
+        if await perms.user_has_server_permission(db, current_user, key, server_id):
+            return
+    raise HTTPException(403, detail="i18n:auth.no_access")
+
+
 # ===========================================================================
 # EN: Global credential endpoints
 # JA: グローバル資格情報エンドポイント
@@ -67,6 +99,7 @@ async def list_global_credentials(
     EN: List all global Discord credentials with masked secrets.
     JA: 機密値をマスクしたグローバル Discord 資格情報セットの一覧を返す。
     """
+    await _require_global_credential_read_access(db, current_user)
     creds = await svc.list_credentials(db, scope="global", kind=kind)
     return [svc.to_safe_dict(c) for c in creds]
 
@@ -196,6 +229,7 @@ async def list_server_credentials(
     EN: List Discord credentials scoped to a specific server.
     JA: 特定サーバーにスコープされた Discord 資格情報セットの一覧を返す。
     """
+    await _require_server_credential_read_access(db, current_user, server_id)
     creds = await svc.list_credentials(db, scope="server", server_id=server_id, kind=kind)
     return [svc.to_safe_dict(c) for c in creds]
 
@@ -334,6 +368,10 @@ async def list_for_task(
     EN: List candidates for task selection merging global and server-scoped credentials.
     JA: グローバルおよび対象サーバー専用の資格情報を統合したタスク設定用選択肢一覧を返す。
     """
+    if server_id:
+        await _require_server_credential_read_access(db, current_user, server_id)
+    else:
+        await _require_global_credential_read_access(db, current_user)
     creds = await svc.list_for_task_selection(db, server_id=server_id)
     if kind:
         creds = [c for c in creds if c.kind == kind]

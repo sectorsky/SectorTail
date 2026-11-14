@@ -52,13 +52,12 @@ export interface AuthUser {
    * JA: 初期管理者パスワードがそのまま使用されているかを示す警告フラグ。
    */
   default_password_active?: boolean
-  //  allowed_servers (ユーザー個別スコープ) は廃止したため API から返却されない。
   /**
-   * EN: Roles assigned to user (minimal identifier and name).
+   * EN: Minimal role summaries assigned to this user.
    * JA: ユーザーに割り当てられたロールの最小情報。
    */
   roles?: RoleBrief[]
-  /** [今回追加] ロール群から合算された permission key の配列 */
+  /** EN: Aggregated permission keys derived from assigned roles. JA: ロール群から合算された permission key 配列。 */
   permissions?: string[]
   /**
    * EN: Active individual user-level permissions.
@@ -95,9 +94,8 @@ interface AuthContextType {
    */
   setUser: React.Dispatch<React.SetStateAction<AuthUser | null>>
   /**
-   * [今回追加] 指定 permission key を現在ユーザーが保持しているかを判定する。
-   * ・User.role === "admin" は常に true (既存 admin 特権を維持)。
-   * ・permissions が未取得 / 未定義の場合は false (fail-safe: 未設定なら拒否)。
+   * EN: Evaluate whether the authenticated user holds the specified permission key (fail-closed when missing).
+   * JA: 指定された permission key を現在のユーザーが保持しているか判定する (未取得時は拒否 / admin は常に許可)。
    */
   hasPermission: (key: string) => boolean
   /**

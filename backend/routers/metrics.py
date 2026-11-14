@@ -393,10 +393,9 @@ async def get_metrics_summary(
 
     interval = max(1, await get_app_setting_int("metrics_interval_seconds", 10))
 
-    # SQL 集約化: 指標別の avg/min/max/measured_count/total は
-    # func.avg / func.min / func.max / func.count を DB 側で実行し、
-    # 最大10万行を ORM オブジェクトとしてメモリ展開する全行取得を廃止した。
-    # SQLite (Termux/Ubuntu 既定) と他 DB の双方で動く SQLAlchemy 抽象 API のみ使用。
+    # EN: Compute avg/min/max/count directly in SQL via database-agnostic SQLAlchemy functions to avoid
+    #     materializing up to 100k ORM rows in application memory.
+    # JA: 大量行のメモリ展開を避けるため SQLite と他 DB 共通の SQLAlchemy 抽象集約関数で DB 側集計を実行する。
     col_of = {f: getattr(ServerMetric, f) for f in metrics_analysis.AGGREGATED_FIELDS}
     agg_stmt = (
         select(
@@ -440,9 +439,8 @@ async def get_metrics_summary(
     # データ品質は collection_status ごとの件数を SQL の GROUP BY で集計する。
     quality = await _aggregate_data_quality(db, server_id, since, until, truncated)
 
-    # 稼働率・p95・latest は時系列順の行が必要なため、生サンプル上限内の期間でのみ
-    # 全行取得して従来どおり Python で積算する。上限超過時は可用性を計算不能として返す
-    # (可用性の欠損で 10 万行の全展開を行わない方針)。
+    # EN: Uptime, p95, and latest require ordered series rows, so evaluate in Python only within the row cap.
+    # JA: 稼働率・p95・最新値は時系列順の行計算が必要なためサンプル上限内の期間に限定して全行取得で算出し、超過時は未算出とする。
     samples: list = []
     uptime: dict
     if total_count <= SUMMARY_MAX_SAMPLES:
@@ -735,11 +733,8 @@ async def get_metrics_heatmap(
     validate_summary_query(hours, start, end)
     since, until = _resolve_range(hours, start, end)
     validate_custom_range(since, until)
-    # SQL 集約化: 曜日×時間のセル集計 (avg/max/min/count) を
-    # extract('dow') / extract('hour') の GROUP BY で DB 側に実行させ、
-    # 最大10万行の全行展開を廃止した。extract() は SQLAlchemy の抽象関数で、
-    # SQLite では strftime、PostgreSQL では EXTRACT へ自動変換されるため
-    # DB 方言の生 SQL は使用していない (weekday は月曜=0 へ正規化済み)。
+    # EN: Aggregate weekday-by-hour heatmap buckets in SQL via portable extract('dow')/extract('hour') expressions.
+    # JA: SQLite/PostgreSQL 等へ自動変換される SQLAlchemy extract() 集約で曜日×時間ヒートマップを DB 側計算する。
     data = await _aggregate_heatmap_sql(db, server_id, since, until, metric)
     return HeatmapOut(
         server_id=server_id,

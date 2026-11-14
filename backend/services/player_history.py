@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -14,8 +15,18 @@ from core.logging import get_logger
 
 from services import bedrock_players
 from services.nbt_parser import parse_nbt_bytes, parse_playerdata
+from services.path_safety import UnsafePathError, resolve_within
 
 logger = get_logger(__name__)
+
+_UUID_TOKEN_RE = re.compile(r"^[0-9a-fA-F-]{1,64}$")
+
+
+def _safe_level_segment(raw_val: str) -> str:
+    cleaned = (raw_val or "").replace("\\", "/").strip()
+    if not cleaned or cleaned in (".", "..") or "/" in cleaned or ".." in cleaned or "\x00" in cleaned:
+        return "world"
+    return cleaned
 
 
 def _get_level_name(server_dir: str) -> str:
@@ -31,7 +42,7 @@ def _get_level_name(server_dir: str) -> str:
                     if line.startswith("level-name="):
                         val = line.split("=", 1)[1].strip()
                         if val:
-                            return val
+                            return _safe_level_segment(val)
         except Exception:  # noqa: BLE001
             pass
     return "world"
@@ -59,24 +70,33 @@ def _find_playerdata_file(server_dir: str, uuid_str: str) -> Optional[str]:
     EN: Locate playerdata .dat file across legacy and Paper 26.x directory layouts.
     JA: レガシーおよび Paper 26.x 等のディレクトリ構造を網羅して playerdata .dat を探索する。
     """
+    if not uuid_str or not _UUID_TOKEN_RE.match(uuid_str):
+        return None
     level_name = _get_level_name(server_dir)
     clean_uuid = uuid_str.replace("-", "")
-    candidates = [
+    rel_candidates = [
         # Paper 26.x+ layout (<world>/players/data/<uuid>.dat)
-        os.path.join(server_dir, level_name, "players", "data", f"{uuid_str}.dat"),
-        os.path.join(server_dir, "world", "players", "data", f"{uuid_str}.dat"),
-        os.path.join(server_dir, level_name, "players", "data", f"{clean_uuid}.dat"),
-        os.path.join(server_dir, "world", "players", "data", f"{clean_uuid}.dat"),
+        f"{level_name}/players/data/{uuid_str}.dat",
+        f"world/players/data/{uuid_str}.dat",
+        f"{level_name}/players/data/{clean_uuid}.dat",
+        f"world/players/data/{clean_uuid}.dat",
         # Legacy Minecraft layout (<world>/playerdata/<uuid>.dat)
-        os.path.join(server_dir, level_name, "playerdata", f"{uuid_str}.dat"),
-        os.path.join(server_dir, "world", "playerdata", f"{uuid_str}.dat"),
-        os.path.join(server_dir, level_name, "playerdata", f"{clean_uuid}.dat"),
-        os.path.join(server_dir, "world", "playerdata", f"{clean_uuid}.dat"),
+        f"{level_name}/playerdata/{uuid_str}.dat",
+        f"world/playerdata/{uuid_str}.dat",
+        f"{level_name}/playerdata/{clean_uuid}.dat",
+        f"world/playerdata/{clean_uuid}.dat",
         # Root fallbacks
-        os.path.join(server_dir, "playerdata", f"{uuid_str}.dat"),
-        os.path.join(server_dir, "players", "data", f"{uuid_str}.dat"),
+        f"playerdata/{uuid_str}.dat",
+        f"players/data/{uuid_str}.dat",
     ]
-    return next((c for c in candidates if os.path.isfile(c)), None)
+    for rel in rel_candidates:
+        try:
+            cand = str(resolve_within(server_dir, rel))
+        except UnsafePathError:
+            continue
+        if os.path.isfile(cand):
+            return cand
+    return None
 
 
 def _list_all_playerdata_files(server_dir: str) -> List[Tuple[str, str]]:
@@ -85,24 +105,35 @@ def _list_all_playerdata_files(server_dir: str) -> List[Tuple[str, str]]:
     JA: 存在する全ての playerdata .dat ファイルを走査し、(UUID, パス) のペア一覧を返す。
     """
     level_name = _get_level_name(server_dir)
-    search_dirs = [
-        os.path.join(server_dir, level_name, "players", "data"),
-        os.path.join(server_dir, "world", "players", "data"),
-        os.path.join(server_dir, level_name, "playerdata"),
-        os.path.join(server_dir, "world", "playerdata"),
-        os.path.join(server_dir, "playerdata"),
-        os.path.join(server_dir, "players", "data"),
+    search_rels = [
+        f"{level_name}/players/data",
+        "world/players/data",
+        f"{level_name}/playerdata",
+        "world/playerdata",
+        "playerdata",
+        "players/data",
     ]
     found: Dict[str, str] = {}
-    for d in search_dirs:
-        if not os.path.isdir(d):
+    for rel_dir in search_rels:
+        try:
+            dir_path = resolve_within(server_dir, rel_dir)
+        except UnsafePathError:
+            continue
+        if not dir_path.is_dir():
             continue
         try:
-            for fname in os.listdir(d):
-                if fname.endswith(".dat"):
-                    uuid_part = fname[:-4]
-                    if uuid_part not in found:
-                        found[uuid_part] = os.path.join(d, fname)
+            for fname in os.listdir(dir_path):
+                if not fname.endswith(".dat"):
+                    continue
+                uuid_part = fname[:-4]
+                if not uuid_part or uuid_part in found:
+                    continue
+                try:
+                    file_path = resolve_within(dir_path, fname)
+                except UnsafePathError:
+                    continue
+                if file_path.is_file():
+                    found[uuid_part] = str(file_path)
         except OSError:
             pass
     return list(found.items())
@@ -131,21 +162,31 @@ def _read_stats_json(server_dir: str, uuid_str: str) -> Dict[str, Any]:
     EN: Parse stats/<uuid>.json across Paper 26.x and legacy layouts for gameplay metrics.
     JA: Paper 26.x およびレガシー構造から stats/<uuid>.json を探索し、統計メトリクスを抽出する。
     """
+    if not uuid_str or not _UUID_TOKEN_RE.match(uuid_str):
+        return {}
     level_name = _get_level_name(server_dir)
     clean_uuid = uuid_str.replace("-", "")
-    candidates = [
-        os.path.join(server_dir, level_name, "players", "stats", f"{uuid_str}.json"),
-        os.path.join(server_dir, "world", "players", "stats", f"{uuid_str}.json"),
-        os.path.join(server_dir, level_name, "players", "stats", f"{clean_uuid}.json"),
-        os.path.join(server_dir, "world", "players", "stats", f"{clean_uuid}.json"),
-        os.path.join(server_dir, level_name, "stats", f"{uuid_str}.json"),
-        os.path.join(server_dir, "world", "stats", f"{uuid_str}.json"),
-        os.path.join(server_dir, level_name, "stats", f"{clean_uuid}.json"),
-        os.path.join(server_dir, "world", "stats", f"{clean_uuid}.json"),
-        os.path.join(server_dir, "stats", f"{uuid_str}.json"),
-        os.path.join(server_dir, "players", "stats", f"{uuid_str}.json"),
+    rel_candidates = [
+        f"{level_name}/players/stats/{uuid_str}.json",
+        f"world/players/stats/{uuid_str}.json",
+        f"{level_name}/players/stats/{clean_uuid}.json",
+        f"world/players/stats/{clean_uuid}.json",
+        f"{level_name}/stats/{uuid_str}.json",
+        f"world/stats/{uuid_str}.json",
+        f"{level_name}/stats/{clean_uuid}.json",
+        f"world/stats/{clean_uuid}.json",
+        f"stats/{uuid_str}.json",
+        f"players/stats/{uuid_str}.json",
     ]
-    target_file = next((c for c in candidates if os.path.isfile(c)), None)
+    target_file: Optional[str] = None
+    for rel in rel_candidates:
+        try:
+            cand = str(resolve_within(server_dir, rel))
+        except UnsafePathError:
+            continue
+        if os.path.isfile(cand):
+            target_file = cand
+            break
     if not target_file:
         return {}
 

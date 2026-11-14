@@ -18,7 +18,8 @@
         "task_total": 5                      # 全体タスク数
       }
 
-  既存の `progress` (= 全体進捗) は維持し、UI の従来プログレスバーは壊さない。
+  EN: Retain overall `progress` alongside structured sub-stage fields inside `detail` JSON.
+  JA: 全体の `progress` フィールドを維持しつつ、`detail` JSON 内に詳細なサブステージ進捗を格納する。
 """
 
 import json
@@ -76,8 +77,8 @@ class NotificationService:
         status: str = None,
         message: str = None,
         detail: str = None,
-        # 不具合②: 内部進捗用の追加フィールド (任意)。指定された分だけ
-        # 既存 detail JSON にマージして書き戻す。
+        # EN: Optional structured sub-stage progress fields merged into existing detail JSON.
+        # JA: 既存 detail JSON に部分マージされる任意のサブステージ進捗フィールド群。
         sub_progress: Optional[int] = None,
         sub_label_key: Optional[str] = None,
         sub_label_params: Optional[dict[str, Any]] = None,
@@ -96,8 +97,8 @@ class NotificationService:
         if message is not None:
             values["message"] = message
 
-        # 不具合②: detail に sub_progress 等をマージする。
-        # 完全に detail を上書きしたい場合は detail 引数を直接指定する従来挙動に従う。
+        # EN: Merge sub_progress fields into existing detail JSON unless explicit detail replacement is given.
+        # JA: 明示的な detail 全置換が指定されていない場合、既存 JSON へ sub_progress 系フィールドをマージする。
         sub_fields_specified = (
             sub_progress is not None
             or sub_label_key is not None

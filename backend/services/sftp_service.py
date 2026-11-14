@@ -70,7 +70,8 @@ class SectorTailSSHServer(asyncssh.SSHServer):
 
     def __init__(self, auth_callback, mfa_callback=None):
         self.auth_callback = auth_callback
-        # [AUDIT-03] MFA 検証コールバック (username, code) -> bool。
+        # EN: Optional MFA verification callback `(username, code) -> bool`.
+        # JA: MFA 検証コールバック `(username, code) -> bool`。
         self.mfa_callback = mfa_callback
         self._username: Optional[str] = None
         self._is_admin: bool = False
@@ -91,8 +92,8 @@ class SectorTailSSHServer(asyncssh.SSHServer):
         return True
 
     def kbdint_auth_supported(self):
-        # [AUDIT-03] Keyboard-Interactive 認証を有効化
-        # (MFA コードのチャレンジレスポンスに使用)。
+        # EN: Enable Keyboard-Interactive auth for MFA challenge-response prompts.
+        # JA: MFA コードのチャレンジレスポンス入力に使用するため Keyboard-Interactive 認証を有効化する。
         return True
 
     async def validate_password(self, username, password):
@@ -269,7 +270,8 @@ def _create_server_handler(auth_callback, servers_dir: str, mfa_callback=None):
             return True
 
         def kbdint_auth_supported(self):
-            # [AUDIT-03] Keyboard-Interactive 認証を有効化
+            # EN: Enable Keyboard-Interactive auth for MFA verification prompts.
+            # JA: MFA 検証用に Keyboard-Interactive 認証を有効化する。
             return True
 
         async def validate_password(self, username, password):

@@ -16,15 +16,34 @@ logger = logging.getLogger(__name__)
 
 ALLOWED_SCHEMES = ("http", "https")
 _MAX_URL_LENGTH = 2048
+_CGNAT_NET = ipaddress.IPv4Network("100.64.0.0/10")
+_NAT64_NET = ipaddress.IPv6Network("64:ff9b::/96")
 
 
 def _is_forbidden_ip(ip: ipaddress._BaseAddress) -> bool:
     """
-    EN: Check whether IP address belongs to private, loopback, or reserved network ranges.
-    JA: 指定された IP アドレスがプライベート、ループバック、または予約アドレス範囲に該当するか判定する。
+    EN: Check whether IP address belongs to private, loopback, CGNAT, or non-global network ranges.
+    JA: 指定された IP アドレスがプライベート、ループバック、CGNAT、または非グローバル範囲に該当するか判定する。
     """
+    if isinstance(ip, ipaddress.IPv6Address):
+        if ip.ipv4_mapped is not None and _is_forbidden_ip(ip.ipv4_mapped):
+            return True
+        if ip.sixtofour is not None and _is_forbidden_ip(ip.sixtofour):
+            return True
+        if ip.teredo is not None and (_is_forbidden_ip(ip.teredo[0]) or _is_forbidden_ip(ip.teredo[1])):
+            return True
+        if ip in _NAT64_NET and _is_forbidden_ip(ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)):
+            return True
+    if isinstance(ip, ipaddress.IPv4Address) and ip in _CGNAT_NET:
+        return True
     return bool(
-        ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved or ip.is_unspecified
+        ip.is_private
+        or ip.is_loopback
+        or ip.is_link_local
+        or ip.is_multicast
+        or ip.is_reserved
+        or ip.is_unspecified
+        or not ip.is_global
     )
 
 

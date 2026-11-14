@@ -26,7 +26,8 @@ import FileList from './FileList'
 import FileActionBar from './FileActionBar'
 import FileContextMenu, { ContextMenuState } from './FileContextMenu'
 import RenameModal from './RenameModal'
-// [今回追加] サーバー間転送モーダル (右クリック/一括操作メニューから起動)。
+// EN: Inter-server file transfer modal triggered via context menu or batch actions.
+// JA: 右クリック・一括操作メニューから起動するサーバー間転送モーダル。
 import TransferModal from './TransferModal'
 
 interface Props {
@@ -41,8 +42,8 @@ function isEditable(name: string) { return EDITABLE_EXTS.has(name.split('.').pop
 export default function FileManager({ serverId, serverName, t }: Props) {
   const router = useRouter()
   const { formatDateTZ } = useAppSettings()
-  // [今回追加] 権限判定。最終強制はバックエンド API (_check_file_perm) が行う。
-  // サーバー依存権限は対象サーバー単位で評価し、個別 deny をロールより優先。
+  // EN: Check server-scoped file permissions for UI controls (backend `_check_file_perm` enforces authoritatively).
+  // JA: 対象サーバー単位のファイル操作権限を判定する (最終認可はバックエンド `_check_file_perm` で実施)。
   const { hasServerPermission } = useAuth()
   const canWrite  = hasServerPermission(PERM.FILE_WRITE, serverId)
   const canDelete = hasServerPermission(PERM.FILE_DELETE, serverId)
@@ -61,7 +62,8 @@ export default function FileManager({ serverId, serverName, t }: Props) {
 
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null)
   const [renameTarget, setRenameTarget] = useState<FileItem | null>(null)
-  // [今回追加] サーバー間転送モーダルの表示状態と転送対象パス。
+  // EN: Visibility and target paths for the inter-server transfer modal.
+  // JA: サーバー間転送モーダルの表示状態と転送対象パス一覧。
   const [transferPaths, setTransferPaths] = useState<string[] | null>(null)
 
   const handleContextMenuAction = (action: string, item: FileItem) => {
@@ -97,8 +99,8 @@ export default function FileManager({ serverId, serverName, t }: Props) {
       case 'delete':
         handleBatchDelete(paths)
         break
-      // [今回追加] サーバー間転送。単一選択時は右クリック対象、
-      // 対象が選択済みに含まれる場合は選択全体 (複数/混在対応) を転送対象とする。
+      // EN: Inter-server transfer targets either the right-clicked item or the entire multi-selection.
+      // JA: サーバー間転送の対象は右クリック項目または選択済み一括パスとする。
       case 'transfer':
         setTransferPaths(paths)
         break
@@ -111,7 +113,8 @@ export default function FileManager({ serverId, serverName, t }: Props) {
   }
 
   const handleNewFolder = async () => {
-    // [今回追加] server.file.write 権限が無ければ何もしない (fail-safe)。
+    // EN: Require `server.file.write` permission before prompting for folder creation (fail-safe).
+    // JA: `server.file.write` 権限を持たない場合は処理を中断する (fail-safe)。
     if (!canWrite) return
     const name = prompt(t('files.folder_placeholder'))
     if (!name) return
@@ -169,7 +172,8 @@ export default function FileManager({ serverId, serverName, t }: Props) {
         onToggleSelect={toggleSelection}
         onContextMenu={(x, y, item) => setContextMenu({ x, y, item })}
         onItemClick={handleItemClick}
-        // [今回追加] D&D アップロードは server.file.write 権限保持時のみ有効。
+        // EN: Enable drag-and-drop upload only when `server.file.write` is granted.
+        // JA: D&D アップロードは `server.file.write` 権限保持時のみ有効化する。
         onDrop={canWrite ? (files) => handleUpload(files, currentPath) : (() => {})}
         formatDate={(ts) => formatDateTZ(new Date(ts * 1000).toISOString())}
         t={t}
@@ -188,7 +192,8 @@ export default function FileManager({ serverId, serverName, t }: Props) {
         // 一括解凍を FileActionBar から呼び出せるよう配線。
         // 実際の表示可否 (areAllExtractable) は FileActionBar 内部で判定する。
         onBatchExtract={() => handleBatchExtract(Array.from(selectedPaths))}
-        // [今回追加] チェックボックス一括操作からのサーバー間転送。
+        // EN: Inter-server transfer invoked from the batch selection toolbar.
+        // JA: 一括選択ツールバーからのサーバー間転送呼び出し。
         onTransfer={() => setTransferPaths(Array.from(selectedPaths))}
         t={t}
       />

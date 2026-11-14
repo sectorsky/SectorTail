@@ -10,6 +10,7 @@ import toast from 'react-hot-toast'
 
 import { useI18n } from '@/contexts/I18nContext'
 import { backupApi } from '@/lib/api'
+import { logger } from '@/lib/logger'
 import { extractErrorMessage } from '@/lib/utils'
 import { Backup, BackupProfile } from '@/types'
 
@@ -60,9 +61,8 @@ export function useBackupHistory(serverId: string): UseBackupHistoryResult {
         backupApi.list(serverId),
       ])
       setProfiles(profileRes.data)
-      // 不具合修正: 1 row = 1 カードで返ってくるため、そのまま全置換で OK。
-      // React の key は backup.id (= UUID) を使うので、再描画でカードが
-      // 入れ替わったり古いカードが上書きされる経路は発生しない。
+      // EN: Replace list cleanly because each row corresponds 1:1 to a card keyed by immutable backup UUID.
+      // JA: 1 レコードが 1 カードに対応し React key に不変の backup.id (UUID) を用いるため一覧をそのまま置換する。
       setBackups(backupRes.data.backups)
 
       if (consecutiveFailureRef.current >= TOAST_REMINDER_EVERY) {
@@ -74,8 +74,8 @@ export function useBackupHistory(serverId: string): UseBackupHistoryResult {
     } catch (err: any) {
       consecutiveFailureRef.current += 1
       lastLoadOkRef.current = false
-       
-      console.warn(
+
+      logger.warn(
         '[backup] load failed (count=' + consecutiveFailureRef.current + '):',
         err?.response?.status, err?.message,
       )

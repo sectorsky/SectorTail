@@ -35,8 +35,8 @@ export default function CronEasyMode({ presets, cron, onChange, selectedPresetId
     if (preset) onChange(preset.cron, presetId)
   }
 
-  // [今回修正] hour / minute / dayOfMonth がドラフトで空欄のまま apply*
-  // が呼ばれても、Number.isFinite チェックで安全に弾く。
+  // EN: Guard against empty numeric draft inputs with `Number.isFinite` before generating cron strings.
+  // JA: ドラフト入力が空欄の状態で適用された場合は `Number.isFinite` で安全にスキップする。
   const applyDaily = (h: number, m: number) => {
     if (!Number.isFinite(h) || !Number.isFinite(m)) return
     onChange(`${m} ${h} * * *`, 'custom_daily')
@@ -81,7 +81,7 @@ export default function CronEasyMode({ presets, cron, onChange, selectedPresetId
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <label className="text-xs text-gray-500">{t('scheduler.easy.hour')}</label>
-          {/* [今回修正] Number 直結 onChange → NumberDraftInput */}
+          {/* EN: Draft-tolerant numeric input for hour field. JA: 一時空欄を許容する「時」数値入力欄。 */}
           <NumberDraftInput
             value={hour}
             onChange={(n) => setHour(n)}

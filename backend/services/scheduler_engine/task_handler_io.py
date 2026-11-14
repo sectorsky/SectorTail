@@ -187,7 +187,7 @@ async def _send_http(
     JA: HTTPリクエストを非同期送信し、ステータスコード、レスポンス抜粋、およびレイテンシを返す。
     """
     try:
-        async with httpx.AsyncClient(timeout=timeout) as client:
+        async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
             req_kwargs: dict[str, Any] = {
                 "method": method,
                 "url": url,

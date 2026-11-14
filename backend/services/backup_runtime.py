@@ -46,34 +46,23 @@ from services.minecraft import MinecraftManager
 from services.minecraft_save_control import freeze_world_writes
 from services.notification_service import NotificationService
 
-# [Termux修正] タイムゾーン解決を共通ヘルパーに一本化。
-# Termux (Android) ではシステム tzdata が無く zoneinfo.ZoneInfo が失敗するため、
-# zoneinfo → pytz (tzdata 内蔵) → UTC の順にフォールバックする。
-# Windows / Ubuntu では従来どおり zoneinfo が返るため挙動は不変。
+# EN: Unified timezone resolver falling back across zoneinfo, pytz (for Android/Termux without tzdata), and UTC.
+# JA: 共通タイムゾーン解決ヘルパー。Termux 等システム tzdata が無い環境でも動作するよう zoneinfo → pytz → UTC で解決する。
 from services.scheduler_engine.timezone_resolver import resolve_tz
 from services.storage_service import StorageService
 
 logger = get_logger("tasks.backup.runtime")
 
 
-# ---------------------------------------------------------------------------
-# 修正 (不具合 ③): timezone ヘルパ。
-# ---------------------------------------------------------------------------
+# EN: Default fallback timezone identifier when AppSetting omits explicit configuration.
+# JA: AppSetting にタイムゾーン設定が無い場合の既定タイムゾーン識別子。
 _DEFAULT_TIMEZONE = "Asia/Tokyo"
 
 
 # ---------------------------------------------------------------------------
-# 不具合 ② / ⑤: 全体タスク進捗を組み立てるための補助。
-#
-# 不具合 ⑤ (今回): min_interval を 0.4s → 0.15s に短縮し、
-#   「実際は進んでいるのに UI が止まって見える」現象を抑える。
-#   過剰更新を避けるため、
-#     - 完了 (done == total) と start (done == 0) は無条件で emit
-#     - それ以外は last_emit からの経過時間が min_interval 以上
-#   というガードは維持する。
-#
-#   また、追加で「同一 ratio (= 1% 未満の差) では emit しない」最小デルタガード
-#   を入れることで、巨大ファイル 1 個を読み続ける間の重複更新を防ぐ。
+# EN: Throttled overall task progress emitter preserving immediate 0% and 100% updates.
+# JA: 開始時 (0%) と完了時 (100%) を即時通知しつつ過剰更新を間引く全体タスク進捗レポーター。
+#     min_interval (0.15s) と最小デルタガードにより UI 追従性と巨大ファイル処理時の負荷抑制を両立する。
 # ---------------------------------------------------------------------------
 class _SubReporter:
     """
@@ -81,10 +70,11 @@ class _SubReporter:
     JA: 通知センターへ詳細なステージ進捗を中継するサブ進捗レポーターヘルパー。
     """
 
-    # 不具合⑤: 既定更新間隔。0.15s を下回ると DB 書き込み負荷が一気に増えるため、
-    # ここを下限とする。
+    # EN: Minimum emission interval in seconds to prevent excessive DB write amplification.
+    # JA: 過剰な DB 更新を抑制するための最小通知間隔（秒）。
     DEFAULT_MIN_INTERVAL: float = 0.15
-    # 不具合⑤: % が同じなら emit しない (= 1% 単位での更新)。
+    # EN: Minimum whole-percentage progress delta required before emitting intermediate updates.
+    # JA: 途中進捗を発行するための最小パーセント変化量。
     MIN_PCT_DELTA: int = 1
 
     def __init__(
@@ -223,8 +213,8 @@ async def _get_app_timezone(db) -> str:
 
 
 def _stamp_in_tz(tz_name: str) -> str:
-    # [Termux修正] ZoneInfo 直叩きをやめ、pytz/UTC フォールバック付きの
-    # resolve_tz() 経由で解決する (Windows/Ubuntu は従来どおり zoneinfo)。
+    # EN: Format snapshot timestamp using resolve_tz for cross-platform zoneinfo/pytz compatibility.
+    # JA: OS 間の互換性を確保するため resolve_tz() 経由でスナップショット用日時文字列を生成する。
     try:
         return datetime.now(resolve_tz(tz_name)).strftime("%Y%m%d_%H%M%S")
     except Exception:  # noqa: BLE001

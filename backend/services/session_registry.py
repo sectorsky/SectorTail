@@ -24,10 +24,9 @@ def utcnow() -> datetime:
 
 
 def _parse_user_agent(ua: str) -> Tuple[str, str, str]:
-    """[今回追加] User-Agent から (端末, OS, ブラウザ) を推定する (pure Python)。
-
-    外部ライブラリに依存しないため Windows / Ubuntu / Termux で同一に動作する。
-    値は表示用の固有名詞 ("Windows" / "Chrome" 等) で、言語非依存。
+    """
+    EN: Infer (device, OS, browser) display labels from User-Agent in pure Python.
+    JA: 外部ライブラリ非依存の pure Python で User-Agent から（端末・OS・ブラウザ）表示名を推定する。
     """
     ua_l = (ua or "").lower()
     if not ua_l:
@@ -73,11 +72,9 @@ def _parse_user_agent(ua: str) -> Tuple[str, str, str]:
 
 
 def _geo_from_ip(ip: str) -> str:
-    """[今回追加] IP アドレスから概算地域コードを推定する (pure Python / 外部 DB 不使用)。
-
-    プライベート / ループバック等は地域コード ("LAN" / "LOOPBACK") を返す。
-    グローバルアドレスは GeoIP データベースを同梱していないため空文字 (= 不明) を返す
-    (フロントエンド側で i18n キーに変換して表示する)。
+    """
+    EN: Classify local/loopback IP ranges without external GeoIP dependencies; global IPs return "".
+    JA: 外部 GeoIP DB を用いずローカル / ループバックアドレス区分（"LAN" / "LOOPBACK"）を判定する。
     """
     try:
         addr = ipaddress.ip_address(ip)
@@ -111,8 +108,8 @@ async def register_session(
     JA: ログイン成功時に新規ユーザーセッションレコードを登録する。
     """
     await purge_expired_sessions(db, user.id)
-    # [今回追加] 端末 / OS / ブラウザ / 概算地域を登録時に解析して保存する
-    # (セッション管理画面での表示用。一覧取得のたびに再解析しない)。
+    # EN: Extract and store device/OS/browser/region metadata once on login for fast session listing.
+    # JA: 一覧取得時の再解析を不要にするため、ログイン登録時点で端末・OS・ブラウザ・概算地域を解析保存する。
     device, os_info, browser = _parse_user_agent(user_agent)
     session = UserSession(
         id=str(uuid.uuid4()),

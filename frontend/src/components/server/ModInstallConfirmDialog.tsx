@@ -72,9 +72,9 @@ export default function ModInstallConfirmDialog({
             <p className="text-gray-600 dark:text-gray-300 text-xs">
               {t('api.mods.external_dl_hint')}
             </p>
-            {modDetails?.website_url && (
+            {modDetails?.website_url && /^https?:\/\//i.test(modDetails.website_url.trim()) && (
               <a
-                href={modDetails.website_url}
+                href={modDetails.website_url.trim()}
                 target="_blank"
                 rel="noreferrer noopener"
                 className="btn-puffy inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-gray-800 dark:text-gray-100"

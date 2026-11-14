@@ -157,7 +157,7 @@ async def _send_webhook(
     timeout: float,
 ) -> tuple[Optional[int], Optional[str], Optional[str]]:
     try:
-        async with httpx.AsyncClient(timeout=timeout) as client:
+        async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
             resp = await client.post(url, json=payload)
         text = resp.text or ""
         if len(text) > 2000:
@@ -304,6 +304,22 @@ async def _exec_webhook(
         url = direct_url
     if not url:
         return TaskExecResult(ok=False, message="webhook_url_required")
+
+    from services.webhook_guard import validate_webhook_url
+
+    is_safe, reason = await validate_webhook_url(url, resolve_dns=True)
+    if not is_safe:
+        return TaskExecResult(
+            ok=False,
+            message=f"discord_webhook_blocked:{reason}",
+            detail={
+                "mode": "webhook",
+                "status_code": None,
+                "url": _MASK,
+                "credential_id": cred_id or None,
+                "error": reason,
+            },
+        )
 
     status, response_text, error = await _send_webhook(url, payload, float(timeout))
     detail: dict[str, Any] = {

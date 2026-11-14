@@ -43,11 +43,8 @@ export function defaultSchedule(): ScheduleSpec {
     seconds: '0',
     year: '*',
     timezone: '',
-    //  興吝モチベーション: 旧 UI では `value={interval_seconds || 60}` と
-    // 上書き表示していたため、デフォルト 0 だが表示上 60 に見えていた。
-    // 現 UI は「ドラフトそのままを表示」するため、初期値を 60 に揃えて
-    // 従来仕様と同じ“初期見た目”を保つ。ユーザーはこれを空にしたり他の値に
-    // 変更したりできる。
+    // EN: Default to 60 seconds so numeric inputs render the standard initial interval cleanly as draft text.
+    // JA: 入力欄に既定間隔をそのまま初期表示するため `interval_seconds` の初期値を 60 に設定する。
     interval_seconds: 60,
     run_at: '',
     start_at: '',

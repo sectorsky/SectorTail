@@ -103,7 +103,8 @@ export default function TagSelector({
       if (groups.statusTags.length) out.push({ key: 'status', label: labels.status, tags: groups.statusTags })
       if (groups.customTags.length) out.push({ key: 'custom', label: labels.custom, tags: groups.customTags })
     } else if (candidates?.length) {
-      // 後方互換: 分類情報が無いときは全部「種別」見出しに集約。
+      // EN: Aggregate flat tag lists under the Type heading when category groups are omitted.
+      // JA: 分類情報が未指定の場合は全候補を「種別」見出し配下にまとめる。
       out.push({ key: 'type', label: labels.type, tags: candidates })
     }
 

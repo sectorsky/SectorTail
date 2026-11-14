@@ -47,8 +47,8 @@ export default function UserEditModal({ user, onClose, onSaved }: Props) {
   const isAdminUser = form.role === 'admin'
 
   const canReadRoles = hasPermission('role.read')
-  // [今回追加] MFA 管理タブの表示可否 (mfa.policy.change / mfa.force_reset のいずれか)。
-  // バックエンド側でも対象ユーザーの権限レベル制限が強制される (3.3 / 7.2)。
+  // EN: Show the MFA tab only when holding `mfa.policy.change` or `mfa.force_reset` (level constraints apply on the backend).
+  // JA: MFA 管理タブの表示可否 (`mfa.policy.change` / `mfa.force_reset` 保持時に表示し、対象レベル制限はバックエンドで強制)。
   const canSeeMfaTab = hasPermission('mfa.policy.change') || hasPermission('mfa.force_reset')
   // 「基本情報」「個別権限」に加えて「MFA」タブを追加 (権限保持者のみ表示)。
   const [activeTab, setActiveTab] = useState<'basic' | 'grants' | 'mfa'>('basic')
@@ -106,11 +106,8 @@ export default function UserEditModal({ user, onClose, onSaved }: Props) {
     if (!isAdminUser && Number(form.permission_level) !== user.permission_level) {
       payload.permission_level = Number(form.permission_level)
     }
-    // [今回修正] 言語設定セレクターはフォームに存在したが、ペイロードに
-    // 含まれていなかったため編集画面から言語を変更しても保存されない
-    // 片落ち実装だった (バックエンド UserUpdate.language_preference は
-    // 受付可能)。要件 3「編集フォームにて対象ユーザーの言語を指定・保存
-    // 可能とする」を満たすためペイロードへ追加する。
+    // EN: Include `language_preference` in the PATCH payload when changed so user locale edits persist.
+    // JA: 言語設定が変更された場合のみ PATCH ペイロードに含めて対象ユーザーの言語設定を保存する。
     if (form.language_preference !== (user.language_preference || 'en_US')) {
       payload.language_preference = form.language_preference
     }
@@ -124,10 +121,8 @@ export default function UserEditModal({ user, onClose, onSaved }: Props) {
       }
       if (Object.keys(payload).length > 0) await userApi.update(user.id, payload)
 
-      // admin は常に全権限を持つため、ロール割り当ては変更対象外
-      // (UI も操作不可)。
-      // [仕様変更] 「アクセス可能サーバー」はロール単位のみで管理するため、
-      // ここでのユーザー単位スコープ保存は行わない。
+      // EN: Admin accounts inherently hold all permissions; server scopes are managed through assigned roles.
+      // JA: admin は常に全権限を持つためロール割り当て変更を行わず、サーバーアクセス範囲もロール単位で管理する。
       if (!isAdminUser) {
         const currentIds = new Set((user.roles || []).map(r => r.id))
         const changed =
@@ -172,7 +167,7 @@ export default function UserEditModal({ user, onClose, onSaved }: Props) {
         <h2 className="text-xl font-black text-gray-800 dark:text-white mb-1 flex-shrink-0">{t('users.edit_modal_title')}</h2>
         <p className="text-xs text-gray-400 mb-3 font-bold flex-shrink-0">@{user.username}</p>
 
-        {/* [今回追加] タブ: 基本情報 / 個別権限 */}
+        {/* EN: Modal section tabs (Basic Info, Permission Grants, MFA). JA: モーダル内タブ (基本情報 / 個別権限 / MFA)。 */}
         <div className="flex gap-1 mb-4 flex-shrink-0 border-b border-pastel-blue/20 dark:border-dream-border">
           {(['basic', 'grants', 'mfa'] as const).filter(tab => tab !== 'mfa' || canSeeMfaTab).map(tab => (
             <button key={tab} type="button" onClick={() => setActiveTab(tab)}
@@ -200,8 +195,8 @@ export default function UserEditModal({ user, onClose, onSaved }: Props) {
               onRegisterSave={fn => { grantsSaveRef.current = fn }}
             />
           </div>
-          {/* [今回追加] MFA タブ: 他ユーザーの MFA 運用区分変更 / 強制解除。
-              grants タブと同様に display:none で DOM に残す。 */}
+          {/* EN: MFA management tab for updating target user policy or resetting MFA, kept mounted via CSS `hidden`.
+              JA: 他ユーザーの MFA 運用区分変更・強制解除タブ (タブ切替時の状態保持のため CSS の `hidden` でマウントを維持)。 */}
           <div className={`overflow-y-auto flex-1 pr-1 pb-1 ${activeTab === 'mfa' ? '' : 'hidden'}`}>
             {canSeeMfaTab && <UserMfaPanel user={user} />}
           </div>
@@ -214,7 +209,7 @@ export default function UserEditModal({ user, onClose, onSaved }: Props) {
               onChange={e => setForm({ ...form, display_name: e.target.value })} className={inputCls} />
           </div>
           <div className="grid grid-cols-2 gap-3">
-            {/* [i18n] 旧「ロール」→「アカウント種別」 */}
+            {/* EN: Account type selector. JA: アカウント種別セレクター。 */}
             <div>
               <label className="block text-xs font-bold text-gray-500 mb-1">{t('users.account_type')}</label>
               <select value={form.role} onChange={e => setForm({ ...form, role: e.target.value })} className={inputCls}>
@@ -241,9 +236,8 @@ export default function UserEditModal({ user, onClose, onSaved }: Props) {
             </p>
           </div>
 
-          {/* [i18n] 旧「割り当てられたロール」→「ロール」
-              admin は常に全権限を持つため操作不可 (参照専用) にし、
-              その旨のヒント (i18n) を表示する。 */}
+          {/* EN: Assigned roles selector; locked for admin accounts because they inherently hold all permissions.
+              JA: 割り当てロール欄 (admin は常に全権限を持つため読み取り専用)。 */}
           <div>
             <label className="block text-xs font-bold text-gray-500 mb-1">{t('users.roles_section_label')}</label>
             <UserRoleSelector
@@ -262,9 +256,8 @@ export default function UserEditModal({ user, onClose, onSaved }: Props) {
             </p>
           </div>
 
-          {/* [仕様変更] 「アクセス可能サーバー」(ユーザー単位スコープ) の
-              セクションは廃止。サーバーへのアクセスは割り当てたロールの
-              「アクセス可能なサーバー」設定から導出される。 */}
+          {/* EN: Accessible server scopes are managed at the role level rather than per user.
+              JA: サーバーへのアクセス権は割り当てロールの「アクセス可能なサーバー」設定で管理される。 */}
           <p className="text-[11px] text-gray-400">{t('users.scope_managed_by_role_hint')}</p>
 
           <div>

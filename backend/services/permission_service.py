@@ -38,7 +38,8 @@ INITIAL_PERMISSIONS: List[Tuple[str, str]] = [
     ("user.update", "ユーザー情報の編集"),
     ("user.delete", "ユーザーの削除"),
     ("user.password.change", "ユーザーのパスワード変更"),
-    # [今回追加: MFA 管理権限] MFA 関連権限は 2 権限に分離する。
+    # EN: Split MFA administration into separate policy-change and force-reset permissions.
+    # JA: MFA 運用区分の変更権限と強制解除権限を個別に定義する
     ("mfa.policy.change", "MFA 運用区分 (必須 / 任意 / 不要) の変更"),
     ("mfa.force_reset", "他ユーザーの MFA 強制解除"),
     # ロール
@@ -46,7 +47,8 @@ INITIAL_PERMISSIONS: List[Tuple[str, str]] = [
     ("role.create", "ロールの新規作成"),
     ("role.update", "ロールの編集"),
     ("role.delete", "ロールの削除"),
-    # [今回追加] サーバー / サーバーライフサイクル権限
+    # EN: Core server CRUD and lifecycle operation permissions.
+    # JA: サーバーおよびサーバーライフサイクルの操作権限
     ("server.read", "サーバーの閲覧"),
     ("server.create", "サーバーの新規作成・インポート"),
     ("server.update", "サーバー設定の更新"),
@@ -56,8 +58,8 @@ INITIAL_PERMISSIONS: List[Tuple[str, str]] = [
     ("server.lifecycle.stop", "サーバーの停止"),
     ("server.lifecycle.restart", "サーバーの再起動"),
     ("server.lifecycle.force_stop", "サーバーの強制停止"),
-    # [今回追加] サーバー機能単位の詳細権限 (console / file / backup / scheduler /
-    # player / settings)。resource.action 形式を維持する。
+    # EN: Fine-grained per-feature server permissions (console, file, backup, scheduler, player, settings) in `resource.action` format.
+    # JA: サーバー機能単位の詳細権限 (console / file / backup / scheduler / player / settings)。resource.action 形式を維持する。
     ("server.console.read", "コンソール (ログ) の閲覧"),
     ("server.console.write", "コンソールへのコマンド送信 / ログクリア"),
     ("server.file.read", "ファイルの閲覧 / ダウンロード"),
@@ -77,7 +79,8 @@ INITIAL_PERMISSIONS: List[Tuple[str, str]] = [
     ("server.player.whitelist", "ホワイトリストの編集"),
     ("server.settings.read", "サーバー設定の閲覧"),
     ("server.settings.write", "サーバー設定の変更"),
-    # [今回追加: 監査 ] メトリクス閲覧を設定閲覧と分離するための専用権限。
+    # EN: Dedicated permission separating server metrics viewing from server settings viewing.
+    # JA: サーバーメトリクス閲覧を設定閲覧と分離するための専用権限
     ("server.metrics.read", "サーバーのメトリクス (分析) 閲覧"),
     ("server.metrics.compare", "サーバーのメトリクス比較"),
     # EN: Metrics export, change events, and shared views permissions.
@@ -97,42 +100,38 @@ INITIAL_PERMISSIONS: List[Tuple[str, str]] = [
     ("alert.incident.update", "アラートインシデントの状態更新 / コメント"),
     ("alert.action.execute", "アラートの承認済み自動対応の実行 (再起動を含む)"),
     ("alert.action.approve", "アラート自動対応の承認"),
-    # [今回追加] メニュー (画面) 単位の表示権限。UI 非表示に加えて、
-    # 対応 API でも require_permission / require_server_permission により拒否される。
+    # EN: Per-menu view permissions enforced on both UI navigation and backend API endpoints.
+    # JA: メニュー単位の表示権限 (UI 非表示に加え対応 API でも認可チェックを行う)
     ("menu.dashboard.read", "ダッシュボード画面の表示"),
     ("menu.servers.read", "サーバー一覧画面の表示"),
     ("menu.metrics.read", "メトリクス (分析) 画面の表示"),
     ("menu.mods.read", "MOD / プラグイン画面の表示"),
-    # "menu.plugins.read" (プラグイン管理画面の表示) は
-    # 対応する画面が存在しないため廃止。INITIAL_PERMISSIONS / 既定ロールから除外し、
-    # 既存 DB からは seed_initial_permissions 内のクリーンアップで削除する
-    # (RolePermission / UserPermissionGrant 上の参照もカスケードで除去)。
+    # EN: Unused menu permission keys (e.g., plugins, standalone transfer) are excluded here and purged via `DEPRECATED_PERMISSION_KEYS`.
+    # JA: 未使用となった画面表示キーはここには含めず、起動時クリーンアップ (`DEPRECATED_PERMISSION_KEYS`) で DB から削除する。
     ("menu.files.read", "ファイル管理画面 (全サーバー共通) の表示"),
-    # "menu.transfer.read" (サーバー間転送画面の表示) は
-    # サーバー間転送のファイル管理機能への統合 (画面廃止) に伴い廃止。
-    # DEPRECATED_PERMISSION_KEYS で既存 DB からも削除される。
     ("menu.notifications.read", "通知センター画面の表示"),
     ("menu.audit.read", "監査ログ画面の表示"),
     ("menu.scheduler.read", "スケジューラ管理画面の表示"),
     ("menu.settings.read", "全体設定画面の表示"),
     ("menu.settings.write", "全体設定の変更"),
-    # [今回追加: グループ管理] グループ機能の操作権限。
-    # グループ由来権限の合成ロジックは services/permission_service.py に集約。
+    # EN: Group management permissions; derived permission composition is handled in services/permission_service.py.
+    # JA: グループ機能の操作権限。グループ由来権限の合成ロジックは services/permission_service.py に集約する。
     ("group.read", "グループ情報の閲覧"),
     ("group.create", "グループの新規作成"),
     ("group.update", "グループの編集 (名称 / 説明)"),
     ("group.delete", "グループの削除"),
     ("group.manage_members", "グループメンバーの追加・削除"),
     ("group.grant", "グループへの個別権限付与"),
-    # [今回追加: 委任管理] 中間管理者への限定委任。
+    # EN: Limited delegation rules for sub-administrators.
+    # JA: 中間管理者への限定委任権限。
     ("delegation.read", "委任ルールの閲覧"),
     ("delegation.create", "委任ルールの作成"),
     ("delegation.update", "委任ルールの編集"),
     ("delegation.delete", "委任ルールの削除"),
 ]
 
-# [今回追加] 機能系 permission キーのプレフィックス一覧。
-# システム admin ロールへの補充シード (seed_feature_permissions) で使用する。
+# EN: Prefixes of feature permission keys automatically seeded into the system admin role by `seed_feature_permissions`.
+# JA: システム admin ロールへの補充シード (`seed_feature_permissions`) で参照される機能系 permission キーのプレフィックス一覧。
 FEATURE_PERMISSION_PREFIXES: Tuple[str, ...] = (
     "server.console.",
     "server.file.",
@@ -141,26 +140,23 @@ FEATURE_PERMISSION_PREFIXES: Tuple[str, ...] = (
     "server.player.",
     "server.settings.",
     "menu.",
-    # [今回追加] グループ管理 / 委任管理の権限キー。
-    # seed_feature_permissions が不足分をシステム admin ロールへ補充付与するため、
-    # 既存 DB をアップグレードしても admin の全権限が自動維持される。
+    # EN: Group and delegation prefixes synchronized onto the system admin role by `seed_feature_permissions`.
+    # JA: グループ管理 / 委任管理の権限キー (`seed_feature_permissions` で admin ロールへ自動補充される)。
     "group.",
     "delegation.",
-    # [今回追加] MFA 管理権限 (mfa.policy.change / mfa.force_reset)。
-    # seed_feature_permissions が不足分をシステム admin ロールへ補充付与する。
+    # EN: MFA administration keys (`mfa.policy.change` / `mfa.force_reset`).
+    # JA: MFA 管理権限 (`seed_feature_permissions` で admin ロールへ自動補充される)。
     "mfa.",
     # EN: Alert operations permissions (menu.alerts.read covered by menu. prefix).
     # JA: アラート運用権限（menu.alerts.read は menu. プレフィックスで包含）。
     "alert.",
 )
 
-# [今回追加] サーバー依存 permission key 一覧。
-# これらのキーは「ロール × サーバー」単位で評価され、ロールごとの
-# 「アクセス可能なサーバー」(RoleServerScope) の範囲内でのみ有効となる
-# (user_has_server_permission)。それ以外のキー (menu.* / user.* / role.* /
-# server.create 等) はサーバー非依存として従来通りロール間 OR で評価する。
-# フロントエンド frontend/src/lib/permissions.ts の
-# SERVER_SCOPED_PERMISSION_KEYS と 1:1 で対応させること。
+# EN: Server-scoped permission keys evaluated per (role, server) via RoleServerScope.
+# Non-scoped keys (menu.*, user.*, role.*, server.create, etc.) are evaluated globally via OR across roles.
+# Keep 1:1 parity with SERVER_SCOPED_PERMISSION_KEYS in frontend/src/lib/permissions.ts.
+# JA: サーバー依存 permission key 一覧 (RoleServerScope によりロール×サーバー単位で評価)。
+# それ以外のキーはサーバー非依存としてロール間 OR で評価し、フロントエンドの SERVER_SCOPED_PERMISSION_KEYS と 1:1 で対応させる。
 SERVER_SCOPED_PERMISSION_KEYS: frozenset = frozenset(
     {
         "server.read",
@@ -206,7 +202,7 @@ SERVER_SCOPED_PERMISSION_KEYS: frozenset = frozenset(
 
 
 def is_server_scoped_permission(key: str) -> bool:
-    """[今回追加] 指定 permission key がサーバー依存 (スコープ評価対象) か。"""
+    """EN: Return whether the given permission key is evaluated per server scope. JA: 指定 permission key がサーバー依存 (スコープ評価対象) かを返す。"""
     return key in SERVER_SCOPED_PERMISSION_KEYS
 
 
@@ -219,20 +215,19 @@ SYSTEM_ROLE_USER = "user"
 DEFAULT_USER_ROLE_PERMISSIONS: List[str] = [
     "user.read",
     "role.read",
-    # [今回追加] 旧バージョンではログインユーザー全員がサーバー一覧と稼働状態を
-    # 参照できたため、後方互換のため一般ロールの既定に read 系のみ付与する。
-    # 起動/停止/削除などの操作権限は既定では付与しない (fail-safe)。
+    # EN: Grant baseline read-only server list/status permissions to standard roles while keeping mutating actions explicit.
+    # JA: 一般ロールの既定としてサーバー一覧・状態の閲覧権限のみを付与し、起動・停止・削除等は明示付与とする (fail-safe)。
     "server.read",
     "server.lifecycle.read",
-    # [今回追加] 後方互換: 旧バージョンではログインユーザー全員が各画面を
-    # 閲覧できたため、メニュー表示権限 (read 系) のみ既定で付与する。
-    # 各画面内の操作 (書き込み / 実行系) は別途明示的な付与が必要 (fail-safe)。
+    # EN: Grant read-only menu visibility keys by default; write/execute actions require explicit assignment.
+    # JA: 一般ロールの既定として各メニューの閲覧権限のみを付与し、変更・実行権限は個別設定に委ねる (fail-safe)。
     "menu.dashboard.read",
     "menu.servers.read",
     "menu.metrics.read",
     "menu.mods.read",
     "menu.files.read",
-    # menu.transfer.read は画面廃止に伴い既定ロールからも除外。
+    # EN: Exclude deprecated `menu.transfer.read` from default roles.
+    # JA: 不要となった `menu.transfer.read` は既定ロールへ付与しない。
     "menu.notifications.read",
     "menu.scheduler.read",
 ]
@@ -241,12 +236,12 @@ DEFAULT_USER_ROLE_PERMISSIONS: List[str] = [
 # ────────────────────────────────────────────────────────────
 # シード投入 (起動時)
 # ────────────────────────────────────────────────────────────
-# 廃止された permission key。起動時シードで DB から削除する。
-# (画面が存在しない「プラグイン管理画面の表示」など)
+# EN: Deprecated permission keys purged from DB tables during startup seeding.
+# JA: 起動時シード処理で DB から整理・除去される不要 permission key 一覧。
 DEPRECATED_PERMISSION_KEYS: Tuple[str, ...] = (
     "menu.plugins.read",
-    # サーバー間転送画面の廃止 (ファイル管理への統合) に伴う廃止キー。
-    # 起動時シードで Permission / RolePermission / UserPermissionGrant から除去される。
+    # EN: Removed standalone transfer menu key (consolidated into file management).
+    # JA: ファイル管理へ統合されたサーバー間転送メニュー用キーのクリーンアップ対象。
     "menu.transfer.read",
 )
 
@@ -346,7 +341,9 @@ async def assign_admin_role_to_admin_users(db: AsyncSession) -> None:
 # 権限判定
 # ────────────────────────────────────────────────────────────
 async def role_permission_keys(db: AsyncSession, user: User) -> Set[str]:
-    """[今回追加] ロール由来のみの permission key 集合を返す (個別権限は含まない)。
+    """EN: Return permission keys derived strictly from assigned roles (excluding individual grants).
+
+    JA: ロール由来のみの permission key 集合を返す (個別権限は含まない)。
 
     実効権限一覧で「ロール由来」の部分集合を表示するために分離した。
     """
@@ -362,7 +359,9 @@ async def role_permission_keys(db: AsyncSession, user: User) -> Set[str]:
 
 
 async def group_permission_keys(db: AsyncSession, user: User) -> Set[str]:
-    """[今回追加] グループ由来のみの permission key 集合を返す (個別権限は含まない)。
+    """EN: Return permission keys derived strictly from group roles (excluding individual grants).
+
+    JA: グループ由来のみの permission key 集合を返す (個別権限は含まない)。
 
     ユーザーが所属するグループに付与されたロール (GroupRole → RolePermission) の
     permission key を和集合で返す。サーバー依存キーの「サーバースコープ適用」は
@@ -392,7 +391,7 @@ async def user_permissions(db: AsyncSession, user: User) -> Set[str]:
     """ユーザーの実効 permission key 集合を返す (ロール由来 + グループ由来 + 個別権限の合成)。
 
     合成ルール:
-      ・User.role == "admin" は従来通り「全 permission」を返す (fail-safe な包含)。
+      ・User.role == "admin" は全 permission を返す (fail-safe な包含)。
       ・それ以外はロール由来集合 + グループ由来集合 (GroupRole) に
         個別権限 (ユーザー個別 / グループ個別) を適用する。
         - deny (グローバル、かつスコープ一致) は集合から除去。
@@ -458,13 +457,14 @@ async def user_has_permission(db: AsyncSession, user: User, key: str) -> bool:
     if not key:
         return False
     if not getattr(user, "is_active", True):
-        return False  # [今回追加] disabled ユーザーは最優先拒否 (fail-safe)
+        return False  # EN: Deny disabled users first (fail-safe). JA: 無効ユーザーは最優先で拒否する。
     if _is_superuser_admin(user):
         return True  # 初期 admin は全ての権限を無条件に持つ
         # (未登録キーを含め一切拒否しない唯一の例外)
     if getattr(user, "role", "user") == "admin":
         return True  # 既存の admin 特権 (require_admin 相当) を維持
-    # [今回追加] 個別権限: deny 優先 → allow 合成 (グローバル grant のみ)
+    # EN: Evaluate global user grants with explicit deny overriding allow.
+    # JA: 個別権限 (グローバル grant のみ) を deny 優先 → allow の順で評価する。
     grants = await list_active_grants(db, user)
     for g in grants:
         if g["permission_key"] == key and g["server_id"] is None:
@@ -475,26 +475,30 @@ async def user_has_permission(db: AsyncSession, user: User, key: str) -> bool:
     # グループ個別 allow > ユーザー直結ロール > グループロール由来 > 拒否。
     if any(g["permission_key"] == key and g["server_id"] is None and g["effect"] == "allow" for g in grants):
         return True
-    # [今回追加] グループ個別権限: ユーザー個別 allow より弱く、ロール由来より強い
+    # EN: Evaluate group-level grants (precedence between user allow and role grants).
+    # JA: グループ個別権限を評価する (ユーザー個別 allow より弱く、ロール由来より強い)。
     group_grants = await list_active_group_grants(db, user)
     for gg in group_grants:
         if gg["permission_key"] == key and gg["server_id"] is None:
             if gg["effect"] == "deny":
                 return False
-    # [今回追加] グループ個別 allow
+    # EN: Group-level allow grant match. JA: グループ個別 allow の判定。
     if any(gg["permission_key"] == key and gg["server_id"] is None and gg["effect"] == "allow" for gg in group_grants):
         return True
     role_allowed = await _role_has_permission_key(db, user, key)
     if role_allowed:
         return True
-    # [今回追加] グループに付与されたロール由来 (グループロール由来)
+    # EN: Role assignments inherited via group membership. JA: グループに付与されたロール由来の権限判定。
     if await _group_role_has_permission_key(db, user, key):
         return True
     return False
 
 
 async def _role_has_permission_key(db: AsyncSession, user: User, key: str) -> bool:
-    """[今回追加] ロール由来のみで permission key を持つか (個別権限は含まない)。"""
+    """EN: Check whether the user holds the permission key via role assignments alone.
+
+    JA: ロール由来のみで permission key を持つか (個別権限は含まない)。
+    """
     stmt = (
         select(func.count())
         .select_from(RolePermission)
@@ -506,7 +510,9 @@ async def _role_has_permission_key(db: AsyncSession, user: User, key: str) -> bo
 
 
 async def _group_role_has_permission_key(db: AsyncSession, user: User, key: str) -> bool:
-    """[今回追加] グループに付与されたロール由来で permission key を持つか。
+    """EN: Check whether the user inherits the permission key through group-assigned roles.
+
+    JA: グループに付与されたロール由来で permission key を持つか。
 
     ユーザーが所属するグループに付与されたロール (GroupRole) のいずれかが
     対象 permission key を許可していれば True。
@@ -759,7 +765,9 @@ async def user_has_server_permission(
     key: str,
     server_id: str,
 ) -> bool:
-    """[今回追加] サーバー依存 permission を「ロール × サーバー」単位で評価する。
+    """EN: Evaluate server-scoped permissions per `(role, server)` scope.
+
+    JA: サーバー依存 permission を「ロール × サーバー」単位で評価する。
 
     ユーザーに付与されたロールのうち、
       ・対象 permission key を許可しており、かつ
@@ -782,18 +790,19 @@ async def user_has_server_permission(
 
     これにより、同一ユーザーでも「サーバー1では起動できるがサーバー2では
     起動できない」といった制御がロール単位でもユーザー個別でも実現できる。
-    サーバー非依存の権限は従来通り user_has_permission() を使用すること。
+    サーバー非依存の権限は user_has_permission() を使用すること。
     未登録キー / server_id 未指定は常に False (fail-safe)。
     """
     if not key or not server_id:
         return False
     if not getattr(user, "is_active", True):
-        return False  # [今回追加] disabled ユーザーは最優先拒否 (fail-safe)
+        return False  # EN: Deny disabled users first (fail-safe). JA: 無効ユーザーは最優先で拒否する。
     if _is_superuser_admin(user):
         return True  # 初期 admin は全ての権限を無条件に持つ
     if getattr(user, "role", "user") == "admin":
         return True  # 既存の admin 特権 (require_admin 相当) を維持
-    # [今回追加] 個別権限: 対象サーバーにマッチする grant (サーバー限定優先 → グローバル)。
+    # EN: Individual grants matching the target server (server-specific takes precedence over global).
+    # JA: 対象サーバーに一致する個別権限 (サーバー限定優先 → グローバル)。
     grants = await list_active_grants(db, user)
     matched = [g for g in grants if g["permission_key"] == key]
 
@@ -803,8 +812,8 @@ async def user_has_server_permission(
             return False
 
     # 優先順位 4: ユーザー個別 allow (サーバー限定 → グローバル)。
-    # [本修正] グループ個別 deny より先に評価する。これにより「ユーザー個別 allow あり +
-    # グループ個別 deny あり」のとき、ユーザー個別 allow が正しく優先される (優先順位 4 > 5)。
+    # EN: Evaluate before group-level deny so explicit per-user allow overrides group-level deny (Priority 4 > 5).
+    # JA: 優先順位 4 としてグループ個別 deny より先に評価し、ユーザー個別 allow をグループ個別 deny より優先する。
     if any(g["effect"] == "allow" and g["server_id"] == server_id for g in matched):
         return True
     if any(g["effect"] == "allow" and g["server_id"] is None for g in matched):
@@ -839,7 +848,8 @@ async def user_has_server_permission(
     )
     if int((await db.execute(stmt)).scalar_one()) > 0:
         return True
-    # [今回追加] グループに付与されたロール × サーバースコープ評価
+    # EN: Evaluate group-assigned roles intersected with server scope.
+    # JA: グループに付与されたロール × サーバースコープを評価する。
     stmt_g = (
         select(func.count())
         .select_from(GroupMember)
@@ -960,7 +970,8 @@ async def seed_feature_permissions(db: AsyncSession) -> None:
 
 
 # ────────────────────────────────────────────────────────────
-# [今回追加] ユーザー単位個別権限 (UserPermissionGrant)
+# EN: Per-user explicit permission grants (`UserPermissionGrant`).
+# JA: ユーザー単位個別権限 (`UserPermissionGrant`)
 # ────────────────────────────────────────────────────────────
 # ロールでは表現できない例外対応として、ユーザーへ permission key を
 # 直接 allow / deny する。評価ロジックは user_has_permission /
@@ -1151,7 +1162,8 @@ async def user_effective_permissions(db: AsyncSession, user: User) -> List[Dict[
     is_active = getattr(user, "is_active", True)
     role_keys = await role_permission_keys(db, user)
     grants = await list_active_grants(db, user)
-    # [今回追加] グループ由来 (ロール + 個別権限) も合成に加える。
+    # EN: Merge group-derived permissions (roles + grants) into effective permissions.
+    # JA: グループ由来の権限 (ロール + 個別権限) を合成結果に加える。
     group_role_keys = await group_permission_keys(db, user)
     group_grants = await list_active_group_grants(db, user)
 
@@ -1231,8 +1243,8 @@ async def user_effective_permissions(db: AsyncSession, user: User) -> List[Dict[
 
 async def seed_metrics_read_compatibility(db: AsyncSession) -> None:
     """
-    EN: Seed metrics read permission assignments for backwards compatibility with legacy scopes.
-    JA: 以前の仕様との後方互換性のためメトリクス閲覧権限の割り当てをシード投入する。
+    EN: Seed metrics read permission assignments onto existing scopes idempotently at startup.
+    JA: 既存ロール・スコープ構成に対してメトリクス閲覧権限の割り当てを冪等にシード投入する。
     """
     await seed_initial_permissions(db)
     metrics_perm = (
@@ -1271,8 +1283,8 @@ async def seed_metrics_read_compatibility(db: AsyncSession) -> None:
 
 async def seed_metrics_export_permissions_compatibility(db: AsyncSession) -> None:
     """
-    EN: Seed telemetry export permissions compatibility for roles with telemetry read rights idempotently.
-    JA: テレメトリ閲覧権限を持つロールへエクスポート権限を冪等に後方互換シード付与する。
+    EN: Ensure roles with telemetry read rights include telemetry export permissions idempotently.
+    JA: テレメトリ閲覧権限を持つロールへエクスポート権限を冪等に付与する。
     """
     await seed_initial_permissions(db)
     export_perm = (
@@ -1307,8 +1319,8 @@ async def seed_metrics_export_permissions_compatibility(db: AsyncSession) -> Non
 
 async def seed_alert_permissions_compatibility(db: AsyncSession) -> None:
     """
-    EN: Seed alert read permissions compatibility for roles with telemetry read rights idempotently.
-    JA: テレメトリ閲覧権限を持つロールへアラート閲覧系権限を冪等に後方互換シード付与する。
+    EN: Ensure roles with telemetry read rights include alert read permissions idempotently.
+    JA: テレメトリ閲覧権限を持つロールへアラート閲覧系権限を冪等に付与する。
     """
     await seed_initial_permissions(db)
     read_keys = ("menu.alerts.read", "alert.rule.read", "alert.incident.read")

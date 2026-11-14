@@ -108,6 +108,11 @@ async def test_webhook(
     webhook_url = body.get("webhook_url", "")
     if not webhook_url:
         raise HTTPException(400, detail="i18n:api.discord.webhook_url_required")
+    from services import webhook_guard
+
+    ok, _reason = await webhook_guard.validate_webhook_url(webhook_url, resolve_dns=True)
+    if not ok:
+        raise HTTPException(400, detail="i18n:api.settings.invalid_webhook_url")
     lang = await _app_language(db)
     discord_svc = request.app.state.discord
     await discord_svc.send_webhook(

@@ -25,14 +25,14 @@ from services.item_asset_service import ItemAssetService
 from services.item_icon_queue import ItemIconQueue
 from services.item_rendering.renderer import ItemIconRenderer
 
-from routers.item_assets import _FALLBACK_PNG, _get_server
+from routers.item_assets import _FALLBACK_PNG, _get_server, _validate_asset_token
 
 logger = get_logger("app.player_item_icons")
 
 router = APIRouter()
 
 PLAYER_READ = "server.player.read"
-_HASH_PATTERN = re.compile(r"^[a-zA-Z0-9_.-]{1,64}$")
+_HASH_PATTERN = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
 _MAX_BATCH_SIZE = 20
 _MAX_ICON_BYTES = 50 * 1024  # 50KB limit per icon
 
@@ -72,6 +72,8 @@ async def get_player_item_icon(
     """
     server = await _get_server(server_id, db)
     clean_item = item_name[:-4] if item_name.endswith(".png") else item_name
+    _validate_asset_token(namespace, "namespace")
+    _validate_asset_token(clean_item, "item_name")
 
     # Determine render hash
     render_hash = hash
@@ -191,6 +193,8 @@ async def get_player_item_render_spec(
     """
     server = await _get_server(server_id, db)
     clean_item = item_name[:-5] if item_name.endswith(".json") else item_name
+    _validate_asset_token(namespace, "namespace")
+    _validate_asset_token(clean_item, "item_name")
     return await asyncio.to_thread(
         ItemAssetService.get_item_render_spec, server.directory, server_id, namespace, clean_item
     )

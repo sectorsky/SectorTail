@@ -26,8 +26,8 @@ STATUS_PARTIAL = "partial"  # 一部指標のみ取得できた
 STATUS_FAILED = "failed"  # 指標を取得できなかった (一時的失敗)
 STATUS_NOT_RUNNING = "not_running"  # プロセス非稼働のため計測しない (状態サンプル)
 STATUS_UNREACHABLE = "unreachable"  # 稼働中のはずだがプロセスへ到達不能
-# [今回追加] 指標がプラットフォーム / エディション上で取得不能な場合の状態。
-#   failed (一時的失敗) と区別し、UI で「未対応」として理由付き表示する。
+# EN: Status when a metric is unsupported on the host OS or server edition (distinct from transient failures).
+# JA: プラットフォームやエディション仕様上取得不能な場合のステータス（一時的失敗 failed と区別し理由付きで表示する）。
 STATUS_NOT_SUPPORTED = "not_supported"
 STATUS_NOT_MEASURED = "not_measured"  # 計測サイクル対象外 (例: ワールド指標の間引き周回)
 
@@ -39,7 +39,8 @@ ERR_NOT_SUPPORTED = "not_supported"
 ERR_PERMISSION_DENIED = "permission_denied"  # 将来の RCON アダプター等用
 ERR_PROCESS_NOT_RUNNING = "process_not_running"
 ERR_PROCESS_MISSING = "process_missing"
-# [今回追加] ホスト/ワールド指標用のエラーコード
+# EN: Error codes for host/world resource measurement constraints.
+# JA: ホスト/ワールド指標計測制約向けのエラーコード群。
 ERR_IO_UNSUPPORTED = "io_unsupported"  # Termux 等で I/O カウンタを読めない
 ERR_PLATFORM_UNSUPPORTED = "platform_unsupported"  # OS が指標を提供しない (例: Windows の iowait)
 ERR_MEASURE_FAILED = "measure_failed"
@@ -169,7 +170,8 @@ _RE_TPS_LEGACY = re.compile(r"Current TPS = \*?([\d.]+)")
 # Forge/NeoForge: "Overall: Mean tick time: 1.234 ms. Mean TPS: 20.0"
 _RE_TPS_FORGE_OVERALL = re.compile(r"Overall\s*:\s*Mean tick time:\s*([\d.]+)\s*ms\.\s*Mean TPS:\s*([\d.]+)", re.I)
 _RE_TPS_FORGE_DIM = re.compile(r"Mean tick time:\s*([\d.]+)\s*ms\.\s*Mean TPS:\s*([\d.]+)", re.I)
-# [今回追加] Forge/NeoForge `forge entity list` の合計行: "Total: 123"
+# EN: Match summary total line from Forge/NeoForge `forge entity list` output (e.g. "Total: 123").
+# JA: Forge/NeoForge `forge entity list` 出力の合計行 ("Total: 123") に一致する正規表現。
 _RE_FORGE_ENTITY_TOTAL = re.compile(r"Total:\s*(\d+)\s*$", re.I)
 #  list 応答の名前列 (コロン以降のカンマ区切り) を抽出する。
 _RE_PLAYER_NAMES = re.compile(r"players online\s*:?\s*(.*)$", re.I)
@@ -743,7 +745,8 @@ class MetricsProbe:
 
     #: TPS 計測に使用するコマンド。None = TPS 非対応エディション。
     tps_command: Optional[str] = None
-    #: [今回追加] エンティティ数取得コマンド。None = 非対応 (理由は capabilities で公開)。
+    #: EN: Command used to query active entity count, or None when unsupported.
+    #: JA: エンティティ数取得に使用するコマンド。非対応エディションでは None。
     entity_command: Optional[str] = None
 
     def _match_player(self, line: str):

@@ -188,9 +188,8 @@ export default function Tooltip({
     setOpen((o) => !o)
   }, [])
 
-  // [今回修正] role="button" + tabIndex=0 では Enter / Space を手動で
-  //   ハンドリングする必要がある (ネイティブ button のように自動で
-  //   クリックが発火しないため)。a11y 維持に必須。
+  // EN: Synthesize Enter/Space/Escape keyboard activation for the focusable `role="button"` span.
+  // JA: フォーカス可能な `role="button"` 用 span に対し Enter / Space / Escape のキーボード操作を提供する (a11y)。
   const onTriggerKeyDown = useCallback(
     (e: ReactKeyboardEvent<HTMLSpanElement>) => {
       if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
@@ -220,20 +219,8 @@ export default function Tooltip({
 
   return (
     <>
-      {/*
-        [今回修正]
-        従来: 外側 <span> + 内側 <button type="button"> の二段構造。
-        変更: 外側 <span> を残しつつ、内側のフォーカス可能要素も <span>
-              にして role="button" + tabIndex=0 で擬似ボタン化する。
-              これにより、Tooltip をどんな button の中に置いても
-              「button の子孫に button」が DOM 上発生しなくなる。
-
-        a11y:
-        - role="button" によりスクリーンリーダーには「ボタン」として通知される
-        - tabIndex=0 で Tab フォーカス可能
-        - aria-label / aria-describedby は従来どおり付与
-        - onKeyDown で Enter / Space をクリック等価に変換、Esc で閉じる
-      */}
+      {/* EN: Nested-button-safe trigger span (`role="button"`, `tabIndex=0`) so tooltips can sit inside parent buttons without violating HTML/a11y nesting rules.
+          JA: 外側が button の中でも不正なネストを起こさない `role="button"` + `tabIndex=0` の擬似ボタントリガー (キーボード・スクリーンリーダー対応)。 */}
       <span
         ref={triggerRef}
         className="relative inline-flex items-center"

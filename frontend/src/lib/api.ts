@@ -320,7 +320,8 @@ export const serverApi = {
   getMcVersions: (includeSnapshots = false) =>
     api.get('/servers/mc-versions', { params: { include_snapshots: includeSnapshots } }),
   getServerTypes: () => api.get('/servers/server-types'),
-  getFabricVersions: (mcVersion: string) => api.get(`/servers/fabric-versions?mc_version=${mcVersion}`),
+  getFabricVersions: (mcVersion: string) =>
+    api.get(`/servers/fabric-versions?mc_version=${encodeURIComponent(mcVersion)}`),
   getFabricLoaders: (mcVersion: string) =>
     api.get('/servers/fabric-loaders', { params: { mc_version: mcVersion } }),
   getFabricInstallers: () => api.get('/servers/fabric-installers'),
@@ -363,10 +364,8 @@ export const serverApi = {
   launchPreview: (id: string, data: any) => api.post(`/servers/${id}/launch-preview`, data),
   //  RCON パスワード再生成 (高危険操作のため再認証 withReauth を必須化)。
   regenerateRcon: (id: string) => withReauth(() => api.post(`/servers/${id}/rcon/regenerate`)),
-  // ── [インポート刷新 Part 06] 新インポート基盤 (/api/v1/import/*) クライアント ──
-  // 旧 API (listOrphans / startZipImport / startFolderImport / uploadFolderChunk /
-  // finalizeFolderImport) はバックエンドで HTTP 410 IMPORT_LEGACY_REMOVED に
-  // 廃止 () されたため削除し、共通 Import Session 基盤の API へ差し替えた。
+  // EN: Unified server import session endpoints (/api/v1/import/*).
+  // JA: 共通インポートセッション基盤 (/api/v1/import/*) クライアント API。
   importCreateSession: (data: any) => api.post('/v1/import/sessions', data),
   importPatchSession: (id: string, data: any) => api.patch(`/v1/import/sessions/${id}`, data),
   importGetSession: (id: string) => api.get(`/v1/import/sessions/${id}`),
@@ -473,7 +472,8 @@ export function downloadServerLogFile(serverId: string | number, logId: string, 
 export const fileApi = {
   list: (serverId: string, path = '') => api.get(`/files/${serverId}/list`, { params: { path } }),
   read: (serverId: string, path: string) => api.get(`/files/${serverId}/read`, { params: { path } }),
-  // [AUDIT-08] encoding 省略時は従来どおり utf-8 (後方互換)。
+  // EN: Write file contents; defaults to utf-8 on backend when encoding is omitted.
+  // JA: ファイル内容を書き込む（encoding 省略時は UTF-8 として保存）。
   write: (serverId: string, path: string, content: string, encoding?: string) =>
     api.post(`/files/${serverId}/write`, encoding ? { path, content, encoding } : { path, content }),
   delete: (serverId: string, path: string) => api.delete(`/files/${serverId}/delete`, { params: { path } }),
@@ -485,8 +485,8 @@ export const fileApi = {
     form.append('file', file)
     return api.post(`/files/${serverId}/upload`, form, { params: { path } })
   },
-  //  短命ダウンロードチケット方式。URL クエリに生のアクセストークンを
-  // 載せる旧 downloadUrl (?token=<JWT>) は廃止。
+  // EN: Issue short-lived one-time download tickets so raw JWTs never appear in download URLs.
+  // JA: 生の JWT を URL クエリへ露出させないための短命ワンタイムダウンロードチケットを発行する。
   requestDownloadTicket: async (serverId: string, path: string) => {
     const res = await api.post(`/files/${serverId}/download-ticket`, { path })
     return res.data as { ticket: string; expires_at: string }

@@ -125,12 +125,15 @@ async def exchange_oauth_callback(
     client_secret = (await oauth_client_store.get_secret(db, storage_type, client_id)) if db is not None else None
     if not client_secret:
         raise ValueError("i18n:api.oauth.client_secret_not_configured")
-    if state:
-        record = _OAUTH_STATES.pop(state, None)
-        if not record:
-            raise ValueError("invalid or expired state")
-        if record["type"] != storage_type:
-            raise ValueError("state/type mismatch")
+    if not state:
+        raise ValueError("state is required")
+    record = _OAUTH_STATES.pop(state, None)
+    if not record:
+        raise ValueError("invalid or expired state")
+    if record["type"] != storage_type:
+        raise ValueError("state/type mismatch")
+    if record.get("redirect_uri") != redirect_uri:
+        raise ValueError("redirect_uri mismatch")
 
     token_url: str
     data: dict[str, str]

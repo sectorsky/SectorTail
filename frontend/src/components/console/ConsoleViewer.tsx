@@ -28,6 +28,13 @@ const I18N_LINE_RE = /^(\[Sector-?Tail\])\s*\[i18n:([a-zA-Z0-9_.]+)((?:\?[^\]]*)
 function parseI18nLine(line: string): { prefix: string; key: string; params: Record<string, string> } | null {
   const m = line.match(I18N_LINE_RE)
   if (!m) return null
+  const safeDecode = (raw: string): string => {
+    try {
+      return decodeURIComponent(raw)
+    } catch {
+      return raw
+    }
+  }
   const params: Record<string, string> = {}
   const q = m[3] || ''
   if (q.startsWith('?')) {
@@ -35,7 +42,7 @@ function parseI18nLine(line: string): { prefix: string; key: string; params: Rec
       if (!pair) continue
       const eq = pair.indexOf('=')
       if (eq > 0) {
-        params[decodeURIComponent(pair.slice(0, eq))] = decodeURIComponent(pair.slice(eq + 1))
+        params[safeDecode(pair.slice(0, eq))] = safeDecode(pair.slice(eq + 1))
       }
     }
   }

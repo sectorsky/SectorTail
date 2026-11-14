@@ -10,6 +10,7 @@ import React, {
 } from 'react'
 import toast from 'react-hot-toast'
 import { getApiBase, resolveBuiltinMessage } from '@/lib/api'
+import { logger } from '@/lib/logger'
 
 import {
   LangData,
@@ -157,8 +158,9 @@ export function I18nProvider({ children }: { children: ReactNode }) {
         }
       }
     } catch (e) {
-      // 開発モードで Dev Overlay が発火しないよう console.warn に留める
-      console.warn("Could not fetch languages from backend, using default fallback list", e)
+      // EN: Warn cleanly via logger so fallback language list loads without triggering Next Dev Overlay.
+      // JA: 言語一覧取得失敗時はフォールバック一覧を使用し、開発オーバーレイ発火を防ぐため logger.warn に留める。
+      logger.warn('Could not fetch languages from backend, using default fallback list', e)
     }
     setAvailableLanguages(DEFAULT_LANGUAGES)
     return DEFAULT_LANGUAGES.map(l => l.code)
@@ -237,11 +239,10 @@ export function I18nProvider({ children }: { children: ReactNode }) {
                   ?? getNestedValue(englishData, key)
                   ?? getFallback(key)
     if (!value) {
-      // 再発防止: 未定義キー (翻訳結果がキー文字列と一致) を
-      // 開発ビルドでのみ console.warn で検出する。本番ビルドでは no-op であり、
-      // 既存表示への影響はない開発支援のみの変更。
-      if (process.env.NODE_ENV !== 'production' && typeof console !== 'undefined') {
-        console.warn(`[i18n] undefined key: ${key}`)
+      // EN: Log missing translation keys in development builds only to aid localization audits.
+      // JA: 未定義翻訳キーの検出を支援するため、開発ビルドに限定して warn ログへ出力する。
+      if (process.env.NODE_ENV !== 'production') {
+        logger.warn(`[i18n] undefined key: ${key}`)
       }
       return key
     }

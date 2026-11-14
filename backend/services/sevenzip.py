@@ -12,7 +12,7 @@ from typing import Iterable
 
 from core.platform_utils import is_termux
 
-from services.path_safety import validate_archive_members  #  Zip Slip 対策
+from services.path_safety import UnsafePathError, validate_archive_members
 
 
 class SevenZipUnavailable(RuntimeError):
@@ -27,8 +27,6 @@ def _command() -> str:
         executable = shutil.which(candidate)
         if executable:
             return executable
-    #  英語ハードコードを廃止し i18n キー形式に変更。
-    # フロントの extractErrorMessage() が表示言語に翻訳する。
     raise SevenZipUnavailable("i18n:backup.sevenzip_not_installed")
 
 
@@ -36,7 +34,6 @@ def _py7zr():
     try:
         import py7zr  # type: ignore
     except ImportError as exc:
-        #  英語ハードコードを廃止し i18n キー形式に変更。
         raise SevenZipUnavailable("i18n:backup.sevenzip_not_installed") from exc
     return py7zr
 
@@ -61,7 +58,7 @@ def create(archive_path: str, level: int, items: Iterable[tuple[str, str]]) -> N
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(source, destination)
             subprocess.run(
-                [command, "a", "-t7z", f"-mx={max(0, min(9, level))}", archive, "."],
+                [command, "a", "-t7z", f"-mx={max(0, min(9, level))}", "--", archive, "."],
                 cwd=staging,
                 check=True,
             )
@@ -78,7 +75,7 @@ def create(archive_path: str, level: int, items: Iterable[tuple[str, str]]) -> N
 
 def test(archive_path: str) -> bool:
     if is_termux():
-        return subprocess.run([_command(), "t", archive_path], check=False).returncode == 0
+        return subprocess.run([_command(), "t", "--", archive_path], check=False).returncode == 0
     with _py7zr().SevenZipFile(archive_path, mode="r") as archive:
         return archive.test() is None
 
@@ -92,7 +89,7 @@ def list_entries(archive_path: str) -> list[dict[str, object]]:
         with _py7zr().SevenZipFile(archive_path, mode="r") as archive:
             results: list[dict[str, object]] = []
             for info in archive.list():
-                name = (getattr(info, "filename", "") or "").replace("\\\\", "/")
+                name = (getattr(info, "filename", "") or "").replace("\\", "/")
                 if not name:
                     continue
                 results.append(
@@ -100,12 +97,13 @@ def list_entries(archive_path: str) -> list[dict[str, object]]:
                         "name": name,
                         "size": int(getattr(info, "uncompressed", 0) or 0),
                         "is_dir": bool(getattr(info, "is_directory", False)) or name.endswith("/"),
+                        "is_link": bool(getattr(info, "is_symlink", False)),
                     }
                 )
             return results
 
     result = subprocess.run(
-        [_command(), "l", "-slt", archive_path],
+        [_command(), "l", "-slt", "--", archive_path],
         check=True,
         text=True,
         stdout=subprocess.PIPE,
@@ -115,13 +113,15 @@ def list_entries(archive_path: str) -> list[dict[str, object]]:
     block: dict[str, str] = {}
     for line in result.stdout.splitlines() + [""]:
         if not line.strip():
-            name = block.get("Path", "").replace("\\\\", "/")
+            name = block.get("Path", "").replace("\\", "/")
             if name and block.get("Folder") != "+":
                 try:
                     size = int(block.get("Size", "0"))
                 except ValueError:
                     size = 0
-                entries.append({"name": name, "size": size, "is_dir": False})
+                attrs = (block.get("Attributes") or "").lower()
+                is_link = bool(block.get("Symbolic Link")) or attrs.startswith("l")
+                entries.append({"name": name, "size": size, "is_dir": False, "is_link": is_link})
             block = {}
             continue
         if " = " in line:
@@ -133,13 +133,21 @@ def list_entries(archive_path: str) -> list[dict[str, object]]:
 
 
 def extract(archive_path: str, destination: str, targets: list[str] | None = None) -> None:
-    #  Zip Slip 対策: 展開対象 (明示 targets または全メンバー) の相対パスが
-    # destination 配下に収まることを事前検証する (悪意あるアーカイブによる
-    # ディレクトリ外書き込みを防止)。OS 非依存 (pathlib ベース)。
-    member_names = [str(t) for t in targets] if targets else [str(e["name"]) for e in list_entries(archive_path)]
+    """
+    EN: Validate archive member paths and symlink absence before safely extracting into destination.
+    JA: 展開先ディレクトリ配下への経路安全性およびシンボリックリンク不在を検証したうえでアーカイブを安全に展開する。
+    """
+    entries = list_entries(archive_path)
+    if targets is None and any(bool(e.get("is_link")) for e in entries):
+        raise UnsafePathError("Unsafe symlink entry inside 7z archive")
+    if targets is not None:
+        link_names = {str(e["name"]) for e in entries if e.get("is_link")}
+        if any(t in link_names or t.startswith("-") or t.startswith("@") for t in targets):
+            raise UnsafePathError("Unsafe extraction target in 7z archive")
+    member_names = [str(t) for t in targets] if targets else [str(e["name"]) for e in entries]
     validate_archive_members(destination, member_names)
     if is_termux():
-        args = [_command(), "x", "-y", f"-o{destination}", archive_path]
+        args = [_command(), "x", "-y", f"-o{destination}", "--", archive_path]
         if targets:
             args.extend(targets)
         subprocess.run(args, check=True)

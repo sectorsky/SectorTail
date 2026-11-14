@@ -132,11 +132,8 @@ export default function CronFieldEditor({ fieldKey, spec, onChange }: Props) {
       {spec.mode === 'step' && (
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs text-gray-500">{t('scheduler.cron_mode.step_from')}</span>
-          {/*
-            [今回修正] 旧 `value={spec.start ?? lo} onChange={... Number(e.target.value)}`
-            から NumberDraftInput に置換し、空欄編集を一時的に許容する。
-            数値として解釈できたときだけ親 spec に反映する。
-          */}
+          {/* EN: Allow temporary empty draft text via `NumberDraftInput` and propagate only valid numeric values to `spec`.
+              JA: `NumberDraftInput` で編集中の一時空欄を許容し、数値確定時のみ親 `spec` へ反映する。 */}
           <NumberDraftInput
             value={spec.start}
             onChange={(n) => onChange({ ...spec, mode: 'step', start: n })}

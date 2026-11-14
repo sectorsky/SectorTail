@@ -86,7 +86,8 @@ function mergeWithDefaults(base: NormalizedProfileConfig, cfg: any): NormalizedP
     exclusive_group: execRaw.exclusive_group || '',
     max_runs_per_period: Number(execRaw.max_runs_per_period || 0),
     period_seconds: Number(execRaw.period_seconds || 0),
-    // require_user_approval は廃止 — require_confirmation に統合する
+    // EN: Map `require_user_approval` alias into unified `require_confirmation` flag.
+    // JA: `require_confirmation` へ統一された確認フラグを読み込む。
     require_confirmation:
       !!execRaw.require_confirmation || !!execRaw.require_user_approval,
     include_tags: Array.isArray(execRaw.include_tags) ? execRaw.include_tags : [],
@@ -126,7 +127,8 @@ function migrateLeafShape(node: any): any {
   let operator = node.operator || 'eq'
   let value = node.value
 
-  // host.net_anomaly / host.idle (※ idle は現在は廃止) — 旧 bool → event 型読み替え
+  // EN: Normalize `host.net_anomaly` boolean conditions into event-style `"occurred"` operators.
+  // JA: `host.net_anomaly` をイベント型の `occurred` 演算子として正規化する。
   if (category === 'host' && kind === 'net_anomaly') {
     operator = 'occurred'
     value = ''
@@ -136,10 +138,9 @@ function migrateLeafShape(node: any): any {
     kind = 'chunk_loads_per_sec'
   }
 
-  // UI から削除された条件は安全な代替条件 (host.cpu_percent ge 0) に読み替える。
-  // ※「常時 ge 0」のため事実上どんなホストでも True 評価になりかねないので、
-  //   代替後のリーフは negate=true を立てて、保存済みプロファイルが
-  //   削除された条件の意味で勝手に発火することを防ぐ (= 従来仕様の意図に近い停止状態)。
+  // EN: Map unsupported/obsolete condition kinds to a safe disabled leaf (`negate: true`) so persisted
+  //   profiles never evaluate an unknown condition as accidentally always-true.
+  // JA: 対象外の条件種別は誤発火防止のため常に評価が反転する安全プレースホルダー (`negate: true`) へ置き換える。
   if (isObsoleteCondition(category, kind)) {
     return {
       ...node,

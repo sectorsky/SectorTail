@@ -318,7 +318,7 @@ export default function UserPermissionPanel({
       role:        { key: 'users.effective_source_role',        cls: 'bg-blue-100 text-blue-700' },
       grant_allow: { key: 'users.effective_source_grant_allow', cls: 'bg-green-100 text-green-700' },
       grant_deny:  { key: 'users.effective_source_grant_deny',  cls: 'bg-red-100 text-red-700' },
-      // [今回追加] グループ由来の由来ラベル
+      // EN: Group-derived permission source labels. JA: グループ由来のソース表示ラベル。
       group_role:  { key: 'users.effective_source_group_role',        cls: 'bg-cyan-100 text-cyan-700' },
       group_grant_allow: { key: 'users.effective_source_group_grant_allow', cls: 'bg-teal-100 text-teal-700' },
       group_grant_deny:  { key: 'users.effective_source_group_grant_deny',  cls: 'bg-orange-100 text-orange-700' },

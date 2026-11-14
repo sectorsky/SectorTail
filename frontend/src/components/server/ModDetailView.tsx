@@ -45,10 +45,14 @@ export default function ModDetailView({
       )
     }
 
-    if (modDetails?.website_url) {
+    const safeWebsiteUrl =
+      modDetails?.website_url && /^https?:\/\//i.test(modDetails.website_url.trim())
+        ? modDetails.website_url.trim()
+        : null
+    if (safeWebsiteUrl) {
       return (
         <a
-          href={modDetails.website_url}
+          href={safeWebsiteUrl}
           target="_blank"
           rel="noreferrer noopener"
           className="btn-puffy p-2 text-rose-700 dark:text-rose-900 hover:opacity-90 rounded-xl transition-colors flex-shrink-0 ml-2 inline-flex items-center"

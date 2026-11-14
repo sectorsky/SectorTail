@@ -60,7 +60,8 @@ const ServerScopeEditor = forwardRef<ServerScopeEditorHandle, Props>(
     const isCreateMode = !targetId
     const [loading, setLoading] = useState(!isCreateMode)
     const [saving, setSaving] = useState(false)
-    // 作成モードの既定は「すべてのサーバー」(従来の既定動作と同一)。
+    // EN: Default to granting all servers when creating a new role.
+    // JA: 新規作成モードの初期値は「すべてのサーバー」を既定とする。
     const [allowAll, setAllowAll] = useState(isCreateMode ? true : false)
     const [selected, setSelected] = useState<Set<string>>(new Set())
     const [servers, setServers] = useState<MinecraftServer[]>([])

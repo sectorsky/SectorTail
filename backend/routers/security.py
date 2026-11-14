@@ -59,8 +59,8 @@ async def mfa_status(
         enabled=enabled,
         required=policy == "required" and not enabled,
         policy=policy,
-        # [今回追加] ログイン時の MFA 案内を表示しない選択の現在値
-        # (セキュリティ設定画面のチェックボックス表示用)。
+        # EN: Track user opt-out state for login MFA setup prompt reminders.
+        # JA: ログイン時 MFA セットアップ案内スキップ選択の現在値（設定画面チェックボックス用）。
         setup_dismissed=bool(getattr(current_user, "mfa_setup_dismissed", False)),
     )
 
@@ -214,7 +214,8 @@ async def reauth(
             request=request,
         )
         await db.commit()
-        # [今回追加] 再認証失敗は高危険イベントとして管理者へ通知
+        # EN: Report failed re-authentication attempts as high-risk security notifications to administrators.
+        # JA: 再認証失敗を高危険イベントとして管理者へセキュリティ通知する。
         from services import security_notification_service as secnotify
 
         await secnotify.notify_high_risk_operation(
@@ -284,14 +285,8 @@ async def list_my_sessions(
 
 
 # ────────────────────────────────────────────────────────────
-# [今回追加] 管理者向け: 全ユーザーのアクティブセッション管理 (8)
-#   ・管理者は全ユーザーのログイン中セッションを一覧表示できる (8.1)。
-#   ・表示情報: ユーザー名 / IP / 端末 / ブラウザ / OS / 現在セッションか /
-#     ログイン時刻 / 最終アクセス時刻 / 概算の国・地域 (8.2)。
-#   ・?user_id= でユーザー単位のフィルタリングが可能 (8.3)。
-#   ・任意のアクティブセッションを個別にログアウトできる (8.4)。
-#   ・管理者機能として提供するため、対象ユーザーの権限レベルによる
-#     制限は設けない (8.5)。
+# EN: Administrator endpoints for monitoring and revoking active sessions across all users.
+# JA: 全ユーザーのアクティブセッション一覧参照・強制失効を提供する管理者向け API 群。
 # ────────────────────────────────────────────────────────────
 def _session_base(s) -> dict:
     """

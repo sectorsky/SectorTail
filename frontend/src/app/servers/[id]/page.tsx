@@ -345,18 +345,16 @@ export default function ServerDetailPage() {
     }
   }
 
-  // 押下即ローディング + 楽観的ステータス遷移を導入。
-  //   従来は API 応答〜 loadServer 完了まで server.status が DB 値 (stopped 等) の
-  //   まま変化せず、起動ボタンが活性のまま見える問題があった。
-  //   実行前に actionLoading をセットし、status を starting / stopping へ楽観更新
-  //   することで、コンソール画面と同じ体感 (スピナー + ボタン無効化) に統一する。
-  //   エラー時のロールバックは直前の実ステータスへ復元し、
-  //   fn 実行前に保持した直前ポーリング結果 (実ステータス) へ復元する。
-  //   starting / stopping のまま残り得る場合でも強制終了ボタンが消えないようにするため。
+  // EN: Apply immediate loading spinner and optimistic `starting`/`stopping` state transitions;
+  //   on error, roll back to the prior polled status (`prevStatus`) so force-kill controls remain available.
+  // JA: 実行直後にローディング状態と楽観的ステータス (`starting`/`stopping`) へ遷移し、
+  //   失敗時は直前ステータス (`prevStatus`) に戻して強制終了ボタンが失われないようにする。
   const serverAction = async (fn: () => Promise<any>, message: string, kind: 'start' | 'stop' | 'restart') => {
-    // 楽観的遷移: start → starting、stop / restart → stopping
+    // EN: Optimistic target state: start -> starting, stop/restart -> stopping.
+    // JA: 楽観的遷移: start -> starting、stop/restart -> stopping。
     const optimisticStatus = kind === 'start' ? 'starting' : 'stopping'
-    // ロールバック用に遷移前の実ステータス (直近ポーリング値) を保持
+    // EN: Snapshot the current status for rollback on request failure.
+    // JA: 失敗時ロールバック用に遷移前ステータスを保持する。
     const prevStatus = server?.status ?? 'stopped'
     setActionLoading(kind)
     setServer((prev) => (prev ? { ...prev, status: optimisticStatus } : null))
@@ -369,8 +367,8 @@ export default function ServerDetailPage() {
       setTimeout(() => { loadServer(false); loadLiveStatus() }, 1500)
     } catch (error: any) {
       toast.error(extractErrorMessage(error, t('server_detail.action_error'), t))
-      // 'stopped' 固定ロールバックを廃止し、遷移前の実ステータスへ復元する。
-      //   (実態が starting/stopping のままの場合に強制終了ボタンが消えるのを防ぐ)
+      // EN: Restore the pre-action polled status instead of forcing `stopped`.
+      // JA: 遷移前の実ステータスへ復元する。
       setServer((prev) => (prev ? { ...prev, status: prevStatus } : null))
       loadLiveStatus()
     } finally {

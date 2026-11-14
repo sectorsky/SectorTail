@@ -93,8 +93,17 @@ class DiscordService:
     # ── Webhook 通知 ──────────────────────────────────────────────
 
     async def send_webhook(self, webhook_url: str, content: str = None, embed: dict = None):
-        """Webhook URLに通知を送信（Bot不要）"""
+        """
+        EN: Validate target webhook URL against SSRF rules and post notification payload without following redirects.
+        JA: SSRF ルールで送信先 Webhook URL を検証し、リダイレクトを追跡せずに通知ペイロードを送信する。
+        """
         if not webhook_url:
+            return
+        from services import webhook_guard
+
+        ok, reason = await webhook_guard.validate_webhook_url(webhook_url, resolve_dns=True)
+        if not ok:
+            logger.warning("Webhook blocked by SSRF guard: %s", reason)
             return
         payload: dict = {}
         if content:
@@ -102,7 +111,7 @@ class DiscordService:
         if embed:
             payload["embeds"] = [embed]
         try:
-            async with httpx.AsyncClient(timeout=10) as client:
+            async with httpx.AsyncClient(timeout=10, follow_redirects=False) as client:
                 resp = await client.post(webhook_url, json=payload)
                 if resp.status_code not in (200, 204):
                     logger.warning(f"Webhook returned {resp.status_code}: {resp.text}")

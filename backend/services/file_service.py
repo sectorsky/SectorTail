@@ -48,12 +48,8 @@ async def list_directory(base: str, rel_path: str = "") -> List[dict]:
     return items
 
 
-# [AUDIT-08] エディタのエンコーディング変換機能で受け付ける文字コードの許可リスト。
-# codecs.lookup で Python 標準のコーデック名に正規化してから照合するため、
-# "shift_jis" / "cp932" / "Shift-JIS" などの別名表記も受理できる。
-# 不明なコーデック名は ValueError を投げ、呼び出し側 (routers/files.py) が
-# i18n キー付きの 400 エラーに変換する。全て Python 標準ライブラリ由来のため
-# Windows / Ubuntu / Termux で同一に動作する。
+# EN: Allowlist of character encodings supported by editor transcoding helpers via standard-library codecs.
+# JA: エディタの文字コード変換で許可するエンコーディング許可リスト（OS 非依存の標準 codecs で正規化検証）。
 _ALLOWED_ENCODINGS = {
     "utf-8",
     "utf-8-sig",
@@ -97,7 +93,8 @@ async def read_file(base: str, rel_path: str, encoding: str = "utf-8") -> str:
 
 async def write_file(base: str, rel_path: str, content: str, encoding: str = "utf-8"):
     path = safe_path(base, rel_path)
-    # [AUDIT-08] 指定された文字コードで保存できるようになった (旧: utf-8 固定)。
+    # EN: Normalize and validate target character encoding before persisting content.
+    # JA: 指定文字コードを検証・正規化した上でファイル内容を書き込む。
     enc = _normalize_encoding(encoding)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     async with aiofiles.open(path, "w", encoding=enc) as f:

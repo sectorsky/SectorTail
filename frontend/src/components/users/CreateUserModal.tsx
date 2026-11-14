@@ -83,15 +83,15 @@ export default function CreateUserModal({ onClose, onCreated }: Props) {
         ...form, 
         permission_level: Number(form.permission_level) 
       }
-      // allowed_servers (ユーザー個別スコープ) は廃止。
-      // サーバーへのアクセスは割り当てたロールの「アクセス可能なサーバー」から導出される。
+      // EN: Server access scope is derived from assigned roles rather than per-user server lists.
+      // JA: サーバーへのアクセス権は割り当てロールの「アクセス可能なサーバー」から導出される。
       if (selectedRoleIds.size > 0) {
         payload.role_ids = Array.from(selectedRoleIds)
       }
       await userApi.create(payload)
       toast.success(t('users.create_success'))
-      // 作成直後のユーザー編集モーダルへの自動遷移は廃止。
-      // 従来通り一覧の再読み込み + このモーダルを閉じるだけにする。
+      // EN: Refresh user list and close modal upon creation.
+      // JA: 一覧を再読み込みして作成モーダルを閉じる。
       onCreated(); onClose()
     } catch (err: any) {
       toast.error(extractErrorMessage(err, t('users.create_error'), t))
@@ -164,7 +164,7 @@ export default function CreateUserModal({ onClose, onCreated }: Props) {
           ))}
           
           <div className="grid grid-cols-2 gap-3">
-            {/* [i18n] 旧「ロール」→「アカウント種別」。API 上は role のまま。 */}
+            {/* EN: Account type selector mapping to backend `role` field. JA: バックエンド `role` 値に対応するアカウント種別セレクター。 */}
             <div>
               <label className="block text-xs font-bold text-gray-500 mb-1">{t('users.account_type')}</label>
               <select value={form.role} onChange={e => setForm({ ...form, role: e.target.value })} className={inputCls}>
@@ -184,7 +184,7 @@ export default function CreateUserModal({ onClose, onCreated }: Props) {
             </div>
           </div>
 
-          {/* [i18n] 旧「割り当てられたロール」→「ロール」。 */}
+          {/* EN: Assigned roles selector section. JA: 割り当てロール選択セクション。 */}
           <div>
             <label className="block text-xs font-bold text-gray-500 mb-1">{t('users.roles_section_label')}</label>
             <UserRoleSelector
@@ -196,8 +196,8 @@ export default function CreateUserModal({ onClose, onCreated }: Props) {
             <p className="text-[11px] text-gray-400 mt-1 leading-tight">{t('users.roles_section_hint')}</p>
           </div>
 
-          {/* [仕様変更] 「アクセス可能サーバー」(ユーザー単位スコープ) の
-              選択項目は廃止。代わりにロール単位管理である旨の案内を表示する。 */}
+            {/* EN: Hint explaining that accessible server scopes are managed at the role level.
+                JA: サーバーへのアクセス範囲はロール単位で管理される旨の案内を表示する。 */}
           <p className="text-[11px] text-gray-400 leading-tight">{t('users.scope_managed_by_role_hint')}</p>
         </div>
         )}

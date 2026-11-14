@@ -5,7 +5,8 @@
 
 import { clsx, type ClassValue } from 'clsx'
 import { twMerge } from 'tailwind-merge'
-//  t 未指定時のフォールバック解決用 (日本語ハードコード廃止)。
+// EN: Built-in symmetric JA/EN fallback dictionaries when `t` is omitted outside hooks.
+// JA: `t` 未指定時に使用する内蔵 JA/EN 対称フォールバック辞書。
 import { BUILTIN_FALLBACK_JA, BUILTIN_FALLBACK_EN, type LangData } from '@/contexts/i18nFallbacks'
 
 export function cn(...inputs: ClassValue[]) {
@@ -33,9 +34,8 @@ export function formatUptime(
     if (hours > 0) return t('uptime.hours_mins',   { h: hours, m: mins })
     return t('uptime.mins', { m: mins })
   }
-  //  t 未渡し時の日本語ハードコード (「○日○時間」等) を廃止し、
-  // 内蔵フォールバック辞書 (i18nFallbacks の uptime.* キー、ja/en 対称) から
-  // localStorage / ブラウザ言語に応じて解決する。
+  // EN: Resolve localized unit templates via the built-in fallback dictionary when `t` is not provided.
+  // JA: `t` 未指定時は内蔵フォールバック辞書の `uptime.*` キーからロケール別に解決する。
   const fb = (key: string, params: Record<string, number>) =>
     builtinLookup(key, params) ?? key
   if (days  > 0) return fb('uptime.days_hours', { d: days, h: hours })
@@ -66,9 +66,8 @@ function builtinLookup(key: string, params: Record<string, string | number>): st
     params[k] !== undefined ? String(params[k]) : `{${k}}`)
 }
 
-// 'ja-JP' ハードコードを廃止。
-// 呼び出し側 (I18nContext の lang) から BCP47 ロケールを受け取れるよう
-// オプション引数 locale を追加した (省略時は従来挙動 'ja-JP' を維持し後方互換を確保)。
+// EN: Format an ISO timestamp using the configured timezone and BCP47 locale (`ja-JP` default).
+// JA: 指定タイムゾーンおよび BCP47 ロケール (既定 `ja-JP`) で ISO 日時をフォーマットする。
 export function formatDate(iso: string, timezone: string = 'Asia/Tokyo', locale: string = 'ja-JP'): string {
   if (!iso) return ''
   try {
@@ -213,11 +212,8 @@ export async function extractFetchError(
   }
 }
 
-// ハードコードされていた英語固定の SERVER_TYPE_LABELS を廃止した。
-// サーバー種別の表示名は i18n キー `server.type.*` (data/lang/ja_JP.json / en_US.json)
-// から取得する方式に統一し、一覧画面・詳細画面・作成/インポートモーダルの
-// すべてで同じラベル (ja: バニラ / en: Vanilla 等) が表示されるようにした。
-// 互換のため参照が残っていた場合に備えて検索済み: 現在どの画面からも参照されていない。
+// EN: Server type display names are resolved via `server.type.*` i18n keys (`data/lang/{ja_JP,en_US}.json`).
+// JA: サーバー種別の表示名は全画面共通で i18n キー `server.type.*` から解決する。
 
 export const SERVER_TYPE_COLORS: Record<string, string> = {
   vanilla:            'bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300',

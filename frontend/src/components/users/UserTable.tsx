@@ -54,9 +54,8 @@ export default function UserTable({ users, onEdit, onDelete, canUpdate = true, c
           <tr className="text-left text-xs font-bold text-gray-400 border-b border-pastel-blue/20 pb-2">
             <th className="pb-3 pl-2">{t('users.username')}</th>
             <th className="pb-3">{t('users.display_name')}</th>
-            {/* [i18n] 旧「ロール」→「アカウント種別」 */}
+            {/* EN: Account type and assigned roles columns. JA: アカウント種別とロール列。 */}
             <th className="pb-3">{t('users.account_type')}</th>
-            {/* [i18n] 旧「割り当てられたロール」→「ロール」 */}
             <th className="pb-3">{t('users.roles_section_label')}</th>
             <th className="pb-3">{t('users.status')}</th>
             <th className="pb-3">{t('users.permission_level')}</th>
@@ -76,7 +75,7 @@ export default function UserTable({ users, onEdit, onDelete, canUpdate = true, c
                 <td className="py-3 pl-2 font-bold text-gray-700 dark:text-white">{u.username}</td>
                 <td className="py-3 text-gray-500 dark:text-gray-400">{u.display_name || '-'}</td>
                 <td className="py-3">
-                  {/* [i18n] アカウント種別バッジ */}
+                  {/* EN: Account type badge. JA: アカウント種別バッジ。 */}
                   <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${u.role === 'admin' ? 'bg-purple-100 text-purple-700' : 'bg-blue-100 text-blue-700'}`}>
                     {u.role === 'admin' ? t('users.account_type_admin') : t('users.account_type_user')}
                   </span>

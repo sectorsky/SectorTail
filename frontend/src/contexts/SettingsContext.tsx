@@ -61,9 +61,8 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     const token = getToken()
     if (!token) return
     try {
-      //  生 fetch を廃止し axios クライアント (settingsApi) に統一。
-      // これにより  のスラッシュ自動除去と  の 401 インターセプタ
-      // (セッション切れ時の正規ログアウト遷移) の保護対象になる。
+      // EN: Fetch via the axios client (`settingsApi`) so URL normalization and 401 interceptors apply consistently.
+      // JA: スラッシュ正規化と 401 インターセプタを統一適用するため `settingsApi` 経由で取得する。
       const res = await settingsApi.get()
       setSettings(prev => ({ ...prev, ...res.data }))
     } catch {}
@@ -80,10 +79,8 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
 
   // SSR 時は固定値を返してハイドレーションエラーを防ぐ
   const timezone = mounted ? settings.timezone : 'Asia/Tokyo'
-  // [今回修正] lang.replace('_', '-') は最初の 1 個しか置換しないため
-  // zh_Hant_TW のような 3 セグメントコードで不正タグとなり、
-  // Intl.DateTimeFormat が RangeError → フォーマット連動が無効化されていた。
-  // langToBcp47() で全区切りを正規化し、不正値は 'ja-JP' に倒す。
+  // EN: Normalize locale tags (including 3-part tags like `zh_Hant_TW`) via `langToBcp47()` to prevent `Intl.DateTimeFormat` RangeError.
+  // JA: `zh_Hant_TW` 等の 3 セグメント言語コードでも `Intl.DateTimeFormat` が失敗しないよう `langToBcp47()` で BCP47 タグへ正規化する。
   const locale   = langToBcp47(mounted ? settings.language : 'ja_JP')
 
   const formatDateTZ = useCallback((

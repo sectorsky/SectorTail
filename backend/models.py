@@ -37,19 +37,20 @@ class User(Base):
     display_name: Mapped[str] = mapped_column(String(64), default="")
     role: Mapped[str] = mapped_column(String(16), default="user")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
-    # EN: Legacy user-level server scope; access control is centralized on RoleServerScope.
-    # JA: 従来のユーザー個別サーバースコープ（アクセス制御は RoleServerScope に一元化）。
+    # EN: Deprecated user-level server scope storage; access control is enforced via RoleServerScope.
+    # JA: ユーザー個別サーバースコープ列（アクセス制御は RoleServerScope に一元化）。
     allowed_servers: Mapped[str] = mapped_column(Text, default="*")
     language_preference: Mapped[str] = mapped_column(String(16), default="", server_default="")
-    # [既存] 権限レベル。1..100 の整数で、小さいほど強い権限。
-    # admin (role==\"admin\") はこの数値より上位の特権として扱う (user_service.effective_rank)。
+    # EN: Permission rank (1..100, lower value grants higher authority; admin overrides rank order).
+    # JA: 権限レベル（1〜100 の整数で小さいほど強い権限。admin ロールは最上位特権として評価）。
     permission_level: Mapped[int] = mapped_column(Integer, default=100, server_default="100")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-    # [既存] 更新日時。ユーザー管理画面の一覧・詳細で表示する。
+    # EN: Last profile update timestamp displayed in user management tables.
+    # JA: ユーザー管理画面の一覧・詳細で表示する更新日時。
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
     last_login: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    # [既存] セッション失効基準時刻。これより前に発行 (iat) された JWT は
-    # get_current_user で拒否される。disabled 化 / パスワード変更時に更新する。
+    # EN: Session invalidation cutoff timestamp; JWTs issued before this time are rejected cleanly.
+    # JA: セッション失効基準時刻。これより前の iat を持つ JWT は get_current_user で拒否する。
     token_invalid_before: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # EN: Two-factor authentication (TOTP) encrypted secret and enabled flag.
     # JA: 二要素認証（TOTP）の暗号化シークレットおよび有効フラグ。

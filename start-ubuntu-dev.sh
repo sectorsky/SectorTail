@@ -29,7 +29,7 @@ if command -v tmux >/dev/null; then
   tmux new-session -d -s sectortail-frontend "cd '$PWD/frontend' && SECTOR_TAIL_NEXT_LOG_FILE='$NEXT_LOG_FILE' NODE_ENV=development npm run dev"
   echo "Started tmux sessions sectortail-backend and sectortail-frontend (Next.js log: $NEXT_LOG_FILE)."
 else
-  nohup uvicorn backend.main:app --reload --host "$HOST" --port "$PORT" > /tmp/sectortail-backend.log 2>&1 & echo $! > /tmp/sectortail-backend.pid
-  ( cd frontend && SECTOR_TAIL_NEXT_LOG_REDIRECTED=1 SECTOR_TAIL_NEXT_LOG_FILE="$NEXT_LOG_FILE" nohup npm run dev >> "$NEXT_LOG_FILE" 2>&1 & echo $! > /tmp/sectortail-frontend.pid )
-  echo "tmux is not installed; services started with nohup (Next.js log: $NEXT_LOG_FILE)."
+  nohup uvicorn backend.main:app --reload --host "$HOST" --port "$PORT" > "$NEXT_LOG_DIR/backend.log" 2>&1 & echo $! > "$NEXT_LOG_DIR/backend.pid"
+  ( cd frontend && SECTOR_TAIL_NEXT_LOG_REDIRECTED=1 SECTOR_TAIL_NEXT_LOG_FILE="$NEXT_LOG_FILE" nohup npm run dev >> "$NEXT_LOG_FILE" 2>&1 & echo $! > "$NEXT_LOG_DIR/frontend.pid" )
+  echo "tmux is not installed; services started with nohup (logs: $NEXT_LOG_DIR)."
 fi

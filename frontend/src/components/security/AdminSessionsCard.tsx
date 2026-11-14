@@ -116,7 +116,7 @@ export default function AdminSessionsCard() {
       </div>
       <p className="mb-4 text-xs text-gray-500 dark:text-gray-400">{t('sessions.admin_desc')}</p>
 
-      {/* [今回追加] ユーザー単位フィルタ (8.3) */}
+      {/* EN: Per-user session filter dropdown. JA: ユーザー単位でのセッション絞り込みフィルタ。 */}
       <div className="mb-3">
         <select value={userFilter} onChange={(e) => setUserFilter(e.target.value)} className={selectCls}>
           <option value="">{t('sessions.filter_all_users')}</option>
@@ -154,9 +154,8 @@ export default function AdminSessionsCard() {
                     </span>
                   )}
                 </div>
-                {/* [今回追加] 端末 / OS / ブラウザ / IP / 概算地域 / ログイン・最終アクセス時刻 (8.2)
-                    端末情報 (User-Agent 由来) も長大になりうるため、
-                    折り返しで他項目を圧迫しないよう横スクロール可能な独立行に分離する。 */}
+                {/* EN: Device, OS, and browser metadata displayed on its own scrollable row to avoid wrapping congestion.
+                    JA: User-Agent 由来の端末・OS・ブラウザ情報を横スクロール可能な独立行として表示する。 */}
                 <div className="mt-0.5 overflow-x-auto whitespace-nowrap text-[11px] text-gray-400">
                   {[s.device_info, s.os_info, s.browser_info].filter(Boolean).join(' / ') || s.user_agent || t('common.unknown')}
                 </div>

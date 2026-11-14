@@ -24,19 +24,22 @@ export default function MfaSetupCard() {
   const [busy, setBusy] = useState(false)
   const [disableOpen, setDisableOpen] = useState(false)
   const [password, setPassword] = useState('')
-  // [今回追加] 「次回から表示しない」の再設定用 (セキュリティ設定画面)。
+  // EN: Busy state for toggling the login MFA reminder dismissal preference.
+  // JA: ログイン時 MFA 案内非表示設定の更新中フラグ。
   const [dismissBusy, setDismissBusy] = useState(false)
 
   if (!user) return null
   const enabled = !!user.mfa_enabled
-  // required は「運用区分が必須かつ未設定」(旧: 未設定の admin)。
+  // EN: `required` indicates the enforced policy still requires MFA enrollment.
+  // JA: `required` は運用区分が必須かつ未設定の状態を表す。
   const required = !!user.mfa_required
   const policy = user.mfa_policy || 'optional'
-  // [今回追加] ログイン時の MFA 案内を表示しない選択の現在値。
+  // EN: Current preference for hiding the login MFA enrollment banner.
+  // JA: ログイン時 MFA 案内の非表示設定の現在値。
   const dismissed = !!user.mfa_setup_dismissed
 
-  // [今回追加] 「次回から表示しない」の設定 / 解除 (セキュリティ設定画面)。
-  // ログイン画面のチェックで非表示にした案内をここから再度表示できる。
+  // EN: Toggle the login MFA reminder dismissal preference from Security Settings.
+  // JA: セキュリティ設定画面からログイン時 MFA 案内の表示・非表示を切り替える。
   const toggleDismissed = async (next: boolean) => {
     if (dismissBusy) return
     setDismissBusy(true)
@@ -123,13 +126,13 @@ export default function MfaSetupCard() {
         </span>
       </div>
       <p className="mb-2 text-xs text-gray-500 dark:text-gray-400">{t('mfa.desc')}</p>
-      {/* [今回追加] 運用区分 (必須 / 任意 / 不要) の表示 */}
+      {/* EN: Display active MFA enforcement policy. JA: MFA 運用区分 (必須 / 任意 / 不要) を表示する。 */}
       <p className="mb-4 text-[11px] font-bold text-gray-400">
         {t('mfa.policy')}: {t(`mfa.policy_${policy}`)}
       </p>
 
-      {/* [今回追加] ログイン時の MFA 案内の再表示制御。
-          ログイン画面の「次回から表示しない」をここから解除 (再表示) できる。 */}
+      {/* EN: Allow re-enabling the login MFA setup prompt if dismissed on login.
+          JA: ログイン時に非表示にした MFA 案内をここから再設定できる。 */}
       <label className="mb-4 flex cursor-pointer items-center gap-2 rounded-xl border border-pastel-blue/30 px-3 py-2 text-xs font-bold text-gray-500 hover:bg-pastel-blue/10 dark:border-dream-border dark:text-gray-300">
         <input
           type="checkbox"
@@ -142,8 +145,8 @@ export default function MfaSetupCard() {
       </label>
       <p className="mb-4 -mt-3 text-[11px] text-gray-400">{t('mfa.setup_dismissed_hint')}</p>
 
-      {/* [今回追加] 運用区分「必須」かつ未設定: セルフセットアップは不可。
-          ログイン時の強制フローで登録する旨を案内する。 */}
+      {/* EN: When policy is required and unenrolled, enrollment uses the mandatory login flow.
+          JA: 運用区分が「必須」で未設定の場合はログイン時の強制フローから登録する。 */}
       {!enabled && policy === 'required' && (
         <p className="text-xs font-bold text-amber-500">{t('mfa.required_login_notice')}</p>
       )}
@@ -162,7 +165,7 @@ export default function MfaSetupCard() {
       {!enabled && setup && (
         <form onSubmit={confirm} className="space-y-4">
           <div className="space-y-2 rounded-2xl bg-pastel-blue/10 p-4 dark:bg-dream-surface">
-            {/* [今回追加] ② セットアップキー (手動入力) に加えて QR コードを表示する */}
+            {/* EN: Display QR code alongside the manual setup secret. JA: 手動入力キーに加えて QR コードを表示する。 */}
             <p className="text-xs font-bold text-gray-500 dark:text-gray-300">{t('mfa.setup_qr_label')}</p>
             <div className="flex justify-center py-1">
               <QrCode value={setup.uri} />
@@ -210,7 +213,7 @@ export default function MfaSetupCard() {
         </form>
       )}
 
-      {/* [今回追加] 運用区分「必須」はセルフ無効化不可 (5.2) */}
+      {/* EN: Self-disabling MFA is disallowed under the `required` policy. JA: 運用区分が「必須」の場合は自己無効化を許可しない。 */}
       {enabled && policy === 'required' && (
         <p className="text-xs font-bold text-amber-500">{t('mfa.policy_required_cannot_disable')}</p>
       )}

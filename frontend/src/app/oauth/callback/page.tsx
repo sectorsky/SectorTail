@@ -9,7 +9,8 @@ import { Suspense, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { useI18n } from '@/contexts/I18nContext'
 
-// 修正 (問題): ポップアップ -> 親 のフォールバック共有チャネル。
+// EN: Shared localStorage fallback channel transferring OAuth callback payloads from popup to parent window.
+// JA: ポップアップから親ウィンドウへ OAuth コールバック結果を受け渡すためのフォールバック共有チャネルキー。
 const OAUTH_RESULT_BRIDGE_KEY = 'sector-tail:oauth-result-bridge'
 
 function OAuthCallbackInner() {
@@ -56,10 +57,8 @@ function OAuthCallbackInner() {
     }
     tryPost()
 
-    // 2) 修正 (問題):
-    //    フォールバックとして localStorage にも書く。
-    //    親側 BackupStorageTargetsEditor が `storage` イベントで拾える。
-    //    存在は OAUTH_RESULT_BRIDGE_KEY、消費後は親が削除する。
+    // EN: Persist payload to localStorage fallback so BackupStorageTargetsEditor retrieves it via storage events.
+    // JA: フォールバックとして localStorage へも書き込み、親側 BackupStorageTargetsEditor の storage イベントで回収させる。
     try {
       window.localStorage.setItem(
         OAUTH_RESULT_BRIDGE_KEY,

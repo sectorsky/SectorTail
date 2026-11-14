@@ -301,7 +301,8 @@ async def create_group(
     for rid in dict.fromkeys(payload.role_ids or []):
         db.add(GroupRole(group_id=group.id, role_id=rid))
 
-    # [今回追加] 初期メンバーはグループ由来の権限を得るためセッション失効
+    # EN: Revoke initial members' active sessions so newly inherited group permissions take effect immediately.
+    # JA: 初期メンバーへ付与されたグループ由来の権限を即座に反映するため既存セッションを失効させる。
     affected = await _revoke_member_sessions(db, payload.member_ids)
     _audit(db, current_user, "group.create", group.name, request)
     await db.commit()
@@ -348,7 +349,8 @@ async def delete_group(
     current_user: Annotated[User, Depends(require_permission("group.delete"))],
 ):
     group = await _get_group_or_404(db, group_id)
-    # [今回追加] 削除前にメンバーのセッションを失効させる (権限喪失の即時反映)
+    # EN: Revoke members' sessions before deletion so dropped group permissions apply immediately.
+    # JA: 削除時の権限喪失を即時反映するため対象メンバーのセッションを事前に失効させる。
     affected = await _revoke_member_sessions(db, [m.user_id for m in group.member_links])
     group_name = group.name
     _audit(db, current_user, "group.delete", group_name, request)
@@ -383,7 +385,8 @@ async def set_group_members(
         if uid not in current_by_user:
             db.add(GroupMember(group_id=group.id, user_id=uid))
 
-    # [今回追加] メンバー変更は旧・新双方のメンバーの権限に影響するため双方を失効
+    # EN: Membership edits affect permissions for both added and removed users, so revoke all impacted sessions.
+    # JA: 追加・離脱双方のユーザー権限に影響するため旧・新全対象メンバーのセッションを失効させる。
     affected = await _revoke_member_sessions(
         db,
         list(new_ids) + list(current_by_user.keys()),
@@ -409,7 +412,8 @@ async def set_group_roles(
 ):
     group = await _get_group_or_404(db, group_id)
     await _validate_role_ids(db, payload.role_ids)
-    # [今回追加] 委任制約: 付与可能ロールの制限 + 自分が持たない権限を付与不可
+    # EN: Enforce delegation bounds so non-admin actors cannot assign roles or permissions they lack.
+    # JA: 委任ルール制約として、自身が保持・委任許可されていないロールの付与を禁止する。
     ok, key = await deleg.validate_role_assignment(db, current_user, payload.role_ids)
     if not ok:
         raise _err(403, key)
@@ -424,7 +428,8 @@ async def set_group_roles(
         if rid not in current_by_role:
             db.add(GroupRole(group_id=group.id, role_id=rid))
 
-    # [今回追加] グループへのロール付与変更は全メンバーの権限に影響する
+    # EN: Role assignments affect all current group members, requiring session revocation.
+    # JA: ロール付与変更は全メンバーの権限に影響するため対象全員のセッションを失効させる。
     affected = await _revoke_member_sessions(db, [m.user_id for m in group.member_links])
     _audit(db, current_user, "group.roles.update", group.name, request)
     await db.commit()
@@ -472,7 +477,8 @@ async def upsert_group_permission_grant(
         ).scalar_one_or_none()
         if srv is None:
             raise _err(400, "groups.error_unknown_server")
-    # [今回追加] 委任制約
+    # EN: Validate delegation policy constraints before granting permission.
+    # JA: 個別権限付与前に委任制約を検証する。
     ok, key = await deleg.validate_permission_grant(
         db,
         current_user,
@@ -491,7 +497,8 @@ async def upsert_group_permission_grant(
         payload.expires_at,
         payload.reason,
     )
-    # [今回追加] グループ個別権限の付与 / 更新は全メンバーの権限に影響する
+    # EN: Revoke sessions of all group members whenever group grants change.
+    # JA: グループ個別権限の付与・更新は全メンバーの有効権限に影響するためセッションを失効させる。
     affected = await _revoke_member_sessions(db, [m.user_id for m in group.member_links])
     _audit(db, current_user, "group.permission_grant.upsert", f"{group.name}:{payload.permission_key}", request)
     await db.commit()
@@ -525,7 +532,8 @@ async def delete_group_permission_grant(
     ).scalar_one_or_none()
     if grant is None:
         raise _err(404, "groups.error_grant_not_found")
-    # [今回追加] グループ個別権限の剥奪は全メンバーの権限に影響する
+    # EN: Revoke sessions of all group members when removing a permission grant.
+    # JA: グループ個別権限の剥奪に伴い影響メンバー全員のセッションを失効させる。
     affected = await _revoke_member_sessions(db, [m.user_id for m in group.member_links])
     _audit(db, current_user, "group.permission_grant.delete", group.name, request)
     await db.delete(grant)

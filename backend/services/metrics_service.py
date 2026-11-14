@@ -42,8 +42,8 @@ DEFAULT_MAX_CONCURRENCY = 4  # metrics_max_concurrency
 DEFAULT_SAMPLE_TIMEOUT_SECONDS = 5  # metrics_sample_timeout_seconds
 DEFAULT_RETRY_MAX = 1  # metrics_retry_max (初回 + 最大1回の再試行)
 DEFAULT_RETRY_BACKOFF_MS = 500  # metrics_retry_backoff_ms (指数バックオフ基数)
-# [今回追加] ワールド指標 (entity list / ディスク走査) は負荷軽減のため
-# N 周回に 1 回だけ実行する (既定 6 = 10 秒間隔なら約 1 分毎)。
+# EN: Throttle heavy world telemetry (entity listing / disk scan) to run once every N collection cycles.
+# JA: 負荷抑制のためエンティティ走査・ディスク集計などの重いワールド指標を N 周回に 1 回へ間引く既定間隔。
 DEFAULT_WORLD_PROBE_EVERY = 6  # metrics_world_probe_interval_samples
 
 
@@ -134,7 +134,8 @@ class MetricsCollector:
     def __init__(self):
         self._running = False
         self._task = None
-        # [今回追加] サーバーごとのワールド指標間引きカウンタ
+        # EN: Per-server cycle counters controlling world probe throttling interval.
+        # JA: サーバー単位のワールド指標取得間引きカウンタ。
         self._world_counters: dict = {}
 
     async def start(self):
@@ -229,7 +230,8 @@ class MetricsCollector:
         tick_lag_ms = None
         tps_status = TPS_NOT_MEASURED
         error_code = None
-        # [今回追加] ホスト / ワールド指標 (既定は全て NULL + not_measured)
+        # EN: Default unset host/world telemetry fields until respective probes complete.
+        # JA: ホスト/ワールド指標の既定値（未計測時 NULL / not_measured）。
         host = None
         entity_count = None
         world_size_mb = None

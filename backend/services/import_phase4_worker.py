@@ -22,10 +22,10 @@ from sqlalchemy import select
 
 from services import import_session_service as svc
 from services import server_properties
-from services.backup_state import get_lock  # REQ-019: 既存の共通排他機構 (backup_runtime と同一)
+from services.backup_state import get_lock
 from services.import_engine import archives, flatten, minecraft_detect, os_fixups
 from services.java_manager import get_required_java
-from services.notification_service import NotificationService  # [今回追加: Part 05] REQ-022
+from services.notification_service import NotificationService
 from services.task_manager import TaskManager
 
 logger = logging.getLogger(__name__)
@@ -48,7 +48,8 @@ class _Phase4Aborted(Exception):
 
 
 # ──────────────────────────────────────────────
-# [今回追加: インポート刷新 Part 05] 通知センター統合 (REQ-022 / §H-7)
+# EN: Notification Center dispatch helpers for import completion and failure events.
+# JA: インポート完了・失敗時の通知センター配信ヘルパー。
 # ──────────────────────────────────────────────
 
 
@@ -233,9 +234,8 @@ async def run_import_phase4(task_id: str, session_id: str) -> None:
             await svc.audit_import(db, owner, "import.fail", session, f"code={code}")
             await svc.release_port_reservation(db, session)
             await db.commit()
-            # [今回追加: インポート刷新 Part 05] 失敗の通知センター統合 (REQ-022)。
-            # 通知の失敗で本体の失敗処理を壊さないよう捕捉し、警告ログを残す
-            # (握りつぶしではなく記録して継続)。
+            # EN: Notify failure to notification center cleanly without disrupting core failure rollback.
+            # JA: 通知配送失敗によってインポート失敗状態確定処理が中断されないよう例外を捕捉・記録して続行する。
             try:
                 await _notify_import_failed(db, session, code, i18n_key, params)
             except Exception:  # noqa: BLE001
@@ -476,9 +476,8 @@ async def run_import_phase4(task_id: str, session_id: str) -> None:
             async with get_lock(server.id):
                 pass
 
-            # [今回追加: インポート刷新 Part 05] 完了の通知センター統合 (REQ-022)。
-            # 通知の失敗で完了済みの登録結果を巻き戻さないよう捕捉し、
-            # 警告ログを残す (握りつぶしではなく記録して継続)。
+            # EN: Deliver completion notification without reverting already persisted server registration on transient errors.
+            # JA: 通知配送の一時的な失敗で登録済みサーバー確定処理を巻き戻さないよう例外を捕捉して記録する。
             try:
                 await _notify_import_completed(db, session, server, config)
             except Exception:  # noqa: BLE001

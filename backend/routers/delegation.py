@@ -192,12 +192,14 @@ async def create_rule(
     )
     db.add(rule)
     await db.flush()
-    # [今回追加] 委任の作成は委任先の権限増加のためセッション失効
+    # EN: Revoke delegatee's active sessions immediately upon granting new delegation authority.
+    # JA: 委任ルール作成時に委任先ユーザーのセッションを即時失効させ新規権限を反映する。
     await session_registry.revoke_all_sessions(db, delegatee.id)
     _audit(db, current_user, "delegation.create", f"{current_user.username}->{delegatee.username}", request)
     await db.commit()
     await db.refresh(rule)
-    # [今回追加] 委任の作成は高危険操作として管理者へ通知 + 委任先へ権限変更通知
+    # EN: Emit high-risk admin alert and notify delegatee of updated permissions.
+    # JA: 高危険操作として管理者へ通知し、委任先へ権限変更を通知する。
     await secnotify.notify_high_risk_operation(
         actor=current_user.username,
         action="delegation.create",
@@ -285,7 +287,8 @@ async def update_rule(
         await _validate_rule_references(db, [], [], servers)
         rule.allowed_server_ids = deleg.SERVER_ALL if "*" in servers else json.dumps(servers)
 
-    # [今回追加] 委任内容の変更は委任先の権限に影響するためセッション失効
+    # EN: Revoke delegatee's active sessions whenever delegation scope rules are modified.
+    # JA: 委任内容の変更は委任先の有効権限に影響するため対象セッションを失効させる。
     await session_registry.revoke_all_sessions(db, rule.delegatee_id)
     _audit(db, current_user, "delegation.update", f"{current_user.username}->{rule.delegatee_id}", request)
     await db.commit()
@@ -317,7 +320,8 @@ async def delete_rule(
     JA: 委任ルールを削除し、対象の委任先ユーザーのセッションを失効させる。
     """
     rule = await _get_rule_or_404(db, rule_id)
-    # [今回追加] 委任の削除は委任先の権限喪失のためセッション失効 + 通知
+    # EN: Revoke delegatee's sessions when deleting delegation rule so stripped authority ends immediately.
+    # JA: 委任削除に伴う権限剥奪を即時有効化するため対象セッションを失効させる。
     await session_registry.revoke_all_sessions(db, rule.delegatee_id)
     delegatee_id = rule.delegatee_id
     _audit(db, current_user, "delegation.delete", rule.id, request)

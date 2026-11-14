@@ -88,8 +88,8 @@ function emptyTarget(index: number): BackupStorageTarget {
   }
 }
 
-// 修正 (不具合 ①):
-//   localStorage ブリッジの共通キー。 oauth/callback ページと同一の値。
+// EN: Shared localStorage fallback channel key synchronized with oauth/callback page.
+// JA: oauth/callback ページと共有する localStorage ブリッジキー。
 const OAUTH_RESULT_BRIDGE_KEY = 'sector-tail:oauth-result-bridge'
 
 function waitForOAuthMessage(
@@ -119,7 +119,7 @@ function waitForOAuthMessage(
         return
       }
       if (typeof data?.code !== 'string' || !data.code) return
-      if (expectedState && data.state && data.state !== expectedState) return
+      if (expectedState && data.state !== expectedState) return
       settled = true
       cleanup()
       resolve({ code: data.code, state: data.state || expectedState })
@@ -131,9 +131,8 @@ function waitForOAuthMessage(
       if (data.source !== 'sector-tail-oauth') return
       accept(data)
     }
-    // 修正 (不具合 ①):
-    //   postMessage が何らかの理由で届かなかった場合のフォールバック。
-    //   oauth/callback ページが localStorage へ書いた結果を定期ポーリング + storage イベントで拾う。
+    // EN: Fallback listener consuming OAuth callback bridge payloads from localStorage when postMessage is unavailable.
+    // JA: postMessage が届かない場合でも oauth/callback が書き込んだ localStorage 結果をポーリングと storage イベントで回収する。
     const consumeBridge = () => {
       try {
         const raw = window.localStorage.getItem(OAUTH_RESULT_BRIDGE_KEY)
@@ -146,7 +145,7 @@ function waitForOAuthMessage(
           window.localStorage.removeItem(OAUTH_RESULT_BRIDGE_KEY)
           return
         }
-        if (expectedState && data.state && data.state !== expectedState) return
+        if (expectedState && data.state !== expectedState) return
         window.localStorage.removeItem(OAUTH_RESULT_BRIDGE_KEY)
         accept(data)
       } catch {
@@ -159,9 +158,8 @@ function waitForOAuthMessage(
     }
     const popupTimer = window.setInterval(() => {
       if (popup && popup.closed && !settled) {
-        // 修正 (不具合 ①):
-        //   popup が閉じたときも、先に localStorage bridge を一度試してから
-        //   reject する。
+        // EN: Inspect the localStorage bridge once before treating popup closure as user cancellation.
+        // JA: ポップアップ閉鎖時はキャンセル扱いとする前に localStorage ブリッジ結果の有無を 1 回確認する。
         consumeBridge()
         if (settled) return
         settled = true
@@ -316,8 +314,8 @@ export default function BackupStorageTargetsEditor({
       toast.error(t('backup.destination.oauthClientIdRequired'))
       return
     }
-    // 修正 (不具合 ⑥): OAuth に飛ぶ前に、編集途中フォームを sessionStorage へ退避。
-    //   ポップアップが阻止された場合や同一ウィンドウ遷移になった場合の保険。
+    // EN: Persist unsaved form draft before launching OAuth popup in case popup blockers force same-tab redirect.
+    // JA: ポップアップブロックや同一タブ遷移時に備え、OAuth 開始前に編集中フォームを退避する。
     try {
       onPersistDraftBeforeOAuth?.()
     } catch {
@@ -392,9 +390,8 @@ export default function BackupStorageTargetsEditor({
         },
         credsPatch,
       )
-      // 修正 (不具合 ①):
-      //   OAuth ログイン完了を親モーダルに通知する。
-      //   親は backdrop close を一時的にガードし、さらに draft を再退避する。
+      // EN: Notify parent modal on OAuth completion so backdrop clicks are guarded and draft state is updated.
+      // JA: OAuth 完了を親モーダルへ通知し、保護ガード有効化とドラフト再保存を行う。
       try {
         onOAuthCompleted?.()
       } catch {
@@ -487,8 +484,8 @@ export default function BackupStorageTargetsEditor({
         const hint = t(hintKey)
         const cannotBrowse = !canBrowseDestination(target.storage_type, creds, target)
         const oauth = isOAuthType(target.storage_type)
-        // 修正 (不具合 ①): refresh ボタンの可視判定はマスクされた refresh_token も考慮しない
-        //   (refresh は実値要求なので)。ただし「保存済み」表示自体は metadata で出す。
+        // EN: Require an unmasked refresh_token for token refresh button visibility while metadata tracks saved state.
+        // JA: リフレッシュ操作可否は未マスクの実 refresh_token の有無で判定する。
         const hasRefreshToken = isSecretPresent(creds.refresh_token) && creds.refresh_token !== SECRET_MASK
         const showActionRow = target.storage_type !== 'local'
         return (
@@ -719,15 +716,15 @@ export default function BackupStorageTargetsEditor({
           credentials={parseCredentials(browserFor)}
           initialPath={browserFor.remote_path || browserFor.root_path_or_id || ''}
           title={`${storageTypeLabel(browserFor.storage_type)} — ${t('backup.destination.browserTitle')}`}
-          // 修正 (不具合 ① / ②): 保存済みプロファイル所属ターゲットなら DB credentials 経由で
-          //   ブラウズする (browseSaved)。これにより `Authorization: Bearer ••••••••` 由来の
-          //   ASCII codec エラーを回避し、表示パスもサーバー側で組み立てられる。
+          // EN: Browse saved profile targets via DB-stored credentials (browseSaved) so masked secrets avoid client exposure.
+          // JA: 保存済みターゲットではサーバー保持資格情報経由 (browseSaved) でブラウズし、マスク済みシークレットの送信を回避する。
           serverId={serverId}
           profileId={profileId || undefined}
           targetId={browserFor.id}
           target={browserFor}
           onConfirm={(path, displayPath) => {
-            // 修正 (不具合 ②): displayPath を root_display_path として保存。
+            // EN: Persist human-readable displayPath alongside backend root path identifier.
+            // JA: バックエンド識別子と合わせて表示用ルートパス (root_display_path) を保存する。
             applyTargetPatch(browserFor.id, {
               remote_path: path,
               root_path_or_id: path,

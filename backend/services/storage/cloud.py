@@ -249,13 +249,9 @@ class DriveStorageAdapter(BaseStorageAdapter):
     @staticmethod
     def _normalize_parent(value: str | None, credentials: dict[str, Any]) -> str:
         """
-        修正: UI / 設定から来る parent 文字列 (例: "root", "My Drive", "")
-               を Drive API で受け付ける正規化された folder id に変換する。
-
-        追加修正 (今回): folder ID として不正 (日本語やスペースを含む) 値が
-               設定に混入していた場合、httpx が URL エンコード時に
-               'ascii' codec エラーを起こしてしまうため、
-               unsafe な値は "root" にフォールバックする。
+        EN: Normalize Drive parent reference (e.g. "root", "My Drive", or ID) and fall back to "root" when invalid.
+        JA: UI や設定から渡される親フォルダ参照文字列（"root" / "My Drive" / ID）を正規化し、
+            URL エンコード不適合な値が混入している場合は安全のため "root" へフォールバックする。
         """
         candidate = (value or credentials.get("folder_id") or "").strip()
         if candidate.lower() in _DRIVE_ROOT_ALIASES:
@@ -328,10 +324,9 @@ class DriveStorageAdapter(BaseStorageAdapter):
 
     async def refresh_auth(self) -> dict[str, Any]:
         """
-        修正 (今回):
-          - Google Drive の refresh レスポンスで refresh_token が省略されるケースが多いため、
-            返されたときだけ self.credentials["refresh_token"] を上書きする (空で潰さない)。
-          - トークン交換の詳細エラーもシークレット表示を避けてログする。
+        EN: Refresh Google Drive OAuth access token while preserving existing refresh_token if omitted in response.
+        JA: Google Drive OAuth アクセストークンを更新する。レスポンスに refresh_token が含まれない場合も
+            既存の refresh_token を保持し、エラーログへ機密値を含めない。
         """
         refresh = self.credentials.get("refresh_token")
         client_id = self.credentials.get("client_id")

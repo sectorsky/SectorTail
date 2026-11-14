@@ -284,6 +284,20 @@ def _validate_safe_download_url(url: str) -> str:
     return cleaned
 
 
+async def _check_redirect_safety(response: httpx.Response) -> None:
+    """
+    EN: Validate HTTP redirect target URLs before following to prevent open-redirect SSRF into internal networks.
+    JA: 内部ネットワークへのオープンリダイレクト経由の SSRF を防止するため、リダイレクト先 URL を事前に検証する。
+    """
+    if response.is_redirect:
+        location = response.headers.get("location")
+        if location:
+            from urllib.parse import urljoin
+
+            target = urljoin(str(response.url), location)
+            _validate_safe_download_url(target)
+
+
 def _create_api_client(timeout: float = 20.0) -> httpx.AsyncClient:
     """
     EN: Create standard asynchronous HTTP client for external distribution API queries.
@@ -293,6 +307,7 @@ def _create_api_client(timeout: float = 20.0) -> httpx.AsyncClient:
         timeout=timeout,
         follow_redirects=True,
         headers=dict(DEFAULT_API_HEADERS),
+        event_hooks={"response": [_check_redirect_safety]},
     )
 
 
@@ -2012,6 +2027,7 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
             timeout=httpx.Timeout(300.0, connect=30.0),
             follow_redirects=True,
             headers={"User-Agent": BROWSER_DOWNLOAD_USER_AGENT},
+            event_hooks={"response": [_check_redirect_safety]},
         ) as client:
             if server_type in (
                 "paper",
@@ -2630,8 +2646,8 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                             installer = part.split("=", 1)[1]
                     return loader, installer
 
-                # 専用カラム (fabric_loader_version / fabric_installer_version) を優先し、
-                # 無ければ旧バージョン後方互換として jvm_args から後読みする。
+                # EN: Prefer dedicated columns (`fabric_loader_version` / `fabric_installer_version`), falling back to `jvm_args` metadata.
+                # JA: 専用カラム (fabric_loader_version / fabric_installer_version) を優先し、未設定時は jvm_args から読み取る。
                 fabric_loader_ver = getattr(server, "fabric_loader_version", "") or ""
                 fabric_installer_ver = getattr(server, "fabric_installer_version", "") or ""
                 if not fabric_loader_ver or not fabric_installer_ver:
@@ -2736,13 +2752,9 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                 )
 
             elif server_type == "bedrock":
-                # [今回追加] Termux (Android) 対応:
-                #   公式 Bedrock Dedicated Server は x86_64 / glibc 前提の Linux バイナリ
-                #   のみ配布されており、ARM + bionic libc の Termux では実行できない。
-                #   ダウンロードだけ通して後で起動失敗、という UX を避けるため、
-                #   ここで早期に明確なエラーを返す。
+                # EN: Bedrock Dedicated Server Linux binaries require x86_64 glibc; reject cleanly on Termux/bionic.
+                # JA: 公式 Bedrock Dedicated Server は x86_64 glibc 前提であり、ARM + bionic の Termux では実行不可のため早期拒否する。
                 if is_termux():
-                    # ハードコード日本語を廃止し i18n キー形式へ置換。
                     raise ValueError(_i18n_message("api.servers.bedrock_not_supported_termux"))
                 is_win = platform.system().lower() == "windows"
 
@@ -2758,6 +2770,12 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                     bedrock_manual_url=_manual_url,
                     client=client,
                 )
+                if _manual_url:
+                    from services.webhook_guard import validate_webhook_url
+
+                    ok, reason = await validate_webhook_url(dl_url, resolve_dns=True)
+                    if not ok:
+                        raise InvalidDownloadRequestError(f"Unsafe manual Bedrock download URL: {reason}")
                 _m = re.search(r"bedrock-server-([\d.]+)\.zip", dl_url)
                 bedrock_version = _m.group(1) if _m else ("manual" if _manual_url else "")
                 if _manual_url:
@@ -2781,37 +2799,91 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                     sub_label_key="tasks.phase_downloading",
                 )
                 reporter = _ProgressReporter(task.id, detail=dl_url)
-                async with client.stream("GET", dl_url) as r:
-                    r.raise_for_status()
-                    total = int(r.headers.get("content-length", 0))
-                    downloaded = 0
+                if _manual_url:
+                    from urllib.parse import urljoin
+
+                    from services.webhook_guard import validate_webhook_url
+
+                    current_url = dl_url
                     chunks_list = []
-                    async for chunk in r.aiter_bytes(65536):
-                        chunks_list.append(chunk)
-                        downloaded += len(chunk)
-                        if total > 0:
-                            ratio = downloaded / total
-                            # Bedrock はアーカイブ展開処理が残るため DL 側は 5〜80% に留める
-                            pct = max(5, int(5 + ratio * 75))
-                            reporter.emit(pct)
-                            await _notify_progress(
-                                pct,
-                                "servers.server_setup_downloading",
-                                server=server.display_name or server.name or "",
-                                type=server_type,
-                                version=bedrock_version,
-                                sub_progress=max(1, int(ratio * 100)),
-                                sub_label_key="tasks.phase_downloading",
-                            )
-                resp_content = b"".join(chunks_list)
-                reporter.emit(80, force=True)
+                    downloaded = 0
+                    resp_headers = {}
+                    final_url = current_url
+                    for _hop in range(6):
+                        async with client.stream("GET", current_url, follow_redirects=False) as r:
+                            if r.is_redirect and r.headers.get("location"):
+                                next_url = urljoin(str(r.url), r.headers["location"])
+                                _validate_safe_download_url(next_url)
+                                ok, reason = await validate_webhook_url(next_url, resolve_dns=True)
+                                if not ok:
+                                    raise InvalidDownloadRequestError(f"Unsafe redirect target: {reason}")
+                                current_url = next_url
+                                continue
+                            r.raise_for_status()
+                            total = int(r.headers.get("content-length", 0))
+                            resp_headers = r.headers
+                            final_url = str(r.url)
+                            async for chunk in r.aiter_bytes(65536):
+                                chunks_list.append(chunk)
+                                downloaded += len(chunk)
+                                if total > 0:
+                                    ratio = downloaded / total
+                                    pct = max(5, int(5 + ratio * 75))
+                                    reporter.emit(pct)
+                                    await _notify_progress(
+                                        pct,
+                                        "servers.server_setup_downloading",
+                                        server=server.display_name or server.name or "",
+                                        type=server_type,
+                                        version=bedrock_version,
+                                        sub_progress=max(1, int(ratio * 100)),
+                                        sub_label_key="tasks.phase_downloading",
+                                    )
+                            break
+                    else:
+                        raise InvalidDownloadRequestError("Too many redirects for manual Bedrock URL")
+                    resp_content = b"".join(chunks_list)
+                    reporter.emit(80, force=True)
 
-                class _FakeResp:
-                    content = resp_content
-                    headers = r.headers
-                    url = r.url
+                    class _ManualResp:
+                        content = resp_content
+                        headers = resp_headers
+                        url = final_url
 
-                resp = _FakeResp()
+                    resp = _ManualResp()
+                else:
+                    async with client.stream("GET", dl_url) as r:
+                        r.raise_for_status()
+                        total = int(r.headers.get("content-length", 0))
+                        downloaded = 0
+                        chunks_list = []
+                        async for chunk in r.aiter_bytes(65536):
+                            chunks_list.append(chunk)
+                            downloaded += len(chunk)
+                            if total > 0:
+                                ratio = downloaded / total
+                                # EN: Retain headroom above 80% for archive extraction phases.
+                                # JA: アーカイブ展開処理が残るためダウンロード進捗は 5〜80% の範囲で報告する。
+                                pct = max(5, int(5 + ratio * 75))
+                                reporter.emit(pct)
+                                await _notify_progress(
+                                    pct,
+                                    "servers.server_setup_downloading",
+                                    server=server.display_name or server.name or "",
+                                    type=server_type,
+                                    version=bedrock_version,
+                                    sub_progress=max(1, int(ratio * 100)),
+                                    sub_label_key="tasks.phase_downloading",
+                                )
+                    resp_content = b"".join(chunks_list)
+                    reporter.emit(80, force=True)
+
+                    class _FakeResp:
+                        content = resp_content
+                        headers = r.headers
+                        url = r.url
+
+                    resp = _FakeResp()
 
                 if not bedrock_version:
                     for src in [str(resp.url), resp.headers.get("content-disposition", "")]:

@@ -23,7 +23,8 @@ export function useServerPageTitle(serverId: string, pageTitleKey: string) {
         setServerName(res.data?.display_name || res.data?.name || '')
       })
       .catch(() => {
-        // 取得失敗時はページ名のみ表示 (従来動作と同等)
+        // EN: Display only the page title when server details cannot be loaded.
+        // JA: サーバー名取得失敗時はページ名のみを表示する。
       })
     return () => { cancelled = true }
   }, [serverId])
@@ -32,8 +33,8 @@ export function useServerPageTitle(serverId: string, pageTitleKey: string) {
     ? t('common.server_page_title', { server: serverName, page: t(pageTitleKey) })
     : t(pageTitleKey)
 
-  // [今回追加] document.title を選択言語のタイトルに同期する。
-  // PWA 実行時のタスクスイッチャー / ブラウザタブに反映される。
+  // EN: Synchronize `document.title` with the selected language and restore on unmount.
+  // JA: `document.title` を選択言語に同期する (PWA タスクスイッチャー・ブラウザタブ表示用)。
   useEffect(() => {
     if (!title) return
     const pattern = t('pwa.page_title')

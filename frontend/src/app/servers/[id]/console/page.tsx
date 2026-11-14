@@ -281,7 +281,9 @@ export default function ConsolePage() {
   }, [connect])
   // connect ↔ tryReconnectWs ↔ enterHttpFallback の相互参照を
   // TDZ (一時的デッドゾーン) なしで解決するため ref 経由で公開する。
-  tryReconnectWsRef.current = tryReconnectWs
+  useEffect(() => {
+    tryReconnectWsRef.current = tryReconnectWs
+  }, [tryReconnectWs])
 
   const pollStatus = useCallback(async () => {
     if (unmountedRef.current) return

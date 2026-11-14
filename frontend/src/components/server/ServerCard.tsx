@@ -36,17 +36,15 @@ const STATUS_COLORS: Record<string, string> = {
   lost:     'bg-purple-100 text-purple-600 dark:bg-purple-900/30 dark:text-purple-400',
 }
 
-// サーバーアイコン描画は lib/serverIcon.ts の
-// SERVER_TYPE_ICONS に移設した (詳細画面・ファイル管理画面と共通利用するため)。
+// EN: Shared server icon assets live in `lib/serverIcon.ts` (`SERVER_TYPE_ICONS`) for reuse across card, detail, and file views.
+// JA: サーバーアイコン描画定義は詳細・ファイル管理画面と共有するため `lib/serverIcon.ts` (`SERVER_TYPE_ICONS`) に集約している。
 
 export default function ServerCard({ server, onRefresh, onDelete }: Props) {
   const { t } = useI18n()
   const { tasks } = useTaskPoller()
-  // [今回追加] サーバーライフサイクル / 削除権限に基づくボタン表示制御。
-  //   バックエンドの require_server_permission が最終防御であり、
-  //   ここでの制御は UI 上の見た目 (非表示) のみを担う。
-  // サーバー依存権限は hasServerPermission (対象サーバー単位評価) で判定し、
-  //   ロール由来の全許可より個別 deny (例: サーバー1 のみ起動拒否) を優先させる。
+  // EN: Hide action controls on the UI unless the user holds the corresponding server-scoped permission
+  //   (backend `require_server_permission` enforces the authoritative boundary).
+  // JA: 対象サーバー単位の操作権限に応じてボタンの表示を制御する (最終認可はバックエンドの require_server_permission で検証)。
   const { hasServerPermission } = useAuth()
   const canStart = hasServerPermission(PERM.LIFECYCLE_START, server.id)
   const canStop = hasServerPermission(PERM.LIFECYCLE_STOP, server.id)
@@ -152,9 +150,8 @@ export default function ServerCard({ server, onRefresh, onDelete }: Props) {
     >
       <Link href={`/servers/${server.id}`} className="block">
         <div className="flex items-start gap-4">
-          {/* アイコン描画を ServerIcon に統一。
-              server-icon.png が存在すればそれを優先し、無い場合はエディション別
-              SVG (従来の TYPE_ICONS と同じ見た目) を表示する。 */}
+          {/* EN: Render `ServerIcon`, preferring `server-icon.png` over edition-specific fallback vectors.
+              JA: `ServerIcon` で `server-icon.png` (未設定時はエディション別 SVG) を描画する。 */}
           <ServerIcon server={server} size={56} className="rounded-2xl" />
 
           <div className="flex-1 min-w-0">
@@ -185,10 +182,8 @@ export default function ServerCard({ server, onRefresh, onDelete }: Props) {
               </div>
             )}
 
-            {/* ハードコードされていた日本語フォールバック
-                ('ディレクトリが見つかりません') を廃止。
-                servers.ghost_warning は ja_JP / en_US 両辞書に登録済みのため、
-                t() のみで両言語に対応できる。 */}
+            {/* EN: Display localized lost-directory warning from i18n dictionaries.
+                JA: ディレクトリ喪失警告を i18n キー (`servers.ghost_warning`) で表示する。 */}
             {server.status === 'lost' && (
               <p className="mt-1 text-xs text-purple-500 font-semibold">⚠️ {t('servers.ghost_warning')}</p>
             )}
@@ -208,8 +203,8 @@ export default function ServerCard({ server, onRefresh, onDelete }: Props) {
       </Link>
 
       <div className="flex items-center gap-2 mt-4 flex-wrap">
-        {/* [今回追加] 起動ボタンは server.lifecycle.start 権限保持時のみ表示。
-            権限が無い場合はボタン自体を描画しない (無効化ではなく非表示)。 */}
+        {/* EN: Show the start button only when `server.lifecycle.start` is granted for this server.
+            JA: `server.lifecycle.start` 権限を持つ場合のみ起動ボタンを表示する。 */}
         {(server.status === 'stopped' || server.status === 'crashed') && !isInstalling && canStart ? (
           <button
             type="button"
@@ -299,9 +294,8 @@ export default function ServerCard({ server, onRefresh, onDelete }: Props) {
         )}
 
         <div className="ml-auto flex gap-1">
-          {/* [今回追加] 削除ボタン (server.delete 権限保持時のみ表示)。
-              従来は onDelete が渡されていてもカード上に導線が無かったため、
-              権限制御と合わせて削除ボタンを追加する。 */}
+          {/* EN: Show delete action only when `server.delete` is granted and `onDelete` handler is provided.
+              JA: `server.delete` 権限があり `onDelete` ハンドラが指定されている場合のみ削除ボタンを表示する。 */}
           {canDelete && onDelete && (
             <button
               onClick={(e) => { e.preventDefault(); onDelete() }}

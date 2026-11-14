@@ -18,6 +18,14 @@ import { useServerModTasks } from '@/hooks/useServerModTasks'
 
 export type { InstalledMod, UpdateInfo }
 
+function buildModAuthHeaders(extra?: Record<string, string>): Record<string, string> {
+  const token = Cookies.get('token')
+  return {
+    ...(extra || {}),
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  }
+}
+
 export function useServerMods(serverId: string, canRead: boolean, canWrite: boolean, canDelete: boolean) {
   const router = useRouter()
   const { t } = useI18n()
@@ -52,9 +60,9 @@ export function useServerMods(serverId: string, canRead: boolean, canWrite: bool
   }, [server?.status])
 
   const postModJson = useCallback(async (path: string, body: unknown) => {
-    const res = await fetch(`${getApiBase()}/api/servers/${serverId}${path}`, {
+    const res = await fetch(`${getApiBase()}/api/servers/${encodeURIComponent(serverId)}${path}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${Cookies.get('token')}` },
+      headers: buildModAuthHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(body),
     })
     if (!res.ok) throw await extractFetchError(res, t('common.error'), t)
@@ -65,8 +73,8 @@ export function useServerMods(serverId: string, canRead: boolean, canWrite: bool
     if (!canRead || !serverId) return
     try {
       setLoading(true)
-      const res = await fetch(`${getApiBase()}/api/servers/${serverId}/mods`, {
-        headers: { Authorization: `Bearer ${Cookies.get('token')}` },
+      const res = await fetch(`${getApiBase()}/api/servers/${encodeURIComponent(serverId)}/mods`, {
+        headers: buildModAuthHeaders(),
       })
       if (!res.ok) throw await extractFetchError(res, t('common.error'), t)
       const data = await res.json()
@@ -129,8 +137,8 @@ export function useServerMods(serverId: string, canRead: boolean, canWrite: bool
         formData.append('file', file)
         setUploadProgress(0)
         setUploadFilename(files.length > 1 ? `[${i + 1}/${files.length}] ${file.name}` : file.name)
-        await axios.post(`${getApiBase()}/api/servers/${serverId}/mods/upload`, formData, {
-          headers: { Authorization: `Bearer ${Cookies.get('token')}` },
+        await axios.post(`${getApiBase()}/api/servers/${encodeURIComponent(serverId)}/mods/upload`, formData, {
+          headers: buildModAuthHeaders(),
           onUploadProgress: (p) => p.total && setUploadProgress(Math.round((p.loaded * 100) / p.total)),
         })
         count++
@@ -245,9 +253,12 @@ export function useServerMods(serverId: string, canRead: boolean, canWrite: bool
 
   const openConfig = async (filename: string) => {
     try {
-      const res = await fetch(`${getApiBase()}/api/servers/${serverId}/mods/config_candidates?filename=${encodeURIComponent(filename)}`, {
-        headers: { Authorization: `Bearer ${Cookies.get('token')}` },
-      })
+      const res = await fetch(
+        `${getApiBase()}/api/servers/${encodeURIComponent(serverId)}/mods/config_candidates?filename=${encodeURIComponent(filename)}`,
+        {
+          headers: buildModAuthHeaders(),
+        }
+      )
       if (!res.ok) throw await extractFetchError(res, t('common.error'), t)
       const data = await res.json()
       const candidates: string[] = data.candidates || []

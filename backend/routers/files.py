@@ -229,9 +229,13 @@ async def upload_file(
     """
     await _check_file_perm(db, current_user, server_id, "server.file.write")
     base = await _get_server_dir(server_id, db)
+    raw_name = (file.filename or "").replace("\\", "/").lstrip("/").strip()
+    if not raw_name or "\x00" in raw_name:
+        raise HTTPException(400, detail="i18n:api.files.invalid_path")
+    rel_target = os.path.join(path, raw_name) if path else raw_name
     # EN: Webkit directory uploads preserve relative paths in filename.
     # JA: ディレクトリ構造アップロード時は filename に相対パスが含まれるため safe_path で結合する。
-    safe = file_service.safe_path(base, os.path.join(path, file.filename))
+    safe = file_service.safe_path(base, rel_target)
     os.makedirs(os.path.dirname(safe), exist_ok=True)
     # EN: Stream file chunks directly to disk to prevent RAM exhaustion on large transfers.
     # JA: 大容量ファイル転送時のメモリ枯渇を防止するため、チャンク単位でディスクへストリーム書き込みを行う。

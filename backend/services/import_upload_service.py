@@ -76,7 +76,8 @@ _folder_semaphore = _folder_lock
 
 
 # ──────────────────────────────────────────────
-# エラー組み立て (import protocol specification の安定コード形式。Part 02 の _err を再利用)
+# EN: Structured error response factory wrapping shared import error helper.
+# JA: 共通インポートプロトコル形式エラーレスポンス生成ヘルパー。
 # ──────────────────────────────────────────────
 
 
@@ -231,7 +232,8 @@ def _manifest_entries(session: ImportSession, config: dict[str, Any]) -> dict[st
 
 
 # ──────────────────────────────────────────────
-# Part 03 公開関数 (§H-3 契約)
+# EN: Upload chunk and folder file ingestion handlers.
+# JA: チャンクおよびフォルダアップロード受信ハンドラー群。
 # ──────────────────────────────────────────────
 
 

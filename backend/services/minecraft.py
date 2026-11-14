@@ -796,8 +796,8 @@ class BedrockProcess(MinecraftProcess):
         )
 
     def _get_executable(self) -> str:
-        # サーバー単位の起動ファイル名 (launch_file) が指定されていれば優先使用。
-        # 未指定時は OS 既定の実行ファイル名 (従来挙動) を使う。
+        # EN: Resolve Bedrock executable path using configured launch_file or OS default filename.
+        # JA: サーバー単位の launch_file を優先し、未指定時は OS 既定の実行ファイルパスを使用する。
         custom = (self.launch_file or "").strip()
         if custom:
             return os.path.join(self.server_dir, custom)
@@ -825,7 +825,8 @@ class BedrockProcess(MinecraftProcess):
         #   ここで明示的に起動を拒否し、理由をコンソールへ通知する。
         if is_termux():
             logger.error(f"Server {self.server_id}: Bedrock Dedicated Server is not supported on Termux")
-            # ハードコード日本語を廃止し i18n キーで配信する。
+            # EN: Broadcast localized console notice explaining Termux platform restriction.
+            # JA: i18n キー形式のメッセージで Termux プラットフォーム制約をコンソールへ通知する。
             await self._broadcast(_i18n_msg("console.bedrock_not_supported_termux"))
             self.status = "crashed"
             return False

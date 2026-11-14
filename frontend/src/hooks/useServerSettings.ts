@@ -29,7 +29,9 @@ import { MinecraftServer } from '@/types'
 export function useServerSettings(serverId: string) {
   const { t } = useI18n()
   const tRef = useRef(t)
-  tRef.current = t
+  useEffect(() => {
+    tRef.current = t
+  }, [t])
 
   const router = useRouter()
   const pathname = usePathname()

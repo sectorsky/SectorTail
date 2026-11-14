@@ -88,17 +88,12 @@ function maskPlaceholder(credentials: Record<string, any>, key: string, savedLab
 }
 
 /**
- * 修正 (不具合 ②):
- *   `RootPathField` は ID ベース保存先 (Google Drive 等) のとき
- *   `rootDisplayPath` を優先して表示するように変更。
- *   ID は補助表示として小さく出し、編集はフォルダ選択モーダル経由に絞る。
- *
- *   - Google Drive のように ID が来る保存先:
- *     - 大きい欄: rootDisplayPath (例: "My Drive / backups / server1")
- *     - 小さい欄: t('backup.destination.rootIdHint', { id }) で folder ID
- *     - 入力は readonly。
- *   - パスベース保存先 (S3 / FTP / SMB / Local 等):
- *     - 従来どおり `remotePath` を編集できるテキストフィールド。
+ * EN: Root path input field. For ID-based targets (e.g. Google Drive), prioritizes displaying
+ *   `rootDisplayPath` (with folder ID hint) as readonly so changes go through the folder browser modal.
+ *   For path-based targets (S3, FTP, SMB, Local), provides an editable text field for `remotePath`.
+ * JA: 保存先ルートパス入力欄。Google Drive 等の ID ベース保存先では `rootDisplayPath` を優先表示
+ *   (フォルダ ID は補助表示) の読み取り専用とし、フォルダ選択モーダル経由で変更させる。
+ *   S3 / FTP / SMB / Local 等のパスベース保存先では `remotePath` を直接編集できるテキスト入力欄を表示する。
  */
 function RootPathField({
   storageType,

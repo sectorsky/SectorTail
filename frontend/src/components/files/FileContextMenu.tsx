@@ -168,8 +168,8 @@ export default function FileContextMenu({ state, onClose, onAction, canPaste, ca
           exit={{ scale: 0.9, opacity: 0 }}
           transition={{ type: 'spring', damping: 25, stiffness: 400 }}
           style={style}
-          // 大量項目でも viewport 内に収まるよう max-h と overflow-y-auto を付与。
-          // 幅は従来の w-56 を維持。
+          // EN: Constrain height and enable vertical scroll for long menus while preserving the w-56 width.
+          // JA: 大量項目でもビューポート内に収まるよう最大高さと縦スクロールを設定しつつ w-56 幅を維持する。
           className="absolute w-56 max-h-[85vh] overflow-y-auto bg-white/90 dark:bg-dream-surface/90 backdrop-blur-md rounded-2xl shadow-puffy border border-pastel-blue/30 dark:border-dream-border p-2 flex flex-col gap-1"
         >
           <div className="px-3 py-2 border-b border-gray-100 dark:border-dream-border mb-1">

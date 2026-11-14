@@ -22,6 +22,7 @@ import AppLayout from '@/components/layout/AppLayout'
 import { useI18n } from '@/contexts/I18nContext'
 import { useServerPageTitle } from '@/hooks/useServerPageTitle'
 import { backupApi } from '@/lib/api'
+import { logger } from '@/lib/logger'
 import { extractErrorMessage } from '@/lib/utils'
 import { Backup, BackupProfile } from '@/types'
 import { useBackupHistory, useResolveProfileName } from '@/hooks/useBackupHistory'
@@ -135,8 +136,7 @@ export default function BackupPage() {
         return
       }
     } catch (err) {
-       
-      console.warn('[backup] enrich existence before restore failed', err)
+      logger.warn('[backup] enrich existence before restore failed', err)
     }
     setRestoreTarget(backup)
   }, [serverId])

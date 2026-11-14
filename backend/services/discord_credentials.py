@@ -108,6 +108,16 @@ async def get_credential(
     return res.scalar_one_or_none()
 
 
+async def _validate_webhook_secret_if_needed(kind: str, secret_plain: Optional[str]) -> None:
+    if kind != "webhook" or not secret_plain or not secret_plain.strip():
+        return
+    from services import webhook_guard
+
+    ok, reason = await webhook_guard.validate_webhook_url(secret_plain, resolve_dns=True)
+    if not ok:
+        raise ValueError(f"invalid_webhook_url:{reason}")
+
+
 async def create_credential(
     db: AsyncSession,
     *,
@@ -127,6 +137,7 @@ async def create_credential(
     _validate_basic(name=name, kind=kind, scope=scope, server_id=server_id)
     if not secret_plain or not secret_plain.strip():
         raise ValueError("secret_value_required")
+    await _validate_webhook_secret_if_needed(kind, secret_plain)
     cred = DiscordCredentialSet(
         name=name.strip(),
         kind=kind,
@@ -169,6 +180,7 @@ async def update_credential(
     if is_enabled is not None:
         cred.is_enabled = bool(is_enabled)
     if secret_plain is not None and secret_plain != "":
+        await _validate_webhook_secret_if_needed(cred.kind, secret_plain)
         cred.secret_value = encrypt_str(secret_plain)
     cred.updated_at = _now()
     await db.commit()
@@ -205,6 +217,7 @@ async def inherit_from(
     )
     if not new_secret_plain or not new_secret_plain.strip():
         raise ValueError("new_secret_value_required")
+    await _validate_webhook_secret_if_needed(source.kind, new_secret_plain)
     new_scope = (scope or source.scope).strip()
     if new_scope not in _SCOPES:
         raise ValueError("scope_invalid")

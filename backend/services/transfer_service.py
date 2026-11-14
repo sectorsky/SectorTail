@@ -302,9 +302,8 @@ async def execute_transfer_job(
                     item_ok = False
                     item_error = str(exc)
 
-        # [AUDIT-02] このアイテムで実際にコピー成功した転送元ファイルの一覧。
-        # move 時の削除はこのリストだけを対象にする (skip で除外された
-        # ファイルは含まれないため、転送元に正しく残る)。
+        # EN: Source file paths verified as successfully copied for this item; move mode removes only these paths.
+        # JA: 本アイテムでコピー成功を確認した転送元ファイルパス一覧。移動モード時もこのリストのみを削除対象とする。
         copied_src_files: list[str] = []
         if item_ok:
             for src_file, dst_file, size in plan["files"]:

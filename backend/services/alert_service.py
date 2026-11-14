@@ -682,7 +682,9 @@ async def _update_alert_server_status(server_id: str, status: str) -> None:
         from sqlalchemy import select
 
         async with AsyncSessionLocal() as session:
-            srv = (await session.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))).scalar_one_or_none()
+            srv = (
+                await session.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
+            ).scalar_one_or_none()
             if srv is not None:
                 srv.status = status
                 await session.commit()

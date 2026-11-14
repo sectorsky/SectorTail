@@ -15,7 +15,7 @@ import os
 import shutil
 import tempfile
 from datetime import datetime, timezone
-from typing import Annotated, Any
+from typing import Annotated, Any, Optional
 
 from core.config import settings
 from core.dependencies import DbSession
@@ -64,8 +64,8 @@ _SECRET_KEYS = {
     "app_secret",
 }
 
-# 修正 (不具合 ②):
-#   内部識別子はロケール非依存の固定キー `__other__` を採用する。
+# EN: Locale-independent canonical identifier reserved for ungrouped backups.
+# JA: 未所属バックアップグループ向けのロケール非依存固定内部キー。
 OTHER_PROFILE_KEY = "__other__"
 LEGACY_OTHER_PROFILE_NAMES = ("その他", "Other", "Otros", "其他", "기타")
 
@@ -264,6 +264,39 @@ async def list_profiles(
     return [_profile_to_ui_dict(p) for p in profiles]
 
 
+def _enforce_admin_command_tasks(current_user: User, data: dict[str, Any]) -> None:
+    """
+    EN: Restrict shell command backup hooks to administrators to prevent host command injection.
+    JA: ホスト上での任意コマンド実行を防止するため、シェルコマンド型フックの設定を管理者のみに制限する。
+    """
+    if getattr(current_user, "role", "user") == "admin":
+        return
+    from services.backup_runtime import parse_tasks
+
+    for field in ("pre_tasks", "post_tasks"):
+        for task in parse_tasks(data.get(field)):
+            if task.get("type") == "command":
+                raise HTTPException(403, detail="i18n:api.scheduler.script_admin_only")
+
+
+def _safe_upload_filename(raw_name: Optional[str]) -> str:
+    """
+    EN: Validate uploaded filename rejecting directory components, traversal tokens, and control characters.
+    JA: アップロードされたファイル名からディレクトリ要素・トラバーサル・制御文字を排除して検証する。
+    """
+    from services.path_safety import UnsafePathError, resolve_within
+
+    cleaned = (raw_name or "").replace("\\", "/").strip()
+    base = os.path.basename(cleaned).strip()
+    if not base or base in (".", "..") or "\x00" in base or "/" in base or "\r" in base or "\n" in base:
+        raise HTTPException(400, detail="i18n:api.files.invalid_path")
+    try:
+        resolve_within("/tmp", base)
+    except UnsafePathError:
+        raise HTTPException(400, detail="i18n:api.files.invalid_path") from None
+    return base
+
+
 @router.post("/{server_id}/profiles")
 async def create_profile(
     *,
@@ -273,6 +306,7 @@ async def create_profile(
     current_user: Annotated[User, Depends(require_server_permission("server.backup.create"))],  # noqa: F821
 ):
     data = payload.model_dump()
+    _enforce_admin_command_tasks(current_user, data)
     data["storage_targets"] = _rewrite_targets_for_save(data.get("storage_targets"), None)
     profile = BackupProfile(server_id=server_id, **data)
     db.add(profile)
@@ -292,6 +326,7 @@ async def update_profile(
 ):
     profile = await _get_profile(db, server_id, profile_id)
     data = payload.model_dump()
+    _enforce_admin_command_tasks(current_user, data)
     data["storage_targets"] = _rewrite_targets_for_save(
         data.get("storage_targets"),
         profile.storage_targets,
@@ -784,14 +819,19 @@ async def upload_backup(
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.backup.create"))],  # noqa: F821
 ):
+    from services.path_safety import UnsafePathError, resolve_within
+
+    safe_name = _safe_upload_filename(file.filename)
     backup_dir = os.path.join(settings.BACKUP_DIR, server_id)
     os.makedirs(backup_dir, exist_ok=True)
-    file_path = os.path.join(backup_dir, file.filename)
+    try:
+        file_path = str(resolve_within(backup_dir, safe_name))
+    except UnsafePathError:
+        raise HTTPException(400, detail="i18n:api.files.invalid_path") from None
     notif = await NotificationService.create(
         db,
         type="backup",
-        # ハードコード英語 ("Upload: ...") を i18n キー形式へ変更。
-        title=f"i18n:backup.notif_upload_title?name={file.filename}",
+        title=f"i18n:backup.notif_upload_title?name={safe_name}",
         message="i18n:backup.notif.upload_start",
         server_id=server_id,
         user_id=current_user.id,
@@ -807,7 +847,7 @@ async def upload_backup(
             shutil.copyfileobj(file.file, buffer)
         size = os.path.getsize(file_path)
 
-        matched = await _match_profile_for_filename(db, server_id, file.filename)
+        matched = await _match_profile_for_filename(db, server_id, safe_name)
         if matched is None:
             matched = await _ensure_other_profile(db, server_id)
 
@@ -816,12 +856,12 @@ async def upload_backup(
         except Exception:  # noqa: BLE001
             checksums = {"md5": "", "sha256": ""}
 
-        fmt = _detect_format_from_filename(file.filename)
+        fmt = _detect_format_from_filename(safe_name)
         record = Backup(
             server_id=server_id,
             profile_id=matched.id,
             profile_name=matched.name,
-            name=_strip_archive_ext(file.filename),
+            name=_strip_archive_ext(safe_name),
             path=file_path,
             format=fmt,
             size_bytes=size,
@@ -841,7 +881,7 @@ async def upload_backup(
             status="success",
             message=(
                 "i18n:backup.notif.upload_done?"
-                f"name={file.filename}&size={size}&profile={matched.name}"
+                f"name={safe_name}&size={size}&profile={matched.name}"
                 f"&profile_key={matched.name}"
             ),
         )
@@ -1117,10 +1157,16 @@ async def upload_to_destination(
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.backup.create"))],  # noqa: F821
 ):
+    from services.path_safety import UnsafePathError, resolve_within
+
     profile = await _get_profile(db, server_id, profile_id)
     target = _resolve_destination(profile, target_id)
+    safe_name = _safe_upload_filename(file.filename)
     with tempfile.TemporaryDirectory(prefix="sectortail-dst-") as tmpdir:
-        local_path = os.path.join(tmpdir, file.filename)
+        try:
+            local_path = str(resolve_within(tmpdir, safe_name))
+        except UnsafePathError:
+            raise HTTPException(400, detail="i18n:api.files.invalid_path") from None
         with open(local_path, "wb") as dst:
             shutil.copyfileobj(file.file, dst)
         try:

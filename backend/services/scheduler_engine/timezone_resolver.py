@@ -17,13 +17,11 @@
 
   ※ pytz タイムゾーンを APScheduler にそのまま渡しても、
     APScheduler 3.x は tzinfo 全般を受け付けるため正常に動作する。
-    (pytz は utcoffset()/dst() ベースの実装を持つ tzinfo であり、
-     localize() 済み datetime の算術は APScheduler 内部で問題にならない)
+    (pytz holds utcoffset()/dst() implementations compatible with APScheduler when localized)
 
-互換性:
-  Windows / Ubuntu では従来どおり zoneinfo が最初に解決されるため、
-  既存の挙動は一切変わらない。pytz / UTC へのフォールバックは
-  zoneinfo 利用不可の環境 (= 現状 Termux のみ) でのみ発動する。
+Compatibility:
+  Standard zoneinfo resolves first on Windows/Linux; pytz/UTC fallback activates
+  solely in environments missing system tzdata (e.g. Android Termux).
 """
 
 from __future__ import annotations
@@ -64,19 +62,9 @@ def _is_pytz_tz(tz: Any) -> bool:
 
 
 def resolve_tz(tz_name: Optional[str]) -> Any:
-    """IANA タイムゾーン名から tzinfo を解決する。
-
-    - 正常系: zoneinfo.ZoneInfo(tz_name) を返す (Windows / Ubuntu 従来挙動)
-    - zoneinfo が使えない / tzdata が無い環境 (Termux): pytz.timezone を返す
-    - 名称が不正・両方失敗: UTC を返す (例外は絶対に投げない)
-
-    注意:
-        戻り値が pytz タイムゾーンの場合、naive datetime への適用は
-        ``localize_tz(dt, tz)`` / ``datetime.now(tz)`` / ``astimezone(tz)``
-        経由で行うこと (``replace(tzinfo=...)`` は LMT バグで誤オフセット)。
-
-    Args:
-        tz_name: "Asia/Tokyo" 等の IANA 名。None / 空文字は UTC 扱い。
+    """
+    EN: Resolve IANA timezone string cleanly across OS platforms (zoneinfo -> pytz -> UTC), never raising exceptions.
+    JA: IANA タイムゾーン文字列から tzinfo を解決する（標準 zoneinfo → pytz → UTC へ安全フォールバック）。
     """
     if not tz_name:
         return timezone.utc
@@ -103,10 +91,9 @@ def resolve_tz(tz_name: Optional[str]) -> Any:
 
 
 def localize_tz(dt: datetime, tz: Any) -> datetime:
-    """naive datetime dt を tz の aware datetime にする (pytz 安全版)。
-
-    pytz の LMT バグを避けるため、pytz 型には localize() を、
-    それ以外 (zoneinfo / UTC) には従来どおり replace(tzinfo=...) を使う。
+    """
+    EN: Attach tzinfo safely to naive datetimes, using `.localize()` for pytz and `.replace()` for zoneinfo/UTC.
+    JA: pytz 型には `localize()`、zoneinfo / UTC には `replace(tzinfo=...)` を用いて LMT ずれなくタイムゾーンを付与する。
     """
     if _is_pytz_tz(tz):
         return tz.localize(dt)

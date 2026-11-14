@@ -415,9 +415,8 @@ async def create_session(db: AsyncSession, *, user: User, import_type: str, payl
                 "server_type": server_type,
                 "source_name": file_name or candidate,
                 "empty_dirs": empty_dirs,
-                # [今回追加: インポート刷新 Part 03] フォルダのマニフェスト突合
-                # (Part 03 P4-1) と Part 04 への引き継ぎ (P8: config_json.manifest)
-                # のため、folder ではマニフェストを config_json に永続化する。
+                # EN: Persist folder upload manifest inside config_json for reconciliation and worker handoff.
+                # JA: フォルダインポートではアップロード照合と確定処理への引き継ぎのためマニフェストを config_json に永続化する。
                 "manifest": (manifest if import_type == "folder" else {}),
                 "warnings": [],
                 "phase4_dispatched": False,
@@ -597,7 +596,8 @@ async def cancel_session(db: AsyncSession, session: ImportSession, actor: User) 
 
 
 # ──────────────────────────────────────────────
-# commit finalization 起動ディスパッチ (Part 04 が実装。呼び出し配線は Part 05)
+# EN: Background commit finalization worker dispatch.
+# JA: インポート確定バックグラウンドワーカー起動ディスパッチ。
 # ──────────────────────────────────────────────
 
 
@@ -661,9 +661,8 @@ async def maybe_dispatch_phase4(session_id: str) -> Optional[str]:
 
 
 # ──────────────────────────────────────────────
-# [今回追加: インポート刷新 Part 05] 全体進捗・起動時復旧・GC
-# (requirement / requirement / requirement / requirement。architecture contract 契約の Part 05 担当分。
-#  Part 02/04 の既存関数は一切変更していない)
+# EN: Aggregated progress computation, startup recovery, and garbage collection.
+# JA: 全体進捗算出・起動時復旧・セッション GC 処理。
 # ──────────────────────────────────────────────
 
 # アップロード系ステータスの状態 (GC の interrupted 判定対象)

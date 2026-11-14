@@ -107,11 +107,27 @@ def get_world_info(server) -> Dict[str, Any]:
         except Exception:  # noqa: BLE001
             pass
 
+    from services.path_safety import UnsafePathError, resolve_within
+
+    clean_level = level_name.replace("\\", "/").strip()
+    if (
+        not clean_level
+        or clean_level in (".", "..")
+        or "/" in clean_level
+        or "\x00" in clean_level
+        or ".." in clean_level
+    ):
+        raise ValueError(f"Unsafe level-name in server.properties: {level_name!r}")
+    level_name = clean_level
+
     dimensions: List[Dict[str, Any]] = []
     seed = props_seed
 
     if is_bedrock:
-        world_dir = os.path.join(server_dir, "worlds", level_name)
+        try:
+            world_dir = str(resolve_within(server_dir, f"worlds/{level_name}"))
+        except UnsafePathError as exc:
+            raise ValueError(f"Unsafe world directory: {level_name!r}") from exc
         db_dir = os.path.join(world_dir, "db")
         size_bytes = _dir_size_bytes(world_dir)
         dimensions.append(
@@ -127,9 +143,12 @@ def get_world_info(server) -> Dict[str, Any]:
         )
     else:
         # Java edition
-        world_dir = os.path.join(server_dir, level_name)
-        nether_paper = os.path.join(server_dir, f"{level_name}_nether")
-        end_paper = os.path.join(server_dir, f"{level_name}_the_end")
+        try:
+            world_dir = str(resolve_within(server_dir, level_name))
+            nether_paper = str(resolve_within(server_dir, f"{level_name}_nether"))
+            end_paper = str(resolve_within(server_dir, f"{level_name}_the_end"))
+        except UnsafePathError as exc:
+            raise ValueError(f"Unsafe world directory: {level_name!r}") from exc
         nether_vanilla = os.path.join(world_dir, "DIM-1")
         end_vanilla = os.path.join(world_dir, "DIM1")
 
@@ -259,18 +278,29 @@ def import_world_archive(server, archive_bytes: bytes) -> Dict[str, Any]:
     if stype in PROXY_TYPES:
         raise ValueError("Proxy servers do not support world import")
 
+    import stat as _stat
+    from pathlib import PurePosixPath
+
+    from services.path_safety import UnsafePathError, resolve_within
+
     info = get_world_info(server)
     level_name = info["level_name"] or "world"
     server_dir = getattr(server, "directory", "") or ""
 
-    if stype == "bedrock":
-        dest_dir = os.path.join(server_dir, "worlds", level_name)
-    else:
-        dest_dir = os.path.join(server_dir, level_name)
+    try:
+        if stype == "bedrock":
+            dest_dir = str(resolve_within(server_dir, f"worlds/{level_name}"))
+        else:
+            dest_dir = str(resolve_within(server_dir, level_name))
+    except UnsafePathError as exc:
+        raise ValueError(f"Unsafe world destination: {level_name!r}") from exc
 
     if os.path.isdir(dest_dir):
         _create_dimension_backup(server.id, f"world_pre_import_{level_name}", dest_dir)
         shutil.rmtree(dest_dir, ignore_errors=True)
+
+    max_uncompressed = 4 * 1024 * 1024 * 1024
+    extracted_total = 0
 
     os.makedirs(dest_dir, exist_ok=True)
     with zipfile.ZipFile(io.BytesIO(archive_bytes)) as zf:
@@ -278,23 +308,43 @@ def import_world_archive(server, archive_bytes: bytes) -> Dict[str, Any]:
         # EN: Detect prefix if archive is wrapped in a top-level directory.
         # JA: アーカイブ全体が単一ディレクトリで囲まれている場合のプレフィックスを検出。
         prefix = ""
-        level_dat_entry = next((m.filename for m in members if m.filename.endswith("level.dat")), None)
+        level_dat_entry = next(
+            (m.filename.replace("\\", "/") for m in members if m.filename.replace("\\", "/").endswith("level.dat")),
+            None,
+        )
         if level_dat_entry and "/" in level_dat_entry:
             prefix = level_dat_entry.rsplit("level.dat", 1)[0]
 
         for m in members:
-            fname = m.filename
+            mode = (int(m.external_attr) >> 16) & 0xFFFF
+            ftype = _stat.S_IFMT(mode)
+            if _stat.S_ISLNK(mode) or ftype not in (0, _stat.S_IFREG, _stat.S_IFDIR):
+                continue
+            fname = m.filename.replace("\\", "/")
             if prefix and fname.startswith(prefix):
                 fname = fname[len(prefix) :]
-            fname = fname.lstrip("/\\")
-            if not fname or ".." in fname:
+            fname = fname.lstrip("/")
+            if not fname or "\x00" in fname:
                 continue
-            out_path = os.path.join(dest_dir, fname)
+            parts = PurePosixPath(fname).parts
+            if ".." in parts or (parts and ":" in parts[0]):
+                continue
+            try:
+                out_path = str(resolve_within(dest_dir, fname))
+            except UnsafePathError:
+                continue
             if m.is_dir():
                 os.makedirs(out_path, exist_ok=True)
             else:
                 os.makedirs(os.path.dirname(out_path), exist_ok=True)
                 with zf.open(m) as src, open(out_path, "wb") as dst:
-                    shutil.copyfileobj(src, dst)
+                    while True:
+                        chunk = src.read(65536)
+                        if not chunk:
+                            break
+                        extracted_total += len(chunk)
+                        if extracted_total > max_uncompressed:
+                            raise ValueError("World archive exceeds maximum allowed uncompressed size")
+                        dst.write(chunk)
 
     return get_world_info(server)

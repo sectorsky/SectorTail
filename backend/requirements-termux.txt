@@ -1,7 +1,8 @@
 # SectorTail backend requirements for Android Termux
 # ===================================================
 #
-# [今回追加] Termux (Android) 向けの依存関係ファイル。
+# EN: Dependency manifest tailored for Termux (Android) environments.
+# JA: Termux (Android) 環境向けの依存関係ファイル。
 #
 # 背景:
 #   requirements.txt の以下のパッケージは、Termux 標準環境では
@@ -13,8 +14,6 @@
 #     - py7zr / pyppmd: pyppmd は Android bionic に未実装の pthread_cancel を
 #                      使用するためビルド不可。
 #                      → Termux の `7zip` コマンドを services.sevenzip 経由で使用する。
-#     - paramiko / pynacl: Paramiko は本アプリで未使用で、PyNaCl の同梱 libsodium が
-#                      Android の memset_explicit と衝突するため Termux では導入しない。
 #
 # 使い方 (Termux):
 #   pkg update && pkg upgrade -y
@@ -30,8 +29,8 @@
 fastapi==0.135.2
 uvicorn[standard]==0.42.0
 websockets==16.0
-python-multipart==0.0.22
-joserfc==1.6.3
+python-multipart==0.0.33
+joserfc==1.8.0
 argon2-cffi==25.1.0
 sqlalchemy==2.0.48
 aiosqlite==0.22.1
@@ -40,23 +39,21 @@ httpx==0.28.1
 aiofiles==25.1.0
 # psutil は pkg install python-psutil で導入すること (pip ではビルド失敗しやすい)
 # psutil==7.2.2
-# paramiko は未使用。PyNaCl のネイティブビルド回避のため Termux では除外。
-# paramiko==4.0.0
-asyncssh==2.22.0
+asyncssh==2.24.1
 apscheduler==3.11.2
 discord.py==2.7.1
 python-dotenv==1.2.2
 pydantic==2.12.5
-pydantic-settings==2.13.1
+pydantic-settings==2.16.3
 requests==2.33.1
 packaging==26.0
 slowapi==0.1.9
 pytz==2026.1.post1
-cryptography==46.0.6
-h2==4.3.0
-hpack==4.1.0
+cryptography==50.0.2
+h2==4.4.1
+hpack==4.2.0
 # py7zr は pyppmd を要求し Android bionic でビルド不能。Termux は pkg の 7zip を使用。
-# py7zr==1.0.0
+# py7zr==1.1.4
 boto3==1.40.58
 smbprotocol==1.15.0
 croniter==2.0.7
@@ -65,5 +62,6 @@ croniter==2.0.7
 # Windows / Ubuntu でも pure Python のみで安全に入り、OS tzdata 欠落時の保険になる。
 tzdata==2025.3
 
-# [今回追加] MFA (TOTP) 用。pure Python のため Termux でもそのまま導入可能
+# EN: Pure Python TOTP MFA helper guaranteeing consistent behavior on Termux.
+# JA: MFA (TOTP) 用の pure Python ライブラリ（Termux でもそのまま導入可能）。
 pyotp==2.9.0

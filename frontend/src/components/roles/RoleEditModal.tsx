@@ -132,8 +132,8 @@ export default function RoleEditModal({ mode, role, onClose, onSaved }: Props) {
         <p className="text-xs text-gray-300">{t('roles.no_permissions')}</p>
       ) : groups.map(([resource, perms]) => (
         <div key={resource}>
-          {/* グループ見出し (resource 名) も i18n 化。
-              未登録の resource は従来通り生の名前にフォールバックする。 */}
+          {/* EN: Localized resource group heading, falling back to the raw resource identifier if untranslated.
+              JA: resource 名のグループ見出しを i18n 表示し、未登録時は生の名前にフォールバックする。 */}
           <p className="text-[11px] font-black text-gray-400 uppercase tracking-wider mb-1">
             {t(`roles.resource_group.${resource}`) !== `roles.resource_group.${resource}`
               ? t(`roles.resource_group.${resource}`)
@@ -141,12 +141,8 @@ export default function RoleEditModal({ mode, role, onClose, onSaved }: Props) {
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
             {perms.map(p => {
-              // Primary key (p.key) は UI に表示せず、
-              // 各言語の説明文のみを表示する。
-              // 説明文は perm_desc.* i18n キーを優先し、
-              // 未登録キーは DB の description (後方互換)、
-              // それも無ければ key 自体にフォールバックする。
-              // key は title 属性 (ホバー) でのみ確認できる。
+              // EN: Show localized descriptions from `perm_desc.*` (with DB description fallback), exposing raw `p.key` via `title`.
+              // JA: `perm_desc.*` の翻訳 (未登録時は DB の description) を表示し、生キーはツールチップ (`title`) で参照可能にする。
               const desc = t(`perm_desc.${p.key}`)
               const shown = desc !== `perm_desc.${p.key}` ? desc : p.description
               return (

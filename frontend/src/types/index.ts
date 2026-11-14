@@ -9,8 +9,8 @@ export interface User {
   display_name: string
   role: 'admin' | 'user'
   is_active: boolean
-  // allowed_servers (ユーザー個別スコープ) は廃止したため API から返却されない。
-  // アクセス可能なサーバーはロール単位のみで管理する。
+  // EN: Accessible servers are scoped strictly at the role level rather than per user.
+  // JA: アクセス可能なサーバーはロール単位でのみ管理する。
   language_preference?: string
   /**
    * EN: Permission level (1..100, lower is stronger). Admin is always 1.
@@ -50,9 +50,8 @@ export interface User {
 }
 
 /**
- * [今回追加] Role 系型定義。ロール管理基盤で利用する。
- * ・is_system_role=true のロールは削除不可・名称変更不可 (システム定義)。
- * ・permissions は resource.action 形式の permission key 配列。
+ * EN: Role interface definitions used by RBAC administration; system roles cannot be renamed or deleted.
+ * JA: ロール管理基盤用の型定義 (`is_system_role=true` は削除・名称変更不可、`permissions` は `resource.action` 配列)。
  */
 export interface RoleBrief {
   id: string

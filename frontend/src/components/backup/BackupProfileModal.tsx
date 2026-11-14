@@ -27,12 +27,14 @@ type TargetMode = 'include' | 'exclude'
 const INPUT = 'w-full rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-2.5 text-sm text-gray-700 outline-none focus:border-pastel-pink/60 dark:border-dream-border dark:bg-dream-bg dark:text-white'
 const PRESETS: BackupCompressionPreset[] = ['none', 'low', 'medium', 'high', 'max']
 
-// 修正 (不具合 ①): OAuth 経由で親ウィンドウが遷移してしまった場合に備えて
-//   sessionStorage に編集中フォーム値を退避するためのキー。
+// EN: sessionStorage key for persisting in-progress form state across OAuth full-window redirects.
+// JA: OAuth 遷移時に編集中フォーム状態を sessionStorage へ一時退避するためのキー。
 const DRAFT_KEY = 'sector-tail:backup-profile-draft'
-// 古い draft は無視するための寿命 (ms)
+// EN: Draft expiration lifetime (ms).
+// JA: 期限切れドラフトを無視するための保持寿命 (ms)。
 const DRAFT_TTL_MS = 30 * 60 * 1000
-// 修正 (不具合 ①): OAuth ログイン直後はバックドロップクリックを無視するためのガード時間。
+// EN: Guard duration (ms) suppressing inadvertent backdrop closes immediately after OAuth completion.
+// JA: OAuth 完了直後のバックドロップ誤クリックを抑制するための保護ガード時間 (ms)。
 const OAUTH_GUARD_MS = 1500
 
 const parseJson = <T,>(raw: string | undefined, fallback: T): T => {
@@ -144,35 +146,33 @@ export default function BackupProfileModal({ serverId, profile, onSave, onClose 
   const [retryLimit, setRetryLimit] = useState(2)
   const [encryptionPassword, setEncryptionPassword] = useState('')
 
-  // ---------------------------------------------------------------------
-  // 修正 (不具合 ①):
-  //   新規作成モーダル 1 回分のセッション ID。
-  //   sessionStorage 上の draft はこの ID と一致した場合のみ復元する。
-  //   `useRef` で「マウント時の値を保持」し、props 変化や再レンダリングでは
-  //   不変であるようにする。
-  // ---------------------------------------------------------------------
-  const createSessionIdRef = useRef<string>(
-    typeof crypto !== 'undefined' && crypto.randomUUID
-      ? crypto.randomUUID()
-      : `${Date.now()}-${Math.random().toString(36).slice(2)}`,
-  )
+  // EN: Per-instance session identifier for scoping sessionStorage drafts to a single create-modal session.
+  // JA: 新規作成モーダル 1 回分の sessionStorage ドラフトを識別するための一意セッション ID。
+  const createSessionIdRef = useRef<string>('')
+  const getCreateSessionId = useCallback(() => {
+    if (!createSessionIdRef.current) {
+      createSessionIdRef.current =
+        typeof crypto !== 'undefined' && crypto.randomUUID
+          ? crypto.randomUUID()
+          : `${Date.now()}-${Math.random().toString(36).slice(2)}`
+    }
+    return createSessionIdRef.current
+  }, [])
   // OAuth ログイン直後のガード (backdrop クリックの誤発火を防止)
   const oauthGuardUntilRef = useRef<number>(0)
 
-  // ---------------------------------------------------------------------
-  // 修正 (不具合 ①): フォーム値を sessionStorage に退避する関数。
-  //   OAuth ログイン直前 + ログイン完了直後に呼ばれる。
-  // ---------------------------------------------------------------------
+  const profileId = profile?.id || null
+
+  // EN: Persist form fields to sessionStorage before and immediately after OAuth redirection.
+  // JA: OAuth ログイン開始前および完了直後にフォーム入力内容を sessionStorage へ退避する。
   const persistDraft = useCallback(() => {
     if (typeof window === 'undefined') return
     try {
       const draft = {
         ts: Date.now(),
-        // 「新規作成 (profile.id 無し)」モーダルのための一意セッション ID。
-        // 編集モーダルでは profile.id 自体を使う。
-        sessionId: profile?.id ? null : createSessionIdRef.current,
+        sessionId: profileId ? null : getCreateSessionId(),
         serverId,
-        profileId: profile?.id || null,
+        profileId,
         tab,
         name,
         includePaths,
@@ -197,7 +197,7 @@ export default function BackupProfileModal({ serverId, profile, onSave, onClose 
       /* noop */
     }
   }, [
-    serverId, profile?.id, tab, name, includePaths, excludePaths, targetMode,
+    serverId, profileId, getCreateSessionId, tab, name, includePaths, excludePaths, targetMode,
     maxKeepCount, maxKeepBytes, maxKeepDays, format,
     compressionMode, compressionPreset, compressionLevel,
     preTasks, postTasks, storagePath, storageTargets, retryLimit, encryptionPassword,
@@ -212,6 +212,7 @@ export default function BackupProfileModal({ serverId, profile, onSave, onClose 
   useEffect(() => {
     if (initializedRef.current) return
     initializedRef.current = true
+    const sessionId = getCreateSessionId()
 
     let restored = false
     if (typeof window !== 'undefined') {
@@ -223,9 +224,9 @@ export default function BackupProfileModal({ serverId, profile, onSave, onClose 
           const sameProfile = (draft?.profileId || null) === (profile?.id || null)
           // 新規作成セッションは sessionId 一致を要求 (= 自分が書いた draft)
           // 編集セッションは profile.id 一致で OK
-          const sameSession = profile?.id
+          const sameSession = profileId
             ? true
-            : draft?.sessionId === createSessionIdRef.current
+            : draft?.sessionId === sessionId
           const fresh = typeof draft?.ts === 'number' && (Date.now() - draft.ts) < DRAFT_TTL_MS
           if (sameServer && sameProfile && sameSession && fresh) {
             setTab(draft.tab || 'basic')
@@ -310,9 +311,8 @@ export default function BackupProfileModal({ serverId, profile, onSave, onClose 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // 修正 (不具合 ①): OAuth ログイン完了時にも、現在の state を sessionStorage に
-  //   再退避しておくと、その後 (例えば誤クリックで) モーダルが閉じても
-  //   再度モーダルを開いた時に復元できる。
+  // EN: Re-persist form state when OAuth completes to protect against unintended modal close.
+  // JA: OAuth 認証完了直後にも誤閉鎖時に備えてフォーム状態を sessionStorage へ再退避する。
   const handleOAuthCompleted = useCallback(() => {
     oauthGuardUntilRef.current = Date.now() + OAUTH_GUARD_MS
     persistDraft()
@@ -329,11 +329,8 @@ export default function BackupProfileModal({ serverId, profile, onSave, onClose 
     setTargetMode(next)
   }
 
-  // 修正 (不具合 ③):
-  //   現在モードに対応する選択リスト・更新ハンドラを共通ツリーに渡す。
-  //   include / exclude の状態は分離して保持しているため、ツリーの fetch 自体は
-  //   一度きりで済む (BackupPathTree 側で同一 instance を使い回せるよう、
-  //   key は固定にする)。
+  // EN: Keep include and exclude path arrays isolated so switching modes reuses the single mounted tree without refetching.
+  // JA: 除外・対象配列を分離保持し、単一の固定キー付き BackupPathTree インスタンスで再取得なしに切替表示する。
   const currentSelected = targetMode === 'include' ? includePaths : excludePaths
   const onCurrentChange = useCallback(
     (paths: string[]) => {
@@ -367,10 +364,8 @@ export default function BackupProfileModal({ serverId, profile, onSave, onClose 
 
   const unlimitedHelper = t('backup.unlimited_helper')
 
-  // 修正 (不具合 ①):
-  //   backdrop クリックを onMouseDown / onMouseUp で「同じ要素上で完結したか」
-  //   をチェックするパターンに変更。OAuth 直後やドラッグ起因の誤発火を防止。
-  //   さらに OAUTH_GUARD_MS 内であれば backdrop close 自体を無視する。
+  // EN: Verify mouseup originated on the backdrop element itself and outside OAUTH_GUARD_MS to avoid accidental dismissal.
+  // JA: onMouseDown と onMouseUp が同じ背景要素上で完結し、かつ OAUTH_GUARD_MS 外の場合のみモーダルを閉じる。
   const backdropMouseDownTargetRef = useRef<EventTarget | null>(null)
   const handleBackdropMouseDown = (event: React.MouseEvent) => {
     backdropMouseDownTargetRef.current = event.target
@@ -533,14 +528,8 @@ export default function BackupProfileModal({ serverId, profile, onSave, onClose 
                   </label>
                   <span className="w-full text-[11px] text-gray-400 sm:ml-auto sm:w-auto">{t('backup.target_mode_hint')}</span>
                 </div>
-                {/*
-                  修正 (不具合 ③ / ④):
-                    - 共通の `BackupPathTree` を 1 つだけマウントし、`mode` props のみ
-                      切り替える。これによりモード切替で再 fetch / 再マウントが
-                      発生しない (ちらつき解消)。
-                    - selected / onChange は include/exclude を切り替えて渡す。
-                    - ツリー上部メッセージはモードに応じて自然な日本語にする。
-                */}
+                {/* EN: Mount single shared BackupPathTree and toggle only mode prop to eliminate flicker and extra fetches.
+                    JA: 単一の共通 BackupPathTree の mode props のみを切り替え、不要な再フェッチとちらつきを防ぐ。 */}
                 <div className="grid gap-3 sm:gap-4">
                   <BackupPathTree
                     key="path-tree"

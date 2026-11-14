@@ -43,7 +43,7 @@ def decode_access_token(token: str) -> dict[str, Any]:
     EN: Decode and validate claims of a signed JWT access token.
     JA: 署名済みJWTアクセストークンのクレームをデコードおよび検証する。
     """
-    token_obj = jwt.decode(token, _get_jwt_key())
+    token_obj = jwt.decode(token, _get_jwt_key(), algorithms=[settings.JWT_ALGORITHM])
     claims = dict(token_obj.claims)
     JWTClaimsRegistry(
         sub={"essential": True},
@@ -212,6 +212,7 @@ async def require_reauth(
     EN: FastAPI dependency enforcing step-up reauthentication via X-Reauth-Token for sensitive operations.
     JA: 機密性の高い破壊的操作に対してX-Reauth-Tokenによるステップアップ再認証を強制するFastAPI依存関数。
     """
+    from services import session_service
     from services.mfa_service import REAUTH_SCOPE
 
     if not x_reauth_token:
@@ -227,6 +228,11 @@ async def require_reauth(
             detail="i18n:auth.invalid_reauth_token",
         ) from None
     if claims.get("scope") != REAUTH_SCOPE or claims.get("sub") != current_user.username:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="i18n:auth.invalid_reauth_token",
+        )
+    if session_service.is_token_revoked(claims, current_user):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="i18n:auth.invalid_reauth_token",

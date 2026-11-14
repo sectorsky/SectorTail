@@ -15,6 +15,14 @@ import { dispatchModTaskStarted, readTaskIdFromResponse } from '@/lib/modTasks'
 import { ModHitItem, ModDetailData, ModVersionItem, DependencyItem } from '@/types/mods'
 import { useModVersions } from '@/hooks/useModVersions'
 
+function buildAuthHeaders(extra?: Record<string, string>): Record<string, string> {
+  const token = Cookies.get('token')
+  return {
+    ...(extra || {}),
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  }
+}
+
 export function useModSearch(serverId: string, onInstalled: () => void, initialServerVersion?: string) {
   const { t } = useI18n()
 
@@ -71,7 +79,8 @@ export function useModSearch(serverId: string, onInstalled: () => void, initialS
       }
 
       try {
-        const url = new URL(`${getApiBase()}/api/servers/${serverId}/mods/search`)
+        const encodedServerId = encodeURIComponent(serverId)
+        const url = new URL(`${getApiBase()}/api/servers/${encodedServerId}/mods/search`)
         if (debouncedQuery.trim()) url.searchParams.set('query', debouncedQuery.trim())
         url.searchParams.set('provider', provider)
         url.searchParams.set('offset', currentOffset.toString())
@@ -83,7 +92,7 @@ export function useModSearch(serverId: string, onInstalled: () => void, initialS
         if (version) url.searchParams.set('version', version)
 
         const res = await fetch(url.toString(), {
-          headers: { Authorization: `Bearer ${Cookies.get('token')}` },
+          headers: buildAuthHeaders(),
         })
         if (!res.ok) {
           throw await extractFetchError(res, t('mods.search_error'), t)
@@ -112,9 +121,12 @@ export function useModSearch(serverId: string, onInstalled: () => void, initialS
       setDetailsLoading(true)
       setSelectedModId(id)
       try {
-        const res = await fetch(`${getApiBase()}/api/servers/${serverId}/mods/search/${provider}/${id}`, {
-          headers: { Authorization: `Bearer ${Cookies.get('token')}` },
-        })
+        const res = await fetch(
+          `${getApiBase()}/api/servers/${encodeURIComponent(serverId)}/mods/search/${encodeURIComponent(provider)}/${encodeURIComponent(id)}`,
+          {
+            headers: buildAuthHeaders(),
+          }
+        )
         if (!res.ok) {
           throw await extractFetchError(res, t('common.error'), t)
         }
@@ -142,15 +154,18 @@ export function useModSearch(serverId: string, onInstalled: () => void, initialS
       if (hasDeps || provider === 'curseforge') {
         setResolvingDeps(true)
         try {
-          const res = await fetch(`${getApiBase()}/api/servers/${serverId}/mods/resolve_dependencies`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${Cookies.get('token')}` },
-            body: JSON.stringify({
-              provider,
-              dependencies: targetVersion.dependencies || [],
-              mod_id: selectedModId,
-            }),
-          })
+          const res = await fetch(
+            `${getApiBase()}/api/servers/${encodeURIComponent(serverId)}/mods/resolve_dependencies`,
+            {
+              method: 'POST',
+              headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
+              body: JSON.stringify({
+                provider,
+                dependencies: targetVersion.dependencies || [],
+                mod_id: selectedModId,
+              }),
+            }
+          )
           if (!res.ok) {
             throw await extractFetchError(res, t('common.error'), t)
           }
@@ -187,10 +202,11 @@ export function useModSearch(serverId: string, onInstalled: () => void, initialS
 
     setInstalling(true)
     try {
+      const encodedServerId = encodeURIComponent(serverId)
       if (projectType === 'modpack') {
-        const res = await fetch(`${getApiBase()}/api/servers/${serverId}/mods/install_modpack`, {
+        const res = await fetch(`${getApiBase()}/api/servers/${encodedServerId}/mods/install_modpack`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${Cookies.get('token')}` },
+          headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({ file_url: file.url, filename: file.filename, provider }),
         })
         if (!res.ok) throw await extractFetchError(res, t('mods.install_error'), t)
@@ -202,9 +218,9 @@ export function useModSearch(serverId: string, onInstalled: () => void, initialS
       }
 
       const reqs = [
-        fetch(`${getApiBase()}/api/servers/${serverId}/mods/install`, {
+        fetch(`${getApiBase()}/api/servers/${encodedServerId}/mods/install`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${Cookies.get('token')}` },
+          headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({ file_url: file.url, filename: file.filename, provider }),
         }),
       ]
@@ -212,9 +228,9 @@ export function useModSearch(serverId: string, onInstalled: () => void, initialS
       for (const dep of resolvedDeps) {
         if (depSelection[dep.project_id || dep.filename] && dep.file_url) {
           reqs.push(
-            fetch(`${getApiBase()}/api/servers/${serverId}/mods/install`, {
+            fetch(`${getApiBase()}/api/servers/${encodedServerId}/mods/install`, {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${Cookies.get('token')}` },
+              headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
               body: JSON.stringify({ file_url: dep.file_url, filename: dep.filename, provider }),
             })
           )

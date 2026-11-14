@@ -133,7 +133,9 @@ export default function ServersPage() {
   const [loading, setLoading] = useState(true)
 
   const tRef = useRef(t)
-  tRef.current = t
+  useEffect(() => {
+    tRef.current = t
+  }, [t])
   const lastErrorToastRef = useRef(false)
   const isFetchingRef = useRef(false)
 

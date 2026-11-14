@@ -264,9 +264,8 @@ export default function EditorContainer({ serverId, initialPath, isDark, onToggl
     }
   }
 
-  // [AUDIT-08] エンコーディング変換の確定。指定文字コードで保存する。
-  // (コンテンツは既に UTF-8 文字列としてエディタに載っているため、
-  //  保存時のエンコード指定だけで変換が成立する)
+  // EN: Re-encode and save the open file using the chosen character encoding (in-memory text is normalized to UTF-8).
+  // JA: 指定文字コードで保存する (エディタ内のテキストは UTF-8 保持のため保存時エンコード指定で変換する)。
   const handleEncodingConvert = () => {
     if (!encodingTarget || !activeTab) {
       setEncodingTarget(null)

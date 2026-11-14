@@ -259,8 +259,8 @@ def _check_jar_ready(server: MinecraftServer) -> bool:
 
         if is_termux():
             return False
-        # EN: Unified existence check using launch_file_exists.
-        # 未指定時は OS 既定の実行ファイル名 (従来挙動) で判定する。
+        # EN: Unified existence check using explicit launch file or OS default executable name.
+        # JA: 明示設定または OS 既定の実行ファイル名を用いて起動ファイルの存在を検証する。
         return _launch_file_exists(
             server.directory,
             "bedrock",
@@ -1413,13 +1413,28 @@ async def create_server(
     else:
         port = _next_port_for_type(stype, used_ports)
 
-    # EN: Validate secondary port (Bedrock server-portv6 / Java query.port).
-    # 未指定 (None) は許容し、その場合は従来挙動 (Bedrock=port+1 / Java=port) で同期される。
+    # EN: Validate secondary port (Bedrock server-portv6 / Java query.port); omit to auto-derive default.
+    # JA: セカンダリポート (Bedrock server-portv6 / Java query.port) を検証する (未指定時は標準設定で同期)。
     port_secondary = payload.port_secondary
     if port_secondary is not None and not (1 <= port_secondary <= 65535):
         raise HTTPException(400, detail=f"i18n:api.servers.invalid_port?port={port_secondary}")
 
-    server_dir = os.path.join(os.path.abspath(settings.SERVERS_DIR), payload.name)
+    from services.path_safety import UnsafePathError, resolve_within
+
+    clean_name = (payload.name or "").strip()
+    if (
+        not clean_name
+        or clean_name in (".", "..")
+        or "/" in clean_name
+        or "\\" in clean_name
+        or "\x00" in clean_name
+        or ".." in clean_name
+    ):
+        raise HTTPException(400, detail="i18n:api.servers.invalid_server_name")
+    try:
+        server_dir = str(resolve_within(os.path.abspath(settings.SERVERS_DIR), clean_name))
+    except UnsafePathError:
+        raise HTTPException(400, detail="i18n:api.servers.invalid_server_name") from None
     os.makedirs(server_dir, exist_ok=True)
 
     mc_ver = (payload.mc_version or "").strip()
@@ -1490,11 +1505,8 @@ async def create_server(
         if not jar_file or jar_file == "server.jar":
             jar_file = default_jar_filename_for_type("viaproxy", mc_ver, payload.build)
 
-    # EN: Persist Fabric loader/installer in dedicated columns.
-    # 専用カラム (fabric_loader_version / fabric_installer_version) に保存する。
-    # 起動時に JVM 引数として渡されないようにする (インストール時のメタ情報のため)。
-    # 旧バージョンで jvm_args に埋め込まれていた名残を防ぐため、
-    # ここでは jvm_args にメタ情報を入れず、extra_jvm は Bedrock のみで使う。
+    # EN: Persist Fabric loader/installer in dedicated columns instead of embedding metadata in `jvm_args`; `extra_jvm` applies only to Bedrock.
+    # JA: Fabric ローダー / インストーラーのメタ情報は `jvm_args` へ混入させず専用カラムへ保存する (`extra_jvm` は Bedrock 専用)。
     extra_jvm = ""
     fabric_loader_ver = ""
     fabric_installer_ver = ""
@@ -1607,11 +1619,10 @@ async def create_server(
                 pass
         raise
 
-    # サーバー作成時点で server.properties を生成し、
-    # 作成画面で指定したポート番号 (および MOTD) を即座に反映させる。
-    # 従来はファイルが存在しなかったため初回起動時に Minecraft 側のデフォルト
-    # (Java=25565 / Bedrock=19132) で生成され、管理画面の表示とズレていた。
-    # プロキシ・補助サーバーは server.properties を使用しないため create=False とする。
+    # EN: Materialize server.properties upon creation so configured port and MOTD match UI immediately
+    #     instead of awaiting first boot defaults. Skipped for proxy/auxiliary types without server.properties.
+    # JA: 初回起動前から UI 上の表示とポート・MOTD 設定を一致させるため、作成時点で server.properties を生成する。
+    #     server.properties を使用しないプロキシ・補助サーバー種別では create=False とする。
     # RCON 有効時はパスワードが自動生成され server.rcon_password へ
     # 暗号化保存されるため、同期後に再 commit して永続化する。
     is_proxy_or_aux = stype in (
@@ -1648,7 +1659,8 @@ async def create_server(
     )
     background_tasks.add_task(_download_jar_for_server, server, initial_task.id)
 
-    # [今回追加] サーバーの新規構築を通知センターへ通知 (10.3)。
+    # EN: Publish server creation event to notification center.
+    # JA: サーバーの新規構築イベントを通知センターへ配信する。
     await srvnotify.notify_server_event(
         srvnotify.EVENT_SERVER_CREATE,
         server_id=str(server.id),
@@ -3263,8 +3275,8 @@ _LEGACY_IMPORT_REMOVED_DETAIL = {
 
 def _raise_import_legacy_removed() -> None:
     """
-    EN: Raise HTTP 410 Gone indicating legacy import endpoint has been superseded.
-    JA: 旧インポートエンドポイントが廃止されたことを示す HTTP 410 Gone 例外を送出する。
+    EN: Raise HTTP 410 Gone indicating the removed pre-session import endpoint is unavailable.
+    JA: レガシーインポートエンドポイントが利用不可であることを示す HTTP 410 Gone 例外を送出する。
     """
     raise HTTPException(status_code=410, detail=dict(_LEGACY_IMPORT_REMOVED_DETAIL))
 
@@ -3272,8 +3284,8 @@ def _raise_import_legacy_removed() -> None:
 @router.post("/import/zip")
 async def import_from_zip_legacy_removed() -> None:
     """
-    EN: Deprecated ZIP import endpoint returning HTTP 410 Gone.
-    JA: 廃止された旧 ZIP インポート API（HTTP 410 Gone を返却）。
+    EN: Removed legacy ZIP import endpoint returning HTTP 410 Gone.
+    JA: 利用不可のレガシー ZIP インポート API（HTTP 410 Gone を返却）。
     """
     _raise_import_legacy_removed()
 
@@ -3281,8 +3293,8 @@ async def import_from_zip_legacy_removed() -> None:
 @router.post("/import/folder/start")
 async def import_folder_start_legacy_removed() -> None:
     """
-    EN: Deprecated folder import start endpoint returning HTTP 410 Gone.
-    JA: 廃止された旧フォルダインポート開始 API（HTTP 410 Gone を返却）。
+    EN: Removed legacy folder import start endpoint returning HTTP 410 Gone.
+    JA: 利用不可のレガシーフォルダインポート開始 API（HTTP 410 Gone を返却）。
     """
     _raise_import_legacy_removed()
 
@@ -3290,8 +3302,8 @@ async def import_folder_start_legacy_removed() -> None:
 @router.post("/import/folder/upload")
 async def import_folder_upload_legacy_removed() -> None:
     """
-    EN: Deprecated folder import upload endpoint returning HTTP 410 Gone.
-    JA: 廃止された旧フォルダインポートアップロード API（HTTP 410 Gone を返却）。
+    EN: Removed legacy folder import upload endpoint returning HTTP 410 Gone.
+    JA: 利用不可のレガシーフォルダインポートアップロード API（HTTP 410 Gone を返却）。
     """
     _raise_import_legacy_removed()
 
@@ -3299,8 +3311,8 @@ async def import_folder_upload_legacy_removed() -> None:
 @router.post("/import/folder/finalize")
 async def import_folder_finalize_legacy_removed() -> None:
     """
-    EN: Deprecated folder import finalize endpoint returning HTTP 410 Gone.
-    JA: 廃止された旧フォルダインポート確定 API（HTTP 410 Gone を返却）。
+    EN: Removed legacy folder import finalize endpoint returning HTTP 410 Gone.
+    JA: 利用不可のレガシーフォルダインポート確定 API（HTTP 410 Gone を返却）。
     """
     _raise_import_legacy_removed()
 
@@ -3308,8 +3320,8 @@ async def import_folder_finalize_legacy_removed() -> None:
 @router.post("/import/directory")
 async def import_from_directory_legacy_removed() -> None:
     """
-    EN: Deprecated directory import endpoint returning HTTP 410 Gone.
-    JA: 廃止された旧ディレクトリ登録 API（HTTP 410 Gone を返却）。
+    EN: Removed legacy directory import endpoint returning HTTP 410 Gone.
+    JA: 利用不可のレガシーディレクトリ登録 API（HTTP 410 Gone を返却）。
     """
     _raise_import_legacy_removed()
 
@@ -3317,8 +3329,8 @@ async def import_from_directory_legacy_removed() -> None:
 @router.post("/import/orphan")
 async def import_from_orphan_legacy_removed() -> None:
     """
-    EN: Deprecated orphan import endpoint returning HTTP 410 Gone.
-    JA: 廃止された旧 Orphan 登録 API（HTTP 410 Gone を返却）。
+    EN: Removed legacy orphan import endpoint returning HTTP 410 Gone.
+    JA: 利用不可のレガシー Orphan 登録 API（HTTP 410 Gone を返却）。
     """
     _raise_import_legacy_removed()
 
@@ -3326,8 +3338,8 @@ async def import_from_orphan_legacy_removed() -> None:
 @router.get("/import/orphans")
 async def list_import_orphans_legacy_removed() -> None:
     """
-    EN: Deprecated orphan list endpoint returning HTTP 410 Gone.
-    JA: 廃止された旧 Orphan 一覧 API（HTTP 410 Gone を返却）。
+    EN: Removed legacy orphan list endpoint returning HTTP 410 Gone.
+    JA: 利用不可のレガシー Orphan 一覧 API（HTTP 410 Gone を返却）。
     """
     _raise_import_legacy_removed()
 

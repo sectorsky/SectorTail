@@ -143,9 +143,8 @@ def _check_jar_ready(server: MinecraftServer) -> bool:
         # JA: Termux 環境では Bedrock 公式バイナリが動作しないため起動不可と判定する。
         if is_termux():
             return False
-        # 起動ファイル名 (launch_file) 指定時はその存在を確認する。
-        # 実在判定ロジックを単一ソース (launch_file_exists) に統一。
-        # 未指定時は OS 既定の実行ファイル名 (従来挙動) で判定する。
+        # EN: Verify launch target via launch_file_exists, defaulting to OS-native Bedrock executable when unset.
+        # JA: launch_file 指定時は実在ファイルを検証し、未指定時は OS 既定の実行ファイル名で判定する。
         return launch_file_exists(
             server.directory,
             "bedrock",
@@ -366,7 +365,9 @@ async def perform_server_start(db: Any, server_id: str) -> ServerControlResult:
     if existing_proc:
         status = getattr(existing_proc, "status", "")
         if status == "running":
-            return ServerControlResult(ok=True, skipped=True, message="already_running", detail={"server_id": server_id})
+            return ServerControlResult(
+                ok=True, skipped=True, message="already_running", detail={"server_id": server_id}
+            )
         if status == "starting":
             return ServerControlResult(ok=False, message="not_running_starting", detail={"server_id": server_id})
         if status == "stopping":

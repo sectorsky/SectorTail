@@ -78,8 +78,8 @@ export default function PasswordChangeModal({ open, onClose }: Props) {
             {submitting ? t('common.saving') : t('users.save_btn')}
           </button>
         </form>
-        {/* [今回追加] 本人の MFA 有効化 / 無効化 (運用区分が「任意」「不要」の場合のみ操作可、
-            「必須」はカード側で案内表示のみ)。 */}
+        {/* EN: Self-service MFA enrollment/disabling (editable when policy is optional/disabled).
+            JA: 本人の MFA 有効化 / 無効化セクション (運用区分が必須以外の場合に操作可能)。 */}
         <div className="mt-6 border-t border-pastel-blue/20 pt-4 dark:border-dream-border">
           <MfaSetupCard />
         </div>

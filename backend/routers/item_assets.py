@@ -59,11 +59,31 @@ async def _get_server(server_id: str, db: DbSession) -> MinecraftServer:
     EN: Fetch Minecraft server entity by ID or raise 404 HTTPException.
     JA: サーバー ID からサーバーエンティティを取得し、存在しない場合は 404 例外を送出する。
     """
+    _validate_asset_token(server_id, "server_id")
     result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
     server = result.scalar_one_or_none()
     if not server:
         raise HTTPException(status_code=404, detail="i18n:api.servers.not_found")
     return server
+
+
+def _validate_asset_token(value: str, label: str = "token") -> str:
+    """
+    EN: Reject traversal segments, directory separators, and control bytes in asset identifiers.
+    JA: アセット識別子に含まれるトラバーサル記号、ディレクトリ区切り、制御文字を拒否する。
+    """
+    cleaned = (value or "").strip()
+    if (
+        not cleaned
+        or cleaned in (".", "..")
+        or "/" in cleaned
+        or "\\" in cleaned
+        or ".." in cleaned
+        or "\x00" in cleaned
+        or len(cleaned) > 128
+    ):
+        raise HTTPException(status_code=400, detail="i18n:api.files.invalid_path")
+    return cleaned
 
 
 @router.get("/items/{server_id}/{namespace}/{item_id}")
@@ -80,6 +100,8 @@ async def get_item_texture(
     """
     server = await _get_server(server_id, db)
     clean_id = item_id[:-4] if item_id.endswith(".png") else item_id
+    _validate_asset_token(namespace, "namespace")
+    _validate_asset_token(clean_id, "item_id")
 
     texture_bytes = ItemAssetService.get_item_texture_bytes(server.directory, server_id, namespace, clean_id)
 
@@ -111,6 +133,8 @@ async def get_item_model(
     """
     server = await _get_server(server_id, db)
     clean_id = item_id[:-5] if item_id.endswith(".json") else item_id
+    _validate_asset_token(namespace, "namespace")
+    _validate_asset_token(clean_id, "item_id")
 
     result = ItemAssetService.resolve_item_model(server.directory, server_id, namespace, clean_id)
     return result.to_dict()

@@ -28,10 +28,11 @@ export function useServerModTasks(serverId: string, options?: UseServerModTasksO
   const [activeTasks, setActiveTasks] = useState<ModInstallTask[]>([])
 
   const onTaskSettledRef = useRef(options?.onTaskSettled)
-  onTaskSettledRef.current = options?.onTaskSettled
-
   const serverIdRef = useRef(serverId)
-  serverIdRef.current = serverId
+  useEffect(() => {
+    onTaskSettledRef.current = options?.onTaskSettled
+    serverIdRef.current = serverId
+  }, [options?.onTaskSettled, serverId])
 
   const trackerRef = useRef(createModTaskTrackerState())
   const visibleTasksRef = useRef<ModInstallTask[]>([])
@@ -88,6 +89,8 @@ export function useServerModTasks(serverId: string, options?: UseServerModTasksO
     [applyVisibleTasks, scheduleExpiryFlush]
   )
 
+  const fetchTasksRef = useRef<() => Promise<void>>(async () => {})
+
   const fetchTasks = useCallback(async () => {
     if (disposedRef.current || !serverId) return
     if (inFlightRef.current) {
@@ -98,8 +101,9 @@ export function useServerModTasks(serverId: string, options?: UseServerModTasksO
     const requestServerId = serverId
 
     try {
+      const token = Cookies.get('token')
       const res = await fetch(`${getApiBase()}/api/tasks/`, {
-        headers: { Authorization: `Bearer ${Cookies.get('token')}` },
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
       })
       if (!res.ok || disposedRef.current || serverIdRef.current !== requestServerId) return
 
@@ -140,7 +144,7 @@ export function useServerModTasks(serverId: string, options?: UseServerModTasksO
       if (!disposedRef.current && serverIdRef.current === requestServerId) {
         if (queuedImmediateRef.current) {
           queuedImmediateRef.current = false
-          void fetchTasks()
+          void fetchTasksRef.current()
         } else {
           if (pollTimerRef.current) clearTimeout(pollTimerRef.current)
           const useFastPoll =
@@ -149,7 +153,7 @@ export function useServerModTasks(serverId: string, options?: UseServerModTasksO
             Date.now() < fastPollUntilRef.current
           pollTimerRef.current = setTimeout(
             () => {
-              void fetchTasks()
+              void fetchTasksRef.current()
             },
             useFastPoll ? MOD_TASK_POLL_FAST_MS : MOD_TASK_POLL_IDLE_MS
           )
@@ -157,6 +161,10 @@ export function useServerModTasks(serverId: string, options?: UseServerModTasksO
       }
     }
   }, [serverId, applyVisibleTasks, scheduleExpiryFlush])
+
+  useEffect(() => {
+    fetchTasksRef.current = fetchTasks
+  }, [fetchTasks])
 
   useEffect(() => {
     disposedRef.current = false

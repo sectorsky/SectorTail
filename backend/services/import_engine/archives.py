@@ -472,7 +472,7 @@ def _extract_7z_termux(archive_path: Path, dest_dir: Path, limits: ExtractLimits
         verdict = classify_member(
             name,
             is_dir=bool(entry["is_dir"]),
-            is_link=False,
+            is_link=bool(entry.get("is_link", False)),
             link_target="",
             is_special=False,
             size=int(entry["size"]),

@@ -78,10 +78,8 @@ export default function AuditPage() {
           </button>
         </div>
 
-        {/*  キーワードフィルタ (権限変更・高危険操作の追跡用)
-            flex-wrap 化し、狭幅 (縦長スマホ等) では入力欄が 1 行目を
-            専有し、セレクト + 検索ボタンが 2 行目へ折り返す構成に変更。
-            sm 以上では従来の 1 行レイアウトを維持する。 */}
+        {/* EN: Responsive keyword/action filter bar wrapping inputs nicely on narrow screens while keeping one row on `sm+`.
+            JA: 狭幅では検索入力とフィルタを折り返し、`sm` 以上では 1 行に並べるキーワード・操作フィルタ欄。 */}
         <div className="card-puffy flex flex-wrap items-center gap-3 p-3">
           <Search size={16} className="flex-shrink-0 text-gray-400" />
           <input

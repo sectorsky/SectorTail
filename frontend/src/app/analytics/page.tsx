@@ -262,9 +262,11 @@ export default function AnalyticsPage() {
   // 追加取得する (自動更新タイマーは loadAllRef 経由で最新の loadAll を参照するため
   // 切替後の定期更新でも必要なタブデータが継続して更新される)。
   const playerAnalysisRef = useRef<PlayerAnalysis | null>(null)
-  playerAnalysisRef.current = playerAnalysis
   const heatmapRef = useRef<Heatmap | null>(null)
-  heatmapRef.current = heatmap
+  useEffect(() => {
+    playerAnalysisRef.current = playerAnalysis
+    heatmapRef.current = heatmap
+  }, [playerAnalysis, heatmap])
   useEffect(() => {
     if (!selectedServer || view === 'loading') return
     if (activeTab === 'player_unique_repeat' && playerAnalysisRef.current == null) loadAll(true)
@@ -282,7 +284,9 @@ export default function AnalyticsPage() {
 
   // ── 自動更新タイマー (間隔設定可能・非表示中は停止) ──
   const loadAllRef = useRef(loadAll)
-  loadAllRef.current = loadAll
+  useEffect(() => {
+    loadAllRef.current = loadAll
+  }, [loadAll])
   useEffect(() => {
     if (refreshSec <= 0 || paused || !selectedServer) return
     const timer = setInterval(() => { loadAllRef.current(true) }, refreshSec * 1000)

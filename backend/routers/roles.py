@@ -126,7 +126,8 @@ async def list_roles(
     JA: システムロールを先頭に、所属ユーザー数およびサーバースコープを含むロール一覧を取得する。
     """
     roles = await perms.list_roles_with_stats(db)
-    # [今回追加] 一覧にもサーバースコープを同梱する (管理画面での可視化用)。
+    # EN: Include server scope summaries for management UI rendering.
+    # JA: 管理画面での一覧可視化のため各ロールのサーバースコープ情報も同梱する。
     for _r in roles:
         _role = await perms.get_role_or_none(db, _r["id"])
         if _role is not None:
@@ -149,7 +150,8 @@ async def get_role(
     if role is None:
         raise _err(404, "roles.error_not_found")
     _d = await perms.role_to_dict(db, role)
-    # [今回追加] ロールのサーバースコープを同梱する。
+    # EN: Include role server scope settings.
+    # JA: ロールのサーバースコープ設定を同梱する。
     _d["server_scope"] = await perms.role_server_scope_dict(db, role)
     return _d
 
@@ -181,8 +183,8 @@ async def create_role(
     if key := await perms.validate_permission_keys(db, payload.permission_keys):
         raise _err(400, key)
 
-    # [今回追加] 作成時の「アクセス可能なサーバー」(任意)。
-    # 存在しないサーバー ID はロール作成前に 400 で拒否する。
+    # EN: Validate optional initial server scopes before persisting the role.
+    # JA: 任意指定のアクセス可能サーバースコープを事前検証し、存在しないサーバー ID を拒否する。
     scope_ids: List[str] = []
     if payload.server_scope is not None and not payload.server_scope.allow_all:
         scope_ids = list(dict.fromkeys(payload.server_scope.server_ids or []))
@@ -200,7 +202,8 @@ async def create_role(
     db.add(role)
     await db.flush()
     await perms.replace_role_permissions(db, role, payload.permission_keys)
-    # [今回追加] 「アクセス可能なサーバー」もロール作成と同一トランザクションで設定する。
+    # EN: Persist role server scope within the same creation transaction.
+    # JA: アクセス可能サーバースコープもロール作成と同一トランザクションで保存する。
     if payload.server_scope is not None:
         await perms.set_role_server_scope(
             db,
@@ -212,7 +215,8 @@ async def create_role(
     await db.commit()
     await db.refresh(role)
     _d = await perms.role_to_dict(db, role)
-    # [今回追加] ロールのサーバースコープを同梱する。
+    # EN: Include role server scope settings.
+    # JA: ロールのサーバースコープ設定を同梱する。
     _d["server_scope"] = await perms.role_server_scope_dict(db, role)
     return _d
 
@@ -261,17 +265,20 @@ async def update_role(
                 raise _err(400, "roles.error_system_admin_needs_all_permissions")
         await perms.replace_role_permissions(db, role, data["permission_keys"])
 
-    # [今回追加] 権限セットの変更は影響ユーザーのセッションを失効させる
+    # EN: Revoke sessions for affected users whenever permission sets change.
+    # JA: 権限セット変更時は影響を受けるユーザーのセッションを失効させる
     affected: List[str] = []
     if "permission_keys" in data and data["permission_keys"] is not None:
         affected = await _revoke_role_holder_sessions(db, role)
     _audit(db, current_user, "role.update", role.name, request)
     await db.commit()
     await db.refresh(role)
-    # [今回追加] 影響ユーザーへの権限変更通知
+    # EN: Notify affected users asynchronously about permission changes.
+    # JA: 影響を受けるユーザーへ権限変更を通知する
     await _notify_role_change(current_user, role.name, "permissions", affected)
     _d = await perms.role_to_dict(db, role)
-    # [今回追加] ロールのサーバースコープを同梱する。
+    # EN: Include role server scope settings.
+    # JA: ロールのサーバースコープ設定を同梱する。
     _d["server_scope"] = await perms.role_server_scope_dict(db, role)
     return _d
 
@@ -296,13 +303,15 @@ async def delete_role(
     if role.is_system_role:
         raise _err(400, "roles.error_cannot_delete_system")
 
-    # [今回追加] 削除前に影響ユーザーのセッションを失効させる
+    # EN: Revoke active sessions of role holders prior to removing the role.
+    # JA: ロール削除前に影響ユーザーのセッションを失効させる。
     affected = await _revoke_role_holder_sessions(db, role)
     role_name = role.name
     _audit(db, current_user, "role.delete", role_name, request)
     await db.delete(role)  # UserRole / RolePermission は CASCADE で消える
     await db.commit()
-    # [今回追加] ロール削除は高危険操作として管理者へ通知 + 影響ユーザーへ権限変更通知
+    # EN: Treat role deletion as a high-risk operation requiring security and affected-user alerts.
+    # JA: ロール削除を高危険操作として管理者へ通知し、影響ユーザーにも権限変更を通知する。
     await secnotify.notify_high_risk_operation(
         actor=current_user.username,
         action="role.delete",
@@ -313,7 +322,8 @@ async def delete_role(
 
 
 # ────────────────────────────────────────────────────────────
-# [今回追加] ロール単位サーバースコープ
+# EN: Per-role server scope endpoints.
+# JA: ロール単位サーバースコープ設定エンドポイント。
 # ────────────────────────────────────────────────────────────
 @router.get("/{role_id}/server-scope", response_model=RoleServerScopeOut)
 async def get_role_server_scope(
@@ -354,7 +364,8 @@ async def set_role_server_scope(
         existing = {r[0] for r in rows}
         if any(i not in existing for i in ids):
             raise _err(400, "roles.error_unknown_server")
-    # [今回追加] サーバースコープの変更も権限変更のため影響ユーザーのセッションを失効
+    # EN: Revoke sessions of holders when server scope rules change so effective access updates immediately.
+    # JA: サーバースコープ変更時も実効権限を即時反映するため影響ユーザーのセッションを失効させる。
     affected = await _revoke_role_holder_sessions(db, role)
     await perms.set_role_server_scope(db, role, payload.allow_all, ids)
     _audit(db, current_user, "role.server_scope.update", role.name, request)
