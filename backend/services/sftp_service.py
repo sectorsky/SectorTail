@@ -1,16 +1,22 @@
 """
-EN: Embedded SFTP server based on asyncssh providing secure file management with MFA support.
-JA: MFA 対応の安全なファイル管理を提供する asyncssh ベースの内蔵 SFTP サーバー。
+EN: Embedded SFTP server based on asyncssh providing secure file management, MFA, and server isolation.
+JA: MFA およびサーバー単位のディレクトリ隔離に対応した、asyncssh ベースの内蔵 SFTP サーバー。
 """
 
-import logging  # noqa: E402
-import os  # noqa: E402
-from datetime import datetime, timezone  # noqa: E402
-from typing import Optional  # noqa: E402
+from __future__ import annotations
 
-import asyncssh  # noqa: E402
-from core.config import settings  # noqa: E402
-from core.dependencies import AdminUser  # noqa: E402
+import logging
+import os
+import posixpath
+import stat as stat_mod
+import time
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from typing import Dict, List, Optional, Tuple
+
+import asyncssh
+from core.config import settings
+from core.dependencies import AdminUser
 from fastapi import APIRouter, Request
 
 logger = logging.getLogger(__name__)
@@ -18,12 +24,12 @@ logger = logging.getLogger(__name__)
 # MFA コード入力プロンプトの文言 (ユーザー言語別)。
 _SFTP_MFA_TEXT = {
     "ja": {
-        "instructions": "二要素認証 (2FA) が有効です。認証アプリに表示されている 6 桁のコードを入力してください。",
-        "prompt": "認証コード (Verification Code): ",
+        "instructions": "二要素認証 (2FA) が有効です。認証アプリの 6 桁コードまたはリカバリーコードを入力してください。",
+        "prompt": "認証コード (Verification / Recovery Code): ",
     },
     "en": {
-        "instructions": "Two-factor authentication (2FA) is enabled. Enter the 6-digit code shown in your authenticator app.",
-        "prompt": "Verification Code: ",
+        "instructions": "Two-factor authentication (2FA) is enabled. Enter your 6-digit authenticator code or a recovery code.",
+        "prompt": "Verification / Recovery Code: ",
     },
 }
 
@@ -39,6 +45,103 @@ def _mfa_text(language: str) -> dict:
     return _SFTP_MFA_TEXT["en"]
 
 
+@dataclass(frozen=True)
+class ServerFileScope:
+    """
+    EN: Per-server virtual directory mapping and resolved SFTP file permissions for a session.
+    JA: セッション単位で解決されたサーバー仮想ディレクトリ対応関係と SFTP ファイル操作権限。
+    """
+
+    server_id: str
+    virtual_name: str
+    root_real_path: str
+    can_read: bool
+    can_write: bool
+    can_delete: bool
+
+
+async def build_sftp_server_scopes(db, user, servers_dir: str) -> List[ServerFileScope]:
+    """
+    EN: Resolve authorized SFTP server directory scopes and file permissions for a user.
+    JA: 指定ユーザーに対して許可された SFTP サーバースコープおよびファイル操作権限一覧を解決する。
+    """
+    from models import MinecraftServer
+    from sqlalchemy import select
+
+    from services import permission_service as perms
+
+    rows = (await db.execute(select(MinecraftServer).order_by(MinecraftServer.name.asc()))).scalars().all()
+    servers_real = os.path.realpath(servers_dir)
+    allowed = await perms.allowed_server_ids(db, user)
+    scopes: List[ServerFileScope] = []
+    used_names: set[str] = set()
+
+    for srv in rows:
+        if not perms.server_scope_allows(allowed, srv.id):
+            continue
+        if not await perms.user_has_server_permission(db, user, "server.file.read", srv.id):
+            continue
+        raw_dir = (srv.directory or "").strip()
+        if not raw_dir:
+            continue
+        srv_real = os.path.realpath(raw_dir)
+        try:
+            rel = os.path.relpath(srv_real, servers_real)
+            candidate = (
+                rel
+                if (rel not in (".", "..") and not rel.startswith("..") and os.sep not in rel)
+                else os.path.basename(srv_real)
+            )
+        except ValueError:
+            candidate = os.path.basename(srv_real)
+        virtual_name = (candidate or srv.name or srv.id).replace("/", "_").replace("\\", "_")
+        if not virtual_name or virtual_name in (".", "..") or virtual_name in used_names:
+            virtual_name = f"{virtual_name or 'server'}-{srv.id[:8]}"
+        used_names.add(virtual_name)
+
+        can_write = await perms.user_has_server_permission(db, user, "server.file.write", srv.id)
+        can_delete = await perms.user_has_server_permission(db, user, "server.file.delete", srv.id)
+        scopes.append(
+            ServerFileScope(
+                server_id=srv.id,
+                virtual_name=virtual_name,
+                root_real_path=srv_real,
+                can_read=True,
+                can_write=bool(can_write),
+                can_delete=bool(can_delete),
+            )
+        )
+    return scopes
+
+
+def _is_within_real_root(candidate_real: str, root_real: str) -> bool:
+    """
+    EN: Return True only when a resolved real path is identical to or strictly inside root_real.
+    JA: realpath 解決済みパスが許可された基底ディレクトリ自体またはその配下にある場合のみ True を返す。
+    """
+    root_norm = os.path.normcase(os.path.normpath(root_real))
+    cand_norm = os.path.normcase(os.path.normpath(candidate_real))
+    return cand_norm == root_norm or cand_norm.startswith(root_norm + os.sep)
+
+
+def _virtual_root_attrs() -> asyncssh.SFTPAttrs:
+    """
+    EN: Build synthetic read-only directory attributes for the non-admin virtual SFTP root (`/`).
+    JA: 非管理者向け仮想 SFTP ルート (`/`) の読み取り専用ディレクトリ属性を構築する。
+    """
+    now = int(time.time())
+    return asyncssh.SFTPAttrs(
+        type=asyncssh.FILEXFER_TYPE_DIRECTORY,
+        size=0,
+        uid=0,
+        gid=0,
+        permissions=stat_mod.S_IFDIR | 0o555,
+        atime=now,
+        mtime=now,
+        nlink=2,
+    )
+
+
 # ─────────────────────────────────────────────────────────────
 # SFTPのファイルシステムハンドラ
 # ─────────────────────────────────────────────────────────────
@@ -46,18 +149,391 @@ def _mfa_text(language: str) -> dict:
 
 class SectorTailSFTPServer(asyncssh.SFTPServer):
     """
-    EN: SectorTail SFTP server implementation providing virtual filesystem isolation per server.
-    JA: サーバーディレクトリごとの仮想ファイルシステム隔離を提供する SFTP サーバー実装。
+    EN: SectorTail SFTP server enforcing virtual server-root isolation and realpath symlink containment.
+    JA: 仮想サーバースコープ隔離および realpath による symlink 脱出防止を強制する SFTP サーバー実装。
     """
 
-    def __init__(self, conn, servers_dir: str, username: str, is_admin: bool):
-        # ルートディレクトリをサーバーディレクトリに設定
-        root = servers_dir if is_admin else servers_dir
+    def __init__(
+        self,
+        conn,
+        servers_dir: str,
+        username: str,
+        is_admin: bool,
+        server_scopes: Optional[List[ServerFileScope]] = None,
+    ):
+        root = os.fsencode(os.path.abspath(servers_dir)) if is_admin else None
         super().__init__(conn, chroot=root)
-        self.servers_dir = servers_dir
+        self.servers_dir = os.path.abspath(servers_dir)
+        self._servers_real = os.path.realpath(self.servers_dir)
         self.username = username
-        self.is_admin = is_admin
-        logger.info(f"SFTP session opened: user={username}, root={root}")
+        self.is_admin = bool(is_admin)
+        self._scopes: List[ServerFileScope] = list(server_scopes or [])
+        self._scopes_by_name: Dict[str, ServerFileScope] = {s.virtual_name: s for s in self._scopes}
+        logger.info(
+            "SFTP session opened: user=%s, admin=%s, scopes=%d",
+            username,
+            self.is_admin,
+            len(self._scopes),
+        )
+
+    @staticmethod
+    def _decode_virtual_parts(path: bytes | str) -> List[str]:
+        raw = path.encode("utf-8", errors="surrogateescape") if isinstance(path, str) else path
+        if os.name == "nt":
+            raw = raw.replace(b"\\", b"/")
+        norm = posixpath.normpath(posixpath.join(b"/", raw))
+        text = norm.decode("utf-8", errors="strict")
+        return [p for p in text.split("/") if p]
+
+    def _resolve_admin_local(self, path: bytes, *, follow_leaf: bool = True) -> str:
+        """
+        EN: Map an admin virtual path under SERVERS_DIR and verify realpath does not escape via symlinks.
+        JA: 管理者向け仮想パスを SERVERS_DIR 配下へ解決し、symlink 経由の脱出を realpath で検証する。
+        """
+        mapped = os.fsdecode(super().map_path(path))
+        parent_real = os.path.realpath(os.path.dirname(mapped))
+        if not _is_within_real_root(parent_real, self._servers_real):
+            raise asyncssh.SFTPPermissionDenied("Access outside servers root denied")
+        if follow_leaf:
+            leaf_real = os.path.realpath(mapped)
+            if not _is_within_real_root(leaf_real, self._servers_real):
+                raise asyncssh.SFTPPermissionDenied("Symlink escapes servers root")
+            return leaf_real
+        return os.path.join(parent_real, os.path.basename(mapped))
+
+    def _resolve_scoped(
+        self,
+        path: bytes,
+        *,
+        action: str,
+        follow_leaf: bool = True,
+        allow_virtual_root: bool = False,
+        allow_server_root: bool = False,
+    ) -> Tuple[Optional[ServerFileScope], Optional[str]]:
+        """
+        EN: Resolve a client path against per-server SFTP scopes, permissions, and realpath boundaries.
+        JA: クライアントパスをサーバー単位スコープ、ファイル権限、および realpath 境界に対して検証・解決する。
+        """
+        try:
+            parts = self._decode_virtual_parts(path)
+        except UnicodeDecodeError as exc:
+            raise asyncssh.SFTPNoSuchFile("Invalid path encoding") from exc
+
+        if not parts:
+            if allow_virtual_root and action in ("read", "list", "stat"):
+                return None, None
+            raise asyncssh.SFTPPermissionDenied("Virtual root is read-only")
+
+        scope = self._scopes_by_name.get(parts[0])
+        if scope is None:
+            raise asyncssh.SFTPNoSuchFile("No such server directory")
+
+        if len(parts) == 1:
+            if not allow_server_root or action not in ("read", "list", "stat"):
+                raise asyncssh.SFTPPermissionDenied("Cannot modify server root directory")
+            if not scope.can_read:
+                raise asyncssh.SFTPPermissionDenied("Read permission required")
+            return scope, scope.root_real_path
+
+        if action in ("read", "list", "stat") and not scope.can_read:
+            raise asyncssh.SFTPPermissionDenied("Read permission required")
+        if action == "write" and not scope.can_write:
+            raise asyncssh.SFTPPermissionDenied("Write permission required")
+        if action == "delete" and not scope.can_delete:
+            raise asyncssh.SFTPPermissionDenied("Delete permission required")
+        if action == "read_write" and not (scope.can_read and scope.can_write):
+            raise asyncssh.SFTPPermissionDenied("Read and write permissions required")
+
+        candidate = os.path.join(scope.root_real_path, *parts[1:])
+        parent_real = os.path.realpath(os.path.dirname(candidate))
+        if not _is_within_real_root(parent_real, scope.root_real_path):
+            raise asyncssh.SFTPPermissionDenied("Path escapes server directory")
+
+        if follow_leaf:
+            leaf_real = os.path.realpath(candidate)
+            if not _is_within_real_root(leaf_real, scope.root_real_path):
+                raise asyncssh.SFTPPermissionDenied("Symlink escapes server directory")
+            return scope, leaf_real
+
+        return scope, os.path.join(parent_real, parts[-1])
+
+    @staticmethod
+    def _to_virtual_bytes(scope: ServerFileScope, local_real: str) -> bytes:
+        rel = os.path.relpath(local_real, scope.root_real_path)
+        base = b"/" + scope.virtual_name.encode("utf-8")
+        if rel == ".":
+            return base
+        return posixpath.join(base, *[p.encode("utf-8") for p in rel.split(os.sep)])
+
+    def map_path(self, path: bytes) -> bytes:
+        if self.is_admin:
+            return os.fsencode(self._resolve_admin_local(path, follow_leaf=True))
+        _, local_path = self._resolve_scoped(
+            path,
+            action="read",
+            follow_leaf=True,
+            allow_virtual_root=False,
+            allow_server_root=True,
+        )
+        assert local_path is not None
+        return os.fsencode(local_path)
+
+    def reverse_map_path(self, path: bytes) -> bytes:
+        if self.is_admin:
+            return super().reverse_map_path(path)
+        local_real = os.path.realpath(os.fsdecode(path))
+        for scope in self._scopes:
+            if _is_within_real_root(local_real, scope.root_real_path):
+                return self._to_virtual_bytes(scope, local_real)
+        raise asyncssh.SFTPNoSuchFile("File not found")
+
+    def open(self, path: bytes, pflags: int, attrs: asyncssh.SFTPAttrs):
+        write_flags = asyncssh.FXF_WRITE | asyncssh.FXF_APPEND | asyncssh.FXF_CREAT | asyncssh.FXF_TRUNC
+        wants_write = bool(pflags & write_flags)
+        wants_read = bool(pflags & asyncssh.FXF_READ) or not wants_write
+
+        if self.is_admin:
+            self._resolve_admin_local(path, follow_leaf=True)
+        else:
+            if wants_read and wants_write:
+                action = "read_write"
+            elif wants_write:
+                action = "write"
+            else:
+                action = "read"
+            self._resolve_scoped(
+                path,
+                action=action,
+                follow_leaf=True,
+                allow_virtual_root=False,
+                allow_server_root=False,
+            )
+
+        return super().open(path, pflags, attrs)
+
+    def open56(self, path: bytes, desired_access: int, flags: int, attrs: asyncssh.SFTPAttrs):
+        disp = flags & asyncssh.FXF_ACCESS_DISPOSITION
+        wants_write = bool(
+            desired_access & (asyncssh.ACE4_WRITE_DATA | asyncssh.ACE4_APPEND_DATA | asyncssh.ACE4_WRITE_ATTRIBUTES)
+        ) or disp in (
+            asyncssh.FXF_CREATE_NEW,
+            asyncssh.FXF_CREATE_TRUNCATE,
+            asyncssh.FXF_OPEN_OR_CREATE,
+            asyncssh.FXF_TRUNCATE_EXISTING,
+        )
+        wants_read = bool(desired_access & asyncssh.ACE4_READ_DATA) or not wants_write
+        if not self.is_admin and (flags & asyncssh.FXF_DELETE_ON_CLOSE):
+            self._resolve_scoped(path, action="delete", follow_leaf=False)
+
+        if self.is_admin:
+            self._resolve_admin_local(path, follow_leaf=True)
+        else:
+            action = "read_write" if (wants_read and wants_write) else ("write" if wants_write else "read")
+            self._resolve_scoped(
+                path,
+                action=action,
+                follow_leaf=True,
+                allow_virtual_root=False,
+                allow_server_root=False,
+            )
+
+        return super().open56(path, desired_access, flags, attrs)
+
+    def lstat(self, path: bytes):
+        if self.is_admin:
+            local_path = self._resolve_admin_local(path, follow_leaf=False)
+            return os.lstat(local_path)
+        scope, local_path = self._resolve_scoped(
+            path,
+            action="stat",
+            follow_leaf=False,
+            allow_virtual_root=True,
+            allow_server_root=True,
+        )
+        if scope is None:
+            return _virtual_root_attrs()
+        assert local_path is not None
+        return os.lstat(local_path)
+
+    def stat(self, path: bytes):
+        if self.is_admin:
+            local_path = self._resolve_admin_local(path, follow_leaf=True)
+            return os.stat(local_path)
+        scope, local_path = self._resolve_scoped(
+            path,
+            action="stat",
+            follow_leaf=True,
+            allow_virtual_root=True,
+            allow_server_root=True,
+        )
+        if scope is None:
+            return _virtual_root_attrs()
+        assert local_path is not None
+        return os.stat(local_path)
+
+    def setstat(self, path: bytes, attrs: asyncssh.SFTPAttrs) -> None:
+        if self.is_admin:
+            self._resolve_admin_local(path, follow_leaf=True)
+        else:
+            self._resolve_scoped(path, action="write", follow_leaf=True)
+        super().setstat(path, attrs)
+
+    def lsetstat(self, path: bytes, attrs: asyncssh.SFTPAttrs) -> None:
+        if self.is_admin:
+            self._resolve_admin_local(path, follow_leaf=False)
+        else:
+            self._resolve_scoped(path, action="write", follow_leaf=False)
+        super().lsetstat(path, attrs)
+
+    def listdir(self, path: bytes) -> List[bytes]:
+        if self.is_admin:
+            local_path = self._resolve_admin_local(path, follow_leaf=True)
+            return [b".", b".."] + [os.fsencode(n) for n in os.listdir(local_path)]
+        scope, local_path = self._resolve_scoped(
+            path,
+            action="list",
+            follow_leaf=True,
+            allow_virtual_root=True,
+            allow_server_root=True,
+        )
+        if scope is None:
+            entries = [b".", b".."]
+            for s in self._scopes:
+                if os.path.isdir(s.root_real_path):
+                    entries.append(s.virtual_name.encode("utf-8"))
+            return entries
+        assert local_path is not None
+        return [b".", b".."] + [os.fsencode(n) for n in os.listdir(local_path)]
+
+    def mkdir(self, path: bytes, attrs: asyncssh.SFTPAttrs) -> None:
+        if self.is_admin:
+            local_path = self._resolve_admin_local(path, follow_leaf=True)
+        else:
+            _, local_path = self._resolve_scoped(path, action="write", follow_leaf=True)
+            assert local_path is not None
+        mode = 0o777 if attrs.permissions is None else attrs.permissions
+        os.mkdir(local_path, mode)
+
+    def rmdir(self, path: bytes) -> None:
+        if self.is_admin:
+            local_path = self._resolve_admin_local(path, follow_leaf=False)
+        else:
+            _, local_path = self._resolve_scoped(path, action="delete", follow_leaf=False)
+            assert local_path is not None
+        os.rmdir(local_path)
+
+    def remove(self, path: bytes) -> None:
+        if self.is_admin:
+            local_path = self._resolve_admin_local(path, follow_leaf=False)
+        else:
+            _, local_path = self._resolve_scoped(path, action="delete", follow_leaf=False)
+            assert local_path is not None
+        os.remove(local_path)
+
+    def rename(self, oldpath: bytes, newpath: bytes) -> None:
+        if self.is_admin:
+            old_local = self._resolve_admin_local(oldpath, follow_leaf=False)
+            new_local = self._resolve_admin_local(newpath, follow_leaf=True)
+        else:
+            old_scope, old_local = self._resolve_scoped(oldpath, action="write", follow_leaf=False)
+            new_scope, new_local = self._resolve_scoped(newpath, action="write", follow_leaf=True)
+            if old_scope is None or new_scope is None or old_scope.server_id != new_scope.server_id:
+                raise asyncssh.SFTPPermissionDenied("Cross-server rename is not permitted")
+            assert old_local is not None and new_local is not None
+        if os.path.lexists(new_local):
+            raise asyncssh.SFTPFileAlreadyExists("Destination already exists")
+        os.rename(old_local, new_local)
+
+    def posix_rename(self, oldpath: bytes, newpath: bytes) -> None:
+        if self.is_admin:
+            old_local = self._resolve_admin_local(oldpath, follow_leaf=False)
+            new_local = self._resolve_admin_local(newpath, follow_leaf=False)
+        else:
+            old_scope, old_local = self._resolve_scoped(oldpath, action="write", follow_leaf=False)
+            new_scope, new_local = self._resolve_scoped(newpath, action="write", follow_leaf=False)
+            if old_scope is None or new_scope is None or old_scope.server_id != new_scope.server_id:
+                raise asyncssh.SFTPPermissionDenied("Cross-server rename is not permitted")
+            assert old_local is not None and new_local is not None
+            if os.path.lexists(new_local) and not new_scope.can_delete:
+                raise asyncssh.SFTPPermissionDenied("Delete permission required to overwrite target")
+        os.replace(old_local, new_local)
+
+    def realpath(self, path: bytes) -> bytes:
+        if self.is_admin:
+            local_real = self._resolve_admin_local(path, follow_leaf=True)
+            return super().reverse_map_path(os.fsencode(local_real))
+        scope, local_real = self._resolve_scoped(
+            path,
+            action="read",
+            follow_leaf=True,
+            allow_virtual_root=True,
+            allow_server_root=True,
+        )
+        if scope is None:
+            return b"/"
+        assert local_real is not None
+        return self._to_virtual_bytes(scope, local_real)
+
+    def readlink(self, path: bytes) -> bytes:
+        if self.is_admin:
+            local_link = self._resolve_admin_local(path, follow_leaf=False)
+            raw_target = os.readlink(local_link)
+            joined = os.path.realpath(os.path.join(os.path.dirname(local_link), raw_target))
+            if not _is_within_real_root(joined, self._servers_real):
+                raise asyncssh.SFTPPermissionDenied("Symlink points outside servers root")
+            return super().reverse_map_path(os.fsencode(joined))
+        scope, local_link = self._resolve_scoped(path, action="read", follow_leaf=False)
+        assert scope is not None and local_link is not None
+        raw_target = os.readlink(local_link)
+        joined = os.path.realpath(os.path.join(os.path.dirname(local_link), raw_target))
+        if not _is_within_real_root(joined, scope.root_real_path):
+            raise asyncssh.SFTPPermissionDenied("Symlink points outside server directory")
+        return self._to_virtual_bytes(scope, joined)
+
+    def symlink(self, oldpath: bytes, newpath: bytes) -> None:
+        if not self.is_admin:
+            raise asyncssh.SFTPPermissionDenied("Symbolic link creation is restricted")
+        new_local = self._resolve_admin_local(newpath, follow_leaf=False)
+        if posixpath.isabs(oldpath):
+            target_local = self._resolve_admin_local(oldpath, follow_leaf=True)
+            link_target = os.path.relpath(target_local, start=os.path.dirname(new_local))
+        else:
+            joined = os.path.realpath(os.path.join(os.path.dirname(new_local), os.fsdecode(oldpath)))
+            if not _is_within_real_root(joined, self._servers_real):
+                raise asyncssh.SFTPPermissionDenied("Symlink escapes servers root")
+            link_target = os.fsdecode(oldpath)
+        os.symlink(link_target, new_local)
+
+    def link(self, oldpath: bytes, newpath: bytes) -> None:
+        if self.is_admin:
+            old_local = self._resolve_admin_local(oldpath, follow_leaf=True)
+            new_local = self._resolve_admin_local(newpath, follow_leaf=False)
+        else:
+            old_scope, old_local = self._resolve_scoped(oldpath, action="write", follow_leaf=True)
+            new_scope, new_local = self._resolve_scoped(newpath, action="write", follow_leaf=False)
+            if old_scope is None or new_scope is None or old_scope.server_id != new_scope.server_id:
+                raise asyncssh.SFTPPermissionDenied("Cross-server link is not permitted")
+            assert old_local is not None and new_local is not None
+        os.link(old_local, new_local)
+
+    def statvfs(self, path: bytes):
+        if self.is_admin:
+            local_path = self._resolve_admin_local(path, follow_leaf=True)
+        else:
+            scope, local_path = self._resolve_scoped(
+                path,
+                action="stat",
+                follow_leaf=True,
+                allow_virtual_root=True,
+                allow_server_root=True,
+            )
+            if scope is None:
+                local_path = self._servers_real
+            assert local_path is not None
+        try:
+            return os.statvfs(local_path)
+        except AttributeError as exc:
+            raise asyncssh.SFTPOpUnsupported("statvfs not supported") from exc
 
 
 # ─────────────────────────────────────────────────────────────
@@ -66,27 +542,32 @@ class SectorTailSFTPServer(asyncssh.SFTPServer):
 
 
 class SectorTailSSHServer(asyncssh.SSHServer):
-    """SectorTail認証を使ったSSHサーバー (Keyboard-Interactive MFA 対応)"""
+    """
+    EN: SSH server handler integrating SectorTail authentication, MFA, and connection session metadata.
+    JA: SectorTail の認証、MFA、および接続セッションメタデータを統合した SSH サーバーハンドラ。
+    """
 
     def __init__(self, auth_callback, mfa_callback=None):
         self.auth_callback = auth_callback
         # EN: Optional MFA verification callback `(username, code) -> bool`.
         # JA: MFA 検証コールバック `(username, code) -> bool`。
         self.mfa_callback = mfa_callback
+        self._conn = None
         self._username: Optional[str] = None
         self._is_admin: bool = False
+        self._server_scopes: List[ServerFileScope] = []
         self._language: str = ""
         # パスワード検証済みだが MFA コード待ちの状態フラグ
         self._mfa_pending: bool = False
 
     def connection_made(self, conn):
         peer = conn.get_extra_info("peername")
-        logger.info(f"SFTP connection from {peer}")
+        logger.info("SFTP connection from %s", peer)
         self._conn = conn
 
     def connection_lost(self, exc):
         if exc:
-            logger.warning(f"SFTP connection error: {exc}")
+            logger.warning("SFTP connection error: %s", exc)
 
     def password_auth_supported(self):
         return True
@@ -95,6 +576,12 @@ class SectorTailSSHServer(asyncssh.SSHServer):
         # EN: Enable Keyboard-Interactive auth for MFA challenge-response prompts.
         # JA: MFA コードのチャレンジレスポンス入力に使用するため Keyboard-Interactive 認証を有効化する。
         return True
+
+    def _bind_connection_identity(self) -> None:
+        if self._conn is not None:
+            self._conn._username = self._username or "unknown"
+            self._conn._is_admin = bool(self._is_admin)
+            self._conn._server_scopes = list(self._server_scopes)
 
     async def validate_password(self, username, password):
         """
@@ -105,33 +592,31 @@ class SectorTailSSHServer(asyncssh.SSHServer):
         if not result:
             return False
         self._username = username
-        self._is_admin = result.get("is_admin", False)
+        self._is_admin = bool(result.get("is_admin", False))
+        self._server_scopes = list(result.get("server_scopes") or [])
         self._language = result.get("language", "") or ""
         if result.get("mfa_required"):
-            # パスワードは正しいが、MFA コードの検証がまだ。
-            # False を返すと asyncssh が Keyboard-Interactive 認証へフォールスルー
-            # し、クライアントにコード入力プロンプトが表示される。
+            # パスワードは正しいが MFA コード未検証のため Keyboard-Interactive 認証へ移行する。
             self._mfa_pending = True
-            logger.info(f"SFTP: password accepted for {username}, awaiting MFA code")
+            logger.info("SFTP: password accepted for %s, awaiting MFA code", username)
             return False
+        self._bind_connection_identity()
         return True
 
     def get_kbdint_challenge(self, username, lang, submethods):
         """
-        EN: Return Keyboard-Interactive authentication challenge prompting for TOTP code.
-        JA: TOTP コードの入力を要求する Keyboard-Interactive 認証チャレンジを返す。
+        EN: Return Keyboard-Interactive authentication challenge prompting for TOTP or recovery code.
+        JA: TOTP またはリカバリーコードの入力を要求する Keyboard-Interactive 認証チャレンジを返す。
         """
         if not self._mfa_pending or self._username != username:
             return None
         text = _mfa_text(self._language)
-        # (name, instructions, lang, prompts) — prompts は (prompt, echo) のリスト。
-        # echo=False でコード入力を画面に表示しない。
         return ("", text["instructions"], "", [(text["prompt"], False)])
 
     async def validate_kbdint_response(self, username, responses):
         """
-        EN: Verify submitted TOTP verification code against user encrypted MFA secret.
-        JA: 入力された TOTP 認証コードをユーザーの暗号化済み MFA シークレットと照合検証する。
+        EN: Verify submitted MFA verification or recovery code and finalize SSH connection identity.
+        JA: 入力された MFA またはリカバリーコードを検証し、SSH 接続の本人属性を確定する。
         """
         if not self._mfa_pending or self._username != username:
             return False
@@ -143,18 +628,11 @@ class SectorTailSSHServer(asyncssh.SSHServer):
         ok = await self.mfa_callback(username, code)
         if ok:
             self._mfa_pending = False
-            logger.info(f"SFTP: MFA verification succeeded for {username}")
+            self._bind_connection_identity()
+            logger.info("SFTP: MFA verification succeeded for %s", username)
             return True
-        logger.warning(f"SFTP: MFA verification failed for {username}")
-        # 失敗時は False。asyncssh が再度チャレンジを送る
-        # (get_kbdint_challenge が呼ばれ再入力できる)。
+        logger.warning("SFTP: MFA verification failed for %s", username)
         return False
-
-    def session_requested(self):
-        return True
-
-    def server_requested(self):
-        return asyncssh.SFTPServer
 
 
 # ─────────────────────────────────────────────────────────────
@@ -194,13 +672,21 @@ class SFTPService:
             servers_dir = os.path.abspath(settings.SERVERS_DIR)
             os.makedirs(servers_dir, exist_ok=True)
 
-            def sftp_factory(conn):
+            def sftp_factory(chan):
+                conn = chan.get_connection() if hasattr(chan, "get_connection") else chan
                 username = getattr(conn, "_username", "unknown")
                 is_admin = getattr(conn, "_is_admin", False)
-                return SectorTailSFTPServer(conn, servers_dir, username, is_admin)
+                server_scopes = getattr(conn, "_server_scopes", None)
+                return SectorTailSFTPServer(
+                    chan,
+                    servers_dir,
+                    username,
+                    is_admin,
+                    server_scopes=server_scopes,
+                )
 
             self._server = await asyncssh.create_server(
-                lambda: _create_server_handler(auth_callback, servers_dir, mfa_callback),
+                lambda: SectorTailSSHServer(auth_callback, mfa_callback),
                 host=settings.SFTP_HOST,
                 port=settings.SFTP_PORT,
                 server_host_keys=[host_key_path],
@@ -252,74 +738,11 @@ class SFTPService:
 
 
 def _create_server_handler(auth_callback, servers_dir: str, mfa_callback=None):
-    """SSHサーバーハンドラのファクトリ (Keyboard-Interactive MFA 対応)"""
-
-    class _Handler(asyncssh.SSHServer):
-        def __init__(self):
-            self._username = None
-            self._is_admin = False
-            self._language = ""
-            self._mfa_pending = False
-
-        def connection_made(self, conn):
-            peer = conn.get_extra_info("peername")
-            logger.info(f"SFTP connection from {peer}")
-            self._conn = conn
-
-        def password_auth_supported(self):
-            return True
-
-        def kbdint_auth_supported(self):
-            # EN: Enable Keyboard-Interactive auth for MFA verification prompts.
-            # JA: MFA 検証用に Keyboard-Interactive 認証を有効化する。
-            return True
-
-        async def validate_password(self, username, password):
-            result = await auth_callback(username, password)
-            if not result:
-                return False
-            self._username = username
-            self._is_admin = result.get("is_admin", False)
-            self._language = result.get("language", "") or ""
-            if result.get("mfa_required"):
-                # パスワードは正しい。MFA コード検証のため
-                # Keyboard-Interactive 認証へフォールスルーさせる。
-                self._mfa_pending = True
-                logger.info(f"SFTP: password accepted for {username}, awaiting MFA code")
-                return False
-            return True
-
-        def get_kbdint_challenge(self, username, lang, submethods):
-            """
-            EN: Return Keyboard-Interactive authentication challenge prompting for TOTP code.
-            JA: TOTP コードの入力を要求する Keyboard-Interactive 認証チャレンジを返す。
-            """
-            if not self._mfa_pending or self._username != username:
-                return None
-            text = _mfa_text(self._language)
-            return ("", text["instructions"], "", [(text["prompt"], False)])
-
-        async def validate_kbdint_response(self, username, responses):
-            """
-            EN: Verify submitted TOTP verification code against user encrypted MFA secret.
-            JA: 入力された TOTP 認証コードをユーザーの暗号化済み MFA シークレットと照合検証する。
-            """
-            if not self._mfa_pending or self._username != username:
-                return False
-            if not responses:
-                return False
-            code = (responses[0] or "").strip()
-            if not code or not mfa_callback:
-                return False
-            ok = await mfa_callback(username, code)
-            if ok:
-                self._mfa_pending = False
-                logger.info(f"SFTP: MFA verification succeeded for {username}")
-                return True
-            logger.warning(f"SFTP: MFA verification failed for {username}")
-            return False
-
-    return _Handler()
+    """
+    EN: Construct the SSH server handler configured with password and MFA verification callbacks.
+    JA: パスワードおよび MFA 検証コールバックを備えた SSH サーバーハンドラを構築する。
+    """
+    return SectorTailSSHServer(auth_callback, mfa_callback)
 
 
 # ─────────────────────────────────────────────────────────────

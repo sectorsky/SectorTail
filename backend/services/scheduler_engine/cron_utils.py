@@ -74,55 +74,205 @@ def validate_cron(expr: str) -> tuple[bool, Optional[str]]:
         return False, str(exc)
 
 
+def _sched_field(schedule: Any, key: str, default: Any = "") -> Any:
+    if isinstance(schedule, dict):
+        return schedule.get(key, default)
+    return getattr(schedule, key, default)
+
+
+def parse_schedule_bound(raw: Optional[str], tz_name: str = "") -> Optional[datetime]:
+    """
+    EN: Parse an ISO 8601 schedule bound (start_at / end_at) into timezone-aware UTC datetime, interpreting naive values in the schedule timezone.
+    JA: スケジュール境界日時（start_at / end_at）のISO 8601文字列をタイムゾーン解決付きでUTC aware datetimeへ変換する。
+    """
+    if not raw or not str(raw).strip():
+        return None
+    try:
+        from .timezone_resolver import localize_tz, resolve_tz
+
+        text = str(raw).strip()
+        if text.endswith("Z"):
+            text = text[:-1] + "+00:00"
+        dt = datetime.fromisoformat(text)
+        if dt.tzinfo is None:
+            tz = resolve_tz(tz_name or "UTC")
+            dt = localize_tz(dt, tz)
+        return dt.astimezone(timezone.utc)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _parse_hhmm(raw: Optional[str]) -> Optional[int]:
+    if not raw or not str(raw).strip():
+        return None
+    parts = str(raw).strip().split(":")
+    if len(parts) < 2:
+        return None
+    try:
+        hour = int(parts[0])
+        minute = int(parts[1])
+    except ValueError:
+        return None
+    if not (0 <= hour <= 23 and 0 <= minute <= 59):
+        return None
+    return hour * 60 + minute
+
+
+def is_within_schedule_window(schedule: Any, now: Optional[datetime] = None) -> tuple[bool, str]:
+    """
+    EN: Check whether the current timestamp falls within start_at, end_at, and daily time_window_start/end (supporting overnight wraparound).
+    JA: 現在時刻が start_at / end_at および日跨ぎを含む時間帯ウィンドウ（time_window_start〜time_window_end）の範囲内かを判定する。
+    """
+    from .timezone_resolver import resolve_tz
+
+    if now is None:
+        now_utc = datetime.now(timezone.utc)
+    elif now.tzinfo is None:
+        now_utc = now.replace(tzinfo=timezone.utc)
+    else:
+        now_utc = now.astimezone(timezone.utc)
+
+    tz_name = str(_sched_field(schedule, "timezone", "") or "")
+    start_dt = parse_schedule_bound(_sched_field(schedule, "start_at", ""), tz_name)
+    if start_dt is not None and now_utc < start_dt:
+        return False, "before_start_at"
+
+    end_dt = parse_schedule_bound(_sched_field(schedule, "end_at", ""), tz_name)
+    if end_dt is not None and now_utc > end_dt:
+        return False, "after_end_at"
+
+    win_start_raw = str(_sched_field(schedule, "time_window_start", "") or "").strip()
+    win_end_raw = str(_sched_field(schedule, "time_window_end", "") or "").strip()
+    if win_start_raw or win_end_raw:
+        start_min = _parse_hhmm(win_start_raw)
+        end_min = _parse_hhmm(win_end_raw)
+        tz = resolve_tz(tz_name or "UTC")
+        local_now = now_utc.astimezone(tz)
+        cur_min = local_now.hour * 60 + local_now.minute
+
+        if start_min is not None and end_min is not None:
+            if start_min <= end_min:
+                inside = start_min <= cur_min <= end_min
+            else:
+                # EN: Overnight window (e.g. 22:00-06:00) spans across midnight.
+                # JA: 日跨ぎ時間帯（例: 22:00〜06:00）は0時を挟んだ前後区間を許可する。
+                inside = cur_min >= start_min or cur_min <= end_min
+            if not inside:
+                return False, "outside_time_window"
+        elif start_min is not None and cur_min < start_min:
+            return False, "outside_time_window"
+        elif end_min is not None and cur_min > end_min:
+            return False, "outside_time_window"
+
+    return True, ""
+
+
 def next_runs_for_schedule(schedule: dict, count: int = 5, base: Optional[datetime] = None) -> list[str]:
     """
-    EN: Calculate list of upcoming execution timestamps in ISO 8601 format for a schedule specification.
-    JA: スケジュール仕様に対して次回以降の実行予定時刻一覧をISO 8601形式で算出する。
+    EN: Calculate list of upcoming execution timestamps in ISO 8601 format for a schedule specification, honoring timezone and date/time windows.
+    JA: スケジュール仕様に対して、タイムゾーンと実行期間・時間帯ウィンドウを考慮した次回以降の実行予定時刻一覧をISO 8601形式で算出する。
     """
-    base = base or datetime.now(timezone.utc)
+    from .timezone_resolver import localize_tz, resolve_tz
+
+    if base is None:
+        base = datetime.now(timezone.utc)
+    elif base.tzinfo is None:
+        base = base.replace(tzinfo=timezone.utc)
+    else:
+        base = base.astimezone(timezone.utc)
+
     kind = schedule.get("kind", "cron")
+    tz_name = str(schedule.get("timezone") or "")
+    tz = resolve_tz(tz_name or "UTC")
+    start_dt = parse_schedule_bound(schedule.get("start_at"), tz_name)
+    end_dt = parse_schedule_bound(schedule.get("end_at"), tz_name)
+    has_time_window = bool(
+        str(schedule.get("time_window_start") or "").strip()
+        or str(schedule.get("time_window_end") or "").strip()
+    )
+
+    if end_dt is not None and base >= end_dt:
+        return []
+
     results: list[str] = []
     try:
         if kind == "once":
             run_at = schedule.get("run_at") or ""
             if run_at:
-                dt = _parse_iso(run_at)
+                dt = parse_schedule_bound(run_at, tz_name)
                 if dt and dt > base:
-                    results.append(dt.astimezone(timezone.utc).isoformat())
+                    ok, _ = is_within_schedule_window(schedule, dt)
+                    if ok:
+                        results.append(dt.astimezone(timezone.utc).isoformat())
             return results
 
         if kind == "interval":
             sec = max(1, int(schedule.get("interval_seconds") or 60))
-            start_at = _parse_iso(schedule.get("start_at") or "") or base
-            cur = start_at if start_at > base else base
-            for _ in range(count):
+            if start_dt and start_dt > base:
+                cur = start_dt
+            else:
+                cur = base + timedelta(seconds=sec)
+            max_scans = max(count * 50, 1000) if has_time_window else count
+            for _ in range(max_scans):
+                if end_dt is not None and cur > end_dt:
+                    break
+                if (start_dt is None or cur >= start_dt) and is_within_schedule_window(schedule, cur)[0]:
+                    results.append(cur.astimezone(timezone.utc).isoformat())
+                    if len(results) >= count:
+                        break
                 cur = cur + timedelta(seconds=sec)
-                results.append(cur.astimezone(timezone.utc).isoformat())
             return results
 
         if kind == "manual":
             return []
 
-        # cron kind
+        # EN: Evaluate cron in the resolved schedule timezone so daily/weekly hours align with user expectations.
+        # JA: ユーザー指定タイムゾーン基準でcron評価を行い、時刻・曜日のズレを防ぐ。
         expr = _normalize_cron_expr(schedule.get("cron") or "0 3 * * *")
+        search_anchor = (start_dt - timedelta(seconds=1)) if (start_dt and start_dt > base) else base
+        max_scans = max(count * 100, 1500) if has_time_window else count
+
         if HAS_CRONITER:
-            it = croniter(expr, base)
-            for _ in range(count):
+            local_anchor = search_anchor.astimezone(tz)
+            it = croniter(expr, local_anchor)
+            for _ in range(max_scans):
                 nxt = it.get_next(datetime)
                 if nxt.tzinfo is None:
-                    nxt = nxt.replace(tzinfo=timezone.utc)
-                results.append(nxt.astimezone(timezone.utc).isoformat())
+                    nxt = localize_tz(nxt, tz)
+                nxt_utc = nxt.astimezone(timezone.utc)
+                if end_dt is not None and nxt_utc > end_dt:
+                    break
+                if nxt_utc <= base:
+                    continue
+                if start_dt is not None and nxt_utc < start_dt:
+                    continue
+                if has_time_window and not is_within_schedule_window(schedule, nxt_utc)[0]:
+                    continue
+                results.append(nxt_utc.isoformat())
+                if len(results) >= count:
+                    break
         else:
             from apscheduler.triggers.cron import CronTrigger
 
-            trig = CronTrigger.from_crontab(" ".join(expr.split()[:5]))
-            cur = base
-            for _ in range(count):
+            trig = CronTrigger.from_crontab(" ".join(expr.split()[:5]), timezone=tz)
+            cur = search_anchor.astimezone(tz)
+            for _ in range(max_scans):
                 nxt = trig.get_next_fire_time(None, cur)
                 if not nxt:
                     break
-                results.append(nxt.astimezone(timezone.utc).isoformat())
+                nxt_utc = nxt.astimezone(timezone.utc)
+                if end_dt is not None and nxt_utc > end_dt:
+                    break
                 cur = nxt + timedelta(seconds=1)
+                if nxt_utc <= base:
+                    continue
+                if start_dt is not None and nxt_utc < start_dt:
+                    continue
+                if has_time_window and not is_within_schedule_window(schedule, nxt_utc)[0]:
+                    continue
+                results.append(nxt_utc.isoformat())
+                if len(results) >= count:
+                    break
     except Exception as exc:  # noqa: BLE001
         logger.warning("next_runs_for_schedule failed: %s", exc)
     return results

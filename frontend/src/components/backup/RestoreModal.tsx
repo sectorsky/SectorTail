@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 import {
   X, Download, AlertTriangle, Folder, FolderOpen, FileText,
-  ChevronRight, ChevronDown, Search, Server, RefreshCw,
+  ChevronRight, ChevronDown, Search, Server, RefreshCw, Lock,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 
@@ -541,6 +541,9 @@ export default function RestoreModal({ serverId, backup, onRestore, onClose }: P
   const [totals, setTotals] = useState<{ files: number; dirs: number }>({ files: 0, dirs: 0 })
   const [loading, setLoading] = useState(false)
   const [previewError, setPreviewError] = useState<string | null>(null)
+  const [previewErrorKey, setPreviewErrorKey] = useState<string | null>(null)
+  const [decryptionPassword, setDecryptionPassword] = useState('')
+  const [submittedPassword, setSubmittedPassword] = useState<string | undefined>(undefined)
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedLeaves, setSelectedLeaves] = useState<Set<string>>(new Set())
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
@@ -589,6 +592,7 @@ export default function RestoreModal({ serverId, backup, onRestore, onClose }: P
               remote_path: s.remote_path,
               remote_filename: s.remote_filename,
               remote_root: s.remote_root,
+              remote_file_id: s.remote_file_id,
             },
           })
           return { i, data: res.data }
@@ -635,17 +639,20 @@ export default function RestoreModal({ serverId, backup, onRestore, onClose }: P
     if (!selectedSource) return
     setLoading(true)
     setPreviewError(null)
+    setPreviewErrorKey(null)
     const sourcePayload = selectedSource.kind === 'local'
-      ? { kind: 'local' as const }
+      ? { kind: 'local' as const, remote_path: selectedSource.remote_path }
       : {
           kind: 'destination' as const,
           destination_id: selectedSource.destination_id,
           remote_filename: selectedSource.remote_filename,
           remote_path: selectedSource.remote_path,
+          remote_file_id: selectedSource.remote_file_id,
         }
     backupApi.preview(serverId, backup.path, {
       profile_id: backup.profile_id || undefined,
       source: sourcePayload,
+      password: submittedPassword || undefined,
     })
       .then((res) => {
         const data = res.data as PreviewResponse
@@ -658,9 +665,10 @@ export default function RestoreModal({ serverId, backup, onRestore, onClose }: P
       })
       .catch((err) => {
         setItems([])
-        // 不具合 ① (今回): 一律「エラーが発生しました」を出していたのをやめ、
-        //   バックエンドが返した i18n key / HTTP ステータスから状況を判定する。
+        // EN: Resolve localized preview error key from backend i18n marker or HTTP status.
+        // JA: バックエンドの i18n キーまたは HTTP ステータスからローカライズ済みプレビューエラーを判定する。
         const key = detectPreviewErrorKey(err)
+        setPreviewErrorKey(key)
         const translated = t(key)
         setPreviewError(translated || extractErrorMessage(err, t('backup.preview_source_error')))
 
@@ -680,7 +688,7 @@ export default function RestoreModal({ serverId, backup, onRestore, onClose }: P
         }
       })
       .finally(() => setLoading(false))
-  }, [selectedSource, serverId, backup.path, backup.profile_id, t])
+  }, [selectedSource, submittedPassword, serverId, backup.path, backup.profile_id, t])
 
   const tree = useMemo(() => buildTree(items), [items])
   const visibleTree = useMemo(
@@ -723,12 +731,14 @@ export default function RestoreModal({ serverId, backup, onRestore, onClose }: P
     setSubmitting(true)
     try {
       const target_paths = buildTargetPaths(tree, selectedLeaves)
+      const resolvedDecryptionPassword = (submittedPassword || decryptionPassword).trim()
       const finalOptions = {
         target_paths,
         overwrite,
         auto_stop: override?.auto_stop ?? autoStop,
         confirm_stop: override?.confirm_stop ?? false,
         force: override?.force ?? force,
+        ...(resolvedDecryptionPassword ? { decryption_password: resolvedDecryptionPassword } : {}),
       }
       const sourcePayload = selectedSource.kind === 'local'
         ? { kind: 'local' as const, remote_path: selectedSource.remote_path }
@@ -737,6 +747,7 @@ export default function RestoreModal({ serverId, backup, onRestore, onClose }: P
             destination_id: selectedSource.destination_id,
             remote_path: selectedSource.remote_path,
             remote_filename: selectedSource.remote_filename,
+            remote_file_id: selectedSource.remote_file_id,
           }
 
       if (!override) {
@@ -844,7 +855,12 @@ export default function RestoreModal({ serverId, backup, onRestore, onClose }: P
                 <button
                   key={`${s.storage_type}:${s.destination_id || ''}:${i}`}
                   type="button"
-                  onClick={() => setSelectedSource(s)}
+                  onClick={() => {
+                    setSelectedSource(s)
+                    setDecryptionPassword('')
+                    setSubmittedPassword(undefined)
+                    setPreviewErrorKey(null)
+                  }}
                   disabled={!ui.selectable}
                   className="w-full flex items-center gap-3 rounded-2xl bg-pastel-blue/10 hover:bg-pastel-blue/20 dark:bg-dream-surface dark:hover:bg-dream-bg p-3 text-left disabled:opacity-50"
                   title={ui.warn ? t(ui.reasonKey) : undefined}
@@ -925,7 +941,13 @@ export default function RestoreModal({ serverId, backup, onRestore, onClose }: P
           {sources.length > 1 && (
             <button
               type="button"
-              onClick={() => { setSelectedSource(null); setSelectedLeaves(new Set()) }}
+              onClick={() => {
+                setSelectedSource(null)
+                setSelectedLeaves(new Set())
+                setDecryptionPassword('')
+                setSubmittedPassword(undefined)
+                setPreviewErrorKey(null)
+              }}
               className="text-blue-500 hover:underline"
             >
               ({t('backup.source_filter_label')})
@@ -963,12 +985,55 @@ export default function RestoreModal({ serverId, backup, onRestore, onClose }: P
               {loading ? (
                 <LoadingSpinner className="py-10" message={t('backup.preview_loading')} />
               ) : previewError ? (
-                <div className="px-2 py-3 space-y-2">
-                  <p className="text-xs text-red-500">{previewError}</p>
+                <div className="px-2 py-3 space-y-3">
+                  <p className="text-xs font-bold text-red-500">{previewError}</p>
+                  {(previewErrorKey === 'backup.notif.decryption_password_required' ||
+                    previewErrorKey === 'backup.notif.decryption_failed' ||
+                    backup.is_encrypted) && (
+                    <div className="space-y-2 rounded-2xl border border-pastel-blue/40 bg-white/80 p-3 dark:border-dream-border dark:bg-dream-surface">
+                      <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300">
+                        <Lock size={12} className="mr-1 inline" />
+                        {t('backup.decryption_password_label')}
+                      </label>
+                      <div className="flex flex-col gap-2 sm:flex-row">
+                        <input
+                          type="password"
+                          value={decryptionPassword}
+                          onChange={(e) => setDecryptionPassword(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault()
+                              const trimmed = decryptionPassword.trim()
+                              if (trimmed) setSubmittedPassword(trimmed)
+                            }
+                          }}
+                          placeholder={t('backup.decryption_password_placeholder')}
+                          className="flex-1 rounded-xl border-2 border-pastel-blue/40 bg-white px-3 py-1.5 text-xs text-gray-700 outline-none focus:border-pastel-pink/60 dark:border-dream-border dark:bg-dream-bg dark:text-white"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const trimmed = decryptionPassword.trim()
+                            if (trimmed) setSubmittedPassword(trimmed)
+                          }}
+                          disabled={!decryptionPassword.trim()}
+                          className="btn-puffy px-4 py-1.5 text-xs font-black text-gray-700 disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          {t('backup.decryption_unlock_btn')}
+                        </button>
+                      </div>
+                    </div>
+                  )}
                   {sources.length > 1 && (
                     <button
                       type="button"
-                      onClick={() => { setSelectedSource(null); setSelectedLeaves(new Set()) }}
+                      onClick={() => {
+                        setSelectedSource(null)
+                        setSelectedLeaves(new Set())
+                        setDecryptionPassword('')
+                        setSubmittedPassword(undefined)
+                        setPreviewErrorKey(null)
+                      }}
                       className="text-[11px] font-black text-blue-500 hover:underline"
                     >
                       {t('backup.source_filter_label')}

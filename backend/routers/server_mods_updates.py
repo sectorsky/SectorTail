@@ -19,6 +19,11 @@ from core.security import require_server_permission
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from models import MinecraftServer, User
 from services import alert_events as _alertevt
+from services.mod_destination import (
+    find_existing_artifact,
+    get_artifact_search_dirs,
+    resolve_artifact_dir,
+)
 from services.path_safety import safe_join
 from sqlalchemy import select
 
@@ -29,31 +34,16 @@ MODRINTH_API = "https://api.modrinth.com/v2"
 
 
 def _get_mods_dirs(server: MinecraftServer) -> list[str]:
-    st = (server.server_type or "").lower()
-    if st == "youer":
-        return [
-            os.path.join(server.directory, "mods"),
-            os.path.join(server.directory, "plugins"),
-        ]
-    elif "fabric" in st or "forge" in st or "neoforge" in st:
-        return [os.path.join(server.directory, "mods")]
-    else:
-        return [os.path.join(server.directory, "plugins")]
+    return get_artifact_search_dirs(server)
 
 
 def _get_mods_dir(server: MinecraftServer) -> str:
-    return _get_mods_dirs(server)[0]
+    return resolve_artifact_dir(server)
 
 
 def _find_mod_file(server: MinecraftServer, filename: str) -> str | None:
-    for d in _get_mods_dirs(server):
-        try:
-            p = safe_join(d, filename)
-            if os.path.exists(p):
-                return p
-        except Exception:  # noqa: BLE001
-            continue
-    return None
+    _, found = find_existing_artifact(server, filename)
+    return found
 
 
 def _compute_sha1(filepath: str) -> str:
@@ -188,6 +178,21 @@ async def check_server_mods_updates(
         if fname not in updates:
             updates[fname] = {"status": "unknown"}
 
+    # EN: Emit mod/plugin update detection events into the scheduler state tracker.
+    # JA: Mod またはプラグインの更新が検出された場合にスケジューライベントを記録する。
+    if any(isinstance(v, dict) and v.get("status") == "update_available" for v in updates.values()):
+        try:
+            from services.scheduler_engine.state_tracker import SchedulerStateTracker
+
+            evt_kind = (
+                "update.plugin_update_detected"
+                if st in ("paper", "spigot", "purpur", "folia", "velocity", "bungeecord", "waterdogpe")
+                else "update.mod_update_detected"
+            )
+            SchedulerStateTracker.instance().record_event(server_id, evt_kind)
+        except Exception:  # noqa: BLE001
+            pass
+
     return {"updates": updates}
 
 
@@ -215,10 +220,9 @@ async def update_server_mod(
     if not server:
         raise HTTPException(404, detail="i18n:api.files.server_not_found")
 
-    target_dir = _get_mods_dir(server)
-    old_path = safe_join(target_dir, old_filename)
+    target_dir, old_path = find_existing_artifact(server, old_filename)
 
-    if not os.path.exists(old_path):
+    if not target_dir or not old_path or not os.path.exists(old_path):
         raise HTTPException(404, detail="i18n:api.files.not_found")
 
     if not new_filename.endswith(".jar"):
@@ -252,9 +256,22 @@ async def update_server_mod(
             created_by=current_user.username,
             source="user",
         )
+        try:
+            from services.scheduler_engine.state_tracker import SchedulerStateTracker
+
+            SchedulerStateTracker.instance().record_event(server_id, "update.apply_done")
+            SchedulerStateTracker.instance().record_event(server_id, "update.version_changed")
+        except Exception:  # noqa: BLE001
+            pass
         return {"message": "i18n:api.mods.update_successful"}
     except Exception as e:  # noqa: BLE001
         logger.error(f"Failed to update mod {old_filename}: {e}")
+        try:
+            from services.scheduler_engine.state_tracker import SchedulerStateTracker
+
+            SchedulerStateTracker.instance().record_event(server_id, "update.apply_failed")
+        except Exception:  # noqa: BLE001
+            pass
         # Rollback
         if os.path.exists(part_path):
             os.remove(part_path)
@@ -316,9 +333,8 @@ async def rollback_server_mod(
     if not server:
         raise HTTPException(404, detail="i18n:api.files.server_not_found")
 
-    target_dir = _get_mods_dir(server)
-    old_path = safe_join(target_dir, old_filename)
-    if not os.path.exists(old_path):
+    target_dir, old_path = find_existing_artifact(server, old_filename)
+    if not target_dir or not old_path or not os.path.exists(old_path):
         raise HTTPException(404, detail="i18n:api.mods.backup_not_found")
 
     restored_filename = old_filename[:-4]
@@ -446,15 +462,13 @@ async def bulk_action_server_mods(
     if not server:
         raise HTTPException(404, detail="i18n:api.files.server_not_found")
 
-    target_dir = _get_mods_dir(server)
-
     success = []
     failed = []
 
     for fname in filenames:
         try:
-            old_path = safe_join(target_dir, fname)
-            if not os.path.exists(old_path):
+            target_dir, old_path = find_existing_artifact(server, fname)
+            if not target_dir or not old_path or not os.path.exists(old_path):
                 failed.append(fname)
                 continue
 

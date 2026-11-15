@@ -109,6 +109,7 @@ function ServerSettingsContent() {
               savedServerType={settings.savedServerType}
               effectiveServerType={settings.effectiveServerType}
               installedJavas={settings.installedJavas}
+              cpuQuotaMode={settings.cpuQuotaMode}
               recommendedMajor={settings.recommendedMajor}
               javaSelectOptions={settings.javaSelectOptions}
               launchPreview={settings.launchPreview}
@@ -153,14 +154,12 @@ function ServerSettingsContent() {
               savedServerType={settings.savedServerType}
               rconPasswordSet={settings.rconPasswordSet}
               rconRegenerating={settings.rconRegenerating}
-              webhookUrl={settings.webhookUrl}
               webhookTesting={settings.webhookTesting}
               canUpdateServer={settings.canUpdateServer}
               canManageDiscord={settings.canManageDiscord}
               isDirty={settings.dirtyMap.integrations}
               saving={settings.savingTab === 'integrations'}
               onChangeForm={settings.updateForm}
-              onChangeWebhookUrl={settings.setWebhookUrl}
               onRegenerateRcon={() => void settings.regenerateRcon()}
               onTestWebhook={() => void settings.testWebhook()}
               onSave={() => void settings.saveTab('integrations')}

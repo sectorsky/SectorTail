@@ -9,7 +9,7 @@ import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import toast from 'react-hot-toast'
-import { ArrowLeft, PlayCircle } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, PlayCircle, XCircle } from 'lucide-react'
 import AppLayout from '@/components/layout/AppLayout'
 import { alertApi, userApi } from '@/lib/api'
 import { useAuth } from '@/contexts/AuthContext'
@@ -36,6 +36,7 @@ export default function AlertIncidentDetailPage() {
   const isAdmin = user?.role === 'admin'
   const canUpdate = isAdmin || hasPermission(PERM.ALERT_INCIDENT_UPDATE)
   const canExecute = isAdmin || hasPermission(PERM.ALERT_ACTION_EXECUTE)
+  const canApprove = isAdmin || hasPermission(PERM.ALERT_ACTION_APPROVE)
 
   const [incident, setIncident] = useState<any>(null)
   const [entries, setEntries] = useState<any[]>([])
@@ -101,6 +102,39 @@ export default function AlertIncidentDetailPage() {
       toast.error(extractErrorMessage(e, t('alerts.execute_failed', { reason: '' }), t))
     } finally { setBusy(false) }
   }
+
+  const doProposalDecision = async (decision: 'approve' | 'reject', action: string) => {
+    setBusy(true)
+    try {
+      const res = await alertApi.approveAction(id, { decision, action })
+      if (decision === 'reject') {
+        toast.success(t('alerts.proposal_rejected'))
+      } else if (res.data?.result?.result === 'ok') {
+        toast.success(t('alerts.proposal_approved'))
+      } else {
+        toast.error(t('alerts.execute_failed', { reason: res.data?.result?.reason || '' }))
+      }
+      load()
+    } catch (e) {
+      toast.error(extractErrorMessage(e, t('alerts.save_error'), t))
+    } finally { setBusy(false) }
+  }
+
+  const pendingProposal = (() => {
+    let proposed: string | null = null
+    for (const e of entries) {
+      if (e.entry_type !== 'action') continue
+      const d = e.detail || {}
+      if (d.result === 'proposed' || d.proposal_action) {
+        const raw = String(d.proposal_action || d.action || '')
+        proposed = raw.replace('_proposal', '')
+      }
+      if (d.decision === 'approved' || d.decision === 'rejected') {
+        proposed = null
+      }
+    }
+    return proposed === 'backup' || proposed === 'restart' ? proposed : null
+  })()
 
   if (view === 'loading') {
     return <AppLayout requiredPermission="menu.alerts.read" title={t('alerts.detail_title')}><p className="text-sm font-semibold text-gray-400">{t('common.loading')}</p></AppLayout>
@@ -187,6 +221,35 @@ export default function AlertIncidentDetailPage() {
                   {t('alerts.comment_submit')}
                 </button>
               </div>
+            </div>
+          </div>
+        )}
+
+        {canApprove && isOpen && pendingProposal && (
+          <div className="card-puffy border-2 border-pastel-pink/50 p-6">
+            <h2 className="mb-1 font-black text-gray-800 dark:text-white">{t('alerts.proposal_title')}</h2>
+            <p className="mb-3 text-xs font-semibold text-gray-500 dark:text-gray-300">
+              {t('alerts.proposal_pending', { action: t(`alerts.execute_${pendingProposal}`) })}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => doProposalDecision('approve', pendingProposal)}
+                className="btn-puffy flex items-center gap-1.5 px-4 py-2 text-xs font-black text-gray-800 disabled:opacity-40"
+              >
+                <CheckCircle2 size={14} />
+                {t('alerts.proposal_approve_btn')}
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => doProposalDecision('reject', pendingProposal)}
+                className="flex items-center gap-1.5 rounded-xl border-2 border-red-200 bg-white px-4 py-2 text-xs font-black text-red-500 hover:bg-red-50 disabled:opacity-40 dark:border-red-900/40 dark:bg-dream-surface dark:text-red-300"
+              >
+                <XCircle size={14} />
+                {t('alerts.proposal_reject_btn')}
+              </button>
             </div>
           </div>
         )}

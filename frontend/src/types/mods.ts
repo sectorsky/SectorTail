@@ -34,6 +34,7 @@ export interface ModVersionItem {
 export interface ModDetailData {
   id: string
   provider: 'modrinth' | 'curseforge'
+  project_type?: string
   title: string
   description?: string
   body?: string
@@ -49,6 +50,7 @@ export interface ModDetailData {
 export interface ModHitItem {
   id: string
   provider: 'modrinth' | 'curseforge'
+  project_type?: string
   slug?: string
   title: string
   description?: string

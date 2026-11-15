@@ -6,6 +6,7 @@ JA: プロセスライフサイクル、出力エンコーディング、およ�
 import asyncio
 import glob
 import inspect
+import json
 import os
 import platform
 import re
@@ -17,7 +18,12 @@ from typing import Dict, List, Optional, Set
 import psutil
 from core.config import settings
 from core.logging import get_instance_log_path, get_logger
-from core.platform_utils import is_termux, process_cpu_percent_safe
+from core.platform_utils import (
+    apply_process_cpu_quota,
+    is_termux,
+    process_cpu_percent_safe,
+    release_process_cpu_quota,
+)
 
 from services.java_manager import ensure_java
 
@@ -125,6 +131,7 @@ class MinecraftProcess:
         self.started_at: Optional[datetime] = None
         self._reading = False
         self.status = "stopped"
+        self.last_exit_code: Optional[int] = None
         self.restart_count = 0
         self.consecutive_crashes: int = 0
         self._auto_restart_task: Optional[asyncio.Task] = None
@@ -238,11 +245,35 @@ class MinecraftProcess:
                         await self._broadcast(decoded)
 
                         if self.status == "running":
+                            try:
+                                from services.discord_service import extract_mc_chat_message, get_discord_service
+
+                                parsed_chat = extract_mc_chat_message(decoded)
+                                if parsed_chat is not None:
+                                    chat_player, chat_text = parsed_chat
+                                    asyncio.create_task(
+                                        get_discord_service().relay_mc_chat_to_discord(
+                                            self.server_id,
+                                            chat_player,
+                                            chat_text,
+                                        )
+                                    )
+                            except Exception:  # noqa: BLE001
+                                pass
+
                             for kw in crash_keywords:
                                 if kw in decoded:
                                     logger.warning(f"Server {self.server_id} crashed (keyword detected: {kw})")
                                     self.status = "crashed"
                                     await self._broadcast(_i18n_msg("console.crash_keyword", kw=kw))
+                                    try:
+                                        from services.discord_service import get_discord_service
+
+                                        asyncio.create_task(
+                                            get_discord_service().notify_server_event(self.server_id, event="crash")
+                                        )
+                                    except Exception:  # noqa: BLE001
+                                        pass
                                     try:
                                         self.process.kill()
                                     except Exception:  # noqa: BLE001
@@ -290,16 +321,148 @@ class MinecraftProcess:
         except asyncio.CancelledError:
             pass
 
-    async def _monitor_resource_limits(self) -> None:
+    def _sample_process_tree_cpu(self, main_proc, cached_procs: dict) -> float:
         """
-        EN: Continuously monitor physical RSS memory and CPU usage, executing graceful stop if limits exceeded.
-        JA: プロセスの物理メモリ (RSS) と CPU 使用率を監視し、上限値を超過した場合に安全な停止処理を実行する。
+        EN: Measure combined un-normalized CPU% across the server process and its descendants using cached psutil handles.
+        JA: キャッシュ済み psutil ハンドルを用いて親プロセスと全子孫プロセスの合算 CPU 使用率 (%) を計測する。
         """
         import psutil
 
+        targets = [main_proc]
+        try:
+            if hasattr(main_proc, "children") and callable(main_proc.children):
+                targets.extend(main_proc.children(recursive=True) or [])
+        except Exception:  # noqa: BLE001
+            pass
+
+        active_pids: set[int] = set()
+        total_cpu = 0.0
+        for proc in targets:
+            pid_val = getattr(proc, "pid", None)
+            pid_key = pid_val if isinstance(pid_val, int) else id(proc)
+            active_pids.add(pid_key)
+            tracked = cached_procs.get(pid_key)
+            if tracked is None:
+                tracked = proc
+                cached_procs[pid_key] = tracked
+            try:
+                val = tracked.cpu_percent(interval=None)
+                if isinstance(val, (int, float)):
+                    total_cpu += max(0.0, float(val))
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                cached_procs.pop(pid_key, None)
+
+        for stale_key in [k for k in cached_procs if k not in active_pids]:
+            cached_procs.pop(stale_key, None)
+        return total_cpu
+
+    async def _emit_cpu_quota_exceeded_alert(self, total_cpu_pct: float, over_quota_seconds: float) -> None:
+        """
+        EN: Emit warning logs, console banner, panel notification, metric timeline event, and scheduler state event on sustained CPU quota excess.
+        JA: CPU 上限の連続超過時に警告ログ、コンソール通知、パネル通知、時系列イベント、およびスケジューライベントを発行する。
+        """
+        cpu_int = int(round(total_cpu_pct))
+        sec_int = int(round(over_quota_seconds))
+        quota = int(self.cpu_quota_percent or 0)
+        logger.warning(
+            "Server %s exceeded CPU quota (%.1f%% > %d%%) continuously for %ds.",
+            self.server_id,
+            total_cpu_pct,
+            quota,
+            sec_int,
+        )
+        await self._broadcast(
+            _i18n_msg(
+                "console.watchdog_cpu_exceeded",
+                cpu=cpu_int,
+                quota=quota,
+                seconds=sec_int,
+            )
+        )
+        try:
+            from services.scheduler_engine.state_tracker import SchedulerStateTracker
+
+            SchedulerStateTracker.instance().record_event(self.server_id, "server_state.cpu_quota_exceeded")
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            from services import alert_events
+
+            await alert_events.emit_event(
+                "watchdog.cpu_quota_exceeded",
+                server_id=self.server_id,
+                label=f"CPU quota exceeded ({cpu_int}% > {quota}%)",
+                detail={
+                    "cpu_percent": round(total_cpu_pct, 1),
+                    "cpu_quota_percent": quota,
+                    "duration_seconds": sec_int,
+                },
+            )
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            from database import AsyncSessionLocal
+
+            from services.notification_service import NotificationService
+
+            async with AsyncSessionLocal() as db:
+                await NotificationService.create(
+                    db,
+                    type="alert",
+                    title=f"i18n:notifications.cpu_quota_exceeded_title?server={self.server_id}",
+                    message=(
+                        f"i18n:notifications.cpu_quota_exceeded_body"
+                        f"?server={self.server_id}&cpu={cpu_int}&quota={quota}&seconds={sec_int}"
+                    ),
+                    detail=json.dumps(
+                        {
+                            "cpu_percent": round(total_cpu_pct, 1),
+                            "cpu_quota_percent": quota,
+                            "duration_seconds": sec_int,
+                        },
+                        ensure_ascii=False,
+                    ),
+                    server_id=self.server_id,
+                    status="failed",
+                    progress=100,
+                )
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("Failed to persist CPU quota alert notification for %s: %s", self.server_id, exc)
+
+    async def _monitor_resource_limits(self) -> None:
+        """
+        EN: Enforce OS CPU quota when configured and continuously monitor RSS memory and sustained CPU usage.
+        JA: 設定された OS CPU 上限を適用しつつ、物理メモリ (RSS) 上限と連続 CPU 超過を監視して安全な停止や警告を実行する。
+        """
+        import psutil
+
+        monitored_pid = self.pid
+        cached_procs: dict = {}
+        over_quota_seconds = 0.0
+        last_cpu_alert_ts: Optional[float] = None
+        cooldown_seconds = 300.0
+        poll_interval = 5.0
+
+        if monitored_pid and self.cpu_quota_percent and self.cpu_quota_percent > 0:
+            applied_mode = apply_process_cpu_quota(monitored_pid, self.cpu_quota_percent)
+            logger.info(
+                "Applied CPU quota (%d%%) to server %s (PID=%d) via mode=%s",
+                self.cpu_quota_percent,
+                self.server_id,
+                monitored_pid,
+                applied_mode,
+            )
+
+        if monitored_pid:
+            try:
+                p_init = psutil.Process(monitored_pid)
+                self._sample_process_tree_cpu(p_init, cached_procs)
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                pass
+
         try:
             while self.status == "running" and self.pid:
-                await asyncio.sleep(5)
+                await asyncio.sleep(poll_interval)
                 if not self.pid or self.status != "running":
                     break
                 try:
@@ -318,12 +481,35 @@ class MinecraftProcess:
                             await self._broadcast(
                                 f"[SectorTail Watchdog] Memory limit exceeded ({int(rss_mb)} MB > {self.memory_max_mb} MB). Stopping server."
                             )
+                            try:
+                                from services.scheduler_engine.state_tracker import SchedulerStateTracker
+
+                                SchedulerStateTracker.instance().record_event(
+                                    self.server_id, "server_state.watchdog_kill"
+                                )
+                            except Exception:  # noqa: BLE001
+                                pass
                             await self.stop(timeout=15)
                             break
+
+                    if self.cpu_quota_percent and self.cpu_quota_percent > 0:
+                        total_cpu_pct = self._sample_process_tree_cpu(p, cached_procs)
+                        if total_cpu_pct > float(self.cpu_quota_percent):
+                            over_quota_seconds += poll_interval
+                        else:
+                            over_quota_seconds = 0.0
+
+                        if over_quota_seconds >= 60.0:
+                            now_ts = time.monotonic()
+                            if last_cpu_alert_ts is None or (now_ts - last_cpu_alert_ts) >= cooldown_seconds:
+                                last_cpu_alert_ts = now_ts
+                                await self._emit_cpu_quota_exceeded_alert(total_cpu_pct, over_quota_seconds)
                 except (psutil.NoSuchProcess, psutil.AccessDenied):
                     break
         except asyncio.CancelledError:
             pass
+        finally:
+            release_process_cpu_quota(monitored_pid)
 
     async def start(self) -> bool:
         if self.process and self.process.returncode is None:
@@ -381,6 +567,14 @@ class MinecraftProcess:
         if not self.process:
             return
         returncode = await self.process.wait()
+        self.last_exit_code = returncode
+        release_process_cpu_quota(self.pid)
+        try:
+            from services.scheduler_engine.state_tracker import SchedulerStateTracker
+
+            SchedulerStateTracker.instance().record_event(self.server_id, "server_state.exit_code_eq")
+        except Exception:  # noqa: BLE001
+            pass
 
         if self.status in ("stopped", "stopping"):
             self.status = "stopped"
@@ -398,6 +592,12 @@ class MinecraftProcess:
             self.status = "crashed"
             logger.warning(f"Server {self.server_id} crashed (code={returncode})")
             await self._broadcast(_i18n_msg("console.crash_exit_code", code=returncode))
+            try:
+                from services.discord_service import get_discord_service
+
+                asyncio.create_task(get_discord_service().notify_server_event(self.server_id, event="crash"))
+            except Exception:  # noqa: BLE001
+                pass
             self._cancel_lifecycle_tasks()
             self._auto_restart_task = asyncio.create_task(self._auto_restart_after_crash(returncode))
 
@@ -664,8 +864,9 @@ class MinecraftProcess:
                 await asyncio.sleep(0.2)
             return None
 
-    async def stop(self) -> bool:
+    async def stop(self, timeout: Optional[float] = None) -> bool:
         self._cancel_lifecycle_tasks()
+        old_pid = self.pid
         self.status = "stopping"
         stype = (self.server_type or "").lower()
         if stype in ("bungeecord", "waterdogpe"):
@@ -683,7 +884,7 @@ class MinecraftProcess:
         try:
             if stype in ("bedrock_connect", "mc_xbox_broadcast", "viaproxy"):
                 try:
-                    await asyncio.wait_for(self.process.wait(), timeout=2.5)
+                    await asyncio.wait_for(self.process.wait(), timeout=timeout or 2.5)
                 except asyncio.TimeoutError:
                     if self.process and self.process.returncode is None:
                         try:
@@ -692,10 +893,10 @@ class MinecraftProcess:
                             pass
                         await asyncio.wait_for(self.process.wait(), timeout=3.0)
             elif stype in ("waterdogpe", "geyser_standalone", "velocity", "bungeecord"):
-                await asyncio.wait_for(self.process.wait(), timeout=15)
+                await asyncio.wait_for(self.process.wait(), timeout=timeout or 15)
             else:
                 # Forge 等は world 保存に時間がかかるため 60 秒待機する
-                await asyncio.wait_for(self.process.wait(), timeout=60)
+                await asyncio.wait_for(self.process.wait(), timeout=timeout or 60)
         except asyncio.TimeoutError:
             logger.warning(f"Server {self.server_id} did not stop within timeout, force killing")
             await self.force_kill()
@@ -703,6 +904,7 @@ class MinecraftProcess:
             logger.warning(f"Server {self.server_id} stop wait encountered exception: {exc}")
             await self.force_kill()
 
+        release_process_cpu_quota(old_pid)
         self.status = "stopped"
         self.started_at = None
         return True
@@ -713,6 +915,12 @@ class MinecraftProcess:
         JA: プロセスを強制終了し、保持しているソケットが確実に解放されるよう子プロセスの終了を待機する。
         """
         self._cancel_lifecycle_tasks()
+        try:
+            from services.scheduler_engine.state_tracker import SchedulerStateTracker
+
+            SchedulerStateTracker.instance().record_event(self.server_id, "server_state.force_killed")
+        except Exception:  # noqa: BLE001
+            pass
         proc = self.process
         if proc:
             try:
@@ -726,9 +934,11 @@ class MinecraftProcess:
                         await asyncio.wait_for(wait_res, timeout=5.0)
                 except Exception:  # noqa: BLE001
                     pass
+        old_pid = self.pid
         self.status = "stopped"
         self.pid = None
         self.started_at = None
+        release_process_cpu_quota(old_pid)
 
     def get_resource_usage(self) -> dict:
         """
@@ -892,8 +1102,9 @@ class BedrockProcess(MinecraftProcess):
             logger.error(f"Bedrock command send error: {e}")
             return False
 
-    async def stop(self) -> bool:
+    async def stop(self, timeout: Optional[float] = None) -> bool:
         self._cancel_lifecycle_tasks()
+        old_pid = self.pid
         self.status = "stopping"
         stype = (self.server_type or "").lower()
         if stype in ("bungeecord", "waterdogpe"):
@@ -911,7 +1122,7 @@ class BedrockProcess(MinecraftProcess):
         try:
             if stype in ("bedrock_connect", "mc_xbox_broadcast", "viaproxy"):
                 try:
-                    await asyncio.wait_for(self.process.wait(), timeout=2.5)
+                    await asyncio.wait_for(self.process.wait(), timeout=timeout or 2.5)
                 except asyncio.TimeoutError:
                     if self.process and self.process.returncode is None:
                         try:
@@ -920,10 +1131,10 @@ class BedrockProcess(MinecraftProcess):
                             pass
                         await asyncio.wait_for(self.process.wait(), timeout=3.0)
             elif stype in ("waterdogpe", "geyser_standalone", "velocity", "bungeecord"):
-                await asyncio.wait_for(self.process.wait(), timeout=15)
+                await asyncio.wait_for(self.process.wait(), timeout=timeout or 15)
             else:
                 # Forge 等は world 保存に時間がかかるため 60 秒待機する
-                await asyncio.wait_for(self.process.wait(), timeout=60)
+                await asyncio.wait_for(self.process.wait(), timeout=timeout or 60)
         except asyncio.TimeoutError:
             logger.warning(f"Server {self.server_id} did not stop within timeout, force killing")
             await self.force_kill()
@@ -931,6 +1142,7 @@ class BedrockProcess(MinecraftProcess):
             logger.warning(f"Server {self.server_id} stop wait encountered exception: {exc}")
             await self.force_kill()
 
+        release_process_cpu_quota(old_pid)
         self.status = "stopped"
         self.started_at = None
         return True
@@ -1260,6 +1472,8 @@ class NeoForgeProcess(ForgeProcess):
             asyncio.create_task(self._read_output())
             asyncio.create_task(self._watch_process())
             self._stability_task = asyncio.create_task(self._monitor_stability(180))
+            if self.memory_max_mb or self.cpu_quota_percent:
+                self._resource_watchdog_task = asyncio.create_task(self._monitor_resource_limits())
             logger.info(f"NeoForge server {self.server_id} started (PID={self.pid}) mode={launch_mode} cmd={cmd!r}")
             return True
         except Exception as e:  # noqa: BLE001

@@ -219,7 +219,38 @@ class S3StorageAdapter(BaseStorageAdapter):
                 False,
                 f"s3 upload size mismatch (local={size}, remote={remote_size})",
             )
-        return UploadResult(True, location, True, "remote-size-check")
+        return UploadResult(True, location, True, "remote-size-check", file_id=key)
+
+    async def delete_file(self, file_id_or_path: str, remote_filename: str | None = None) -> bool:
+        """
+        EN: Delete an uploaded object from S3 or S3-compatible bucket.
+        JA: S3 または S3 互換バケットからアップロード済みオブジェクトを削除する。
+        """
+        bucket = self.credentials.get("bucket")
+        if not bucket:
+            return False
+        raw = (file_id_or_path or "").strip()
+        s3_prefix = f"s3://{bucket}/"
+        if raw.startswith(s3_prefix):
+            key = raw[len(s3_prefix) :]
+        elif raw:
+            key = raw.lstrip("/")
+        elif remote_filename:
+            prefix = (self.remote_path or "").strip("/")
+            key = "/".join(part for part in [prefix, os.path.basename(remote_filename)] if part)
+        else:
+            return False
+        if not key:
+            return False
+
+        def _delete() -> bool:
+            try:
+                self._client().delete_object(Bucket=bucket, Key=key)
+                return True
+            except Exception:  # noqa: BLE001
+                return False
+
+        return await asyncio.to_thread(_delete)
 
     async def upload_temp_file(self, temp_path: str, directory: str) -> None:
         bucket = self.credentials["bucket"]
@@ -570,7 +601,57 @@ class DriveStorageAdapter(BaseStorageAdapter):
                 False,
                 f"google_drive upload size mismatch (expected={size}, remote={data.get('size')})",
             )
-        return UploadResult(True, f"gdrive://{data.get('id', '')}", True, "remote-size-check")
+        file_id = str(data.get("id") or "")
+        return UploadResult(True, f"gdrive://{file_id}", True, "remote-size-check", file_id=file_id)
+
+    async def delete_file(self, file_id_or_path: str, remote_filename: str | None = None) -> bool:
+        """
+        EN: Permanently delete a backup file from Google Drive by file ID or folder/filename lookup.
+        JA: ファイル ID またはフォルダ内検索によって Google Drive からバックアップファイルを削除する。
+        """
+        token = self.credentials.get("access_token")
+        if not token:
+            return False
+        raw = (file_id_or_path or "").strip()
+        if raw.startswith("gdrive://"):
+            raw = raw[len("gdrive://") :]
+        headers = {"Authorization": f"Bearer {token}"}
+        target_ids: list[str] = []
+        async with httpx.AsyncClient(timeout=30) as client:
+            if raw and _is_safe_drive_id(raw) and "/" not in raw:
+                target_ids.append(raw)
+            elif remote_filename:
+                parent_id = self._normalize_parent(self.remote_path, self.credentials) or "root"
+                fname = os.path.basename(remote_filename)
+                escaped_fname = fname.replace("'", "\\'")
+                q = f"'{parent_id}' in parents and name = '{escaped_fname}' and trashed = false"
+                r = await client.get(
+                    "https://www.googleapis.com/drive/v3/files",
+                    params={
+                        "q": q,
+                        "fields": "files(id)",
+                        "pageSize": 5,
+                        "supportsAllDrives": "true",
+                        "includeItemsFromAllDrives": "true",
+                    },
+                    headers=headers,
+                )
+                if r.is_success:
+                    for item in (r.json() or {}).get("files") or []:
+                        if item.get("id"):
+                            target_ids.append(str(item["id"]))
+            if not target_ids:
+                return False
+            deleted = False
+            for fid in target_ids:
+                resp = await client.delete(
+                    f"https://www.googleapis.com/drive/v3/files/{_safe_url_segment(fid)}",
+                    params={"supportsAllDrives": "true"},
+                    headers=headers,
+                )
+                if resp.is_success:
+                    deleted = True
+            return deleted
 
     async def _resumable_upload(
         self, token: str, file_path: str, metadata: dict[str, Any], mime: str
@@ -745,7 +826,40 @@ class OneDriveStorageAdapter(BaseStorageAdapter):
                 False,
                 f"onedrive upload size mismatch (expected={size}, remote={data.get('size')})",
             )
-        return UploadResult(True, data.get("webUrl", name), True, "remote-size-check")
+        file_id = str(data.get("id") or "")
+        return UploadResult(True, data.get("webUrl", name), True, "remote-size-check", file_id=file_id)
+
+    async def delete_file(self, file_id_or_path: str, remote_filename: str | None = None) -> bool:
+        """
+        EN: Delete a backup file from OneDrive by item ID or path.
+        JA: アイテム ID またはパス指定を用いて OneDrive からバックアップファイルを削除する。
+        """
+        token = self.credentials.get("access_token")
+        if not token:
+            return False
+        raw = (file_id_or_path or "").strip()
+        if raw and not raw.startswith("http") and "/" not in raw:
+            url = f"https://graph.microsoft.com/v1.0/me/drive/items/{raw}"
+        elif raw and not raw.startswith("http") and "/" in raw:
+            url = f"https://graph.microsoft.com/v1.0/me/drive/root:/{raw.lstrip('/')}"
+        elif remote_filename:
+            name = os.path.basename(remote_filename)
+            folder_id = self.credentials.get("folder_id") or (
+                self.remote_path if self.remote_path and "/" not in self.remote_path else ""
+            )
+            if folder_id:
+                url = f"https://graph.microsoft.com/v1.0/me/drive/items/{folder_id}:/{name}"
+            else:
+                remote = posixpath.join((self.remote_path or "").strip("/"), name).strip("/")
+                url = f"https://graph.microsoft.com/v1.0/me/drive/root:/{remote}"
+        else:
+            return False
+        try:
+            async with httpx.AsyncClient(timeout=30) as client:
+                r = await client.delete(url, headers={"Authorization": f"Bearer {token}"})
+            return bool(r.is_success)
+        except Exception:  # noqa: BLE001
+            return False
 
     async def _session_upload(self, token: str, file_path: str, folder_id: str | None) -> httpx.Response:
         name = os.path.basename(file_path)
@@ -911,7 +1025,42 @@ class DropboxStorageAdapter(BaseStorageAdapter):
                 False,
                 f"dropbox upload size mismatch (expected={size}, remote={data.get('size')})",
             )
-        return UploadResult(True, f"dropbox://{remote}", True, "remote-size-check")
+        file_id = str(data.get("id") or remote)
+        return UploadResult(True, f"dropbox://{remote}", True, "remote-size-check", file_id=file_id)
+
+    async def delete_file(self, file_id_or_path: str, remote_filename: str | None = None) -> bool:
+        """
+        EN: Delete an archive file from Dropbox by file ID or remote path.
+        JA: ファイル ID またはリモートパスを指定して Dropbox からアーカイブファイルを削除する。
+        """
+        token = self.credentials.get("access_token")
+        if not token:
+            return False
+        raw = (file_id_or_path or "").strip()
+        if raw.startswith("dropbox://"):
+            raw = raw[len("dropbox://") :]
+        if raw:
+            dbx_path = raw if (raw.startswith("/") or raw.startswith("id:")) else "/" + raw.lstrip("/")
+        elif remote_filename:
+            remote = "/" + posixpath.join(
+                (self.remote_path or "").strip("/"), os.path.basename(remote_filename)
+            ).strip("/")
+            dbx_path = remote
+        else:
+            return False
+        try:
+            async with httpx.AsyncClient(timeout=30) as client:
+                r = await client.post(
+                    "https://api.dropboxapi.com/2/files/delete_v2",
+                    headers={
+                        "Authorization": f"Bearer {token}",
+                        "Content-Type": "application/json",
+                    },
+                    json={"path": dbx_path},
+                )
+            return bool(r.is_success)
+        except Exception:  # noqa: BLE001
+            return False
 
     async def _session_upload(self, token: str, file_path: str, remote: str) -> httpx.Response:
         async with httpx.AsyncClient(timeout=None) as client:

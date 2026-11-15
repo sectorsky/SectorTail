@@ -5,11 +5,13 @@ JA: サーバー単位のDiscord Botライフサイクル制御、通知送信�
 
 from typing import Annotated
 
+from core.crypto import decrypt_str
 from core.dependencies import DbSession
 from core.security import require_server_permission
 from fastapi import APIRouter, Depends, HTTPException, Request
 from models import AppSetting, MinecraftServer, User
-from services import i18n_helper
+from services import audit_service, i18n_helper
+from services.discord_service import get_discord_service
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -41,10 +43,27 @@ async def start_discord_bot(
     """
     result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
     server = result.scalar_one_or_none()
-    if not server or not server.discord_bot_token:
+    if not server or not (server.discord_bot_token or "").strip():
         return {"error": "i18n:api.discord.token_not_configured"}
-    discord_svc = request.app.state.discord
-    await discord_svc.start_bot(server_id, server.discord_bot_token, server.discord_channel_id)
+    plain_token = decrypt_str(server.discord_bot_token)
+    discord_svc = getattr(request.app.state, "discord", None) or get_discord_service()
+    started = await discord_svc.start_bot(
+        server_id,
+        plain_token,
+        server.discord_channel_id or "",
+        chat_relay_enabled=bool(getattr(server, "discord_chat_relay_enabled", True)),
+        allowed_role_ids=getattr(server, "discord_allowed_role_ids", "") or "",
+    )
+    audit_service.record(
+        db,
+        action="discord.bot_start",
+        actor=current_user,
+        target=f"server:{server_id}",
+        detail={"started": bool(started)},
+        request=request,
+        server_id=server_id,
+    )
+    await db.commit()
     return {"message": "i18n:api.discord.bot_started"}
 
 
@@ -53,6 +72,7 @@ async def stop_discord_bot(
     *,
     server_id: str,
     request: Request,
+    db: DbSession,
     # EN: Require server.discord.manage permission to stop server-scoped Discord bot.
     # JA: サーバー単位の Discord Bot 停止には server.discord.manage 権限を要求する。
     current_user: Annotated[User, Depends(require_server_permission("server.discord.manage"))],
@@ -61,8 +81,17 @@ async def stop_discord_bot(
     EN: Stop running Discord bot instance for specified Minecraft server.
     JA: 指定された Minecraft サーバーの実行中 Discord Bot インスタンスを停止する。
     """
-    discord_svc = request.app.state.discord
+    discord_svc = getattr(request.app.state, "discord", None) or get_discord_service()
     await discord_svc.stop_bot(server_id)
+    audit_service.record(
+        db,
+        action="discord.bot_stop",
+        actor=current_user,
+        target=f"server:{server_id}",
+        request=request,
+        server_id=server_id,
+    )
+    await db.commit()
     return {"message": "i18n:api.discord.bot_stopped"}
 
 
@@ -85,8 +114,18 @@ async def send_notification(
     server = result.scalar_one_or_none()
     if not server:
         return {"error": "i18n:api.discord.server_not_found"}
-    discord_svc = request.app.state.discord
-    await discord_svc.send_notification(server_id, server.discord_channel_id, body.get("message", ""))
+    discord_svc = getattr(request.app.state, "discord", None) or get_discord_service()
+    await discord_svc.send_notification(server_id, server.discord_channel_id or "", str(body.get("message", "")))
+    audit_service.record(
+        db,
+        action="discord.bot_notify",
+        actor=current_user,
+        target=f"server:{server_id}",
+        detail={"channel_id": server.discord_channel_id or ""},
+        request=request,
+        server_id=server_id,
+    )
+    await db.commit()
     return {"message": "i18n:api.discord.notification_sent"}
 
 
@@ -105,7 +144,11 @@ async def test_webhook(
     EN: Send localized test embed message to verify Discord webhook URL reachability.
     JA: Discord Webhook URL の到達性を確認するため、ローカライズされたテスト埋め込みメッセージを送信する。
     """
-    webhook_url = body.get("webhook_url", "")
+    webhook_url = (body.get("webhook_url") or "").strip()
+    if not webhook_url:
+        result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
+        server = result.scalar_one_or_none()
+        webhook_url = (getattr(server, "discord_webhook_url", "") or "").strip() if server else ""
     if not webhook_url:
         raise HTTPException(400, detail="i18n:api.discord.webhook_url_required")
     from services import webhook_guard
@@ -114,7 +157,7 @@ async def test_webhook(
     if not ok:
         raise HTTPException(400, detail="i18n:api.settings.invalid_webhook_url")
     lang = await _app_language(db)
-    discord_svc = request.app.state.discord
+    discord_svc = getattr(request.app.state, "discord", None) or get_discord_service()
     await discord_svc.send_webhook(
         webhook_url,
         embed={
@@ -125,6 +168,15 @@ async def test_webhook(
             "color": 0x57F287,
         },
     )
+    audit_service.record(
+        db,
+        action="discord.webhook_test",
+        actor=current_user,
+        target=f"server:{server_id}",
+        request=request,
+        server_id=server_id,
+    )
+    await db.commit()
     return {"message": "i18n:api.discord.webhook_test_sent"}
 
 
@@ -132,20 +184,16 @@ async def test_webhook(
 async def discord_status(
     server_id: str,
     request: Request,
+    db: DbSession,
     # EN: Require server.settings.read permission for inspecting Discord bot status.
     # JA: Discord Bot の稼働状態閲覧には server.settings.read 権限を要求する。
     current_user: Annotated[User, Depends(require_server_permission("server.settings.read"))],
 ):
     """
-    EN: Return Discord bot process status, bot username, and joined guild count.
-    JA: Discord Bot の稼働状態、Bot ユーザー名、および参加ギルド数を返す。
+    EN: Return Discord bot runtime status, error details, username, guild count, and relay configuration.
+    JA: Discord Bot の稼働状態、エラー詳細、Bot ユーザー名、参加ギルド数、および自動起動・中継設定を返す。
     """
-    discord_svc = request.app.state.discord
-    bot = discord_svc.bots.get(server_id)
-    if bot:
-        return {
-            "running": True,
-            "user": str(bot.user) if bot.user else None,
-            "guild_count": len(bot.guilds),
-        }
-    return {"running": False}
+    result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
+    server = result.scalar_one_or_none()
+    discord_svc = getattr(request.app.state, "discord", None) or get_discord_service()
+    return discord_svc.get_bot_status(server_id, server_row=server)

@@ -247,6 +247,92 @@ def encrypt_file(file_path: str, password: str) -> None:
     encrypt_file_with_progress(file_path, password, None)
 
 
+def encrypt_profile_password(plain: str | None) -> str:
+    """
+    EN: Encrypt a backup profile archive password for database storage using Fernet.
+    JA: バックアッププロファイルのアーカイブ暗号化パスワードをデータベース保存用に暗号化する。
+    """
+    if not plain:
+        return ""
+    if plain.startswith("enc:v1:"):
+        return plain
+    from core.crypto import encrypt_str
+
+    return f"enc:v1:{encrypt_str(plain)}"
+
+
+def decrypt_profile_password(stored: str | None) -> str:
+    """
+    EN: Decrypt an encrypted backup profile archive password, preserving legacy plaintext values.
+    JA: 暗号化済みバックアッププロファイルパスワードを復号し、従来の平文値もそのまま互換処理する。
+    """
+    if not stored:
+        return ""
+    if stored.startswith("enc:v1:"):
+        from core.crypto import decrypt_str
+
+        return decrypt_str(stored[len("enc:v1:") :])
+    return stored
+
+
+def is_fernet_encrypted_file(file_path: str) -> bool:
+    """
+    EN: Check whether a backup archive on disk begins with the Fernet token signature.
+    JA: ディスク上のバックアップアーカイブが Fernet 暗号化ヘッダで開始しているかを判定する。
+    """
+    if not file_path or not os.path.isfile(file_path):
+        return False
+    try:
+        with open(file_path, "rb") as fh:
+            return fh.read(6) == b"gAAAAA"
+    except OSError:
+        return False
+
+
+def decrypt_file_to(src_path: str, dst_path: str, password: str) -> None:
+    """
+    EN: Decrypt a Fernet-encrypted archive file to a destination path using the archive password.
+    JA: 指定されたアーカイブパスワードを用いて Fernet 暗号化ファイルを出力先パスへ復号する。
+    """
+    from cryptography.fernet import Fernet, InvalidToken
+
+    if not password:
+        raise ValueError("i18n:backup.notif.decryption_password_required")
+    key = base64.urlsafe_b64encode(hashlib.sha256(password.encode()).digest())
+    cipher = Fernet(key)
+    raw = Path(src_path).read_bytes()
+    try:
+        dec = cipher.decrypt(raw)
+    except InvalidToken as exc:
+        raise ValueError("i18n:backup.notif.decryption_failed") from exc
+    Path(dst_path).write_bytes(dec)
+
+
+def parse_remote_artifacts(raw: str | None) -> dict[str, dict[str, Any]]:
+    """
+    EN: Parse stored remote artifact metadata mapping destination IDs to uploaded file descriptors.
+    JA: 保存先 ID とアップロード先ファイル情報の対応を保持するリモートアーティファクト JSON を解釈する。
+    """
+    if not raw:
+        return {}
+    try:
+        parsed = json.loads(raw)
+    except (TypeError, json.JSONDecodeError):
+        return {}
+    if isinstance(parsed, dict):
+        return {str(k): v for k, v in parsed.items() if isinstance(v, dict)}
+    if isinstance(parsed, list):
+        mapped: dict[str, dict[str, Any]] = {}
+        for item in parsed:
+            if not isinstance(item, dict):
+                continue
+            tid = str(item.get("destination_id") or item.get("id") or "")
+            if tid:
+                mapped[tid] = item
+        return mapped
+    return {}
+
+
 def encrypt_file_with_progress(
     file_path: str,
     password: str,
@@ -338,7 +424,8 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
     targets_normalized = StorageService.normalize_targets(profile.storage_targets)
     enabled_targets = [t for t in targets_normalized if t.get("is_enabled")]
     upload_count = len(enabled_targets)
-    encrypt_step = 1 if profile.encryption_password else 0
+    plain_encryption_password = decrypt_profile_password(getattr(profile, "encryption_password", "") or "")
+    encrypt_step = 1 if plain_encryption_password else 0
     task_total = 1 + 1 + 1 + 1 + 1 + encrypt_step + max(0, upload_count) + 1 + 1
 
     staging_dir: Optional[str] = None
@@ -474,8 +561,7 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
                 task_total=task_total,
             )
 
-            # ------------------ 5 (任意): encrypt ------------------
-            if profile.encryption_password:
+            if plain_encryption_password:
                 raise_if_cancelled(notif_id)
                 enc_reporter = _SubReporter(
                     db,
@@ -499,7 +585,7 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
                     await asyncio.to_thread(
                         encrypt_file_with_progress,
                         archive_path,
-                        profile.encryption_password,
+                        plain_encryption_password,
                         enc_reporter.emit,
                     )
                 finally:
@@ -521,7 +607,6 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
                 )
                 await hash_reporter.finish()
 
-            # ------------------ 6: persist record ------------------
             record = Backup(
                 server_id=server.id,
                 profile_id=profile.id,
@@ -534,6 +619,7 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
                 checksum_md5=checksums["md5"],
                 checksum_sha256=checksums["sha256"],
                 checksum_verified=True,
+                is_encrypted=bool(plain_encryption_password),
                 verification_log=json.dumps(
                     {
                         "local": "md5+sha256 verified",
@@ -557,7 +643,6 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
                 clear_sub=True,
             )
 
-            # ------------------ 7: uploads ------------------
             results = await _upload_with_progress_notifications(
                 db,
                 notif_id,
@@ -570,6 +655,17 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
                 first_task_index=6 + encrypt_step + 1,
             )
             await _persist_refreshed_tokens(db, profile, targets_normalized)
+            remote_artifacts: dict[str, dict[str, Any]] = {}
+            for res in results:
+                tid = str(res.get("id") or "")
+                if res.get("success") and tid:
+                    remote_artifacts[tid] = {
+                        "storage_type": res.get("storage_type") or "",
+                        "file_id": res.get("file_id") or "",
+                        "location": res.get("location") or "",
+                        "remote_filename": os.path.basename(archive_path),
+                    }
+            record.remote_artifacts_json = json.dumps(remote_artifacts, ensure_ascii=False)
             record.verification_log = json.dumps(
                 {
                     "local": "md5+sha256 verified",
@@ -658,6 +754,18 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
                 tr.record_event(server.id, "backup.completed")
                 if record and getattr(record, "checksum_verified", False):
                     tr.record_event(server.id, "backup.verified_ok")
+            except Exception:  # noqa: BLE001
+                pass
+            try:
+                from services.discord_service import get_discord_service
+
+                asyncio.create_task(
+                    get_discord_service().notify_server_event(
+                        str(server.id),
+                        event="backup",
+                        server_name=(server.display_name or server.name or str(server.id)),
+                    )
+                )
             except Exception:  # noqa: BLE001
                 pass
             return True
@@ -812,7 +920,7 @@ async def _upload_with_progress_notifications(
             task_total=task_total,
         )
 
-        await _ensure_oauth_token(target)
+        await _ensure_oauth_token(target, db=db)
 
         progress_task: Optional[asyncio.Task] = None
         cancel_event = asyncio.Event()
@@ -860,7 +968,7 @@ async def _upload_with_progress_notifications(
         progress_task = asyncio.create_task(_ticker_loop())
 
         try:
-            result = await StorageService.single_upload(archive_path, target, checksums)
+            result = await StorageService.single_upload(archive_path, target, checksums, db=db)
         finally:
             cancel_event.set()
             if progress_task is not None:
@@ -917,40 +1025,12 @@ async def _upload_with_progress_notifications(
     return results
 
 
-async def _ensure_oauth_token(target: dict) -> None:
-    storage_type = target.get("storage_type")
-    if storage_type not in {"google_drive", "onedrive", "dropbox"}:
-        return
-    creds = target.get("credentials")
-    if not isinstance(creds, dict):
-        return
-    has_token = bool(creds.get("access_token"))
-    refresh = creds.get("refresh_token")
-    client_id = creds.get("client_id")
-    client_secret = creds.get("client_secret")  # noqa: F841
-    if has_token and not _token_near_expiry(creds):
-        return
-    if not (refresh and client_id):
-        return
-    try:
-        from services.storage import resolve_adapter
-
-        adapter = resolve_adapter(storage_type, target)
-        payload = await adapter.refresh_auth() or {}
-        if payload.get("access_token"):
-            creds["access_token"] = payload["access_token"]
-            target["credentials"] = creds
-            target["_token_refreshed"] = True
-            if payload.get("expires_in"):
-                import time as _t
-
-                creds["expires_at"] = int(_t.time()) + int(payload["expires_in"])
-            elif payload.get("expires_at"):
-                creds["expires_at"] = int(payload["expires_at"])
-            if payload.get("refresh_token"):
-                creds["refresh_token"] = payload["refresh_token"]
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("oauth refresh failed for %s: %s", storage_type, exc)
+async def _ensure_oauth_token(target: dict, db: Any = None) -> None:
+    """
+    EN: Populate OAuth client_secret from store and refresh near-expiry tokens prior to transfer.
+    JA: 転送前に金庫から OAuth client_secret を補完し、期限間近のアクセストークンを更新する。
+    """
+    await StorageService.ensure_oauth_credentials(target, db=db, refresh_if_expired=True)
 
 
 def _token_near_expiry(creds: dict) -> bool:
@@ -1214,13 +1294,44 @@ async def cleanup_old_backups(db, server_id: str, profile) -> None:
     )
     backups = result.scalars().all()
     deleting = prune_by_retention(backups, keep_count, profile.max_keep_days, profile.max_keep_bytes)
+    remote_enabled = bool(getattr(profile, "remote_retention_enabled", False))
+    targets = StorageService.normalize_targets(getattr(profile, "storage_targets", "[]")) if remote_enabled else []
     for backup in deleting:
         try:
+            if remote_enabled and targets:
+                artifacts = parse_remote_artifacts(getattr(backup, "remote_artifacts_json", None))
+                fallback_name = os.path.basename(backup.path or "") or (
+                    f"{backup.name}.{archive_ext(backup.format)}" if backup.name else ""
+                )
+                for target in targets:
+                    if not target.get("is_enabled", True):
+                        continue
+                    tid = str(target.get("id") or "")
+                    art = artifacts.get(tid) or {}
+                    file_id_or_path = str(art.get("file_id") or art.get("location") or "")
+                    remote_fname = str(art.get("remote_filename") or fallback_name)
+                    if file_id_or_path or remote_fname:
+                        try:
+                            await StorageService.delete_remote_file(
+                                target,
+                                file_id_or_path=file_id_or_path,
+                                remote_filename=remote_fname,
+                                db=db,
+                            )
+                        except Exception as rem_exc:  # noqa: BLE001
+                            logger.warning(
+                                "Failed to delete remote retained backup %s on %s: %s",
+                                backup.name,
+                                target.get("name"),
+                                rem_exc,
+                            )
             if os.path.exists(backup.path):
                 os.remove(backup.path)
             await db.delete(backup)
         except Exception as exc:  # noqa: BLE001
             logger.warning("Failed to delete old backup %s: %s", backup.path, exc)
+    if remote_enabled and targets:
+        await _persist_refreshed_tokens(db, profile, targets)
     await db.commit()
 
 

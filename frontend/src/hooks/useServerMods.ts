@@ -38,6 +38,7 @@ export function useServerMods(serverId: string, canRead: boolean, canWrite: bool
   const [uploading, setUploading] = useState(false)
   const [uploadProgress, setUploadProgress] = useState<number | null>(null)
   const [uploadFilename, setUploadFilename] = useState<string>('')
+  const [uploadTargetDir, setUploadTargetDir] = useState<'auto' | 'mods' | 'plugins'>('auto')
   const [selectedMods, setSelectedMods] = useState<Set<string>>(new Set())
   const [needsRestart, setNeedsRestart] = useState(false)
   const [restarting, setRestarting] = useState(false)
@@ -137,10 +138,16 @@ export function useServerMods(serverId: string, canRead: boolean, canWrite: bool
         formData.append('file', file)
         setUploadProgress(0)
         setUploadFilename(files.length > 1 ? `[${i + 1}/${files.length}] ${file.name}` : file.name)
-        await axios.post(`${getApiBase()}/api/servers/${encodeURIComponent(serverId)}/mods/upload`, formData, {
-          headers: buildModAuthHeaders(),
-          onUploadProgress: (p) => p.total && setUploadProgress(Math.round((p.loaded * 100) / p.total)),
-        })
+        const targetQuery =
+          uploadTargetDir !== 'auto' ? `?target_dir=${encodeURIComponent(uploadTargetDir)}` : ''
+        await axios.post(
+          `${getApiBase()}/api/servers/${encodeURIComponent(serverId)}/mods/upload${targetQuery}`,
+          formData,
+          {
+            headers: buildModAuthHeaders(),
+            onUploadProgress: (p) => p.total && setUploadProgress(Math.round((p.loaded * 100) / p.total)),
+          }
+        )
         count++
       } catch (err: any) {
         failCount++
@@ -285,10 +292,8 @@ export function useServerMods(serverId: string, canRead: boolean, canWrite: bool
   }
 
   return {
-    server, mods, updates, loading, checkingUpdates, uploading, uploadProgress, uploadFilename,
-    selectedMods, activeTasks, dismissTask, fileInputRef, needsRestart, restarting, configCandidatesData,
-    setConfigCandidatesData, fetchMods, checkUpdates, handleFileUpload, toggleSelection,
-    toggleAll, bulkAction, bulkUpdate, performSingleUpdate, rollbackMod, openConfig,
-    handleRestartServer, notifyChange,
+    server, mods, updates, loading, checkingUpdates, uploading, uploadProgress, uploadFilename, uploadTargetDir, setUploadTargetDir,
+    selectedMods, activeTasks, dismissTask, fileInputRef, needsRestart, restarting, configCandidatesData, setConfigCandidatesData,
+    fetchMods, checkUpdates, handleFileUpload, toggleSelection, toggleAll, bulkAction, bulkUpdate, performSingleUpdate, rollbackMod, openConfig, handleRestartServer, notifyChange,
   }
 }

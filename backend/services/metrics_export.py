@@ -149,6 +149,52 @@ def iter_json_rows(
         yield json.dumps(rec, ensure_ascii=False) + "\n"
 
 
+def resample_raw_mean_1m(
+    samples: Sequence[Any],
+    fields: Sequence[str],
+) -> List[Dict[str, Any]]:
+    """
+    EN: Resample raw telemetry samples into 1-minute mean buckets preserving status columns.
+    JA: 生のテレメトリサンプルを 1 分単位の平均バケットへリサンプリングし、ステータス列も保持する。
+    """
+    buckets: Dict[datetime, List[Any]] = {}
+    for s in samples:
+        dt = s.get("sampled_at") if isinstance(s, dict) else getattr(s, "sampled_at", None)
+        if not isinstance(dt, datetime):
+            continue
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        minute_dt = dt.astimezone(timezone.utc).replace(second=0, microsecond=0)
+        buckets.setdefault(minute_dt, []).append(s)
+
+    rows: List[Dict[str, Any]] = []
+    for minute_dt in sorted(buckets):
+        members = buckets[minute_dt]
+        rec: Dict[str, Any] = {"sampled_at": minute_dt}
+        for f in fields:
+            vals: List[float] = []
+            for m in members:
+                v = m.get(f) if isinstance(m, dict) else getattr(m, f, None)
+                if v is None:
+                    continue
+                try:
+                    fv = float(v)
+                except (TypeError, ValueError):
+                    continue
+                if fv == fv:
+                    vals.append(fv)
+            rec[f] = round(sum(vals) / len(vals), 2) if vals else None
+        for sf in EXPORT_STATUS_FIELDS:
+            latest_val = None
+            for m in members:
+                sv = m.get(sf) if isinstance(m, dict) else getattr(m, sf, None)
+                if sv is not None and sv != "":
+                    latest_val = sv
+            rec[sf] = latest_val
+        rows.append(rec)
+    return rows
+
+
 class ExportTracker:
     """
     EN: Memory and time budget tracker terminating export requests exceeding rows or timeout limits.

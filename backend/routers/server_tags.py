@@ -14,8 +14,9 @@ from typing import List
 
 from core.dependencies import AdminUser, CurrentUser, DbSession
 from fastapi import APIRouter, HTTPException, Request
-from models import AuditLog, MinecraftServer, ServerTag
+from models import MinecraftServer, ServerTag
 from schemas import ServerTagCreate, ServerTagOut, ServerTagUpdate
+from services import audit_service
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -67,14 +68,13 @@ async def _log_audit(db: AsyncSession, user, action: str, target: str, detail: s
     EN: Record administrative audit log entry for tag operations.
     JA: タグ操作に関する管理監査ログエントリを記録する。
     """
-    db.add(
-        AuditLog(
-            user_id=user.id,
-            action=action,
-            target=target,
-            detail=detail,
-            ip_address=ip,
-        )
+    audit_service.record(
+        db,
+        action,
+        actor=user,
+        target=target,
+        detail=detail,
+        ip_address=ip or "",
     )
 
 

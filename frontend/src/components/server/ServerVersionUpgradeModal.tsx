@@ -59,14 +59,8 @@ export default function ServerVersionUpgradeModal({
     if (['paper', 'purpur', 'folia'].includes(stype)) {
       return ['paper', 'purpur', 'folia']
     }
-    if (['forge', 'neoforge'].includes(stype)) {
-      return ['forge', 'neoforge']
-    }
-    if (['fabric'].includes(stype)) {
-      return ['fabric']
-    }
-    if (['velocity', 'bungeecord'].includes(stype)) {
-      return ['velocity', 'bungeecord']
+    if (['forge', 'neoforge', 'fabric', 'velocity', 'bungeecord'].includes(stype)) {
+      return [stype]
     }
     return [stype]
   })()
@@ -137,7 +131,7 @@ export default function ServerVersionUpgradeModal({
       if (onUpgraded) onUpgraded()
       onClose()
     } catch (err) {
-      toast.error(extractErrorMessage(err, t('server_upgrade.failed')))
+      toast.error(extractErrorMessage(err, t('server_upgrade.failed'), t))
     } finally {
       setLoading(false)
     }

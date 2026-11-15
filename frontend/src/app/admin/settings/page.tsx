@@ -692,7 +692,7 @@ export default function AdminSettingsPage() {
                     </p>
                     <motion.button
                       type="button" whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}
-                      onClick={applyLanguage} disabled={langApplying}
+                      onClick={applyLanguage} disabled={langApplying || !canWriteSettings}
                       className="flex items-center gap-1.5 px-4 py-2 rounded-2xl btn-puffy text-gray-700 font-bold text-xs disabled:opacity-50">
                       {langApplying
                         ? <><RefreshCw size={11} className="animate-spin" /> {t('settings.applying_lang_btn')}</>
@@ -727,7 +727,8 @@ export default function AdminSettingsPage() {
             <button
               type="button"
               onClick={() => setShowTzModal(true)}
-              className="w-full flex items-center gap-3 px-4 py-3.5 rounded-2xl border-2 border-pastel-blue/50 bg-white dark:bg-dream-surface dark:border-pastel-blue/30 hover:border-pastel-blue transition-all shadow-btn group"
+              disabled={!canWriteSettings}
+              className="w-full flex items-center gap-3 px-4 py-3.5 rounded-2xl border-2 border-pastel-blue/50 bg-white dark:bg-dream-surface dark:border-pastel-blue/30 hover:border-pastel-blue transition-all shadow-btn group disabled:opacity-60"
             >
               <Clock size={20} className="text-pastel-blue flex-shrink-0" />
               <div className="flex-1 text-left min-w-0">
@@ -776,21 +777,21 @@ export default function AdminSettingsPage() {
             <div className="space-y-4">
               <div>
                 <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1">{t('settings.backup_max_count')}</label>
-                <input type="number" value={settings.backup_max_count}
+                <input type="number" value={settings.backup_max_count} disabled={!canWriteSettings}
                   onChange={e => set('backup_max_count', e.target.value)} min={1} max={100}
-                  className="w-full px-4 py-2.5 rounded-2xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white focus:outline-none focus:border-pastel-blue bg-white font-semibold" />
+                  className="w-full px-4 py-2.5 rounded-2xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white focus:outline-none focus:border-pastel-blue bg-white font-semibold disabled:opacity-60" />
               </div>
               <div>
                 <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1">{t('settings.metrics_interval')}</label>
-                <input type="number" value={settings.metrics_interval_seconds}
+                <input type="number" value={settings.metrics_interval_seconds} disabled={!canWriteSettings}
                   onChange={e => set('metrics_interval_seconds', e.target.value)} min={1} max={3600}
-                  className="w-full px-4 py-2.5 rounded-2xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white focus:outline-none focus:border-pastel-blue bg-white font-semibold" />
+                  className="w-full px-4 py-2.5 rounded-2xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white focus:outline-none focus:border-pastel-blue bg-white font-semibold disabled:opacity-60" />
               </div>
               <div className="flex items-center gap-3">
-                <input type="checkbox" id="auto-restart"
+                <input type="checkbox" id="auto-restart" disabled={!canWriteSettings}
                   checked={settings.auto_restart_on_crash === 'true'}
                   onChange={e => set('auto_restart_on_crash', e.target.checked ? 'true' : 'false')}
-                  className="w-4 h-4 accent-blue-400" />
+                  className="w-4 h-4 accent-blue-400 disabled:opacity-60" />
                 <label htmlFor="auto-restart" className="text-sm font-bold text-gray-700 dark:text-white">{t('settings.auto_restart')}</label>
               </div>
             </div>
@@ -888,15 +889,17 @@ export default function AdminSettingsPage() {
                     <input
                       type="text"
                       value={draft.client_id}
+                      disabled={!canWriteSettings}
                       onChange={e => setOauthDrafts(prev => ({ ...prev, [provider]: { ...draft, client_id: e.target.value } }))}
                       placeholder={t('settings.oauth_section.client_id')}
-                      className="w-full px-4 py-2.5 rounded-2xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white focus:outline-none focus:border-pastel-blue bg-white font-mono text-sm" />
+                      className="w-full px-4 py-2.5 rounded-2xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white focus:outline-none focus:border-pastel-blue bg-white font-mono text-sm disabled:opacity-60" />
                     <input
                       type="password"
                       value={draft.client_secret}
+                      disabled={!canWriteSettings}
                       onChange={e => setOauthDrafts(prev => ({ ...prev, [provider]: { ...draft, client_secret: e.target.value } }))}
                       placeholder={`${t('settings.oauth_section.client_secret')} ${t('settings.oauth_section.client_secret_keep')}`}
-                      className="w-full px-4 py-2.5 rounded-2xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white focus:outline-none focus:border-pastel-blue bg-white font-mono text-sm" />
+                      className="w-full px-4 py-2.5 rounded-2xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white focus:outline-none focus:border-pastel-blue bg-white font-mono text-sm disabled:opacity-60" />
                     <div className="flex gap-2">
                       <button
                         onClick={() => saveOauthClient(provider)}
@@ -920,13 +923,15 @@ export default function AdminSettingsPage() {
           </div>
 
           {/* EN: Global settings save button. / JA: 全設定一括保存ボタン。 */}
-          <motion.button
-            whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
-            onClick={save} disabled={saving}
-            className="btn-puffy w-full py-4 text-gray-700 font-black text-lg flex items-center justify-center gap-2 disabled:opacity-50">
-            <Save size={20} />
-            {saving ? t('settings.saving_button') : t('settings.save_button')}
-          </motion.button>
+          {canWriteSettings && (
+            <motion.button
+              whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
+              onClick={save} disabled={saving}
+              className="btn-puffy w-full py-4 text-gray-700 font-black text-lg flex items-center justify-center gap-2 disabled:opacity-50">
+              <Save size={20} />
+              {saving ? t('settings.saving_button') : t('settings.save_button')}
+            </motion.button>
+          )}
         </div>
       )}
 

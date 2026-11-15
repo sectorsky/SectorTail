@@ -20,6 +20,7 @@ EVENT_HIGH_RISK = "security.high_risk_operation"  # 高危険操作 (旧: 管理
 EVENT_GRANT_EXPIRING = "security.grant_expiring"  # 期限付き権限の失効前
 EVENT_GRANT_EXPIRED = "security.grant_expired"  # 権限失効
 EVENT_SESSIONS_REVOKED = "security.sessions_revoked"  # セッション失効
+EVENT_MFA_RECOVERY_USED = "security.mfa_recovery_used"  # MFA リカバリコード消費
 
 
 async def record_security_event(
@@ -126,3 +127,33 @@ async def notify_sessions_revoked(user_id: str, *, reason: str = "") -> None:
         target=user_id,
         detail={"reason": reason},
     )
+
+
+async def notify_mfa_recovery_used(user_id: str, *, remaining: int, channel: str = "web") -> None:
+    """
+    EN: Record MFA recovery code consumption and notify notification center about remaining count.
+    JA: MFA リカバリコード消費イベントを記録し、残数を通知センターへ配信する。
+    """
+    await record_security_event(
+        EVENT_MFA_RECOVERY_USED,
+        target=user_id,
+        detail={"remaining": remaining, "channel": channel},
+    )
+    try:
+        import json as _json
+
+        from services.notification_service import NotificationService
+
+        async with AsyncSessionLocal() as session:
+            await NotificationService.create(
+                session,
+                type="security",
+                title="i18n:notification.mfa_recovery_used.title",
+                message=f"i18n:notification.mfa_recovery_used.message?remaining={remaining}",
+                detail=_json.dumps({"remaining": remaining, "channel": channel}),
+                user_id=user_id,
+                status="failed" if remaining <= 2 else "success",
+                progress=100,
+            )
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("Optional notification push for recovery code use skipped: %s", exc)

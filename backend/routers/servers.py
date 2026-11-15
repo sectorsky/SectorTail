@@ -47,7 +47,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Qu
 # EN: FileResponse and StreamingResponse imports for serving server icons and log archive downloads.
 # JA: 認証付きブラウザ要求に対する server-icon.png およびログアーカイブ配信用のレスポンスクラス。
 from fastapi.responses import FileResponse, StreamingResponse
-from models import AuditLog, MinecraftServer, User
+from models import MinecraftServer, User
 from schemas import (
     DimensionResetRequest,
     DownloadPreviewOut,
@@ -237,15 +237,20 @@ def _next_bedrock_port(used: list[int]) -> int:
 
 
 async def _log_audit(db, user, action, target, detail="", ip="", server_id=None):
-    db.add(
-        AuditLog(
-            user_id=user.id,
-            action=action,
-            target=target,
-            detail=detail,
-            ip_address=ip,
-            server_id=server_id,
-        )
+    """
+    EN: Record server lifecycle and configuration operations through the centralized audit service.
+    JA: サーバーのライフサイクルおよび設定変更操作を一元監査サービス経由で記録する。
+    """
+    from services import audit_service
+
+    audit_service.record(
+        db,
+        action,
+        actor=user,
+        target=target,
+        detail=detail,
+        ip_address=ip or "",
+        server_id=server_id,
     )
 
 
@@ -348,6 +353,11 @@ def _server_to_dict(server: MinecraftServer) -> Dict[str, Any]:
         "ghost": ghost,
         "motd": server.motd,
         "discord_channel_id": server.discord_channel_id,
+        "discord_webhook_url": getattr(server, "discord_webhook_url", "") or "",
+        "discord_auto_start_mode": getattr(server, "discord_auto_start_mode", "backend_boot") or "backend_boot",
+        "discord_chat_relay_enabled": bool(getattr(server, "discord_chat_relay_enabled", True)),
+        "discord_allowed_role_ids": getattr(server, "discord_allowed_role_ids", "") or "",
+        "discord_bot_token_set": bool(getattr(server, "discord_bot_token", "") or ""),
         "dynmap_url": server.dynmap_url,
         "created_at": server.created_at,
         "bedrock_version": bv,
@@ -1256,11 +1266,14 @@ async def system_info(
 
     from core.platform_utils import (
         cpu_percent_safe,
+        detect_cpu_quota_enforcement_mode,
         is_termux,
         psutil_disk_root,
         termux_disk_usage,
         termux_memory_info,
     )
+
+    cpu_quota_mode = detect_cpu_quota_enforcement_mode()
 
     # EN: Termux environment non-root fallback; safely read self stat and clamp metrics via cpu_percent_safe.
     # JA: Termux環境の非rootフォールバック。自プロセス情報とcpu_percent_safeを用いて安全にメトリクスを収集する。
@@ -1271,6 +1284,7 @@ async def system_info(
             "os": "termux",
             "is_termux": True,
             "cpu_percent": cpu_percent_safe(interval=0.1),
+            "cpu_quota_mode": cpu_quota_mode,
             "memory_total_mb": mem_t["total_mb"],
             "memory_used_mb": mem_t["used_mb"],
             "memory_percent": mem_t["percent"],
@@ -1285,6 +1299,7 @@ async def system_info(
         "os": platform.system().lower(),
         "is_termux": False,
         "cpu_percent": cpu_percent_safe(interval=0.1),
+        "cpu_quota_mode": cpu_quota_mode,
         "memory_total_mb": mem.total / 1024 / 1024,
         "memory_used_mb": mem.used / 1024 / 1024,
         "memory_percent": mem.percent,
@@ -1540,6 +1555,17 @@ async def create_server(
     # Bedrock では JVM メモリ指定を無視し "" で保存する。
     max_memory_v, min_memory_v = _import_memory_values(stype, payload.max_memory, payload.min_memory)
 
+    discord_webhook_url_clean = (getattr(payload, "discord_webhook_url", "") or "").strip()
+    if discord_webhook_url_clean:
+        from services import webhook_guard
+
+        wh_ok, _wh_reason = await webhook_guard.validate_webhook_url(discord_webhook_url_clean, resolve_dns=False)
+        if not wh_ok:
+            raise HTTPException(400, detail="i18n:api.settings.invalid_webhook_url")
+
+    raw_bot_token = (getattr(payload, "discord_bot_token", "") or "").strip()
+    encrypted_bot_token = encrypt_str(raw_bot_token) if raw_bot_token else ""
+
     server = MinecraftServer(
         name=payload.name,
         display_name=payload.display_name or payload.name,
@@ -1578,6 +1604,12 @@ async def create_server(
         crash_restart_delay_sec=payload.crash_restart_delay_sec,
         memory_max_mb=payload.memory_max_mb,
         cpu_quota_percent=payload.cpu_quota_percent,
+        discord_channel_id=(getattr(payload, "discord_channel_id", "") or "").strip(),
+        discord_bot_token=encrypted_bot_token,
+        discord_webhook_url=discord_webhook_url_clean,
+        discord_auto_start_mode=(getattr(payload, "discord_auto_start_mode", "backend_boot") or "backend_boot").strip(),
+        discord_chat_relay_enabled=bool(getattr(payload, "discord_chat_relay_enabled", True)),
+        discord_allowed_role_ids=(getattr(payload, "discord_allowed_role_ids", "") or "").strip(),
         directory=server_dir,
         status="stopped",
         # RCON 設定。パスワードは sync_server_properties 側で
@@ -2196,6 +2228,28 @@ async def update_server(
         _validate_safe_jvm_args(str(update_data["jvm_args"]))
         update_data["jvm_args"] = _clean_fabric_meta_from_jvm_args(str(update_data["jvm_args"]))
 
+    # EN: Validate persisted Discord webhook URL against SSRF rules and encrypt newly provided bot tokens before DB write.
+    # JA: DB 保存前に Discord Webhook URL の SSRF 安全性検証および新規 Bot トークンの暗号化を実行する。
+    if "discord_webhook_url" in update_data and update_data["discord_webhook_url"] is not None:
+        wh_url = str(update_data["discord_webhook_url"]).strip()
+        if wh_url:
+            from services import webhook_guard
+
+            wh_ok, _wh_reason = await webhook_guard.validate_webhook_url(wh_url, resolve_dns=False)
+            if not wh_ok:
+                raise HTTPException(400, detail="i18n:api.settings.invalid_webhook_url")
+        update_data["discord_webhook_url"] = wh_url
+
+    if "discord_bot_token" in update_data and update_data["discord_bot_token"] is not None:
+        tok = str(update_data["discord_bot_token"]).strip()
+        update_data["discord_bot_token"] = encrypt_str(tok) if tok else ""
+
+    if "discord_channel_id" in update_data and update_data["discord_channel_id"] is not None:
+        update_data["discord_channel_id"] = str(update_data["discord_channel_id"]).strip()
+
+    if "discord_allowed_role_ids" in update_data and update_data["discord_allowed_role_ids"] is not None:
+        update_data["discord_allowed_role_ids"] = str(update_data["discord_allowed_role_ids"]).strip()
+
     # EN: Validate dynmap_url ensuring only http/https URLs are permitted to prevent stored XSS.
     # JA: ストアド XSS を防止するため、dynmap_url に http/https スキームのみを許容する。
     if "dynmap_url" in update_data and update_data["dynmap_url"]:
@@ -2330,6 +2384,17 @@ async def update_server(
     )
     await db.commit()
     await db.refresh(server)
+    try:
+        from services.discord_service import get_discord_service
+
+        get_discord_service().update_runtime_config(
+            server.id,
+            channel_id=getattr(server, "discord_channel_id", "") or "",
+            chat_relay_enabled=bool(getattr(server, "discord_chat_relay_enabled", True)),
+            allowed_role_ids=getattr(server, "discord_allowed_role_ids", "") or "",
+        )
+    except Exception:  # noqa: BLE001
+        pass
     d = _server_to_dict(server)
     return ServerOut(**d)
 
@@ -2667,6 +2732,20 @@ async def start_server(
             server_id=str(server.id),
             label=server.name,
         )
+        try:
+            from services.discord_service import get_discord_service
+
+            discord_svc = getattr(request.app.state, "discord", None) or get_discord_service()
+            await discord_svc.on_mc_server_started(str(server.id))
+            asyncio.create_task(
+                discord_svc.notify_server_event(
+                    str(server.id),
+                    event="start",
+                    server_name=(server.display_name or server.name),
+                )
+            )
+        except Exception:  # noqa: BLE001
+            pass
         return {"message": "i18n:api.servers.started"}
     finally:
         _IN_FLIGHT_LIFECYCLE.pop(server_id, None)
@@ -2714,6 +2793,18 @@ async def stop_server(
             server_id=str(server.id),
             label=server.name,
         )
+        try:
+            from services.discord_service import get_discord_service
+
+            discord_svc = getattr(request.app.state, "discord", None) or get_discord_service()
+            await discord_svc.notify_server_event(
+                str(server.id),
+                event="stop",
+                server_name=(server.display_name or server.name),
+            )
+            await discord_svc.on_mc_server_stopped(str(server.id))
+        except Exception:  # noqa: BLE001
+            pass
     return {"message": "i18n:api.servers.stopped"}
 
 
@@ -2806,6 +2897,20 @@ async def restart_server(
             server_id=str(server.id),
             label=server.name,
         )
+        try:
+            from services.discord_service import get_discord_service
+
+            discord_svc = getattr(request.app.state, "discord", None) or get_discord_service()
+            await discord_svc.on_mc_server_started(str(server.id))
+            asyncio.create_task(
+                discord_svc.notify_server_event(
+                    str(server.id),
+                    event="restart",
+                    server_name=(server.display_name or server.name),
+                )
+            )
+        except Exception:  # noqa: BLE001
+            pass
         return {"message": "i18n:api.servers.restarted"}
     finally:
         _IN_FLIGHT_LIFECYCLE.pop(server_id, None)
@@ -2898,6 +3003,18 @@ async def force_kill_server(
             label=server.name,
             detail={"reason": "force_kill"},
         )
+        try:
+            from services.discord_service import get_discord_service
+
+            discord_svc = getattr(request.app.state, "discord", None) or get_discord_service()
+            await discord_svc.notify_server_event(
+                str(server.id),
+                event="force_kill",
+                server_name=(server.display_name or server.name),
+            )
+            await discord_svc.on_mc_server_stopped(str(server.id))
+        except Exception:  # noqa: BLE001
+            pass
     return {"message": "i18n:api.servers.force_killed"}
 
 

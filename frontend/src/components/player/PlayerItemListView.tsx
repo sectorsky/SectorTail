@@ -17,6 +17,7 @@ interface Props {
   selectedItem?: ItemSummary | null
   onSelectItem?: (item: ItemSummary) => void
   emptyLabel?: string
+  serverId?: string | number
   onIconStatusChange?: (iconUrl: string, status: IconLoadStatus) => void
 }
 
@@ -25,6 +26,7 @@ export default function PlayerItemListView({
   selectedItem,
   onSelectItem,
   emptyLabel,
+  serverId,
   onIconStatusChange,
 }: Props) {
   const { t } = useI18n()
@@ -72,6 +74,11 @@ export default function PlayerItemListView({
                 displayName={displayName}
                 size="md"
                 onStatusChange={onIconStatusChange}
+                serverId={serverId}
+                itemId={item.item_id || item.raw_id || item.id}
+                renderHash={item.render_hash}
+                iconCached={item.icon_cached}
+                tintColor={item.tint_color}
               />
 
               {/* Glint overlay */}

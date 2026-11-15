@@ -9,14 +9,17 @@ import logging
 from typing import Annotated, Any, Optional
 
 from core.dependencies import AdminUser, CurrentUser, DbSession
-from fastapi import APIRouter, HTTPException, Query
-from models import DiscordCredentialSet
+from core.security import require_permission
+from fastapi import APIRouter, Depends, HTTPException, Query
+from models import DiscordCredentialSet, User
 from schemas import (
     DiscordCredentialSetCreate,
     DiscordCredentialSetInherit,
     DiscordCredentialSetUpdate,
 )
+from services import audit_service
 from services import discord_credentials as svc
+from services.audit_service import AuditAction
 from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
@@ -58,6 +61,8 @@ async def _require_global_credential_read_access(db: AsyncSession, current_user:
     from services import permission_service as perms
 
     for key in (
+        "menu.settings.read",
+        "menu.settings.write",
         "admin.settings",
         "scheduler.read",
         "server.settings.read",
@@ -109,7 +114,7 @@ async def create_global_credential(
     *,
     payload: DiscordCredentialSetCreate,
     db: DbSession,
-    current_user: AdminUser,
+    current_user: Annotated[User, Depends(require_permission("menu.settings.write"))],
 ) -> dict[str, Any]:
     """
     EN: Create a new global Discord credential set with encrypted secret storage.
@@ -131,6 +136,14 @@ async def create_global_credential(
         )
     except ValueError as exc:
         raise HTTPException(400, detail=str(exc)) from None
+    audit_service.record(
+        db,
+        AuditAction.DISCORD_CREDENTIAL_CREATE,
+        actor=current_user,
+        target=cred.name,
+        detail={"id": cred.id, "kind": cred.kind, "scope": "global"},
+    )
+    await db.commit()
     return svc.to_safe_dict(cred)
 
 
@@ -140,7 +153,7 @@ async def update_global_credential(
     credential_id: str,
     payload: DiscordCredentialSetUpdate,
     db: DbSession,
-    current_user: AdminUser,
+    current_user: Annotated[User, Depends(require_permission("menu.settings.write"))],
 ) -> dict[str, Any]:
     """
     EN: Update an existing global Discord credential set.
@@ -160,6 +173,15 @@ async def update_global_credential(
         )
     except ValueError as exc:
         raise HTTPException(400, detail=str(exc)) from None
+    audit_service.record(
+        db,
+        AuditAction.DISCORD_CREDENTIAL_UPDATE,
+        actor=current_user,
+        target=cred.name,
+        detail={"id": cred.id, "kind": cred.kind, "scope": cred.scope},
+        server_id=cred.server_id,
+    )
+    await db.commit()
     return svc.to_safe_dict(cred)
 
 
@@ -168,7 +190,7 @@ async def delete_global_credential(
     *,
     credential_id: str,
     db: DbSession,
-    current_user: AdminUser,
+    current_user: Annotated[User, Depends(require_permission("menu.settings.write"))],
 ) -> dict[str, Any]:
     """
     EN: Delete a global Discord credential set by ID.
@@ -176,7 +198,16 @@ async def delete_global_credential(
     """
     cred = await _fetch_or_404(db, credential_id)
     _ensure_server_match(cred, None)
+    cred_name = cred.name
     await svc.delete_credential(db, cred)
+    audit_service.record(
+        db,
+        AuditAction.DISCORD_CREDENTIAL_DELETE,
+        actor=current_user,
+        target=cred_name,
+        detail={"id": credential_id, "scope": "global"},
+    )
+    await db.commit()
     return {"deleted": True, "id": credential_id}
 
 
@@ -186,7 +217,7 @@ async def inherit_global_credential(
     credential_id: str,
     payload: DiscordCredentialSetInherit,
     db: DbSession,
-    current_user: AdminUser,
+    current_user: Annotated[User, Depends(require_permission("menu.settings.write"))],
 ) -> dict[str, Any]:
     """
     EN: Create a new credential set cloned/inherited from an existing global credential.
@@ -207,6 +238,15 @@ async def inherit_global_credential(
         )
     except ValueError as exc:
         raise HTTPException(400, detail=str(exc)) from None
+    audit_service.record(
+        db,
+        AuditAction.DISCORD_CREDENTIAL_CREATE,
+        actor=current_user,
+        target=new_cred.name,
+        detail={"id": new_cred.id, "inherited_from": credential_id, "scope": new_cred.scope},
+        server_id=new_cred.server_id,
+    )
+    await db.commit()
     return svc.to_safe_dict(new_cred)
 
 
@@ -262,6 +302,15 @@ async def create_server_credential(
         )
     except ValueError as exc:
         raise HTTPException(400, detail=str(exc)) from None
+    audit_service.record(
+        db,
+        AuditAction.DISCORD_CREDENTIAL_CREATE,
+        actor=current_user,
+        target=cred.name,
+        detail={"id": cred.id, "kind": cred.kind, "scope": "server"},
+        server_id=server_id,
+    )
+    await db.commit()
     return svc.to_safe_dict(cred)
 
 
@@ -292,6 +341,15 @@ async def update_server_credential(
         )
     except ValueError as exc:
         raise HTTPException(400, detail=str(exc)) from None
+    audit_service.record(
+        db,
+        AuditAction.DISCORD_CREDENTIAL_UPDATE,
+        actor=current_user,
+        target=cred.name,
+        detail={"id": cred.id, "kind": cred.kind, "scope": cred.scope},
+        server_id=server_id,
+    )
+    await db.commit()
     return svc.to_safe_dict(cred)
 
 
@@ -309,7 +367,17 @@ async def delete_server_credential(
     """
     cred = await _fetch_or_404(db, credential_id)
     _ensure_server_match(cred, server_id)
+    cred_name = cred.name
     await svc.delete_credential(db, cred)
+    audit_service.record(
+        db,
+        AuditAction.DISCORD_CREDENTIAL_DELETE,
+        actor=current_user,
+        target=cred_name,
+        detail={"id": credential_id, "scope": "server"},
+        server_id=server_id,
+    )
+    await db.commit()
     return {"deleted": True, "id": credential_id}
 
 
@@ -349,6 +417,15 @@ async def inherit_server_credential(
         )
     except ValueError as exc:
         raise HTTPException(400, detail=str(exc)) from None
+    audit_service.record(
+        db,
+        AuditAction.DISCORD_CREDENTIAL_CREATE,
+        actor=current_user,
+        target=new_cred.name,
+        detail={"id": new_cred.id, "inherited_from": credential_id, "scope": new_cred.scope},
+        server_id=new_cred.server_id,
+    )
+    await db.commit()
     return svc.to_safe_dict(new_cred)
 
 

@@ -339,3 +339,72 @@ async def delegatee_summary(db: AsyncSession, user: User) -> Dict[str, Any]:
         "allowed_server_ids": ([SERVER_ALL] if limits.all_server_scope else sorted(limits.allowed_server_ids)),
         "own_permission_count": len(own_permissions),
     }
+
+
+async def validate_rule_within_granter_bounds(
+    db: AsyncSession,
+    granter: User,
+    max_permission_level: int,
+    allowed_role_ids: List[str],
+    allowed_permission_keys: List[str],
+    allowed_server_ids: List[str],
+) -> Tuple[bool, Optional[str]]:
+    """
+    EN: Verify that a non-admin granter does not delegate ranks, roles, permissions, or servers exceeding their own authority.
+    JA: 非管理者の委任作成・更新者が自身の権限レベル・保持権限・サーバースコープを超える委任ルールを設定できないよう検証する。
+    """
+    if is_admin_user(granter):
+        return True, None
+
+    from services import permission_service as perms
+
+    limits = await effective_limits(db, granter)
+    granter_rank = int(getattr(granter, "permission_level", 100) or 100)
+    min_allowed_level = max(granter_rank, limits.max_permission_level) if limits.active else granter_rank
+    if int(max_permission_level) < min_allowed_level:
+        return False, "delegation.error_target_too_strong"
+
+    granter_servers = await perms.allowed_server_ids(db, granter)
+    if limits.active and not limits.all_server_scope:
+        if granter_servers is None:
+            granter_servers = set(limits.allowed_server_ids)
+        else:
+            granter_servers = granter_servers & limits.allowed_server_ids
+
+    server_list = [str(x) for x in (allowed_server_ids or [])]
+    if SERVER_ALL in server_list:
+        if granter_servers is not None:
+            return False, "delegation.error_server_not_allowed"
+    else:
+        for sid in server_list:
+            if granter_servers is not None and sid not in granter_servers:
+                return False, "delegation.error_server_not_allowed"
+
+    specific_servers = [s for s in server_list if s != SERVER_ALL]
+
+    async def _granter_holds_key(key: str) -> bool:
+        if perms.is_server_scoped_permission(key) and specific_servers:
+            for sid in specific_servers:
+                if not await perms.user_has_server_permission(db, granter, key, sid):
+                    return False
+            return True
+        if perms.is_server_scoped_permission(key) and SERVER_ALL in server_list and granter_servers is not None:
+            return False
+        return await perms.user_has_permission(db, granter, key)
+
+    for key in allowed_permission_keys or []:
+        if limits.active and limits.allowed_permission_keys and key not in limits.allowed_permission_keys:
+            return False, "delegation.error_permission_not_allowed"
+        if not await _granter_holds_key(key):
+            return False, "delegation.error_cannot_grant_unowned"
+
+    role_ids = list(dict.fromkeys(str(r) for r in (allowed_role_ids or [])))
+    if role_ids:
+        if limits.active and limits.allowed_role_ids and not set(role_ids).issubset(limits.allowed_role_ids):
+            return False, "delegation.error_role_not_allowed"
+        role_perms = await _role_permission_keys(db, role_ids)
+        for pk in role_perms:
+            if not await _granter_holds_key(pk):
+                return False, "delegation.error_cannot_grant_unowned"
+
+    return True, None

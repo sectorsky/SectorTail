@@ -145,6 +145,7 @@ export default function BackupProfileModal({ serverId, profile, onSave, onClose 
   const [storageTargets, setStorageTargets] = useState<BackupStorageTarget[]>([])
   const [retryLimit, setRetryLimit] = useState(2)
   const [encryptionPassword, setEncryptionPassword] = useState('')
+  const [remoteRetentionEnabled, setRemoteRetentionEnabled] = useState(true)
 
   // EN: Per-instance session identifier for scoping sessionStorage drafts to a single create-modal session.
   // JA: 新規作成モーダル 1 回分の sessionStorage ドラフトを識別するための一意セッション ID。
@@ -191,6 +192,7 @@ export default function BackupProfileModal({ serverId, profile, onSave, onClose 
         storageTargets,
         retryLimit,
         encryptionPassword,
+        remoteRetentionEnabled,
       }
       window.sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft))
     } catch {
@@ -200,7 +202,7 @@ export default function BackupProfileModal({ serverId, profile, onSave, onClose 
     serverId, profileId, getCreateSessionId, tab, name, includePaths, excludePaths, targetMode,
     maxKeepCount, maxKeepBytes, maxKeepDays, format,
     compressionMode, compressionPreset, compressionLevel,
-    preTasks, postTasks, storagePath, storageTargets, retryLimit, encryptionPassword,
+    preTasks, postTasks, storagePath, storageTargets, retryLimit, encryptionPassword, remoteRetentionEnabled,
   ])
 
   // ---------------------------------------------------------------------
@@ -247,6 +249,7 @@ export default function BackupProfileModal({ serverId, profile, onSave, onClose 
             setStorageTargets(draft.storageTargets || [])
             setRetryLimit(draft.retryLimit ?? 2)
             setEncryptionPassword(draft.encryptionPassword || '')
+            setRemoteRetentionEnabled(draft.remoteRetentionEnabled ?? true)
             restored = true
           }
           // 復元したら駒を捨てる。マッチしなければ古い draft なので消す。
@@ -276,6 +279,7 @@ export default function BackupProfileModal({ serverId, profile, onSave, onClose 
       setStorageTargets([])
       setRetryLimit(2)
       setEncryptionPassword('')
+      setRemoteRetentionEnabled(true)
       return
     }
 
@@ -308,6 +312,7 @@ export default function BackupProfileModal({ serverId, profile, onSave, onClose 
     setStorageTargets(parseJson<BackupStorageTarget[]>(profile.storage_targets, []))
     setRetryLimit(profile.retry_limit ?? 2)
     setEncryptionPassword(profile.encryption_password || '')
+    setRemoteRetentionEnabled(profile.remote_retention_enabled ?? true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -359,6 +364,7 @@ export default function BackupProfileModal({ serverId, profile, onSave, onClose 
       storage_targets: JSON.stringify(storageTargets),
       retry_limit: retryLimit,
       encryption_password: encryptionPassword,
+      remote_retention_enabled: remoteRetentionEnabled,
     })
   }
 
@@ -559,8 +565,27 @@ export default function BackupProfileModal({ serverId, profile, onSave, onClose 
                   <label className="block">
                     <span className="mb-1 block text-xs font-bold text-gray-500">{t('backup.encryption_pass')}</span>
                     <input type="password" value={encryptionPassword} onChange={(event) => setEncryptionPassword(event.target.value)} className={INPUT} placeholder={t('backup.encryption_placeholder')} />
+                    {profile?.has_encryption_password && (
+                      <span className="mt-1 block text-[11px] font-semibold text-gray-500 dark:text-gray-300">
+                        {t('backup.encryption_saved_hint')}
+                      </span>
+                    )}
                   </label>
                 </div>
+                <label className="flex cursor-pointer items-start gap-2.5 rounded-2xl border border-pastel-blue/30 bg-pastel-blue/5 p-3 text-xs font-bold text-gray-700 dark:border-dream-border dark:bg-dream-bg dark:text-gray-200">
+                  <input
+                    type="checkbox"
+                    checked={remoteRetentionEnabled}
+                    onChange={(event) => setRemoteRetentionEnabled(event.target.checked)}
+                    className="mt-0.5 rounded"
+                  />
+                  <span>
+                    <span className="block">{t('backup.remote_retention_label')}</span>
+                    <span className="mt-0.5 block text-[11px] font-normal text-gray-400 dark:text-gray-400">
+                      {t('backup.remote_retention_hint')}
+                    </span>
+                  </span>
+                </label>
                 <BackupStorageTargetsEditor
                   value={storageTargets}
                   onChange={setStorageTargets}

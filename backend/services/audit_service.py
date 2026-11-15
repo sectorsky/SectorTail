@@ -70,6 +70,8 @@ class AuditAction:
     MFA_DISABLE = "mfa.disable"
     MFA_POLICY_CHANGE = "mfa.policy_change"
     MFA_FORCE_RESET = "mfa.force_reset"
+    MFA_RECOVERY_USED = "mfa.recovery.used"
+    MFA_RECOVERY_REGENERATE = "mfa.recovery.regenerate"
 
     # ユーザー
     USER_CREATE = "user.create"
@@ -136,6 +138,56 @@ class AuditAction:
     ALERT_RULE_TOGGLE = "alert.rule.toggle"
     ALERT_INCIDENT_UPDATE = "alert.incident.update"
     ALERT_ACTION_EXECUTE = "alert.action.execute"
+    ALERT_ACTION_APPROVE = "alert.action.approve"
+    ALERT_ACTION_REJECT = "alert.action.reject"
+    ALERT_CHANNEL_TEST = "alert.channel.test"
+
+    # EN: System log settings management.
+    # JA: システムログ設定変更。
+    ADMIN_LOGS_SETTINGS_UPDATE = "admin.logs.settings.update"
+
+    # グローバル設定 / Discord 資格情報
+    SETTINGS_UPDATE = "settings.update"
+    DISCORD_CREDENTIAL_CREATE = "discord.credential.create"
+    DISCORD_CREDENTIAL_UPDATE = "discord.credential.update"
+    DISCORD_CREDENTIAL_DELETE = "discord.credential.delete"
+
+    # プレイヤー管理
+    PLAYER_WHITELIST_ADD = "player.whitelist.add"
+    PLAYER_WHITELIST_REMOVE = "player.whitelist.remove"
+    PLAYER_BAN = "player.ban"
+    PLAYER_UNBAN = "player.unban"
+    PLAYER_OP = "player.op"
+    PLAYER_DEOP = "player.deop"
+    PLAYER_KICK = "player.kick"
+
+    # スケジューラ
+    SCHEDULER_PROFILE_CREATE = "scheduler.profile.create"
+    SCHEDULER_PROFILE_UPDATE = "scheduler.profile.update"
+    SCHEDULER_PROFILE_DELETE = "scheduler.profile.delete"
+    SCHEDULER_PROFILE_TOGGLE = "scheduler.profile.toggle"
+    SCHEDULER_PROFILE_RUN = "scheduler.profile.run"
+    SCHEDULER_PROFILE_DRY_RUN = "scheduler.profile.dry_run"
+
+    # バックアップ / Mod
+    BACKUP_PROFILE_CREATE = "backup.profile.create"
+    BACKUP_PROFILE_UPDATE = "backup.profile.update"
+    BACKUP_PROFILE_DELETE = "backup.profile.delete"
+    BACKUP_RESTORE = "backup.restore"
+    BACKUP_DELETE = "backup.delete"
+    BACKUP_UPLOAD = "backup.upload"
+    MOD_ENABLE = "mod.enable"
+    MOD_DISABLE = "mod.disable"
+    MOD_DELETE = "mod.delete"
+    MOD_UPLOAD = "mod.upload"
+
+    # ファイル操作
+    FILE_WRITE = "file.write"
+    FILE_DELETE = "file.delete"
+    FILE_RENAME = "file.rename"
+    FILE_COMPRESS = "file.compress"
+    FILE_EXTRACT = "file.extract"
+    FILE_BATCH_DELETE = "file.batch_delete"
 
     # システム更新 / ロールバック
     SYSTEM_UPDATE_START = "system.update.start"
@@ -166,6 +218,7 @@ HIGH_RISK_ACTIONS = frozenset(
         # EN: Automated alert response execution (including reboots) treated as high-risk operation.
         # JA: 自動対応アクションの実行（再起動を含む）は高危険度操作として通知対象に含める。
         AuditAction.ALERT_ACTION_EXECUTE,
+        AuditAction.ALERT_ACTION_APPROVE,
         AuditAction.SYSTEM_UPDATE_START,
         AuditAction.SYSTEM_UPDATE_COMPLETED,
         AuditAction.SYSTEM_UPDATE_FAILED,

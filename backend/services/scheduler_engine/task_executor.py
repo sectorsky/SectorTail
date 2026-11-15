@@ -25,13 +25,26 @@ logger = logging.getLogger(__name__)
 
 
 # 実行種別 (run_mode) — 全体で許容する値。未知の値は normal にフォールバック。
-RUN_MODES = ("normal", "manual", "test_safe", "test_real", "compensate")
+RUN_MODES = ("normal", "manual", "test_safe", "compensate")
 
 
 def _normalize_run_mode(value: Any) -> str:
     if isinstance(value, str) and value in RUN_MODES:
         return value
     return "normal"
+
+
+def _record_dep_event(server_id: Optional[str], kind: str) -> None:
+    """
+    EN: Emit dependency lifecycle event into the shared scheduler state tracker.
+    JA: 依存タスクのライフサイクルイベントをスケジューラステートトラッカーへ記録する。
+    """
+    try:
+        from .state_tracker import SchedulerStateTracker
+
+        SchedulerStateTracker.instance().record_event(server_id or "", f"dependency.{kind}")
+    except Exception:  # noqa: BLE001
+        pass
 
 
 async def run_profile_tasks(
@@ -46,8 +59,11 @@ async def run_profile_tasks(
     JA: 実行制御フラグを尊重しステップごとの結果を記録しながらプロファイルタスクを逐次実行する。
     """
     run_mode = _normalize_run_mode(run_mode)
+    is_dry_run = run_mode == "test_safe"
     default_server = server_id or profile.server_id
     tasks = parse_tasks_field(profile.tasks, default_server)
+    if not is_dry_run:
+        _record_dep_event(default_server, "task_started")
     # 各タスクの params を「動的フォーム上で可視だった field のみ」に絞る。
     # 互換性のない旧入力値が実行ロジックに紛れ込まないようにする。
     for t in tasks:
@@ -57,36 +73,40 @@ async def run_profile_tasks(
     runnable = [t for t in tasks if t.get("enabled", True) and t.get("task_type")]
     total = max(1, len(runnable))
 
-    # タイトル/本文は i18n キー形式で発行し、UI 側の表示言語に追従させる。
-    # (ハードコード英語 "Schedule: ..." / "Starting tasks..." を排除)
-    notif = await NotificationService.create(
-        db,
-        type="schedule",
-        title=f"i18n:scheduler.notif_title?profile={profile.name}",
-        message="i18n:scheduler.notif_starting",
-        server_id=default_server,
-        detail=json.dumps(
-            {
-                "run_mode": run_mode,
-                "task_total": total,
-                "results": [],
-            },
-            ensure_ascii=False,
-        ),
-    )
+    # EN: Suppress persistent NotificationCenter writes during dry-run verification so test runs leave no operational trace.
+    # JA: 安全性検証用のドライランモード時は通知センターへのDB書き込みを抑止し、本番通知履歴に影響を与えない。
+    notif = None
+    if not is_dry_run:
+        notif = await NotificationService.create(
+            db,
+            type="schedule",
+            title=f"i18n:scheduler.notif_title?profile={profile.name}",
+            message="i18n:scheduler.notif_starting",
+            server_id=default_server,
+            detail=json.dumps(
+                {
+                    "run_mode": run_mode,
+                    "task_total": total,
+                    "results": [],
+                },
+                ensure_ascii=False,
+            ),
+        )
+    notif_id = notif.id if notif is not None else ""
 
     all_results: list[dict[str, Any]] = []
     aborted = False
     try:
         for index, task in enumerate(runnable):
-            await NotificationService.update(
-                db,
-                notif.id,
-                progress=int((index / total) * 100),
-                message=(
-                    f"i18n:scheduler.notif_running?task={task_summary_for_log(task)}&current={index + 1}&total={total}"
-                ),
-            )
+            if notif is not None:
+                await NotificationService.update(
+                    db,
+                    notif_id,
+                    progress=int((index / total) * 100),
+                    message=(
+                        f"i18n:scheduler.notif_running?task={task_summary_for_log(task)}&current={index + 1}&total={total}"
+                    ),
+                )
 
             ok, reason = validate_task(task)
             if not ok:
@@ -113,7 +133,7 @@ async def run_profile_tasks(
             result = await _exec_with_retry(
                 db=db,
                 profile=profile,
-                notif_id=notif.id,
+                notif_id=notif_id,
                 task=task,
                 default_server=default_server,
                 run_mode=run_mode,
@@ -133,6 +153,10 @@ async def run_profile_tasks(
             )
             if (not result.ok) and (not task.get("continue_on_failure")):
                 aborted = True
+                if not is_dry_run:
+                    if str(result.message or "").startswith("timeout:"):
+                        _record_dep_event(default_server, "task_timeout")
+                    _record_dep_event(default_server, "task_aborted")
                 logger.info(
                     "Task pipeline aborted at index=%d task_type=%s message=%s",
                     index,
@@ -142,43 +166,51 @@ async def run_profile_tasks(
                 break
 
         status = "failed" if aborted else "success"
+        if not is_dry_run:
+            _record_dep_event(default_server, "task_finished")
+            _record_dep_event(default_server, "task_succeeded" if status == "success" else "task_failed")
         progress = int(((len(all_results)) / total) * 100) if aborted else 100
-        await NotificationService.update(
-            db,
-            notif.id,
-            progress=progress,
-            status=status,
-            message=(
-                "i18n:scheduler.notif_completed"
-                if status == "success"
-                else (f"i18n:scheduler.notif_aborted?completed={len(all_results)}&total={total}")
-            ),
-            detail=json.dumps(
-                {
-                    "run_mode": run_mode,
-                    "task_total": total,
-                    "results": all_results,
-                },
-                ensure_ascii=False,
-            ),
-        )
+        if notif is not None:
+            await NotificationService.update(
+                db,
+                notif_id,
+                progress=progress,
+                status=status,
+                message=(
+                    "i18n:scheduler.notif_completed"
+                    if status == "success"
+                    else (f"i18n:scheduler.notif_aborted?completed={len(all_results)}&total={total}")
+                ),
+                detail=json.dumps(
+                    {
+                        "run_mode": run_mode,
+                        "task_total": total,
+                        "results": all_results,
+                    },
+                    ensure_ascii=False,
+                ),
+            )
     except Exception as exc:  # noqa: BLE001
         logger.error("Schedule execution failed: %s", exc)
-        await NotificationService.update(
-            db,
-            notif.id,
-            status="failed",
-            message=str(exc),
-            detail=json.dumps(
-                {
-                    "run_mode": run_mode,
-                    "task_total": total,
-                    "results": all_results,
-                    "error": str(exc),
-                },
-                ensure_ascii=False,
-            ),
-        )
+        if not is_dry_run:
+            _record_dep_event(default_server, "task_finished")
+            _record_dep_event(default_server, "task_failed")
+        if notif is not None:
+            await NotificationService.update(
+                db,
+                notif_id,
+                status="failed",
+                message=str(exc),
+                detail=json.dumps(
+                    {
+                        "run_mode": run_mode,
+                        "task_total": total,
+                        "results": all_results,
+                        "error": str(exc),
+                    },
+                    ensure_ascii=False,
+                ),
+            )
 
 
 async def _exec_with_retry(

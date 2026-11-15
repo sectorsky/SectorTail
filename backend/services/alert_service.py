@@ -293,11 +293,16 @@ async def _run_auto_action(db, rule: Any, incident: Any, server_name: str) -> No
                 type="alert",
                 title=f"i18n:alerts.{action}.title",
                 message=f"i18n:alerts.{action}.message?server={server_name}&metric={rule.metric}",
-                detail=json.dumps({"incident_id": incident.id}, ensure_ascii=False),
+                detail=json.dumps({"incident_id": incident.id, "proposal_action": action}, ensure_ascii=False),
                 server_id=incident.server_id,
             )
             await NotificationService.update(session, notif.id, status="success", progress=100)
-        await _add_entry(db, incident.id, "action", detail={"action": action, "result": "proposed"})
+        await _add_entry(
+            db,
+            incident.id,
+            "action",
+            detail={"action": action, "proposal_action": action, "result": "proposed"},
+        )
     except Exception as exc:  # noqa: BLE001
         logger.debug("auto action proposal failed: %s", exc)
 

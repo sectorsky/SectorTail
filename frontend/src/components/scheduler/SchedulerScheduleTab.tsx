@@ -70,6 +70,8 @@ export default function SchedulerScheduleTab({ config, presets, scheduleKinds, o
    * JA: 対象タイムゾーンにおける datetime-local 形式の表示日時文字列。
    */
   const runAtLocal = isoToDatetimeLocal(config.schedule.run_at, effectiveTz)
+  const startAtLocal = isoToDatetimeLocal(config.schedule.start_at, effectiveTz)
+  const endAtLocal = isoToDatetimeLocal(config.schedule.end_at, effectiveTz)
 
   /**
    * EN: Change handler for datetime-local input converting local wall-clock to offset ISO string.
@@ -79,20 +81,32 @@ export default function SchedulerScheduleTab({ config, presets, scheduleKinds, o
     setSched({ run_at: value ? datetimeLocalToIso(value, effectiveTz) : '' })
   }
 
+  const handleStartAtChange = (value: string) => {
+    setSched({ start_at: value ? datetimeLocalToIso(value, effectiveTz) : '' })
+  }
+
+  const handleEndAtChange = (value: string) => {
+    setSched({ end_at: value ? datetimeLocalToIso(value, effectiveTz) : '' })
+  }
+
   /**
-   * EN: Timezone change handler re-encoding one-time triggers to preserve local wall-clock time.
-   * JA: タイムゾーン変更時に壁時計時刻を維持するよう1回のみ実行日時を再エンコードするハンドラー。
+   * EN: Timezone change handler re-encoding date triggers and bounds to preserve local wall-clock time.
+   * JA: タイムゾーン変更時に壁時計時刻を維持するよう1回実行日時および有効期間境界を再エンコードするハンドラー。
    */
   const handleTimezoneChange = (newTz: string) => {
     const oldEffective = effectiveTz
     const newEffective = resolveEffectiveTimezone(newTz, globalTz)
     const patch: any = { timezone: newTz }
-    if (
-      config.schedule.kind === 'once' &&
-      config.schedule.run_at &&
-      oldEffective !== newEffective
-    ) {
-      patch.run_at = reencodeIsoForTimezone(config.schedule.run_at, oldEffective, newEffective)
+    if (oldEffective !== newEffective) {
+      if (config.schedule.kind === 'once' && config.schedule.run_at) {
+        patch.run_at = reencodeIsoForTimezone(config.schedule.run_at, oldEffective, newEffective)
+      }
+      if (config.schedule.start_at) {
+        patch.start_at = reencodeIsoForTimezone(config.schedule.start_at, oldEffective, newEffective)
+      }
+      if (config.schedule.end_at) {
+        patch.end_at = reencodeIsoForTimezone(config.schedule.end_at, oldEffective, newEffective)
+      }
     }
     setSched(patch)
   }
@@ -241,6 +255,59 @@ export default function SchedulerScheduleTab({ config, presets, scheduleKinds, o
             onChange={handleTimezoneChange}
             label={t('scheduler.timezone_label')}
             helperText={t('scheduler.timezone_help')}
+          />
+        </div>
+      </div>
+
+      {/* EN: Optional execution date bounds and daily active time window controls.
+          JA: スケジュールの有効期間（開始/終了日時）および日次実行可能時間帯ウィンドウの設定。 */}
+      <div className="grid gap-2 md:grid-cols-2">
+        <div>
+          <FieldLabel
+            text={t('scheduler.start_at')}
+            tip={t('scheduler.start_at_help')}
+          />
+          <input
+            type="datetime-local"
+            value={startAtLocal}
+            onChange={(e) => handleStartAtChange(e.target.value)}
+            className={INPUT_CLS}
+          />
+        </div>
+        <div>
+          <FieldLabel
+            text={t('scheduler.end_at')}
+            tip={t('scheduler.end_at_help')}
+          />
+          <input
+            type="datetime-local"
+            value={endAtLocal}
+            onChange={(e) => handleEndAtChange(e.target.value)}
+            className={INPUT_CLS}
+          />
+        </div>
+        <div>
+          <FieldLabel
+            text={t('scheduler.time_window_start')}
+            tip={t('scheduler.time_window_help')}
+          />
+          <input
+            type="time"
+            value={config.schedule.time_window_start || ''}
+            onChange={(e) => setSched({ time_window_start: e.target.value })}
+            className={INPUT_CLS}
+          />
+        </div>
+        <div>
+          <FieldLabel
+            text={t('scheduler.time_window_end')}
+            tip={t('scheduler.time_window_help')}
+          />
+          <input
+            type="time"
+            value={config.schedule.time_window_end || ''}
+            onChange={(e) => setSched({ time_window_end: e.target.value })}
+            className={INPUT_CLS}
           />
         </div>
       </div>

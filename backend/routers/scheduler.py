@@ -9,16 +9,21 @@ from typing import Annotated, Any, List, Optional
 
 from core.dependencies import CurrentUser, DbSession
 from core.security import require_permission
-from fastapi import APIRouter, Depends, HTTPException, Request
-from models import SchedulerProfile, User
+from fastapi import APIRouter, Body, Depends, HTTPException, Request
+from models import MinecraftServer, SchedulerConfirmation, SchedulerProfile, User
 from schemas import (
+    SchedulerConfirmationOut,
     SchedulerCronPreviewRequest,
+    SchedulerDryRunRequest,
     SchedulerExternalEvent,
     SchedulerProfileCreate,
     SchedulerProfileOut,
     SchedulerProfilePreviewRequest,
+    SchedulerRunNowRequest,
 )
+from services import audit_service
 from services import permission_service as perms
+from services.audit_service import AuditAction
 from services.scheduler_engine import (
     build_cron_from_fields,
     describe_conditions,
@@ -34,6 +39,7 @@ from services.scheduler_engine.definitions import get_definitions
 # EN: Discord notification template definitions referenced by client UI forms.
 # JA: クライアント UI フォームが参照する Discord 通知テンプレート定義。
 from services.scheduler_engine.discord_templates import DISCORD_TEMPLATES
+from services.scheduler_engine.dry_run_simulator import simulate_profile_dry_run
 from services.scheduler_engine.models import ScheduleSpec
 from services.scheduler_engine.state_tracker import SchedulerStateTracker
 from services.scheduler_engine.task_definitions import (
@@ -155,8 +161,19 @@ async def create_profile(
     _check_script_task_permission(current_user, payload.tasks, server_id)
     profile = SchedulerProfile(**payload.model_dump(), server_id=server_id)
     db.add(profile)
+    await db.flush()
+    audit_service.record(
+        db,
+        AuditAction.SCHEDULER_PROFILE_CREATE,
+        actor=current_user,
+        target=profile.name,
+        detail={"profile_id": profile.id},
+        request=request,
+        server_id=server_id,
+    )
     await db.commit()
     await db.refresh(profile)
+    SchedulerStateTracker.instance().record_event(server_id or "", "manual.registered")
     await request.app.state.scheduler.reload_from_db()
     return profile
 
@@ -185,8 +202,18 @@ async def update_profile(
     _check_script_task_permission(current_user, payload.tasks, profile.server_id)
     for k, v in payload.model_dump().items():
         setattr(profile, k, v)
+    audit_service.record(
+        db,
+        AuditAction.SCHEDULER_PROFILE_UPDATE,
+        actor=current_user,
+        target=profile.name,
+        detail={"profile_id": profile.id},
+        request=request,
+        server_id=profile.server_id,
+    )
     await db.commit()
     await db.refresh(profile)
+    SchedulerStateTracker.instance().record_event(profile.server_id or "", "manual.updated")
     await request.app.state.scheduler.reload_from_db()
     return profile
 
@@ -211,7 +238,18 @@ async def delete_profile(
     else:
         if getattr(current_user, "role", "user") != "admin":
             raise HTTPException(403, detail="i18n:api.scheduler.global_admin_only")
+    profile_name = profile.name
+    profile_server_id = profile.server_id
     await db.delete(profile)
+    audit_service.record(
+        db,
+        AuditAction.SCHEDULER_PROFILE_DELETE,
+        actor=current_user,
+        target=profile_name,
+        detail={"profile_id": profile_id},
+        request=request,
+        server_id=profile_server_id,
+    )
     await db.commit()
     await request.app.state.scheduler.reload_from_db()
     return {"message": "Deleted"}
@@ -238,6 +276,15 @@ async def toggle_profile(
         if getattr(current_user, "role", "user") != "admin":
             raise HTTPException(403, detail="i18n:api.scheduler.global_admin_only")
     profile.is_enabled = not profile.is_enabled
+    audit_service.record(
+        db,
+        AuditAction.SCHEDULER_PROFILE_TOGGLE,
+        actor=current_user,
+        target=profile.name,
+        detail={"profile_id": profile.id, "is_enabled": profile.is_enabled},
+        request=request,
+        server_id=profile.server_id,
+    )
     await db.commit()
     await request.app.state.scheduler.reload_from_db()
     return {"is_enabled": profile.is_enabled}
@@ -250,6 +297,7 @@ async def run_now(
     request: Request,
     db: DbSession,
     current_user: CurrentUser,
+    payload: Annotated[Optional[SchedulerRunNowRequest], Body()] = None,
 ):
     """
     EN: Trigger immediate execution of scheduler profile without bypassing condition evaluations.
@@ -264,8 +312,263 @@ async def run_now(
         if getattr(current_user, "role", "user") != "admin":
             raise HTTPException(403, detail="i18n:api.scheduler.global_admin_only")
     _check_script_task_permission(current_user, profile.tasks, profile.server_id)
-    await request.app.state.scheduler.run_now(profile_id)
-    return {"message": "queued"}
+    run_mode = payload.run_mode if payload is not None else "manual"
+    if run_mode != "test_safe":
+        SchedulerStateTracker.instance().record_event(profile.server_id or "", "manual.manual_run")
+    outcome = await request.app.state.scheduler.run_now(profile_id, run_mode=run_mode)
+    audit_service.record(
+        db,
+        AuditAction.SCHEDULER_PROFILE_DRY_RUN if run_mode == "test_safe" else AuditAction.SCHEDULER_PROFILE_RUN,
+        actor=current_user,
+        target=profile.name,
+        detail={"profile_id": profile.id, "run_mode": run_mode},
+        request=request,
+        server_id=profile.server_id,
+    )
+    await db.commit()
+    resp: dict[str, Any] = {"message": "queued", "run_mode": run_mode}
+    if isinstance(outcome, dict):
+        resp.update(outcome)
+    return resp
+
+
+@router.post("/profiles/{profile_id}/dry-run")
+async def dry_run_profile(
+    *,
+    profile_id: str,
+    request: Request,
+    db: DbSession,
+    current_user: CurrentUser,
+    payload: Annotated[Optional[SchedulerDryRunRequest], Body()] = None,
+):
+    """
+    EN: Execute isolated virtual dry-run simulation for a scheduler profile without modifying production state.
+    JA: 本番状態やプロセスを一切変更せず、指定プロファイルの完全隔離ドライラン検証を実行する。
+    """
+    profile = await _resolve_profile(db, profile_id)
+    if profile.server_id:
+        await _require_sched_perm(db, current_user, profile.server_id, "server.scheduler.read")
+    else:
+        await _require_global_perm(db, current_user, "menu.scheduler.read")
+
+    sim_request = payload or SchedulerDryRunRequest()
+    sched = getattr(request.app.state, "scheduler", None)
+    live_tracker = sched.tracker if sched is not None else SchedulerStateTracker.instance()
+    run_history_status = getattr(sched, "_run_history_status", {}) if sched is not None else {}
+
+    result = await simulate_profile_dry_run(
+        db,
+        profile,
+        sim_request,
+        live_tracker=live_tracker,
+        run_history_status=run_history_status,
+    )
+    audit_service.record(
+        db,
+        AuditAction.SCHEDULER_PROFILE_DRY_RUN,
+        actor=current_user,
+        target=profile.name,
+        detail={
+            "profile_id": profile.id,
+            "bypass_conditions": sim_request.bypass_conditions,
+            "mock_server_status": sim_request.mock_server_status,
+            "mock_events": sim_request.mock_events,
+        },
+        request=request,
+        server_id=profile.server_id,
+    )
+    await db.commit()
+    return result
+
+
+async def _serialize_confirmations(
+    db: AsyncSession,
+    rows: list[SchedulerConfirmation],
+) -> list[SchedulerConfirmationOut]:
+    """
+    EN: Hydrate confirmation rows with resolved profile and server display names for API output.
+    JA: 承認レコードへプロファイル名およびサーバー表示名を付与して API 出力形式へ整形する。
+    """
+    profile_ids = {r.profile_id for r in rows if r.profile_id}
+    server_ids = {r.server_id for r in rows if r.server_id}
+
+    profiles_map: dict[str, str] = {}
+    if profile_ids:
+        pres = await db.execute(
+            select(SchedulerProfile.id, SchedulerProfile.name).where(SchedulerProfile.id.in_(profile_ids))
+        )
+        profiles_map = {str(pid): str(name) for pid, name in pres.all()}
+
+    servers_map: dict[str, str] = {}
+    if server_ids:
+        sres = await db.execute(
+            select(MinecraftServer.id, MinecraftServer.display_name, MinecraftServer.name).where(
+                MinecraftServer.id.in_(server_ids)
+            )
+        )
+        servers_map = {str(sid): str(dname or name) for sid, dname, name in sres.all()}
+
+    out: list[SchedulerConfirmationOut] = []
+    for row in rows:
+        out.append(
+            SchedulerConfirmationOut(
+                id=row.id,
+                profile_id=row.profile_id,
+                profile_name=profiles_map.get(row.profile_id, ""),
+                server_id=row.server_id,
+                server_name=servers_map.get(row.server_id or "", ""),
+                status=row.status,
+                requested_at=row.requested_at,
+                expires_at=row.expires_at,
+                decided_by=row.decided_by or "",
+                decided_at=row.decided_at,
+            )
+        )
+    return out
+
+
+@router.get("/confirmations", response_model=List[SchedulerConfirmationOut])
+async def list_confirmations(
+    *,
+    request: Request,
+    server_id: Optional[str] = None,
+    status: Optional[str] = None,
+    db: DbSession,
+    current_user: CurrentUser,
+):
+    """
+    EN: List pending or resolved scheduler confirmation requests within permitted scope.
+    JA: 権限範囲内の承認待ちおよび決定済みスケジュール実行承認リクエスト一覧を返す。
+    """
+    if server_id:
+        await _require_sched_perm(db, current_user, server_id, "server.scheduler.read")
+    elif getattr(current_user, "role", "user") != "admin":
+        await _require_global_perm(db, current_user, "menu.scheduler.read")
+
+    sched = getattr(request.app.state, "scheduler", None)
+    if sched is not None and hasattr(sched, "expire_confirmations"):
+        await sched.expire_confirmations(db)
+
+    stmt = select(SchedulerConfirmation).order_by(SchedulerConfirmation.requested_at.desc())
+    if server_id:
+        stmt = stmt.where(SchedulerConfirmation.server_id == server_id)
+    if status:
+        stmt = stmt.where(SchedulerConfirmation.status == status)
+    res = await db.execute(stmt.limit(100))
+    rows = list(res.scalars().all())
+
+    if not server_id and getattr(current_user, "role", "user") != "admin":
+        permitted: list[SchedulerConfirmation] = []
+        for row in rows:
+            if row.server_id and await perms.user_has_server_permission(
+                db, current_user, "server.scheduler.read", row.server_id
+            ):
+                permitted.append(row)
+        rows = permitted
+
+    return await _serialize_confirmations(db, rows)
+
+
+async def _load_confirmation_and_authorize(
+    db: AsyncSession,
+    confirmation_id: str,
+    current_user: User,
+) -> tuple[SchedulerConfirmation, SchedulerProfile]:
+    """
+    EN: Fetch confirmation record, verify execution permission, and return paired profile.
+    JA: 承認レコードと対象プロファイルを取得し、実行承認権限を検証する。
+    """
+    res = await db.execute(select(SchedulerConfirmation).where(SchedulerConfirmation.id == confirmation_id))
+    conf = res.scalar_one_or_none()
+    if not conf:
+        raise HTTPException(404, detail="i18n:api.scheduler.confirmation_not_found")
+    profile = await _resolve_profile(db, conf.profile_id)
+    scope_server = conf.server_id or profile.server_id
+    if scope_server:
+        await _require_sched_perm(db, current_user, scope_server, "server.scheduler.execute")
+    else:
+        if getattr(current_user, "role", "user") != "admin":
+            raise HTTPException(403, detail="i18n:api.scheduler.global_admin_only")
+    _check_script_task_permission(current_user, profile.tasks, scope_server)
+    return conf, profile
+
+
+@router.post("/confirmations/{confirmation_id}/approve", response_model=SchedulerConfirmationOut)
+async def approve_confirmation(
+    *,
+    confirmation_id: str,
+    request: Request,
+    db: DbSession,
+    current_user: CurrentUser,
+):
+    """
+    EN: Approve a pending scheduler confirmation request and immediately dispatch the profile execution.
+    JA: 承認待ちのスケジュール実行リクエストを承認し、対象プロファイルのタスクを即時実行する。
+    """
+    conf, profile = await _load_confirmation_and_authorize(db, confirmation_id, current_user)
+    sched = getattr(request.app.state, "scheduler", None)
+    if sched is None or not hasattr(sched, "approve_confirmation"):
+        raise HTTPException(503, detail="i18n:api.scheduler.unavailable")
+
+    ok, updated, reason = await sched.approve_confirmation(
+        db,
+        confirmation_id,
+        decided_by=current_user.username,
+    )
+    if not ok:
+        status_code = 409 if reason in ("already_decided", "expired") else 404
+        raise HTTPException(status_code, detail=f"i18n:api.scheduler.confirmation_{reason}")
+
+    audit_service.record(
+        db,
+        action="scheduler_confirmation_approve",
+        actor=current_user,
+        target=profile.name,
+        server_id=conf.server_id or profile.server_id,
+        detail={"confirmation_id": conf.id, "profile_id": profile.id},
+        request=request,
+    )
+    await db.commit()
+    return (await _serialize_confirmations(db, [updated]))[0]
+
+
+@router.post("/confirmations/{confirmation_id}/reject", response_model=SchedulerConfirmationOut)
+async def reject_confirmation(
+    *,
+    confirmation_id: str,
+    request: Request,
+    db: DbSession,
+    current_user: CurrentUser,
+):
+    """
+    EN: Reject a pending scheduler confirmation request without executing profile tasks.
+    JA: 承認待ちのスケジュール実行リクエストを拒否し、プロファイルタスクを実行せずに終了する。
+    """
+    conf, profile = await _load_confirmation_and_authorize(db, confirmation_id, current_user)
+    sched = getattr(request.app.state, "scheduler", None)
+    if sched is None or not hasattr(sched, "reject_confirmation"):
+        raise HTTPException(503, detail="i18n:api.scheduler.unavailable")
+
+    ok, updated, reason = await sched.reject_confirmation(
+        db,
+        confirmation_id,
+        decided_by=current_user.username,
+    )
+    if not ok:
+        status_code = 409 if reason in ("already_decided", "expired") else 404
+        raise HTTPException(status_code, detail=f"i18n:api.scheduler.confirmation_{reason}")
+
+    audit_service.record(
+        db,
+        action="scheduler_confirmation_reject",
+        actor=current_user,
+        target=profile.name,
+        server_id=conf.server_id or profile.server_id,
+        detail={"confirmation_id": conf.id, "profile_id": profile.id},
+        request=request,
+    )
+    await db.commit()
+    return (await _serialize_confirmations(db, [updated]))[0]
 
 
 # -----------------------------------------------------------

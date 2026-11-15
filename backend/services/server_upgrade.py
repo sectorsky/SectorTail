@@ -103,9 +103,11 @@ async def upgrade_server_version(
 
     target_file_path = os.path.join(server_dir, jar_filename)
 
+    prev_version = getattr(server, "mc_version", "") or ""
     server.mc_version = target_version
     server.server_type = new_type
     server.jar_file = jar_filename
+    server.launch_file = jar_filename
 
     # EN: Update specialized mod loader metadata columns if applicable.
     # JA: 対応するモッドローダーメタデータカラムが存在する場合は値を更新。
@@ -122,6 +124,12 @@ async def upgrade_server_version(
             # JA: ダウンロード失敗時はバックアップから元の JAR を復元。
             if os.path.isfile(backup_jar_path) and not os.path.isfile(target_file_path):
                 shutil.copy2(backup_jar_path, target_file_path)
+            try:
+                from services.scheduler_engine.state_tracker import SchedulerStateTracker
+
+                SchedulerStateTracker.instance().record_event(server.id, "update.apply_failed")
+            except Exception:  # noqa: BLE001
+                pass
             raise RuntimeError(f"Failed to install target version {target_version}: {exc}") from exc
 
     # EN: Update database model fields.
@@ -129,6 +137,16 @@ async def upgrade_server_version(
     server.mc_version = target_version
     server.server_type = new_type
     server.jar_file = jar_filename
+    server.launch_file = jar_filename
+
+    try:
+        from services.scheduler_engine.state_tracker import SchedulerStateTracker
+
+        tr = SchedulerStateTracker.instance()
+        tr.record_event(server.id, "update.apply_done")
+        tr.record_event(server.id, "update.version_changed")
+    except Exception:  # noqa: BLE001
+        pass
 
     logger.info(
         "Successfully upgraded server %s to type=%s version=%s",
@@ -138,7 +156,7 @@ async def upgrade_server_version(
     )
     return {
         "server_id": server.id,
-        "old_version": getattr(server, "mc_version", ""),
+        "old_version": prev_version,
         "new_version": target_version,
         "server_type": new_type,
         "jar_file": jar_filename,

@@ -221,7 +221,13 @@ export function useModSearch(serverId: string, onInstalled: () => void, initialS
         fetch(`${getApiBase()}/api/servers/${encodedServerId}/mods/install`, {
           method: 'POST',
           headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
-          body: JSON.stringify({ file_url: file.url, filename: file.filename, provider }),
+          body: JSON.stringify({
+            file_url: file.url,
+            filename: file.filename,
+            provider,
+            project_type: modDetails?.project_type,
+            loaders: confirmVersion.loaders,
+          }),
         }),
       ]
 
@@ -231,7 +237,13 @@ export function useModSearch(serverId: string, onInstalled: () => void, initialS
             fetch(`${getApiBase()}/api/servers/${encodedServerId}/mods/install`, {
               method: 'POST',
               headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
-              body: JSON.stringify({ file_url: dep.file_url, filename: dep.filename, provider }),
+              body: JSON.stringify({
+                file_url: dep.file_url,
+                filename: dep.filename,
+                provider,
+                project_type: modDetails?.project_type,
+                loaders: confirmVersion.loaders,
+              }),
             })
           )
         }
@@ -260,7 +272,7 @@ export function useModSearch(serverId: string, onInstalled: () => void, initialS
     } finally {
       setInstalling(false)
     }
-  }, [confirmVersion, projectType, serverId, provider, resolvedDeps, depSelection, t, onInstalled])
+  }, [confirmVersion, projectType, serverId, provider, modDetails, resolvedDeps, depSelection, t, onInstalled])
 
   const isClientOnly = Boolean(
     modDetails?.client_side === 'required' && modDetails?.server_side === 'unsupported'

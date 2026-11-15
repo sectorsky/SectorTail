@@ -6,91 +6,24 @@
  */
 
 import { useEffect, useState, useCallback } from 'react'
-import { Download, Search, Bell, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react'
+import { Download, Search, Bell, CheckCircle2, AlertCircle, Ban, Loader2 } from 'lucide-react'
 import { motion } from 'framer-motion'
 import toast from 'react-hot-toast'
 
 import AppLayout from '@/components/layout/AppLayout'
-import { NotificationItem } from '@/components/NotificationCenter'
+import {
+  formatNotificationEta,
+  parseNotificationDetail,
+  resolveNotificationText,
+  type NotificationItem,
+} from '@/components/notifications/notificationHelpers'
 import { useI18n } from '@/contexts/I18nContext'
 import { useAppSettings } from '@/contexts/SettingsContext'
 import { notificationApi, serverApi } from '@/lib/api'
 
-// EN: Notification text helper that resolves `i18n:<key>?<params>` tokens, normalizes `__other__`
-//   profile markers, and supports rendering sub-progress metadata from notification details.
-// JA: 通知一覧で `i18n:<key>?<params>` 形式を展開し、`__other__` プロファイル識別子や詳細進捗を表示するヘルパー。
-const NOTIFICATION_LEGACY_OTHER = new Set(['その他', 'Other', 'Otros', '其他', '기타'])
-function useTranslateNotifText() {
-  const { t } = useI18n()
-  return (raw: string): string => {
-    if (!raw) return ''
-    if (!raw.startsWith('i18n:')) return raw
-    const body = raw.slice('i18n:'.length)
-    const qIndex = body.indexOf('?')
-    const key = qIndex >= 0 ? body.slice(0, qIndex) : body
-    const params: Record<string, string | number> = {}
-    if (qIndex >= 0) {
-      try {
-        const sp = new URLSearchParams(body.slice(qIndex + 1))
-        sp.forEach((value, name) => { params[name] = value })
-      } catch {}
-    }
-    const isOther = (v: any) => v === '__other__' || NOTIFICATION_LEGACY_OTHER.has(String(v ?? ''))
-    if (isOther(params.profile_key) || isOther(params.profile)) {
-      params.profile = t('backup.other_profile')
-    }
-    return t(key, params) || key
-  }
-}
-
-interface SubProgressShape {
-  sub_progress?: number
-  sub_label_key?: string
-  sub_label_params?: Record<string, string | number>
-  sub_eta_seconds?: number
-  task_index?: number
-  task_total?: number
-}
-
-function parseDetail(raw: string): { sub: SubProgressShape; rest: any } {
-  if (!raw || raw === '{}') return { sub: {}, rest: {} }
-  try {
-    const data = JSON.parse(raw)
-    if (typeof data !== 'object' || data === null) return { sub: {}, rest: {} }
-    const sub: SubProgressShape = {}
-    const rest: any = {}
-    for (const k of Object.keys(data)) {
-      if (
-        k === 'sub_progress' || k === 'sub_label_key' || k === 'sub_label_params' ||
-        k === 'sub_eta_seconds' || k === 'task_index' || k === 'task_total'
-      ) {
-        ;(sub as any)[k] = data[k]
-      } else {
-        rest[k] = data[k]
-      }
-    }
-    return { sub, rest }
-  } catch {
-    return { sub: {}, rest: {} }
-  }
-}
-
-function formatEta(seconds: number | undefined, t: (k: string, p?: any) => string): string {
-  if (seconds == null || !Number.isFinite(seconds)) return ''
-  const s = Math.max(0, Math.floor(seconds))
-  if (s <= 0) return t('notifications.eta_zero')
-  if (s < 60) return t('notifications.eta_seconds', { seconds: s })
-  const m = Math.floor(s / 60)
-  const rs = s % 60
-  if (m < 60) return t('notifications.eta_minutes', { minutes: m, seconds: rs })
-  const h = Math.floor(m / 60)
-  const rm = m % 60
-  return t('notifications.eta_hours', { hours: h, minutes: rm })
-}
-
 export default function NotificationsPage() {
   const { t } = useI18n()
-  const translateNotifText = useTranslateNotifText()
+  const translateNotifText = (raw: string) => resolveNotificationText(raw, t)
   const { formatDateTZ } = useAppSettings()
   const [notifications, setNotifications] = useState<NotificationItem[]>([])
   const [servers, setServers] = useState<any[]>([])
@@ -149,8 +82,10 @@ export default function NotificationsPage() {
   const getIcon = (status: string) => {
     switch (status) {
       case 'running': return <Loader2 size={16} className="animate-spin text-blue-400" />
+      case 'cancelling': return <Loader2 size={16} className="animate-spin text-amber-500" />
       case 'success': return <CheckCircle2 size={16} className="text-green-500" />
       case 'failed': return <AlertCircle size={16} className="text-red-500" />
+      case 'cancelled': return <Ban size={16} className="text-gray-400" />
       default: return <Bell size={16} className="text-gray-400" />
     }
   }
@@ -180,21 +115,23 @@ export default function NotificationsPage() {
           </div>
           <select value={filters.type} onChange={(e) => setFilters((f) => ({ ...f, type: e.target.value }))} className="rounded-xl border-2 border-pastel-blue/40 px-4 py-2.5 focus:outline-none dark:border-dream-border dark:bg-dream-surface dark:text-white">
             <option value="">{t('notifications.filter_all_types')}</option>
-            {/*  ハードコードされていた英語の種別名を i18n キー化し、
-                セキュリティ通知 (type=security) を追加 */}
             <option value="backup">{t('notifications.type_backup')}</option>
             <option value="restore">{t('notifications.type_restore')}</option>
             <option value="schedule">{t('notifications.type_schedule')}</option>
+            <option value="schedule_confirmation">{t('notifications.type_schedule_confirmation')}</option>
+            <option value="schedule_suppressed">{t('notifications.type_schedule_suppressed')}</option>
             <option value="server">{t('notifications.type_server')}</option>
             <option value="file">{t('notifications.type_file')}</option>
-
+            <option value="alert">{t('notifications.type_alert')}</option>
+            <option value="import">{t('notifications.type_import')}</option>
           </select>
           <select value={filters.status} onChange={(e) => setFilters((f) => ({ ...f, status: e.target.value }))} className="rounded-xl border-2 border-pastel-blue/40 px-4 py-2.5 focus:outline-none dark:border-dream-border dark:bg-dream-surface dark:text-white">
             <option value="">{t('notifications.filter_all_status')}</option>
-            {/*  ハードコードされていた英語のステータス名を i18n キー化 */}
             <option value="running">{t('notifications.status_running')}</option>
+            <option value="cancelling">{t('notifications.status_cancelling')}</option>
             <option value="success">{t('notifications.status_success')}</option>
             <option value="failed">{t('notifications.status_failed')}</option>
+            <option value="cancelled">{t('notifications.status_cancelled')}</option>
           </select>
           <select value={filters.server_id} onChange={(e) => setFilters((f) => ({ ...f, server_id: e.target.value }))} className="rounded-xl border-2 border-pastel-blue/40 px-4 py-2.5 focus:outline-none dark:border-dream-border dark:bg-dream-surface dark:text-white">
             <option value="">{t('notifications.filter_all_servers')}</option>
@@ -213,9 +150,9 @@ export default function NotificationsPage() {
           ) : (
             <div className="space-y-2">
               {notifications.map((notification) => {
-                const { sub, rest } = parseDetail(notification.detail || '')
+                const { sub, rest } = parseNotificationDetail(notification.detail || '')
                 const showSub =
-                  notification.status === 'running'
+                  (notification.status === 'running' || notification.status === 'cancelling')
                   && typeof sub.sub_progress === 'number'
                 const subLabelText = sub.sub_label_key
                   ? (t(sub.sub_label_key, sub.sub_label_params || {}) || sub.sub_label_key)
@@ -224,7 +161,7 @@ export default function NotificationsPage() {
                 const taskM = sub.task_total
                 const showTaskCount = typeof taskN === 'number' && typeof taskM === 'number' && taskM > 0
                 const etaText = (notification.status === 'running' && typeof sub.sub_eta_seconds === 'number')
-                  ? formatEta(sub.sub_eta_seconds, t)
+                  ? formatNotificationEta(sub.sub_eta_seconds, t)
                   : ''
                 return (
                   <motion.div key={notification.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="flex items-start gap-3 rounded-2xl bg-pastel-blue/10 p-4 dark:bg-dream-surface">
@@ -232,7 +169,12 @@ export default function NotificationsPage() {
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
                         <h4 className="truncate font-bold text-gray-800 dark:text-white">{translateNotifText(notification.title)}</h4>
-                        <span className="whitespace-nowrap text-xs text-gray-400">{formatDateTZ(notification.created_at)}</span>
+                        <div className="flex shrink-0 items-center gap-2">
+                          <span className="rounded-full bg-white/80 px-2 py-0.5 text-[10px] font-black uppercase text-gray-500 dark:bg-dream-bg dark:text-gray-300">
+                            {t(`notifications.status_${notification.status}`)}
+                          </span>
+                          <span className="whitespace-nowrap text-xs text-gray-400">{formatDateTZ(notification.created_at)}</span>
+                        </div>
                       </div>
                       <p className="mt-1 break-all text-sm text-gray-600 dark:text-gray-300">{translateNotifText(notification.message)}</p>
 

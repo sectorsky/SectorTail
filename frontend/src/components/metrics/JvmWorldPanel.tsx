@@ -23,11 +23,27 @@ interface Props {
   height?: number
 }
 
+function withFormattedTime(rows: (Metric & { time?: string })[]): (Metric & { time: string })[] {
+  return rows.map((row) => {
+    if (row.time) return row as Metric & { time: string }
+    let label = ''
+    const ts = row.sampled_at || row.timestamp
+    if (ts) {
+      const dt = new Date(ts)
+      if (!Number.isNaN(dt.getTime())) {
+        label = dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      }
+    }
+    return { ...row, time: label }
+  })
+}
+
 /**
  * EN: JVM heap memory, garbage collection, and world chunk metrics breakdown panel.
  * JA: JVM ヒープメモリ、GC レイテンシ、およびワールドチャンク統計の内訳パネル。
  */
 export default function JvmWorldPanel({ data, caps, t, height = 200 }: Props) {
+  const chartData = withFormattedTime(data)
   const capOf = (key: string): Cap | undefined => caps?.metrics?.[key] as Cap | undefined
   const reasonText = (c?: Cap): string => {
     if (!c) return t('analytics.not_measured')
@@ -62,7 +78,7 @@ export default function JvmWorldPanel({ data, caps, t, height = 200 }: Props) {
             <div className="py-8 text-center text-sm text-gray-400">{notMeasured}</div>
           ) : (
             <ResponsiveContainer width="100%" height={height}>
-              <LineChart data={data}>
+              <LineChart data={chartData}>
                 <CartesianGrid strokeDasharray="3 3" stroke={DESIGN_HEX.chartGrid} />
                 <XAxis dataKey="time" tick={{ fontSize: 11 }} />
                 <YAxis tick={{ fontSize: 11 }} unit="MB" />
@@ -85,7 +101,7 @@ export default function JvmWorldPanel({ data, caps, t, height = 200 }: Props) {
             <div className="py-8 text-center text-sm text-gray-400">{notMeasured}</div>
           ) : (
             <ResponsiveContainer width="100%" height={height}>
-              <LineChart data={data}>
+              <LineChart data={chartData}>
                 <CartesianGrid strokeDasharray="3 3" stroke={DESIGN_HEX.chartGrid} />
                 <XAxis dataKey="time" tick={{ fontSize: 11 }} />
                 <YAxis tick={{ fontSize: 11 }} unit="ms" />
@@ -113,7 +129,7 @@ export default function JvmWorldPanel({ data, caps, t, height = 200 }: Props) {
             <div className="py-8 text-center text-sm text-gray-400">{notMeasured}</div>
           ) : (
             <ResponsiveContainer width="100%" height={height}>
-              <LineChart data={data}>
+              <LineChart data={chartData}>
                 <CartesianGrid strokeDasharray="3 3" stroke={DESIGN_HEX.chartGrid} />
                 <XAxis dataKey="time" tick={{ fontSize: 11 }} />
                 <YAxis tick={{ fontSize: 11 }} allowDecimals={false} />

@@ -22,7 +22,7 @@ class TaskExecContext:
     notif_id: str
     task: dict[str, Any]
     default_server: Optional[str] = None
-    run_mode: str = "normal"  # "normal" | "manual" | "test_safe" | "test_real" | "compensate"
+    run_mode: str = "normal"  # "normal" | "manual" | "test_safe" | "compensate"
 
     @property
     def task_type(self) -> str:
@@ -68,6 +68,15 @@ async def run_task(ctx: TaskExecContext) -> TaskExecResult:
     if handler is None:
         logger.info("Task handler not registered yet: %s (no-op)", ctx.task_type)
         return TaskExecResult(ok=True, skipped=True, message=f"no-op:{ctx.task_type}")
+    # EN: Skip destructive actions and in-app notification writes when executing under test_safe dry-run mode.
+    # JA: 安全テストモード (test_safe) では破壊的操作および通知レコード書き込みを含めた副作用をスキップする。
+    if ctx.run_mode == "test_safe" and ctx.task_type != "wait":
+        return TaskExecResult(
+            ok=True,
+            skipped=True,
+            message=f"test_safe_dry_run:{ctx.task_type}",
+            detail={"run_mode": ctx.run_mode, "dry_run": True, "server_id": ctx.server_id},
+        )
     timeout = int(ctx.task.get("timeout_seconds") or 0)
     if timeout > 0:
         try:

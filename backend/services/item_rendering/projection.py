@@ -171,6 +171,114 @@ def get_affine_transform(
     return (a, b, c, d, e, f)
 
 
+def _apply_element_rotation_point(
+    pt: Tuple[float, float, float],
+    rotation_spec: Optional[dict],
+) -> Tuple[float, float, float]:
+    """
+    EN: Rotate a 3D point around a Minecraft element rotation pivot, axis, angle, and optional rescale.
+    JA: Minecraft モデル要素の rotation（中心点、回転軸、角度、および rescale）に従って 3D 頂点を変換する。
+    """
+    if not rotation_spec or not isinstance(rotation_spec, dict):
+        return pt
+    try:
+        angle_deg = float(rotation_spec.get("angle", 0.0))
+    except (TypeError, ValueError):
+        return pt
+    if abs(angle_deg) < 1e-6:
+        return pt
+
+    axis = str(rotation_spec.get("axis", "")).lower()
+    if axis not in ("x", "y", "z"):
+        return pt
+
+    raw_origin = rotation_spec.get("origin", [8.0, 8.0, 8.0])
+    if not isinstance(raw_origin, (list, tuple)) or len(raw_origin) < 3:
+        ox, oy, oz = 8.0, 8.0, 8.0
+    else:
+        ox, oy, oz = float(raw_origin[0]), float(raw_origin[1]), float(raw_origin[2])
+
+    dx = pt[0] - ox
+    dy = pt[1] - oy
+    dz = pt[2] - oz
+
+    rad = math.radians(angle_deg)
+    c = math.cos(rad)
+    s = math.sin(rad)
+
+    rescale = bool(rotation_spec.get("rescale", False))
+    scale_factor = (1.0 / abs(c)) if (rescale and abs(c) > 1e-3) else 1.0
+
+    if axis == "x":
+        dy *= scale_factor
+        dz *= scale_factor
+        rx = dx
+        ry = dy * c - dz * s
+        rz = dy * s + dz * c
+    elif axis == "y":
+        dx *= scale_factor
+        dz *= scale_factor
+        rx = dx * c + dz * s
+        ry = dy
+        rz = -dx * s + dz * c
+    else:
+        dx *= scale_factor
+        dy *= scale_factor
+        rx = dx * c - dy * s
+        ry = dx * s + dy * c
+        rz = dz
+
+    return (ox + rx, oy + ry, oz + rz)
+
+
+def _apply_element_rotation_normal(
+    norm: Tuple[float, float, float],
+    rotation_spec: Optional[dict],
+) -> Tuple[float, float, float]:
+    """
+    EN: Rotate and renormalize a 3D face normal vector using the element's axis and angle.
+    JA: モデル要素の回転軸・角度で 3D 面法線ベクトルを回転し単位ベクトルへ正規化する。
+    """
+    if not rotation_spec or not isinstance(rotation_spec, dict):
+        return norm
+    try:
+        angle_deg = float(rotation_spec.get("angle", 0.0))
+    except (TypeError, ValueError):
+        return norm
+    if abs(angle_deg) < 1e-6:
+        return norm
+
+    axis = str(rotation_spec.get("axis", "")).lower()
+    if axis not in ("x", "y", "z"):
+        return norm
+
+    nx, ny, nz = norm
+    rad = math.radians(angle_deg)
+    c = math.cos(rad)
+    s = math.sin(rad)
+
+    if axis == "x":
+        rx, ry, rz = nx, ny * c - nz * s, ny * s + nz * c
+    elif axis == "y":
+        rx, ry, rz = nx * c + nz * s, ny, -nx * s + nz * c
+    else:
+        rx, ry, rz = nx * c - ny * s, nx * s + ny * c, nz
+
+    length = math.sqrt(rx * rx + ry * ry + rz * rz)
+    if length < 1e-9:
+        return norm
+    return (rx / length, ry / length, rz / length)
+
+
+def _directional_lighting_for_normal(nx: float, ny: float, nz: float) -> float:
+    """
+    EN: Compute Minecraft-style directional shading multiplier smoothly from a world-space normal vector.
+    JA: ワールド空間の法線ベクトルから Minecraft 準拠の滑らかな指向性光量乗数を算出する。
+    """
+    y_factor = 1.0 if ny >= 0.0 else 0.5
+    return 0.8 * (nz * nz) + 0.6 * (nx * nx) + y_factor * (ny * ny)
+
+
 def _compute_auto_camera(
     elements: List[ModelElement],
     default_center: Tuple[float, float, float],
@@ -183,9 +291,27 @@ def _compute_auto_camera(
     if not elements:
         return default_center, base_scale
 
-    xs = [p[0] for e in elements for p in (e.from_pos, e.to_pos)]
-    ys = [p[1] for e in elements for p in (e.from_pos, e.to_pos)]
-    zs = [p[2] for e in elements for p in (e.from_pos, e.to_pos)]
+    all_pts: List[Tuple[float, float, float]] = []
+    for e in elements:
+        has_custom = False
+        for f in e.faces.values():
+            if getattr(f, "vertices", None):
+                has_custom = True
+                for v in f.vertices or []:
+                    if len(v) >= 3:
+                        all_pts.append(_apply_element_rotation_point((float(v[0]), float(v[1]), float(v[2])), e.rotation))
+        if not has_custom:
+            for cx_p in (e.from_pos[0], e.to_pos[0]):
+                for cy_p in (e.from_pos[1], e.to_pos[1]):
+                    for cz_p in (e.from_pos[2], e.to_pos[2]):
+                        all_pts.append(_apply_element_rotation_point((cx_p, cy_p, cz_p), e.rotation))
+
+    if not all_pts:
+        return default_center, base_scale
+
+    xs = [p[0] for p in all_pts]
+    ys = [p[1] for p in all_pts]
+    zs = [p[2] for p in all_pts]
     min_x, max_x = min(xs), max(xs)
     min_y, max_y = min(ys), max(ys)
     min_z, max_z = min(zs), max(zs)
@@ -214,8 +340,8 @@ def project_cuboid_elements(
     auto_fit: bool = True,
 ) -> List[ProjectedFace]:
     """
-    EN: Project all cuboid elements, discard or order back-facing polygons, and sort by depth.
-    JA: 全直方体要素を投影し、背面カリングまたは深度順ソートを実行する。
+    EN: Project all cuboid and polygon elements (including element rotations), cull backfaces, and sort by depth.
+    JA: 要素回転を含む全直方体・ポリゴン要素を投影し、背面カリングおよび深度順ソートを実行する。
     """
     cam_center, cam_scale = _compute_auto_camera(elements, center, scale) if auto_fit else (center, scale)
     cx, cy, cz = cam_center
@@ -224,22 +350,48 @@ def project_cuboid_elements(
     for elem_idx, elem in enumerate(elements):
         for face_name, face_def in elem.faces.items():
             fname = face_name.lower()
-            norm = _FACE_NORMALS.get(fname)
-            if not norm:
-                continue
+            custom_verts = getattr(face_def, "vertices", None)
+            if custom_verts and len(custom_verts) >= 3:
+                raw_corners = [(float(p[0]), float(p[1]), float(p[2])) for p in custom_verts]
+                raw_norm = getattr(face_def, "normal", None)
+                if raw_norm and len(raw_norm) >= 3:
+                    nlen = math.sqrt(raw_norm[0] ** 2 + raw_norm[1] ** 2 + raw_norm[2] ** 2)
+                    norm = (
+                        (raw_norm[0] / nlen, raw_norm[1] / nlen, raw_norm[2] / nlen)
+                        if nlen > 1e-9
+                        else (0.0, 1.0, 0.0)
+                    )
+                else:
+                    p0, p1, p2 = raw_corners[0], raw_corners[1], raw_corners[2]
+                    ux, uy, uz = p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]
+                    vx, vy, vz = p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2]
+                    nx = uy * vz - uz * vy
+                    ny = uz * vx - ux * vz
+                    nz = ux * vy - uy * vx
+                    nlen = math.sqrt(nx * nx + ny * ny + nz * nz)
+                    norm = (nx / nlen, ny / nlen, nz / nlen) if nlen > 1e-9 else (0.0, 1.0, 0.0)
+            else:
+                norm = _FACE_NORMALS.get(fname)
+                if not norm:
+                    continue
+                raw_corners = compute_cuboid_face_corners(elem.from_pos, elem.to_pos, fname)
 
-            # Backface culling: normal must face camera in eye space (Z > 0) unless translucent backfaces enabled
-            rot_norm = rotate_normal(*norm)
+            world_norm = _apply_element_rotation_normal(norm, elem.rotation)
+            rot_norm = rotate_normal(*world_norm)
             is_front = rot_norm[2] > 0.0
             if not is_front and not include_backfaces:
                 continue
 
-            corners_3d = compute_cuboid_face_corners(elem.from_pos, elem.to_pos, fname)
+            corners_3d = [_apply_element_rotation_point(pt, elem.rotation) for pt in raw_corners]
             proj_corners = [project_3d_point(x, y, z, cx=cx, cy=cy, cz=cz, scale=cam_scale) for x, y, z in corners_3d]
 
             screen_pts = [(p[0], p[1]) for p in proj_corners]
             avg_depth = sum(p[2] for p in proj_corners) / len(proj_corners)
-            lighting = _LIGHTING_FACTORS.get(fname, 0.8) if is_front else _LIGHTING_FACTORS.get(fname, 0.8) * 0.85
+            if elem.rotation or custom_verts:
+                base_light = _directional_lighting_for_normal(*world_norm)
+            else:
+                base_light = _LIGHTING_FACTORS.get(fname, 0.8)
+            lighting = base_light if is_front else base_light * 0.85
 
             proj_face = ProjectedFace(
                 face_name=fname,

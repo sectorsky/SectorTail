@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import io
 import json
 import os
 import sqlite3
@@ -14,9 +15,10 @@ import threading
 import zipfile
 from collections import OrderedDict
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from core.logging import get_logger
+from PIL import Image
 
 from services.item_assets.model_resolver import ModelResolver, resolve_java_item_alias
 from services.item_assets.types import ModelResolutionResult
@@ -31,6 +33,54 @@ _ARCHIVE_CACHE_LOCK = threading.Lock()
 # EN: Cache entries store [read_lock, ZipFile, in_flight_count, pending_close].
 # JA: キャッシュエントリは [読み取りロック, ZipFile, 使用中カウンタ, クローズ予約] を保持する。
 _ARCHIVE_CACHE: "OrderedDict[Tuple[str, int, int, int], List[Any]]" = OrderedDict()
+
+_PACK_PARENT_DIRS = (
+    "resourcepacks",
+    "resource_packs",
+    "development_resource_packs",
+    "behavior_packs",
+    "packs",
+)
+
+
+def _archive_fingerprint(arch_path: str) -> Tuple[float, int]:
+    """
+    EN: Return (mtime, total_size) fingerprint for either a file archive or an unpacked pack directory.
+    JA: アーカイブファイルまたは展開済みパックディレクトリの更新時刻・合計サイズ指紋を返す。
+    """
+    if not os.path.isdir(arch_path):
+        st = os.stat(arch_path)
+        return st.st_mtime, st.st_size
+    latest_mtime = os.stat(arch_path).st_mtime
+    total_size = 0
+    for root, _dirs, files in os.walk(arch_path):
+        for fname in files:
+            try:
+                fst = os.stat(os.path.join(root, fname))
+                if fst.st_mtime > latest_mtime:
+                    latest_mtime = fst.st_mtime
+                total_size += fst.st_size
+            except OSError:
+                continue
+    return latest_mtime, total_size
+
+
+def _ensure_png_bytes(raw: Optional[bytes], member_hint: str = "") -> Optional[bytes]:
+    """
+    EN: Convert TGA or non-PNG image bytes to RGBA PNG bytes via Pillow, leaving valid PNGs untouched.
+    JA: TGA 等の非 PNG 画像バイト列を Pillow で RGBA PNG に変換する（既存 PNG は無変換で通過）。
+    """
+    if not raw:
+        return None
+    if raw.startswith(b"\x89PNG\r\n\x1a\n") and not member_hint.lower().endswith(".tga"):
+        return raw
+    try:
+        with Image.open(io.BytesIO(raw)) as img:
+            out = io.BytesIO()
+            img.convert("RGBA").save(out, format="PNG")
+            return out.getvalue()
+    except Exception:  # noqa: BLE001
+        return raw if not member_hint.lower().endswith(".tga") else None
 
 _ROMAN_NUMERALS = {
     1: "I",
@@ -148,11 +198,11 @@ class ItemAssetService:
 
             for arch_path in archives_to_scan:
                 try:
-                    stat = os.stat(arch_path)
+                    arch_mtime, arch_size = _archive_fingerprint(arch_path)
                     if not force:
                         cursor.execute("SELECT mtime, size FROM archive_meta WHERE path = ?", (arch_path,))
                         row = cursor.fetchone()
-                        if row and abs(row[0] - stat.st_mtime) < 0.01 and row[1] == stat.st_size:
+                        if row and abs(row[0] - arch_mtime) < 0.01 and row[1] == arch_size:
                             # Unchanged archive, skip re-index
                             continue
 
@@ -160,7 +210,7 @@ class ItemAssetService:
                     cls._index_single_archive(conn, arch_path)
                     cursor.execute(
                         "INSERT OR REPLACE INTO archive_meta (path, mtime, size, scanned_at) VALUES (?, ?, ?, strftime('%s', 'now'))",
-                        (arch_path, stat.st_mtime, stat.st_size),
+                        (arch_path, arch_mtime, arch_size),
                     )
                     scanned_count += 1
                 except (OSError, zipfile.BadZipFile) as exc:
@@ -200,9 +250,11 @@ class ItemAssetService:
             "versions",
             "cache",
             "libraries",
+            "resourcepacks",
             "resource_packs",
             "behavior_packs",
             "development_resource_packs",
+            "packs",
             "locales",
         ]
 
@@ -214,11 +266,24 @@ class ItemAssetService:
         except OSError:
             pass
 
-        # Subdirectories
+        # Subdirectories (archives, loose lang files, and unpacked folder resource packs)
         for sub in target_subdirs:
             full_sub = os.path.join(server_dir, sub)
             if not os.path.isdir(full_sub):
                 continue
+            if sub in _PACK_PARENT_DIRS:
+                try:
+                    for child in sorted(os.listdir(full_sub)):
+                        child_path = os.path.join(full_sub, child)
+                        if os.path.isdir(child_path):
+                            has_pack_layout = any(
+                                os.path.exists(os.path.join(child_path, marker))
+                                for marker in ("pack.mcmeta", "manifest.json", "assets", "textures", "texts")
+                            )
+                            if has_pack_layout:
+                                discovered.append(child_path)
+                except OSError:
+                    pass
             for root, _dirs, files in os.walk(full_sub):
                 for f in files:
                     if f.endswith((".jar", ".zip", ".mcpack", ".mcaddon")):
@@ -249,14 +314,110 @@ class ItemAssetService:
         return discovered
 
     @classmethod
+    def _index_member_entry(
+        cls,
+        cursor: sqlite3.Cursor,
+        archive_path: str,
+        member: str,
+        read_bytes_fn: Callable[[], bytes],
+    ) -> None:
+        """
+        EN: Index a single resource pack or JAR entry (translations, textures, Bedrock atlases, models, or OBJ).
+        JA: 単一のアーカイブまたは展開フォルダ内エントリ（翻訳、テクスチャ、Bedrock アトラス、モデル、OBJ）を索引登録する。
+        """
+        norm_member = member.replace("\\", "/")
+        lower_member = norm_member.lower()
+
+        # 1) Language files
+        if "/lang/" in lower_member and (lower_member.endswith(".json") or lower_member.endswith(".lang")):
+            try:
+                raw_bytes = read_bytes_fn()
+                locale_code = Path(norm_member).stem.lower().replace("-", "_")
+                cls._store_lang_bytes(cursor, locale_code, raw_bytes, archive_path)
+            except Exception as exc:  # noqa: BLE001
+                logger.debug("Failed to parse lang member %s: %s", norm_member, exc)
+            return
+
+        if (lower_member.startswith("texts/") or "/texts/" in lower_member) and lower_member.endswith(".lang"):
+            try:
+                raw_bytes = read_bytes_fn()
+                locale_code = Path(norm_member).stem.lower().replace("-", "_")
+                cls._store_bedrock_lang_bytes(cursor, locale_code, raw_bytes, archive_path)
+            except Exception as exc:  # noqa: BLE001
+                logger.debug("Failed to parse bedrock lang %s: %s", norm_member, exc)
+            return
+
+        # 2) Bedrock texture atlases (textures/item_texture.json, textures/terrain_texture.json)
+        if lower_member.endswith(("textures/item_texture.json", "textures/terrain_texture.json")):
+            try:
+                atlas = json.loads(read_bytes_fn().decode("utf-8", errors="replace"))
+                tex_data = atlas.get("texture_data") if isinstance(atlas, dict) else None
+                if isinstance(tex_data, dict):
+                    for shortname, meta in tex_data.items():
+                        raw_tex = meta.get("textures") if isinstance(meta, dict) else meta
+                        if isinstance(raw_tex, list) and raw_tex:
+                            raw_tex = raw_tex[0]
+                        if isinstance(raw_tex, dict):
+                            raw_tex = raw_tex.get("path")
+                        if not isinstance(raw_tex, str) or not raw_tex.strip():
+                            continue
+                        clean_ref = raw_tex.strip().replace("\\", "/")
+                        cursor.execute(
+                            "INSERT INTO asset_index (namespace, category, asset_name, archive_path, member_path) VALUES (?, ?, ?, ?, ?)",
+                            ("minecraft", "bedrock_texmap", str(shortname).lower(), archive_path, clean_ref),
+                        )
+            except Exception as exc:  # noqa: BLE001
+                logger.debug("Failed to parse Bedrock texture atlas %s: %s", norm_member, exc)
+            return
+
+        # 3) Textures (.png/.tga), Models, Geometries, OBJ meshes, and Classes
+        category = ""
+        if lower_member.endswith((".png", ".tga")):
+            category = "texture"
+        elif lower_member.endswith(".geo.json"):
+            category = "geo"
+        elif lower_member.endswith(".json") and ("/models/" in lower_member or "/items/" in lower_member):
+            category = "model"
+        elif lower_member.endswith(".obj"):
+            category = "obj"
+        elif lower_member.endswith(".class"):
+            category = "class"
+
+        if category:
+            ns = "minecraft"
+            parts = norm_member.split("/")
+            if len(parts) >= 2 and parts[0] == "assets":
+                ns = parts[1].lower()
+            asset_name = parts[-1]
+            cursor.execute(
+                "INSERT INTO asset_index (namespace, category, asset_name, archive_path, member_path) VALUES (?, ?, ?, ?, ?)",
+                (ns, category, asset_name, archive_path, norm_member),
+            )
+
+    @classmethod
     def _index_single_archive(cls, conn: sqlite3.Connection, archive_path: str) -> None:
         """
-        EN: Parse zip central directory or standalone lang file, extracting translations and asset paths.
-        JA: ZIP セントラルディレクトリまたは単体言語ファイルを解析し、翻訳辞書とアセットパスを目次登録する。
+        EN: Parse unpacked pack directory, ZIP/JAR archive, or standalone lang file into SQLite tables.
+        JA: 展開済みパックフォルダ、ZIP/JAR アーカイブ、または単体言語ファイルを解析して目次テーブルへ登録する。
         """
         cursor = conn.cursor()
         cursor.execute("DELETE FROM translations WHERE source_archive = ?", (archive_path,))
         cursor.execute("DELETE FROM asset_index WHERE archive_path = ?", (archive_path,))
+
+        # EN: Handle unpacked directory resource packs (Java folder packs / Bedrock packs)
+        # JA: 展開済みディレクトリ形式リソースパック（Java / Bedrock 双方）を走査してインデックス登録する。
+        if os.path.isdir(archive_path):
+            for root, _dirs, files in os.walk(archive_path):
+                for fname in files:
+                    full_file = os.path.join(root, fname)
+                    rel_member = os.path.relpath(full_file, archive_path).replace("\\", "/")
+                    cls._index_member_entry(
+                        cursor,
+                        archive_path,
+                        rel_member,
+                        lambda path=full_file: Path(path).read_bytes(),
+                    )
+            return
 
         # EN: Handle standalone loose translation files (.json / .lang)
         # JA: 単体配置された翻訳ファイル (.json / .lang) を直接処理
@@ -282,52 +443,13 @@ class ItemAssetService:
             for info in zf.infolist():
                 if info.is_dir():
                     continue
-
                 member = info.filename
-                lower_member = member.lower()
-
-                # 1) Language files
-                if "/lang/" in lower_member and (lower_member.endswith(".json") or lower_member.endswith(".lang")):
-                    try:
-                        raw_bytes = zf.read(member)
-                        locale_code = Path(member).stem.lower().replace("-", "_")
-                        cls._store_lang_bytes(cursor, locale_code, raw_bytes, archive_path)
-                    except Exception as exc:  # noqa: BLE001
-                        logger.debug("Failed to parse lang member %s: %s", member, exc)
-                    continue
-
-                if lower_member.startswith("texts/") and lower_member.endswith(".lang"):
-                    try:
-                        raw_bytes = zf.read(member)
-                        locale_code = Path(member).stem.lower().replace("-", "_")
-                        cls._store_bedrock_lang_bytes(cursor, locale_code, raw_bytes, archive_path)
-                    except Exception as exc:  # noqa: BLE001
-                        logger.debug("Failed to parse bedrock lang %s: %s", member, exc)
-                    continue
-
-                # 2) Textures, Models, Geometries, and Classes
-                category = ""
-                if lower_member.endswith(".png"):
-                    category = "texture"
-                elif lower_member.endswith(".geo.json"):
-                    category = "geo"
-                elif lower_member.endswith(".json") and ("/models/" in lower_member or "/items/" in lower_member):
-                    category = "model"
-                elif lower_member.endswith(".obj"):
-                    category = "obj"
-                elif lower_member.endswith(".class"):
-                    category = "class"
-
-                if category:
-                    ns = "minecraft"
-                    parts = member.split("/")
-                    if len(parts) >= 2 and parts[0] == "assets":
-                        ns = parts[1].lower()
-                    asset_name = parts[-1]
-                    cursor.execute(
-                        "INSERT INTO asset_index (namespace, category, asset_name, archive_path, member_path) VALUES (?, ?, ?, ?, ?)",
-                        (ns, category, asset_name, archive_path, member),
-                    )
+                cls._index_member_entry(
+                    cursor,
+                    archive_path,
+                    member,
+                    lambda archive=zf, entry_name=member: archive.read(entry_name),
+                )
 
     @classmethod
     def _store_lang_bytes(cls, cursor: sqlite3.Cursor, locale: str, raw: bytes, archive_path: str) -> None:
@@ -598,19 +720,25 @@ class ItemAssetService:
 
     @classmethod
     def get_texture_bytes_by_ref(
-        cls, server_dir: str, server_id: str, tex_ref: str, default_ns: str = "minecraft"
+        cls,
+        server_dir: str,
+        server_id: str,
+        tex_ref: str,
+        default_ns: str = "minecraft",
+        _depth: int = 0,
     ) -> Optional[bytes]:
         """
-        EN: Read PNG bytes directly by resource texture reference (e.g. 'minecraft:block/glass') without full model resolution.
-        JA: モデル再探索を行わず、テクスチャ参照（例: 'minecraft:block/glass'）から直接 PNG バイナリを取得する。
+        EN: Read PNG bytes directly by resource texture reference (supporting PNG, TGA, folder packs, and Bedrock atlas shortnames).
+        JA: テクスチャ参照（PNG・TGA・フォルダ型パック・Bedrock アトラス短縮名に対応）から PNG バイナリを直接取得する。
         """
-        if not tex_ref:
+        if not tex_ref or _depth > 2:
             return None
         raw_ref = tex_ref.strip().replace("\\", "/")
         if raw_ref.startswith("#"):
             return None
 
-        cls.ensure_server_indexed(server_dir, server_id)
+        if _depth == 0:
+            cls.ensure_server_indexed(server_dir, server_id)
         db_path = cls.get_db_path(server_id)
 
         ns = (default_ns or "minecraft").lower()
@@ -629,12 +757,14 @@ class ItemAssetService:
         rel_lower = rel.lower().lstrip("/")
         if rel_lower.startswith("textures/"):
             rel_lower = rel_lower[len("textures/") :]
-        if rel_lower.endswith(".png"):
+        if rel_lower.endswith((".png", ".tga")):
             rel_lower = rel_lower[:-4]
         if not rel_lower:
             return None
 
-        basename_png = f"{rel_lower.rsplit('/', 1)[-1]}.png"
+        stem = rel_lower.rsplit("/", 1)[-1]
+        basename_png = f"{stem}.png"
+        basename_tga = f"{stem}.tga"
         has_subdir = "/" in rel_lower
 
         with sqlite3.connect(db_path) as conn:
@@ -642,47 +772,66 @@ class ItemAssetService:
             namespaces_to_try = [ns] if ns == "minecraft" else [ns, "minecraft"]
             for q_ns in namespaces_to_try:
                 cursor.execute(
-                    "SELECT archive_path, member_path FROM asset_index WHERE namespace = ? AND category = 'texture' AND asset_name = ? ORDER BY id ASC",
-                    (q_ns, basename_png),
+                    "SELECT archive_path, member_path FROM asset_index WHERE namespace = ? AND category = 'texture' AND asset_name IN (?, ?) ORDER BY id ASC",
+                    (q_ns, basename_png, basename_tga),
                 )
                 rows = cursor.fetchall()
-                if not rows:
-                    continue
+                if rows:
+                    scored: List[Tuple[int, int, int, int, str, str]] = []
+                    for idx, (arch_path, member_path) in enumerate(rows):
+                        if not os.path.exists(arch_path):
+                            continue
+                        lm = member_path.replace("\\", "/").lower()
+                        ext = ".tga" if lm.endswith(".tga") else ".png"
+                        exact_java = f"assets/{q_ns}/textures/{rel_lower}{ext}"
+                        exact_bedrock = f"textures/{rel_lower}{ext}"
+                        suffix_tex = f"/textures/{rel_lower}{ext}"
+                        suffix_rel = f"/{rel_lower}{ext}"
+                        item_suffix = f"/textures/item/{rel_lower}{ext}"
+                        block_suffix = f"/textures/block/{rel_lower}{ext}"
+                        bedrock_items = f"/textures/items/{rel_lower}{ext}"
+                        bedrock_blocks = f"/textures/blocks/{rel_lower}{ext}"
 
-                exact_java = f"assets/{q_ns}/textures/{rel_lower}.png"
-                exact_bedrock = f"textures/{rel_lower}.png"
-                suffix_tex = f"/textures/{rel_lower}.png"
-                suffix_rel = f"/{rel_lower}.png"
-                item_suffix = f"/textures/item/{rel_lower}.png"
-                block_suffix = f"/textures/block/{rel_lower}.png"
+                        if lm == exact_java:
+                            rank = 0
+                        elif lm == exact_bedrock:
+                            rank = 1
+                        elif lm.endswith(suffix_tex) or lm.endswith(suffix_rel):
+                            rank = 2
+                        elif not has_subdir and (
+                            lm.endswith(item_suffix)
+                            or lm.endswith(block_suffix)
+                            or lm.endswith(bedrock_items)
+                            or lm.endswith(bedrock_blocks)
+                        ):
+                            rank = 3
+                        elif not has_subdir or rel_lower.split("/")[0] in lm:
+                            rank = 4
+                        else:
+                            continue
+                        ext_rank = 1 if ext == ".tga" else 0
+                        is_vanilla = 1 if "vanilla_assets" in arch_path.replace("\\", "/") else 0
+                        scored.append((rank, is_vanilla, ext_rank, idx, arch_path, member_path))
 
-                scored: List[Tuple[int, int, int, str, str]] = []
-                for idx, (arch_path, member_path) in enumerate(rows):
-                    if not os.path.exists(arch_path):
-                        continue
-                    lm = member_path.replace("\\", "/").lower()
-                    if lm == exact_java:
-                        rank = 0
-                    elif lm == exact_bedrock:
-                        rank = 1
-                    elif lm.endswith(suffix_tex) or lm.endswith(suffix_rel):
-                        rank = 2
-                    elif not has_subdir and (lm.endswith(item_suffix) or lm.endswith(block_suffix)):
-                        rank = 3
-                    elif not has_subdir or rel_lower.split("/")[0] in lm:
-                        rank = 4
-                    else:
-                        continue
-                    # EN: Prefer server/mod/resource-pack overrides over cached vanilla assets on equal rank.
-                    # JA: 同順位の候補ではバニラキャッシュよりサーバー/MOD/パック由来アセットを優先する。
-                    is_vanilla = 1 if "vanilla_assets" in arch_path.replace("\\", "/") else 0
-                    scored.append((rank, is_vanilla, idx, arch_path, member_path))
+                    scored.sort(key=lambda r: (r[0], r[1], r[2], r[3]))
+                    for _, _, _, _, arch_path, member_path in scored:
+                        data = _ensure_png_bytes(cls._read_archive_member(arch_path, member_path), member_path)
+                        if data:
+                            return data
 
-                scored.sort(key=lambda r: (r[0], r[1], r[2]))
-                for _, _, _, arch_path, member_path in scored:
-                    data = cls._read_archive_member(arch_path, member_path)
-                    if data:
-                        return data
+            # EN: Resolve Bedrock item_texture.json / terrain_texture.json shortname atlases as fallback.
+            # JA: 直接パスが見つからない場合は Bedrock アトラス短縮名マップを経由してテクスチャを解決する。
+            for q_ns in namespaces_to_try:
+                cursor.execute(
+                    "SELECT member_path FROM asset_index WHERE namespace = ? AND category = 'bedrock_texmap' AND asset_name IN (?, ?) ORDER BY id ASC",
+                    (q_ns, rel_lower, stem),
+                )
+                for (mapped_ref,) in cursor.fetchall():
+                    resolved = cls.get_texture_bytes_by_ref(
+                        server_dir, server_id, mapped_ref, default_ns=q_ns, _depth=_depth + 1
+                    )
+                    if resolved:
+                        return resolved
 
         return None
 
@@ -693,9 +842,21 @@ class ItemAssetService:
         JA: 目次化されたアーカイブから生の PNG テクスチャバイナリを直接読み取って返却する。
         """
         res = cls.resolve_item_model(server_dir, server_id, namespace, item_id)
-        if not res.primary_texture or not res.primary_texture.archive_path or not res.primary_texture.member_path:
+        if not res.primary_texture:
             return None
-        return cls._read_archive_member(res.primary_texture.archive_path, res.primary_texture.member_path)
+        if res.primary_texture.archive_path and res.primary_texture.member_path:
+            raw = cls._read_archive_member(res.primary_texture.archive_path, res.primary_texture.member_path)
+            converted = _ensure_png_bytes(raw, res.primary_texture.member_path)
+            if converted:
+                return converted
+        if res.primary_texture.texture_path:
+            return cls.get_texture_bytes_by_ref(
+                server_dir,
+                server_id,
+                f"{res.primary_texture.namespace}:{res.primary_texture.texture_path}",
+                default_ns=namespace,
+            )
+        return None
 
     @classmethod
     def localize_item_summary(
@@ -831,8 +992,11 @@ class ItemAssetService:
         if not encoded_textures and model_res.primary_texture:
             raw_pt: Optional[bytes] = None
             if model_res.primary_texture.archive_path and model_res.primary_texture.member_path:
-                raw_pt = cls._read_archive_member(
-                    model_res.primary_texture.archive_path, model_res.primary_texture.member_path
+                raw_pt = _ensure_png_bytes(
+                    cls._read_archive_member(
+                        model_res.primary_texture.archive_path, model_res.primary_texture.member_path
+                    ),
+                    model_res.primary_texture.member_path,
                 )
             if not raw_pt and model_res.primary_texture.texture_path:
                 raw_pt = cls.get_texture_bytes_by_ref(

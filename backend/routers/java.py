@@ -14,11 +14,12 @@ from fastapi import APIRouter, HTTPException
 from services.java_manager import (
     SUPPORTED_JAVA_LTS_VERSIONS,
     delete_java,
-    download_java,
     get_java_major_from_identifier,
     get_java_usage_counts,
+    get_os_arch,
     get_required_java,
     list_installed_javas,
+    start_java_download_task,
 )
 
 router = APIRouter()
@@ -42,16 +43,40 @@ async def installed_javas(*, db: DbSession, current_user: CurrentUser):
     return {"javas": javas, "supported_lts": list(SUPPORTED_JAVA_LTS_VERSIONS)}
 
 
+def _enqueue_java_download(major: int) -> dict:
+    """
+    EN: Validate requested Java major version and queue background JDK installation via TaskManager.
+    JA: 指定 Java メジャーバージョンを検証し、TaskManager 経由でバックグラウンド JDK ダウンロードを開始する。
+    """
+    if major < 8 or major > 99:
+        raise HTTPException(status_code=400, detail="i18n:java.error.invalid_version")
+    if get_os_arch()[0] == "termux":
+        raise HTTPException(status_code=400, detail="i18n:java.termux_hint")
+    target = os.path.join(settings.JAVA_DIR, f"jdk-{major}")
+    task = start_java_download_task(major, target)
+    return {"success": True, "task_id": task.id, "major": major}
+
+
 @router.post("/download")
 async def download_java_version(*, body: dict, current_user: AdminUser):
     """
-    EN: Download and install a specified Java major version into the managed runtime directory.
-    JA: 指定されたJavaメジャーバージョンを管理対象ランタイムディレクトリにダウンロード・展開する。
+    EN: Schedule asynchronous download and installation for a Java major version from JSON body.
+    JA: リクエストボディで指定された Java メジャーバージョンの非同期ダウンロード・導入を開始する。
     """
-    java_ver = body.get("version", 25)
-    target = os.path.join(settings.JAVA_DIR, f"jdk-{java_ver}")
-    success = await download_java(int(java_ver), target)
-    return {"success": success}
+    try:
+        major = int(body.get("version", 25))
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail="i18n:java.error.invalid_version") from exc
+    return _enqueue_java_download(major)
+
+
+@router.post("/download/{major}")
+async def download_java_major(*, major: int, current_user: AdminUser):
+    """
+    EN: Schedule asynchronous download and installation for the Java major version in the path.
+    JA: パスで指定された Java メジャーバージョンの非同期ダウンロード・導入を開始する。
+    """
+    return _enqueue_java_download(major)
 
 
 @router.delete("/{version}")

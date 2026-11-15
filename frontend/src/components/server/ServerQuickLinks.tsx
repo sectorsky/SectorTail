@@ -37,14 +37,16 @@ const LINKS = [
 ] as const
 
 export default function ServerQuickLinks({ serverId, t, dynmapUrl, serverType }: Props) {
-  const { hasServerPermission } = useAuth()
+  const { hasPermission, hasServerPermission } = useAuth()
   const href = (key: string) => `/servers/${serverId}/${key === 'scheduler' ? 'scheduler' : key}`
   const label = (key: string) => (key === 'scheduler' ? t('nav.scheduler') : t(`server_detail.link_${key}`))
   const isProxy = isProxyServerType(serverType)
   // EN: Filter navigation links by permission and edition applicability (e.g. omit mods on proxies).
   // JA: サーバー単位の操作権限およびエディション適合性（プロキシでのMOD非表示等）に応じてリンクを抽出する。
   const visibleLinks = LINKS.filter(({ key, perm }) => {
-    if (key === 'mods' && isProxy) return false
+    if (key === 'mods') {
+      if (isProxy || !hasPermission(PERM.MENU_MODS_READ)) return false
+    }
     return hasServerPermission(perm, serverId)
   })
   // EN: Render external map quick link only when dynmap_url is configured with a safe http/https scheme.

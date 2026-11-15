@@ -13,8 +13,11 @@ import { securityApi } from '@/lib/api'
 import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
 import { extractErrorMessage } from '@/lib/utils'
-// EN: QR code display component for MFA setup. JA: MFA セットアップ用 QR コード表示コンポーネント。
+// EN: QR code display component and recovery code controls for MFA setup.
+// JA: MFA セットアップ用 QR コード表示およびリカバリーコード管理コンポーネント。
 import QrCode from '@/components/security/QrCode'
+import RecoveryCodesModal from '@/components/security/RecoveryCodesModal'
+import RecoveryCodesSection from '@/components/security/RecoveryCodesSection'
 
 export default function MfaSetupCard() {
   const { t } = useI18n()
@@ -24,6 +27,7 @@ export default function MfaSetupCard() {
   const [busy, setBusy] = useState(false)
   const [disableOpen, setDisableOpen] = useState(false)
   const [password, setPassword] = useState('')
+  const [issuedRecoveryCodes, setIssuedRecoveryCodes] = useState<string[] | null>(null)
   // EN: Busy state for toggling the login MFA reminder dismissal preference.
   // JA: ログイン時 MFA 案内非表示設定の更新中フラグ。
   const [dismissBusy, setDismissBusy] = useState(false)
@@ -74,12 +78,20 @@ export default function MfaSetupCard() {
     if (busy) return
     setBusy(true)
     try {
-      await securityApi.mfaConfirm(code)
+      const res = await securityApi.mfaConfirm(code)
       toast.success(t('mfa.enable_success'))
       setSetup(null)
       setCode('')
-      // /me を再取得せずとも即座にバッジを更新し、バックグラウンドで正規値を反映する
-      setUser({ ...user, mfa_enabled: true, mfa_required: false })
+      const codes = Array.isArray(res.data?.recovery_codes) ? res.data.recovery_codes : []
+      if (codes.length > 0) {
+        setIssuedRecoveryCodes(codes)
+      }
+      setUser({
+        ...user,
+        mfa_enabled: true,
+        mfa_required: false,
+        mfa_recovery_codes_remaining: codes.length || user.mfa_recovery_codes_remaining,
+      })
       void refreshUser()
     } catch (err: any) {
       toast.error(extractErrorMessage(err, t('mfa.enable_error'), t))
@@ -258,6 +270,14 @@ export default function MfaSetupCard() {
           </div>
         </form>
       )}
+
+      {enabled && <RecoveryCodesSection />}
+
+      <RecoveryCodesModal
+        open={Boolean(issuedRecoveryCodes)}
+        codes={issuedRecoveryCodes || []}
+        onClose={() => setIssuedRecoveryCodes(null)}
+      />
     </div>
   )
 }

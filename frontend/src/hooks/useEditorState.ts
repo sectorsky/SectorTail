@@ -13,6 +13,7 @@ export interface EditorTab {
   originalContent: string
   isDirty: boolean
   isReadOnly: boolean
+  encoding?: string
 }
 
 export function useEditorState(serverId: string) {
@@ -61,10 +62,17 @@ export function useEditorState(serverId: string) {
     setTabs(prev => {
       const existing = prev.find(t => t.path === path)
       if (existing) return prev
-      return[...prev, { path, name, content, originalContent: content, isDirty: false, isReadOnly }]
+      return [...prev, { path, name, content, originalContent: content, isDirty: false, isReadOnly, encoding: 'utf-8' }]
     })
     setActivePath(path)
-  },[])
+  }, [])
+
+  const reloadFile = useCallback((path: string, content: string, encoding: string) => {
+    setTabs(prev => prev.map(t => {
+      if (t.path !== path) return t
+      return { ...t, content, originalContent: content, isDirty: false, encoding }
+    }))
+  }, [])
 
   const closeFile = useCallback((path: string) => {
     setTabs(prev => {
@@ -83,12 +91,12 @@ export function useEditorState(serverId: string) {
     }))
   },[])
 
-  const markSaved = useCallback((path: string) => {
+  const markSaved = useCallback((path: string, encoding?: string) => {
     setTabs(prev => prev.map(t => {
       if (t.path !== path) return t
-      return { ...t, originalContent: t.content, isDirty: false }
+      return { ...t, originalContent: t.content, isDirty: false, ...(encoding ? { encoding } : {}) }
     }))
-  },[])
+  }, [])
 
   const toggleReadOnly = useCallback((path: string) => {
     setTabs(prev => prev.map(t => {
@@ -103,6 +111,7 @@ export function useEditorState(serverId: string) {
     activeTab,
     setActivePath,
     openFile,
+    reloadFile,
     closeFile,
     updateContent,
     markSaved,

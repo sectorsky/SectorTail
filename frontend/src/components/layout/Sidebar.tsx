@@ -66,6 +66,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: '/alerts/incidents', labelKey: 'nav.alert_incidents', icon: History, requiredPermission: 'menu.alerts.read' },
   { href: '/files',      labelKey: 'nav.files',       icon: FolderOpen, requiredPermission: 'menu.files.read' },
   { href: '/notifications', labelKey: 'nav.notifications', icon: Bell, requiredPermission: 'menu.notifications.read' },
+  { href: '/security',   labelKey: 'nav.personal_security', icon: KeyRound },
 ]
 
 // EN: Administrative navigation items filtered by granular permissions or admin privilege.
@@ -78,6 +79,7 @@ const ADMIN_NAV: NavItem[] = [
   { href: '/admin/security',  labelKey: 'nav.security',  icon: KeyRound,    adminOnly: true, requiredPermission: 'user.read' },
   { href: '/admin/java',      labelKey: 'nav.java',      icon: JavaCupIcon, adminOnly: true, requiredPermission: 'menu.settings.read' },
   { href: '/admin/audit',     labelKey: 'nav.audit',     icon: FileText,    adminOnly: true, requiredPermission: 'menu.audit.read' },
+  { href: '/admin/logs',      labelKey: 'nav.admin_logs', icon: FileText,   adminOnly: true },
   { href: '/admin/scheduler', labelKey: 'nav.scheduler', icon: Calendar,    adminOnly: true, requiredPermission: 'menu.scheduler.read' },
   { href: '/admin/settings',  labelKey: 'nav.settings',  icon: Settings,    adminOnly: true, requiredPermission: 'menu.settings.read' },
   { href: '/admin/update',    labelKey: 'nav.system_update', icon: ArrowUpCircle, adminOnly: true, showUpdateBadge: true },

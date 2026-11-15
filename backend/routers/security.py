@@ -17,6 +17,7 @@ from schemas import (
     AdminSessionOut,
     MfaConfirmRequest,
     MfaDisableRequest,
+    MfaRecoveryCodesRegenerateRequest,
     MfaSetupDismissedRequest,
     MfaStatusOut,
     ReauthRequest,
@@ -24,6 +25,7 @@ from schemas import (
     SessionOut,
 )
 from services import audit_service, mfa_service, session_registry
+from services import security_notification_service as secnotify
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -62,6 +64,9 @@ async def mfa_status(
         # EN: Track user opt-out state for login MFA setup prompt reminders.
         # JA: ログイン時 MFA セットアップ案内スキップ選択の現在値（設定画面チェックボックス用）。
         setup_dismissed=bool(getattr(current_user, "mfa_setup_dismissed", False)),
+        recovery_codes_remaining=mfa_service.count_remaining_recovery_codes(
+            getattr(current_user, "mfa_recovery_codes_json", "[]") or "[]"
+        ),
     )
 
 
@@ -97,6 +102,9 @@ async def mfa_setup_dismissed(
         ),
         policy=getattr(user, "mfa_policy", "") or "optional",
         setup_dismissed=bool(user.mfa_setup_dismissed),
+        recovery_codes_remaining=mfa_service.count_remaining_recovery_codes(
+            getattr(user, "mfa_recovery_codes_json", "[]") or "[]"
+        ),
     )
 
 
@@ -146,6 +154,8 @@ async def mfa_confirm(
     if not mfa_service.verify_totp(user.mfa_secret, payload.code):
         raise _err(400, "mfa.invalid_code")
     user.mfa_enabled = True
+    recovery_codes = mfa_service.generate_recovery_codes()
+    user.mfa_recovery_codes_json = mfa_service.hash_recovery_codes(recovery_codes)
     audit_service.record(
         db,
         audit_service.AuditAction.MFA_ENABLE,
@@ -154,7 +164,60 @@ async def mfa_confirm(
         request=request,
     )
     await db.commit()
-    return {"message": "i18n:mfa.enabled"}
+    return {"message": "i18n:mfa.enabled", "recovery_codes": recovery_codes}
+
+
+@router.get("/mfa/recovery-codes/status")
+async def mfa_recovery_codes_status(
+    *,
+    current_user: CurrentUser,
+    db: DbSession,
+):
+    """
+    EN: Return remaining one-time MFA recovery code count without revealing code contents.
+    JA: コード本体を返さずに未使用の使い捨て MFA リカバリコード残数を取得する。
+    """
+    user = await _get_user(db, current_user)
+    return {
+        "enabled": bool(getattr(user, "mfa_enabled", False)),
+        "remaining": mfa_service.count_remaining_recovery_codes(
+            getattr(user, "mfa_recovery_codes_json", "[]") or "[]"
+        ),
+    }
+
+
+@router.post("/mfa/recovery-codes/regenerate")
+async def mfa_recovery_codes_regenerate(
+    *,
+    payload: MfaRecoveryCodesRegenerateRequest,
+    request: Request,
+    current_user: CurrentUser,
+    db: DbSession,
+):
+    """
+    EN: Regenerate 10 one-time MFA recovery codes after verifying password and optional TOTP code.
+    JA: パスワードおよび任意の TOTP 検証を経て 10 個の使い捨て MFA リカバリコードを再発行する。
+    """
+    user = await _get_user(db, current_user)
+    if not user.mfa_enabled:
+        raise _err(400, "mfa.not_enabled")
+    if not verify_password(payload.password, user.hashed_password):
+        raise _err(401, "auth.invalid_password")
+    if payload.totp_code and not mfa_service.verify_totp(user.mfa_secret, payload.totp_code):
+        raise _err(401, "mfa.invalid_code")
+
+    codes = mfa_service.generate_recovery_codes()
+    user.mfa_recovery_codes_json = mfa_service.hash_recovery_codes(codes)
+    audit_service.record(
+        db,
+        audit_service.AuditAction.MFA_RECOVERY_REGENERATE,
+        actor=user,
+        target=user.username,
+        request=request,
+        detail={"count": len(codes)},
+    )
+    await db.commit()
+    return {"recovery_codes": codes, "remaining": len(codes)}
 
 
 @router.post("/mfa/disable")
@@ -178,6 +241,7 @@ async def mfa_disable(
         raise _err(400, "users.error_wrong_current_password")
     user.mfa_enabled = False
     user.mfa_secret = ""
+    user.mfa_recovery_codes_json = "[]"
     audit_service.record(
         db,
         audit_service.AuditAction.MFA_DISABLE,
@@ -216,16 +280,15 @@ async def reauth(
         await db.commit()
         # EN: Report failed re-authentication attempts as high-risk security notifications to administrators.
         # JA: 再認証失敗を高危険イベントとして管理者へセキュリティ通知する。
-        from services import security_notification_service as secnotify
-
         await secnotify.notify_high_risk_operation(
             actor=user.username,
             action="auth.reauth.failed",
             target=user.username,
         )
         raise _err(401, "auth.invalid_password")
+    used_recovery_remaining: Optional[int] = None
     if user.mfa_enabled:
-        if not payload.totp_code or not mfa_service.verify_totp(user.mfa_secret, payload.totp_code):
+        if not payload.totp_code:
             audit_service.record(
                 db,
                 audit_service.AuditAction.REAUTH_FAILED,
@@ -236,6 +299,32 @@ async def reauth(
             )
             await db.commit()
             raise _err(401, "mfa.invalid_code")
+        if not mfa_service.verify_totp(user.mfa_secret, payload.totp_code):
+            consumed, new_json = mfa_service.verify_and_consume_recovery_code(
+                getattr(user, "mfa_recovery_codes_json", "[]") or "[]",
+                payload.totp_code,
+            )
+            if not consumed:
+                audit_service.record(
+                    db,
+                    audit_service.AuditAction.REAUTH_FAILED,
+                    actor=user,
+                    target=user.username,
+                    request=request,
+                    detail={"reason": "mfa"},
+                )
+                await db.commit()
+                raise _err(401, "mfa.invalid_code")
+            user.mfa_recovery_codes_json = new_json
+            used_recovery_remaining = mfa_service.count_remaining_recovery_codes(new_json)
+            audit_service.record(
+                db,
+                audit_service.AuditAction.MFA_RECOVERY_USED,
+                actor=user,
+                target=user.username,
+                request=request,
+                detail={"remaining": used_recovery_remaining, "channel": "reauth"},
+            )
     token, expires_in = mfa_service.create_reauth_token(user.username)
     audit_service.record(
         db,
@@ -245,6 +334,8 @@ async def reauth(
         request=request,
     )
     await db.commit()
+    if used_recovery_remaining is not None:
+        await secnotify.notify_mfa_recovery_used(user.id, remaining=used_recovery_remaining, channel="reauth")
     return ReauthResponse(reauth_token=token, expires_in=expires_in)
 
 

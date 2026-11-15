@@ -7,6 +7,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useI18n } from '@/contexts/I18nContext'
+import { isLowSpecDevice, requestClientRenderedIcon } from '@/lib/itemIconRenderer'
 
 /**
  * EN: Lifecycle status of an item icon image request.
@@ -41,6 +42,16 @@ interface Props {
    * JA: アイコン読み込みが完了 ('loaded') または失敗 ('error') した際に呼び出される任意のコールバック。
    */
   onStatusChange?: (iconUrl: string, status: IconLoadStatus) => void
+  /** EN: Server ID for client-side Write-Back rendering. / JA: クライアント Write-Back 描画対象のサーバー ID。 */
+  serverId?: string | number
+  /** EN: Canonical namespaced item ID (e.g. minecraft:grass_block). / JA: 名前空間付きアイテム識別子。 */
+  itemId?: string | null
+  /** EN: Deterministic render state hash. / JA: 描画状態を一意識別するハッシュ値。 */
+  renderHash?: string
+  /** EN: Whether the icon PNG already exists in server cache. / JA: サーバーキャッシュにアイコンが存在するかどうか。 */
+  iconCached?: boolean
+  /** EN: Optional item tint color override. / JA: アイテムに適用される染色色コード。 */
+  tintColor?: string | null
 }
 
 const FALLBACK_TEXT_CLASSES: Record<ItemIconSize, string> = {
@@ -60,6 +71,11 @@ interface InnerImageProps {
   displayName: string
   size: ItemIconSize
   onStatusChange?: (iconUrl: string, status: IconLoadStatus) => void
+  serverId?: string | number
+  itemId?: string | null
+  renderHash?: string
+  iconCached?: boolean
+  tintColor?: string | null
 }
 
 const UNREPORTED_HANDLER = Symbol('unreported')
@@ -73,9 +89,15 @@ function ItemIconImageLoader({
   displayName,
   size,
   onStatusChange,
+  serverId,
+  itemId,
+  renderHash,
+  iconCached,
+  tintColor,
 }: InnerImageProps) {
   const { t } = useI18n()
   const [status, setStatus] = useState<IconLoadStatus>('loading')
+  const [clientDataUrl, setClientDataUrl] = useState<string | null>(null)
   const imgRef = useRef<HTMLImageElement | null>(null)
   const settledStatusRef = useRef<'loaded' | 'error' | null>(null)
   const onStatusChangeRef = useRef(onStatusChange)
@@ -124,8 +146,36 @@ function ItemIconImageLoader({
     }
   }, [notifyOnce])
 
+  // EN: Offload uncached non-OBJ icon rendering on capable devices and write back synthesized PNGs to the server cache.
+  // JA: 非低スペック端末で未キャッシュアイコンを表示する際、クライアント側で合成描画してサーバーキャッシュへ Write-Back 保存する。
+  useEffect(() => {
+    if (iconCached !== false || !serverId || !itemId || !renderHash || isLowSpecDevice()) return
+    let cancelled = false
+    const normalized = itemId.trim().toLowerCase()
+    const [ns, name] = normalized.includes(':')
+      ? normalized.split(':', 2)
+      : ['minecraft', normalized]
+    if (!ns || !name) return
+
+    void requestClientRenderedIcon({
+      serverId,
+      namespace: ns,
+      itemName: name,
+      renderHash,
+      tintColor,
+    }).then((dataUrl) => {
+      if (!cancelled && dataUrl && settledStatusRef.current === null) {
+        setClientDataUrl(dataUrl)
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [iconCached, serverId, itemId, renderHash, tintColor])
+
   const initialChar = displayName.charAt(0).toUpperCase() || '?'
   const dotStyle = DOT_SIZE_CLASSES[size]
+  const resolvedSrc = clientDataUrl || iconUrl
 
   if (status === 'error') {
     return (
@@ -142,7 +192,7 @@ function ItemIconImageLoader({
       {/* EN: Keep image mounted with opacity-0 while fetching so decoding starts immediately without blank gaps. / JA: 取得中も opacity-0 で DOM 維持してデコードを即時開始しつつ空白化を防ぐ。 */}
       <img
         ref={imgRef}
-        src={iconUrl}
+        src={resolvedSrc}
         alt={displayName}
         onLoad={() => notifyOnce('loaded')}
         onError={() => notifyOnce('error')}
@@ -183,6 +233,11 @@ export default function PlayerItemIcon({
   displayName,
   size = 'sm',
   onStatusChange,
+  serverId,
+  itemId,
+  renderHash,
+  iconCached,
+  tintColor,
 }: Props) {
   if (!iconUrl) {
     const initialChar = displayName.charAt(0).toUpperCase() || '?'
@@ -202,6 +257,11 @@ export default function PlayerItemIcon({
       displayName={displayName}
       size={size}
       onStatusChange={onStatusChange}
+      serverId={serverId}
+      itemId={itemId}
+      renderHash={renderHash}
+      iconCached={iconCached}
+      tintColor={tintColor}
     />
   )
 }

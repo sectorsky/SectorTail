@@ -7,7 +7,8 @@ from __future__ import annotations
 
 import logging
 import re
-from typing import Any
+from datetime import datetime, timezone
+from typing import Any, Optional
 
 from .comparison import compare as _compare
 from .comparison import to_number as _to_number
@@ -44,10 +45,12 @@ def evaluate_conditions(
         except Exception as exc:  # noqa: BLE001
             logger.warning("Condition leaf evaluation failed: %s", exc)
             reasons.append(f"leaf_error:{node.category}.{node.kind}:{exc}")
-            outcome = True
-        return (not outcome) if node.negate else outcome
+            return False
+        if outcome is None:
+            return False
+        return bool(outcome)
 
-    return True
+    return False
 
 
 # host カテゴリのうち、状態として参照する項目 (enum / bool 比較)。
@@ -61,18 +64,46 @@ _HOST_EVENT_KINDS: set[str] = {
 }
 
 
+def _leaf_tracker_key(leaf: ConditionLeaf, runtime: dict[str, Any]) -> str:
+    scope_prefix = str(runtime.get("profile_id") or "_")
+    base_id = leaf.id or f"{leaf.category}.{leaf.kind}:{leaf.operator}:{leaf.value}:{leaf.value2}:{leaf.edge}:{leaf.negate}"
+    return f"{scope_prefix}:{base_id}"
+
+
 def _evaluate_leaf(
     leaf: ConditionLeaf,
     runtime: dict[str, Any],
     tracker: SchedulerStateTracker,
     reasons: list[str],
-) -> bool:
-    # UI から削除済みの旧条件は、安全側に倒すため発火しない。
+) -> Optional[bool]:
+    server_id = leaf.target_server_id or runtime.get("server_id") or ""
+    leaf_key = _leaf_tracker_key(leaf, runtime)
+    raw_outcome, observed_value = _evaluate_leaf_raw(leaf, runtime, tracker, reasons, server_id, leaf_key)
+    return _apply_leaf_modifiers(leaf, raw_outcome, observed_value, tracker, server_id, leaf_key, reasons)
+
+
+def _evaluate_leaf_raw(
+    leaf: ConditionLeaf,
+    runtime: dict[str, Any],
+    tracker: SchedulerStateTracker,
+    reasons: list[str],
+    server_id: str,
+    leaf_key: str,
+) -> tuple[Optional[bool], Any]:
+    # EN: Obsolete conditions are treated as unevaluable so negation cannot invert them into false positives.
+    # JA: UIから削除済みの旧条件は評価不能として扱い、negate指定時でも誤発火させない。
     if is_obsolete_condition(leaf.category, leaf.kind):
         reasons.append(f"obsolete_condition:{leaf.category}.{leaf.kind}")
-        return False
+        return None, None
 
-    server_id = leaf.target_server_id or runtime.get("server_id") or ""
+    # EN: Minecraft performance metrics are unevaluable whenever the server runtime explicitly reports non-running state.
+    # JA: Minecraft性能メトリクスはサーバー停止中に古い値や欠測で誤発火しないよう評価不能とする。
+    if leaf.category == "mc_perf":
+        server_status = runtime.get("server_status")
+        if server_status is not None and server_status != "running":
+            reasons.append(f"server_not_running:{leaf.category}.{leaf.kind}")
+            return None, None
+
     metrics = runtime.get("metrics") or {}
 
     if leaf.category == "host" and leaf.kind in _HOST_STATE_KINDS:
@@ -80,79 +111,216 @@ def _evaluate_leaf(
         current = metrics.get(metric_key) if metric_key else None
         if current is None:
             reasons.append(f"missing_metric:{leaf.category}.{leaf.kind}")
-            return True
-        return _compare(current, leaf.operator, leaf.value, leaf.value2)
+            return None, None
+        return _compare(current, leaf.operator, leaf.value, leaf.value2), current
 
     if leaf.category == "host" and leaf.kind in _HOST_EVENT_KINDS:
-        return _evaluate_event(leaf, server_id, tracker)
+        res = _evaluate_event(leaf, server_id, tracker, now=runtime.get("now"))
+        return res, res
 
     if (leaf.category, leaf.kind) in _NO_EVENT_FOR_MINUTES:
         target_kind = _NO_EVENT_FOR_MINUTES[(leaf.category, leaf.kind)]
-        return _evaluate_no_event_for_minutes(leaf, server_id, tracker, target_kind)
+        res = _evaluate_no_event_for_minutes(leaf, server_id, tracker, target_kind, now=runtime.get("now"))
+        return res, res
 
     metric_key = _metric_key_for(leaf.category, leaf.kind)
     if metric_key is not None:
+        if leaf.category == "server_state" and leaf.kind == "consecutive_start_failed":
+            current = metrics.get(metric_key)
+            if current is None:
+                current = tracker.consecutive_events_since(
+                    server_id,
+                    ("server_state.start_failed",),
+                    "server_state.start_complete",
+                )
+            target_val = leaf.value if leaf.value not in (None, "") else (leaf.occurrences or 1)
+            satisfied = _compare(current, leaf.operator, target_val, leaf.value2)
+            if leaf.duration_seconds > 0:
+                sustained = tracker.update_satisfied_duration(server_id, f"{leaf_key}:dur", satisfied)
+                satisfied = satisfied and (sustained >= leaf.duration_seconds)
+            return satisfied, current
+
         current = metrics.get(metric_key)
         if current is None:
             reasons.append(f"missing_metric:{leaf.category}.{leaf.kind}")
-            return True
+            return None, None
+        satisfied = _compare(current, leaf.operator, leaf.value, leaf.value2)
         if leaf.duration_seconds > 0:
-            cont = tracker.update_continuous(server_id, f"{leaf.category}.{leaf.kind}", current)
-            satisfied = _compare(current, leaf.operator, leaf.value, leaf.value2)
-            if not satisfied:
-                return False
-            return cont["duration_seconds"] >= leaf.duration_seconds
-        return _compare(current, leaf.operator, leaf.value, leaf.value2)
+            tracker.update_continuous(server_id, f"{leaf.category}.{leaf.kind}", current)
+            sustained = tracker.update_satisfied_duration(server_id, f"{leaf_key}:dur", satisfied)
+            satisfied = satisfied and (sustained >= leaf.duration_seconds)
+        return satisfied, current
 
     if _is_event_kind(leaf.category, leaf.kind):
-        return _evaluate_event(leaf, server_id, tracker)
+        res = _evaluate_event(leaf, server_id, tracker, now=runtime.get("now"))
+        return res, res
 
     if leaf.category == "log" and leaf.kind in ("match_string", "match_regex"):
         logs: list[str] = list(runtime.get("recent_logs") or [])
         if not logs:
             reasons.append("no_recent_logs")
-            return False
+            return False, False
         pattern = str(leaf.value or "")
         if not pattern:
-            return False
+            return False, False
         if leaf.kind == "match_regex":
             try:
                 rx = re.compile(pattern)
-                return any(rx.search(line) for line in logs)
+                matched = any(rx.search(line) for line in logs)
+                return matched, matched
             except re.error as exc:
                 reasons.append(f"bad_regex:{exc}")
-                return False
-        return any(pattern in line for line in logs)
+                return False, False
+        matched = any(pattern in line for line in logs)
+        return matched, matched
 
     if leaf.category == "log" and leaf.kind == "rcon_response":
-        return _evaluate_external(leaf, tracker, reasons, kind_filter="rcon_response")
+        res = _evaluate_external(leaf, tracker, reasons, kind_filter="rcon_response")
+        return res, res
 
     if leaf.category == "dependency":
-        return _evaluate_dependency(leaf, runtime, reasons)
+        dep_res = _evaluate_dependency(leaf, runtime, reasons)
+        return dep_res, dep_res
 
     if leaf.category == "external":
-        return _evaluate_external(leaf, tracker, reasons)
+        res = _evaluate_external(leaf, tracker, reasons)
+        return res, res
 
     if leaf.category == "update":
-        return _evaluate_external(leaf, tracker, reasons, kind_filter=leaf.kind)
+        res = _evaluate_external(leaf, tracker, reasons, kind_filter=leaf.kind)
+        return res, res
 
     reasons.append(f"unsupported_condition:{leaf.category}.{leaf.kind}")
-    return True
+    return None, None
 
 
-def _evaluate_event(leaf: ConditionLeaf, server_id: str, tracker: SchedulerStateTracker) -> bool:
+def _apply_leaf_modifiers(
+    leaf: ConditionLeaf,
+    raw_outcome: Optional[bool],
+    observed_value: Any,
+    tracker: SchedulerStateTracker,
+    server_id: str,
+    leaf_key: str,
+    reasons: list[str],
+) -> Optional[bool]:
+    """
+    EN: Apply negation, debounce stability delay, edge detection, and per-leaf cooldown in deterministic order.
+    JA: 否定(negate)・状態安定待機(debounce_seconds)・エッジ検出(edge)・リーフ単位クールダウンを決定論的順序で適用する。
+    """
+    if raw_outcome is None:
+        tracker.clear_leaf_pending(server_id, leaf_key)
+        return None
+
+    logical_now = (not raw_outcome) if leaf.negate else bool(raw_outcome)
+    now = datetime.now(timezone.utc)
+    prev_state = tracker.get_leaf_state(server_id, leaf_key)
+
+    if leaf.debounce_seconds and leaf.debounce_seconds > 0:
+        if prev_state is None:
+            stable_prev: Optional[bool] = False
+            stable_val = False
+            pending_val: Optional[bool] = True if logical_now else None
+            pending_since: Optional[datetime] = now if logical_now else None
+        else:
+            stable_prev = bool(prev_state.get("stable_val", False))
+            pending_val = prev_state.get("pending_val")
+            pending_since = prev_state.get("pending_since")
+            if logical_now == stable_prev:
+                stable_val = stable_prev
+                pending_val = None
+                pending_since = None
+            elif pending_val == logical_now and pending_since is not None:
+                if (now - pending_since).total_seconds() >= leaf.debounce_seconds:
+                    stable_val = logical_now
+                    pending_val = None
+                    pending_since = None
+                else:
+                    stable_val = stable_prev
+            else:
+                stable_val = stable_prev
+                pending_val = logical_now
+                pending_since = now
+    else:
+        stable_prev = prev_state.get("stable_val") if prev_state is not None else None
+        stable_val = logical_now
+        pending_val = None
+        pending_since = None
+
+    edge = (leaf.edge or "").strip()
+    prev_value = prev_state.get("value") if prev_state is not None else None
+
+    if edge in ("", "none"):
+        triggered = bool(stable_val)
+    elif edge == "rising":
+        triggered = (stable_prev is False) and (stable_val is True)
+    elif edge in ("falling", "recovered"):
+        triggered = (stable_prev is True) and (stable_val is False)
+    elif edge == "changed":
+        if prev_state is None:
+            triggered = False
+        elif not isinstance(observed_value, bool) and observed_value is not None:
+            triggered = bool(stable_val) and (observed_value != prev_value)
+        else:
+            triggered = stable_val != stable_prev
+    elif edge in ("increased", "decreased"):
+        cur_num = _to_number(observed_value)
+        prev_num = _to_number(prev_value)
+        if cur_num is not None and prev_num is not None:
+            delta_ok = (cur_num > prev_num) if edge == "increased" else (cur_num < prev_num)
+            triggered = bool(stable_val) and delta_ok
+        else:
+            triggered = (
+                (stable_prev is False and stable_val is True)
+                if edge == "increased"
+                else (stable_prev is True and stable_val is False)
+            )
+    else:
+        triggered = bool(stable_val)
+
+    tracker.set_leaf_state(
+        server_id,
+        leaf_key,
+        {
+            "stable_val": stable_val,
+            "value": observed_value,
+            "pending_val": pending_val,
+            "pending_since": pending_since,
+        },
+    )
+
+    if triggered and leaf.cooldown_seconds and leaf.cooldown_seconds > 0:
+        if tracker.leaf_cooldown_active(server_id, leaf_key, leaf.cooldown_seconds):
+            reasons.append(f"leaf_cooldown:{leaf.category}.{leaf.kind}")
+            return False
+        tracker.mark_leaf_fired(server_id, leaf_key)
+
+    if not triggered and edge and edge != "none":
+        reasons.append(f"edge_not_triggered:{edge}")
+    elif not triggered and leaf.debounce_seconds and leaf.debounce_seconds > 0 and logical_now and not stable_val:
+        reasons.append(f"debouncing:{leaf.category}.{leaf.kind}")
+
+    return triggered
+
+
+def _evaluate_event(
+    leaf: ConditionLeaf,
+    server_id: str,
+    tracker: SchedulerStateTracker,
+    *,
+    now: Optional[datetime] = None,
+) -> bool:
+    cur_now = now or datetime.now(timezone.utc)
     kind_key = f"{leaf.category}.{leaf.kind}"
     if leaf.occurrences and leaf.occurrences > 0:
-        count = tracker.event_count_within(server_id, kind_key, leaf.occurrences_window_seconds or 0)
+        count = tracker.event_count_within(server_id, kind_key, leaf.occurrences_window_seconds or 0, now=cur_now)
         return count >= leaf.occurrences
     last = tracker.last_event_at(server_id, kind_key)
     if not last:
         return False
-    from datetime import datetime, timezone
 
     if leaf.within_seconds and leaf.within_seconds > 0:
-        return (datetime.now(timezone.utc) - last).total_seconds() <= leaf.within_seconds
-    return (datetime.now(timezone.utc) - last).total_seconds() <= 60
+        return (cur_now - last).total_seconds() <= leaf.within_seconds
+    return (cur_now - last).total_seconds() <= 60
 
 
 def _evaluate_no_event_for_minutes(
@@ -160,6 +328,8 @@ def _evaluate_no_event_for_minutes(
     server_id: str,
     tracker: SchedulerStateTracker,
     target_event_kind: str,
+    *,
+    now: Optional[datetime] = None,
 ) -> bool:
     threshold_seconds = max(0, int(_to_number(leaf.value) or 0)) * 60
     if threshold_seconds <= 0:
@@ -167,9 +337,9 @@ def _evaluate_no_event_for_minutes(
     last = tracker.last_event_at(server_id, target_event_kind)
     if last is None:
         return True
-    from datetime import datetime, timezone
+    cur_now = now or datetime.now(timezone.utc)
 
-    return (datetime.now(timezone.utc) - last).total_seconds() >= threshold_seconds
+    return (cur_now - last).total_seconds() >= threshold_seconds
 
 
 _NO_EVENT_FOR_MINUTES: dict[tuple[str, str], str] = {
@@ -178,7 +348,7 @@ _NO_EVENT_FOR_MINUTES: dict[tuple[str, str], str] = {
 }
 
 
-def _evaluate_dependency(leaf: ConditionLeaf, runtime: dict[str, Any], reasons: list[str]) -> bool:
+def _evaluate_dependency(leaf: ConditionLeaf, runtime: dict[str, Any], reasons: list[str]) -> Optional[bool]:
     deps: dict[str, Any] = runtime.get("dependencies") or {}
 
     def _ref(key: Any) -> dict:
@@ -212,7 +382,7 @@ def _evaluate_dependency(leaf: ConditionLeaf, runtime: dict[str, Any], reasons: 
     if leaf.kind == "task_exit_code":
         return _compare(ref.get("exit_code"), leaf.operator, leaf.value, leaf.value2)
     reasons.append(f"unsupported_dep:{leaf.kind}")
-    return True
+    return None
 
 
 def _split_task_ref_list(value: Any) -> list[str]:

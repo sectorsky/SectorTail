@@ -16,12 +16,13 @@ from core.config import settings as _config
 # EN: Helper to encrypt secret settings (e.g. SMTP password, alert webhook URL).
 # JA: アラート通知チャネル設定の機密値（SMTPパスワード、汎用Webhook URL等）を暗号化保存するためのヘルパー。
 from core.crypto import encrypt_str
-from core.dependencies import AdminUser, CurrentUser, DbSession, ReauthDep
+from core.dependencies import CurrentUser, DbSession, ReauthDep
 from core.security import (
     require_permission,
 )
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from models import AppSetting, User
+from services import audit_service
 
 # EN: Invalidate runtime configuration cache so background services pick up changed settings immediately.
 # JA: 設定保存直後に実行時キャッシュを破棄し、各サービスが即座に最新値を読めるようにする。
@@ -120,6 +121,7 @@ async def get_all_settings(
 async def update_settings(
     *,
     body: dict,
+    request: Request,
     db: DbSession,
     # EN: Require menu.settings.write permission for updating global settings.
     # JA: 全体設定の更新には menu.settings.write 権限を要求する。
@@ -162,6 +164,15 @@ async def update_settings(
     # EN: Invalidate runtime configuration cache to apply changes immediately across services.
     # JA: 保存した設定を実行時参照側へ即時反映させるためキャッシュを破棄する。
     invalidate_app_settings_cache()
+    audit_service.record(
+        db,
+        audit_service.AuditAction.SETTINGS_UPDATE,
+        actor=current_user,
+        target="app_settings",
+        detail={"keys": sorted(str(k) for k in body.keys())},
+        request=request,
+    )
+    await db.commit()
     # EN: Return localized success message identifier.
     # JA: ローカライズ成功メッセージ識別子を返却する。
     return {"message": "i18n:api.settings.saved"}
@@ -176,7 +187,7 @@ async def update_settings(
 async def list_oauth_clients(
     *,
     db: DbSession,
-    current_user: AdminUser,
+    current_user: Annotated[User, Depends(require_permission("menu.settings.read"))],
 ):
     """
     EN: List registered OAuth client providers without sensitive client secret values.
@@ -191,8 +202,9 @@ async def list_oauth_clients(
 async def upsert_oauth_client(
     *,
     body: dict,
+    request: Request,
     db: DbSession,
-    current_user: AdminUser,
+    current_user: Annotated[User, Depends(require_permission("menu.settings.write"))],
     _: ReauthDep,  # 高危険操作: 再認証必須
 ):
     """
@@ -209,6 +221,15 @@ async def upsert_oauth_client(
     if not client_id:
         raise HTTPException(400, detail="i18n:api.oauth.client_id_required")
     await oauth_client_store.upsert_client(db, provider, client_id, client_secret)
+    audit_service.record(
+        db,
+        "settings.oauth_client.upsert",
+        actor=current_user,
+        target=provider,
+        detail={"provider": provider},
+        request=request,
+    )
+    await db.commit()
     return {"message": "i18n:api.oauth.client_saved"}
 
 
@@ -216,8 +237,9 @@ async def upsert_oauth_client(
 async def delete_oauth_client(
     *,
     provider: str,
+    request: Request,
     db: DbSession,
-    current_user: AdminUser,
+    current_user: Annotated[User, Depends(require_permission("menu.settings.write"))],
     _: ReauthDep,  # 高危険操作: 再認証必須
 ):
     """
@@ -229,6 +251,15 @@ async def delete_oauth_client(
     if provider not in oauth_client_store.OAUTH_PROVIDERS:
         raise HTTPException(400, detail="i18n:api.oauth.invalid_provider")
     await oauth_client_store.delete_client(db, provider)
+    audit_service.record(
+        db,
+        "settings.oauth_client.delete",
+        actor=current_user,
+        target=provider,
+        detail={"provider": provider},
+        request=request,
+    )
+    await db.commit()
     return {"message": "i18n:api.oauth.client_deleted"}
 
 

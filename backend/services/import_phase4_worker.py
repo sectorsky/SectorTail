@@ -25,6 +25,7 @@ from services import server_properties
 from services.backup_state import get_lock
 from services.import_engine import archives, flatten, minecraft_detect, os_fixups
 from services.java_manager import get_required_java
+from services.minecraft_control import NON_EULA_TYPES
 from services.notification_service import NotificationService
 from services.task_manager import TaskManager
 
@@ -383,15 +384,16 @@ async def run_import_phase4(task_id: str, session_id: str) -> None:
             )
             _save_config(session, config)
 
-            # ── ⑥ EULA (REQ-016: 明示同意時のみ生成/更新 + 監査) ──
-            # プロキシサーバー (velocity, bungeecord) は EULA 不要のため常時 accepted=True とする
+            # ── ⑥ EULA ──
+            # EN: Proxy and companion server types listed in NON_EULA_TYPES do not require EULA acceptance.
+            # JA: NON_EULA_TYPES に定義されたプロキシ・補助サーバーは EULA 不要のため常時 accepted=True とする。
             eula_path = work_root / "eula.txt"
             consent = bool(config.get("eula_accepted"))
             existing_eula = await asyncio.to_thread(_eula_file_accepted, eula_path)
             if consent:
                 await asyncio.to_thread(_write_eula_true, eula_path)
                 await svc.audit_import(db, owner, "import.eula_change", session, "eula=true")
-            if (server_type or "").lower() in ("velocity", "bungeecord"):
+            if (server_type or "").lower() in NON_EULA_TYPES:
                 eula_accepted = True
             else:
                 eula_accepted = consent or existing_eula

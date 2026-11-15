@@ -214,6 +214,27 @@ async def _run_migrations(conn):
         "ALTER TABLE minecraft_servers ADD COLUMN memory_max_mb INTEGER",
         "ALTER TABLE minecraft_servers ADD COLUMN cpu_quota_percent INTEGER",
         "UPDATE minecraft_servers SET auto_restart_on_crash = auto_restart WHERE auto_restart IS NOT NULL AND auto_restart = 1",
+        # EN: Hashed MFA recovery codes storage on user accounts.
+        # JA: ユーザーアカウントにおけるハッシュ化 MFA リカバリコード保存カラム。
+        "ALTER TABLE users ADD COLUMN mfa_recovery_codes_json TEXT NOT NULL DEFAULT '[]'",
+        # EN: Soft-expiration audit retention columns on user and group permission grants.
+        # JA: ユーザーおよびグループ個別権限の論理失効状態・履歴保持カラム。
+        "ALTER TABLE user_permission_grants ADD COLUMN is_expired BOOLEAN NOT NULL DEFAULT 0",
+        "ALTER TABLE user_permission_grants ADD COLUMN expired_at DATETIME",
+        "ALTER TABLE group_permission_grants ADD COLUMN is_expired BOOLEAN NOT NULL DEFAULT 0",
+        "ALTER TABLE group_permission_grants ADD COLUMN expired_at DATETIME",
+        # EN: Maintenance mode and persistent per-server Discord integration columns.
+        # JA: メンテナンスモード状態および永続化されたサーバー単位 Discord 連携設定カラム。
+        "ALTER TABLE minecraft_servers ADD COLUMN maintenance_mode BOOLEAN NOT NULL DEFAULT 0",
+        "ALTER TABLE minecraft_servers ADD COLUMN discord_webhook_url VARCHAR(512) NOT NULL DEFAULT ''",
+        "ALTER TABLE minecraft_servers ADD COLUMN discord_auto_start_mode VARCHAR(32) NOT NULL DEFAULT 'backend_boot'",
+        "ALTER TABLE minecraft_servers ADD COLUMN discord_chat_relay_enabled BOOLEAN NOT NULL DEFAULT 1",
+        "ALTER TABLE minecraft_servers ADD COLUMN discord_allowed_role_ids TEXT NOT NULL DEFAULT ''",
+        # EN: Backup encryption tracking, remote artifact tracking, and remote retention policy columns.
+        # JA: バックアップ暗号化識別、リモート実ファイル追跡、およびリモート世代保持ポリシーカラム。
+        "ALTER TABLE backup_profiles ADD COLUMN remote_retention_enabled BOOLEAN NOT NULL DEFAULT 1",
+        "ALTER TABLE backups ADD COLUMN is_encrypted BOOLEAN NOT NULL DEFAULT 0",
+        "ALTER TABLE backups ADD COLUMN remote_artifacts_json TEXT NOT NULL DEFAULT '[]'",
     ]
     for stmt in migrations:
         try:

@@ -6,17 +6,21 @@
  */
 
 import { useEffect, useState, useCallback } from 'react'
-import { Calendar, Plus, Trash2, Settings, ToggleLeft, ToggleRight, Zap } from 'lucide-react'
+import Link from 'next/link'
+import { Calendar, Plus, Trash2, Settings, ToggleLeft, ToggleRight, Zap, FlaskConical } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { motion, AnimatePresence } from 'framer-motion'
 
 import AppLayout from '@/components/layout/AppLayout'
 import LoadingSpinner from '@/components/LoadingSpinner'
+import SchedulerConfirmationsBanner from '@/components/scheduler/SchedulerConfirmationsBanner'
+import Tooltip from '@/components/Tooltip'
 import SchedulerProfileModal from '@/components/scheduler/SchedulerProfileModal'
 import { useI18n } from '@/contexts/I18nContext'
 import { schedulerApi, backupApi, serverApi } from '@/lib/api'
 import { buildSchedulerLastRunLabel, buildSchedulerTriggerSummary } from '@/lib/schedulerUi'
 import { extractErrorMessage, formatDate, langToBcp47 } from '@/lib/utils'
+import type { SchedulerConfirmationItem } from '@/types'
 
 const ICON_BUTTON = 'flex h-11 w-11 items-center justify-center rounded-2xl border border-white/60 bg-white/80 text-gray-500 shadow-sm transition hover:-translate-y-0.5 hover:bg-pastel-blue/20 dark:border-white/10 dark:bg-dream-bg/80 dark:text-gray-200 dark:hover:bg-dream-surface disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0 disabled:hover:bg-white/80 dark:disabled:hover:bg-dream-bg/80'
 
@@ -32,6 +36,8 @@ export default function AdminSchedulerPage() {
   const [profiles, setProfiles] = useState<any[]>([])
   const [servers, setServers] = useState<any[]>([])
   const [backupProfiles, setBackupProfiles] = useState<any[]>([])
+  const [confirmations, setConfirmations] = useState<SchedulerConfirmationItem[]>([])
+  const [actingConfId, setActingConfId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [showModal, setShowModal] = useState(false)
   const [editProfile, setEditProfile] = useState<any | null>(null)
@@ -43,9 +49,14 @@ export default function AdminSchedulerPage() {
 
   const load = useCallback(async () => {
     try {
-      const [profileRes, serverRes] = await Promise.all([schedulerApi.listProfiles(), serverApi.list()])
+      const [profileRes, serverRes, confRes] = await Promise.all([
+        schedulerApi.listProfiles(),
+        serverApi.list(),
+        schedulerApi.listConfirmations({ status: 'pending' }).catch(() => ({ data: [] })),
+      ])
       setProfiles(profileRes.data)
       setServers(serverRes.data)
+      setConfirmations(Array.isArray(confRes.data) ? confRes.data : [])
       const backupProfileResults = await Promise.all(serverRes.data.map((server: any) => backupApi.listProfiles(server.id)))
       setBackupProfiles(backupProfileResults.flatMap((result) => result.data))
     } catch {
@@ -90,18 +101,25 @@ export default function AdminSchedulerPage() {
   }
 
   /**
-   * EN: Immediate execution handler triggering the target profile once without modifying its cron schedule.
-   * JA: Cronスケジュールを変更することなく対象プロファイルを単発で即時実行するハンドラー。
+   * EN: Immediate execution handler dispatching the target profile without altering its configured schedule.
+   * JA: スケジュール設定を変更することなく対象プロファイルを即時実行するハンドラー。
    */
   const runNowProfile = async (id: string) => {
     if (runningIds[id]) return
     setRunningIds((cur) => ({ ...cur, [id]: true }))
     try {
-      await schedulerApi.runNow(id)
-      toast.success(t('scheduler.run_now_queued'))
+      const res = await schedulerApi.runNow(id)
+      const outcome = res?.data
+      if (outcome?.status === 'awaiting_confirmation') {
+        toast.success(t('scheduler.confirmation_requested'))
+      } else if (outcome?.status === 'suppressed' && outcome?.reason) {
+        toast(t(`scheduler.suppressed_reason_${outcome.reason}`))
+      } else {
+        toast.success(t('scheduler.run_now_queued'))
+      }
       // EN: Delay reload briefly to allow backend execution status and last_run timestamp to update.
       // JA: バックエンドの実行ステータスと最終実行日時の更新を反映するため短時間遅延して再取得。
-      setTimeout(() => { load() }, 800)
+      setTimeout(() => { load() }, 600)
     } catch (e: any) {
       toast.error(extractErrorMessage(e, t('scheduler.run_now_failed')))
     } finally {
@@ -117,6 +135,25 @@ export default function AdminSchedulerPage() {
     }
   }
 
+  const handleConfirmationDecision = async (confId: string, approve: boolean) => {
+    if (actingConfId) return
+    setActingConfId(confId)
+    try {
+      if (approve) {
+        await schedulerApi.approveConfirmation(confId)
+        toast.success(t('scheduler.confirmation_approved'))
+      } else {
+        await schedulerApi.rejectConfirmation(confId)
+        toast.success(t('scheduler.confirmation_rejected'))
+      }
+      load()
+    } catch (e: any) {
+      toast.error(extractErrorMessage(e, t('scheduler.confirmation_action_failed')))
+    } finally {
+      setActingConfId(null)
+    }
+  }
+
   return (
     <AppLayout requiredPermission="menu.scheduler.read" title={t('scheduler.title')}>
       <div className="space-y-6">
@@ -125,10 +162,30 @@ export default function AdminSchedulerPage() {
             <Calendar size={20} className="text-yellow-500" />
             <h2 className="font-black text-gray-800 dark:text-white">{t('scheduler.title')} <span className="text-sm text-gray-400">{t('scheduler.scope_global')}</span></h2>
           </div>
-          <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} onClick={() => { setEditProfile(null); setShowModal(true) }} className="btn-puffy flex items-center gap-2 px-4 py-2.5 text-sm font-bold text-gray-700">
-            <Plus size={14} /> {t('scheduler.create_profile')}
-          </motion.button>
+          <div className="flex flex-wrap items-center gap-2">
+            {/* EN: Dedicated navigation to the side-effect-free Dry-Run Test Console. / JA: 完全無副作用の独立テスト・シミュレーター画面への導線。 */}
+            <div className="flex items-center gap-1.5">
+              <Link
+                href="/admin/scheduler/test"
+                className="btn-puffy-violet flex items-center gap-2 rounded-2xl px-4 py-2.5 text-sm font-bold text-white shadow-btn transition hover:-translate-y-0.5"
+              >
+                <FlaskConical size={15} /> {t('scheduler.test_console.open_button')}
+              </Link>
+              <Tooltip text={t('scheduler.test_console.open_tooltip')} ariaLabel={t('scheduler.test_console.open_button')} />
+            </div>
+            <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} onClick={() => { setEditProfile(null); setShowModal(true) }} className="btn-puffy flex items-center gap-2 px-4 py-2.5 text-sm font-bold text-gray-700">
+              <Plus size={14} /> {t('scheduler.create_profile')}
+            </motion.button>
+          </div>
         </div>
+
+        <SchedulerConfirmationsBanner
+          confirmations={confirmations}
+          actingConfId={actingConfId}
+          locale={locale}
+          showServerName
+          onDecision={handleConfirmationDecision}
+        />
 
         {loading ? (
           <LoadingSpinner className="py-12" />
@@ -161,6 +218,14 @@ export default function AdminSchedulerPage() {
                           <Zap size={18} />
                         )}
                       </button>
+                      <Link
+                        href={`/admin/scheduler/test?profileId=${encodeURIComponent(profile.id)}`}
+                        className={`${ICON_BUTTON} text-violet-500 hover:bg-violet-50 dark:text-violet-300 dark:hover:bg-violet-500/10`}
+                        title={t('scheduler.test_console.test_this_profile')}
+                        aria-label={t('scheduler.test_console.test_this_profile')}
+                      >
+                        <FlaskConical size={18} />
+                      </Link>
                       <button onClick={() => toggleProfile(profile.id)} className={`${ICON_BUTTON} ${profile.is_enabled ? 'text-emerald-500 hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-emerald-500/10' : ''}`} title={profile.is_enabled ? t('scheduler.disable_title') : t('scheduler.enable_title')}>
                         {profile.is_enabled ? <ToggleRight size={24} /> : <ToggleLeft size={24} />}
                       </button>

@@ -116,9 +116,14 @@ async def _dispatch_check(kind: str, source: dict[str, Any]) -> ExistenceResult:
     if storage_type == "s3":
         return await _check_s3(creds, remote_path)
     if storage_type == "google_drive":
-        return await _check_google_drive(creds, remote_path)
+        return await _check_google_drive(creds, source.get("remote_file_id") or remote_path)
     if storage_type == "onedrive":
-        return await _check_onedrive(creds, remote_path)
+        return await _check_onedrive(
+            creds,
+            source.get("remote_file_id") or remote_path,
+            remote_root=str(source.get("remote_root") or ""),
+            remote_filename=str(source.get("remote_filename") or ""),
+        )
     if storage_type == "dropbox":
         return await _check_dropbox(creds, remote_path)
     if storage_type in ("ftp", "ftps"):
@@ -284,7 +289,13 @@ async def _check_google_drive(creds: dict[str, Any], file_id_or_path: str) -> Ex
 # ---------------------------------------------------------------------------
 # OneDrive
 # ---------------------------------------------------------------------------
-async def _check_onedrive(creds: dict[str, Any], item_id_or_path: str) -> ExistenceResult:
+async def _check_onedrive(
+    creds: dict[str, Any],
+    item_id_or_path: str,
+    *,
+    remote_root: str = "",
+    remote_filename: str = "",
+) -> ExistenceResult:
     try:
         import httpx  # type: ignore
     except Exception:  # noqa: BLE001
@@ -296,9 +307,11 @@ async def _check_onedrive(creds: dict[str, Any], item_id_or_path: str) -> Existe
         return ExistenceResult(None, "unsupported")
 
     headers = {"Authorization": f"Bearer {token}"}
-    # item_id ならパスに含む。"/" を含む場合は path API を使う。
     if "/" in item_id_or_path:
-        url = f"https://graph.microsoft.com/v1.0/me/drive/root:/{item_id_or_path.lstrip('/')}"
+        if remote_root and "/" not in remote_root and remote_filename:
+            url = f"https://graph.microsoft.com/v1.0/me/drive/items/{remote_root}:/{remote_filename}"
+        else:
+            url = f"https://graph.microsoft.com/v1.0/me/drive/root:/{item_id_or_path.lstrip('/')}"
     else:
         url = f"https://graph.microsoft.com/v1.0/me/drive/items/{item_id_or_path}"
     async with httpx.AsyncClient(timeout=10) as client:
@@ -332,7 +345,7 @@ async def _check_dropbox(creds: dict[str, Any], path: str) -> ExistenceResult:
         return ExistenceResult(None, "unauthorized")
     if not path:
         return ExistenceResult(None, "unsupported")
-    dbx_path = path if path.startswith("/") else "/" + path.lstrip("/")
+    dbx_path = path if (path.startswith("/") or path.startswith("id:")) else "/" + path.lstrip("/")
     async with httpx.AsyncClient(timeout=10) as client:
         try:
             r = await client.post(

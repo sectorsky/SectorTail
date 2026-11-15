@@ -135,14 +135,14 @@ def _compute_weekly_seconds(params: dict[str, Any], tz_name: str) -> tuple[int, 
 
 async def _do_wait(seconds: int, ctx: TaskExecContext) -> None:
     """
-    EN: Execute asynchronous wait sleep, skipping delay during safe dry-run test mode.
-    JA: 非同期待機スリープを実行し、ドライランテスト実行モード時は待機をスキップする。
+    EN: Execute asynchronous wait sleep, skipping delay completely during safe dry-run test mode.
+    JA: 非同期待機スリープを実行し、ドライランテスト実行モード時は実待機を完全にスキップする。
     """
     if seconds <= 0:
         return
     if ctx.run_mode == "test_safe":
-        # 安全テストでは「計算結果は履歴に残し、待機自体はほぼスキップ」
-        await asyncio.sleep(min(0.5, seconds))
+        # EN: Preserve computed wait duration in result details without blocking execution.
+        # JA: 算出された待機秒数のみ結果詳細へ記録し、テスト実行時は実スリープを行わない。
         return
     # 長時間待機は分割して await でキャンセル可能性を担保
     remaining = seconds

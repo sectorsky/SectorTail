@@ -66,6 +66,7 @@ _NON_EULA_TYPES: tuple[str, ...] = (
     "mc_xbox_broadcast",
     "viaproxy",
 )
+NON_EULA_TYPES: tuple[str, ...] = _NON_EULA_TYPES
 
 # EN: Companion server types that operate as outbound clients without binding a listening port.
 # JA: 受信待受ポートをバインドせずアウトバウンドクライアントとして動作する補助サーバー種別。
@@ -399,6 +400,18 @@ async def perform_server_start(db: Any, server_id: str) -> ServerControlResult:
             await db.commit()
         except Exception as exc:  # noqa: BLE001
             logger.warning("server_start: DB status update failed: %s", exc)
+        try:
+            from services.discord_service import get_discord_service
+
+            dsvc = get_discord_service()
+            await dsvc.on_mc_server_started(server.id)
+            await dsvc.notify_server_event(
+                server.id,
+                event="start",
+                server_name=(server.display_name or server.name or server.id),
+            )
+        except Exception:  # noqa: BLE001
+            pass
     elif server is not None:
         await _persist_stopped_status(db, server, "server_start")
 
@@ -433,6 +446,18 @@ async def perform_server_stop(db: Any, server_id: str) -> ServerControlResult:
 
     if ok:
         await _persist_stopped_status(db, server, "server_stop")
+        try:
+            from services.discord_service import get_discord_service
+
+            dsvc = get_discord_service()
+            await dsvc.notify_server_event(
+                server.id,
+                event="stop",
+                server_name=(server.display_name or server.name or server.id),
+            )
+            await dsvc.on_mc_server_stopped(server.id)
+        except Exception:  # noqa: BLE001
+            pass
     return ServerControlResult(
         ok=ok,
         message="stopped" if ok else "stop_failed",
@@ -529,6 +554,18 @@ async def _execute_restart_workflow(
             await db.commit()
         except Exception as exc:  # noqa: BLE001
             logger.warning("%s: DB status update failed: %s", action_label, exc)
+        try:
+            from services.discord_service import get_discord_service
+
+            dsvc = get_discord_service()
+            await dsvc.on_mc_server_started(server.id)
+            await dsvc.notify_server_event(
+                server.id,
+                event="restart",
+                server_name=(server.display_name or server.name or server.id),
+            )
+        except Exception:  # noqa: BLE001
+            pass
     else:
         await _persist_stopped_status(db, server, action_label)
 
@@ -571,6 +608,18 @@ async def perform_server_force_stop(db: Any, server_id: str) -> ServerControlRes
         return ServerControlResult(ok=False, message="force_kill_failed", detail=detail)
 
     await _persist_stopped_status(db, server, "server_force_stop")
+    try:
+        from services.discord_service import get_discord_service
+
+        dsvc = get_discord_service()
+        await dsvc.notify_server_event(
+            server.id,
+            event="force_kill",
+            server_name=(server.display_name or server.name or server.id),
+        )
+        await dsvc.on_mc_server_stopped(server.id)
+    except Exception:  # noqa: BLE001
+        pass
     return ServerControlResult(ok=True, message="force_killed", detail=detail)
 
 

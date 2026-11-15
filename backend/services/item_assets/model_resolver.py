@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import copy
 import json
+import math
+import posixpath
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from services.item_assets.constant_pool import scan_class_for_asset_paths
@@ -354,16 +356,27 @@ class ModelResolver:
         EN: Compile a loaded model JSON (handling Forge separate_transforms and parent merging) into a result.
         JA: 読み込んだモデル JSON（Forge separate_transforms および親継承マージを含む）を解決結果へ変換する。
         """
-        # Check for Forge/NeoForge separate_transforms
+        # Check for Forge/NeoForge separate_transforms and OBJ model loaders
         loader = model_json.get("loader", "")
         if loader in ("forge:separate_transforms", "neoforge:separate_transforms"):
             perspectives = model_json.get("perspectives", {})
             if isinstance(perspectives, dict) and "gui" in perspectives:
                 gui_model = perspectives["gui"]
-                if isinstance(gui_model, dict) and "parent" in gui_model:
-                    resolved_gui = self._resolve_model_by_ref(ns, gui_model["parent"])
-                    if resolved_gui:
-                        model_json = resolved_gui
+                if isinstance(gui_model, dict):
+                    if gui_model.get("loader") in ("forge:obj", "neoforge:obj"):
+                        return self._build_obj_model_result(
+                            ns, item_id, gui_model, resolution_stage=1, layer_tints=layer_tints
+                        )
+                    if "parent" in gui_model:
+                        resolved_gui = self._resolve_model_by_ref(ns, gui_model["parent"])
+                        if resolved_gui:
+                            model_json = resolved_gui
+                            loader = model_json.get("loader", loader)
+
+        if loader in ("forge:obj", "neoforge:obj"):
+            return self._build_obj_model_result(
+                ns, item_id, model_json, resolution_stage=1, layer_tints=layer_tints
+            )
 
         merged_textures, merged_elements, display, is_builtin = self._merge_model_hierarchy(ns, model_json)
 
@@ -707,20 +720,289 @@ class ModelResolver:
         for m in model_assets:
             m_json = self._load_json(m["archive_path"], m["member_path"])
             if m_json and m_json.get("loader") in ("forge:obj", "neoforge:obj"):
-                obj_tex_ref = m_json.get("textures", {})
-                primary_tex = self._resolve_primary_texture(ns, obj_tex_ref if isinstance(obj_tex_ref, dict) else {})
-                return ModelResolutionResult(
-                    namespace=ns,
-                    item_id=item_id,
-                    resolution_stage=2,
-                    model_type="obj",
-                    textures=obj_tex_ref if isinstance(obj_tex_ref, dict) else {},
-                    primary_texture=primary_tex,
-                    loader=str(m_json.get("loader")),
-                    raw_model_json=m_json,
-                )
+                return self._build_obj_model_result(ns, item_id, m_json, resolution_stage=2)
+
+        # 3) Bedrock Resource Pack Texture Atlas Mapping (item_texture.json / terrain_texture.json)
+        for q_ns in ([ns] if ns == "minecraft" else [ns, "minecraft"]):
+            b_maps = self._find_assets(q_ns, "bedrock_texmap", item_id)
+            if not b_maps:
+                continue
+            target_tex_ref = b_maps[0]["member_path"]
+            textures = {"layer0": target_tex_ref}
+            primary_tex = TextureSource(
+                namespace=q_ns,
+                texture_path=target_tex_ref,
+                archive_path=b_maps[0]["archive_path"],
+                member_path=None,
+            )
+            return ModelResolutionResult(
+                namespace=ns,
+                item_id=item_id,
+                resolution_stage=2,
+                model_type="bedrock_atlas",
+                textures=textures,
+                primary_texture=primary_tex,
+            )
 
         return None
+
+    def _build_obj_model_result(
+        self,
+        ns: str,
+        item_id: str,
+        m_json: Dict[str, Any],
+        resolution_stage: int = 2,
+        layer_tints: Optional[Dict[int, str]] = None,
+    ) -> ModelResolutionResult:
+        """
+        EN: Resolve Forge/NeoForge OBJ + MTL resources into projectable polygon ModelElements.
+        JA: Forge / NeoForge の OBJ および MTL リソースを解析し、投影可能なポリゴン ModelElement 群へ構築する。
+        """
+        raw_json_tex = m_json.get("textures", {})
+        textures: Dict[str, str] = dict(raw_json_tex) if isinstance(raw_json_tex, dict) else {}
+        elements: List[ModelElement] = []
+
+        model_ref = str(m_json.get("model") or "").strip()
+        flip_v = m_json.get("flip_v", True) is not False
+        if model_ref:
+            obj_ns, obj_rel = model_ref.split(":", 1) if ":" in model_ref else (ns, model_ref)
+            clean_rel = obj_rel.strip().lstrip("/")
+            if not clean_rel.lower().endswith(".obj"):
+                clean_rel = f"{clean_rel}.obj"
+            obj_name = posixpath.basename(clean_rel)
+            candidates = self._find_assets(obj_ns.lower(), "obj", obj_name)
+            if not candidates and obj_ns.lower() != "minecraft":
+                candidates = self._find_assets("minecraft", "obj", obj_name)
+            if candidates:
+                best_obj = self._pick_best_asset(candidates, clean_rel)
+                raw_obj = self._read_bytes(best_obj["archive_path"], best_obj["member_path"])
+                if raw_obj:
+                    mtl_textures, obj_elements = self._parse_obj_geometry(
+                        raw_obj.decode("utf-8", errors="replace"),
+                        best_obj["archive_path"],
+                        best_obj["member_path"],
+                        obj_ns.lower(),
+                        flip_v=flip_v,
+                        explicit_textures=textures,
+                    )
+                    for k, v in mtl_textures.items():
+                        textures.setdefault(k, v)
+                    elements = obj_elements
+
+        primary_tex = self._resolve_primary_texture(ns, textures)
+        display_val = m_json.get("display", {}) if isinstance(m_json.get("display"), dict) else {}
+        return ModelResolutionResult(
+            namespace=ns,
+            item_id=item_id,
+            resolution_stage=resolution_stage,
+            model_type="obj",
+            textures=textures,
+            primary_texture=primary_tex,
+            elements=elements,
+            display=display_val,
+            loader=str(m_json.get("loader") or "forge:obj"),
+            raw_model_json=m_json,
+            layer_tints=dict(layer_tints) if layer_tints else {},
+        )
+
+    def _parse_mtl_materials(
+        self,
+        archive_path: str,
+        obj_member_path: str,
+        mtl_filename: str,
+        default_ns: str,
+    ) -> Dict[str, str]:
+        """
+        EN: Parse Wavefront .mtl material library adjacent to an .obj model to extract diffuse map_Kd textures.
+        JA: .obj モデルに隣接する Wavefront .mtl マテリアル定義を解析し、拡散テクスチャ (map_Kd) 参照を抽出する。
+        """
+        materials: Dict[str, str] = {}
+        clean_mtl = mtl_filename.strip().replace("\\", "/")
+        if ":" in clean_mtl:
+            m_ns, m_rel = clean_mtl.split(":", 1)
+            candidate_member = f"assets/{m_ns}/models/{m_rel.lstrip('/')}"
+        else:
+            obj_dir = posixpath.dirname(obj_member_path.replace("\\", "/"))
+            candidate_member = posixpath.normpath(posixpath.join(obj_dir, clean_mtl))
+        raw = self._read_bytes(archive_path, candidate_member)
+        if not raw and ":" not in clean_mtl:
+            raw = self._read_bytes(archive_path, clean_mtl)
+        if not raw:
+            return materials
+
+        current_mtl: Optional[str] = None
+        for line in raw.decode("utf-8", errors="replace").splitlines():
+            stripped = line.strip()
+            if not stripped or stripped.startswith("#"):
+                continue
+            parts = stripped.split(None, 1)
+            if len(parts) < 2:
+                continue
+            directive, arg = parts[0].lower(), parts[1].strip()
+            if directive == "newmtl":
+                current_mtl = arg
+            elif directive == "map_kd" and current_mtl:
+                tokens = arg.split()
+                tex_token = tokens[-1]
+                if tex_token.startswith("#"):
+                    materials[current_mtl] = tex_token
+                elif ":" in tex_token:
+                    materials[current_mtl] = tex_token
+                else:
+                    materials[current_mtl] = f"{default_ns}:{tex_token}"
+        return materials
+
+    def _parse_obj_geometry(
+        self,
+        obj_text: str,
+        archive_path: str,
+        obj_member_path: str,
+        default_ns: str,
+        flip_v: bool = True,
+        explicit_textures: Optional[Dict[str, str]] = None,
+    ) -> Tuple[Dict[str, str], List[ModelElement]]:
+        """
+        EN: Parse Wavefront .obj vertices, UVs, normals, and faces into normalized polygon ModelElements.
+        JA: Wavefront .obj の頂点・UV・法線・面定義をパースし、投影用に正規化した ModelElement へ変換する。
+        """
+        verts: List[Tuple[float, float, float]] = []
+        uvs: List[Tuple[float, float]] = []
+        normals: List[Tuple[float, float, float]] = []
+        mtl_textures: Dict[str, str] = {}
+        current_mtl: Optional[str] = None
+        parsed_tris: List[Tuple[List[Tuple[float, float, float]], List[Tuple[float, float]], Tuple[float, float, float], str]] = []
+
+        def _resolve_idx(raw_idx: str, total: int) -> Optional[int]:
+            if not raw_idx:
+                return None
+            try:
+                val = int(raw_idx)
+            except ValueError:
+                return None
+            idx = (total + val) if val < 0 else (val - 1)
+            return idx if 0 <= idx < total else None
+
+        for raw_line in obj_text.splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith("#"):
+                continue
+            parts = line.split()
+            tag = parts[0]
+            if tag == "v" and len(parts) >= 4:
+                try:
+                    verts.append((float(parts[1]), float(parts[2]), float(parts[3])))
+                except ValueError:
+                    continue
+            elif tag == "vt" and len(parts) >= 3:
+                try:
+                    u_v = float(parts[1])
+                    v_v = float(parts[2]) if flip_v else (1.0 - float(parts[2]))
+                    uvs.append((u_v, v_v))
+                except ValueError:
+                    continue
+            elif tag == "vn" and len(parts) >= 4:
+                try:
+                    normals.append((float(parts[1]), float(parts[2]), float(parts[3])))
+                except ValueError:
+                    continue
+            elif tag == "mtllib" and len(parts) >= 2:
+                mtl_textures.update(self._parse_mtl_materials(archive_path, obj_member_path, parts[1], default_ns))
+            elif tag == "usemtl" and len(parts) >= 2:
+                current_mtl = parts[1]
+            elif tag == "f" and len(parts) >= 4:
+                face_items: List[Tuple[Tuple[float, float, float], Tuple[float, float], Optional[Tuple[float, float, float]]]] = []
+                valid_face = True
+                for tok in parts[1:]:
+                    segs = tok.split("/")
+                    vi = _resolve_idx(segs[0], len(verts))
+                    if vi is None:
+                        valid_face = False
+                        break
+                    ti = _resolve_idx(segs[1], len(uvs)) if len(segs) > 1 and segs[1] else None
+                    ni = _resolve_idx(segs[2], len(normals)) if len(segs) > 2 and segs[2] else None
+                    face_items.append(
+                        (
+                            verts[vi],
+                            uvs[ti] if ti is not None else (0.0, 0.0),
+                            normals[ni] if ni is not None else None,
+                        )
+                    )
+                if not valid_face or len(face_items) < 3:
+                    continue
+                tex_key = (
+                    f"#{current_mtl}"
+                    if current_mtl and (current_mtl in mtl_textures or (explicit_textures and current_mtl in explicit_textures))
+                    else "#texture"
+                )
+                for tri_i in range(1, len(face_items) - 1):
+                    if len(parsed_tris) >= 2000:
+                        break
+                    a, b, c = face_items[0], face_items[tri_i], face_items[tri_i + 1]
+                    explicit_norms = [n for n in (a[2], b[2], c[2]) if n is not None]
+                    if explicit_norms:
+                        nx = sum(n[0] for n in explicit_norms) / len(explicit_norms)
+                        ny = sum(n[1] for n in explicit_norms) / len(explicit_norms)
+                        nz = sum(n[2] for n in explicit_norms) / len(explicit_norms)
+                    else:
+                        ux, uy, uz = b[0][0] - a[0][0], b[0][1] - a[0][1], b[0][2] - a[0][2]
+                        vx, vy, vz = c[0][0] - a[0][0], c[0][1] - a[0][1], c[0][2] - a[0][2]
+                        nx = uy * vz - uz * vy
+                        ny = uz * vx - ux * vz
+                        nz = ux * vy - uy * vx
+                    nlen = math.sqrt(nx * nx + ny * ny + nz * nz)
+                    unit_n = (nx / nlen, ny / nlen, nz / nlen) if nlen > 1e-9 else (0.0, 1.0, 0.0)
+                    parsed_tris.append(([a[0], b[0], c[0]], [a[1], b[1], c[1]], unit_n, tex_key))
+
+        if not parsed_tris:
+            return mtl_textures, []
+
+        # EN: Normalize unit-scale OBJ coordinates ([0..1] or [-0.5..0.5]) into Minecraft 0..16 block units.
+        # JA: ブロック単位（[0..1] や [-0.5..0.5]）で記述された OBJ 頂点群を Minecraft 標準の 0..16 空間へ正規化する。
+        xs = [p[0] for tri in parsed_tris for p in tri[0]]
+        ys = [p[1] for tri in parsed_tris for p in tri[0]]
+        zs = [p[2] for tri in parsed_tris for p in tri[0]]
+        min_x, max_x = min(xs), max(xs)
+        min_y, max_y = min(ys), max(ys)
+        min_z, max_z = min(zs), max(zs)
+        max_span = max(max_x - min_x, max_y - min_y, max_z - min_z)
+        max_abs = max(abs(min_x), abs(max_x), abs(min_y), abs(max_y), abs(min_z), abs(max_z))
+        scale_factor = 16.0 if (max_span <= 2.5 and max_abs <= 2.0) else 1.0
+        off_x = 8.0 if (scale_factor == 16.0 and min_x < -0.05 and max_x <= 1.05) else 0.0
+        off_y = 8.0 if (scale_factor == 16.0 and min_y < -0.05 and max_y <= 1.05) else 0.0
+        off_z = 8.0 if (scale_factor == 16.0 and min_z < -0.05 and max_z <= 1.05) else 0.0
+
+        def _tx_pt(pt: Tuple[float, float, float]) -> List[float]:
+            return [pt[0] * scale_factor + off_x, pt[1] * scale_factor + off_y, pt[2] * scale_factor + off_z]
+
+        faces_dict: Dict[str, ModelFace] = {}
+        fallback_tex = (
+            next((f"#{k}" for k in (explicit_textures or {}) if not k.startswith("#")), None)
+            or next((f"#{k}" for k in mtl_textures), "#texture")
+        )
+        for idx, (pts, tri_uvs, unit_n, tex_ref) in enumerate(parsed_tris):
+            resolved_ref = tex_ref if tex_ref != "#texture" else fallback_tex
+            faces_dict[f"f_{idx}"] = ModelFace(
+                texture=resolved_ref,
+                uv=[0.0, 0.0, 16.0, 16.0],
+                vertices=[_tx_pt(p) for p in pts],
+                uv_points=[[u[0], u[1]] for u in tri_uvs],
+                normal=[unit_n[0], unit_n[1], unit_n[2]],
+            )
+
+        bbox_min = [
+            min_x * scale_factor + off_x,
+            min_y * scale_factor + off_y,
+            min_z * scale_factor + off_z,
+        ]
+        bbox_max = [
+            max_x * scale_factor + off_x,
+            max_y * scale_factor + off_y,
+            max_z * scale_factor + off_z,
+        ]
+        if "texture" not in mtl_textures and mtl_textures:
+            first_tex = next(iter(mtl_textures.values()))
+            mtl_textures.setdefault("texture", first_tex)
+        return mtl_textures, [ModelElement(from_pos=bbox_min, to_pos=bbox_max, faces=faces_dict)]
 
     def _resolve_stage3_dynamic_entity_mesh(self, ns: str, item_id: str) -> Optional[ModelResolutionResult]:
         """
@@ -993,24 +1275,29 @@ class ModelResolver:
 
         if clean_tex.lower().startswith("textures/"):
             clean_tex = clean_tex[len("textures/") :]
-        if clean_tex.lower().endswith(".png"):
+        if clean_tex.lower().endswith((".png", ".tga")):
             clean_tex = clean_tex[:-4]
 
-        target_member = f"assets/{ns}/textures/{clean_tex}.png"
-        candidates = self._find_assets(ns, "texture", target_member)
-        if not candidates:
-            # Fallback search by filename
-            fname = clean_tex.split("/")[-1] + ".png"
-            candidates = self._find_assets(ns, "texture", fname)
+        # EN: Search .png before .tga across Java assets and Bedrock pack layouts so TGA-only packs still resolve.
+        # JA: .png を優先しつつ .tga や統合版パス構造も探索し、TGA のみのリソースパックでも主テクスチャを解決する。
+        for ext in (".png", ".tga"):
+            target_member = f"assets/{ns}/textures/{clean_tex}{ext}"
+            candidates = self._find_assets(ns, "texture", target_member)
+            if not candidates:
+                bedrock_member = f"textures/{clean_tex}{ext}"
+                candidates = self._find_assets(ns, "texture", bedrock_member)
+            if not candidates:
+                fname = clean_tex.split("/")[-1] + ext
+                candidates = self._find_assets(ns, "texture", fname)
 
-        if candidates:
-            best = self._pick_best_asset(candidates, target_member)
-            return TextureSource(
-                namespace=ns,
-                texture_path=best["member_path"],
-                archive_path=best["archive_path"],
-                member_path=best["member_path"],
-            )
+            if candidates:
+                best = self._pick_best_asset(candidates, target_member)
+                return TextureSource(
+                    namespace=ns,
+                    texture_path=best["member_path"],
+                    archive_path=best["archive_path"],
+                    member_path=best["member_path"],
+                )
 
         return None
 

@@ -5,6 +5,7 @@ JA: 静的タグエンドポイントがサーバーIDパスパラメータに�
 
 import pytest
 from core.security import get_current_user
+from database import init_db
 from httpx import ASGITransport, AsyncClient
 from main import app
 from models import User
@@ -16,6 +17,7 @@ async def test_servers_tags_endpoint_not_captured_by_server_id():
     EN: Verify GET /api/servers/tags resolves to tags handler rather than server_id route.
     JA: GET /api/servers/tagsがサーバーIDハンドラに誤捕捉されずタグハンドラへ解決されることを検証する。
     """
+    await init_db()
     admin_user = User(id="u-admin", username="admin", role="admin", is_active=True)
     app.dependency_overrides[get_current_user] = lambda: admin_user
 

@@ -230,6 +230,11 @@ export interface MinecraftServer {
   ghost?: boolean
   motd: string
   discord_channel_id: string
+  discord_webhook_url?: string
+  discord_auto_start_mode?: 'backend_boot' | 'server_lifecycle' | 'manual'
+  discord_chat_relay_enabled?: boolean
+  discord_allowed_role_ids?: string
+  discord_bot_token_set?: boolean
   dynmap_url: string
   created_at: string
   bedrock_version?: string | null
@@ -238,6 +243,38 @@ export interface MinecraftServer {
   memory_max_mb?: number | null
   cpu_quota_percent?: number | null
   level_seed?: string | null
+  maintenance_mode?: boolean
+}
+
+/**
+ * EN: Live runtime status of a per-server Discord bot instance.
+ * JA: サーバー単位の Discord Bot インスタンスの実行時稼働ステータス。
+ */
+export interface DiscordBotStatus {
+  running: boolean
+  status: 'running' | 'starting' | 'stopped' | 'error'
+  last_error?: string | null
+  user?: string | null
+  guild_count?: number
+  auto_start_mode?: 'backend_boot' | 'server_lifecycle' | 'manual'
+  chat_relay_enabled?: boolean
+}
+
+/**
+ * EN: Pending or decided scheduler execution confirmation request item.
+ * JA: 承認待ちまたは決定済みのスケジュール実行承認リクエスト項目。
+ */
+export interface SchedulerConfirmationItem {
+  id: string
+  profile_id: string
+  profile_name: string
+  server_id?: string | null
+  server_name: string
+  status: 'pending' | 'approved' | 'rejected' | 'expired'
+  requested_at: string
+  expires_at: string
+  decided_by: string
+  decided_at?: string | null
 }
 
 /**
@@ -325,6 +362,8 @@ export interface BackupProfile {
   retry_limit: number
   storage_id?: string | null
   encryption_password?: string
+  has_encryption_password?: boolean
+  remote_retention_enabled?: boolean
   created_at: string
 }
 
@@ -347,6 +386,7 @@ export interface RestoreSource {
   remote_path?: string
   remote_root?: string
   remote_filename?: string
+  remote_file_id?: string
   size_bytes?: number
   available?: boolean | null
   unavailable_reason?: RestoreSourceUnavailableReason
@@ -364,6 +404,7 @@ export interface Backup {
   checksum_md5?: string
   checksum_sha256?: string
   checksum_verified?: boolean
+  is_encrypted?: boolean
   created_at: string
   sources?: RestoreSource[]
   storage_types?: string[]
@@ -661,7 +702,10 @@ export interface ServerSummaryItem {
 }
 
 export interface SystemInfo {
+  os?: string
+  is_termux?: boolean
   cpu_percent: number
+  cpu_quota_mode?: 'os_hard_cap' | 'priority_and_watchdog' | string
   memory_percent: number
   memory_used_mb: number
   memory_total_mb: number

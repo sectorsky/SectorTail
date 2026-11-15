@@ -4,8 +4,9 @@ JA: ログイン、多要素認証 (MFA/TOTP)、セッション発行、およ�
 """
 
 from datetime import datetime, timezone
+from typing import Optional
 
-from core.dependencies import CurrentUser, DbSession
+from core.dependencies import CurrentUser, DbSession, OptionalOauthToken
 
 # EN: Rate limiting for authentication endpoints using shared Limiter instance.
 # JA: 共有Limiterインスタンスを用いた認証エンドポイントのレート制限。
@@ -107,6 +108,7 @@ async def _issue_session(
     db: AsyncSession,
     user: User,
     request: Request,
+    recovery_codes: Optional[list[str]] = None,
 ) -> TokenResponse:
     """
     EN: Common post-authentication workflow: issue JWT, register session, and write audit log.
@@ -135,7 +137,7 @@ async def _issue_session(
         request=request,
     )
     await db.commit()
-    return TokenResponse(access_token=token)
+    return TokenResponse(access_token=token, recovery_codes=recovery_codes)
 
 
 def _resolve_mfa_pending_user(token: str) -> str:
@@ -335,26 +337,47 @@ async def mfa_verify(
     if user is None or not user.is_active or not user.mfa_secret:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="i18n:auth.invalid_credentials")
 
+    used_recovery_remaining: Optional[int] = None
     if not mfa_service.verify_totp(user.mfa_secret, payload.code):
+        # EN: When MFA is already active, fall back to verifying and consuming a one-time recovery code.
+        # JA: MFA が既に有効なユーザーに対しては使い捨てリカバリコードによる代替検証と消費を試行する。
+        consumed = False
+        new_json = getattr(user, "mfa_recovery_codes_json", "[]") or "[]"
+        if user.mfa_enabled:
+            consumed, new_json = mfa_service.verify_and_consume_recovery_code(new_json, payload.code)
+        if not consumed:
+            audit_service.record(
+                db,
+                audit_service.AuditAction.LOGIN_MFA_FAILED,
+                actor=None,
+                target=username,
+                request=request,
+            )
+            await db.commit()
+            # EN: Notify administrators of repeated MFA failures as high-risk event
+            # JA: MFA検証失敗を高危険イベントとして管理者へ通知
+            await secnotify.notify_high_risk_operation(
+                actor=username,
+                action="auth.login.mfa_failed",
+                target=username,
+            )
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="i18n:mfa.invalid_code")
+        user.mfa_recovery_codes_json = new_json
+        used_recovery_remaining = mfa_service.count_remaining_recovery_codes(new_json)
         audit_service.record(
             db,
-            audit_service.AuditAction.LOGIN_MFA_FAILED,
-            actor=None,
-            target=username,
+            audit_service.AuditAction.MFA_RECOVERY_USED,
+            actor=user,
+            target=user.username,
             request=request,
+            detail={"remaining": used_recovery_remaining, "channel": "web"},
         )
-        await db.commit()
-        # EN: Notify administrators of repeated MFA failures as high-risk event
-        # JA: MFA検証失敗を高危険イベントとして管理者へ通知
-        await secnotify.notify_high_risk_operation(
-            actor=username,
-            action="auth.login.mfa_failed",
-            target=username,
-        )
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="i18n:mfa.invalid_code")
 
+    bootstrap_codes: Optional[list[str]] = None
     if not user.mfa_enabled:
         user.mfa_enabled = True
+        bootstrap_codes = mfa_service.generate_recovery_codes()
+        user.mfa_recovery_codes_json = mfa_service.hash_recovery_codes(bootstrap_codes)
         audit_service.record(
             db,
             audit_service.AuditAction.MFA_ENABLE,
@@ -362,7 +385,10 @@ async def mfa_verify(
             target=user.username,
             request=request,
         )
-    return await _issue_session(db, user, request)
+    token_res = await _issue_session(db, user, request, recovery_codes=bootstrap_codes)
+    if used_recovery_remaining is not None:
+        await secnotify.notify_mfa_recovery_used(user.id, remaining=used_recovery_remaining, channel="web")
+    return token_res
 
 
 @router.get("/me")
@@ -411,6 +437,9 @@ async def me(
         "mfa_policy": getattr(current_user, "mfa_policy", "") or "optional",
         # EN: State of login MFA prompt dismissal preference / JA: ログイン時MFA案内の非表示設定の現在値
         "mfa_setup_dismissed": bool(getattr(current_user, "mfa_setup_dismissed", False)),
+        "mfa_recovery_codes_remaining": mfa_service.count_remaining_recovery_codes(
+            getattr(current_user, "mfa_recovery_codes_json", "[]") or "[]"
+        ),
         # 割り当てられているロールと合算した permission key の配列。
         # フロントの useAuth() から参照して UI 表示制御に使う。
         "roles": [RoleBrief.model_validate(r).model_dump() for r in roles],
@@ -446,6 +475,7 @@ async def me(
 async def logout(
     *,
     request: Request,
+    token: OptionalOauthToken,
     current_user: CurrentUser,
     db: DbSession,
 ):
@@ -453,6 +483,16 @@ async def logout(
     EN: Invalidate active user session and record logout event in audit logs.
     JA: 現在のユーザーセッションを無効化し、監査ログにログアウトイベントを記録する。
     """
+    if token:
+        try:
+            claims = decode_access_token(token)
+            jti = claims.get("jti", "")
+            if jti:
+                await session_registry.revoke_session(db, current_user, jti)
+        except Exception as exc:  # noqa: BLE001
+            # EN: Session revocation during logout is best-effort if token lacks usable jti.
+            # JA: jti 抽出に失敗した場合でもログアウト監査記録と応答返却は継続する。
+            _ = exc
     audit_service.record(
         db,
         audit_service.AuditAction.LOGOUT,

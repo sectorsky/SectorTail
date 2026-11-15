@@ -6,7 +6,8 @@
  */
 
 import { useEffect, useState } from 'react'
-import { X, Eye, EyeOff, Check, RefreshCw } from 'lucide-react'
+import Link from 'next/link'
+import { X, Eye, EyeOff, Check, RefreshCw, ShieldCheck } from 'lucide-react'
 import { useI18n } from '@/contexts/I18nContext'
 // 国旗付きリッチ言語セレクター (全体設定画面のデザインを共通化)
 import LanguageSelector from '@/components/LanguageSelector'
@@ -78,8 +79,8 @@ export default function UserSettingsModal({ open, onClose }: { open: boolean; on
       await userApi.changeMyPassword({ current_password: current, new_password: next })
       toast.success(t('users.password_change_success'))
       setCurrent(''); setNext(''); setConfirm('')
-      // バックエンドの仕様上、パスワード変更後は全セッションが失効するため、
-      // 以後は認証基盤 (AuthContext) 側の再ログイン導線に委ねる (既存挙動を維持)。
+      // EN: Changing own password revokes other sessions while keeping the current active session.
+      // JA: パスワード変更時は現在のセッションを維持したまま他の全端末セッションを失効する。
     } catch (e) {
       toast.error(extractErrorMessage(e, t('common.error'), t))
     } finally {
@@ -179,6 +180,17 @@ export default function UserSettingsModal({ open, onClose }: { open: boolean; on
         >
           {pwBusy ? t('common.saving') : t('common.save')}
         </button>
+
+        <div className="mt-5 pt-4 border-t border-pastel-blue/20 dark:border-dream-border">
+          <Link
+            href="/security"
+            onClick={onClose}
+            className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-pastel-blue/40 px-4 py-2.5 text-sm font-bold text-gray-700 hover:bg-pastel-blue/15 dark:border-dream-border dark:text-gray-200 dark:hover:bg-dream-surface"
+          >
+            <ShieldCheck size={16} className="text-pastel-pink" />
+            {t('security.manage_mfa_and_sessions')}
+          </Link>
+        </div>
       </div>
     </div>
   )

@@ -3,6 +3,7 @@ EN: Java runtime discovery and download management service supporting Termux, Li
 JA: Termux、Linux、および Windows をサポートする Java ランタイム検出および自動ダウンロード管理サービス。
 """
 
+import asyncio
 import glob
 import os
 import platform
@@ -19,7 +20,13 @@ from core.config import settings
 from core.logging import get_logger
 from core.platform_utils import is_termux
 
+from services.task_manager import BgTask, TaskManager
+
 logger = get_logger(__name__)
+
+# EN: Track active Java download asyncio tasks per major version to prevent duplicate concurrent installs.
+# JA: メジャーバージョン別の進行中ダウンロードタスクを追跡し、同一バージョンの重複実行を防止する。
+_active_java_downloads: dict[int, tuple[str, asyncio.Task[bool]]] = {}
 
 ADOPTIUM_API = "https://api.adoptium.net/v3"
 
@@ -299,7 +306,89 @@ def _find_termux_java(required_major: int | None = None) -> str:
     return candidates[-1]
 
 
-async def download_java(java_ver: int, target_dir: str) -> bool:
+def _normalize_arch_label(raw: str) -> str:
+    """
+    EN: Normalize CPU architecture identifier for consistent UI display across hosts.
+    JA: ホストや JDK ごとの CPU アーキテクチャ表記を画面表示向けに正規化する。
+    """
+    token = raw.strip().lower()
+    if token in {"x64", "amd64", "x86_64"}:
+        return "x86_64"
+    if token in {"arm64", "aarch64", "armv8l"}:
+        return "aarch64"
+    return token or "x86_64"
+
+
+def _detect_java_arch(install_dir: Optional[Path] = None) -> str:
+    """
+    EN: Inspect JDK `release` file for `OS_ARCH` metadata or fall back to normalized host architecture.
+    JA: JDK 配下の `release` ファイルから `OS_ARCH` を読み取り、未検出時はホストアーキテクチャへフォールバックする。
+    """
+    if install_dir is not None and install_dir.is_dir():
+        candidates = [install_dir / "release", *sorted(install_dir.glob("*/release"))]
+        for rel_file in candidates:
+            if rel_file.is_file():
+                try:
+                    content = rel_file.read_text(encoding="utf-8", errors="ignore")
+                    match = re.search(r'^OS_ARCH\s*=\s*"?([A-Za-z0-9_.\-]+)"?', content, re.MULTILINE)
+                    if match:
+                        return _normalize_arch_label(match.group(1))
+                except OSError:
+                    pass
+    machine = platform.machine().strip()
+    return _normalize_arch_label(machine or get_os_arch()[1])
+
+
+def _extract_java_archive_sync(archive_path: str, target_dir: str, ext: str, os_name: str) -> None:
+    """
+    EN: Validate archive members against path traversal/unsafe links and extract JDK files on a worker thread.
+    JA: ワーカースレッド上でパストラバーサル・危険リンク検査を行った上で JDK アーカイブを展開し実行権限を付与する。
+    """
+    from services.path_safety import UnsafePathError, resolve_within, validate_archive_members
+
+    if ext == "tar.gz":
+        with tarfile.open(archive_path) as tf:
+            members = tf.getmembers()
+            validate_archive_members(target_dir, [m.name for m in members])
+            for m in members:
+                if not (m.isfile() or m.isdir() or m.issym() or m.islnk()):
+                    raise tarfile.TarError(f"Unsupported tar member type: {m.name}")
+                if m.issym() or m.islnk():
+                    # EN: Allow internal relative links inside target_dir but block links escaping extraction root.
+                    # JA: 展開先ディレクトリ内部で完結するリンクのみ許可し、外部へ脱出するリンクを拒否する。
+                    member_dst = resolve_within(target_dir, m.name)
+                    base_dir = member_dst.parent if m.issym() else os.path.abspath(target_dir)
+                    link_target = os.path.abspath(os.path.join(str(base_dir), m.linkname))
+                    try:
+                        resolve_within(target_dir, os.path.relpath(link_target, os.path.abspath(target_dir)))
+                    except UnsafePathError as exc:
+                        raise tarfile.TarError(f"Unsafe tar link target: {m.name} -> {m.linkname}") from exc
+            if hasattr(tarfile, "fully_trusted_filter"):
+                tf.extractall(target_dir, filter="fully_trusted")
+            else:
+                tf.extractall(target_dir)
+    else:
+        with zipfile.ZipFile(archive_path) as zf:
+            infos = zf.infolist()
+            validate_archive_members(target_dir, [i.filename for i in infos])
+            for i in infos:
+                if stat.S_ISLNK((int(i.external_attr) >> 16) & 0xFFFF):
+                    raise zipfile.BadZipFile(f"Unsafe symlink entry in Java archive: {i.filename}")
+            zf.extractall(target_dir)
+
+    os.remove(archive_path)
+
+    # EN: Ensure execute permissions are set on extracted binaries on POSIX systems.
+    # JA: POSIX 環境において展開後のバイナリに実行権限を付与する。
+    if os_name != "windows":
+        for root, dirs, files in os.walk(target_dir):  # noqa: B007
+            for f in files:
+                path = os.path.join(root, f)
+                st = os.stat(path)
+                os.chmod(path, st.st_mode | stat.S_IEXEC)
+
+
+async def download_java(java_ver: int, target_dir: str, task_id: Optional[str] = None) -> bool:
     """
     EN: Download and extract an Adoptium Temurin JDK archive for the given Java major version.
     JA: 指定された Java メジャーバージョンの Adoptium Temurin JDK アーカイブをダウンロードして展開する。
@@ -313,6 +402,8 @@ async def download_java(java_ver: int, target_dir: str) -> bool:
             f"download_java: Termux (Android) is not supported by Adoptium API. "
             f"Please install OpenJDK via 'pkg install openjdk-{java_ver}' instead."
         )
+        if task_id:
+            TaskManager.error(task_id, "i18n:java.termux_hint")
         return False
 
     ext = "zip" if os_name == "windows" else "tar.gz"
@@ -324,6 +415,8 @@ async def download_java(java_ver: int, target_dir: str) -> bool:
     archive_path = os.path.join(target_dir, f"jdk-{java_ver}.{ext}")
 
     try:
+        if task_id:
+            TaskManager.update(task_id, 5, "i18n:tasks.phase_downloading")
         async with httpx.AsyncClient(timeout=300, follow_redirects=True) as client:
             try:
                 resp = await client.get(url_ga)
@@ -340,58 +433,69 @@ async def download_java(java_ver: int, target_dir: str) -> bool:
 
             async with client.stream("GET", url_to_use) as stream_resp:
                 stream_resp.raise_for_status()
+                total_bytes = int(stream_resp.headers.get("content-length") or 0)
+                downloaded = 0
+                last_pct = 10
+                if task_id:
+                    TaskManager.update(task_id, 10, "i18n:tasks.phase_downloading")
                 with open(archive_path, "wb") as f:
                     async for chunk in stream_resp.aiter_bytes(chunk_size=65536):
                         f.write(chunk)
+                        downloaded += len(chunk)
+                        if task_id and total_bytes > 0:
+                            pct = min(75, 10 + int((downloaded * 65) / total_bytes))
+                            if pct >= last_pct + 4:
+                                last_pct = pct
+                                TaskManager.update(task_id, pct, "i18n:tasks.phase_downloading")
 
-        from services.path_safety import UnsafePathError, resolve_within, validate_archive_members
-
-        if ext == "tar.gz":
-            with tarfile.open(archive_path) as tf:
-                members = tf.getmembers()
-                validate_archive_members(target_dir, [m.name for m in members])
-                for m in members:
-                    if not (m.isfile() or m.isdir() or m.issym() or m.islnk()):
-                        raise tarfile.TarError(f"Unsupported tar member type: {m.name}")
-                    if m.issym() or m.islnk():
-                        # EN: Allow internal relative links inside target_dir but block links escaping extraction root.
-                        # JA: 展開先ディレクトリ内部で完結するリンクのみ許可し、外部へ脱出するリンクを拒否する。
-                        member_dst = resolve_within(target_dir, m.name)
-                        base_dir = member_dst.parent if m.issym() else os.path.abspath(target_dir)
-                        link_target = os.path.abspath(os.path.join(str(base_dir), m.linkname))
-                        try:
-                            resolve_within(target_dir, os.path.relpath(link_target, os.path.abspath(target_dir)))
-                        except UnsafePathError as exc:
-                            raise tarfile.TarError(f"Unsafe tar link target: {m.name} -> {m.linkname}") from exc
-                if hasattr(tarfile, "fully_trusted_filter"):
-                    tf.extractall(target_dir, filter="fully_trusted")
-                else:
-                    tf.extractall(target_dir)
-        else:
-            with zipfile.ZipFile(archive_path) as zf:
-                infos = zf.infolist()
-                validate_archive_members(target_dir, [i.filename for i in infos])
-                for i in infos:
-                    if stat.S_ISLNK((int(i.external_attr) >> 16) & 0xFFFF):
-                        raise zipfile.BadZipFile(f"Unsafe symlink entry in Java archive: {i.filename}")
-                zf.extractall(target_dir)
-
-        os.remove(archive_path)
-
-        # EN: Ensure execute permissions are set on extracted binaries on POSIX systems.
-        # JA: POSIX 環境において展開後のバイナリに実行権限を付与する。
-        if os_name != "windows":
-            for root, dirs, files in os.walk(target_dir):  # noqa: B007
-                for f in files:
-                    path = os.path.join(root, f)
-                    st = os.stat(path)
-                    os.chmod(path, st.st_mode | stat.S_IEXEC)
+        if task_id:
+            TaskManager.update(task_id, 80, "i18n:tasks.phase_extracting")
+        await asyncio.to_thread(_extract_java_archive_sync, archive_path, target_dir, ext, os_name)
+        if task_id:
+            TaskManager.update(task_id, 95, "i18n:tasks.phase_finalizing")
+            TaskManager.done(task_id, "i18n:tasks.status_done")
 
         logger.info(f"Java {java_ver} installed at {target_dir}")
         return True
     except (httpx.HTTPError, OSError, tarfile.TarError, zipfile.BadZipFile) as exc:
         logger.exception("Failed to download Java %s: %s", java_ver, exc)
+        if task_id:
+            TaskManager.error(task_id, "i18n:java.error.download_failed")
         return False
+
+
+def start_java_download_task(java_ver: int, target_dir: str) -> BgTask:
+    """
+    EN: Schedule an asynchronous JDK download job in TaskManager, reusing an active job if already running.
+    JA: TaskManager 上に非同期 JDK ダウンロードタスクを登録し、同一バージョンの実行中タスクがあれば再利用する。
+    """
+    existing = _active_java_downloads.get(java_ver)
+    if existing:
+        existing_task = TaskManager.get(existing[0])
+        if existing_task and existing_task.status == "running" and not existing[1].done():
+            return existing_task
+
+    task = TaskManager.create(
+        label=f"Java {java_ver}",
+        task_type="download",
+        detail="i18n:tasks.phase_downloading",
+    )
+
+    async def _runner() -> bool:
+        try:
+            return await download_java(java_ver, target_dir, task_id=task.id)
+        except Exception as exc:  # noqa: BLE001
+            logger.exception("Unexpected failure during Java %s background download: %s", java_ver, exc)
+            TaskManager.error(task.id, "i18n:java.error.download_failed")
+            return False
+        finally:
+            active_entry = _active_java_downloads.get(java_ver)
+            if active_entry and active_entry[0] == task.id:
+                _active_java_downloads.pop(java_ver, None)
+
+    bg_task = asyncio.create_task(_runner())
+    _active_java_downloads[java_ver] = (task.id, bg_task)
+    return task
 
 
 def get_java_major_from_identifier(identifier: Optional[str | int]) -> Optional[int]:
@@ -506,6 +610,7 @@ async def list_installed_javas() -> list[dict]:
                         "path": abs_path,
                         "installed": installed,
                         "vendor": "Adoptium" if "jdk-" in d.name else "Custom",
+                        "arch": _detect_java_arch(d),
                     }
                 )
 
@@ -521,6 +626,7 @@ async def list_installed_javas() -> list[dict]:
                     "path": termux_java,
                     "installed": True,
                     "vendor": "Termux OpenJDK",
+                    "arch": _detect_java_arch(None),
                 }
             )
 

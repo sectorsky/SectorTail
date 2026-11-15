@@ -19,6 +19,11 @@ from core.security import require_server_permission
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from models import MinecraftServer, User
 from services import alert_events as _alertevt
+from services.mod_destination import (
+    classify_artifact_subdir,
+    get_artifact_search_dirs,
+    resolve_artifact_dir,
+)
 from services.path_safety import safe_join
 from sqlalchemy import select
 
@@ -30,11 +35,7 @@ CURSEFORGE_API = "https://api.curseforge.com/v1"
 
 
 def _get_mods_dir(server: MinecraftServer) -> str:
-    st = (server.server_type or "").lower()
-    if "fabric" in st or "forge" in st or "neoforge" in st or "youer" in st:
-        return os.path.join(server.directory, "mods")
-    else:
-        return os.path.join(server.directory, "plugins")
+    return resolve_artifact_dir(server)
 
 
 def _get_installed_mod_names(server: MinecraftServer) -> Set[str]:
@@ -42,10 +43,7 @@ def _get_installed_mod_names(server: MinecraftServer) -> Set[str]:
     EN: Return lowercased filenames, base names, and prefixes of already installed mods/plugins.
     JA: サーバーにインストール済みのファイル名、ベース名、プレフィックスを小文字セットで返す。
     """
-    st = (server.server_type or "").lower()
-    dirs = [os.path.join(server.directory, "mods")]
-    if st == "youer" or any(p in st for p in ("paper", "purpur", "spigot", "folia", "velocity", "bungeecord")):
-        dirs.append(os.path.join(server.directory, "plugins"))
+    dirs = get_artifact_search_dirs(server)
 
     names = set()
     for d in dirs:
@@ -141,7 +139,10 @@ async def search_mods(
         loaders = get_modrinth_loaders(st)
         ptype = project_type or get_modrinth_project_type(st)
 
-        facets = [f'["project_type:{ptype}"]']
+        if st == "youer" and not project_type:
+            facets = ['["project_type:mod","project_type:plugin"]']
+        else:
+            facets = [f'["project_type:{ptype}"]']
         if loaders and ptype != "modpack":
             loader_elements = [f'"categories:{ldr}"' for ldr in loaders]
             facets.append(f"[{','.join(loader_elements)}]")
@@ -183,6 +184,7 @@ async def search_mods(
                 {
                     "id": h.get("project_id"),
                     "provider": "modrinth",
+                    "project_type": h.get("project_type"),
                     "slug": h.get("slug"),
                     "title": h.get("title"),
                     "description": h.get("description"),
@@ -306,6 +308,7 @@ async def get_mod_details(
         return {
             "id": proj.get("id"),
             "provider": "modrinth",
+            "project_type": proj.get("project_type"),
             "title": proj.get("title"),
             "description": proj.get("description"),
             "body": proj.get("body", ""),  # markdown
@@ -372,6 +375,7 @@ async def get_mod_details(
         return {
             "id": str(proj.get("id")),
             "provider": "curseforge",
+            "project_type": "plugin" if proj.get("classId") == 5 else "mod",
             "title": proj.get("name"),
             "description": proj.get("summary"),
             "body": body,  # html
@@ -593,11 +597,28 @@ async def install_mod(
     if not filename.endswith(".jar"):
         filename += ".jar"
 
-    dest_dir = _get_mods_dir(server)
+    project_type = body.get("project_type")
+    loaders = body.get("loaders")
+    explicit_target = body.get("target_dir")
+
+    dest_dir = resolve_artifact_dir(
+        server,
+        project_type=project_type,
+        loaders=loaders,
+        explicit_target=explicit_target,
+    )
     os.makedirs(dest_dir, exist_ok=True)
 
     # Path traversal check
     final_path = safe_join(dest_dir, filename)
+    resolve_ctx = {
+        "server_type": server.server_type or "",
+        "server_directory": server.directory,
+        "filename": os.path.basename(final_path),
+        "project_type": project_type,
+        "loaders": loaders,
+        "explicit_target": explicit_target,
+    }
 
     await _alertevt.emit_event(
         "config.mod",
@@ -617,7 +638,7 @@ async def install_mod(
         detail="i18n:api.mods.task_connecting",
     )
 
-    background_tasks.add_task(_download_and_install_mod, file_url, final_path, task.id)
+    background_tasks.add_task(_download_and_install_mod, file_url, final_path, task.id, resolve_ctx)
 
     return {
         "message": f"i18n:api.mods.download_started?key={_i18n_param(filename)}",
@@ -625,7 +646,12 @@ async def install_mod(
     }
 
 
-async def _download_and_install_mod(url: str, final_path, task_id: str | None = None):
+async def _download_and_install_mod(
+    url: str,
+    final_path,
+    task_id: str | None = None,
+    resolve_ctx: dict | None = None,
+):
     from services.task_manager import TaskManager
 
     part_path = str(final_path) + ".part"
@@ -657,9 +683,21 @@ async def _download_and_install_mod(url: str, final_path, task_id: str | None = 
                                     0,
                                     f"i18n:api.mods.task_downloading_mb?mb={mb:.1f}",
                                 )
-        # EN: Atomically replace the final destination once download finishes.
-        # JA: ダウンロード完了後に一時ファイルを最終配置先へアトミックに置換。
-        os.rename(part_path, final_path)
+        target_final = final_path
+        if resolve_ctx and (resolve_ctx.get("server_type") or "").strip().lower() == "youer":
+            resolved_subdir = classify_artifact_subdir(
+                "youer",
+                project_type=resolve_ctx.get("project_type"),
+                loaders=resolve_ctx.get("loaders"),
+                jar_path_or_bytes=part_path,
+                explicit_target=resolve_ctx.get("explicit_target"),
+            )
+            resolved_dir = safe_join(resolve_ctx["server_directory"], resolved_subdir)
+            os.makedirs(resolved_dir, exist_ok=True)
+            target_final = safe_join(resolved_dir, resolve_ctx["filename"])
+        # EN: Atomically replace the final destination once download and classification finish.
+        # JA: ダウンロードと配置先解決の完了後に一時ファイルを最終配置先へアトミックに配置する。
+        os.replace(part_path, target_final)
         if task_id:
             TaskManager.done(task_id, "i18n:api.mods.task_download_complete")
     except Exception as e:  # noqa: BLE001

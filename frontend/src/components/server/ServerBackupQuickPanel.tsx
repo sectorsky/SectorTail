@@ -8,7 +8,7 @@
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Archive, Play, RotateCcw } from 'lucide-react'
+import { Archive, Lock, Play, RotateCcw } from 'lucide-react'
 import toast from 'react-hot-toast'
 
 import BackupRunProfileModal from '@/components/backup/BackupRunProfileModal'
@@ -24,7 +24,7 @@ interface Props {
   serverId: string
   setCreatingBackup: (value: boolean) => void
   t: (key: string, params?: Record<string, string | number>) => string
-  onRestore: (path: string) => Promise<void>
+  onRestore: (backup: Backup) => Promise<void> | void
 }
 
 export default function ServerBackupQuickPanel({ backups, creatingBackup, loadingBackups, serverId, setCreatingBackup, t, onRestore }: Props) {
@@ -100,11 +100,19 @@ export default function ServerBackupQuickPanel({ backups, creatingBackup, loadin
                 <div className="flex min-w-0 items-center gap-3">
                   <Archive size={16} className="shrink-0 text-blue-400" />
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-bold text-gray-700 dark:text-white">{backup.name}</p>
+                    <div className="flex items-center gap-1.5">
+                      <p className="truncate text-sm font-bold text-gray-700 dark:text-white">{backup.name}</p>
+                      {backup.is_encrypted && (
+                        <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-pastel-purple/30 px-1.5 py-0.5 text-[10px] font-black text-purple-700 dark:bg-dream-neon-purple/20 dark:text-dream-neon-purple">
+                          <Lock size={10} />
+                          {t('backup.encrypted_badge')}
+                        </span>
+                      )}
+                    </div>
                     <p className="text-xs text-gray-400">{formatDateTZ(backup.created_at)} · {formatBytes(backup.size_bytes)}</p>
                   </div>
                 </div>
-                <motion.button whileHover={{ scale: 1.08 }} whileTap={{ scale: 0.95 }} onClick={() => onRestore(backup.path)} className="ml-2 flex shrink-0 items-center gap-1 rounded-xl bg-blue-50 px-3 py-1.5 text-xs font-bold text-blue-500 transition-colors hover:bg-blue-100 dark:bg-blue-900/30 dark:text-blue-300">
+                <motion.button whileHover={{ scale: 1.08 }} whileTap={{ scale: 0.95 }} onClick={() => onRestore(backup)} className="ml-2 flex shrink-0 items-center gap-1 rounded-xl bg-blue-50 px-3 py-1.5 text-xs font-bold text-blue-500 transition-colors hover:bg-blue-100 dark:bg-blue-900/30 dark:text-blue-300">
                   <RotateCcw size={12} /> {t('server_detail.restore_btn')}
                 </motion.button>
               </div>

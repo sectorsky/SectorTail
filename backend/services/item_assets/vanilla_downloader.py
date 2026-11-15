@@ -234,20 +234,33 @@ def ensure_vanilla_client_jar(mc_version: str) -> Optional[str]:
 
 def discover_bedrock_assets(server_dir: str | Path) -> List[str]:
     """
-    EN: Enumerate Bedrock Dedicated Server resource packs and definition archives.
-    JA: Bedrock Dedicated Server のリソースパックおよび定義アーカイブ群を列挙する。
+    EN: Enumerate Bedrock Dedicated Server resource packs (archives and unpacked folders) and definition archives.
+    JA: Bedrock Dedicated Server のリソースパック（アーカイブおよび展開済みフォルダ）と定義ファイル群を列挙する。
     """
     discovered: List[str] = []
     path = Path(server_dir)
-    target_subdirs = ["resource_packs", "definitions", "behavior_packs", "packs"]
+    target_subdirs = ["resource_packs", "development_resource_packs", "definitions", "behavior_packs", "packs"]
     for sub in target_subdirs:
         sub_path = path / sub
         if not sub_path.is_dir():
             continue
         try:
+            for child in sorted(sub_path.iterdir()):
+                if child.is_dir() and any(
+                    (child / marker).exists()
+                    for marker in ("manifest.json", "pack_manifest.json", "textures", "texts", "pack.mcmeta")
+                ):
+                    discovered.append(str(child))
             for root, _dirs, files in os.walk(str(sub_path)):
                 for f in files:
-                    if f.endswith((".zip", ".mcpack", ".mcaddon", ".json")):
+                    if (
+                        f.endswith((".zip", ".mcpack", ".mcaddon"))
+                        or f in ("manifest.json", "pack_manifest.json")
+                        or (
+                            f.endswith((".json", ".lang"))
+                            and any(seg in root.lower() for seg in ("lang", "texts", "definitions"))
+                        )
+                    ):
                         discovered.append(os.path.join(root, f))
         except OSError:
             pass

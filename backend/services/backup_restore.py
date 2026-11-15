@@ -100,6 +100,10 @@ async def _download_from_destination(
     JA: 進捗通知を行いながら外部ストレージ先からバックアップアーカイブファイルをダウンロードする。
     """
     storage_type = destination.get("storage_type")
+    if storage_type in {"google_drive", "onedrive", "dropbox"}:
+        from services.storage_service import StorageService
+
+        await StorageService.ensure_oauth_credentials(destination, refresh_if_expired=True)
     credentials = destination.get("credentials") or {}  # noqa: F841
 
     if storage_type == "local":
@@ -178,9 +182,31 @@ async def _download_from_google_drive(
         raise ValueError("Google Drive destination missing access_token")
     if not file_id:
         raise ValueError("Google Drive file id is required for restore source")
-    url = f"https://www.googleapis.com/drive/v3/files/{file_id}?alt=media&supportsAllDrives=true"
+    resolved_id = file_id.strip()
+    headers = {"Authorization": f"Bearer {token}"}
     async with httpx.AsyncClient(timeout=None) as client:
-        async with client.stream("GET", url, headers={"Authorization": f"Bearer {token}"}) as r:
+        if "/" in resolved_id:
+            parent_id, child_name = resolved_id.strip("/").rsplit("/", 1)
+            escaped = child_name.replace("'", "\\'")
+            q = f"'{parent_id}' in parents and name = '{escaped}' and trashed = false"
+            search_resp = await client.get(
+                "https://www.googleapis.com/drive/v3/files",
+                params={
+                    "q": q,
+                    "fields": "files(id)",
+                    "pageSize": 1,
+                    "supportsAllDrives": "true",
+                    "includeItemsFromAllDrives": "true",
+                },
+                headers=headers,
+            )
+            search_resp.raise_for_status()
+            files = (search_resp.json() or {}).get("files") or []
+            if not files:
+                raise FileNotFoundError(f"Google Drive file not found: {resolved_id}")
+            resolved_id = str(files[0]["id"])
+        url = f"https://www.googleapis.com/drive/v3/files/{resolved_id}?alt=media&supportsAllDrives=true"
+        async with client.stream("GET", url, headers=headers) as r:
             r.raise_for_status()
             with open(local_path, "wb") as fh:
                 async for chunk in r.aiter_bytes(chunk_size=1024 * 1024):
@@ -201,7 +227,15 @@ async def _download_from_onedrive(
         raise ValueError("OneDrive destination missing access_token")
     if not item_id:
         raise ValueError("OneDrive item id is required for restore source")
-    url = f"https://graph.microsoft.com/v1.0/me/drive/items/{item_id}/content"
+    if "/" in item_id:
+        remote_root = str(destination.get("remote_path") or "").strip("/")
+        parent_part, child_name = item_id.lstrip("/").rsplit("/", 1)
+        if remote_root and "/" not in remote_root and parent_part == remote_root:
+            url = f"https://graph.microsoft.com/v1.0/me/drive/items/{remote_root}:/{child_name}:/content"
+        else:
+            url = f"https://graph.microsoft.com/v1.0/me/drive/root:/{item_id.lstrip('/')}:/content"
+    else:
+        url = f"https://graph.microsoft.com/v1.0/me/drive/items/{item_id}/content"
     async with httpx.AsyncClient(timeout=None, follow_redirects=True) as client:
         async with client.stream("GET", url, headers={"Authorization": f"Bearer {token}"}) as r:
             r.raise_for_status()
@@ -224,7 +258,7 @@ async def _download_from_dropbox(
     token = creds.get("access_token")
     if not token:
         raise ValueError("Dropbox destination missing access_token")
-    dbx_path = path if path.startswith("/") else "/" + path.lstrip("/")
+    dbx_path = path if (path.startswith("/") or path.startswith("id:")) else "/" + path.lstrip("/")
     async with httpx.AsyncClient(timeout=None) as client:
         async with client.stream(
             "POST",
@@ -358,38 +392,104 @@ async def _download_from_smb(
 # ---------------------------------------------------------------------------
 
 
+async def _resolve_profile_password_from_db(backup_path: str) -> str:
+    """
+    EN: Resolve and decrypt the stored encryption password from Backup -> BackupProfile records.
+    JA: バックアップ履歴に紐づくプロファイルから暗号化パスワードをデータベース経由で取得・復号する。
+    """
+    if not backup_path:
+        return ""
+    try:
+        from database import AsyncSessionLocal
+        from models import Backup, BackupProfile
+        from sqlalchemy import select as _select
+
+        from services.backup_runtime import decrypt_profile_password
+
+        async with AsyncSessionLocal() as db:
+            res = await db.execute(_select(Backup).where(Backup.path == backup_path))
+            bak = res.scalar_one_or_none()
+            if not bak or not bak.profile_id:
+                return ""
+            prof_res = await db.execute(_select(BackupProfile).where(BackupProfile.id == bak.profile_id))
+            prof = prof_res.scalar_one_or_none()
+            if not prof:
+                return ""
+            return decrypt_profile_password(getattr(prof, "encryption_password", "") or "")
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("profile password lookup skipped for %s: %s", backup_path, exc)
+        return ""
+
+
+async def _maybe_decrypt_for_read(
+    local_path: str,
+    explicit_password: Optional[str] = None,
+    *,
+    backup_path_key: Optional[str] = None,
+    profile: Any = None,
+) -> tuple[str, Optional[str], bool]:
+    """
+    EN: Detect Fernet encryption on an archive file and decrypt it into a temporary archive path when required.
+    JA: アーカイブが Fernet 暗号化されている場合に一時ファイルへ復号し、復号後パスと一時ディレクトリを返す。
+    """
+    from services.backup_runtime import (
+        decrypt_file_to,
+        decrypt_profile_password,
+        is_fernet_encrypted_file,
+    )
+
+    if not is_fernet_encrypted_file(local_path):
+        return local_path, None, False
+
+    resolved_pw = (explicit_password or "").strip()
+    if not resolved_pw and profile is not None:
+        resolved_pw = decrypt_profile_password(getattr(profile, "encryption_password", "") or "")
+    if not resolved_pw:
+        resolved_pw = await _resolve_profile_password_from_db(backup_path_key or local_path)
+    if not resolved_pw:
+        raise ValueError("i18n:backup.notif.decryption_password_required")
+
+    dec_tmpdir = tempfile.mkdtemp(prefix="sectortail-dec-")
+    dec_path = os.path.join(dec_tmpdir, os.path.basename(local_path) or "archive.zip")
+    try:
+        await asyncio.to_thread(decrypt_file_to, local_path, dec_path, resolved_pw)
+    except Exception:
+        shutil.rmtree(dec_tmpdir, ignore_errors=True)
+        raise
+    return dec_path, dec_tmpdir, True
+
+
 async def preview_backup(
     backup_path: str,
     *,
     source: Optional[dict[str, Any]] = None,
+    decryption_password: Optional[str] = None,
+    profile: Any = None,
 ) -> dict[str, Any]:
     """
-    アーカイブの内容を返す。
-
-    Returns:
-        {
-          "items":   [{"name": "<posix path>", "size": <bytes>, "is_dir": <bool>}],
-          "total_files": <int>,
-          "total_dirs":  <int>,
-          "truncated":   False,    # 旧 UI 互換: バックエンドは省略しない
-        }
-
-    `source.kind == "destination"` の場合は対応する保存先からファイルを
-    取得してから列挙する。一時ファイルは finally で削除する。
+    EN: List entries contained in an archive, transparently decrypting Fernet-protected archives.
+    JA: バックアップアーカイブ内のエントリ一覧を返す（暗号化済みの場合は一時復号して解析）。
     """
     if not source:
         source = {"kind": "local"}
 
     cleanup_dir: Optional[str] = None
+    dec_dir: Optional[str] = None
     try:
         if source.get("kind") == "local":
             local_path = backup_path
             if not os.path.exists(local_path):
-                return {"items": [], "total_files": 0, "total_dirs": 0, "truncated": False}
+                return {"items": [], "total_files": 0, "total_dirs": 0, "truncated": False, "is_encrypted": False}
         else:
             local_path, cleanup_dir = await _ensure_local_archive(source, backup_path)
 
-        items = await asyncio.to_thread(_list_archive_entries, local_path)
+        readable_path, dec_dir, is_encrypted = await _maybe_decrypt_for_read(
+            local_path,
+            decryption_password,
+            backup_path_key=backup_path,
+            profile=profile,
+        )
+        items = await asyncio.to_thread(_list_archive_entries, readable_path)
         total_files = sum(1 for it in items if not it["is_dir"])
         total_dirs = sum(1 for it in items if it["is_dir"])
         return {
@@ -397,8 +497,11 @@ async def preview_backup(
             "total_files": total_files,
             "total_dirs": total_dirs,
             "truncated": False,
+            "is_encrypted": is_encrypted,
         }
     finally:
+        if dec_dir:
+            shutil.rmtree(dec_dir, ignore_errors=True)
         if cleanup_dir:
             shutil.rmtree(cleanup_dir, ignore_errors=True)
 
@@ -447,6 +550,19 @@ async def check_server_running(server_id: str) -> dict[str, Any]:
     return {"running": proc.status == "running", "status": proc.status}
 
 
+def _emit_restore_scheduler_event(server_id: str, kind: str) -> None:
+    """
+    EN: Best-effort helper emitting backup restore lifecycle events into the scheduler state tracker.
+    JA: バックアップ復元のライフサイクルイベントをスケジューラステートトラッカーへ記録する補助関数。
+    """
+    try:
+        from services.scheduler_engine.state_tracker import SchedulerStateTracker
+
+        SchedulerStateTracker.instance().record_event(server_id, f"backup.{kind}")
+    except Exception:  # noqa: BLE001
+        pass
+
+
 async def restore_backup(
     server_id: str,
     server_dir: str,
@@ -458,6 +574,7 @@ async def restore_backup(
     EN: Execute backup restoration workflow with archive extraction, port resync, and safe rollbacks.
     JA: アーカイブ展開、ポート再同期、およびロールバック保護を伴うバックアップ復元処理を実行する。
     """
+    _emit_restore_scheduler_event(server_id, "restore_started")
     lock = get_lock(server_id)
     async with lock:
         source = options.get("source") or {"kind": "local"}
@@ -550,6 +667,7 @@ async def restore_backup(
         # アーカイブをローカル一時に確保 (ローカル元ならそのまま使う)
         # ===========================================================
         cleanup_dir: Optional[str] = None
+        dec_dir: Optional[str] = None
         try:
             try:
                 local_archive_path, cleanup_dir = await _ensure_local_archive(
@@ -565,6 +683,20 @@ async def restore_backup(
 
             if not os.path.exists(local_archive_path):
                 msg = "i18n:backup.notif.restore_file_not_found"
+                await NotificationService.update(None, notif_id, status="failed", message=msg)
+                return _result_response(False, msg)
+
+            try:
+                local_archive_path, dec_dir, _ = await _maybe_decrypt_for_read(
+                    local_archive_path,
+                    options.get("decryption_password") or options.get("password"),
+                    backup_path_key=backup_path,
+                    profile=options.get("_profile"),
+                )
+            except ValueError as dec_exc:
+                msg = str(dec_exc)
+                _emit_restore_scheduler_event(server_id, "restore_verify_failed")
+                _emit_restore_scheduler_event(server_id, "restore_failed")
                 await NotificationService.update(None, notif_id, status="failed", message=msg)
                 return _result_response(False, msg)
 
@@ -615,34 +747,44 @@ async def restore_backup(
                     shutil.rmtree(temp_dir, ignore_errors=True)
                 # server.properties is authoritative for the restored server port.
                 try:
+                    from database import AsyncSessionLocal
+                    from models import MinecraftServer
+                    from sqlalchemy import select as _select
+
                     from services.server_properties import read_server_properties_port
 
-                    restored_port = read_server_properties_port(
-                        server_dir,
-                        getattr(server, "server_type", "") or "java",  # noqa: F821
-                    )
-                    if restored_port and int(restored_port) != int(server.port):  # noqa: F821
-                        old_port = server.port  # noqa: F821
-                        server.port = int(restored_port)  # noqa: F821
-                        await db.commit()  # noqa: F821
-                        logger.info("Restored server port synchronized: %s -> %s", old_port, restored_port)
-                        # EN: Notify operator if restored server.properties port differs from database value upon resync.
-                        # JA: 復元後に server.properties 側のポートと DB 登録値に不一致があった場合、自動同期を通知する。
-                        try:
-                            await NotificationService.create(
-                                db,  # noqa: F821
-                                type="backup",
-                                title="i18n:backup.notif_port_resynced_title",
-                                message=f"i18n:backup.notif_port_resynced_body|{old_port}|{restored_port}",
-                                server_id=str(server.id),  # noqa: F821
+                    async with AsyncSessionLocal() as db:
+                        srv_res = await db.execute(_select(MinecraftServer).where(MinecraftServer.id == server_id))
+                        server = srv_res.scalar_one_or_none()
+                        if server is not None:
+                            restored_port = read_server_properties_port(
+                                server_dir,
+                                getattr(server, "server_type", "") or "java",
                             )
-                        except Exception as notif_exc:  # noqa: BLE001
-                            logger.warning("port resync notification failed: %s", notif_exc)
+                            if restored_port and int(restored_port) != int(server.port):
+                                old_port = server.port
+                                server.port = int(restored_port)
+                                await db.commit()
+                                logger.info("Restored server port synchronized: %s -> %s", old_port, restored_port)
+                                # EN: Notify operator if restored server.properties port differs from database value upon resync.
+                                # JA: 復元後に server.properties 側のポートと DB 登録値に不一致があった場合、自動同期を通知する。
+                                try:
+                                    await NotificationService.create(
+                                        db,
+                                        type="backup",
+                                        title="i18n:backup.notif_port_resynced_title",
+                                        message=f"i18n:backup.notif_port_resynced_body|{old_port}|{restored_port}",
+                                        server_id=str(server.id),
+                                    )
+                                except Exception as notif_exc:  # noqa: BLE001
+                                    logger.warning("port resync notification failed: %s", notif_exc)
                 except Exception as exc:  # noqa: BLE001
                     logger.warning("Restored server.properties port sync skipped: %s", exc)
+                _emit_restore_scheduler_event(server_id, "restore_completed")
                 return _result_response(True)
             except Exception as exc:  # noqa: BLE001
                 logger.error("Restore failed: %s", exc)
+                _emit_restore_scheduler_event(server_id, "restore_failed")
                 if full_restore and not overwrite and os.path.exists(temp_dir):
                     # 失敗時はロールバック
                     shutil.rmtree(server_dir, ignore_errors=True)
@@ -650,6 +792,8 @@ async def restore_backup(
                 msg = f"i18n:backup.notif.restore_failed?error={exc}"
                 return _result_response(False, msg)
         finally:
+            if dec_dir:
+                shutil.rmtree(dec_dir, ignore_errors=True)
             if cleanup_dir:
                 shutil.rmtree(cleanup_dir, ignore_errors=True)
 

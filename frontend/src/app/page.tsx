@@ -14,6 +14,7 @@ import { authApi, setAuthCookie } from '@/lib/api'
 import { extractErrorMessage } from '@/lib/utils'
 import toast from 'react-hot-toast'
 import MfaStepForm from '@/components/auth/MfaStepForm'
+import RecoveryCodesModal from '@/components/security/RecoveryCodesModal'
 import LanguageSelector from '@/components/LanguageSelector'
 import { DoorOpen, Info } from 'lucide-react'
 import AboutAppModal from '@/components/about/AboutAppModal'
@@ -44,6 +45,7 @@ export default function LoginPage() {
   const [mfaSetupLoading, setMfaSetupLoading] = useState(false)
   const [mfaSuggested, setMfaSuggested] = useState(false)
   const [mfaDismiss, setMfaDismiss] = useState(false)
+  const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null)
   const [aboutOpen, setAboutOpen] = useState(false)
 
   useEffect(() => { setMounted(true) }, [])
@@ -112,8 +114,12 @@ export default function LoginPage() {
       if (mfaDismiss) {
         try { await authApi.mfaDismiss(mfaToken) } catch {}
       }
-      await loginWithMfa(mfaToken, mfaCode)
+      const res = await loginWithMfa(mfaToken, mfaCode, { deferSetUser: true })
       toast.success(t('login.success'))
+      if (Array.isArray(res?.recovery_codes) && res.recovery_codes.length > 0) {
+        setRecoveryCodes(res.recovery_codes)
+        return
+      }
       window.location.replace('/dashboard')
     } catch (err: any) {
       toast.error(extractErrorMessage(err, t('mfa.invalid_code'), t))
@@ -287,6 +293,18 @@ export default function LoginPage() {
         </div>
       </motion.div>
       <AboutAppModal open={aboutOpen} onClose={() => setAboutOpen(false)} />
+
+      {/* EN: One-time backup recovery codes modal shown after mandatory login-time MFA enrollment.
+          JA: ログイン時初回 MFA 登録完了直後に一度だけ表示されるバックアップリカバリーコードモーダル。 */}
+      <RecoveryCodesModal
+        open={Boolean(recoveryCodes)}
+        codes={recoveryCodes || []}
+        confirmLabel={t('mfa.recovery_continue_dashboard')}
+        onClose={() => {
+          setRecoveryCodes(null)
+          window.location.replace('/dashboard')
+        }}
+      />
     </div>
   )
 }

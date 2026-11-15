@@ -166,6 +166,16 @@ async def create_rule(
         payload.allowed_permission_keys,
         payload.allowed_server_ids,
     )
+    ok, key = await deleg.validate_rule_within_granter_bounds(
+        db,
+        current_user,
+        payload.max_permission_level,
+        payload.allowed_role_ids,
+        payload.allowed_permission_keys,
+        payload.allowed_server_ids,
+    )
+    if not ok:
+        raise _err(403, key)
 
     exists = (
         await db.execute(
@@ -286,6 +296,24 @@ async def update_rule(
             raise _err(400, "delegation.error_star_must_be_alone")
         await _validate_rule_references(db, [], [], servers)
         rule.allowed_server_ids = deleg.SERVER_ALL if "*" in servers else json.dumps(servers)
+
+    eff_roles = json.loads(rule.allowed_role_ids or "[]")
+    eff_perms = json.loads(rule.allowed_permission_keys or "[]")
+    eff_servers = (
+        [deleg.SERVER_ALL]
+        if rule.allowed_server_ids == deleg.SERVER_ALL
+        else json.loads(rule.allowed_server_ids or "[]")
+    )
+    ok, key = await deleg.validate_rule_within_granter_bounds(
+        db,
+        current_user,
+        rule.max_permission_level,
+        eff_roles,
+        eff_perms,
+        eff_servers,
+    )
+    if not ok:
+        raise _err(403, key)
 
     # EN: Revoke delegatee's active sessions whenever delegation scope rules are modified.
     # JA: 委任内容の変更は委任先の有効権限に影響するため対象セッションを失効させる。

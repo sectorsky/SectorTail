@@ -191,7 +191,39 @@ class FtpStorageAdapter(BaseStorageAdapter):
                 False,
                 f"{self.storage_type} upload size mismatch (local={local_size}, remote={remote_size})",
             )
-        return UploadResult(True, location, True, "remote-size-check")
+        prefix = f"{self.storage_type}://{self.credentials.get('host', '')}"
+        remote_id = location[len(prefix) :] if location.startswith(prefix) else location
+        return UploadResult(True, location, True, "remote-size-check", file_id=remote_id)
+
+    async def delete_file(self, file_id_or_path: str, remote_filename: str | None = None) -> bool:
+        """
+        EN: Delete an archive file over FTP/FTPS.
+        JA: FTP/FTPS 経由でリモート上のアーカイブファイルを削除する。
+        """
+        raw = (file_id_or_path or "").strip()
+        for scheme in ("ftp://", "ftps://"):
+            if raw.startswith(scheme):
+                rest = raw[len(scheme) :]
+                raw = "/" + rest.split("/", 1)[1] if "/" in rest else ""
+                break
+        if not raw and remote_filename:
+            raw = _join_ftp(self.remote_path or "", os.path.basename(remote_filename))
+        if not raw:
+            return False
+        try:
+            _ensure_safe_ftp_arg(raw, "delete_path")
+        except ValueError:
+            return False
+
+        def _delete() -> bool:
+            try:
+                with self.connect() as client:
+                    client.delete(raw)
+                return True
+            except Exception:  # noqa: BLE001
+                return False
+
+        return await asyncio.to_thread(_delete)
 
     async def upload_temp_file(self, temp_path: str, directory: str) -> None:
         current = self.remote_path
@@ -357,7 +389,31 @@ class SftpStorageAdapter(BaseStorageAdapter):
             f"sftp://{self.credentials['host']}{remote_file if remote_file.startswith('/') else '/' + remote_file}",
             True,
             "remote-size-check",
+            file_id=remote_file,
         )
+
+    async def delete_file(self, file_id_or_path: str, remote_filename: str | None = None) -> bool:
+        """
+        EN: Remove an uploaded archive file over SFTP.
+        JA: SFTP 経由でアップロード済みアーカイブファイルを削除する。
+        """
+        raw = (file_id_or_path or "").strip()
+        if raw.startswith("sftp://"):
+            rest = raw[len("sftp://") :]
+            raw = "/" + rest.split("/", 1)[1] if "/" in rest else ""
+        if not raw and remote_filename:
+            name = os.path.basename(remote_filename)
+            raw = _join_posix(self.remote_path or "", name) if self.remote_path else name
+        if not raw or "\x00" in raw or ".." in raw.split("/"):
+            return False
+        try:
+            conn = await self._connect()
+            async with conn:
+                sftp = await conn.start_sftp_client()
+                await sftp.remove(raw)
+            return True
+        except Exception:  # noqa: BLE001
+            return False
 
     async def upload_temp_file(self, temp_path: str, directory: str) -> None:
         current = self.remote_path
@@ -536,7 +592,32 @@ class SmbStorageAdapter(BaseStorageAdapter):
                 False,
                 f"smb upload size mismatch (local={local_size}, remote={remote_size})",
             )
-        return UploadResult(True, remote, True, "remote-size-check")
+        return UploadResult(True, remote, True, "remote-size-check", file_id=remote)
+
+    async def delete_file(self, file_id_or_path: str, remote_filename: str | None = None) -> bool:
+        """
+        EN: Remove an uploaded archive file from SMB/CIFS share.
+        JA: SMB/CIFS 共有上からアップロード済みアーカイブファイルを削除する。
+        """
+        raw = (file_id_or_path or "").strip()
+        if not raw and remote_filename:
+            raw = self._smb_path(os.path.basename(remote_filename))
+        elif raw and not raw.startswith("\\\\"):
+            raw = self._smb_path(raw)
+        if not raw:
+            return False
+
+        def _delete() -> bool:
+            try:
+                import smbclient
+
+                self._register()
+                smbclient.remove(raw)
+                return True
+            except Exception:  # noqa: BLE001
+                return False
+
+        return await asyncio.to_thread(_delete)
 
     async def upload_temp_file(self, temp_path: str, directory: str) -> None:
         current = self.remote_path

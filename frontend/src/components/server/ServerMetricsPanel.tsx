@@ -5,6 +5,7 @@
  * JA: サーバー詳細画面において直近のリソース使用量を描画するコンパクトな時系列メトリクスパネル。
  */
 
+import type { ReactNode } from 'react'
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { DESIGN_HEX } from '@/lib/designTokens'
 import { formatMb, formatPercent, formatTps } from '@/lib/metricsFormat'
@@ -19,20 +20,24 @@ interface Props {
    */
   loading?: boolean
   errorKey?: string | null
+  actions?: ReactNode
 }
 
 /**
  * EN: Recent 1-hour metrics panel on server detail view separating CPU, TPS, and RAM/player axes.
  * JA: CPU、TPS、およびメモリ/プレイヤー数を独立軸で描画するサーバー詳細用直近1時間メトリクスパネル。
  */
-export default function ServerMetricsPanel({ metrics, t, loading = false, errorKey = null }: Props) {
+export default function ServerMetricsPanel({ metrics, t, loading = false, errorKey = null, actions }: Props) {
   const hasTps = metrics.some(m => m.tps != null)
   const latest = metrics.length > 0 ? metrics[metrics.length - 1] : null
   const tpsStatus = latest?.tps_status ?? 'not_measured'
   const notMeasured = t('analytics.not_measured')
   return (
     <div className="card-puffy p-6">
-      <h3 className="mb-2 font-black text-gray-800 dark:text-white">{t('server_detail.metrics_title')}</h3>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <h3 className="font-black text-gray-800 dark:text-white">{t('server_detail.metrics_title')}</h3>
+        {actions}
+      </div>
       <p className="mb-3 text-xs text-gray-400 font-semibold">{t('server_detail.metrics_period_note')}</p>
       {loading ? (
         <div className="py-10 text-center text-sm text-gray-400">{t('server_detail.metrics_loading')}</div>

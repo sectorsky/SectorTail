@@ -355,19 +355,18 @@ export default function ConsolePage() {
   }, [connect, pollStatus, stopLogPolling, stopWsRetry])
 
   const handleSendCommand = async (cmd: string) => {
-    // EN: Dispatch command via REST API when in fallback mode and refresh logs.
-    // JA: フォールバック稼働時はREST API経由でコマンドを送信し直後にログを再取得。
-    if (wsFallbackRef.current) {
-      try {
-        await consoleApi.sendCommand(serverId, cmd)
-        setTimeout(() => { void refreshLogsHttp() }, 500)
-      } catch (e: any) {
-        toast.error(extractErrorMessage(e, t('console.command_send_failed'), t))
-      }
+    // EN: Use open WebSocket when ready; otherwise dispatch via REST API so fallback polling works seamlessly.
+    // JA: WebSocket 接続中は即時送信し、切断中や HTTP ポーリング待機中は REST API 経由でコマンドを実行する。
+    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify({ type: 'command', command: cmd }))
       return
     }
-    if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) return
-    wsRef.current.send(JSON.stringify({ type: 'command', command: cmd }))
+    try {
+      await consoleApi.sendCommand(serverId, cmd)
+      setTimeout(() => { void refreshLogsHttp() }, 500)
+    } catch (e: any) {
+      toast.error(extractErrorMessage(e, t('console.command_send_failed'), t))
+    }
   }
 
   const downloadLogs = () => {
@@ -494,6 +493,7 @@ export default function ConsolePage() {
   const isStarting = serverStatus === 'starting'
   const isStopping = serverStatus === 'stopping'
   const isTransitioning = isStarting || isStopping
+  const canInteract = connected || serverStatus === 'running'
 
   return (
     <AppLayout requiredPermission="server.console.read" title={pageTitle}>
@@ -572,7 +572,7 @@ export default function ConsolePage() {
                 {canStop && (
                   <button
                     onClick={handleStop}
-                    disabled={!!actionLoading || !connected}
+                    disabled={!!actionLoading || !canInteract}
                     className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl btn-puffy btn-puffy-pink text-gray-700 font-bold text-xs disabled:opacity-50"
                   >
                     {actionLoading === 'stop'
@@ -585,7 +585,7 @@ export default function ConsolePage() {
                 {canRestart && (
                   <button
                     onClick={handleRestart}
-                    disabled={!!actionLoading || !connected}
+                    disabled={!!actionLoading || !canInteract}
                     className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl btn-puffy text-gray-700 font-bold text-xs disabled:opacity-50"
                   >
                     {actionLoading === 'restart'
@@ -640,11 +640,11 @@ export default function ConsolePage() {
           </div>
         </div>
 
-        <ConsoleViewer logs={logs} serverStopped={serverStopped} connected={connected} serverType={serverType} />
+        <ConsoleViewer logs={logs} serverStopped={serverStopped} connected={connected || wsFallback} serverType={serverType} />
 
         {/* EN: Command input bar shown when user has console write permission. / JA: コンソール書き込み権限保持時のみコマンド入力バーを表示。 */}
         {canConsoleWrite && (
-          <ConsoleInput onSendCommand={handleSendCommand} connected={connected} />
+          <ConsoleInput onSendCommand={handleSendCommand} connected={connected} canSend={canInteract} />
         )}
 
       </div>

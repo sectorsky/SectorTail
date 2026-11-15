@@ -12,6 +12,7 @@ import { SETTINGS_INPUT_CLS } from '@/lib/serverSettings'
 interface Props {
   memoryMaxMb: string
   cpuQuotaPercent: string
+  cpuQuotaMode?: string | null
   disabled?: boolean
   onChangeMemoryMaxMb: (value: string) => void
   onChangeCpuQuotaPercent: (value: string) => void
@@ -20,22 +21,48 @@ interface Props {
 export default function ServerResourceLimitsCard({
   memoryMaxMb,
   cpuQuotaPercent,
+  cpuQuotaMode = null,
   disabled = false,
   onChangeMemoryMaxMb,
   onChangeCpuQuotaPercent,
 }: Props) {
   const { t } = useI18n()
+  const isHardCap = cpuQuotaMode === 'os_hard_cap'
 
   return (
     <div className="card-puffy p-6 space-y-5">
-      <div>
-        <h2 className="font-black text-gray-800 dark:text-white text-xl flex items-center gap-2">
-          <Cpu size={20} className="text-pastel-blue" />
-          {t('resource_limits.title')}
-        </h2>
-        <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-          {t('resource_limits.subtitle')}
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="font-black text-gray-800 dark:text-white text-xl flex items-center gap-2">
+            <Cpu size={20} className="text-pastel-blue" />
+            {t('resource_limits.title')}
+          </h2>
+          <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+            {t('resource_limits.subtitle')}
+          </p>
+        </div>
+
+        {cpuQuotaMode && (
+          <div className="flex flex-col items-end gap-1">
+            <span
+              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold border shadow-soft ${
+                isHardCap
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-300 dark:border-emerald-700/50'
+                  : 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-900/30 dark:text-amber-300 dark:border-amber-700/50'
+              }`}
+              title={
+                isHardCap
+                  ? t('resource_limits.mode_os_hard_cap_desc')
+                  : t('resource_limits.mode_priority_and_watchdog_desc')
+              }
+            >
+              {t('resource_limits.mode_label')}:{' '}
+              {isHardCap
+                ? t('resource_limits.mode_os_hard_cap')
+                : t('resource_limits.mode_priority_and_watchdog')}
+            </span>
+          </div>
+        )}
       </div>
 
       <div className="flex items-start gap-2.5 p-3 rounded-2xl bg-pastel-blue/10 border border-pastel-blue/20 text-xs text-gray-600 dark:text-gray-300">

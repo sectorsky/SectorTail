@@ -5,14 +5,16 @@
  * JA: オンライン・オフラインプレイヤー一覧、ホワイトリスト、BANリスト、および所持品インベントリ閲覧を管理するサーバープレイヤー管理画面 (/servers/[id]/players)。
  */
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
 import AppLayout from '@/components/layout/AppLayout'
 import BackButton from '@/components/BackButton'
 import PlayerInventoryModal from '@/components/player/PlayerInventoryModal'
 import PlayerOfflineTab, { type OfflinePlayerSummary } from '@/components/player/PlayerOfflineTab'
+import PlayerOpsTab, { type OpEntry } from '@/components/player/PlayerOpsTab'
+import { PlayerBannedTab, PlayerWhitelistTab } from '@/components/player/PlayerWhitelistBanTabs'
 import { playerApi } from '@/lib/api'
-import { Users, ShieldBan, Star, UserX, Eye } from 'lucide-react'
+import { Users, ShieldBan, Star, UserX, Eye, Crown } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useI18n } from '@/contexts/I18nContext'
 import { useServerPageTitle } from '@/hooks/useServerPageTitle'
@@ -42,17 +44,22 @@ export default function PlayersPage() {
   const [online,      setOnline]      = useState<string[]>([])
   const [whitelist,   setWhitelist]   = useState<any[]>([])
   const [banned,      setBanned]      = useState<any[]>([])
+  const [ops,         setOps]         = useState<OpEntry[]>([])
   const [historyList, setHistoryList] = useState<OfflinePlayerSummary[]>([])
   const [selectedPlayer, setSelectedPlayer] = useState<string | null>(null)
-  const [tab,         setTab]         = useState<'online' | 'offline' | 'whitelist' | 'banned'>('online')
-  const [playerInput, setPlayerInput] = useState('')
+  const [tab,         setTab]         = useState<'online' | 'offline' | 'whitelist' | 'ops' | 'banned'>('online')
 
-  useEffect(() => {
+  const refreshLists = useCallback(() => {
     playerApi.online(serverId).then(r => setOnline(r.data.players)).catch(() => {})
     playerApi.whitelist(serverId).then(r => setWhitelist(r.data.whitelist)).catch(() => {})
     playerApi.banned(serverId).then(r => setBanned(r.data.banned)).catch(() => {})
+    playerApi.ops(serverId).then(r => setOps(Array.isArray(r.data.ops) ? r.data.ops : [])).catch(() => {})
     playerApi.history(serverId).then(r => setHistoryList(Array.isArray(r.data) ? r.data : [])).catch(() => {})
   }, [serverId])
+
+  useEffect(() => {
+    refreshLists()
+  }, [refreshLists])
 
   // EN: Execute player operation and display toast differentiating live vs offline application.
   // JA: プレイヤー操作を実行し、オンライン反映・オフライン反映・スキップに応じた適切なトーストを表示。
@@ -64,6 +71,7 @@ export default function PlayersPage() {
       else if (applied === 'offline_partial') toast(t('players.applied_offline_partial'), { icon: '⚠️' })
       else if (applied === 'skipped') toast(t('players.applied_skipped'), { icon: 'ℹ️' })
       else toast.success(msg)
+      refreshLists()
     }
     catch { toast.error(t('players.error')) }
   }
@@ -71,6 +79,7 @@ export default function PlayersPage() {
   // EN: Filter out currently active players using both backend flags and the live online list to avoid duplicate entries across Online and Offline tabs.
   // JA: オンラインタブとオフラインタブでプレイヤーが重複しないよう、履歴側フラグとライブオンライン一覧の双方で現在未接続のプレイヤーのみを抽出する。
   const onlineNameSet = new Set(online.map((name) => name.toLowerCase()))
+  const opNameSet = new Set(ops.map((entry) => (entry.name || '').toLowerCase()).filter(Boolean))
   const offlineList = historyList.filter(
     (p) => !p.is_online && !(p.name && onlineNameSet.has(p.name.toLowerCase())),
   )
@@ -79,6 +88,7 @@ export default function PlayersPage() {
     { key: 'online',    label: t('players.online'),      icon: Users,     count: online.length },
     { key: 'offline',   label: t('players.offline_tab'), icon: UserX,     count: offlineList.length },
     { key: 'whitelist', label: t('players.whitelist'),   icon: Star,      count: whitelist.length },
+    { key: 'ops',       label: t('players.ops'),         icon: Crown,     count: ops.length },
     { key: 'banned',    label: t('players.ban_list'),    icon: ShieldBan, count: banned.length },
   ] as const
 
@@ -136,6 +146,7 @@ export default function PlayersPage() {
                   {online.map(p => {
                     const matchedHist = historyList.find((h) => h.name === p)
                     const inspectId = matchedHist?.uuid || p
+                    const isOp = opNameSet.has(p.toLowerCase())
                     return (
                       <div
                         key={p}
@@ -178,10 +189,18 @@ export default function PlayersPage() {
                           {canOp && (
                             <button
                               type="button"
-                              onClick={() => act(() => playerApi.op(serverId, p), t('players.opped', { name: p }))}
-                              className="text-xs px-3 py-1.5 rounded-xl bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300 font-bold hover:bg-blue-200 dark:hover:bg-blue-900/60 shadow-sm whitespace-nowrap shrink-0 transition"
+                              onClick={() =>
+                                isOp
+                                  ? act(() => playerApi.deop(serverId, p), t('players.deopped', { name: p }))
+                                  : act(() => playerApi.op(serverId, p), t('players.opped', { name: p }))
+                              }
+                              className={`text-xs px-3 py-1.5 rounded-xl font-bold shadow-sm whitespace-nowrap shrink-0 transition ${
+                                isOp
+                                  ? 'bg-red-100 dark:bg-red-900/40 text-red-700 dark:text-red-300 hover:bg-red-200 dark:hover:bg-red-900/60'
+                                  : 'bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300 hover:bg-blue-200 dark:hover:bg-blue-900/60'
+                              }`}
                             >
-                              {t('players.op')}
+                              {isOp ? t('players.deop') : t('players.op')}
                             </button>
                           )}
                         </div>
@@ -200,73 +219,30 @@ export default function PlayersPage() {
             />
           )}
 
+          {tab === 'ops' && (
+            <PlayerOpsTab
+              ops={ops}
+              canOp={canOp}
+              onGrantOp={(name) => act(() => playerApi.op(serverId, name), t('players.opped', { name }))}
+              onRevokeOp={(name) => act(() => playerApi.deop(serverId, name), t('players.deopped', { name }))}
+            />
+          )}
+
           {tab === 'whitelist' && (
-            <div>
-              {/* EN: Whitelist controls rendered when user has whitelist permission. / JA: ホワイトリスト権限保持時のみ追加フォームを表示。 */}
-              {canWhitelist && (
-                <div className="flex flex-col sm:flex-row gap-2 mb-4">
-                  <input value={playerInput} onChange={e => setPlayerInput(e.target.value)}
-                    placeholder={t('players.player_placeholder')}
-                    className="flex-1 px-3 py-2.5 rounded-xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white font-semibold focus:outline-none min-w-0" />
-                  <button
-                    type="button"
-                    onClick={() => act(() => playerApi.whitelistAdd(serverId, playerInput), t('players.added'))}
-                    className="btn-puffy px-4! py-2.5! rounded-xl! text-gray-700! dark:text-white! font-bold text-sm whitespace-nowrap shrink-0"
-                  >
-                    {t('players.add')}
-                  </button>
-                </div>
-              )}
-              {whitelist.length === 0 ? (
-                <p className="text-center text-gray-400 dark:text-gray-500 py-6">{t('players.whitelist_empty')}</p>
-              ) : (
-                <div className="space-y-2">
-                  {whitelist.map((p: any) => (
-                    <div key={p.uuid || p.name} className="flex items-center justify-between gap-2 px-4 py-3 bg-pastel-blue/10 dark:bg-dream-surface rounded-xl border border-pastel-blue/25 dark:border-dream-border/50">
-                      <span className="font-bold text-gray-700 dark:text-white break-words min-w-0">{p.name}</span>
-                      {canWhitelist && (
-                        <button
-                          type="button"
-                          onClick={() => act(() => playerApi.whitelistRemove(serverId, p.name), t('players.removed_player'))}
-                          className="text-xs px-3 py-1.5 rounded-xl bg-red-100 dark:bg-red-900/40 text-red-700 dark:text-red-300 font-bold hover:bg-red-200 dark:hover:bg-red-900/60 whitespace-nowrap shrink-0 shadow-sm transition"
-                        >
-                          {t('players.remove')}
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
+            <PlayerWhitelistTab
+              whitelist={whitelist}
+              canWhitelist={canWhitelist}
+              onAdd={(name) => act(() => playerApi.whitelistAdd(serverId, name), t('players.added'))}
+              onRemove={(name) => act(() => playerApi.whitelistRemove(serverId, name), t('players.removed_player'))}
+            />
           )}
 
           {tab === 'banned' && (
-            <div>
-              {banned.length === 0 ? (
-                <p className="text-center text-gray-400 dark:text-gray-500 py-6">{t('players.ban_empty')}</p>
-              ) : (
-                <div className="space-y-2">
-                  {banned.map((p: any) => (
-                    <div key={p.uuid || p.name} className="flex items-center justify-between gap-2 px-4 py-3 bg-red-50 dark:bg-red-900/20 rounded-xl border border-red-200/60 dark:border-red-800/40">
-                      <div className="min-w-0 flex-1">
-                        <span className="font-bold text-gray-700 dark:text-white break-words">{p.name}</span>
-                        {p.reason && <p className="text-xs text-gray-400 dark:text-gray-300 break-words">{t('players.ban_reason', { reason: p.reason })}</p>}
-                      </div>
-                      {/* EN: Unban button rendered when user has ban permission. / JA: BAN権限保持時のみBAN解除ボタンを表示。 */}
-                      {canBan && (
-                        <button
-                          type="button"
-                          onClick={() => act(() => playerApi.unban(serverId, p.name), t('players.unbanned'))}
-                          className="text-xs px-3 py-1.5 rounded-xl bg-green-100 dark:bg-green-900/40 text-green-700 dark:text-green-300 font-bold hover:bg-green-200 dark:hover:bg-green-900/60 whitespace-nowrap shrink-0 shadow-sm transition"
-                        >
-                          {t('players.unban')}
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
+            <PlayerBannedTab
+              banned={banned}
+              canBan={canBan}
+              onUnban={(name) => act(() => playerApi.unban(serverId, name), t('players.unbanned'))}
+            />
           )}
         </div>
       </div>

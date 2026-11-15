@@ -23,6 +23,7 @@ class UploadResult:
     location: str
     verified: bool
     detail: str
+    file_id: str = ""
 
 
 @dataclass
@@ -128,6 +129,13 @@ class BaseStorageAdapter(ABC):
     @abstractmethod
     async def upload_temp_file(self, temp_path: str, directory: str) -> None:
         raise NotImplementedError
+
+    async def delete_file(self, file_id_or_path: str, remote_filename: str | None = None) -> bool:
+        """
+        EN: Delete an uploaded archive file from the remote destination when supported.
+        JA: 対応する保存先ストレージからアップロード済みのアーカイブファイルを削除する。
+        """
+        return False
 
     async def list_directory(self, path: str | None = None) -> BrowseResult:
         """

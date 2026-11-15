@@ -5,7 +5,7 @@
  * JA: 保守・管理タブ。サーバー種別・アプリケーション変更、メトリクス保持日数、アップグレード、複製、および危険ゾーンを扱う。
  */
 
-import { ArrowUpCircle, Copy, Database, Info, Layers, RotateCcw } from 'lucide-react'
+import { ArrowUpCircle, Copy, Database, Info, Layers, RotateCcw, Wrench } from 'lucide-react'
 import ServerCategoryAppSelector from '@/components/server/ServerCategoryAppSelector'
 import ServerDangerZoneCard from '@/components/server/settings/ServerDangerZoneCard'
 import ServerSettingsSectionDivider from '@/components/server/settings/ServerSettingsSectionDivider'
@@ -113,6 +113,33 @@ export default function ServerMaintenanceSettingsTab({
             <p className="text-xs text-gray-500 dark:text-gray-400">
               {t('server_settings.metrics_retention_hint')}
             </p>
+          </div>
+        </div>
+
+        {/* EN: Maintenance mode toggle gating scheduler execution rules configured with only_when_maintenance.
+            JA: スケジューラの「メンテナンス中のみ実行」条件と連動するサーバーメンテナンスモード切替カード。 */}
+        <div className="card-puffy p-6 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-1">
+              <h2 className="font-black text-gray-800 dark:text-white text-xl flex items-center gap-2">
+                <Wrench size={20} className="text-pastel-blue" /> {t('server_settings.maintenance_mode_title')}
+              </h2>
+              <p className="text-xs text-gray-500 dark:text-gray-400">
+                {t('server_settings.maintenance_mode_desc')}
+              </p>
+            </div>
+            <label className="inline-flex cursor-pointer items-center gap-2.5 select-none">
+              <input
+                type="checkbox"
+                checked={Boolean(form.maintenance_mode)}
+                onChange={(e) => onChangeForm({ maintenance_mode: e.target.checked })}
+                disabled={!canUpdateServer}
+                className="h-5 w-5 rounded-lg border-2 border-pastel-blue/50 accent-pastel-blue disabled:opacity-50"
+              />
+              <span className="text-sm font-bold text-gray-700 dark:text-gray-200">
+                {form.maintenance_mode ? t('server_settings.maintenance_mode_on') : t('server_settings.maintenance_mode_off')}
+              </span>
+            </label>
           </div>
         </div>
 

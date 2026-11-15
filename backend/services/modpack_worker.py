@@ -9,6 +9,7 @@ import os
 import shutil
 import tempfile
 import zipfile
+from types import SimpleNamespace
 
 import httpx
 from core.i18n_helper import _i18n_param
@@ -17,6 +18,7 @@ from models import MinecraftServer
 from sqlalchemy import select
 
 from services import alert_events as _alertevt
+from services.mod_destination import resolve_artifact_dir
 from services.path_safety import safe_join, validate_archive_members
 from services.task_manager import TaskManager
 
@@ -35,11 +37,8 @@ async def run_modpack_install(task_id: str, server_id: str, file_url: str, provi
 
             server_dir = server.directory
             st = (server.server_type or "").lower()
-            mods_dir = (
-                safe_join(server_dir, "mods")
-                if st in ("fabric", "forge", "neoforge")
-                else safe_join(server_dir, "plugins")
-            )
+            server_ref = SimpleNamespace(server_type=st, directory=server_dir)
+            mods_dir = resolve_artifact_dir(server_ref)
 
         with tempfile.TemporaryDirectory() as tmpdir:
             archive_path = os.path.join(tmpdir, "modpack.zip")
@@ -96,13 +95,19 @@ async def run_modpack_install(task_id: str, server_id: str, file_url: str, provi
                             if not target_rel_path:
                                 continue
 
-                            # Safe join to prevent traversal
-                            target_abs = safe_join(server_dir, target_rel_path)
-                            os.makedirs(os.path.dirname(target_abs), exist_ok=True)
-
+                            # EN: Route bare filenames via mod_destination while preserving explicit relative subpaths.
+                            # JA: 相対サブパス付きエントリはそのまま安全結合し、単独ファイル名の場合は配置先解決サービスで振り分ける。
+                            rel_norm = target_rel_path.replace("\\", "/")
                             dl_url = downloads[0]
                             resp = await client.get(dl_url)
                             resp.raise_for_status()
+
+                            if "/" in rel_norm:
+                                target_abs = safe_join(server_dir, target_rel_path)
+                            else:
+                                dest_dir = resolve_artifact_dir(server_ref, jar_path_or_bytes=resp.content)
+                                target_abs = safe_join(dest_dir, target_rel_path)
+                            os.makedirs(os.path.dirname(target_abs), exist_ok=True)
 
                             with open(target_abs, "wb") as f:
                                 f.write(resp.content)
@@ -170,9 +175,11 @@ async def run_modpack_install(task_id: str, server_id: str, file_url: str, provi
                                 fname = fdata.get("fileName")
 
                                 if dl_url and fname:
-                                    target_abs = safe_join(mods_dir, fname)
                                     dl = await client.get(dl_url)
                                     dl.raise_for_status()
+                                    dest_dir = resolve_artifact_dir(server_ref, jar_path_or_bytes=dl.content)
+                                    os.makedirs(dest_dir, exist_ok=True)
+                                    target_abs = safe_join(dest_dir, fname)
                                     with open(target_abs, "wb") as outf:
                                         outf.write(dl.content)
                                     success_count += 1

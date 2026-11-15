@@ -8,11 +8,13 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from typing import Any, Awaitable, Callable
+from typing import Any, Awaitable, Callable, Optional
 
 from .condition_eval import evaluate_conditions
+from .cron_utils import is_within_schedule_window
 from .normalize import normalize_profile_config
-from .runtime_resolver import build_runtime_state
+from .runtime_resolver import build_runtime_state, resolve_target_servers
+from .server_status_bridge import check_server_tag_filter
 from .state_tracker import SchedulerStateTracker
 
 logger = logging.getLogger(__name__)
@@ -28,7 +30,9 @@ _MANUAL_MIN_COOLDOWN_SECONDS = 60
 async def monitor_legacy_resource_profiles(
     is_running: Callable[[], bool],
     tracker: SchedulerStateTracker,
-    execute_profile: Callable[[str], Awaitable[None]],
+    execute_profile: Callable[[str], Awaitable[Any]],
+    *,
+    deps_provider: Optional[Callable[[], dict[str, Any]]] = None,
 ) -> None:
     """
     EN: Background loop evaluating resource profiles and condition-driven manual profiles.
@@ -37,21 +41,33 @@ async def monitor_legacy_resource_profiles(
     while is_running():
         try:
             from database import AsyncSessionLocal
-            from models import SchedulerProfile
+            from models import MinecraftServer, SchedulerProfile
             from sqlalchemy import select
+            from sqlalchemy.orm import selectinload
 
             async with AsyncSessionLocal() as db:
                 result = await db.execute(
                     select(SchedulerProfile).where(SchedulerProfile.is_enabled == True)  # noqa: E712
                 )
                 profiles = result.scalars().all()
+                srv_result = await db.execute(
+                    select(MinecraftServer).options(selectinload(MinecraftServer.tags))
+                )
+                all_servers = list(srv_result.scalars().all())
+                deps_snapshot = deps_provider() if deps_provider else {}
                 for profile in profiles:
                     if profile.trigger_type == "resource":
                         # 旧形式 (後方互換)
                         await _check_legacy_resource(profile, tracker, execute_profile)
                     elif profile.trigger_type == "composite":
-                        #  新形式の条件駆動 (manual) プロファイル
-                        await _check_manual_condition_profile(profile, tracker, execute_profile)
+                        # 新形式の条件駆動 (manual) プロファイル
+                        await _check_manual_condition_profile(
+                            profile,
+                            tracker,
+                            execute_profile,
+                            all_servers=all_servers,
+                            deps_snapshot=deps_snapshot,
+                        )
         except Exception as exc:  # noqa: BLE001
             logger.error("Resource/condition monitor error: %s", exc)
         await asyncio.sleep(_MONITOR_INTERVAL_SECONDS)
@@ -113,11 +129,14 @@ def _manual_cooldown_seconds(profile: Any, normalized: Any) -> int:
 async def _check_manual_condition_profile(
     profile: Any,
     tracker: SchedulerStateTracker,
-    execute_profile: Callable[[str], Awaitable[None]],
+    execute_profile: Callable[[str], Awaitable[Any]],
+    *,
+    all_servers: Optional[list[Any]] = None,
+    deps_snapshot: Optional[dict[str, Any]] = None,
 ) -> None:
     """
-    EN: Evaluate conditions for a manual trigger profile and dispatch execution if met.
-    JA: 手動トリガープロファイルの条件を評価し、満たされている場合に実行をディスパッチする。
+    EN: Evaluate conditions for a manual trigger profile across resolved targets and dispatch execution if met.
+    JA: ターゲット解決されたサーバー群に対して手動トリガープロファイルの条件・時間帯・依存関係を評価し実行する。
     """
     try:
         normalized = normalize_profile_config(profile.trigger_type, profile.trigger_config, profile.server_id)
@@ -134,15 +153,31 @@ async def _check_manual_condition_profile(
     if not children:
         return  # 条件未設定の「手動実行のみ」は自動発火させない
 
+    in_win, _ = is_within_schedule_window(schedule)
+    if not in_win:
+        return
+
     cooldown = _manual_cooldown_seconds(profile, normalized)
     if tracker.cooldown_active(profile.id, cooldown):
         return
 
-    # 対象サーバーごとに条件を評価し、いずれか 1 つでも成立すれば発火する。
+    if all_servers is not None:
+        servers_by_id = {s.id: s for s in all_servers}
+        resolved = resolve_target_servers(normalized.targets.to_dict(), profile.server_id, all_servers)
+        candidate_ids: list[str] = resolved or _manual_target_server_ids(profile, normalized)
+    else:
+        servers_by_id = {}
+        candidate_ids = _manual_target_server_ids(profile, normalized)
+
     fired = False
-    for server_id in _manual_target_server_ids(profile, normalized):
+    for server_id in candidate_ids:
+        server_obj = servers_by_id.get(server_id) if server_id else None
+        if server_obj is not None and check_server_tag_filter(normalized.execution, server_obj):
+            continue
         try:
             runtime = build_runtime_state(server_id or None)
+            runtime["dependencies"] = dict(deps_snapshot or {})
+            runtime["profile_id"] = profile.id
             reasons: list[str] = []
             ok = evaluate_conditions(conditions, runtime, tracker, reasons)
         except Exception as exc:  # noqa: BLE001

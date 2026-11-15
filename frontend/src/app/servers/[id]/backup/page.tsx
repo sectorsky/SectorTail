@@ -18,6 +18,7 @@ import { refreshNotificationsNow } from '@/lib/notificationStore'
 import BackupProfileModal from '@/components/backup/BackupProfileModal'
 import BackupHistoryList from '@/components/backup/BackupHistoryList'
 import RestoreModal from '@/components/backup/RestoreModal'
+import { BackupDeleteModal, DecryptDownloadModal } from '@/components/backup/BackupActionModals'
 import AppLayout from '@/components/layout/AppLayout'
 import { useI18n } from '@/contexts/I18nContext'
 import { useServerPageTitle } from '@/hooks/useServerPageTitle'
@@ -67,6 +68,9 @@ export default function BackupPage() {
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
   const [downloadingPath, setDownloadingPath] = useState<string | null>(null)
+  const [downloadTarget, setDownloadTarget] = useState<Backup | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<Backup | null>(null)
+  const [deleting, setDeleting] = useState(false)
 
   // ── プロファイル CRUD ────────────────────────────────
   const handleSaveProfile = async (data: any) => {
@@ -163,10 +167,10 @@ export default function BackupPage() {
     }
   }
 
-  const downloadBackup = async (backup: Backup) => {
+  const performDownload = async (backup: Backup, options: { decrypt?: boolean; password?: string } = {}) => {
     setDownloadingPath(backup.path)
     try {
-      const res = await backupApi.downloadStream(serverId, backup.path)
+      const res = await backupApi.downloadStream(serverId, backup.path, options)
       const blob = new Blob([res.data])
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
@@ -177,18 +181,48 @@ export default function BackupPage() {
       document.body.removeChild(link)
       URL.revokeObjectURL(url)
       toast.success(t('backup.download_started'))
+      setDownloadTarget(null)
     } catch (error: any) {
-      toast.error(extractErrorMessage(error, t('backup.download_error')))
+      let resolvedError = error
+      if (error?.response?.data instanceof Blob) {
+        try {
+          const text = await error.response.data.text()
+          const parsed = JSON.parse(text)
+          resolvedError = { ...error, response: { ...error.response, data: parsed } }
+        } catch {
+          /* ignore non-json blob */
+        }
+      }
+      toast.error(extractErrorMessage(resolvedError, t('backup.download_error'), t))
     } finally {
       setDownloadingPath(null)
     }
   }
 
-  const deleteBackup = async (path: string) => {
-    if (!confirm(t('backup.delete_confirm'))) return
-    await backupApi.delete(serverId, path)
-    toast.success(t('backup.delete_success'))
-    load(false)
+  const downloadBackup = (backup: Backup) => {
+    if (backup.is_encrypted) {
+      setDownloadTarget(backup)
+      return
+    }
+    void performDownload(backup)
+  }
+
+  const deleteBackup = (backup: Backup) => {
+    setDeleteTarget(backup)
+  }
+
+  const confirmDeleteBackup = async (backup: Backup, deleteRemote: boolean) => {
+    setDeleting(true)
+    try {
+      await backupApi.delete(serverId, backup.path, deleteRemote)
+      toast.success(t('backup.delete_success'))
+      setDeleteTarget(null)
+      load(false)
+    } catch (error: any) {
+      toast.error(extractErrorMessage(error, t('common.error'), t))
+    } finally {
+      setDeleting(false)
+    }
   }
 
   // ── 履歴フィルタ ─────────────────────────────────────
@@ -313,6 +347,22 @@ export default function BackupPage() {
       <AnimatePresence>
         {showModal && <BackupProfileModal serverId={serverId} profile={editProfile} onSave={handleSaveProfile} onClose={() => setShowModal(false)} />}
         {restoreTarget && <RestoreModal serverId={serverId} backup={restoreTarget} onRestore={handleRestore} onClose={() => setRestoreTarget(null)} />}
+        {downloadTarget && (
+          <DecryptDownloadModal
+            backup={downloadTarget}
+            downloading={downloadingPath === downloadTarget.path}
+            onDownload={performDownload}
+            onClose={() => setDownloadTarget(null)}
+          />
+        )}
+        {deleteTarget && (
+          <BackupDeleteModal
+            backup={deleteTarget}
+            deleting={deleting}
+            onConfirm={confirmDeleteBackup}
+            onClose={() => setDeleteTarget(null)}
+          />
+        )}
       </AnimatePresence>
     </AppLayout>
   )

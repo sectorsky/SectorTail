@@ -14,12 +14,14 @@ from datetime import datetime, timedelta, timezone
 from typing import Annotated, List, Optional
 
 from core.dependencies import DbSession, ReauthDep
-from core.security import require_permission
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from models import AlertIncident, AlertIncidentEntry, AlertRule, AuditLog, MinecraftServer, User
+from core.security import require_permission, require_reauth
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
+from models import AlertIncident, AlertIncidentEntry, AlertRule, AuditLog, MinecraftServer, Notification, User
 from schemas import (
+    AlertActionApproveRequest,
     AlertActionExecuteRequest,
     AlertCapabilitiesOut,
+    AlertChannelTestRequest,
     AlertIncidentDetailOut,
     AlertIncidentEntryOut,
     AlertIncidentOut,
@@ -547,7 +549,7 @@ async def execute_incident_action(
         (
             await db.execute(
                 select(AuditLog)
-                .where(AuditLog.action == AuditAction.ALERT_ACTION_EXECUTE)
+                .where(AuditLog.action.in_((AuditAction.ALERT_ACTION_EXECUTE, AuditAction.ALERT_ACTION_APPROVE)))
                 .where(AuditLog.target == server.name)
                 .where(AuditLog.timestamp >= cutoff)
                 .limit(1)
@@ -586,3 +588,227 @@ async def execute_incident_action(
     )
     await db.commit()
     return {"message": "i18n:alerts.action_executed", "result": result}
+
+
+def _map_proposal_to_action(raw: Optional[str]) -> Optional[str]:
+    """
+    EN: Map proposal type or explicit action keyword to executable remediation action name.
+    JA: 自動対応の提案種別または明示アクション名を実効アクション名へ正規化する。
+    """
+    if not raw:
+        return None
+    mapping = {
+        "backup_proposal": "backup",
+        "restart_proposal": "restart",
+        "backup": "backup",
+        "restart": "restart",
+        "warning": "warning",
+    }
+    return mapping.get(raw)
+
+
+async def _resolve_incident_proposal_action(
+    db: AsyncSession,
+    inc: AlertIncident,
+    requested: Optional[str],
+) -> Optional[str]:
+    """
+    EN: Determine the proposed executable action from request override, incident timeline, or rule config.
+    JA: リクエスト指定、インシデント履歴、またはルール設定から承認対象のアクション種別を特定する。
+    """
+    mapped = _map_proposal_to_action(requested)
+    if mapped:
+        return mapped
+    entries = (
+        (
+            await db.execute(
+                select(AlertIncidentEntry)
+                .where(AlertIncidentEntry.incident_id == inc.id)
+                .where(AlertIncidentEntry.entry_type == "action")
+                .order_by(AlertIncidentEntry.created_at.desc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    for entry in entries:
+        detail = _parse_json_dict(entry.detail, {})
+        candidate = _map_proposal_to_action(detail.get("proposal_action") or detail.get("action"))
+        if candidate in ("backup", "restart"):
+            return candidate
+    if inc.rule_id:
+        rule = (await db.execute(select(AlertRule).where(AlertRule.id == inc.rule_id))).scalars().first()
+        if rule is not None:
+            cfg = _parse_json_dict(rule.action_config, {})
+            candidate = _map_proposal_to_action(cfg.get("action"))
+            if candidate in ("backup", "restart"):
+                return candidate
+    return None
+
+
+async def _mark_proposal_notifications(
+    db: AsyncSession,
+    incident_id: str,
+    decision: str,
+    action: Optional[str],
+) -> None:
+    """
+    EN: Persist proposal decision inside matching Web notifications so UI state survives page reloads.
+    JA: ページ再読込後も提案の承認・却下状態を維持できるよう、対応する Web 通知の detail に結果を反映する。
+    """
+    notifs = (
+        (
+            await db.execute(
+                select(Notification).where(Notification.type == "alert").order_by(Notification.created_at.desc()).limit(100)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    for n in notifs:
+        detail = _parse_json_dict(n.detail, {})
+        if detail.get("incident_id") != incident_id:
+            continue
+        detail["decision"] = decision
+        if action:
+            detail["resolved_action"] = action
+        n.detail = json.dumps(detail, ensure_ascii=False)[:2000]
+
+
+@router.post("/incidents/{incident_id}/approve")
+async def approve_incident_action(
+    *,
+    incident_id: str,
+    body: AlertActionApproveRequest,
+    request: Request,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_permission("alert.action.approve"))],
+    x_reauth_token: Annotated[Optional[str], Header(alias="X-Reauth-Token")] = None,
+):
+    """
+    EN: Approve (with step-up reauth) and run or reject a proposed alert remediation action.
+    JA: アラートの自動対応提案を（再認証付きで）承認実行、または却下する。
+    """
+    inc = (await db.execute(select(AlertIncident).where(AlertIncident.id == incident_id))).scalars().first()
+    if inc is None:
+        raise HTTPException(404, detail="i18n:alerts.incident_not_found")
+    if inc.server_id is None:
+        raise HTTPException(422, detail="i18n:alerts.invalid_action?value=no_server")
+    if not await _check_scope(db, current_user, inc.server_id):
+        raise HTTPException(403, detail="i18n:api.servers.forbidden_scope?key=alert.action.approve")
+    if getattr(current_user, "role", "user") != "admin":
+        ok = await perms.user_has_server_permission(db, current_user, "alert.action.approve", inc.server_id)
+        if not ok:
+            raise HTTPException(403, detail="i18n:api.servers.forbidden_scope?key=alert.action.approve")
+
+    actor = getattr(current_user, "username", "")
+    target_action = await _resolve_incident_proposal_action(db, inc, body.action)
+
+    if body.decision == "reject":
+        db.add(
+            AlertIncidentEntry(
+                incident_id=inc.id,
+                entry_type="action",
+                actor=actor,
+                detail=json.dumps(
+                    {"action": target_action or "proposal", "decision": "rejected", "result": "rejected"},
+                    ensure_ascii=False,
+                )[:2000],
+            )
+        )
+        await _mark_proposal_notifications(db, inc.id, "rejected", target_action)
+        audit_service.record(
+            db,
+            AuditAction.ALERT_ACTION_REJECT,
+            actor=current_user,
+            target=inc.id,
+            detail={"incident_id": inc.id, "action": target_action or "proposal"},
+            request=request,
+        )
+        await db.commit()
+        return {"decision": "rejected", "message": "i18n:alerts.proposal_rejected"}
+
+    # EN: Require step-up re-authentication when approving remediation execution.
+    # JA: 自動対応の承認・実行にはステップアップ再認証を必須とする。
+    await require_reauth(current_user=current_user, x_reauth_token=x_reauth_token)
+
+    if target_action not in EXECUTABLE_ACTIONS:
+        raise HTTPException(422, detail=f"i18n:alerts.invalid_action?value={body.action or 'unknown'}")
+
+    server = (await db.execute(select(MinecraftServer).where(MinecraftServer.id == inc.server_id))).scalars().first()
+    if server is None:
+        raise HTTPException(404, detail="i18n:api.servers.not_found")
+
+    cutoff = datetime.now(timezone.utc) - timedelta(seconds=EXECUTE_COOLDOWN_SECONDS)
+    recent = (
+        (
+            await db.execute(
+                select(AuditLog)
+                .where(AuditLog.action.in_((AuditAction.ALERT_ACTION_EXECUTE, AuditAction.ALERT_ACTION_APPROVE)))
+                .where(AuditLog.target == server.name)
+                .where(AuditLog.timestamp >= cutoff)
+                .limit(1)
+            )
+        )
+        .scalars()
+        .first()
+    )
+    if recent is not None:
+        raise HTTPException(
+            429,
+            detail=f"i18n:alerts.execute_cooldown?seconds={EXECUTE_COOLDOWN_SECONDS}",
+        )
+
+    result = await alert_service.execute_approved_action(inc, server, target_action, actor)
+    db.add(
+        AlertIncidentEntry(
+            incident_id=inc.id,
+            entry_type="action",
+            actor=actor,
+            detail=json.dumps(
+                {"action": target_action, "decision": "approved", "result": result},
+                ensure_ascii=False,
+            )[:2000],
+        )
+    )
+    await _mark_proposal_notifications(db, inc.id, "approved", target_action)
+    audit_service.record(
+        db,
+        AuditAction.ALERT_ACTION_APPROVE,
+        actor=current_user,
+        target=server.name,
+        detail={"incident_id": inc.id, "action": target_action, "result": result},
+        request=request,
+    )
+    await db.commit()
+    return {
+        "decision": "approved",
+        "action": target_action,
+        "result": result,
+        "message": "i18n:alerts.proposal_approved",
+    }
+
+
+@router.post("/channels/test")
+async def test_alert_channel(
+    *,
+    body: AlertChannelTestRequest,
+    request: Request,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_permission("menu.settings.write"))],
+):
+    """
+    EN: Dispatch a test alert notification to SMTP email or generic webhook channel.
+    JA: SMTP メールまたは汎用 Webhook 通知チャネルへテストアラートを送信する。
+    """
+    status_str = await alert_notify.send_test_channel(body.channel)
+    audit_service.record(
+        db,
+        AuditAction.ALERT_CHANNEL_TEST,
+        actor=current_user,
+        target=body.channel,
+        detail={"channel": body.channel, "status": status_str},
+        request=request,
+    )
+    await db.commit()
+    return {"ok": status_str == "ok", "status": status_str, "channel": body.channel}

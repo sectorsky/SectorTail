@@ -12,7 +12,12 @@ from typing import Any, Dict, List, Optional
 from zoneinfo import ZoneInfo
 
 from services.i18n_helper import translate
-from services.metrics_analysis import aggregate_field, compute_data_quality, compute_uptime
+from services.metrics_analysis import (
+    AGGREGATED_FIELDS,
+    aggregate_field,
+    compute_data_quality,
+    compute_uptime,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -102,7 +107,7 @@ def collect_report_data(
     JA: テレメトリサンプル列からレポート用の集計サマリーデータを純粋関数として構築する。
     """
     since, until = report_window(kind, now)
-    aggs = {f: aggregate_field(samples, f) for f in _TREND_METRICS}
+    aggs = {f: aggregate_field(samples, f) for f in AGGREGATED_FIELDS}
     quality = compute_data_quality(samples)
     uptime = compute_uptime(samples, since, until, interval_seconds)
 

@@ -5,6 +5,7 @@
 
 import { useState, useCallback } from 'react'
 import { fileApi } from '@/lib/api'
+import { extractErrorMessage } from '@/lib/utils'
 import toast from 'react-hot-toast'
 
 export interface ClipboardState {
@@ -14,7 +15,7 @@ export interface ClipboardState {
 
 export function useFileOperations(
   serverId: string,
-  t: (key: string) => string,
+  t: (key: string, params?: Record<string, string | number>) => string,
   refresh: () => void,
   clearSelection: () => void
 ) {
@@ -125,8 +126,8 @@ export function useFileOperations(
       await fileApi.extract(serverId, path)
       toast.success(t('files.extract_success'), { id: tid })
       refresh()
-    } catch {
-      toast.error(t('files.extract_error'), { id: tid })
+    } catch (err) {
+      toast.error(extractErrorMessage(err, t('files.extract_error'), t), { id: tid })
     }
   }
 

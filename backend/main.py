@@ -184,6 +184,7 @@ async def lifespan(app: FastAPI):
 
     discord_service = DiscordService()
     app.state.discord = discord_service
+    discord_boot_task = asyncio.create_task(discord_service.auto_start_bots_on_boot())
 
     try:
         from services.sftp_service import SFTPService
@@ -193,33 +194,43 @@ async def lifespan(app: FastAPI):
 
         async def _sftp_auth(username: str, password: str):
             """
-            EN: Authenticate SFTP username and password against active database users.
-            JA: アクティブなデータベースユーザーに対して SFTP ユーザー名とパスワードを認証する。
+            EN: Authenticate SFTP username, password, and per-server file scopes for active users.
+            JA: アクティブユーザーの SFTP 資格情報およびサーバー単位のファイルスコープを認証・解決する。
             """
             from core.security import verify_password
             from database import AsyncSessionLocal
             from models import User
+            from services.sftp_service import build_sftp_server_scopes
             from sqlalchemy import select
 
             async with AsyncSessionLocal() as db:
                 result = await db.execute(select(User).where(User.username == username, User.is_active))
                 user = result.scalar_one_or_none()
-                if user and verify_password(password, user.hashed_password):
-                    return {
-                        "is_admin": user.role == "admin",
-                        "mfa_required": bool(user.mfa_enabled and user.mfa_secret),
-                        "language": user.language_preference or "",
-                    }
-            return None
+                if not user or not verify_password(password, user.hashed_password):
+                    return None
+                is_admin = user.role == "admin"
+                server_scopes = []
+                if not is_admin:
+                    server_scopes = await build_sftp_server_scopes(db, user, settings.SERVERS_DIR)
+                    if not server_scopes:
+                        return None
+                return {
+                    "is_admin": is_admin,
+                    "mfa_required": bool(user.mfa_enabled and user.mfa_secret),
+                    "language": user.language_preference or "",
+                    "server_scopes": server_scopes,
+                }
 
         async def _sftp_mfa(username: str, code: str) -> bool:
             """
-            EN: Verify SFTP TOTP second-factor authentication code.
-            JA: SFTP 向けの TOTP 二要素認証コードを検証する。
+            EN: Verify SFTP second-factor TOTP or one-time recovery code against the user record.
+            JA: SFTP の二要素認証として TOTP またはワンタイムリカバリーコードを検証する。
             """
             from database import AsyncSessionLocal
             from models import User
-            from services import mfa_service
+            from services import audit_service, mfa_service
+            from services import security_notification_service as secnotify
+            from services.audit_service import AuditAction
             from sqlalchemy import select
 
             async with AsyncSessionLocal() as db:
@@ -227,7 +238,25 @@ async def lifespan(app: FastAPI):
                 user = result.scalar_one_or_none()
                 if not user or not user.mfa_enabled or not user.mfa_secret:
                     return False
-                return bool(mfa_service.verify_totp(user.mfa_secret, code))
+                if mfa_service.verify_totp(user.mfa_secret, code):
+                    return True
+                ok, updated_json = mfa_service.verify_and_consume_recovery_code(
+                    getattr(user, "mfa_recovery_codes_json", "[]") or "[]",
+                    code,
+                )
+                if not ok:
+                    return False
+                user.mfa_recovery_codes_json = updated_json
+                audit_service.record(
+                    db,
+                    AuditAction.MFA_RECOVERY_USED,
+                    actor=user,
+                    target=user.username,
+                    detail={"channel": "sftp", "remaining": mfa_service.count_remaining_recovery_codes(updated_json)},
+                )
+                await db.commit()
+                await secnotify.notify_mfa_recovery_used(db, user, channel="sftp")
+                return True
 
         asyncio.create_task(sftp.start(_sftp_auth, _sftp_mfa))
     except Exception as e:  # noqa: BLE001
@@ -261,9 +290,17 @@ async def lifespan(app: FastAPI):
     metrics_retention_task.cancel()
     metrics_rollup_task.cancel()
     import_gc_task.cancel()
+    discord_boot_task.cancel()
     if hasattr(app.state, "boot_auto_start_task") and not app.state.boot_auto_start_task.done():
         app.state.boot_auto_start_task.cancel()
-    for _task in (grant_expiry_task, download_ticket_task, metrics_retention_task, metrics_rollup_task, import_gc_task):
+    for _task in (
+        grant_expiry_task,
+        download_ticket_task,
+        metrics_retention_task,
+        metrics_rollup_task,
+        import_gc_task,
+        discord_boot_task,
+    ):
         try:
             await _task
         except asyncio.CancelledError:

@@ -171,26 +171,13 @@ async def _send_webhook(
         return None, None, f"error:{exc}"
 
 
-# ---------------------------------------------------------------------------
-# Bot 送信 (services.discord_service.DiscordService を再利用)
-# ---------------------------------------------------------------------------
-async def _send_via_bot(
-    ctx: TaskExecContext,
-    token: str,
-    channel_id: str,
-    payload: dict[str, Any],
-) -> tuple[bool, str]:
+def _build_discord_embeds(payload: dict[str, Any]) -> list[Any]:
     """
-    EN: Ephemerally start a Discord bot client to send a message to the target channel.
-    JA: 指定チャンネルへメッセージを送信するために一時的なDiscord Botクライアントを起動して送信する。
+    EN: Convert normalized Discord embed dictionaries into discord.Embed objects for bot client transmission.
+    JA: 正規化済み Embed 辞書配列を Bot クライアント送信用の discord.Embed オブジェクト群へ変換する。
     """
-    try:
-        import discord
-        from discord import Embed
-    except ImportError:
-        return False, "discord_lib_unavailable"
+    from discord import Embed
 
-    content = payload.get("content") or None
     embeds_raw = payload.get("embeds") or []
     embeds: list[Any] = []
     for e in embeds_raw if isinstance(embeds_raw, list) else []:
@@ -216,6 +203,62 @@ async def _send_via_bot(
         if isinstance(e.get("image"), dict):
             eb.set_image(url=str(e["image"].get("url") or ""))
         embeds.append(eb)
+    return embeds
+
+
+# ---------------------------------------------------------------------------
+# Bot 送信 (services.discord_service.DiscordService を再利用)
+# ---------------------------------------------------------------------------
+async def _send_via_bot(
+    ctx: TaskExecContext,
+    token: str,
+    channel_id: str,
+    payload: dict[str, Any],
+) -> tuple[bool, str]:
+    """
+    EN: Send a message using an active managed DiscordService bot when running, otherwise fall back to an ephemeral client.
+    JA: 稼働中の DiscordService 管理 Bot が存在する場合はそれを再利用して送信し、未稼働時のみ一時クライアントを起動する。
+    """
+    try:
+        import discord
+    except ImportError:
+        return False, "discord_lib_unavailable"
+
+    content = payload.get("content") or None
+    embeds = _build_discord_embeds(payload)
+
+    target_server_id = (
+        getattr(ctx.default_server, "id", None)
+        or (ctx.params.get("server_id") if isinstance(ctx.params, dict) else None)
+    )
+    if target_server_id:
+        try:
+            from services.discord_service import get_discord_service
+
+            svc = get_discord_service()
+            running_bot = svc.bots.get(str(target_server_id))
+            is_closed = bool(running_bot.is_closed()) if running_bot and hasattr(running_bot, "is_closed") else False
+            if running_bot is not None and not is_closed:
+                try:
+                    ch_id_int = int(channel_id)
+                except Exception:  # noqa: BLE001
+                    return False, "channel_id_invalid"
+                ch = running_bot.get_channel(ch_id_int)
+                if ch is None and hasattr(running_bot, "fetch_channel"):
+                    ch = await running_bot.fetch_channel(ch_id_int)
+                if ch is not None:
+                    kwargs: dict[str, Any] = {}
+                    if content:
+                        kwargs["content"] = content
+                    if embeds:
+                        if len(embeds) == 1:
+                            kwargs["embed"] = embeds[0]
+                        else:
+                            kwargs["embeds"] = embeds
+                    await ch.send(**{k: v for k, v in kwargs.items() if v is not None})
+                    return True, "sent_via_managed_bot"
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("Managed Discord bot reuse failed; falling back to ephemeral client: %s", exc)
 
     intents = discord.Intents.default()
     client = discord.Client(intents=intents)

@@ -170,6 +170,8 @@ async def _serialize_group(db: AsyncSession, group: Usergroup) -> dict:
                     "expires_at": g.expires_at,
                     "reason": g.reason or "",
                     "is_active": perms._is_grant_active(g),
+                    "is_expired": bool(getattr(g, "is_expired", False)),
+                    "expired_at": getattr(g, "expired_at", None),
                     "created_at": g.created_at,
                     "updated_at": g.updated_at,
                 }
@@ -578,5 +580,10 @@ async def upsert_group_grant(
         grant.effect = effect
         grant.expires_at = expires_at
         grant.reason = reason or ""
+        # EN: Clear soft-expiration fields on re-grant so the refreshed permission activates.
+        # JA: 再付与時に論理失効フラグおよび失効時刻を初期化して再度有効化する。
+        grant.is_expired = False
+        grant.expired_at = None
+        grant.notified_expiry_at = None
     await db.flush()
     return grant

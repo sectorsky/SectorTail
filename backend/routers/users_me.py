@@ -6,13 +6,13 @@ JA: 言語設定、パスワード変更、および個人データエクスポ�
 import re
 from typing import Optional
 
-from core.dependencies import CurrentUser, DbSession
-from core.security import hash_password, verify_password
+from core.dependencies import CurrentUser, DbSession, OauthToken
+from core.security import decode_access_token, hash_password, verify_password
 from fastapi import APIRouter, HTTPException, Request
-from models import AuditLog, User
+from models import User
 from schemas import PasswordChangeSelf, RoleBrief, UserOut
+from services import audit_service, mfa_service, session_registry
 from services import permission_service as perms
-from services import session_service as sessions
 from services import user_service as us
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -47,9 +47,12 @@ async def _get_user_or_404(db: AsyncSession, user_id: str) -> User:
     return user
 
 
-def _audit(db: AsyncSession, actor: User, action: str, target: str, request: Optional[Request]):
-    ip = request.client.host if request and request.client else ""
-    db.add(AuditLog(user_id=actor.id, action=action, target=target, ip_address=ip))
+def _audit(db: AsyncSession, actor: User, action: str, target: str, request: Optional[Request], detail=None):
+    """
+    EN: Record self-service profile operation to the centralized audit service.
+    JA: 自己プロファイル操作イベントを一元監査ログサービスへ記録する。
+    """
+    audit_service.record(db, action, actor=actor, target=target, detail=detail, request=request)
 
 
 me_router = APIRouter()
@@ -105,6 +108,11 @@ async def update_my_language(
         "is_active": me.is_active,
         "language_preference": me.language_preference or "",
         "permission_level": me.permission_level,
+        "mfa_enabled": bool(getattr(me, "mfa_enabled", False)),
+        "mfa_policy": getattr(me, "mfa_policy", "") or "optional",
+        "mfa_recovery_codes_remaining": mfa_service.count_remaining_recovery_codes(
+            getattr(me, "mfa_recovery_codes_json", "[]") or "[]"
+        ),
         "created_at": me.created_at,
         "updated_at": me.updated_at,
         "last_login": me.last_login,
@@ -145,12 +153,13 @@ async def change_my_password(
     *,
     payload: PasswordChangeSelf,
     request: Request,
+    token: OauthToken,
     db: DbSession,
     current_user: CurrentUser,
 ):
     """
-    EN: Change authenticated user's own password and revoke active sessions.
-    JA: ログイン中ユーザー自身のパスワードを変更し、既存のアクティブセッションを失効させる。
+    EN: Change authenticated user's own password and revoke other active device sessions.
+    JA: ログイン中ユーザー自身のパスワードを変更し、現在セッション以外の他端末セッションを失効させる。
     """
     me = await _get_self(db, current_user.id)
     if not verify_password(payload.current_password, me.hashed_password):
@@ -158,10 +167,22 @@ async def change_my_password(
     if key := us.validate_password_strength(payload.new_password):
         raise _err(400, key)
     me.hashed_password = hash_password(payload.new_password)
-    await sessions.invalidate_user_sessions(db, me)
-    _audit(db, me, "user.password_change", me.username, request)
+    current_jti = ""
+    try:
+        current_jti = decode_access_token(token).get("jti", "")
+    except Exception:  # noqa: BLE001
+        current_jti = ""
+    revoked = await session_registry.revoke_other_sessions(db, me, current_jti)
+    _audit(
+        db,
+        me,
+        audit_service.AuditAction.USER_PASSWORD_CHANGE,
+        me.username,
+        request,
+        {"revoked_others": revoked},
+    )
     await db.commit()
-    return {"message": "ok"}
+    return {"message": "ok", "revoked_others": revoked}
 
 
 @me_router.get("/me/data-export")

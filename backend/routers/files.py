@@ -16,8 +16,9 @@ from core.security import authenticate_token
 from fastapi import APIRouter, BackgroundTasks, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse
 from models import MinecraftServer
-from services import download_ticket_service, file_service
+from services import audit_service, download_ticket_service, file_service, sevenzip
 from services import permission_service as perms
+from services.audit_service import AuditAction
 from services.notification_service import NotificationService
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -153,6 +154,15 @@ async def write_file(
     encoding = str(body.get("encoding") or "utf-8")
     try:
         await file_service.write_file(base, body["path"], body["content"], encoding=encoding)
+        audit_service.record(
+            db,
+            AuditAction.FILE_WRITE,
+            actor=current_user,
+            target=str(body.get("path", "")),
+            detail={"encoding": encoding},
+            server_id=None if server_id == "global" else server_id,
+        )
+        await db.commit()
         return {"message": "i18n:api.files.saved"}
     except ValueError:
         raise HTTPException(400, detail=f"i18n:api.files.unsupported_encoding?encoding={encoding}") from None
@@ -184,6 +194,14 @@ async def delete_file(
         title="i18n:files.notif_delete_title",
         message=f"i18n:files.notif_deleted?path={path}",
     )
+    audit_service.record(
+        db,
+        AuditAction.FILE_DELETE,
+        actor=current_user,
+        target=str(path),
+        server_id=None if server_id == "global" else server_id,
+    )
+    await db.commit()
     return {"success": True}
 
 
@@ -361,6 +379,15 @@ async def rename_file(
     ok = await file_service.rename_path(base, body["old_path"], body["new_name"])
     if not ok:
         raise HTTPException(400, detail="i18n:files.rename_failed")
+    audit_service.record(
+        db,
+        AuditAction.FILE_RENAME,
+        actor=current_user,
+        target=str(body["old_path"]),
+        detail={"new_name": str(body["new_name"])},
+        server_id=None if server_id == "global" else server_id,
+    )
+    await db.commit()
     return {"success": True}
 
 
@@ -388,6 +415,15 @@ async def compress_files(
         title="i18n:files.notif_archive_title",
         message=f"i18n:files.notif_archive_created?name={body['dest_name']}",
     )
+    audit_service.record(
+        db,
+        AuditAction.FILE_COMPRESS,
+        actor=current_user,
+        target=str(body["dest_name"]),
+        detail={"count": len(body.get("paths") or [])},
+        server_id=None if server_id == "global" else server_id,
+    )
+    await db.commit()
     return {"success": True}
 
 
@@ -405,7 +441,10 @@ async def extract_file(
     """
     await _check_file_perm(db, current_user, server_id, "server.file.write")
     base = await _get_server_dir(server_id, db)
-    ok = await file_service.extract_archive(base, body["path"])
+    try:
+        ok = await file_service.extract_archive(base, body["path"])
+    except (sevenzip.RarExtractorUnavailable, sevenzip.SevenZipUnavailable) as exc:
+        raise HTTPException(422, detail=str(exc) or "i18n:files.rar_extractor_unavailable") from exc
     if not ok:
         raise HTTPException(400, detail="i18n:files.extract_error")
     await _emit_file_notification(
@@ -415,6 +454,14 @@ async def extract_file(
         title="i18n:files.notif_extract_title",
         message=f"i18n:files.notif_extracted?path={body['path']}",
     )
+    audit_service.record(
+        db,
+        AuditAction.FILE_EXTRACT,
+        actor=current_user,
+        target=str(body["path"]),
+        server_id=None if server_id == "global" else server_id,
+    )
+    await db.commit()
     return {"success": True}
 
 
@@ -432,8 +479,18 @@ async def batch_delete(
     """
     await _check_file_perm(db, current_user, server_id, "server.file.delete")
     base = await _get_server_dir(server_id, db)
-    for p in body.get("paths", []):
+    paths = body.get("paths", [])
+    for p in paths:
         await file_service.delete_path(base, p)
+    audit_service.record(
+        db,
+        AuditAction.FILE_BATCH_DELETE,
+        actor=current_user,
+        target=f"{len(paths)} items",
+        detail={"paths": [str(p) for p in paths[:20]]},
+        server_id=None if server_id == "global" else server_id,
+    )
+    await db.commit()
     return {"success": True}
 
 

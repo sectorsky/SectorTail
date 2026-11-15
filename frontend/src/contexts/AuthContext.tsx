@@ -48,6 +48,11 @@ export interface AuthUser {
    */
   mfa_setup_dismissed?: boolean
   /**
+   * EN: Remaining count of unused one-time MFA recovery codes.
+   * JA: 未使用の MFA ワンタイムリカバリーコード残数。
+   */
+  mfa_recovery_codes_remaining?: number
+  /**
    * EN: Indicates whether the initial default administrator password is still in use.
    * JA: 初期管理者パスワードがそのまま使用されているかを示す警告フラグ。
    */
@@ -81,10 +86,14 @@ interface AuthContextType {
   token: string | null
   login: (username: string, password: string) => Promise<void>
   /**
-   * EN: Complete second-factor authentication with intermediate MFA token and TOTP code.
-   * JA: 中間MFAトークンとTOTPコードを用いて2段階認証ログインを完了する。
+   * EN: Complete second-factor authentication with intermediate MFA token and TOTP or recovery code.
+   * JA: 中間MFAトークンとTOTPまたはリカバリーコードを用いて2段階認証ログインを完了する。
    */
-  loginWithMfa: (mfaToken: string, code: string) => Promise<void>
+  loginWithMfa: (
+    mfaToken: string,
+    code: string,
+    options?: { deferSetUser?: boolean },
+  ) => Promise<{ access_token: string; recovery_codes?: string[] }>
   logout: () => void
   isLoading: boolean
   refreshUser: () => Promise<void>
@@ -166,14 +175,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(meRes.data as AuthUser)
   }
 
-  //  ログイン第 2 段階: mfa_token + TOTP コードでログインを完了する。
-  const loginWithMfa = async (mfaToken: string, code: string) => {
+  // EN: Step-2 login completion accepting either TOTP or backup recovery code.
+  // JA: 中間 mfa_token と TOTP またはリカバリーコードでログイン第 2 段階を完了する。
+  const loginWithMfa = async (
+    mfaToken: string,
+    code: string,
+    options?: { deferSetUser?: boolean },
+  ): Promise<{ access_token: string; recovery_codes?: string[] }> => {
     const res = await authApi.mfaVerify(mfaToken, code)
-    const { access_token } = res.data
+    const { access_token, recovery_codes } = res.data
     setAuthCookie(access_token)
     setToken(access_token)
-    const meRes = await authApi.me()
-    setUser(meRes.data as AuthUser)
+    const hasIssuedCodes = Array.isArray(recovery_codes) && recovery_codes.length > 0
+    if (!(options?.deferSetUser && hasIssuedCodes)) {
+      const meRes = await authApi.me()
+      setUser(meRes.data as AuthUser)
+    }
+    return { access_token, recovery_codes }
   }
 
   const logout = () => {

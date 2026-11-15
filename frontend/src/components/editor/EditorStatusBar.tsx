@@ -8,6 +8,16 @@
 import { useI18n } from '@/contexts/I18nContext'
 import { getLineCount, getWordCount, getCharCount, detectLineEnding } from '@/lib/editorUtils'
 
+const SUPPORTED_ENCODINGS = [
+  { value: 'utf-8', label: 'UTF-8' },
+  { value: 'utf-8-sig', label: 'UTF-8 (BOM)' },
+  { value: 'shift_jis', label: 'Shift_JIS' },
+  { value: 'cp932', label: 'CP932 (Windows-31J)' },
+  { value: 'euc_jp', label: 'EUC-JP' },
+  { value: 'iso2022_jp', label: 'ISO-2022-JP' },
+  { value: 'latin_1', label: 'Latin-1' },
+] as const
+
 /**
  * EN: Props for EditorStatusBar component.
  * JA: EditorStatusBar コンポーネントのプロパティ定義。
@@ -17,18 +27,26 @@ interface Props {
   isAutoSave: boolean
   isDirty: boolean
   isSaving: boolean
+  encoding?: string
   /**
-   * EN: Callback to trigger encoding conversion dialog.
-   * JA: エンコーディング変換モーダルを開くコールバック。
+   * EN: Callback to reload or convert document encoding when the selector changes.
+   * JA: 文字コード選択時に再読込または変換確認を発火するコールバック。
    */
-  onRequestEncodingChange?: (targetEncoding: string) => void
+  onEncodingChange?: (targetEncoding: string) => void
 }
 
 /**
- * EN: EditorStatusBar renders document statistics and encoding selection trigger.
- * JA: ドキュメント統計および文字コード選択トリガーを描画するエディタステータスバー。
+ * EN: EditorStatusBar renders document statistics and interactive character encoding selector.
+ * JA: ドキュメント統計およびインタラクティブな文字コード選択欄を描画するエディタステータスバー。
  */
-export default function EditorStatusBar({ content, isAutoSave, isDirty, isSaving, onRequestEncodingChange }: Props) {
+export default function EditorStatusBar({
+  content,
+  isAutoSave,
+  isDirty,
+  isSaving,
+  encoding = 'utf-8',
+  onEncodingChange,
+}: Props) {
   const { t } = useI18n()
   
   const lines = getLineCount(content)
@@ -58,18 +76,23 @@ export default function EditorStatusBar({ content, isAutoSave, isDirty, isSaving
         ) : (
           <span className="text-green-500">{t('editor.saved')}</span>
         )}
-        {/* EN: Click triggers encoding conversion dialog. JA: クリックでエンコーディング変換ダイアログを表示。 */}
-        {onRequestEncodingChange ? (
-          <button
-            type="button"
-            onClick={() => onRequestEncodingChange('shift_jis')}
-            className="hover:text-pink-500 transition-colors cursor-pointer"
+        {/* EN: Selector triggers encoding reload or save-time conversion dialog. JA: 選択で指定文字コードの再読込または保存時変換ダイアログを起動。 */}
+        {onEncodingChange ? (
+          <select
+            aria-label={t('editor.encoding')}
             title={t('editor.encoding')}
+            value={encoding}
+            onChange={(e) => onEncodingChange(e.target.value)}
+            className="rounded-lg bg-pastel-blue/10 dark:bg-dream-bg border border-pastel-blue/30 dark:border-dream-border px-2 py-0.5 text-[11px] font-bold text-gray-700 dark:text-gray-200 focus:outline-none cursor-pointer"
           >
-            UTF-8 ▾
-          </button>
+            {SUPPORTED_ENCODINGS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
         ) : (
-          <span>UTF-8</span>
+          <span>{encoding.toUpperCase()}</span>
         )}
         <span>{eol}</span>
       </div>

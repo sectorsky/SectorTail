@@ -14,6 +14,7 @@ from typing import List
 
 import aiofiles
 
+from services import sevenzip
 from services.path_safety import resolve_within, validate_archive_members
 
 logger = logging.getLogger(__name__)
@@ -210,31 +211,42 @@ async def compress_paths(base: str, rel_paths: List[str], dest_zip_rel: str) -> 
 
 
 async def extract_archive(base: str, rel_path: str) -> bool:
+    """
+    EN: Safely extract `.zip`, `.tar.gz`, `.tgz`, `.7z`, or `.rar` archives inside base directory.
+    JA: ベースディレクトリ配下へ `.zip` / `.tar.gz` / `.tgz` / `.7z` / `.rar` アーカイブを安全に展開する。
+    """
     src = safe_path(base, rel_path)
+    lower_src = src.lower()
     dest_dir = os.path.splitext(src)[0]
-    if src.endswith(".tar.gz") or src.endswith(".tgz"):
-        dest_dir = src[:-7] if src.endswith(".tar.gz") else src[:-4]
+    if lower_src.endswith(".tar.gz") or lower_src.endswith(".tgz"):
+        dest_dir = src[:-7] if lower_src.endswith(".tar.gz") else src[:-4]
 
     try:
         os.makedirs(dest_dir, exist_ok=True)
 
         def _extract():
-            if src.endswith(".zip"):
+            if lower_src.endswith(".zip"):
                 with zipfile.ZipFile(src, "r") as zf:
                     validate_archive_members(dest_dir, (info.filename for info in zf.infolist()))
                     zf.extractall(dest_dir)
-            elif src.endswith(".tar.gz") or src.endswith(".tgz"):
+            elif lower_src.endswith(".tar.gz") or lower_src.endswith(".tgz"):
                 with tarfile.open(src, "r:gz") as tf:
                     members = tf.getmembers()
                     validate_archive_members(dest_dir, (member.name for member in members))
                     if any(member.issym() or member.islnk() for member in members):
                         raise ValueError("Archive links are not allowed")
                     tf.extractall(dest_dir, members=members)
+            elif lower_src.endswith(".7z"):
+                sevenzip.extract(src, dest_dir)
+            elif lower_src.endswith(".rar"):
+                sevenzip.extract_rar(src, dest_dir)
             else:
                 raise ValueError("Unsupported archive format")
 
         await asyncio.to_thread(_extract)
         return True
+    except (sevenzip.RarExtractorUnavailable, sevenzip.SevenZipUnavailable):
+        raise
     except Exception as e:  # noqa: BLE001
         logger.error(f"Extract error: {e}")
         return False

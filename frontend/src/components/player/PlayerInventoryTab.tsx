@@ -58,6 +58,7 @@ export default function PlayerInventoryTab({
         items={allGridItems}
         selectedItem={selectedItem}
         onSelectItem={onSelectItem}
+        serverId={serverId}
         onIconStatusChange={onIconStatusChange}
       />
     )

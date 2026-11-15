@@ -222,13 +222,75 @@ class StorageService:
         return results
 
     # ------------------------------------------------------------------
-    # Connection / browse / upload (single destination)
+    # Connection / browse / upload / delete (single destination)
     # ------------------------------------------------------------------
     @staticmethod
-    async def test_connection(target: dict[str, Any]) -> ConnectionTestResult:
+    async def ensure_oauth_credentials(
+        target: dict[str, Any],
+        db: Any = None,
+        *,
+        refresh_if_expired: bool = False,
+    ) -> dict[str, Any]:
+        """
+        EN: Populate OAuth client_secret from oauth_client_store and optionally refresh expired tokens.
+        JA: oauth_client_store から OAuth client_secret を補完し、必要に応じて期限切れトークンを更新する。
+        """
+        storage_type = target.get("storage_type")
+        if storage_type not in {"google_drive", "onedrive", "dropbox"}:
+            return target
+        creds = dict(target.get("credentials") or _decrypt_credentials(target.get("credentials_json")) or {})
+        client_id = str(creds.get("client_id") or creds.get("app_key") or "").strip()
+        if client_id and not creds.get("client_secret"):
+            try:
+                from services import oauth_client_store
+
+                secret: str | None = None
+                if db is not None:
+                    secret = await oauth_client_store.get_secret(db, storage_type, client_id)
+                else:
+                    from database import AsyncSessionLocal
+
+                    async with AsyncSessionLocal() as session:
+                        secret = await oauth_client_store.get_secret(session, storage_type, client_id)
+                if secret:
+                    creds["client_secret"] = secret
+            except Exception as exc:  # noqa: BLE001
+                logger.debug("oauth_client_store lookup skipped for %s: %s", storage_type, exc)
+        target["credentials"] = creds
+
+        if refresh_if_expired and creds.get("refresh_token") and client_id:
+            has_token = bool(creds.get("access_token"))
+            near_expiry = False
+            try:
+                exp = int(creds.get("expires_at") or 0)
+                if exp and (exp - int(time.time()) < 60):
+                    near_expiry = True
+            except (TypeError, ValueError):
+                near_expiry = False
+            if not has_token or near_expiry:
+                try:
+                    adapter = resolve_adapter(storage_type, target)
+                    payload = await adapter.refresh_auth() or {}
+                    if payload.get("access_token"):
+                        creds["access_token"] = payload["access_token"]
+                        if payload.get("expires_in"):
+                            creds["expires_at"] = int(time.time()) + int(payload["expires_in"])
+                        elif payload.get("expires_at"):
+                            creds["expires_at"] = int(payload["expires_at"])
+                        if payload.get("refresh_token"):
+                            creds["refresh_token"] = payload["refresh_token"]
+                        target["credentials"] = creds
+                        target["_token_refreshed"] = True
+                except Exception as exc:  # noqa: BLE001
+                    logger.warning("oauth refresh failed for %s: %s", storage_type, exc)
+        return target
+
+    @staticmethod
+    async def test_connection(target: dict[str, Any], db: Any = None) -> ConnectionTestResult:
         storage_type = target.get("storage_type")
         if storage_type not in ADAPTERS:
             return ConnectionTestResult(False, f"unsupported storage type: {storage_type}", 0, "error")
+        await StorageService.ensure_oauth_credentials(target, db=db, refresh_if_expired=True)
         adapter = resolve_adapter(storage_type, target)
         try:
             return await adapter.test_connection()
@@ -237,10 +299,16 @@ class StorageService:
             return ConnectionTestResult(False, str(exc), 0, "error")
 
     @staticmethod
-    async def browse(target: dict[str, Any], path: str | None = None, search: str | None = None) -> dict[str, Any]:
+    async def browse(
+        target: dict[str, Any],
+        path: str | None = None,
+        search: str | None = None,
+        db: Any = None,
+    ) -> dict[str, Any]:
         storage_type = target.get("storage_type")
         if storage_type not in ADAPTERS:
             raise ValueError(f"unsupported storage type: {storage_type}")
+        await StorageService.ensure_oauth_credentials(target, db=db, refresh_if_expired=True)
         adapter = resolve_adapter(storage_type, target)
         result: BrowseResult = await adapter.list_directory(path)
         payload = result.to_dict()
@@ -252,8 +320,36 @@ class StorageService:
         return payload
 
     @staticmethod
-    async def single_upload(file_path: str, target: dict[str, Any], checksums: Dict[str, str]) -> dict[str, Any]:
-        return await StorageService._upload_once(file_path, target, checksums)
+    async def single_upload(
+        file_path: str,
+        target: dict[str, Any],
+        checksums: Dict[str, str],
+        db: Any = None,
+    ) -> dict[str, Any]:
+        return await StorageService._upload_once(file_path, target, checksums, db=db)
+
+    @staticmethod
+    async def delete_remote_file(
+        target: dict[str, Any],
+        file_id_or_path: str = "",
+        remote_filename: str | None = None,
+        db: Any = None,
+    ) -> bool:
+        """
+        EN: Delete a remote backup archive from the given destination target.
+        JA: 指定された外部保存先ターゲットからリモート上のバックアップアーカイブを削除する。
+        """
+        storage_type = target.get("storage_type", "")
+        adapter_cls = ADAPTERS.get(storage_type)
+        if not adapter_cls:
+            return False
+        try:
+            await StorageService.ensure_oauth_credentials(target, db=db, refresh_if_expired=True)
+            adapter = adapter_cls(target)
+            return await adapter.delete_file(file_id_or_path, remote_filename=remote_filename)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Remote delete failed for %s: %s", target.get("name"), exc)
+            return False
 
     # ------------------------------------------------------------------
     # Serial upload (priority ordered, strictly sequential)
@@ -273,24 +369,19 @@ class StorageService:
         return results
 
     @staticmethod
-    async def _upload_once(file_path: str, target: dict[str, Any], checksums: Dict[str, str]) -> dict[str, Any]:
+    async def _upload_once(
+        file_path: str,
+        target: dict[str, Any],
+        checksums: Dict[str, str],
+        db: Any = None,
+    ) -> dict[str, Any]:
         storage_type = target.get("storage_type", "")
         adapter_cls = ADAPTERS.get(storage_type)
         if not adapter_cls:
             return StorageService._result_dict(target, UploadResult(False, "", False, "unsupported-storage-type"))
         try:
+            await StorageService.ensure_oauth_credentials(target, db=db, refresh_if_expired=True)
             adapter = adapter_cls(target)
-            # OAuth トークンが間もなく失効する場合は事前に refresh を試みる
-            expires_at = (
-                (target.get("credentials") or {}).get("expires_at")
-                if isinstance(target.get("credentials"), dict)
-                else None
-            )
-            if expires_at and int(expires_at) - int(time.time()) < 60:
-                try:
-                    await adapter.refresh_auth()
-                except Exception:  # noqa: BLE001
-                    pass
             result = await adapter.upload_file(file_path, checksums.get("md5", ""), checksums.get("sha256", ""))
             return StorageService._result_dict(target, result)
         except Exception as exc:  # noqa: BLE001
@@ -307,6 +398,7 @@ class StorageService:
             "location": result.location,
             "verified": result.verified,
             "detail": result.detail,
+            "file_id": getattr(result, "file_id", ""),
         }
 
     # ------------------------------------------------------------------

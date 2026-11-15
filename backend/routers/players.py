@@ -19,7 +19,8 @@ from core.security import require_server_permission
 from fastapi import APIRouter, Depends, HTTPException, Query
 from models import MinecraftServer, User
 from schemas import PlayerDetailOut, PlayerSummaryOut
-from services import player_files_service, player_history
+from services import audit_service, player_files_service, player_history
+from services.audit_service import AuditAction
 from services.item_asset_service import ItemAssetService
 from services.minecraft import MinecraftManager
 from sqlalchemy import select
@@ -275,14 +276,34 @@ async def whitelist_add(
     server = await _get_server(server_id, db)
     proc = MinecraftManager.get(server_id)
     player = _validate_player_name(body.get("player", ""))
+    is_bedrock = _is_bedrock(server)
     if proc:
-        verb = "allowlist add" if _is_bedrock(server) else "whitelist add"
-        await proc.send_command(f"{verb} {player}")
+        verb = "allowlist add" if is_bedrock else "whitelist add"
+        await proc.send_command(f"{verb} {_format_cmd_player(player, is_bedrock)}")
         applied = "live"
     else:
-        partial = await player_files_service.add_to_whitelist(server.directory, _is_bedrock(server), player)
+        partial = await player_files_service.add_to_whitelist(server.directory, is_bedrock, player)
         applied = "offline_partial" if partial else "offline"
+    audit_service.record(
+        db,
+        AuditAction.PLAYER_WHITELIST_ADD,
+        actor=current_user,
+        target=player,
+        detail={"applied": applied},
+        server_id=server_id,
+    )
+    await db.commit()
     return {"message": "i18n:players_api.whitelist_updated", "applied": applied}
+
+
+def _format_cmd_player(player: str, is_bedrock: bool) -> str:
+    """
+    EN: Quote player gamertag for Bedrock console commands when it contains whitespace.
+    JA: Bedrock コンソールコマンドで空白を含むゲーマータグを引用符で囲む。
+    """
+    if is_bedrock and " " in player:
+        return f'"{player}"'
+    return player
 
 
 @router.post("/{server_id}/whitelist/remove")
@@ -300,13 +321,23 @@ async def whitelist_remove(
     server = await _get_server(server_id, db)
     proc = MinecraftManager.get(server_id)
     player = _validate_player_name(body.get("player", ""))
+    is_bedrock = _is_bedrock(server)
     if proc:
-        verb = "allowlist remove" if _is_bedrock(server) else "whitelist remove"
-        await proc.send_command(f"{verb} {player}")
+        verb = "allowlist remove" if is_bedrock else "whitelist remove"
+        await proc.send_command(f"{verb} {_format_cmd_player(player, is_bedrock)}")
         applied = "live"
     else:
-        await player_files_service.remove_from_whitelist(server.directory, _is_bedrock(server), player)
+        player_files_service.remove_from_whitelist(server.directory, is_bedrock, player)
         applied = "offline"
+    audit_service.record(
+        db,
+        AuditAction.PLAYER_WHITELIST_REMOVE,
+        actor=current_user,
+        target=player,
+        detail={"applied": applied},
+        server_id=server_id,
+    )
+    await db.commit()
     return {"message": "i18n:players_api.whitelist_updated", "applied": applied}
 
 
@@ -335,24 +366,39 @@ async def ban_player(
     current_user: Annotated[User, Depends(require_server_permission(PLAYER_BAN))],
 ):
     """
-    EN: Ban a player from the server, rejecting if running Bedrock (unsupported in standard BDS).
-    JA: プレイヤーをBANする（標準 BDS ではインゲーム BAN が非対応のため明示的に拒否）。
+    EN: Ban a player persistently and apply kick/ban command when the server is running.
+    JA: プレイヤーの BAN を永続化し、稼働中サーバーに対してはコマンドを送信する。
     """
     server = await _get_server(server_id, db)
-    # EN: Bedrock Dedicated Server does not support in-game ban command; reject explicitly.
-    # JA: Bedrock Dedicated Server はインゲーム BAN コマンドを持たないため明示的に拒否する。
-    if _is_bedrock(server):
-        raise HTTPException(400, detail="i18n:players_api.ban_not_supported_bedrock")
     player = _validate_player_name(body.get("player", ""))
     reason = _validate_reason(body.get("reason", ""))
+    is_bedrock = _is_bedrock(server)
     proc = MinecraftManager.get(server_id)
-    if proc:
+    if is_bedrock:
+        await player_files_service.add_ban(server.directory, True, player, reason)
+        if proc:
+            cmd_player = _format_cmd_player(player, True)
+            cmd = f"kick {cmd_player} {reason}".strip()
+            await proc.send_command(cmd)
+            applied = "live"
+        else:
+            applied = "offline"
+    elif proc:
         cmd = f"ban {player} {reason}".strip()
         await proc.send_command(cmd)
         applied = "live"
     else:
         await player_files_service.add_ban(server.directory, False, player, reason)
         applied = "offline"
+    audit_service.record(
+        db,
+        AuditAction.PLAYER_BAN,
+        actor=current_user,
+        target=player,
+        detail={"applied": applied, "reason": reason},
+        server_id=server_id,
+    )
+    await db.commit()
     return {"message": "i18n:players_api.banned", "applied": applied}
 
 
@@ -365,21 +411,48 @@ async def unban_player(
     current_user: Annotated[User, Depends(require_server_permission(PLAYER_BAN))],
 ):
     """
-    EN: Remove ban for a player, rejecting if running Bedrock.
-    JA: プレイヤーのBANを解除する（Bedrock の場合は非対応のため拒否）。
+    EN: Remove a player ban from persistent storage and dispatch pardon command when running.
+    JA: 永続化 BAN リストからプレイヤーを解除し、Java 稼働中は pardon コマンドを送信する。
     """
     server = await _get_server(server_id, db)
-    if _is_bedrock(server):
-        raise HTTPException(400, detail="i18n:players_api.ban_not_supported_bedrock")
     player = _validate_player_name(body.get("player", ""))
+    is_bedrock = _is_bedrock(server)
     proc = MinecraftManager.get(server_id)
-    if proc:
+    if is_bedrock:
+        player_files_service.remove_ban(server.directory, True, player)
+        applied = "live" if proc else "offline"
+    elif proc:
         await proc.send_command(f"pardon {player}")
         applied = "live"
     else:
         player_files_service.remove_ban(server.directory, False, player)
         applied = "offline"
+    audit_service.record(
+        db,
+        AuditAction.PLAYER_UNBAN,
+        actor=current_user,
+        target=player,
+        detail={"applied": applied},
+        server_id=server_id,
+    )
+    await db.commit()
     return {"message": "i18n:players_api.unbanned", "applied": applied}
+
+
+@router.get("/{server_id}/ops")
+async def get_ops(
+    *,
+    server_id: str,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission(PLAYER_READ))],
+):
+    """
+    EN: Retrieve operator entries from ops.json (Java) or permissions.json (Bedrock).
+    JA: ops.json（Java）または permissions.json（Bedrock）から OP 権限保持者一覧を取得する。
+    """
+    server = await _get_server(server_id, db)
+    data = player_files_service.list_ops(server.directory, _is_bedrock(server))
+    return {"ops": data}
 
 
 @router.post("/{server_id}/op")
@@ -396,13 +469,25 @@ async def op_player(
     """
     server = await _get_server(server_id, db)
     player = _validate_player_name(body.get("player", ""))
+    is_bedrock = _is_bedrock(server)
     proc = MinecraftManager.get(server_id)
     if proc:
-        await proc.send_command(f"op {player}")
+        await proc.send_command(f"op {_format_cmd_player(player, is_bedrock)}")
         applied = "live"
     else:
-        player_files_service.add_op(server.directory, _is_bedrock(server), player)
+        ok = await player_files_service.add_op(server.directory, is_bedrock, player)
+        if not ok:
+            raise HTTPException(400, detail="i18n:players_api.op_failed")
         applied = "offline"
+    audit_service.record(
+        db,
+        AuditAction.PLAYER_OP,
+        actor=current_user,
+        target=player,
+        detail={"applied": applied},
+        server_id=server_id,
+    )
+    await db.commit()
     return {"message": "i18n:players_api.op_given", "applied": applied}
 
 
@@ -420,13 +505,25 @@ async def deop_player(
     """
     server = await _get_server(server_id, db)
     player = _validate_player_name(body.get("player", ""))
+    is_bedrock = _is_bedrock(server)
     proc = MinecraftManager.get(server_id)
     if proc:
-        await proc.send_command(f"deop {player}")
+        await proc.send_command(f"deop {_format_cmd_player(player, is_bedrock)}")
         applied = "live"
     else:
-        player_files_service.remove_op(server.directory, _is_bedrock(server), player)
+        ok = player_files_service.remove_op(server.directory, is_bedrock, player)
+        if not ok:
+            raise HTTPException(400, detail="i18n:players_api.deop_failed")
         applied = "offline"
+    audit_service.record(
+        db,
+        AuditAction.PLAYER_DEOP,
+        actor=current_user,
+        target=player,
+        detail={"applied": applied},
+        server_id=server_id,
+    )
+    await db.commit()
     return {"message": "i18n:players_api.op_removed", "applied": applied}
 
 
@@ -435,6 +532,7 @@ async def kick_player(
     *,
     server_id: str,
     body: dict,
+    db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission(PLAYER_KICK))],
 ):
     """
@@ -449,5 +547,14 @@ async def kick_player(
         reason = _validate_reason(body.get("reason", ""))
         cmd = f"kick {player} {reason}".strip()
         await proc.send_command(cmd)
+        audit_service.record(
+            db,
+            AuditAction.PLAYER_KICK,
+            actor=current_user,
+            target=player,
+            detail={"applied": "live", "reason": reason},
+            server_id=server_id,
+        )
+        await db.commit()
         return {"message": "i18n:players_api.kicked", "applied": "live"}
     return {"message": "i18n:players_api.kicked", "applied": "skipped"}

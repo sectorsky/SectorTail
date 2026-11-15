@@ -119,7 +119,51 @@ class LocalStorageAdapter(BaseStorageAdapter):
         verified = dst.stat().st_size == os.path.getsize(file_path)
         if verified:
             await self.copy_checksum_manifest(os.path.basename(file_path), md5, sha256)
-        return UploadResult(True, f"file://{dst}", verified, "local-size-check")
+        return UploadResult(True, f"file://{dst}", verified, "local-size-check", file_id=str(dst))
+
+    async def delete_file(self, file_id_or_path: str, remote_filename: str | None = None) -> bool:
+        """
+        EN: Delete an archive copy stored inside the configured local destination directory.
+        JA: 設定されたローカル保存先ディレクトリ配下に格納されたアーカイブコピーを削除する。
+        """
+        try:
+            root = self._resolve_root().resolve()
+        except ValueError:
+            return False
+
+        raw_target = (file_id_or_path or "").strip()
+        if raw_target.startswith("file://"):
+            raw_target = raw_target[len("file://") :]
+
+        candidate: Path | None = None
+        if raw_target:
+            p = Path(raw_target)
+            if p.is_absolute():
+                candidate = p.resolve()
+            else:
+                if ".." in p.parts:
+                    return False
+                candidate = (root / p).resolve()
+        elif remote_filename:
+            name = os.path.basename(remote_filename)
+            if not name or name in (".", ".."):
+                return False
+            candidate = (root / name).resolve()
+
+        if candidate is None:
+            return False
+        if not candidate.is_relative_to(root):
+            return False
+        if not candidate.exists() or not candidate.is_file():
+            return False
+        try:
+            candidate.unlink()
+            checksum_sidecar = candidate.with_name(f"{candidate.name}.checksums.json")
+            if checksum_sidecar.exists() and checksum_sidecar.is_file():
+                checksum_sidecar.unlink()
+            return True
+        except OSError:
+            return False
 
     async def upload_temp_file(self, temp_path: str, directory: str) -> None:
         root = self._resolve_root()

@@ -51,6 +51,7 @@ export default function PlayerItemSlotGrid({
   emptyLabel = '',
   selectedItem,
   onSelectItem,
+  serverId,
   onIconStatusChange,
 }: Props) {
   if (items.length === 0) {
@@ -101,6 +102,11 @@ export default function PlayerItemSlotGrid({
               displayName={displayName}
               size="sm"
               onStatusChange={onIconStatusChange}
+              serverId={serverId}
+              itemId={item.item_id || item.raw_id || item.id}
+              renderHash={item.render_hash}
+              iconCached={item.icon_cached}
+              tintColor={item.tint_color}
             />
 
             {/* EN: Enchantment Glint Shimmer / JA: エンチャント輝きエフェクト */}

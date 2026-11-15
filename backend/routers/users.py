@@ -29,7 +29,7 @@ from schemas import (
     UserRoleAssign,
     UserUpdate,
 )
-from services import audit_service, session_registry
+from services import audit_service, mfa_service, session_registry
 from services import delegation_service as deleg
 from services import permission_service as perms
 from services import security_notification_service as secnotify
@@ -108,9 +108,12 @@ async def _serialize_user(db: AsyncSession, user: User) -> dict:
         "language_preference": user.language_preference or "",
         "permission_level": user.permission_level,
         # EN: MFA status and policy configuration for administrative user views.
-        # JA: 管理画面表示用のMFA有効状態および運用ポリシー区分。
+        # JA: 管理画面表示用のMFA有効状態・運用ポリシー区分・リカバリコード残数。
         "mfa_enabled": bool(getattr(user, "mfa_enabled", False)),
         "mfa_policy": getattr(user, "mfa_policy", "") or "optional",
+        "mfa_recovery_codes_remaining": mfa_service.count_remaining_recovery_codes(
+            getattr(user, "mfa_recovery_codes_json", "[]") or "[]"
+        ),
         "created_at": user.created_at,
         "updated_at": user.updated_at,
         "last_login": user.last_login,
@@ -323,6 +326,8 @@ async def update_user(
 
     new_password = data.pop("password", None)
     if new_password:
+        if not await perms.user_has_permission(db, current_user, "user.password.change"):
+            raise _err(403, "auth.forbidden")
         if key := us.validate_password_strength(new_password):
             raise _err(400, key)
         target.hashed_password = hash_password(new_password)
@@ -782,6 +787,7 @@ async def force_reset_user_mfa(
         raise _err(400, "mfa.not_enabled")
     target.mfa_enabled = False
     target.mfa_secret = ""
+    target.mfa_recovery_codes_json = "[]"
     # 強制解除はアカウント乗っ取り疑いの切断を兼ねるため全セッションを失効させる
     await session_registry.revoke_all_sessions(db, target.id)
     _audit(db, current_user, audit_service.AuditAction.MFA_FORCE_RESET, target.username, request)

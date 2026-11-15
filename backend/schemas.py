@@ -6,7 +6,7 @@ JA: リクエスト検証、データシリアライズ、およびAPI契約の�
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, computed_field, field_serializer, model_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_serializer, field_validator, model_validator
 
 
 def _ensure_utc_iso(dt: datetime | None) -> str | None:
@@ -36,6 +36,9 @@ class TokenResponse(BaseModel):
 
     access_token: str
     token_type: str = "bearer"
+    # EN: One-time recovery codes returned once when initial MFA activation completes during login.
+    # JA: ログイン時の初回 MFA 有効化完了時にのみ 1 回限り同梱されるリカバリコード一覧。
+    recovery_codes: Optional[List[str]] = None
 
 
 class UserCreate(BaseModel):
@@ -112,6 +115,11 @@ class UserOut(BaseModel):
     # JA: このユーザーに割り当てられているロールおよび合算された権限キー。
     roles: List[RoleBrief] = []
     permissions: List[str] = []
+    # EN: Multi-factor authentication state and remaining recovery codes count.
+    # JA: 多要素認証の有効状態、ポリシー区分、および未使用リカバリコード残数。
+    mfa_enabled: bool = False
+    mfa_policy: str = "optional"
+    mfa_recovery_codes_remaining: int = 0
 
     @computed_field
     @property
@@ -336,6 +344,11 @@ class ServerCreate(BaseModel):
     level_seed: Optional[str] = None
     memory_max_mb: Optional[int] = Field(default=None, ge=128, le=1048576)
     cpu_quota_percent: Optional[int] = Field(default=None, ge=10, le=1600)
+    maintenance_mode: bool = False
+    discord_webhook_url: str = ""
+    discord_auto_start_mode: str = Field(default="backend_boot", pattern=r"^(backend_boot|server_lifecycle|manual)$")
+    discord_chat_relay_enabled: bool = True
+    discord_allowed_role_ids: str = ""
 
 
 class ServerUpdate(BaseModel):
@@ -368,6 +381,13 @@ class ServerUpdate(BaseModel):
     eula_accepted: Optional[bool] = None
     discord_channel_id: Optional[str] = None
     discord_bot_token: Optional[str] = None
+    discord_webhook_url: Optional[str] = None
+    discord_auto_start_mode: Optional[str] = Field(
+        default=None, pattern=r"^(backend_boot|server_lifecycle|manual)$"
+    )
+    discord_chat_relay_enabled: Optional[bool] = None
+    discord_allowed_role_ids: Optional[str] = None
+    maintenance_mode: Optional[bool] = None
     dynmap_url: Optional[str] = None
     # EN: RCON integration (Java Edition only). Passwords must be regenerated via dedicated API.
     # JA: RCON連携 (Java版のみ)。パスワード更新は専用再生成APIを使用する。
@@ -413,6 +433,12 @@ class ServerOut(BaseModel):
     ghost: bool = False
     motd: str
     discord_channel_id: str
+    discord_webhook_url: str = ""
+    discord_auto_start_mode: str = "backend_boot"
+    discord_chat_relay_enabled: bool = True
+    discord_allowed_role_ids: str = ""
+    discord_bot_token_set: bool = False
+    maintenance_mode: bool = False
     dynmap_url: str
     created_at: datetime
     bedrock_version: Optional[str] = None
@@ -615,6 +641,8 @@ class BackupOut(BaseModel):
     checksum_md5: str = ""
     checksum_sha256: str = ""
     checksum_verified: bool = False
+    is_encrypted: bool = False
+    remote_artifacts_json: str = "[]"
     created_at: datetime
 
     @field_serializer("created_at")
@@ -645,6 +673,7 @@ class BackupProfileCreate(BaseModel):
     retry_limit: int = 2
     storage_id: Optional[str] = None
     encryption_password: str = ""
+    remote_retention_enabled: bool = True
 
 
 class BackupProfileOut(BackupProfileCreate):
@@ -733,6 +762,65 @@ class SchedulerExternalEvent(BaseModel):
     value: Optional[Any] = None
     server_id: Optional[str] = None
     metadata: Optional[Dict[str, Any]] = None
+
+
+class SchedulerRunNowRequest(BaseModel):
+    """
+    EN: Optional request payload specifying execution run_mode for immediate scheduler triggers.
+    JA: スケジューラの即時実行時に実行モードを指定するための任意リクエストペイロード。
+    """
+
+    run_mode: str = Field(default="manual", pattern=r"^(normal|manual|test_safe)$")
+
+
+SCHEDULER_DRY_RUN_MOCK_EVENTS: tuple[str, ...] = (
+    "host.host_started",
+    "host.net_anomaly",
+    "manual.system_started",
+    "manual.manual_run",
+    "server_state.start_begin",
+    "server_state.start_complete",
+    "server_state.stop_begin",
+    "server_state.stop_complete",
+    "server_state.crashed",
+    "server_state.start_failed",
+    "backup.completed",
+    "backup.failed",
+    "world.save_complete",
+    "player.join_from_empty",
+    "player.last_left",
+    "update.server_update_detected",
+)
+_ALLOWED_DRY_RUN_MOCK_EVENTS = frozenset(SCHEDULER_DRY_RUN_MOCK_EVENTS)
+
+
+class SchedulerDryRunRequest(BaseModel):
+    """
+    EN: Request payload configuring isolated dry-run simulation and optional virtual runtime overrides.
+    JA: 完全隔離ドライランのシミュレーション条件および任意の仮想ランタイム上書きパラメータ。
+    """
+
+    bypass_conditions: bool = False
+    simulated_now: Optional[datetime] = None
+    mock_server_status: Optional[Literal["running", "stopped", "starting", "stopping", "error", "crashed"]] = None
+    mock_player_count: Optional[int] = Field(default=None, ge=0, le=100000)
+    mock_tps: Optional[float] = Field(default=None, ge=0.0, le=20.0)
+    mock_maintenance_mode: Optional[bool] = None
+    mock_events: list[str] = Field(default_factory=list, max_length=20)
+
+    @field_validator("mock_events")
+    @classmethod
+    def _validate_mock_events(cls, value: list[str]) -> list[str]:
+        cleaned: list[str] = []
+        for raw in value:
+            name = str(raw or "").strip()
+            if not name:
+                continue
+            if name not in _ALLOWED_DRY_RUN_MOCK_EVENTS:
+                raise ValueError(f"Unsupported mock event: {name}")
+            if name not in cleaned:
+                cleaned.append(name)
+        return cleaned
 
 
 class NotificationOut(BaseModel):
@@ -1256,6 +1344,7 @@ class TransferConflictCheckRequest(BaseModel):
     JA: 転送先ディレクトリ内における同名競合の有無を事前検出するためのリクエストペイロード。
     """
 
+    source_server_id: Optional[str] = None
     destination_server_id: str
     destination_dir: str = ""
     names: List[str] = []
@@ -1531,11 +1620,17 @@ class UserPermissionGrantOut(BaseModel):
     expires_at: Optional[datetime] = None
     reason: str = ""
     is_active: bool = True
+    is_expired: bool = False
+    expired_at: Optional[datetime] = None
     created_at: datetime
     updated_at: Optional[datetime] = None
 
     @field_serializer("expires_at")
     def _ser_grant_expires_at(self, value: Optional[datetime]) -> Optional[str]:
+        return _ensure_utc_iso(value)
+
+    @field_serializer("expired_at")
+    def _ser_grant_expired_at(self, value: Optional[datetime]) -> Optional[str]:
         return _ensure_utc_iso(value)
 
     @field_serializer("created_at")
@@ -1558,7 +1653,7 @@ class MfaVerifyRequest(BaseModel):
     """
 
     token: str = Field(..., min_length=1)
-    code: str = Field(..., min_length=6, max_length=8)
+    code: str = Field(..., min_length=6, max_length=32)
 
 
 class MfaBootstrapRequest(BaseModel):
@@ -1611,6 +1706,9 @@ class MfaStatusOut(BaseModel):
     # EN: Current flag indicating whether login MFA setup prompt has been dismissed.
     # JA: ログイン時のMFA設定案内を非表示にする設定の現在値。
     setup_dismissed: bool = False
+    # EN: Count of unused one-time MFA recovery codes remaining for this user.
+    # JA: 未使用のまま残っている使い捨て MFA リカバリコード件数。
+    recovery_codes_remaining: int = 0
 
 
 class MfaSetupDismissedRequest(BaseModel):
@@ -1629,7 +1727,7 @@ class ReauthRequest(BaseModel):
     """
 
     password: str = Field(..., min_length=1, max_length=128)
-    totp_code: Optional[str] = Field(default=None, max_length=8)
+    totp_code: Optional[str] = Field(default=None, max_length=32)
 
 
 class ReauthResponse(BaseModel):
@@ -1888,6 +1986,25 @@ class AlertActionExecuteRequest(BaseModel):
     """
 
     action: str = Field(..., max_length=32)  # warning / backup / restart
+
+
+class AlertActionApproveRequest(BaseModel):
+    """
+    EN: Request payload for approving or rejecting a proposed remediation action on an alert incident.
+    JA: アラートインシデントに対する自動対応提案を承認または却下するリクエスト。
+    """
+
+    decision: Literal["approve", "reject"]
+    action: Optional[str] = Field(default=None, max_length=32)
+
+
+class AlertChannelTestRequest(BaseModel):
+    """
+    EN: Request payload for triggering a test notification delivery on email or webhook channels.
+    JA: メールまたは汎用 Webhook 通知チャネルのテスト送信を実行するリクエスト。
+    """
+
+    channel: Literal["email", "webhook"]
 
 
 class MetricEventOut(BaseModel):
@@ -2474,3 +2591,36 @@ class PlayerDetailOut(BaseModel):
     inventory: InventoryCategorizedOut
     ender_chest: List[ItemSummaryOut] = Field(default_factory=list)
     stats: Dict[str, Any] = Field(default_factory=dict)
+
+
+class MfaRecoveryCodesRegenerateRequest(BaseModel):
+    """
+    EN: Request payload for regenerating one-time MFA recovery codes with identity verification.
+    JA: 本人確認を経て使い捨て MFA リカバリコードを再発行するためのリクエストペイロード。
+    """
+
+    password: str = Field(..., min_length=1, max_length=128)
+    totp_code: Optional[str] = Field(default=None, max_length=32)
+
+
+class SchedulerConfirmationOut(BaseModel):
+    """
+    EN: Response payload representing a pending or resolved scheduled task confirmation record.
+    JA: スケジュールタスクの承認待ち・承認済み状態を表すレスポンスペイロード。
+    """
+
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    profile_id: str
+    profile_name: str = ""
+    server_id: Optional[str] = None
+    server_name: str = ""
+    status: str = "pending"
+    requested_at: datetime
+    expires_at: datetime
+    decided_by: str = ""
+    decided_at: Optional[datetime] = None
+
+    @field_serializer("requested_at", "expires_at", "decided_at")
+    def _ser_sched_confirm_dt(self, value: Optional[datetime]) -> Optional[str]:
+        return _ensure_utc_iso(value)

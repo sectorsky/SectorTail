@@ -56,7 +56,6 @@ export function useServerSettings(serverId: string) {
   const [iconRefreshKey, setIconRefreshKey] = useState(0)
   const [rconPasswordSet, setRconPasswordSet] = useState(false)
   const [rconRegenerating, setRconRegenerating] = useState(false)
-  const [webhookUrl, setWebhookUrl] = useState('')
   const [webhookTesting, setWebhookTesting] = useState(false)
 
   const activeTab = useMemo(() => parseServerSettingsTab(searchParams.get('tab')), [searchParams])
@@ -217,7 +216,7 @@ export function useServerSettings(serverId: string) {
   }, [rconRegenerating, serverId])
 
   const testWebhook = useCallback(async () => {
-    const trimmed = webhookUrl.trim()
+    const trimmed = (form?.discord_webhook_url || '').trim()
     if (!trimmed || webhookTesting) return
     setWebhookTesting(true)
     try {
@@ -228,7 +227,7 @@ export function useServerSettings(serverId: string) {
     } finally {
       setWebhookTesting(false)
     }
-  }, [serverId, webhookTesting, webhookUrl])
+  }, [form?.discord_webhook_url, serverId, webhookTesting])
 
   const handleIconChanged = useCallback((hasCustom: boolean) => {
     setHasCustomIcon(hasCustom)
@@ -259,7 +258,6 @@ export function useServerSettings(serverId: string) {
     iconRefreshKey,
     rconPasswordSet,
     rconRegenerating,
-    webhookUrl,
     webhookTesting,
     savedServerType,
     effectiveServerType,
@@ -273,7 +271,6 @@ export function useServerSettings(serverId: string) {
     saveTab,
     discardTab,
     setPropertiesDirty,
-    setWebhookUrl,
     regenerateRcon,
     testWebhook,
     handleIconChanged,

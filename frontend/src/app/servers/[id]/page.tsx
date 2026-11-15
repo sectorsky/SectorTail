@@ -8,18 +8,20 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
 import Link from 'next/link'
-import { motion } from 'framer-motion'
+import { AnimatePresence, motion } from 'framer-motion'
 import { ArrowLeft, Calendar, CheckSquare, Clock, Cpu, Download, MemoryStick, MessageSquare, Network, Play, RefreshCw, RotateCcw, Square, Users, Zap } from 'lucide-react'
 import toast from 'react-hot-toast'
 
 import AppLayout from '@/components/layout/AppLayout'
 import LoadingSpinner from '@/components/LoadingSpinner'
 import MotdPreview from '@/components/server/MotdPreview'
+import RestoreModal from '@/components/backup/RestoreModal'
 import ServerBackupQuickPanel from '@/components/server/ServerBackupQuickPanel'
 import ServerMetricsPanel from '@/components/server/ServerMetricsPanel'
 // EN: JVM heap and Minecraft world metrics panel component.
 // JA: JVMヒープおよびMinecraftワールド高度メトリクスパネルコンポーネント。
 import JvmWorldPanel from '@/components/metrics/JvmWorldPanel'
+import ReportButton from '@/components/metrics/ReportButton'
 import ServerQuickLinks from '@/components/server/ServerQuickLinks'
 import { useI18n } from '@/contexts/I18nContext'
 // EN: Authentication context for evaluating server-scoped lifecycle permissions.
@@ -28,6 +30,8 @@ import { useAuth } from '@/contexts/AuthContext'
 import { PERM } from '@/lib/permissions'
 import { useAppSettings } from '@/contexts/SettingsContext'
 import api, { backupApi, metricsApi, serverApi } from '@/lib/api'
+import { logger } from '@/lib/logger'
+import { refreshNotificationsNow } from '@/lib/notificationStore'
 import { cn, extractErrorMessage, langToBcp47, SERVER_TYPE_COLORS } from '@/lib/utils'
 import { getCategoryByServerType, isProxyServerType } from '@/lib/serverTypes'
 import { Backup, MinecraftServer, ServerStatusInfo } from '@/types'
@@ -206,6 +210,7 @@ export default function ServerDetailPage() {
   const [eulaChecked, setEulaChecked] = useState(false)
   const [eulaAccepting, setEulaAccepting] = useState(false)
   const [creatingBackup, setCreatingBackup] = useState(false)
+  const [restoreTarget, setRestoreTarget] = useState<Backup | null>(null)
   const [downloading, setDownloading] = useState(false)
   const [runningTasks, setRunningTasks] = useState<any[]>([])
   // EN: Real-time server telemetry status from /status polling.
@@ -397,15 +402,36 @@ export default function ServerDetailPage() {
     }
   }
 
-  const restoreBackup = async (path: string) => {
-    if (!confirm(t('server_detail.restore_confirm'))) return
+  const openRestoreModal = useCallback(async (backup: Backup) => {
     try {
-      window.dispatchEvent(new CustomEvent('task-started'))
-      await backupApi.restore(serverId, path)
-      toast.success(t('server_detail.restore_success'))
-    } catch (error: any) {
-      toast.error(extractErrorMessage(error, t('server_detail.restore_error'), t))
+      const res = await backupApi.list(serverId, { checkExistence: true })
+      const found = (res.data?.backups || []).find(
+        (b: Backup) => (backup.id && b.id === backup.id) || b.path === backup.path,
+      )
+      if (found) {
+        setRestoreTarget(found)
+        return
+      }
+    } catch (err) {
+      logger.warn('[server_detail] enrich existence before restore failed', err)
     }
+    setRestoreTarget(backup)
+  }, [serverId])
+
+  const handleRestore = async (params: {
+    path: string
+    options: any
+    source: any
+    profile_id?: string
+  }) => {
+    await backupApi.restore(serverId, params.path, params.options, {
+      profile_id: params.profile_id,
+      source: params.source,
+    })
+    toast.success(t('server_detail.restore_success'))
+    setRestoreTarget(null)
+    window.dispatchEvent(new CustomEvent('task-started'))
+    refreshNotificationsNow()
   }
 
   if (loadingServer) return <AppLayout requiredPermission="server.read" title=""><LoadingSpinner className="py-16" /></AppLayout>
@@ -662,14 +688,30 @@ export default function ServerDetailPage() {
         {/* EN: Quick navigation links to console, files, backups, and maps.
             JA: コンソール、ファイル、バックアップ、マップへのクイックリンク。 */}
         <ServerQuickLinks serverId={serverId} t={t} dynmapUrl={server.dynmap_url} serverType={server.server_type} />
-        <ServerBackupQuickPanel backups={backups} creatingBackup={creatingBackup} loadingBackups={loadingBackups} serverId={serverId} setCreatingBackup={setCreatingBackup} t={t} onRestore={restoreBackup} />
-        <ServerMetricsPanel metrics={metrics} t={t} loading={metricsLoading} errorKey={metricsErrorKey} />
+        <ServerBackupQuickPanel backups={backups} creatingBackup={creatingBackup} loadingBackups={loadingBackups} serverId={serverId} setCreatingBackup={setCreatingBackup} t={t} onRestore={openRestoreModal} />
+        <ServerMetricsPanel
+          metrics={metrics}
+          t={t}
+          loading={metricsLoading}
+          errorKey={metricsErrorKey}
+          actions={!metricsErrorKey ? <ReportButton serverId={serverId} timezone={tz} /> : undefined}
+        />
         {/* EN: Advanced JVM heap and world telemetry panel.
             JA: JVMヒープおよびワールド高度テレメトリパネル。 */}
         {!metricsLoading && !metricsErrorKey && metrics.length > 0 && (
           <JvmWorldPanel data={metrics} caps={metricsCaps} t={t} height={180} />
         )}
       </div>
+      <AnimatePresence>
+        {restoreTarget && (
+          <RestoreModal
+            serverId={serverId}
+            backup={restoreTarget}
+            onRestore={handleRestore}
+            onClose={() => setRestoreTarget(null)}
+          />
+        )}
+      </AnimatePresence>
     </AppLayout>
   )
 }

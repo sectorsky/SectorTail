@@ -1,14 +1,18 @@
 'use client'
 
 /**
- * EN: Report generation button initiating on-demand HTML viewing or native PDF report download.
- * JA: HTML 表示またはネイティブ PDF 形式での定期メトリクスレポート出力を実行するボタンコンポーネント。
+ * EN: Metrics report launcher opening in-app HTML previews or downloading daily/weekly PDF reports.
+ * JA: 日次および週次のメトリクスレポートをアプリ内 HTML プレビュー表示または PDF ダウンロードするボタンコンポーネント。
  */
 
 import { useState } from 'react'
-import { getApiBase, metricsApi } from '@/lib/api'
+import { FileText, Download } from 'lucide-react'
+import { AnimatePresence } from 'framer-motion'
+import toast from 'react-hot-toast'
+import { metricsApi } from '@/lib/api'
 import { useI18n } from '@/contexts/I18nContext'
-import Cookies from 'js-cookie'
+import LoadingSpinner from '@/components/LoadingSpinner'
+import ReportPreviewModal from './ReportPreviewModal'
 
 export default function ReportButton({
   serverId,
@@ -18,46 +22,29 @@ export default function ReportButton({
   timezone: string
 }) {
   const { t, lang } = useI18n()
-  const [loadingKind, setLoadingKind] = useState<string | null>(null)
-  const [errorMsg, setErrorMsg] = useState('')
+  const langCode = lang.split('_')[0]
+  const [busyKey, setBusyKey] = useState<string | null>(null)
+  const [preview, setPreview] = useState<{ kind: 'daily' | 'weekly'; html: string } | null>(null)
 
   async function openHtml(kind: 'daily' | 'weekly') {
-    setErrorMsg('')
+    setBusyKey(`html:${kind}`)
     try {
-      // 認証ヘッダ付きで取得するため fetch → Blob → object URL で開く。
-      const params = new URLSearchParams({
-        kind,
-        lang: lang.split('_')[0],
-        tz: timezone,
-        format: 'html',
-      })
-      const token = Cookies.get('token')
-      const res = await fetch(
-        `${getApiBase()}/api/metrics/${encodeURIComponent(serverId)}/report?${params}`,
-        token ? { headers: { Authorization: `Bearer ${token}` } } : {},
-      )
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      const html = await res.text()
-      const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }))
-      window.open(url, '_blank', 'noopener')
-      setTimeout(() => URL.revokeObjectURL(url), 60_000)
+      const res = await metricsApi.report(serverId, { kind, lang: langCode, tz: timezone })
+      setPreview({ kind, html: String(res.data || '') })
     } catch {
-      setErrorMsg(t('analytics.report_failed'))
+      toast.error(t('analytics.report_failed'))
+    } finally {
+      setBusyKey(null)
     }
   }
 
   async function downloadPdf(kind: 'daily' | 'weekly') {
-    setErrorMsg('')
-    setLoadingKind(kind)
+    setBusyKey(`pdf:${kind}`)
     try {
-      const res = await metricsApi.reportPdf(serverId, {
-        kind,
-        lang: lang.split('_')[0],
-        tz: timezone,
-      })
+      const res = await metricsApi.reportPdf(serverId, { kind, lang: langCode, tz: timezone })
       const cd: string = res.headers?.['content-disposition'] || ''
-      const m = /filename="?([^";]+)"?/.exec(cd)
-      const filename = m?.[1] || `report_${serverId}_${kind}.pdf`
+      const match = /filename="?([^";]+)"?/.exec(cd)
+      const filename = match?.[1] || `sectortail-${kind}-report-${serverId}.pdf`
       const url = URL.createObjectURL(res.data as Blob)
       const a = document.createElement('a')
       a.href = url
@@ -66,68 +53,65 @@ export default function ReportButton({
       a.click()
       a.remove()
       URL.revokeObjectURL(url)
-    } catch (e: any) {
-      setErrorMsg(t('analytics.report_failed'))
+      toast.success(t('analytics.report_download_success'))
+    } catch {
+      toast.error(t('analytics.report_failed'))
     } finally {
-      setLoadingKind(null)
+      setBusyKey(null)
     }
   }
 
+  const isBusy = busyKey !== null
+
   return (
-    <div className="flex flex-wrap items-center gap-2 text-xs">
-      <span className="font-semibold text-gray-500 dark:text-gray-400">{t('analytics.report_title')}:</span>
-
-      {/* 日次レポート (HTML / PDF) */}
-      <div className="inline-flex rounded-xl shadow-sm border-2 border-pastel-blue/40 dark:border-dream-border overflow-hidden">
-        <button
-          onClick={() => openHtml('daily')}
-          className="px-2.5 py-1 bg-white dark:bg-dream-surface text-gray-700 dark:text-gray-200 font-bold hover:bg-pastel-blue/20 dark:hover:bg-dream-border transition-colors border-r border-pastel-blue/30"
-          title={`${t('analytics.report_daily')} (${t('analytics.report_format_html')})`}
-        >
-          {t('analytics.report_daily')} HTML
-        </button>
-        <button
-          onClick={() => downloadPdf('daily')}
-          disabled={loadingKind === 'daily'}
-          className="px-2.5 py-1 bg-pastel-blue/40 dark:bg-dream-surface text-gray-700 dark:text-gray-200 font-bold hover:bg-pastel-blue/60 transition-colors disabled:opacity-50 flex items-center gap-1"
-          title={`${t('analytics.report_daily')} (${t('analytics.report_format_pdf')})`}
-        >
-          {loadingKind === 'daily' ? (
-            <div className="h-3 w-3 border-2 border-gray-600/30 border-t-gray-600 rounded-full animate-spin" />
-          ) : (
-            'PDF'
-          )}
-        </button>
-      </div>
-
-      {/* 週次レポート (HTML / PDF) */}
-      <div className="inline-flex rounded-xl shadow-sm border-2 border-pastel-blue/40 dark:border-dream-border overflow-hidden">
-        <button
-          onClick={() => openHtml('weekly')}
-          className="px-2.5 py-1 bg-white dark:bg-dream-surface text-gray-700 dark:text-gray-200 font-bold hover:bg-pastel-blue/20 dark:hover:bg-dream-border transition-colors border-r border-pastel-blue/30"
-          title={`${t('analytics.report_weekly')} (${t('analytics.report_format_html')})`}
-        >
-          {t('analytics.report_weekly')} HTML
-        </button>
-        <button
-          onClick={() => downloadPdf('weekly')}
-          disabled={loadingKind === 'weekly'}
-          className="px-2.5 py-1 bg-pastel-blue/40 dark:bg-dream-surface text-gray-700 dark:text-gray-200 font-bold hover:bg-pastel-blue/60 transition-colors disabled:opacity-50 flex items-center gap-1"
-          title={`${t('analytics.report_weekly')} (${t('analytics.report_format_pdf')})`}
-        >
-          {loadingKind === 'weekly' ? (
-            <div className="h-3 w-3 border-2 border-gray-600/30 border-t-gray-600 rounded-full animate-spin" />
-          ) : (
-            'PDF'
-          )}
-        </button>
-      </div>
-
-      {errorMsg && (
-        <span role="status" className="text-red-500 dark:text-dream-neon-pink font-semibold">
-          {errorMsg}
+    <>
+      <div className="inline-flex flex-wrap items-center gap-1.5 text-xs">
+        <span className="inline-flex items-center gap-1 font-bold text-gray-500 dark:text-gray-300">
+          <FileText size={14} />
+          {t('analytics.report_title')}:
         </span>
-      )}
-    </div>
+        {(['daily', 'weekly'] as const).map((kind) => (
+          <span
+            key={kind}
+            className="inline-flex items-center overflow-hidden rounded-xl border-2 border-pastel-blue/40 bg-white shadow-sm dark:border-dream-border dark:bg-dream-surface"
+          >
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={() => openHtml(kind)}
+              title={t('analytics.report_format_html')}
+              className="px-2.5 py-1 font-bold text-gray-700 hover:bg-pastel-blue/20 disabled:opacity-40 dark:text-gray-200 dark:hover:bg-dream-bg"
+            >
+              {kind === 'daily' ? t('analytics.report_daily') : t('analytics.report_weekly')} HTML
+            </button>
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={() => downloadPdf(kind)}
+              title={t('analytics.report_format_pdf')}
+              className="border-l border-pastel-blue/30 px-2 py-1 font-bold text-gray-600 hover:bg-pastel-pink/25 disabled:opacity-40 dark:border-dream-border dark:text-gray-300 dark:hover:bg-dream-bg"
+            >
+              <span className="inline-flex items-center gap-1">
+                <Download size={12} />
+                PDF
+              </span>
+            </button>
+          </span>
+        ))}
+        {isBusy && <LoadingSpinner hideText className="py-0 inline-block" />}
+      </div>
+
+      <AnimatePresence>
+        {preview && (
+          <ReportPreviewModal
+            kind={preview.kind}
+            html={preview.html}
+            downloadingPdf={busyKey === `pdf:${preview.kind}`}
+            onDownloadPdf={() => downloadPdf(preview.kind)}
+            onClose={() => setPreview(null)}
+          />
+        )}
+      </AnimatePresence>
+    </>
   )
 }

@@ -110,6 +110,21 @@ export const PERM = {
  * JA: メトリクス (分析) の閲覧。
  */
   SERVER_METRICS_READ: 'server.metrics.read',
+  /**
+ * EN: Compare telemetry across multiple servers.
+ * JA: 複数サーバー間のメトリクス比較。
+ */
+  SERVER_METRICS_COMPARE: 'server.metrics.compare',
+  /**
+ * EN: Export telemetry metrics.
+ * JA: メトリクスのエクスポート。
+ */
+  SERVER_METRICS_EXPORT: 'server.metrics.export',
+  /**
+ * EN: Record telemetry marker events.
+ * JA: メトリクス変更イベントの記録。
+ */
+  SERVER_METRICS_WRITE: 'server.metrics.write',
   /**  サーバー単位の Discord Bot 連携の設定 / テスト送信 */
   DISCORD_MANAGE: 'server.discord.manage',
 
@@ -194,11 +209,15 @@ export const SERVER_SCOPED_PERMISSION_KEYS: ReadonlySet<string> = new Set([
   'server.settings.read',
   'server.settings.write',
   'server.metrics.read',
+  'server.metrics.compare',
+  'server.metrics.export',
+  'server.metrics.write',
   //  バックエンド permission_service.SERVER_SCOPED_PERMISSION_KEYS と 1:1 対応
   'server.discord.manage',
-  // EN: Executing approved automatic actions is evaluated per target server.
-  // JA: 承認済み自動対応の実行は対象サーバー単位で評価する。
+  // EN: Executing or approving automatic alert actions is evaluated per target server.
+  // JA: アラート自動対応の承認・実行は対象サーバー単位で評価する。
   'alert.action.execute',
+  'alert.action.approve',
 ])
 
 /** 指定 permission key がサーバー依存 (スコープ評価対象) かを判定する。 */

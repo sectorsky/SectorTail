@@ -42,7 +42,7 @@ from services import (
     player_presence,
 )
 from services.app_settings_helper import get_app_setting, get_app_setting_int
-from services.metrics_permissions import filter_metrics_readable
+from services.metrics_permissions import filter_metrics_comparable, filter_metrics_readable
 from services.metrics_probe import edition_capabilities
 from sqlalchemy import extract, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -428,8 +428,10 @@ async def get_metrics_summary(
             "avg": round(float(avg_v), 2) if avg_v is not None else None,
             "min": round(float(min_v), 2) if min_v is not None else None,
             "max": round(float(max_v), 2) if max_v is not None else None,
-            # p95 / latest は DB 非依存の SQLAlchemy 抽象では表現できないため、
-            # 全行展開を避ける本最適化では返さない (実測 0 件時と同じ None)。
+            # EN: SQL aggregates cannot portably compute p95/latest across dialects,
+            #     so they are populated from in-memory samples when within SUMMARY_MAX_SAMPLES.
+            # JA: SQL 集約では DB 非依存に p95 / latest を算出できないため、
+            #     サンプル数が上限以内の場合のみメモリ上のサンプルから補完する。
             "p95": None,
             "latest": None,
             "measured_count": measured,
@@ -446,6 +448,10 @@ async def get_metrics_summary(
     if total_count <= SUMMARY_MAX_SAMPLES:
         samples = await _fetch_samples(db, server_id, since, until, SUMMARY_MAX_SAMPLES)
         uptime = metrics_analysis.compute_uptime(samples, since, until, interval)
+        for f in metrics_analysis.AGGREGATED_FIELDS:
+            f_agg = metrics_analysis.aggregate_field(samples, f)
+            aggregates[f]["p95"] = f_agg["p95"]
+            aggregates[f]["latest"] = f_agg["latest"]
     else:
         uptime = {
             "running_seconds": 0.0,
@@ -684,7 +690,9 @@ async def compare_metrics(
     since, until = _resolve_range(hours, start, end)
     validate_custom_range(since, until)
 
-    readable = await filter_metrics_readable(db, current_user, ids)
+    readable, compare_granted = await filter_metrics_comparable(db, current_user, ids)
+    if getattr(current_user, "role", "user") != "admin" and compare_granted == 0:
+        raise HTTPException(status_code=403, detail="i18n:auth.forbidden")
     excluded = len(ids) - len(readable)
     servers = (
         (await db.execute(select(MinecraftServer).where(MinecraftServer.id.in_(readable)))).scalars().all()

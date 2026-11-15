@@ -46,6 +46,30 @@ DEFAULT_RETRY_BACKOFF_MS = 500  # metrics_retry_backoff_ms (指数バックオ�
 # JA: 負荷抑制のためエンティティ走査・ディスク集計などの重いワールド指標を N 周回に 1 回へ間引く既定間隔。
 DEFAULT_WORLD_PROBE_EVERY = 6  # metrics_world_probe_interval_samples
 
+# EN: Volatile in-memory cache of the most recent telemetry sample per server for synchronous condition evaluation.
+# JA: 条件評価層が同期的に参照できるよう各サーバーの最新テレメトリサンプルを保持する揮発性インメモリキャッシュ。
+_LATEST_METRICS: dict[str, dict] = {}
+_PREV_WORLD_SIZE_MB: dict[str, float] = {}
+
+
+def get_latest_metrics(server_id: str) -> dict:
+    """
+    EN: Return a shallow copy of the most recently collected metrics snapshot for a server.
+    JA: 指定サーバーの直近収集済みメトリクススナップショットの浅いコピーを返す。
+    """
+    if not server_id:
+        return {}
+    return dict(_LATEST_METRICS.get(server_id) or {})
+
+
+def clear_latest_metrics(server_id: str) -> None:
+    """
+    EN: Clear cached telemetry snapshot for a server (used on process stop or test reset).
+    JA: 指定サーバーのキャッシュ済みテレメトリスナップショットを消去する（停止時またはテスト初期化用）。
+    """
+    _LATEST_METRICS.pop(server_id, None)
+    _PREV_WORLD_SIZE_MB.pop(server_id, None)
+
 
 def _read_properties_sync(server_dir: str) -> dict:
     """server.properties を key=value dict で読む (存在しなければ空 dict)。"""
@@ -420,6 +444,57 @@ class MetricsCollector:
             error_message=safe_error_message(error_code),
             tps_status=tps_status,
         )
+
+        # EN: Publish real measured telemetry (leaving unmeasured fields absent rather than fabricating defaults)
+        # EN: so scheduler mc_perf and world condition rules inspect actual server state.
+        # JA: スケジューラの mc_perf / ワールド条件評価が擬似値ではなく実測値のみを参照できるよう最新スナップショットを更新する。
+        snapshot: dict = {
+            "server_state": server_state,
+            "tps_status": tps_status,
+            "world_probe_status": world_probe_status,
+        }
+        if player_count is not None:
+            snapshot["player_count"] = player_count
+        if tps is not None:
+            snapshot["mc_tps"] = tps
+        if mspt is not None:
+            snapshot["mc_mspt"] = mspt
+        if tick_lag_ms is not None:
+            snapshot["mc_tick_lag_ms"] = tick_lag_ms
+        if entity_count is not None:
+            snapshot["mc_entity_count"] = entity_count
+        if tile_entity_count is not None:
+            snapshot["mc_tile_entity_count"] = tile_entity_count
+        if world_size_mb is not None:
+            snapshot["world_size_mb"] = world_size_mb
+            snapshot["world_size_gb"] = round(float(world_size_mb) / 1024.0, 4)
+            prev_mb = _PREV_WORLD_SIZE_MB.get(server_id)
+            if prev_mb is not None:
+                growth_mb = max(0.0, float(world_size_mb) - prev_mb)
+                snapshot["world_growth_mb"] = growth_mb
+                snapshot["dimension_size_growth_mb"] = growth_mb
+            _PREV_WORLD_SIZE_MB[server_id] = float(world_size_mb)
+        _LATEST_METRICS[server_id] = snapshot
+
+        # EN: Emit player transition events when player count drops to 0 or rises from 0.
+        # JA: プレイヤー在席数が 0 との間で増減した際にスケジューライベントを発火する。
+        if player_count is not None:
+            try:
+                from services.scheduler_engine.state_tracker import SchedulerStateTracker
+
+                tr = SchedulerStateTracker.instance()
+                prev_cnt = _LATEST_METRICS.get(f"__prev_players_{server_id}")
+                prev_num = prev_cnt.get("count") if isinstance(prev_cnt, dict) else None
+                if prev_num is not None:
+                    if prev_num == 0 and player_count > 0:
+                        tr.record_event(server_id, "player.join_from_empty")
+                    elif prev_num > 0 and player_count == 0:
+                        tr.record_event(server_id, "player.last_left")
+                    if prev_num != player_count:
+                        tr.record_event(server_id, "player.count_change")
+                _LATEST_METRICS[f"__prev_players_{server_id}"] = {"count": player_count}
+            except Exception:  # noqa: BLE001
+                pass
 
         # (server_id, sampled_at) 一意制約に抵触した重複サンプルはスキップする。
         from database import AsyncSessionLocal

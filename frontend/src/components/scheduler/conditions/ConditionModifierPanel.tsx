@@ -32,6 +32,17 @@ export default function ConditionModifierPanel({ leaf, defs, onChange, t, inputC
         />
       </label>
       <label className="flex min-w-0 items-center gap-1">
+        <span className="text-gray-500">{t('scheduler.debounce_seconds')}</span>
+        <Tooltip text={t('scheduler.debounce_seconds_help')} />
+        <NumberDraftInput
+          value={leaf.debounce_seconds}
+          onChange={(n) => onChange({ debounce_seconds: n })}
+          min={0}
+          className={`${inputCls} ml-auto w-20`}
+          ariaLabel={t('scheduler.debounce_seconds')}
+        />
+      </label>
+      <label className="flex min-w-0 items-center gap-1">
         <span className="text-gray-500">{t('scheduler.within_seconds')}</span>
         <Tooltip text={t('scheduler.within_seconds_help')} />
         <NumberDraftInput

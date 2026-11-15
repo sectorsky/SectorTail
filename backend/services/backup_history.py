@@ -90,12 +90,16 @@ def _profile_destination_sources(
     profile_targets_raw: str | None,
     file_name: str,
     fmt: str,
+    remote_artifacts_raw: str | None = None,
 ) -> list[dict[str, Any]]:
     """
     EN: Resolve remote external storage destinations configured on backup profile.
     JA: バックアッププロファイルに設定された外部保存先ストレージ候補一覧を解決する。
     """
+    from services.backup_runtime import parse_remote_artifacts
+
     targets = StorageService.normalize_targets(profile_targets_raw)
+    artifacts = parse_remote_artifacts(remote_artifacts_raw)
     sources: list[dict[str, Any]] = []
     archive_filename = file_name
     if fmt and not archive_filename.endswith(f".{fmt}"):
@@ -108,30 +112,37 @@ def _profile_destination_sources(
         storage_type = t.get("storage_type")
         if not storage_type:
             continue
+        tid = str(t.get("id") or "")
+        art = artifacts.get(tid) or {}
+        recorded_file_id = str(art.get("file_id") or "")
         remote_root = t.get("remote_path", "") or t.get("root_path_or_id", "")
-        sources.append(
-            {
-                "kind": "destination",
-                "label": t.get("name") or storage_type,
+        if storage_type in {"google_drive", "onedrive"}:
+            remote_path = recorded_file_id or _join_remote(
+                remote_root or ("root" if storage_type == "google_drive" else ""),
+                archive_filename,
+            )
+        else:
+            remote_path = _join_remote(remote_root, archive_filename)
+        src_entry: dict[str, Any] = {
+            "kind": "destination",
+            "label": t.get("name") or storage_type,
+            "storage_type": storage_type,
+            "destination_id": tid,
+            "destination_name": t.get("name") or storage_type,
+            "remote_root": remote_root,
+            "remote_filename": archive_filename,
+            "remote_path": remote_path,
+            "available": None,
+            "unavailable_reason": None,
+            "_destination": {
                 "storage_type": storage_type,
-                "destination_id": t.get("id"),
-                "destination_name": t.get("name") or storage_type,
-                "remote_root": remote_root,
-                "remote_filename": archive_filename,
-                "remote_path": (
-                    _join_remote(remote_root, archive_filename)
-                    if storage_type not in {"google_drive", "onedrive"}
-                    else remote_root
-                ),
-                "available": None,
-                "unavailable_reason": None,
-                "_destination": {
-                    "storage_type": storage_type,
-                    "credentials": dict(t.get("credentials") or {}),
-                    "remote_path": remote_root,
-                },
-            }
-        )
+                "credentials": dict(t.get("credentials") or {}),
+                "remote_path": remote_root,
+            },
+        }
+        if recorded_file_id:
+            src_entry["remote_file_id"] = recorded_file_id
+        sources.append(src_entry)
     return sources
 
 
@@ -143,6 +154,8 @@ def _build_entry(item: Any, profile_targets_raw: str | None) -> dict[str, Any]:
     EN: Assemble single UI backup card entry from Backup ORM entity with attached storage sources.
     JA: ストレージソース群を紐付け、Backup ORM エンティティから単一の UI バックアップカードを生成する。
     """
+    from services.backup_runtime import is_fernet_encrypted_file
+
     sources: list[dict[str, Any]] = []
     local_src = _local_source(item)
     if local_src:
@@ -152,8 +165,11 @@ def _build_entry(item: Any, profile_targets_raw: str | None) -> dict[str, Any]:
             profile_targets_raw,
             item.name or "",
             item.format or "",
+            getattr(item, "remote_artifacts_json", None),
         )
     )
+    local_path = getattr(item, "path", "") or ""
+    encrypted = bool(getattr(item, "is_encrypted", False) or is_fernet_encrypted_file(local_path))
     return {
         "id": item.id,
         "name": item.name,
@@ -167,6 +183,7 @@ def _build_entry(item: Any, profile_targets_raw: str | None) -> dict[str, Any]:
         "checksum_md5": item.checksum_md5,
         "checksum_sha256": item.checksum_sha256,
         "checksum_verified": item.checksum_verified,
+        "is_encrypted": encrypted,
         "sources": sources,
     }
 
@@ -205,6 +222,10 @@ async def list_backups(
 
         if all_sources_to_check:
             payloads = [s for _, _, s in all_sources_to_check]
+            for src_payload in payloads:
+                dest = src_payload.get("_destination")
+                if isinstance(dest, dict):
+                    await StorageService.ensure_oauth_credentials(dest, db=db, refresh_if_expired=True)
             try:
                 results = await check_sources_existence(payloads)
             except Exception as exc:  # noqa: BLE001
@@ -260,18 +281,20 @@ async def refresh_source_existence(
         else _join_remote(remote_root, archive_filename)
     )
 
-    payload = {
+    payload: dict[str, Any] = {
         "kind": "destination",
         "storage_type": storage_type,
         "remote_root": remote_root,
         "remote_filename": archive_filename,
         "remote_path": remote_path,
+        "remote_file_id": (source or {}).get("remote_file_id") or "",
         "_destination": {
             "storage_type": storage_type,
             "credentials": dict(target.get("credentials") or {}),
             "remote_path": remote_root,
         },
     }
+    await StorageService.ensure_oauth_credentials(payload["_destination"], refresh_if_expired=True)
     res = await check_source_existence(payload)
     return {
         "available": res.available,

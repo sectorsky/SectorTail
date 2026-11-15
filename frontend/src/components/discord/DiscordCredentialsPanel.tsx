@@ -11,8 +11,10 @@ import toast from 'react-hot-toast'
 
 import LoadingSpinner from '@/components/LoadingSpinner'
 import Tooltip from '@/components/Tooltip'
+import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
 import { discordCredentialsApi } from '@/lib/api'
+import { PERM } from '@/lib/permissions'
 import type { DiscordCredentialSetSafe } from '@/lib/scheduler/taskTypes'
 
 import DiscordCredentialEditor from './DiscordCredentialEditor'
@@ -28,6 +30,13 @@ interface Props {
 
 export default function DiscordCredentialsPanel({ scope, serverId }: Props) {
   const { t } = useI18n()
+  const { hasPermission, hasServerPermission } = useAuth()
+  const canWrite =
+    scope === 'global'
+      ? hasPermission(PERM.MENU_SETTINGS_WRITE)
+      : serverId
+        ? hasServerPermission(PERM.SERVER_SETTINGS_WRITE, serverId)
+        : false
   const [kindTab, setKindTab] = useState<'webhook' | 'bot'>('webhook')
   const [items, setItems] = useState<DiscordCredentialSetSafe[]>([])
   const [globalSources, setGlobalSources] = useState<DiscordCredentialSetSafe[]>([])
@@ -215,23 +224,25 @@ export default function DiscordCredentialsPanel({ scope, serverId }: Props) {
               : t('scheduler.discord_cred.scope_server')}
           </span>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => setShowInherit(true)}
-            disabled={inheritSources.length === 0}
-            className="flex items-center gap-1 rounded-2xl border border-pastel-blue/30 px-3 py-1.5 text-xs font-bold text-gray-600 transition hover:bg-pastel-blue/20 disabled:opacity-50 dark:border-dream-border dark:text-gray-200"
-          >
-            <Copy size={12} /> {t('discord_cred.inherit_btn')}
-          </button>
-          <button
-            type="button"
-            onClick={openCreate}
-            className="btn-puffy flex items-center gap-1 px-3 py-1.5 text-xs font-bold text-gray-700"
-          >
-            <Plus size={12} /> {t('discord_cred.create_btn')}
-          </button>
-        </div>
+        {canWrite && (
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setShowInherit(true)}
+              disabled={inheritSources.length === 0}
+              className="flex items-center gap-1 rounded-2xl border border-pastel-blue/30 px-3 py-1.5 text-xs font-bold text-gray-600 transition hover:bg-pastel-blue/20 disabled:opacity-50 dark:border-dream-border dark:text-gray-200"
+            >
+              <Copy size={12} /> {t('discord_cred.inherit_btn')}
+            </button>
+            <button
+              type="button"
+              onClick={openCreate}
+              className="btn-puffy flex items-center gap-1 px-3 py-1.5 text-xs font-bold text-gray-700"
+            >
+              <Plus size={12} /> {t('discord_cred.create_btn')}
+            </button>
+          </div>
+        )}
       </div>
 
       <div className="flex gap-2">
@@ -305,40 +316,42 @@ export default function DiscordCredentialsPanel({ scope, serverId }: Props) {
                   )}
                 </p>
               </div>
-              <div className="flex gap-1">
-                <button
-                  type="button"
-                  onClick={() => toggleEnabled(cred)}
-                  className={ICON_BUTTON}
-                  title={
-                    cred.is_enabled
-                      ? t('discord_cred.disable')
-                      : t('discord_cred.enable')
-                  }
-                >
-                  {cred.is_enabled ? (
-                    <ShieldCheck size={16} className="text-emerald-500" />
-                  ) : (
-                    <ShieldOff size={16} className="text-gray-400" />
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => openEdit(cred)}
-                  className={ICON_BUTTON}
-                  title={t('common.edit')}
-                >
-                  <Edit size={16} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleDelete(cred)}
-                  className={`${ICON_BUTTON} text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10`}
-                  title={t('common.delete')}
-                >
-                  <Trash2 size={16} />
-                </button>
-              </div>
+              {canWrite && (
+                <div className="flex gap-1">
+                  <button
+                    type="button"
+                    onClick={() => toggleEnabled(cred)}
+                    className={ICON_BUTTON}
+                    title={
+                      cred.is_enabled
+                        ? t('discord_cred.disable')
+                        : t('discord_cred.enable')
+                    }
+                  >
+                    {cred.is_enabled ? (
+                      <ShieldCheck size={16} className="text-emerald-500" />
+                    ) : (
+                      <ShieldOff size={16} className="text-gray-400" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openEdit(cred)}
+                    className={ICON_BUTTON}
+                    title={t('common.edit')}
+                  >
+                    <Edit size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(cred)}
+                    className={`${ICON_BUTTON} text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10`}
+                    title={t('common.delete')}
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                </div>
+              )}
             </li>
           ))}
         </ul>

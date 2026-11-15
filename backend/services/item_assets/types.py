@@ -26,8 +26,8 @@ class TextureSource:
 @dataclass
 class ModelFace:
     """
-    EN: Single face definition for a cuboid element with UV texture coordinates.
-    JA: UV テクスチャ座標を持つ直方体エレメントの単一ポリゴン面定義。
+    EN: Single face definition for a cuboid element or OBJ polygon with UV texture coordinates.
+    JA: UV テクスチャ座標を持つ直方体エレメントまたは OBJ ポリゴンの単一ポリゴン面定義。
     """
 
     texture: str
@@ -35,6 +35,9 @@ class ModelFace:
     cullface: Optional[str] = None
     rotation: int = 0
     tintindex: Optional[int] = None
+    vertices: Optional[List[List[float]]] = None
+    uv_points: Optional[List[List[float]]] = None
+    normal: Optional[List[float]] = None
 
 
 @dataclass
@@ -65,6 +68,9 @@ class ModelElement:
                     **(({"cullface": face.cullface}) if face.cullface else {}),
                     **(({"rotation": face.rotation}) if face.rotation else {}),
                     **(({"tintindex": face.tintindex}) if face.tintindex is not None else {}),
+                    **(({"vertices": face.vertices}) if face.vertices is not None else {}),
+                    **(({"uv_points": face.uv_points}) if face.uv_points is not None else {}),
+                    **(({"normal": face.normal}) if face.normal is not None else {}),
                 }
                 for name, face in self.faces.items()
             },

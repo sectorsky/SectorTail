@@ -63,8 +63,13 @@ export interface ServerSettingsForm {
   max_crash_restarts: number
   crash_restart_delay_sec: number
   metrics_retention_days: string
+  maintenance_mode: boolean
   discord_bot_token: string
   discord_channel_id: string
+  discord_webhook_url: string
+  discord_auto_start_mode: 'backend_boot' | 'server_lifecycle' | 'manual'
+  discord_chat_relay_enabled: boolean
+  discord_allowed_role_ids: string
   dynmap_url: string
   rcon_enabled: boolean
   rcon_port: string
@@ -93,8 +98,12 @@ const TAB_FIELDS: Record<SaveableTabId, (keyof ServerSettingsForm)[]> = {
     'dynmap_url',
     'discord_channel_id',
     'discord_bot_token',
+    'discord_webhook_url',
+    'discord_auto_start_mode',
+    'discord_chat_relay_enabled',
+    'discord_allowed_role_ids',
   ],
-  maintenance: ['server_type', 'metrics_retention_days'],
+  maintenance: ['server_type', 'metrics_retention_days', 'maintenance_mode'],
 }
 
 export function isSafeHttpUrl(url: string): boolean {
@@ -144,8 +153,13 @@ export function createInitialServerSettingsForm(server: MinecraftServer): Server
     crash_restart_delay_sec: server.crash_restart_delay_sec ?? 10,
     metrics_retention_days:
       server.metrics_retention_days != null ? String(server.metrics_retention_days) : '',
+    maintenance_mode: Boolean(server.maintenance_mode),
     discord_bot_token: '',
     discord_channel_id: server.discord_channel_id || '',
+    discord_webhook_url: server.discord_webhook_url || '',
+    discord_auto_start_mode: server.discord_auto_start_mode || 'backend_boot',
+    discord_chat_relay_enabled: server.discord_chat_relay_enabled ?? true,
+    discord_allowed_role_ids: server.discord_allowed_role_ids || '',
     dynmap_url: server.dynmap_url || '',
     rcon_enabled: Boolean(extServer.rcon_enabled),
     rcon_port: extServer.rcon_port != null ? String(extServer.rcon_port) : '',

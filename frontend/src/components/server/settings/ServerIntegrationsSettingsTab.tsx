@@ -5,8 +5,9 @@
  * JA: 連携・RCONタブ。RCON設定、Dynmap/BlueMap URL、Discord通知設定、およびサーバー資格情報パネルを管理する。
  */
 
-import { Bell, Globe, KeyRound, RefreshCw } from 'lucide-react'
+import { Globe, KeyRound, RefreshCw } from 'lucide-react'
 import DiscordCredentialsPanel from '@/components/discord/DiscordCredentialsPanel'
+import ServerDiscordSettingsSection from '@/components/server/settings/ServerDiscordSettingsSection'
 import ServerSettingsSectionDivider from '@/components/server/settings/ServerSettingsSectionDivider'
 import ServerSettingsTabFooter from '@/components/server/settings/ServerSettingsTabFooter'
 import { useI18n } from '@/contexts/I18nContext'
@@ -14,7 +15,6 @@ import {
   isSafeHttpUrl,
   ServerSettingsForm,
   SETTINGS_INPUT_CLS,
-  SETTINGS_PINK_INPUT_CLS,
 } from '@/lib/serverSettings'
 import { isProxyServerType } from '@/lib/serverTypes'
 import { MinecraftServer } from '@/types'
@@ -25,14 +25,12 @@ interface Props {
   savedServerType: string
   rconPasswordSet: boolean
   rconRegenerating: boolean
-  webhookUrl: string
   webhookTesting: boolean
   canUpdateServer: boolean
   canManageDiscord: boolean
   isDirty: boolean
   saving: boolean
   onChangeForm: (patch: Partial<ServerSettingsForm>) => void
-  onChangeWebhookUrl: (url: string) => void
   onRegenerateRcon: () => void
   onTestWebhook: () => void
   onSave: () => void
@@ -45,14 +43,12 @@ export default function ServerIntegrationsSettingsTab({
   savedServerType,
   rconPasswordSet,
   rconRegenerating,
-  webhookUrl,
   webhookTesting,
   canUpdateServer,
   canManageDiscord,
   isDirty,
   saving,
   onChangeForm,
-  onChangeWebhookUrl,
   onRegenerateRcon,
   onTestWebhook,
   onSave,
@@ -171,61 +167,16 @@ export default function ServerIntegrationsSettingsTab({
             </div>
           </div>
 
-          <div className="pt-4 border-t border-pastel-blue/25 dark:border-dream-border/60 space-y-4">
-            <h2 className="font-black text-gray-800 dark:text-white text-xl flex items-center gap-2">
-              <Bell size={20} className="text-pastel-pink" /> {t('server_settings.discord_title')}
-            </h2>
-
-            <div>
-              <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1">
-                {t('server_settings.discord_bot_token')}
-              </label>
-              <input
-                type="password"
-                value={form.discord_bot_token}
-                onChange={(e) => onChangeForm({ discord_bot_token: e.target.value })}
-                disabled={!canUpdateServer}
-                placeholder={t('server_settings.discord_bot_placeholder')}
-                className={SETTINGS_PINK_INPUT_CLS + ' text-sm disabled:opacity-60'}
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1">
-                {t('server_settings.discord_channel')}
-              </label>
-              <input
-                value={form.discord_channel_id}
-                onChange={(e) => onChangeForm({ discord_channel_id: e.target.value })}
-                disabled={!canUpdateServer}
-                placeholder="123456789012345678"
-                className={SETTINGS_PINK_INPUT_CLS + ' disabled:opacity-60'}
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1">
-                {t('server_settings.discord_webhook')}
-              </label>
-              <div className="flex flex-col sm:flex-row gap-2">
-                <input
-                  value={webhookUrl}
-                  onChange={(e) => onChangeWebhookUrl(e.target.value)}
-                  disabled={!canManageDiscord}
-                  placeholder="https://discord.com/api/webhooks/..."
-                  className={SETTINGS_PINK_INPUT_CLS + ' flex-1 text-sm disabled:opacity-60'}
-                />
-                <button
-                  type="button"
-                  onClick={onTestWebhook}
-                  disabled={!webhookUrl.trim() || webhookTesting || !canManageDiscord}
-                  className="px-4 py-2.5 btn-puffy btn-puffy-pink text-gray-800 dark:text-dream-bg font-bold text-sm rounded-2xl disabled:opacity-50 shrink-0"
-                >
-                  {t('server_settings.webhook_test')}
-                </button>
-              </div>
-            </div>
-          </div>
+          <ServerDiscordSettingsSection
+            serverId={server.id}
+            botTokenConfigured={Boolean(server.discord_bot_token_set)}
+            form={form}
+            webhookTesting={webhookTesting}
+            canUpdateServer={canUpdateServer}
+            canManageDiscord={canManageDiscord}
+            onChangeForm={onChangeForm}
+            onTestWebhook={onTestWebhook}
+          />
         </div>
 
         <ServerSettingsTabFooter

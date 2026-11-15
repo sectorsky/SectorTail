@@ -116,13 +116,12 @@ export default function ReauthModal() {
                   </label>
                   <input
                     type="text"
-                    inputMode="numeric"
-                    pattern="[0-9]*"
-                    maxLength={8}
+                    inputMode="text"
+                    maxLength={16}
                     value={totp}
                     onChange={(e) => setTotp(e.target.value.trim())}
                     autoComplete="one-time-code"
-                    placeholder={t('reauth.totp_placeholder') || '123456'}
+                    placeholder={t('mfa.code_or_recovery_placeholder') || '123456 / ABCD-EFGH'}
                     className="w-full px-4 py-2.5 rounded-2xl border-2 border-pastel-blue/40 dark:border-dream-border bg-white dark:bg-dream-surface text-sm text-gray-800 dark:text-white font-mono tracking-wider focus:outline-none focus:border-pastel-blue dark:focus:border-dream-neon-blue transition-colors"
                   />
                 </div>

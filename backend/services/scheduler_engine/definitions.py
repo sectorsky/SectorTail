@@ -111,6 +111,7 @@ CONDITION_KINDS: list[dict] = [
     _k("server_state", "start_failed", "event"),
     _k("server_state", "consecutive_start_failed", "number", "ge"),
     _k("server_state", "watchdog_kill", "event"),
+    _k("server_state", "cpu_quota_exceeded", "event"),
     _k("server_state", "sleep_enter", "event"),
     _k("server_state", "sleep_exit", "event"),
     _k("server_state", "exit_code_eq", "number", "eq"),

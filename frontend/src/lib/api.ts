@@ -281,7 +281,8 @@ export const authApi = {
   },
   me: () => api.get('/auth/me'),
   logout: () => api.post('/auth/logout'),
-  //  MFA 第 2 段階: mfa_token + TOTP コードでログインを完了する。
+  // EN: Complete step-2 MFA sign-in using mfa_token plus TOTP or recovery code.
+  // JA: 中間 mfa_token と TOTP またはリカバリーコードでログイン第 2 段階を完了する。
   mfaVerify: (token: string, code: string) => api.post('/auth/mfa/verify', { token, code }),
   //  初回 MFA セットアップ (ログイン途中のシークレット発行 / 全ユーザー対象)。
   mfaBootstrap: (token: string) => api.post('/auth/mfa/bootstrap', { token }),
@@ -427,17 +428,6 @@ export const consoleApi = {
   sendCommand: (id: string, command: string) => api.post(`/console/${id}/command`, { command }),
   getLogs: (id: string, lines = 200) => api.get(`/console/${id}/logs`, { params: { lines } }),
   clearLogs: (id: string) => api.delete(`/console/${id}/logs`),
-  getLogFiles: (serverId: string | number) =>
-    api.get<ServerLogFileListResponse>(`/servers/${serverId}/logs/files`),
-  getLogContent: (serverId: string | number, logId: string, tailLines?: number) =>
-    api.get<ServerLogContentResponse>(`/servers/${serverId}/logs/content`, {
-      params: { log_id: logId, ...(tailLines != null ? { tail_lines: tailLines } : {}) },
-    }),
-  downloadLogFile: (serverId: string | number, logId: string, decompress = true) =>
-    api.get<Blob>(`/servers/${serverId}/logs/download`, {
-      params: { log_id: logId, decompress },
-      responseType: 'blob',
-    }),
 }
 
 /**
@@ -471,7 +461,8 @@ export function downloadServerLogFile(serverId: string | number, logId: string, 
 
 export const fileApi = {
   list: (serverId: string, path = '') => api.get(`/files/${serverId}/list`, { params: { path } }),
-  read: (serverId: string, path: string) => api.get(`/files/${serverId}/read`, { params: { path } }),
+  read: (serverId: string, path: string, encoding?: string) =>
+    api.get(`/files/${serverId}/read`, { params: encoding ? { path, encoding } : { path } }),
   // EN: Write file contents; defaults to utf-8 on backend when encoding is omitted.
   // JA: ファイル内容を書き込む（encoding 省略時は UTF-8 として保存）。
   write: (serverId: string, path: string, content: string, encoding?: string) =>
@@ -526,11 +517,12 @@ export const backupApi = {
   preview: (
     serverId: string,
     path: string,
-    options: { profile_id?: string; source?: any } = {},
+    options: { profile_id?: string; source?: any; password?: string } = {},
   ) => api.post(`/backup/${serverId}/preview`, {
     path,
     profile_id: options.profile_id,
     source: options.source,
+    password: options.password,
   }),
   restore: (
     serverId: string,
@@ -544,14 +536,26 @@ export const backupApi = {
     source: extra.source,
   }),
   serverStatus: (serverId: string) => api.get(`/backup/${serverId}/server-status`),
-  delete: (serverId: string, path: string) => api.delete(`/backup/${serverId}/delete`, { data: { path } }),
+  delete: (serverId: string, path: string, deleteRemote = false) =>
+    api.delete(`/backup/${serverId}/delete`, { data: { path, delete_remote: deleteRemote } }),
   upload: (serverId: string, file: File) => {
     const form = new FormData()
     form.append('file', file)
     return api.post(`/backup/${serverId}/upload`, form)
   },
-  downloadStream: (serverId: string, path: string) =>
-    api.get(`/backup/${serverId}/download`, { params: { path }, responseType: 'blob' }),
+  downloadStream: (
+    serverId: string,
+    path: string,
+    options: { decrypt?: boolean; password?: string } = {},
+  ) =>
+    api.get(`/backup/${serverId}/download`, {
+      params: {
+        path,
+        ...(options.decrypt ? { decrypt: true } : {}),
+        ...(options.password ? { password: options.password } : {}),
+      },
+      responseType: 'blob',
+    }),
 }
 
 export const backupDestApi = {
@@ -605,6 +609,10 @@ export const playerApi = {
   banned: (serverId: string) => api.get(`/players/${serverId}/banned`),
   ban: (serverId: string, player: string, reason = '') => api.post(`/players/${serverId}/ban`, { player, reason }),
   unban: (serverId: string, player: string) => api.post(`/players/${serverId}/unban`, { player }),
+  ops: (serverId: string) =>
+    api.get<{ ops: { name?: string; uuid?: string; xuid?: string; level?: number; permission?: string }[] }>(
+      `/players/${serverId}/ops`,
+    ),
   op: (serverId: string, player: string) => api.post(`/players/${serverId}/op`, { player }),
   deop: (serverId: string, player: string) => api.post(`/players/${serverId}/deop`, { player }),
   kick: (serverId: string, player: string, reason = '') => api.post(`/players/${serverId}/kick`, { player, reason }),
@@ -829,6 +837,12 @@ export const alertApi = {
   updateIncident: (id: string, data: any) => api.patch(`/alerts/incidents/${id}`, data),
   executeAction: (id: string, action: string) =>
     withReauth(() => api.post(`/alerts/incidents/${id}/execute`, { action })),
+  approveAction: (id: string, payload: { decision: 'approve' | 'reject'; action?: string }) =>
+    payload.decision === 'approve'
+      ? withReauth(() => api.post(`/alerts/incidents/${id}/approve`, payload))
+      : api.post(`/alerts/incidents/${id}/approve`, payload),
+  testChannel: (channel: 'email' | 'webhook') =>
+    api.post('/alerts/channels/test', { channel }),
 }
 
 export const userApi = {
@@ -956,12 +970,154 @@ export const securityApi = {
   sessions: () => api.get('/security/sessions'),
   revokeSession: (jti: string) => api.delete(`/security/sessions/${jti}`),
   revokeOthers: () => api.post('/security/sessions/revoke-others'),
+  recoveryCodesStatus: () => api.get('/security/mfa/recovery-codes/status'),
+  regenerateRecoveryCodes: (password: string, totpCode?: string) =>
+    api.post('/security/mfa/recovery-codes/regenerate', {
+      password,
+      totp_code: totpCode || undefined,
+    }),
   //  管理者向け: 全ユーザーのアクティブセッション一覧 / 個別失効 (8)。
   // 管理者機能のため対象ユーザーの権限レベルによる制限は設けない。
   listAllSessions: (userId?: string) =>
     api.get('/security/sessions/all', { params: userId ? { user_id: userId } : {} }),
   revokeUserSession: (userId: string, jti: string) =>
     api.delete(`/security/sessions/all/${userId}/${jti}`),
+}
+
+/**
+ * EN: Payload configuring isolated dry-run scheduler simulation and optional virtual overrides.
+ * JA: 完全隔離ドライランのシミュレーション条件および任意の仮想上書きパラメータ。
+ */
+export interface SchedulerDryRunPayload {
+  bypass_conditions?: boolean
+  simulated_now?: string | null
+  mock_server_status?: 'running' | 'stopped' | 'starting' | 'stopping' | 'error' | 'crashed' | null
+  mock_player_count?: number | null
+  mock_tps?: number | null
+  mock_maintenance_mode?: boolean | null
+  mock_events?: string[]
+}
+
+/**
+ * EN: Per-condition leaf evaluation record emitted by dry-run diagnostics.
+ * JA: ドライラン診断で出力される条件リーフ単位の個別評価結果レコード。
+ */
+export interface SchedulerDryRunLeafTrace {
+  index: number
+  category: string
+  kind: string
+  operator: string
+  expected: any
+  expected2: any
+  negate: boolean
+  observed: any
+  passed: boolean
+  reasons: string[]
+}
+
+/**
+ * EN: Simulated task execution step showing virtual status transition and masked preview details.
+ * JA: 仮想状態遷移およびマスキング済みプレビュー詳細を含むタスクステップ仮想実行結果。
+ */
+export interface SchedulerDryRunTaskStep {
+  task_type: string
+  label: string
+  server_id: string | null
+  status: string
+  ok: boolean
+  skipped: boolean
+  message: string
+  status_before: string
+  status_after: string
+  clock_before: string
+  clock_after: string
+  os_power_simulated: 'os_reboot' | 'os_shutdown' | null
+  preview: Record<string, any>
+  task: Record<string, any>
+}
+
+/**
+ * EN: Per-server diagnostic trace returned by the dry-run scheduler simulator.
+ * JA: ドライランシミュレーターが返却するサーバー別の詳細診断トレース。
+ */
+export interface SchedulerDryRunServerTrace {
+  server_id: string | null
+  server_name: string | null
+  initial_server_status: string
+  final_virtual_server_status: string
+  os_power_state: string
+  os_reboot_count: number
+  runtime_snapshot: {
+    server_status: string
+    player_count: number | null
+    mc_tps: number | null
+    host_cpu_percent: number | null
+    host_ram_percent: number | null
+    maintenance_mode: boolean
+  }
+  condition_check: {
+    passed: boolean
+    reasons: string[]
+    leaf_traces: SchedulerDryRunLeafTrace[]
+  }
+  guard_check: {
+    passed: boolean
+    reasons: string[]
+  }
+  would_execute: boolean
+  pipeline_aborted: boolean
+  task_steps: SchedulerDryRunTaskStep[]
+}
+
+/**
+ * EN: Complete diagnostic trace payload returned by POST /scheduler/profiles/{id}/dry-run.
+ * JA: POST /scheduler/profiles/{id}/dry-run が返却する完全診断トレースペイロード。
+ */
+export interface SchedulerDryRunResponse {
+  ok: boolean
+  dry_run: boolean
+  side_effects_guaranteed_zero: boolean
+  profile_id: string
+  profile_name: string
+  server_id: string | null
+  is_enabled: boolean
+  bypass_conditions: boolean
+  effective_now: string
+  applied_overrides: {
+    mock_server_status: string | null
+    mock_player_count: number | null
+    mock_tps: number | null
+    mock_maintenance_mode: boolean | null
+    simulated_now: string | null
+    mock_events: string[]
+  }
+  target_resolution: {
+    mode: string
+    matched_count: number
+    matched_server_ids: string[]
+    target_empty: boolean
+  }
+  schedule_check: {
+    kind: string
+    cron_expr: string
+    timezone: string
+    within_window: boolean
+    reason: string
+    would_proceed: boolean
+    next_runs: string[]
+  }
+  global_control_check: {
+    passed: boolean
+    reason: string
+    would_proceed: boolean
+    require_confirmation: boolean
+    exclusive_group: string
+    exclusive_owner: string | null
+    runs_in_period: number
+    max_runs_per_period: number
+    period_seconds: number
+  }
+  server_traces: SchedulerDryRunServerTrace[]
 }
 
 export const schedulerApi = {
@@ -985,7 +1141,16 @@ export const schedulerApi = {
     server_id?: string | null
     count?: number
   }) => api.post('/scheduler/preview', payload),
-  runNow: (profileId: string) => api.post(`/scheduler/profiles/${profileId}/run-now`),
+  runNow: (profileId: string) =>
+    api.post(`/scheduler/profiles/${profileId}/run-now`, { run_mode: 'manual' }),
+  dryRun: (profileId: string, payload: SchedulerDryRunPayload = {}) =>
+    api.post<SchedulerDryRunResponse>(`/scheduler/profiles/${profileId}/dry-run`, payload),
+  listConfirmations: (params?: { server_id?: string; status?: string }) =>
+    api.get('/scheduler/confirmations', { params }),
+  approveConfirmation: (confirmationId: string) =>
+    api.post(`/scheduler/confirmations/${encodeURIComponent(confirmationId)}/approve`),
+  rejectConfirmation: (confirmationId: string) =>
+    api.post(`/scheduler/confirmations/${encodeURIComponent(confirmationId)}/reject`),
   pushEvent: (payload: { kind: string; value?: any; server_id?: string; metadata?: any }) =>
     api.post('/scheduler/events', payload),
 }
@@ -1008,12 +1173,13 @@ export const transferApi = {
     destination_server_id: string
     destination_dir: string
     names: string[]
+    source_server_id?: string
   }) => api.post('/transfer/conflicts', data),
 }
 
 export const javaApi = {
   installed: () => api.get('/java/installed'),
-  download: (version: number) => api.post('/java/download', { version }),
+  download: (version: number) => api.post(`/java/download/${version}`, { version }),
   delete: (version: string) => api.delete(`/java/${encodeURIComponent(version)}`),
   required: (mc_version: string) => api.get('/java/required', { params: { mc_version } }),
 }
@@ -1173,6 +1339,46 @@ export const systemUpdateApi = {
   applyZip: applySystemUpdateZip,
   rollback: rollbackSystemUpdate,
   health: checkSystemHealth,
+}
+
+export interface AdminLogFileItem {
+  filename: string
+  category: string
+  size_bytes: number
+  modified_at: string
+}
+
+export interface AdminLogTailResponse {
+  filename: string
+  lines: string[]
+  line_count: number
+  size_bytes: number
+}
+
+export interface AdminLogSettings {
+  log_level: string
+  log_retention_days: number
+  log_max_bytes: number
+}
+
+export const adminLogsApi = {
+  list: (category?: string) =>
+    api.get<{ files: AdminLogFileItem[] }>('/admin/logs', {
+      params: category ? { category } : undefined,
+    }),
+  tail: (filename: string, lines = 200) =>
+    api.get<AdminLogTailResponse>('/admin/logs/tail', {
+      params: { filename, lines },
+    }),
+  download: (params?: { format?: 'zip' | 'raw'; filename?: string; max_files?: number }) =>
+    api.get<Blob>('/admin/logs/download', {
+      params,
+      responseType: 'blob',
+      timeout: 120000,
+    }),
+  getSettings: () => api.get<AdminLogSettings>('/admin/logs/settings'),
+  updateSettings: (payload: Partial<AdminLogSettings>) =>
+    api.patch<AdminLogSettings>('/admin/logs/settings', payload),
 }
 
 export default api

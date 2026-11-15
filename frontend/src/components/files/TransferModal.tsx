@@ -74,13 +74,17 @@ export default function TransferModal({
   // ── 転送先候補サーバー一覧 (3 権限すべて保有サーバーのみ) ──
   useEffect(() => {
     transferApi.eligibleServers()
-      .then(res => setServers(res.data.servers ?? []))
+      .then(res => {
+        const raw = res.data as EligibleServer[] | { servers?: EligibleServer[] }
+        const list = Array.isArray(raw) ? raw : (raw?.servers ?? [])
+        setServers(list.filter(s => s.id !== sourceServerId))
+      })
       .catch(() => {
         setServers([])
         toast.error(t('transfer.load_eligible_error'))
       })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [sourceServerId])
 
   // ── 転送先ディレクトリの読み込み (既存 FM と同じ fileApi.list を使用) ──
   const loadDestDir = useCallback(async (serverId: string, path: string) => {
@@ -116,6 +120,7 @@ export default function TransferModal({
         destination_server_id: destServerId,
         destination_dir: destDir,
         names,
+        source_server_id: sourceServerId,
       })
       const found: string[] = res.data.conflicts ?? []
       if (found.length > 0) {

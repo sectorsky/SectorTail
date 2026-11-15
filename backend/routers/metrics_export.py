@@ -52,6 +52,7 @@ from services.metrics_export import (
     build_export_filename,
     generate_metrics_excel,
     iter_json_rows,
+    resample_raw_mean_1m,
 )
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -268,13 +269,14 @@ async def export_metrics(
         report_kind = "daily" if (until - since).days <= 1 else "weekly"
         summary_data = metrics_report.collect_report_data(all_rows, incidents, report_kind, interval)
 
+        excel_samples = resample_raw_mean_1m(all_rows, field_list) if agg == "mean" else all_rows
         excel_bytes = generate_metrics_excel(
             server_id=server.id,
             server_name=server.display_name or server.name,
             since=since,
             until=until,
             timezone_str=tz_used,
-            samples=all_rows,
+            samples=excel_samples,
             summary_data=summary_data,
             incidents=incidents,
             events=events,
@@ -290,6 +292,23 @@ async def export_metrics(
         )
 
     if format == "csv":
+        if granularity == "raw" and agg == "mean":
+            from services.metrics_export import iter_csv_rows as _gen
+
+            all_rows = [r async for r in _row_source()]
+            resampled = resample_raw_mean_1m(all_rows, field_list)
+
+            async def _csv_mean_stream():
+                for chunk in _gen(resampled, field_list, lang_code, tzinfo, include_header=True):
+                    yield chunk
+
+            return StreamingResponse(
+                _csv_mean_stream(),
+                media_type="text/csv; charset=utf-8",
+                headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+                background=release_bg,
+            )
+
         if granularity == "raw":
 
             async def _csv_stream():
@@ -370,7 +389,12 @@ async def export_metrics(
 
     # JSON (JSON Lines ストリーミング)
     async def _json_stream():
-        if granularity == "raw":
+        if granularity == "raw" and agg == "mean":
+            all_rows = [r async for r in _row_source()]
+            resampled = resample_raw_mean_1m(all_rows, field_list)
+            for chunk in iter_json_rows(resampled, field_list, tzinfo):
+                yield chunk
+        elif granularity == "raw":
             batch = []
             async for row in _row_source():
                 batch.append(row)

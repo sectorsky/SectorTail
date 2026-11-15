@@ -54,7 +54,7 @@ export default function MfaStepForm({
               ? 'mfa.setup_suggested_desc'
               : mfaSetup || mfaSetupLoading
               ? 'mfa.setup_desc'
-              : 'mfa.code_desc'
+              : 'mfa.code_or_recovery_desc'
           )}
         </p>
         {mfaSetupLoading && (
@@ -87,13 +87,18 @@ export default function MfaStepForm({
         </label>
         <input
           type="text"
-          inputMode="numeric"
+          inputMode={mfaSetup || mfaSetupLoading ? 'numeric' : 'text'}
+          maxLength={16}
           autoComplete="one-time-code"
           value={mfaCode}
           onChange={(e) => setMfaCode(e.target.value)}
-          placeholder={t('mfa.code_placeholder')}
+          placeholder={
+            mfaSetup || mfaSetupLoading
+              ? t('mfa.code_placeholder')
+              : t('mfa.code_or_recovery_placeholder')
+          }
           required
-          className="w-full px-4 py-3 rounded-2xl border-2 border-pastel-blue/50 bg-white/80 text-gray-800 dark:bg-dream-surface dark:border-dream-border dark:text-white focus:outline-none focus:border-pastel-blue font-semibold tracking-[0.5em] text-center text-lg"
+          className="w-full px-4 py-3 rounded-2xl border-2 border-pastel-blue/50 bg-white/80 text-gray-800 dark:bg-dream-surface dark:border-dream-border dark:text-white focus:outline-none focus:border-pastel-blue font-semibold tracking-[0.25em] text-center text-lg"
         />
       </div>
       <motion.button

@@ -187,16 +187,18 @@ SERVER_SCOPED_PERMISSION_KEYS: frozenset = frozenset(
         "server.settings.read",
         "server.settings.write",
         "server.metrics.read",
-        # EN: Server-scoped telemetry export and change event permissions.
-        # JA: サーバー単位で評価されるテレメトリエクスポートおよび変更イベント権限。
+        # EN: Server-scoped telemetry export, change event, and compare permissions.
+        # JA: サーバー単位で評価されるテレメトリエクスポート・変更イベント・比較権限。
         "server.metrics.export",
         "server.metrics.write",
+        "server.metrics.compare",
         # EN: Server-scoped Discord integration management permission.
         # JA: サーバー単位で評価される Discord 連携管理権限。
         "server.discord.manage",
-        # EN: Approved auto-remediation execution scoped per target server.
-        # JA: 対象サーバー単位で評価される承認済み自動対応実行権限。
+        # EN: Approved auto-remediation execution and approval scoped per target server.
+        # JA: 対象サーバー単位で評価される承認済み自動対応の実行・承認権限。
         "alert.action.execute",
+        "alert.action.approve",
     }
 )
 
@@ -991,9 +993,11 @@ def _as_utc(dt: Optional[datetime]) -> Optional[datetime]:
 
 def _is_grant_active(grant: UserPermissionGrant, now: Optional[datetime] = None) -> bool:
     """
-    EN: Check whether permission grant is active considering expiration timestamp.
-    JA: 有効期限を考慮し、個別権限付与が現在有効であるか判定する（期限切れは無効）。
+    EN: Check whether permission grant is active considering expiration flag and timestamp.
+    JA: 論理失効フラグおよび有効期限を考慮し、個別権限付与が現在有効であるか判定する（期限切れは無効）。
     """
+    if bool(getattr(grant, "is_expired", False)):
+        return False
     expires = _as_utc(grant.expires_at)
     if expires is None:
         return True  # 無期限
@@ -1087,6 +1091,8 @@ async def list_user_grants(db: AsyncSession, user: User) -> List[Dict[str, Any]]
             "expires_at": g.expires_at,
             "reason": g.reason or "",
             "is_active": _is_grant_active(g, now),
+            "is_expired": bool(getattr(g, "is_expired", False)),
+            "expired_at": getattr(g, "expired_at", None),
             "created_at": g.created_at,
             "updated_at": g.updated_at,
         }
@@ -1145,6 +1151,11 @@ async def upsert_user_grant(
         grant.effect = effect
         grant.expires_at = expires_at
         grant.reason = reason or ""
+        # EN: Reset soft-expiration state cleanly when re-granting a previously expired entry.
+        # JA: 失効済みレコードを再付与した際は論理失効フラグ・通知済時刻をリセットする。
+        grant.is_expired = False
+        grant.expired_at = None
+        grant.notified_expiry_at = None
     await db.flush()
     return grant
 

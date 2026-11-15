@@ -8,7 +8,7 @@ from __future__ import annotations
 import asyncio
 import json
 import random
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
@@ -24,6 +24,7 @@ from services.scheduler_engine import (
     normalize_profile_config,
     scan_logs_and_record,
 )
+from services.scheduler_engine.cron_utils import is_within_schedule_window, parse_schedule_bound
 from services.scheduler_engine.legacy_resource_monitor import monitor_legacy_resource_profiles
 from services.scheduler_engine.runtime_resolver import (
     build_runtime_state,
@@ -64,6 +65,9 @@ class SchedulerService:
         self.tracker = SchedulerStateTracker.instance()
         self._run_history_status: dict[str, dict[str, Any]] = {}
         self._last_server_status: dict[str, str] = {}
+        self._running_tasks: dict[str, asyncio.Task[Any]] = {}
+        self._execution_locks: dict[str, asyncio.Lock] = {}
+        self._background_tasks: set[asyncio.Task[Any]] = set()
         # モジュールグローバル参照を更新 (最後に作られたインスタンスを指す)
         global _GLOBAL_SCHEDULER_REF
         _GLOBAL_SCHEDULER_REF = self
@@ -74,7 +78,12 @@ class SchedulerService:
         self.scheduler.start()
         self._running = True
         self._resource_monitor_task = asyncio.create_task(
-            monitor_legacy_resource_profiles(lambda: self._running, self.tracker, self._execute_profile)
+            monitor_legacy_resource_profiles(
+                lambda: self._running,
+                self.tracker,
+                self._execute_profile,
+                deps_provider=lambda: dict(self._run_history_status),
+            )
         )
         self._log_scanner_task = asyncio.create_task(self._scan_logs_loop())
         self.tracker.record_event("", "host.host_started")
@@ -131,6 +140,10 @@ class SchedulerService:
             logger.warning("Failed to schedule profile %s: %s", profile.id, exc)
 
     def _build_trigger(self, schedule: Any) -> Any:
+        tz_name = str(getattr(schedule, "timezone", "") or "")
+        start_date = parse_schedule_bound(getattr(schedule, "start_at", ""), tz_name)
+        end_date = parse_schedule_bound(getattr(schedule, "end_at", ""), tz_name)
+
         if schedule.kind == "cron":
             cron_parts = (schedule.cron or "0 3 * * *").split()
             if len(cron_parts) < 5:
@@ -146,20 +159,32 @@ class SchedulerService:
                 kwargs["second"] = schedule.seconds
             if schedule.year and schedule.year != "*":
                 kwargs["year"] = schedule.year
-            if schedule.timezone:
+            if tz_name:
                 # EN: Resolve timezone to tzinfo with pytz/UTC fallback for environments lacking system tzdata.
                 # JA: システムtzdataの無い環境でも CronTrigger が例外を出さないよう resolve_tz で tzinfo へ変換して渡す。
-                kwargs["timezone"] = resolve_tz(schedule.timezone)
+                kwargs["timezone"] = resolve_tz(tz_name)
+            if start_date is not None:
+                kwargs["start_date"] = start_date
+            if end_date is not None:
+                kwargs["end_date"] = end_date
             return CronTrigger(**kwargs)
         if schedule.kind == "interval":
             seconds = max(1, int(schedule.interval_seconds or 60))
-            return IntervalTrigger(seconds=seconds, jitter=schedule.jitter_seconds or None)
+            kwargs = {"seconds": seconds, "jitter": schedule.jitter_seconds or None}
+            if start_date is not None:
+                kwargs["start_date"] = start_date
+            if end_date is not None:
+                kwargs["end_date"] = end_date
+            return IntervalTrigger(**kwargs)
         if schedule.kind == "once":
-            try:
-                run_date = datetime.fromisoformat((schedule.run_at or "").replace("Z", "+00:00"))
-                return DateTrigger(run_date=run_date)
-            except Exception:  # noqa: BLE001
+            run_date = parse_schedule_bound(schedule.run_at or "", tz_name)
+            if not run_date:
                 return None
+            if start_date is not None and run_date < start_date:
+                return None
+            if end_date is not None and run_date > end_date:
+                return None
+            return DateTrigger(run_date=run_date)
         return None
 
     # ------------------------------------------------------------------ log scanner
@@ -185,10 +210,21 @@ class SchedulerService:
 
     # ------------------------------------------------------------------ execute
 
-    async def _execute_profile(self, profile_id: str) -> None:
+    async def _execute_profile(
+        self,
+        profile_id: str,
+        *,
+        run_mode: str = "normal",
+        skip_confirmation: bool = False,
+    ) -> Optional[dict[str, Any]]:
+        """
+        EN: Execute a scheduler profile honoring concurrency policy, schedule windows, confirmations, conditions, and exclusive locks.
+        JA: 同時実行制御・スケジュール時間帯・承認フロー・実行条件・排他ロックを検証してスケジューラプロファイルを実行する。
+        """
         from database import AsyncSessionLocal
         from models import MinecraftServer, SchedulerProfile
         from sqlalchemy import select, update
+        from sqlalchemy.orm import selectinload
 
         deps_snapshot = dict(self._run_history_status)
 
@@ -196,93 +232,347 @@ class SchedulerService:
             result = await db.execute(select(SchedulerProfile).where(SchedulerProfile.id == profile_id))
             profile = result.scalar_one_or_none()
             if not profile:
-                return
+                return None
 
             normalized = normalize_profile_config(profile.trigger_type, profile.trigger_config, profile.server_id)
-
-            if normalized.schedule.delay_seconds and normalized.schedule.delay_seconds > 0:
-                await asyncio.sleep(int(normalized.schedule.delay_seconds))
-            if (
-                normalized.schedule.jitter_seconds
-                and normalized.schedule.jitter_seconds > 0
-                and normalized.schedule.kind != "interval"
-            ):
-                await asyncio.sleep(random.uniform(0, normalized.schedule.jitter_seconds))
-
-            srv_result = await db.execute(select(MinecraftServer))
-            all_servers = srv_result.scalars().all()
-            servers_by_id = {s.id: s for s in all_servers}
-            target_ids = resolve_target_servers(normalized.targets.to_dict(), profile.server_id, all_servers) or [None]
-
-            suppressed = await self._check_global_execution(profile, normalized.execution)
-            if suppressed:
-                await self._record_suppression(profile, suppressed)
-                return
-
-            run_status = "success"
-            run_started_at = datetime.now(timezone.utc).isoformat()
-            try:
-                for server_id in target_ids:
-                    server_obj = servers_by_id.get(server_id) if server_id else None
-                    blocked_by_tag = check_server_tag_filter(normalized.execution, server_obj)
-                    if blocked_by_tag:
-                        await self._record_suppression(profile, blocked_by_tag, server_id=server_id)
-                        continue
-                    runtime = build_runtime_state(server_id)
-                    runtime["dependencies"] = deps_snapshot
-                    reasons: list[str] = []
-                    ok = evaluate_conditions(normalized.conditions, runtime, self.tracker, reasons)
-                    if not ok:
-                        logger.info("Profile %s skipped on server=%s reasons=%s", profile.id, server_id, reasons)
-                        await self._record_suppression(
-                            profile, "conditions_not_met", server_id=server_id, reasons=reasons
-                        )
-                        continue
-                    blocked = self._check_per_server_execution(normalized.execution, runtime)
-                    if blocked:
-                        await self._record_suppression(profile, blocked, server_id=server_id)
-                        continue
-                    # EN: Distinguish standard scheduled triggers ("normal") from manual run_now() triggers ("manual").
-                    # JA: APScheduler定期トリガー（"normal"）と手動実行経路（"manual"）の実行モードを渡す。
-                    rm = getattr(self, "_current_run_mode", "normal") or "normal"
-                    await run_profile_tasks(db, profile, server_id, run_mode=rm)
-                    self.tracker.mark_run(profile.id)
-            except Exception as exc:  # noqa: BLE001
-                run_status = "failed"
-                logger.error("Profile %s execution error: %s", profile.id, exc)
-
-            if normalized.execution.exclusive_group:
-                self.tracker.release_exclusive(normalized.execution.exclusive_group, profile.id)
-
-            self._run_history_status[profile.id] = {
-                "status": run_status,
-                "started_at": run_started_at,
-                "exit_code": 0 if run_status == "success" else 1,
-                "timed_out": False,
-            }
-
-            await db.execute(
-                update(SchedulerProfile)
-                .where(SchedulerProfile.id == profile_id)
-                .values(last_run=datetime.now(timezone.utc))
+            policy = getattr(normalized.execution, "if_already_running", "skip") or "skip"
+            lock = self._execution_locks.setdefault(profile_id, asyncio.Lock())
+            cur_task = asyncio.current_task()
+            prev_task = self._running_tasks.get(profile_id)
+            already_running = lock.locked() or (
+                prev_task is not None and prev_task is not cur_task and not prev_task.done()
             )
+
+            if already_running:
+                if policy == "skip":
+                    await self._record_suppression(profile, "already_running")
+                    return {"status": "suppressed", "reason": "already_running"}
+                if policy == "cancel_previous" and prev_task is not None and prev_task is not cur_task:
+                    prev_task.cancel()
+                    try:
+                        await prev_task
+                    except BaseException:  # noqa: BLE001
+                        pass
+
+            async with lock:
+                if cur_task is not None:
+                    self._running_tasks[profile_id] = cur_task
+                exclusive_acquired = False
+                run_status = "success"
+                run_started_at = datetime.now(timezone.utc).isoformat()
+                try:
+                    if run_mode == "normal":
+                        if normalized.schedule.delay_seconds and normalized.schedule.delay_seconds > 0:
+                            await asyncio.sleep(int(normalized.schedule.delay_seconds))
+                        if (
+                            normalized.schedule.jitter_seconds
+                            and normalized.schedule.jitter_seconds > 0
+                            and normalized.schedule.kind != "interval"
+                        ):
+                            await asyncio.sleep(random.uniform(0, normalized.schedule.jitter_seconds))
+
+                    if run_mode in ("normal", "compensate"):
+                        in_win, win_reason = is_within_schedule_window(normalized.schedule)
+                        if not in_win:
+                            await self._record_suppression(profile, win_reason)
+                            return {"status": "suppressed", "reason": win_reason}
+
+                    srv_result = await db.execute(
+                        select(MinecraftServer).options(selectinload(MinecraftServer.tags))
+                    )
+                    all_servers = srv_result.scalars().all()
+                    servers_by_id = {s.id: s for s in all_servers}
+                    target_ids = (
+                        resolve_target_servers(normalized.targets.to_dict(), profile.server_id, all_servers)
+                        or [None]
+                    )
+
+                    suppressed = await self._check_global_execution(
+                        profile,
+                        normalized.execution,
+                        run_mode=run_mode,
+                        skip_confirmation=skip_confirmation,
+                    )
+                    if suppressed == "awaiting_confirmation":
+                        conf_id = await self._create_pending_confirmation(db, profile, run_mode=run_mode)
+                        return {"status": "awaiting_confirmation", "confirmation_id": conf_id}
+                    if suppressed:
+                        if run_mode != "test_safe":
+                            await self._record_suppression(profile, suppressed)
+                        return {"status": "suppressed", "reason": suppressed}
+
+                    exclusive_acquired = bool(normalized.execution.exclusive_group) and run_mode != "test_safe"
+                    executed_any = False
+
+                    for server_id in target_ids:
+                        server_obj = servers_by_id.get(server_id) if server_id else None
+                        blocked_by_tag = check_server_tag_filter(normalized.execution, server_obj)
+                        if blocked_by_tag:
+                            if run_mode != "test_safe":
+                                await self._record_suppression(profile, blocked_by_tag, server_id=server_id)
+                            continue
+                        runtime = build_runtime_state(server_id, read_only=(run_mode == "test_safe"))
+                        runtime["dependencies"] = deps_snapshot
+                        runtime["profile_id"] = profile.id
+                        reasons: list[str] = []
+                        ok = evaluate_conditions(normalized.conditions, runtime, self.tracker, reasons)
+                        if not ok:
+                            logger.info(
+                                "Profile %s skipped on server=%s reasons=%s",
+                                profile.id,
+                                server_id,
+                                reasons,
+                            )
+                            if run_mode != "test_safe":
+                                await self._record_suppression(
+                                    profile, "conditions_not_met", server_id=server_id, reasons=reasons
+                                )
+                            continue
+                        blocked = self._check_per_server_execution(
+                            normalized.execution,
+                            runtime,
+                            server_obj=server_obj,
+                        )
+                        if blocked:
+                            if run_mode != "test_safe":
+                                await self._record_suppression(profile, blocked, server_id=server_id)
+                            continue
+                        await run_profile_tasks(db, profile, server_id, run_mode=run_mode)
+                        executed_any = True
+
+                    if executed_any and run_mode != "test_safe":
+                        self.tracker.mark_run(profile.id)
+                        await db.execute(
+                            update(SchedulerProfile)
+                            .where(SchedulerProfile.id == profile_id)
+                            .values(last_run=datetime.now(timezone.utc))
+                        )
+                        await db.commit()
+                except asyncio.CancelledError:
+                    run_status = "aborted"
+                    raise
+                except Exception as exc:  # noqa: BLE001
+                    run_status = "failed"
+                    logger.error("Profile %s execution error: %s", profile.id, exc)
+                finally:
+                    if exclusive_acquired and normalized.execution.exclusive_group:
+                        self.tracker.release_exclusive(normalized.execution.exclusive_group, profile.id)
+                    if cur_task is not None and self._running_tasks.get(profile_id) is cur_task:
+                        self._running_tasks.pop(profile_id, None)
+
+                if run_mode != "test_safe":
+                    self._run_history_status[profile.id] = {
+                        "status": run_status,
+                        "started_at": run_started_at,
+                        "exit_code": 0 if run_status == "success" else 1,
+                        "timed_out": False,
+                    }
+                return {"status": run_status}
+
+    # --- 抑制チェック / 実行前承認 -------------------------------------------
+
+    async def _create_pending_confirmation(
+        self,
+        db: Any,
+        profile: Any,
+        *,
+        run_mode: str,
+        server_id: Optional[str] = None,
+    ) -> Optional[str]:
+        from models import SchedulerConfirmation
+        from sqlalchemy import select
+
+        await self.expire_confirmations(db)
+        existing_res = await db.execute(
+            select(SchedulerConfirmation)
+            .where(SchedulerConfirmation.profile_id == profile.id)
+            .where(SchedulerConfirmation.status == "pending")
+            .order_by(SchedulerConfirmation.requested_at.desc())
+        )
+        existing = existing_res.scalars().first()
+        if existing is not None:
+            return existing.id
+
+        now = datetime.now(timezone.utc)
+        expires_at = now + timedelta(minutes=30)
+        conf = SchedulerConfirmation(
+            profile_id=profile.id,
+            server_id=server_id or profile.server_id,
+            status="pending",
+            run_context_json=json.dumps({"run_mode": run_mode}, ensure_ascii=False),
+            requested_at=now,
+            expires_at=expires_at,
+        )
+        db.add(conf)
+        await db.flush()
+
+        detail = json.dumps(
+            {
+                "confirmation_id": conf.id,
+                "profile_id": profile.id,
+                "profile_name": profile.name,
+                "run_mode": run_mode,
+                "expires_at": expires_at.isoformat(),
+            },
+            ensure_ascii=False,
+        )
+        await NotificationService.create(
+            db,
+            type="schedule_confirmation",
+            title=f"i18n:scheduler.notif_confirmation_title?profile={profile.name}",
+            message=f"i18n:scheduler.notif_confirmation_message?profile={profile.name}",
+            detail=detail,
+            server_id=conf.server_id,
+        )
+        await db.commit()
+        return conf.id
+
+    async def expire_confirmations(self, db: Any) -> int:
+        """
+        EN: Mark pending scheduler confirmations whose expiration timestamp has elapsed as expired.
+        JA: 有効期限を超過した承認待ちスケジュールリクエストを期限切れ(expired)へ更新する。
+        """
+        from models import SchedulerConfirmation
+        from sqlalchemy import select
+
+        now = datetime.now(timezone.utc)
+        res = await db.execute(
+            select(SchedulerConfirmation)
+            .where(SchedulerConfirmation.status == "pending")
+            .where(SchedulerConfirmation.expires_at <= now)
+        )
+        stale = list(res.scalars().all())
+        for item in stale:
+            item.status = "expired"
+            item.decided_at = now
+        if stale:
             await db.commit()
+        return len(stale)
 
-    # --- 抑制チェック -----------------------------------------------------
+    async def approve_confirmation(
+        self,
+        db: Any,
+        confirmation_id: str,
+        *,
+        decided_by: str,
+    ) -> tuple[bool, Any, str]:
+        """
+        EN: Approve a pending confirmation request and asynchronously dispatch the underlying profile execution.
+        JA: 承認待ちリクエストを承認済みに更新し、対象プロファイルの実行をディスパッチする。
+        """
+        from models import SchedulerConfirmation
+        from sqlalchemy import select
 
-    async def _check_global_execution(self, profile: Any, exec_ctl: Any) -> Optional[str]:
-        if exec_ctl.exclusive_group:
-            if not self.tracker.acquire_exclusive(exec_ctl.exclusive_group, profile.id):
-                return "exclusive_group_busy"
+        res = await db.execute(select(SchedulerConfirmation).where(SchedulerConfirmation.id == confirmation_id))
+        conf = res.scalar_one_or_none()
+        if conf is None:
+            return False, None, "not_found"
+
+        now = datetime.now(timezone.utc)
+        exp = conf.expires_at
+        if exp.tzinfo is None:
+            exp = exp.replace(tzinfo=timezone.utc)
+        if conf.status == "pending" and exp <= now:
+            conf.status = "expired"
+            conf.decided_at = now
+            await db.commit()
+            return False, conf, "expired"
+        if conf.status != "pending":
+            return False, conf, "expired" if conf.status == "expired" else "already_decided"
+
+        conf.status = "approved"
+        conf.decided_by = decided_by
+        conf.decided_at = now
+        await db.flush()
+
+        try:
+            ctx = json.loads(conf.run_context_json or "{}")
+        except Exception:  # noqa: BLE001
+            ctx = {}
+        ctx_run_mode = str(ctx.get("run_mode") or "normal")
+        if ctx_run_mode not in ("normal", "manual", "test_safe"):
+            ctx_run_mode = "normal"
+
+        task = asyncio.create_task(
+            self._execute_profile(
+                conf.profile_id,
+                run_mode=ctx_run_mode,
+                skip_confirmation=True,
+            )
+        )
+        self._background_tasks.add(task)
+        task.add_done_callback(self._background_tasks.discard)
+        return True, conf, ""
+
+    async def reject_confirmation(
+        self,
+        db: Any,
+        confirmation_id: str,
+        *,
+        decided_by: str,
+    ) -> tuple[bool, Any, str]:
+        """
+        EN: Reject a pending confirmation request without dispatching execution.
+        JA: 承認待ちリクエストを実行せず拒否済み(rejected)として記録する。
+        """
+        from models import SchedulerConfirmation
+        from sqlalchemy import select
+
+        res = await db.execute(select(SchedulerConfirmation).where(SchedulerConfirmation.id == confirmation_id))
+        conf = res.scalar_one_or_none()
+        if conf is None:
+            return False, None, "not_found"
+
+        now = datetime.now(timezone.utc)
+        exp = conf.expires_at
+        if exp.tzinfo is None:
+            exp = exp.replace(tzinfo=timezone.utc)
+        if conf.status == "pending" and exp <= now:
+            conf.status = "expired"
+            conf.decided_at = now
+            await db.commit()
+            return False, conf, "expired"
+        if conf.status != "pending":
+            return False, conf, "expired" if conf.status == "expired" else "already_decided"
+
+        conf.status = "rejected"
+        conf.decided_by = decided_by
+        conf.decided_at = now
+        await db.flush()
+        return True, conf, ""
+
+    async def _check_global_execution(
+        self,
+        profile: Any,
+        exec_ctl: Any,
+        *,
+        run_mode: str = "normal",
+        skip_confirmation: bool = False,
+    ) -> Optional[str]:
         if exec_ctl.max_runs_per_period > 0 and exec_ctl.period_seconds > 0:
             count = self.tracker.runs_within(profile.id, exec_ctl.period_seconds)
             if count >= exec_ctl.max_runs_per_period:
                 return "max_runs_reached"
-        if exec_ctl.require_confirmation:
+        if exec_ctl.require_confirmation and not skip_confirmation and run_mode != "test_safe":
             return "awaiting_confirmation"
+        if exec_ctl.exclusive_group:
+            if run_mode == "test_safe":
+                # EN: Read lock ownership without mutating shared exclusive locks during dry-run checks.
+                # JA: ドライラン時は共有排他ロックを取得・変更せずに競合状態のみ読み取り評価する。
+                cur_owner = self.tracker._exclusive.get(exec_ctl.exclusive_group)
+                if cur_owner and cur_owner != profile.id:
+                    return "exclusive_group_busy"
+            elif not self.tracker.acquire_exclusive(exec_ctl.exclusive_group, profile.id):
+                return "exclusive_group_busy"
         return None
 
-    def _check_per_server_execution(self, exec_ctl: Any, runtime: dict) -> Optional[str]:
+    def _check_per_server_execution(
+        self,
+        exec_ctl: Any,
+        runtime: dict,
+        *,
+        server_obj: Any = None,
+    ) -> Optional[str]:
         metrics = runtime.get("metrics") or {}
         status = metrics.get("server_status") or "stopped"
         player_count = int(metrics.get("player_count") or 0)
@@ -296,6 +586,10 @@ class SchedulerService:
             return "skip_not_healthy"
         if exec_ctl.only_when_unhealthy and status in ("running", "stopped"):
             return "skip_not_unhealthy"
+        if getattr(exec_ctl, "only_when_maintenance", False):
+            in_maint = bool(getattr(server_obj, "maintenance_mode", False)) if server_obj is not None else False
+            if not in_maint:
+                return "skip_not_maintenance"
         return None
 
     async def _record_suppression(
@@ -325,17 +619,12 @@ class SchedulerService:
         except Exception as exc:  # noqa: BLE001
             logger.warning("record_suppression failed: %s", exc)
 
-    async def run_now(self, profile_id: str, run_mode: str = "manual") -> None:
+    async def run_now(self, profile_id: str, run_mode: str = "manual") -> Optional[dict[str, Any]]:
         """
         EN: Trigger immediate on-demand manual execution of scheduled task in specified run mode.
         JA: 指定された実行モードでスケジュールタスクのオンデマンド即時手動実行を起動する。
         """
-        prev = getattr(self, "_current_run_mode", "normal")
-        self._current_run_mode = run_mode or "manual"
-        try:
-            await self._execute_profile(profile_id)
-        finally:
-            self._current_run_mode = prev
+        return await self._execute_profile(profile_id, run_mode=run_mode or "manual")
 
     # ------------------------------------------------------------------ external hooks
 

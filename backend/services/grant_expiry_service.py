@@ -60,7 +60,10 @@ async def process_expiring_grants() -> None:
             await db.execute(
                 select(UserPermissionGrant, Permission.key)
                 .join(Permission, Permission.id == UserPermissionGrant.permission_id)
-                .where(UserPermissionGrant.expires_at.isnot(None))
+                .where(
+                    UserPermissionGrant.expires_at.isnot(None),
+                    UserPermissionGrant.is_expired.is_(False),
+                )
             )
         ).all()
         for grant, key in rows:
@@ -71,7 +74,10 @@ async def process_expiring_grants() -> None:
             server_name = await _server_name(db, grant.server_id)
 
             if expires <= now:
-                # ── 自動失効 (権限評価は permission_service 側で既に除外済み) ──
+                # EN: Soft-expire grant so historical auditability and UI history remain intact.
+                # JA: 監査履歴および管理 UI 上の失効履歴を保持するため、削除ではなく論理失効させる。
+                grant.is_expired = True
+                grant.expired_at = now
                 audit_service.record(
                     db,
                     audit_service.AuditAction.GRANT_EXPIRE,
@@ -88,8 +94,6 @@ async def process_expiring_grants() -> None:
                     permission_key=key,
                     server_name=server_name,
                 )
-                # 失効処理済みの grant は通知不要 (レコードは監査上残す)
-                await db.delete(grant)
             elif expires <= notify_before and notified is None:
                 await secnotify.notify_grant_expiring(
                     grant.user_id,
@@ -104,7 +108,10 @@ async def process_expiring_grants() -> None:
             await db.execute(
                 select(GroupPermissionGrant, Permission.key)
                 .join(Permission, Permission.id == GroupPermissionGrant.permission_id)
-                .where(GroupPermissionGrant.expires_at.isnot(None))
+                .where(
+                    GroupPermissionGrant.expires_at.isnot(None),
+                    GroupPermissionGrant.is_expired.is_(False),
+                )
             )
         ).all()
         for grant, key in grows:
@@ -120,6 +127,8 @@ async def process_expiring_grants() -> None:
                 ).all()
             ]
             if expires <= now:
+                grant.is_expired = True
+                grant.expired_at = now
                 audit_service.record(
                     db,
                     audit_service.AuditAction.GRANT_EXPIRE,
@@ -137,7 +146,6 @@ async def process_expiring_grants() -> None:
                         permission_key=key,
                         server_name=server_name,
                     )
-                await db.delete(grant)
             elif expires <= notify_before and notified is None:
                 for uid in member_ids:
                     await secnotify.notify_grant_expiring(

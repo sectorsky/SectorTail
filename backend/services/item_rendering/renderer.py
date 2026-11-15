@@ -215,16 +215,31 @@ class ItemIconRenderer:
             if not tex_img:
                 continue
 
-            patch = _build_patch(tex_img, face.face_def)
-            patch = apply_lighting(patch, face.lighting)
+            uv_points = getattr(face.face_def, "uv_points", None)
+            if uv_points and len(uv_points) >= 3 and len(face.screen_pts) >= 3:
+                full_patch = apply_lighting(tex_img, face.lighting)
+                tint_idx = face.face_def.tintindex
+                if tint_idx is not None and tint_idx >= 0 and tint_idx in resolved_tints:
+                    full_patch = apply_tint(full_patch, resolved_tints[tint_idx])
+                tw, th = full_patch.size
+                padded = _pad_patch_edges(full_patch)
+                src_pts = []
+                for uv_pt in uv_points[:3]:
+                    u_val = max(0.0, min(1.0, float(uv_pt[0])))
+                    v_val = max(0.0, min(1.0, float(uv_pt[1])))
+                    src_pts.append((1.0 + u_val * tw, 1.0 + (1.0 - v_val) * th))
+            else:
+                patch = _build_patch(tex_img, face.face_def)
+                patch = apply_lighting(patch, face.lighting)
 
-            tint_idx = face.face_def.tintindex
-            if tint_idx is not None and tint_idx >= 0 and tint_idx in resolved_tints:
-                patch = apply_tint(patch, resolved_tints[tint_idx])
+                tint_idx = face.face_def.tintindex
+                if tint_idx is not None and tint_idx >= 0 and tint_idx in resolved_tints:
+                    patch = apply_tint(patch, resolved_tints[tint_idx])
 
-            pw, ph = patch.size
-            padded = _pad_patch_edges(patch)
-            src_pts = [(1.0, 1.0), (1.0 + float(pw), 1.0), (1.0 + float(pw), 1.0 + float(ph))]
+                pw, ph = patch.size
+                padded = _pad_patch_edges(patch)
+                src_pts = [(1.0, 1.0), (1.0 + float(pw), 1.0), (1.0 + float(pw), 1.0 + float(ph))]
+
             matrix = get_affine_transform(face.screen_pts, src_pts)
             if not matrix:
                 continue

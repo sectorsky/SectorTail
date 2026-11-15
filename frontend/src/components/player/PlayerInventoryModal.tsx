@@ -238,6 +238,7 @@ export default function PlayerInventoryModal({
                     selectedItem={selectedItem}
                     onSelectItem={setSelectedItem}
                     emptyLabel={t('player_detail.empty_ender_chest')}
+                    serverId={serverId}
                     onIconStatusChange={handleIconStatusChange}
                   />
                 )

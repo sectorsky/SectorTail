@@ -32,7 +32,7 @@ _LAST_WORLD_SIZE: dict[str, dict[str, Any]] = {}  # server_id -> {"ts", "bytes"}
 _LAST_PLAYER_COUNT: dict[str, int] = {}  # server_id -> last count
 
 
-def build_runtime_state(server_id: Optional[str]) -> dict[str, Any]:
+def build_runtime_state(server_id: Optional[str], *, read_only: bool = False) -> dict[str, Any]:
     """
     EN: Build dictionary of runtime state metrics used during scheduler condition evaluation.
     JA: スケジューラ条件評価時に参照するランタイムメトリクス状態辞書を構築する。
@@ -111,9 +111,10 @@ def build_runtime_state(server_id: Optional[str]) -> dict[str, Any]:
                     "host_power_state": _power_state(),
                 }
             )
-            # 追加: disk I/O / ネット帯域 (サンプル間差分)
-            metrics.update(_sample_disk_io())
-            metrics.update(_sample_net_io())
+            # EN: Skip mutating module-global differential counters when collecting read-only snapshots.
+            # JA: 読み取り専用スナップショット収集時はモジュールグローバルな前回値キャッシュを更新しない。
+            metrics.update(_sample_disk_io(read_only=read_only))
+            metrics.update(_sample_net_io(read_only=read_only))
         except Exception as exc:  # noqa: BLE001
             logger.debug("psutil-based host metrics unavailable: %s", exc)
 
@@ -125,17 +126,38 @@ def build_runtime_state(server_id: Optional[str]) -> dict[str, Any]:
             proc = MinecraftManager.get(server_id)
             if proc:
                 metrics["server_status"] = proc.status
-                usage = proc.get_resource_usage() or {}
-                metrics["mc_cpu_percent"] = float(usage.get("cpu") or 0.0)
-                metrics["mc_memory_mb"] = float(usage.get("memory_mb") or 0.0)
-                # TPS / MSPT などは将来 minecraft.py 側で実値が取れるようになったら入る。
-                # 現時点では簡易デフォルトを 20.0 / 0.0 とする。
-                metrics.setdefault("mc_tps", 20.0)
-                metrics.setdefault("mc_mspt", 0.0)
-                metrics.setdefault("mc_tick_lag_ms", 0.0)
-                metrics.setdefault("mc_entity_count", 0)
-                metrics.setdefault("mc_tile_entity_count", 0)
-                metrics.setdefault("mc_world_size_gb", 0.0)
+                is_running = proc.status == "running"
+                if getattr(proc, "last_exit_code", None) is not None:
+                    metrics["last_exit_code"] = proc.last_exit_code
+
+                # EN: Read real measured runtime telemetry from metrics cache only when active;
+                # EN: omit unmeasured fields so missing-metric conditions evaluate to False cleanly.
+                # JA: 稼働中サーバーのみ実測メトリクスキャッシュを参照し、未計測項目は欠測として扱い False 評価させる。
+                if is_running:
+                    usage = proc.get_resource_usage() or {}
+                    metrics["mc_cpu_percent"] = float(usage.get("cpu") or 0.0)
+                    metrics["mc_memory_mb"] = float(usage.get("memory_mb") or 0.0)
+                    try:
+                        from services.metrics_service import get_latest_metrics
+
+                        live = get_latest_metrics(server_id)
+                        for mk in (
+                            "mc_tps",
+                            "mc_mspt",
+                            "mc_tick_lag_ms",
+                            "mc_entity_count",
+                            "mc_tile_entity_count",
+                            "player_count",
+                        ):
+                            if live.get(mk) is not None:
+                                metrics.setdefault(mk, live[mk])
+                        if live.get("world_size_gb") is not None:
+                            metrics.setdefault("mc_world_size_gb", live["world_size_gb"])
+                        if live.get("world_growth_mb") is not None:
+                            metrics.setdefault("mc_world_growth_mb", live["world_growth_mb"])
+                    except Exception:  # noqa: BLE001
+                        pass
+
                 # 最近のログ行 (read-only コピー)
                 try:
                     logs = list(getattr(proc, "log_buffer", []) or [])[-50:]
@@ -143,26 +165,33 @@ def build_runtime_state(server_id: Optional[str]) -> dict[str, Any]:
                         state["recent_logs"] = logs
                 except Exception:  # noqa: BLE001
                     pass
-                # オンラインプレイヤー数 (ログ末尾を簡易解析する場合のフォールバック)
-                pc = _guess_player_count(state["recent_logs"])
-                metrics.setdefault("player_count", pc)
-                # プレイヤー数変化量 (前回値との差分)
-                last_pc = _LAST_PLAYER_COUNT.get(server_id, pc)
-                metrics["player_count_change"] = pc - last_pc
-                _LAST_PLAYER_COUNT[server_id] = pc
+                if is_running:
+                    # オンラインプレイヤー数 (ログ末尾を簡易解析する場合のフォールバック)
+                    if "player_count" not in metrics:
+                        pc = _guess_player_count(state["recent_logs"])
+                        metrics.setdefault("player_count", pc)
+                    else:
+                        pc = int(metrics["player_count"])
+                    # プレイヤー数変化量 (前回値との差分)
+                    last_pc = _LAST_PLAYER_COUNT.get(server_id, pc)
+                    metrics["player_count_change"] = pc - last_pc
+                    if not read_only:
+                        _LAST_PLAYER_COUNT[server_id] = pc
+                    # ログから chunk loads/sec を推定
+                    clps = _guess_chunk_loads_per_sec(state["recent_logs"])
+                    if clps is not None:
+                        metrics["mc_chunk_loads_per_sec"] = clps
                 # ワールドフォルダのサイズ / 増加量
-                ws_gb, wg_mb = _sample_world_size(server_id, getattr(proc, "server_dir", ""))
+                ws_gb, wg_mb = _sample_world_size(server_id, getattr(proc, "server_dir", ""), read_only=read_only)
                 if ws_gb is not None:
                     metrics["mc_world_size_gb"] = ws_gb
                 if wg_mb is not None:
                     metrics["mc_world_growth_mb"] = wg_mb
-                # ログから chunk loads/sec を推定
-                clps = _guess_chunk_loads_per_sec(state["recent_logs"])
-                if clps is not None:
-                    metrics["mc_chunk_loads_per_sec"] = clps
         except Exception as exc:  # noqa: BLE001
             logger.debug("server metrics resolve failed: %s", exc)
 
+    if "server_status" in metrics:
+        state["server_status"] = metrics["server_status"]
     state["metrics"] = metrics
     return state
 
@@ -221,7 +250,7 @@ def _power_state() -> str:
         return "unknown"
 
 
-def _sample_disk_io() -> dict[str, float]:
+def _sample_disk_io(*, read_only: bool = False) -> dict[str, float]:
     """
     EN: Sample disk I/O throughput in MB/s via counter differences over short sampling interval.
     JA: 短時間のサンプリング間隔におけるカウンタ差分からディスクI/Oスループット（MB/s）を計測する。
@@ -238,13 +267,14 @@ def _sample_disk_io() -> dict[str, float]:
         last_w = _LAST_DISK_IO.get("write_bytes", 0)
         delta = max(0.001, now - last_ts) if last_ts > 0 else 1.0
         bps = ((c.read_bytes - last_r) + (c.write_bytes - last_w)) / delta if last_ts > 0 else 0.0
-        _LAST_DISK_IO.update(ts=now, read_bytes=c.read_bytes, write_bytes=c.write_bytes)
+        if not read_only:
+            _LAST_DISK_IO.update(ts=now, read_bytes=c.read_bytes, write_bytes=c.write_bytes)
         return {"host_disk_io_mbps": max(0.0, bps / (1024 * 1024))}
     except Exception:  # noqa: BLE001
         return {}
 
 
-def _sample_net_io() -> dict[str, float]:
+def _sample_net_io(*, read_only: bool = False) -> dict[str, float]:
     """
     EN: Sample network bandwidth throughput in Mbps via counter differences over short interval.
     JA: 短時間のインターバルにおけるカウンタ差分からネットワーク帯域スループット（Mbps）を計測する。
@@ -270,15 +300,16 @@ def _sample_net_io() -> dict[str, float]:
         else:
             bps = 0.0
             err_total = 0
-        _LAST_NET_IO.update(
-            ts=now,
-            bytes_sent=c.bytes_sent,
-            bytes_recv=c.bytes_recv,
-            errin=c.errin,
-            errout=c.errout,
-            dropin=c.dropin,
-            dropout=c.dropout,
-        )
+        if not read_only:
+            _LAST_NET_IO.update(
+                ts=now,
+                bytes_sent=c.bytes_sent,
+                bytes_recv=c.bytes_recv,
+                errin=c.errin,
+                errout=c.errout,
+                dropin=c.dropin,
+                dropout=c.dropout,
+            )
         # bps は bytes/sec → Mbps (= 8/1e6) に変換
         return {
             "host_net_bandwidth_mbps": max(0.0, bps * 8.0 / 1_000_000.0),
@@ -288,7 +319,7 @@ def _sample_net_io() -> dict[str, float]:
         return {}
 
 
-def _sample_world_size(server_id: str, server_dir: str) -> tuple[float | None, float | None]:
+def _sample_world_size(server_id: str, server_dir: str, *, read_only: bool = False) -> tuple[float | None, float | None]:
     """
     EN: Sample world directory total size in GB and incremental growth in MB since previous sample.
     JA: ワールドディレクトリの合計サイズ（GB）および前回計測からの増加量（MB）をサンプリングする。
@@ -311,7 +342,8 @@ def _sample_world_size(server_id: str, server_dir: str) -> tuple[float | None, f
         growth_mb = None
         if prev is not None:
             growth_mb = max(0.0, (total - prev["bytes"]) / (1024 * 1024))
-        _LAST_WORLD_SIZE[server_id] = {"ts": time.time(), "bytes": total}
+        if not read_only:
+            _LAST_WORLD_SIZE[server_id] = {"ts": time.time(), "bytes": total}
         return gb, growth_mb
     except Exception:  # noqa: BLE001
         return None, None

@@ -6,20 +6,24 @@
  */
 
 import { useEffect, useState, useCallback } from 'react'
+import Link from 'next/link'
 import { useParams } from 'next/navigation'
-import { Calendar, Plus, Trash2, Settings, ToggleLeft, ToggleRight, Zap } from 'lucide-react'
+import { Calendar, Plus, Trash2, Settings, ToggleLeft, ToggleRight, Zap, FlaskConical } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { motion, AnimatePresence } from 'framer-motion'
 
 import AppLayout from '@/components/layout/AppLayout'
 import BackButton from '@/components/BackButton'
 import LoadingSpinner from '@/components/LoadingSpinner'
+import SchedulerConfirmationsBanner from '@/components/scheduler/SchedulerConfirmationsBanner'
+import Tooltip from '@/components/Tooltip'
 import SchedulerProfileModal from '@/components/scheduler/SchedulerProfileModal'
 import { useI18n } from '@/contexts/I18nContext'
 import { useServerPageTitle } from '@/hooks/useServerPageTitle'
 import { schedulerApi, backupApi } from '@/lib/api'
 import { buildSchedulerLastRunLabel, buildSchedulerTriggerSummary } from '@/lib/schedulerUi'
 import { extractErrorMessage, formatDate, langToBcp47 } from '@/lib/utils'
+import type { SchedulerConfirmationItem } from '@/types'
 // EN: Permission checks for server scheduler operations (write, execute).
 // JA: サーバー単位のスケジューラー操作権限（書込、実行）の判定。
 import { useAuth } from '@/contexts/AuthContext'
@@ -48,6 +52,8 @@ export default function ServerSchedulerPage() {
   const canSchedExecute = hasServerPermission(PERM.SCHEDULER_EXECUTE, serverId)
   const [profiles, setProfiles] = useState<any[]>([])
   const [backupProfiles, setBackupProfiles] = useState<any[]>([])
+  const [confirmations, setConfirmations] = useState<SchedulerConfirmationItem[]>([])
+  const [actingConfId, setActingConfId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [showModal, setShowModal] = useState(false)
   const [editProfile, setEditProfile] = useState<any | null>(null)
@@ -59,9 +65,14 @@ export default function ServerSchedulerPage() {
 
   const load = useCallback(async () => {
     try {
-      const [profileRes, backupRes] = await Promise.all([schedulerApi.listProfiles(serverId), backupApi.listProfiles(serverId)])
+      const [profileRes, backupRes, confRes] = await Promise.all([
+        schedulerApi.listProfiles(serverId),
+        backupApi.listProfiles(serverId),
+        schedulerApi.listConfirmations({ server_id: serverId, status: 'pending' }).catch(() => ({ data: [] })),
+      ])
       setProfiles(profileRes.data)
       setBackupProfiles(backupRes.data)
+      setConfirmations(Array.isArray(confRes.data) ? confRes.data : [])
     } catch {
       toast.error(t('scheduler.load_error'))
     } finally {
@@ -104,16 +115,23 @@ export default function ServerSchedulerPage() {
   }
 
   /**
-   * EN: Immediate execution handler triggering the target profile once without modifying its cron schedule.
-   * JA: スケジュール定義を変更することなく対象プロファイルを単発で即時実行するハンドラー。
+   * EN: Immediate execution handler dispatching the target profile without altering its configured schedule.
+   * JA: スケジュール設定を変更することなく対象プロファイルを即時実行するハンドラー。
    */
   const runNowProfile = async (id: string) => {
     if (runningIds[id]) return
     setRunningIds((cur) => ({ ...cur, [id]: true }))
     try {
-      await schedulerApi.runNow(id)
-      toast.success(t('scheduler.run_now_queued'))
-      setTimeout(() => { load() }, 800)
+      const res = await schedulerApi.runNow(id)
+      const outcome = res?.data
+      if (outcome?.status === 'awaiting_confirmation') {
+        toast.success(t('scheduler.confirmation_requested'))
+      } else if (outcome?.status === 'suppressed' && outcome?.reason) {
+        toast(t(`scheduler.suppressed_reason_${outcome.reason}`))
+      } else {
+        toast.success(t('scheduler.run_now_queued'))
+      }
+      setTimeout(() => { load() }, 600)
     } catch (e: any) {
       toast.error(extractErrorMessage(e, t('scheduler.run_now_failed')))
     } finally {
@@ -127,6 +145,25 @@ export default function ServerSchedulerPage() {
     }
   }
 
+  const handleConfirmationDecision = async (confId: string, approve: boolean) => {
+    if (actingConfId) return
+    setActingConfId(confId)
+    try {
+      if (approve) {
+        await schedulerApi.approveConfirmation(confId)
+        toast.success(t('scheduler.confirmation_approved'))
+      } else {
+        await schedulerApi.rejectConfirmation(confId)
+        toast.success(t('scheduler.confirmation_rejected'))
+      }
+      load()
+    } catch (e: any) {
+      toast.error(extractErrorMessage(e, t('scheduler.confirmation_action_failed')))
+    } finally {
+      setActingConfId(null)
+    }
+  }
+
   return (
     <AppLayout requiredPermission="server.scheduler.read" title={pageTitle}>
       <div className="space-y-6">
@@ -136,13 +173,33 @@ export default function ServerSchedulerPage() {
             <Calendar size={20} className="text-yellow-500" />
             <h2 className="font-black text-gray-800 dark:text-white">{t('scheduler.title')}</h2>
           </div>
-          {/* EN: Create profile button shown when user has scheduler write permission. / JA: スケジューラー書込権限保持時のみプロファイル作成ボタンを表示。 */}
-          {canSchedWrite && (
-            <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} onClick={() => { setEditProfile(null); setShowModal(true) }} className="btn-puffy flex items-center gap-2 px-4 py-2.5 text-sm font-bold text-gray-700">
-              <Plus size={14} /> {t('scheduler.create_profile')}
-            </motion.button>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {/* EN: Dedicated navigation to the side-effect-free Dry-Run Test Simulator. / JA: 完全無副作用の独立テスト・シミュレーター画面への導線。 */}
+            <div className="flex items-center gap-1.5">
+              <Link
+                href={`/servers/${serverId}/scheduler/test`}
+                className="btn-puffy-violet flex items-center gap-2 rounded-2xl px-4 py-2.5 text-sm font-bold text-white shadow-btn transition hover:-translate-y-0.5"
+              >
+                <FlaskConical size={15} /> {t('scheduler.test_console.open_button')}
+              </Link>
+              <Tooltip text={t('scheduler.test_console.open_tooltip')} ariaLabel={t('scheduler.test_console.open_button')} />
+            </div>
+            {/* EN: Create profile button shown when user has scheduler write permission. / JA: スケジューラー書込権限保持時のみプロファイル作成ボタンを表示。 */}
+            {canSchedWrite && (
+              <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} onClick={() => { setEditProfile(null); setShowModal(true) }} className="btn-puffy flex items-center gap-2 px-4 py-2.5 text-sm font-bold text-gray-700">
+                <Plus size={14} /> {t('scheduler.create_profile')}
+              </motion.button>
+            )}
+          </div>
         </div>
+
+        <SchedulerConfirmationsBanner
+          confirmations={confirmations}
+          actingConfId={actingConfId}
+          locale={locale}
+          canExecute={canSchedExecute}
+          onDecision={handleConfirmationDecision}
+        />
 
         {loading ? (
           <LoadingSpinner className="py-12" />
@@ -178,6 +235,15 @@ export default function ServerSchedulerPage() {
                         )}
                       </button>
                       )}
+                      {/* EN: Quick jump to test this profile inside the sandbox simulator. / JA: このプロファイルを独立テスト画面で即座に検証するボタン。 */}
+                      <Link
+                        href={`/servers/${serverId}/scheduler/test?profileId=${encodeURIComponent(profile.id)}`}
+                        className={`${ICON_BUTTON} text-violet-500 hover:bg-violet-50 dark:text-violet-300 dark:hover:bg-violet-500/10`}
+                        title={t('scheduler.test_console.test_this_profile')}
+                        aria-label={t('scheduler.test_console.test_this_profile')}
+                      >
+                        <FlaskConical size={18} />
+                      </Link>
                       {/* EN: Profile toggle, edit, and delete buttons shown when user has write permission. / JA: スケジューラー書込権限保持時のみ有効切替・編集・削除ボタンを表示。 */}
                       {canSchedWrite && (
                       <>

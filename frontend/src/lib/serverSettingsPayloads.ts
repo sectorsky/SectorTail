@@ -140,9 +140,18 @@ export function buildIntegrationsTabPayload(
     return { errorKey: 'server_settings.dynmap_url_invalid' }
   }
 
+  const webhookUrlTrimmed = form.discord_webhook_url.trim()
+  if (webhookUrlTrimmed && !isSafeHttpUrl(webhookUrlTrimmed)) {
+    return { errorKey: 'api.settings.invalid_webhook_url' }
+  }
+
   const payload: Record<string, unknown> = {
     dynmap_url: dynmap,
     discord_channel_id: form.discord_channel_id.trim(),
+    discord_webhook_url: webhookUrlTrimmed,
+    discord_auto_start_mode: form.discord_auto_start_mode,
+    discord_chat_relay_enabled: Boolean(form.discord_chat_relay_enabled),
+    discord_allowed_role_ids: form.discord_allowed_role_ids.trim(),
   }
 
   if (form.discord_bot_token.trim()) {
@@ -180,9 +189,16 @@ export function buildMaintenanceTabPayload(
   server: MinecraftServer,
 ): TabPayloadResult {
   const serverType = (form.server_type || server.server_type || 'vanilla').toLowerCase()
+  const maintenanceMode = Boolean(form.maintenance_mode)
   const raw = String(form.metrics_retention_days || '').trim()
   if (!raw) {
-    return { payload: { server_type: serverType, metrics_retention_days: null } }
+    return {
+      payload: {
+        server_type: serverType,
+        metrics_retention_days: null,
+        maintenance_mode: maintenanceMode,
+      },
+    }
   }
   if (!/^\d+$/.test(raw)) {
     return { errorKey: 'server_settings.metrics_retention_invalid' }
@@ -191,7 +207,13 @@ export function buildMaintenanceTabPayload(
   if (!Number.isInteger(days) || days < 0 || days > 3650) {
     return { errorKey: 'server_settings.metrics_retention_invalid' }
   }
-  return { payload: { server_type: serverType, metrics_retention_days: days } }
+  return {
+    payload: {
+      server_type: serverType,
+      metrics_retention_days: days,
+      maintenance_mode: maintenanceMode,
+    },
+  }
 }
 
 export function buildPayloadForTab(

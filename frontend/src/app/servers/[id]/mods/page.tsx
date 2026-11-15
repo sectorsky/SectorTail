@@ -46,8 +46,8 @@ export default function ServerModsPage() {
   const { t } = useI18n()
   const { title: pageTitle } = useServerPageTitle(serverId, 'nav.mods')
 
-  const { hasServerPermission } = useAuth()
-  const canRead = hasServerPermission(PERM.FILE_READ, serverId)
+  const { hasPermission, hasServerPermission } = useAuth()
+  const canRead = hasPermission(PERM.MENU_MODS_READ) && hasServerPermission(PERM.FILE_READ, serverId)
   const canWrite = hasServerPermission(PERM.FILE_WRITE, serverId)
   const canDelete = hasServerPermission(PERM.FILE_DELETE, serverId)
 
@@ -62,6 +62,8 @@ export default function ServerModsPage() {
     uploading,
     uploadProgress,
     uploadFilename,
+    uploadTargetDir,
+    setUploadTargetDir,
     selectedMods,
     activeTasks,
     dismissTask,
@@ -139,6 +141,18 @@ export default function ServerModsPage() {
               <RefreshCw size={16} className={checkingUpdates ? 'animate-spin' : ''} />
               <span>{t('common.check_update')}</span>
             </button>
+            {canWrite && !uploading && server?.server_type?.toLowerCase() === 'youer' && (
+              <select
+                aria-label={t('api.mods.target_dir_label')}
+                value={uploadTargetDir}
+                onChange={(e) => setUploadTargetDir(e.target.value as 'auto' | 'mods' | 'plugins')}
+                className="px-3 py-2 rounded-xl border border-pastel-blue/40 dark:border-dream-border bg-white/85 dark:bg-dream-surface text-xs font-bold text-gray-800 dark:text-white shadow-soft"
+              >
+                <option value="auto">{t('api.mods.target_dir_auto')}</option>
+                <option value="mods">mods/</option>
+                <option value="plugins">plugins/</option>
+              </select>
+            )}
             {canWrite && !uploading && (
               <button
                 type="button"

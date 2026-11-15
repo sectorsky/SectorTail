@@ -4,7 +4,7 @@
  * EN: Pure presentation component rendering the list of server backup history cards.
  * JA: サーバーバックアップ履歴カードの一覧を表示するプレゼンテーションコンポーネント。
  */
-import { Archive, Download } from 'lucide-react'
+import { Archive, Download, Lock } from 'lucide-react'
 
 import { useI18n } from '@/contexts/I18nContext'
 import { useAppSettings } from '@/contexts/SettingsContext'
@@ -32,7 +32,7 @@ interface Props {
   resolveProfileName: (rawName?: string | null, fallback?: string) => string
   onDownload: (backup: Backup) => void
   onRestore: (backup: Backup) => void
-  onDelete: (path: string) => void
+  onDelete: (backup: Backup) => void
   downloadingPath: string | null
   /**
    * EN: Whether restore action button is permitted.
@@ -73,7 +73,15 @@ export default function BackupHistoryList({
           className="flex flex-col gap-3 rounded-[28px] bg-pastel-blue/10 p-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:p-4 dark:bg-dream-surface"
         >
           <div className="min-w-0 flex-1">
-            <p className="truncate font-black text-gray-700 dark:text-white">{backup.name}</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="truncate font-black text-gray-700 dark:text-white">{backup.name}</p>
+              {backup.is_encrypted && (
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-pastel-purple/30 px-2 py-0.5 text-[10px] font-black text-purple-700 dark:bg-dream-neon-purple/20 dark:text-dream-neon-purple">
+                  <Lock size={10} />
+                  {t('backup.encrypted_badge')}
+                </span>
+              )}
+            </div>
             <p className="truncate text-xs text-gray-400">
               {resolveProfileName(backup.profile_name)}
               {' · '}
@@ -119,7 +127,7 @@ export default function BackupHistoryList({
             )}
             {canDelete && (
               <button
-                onClick={() => onDelete(backup.path)}
+                onClick={() => onDelete(backup)}
                 className="rounded-2xl bg-red-50 px-3 py-3 text-xs font-black text-red-500 transition hover:bg-red-100 sm:px-4 sm:text-sm dark:bg-red-500/10 dark:text-red-300"
               >
                 {t('backup.delete')}

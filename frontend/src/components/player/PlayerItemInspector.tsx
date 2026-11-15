@@ -18,7 +18,7 @@ interface Props {
   onIconStatusChange?: (iconUrl: string, status: IconLoadStatus) => void
 }
 
-export default function PlayerItemInspector({ item, onIconStatusChange }: Props) {
+export default function PlayerItemInspector({ item, serverId, onIconStatusChange }: Props) {
   const { t } = useI18n()
 
   if (!item) {
@@ -47,6 +47,11 @@ export default function PlayerItemInspector({ item, onIconStatusChange }: Props)
             displayName={displayName}
             size="lg"
             onStatusChange={onIconStatusChange}
+            serverId={serverId}
+            itemId={item.item_id || item.raw_id || item.id}
+            renderHash={item.render_hash}
+            iconCached={item.icon_cached}
+            tintColor={item.tint_color}
           />
 
           {/* Glint Shimmer Effect */}

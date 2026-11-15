@@ -19,6 +19,7 @@ interface Props {
   savedServerType: string
   effectiveServerType: string
   installedJavas: JavaRuntime[]
+  cpuQuotaMode?: string | null
   recommendedMajor: number | null
   javaSelectOptions: { value: string; label: string }[]
   launchPreview: string
@@ -36,6 +37,7 @@ export default function ServerRuntimeSettingsTab({
   savedServerType,
   effectiveServerType,
   installedJavas,
+  cpuQuotaMode = null,
   recommendedMajor,
   javaSelectOptions,
   launchPreview,
@@ -228,6 +230,7 @@ export default function ServerRuntimeSettingsTab({
       <ServerResourceLimitsCard
         memoryMaxMb={form.memory_max_mb}
         cpuQuotaPercent={form.cpu_quota_percent}
+        cpuQuotaMode={cpuQuotaMode}
         disabled={!canUpdateServer}
         onChangeMemoryMaxMb={(val) => onChangeForm({ memory_max_mb: val })}
         onChangeCpuQuotaPercent={(val) => onChangeForm({ cpu_quota_percent: val })}

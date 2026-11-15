@@ -14,6 +14,7 @@ import {
   Plus,
   RefreshCw,
   Trash2,
+  Upload,
   Wifi,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
@@ -195,6 +196,7 @@ export default function BackupStorageTargetsEditor({
   const [browserFor, setBrowserFor] = useState<BackupStorageTarget | null>(null)
   const [testingId, setTestingId] = useState<string | null>(null)
   const [oauthingId, setOauthingId] = useState<string | null>(null)
+  const [uploadingId, setUploadingId] = useState<string | null>(null)
 
   const sorted = useMemo(
     () =>
@@ -267,18 +269,48 @@ export default function BackupStorageTargetsEditor({
     const a = list[index]
     const b = list[swap]
     ;[a.priority, b.priority] = [b.priority, a.priority]
+    const reordered = list
+      .slice()
+      .sort((x, y) => x.priority - y.priority || x.name.localeCompare(y.name))
     commit(list)
+    if (serverId && profileId) {
+      void backupDestApi
+        .reorder(serverId, profileId, reordered.map((item) => item.id))
+        .catch(() => {
+          /* EN: Unsaved destinations commit order upon profile save. JA: 未保存のターゲット順はプロファイル保存時に確定する。 */
+        })
+    }
   }
 
   const testConnection = async (target: BackupStorageTarget) => {
     setTestingId(target.id)
     try {
-      const sendCreds = stripMaskedSecrets(parseCredentials(target))
-      const res = await backupDestApi.testConnection({
-        type: target.storage_type,
-        credentials: sendCreds,
-        remote_path: target.remote_path || target.root_path_or_id || '',
-      })
+      const parsedCreds = parseCredentials(target)
+      const hasMaskedSecret = Object.values(parsedCreds).some((val) => val === SECRET_MASK)
+      const sendCreds = stripMaskedSecrets(parsedCreds)
+      let res: any
+      if (
+        serverId &&
+        profileId &&
+        (hasMaskedSecret || target.storage_type === 'local' || Object.keys(sendCreds).length === 0)
+      ) {
+        try {
+          res = await backupDestApi.testSaved(serverId, profileId, target.id)
+        } catch (savedErr: any) {
+          if (savedErr?.response?.status !== 404) throw savedErr
+          res = await backupDestApi.testConnection({
+            type: target.storage_type,
+            credentials: sendCreds,
+            remote_path: target.remote_path || target.root_path_or_id || '',
+          })
+        }
+      } else {
+        res = await backupDestApi.testConnection({
+          type: target.storage_type,
+          credentials: sendCreds,
+          remote_path: target.remote_path || target.root_path_or_id || '',
+        })
+      }
       const payload = res.data as {
         success: boolean
         message: string
@@ -305,6 +337,20 @@ export default function BackupStorageTargetsEditor({
       toast.error(msg)
     } finally {
       setTestingId(null)
+    }
+  }
+
+  const handleTestUpload = async (target: BackupStorageTarget, file: File | undefined) => {
+    if (!file || !serverId || !profileId) return
+    setUploadingId(target.id)
+    try {
+      await backupDestApi.uploadTo(serverId, profileId, target.id, file)
+      toast.success(t('backup.destination.uploadTestOk'))
+    } catch (exc: any) {
+      const msg = exc?.response?.data?.detail || exc?.message || t('backup.destination.testFailed')
+      toast.error(t('backup.destination.uploadTestFail', { message: msg }))
+    } finally {
+      setUploadingId(null)
     }
   }
 
@@ -691,6 +737,23 @@ export default function BackupStorageTargetsEditor({
                   </>
                 )}
 
+                {serverId && profileId && target.auth_state === 'authenticated' && (
+                  <label className="inline-flex cursor-pointer items-center gap-1 rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-2 text-xs font-black text-gray-700 transition hover:bg-pastel-blue/20 dark:border-dream-border dark:bg-dream-bg dark:text-gray-100">
+                    <Upload size={14} />
+                    {uploadingId === target.id ? t('common.loading') : t('backup.destination.uploadTest')}
+                    <input
+                      type="file"
+                      className="hidden"
+                      disabled={uploadingId === target.id}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0]
+                        e.target.value = ''
+                        void handleTestUpload(target, file)
+                      }}
+                    />
+                  </label>
+                )}
+
                 {target.last_test_message && (
                   <span className="ml-auto max-w-xs truncate text-[11px] text-gray-400">
                     {target.last_test_message}
@@ -730,6 +793,16 @@ export default function BackupStorageTargetsEditor({
               root_path_or_id: path,
               root_display_path: displayPath || '',
             })
+            if (serverId && profileId) {
+              void backupDestApi
+                .selectRoot(serverId, profileId, browserFor.id, {
+                  remote_path: path,
+                  display_path: displayPath || '',
+                })
+                .catch(() => {
+                  /* EN: Unsaved target persists root upon profile submission. JA: 未保存ターゲットはプロファイル保存時にルート反映。 */
+                })
+            }
             toast.success(t('backup.destination.rootUpdated'))
           }}
         />

@@ -455,3 +455,34 @@ async def deliver(
         else:
             results[name] = str(outcome)
     return results
+
+
+async def send_test_channel(channel: str, lang: Optional[str] = None) -> str:
+    """
+    EN: Send a localized test alert notification to email or generic webhook channel.
+    JA: 指定されたメールまたは汎用 Webhook チャネルへローカライズ済みのテスト通知を送信する。
+    """
+    from datetime import datetime, timezone
+
+    from services.i18n_helper import translate
+
+    lang_code = lang or (await _get_setting("language", "ja_JP")) or "ja_JP"
+    title = translate("alerts.test_notify_title", lang_code)
+    body = translate("alerts.test_notify_body", lang_code)
+    if title == "alerts.test_notify_title":
+        title = "[SectorTail] Test Alert Notification"
+    if body == "alerts.test_notify_body":
+        body = "This is a test notification from SectorTail Alert Settings."
+
+    if channel == CHANNEL_EMAIL:
+        return await _send_email(title, body)
+    if channel == CHANNEL_WEBHOOK:
+        payload = {
+            "type": "sectortail.alert.test",
+            "severity": "info",
+            "title": title,
+            "body": body,
+            "sent_at": datetime.now(timezone.utc).isoformat(),
+        }
+        return await _send_generic_webhook(title, body, payload)
+    return "unsupported"

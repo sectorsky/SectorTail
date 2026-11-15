@@ -13,6 +13,8 @@ from typing import NamedTuple, Optional
 
 from core.logging import get_logger
 
+from services.neoforge_version import derive_mc_version as _derive_neoforge_mc_version
+
 logger = get_logger(__name__)
 
 # 許可されるサーバー種別 (routers/servers.py / services/server_download.py の ALLOWED_SERVER_TYPES と同一集合)
@@ -268,6 +270,94 @@ def _inspect_jar_entries(jar_path: Path) -> tuple[Optional[str], Optional[str]]:
     return detected_type, detected_ver
 
 
+def _detect_modern_modded(root: Path, props: dict[str, str]) -> Optional[DetectResult]:
+    """
+    EN: Detect jarless Forge (1.17+) and NeoForge installations via library argfiles or launch scripts.
+    JA: サーバー本体 JAR を持たない Forge (1.17+) や NeoForge 構成を libraries 階層および起動スクリプトから検出する。
+    """
+    script_texts: list[str] = []
+    for script_name in ("run.sh", "run.bat"):
+        script_path = root / script_name
+        if script_path.is_file():
+            try:
+                script_texts.append(script_path.read_bytes().decode("utf-8", errors="replace"))
+            except OSError:
+                pass
+    combined_scripts = "\n".join(script_texts)
+
+    def _pick_launch_marker(lib_root: Path) -> str:
+        for arg_name in ("unix_args.txt", "win_args.txt"):
+            found = sorted(lib_root.glob(f"*/{arg_name}"))
+            if found:
+                return found[0].relative_to(root).as_posix()
+        for script_name in ("run.sh", "run.bat"):
+            if (root / script_name).is_file():
+                return script_name
+        return ""
+
+    # EN: Check NeoForge directory structure (`libraries/net/neoforged/neoforge/<ver>`) or launch script reference.
+    # JA: NeoForge のディレクトリ構成および run.sh/run.bat 内の参照パスを検査する。
+    neoforge_dir = root / "libraries" / "net" / "neoforged" / "neoforge"
+    nf_versions = sorted(p.name for p in neoforge_dir.iterdir() if p.is_dir()) if neoforge_dir.is_dir() else []
+    nf_script_match = re.search(r"libraries[/\\]net[/\\]neoforged[/\\]neoforge[/\\]([^/\\\s\"']+)", combined_scripts)
+    if nf_versions or nf_script_match:
+        ver_token = nf_versions[-1] if nf_versions else nf_script_match.group(1)  # type: ignore[union-attr]
+        mc_ver = _derive_neoforge_mc_version(ver_token) or ""
+        if not mc_ver:
+            m = _VERSION_PATTERN.search(ver_token)
+            mc_ver = m.group(1) if m else (props.get("version") or "")
+        return DetectResult(
+            server_type="neoforge",
+            mc_version=mc_ver,
+            jar_file=_pick_launch_marker(neoforge_dir),
+            ambiguous=False,
+            candidates=[],
+        )
+
+    # EN: Check modern jarless Forge layout (`libraries/net/minecraftforge/forge/<ver>`).
+    # JA: モダン Forge (1.17+) のライブラリ配置および起動スクリプト参照パスを検査する。
+    forge_dir = root / "libraries" / "net" / "minecraftforge" / "forge"
+    fg_versions = sorted(p.name for p in forge_dir.iterdir() if p.is_dir()) if forge_dir.is_dir() else []
+    fg_script_match = re.search(
+        r"libraries[/\\]net[/\\]minecraftforge[/\\]forge[/\\]([^/\\\s\"']+)", combined_scripts
+    )
+    if fg_versions or fg_script_match:
+        ver_token = fg_versions[-1] if fg_versions else fg_script_match.group(1)  # type: ignore[union-attr]
+        m = _VERSION_PATTERN.search(ver_token)
+        mc_ver = m.group(1) if m else (props.get("version") or "")
+        return DetectResult(
+            server_type="forge",
+            mc_version=mc_ver,
+            jar_file=_pick_launch_marker(forge_dir),
+            ambiguous=False,
+            candidates=[],
+        )
+
+    # EN: Fallback to launch script markers + user_jvm_args.txt when scripts reference NeoForge/Forge directly.
+    # JA: `user_jvm_args.txt` や起動スクリプト内のローダー識別子からサーバー種別を補完判定する。
+    has_runner = any((root / name).is_file() for name in ("run.sh", "run.bat", "user_jvm_args.txt"))
+    if has_runner and combined_scripts:
+        low_scripts = combined_scripts.lower()
+        if "neoforge" in low_scripts:
+            return DetectResult(
+                server_type="neoforge",
+                mc_version=props.get("version") or "",
+                jar_file="run.sh" if (root / "run.sh").is_file() else ("run.bat" if (root / "run.bat").is_file() else ""),
+                ambiguous=False,
+                candidates=[],
+            )
+        if "forge" in low_scripts:
+            return DetectResult(
+                server_type="forge",
+                mc_version=props.get("version") or "",
+                jar_file="run.sh" if (root / "run.sh").is_file() else ("run.bat" if (root / "run.bat").is_file() else ""),
+                ambiguous=False,
+                candidates=[],
+            )
+
+    return None
+
+
 def detect_server(root: Path) -> DetectResult:
     """
     EN: Detect server type, Minecraft version, and primary startup jar from extracted directory root.
@@ -294,7 +384,11 @@ def detect_server(root: Path) -> DetectResult:
     # ── Java 系: JAR 検出 ──
     jars = _find_jars(root)
     if not jars:
-        # 判定材料なし (JAR も bedrock も無い)。vanilla 既定で返す。
+        # EN: Check modern jarless Forge (1.17+) / NeoForge structures before defaulting to vanilla.
+        # JA: JAR が存在しない場合は vanilla へフォールバックする前に jarless 構成の Forge / NeoForge を検査する。
+        modded = _detect_modern_modded(root, props)
+        if modded is not None:
+            return modded
         return DetectResult(
             server_type="vanilla",
             mc_version=(props.get("version") or props.get("level-name") or ""),

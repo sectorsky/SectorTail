@@ -126,13 +126,14 @@ async def check_conflicts(
     EN: Detect existing files or directories in the destination directory matching transfer items.
     JA: 転送先ディレクトリ内に転送対象と同名のファイル・ディレクトリが存在するかを検出する。
     """
-    if payload.source_server_id == payload.destination_server_id:
-        raise HTTPException(400, detail="i18n:api.transfer.same_server")
-    await _assert_transfer_permission(db, current_user, payload.source_server_id, "server.file.read")
+    if payload.source_server_id:
+        if payload.source_server_id == payload.destination_server_id:
+            raise HTTPException(400, detail="i18n:api.transfer.same_server")
+        await _assert_transfer_permission(db, current_user, payload.source_server_id, "server.file.read")
     for key in DEST_REQUIRED_PERMISSIONS:
         await _assert_transfer_permission(db, current_user, payload.destination_server_id, key)
     dst_server = await _get_server_or_404(db, payload.destination_server_id, "i18n:api.transfer.dst_not_found")
-    conflicts = transfer_service.detect_conflicts(
+    conflicts = await transfer_service.detect_conflicts(
         dst_base=dst_server.directory,
         dst_dir=payload.destination_dir,
         names=payload.names,
@@ -165,6 +166,8 @@ async def transfer_files(
         raise HTTPException(400, detail="i18n:api.transfer.same_server")
 
     await _assert_transfer_permission(db, current_user, payload.source_server_id, "server.file.read")
+    if payload.operation == "move":
+        await _assert_transfer_permission(db, current_user, payload.source_server_id, "server.file.delete")
     for key in DEST_REQUIRED_PERMISSIONS:
         await _assert_transfer_permission(db, current_user, payload.destination_server_id, key)
 

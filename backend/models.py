@@ -62,6 +62,9 @@ class User(Base):
     # EN: Flag controlling dismissal of login MFA setup guidance prompts.
     # JA: ログイン時の MFA 設定案内プロンプトの非表示状態フラグ。
     mfa_setup_dismissed: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    # EN: JSON array of hashed one-time MFA recovery codes.
+    # JA: ハッシュ化された1回限り有効な MFA リカバリコード配列 (JSON)。
+    mfa_recovery_codes_json: Mapped[str] = mapped_column(Text, default="[]", server_default="[]")
     audit_logs = relationship("AuditLog", back_populates="user", lazy="select")
     # EN: Many-to-many relationship links between user and assigned roles.
     # JA: ユーザーと割り当てられたロールとの多対多リレーションシップ。
@@ -205,7 +208,18 @@ class MinecraftServer(Base):
     directory: Mapped[str] = mapped_column(String(512), default="")
     motd: Mapped[str] = mapped_column(String(256), default="A Minecraft Server")
     discord_channel_id: Mapped[str] = mapped_column(String(64), default="")
-    discord_bot_token: Mapped[str] = mapped_column(String(128), default="")
+    discord_bot_token: Mapped[str] = mapped_column(Text, default="")
+    # EN: Persistent per-server Discord webhook URL, auto-start policy, relay toggle, and authorized role/user IDs.
+    # JA: サーバー単位の Discord Webhook URL、自動起動ポリシー、チャット中継トグル、およびコマンド許可ロール/ユーザー ID。
+    discord_webhook_url: Mapped[str] = mapped_column(String(512), default="", server_default="")
+    discord_auto_start_mode: Mapped[str] = mapped_column(
+        String(32), default="backend_boot", server_default="backend_boot"
+    )
+    discord_chat_relay_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
+    discord_allowed_role_ids: Mapped[str] = mapped_column(Text, default="", server_default="")
+    # EN: Operational maintenance mode flag evaluated by scheduled task guards.
+    # JA: スケジュール実行ガードによって評価されるサーバーメンテナンスモード状態フラグ。
+    maintenance_mode: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     dynmap_url: Mapped[str] = mapped_column(String(256), default="")
     # EN: RCON integration settings for Java edition servers (null falls back to server.properties).
     # JA: Java 版向け RCON 連携設定（NULL の場合は server.properties の設定値にフォールバック）。
@@ -309,6 +323,9 @@ class BackupProfile(Base):
     # JA: 外部キー制約を持たない通常の文字列カラムとして維持されたストレージ構成識別子。
     storage_id: Mapped[str | None] = mapped_column(String, nullable=True)
     encryption_password: Mapped[str] = mapped_column(String(256), default="")
+    # EN: Toggle applying generation retention limits to remote storage destinations as well.
+    # JA: 世代保持ローテーション時にリモート保存先のバックアップも連動削除するかどうかを示すフラグ。
+    remote_retention_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     server = relationship("MinecraftServer", back_populates="backup_profiles")
 
@@ -332,6 +349,10 @@ class Backup(Base):
     checksum_md5: Mapped[str] = mapped_column(String(64), default="")
     checksum_sha256: Mapped[str] = mapped_column(String(64), default="")
     checksum_verified: Mapped[bool] = mapped_column(Boolean, default=False)
+    # EN: Archive encryption flag and per-destination remote artifact identifiers JSON.
+    # JA: アーカイブ暗号化状態フラグおよび保存先別の実ファイル識別子 JSON。
+    is_encrypted: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    remote_artifacts_json: Mapped[str] = mapped_column(Text, default="[]", server_default="[]")
     verification_log: Mapped[str] = mapped_column(Text, default="{}")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     server = relationship("MinecraftServer", back_populates="backups")
@@ -354,6 +375,36 @@ class SchedulerProfile(Base):
     last_run: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     server = relationship("MinecraftServer", back_populates="scheduler_profiles")
+
+
+class SchedulerConfirmation(Base):
+    """
+    EN: Pending manual confirmation record for scheduled tasks configured with require_confirmation.
+    JA: 実行前承認 (require_confirmation) が設定されたスケジュールタスクの承認待ちレコード。
+    """
+
+    __tablename__ = "scheduler_confirmations"
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    profile_id: Mapped[str] = mapped_column(
+        String,
+        ForeignKey("scheduler_profiles.id", ondelete="CASCADE"),
+        index=True,
+    )
+    server_id: Mapped[str | None] = mapped_column(
+        String,
+        ForeignKey("minecraft_servers.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+    status: Mapped[str] = mapped_column(String(24), default="pending", server_default="pending", index=True)
+    run_context_json: Mapped[str] = mapped_column(Text, default="{}", server_default="{}")
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    decided_by: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    profile = relationship("SchedulerProfile")
+    server = relationship("MinecraftServer")
 
 
 class Notification(Base):
@@ -540,6 +591,10 @@ class UserPermissionGrant(Base):
     # EN: Timestamp of pre-expiration notification dispatch (null when not yet notified).
     # JA: 失効前通知の送信日時タイムスタンプ（未通知時は NULL）。
     notified_expiry_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # EN: Soft expiration state retaining expired grant history while excluding active evaluation.
+    # JA: 失効済み権限の履歴を保持しつつ有効権限判定から除外するための論理失効フラグ。
+    is_expired: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    expired_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
@@ -682,6 +737,10 @@ class GroupPermissionGrant(Base):
     # EN: Timestamp of pre-expiration notification dispatch (null when not yet notified).
     # JA: 失効前通知の送信日時タイムスタンプ（未通知時は NULL）。
     notified_expiry_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # EN: Soft expiration state retaining expired grant history while excluding active evaluation.
+    # JA: 失効済み権限の履歴を保持しつつ有効権限判定から除外するための論理失効フラグ。
+    is_expired: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    expired_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 

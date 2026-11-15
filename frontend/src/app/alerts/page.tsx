@@ -10,6 +10,7 @@ import Link from 'next/link'
 import toast from 'react-hot-toast'
 import { BellRing, History, Pencil, Plus, Power, Trash2 } from 'lucide-react'
 import AppLayout from '@/components/layout/AppLayout'
+import AlertChannelSettingsCard from '@/components/alerts/AlertChannelSettingsCard'
 import AlertRuleModal, { type AlertRuleFormData } from '@/components/alerts/AlertRuleModal'
 import { alertApi, serverApi, settingsApi } from '@/lib/api'
 import { useAuth } from '@/contexts/AuthContext'
@@ -18,8 +19,6 @@ import { extractErrorMessage } from '@/lib/utils'
 import { PERM } from '@/lib/permissions'
 
 interface Rule extends AlertRuleFormData { id: string }
-
-const SECRET_KEYS = new Set(['alert_smtp_password', 'alert_webhook_url'])
 
 export default function AlertsPage() {
   const { t } = useI18n()
@@ -59,6 +58,7 @@ export default function AlertsPage() {
     if (!canSettings) return
     settingsApi.get().then(r => {
       const keys = [
+        'alert_eval_interval_seconds',
         'alert_smtp_host', 'alert_smtp_port', 'alert_smtp_user', 'alert_smtp_password',
         'alert_smtp_from', 'alert_smtp_to', 'alert_smtp_tls', 'alert_webhook_url',
       ]
@@ -117,8 +117,6 @@ export default function AlertsPage() {
     warning: 'bg-pastel-yellow text-gray-700',
     critical: 'bg-red-200 text-red-800',
   }
-
-  const inputCls = 'w-full rounded-xl border-2 border-pastel-blue/40 px-3 py-2 text-sm font-semibold dark:bg-dream-surface dark:text-white dark:border-dream-border focus:outline-none'
 
   return (
     <AppLayout requiredPermission="menu.alerts.read" title={t('alerts.title_rules')}>
@@ -197,40 +195,11 @@ export default function AlertsPage() {
         )}
 
         {canSettings && (
-          <div className="card-puffy p-6">
-            <h2 className="mb-1 font-black text-gray-800 dark:text-white">{t('alerts.channel_settings_title')}</h2>
-            <p className="mb-4 text-xs text-gray-400">{t('alerts.settings_hint')}</p>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              {([
-                ['alert_smtp_host', 'text'], ['alert_smtp_port', 'text'],
-                ['alert_smtp_user', 'text'], ['alert_smtp_password', 'password'],
-                ['alert_smtp_from', 'text'], ['alert_smtp_to', 'text'],
-                ['alert_webhook_url', 'password'],
-              ] as const).map(([key, type]) => (
-                <div key={key}>
-                  <label className="mb-1 block text-xs font-black text-gray-500 dark:text-gray-300">{t(`alerts.set_${key}`)}</label>
-                  <input
-                    type={type} className={inputCls} autoComplete="new-password"
-                    value={channelSettings[key] ?? ''}
-                    onChange={e => setChannelSettings(s => ({ ...s, [key]: e.target.value }))}
-                  />
-                </div>
-              ))}
-              <label className="flex items-center gap-2 text-sm font-bold text-gray-600 dark:text-gray-300">
-                <input
-                  type="checkbox"
-                  checked={(channelSettings.alert_smtp_tls ?? 'true') === 'true'}
-                  onChange={e => setChannelSettings(s => ({ ...s, alert_smtp_tls: e.target.checked ? 'true' : 'false' }))}
-                />
-                {t('alerts.set_alert_smtp_tls')}
-              </label>
-            </div>
-            <div className="mt-4 flex justify-end">
-              <button onClick={saveChannelSettings} className="rounded-xl bg-gradient-to-r from-pastel-blue to-pastel-pink px-4 py-2 text-sm font-black text-gray-800 shadow-btn">
-                {t('common.save')}
-              </button>
-            </div>
-          </div>
+          <AlertChannelSettingsCard
+            settings={channelSettings}
+            onChange={setChannelSettings}
+            onSave={saveChannelSettings}
+          />
         )}
       </div>
 

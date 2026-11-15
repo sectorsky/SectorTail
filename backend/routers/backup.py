@@ -24,7 +24,8 @@ from fastapi import APIRouter, BackgroundTasks, Body, Depends, File, HTTPExcepti
 from fastapi.responses import FileResponse
 from models import Backup, BackupProfile, MinecraftServer, Notification, User
 from schemas import BackupProfileCreate
-from services import backup_service
+from services import audit_service, backup_service
+from services.audit_service import AuditAction
 from services.backup_archiver import calculate_hashes
 from services.backup_destinations import (
     DESTINATION_TYPES,
@@ -35,6 +36,13 @@ from services.backup_destinations import (
     parse_targets_raw,
     refresh_oauth,
     reorder_targets,
+)
+from services.backup_runtime import (
+    decrypt_file_to,
+    decrypt_profile_password,
+    encrypt_profile_password,
+    is_fernet_encrypted_file,
+    parse_remote_artifacts,
 )
 from services.backup_state import (
     is_job_running,
@@ -225,7 +233,9 @@ def _profile_to_ui_dict(profile: BackupProfile) -> dict[str, Any]:
         "storage_targets": _build_ui_targets_json(profile.storage_targets),
         "retry_limit": getattr(profile, "retry_limit", 2),
         "storage_id": getattr(profile, "storage_id", None),
-        "encryption_password": getattr(profile, "encryption_password", "") or "",
+        "encryption_password": _MASK_PLACEHOLDER if getattr(profile, "encryption_password", "") else "",
+        "has_encryption_password": bool(getattr(profile, "encryption_password", "")),
+        "remote_retention_enabled": bool(getattr(profile, "remote_retention_enabled", True)),
         "created_at": _iso(profile.created_at),
     }
     return data
@@ -307,9 +317,23 @@ async def create_profile(
 ):
     data = payload.model_dump()
     _enforce_admin_command_tasks(current_user, data)
+    raw_pw = data.get("encryption_password") or ""
+    if raw_pw == _MASK_PLACEHOLDER or not raw_pw:
+        data["encryption_password"] = ""
+    else:
+        data["encryption_password"] = encrypt_profile_password(raw_pw)
     data["storage_targets"] = _rewrite_targets_for_save(data.get("storage_targets"), None)
     profile = BackupProfile(server_id=server_id, **data)
     db.add(profile)
+    await db.flush()
+    audit_service.record(
+        db,
+        AuditAction.BACKUP_PROFILE_CREATE,
+        actor=current_user,
+        target=profile.name,
+        detail={"profile_id": profile.id},
+        server_id=server_id,
+    )
     await db.commit()
     await db.refresh(profile)
     return _profile_to_ui_dict(profile)
@@ -327,12 +351,27 @@ async def update_profile(
     profile = await _get_profile(db, server_id, profile_id)
     data = payload.model_dump()
     _enforce_admin_command_tasks(current_user, data)
+    raw_pw = data.get("encryption_password")
+    if raw_pw == _MASK_PLACEHOLDER:
+        data["encryption_password"] = getattr(profile, "encryption_password", "") or ""
+    elif raw_pw:
+        data["encryption_password"] = encrypt_profile_password(str(raw_pw))
+    else:
+        data["encryption_password"] = ""
     data["storage_targets"] = _rewrite_targets_for_save(
         data.get("storage_targets"),
         profile.storage_targets,
     )
     for key, value in data.items():
         setattr(profile, key, value)
+    audit_service.record(
+        db,
+        AuditAction.BACKUP_PROFILE_UPDATE,
+        actor=current_user,
+        target=profile.name,
+        detail={"profile_id": profile.id},
+        server_id=server_id,
+    )
     await db.commit()
     await db.refresh(profile)
     return _profile_to_ui_dict(profile)
@@ -347,7 +386,16 @@ async def delete_profile(
     current_user: Annotated[User, Depends(require_server_permission("server.backup.delete"))],  # noqa: F821
 ):
     profile = await _get_profile(db, server_id, profile_id)
+    profile_name = profile.name
     await db.delete(profile)
+    audit_service.record(
+        db,
+        AuditAction.BACKUP_PROFILE_DELETE,
+        actor=current_user,
+        target=profile_name,
+        detail={"profile_id": profile_id},
+        server_id=server_id,
+    )
     await db.commit()
     return {"message": "Deleted"}
 
@@ -523,6 +571,7 @@ def _resolve_restore_source(
     profile: BackupProfile | None,
     source_payload: Any,
     fallback_path: str,
+    backup_record: Backup | None = None,
 ) -> dict[str, Any]:
     if not isinstance(source_payload, dict):
         return {"kind": "local", "remote_path": fallback_path}
@@ -548,10 +597,18 @@ def _resolve_restore_source(
         if not normalized:
             raise HTTPException(400, detail="destination is invalid")
         resolved = normalized[0]
-        remote_path = source_payload.get("remote_path") or _join_remote(
-            resolved.get("remote_path", ""),
-            source_payload.get("remote_filename") or os.path.basename(fallback_path or ""),
-        )
+        artifacts = parse_remote_artifacts(getattr(backup_record, "remote_artifacts_json", None))
+        art = artifacts.get(str(target_id)) or {}
+        artifact_file_id = str(art.get("file_id") or "")
+        explicit_remote = source_payload.get("remote_path") or ""
+        storage_type = resolved.get("storage_type")
+        if artifact_file_id and storage_type in {"google_drive", "onedrive"}:
+            remote_path = artifact_file_id
+        else:
+            remote_path = explicit_remote or _join_remote(
+                resolved.get("remote_path", ""),
+                source_payload.get("remote_filename") or os.path.basename(fallback_path or ""),
+            )
         return {
             "kind": "destination",
             "destination": resolved,
@@ -594,10 +651,28 @@ async def preview_backup(
     JA: リストア実行前にアーカイブ内のファイル構成とメタデータをプレビューする。
     """
     backup_path = body.get("path", "")
+    bak_row = await db.execute(select(Backup).where(Backup.server_id == server_id, Backup.path == backup_path))
+    backup_record = bak_row.scalar_one_or_none()
     profile = await _resolve_profile_for_source(db, server_id, body)
-    source = _resolve_restore_source(profile, body.get("source"), backup_path)
+    if profile is None and backup_record and backup_record.profile_id:
+        prof_row = await db.execute(
+            select(BackupProfile).where(
+                BackupProfile.id == backup_record.profile_id,
+                BackupProfile.server_id == server_id,
+            )
+        )
+        profile = prof_row.scalar_one_or_none()
+    source = _resolve_restore_source(profile, body.get("source"), backup_path, backup_record=backup_record)
+    if source.get("kind") == "destination" and isinstance(source.get("destination"), dict):
+        await StorageService.ensure_oauth_credentials(source["destination"], db=db, refresh_if_expired=True)
+    password = body.get("password") or body.get("decryption_password")
     try:
-        return await backup_service.preview_backup(backup_path, source=source)
+        return await backup_service.preview_backup(
+            backup_path,
+            source=source,
+            decryption_password=password,
+            profile=profile,
+        )
     except FileNotFoundError as exc:
         raise HTTPException(
             404,
@@ -640,8 +715,26 @@ async def restore_backup(
     backup_path = body.get("path", "")
     options = dict(body.get("options") or {})
 
+    bak_row = await db.execute(select(Backup).where(Backup.server_id == server_id, Backup.path == backup_path))
+    backup_record = bak_row.scalar_one_or_none()
     profile = await _resolve_profile_for_source(db, server_id, body)
-    source = _resolve_restore_source(profile, body.get("source"), backup_path)
+    if profile is None and backup_record and backup_record.profile_id:
+        prof_row = await db.execute(
+            select(BackupProfile).where(
+                BackupProfile.id == backup_record.profile_id,
+                BackupProfile.server_id == server_id,
+            )
+        )
+        profile = prof_row.scalar_one_or_none()
+    source = _resolve_restore_source(profile, body.get("source"), backup_path, backup_record=backup_record)
+    if source.get("kind") == "destination" and isinstance(source.get("destination"), dict):
+        await StorageService.ensure_oauth_credentials(source["destination"], db=db, refresh_if_expired=True)
+    if not options.get("decryption_password") and body.get("password"):
+        options["decryption_password"] = body.get("password")
+    if not options.get("decryption_password") and profile is not None:
+        prof_pw = decrypt_profile_password(getattr(profile, "encryption_password", "") or "")
+        if prof_pw:
+            options["decryption_password"] = prof_pw
     options["source"] = source
 
     notif = await NotificationService.create(
@@ -700,6 +793,15 @@ async def restore_backup(
                         message=err,
                     )
 
+    audit_service.record(
+        db,
+        AuditAction.BACKUP_RESTORE,
+        actor=current_user,
+        target=os.path.basename(backup_path),
+        detail={"notification_id": notif.id, "source_kind": source.get("kind")},
+        server_id=server_id,
+    )
+    await db.commit()
     background_tasks.add_task(_run)
     return {
         "message": "Restore started",
@@ -719,9 +821,27 @@ async def delete_backup_endpoint(
     server_id: str,
     body: dict,
     db: DbSession,
+    delete_remote: Annotated[Optional[bool], Query()] = None,
     current_user: Annotated[User, Depends(require_server_permission("server.backup.delete"))],  # noqa: F821
 ):
-    return {"success": await backup_service.delete_backup(db, body.get("path", ""))}
+    effective_delete_remote = bool(delete_remote) if delete_remote is not None else bool(body.get("delete_remote", False))
+    target_path = body.get("path", "")
+    ok = await backup_service.delete_backup(
+        db,
+        target_path,
+        delete_remote=effective_delete_remote,
+    )
+    if ok:
+        audit_service.record(
+            db,
+            AuditAction.BACKUP_DELETE,
+            actor=current_user,
+            target=os.path.basename(str(target_path or "")),
+            detail={"delete_remote": effective_delete_remote},
+            server_id=server_id,
+        )
+        await db.commit()
+    return {"success": ok}
 
 
 # ---------------------------------------------------------------------------
@@ -872,6 +992,14 @@ async def upload_backup(
             verification_log=json.dumps({"manual_upload": True}),
         )
         db.add(record)
+        audit_service.record(
+            db,
+            AuditAction.BACKUP_UPLOAD,
+            actor=current_user,
+            target=safe_name,
+            detail={"size_bytes": size, "profile": matched.name, "format": fmt},
+            server_id=server_id,
+        )
         await db.commit()
 
         await NotificationService.update(
@@ -909,6 +1037,9 @@ async def download_backup(
     *,
     server_id: str,
     path: Annotated[str, Query(description="Backup file path (server-side absolute path)")] = ...,
+    decrypt: Annotated[bool, Query(description="暗号化済みアーカイブを復号してからダウンロードする")] = False,
+    password: Annotated[Optional[str], Query(description="復号用パスワード（未指定時はプロファイル設定を使用）")] = None,
+    background_tasks: BackgroundTasks,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.backup.read"))],  # noqa: F821
 ):
@@ -921,6 +1052,29 @@ async def download_backup(
             raise HTTPException(404, detail="Backup not found")
     if not os.path.exists(path) or not os.path.isfile(path):
         raise HTTPException(404, detail="Backup file does not exist on disk")
+
+    if decrypt and is_fernet_encrypted_file(path):
+        resolved_pw = (password or "").strip()
+        if not resolved_pw and record and record.profile_id:
+            prof_row = await db.execute(select(BackupProfile).where(BackupProfile.id == record.profile_id))
+            prof = prof_row.scalar_one_or_none()
+            if prof:
+                resolved_pw = decrypt_profile_password(getattr(prof, "encryption_password", "") or "")
+        if not resolved_pw:
+            raise HTTPException(400, detail="i18n:backup.notif.decryption_password_required")
+        dl_tmpdir = tempfile.mkdtemp(prefix="sectortail-dl-")
+        dec_path = os.path.join(dl_tmpdir, os.path.basename(path))
+        try:
+            decrypt_file_to(path, dec_path, resolved_pw)
+        except ValueError as exc:
+            shutil.rmtree(dl_tmpdir, ignore_errors=True)
+            raise HTTPException(400, detail=str(exc)) from exc
+        except Exception as exc:
+            shutil.rmtree(dl_tmpdir, ignore_errors=True)
+            raise HTTPException(400, detail="i18n:backup.notif.decryption_failed") from exc
+        background_tasks.add_task(shutil.rmtree, dl_tmpdir, True)
+        return FileResponse(dec_path, filename=os.path.basename(path))
+
     return FileResponse(path, filename=os.path.basename(path))
 
 
@@ -936,10 +1090,11 @@ async def list_destination_types(*, current_user: Annotated[User, Depends(requir
 async def adhoc_test_connection(
     *,
     body: Annotated[dict, Body()] = ...,
+    db: DbSession,
     current_user: Annotated[User, Depends(require_permission("server.backup.create"))],  # noqa: F821
 ):
     target = _target_from_body(body)
-    result = await StorageService.test_connection(target)
+    result = await StorageService.test_connection(target, db=db)
     return result.to_dict()
 
 
@@ -947,13 +1102,14 @@ async def adhoc_test_connection(
 async def adhoc_browse(
     *,
     body: Annotated[dict, Body()] = ...,
+    db: DbSession,
     current_user: Annotated[User, Depends(require_permission("server.backup.create"))],
 ):  # noqa: F821
     target = _target_from_body(body)
     path = body.get("path")
     search = body.get("search")
     try:
-        return await StorageService.browse(target, path, search)
+        return await StorageService.browse(target, path, search, db=db)
     except NotImplementedError as exc:
         raise HTTPException(400, detail=str(exc)) from exc
     except ValueError as exc:
@@ -1054,15 +1210,11 @@ async def test_destination(
 ):
     profile = await _get_profile(db, server_id, profile_id)
     target = _resolve_destination(profile, target_id)
-    result = await StorageService.test_connection(target)
+    result = await StorageService.test_connection(target, db=db)
     await _persist_test_result(db, profile, target_id, result.to_dict())
     return result.to_dict()
 
 
-# ---------------------------------------------------------------------------
-# 不具合 ② (今回): 保存済み destination の browse を「DB スナップショット必須」から
-#   「override_target で現在編集中の値を許容」に拡張する。
-# ---------------------------------------------------------------------------
 @router.post("/{server_id}/profiles/{profile_id}/destinations/{target_id}/browse")
 async def browse_destination(
     *,
@@ -1073,6 +1225,10 @@ async def browse_destination(
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.backup.create"))],  # noqa: F821
 ):
+    """
+    EN: Browse folders inside a saved destination target, optionally merging unsaved overrides.
+    JA: 保存先ターゲット内のフォルダを一覧取得する（未保存編集値の上書き指定も許容）。
+    """
     profile = await _get_profile(db, server_id, profile_id)
     override = body.get("override_target") if isinstance(body, dict) else None
 
@@ -1090,7 +1246,7 @@ async def browse_destination(
     path = body.get("path")
     search = body.get("search")
     try:
-        return await StorageService.browse(target, path, search)
+        return await StorageService.browse(target, path, search, db=db)
     except ValueError as exc:
         # Drive/Onedrive/Dropbox の token expired は ValueError。
         msg = str(exc)
@@ -1173,7 +1329,7 @@ async def upload_to_destination(
             checksums = calculate_hashes(local_path)
         except Exception:  # noqa: BLE001
             checksums = {"md5": "", "sha256": ""}
-        result = await StorageService.single_upload(local_path, target, checksums)
+        result = await StorageService.single_upload(local_path, target, checksums, db=db)
     return {"result": result}
 
 

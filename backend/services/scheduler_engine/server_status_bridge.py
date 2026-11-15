@@ -34,6 +34,8 @@ def emit_server_status_change(
             tracker.record_event(server_id, "server_state.stop_complete")
         if cur == "crashed":
             tracker.record_event(server_id, "server_state.crashed")
+        if cur in ("stopped", "crashed") and prev == "starting":
+            tracker.record_event(server_id, "server_state.start_failed")
     except Exception as exc:  # noqa: BLE001
         logger.debug("emit_server_status_change failed: %s", exc)
 

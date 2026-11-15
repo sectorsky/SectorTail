@@ -40,9 +40,11 @@ export default function GroupsPage() {
   const [activeTab, setActiveTab] = useState<GroupTab>('basic')
 
   const canCreate = hasPermission('group.create')
+  const canUpdate = hasPermission('group.update')
   const canDelete = hasPermission('group.delete')
   const canManageMembers = hasPermission('group.manage_members')
   const canGrant = hasPermission('group.grant')
+  const canEditAny = canUpdate || canManageMembers || canGrant
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -95,7 +97,7 @@ export default function GroupsPage() {
   }
 
   return (
-    <AppLayout title={t('groups.title')}>
+    <AppLayout requiredPermission="group.read" title={t('groups.title')}>
       <div className="space-y-4">
         {/* 説明文と追加ボタンを別行に分離し、縦長画面での間延びを防ぐ */}
         <p className="text-sm text-gray-500 dark:text-gray-400">{t('groups.description')}</p>
@@ -148,13 +150,15 @@ export default function GroupsPage() {
                       <td className="px-3 py-2 text-gray-600 dark:text-gray-300">{g.role_count}</td>
                       <td className="px-3 py-2 text-right">
                         <div className="inline-flex items-center gap-1">
-                          <button
-                            onClick={() => openEdit(g)}
-                            className="p-2 rounded-xl hover:bg-pastel-blue/20 text-blue-500"
-                            title={t('groups.edit_modal_title')}
-                          >
-                            <Pencil size={14} />
-                          </button>
+                          {canEditAny && (
+                            <button
+                              onClick={() => openEdit(g)}
+                              className="p-2 rounded-xl hover:bg-pastel-blue/20 text-blue-500"
+                              title={t('groups.edit_modal_title')}
+                            >
+                              <Pencil size={14} />
+                            </button>
+                          )}
                           {canDelete && (
                             <button
                               onClick={() => del(g)}
@@ -185,6 +189,7 @@ export default function GroupsPage() {
             servers={servers}
             activeTab={activeTab}
             setActiveTab={setActiveTab}
+            canUpdate={canUpdate}
             canManageMembers={canManageMembers}
             canGrant={canGrant}
             onClose={() => { setShowCreate(false); setEditTarget(null) }}
@@ -226,7 +231,7 @@ interface PendingGroupGrant {
 // ────────────────────────────────────────────────────────────
 function GroupEditModal({
   group, users, roles, permMaster, servers, activeTab, setActiveTab,
-  canManageMembers, canGrant, onClose, onSaved,
+  canUpdate, canManageMembers, canGrant, onClose, onSaved,
 }: {
   group: Group | null
   users: User[]
@@ -235,6 +240,7 @@ function GroupEditModal({
   servers: ServerOption[]
   activeTab: GroupTab
   setActiveTab: (t: GroupTab) => void
+  canUpdate: boolean
   canManageMembers: boolean
   canGrant: boolean
   onClose: () => void
@@ -262,6 +268,7 @@ function GroupEditModal({
   // サーバー依存キーのみスコープ (対象サーバー) を選択可能にする。
   const isScopedKey = isServerScopedPermission(grantKey)
   // 作成モードでも個別権限の「付与予定」を積める (作成直後に適用)。
+  const canEditBasic = isCreateMode || canUpdate
   const canEditGrants = isCreateMode || canGrant
   const canEditMembers = isCreateMode || canManageMembers
   const canEditRoles = isCreateMode || canGrant
@@ -365,7 +372,10 @@ function GroupEditModal({
         }
         toast.success(t('groups.create_success'))
       } else if (group) {
-        await groupApi.update(group.id, { name, description })
+        const basicChanged = name !== (group.name || '') || description !== (group.description || '')
+        if (canEditBasic && basicChanged) {
+          await groupApi.update(group.id, { name, description })
+        }
         const curMembers = new Set((group.members || []).map(m => m.id))
         const membersChanged =
           curMembers.size !== selectedMembers.size ||
@@ -513,12 +523,14 @@ function GroupEditModal({
               <div>
                 <label className="block text-xs font-bold text-gray-500 mb-1">{t('groups.name')}</label>
                 <input type="text" required minLength={1} maxLength={64} value={name}
-                  onChange={e => setName(e.target.value)} className={inputCls} />
+                  disabled={!canEditBasic}
+                  onChange={e => setName(e.target.value)} className={`${inputCls} disabled:opacity-60`} />
               </div>
               <div>
                 <label className="block text-xs font-bold text-gray-500 mb-1">{t('groups.description_field')}</label>
                 <input type="text" maxLength={256} value={description}
-                  onChange={e => setDescription(e.target.value)} className={inputCls} />
+                  disabled={!canEditBasic}
+                  onChange={e => setDescription(e.target.value)} className={`${inputCls} disabled:opacity-60`} />
               </div>
             </div>
           </div>
