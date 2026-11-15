@@ -828,7 +828,7 @@ def _remove_staging_tree(path: Path) -> None:
     if not path.exists():
         return
 
-    def _force_remove_readonly(func, p, _exc_info) -> None:
+    def _force_remove_readonly(func, p, _exc) -> None:
         try:
             _os.chmod(p, _stat.S_IWRITE)
             func(p)
@@ -836,7 +836,7 @@ def _remove_staging_tree(path: Path) -> None:
             logger.warning("ステージング内のファイル削除に失敗しました: %s", p, exc_info=True)
 
     if _platform.system().lower() == "windows":
-        shutil.rmtree(path, onerror=_force_remove_readonly)
+        shutil.rmtree(path, onexc=_force_remove_readonly)
     else:
         shutil.rmtree(path)
 

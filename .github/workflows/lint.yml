@@ -28,17 +28,18 @@ jobs:
       # EN: Run Ruff check against backend and scripts directories.
       # JA: backend および scripts ディレクトリに対して Ruff 静的解析を実行。
       - name: Run Ruff check / Ruff による静的解析の実行
-        run: uvx ruff@0.9 check backend scripts
+        run: uvx ruff@0.17 check backend scripts
 
-      # EN: Verify application info synchronization and configuration integrity.
-      # JA: SSOT (app-info.json) 同期チェックおよび設定整合性リンターの実行。
+      # EN: Verify application info synchronization and configuration integrity inside a Python 3.14/3.15 virtualenv.
+      # JA: Python 3.14/3.15 仮想環境 (.venv) 内で SSOT (app-info.json) 同期チェックおよび設定整合性リンターを実行。
       - name: Run AppInfo & Config integrity checks / 設定管理整合性チェックの実行
         run: |
-          uv pip install --system -r backend/requirements.txt
-          python3 scripts/check_app_info_sync.py
-          python3 scripts/check_config.py
+          uv venv --python ">=3.14" .venv
+          uv pip install --python .venv/bin/python -r backend/requirements.txt
+          .venv/bin/python scripts/check_app_info_sync.py
+          .venv/bin/python scripts/check_config.py
 
       # EN: Verify bilingual comments and prohibited temporary marker rules.
       # JA: 日英2言語コメント規約および禁止表現の厳格検証。
       - name: Run bilingual comments audit / 日英コメント規約厳格検証の実行
-        run: python3 scripts/check_comments.py --strict
+        run: .venv/bin/python scripts/check_comments.py --strict

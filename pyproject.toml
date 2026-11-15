@@ -6,6 +6,9 @@ readme = "README.md"
 license = { file = "LICENSE" }
 classifiers = [
     "License :: OSI Approved :: GNU General Public License v3 or later (GPLv3+)",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
 ]
 
 # ==============================================================================
@@ -14,7 +17,7 @@ classifiers = [
 
 [tool.ruff]
 # Target Python version / 解析対象の Python バージョン
-target-version = "py311"
+target-version = "py314"
 
 # Maximum line length / 1行あたりの最大文字数
 line-length = 120

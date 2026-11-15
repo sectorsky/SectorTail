@@ -823,7 +823,7 @@ def _extract_archive(backup_path: str, server_dir: str, target_paths: list[str] 
             validate_archive_members(server_dir, [m.name for m in members])
             if any(member.issym() or member.islnk() for member in members):
                 raise ValueError("Archive links are not allowed")
-            archive.extractall(server_dir, members=members)
+            archive.extractall(server_dir, members=members, filter="data")
         return
     if backup_path.endswith(".7z"):  # EN: Validated inside sevenzip.extract / JA: sevenzip.extract 内で検証済み
         sevenzip.extract(backup_path, server_dir, target_paths)

@@ -126,7 +126,7 @@ def _save_config(session: ImportSession, config: dict[str, Any]) -> None:
     session.config_json = json.dumps(config, ensure_ascii=False)
 
 
-def _force_remove_readonly(func, path, _exc_info) -> None:
+def _force_remove_readonly(func, path, _exc) -> None:
     """
     EN: Clear read-only file attributes on Windows to enable clean directory removal upon error recovery.
     JA: エラー復旧時にディレクトリを確実に削除できるよう、Windows の読み取り専用属性を解除する。
@@ -146,7 +146,7 @@ def _remove_tree(path: Path) -> None:
     if not path.exists():
         return
     if platform.system().lower() == "windows":
-        shutil.rmtree(path, onerror=_force_remove_readonly)
+        shutil.rmtree(path, onexc=_force_remove_readonly)
     else:
         shutil.rmtree(path)
 

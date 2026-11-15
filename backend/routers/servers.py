@@ -386,7 +386,7 @@ def _normalize_bedrock_launch(launch_file: str) -> str:
     return lf
 
 
-def _force_remove_readonly(func, path, exc_info):
+def _force_remove_readonly(func, path, _exc):
     try:
         os.chmod(path, stat.S_IWRITE)
         func(path)
@@ -396,7 +396,7 @@ def _force_remove_readonly(func, path, exc_info):
 
 def _safe_rmtree(path: str):
     if platform.system().lower() == "windows":
-        shutil.rmtree(path, onerror=_force_remove_readonly)
+        shutil.rmtree(path, onexc=_force_remove_readonly)
     else:
         shutil.rmtree(path)
 

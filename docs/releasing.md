@@ -25,7 +25,7 @@ python3 scripts/check_app_info_sync.py
 
 # 4. デザイン規約チェックおよびバックエンド静的解析を実行する
 python3 scripts/check_design.py
-uvx ruff@0.9 check backend scripts/rollback_update.py
+uvx ruff@0.17 check backend scripts/rollback_update.py
 ```
 
 ---

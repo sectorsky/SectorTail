@@ -243,7 +243,7 @@ class MetricsCollector:
         from models import ServerMetric
 
         sampled_at = datetime.now(timezone.utc)
-        started = asyncio.get_event_loop().time()
+        started = asyncio.get_running_loop().time()
 
         cpu_percent = None
         memory_mb = None
@@ -397,7 +397,7 @@ class MetricsCollector:
                 collection_status = STATUS_PARTIAL
 
         collected_at = datetime.now(timezone.utc)
-        duration_ms = int((asyncio.get_event_loop().time() - started) * 1000)
+        duration_ms = int((asyncio.get_running_loop().time() - started) * 1000)
 
         metric = ServerMetric(
             server_id=server_id,

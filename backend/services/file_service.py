@@ -235,7 +235,7 @@ async def extract_archive(base: str, rel_path: str) -> bool:
                     validate_archive_members(dest_dir, (member.name for member in members))
                     if any(member.issym() or member.islnk() for member in members):
                         raise ValueError("Archive links are not allowed")
-                    tf.extractall(dest_dir, members=members)
+                    tf.extractall(dest_dir, members=members, filter="data")
             elif lower_src.endswith(".7z"):
                 sevenzip.extract(src, dest_dir)
             elif lower_src.endswith(".rar"):
