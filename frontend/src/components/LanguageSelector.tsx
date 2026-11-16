@@ -8,31 +8,7 @@ import { useMemo, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Globe, Search, X, Check, ChevronDown } from 'lucide-react'
 import { useI18n } from '@/contexts/I18nContext'
-
-/**
- * EN: Generates national flag emoji from language or locale code.
- * JA: 言語コードまたはロケール識別子から対応する国旗絵文字を生成します。
- */
-export function langToFlag(code: string): string {
-  try {
-    const match = code.match(/_([a-zA-Z]{2})$/)
-    let country = match ? match[1].toUpperCase() : code.substring(0, 2).toUpperCase()
-
-    // 特殊なマッピング (言語コードと国コードが一致しない場合等)
-    if (country === 'EN') country = 'US'
-    if (country === 'JA') country = 'JP'
-
-    if (country.length !== 2) return '🌐'
-
-    const offset = 0x1F1E6 - 65
-    return String.fromCodePoint(
-      offset + country.charCodeAt(0),
-      offset + country.charCodeAt(1)
-    )
-  } catch {
-    return '🌐'
-  }
-}
+import { CountryFlagIcon } from '@/components/icons/CountryFlagIcon'
 
 /**
  * EN: Props for the LanguageSelector component.
@@ -85,7 +61,7 @@ export default function LanguageSelector({ value, onChange, fullWidth = false }:
 
   return (
     <>
-      {/* EN: Trigger button (flag emoji + language name + code). JA: トリガーボタン (国旗 + 言語名 + コード)。 */}
+      {/* EN: Trigger button (flag vector + language name + code). JA: トリガーボタン (ベクター国旗 + 言語名 + コード)。 */}
       <button
         type="button"
         onClick={() => setOpen(true)}
@@ -98,7 +74,7 @@ export default function LanguageSelector({ value, onChange, fullWidth = false }:
           fullWidth ? 'w-full' : '',
         ].join(' ')}
       >
-        <span className="text-xl select-none flex-shrink-0">{langToFlag(currentCode)}</span>
+        <CountryFlagIcon code={currentCode} size="md" />
         <span className="flex-1 text-left min-w-0">
           <span className="block font-black text-sm text-gray-800 dark:text-white truncate leading-tight">{currentLabel}</span>
           <span className="block text-[10px] font-mono text-gray-400 leading-tight">{currentCode}</span>
@@ -170,7 +146,7 @@ export default function LanguageSelector({ value, onChange, fullWidth = false }:
                               : 'hover:bg-pastel-blue/10 dark:hover:bg-dream-surface border-2 border-transparent',
                           ].join(' ')}
                         >
-                          <span className="text-xl select-none flex-shrink-0">{langToFlag(l.code)}</span>
+                          <CountryFlagIcon code={l.code} size="md" />
                           <span className="flex-1 min-w-0">
                             <span className={`block font-bold text-sm truncate ${isSelected ? 'text-gray-800 dark:text-white' : 'text-gray-600 dark:text-gray-300'}`}>
                               {l.label}

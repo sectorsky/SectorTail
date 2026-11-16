@@ -7,6 +7,7 @@
 
 import type { ServerSummaryItem } from '@/types'
 import { formatCount, formatMb, formatPercent, formatTps } from '@/lib/metricsFormat'
+import { MetricFieldIcon } from '@/components/icons/semanticIcons'
 
 /**
  * EN: Overview table displaying latest system status, resource metrics, and alert triggers across servers.
@@ -31,7 +32,10 @@ export default function MetricsSummaryTable({ items, t, fmtTime, onSelect }: Pro
 
   return (
     <div className="card-puffy p-6 min-w-0">
-      <h2 className="font-black text-gray-800 dark:text-white mb-4">{t('analytics.summary_title')}</h2>
+      <h2 className="font-black text-gray-800 dark:text-white mb-4 flex items-center gap-2">
+        <MetricFieldIcon i18nKey="analytics.summary_title" size={18} />
+        <span>{t('analytics.summary_title')}</span>
+      </h2>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[760px] text-sm">
           <thead>

@@ -14,6 +14,7 @@ import { DESIGN_HEX } from '@/lib/designTokens'
 import { formatByUnit, type MetricUnit } from '@/lib/metricsFormat'
 import { extractErrorMessage } from '@/lib/utils'
 import type { CompareNormalize, MetricsCompareResponse } from '@/types'
+import { MetricFieldIcon } from '@/components/icons/semanticIcons'
 
 /**
  * EN: Multi-server metrics comparison panel supporting raw and capacity-normalized line charts.
@@ -120,7 +121,10 @@ export default function ComparePanel({ servers, rangeParams, t, formatTime }: Pr
 
   return (
     <div className="card-puffy p-6 min-w-0">
-      <h2 className="mb-3 font-black text-gray-800 dark:text-white">{t('analytics.compare_title')}</h2>
+      <h2 className="mb-3 font-black text-gray-800 dark:text-white flex items-center gap-2">
+        <MetricFieldIcon i18nKey="analytics.compare_title" size={18} />
+        <span>{t('analytics.compare_title')}</span>
+      </h2>
       <div className="mb-3 flex flex-wrap items-center gap-3">
         <label className="text-[11px] font-semibold text-gray-400">
           {t('analytics.compare_metric')}

@@ -5,7 +5,9 @@
  * JA: サーバー作成時のバージョン・ビルド選択 UI および動的ダウンロード URL プレビューを描画するコンポーネント。
  */
 
+import { Link2, X } from 'lucide-react'
 import { useI18n } from '@/contexts/I18nContext'
+import { YumekawaIcon } from '@/components/icons/YumekawaIcon'
 import type { ServerType } from '@/types'
 import { isProxyServerType } from '@/lib/serverTypes'
 import DownloadUrlPreview from '@/components/server/DownloadUrlPreview'
@@ -119,12 +121,12 @@ export default function CreateServerVersionFields({
         {isBedrock ? (
           <div className="h-10 px-3 rounded-2xl border-2 border-pastel-blue/30 bg-pastel-blue/10 dark:bg-dream-surface/60 dark:border-dream-border flex items-center justify-between gap-2 shadow-sm overflow-hidden">
             <div className="flex items-center gap-1.5 min-w-0 flex-1 overflow-hidden">
-              <span className="text-sm flex-shrink-0">📦</span>
+              <YumekawaIcon name="package" tone="blue" size={15} />
               <span className="text-gray-600 dark:text-gray-300 text-xs font-semibold truncate">
                 {t('servers.bedrock_auto_download')}
               </span>
               {verState.bedrockFetchFailed && (
-                <span className="text-[10px] font-bold text-red-400 flex-shrink-0">⚠️</span>
+                <YumekawaIcon name="warning" tone="danger" size={14} />
               )}
             </div>
             <button
@@ -142,7 +144,7 @@ export default function CreateServerVersionFields({
                     : 'bg-gradient-to-r from-pastel-pink/90 to-pastel-blue/90 dark:from-dream-neon-pink dark:to-dream-neon-blue text-gray-800 shadow-btn hover:shadow-puffy-pink',
               ].join(' ')}
             >
-              <span>{verState.showBedrockManual ? '✕' : '🔗'}</span>
+              {verState.showBedrockManual ? <X size={12} /> : <Link2 size={12} />}
               <span>
                 {verState.showBedrockManual
                   ? t('servers.bedrock_hide_manual')
@@ -213,7 +215,7 @@ export default function CreateServerVersionFields({
               <select value={pair.selectedBuild} onChange={(e) => pair.setSelectedBuild(e.target.value)} className={inputClassName}>
                 {pair.builds.map((b) => (
                   <option key={b.build} value={String(b.build)}>
-                    #{b.build}{b.promoted ? ` ★${t('servers.paper_recommended')}` : ''} [{b.channel}]
+                    #{b.build}{b.promoted ? ` [${t('servers.paper_recommended')}]` : ''} [{b.channel}]
                   </option>
                 ))}
               </select>
@@ -232,7 +234,7 @@ export default function CreateServerVersionFields({
           {verState.purpur.builds.length > 0 ? (
             <select value={verState.purpur.selectedBuild} onChange={(e) => verState.purpur.setSelectedBuild(e.target.value)} className={inputClassName}>
               {verState.purpur.builds.map((b, idx) => (
-                <option key={b} value={b}>#{b}{idx === 0 ? ` ★${t('servers.paper_recommended')}` : ''}</option>
+                <option key={b} value={b}>#{b}{idx === 0 ? ` [${t('servers.paper_recommended')}]` : ''}</option>
               ))}
             </select>
           ) : (

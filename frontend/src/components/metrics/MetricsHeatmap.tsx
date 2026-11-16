@@ -9,6 +9,7 @@ import { useMemo } from 'react'
 import type { Heatmap, HeatmapField } from '@/types'
 import { formatByUnit, type MetricUnit } from '@/lib/metricsFormat'
 import { DESIGN_HEX } from '@/lib/designTokens'
+import { MetricFieldIcon } from '@/components/icons/semanticIcons'
 
 /**
  * EN: Day-of-week by hour activity heatmap normalizing metric averages.
@@ -53,8 +54,9 @@ export default function MetricsHeatmap({ data, field, timezone, t, truncated = f
   return (
     <div className="card-puffy p-4 min-w-0" role="region" aria-label={t('analytics.heatmap_title')}>
       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="font-black text-gray-800 dark:text-white">
-          {t('analytics.heatmap_title')} — {t(`analytics.hm_field_${field}`)}
+        <h3 className="font-black text-gray-800 dark:text-white flex items-center gap-2">
+          <MetricFieldIcon i18nKey="analytics.heatmap_title" size={16} />
+          <span>{t('analytics.heatmap_title')} — {t(`analytics.hm_field_${field}`)}</span>
         </h3>
         <span className="text-[11px] font-semibold text-gray-400">
           {t('analytics.heatmap_tz', { tz: timezone, basis: data.timezone_basis })}

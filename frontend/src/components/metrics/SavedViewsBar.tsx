@@ -9,6 +9,7 @@ import { useEffect, useState } from 'react'
 import { Pencil } from 'lucide-react'
 import { viewsApi } from '@/lib/api'
 import { useI18n } from '@/contexts/I18nContext'
+import { YumekawaIcon } from '@/components/icons/YumekawaIcon'
 import type { SavedView } from '@/types'
 import SavedViewEditModal from './SavedViewEditModal'
 
@@ -64,8 +65,10 @@ export default function SavedViewsBar({
         {views.map(v => (
           <span key={v.id} className="inline-flex items-center gap-1 rounded-xl border-2 border-pastel-blue/40 bg-white pr-1.5 dark:border-dream-border dark:bg-dream-surface">
             <button onClick={() => onApply(v.config)}
-              className="px-3 py-1.5 font-bold text-gray-600 dark:text-gray-200">
-              {v.name}{v.share_scope === 'all' ? ' 🌐' : v.share_scope === 'shared' ? ' 👥' : ''}
+              className="px-3 py-1.5 font-bold text-gray-600 dark:text-gray-200 inline-flex items-center gap-1.5">
+              <span>{v.name}</span>
+              {v.share_scope === 'all' && <YumekawaIcon name="globe" tone="blue" size={13} />}
+              {v.share_scope === 'shared' && <YumekawaIcon name="users" tone="purple" size={13} />}
             </button>
             <button type="button" onClick={() => setEditingView(v)} aria-label={t('analytics.views_edit')}
               className="rounded-lg p-1 text-gray-400 hover:bg-pastel-blue/20 hover:text-gray-700 dark:hover:text-white">

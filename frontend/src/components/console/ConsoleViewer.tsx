@@ -247,7 +247,7 @@ export default function ConsoleViewer({ logs, serverStopped, connected, serverTy
             if (parsed) {
               const translated = t(parsed.key, parsed.params)
               if (translated && translated !== parsed.key) {
-                line = `${parsed.prefix} ⚠️ ${translated}`
+                line = `${parsed.prefix} [!] ${translated}`
               }
             }
             return (

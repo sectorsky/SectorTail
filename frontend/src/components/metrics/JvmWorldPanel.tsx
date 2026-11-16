@@ -9,6 +9,8 @@ import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, X
 import { DESIGN_HEX } from '@/lib/designTokens'
 import { formatCount, formatMb, formatMs } from '@/lib/metricsFormat'
 import type { Metric, MetricsCapabilities } from '@/types'
+import { YumekawaIcon } from '@/components/icons/YumekawaIcon'
+import { MetricFieldIcon } from '@/components/icons/semanticIcons'
 
 type Cap = { supported: boolean; reason?: string | null; note?: string | null }
 
@@ -69,11 +71,17 @@ export default function JvmWorldPanel({ data, caps, t, height = 200 }: Props) {
 
   return (
     <div className="space-y-4">
-      <h2 className="font-black text-gray-800 dark:text-white">{t('analytics.section_jvm_world')}</h2>
+      <h2 className="font-black text-gray-800 dark:text-white flex items-center gap-2">
+        <YumekawaIcon name="cpu" tone="purple" size={18} />
+        <span>{t('analytics.section_jvm_world')}</span>
+      </h2>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* EN: JVM Heap memory usage (MB axis). JA: JVM ヒープメモリ使用量 (MB 軸)。 */}
         <div className="card-puffy p-6 min-w-0" role="figure" aria-label={`${t('analytics.chart_aria_prefix')}${t('analytics.jvm_heap_title')}`}>
-          <h3 className="mb-3 font-black text-gray-800 dark:text-white break-words">{t('analytics.jvm_heap_title')}</h3>
+          <h3 className="mb-3 font-black text-gray-800 dark:text-white break-words flex items-center gap-2">
+            <MetricFieldIcon i18nKey="analytics.jvm_heap_title" size={16} />
+            <span>{t('analytics.jvm_heap_title')}</span>
+          </h3>
           {jvmCap && !jvmCap.supported ? noteBox(reasonText(jvmCap)) : !hasJvm ? (
             <div className="py-8 text-center text-sm text-gray-400">{notMeasured}</div>
           ) : (
@@ -96,7 +104,10 @@ export default function JvmWorldPanel({ data, caps, t, height = 200 }: Props) {
 
         {/* EN: Garbage collection pause latency (ms axis). JA: ガベージコレクション停止時間 (ms 軸)。 */}
         <div className="card-puffy p-6 min-w-0" role="figure" aria-label={`${t('analytics.chart_aria_prefix')}${t('analytics.jvm_gc_title')}`}>
-          <h3 className="mb-3 font-black text-gray-800 dark:text-white break-words">{t('analytics.jvm_gc_title')}</h3>
+          <h3 className="mb-3 font-black text-gray-800 dark:text-white break-words flex items-center gap-2">
+            <MetricFieldIcon i18nKey="analytics.jvm_gc_title" size={16} />
+            <span>{t('analytics.jvm_gc_title')}</span>
+          </h3>
           {jvmCap && !jvmCap.supported ? noteBox(reasonText(jvmCap)) : !hasGc ? (
             <div className="py-8 text-center text-sm text-gray-400">{notMeasured}</div>
           ) : (
@@ -118,7 +129,10 @@ export default function JvmWorldPanel({ data, caps, t, height = 200 }: Props) {
         {/* EN: Loaded chunk and tile entity count (count axis). JA: ロード済みチャンク数およびタイルエンティティ数 (個数軸)。 */}
         <div className="card-puffy p-6 min-w-0 lg:col-span-2" role="figure" aria-label={`${t('analytics.chart_aria_prefix')}${t('analytics.world_advanced_title')}`}>
           <div className="mb-3 flex items-center justify-between gap-2 flex-wrap">
-            <h3 className="font-black text-gray-800 dark:text-white break-words">{t('analytics.world_advanced_title')}</h3>
+            <h3 className="flex items-center gap-2 font-black text-gray-800 dark:text-white break-words">
+              <MetricFieldIcon i18nKey="analytics.world_advanced_title" size={16} />
+              {t('analytics.world_advanced_title')}
+            </h3>
             {latest?.world_load_time_ms != null && (
               <span className="text-xs font-semibold text-gray-400">
                 {t('analytics.world_load_time_latest', { value: formatMs(latest.world_load_time_ms) })}

@@ -28,6 +28,7 @@ import MissingDataDetailModal from '@/components/metrics/MissingDataDetailModal'
 // EN: JVM Heap, GC, Tile Entity, and chunk telemetry display panel.
 // JA: JVMヒープ、GC、Tile Entity、チャンク等の高度指標表示パネル。
 import JvmWorldPanel from '@/components/metrics/JvmWorldPanel'
+import { YumekawaIcon } from '@/components/icons/YumekawaIcon'
 // エクスポート / ベースライン /
 // 容量予測 / 変更イベント / 保存済みビュー / レポートの統合コンポーネント
 import ExportPanel from '@/components/metrics/ExportPanel'
@@ -404,7 +405,7 @@ export default function AnalyticsPage() {
 
             {/* 右側: 補助情報 (空白スペースの有効活用、中画面以上で表示) */}
             <div className="ml-auto hidden md:flex items-center gap-2.5 text-xs text-gray-400 font-semibold flex-shrink-0">
-              <span>📍 {timezone}</span>
+              <span className="inline-flex items-center gap-1"><YumekawaIcon name="pin" tone="pink" size={13} /><span>{timezone}</span></span>
               {lastSample && (
                 <span>{t('analytics.last_sampled_at', { value: fmtTime(lastSample.sampled_at) })}</span>
               )}
@@ -430,7 +431,7 @@ export default function AnalyticsPage() {
             <div className="space-y-3 pt-2 border-t border-pastel-blue/20 dark:border-dream-border">
               {/* モバイル用ステータス表示 (小画面時のみ展開エリア内で表示) */}
               <div className="flex md:hidden flex-wrap items-center gap-2 text-xs text-gray-400 font-semibold">
-                <span>📍 {timezone}</span>
+                <span className="inline-flex items-center gap-1"><YumekawaIcon name="pin" tone="pink" size={13} /><span>{timezone}</span></span>
                 {lastSample && (
                   <span>{t('analytics.last_sampled_at', { value: fmtTime(lastSample.sampled_at) })}</span>
                 )}
@@ -487,7 +488,7 @@ export default function AnalyticsPage() {
                 {/* 日次/週次レポート */}
                 {selectedServer && <ReportButton serverId={selectedServer} timezone={timezone} />}
 
-                {/* ★保存済みビュートグル (表示条件パネル内へ移動) */}
+                {/* EN: Saved views drawer toggle button. JA: 保存済みビュートグルボタン。 */}
                 {selectedServer && (
                   <button
                     type="button"

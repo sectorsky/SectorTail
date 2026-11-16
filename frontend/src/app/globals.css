@@ -143,6 +143,23 @@
   --color-primary: #bde0fe;
   --color-secondary: #ffc8dd;
   --color-bg: #f8fbff;
+  /* EN: Yumekawa pastel vector icon gradient tokens for light mode.
+     JA: ライトモード向け Yumekawa パステルベクターアイコングラデーション変数。 */
+  --yk-blue-from: #d8eeff;
+  --yk-blue-to: #8ecae6;
+  --yk-pink-from: #ffe0ec;
+  --yk-pink-to: #ff9ebb;
+  --yk-purple-from: #e6d6f5;
+  --yk-purple-to: #b392e0;
+  --yk-green-from: #d4f8da;
+  --yk-green-to: #7fd88b;
+  --yk-yellow-from: #fff9c4;
+  --yk-yellow-to: #f7c948;
+  --yk-danger-from: #ffc2cd;
+  --yk-danger-to: #ff6b8a;
+  --yk-neutral-from: #e2e8f0;
+  --yk-neutral-to: #94a3b8;
+  --yk-gloss: rgba(255, 255, 255, 0.72);
   /* EN: Sync native form controls with application theme. /
      JA: ネイティブフォーム部品 (チェックボックス等) をアプリテーマに追従させる。 */
   color-scheme: light;
@@ -150,6 +167,23 @@
 
 .dark {
   --color-bg: #2b2d42;
+  /* EN: Twilight neon-pastel vector icon gradient tokens for dark mode.
+     JA: ダークモード向けトワイライトネオンパステルベクターアイコン変数。 */
+  --yk-blue-from: #a8d4ff;
+  --yk-blue-to: #5ba4ff;
+  --yk-pink-from: #ffabc2;
+  --yk-pink-to: #ff6b93;
+  --yk-purple-from: #d8b4ff;
+  --yk-purple-to: #a366ff;
+  --yk-green-from: #adffdc;
+  --yk-green-to: #4ce0a0;
+  --yk-yellow-from: #ffeb99;
+  --yk-yellow-to: #f5b82e;
+  --yk-danger-from: #ff99ac;
+  --yk-danger-to: #ff4d6d;
+  --yk-neutral-from: #94a3b8;
+  --yk-neutral-to: #64748b;
+  --yk-gloss: rgba(255, 255, 255, 0.45);
   color-scheme: dark;
 }
 

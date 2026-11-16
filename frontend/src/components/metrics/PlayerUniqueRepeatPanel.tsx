@@ -15,6 +15,7 @@ import type { PlayerAnalysis, PlayerDetailSettings } from '@/types'
 import { metricsApi } from '@/lib/api'
 import { formatDuration } from '@/lib/metricsFormat'
 import { extractErrorMessage } from '@/lib/utils'
+import { YumekawaIcon } from '@/components/icons/YumekawaIcon'
 
 /**
  * EN: Privacy-preserving player retention analytics panel with salted hash rotation.
@@ -159,7 +160,7 @@ export default function PlayerUniqueRepeatPanel({
         <div className="card-puffy p-5 space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="font-black text-gray-800 dark:text-white text-sm sm:text-base flex items-center gap-2">
-              <span>🔄</span>
+              <YumekawaIcon name="refresh" tone="blue" size={16} />
               <span>{t('analytics.pu_title')}</span>
             </h3>
             <div className="flex items-center gap-4 text-xs font-bold">

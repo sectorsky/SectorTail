@@ -63,7 +63,7 @@ export default function CreateServerProxyFields({
             >
               {proxy.velocity.builds.map((b) => (
                 <option key={b.build} value={String(b.build)}>
-                  #{b.build}{b.promoted ? ` ★${t('servers.paper_recommended')}` : ''} [{b.channel}]
+                  #{b.build}{b.promoted ? ` [${t('servers.paper_recommended')}]` : ''} [{b.channel}]
                 </option>
               ))}
             </select>
@@ -107,7 +107,7 @@ export default function CreateServerProxyFields({
             >
               {proxy.geyser.builds.map((b, idx) => (
                 <option key={b} value={b}>
-                  #{b}{idx === 0 ? ` ★${t('servers.paper_recommended')}` : ''}
+                  #{b}{idx === 0 ? ` [${t('servers.paper_recommended')}]` : ''}
                 </option>
               ))}
             </select>

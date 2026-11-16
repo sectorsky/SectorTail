@@ -10,6 +10,7 @@ import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, X
 import { DESIGN_HEX } from '@/lib/designTokens'
 import { formatMb, formatPercent, formatTps } from '@/lib/metricsFormat'
 import type { Metric } from '@/types'
+import { YumekawaIcon } from '@/components/icons/YumekawaIcon'
 
 interface Props {
   metrics: (Metric & { time?: string })[]
@@ -35,7 +36,10 @@ export default function ServerMetricsPanel({ metrics, t, loading = false, errorK
   return (
     <div className="card-puffy p-6">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-black text-gray-800 dark:text-white">{t('server_detail.metrics_title')}</h3>
+        <h3 className="flex items-center gap-2 font-black text-gray-800 dark:text-white">
+          <YumekawaIcon name="chart" tone="blue" size={18} />
+          {t('server_detail.metrics_title')}
+        </h3>
         {actions}
       </div>
       <p className="mb-3 text-xs text-gray-400 font-semibold">{t('server_detail.metrics_period_note')}</p>

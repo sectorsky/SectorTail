@@ -16,6 +16,7 @@ import { extractErrorMessage } from '@/lib/utils'
 import { Role } from '@/types'
 import UserRoleSelector from './UserRoleSelector'
 import UserPermissionPanel from './UserPermissionPanel'
+import { YumekawaIcon } from '@/components/icons/YumekawaIcon'
 
 interface Props {
   onClose: () => void
@@ -119,7 +120,7 @@ export default function CreateUserModal({ onClose, onCreated }: Props) {
         <button onClick={onClose} className="absolute top-4 right-4 p-2 rounded-xl hover:bg-gray-100" aria-label={t('common.cancel')}>
           <X size={18} />
         </button>
-        <h2 className="text-xl font-black text-gray-800 dark:text-white mb-3 flex-shrink-0">{t('users.add_modal_title')}</h2>
+        <h2 className="flex items-center gap-2 text-xl font-black text-gray-800 dark:text-white mb-3 flex-shrink-0"><YumekawaIcon name="user" tone="green" size={20} />{t('users.add_modal_title')}</h2>
 
         {/* タブ: 基本情報 / 個別権限 (ユーザー編集と同一構成) */}
         <div className="flex gap-1 mb-4 flex-shrink-0 border-b border-pastel-blue/20 dark:border-dream-border">

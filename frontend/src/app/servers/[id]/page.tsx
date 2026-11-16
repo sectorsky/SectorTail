@@ -9,8 +9,9 @@ import { useCallback, useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
 import Link from 'next/link'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ArrowLeft, Calendar, CheckSquare, Clock, Cpu, Download, MemoryStick, MessageSquare, Network, Play, RefreshCw, RotateCcw, Square, Users, Zap } from 'lucide-react'
+import { ArrowLeft, Calendar, Check, CheckSquare, Clock, Cpu, Download, MemoryStick, MessageSquare, Network, Play, RefreshCw, RotateCcw, Square, Users, Zap } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { YumekawaIcon } from '@/components/icons/YumekawaIcon'
 
 import AppLayout from '@/components/layout/AppLayout'
 import LoadingSpinner from '@/components/LoadingSpinner'
@@ -578,7 +579,7 @@ export default function ServerDetailPage() {
                     {t(`server.type.${server.server_type}`) || server.server_type}
                   </span>
                   <span className="text-xs text-gray-400">{isBedrock ? (server.bedrock_version ? `v${server.bedrock_version}` : t('server_detail.bedrock_latest')) : server.mc_version}</span>
-                  <span className={cn('text-xs font-bold', STATUS_COLORS[server.status])}>● {t(`server.status.${server.status}`) || server.status}</span>
+                  <span className={cn('inline-flex items-center gap-1.5 text-xs font-bold', STATUS_COLORS[server.status])}><span className="inline-block w-2 h-2 rounded-full bg-current" aria-hidden="true" />{t(`server.status.${server.status}`) || server.status}</span>
                 </div>
               </div>
             </div>
@@ -679,11 +680,11 @@ export default function ServerDetailPage() {
         {!server.eula_accepted && !isProxy && <div className="card-puffy border-2 border-pink-200 p-6 dark:border-pink-800/40">
           <h3 className="mb-3 flex items-center gap-2 text-lg font-black text-gray-800 dark:text-white"><CheckSquare size={20} className="text-pink-400" />{t('server_detail.eula_title')}</h3>
           <p className="mb-4 text-sm text-gray-500 dark:text-gray-400"><a href="https://aka.ms/MinecraftEULA" target="_blank" rel="noopener noreferrer" className="mx-1 font-semibold text-blue-500 underline">Minecraft EULA</a></p>
-          <label className="group mb-4 flex cursor-pointer items-start gap-3"><input type="checkbox" checked={eulaChecked} onChange={(e) => setEulaChecked(e.target.checked)} className="sr-only" /><div className={cn('mt-0.5 flex h-6 w-6 items-center justify-center rounded-lg border-2 shadow-btn', eulaChecked ? 'border-transparent bg-gradient-to-br from-pastel-blue to-pastel-pink' : 'border-gray-300 bg-white group-hover:border-pink-300 dark:border-dream-border dark:bg-dream-surface')}>{eulaChecked && <span className="text-sm font-black text-white">✓</span>}</div><span className="text-sm font-semibold text-gray-700 dark:text-gray-200">{t('server_detail.eula_agree_label')}</span></label>
+          <label className="group mb-4 flex cursor-pointer items-start gap-3"><input type="checkbox" checked={eulaChecked} onChange={(e) => setEulaChecked(e.target.checked)} className="sr-only" /><div className={cn('mt-0.5 flex h-6 w-6 items-center justify-center rounded-lg border-2 shadow-btn', eulaChecked ? 'border-transparent bg-gradient-to-br from-pastel-blue to-pastel-pink' : 'border-gray-300 bg-white group-hover:border-pink-300 dark:border-dream-border dark:bg-dream-surface')}>{eulaChecked && <Check size={14} className="text-white" strokeWidth={3} />}</div><span className="text-sm font-semibold text-gray-700 dark:text-gray-200">{t('server_detail.eula_agree_label')}</span></label>
           <motion.button whileHover={{ scale: eulaChecked ? 1.03 : 1 }} whileTap={{ scale: eulaChecked ? 0.97 : 1 }} disabled={!eulaChecked || eulaAccepting} onClick={handleAcceptEula} className="btn-puffy flex items-center gap-2 px-6 py-2.5 text-sm font-black text-gray-700 disabled:cursor-not-allowed disabled:opacity-40"><CheckSquare size={16} />{eulaAccepting ? t('server_detail.eula_accepting') : t('server_detail.eula_btn')}</motion.button>
         </div>}
 
-        {!server.jar_ready && <div className="card-puffy flex items-center gap-4 border-2 border-yellow-200 p-5 dark:border-yellow-800/40"><div className="flex-1"><p className="text-sm font-black text-gray-800 dark:text-white">{isBedrock ? t('server_detail.jar_missing_bedrock') : t('server_detail.jar_missing_java')}</p><p className="mt-0.5 text-xs text-gray-500">{isBedrock ? t('server_detail.jar_desc_bedrock') : t('server_detail.jar_desc_java')}</p></div><motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} disabled={downloading} onClick={handleDownloadJar} className="btn-puffy flex items-center gap-2 px-4 py-2 text-sm font-bold text-gray-700 disabled:opacity-50"><Download size={14} />{downloading ? t('server_detail.downloading') : t('server_detail.download_btn')}</motion.button></div>}
+        {!server.jar_ready && <div className="card-puffy flex items-center gap-4 border-2 border-yellow-200 p-5 dark:border-yellow-800/40"><div className="flex-1"><p className="flex items-center gap-2 text-sm font-black text-gray-800 dark:text-white"><YumekawaIcon name="package" tone="yellow" size={18} />{isBedrock ? t('server_detail.jar_missing_bedrock') : t('server_detail.jar_missing_java')}</p><p className="mt-0.5 text-xs text-gray-500">{isBedrock ? t('server_detail.jar_desc_bedrock') : t('server_detail.jar_desc_java')}</p></div><motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} disabled={downloading} onClick={handleDownloadJar} className="btn-puffy flex items-center gap-2 px-4 py-2 text-sm font-bold text-gray-700 disabled:opacity-50"><Download size={14} />{downloading ? t('server_detail.downloading') : t('server_detail.download_btn')}</motion.button></div>}
 
         {/* EN: Quick navigation links to console, files, backups, and maps.
             JA: コンソール、ファイル、バックアップ、マップへのクイックリンク。 */}

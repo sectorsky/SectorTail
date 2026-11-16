@@ -18,6 +18,7 @@ import UserRoleSelector from './UserRoleSelector'
 import UserPermissionPanel from './UserPermissionPanel'
 // EN: MFA management tab for admin controls. JA: 管理者用 MFA 運用区分・解除管理タブ。
 import UserMfaPanel from './UserMfaPanel'
+import { YumekawaIcon } from '@/components/icons/YumekawaIcon'
 
 interface Props {
   user: User
@@ -164,7 +165,7 @@ export default function UserEditModal({ user, onClose, onSaved }: Props) {
         <button onClick={onClose} className="absolute top-4 right-4 p-2 rounded-xl hover:bg-gray-100" aria-label={t('common.cancel')}>
           <X size={18} />
         </button>
-        <h2 className="text-xl font-black text-gray-800 dark:text-white mb-1 flex-shrink-0">{t('users.edit_modal_title')}</h2>
+        <h2 className="flex items-center gap-2 text-xl font-black text-gray-800 dark:text-white mb-1 flex-shrink-0"><YumekawaIcon name="edit" tone="blue" size={20} />{t('users.edit_modal_title')}</h2>
         <p className="text-xs text-gray-400 mb-3 font-bold flex-shrink-0">@{user.username}</p>
 
         {/* EN: Modal section tabs (Basic Info, Permission Grants, MFA). JA: モーダル内タブ (基本情報 / 個別権限 / MFA)。 */}

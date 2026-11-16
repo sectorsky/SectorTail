@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
   <defs>
     <radialGradient id="bgicon-grass" cx="40%" cy="35%" r="60%">
-      <stop offset="0%" stop-color="white" stop-opacity="0.6"/>
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.65"/>
       <stop offset="100%" stop-color="#7EC850" stop-opacity="1"/>
     </radialGradient>
     <filter id="shadowicon-grass">
@@ -10,6 +10,14 @@
   </defs>
   <rect rx="28" ry="28" x="8" y="8" width="112" height="112"
         fill="url(#bgicon-grass)" filter="url(#shadowicon-grass)"/>
-  <text x="64" y="82" text-anchor="middle" font-size="60">🌿</text>
-  <!-- AI Gen Prompt: 3D puffy icon of Minecraft grass block, soft clay style, pastel green #7EC850, glossy finish, isometric, isolated on white background -->
+  <!-- Isometric Minecraft grass cube with twin Yumekawa sprout leaves -->
+  <g stroke="#FFFFFF" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+    <polygon points="64,34 94,50 64,66 34,50" fill="#B9F0C0" fill-opacity="0.9"/>
+    <polygon points="34,50 64,66 64,96 34,80" fill="#FFFFFF" fill-opacity="0.28"/>
+    <polygon points="94,50 64,66 64,96 94,80" fill="#FFFFFF" fill-opacity="0.16"/>
+  </g>
+  <g fill="#FFFFFF" fill-opacity="0.9">
+    <path d="M 64,42 C 64,32 52,24 44,29 C 43,39 54,43 64,42 Z"/>
+    <path d="M 64,42 C 64,31 76,22 84,28 C 84,38 73,43 64,42 Z"/>
+  </g>
 </svg>

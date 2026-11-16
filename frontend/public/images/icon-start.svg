@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
   <defs>
     <radialGradient id="bgicon-start" cx="40%" cy="35%" r="60%">
-      <stop offset="0%" stop-color="white" stop-opacity="0.6"/>
-      <stop offset="100%" stop-color="#B9F0C0" stop-opacity="1"/>
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.7"/>
+      <stop offset="100%" stop-color="#7FD88B" stop-opacity="1"/>
     </radialGradient>
     <filter id="shadowicon-start">
       <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#00000033"/>
@@ -10,6 +10,6 @@
   </defs>
   <rect rx="28" ry="28" x="8" y="8" width="112" height="112"
         fill="url(#bgicon-start)" filter="url(#shadowicon-start)"/>
-  <text x="64" y="82" text-anchor="middle" font-size="60">▶</text>
-  <!-- AI Gen Prompt: 3D puffy play button icon, pastel green #B9F0C0, glossy finish, rounded, isolated on white background -->
+  <path d="M 46,37.5 C 46,32.5 51.5,29.5 55.8,32.2 L 90.2,58.7 C 94.0,61.6 94.0,66.4 90.2,69.3 L 55.8,95.8 C 51.5,98.5 46,95.5 46,90.5 Z"
+        fill="#FFFFFF" fill-opacity="0.94"/>
 </svg>

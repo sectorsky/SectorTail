@@ -17,6 +17,7 @@ import { playerApi } from '@/lib/api'
 import { Users, ShieldBan, Star, UserX, Eye, Crown } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useI18n } from '@/contexts/I18nContext'
+import { toastInfo, toastWarning } from '@/components/icons/yumekawaToast'
 import { useServerPageTitle } from '@/hooks/useServerPageTitle'
 // EN: Evaluate server-scoped player action permissions (kick, ban, op, whitelist).
 // JA: サーバー単位のプレイヤー操作権限（キック、BAN、OP付与、ホワイトリスト）を評価。
@@ -67,9 +68,9 @@ export default function PlayersPage() {
     try {
       const res = await fn()
       const applied: string | undefined = res?.data?.applied
-      if (applied === 'offline') toast(t('players.applied_offline'), { icon: 'ℹ️' })
-      else if (applied === 'offline_partial') toast(t('players.applied_offline_partial'), { icon: '⚠️' })
-      else if (applied === 'skipped') toast(t('players.applied_skipped'), { icon: 'ℹ️' })
+      if (applied === 'offline') toastInfo(t('players.applied_offline'))
+      else if (applied === 'offline_partial') toastWarning(t('players.applied_offline_partial'))
+      else if (applied === 'skipped') toastInfo(t('players.applied_skipped'))
       else toast.success(msg)
       refreshLists()
     }

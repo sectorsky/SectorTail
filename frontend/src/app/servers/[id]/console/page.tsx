@@ -279,7 +279,7 @@ export default function ConsolePage() {
     if (wsRef.current && (wsRef.current.readyState === WebSocket.OPEN || wsRef.current.readyState === WebSocket.CONNECTING)) return
     connect({ ignoreFallback: true })
   }, [connect])
-  // connect ↔ tryReconnectWs ↔ enterHttpFallback の相互参照を
+  // connect / tryReconnectWs / enterHttpFallback の相互参照を
   // TDZ (一時的デッドゾーン) なしで解決するため ref 経由で公開する。
   useEffect(() => {
     tryReconnectWsRef.current = tryReconnectWs

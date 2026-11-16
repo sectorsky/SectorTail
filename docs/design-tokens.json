@@ -20,6 +20,15 @@
       "neon-purple":   { "value": "#C085FF" },
       "neon-green":    { "value": "#85FFCA" },
       "neon-yellow":   { "value": "#FFE085" }
+    },
+    "iconTones": {
+      "yk-blue":    { "light": ["#D8EEFF", "#8ECAE6"], "dark": ["#A8D4FF", "#5BA4FF"] },
+      "yk-pink":    { "light": ["#FFE0EC", "#FF9EBB"], "dark": ["#FFABC2", "#FF6B93"] },
+      "yk-purple":  { "light": ["#E6D6F5", "#B392E0"], "dark": ["#D8B4FF", "#A366FF"] },
+      "yk-green":   { "light": ["#D4F8DA", "#7FD88B"], "dark": ["#ADFFDC", "#4CE0A0"] },
+      "yk-yellow":  { "light": ["#FFF9C4", "#F7C948"], "dark": ["#FFEB99", "#F5B82E"] },
+      "yk-danger":  { "light": ["#FFC2CD", "#FF6B8A"], "dark": ["#FF99AC", "#FF4D6D"] },
+      "yk-neutral": { "light": ["#E2E8F0", "#94A3B8"], "dark": ["#94A3B8", "#64748B"] }
     }
   },
   "radius": {

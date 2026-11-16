@@ -7,6 +7,7 @@
 
 import type { PlayerAnalysis } from '@/types'
 import { formatDuration } from '@/lib/metricsFormat'
+import { YumekawaIcon } from '@/components/icons/YumekawaIcon'
 
 /**
  * EN: Player analytics card summarizing concurrent counts, peak hours, and session length.
@@ -31,7 +32,10 @@ export default function PlayerAnalyticsCard({ data, t, fmtTime, fmtHour }: Props
   )
   return (
     <div className="card-puffy p-4 min-w-0" role="region" aria-label={t('analytics.players')}>
-      <h3 className="mb-3 font-black text-gray-800 dark:text-white">{t('analytics.player_analysis_title')}</h3>
+      <h3 className="mb-3 font-black text-gray-800 dark:text-white flex items-center gap-2">
+        <YumekawaIcon name="users" tone="purple" size={16} />
+        <span>{t('analytics.player_analysis_title')}</span>
+      </h3>
       {data.unavailable_reason ? (
         <div className="py-6 text-center text-sm text-amber-500 font-semibold">
           {t('analytics.player_analysis_unavailable', { reason: t(`analytics.pa_reason_${data.unavailable_reason}`) })}

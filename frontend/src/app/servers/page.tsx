@@ -19,6 +19,7 @@ import { serverApi, isDocumentHidden, isBackgroundNetworkError } from '@/lib/api
 import { MinecraftServer } from '@/types'
 import { Plus, RefreshCw, Trash2, AlertTriangle, HardDriveDownload } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { YumekawaIcon } from '@/components/icons/YumekawaIcon'
 import { useI18n } from '@/contexts/I18nContext'
 import { extractErrorMessage } from '@/lib/utils'
 
@@ -262,8 +263,9 @@ export default function ServersPage() {
                     whileHover={{ scale: 1.05 }}
                     whileTap={{ scale: 0.95 }}
                     onClick={() => setShowImport(true)}
-                    className="px-8 py-3 rounded-2xl border-2 border-pastel-blue/40 dark:border-dream-border font-black text-gray-600 dark:text-gray-300 hover:bg-pastel-blue/10 shadow-sm transition-colors"
+                    className="inline-flex items-center gap-2 px-8 py-3 rounded-2xl border-2 border-pastel-blue/40 dark:border-dream-border font-black text-gray-600 dark:text-gray-300 hover:bg-pastel-blue/10 shadow-sm transition-colors"
                   >
+                    <YumekawaIcon name="package" tone="blue" size={16} />
                     {t('servers.import_existing')}
                   </motion.button>
                 </>

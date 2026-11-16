@@ -7,6 +7,7 @@
 
 import { RefreshCw } from 'lucide-react'
 import { useI18n } from '@/contexts/I18nContext'
+import { YumekawaIcon } from '@/components/icons/YumekawaIcon'
 import type { ServerType } from '@/types'
 import type { useCreateServerVersions } from '@/components/server/useCreateServerVersions'
 
@@ -28,7 +29,7 @@ export default function CreateServerModBedrockFields({
       <div className="relative overflow-hidden rounded-3xl p-4 space-y-3 border-2 border-pastel-pink/40 dark:border-dream-neon-pink/30 bg-gradient-to-br from-white/90 via-pastel-pink/10 to-pastel-blue/10 dark:from-dream-bg dark:via-dream-surface dark:to-dream-bg shadow-sm">
         {verState.bedrockFetchFailed && (
           <div className="flex items-start gap-2 px-3 py-2 rounded-2xl bg-red-50 dark:bg-red-900/20 border border-red-200/60 dark:border-red-700/40">
-            <span className="text-sm flex-shrink-0">⚠️</span>
+            <YumekawaIcon name="warning" tone="danger" size={16} className="mt-0.5" />
             <div>
               <p className="text-xs font-black text-red-600 dark:text-red-400">
                 {t('servers.bedrock_fetch_failed')}
@@ -61,7 +62,7 @@ export default function CreateServerModBedrockFields({
           rel="noopener noreferrer"
           className="inline-flex items-center gap-1.5 text-xs font-bold text-pastel-pink dark:text-dream-neon-pink hover:underline"
         >
-          <span>🌐</span>
+          <YumekawaIcon name="globe" tone="pink" size={14} />
           <span>{t('servers.bedrock_official_link')}</span>
         </a>
       </div>
@@ -97,7 +98,7 @@ export default function CreateServerModBedrockFields({
               <option key={v.version} value={v.version}>
                 {v.version}
                 {v.stable ? '' : ` (${t('servers.prerelease_label')})`}
-                {v.version === verState.neoforgeMeta.latest_stable ? ` ⭐${t('servers.forge_latest')}` : ''}
+                {v.version === verState.neoforgeMeta.latest_stable ? ` [${t('servers.forge_latest')}]` : ''}
               </option>
             ))}
           </select>
@@ -125,7 +126,7 @@ export default function CreateServerModBedrockFields({
             {verState.forgeVersions.versions.map((v) => (
               <option key={v} value={v}>
                 {v}
-                {v === verState.forgeVersions.recommended ? ` ⭐${t('servers.forge_recommended')}` : ''}
+                {v === verState.forgeVersions.recommended ? ` [${t('servers.forge_recommended')}]` : ''}
                 {v === verState.forgeVersions.latest && v !== verState.forgeVersions.recommended
                   ? ` ${t('servers.forge_latest')}`
                   : ''}

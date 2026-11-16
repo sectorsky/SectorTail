@@ -19,6 +19,7 @@ import { PERM } from '@/lib/permissions'
 import { fileApi } from '@/lib/api'
 import toast from 'react-hot-toast'
 import { AnimatePresence } from 'framer-motion'
+import { toastWarning } from '@/components/icons/yumekawaToast'
 
 import FileBreadcrumbs from './FileBreadcrumbs'
 import FileToolbar from './FileToolbar'
@@ -73,7 +74,7 @@ export default function FileManager({ serverId, serverName, t }: Props) {
       case 'open':
         if (item.is_dir) loadDir(item.path)
         else if (isEditable(item.name)) openEditor(item.path)
-        else toast(t('files.not_text_file').replace('{name}', item.name), { icon: '⚠️' })
+        else toastWarning(t('files.not_text_file').replace('{name}', item.name))
         break
       case 'rename':
         setRenameTarget(item)
@@ -135,7 +136,7 @@ export default function FileManager({ serverId, serverName, t }: Props) {
     } else if (isEditable(item.name)) {
       openEditor(item.path)
     } else {
-      toast(t('files.not_text_file').replace('{name}', item.name), { icon: '⚠️' })
+      toastWarning(t('files.not_text_file').replace('{name}', item.name))
     }
   }
 

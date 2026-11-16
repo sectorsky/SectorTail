@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
   <defs>
     <radialGradient id="bgicon-settings" cx="40%" cy="35%" r="60%">
-      <stop offset="0%" stop-color="white" stop-opacity="0.6"/>
-      <stop offset="100%" stop-color="#BDE0FE" stop-opacity="1"/>
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.65"/>
+      <stop offset="100%" stop-color="#8ECAE6" stop-opacity="1"/>
     </radialGradient>
     <filter id="shadowicon-settings">
       <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#00000033"/>
@@ -10,6 +10,20 @@
   </defs>
   <rect rx="28" ry="28" x="8" y="8" width="112" height="112"
         fill="url(#bgicon-settings)" filter="url(#shadowicon-settings)"/>
-  <text x="64" y="82" text-anchor="middle" font-size="60">⚙</text>
-  <!-- AI Gen Prompt: 3D puffy gear/settings icon, pastel blue #BDE0FE, glossy finish, soft clay style, isolated on white background -->
+  <g transform="translate(64,64)">
+    <g fill="#FFFFFF" fill-opacity="0.94">
+      <rect x="-7" y="-36" width="14" height="14" rx="4"/>
+      <rect x="-7" y="22" width="14" height="14" rx="4"/>
+      <rect x="-36" y="-7" width="14" height="14" rx="4"/>
+      <rect x="22" y="-7" width="14" height="14" rx="4"/>
+      <g transform="rotate(45)">
+        <rect x="-7" y="-36" width="14" height="14" rx="4"/>
+        <rect x="-7" y="22" width="14" height="14" rx="4"/>
+        <rect x="-36" y="-7" width="14" height="14" rx="4"/>
+        <rect x="22" y="-7" width="14" height="14" rx="4"/>
+      </g>
+      <circle cx="0" cy="0" r="24"/>
+    </g>
+    <circle cx="0" cy="0" r="10" fill="#8ECAE6"/>
+  </g>
 </svg>

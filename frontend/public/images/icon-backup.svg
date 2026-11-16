@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
   <defs>
     <radialGradient id="bgicon-backup" cx="40%" cy="35%" r="60%">
-      <stop offset="0%" stop-color="white" stop-opacity="0.6"/>
-      <stop offset="100%" stop-color="#BDE0FE" stop-opacity="1"/>
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.65"/>
+      <stop offset="100%" stop-color="#85C1FF" stop-opacity="1"/>
     </radialGradient>
     <filter id="shadowicon-backup">
       <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#00000033"/>
@@ -10,6 +10,9 @@
   </defs>
   <rect rx="28" ry="28" x="8" y="8" width="112" height="112"
         fill="url(#bgicon-backup)" filter="url(#shadowicon-backup)"/>
-  <text x="64" y="82" text-anchor="middle" font-size="60">💾</text>
-  <!-- AI Gen Prompt: 3D puffy floppy disk / save icon, pastel blue, soft clay style, glossy finish, isolated on white background -->
+  <path d="M 38,30 L 80,30 L 94,44 L 94,90 C 94,94.5 90.5,98 86,98 L 42,98 C 37.5,98 34,94.5 34,90 L 34,38 C 34,33.5 35.5,30 38,30 Z"
+        fill="#FFFFFF" fill-opacity="0.92"/>
+  <rect x="46" y="34" width="28" height="18" rx="4" fill="#85C1FF"/>
+  <rect x="44" y="64" width="40" height="26" rx="6" fill="#BDE0FE"/>
+  <line x1="51" y1="74" x2="77" y2="74" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round"/>
 </svg>

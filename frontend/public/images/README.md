@@ -1,6 +1,6 @@
 # Icon Assets
 
-These are placeholder SVG icons. Replace with AI-generated versions using the prompts below:
+Pure SVG vector icons styled with the SectorTail Yumekawa pastel palette and soft shadows (free of OS-dependent emoji `<text>` glyphs). Reference specifications for icon motifs:
 
 ## icon-grass.svg
 **Prompt**: 3D puffy icon of Minecraft grass block, soft clay style, pastel green #7EC850, glossy finish, isometric, isolated on white background

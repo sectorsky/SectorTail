@@ -7,6 +7,8 @@
 
 import type { MetricsSummaryResponse } from '@/types'
 import { formatDuration } from '@/lib/metricsFormat'
+import { YumekawaIcon } from '@/components/icons/YumekawaIcon'
+import { MetricFieldIcon } from '@/components/icons/semanticIcons'
 
 /**
  * EN: KPI cards presenting metric aggregates, data quality indicators, and probe uptime.
@@ -31,7 +33,10 @@ export default function KpiCards({ summary, t, fmtTime, fields }: Props) {
 
   return (
     <div className="space-y-4">
-      <h2 className="font-black text-gray-800 dark:text-white">{t('analytics.section_kpi')}</h2>
+      <h2 className="font-black text-gray-800 dark:text-white flex items-center gap-2">
+        <YumekawaIcon name="chart" tone="blue" size={18} />
+        <span>{t('analytics.section_kpi')}</span>
+      </h2>
       {/* 指標別 KPI カード */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
         {fields.map(({ key, titleKey, format }) => {
@@ -47,8 +52,9 @@ export default function KpiCards({ summary, t, fmtTime, fields }: Props) {
           )
           return (
             <div key={key} className="card-puffy p-4 min-w-0">
-              <div className="mb-2 truncate text-xs font-black text-gray-500 dark:text-gray-300">
-                {t(titleKey)}
+              <div className="mb-2 flex items-center gap-1.5 truncate text-xs font-black text-gray-500 dark:text-gray-300">
+                <MetricFieldIcon i18nKey={titleKey} size={14} />
+                <span className="truncate">{t(titleKey)}</span>
               </div>
               <div className="grid grid-cols-3 gap-2">
                 {stat('kpi_avg', agg.avg)}
@@ -77,8 +83,9 @@ export default function KpiCards({ summary, t, fmtTime, fields }: Props) {
 
         {/* データ品質カード */}
         <div className="card-puffy p-4 min-w-0">
-          <div className="mb-2 truncate text-xs font-black text-gray-500 dark:text-gray-300">
-            {t('analytics.dq_title')}
+          <div className="mb-2 flex items-center gap-1.5 truncate text-xs font-black text-gray-500 dark:text-gray-300">
+            <MetricFieldIcon i18nKey="analytics.dq_title" size={14} />
+            <span className="truncate">{t('analytics.dq_title')}</span>
           </div>
           <div className="space-y-1 text-sm font-semibold text-gray-700 dark:text-gray-200">
             <div className="flex justify-between gap-2"><span>{t('analytics.dq_samples')}</span><span>{dq.total}</span></div>
@@ -103,8 +110,9 @@ export default function KpiCards({ summary, t, fmtTime, fields }: Props) {
 
         {/* 稼働率カード (サンプル間隔ベース) */}
         <div className="card-puffy p-4 min-w-0">
-          <div className="mb-2 truncate text-xs font-black text-gray-500 dark:text-gray-300">
-            {t('analytics.uptime_title')}
+          <div className="mb-2 flex items-center gap-1.5 truncate text-xs font-black text-gray-500 dark:text-gray-300">
+            <MetricFieldIcon i18nKey="analytics.uptime_title" size={14} />
+            <span className="truncate">{t('analytics.uptime_title')}</span>
           </div>
           {up.availability_percent == null ? (
             <div className="text-sm font-semibold text-amber-500">

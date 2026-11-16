@@ -20,6 +20,7 @@ import ServerCategoryAppSelector from '@/components/server/ServerCategoryAppSele
 import CreateServerVersionFields from '@/components/server/CreateServerVersionFields'
 import CreateServerResourceFields from '@/components/server/CreateServerResourceFields'
 import { useCreateServerVersions } from '@/components/server/useCreateServerVersions'
+import { YumekawaIcon } from '@/components/icons/YumekawaIcon'
 
 const INPUT_CLS =
   'w-full px-3 py-2.5 rounded-xl border-2 border-pastel-blue/40 dark:border-dream-border bg-white dark:bg-dream-surface text-gray-800 dark:text-white font-semibold focus:outline-none focus:border-pastel-blue text-sm shadow-sm'
@@ -173,7 +174,8 @@ export default function CreateServerModal({ onClose, onCreated }: CreateServerMo
         >
           <X size={18} />
         </button>
-        <h2 className="text-2xl font-black text-gray-800 dark:text-white mb-6">
+        <h2 className="flex items-center gap-2 text-2xl font-black text-gray-800 dark:text-white mb-6">
+          <YumekawaIcon name="plus" tone="blue" size={22} />
           {t('servers.create_modal_title')}
         </h2>
 
@@ -243,9 +245,14 @@ export default function CreateServerModal({ onClose, onCreated }: CreateServerMo
             disabled={loading || verState.isAnyVersionLoading}
             whileHover={{ scale: 1.02 }}
             whileTap={{ scale: 0.98 }}
-            className="w-full btn-puffy py-3 font-black text-gray-700 disabled:opacity-50"
+            className="w-full btn-puffy py-3 font-black text-gray-700 disabled:opacity-50 inline-flex items-center justify-center gap-2"
           >
-            {loading ? t('common.creating') : t('servers.create_btn')}
+            {loading ? t('common.creating') : (
+              <>
+                <YumekawaIcon name="rocket" tone="pink" size={16} />
+                {t('servers.create_btn')}
+              </>
+            )}
           </motion.button>
         </form>
       </motion.div>

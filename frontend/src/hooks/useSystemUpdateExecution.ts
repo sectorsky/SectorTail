@@ -149,7 +149,8 @@ export function useSystemUpdateExecution(options: {
     }
   }, [phase, enterRestarting, onRefreshCheck])
 
-  // 実行段階: 再起動待機 ➔ ヘルスチェック復帰確認 ➔ キャッシュクリア ➔ 自動リロード
+  // EN: Execution stages: wait restart -> confirm health recovery -> clear cache -> auto reload.
+    // JA: 実行段階: 再起動待機 -> ヘルスチェック復帰確認 -> キャッシュクリア -> 自動リロード
   useEffect(() => {
     if (phase !== 'restarting') return
     let active = true

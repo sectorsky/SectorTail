@@ -17,6 +17,7 @@ import PermissionGate from '@/components/PermissionGate'
 import ReauthModal from '@/components/ReauthModal'
 import AppVersionBadge from '@/components/layout/AppVersionBadge'
 import UserSettingsModal from '@/components/users/UserSettingsModal'
+import { YumekawaIcon } from '@/components/icons/YumekawaIcon'
 
 /**
  * EN: Props for AppLayout component.
@@ -79,7 +80,7 @@ export default function AppLayout({
         {user.default_password_active && (
           <div className="mx-4 mt-4 lg:mx-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300/80 bg-amber-50 dark:border-amber-700/40 dark:bg-amber-900/20 p-3.5 text-xs font-bold text-amber-800 dark:text-amber-200 shadow-sm">
             <div className="flex items-center gap-2">
-              <span className="text-base" aria-hidden="true">⚠️</span>
+              <YumekawaIcon name="warning" tone="yellow" size={18} />
               <span>{t('auth.default_password_warning')}</span>
             </div>
             <button

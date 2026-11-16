@@ -20,6 +20,7 @@ import { useTaskPoller } from '@/components/TaskOverlay'
 // アイコン描画を ServerIcon コンポーネントに集約。
 // server-icon.png があればそれを、無ければエディション別 SVG を表示する。
 import ServerIcon from '@/components/server/ServerIcon'
+import { YumekawaIcon } from '@/components/icons/YumekawaIcon'
 
 interface Props {
   server: MinecraftServer
@@ -177,25 +178,23 @@ export default function ServerCard({ server, onRefresh, onDelete }: Props) {
 
             {server.status === 'running' && !isInstalling && (
               <div className="mt-2 flex items-center gap-3 text-xs text-gray-500">
-                <span>📍 {t('server_detail.port')} {server.port}</span>
-                <span>💾 {server.max_memory}</span>
+                <span className="inline-flex items-center gap-1"><YumekawaIcon name="pin" tone="pink" size={13} />{t('server_detail.port')} {server.port}</span>
+                <span className="inline-flex items-center gap-1"><YumekawaIcon name="memory" tone="blue" size={13} />{server.max_memory}</span>
               </div>
             )}
 
             {/* EN: Display localized lost-directory warning from i18n dictionaries.
                 JA: ディレクトリ喪失警告を i18n キー (`servers.ghost_warning`) で表示する。 */}
             {server.status === 'lost' && (
-              <p className="mt-1 text-xs text-purple-500 font-semibold">⚠️ {t('servers.ghost_warning')}</p>
+              <p className="mt-1 flex items-center gap-1 text-xs text-purple-500 font-semibold"><YumekawaIcon name="warning" tone="purple" size={13} /><span>{t('servers.ghost_warning')}</span></p>
             )}
             {!server.eula_accepted && server.status !== 'lost' && (
-              <p className="mt-1 text-xs text-orange-500 font-semibold">⚠️ EULA{t('server_detail.eula_status_no')}</p>
+              <p className="mt-1 flex items-center gap-1 text-xs text-orange-500 font-semibold"><YumekawaIcon name="warning" tone="yellow" size={13} /><span>EULA {t('server_detail.eula_status_no')}</span></p>
             )}
             {!server.jar_ready && server.status === 'stopped' && !isInstalling && (
-              <p className="mt-1 text-xs text-yellow-600 font-semibold">
-                {server.server_type === 'bedrock'
-                  ? `⏳ ${t('servers.bedrock_binary_loading')}`
-                  : `⏳ JAR ${t('common.loading')}`
-                }
+              <p className="mt-1 flex items-center gap-1 text-xs text-yellow-600 font-semibold">
+                <YumekawaIcon name="hourglass" tone="yellow" size={13} />
+                <span>{server.server_type === 'bedrock' ? t('servers.bedrock_binary_loading') : `JAR ${t('common.loading')}`}</span>
               </p>
             )}
           </div>

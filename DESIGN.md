@@ -42,6 +42,15 @@ tokens:
       crashed: "red-500 系"
       lost: "purple 系"
       installing: "blue-100+blue-700 系"
+    icon-tones:
+      yk-blue: "--yk-blue-from -> --yk-blue-to (#d8eeff->#8ecae6 light / #a8d4ff->#5ba4ff dark)"
+      yk-pink: "--yk-pink-from -> --yk-pink-to (#ffe0ec->#ff9ebb light / #ffabc2->#ff6b93 dark)"
+      yk-purple: "--yk-purple-from -> --yk-purple-to (#e6d6f5->#b392e0 light / #d8b4ff->#a366ff dark)"
+      yk-green: "--yk-green-from -> --yk-green-to (#d4f8da->#7fd88b light / #adffdc->#4ce0a0 dark)"
+      yk-yellow: "--yk-yellow-from -> --yk-yellow-to (#fff9c4->#f7c948 light / #ffeb99->#f5b82e dark)"
+      yk-danger: "--yk-danger-from -> --yk-danger-to (#ffc2cd->#ff6b8a light / #ff99ac->#ff4d6d dark)"
+      yk-neutral: "--yk-neutral-from -> --yk-neutral-to (#e2e8f0->#94a3b8 light / #94a3b8->#64748b dark)"
+      yk-gloss: "--yk-gloss (rgba(255,255,255,0.72) light / 0.45 dark)"
   typography:
     font-family: "Nunito (next/font/google, subsets: latin)"
     weights: [400, 500, 600, 700, 800, 900]
@@ -258,7 +267,7 @@ SectorTail は **「ゆめかわ (Yumekawa)」** をテーマにした、Minecra
 `h-3 rounded-full` + `from-pastel-blue to-pastel-pink` グラデーション。
 
 ### 7.7 ローディング
-- 画面全体: `LoadingSpinner` (グロー + 回転リング + 🌿) を必ず使用。自作スピナー禁止。
+- 画面全体: `LoadingSpinner` (グロー + 回転リング) を必ず使用。自作スピナー禁止。
 - 起動スプラッシュ: `loading-dot` キーフレームの 3 点ドット (delay は CSS クラス側で指定。`animation` shorthand との競合を避けるため inline `animationDelay` は使わない)。
 - データ待ちの領域はスケルトン UI でちらつきを防止する。
 
@@ -270,6 +279,11 @@ SectorTail は **「ゆめかわ (Yumekawa)」** をテーマにした、Minecra
 
 ### 7.9 トースト
 `react-hot-toast`。`borderRadius: 16px` + Nunito + `fontWeight: 600` (layout.tsx の Toaster 設定) を崩さない。
+
+### 7.10 ベクターアイコン — `YumekawaIcon` & `CountryFlagIcon`
+- OS / ブラウザ間の絵文字描画差異を排除するため、UI 上の絵文字表現は禁止し、`YumekawaIcon`（`var(--yk-*)` トークン参照によるパステルグラデーション＋ツヤハイライト付き SVG）および補助用の `lucide-react` アイコンを用いる。
+- 言語・地域国旗には `country-flag-icons` ベースの `CountryFlagIcon`（未対応コードは `globe` ベクターへフォールバック）を用いる。
+- 例外: 外部 Discord API へ送信する Bot / Webhook メッセージおよび Discord テンプレート文字列では Unicode 絵文字の使用を許可する。
 
 ---
 

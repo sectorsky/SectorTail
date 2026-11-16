@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
   <defs>
     <radialGradient id="bgicon-vanilla" cx="40%" cy="35%" r="60%">
-      <stop offset="0%" stop-color="white" stop-opacity="0.6"/>
-      <stop offset="100%" stop-color="#FDFFB6" stop-opacity="1"/>
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.7"/>
+      <stop offset="100%" stop-color="#FFE085" stop-opacity="1"/>
     </radialGradient>
     <filter id="shadowicon-vanilla">
       <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#00000033"/>
@@ -10,6 +10,14 @@
   </defs>
   <rect rx="28" ry="28" x="8" y="8" width="112" height="112"
         fill="url(#bgicon-vanilla)" filter="url(#shadowicon-vanilla)"/>
-  <text x="64" y="82" text-anchor="middle" font-size="60">🌼</text>
-  <!-- AI Gen Prompt: 3D puffy icon of Minecraft vanilla block, soft pastel yellow, clay style, glossy finish, isolated on white background -->
+  <g fill="#FFFFFF" fill-opacity="0.92" stroke="#F59E0B" stroke-opacity="0.22" stroke-width="2">
+    <circle cx="64" cy="36" r="13"/>
+    <circle cx="88" cy="50" r="13"/>
+    <circle cx="88" cy="78" r="13"/>
+    <circle cx="64" cy="92" r="13"/>
+    <circle cx="40" cy="78" r="13"/>
+    <circle cx="40" cy="50" r="13"/>
+  </g>
+  <circle cx="64" cy="64" r="14" fill="#FF85A1" stroke="#FFFFFF" stroke-width="3"/>
+  <circle cx="60" cy="60" r="4" fill="#FFFFFF" fill-opacity="0.7"/>
 </svg>

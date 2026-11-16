@@ -134,7 +134,7 @@ export default function UserSettingsModal({ open, onClose }: { open: boolean; on
           <button onClick={onClose} aria-label={t('common.cancel')}><X /></button>
         </div>
 
-        {/* ── 🌐 言語設定セクション ([③] 専用「設定を適用」ボタン) ── */}
+        {/* EN: Language settings section with dedicated apply button. JA: 言語設定セクション (専用「設定を適用」ボタン)。 */}
         <label className="block text-sm font-bold mb-1">{t('language.language')}</label>
         <LanguageSelector value={selected} onChange={setSelected} fullWidth />
 
@@ -162,7 +162,7 @@ export default function UserSettingsModal({ open, onClose }: { open: boolean; on
           </div>
         )}
 
-        {/* ── 🔑 パスワード変更セクション ([③] 専用「保存」ボタン) ── */}
+        {/* EN: Password change section with dedicated save button. JA: パスワード変更セクション (専用「保存」ボタン)。 */}
         <h3 className="font-black mt-6 mb-2">{t('users.password_change')}</h3>
         {renderPw(current, setCurrent, showCurrent, () => setShowCurrent(v => !v), t('users.current_password'), 'current-password', 'cur')}
         {renderPw(next, setNext, showNext, () => setShowNext(v => !v), t('users.new_password'), 'new-password', 'new')}

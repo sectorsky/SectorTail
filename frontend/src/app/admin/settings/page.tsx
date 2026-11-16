@@ -24,6 +24,9 @@ import { settingsApi, sftpApi, userApi, languageApi, metricsApi } from '@/lib/ap
 // JA: 言語ファイル操作時のエラーメッセージ翻訳抽出ユーティリティ。
 import { extractErrorMessage } from '@/lib/utils'
 import DiscordCredentialsPanel from '@/components/discord/DiscordCredentialsPanel'
+import { CountryFlagIcon } from '@/components/icons/CountryFlagIcon'
+import { YumekawaIcon } from '@/components/icons/YumekawaIcon'
+import { toastWarning } from '@/components/icons/yumekawaToast'
 
 /**
  * EN: Global system settings schema.
@@ -59,31 +62,6 @@ interface EnvEntry {
 }
 
 /**
- * EN: Convert a language/locale code (e.g. ja_JP, en_US) into corresponding regional flag emoji.
- * JA: 言語・ロケールコード（例: ja_JP, en_US）を対応する国旗絵文字に変換する。
- */
-function langToFlag(code: string): string {
-  try {
-    const match = code.match(/_([a-zA-Z]{2})$/)
-    let country = match ? match[1].toUpperCase() : code.substring(0, 2).toUpperCase()
-    
-    // EN: Special locale to country code mappings. / JA: 特殊な言語コードと国コードの対応マッピング。
-    if (country === 'EN') country = 'US'
-    if (country === 'JA') country = 'JP'
-    
-    if (country.length !== 2) return '🌐'
-    
-    const offset = 0x1F1E6 - 65
-    return String.fromCodePoint(
-      offset + country.charCodeAt(0),
-      offset + country.charCodeAt(1)
-    )
-  } catch {
-    return '🌐'
-  }
-}
-
-/**
  * EN: Card displaying metrics privacy rules and data retention policies.
  * JA: メトリクスのプライバシー保護方針とデータ保持ポリシーを表示するカード。
  */
@@ -97,10 +75,16 @@ function PrivacyRetentionCard() {
   }, [])
   return (
     <div className="card-puffy p-6 space-y-3">
-      <h2 className="font-black text-gray-800 dark:text-white text-xl">{t('settings.privacy_section')}</h2>
+      <h2 className="font-black text-gray-800 dark:text-white text-xl flex items-center gap-2">
+        <YumekawaIcon name="shield" tone="purple" size={20} />
+        <span>{t('settings.privacy_section')}</span>
+      </h2>
       <p className="text-xs text-gray-500 dark:text-gray-400">{t('settings.privacy_player_names')}</p>
       <p className="text-xs text-gray-500 dark:text-gray-400">{t('settings.privacy_hash_policy')}</p>
-      <h2 className="font-black text-gray-800 dark:text-white text-xl pt-2">{t('settings.retention_policy_section')}</h2>
+      <h2 className="font-black text-gray-800 dark:text-white text-xl pt-2 flex items-center gap-2">
+        <YumekawaIcon name="database" tone="blue" size={20} />
+        <span>{t('settings.retention_policy_section')}</span>
+      </h2>
       <p className="text-xs text-gray-500 dark:text-gray-400">{t('settings.retention_zero_days')}</p>
       <p className="text-xs text-gray-500 dark:text-gray-400">{t('settings.retention_preview_hint')}</p>
       {retention?.targets?.length > 0 && (
@@ -199,7 +183,7 @@ function LangSearchModal({
                         : 'hover:bg-pastel-blue/10 dark:hover:bg-dream-surface border-2 border-transparent',
                     ].join(' ')}
                   >
-                    <span className="text-xl select-none flex-shrink-0">{langToFlag(l.code)}</span>
+                    <CountryFlagIcon code={l.code} size="md" />
                     <div className="flex-1 min-w-0">
                       <p className={`font-bold text-sm truncate ${isSelected ? 'text-gray-800 dark:text-white' : 'text-gray-600 dark:text-gray-300'}`}>
                         {l.label}
@@ -512,7 +496,7 @@ export default function AdminSettingsPage() {
       const res = await languageApi.upload(file)
       await reloadLanguageFiles()
       if (res.data.missing_count) {
-        toast(t('language.missing_fallback') + ` (${res.data.missing_count})`, { icon: '⚠️' })
+        toastWarning(t('language.missing_fallback') + ` (${res.data.missing_count})`)
       } else {
         toast.success(t('common.language_uploaded'))
       }
@@ -665,7 +649,7 @@ export default function AdminSettingsPage() {
               onClick={() => setShowLangModal(true)}
               className="w-full flex items-center gap-3 px-4 py-3.5 rounded-2xl border-2 border-pastel-pink/50 bg-white dark:bg-dream-surface dark:border-pastel-pink/30 hover:border-pastel-pink transition-all shadow-btn group"
             >
-              <span className="text-2xl select-none">{langToFlag(selectedLangCode)}</span>
+              <CountryFlagIcon code={selectedLangCode} size="lg" />
               <div className="flex-1 text-left min-w-0">
                 <p className="font-black text-gray-800 dark:text-white text-sm truncate">{selectedLangLabel}</p>
                 <p className="text-xs font-mono text-gray-400">{selectedLangCode}</p>
@@ -843,7 +827,10 @@ export default function AdminSettingsPage() {
 
           {/* EN: Environment variables summary. / JA: 環境変数設定概要。 */}
           <div className="card-puffy p-6">
-            <h2 className="font-black text-gray-800 dark:text-white text-xl mb-4">{t('settings.env_section')}</h2>
+            <h2 className="font-black text-gray-800 dark:text-white text-xl mb-4 flex items-center gap-2">
+              <YumekawaIcon name="gear" tone="blue" size={20} />
+              <span>{t('settings.env_section')}</span>
+            </h2>
             <p className="text-gray-500 text-sm">
               {t('settings.env_desc').split('.env').map((part: string, i: number, arr: string[]) =>
                 i < arr.length - 1

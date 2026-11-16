@@ -169,7 +169,7 @@ async def freeze_world_writes(
         # 4) 呼び出し側でバックアップ作成
         yield {"frozen": True, "reason": "ok"}
     finally:
-        # 5) ★ 最重要: save-on は必ず復帰させる。
+        # 5) EN: CRITICAL: Always restore save-on. JA: 最重要: save-on は必ず復帰させる。
         #    呼び出し側の例外伝搬を阻害しない (再 raise させる) ため、
         #    自身の例外は logger.warning で握り潰すに留める。
         if frozen:

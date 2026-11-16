@@ -11,6 +11,8 @@ import { auditApi } from '@/lib/api'
 import { ClipboardList, RefreshCw, Search } from 'lucide-react'
 import { useI18n } from '@/contexts/I18nContext'
 import { useAppSettings } from '@/contexts/SettingsContext'
+import { YumekawaIcon } from '@/components/icons/YumekawaIcon'
+import { AuditActionIcon } from '@/components/icons/semanticIcons'
 
 export default function AuditPage() {
   const { t } = useI18n()
@@ -65,8 +67,9 @@ export default function AuditPage() {
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
             <p className="text-sm text-gray-500 font-semibold">{logs.length} {t('audit.log_count')}</p>
-            <span className="text-xs text-gray-400 font-semibold bg-gray-100 dark:bg-dream-surface px-2 py-0.5 rounded-full">
-              📍 {timezone}
+            <span className="inline-flex items-center gap-1 text-xs text-gray-400 font-semibold bg-gray-100 dark:bg-dream-surface px-2.5 py-0.5 rounded-full">
+              <YumekawaIcon name="pin" tone="pink" size={13} />
+              <span>{timezone}</span>
             </span>
           </div>
           <button
@@ -135,7 +138,10 @@ export default function AuditPage() {
                         className="border-b border-pastel-blue/10 hover:bg-pastel-blue/5 dark:hover:bg-dream-surface transition-colors align-top"
                       >
                         <td className="px-4 py-3 font-bold text-gray-700 dark:text-white whitespace-nowrap">
-                          {getActionLabel(log.action)}
+                          <span className="inline-flex items-center gap-1.5">
+                            <AuditActionIcon action={log.action} size={15} />
+                            <span>{getActionLabel(log.action)}</span>
+                          </span>
                         </td>
                         <td className="px-4 py-3 text-xs font-semibold text-gray-400 whitespace-nowrap">
                           {log.actor_name || t('common.unknown')}

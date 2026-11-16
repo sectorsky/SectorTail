@@ -11,6 +11,7 @@ import toast from 'react-hot-toast'
 import { useI18n } from '@/contexts/I18nContext'
 import { serverApi } from '@/lib/api'
 import { MinecraftServer } from '@/types'
+import { YumekawaIcon } from '@/components/icons/YumekawaIcon'
 
 interface Props {
   server: MinecraftServer
@@ -61,7 +62,7 @@ export default function ServerDangerZoneCard({ server, canDeleteServer }: Props)
         </button>
       ) : (
         <div className="space-y-4">
-          <p className="text-sm text-red-500 font-semibold">{t('server_settings.danger_warning')}</p>
+          <p className="flex items-center gap-2 text-sm text-red-500 font-semibold"><YumekawaIcon name="warning" tone="danger" size={16} />{t('server_settings.danger_warning')}</p>
           <div className="flex items-center gap-3">
             <input
               type="checkbox"
