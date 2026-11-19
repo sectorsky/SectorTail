@@ -1,8 +1,8 @@
 'use client'
 
 /**
- * EN: Custom hook managing administrator system log state, filtering, live tail fetching, ZIP/raw downloads, and log settings.
- * JA: 管理者用システムログの一覧取得、カテゴリ絞り込み、末尾ライブ取得、ダウンロード、および設定管理を担うカスタムフック。
+ * EN: Custom hook managing system log listing, category filtering, live/ZIP archive tail inspection, downloads, and settings.
+ * JA: システムログの一覧取得、カテゴリ絞り込み、通常/ZIP アーカイブ末尾プレビュー、ダウンロード、および設定管理を担うカスタムフック。
  */
 
 import { useCallback, useEffect, useState } from 'react'
@@ -10,6 +10,7 @@ import toast from 'react-hot-toast'
 
 import {
   adminLogsApi,
+  type AdminLogArchiveEntry,
   type AdminLogFileItem,
   type AdminLogSettings,
   type AdminLogTailResponse,
@@ -42,6 +43,8 @@ export function useAdminLogs(t: (key: string, params?: Record<string, string | n
   const [loadingList, setLoadingList] = useState(true)
 
   const [selectedFile, setSelectedFile] = useState<AdminLogFileItem | null>(null)
+  const [archiveEntries, setArchiveEntries] = useState<AdminLogArchiveEntry[]>([])
+  const [selectedArchiveEntry, setSelectedArchiveEntry] = useState<string | null>(null)
   const [lineLimit, setLineLimit] = useState(200)
   const [tailData, setTailData] = useState<AdminLogTailResponse | null>(null)
   const [loadingTail, setLoadingTail] = useState(false)
@@ -64,15 +67,37 @@ export function useAdminLogs(t: (key: string, params?: Record<string, string | n
     }
   }, [t])
 
-  const loadTail = useCallback(async (file: AdminLogFileItem, lines: number) => {
-    if (file.filename.endsWith('.zip')) return
+  const loadTail = useCallback(async (
+    file: AdminLogFileItem,
+    lines: number,
+    entryOverride?: string | null,
+  ) => {
     setLoadingTail(true)
+    const isZip = file.filename.toLowerCase().endsWith('.zip')
     try {
-      const res = await adminLogsApi.tail(file.filename, lines)
-      setTailData(res.data)
+      if (isZip) {
+        const res = await adminLogsApi.archiveTail(file.filename, {
+          entry: entryOverride ?? undefined,
+          lines,
+        })
+        setArchiveEntries(res.data.entries ?? [])
+        setSelectedArchiveEntry(res.data.entry ?? null)
+        setTailData(res.data)
+      } else {
+        setArchiveEntries([])
+        setSelectedArchiveEntry(null)
+        const res = await adminLogsApi.tail(file.filename, lines)
+        setTailData(res.data)
+      }
     } catch {
       setTailData(null)
-      toast.error(t('admin_logs.tail_failed'))
+      if (isZip) {
+        setArchiveEntries([])
+        setSelectedArchiveEntry(null)
+        toast.error(t('admin_logs.archive_tail_failed'))
+      } else {
+        toast.error(t('admin_logs.tail_failed'))
+      }
     } finally {
       setLoadingTail(false)
     }
@@ -91,13 +116,21 @@ export function useAdminLogs(t: (key: string, params?: Record<string, string | n
 
   function selectPreview(file: AdminLogFileItem) {
     setSelectedFile(file)
+    setArchiveEntries([])
+    setSelectedArchiveEntry(null)
     void loadTail(file, lineLimit)
+  }
+
+  function selectArchiveEntry(entryName: string) {
+    if (!selectedFile) return
+    setSelectedArchiveEntry(entryName)
+    void loadTail(selectedFile, lineLimit, entryName)
   }
 
   function changeLineLimit(nextLines: number) {
     setLineLimit(nextLines)
     if (selectedFile) {
-      void loadTail(selectedFile, nextLines)
+      void loadTail(selectedFile, nextLines, selectedArchiveEntry)
     }
   }
 
@@ -106,6 +139,19 @@ export function useAdminLogs(t: (key: string, params?: Record<string, string | n
     try {
       const res = await adminLogsApi.download({ format: 'raw', filename })
       const baseName = filename.split('/').pop() || 'system.log'
+      triggerBlobDownload(res.data, baseName)
+    } catch {
+      toast.error(t('admin_logs.download_failed'))
+    } finally {
+      setDownloadingFile(null)
+    }
+  }
+
+  async function downloadArchiveEntry(filename: string, entryName: string) {
+    setDownloadingFile(filename)
+    try {
+      const res = await adminLogsApi.downloadArchiveEntry(filename, entryName)
+      const baseName = entryName.split('/').pop() || 'archived.log'
       triggerBlobDownload(res.data, baseName)
     } catch {
       toast.error(t('admin_logs.download_failed'))
@@ -145,6 +191,8 @@ export function useAdminLogs(t: (key: string, params?: Record<string, string | n
     files,
     loadingList,
     selectedFile,
+    archiveEntries,
+    selectedArchiveEntry,
     lineLimit,
     tailData,
     loadingTail,
@@ -157,8 +205,10 @@ export function useAdminLogs(t: (key: string, params?: Record<string, string | n
     loadFiles,
     loadTail,
     selectPreview,
+    selectArchiveEntry,
     changeLineLimit,
     downloadFile,
+    downloadArchiveEntry,
     downloadZip,
     openSettingsModal,
   }

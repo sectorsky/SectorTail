@@ -201,6 +201,14 @@ export function setSystemRestarting(active: boolean): void {
   isSystemRestarting = active
 }
 
+/**
+ * EN: Return whether an intentional update or rollback restart cycle is in progress.
+ * JA: 更新またはロールバックに伴う計画的再起動待機中であるかを返却します。
+ */
+export function getIsSystemRestarting(): boolean {
+  return isSystemRestarting
+}
+
 api.interceptors.response.use(
   (res) => res,
   (err) => {
@@ -268,6 +276,34 @@ api.interceptors.response.use(
       toast.error(resolveBuiltinMessage('auth.session_expired'))
       window.location.replace('/')
     }
+
+    // EN: Notify the global StartupHealthGate whenever backend/gateway errors (502/503/504/proxy 500) occur.
+    // JA: 502/503/504 やプロキシ接続拒否 (非JSON 500)・通信遮断を検知した際に待機ゲート画面へ通知する。
+    const isProxyConnRefused = status === 500 && typeof err.response?.data !== 'object'
+    const isGatewayOrNetDown =
+      status === 502 ||
+      status === 503 ||
+      status === 504 ||
+      isProxyConnRefused ||
+      (!err.response &&
+        (err?.code === 'ERR_NETWORK' ||
+          err?.message === 'Network Error' ||
+          err?.code === 'ECONNABORTED' ||
+          err?.code === 'ETIMEDOUT'))
+    if (
+      typeof window !== 'undefined' &&
+      !isCanceled &&
+      !isSystemRestarting &&
+      !isBackgroundNetErr &&
+      !isClientLogEndpoint &&
+      !url.includes('/system/health') &&
+      isGatewayOrNetDown
+    ) {
+      const codeLabel = status ? `HTTP ${status}` : String(err?.code || 'ERR_NETWORK')
+      window.dispatchEvent(
+        new CustomEvent('sectortail:server-unreachable', { detail: { code: codeLabel } }),
+      )
+    }
     return Promise.reject(err)
   },
 )
@@ -303,6 +339,7 @@ export function clearAuthCookie() {
 
 export const serverApi = {
   list: () => api.get('/servers'),
+  reorder: (serverIds: string[]) => api.put('/servers/reorder', { server_ids: serverIds }),
   get: (id: string) => api.get(`/servers/${id}`),
   create: (data: any) => api.post('/servers', data),
   clone: (id: string | number, payload: ServerClonePayload) => cloneServer(id, payload),
@@ -1355,6 +1392,22 @@ export interface AdminLogTailResponse {
   size_bytes: number
 }
 
+export interface AdminLogArchiveEntry {
+  name: string
+  size_bytes: number
+  compressed_bytes: number
+}
+
+export interface AdminLogArchiveEntriesResponse {
+  filename: string
+  entries: AdminLogArchiveEntry[]
+}
+
+export interface AdminLogArchiveTailResponse extends AdminLogTailResponse {
+  entry: string | null
+  entries: AdminLogArchiveEntry[]
+}
+
 export interface AdminLogSettings {
   log_level: string
   log_retention_days: number
@@ -1369,6 +1422,24 @@ export const adminLogsApi = {
   tail: (filename: string, lines = 200) =>
     api.get<AdminLogTailResponse>('/admin/logs/tail', {
       params: { filename, lines },
+    }),
+  archiveEntries: (filename: string) =>
+    api.get<AdminLogArchiveEntriesResponse>('/admin/logs/archive/entries', {
+      params: { filename },
+    }),
+  archiveTail: (filename: string, params?: { entry?: string; lines?: number }) =>
+    api.get<AdminLogArchiveTailResponse>('/admin/logs/archive/tail', {
+      params: {
+        filename,
+        ...(params?.entry ? { entry: params.entry } : {}),
+        lines: params?.lines ?? 200,
+      },
+    }),
+  downloadArchiveEntry: (filename: string, entry: string) =>
+    api.get<Blob>('/admin/logs/archive/raw', {
+      params: { filename, entry },
+      responseType: 'blob',
+      timeout: 120000,
     }),
   download: (params?: { format?: 'zip' | 'raw'; filename?: string; max_files?: number }) =>
     api.get<Blob>('/admin/logs/download', {

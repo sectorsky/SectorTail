@@ -3,8 +3,10 @@ EN: Database engine configuration, session management, and startup migrations.
 JA: データベースエンジンの設定、セッション管理、および起動時マイグレーション。
 """
 
+import json
 import logging
 import os
+from datetime import datetime, timezone
 
 from core.config import settings
 from sqlalchemy import event, text
@@ -235,6 +237,13 @@ async def _run_migrations(conn):
         "ALTER TABLE backup_profiles ADD COLUMN remote_retention_enabled BOOLEAN NOT NULL DEFAULT 1",
         "ALTER TABLE backups ADD COLUMN is_encrypted BOOLEAN NOT NULL DEFAULT 0",
         "ALTER TABLE backups ADD COLUMN remote_artifacts_json TEXT NOT NULL DEFAULT '[]'",
+        # EN: Persisted OS process ID and creation timestamp for abrupt-shutdown orphan recovery.
+        # JA: 強制終了後の孤立プロセス安全回収に向けた OS プロセス ID および生成時刻カラム。
+        "ALTER TABLE minecraft_servers ADD COLUMN last_pid INTEGER",
+        "ALTER TABLE minecraft_servers ADD COLUMN last_pid_create_time FLOAT",
+        # EN: Persistent server card display order index across management views.
+        # JA: サーバー管理画面および関連画面全体で共有される表示順インデックスカラム。
+        "ALTER TABLE minecraft_servers ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0",
     ]
     for stmt in migrations:
         try:
@@ -326,6 +335,104 @@ async def _migrate_java_version_nullability(conn) -> None:
             logger.warning("Failed to migrate java_version nullability: %s", exc)
 
 
+async def _reconcile_stuck_one_shot_notifications(conn) -> None:
+    """
+    EN: Reconcile lingering one-shot notifications left in running state at 0% progress into terminal states on startup.
+    JA: 起動時に実行中・進捗 0% のまま滞留しているワンショット通知を整合する完了ステータスへ修復する。
+    """
+    now = datetime.now(timezone.utc)
+    try:
+        # EN: Instant skip/crash/suppression events never report incremental progress and settle as failed.
+        # JA: 自動起動スキップ・クラッシュ上限・スケジュール抑止は即時終了イベントのため failed / 100% へ修復する。
+        await conn.execute(
+            text(
+                "UPDATE notifications "
+                "SET status = 'failed', progress = 100, completed_at = COALESCE(completed_at, :now) "
+                "WHERE status = 'running' AND type IN ('server_auto_start', 'server_crash', 'schedule_suppressed')"
+            ),
+            {"now": now},
+        )
+        # EN: Post-restore port resync notices represent a completed informational sync.
+        # JA: リストア後のポート再同期通知は完了済みの成功通知として修復する。
+        await conn.execute(
+            text(
+                "UPDATE notifications "
+                "SET status = 'success', progress = 100, completed_at = COALESCE(completed_at, :now) "
+                "WHERE status = 'running' AND type = 'backup' AND title = 'i18n:backup.notif_port_resynced_title'"
+            ),
+            {"now": now},
+        )
+        res = await conn.execute(
+            text("SELECT id, detail FROM notifications WHERE status = 'running' AND type = 'schedule_confirmation'")
+        )
+        pending_notifs = res.fetchall()
+        if not pending_notifs:
+            return
+        conf_res = await conn.execute(text("SELECT id, status FROM scheduler_confirmations"))
+        conf_statuses = {row[0]: row[1] for row in conf_res.fetchall()}
+        for notif_id, raw_detail in pending_notifs:
+            try:
+                detail_obj = json.loads(raw_detail or "{}")
+                if not isinstance(detail_obj, dict):
+                    detail_obj = {}
+            except Exception:  # noqa: BLE001
+                detail_obj = {}
+            conf_id = detail_obj.get("confirmation_id")
+            if not isinstance(conf_id, str) or not conf_id:
+                continue
+            conf_status = conf_statuses.get(conf_id)
+            if conf_status == "pending":
+                continue
+            if conf_status == "approved":
+                target_status, decision = "success", "approved"
+            elif conf_status == "rejected":
+                target_status, decision = "cancelled", "rejected"
+            else:
+                target_status, decision = "failed", "expired"
+            detail_obj["decision"] = decision
+            await conn.execute(
+                text(
+                    "UPDATE notifications "
+                    "SET status = :status, progress = 100, "
+                    "completed_at = COALESCE(completed_at, :now), detail = :detail "
+                    "WHERE id = :id AND status = 'running'"
+                ),
+                {
+                    "status": target_status,
+                    "now": now,
+                    "detail": json.dumps(detail_obj, ensure_ascii=False),
+                    "id": notif_id,
+                },
+            )
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("One-shot notification reconciliation skipped: %s", exc)
+
+
+async def _initialize_server_sort_order(conn) -> None:
+    """
+    EN: Assign deterministic sequential sort_order values when existing servers all retain default zero order.
+    JA: 既存サーバーの並び順がすべて既定値 0 のままの場合に限り、作成順で連番の sort_order を初期設定する。
+    """
+    try:
+        rows = (
+            await conn.execute(
+                text(
+                    "SELECT id, sort_order FROM minecraft_servers "
+                    "ORDER BY created_at ASC, name ASC, id ASC"
+                )
+            )
+        ).fetchall()
+        if len(rows) >= 2 and all((row[1] or 0) == 0 for row in rows):
+            for idx, row in enumerate(rows):
+                await conn.execute(
+                    text("UPDATE minecraft_servers SET sort_order = :idx WHERE id = :id"),
+                    {"idx": idx, "id": row[0]},
+                )
+            logger.info("Initialized sort_order for %d server(s).", len(rows))
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("Server sort_order initialization skipped: %s", exc)
+
+
 async def init_db():
     """
     EN: Initialize database schema, apply migrations, and verify import table contracts.
@@ -338,6 +445,8 @@ async def init_db():
         await _run_migrations(conn)
         await _migrate_java_version_nullability(conn)
         await _verify_import_tables(conn)
+        await _reconcile_stuck_one_shot_notifications(conn)
+        await _initialize_server_sort_order(conn)
     logger.info("Database initialized")
 
 

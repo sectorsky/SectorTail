@@ -24,6 +24,7 @@ from services import permission_service as perms
 from services.audit_service import AuditAction
 from services.audit_service import record as audit_record
 from services.notification_service import NotificationService
+from services.server_order_service import server_order_clauses
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -83,7 +84,7 @@ async def list_eligible_destination_servers(
     EN: List servers eligible to act as file transfer destinations based on user permissions.
     JA: ユーザーが保有する権限に基づき、転送先として選択可能なサーバー一覧を返す。
     """
-    result = await db.execute(select(MinecraftServer).order_by(MinecraftServer.name.asc()))
+    result = await db.execute(select(MinecraftServer).order_by(*server_order_clauses()))
     all_servers = result.scalars().all()
     if getattr(current_user, "role", "user") == "admin":
         return [

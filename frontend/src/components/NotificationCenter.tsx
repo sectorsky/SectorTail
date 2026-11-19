@@ -11,7 +11,7 @@ import { useRouter } from 'next/navigation'
 import { Bell, CheckCircle2, ChevronDown, ChevronUp, ExternalLink, X } from 'lucide-react'
 import Link from 'next/link'
 import toast from 'react-hot-toast'
-import api, { alertApi, backupApi, schedulerApi } from '@/lib/api'
+import api, { alertApi, backupApi, schedulerApi, serverApi } from '@/lib/api'
 import {
   EMPTY_NOTIFICATIONS, getNotificationsSnapshot, refreshNotificationsNow,
   startNotificationPolling, subscribeNotifications,
@@ -61,6 +61,21 @@ export function NotificationCenter({ open, onClose, notifications }: Props) {
   const [decidedProposalIds, setDecidedProposalIds] = useState<Record<string, 'approved' | 'rejected'>>({})
   const [decidingProposalBusyIds, setDecidingProposalBusyIds] = useState<Set<string>>(new Set())
   const [retryingIds, setRetryingIds] = useState<Set<string>>(new Set())
+  const [serverNames, setServerNames] = useState<Record<string, string>>({})
+
+  useEffect(() => {
+    if (!open) return
+    let active = true
+    serverApi.list().then((res) => {
+      if (!active || !Array.isArray(res.data)) return
+      const map: Record<string, string> = {}
+      for (const s of res.data) {
+        if (s?.id) map[String(s.id)] = String(s.display_name || s.name || '')
+      }
+      setServerNames(map)
+    }).catch(() => {})
+    return () => { active = false }
+  }, [open])
 
   const running = useMemo(
     () => notifications.filter((n) => n.status === 'running' || n.status === 'cancelling').length,
@@ -235,6 +250,7 @@ export function NotificationCenter({ open, onClose, notifications }: Props) {
                             <NotificationCardItem
                               key={notif.id}
                               notif={notif}
+                              serverLabel={notif.server_id ? serverNames[notif.server_id] : undefined}
                               detailExpanded={expandedDetails.has(notif.id)}
                               isCancelling={cancellingIds.has(notif.id)}
                               decidedConfirmation={typeof (notif.detail && JSON.parse) === 'function' ? (() => { try { const d = JSON.parse(notif.detail || '{}'); return decidingConfirmationIds[d.confirmation_id] } catch { return undefined } })() : undefined}

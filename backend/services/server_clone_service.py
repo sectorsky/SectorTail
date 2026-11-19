@@ -24,6 +24,7 @@ from services import audit_service
 from services.minecraft import MinecraftManager
 from services.minecraft_save_control import freeze_world_writes
 from services.path_safety import safe_join
+from services.server_order_service import next_server_sort_order
 from services.server_properties import sync_server_properties
 
 logger = get_logger(__name__)
@@ -288,6 +289,7 @@ async def clone_server(
             rcon_enabled=source_server.rcon_enabled,
             rcon_port=target_port + 10 if source_server.rcon_port else None,
             rcon_password=source_server.rcon_password,
+            sort_order=await next_server_sort_order(db),
         )
         db.add(cloned)
         await db.flush()

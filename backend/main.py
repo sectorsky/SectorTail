@@ -18,6 +18,12 @@ from core.logging import get_logger, setup_logging, unify_uvicorn_loggers  # noq
 # EN: Shared slowapi Limiter instance for rate-limiting.
 # JA: レート制限用の slowapi Limiter 共有インスタンス。
 from core.rate_limiter import limiter  # noqa: E402
+from core.startup_state import (  # noqa: E402
+    get_startup_snapshot,
+    mark_ready,
+    mark_shutting_down,
+    set_startup_phase,
+)
 from database import (  # noqa: E402
     create_default_admin,
     create_default_roles_and_permissions,
@@ -95,6 +101,7 @@ async def lifespan(app: FastAPI):
     else:
         unify_uvicorn_loggers()
     logger.info("SectorTail Backend starting up...")
+    set_startup_phase("db_init", database="starting", services="starting")
     # EN: Reject startup if default placeholder secret key is used in production (APP_DEBUG=false).
     # JA: 本番運用 (APP_DEBUG=false) で既定プレースホルダーのままなら起動を拒否する。
     if settings.is_default_secret:
@@ -107,6 +114,7 @@ async def lifespan(app: FastAPI):
             )
     await init_db()
     await migrate_metrics_retention_days()
+    set_startup_phase("seeding", database="ok", services="starting")
     await create_default_admin()
     # EN: Seed initial permissions and system roles; associate system admin role to admin user.
     # JA: 初期 permission と system role をシード投入し、既存 admin ユーザーに system admin ロールを紐付ける。
@@ -118,6 +126,17 @@ async def lifespan(app: FastAPI):
         await _perm_svc.seed_metrics_read_compatibility(_db)
         await _perm_svc.seed_alert_permissions_compatibility(_db)
         await _perm_svc.seed_metrics_export_permissions_compatibility(_db)
+
+    # EN: Reconcile any orphaned Minecraft processes left behind by a prior ungraceful shutdown.
+    # JA: 前回の異常終了等で残存した孤立 Minecraft サーバープロセスを起動前およびステータス初期化前に安全回収する。
+    try:
+        from services.server_orphan_recovery import reconcile_orphaned_servers_on_boot
+
+        recovered_orphans = await reconcile_orphaned_servers_on_boot()
+        if recovered_orphans:
+            logger.info("Recovered %d orphaned server process(es) on boot.", len(recovered_orphans))
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Orphan server recovery skipped on startup: %s", exc)
 
     from database import AsyncSessionLocal
     from models import MinecraftServer
@@ -133,6 +152,7 @@ async def lifespan(app: FastAPI):
         )
         await db.commit()
     logger.info("Cleaned up ghost server statuses.")
+    set_startup_phase("services_init", database="ok", services="starting")
 
     metrics_collector = MetricsCollector()
     app.state.metrics_collector = metrics_collector
@@ -275,10 +295,18 @@ async def lifespan(app: FastAPI):
 
     ItemIconQueue.start_worker()
 
+    mark_ready()
     logger.info("SectorTail Backend ready!")
     yield
 
+    mark_shutting_down()
     logger.info("SectorTail Backend shutting down...")
+    try:
+        from services.server_orphan_recovery import stop_managed_servers_on_shutdown
+
+        await stop_managed_servers_on_shutdown()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Failed to stop managed servers cleanly during shutdown: %s", exc)
     await ItemIconQueue.stop_worker()
     from services.alert_service import stop_alert_engine
 
@@ -425,10 +453,18 @@ app.include_router(import_local.router, prefix="/api/v1/import", tags=["import"]
 @app.get("/api/health")
 async def health_check():
     """
-    EN: Return health status and application metadata.
-    JA: ヘルスチェック状態およびアプリケーションメタデータを返す。
+    EN: Return health status, startup readiness, and application metadata.
+    JA: ヘルスチェック状態、起動完了フラグ、およびアプリケーションメタデータを返す。
     """
-    return {"status": "ok", "app": APP_NAME, "version": APP_VERSION}
+    snap = get_startup_snapshot()
+    return {
+        "status": "ok" if snap.get("ready") else "starting",
+        "ready": bool(snap.get("ready")),
+        "phase": str(snap.get("phase") or "ready"),
+        "checks": dict(snap.get("checks") or {}),
+        "app": APP_NAME,
+        "version": APP_VERSION,
+    }
 
 
 @app.exception_handler(Exception)

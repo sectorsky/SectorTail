@@ -6,6 +6,7 @@ JA: 安全なアーカイブ展開、ポート再同期、およびロールバ�
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import os
 import shutil
@@ -769,12 +770,27 @@ async def restore_backup(
                                 # EN: Notify operator if restored server.properties port differs from database value upon resync.
                                 # JA: 復元後に server.properties 側のポートと DB 登録値に不一致があった場合、自動同期を通知する。
                                 try:
+                                    server_label = (getattr(server, "display_name", None) or server.name or "").strip()
                                     await NotificationService.create(
                                         db,
                                         type="backup",
                                         title="i18n:backup.notif_port_resynced_title",
-                                        message=f"i18n:backup.notif_port_resynced_body|{old_port}|{restored_port}",
+                                        message=(
+                                            f"i18n:backup.notif_port_resynced_body"
+                                            f"?old_port={old_port}&new_port={restored_port}"
+                                        ),
+                                        detail=json.dumps(
+                                            {
+                                                "server_id": str(server.id),
+                                                "server_name": server_label,
+                                                "old_port": int(old_port),
+                                                "new_port": int(restored_port),
+                                            },
+                                            ensure_ascii=False,
+                                        ),
                                         server_id=str(server.id),
+                                        status="success",
+                                        progress=100,
                                     )
                                 except Exception as notif_exc:  # noqa: BLE001
                                     logger.warning("port resync notification failed: %s", notif_exc)

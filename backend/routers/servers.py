@@ -59,6 +59,7 @@ from schemas import (
     ServerOut,
     ServerPropertiesResponse,
     ServerPropertiesUpdate,
+    ServerReorderRequest,
     ServerResourceLimitsUpdate,
     ServerTypeMetadataOut,
     ServerTypesCatalogOut,
@@ -151,6 +152,11 @@ from services.server_logs_service import (
     list_server_logs,
     prepare_server_log_download,
     read_server_log,
+)
+from services.server_order_service import (
+    next_server_sort_order,
+    reorder_servers,
+    server_order_clauses,
 )
 from services.server_properties import (
     # EN: Helper for Java §-encoded MOTD and Bedrock server-name.
@@ -372,6 +378,7 @@ def _server_to_dict(server: MinecraftServer) -> Dict[str, Any]:
         "has_custom_icon": bool(
             not ghost and server.directory and os.path.isfile(os.path.join(server.directory, "server-icon.png"))
         ),
+        "sort_order": int(getattr(server, "sort_order", 0) or 0),
     }
 
 
@@ -1327,7 +1334,7 @@ async def list_servers(
     # スコープ外のサーバーはレスポンス自体に含めない
     # (フロントの非表示制御と二重防御。API 直接実行でも見えない)。
     _allowed = await perms.allowed_server_ids(db, current_user)
-    result = await db.execute(select(MinecraftServer))
+    result = await db.execute(select(MinecraftServer).order_by(*server_order_clauses()))
     servers = [s for s in result.scalars().all() if perms.server_scope_allows(_allowed, s.id)]
     out = []
     props_dirty = False
@@ -1362,6 +1369,21 @@ async def list_servers(
         except Exception as e:  # noqa: BLE001
             logger.warning(f"properties->db sync commit failed: {e}")
     return out
+
+
+@router.put("/reorder", response_model=List[ServerOut])
+async def reorder_server_cards(
+    payload: ServerReorderRequest,
+    request: Request,
+    db: DbSession,
+    current_user: CurrentUser,
+):
+    """
+    EN: Persist an updated display ordering for servers permitted for the current user.
+    JA: 現在のユーザーに編集権限があるサーバー群の新しい表示順を永続化する。
+    """
+    await reorder_servers(db, current_user, payload.server_ids, request=request)
+    return await list_servers(db=db, current_user=current_user)
 
 
 def _validate_safe_jvm_args(jvm_args: str | None) -> None:
@@ -1628,6 +1650,7 @@ async def create_server(
                 "viaproxy",
             )
         ),
+        sort_order=await next_server_sort_order(db),
     )
     try:
         db.add(server)
@@ -3559,6 +3582,7 @@ async def _register_existing_server_dir(
         status="stopped",
         eula_accepted=eula_accepted,
         rcon_enabled=False,
+        sort_order=await next_server_sort_order(db),
     )
     db.add(server)
     await _log_audit(

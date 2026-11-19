@@ -108,6 +108,7 @@ class AuditAction:
     # サーバー (互換維持のためスネークケース形式)
     SERVER_CREATE = "server_create"
     SERVER_UPDATE = "server_update"
+    SERVER_REORDER = "server_reorder"
     SERVER_DELETE = "server_delete"
     SERVER_START = "server_start"
     SERVER_STOP = "server_stop"

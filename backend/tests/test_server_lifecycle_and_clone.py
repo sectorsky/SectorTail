@@ -413,3 +413,182 @@ async def test_server_clone_api_endpoint(async_client, db_session, tmp_path, adm
     assert data["name"] == "ApiClonedTarget"
     assert data["status"] == "stopped"
     assert data["auto_start_on_boot"] is False
+
+
+@pytest.mark.anyio
+async def test_boot_auto_start_conflict_persists_completed_notification(db_session, monkeypatch):
+    """
+    EN: Verify port conflict emits a completed failed notification with URL-encoded server metadata.
+    JA: ポート競合スキップ時に完了済み failed 通知と URL エンコード済みメタ情報が永続化されることを検証する。
+    """
+    import json
+
+    from models import Notification
+    from services.minecraft_control import ServerControlResult
+    from sqlalchemy import select
+
+    s1 = MinecraftServer(
+        id="srv-conflict-dst",
+        name="Alpha & Beta",
+        display_name="Alpha & Beta",
+        port=25581,
+        server_type="paper",
+        status="stopped",
+        directory="/tmp/srv-alpha",
+        auto_start_on_boot=True,
+    )
+    s2 = MinecraftServer(
+        id="srv-conflict-src",
+        name="Running=One",
+        display_name="Running=One",
+        port=25581,
+        server_type="paper",
+        status="running",
+        directory="/tmp/srv-running",
+        auto_start_on_boot=False,
+    )
+    db_session.add_all([s1, s2])
+    await db_session.commit()
+
+    monkeypatch.setattr("services.server_lifecycle_service.perform_server_start", AsyncMock(return_value=ServerControlResult(ok=True)))
+    await auto_start_servers_on_boot(db_session)
+
+    rows = (await db_session.execute(select(Notification).where(Notification.server_id == s1.id))).scalars().all()
+    assert len(rows) == 1
+    n = rows[0]
+    assert n.type == "server_auto_start"
+    assert n.status == "failed"
+    assert n.progress == 100
+    assert n.completed_at is not None
+    assert "Alpha+%26+Beta" in n.title or "Alpha%20%26%20Beta" in n.title
+    assert "conflict=Running%3DOne" in n.message
+    detail = json.loads(n.detail)
+    assert detail["reason"] == "port_conflict"
+    assert detail["server_name"] == "Alpha & Beta"
+    assert detail["conflict_server_id"] == s2.id
+    assert detail["port"] == 25581
+
+
+@pytest.mark.anyio
+async def test_boot_auto_start_busy_port_wait_and_holder_history(db_session, monkeypatch):
+    """
+    EN: Verify transient busy ports wait and start cleanly, while persistent holders record detailed failure history.
+    JA: 一時使用中ポートの待機後の起動成功と、継続占有時の詳細通知および再起動履歴の蓄積を検証する。
+    """
+    import json
+
+    from models import Notification
+    from services.minecraft_control import ServerControlResult
+    from services.server_orphan_recovery import PortHolderInfo
+    from sqlalchemy import select
+
+    srv = MinecraftServer(
+        id="srv-busy-1",
+        name="Paper",
+        display_name="Paper",
+        port=25582,
+        server_type="paper",
+        status="stopped",
+        directory="/tmp/srv-busy-1",
+        auto_start_on_boot=True,
+    )
+    db_session.add(srv)
+    await db_session.commit()
+
+    # EN: Case A: transient port busy releases during grace wait and starts normally.
+    # JA: ケース A: 一過性のポート占有が待機中に解放され、スキップ通知なしで起動に成功する。
+    monkeypatch.setattr("services.server_lifecycle_service.find_active_port_conflict", AsyncMock(return_value=None))
+    monkeypatch.setattr("services.server_lifecycle_service.find_first_busy_port", lambda ports: 25582)
+    monkeypatch.setattr("services.server_lifecycle_service.wait_for_ports_released", AsyncMock(return_value=None))
+    start_mock = AsyncMock(return_value=ServerControlResult(ok=True))
+    monkeypatch.setattr("services.server_lifecycle_service.perform_server_start", start_mock)
+
+    await auto_start_servers_on_boot(db_session)
+    assert start_mock.call_count == 1
+    notifs = (await db_session.execute(select(Notification).where(Notification.server_id == srv.id))).scalars().all()
+    assert notifs == []
+
+    # EN: Case B: persistent external holder, then same-server holder, then unknown holder preserve history rows.
+    # JA: ケース B: 外部プロセス・自サーバー残存・不明プロセスの各スキップが履歴として毎件保存される。
+    monkeypatch.setattr("services.server_lifecycle_service.wait_for_ports_released", AsyncMock(return_value=25582))
+    monkeypatch.setattr(
+        "services.server_lifecycle_service.inspect_port_holder",
+        lambda port, server=None: PortHolderInfo(pid=1234, name="java", is_same_server=False),
+    )
+    await auto_start_servers_on_boot(db_session)
+
+    monkeypatch.setattr(
+        "services.server_lifecycle_service.inspect_port_holder",
+        lambda port, server=None: PortHolderInfo(pid=5678, name="java", is_same_server=True),
+    )
+    await auto_start_servers_on_boot(db_session)
+
+    monkeypatch.setattr("services.server_lifecycle_service.inspect_port_holder", lambda port, server=None: None)
+    await auto_start_servers_on_boot(db_session)
+
+    rows = (
+        await db_session.execute(
+            select(Notification).where(Notification.server_id == srv.id).order_by(Notification.created_at.asc())
+        )
+    ).scalars().all()
+    assert len(rows) == 3
+    assert all(r.status == "failed" and r.progress == 100 and r.completed_at is not None for r in rows)
+    assert "auto_start_skipped_port_in_use_by" in rows[0].message
+    assert "auto_start_skipped_already_running" in rows[1].message
+    assert "auto_start_skipped_port_in_use?" in rows[2].message
+    assert json.loads(rows[1].detail)["same_server"] is True
+    assert json.loads(rows[0].detail)["holder_pid"] == 1234
+
+
+@pytest.mark.anyio
+async def test_crash_limit_notification_terminal_status_and_server_name(tmp_path, monkeypatch):
+    """
+    EN: Verify crash-limit notification resolves server name and settles at failed / 100% progress.
+    JA: クラッシュ再起動上限通知がサーバー名を解決し、failed・進捗 100% で保存されることを検証する。
+    """
+    import json
+
+    from models import Base, Notification
+    from sqlalchemy import select
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+    engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'crash_notif.db'}")
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    session_factory = async_sessionmaker(engine, expire_on_commit=False)
+
+    async with session_factory() as s:
+        s.add(
+            MinecraftServer(
+                id="srv-crash-1",
+                name="PaperCrash",
+                display_name="My Paper",
+                port=25583,
+                server_type="paper",
+                status="crashed",
+                directory=str(tmp_path),
+            )
+        )
+        await s.commit()
+
+    monkeypatch.setattr("database.AsyncSessionLocal", session_factory)
+
+    proc = MinecraftProcess("srv-crash-1", str(tmp_path), "server.jar", "java", "1G", "2G", "")
+    proc.status = "crashed"
+    proc.consecutive_crashes = 2
+    proc._get_crash_restart_policy = AsyncMock(return_value=(True, 2, 0))  # type: ignore[method-assign]
+    proc._broadcast = AsyncMock()  # type: ignore[method-assign]
+
+    await proc._auto_restart_after_crash(returncode=1)
+
+    async with session_factory() as s:
+        rows = (await s.execute(select(Notification).where(Notification.server_id == "srv-crash-1"))).scalars().all()
+        assert len(rows) == 1
+        assert rows[0].type == "server_crash"
+        assert rows[0].status == "failed"
+        assert rows[0].progress == 100
+        assert rows[0].completed_at is not None
+        assert "My%20Paper" in rows[0].title
+        assert json.loads(rows[0].detail)["server_name"] == "My Paper"
+    await engine.dispose()
+

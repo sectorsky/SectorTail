@@ -35,6 +35,11 @@ from fastapi.responses import StreamingResponse
 from models import AppSetting
 from pydantic import BaseModel, Field, field_validator
 from services import audit_service
+from services.admin_log_archive_service import (
+    list_archive_log_entries_sync,
+    read_archive_entry_tail_sync,
+    snapshot_archive_entry_sync,
+)
 from services.audit_service import AuditAction
 from sqlalchemy import select
 
@@ -378,6 +383,117 @@ async def tail_admin_log(
         "line_count": len(tail),
         "size_bytes": size_bytes,
     }
+
+
+def _resolve_safe_zip_target(filename: str) -> tuple[Path, str]:
+    """
+    EN: Resolve and verify that the requested filename points to an existing ZIP archive inside LOG_DIR.
+    JA: 指定パスが LOG_DIR 配下の正当な既存 .zip アーカイブであることを検証して絶対パスと相対表記を返す。
+    """
+    log_dir = _resolve_log_dir()
+    target = resolve_safe_log_path(log_dir, filename)
+    if target.suffix.lower() != ".zip":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Archive inspection requires a .zip file",
+        )
+    try:
+        rel_name = target.relative_to(log_dir.resolve()).as_posix()
+    except ValueError:
+        rel_name = target.name
+    return target, rel_name
+
+
+@router.get("/archive/entries")
+@limiter.limit("60/minute")
+async def list_admin_log_archive_entries(
+    request: Request,
+    admin: AdminUser,
+    filename: Annotated[str, Query(min_length=1, max_length=255)],
+):
+    """
+    EN: List readable log file entries inside a monthly compressed ZIP archive for inline inspection.
+    JA: 月別 ZIP アーカイブ内に格納された閲覧可能なログエントリ一覧を返す。
+    """
+    _flush_log_handlers()
+    target, rel_name = _resolve_safe_zip_target(filename)
+    try:
+        entries = await asyncio.to_thread(list_archive_log_entries_sync, target)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
+    return {
+        "filename": rel_name,
+        "entries": entries,
+    }
+
+
+@router.get("/archive/tail")
+@limiter.limit("60/minute")
+async def tail_admin_log_archive_entry(
+    request: Request,
+    admin: AdminUser,
+    filename: Annotated[str, Query(min_length=1, max_length=255)],
+    entry: Annotated[Optional[str], Query(min_length=1, max_length=255)] = None,
+    lines: Annotated[int, Query(ge=1, le=2000)] = 200,
+):
+    """
+    EN: Inspect the trailing lines of a single log entry inside a ZIP archive without disk extraction.
+    JA: ZIP アーカイブ内の指定ログエントリ（省略時は先頭エントリ）の末尾行を直接ストリーミング展開して返す。
+    """
+    _flush_log_handlers()
+    target, rel_name = _resolve_safe_zip_target(filename)
+    try:
+        result = await asyncio.to_thread(read_archive_entry_tail_sync, target, entry, lines)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
+    except KeyError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from None
+    return {
+        "filename": rel_name,
+        **result,
+    }
+
+
+@router.get("/archive/raw")
+@limiter.limit("20/minute")
+async def download_admin_log_archive_entry(
+    request: Request,
+    admin: AdminUser,
+    filename: Annotated[str, Query(min_length=1, max_length=255)],
+    entry: Annotated[str, Query(min_length=1, max_length=255)],
+):
+    """
+    EN: Decompress and download a single safe log entry stored inside a historical ZIP archive.
+    JA: 過去ログ ZIP アーカイブ内の単一ログエントリを安全に展開してテキストファイルとしてダウンロード提供する。
+    """
+    _flush_log_handlers()
+    target, rel_name = _resolve_safe_zip_target(filename)
+    try:
+        spool, leaf_name = await asyncio.to_thread(snapshot_archive_entry_sync, target, entry)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
+    except KeyError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from None
+
+    client_ip = request.client.host if request.client and request.client.host else "-"
+    actor_name = getattr(admin, "username", None) or f"user_id:{getattr(admin, 'id', 'admin')}"
+    audit_logger.info(
+        "[AUDIT] action=admin.logs.download actor=%s target=%s entry=%s ip=%s format=archive_raw count=1",
+        actor_name,
+        rel_name,
+        entry,
+        client_ip,
+    )
+    _flush_log_handlers()
+    return StreamingResponse(
+        _iter_spool(spool),
+        media_type="text/plain; charset=utf-8",
+        headers={
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Disposition": f'attachment; filename="{leaf_name}"',
+        },
+    )
 
 
 @router.get("/settings")

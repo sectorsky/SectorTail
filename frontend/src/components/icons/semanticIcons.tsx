@@ -23,6 +23,7 @@ const AUDIT_ACTION_ICON_MAP: Record<string, IconSpec> = {
   server_restart: { name: 'refresh', tone: 'blue' },
   server_force_kill: { name: 'kill', tone: 'danger' },
   server_update: { name: 'edit', tone: 'blue' },
+  server_reorder: { name: 'edit', tone: 'purple' },
   backup_create: { name: 'memory', tone: 'blue' },
   backup_restore: { name: 'refresh', tone: 'green' },
   user_create: { name: 'user', tone: 'green' },

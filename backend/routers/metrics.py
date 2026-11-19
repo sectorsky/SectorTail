@@ -44,6 +44,7 @@ from services import (
 from services.app_settings_helper import get_app_setting, get_app_setting_int
 from services.metrics_permissions import filter_metrics_comparable, filter_metrics_readable
 from services.metrics_probe import edition_capabilities
+from services.server_order_service import server_order_clauses
 from sqlalchemy import extract, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -186,7 +187,7 @@ async def get_all_server_summaries(
     from services.minecraft import MinecraftManager
 
     allowed = await perms.allowed_server_ids(db, current_user)
-    servers = (await db.execute(select(MinecraftServer))).scalars().all()
+    servers = (await db.execute(select(MinecraftServer).order_by(*server_order_clauses()))).scalars().all()
 
     interval = max(1, await get_app_setting_int("metrics_interval_seconds", 10))
     cpu_th = await get_app_setting_int("metrics_threshold_cpu_percent", 90)
@@ -280,7 +281,7 @@ async def get_organization_summary(
     EN: Return cross-server metrics summary across all servers permitted for current user.
     JA: 現在のユーザーに権限があるサーバーのみを対象にした組織横断メトリクス集計を返す。
     """
-    servers = (await db.execute(select(MinecraftServer))).scalars().all()
+    servers = (await db.execute(select(MinecraftServer).order_by(*server_order_clauses()))).scalars().all()
     server_ids = [s.id for s in servers]
     readable_ids = await filter_metrics_readable(db, current_user, server_ids)
     readable_set = set(readable_ids)

@@ -244,6 +244,7 @@ export interface MinecraftServer {
   cpu_quota_percent?: number | null
   level_seed?: string | null
   maintenance_mode?: boolean
+  sort_order?: number
 }
 
 /**
@@ -975,6 +976,12 @@ export interface SystemUpdateJobStatus {
 export interface SystemHealthResponse {
   status: string
   version: string
+  ready?: boolean
+  phase?: string
+  checks?: Record<string, string>
+  retry_count?: number
+  max_retries?: number
+  detail?: string
 }
 
 /**

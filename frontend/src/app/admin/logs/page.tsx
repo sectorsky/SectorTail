@@ -1,8 +1,8 @@
 'use client'
 
 /**
- * EN: Administrator system logs console page with category filters, live tail inspection, bulk ZIP export, and retention policy modal.
- * JA: カテゴリフィルタ、末尾ライブプレビュー、ZIP 一括ダウンロード、および保持ポリシー設定モーダルを備えた管理者用システムログ画面。
+ * EN: Administrator system logs console page supporting active logs, inline ZIP archive inspection, bulk export, and retention settings.
+ * JA: カテゴリフィルタ、通常ログ/ZIP アーカイブのその場プレビュー、一括ダウンロード、および保持ポリシー設定を備えた管理者用システムログ画面。
  */
 
 import { Archive, Download, Eye, FileText, RefreshCw, SlidersHorizontal } from 'lucide-react'
@@ -24,6 +24,8 @@ export default function AdminLogsPage() {
     files,
     loadingList,
     selectedFile,
+    archiveEntries,
+    selectedArchiveEntry,
     lineLimit,
     tailData,
     loadingTail,
@@ -36,8 +38,10 @@ export default function AdminLogsPage() {
     loadFiles,
     loadTail,
     selectPreview,
+    selectArchiveEntry,
     changeLineLimit,
     downloadFile,
+    downloadArchiveEntry,
     downloadZip,
     openSettingsModal,
   } = useAdminLogs(t)
@@ -47,7 +51,7 @@ export default function AdminLogsPage() {
       <div className="space-y-5">
         <div className="card-puffy flex flex-wrap items-center justify-between gap-4 p-5">
           <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-pastel-blue/25 text-pastel-blue-dark dark:bg-pastel-blue/20 dark:text-pastel-blue">
+            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-pastel-blue/25 text-blue-500 dark:bg-pastel-blue/20 dark:text-dream-neon-blue">
               <FileText size={22} />
             </div>
             <div>
@@ -74,7 +78,7 @@ export default function AdminLogsPage() {
             <button
               type="button"
               onClick={() => void openSettingsModal()}
-              className="btn-puffy-pink inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-gray-800"
+              className="btn-puffy btn-puffy-pink inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-gray-800"
             >
               <SlidersHorizontal size={14} />
               <span>{t('admin_logs.settings_btn')}</span>
@@ -136,7 +140,7 @@ export default function AdminLogsPage() {
                   </thead>
                   <tbody className="divide-y divide-pastel-blue/15 dark:divide-dream-border">
                     {files.map((item) => {
-                      const isZip = item.filename.endsWith('.zip')
+                      const isZip = item.filename.toLowerCase().endsWith('.zip')
                       const isSelected = selectedFile?.filename === item.filename
                       return (
                         <tr
@@ -150,8 +154,16 @@ export default function AdminLogsPage() {
                             <div className="break-all font-mono font-bold text-gray-800 dark:text-white">
                               {item.filename}
                             </div>
-                            <span className="mt-0.5 inline-block rounded-lg bg-pastel-blue/20 px-1.5 py-0.5 text-[10px] font-bold text-gray-600 dark:bg-dream-bg dark:text-gray-300">
-                              {item.category}
+                            <span
+                              className={cn(
+                                'mt-0.5 inline-flex items-center gap-1 rounded-lg px-1.5 py-0.5 text-[10px] font-bold',
+                                isZip
+                                  ? 'bg-pastel-pink/25 text-pink-700 dark:bg-dream-neon-pink/20 dark:text-dream-neon-pink'
+                                  : 'bg-pastel-blue/20 text-gray-600 dark:bg-dream-bg dark:text-gray-300',
+                              )}
+                            >
+                              {isZip && <Archive size={10} />}
+                              <span>{item.category}</span>
                             </span>
                           </td>
                           <td className="whitespace-nowrap px-2 py-2.5 font-semibold text-gray-600 dark:text-gray-300">
@@ -162,16 +174,14 @@ export default function AdminLogsPage() {
                           </td>
                           <td className="whitespace-nowrap px-3 py-2.5 text-right">
                             <div className="inline-flex items-center gap-1.5">
-                              {!isZip && (
-                                <button
-                                  type="button"
-                                  onClick={() => selectPreview(item)}
-                                  title={t('admin_logs.preview_btn')}
-                                  className="rounded-xl border border-pastel-blue/40 bg-white px-2 py-1 text-[11px] font-bold text-gray-700 hover:bg-pastel-blue/20 dark:border-dream-border dark:bg-dream-bg dark:text-gray-200"
-                                >
-                                  <Eye size={13} />
-                                </button>
-                              )}
+                              <button
+                                type="button"
+                                onClick={() => selectPreview(item)}
+                                title={t('admin_logs.preview_btn')}
+                                className="rounded-xl border border-pastel-blue/40 bg-white px-2 py-1 text-[11px] font-bold text-gray-700 hover:bg-pastel-blue/20 dark:border-dream-border dark:bg-dream-bg dark:text-gray-200"
+                              >
+                                <Eye size={13} />
+                              </button>
                               <button
                                 type="button"
                                 disabled={downloadingFile === item.filename}
@@ -195,15 +205,19 @@ export default function AdminLogsPage() {
           <div className="xl:col-span-7">
             <AdminLogPreviewPanel
               selectedFile={selectedFile}
+              archiveEntries={archiveEntries}
+              selectedArchiveEntry={selectedArchiveEntry}
               tailData={tailData}
               loading={loadingTail}
               lineLimit={lineLimit}
               downloadingFile={downloadingFile}
+              onSelectArchiveEntry={selectArchiveEntry}
               onLineLimitChange={changeLineLimit}
               onRefresh={() => {
-                if (selectedFile) void loadTail(selectedFile, lineLimit)
+                if (selectedFile) void loadTail(selectedFile, lineLimit, selectedArchiveEntry)
               }}
               onDownload={(name) => void downloadFile(name)}
+              onDownloadArchiveEntry={(name, entry) => void downloadArchiveEntry(name, entry)}
             />
           </div>
         </div>

@@ -451,6 +451,9 @@ class ServerOut(BaseModel):
     # EN: Indicates whether a custom server-icon.png file exists in the server directory.
     # JA: サーバーディレクトリ直下にカスタムアイコン (server-icon.png) が存在するかどうかを示す。
     has_custom_icon: bool = False
+    # EN: Persistent ascending display order index shared across views.
+    # JA: 画面全体で共有される永続的な昇順表示順インデックス。
+    sort_order: int = 0
 
     @model_validator(mode="after")
     def _populate_server_category(self) -> "ServerOut":
@@ -465,6 +468,15 @@ class ServerOut(BaseModel):
     @field_serializer("last_started_at")
     def _ser_server_last_started_at(self, value: Optional[datetime]) -> Optional[str]:
         return _ensure_utc_iso(value)
+
+
+class ServerReorderRequest(BaseModel):
+    """
+    EN: Request payload specifying ordered server IDs for updating display priority.
+    JA: 表示順の更新対象となるサーバーIDの並びを指定するリクエストペイロード。
+    """
+
+    server_ids: List[str] = Field(default_factory=list)
 
 
 class ServerCloneRequest(BaseModel):

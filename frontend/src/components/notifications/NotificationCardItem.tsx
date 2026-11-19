@@ -8,8 +8,7 @@
 import { motion } from 'framer-motion'
 import Link from 'next/link'
 import {
-  AlertCircle, Archive, Ban, Bell, BellRing, Calendar, CheckCircle2,
-  Download, ExternalLink, FolderUp, Loader2, Play, Server, ShieldAlert, X,
+  AlertCircle, Ban, CheckCircle2, ExternalLink, FolderUp, Loader2, Play, X,
 } from 'lucide-react'
 import {
   formatNotificationEta,
@@ -17,6 +16,7 @@ import {
   resolveNotificationText,
   type NotificationItem,
 } from './notificationHelpers'
+import { NotificationServerBadge, NotificationTypeIcon } from './NotificationMetaBadges'
 
 function ProgressBar({
   progress,
@@ -47,24 +47,9 @@ function ProgressBar({
   )
 }
 
-function TypeIcon({ type }: { type: string }) {
-  switch (type) {
-    case 'backup': return <Archive size={14} className="text-purple-500" />
-    case 'restore': return <Download size={14} className="text-blue-500" />
-    case 'schedule':
-    case 'schedule_suppressed':
-    case 'schedule_confirmation': return <Calendar size={14} className="text-yellow-500" />
-    case 'server': return <Server size={14} className="text-green-500" />
-    case 'file': return <Download size={14} className="text-indigo-500" />
-    case 'security': return <ShieldAlert size={14} className="text-amber-500" />
-    case 'alert': return <BellRing size={14} className="text-rose-500" />
-    case 'import': return <Archive size={14} className="text-teal-500" />
-    default: return <Bell size={14} className="text-gray-500" />
-  }
-}
-
 interface Props {
   notif: NotificationItem
+  serverLabel?: string
   detailExpanded: boolean
   isCancelling: boolean
   decidedConfirmation?: 'approved' | 'rejected'
@@ -84,6 +69,7 @@ interface Props {
 
 export default function NotificationCardItem({
   notif,
+  serverLabel,
   detailExpanded,
   isCancelling,
   decidedConfirmation,
@@ -102,6 +88,17 @@ export default function NotificationCardItem({
 }: Props) {
   const tr = (raw: string) => resolveNotificationText(raw, t)
   const { sub, rest } = parseNotificationDetail(notif.detail || '')
+  const resolvedServerName = serverLabel || (typeof rest.server_name === 'string' ? rest.server_name : '')
+  const confirmationState = decidedConfirmation
+    || (rest.decision === 'approved' || rest.decision === 'rejected' || rest.decision === 'expired'
+      ? String(rest.decision)
+      : notif.status === 'success'
+        ? 'approved'
+        : notif.status === 'cancelled'
+          ? 'rejected'
+          : notif.status === 'failed'
+            ? 'expired'
+            : undefined)
   const isCancellable = (notif.status === 'running' || notif.status === 'cancelling')
     && (notif.type === 'backup' || notif.type === 'restore') && !!notif.server_id
   const showSub = (notif.status === 'running' || notif.status === 'cancelling') && typeof sub.sub_progress === 'number'
@@ -124,7 +121,7 @@ export default function NotificationCardItem({
     <motion.div layout initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className={`space-y-2 rounded-2xl border p-3 ${statusTone}`}>
       <div className="flex cursor-pointer items-center justify-between gap-2" onClick={onToggleDetail}>
         <div className="flex min-w-0 items-center gap-2">
-          <TypeIcon type={notif.type} />
+          <NotificationTypeIcon type={notif.type} />
           {notif.status === 'running' && <Loader2 size={13} className="shrink-0 animate-spin text-blue-400" />}
           {notif.status === 'cancelling' && <Loader2 size={13} className="shrink-0 animate-spin text-amber-500" />}
           {notif.status === 'success' && <CheckCircle2 size={13} className="shrink-0 text-green-500" />}
@@ -139,6 +136,17 @@ export default function NotificationCardItem({
           <span className="text-xs font-black text-gray-500">{notif.progress}%</span>
         </div>
       </div>
+
+      {resolvedServerName && (
+        <div className="flex items-center">
+          <NotificationServerBadge
+            serverId={notif.server_id}
+            serverName={resolvedServerName}
+            onNavigateClick={onClose}
+            surfaceTone="light"
+          />
+        </div>
+      )}
 
       <div className="space-y-1">
         <div className="flex items-center justify-between text-[10px] font-bold text-gray-500 dark:text-gray-300">
@@ -200,9 +208,13 @@ export default function NotificationCardItem({
 
       {notif.type === 'schedule_confirmation' && typeof rest.confirmation_id === 'string' && rest.confirmation_id && (
         <div className="flex flex-wrap items-center gap-2 pt-1">
-          {decidedConfirmation ? (
+          {confirmationState ? (
             <span className="rounded-lg bg-white/80 px-2.5 py-1 text-[11px] font-bold text-gray-600 dark:bg-dream-surface dark:text-gray-300">
-              {decidedConfirmation === 'approved' ? t('scheduler.confirmation_approved') : t('scheduler.confirmation_rejected')}
+              {confirmationState === 'approved'
+                ? t('scheduler.confirmation_approved')
+                : confirmationState === 'rejected'
+                  ? t('scheduler.confirmation_rejected')
+                  : t('scheduler.confirmation_expired')}
             </span>
           ) : (
             <>

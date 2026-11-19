@@ -122,12 +122,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isLoading, setIsLoading] = useState(true)
   const mounted = useRef(false)
 
-  const refreshUser = async () => {
+  const refreshUser = useCallback(async () => {
     try {
       const res = await authApi.me()
       setUser(res.data as AuthUser)
     } catch {}
-  }
+  }, [])
 
   useEffect(() => {
     if (mounted.current) return
@@ -138,16 +138,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setToken(t)
       authApi.me()
         .then(res => { setUser(res.data as AuthUser) })
-        .catch(() => {
-          clearAuthCookie()
-          setToken(null)
-          setUser(null)
+        .catch((err: any) => {
+          const status = err?.response?.status
+          // EN: Clear auth token only on explicit rejection (401/403); preserve session during 502/network outages.
+          // JA: 認証拒否 (401/403) の場合のみトークンを破棄し、502 等サーバー停止・起動待機時はセッションを維持する。
+          if (status === 401 || status === 403) {
+            clearAuthCookie()
+            setToken(null)
+            setUser(null)
+          }
         })
         .finally(() => setIsLoading(false))
     } else {
       setIsLoading(false)
     }
   }, [])
+
+  // EN: Re-sync user profile automatically when backend connectivity recovers from startup or outage.
+  // JA: 起動完了やオフラインからの復帰検知時に保持していたトークンでユーザー情報を自動再同期する。
+  useEffect(() => {
+    const onRecovered = () => {
+      const t = Cookies.get('token')
+      if (t) {
+        setToken(t)
+        void refreshUser()
+      }
+    }
+    window.addEventListener('sectortail:server-recovered', onRecovered)
+    return () => window.removeEventListener('sectortail:server-recovered', onRecovered)
+  }, [refreshUser])
 
   const login = async (username: string, password: string) => {
     const res = await authApi.login(username, password)

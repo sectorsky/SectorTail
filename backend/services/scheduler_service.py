@@ -15,6 +15,7 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.date import DateTrigger
 from apscheduler.triggers.interval import IntervalTrigger
+from core.i18n_helper import _i18n_param
 from core.logging import get_logger
 
 from services.notification_service import NotificationService
@@ -419,13 +420,47 @@ class SchedulerService:
         await NotificationService.create(
             db,
             type="schedule_confirmation",
-            title=f"i18n:scheduler.notif_confirmation_title?profile={profile.name}",
-            message=f"i18n:scheduler.notif_confirmation_message?profile={profile.name}",
+            title=f"i18n:scheduler.notif_confirmation_title?profile={_i18n_param(profile.name)}",
+            message=f"i18n:scheduler.notif_confirmation_message?profile={_i18n_param(profile.name)}",
             detail=detail,
             server_id=conf.server_id,
         )
         await db.commit()
         return conf.id
+
+    async def _resolve_confirmation_notification(
+        self,
+        db: Any,
+        confirmation_id: str,
+        *,
+        status: str,
+        decision: str,
+    ) -> None:
+        """
+        EN: Transition the Notification linked to a scheduler confirmation request into a terminal state.
+        JA: スケジュール確認リクエストに紐づく通知を、承認・拒否・期限切れに応じた完了状態へ更新する。
+        """
+        from models import Notification
+        from sqlalchemy import select
+
+        res = await db.execute(
+            select(Notification)
+            .where(Notification.type == "schedule_confirmation")
+            .where(Notification.status == "running")
+        )
+        now = datetime.now(timezone.utc)
+        for notif in res.scalars().all():
+            try:
+                d = json.loads(notif.detail or "{}")
+            except Exception:  # noqa: BLE001
+                continue
+            if not isinstance(d, dict) or d.get("confirmation_id") != confirmation_id:
+                continue
+            d["decision"] = decision
+            notif.status = status
+            notif.progress = 100
+            notif.completed_at = notif.completed_at or now
+            notif.detail = json.dumps(d, ensure_ascii=False)
 
     async def expire_confirmations(self, db: Any) -> int:
         """
@@ -445,6 +480,7 @@ class SchedulerService:
         for item in stale:
             item.status = "expired"
             item.decided_at = now
+            await self._resolve_confirmation_notification(db, item.id, status="failed", decision="expired")
         if stale:
             await db.commit()
         return len(stale)
@@ -475,6 +511,7 @@ class SchedulerService:
         if conf.status == "pending" and exp <= now:
             conf.status = "expired"
             conf.decided_at = now
+            await self._resolve_confirmation_notification(db, conf.id, status="failed", decision="expired")
             await db.commit()
             return False, conf, "expired"
         if conf.status != "pending":
@@ -483,6 +520,7 @@ class SchedulerService:
         conf.status = "approved"
         conf.decided_by = decided_by
         conf.decided_at = now
+        await self._resolve_confirmation_notification(db, conf.id, status="success", decision="approved")
         await db.flush()
 
         try:
@@ -530,6 +568,7 @@ class SchedulerService:
         if conf.status == "pending" and exp <= now:
             conf.status = "expired"
             conf.decided_at = now
+            await self._resolve_confirmation_notification(db, conf.id, status="failed", decision="expired")
             await db.commit()
             return False, conf, "expired"
         if conf.status != "pending":
@@ -538,6 +577,7 @@ class SchedulerService:
         conf.status = "rejected"
         conf.decided_by = decided_by
         conf.decided_at = now
+        await self._resolve_confirmation_notification(db, conf.id, status="cancelled", decision="rejected")
         await db.flush()
         return True, conf, ""
 
@@ -603,18 +643,16 @@ class SchedulerService:
             from database import AsyncSessionLocal
 
             detail = json.dumps({"suppressed": reason, "evaluation_notes": reasons or []}, ensure_ascii=False)
-            # タイトル/本文を i18n キー形式へ変更。
-            # reason (exclusive_group_busy / max_runs_reached / awaiting_confirmation /
-            # skip_not_running 等の機械コード) は辞書キー scheduler.suppressed_reason_<code>
-            # として翻訳する。
             async with AsyncSessionLocal() as db:
                 await NotificationService.create(
                     db,
                     type="schedule_suppressed",
-                    title=f"i18n:scheduler.notif_suppressed_title?profile={profile.name}",
+                    title=f"i18n:scheduler.notif_suppressed_title?profile={_i18n_param(profile.name)}",
                     message=f"i18n:scheduler.suppressed_reason_{reason}",
                     detail=detail,
                     server_id=server_id or profile.server_id,
+                    status="failed",
+                    progress=100,
                 )
         except Exception as exc:  # noqa: BLE001
             logger.warning("record_suppression failed: %s", exc)

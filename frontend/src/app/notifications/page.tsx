@@ -5,7 +5,7 @@
  * JA: アラート、システムアナウンス、およびタスク完了通知を一覧表示する通知センターページ。
  */
 
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useMemo, useState, useCallback } from 'react'
 import { Download, Search, Bell, CheckCircle2, AlertCircle, Ban, Loader2 } from 'lucide-react'
 import { motion } from 'framer-motion'
 import toast from 'react-hot-toast'
@@ -17,6 +17,7 @@ import {
   resolveNotificationText,
   type NotificationItem,
 } from '@/components/notifications/notificationHelpers'
+import { NotificationServerBadge, NotificationTypeIcon } from '@/components/notifications/NotificationMetaBadges'
 import { useI18n } from '@/contexts/I18nContext'
 import { useAppSettings } from '@/contexts/SettingsContext'
 import { notificationApi, serverApi } from '@/lib/api'
@@ -31,6 +32,14 @@ export default function NotificationsPage() {
   const [loadingMore, setLoadingMore] = useState(false)
   const [hasMore, setHasMore] = useState(true)
   const [filters, setFilters] = useState({ type: '', status: '', server_id: '', keyword: '' })
+
+  const serverNameMap = useMemo(() => {
+    const map: Record<string, string> = {}
+    for (const s of servers) {
+      if (s?.id) map[String(s.id)] = String(s.display_name || s.name || '')
+    }
+    return map
+  }, [servers])
 
   const loadServers = useCallback(async () => {
     try {
@@ -121,6 +130,8 @@ export default function NotificationsPage() {
             <option value="schedule_confirmation">{t('notifications.type_schedule_confirmation')}</option>
             <option value="schedule_suppressed">{t('notifications.type_schedule_suppressed')}</option>
             <option value="server">{t('notifications.type_server')}</option>
+            <option value="server_auto_start">{t('notifications.type_server_auto_start')}</option>
+            <option value="server_crash">{t('notifications.type_server_crash')}</option>
             <option value="file">{t('notifications.type_file')}</option>
             <option value="alert">{t('notifications.type_alert')}</option>
             <option value="import">{t('notifications.type_import')}</option>
@@ -163,12 +174,25 @@ export default function NotificationsPage() {
                 const etaText = (notification.status === 'running' && typeof sub.sub_eta_seconds === 'number')
                   ? formatNotificationEta(sub.sub_eta_seconds, t)
                   : ''
+                const resolvedServerName =
+                  (notification.server_id && serverNameMap[notification.server_id])
+                  || (typeof rest.server_name === 'string' ? rest.server_name : '')
                 return (
                   <motion.div key={notification.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="flex items-start gap-3 rounded-2xl bg-pastel-blue/10 p-4 dark:bg-dream-surface">
-                    <div className="mt-1">{getIcon(notification.status)}</div>
+                    <div className="mt-1 flex items-center gap-1.5">
+                      <NotificationTypeIcon type={notification.type} />
+                      {getIcon(notification.status)}
+                    </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
-                        <h4 className="truncate font-bold text-gray-800 dark:text-white">{translateNotifText(notification.title)}</h4>
+                        <div className="flex min-w-0 flex-wrap items-center gap-2">
+                          <h4 className="truncate font-bold text-gray-800 dark:text-white">{translateNotifText(notification.title)}</h4>
+                          <NotificationServerBadge
+                            serverId={notification.server_id}
+                            serverName={resolvedServerName}
+                            surfaceTone="nested"
+                          />
+                        </div>
                         <div className="flex shrink-0 items-center gap-2">
                           <span className="rounded-full bg-white/80 px-2 py-0.5 text-[10px] font-black uppercase text-gray-500 dark:bg-dream-bg dark:text-gray-300">
                             {t(`notifications.status_${notification.status}`)}

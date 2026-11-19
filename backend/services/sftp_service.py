@@ -69,8 +69,9 @@ async def build_sftp_server_scopes(db, user, servers_dir: str) -> List[ServerFil
     from sqlalchemy import select
 
     from services import permission_service as perms
+    from services.server_order_service import server_order_clauses
 
-    rows = (await db.execute(select(MinecraftServer).order_by(MinecraftServer.name.asc()))).scalars().all()
+    rows = (await db.execute(select(MinecraftServer).order_by(*server_order_clauses()))).scalars().all()
     servers_real = os.path.realpath(servers_dir)
     allowed = await perms.allowed_server_ids(db, user)
     scopes: List[ServerFileScope] = []

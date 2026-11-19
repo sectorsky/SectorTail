@@ -8,8 +8,7 @@ import React, {
   createContext, useContext, useState,
   useEffect, useCallback, useRef, ReactNode,
 } from 'react'
-import toast from 'react-hot-toast'
-import { getApiBase, resolveBuiltinMessage } from '@/lib/api'
+import { getApiBase } from '@/lib/api'
 import { logger } from '@/lib/logger'
 
 import {
@@ -90,6 +89,10 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   const [isReady, setIsReady] = useState<boolean>(false)
   const [networkError, setNetworkError] = useState<boolean>(false)
   const isReadyRef = useRef(false)
+  const langRef = useRef(lang)
+  useEffect(() => {
+    langRef.current = lang
+  }, [lang])
 
   //  ウォッチドッグとのレースを避けるため、ref と state を同時に立てる。
   const markReady = useCallback(() => {
@@ -217,13 +220,24 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     }
   }, [fetchLang, fetchLanguages, fetchWithTimeout, markReady])
 
-  //  3. 辞書取得失敗時はバックエンド未接続をトーストで通知する
-  // (ログイン画面が描画された直後に表示される)。
+  // EN: Refresh server dictionaries automatically once backend connectivity is restored.
+  // JA: バックエンド復旧通知を受信した際、サーバー上の最新翻訳辞書を再取得して状態を正常化する。
   useEffect(() => {
-    if (isReady && networkError) {
-      toast.error(resolveBuiltinMessage('login.network_error'))
+    const onRecovered = () => {
+      if (!networkError) return
+      void (async () => {
+        await fetchLanguages()
+        try {
+          const english = await fetchWithTimeout(`${getApiBase()}/api/i18n/en_US`)
+          if (english.ok) setEnglishData(await english.json())
+        } catch {}
+        await fetchLang(langRef.current)
+        setNetworkError(false)
+      })()
     }
-  }, [isReady, networkError])
+    window.addEventListener('sectortail:server-recovered', onRecovered)
+    return () => window.removeEventListener('sectortail:server-recovered', onRecovered)
+  }, [networkError, fetchLang, fetchLanguages, fetchWithTimeout])
 
   const applyLang = useCallback((code: string) => {
     setLang(code)

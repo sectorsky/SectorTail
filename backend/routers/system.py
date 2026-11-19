@@ -9,6 +9,7 @@ and zero-data-loss rollback to previous application code snapshots.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import re
@@ -18,9 +19,12 @@ from typing import Annotated, Any, Optional, Union
 from core.dependencies import AdminUser, DbSession
 from core.logging import LOG_LEVEL_MAP, get_logger, resolve_log_level
 from core.rate_limiter import limiter
+from core.startup_state import get_startup_snapshot
+from database import AsyncSessionLocal
 from fastapi import APIRouter, Body, File, HTTPException, Query, Request, Response, UploadFile, status
 from pydantic import BaseModel, Field, ValidationError, field_validator
 from services import update_service
+from sqlalchemy import text
 
 router = APIRouter()
 logger = get_logger("client.frontend")
@@ -228,13 +232,46 @@ async def ingest_client_log(request: Request):
 @router.get("/health/", include_in_schema=False)
 async def get_system_health(response: Response):
     """
-    EN: Unauthenticated health check endpoint returning status and current application version.
-    JA: 再起動待機からの復帰検知用ヘルスエンドポイント（認証不要）。
+    EN: Unauthenticated health check endpoint reporting startup phase, DB probe, and version.
+    JA: 起動フェーズ・DB 疎通確認・アプリバージョンを返す未認証ヘルスチェックエンドポイント。
     """
     response.headers["Cache-Control"] = "no-store"
+    snap = get_startup_snapshot()
+    db_status = "ok"
+    try:
+        async def _probe_db() -> None:
+            async with AsyncSessionLocal() as probe_db:
+                await probe_db.execute(text("SELECT 1"))
+
+        await asyncio.wait_for(_probe_db(), timeout=2.0)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Health check database probe failed: %s", exc)
+        db_status = "error"
+
+    phase = str(snap.get("phase") or "ready")
+    is_initializing = not bool(snap.get("ready")) and phase in (
+        "starting",
+        "db_init",
+        "seeding",
+        "services_init",
+        "shutting_down",
+    )
+    if is_initializing:
+        status_str = "starting"
+    elif db_status != "ok":
+        status_str = "degraded"
+    else:
+        status_str = "ok"
+
     return {
-        "status": "ok",
+        "status": status_str,
+        "ready": bool(snap.get("ready")) and db_status == "ok",
+        "phase": phase,
         "version": update_service.get_current_version(),
+        "checks": {
+            "database": db_status,
+            "services": snap.get("checks", {}).get("services", "ok"),
+        },
     }
 
 

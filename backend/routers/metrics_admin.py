@@ -19,6 +19,7 @@ from models import MetricRollup, MinecraftServer, ServerMetric, User
 from services import audit_service, metrics_retention, metrics_retention_policy, privacy_service
 from services import permission_service as perms
 from services.app_settings_helper import get_app_setting_int
+from services.server_order_service import server_order_clauses
 from sqlalchemy import func, select
 
 logger = logging.getLogger(__name__)
@@ -45,7 +46,7 @@ async def get_org_summary(
     """
     is_admin = getattr(current_user, "role", "user") == "admin"
     allowed = await perms.allowed_server_ids(db, current_user)
-    servers = (await db.execute(select(MinecraftServer))).scalars().all()
+    servers = (await db.execute(select(MinecraftServer).order_by(*server_order_clauses()))).scalars().all()
 
     now = datetime.now(timezone.utc)
     items: List[Dict[str, Any]] = []
@@ -137,7 +138,7 @@ async def get_retention_policy(
     now = datetime.now(timezone.utc)
     default_days = await get_app_setting_int("metrics_retention_days_default", 30)
 
-    servers = (await db.execute(select(MinecraftServer))).scalars().all()
+    servers = (await db.execute(select(MinecraftServer).order_by(*server_order_clauses()))).scalars().all()
     targets: List[metrics_retention_policy.RetentionTarget] = []
 
     # EN: Raw metric retention configuration: server-specific override or system default.

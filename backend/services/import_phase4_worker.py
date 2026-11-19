@@ -27,6 +27,7 @@ from services.import_engine import archives, flatten, minecraft_detect, os_fixup
 from services.java_manager import get_required_java
 from services.minecraft_control import NON_EULA_TYPES
 from services.notification_service import NotificationService
+from services.server_order_service import next_server_sort_order
 from services.task_manager import TaskManager
 
 logger = logging.getLogger(__name__)
@@ -451,6 +452,7 @@ async def run_import_phase4(task_id: str, session_id: str) -> None:
                 status="stopped",
                 eula_accepted=eula_accepted,
                 rcon_enabled=False,
+                sort_order=await next_server_sort_order(db),
             )
             db.add(server)
             await db.flush()  # server.id を確定させる

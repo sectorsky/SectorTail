@@ -12,6 +12,7 @@ import './globals.css'
 import ClientErrorLogger from '@/components/ClientErrorLogger'
 import DynamicManifest from '@/components/DynamicManifest'
 import PwaHeaderColor from '@/components/PwaHeaderColor'
+import StartupHealthGate from '@/components/StartupHealthGate'
 import SwCleanup from '@/components/SwCleanup'
 import { AuthProvider } from '@/contexts/AuthContext'
 import { I18nProvider } from '@/contexts/I18nContext'
@@ -181,9 +182,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <SwCleanup />
           <SettingsProvider>
             <AuthProvider>
-              <Suspense fallback={<PageSkeleton />}>
-                {children}
-              </Suspense>
+              <StartupHealthGate>
+                <Suspense fallback={<PageSkeleton />}>
+                  {children}
+                </Suspense>
+              </StartupHealthGate>
               <Toaster
                 position="top-right"
                 toastOptions={{

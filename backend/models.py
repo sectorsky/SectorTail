@@ -226,6 +226,13 @@ class MinecraftServer(Base):
     rcon_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     rcon_port: Mapped[int | None] = mapped_column(Integer, nullable=True)
     rcon_password: Mapped[str] = mapped_column(String(128), default="", server_default="")
+    # EN: Last known OS process ID and creation timestamp for safe orphan recovery after abrupt shutdowns.
+    # JA: 異常終了後の安全な孤立プロセス回収に用いる直近稼働時の OS プロセス ID および生成時刻。
+    last_pid: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)
+    last_pid_create_time: Mapped[float | None] = mapped_column(Float, nullable=True, default=None)
+    # EN: Persistent ascending display order index shared across server lists and workflows.
+    # JA: サーバー一覧や関連画面で共有される永続的な昇順表示順インデックス。
+    sort_order: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
     backups = relationship("Backup", back_populates="server", lazy="select", cascade="all, delete-orphan")

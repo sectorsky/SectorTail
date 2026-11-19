@@ -7,17 +7,21 @@ from __future__ import annotations
 
 import asyncio
 import errno
+import json
 import socket
 import time
 from typing import Any, Optional
 
+from core.i18n_helper import _i18n_param
 from core.logging import get_logger
 from database import AsyncSessionLocal
 from models import MinecraftServer
 from sqlalchemy import select
 
-from services.minecraft_control import find_active_port_conflict, perform_server_start
+from services.minecraft_control import find_active_port_conflict, find_conflicting_port_number, perform_server_start
 from services.notification_service import NotificationService
+from services.server_order_service import server_order_clauses
+from services.server_orphan_recovery import inspect_port_holder
 from services.server_properties import _RCON_DEFAULT_PORT, NON_LISTENING_TYPES, PROXY_OR_AUX_TYPES
 
 logger = get_logger(__name__)
@@ -251,44 +255,99 @@ async def _auto_start_single_server(session: Any, server: MinecraftServer) -> No
     EN: Validate managed and OS port availability before starting a single auto-start server entry.
     JA: 自動起動対象サーバー 1 件について管理サーバー間および OS ポート空きを検証してから起動する。
     """
+    server_label = (getattr(server, "display_name", None) or server.name or str(server.id)).strip()
     # EN: Check for active port conflicts with running managed servers.
     # JA: 稼働中の他サーバーとのポート競合検査。
     conflict = await find_active_port_conflict(session, server)
     if conflict is not None:
+        conflict_label = (getattr(conflict, "display_name", None) or conflict.name or str(conflict.id)).strip()
+        conflict_port = find_conflicting_port_number(server, conflict)
         logger.warning(
             "Skipping boot auto-start for server '%s' (%s): port %d conflicts with active server '%s'",
             server.name,
             server.id,
-            server.port,
+            conflict_port,
             conflict.name,
         )
         await NotificationService.create(
             session,
             type="server_auto_start",
-            title=f"i18n:notifications.auto_start_skipped_title?server={server.name}",
+            title=f"i18n:notifications.auto_start_skipped_title?server={_i18n_param(server_label)}",
             message=(
-                f"i18n:notifications.auto_start_skipped_conflict?server={server.name}"
-                f"&port={server.port}&conflict={conflict.name}"
+                f"i18n:notifications.auto_start_skipped_conflict?server={_i18n_param(server_label)}"
+                f"&port={conflict_port}&conflict={_i18n_param(conflict_label)}"
+            ),
+            detail=json.dumps(
+                {
+                    "reason": "port_conflict",
+                    "server_id": server.id,
+                    "server_name": server_label,
+                    "port": conflict_port,
+                    "conflict_server_id": conflict.id,
+                    "conflict_server_name": conflict_label,
+                },
+                ensure_ascii=False,
             ),
             server_id=server.id,
+            status="failed",
+            progress=100,
         )
         await session.commit()
         return
 
-    busy_port = find_first_busy_port(get_server_listening_ports(server))
+    listening_ports = get_server_listening_ports(server)
+    busy_port = find_first_busy_port(listening_ports)
     if busy_port is not None:
+        # EN: Wait briefly in case a previous backend restart is still releasing host sockets.
+        # JA: 直前の再起動によるソケット解放途上の誤判定を防ぐため、短時間の解放待機を挟んで再検証する。
+        busy_port = await wait_for_ports_released(listening_ports, timeout=3.0, interval=0.25)
+
+    if busy_port is not None:
+        holder = inspect_port_holder(busy_port, server)
         logger.warning(
-            "Skipping boot auto-start for server '%s' (%s): port %d is already bound by host",
+            "Skipping boot auto-start for server '%s' (%s): port %d is already bound by host (%s)",
             server.name,
             server.id,
             busy_port,
+            holder.label if holder else "unknown",
         )
+        if holder is not None and holder.is_same_server:
+            reason = "already_running"
+            message = (
+                f"i18n:notifications.auto_start_skipped_already_running?server={_i18n_param(server_label)}"
+                f"&port={busy_port}&process={_i18n_param(holder.label)}"
+            )
+        elif holder is not None:
+            reason = "port_in_use"
+            message = (
+                f"i18n:notifications.auto_start_skipped_port_in_use_by?server={_i18n_param(server_label)}"
+                f"&port={busy_port}&process={_i18n_param(holder.label)}"
+            )
+        else:
+            reason = "port_in_use"
+            message = (
+                f"i18n:notifications.auto_start_skipped_port_in_use?server={_i18n_param(server_label)}"
+                f"&port={busy_port}"
+            )
+        detail_payload: dict[str, Any] = {
+            "reason": reason,
+            "server_id": server.id,
+            "server_name": server_label,
+            "port": busy_port,
+        }
+        if holder is not None:
+            detail_payload["holder_pid"] = holder.pid
+            detail_payload["holder_name"] = holder.name
+            detail_payload["same_server"] = holder.is_same_server
         await NotificationService.create(
             session,
             type="server_auto_start",
-            title=f"i18n:notifications.auto_start_skipped_title?server={server.name}",
-            message=f"i18n:notifications.auto_start_skipped_port_in_use?server={server.name}&port={busy_port}",
+            title=f"i18n:notifications.auto_start_skipped_title?server={_i18n_param(server_label)}",
+            message=message,
+            detail=json.dumps(detail_payload, ensure_ascii=False),
             server_id=server.id,
+            status="failed",
+            progress=100,
         )
         await session.commit()
         return
@@ -314,13 +373,17 @@ async def auto_start_servers_on_boot(db: Optional[Any] = None) -> None:
     try:
         if db is not None:
             result = await db.execute(
-                select(MinecraftServer).where(MinecraftServer.auto_start_on_boot).order_by(MinecraftServer.name)
+                select(MinecraftServer)
+                .where(MinecraftServer.auto_start_on_boot)
+                .order_by(*server_order_clauses())
             )
             servers = list(result.scalars().all())
         else:
             async with AsyncSessionLocal() as session:
                 result = await session.execute(
-                    select(MinecraftServer).where(MinecraftServer.auto_start_on_boot).order_by(MinecraftServer.name)
+                    select(MinecraftServer)
+                    .where(MinecraftServer.auto_start_on_boot)
+                    .order_by(*server_order_clauses())
                 )
                 servers = list(result.scalars().all())
 

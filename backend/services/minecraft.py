@@ -17,6 +17,7 @@ from typing import Dict, List, Optional, Set
 
 import psutil
 from core.config import settings
+from core.i18n_helper import _i18n_param
 from core.logging import get_instance_log_path, get_logger
 from core.platform_utils import (
     apply_process_cpu_quota,
@@ -92,6 +93,44 @@ def _absolutize_executable_path(exe_path: str) -> str:
     return os.path.abspath(exe_path)
 
 
+def _kill_process_descendants(pid: Optional[int]) -> None:
+    """
+    EN: Terminate descendant OS processes before killing the root process so wrapper children release ports.
+    JA: ラッパー経由起動の子孫プロセスによるポート残存を防ぐため、ルート強制終了前に子孫プロセス群を停止する。
+    """
+    if not pid:
+        return
+    try:
+        root = psutil.Process(int(pid))
+        for child in reversed(root.children(recursive=True)):
+            try:
+                child.kill()
+            except (psutil.NoSuchProcess, psutil.AccessDenied, OSError):
+                pass
+    except (psutil.NoSuchProcess, psutil.AccessDenied, ValueError, OSError):
+        pass
+
+
+async def _resolve_server_label(db, server_id: str) -> str:
+    """
+    EN: Resolve human-friendly display name or server name for notifications, falling back to server_id.
+    JA: 通知向けにサーバーの表示名または識別名を取得し、未取得時はサーバー ID へフォールバックする。
+    """
+    if not server_id:
+        return ""
+    try:
+        from models import MinecraftServer
+        from sqlalchemy import select
+
+        res = await db.execute(select(MinecraftServer.display_name, MinecraftServer.name).where(MinecraftServer.id == server_id))
+        row = res.first()
+        if row:
+            return (row[0] or row[1] or server_id).strip() or server_id
+    except Exception:  # noqa: BLE001
+        pass
+    return server_id
+
+
 class MinecraftProcess:
     """Java版サーバーのプロセス管理"""
 
@@ -149,6 +188,24 @@ class MinecraftProcess:
 
     def unsubscribe(self, q: asyncio.Queue):
         self.log_subscribers.discard(q)
+
+    async def _record_runtime_pid(self) -> None:
+        """
+        EN: Record current OS PID and creation timestamp in DB for post-crash orphan recovery.
+        JA: 強制終了時の残存プロセス回収に備え、現在稼働中の PID と生成時刻を DB へ保存する。
+        """
+        from services.server_orphan_recovery import persist_server_runtime_pid
+
+        await persist_server_runtime_pid(self.server_id, self.pid)
+
+    async def _clear_runtime_pid(self) -> None:
+        """
+        EN: Clear persisted runtime PID metadata once the managed child process exits.
+        JA: 管理子プロセスの停止または終了完了時に DB へ保存された稼働 PID 情報を消去する。
+        """
+        from services.server_orphan_recovery import clear_server_runtime_pid
+
+        await clear_server_runtime_pid(self.server_id)
 
     async def _broadcast(self, line: str):
         self.log_buffer.append(line)
@@ -406,16 +463,18 @@ class MinecraftProcess:
             from services.notification_service import NotificationService
 
             async with AsyncSessionLocal() as db:
+                server_label = await _resolve_server_label(db, self.server_id)
                 await NotificationService.create(
                     db,
                     type="alert",
-                    title=f"i18n:notifications.cpu_quota_exceeded_title?server={self.server_id}",
+                    title=f"i18n:notifications.cpu_quota_exceeded_title?server={_i18n_param(server_label)}",
                     message=(
                         f"i18n:notifications.cpu_quota_exceeded_body"
-                        f"?server={self.server_id}&cpu={cpu_int}&quota={quota}&seconds={sec_int}"
+                        f"?server={_i18n_param(server_label)}&cpu={cpu_int}&quota={quota}&seconds={sec_int}"
                     ),
                     detail=json.dumps(
                         {
+                            "server_name": server_label,
                             "cpu_percent": round(total_cpu_pct, 1),
                             "cpu_quota_percent": quota,
                             "duration_seconds": sec_int,
@@ -544,6 +603,7 @@ class MinecraftProcess:
                 cwd=self.server_dir,
             )
             self.pid = self.process.pid
+            await self._record_runtime_pid()
             self.started_at = datetime.now(timezone.utc)
             self.status = "running"
             asyncio.create_task(self._read_output())
@@ -569,6 +629,7 @@ class MinecraftProcess:
         returncode = await self.process.wait()
         self.last_exit_code = returncode
         release_process_cpu_quota(self.pid)
+        await self._clear_runtime_pid()
         try:
             from services.scheduler_engine.state_tracker import SchedulerStateTracker
 
@@ -677,12 +738,27 @@ class MinecraftProcess:
                     from services.notification_service import NotificationService
 
                     async with AsyncSessionLocal() as db:
+                        server_label = await _resolve_server_label(db, self.server_id)
                         await NotificationService.create(
                             db,
                             type="server_crash",
-                            title=f"i18n:notifications.crash_limit_reached_title?server={self.server_id}",
-                            message=f"i18n:notifications.crash_limit_reached_body?server={self.server_id}&max={max_restarts}",
+                            title=f"i18n:notifications.crash_limit_reached_title?server={_i18n_param(server_label)}",
+                            message=(
+                                f"i18n:notifications.crash_limit_reached_body"
+                                f"?server={_i18n_param(server_label)}&max={max_restarts}"
+                            ),
+                            detail=json.dumps(
+                                {
+                                    "reason": "crash_limit_reached",
+                                    "server_id": self.server_id,
+                                    "server_name": server_label,
+                                    "max_restarts": max_restarts,
+                                },
+                                ensure_ascii=False,
+                            ),
                             server_id=self.server_id,
+                            status="failed",
+                            progress=100,
                         )
                         audit_service.record(
                             db,
@@ -905,6 +981,7 @@ class MinecraftProcess:
             await self.force_kill()
 
         release_process_cpu_quota(old_pid)
+        await self._clear_runtime_pid()
         self.status = "stopped"
         self.started_at = None
         return True
@@ -921,6 +998,7 @@ class MinecraftProcess:
             SchedulerStateTracker.instance().record_event(self.server_id, "server_state.force_killed")
         except Exception:  # noqa: BLE001
             pass
+        _kill_process_descendants(self.pid)
         proc = self.process
         if proc:
             try:
@@ -939,6 +1017,7 @@ class MinecraftProcess:
         self.pid = None
         self.started_at = None
         release_process_cpu_quota(old_pid)
+        await self._clear_runtime_pid()
 
     def get_resource_usage(self) -> dict:
         """
@@ -1070,6 +1149,7 @@ class BedrockProcess(MinecraftProcess):
                 env=env,
             )
             self.pid = self.process.pid
+            await self._record_runtime_pid()
             self.started_at = datetime.now(timezone.utc)
             self.status = "running"
             asyncio.create_task(self._read_output())
@@ -1143,6 +1223,7 @@ class BedrockProcess(MinecraftProcess):
             await self.force_kill()
 
         release_process_cpu_quota(old_pid)
+        await self._clear_runtime_pid()
         self.status = "stopped"
         self.started_at = None
         return True
@@ -1199,6 +1280,7 @@ class FabricProcess(MinecraftProcess):
                 cwd=self.server_dir,
             )
             self.pid = self.process.pid
+            await self._record_runtime_pid()
             self.started_at = datetime.now(timezone.utc)
             self.status = "running"
             asyncio.create_task(self._read_output())
@@ -1335,6 +1417,7 @@ class ForgeProcess(MinecraftProcess):
                 env=env,
             )
             self.pid = self.process.pid
+            await self._record_runtime_pid()
             self.started_at = datetime.now(timezone.utc)
             self.status = "running"
             asyncio.create_task(self._read_output())
@@ -1467,6 +1550,7 @@ class NeoForgeProcess(ForgeProcess):
                 env=env,
             )
             self.pid = self.process.pid
+            await self._record_runtime_pid()
             self.started_at = datetime.now(timezone.utc)
             self.status = "running"
             asyncio.create_task(self._read_output())
