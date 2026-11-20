@@ -1054,3 +1054,260 @@ export interface ServerLogContentResponse {
   level_counts?: Record<ServerLogLevel, number>
   lines?: ServerLogLineItem[]
 }
+
+export type DashboardWidgetId =
+  | 'triage'
+  | 'kpi_host'
+  | 'live_servers'
+  | 'backup_schedule'
+  | 'activity_timeline'
+  | 'quick_actions'
+  | 'online_players'
+  | 'storage_breakdown'
+  | 'services_host'
+  | 'port_map'
+
+export type DashboardWidgetWidth = 'full' | 'half'
+export type DashboardPresetId = 'cockpit' | 'monitoring' | 'minimal' | 'all'
+
+export interface DashboardLayoutItem {
+  id: DashboardWidgetId
+  enabled: boolean
+  width: DashboardWidgetWidth
+}
+
+export interface DashboardCatalogItem {
+  id: DashboardWidgetId
+  default_enabled: boolean
+  default_width: DashboardWidgetWidth
+}
+
+export interface DashboardLayoutResponse {
+  items: DashboardLayoutItem[]
+  catalog: DashboardCatalogItem[]
+  presets: DashboardPresetId[]
+}
+
+export interface DashboardTriageAlert {
+  id: string
+  server_id?: string | null
+  server_name: string
+  metric: string
+  severity: string
+  status: string
+  rule_name: string
+  has_proposal: boolean
+  fired_at?: string | null
+}
+
+export interface DashboardTriageConfirmation {
+  id: string
+  profile_id: string
+  profile_name: string
+  server_id?: string | null
+  server_name: string
+  requested_at?: string | null
+  expires_at?: string | null
+  can_decide: boolean
+}
+
+export interface DashboardTriageProblemServer {
+  id: string
+  name: string
+  display_name: string
+  status: string
+  ghost: boolean
+}
+
+export interface DashboardTriageFailedNotification {
+  id: string
+  title: string
+  message: string
+  server_id?: string | null
+  created_at?: string | null
+}
+
+export interface DashboardUpdateNotice {
+  has_update: boolean
+  current_version: string
+  latest_version: string
+  release_url: string
+  checked_at: string
+}
+
+export interface DashboardTriageData {
+  issue_count: number
+  open_alerts: DashboardTriageAlert[]
+  pending_confirmations: DashboardTriageConfirmation[]
+  problem_servers: DashboardTriageProblemServer[]
+  failed_notifications: DashboardTriageFailedNotification[]
+  system_update?: DashboardUpdateNotice | null
+}
+
+export interface DashboardHostSnapshot {
+  ts: string
+  os: string
+  is_termux: boolean
+  cpu_quota_mode: string
+  uptime_seconds?: number | null
+  cpu_percent: number
+  memory_total_mb: number
+  memory_used_mb: number
+  memory_percent: number
+  disk_total_gb: number
+  disk_used_gb: number
+  disk_percent: number
+}
+
+export interface DashboardKpiHostData {
+  running_servers: number
+  total_servers: number
+  online_players_total: number
+  host: DashboardHostSnapshot
+  history: DashboardHostSnapshot[]
+}
+
+export interface DashboardLiveServerItem {
+  id: string
+  name: string
+  display_name: string
+  server_type: string
+  status: string
+  port: number
+  ghost: boolean
+  maintenance_mode: boolean
+  has_custom_icon: boolean
+  cpu_percent?: number | null
+  memory_mb?: number | null
+  player_count?: number | null
+  player_max?: number | null
+  tps?: number | null
+  mspt?: number | null
+  threshold_alerts: string[]
+  data_missing: boolean
+  can_start: boolean
+  can_stop: boolean
+  can_restart: boolean
+  can_console: boolean
+}
+
+export interface DashboardOnlinePlayersServer {
+  server_id: string
+  name: string
+  display_name: string
+  players: string[]
+  count: number
+  source: string
+}
+
+export interface DashboardOnlinePlayersData {
+  total_players: number
+  servers: DashboardOnlinePlayersServer[]
+}
+
+export interface DashboardBackupHealthItem {
+  server_id: string
+  name: string
+  display_name: string
+  last_backup_at?: string | null
+  last_status: string
+  size_bytes: number
+  is_encrypted: boolean
+  stale: boolean
+}
+
+export interface DashboardUpcomingScheduleItem {
+  profile_id: string
+  name: string
+  server_id?: string | null
+  server_name: string
+  next_run_at: string
+}
+
+export interface DashboardBackupScheduleData {
+  backup_health: DashboardBackupHealthItem[]
+  upcoming_schedules: DashboardUpcomingScheduleItem[]
+}
+
+export interface DashboardActivityNotificationItem {
+  id: string
+  type: string
+  status: string
+  title: string
+  message: string
+  detail: string
+  server_id?: string | null
+  progress: number
+  created_at?: string | null
+}
+
+export interface DashboardActivityAuditItem {
+  id: number
+  action: string
+  target: string
+  actor_name: string
+  server_id?: string | null
+  timestamp?: string | null
+}
+
+export interface DashboardActivityTimelineData {
+  can_view_notifications: boolean
+  can_view_audit: boolean
+  notifications: DashboardActivityNotificationItem[]
+  audit_logs: DashboardActivityAuditItem[]
+}
+
+export interface DashboardStorageTopServer {
+  server_id: string
+  name: string
+  display_name: string
+  size_bytes: number
+}
+
+export interface DashboardStorageBreakdownData {
+  scope: 'global' | 'scoped'
+  servers_bytes: number
+  backups_bytes?: number | null
+  logs_bytes?: number | null
+  total_bytes: number
+  top_servers: DashboardStorageTopServer[]
+}
+
+export interface DashboardServicesHostData {
+  discord_running: number
+  discord_configured: number
+  sftp?: { enabled: boolean; running: boolean; port?: number | null } | null
+  java_count?: number | null
+  host_os: string
+  is_termux: boolean
+  uptime_seconds?: number | null
+  cpu_quota_mode: string
+}
+
+export interface DashboardPortMapItem {
+  server_id: string
+  name: string
+  display_name: string
+  server_type: string
+  status: string
+  ghost: boolean
+  port?: number | null
+  port_secondary?: number | null
+  rcon_enabled: boolean
+  rcon_port?: number | null
+  duplicate_ports: number[]
+}
+
+export interface DashboardOverview {
+  generated_at: string
+  requested_widgets: DashboardWidgetId[]
+  triage?: DashboardTriageData
+  kpi_host?: DashboardKpiHostData
+  live_servers?: DashboardLiveServerItem[]
+  online_players?: DashboardOnlinePlayersData
+  backup_schedule?: DashboardBackupScheduleData
+  activity_timeline?: DashboardActivityTimelineData
+  storage_breakdown?: DashboardStorageBreakdownData
+  services_host?: DashboardServicesHostData
+  port_map?: DashboardPortMapItem[]
+}

@@ -244,6 +244,9 @@ async def _run_migrations(conn):
         # EN: Persistent server card display order index across management views.
         # JA: サーバー管理画面および関連画面全体で共有される表示順インデックスカラム。
         "ALTER TABLE minecraft_servers ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0",
+        # EN: Per-user dashboard widget layout configuration column.
+        # JA: ユーザー個別ダッシュボード配置設定を保存するカラム。
+        "ALTER TABLE users ADD COLUMN dashboard_layout_json TEXT NOT NULL DEFAULT ''",
     ]
     for stmt in migrations:
         try:

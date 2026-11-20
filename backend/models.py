@@ -65,6 +65,9 @@ class User(Base):
     # EN: JSON array of hashed one-time MFA recovery codes.
     # JA: ハッシュ化された1回限り有効な MFA リカバリコード配列 (JSON)。
     mfa_recovery_codes_json: Mapped[str] = mapped_column(Text, default="[]", server_default="[]")
+    # EN: Per-user serialized dashboard widget layout preferences (order, visibility, width).
+    # JA: ユーザーごとのダッシュボードウィジェット配置設定（順序・表示有無・幅）を保持する JSON。
+    dashboard_layout_json: Mapped[str] = mapped_column(Text, default="", server_default="")
     audit_logs = relationship("AuditLog", back_populates="user", lazy="select")
     # EN: Many-to-many relationship links between user and assigned roles.
     # JA: ユーザーと割り当てられたロールとの多対多リレーションシップ。

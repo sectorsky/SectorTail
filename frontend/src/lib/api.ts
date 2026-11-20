@@ -15,6 +15,10 @@ import { BUILTIN_FALLBACK_JA, BUILTIN_FALLBACK_EN, type LangData } from '@/conte
 import { logger } from '@/lib/logger'
 import { getReauthToken, withReauth } from '@/lib/reauth'
 import type {
+  DashboardLayoutItem,
+  DashboardLayoutResponse,
+  DashboardOverview,
+  DashboardPresetId,
   ServerClonePayload,
   ServerLogContentResponse,
   ServerLogFileListResponse,
@@ -1450,6 +1454,16 @@ export const adminLogsApi = {
   getSettings: () => api.get<AdminLogSettings>('/admin/logs/settings'),
   updateSettings: (payload: Partial<AdminLogSettings>) =>
     api.patch<AdminLogSettings>('/admin/logs/settings', payload),
+}
+
+export const dashboardApi = {
+  getLayout: () => api.get<DashboardLayoutResponse>('/dashboard/layout'),
+  saveLayout: (payload: { items?: DashboardLayoutItem[]; preset?: DashboardPresetId }) =>
+    api.put<DashboardLayoutResponse>('/dashboard/layout', payload),
+  overview: (widgets?: string[]) =>
+    api.get<DashboardOverview>('/dashboard/overview', {
+      params: widgets && widgets.length > 0 ? { widgets: widgets.join(',') } : undefined,
+    }),
 }
 
 export default api

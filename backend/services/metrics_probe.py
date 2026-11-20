@@ -160,6 +160,22 @@ class HostMetrics:
     iowait_status: str = STATUS_OK
 
 
+# ── コンソール出力の装飾除去 / Console Formatting Stripper ──────────
+_RE_ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b[@-Z\\-_]")
+_RE_MC_SECTION = re.compile(r"§[0-9a-fk-orxA-FK-ORX]")
+
+
+def strip_console_formatting(text: str) -> str:
+    """
+    EN: Strip ANSI terminal escape sequences and Minecraft section color codes from console text.
+    JA: コンソール出力文字列から ANSI エスケープシーケンスおよび Minecraft カラーコード（§）を除去する。
+    """
+    if not text:
+        return ""
+    cleaned = _RE_ANSI_ESCAPE.sub("", text)
+    return _RE_MC_SECTION.sub("", cleaned)
+
+
 # ── ログ応答パターン ─────────────────────────────────────
 _RE_PLAYERS_JAVA = re.compile(r"There are (\d+) of a max of (\d+) players online")
 _RE_PLAYERS_BEDROCK = re.compile(r"There are (\d+)/(\d+) players online")
@@ -180,6 +196,12 @@ _RE_UNKNOWN_COMMAND = re.compile(r"Unknown or incomplete command|Unknown command
 #  spark プラグインの /spark tps 応答:
 #   "TPS from last 5s, 10s, 1m, 5m, 15m: 20.0, 20.0, ..." (Paper 形式と別期間構成)
 _RE_TPS_SPARK = re.compile(r"TPS from last [0-9a-z, ]*:\s*\*?([\d.]+)", re.I)
+# EN: Match Paper/Purpur/Folia `/mspt` command responses (average MSPT across 5s, 1m, 5m triplets).
+# JA: Paper/Purpur/Folia の `/mspt` コマンド応答（5秒/1分/5分の avg/min/max 3組形式）から平均 MSPT を抽出する。
+_RE_MSPT_PAPER = re.compile(r"(?:◴|tick times[^:]*:)\s*([\d.]+)\s*/\s*[\d.]+\s*/\s*[\d.]+", re.I)
+_RE_MSPT_TRIPLETS = re.compile(
+    r"(?:^|[\s\]:◴])([\d.]+)\s*/\s*[\d.]+\s*/\s*[\d.]+\s*,\s*[\d.]+\s*/\s*[\d.]+\s*/\s*[\d.]+"
+)
 #  RCON/プラグイン連携応答の解析パターン (複数フォーマットを許容)。
 #   spark 系: "Tile entities: 1,234" / "Loaded chunks: 567" / "World load time: 890 ms"
 _RE_TE = re.compile(r"tile\s*entities\s*:\s*([\d,]+)", re.I)
@@ -220,7 +242,7 @@ async def _capture_response(
     deadline = time.monotonic() + max(0.2, timeout)
     while time.monotonic() < deadline:
         for line in proc.log_buffer[before:]:
-            matched = matcher(line)
+            matched = matcher(strip_console_formatting(line))
             if matched is not None:
                 return matched, None
         await asyncio.sleep(poll_interval)
@@ -450,6 +472,7 @@ def parse_advanced_metrics(text: str) -> Dict[str, Optional[float]]:
         "loaded_chunks_count": None,
         "world_load_time_ms": None,
     }
+    text = strip_console_formatting(text)
     if not text:
         return out
     m = _RE_TE.search(text)
@@ -745,6 +768,12 @@ class MetricsProbe:
 
     #: TPS 計測に使用するコマンド。None = TPS 非対応エディション。
     tps_command: Optional[str] = None
+    #: EN: Secondary TPS command to try if primary tps_command is unknown on that build.
+    #: JA: 既定の TPS コマンドが不明と応答された場合に試みるフォールバックコマンド。
+    fallback_tps_command: Optional[str] = None
+    #: EN: Optional command queried to collect MSPT when tps_command reports only TPS.
+    #: JA: tps_command 応答に MSPT が含まれない場合に追加で MSPT を取得するコマンド。
+    mspt_command: Optional[str] = None
     #: EN: Command used to query active entity count, or None when unsupported.
     #: JA: エンティティ数取得に使用するコマンド。非対応エディションでは None。
     entity_command: Optional[str] = None
@@ -754,6 +783,7 @@ class MetricsProbe:
         EN: Extract active player count and maximum player slots from list command output.
         JA: list コマンド出力から在席プレイヤー数および最大参加スロット数を抽出する。
         """
+        line = strip_console_formatting(line)
         m = _RE_PLAYERS_JAVA.search(line) or _RE_PLAYERS_BEDROCK.search(line)
         if m:
             return int(m.group(1)), int(m.group(2))
@@ -784,6 +814,7 @@ class MetricsProbe:
         EN: Extract TPS and MSPT metrics from server response line string.
         JA: サーバーコンソール応答文字列から TPS および MSPT 指標数値を抽出する。
         """
+        line = strip_console_formatting(line)
         if _RE_UNKNOWN_COMMAND.search(line):
             return "UNSUPPORTED"
         m = _RE_TPS_PAPER.search(line) or _RE_TPS_LEGACY.search(line) or _RE_TPS_SPARK.search(line)
@@ -795,11 +826,25 @@ class MetricsProbe:
             return (_clamp_tps(float(m.group(2))), mspt)
         return None
 
+    def _match_mspt(self, line: str):
+        """
+        EN: Extract average MSPT in milliseconds from Paper-style `/mspt` console output.
+        JA: Paper 系の `/mspt` コンソール応答から平均 MSPT（ミリ秒）を抽出する。
+        """
+        line = strip_console_formatting(line)
+        if _RE_UNKNOWN_COMMAND.search(line):
+            return "UNSUPPORTED"
+        m = _RE_MSPT_PAPER.search(line) or _RE_MSPT_TRIPLETS.search(line)
+        if m:
+            return float(m.group(1))
+        return None
+
     def _match_player_names(self, line: str):
         """
         EN: Extract active player usernames list from list command response string.
         JA: list コマンド応答文字列から在席プレイヤー名リストを抽出する。
         """
+        line = strip_console_formatting(line)
         m = self._match_player(line)
         if m is None:
             return None
@@ -821,6 +866,43 @@ class MetricsProbe:
             return []
         return result
 
+    async def probe_mspt(self, proc, timeout: float) -> Optional[float]:
+        """
+        EN: Query MSPT when supported by the server process, caching unsupported status per process.
+        JA: 対応サーバーに対して `/mspt` で MSPT を計測し、非対応や連続タイムアウトをプロセス単位で記憶する。
+        """
+        if self.mspt_command is None or getattr(proc, "_mspt_unsupported", False):
+            return None
+        result, err = await _capture_response(
+            proc,
+            self.mspt_command,
+            min(timeout, 1.0),
+            self._match_mspt,
+            poll_interval=0.1,
+        )
+        if result == "UNSUPPORTED":
+            try:
+                proc._mspt_unsupported = True
+            except (AttributeError, TypeError):
+                pass
+            return None
+        if err == ERR_TIMEOUT:
+            timeouts = int(getattr(proc, "_mspt_timeout_count", 0) or 0) + 1
+            try:
+                proc._mspt_timeout_count = timeouts
+                if timeouts >= 3:
+                    proc._mspt_unsupported = True
+            except (AttributeError, TypeError):
+                pass
+            return None
+        if err is not None or result is None:
+            return None
+        try:
+            proc._mspt_timeout_count = 0
+        except (AttributeError, TypeError):
+            pass
+        return float(result)
+
     async def probe_tps(self, proc, timeout: float):
         """
         EN: Probe TPS, MSPT, and tick lag metrics from running Minecraft server process.
@@ -828,16 +910,27 @@ class MetricsProbe:
         """
         if self.tps_command is None:
             return None, None, None, TPS_NOT_SUPPORTED, ERR_NOT_SUPPORTED
-        result, err = await _capture_response(proc, self.tps_command, timeout, self._match_tps)
+        cmd = getattr(proc, "_resolved_tps_command", None) or self.tps_command
+        result, err = await _capture_response(proc, cmd, timeout, self._match_tps)
+        if result == "UNSUPPORTED" and self.fallback_tps_command and cmd != self.fallback_tps_command:
+            result, err = await _capture_response(proc, self.fallback_tps_command, timeout, self._match_tps)
+            if err is None and result not in (None, "UNSUPPORTED"):
+                try:
+                    proc._resolved_tps_command = self.fallback_tps_command
+                except (AttributeError, TypeError):
+                    pass
         if result == "UNSUPPORTED":
             return None, None, None, TPS_NOT_SUPPORTED, ERR_NOT_SUPPORTED
         if err is not None or result is None:
             status = TPS_TIMEOUT if err == ERR_TIMEOUT else TPS_ERROR
             return None, None, None, status, err or ERR_COMMAND_FAILED
         tps, mspt = result
+        if mspt is None and self.mspt_command is not None:
+            mspt = await self.probe_mspt(proc, timeout=min(timeout, 1.0))
         return tps, mspt, _tick_lag_from_mspt(mspt), TPS_MEASURED, None
 
     def _match_entity_total(self, line: str):
+        line = strip_console_formatting(line)
         if _RE_UNKNOWN_COMMAND.search(line):
             return "UNSUPPORTED"
         m = _RE_FORGE_ENTITY_TOTAL.search(line)
@@ -912,11 +1005,12 @@ class VanillaMetricsProbe(MetricsProbe):
 
 class PaperMetricsProbe(MetricsProbe):
     """
-    EN: Telemetry probe for Paper, Spigot, and Purpur servers parsing /tps command responses.
-    JA: /tps コマンド応答を解析して指標を取得する Paper、Spigot、および Purpur 向けプローブ。
+    EN: Telemetry probe for Paper, Spigot, Purpur, Folia, and Youer servers parsing `/tps` and `/mspt` responses.
+    JA: /tps と /mspt コマンド応答を解析して指標を取得する Paper、Spigot、Purpur、Folia、および Youer 向けプローブ。
     """
 
     tps_command = "tps"
+    mspt_command = "mspt"
 
 
 class ForgeMetricsProbe(MetricsProbe):
@@ -924,6 +1018,16 @@ class ForgeMetricsProbe(MetricsProbe):
 
     tps_command = "forge tps"
     entity_command = "forge entity list"
+
+
+class NeoForgeMetricsProbe(ForgeMetricsProbe):
+    """
+    EN: Telemetry probe for NeoForge servers querying `/neoforge tps` with fallback to `/forge tps`.
+    JA: `/neoforge tps` を優先し、非対応時は `/forge tps` へフォールバックする NeoForge 向けプローブ。
+    """
+
+    tps_command = "neoforge tps"
+    fallback_tps_command = "forge tps"
 
 
 class FabricMetricsProbe(MetricsProbe):
@@ -961,8 +1065,10 @@ _PROBE_BY_SERVER_TYPE = {
     "paper": PaperMetricsProbe,
     "spigot": PaperMetricsProbe,
     "purpur": PaperMetricsProbe,
+    "folia": PaperMetricsProbe,
+    "youer": PaperMetricsProbe,
     "forge": ForgeMetricsProbe,
-    "neoforge": ForgeMetricsProbe,
+    "neoforge": NeoForgeMetricsProbe,
     "fabric": FabricMetricsProbe,
     "bedrock": BedrockMetricsProbe,
     "velocity": ProxyMetricsProbe,

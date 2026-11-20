@@ -2636,3 +2636,46 @@ class SchedulerConfirmationOut(BaseModel):
     @field_serializer("requested_at", "expires_at", "decided_at")
     def _ser_sched_confirm_dt(self, value: Optional[datetime]) -> Optional[str]:
         return _ensure_utc_iso(value)
+
+
+class DashboardWidgetItem(BaseModel):
+    """
+    EN: Single widget visibility, width, and position entry in a user dashboard layout.
+    JA: ダッシュボードレイアウト内の 1 ウィジェット分の表示有無・幅設定を表すスキーマ。
+    """
+
+    id: str = Field(..., min_length=1, max_length=64)
+    enabled: bool = True
+    width: Literal["full", "half"] = "full"
+
+
+class DashboardLayoutUpdateRequest(BaseModel):
+    """
+    EN: Request payload updating user dashboard layout via explicit item order or named preset.
+    JA: ウィジェット配列またはプリセット名によりダッシュボード配置を更新するリクエスト。
+    """
+
+    items: Optional[List[DashboardWidgetItem]] = None
+    preset: Optional[str] = Field(default=None, max_length=32)
+
+
+class DashboardCatalogItemOut(BaseModel):
+    """
+    EN: Metadata describing a registered dashboard widget and its defaults.
+    JA: 利用可能なダッシュボードウィジェット定義の既定値メタデータ。
+    """
+
+    id: str
+    default_enabled: bool
+    default_width: Literal["full", "half"]
+
+
+class DashboardLayoutOut(BaseModel):
+    """
+    EN: User dashboard layout configuration alongside catalog and preset metadata.
+    JA: ユーザーの現在配置とカタログ・プリセット一覧を含むレスポンス。
+    """
+
+    items: List[DashboardWidgetItem]
+    catalog: List[DashboardCatalogItemOut]
+    presets: List[str]

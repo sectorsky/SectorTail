@@ -182,6 +182,13 @@ class MetricsCollector:
         from models import MinecraftServer
         from sqlalchemy import select
 
+        from services.host_telemetry_buffer import record_host_sample
+
+        try:
+            await record_host_sample()
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Host telemetry sampling failed: %s", exc)
+
         # 収集パラメータを毎周回 DB 設定から読む (再起動不要)。
         max_concurrency = max(1, await get_app_setting_int("metrics_max_concurrency", DEFAULT_MAX_CONCURRENCY))
         sample_timeout = max(

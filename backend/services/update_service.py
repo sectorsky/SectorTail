@@ -209,6 +209,26 @@ def invalidate_update_cache() -> None:
     _check_cache_monotonic = 0.0
 
 
+def get_cached_update_summary() -> Optional[dict[str, Any]]:
+    """
+    EN: Return cached system update availability summary without issuing outbound network requests.
+    JA: 外部通信を伴わずにメモリ内の更新確認キャッシュから最新バージョン概要を返す。
+    """
+    if _check_cache is None:
+        return None
+    current_version = get_current_version()
+    release_published = bool(_check_cache.get("release_published"))
+    latest_version = str(_check_cache.get("latest_version") or current_version)
+    has_update = is_newer_version(latest_version, current_version) if release_published else False
+    return {
+        "has_update": has_update,
+        "current_version": current_version,
+        "latest_version": latest_version if release_published else current_version,
+        "release_url": _check_cache.get("html_url") or "",
+        "checked_at": _check_cache.get("checked_at") or "",
+    }
+
+
 def get_update_job_status() -> dict[str, Any]:
     """
     EN: Return status snapshot of active or most recent system update/rollback execution job.

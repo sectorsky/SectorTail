@@ -39,6 +39,7 @@ from routers import (  # noqa: E402
     auth,
     backup,
     console,
+    dashboard,
     delegation,
     discord_bot,
     discord_credentials,
@@ -438,6 +439,7 @@ app.include_router(alerts.router, prefix="/api/alerts", tags=["alerts"])
 app.include_router(audit.router, prefix="/api/audit", tags=["audit"])
 app.include_router(admin_logs_router, prefix="/api/admin/logs", tags=["admin-logs"])
 app.include_router(transfer.router, prefix="/api/transfer", tags=["transfer"])
+app.include_router(dashboard.router, prefix="/api/dashboard", tags=["dashboard"])
 app.include_router(notifications.router, prefix="/api/notifications", tags=["notifications"])
 app.include_router(settings_router, prefix="/api/settings", tags=["settings"])
 app.include_router(system_router, prefix="/api/system", tags=["system"])

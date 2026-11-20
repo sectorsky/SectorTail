@@ -1,0 +1,296 @@
+'use client'
+
+/**
+ * EN: Custom hook managing dashboard overview polling, per-user layout editing, and inline cockpit actions.
+ * JA: ダッシュボード概要の定期取得、ユーザー別レイアウト編集、およびインライン運用操作を統括するカスタムフック。
+ */
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import toast from 'react-hot-toast'
+import { dashboardApi, isBackgroundNetworkError, isDocumentHidden, schedulerApi, serverApi } from '@/lib/api'
+import {
+  buildPresetDraftLayout,
+  moveEnabledWidget,
+  reorderEnabledWidgets,
+} from '@/lib/dashboardLayoutUtils'
+import { extractErrorMessage } from '@/lib/utils'
+import {
+  DashboardCatalogItem,
+  DashboardLayoutItem,
+  DashboardOverview,
+  DashboardPresetId,
+  DashboardWidgetId,
+} from '@/types'
+
+interface UseDashboardOptions {
+  t: (key: string, params?: Record<string, string | number>) => string
+}
+
+/**
+ * EN: Manage dashboard layout persistence, responsive widget ordering, polling, and quick operations.
+ * JA: ダッシュボード配置の保存・編集制御・自動更新およびクイック操作の実行状態を提供するフック。
+ */
+export function useDashboard({ t }: UseDashboardOptions) {
+  const [layout, setLayout] = useState<DashboardLayoutItem[]>([])
+  const [catalog, setCatalog] = useState<DashboardCatalogItem[]>([])
+  const [presets, setPresets] = useState<DashboardPresetId[]>(['cockpit', 'monitoring', 'minimal', 'all'])
+  const [overview, setOverview] = useState<DashboardOverview | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [refreshing, setRefreshing] = useState(false)
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<number | null>(null)
+
+  const [isEditing, setIsEditing] = useState(false)
+  const [draftLayout, setDraftLayout] = useState<DashboardLayoutItem[]>([])
+  const [savingLayout, setSavingLayout] = useState(false)
+  const [draggedWidgetId, setDraggedWidgetId] = useState<DashboardWidgetId | null>(null)
+  const [dragOverWidgetId, setDragOverWidgetId] = useState<DashboardWidgetId | null>(null)
+  const [busyServerIds, setBusyServerIds] = useState<Record<string, boolean>>({})
+  const [busyConfirmIds, setBusyConfirmIds] = useState<Record<string, boolean>>({})
+
+  const tRef = useRef(t)
+  useEffect(() => {
+    tRef.current = t
+  }, [t])
+
+  const isEditingRef = useRef(isEditing)
+  useEffect(() => {
+    isEditingRef.current = isEditing
+  }, [isEditing])
+
+  const activeLayout = isEditing ? draftLayout : layout
+  const enabledWidgets = useMemo(() => activeLayout.filter((item) => item.enabled), [activeLayout])
+  const hiddenWidgets = useMemo(() => activeLayout.filter((item) => !item.enabled), [activeLayout])
+
+  const enabledIdsRef = useRef<DashboardWidgetId[]>([])
+  useEffect(() => {
+    enabledIdsRef.current = layout.filter((item) => item.enabled).map((item) => item.id)
+  }, [layout])
+
+  const reqSeqRef = useRef(0)
+
+  const loadOverview = useCallback(async (widgetIds?: DashboardWidgetId[], silent = false) => {
+    // EN: Pause background auto-polling while tab is hidden or edit mode is active to avoid disrupting draft edits.
+    // JA: バックグラウンドタブ表示中および編集モード中の自動更新を停止し、編集中レイアウトの上書きを防ぐ。
+    if (silent && (isDocumentHidden() || isEditingRef.current)) return
+    const targetIds = widgetIds ?? enabledIdsRef.current
+    const seq = ++reqSeqRef.current
+    if (!silent) setRefreshing(true)
+    try {
+      const res = await dashboardApi.overview(targetIds)
+      if (seq === reqSeqRef.current) {
+        setOverview(res.data)
+        setLastUpdatedAt(Date.now())
+      }
+    } catch (e: any) {
+      if (!isBackgroundNetworkError(e) && !silent) {
+        toast.error(extractErrorMessage(e, tRef.current('dashboard.load_error'), tRef.current))
+      }
+    } finally {
+      if (seq === reqSeqRef.current) {
+        setRefreshing(false)
+        setLoading(false)
+      }
+    }
+  }, [])
+
+  useEffect(() => {
+    let active = true
+    const init = async () => {
+      try {
+        const res = await dashboardApi.getLayout()
+        if (!active) return
+        setLayout(res.data.items)
+        setCatalog(res.data.catalog)
+        setPresets(res.data.presets)
+        const initialIds = res.data.items.filter((i) => i.enabled).map((i) => i.id)
+        enabledIdsRef.current = initialIds
+        await loadOverview(initialIds, false)
+      } catch (e: any) {
+        if (active && !isBackgroundNetworkError(e)) {
+          toast.error(extractErrorMessage(e, tRef.current('dashboard.load_error'), tRef.current))
+        }
+        if (active) setLoading(false)
+      }
+    }
+    void init()
+
+    let timer = setInterval(() => {
+      void loadOverview(enabledIdsRef.current, true)
+    }, 10000)
+
+    const onVisibilityChange = () => {
+      if (!isDocumentHidden()) {
+        clearInterval(timer)
+        void loadOverview(enabledIdsRef.current, true)
+        timer = setInterval(() => {
+          void loadOverview(enabledIdsRef.current, true)
+        }, 10000)
+      }
+    }
+    document.addEventListener('visibilitychange', onVisibilityChange)
+
+    return () => {
+      active = false
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+    }
+  }, [loadOverview])
+
+  const startEditing = useCallback(() => {
+    setDraftLayout(layout.map((item) => ({ ...item })))
+    setDraggedWidgetId(null)
+    setDragOverWidgetId(null)
+    setIsEditing(true)
+  }, [layout])
+
+  const cancelEditing = useCallback(() => {
+    if (savingLayout) return
+    setIsEditing(false)
+    setDraftLayout([])
+    setDraggedWidgetId(null)
+    setDragOverWidgetId(null)
+  }, [savingLayout])
+
+  const toggleWidget = useCallback((id: DashboardWidgetId) => {
+    setDraftLayout((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, enabled: !item.enabled } : item)),
+    )
+  }, [])
+
+  const toggleWidth = useCallback((id: DashboardWidgetId) => {
+    setDraftLayout((prev) =>
+      prev.map((item) =>
+        item.id === id ? { ...item, width: item.width === 'full' ? 'half' : 'full' } : item,
+      ),
+    )
+  }, [])
+
+  const moveWidget = useCallback((id: DashboardWidgetId, delta: -1 | 1) => {
+    setDraftLayout((prev) => moveEnabledWidget(prev, id, delta))
+  }, [])
+
+  const handleDragStart = useCallback((id: DashboardWidgetId) => setDraggedWidgetId(id), [])
+
+  const handleDragOver = useCallback(
+    (targetId: DashboardWidgetId) => {
+      if (!draggedWidgetId || draggedWidgetId === targetId) return
+      setDragOverWidgetId(targetId)
+    },
+    [draggedWidgetId],
+  )
+
+  const handleDrop = useCallback(
+    (targetId: DashboardWidgetId) => {
+      if (draggedWidgetId && draggedWidgetId !== targetId) {
+        setDraftLayout((prev) => reorderEnabledWidgets(prev, draggedWidgetId, targetId))
+      }
+      setDraggedWidgetId(null)
+      setDragOverWidgetId(null)
+    },
+    [draggedWidgetId],
+  )
+
+  const handleDragEnd = useCallback(() => {
+    setDraggedWidgetId(null)
+    setDragOverWidgetId(null)
+  }, [])
+
+  const applyPresetDraft = useCallback(
+    (presetId: DashboardPresetId) => {
+      setDraftLayout(buildPresetDraftLayout(presetId, catalog))
+    },
+    [catalog],
+  )
+
+  const saveLayout = useCallback(async () => {
+    if (savingLayout || !isEditing) return
+    setSavingLayout(true)
+    try {
+      const res = await dashboardApi.saveLayout({ items: draftLayout })
+      setLayout(res.data.items)
+      setCatalog(res.data.catalog)
+      setPresets(res.data.presets)
+      const nextIds = res.data.items.filter((i) => i.enabled).map((i) => i.id)
+      enabledIdsRef.current = nextIds
+      setIsEditing(false)
+      setDraftLayout([])
+      toast.success(t('dashboard.layout_saved'))
+      await loadOverview(nextIds, false)
+    } catch (e: any) {
+      toast.error(extractErrorMessage(e, t('dashboard.layout_save_failed'), t))
+    } finally {
+      setSavingLayout(false)
+    }
+  }, [draftLayout, isEditing, loadOverview, savingLayout, t])
+
+  const runServerPowerAction = useCallback(
+    async (serverId: string, action: 'start' | 'stop' | 'restart') => {
+      if (busyServerIds[serverId]) return
+      setBusyServerIds((prev) => ({ ...prev, [serverId]: true }))
+      try {
+        await serverApi[action](serverId)
+        toast.success(t('dashboard.action_success'))
+        await loadOverview(enabledIdsRef.current, false)
+      } catch (e: any) {
+        toast.error(extractErrorMessage(e, t('dashboard.action_failed'), t))
+      } finally {
+        setBusyServerIds((prev) => ({ ...prev, [serverId]: false }))
+      }
+    },
+    [busyServerIds, loadOverview, t],
+  )
+
+  const decideSchedulerConfirmation = useCallback(
+    async (confirmationId: string, decision: 'approve' | 'reject') => {
+      if (busyConfirmIds[confirmationId]) return
+      setBusyConfirmIds((prev) => ({ ...prev, [confirmationId]: true }))
+      try {
+        if (decision === 'approve') {
+          await schedulerApi.approveConfirmation(confirmationId)
+          toast.success(t('dashboard.triage_confirm_approved'))
+        } else {
+          await schedulerApi.rejectConfirmation(confirmationId)
+          toast.success(t('dashboard.triage_confirm_rejected'))
+        }
+        await loadOverview(enabledIdsRef.current, false)
+      } catch (e: any) {
+        toast.error(extractErrorMessage(e, t('dashboard.action_failed'), t))
+      } finally {
+        setBusyConfirmIds((prev) => ({ ...prev, [confirmationId]: false }))
+      }
+    },
+    [busyConfirmIds, loadOverview, t],
+  )
+
+  return {
+    layout,
+    presets,
+    overview,
+    loading,
+    refreshing,
+    lastUpdatedAt,
+    isEditing,
+    enabledWidgets,
+    hiddenWidgets,
+    savingLayout,
+    draggedWidgetId,
+    dragOverWidgetId,
+    busyServerIds,
+    busyConfirmIds,
+    refresh: () => void loadOverview(enabledIdsRef.current, false),
+    startEditing,
+    cancelEditing,
+    saveLayout,
+    toggleWidget,
+    toggleWidth,
+    movePrev: (id: DashboardWidgetId) => moveWidget(id, -1),
+    moveNext: (id: DashboardWidgetId) => moveWidget(id, 1),
+    handleDragStart,
+    handleDragOver,
+    handleDrop,
+    handleDragEnd,
+    applyPresetDraft,
+    runServerPowerAction,
+    decideSchedulerConfirmation,
+  }
+}

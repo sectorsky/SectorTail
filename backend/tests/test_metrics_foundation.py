@@ -34,6 +34,7 @@ from services.metrics_probe import (  # noqa: E402
     BedrockMetricsProbe,
     FabricMetricsProbe,
     ForgeMetricsProbe,
+    NeoForgeMetricsProbe,
     PaperMetricsProbe,
     VanillaMetricsProbe,
     get_probe_for_server,
@@ -269,3 +270,134 @@ def test_metric_out_serializes_utc_iso_and_nullable_fields():
     assert payload["tps"] is None
     assert payload["collection_status"] == "partial"
     assert payload["tps_status"] == "not_supported"
+
+
+class _CommandProc:
+    """
+    EN: Command-aware fake server process dispatching distinct log lines per console command.
+    JA: 受信コマンドごとに指定したログ行を出力するコマンド応答型モックプロセス。
+    """
+
+    def __init__(self, responses: dict[str, list[str]]):
+        self.log_buffer: list[str] = []
+        self.sent_commands: list[str] = []
+        self._responses = responses
+
+    async def send_command(self, command: str) -> bool:
+        self.sent_commands.append(command)
+        self.log_buffer.extend(self._responses.get(command, []))
+        return True
+
+
+def test_paper_tps_parsed_with_ansi_and_section_colors():
+    """
+    EN: Parse Paper TPS lines containing 24-bit ANSI TrueColor sequences and Minecraft section color codes.
+    JA: 24bit ANSI カラーコードおよび Minecraft セクション装飾（§）を含む Paper TPS 行が正しく抽出されることを検証する。
+    """
+    ansi_proc = _FakeProc(
+        [
+            "[08:26:02 INFO]: \x1b[38;2;255;170;0mTPS from last 1m, 5m, 15m: "
+            "\x1b[0m\x1b[38;2;85;255;85m20.0\x1b[0m, "
+            "\x1b[38;2;85;255;85m20.0\x1b[0m, \x1b[38;2;85;255;85m20.0\x1b[0m"
+        ]
+    )
+    tps, mspt, lag, status, err = _run(PaperMetricsProbe().probe_tps(ansi_proc, timeout=0.3))
+    assert status == TPS_MEASURED and err is None
+    assert tps == pytest.approx(20.0)
+    assert mspt is None and lag is None
+
+    section_proc = _FakeProc(["[08:26:02 INFO]: §6TPS from last 1m, 5m, 15m: §a19.75§r, §a20.0§r, §a20.0§r"])
+    tps2, _, _, status2, err2 = _run(PaperMetricsProbe().probe_tps(section_proc, timeout=0.3))
+    assert status2 == TPS_MEASURED and err2 is None
+    assert tps2 == pytest.approx(19.75)
+
+
+def test_paper_tps_and_mspt_parsed_with_ansi_colors():
+    """
+    EN: Collect both TPS and MSPT (plus tick lag over 50ms) from ANSI-colored `/tps` and `/mspt` outputs.
+    JA: ANSI 装飾付き `/tps` および `/mspt` 応答から TPS・MSPT・Tick 遅延（50ms 超過分）が両方取得できることを検証する。
+    """
+    proc = _CommandProc(
+        {
+            "tps": [
+                "[08:26:02 INFO]: \x1b[38;2;255;170;0mTPS from last 1m, 5m, 15m: \x1b[0m\x1b[38;2;85;255;85m20.0\x1b[0m"
+            ],
+            "mspt": [
+                "[08:26:02 INFO]: \x1b[38;2;255;170;0mServer tick times (avg/min/max) from last 5s, 1m, 5m:\x1b[0m",
+                "[08:26:02 INFO]: \x1b[38;2;85;255;255m◴ \x1b[38;2;85;255;85m1.2/0.8/2.5, 1.1/0.7/3.1, 1.0/0.6/4.2\x1b[0m",
+            ],
+        }
+    )
+    tps, mspt, lag, status, err = _run(PaperMetricsProbe().probe_tps(proc, timeout=0.5))
+    assert status == TPS_MEASURED and err is None
+    assert tps == pytest.approx(20.0)
+    assert mspt == pytest.approx(1.2)
+    assert lag == pytest.approx(0.0)
+
+    slow_proc = _CommandProc(
+        {
+            "tps": ["[08:27:00 INFO]: TPS from last 1m, 5m, 15m: 16.0, 18.0, 19.0"],
+            "mspt": [
+                "[08:27:00 INFO]: Server tick times (avg/min/max) from last 5s, 1m, 5m:",
+                "[08:27:00 INFO]: ◴ 62.5/48.0/90.0, 55.0/45.0/80.0, 51.2/40.0/70.0",
+            ],
+        }
+    )
+    tps_s, mspt_s, lag_s, status_s, _ = _run(PaperMetricsProbe().probe_tps(slow_proc, timeout=0.5))
+    assert status_s == TPS_MEASURED
+    assert tps_s == pytest.approx(16.0)
+    assert mspt_s == pytest.approx(62.5)
+    assert lag_s == pytest.approx(12.5)
+
+
+def test_paper_mspt_unsupported_is_cached_per_process():
+    """
+    EN: Cache unsupported `/mspt` per server process so subsequent TPS polls skip redundant commands.
+    JA: `/mspt` 非対応サーバーでは初回で非対応を記憶し、2 回目以降の TPS 収集で再送信しないことを検証する。
+    """
+    proc = _CommandProc(
+        {
+            "tps": ["[08:30:00 INFO]: TPS from last 1m, 5m, 15m: 20.0, 20.0, 20.0"],
+            "mspt": ['[08:30:00 INFO]: Unknown command. Type "/help" for help.'],
+        }
+    )
+    tps1, mspt1, lag1, status1, _ = _run(PaperMetricsProbe().probe_tps(proc, timeout=0.5))
+    assert status1 == TPS_MEASURED and tps1 == pytest.approx(20.0)
+    assert mspt1 is None and lag1 is None
+    assert proc.sent_commands == ["tps", "mspt"]
+
+    tps2, mspt2, lag2, status2, _ = _run(PaperMetricsProbe().probe_tps(proc, timeout=0.5))
+    assert status2 == TPS_MEASURED and tps2 == pytest.approx(20.0)
+    assert mspt2 is None and lag2 is None
+    assert proc.sent_commands == ["tps", "mspt", "tps"]
+
+
+def test_folia_youer_and_neoforge_probe_selection_and_fallback():
+    """
+    EN: Support Folia/Youer via PaperMetricsProbe and NeoForge fallback from `/neoforge tps` to `/forge tps`.
+    JA: Folia/Youer の PaperMetricsProbe 対応および NeoForge の `/neoforge tps` から `/forge tps` へのフォールバックを検証する。
+    """
+    assert isinstance(get_probe_for_server("folia"), PaperMetricsProbe)
+    assert isinstance(get_probe_for_server("youer"), PaperMetricsProbe)
+    neo_probe = get_probe_for_server("neoforge")
+    assert isinstance(neo_probe, NeoForgeMetricsProbe)
+    assert isinstance(neo_probe, ForgeMetricsProbe)
+
+    proc = _CommandProc(
+        {
+            "neoforge tps": ["[08:31:00 INFO]: Unknown or incomplete command, see below for error"],
+            "forge tps": ["[08:31:00 INFO]: Overall: Mean tick time: 18.4 ms. Mean TPS: 20.0"],
+        }
+    )
+    tps1, mspt1, lag1, status1, err1 = _run(neo_probe.probe_tps(proc, timeout=0.5))
+    assert status1 == TPS_MEASURED and err1 is None
+    assert tps1 == pytest.approx(20.0)
+    assert mspt1 == pytest.approx(18.4)
+    assert lag1 == pytest.approx(0.0)
+    assert proc.sent_commands == ["neoforge tps", "forge tps"]
+
+    # EN: Subsequent polls use the cached fallback command directly.
+    # JA: 2 回目以降はキャッシュされたフォールバックコマンドを直接送信する。
+    tps2, mspt2, _, status2, _ = _run(neo_probe.probe_tps(proc, timeout=0.5))
+    assert status2 == TPS_MEASURED and tps2 == pytest.approx(20.0) and mspt2 == pytest.approx(18.4)
+    assert proc.sent_commands == ["neoforge tps", "forge tps", "forge tps"]
