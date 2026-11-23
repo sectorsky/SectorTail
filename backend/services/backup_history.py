@@ -91,6 +91,9 @@ def _profile_destination_sources(
     file_name: str,
     fmt: str,
     remote_artifacts_raw: str | None = None,
+    *,
+    is_encrypted: bool = False,
+    local_path: str = "",
 ) -> list[dict[str, Any]]:
     """
     EN: Resolve remote external storage destinations configured on backup profile.
@@ -104,6 +107,8 @@ def _profile_destination_sources(
     archive_filename = file_name
     if fmt and not archive_filename.endswith(f".{fmt}"):
         archive_filename = f"{file_name}.{fmt}"
+    if (is_encrypted or local_path.lower().endswith(".enc")) and archive_filename and not archive_filename.lower().endswith(".enc"):
+        archive_filename = f"{archive_filename}.enc"
     for t in targets:
         if not isinstance(t, dict):
             continue
@@ -114,15 +119,16 @@ def _profile_destination_sources(
             continue
         tid = str(t.get("id") or "")
         art = artifacts.get(tid) or {}
+        effective_filename = str(art.get("remote_filename") or "") or archive_filename
         recorded_file_id = str(art.get("file_id") or "")
         remote_root = t.get("remote_path", "") or t.get("root_path_or_id", "")
         if storage_type in {"google_drive", "onedrive"}:
             remote_path = recorded_file_id or _join_remote(
                 remote_root or ("root" if storage_type == "google_drive" else ""),
-                archive_filename,
+                effective_filename,
             )
         else:
-            remote_path = _join_remote(remote_root, archive_filename)
+            remote_path = _join_remote(remote_root, effective_filename)
         src_entry: dict[str, Any] = {
             "kind": "destination",
             "label": t.get("name") or storage_type,
@@ -130,7 +136,7 @@ def _profile_destination_sources(
             "destination_id": tid,
             "destination_name": t.get("name") or storage_type,
             "remote_root": remote_root,
-            "remote_filename": archive_filename,
+            "remote_filename": effective_filename,
             "remote_path": remote_path,
             "available": None,
             "unavailable_reason": None,
@@ -156,6 +162,8 @@ def _build_entry(item: Any, profile_targets_raw: str | None) -> dict[str, Any]:
     """
     from services.backup_runtime import is_fernet_encrypted_file
 
+    local_path = getattr(item, "path", "") or ""
+    encrypted = bool(getattr(item, "is_encrypted", False) or is_fernet_encrypted_file(local_path))
     sources: list[dict[str, Any]] = []
     local_src = _local_source(item)
     if local_src:
@@ -166,10 +174,10 @@ def _build_entry(item: Any, profile_targets_raw: str | None) -> dict[str, Any]:
             item.name or "",
             item.format or "",
             getattr(item, "remote_artifacts_json", None),
+            is_encrypted=encrypted,
+            local_path=local_path,
         )
     )
-    local_path = getattr(item, "path", "") or ""
-    encrypted = bool(getattr(item, "is_encrypted", False) or is_fernet_encrypted_file(local_path))
     return {
         "id": item.id,
         "name": item.name,
@@ -271,9 +279,12 @@ async def refresh_source_existence(
         return {"available": False, "unavailable_reason": "missing", "size_bytes": None}
 
     storage_type = target.get("storage_type")
-    archive_filename = backup_name or ""
-    if backup_format and archive_filename and not archive_filename.endswith(f".{backup_format}"):
-        archive_filename = f"{archive_filename}.{backup_format}"
+    archive_filename = str((source or {}).get("remote_filename") or "") or (backup_name or "")
+    if archive_filename == (backup_name or ""):
+        if backup_format and archive_filename and not archive_filename.endswith(f".{backup_format}"):
+            archive_filename = f"{archive_filename}.{backup_format}"
+        if backup_local_path and backup_local_path.lower().endswith(".enc") and not archive_filename.lower().endswith(".enc"):
+            archive_filename = f"{archive_filename}.enc"
     remote_root = target.get("remote_path", "") or target.get("root_path_or_id", "")
     remote_path = (
         source.get("remote_path")

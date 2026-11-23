@@ -42,6 +42,7 @@ from services import (
     player_presence,
 )
 from services.app_settings_helper import get_app_setting, get_app_setting_int
+from services.metrics_aggregation import AGGREGATABLE_FIELDS, resolve_tz
 from services.metrics_permissions import filter_metrics_comparable, filter_metrics_readable
 from services.metrics_probe import edition_capabilities
 from services.server_order_service import server_order_clauses
@@ -442,8 +443,9 @@ async def get_metrics_summary(
     # データ品質は collection_status ごとの件数を SQL の GROUP BY で集計する。
     quality = await _aggregate_data_quality(db, server_id, since, until, truncated)
 
-    # EN: Uptime, p95, and latest require ordered series rows, so evaluate in Python only within the row cap.
-    # JA: 稼働率・p95・最新値は時系列順の行計算が必要なためサンプル上限内の期間に限定して全行取得で算出し、超過時は未算出とする。
+    # EN: Uptime, p95, and latest use exact ordered samples within SUMMARY_MAX_SAMPLES;
+    #     beyond that threshold, populate latest via limited tail query and uptime via SQL GROUP BY.
+    # JA: サンプル上限以内では全行取得で p95/latest/稼働率を厳密算出し、超過時も末尾取得で latest と SQL GROUP BY 稼働率を算出する。
     samples: list = []
     uptime: dict
     if total_count <= SUMMARY_MAX_SAMPLES:
@@ -454,14 +456,50 @@ async def get_metrics_summary(
             aggregates[f]["p95"] = f_agg["p95"]
             aggregates[f]["latest"] = f_agg["latest"]
     else:
+        tail_stmt = (
+            select(ServerMetric)
+            .where(ServerMetric.server_id == server_id)
+            .where(ServerMetric.sampled_at >= since)
+            .where(ServerMetric.sampled_at <= until)
+            .order_by(ServerMetric.sampled_at.desc())
+            .limit(50)
+        )
+        tail_rows = list((await db.execute(tail_stmt)).scalars().all())
+        tail_rows.reverse()
+        for f in metrics_analysis.AGGREGATED_FIELDS:
+            f_agg = metrics_analysis.aggregate_field(tail_rows, f)
+            aggregates[f]["latest"] = f_agg["latest"]
+
+        state_stmt = (
+            select(ServerMetric.server_state, ServerMetric.collection_status, func.count(ServerMetric.id))
+            .where(ServerMetric.server_id == server_id)
+            .where(ServerMetric.sampled_at >= since)
+            .where(ServerMetric.sampled_at <= until)
+            .group_by(ServerMetric.server_state, ServerMetric.collection_status)
+        )
+        state_rows = (await db.execute(state_stmt)).all()
+        buckets = {"running": 0.0, "stopped": 0.0, "error": 0.0, "unreachable": 0.0}
+        step = max(1.0, float(interval))
+        for s_state, c_status, cnt in state_rows:
+            bucket_name = metrics_analysis.classify_state(s_state, c_status)
+            buckets[bucket_name] += float(cnt or 0) * step
+        window_secs = max(0.0, (until - since).total_seconds())
+        observed = buckets["running"] + buckets["stopped"] + buckets["error"] + buckets["unreachable"]
+        if observed > window_secs > 0:
+            scale = window_secs / observed
+            for k in buckets:
+                buckets[k] *= scale
+            observed = window_secs
+        unobserved = max(0.0, window_secs - observed)
+        avail = round(buckets["running"] / observed * 100.0, 2) if observed > 0 else None
         uptime = {
-            "running_seconds": 0.0,
-            "stopped_seconds": 0.0,
-            "error_seconds": 0.0,
-            "unreachable_seconds": 0.0,
-            "unobserved_seconds": 0.0,
-            "availability_percent": None,
-            "unavailable_reason": "insufficient_data",
+            "running_seconds": round(buckets["running"], 1),
+            "stopped_seconds": round(buckets["stopped"], 1),
+            "error_seconds": round(buckets["error"], 1),
+            "unreachable_seconds": round(buckets["unreachable"], 1),
+            "unobserved_seconds": round(unobserved, 1),
+            "availability_percent": avail,
+            "unavailable_reason": None if observed > 0 else "no_samples",
         }
 
     return MetricsSummaryOut(
@@ -725,8 +763,92 @@ async def compare_metrics(
     )
 
 
+async def _aggregate_heatmap_tz(
+    db: AsyncSession,
+    server_id: str,
+    since: datetime,
+    until: datetime,
+    field: str,
+    tzinfo,
+    tz_label: str,
+) -> dict:
+    """
+    EN: Aggregate day-of-week by hour heatmap buckets in a target IANA timezone via streaming samples.
+    JA: 指定された IANA タイムゾーンでサンプル時刻を変換し、曜日×時間ヒートマップをストリーミング集計する。
+    """
+    if field not in metrics_heatmap.HEATMAP_FIELDS:
+        field = "player_count"
+    col = getattr(ServerMetric, field)
+    stmt = (
+        select(ServerMetric.sampled_at, col)
+        .where(ServerMetric.server_id == server_id)
+        .where(ServerMetric.sampled_at >= since)
+        .where(ServerMetric.sampled_at <= until)
+        .execution_options(yield_per=10000)
+    )
+    buckets: dict[tuple[int, int], list[float]] = {}
+    total = 0
+    measured = 0
+    stream_res = await db.stream(stmt)
+    async for sampled_at, raw_val in stream_res:
+        total += 1
+        if raw_val is None or sampled_at is None:
+            continue
+        measured += 1
+        dt_utc = sampled_at.replace(tzinfo=timezone.utc) if sampled_at.tzinfo is None else sampled_at.astimezone(timezone.utc)
+        local_dt = dt_utc.astimezone(tzinfo)
+        key = (local_dt.weekday(), local_dt.hour)
+        val = float(raw_val)
+        acc = buckets.get(key)
+        if acc is None:
+            buckets[key] = [val, val, val, 1.0]
+        else:
+            acc[0] += val
+            if val > acc[1]:
+                acc[1] = val
+            if val < acc[2]:
+                acc[2] = val
+            acc[3] += 1.0
+
+    cells: list = []
+    max_value = None
+    for (weekday, hour), (total_v, max_v, min_v, cnt_v) in sorted(buckets.items()):
+        cnt = int(cnt_v)
+        avg = round(total_v / cnt, 2)
+        cells.append(
+            {
+                "weekday": weekday,
+                "hour": hour,
+                "avg": avg,
+                "max": round(max_v, 2),
+                "min": round(min_v, 2),
+                "count": cnt,
+            }
+        )
+        if max_value is None or avg > max_value:
+            max_value = avg
+
+    unit = {
+        "player_count": "count",
+        "cpu_percent": "percent",
+        "tps": "tps",
+        "mspt": "ms",
+        "tick_lag_ms": "ms",
+    }[field]
+
+    return {
+        "field": field,
+        "unit": unit,
+        "timezone_basis": tz_label,
+        "cells": cells,
+        "max_value": max_value,
+        "measured_count": measured,
+        "missing_count": max(0, total - measured),
+    }
+
+
 # ──────────────────────────────────────────────────────────────
-# 曜日×時間ヒートマップ (UTC バケット)
+# 曜日×時間ヒートマップ (UTC バケット / IANA TZ 対応)
 # ──────────────────────────────────────────────────────────────
 @router.get("/{server_id}/heatmap", response_model=HeatmapOut)
 async def get_metrics_heatmap(
@@ -736,15 +858,20 @@ async def get_metrics_heatmap(
     hours: Annotated[Optional[int], Query()] = None,
     start: Annotated[Optional[datetime], Query()] = None,
     end: Annotated[Optional[datetime], Query()] = None,
+    tz: Annotated[Optional[str], Query()] = None,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.metrics.read"))],
 ):
     validate_summary_query(hours, start, end)
     since, until = _resolve_range(hours, start, end)
     validate_custom_range(since, until)
-    # EN: Aggregate weekday-by-hour heatmap buckets in SQL via portable extract('dow')/extract('hour') expressions.
-    # JA: SQLite/PostgreSQL 等へ自動変換される SQLAlchemy extract() 集約で曜日×時間ヒートマップを DB 側計算する。
-    data = await _aggregate_heatmap_sql(db, server_id, since, until, metric)
+    tzinfo, tz_label = resolve_tz(tz)
+    if tz_label == "UTC" or tzinfo == timezone.utc:
+        # EN: Aggregate weekday-by-hour heatmap buckets in SQL via portable extract('dow')/extract('hour') expressions.
+        # JA: SQLite/PostgreSQL 等へ自動変換される SQLAlchemy extract() 集約で曜日×時間ヒートマップを DB 側計算する。
+        data = await _aggregate_heatmap_sql(db, server_id, since, until, metric)
+    else:
+        data = await _aggregate_heatmap_tz(db, server_id, since, until, metric, tzinfo, tz_label)
     return HeatmapOut(
         server_id=server_id,
         field=data["field"],
@@ -1112,9 +1239,11 @@ async def get_server_anomalies(
     *,
     server_id: str,
     metric: Annotated[str, Query()] = "cpu_percent",
-    hours: Annotated[int, Query(ge=1, le=720)] = 24,
+    hours: Annotated[Optional[int], Query(ge=1, le=8784)] = 24,
+    start: Annotated[Optional[datetime], Query()] = None,
+    end: Annotated[Optional[datetime], Query()] = None,
     sensitivity: Annotated[str, Query()] = "medium",
-    k: Annotated[float, Query(ge=1.0, le=5.0)] = 2.0,
+    k: Annotated[Optional[float], Query(ge=1.0, le=5.0)] = None,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.metrics.read"))],
 ):
@@ -1122,38 +1251,45 @@ async def get_server_anomalies(
     EN: Detect statistical metric anomalies and Bollinger bands using moving average and standard deviation.
     JA: 移動平均および標準偏差を用いて統計的メトリクス異常値とボリンジャーバンドを算出する。
     """
+    if metric not in AGGREGATABLE_FIELDS:
+        raise HTTPException(status_code=422, detail=f"i18n:metrics.invalid_compare_metric?value={metric}")
     srv = (await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))).scalars().first()
     if not srv:
         raise HTTPException(404, detail="i18n:server.not_found")
 
-    now = datetime.now(timezone.utc)
-    since = now - timedelta(hours=hours)
+    since, until = _resolve_range(hours, start, end)
+    validate_custom_range(since, until)
 
     stmt = (
         select(ServerMetric)
         .where(ServerMetric.server_id == server_id)
         .where(ServerMetric.sampled_at >= since)
+        .where(ServerMetric.sampled_at <= until)
         .order_by(ServerMetric.sampled_at.asc())
         .limit(SUMMARY_MAX_SAMPLES)
     )
     rows = list((await db.execute(stmt)).scalars().all())
 
     sigma_th = metrics_anomaly.SENSITIVITY_SIGMA_MAP.get(sensitivity, 3.0)
-    band_points = metrics_anomaly.compute_bollinger_bands(rows, metric, window_size=15, k=k)
+    k_eff = float(k) if k is not None else float(sigma_th)
+    band_points = metrics_anomaly.compute_bollinger_bands(rows, metric, window_size=15, k=k_eff)
 
     # 異常イベントの抽出
     anomalies: List[AnomalyEventOut] = []
+    eps = metrics_anomaly.EPSILON_STD.get(metric, 0.1)
     for bp in band_points:
         if bp.get("is_anomaly") and bp.get("value") is not None:
             val = float(bp["value"])
             sma = float(bp["sma"]) if bp.get("sma") is not None else val
+            eff_std = float(bp["eff_std"]) if bp.get("eff_std") else eps
             diff = val - sma
             anomalies.append(
                 AnomalyEventOut(
                     epoch=bp["epoch"],
+                    epoch_ms=bp.get("epoch_ms"),
                     type="anomaly_zscore",
                     value=val,
-                    z_score=round(diff / max(1.0, abs(sma) * 0.1), 2),
+                    z_score=round(diff / max(eps, eff_std), 2),
                     deviation_str=f"{'+' if diff >= 0 else ''}{round(diff, 1)}",
                     reason="band_outlier",
                 )
@@ -1163,7 +1299,7 @@ async def get_server_anomalies(
         server_id=server_id,
         metric=metric,
         sensitivity=sensitivity,
-        sigma_threshold=sigma_th,
+        sigma_threshold=k_eff,
         points_count=len(band_points),
         anomalies_count=len(anomalies),
         bands=[AnomalyBandPointOut(**bp) for bp in band_points],

@@ -14,6 +14,12 @@ import { langToBcp47, extractErrorMessage } from '@/lib/utils'
 import { DESIGN_HEX } from '@/lib/designTokens'
 import { formatCount, formatMb, formatPercent, formatTps } from '@/lib/metricsFormat'
 import { formatEpochInTz } from '@/lib/datetimeTz'
+import {
+  AGGREGATE_FIELDS,
+  getEffectiveGranularity,
+  mapAggregateBucketsToPoints,
+  type GranularityMode,
+} from '@/lib/metricsGranularity'
 import KpiCards from '@/components/metrics/KpiCards'
 import MetricsSummaryTable from '@/components/metrics/MetricsSummaryTable'
 import AdvancedChart, { type AdvancedPoint, type ChartEvent, type SeriesDef } from '@/components/metrics/AdvancedChart'
@@ -85,6 +91,7 @@ export default function AnalyticsPage() {
   const [serverSummaries, setServerSummaries] = useState<ServerSummaryItem[]>([])
   const [hours, setHours] = useState(24)
   const [customRange, setCustomRange] = useState<{ startIso: string; endIso: string } | null>(null)
+  const [granularity, setGranularity] = useState<GranularityMode>('auto')
   const [view, setView] = useState<ViewState>('idle')
   const [errorMessage, setErrorMessage] = useState<string>('')
   // 自動更新
@@ -111,15 +118,18 @@ export default function AnalyticsPage() {
 
   // ── URL クエリからの初期復元 (マウント時 1 回) ──
   //  tab パラメータは 5 タブ値 (VALID_TABS) を許容する。
-  const urlInitRef = useRef<{ server?: string; hours?: number; start?: string; end?: string; series?: string; hm?: string; rsec?: number; tab?: AnalyticsTab } | null>(null)
+  const urlInitRef = useRef<{ server?: string; hours?: number; start?: string; end?: string; gran?: GranularityMode; series?: string; hm?: string; rsec?: number; tab?: AnalyticsTab } | null>(null)
   useEffect(() => {
     if (urlInitRef.current !== null) return
     const q = new URLSearchParams(window.location.search)
+    const qGran = q.get('gran')
+    const validGran = qGran && ['auto', 'raw', '5m', '1h', '1d'].includes(qGran) ? (qGran as GranularityMode) : undefined
     urlInitRef.current = {
       server: q.get('server') || undefined,
       hours: q.get('hours') ? Number(q.get('hours')) : undefined,
       start: q.get('start') || undefined,
       end: q.get('end') || undefined,
+      gran: validGran,
       series: q.get('series') || undefined,
       hm: q.get('hm') || undefined,
       rsec: q.get('rsec') ? Number(q.get('rsec')) : undefined,
@@ -129,6 +139,7 @@ export default function AnalyticsPage() {
     if (u.tab && VALID_TABS.includes(u.tab)) setActiveTab(u.tab)
     if (u.start && u.end) setCustomRange({ startIso: u.start, endIso: u.end })
     else if (u.hours && [1, 24, 168, 720].includes(u.hours)) setHours(u.hours)
+    if (u.gran) setGranularity(u.gran)
     if (u.hm) setHmField(u.hm as HeatmapField)
     if (u.rsec != null && [0, 10, 30, 60].includes(u.rsec)) setRefreshSec(u.rsec)
     if (u.series) {
@@ -150,12 +161,13 @@ export default function AnalyticsPage() {
     if (activeTab !== 'overview') q.set('tab', activeTab)
     if (customRange) { q.set('start', customRange.startIso); q.set('end', customRange.endIso) }
     else q.set('hours', String(hours))
+    if (granularity !== 'auto') q.set('gran', granularity)
     q.set('hm', hmField)
     q.set('rsec', String(refreshSec))
     const vis = Object.entries(visible).filter(([, v]) => v).map(([k]) => k).join(',')
     if (vis) q.set('series', vis)
     window.history.replaceState(null, '', `${window.location.pathname}?${q.toString()}`)
-  }, [selectedServer, activeTab, hours, customRange, hmField, refreshSec, visible])
+  }, [selectedServer, activeTab, hours, customRange, granularity, hmField, refreshSec, visible])
 
   // サーバー一覧 + 全サーバーサマリー (既存維持)
   useEffect(() => {
@@ -178,6 +190,8 @@ export default function AnalyticsPage() {
   const showDate = customRange
     ? (Date.parse(customRange.endIso) - Date.parse(customRange.startIso)) > 24 * 3600 * 1000
     : hours > 24
+
+  const effectiveGranularity = getEffectiveGranularity(granularity, hours, customRange)
 
   const rangeParams: MetricsQueryParams = customRange
     ? { start: customRange.startIso, end: customRange.endIso, limit: 5000 }
@@ -205,24 +219,33 @@ export default function AnalyticsPage() {
     const needHeatmap = activeTab === 'time'
     const needEvents = activeTab === 'overview'
 
+    const seriesPromise =
+      effectiveGranularity === 'raw'
+        ? metricsApi.get(selectedServer, rangeParams)
+        : metricsApi.aggregate(selectedServer, {
+            granularity: effectiveGranularity,
+            fields: AGGREGATE_FIELDS.join(','),
+            tz: timezone,
+            ...(customRange ? { start: customRange.startIso, end: customRange.endIso } : { hours }),
+          })
+
     const [seriesRes, summaryRes, capsRes, paRes, hmRes, evRes] = await Promise.allSettled([
-      metricsApi.get(selectedServer, rangeParams),
+      seriesPromise,
       metricsApi.summary(selectedServer, summaryParams),
       metricsApi.capabilities(selectedServer),
       needPlayer ? metricsApi.playerAnalysis(selectedServer, summaryParams) : Promise.resolve(null),
-      needHeatmap ? metricsApi.heatmap(selectedServer, { ...summaryParams, metric: hmField }) : Promise.resolve(null),
+      needHeatmap ? metricsApi.heatmap(selectedServer, { ...summaryParams, metric: hmField, tz: timezone }) : Promise.resolve(null),
       needEvents ? metricsApi.getEvents(selectedServer, summaryParams) : Promise.resolve(null),
     ])
     if (reqIdRef.current !== id) return // 古いレスポンスは破棄
     if (seriesRes.status === 'fulfilled') {
-      const data: MetricsResponse = seriesRes.value.data
-      //  epoch は map 内で 1 回だけ計算する。表示用の時刻文字列は
-      // ここでは生成せず、軸ラベルは描画時にメモ化済みフォーマッタ (fmtEpoch)
-      // が epoch から解決する (再フェッチを伴わない再レンダーのみ)。
-      const points: AdvancedPoint[] = data.metrics.map((m: Metric) => ({
-        ...m,
-        epoch: Date.parse(m.sampled_at || m.timestamp),
-      }))
+      const points: AdvancedPoint[] =
+        effectiveGranularity === 'raw'
+          ? ((seriesRes.value.data as MetricsResponse).metrics || []).map((m: Metric) => ({
+              ...m,
+              epoch: Date.parse(m.sampled_at || m.timestamp),
+            }))
+          : mapAggregateBucketsToPoints(seriesRes.value.data?.buckets || [])
       setMetrics(points)
       setView(points.length === 0 ? 'empty' : 'ready')
     } else {
@@ -255,7 +278,7 @@ export default function AnalyticsPage() {
     setUpdating(false)
     setLastUpdatedAt(Date.now())
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedServer, hours, customRange, hmField, activeTab, t])
+  }, [selectedServer, hours, customRange, hmField, activeTab, effectiveGranularity, t])
 
   useEffect(() => { loadAll() }, [loadAll])
 
@@ -271,9 +294,9 @@ export default function AnalyticsPage() {
   useEffect(() => {
     if (!selectedServer || view === 'loading') return
     if (activeTab === 'player_unique_repeat' && playerAnalysisRef.current == null) loadAll(true)
-    else if (activeTab === 'time' && heatmapRef.current == null) loadAll(true)
+    else if (activeTab === 'time') loadAll(true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab, selectedServer])
+  }, [activeTab, selectedServer, timezone])
 
   // ── タブ非表示でタイマー停止 ──
   useEffect(() => {
@@ -378,6 +401,20 @@ export default function AnalyticsPage() {
                 ))}
               </div>
 
+              {/* EN: Granularity selector (auto / raw / 5m / 1h / 1d). / JA: 集計粒度セレクター。 */}
+              <select
+                aria-label={t('analytics.granularity')}
+                value={granularity}
+                onChange={e => setGranularity(e.target.value as GranularityMode)}
+                className="px-2.5 py-1.5 text-xs font-bold rounded-xl border-2 border-pastel-blue/40 bg-white dark:border-dream-border dark:bg-dream-surface dark:text-white focus:outline-none"
+              >
+                <option value="auto">{t('analytics.granularity_auto')}</option>
+                <option value="raw">{t('analytics.granularity_raw')}</option>
+                <option value="5m">{t('analytics.granularity_5m')}</option>
+                <option value="1h">{t('analytics.granularity_1h')}</option>
+                <option value="1d">{t('analytics.granularity_1d')}</option>
+              </select>
+
               {/* 表示条件ボタン (全幅共通・動的アクティブクラス・アイコン付き) */}
               <button
                 type="button"
@@ -405,6 +442,9 @@ export default function AnalyticsPage() {
 
             {/* 右側: 補助情報 (空白スペースの有効活用、中画面以上で表示) */}
             <div className="ml-auto hidden md:flex items-center gap-2.5 text-xs text-gray-400 font-semibold flex-shrink-0">
+              <span className="rounded-lg bg-pastel-blue/15 px-2 py-0.5 text-[11px] font-black text-gray-600 dark:bg-dream-surface dark:text-gray-300">
+                {t(`analytics.granularity_${effectiveGranularity}`)}
+              </span>
               <span className="inline-flex items-center gap-1"><YumekawaIcon name="pin" tone="pink" size={13} /><span>{timezone}</span></span>
               {lastSample && (
                 <span>{t('analytics.last_sampled_at', { value: fmtTime(lastSample.sampled_at) })}</span>
@@ -612,6 +652,8 @@ export default function AnalyticsPage() {
                   notMeasuredLabel={t('analytics.not_measured')}
                   events={chartEvents}
                   eventLabel={eventLabel}
+                  serverId={selectedServer}
+                  rangeParams={summaryParams}
                 />
 
                 {/* EN: Advanced JVM Heap, GC, Tile Entity, and chunk telemetry panel.

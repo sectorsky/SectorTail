@@ -49,6 +49,10 @@ _DEFAULTS = {
     "alert_smtp_to": "",
     "alert_smtp_tls": "true",
     "alert_webhook_url": "",
+    # EN: Optional JMX metrics endpoint settings restricted to loopback addresses.
+    # JA: ループバックアドレスのみに制限された任意の JMX メトリクスエンドポイント設定。
+    "metrics_jmx_enabled": "false",
+    "metrics_jmx_url": "",
 }
 
 # EN: Secret setting keys to encrypt at rest; masked in read responses ("********" when configured, "" when unset).
@@ -58,6 +62,15 @@ _SECRET_SETTING_KEYS = {"alert_smtp_password", "alert_webhook_url"}
 # EN: Canonical language code validation regex matching routers/i18n.py format ([a-z]{2,3}_[A-Z]{2,4}).
 # JA: routers/i18n.py の canonical 形式（[a-z]{2,3}_[A-Z]{2,4}）と整合させた言語コード検証正規表現。
 _VALID_LANG_RE = _re.compile(r"^[a-z]{2,3}_[A-Z]{2,4}$")
+
+# EN: Server-side inclusive integer range bounds enforced on numeric application settings.
+# JA: 数値系アプリケーション設定に対するサーバー側上下限バリデーション定義。
+_NUMERIC_RANGE_RULES: dict[str, tuple[int, int, bool]] = {
+    "backup_max_count": (1, 1000, False),
+    "metrics_interval_seconds": (5, 3600, False),
+    "alert_eval_interval_seconds": (10, 3600, False),
+    "alert_smtp_port": (1, 65535, True),
+}
 
 
 async def _get_setting(db: AsyncSession, key: str) -> str:
@@ -143,6 +156,45 @@ async def update_settings(
         if key == "language":
             if not _VALID_LANG_RE.match(str(value)):
                 raise HTTPException(400, detail=f"i18n:api.settings.invalid_language?key={value}")
+        if key in _NUMERIC_RANGE_RULES:
+            lo, hi, allow_empty = _NUMERIC_RANGE_RULES[key]
+            raw_num = str("" if value is None else value).strip()
+            if allow_empty and raw_num == "":
+                value = ""
+            else:
+                if isinstance(value, bool) or not _re.fullmatch(r"[+-]?\d+", raw_num):
+                    raise HTTPException(
+                        400,
+                        detail=f"i18n:api.settings.invalid_range?key={key}&min={lo}&max={hi}",
+                    )
+                parsed_num = int(raw_num)
+                if parsed_num < lo or parsed_num > hi:
+                    raise HTTPException(
+                        400,
+                        detail=f"i18n:api.settings.invalid_range?key={key}&min={lo}&max={hi}",
+                    )
+                value = str(parsed_num)
+        if key == "metrics_jmx_enabled":
+            value = "true" if str(value).strip().lower() in ("true", "1", "yes", "on") else "false"
+        if key == "metrics_jmx_url":
+            raw_jmx = str(value or "").strip()
+            if raw_jmx:
+                from urllib.parse import urlparse
+
+                if raw_jmx.startswith("service:jmx:"):
+                    idx = raw_jmx.find("//")
+                    parsed_jmx = urlparse("jmx:" + raw_jmx[idx:]) if idx != -1 else urlparse("")
+                    scheme_ok = True
+                elif "://" in raw_jmx:
+                    parsed_jmx = urlparse(raw_jmx)
+                    scheme_ok = parsed_jmx.scheme.lower() in ("http", "https", "rmi", "jmx")
+                else:
+                    parsed_jmx = urlparse(f"http://{raw_jmx}")
+                    scheme_ok = True
+                host_jmx = (parsed_jmx.hostname or "").lower().strip("[]")
+                if not scheme_ok or host_jmx not in ("127.0.0.1", "localhost", "::1"):
+                    raise HTTPException(422, detail="i18n:settings.invalid_jmx_url")
+            value = raw_jmx
         # EN: Encrypt sensitive settings at rest; preserve existing value when receiving mask string ("********").
         # JA: 機密設定は暗号化して保存し、マスク値（"********"）を受信した場合は既存値を保持する。
         if key in _SECRET_SETTING_KEYS:

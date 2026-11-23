@@ -26,6 +26,7 @@ DESTINATION_TYPES: list[dict[str, Any]] = [
     {"type": "ftps", "label": "FTPS", "auth_model": "basic"},
     {"type": "sftp", "label": "SFTP", "auth_model": "ssh"},
     {"type": "smb", "label": "SMB / CIFS", "auth_model": "basic"},
+    {"type": "webdav", "label": "WebDAV", "auth_model": "basic"},
 ]
 
 SUPPORTED_TYPE_SET = set(SUPPORTED_TYPES)
@@ -118,11 +119,15 @@ async def exchange_oauth_callback(
     redirect_uri = request.get("redirect_uri")
     if not (storage_type and code and client_id and redirect_uri):
         raise ValueError("type, code, client_id, redirect_uri are required")
-    # EN: Retrieve client_secret from backend vault (client never holds secrets).
-    # JA: バックエンド金庫から client_secret を取得（フロントエンドには保持させない）。
+    # EN: Prefer explicit per-target client_secret when supplied; otherwise resolve from backend vault.
+    # JA: ターゲット固有の client_secret が指定された場合はそれを優先し、未指定時はバックエンド金庫から参照する。
     from services import oauth_client_store
 
-    client_secret = (await oauth_client_store.get_secret(db, storage_type, client_id)) if db is not None else None
+    inline_secret = str(request.get("client_secret") or "").strip()
+    if inline_secret and inline_secret != "••••••••":
+        client_secret = inline_secret
+    else:
+        client_secret = (await oauth_client_store.get_secret(db, storage_type, client_id)) if db is not None else None
     if not client_secret:
         raise ValueError("i18n:api.oauth.client_secret_not_configured")
     if not state:
@@ -198,9 +203,15 @@ async def refresh_oauth(
     client_id = request.get("client_id")
     if not (storage_type and refresh_token and client_id):
         raise ValueError("type, refresh_token, client_id are required")
+    # EN: Prefer explicit per-target client_secret when supplied; otherwise resolve from backend vault.
+    # JA: ターゲット固有の client_secret が指定された場合はそれを優先し、未指定時はバックエンド金庫から参照する。
     from services import oauth_client_store
 
-    client_secret = (await oauth_client_store.get_secret(db, storage_type, client_id)) if db is not None else ""
+    inline_secret = str(request.get("client_secret") or "").strip()
+    if inline_secret and inline_secret != "••••••••":
+        client_secret = inline_secret
+    else:
+        client_secret = (await oauth_client_store.get_secret(db, storage_type, client_id)) if db is not None else ""
 
     token_url: str
     if storage_type == "google_drive":

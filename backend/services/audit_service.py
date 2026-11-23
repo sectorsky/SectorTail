@@ -137,6 +137,16 @@ class AuditAction:
     ALERT_RULE_UPDATE = "alert.rule.update"
     ALERT_RULE_DELETE = "alert.rule.delete"
     ALERT_RULE_TOGGLE = "alert.rule.toggle"
+
+    # EN: Metrics event markers, player IP bans, file permissions, and world export/restore actions.
+    # JA: メトリクスイベント記録・プレイヤーIP BAN・ファイル権限変更・ワールド出力および退避復元の監査アクション。
+    METRICS_EVENT_CREATE = "metrics.event.create"
+    METRICS_EVENT_DELETE = "metrics.event.delete"
+    PLAYER_BAN_IP = "player.ban_ip"
+    PLAYER_UNBAN_IP = "player.unban_ip"
+    FILE_CHMOD = "file.chmod"
+    WORLD_EXPORT = "world.export"
+    WORLD_RESTORE_RESET_BACKUP = "world.restore_reset_backup"
     ALERT_INCIDENT_UPDATE = "alert.incident.update"
     ALERT_ACTION_EXECUTE = "alert.action.execute"
     ALERT_ACTION_APPROVE = "alert.action.approve"
@@ -186,6 +196,7 @@ class AuditAction:
     FILE_WRITE = "file.write"
     FILE_DELETE = "file.delete"
     FILE_RENAME = "file.rename"
+    FILE_COPY = "file.copy"
     FILE_COMPRESS = "file.compress"
     FILE_EXTRACT = "file.extract"
     FILE_BATCH_DELETE = "file.batch_delete"
@@ -210,6 +221,7 @@ HIGH_RISK_ACTIONS = frozenset(
         AuditAction.DELEGATION_CREATE,
         AuditAction.DELEGATION_UPDATE,
         AuditAction.DELEGATION_DELETE,
+        AuditAction.SESSION_INVALIDATE_ALL,
         AuditAction.SERVER_DELETE,
         AuditAction.SERVER_FORCE_KILL,
         AuditAction.LOGIN_FAILED,

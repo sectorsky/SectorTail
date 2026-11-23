@@ -65,3 +65,27 @@ def translate(key: str, lang: Optional[str] = None, **params) -> str:
                     return text
             return text
     return key
+
+
+def resolve_i18n_text(raw: Optional[str], lang: Optional[str] = None) -> str:
+    """
+    EN: Resolve 'i18n:<key>?k=v' notification/error tokens into localized text; pass plain text through unchanged.
+    JA: 'i18n:<key>?k=v' 形式の識別子文字列をローカライズ済み文字列へ解決し、通常文字列はそのまま返す。
+    """
+    if not raw:
+        return ""
+    text = str(raw)
+    if not text.startswith("i18n:"):
+        return text
+    from urllib.parse import parse_qsl
+
+    body = text[5:]
+    if "?" in body:
+        key, qs = body.split("?", 1)
+        params = dict(parse_qsl(qs, keep_blank_values=True))
+    else:
+        key, params = body, {}
+    resolved = translate(key, lang, **params)
+    if resolved != key:
+        return resolved
+    return text

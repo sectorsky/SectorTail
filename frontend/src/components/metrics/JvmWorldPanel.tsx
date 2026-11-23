@@ -6,8 +6,11 @@
  */
 
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { useI18n } from '@/contexts/I18nContext'
+import { useAppSettings } from '@/contexts/SettingsContext'
 import { DESIGN_HEX } from '@/lib/designTokens'
 import { formatCount, formatMb, formatMs } from '@/lib/metricsFormat'
+import { langToBcp47 } from '@/lib/utils'
 import type { Metric, MetricsCapabilities } from '@/types'
 import { YumekawaIcon } from '@/components/icons/YumekawaIcon'
 import { MetricFieldIcon } from '@/components/icons/semanticIcons'
@@ -25,7 +28,11 @@ interface Props {
   height?: number
 }
 
-function withFormattedTime(rows: (Metric & { time?: string })[]): (Metric & { time: string })[] {
+function withFormattedTime(
+  rows: (Metric & { time?: string })[],
+  timezone: string,
+  locale: string,
+): (Metric & { time: string })[] {
   return rows.map((row) => {
     if (row.time) return row as Metric & { time: string }
     let label = ''
@@ -33,7 +40,19 @@ function withFormattedTime(rows: (Metric & { time?: string })[]): (Metric & { ti
     if (ts) {
       const dt = new Date(ts)
       if (!Number.isNaN(dt.getTime())) {
-        label = dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        try {
+          label = new Intl.DateTimeFormat(locale, {
+            timeZone: timezone,
+            hour: '2-digit',
+            minute: '2-digit',
+          }).format(dt)
+        } catch {
+          label = new Intl.DateTimeFormat(locale, {
+            timeZone: 'UTC',
+            hour: '2-digit',
+            minute: '2-digit',
+          }).format(dt)
+        }
       }
     }
     return { ...row, time: label }
@@ -45,7 +64,9 @@ function withFormattedTime(rows: (Metric & { time?: string })[]): (Metric & { ti
  * JA: JVM ヒープメモリ、GC レイテンシ、およびワールドチャンク統計の内訳パネル。
  */
 export default function JvmWorldPanel({ data, caps, t, height = 200 }: Props) {
-  const chartData = withFormattedTime(data)
+  const { lang } = useI18n()
+  const { timezone } = useAppSettings()
+  const chartData = withFormattedTime(data, timezone, langToBcp47(lang))
   const capOf = (key: string): Cap | undefined => caps?.metrics?.[key] as Cap | undefined
   const reasonText = (c?: Cap): string => {
     if (!c) return t('analytics.not_measured')

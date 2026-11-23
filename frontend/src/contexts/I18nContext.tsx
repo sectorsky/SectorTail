@@ -45,11 +45,15 @@ const FETCH_TIMEOUT_MS = 4000
 const WATCHDOG_MS = 8000
 
 function getNestedValue(obj: LangData, path: string): string | undefined {
+  if (!obj || typeof obj !== 'object') return undefined
+  if (typeof obj[path] === 'string') return obj[path]
   const parts = path.split('.')
   let cur: any = obj
-  for (const p of parts) {
+  for (let i = 0; i < parts.length; i++) {
     if (cur == null || typeof cur !== 'object') return undefined
-    cur = cur[p]
+    const remaining = parts.slice(i).join('.')
+    if (typeof cur[remaining] === 'string') return cur[remaining]
+    cur = cur[parts[i]]
   }
   return typeof cur === 'string' ? cur : undefined
 }

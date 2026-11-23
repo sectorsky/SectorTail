@@ -7,6 +7,7 @@
 
 import { ChevronLeft, ChevronRight, GripVertical, Lock } from 'lucide-react'
 import ServerCard from '@/components/server/ServerCard'
+import type { BgTask } from '@/hooks/useTaskPoller'
 import { ServerOrderItemState } from '@/hooks/useServerOrder'
 import { useI18n } from '@/contexts/I18nContext'
 import { MinecraftServer } from '@/types'
@@ -14,11 +15,16 @@ import { MinecraftServer } from '@/types'
 interface SortableServerCardItemProps {
   server: MinecraftServer
   index: number
+  tasks?: BgTask[]
   isReordering: boolean
   itemState: ServerOrderItemState
   isDragging: boolean
   isDragOver: boolean
   disabled: boolean
+  selected?: boolean
+  onToggleSelect?: (serverId: string) => void
+  onTagClick?: (tag: string) => void
+  onClone?: () => void
   onRefresh: () => void
   onDelete: () => void
   onMovePrev: (serverId: string) => void
@@ -36,11 +42,16 @@ interface SortableServerCardItemProps {
 export default function SortableServerCardItem({
   server,
   index,
+  tasks,
   isReordering,
   itemState,
   isDragging,
   isDragOver,
   disabled,
+  selected,
+  onToggleSelect,
+  onTagClick,
+  onClone,
   onRefresh,
   onDelete,
   onMovePrev,
@@ -56,6 +67,11 @@ export default function SortableServerCardItem({
     return (
       <ServerCard
         server={server}
+        tasks={tasks}
+        selected={selected}
+        onToggleSelect={onToggleSelect ? () => onToggleSelect(server.id) : undefined}
+        onTagClick={onTagClick}
+        onClone={onClone}
         onRefresh={onRefresh}
         onDelete={onDelete}
       />
@@ -94,16 +110,16 @@ export default function SortableServerCardItem({
         onDrop(server.id)
       }}
       onDragEnd={onDragEnd}
-      className={`rounded-3xl border-2 p-2.5 space-y-2 shadow-sm transition-all ${containerRingClass}`}
+      className={`space-y-2 rounded-3xl border-2 p-2.5 shadow-sm transition-all ${containerRingClass}`}
     >
       <div className="flex items-center justify-between gap-2 px-1.5 pt-0.5">
-        <div className="flex items-center gap-2 min-w-0">
+        <div className="flex min-w-0 items-center gap-2">
           {canEdit ? (
             <span
-              className="inline-flex items-center gap-1.5 text-xs font-black text-gray-600 dark:text-gray-200 cursor-grab active:cursor-grabbing"
+              className="inline-flex cursor-grab items-center gap-1.5 text-xs font-black text-gray-600 active:cursor-grabbing dark:text-gray-200"
               aria-hidden="true"
             >
-              <GripVertical size={16} className="text-gray-400 dark:text-dream-neon-blue shrink-0" />
+              <GripVertical size={16} className="shrink-0 text-gray-400 dark:text-dream-neon-blue" />
             </span>
           ) : (
             <span className="inline-flex items-center gap-1 text-xs font-bold text-gray-500 dark:text-gray-400">
@@ -111,20 +127,20 @@ export default function SortableServerCardItem({
               <span className="truncate">{t('servers.reorder_locked')}</span>
             </span>
           )}
-          <span className="px-2.5 py-0.5 rounded-full text-xs font-black bg-white/90 dark:bg-dream-bg/80 text-gray-700 dark:text-gray-200 border border-pastel-blue/40 dark:border-dream-border shadow-xs">
+          <span className="rounded-full border border-pastel-blue/40 bg-white/90 px-2.5 py-0.5 text-xs font-black text-gray-700 shadow-xs dark:border-dream-border dark:bg-dream-bg/80 dark:text-gray-200">
             #{index + 1}
           </span>
         </div>
 
         {canEdit && (
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex shrink-0 items-center gap-1.5">
             <button
               type="button"
               onClick={() => onMovePrev(server.id)}
               disabled={disabled || !canMovePrev}
               aria-label={t('servers.reorder_move_prev')}
               title={t('servers.reorder_move_prev')}
-              className="p-1.5 rounded-xl bg-white dark:bg-dream-bg border border-pastel-blue/40 dark:border-dream-border text-gray-600 dark:text-gray-200 hover:bg-pastel-blue/20 dark:hover:bg-dream-surface shadow-xs transition-colors disabled:opacity-35 disabled:cursor-not-allowed"
+              className="rounded-xl border border-pastel-blue/40 bg-white p-1.5 text-gray-600 shadow-xs transition-colors hover:bg-pastel-blue/20 disabled:cursor-not-allowed disabled:opacity-35 dark:border-dream-border dark:bg-dream-bg dark:text-gray-200 dark:hover:bg-dream-surface"
             >
               <ChevronLeft size={16} />
             </button>
@@ -134,7 +150,7 @@ export default function SortableServerCardItem({
               disabled={disabled || !canMoveNext}
               aria-label={t('servers.reorder_move_next')}
               title={t('servers.reorder_move_next')}
-              className="p-1.5 rounded-xl bg-white dark:bg-dream-bg border border-pastel-blue/40 dark:border-dream-border text-gray-600 dark:text-gray-200 hover:bg-pastel-blue/20 dark:hover:bg-dream-surface shadow-xs transition-colors disabled:opacity-35 disabled:cursor-not-allowed"
+              className="rounded-xl border border-pastel-blue/40 bg-white p-1.5 text-gray-600 shadow-xs transition-colors hover:bg-pastel-blue/20 disabled:cursor-not-allowed disabled:opacity-35 dark:border-dream-border dark:bg-dream-bg dark:text-gray-200 dark:hover:bg-dream-surface"
             >
               <ChevronRight size={16} />
             </button>
@@ -147,6 +163,7 @@ export default function SortableServerCardItem({
       <div className="pointer-events-none select-none">
         <ServerCard
           server={server}
+          tasks={tasks}
           onRefresh={onRefresh}
           onDelete={onDelete}
         />

@@ -10,13 +10,16 @@ from __future__ import annotations
 
 import logging
 import re
-from typing import List
+from typing import Annotated, List
+from urllib.parse import quote
 
-from core.dependencies import AdminUser, CurrentUser, DbSession
-from fastapi import APIRouter, HTTPException, Request
-from models import MinecraftServer, ServerTag
+from core.dependencies import CurrentUser, DbSession
+from core.security import require_server_permission
+from fastapi import APIRouter, Depends, HTTPException, Request
+from models import MinecraftServer, ServerTag, User
 from schemas import ServerTagCreate, ServerTagOut, ServerTagUpdate
 from services import audit_service
+from services import permission_service as perms
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -43,12 +46,9 @@ def _validate_tag_name(name: str) -> None:
     JA: タグ名が空でないことおよび許可された文字種パターンに合致することを検証する。
     """
     if not name:
-        raise HTTPException(400, detail="タグ名は空にできません")
+        raise HTTPException(400, detail="i18n:server_tags.error_empty")
     if not _TAG_NAME_PATTERN.match(name):
-        raise HTTPException(
-            400,
-            detail="タグ名に使用できない文字が含まれています (英数字 / 日本語 / -_. のみ)",
-        )
+        raise HTTPException(400, detail="i18n:server_tags.error_invalid_chars")
 
 
 async def _get_server_or_404(db: AsyncSession, server_id: str) -> MinecraftServer:
@@ -59,7 +59,7 @@ async def _get_server_or_404(db: AsyncSession, server_id: str) -> MinecraftServe
     result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
     srv = result.scalar_one_or_none()
     if not srv:
-        raise HTTPException(404, detail="サーバーが見つかりません")
+        raise HTTPException(404, detail="i18n:api.servers.not_found")
     return srv
 
 
@@ -86,11 +86,18 @@ async def list_all_user_tags(
     current_user: CurrentUser,
 ):
     """
-    EN: List all distinct manual tags assigned across all servers.
-    JA: 全サーバーに付与された手動タグの名前一覧を重複排除して返す。
+    EN: List distinct manual tags assigned across servers visible to the caller.
+    JA: 呼び出し元ユーザーが閲覧可能なサーバーに付与された手動タグ名一覧を重複排除して返す。
     """
-    result = await db.execute(select(ServerTag.name))
-    names = sorted({row[0] for row in result.all() if row[0]})
+    allowed = await perms.allowed_server_ids(db, current_user)
+    result = await db.execute(select(ServerTag.server_id, ServerTag.name))
+    names = sorted(
+        {
+            name
+            for srv_id, name in result.all()
+            if name and (allowed is None or perms.server_scope_allows(allowed, srv_id))
+        }
+    )
     return names
 
 
@@ -100,7 +107,7 @@ async def list_server_tags(
     *,
     server_id: str,
     db: DbSession,
-    current_user: CurrentUser,
+    current_user: Annotated[User, Depends(require_server_permission("server.settings.read"))],
 ):
     """
     EN: List all manual tags assigned to a specific server.
@@ -120,7 +127,7 @@ async def create_server_tag(
     payload: ServerTagCreate,
     request: Request,
     db: DbSession,
-    current_user: AdminUser,
+    current_user: Annotated[User, Depends(require_server_permission("server.settings.write"))],
 ):
     """
     EN: Create a new manual tag for a server.
@@ -134,7 +141,7 @@ async def create_server_tag(
     # JA: 対象サーバー内でのタグ名重複をチェックする（大文字小文字を区別）。
     dup = await db.execute(select(ServerTag).where(ServerTag.server_id == server_id, ServerTag.name == name))
     if dup.scalar_one_or_none():
-        raise HTTPException(409, detail=f"タグ '{name}' は既に存在します")
+        raise HTTPException(409, detail=f"i18n:server_tags.error_duplicate_named?name={quote(name, safe='')}")
 
     tag = ServerTag(server_id=server_id, name=name, kind="user")
     db.add(tag)
@@ -151,7 +158,7 @@ async def create_server_tag(
         await db.refresh(tag)
     except IntegrityError:
         await db.rollback()
-        raise HTTPException(409, detail=f"タグ '{name}' は既に存在します") from None
+        raise HTTPException(409, detail=f"i18n:server_tags.error_duplicate_named?name={quote(name, safe='')}") from None
     return tag
 
 
@@ -163,7 +170,7 @@ async def update_server_tag(
     payload: ServerTagUpdate,
     request: Request,
     db: DbSession,
-    current_user: AdminUser,
+    current_user: Annotated[User, Depends(require_server_permission("server.settings.write"))],
 ):
     """
     EN: Update the name of an existing server tag.
@@ -173,7 +180,7 @@ async def update_server_tag(
     result = await db.execute(select(ServerTag).where(ServerTag.id == tag_id, ServerTag.server_id == server_id))
     tag = result.scalar_one_or_none()
     if not tag:
-        raise HTTPException(404, detail="タグが見つかりません")
+        raise HTTPException(404, detail="i18n:server_tags.error_not_found")
 
     new_name = _normalize_tag_name(payload.name)
     _validate_tag_name(new_name)
@@ -190,7 +197,7 @@ async def update_server_tag(
         )
     )
     if dup.scalar_one_or_none():
-        raise HTTPException(409, detail=f"タグ '{new_name}' は既に存在します")
+        raise HTTPException(409, detail=f"i18n:server_tags.error_duplicate_named?name={quote(new_name, safe='')}")
 
     old_name = tag.name
     tag.name = new_name
@@ -207,7 +214,7 @@ async def update_server_tag(
         await db.refresh(tag)
     except IntegrityError:
         await db.rollback()
-        raise HTTPException(409, detail=f"タグ '{new_name}' は既に存在します") from None
+        raise HTTPException(409, detail=f"i18n:server_tags.error_duplicate_named?name={quote(new_name, safe='')}") from None
     return tag
 
 
@@ -218,7 +225,7 @@ async def delete_server_tag(
     tag_id: str,
     request: Request,
     db: DbSession,
-    current_user: AdminUser,
+    current_user: Annotated[User, Depends(require_server_permission("server.settings.write"))],
 ):
     """
     EN: Delete a server tag.
@@ -228,7 +235,7 @@ async def delete_server_tag(
     result = await db.execute(select(ServerTag).where(ServerTag.id == tag_id, ServerTag.server_id == server_id))
     tag = result.scalar_one_or_none()
     if not tag:
-        raise HTTPException(404, detail="タグが見つかりません")
+        raise HTTPException(404, detail="i18n:server_tags.error_not_found")
     name = tag.name
     await db.delete(tag)
     await _log_audit(
@@ -240,4 +247,4 @@ async def delete_server_tag(
         ip=request.client.host if request.client else "",
     )
     await db.commit()
-    return {"message": "削除しました", "name": name}
+    return {"message": "i18n:server_tags.toast_deleted", "name": name}

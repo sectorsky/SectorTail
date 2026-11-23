@@ -66,13 +66,25 @@ function builtinLookup(key: string, params: Record<string, string | number>): st
     params[k] !== undefined ? String(params[k]) : `{${k}}`)
 }
 
-// EN: Format an ISO timestamp using the configured timezone and BCP47 locale (`ja-JP` default).
-// JA: 指定タイムゾーンおよび BCP47 ロケール (既定 `ja-JP`) で ISO 日時をフォーマットする。
-export function formatDate(iso: string, timezone: string = 'Asia/Tokyo', locale: string = 'ja-JP'): string {
+// EN: Resolve browser IANA timezone on client or 'UTC' during SSR as safe fallback.
+// JA: クライアント側ではブラウザの IANA タイムゾーンを、SSR 時には安全な 'UTC' を既定値として返す。
+export function getDefaultTimezone(): string {
+  if (typeof window === 'undefined') return 'UTC'
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+  } catch {
+    return 'UTC'
+  }
+}
+
+// EN: Format an ISO timestamp using the configured or browser timezone and BCP47 locale (`ja-JP` default).
+// JA: 指定またはブラウザ既定のタイムゾーンおよび BCP47 ロケール (既定 `ja-JP`) で ISO 日時をフォーマットする。
+export function formatDate(iso: string, timezone?: string, locale: string = 'ja-JP'): string {
   if (!iso) return ''
+  const effectiveTz = (timezone && timezone.trim()) || getDefaultTimezone()
   try {
     return new Date(iso).toLocaleString(locale, {
-      timeZone: timezone,
+      timeZone: effectiveTz,
       year:   'numeric',
       month:  '2-digit',
       day:    '2-digit',
@@ -81,15 +93,20 @@ export function formatDate(iso: string, timezone: string = 'Asia/Tokyo', locale:
       second: '2-digit',
     })
   } catch {
-    return new Date(iso).toLocaleString(locale)
+    try {
+      return new Date(iso).toLocaleString(locale, { timeZone: 'UTC' })
+    } catch {
+      return iso
+    }
   }
 }
 
-export function formatDateShort(iso: string, timezone: string = 'Asia/Tokyo', locale: string = 'ja-JP'): string {
+export function formatDateShort(iso: string, timezone?: string, locale: string = 'ja-JP'): string {
   if (!iso) return ''
+  const effectiveTz = (timezone && timezone.trim()) || getDefaultTimezone()
   try {
     return new Date(iso).toLocaleString(locale, {
-      timeZone: timezone,
+      timeZone: effectiveTz,
       month:  '2-digit',
       day:    '2-digit',
       hour:   '2-digit',

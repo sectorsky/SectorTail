@@ -1,17 +1,19 @@
 'use client';
 
 /**
- * EN: Java runtime manager page providing runtime installation, version scanning, and removal.
- * JA: ランタイムのインストール、バージョン走査、および削除を提供するJava管理ページ。
+ * EN: Java runtime manager page providing runtime installation, compatibility lookup with 1-click install, and removal.
+ * JA: Java ランタイム管理ページ（導入済み一覧、サーバー種別対応の互換チェックとワンクリック導入、安全削除）。
  */
 
+import { Download, Info, RefreshCw, Search, X } from 'lucide-react'
+
+import ConfirmActionModal from '@/components/ConfirmActionModal'
+import JavaInstalledTable from '@/components/admin/JavaInstalledTable'
 import AppLayout from '@/components/layout/AppLayout'
-import LoadingSpinner from '@/components/LoadingSpinner'
 import { useI18n } from '@/contexts/I18nContext'
 import { useJavaManager } from '@/hooks/useJavaManager'
-import { SUPPORTED_JAVA_LTS_VERSIONS } from '@/lib/serverTypes'
+import { ALL_SERVER_TYPES, SUPPORTED_JAVA_LTS_VERSIONS } from '@/lib/serverTypes'
 import { translateI18nText } from '@/lib/utils'
-import { Download, Info, RefreshCw, Search, Terminal, Trash2, X } from 'lucide-react'
 
 const INPUT_CLASS =
   'w-full rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-2.5 text-sm font-semibold focus:border-pastel-blue focus:outline-none dark:border-dream-border dark:bg-dream-surface dark:text-white'
@@ -19,183 +21,170 @@ const INPUT_CLASS =
 export default function JavaManagementPage() {
   const { t } = useI18n()
   const {
-    javas, loading, systemInfo, mcVersion, setMcVersion,
-    isCustomMcVersion, setIsCustomMcVersion, requiredMajor, requiredLoading,
-    downloadVersion, setDownloadVersion, isCustomDownloadVersion, setIsCustomDownloadVersion,
-    downloading, activeTask, deletingVersion, isTermux,
-    loadInstalled, handleDelete, checkRequiredJava, download,
+    javas,
+    loading,
+    systemInfo,
+    mcVersion,
+    setMcVersion,
+    serverType,
+    setServerType,
+    isCustomMcVersion,
+    setIsCustomMcVersion,
+    requiredMajor,
+    isRequiredInstalled,
+    requiredLoading,
+    downloadVersion,
+    setDownloadVersion,
+    isCustomDownloadVersion,
+    setIsCustomDownloadVersion,
+    downloading,
+    activeTask,
+    deleteTarget,
+    setDeleteTarget,
+    deletingVersion,
+    isTermux,
+    loadInstalled,
+    requestDelete,
+    confirmDelete,
+    checkRequiredJava,
+    downloadMajor,
+    download,
   } = useJavaManager(t)
 
   return (
     <AppLayout requiredPermission="menu.settings.read" title={t('java.page_title')}>
-      <div className="max-w-4xl space-y-6">
+      <div className="max-w-5xl space-y-6">
         <div className="flex items-center justify-between gap-3">
           <p className="text-sm text-gray-500 dark:text-gray-400">{t('java.description')}</p>
           <button
             type="button"
             onClick={() => void loadInstalled()}
             disabled={loading}
-            className="btn-puffy inline-flex items-center gap-2 px-3 py-2 text-sm font-bold text-gray-700 dark:text-white disabled:opacity-50"
+            className="btn-puffy inline-flex items-center gap-2 px-3 py-2 text-sm font-bold text-gray-700 disabled:opacity-50 dark:text-white"
           >
             <RefreshCw size={15} className={loading ? 'animate-spin' : ''} /> {t('common.refresh')}
           </button>
         </div>
 
-        <section className="card-puffy p-6">
-          <div className="mb-4 flex items-center gap-2">
-            <Terminal size={21} className="text-pastel-blue" />
-            <h2 className="text-xl font-black text-gray-800 dark:text-white">{t('java.installed.title')}</h2>
-          </div>
-          {loading ? (
-            <div className="py-8 flex justify-center">
-              <LoadingSpinner size="sm" />
-            </div>
-          ) : javas.length === 0 ? (
-            <div className="rounded-2xl bg-pastel-blue/10 px-4 py-5 text-center text-sm text-gray-500 dark:text-gray-400">
-              {t('java.installed.empty')}
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[680px] text-sm">
-                <thead>
-                  <tr className="border-b-2 border-pastel-blue/20 text-left text-xs font-black text-gray-500 dark:text-gray-300">
-                    <th className="px-3 py-2 whitespace-nowrap">{t('java.column.major')}</th>
-                    <th className="px-3 py-2 whitespace-nowrap w-1/2">{t('java.column.path')}</th>
-                    <th className="px-3 py-2 whitespace-nowrap">{t('java.column.vendor')}</th>
-                    <th className="px-3 py-2 whitespace-nowrap">{t('java.column.arch')}</th>
-                    <th className="px-3 py-2 whitespace-nowrap">{t('java.column.platform')}</th>
-                    <th className="px-3 py-2 whitespace-nowrap text-center">{t('java.column.servers')}</th>
-                    <th className="px-3 py-2 whitespace-nowrap text-right">{t('java.column.actions')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {javas.map((item, index) => (
-                    <tr key={`${item.version ?? 'java'}-${index}`} className="border-b border-pastel-blue/10">
-                      <td className="px-3 py-3 font-bold text-gray-700 dark:text-white">
-                        {item.version ?? t('common.unknown')}
-                      </td>
-                      <td className="px-3 font-mono text-xs text-gray-500 dark:text-gray-400 max-w-[340px]">
-                        <div className="overflow-x-auto whitespace-nowrap py-3 custom-scrollbar">
-                          {item.path ?? t('common.unknown')}
-                        </div>
-                      </td>
-                      <td className="px-3 py-3 text-gray-500 dark:text-gray-400">{item.vendor ?? t('common.unknown')}</td>
-                      <td className="px-3 py-3 text-gray-500 dark:text-gray-400">{item.arch ?? t('common.unknown')}</td>
-                      <td className="px-3 py-3 text-gray-500 dark:text-gray-400">
-                        {isTermux ? t('java.platform.termux') : (systemInfo?.os ?? t('common.unknown'))}
-                      </td>
-                      <td className="px-3 py-3 text-center">
-                        <span
-                          className={`inline-flex items-center justify-center px-2 py-0.5 rounded-full text-xs font-bold ${
-                            (item.server_count ?? 0) > 0
-                              ? 'bg-pastel-blue/20 text-pastel-blue dark:bg-pastel-blue/30 dark:text-blue-300'
-                              : 'bg-gray-100 text-gray-400 dark:bg-dream-border dark:text-gray-400'
-                          }`}
-                        >
-                          {item.server_count ?? 0}
-                        </span>
-                      </td>
-                      <td className="px-3 py-3 text-right">
-                        <button
-                          type="button"
-                          onClick={() => void handleDelete(item)}
-                          disabled={deletingVersion === item.version || (item.server_count ?? 0) > 0}
-                          title={
-                            (item.server_count ?? 0) > 0
-                              ? t('java.delete.in_use', { count: item.server_count ?? 0 })
-                              : t('java.action.delete')
-                          }
-                          className="btn-puffy px-2.5 py-1 text-xs font-bold text-red-500 hover:text-red-600 dark:text-red-400 disabled:opacity-40 inline-flex items-center gap-1"
-                        >
-                          {deletingVersion === item.version ? (
-                            <RefreshCw size={12} className="animate-spin" />
-                          ) : (
-                            <Trash2 size={12} />
-                          )}
-                          <span>{t('java.action.delete')}</span>
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
+        <JavaInstalledTable
+          javas={javas}
+          loading={loading}
+          isTermux={isTermux}
+          systemInfo={systemInfo}
+          deletingVersion={deletingVersion}
+          onRequestDelete={requestDelete}
+        />
 
         <div className="grid gap-6 md:grid-cols-2">
-          <section className="card-puffy p-6">
-            <div className="mb-4 flex items-center gap-2">
+          <section className="card-puffy space-y-3 p-6">
+            <div className="flex items-center gap-2">
               <Search size={21} className="text-pastel-pink" />
               <h2 className="text-xl font-black text-gray-800 dark:text-white">{t('java.required.title')}</h2>
             </div>
-            <label className="mb-2 block text-sm font-bold text-gray-700 dark:text-white">
-              {t('java.required.input_label')}
-            </label>
-            <div className="flex gap-2">
-              {isCustomMcVersion ? (
-                <div className="relative flex-1">
-                  <input
-                    autoFocus
+
+            <div>
+              <label className="mb-1.5 block text-xs font-bold text-gray-600 dark:text-gray-300">
+                {t('java.required.server_type_label')}
+              </label>
+              <select
+                value={serverType}
+                onChange={(e) => setServerType(e.target.value)}
+                className={INPUT_CLASS}
+              >
+                <option value="">{t('java.required.server_type_any')}</option>
+                {ALL_SERVER_TYPES.filter((st) => st !== 'bedrock').map((st) => (
+                  <option key={st} value={st}>
+                    {t(`server.type.${st}`) || st}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-bold text-gray-600 dark:text-gray-300">
+                {t('java.required.input_label')}
+              </label>
+              <div className="flex gap-2">
+                {isCustomMcVersion ? (
+                  <div className="relative flex-1">
+                    <input
+                      autoFocus
+                      value={mcVersion}
+                      onChange={(event) => setMcVersion(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') void checkRequiredJava()
+                      }}
+                      className={INPUT_CLASS}
+                      placeholder="1.21.4"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => { setIsCustomMcVersion(false); setMcVersion('1.21.4') }}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
+                      title={t('common.cancel')}
+                    >
+                      <X size={16} />
+                    </button>
+                  </div>
+                ) : (
+                  <select
                     value={mcVersion}
-                    onChange={(event) => setMcVersion(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter') void checkRequiredJava()
+                    onChange={(event) => {
+                      if (event.target.value === 'custom') {
+                        setIsCustomMcVersion(true)
+                        setMcVersion('')
+                      } else {
+                        setMcVersion(event.target.value)
+                      }
                     }}
                     className={INPUT_CLASS}
-                    placeholder="1.21.4"
-                  />
+                  >
+                    <option value="26.1">26.1</option>
+                    <option value="1.21.4">1.21.4</option>
+                    <option value="1.21.1">1.21.1</option>
+                    <option value="1.20.6">1.20.6</option>
+                    <option value="1.20.4">1.20.4</option>
+                    <option value="1.20.1">1.20.1</option>
+                    <option value="1.19.4">1.19.4</option>
+                    <option value="1.18.2">1.18.2</option>
+                    <option value="1.17.1">1.17.1</option>
+                    <option value="1.16.5">1.16.5</option>
+                    <option value="1.12.2">1.12.2</option>
+                    <option value="1.8.8">1.8.8</option>
+                    <option value="1.7.10">1.7.10</option>
+                    <option value="custom">{t('java.custom_input')}</option>
+                  </select>
+                )}
+                <button
+                  type="button"
+                  onClick={() => void checkRequiredJava()}
+                  disabled={requiredLoading}
+                  className="btn-puffy shrink-0 px-4 text-sm font-bold text-gray-700 disabled:opacity-50 dark:text-white"
+                >
+                  {requiredLoading ? <RefreshCw size={15} className="animate-spin" /> : t('java.required.check_button')}
+                </button>
+              </div>
+            </div>
+
+            {requiredMajor !== null && (
+              <div className="space-y-2 rounded-2xl bg-pastel-blue/10 px-4 py-3 text-sm font-bold text-gray-700 dark:text-gray-200">
+                <p>{t('java.required.result', { major: requiredMajor })}</p>
+                {isRequiredInstalled ? (
+                  <p className="text-xs text-emerald-600 dark:text-emerald-300">
+                    {t('java.required.already_installed', { major: requiredMajor })}
+                  </p>
+                ) : !isTermux ? (
                   <button
                     type="button"
-                    onClick={() => { setIsCustomMcVersion(false); setMcVersion('1.21.4') }}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
-                    title={t('common.cancel')}
+                    disabled={downloading}
+                    onClick={() => void downloadMajor(requiredMajor)}
+                    className="btn-puffy btn-puffy-green inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-black text-gray-800 disabled:opacity-50"
                   >
-                    <X size={16} />
+                    <Download size={13} />
+                    <span>{t('java.required.install_cta', { major: requiredMajor })}</span>
                   </button>
-                </div>
-              ) : (
-                <select
-                  value={mcVersion}
-                  onChange={(event) => {
-                    if (event.target.value === 'custom') {
-                      setIsCustomMcVersion(true)
-                      setMcVersion('')
-                    } else {
-                      setMcVersion(event.target.value)
-                    }
-                  }}
-                  className={INPUT_CLASS}
-                >
-                  <option value="26.1">26.1</option>
-                  <option value="1.21.4">1.21.4</option>
-                  <option value="1.21.1">1.21.1</option>
-                  <option value="1.20.6">1.20.6</option>
-                  <option value="1.20.4">1.20.4</option>
-                  <option value="1.20.1">1.20.1</option>
-                  <option value="1.19.4">1.19.4</option>
-                  <option value="1.18.2">1.18.2</option>
-                  <option value="1.17.1">1.17.1</option>
-                  <option value="1.16.5">1.16.5</option>
-                  <option value="1.12.2">1.12.2</option>
-                  <option value="1.8.8">1.8.8</option>
-                  <option value="1.7.10">1.7.10</option>
-                  <option value="custom">{t('java.custom_input')}</option>
-                </select>
-              )}
-              <button
-                type="button"
-                onClick={() => void checkRequiredJava()}
-                disabled={requiredLoading}
-                className="btn-puffy shrink-0 px-4 text-sm font-bold text-gray-700 dark:text-white disabled:opacity-50"
-              >
-                {requiredLoading ? <RefreshCw size={15} className="animate-spin" /> : t('java.required.check_button')}
-              </button>
-            </div>
-            {requiredMajor !== null && (
-              <p className="mt-4 rounded-2xl bg-pastel-blue/10 px-4 py-3 text-sm font-bold text-gray-700 dark:text-gray-200">
-                {t('java.required.result', { major: requiredMajor })}
-              </p>
+                ) : null}
+              </div>
             )}
           </section>
 
@@ -253,12 +242,12 @@ export default function JavaManagementPage() {
               </div>
             )}
             {activeTask && activeTask.status === 'running' && (
-              <div className="mt-4 space-y-1.5 rounded-2xl bg-pastel-blue/10 dark:bg-dream-bg p-3">
+              <div className="mt-4 space-y-1.5 rounded-2xl bg-pastel-blue/10 p-3 dark:bg-dream-bg">
                 <div className="flex items-center justify-between text-xs font-bold text-gray-600 dark:text-gray-300">
                   <span>{activeTask.detail ? translateI18nText(activeTask.detail, t) : t('tasks.phase_downloading')}</span>
                   <span>{activeTask.progress}%</span>
                 </div>
-                <div className="h-2 w-full rounded-full bg-gray-100 dark:bg-dream-surface overflow-hidden">
+                <div className="h-2 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-dream-surface">
                   <div
                     className="h-full rounded-full bg-gradient-to-r from-pastel-blue to-pastel-pink transition-all duration-300"
                     style={{ width: `${activeTask.progress}%` }}
@@ -271,7 +260,7 @@ export default function JavaManagementPage() {
               onClick={() => void download()}
               disabled={downloading || isTermux}
               title={isTermux ? t('java.termux_hint') : undefined}
-              className="btn-puffy mt-4 flex w-full items-center justify-center gap-2 px-4 py-2.5 text-sm font-black text-gray-700 dark:text-white disabled:cursor-not-allowed disabled:opacity-50"
+              className="btn-puffy mt-4 flex w-full items-center justify-center gap-2 px-4 py-2.5 text-sm font-black text-gray-700 disabled:cursor-not-allowed disabled:opacity-50 dark:text-white"
             >
               {downloading ? <RefreshCw size={15} className="animate-spin" /> : <Download size={15} />}{' '}
               {t('java.download.button')}
@@ -279,6 +268,17 @@ export default function JavaManagementPage() {
           </section>
         </div>
       </div>
+
+      <ConfirmActionModal
+        open={Boolean(deleteTarget)}
+        tone="danger"
+        title={t('java.action.delete')}
+        description={deleteTarget?.version ? t('java.delete.confirm', { version: deleteTarget.version }) : ''}
+        confirmLabel={t('java.action.delete')}
+        loading={Boolean(deleteTarget && deletingVersion === deleteTarget.version)}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={() => void confirmDelete()}
+      />
     </AppLayout>
   )
 }

@@ -19,19 +19,20 @@ export interface OfflinePlayerSummary {
   name: string
   is_online?: boolean
   last_seen?: string | null
+  dimension?: string | null
 }
 
 interface Props {
-  /**
-   * EN: List of offline player records to display.
-   * JA: 表示対象のオフラインプレイヤー配列。
-   */
   players: OfflinePlayerSummary[]
-  /**
-   * EN: Callback invoked with the player UUID or username when opening inventory inspection.
-   * JA: 詳細確認ボタン押下時にプレイヤー UUID または名前を渡すコールバック。
-   */
   onInspect: (identifier: string) => void
+  canBan?: boolean
+  canOp?: boolean
+  canWhitelist?: boolean
+  opNameSet?: Set<string>
+  onBan?: (name: string) => void
+  onOp?: (name: string) => void
+  onDeop?: (name: string) => void
+  onWhitelistAdd?: (name: string) => void
 }
 
 /**
@@ -56,7 +57,18 @@ function renderBreakableIdentifier(value: string): React.ReactNode {
  * EN: Offline player tab component with mobile-friendly card rows and persistent last-login display.
  * JA: スマホ等の狭小画面でも崩れないレスポンシブカード行と常時表示の最終ログイン日を備えたオフラインタブコンポーネント。
  */
-export default function PlayerOfflineTab({ players, onInspect }: Props) {
+export default function PlayerOfflineTab({
+  players,
+  onInspect,
+  canBan = false,
+  canOp = false,
+  canWhitelist = false,
+  opNameSet,
+  onBan,
+  onOp,
+  onDeop,
+  onWhitelistAdd,
+}: Props) {
   const { t } = useI18n()
   const { formatDateTZ } = useAppSettings()
 
@@ -71,60 +83,97 @@ export default function PlayerOfflineTab({ players, onInspect }: Props) {
 
   return (
     <div className="space-y-2">
-      {players.map((p) => (
-        <div
-          key={p.uuid || p.name}
-          className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 px-4 py-3 bg-pastel-blue/10 dark:bg-dream-surface rounded-xl border border-pastel-blue/25 dark:border-dream-border/50 shadow-sm"
-        >
-          {/* EN: Avatar, name, offline badge, and breakable UUID column / JA: アバター・ユーザー名・バッジ・自然改行対応 UUID 列 */}
-          <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
-            <div className="w-8 h-8 bg-pastel-blue/30 dark:bg-pastel-blue/20 rounded-xl flex items-center justify-center text-pastel-blue dark:text-dream-neon-blue font-bold text-sm shrink-0 mt-0.5 sm:mt-0">
-              {(p.name || 'P')[0]?.toUpperCase()}
-            </div>
-            <div className="min-w-0 flex-1 space-y-0.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-bold text-gray-700 dark:text-white break-words min-w-0">
-                  {p.name}
-                </span>
-                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-gray-200 dark:bg-dream-bg text-gray-600 dark:text-gray-300 whitespace-nowrap shrink-0">
-                  {t('player_detail.offline')}
-                </span>
+      {players.map((p) => {
+        const isOp = opNameSet?.has((p.name || '').toLowerCase()) ?? false
+        return (
+          <div
+            key={p.uuid || p.name}
+            className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 px-4 py-3 bg-pastel-blue/10 dark:bg-dream-surface rounded-xl border border-pastel-blue/25 dark:border-dream-border/50 shadow-sm"
+          >
+            <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
+              <div className="w-8 h-8 bg-pastel-blue/30 dark:bg-pastel-blue/20 rounded-xl flex items-center justify-center text-pastel-blue dark:text-dream-neon-blue font-bold text-sm shrink-0 mt-0.5 sm:mt-0">
+                {(p.name || 'P')[0]?.toUpperCase()}
               </div>
-              <p className="text-[11px] sm:text-[10px] font-mono text-gray-400 dark:text-gray-400 leading-relaxed break-words">
-                {renderBreakableIdentifier(p.uuid || t('players.unknown_uuid'))}
-              </p>
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-bold text-gray-700 dark:text-white break-words min-w-0">
+                    {p.name}
+                  </span>
+                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-gray-200 dark:bg-dream-bg text-gray-600 dark:text-gray-300 whitespace-nowrap shrink-0">
+                    {t('player_detail.offline')}
+                  </span>
+                  {p.dimension && (
+                    <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-full bg-pastel-purple/25 text-purple-700 dark:bg-dream-neon-purple/20 dark:text-dream-neon-purple whitespace-nowrap shrink-0">
+                      {p.dimension}
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] sm:text-[10px] font-mono text-gray-400 dark:text-gray-400 leading-relaxed break-words">
+                  {renderBreakableIdentifier(p.uuid || t('players.unknown_uuid'))}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2 pt-2 sm:pt-0 border-t border-pastel-blue/20 dark:border-dream-border/40 sm:border-t-0 shrink-0">
+              {p.last_seen && (
+                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-gray-500 dark:text-gray-400 whitespace-nowrap">
+                  <Clock size={12} className="text-pastel-blue dark:text-dream-neon-blue shrink-0" />
+                  <span>
+                    {t('player_detail.last_seen')}:{' '}
+                    {formatDateTZ(p.last_seen, {
+                      year: 'numeric',
+                      month: '2-digit',
+                      day: '2-digit',
+                      hour: undefined,
+                      minute: undefined,
+                      second: undefined,
+                    })}
+                  </span>
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => onInspect(p.uuid || p.name)}
+                className="btn-puffy px-3! py-1.5! rounded-xl! text-xs font-bold text-gray-700! dark:text-white! inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+              >
+                <Eye size={12} className="shrink-0" />
+                <span>{t('player_detail.inspect_btn')}</span>
+              </button>
+              {canWhitelist && onWhitelistAdd && p.name && (
+                <button
+                  type="button"
+                  onClick={() => onWhitelistAdd(p.name)}
+                  className="shrink-0 whitespace-nowrap rounded-xl bg-pastel-yellow/40 px-2.5 py-1.5 text-xs font-bold text-amber-800 shadow-sm transition hover:bg-pastel-yellow/60 dark:bg-amber-900/35 dark:text-amber-200"
+                >
+                  + {t('players.whitelist')}
+                </button>
+              )}
+              {canOp && p.name && (isOp ? onDeop : onOp) && (
+                <button
+                  type="button"
+                  onClick={() => (isOp ? onDeop?.(p.name) : onOp?.(p.name))}
+                  className={`shrink-0 whitespace-nowrap rounded-xl px-2.5 py-1.5 text-xs font-bold shadow-sm transition ${
+                    isOp
+                      ? 'bg-red-100 text-red-700 hover:bg-red-200 dark:bg-red-900/40 dark:text-red-300'
+                      : 'bg-blue-100 text-blue-700 hover:bg-blue-200 dark:bg-blue-900/40 dark:text-blue-300'
+                  }`}
+                >
+                  {isOp ? t('players.deop') : t('players.op')}
+                </button>
+              )}
+              {canBan && onBan && p.name && (
+                <button
+                  type="button"
+                  onClick={() => onBan(p.name)}
+                  className="shrink-0 whitespace-nowrap rounded-xl bg-red-100 px-2.5 py-1.5 text-xs font-bold text-red-700 shadow-sm transition hover:bg-red-200 dark:bg-red-900/40 dark:text-red-300"
+                >
+                  {t('players.ban_btn')}
+                </button>
+              )}
             </div>
           </div>
-
-          {/* EN: Last-seen date (always visible across screen sizes) and compact single-line inspect button / JA: 全画面幅で表示される最終ログイン日と縦伸び防止の詳細確認ボタン */}
-          <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2.5 pt-2 sm:pt-0 border-t border-pastel-blue/20 dark:border-dream-border/40 sm:border-t-0 shrink-0">
-            {p.last_seen && (
-              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-gray-500 dark:text-gray-400 whitespace-nowrap">
-                <Clock size={12} className="text-pastel-blue dark:text-dream-neon-blue shrink-0" />
-                <span>
-                  {t('player_detail.last_seen')}:{' '}
-                  {formatDateTZ(p.last_seen, {
-                    year: 'numeric',
-                    month: '2-digit',
-                    day: '2-digit',
-                    hour: undefined,
-                    minute: undefined,
-                    second: undefined,
-                  })}
-                </span>
-              </span>
-            )}
-            <button
-              type="button"
-              onClick={() => onInspect(p.uuid || p.name)}
-              className="btn-puffy px-3! py-1.5! rounded-xl! text-xs font-bold text-gray-700! dark:text-white! inline-flex items-center gap-1 whitespace-nowrap shrink-0 ml-auto sm:ml-0"
-            >
-              <Eye size={12} className="shrink-0" />
-              <span>{t('player_detail.inspect_btn')}</span>
-            </button>
-          </div>
-        </div>
-      ))}
+        )
+      })}
     </div>
   )
 }

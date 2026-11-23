@@ -80,6 +80,7 @@ export function useBackupHistory(serverId: string): UseBackupHistoryResult {
         err?.response?.status, err?.message,
       )
       const shouldNotify =
+        !silent ||
         consecutiveFailureRef.current === 1 ||
         consecutiveFailureRef.current % TOAST_REMINDER_EVERY === 0
       if (shouldNotify) {

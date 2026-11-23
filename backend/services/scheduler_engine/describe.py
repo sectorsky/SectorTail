@@ -134,7 +134,7 @@ def describe_task(task: dict[str, Any]) -> dict[str, Any]:
         port_mode = str(params.get("port_mode") or "inherit")
         return {
             "key": "scheduler.desc.task_clone_server",
-            "params": {"template": template, "port_mode": port_mode},
+            "params": {"name": template, "port_mode": port_mode},
             "fallback": f"Clone server to '{template}' (port: {port_mode})",
         }
 

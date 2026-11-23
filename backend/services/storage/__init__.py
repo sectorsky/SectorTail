@@ -24,6 +24,7 @@ from services.storage.remote import (
     SftpStorageAdapter,
     SmbStorageAdapter,
 )
+from services.storage.webdav import WebDavStorageAdapter
 
 # EN: Mapping from storage type identifier to adapter implementation class.
 #     SMB and CIFS are distinct UI categories but share the same underlying adapter.
@@ -40,6 +41,7 @@ ADAPTERS: dict[str, type[BaseStorageAdapter]] = {
     "sftp": SftpStorageAdapter,
     "smb": SmbStorageAdapter,
     "cifs": SmbStorageAdapter,
+    "webdav": WebDavStorageAdapter,
 }
 
 SUPPORTED_TYPES: tuple[str, ...] = tuple(ADAPTERS.keys())

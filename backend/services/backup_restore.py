@@ -143,6 +143,12 @@ async def _download_from_destination(
         await _download_from_smb(destination, remote_path, local_path)
         return
 
+    if storage_type == "webdav":
+        from services.storage.webdav import webdav_download_file
+
+        await webdav_download_file(destination, remote_path, local_path)
+        return
+
     raise ValueError(f"unsupported storage_type for restore: {storage_type}")
 
 
@@ -150,7 +156,7 @@ async def _download_from_destination(
 
 
 async def _download_from_s3(destination: dict[str, Any], key: str, local_path: str) -> None:
-    import boto3  # type: ignore
+    from services.storage.cloud import build_s3_client
 
     creds = destination.get("credentials") or {}
     bucket = creds.get("bucket")
@@ -158,13 +164,7 @@ async def _download_from_s3(destination: dict[str, Any], key: str, local_path: s
         raise ValueError("S3 destination missing bucket")
 
     def _run():
-        client = boto3.client(
-            "s3",
-            aws_access_key_id=creds.get("access_key_id"),
-            aws_secret_access_key=creds.get("secret_access_key"),
-            region_name=creds.get("region"),
-            endpoint_url=creds.get("endpoint_url") or None,
-        )
+        client = build_s3_client(creds)
         client.download_file(bucket, key.lstrip("/"), local_path)
 
     await asyncio.to_thread(_run)
@@ -451,7 +451,10 @@ async def _maybe_decrypt_for_read(
         raise ValueError("i18n:backup.notif.decryption_password_required")
 
     dec_tmpdir = tempfile.mkdtemp(prefix="sectortail-dec-")
-    dec_path = os.path.join(dec_tmpdir, os.path.basename(local_path) or "archive.zip")
+    base_name = os.path.basename(local_path) or "archive.zip"
+    if base_name.lower().endswith(".enc"):
+        base_name = base_name[:-4] or "archive.zip"
+    dec_path = os.path.join(dec_tmpdir, base_name)
     try:
         await asyncio.to_thread(decrypt_file_to, local_path, dec_path, resolved_pw)
     except Exception:
@@ -562,6 +565,88 @@ def _emit_restore_scheduler_event(server_id: str, kind: str) -> None:
         SchedulerStateTracker.instance().record_event(server_id, f"backup.{kind}")
     except Exception:  # noqa: BLE001
         pass
+
+
+async def _create_safety_backup(
+    server_id: str,
+    server_dir: str,
+    notif_id: Optional[str],
+) -> Optional[dict[str, Any]]:
+    """
+    EN: Create a local pre-restore safety zip snapshot without acquiring get_lock (caller already holds lock).
+    JA: リストア前のローカル安全バックアップを get_lock を再取得せず直接作成する（デッドロック回避専用）。
+    """
+    from datetime import datetime, timezone
+    from pathlib import Path
+
+    from core.config import settings
+    from models import Backup
+
+    from services.backup_archiver import (
+        calculate_hashes,
+        collect_backup_items,
+        create_archive,
+    )
+    from services.backup_staging import (
+        cleanup_staging,
+        manifest_items_for_archive,
+        stage_items,
+    )
+
+    if not server_dir or not os.path.isdir(server_dir):
+        return None
+    items = await asyncio.to_thread(collect_backup_items, server_dir, [], [])
+    if not items:
+        return None
+
+    if notif_id:
+        await NotificationService.update(
+            None,
+            notif_id,
+            progress=12,
+            message="i18n:backup.notif.restore_creating_safety_backup",
+        )
+
+    backup_root = Path(settings.BACKUP_DIR) / server_id
+    staging_root = backup_root / ".staging"
+    backup_root.mkdir(parents=True, exist_ok=True)
+    staging_root.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+    archive_name = f"pre_restore_{stamp}"
+    archive_path = str(backup_root / f"{archive_name}.zip")
+    staging_dir = tempfile.mkdtemp(prefix=f"safety_{stamp}_", dir=str(staging_root))
+    try:
+        stage_result = await asyncio.to_thread(stage_items, server_dir, items, staging_dir)
+        archive_items = manifest_items_for_archive(staging_dir, stage_result.manifest)
+        if not archive_items:
+            return None
+        await asyncio.to_thread(create_archive, staging_dir, archive_path, "zip", 5, archive_items)
+        checksums = await asyncio.to_thread(calculate_hashes, archive_path)
+        size_bytes = os.path.getsize(archive_path)
+
+        from database import AsyncSessionLocal
+
+        async with AsyncSessionLocal() as db:
+            record = Backup(
+                server_id=server_id,
+                profile_id=None,
+                profile_name="pre_restore",
+                name=archive_name,
+                path=archive_path,
+                format="zip",
+                size_bytes=size_bytes,
+                status="done",
+                checksum_md5=checksums.get("md5", ""),
+                checksum_sha256=checksums.get("sha256", ""),
+                checksum_verified=True,
+                is_encrypted=False,
+                verification_log=json.dumps({"pre_restore_safety": True}),
+            )
+            db.add(record)
+            await db.commit()
+        return {"name": archive_name, "path": archive_path, "size_bytes": size_bytes}
+    finally:
+        cleanup_staging(staging_dir)
 
 
 async def restore_backup(
@@ -702,8 +787,18 @@ async def restore_backup(
                 return _result_response(False, msg)
 
             # ===========================================================
-            # 展開準備: 完全置換モード
+            # 展開準備: 復元前セーフティバックアップ & 完全置換モード
             # ===========================================================
+            safety_info: Optional[dict[str, Any]] = None
+            if bool(options.get("create_safety_backup", False)):
+                try:
+                    safety_info = await _create_safety_backup(server_id, server_dir, notif_id)
+                except Exception as safety_exc:  # noqa: BLE001
+                    logger.error("Pre-restore safety backup failed for server=%s: %s", server_id, safety_exc)
+                    msg = f"i18n:backup.notif.restore_safety_backup_failed?error={safety_exc}"
+                    await NotificationService.update(None, notif_id, status="failed", message=msg)
+                    return _result_response(False, msg)
+
             target_paths = options.get("target_paths", []) or []
             overwrite = bool(options.get("overwrite", True))
             full_restore = len(target_paths) == 0
@@ -797,7 +892,8 @@ async def restore_backup(
                 except Exception as exc:  # noqa: BLE001
                     logger.warning("Restored server.properties port sync skipped: %s", exc)
                 _emit_restore_scheduler_event(server_id, "restore_completed")
-                return _result_response(True)
+                extra_out = {"safety_backup_name": safety_info["name"]} if safety_info else None
+                return _result_response(True, extra=extra_out)
             except Exception as exc:  # noqa: BLE001
                 logger.error("Restore failed: %s", exc)
                 _emit_restore_scheduler_event(server_id, "restore_failed")

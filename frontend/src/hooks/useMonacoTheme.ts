@@ -44,6 +44,22 @@ export function registerMonacoCustomThemes(monaco: Monaco, isDark?: boolean) {
         },
       })
     }
+    if (!existingLangs.some((l: { id: string }) => l.id === 'toml')) {
+      monaco.languages.register({ id: 'toml' })
+      monaco.languages.setMonarchTokensProvider('toml', {
+        tokenizer: {
+          root: [
+            [/#.*$/, 'comment'],
+            [/^\s*\[{1,2}[^[\]]+\]{1,2}/, 'keyword'],
+            [/"([^"\\]|\\.)*"/, 'string'],
+            [/'[^']*'/, 'string'],
+            [/\b(?:true|false)\b/, 'constant'],
+            [/\b\d+(?:\.\d+)?\b/, 'number'],
+            [/[A-Za-z0-9_.-]+(?=\s*=)/, 'type.identifier'],
+          ],
+        },
+      })
+    }
 
     // ライトモード（ゆめかわ）テーマ
     monaco.editor.defineTheme('yumekawa-light', {
@@ -106,8 +122,8 @@ export function registerMonacoCustomThemes(monaco: Monaco, isDark?: boolean) {
 }
 
 /**
- * useMonaco() の未処理 Promise Rejection バグを回避しつつ、
- * テーマ切り替えを安全に行うフック。
+ * EN: Switch Monaco Editor light/dark themes safely while avoiding unhandled promise rejection errors.
+ * JA: useMonaco() の未処理 Promise Rejection バグを回避しつつテーマ切り替えを安全に行うフック。
  */
 export function useMonacoTheme(isDark: boolean) {
   useEffect(() => {

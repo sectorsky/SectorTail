@@ -6,10 +6,12 @@ JA: ホワイトリスト、OP、BAN プレイヤー、およびユーザーキ�
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import json
 import os
 import shutil
 import tempfile
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, Optional
 
@@ -204,7 +206,12 @@ def list_ops(directory, is_bedrock) -> list[dict[str, Any]]:
     return ops
 
 
-async def add_op(directory, is_bedrock, name, level=4):
+async def add_op(directory, is_bedrock, name, level=4, bypasses_player_limit=False):
+    """
+    EN: Grant persistent operator privileges to a player in ops.json (Java) or permissions.json (Bedrock).
+    JA: ops.json（Java）または permissions.json（Bedrock）へ永続 OP 権限エントリを追加する。
+    """
+    resolved_level = max(1, min(4, int(level)))
     p = Path(directory) / ("permissions.json" if is_bedrock else "ops.json")
     data = _read_json(p)
     if is_bedrock:
@@ -235,9 +242,107 @@ async def add_op(directory, is_bedrock, name, level=4):
     resolved_uuid = await resolve_uuid(name) or ""
     if resolved_uuid and any(str(x.get("uuid") or "").strip() == resolved_uuid for x in data if isinstance(x, dict)):
         return False
-    entry = {"uuid": resolved_uuid, "name": name, "level": level, "bypassesPlayerLimit": False}
+    entry = {
+        "uuid": resolved_uuid,
+        "name": name,
+        "level": resolved_level,
+        "bypassesPlayerLimit": bool(bypasses_player_limit),
+    }
     data.append(entry)
     _atomic_write_json(p, data)
+    return True
+
+
+def update_op_level(
+    directory,
+    is_bedrock: bool,
+    name: str,
+    level: int,
+    bypasses_player_limit: Optional[bool] = None,
+) -> bool:
+    """
+    EN: Update Java operator permission level (1-4) and player limit bypass flag in ops.json.
+    JA: Java サーバーの ops.json における既存 OP の権限レベル（1-4）および人数上限バイパス設定を更新する。
+    """
+    if is_bedrock:
+        return False
+    resolved_level = int(level)
+    if not 1 <= resolved_level <= 4:
+        raise ValueError("OP level must be between 1 and 4")
+    p = Path(directory) / "ops.json"
+    data = _read_json(p)
+    target_lower = name.strip().lower()
+    updated = False
+    for entry in data:
+        if not isinstance(entry, dict):
+            continue
+        if str(entry.get("name") or "").strip().lower() == target_lower:
+            entry["level"] = resolved_level
+            if bypasses_player_limit is not None:
+                entry["bypassesPlayerLimit"] = bool(bypasses_player_limit)
+            updated = True
+            break
+    if not updated:
+        return False
+    _atomic_write_json(p, data)
+    return True
+
+
+def list_ip_bans(directory) -> list[dict[str, Any]]:
+    """
+    EN: Return persistent Java IP ban records from banned-ips.json.
+    JA: banned-ips.json から永続化された Java サーバーの IP BAN 一覧を取得する。
+    """
+    p = Path(directory) / "banned-ips.json"
+    return [entry for entry in _read_json(p) if isinstance(entry, dict)]
+
+
+def add_ip_ban(directory, ip: str, reason: str = "") -> bool:
+    """
+    EN: Add a canonicalized IPv4/IPv6 ban entry to banned-ips.json if not already present.
+    JA: 正規化した IPv4/IPv6 アドレスを banned-ips.json に追加する（既登録の場合は False）。
+    """
+    canonical = str(ipaddress.ip_address(ip.strip()))
+    p = Path(directory) / "banned-ips.json"
+    data = _read_json(p)
+    if any(isinstance(entry, dict) and str(entry.get("ip") or "").strip() == canonical for entry in data):
+        return False
+    data.append(
+        {
+            "ip": canonical,
+            "created": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S +0000"),
+            "source": "SectorTail",
+            "expires": "forever",
+            "reason": reason.strip() or "Banned by an operator.",
+        }
+    )
+    _atomic_write_json(p, data)
+    return True
+
+
+def remove_ip_ban(directory, ip: str) -> bool:
+    """
+    EN: Remove a canonicalized IPv4/IPv6 entry from banned-ips.json.
+    JA: banned-ips.json から指定された IPv4/IPv6 エントリを削除する。
+    """
+    raw = ip.strip()
+    try:
+        canonical = str(ipaddress.ip_address(raw))
+    except ValueError:
+        canonical = raw
+    p = Path(directory) / "banned-ips.json"
+    data = _read_json(p)
+    out = [
+        entry
+        for entry in data
+        if not (
+            isinstance(entry, dict)
+            and str(entry.get("ip") or "").strip() in {canonical, raw}
+        )
+    ]
+    if len(out) == len(data):
+        return False
+    _atomic_write_json(p, out)
     return True
 
 

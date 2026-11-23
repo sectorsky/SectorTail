@@ -68,7 +68,8 @@ function notificationsAreEqual(a: NotificationItem[], b: NotificationItem[]): bo
     const x = a[i], y = b[i]
     if (
       x.id !== y.id || x.status !== y.status || x.progress !== y.progress ||
-      x.message !== y.message || x.detail !== y.detail || x.title !== y.title
+      x.message !== y.message || x.detail !== y.detail || x.title !== y.title ||
+      Boolean(x.is_read) !== Boolean(y.is_read)
     ) return false
   }
   return true
@@ -195,4 +196,47 @@ if (typeof window !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
     if (!isDocumentHidden()) refreshNotificationsNow()
   })
+}
+
+/**
+ * EN: Mark a single notification as read optimistically and persist to the backend.
+ * JA: 指定された通知を楽観的に既読化し、バックエンドへ永続化する。
+ */
+export async function markNotificationRead(id: string): Promise<void> {
+  if (!id) return
+  let changed = false
+  snapshot = snapshot.map((n) => {
+    if (n.id === id && !n.is_read) {
+      changed = true
+      return { ...n, is_read: true }
+    }
+    return n
+  })
+  if (changed) emit()
+  try {
+    await notificationApi.markRead(id)
+  } catch {
+    void pollOnce()
+  }
+}
+
+/**
+ * EN: Mark all visible notifications as read optimistically and persist to the backend.
+ * JA: 閲覧可能なすべての通知を楽観的に既読化し、バックエンドへ一括保存する。
+ */
+export async function markAllNotificationsRead(): Promise<void> {
+  let changed = false
+  snapshot = snapshot.map((n) => {
+    if (!n.is_read) {
+      changed = true
+      return { ...n, is_read: true }
+    }
+    return n
+  })
+  if (changed) emit()
+  try {
+    await notificationApi.markAllRead()
+  } catch {
+    void pollOnce()
+  }
 }

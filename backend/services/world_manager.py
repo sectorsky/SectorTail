@@ -7,16 +7,39 @@ from __future__ import annotations
 
 import io
 import os
+import re
 import shutil
+import stat
+import tempfile
 import zipfile
 from datetime import datetime, timezone
-from typing import Any, Dict, List
+from pathlib import Path, PurePosixPath
+from typing import Any, Dict, List, Tuple
 
 from core.logging import get_logger
 
 from services.nbt_parser import parse_level_dat
+from services.path_safety import UnsafePathError, resolve_within
 
 logger = get_logger(__name__)
+
+_RESET_BACKUP_DIR = os.path.join("backups", "dimension_resets")
+_MAX_WORLD_EXTRACT_BYTES = 4 * 1024 * 1024 * 1024
+
+
+def _ensure_server_stopped(server: Any) -> None:
+    """
+    EN: Verify server is stopped in both DB status and live MinecraftManager process state.
+    JA: DB ステータスおよび MinecraftManager 実行中プロセス状態の双方でサーバー停止を確認する。
+    """
+    from services.minecraft import MinecraftManager
+
+    db_status = (getattr(server, "status", "stopped") or "stopped").lower()
+    if db_status in ("running", "starting", "stopping"):
+        raise ValueError("Cannot perform world operation while server is running. Stop the server first.")
+    proc = MinecraftManager.get(getattr(server, "id", ""))
+    if proc is not None and (getattr(proc, "status", "") or "").lower() in ("running", "starting", "stopping"):
+        raise ValueError("Cannot perform world operation while server is running. Stop the server first.")
 
 PROXY_TYPES = frozenset(
     {
@@ -227,9 +250,8 @@ def reset_dimension(server, dimension_id: str) -> Dict[str, Any]:
     if stype in PROXY_TYPES:
         raise ValueError("Proxy servers do not have dimensions to reset")
 
-    status = getattr(server, "status", "stopped")
-    if status == "running":
-        raise ValueError("Cannot reset dimension while server is running. Stop the server first.")
+    status_check_err = _ensure_server_stopped(server)
+    _ = status_check_err
 
     info = get_world_info(server)
     target_dim = next((d for d in info["dimensions"] if d["id"] == dimension_id), None)
@@ -270,18 +292,11 @@ def import_world_archive(server, archive_bytes: bytes) -> Dict[str, Any]:
     EN: Safely unpack uploaded world zip archive, replacing world directory after backup.
     JA: アップロードされたワールド ZIP をバックアップ退避後に安全に展開・差し替える。
     """
-    status = getattr(server, "status", "stopped")
-    if status == "running":
-        raise ValueError("Cannot import world while server is running. Stop the server first.")
+    _ensure_server_stopped(server)
 
     stype = (getattr(server, "server_type", "") or "").lower()
     if stype in PROXY_TYPES:
         raise ValueError("Proxy servers do not support world import")
-
-    import stat as _stat
-    from pathlib import PurePosixPath
-
-    from services.path_safety import UnsafePathError, resolve_within
 
     info = get_world_info(server)
     level_name = info["level_name"] or "world"
@@ -299,14 +314,21 @@ def import_world_archive(server, archive_bytes: bytes) -> Dict[str, Any]:
         _create_dimension_backup(server.id, f"world_pre_import_{level_name}", dest_dir)
         shutil.rmtree(dest_dir, ignore_errors=True)
 
-    max_uncompressed = 4 * 1024 * 1024 * 1024
+    _safe_extract_world_zip(archive_bytes, dest_dir, skip_session_lock=False)
+    return get_world_info(server)
+
+
+def _safe_extract_world_zip(archive_bytes: bytes, dest_dir: str, *, skip_session_lock: bool) -> None:
+    """
+    EN: Safely unpack world ZIP bytes into target directory with symlink, zip-slip, and size checks.
+    JA: シンボリックリンク・ZipSlip・展開容量制限を検証しながらワールド ZIP を安全に展開する。
+    """
+    max_uncompressed = _MAX_WORLD_EXTRACT_BYTES
     extracted_total = 0
 
     os.makedirs(dest_dir, exist_ok=True)
     with zipfile.ZipFile(io.BytesIO(archive_bytes)) as zf:
         members = zf.infolist()
-        # EN: Detect prefix if archive is wrapped in a top-level directory.
-        # JA: アーカイブ全体が単一ディレクトリで囲まれている場合のプレフィックスを検出。
         prefix = ""
         level_dat_entry = next(
             (m.filename.replace("\\", "/") for m in members if m.filename.replace("\\", "/").endswith("level.dat")),
@@ -317,14 +339,16 @@ def import_world_archive(server, archive_bytes: bytes) -> Dict[str, Any]:
 
         for m in members:
             mode = (int(m.external_attr) >> 16) & 0xFFFF
-            ftype = _stat.S_IFMT(mode)
-            if _stat.S_ISLNK(mode) or ftype not in (0, _stat.S_IFREG, _stat.S_IFDIR):
+            ftype = stat.S_IFMT(mode)
+            if stat.S_ISLNK(mode) or ftype not in (0, stat.S_IFREG, stat.S_IFDIR):
                 continue
             fname = m.filename.replace("\\", "/")
             if prefix and fname.startswith(prefix):
                 fname = fname[len(prefix) :]
             fname = fname.lstrip("/")
             if not fname or "\x00" in fname:
+                continue
+            if skip_session_lock and os.path.basename(fname.rstrip("/")) == "session.lock":
                 continue
             parts = PurePosixPath(fname).parts
             if ".." in parts or (parts and ":" in parts[0]):
@@ -347,4 +371,148 @@ def import_world_archive(server, archive_bytes: bytes) -> Dict[str, Any]:
                             raise ValueError("World archive exceeds maximum allowed uncompressed size")
                         dst.write(chunk)
 
-    return get_world_info(server)
+
+def export_world_zip(server) -> Tuple[str, str]:
+    """
+    EN: Package server world directories into a temporary ZIP archive excluding session.lock.
+    JA: session.lock を除外してサーバーのワールドディレクトリ一式を一時 ZIP アーカイブへまとめる。
+    """
+    info = get_world_info(server)
+    if info.get("is_proxy") or not info.get("has_worlds"):
+        raise ValueError("Proxy servers do not have worlds to export")
+
+    level_name = info["level_name"] or "world"
+    server_dir = getattr(server, "directory", "") or ""
+    stype = (getattr(server, "server_type", "") or "").lower()
+
+    export_roots: List[Tuple[str, str]] = []
+    if stype == "bedrock":
+        world_dir = str(resolve_within(server_dir, f"worlds/{level_name}"))
+        if os.path.isdir(world_dir):
+            export_roots.append((level_name, world_dir))
+    else:
+        overworld = str(resolve_within(server_dir, level_name))
+        if os.path.isdir(overworld):
+            export_roots.append((level_name, overworld))
+        for suffix in ("_nether", "_the_end"):
+            dim_dir = str(resolve_within(server_dir, f"{level_name}{suffix}"))
+            if os.path.isdir(dim_dir):
+                export_roots.append((f"{level_name}{suffix}", dim_dir))
+
+    if not export_roots:
+        raise ValueError("No world directory found to export")
+
+    fd, tmp_path = tempfile.mkstemp(prefix="st_world_export_", suffix=".zip")
+    os.close(fd)
+    try:
+        with zipfile.ZipFile(tmp_path, "w", zipfile.ZIP_DEFLATED) as zf:
+            for arc_prefix, root_dir in export_roots:
+                for cur_root, dirs, files in os.walk(root_dir):
+                    dirs[:] = [d for d in dirs if not os.path.islink(os.path.join(cur_root, d))]
+                    for fname in files:
+                        if fname == "session.lock":
+                            continue
+                        fp = os.path.join(cur_root, fname)
+                        if os.path.islink(fp):
+                            continue
+                        rel = os.path.relpath(fp, root_dir).replace("\\", "/")
+                        zf.write(fp, f"{arc_prefix}/{rel}")
+    except Exception:
+        if os.path.exists(tmp_path):
+            os.unlink(tmp_path)
+        raise
+
+    safe_srv = re.sub(r"[^\w.-]+", "_", getattr(server, "name", "") or "server").strip("_") or "server"
+    return tmp_path, f"{safe_srv}_{level_name}_world.zip"
+
+
+def list_dimension_backups(server_id: str) -> List[Dict[str, Any]]:
+    """
+    EN: List stored pre-reset dimension backup ZIP archives for a server sorted newest first.
+    JA: 指定サーバーのディメンション初期化前バックアップ ZIP 一覧を作成日時の降順で返す。
+    """
+    if not server_id or "/" in server_id or "\\" in server_id or ".." in server_id:
+        raise ValueError("Invalid server identifier")
+    if not os.path.isdir(_RESET_BACKUP_DIR):
+        return []
+
+    prefix = f"{server_id}_"
+    items: List[Dict[str, Any]] = []
+    for entry in os.scandir(_RESET_BACKUP_DIR):
+        if not entry.is_file():
+            continue
+        name = entry.name
+        if not (name.startswith(prefix) and name.endswith(".zip")):
+            continue
+        stem = name[len(prefix) : -4]
+        dim_match = re.match(r"^(.+)_\d{8}_\d{6}$", stem)
+        dim_label = dim_match.group(1) if dim_match else stem
+        try:
+            st_info = entry.stat()
+        except OSError:
+            continue
+        created_iso = datetime.fromtimestamp(st_info.st_mtime, tz=timezone.utc).isoformat()
+        items.append(
+            {
+                "filename": name,
+                "dimension": dim_label,
+                "size_bytes": int(st_info.st_size),
+                "size_mb": round(st_info.st_size / (1024 * 1024), 2),
+                "created_at": created_iso,
+            }
+        )
+    items.sort(key=lambda x: x["created_at"], reverse=True)
+    return items
+
+
+def restore_dimension_backup(server, filename: str) -> Dict[str, Any]:
+    """
+    EN: Restore a previously created reset backup ZIP archive back into its server dimension directory.
+    JA: ディメンション初期化前バックアップ ZIP を対象サーバーの該当ディメンションへ復元する。
+    """
+    _ensure_server_stopped(server)
+
+    stype = (getattr(server, "server_type", "") or "").lower()
+    if stype in PROXY_TYPES:
+        raise ValueError("Proxy servers do not support world restore")
+
+    base_name = os.path.basename(filename or "")
+    if not base_name or base_name != filename or not base_name.startswith(f"{server.id}_") or not base_name.endswith(".zip"):
+        raise ValueError("Invalid backup filename")
+
+    try:
+        backup_path = str(resolve_within(_RESET_BACKUP_DIR, base_name))
+    except UnsafePathError as exc:
+        raise ValueError("Invalid backup archive path") from exc
+    if not os.path.isfile(backup_path):
+        raise ValueError("Backup archive not found")
+
+    stem = base_name[len(f"{server.id}_") : -4]
+    dim_match = re.match(r"^(.+)_\d{8}_\d{6}$", stem)
+    dim_token = dim_match.group(1) if dim_match else stem
+
+    info = get_world_info(server)
+    level_name = info["level_name"] or "world"
+    server_dir = getattr(server, "directory", "") or ""
+    target_dim_id = "overworld" if dim_token.startswith("world_pre_import") else dim_token
+    dim_entry = next((d for d in info["dimensions"] if d["id"] == target_dim_id), None)
+
+    if dim_entry is not None:
+        dest_dir = dim_entry["path"]
+    elif stype == "bedrock":
+        dest_dir = str(resolve_within(server_dir, f"worlds/{level_name}"))
+    else:
+        dest_dir = str(resolve_within(server_dir, level_name))
+
+    if os.path.isdir(dest_dir):
+        _create_dimension_backup(server.id, f"pre_restore_{target_dim_id}", dest_dir)
+        shutil.rmtree(dest_dir, ignore_errors=True)
+
+    archive_bytes = Path(backup_path).read_bytes()
+    _safe_extract_world_zip(archive_bytes, dest_dir, skip_session_lock=True)
+    updated = get_world_info(server)
+    return {
+        **updated,
+        "restored_dimension": target_dim_id,
+        "filename": base_name,
+    }

@@ -1,12 +1,13 @@
 /**
- * EN: Custom hook providing aggregated file manager state, directory navigation, and item actions.
- * JA: ディレクトリ移動、ファイル操作、および統合ファイルマネージャー状態を提供するカスタムフック。
+ * EN: Custom hook providing aggregated file manager state, URL path sync, recursive search, and item sorting.
+ * JA: ディレクトリ移動、URL パス同期、再帰検索、および並び替え状態を提供するファイルマネージャーフック。
  */
 
-import { useState, useCallback, useMemo, useEffect } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import toast from 'react-hot-toast'
+
 import { fileApi } from '@/lib/api'
 import { FileItem } from '@/types'
-import toast from 'react-hot-toast'
 
 export type ViewMode = 'table' | 'grid' | 'list'
 export type SortKey = 'name' | 'type' | 'size' | 'modified'
@@ -15,20 +16,32 @@ export type SortDirection = 'asc' | 'desc'
 export function useFileManager(serverId: string, t: (key: string) => string) {
   const [items, setItems] = useState<FileItem[]>([])
   const [currentPath, setCurrentPath] = useState('')
-  //  初期値を true にすることで、最初の loadDir 完了前に
-  // 「空のディレクトリです」が表示されるのを防ぐ
+  const [searchQuery, setSearchQuery] = useState('')
+  const [activeSearch, setActiveSearch] = useState('')
   const [loading, setLoading] = useState(true)
   const [viewMode, setViewMode] = useState<ViewMode>('table')
   const [sortKey, setSortKey] = useState<SortKey>('name')
   const [sortDirection, setSortDirection] = useState<SortDirection>('asc')
 
+  const syncUrlPath = (nextPath: string) => {
+    if (typeof window === 'undefined') return
+    const url = new URL(window.location.href)
+    if (nextPath) url.searchParams.set('path', nextPath)
+    else url.searchParams.delete('path')
+    window.history.replaceState({}, '', url.toString())
+  }
+
   const loadDir = useCallback(async (path?: string) => {
     const target = path !== undefined ? path : currentPath
     setLoading(true)
+    setActiveSearch('')
     try {
       const res = await fileApi.list(serverId, target)
       setItems(res.data.items)
-      if (path !== undefined) setCurrentPath(path)
+      if (path !== undefined) {
+        setCurrentPath(path)
+        syncUrlPath(path)
+      }
     } catch {
       toast.error(t('files.list_error'))
     } finally {
@@ -36,16 +49,36 @@ export function useFileManager(serverId: string, t: (key: string) => string) {
     }
   }, [serverId, currentPath, t])
 
-  //  マウント時にルートディレクトリを自動ロードする
-  // serverId が変わった場合も再ロードする
+  const runSearch = useCallback(async (queryText: string) => {
+    const trimmed = queryText.trim()
+    if (!trimmed) {
+      await loadDir(currentPath)
+      return
+    }
+    setLoading(true)
+    setActiveSearch(trimmed)
+    try {
+      const res = await fileApi.search(serverId, trimmed, currentPath)
+      setItems(res.data?.items ?? [])
+    } catch {
+      toast.error(t('files.search_error'))
+    } finally {
+      setLoading(false)
+    }
+  }, [currentPath, loadDir, serverId, t])
+
   useEffect(() => {
-    loadDir('')
+    const paramPath =
+      typeof window !== 'undefined'
+        ? new URLSearchParams(window.location.search).get('path') || ''
+        : ''
+    void loadDir(paramPath)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [serverId])
 
   const handleSort = (key: SortKey) => {
     if (sortKey === key) {
-      setSortDirection(prev => prev === 'asc' ? 'desc' : 'asc')
+      setSortDirection((prev) => (prev === 'asc' ? 'desc' : 'asc'))
     } else {
       setSortKey(key)
       setSortDirection('asc')
@@ -54,7 +87,6 @@ export function useFileManager(serverId: string, t: (key: string) => string) {
 
   const sortedItems = useMemo(() => {
     return [...items].sort((a, b) => {
-      // 常にフォルダを上に
       if (a.is_dir !== b.is_dir) return a.is_dir ? -1 : 1
 
       let valA: any = a[sortKey === 'type' ? 'name' : sortKey]
@@ -77,6 +109,9 @@ export function useFileManager(serverId: string, t: (key: string) => string) {
   return {
     items: sortedItems,
     currentPath,
+    searchQuery,
+    setSearchQuery,
+    activeSearch,
     loading,
     viewMode,
     setViewMode,
@@ -84,5 +119,6 @@ export function useFileManager(serverId: string, t: (key: string) => string) {
     sortDirection,
     handleSort,
     loadDir,
+    runSearch,
   }
 }

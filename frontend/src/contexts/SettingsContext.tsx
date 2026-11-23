@@ -9,7 +9,7 @@ import React, {
   useEffect, useCallback, ReactNode,
 } from 'react'
 import { settingsApi } from '@/lib/api'
-import { langToBcp47 } from '@/lib/utils'
+import { getDefaultTimezone, langToBcp47 } from '@/lib/utils'
 
 export interface AppSettings {
   timezone: string
@@ -28,7 +28,7 @@ export interface SettingsContextType {
 }
 
 const DEFAULT_SETTINGS: AppSettings = {
-  timezone: 'Asia/Tokyo',
+  timezone: '',
   language: 'ja_JP',
   backup_max_count: '10',
   metrics_interval_seconds: '10',
@@ -55,6 +55,7 @@ function getToken(): string {
 
 export function SettingsProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS)
+  const [browserTz, setBrowserTz] = useState<string>('UTC')
   const [mounted,  setMounted]  = useState(false)
 
   const reload = useCallback(async () => {
@@ -69,16 +70,21 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   }, [])
 
   useEffect(() => {
-    setMounted(true)
-    reload()
+    const timer = window.setTimeout(() => {
+      setBrowserTz(getDefaultTimezone())
+      setMounted(true)
+    }, 0)
+    void reload()
+    return () => window.clearTimeout(timer)
   }, [reload])
 
   const patchSettings = useCallback((patch: Partial<AppSettings>) => {
     setSettings(prev => ({ ...prev, ...patch }))
   }, [])
 
-  // SSR 時は固定値を返してハイドレーションエラーを防ぐ
-  const timezone = mounted ? settings.timezone : 'Asia/Tokyo'
+  // EN: Use 'UTC' during SSR/hydration, browser IANA timezone prior to backend sync, then configured global timezone.
+  // JA: SSR時はハイドレーション整合のため 'UTC'、取得前はブラウザタイムゾーン、取得後は全体設定タイムゾーンを使用する。
+  const timezone = !mounted ? 'UTC' : (settings.timezone.trim() || browserTz || 'UTC')
   // EN: Normalize locale tags (including 3-part tags like `zh_Hant_TW`) via `langToBcp47()` to prevent `Intl.DateTimeFormat` RangeError.
   // JA: `zh_Hant_TW` 等の 3 セグメント言語コードでも `Intl.DateTimeFormat` が失敗しないよう `langToBcp47()` で BCP47 タグへ正規化する。
   const locale   = langToBcp47(mounted ? settings.language : 'ja_JP')
@@ -100,7 +106,11 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       }
       return new Date(iso).toLocaleString(locale, { ...defaultOpts, ...opts })
     } catch {
-      return new Date(iso).toLocaleString()
+      try {
+        return new Date(iso).toLocaleString(locale, { timeZone: 'UTC' })
+      } catch {
+        return iso
+      }
     }
   }, [timezone, locale])
 

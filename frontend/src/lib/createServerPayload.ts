@@ -20,8 +20,34 @@ export interface CreateServerFormState {
   motd: string
   auto_start_on_boot: boolean
   auto_restart_on_crash: boolean
-  auto_restart?: boolean
+  auto_restart: boolean
   level_seed?: string
+  eula_accepted?: boolean
+  jvm_args?: string
+  jar_file?: string
+  launch_file?: string
+  rcon_enabled?: boolean
+  rcon_port?: string
+  max_crash_restarts?: string
+  crash_restart_delay_sec?: string
+  memory_max_mb?: string
+  cpu_quota_percent?: string
+  metrics_retention_days?: string
+  maintenance_mode?: boolean
+  dynmap_url?: string
+  discord_webhook_url?: string
+  discord_auto_start_mode?: 'backend_boot' | 'server_lifecycle' | 'manual'
+  discord_chat_relay_enabled?: boolean
+  discord_allowed_role_ids?: string
+  discord_channel_id?: string
+  discord_bot_token?: string
+}
+
+function optionalInt(raw: string | undefined): number | undefined {
+  const s = (raw || '').trim()
+  if (!s) return undefined
+  const n = Number(s)
+  return Number.isFinite(n) ? Math.trunc(n) : undefined
 }
 
 export function buildCreateServerPayload(
@@ -30,15 +56,35 @@ export function buildCreateServerPayload(
 ): Record<string, any> {
   const stype = form.server_type
   const isProxy = isProxyServerType(stype)
+  const isBedrock = stype === 'bedrock'
 
   const payload: Record<string, any> = {
     ...form,
     auto_start_on_boot: Boolean(form.auto_start_on_boot),
     auto_restart_on_crash: Boolean(form.auto_restart_on_crash),
     auto_restart: Boolean(form.auto_restart_on_crash),
-    port: form.port ? Number(form.port) : undefined,
-    port_secondary: !isProxy && form.port_secondary ? Number(form.port_secondary) : undefined,
+    eula_accepted: Boolean(form.eula_accepted),
+    port: optionalInt(form.port),
+    port_secondary: !isProxy ? optionalInt(form.port_secondary) : undefined,
     level_seed: form.level_seed?.trim() ? form.level_seed.trim() : undefined,
+    jvm_args: form.jvm_args?.trim() || '',
+    jar_file: form.jar_file?.trim() || 'server.jar',
+    launch_file: form.launch_file?.trim() || '',
+    rcon_enabled: isBedrock || isProxy ? false : Boolean(form.rcon_enabled),
+    rcon_port: isBedrock || isProxy || !form.rcon_enabled ? undefined : optionalInt(form.rcon_port),
+    max_crash_restarts: optionalInt(form.max_crash_restarts) ?? 3,
+    crash_restart_delay_sec: optionalInt(form.crash_restart_delay_sec) ?? 10,
+    memory_max_mb: optionalInt(form.memory_max_mb),
+    cpu_quota_percent: optionalInt(form.cpu_quota_percent),
+    metrics_retention_days: optionalInt(form.metrics_retention_days),
+    maintenance_mode: Boolean(form.maintenance_mode),
+    dynmap_url: form.dynmap_url?.trim() || '',
+    discord_webhook_url: form.discord_webhook_url?.trim() || '',
+    discord_auto_start_mode: form.discord_auto_start_mode || 'backend_boot',
+    discord_chat_relay_enabled: form.discord_chat_relay_enabled !== false,
+    discord_allowed_role_ids: form.discord_allowed_role_ids?.trim() || '',
+    discord_channel_id: form.discord_channel_id?.trim() || '',
+    discord_bot_token: form.discord_bot_token?.trim() || '',
   }
 
   if (stype === 'bedrock') {
@@ -95,7 +141,7 @@ export function buildCreateServerPayload(
   } else if (stype === 'geyser_standalone') {
     const b = verState.proxy.geyser.selectedBuild
     if (b) {
-      payload.geyser_build = Number(b)
+      payload.build = String(b)
       payload.jar_file = `Geyser-Standalone-${form.mc_version}-${b}.jar`
     } else {
       payload.jar_file = `Geyser-Standalone-${form.mc_version}.jar`
@@ -112,7 +158,7 @@ export function buildCreateServerPayload(
     payload.jar_file = `youer-${form.mc_version}.jar`
   } else if (stype === 'bedrock') {
     payload.jar_file = ''
-    payload.launch_file = ''
+    payload.launch_file = form.launch_file?.trim() || ''
     if (verState.bedrockManualUrl.trim()) {
       payload.bedrock_manual_url = verState.bedrockManualUrl.trim()
     }

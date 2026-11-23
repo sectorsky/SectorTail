@@ -84,6 +84,16 @@ export function useEditorState(serverId: string) {
     })
   }, [activePath])
 
+  const closeOtherTabs = useCallback((keepPath: string) => {
+    setTabs(prev => prev.filter(t => t.path === keepPath))
+    setActivePath(keepPath)
+  }, [])
+
+  const closeAllTabs = useCallback(() => {
+    setTabs([])
+    setActivePath(null)
+  }, [])
+
   const updateContent = useCallback((path: string, newContent: string) => {
     setTabs(prev => prev.map(t => {
       if (t.path !== path) return t
@@ -113,6 +123,8 @@ export function useEditorState(serverId: string) {
     openFile,
     reloadFile,
     closeFile,
+    closeOtherTabs,
+    closeAllTabs,
     updateContent,
     markSaved,
     toggleReadOnly,

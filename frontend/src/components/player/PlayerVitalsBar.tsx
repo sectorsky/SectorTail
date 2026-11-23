@@ -14,6 +14,15 @@ interface Props {
   foodLevel: number
   xpLevel: number
   pos: [number, number, number]
+  dimension?: string
+}
+
+function formatDimensionBadge(raw: string, t: (key: string) => string): string {
+  const norm = raw.toLowerCase()
+  if (norm.includes('the_nether') || norm.endsWith(':nether')) return t('player_detail.dim_nether')
+  if (norm.includes('the_end') || norm.endsWith(':end')) return t('player_detail.dim_the_end')
+  if (norm.includes('overworld')) return t('player_detail.dim_overworld')
+  return raw
 }
 
 export default function PlayerVitalsBar({
@@ -21,6 +30,7 @@ export default function PlayerVitalsBar({
   foodLevel,
   xpLevel,
   pos,
+  dimension,
 }: Props) {
   const { t } = useI18n()
 
@@ -57,6 +67,11 @@ export default function PlayerVitalsBar({
           <span className="text-[11px] font-mono font-black text-gray-800 dark:text-white">
             {pos.map((n) => Math.round(n)).join(', ')}
           </span>
+          {dimension && (
+            <span className="mt-0.5 inline-block rounded-full bg-pastel-purple/30 px-1.5 py-0.2 text-[10px] font-bold text-purple-700 dark:bg-dream-neon-purple/20 dark:text-dream-neon-purple">
+              {formatDimensionBadge(dimension, t)}
+            </span>
+          )}
         </div>
       </div>
     </div>

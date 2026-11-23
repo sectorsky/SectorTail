@@ -5,8 +5,10 @@
  * JA: サーバー並び順に連動し、稼働指標・警告バッジ・インライン起動/停止/再起動を提供するサーバー稼働状況ウィジェット。
  */
 
+import { useState } from 'react'
 import Link from 'next/link'
 import { AlertTriangle, ExternalLink, Play, RotateCw, Server, Square, Terminal, Wrench } from 'lucide-react'
+import ConfirmActionModal from '@/components/ConfirmActionModal'
 import { useI18n } from '@/contexts/I18nContext'
 import { formatMb, formatPercent, formatTps } from '@/lib/metricsFormat'
 import { DashboardLiveServerItem, DashboardWidgetWidth } from '@/types'
@@ -46,9 +48,16 @@ export default function LiveServersWidget({
   onPowerAction,
 }: LiveServersWidgetProps) {
   const { t } = useI18n()
-  // EN: Switch to vertical 3-tier rows on narrow screens or half-width slots so buttons never collide with metrics.
-  // JA: 狭幅画面および半幅配置では 3 段レイアウトへ切り替え、操作ボタンと指標文字列の重なりを防ぐ。
+  const [confirmPower, setConfirmPower] = useState<{ srv: DashboardLiveServerItem; action: 'stop' | 'restart' } | null>(null)
   const isFullWidth = widgetWidth === 'full'
+
+  const triggerPower = (srv: DashboardLiveServerItem, action: 'start' | 'stop' | 'restart') => {
+    if (action !== 'start' && (srv.player_count ?? 0) >= 1) {
+      setConfirmPower({ srv, action })
+      return
+    }
+    onPowerAction(srv.id, action)
+  }
 
   return (
     <div className="card-puffy p-5 space-y-4">
@@ -183,7 +192,7 @@ export default function LiveServersWidget({
                     <button
                       type="button"
                       disabled={busy}
-                      onClick={() => onPowerAction(srv.id, 'start')}
+                      onClick={() => triggerPower(srv, 'start')}
                       className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-pastel-green/60 dark:bg-emerald-900/50 text-emerald-800 dark:text-dream-neon-green text-xs font-bold hover:opacity-90 shadow-xs transition-opacity whitespace-nowrap disabled:opacity-40"
                     >
                       <Play size={12} /> {t('dashboard.btn_start')}
@@ -193,7 +202,7 @@ export default function LiveServersWidget({
                     <button
                       type="button"
                       disabled={busy}
-                      onClick={() => onPowerAction(srv.id, 'restart')}
+                      onClick={() => triggerPower(srv, 'restart')}
                       className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-pastel-blue/50 dark:bg-blue-900/40 text-blue-800 dark:text-dream-neon-blue text-xs font-bold hover:opacity-90 shadow-xs transition-opacity whitespace-nowrap disabled:opacity-40"
                     >
                       <RotateCw size={12} /> {t('dashboard.btn_restart')}
@@ -203,7 +212,7 @@ export default function LiveServersWidget({
                     <button
                       type="button"
                       disabled={busy}
-                      onClick={() => onPowerAction(srv.id, 'stop')}
+                      onClick={() => triggerPower(srv, 'stop')}
                       className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-pastel-pink/60 dark:bg-pink-900/40 text-pink-800 dark:text-dream-neon-pink text-xs font-bold hover:opacity-90 shadow-xs transition-opacity whitespace-nowrap disabled:opacity-40"
                     >
                       <Square size={12} /> {t('dashboard.btn_stop')}
@@ -229,6 +238,29 @@ export default function LiveServersWidget({
           })}
         </div>
       )}
+
+      <ConfirmActionModal
+        open={Boolean(confirmPower)}
+        tone="warning"
+        title={confirmPower?.action === 'restart' ? t('server.action.restart') : t('server.action.stop')}
+        description={
+          confirmPower
+            ? t('server_detail.players_online_power_confirm', {
+                name: confirmPower.srv.display_name || confirmPower.srv.name,
+                count: confirmPower.srv.player_count ?? 1,
+                action: confirmPower.action === 'restart' ? t('server.action.restart') : t('server.action.stop'),
+              })
+            : ''
+        }
+        confirmLabel={confirmPower?.action === 'restart' ? t('server.action.restart') : t('server.action.stop')}
+        loading={Boolean(confirmPower && busyServerIds[confirmPower.srv.id])}
+        onCancel={() => setConfirmPower(null)}
+        onConfirm={() => {
+          if (!confirmPower) return
+          onPowerAction(confirmPower.srv.id, confirmPower.action)
+          setConfirmPower(null)
+        }}
+      />
     </div>
   )
 }

@@ -12,6 +12,7 @@ import LoadingSpinner from '@/components/LoadingSpinner'
 // EN: Permission gate requiring server file read permission (server.file.read).
 // JA: サーバーファイル読込権限 (server.file.read) を要求するパーミッションゲート。
 import PermissionGate from '@/components/PermissionGate'
+import { useAuth } from '@/contexts/AuthContext'
 import { PERM } from '@/lib/permissions'
 
 // EN: Load Monaco Editor dynamically on client side only to avoid SSR issues.
@@ -30,6 +31,8 @@ export default function EditorPage() {
   const searchParams = useSearchParams()
   const serverId = params.id as string
   const initialPath = searchParams.get('file') || ''
+  const { hasServerPermission } = useAuth()
+  const canWrite = hasServerPermission(PERM.FILE_WRITE, serverId)
   
   const [isDark, setIsDark] = useState(false)
   const[mounted, setMounted] = useState(false)
@@ -75,6 +78,7 @@ export default function EditorPage() {
       <EditorContainer
         serverId={serverId}
         initialPath={initialPath}
+        canWrite={canWrite}
         isDark={isDark}
         onToggleTheme={toggleTheme}
       />

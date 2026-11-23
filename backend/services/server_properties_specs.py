@@ -101,7 +101,7 @@ BEDROCK_PROPERTIES_SPEC: List[Dict[str, Any]] = [
     {"key": "content-log-file-enabled", "category": "world", "type": "bool", "default": False},
     # ── ネットワーク・アクセス制限 (Network & Access) ──
     {"key": "online-mode", "category": "network", "type": "bool", "default": True},
-    {"key": "white-list", "category": "network", "type": "bool", "default": False},
+    {"key": "allow-list", "category": "network", "type": "bool", "default": False},
     {"key": "max-players", "category": "network", "type": "int", "min": 1, "max": 10000, "default": 10},
     {"key": "player-idle-timeout", "category": "network", "type": "int", "min": 0, "max": 1440, "default": 30},
     {"key": "max-threads", "category": "network", "type": "int", "min": 0, "max": 64, "default": 8},

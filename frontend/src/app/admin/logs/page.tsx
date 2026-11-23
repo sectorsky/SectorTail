@@ -28,6 +28,7 @@ export default function AdminLogsPage() {
     selectedArchiveEntry,
     lineLimit,
     tailData,
+    filteredLines,
     loadingTail,
     downloadingZip,
     downloadingFile,
@@ -35,6 +36,12 @@ export default function AdminLogsPage() {
     setSettings,
     showSettingsModal,
     setShowSettingsModal,
+    autoRefreshMs,
+    setAutoRefreshMs,
+    searchQuery,
+    setSearchQuery,
+    levelFilter,
+    setLevelFilter,
     loadFiles,
     loadTail,
     selectPreview,
@@ -44,7 +51,14 @@ export default function AdminLogsPage() {
     downloadArchiveEntry,
     downloadZip,
     openSettingsModal,
+    copyVisibleLines,
   } = useAdminLogs(t)
+
+  const localizeCategory = (rawCat: string): string => {
+    const key = `admin_logs.cat_${rawCat}`
+    const label = t(key)
+    return label === key ? rawCat : label
+  }
 
   return (
     <AppLayout title={t('admin_logs.title')} adminOnly>
@@ -163,7 +177,7 @@ export default function AdminLogsPage() {
                               )}
                             >
                               {isZip && <Archive size={10} />}
-                              <span>{item.category}</span>
+                              <span>{localizeCategory(item.category)}</span>
                             </span>
                           </td>
                           <td className="whitespace-nowrap px-2 py-2.5 font-semibold text-gray-600 dark:text-gray-300">
@@ -208,11 +222,19 @@ export default function AdminLogsPage() {
               archiveEntries={archiveEntries}
               selectedArchiveEntry={selectedArchiveEntry}
               tailData={tailData}
+              filteredLines={filteredLines}
               loading={loadingTail}
               lineLimit={lineLimit}
+              autoRefreshMs={autoRefreshMs}
+              searchQuery={searchQuery}
+              levelFilter={levelFilter}
               downloadingFile={downloadingFile}
               onSelectArchiveEntry={selectArchiveEntry}
               onLineLimitChange={changeLineLimit}
+              onAutoRefreshChange={setAutoRefreshMs}
+              onSearchQueryChange={setSearchQuery}
+              onLevelFilterChange={setLevelFilter}
+              onCopyVisible={() => void copyVisibleLines()}
               onRefresh={() => {
                 if (selectedFile) void loadTail(selectedFile, lineLimit, selectedArchiveEntry)
               }}

@@ -8,10 +8,11 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useParams } from 'next/navigation'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Archive, CalendarRange, Play, Plus, Settings, Trash2, Upload } from 'lucide-react'
+import { Archive, CalendarRange, Play, Plus, Settings, Sparkles, Trash2, Upload } from 'lucide-react'
 import toast from 'react-hot-toast'
 
 import BackButton from '@/components/BackButton'
+import ConfirmActionModal from '@/components/ConfirmActionModal'
 // EN: Request immediate notification store refresh upon backup or restore trigger.
 // JA: バックアップ・リストアタスク開始直後に通知ストアへ即時更新を要求。
 import { refreshNotificationsNow } from '@/lib/notificationStore'
@@ -71,8 +72,12 @@ export default function BackupPage() {
   const [downloadTarget, setDownloadTarget] = useState<Backup | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<Backup | null>(null)
   const [deleting, setDeleting] = useState(false)
+  const [deleteProfileTarget, setDeleteProfileTarget] = useState<BackupProfile | null>(null)
+  const [deletingProfile, setDeletingProfile] = useState(false)
+  const [creatingRecommended, setCreatingRecommended] = useState(false)
 
-  // ── プロファイル CRUD ────────────────────────────────
+  // EN: Create, edit, and safely delete backup profiles for the current server.
+  // JA: サーバーのバックアッププロファイル作成・編集・確認付き削除を実行する。
   const handleSaveProfile = async (data: any) => {
     try {
       if (editProfile) await backupApi.updateProfile(serverId, editProfile.id, data)
@@ -81,18 +86,58 @@ export default function BackupPage() {
       setShowModal(false)
       load(false)
     } catch (error: any) {
-      toast.error(extractErrorMessage(error, t('common.error')))
+      toast.error(extractErrorMessage(error, t('common.error'), t))
     }
   }
 
-  const handleDeleteProfile = async (id: string) => {
-    if (!confirm(t('common.confirm'))) return
+  const createRecommendedProfile = async () => {
+    if (creatingRecommended) return
+    setCreatingRecommended(true)
     try {
-      await backupApi.deleteProfile(serverId, id)
-      toast.success(t('common.success'))
+      await backupApi.createProfile(serverId, {
+        name: t('backup.recommended_profile_default_name'),
+        target_include: JSON.stringify([
+          'world*',
+          'server.properties',
+          'ops.json',
+          'whitelist.json',
+          'allowlist.json',
+          'banned-players.json',
+          'banned-ips.json',
+          'plugins',
+          'mods',
+          'config',
+        ]),
+        target_exclude: JSON.stringify([]),
+        max_keep_count: 7,
+        max_keep_bytes: 0,
+        max_keep_days: 0,
+        format: 'zip',
+        compression_mode: 'preset',
+        compression_preset: 'medium',
+        compression_level: 6,
+      })
+      toast.success(t('backup.recommended_profile_created'))
       load(false)
-    } catch {
-      toast.error(t('common.error'))
+    } catch (error: any) {
+      toast.error(extractErrorMessage(error, t('common.error'), t))
+    } finally {
+      setCreatingRecommended(false)
+    }
+  }
+
+  const confirmDeleteProfile = async () => {
+    if (!deleteProfileTarget || deletingProfile) return
+    setDeletingProfile(true)
+    try {
+      await backupApi.deleteProfile(serverId, deleteProfileTarget.id)
+      toast.success(t('common.success'))
+      setDeleteProfileTarget(null)
+      load(false)
+    } catch (error: any) {
+      toast.error(extractErrorMessage(error, t('common.error'), t))
+    } finally {
+      setDeletingProfile(false)
     }
   }
 
@@ -175,7 +220,9 @@ export default function BackupPage() {
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url
-      link.download = backup.name + (backup.format ? `.${backup.format === 'tar.gz' ? 'tar.gz' : backup.format}` : '')
+      const fmtSuffix = backup.format ? `.${backup.format === 'tar.gz' ? 'tar.gz' : backup.format}` : ''
+      const rawName = backup.name + fmtSuffix
+      link.download = !options.decrypt && backup.is_encrypted && !rawName.toLowerCase().endsWith('.enc') ? `${rawName}.enc` : rawName
       document.body.appendChild(link)
       link.click()
       document.body.removeChild(link)
@@ -190,7 +237,8 @@ export default function BackupPage() {
           const parsed = JSON.parse(text)
           resolvedError = { ...error, response: { ...error.response, data: parsed } }
         } catch {
-          /* ignore non-json blob */
+          // EN: Ignore non-JSON error payloads returned inside blob downloads.
+          // JA: Blob ダウンロード内の非 JSON エラー応答はそのまま無視する。
         }
       }
       toast.error(extractErrorMessage(resolvedError, t('backup.download_error'), t))
@@ -277,7 +325,7 @@ export default function BackupPage() {
                     <button onClick={() => { setEditProfile(profile); setShowModal(true) }} className="min-h-12 min-w-12 rounded-2xl p-3 text-gray-500 transition hover:bg-pastel-blue/20 dark:hover:bg-dream-bg"><Settings size={20} /></button>
                   )}
                   {canBackupDelete && (
-                    <button onClick={() => handleDeleteProfile(profile.id)} className="min-h-12 min-w-12 rounded-2xl p-3 text-red-400 transition hover:bg-red-50 dark:hover:bg-red-500/10"><Trash2 size={20} /></button>
+                    <button onClick={() => setDeleteProfileTarget(profile)} className="min-h-12 min-w-12 rounded-2xl p-3 text-red-400 transition hover:bg-red-50 dark:hover:bg-red-500/10"><Trash2 size={20} /></button>
                   )}
                 </div>
               </div>
@@ -294,7 +342,30 @@ export default function BackupPage() {
               )}
             </div>
           ))}
-          {profiles.length === 0 && !loading && <div className="col-span-full rounded-[32px] border-2 border-dashed border-pastel-blue/30 py-12 text-center text-gray-400 dark:border-dream-border">{t('backup.no_profiles')}</div>}
+          {profiles.length === 0 && !loading && (
+            <div className="col-span-full card-puffy p-6 sm:p-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-2 border-dashed border-pastel-pink/40 dark:border-dream-border">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2 text-base font-black text-gray-800 dark:text-white">
+                  <Sparkles size={18} className="text-pastel-pink dark:text-dream-neon-pink" />
+                  <span>{t('backup.recommended_quick_title')}</span>
+                </div>
+                <p className="text-xs text-gray-500 dark:text-gray-300 leading-relaxed">
+                  {t('backup.recommended_quick_desc')}
+                </p>
+              </div>
+              {canBackupCreate && (
+                <button
+                  type="button"
+                  disabled={creatingRecommended}
+                  onClick={() => void createRecommendedProfile()}
+                  className="btn-puffy px-5 py-3 text-sm font-black text-gray-700 shrink-0 disabled:opacity-50"
+                >
+                  <Sparkles size={14} className="mr-1.5 inline" />
+                  {creatingRecommended ? t('common.loading') : t('backup.recommended_quick_btn')}
+                </button>
+              )}
+            </div>
+          )}
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-black text-gray-800 dark:text-white">{t('backup.history')}</h2>
@@ -325,7 +396,7 @@ export default function BackupPage() {
               <label className="btn-puffy flex cursor-pointer items-center justify-center px-4 py-3 text-sm font-black text-gray-700 xl:self-center">
                 <Upload size={14} className="mr-2 inline" />
                 {uploading ? t('common.loading') : t('common.add')}
-                <input type="file" accept=".zip,.tar.gz,.tgz,.7z" className="hidden" onChange={handleUpload} disabled={uploading} />
+                <input type="file" accept=".zip,.tar.gz,.tgz,.7z,.enc" className="hidden" onChange={handleUpload} disabled={uploading} />
               </label>
             )}
           </div>
@@ -364,6 +435,16 @@ export default function BackupPage() {
           />
         )}
       </AnimatePresence>
+      <ConfirmActionModal
+        open={Boolean(deleteProfileTarget)}
+        tone="danger"
+        loading={deletingProfile}
+        title={t('common.delete')}
+        description={deleteProfileTarget ? `${t('common.confirm')} (${resolveProfileName(deleteProfileTarget.name)})` : ''}
+        confirmLabel={t('common.delete')}
+        onCancel={() => setDeleteProfileTarget(null)}
+        onConfirm={confirmDeleteProfile}
+      />
     </AppLayout>
   )
 }

@@ -1,21 +1,19 @@
 'use client'
 
 /**
- * EN: Integrations & RCON settings tab covering RCON, Dynmap/BlueMap URL, Discord webhook/bot settings, and server credentials.
- * JA: 連携・RCONタブ。RCON設定、Dynmap/BlueMap URL、Discord通知設定、およびサーバー資格情報パネルを管理する。
+ * EN: Integrations & RCON settings tab organizing chat relay/webhooks cleanly with collapsible setup guides and advanced credential sets.
+ * JA: 連携・RCONタブ。チャット中継・Webhook の標準設定に加え、設定ガイドおよび詳細資格情報セットを段階的開示で整理する。
  */
 
-import { Globe, KeyRound, RefreshCw } from 'lucide-react'
+import { useCallback, useRef, useState } from 'react'
+import { ChevronDown, ChevronRight, Globe, HelpCircle, Info, KeyRound, RefreshCw, Shield } from 'lucide-react'
+
 import DiscordCredentialsPanel from '@/components/discord/DiscordCredentialsPanel'
 import ServerDiscordSettingsSection from '@/components/server/settings/ServerDiscordSettingsSection'
 import ServerSettingsSectionDivider from '@/components/server/settings/ServerSettingsSectionDivider'
 import ServerSettingsTabFooter from '@/components/server/settings/ServerSettingsTabFooter'
 import { useI18n } from '@/contexts/I18nContext'
-import {
-  isSafeHttpUrl,
-  ServerSettingsForm,
-  SETTINGS_INPUT_CLS,
-} from '@/lib/serverSettings'
+import { isSafeHttpUrl, ServerSettingsForm, SETTINGS_INPUT_CLS } from '@/lib/serverSettings'
 import { isProxyServerType } from '@/lib/serverTypes'
 import { MinecraftServer } from '@/types'
 
@@ -37,6 +35,10 @@ interface Props {
   onDiscard: () => void
 }
 
+/**
+ * EN: Render standard RCON/WebMap/Discord Relay controls and collapsible advanced credential sets.
+ * JA: 標準の RCON / Webマップ / Discord 中継設定と、折りたたみ式の詳細資格情報セット管理を描画する。
+ */
 export default function ServerIntegrationsSettingsTab({
   server,
   form,
@@ -57,14 +59,19 @@ export default function ServerIntegrationsSettingsTab({
   const { t } = useI18n()
   const isBedrockType = savedServerType === 'bedrock'
   const isProxyType = isProxyServerType(savedServerType)
+  const [showBotGuide, setShowBotGuide] = useState(false)
+  const [showCredentials, setShowCredentials] = useState(false)
+  const autoExpandedRef = useRef(false)
+  const handleLoadedCount = useCallback((count: number) => {
+    if (!autoExpandedRef.current && count > 0) {
+      autoExpandedRef.current = true
+      setShowCredentials(true)
+    }
+  }, [])
 
   return (
     <div className="space-y-6">
-      {/* EN: Scope sticky save bar strictly to integration form cards above Discord credentials.
-          JA: 追従型保存バーの適用範囲を上部の連携フォームカード群のみに限定する。 */}
       <div className="space-y-6">
-        {/* EN: RCON configuration card (Java Edition servers only).
-            JA: RCON 設定カード（Java版通常サーバーのみ有効）。 */}
         {isBedrockType || isProxyType ? (
           <div className="card-puffy p-6">
             <h2 className="font-black text-gray-800 dark:text-white text-xl mb-2 flex items-center gap-2">
@@ -81,6 +88,10 @@ export default function ServerIntegrationsSettingsTab({
             <h2 className="font-black text-gray-800 dark:text-white text-xl flex items-center gap-2">
               <KeyRound size={20} className="text-pastel-blue" /> {t('servers.settings.rcon_section')}
             </h2>
+            <div className="flex items-start gap-2.5 p-3 rounded-2xl bg-pastel-blue/10 dark:bg-dream-bg/60 border border-pastel-blue/25 dark:border-dream-border text-xs text-gray-600 dark:text-gray-300 leading-relaxed">
+              <Info size={15} className="text-pastel-blue dark:text-dream-neon-blue shrink-0 mt-0.5" />
+              <span>{t('servers.settings.rcon_explainer')}</span>
+            </div>
 
             <div className="flex items-center gap-3">
               <input
@@ -136,8 +147,6 @@ export default function ServerIntegrationsSettingsTab({
           </div>
         )}
 
-        {/* EN: Web map (Dynmap / BlueMap) & legacy Discord channel/token settings card.
-            JA: Webマップ (Dynmap / BlueMap) およびチャンネル・Webhookテスト設定カード。 */}
         <div className="card-puffy p-6 space-y-6">
           <div className="space-y-3">
             <h2 className="font-black text-gray-800 dark:text-white text-xl flex items-center gap-2">
@@ -177,6 +186,28 @@ export default function ServerIntegrationsSettingsTab({
             onChangeForm={onChangeForm}
             onTestWebhook={onTestWebhook}
           />
+
+          <div className="rounded-2xl border border-pastel-pink/35 dark:border-dream-border bg-pastel-pink/10 dark:bg-dream-bg/50 overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setShowBotGuide((v) => !v)}
+              className="w-full px-4 py-3 flex items-center justify-between text-xs font-black text-gray-700 dark:text-gray-200 hover:bg-pastel-pink/15 transition-colors"
+            >
+              <span className="flex items-center gap-2">
+                <HelpCircle size={14} className="text-pastel-pink dark:text-dream-neon-pink" />
+                <span>{t('server_settings.discord_setup_guide_title')}</span>
+              </span>
+              {showBotGuide ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+            </button>
+            {showBotGuide && (
+              <ol className="px-5 pb-4 pt-2 border-t border-pastel-pink/25 dark:border-dream-border list-decimal list-inside space-y-1.5 text-xs text-gray-600 dark:text-gray-300 leading-relaxed">
+                <li>{t('server_settings.discord_setup_guide_step1')}</li>
+                <li>{t('server_settings.discord_setup_guide_step2')}</li>
+                <li>{t('server_settings.discord_setup_guide_step3')}</li>
+                <li>{t('server_settings.discord_setup_guide_step4')}</li>
+              </ol>
+            )}
+          </div>
         </div>
 
         <ServerSettingsTabFooter
@@ -195,8 +226,32 @@ export default function ServerIntegrationsSettingsTab({
         badgeLabel={t('server_settings.instant_apply_badge')}
       />
 
-      <div className="card-puffy p-6">
-        <DiscordCredentialsPanel scope="server" serverId={server.id} />
+      <div className="card-puffy overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setShowCredentials((v) => !v)}
+          className="w-full px-6 py-4 flex items-center justify-between text-sm font-black text-gray-800 dark:text-white hover:bg-pastel-blue/10 dark:hover:bg-dream-bg/40 transition-colors"
+        >
+          <span className="flex items-center gap-2">
+            <Shield size={16} className="text-pastel-blue dark:text-dream-neon-blue" />
+            <span>{t('server_settings.advanced_discord_creds_toggle')}</span>
+          </span>
+          {showCredentials ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
+        </button>
+        <div
+          className={
+            showCredentials
+              ? 'p-6 pt-3 border-t border-pastel-blue/25 dark:border-dream-border'
+              : 'hidden'
+          }
+          aria-hidden={!showCredentials}
+        >
+          <DiscordCredentialsPanel
+            scope="server"
+            serverId={server.id}
+            onLoadedCount={handleLoadedCount}
+          />
+        </div>
       </div>
     </div>
   )

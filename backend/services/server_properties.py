@@ -592,6 +592,12 @@ def apply_import_properties(
         return {"updated": [], "created": False}
 
 
+_RESERVED_MANAGED_KEYS: frozenset[str] = frozenset(
+    {"rcon.password", "enable-rcon", "rcon.port", "motd", "server-name"}
+)
+_SENSITIVE_PROP_KEYS: frozenset[str] = frozenset({"rcon.password"})
+
+
 def read_categorized_properties(server) -> dict:
     """
     EN: Return categorized server properties and metadata based on server platform edition.
@@ -633,7 +639,11 @@ def read_categorized_properties(server) -> dict:
     known_keys = {item["key"] for item in spec}
     custom_props: dict[str, str] = {}
 
+    # EN: Exclude internal security secrets and dedicated-UI fields from custom_properties.
+    # JA: 認証秘密情報および専用 UI 管理項目がカスタム項目へ露出しないよう除外する。
     for k, v in raw_props.items():
+        if k in _SENSITIVE_PROP_KEYS:
+            continue
         val = v
         if not is_bedrock and "\\u" in val:
             try:
@@ -641,7 +651,7 @@ def read_categorized_properties(server) -> dict:
             except Exception:  # noqa: BLE001
                 pass
         properties[k] = val
-        if k not in known_keys and k not in _PORT_KEYS_BY_TYPE.get(edition, ()):
+        if k not in known_keys and k not in _PORT_KEYS_BY_TYPE.get(edition, ()) and k not in _RESERVED_MANAGED_KEYS:
             custom_props[k] = val
 
     for item in spec:
@@ -661,10 +671,14 @@ def read_categorized_properties(server) -> dict:
     }
 
 
-def save_categorized_properties(server, updates: dict[str, Any]) -> dict:
+def save_categorized_properties(
+    server,
+    updates: dict[str, Any],
+    deleted_keys: Optional[list[str]] = None,
+) -> dict:
     """
-    EN: Update server.properties preserving line order and comments, synchronizing DB fields.
-    JA: 既存コメントと行順を保持しながら server.properties を更新し、対応する DB 項目を同期する。
+    EN: Update server.properties preserving line order and comments, supporting custom key deletion and DB sync.
+    JA: 既存コメントと行順を保持しながら server.properties を更新・不要カスタムキーを削除し、対応する DB 項目を同期する。
     """
     stype = (getattr(server, "server_type", "") or "").lower()
     if stype in _PROXY_OR_AUX_TYPES:
@@ -675,15 +689,28 @@ def save_categorized_properties(server, updates: dict[str, Any]) -> dict:
     os.makedirs(server_dir, exist_ok=True)
 
     is_bedrock = stype == "bedrock"
+    edition = "bedrock" if is_bedrock else "java"
     mc_ver = getattr(server, "mc_version", "") or ""
     needs_escape = not is_bedrock and mc_version_requires_unicode_escape(mc_ver)
 
     formatted_updates: dict[str, str] = {}
     for k, v in updates.items():
+        if k in _SENSITIVE_PROP_KEYS:
+            continue
         str_val = str(v).lower() if isinstance(v, bool) else str(v)
         if not is_bedrock and needs_escape and any(ord(c) > 127 for c in str_val):
             str_val = _escape_non_ascii(str_val)
         formatted_updates[k] = str_val
+
+    protected_delete_keys = (
+        _SENSITIVE_PROP_KEYS | _RESERVED_MANAGED_KEYS | set(_PORT_KEYS_BY_TYPE.get(edition, ()))
+    )
+    delete_set: set[str] = set()
+    for raw_k in deleted_keys or ():
+        key_name = str(raw_k or "").strip()
+        if not key_name or key_name in protected_delete_keys or key_name in formatted_updates:
+            continue
+        delete_set.add(key_name)
 
     lines: list[str] = []
     if os.path.isfile(props_path):
@@ -709,6 +736,8 @@ def save_categorized_properties(server, updates: dict[str, Any]) -> dict:
             continue
         key, sep, _val = stripped.partition("=")
         key = key.strip()
+        if sep and key in delete_set:
+            continue
         if sep and key in formatted_updates:
             new_lines.append(f"{_sanitize_prop_line(key)}={_sanitize_prop_line(formatted_updates[key])}\n")
             written[key] = True

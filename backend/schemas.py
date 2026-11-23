@@ -345,10 +345,14 @@ class ServerCreate(BaseModel):
     memory_max_mb: Optional[int] = Field(default=None, ge=128, le=1048576)
     cpu_quota_percent: Optional[int] = Field(default=None, ge=10, le=1600)
     maintenance_mode: bool = False
+    dynmap_url: str = ""
+    discord_channel_id: str = ""
+    discord_bot_token: str = ""
     discord_webhook_url: str = ""
     discord_auto_start_mode: str = Field(default="backend_boot", pattern=r"^(backend_boot|server_lifecycle|manual)$")
     discord_chat_relay_enabled: bool = True
     discord_allowed_role_ids: str = ""
+    eula_accepted: bool = False
 
 
 class ServerUpdate(BaseModel):
@@ -454,6 +458,9 @@ class ServerOut(BaseModel):
     # EN: Persistent ascending display order index shared across views.
     # JA: 画面全体で共有される永続的な昇順表示順インデックス。
     sort_order: int = 0
+    # EN: User-defined tags attached to this server instance.
+    # JA: このサーバーインスタンスに付与されたユーザー定義タグ一覧。
+    tags: List[str] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _populate_server_category(self) -> "ServerOut":
@@ -835,6 +842,64 @@ class SchedulerDryRunRequest(BaseModel):
         return cleaned
 
 
+class SchedulerDraftDryRunRequest(BaseModel):
+    """
+    EN: Request payload for executing a dry-run simulation on an unsaved scheduler profile draft.
+    JA: 未保存のスケジュールプロファイル下書きに対してドライランシミュレーションを実行するためのリクエストペイロード。
+    """
+
+    name: str = "Draft"
+    server_id: Optional[str] = None
+    trigger_type: str = "cron"
+    trigger_config: str = "{}"
+    tasks: str = "[]"
+    is_enabled: bool = True
+    dry_run: SchedulerDryRunRequest = Field(default_factory=SchedulerDryRunRequest)
+
+
+class SchedulerProfileImportRequest(BaseModel):
+    """
+    EN: Request payload for importing a portable scheduler profile JSON definition.
+    JA: エクスポートされたスケジュールプロファイル JSON 定義を取り込むためのリクエストペイロード。
+    """
+
+    name: str = Field(..., min_length=1, max_length=128)
+    trigger_type: str = "cron"
+    trigger_config: str = "{}"
+    tasks: str = "[]"
+    is_enabled: bool = False
+    server_id: Optional[str] = None
+
+
+class SchedulerExecutionLogOut(BaseModel):
+    """
+    EN: Response payload representing a persisted scheduler execution log record.
+    JA: 永続化されたスケジューラ実行履歴レコードを表すレスポンスペイロード。
+    """
+
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    profile_id: Optional[str] = None
+    server_id: Optional[str] = None
+    profile_name: str = ""
+    trigger_type: str = "cron"
+    run_mode: str = "normal"
+    status: str = "success"
+    started_at: datetime
+    finished_at: Optional[datetime] = None
+    duration_ms: int = 0
+    summary: str = ""
+    task_results_json: str = "[]"
+
+    @field_serializer("started_at")
+    def _ser_exec_started(self, value: datetime) -> str:
+        return _ensure_utc_iso(value)
+
+    @field_serializer("finished_at")
+    def _ser_exec_finished(self, value: Optional[datetime]) -> Optional[str]:
+        return _ensure_utc_iso(value)
+
+
 class NotificationOut(BaseModel):
     """
     EN: Response payload representing an asynchronous system notification or task progress.
@@ -854,6 +919,7 @@ class NotificationOut(BaseModel):
     progress: int
     created_at: datetime
     completed_at: Optional[datetime]
+    is_read: bool = False
 
     @field_serializer("created_at")
     def _ser_notification_created_at(self, value: datetime) -> str:
@@ -1571,6 +1637,8 @@ class DelegationRuleCreate(BaseModel):
     allowed_role_ids: List[str] = Field(default_factory=list)
     allowed_permission_keys: List[str] = Field(default_factory=list)
     allowed_server_ids: List[str] = Field(default_factory=lambda: ["*"])
+    is_active: bool = True
+    expires_at: Optional[datetime] = None
 
 
 class DelegationRuleUpdate(BaseModel):
@@ -1584,6 +1652,8 @@ class DelegationRuleUpdate(BaseModel):
     allowed_role_ids: Optional[List[str]] = None
     allowed_permission_keys: Optional[List[str]] = None
     allowed_server_ids: Optional[List[str]] = None
+    is_active: Optional[bool] = None
+    expires_at: Optional[datetime] = None
 
 
 class DelegationRuleOut(BaseModel):
@@ -1600,12 +1670,19 @@ class DelegationRuleOut(BaseModel):
     allowed_role_ids: List[str] = Field(default_factory=list)
     allowed_permission_keys: List[str] = Field(default_factory=list)
     allowed_server_ids: List[str] = Field(default_factory=lambda: ["*"])
+    is_active: bool = True
+    expires_at: Optional[datetime] = None
+    is_expired: bool = False
     created_at: datetime
     updated_at: Optional[datetime] = None
     granter_name: str = ""
     delegatee_name: str = ""
     allowed_roles: List[dict] = Field(default_factory=list)
     allowed_permissions: List[dict] = Field(default_factory=list)
+
+    @field_serializer("expires_at")
+    def _ser_deleg_expires_at(self, value: Optional[datetime]) -> Optional[str]:
+        return _ensure_utc_iso(value)
 
     @field_serializer("created_at")
     def _ser_deleg_created_at(self, value: datetime) -> str:
@@ -1697,11 +1774,12 @@ class MfaDismissRequest(BaseModel):
 
 class MfaDisableRequest(BaseModel):
     """
-    EN: Request payload for disabling MFA requiring confirmation with the user's current password.
-    JA: 現在のパスワードによる本人確認を経てMFAを無効化するためのリクエストペイロード。
+    EN: Request payload for disabling MFA requiring confirmation with current password and TOTP or recovery code.
+    JA: 現在のパスワードおよび認証コード（TOTP / リカバリーコード）確認を経て MFA を無効化するリクエストペイロード。
     """
 
     password: str = Field(..., min_length=1, max_length=128)
+    totp_code: str = Field(..., min_length=1, max_length=32)
 
 
 class MfaStatusOut(BaseModel):
@@ -1862,6 +1940,36 @@ class AlertRuleUpdate(BaseModel):
     schedule_config: Optional[Dict[str, Any]] = None
     action_config: Optional[Dict[str, Any]] = None
     is_enabled: Optional[bool] = None
+    silenced_until: Optional[datetime] = None
+
+
+class AlertRuleSilenceRequest(BaseModel):
+    """
+    EN: Request payload to temporarily mute an alert rule or clear an active silence window.
+    JA: アラートルールを一時的にサイレンス化またはサイレンス解除するためのリクエストペイロード。
+    """
+
+    minutes: Optional[int] = Field(default=None, ge=1, le=43200)
+    silenced_until: Optional[datetime] = None
+    clear: bool = False
+
+
+class AlertRuleDryRunRequest(BaseModel):
+    """
+    EN: Request payload to dry-run an unsaved or modified alert rule against current telemetry.
+    JA: 未保存または編集中のアラートルールを最新テレメトリに対してドライラン評価するリクエストペイロード。
+    """
+
+    server_id: Optional[str] = None
+    name: str = Field(default="", max_length=128)
+    metric: str = Field(..., max_length=32)
+    operator: str = Field(..., max_length=32)
+    threshold: float
+    unit: str = Field(default="", max_length=16)
+    severity: str = Field(default="warning", max_length=16)
+    duration_seconds: int = Field(default=0, ge=0, le=86400)
+    recover_threshold: Optional[float] = None
+    schedule_config: Dict[str, Any] = Field(default_factory=dict)
 
 
 class AlertRuleOut(BaseModel):
@@ -1888,11 +1996,12 @@ class AlertRuleOut(BaseModel):
     schedule_config: Dict[str, Any] = {}
     action_config: Dict[str, Any] = {}
     is_enabled: bool = True
+    silenced_until: Optional[datetime] = None
     created_by: str = ""
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
 
-    @field_serializer("created_at", "updated_at")
+    @field_serializer("silenced_until", "created_at", "updated_at")
     def _ser_rule_dt(self, value: Optional[datetime]) -> Optional[str]:
         return _ensure_utc_iso(value)
 
@@ -2173,6 +2282,10 @@ class ForecastOut(BaseModel):
     seasonality_eta2: Optional[float] = None
     horizon_days: float = 30.0
     prediction: Optional[ForecastPredictionOut] = None
+    threshold: Optional[float] = None
+    days_until_threshold: Optional[float] = None
+    threshold_status: Optional[str] = None
+    threshold_reason: Optional[str] = None
 
 
 class MetricChangeEventCreate(BaseModel):
@@ -2244,6 +2357,7 @@ class AnomalyBandPointOut(BaseModel):
     """
 
     epoch: float
+    epoch_ms: Optional[int] = None
     value: Optional[float] = None
     upper: Optional[float] = None
     lower: Optional[float] = None
@@ -2258,6 +2372,7 @@ class AnomalyEventOut(BaseModel):
     """
 
     epoch: float
+    epoch_ms: Optional[int] = None
     type: str
     value: float
     z_score: Optional[float] = None
@@ -2342,9 +2457,12 @@ class ImportLocalCreate(BaseModel):
     import_type: Literal["directory", "orphan"]
     path: str
     target_server_name: Optional[str] = None
+    display_name: Optional[str] = None
     server_type: Optional[str] = None
     mc_version: Optional[str] = None
+    java_version: Optional[str] = None
     assigned_port: Optional[int] = None
+    port_secondary: Optional[int] = None
     max_memory: Optional[str] = None
     min_memory: Optional[str] = None
     eula_accepted: Optional[bool] = None
@@ -2429,12 +2547,13 @@ class ServerPropertiesResponse(BaseModel):
 
 class ServerPropertiesUpdate(BaseModel):
     """
-    EN: Request payload for updating server.properties key-value pairs.
-    JA: server.properties のキー・値ペアを更新するためのリクエストペイロード。
+    EN: Request payload for updating or deleting server.properties key-value pairs.
+    JA: server.properties のキー・値ペアを更新・削除するためのリクエストペイロード。
     """
 
     properties: Dict[str, Any] = Field(default_factory=dict)
     updates: Dict[str, Any] = Field(default_factory=dict)
+    deleted_keys: List[str] = Field(default_factory=list)
 
 
 class DimensionInfoOut(BaseModel):
@@ -2462,8 +2581,31 @@ class ServerWorldInfoOut(BaseModel):
     is_proxy: bool
     level_name: str
     seed: Optional[str] = None
+    level_seed: Optional[str] = None
     dimensions: List[DimensionInfoOut] = Field(default_factory=list)
     total_size_mb: float
+
+
+class WorldResetBackupOut(BaseModel):
+    """
+    EN: Metadata entry describing a saved pre-reset dimension backup ZIP archive.
+    JA: ディメンション初期化時に退避されたバックアップ ZIP アーカイブのメタデータ項目。
+    """
+
+    filename: str
+    dimension: str
+    size_bytes: int
+    size_mb: float
+    created_at: str
+
+
+class WorldRestoreResetRequest(BaseModel):
+    """
+    EN: Request payload identifying a dimension reset backup archive filename to restore.
+    JA: 復元対象のディメンション退避アーカイブファイル名を指定するリクエストペイロード。
+    """
+
+    filename: str = Field(..., min_length=5, max_length=255)
 
 
 class DimensionResetRequest(BaseModel):

@@ -10,7 +10,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { FileItem } from '@/types'
 import {
   FolderOpen, Edit2, Copy, MoveRight, ClipboardPaste,
-  Download, Trash2, FileArchive, FileBox, Type, ArrowLeftRight
+  Download, Trash2, FileArchive, FileBox, Type, ArrowLeftRight, Shield
 } from 'lucide-react'
 import { isExtractableArchive } from '@/lib/archiveUtils'
 
@@ -179,7 +179,10 @@ export default function FileContextMenu({ state, onClose, onAction, canPaste, ca
           <MenuItem icon={item.is_dir ? FolderOpen : Edit2} label={t('files.open')} onClick={() => handle('open')} color="text-blue-500" />
           {/* EN: Rename action requiring write permission. JA: 書き込み権限が必要なリネーム操作。 */}
           {canWrite && (
-            <MenuItem icon={Type} label={t('files.rename')} onClick={() => handle('rename')} />
+            <>
+              <MenuItem icon={Type} label={t('files.rename')} onClick={() => handle('rename')} />
+              <MenuItem icon={Shield} label={t('files.chmod')} onClick={() => handle('chmod')} />
+            </>
           )}
           <div className="h-px bg-gray-100 dark:bg-dream-border my-1" />
           
@@ -207,9 +210,11 @@ export default function FileContextMenu({ state, onClose, onAction, canPaste, ca
             <MenuItem icon={FileBox} label={t('files.extract')} onClick={() => handle('extract')} color="text-purple-500" />
           )}
           
-          {!item.is_dir && (
-            <MenuItem icon={Download} label={t('files.download')} onClick={() => handle('download')} />
-          )}
+          <MenuItem
+            icon={Download}
+            label={item.is_dir ? t('files.download_zip') : t('files.download')}
+            onClick={() => handle('download')}
+          />
           
           <div className="h-px bg-gray-100 dark:bg-dream-border my-1" />
           {/* EN: Delete action requiring delete permission. JA: 削除権限が必要な削除操作。 */}

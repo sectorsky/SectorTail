@@ -20,12 +20,22 @@ import ConditionRow from './ConditionRow'
 interface Props {
   group: ConditionGroup
   defs: SchedulerDefinitions
+  schedulerProfiles?: { id: string; name: string }[]
+  servers?: { id: string; name: string; display_name?: string }[]
   onChange: (next: ConditionGroup) => void
   onRemove?: () => void
   depth?: number
 }
 
-export default function ConditionGroupEditor({ group, defs, onChange, onRemove, depth = 0 }: Props) {
+export default function ConditionGroupEditor({
+  group,
+  defs,
+  schedulerProfiles,
+  servers,
+  onChange,
+  onRemove,
+  depth = 0,
+}: Props) {
   const { t } = useI18n()
 
   const updateChild = (idx: number, next: ConditionNode) => {
@@ -105,6 +115,8 @@ export default function ConditionGroupEditor({ group, defs, onChange, onRemove, 
               <ConditionGroupEditor
                 key={(child as ConditionGroup).id}
                 defs={defs}
+                schedulerProfiles={schedulerProfiles}
+                servers={servers}
                 group={child as ConditionGroup}
                 depth={depth + 1}
                 onChange={(next) => updateChild(idx, next)}
@@ -117,6 +129,8 @@ export default function ConditionGroupEditor({ group, defs, onChange, onRemove, 
               key={(child as ConditionLeaf).id}
               leaf={child as ConditionLeaf}
               defs={defs}
+              schedulerProfiles={schedulerProfiles}
+              servers={servers}
               onChange={(next) => updateChild(idx, next)}
               onRemove={() => removeChild(idx)}
             />

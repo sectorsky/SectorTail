@@ -667,6 +667,61 @@ async def get_java_usage_counts(db: Any) -> dict[str, int]:
     return result
 
 
+async def get_java_usage_details(
+    db: Any,
+    allowed_server_ids: Optional[set[str]] = None,
+) -> dict[str, list[dict[str, str]]]:
+    """
+    EN: Return per-runtime lists of configured servers filtered by an optional server scope set.
+    JA: オプションのサーバースコープで絞り込んだ、Java ランタイムごとの利用サーバー詳細一覧を返す。
+    """
+    from models import MinecraftServer
+    from sqlalchemy import select
+
+    result: dict[str, list[dict[str, str]]] = {}
+    seen_per_key: dict[str, set[str]] = {}
+    try:
+        stmt = select(
+            MinecraftServer.id,
+            MinecraftServer.name,
+            MinecraftServer.display_name,
+            MinecraftServer.status,
+            MinecraftServer.java_version,
+        ).where(
+            MinecraftServer.server_type != "bedrock",
+            MinecraftServer.java_version.isnot(None),
+            MinecraftServer.java_version != "",
+        )
+        rows = await db.execute(stmt)
+        for sid, sname, disp_name, sstatus, jv in rows:
+            if not jv:
+                continue
+            if allowed_server_ids is not None and sid not in allowed_server_ids:
+                continue
+            entry = {
+                "id": str(sid),
+                "name": str(disp_name or sname or sid),
+                "status": str(sstatus or "stopped"),
+            }
+            key = str(jv).strip()
+            keys = [key]
+            major = get_java_major_from_identifier(key)
+            if major is not None:
+                if str(major) != key:
+                    keys.append(str(major))
+                jdk_key = f"jdk-{major}"
+                if jdk_key != key:
+                    keys.append(jdk_key)
+            for k in keys:
+                seen = seen_per_key.setdefault(k, set())
+                if sid not in seen:
+                    seen.add(sid)
+                    result.setdefault(k, []).append(entry)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Failed to load Java usage details: %s", exc)
+    return result
+
+
 def delete_java(version: str) -> bool:
     """
     EN: Safely delete specified Java runtime directory tree from local installation storage.

@@ -137,7 +137,7 @@ def test_fernet_archive_and_profile_password_roundtrip(tmp_path: Path):
     shutil.copy2(src_zip, enc_zip)
     backup_runtime.encrypt_file_with_progress(str(enc_zip), "pw-secret-123", None)
     assert backup_runtime.is_fernet_encrypted_file(str(enc_zip)) is True
-    assert enc_zip.read_bytes().startswith(b"gAAAAA")
+    assert enc_zip.read_bytes().startswith(b"STENC1\x00\x01")
 
     with pytest.raises(ValueError, match="decryption_failed"):
         backup_runtime.decrypt_file_to(str(enc_zip), str(dec_zip), "wrong-pw")
@@ -152,6 +152,30 @@ def test_fernet_archive_and_profile_password_roundtrip(tmp_path: Path):
     assert stored != ""
     assert backup_runtime.decrypt_profile_password(stored) == "pw-secret-123"
     assert backup_runtime.decrypt_profile_password("") == ""
+
+
+def test_legacy_fernet_archive_decrypt_compatibility(tmp_path: Path):
+    """
+    EN: Verify decrypt_file_to maintains backward compatibility with Fernet (gAAAAA) encrypted archives.
+    JA: decrypt_file_to が従来の Fernet（gAAAAA）形式暗号化アーカイブの後方互換復号を維持することを検証する。
+    """
+    import base64
+    import hashlib
+
+    from cryptography.fernet import Fernet
+
+    src_zip = tmp_path / "legacy_plain.zip"
+    enc_zip = tmp_path / "legacy_enc.zip"
+    dec_zip = tmp_path / "legacy_dec.zip"
+    _create_sample_zip(src_zip, {"server.properties": b"motd=legacy\n"})
+    key = base64.urlsafe_b64encode(hashlib.sha256(b"legacy-pw").digest())
+    enc_zip.write_bytes(Fernet(key).encrypt(src_zip.read_bytes()))
+    assert enc_zip.read_bytes().startswith(b"gAAAAA")
+    assert backup_runtime.is_fernet_encrypted_file(str(enc_zip)) is True
+
+    backup_runtime.decrypt_file_to(str(enc_zip), str(dec_zip), "legacy-pw")
+    with zipfile.ZipFile(dec_zip, "r") as zf:
+        assert zf.read("server.properties") == b"motd=legacy\n"
 
 
 @pytest.mark.asyncio
@@ -307,14 +331,14 @@ async def test_encrypted_preview_download_restore_and_port_resync(tmp_path: Path
             assert r_prev_prof.status_code == 200
             assert r_prev_prof.json()["is_encrypted"] is True
 
-            # Download raw returns Fernet token bytes
+            # Download raw returns STENC1 encrypted archive bytes
             r_dl_raw = await client.get(
                 "/api/backup/srv-wave3/download",
                 headers=headers,
                 params={"path": str(enc_path)},
             )
             assert r_dl_raw.status_code == 200
-            assert r_dl_raw.content.startswith(b"gAAAAA")
+            assert r_dl_raw.content.startswith(b"STENC1\x00\x01")
 
             # Download decrypted with wrong password fails cleanly
             r_dl_bad = await client.get(

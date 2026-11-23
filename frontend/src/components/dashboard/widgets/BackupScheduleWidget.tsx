@@ -122,15 +122,17 @@ export default function BackupScheduleWidget({ data }: BackupScheduleWidgetProps
             const bkTime = Number.isFinite(bkMs)
               ? formatEpochInTz(bkMs, timezone, locale, true)
               : t('dashboard.backup_never')
-            const badgeText =
-              item.last_status === 'failed'
-                ? t('dashboard.backup_failed')
-                : item.stale
-                  ? t('dashboard.backup_stale')
-                  : t('dashboard.backup_ok')
-            const badgeTone = item.stale
-              ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/35 dark:text-dream-neon-yellow'
-              : 'bg-green-100 text-green-700 dark:bg-green-900/35 dark:text-dream-neon-green'
+            const isFailed = item.last_status === 'failed'
+            const badgeText = isFailed
+              ? t('dashboard.backup_failed')
+              : item.stale
+                ? t('dashboard.backup_stale')
+                : t('dashboard.backup_ok')
+            const badgeTone = isFailed
+              ? 'bg-red-100 text-red-700 dark:bg-red-900/35 dark:text-red-300'
+              : item.stale
+                ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/35 dark:text-dream-neon-yellow'
+                : 'bg-green-100 text-green-700 dark:bg-green-900/35 dark:text-dream-neon-green'
 
             return (
               <Link
@@ -140,7 +142,9 @@ export default function BackupScheduleWidget({ data }: BackupScheduleWidgetProps
               >
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
-                    {item.stale ? (
+                    {isFailed ? (
+                      <ShieldAlert size={14} className="text-red-500 dark:text-red-400 shrink-0" />
+                    ) : item.stale ? (
                       <ShieldAlert size={14} className="text-amber-500 dark:text-dream-neon-yellow shrink-0" />
                     ) : (
                       <ShieldCheck size={14} className="text-green-500 dark:text-dream-neon-green shrink-0" />

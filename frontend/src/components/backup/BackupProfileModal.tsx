@@ -132,7 +132,7 @@ export default function BackupProfileModal({ serverId, profile, onSave, onClose 
   const [includePaths, setIncludePaths] = useState<string[]>([])
   const [excludePaths, setExcludePaths] = useState<string[]>([])
   const [targetMode, setTargetMode] = useState<TargetMode>('include')
-  const [maxKeepCount, setMaxKeepCount] = useState(0)
+  const [maxKeepCount, setMaxKeepCount] = useState(7)
   const [maxKeepBytes, setMaxKeepBytes] = useState(0)
   const [maxKeepDays, setMaxKeepDays] = useState(0)
   const [format, setFormat] = useState<'zip' | 'tar.gz' | '7z'>('zip')
@@ -145,6 +145,7 @@ export default function BackupProfileModal({ serverId, profile, onSave, onClose 
   const [storageTargets, setStorageTargets] = useState<BackupStorageTarget[]>([])
   const [retryLimit, setRetryLimit] = useState(2)
   const [encryptionPassword, setEncryptionPassword] = useState('')
+  const [encryptionPasswordConfirm, setEncryptionPasswordConfirm] = useState('')
   const [remoteRetentionEnabled, setRemoteRetentionEnabled] = useState(true)
 
   // EN: Per-instance session identifier for scoping sessionStorage drafts to a single create-modal session.
@@ -236,7 +237,7 @@ export default function BackupProfileModal({ serverId, profile, onSave, onClose 
             setIncludePaths(draft.includePaths || [])
             setExcludePaths(draft.excludePaths || [])
             setTargetMode(draft.targetMode || 'include')
-            setMaxKeepCount(draft.maxKeepCount ?? 0)
+            setMaxKeepCount(draft.maxKeepCount ?? 7)
             setMaxKeepBytes(draft.maxKeepBytes ?? 0)
             setMaxKeepDays(draft.maxKeepDays ?? 0)
             setFormat(draft.format || 'zip')
@@ -249,6 +250,7 @@ export default function BackupProfileModal({ serverId, profile, onSave, onClose 
             setStorageTargets(draft.storageTargets || [])
             setRetryLimit(draft.retryLimit ?? 2)
             setEncryptionPassword(draft.encryptionPassword || '')
+            setEncryptionPasswordConfirm(draft.encryptionPassword || '')
             setRemoteRetentionEnabled(draft.remoteRetentionEnabled ?? true)
             restored = true
           }
@@ -266,7 +268,7 @@ export default function BackupProfileModal({ serverId, profile, onSave, onClose 
       setIncludePaths([])
       setExcludePaths([])
       setTargetMode('include')
-      setMaxKeepCount(0)
+      setMaxKeepCount(7)
       setMaxKeepBytes(0)
       setMaxKeepDays(0)
       setFormat('zip')
@@ -279,6 +281,7 @@ export default function BackupProfileModal({ serverId, profile, onSave, onClose 
       setStorageTargets([])
       setRetryLimit(2)
       setEncryptionPassword('')
+      setEncryptionPasswordConfirm('')
       setRemoteRetentionEnabled(true)
       return
     }
@@ -312,6 +315,7 @@ export default function BackupProfileModal({ serverId, profile, onSave, onClose 
     setStorageTargets(parseJson<BackupStorageTarget[]>(profile.storage_targets, []))
     setRetryLimit(profile.retry_limit ?? 2)
     setEncryptionPassword(profile.encryption_password || '')
+    setEncryptionPasswordConfirm(profile.encryption_password || '')
     setRemoteRetentionEnabled(profile.remote_retention_enabled ?? true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -345,8 +349,13 @@ export default function BackupProfileModal({ serverId, profile, onSave, onClose 
     [targetMode],
   )
 
+  const isEditingNewPassword =
+    encryptionPassword.trim() !== '' && encryptionPassword !== (profile?.encryption_password || '')
+  const passwordMismatch = isEditingNewPassword && encryptionPassword !== encryptionPasswordConfirm
+
   const submit = (event: React.FormEvent) => {
     event.preventDefault()
+    if (passwordMismatch) return
     onSave({
       name,
       target_include: JSON.stringify(targetMode === 'include' ? includePaths : []),
@@ -440,7 +449,7 @@ export default function BackupProfileModal({ serverId, profile, onSave, onClose 
                     value={maxKeepCount}
                     onCommit={setMaxKeepCount}
                     min={0}
-                    helper={unlimitedHelper}
+                    helper={t('backup.retention_count_helper')}
                   />
                   <NumberField
                     label={t('backup.max_gb')}
@@ -562,15 +571,39 @@ export default function BackupProfileModal({ serverId, profile, onSave, onClose 
                     max={10}
                     defaultValue={2}
                   />
-                  <label className="block">
-                    <span className="mb-1 block text-xs font-bold text-gray-500">{t('backup.encryption_pass')}</span>
-                    <input type="password" value={encryptionPassword} onChange={(event) => setEncryptionPassword(event.target.value)} className={INPUT} placeholder={t('backup.encryption_placeholder')} />
-                    {profile?.has_encryption_password && (
-                      <span className="mt-1 block text-[11px] font-semibold text-gray-500 dark:text-gray-300">
-                        {t('backup.encryption_saved_hint')}
-                      </span>
+                  <div className="space-y-2">
+                    <label className="block">
+                      <span className="mb-1 block text-xs font-bold text-gray-500">{t('backup.encryption_pass')}</span>
+                      <input type="password" value={encryptionPassword} onChange={(event) => setEncryptionPassword(event.target.value)} className={INPUT} placeholder={t('backup.encryption_placeholder')} />
+                      {profile?.has_encryption_password && !isEditingNewPassword && (
+                        <span className="mt-1 block text-[11px] font-semibold text-gray-500 dark:text-gray-300">
+                          {t('backup.encryption_saved_hint')}
+                        </span>
+                      )}
+                    </label>
+                    {isEditingNewPassword && (
+                      <label className="block">
+                        <span className="mb-1 block text-xs font-bold text-gray-500">{t('backup.encryption_pass_confirm')}</span>
+                        <input
+                          type="password"
+                          value={encryptionPasswordConfirm}
+                          onChange={(event) => setEncryptionPasswordConfirm(event.target.value)}
+                          className={`${INPUT} ${passwordMismatch ? 'border-red-400 dark:border-red-500' : ''}`}
+                          placeholder={t('backup.encryption_pass_confirm_placeholder')}
+                        />
+                        {passwordMismatch && (
+                          <span className="mt-1 block text-[11px] font-bold text-red-600 dark:text-red-400">
+                            {t('backup.encryption_pass_mismatch')}
+                          </span>
+                        )}
+                      </label>
                     )}
-                  </label>
+                    {(encryptionPassword.trim() !== '' || profile?.has_encryption_password) && (
+                      <p className="rounded-xl border border-red-300/60 bg-red-50 dark:border-red-700/40 dark:bg-red-900/20 px-3 py-2 text-[11px] font-semibold text-red-700 dark:text-red-300 leading-snug">
+                        {t('backup.encryption_irreversible_warning')}
+                      </p>
+                    )}
+                  </div>
                 </div>
                 <label className="flex cursor-pointer items-start gap-2.5 rounded-2xl border border-pastel-blue/30 bg-pastel-blue/5 p-3 text-xs font-bold text-gray-700 dark:border-dream-border dark:bg-dream-bg dark:text-gray-200">
                   <input
@@ -601,7 +634,7 @@ export default function BackupProfileModal({ serverId, profile, onSave, onClose 
             <button type="button" onClick={onClose} className="flex-1 rounded-2xl border-2 border-gray-200 py-3 text-sm font-bold text-gray-500 transition hover:bg-gray-50">
               {t('common.cancel')}
             </button>
-            <button type="submit" className="btn-puffy flex-1 py-3 text-sm font-bold text-gray-700">
+            <button type="submit" disabled={passwordMismatch} className="btn-puffy flex-1 py-3 text-sm font-bold text-gray-700 disabled:opacity-50 disabled:cursor-not-allowed">
               <Save size={16} className="mr-2 inline" />
               {t('common.save')}
             </button>

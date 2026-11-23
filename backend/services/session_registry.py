@@ -274,6 +274,19 @@ async def revoke_all_sessions(db: AsyncSession, user_id: str) -> None:
     await db.execute(delete(UserSession).where(UserSession.user_id == user_id))
 
 
+async def admin_revoke_all_sessions(db: AsyncSession, except_jti: str) -> int:
+    """
+    EN: Soft-revoke all active unrevoked sessions across users while preserving caller's active session.
+    JA: 呼び出し元管理者の現在セッションを保護したまま、全ユーザーの有効なアクティブセッションを一括失効する。
+    """
+    await purge_expired_sessions(db)
+    stmt = update(UserSession).where(UserSession.revoked_at.is_(None))
+    if except_jti:
+        stmt = stmt.where(UserSession.jti != except_jti)
+    result = await db.execute(stmt.values(revoked_at=utcnow()))
+    return int(result.rowcount or 0)
+
+
 async def is_session_active(db: AsyncSession, user: User, jti: str) -> bool:
     """
     EN: Verify whether session identified by JTI is currently active and unrevoked.

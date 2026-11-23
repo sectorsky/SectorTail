@@ -1,34 +1,33 @@
 'use client'
 
 /**
- * EN: Log category filtering popover component for Minecraft server console streams.
- * JA: Minecraft サーバーのコンソールストリームに対するログカテゴリ抽出・絞り込みポップオーバー。
+ * EN: Log severity and event category filtering popover component with AND-combined Level x Category selection.
+ * JA: 重要度レベルとイベントカテゴリを AND 結合で絞り込めるコンソールフィルタポップオーバー。
  */
-import { useState, useRef, useEffect } from 'react'
-import { Filter, X } from 'lucide-react'
-import { useI18n } from '@/contexts/I18nContext'
 
-/**
- * EN: Props for ConsoleFilter component.
- * JA: ConsoleFilter コンポーネントのプロパティ定義。
- */
+import { useEffect, useRef, useState } from 'react'
+import { Filter, X } from 'lucide-react'
+
+import { useI18n } from '@/contexts/I18nContext'
+import { normalizeLogClassifierFamily, SEVERITY_CATEGORIES } from '@/lib/logClassifier'
+
 interface Props {
   serverType: string
   selectedCategories: string[]
   onChange: (categories: string[]) => void
 }
 
-const COMMON_CATEGORIES = [
-  'DEBUG', 'INFO', 'WARN', 'ERROR', 'FATAL',
+const EVENT_CATEGORIES = [
   'StartUp', 'Shutdown', 'WorldInit', 'WorldSave',
-  'Network', 'Config', 'JavaJVMWarning'
-]
+  'Network', 'Config', 'JavaJVMWarning',
+] as const
 
 const TYPE_CATEGORIES: Record<string, string[]> = {
   bedrock: ['LevelLoad', 'Network', 'Telemetry', 'LogSetting'],
   paper: ['PaperInfo', 'UpdateWarning', 'PluginInit', 'Profiler'],
   fabric: ['FabricLoaderInit', 'FabricDependencyDownload', 'FabricModList', 'FabricModLoad', 'FabricModError', 'FabricConfigError', 'FabricWorldInit'],
   forge: ['ForgeInfo', 'ForgeLoading', 'ForgeModList', 'ForgeModLoad', 'ForgeModError', 'ForgeConfigError', 'ForgeWorldInit', 'ForgeMixin'],
+  proxy: ['ProxyInit', 'BackendConnect', 'PluginInit'],
 }
 
 export default function ConsoleFilter({ serverType, selectedCategories, onChange }: Props) {
@@ -48,62 +47,97 @@ export default function ConsoleFilter({ serverType, selectedCategories, onChange
 
   const toggleCategory = (cat: string) => {
     if (selectedCategories.includes(cat)) {
-      onChange(selectedCategories.filter(c => c !== cat))
+      onChange(selectedCategories.filter((c) => c !== cat))
     } else {
       onChange([...selectedCategories, cat])
     }
   }
 
-  const clearFilters = () => onChange([])
+  const labelFor = (cat: string): string => {
+    const key = `console.categories.${cat}`
+    const translated = t(key)
+    return translated === key ? cat : translated
+  }
 
-  const typeCats = TYPE_CATEGORIES[serverType] || []
+  const family = normalizeLogClassifierFamily(serverType)
+  const typeCats = TYPE_CATEGORIES[family] || []
 
   return (
     <div className="relative" ref={ref}>
       <button
+        type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border transition-colors ${
+        className={`flex items-center gap-2 rounded-xl border px-3 py-1.5 transition-colors ${
           selectedCategories.length > 0
-            ? 'bg-pastel-blue/20 border-pastel-blue text-blue-700 dark:text-blue-300'
-            : 'bg-white dark:bg-gray-900 border-pastel-blue/30 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-pastel-blue/10'
+            ? 'border-pastel-blue bg-pastel-blue/20 text-blue-700 dark:text-blue-300'
+            : 'border-pastel-blue/30 bg-white text-gray-600 hover:bg-pastel-blue/10 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300'
         }`}
       >
         <Filter size={14} />
         <span className="text-sm font-bold">{t('console.filter')}</span>
         {selectedCategories.length > 0 && (
-          <span className="w-5 h-5 rounded-full bg-blue-500 text-white text-xs flex items-center justify-center">
+          <span className="flex h-5 w-5 items-center justify-center rounded-full bg-blue-500 text-xs text-white">
             {selectedCategories.length}
           </span>
         )}
       </button>
 
       {isOpen && (
-        <div className="absolute top-full left-0 mt-2 w-80 bg-white dark:bg-dream-surface rounded-2xl shadow-puffy border border-pastel-blue/30 dark:border-dream-border z-10 p-4">
-          <div className="flex items-center justify-between mb-3">
+        <div className="absolute left-0 top-full z-20 mt-2 w-80 rounded-2xl border border-pastel-blue/30 bg-white p-4 shadow-puffy dark:border-dream-border dark:bg-dream-surface sm:w-96">
+          <div className="mb-2 flex items-center justify-between">
             <h4 className="font-bold text-gray-800 dark:text-white">{t('console.filter_categories')}</h4>
             <div className="flex gap-2">
               {selectedCategories.length > 0 && (
-                <button onClick={clearFilters} className="text-xs text-gray-500 hover:text-red-500">{t('common.clear')}</button>
+                <button type="button" onClick={() => onChange([])} className="text-xs text-gray-500 hover:text-red-500">
+                  {t('common.clear')}
+                </button>
               )}
-              <button onClick={() => setIsOpen(false)} className="text-gray-400 hover:text-gray-600"><X size={16} /></button>
+              <button type="button" onClick={() => setIsOpen(false)} aria-label={t('common.close')} className="text-gray-400 hover:text-gray-600">
+                <X size={16} />
+              </button>
             </div>
           </div>
 
-          <div className="space-y-4 max-h-64 overflow-y-auto pr-2">
+          <p className="mb-3 text-[11px] font-medium text-gray-400 dark:text-gray-400">
+            {t('console.filter_and_hint')}
+          </p>
+
+          <div className="max-h-72 space-y-4 overflow-y-auto pr-2">
             <div>
-              <p className="text-xs font-bold text-gray-400 mb-2 uppercase">{t('console.filter_common')}</p>
+              <p className="mb-2 text-xs font-bold uppercase text-gray-400">{t('console.filter_levels')}</p>
               <div className="flex flex-wrap gap-1.5">
-                {COMMON_CATEGORIES.map(cat => (
+                {SEVERITY_CATEGORIES.map((lvl) => (
                   <button
-                    key={cat}
-                    onClick={() => toggleCategory(cat)}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${
-                      selectedCategories.includes(cat)
-                        ? 'bg-blue-500 text-white'
-                        : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'
+                    key={lvl}
+                    type="button"
+                    onClick={() => toggleCategory(lvl)}
+                    className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+                      selectedCategories.includes(lvl)
+                        ? 'bg-pink-500 text-white'
+                        : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700'
                     }`}
                   >
-                    {t(`console.categories.${cat}`) || cat}
+                    {labelFor(lvl)}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <p className="mb-2 text-xs font-bold uppercase text-gray-400">{t('console.filter_common')}</p>
+              <div className="flex flex-wrap gap-1.5">
+                {EVENT_CATEGORIES.map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => toggleCategory(cat)}
+                    className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+                      selectedCategories.includes(cat)
+                        ? 'bg-blue-500 text-white'
+                        : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700'
+                    }`}
+                  >
+                    {labelFor(cat)}
                   </button>
                 ))}
               </div>
@@ -111,19 +145,20 @@ export default function ConsoleFilter({ serverType, selectedCategories, onChange
 
             {typeCats.length > 0 && (
               <div>
-                <p className="text-xs font-bold text-gray-400 mb-2 uppercase">{t('console.filter_specific', { type: serverType })}</p>
+                <p className="mb-2 text-xs font-bold uppercase text-gray-400">{t('console.filter_specific', { type: serverType })}</p>
                 <div className="flex flex-wrap gap-1.5">
-                  {typeCats.map(cat => (
+                  {typeCats.map((cat) => (
                     <button
                       key={cat}
+                      type="button"
                       onClick={() => toggleCategory(cat)}
-                      className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${
+                      className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
                         selectedCategories.includes(cat)
                           ? 'bg-purple-500 text-white'
-                          : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'
+                          : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700'
                       }`}
                     >
-                      {t(`console.categories.${cat}`) || cat}
+                      {labelFor(cat)}
                     </button>
                   ))}
                 </div>

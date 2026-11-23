@@ -116,6 +116,9 @@ export const BUILTIN_FALLBACK_JA: LangData = {
     disable_btn: 'MFA を無効化する',
     disable_section: 'MFA を無効化するには現在のパスワードを入力してください',
     disable_password_label: '現在のパスワード',
+    disable_code_label: '認証コードまたはリカバリーコード',
+    disable_code_placeholder: '6桁の認証コード または XXXX-XXXX',
+    disable_code_hint: 'MFA を無効にするには、現在の認証アプリコードまたは未使用のリカバリーコードを入力してください。',
     disable_confirm_btn: '無効化を確定',
     disabling: '無効化中...',
     disabled: 'MFA を無効化しました',
@@ -193,6 +196,13 @@ export const BUILTIN_FALLBACK_JA: LangData = {
     views_shared_users: '共有対象ユーザー',
     views_updated: '保存済みビューを更新しました',
     views_update_failed: '保存済みビューの更新に失敗しました',
+    summary_never_collected: '未収集 (データなし)',
+    granularity: '表示粒度',
+    granularity_auto: '自動',
+    granularity_raw: '生データ',
+    granularity_5m: '5分',
+    granularity_1h: '1時間',
+    granularity_1d: '1日',
   },
   //  コンソールの WS フォールバック通知
   console: {
@@ -200,6 +210,10 @@ export const BUILTIN_FALLBACK_JA: LangData = {
     ws_disconnected: 'コンソール接続が切断されました。再接続中…',
     open_log_archives: '過去ログ・クラッシュレポートを見る',
     watchdog_cpu_exceeded: 'Watchdog: CPU 使用率 ({cpu}%) が上限 ({quota}%) を {seconds} 秒間連続で超過しています',
+    clear_view: '画面表示をクリア',
+    clear_shared: '共有バッファを消去',
+    clear_shared_confirm: '全クライアントが参照する共有コンソールログバッファを消去しますか？（保存済みの過去ログファイルは削除されません）',
+    cleared_shared: '共有コンソールバッファを消去しました',
   },
   server_detail: {
     link_logs: 'ログ',
@@ -563,6 +577,7 @@ export const BUILTIN_FALLBACK_JA: LangData = {
   },
   files: {
     rar_extractor_unavailable: '.rar アーカイブを解凍できるツール (unrar / 7z) がサーバー環境にインストールされていません',
+    copy_failed: 'ファイルの複製に失敗しました',
   },
   //  7-Zip 未導入エラー
   backup: {
@@ -623,7 +638,13 @@ export const BUILTIN_FALLBACK_JA: LangData = {
     save_error: '保存に失敗しました',
     apply_lang_btn: '設定を適用',
     applying_lang_btn: '適用中...',
+    invalid_jmx_url: 'JMX エンドポイント URL はローカルホスト (127.0.0.1 / localhost / ::1) のみ指定できます',
     lang_search_placeholder: '言語を検索...',
+    tab_general: '基本設定',
+    tab_integrations: '外部連携 (Discord / OAuth / SFTP)',
+    tab_advanced: '詳細・プライバシー・環境変数',
+    sftp_restart_confirm: 'SFTP サーバーを再起動すると接続中の SFTP クライアントが一時切断されます。再起動しますか？',
+    retention_preview_hint: '保持設定変更後にいつ何が削除されるかは、下の保持予定サマリーで確認できます（削除は冪等で、実行結果は監査ログに記録されます）。',
   },
   // 「アプリについて」モーダル文言。
   // data/lang/ja_JP.json の about.* と 1:1 対称 (ログイン前・オフライン時の表示保証 )。
@@ -875,6 +896,7 @@ export const BUILTIN_FALLBACK_JA: LangData = {
     'simulation-distance': { label: 'シミュレーション距離', desc: 'Mobや植物の更新を行うチャンク半径 (3〜32)' },
     'online-mode': { label: 'オンラインモード', desc: 'Mojang / Xbox Live 公式アカウント認証を必須にするか' },
     'white-list': { label: 'ホワイトリスト', desc: '登録されたプレイヤーのみサーバー参加を許可するか' },
+    'allow-list': { label: '許可リスト (Allowlist)', desc: '許可されたプレイヤーのみサーバー参加を許可するか (Bedrock)' },
     'enforce-whitelist': { label: 'ホワイトリスト強制', desc: 'ホワイトリスト更新時に未登録の接続中プレイヤーを切断するか' },
     'max-players': { label: '最大プレイヤー数', desc: '同時に接続可能なプレイヤーの上限数' },
     'player-idle-timeout': { label: '放置キック時間 (分)', desc: '無操作プレイヤーを自動切断する時間 (0で無効)' },
@@ -918,6 +940,9 @@ export const BUILTIN_FALLBACK_JA: LangData = {
     proxy_notice: 'Proxy / Bridge サーバーはワールドデータを持ちません。',
     cancel: 'キャンセル',
     execute_reset: 'リセットを実行',
+    import_confirm_title: 'ワールド ZIP の上書き確認',
+    import_confirm_body: '選択したアーカイブ（{filename}）で現在のワールドデータを上書きします。続行しますか？',
+    import_confirm_submit: 'インポートを実行',
   },
   server_upgrade: {
     title: 'バージョン・サーバーコア アップグレード',
@@ -1034,6 +1059,8 @@ export const BUILTIN_FALLBACK_JA: LangData = {
     proposal_approved: '提案を承認し、アクションを実行しました',
     proposal_rejected: '提案を却下しました',
     open_incident: 'インシデント詳細を開く',
+    incident_already_closed: 'このインシデントはすでにクローズされています',
+    proposal_already_decided: 'この自動対応提案はすでに承認または却下されています',
     backup_proposal: {
       title: 'バックアップ提案 (アラート)',
       message: 'サーバー {server} の {metric} アラートに対し、バックアップの実行が提案されました。インシデント画面から承認・実行できます。',
@@ -1065,6 +1092,21 @@ export const BUILTIN_FALLBACK_JA: LangData = {
     status_cancelled: 'キャンセル済み',
     retry_dispatched: '再試行を実行しました',
     retry_failed: '再試行の実行に失敗しました',
+    not_found: '指定された通知が見つかりません',
+    mark_all_read: 'すべて既読にする',
+    mark_read: '既読にする',
+    unread: '未読',
+    read: '既読',
+    show_raw_detail: '詳細データ (JSON)',
+    hide_raw_detail: '詳細データを閉じる',
+  },
+  roles: {
+    page_description: 'ユーザーの役割に応じた権限セットとアクセス可能なサーバー範囲を管理します。',
+    resource_group: {
+      mfa: 'MFA 管理',
+      alert: 'アラート',
+      metrics: '分析・メトリクス',
+    },
   },
   admin_logs: {
     title: 'システムログ管理',
@@ -1153,6 +1195,8 @@ export const BUILTIN_FALLBACK_JA: LangData = {
     retry_counter: '自動確認回数: {count}',
     diagnostic_label: 'ステータス',
     session_preserved_hint: 'ログインセッションは保持されています。復旧後にそのまま再開できます。',
+    copy_diagnostics: '診断情報をコピー',
+    diagnostics_copied: '診断情報をクリップボードにコピーしました',
   },
   footer: '© 2026 Shimarisu All Rights Reserved.',
 }
@@ -1268,6 +1312,9 @@ export const BUILTIN_FALLBACK_EN: LangData = {
     disable_btn: 'Disable MFA',
     disable_section: 'Enter your current password to disable MFA',
     disable_password_label: 'Current Password',
+    disable_code_label: 'Authenticator or Recovery Code',
+    disable_code_placeholder: '6-digit code or XXXX-XXXX',
+    disable_code_hint: 'Enter your current authenticator app code or an unused recovery code to disable MFA.',
     disable_confirm_btn: 'Confirm Disable',
     disabling: 'Disabling...',
     disabled: 'MFA disabled',
@@ -1339,6 +1386,10 @@ export const BUILTIN_FALLBACK_EN: LangData = {
     server_stopped_notice: 'The server is stopped. The console will connect automatically when it starts',
     open_log_archives: 'View Log Archives & Crash Reports',
     watchdog_cpu_exceeded: 'Watchdog: CPU usage ({cpu}%) exceeded quota ({quota}%) continuously for {seconds}s',
+    clear_view: 'Clear View',
+    clear_shared: 'Clear Shared Buffer',
+    clear_shared_confirm: 'Clear the shared console log buffer for all connected viewers? Saved log archives on disk are preserved.',
+    cleared_shared: 'Shared console buffer cleared',
   },
   server_detail: {
     link_logs: 'Logs',
@@ -1396,6 +1447,7 @@ export const BUILTIN_FALLBACK_EN: LangData = {
   },
   files: {
     rar_extractor_unavailable: 'No RAR extraction tool (unrar / 7z) is installed on this server',
+    copy_failed: 'Failed to copy file or directory',
   },
   // Forecast card missing keys
   analytics: {
@@ -1420,6 +1472,13 @@ export const BUILTIN_FALLBACK_EN: LangData = {
     views_shared_users: 'Target Users',
     views_updated: 'Saved view updated',
     views_update_failed: 'Failed to update saved view',
+    summary_never_collected: 'Never collected (no data)',
+    granularity: 'Granularity',
+    granularity_auto: 'Auto',
+    granularity_raw: 'Raw',
+    granularity_5m: '5m',
+    granularity_1h: '1h',
+    granularity_1d: '1d',
   },
   server: {
     category: {
@@ -1813,7 +1872,13 @@ export const BUILTIN_FALLBACK_EN: LangData = {
     save_error: 'Failed to save',
     apply_lang_btn: 'Apply Settings',
     applying_lang_btn: 'Applying...',
+    invalid_jmx_url: 'JMX endpoint URL must target a loopback host (127.0.0.1, localhost, or ::1)',
     lang_search_placeholder: 'Search language...',
+    tab_general: 'General',
+    tab_integrations: 'Integrations (Discord / OAuth / SFTP)',
+    tab_advanced: 'Advanced & Privacy',
+    sftp_restart_confirm: 'Restarting the SFTP server will briefly disconnect active SFTP sessions. Continue?',
+    retention_preview_hint: 'Preview when and what will be removed by your retention settings in the schedule summary below (deletion is idempotent and recorded in the audit log).',
   },
   // "About This App" modal strings.
   // 1:1 sync with data/lang/en_US.json (about.*).
@@ -2089,6 +2154,7 @@ export const BUILTIN_FALLBACK_EN: LangData = {
     'simulation-distance': { label: 'Simulation Distance', desc: 'Chunk radius for entity ticks and simulation (3 to 32)' },
     'online-mode': { label: 'Online Mode', desc: 'Require official Mojang / Xbox Live authentication' },
     'white-list': { label: 'Whitelist', desc: 'Only allow registered players to join the server' },
+    'allow-list': { label: 'Allowlist', desc: 'Only allow listed players to join the server (Bedrock)' },
     'enforce-whitelist': { label: 'Enforce Whitelist', desc: 'Disconnect active unlisted players when whitelist changes' },
     'max-players': { label: 'Max Players', desc: 'Maximum number of simultaneous players permitted' },
     'player-idle-timeout': { label: 'Idle Timeout (Minutes)', desc: 'Minutes of inactivity before kicking players (0 = disabled)' },
@@ -2132,6 +2198,9 @@ export const BUILTIN_FALLBACK_EN: LangData = {
     proxy_notice: 'Proxy and Bridge servers do not have world data.',
     cancel: 'Cancel',
     execute_reset: 'Execute Reset',
+    import_confirm_title: 'Confirm World ZIP Import',
+    import_confirm_body: 'This will overwrite current world data with archive "{filename}". Do you want to continue?',
+    import_confirm_submit: 'Import World',
   },
   server_upgrade: {
     title: 'Upgrade Version & Server Core',
@@ -2248,6 +2317,8 @@ export const BUILTIN_FALLBACK_EN: LangData = {
     proposal_approved: 'Proposal approved and action executed',
     proposal_rejected: 'Proposal rejected',
     open_incident: 'Open Incident',
+    incident_already_closed: 'This incident has already been closed',
+    proposal_already_decided: 'This remediation proposal has already been decided',
     backup_proposal: {
       title: 'Backup proposal (alert)',
       message: 'A backup run was proposed for the {metric} alert on server {server}. Approve and run it from the incident page.',
@@ -2279,6 +2350,21 @@ export const BUILTIN_FALLBACK_EN: LangData = {
     status_cancelled: 'Cancelled',
     retry_dispatched: 'Retry request dispatched',
     retry_failed: 'Failed to dispatch retry',
+    not_found: 'Notification not found',
+    mark_all_read: 'Mark all read',
+    mark_read: 'Mark read',
+    unread: 'Unread',
+    read: 'Read',
+    show_raw_detail: 'Details (JSON)',
+    hide_raw_detail: 'Hide Details',
+  },
+  roles: {
+    page_description: 'Manage user roles, permission sets, and accessible server scopes.',
+    resource_group: {
+      mfa: 'MFA Management',
+      alert: 'Alerts',
+      metrics: 'Analytics & Metrics',
+    },
   },
   admin_logs: {
     title: 'System Logs',
@@ -2367,6 +2453,8 @@ export const BUILTIN_FALLBACK_EN: LangData = {
     retry_counter: 'Auto checks: {count}',
     diagnostic_label: 'Status',
     session_preserved_hint: 'Your sign-in session is preserved and will resume automatically upon recovery.',
+    copy_diagnostics: 'Copy Diagnostics',
+    diagnostics_copied: 'Diagnostic details copied to clipboard',
   },
   footer: '© 2026 Shimarisu All Rights Reserved.',
 }

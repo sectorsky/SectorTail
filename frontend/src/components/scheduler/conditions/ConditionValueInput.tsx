@@ -11,6 +11,7 @@ import type { ConditionKindDef, ConditionLeaf } from '@/lib/scheduler'
 interface Props {
   leaf: ConditionLeaf
   kindDef?: ConditionKindDef
+  schedulerProfiles?: { id: string; name: string }[]
   onChange: (patch: Partial<ConditionLeaf>) => void
   t: (key: string) => string
   inputCls: string
@@ -24,9 +25,16 @@ function tOrEmpty(t: (k: string) => string, key?: string): string {
   return v && v !== key ? v : ''
 }
 
+function splitRefs(value: unknown): string[] {
+  if (Array.isArray(value)) return value.map((v) => String(v).trim()).filter(Boolean)
+  if (typeof value === 'string') return value.split(/[\s,]+/).map((v) => v.trim()).filter(Boolean)
+  return []
+}
+
 export default function ConditionValueInput({
   leaf,
   kindDef,
+  schedulerProfiles = [],
   onChange,
   t,
   inputCls,
@@ -80,24 +88,71 @@ export default function ConditionValueInput({
         </>
       )}
       {isTaskRef && (
-        <input
-          value={leaf.value ?? ''}
-          onChange={(e) => onChange({ value: e.target.value })}
-          placeholder={
-            tOrEmpty(t, kindDef?.placeholder_key) || t('scheduler.task_ref_placeholder')
-          }
-          className={`${inputCls} w-full flex-1`}
-        />
+        schedulerProfiles.length > 0 ? (
+          <select
+            value={String(leaf.value ?? '')}
+            onChange={(e) => onChange({ value: e.target.value })}
+            className={`${inputCls} w-full flex-1`}
+          >
+            <option value="">{tOrEmpty(t, kindDef?.placeholder_key) || t('scheduler.task_ref_placeholder')}</option>
+            {schedulerProfiles.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name} ({p.id})
+              </option>
+            ))}
+            {leaf.value && !schedulerProfiles.some((p) => p.id === String(leaf.value)) && (
+              <option value={String(leaf.value)}>{String(leaf.value)}</option>
+            )}
+          </select>
+        ) : (
+          <input
+            value={leaf.value ?? ''}
+            onChange={(e) => onChange({ value: e.target.value })}
+            placeholder={
+              tOrEmpty(t, kindDef?.placeholder_key) || t('scheduler.task_ref_placeholder')
+            }
+            className={`${inputCls} w-full flex-1`}
+          />
+        )
       )}
       {isTaskRefList && (
-        <input
-          value={leaf.value ?? ''}
-          onChange={(e) => onChange({ value: e.target.value })}
-          placeholder={
-            tOrEmpty(t, kindDef?.placeholder_key) || t('scheduler.task_ref_list_placeholder')
-          }
-          className={`${inputCls} w-full flex-1`}
-        />
+        <div className="w-full flex-1 space-y-1.5">
+          {schedulerProfiles.length > 0 && (
+            <div className="flex flex-wrap gap-1">
+              {schedulerProfiles.map((p) => {
+                const selectedIds = splitRefs(leaf.value)
+                const active = selectedIds.includes(p.id)
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => {
+                      const next = active
+                        ? selectedIds.filter((id) => id !== p.id)
+                        : [...selectedIds, p.id]
+                      onChange({ value: next.join(', ') })
+                    }}
+                    className={`rounded-xl border px-2 py-0.5 text-[11px] font-bold transition ${
+                      active
+                        ? 'border-pastel-purple bg-pastel-purple/25 text-purple-800 dark:border-dream-neon-purple dark:bg-dream-neon-purple/25 dark:text-white'
+                        : 'border-pastel-blue/30 bg-white text-gray-600 hover:bg-pastel-blue/10 dark:border-dream-border dark:bg-dream-surface dark:text-gray-300'
+                    }`}
+                  >
+                    {p.name}
+                  </button>
+                )
+              })}
+            </div>
+          )}
+          <input
+            value={Array.isArray(leaf.value) ? leaf.value.join(', ') : (leaf.value ?? '')}
+            onChange={(e) => onChange({ value: e.target.value })}
+            placeholder={
+              tOrEmpty(t, kindDef?.placeholder_key) || t('scheduler.task_ref_list_placeholder')
+            }
+            className={`${inputCls} w-full`}
+          />
+        </div>
       )}
       {!isBool && !isEnum && !isNumeric && !isTaskRef && !isTaskRefList && (
         <input

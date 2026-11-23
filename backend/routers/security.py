@@ -5,7 +5,7 @@ JA: 多要素認証 (MFA/TOTP)、ステップアップ再認証、およびセ�
 
 from typing import Optional
 
-from core.dependencies import AdminUser, CurrentUser, DbSession, OauthToken
+from core.dependencies import AdminUser, CurrentUser, DbSession, OauthToken, ReauthDep
 from core.security import (
     decode_access_token,
     require_admin,
@@ -195,16 +195,21 @@ async def mfa_recovery_codes_regenerate(
     db: DbSession,
 ):
     """
-    EN: Regenerate 10 one-time MFA recovery codes after verifying password and optional TOTP code.
-    JA: パスワードおよび任意の TOTP 検証を経て 10 個の使い捨て MFA リカバリコードを再発行する。
+    EN: Regenerate 10 one-time MFA recovery codes after verifying password and second-factor TOTP or recovery code.
+    JA: パスワードおよび第2要素（TOTP またはリカバリコード）の検証を経て 10 個の使い捨て MFA リカバリコードを再発行する。
     """
     user = await _get_user(db, current_user)
     if not user.mfa_enabled:
         raise _err(400, "mfa.not_enabled")
     if not verify_password(payload.password, user.hashed_password):
         raise _err(401, "auth.invalid_password")
-    if payload.totp_code and not mfa_service.verify_totp(user.mfa_secret, payload.totp_code):
+    regen_code = (payload.totp_code or "").strip()
+    if not regen_code:
         raise _err(401, "mfa.invalid_code")
+    if not mfa_service.verify_totp(user.mfa_secret, regen_code):
+        rec_ok, _ = mfa_service.verify_and_consume_recovery_code(user.mfa_recovery_codes_json, regen_code)
+        if not rec_ok:
+            raise _err(401, "mfa.invalid_code")
 
     codes = mfa_service.generate_recovery_codes()
     user.mfa_recovery_codes_json = mfa_service.hash_recovery_codes(codes)
@@ -229,8 +234,8 @@ async def mfa_disable(
     db: DbSession,
 ):
     """
-    EN: Disable MFA for the current user requiring current password re-verification.
-    JA: 現在のパスワードによる本人確認を経てMFA設定を無効化する。
+    EN: Disable MFA for the current user requiring password and second-factor (TOTP or recovery code) verification.
+    JA: 現在のパスワードおよび第2要素（TOTP またはリカバリコード）による本人確認を経て MFA 設定を無効化する。
     """
     user = await _get_user(db, current_user)
     if not user.mfa_enabled:
@@ -239,6 +244,13 @@ async def mfa_disable(
         raise _err(403, "mfa.policy_required_cannot_disable")
     if not verify_password(payload.password, user.hashed_password):
         raise _err(400, "users.error_wrong_current_password")
+    disable_code = (payload.totp_code or "").strip()
+    if not disable_code:
+        raise _err(401, "mfa.invalid_code")
+    if not mfa_service.verify_totp(user.mfa_secret, disable_code):
+        rec_ok, _ = mfa_service.verify_and_consume_recovery_code(user.mfa_recovery_codes_json, disable_code)
+        if not rec_ok:
+            raise _err(401, "mfa.invalid_code")
     user.mfa_enabled = False
     user.mfa_secret = ""
     user.mfa_recovery_codes_json = "[]"
@@ -430,13 +442,16 @@ async def admin_revoke_user_session(
     user_id: str,
     jti: str,
     request: Request,
+    token: OauthToken,
     db: DbSession,
     current_user: AdminUser,
 ):
     """
-    EN: Administratively revoke any active session by its jti identifier.
-    JA: 管理者が任意の指定アクティブセッションをjti識別子により失効させる。
+    EN: Administratively revoke any active session by its jti identifier, blocking self-revocation of active token.
+    JA: 管理者が指定アクティブセッションを jti 識別子で失効させる（現在使用中の自身のトークン自体は失効不可）。
     """
+    if user_id == getattr(current_user, "id", None) and jti == _current_jti(token):
+        raise _err(400, "sessions.cannot_revoke_current")
     ok = await session_registry.admin_revoke_session(db, user_id, jti)
     if not ok:
         raise _err(404, "sessions.error_not_found")
@@ -505,3 +520,30 @@ async def revoke_other_sessions(
     )
     await db.commit()
     return {"message": "i18n:sessions.revoked_others", "revoked": count}
+
+
+@router.post("/sessions/revoke-all")
+async def admin_revoke_all_active_sessions(
+    *,
+    request: Request,
+    token: OauthToken,
+    current_user: AdminUser,
+    _reauth: ReauthDep,
+    db: DbSession,
+):
+    """
+    EN: Administratively revoke all active sessions across all users except the caller's active token.
+    JA: ステップアップ再認証を伴い、実行者自身の現在セッションを除く全ユーザーの全アクティブセッションを一括失効させる。
+    """
+    current_jti = _current_jti(token)
+    count = await session_registry.admin_revoke_all_sessions(db, except_jti=current_jti)
+    audit_service.record(
+        db,
+        audit_service.AuditAction.SESSION_INVALIDATE_ALL,
+        actor=current_user,
+        target="all_sessions",
+        detail={"revoked": count},
+        request=request,
+    )
+    await db.commit()
+    return {"message": "i18n:sessions.revoked_all", "revoked": count}

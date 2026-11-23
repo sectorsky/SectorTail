@@ -192,7 +192,8 @@ export function serializeTaskArray(
   defs?: TaskDefinition[] | null,
 ): any[] {
   return items.map((it) => {
-    const { uid, ...rest } = it
+    const rest: Omit<SchedulerTaskItem, 'uid'> & { uid?: string } = { ...it }
+    delete rest.uid
     const params = defs
       ? prunedParamsForDefs(rest as SchedulerTaskItem, defs)
       : prunedParams(rest as SchedulerTaskItem)

@@ -318,12 +318,13 @@ async def download_server_log_file(
     server_id: str,
     log_id: Annotated[str, Query(min_length=1, max_length=255)],
     decompress: Annotated[bool, Query()] = True,
+    mask_ip: Annotated[bool, Query()] = False,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission(CONSOLE_READ))],
 ):
     """
-    EN: Stream a server log or crash report as a downloadable attachment, optionally decompressing .gz archives.
-    JA: サーバーログまたはクラッシュレポートをダウンロード用ファイルとして配信する（オプションで .gz を展開）。
+    EN: Stream a server log or crash report as a downloadable attachment, optionally decompressing .gz archives and redacting IP addresses.
+    JA: サーバーログまたはクラッシュレポートをダウンロード用ファイルとして配信する（オプションで .gz 展開および IP アドレスのマスクに対応）。
     """
     server = await _get_server_or_404(db, server_id)
     stream, filename, media_type = await asyncio.to_thread(
@@ -331,6 +332,7 @@ async def download_server_log_file(
         server,
         log_id,
         decompress=decompress,
+        mask_ip=mask_ip,
     )
     encoded_filename = quote(filename)
     return StreamingResponse(

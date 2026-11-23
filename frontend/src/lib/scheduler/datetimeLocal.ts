@@ -3,14 +3,16 @@
  * JA: スケジューラフォーム向けのタイムゾーン考慮ISO日時変換およびオフセット算出関数。
  */
 
-export const FALLBACK_TIMEZONE = 'Asia/Tokyo'
+import { getDefaultTimezone } from '@/lib/utils'
+
+export const FALLBACK_TIMEZONE = 'UTC'
 
 /**
  * EN: Ensure a valid IANA timezone identifier is returned even if timezone is empty.
  * JA: schedule.timezoneが空文字列の場合でも常に有効なIANAタイムゾーン識別子を返す。
  */
 export function resolveEffectiveTimezone(scheduleTz: string, globalTz?: string): string {
-  return (scheduleTz && scheduleTz.trim()) || (globalTz && globalTz.trim()) || FALLBACK_TIMEZONE
+  return (scheduleTz && scheduleTz.trim()) || (globalTz && globalTz.trim()) || getDefaultTimezone()
 }
 
 /**

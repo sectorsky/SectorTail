@@ -630,7 +630,7 @@ async def download_admin_logs(
     serve_existing_zip_directly = False
     if target_name is not None:
         safe_file = resolve_safe_log_path(log_dir, target_name)
-        if safe_file.suffix.lower() == ".zip" and format is None:
+        if safe_file.suffix.lower() == ".zip":
             serve_existing_zip_directly = True
             effective_format: Literal["zip", "raw"] = "zip"
         else:

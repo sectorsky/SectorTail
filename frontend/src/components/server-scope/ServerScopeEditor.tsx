@@ -34,6 +34,11 @@ interface Props {
    * JA: 内部の保存ボタンを描画するか、親フォームの保存に委譲するか。
    */
   showSaveButton?: boolean
+  /**
+   * EN: Optional pre-populated scope payload used in creation mode (for role cloning).
+   * JA: 作成モード時に複製元などから初期適用する任意のサーバースコープ設定。
+   */
+  initialScope?: { allow_all: boolean; server_ids: string[] }
 }
 
 /**
@@ -54,16 +59,23 @@ export interface ServerScopeEditorHandle {
 }
 
 const ServerScopeEditor = forwardRef<ServerScopeEditorHandle, Props>(
-  function ServerScopeEditor({ kind, targetId, onChanged, disabled = false, showSaveButton = true }, ref) {
+  function ServerScopeEditor(
+    { kind, targetId, onChanged, disabled = false, showSaveButton = true, initialScope },
+    ref,
+  ) {
     const { t } = useI18n()
     // 新規作成モード判定: targetId が空なら API を呼ばずローカル state のみ。
     const isCreateMode = !targetId
     const [loading, setLoading] = useState(!isCreateMode)
     const [saving, setSaving] = useState(false)
-    // EN: Default to granting all servers when creating a new role.
-    // JA: 新規作成モードの初期値は「すべてのサーバー」を既定とする。
-    const [allowAll, setAllowAll] = useState(isCreateMode ? true : false)
-    const [selected, setSelected] = useState<Set<string>>(new Set())
+    // EN: Default to granting all servers when creating a new role unless initialScope is supplied.
+    // JA: 初期スコープ指定がある場合を除き、新規作成モードでは「すべてのサーバー」を既定値とする。
+    const [allowAll, setAllowAll] = useState(
+      isCreateMode ? (initialScope ? initialScope.allow_all : true) : false,
+    )
+    const [selected, setSelected] = useState<Set<string>>(
+      () => new Set(isCreateMode && initialScope && !initialScope.allow_all ? initialScope.server_ids : []),
+    )
     const [servers, setServers] = useState<MinecraftServer[]>([])
 
     useEffect(() => {

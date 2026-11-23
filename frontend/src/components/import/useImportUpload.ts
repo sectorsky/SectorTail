@@ -9,7 +9,7 @@ import toast from 'react-hot-toast'
 import { serverApi } from '@/lib/api'
 import { logger } from '@/lib/logger'
 import { refreshNotificationsNow } from '@/lib/notificationStore'
-import { getCategoryByServerType, isProxyServerType } from '@/lib/serverTypes'
+import { getCategoryByServerType, getRecommendedJava, isProxyServerType } from '@/lib/serverTypes'
 import {
   buildFolderManifest,
   collectDropEntries,
@@ -19,32 +19,16 @@ import {
   UploadSourceChangedError,
   type FolderEntry,
 } from '@/lib/importUpload'
+import {
+  DEFAULT_UPLOAD_FORM,
+  mergeUploadFormFromSessionData,
+  type UploadImportFormState,
+} from './importUploadHelpers'
 import { useImportSession } from './useImportSession'
 
+export type { UploadImportFormState }
 export const TERMINAL_IMPORT_STATES = ['completed', 'failed', 'cancelled', 'expired']
 const ACTIVE_IMPORT_STATES = ['created', 'uploading', 'extracting', 'processing', 'registering', 'commit_pending']
-
-export interface UploadImportFormState {
-  name: string
-  display_name: string
-  server_type: string
-  mc_version: string
-  max_memory: string
-  min_memory: string
-  port: string
-  port_secondary: string
-}
-
-const DEFAULT_UPLOAD_FORM: UploadImportFormState = {
-  name: '',
-  display_name: '',
-  server_type: 'vanilla',
-  mc_version: '',
-  max_memory: '2G',
-  min_memory: '1G',
-  port: '',
-  port_secondary: '',
-}
 
 export function useImportUpload({
   onClose,
@@ -98,25 +82,13 @@ export function useImportUpload({
     if (data.limits) setLimits(data.limits)
     if (data.storage) setStorage(data.storage)
 
-    const newName = data.suggested_name || data.target_server_name
-    const newPort = data.suggested_port ?? data.assigned_port
     const detectedType = data.server_type || data.detected_type || data.config?.server_type || data.config?.detected_type
-    const detectedVersion = data.mc_version || data.detected_version || data.config?.mc_version || data.config?.detected_version
-
     if (detectedType) {
       getCategoryByServerType(detectedType)
       lastSyncedDetectedType.current = String(detectedType)
     }
 
-    setForm((f) => ({
-      ...f,
-      name: newName || f.name,
-      display_name: data.display_name || newName || f.display_name,
-      server_type: detectedType || f.server_type,
-      mc_version: detectedVersion || f.mc_version,
-      port: newPort != null ? String(newPort) : f.port,
-      port_secondary: data.port_secondary != null ? String(data.port_secondary) : f.port_secondary,
-    }))
+    setForm((f) => mergeUploadFormFromSessionData(f, data))
   }, [])
 
   useEffect(() => {
@@ -126,10 +98,15 @@ export function useImportUpload({
     if (detectedType && String(detectedType) !== lastSyncedDetectedType.current) {
       getCategoryByServerType(detectedType)
       lastSyncedDetectedType.current = String(detectedType)
+      const nextType = String(detectedType)
+      const nextVer = detectedVer ? String(detectedVer) : ''
       setForm((f) => ({
         ...f,
-        server_type: String(detectedType),
-        mc_version: detectedVer ? String(detectedVer) : f.mc_version,
+        server_type: nextType,
+        mc_version: nextVer || f.mc_version,
+        java_version: session.config?.java_version
+          ? String(session.config.java_version)
+          : String(getRecommendedJava(nextVer || f.mc_version, nextType)),
       }))
     }
   }, [session?.config])

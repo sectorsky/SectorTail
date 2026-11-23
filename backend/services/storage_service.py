@@ -93,6 +93,8 @@ def _redact_credentials(creds: dict[str, Any]) -> dict[str, Any]:
         "private_key",
         "host_key",
         "app_secret",
+        "app_password",
+        "token",
     }
     for key, value in creds.items():
         if key in secret_keys and value:
@@ -137,13 +139,18 @@ class StorageService:
                 logger.warning("Unknown storage type in profile: %s", storage_type)
             stored_credentials = target.get("credentials_json") or target.get("credentials") or ""
             credentials = _decrypt_credentials(stored_credentials)
+            resolved_remote = target.get("remote_path", "") or target.get("root_path_or_id", "")
+            if not resolved_remote and storage_type in {"google_drive", "onedrive"}:
+                legacy_folder = str((credentials or {}).get("folder_id") or "").strip()
+                if legacy_folder:
+                    resolved_remote = legacy_folder
             normalized.append(
                 {
                     "id": target.get("id") or f"target-{uuid.uuid4().hex[:8]}",
                     "name": target.get("name") or storage_type,
                     "storage_type": storage_type,
-                    "remote_path": target.get("remote_path", "") or target.get("root_path_or_id", ""),
-                    "root_path_or_id": target.get("root_path_or_id") or target.get("remote_path") or "",
+                    "remote_path": resolved_remote,
+                    "root_path_or_id": target.get("root_path_or_id") or resolved_remote,
                     # 修正: Google Drive など ID ベース保存先の
                     #       「人間が読めるパス」 (例: "My Drive / backups / server1")
                     #       を round-trip させる。

@@ -199,6 +199,8 @@ async def create_rule(
             if "*" in (payload.allowed_server_ids or [])
             else json.dumps([str(x) for x in payload.allowed_server_ids or []])
         ),
+        is_active=bool(payload.is_active),
+        expires_at=payload.expires_at,
     )
     db.add(rule)
     await db.flush()
@@ -296,6 +298,11 @@ async def update_rule(
             raise _err(400, "delegation.error_star_must_be_alone")
         await _validate_rule_references(db, [], [], servers)
         rule.allowed_server_ids = deleg.SERVER_ALL if "*" in servers else json.dumps(servers)
+
+    if "is_active" in data and data["is_active"] is not None:
+        rule.is_active = bool(data["is_active"])
+    if "expires_at" in data:
+        rule.expires_at = data["expires_at"]
 
     eff_roles = json.loads(rule.allowed_role_ids or "[]")
     eff_perms = json.loads(rule.allowed_permission_keys or "[]")

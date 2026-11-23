@@ -20,6 +20,7 @@ export function useServerRuntimePreview(
   const { t } = useI18n()
   const [installedJavas, setInstalledJavas] = useState<JavaRuntime[]>([])
   const [cpuQuotaMode, setCpuQuotaMode] = useState<string | null>(null)
+  const [hostMemoryTotalMb, setHostMemoryTotalMb] = useState<number | null>(null)
   const [launchPreview, setLaunchPreview] = useState('')
   const [launchFileExists, setLaunchFileExists] = useState(true)
 
@@ -32,9 +33,14 @@ export function useServerRuntimePreview(
       .systemInfo()
       .then((res) => {
         const mode = res.data?.cpu_quota_mode
+        const memMb = res.data?.memory_total_mb
         setCpuQuotaMode(typeof mode === 'string' ? mode : null)
+        setHostMemoryTotalMb(typeof memMb === 'number' && Number.isFinite(memMb) ? memMb : null)
       })
-      .catch(() => setCpuQuotaMode(null))
+      .catch(() => {
+        setCpuQuotaMode(null)
+        setHostMemoryTotalMb(null)
+      })
   }, [])
 
   const serverReady = Boolean(server?.id)
@@ -98,6 +104,7 @@ export function useServerRuntimePreview(
   return {
     installedJavas,
     cpuQuotaMode,
+    hostMemoryTotalMb,
     recommendedMajor,
     javaSelectOptions,
     launchPreview,

@@ -122,8 +122,12 @@ async def check_server_mods_updates(
         loaders = ["velocity"]
     elif st == "bungeecord":
         loaders = ["bungeecord", "waterfall"]
+    elif st == "waterdogpe":
+        loaders = ["waterdogpe"]
     elif st == "youer":
         loaders = ["neoforge", "forge", "paper", "spigot", "purpur"]
+
+    is_proxy_plugin = st in ("velocity", "bungeecord", "waterdogpe")
 
     # 1. Map hashes to Modrinth versions/projects
     try:
@@ -140,7 +144,7 @@ async def check_server_mods_updates(
                     "hashes": hashes_list,
                     "algorithm": "sha1",
                     "loaders": loaders,
-                    "game_versions": [mc_version] if mc_version else [],
+                    "game_versions": [mc_version] if (mc_version and not is_proxy_plugin) else [],
                 }
                 upd_resp = await client.post(f"{MODRINTH_API}/version_updates", json=req_data)
                 if upd_resp.status_code == 200:

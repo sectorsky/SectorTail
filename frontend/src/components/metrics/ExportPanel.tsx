@@ -1,17 +1,40 @@
 'use client'
 
 /**
- * EN: Export panel downloading metrics data in CSV, JSON, multi-sheet Excel, and formatted PDF reports.
- * JA: CSV、JSON、マルチシート Excel、および定型 PDF レポート形式でメトリクスを書き出すエクスポートパネル。
+ * EN: Export panel downloading metrics data in CSV, JSON, Excel, and PDF with selectable telemetry columns.
+ * JA: 出力列（fields）のカスタマイズに対応した CSV・JSON・Excel・PDF 形式のメトリクスエクスポートパネル。
  */
 
 import { useState } from 'react'
+import { ChevronDown, ChevronRight } from 'lucide-react'
 import { metricsApi } from '@/lib/api'
 import { useI18n } from '@/contexts/I18nContext'
 import LoadingSpinner from '@/components/LoadingSpinner'
 
 type ExportFormat = 'csv' | 'json' | 'xlsx' | 'pdf'
 type ExportState = 'idle' | 'downloading' | 'done' | 'error' | 'forbidden' | 'rate_limited' | 'expired'
+
+const ALL_EXPORT_FIELDS = [
+  'cpu_percent',
+  'memory_mb',
+  'player_count',
+  'tps',
+  'mspt',
+  'tick_lag_ms',
+  'host_cpu_percent',
+  'host_memory_percent',
+  'disk_used_percent',
+  'disk_free_mb',
+  'disk_read_kbps',
+  'disk_write_kbps',
+  'net_sent_kbps',
+  'net_recv_kbps',
+  'io_wait_percent',
+  'entity_count',
+  'world_size_mb',
+] as const
+
+const ESSENTIAL_FIELDS = ['cpu_percent', 'memory_mb', 'player_count', 'tps', 'mspt'] as const
 
 export default function ExportPanel({
   serverId,
@@ -27,6 +50,8 @@ export default function ExportPanel({
   const [granularity, setGranularity] = useState<'raw' | '5m' | '1h' | '1d'>('raw')
   const [agg, setAgg] = useState<'raw' | 'mean'>('raw')
   const [reportKind, setReportKind] = useState<'daily' | 'weekly'>('daily')
+  const [selectedFields, setSelectedFields] = useState<string[]>([...ALL_EXPORT_FIELDS])
+  const [showFields, setShowFields] = useState(false)
   const [state, setState] = useState<ExportState>('idle')
   const [message, setMessage] = useState('')
 
@@ -40,6 +65,12 @@ export default function ExportPanel({
     expired: t('analytics.export_state_expired'),
   }
 
+  const toggleField = (field: string) => {
+    setSelectedFields((prev) =>
+      prev.includes(field) ? prev.filter((f) => f !== field) : [...prev, field],
+    )
+  }
+
   async function run() {
     setState('downloading')
     setMessage('')
@@ -47,20 +78,20 @@ export default function ExportPanel({
       let res: any
       const langCode = lang.split('_')[0]
       if (format === 'pdf') {
-        res = await metricsApi.reportPdf(serverId, {
-          kind: reportKind,
-          lang: langCode,
-          tz: timezone,
-        })
+        res = await metricsApi.reportPdf(serverId, { kind: reportKind, lang: langCode, tz: timezone })
       } else {
-        res = await metricsApi.exportFile(serverId, {
+        const params: Record<string, string | number> = {
           ...rangeParams,
           format,
           granularity: format === 'xlsx' ? 'raw' : granularity,
           agg,
           tz: timezone,
           lang: langCode,
-        })
+        }
+        if (selectedFields.length > 0 && selectedFields.length < ALL_EXPORT_FIELDS.length) {
+          params.fields = selectedFields.join(',')
+        }
+        res = await metricsApi.exportFile(serverId, params)
       }
 
       const cd: string = res.headers?.['content-disposition'] || ''
@@ -95,7 +126,7 @@ export default function ExportPanel({
         <label className="text-xs font-semibold text-gray-500 dark:text-gray-400">{t('analytics.export_format')}</label>
         <select
           value={format}
-          onChange={e => setFormat(e.target.value as ExportFormat)}
+          onChange={(e) => setFormat(e.target.value as ExportFormat)}
           className="px-2 py-1.5 rounded-xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white text-xs font-bold"
         >
           <option value="csv">CSV</option>
@@ -109,7 +140,7 @@ export default function ExportPanel({
             <label className="text-xs font-semibold text-gray-500 dark:text-gray-400">{t('analytics.report_title')}</label>
             <select
               value={reportKind}
-              onChange={e => setReportKind(e.target.value as 'daily' | 'weekly')}
+              onChange={(e) => setReportKind(e.target.value as 'daily' | 'weekly')}
               className="px-2 py-1.5 rounded-xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white text-xs font-bold"
             >
               <option value="daily">{t('analytics.report_daily')}</option>
@@ -125,7 +156,7 @@ export default function ExportPanel({
             <label className="text-xs font-semibold text-gray-500 dark:text-gray-400">{t('analytics.export_granularity')}</label>
             <select
               value={granularity}
-              onChange={e => setGranularity(e.target.value as any)}
+              onChange={(e) => setGranularity(e.target.value as any)}
               className="px-2 py-1.5 rounded-xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white text-xs font-bold"
             >
               <option value="raw">{t('analytics.granularity_raw')}</option>
@@ -135,7 +166,7 @@ export default function ExportPanel({
             </select>
             <select
               value={agg}
-              onChange={e => setAgg(e.target.value as 'raw' | 'mean')}
+              onChange={(e) => setAgg(e.target.value as 'raw' | 'mean')}
               className="px-2 py-1.5 rounded-xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white text-xs font-bold"
             >
               <option value="raw">raw</option>
@@ -145,29 +176,61 @@ export default function ExportPanel({
         )}
 
         <button
-          onClick={run}
-          disabled={state === 'downloading'}
+          type="button"
+          onClick={() => void run()}
+          disabled={state === 'downloading' || (format !== 'pdf' && selectedFields.length === 0)}
           className="px-4 py-1.5 rounded-xl bg-pastel-blue text-gray-700 dark:text-gray-900 text-xs font-bold shadow-btn hover:opacity-95 disabled:opacity-50 flex items-center gap-1.5 transition-all"
         >
-          {state === 'downloading' && (
-            <div className="h-3.5 w-3.5 border-2 border-gray-700/30 border-t-gray-700 rounded-full animate-spin" />
-          )}
           {t('analytics.export_download')}
         </button>
       </div>
 
+      {format !== 'pdf' && (
+        <div className="rounded-xl border border-pastel-blue/30 dark:border-dream-border/60 bg-white/50 dark:bg-dream-bg/40 p-2.5">
+          <button
+            type="button"
+            onClick={() => setShowFields((v) => !v)}
+            className="flex w-full items-center justify-between text-xs font-bold text-gray-600 dark:text-gray-300"
+          >
+            <span>{t('analytics.export_fields_toggle', { count: selectedFields.length, total: ALL_EXPORT_FIELDS.length })}</span>
+            {showFields ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+          </button>
+          {showFields && (
+            <div className="mt-2.5 space-y-2">
+              <div className="flex flex-wrap gap-2 text-[11px]">
+                <button type="button" onClick={() => setSelectedFields([...ALL_EXPORT_FIELDS])} className="px-2 py-0.5 rounded-lg bg-pastel-blue/30 font-bold text-gray-700 dark:text-white">
+                  {t('common.select_all')}
+                </button>
+                <button type="button" onClick={() => setSelectedFields([...ESSENTIAL_FIELDS])} className="px-2 py-0.5 rounded-lg bg-pastel-purple/30 font-bold text-gray-700 dark:text-white">
+                  {t('analytics.export_fields_essential')}
+                </button>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 text-[11px]">
+                {ALL_EXPORT_FIELDS.map((field) => {
+                  const labelKey = `analytics.hm_field_${field}`
+                  const lbl = t(labelKey)
+                  return (
+                    <label key={field} className="flex items-center gap-1.5 text-gray-600 dark:text-gray-300 cursor-pointer truncate">
+                      <input
+                        type="checkbox"
+                        checked={selectedFields.includes(field)}
+                        onChange={() => toggleField(field)}
+                        className="rounded accent-pastel-blue"
+                      />
+                      <span className="truncate">{lbl !== labelKey ? lbl : field}</span>
+                    </label>
+                  )
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
       {state !== 'idle' && (
         <div role="status" aria-live="polite" className="flex items-center gap-2 pt-1">
           {state === 'downloading' && <LoadingSpinner hideText className="py-0 inline-block" />}
-          <p
-            className={`text-xs font-semibold ${
-              state === 'done'
-                ? 'text-green-600 dark:text-dream-neon-green'
-                : state === 'downloading'
-                ? 'text-gray-500 dark:text-gray-400'
-                : 'text-red-500 dark:text-dream-neon-pink'
-            }`}
-          >
+          <p className={`text-xs font-semibold ${state === 'done' ? 'text-green-600 dark:text-dream-neon-green' : state === 'downloading' ? 'text-gray-500 dark:text-gray-400' : 'text-red-500 dark:text-dream-neon-pink'}`}>
             {stateText[state]}
             {message ? ` (${message})` : ''}
           </p>

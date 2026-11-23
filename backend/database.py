@@ -247,6 +247,11 @@ async def _run_migrations(conn):
         # EN: Per-user dashboard widget layout configuration column.
         # JA: ユーザー個別ダッシュボード配置設定を保存するカラム。
         "ALTER TABLE users ADD COLUMN dashboard_layout_json TEXT NOT NULL DEFAULT ''",
+        # EN: Delegation rule pause toggle, expiration deadline, and alert rule silencing columns.
+        # JA: 委任ルールの一時停止・有効期限およびアラートルールのサイレンス期限カラム。
+        "ALTER TABLE delegation_rules ADD COLUMN is_active BOOLEAN NOT NULL DEFAULT 1",
+        "ALTER TABLE delegation_rules ADD COLUMN expires_at DATETIME",
+        "ALTER TABLE alert_rules ADD COLUMN silenced_until DATETIME",
     ]
     for stmt in migrations:
         try:
@@ -497,6 +502,7 @@ async def create_default_roles_and_permissions():
     async with AsyncSessionLocal() as db:
         await permission_service.seed_initial_permissions(db)
         await permission_service.seed_system_roles(db)
+        await permission_service.cleanup_user_role_legacy_admin_permissions(db)
         await permission_service.assign_admin_role_to_admin_users(db)
         # EN: Ensure default system roles default to allow_all for server scopes.
         # JA: システムロールのサーバーアクセス範囲を全許可 (allow_all) で初期化。

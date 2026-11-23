@@ -5,7 +5,7 @@
  * JA: ファイル管理画面でディレクトリ階層をナビゲーションするためのパンくずリストコンポーネント。
  */
 import { motion } from 'framer-motion'
-import { Server, ChevronRight, Home } from 'lucide-react'
+import { Server, ChevronRight } from 'lucide-react'
 
 /**
  * EN: Props for FileBreadcrumbs component.
@@ -15,10 +15,9 @@ interface Props {
   serverName: string
   currentPath: string
   onNavigate: (path: string) => void
-  t: (key: string) => string
 }
 
-export default function FileBreadcrumbs({ serverName, currentPath, onNavigate, t }: Props) {
+export default function FileBreadcrumbs({ serverName, currentPath, onNavigate }: Props) {
   const parts = currentPath.split('/').filter(Boolean)
 
   return (

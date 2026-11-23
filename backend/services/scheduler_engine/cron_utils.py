@@ -47,6 +47,70 @@ def _normalize_cron_expr(expr: str) -> str:
     return expr.strip()
 
 
+_POSIX_DOW_NAMES: tuple[str, ...] = ("sun", "mon", "tue", "wed", "thu", "fri", "sat")
+
+
+def posix_dow_to_apscheduler(expr: str) -> str:
+    """
+    EN: Convert POSIX cron day-of-week numbers (0/7=Sun..6=Sat) into unambiguous APScheduler weekday names.
+    JA: POSIX 形式の曜日指定（0/7=日..6=土）を APScheduler 用の曜日識別子へ曖昧さなく変換する。
+    """
+    cleaned = (expr or "*").strip()
+    if not cleaned or cleaned in ("*", "?"):
+        return "*"
+    out_tokens: list[str] = []
+    for raw_tok in cleaned.split(","):
+        tok = raw_tok.strip()
+        if not tok:
+            continue
+        head, sep, step = tok.partition("/")
+        head_s = head.strip()
+        if head_s in ("*", "?"):
+            mapped = "*"
+        elif "-" in head_s:
+            left_s, right_s = (part.strip() for part in head_s.split("-", 1))
+            if left_s.isdigit() and right_s.isdigit():
+                ia, ib = int(left_s), int(right_s)
+                if (ia == 0 and ib in (6, 7)) or (ia == 1 and ib == 7):
+                    mapped = "*"
+                elif 1 <= ia <= ib <= 6:
+                    mapped = f"{_POSIX_DOW_NAMES[ia]}-{_POSIX_DOW_NAMES[ib]}"
+                else:
+                    end_i = ib if ib >= ia else ib + 7
+                    expanded = [_POSIX_DOW_NAMES[d % 7] for d in range(ia, end_i + 1)]
+                    mapped = ",".join(dict.fromkeys(expanded))
+            else:
+                mapped = head_s.lower()
+        elif head_s.isdigit():
+            mapped = _POSIX_DOW_NAMES[int(head_s) % 7]
+        else:
+            mapped = head_s.lower()
+        out_tokens.append(f"{mapped}/{step.strip()}" if sep else mapped)
+    return ",".join(out_tokens) if out_tokens else "*"
+
+
+def normalize_apscheduler_day(expr: str) -> str:
+    """
+    EN: Normalize POSIX day-of-month tokens (converting 'L' to 'last' and '?' to '*') for APScheduler.
+    JA: APScheduler 向けに月末指定記号 'L' を 'last'、'?' を '*' へ正規化する。
+    """
+    cleaned = (expr or "*").strip()
+    if not cleaned or cleaned in ("*", "?"):
+        return "*"
+    tokens: list[str] = []
+    for raw_tok in cleaned.split(","):
+        tok = raw_tok.strip()
+        if not tok:
+            continue
+        if tok.upper() == "L":
+            tokens.append("last")
+        elif tok == "?":
+            tokens.append("*")
+        else:
+            tokens.append(tok)
+    return ",".join(tokens) if tokens else "*"
+
+
 def validate_cron(expr: str) -> tuple[bool, Optional[str]]:
     """
     EN: Validate syntax and semantics of a cron expression string.

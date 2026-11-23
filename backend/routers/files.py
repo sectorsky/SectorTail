@@ -13,13 +13,15 @@ from core.config import settings
 from core.dependencies import CurrentUser, DbSession, OptionalOauthToken
 from core.rate_limiter import limiter
 from core.security import authenticate_token
-from fastapi import APIRouter, BackgroundTasks, File, HTTPException, Query, Request, UploadFile
+from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse
 from models import MinecraftServer
 from services import audit_service, download_ticket_service, file_service, sevenzip
 from services import permission_service as perms
 from services.audit_service import AuditAction
+from services.file_service import BinaryFileError, FileTooLargeError
 from services.notification_service import NotificationService
+from services.path_safety import UnsafePathError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -119,20 +121,103 @@ async def read_file(
     current_user: CurrentUser,
 ):
     """
-    EN: Read file contents decoded with the requested character encoding (default: UTF-8).
-    JA: 指定された文字コード（既定値: UTF-8）でデコードしてファイル内容を読み込む。
+    EN: Read file contents decoded with the requested character encoding (default: UTF-8), enforcing size and binary guards.
+    JA: 上限サイズ（5 MB）とバイナリ判定を行った上で、指定された文字コード（既定値: UTF-8）でファイル内容を読み込む。
     """
     await _check_file_perm(db, current_user, server_id, "server.file.read")
     base = await _get_server_dir(server_id, db)
     try:
         content = await file_service.read_file(base, path, encoding=encoding)
         return {"content": content}
+    except FileTooLargeError:
+        raise HTTPException(413, detail="i18n:api.files.file_too_large") from None
+    except BinaryFileError:
+        raise HTTPException(415, detail="i18n:api.files.binary_file") from None
+    except UnsafePathError:
+        raise HTTPException(400, detail="i18n:api.files.invalid_path") from None
+    except FileNotFoundError:
+        raise HTTPException(404, detail="i18n:files.file_not_found") from None
     except ValueError:
         # EN: Return localized error key if requested character encoding is unsupported.
         # JA: 指定された文字エンコーディングが非対応の場合は i18n エラーキーを返す。
         raise HTTPException(400, detail=f"i18n:api.files.unsupported_encoding?encoding={encoding}") from None
     except Exception as e:  # noqa: BLE001
         raise HTTPException(400, detail=str(e)) from None
+
+
+@router.get("/{server_id}/search")
+async def search_files(
+    *,
+    server_id: str,
+    q: Annotated[str, Query(min_length=1, max_length=128)],
+    path: Annotated[str, Query()] = "",
+    max_results: Annotated[int, Query(ge=1, le=500)] = 200,
+    db: DbSession,
+    current_user: CurrentUser,
+):
+    """
+    EN: Recursively search filenames within a server directory subtree.
+    JA: サーバーディレクトリ配下を再帰走査してファイル名検索結果を取得する。
+    """
+    await _check_file_perm(db, current_user, server_id, "server.file.read")
+    base = await _get_server_dir(server_id, db)
+    try:
+        items = await file_service.search_files(base, q, path, max_results=max_results)
+        return {"items": items, "base": path, "query": q}
+    except ValueError as e:
+        raise HTTPException(400, detail=str(e)) from None
+
+
+@router.post("/{server_id}/chmod")
+async def chmod_file(
+    *,
+    server_id: str,
+    body: dict,
+    db: DbSession,
+    current_user: CurrentUser,
+):
+    """
+    EN: Update POSIX octal permissions on a file or directory within a server directory.
+    JA: サーバーディレクトリ配下のファイルまたはディレクトリの POSIX 権限（8進数モード）を変更する。
+    """
+    await _check_file_perm(db, current_user, server_id, "server.file.write")
+    base = await _get_server_dir(server_id, db)
+    rel_path = str(body.get("path") or "").strip()
+    raw_mode = body.get("mode")
+    if not rel_path or raw_mode is None:
+        raise HTTPException(400, detail="i18n:api.files.invalid_mode")
+    try:
+        if isinstance(raw_mode, str):
+            cleaned = raw_mode.strip().lower()
+            if cleaned.startswith("0o"):
+                cleaned = cleaned[2:]
+            if not cleaned or any(ch not in "01234567" for ch in cleaned):
+                raise ValueError("Invalid octal mode")
+            parsed_mode = int(cleaned, 8)
+        elif isinstance(raw_mode, int) and not isinstance(raw_mode, bool):
+            parsed_mode = raw_mode
+        else:
+            raise ValueError("Invalid mode type")
+        mode_octal = await file_service.chmod_path(base, rel_path, parsed_mode)
+    except NotImplementedError:
+        raise HTTPException(400, detail="i18n:api.files.chmod_windows_unsupported") from None
+    except FileNotFoundError:
+        raise HTTPException(404, detail="i18n:files.file_not_found") from None
+    except UnsafePathError:
+        raise HTTPException(400, detail="i18n:api.files.invalid_path") from None
+    except ValueError:
+        raise HTTPException(400, detail="i18n:api.files.invalid_mode") from None
+
+    audit_service.record(
+        db,
+        AuditAction.FILE_CHMOD,
+        actor=current_user,
+        target=rel_path,
+        detail={"mode": mode_octal},
+        server_id=None if server_id == "global" else server_id,
+    )
+    await db.commit()
+    return {"message": "i18n:api.files.chmod_updated", "mode": mode_octal}
 
 
 @router.post("/{server_id}/write")
@@ -238,22 +323,25 @@ async def upload_file(
     server_id: str,
     file: Annotated[UploadFile, File()] = ...,
     path: Annotated[str, Query()] = "",
+    relative_path: Annotated[Optional[str], Form()] = None,
     db: DbSession,
     current_user: CurrentUser,
 ):
     """
-    EN: Upload a single file into the specified target directory.
-    JA: 指定された保存先ディレクトリに単一ファイルをアップロードする。
+    EN: Upload a single file or folder member with optional relative path preservation into target directory.
+    JA: 指定された保存先ディレクトリへ単一ファイルまたは相対パス付きフォルダ要素をアップロードする。
     """
     await _check_file_perm(db, current_user, server_id, "server.file.write")
     base = await _get_server_dir(server_id, db)
-    raw_name = (file.filename or "").replace("\\", "/").lstrip("/").strip()
+    raw_source = relative_path if relative_path and relative_path.strip() else (file.filename or "")
+    raw_name = raw_source.replace("\\", "/").lstrip("/").strip()
     if not raw_name or "\x00" in raw_name:
         raise HTTPException(400, detail="i18n:api.files.invalid_path")
     rel_target = os.path.join(path, raw_name) if path else raw_name
-    # EN: Webkit directory uploads preserve relative paths in filename.
-    # JA: ディレクトリ構造アップロード時は filename に相対パスが含まれるため safe_path で結合する。
-    safe = file_service.safe_path(base, rel_target)
+    try:
+        safe = file_service.safe_path(base, rel_target)
+    except UnsafePathError:
+        raise HTTPException(400, detail="i18n:api.files.invalid_path") from None
     os.makedirs(os.path.dirname(safe), exist_ok=True)
     # EN: Stream file chunks directly to disk to prevent RAM exhaustion on large transfers.
     # JA: 大容量ファイル転送時のメモリ枯渇を防止するため、チャンク単位でディスクへストリーム書き込みを行う。
@@ -391,6 +479,39 @@ async def rename_file(
     return {"success": True}
 
 
+@router.post("/{server_id}/copy")
+async def copy_file(
+    *,
+    server_id: str,
+    body: dict,
+    db: DbSession,
+    current_user: CurrentUser,
+):
+    """
+    EN: Duplicate a single file or directory within the server workspace.
+    JA: サーバーワークスペース内の単一ファイルまたはディレクトリを複製する。
+    """
+    await _check_file_perm(db, current_user, server_id, "server.file.write")
+    src = str((body or {}).get("src") or "").strip()
+    dst = str((body or {}).get("dst") or "").strip()
+    if not src or not dst:
+        raise HTTPException(400, detail="i18n:files.copy_failed")
+    base = await _get_server_dir(server_id, db)
+    ok = await file_service.copy_path(base, src, dst)
+    if not ok:
+        raise HTTPException(400, detail="i18n:files.copy_failed")
+    audit_service.record(
+        db,
+        AuditAction.FILE_COPY,
+        actor=current_user,
+        target=src,
+        detail={"dst": dst},
+        server_id=None if server_id == "global" else server_id,
+    )
+    await db.commit()
+    return {"success": True}
+
+
 @router.post("/{server_id}/compress")
 async def compress_files(
     *,
@@ -400,12 +521,20 @@ async def compress_files(
     current_user: CurrentUser,
 ):
     """
-    EN: Compress multiple files or directories into a zip archive.
-    JA: 複数のファイルまたはディレクトリをZIPアーカイブに圧縮する。
+    EN: Compress multiple files or directories into a zip or tar.gz archive.
+    JA: 複数のファイルまたはディレクトリを zip または tar.gz アーカイブに圧縮する。
     """
     await _check_file_perm(db, current_user, server_id, "server.file.write")
     base = await _get_server_dir(server_id, db)
-    ok = await file_service.compress_paths(base, body["paths"], body["dest_name"])
+    archive_format = str(body.get("format") or "zip").strip().lower()
+    if archive_format not in {"zip", "tar.gz"}:
+        raise HTTPException(400, detail="i18n:files.compress_failed")
+    ok = await file_service.compress_paths(
+        base,
+        body["paths"],
+        body["dest_name"],
+        archive_format=archive_format,
+    )
     if not ok:
         raise HTTPException(400, detail="i18n:files.compress_failed")
     await _emit_file_notification(
@@ -436,13 +565,16 @@ async def extract_file(
     current_user: CurrentUser,
 ):
     """
-    EN: Extract an archive file into its current parent directory.
-    JA: アーカイブファイルをその親ディレクトリ配下に展開する。
+    EN: Extract an archive file into its parent directory or specified destination subdirectory.
+    JA: アーカイブファイルを親ディレクトリ配下または指定の展開先ディレクトリへ展開する。
     """
     await _check_file_perm(db, current_user, server_id, "server.file.write")
     base = await _get_server_dir(server_id, db)
+    dest_dir = str(body.get("dest_dir") or "").strip()
     try:
-        ok = await file_service.extract_archive(base, body["path"])
+        ok = await file_service.extract_archive(base, body["path"], dest_rel=dest_dir)
+    except UnsafePathError:
+        raise HTTPException(400, detail="i18n:api.files.invalid_path") from None
     except (sevenzip.RarExtractorUnavailable, sevenzip.SevenZipUnavailable) as exc:
         raise HTTPException(422, detail=str(exc) or "i18n:files.rar_extractor_unavailable") from exc
     if not ok:

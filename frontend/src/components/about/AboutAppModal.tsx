@@ -7,8 +7,9 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ArrowUpCircle, ChevronDown, Info, Package, Search, Sparkles, X, RefreshCw, ExternalLink } from 'lucide-react'
+import { ArrowUpCircle, ChevronDown, Info, Package, Search, Sparkles, X, ExternalLink } from 'lucide-react'
 import toast from 'react-hot-toast'
+import LoadingSpinner from '@/components/LoadingSpinner'
 
 import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
@@ -618,11 +619,8 @@ export default function AboutAppModal({ open, onClose }: { open: boolean; onClos
           <>
             <div className="space-y-2">{visibleItems.map((item) => renderRow(ecosystem, item))}</div>
             {remaining > 0 && (
-              <div ref={loadMoreRef} className="py-4 text-center">
-                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-gray-400">
-                  <RefreshCw size={14} className="animate-spin" />
-                  {t('common.loading')}
-                </span>
+              <div ref={loadMoreRef} className="py-4 flex justify-center">
+                <LoadingSpinner size="sm" message={t('common.loading')} className="justify-center" />
               </div>
             )}
           </>

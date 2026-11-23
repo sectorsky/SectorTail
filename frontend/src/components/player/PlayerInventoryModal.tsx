@@ -111,7 +111,7 @@ export default function PlayerInventoryModal({
                 </span>
               </div>
               <p className="text-[11px] font-mono text-gray-400 dark:text-gray-500">
-                {detail?.uuid || 'Offline / Unknown UUID'}
+                {detail?.uuid || t('player_detail.offline_unknown_uuid')}
               </p>
             </div>
           </div>
@@ -129,6 +129,7 @@ export default function PlayerInventoryModal({
                 foodLevel={detail.food_level}
                 xpLevel={detail.xp_level}
                 pos={detail.pos}
+                dimension={detail.dimension}
               />
 
               {/* EN: Tab Navigation & View Mode Toggle / JA: タブナビゲーションおよび表示切替 */}

@@ -1,24 +1,28 @@
 'use client';
 
 /**
- * EN: Alert rule administration page configuring threshold rules and notification channels.
- * JA: しきい値ルールおよび通知チャンネルを設定・管理するアラートルール運用ページ。
+ * EN: Alert rule administration page configuring threshold rules, silencing, dry-run evaluation, and notification channels.
+ * JA: しきい値ルール、一時サイレンス、無副作用ドライラン評価、および通知チャンネルを設定・管理するアラートルール運用ページ。
  */
 
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import toast from 'react-hot-toast'
-import { BellRing, History, Pencil, Plus, Power, Trash2 } from 'lucide-react'
-import AppLayout from '@/components/layout/AppLayout'
+import { BellRing, History, Plus } from 'lucide-react'
+import { AnimatePresence } from 'framer-motion'
+
 import AlertChannelSettingsCard from '@/components/alerts/AlertChannelSettingsCard'
+import AlertRuleCard, { type AlertRuleItem } from '@/components/alerts/AlertRuleCard'
+import AlertRuleDryRunModal from '@/components/alerts/AlertRuleDryRunModal'
 import AlertRuleModal, { type AlertRuleFormData } from '@/components/alerts/AlertRuleModal'
-import { alertApi, serverApi, settingsApi } from '@/lib/api'
+import ConfirmActionModal from '@/components/ConfirmActionModal'
+import AppLayout from '@/components/layout/AppLayout'
+import LoadingSpinner from '@/components/LoadingSpinner'
 import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
-import { extractErrorMessage } from '@/lib/utils'
+import { alertApi, serverApi, settingsApi } from '@/lib/api'
 import { PERM } from '@/lib/permissions'
-
-interface Rule extends AlertRuleFormData { id: string }
+import { extractErrorMessage } from '@/lib/utils'
 
 export default function AlertsPage() {
   const { t } = useI18n()
@@ -27,20 +31,24 @@ export default function AlertsPage() {
   const canWrite = isAdmin || hasPermission(PERM.ALERT_RULE_WRITE)
   const canSettings = isAdmin || hasPermission(PERM.MENU_SETTINGS_WRITE)
 
-  const [rules, setRules] = useState<Rule[]>([])
+  const [rules, setRules] = useState<AlertRuleItem[]>([])
   const [servers, setServers] = useState<{ id: string; name: string; display_name?: string }[]>([])
   const [channels, setChannels] = useState<Record<string, boolean>>({ web: true })
   const [view, setView] = useState<'loading' | 'ready' | 'empty' | 'error'>('loading')
   const [error, setError] = useState('')
-  const [editing, setEditing] = useState<Rule | null>(null)
+  const [editing, setEditing] = useState<AlertRuleItem | null>(null)
   const [modalOpen, setModalOpen] = useState(false)
+  const [deleteTarget, setDeleteTarget] = useState<AlertRuleItem | null>(null)
+  const [dryRunTarget, setDryRunTarget] = useState<AlertRuleItem | null>(null)
   const [channelSettings, setChannelSettings] = useState<Record<string, string>>({})
 
   const load = useCallback(async () => {
     setView('loading')
     try {
       const [r, c, s] = await Promise.all([
-        alertApi.listRules(), alertApi.capabilities(), serverApi.list(),
+        alertApi.listRules(),
+        alertApi.capabilities(),
+        serverApi.list(),
       ])
       setRules(r.data)
       setChannels(c.data.channels || { web: true })
@@ -52,18 +60,18 @@ export default function AlertsPage() {
     }
   }, [t])
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => { void load() }, [load])
 
   useEffect(() => {
     if (!canSettings) return
-    settingsApi.get().then(r => {
+    settingsApi.get().then((r) => {
       const keys = [
         'alert_eval_interval_seconds',
         'alert_smtp_host', 'alert_smtp_port', 'alert_smtp_user', 'alert_smtp_password',
         'alert_smtp_from', 'alert_smtp_to', 'alert_smtp_tls', 'alert_webhook_url',
       ]
       const out: Record<string, string> = {}
-      keys.forEach(k => { out[k] = r.data[k] ?? '' })
+      keys.forEach((k) => { out[k] = r.data[k] ?? '' })
       setChannelSettings(out)
     }).catch(() => {})
   }, [canSettings])
@@ -75,27 +83,38 @@ export default function AlertsPage() {
       toast.success(t('alerts.rule_saved'))
       setModalOpen(false)
       setEditing(null)
-      load()
+      void load()
     } catch (e) {
       toast.error(extractErrorMessage(e, t('alerts.save_error'), t))
     }
   }
 
-  const removeRule = async (rule: Rule) => {
-    if (!window.confirm(t('alerts.confirm_delete', { name: rule.name || rule.metric }))) return
+  const confirmRemoveRule = async () => {
+    if (!deleteTarget) return
     try {
-      await alertApi.deleteRule(rule.id)
+      await alertApi.deleteRule(deleteTarget.id)
       toast.success(t('alerts.rule_deleted'))
-      load()
+      setDeleteTarget(null)
+      void load()
     } catch (e) {
       toast.error(extractErrorMessage(e, t('alerts.save_error'), t))
     }
   }
 
-  const toggleRule = async (rule: Rule) => {
+  const toggleRule = async (rule: AlertRuleItem) => {
     try {
       await alertApi.toggleRule(rule.id)
-      load()
+      void load()
+    } catch (e) {
+      toast.error(extractErrorMessage(e, t('alerts.save_error'), t))
+    }
+  }
+
+  const handleSilence = async (rule: AlertRuleItem, minutes: number | null) => {
+    try {
+      await alertApi.silenceRule(rule.id, minutes === null ? { clear: true } : { minutes })
+      toast.success(minutes === null ? t('alerts.unsilenced_toast') : t('alerts.silenced_toast'))
+      void load()
     } catch (e) {
       toast.error(extractErrorMessage(e, t('alerts.save_error'), t))
     }
@@ -103,19 +122,12 @@ export default function AlertsPage() {
 
   const saveChannelSettings = async () => {
     try {
-      // マスク表示 (********) のままの秘密項目は送信しない (バックエンドで既存値維持)。
       await settingsApi.update(channelSettings)
       toast.success(t('alerts.settings_saved'))
-      load()
+      void load()
     } catch (e) {
       toast.error(extractErrorMessage(e, t('alerts.save_error'), t))
     }
-  }
-
-  const sevColor: Record<string, string> = {
-    info: 'bg-pastel-blue text-gray-700',
-    warning: 'bg-pastel-yellow text-gray-700',
-    critical: 'bg-red-200 text-red-800',
   }
 
   return (
@@ -134,8 +146,9 @@ export default function AlertsPage() {
             </Link>
             {canWrite && (
               <button
+                type="button"
                 onClick={() => { setEditing(null); setModalOpen(true) }}
-                className="flex items-center gap-1 rounded-xl bg-gradient-to-r from-pastel-blue to-pastel-pink px-3 py-2 text-sm font-black text-gray-800 shadow-btn"
+                className="btn-puffy flex items-center gap-1 px-3 py-2 text-sm font-black text-gray-800"
               >
                 <Plus size={16} /> {t('alerts.create_rule')}
               </button>
@@ -143,7 +156,7 @@ export default function AlertsPage() {
           </div>
         </div>
 
-        {view === 'loading' && <p className="text-sm font-semibold text-gray-400">{t('common.loading')}</p>}
+        {view === 'loading' && <LoadingSpinner className="py-10" />}
         {view === 'error' && (
           <div className="card-puffy p-6 text-center text-sm font-bold text-red-500" role="alert">{error}</div>
         )}
@@ -155,41 +168,18 @@ export default function AlertsPage() {
         )}
         {view === 'ready' && (
           <div className="space-y-3">
-            {rules.map(rule => (
-              <div key={rule.id} className={`card-puffy flex flex-wrap items-center gap-3 p-4 ${rule.is_enabled ? '' : 'opacity-60'}`}>
-                <span className={`rounded-full px-2 py-0.5 text-[11px] font-black ${sevColor[rule.severity] || sevColor.warning}`}>
-                  {t(`alerts.severity_${rule.severity}`)}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-black text-gray-800 dark:text-white">{rule.name || t(`alerts.metric_${rule.metric}`)}</p>
-                  <p className="text-xs font-semibold text-gray-400">
-                    {t(`alerts.metric_${rule.metric}`)} {t(`alerts.op_${rule.operator}`)} {rule.threshold}{rule.unit}
-                    {rule.recover_threshold != null && ` / ${t('alerts.recover_short')} ${rule.recover_threshold}${rule.unit}`}
-                    {rule.duration_seconds > 0 && ` / ${t('alerts.duration_short', { seconds: rule.duration_seconds })}`}
-                    {' / '}{rule.server_id ? (servers.find(s => s.id === rule.server_id)?.display_name || servers.find(s => s.id === rule.server_id)?.name || '') : t('alerts.server_all')}
-                  </p>
-                </div>
-                <div className="flex gap-1">
-                  {(rule.channels || []).map(ch => (
-                    <span key={ch} className="rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-bold text-gray-500 dark:bg-dream-border dark:text-gray-300">
-                      {t(`alerts.channel_${ch}`)}
-                    </span>
-                  ))}
-                </div>
-                {canWrite && (
-                  <div className="flex items-center gap-1">
-                    <button onClick={() => toggleRule(rule)} aria-pressed={rule.is_enabled} title={rule.is_enabled ? t('alerts.disable') : t('alerts.enable')} className="rounded-xl p-2 hover:bg-gray-100 dark:hover:bg-dream-border">
-                      <Power size={16} className={rule.is_enabled ? 'text-green-500' : 'text-gray-400'} />
-                    </button>
-                    <button onClick={() => { setEditing(rule); setModalOpen(true) }} title={t('alerts.edit_rule')} className="rounded-xl p-2 hover:bg-gray-100 dark:hover:bg-dream-border">
-                      <Pencil size={16} className="text-gray-500" />
-                    </button>
-                    <button onClick={() => removeRule(rule)} title={t('alerts.delete_rule')} className="rounded-xl p-2 hover:bg-red-50 dark:hover:bg-red-900/30">
-                      <Trash2 size={16} className="text-red-400" />
-                    </button>
-                  </div>
-                )}
-              </div>
+            {rules.map((rule) => (
+              <AlertRuleCard
+                key={rule.id}
+                rule={rule}
+                servers={servers}
+                canWrite={canWrite}
+                onDryRun={() => setDryRunTarget(rule)}
+                onSilence={(mins) => void handleSilence(rule, mins)}
+                onToggle={() => void toggleRule(rule)}
+                onEdit={() => { setEditing(rule); setModalOpen(true) }}
+                onDelete={() => setDeleteTarget(rule)}
+              />
             ))}
           </div>
         )}
@@ -213,6 +203,27 @@ export default function AlertsPage() {
           onSubmit={saveRule}
         />
       )}
+
+      <AnimatePresence>
+        {dryRunTarget && (
+          <AlertRuleDryRunModal
+            open={Boolean(dryRunTarget)}
+            ruleId={dryRunTarget.id}
+            ruleName={dryRunTarget.name || t(`alerts.metric_${dryRunTarget.metric}`)}
+            onClose={() => setDryRunTarget(null)}
+          />
+        )}
+      </AnimatePresence>
+
+      <ConfirmActionModal
+        open={Boolean(deleteTarget)}
+        tone="danger"
+        title={t('alerts.delete_rule')}
+        description={deleteTarget ? t('alerts.confirm_delete', { name: deleteTarget.name || deleteTarget.metric }) : ''}
+        confirmLabel={t('alerts.delete_rule')}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={confirmRemoveRule}
+      />
     </AppLayout>
   )
 }

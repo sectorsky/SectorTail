@@ -12,10 +12,13 @@ import {
   Bell,
   BellRing,
   Calendar,
+  Coffee,
   FileText,
   FolderOpen,
+  PlusCircle,
   Server,
   Sparkles,
+  Upload,
   Users,
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
@@ -86,6 +89,27 @@ const SHORTCUTS: ShortcutDef[] = [
     icon: FileText,
     toneClass: 'bg-pastel-pink/20 dark:bg-dream-bg/70 text-pink-600 dark:text-dream-neon-pink border-pastel-pink/40',
     adminOnly: true,
+  },
+  {
+    href: '/servers?openCreate=1',
+    labelKey: 'dashboard.qa_create_server',
+    icon: PlusCircle,
+    toneClass: 'bg-pastel-blue/25 dark:bg-dream-bg/70 text-blue-600 dark:text-dream-neon-blue border-pastel-blue/40',
+    requiredPermission: 'server.create',
+  },
+  {
+    href: '/servers?openImport=1',
+    labelKey: 'dashboard.qa_import_server',
+    icon: Upload,
+    toneClass: 'bg-pastel-pink/25 dark:bg-dream-bg/70 text-pink-600 dark:text-dream-neon-pink border-pastel-pink/40',
+    requiredPermission: 'server.create',
+  },
+  {
+    href: '/admin/java',
+    labelKey: 'dashboard.qa_java',
+    icon: Coffee,
+    toneClass: 'bg-pastel-yellow/35 dark:bg-dream-bg/70 text-amber-700 dark:text-dream-neon-yellow border-amber-200',
+    requiredPermission: 'menu.settings.read',
   },
   {
     href: '/admin/update',

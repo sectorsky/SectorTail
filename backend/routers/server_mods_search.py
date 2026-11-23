@@ -33,6 +33,10 @@ logger = logging.getLogger(__name__)
 MODRINTH_API = "https://api.modrinth.com/v2"
 CURSEFORGE_API = "https://api.curseforge.com/v1"
 
+# EN: Proxy types supporting plugin search without matching game-world mc_version strings.
+# JA: ゲーム本体の mc_version で絞り込まずにプラグイン検索・導入を行えるプロキシ種別。
+_PROXY_PLUGIN_TYPES = frozenset({"velocity", "bungeecord", "waterdogpe"})
+
 
 def _get_mods_dir(server: MinecraftServer) -> str:
     return resolve_artifact_dir(server)
@@ -79,6 +83,8 @@ def get_modrinth_loaders(server_type: str) -> List[str]:
         return ["velocity"]
     elif st == "bungeecord":
         return ["bungeecord", "waterfall"]
+    elif st == "waterdogpe":
+        return ["waterdogpe"]
     elif st == "youer":
         return ["neoforge", "forge", "paper", "spigot", "purpur"]
     return []
@@ -86,7 +92,7 @@ def get_modrinth_loaders(server_type: str) -> List[str]:
 
 def get_modrinth_project_type(server_type: str) -> str:
     st = server_type.lower()
-    if st in ("paper", "spigot", "purpur", "folia", "velocity", "bungeecord"):
+    if st in ("paper", "spigot", "purpur", "folia", "velocity", "bungeecord", "waterdogpe"):
         return "plugin"
     return "mod"
 
@@ -104,7 +110,7 @@ def get_curseforge_modloader_type(server_type: str) -> int:
 
 def get_curseforge_class_id(server_type: str) -> int:
     st = server_type.lower()
-    if st in ("paper", "spigot", "purpur", "folia", "bungeecord", "velocity"):
+    if st in ("paper", "spigot", "purpur", "folia", "bungeecord", "velocity", "waterdogpe"):
         return 5  # Bukkit Plugins
     return 6  # Mods
 
@@ -123,6 +129,7 @@ async def search_mods(
     env_client: Annotated[str, Query()] = None,
     env_server: Annotated[str, Query()] = None,
     version: Annotated[str, Query()] = None,
+    filter_loader: Annotated[bool, Query()] = False,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.file.read"))],
 ):
@@ -152,7 +159,9 @@ async def search_mods(
             facets.append(f'["categories:{category}"]')
         if env_client:
             facets.append(f'["client_side:{env_client}"]')
-        if env_server:
+        if env_server == "compatible":
+            facets.append('["server_side:required","server_side:optional"]')
+        elif env_server:
             facets.append(f'["server_side:{env_server}"]')
 
         facets_str = f"[{','.join(facets)}]"
@@ -225,10 +234,10 @@ async def search_mods(
             params["searchFilter"] = query_str
         if version:
             params["gameVersion"] = version
-
-        # Do not strictly filter by modloader in the global search
-        # otherwise users complain about missing results.
-        # We will strictly filter versions in the get_mod_details API instead.
+        if filter_loader:
+            modloader = get_curseforge_modloader_type(st)
+            if modloader != 0:
+                params["modLoaderType"] = modloader
 
         headers = {"x-api-key": settings.CURSEFORGE_API_KEY}
         try:
@@ -295,7 +304,7 @@ async def get_mod_details(
                 params = {}
                 if loaders:
                     params["loaders"] = f"[{','.join([f'{chr(34)}{l}{chr(34)}' for l in loaders])}]"  # noqa: E741
-                if mc_version:
+                if mc_version and st not in _PROXY_PLUGIN_TYPES:
                     params["game_versions"] = f'["{mc_version}"]'
 
                 v_resp = await client.get(f"{MODRINTH_API}/project/{project_id}/version", params=params)
@@ -323,8 +332,11 @@ async def get_mod_details(
                     "id": v.get("id"),
                     "name": v.get("name"),
                     "version_number": v.get("version_number"),
+                    "version_type": v.get("version_type"),
                     "game_versions": v.get("game_versions", []),
                     "loaders": v.get("loaders", []),
+                    "downloads": v.get("downloads"),
+                    "changelog": (v.get("changelog") or "")[:2000],
                     "date_published": v.get("date_published"),
                     "dependencies": v.get("dependencies", []),
                     "files": [
@@ -354,7 +366,7 @@ async def get_mod_details(
                 body = desc_resp.json().get("data", "") if desc_resp.status_code == 200 else ""
 
                 v_params = {}
-                if mc_version:
+                if mc_version and st not in _PROXY_PLUGIN_TYPES:
                     v_params["gameVersion"] = mc_version
                 modloader = get_curseforge_modloader_type(st)
                 if modloader != 0:
@@ -388,14 +400,18 @@ async def get_mod_details(
                     "id": str(v.get("id")),
                     "name": v.get("displayName"),
                     "version_number": v.get("displayName"),
+                    "release_type": v.get("releaseType"),
                     "game_versions": v.get("gameVersions", []),
                     "loaders": [],
+                    "download_count": v.get("downloadCount"),
+                    "file_length": v.get("fileLength"),
                     "date_published": v.get("fileDate"),
                     "dependencies": v.get("dependencies", []),
                     "files": [
                         {
                             "url": v.get("downloadUrl"),
                             "filename": v.get("fileName"),
+                            "size": v.get("fileLength"),
                             "primary": True,
                             "downloadable": bool(v.get("downloadUrl")),
                         }
@@ -462,7 +478,7 @@ async def resolve_dependencies(
                     v_params = {}
                     if loaders:
                         v_params["loaders"] = f"[{','.join([f'{chr(34)}{ldr}{chr(34)}' for ldr in loaders])}]"
-                    if mc_version:
+                    if mc_version and st not in _PROXY_PLUGIN_TYPES:
                         v_params["game_versions"] = f'["{mc_version}"]'
                     resp = await client.get(f"{MODRINTH_API}/project/{project_id}/version", params=v_params)
                     if resp.status_code == 200:

@@ -1,12 +1,18 @@
 /**
- * EN: Custom hook managing installed Java runtimes, version requirement checks, and async download task polling.
- * JA: 導入済み Java ランタイム一覧、必要バージョン判定、および非同期ダウンロードタスク進捗監視を管理するフック。
+ * EN: Custom hook managing installed Java runtimes, version/platform checks, 1-click installs, and async polling.
+ * JA: 導入済み Java ランタイム、必要バージョン判定、ワンクリック導入、および進捗監視を管理するフック。
  */
 
 import { useCallback, useEffect, useState } from 'react'
+import toast from 'react-hot-toast'
 import api, { javaApi, serverApi } from '@/lib/api'
 import { extractErrorMessage } from '@/lib/utils'
-import toast from 'react-hot-toast'
+
+export type JavaServerUsage = {
+  id: string
+  name: string
+  status?: string
+}
 
 export type JavaRuntime = {
   version?: string
@@ -16,6 +22,7 @@ export type JavaRuntime = {
   arch?: string
   installed?: boolean
   server_count?: number
+  servers?: JavaServerUsage[]
 }
 
 export type SystemInfo = {
@@ -35,6 +42,7 @@ export function useJavaManager(t: (key: string, params?: Record<string, string |
   const [loading, setLoading] = useState(true)
   const [systemInfo, setSystemInfo] = useState<SystemInfo | null>(null)
   const [mcVersion, setMcVersion] = useState('1.21.4')
+  const [serverType, setServerType] = useState('')
   const [isCustomMcVersion, setIsCustomMcVersion] = useState(false)
   const [requiredMajor, setRequiredMajor] = useState<number | null>(null)
   const [requiredLoading, setRequiredLoading] = useState(false)
@@ -42,6 +50,7 @@ export function useJavaManager(t: (key: string, params?: Record<string, string |
   const [isCustomDownloadVersion, setIsCustomDownloadVersion] = useState(false)
   const [downloading, setDownloading] = useState(false)
   const [activeTask, setActiveTask] = useState<JavaDownloadTask | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<JavaRuntime | null>(null)
   const [deletingVersion, setDeletingVersion] = useState<string | null>(null)
 
   const isTermux = systemInfo?.is_termux === true || systemInfo?.os === 'termux'
@@ -66,7 +75,7 @@ export function useJavaManager(t: (key: string, params?: Record<string, string |
       .catch(() => setSystemInfo(null))
   }, [loadInstalled])
 
-  // EN: Poll the active Java installation background task until completion and reload the runtime list.
+  // EN: Poll active JDK download background task until completion and reload the runtime list.
   // JA: 実行中の Java インストールタスクが完了・失敗するまで進捗を監視し、完了後に一覧を再取得する。
   useEffect(() => {
     if (!activeTask || activeTask.status !== 'running') return
@@ -87,7 +96,8 @@ export function useJavaManager(t: (key: string, params?: Record<string, string |
           toast.error(t('java.error.download_failed'))
         }
       } catch {
-        /* ignore transient poll error */
+        // EN: Ignore transient network polling errors while background task runs.
+        // JA: バックグラウンドダウンロード進捗監視中の一時的な通信失敗は無視する。
       }
     }
 
@@ -98,18 +108,23 @@ export function useJavaManager(t: (key: string, params?: Record<string, string |
     }
   }, [activeTask, loadInstalled, t])
 
-  const handleDelete = async (item: JavaRuntime) => {
-    const version = item.version
-    if (!version) return
+  const requestDelete = (item: JavaRuntime) => {
+    if (!item.version) return
     if (item.server_count && item.server_count > 0) {
       toast.error(t('java.delete.in_use', { count: item.server_count }))
       return
     }
-    if (!window.confirm(t('java.delete.confirm', { version }))) return
+    setDeleteTarget(item)
+  }
+
+  const confirmDelete = async () => {
+    const version = deleteTarget?.version
+    if (!version) return
     setDeletingVersion(version)
     try {
       await javaApi.delete(version)
       toast.success(t('java.delete.success', { version }))
+      setDeleteTarget(null)
       await loadInstalled()
     } catch (error) {
       toast.error(extractErrorMessage(error, t('server_settings.save_error'), t))
@@ -122,7 +137,7 @@ export function useJavaManager(t: (key: string, params?: Record<string, string |
     if (!mcVersion.trim()) return
     setRequiredLoading(true)
     try {
-      const response = await javaApi.required(mcVersion.trim())
+      const response = await javaApi.required(mcVersion.trim(), serverType || undefined)
       setRequiredMajor(response.data.required_major ?? response.data.java_version ?? null)
     } catch (error) {
       toast.error(extractErrorMessage(error, t('java.error.required_failed'), t))
@@ -132,8 +147,7 @@ export function useJavaManager(t: (key: string, params?: Record<string, string |
     }
   }
 
-  const download = async () => {
-    const major = Number(downloadVersion)
+  const downloadMajor = async (major: number) => {
     if (!Number.isInteger(major) || major < 8 || major > 99) {
       toast.error(t('java.error.invalid_version'))
       return
@@ -158,15 +172,25 @@ export function useJavaManager(t: (key: string, params?: Record<string, string |
     }
   }
 
+  const download = async () => {
+    await downloadMajor(Number(downloadVersion))
+  }
+
+  const isRequiredInstalled =
+    requiredMajor !== null && javas.some((j) => Boolean(j.installed) && j.major === requiredMajor)
+
   return {
     javas,
     loading,
     systemInfo,
     mcVersion,
     setMcVersion,
+    serverType,
+    setServerType,
     isCustomMcVersion,
     setIsCustomMcVersion,
     requiredMajor,
+    isRequiredInstalled,
     requiredLoading,
     downloadVersion,
     setDownloadVersion,
@@ -174,11 +198,15 @@ export function useJavaManager(t: (key: string, params?: Record<string, string |
     setIsCustomDownloadVersion,
     downloading,
     activeTask,
+    deleteTarget,
+    setDeleteTarget,
     deletingVersion,
     isTermux,
     loadInstalled,
-    handleDelete,
+    requestDelete,
+    confirmDelete,
     checkRequiredJava,
+    downloadMajor,
     download,
   }
 }

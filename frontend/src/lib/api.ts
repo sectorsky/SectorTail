@@ -425,8 +425,11 @@ export const serverApi = {
   importLocalCreate: (data: any) => api.post('/v1/import/local', data),
   importListLocalDirectories: () => api.get('/v1/import/local/directories'),
   getProperties: (id: string | number) => api.get(`/servers/${id}/properties`),
-  updateProperties: (id: string | number, updates: Record<string, any>) =>
-    api.put(`/servers/${id}/properties`, { updates }),
+  updateProperties: (id: string | number, updates: Record<string, any>, deletedKeys?: string[]) =>
+    api.put(
+      `/servers/${id}/properties`,
+      deletedKeys && deletedKeys.length > 0 ? { updates, deleted_keys: deletedKeys } : { updates },
+    ),
   getWorldInfo: (id: string | number) => api.get(`/servers/${id}/world`),
   resetDimension: (id: string | number, dimensionId: string) =>
     api.post(`/servers/${id}/world/reset-dimension`, { dimension_id: dimensionId }),
@@ -437,6 +440,12 @@ export const serverApi = {
       headers: { 'Content-Type': 'multipart/form-data' },
     })
   },
+  exportWorld: (id: string | number) =>
+    api.get(`/servers/${id}/world/export`, { responseType: 'blob' }),
+  listWorldResetBackups: (id: string | number) =>
+    api.get(`/servers/${id}/world/reset-backups`),
+  restoreWorldResetBackup: (id: string | number, filename: string) =>
+    api.post(`/servers/${id}/world/reset-backups/restore`, { filename }),
   upgradeVersion: (
     id: string | number,
     data: {
@@ -490,18 +499,20 @@ export function getServerLogContent(serverId: string | number, logId: string, ta
 }
 
 /**
- * EN: Download a server log or crash report file as a Blob stream.
- * JA: 指定されたサーバーログまたはクラッシュレポートをBlobとしてダウンロードする。
+ * EN: Download a server log or crash report file as a Blob stream with optional .gz decompression and IP masking.
+ * JA: 指定されたサーバーログまたはクラッシュレポートをBlobとしてダウンロードする（.gz 展開および IP マスクに対応）。
  */
-export function downloadServerLogFile(serverId: string | number, logId: string, decompress = true) {
+export function downloadServerLogFile(serverId: string | number, logId: string, decompress = true, maskIp = false) {
   return api.get<Blob>(`/servers/${serverId}/logs/download`, {
-    params: { log_id: logId, decompress },
+    params: { log_id: logId, decompress, mask_ip: maskIp },
     responseType: 'blob',
   })
 }
 
 export const fileApi = {
   list: (serverId: string, path = '') => api.get(`/files/${serverId}/list`, { params: { path } }),
+  search: (serverId: string, q: string, path = '', maxResults = 200) =>
+    api.get(`/files/${serverId}/search`, { params: { q, path, max_results: maxResults } }),
   read: (serverId: string, path: string, encoding?: string) =>
     api.get(`/files/${serverId}/read`, { params: encoding ? { path, encoding } : { path } }),
   // EN: Write file contents; defaults to utf-8 on backend when encoding is omitted.
@@ -512,10 +523,26 @@ export const fileApi = {
   move: (serverId: string, src: string, dst: string) => api.post(`/files/${serverId}/move`, { src, dst }),
   copy: (serverId: string, src: string, dst: string) => api.post(`/files/${serverId}/copy`, { src, dst }),
   mkdir: (serverId: string, path: string) => api.post(`/files/${serverId}/mkdir`, { path }),
-  upload: (serverId: string, file: File, path = '') => {
+  chmod: (serverId: string, path: string, mode: string) => api.post(`/files/${serverId}/chmod`, { path, mode }),
+  upload: (
+    serverId: string,
+    file: File,
+    path = '',
+    options: { relativePath?: string; onUploadProgress?: (pct: number) => void } = {},
+  ) => {
     const form = new FormData()
     form.append('file', file)
-    return api.post(`/files/${serverId}/upload`, form, { params: { path } })
+    if (options.relativePath) {
+      form.append('relative_path', options.relativePath)
+    }
+    return api.post(`/files/${serverId}/upload`, form, {
+      params: { path },
+      onUploadProgress: options.onUploadProgress
+        ? (ev) => {
+            if (ev.total) options.onUploadProgress?.(Math.min(100, Math.round((ev.loaded / ev.total) * 100)))
+          }
+        : undefined,
+    })
   },
   // EN: Issue short-lived one-time download tickets so raw JWTs never appear in download URLs.
   // JA: 生の JWT を URL クエリへ露出させないための短命ワンタイムダウンロードチケットを発行する。
@@ -526,8 +553,10 @@ export const fileApi = {
   buildTicketedUrl: (serverId: string, ticket: string) =>
     `${getApiBase()}/api/files/${serverId}/download?ticket=${encodeURIComponent(ticket)}`,
   rename: (serverId: string, oldPath: string, newName: string) => api.post(`/files/${serverId}/rename`, { old_path: oldPath, new_name: newName }),
-  compress: (serverId: string, paths: string[], destName: string) => api.post(`/files/${serverId}/compress`, { paths, dest_name: destName }),
-  extract: (serverId: string, path: string) => api.post(`/files/${serverId}/extract`, { path }),
+  compress: (serverId: string, paths: string[], destName: string, format: 'zip' | 'tar.gz' = 'zip') =>
+    api.post(`/files/${serverId}/compress`, { paths, dest_name: destName, format }),
+  extract: (serverId: string, path: string, destDir?: string) =>
+    api.post(`/files/${serverId}/extract`, destDir ? { path, dest_dir: destDir } : { path }),
   batchDelete: (serverId: string, paths: string[]) => api.post(`/files/${serverId}/batch-delete`, { paths }),
   batchMove: (serverId: string, paths: string[], dstDir: string) => api.post(`/files/${serverId}/batch-move`, { paths, dst_dir: dstDir }),
   batchCopy: (serverId: string, paths: string[], dstDir: string) => api.post(`/files/${serverId}/batch-copy`, { paths, dst_dir: dstDir }),
@@ -535,6 +564,7 @@ export const fileApi = {
 }
 
 export const backupApi = {
+  listOAuthClients: (serverId: string) => api.get(`/backup/${serverId}/oauth-clients`),
   listProfiles: (serverId: string) => api.get(`/backup/${serverId}/profiles`),
   createProfile: (serverId: string, data: any) => api.post(`/backup/${serverId}/profiles`, data),
   updateProfile: (serverId: string, profileId: string, data: any) => api.patch(`/backup/${serverId}/profiles/${profileId}`, data),
@@ -647,14 +677,35 @@ export const playerApi = {
   whitelist: (serverId: string) => api.get(`/players/${serverId}/whitelist`),
   whitelistAdd: (serverId: string, player: string) => api.post(`/players/${serverId}/whitelist/add`, { player }),
   whitelistRemove: (serverId: string, player: string) => api.post(`/players/${serverId}/whitelist/remove`, { player }),
+  getWhitelistConfig: (serverId: string) => api.get<{ supported: boolean; enabled: boolean; property_key: string | null }>(`/players/${serverId}/whitelist/config`),
+  setWhitelistConfig: (serverId: string, enabled: boolean) => api.patch<{ supported: boolean; enabled: boolean; property_key: string; applied: string }>(`/players/${serverId}/whitelist/config`, { enabled }),
   banned: (serverId: string) => api.get(`/players/${serverId}/banned`),
   ban: (serverId: string, player: string, reason = '') => api.post(`/players/${serverId}/ban`, { player, reason }),
   unban: (serverId: string, player: string) => api.post(`/players/${serverId}/unban`, { player }),
   ops: (serverId: string) =>
-    api.get<{ ops: { name?: string; uuid?: string; xuid?: string; level?: number; permission?: string }[] }>(
+    api.get<{ ops: { name?: string; uuid?: string; xuid?: string; level?: number; permission?: string; bypassesPlayerLimit?: boolean }[] }>(
       `/players/${serverId}/ops`,
     ),
-  op: (serverId: string, player: string) => api.post(`/players/${serverId}/op`, { player }),
+  op: (serverId: string, player: string, level?: number, bypassesPlayerLimit?: boolean) =>
+    api.post<{ message: string; applied: string; level?: number; requires_reload?: boolean }>(`/players/${serverId}/op`, {
+      player,
+      ...(level !== undefined ? { level } : {}),
+      ...(bypassesPlayerLimit !== undefined ? { bypasses_player_limit: bypassesPlayerLimit } : {}),
+    }),
+  updateOpLevel: (serverId: string, player: string, level: number, bypassesPlayerLimit?: boolean) =>
+    api.patch<{ message: string; level: number; requires_reload: boolean }>(`/players/${serverId}/ops/level`, {
+      player,
+      level,
+      ...(bypassesPlayerLimit !== undefined ? { bypasses_player_limit: bypassesPlayerLimit } : {}),
+    }),
+  bannedIps: (serverId: string) =>
+    api.get<{ banned_ips: { ip: string; created?: string; source?: string; expires?: string; reason?: string }[]; supported: boolean }>(
+      `/players/${serverId}/banned-ips`,
+    ),
+  banIp: (serverId: string, ip: string, reason = '') =>
+    api.post<{ message: string; ip: string; applied: string }>(`/players/${serverId}/ban-ip`, { ip, reason }),
+  unbanIp: (serverId: string, ip: string) =>
+    api.post<{ message: string; ip: string; applied: string }>(`/players/${serverId}/unban-ip`, { ip }),
   deop: (serverId: string, player: string) => api.post(`/players/${serverId}/deop`, { player }),
   kick: (serverId: string, player: string, reason = '') => api.post(`/players/${serverId}/kick`, { player, reason }),
   history: (serverId: string | number, lang?: string) =>
@@ -824,6 +875,17 @@ export const metricsApi = {
   // EN: Retention policy and deletion preview for collected time-series metrics.
   // JA: 収集された時系列メトリクスの保持ポリシーおよび削除プレビュー。
   retentionPolicy: () => api.get('/metrics/retention/policy'),
+  // EN: Trigger manual metrics retention purge across raw and rollup telemetry tables.
+  // JA: 生サンプルおよび集計ロールアップテーブルに対して手動保持データ削除を実行する。
+  runRetention: () => api.post('/metrics/retention/run'),
+  // EN: Statistical anomaly detection and Bollinger bands for a single server metric.
+  // JA: 単一サーバー指標に対する統計的異常検知およびボリンジャーバンドを取得する。
+  anomalies: (serverId: string, params?: Record<string, string | number>) =>
+    api.get(`/metrics/${serverId}/anomalies`, { params }),
+  // EN: Delete a manually registered server change event marker.
+  // JA: 手動登録されたサーバー変更イベントマーカーを削除する。
+  deleteEvent: (serverId: string, eventId: string) =>
+    api.delete(`/metrics/${serverId}/events/${encodeURIComponent(eventId)}`),
   // EN: Machine-readable privacy policy and data governance statement.
   // JA: 個人情報保護方針およびデータガバナンス方針の機械可読記述。
   privacyPolicy: (lang?: string) =>
@@ -873,6 +935,10 @@ export const alertApi = {
   updateRule: (id: string, data: any) => api.patch(`/alerts/rules/${id}`, data),
   deleteRule: (id: string) => api.delete(`/alerts/rules/${id}`),
   toggleRule: (id: string) => api.post(`/alerts/rules/${id}/toggle`),
+  silenceRule: (id: string, payload: { minutes?: number; silenced_until?: string; clear?: boolean }) =>
+    api.post(`/alerts/rules/${id}/silence`, payload),
+  dryRunRule: (id: string) => api.post(`/alerts/rules/${id}/dry-run`),
+  dryRunDraft: (payload: any) => api.post('/alerts/rules/dry-run', payload),
   listIncidents: (params: any = {}) => api.get('/alerts/incidents', { params }),
   getIncident: (id: string) => api.get(`/alerts/incidents/${id}`),
   updateIncident: (id: string, data: any) => api.patch(`/alerts/incidents/${id}`, data),
@@ -916,13 +982,15 @@ export const userApi = {
     api.delete(`/users/${id}/permission-grants/${grantId}`),
   //  実効権限一覧 (ロール由来 + 個別由来の合成結果と由来情報)。
   effectivePermissions: (id: string) => api.get(`/users/${id}/effective-permissions`),
+  myEffectivePermissions: () => api.get('/users/me/effective-permissions'),
+  myDataExport: () => api.get('/users/me/data-export'),
   //  MFA 管理 (ユーザー管理画面からのみ)。
   //   運用区分の変更は mfa.policy.change 権限、強制解除は mfa.force_reset 権限が必要。
   //   対象は自分より権限レベルが低いユーザーのみ (バックエンドで強制)。
   getMfa: (id: string) => api.get(`/users/${id}/mfa`),
   setMfaPolicy: (id: string, policy: 'required' | 'optional' | 'disabled') =>
     api.put(`/users/${id}/mfa/policy`, { policy }),
-  forceResetMfa: (id: string) => api.post(`/users/${id}/mfa/force-reset`),
+  forceResetMfa: (id: string) => withReauth(() => api.post(`/users/${id}/mfa/force-reset`)),
 }
 
 /**
@@ -988,9 +1056,13 @@ export const serverScopeApi = {
 }
 
 export const auditApi = {
-  //  キーワード / アクション種別フィルタに対応。
-  list: (limit = 100, params: any = {}) => api.get('/audit', { params: { limit, ...params } }),
+  // EN: Query paginated audit log entries with multi-axis filters (returns total count via X-Total-Count).
+  // JA: 多軸フィルタとページネーション付きで監査ログを取得する（総件数は X-Total-Count ヘッダで返却）。
+  list: (limit = 100, params: Record<string, string | number | undefined> = {}) =>
+    api.get('/audit', { params: { limit, ...params } }),
   actions: () => api.get('/audit/actions'),
+  exportLogs: (format: 'csv' | 'json', params: Record<string, string | number | undefined> = {}) =>
+    api.get<Blob>('/audit/export', { params: { format, ...params }, responseType: 'blob' }),
 }
 
 /**
@@ -1001,7 +1073,8 @@ export const securityApi = {
   mfaStatus: () => api.get('/security/mfa/status'),
   mfaSetup: () => api.post('/security/mfa/setup'),
   mfaConfirm: (code: string) => api.post('/security/mfa/confirm', { code }),
-  mfaDisable: (password: string) => api.post('/security/mfa/disable', { password }),
+  mfaDisable: (password: string, totp_code: string) =>
+    api.post('/security/mfa/disable', { password, totp_code }),
   //  ログイン時の MFA 設定案内の再表示制御 (本人のみ)。
   // dismissed=true で非表示 / false で再表示 (セキュリティ設定画面のチェックボックス用)。
   mfaSetupDismissed: (dismissed: boolean) =>
@@ -1011,6 +1084,7 @@ export const securityApi = {
   sessions: () => api.get('/security/sessions'),
   revokeSession: (jti: string) => api.delete(`/security/sessions/${jti}`),
   revokeOthers: () => api.post('/security/sessions/revoke-others'),
+  revokeAllSessions: () => withReauth(() => api.post('/security/sessions/revoke-all')),
   recoveryCodesStatus: () => api.get('/security/mfa/recovery-codes/status'),
   regenerateRecoveryCodes: (password: string, totpCode?: string) =>
     api.post('/security/mfa/recovery-codes/regenerate', {
@@ -1186,6 +1260,31 @@ export const schedulerApi = {
     api.post(`/scheduler/profiles/${profileId}/run-now`, { run_mode: 'manual' }),
   dryRun: (profileId: string, payload: SchedulerDryRunPayload = {}) =>
     api.post<SchedulerDryRunResponse>(`/scheduler/profiles/${profileId}/dry-run`, payload),
+  dryRunDraft: (payload: {
+    name: string
+    server_id?: string | null
+    trigger_type: string
+    trigger_config: string
+    tasks: string
+    is_enabled: boolean
+    dry_run: SchedulerDryRunPayload
+  }) => api.post<SchedulerDryRunResponse>('/scheduler/dry-run/draft', payload),
+  executions: (params?: { server_id?: string; limit?: number }) =>
+    api.get('/scheduler/executions', { params }),
+  profileExecutions: (profileId: string, limit = 50) =>
+    api.get(`/scheduler/profiles/${profileId}/executions`, { params: { limit } }),
+  duplicateProfile: (profileId: string) =>
+    api.post(`/scheduler/profiles/${profileId}/duplicate`),
+  exportProfile: (profileId: string) =>
+    api.get(`/scheduler/profiles/${profileId}/export`),
+  importProfile: (payload: {
+    name: string
+    trigger_type: string
+    trigger_config: string
+    tasks: string
+    is_enabled?: boolean
+    server_id?: string | null
+  }) => api.post('/scheduler/profiles/import', payload),
   listConfirmations: (params?: { server_id?: string; status?: string }) =>
     api.get('/scheduler/confirmations', { params }),
   approveConfirmation: (confirmationId: string) =>
@@ -1222,7 +1321,10 @@ export const javaApi = {
   installed: () => api.get('/java/installed'),
   download: (version: number) => api.post(`/java/download/${version}`, { version }),
   delete: (version: string) => api.delete(`/java/${encodeURIComponent(version)}`),
-  required: (mc_version: string) => api.get('/java/required', { params: { mc_version } }),
+  required: (mc_version: string, server_type?: string) =>
+    api.get('/java/required', {
+      params: server_type ? { mc_version, server_type } : { mc_version },
+    }),
 }
 
 export const discordApi = {
@@ -1273,8 +1375,9 @@ export const settingsApi = {
   //  OAuth クライアント設定 (client_secret のバックエンド金庫)
   listOauthClients: () => api.get('/settings/oauth-clients'),
   saveOauthClient: (data: { provider: string; client_id: string; client_secret?: string }) =>
-    api.post('/settings/oauth-clients', data),
-  deleteOauthClient: (provider: string) => api.delete(`/settings/oauth-clients/${provider}`),
+    withReauth(() => api.post('/settings/oauth-clients', data)),
+  deleteOauthClient: (provider: string) =>
+    withReauth(() => api.delete(`/settings/oauth-clients/${provider}`)),
 }
 
 export const languageApi = {
@@ -1287,6 +1390,8 @@ export const languageApi = {
 export const notificationApi = {
   list: (params: any) => api.get('/notifications', { params }),
   export: (params: any) => api.get('/notifications/export', { params, responseType: 'blob' }),
+  markRead: (id: string) => api.post(`/notifications/${encodeURIComponent(id)}/read`),
+  markAllRead: () => api.post('/notifications/read-all'),
 }
 
 // ────────────────────────────────────────────────────────────
@@ -1316,9 +1421,11 @@ export async function getSystemUpdateStatus(
 export async function applySystemUpdate(options?: {
   stop_running_servers?: boolean
 }): Promise<SystemUpdateStartResponse> {
-  const res = await api.post<SystemUpdateStartResponse>('/system/update/apply', {
-    stop_running_servers: Boolean(options?.stop_running_servers),
-  })
+  const res = await withReauth(() =>
+    api.post<SystemUpdateStartResponse>('/system/update/apply', {
+      stop_running_servers: Boolean(options?.stop_running_servers),
+    }),
+  )
   return res.data
 }
 
@@ -1343,10 +1450,12 @@ export async function applySystemUpdateZip(payload: {
   upload_token: string
   stop_running_servers?: boolean
 }): Promise<SystemUpdateStartResponse> {
-  const res = await api.post<SystemUpdateStartResponse>('/system/update/apply-zip', {
-    upload_token: payload.upload_token,
-    stop_running_servers: Boolean(payload.stop_running_servers),
-  })
+  const res = await withReauth(() =>
+    api.post<SystemUpdateStartResponse>('/system/update/apply-zip', {
+      upload_token: payload.upload_token,
+      stop_running_servers: Boolean(payload.stop_running_servers),
+    }),
+  )
   return res.data
 }
 
@@ -1354,10 +1463,12 @@ export async function rollbackSystemUpdate(options?: {
   restore_db?: boolean
   stop_running_servers?: boolean
 }): Promise<SystemUpdateStartResponse> {
-  const res = await api.post<SystemUpdateStartResponse>('/system/update/rollback', {
-    restore_db: options?.restore_db ?? true,
-    stop_running_servers: options?.stop_running_servers ?? true,
-  })
+  const res = await withReauth(() =>
+    api.post<SystemUpdateStartResponse>('/system/update/rollback', {
+      restore_db: options?.restore_db ?? true,
+      stop_running_servers: options?.stop_running_servers ?? true,
+    }),
+  )
   return res.data
 }
 

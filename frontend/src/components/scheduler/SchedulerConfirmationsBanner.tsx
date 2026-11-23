@@ -8,6 +8,7 @@
 import { Check, ShieldAlert, XCircle } from 'lucide-react'
 
 import { useI18n } from '@/contexts/I18nContext'
+import { useAppSettings } from '@/contexts/SettingsContext'
 import { formatDate } from '@/lib/utils'
 import type { SchedulerConfirmationItem } from '@/types'
 
@@ -37,6 +38,7 @@ export default function SchedulerConfirmationsBanner({
   onDecision,
 }: SchedulerConfirmationsBannerProps) {
   const { t } = useI18n()
+  const { timezone } = useAppSettings()
   if (confirmations.length === 0) return null
 
   return (
@@ -54,7 +56,7 @@ export default function SchedulerConfirmationsBanner({
                 {showServerName && conf.server_name ? ` (${conf.server_name})` : ''}
               </p>
               <p className="text-gray-500 dark:text-gray-400">
-                {t('scheduler.confirmation_expires')}: {formatDate(conf.expires_at, 'Asia/Tokyo', locale)}
+                {t('scheduler.confirmation_expires')}: {formatDate(conf.expires_at, timezone, locale)}
               </p>
             </div>
             {canExecute && (

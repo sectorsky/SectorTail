@@ -13,6 +13,8 @@ interface Props {
   memoryMaxMb: string
   cpuQuotaPercent: string
   cpuQuotaMode?: string | null
+  hostMemoryTotalMb?: number | null
+  recommendedRssMb?: number | null
   disabled?: boolean
   onChangeMemoryMaxMb: (value: string) => void
   onChangeCpuQuotaPercent: (value: string) => void
@@ -22,6 +24,8 @@ export default function ServerResourceLimitsCard({
   memoryMaxMb,
   cpuQuotaPercent,
   cpuQuotaMode = null,
+  hostMemoryTotalMb = null,
+  recommendedRssMb = null,
   disabled = false,
   onChangeMemoryMaxMb,
   onChangeCpuQuotaPercent,
@@ -67,7 +71,17 @@ export default function ServerResourceLimitsCard({
 
       <div className="flex items-start gap-2.5 p-3 rounded-2xl bg-pastel-blue/10 border border-pastel-blue/20 text-xs text-gray-600 dark:text-gray-300">
         <ShieldAlert size={16} className="text-pastel-blue shrink-0 mt-0.5" />
-        <p className="leading-relaxed">{t('resource_limits.rss_hint')}</p>
+        <div className="space-y-1">
+          <p className="leading-relaxed">{t('resource_limits.rss_hint')}</p>
+          {(hostMemoryTotalMb !== null || recommendedRssMb !== null) && (
+            <p className="text-[11px] font-semibold text-gray-500 dark:text-gray-400">
+              {hostMemoryTotalMb !== null &&
+                `${t('servers.host_ram_label', { gb: (hostMemoryTotalMb / 1024).toFixed(1) })} `}
+              {recommendedRssMb !== null &&
+                `· ${t('resource_limits.recommended_rss_hint', { mb: recommendedRssMb })}`}
+            </p>
+          )}
+        </div>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

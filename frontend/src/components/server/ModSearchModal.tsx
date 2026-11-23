@@ -20,6 +20,7 @@ import ModDetailView from '@/components/server/ModDetailView'
 interface ModSearchModalProps {
   serverId: string
   serverVersion?: string
+  serverType?: string
   onClose: () => void
   onInstalled: () => void
 }
@@ -27,6 +28,7 @@ interface ModSearchModalProps {
 export default function ModSearchModal({
   serverId,
   serverVersion: propVersion,
+  serverType,
   onClose,
   onInstalled,
 }: ModSearchModalProps) {
@@ -51,6 +53,8 @@ export default function ModSearchModal({
     setEnvClient,
     envServer,
     setEnvServer,
+    filterLoader,
+    setFilterLoader,
     version,
     serverVersion,
     availableVersions,
@@ -73,7 +77,7 @@ export default function ModSearchModal({
     handleInstallClick,
     toggleDep,
     confirmInstall,
-  } = useModSearch(serverId, onInstalled, propVersion)
+  } = useModSearch(serverId, onInstalled, propVersion, serverType)
 
   const effectiveServerVersion = propVersion || serverVersion
   const sentinelRef = useRef<HTMLDivElement>(null)
@@ -201,6 +205,8 @@ export default function ModSearchModal({
                 setEnvServer={setEnvServer}
                 envClient={envClient}
                 setEnvClient={setEnvClient}
+                filterLoader={filterLoader}
+                setFilterLoader={setFilterLoader}
               />
 
               {/* 検索結果一覧 */}

@@ -28,24 +28,20 @@ interface Props {
   isDirty: boolean
   isSaving: boolean
   encoding?: string
-  /**
-   * EN: Callback to reload or convert document encoding when the selector changes.
-   * JA: 文字コード選択時に再読込または変換確認を発火するコールバック。
-   */
+  syntaxError?: string | null
   onEncodingChange?: (targetEncoding: string) => void
+  onToggleEol?: () => void
 }
 
-/**
- * EN: EditorStatusBar renders document statistics and interactive character encoding selector.
- * JA: ドキュメント統計およびインタラクティブな文字コード選択欄を描画するエディタステータスバー。
- */
 export default function EditorStatusBar({
   content,
   isAutoSave,
   isDirty,
   isSaving,
   encoding = 'utf-8',
+  syntaxError = null,
   onEncodingChange,
+  onToggleEol,
 }: Props) {
   const { t } = useI18n()
   
@@ -63,6 +59,7 @@ export default function EditorStatusBar({
       </div>
       
       <div className="flex items-center gap-4">
+        {syntaxError && <span className="max-w-[200px] truncate text-red-500">{syntaxError}</span>}
         {isAutoSave && (
           <span className="flex items-center gap-1 text-pastel-blue dark:text-dream-neon-blue">
             <span className="w-1.5 h-1.5 rounded-full bg-current animate-pulse" />
@@ -94,7 +91,13 @@ export default function EditorStatusBar({
         ) : (
           <span>{encoding.toUpperCase()}</span>
         )}
-        <span>{eol}</span>
+        {onToggleEol ? (
+          <button type="button" onClick={onToggleEol} title={t('editor.convert_eol')} className="hover:underline">
+            {eol}
+          </button>
+        ) : (
+          <span>{eol}</span>
+        )}
       </div>
     </div>
   )

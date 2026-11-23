@@ -16,7 +16,7 @@ import re
 from datetime import datetime, timezone
 from typing import Annotated, Any, Optional, Union
 
-from core.dependencies import AdminUser, DbSession
+from core.dependencies import AdminUser, DbSession, ReauthDep
 from core.logging import LOG_LEVEL_MAP, get_logger, resolve_log_level
 from core.rate_limiter import limiter
 from core.startup_state import get_startup_snapshot
@@ -308,6 +308,7 @@ async def apply_online_system_update(
     request: Request,
     admin: AdminUser,
     db: DbSession,
+    _reauth: ReauthDep,
     payload: Annotated[Optional[UpdateApplyRequest], Body()] = None,
     stop_running_servers: Annotated[Optional[bool], Query()] = None,
 ):
@@ -347,6 +348,7 @@ async def apply_manual_update_zip(
     request: Request,
     admin: AdminUser,
     db: DbSession,
+    _reauth: ReauthDep,
     payload: Annotated[Optional[UpdateApplyZipRequest], Body()] = None,
     upload_token: Annotated[Optional[str], Query()] = None,
     stop_running_servers: Annotated[Optional[bool], Query()] = None,
@@ -383,6 +385,7 @@ async def rollback_system_update(
     request: Request,
     admin: AdminUser,
     db: DbSession,
+    _reauth: ReauthDep,
     payload: Annotated[Optional[UpdateRollbackRequest], Body()] = None,
     restore_db: Annotated[Optional[bool], Query()] = None,
     stop_running_servers: Annotated[Optional[bool], Query()] = None,

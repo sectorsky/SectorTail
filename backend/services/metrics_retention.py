@@ -38,7 +38,9 @@ async def run_retention_cleanup() -> int:
     JA: 全サーバーの古いテレメトリデータを削除するクリーンアップサイクルを実行し削除行数を返す。
     """
     from database import AsyncSessionLocal
-    from models import MinecraftServer, PlayerSessionHash, ServerMetric
+    from models import MetricRollup, MinecraftServer, PlayerSessionHash, ServerMetric
+
+    from services import metrics_retention_policy
 
     default_days = await get_app_setting_int("metrics_retention_days_default", 30)
     now = datetime.now(timezone.utc)
@@ -75,6 +77,29 @@ async def run_retention_cleanup() -> int:
                 # ここで捕捉して継続する。
                 await db.rollback()
                 logger.warning("metrics retention cleanup failed for %s: %s", server.id, exc)
+                continue
+
+        # EN: Purge expired rollup buckets aligned with granularity retention policy.
+        # JA: 粒度別の保持ポリシー設定に沿って期限切れの集計ロールアップデータを削除する。
+        for gran in metrics_retention_policy.ROLLUP_GRANULARITIES:
+            r_days = await get_app_setting_int(
+                f"metrics_rollup_retention_days_{gran}",
+                metrics_retention_policy.DEFAULT_ROLLUP_RETENTION_DAYS[gran],
+            )
+            r_cutoff = resolve_retention_cutoff(r_days, now)
+            if r_cutoff is None:
+                continue
+            try:
+                res_rollup = await db.execute(
+                    delete(MetricRollup).where(
+                        MetricRollup.granularity == gran,
+                        MetricRollup.bucket_start < r_cutoff,
+                    )
+                )
+                total_deleted += res_rollup.rowcount or 0
+            except Exception as exc:  # noqa: BLE001
+                await db.rollback()
+                logger.warning("metrics rollup retention cleanup failed for %s: %s", gran, exc)
                 continue
         await db.commit()
     if total_deleted:

@@ -1,33 +1,45 @@
 /**
- * EN: Custom hook handling file operations including creation, deletion, renaming, archiving, and extraction.
- * JA: ファイルの作成、削除、改名、アーカイブ圧縮、および解凍操作を処理するカスタムフック。
+ * EN: Custom hook handling file operations including creation, protected deletion, archiving, chmod, and progress uploads.
+ * JA: ファイル作成、保護ファイル警告付き削除、圧縮/解凍、chmod、進捗付きアップロードを統括するカスタムフック。
  */
 
-import { useState, useCallback } from 'react'
-import { fileApi } from '@/lib/api'
-import { extractErrorMessage } from '@/lib/utils'
+import { useState } from 'react'
 import toast from 'react-hot-toast'
 
-export interface ClipboardState {
-  paths: string[]
-  type: 'copy' | 'move'
-}
+import {
+  type ClipboardState,
+  isProtectedServerPath,
+  triggerBlobDownload,
+  type UploadProgressState,
+} from '@/hooks/fileOperationHelpers'
+import { fileApi } from '@/lib/api'
+import { extractErrorMessage } from '@/lib/utils'
+
+export { type ClipboardState, isProtectedServerPath, type UploadProgressState }
 
 export function useFileOperations(
   serverId: string,
   t: (key: string, params?: Record<string, string | number>) => string,
   refresh: () => void,
-  clearSelection: () => void
+  clearSelection: () => void,
 ) {
   const [clipboard, setClipboard] = useState<ClipboardState | null>(null)
   const [isProcessing, setIsProcessing] = useState(false)
+  const [pendingDeletePaths, setPendingDeletePaths] = useState<string[] | null>(null)
+  const [uploadProgress, setUploadProgress] = useState<UploadProgressState | null>(null)
 
-  const handleBatchDelete = async (paths: string[]) => {
-    if (!confirm(t('files.batch_delete_confirm').replace('{count}', String(paths.length)))) return
+  const handleBatchDelete = (paths: string[]) => {
+    if (!paths.length) return
+    setPendingDeletePaths(paths)
+  }
+
+  const executeConfirmDelete = async () => {
+    if (!pendingDeletePaths?.length) return
     setIsProcessing(true)
     try {
-      await fileApi.batchDelete(serverId, paths)
+      await fileApi.batchDelete(serverId, pendingDeletePaths)
       toast.success(t('files.deleted'))
+      setPendingDeletePaths(null)
       clearSelection()
       refresh()
     } catch {
@@ -37,8 +49,6 @@ export function useFileOperations(
     }
   }
 
-  // EN: Request a short-lived single-use download ticket and navigate directly for large-file efficiency.
-  // JA: 単体ファイルダウンロード時は短命・ワンタイムのチケットを発行してブラウザを直接遷移させる。
   const handleDownload = async (path: string) => {
     try {
       const { ticket } = await fileApi.requestDownloadTicket(serverId, path)
@@ -49,8 +59,6 @@ export function useFileOperations(
   }
 
   const handleBatchDownload = async (paths: string[]) => {
-    // EN: Use ticketed browser navigation for single files; archive multi-file or directory selections on demand.
-    // JA: 単体ファイルはチケット方式で直接取得し、複数ファイル・ディレクトリは ZIP アーカイブを Blob 取得する。
     if (paths.length === 1) {
       await handleDownload(paths[0])
       clearSelection()
@@ -59,14 +67,7 @@ export function useFileOperations(
     const tid = toast.loading(t('files.archiving'))
     try {
       const res = await fileApi.batchDownload(serverId, paths)
-      const url = window.URL.createObjectURL(new Blob([res.data]))
-      const link = document.createElement('a')
-      link.href = url
-      link.setAttribute('download', paths.length === 1 && !paths[0].includes('/') ? paths[0].split('/').pop()! : 'selected_files.zip')
-      document.body.appendChild(link)
-      link.click()
-      link.remove()
-      setTimeout(() => window.URL.revokeObjectURL(url), 1000)
+      triggerBlobDownload(res.data, 'selected_files.zip')
       toast.success(t('common.success'), { id: tid })
       clearSelection()
     } catch {
@@ -94,7 +95,7 @@ export function useFileOperations(
         await fileApi.batchCopy(serverId, clipboard.paths, currentPath)
       } else {
         await fileApi.batchMove(serverId, clipboard.paths, currentPath)
-        setClipboard(null) // 移動完了後はクリップボードをクリア
+        setClipboard(null)
       }
       toast.success(t('common.success'))
       refresh()
@@ -105,41 +106,48 @@ export function useFileOperations(
     }
   }
 
-  const handleCompress = async (paths: string[], currentPath: string) => {
-    const destName = prompt(t('files.archive_name_prompt'), 'archive.zip')
-    if (!destName) return
+  const executeCompress = async (
+    paths: string[],
+    currentPath: string,
+    destName: string,
+    format: 'zip' | 'tar.gz' = 'zip',
+  ): Promise<boolean> => {
     const destRel = currentPath ? `${currentPath}/${destName}` : destName
     const tid = toast.loading(t('files.archiving'))
+    setIsProcessing(true)
     try {
-      await fileApi.compress(serverId, paths, destRel)
+      await fileApi.compress(serverId, paths, destRel, format)
       toast.success(t('common.success'), { id: tid })
       clearSelection()
       refresh()
+      return true
     } catch {
       toast.error(t('common.error'), { id: tid })
+      return false
+    } finally {
+      setIsProcessing(false)
     }
   }
 
-  const handleExtract = async (path: string) => {
+  const executeExtract = async (path: string, destDir?: string): Promise<boolean> => {
     const tid = toast.loading(t('files.extracting'))
+    setIsProcessing(true)
     try {
-      await fileApi.extract(serverId, path)
+      await fileApi.extract(serverId, path, destDir)
       toast.success(t('files.extract_success'), { id: tid })
       refresh()
+      return true
     } catch (err) {
       toast.error(extractErrorMessage(err, t('files.extract_error'), t), { id: tid })
+      return false
+    } finally {
+      setIsProcessing(false)
     }
   }
 
-  /**
-   * EN: Sequentially extract multiple selected archives to prevent disk I/O saturation and OOM on constrained hosts.
-   * JA: 低リソース環境でのI/O飽和やメモリ不足を防ぐため、選択中の複数アーカイブを逐次解凍する。
-   */
   const handleBatchExtract = async (paths: string[]) => {
     if (!paths || paths.length === 0) return
-    const tid = toast.loading(
-      t('files.batch_extracting').replace('{count}', String(paths.length))
-    )
+    const tid = toast.loading(t('files.batch_extracting').replace('{count}', String(paths.length)))
     setIsProcessing(true)
     let successCount = 0
     const failed: string[] = []
@@ -153,17 +161,13 @@ export function useFileOperations(
         }
       }
       if (failed.length === 0) {
-        toast.success(
-          t('files.batch_extract_success').replace('{count}', String(successCount)),
-          { id: tid }
-        )
+        toast.success(t('files.batch_extract_success').replace('{count}', String(successCount)), { id: tid })
       } else {
-        // 一部失敗: 成功件数と失敗件数の両方をトースト表示
         toast.error(
           t('files.batch_extract_partial')
             .replace('{success}', String(successCount))
             .replace('{failed}', String(failed.length)),
-          { id: tid }
+          { id: tid },
         )
       }
       clearSelection()
@@ -188,20 +192,75 @@ export function useFileOperations(
     }
   }
 
+  const executeCreateFile = async (currentPath: string, fileName: string): Promise<string | null> => {
+    const rel = currentPath ? `${currentPath}/${fileName}` : fileName
+    setIsProcessing(true)
+    try {
+      await fileApi.write(serverId, rel, '')
+      toast.success(t('files.file_created'))
+      refresh()
+      return rel
+    } catch (err) {
+      toast.error(extractErrorMessage(err, t('common.error'), t))
+      return null
+    } finally {
+      setIsProcessing(false)
+    }
+  }
+
+  const executeCreateFolder = async (currentPath: string, folderName: string): Promise<boolean> => {
+    const rel = currentPath ? `${currentPath}/${folderName}` : folderName
+    setIsProcessing(true)
+    try {
+      await fileApi.mkdir(serverId, rel)
+      toast.success(t('files.folder_created'))
+      refresh()
+      return true
+    } catch {
+      toast.error(t('files.folder_error'))
+      return false
+    } finally {
+      setIsProcessing(false)
+    }
+  }
+
+  const executeChmod = async (path: string, mode: string): Promise<boolean> => {
+    setIsProcessing(true)
+    try {
+      await fileApi.chmod(serverId, path, mode)
+      toast.success(t('files.chmod_success'))
+      refresh()
+      return true
+    } catch (err) {
+      toast.error(extractErrorMessage(err, t('common.error'), t))
+      return false
+    } finally {
+      setIsProcessing(false)
+    }
+  }
+
   const handleUpload = async (files: FileList | File[], currentPath: string) => {
     if (files.length === 0) return
-    const tid = toast.loading(t('files.uploading').replace('{name}', `${files.length} items`))
+    const total = files.length
+    const tid = toast.loading(t('files.uploading').replace('{name}', `${total} items`))
     try {
-      for (let i = 0; i < files.length; i++) {
+      for (let i = 0; i < total; i++) {
         const file = files[i]
-        // webkitRelativePath があればそれを使用し、なければファイル名のみ
         const relativePath = file.webkitRelativePath || file.name
-        await fileApi.upload(serverId, file, currentPath)
+        setUploadProgress({ current: i + 1, total, percent: 0, fileName: file.name })
+        await fileApi.upload(serverId, file, currentPath, {
+          relativePath,
+          onUploadProgress: (pct) => {
+            setUploadProgress({ current: i + 1, total, percent: pct, fileName: file.name })
+          },
+        })
       }
       toast.success(t('files.uploaded'), { id: tid })
       refresh()
     } catch {
       toast.error(t('files.upload_error'), { id: tid })
+    } finally {
+      setUploadProgress(null)
     }
   }
 
@@ -209,16 +268,23 @@ export function useFileOperations(
     clipboard,
     setClipboard,
     isProcessing,
+    pendingDeletePaths,
+    setPendingDeletePaths,
+    uploadProgress,
     handleBatchDelete,
+    executeConfirmDelete,
     handleDownload,
     handleBatchDownload,
     handleBatchCopy,
     handleBatchMove,
     handlePaste,
-    handleCompress,
-    handleExtract,
+    executeCompress,
+    executeExtract,
     handleBatchExtract,
     handleRename,
+    executeCreateFile,
+    executeCreateFolder,
+    executeChmod,
     handleUpload,
   }
 }

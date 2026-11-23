@@ -46,7 +46,7 @@ export function StringInput({ field, value, onChange, disabled }: BaseProps) {
       type="text"
       value={value ?? ''}
       onChange={(e) => onChange(e.target.value)}
-      placeholder={t(field.placeholder_key)}
+      placeholder={tryTranslate(t, field.placeholder_key) ?? ''}
       disabled={disabled}
       className={INPUT_CLS}
     />
@@ -60,7 +60,7 @@ export function SecretInput({ field, value, onChange, disabled }: BaseProps) {
       type="password"
       value={value ?? ''}
       onChange={(e) => onChange(e.target.value)}
-      placeholder={t(field.placeholder_key)}
+      placeholder={tryTranslate(t, field.placeholder_key) ?? ''}
       autoComplete="new-password"
       disabled={disabled}
       className={INPUT_CLS}
@@ -92,7 +92,7 @@ export function IntInput({ field, value, onChange, disabled }: BaseProps) {
       min={field.min}
       max={field.max}
       step={1}
-      placeholder={t(field.placeholder_key)}
+      placeholder={tryTranslate(t, field.placeholder_key) ?? ''}
       disabled={disabled}
       className={INPUT_CLS}
     />
@@ -101,6 +101,8 @@ export function IntInput({ field, value, onChange, disabled }: BaseProps) {
 
 export function BoolInput({ field, value, onChange, disabled }: BaseProps) {
   const { t } = useI18n()
+  const labelText =
+    tryTranslate(t, field.placeholder_key) ?? tryTranslate(t, field.label_key) ?? field.name
   return (
     <label className={`flex items-center gap-2 rounded-2xl border border-pastel-blue/30 bg-white/70 px-3 py-2 dark:border-dream-border dark:bg-dream-surface ${disabled ? 'opacity-60' : ''}`}>
       <input
@@ -110,9 +112,7 @@ export function BoolInput({ field, value, onChange, disabled }: BaseProps) {
         disabled={disabled}
         className="h-4 w-4 accent-pink-500 disabled:cursor-not-allowed"
       />
-      <span className="text-xs text-gray-600 dark:text-gray-200">
-        {t(field.placeholder_key)}
-      </span>
+      <span className="text-xs text-gray-600 dark:text-gray-200">{labelText}</span>
     </label>
   )
 }
@@ -143,7 +143,7 @@ export function TextareaInput({ field, value, onChange, disabled }: BaseProps) {
     <textarea
       value={value ?? ''}
       onChange={(e) => onChange(e.target.value)}
-      placeholder={t(field.placeholder_key)}
+      placeholder={tryTranslate(t, field.placeholder_key) ?? ''}
       rows={3}
       disabled={disabled}
       className={`${INPUT_CLS} font-mono`}
@@ -562,7 +562,7 @@ export function ColorInput({ field, value, onChange, disabled }: BaseProps) {
             onChange(v.startsWith('#') ? v : `#${v}`)
           }
         }}
-        placeholder={t(field.placeholder_key) || DISCORD_BRAND_HEX}
+        placeholder={tryTranslate(t, field.placeholder_key) || DISCORD_BRAND_HEX}
         disabled={disabled}
         className={`${INPUT_CLS} font-mono`}
       />

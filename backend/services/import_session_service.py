@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import shutil
 import socket
 from datetime import datetime, timezone
@@ -544,7 +545,18 @@ async def patch_session(db: AsyncSession, session: ImportSession, patch: dict[st
             config = {}
         for key in ("max_memory", "min_memory", "server_type", "mc_version", "java_version"):
             if key in patch and patch[key] is not None:
-                config[key] = patch[key]
+                val = patch[key]
+                if key == "java_version":
+                    cleaned_jv = str(val).strip()
+                    if cleaned_jv and not re.match(r"^[A-Za-z0-9._-]{1,32}$", cleaned_jv):
+                        raise _err(
+                            400,
+                            "IMPORT_VALIDATION",
+                            "api.servers.invalid_java_version",
+                            {"java_version": cleaned_jv},
+                        )
+                    val = cleaned_jv
+                config[key] = val
         session.config_json = json.dumps(config, ensure_ascii=False)
         session.last_heartbeat = _utcnow()
         await db.commit()

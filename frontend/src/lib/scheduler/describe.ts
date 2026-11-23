@@ -17,6 +17,7 @@ import type {
 type Translator = (key: string, params?: Record<string, string | number>) => string
 
 const WEEKDAY_LABELS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT']
+const WEEKDAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
 
 /**
  * EN: Configuration options for describeSchedule helper.
@@ -56,7 +57,7 @@ function describeCronSchedule(t: Translator, schedule: ScheduleSpec): string {
 
   if (isWeekly) {
     return t('scheduler.desc.weekly_at', {
-      weekdays: humanWeekdays(weekday),
+      weekdays: humanWeekdays(t, weekday),
       time,
     })
   }
@@ -79,21 +80,21 @@ function pad2(value: string | number): string {
   return s
 }
 
-function humanWeekdays(expr: string): string {
+function humanWeekdays(t: Translator, expr: string): string {
   if (expr === '*' || expr === '?') return ''
   const tokens = expr.split(',').flatMap((tok) => {
-    const t = tok.trim().toUpperCase()
-    if (t.includes('-')) {
-      const [a, b] = t.split('-').map((x) => weekdayIndex(x))
+    const tTok = tok.trim().toUpperCase()
+    if (tTok.includes('-')) {
+      const [a, b] = tTok.split('-').map((x) => weekdayIndex(x))
       const out: number[] = []
       for (let i = a; i <= b; i++) out.push(i % 7)
       return out
     }
-    return [weekdayIndex(t)]
+    return [weekdayIndex(tTok)]
   })
   return Array.from(new Set(tokens))
     .filter((i) => i >= 0 && i <= 6)
-    .map((i) => WEEKDAY_LABELS[i])
+    .map((i) => t(`scheduler.weekday.${WEEKDAY_KEYS[i]}`))
     .join('・')
 }
 
@@ -265,7 +266,7 @@ export function describeTaskItem(
     return t('scheduler.desc.task_clone_server', { name: nameTpl, port_mode: portMode })
   }
 
-  const labelKey = `scheduler.task.${taskType}`
+  const labelKey = `scheduler.task_label.${taskType}`
   const translated = t(labelKey)
   return translated && translated !== labelKey ? translated : taskType
 }

@@ -9,6 +9,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { KeyRound, ShieldCheck, ShieldOff } from 'lucide-react'
 import toast from 'react-hot-toast'
 
+import ConfirmActionModal from '@/components/ConfirmActionModal'
 import { userApi } from '@/lib/api'
 import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
@@ -39,6 +40,7 @@ export default function UserMfaPanel({ user }: { user: User }) {
   const [policy, setPolicy] = useState<'required' | 'optional' | 'disabled'>('optional')
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
+  const [resetConfirmOpen, setResetConfirmOpen] = useState(false)
 
   const load = useCallback(async () => {
     try {
@@ -69,13 +71,13 @@ export default function UserMfaPanel({ user }: { user: User }) {
     }
   }
 
-  const forceReset = async () => {
+  const executeForceReset = async () => {
     if (busy) return
-    if (!window.confirm(t('mfa.force_reset_confirm'))) return
     setBusy(true)
     try {
       await userApi.forceResetMfa(user.id)
       toast.success(t('mfa.force_reset_success'))
+      setResetConfirmOpen(false)
       await load()
     } catch (e: any) {
       toast.error(extractErrorMessage(e, t('mfa.force_reset_error'), t))
@@ -133,13 +135,14 @@ export default function UserMfaPanel({ user }: { user: User }) {
           )}
         </div>
 
-        {/* 強制解除 (mfa.force_reset 権限保持者のみ操作可) */}
+        {/* EN: Force reset action limited to accounts with `mfa.force_reset`.
+            JA: 強制解除操作（mfa.force_reset 権限保持者のみ操作可）。 */}
         {canForceReset && (
           <div className="border-t border-pastel-blue/20 pt-3 dark:border-dream-border">
             <button
               type="button"
-              onClick={forceReset}
-              disabled={busy || (!state.mfa_enabled && !state.mfa_enabled)}
+              onClick={() => setResetConfirmOpen(true)}
+              disabled={busy || !state.mfa_enabled}
               className="flex items-center gap-2 rounded-2xl border-2 border-red-200 px-4 py-2 text-sm font-bold text-red-500 hover:bg-red-50 disabled:opacity-50 dark:border-red-900/40 dark:hover:bg-red-900/20"
             >
               <ShieldOff size={14} /> {t('mfa.force_reset_btn')}
@@ -148,6 +151,20 @@ export default function UserMfaPanel({ user }: { user: User }) {
           </div>
         )}
       </div>
+
+      <ConfirmActionModal
+        open={resetConfirmOpen}
+        title={t('mfa.force_reset_btn')}
+        description={t('mfa.force_reset_confirm')}
+        confirmLabel={t('mfa.force_reset_btn')}
+        tone="danger"
+        loading={busy}
+        zIndexClass="z-[60]"
+        onConfirm={() => void executeForceReset()}
+        onCancel={() => {
+          if (!busy) setResetConfirmOpen(false)
+        }}
+      />
     </div>
   )
 }

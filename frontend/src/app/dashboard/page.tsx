@@ -37,6 +37,8 @@ export default function DashboardPage() {
     loading,
     refreshing,
     lastUpdatedAt,
+    refreshIntervalSec,
+    setRefreshIntervalSec,
     isEditing,
     enabledWidgets,
     hiddenWidgets,
@@ -108,10 +110,12 @@ export default function DashboardPage() {
         <DashboardHeader
           lastUpdatedAt={lastUpdatedAt}
           refreshing={refreshing}
+          refreshIntervalSec={refreshIntervalSec}
           isEditing={isEditing}
           savingLayout={savingLayout}
           presets={presets}
           onRefresh={refresh}
+          onChangeRefreshInterval={setRefreshIntervalSec}
           onStartEditing={startEditing}
           onCancelEditing={cancelEditing}
           onSaveLayout={() => void saveLayout()}

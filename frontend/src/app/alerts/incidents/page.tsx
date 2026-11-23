@@ -1,30 +1,44 @@
 'use client';
 
 /**
- * EN: Alert incidents history page displaying fired alert states, severity badges, and remediation logs.
- * JA: 発火したアラート状態、重要度バッジ、および対応履歴を一覧表示するインシデント履歴ページ。
+ * EN: Alert incidents history page displaying fired alert states, multi-axis filters, pagination, and severity badges.
+ * JA: 発火したアラート状態、多軸フィルタ、ページング、および重要度バッジを表示するインシデント履歴ページ。
  */
 
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { AlertTriangle, BellRing } from 'lucide-react'
+import { AlertTriangle, BellRing, ChevronLeft, ChevronRight } from 'lucide-react'
+
 import AppLayout from '@/components/layout/AppLayout'
-import { alertApi } from '@/lib/api'
+import LoadingSpinner from '@/components/LoadingSpinner'
 import { useI18n } from '@/contexts/I18nContext'
 import { useAppSettings } from '@/contexts/SettingsContext'
+import { alertApi, serverApi } from '@/lib/api'
 import { extractErrorMessage, langToBcp47 } from '@/lib/utils'
 
 const STATUSES = ['', 'open', 'acknowledged', 'in_progress', 'resolved', 'suppressed'] as const
+const SEVERITIES = ['', 'info', 'warning', 'critical'] as const
+const METRICS = ['', 'cpu_percent', 'memory_mb', 'tps', 'mspt', 'player_count', 'disk_free_mb', 'uptime_percent', 'collection_delay_ms', 'missing_rate_percent'] as const
+const PAGE_SIZE = 25
 
 export default function AlertIncidentsPage() {
   const { t, lang } = useI18n()
   const { timezone } = useAppSettings()
   const locale = langToBcp47(lang)
   const [status, setStatus] = useState<string>('')
+  const [severity, setSeverity] = useState<string>('')
+  const [metric, setMetric] = useState<string>('')
+  const [serverId, setServerId] = useState<string>('')
+  const [offset, setOffset] = useState(0)
+  const [servers, setServers] = useState<{ id: string; name: string; display_name?: string }[]>([])
   const [items, setItems] = useState<any[]>([])
   const [total, setTotal] = useState(0)
   const [view, setView] = useState<'loading' | 'ready' | 'empty' | 'error'>('loading')
   const [error, setError] = useState('')
+
+  useEffect(() => {
+    serverApi.list().then((r) => setServers(Array.isArray(r.data) ? r.data : [])).catch(() => {})
+  }, [])
 
   const fmt = (iso: string | null) => {
     if (!iso) return '—'
@@ -39,17 +53,25 @@ export default function AlertIncidentsPage() {
   const load = useCallback(async () => {
     setView('loading')
     try {
-      const res = await alertApi.listIncidents(status ? { status } : {})
-      setItems(res.data.incidents || [])
-      setTotal(res.data.total || 0)
-      setView((res.data.incidents || []).length === 0 ? 'empty' : 'ready')
+      const params: Record<string, any> = { limit: PAGE_SIZE, offset }
+      if (status) params.status = status
+      if (severity) params.severity = severity
+      if (metric) params.metric = metric
+      if (serverId) params.server_id = serverId
+      const res = await alertApi.listIncidents(params)
+      const list = res.data.incidents || []
+      const headerTotal = Number(res.headers?.['x-total-count'])
+      const resolvedTotal = Number.isFinite(headerTotal) && headerTotal >= 0 ? headerTotal : (res.data.total || 0)
+      setItems(list)
+      setTotal(resolvedTotal)
+      setView(list.length === 0 ? 'empty' : 'ready')
     } catch (e) {
       setView('error')
       setError(extractErrorMessage(e, t('alerts.error_load'), t))
     }
-  }, [status, t])
+  }, [status, severity, metric, serverId, offset, t])
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => { void load() }, [load])
 
   const sevColor: Record<string, string> = {
     info: 'bg-pastel-blue text-gray-700',
@@ -60,10 +82,12 @@ export default function AlertIncidentsPage() {
     open: 'text-red-500', acknowledged: 'text-amber-500', in_progress: 'text-blue-500',
     resolved: 'text-green-500', suppressed: 'text-gray-400',
   }
+  const selectCls =
+    'rounded-2xl border-2 border-pastel-blue/40 bg-white px-3 py-1.5 text-xs font-bold text-gray-700 outline-none focus:border-pastel-blue dark:border-dream-border dark:bg-dream-surface dark:text-white'
 
   return (
     <AppLayout requiredPermission="menu.alerts.read" title={t('alerts.title_incidents')}>
-      <div className="space-y-6">
+      <div className="space-y-5">
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="flex items-center gap-2 text-xl font-black text-gray-800 dark:text-white">
             <AlertTriangle size={22} /> {t('alerts.title_incidents')}
@@ -74,22 +98,43 @@ export default function AlertIncidentsPage() {
           </Link>
         </div>
 
-        <div className="flex flex-wrap gap-2" role="group" aria-label={t('alerts.status_filter')}>
-          {STATUSES.map(s => (
-            <button
-              key={s || 'all'}
-              onClick={() => setStatus(s)}
-              aria-pressed={status === s}
-              className={`rounded-full px-3 py-1.5 text-xs font-bold ${
-                status === s ? 'bg-pastel-blue text-gray-700' : 'bg-white text-gray-500 dark:bg-dream-surface'
-              }`}
-            >
-              {s === '' ? t('alerts.all_statuses') : t(`alerts.status_${s}`)}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('alerts.status_filter')}>
+            {STATUSES.map((s) => (
+              <button
+                key={s || 'all'}
+                type="button"
+                onClick={() => { setStatus(s); setOffset(0) }}
+                aria-pressed={status === s}
+                className={`rounded-full px-3 py-1.5 text-xs font-bold ${
+                  status === s ? 'bg-pastel-blue text-gray-700' : 'bg-white text-gray-500 dark:bg-dream-surface dark:text-gray-300'
+                }`}
+              >
+                {s === '' ? t('alerts.all_statuses') : t(`alerts.status_${s}`)}
+              </button>
+            ))}
+          </div>
+          <div className="ml-auto flex flex-wrap gap-2">
+            <select value={severity} onChange={(e) => { setSeverity(e.target.value); setOffset(0) }} className={selectCls}>
+              {SEVERITIES.map((sv) => (
+                <option key={sv || 'all'} value={sv}>{sv === '' ? t('alerts.all_severities') : t(`alerts.severity_${sv}`)}</option>
+              ))}
+            </select>
+            <select value={metric} onChange={(e) => { setMetric(e.target.value); setOffset(0) }} className={selectCls}>
+              {METRICS.map((mt) => (
+                <option key={mt || 'all'} value={mt}>{mt === '' ? t('alerts.all_metrics') : t(`alerts.metric_${mt}`)}</option>
+              ))}
+            </select>
+            <select value={serverId} onChange={(e) => { setServerId(e.target.value); setOffset(0) }} className={selectCls}>
+              <option value="">{t('alerts.server_all')}</option>
+              {servers.map((srv) => (
+                <option key={srv.id} value={srv.id}>{srv.display_name || srv.name}</option>
+              ))}
+            </select>
+          </div>
         </div>
 
-        {view === 'loading' && <p className="text-sm font-semibold text-gray-400">{t('common.loading')}</p>}
+        {view === 'loading' && <LoadingSpinner className="py-10" />}
         {view === 'error' && <div className="card-puffy p-6 text-center text-sm font-bold text-red-500" role="alert">{error}</div>}
         {view === 'empty' && (
           <div className="card-puffy p-10 text-center">
@@ -99,7 +144,7 @@ export default function AlertIncidentsPage() {
         )}
         {view === 'ready' && (
           <div className="space-y-3">
-            {items.map(inc => (
+            {items.map((inc) => (
               <Link key={inc.id} href={`/alerts/incidents/${inc.id}`} className="card-puffy flex flex-wrap items-center gap-3 p-4 transition-shadow hover:shadow-lg">
                 <span className={`rounded-full px-2 py-0.5 text-[11px] font-black ${sevColor[inc.severity] || sevColor.warning}`}>
                   {t(`alerts.severity_${inc.severity}`)}
@@ -119,6 +164,32 @@ export default function AlertIncidentsPage() {
                 </span>
               </Link>
             ))}
+
+            {total > PAGE_SIZE && (
+              <div className="flex items-center justify-between pt-2 text-xs font-bold text-gray-500 dark:text-gray-400">
+                <span>
+                  {offset + 1}–{Math.min(offset + items.length, total)} / {total}
+                </span>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    disabled={offset === 0}
+                    onClick={() => setOffset((o) => Math.max(0, o - PAGE_SIZE))}
+                    className="inline-flex items-center gap-1 rounded-xl border border-pastel-blue/40 bg-white px-3 py-1.5 disabled:opacity-40 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200"
+                  >
+                    <ChevronLeft size={14} /> {t('common.prev')}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={offset + PAGE_SIZE >= total}
+                    onClick={() => setOffset((o) => o + PAGE_SIZE)}
+                    className="inline-flex items-center gap-1 rounded-xl border border-pastel-blue/40 bg-white px-3 py-1.5 disabled:opacity-40 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200"
+                  >
+                    {t('common.next')} <ChevronRight size={14} />
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>

@@ -369,6 +369,7 @@ app.add_middleware(
         "X-File-Size",
         "X-File-Last-Modified",
     ],
+    expose_headers=["X-Total-Count", "Content-Disposition"],
 )
 
 # EN: Reverse proxy client IP handling middleware.

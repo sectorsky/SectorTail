@@ -11,15 +11,18 @@ import { useI18n } from '@/contexts/I18nContext'
 import { useAppSettings } from '@/contexts/SettingsContext'
 import { formatEpochInTz } from '@/lib/datetimeTz'
 import { langToBcp47 } from '@/lib/utils'
+import { DASHBOARD_REFRESH_INTERVALS, type DashboardRefreshInterval } from '@/hooks/useDashboard'
 import { DashboardPresetId } from '@/types'
 
 interface DashboardHeaderProps {
   lastUpdatedAt: number | null
   refreshing: boolean
+  refreshIntervalSec: DashboardRefreshInterval
   isEditing: boolean
   savingLayout: boolean
   presets: DashboardPresetId[]
   onRefresh: () => void
+  onChangeRefreshInterval: (sec: DashboardRefreshInterval) => void
   onStartEditing: () => void
   onCancelEditing: () => void
   onSaveLayout: () => void
@@ -33,10 +36,12 @@ interface DashboardHeaderProps {
 export default function DashboardHeader({
   lastUpdatedAt,
   refreshing,
+  refreshIntervalSec,
   isEditing,
   savingLayout,
   presets,
   onRefresh,
+  onChangeRefreshInterval,
   onStartEditing,
   onCancelEditing,
   onSaveLayout,
@@ -91,6 +96,18 @@ export default function DashboardHeader({
             </>
           ) : (
             <>
+              <select
+                value={refreshIntervalSec}
+                onChange={(e) => onChangeRefreshInterval(Number(e.target.value) as DashboardRefreshInterval)}
+                aria-label={t('dashboard.refresh_interval_label')}
+                className="rounded-xl border border-pastel-blue/30 bg-white px-2.5 py-2 text-xs font-bold text-gray-600 shadow-sm outline-none dark:border-dream-border dark:bg-dream-surface dark:text-gray-200"
+              >
+                {DASHBOARD_REFRESH_INTERVALS.map((sec) => (
+                  <option key={sec} value={sec}>
+                    {sec === 0 ? t('dashboard.refresh_off') : t('dashboard.refresh_seconds', { sec })}
+                  </option>
+                ))}
+              </select>
               <motion.button
                 whileHover={{ scale: 1.05 }}
                 whileTap={{ scale: 0.95 }}

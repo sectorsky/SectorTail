@@ -9,11 +9,13 @@ import { useEffect, useMemo, useState } from 'react'
 import { discordCredentialsApi, schedulerApi } from '@/lib/api'
 import {
   defaultProfileConfig,
+  findTaskDefinition,
   migrateTaskArray,
   migrateTriggerConfig,
   parseCronToFields,
   serializeProfileConfig,
   serializeTaskArray,
+  visibleFieldsForParams,
   FALLBACK_TASK_META,
   FALLBACK_DISCORD_TEMPLATES,
   type DiscordCredentialSetSafe,
@@ -24,6 +26,15 @@ import {
   type SchedulerTaskItem,
   type TaskCommonMetaDefaults,
 } from '@/lib/scheduler'
+
+export type SchedulerModalTab = 'basic' | 'schedule' | 'conditions' | 'execution' | 'targets' | 'tasks'
+
+function isBlankValue(v: any): boolean {
+  if (v === null || v === undefined) return true
+  if (typeof v === 'string') return v.trim() === ''
+  if (Array.isArray(v)) return v.length === 0
+  return false
+}
 
 export interface SchedulerFormState {
   name: string
@@ -151,6 +162,7 @@ export function useSchedulerProfileForm(profile: any, serverId?: string) {
   const update = (patch: Partial<SchedulerFormState>) => setState((cur) => ({ ...cur, ...patch }))
   const updateConfig = (patch: Partial<NormalizedProfileConfig>) =>
     setState((cur) => ({ ...cur, config: { ...cur.config, ...patch } }))
+  const replaceFormState = (next: SchedulerFormState) => setState(next)
 
   const taskDefs = useMemo(() => definitions?.tasks ?? [], [definitions])
   const taskCategories = useMemo(() => definitions?.task_categories ?? [], [definitions])
@@ -188,6 +200,45 @@ export function useSchedulerProfileForm(profile: any, serverId?: string) {
 
   const presetOptions = useMemo(() => definitions?.cron_presets ?? [], [definitions])
 
+  const validateForm = (
+    t: (k: string, p?: Record<string, string | number>) => string,
+  ): { error: string | null; tab?: SchedulerModalTab } => {
+    const sched = state.config.schedule
+    if (sched.kind === 'interval') {
+      const n = Number(sched.interval_seconds)
+      if (!Number.isFinite(n) || n < 1) {
+        return { error: t('scheduler.interval_seconds_required'), tab: 'schedule' }
+      }
+    }
+    if (sched.kind === 'once' && !sched.run_at) {
+      return { error: t('scheduler.run_at_required'), tab: 'schedule' }
+    }
+    const context = serverId ? 'server' : 'global'
+    for (let i = 0; i < state.tasks.length; i++) {
+      const task = state.tasks[i]
+      if (task.enabled === false) continue
+      if (!task.task_type) {
+        return { error: t('scheduler.task_type_required', { index: i + 1 }), tab: 'tasks' }
+      }
+      const def = findTaskDefinition(taskDefs, task.task_type)
+      if (!def) {
+        return { error: t('scheduler.task_type_unknown', { index: i + 1 }), tab: 'tasks' }
+      }
+      const fields = visibleFieldsForParams(def.schema, context, task.params || {})
+      for (const field of fields) {
+        if (!field.required) continue
+        const v = field.name === 'server_id' ? task.server_id : (task.params || {})[field.name]
+        if (isBlankValue(v)) {
+          return {
+            error: t('scheduler.task_field_required', { index: i + 1, field: t(field.label_key) }),
+            tab: 'tasks',
+          }
+        }
+      }
+    }
+    return { error: null }
+  }
+
   return {
     state,
     definitions,
@@ -201,7 +252,9 @@ export function useSchedulerProfileForm(profile: any, serverId?: string) {
     discordTemplates,
     update,
     updateConfig,
+    replaceFormState,
     buildSubmitPayload,
+    validateForm,
   }
 }
 

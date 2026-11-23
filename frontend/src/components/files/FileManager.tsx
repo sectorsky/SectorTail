@@ -1,137 +1,120 @@
 'use client'
 
 /**
- * EN: Main server filesystem manager managing uploads, downloads, sorting, and directory navigation.
- * JA: アップロード、ダウンロード、並び替え、およびディレクトリ探索を管理するファイルマネージャー本体。
+ * EN: Main server filesystem manager managing navigation, search, uploads, downloads, chmod, and modals.
+ * JA: ディレクトリ移動、検索、アップロード、ダウンロード、chmod、および確認モーダルを統括するファイルマネージャー本体。
  */
 
-import { useState, useCallback } from 'react'
+import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { FileItem } from '@/types'
-import { useFileManager } from '@/hooks/useFileManager'
-import { useFileSelection } from '@/hooks/useFileSelection'
-import { useFileOperations } from '@/hooks/useFileOperations'
-import { useAppSettings } from '@/contexts/SettingsContext'
-// EN: UI display control based on granular file permissions (read / write / delete).
-// JA: 機能単位ファイル権限（read / write / delete）による UI 表示制御。
-import { useAuth } from '@/contexts/AuthContext'
-import { PERM } from '@/lib/permissions'
-import { fileApi } from '@/lib/api'
-import toast from 'react-hot-toast'
 import { AnimatePresence } from 'framer-motion'
-import { toastWarning } from '@/components/icons/yumekawaToast'
 
-import FileBreadcrumbs from './FileBreadcrumbs'
-import FileToolbar from './FileToolbar'
-import FileList from './FileList'
+import ConfirmActionModal from '@/components/ConfirmActionModal'
+import { toastWarning } from '@/components/icons/yumekawaToast'
+import { useAuth } from '@/contexts/AuthContext'
+import { useAppSettings } from '@/contexts/SettingsContext'
+import { useFileManager } from '@/hooks/useFileManager'
+import { isProtectedServerPath, useFileOperations } from '@/hooks/useFileOperations'
+import { useFileSelection } from '@/hooks/useFileSelection'
+import { PERM } from '@/lib/permissions'
+import { FileItem } from '@/types'
+
 import FileActionBar from './FileActionBar'
+import FileBreadcrumbs from './FileBreadcrumbs'
 import FileContextMenu, { ContextMenuState } from './FileContextMenu'
+import FileInputModal, { type FileInputModalConfig } from './FileInputModal'
+import FileList from './FileList'
+import FileToolbar from './FileToolbar'
 import RenameModal from './RenameModal'
-// EN: Inter-server file transfer modal triggered via context menu or batch actions.
-// JA: 右クリック・一括操作メニューから起動するサーバー間転送モーダル。
 import TransferModal from './TransferModal'
 
 interface Props {
   serverId: string
   serverName: string
-  t: (key: string) => string
+  t: (key: string, params?: Record<string, string | number>) => string
 }
 
-const EDITABLE_EXTS = new Set(['txt','json','yml','yaml','properties','cfg','conf','xml','toml','ini','md','sh','bat','log','py','js','ts'])
+const EDITABLE_EXTS = new Set(['txt', 'json', 'yml', 'yaml', 'properties', 'cfg', 'conf', 'xml', 'toml', 'ini', 'md', 'sh', 'bat', 'log', 'py', 'js', 'ts'])
 function isEditable(name: string) { return EDITABLE_EXTS.has(name.split('.').pop()?.toLowerCase() || '') }
 
 export default function FileManager({ serverId, serverName, t }: Props) {
   const router = useRouter()
   const { formatDateTZ } = useAppSettings()
-  // EN: Check server-scoped file permissions for UI controls (backend `_check_file_perm` enforces authoritatively).
-  // JA: 対象サーバー単位のファイル操作権限を判定する (最終認可はバックエンド `_check_file_perm` で実施)。
   const { hasServerPermission } = useAuth()
-  const canWrite  = hasServerPermission(PERM.FILE_WRITE, serverId)
+  const canWrite = hasServerPermission(PERM.FILE_WRITE, serverId)
   const canDelete = hasServerPermission(PERM.FILE_DELETE, serverId)
+
   const {
-    items, currentPath, loading, viewMode, setViewMode,
-    sortKey, sortDirection, handleSort, loadDir
+    items, currentPath, searchQuery, setSearchQuery, activeSearch, loading, viewMode, setViewMode,
+    sortKey, sortDirection, handleSort, loadDir, runSearch,
   } = useFileManager(serverId, t)
 
   const { selectedPaths, toggleSelection, clearSelection, selectAll } = useFileSelection(items)
 
-  const {
-    clipboard, isProcessing, handleBatchDelete, handleBatchDownload,
-    handleBatchCopy, handleBatchMove, handlePaste, handleCompress,
-    handleExtract, handleBatchExtract, handleRename, handleUpload
-  } = useFileOperations(serverId, t, () => loadDir(), clearSelection)
+  const ops = useFileOperations(serverId, t, () => {
+    if (activeSearch) void runSearch(activeSearch)
+    else void loadDir()
+  }, clearSelection)
 
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null)
   const [renameTarget, setRenameTarget] = useState<FileItem | null>(null)
-  // EN: Visibility and target paths for the inter-server transfer modal.
-  // JA: サーバー間転送モーダルの表示状態と転送対象パス一覧。
   const [transferPaths, setTransferPaths] = useState<string[] | null>(null)
+  const [inputModal, setInputModal] = useState<FileInputModalConfig | null>(null)
+
+  const openEditor = (path: string) => {
+    router.push(`/servers/${serverId}/edit?file=${encodeURIComponent(path)}`)
+  }
 
   const handleContextMenuAction = (action: string, item: FileItem) => {
-    const paths = selectedPaths.has(item.path) ? Array.from(selectedPaths) :[item.path]
+    const paths = selectedPaths.has(item.path) ? Array.from(selectedPaths) : [item.path]
 
     switch (action) {
       case 'open':
-        if (item.is_dir) loadDir(item.path)
-        else if (isEditable(item.name)) openEditor(item.path)
-        else toastWarning(t('files.not_text_file').replace('{name}', item.name))
+        if (item.is_dir) {
+          void loadDir(item.path)
+          clearSelection()
+        } else if (isEditable(item.name)) {
+          openEditor(item.path)
+        } else {
+          toastWarning(t('files.not_text_file').replace('{name}', item.name))
+        }
         break
       case 'rename':
         setRenameTarget(item)
         break
+      case 'chmod':
+        setInputModal({ mode: 'chmod', path: item.path })
+        break
       case 'copy':
-        handleBatchCopy(paths)
+        ops.handleBatchCopy(paths)
         break
       case 'move':
-        handleBatchMove(paths)
+        ops.handleBatchMove(paths)
         break
       case 'paste':
-        handlePaste(item.path)
+        void ops.handlePaste(item.path)
         break
       case 'compress':
-        handleCompress(paths, currentPath)
+        setInputModal({ mode: 'compress', paths, currentPath })
         break
       case 'extract':
-        handleExtract(item.path)
+        setInputModal({ mode: 'extract', path: item.path })
         break
       case 'download':
-        handleBatchDownload(paths)
+        void ops.handleBatchDownload(paths)
         break
       case 'delete':
-        handleBatchDelete(paths)
+        ops.handleBatchDelete(paths)
         break
-      // EN: Inter-server transfer targets either the right-clicked item or the entire multi-selection.
-      // JA: サーバー間転送の対象は右クリック項目または選択済み一括パスとする。
       case 'transfer':
         setTransferPaths(paths)
         break
     }
   }
 
-  const openEditor = (path: string) => {
-    // 新しいエディタページへ遷移
-    router.push(`/servers/${serverId}/edit?file=${encodeURIComponent(path)}`)
-  }
-
-  const handleNewFolder = async () => {
-    // EN: Require `server.file.write` permission before prompting for folder creation (fail-safe).
-    // JA: `server.file.write` 権限を持たない場合は処理を中断する (fail-safe)。
-    if (!canWrite) return
-    const name = prompt(t('files.folder_placeholder'))
-    if (!name) return
-    const path = currentPath ? `${currentPath}/${name}` : name
-    try {
-      await fileApi.mkdir(serverId, path)
-      toast.success(t('files.folder_created'))
-      loadDir()
-    } catch {
-      toast.error(t('files.folder_error'))
-    }
-  }
-
   const handleItemClick = (item: FileItem) => {
     if (item.is_dir) {
-      loadDir(item.path)
+      void loadDir(item.path)
       clearSelection()
     } else if (isEditable(item.name)) {
       openEditor(item.path)
@@ -140,28 +123,64 @@ export default function FileManager({ serverId, serverName, t }: Props) {
     }
   }
 
+  const handleInputModalSubmit = async (val: string, extra?: { format?: 'zip' | 'tar.gz' }) => {
+    if (!inputModal) return
+    if (inputModal.mode === 'new_folder') {
+      if (await ops.executeCreateFolder(inputModal.currentPath, val)) setInputModal(null)
+    } else if (inputModal.mode === 'new_file') {
+      const created = await ops.executeCreateFile(inputModal.currentPath, val)
+      if (created) {
+        setInputModal(null)
+        if (isEditable(val)) openEditor(created)
+      }
+    } else if (inputModal.mode === 'compress') {
+      if (await ops.executeCompress(inputModal.paths, inputModal.currentPath, val, extra?.format ?? 'zip')) {
+        setInputModal(null)
+      }
+    } else if (inputModal.mode === 'extract') {
+      if (await ops.executeExtract(inputModal.path, val || undefined)) setInputModal(null)
+    } else if (inputModal.mode === 'chmod') {
+      if (await ops.executeChmod(inputModal.path, val)) setInputModal(null)
+    }
+  }
+
+  const hasProtectedTarget = Boolean(ops.pendingDeletePaths && isProtectedServerPath(ops.pendingDeletePaths))
+
   return (
-    <div className="space-y-4 relative pb-24">
-      <div className="flex items-center justify-between flex-wrap gap-3">
+    <div className="relative space-y-4 pb-24">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <FileBreadcrumbs
           serverName={serverName}
           currentPath={currentPath}
-          onNavigate={(p) => { loadDir(p); clearSelection() }}
-          t={t}
+          onNavigate={(p) => { void loadDir(p); clearSelection() }}
         />
         <FileToolbar
           canWrite={canWrite}
           viewMode={viewMode}
           onViewModeChange={setViewMode}
-          onNewFolder={handleNewFolder}
-          onUpload={(files) => handleUpload(files, currentPath)}
-          onRefresh={() => loadDir()}
-          loading={loading || isProcessing}
-          clipboard={clipboard}
-          onPaste={() => handlePaste(currentPath)}
+          onNewFile={() => canWrite && setInputModal({ mode: 'new_file', currentPath })}
+          onNewFolder={() => canWrite && setInputModal({ mode: 'new_folder', currentPath })}
+          onUpload={(files) => void ops.handleUpload(files, currentPath)}
+          onRefresh={() => (activeSearch ? void runSearch(activeSearch) : void loadDir())}
+          loading={loading || ops.isProcessing}
+          clipboard={ops.clipboard}
+          onPaste={() => void ops.handlePaste(currentPath)}
+          searchQuery={searchQuery}
+          onSearchQueryChange={setSearchQuery}
+          onSearchSubmit={(q) => void runSearch(q)}
+          uploadProgress={ops.uploadProgress}
           t={t}
         />
       </div>
+
+      {activeSearch && (
+        <div className="flex items-center justify-between rounded-2xl border border-pastel-blue/30 bg-pastel-blue/10 px-4 py-2 text-xs font-bold text-gray-600 dark:border-dream-border dark:bg-dream-surface dark:text-gray-300">
+          <span>{t('files.search_results_banner', { query: activeSearch, count: items.length })}</span>
+          <button type="button" onClick={() => { setSearchQuery(''); void loadDir(currentPath) }} className="text-blue-600 hover:underline dark:text-dream-neon-blue">
+            {t('files.clear_search')}
+          </button>
+        </div>
+      )}
 
       <FileList
         items={items}
@@ -171,11 +190,11 @@ export default function FileManager({ serverId, serverName, t }: Props) {
         onSort={handleSort}
         selectedPaths={selectedPaths}
         onToggleSelect={toggleSelection}
+        onSelectAll={selectAll}
+        onClearSelection={clearSelection}
         onContextMenu={(x, y, item) => setContextMenu({ x, y, item })}
         onItemClick={handleItemClick}
-        // EN: Enable drag-and-drop upload only when `server.file.write` is granted.
-        // JA: D&D アップロードは `server.file.write` 権限保持時のみ有効化する。
-        onDrop={canWrite ? (files) => handleUpload(files, currentPath) : (() => {})}
+        onDrop={canWrite ? (files) => void ops.handleUpload(files, currentPath) : () => {}}
         formatDate={(ts) => formatDateTZ(new Date(ts * 1000).toISOString())}
         t={t}
       />
@@ -185,16 +204,12 @@ export default function FileManager({ serverId, serverName, t }: Props) {
         canDelete={canDelete}
         selectedPaths={Array.from(selectedPaths)}
         onClearSelection={clearSelection}
-        onBatchDelete={() => handleBatchDelete(Array.from(selectedPaths))}
-        onBatchDownload={() => handleBatchDownload(Array.from(selectedPaths))}
-        onBatchCopy={() => handleBatchCopy(Array.from(selectedPaths))}
-        onBatchMove={() => handleBatchMove(Array.from(selectedPaths))}
-        onBatchCompress={() => handleCompress(Array.from(selectedPaths), currentPath)}
-        // 一括解凍を FileActionBar から呼び出せるよう配線。
-        // 実際の表示可否 (areAllExtractable) は FileActionBar 内部で判定する。
-        onBatchExtract={() => handleBatchExtract(Array.from(selectedPaths))}
-        // EN: Inter-server transfer invoked from the batch selection toolbar.
-        // JA: 一括選択ツールバーからのサーバー間転送呼び出し。
+        onBatchDelete={() => ops.handleBatchDelete(Array.from(selectedPaths))}
+        onBatchDownload={() => void ops.handleBatchDownload(Array.from(selectedPaths))}
+        onBatchCopy={() => ops.handleBatchCopy(Array.from(selectedPaths))}
+        onBatchMove={() => ops.handleBatchMove(Array.from(selectedPaths))}
+        onBatchCompress={() => setInputModal({ mode: 'compress', paths: Array.from(selectedPaths), currentPath })}
+        onBatchExtract={() => void ops.handleBatchExtract(Array.from(selectedPaths))}
         onTransfer={() => setTransferPaths(Array.from(selectedPaths))}
         t={t}
       />
@@ -205,7 +220,7 @@ export default function FileManager({ serverId, serverName, t }: Props) {
         state={contextMenu}
         onClose={() => setContextMenu(null)}
         onAction={handleContextMenuAction}
-        canPaste={clipboard !== null}
+        canPaste={ops.clipboard !== null}
         t={t}
       />
 
@@ -213,14 +228,13 @@ export default function FileManager({ serverId, serverName, t }: Props) {
         {renameTarget && (
           <RenameModal
             initialName={renameTarget.name}
-            onRename={(newName) => handleRename(renameTarget.path, newName)}
+            onRename={(newName) => ops.handleRename(renameTarget.path, newName)}
             onClose={() => setRenameTarget(null)}
             t={t}
           />
         )}
       </AnimatePresence>
 
-      {/* EN: Cross-server transfer modal dialog. JA: サーバー間転送モーダルダイアログ。 */}
       <AnimatePresence>
         {transferPaths && transferPaths.length > 0 && (
           <TransferModal
@@ -228,11 +242,34 @@ export default function FileManager({ serverId, serverName, t }: Props) {
             sourceServerName={serverName}
             paths={transferPaths}
             onClose={() => setTransferPaths(null)}
-            onStarted={() => { clearSelection(); loadDir() }}
+            onStarted={() => { clearSelection(); void loadDir() }}
             t={t}
           />
         )}
       </AnimatePresence>
+
+      <FileInputModal
+        config={inputModal}
+        busy={ops.isProcessing}
+        t={t}
+        onClose={() => setInputModal(null)}
+        onSubmit={handleInputModalSubmit}
+      />
+
+      <ConfirmActionModal
+        open={Boolean(ops.pendingDeletePaths?.length)}
+        tone="danger"
+        title={t('files.confirm_delete_title', { count: ops.pendingDeletePaths?.length ?? 0 })}
+        description={
+          hasProtectedTarget
+            ? t('files.confirm_delete_protected_desc', { count: ops.pendingDeletePaths?.length ?? 0 })
+            : t('files.batch_delete_confirm', { count: ops.pendingDeletePaths?.length ?? 0 })
+        }
+        confirmLabel={t('common.delete')}
+        loading={ops.isProcessing}
+        onCancel={() => ops.setPendingDeletePaths(null)}
+        onConfirm={ops.executeConfirmDelete}
+      />
     </div>
   )
 }

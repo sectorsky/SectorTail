@@ -707,6 +707,31 @@ async def test_phase4_unsupported_archive_fails(app_ctx):
 # ──────────────────────────────────────────────
 
 
+async def _as_admin(app_ctx):
+    """
+    EN: Seed and return an admin actor override for directory import tests while restoring the default override cleanly.
+    JA: ディレクトリ取込テスト向けに管理者ユーザーを DB へ追加し、呼び出し元の依存差し替えへ備える。
+    """
+    admin = _make_user("admin-local-dir", role="admin")
+    async with app_ctx["sf"]() as db:
+        db.add(admin)
+        await db.commit()
+    return admin
+
+
+@pytest.mark.anyio
+async def test_local_directory_rejected_for_non_admin(app_ctx):
+    source = app_ctx["tmp"] / "non-admin-dir"
+    source.mkdir()
+    async with _client(app_ctx["app"]) as client:
+        resp = await client.post(
+            "/api/v1/import/local",
+            json={"import_type": "directory", "path": str(source)},
+        )
+    assert resp.status_code == 403
+    assert resp.json()["detail"]["code"] == "IMPORT_FORBIDDEN"
+
+
 @pytest.mark.anyio
 async def test_local_directory_register(app_ctx):
     source = app_ctx["tmp"] / "existing-srv"
@@ -714,19 +739,25 @@ async def test_local_directory_register(app_ctx):
     (source / "server.properties").write_bytes(_PROPS)
     (source / "server.jar").write_bytes(_JAR)
 
-    async with _client(app_ctx["app"]) as client:
-        resp = await client.post(
-            "/api/v1/import/local",
-            json={
-                "import_type": "directory",
-                "path": str(source),
-                "eula_accepted": True,
-            },
-        )
-        assert resp.status_code == 201, resp.text
-        body = resp.json()
-        assert body["task_id"]
-        session = await _wait_status(app_ctx, body["id"])
+    admin = await _as_admin(app_ctx)
+    prev = app_ctx["app"].dependency_overrides[import_local._REQUIRE_CREATE]
+    app_ctx["app"].dependency_overrides[import_local._REQUIRE_CREATE] = lambda: admin
+    try:
+        async with _client(app_ctx["app"]) as client:
+            resp = await client.post(
+                "/api/v1/import/local",
+                json={
+                    "import_type": "directory",
+                    "path": str(source),
+                    "eula_accepted": True,
+                },
+            )
+            assert resp.status_code == 201, resp.text
+            body = resp.json()
+            assert body["task_id"]
+            session = await _wait_status(app_ctx, body["id"])
+    finally:
+        app_ctx["app"].dependency_overrides[import_local._REQUIRE_CREATE] = prev
 
     assert session.status == "completed", session.error_code
     assert session.import_type == "directory"
@@ -787,16 +818,22 @@ async def test_local_running_directory_rejected(app_ctx):
         db.add(MinecraftServer(name="running-srv", directory=str(running.resolve()), status="running", port=25565))
         await db.commit()
 
-    async with _client(app_ctx["app"]) as client:
-        resp = await client.post(
-            "/api/v1/import/local",
-            json={
-                "import_type": "directory",
-                "path": str(running),
-            },
-        )
-        assert resp.status_code == 409, resp.text
-        assert resp.json()["detail"]["code"] == "IMPORT_DIR_RUNNING"
+    admin = await _as_admin(app_ctx)
+    prev = app_ctx["app"].dependency_overrides[import_local._REQUIRE_CREATE]
+    app_ctx["app"].dependency_overrides[import_local._REQUIRE_CREATE] = lambda: admin
+    try:
+        async with _client(app_ctx["app"]) as client:
+            resp = await client.post(
+                "/api/v1/import/local",
+                json={
+                    "import_type": "directory",
+                    "path": str(running),
+                },
+            )
+            assert resp.status_code == 409, resp.text
+            assert resp.json()["detail"]["code"] == "IMPORT_DIR_RUNNING"
+    finally:
+        app_ctx["app"].dependency_overrides[import_local._REQUIRE_CREATE] = prev
 
 
 @pytest.mark.anyio
@@ -810,14 +847,20 @@ async def test_local_name_in_use_rejected(app_ctx):
             )
         )
         await db.commit()
-    async with _client(app_ctx["app"]) as client:
-        resp = await client.post(
-            "/api/v1/import/local",
-            json={
-                "import_type": "directory",
-                "path": str(source),
-                "target_server_name": "dup-name",
-            },
-        )
-        assert resp.status_code == 409
-        assert resp.json()["detail"]["code"] == "IMPORT_NAME_IN_USE"
+    admin = await _as_admin(app_ctx)
+    prev = app_ctx["app"].dependency_overrides[import_local._REQUIRE_CREATE]
+    app_ctx["app"].dependency_overrides[import_local._REQUIRE_CREATE] = lambda: admin
+    try:
+        async with _client(app_ctx["app"]) as client:
+            resp = await client.post(
+                "/api/v1/import/local",
+                json={
+                    "import_type": "directory",
+                    "path": str(source),
+                    "target_server_name": "dup-name",
+                },
+            )
+            assert resp.status_code == 409
+            assert resp.json()["detail"]["code"] == "IMPORT_NAME_IN_USE"
+    finally:
+        app_ctx["app"].dependency_overrides[import_local._REQUIRE_CREATE] = prev

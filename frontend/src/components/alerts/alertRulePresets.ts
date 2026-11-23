@@ -1,0 +1,63 @@
+/**
+ * EN: Beginner preset definitions for one-click alert rule configuration.
+ * JA: ワンクリックで推奨アラート閾値を適用する初心者向けルールプリセット定義。
+ */
+
+import type { AlertRuleFormData } from './AlertRuleModal'
+
+export interface AlertRulePreset {
+  id: 'high_cpu' | 'high_memory' | 'low_tps' | 'low_disk'
+  labelKey: string
+  patch: Partial<AlertRuleFormData>
+}
+
+export const ALERT_RULE_PRESETS: AlertRulePreset[] = [
+  {
+    id: 'high_cpu',
+    labelKey: 'alerts.preset_high_cpu',
+    patch: {
+      metric: 'cpu_percent',
+      operator: 'ge',
+      threshold: 85,
+      unit: '%',
+      duration_seconds: 180,
+      severity: 'warning',
+    },
+  },
+  {
+    id: 'high_memory',
+    labelKey: 'alerts.preset_high_memory',
+    patch: {
+      metric: 'memory_mb',
+      operator: 'ge',
+      threshold: 4096,
+      unit: 'MB',
+      duration_seconds: 180,
+      severity: 'warning',
+    },
+  },
+  {
+    id: 'low_tps',
+    labelKey: 'alerts.preset_low_tps',
+    patch: {
+      metric: 'tps',
+      operator: 'lt',
+      threshold: 16,
+      unit: '',
+      duration_seconds: 120,
+      severity: 'critical',
+    },
+  },
+  {
+    id: 'low_disk',
+    labelKey: 'alerts.preset_low_disk',
+    patch: {
+      metric: 'disk_free_mb',
+      operator: 'le',
+      threshold: 2048,
+      unit: 'MB',
+      duration_seconds: 300,
+      severity: 'warning',
+    },
+  },
+]

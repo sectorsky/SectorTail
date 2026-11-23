@@ -4,11 +4,10 @@
  * EN: Personal active sessions list card allowing inspection and revocation of other logged-in devices.
  * JA: 自分自身のアクティブセッション一覧を表示し、他端末の個別失効・一括ログアウトを行えるカード。
  */
-
 import { useCallback, useEffect, useState } from 'react'
 import { Globe, MonitorSmartphone, RefreshCw, Trash2 } from 'lucide-react'
 import toast from 'react-hot-toast'
-
+import ConfirmActionModal from '@/components/ConfirmActionModal'
 import LoadingSpinner from '@/components/LoadingSpinner'
 import { useI18n } from '@/contexts/I18nContext'
 import { useAppSettings } from '@/contexts/SettingsContext'
@@ -29,6 +28,12 @@ interface SessionEntry {
   current: boolean
 }
 
+type PendingSessionConfirm = { kind: 'one'; entry: SessionEntry } | { kind: 'others' } | null
+
+/**
+ * EN: Renders signed-in device sessions for the active user with modal confirmation prior to revocation.
+ * JA: 自身の端末別ログインセッション一覧を描画し、確認モーダル後に個別または他端末の一括失効を実行。
+ */
 export default function PersonalSessionsCard() {
   const { t } = useI18n()
   const { formatDateTZ } = useAppSettings()
@@ -36,13 +41,14 @@ export default function PersonalSessionsCard() {
   const [loading, setLoading] = useState(true)
   const [busyJti, setBusyJti] = useState<string | null>(null)
   const [revokingOthers, setRevokingOthers] = useState(false)
+  const [pendingConfirm, setPendingConfirm] = useState<PendingSessionConfirm>(null)
 
   const load = useCallback(async () => {
     setLoading(true)
     try {
       const res = await securityApi.sessions()
       setSessions(Array.isArray(res.data) ? res.data : [])
-    } catch (e: any) {
+    } catch (e: unknown) {
       toast.error(extractErrorMessage(e, t('sessions.load_failed'), t))
     } finally {
       setLoading(false)
@@ -53,28 +59,31 @@ export default function PersonalSessionsCard() {
     void load()
   }, [load])
 
-  const revoke = async (entry: SessionEntry) => {
-    if (!window.confirm(t('sessions.revoke_confirm'))) return
-    setBusyJti(entry.jti)
-    try {
-      await securityApi.revokeSession(entry.jti)
-      toast.success(t('sessions.revoked'))
-      await load()
-    } catch (e: any) {
-      toast.error(extractErrorMessage(e, t('sessions.revoke_failed'), t))
-    } finally {
-      setBusyJti(null)
+  const executeConfirmed = async () => {
+    if (!pendingConfirm) return
+    if (pendingConfirm.kind === 'one') {
+      const { entry } = pendingConfirm
+      setBusyJti(entry.jti)
+      try {
+        await securityApi.revokeSession(entry.jti)
+        toast.success(t('sessions.revoked'))
+        setPendingConfirm(null)
+        await load()
+      } catch (e: unknown) {
+        toast.error(extractErrorMessage(e, t('sessions.revoke_failed'), t))
+      } finally {
+        setBusyJti(null)
+      }
+      return
     }
-  }
 
-  const revokeOthers = async () => {
-    if (!window.confirm(t('sessions.revoke_others_confirm'))) return
     setRevokingOthers(true)
     try {
       await securityApi.revokeOthers()
       toast.success(t('sessions.revoked_others'))
+      setPendingConfirm(null)
       await load()
-    } catch (e: any) {
+    } catch (e: unknown) {
       toast.error(extractErrorMessage(e, t('sessions.revoke_others_failed'), t))
     } finally {
       setRevokingOthers(false)
@@ -86,6 +95,8 @@ export default function PersonalSessionsCard() {
     if (parts.length > 0) return parts.join(' / ')
     return s.user_agent || t('common.unknown')
   }
+
+  const confirmBusy = Boolean(busyJti) || revokingOthers
 
   return (
     <div className="card-puffy p-5">
@@ -101,13 +112,14 @@ export default function PersonalSessionsCard() {
             disabled={loading}
             className="rounded-xl border border-pastel-blue/30 bg-white p-2 shadow-sm disabled:opacity-50 dark:border-dream-border dark:bg-dream-surface"
             title={t('common.refresh')}
+            aria-label={t('common.refresh')}
           >
             <RefreshCw size={14} className={`text-gray-500 dark:text-gray-300 ${loading ? 'animate-spin' : ''}`} />
           </button>
           <button
             type="button"
-            onClick={() => void revokeOthers()}
-            disabled={revokingOthers || sessions.filter((s) => !s.current).length === 0}
+            onClick={() => setPendingConfirm({ kind: 'others' })}
+            disabled={revokingOthers || sessions.filter(s => !s.current).length === 0}
             className="rounded-xl border-2 border-red-200 px-3 py-1.5 text-xs font-bold text-red-500 hover:bg-red-50 disabled:opacity-50 dark:border-red-900/40 dark:hover:bg-red-900/20"
           >
             {t('sessions.revoke_others_btn')}
@@ -123,7 +135,7 @@ export default function PersonalSessionsCard() {
         <div className="py-8 text-center text-sm text-gray-400">{t('sessions.empty')}</div>
       ) : (
         <div className="space-y-2">
-          {sessions.map((s) => (
+          {sessions.map(s => (
             <div
               key={s.jti}
               className="flex flex-wrap items-center gap-3 rounded-2xl border border-pastel-blue/20 bg-pastel-blue/10 p-3 dark:border-dream-border dark:bg-dream-surface"
@@ -148,18 +160,14 @@ export default function PersonalSessionsCard() {
                       {s.geo_region}
                     </span>
                   )}
-                  {s.last_seen_at && (
-                    <span>{t('sessions.last_seen_label')}: {formatDateTZ(s.last_seen_at)}</span>
-                  )}
-                  {s.expires_at && (
-                    <span>{t('sessions.expires_label')}: {formatDateTZ(s.expires_at)}</span>
-                  )}
+                  {s.last_seen_at && <span>{t('sessions.last_seen_label')}: {formatDateTZ(s.last_seen_at)}</span>}
+                  {s.expires_at && <span>{t('sessions.expires_label')}: {formatDateTZ(s.expires_at)}</span>}
                 </div>
               </div>
               {!s.current && (
                 <button
                   type="button"
-                  onClick={() => void revoke(s)}
+                  onClick={() => setPendingConfirm({ kind: 'one', entry: s })}
                   disabled={busyJti === s.jti}
                   className="flex flex-shrink-0 items-center gap-1 rounded-xl border border-red-200 px-3 py-1.5 text-xs font-bold text-red-500 hover:bg-red-50 disabled:opacity-50 dark:border-red-900/40 dark:hover:bg-red-900/20"
                 >
@@ -171,6 +179,25 @@ export default function PersonalSessionsCard() {
           ))}
         </div>
       )}
+
+      <ConfirmActionModal
+        open={Boolean(pendingConfirm)}
+        title={pendingConfirm?.kind === 'others' ? t('sessions.revoke_others_btn') : t('sessions.revoke_btn')}
+        description={
+          pendingConfirm?.kind === 'others'
+            ? t('sessions.revoke_others_confirm')
+            : t('sessions.revoke_confirm')
+        }
+        confirmLabel={
+          pendingConfirm?.kind === 'others' ? t('sessions.revoke_others_btn') : t('sessions.revoke_btn')
+        }
+        tone="danger"
+        loading={confirmBusy}
+        onConfirm={() => void executeConfirmed()}
+        onCancel={() => {
+          if (!confirmBusy) setPendingConfirm(null)
+        }}
+      />
     </div>
   )
 }

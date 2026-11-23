@@ -1,14 +1,16 @@
 'use client'
 
 /**
- * EN: Detailed mod information panel rendering sanitized markdown descriptions, gallery, and versions.
- * JA: サニタイズ済み Markdown 説明文、ギャラリー、およびバージョン一覧を描画する MOD 詳細ビュー。
+ * EN: Detailed mod information panel rendering sanitized markdown descriptions, rich version badges, and changelogs.
+ * JA: サニタイズ済み説明文、詳細バージョン情報バッジ、および変更履歴を描画する MOD 詳細ビュー。
  */
 
-import React from 'react'
-import { Package, Download, ExternalLink } from 'lucide-react'
+import React, { useState } from 'react'
+import { Package, Download, ExternalLink, ChevronDown, ChevronRight } from 'lucide-react'
 import { useI18n } from '@/contexts/I18nContext'
+import { useAppSettings } from '@/contexts/SettingsContext'
 import LoadingSpinner from '@/components/LoadingSpinner'
+import { langToBcp47 } from '@/lib/utils'
 import { ModDetailData, ModVersionItem } from '@/types/mods'
 
 interface ModDetailViewProps {
@@ -19,6 +21,19 @@ interface ModDetailViewProps {
   onInstallClick: (v: ModVersionItem) => void
 }
 
+function formatBytes(bytes?: number): string {
+  if (!bytes || bytes <= 0) return ''
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`
+}
+
+function resolveReleaseKind(v: ModVersionItem): 'release' | 'beta' | 'alpha' | null {
+  if (v.version_type === 'release' || v.release_type === 1) return 'release'
+  if (v.version_type === 'beta' || v.release_type === 2) return 'beta'
+  if (v.version_type === 'alpha' || v.release_type === 3) return 'alpha'
+  return null
+}
+
 export default function ModDetailView({
   selectedModId,
   detailsLoading,
@@ -26,7 +41,23 @@ export default function ModDetailView({
   sanitizedHtml,
   onInstallClick,
 }: ModDetailViewProps) {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
+  const { timezone } = useAppSettings()
+  const locale = langToBcp47(lang)
+  const [expandedLogIds, setExpandedLogIds] = useState<Record<string, boolean>>({})
+
+  const formatPublishedDate = (iso: string) => {
+    try {
+      return new Intl.DateTimeFormat(locale, {
+        timeZone: timezone,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).format(new Date(iso))
+    } catch {
+      return iso
+    }
+  }
 
   const renderVersionAction = (v: ModVersionItem) => {
     const primaryFile = v.files?.find((f) => f.primary) || v.files?.[0]
@@ -62,7 +93,6 @@ export default function ModDetailView({
         </a>
       )
     }
-
     return null
   }
 
@@ -101,7 +131,6 @@ export default function ModDetailView({
             </div>
           </div>
 
-          {/* 安全にサニタイズされた HTML / マークダウン説明文 */}
           <div
             className="prose dark:prose-invert max-w-none text-xs sm:text-sm bg-white dark:bg-dream-surface p-3.5 sm:p-4 rounded-2xl border border-pastel-blue/20 dark:border-dream-border max-h-56 md:max-h-64 overflow-y-auto flex-shrink-0"
             dangerouslySetInnerHTML={{ __html: sanitizedHtml }}
@@ -111,22 +140,71 @@ export default function ModDetailView({
             {t('api.mods.compatible_versions')}
           </h3>
           <div className="space-y-2 flex-1 overflow-y-auto min-h-0">
-            {modDetails.versions.map((v) => (
-              <div
-                key={v.id}
-                className="p-2.5 sm:p-3 bg-white dark:bg-dream-surface rounded-2xl border border-pastel-blue/20 dark:border-dream-border flex justify-between items-center"
-              >
-                <div className="min-w-0 flex-1">
-                  <p className="font-bold text-xs sm:text-sm text-gray-800 dark:text-gray-200 truncate">{v.name}</p>
-                  {v.date_published && (
-                    <p className="text-[11px] text-gray-500 dark:text-gray-400">
-                      {new Date(v.date_published).toLocaleDateString()}
-                    </p>
+            {modDetails.versions.map((v) => {
+              const kind = resolveReleaseKind(v)
+              const primaryFile = v.files?.find((f) => f.primary) || v.files?.[0]
+              const sizeStr = formatBytes(primaryFile?.size ?? v.file_length)
+              const dlCount = v.downloads ?? v.download_count
+              const isExpanded = Boolean(expandedLogIds[v.id])
+              const badgeTone =
+                kind === 'release'
+                  ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300'
+                  : kind === 'beta'
+                    ? 'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300'
+                    : 'bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300'
+              return (
+                <div
+                  key={v.id}
+                  className="p-2.5 sm:p-3 bg-white dark:bg-dream-surface rounded-2xl border border-pastel-blue/20 dark:border-dream-border space-y-1.5"
+                >
+                  <div className="flex justify-between items-start gap-2">
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <p className="font-bold text-xs sm:text-sm text-gray-800 dark:text-gray-200 truncate">{v.name}</p>
+                        {kind && (
+                          <span className={`rounded-full px-2 py-0.5 text-[10px] font-black uppercase ${badgeTone}`}>
+                            {kind}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-gray-500 dark:text-gray-400">
+                        {v.date_published && <span>{formatPublishedDate(v.date_published)}</span>}
+                        {sizeStr && <span>• {sizeStr}</span>}
+                        {dlCount != null && <span>• {dlCount.toLocaleString()} DL</span>}
+                        {v.loaders?.slice(0, 3).map((ldr) => (
+                          <span key={ldr} className="rounded-lg bg-pastel-blue/15 px-1.5 py-0.5 text-[10px] font-bold text-gray-600 dark:bg-dream-bg dark:text-gray-300">
+                            {ldr}
+                          </span>
+                        ))}
+                        {v.game_versions?.slice(0, 3).map((gv) => (
+                          <span key={gv} className="rounded-lg bg-pastel-pink/15 px-1.5 py-0.5 text-[10px] font-bold text-gray-600 dark:bg-dream-bg dark:text-gray-300">
+                            {gv}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                    {renderVersionAction(v)}
+                  </div>
+                  {v.changelog && (
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() => setExpandedLogIds((cur) => ({ ...cur, [v.id]: !cur[v.id] }))}
+                        className="inline-flex items-center gap-1 text-[11px] font-bold text-pastel-blue hover:underline dark:text-dream-neon-blue"
+                      >
+                        {isExpanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                        <span>{t('api.mods.version_changelog')}</span>
+                      </button>
+                      {isExpanded && (
+                        <pre className="mt-1 max-h-32 overflow-y-auto whitespace-pre-wrap rounded-xl bg-pastel-blue/5 p-2 text-[11px] text-gray-600 dark:bg-dream-bg dark:text-gray-300">
+                          {v.changelog}
+                        </pre>
+                      )}
+                    </div>
                   )}
                 </div>
-                {renderVersionAction(v)}
-              </div>
-            ))}
+              )
+            })}
             {modDetails.versions.length === 0 && (
               <div className="text-xs sm:text-sm text-gray-500 dark:text-gray-400 py-4 text-center">
                 {t('api.mods.no_compatible_versions')}

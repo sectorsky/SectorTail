@@ -62,6 +62,11 @@ interface Props {
    * JA: 省スペース配置用の縮小表示モード。
    */
   compact?: boolean
+  /**
+   * EN: Disable timezone picker trigger when read-only.
+   * JA: 閲覧専用権限などの場合にタイムゾーン選択ボタンを無効化する。
+   */
+  disabled?: boolean
 }
 
 // EN: Module-scoped cache to avoid redundant network requests.
@@ -76,6 +81,7 @@ export default function TimezonePicker({
   showFollowsGlobalHint = true,
   className = '',
   compact = false,
+  disabled = false,
 }: Props) {
   const { t } = useI18n()
   const { timezone: globalTz } = useAppSettings()
@@ -123,9 +129,10 @@ export default function TimezonePicker({
       )}
       <button
         type="button"
-        onClick={() => setOpen(true)}
+        disabled={disabled}
+        onClick={() => !disabled && setOpen(true)}
         className={[
-          'group flex w-full items-center gap-3 rounded-2xl border-2 border-pastel-blue/40 bg-white text-left transition hover:border-pastel-blue dark:border-dream-border dark:bg-dream-surface',
+          'group flex w-full items-center gap-3 rounded-2xl border-2 border-pastel-blue/40 bg-white text-left transition hover:border-pastel-blue disabled:cursor-not-allowed disabled:opacity-50 dark:border-dream-border dark:bg-dream-surface',
           compact ? 'px-3 py-2' : 'px-4 py-2.5',
         ].join(' ')}
       >
@@ -164,7 +171,7 @@ export default function TimezonePicker({
       )}
       {showFollowsGlobalHint && !value && (
         <p className="mt-1 text-xs text-gray-400">
-          {t('scheduler.timezone_inherit_hint', { tz: globalTz || 'Asia/Tokyo' })}
+          {t('scheduler.timezone_inherit_hint', { tz: globalTz || 'UTC' })}
         </p>
       )}
 

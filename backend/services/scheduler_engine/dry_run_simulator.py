@@ -706,8 +706,11 @@ async def simulate_profile_dry_run(
     JA: トリガー評価および仮想タスク状態連鎖を含むスケジューラプロファイルの完全インメモリシミュレーションを実行する。
     """
     from services.minecraft import MinecraftManager
+    from services.scheduler_engine.tz_utils import get_app_timezone
 
     normalized = normalize_profile_config(profile.trigger_type, profile.trigger_config, profile.server_id)
+    if not (normalized.schedule.timezone or "").strip():
+        normalized.schedule.timezone = await get_app_timezone(db)
     effective_now = (
         request.simulated_now.replace(tzinfo=timezone.utc)
         if request.simulated_now and request.simulated_now.tzinfo is None

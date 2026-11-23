@@ -1,10 +1,9 @@
-'use client';
+'use client'
 
 /**
- * EN: Root home page redirecting authenticated users to servers and unauthenticated visitors to login.
- * JA: 認証済みユーザーをサーバー一覧へ、未認証ユーザーをログイン画面へ誘導するルートホームページ。
+ * EN: Root home page redirecting authenticated users to their destination and rendering login controls.
+ * JA: 認証済みユーザーを遷移先へ誘導し、未認証ユーザーにログインフォームを表示するルートページ。
  */
-
 import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { motion } from 'framer-motion'
@@ -16,17 +15,26 @@ import toast from 'react-hot-toast'
 import MfaStepForm from '@/components/auth/MfaStepForm'
 import RecoveryCodesModal from '@/components/security/RecoveryCodesModal'
 import LanguageSelector from '@/components/LanguageSelector'
-import { DoorOpen, Info } from 'lucide-react'
+import { DoorOpen, Eye, EyeOff, Info } from 'lucide-react'
 import AboutAppModal from '@/components/about/AboutAppModal'
 import ThemeToggle from '@/components/ThemeToggle'
 import { appInfo, resolveLocalizedText } from '@/lib/appInfo'
+
+/**
+ * EN: Read `?next=` parameter and restrict redirect targets strictly to internal relative paths.
+ * JA: `?next=` クエリを安全に読み取り、オープンリダイレクトを防ぐ内部相対パスのみを許可。
+ */
+function getSafeNextUrl(): string {
+  if (typeof window === 'undefined') return '/dashboard'
+  const raw = new URLSearchParams(window.location.search).get('next') || ''
+  if (raw.startsWith('/') && !raw.startsWith('//') && raw !== '/') return raw
+  return '/dashboard'
+}
 
 export default function LoginPage() {
   const { login, loginWithMfa, user, isLoading } = useAuth()
   const { t, lang, applyLang, availableLanguages } = useI18n()
   const router = useRouter()
-  // EN: Stabilize router reference with useRef to prevent redundant re-renders.
-  // JA: レンダリングごとの再生成による不要な副作用を防ぐため router を ref で安定化。
   const routerRef = useRef(router)
   useEffect(() => { routerRef.current = router }, [router])
   useEffect(() => {
@@ -37,6 +45,7 @@ export default function LoginPage() {
 
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [mounted, setMounted] = useState(false)
   const [mfaToken, setMfaToken] = useState<string | null>(null)
@@ -48,14 +57,15 @@ export default function LoginPage() {
   const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null)
   const [aboutOpen, setAboutOpen] = useState(false)
 
-  useEffect(() => { setMounted(true) }, [])
+  useEffect(() => {
+    const timer = window.setTimeout(() => setMounted(true), 0)
+    return () => window.clearTimeout(timer)
+  }, [])
 
-  // EN: Monitor auth state changes and redirect authenticated users to the dashboard.
-  // JA: 認証状態の変化を監視し、ログイン済みユーザーをダッシュボードへ遷移。
   useEffect(() => {
     if (!mounted) return
     if (!isLoading && user) {
-      window.location.replace('/dashboard')
+      window.location.replace(getSafeNextUrl())
     }
   }, [mounted, user, isLoading])
 
@@ -65,10 +75,8 @@ export default function LoginPage() {
     try {
       await login(username, password)
       toast.success(t('login.success'))
-      window.location.replace('/dashboard')
+      window.location.replace(getSafeNextUrl())
     } catch (e: any) {
-      // EN: Handle MFA challenges (verification required, initial bootstrap, or optional prompt).
-      // JA: MFAチャレンジの処理（コード検証、初期セットアップ、または任意設定の案内）。
       if (e?.code === 'MFA_REQUIRED' || e?.code === 'MFA_SETUP_REQUIRED' || e?.code === 'MFA_SUGGESTED') {
         setMfaToken(e.mfaToken)
         setMfaSuggested(e.code === 'MFA_SUGGESTED')
@@ -78,7 +86,7 @@ export default function LoginPage() {
           try {
             const res = await authApi.mfaBootstrap(e.mfaToken)
             setMfaSetup(res.data)
-          } catch (be: any) {
+          } catch (be: unknown) {
             toast.error(extractErrorMessage(be, t('mfa.setup_load_error'), t))
             setMfaToken(null)
             setMfaSuggested(false)
@@ -90,22 +98,17 @@ export default function LoginPage() {
         setSubmitting(false)
         return
       }
-      // EN: Detect network connectivity failure and present actionable network error feedback.
-      // JA: ネットワーク障害を検知し、状況に応じた接続エラーメッセージを表示。
       const isNetworkError =
         e?.code === 'ERR_NETWORK' ||
         e?.message === 'Network Error' ||
         e?.name === 'TypeError' ||
         (!e?.response && Boolean(e?.request))
-      const fallbackMsg = isNetworkError ? t('login.network_error') : t('login.error')
-      toast.error(extractErrorMessage(e, fallbackMsg, t))
+      toast.error(extractErrorMessage(e, isNetworkError ? t('login.network_error') : t('login.error'), t))
     } finally {
       setSubmitting(false)
     }
   }
 
-  // EN: Submit secondary MFA verification code and proceed to dashboard upon success.
-  // JA: MFA確認コードを送信し、検証成功時にダッシュボードへ遷移。
   const handleMfaSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!mfaToken) return
@@ -120,16 +123,14 @@ export default function LoginPage() {
         setRecoveryCodes(res.recovery_codes)
         return
       }
-      window.location.replace('/dashboard')
-    } catch (err: any) {
+      window.location.replace(getSafeNextUrl())
+    } catch (err: unknown) {
       toast.error(extractErrorMessage(err, t('mfa.invalid_code'), t))
     } finally {
       setSubmitting(false)
     }
   }
 
-  // EN: Skip optional MFA enrollment and finalize user session.
-  // JA: 任意のMFA登録案内をスキップしてログインセッションを確立。
   const handleMfaSkip = async () => {
     if (!mfaToken || submitting) return
     setSubmitting(true)
@@ -140,8 +141,8 @@ export default function LoginPage() {
       const res = await authApi.mfaSkip(mfaToken)
       setAuthCookie(res.data.access_token)
       toast.success(t('login.success'))
-      window.location.replace('/dashboard')
-    } catch (err: any) {
+      window.location.replace(getSafeNextUrl())
+    } catch (err: unknown) {
       toast.error(extractErrorMessage(err, t('login.error'), t))
       setSubmitting(false)
     }
@@ -155,10 +156,6 @@ export default function LoginPage() {
           <LanguageSelector />
         </div>
         <div className="text-center">
-          {/*
-            EN: Application logo container styled with puffy card visuals for light and dark themes.
-            JA: ライト・ダーク両テーマに適応するパフィカード視覚表現のアニメーションロゴコンテナ。
-          */}
           <div className="card-puffy p-4 rounded-3xl animate-bounce inline-block mb-4">
             <img src="/images/logo.svg" alt={t('common.logo_alt')} className="w-16 h-16 pointer-events-none drop-shadow-md object-contain" />
           </div>
@@ -179,10 +176,6 @@ export default function LoginPage() {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-light dark:bg-gradient-dark relative overflow-hidden">
-      {/*
-        EN: Language selector and theme toggle located in the top-right corner.
-        JA: 画面右上に配置された言語セレクターおよびテーマ切り替えボタン。
-      */}
       <div className="absolute right-4 top-4 z-20 flex items-center gap-2">
         <ThemeToggle />
         <LanguageSelector />
@@ -196,14 +189,12 @@ export default function LoginPage() {
         transition={{ duration: 0.4, ease: 'easeOut' }}
         className="relative z-10 w-full max-w-md mx-4"
       >
-        <div className="card-puffy p-10">
+        <div className="card-puffy p-8 sm:p-10">
           <div className="text-center mb-8">
             <div className="w-20 h-20 mx-auto mb-4">
               <img src={appInfo.logo} alt={t('common.logo_alt')} className="h-full w-full object-contain" />
             </div>
-            <h1 className="text-3xl font-black text-gray-800 dark:text-white">
-              {appInfo.name}
-            </h1>
+            <h1 className="text-3xl font-black text-gray-800 dark:text-white">{appInfo.name}</h1>
             <p className="text-gray-500 dark:text-gray-400 text-sm mt-1">
               {resolveLocalizedText(appInfo.tagline, lang)}
             </p>
@@ -231,79 +222,74 @@ export default function LoginPage() {
               }}
             />
           ) : (
-          <form onSubmit={handleSubmit} className="space-y-5">
-            <div>
-              <label className="block text-sm font-bold text-gray-600 dark:text-gray-300 mb-2">
-                {t('login.username')}
-              </label>
-              <input
-                type="text"
-                value={username}
-                onChange={e => setUsername(e.target.value)}
-                placeholder={t('login.username_placeholder')}
-                required
-                autoComplete="username"
-                className="w-full px-4 py-3 rounded-2xl border-2 border-pastel-blue/50 bg-white/80 text-gray-800 dark:bg-dream-surface dark:border-dream-border dark:text-white focus:outline-none focus:border-pastel-blue dark:focus:border-dream-neon-blue font-semibold transition-colors"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-bold text-gray-600 dark:text-gray-300 mb-2">
-                {t('login.password')}
-              </label>
-              <input
-                type="password"
-                value={password}
-                onChange={e => setPassword(e.target.value)}
-                placeholder="••••••••"
-                required
-                autoComplete="current-password"
-                className="w-full px-4 py-3 rounded-2xl border-2 border-pastel-blue/50 bg-white/80 text-gray-800 dark:bg-dream-surface dark:border-dream-border dark:text-white focus:outline-none focus:border-pastel-blue dark:focus:border-dream-neon-blue font-semibold transition-colors"
-              />
-            </div>
+            <form onSubmit={handleSubmit} className="space-y-5">
+              <div>
+                <label className="block text-sm font-bold text-gray-600 dark:text-gray-300 mb-2">
+                  {t('login.username')}
+                </label>
+                <input
+                  type="text"
+                  value={username}
+                  onChange={e => setUsername(e.target.value)}
+                  placeholder={t('login.username_placeholder')}
+                  required
+                  autoComplete="username"
+                  className="w-full px-4 py-3 rounded-2xl border-2 border-pastel-blue/50 bg-white/80 text-gray-800 dark:bg-dream-surface dark:border-dream-border dark:text-white focus:outline-none focus:border-pastel-blue dark:focus:border-dream-neon-blue font-semibold transition-colors"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-bold text-gray-600 dark:text-gray-300 mb-2">
+                  {t('login.password')}
+                </label>
+                <div className="relative">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    value={password}
+                    onChange={e => setPassword(e.target.value)}
+                    placeholder="••••••••"
+                    required
+                    autoComplete="current-password"
+                    className="w-full pl-4 pr-11 py-3 rounded-2xl border-2 border-pastel-blue/50 bg-white/80 text-gray-800 dark:bg-dream-surface dark:border-dream-border dark:text-white focus:outline-none focus:border-pastel-blue dark:focus:border-dream-neon-blue font-semibold transition-colors"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(p => !p)}
+                    aria-label={showPassword ? t('login.hide_password') : t('login.show_password')}
+                    title={showPassword ? t('login.hide_password') : t('login.show_password')}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 rounded-xl text-gray-400 hover:text-gray-700 dark:hover:text-white transition-colors"
+                  >
+                    {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                  </button>
+                </div>
+              </div>
 
-            <motion.button
-              type="submit"
-              disabled={submitting}
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.98 }}
-              className="w-full btn-puffy py-4 text-lg text-gray-700 font-black rounded-2xl disabled:opacity-70 disabled:cursor-not-allowed"
-            >
-              {submitting
-                ? t('login.submitting')
-                : (
-                  <span className="inline-flex items-center justify-center gap-2">
-                    <DoorOpen size={20} strokeWidth={2.5} />
-                    {t('login.submit_btn')}
-                  </span>
+              <motion.button
+                type="submit"
+                disabled={submitting}
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.98 }}
+                className="w-full btn-puffy py-4 text-lg text-gray-700 font-black rounded-2xl disabled:opacity-70 disabled:cursor-not-allowed"
+              >
+                {submitting ? t('login.submitting') : (
+                  <span className="inline-flex items-center justify-center gap-2"><DoorOpen size={20} strokeWidth={2.5} />{t('login.submit_btn')}</span>
                 )}
-            </motion.button>
-          </form>
+              </motion.button>
+            </form>
           )}
 
           <div className="mt-6 pt-4 border-t border-pastel-blue/20 dark:border-dream-border text-center">
-            <button
-              type="button"
-              onClick={() => setAboutOpen(true)}
-              className="inline-flex items-center gap-1.5 text-sm font-bold text-gray-500 dark:text-gray-400 hover:text-blue-500 dark:hover:text-dream-neon-blue transition-colors"
-            >
-              <Info size={14} />
-              {t('about.link')}
+            <button type="button" onClick={() => setAboutOpen(true)} className="inline-flex items-center gap-1.5 text-sm font-bold text-gray-500 dark:text-gray-400 hover:text-blue-500 dark:hover:text-dream-neon-blue transition-colors">
+              <Info size={14} /> {t('about.link')}
             </button>
           </div>
         </div>
       </motion.div>
       <AboutAppModal open={aboutOpen} onClose={() => setAboutOpen(false)} />
-
-      {/* EN: One-time backup recovery codes modal shown after mandatory login-time MFA enrollment.
-          JA: ログイン時初回 MFA 登録完了直後に一度だけ表示されるバックアップリカバリーコードモーダル。 */}
       <RecoveryCodesModal
         open={Boolean(recoveryCodes)}
         codes={recoveryCodes || []}
         confirmLabel={t('mfa.recovery_continue_dashboard')}
-        onClose={() => {
-          setRecoveryCodes(null)
-          window.location.replace('/dashboard')
-        }}
+        onClose={() => { setRecoveryCodes(null); window.location.replace(getSafeNextUrl()) }}
       />
     </div>
   )

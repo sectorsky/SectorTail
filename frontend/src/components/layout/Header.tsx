@@ -4,7 +4,7 @@
  * EN: Sticky top navigation header providing page titles, notifications, and user settings.
  * JA: ページタイトル、通知センター、およびユーザー設定を提供する固定トップヘッダー。
  */
-import { Moon, Sun, Bell, UserCog } from 'lucide-react'
+import { Moon, Sun, Bell, UserCog, Search } from 'lucide-react'
 import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { NotificationCenter, useNotificationPoller } from '@/components/NotificationCenter'
@@ -27,36 +27,48 @@ interface HeaderProps {
    * JA: 親レイアウトからユーザー設定モーダルを開くための任意コールバック。
    */
   onOpenSettings?: () => void
+  /**
+   * EN: Optional callback to open the Cmd+K / Ctrl+K command palette.
+   * JA: Cmd+K / Ctrl+K コマンドパレットを開くための任意コールバック。
+   */
+  onOpenCommandPalette?: () => void
 }
 
-export default function Header({ title, onOpenSettings }: HeaderProps) {
+export default function Header({ title, onOpenSettings, onOpenCommandPalette }: HeaderProps) {
   const { t } = useI18n()
-  const[dark,        setDark]        = useState(false)
-  const [mounted,     setMounted]     = useState(false)
-  const [taskOpen,    setTaskOpen]    = useState(false)
+  const [dark, setDark] = useState(false)
+  const [mounted, setMounted] = useState(false)
+  const [taskOpen, setTaskOpen] = useState(false)
   // EN: Open state of the current user settings modal.
   // JA: ユーザー自身の設定・パスワード変更モーダルの開閉状態。
   const [settingsOpen, setSettingsOpen] = useState(false)
 
-  const { notifications, runningCount } = useNotificationPoller()
+  const { notifications, runningCount, unreadCount } = useNotificationPoller()
+  const attentionCount = runningCount > 0 ? runningCount : unreadCount
 
   useEffect(() => {
-    setMounted(true)
-    const saved = localStorage.getItem('theme')
-    if (saved === 'dark') {
-      document.documentElement.classList.add('dark')
-      setDark(true)
-    } else if (saved === 'light') {
-      document.documentElement.classList.remove('dark')
-      setDark(false)
-    } else {
+    const initTimer = window.setTimeout(() => {
+      setMounted(true)
+      const saved = localStorage.getItem('theme')
       const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches
-      if (prefersDark) {
-        document.documentElement.classList.add('dark')
-        setDark(true)
+      const nextDark = saved === 'dark' || (!saved && prefersDark)
+      document.documentElement.classList.toggle('dark', nextDark)
+      setDark(nextDark)
+    }, 0)
+
+    const handleThemeChange = (e: Event) => {
+      const detail = (e as CustomEvent<{ dark: boolean }>).detail
+      if (detail && typeof detail.dark === 'boolean') {
+        document.documentElement.classList.toggle('dark', detail.dark)
+        setDark(detail.dark)
       }
     }
-  },[])
+    window.addEventListener('theme-change', handleThemeChange)
+    return () => {
+      window.clearTimeout(initTimer)
+      window.removeEventListener('theme-change', handleThemeChange)
+    }
+  }, [])
 
   const toggleTheme = () => {
     const next = !dark
@@ -73,7 +85,22 @@ export default function Header({ title, onOpenSettings }: HeaderProps) {
           {title !== undefined && title !== '' ? title : title === undefined ? appInfo.name : ''}
         </h1>
 
-        <div className="flex items-center gap-1 flex-shrink-0">
+        <div className="flex items-center gap-1.5 flex-shrink-0">
+          {onOpenCommandPalette && (
+            <button
+              type="button"
+              onClick={onOpenCommandPalette}
+              aria-label={t('command_palette.trigger')}
+              title={t('command_palette.trigger')}
+              className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-pastel-blue/15 hover:bg-pastel-blue/30 dark:bg-dream-surface dark:hover:bg-dream-border/40 border border-pastel-blue/30 dark:border-dream-border text-xs font-bold text-gray-600 dark:text-gray-200 transition-colors"
+            >
+              <Search size={15} className="text-gray-500 dark:text-gray-300" />
+              <span className="hidden md:inline">{t('command_palette.trigger')}</span>
+              <kbd className="hidden sm:inline-block px-1.5 py-0.5 rounded-md text-[10px] font-black bg-white/80 dark:bg-dream-bg text-gray-500 dark:text-gray-300 border border-pastel-blue/20 dark:border-dream-border">
+                Ctrl K
+              </kbd>
+            </button>
+          )}
           {mounted && (
             <div className="relative">
               <motion.button
@@ -83,7 +110,7 @@ export default function Header({ title, onOpenSettings }: HeaderProps) {
                 className={[
                   'relative flex items-center gap-1.5 px-3 py-2 rounded-xl',
                   'font-bold text-xs transition-colors',
-                  runningCount > 0
+                  attentionCount > 0
                     ? 'bg-gradient-to-r from-pastel-blue/80 to-pastel-pink/80 text-gray-700 shadow-btn'
                     : 'hover:bg-pastel-blue/20 dark:hover:bg-dream-surface text-gray-500 dark:text-gray-300',
                 ].join(' ')}
@@ -92,19 +119,19 @@ export default function Header({ title, onOpenSettings }: HeaderProps) {
               >
                 <Bell
                   size={16}
-                  className={runningCount > 0 ? 'animate-pulse text-blue-600' : ''}
+                  className={runningCount > 0 ? 'animate-pulse text-blue-600' : unreadCount > 0 ? 'text-pink-500' : ''}
                 />
                 <AnimatePresence>
-                  {runningCount > 0 && (
+                  {attentionCount > 0 && (
                     <motion.span
-                      key={runningCount}
+                      key={attentionCount}
                       initial={{ scale: 0.5, opacity: 0 }}
                       animate={{ scale: 1, opacity: 1 }}
                       exit={{ scale: 0.5, opacity: 0 }}
                       transition={{ type: 'spring', damping: 15, stiffness: 400 }}
                       className="min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-black bg-gradient-to-br from-pastel-blue to-pastel-pink text-gray-700 flex items-center justify-center shadow-btn"
                     >
-                      {runningCount > 9 ? '9+' : runningCount}
+                      {attentionCount > 9 ? '9+' : attentionCount}
                     </motion.span>
                   )}
                 </AnimatePresence>

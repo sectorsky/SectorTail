@@ -127,14 +127,43 @@ async def available_channels() -> Dict[str, bool]:
     return channels
 
 
-async def _load_templates() -> Dict[str, str]:
+async def _resolve_lang() -> str:
     """
-    EN: Load alert notification templates matching configured application language.
-    JA: アプリケーション言語設定に対応するアラート通知テンプレートを読み込む。
+    EN: Resolve normalized alert notification language preference from application settings.
+    JA: アプリケーション設定からアラート通知に用いる正規化済み言語コードを解決する。
     """
     lang = (await _get_setting("language", "ja_JP")) or "ja_JP"
     if lang not in _FALLBACK_TEMPLATES:
-        lang = "en_US" if lang.startswith("en") else "ja_JP"
+        return "en_US" if lang.startswith("en") else "ja_JP"
+    return lang
+
+
+def localize_alert_fields(lang: str, severity: str, metric: str, operator: str) -> Dict[str, str]:
+    """
+    EN: Translate alert severity, metric name, and operator tokens into human-readable localized strings.
+    JA: アラートの重大度・指標名・演算子識別子をユーザー言語の可読表現へローカライズする。
+    """
+    from services.i18n_helper import translate
+
+    sev_key = f"alerts.severity_{(severity or '').lower()}"
+    met_key = f"alerts.metric_{metric}"
+    op_key = f"alerts.op_{operator}"
+    sev = translate(sev_key, lang)
+    met = translate(met_key, lang)
+    op = translate(op_key, lang)
+    return {
+        "severity": sev if sev != sev_key else str(severity or "").upper(),
+        "metric": met if met != met_key else str(metric or ""),
+        "operator": op if op != op_key else str(operator or ""),
+    }
+
+
+async def _load_templates_with_lang() -> tuple[Dict[str, str], str]:
+    """
+    EN: Load alert notification templates together with the resolved language code.
+    JA: アプリケーション言語設定に対応するアラート通知テンプレートと解決済み言語コードを返す。
+    """
+    lang = await _resolve_lang()
     templates = dict(_FALLBACK_TEMPLATES.get(lang, _FALLBACK_TEMPLATES["ja_JP"]))
     try:
         from pathlib import Path
@@ -148,6 +177,15 @@ async def _load_templates() -> Dict[str, str]:
                 templates[key] = value
     except Exception:  # noqa: BLE001
         pass
+    return templates, lang
+
+
+async def _load_templates() -> Dict[str, str]:
+    """
+    EN: Load alert notification templates matching configured application language.
+    JA: アプリケーション言語設定に対応するアラート通知テンプレートを読み込む。
+    """
+    templates, _ = await _load_templates_with_lang()
     return templates
 
 
@@ -180,11 +218,13 @@ async def build_notification_text(
     EN: Generate alert fire or resolution notification title and body from localized templates.
     JA: ローカライズテンプレートから発火または復旧通知のタイトルおよび本文を生成する。
     """
-    templates = await _load_templates()
+    templates, lang = await _load_templates_with_lang()
+    loc = localize_alert_fields(lang, severity, metric, operator)
+    operator = loc["operator"]
     params = {
-        "severity": severity.upper(),
+        "severity": loc["severity"],
         "server": server_name,
-        "metric": metric,
+        "metric": loc["metric"],
         "value": value if value is not None else "-",
         "unit": unit or "",
         "operator": operator,
@@ -204,15 +244,32 @@ async def build_notification_text(
     return {"title": title, "body": body}
 
 
-async def _send_web(channel: str, title: str, body: str, server_id: Optional[str]) -> str:
+async def _send_web(
+    channel: str,
+    title: str,
+    body: str,
+    server_id: Optional[str],
+    *,
+    incident_id: Optional[str] = None,
+    severity: str = "",
+    kind: str = "",
+) -> str:
     """
-    EN: Persist notification record into Web notification center.
-    JA: Web 通知センターへ通知レコードを永続化する。
+    EN: Persist notification record into Web notification center with incident and severity metadata.
+    JA: インシデント ID および重要度メタデータを添えて Web 通知センターへ通知レコードを永続化する。
     """
     try:
         from database import AsyncSessionLocal
 
         from services.notification_service import NotificationService
+
+        detail_obj: Dict[str, Any] = {"channel": channel}
+        if incident_id:
+            detail_obj["incident_id"] = incident_id
+        if severity:
+            detail_obj["severity"] = severity
+        if kind:
+            detail_obj["kind"] = kind
 
         async with AsyncSessionLocal() as session:
             notif = await NotificationService.create(
@@ -220,7 +277,7 @@ async def _send_web(channel: str, title: str, body: str, server_id: Optional[str
                 type="alert",
                 title=title,
                 message=body,
-                detail=json.dumps({"channel": channel}, ensure_ascii=False),
+                detail=json.dumps(detail_obj, ensure_ascii=False),
                 server_id=server_id,
             )
             await NotificationService.update(session, notif.id, status="success", progress=100)
@@ -394,6 +451,7 @@ async def deliver(
     fired_at: str,
     resolved_at: str = "",
     link: str = "",
+    incident_id: Optional[str] = None,
 ) -> Dict[str, str]:
     """
     EN: Dispatch alert notification across all specified channels with isolated error handling.
@@ -419,6 +477,7 @@ async def deliver(
         "severity": severity,
         "server_id": server_id,
         "server_name": server_name,
+        "incident_id": incident_id,
         "metric": metric,
         "value": value,
         "unit": unit,
@@ -433,9 +492,20 @@ async def deliver(
     results: Dict[str, str] = {}
     tasks = []
     names = []
+    web_kind = "alert_fired" if kind == "fire" else ("alert_resolved" if kind == "resolve" else kind)
     for ch in channels:
         if ch == CHANNEL_WEB:
-            tasks.append(_send_web(ch, title, body, server_id))
+            tasks.append(
+                _send_web(
+                    ch,
+                    title,
+                    body,
+                    server_id,
+                    incident_id=incident_id,
+                    severity=severity,
+                    kind=web_kind,
+                )
+            )
         elif ch == CHANNEL_DISCORD:
             tasks.append(_send_discord(title, body, server_id))
         elif ch == CHANNEL_EMAIL:

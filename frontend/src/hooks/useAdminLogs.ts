@@ -5,7 +5,7 @@
  * JA: システムログの一覧取得、カテゴリ絞り込み、通常/ZIP アーカイブ末尾プレビュー、ダウンロード、および設定管理を担うカスタムフック。
  */
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import toast from 'react-hot-toast'
 
 import {
@@ -16,8 +16,23 @@ import {
   type AdminLogTailResponse,
 } from '@/lib/api'
 
-export const ADMIN_LOG_CATEGORIES = ['all', 'app', 'client', 'tasks', 'audit', 'instances', 'archive'] as const
+export const ADMIN_LOG_CATEGORIES = ['all', 'app', 'client', 'tasks', 'audit', 'server', 'instances', 'archive'] as const
 export type LogCategoryFilter = (typeof ADMIN_LOG_CATEGORIES)[number]
+export type AdminLogSeverityFilter = 'ALL' | 'ERROR' | 'WARN' | 'INFO' | 'DEBUG'
+export const AUTO_REFRESH_OPTIONS = [0, 5000, 15000, 30000] as const
+
+export interface FilteredLogLine {
+  lineNumber: number
+  line: string
+}
+
+function matchesAdminLogLevel(line: string, level: AdminLogSeverityFilter): boolean {
+  if (level === 'ALL') return true
+  if (level === 'ERROR') return /\b(?:ERROR|FATAL|SEVERE|CRITICAL)\b|\[(?:ERROR|FATAL|SEVERE)\]/i.test(line)
+  if (level === 'WARN') return /\bWARN(?:ING)?\b|\[WARN(?:ING)?\]/i.test(line)
+  if (level === 'INFO') return /\bINFO\b|\[INFO\]/i.test(line)
+  return /\b(?:DEBUG|TRACE)\b|\[(?:DEBUG|TRACE)\]/i.test(line)
+}
 
 /**
  * EN: Trigger browser file download cleanly and revoke the temporary object URL afterward.
@@ -54,6 +69,9 @@ export function useAdminLogs(t: (key: string, params?: Record<string, string | n
 
   const [settings, setSettings] = useState<AdminLogSettings | null>(null)
   const [showSettingsModal, setShowSettingsModal] = useState(false)
+  const [autoRefreshMs, setAutoRefreshMs] = useState<number>(0)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [levelFilter, setLevelFilter] = useState<AdminLogSeverityFilter>('ALL')
 
   const loadFiles = useCallback(async (cat: LogCategoryFilter) => {
     setLoadingList(true)
@@ -71,8 +89,9 @@ export function useAdminLogs(t: (key: string, params?: Record<string, string | n
     file: AdminLogFileItem,
     lines: number,
     entryOverride?: string | null,
+    silent = false,
   ) => {
-    setLoadingTail(true)
+    if (!silent) setLoadingTail(true)
     const isZip = file.filename.toLowerCase().endsWith('.zip')
     try {
       if (isZip) {
@@ -90,18 +109,28 @@ export function useAdminLogs(t: (key: string, params?: Record<string, string | n
         setTailData(res.data)
       }
     } catch {
-      setTailData(null)
-      if (isZip) {
-        setArchiveEntries([])
-        setSelectedArchiveEntry(null)
-        toast.error(t('admin_logs.archive_tail_failed'))
-      } else {
-        toast.error(t('admin_logs.tail_failed'))
+      if (!silent) {
+        setTailData(null)
+        if (isZip) {
+          setArchiveEntries([])
+          setSelectedArchiveEntry(null)
+          toast.error(t('admin_logs.archive_tail_failed'))
+        } else {
+          toast.error(t('admin_logs.tail_failed'))
+        }
       }
     } finally {
-      setLoadingTail(false)
+      if (!silent) setLoadingTail(false)
     }
   }, [t])
+
+  useEffect(() => {
+    if (autoRefreshMs <= 0 || !selectedFile) return
+    const timer = window.setInterval(() => {
+      void loadTail(selectedFile, lineLimit, selectedArchiveEntry, true)
+    }, autoRefreshMs)
+    return () => window.clearInterval(timer)
+  }, [autoRefreshMs, lineLimit, loadTail, selectedArchiveEntry, selectedFile])
 
   useEffect(() => {
     void loadFiles(category)
@@ -137,8 +166,9 @@ export function useAdminLogs(t: (key: string, params?: Record<string, string | n
   async function downloadFile(filename: string) {
     setDownloadingFile(filename)
     try {
-      const res = await adminLogsApi.download({ format: 'raw', filename })
-      const baseName = filename.split('/').pop() || 'system.log'
+      const isZip = filename.toLowerCase().endsWith('.zip')
+      const res = await adminLogsApi.download(isZip ? { filename } : { format: 'raw', filename })
+      const baseName = filename.split('/').pop() || (isZip ? 'system-logs.zip' : 'system.log')
       triggerBlobDownload(res.data, baseName)
     } catch {
       toast.error(t('admin_logs.download_failed'))
@@ -185,6 +215,29 @@ export function useAdminLogs(t: (key: string, params?: Record<string, string | n
     setShowSettingsModal(true)
   }
 
+  const filteredLines = useMemo<FilteredLogLine[]>(() => {
+    const rawLines = tailData?.lines ?? []
+    const needle = searchQuery.trim().toLowerCase()
+    const out: FilteredLogLine[] = []
+    for (let i = 0; i < rawLines.length; i += 1) {
+      const line = rawLines[i]
+      if (!matchesAdminLogLevel(line, levelFilter)) continue
+      if (needle && !line.toLowerCase().includes(needle)) continue
+      out.push({ lineNumber: i + 1, line })
+    }
+    return out
+  }, [levelFilter, searchQuery, tailData?.lines])
+
+  async function copyVisibleLines() {
+    if (filteredLines.length === 0) return
+    try {
+      await navigator.clipboard.writeText(filteredLines.map((l) => l.line).join('\n'))
+      toast.success(t('common.copied'))
+    } catch {
+      toast.error(t('common.copy_failed'))
+    }
+  }
+
   return {
     category,
     setCategory,
@@ -195,6 +248,7 @@ export function useAdminLogs(t: (key: string, params?: Record<string, string | n
     selectedArchiveEntry,
     lineLimit,
     tailData,
+    filteredLines,
     loadingTail,
     downloadingZip,
     downloadingFile,
@@ -202,6 +256,12 @@ export function useAdminLogs(t: (key: string, params?: Record<string, string | n
     setSettings,
     showSettingsModal,
     setShowSettingsModal,
+    autoRefreshMs,
+    setAutoRefreshMs,
+    searchQuery,
+    setSearchQuery,
+    levelFilter,
+    setLevelFilter,
     loadFiles,
     loadTail,
     selectPreview,
@@ -211,5 +271,6 @@ export function useAdminLogs(t: (key: string, params?: Record<string, string | n
     downloadArchiveEntry,
     downloadZip,
     openSettingsModal,
+    copyVisibleLines,
   }
 }

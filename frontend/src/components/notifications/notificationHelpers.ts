@@ -14,6 +14,7 @@ export interface NotificationItem {
   progress: number
   created_at: string
   server_id?: string | null
+  is_read?: boolean
 }
 
 export interface SubProgressShape {
@@ -115,4 +116,60 @@ export function resolveApiErrorDetail(
   }
   if (s.startsWith('i18n:')) return resolveNotificationText(s, t)
   return s || t(fallbackKey)
+}
+
+/**
+ * EN: Notification types representing instantaneous events rather than determinate progress tasks.
+ * JA: 進捗バーを持たないイベント系通知種別の集合。
+ */
+export const EVENT_NOTIFICATION_TYPES = new Set([
+  'alert',
+  'server_crash',
+  'schedule_confirmation',
+  'schedule_suppressed',
+])
+
+/**
+ * EN: Return whether a notification represents a non-progress event card.
+ * JA: 対象通知が進捗バーを非表示にすべきイベント通知かどうかを返す。
+ */
+export function isEventNotification(notif: Pick<NotificationItem, 'type' | 'status'>): boolean {
+  return EVENT_NOTIFICATION_TYPES.has(notif.type) && notif.status !== 'running' && notif.status !== 'cancelling'
+}
+
+/**
+ * EN: Compute Tailwind border/background tone classes for a notification card from type, alert severity, and status.
+ * JA: 通知種別・アラート重要度・ステータスから通知カードの配色クラスを算出する。
+ */
+export function getNotificationStatusTone(
+  notif: Pick<NotificationItem, 'type' | 'status'>,
+  rest: Record<string, any>,
+): string {
+  const severity = typeof rest.severity === 'string' ? rest.severity : ''
+  const alertKind = typeof rest.kind === 'string' ? rest.kind : ''
+  if (notif.type === 'alert') {
+    if (alertKind === 'resolve') {
+      return 'border-green-200 bg-green-50 dark:border-green-900/30 dark:bg-green-900/10'
+    }
+    if (severity === 'critical') {
+      return 'border-red-200 bg-red-50 dark:border-red-900/30 dark:bg-red-900/10'
+    }
+    if (severity === 'info') {
+      return 'border-pastel-blue/30 bg-pastel-blue/10 dark:border-dream-border dark:bg-dream-bg'
+    }
+    return 'border-amber-200 bg-amber-50 dark:border-amber-900/30 dark:bg-amber-900/10'
+  }
+  if (notif.type === 'server_crash' || notif.status === 'failed') {
+    return 'border-red-200 bg-red-50 dark:border-red-900/30 dark:bg-red-900/10'
+  }
+  if (notif.type === 'schedule_suppressed' || notif.status === 'cancelling') {
+    return 'border-amber-200 bg-amber-50 dark:border-amber-900/30 dark:bg-amber-900/10'
+  }
+  if (notif.status === 'success') {
+    return 'border-green-200 bg-green-50 dark:border-green-900/30 dark:bg-green-900/10'
+  }
+  if (notif.status === 'cancelled') {
+    return 'border-gray-200 bg-gray-50 dark:border-gray-700/30 dark:bg-gray-700/20'
+  }
+  return 'border-pastel-blue/20 bg-pastel-blue/10 dark:border-dream-border dark:bg-dream-bg'
 }

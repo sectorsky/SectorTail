@@ -26,16 +26,17 @@ function formatGbMb(bytes: number): string {
  */
 export default function StorageBreakdownWidget({ data }: StorageBreakdownWidgetProps) {
   const { t } = useI18n()
-  const totalBytes = Math.max(data?.total_bytes ?? 0, 1)
+  const rawTotalBytes = data?.total_bytes ?? 0
+  const totalBytes = Math.max(rawTotalBytes, 1)
   const serversBytes = data?.servers_bytes ?? 0
   const backupsBytes = data?.backups_bytes ?? 0
   const logsBytes = data?.logs_bytes ?? 0
   const isGlobal = data?.scope === 'global'
   const topServers = data?.top_servers ?? []
 
-  const serverPct = Math.round((serversBytes / totalBytes) * 100)
-  const backupPct = isGlobal ? Math.round((backupsBytes / totalBytes) * 100) : 0
-  const logPct = isGlobal ? Math.max(0, 100 - serverPct - backupPct) : 0
+  const serverPct = rawTotalBytes > 0 ? Math.round((serversBytes / totalBytes) * 100) : 0
+  const backupPct = rawTotalBytes > 0 && isGlobal ? Math.round((backupsBytes / totalBytes) * 100) : 0
+  const logPct = rawTotalBytes > 0 && isGlobal ? Math.max(0, 100 - serverPct - backupPct) : 0
 
   return (
     <div className="card-puffy p-5 space-y-4">

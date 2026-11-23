@@ -200,6 +200,32 @@ def require_permission(key: str) -> Callable:
     return _dep
 
 
+def require_any_permission(*keys: str) -> Callable:
+    """
+    EN: Factory returning a FastAPI dependency requiring the user to hold at least one global permission key.
+    JA: 指定されたグローバル権限キーのいずれか 1 つ以上を保持していることを検証する FastAPI 依存関数を返す。
+    """
+
+    async def _dep(current_user=Depends(get_current_user)):  # noqa: B008
+        if getattr(current_user, "role", "user") == "admin":
+            return current_user
+        from database import get_db
+        from services import permission_service as perms
+
+        async for db in get_db():
+            for key in keys:
+                if await perms.user_has_permission(db, current_user, key):
+                    return current_user
+            joined = ",".join(keys)
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"i18n:auth.permission_required?key={joined}",
+            )
+        raise HTTPException(status_code=500, detail="i18n:common.internal_error")
+
+    return _dep
+
+
 # ────────────────────────────────────────────────────────────
 # EN: Server-scoped permissions and step-up reauthentication dependencies
 # JA: サーバー単位権限およびステップアップ再認証依存関数

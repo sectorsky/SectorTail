@@ -27,6 +27,7 @@ export default function MfaSetupCard() {
   const [busy, setBusy] = useState(false)
   const [disableOpen, setDisableOpen] = useState(false)
   const [password, setPassword] = useState('')
+  const [disableCode, setDisableCode] = useState('')
   const [issuedRecoveryCodes, setIssuedRecoveryCodes] = useState<string[] | null>(null)
   // EN: Busy state for toggling the login MFA reminder dismissal preference.
   // JA: ログイン時 MFA 案内非表示設定の更新中フラグ。
@@ -105,10 +106,11 @@ export default function MfaSetupCard() {
     if (busy) return
     setBusy(true)
     try {
-      await securityApi.mfaDisable(password)
+      await securityApi.mfaDisable(password, disableCode)
       toast.success(t('mfa.disable_success'))
       setDisableOpen(false)
       setPassword('')
+      setDisableCode('')
       setUser({ ...user, mfa_enabled: false })
       void refreshUser()
     } catch (err: any) {
@@ -203,7 +205,7 @@ export default function MfaSetupCard() {
               onChange={(e) => setCode(e.target.value)}
               required
               placeholder={t('mfa.confirm_code_placeholder')}
-              className="w-full rounded-2xl border-2 border-pastel-blue/50 bg-white/80 px-4 py-2.5 text-center text-lg font-semibold tracking-[0.4em] focus:border-pastel-blue focus:outline-none dark:border-dream-surface dark:text-white"
+              className="w-full rounded-2xl border-2 border-pastel-blue/50 bg-white/80 px-4 py-2.5 text-center text-lg font-semibold tracking-[0.4em] focus:border-pastel-blue focus:outline-none dark:border-dream-border dark:bg-dream-surface dark:text-white"
             />
           </div>
           <div className="flex gap-2">
@@ -232,7 +234,7 @@ export default function MfaSetupCard() {
 
       {enabled && !disableOpen && policy !== 'required' && (
         <button
-          onClick={() => { setDisableOpen(true); setPassword('') }}
+          onClick={() => { setDisableOpen(true); setPassword(''); setDisableCode('') }}
           className="flex items-center gap-2 rounded-2xl border-2 border-red-200 px-4 py-2.5 text-sm font-bold text-red-500 hover:bg-red-50 dark:border-red-900/40 dark:hover:bg-red-900/20"
         >
           <ShieldOff size={16} />
@@ -250,8 +252,21 @@ export default function MfaSetupCard() {
             required
             autoComplete="current-password"
             placeholder={t('mfa.disable_password_label')}
-            className="w-full rounded-2xl border-2 border-pastel-blue/50 bg-white/80 px-4 py-2.5 font-semibold focus:border-pastel-blue focus:outline-none dark:border-dream-surface dark:text-white"
+            className="w-full rounded-2xl border-2 border-pastel-blue/50 bg-white/80 px-4 py-2.5 font-semibold focus:border-pastel-blue focus:outline-none dark:border-dream-border dark:bg-dream-surface dark:text-white"
           />
+          <div>
+            <label className="mb-1 block text-xs font-bold text-gray-500 dark:text-gray-300">{t('mfa.disable_code_label')}</label>
+            <input
+              type="text"
+              value={disableCode}
+              onChange={(e) => setDisableCode(e.target.value)}
+              required
+              autoComplete="one-time-code"
+              placeholder={t('mfa.disable_code_placeholder')}
+              className="w-full rounded-2xl border-2 border-pastel-blue/50 bg-white/80 px-4 py-2.5 font-mono font-semibold focus:border-pastel-blue focus:outline-none dark:border-dream-border dark:bg-dream-surface dark:text-white"
+            />
+            <p className="mt-1 text-[11px] text-gray-400">{t('mfa.disable_code_hint')}</p>
+          </div>
           <div className="flex gap-2">
             <button
               type="submit"
@@ -262,7 +277,7 @@ export default function MfaSetupCard() {
             </button>
             <button
               type="button"
-              onClick={() => { setDisableOpen(false); setPassword('') }}
+              onClick={() => { setDisableOpen(false); setPassword(''); setDisableCode('') }}
               className="rounded-2xl px-4 py-2.5 text-sm font-bold text-gray-400 hover:bg-gray-100 dark:hover:bg-dream-bg"
             >
               {t('common.cancel')}

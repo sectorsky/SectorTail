@@ -407,10 +407,12 @@ def compute_bollinger_bands(
         v = _extract_sample_value(p, field)
         entry: Dict[str, Any] = {
             "epoch": epoch,
+            "epoch_ms": round(epoch * 1000),
             "value": v,
             "upper": None,
             "lower": None,
             "sma": None,
+            "eff_std": None,
             "is_anomaly": False,
         }
 
@@ -431,6 +433,7 @@ def compute_bollinger_bands(
                 entry["sma"] = round(w_mean, 2)
                 entry["upper"] = upper
                 entry["lower"] = lower
+                entry["eff_std"] = round(eff_std, 6)
 
                 # 帯域外れ判定
                 direction = METRIC_ANOMALY_DIRECTION.get(field, "both")

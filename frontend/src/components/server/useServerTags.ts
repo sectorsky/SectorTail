@@ -10,6 +10,7 @@ import toast from 'react-hot-toast'
 
 import { useI18n } from '@/contexts/I18nContext'
 import { serverTagApi } from '@/lib/api'
+import { extractErrorMessage } from '@/lib/utils'
 import type { ServerTag } from '@/types'
 
 export interface UseServerTagsResult {
@@ -94,8 +95,7 @@ export function useServerTags(serverId: string): UseServerTagsResult {
         toast.success(t('server_tags.toast_created'))
         return true
       } catch (e: any) {
-        const msg = e?.response?.data?.detail || t('server_tags.error_save_failed')
-        toast.error(String(msg))
+        toast.error(extractErrorMessage(e, t('server_tags.error_save_failed'), t))
         return false
       }
     },
@@ -123,8 +123,7 @@ export function useServerTags(serverId: string): UseServerTagsResult {
         return true
       } catch (e: any) {
         setTags(prev)
-        const msg = e?.response?.data?.detail || t('server_tags.error_save_failed')
-        toast.error(String(msg))
+        toast.error(extractErrorMessage(e, t('server_tags.error_save_failed'), t))
         return false
       }
     },
@@ -141,8 +140,7 @@ export function useServerTags(serverId: string): UseServerTagsResult {
         return true
       } catch (e: any) {
         setTags(prev)
-        const msg = e?.response?.data?.detail || t('server_tags.error_delete_failed')
-        toast.error(String(msg))
+        toast.error(extractErrorMessage(e, t('server_tags.error_delete_failed'), t))
         return false
       }
     },

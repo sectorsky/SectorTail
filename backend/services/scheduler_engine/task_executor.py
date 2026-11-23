@@ -53,7 +53,7 @@ async def run_profile_tasks(
     server_id: Optional[str],
     *,
     run_mode: str = "normal",
-) -> None:
+) -> dict[str, Any]:
     """
     EN: Sequentially execute profile tasks respecting execution control flags and recording step results.
     JA: 実行制御フラグを尊重しステップごとの結果を記録しながらプロファイルタスクを逐次実行する。
@@ -170,6 +170,8 @@ async def run_profile_tasks(
             _record_dep_event(default_server, "task_finished")
             _record_dep_event(default_server, "task_succeeded" if status == "success" else "task_failed")
         progress = int(((len(all_results)) / total) * 100) if aborted else 100
+        ok_count = sum(1 for item in all_results if item.get("ok"))
+        summary_text = f"{ok_count}/{len(all_results)}"
         if notif is not None:
             await NotificationService.update(
                 db,
@@ -190,6 +192,12 @@ async def run_profile_tasks(
                     ensure_ascii=False,
                 ),
             )
+        return {
+            "status": status,
+            "task_total": total,
+            "results": all_results,
+            "summary": summary_text,
+        }
     except Exception as exc:  # noqa: BLE001
         logger.error("Schedule execution failed: %s", exc)
         if not is_dry_run:
@@ -211,6 +219,12 @@ async def run_profile_tasks(
                     ensure_ascii=False,
                 ),
             )
+        return {
+            "status": "failed",
+            "task_total": total,
+            "results": all_results,
+            "summary": str(exc),
+        }
 
 
 async def _exec_with_retry(

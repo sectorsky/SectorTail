@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import gzip
 import io
+import ipaddress
 import re
 import zlib
 from datetime import datetime, timezone
@@ -632,11 +633,59 @@ def read_server_log(
     }
 
 
+_RE_BRACKETED_IPV6 = re.compile(r"\[([0-9A-Fa-f:.]+)(?:%[A-Za-z0-9_.-]+)?\]")
+_RE_UNBRACKETED_IPV6 = re.compile(
+    r"(?<![0-9A-Fa-f:])"
+    r"(?:[0-9A-Fa-f:]*::(?:[0-9A-Fa-f:.]*[0-9A-Fa-f])?|"
+    r"(?:[0-9A-Fa-f]{1,4}:){6,7}(?:[0-9A-Fa-f]{1,4}|(?:\d{1,3}\.){3}\d{1,3}))"
+    r"(?:%[A-Za-z0-9_.-]+)?(?![0-9A-Fa-f:])"
+)
+_RE_IPV4 = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
+
+
+def redact_log_ip_addresses(text: str) -> str:
+    """
+    EN: Redact valid IPv4 and IPv6 addresses in log text while preserving timestamps and version strings.
+    JA: ログ本文中の有効な IPv4 および IPv6 アドレスをマスクし、タイムスタンプやバージョン文字列は保持する。
+    """
+    if not text:
+        return text
+
+    def _replace_bracketed_v6(match: re.Match[str]) -> str:
+        candidate = match.group(1)
+        try:
+            ipaddress.IPv6Address(candidate)
+        except ValueError:
+            return match.group(0)
+        return "[REDACTED_IP]"
+
+    def _replace_unbracketed_v6(match: re.Match[str]) -> str:
+        token = match.group(0).split("%", 1)[0]
+        try:
+            ipaddress.IPv6Address(token)
+        except ValueError:
+            return match.group(0)
+        return "[REDACTED_IP]"
+
+    def _replace_v4(match: re.Match[str]) -> str:
+        candidate = match.group(0)
+        try:
+            ipaddress.IPv4Address(candidate)
+        except ValueError:
+            return candidate
+        return "[REDACTED_IP]"
+
+    masked = _RE_BRACKETED_IPV6.sub(_replace_bracketed_v6, text)
+    masked = _RE_UNBRACKETED_IPV6.sub(_replace_unbracketed_v6, masked)
+    return _RE_IPV4.sub(_replace_v4, masked)
+
+
 def prepare_server_log_download(
     server: Any,
     log_id: str,
     *,
     decompress: bool = True,
+    mask_ip: bool = False,
 ) -> tuple[io.BytesIO, str, str]:
     """
     EN: Prepare a safe downloadable byte stream, filename, and media type for a server log or crash report.
@@ -648,7 +697,10 @@ def prepare_server_log_download(
     if log_id == MEMORY_CONSOLE_LOG_ID:
         server_id = str(getattr(server, "id", "") or "")
         mem_lines, _ = _read_console_buffer_or_instance_log(server_id)
-        payload = ("\n".join(mem_lines) + ("\n" if mem_lines else "")).encode("utf-8", errors="replace")
+        text = "\n".join(mem_lines) + ("\n" if mem_lines else "")
+        if mask_ip:
+            text = redact_log_ip_addresses(text)
+        payload = text.encode("utf-8", errors="replace")
         return io.BytesIO(payload), f"{safe_prefix}-console.log", "text/plain; charset=utf-8"
 
     resolved_path = validate_and_resolve_log_path(server, log_id)
@@ -661,12 +713,23 @@ def prepare_server_log_download(
             max_bytes=MAX_UNCOMPRESSED_READ_BYTES * 2,
         )
         decoded_text, _ = decode_log_bytes(raw_bytes)
+        if mask_ip:
+            decoded_text = redact_log_ip_addresses(decoded_text)
         out_bytes = decoded_text.encode("utf-8", errors="replace")
         stem_name = resolved_path.name[:-3] if resolved_path.name.lower().endswith(".gz") else resolved_path.name
         download_name = f"{safe_prefix}-{stem_name}"
         return io.BytesIO(out_bytes), download_name, "text/plain; charset=utf-8"
 
     if is_compressed and not decompress:
+        if mask_ip:
+            raw_bytes, _ = _read_bounded_bytes(
+                resolved_path,
+                is_compressed=True,
+                max_bytes=MAX_UNCOMPRESSED_READ_BYTES * 2,
+            )
+            decoded_text, _ = decode_log_bytes(raw_bytes)
+            masked_bytes = redact_log_ip_addresses(decoded_text).encode("utf-8", errors="replace")
+            return io.BytesIO(gzip.compress(masked_bytes)), f"{safe_prefix}-{resolved_path.name}", "application/gzip"
         try:
             raw_gz = resolved_path.read_bytes()
         except OSError as exc:
@@ -682,5 +745,7 @@ def prepare_server_log_download(
         max_bytes=MAX_UNCOMPRESSED_READ_BYTES * 2,
     )
     decoded_text, _ = decode_log_bytes(raw_bytes)
+    if mask_ip:
+        decoded_text = redact_log_ip_addresses(decoded_text)
     out_bytes = decoded_text.encode("utf-8", errors="replace")
     return io.BytesIO(out_bytes), f"{safe_prefix}-{resolved_path.name}", "text/plain; charset=utf-8"

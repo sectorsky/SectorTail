@@ -8,8 +8,8 @@ from __future__ import annotations
 import logging
 from typing import Annotated, Any, Optional
 
-from core.dependencies import AdminUser, CurrentUser, DbSession
-from core.security import require_permission
+from core.dependencies import CurrentUser, DbSession
+from core.security import require_permission, require_server_permission
 from fastapi import APIRouter, Depends, HTTPException, Query
 from models import DiscordCredentialSet, User
 from schemas import (
@@ -280,7 +280,7 @@ async def create_server_credential(
     server_id: str,
     payload: DiscordCredentialSetCreate,
     db: DbSession,
-    current_user: AdminUser,
+    current_user: Annotated[User, Depends(require_server_permission("server.discord.manage"))],
 ) -> dict[str, Any]:
     """
     EN: Create a new Discord credential set scoped to a specific server.
@@ -321,7 +321,7 @@ async def update_server_credential(
     credential_id: str,
     payload: DiscordCredentialSetUpdate,
     db: DbSession,
-    current_user: AdminUser,
+    current_user: Annotated[User, Depends(require_server_permission("server.discord.manage"))],
 ) -> dict[str, Any]:
     """
     EN: Update an existing server-scoped Discord credential set.
@@ -359,7 +359,7 @@ async def delete_server_credential(
     server_id: str,
     credential_id: str,
     db: DbSession,
-    current_user: AdminUser,
+    current_user: Annotated[User, Depends(require_server_permission("server.discord.manage"))],
 ) -> dict[str, Any]:
     """
     EN: Delete a server-scoped Discord credential set by ID.
@@ -388,22 +388,22 @@ async def inherit_server_credential(
     credential_id: str,
     payload: DiscordCredentialSetInherit,
     db: DbSession,
-    current_user: AdminUser,
+    current_user: Annotated[User, Depends(require_server_permission("server.discord.manage"))],
 ) -> dict[str, Any]:
     """
-    EN: Inherit a credential set into a server scope from either global or server origin.
-    JA: グローバルまたはサーバー専用の資格情報セットを特定サーバー向けに継承・複製する。
+    EN: Inherit a credential set into a server scope from global or matching server origin.
+    JA: グローバルまたは対象サーバーの資格情報セットを特定サーバー向けに継承・複製する。
     """
     src = await _fetch_or_404(db, credential_id)
-    # EN: Source credential can be global or server scope (allowing promotion/customization).
-    # JA: 継承元は全体設定・サーバー専用のいずれも許容し、サーバー専用セットへ引き継ぐ。
+    # EN: Prevent cross-server source disclosure and block inheriting into global scope.
+    # JA: 他サーバーの資格情報参照を防ぎ、グローバルスコープへの昇格継承を禁止する。
+    if src.scope == "server" and src.server_id != server_id:
+        raise HTTPException(403, detail="credential_scope_mismatch")
+    if payload.scope and payload.scope != "server":
+        raise HTTPException(400, detail="scope_must_be_server")
+    if payload.server_id and payload.server_id != server_id:
+        raise HTTPException(400, detail="server_id_mismatch_with_path")
     try:
-        # EN: Enforce server scope for newly created inherited set.
-        # JA: 新規作成される継承セットのスコープをサーバー専用に強制する。
-        new_scope = payload.scope or "server"
-        new_server_id = payload.server_id or server_id
-        if new_scope == "server" and new_server_id != server_id:
-            raise HTTPException(400, detail="server_id_mismatch_with_path")
         new_cred = await svc.inherit_from(
             db,
             src,
@@ -411,8 +411,8 @@ async def inherit_server_credential(
             new_secret_plain=payload.new_secret_value,
             description=payload.description,
             default_channel_id=payload.default_channel_id,
-            scope=new_scope,
-            server_id=new_server_id if new_scope == "server" else None,
+            scope="server",
+            server_id=server_id,
             is_enabled=payload.is_enabled,
         )
     except ValueError as exc:

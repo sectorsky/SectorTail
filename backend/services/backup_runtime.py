@@ -8,8 +8,10 @@ import base64
 import hashlib
 import json
 import os
+import struct
 import tempfile
 import time as _time
+import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Optional
@@ -275,37 +277,179 @@ def decrypt_profile_password(stored: str | None) -> str:
     return stored
 
 
-def is_fernet_encrypted_file(file_path: str) -> bool:
+_STENC_MAGIC = b"STENC1\x00\x01"
+_STENC_HEADER_STRUCT = struct.Struct(">8s16sIIHHI")
+_STENC_CHUNK_HDR_STRUCT = struct.Struct(">12sI")
+_STENC_DEFAULT_TIME_COST = 2
+_STENC_DEFAULT_MEMORY_COST = 65536
+_STENC_DEFAULT_PARALLELISM = 2
+_STENC_DEFAULT_CHUNK_SIZE = 1024 * 1024
+
+
+def _derive_stenc_key(
+    password: str,
+    salt: bytes,
+    time_cost: int,
+    memory_cost: int,
+    parallelism: int,
+) -> bytes:
     """
-    EN: Check whether a backup archive on disk begins with the Fernet token signature.
-    JA: ディスク上のバックアップアーカイブが Fernet 暗号化ヘッダで開始しているかを判定する。
+    EN: Derive a 256-bit AES key from an archive password using Argon2id.
+    JA: Argon2id を用いてアーカイブパスワードから 256-bit AES 鍵を導出する。
+    """
+    from argon2.low_level import Type, hash_secret_raw
+
+    return hash_secret_raw(
+        secret=password.encode("utf-8"),
+        salt=salt,
+        time_cost=time_cost,
+        memory_cost=memory_cost,
+        parallelism=parallelism,
+        hash_len=32,
+        type=Type.ID,
+    )
+
+
+def _atomic_sibling_temp(target_path: str, tag: str) -> str:
+    """
+    EN: Build a unique sibling temporary path in the same directory for crash-safe atomic replacement.
+    JA: 同一ディレクトリ内にアトミック置換用の一意な一時ファイルパスを生成する。
+    """
+    return f"{target_path}.{tag}.{os.getpid()}.{uuid.uuid4().hex[:8]}"
+
+
+def is_encrypted_backup_file(file_path: str) -> bool:
+    """
+    EN: Detect whether an archive on disk uses SectorTail streaming AEAD (STENC1) or legacy Fernet encryption.
+    JA: ディスク上のアーカイブがストリーミング AEAD（STENC1）または従来の Fernet で暗号化されているか判定する。
     """
     if not file_path or not os.path.isfile(file_path):
         return False
     try:
         with open(file_path, "rb") as fh:
-            return fh.read(6) == b"gAAAAA"
+            head = fh.read(8)
+        return head.startswith(_STENC_MAGIC) or head.startswith(b"gAAAAA")
     except OSError:
         return False
 
 
+is_fernet_encrypted_file = is_encrypted_backup_file
+
+
+def _decrypt_stenc1(src_path: str, dst_path: str, password: str) -> None:
+    """
+    EN: Stream-decrypt a STENC1 chunked AES-256-GCM archive into dst_path using atomic sibling replacement.
+    JA: STENC1 チャンク形式の AES-256-GCM 暗号化アーカイブをストリーム復号し出力先へアトミック置換保存する。
+    """
+    from cryptography.exceptions import InvalidTag
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+    tmp_path = _atomic_sibling_temp(dst_path, "dec.tmp")
+    try:
+        with open(src_path, "rb") as fin:
+            header_bytes = fin.read(_STENC_HEADER_STRUCT.size)
+            if len(header_bytes) != _STENC_HEADER_STRUCT.size:
+                raise ValueError("i18n:backup.notif.decryption_failed")
+            magic, salt, time_cost, memory_cost, parallelism, _reserved, chunk_size = _STENC_HEADER_STRUCT.unpack(
+                header_bytes
+            )
+            if magic != _STENC_MAGIC:
+                raise ValueError("i18n:backup.notif.decryption_failed")
+            if not (1 <= time_cost <= 16 and 8192 <= memory_cost <= 1048576 and 1 <= parallelism <= 16):
+                raise ValueError("i18n:backup.notif.decryption_failed")
+            if not (4096 <= chunk_size <= 16 * 1024 * 1024):
+                raise ValueError("i18n:backup.notif.decryption_failed")
+
+            key = _derive_stenc_key(password, salt, time_cost, memory_cost, parallelism)
+            aesgcm = AESGCM(key)
+
+            with open(tmp_path, "wb") as fout:
+                chunk_index = 0
+                saw_final = False
+                while True:
+                    hdr = fin.read(_STENC_CHUNK_HDR_STRUCT.size)
+                    if not hdr:
+                        break
+                    if saw_final or len(hdr) != _STENC_CHUNK_HDR_STRUCT.size:
+                        raise ValueError("i18n:backup.notif.decryption_failed")
+                    nonce, ct_len = _STENC_CHUNK_HDR_STRUCT.unpack(hdr)
+                    if ct_len < 16 or ct_len > chunk_size + 16:
+                        raise ValueError("i18n:backup.notif.decryption_failed")
+                    ct = fin.read(ct_len)
+                    if len(ct) != ct_len:
+                        raise ValueError("i18n:backup.notif.decryption_failed")
+
+                    peek = fin.read(1)
+                    is_eof = len(peek) == 0
+                    if not is_eof:
+                        fin.seek(-1, os.SEEK_CUR)
+                    is_final = 1 if is_eof else 0
+                    aad = header_bytes + struct.pack(">QB", chunk_index, is_final)
+                    try:
+                        pt = aesgcm.decrypt(nonce, ct, aad)
+                    except InvalidTag as exc:
+                        raise ValueError("i18n:backup.notif.decryption_failed") from exc
+                    if pt:
+                        fout.write(pt)
+                    chunk_index += 1
+                    if is_final == 1:
+                        saw_final = True
+                if not saw_final:
+                    raise ValueError("i18n:backup.notif.decryption_failed")
+                fout.flush()
+                os.fsync(fout.fileno())
+        os.replace(tmp_path, dst_path)
+    except BaseException:
+        if os.path.exists(tmp_path):
+            try:
+                os.remove(tmp_path)
+            except OSError:
+                pass
+        raise
+
+
 def decrypt_file_to(src_path: str, dst_path: str, password: str) -> None:
     """
-    EN: Decrypt a Fernet-encrypted archive file to a destination path using the archive password.
-    JA: 指定されたアーカイブパスワードを用いて Fernet 暗号化ファイルを出力先パスへ復号する。
+    EN: Decrypt a STENC1 or legacy Fernet encrypted backup archive to dst_path using the archive password.
+    JA: アーカイブパスワードを用いて STENC1 または従来の Fernet 暗号化アーカイブを復号して出力する。
     """
     from cryptography.fernet import Fernet, InvalidToken
 
     if not password:
         raise ValueError("i18n:backup.notif.decryption_password_required")
-    key = base64.urlsafe_b64encode(hashlib.sha256(password.encode()).digest())
-    cipher = Fernet(key)
-    raw = Path(src_path).read_bytes()
-    try:
-        dec = cipher.decrypt(raw)
-    except InvalidToken as exc:
-        raise ValueError("i18n:backup.notif.decryption_failed") from exc
-    Path(dst_path).write_bytes(dec)
+
+    with open(src_path, "rb") as fh:
+        head = fh.read(8)
+
+    if head.startswith(_STENC_MAGIC):
+        _decrypt_stenc1(src_path, dst_path, password)
+        return
+
+    if head.startswith(b"gAAAAA"):
+        key = base64.urlsafe_b64encode(hashlib.sha256(password.encode()).digest())
+        cipher = Fernet(key)
+        raw = Path(src_path).read_bytes()
+        try:
+            dec = cipher.decrypt(raw)
+        except InvalidToken as exc:
+            raise ValueError("i18n:backup.notif.decryption_failed") from exc
+        tmp_path = _atomic_sibling_temp(dst_path, "fernet.tmp")
+        try:
+            with open(tmp_path, "wb") as fout:
+                fout.write(dec)
+                fout.flush()
+                os.fsync(fout.fileno())
+            os.replace(tmp_path, dst_path)
+        except BaseException:
+            if os.path.exists(tmp_path):
+                try:
+                    os.remove(tmp_path)
+                except OSError:
+                    pass
+            raise
+        return
+
+    raise ValueError("i18n:backup.notif.decryption_failed")
 
 
 def parse_remote_artifacts(raw: str | None) -> dict[str, dict[str, Any]]:
@@ -333,44 +477,86 @@ def parse_remote_artifacts(raw: str | None) -> dict[str, dict[str, Any]]:
     return {}
 
 
+def _emit_encrypt_progress(progress_cb: Any, done: int, total: int) -> None:
+    if not progress_cb:
+        return
+    try:
+        progress_cb(done, total)
+    except BackupCancelled:
+        raise
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def encrypt_file_with_progress(
     file_path: str,
     password: str,
     progress_cb,
+    *,
+    cancel_check=None,
 ) -> None:
     """
-    EN: Encrypt archive file using Fernet symmetric encryption with chunked progress reporting.
-    JA: チャンク進捗報告を伴う Fernet 対称暗号化を用いてアーカイブファイルを暗号化する。
+    EN: Stream-encrypt an archive file using STENC1 chunked AES-256-GCM and Argon2id key derivation.
+    JA: STENC1 チャンク形式の AES-256-GCM および Argon2id 鍵導出を用いてアーカイブをストリーミング暗号化する。
     """
-    from cryptography.fernet import Fernet
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-    key = base64.urlsafe_b64encode(hashlib.sha256(password.encode()).digest())
-    cipher = Fernet(key)
-    p = Path(file_path)
-    total = max(1, p.stat().st_size)
-    if progress_cb:
-        try:
-            progress_cb(0, total)
-        except Exception:  # noqa: BLE001
-            pass
-    raw = p.read_bytes()
-    if progress_cb:
-        try:
-            progress_cb(int(total * 0.4), total)
-        except Exception:  # noqa: BLE001
-            pass
-    enc = cipher.encrypt(raw)
-    if progress_cb:
-        try:
-            progress_cb(int(total * 0.8), total)
-        except Exception:  # noqa: BLE001
-            pass
-    p.write_bytes(enc)
-    if progress_cb:
-        try:
-            progress_cb(total, total)
-        except Exception:  # noqa: BLE001
-            pass
+    salt = os.urandom(16)
+    header_bytes = _STENC_HEADER_STRUCT.pack(
+        _STENC_MAGIC,
+        salt,
+        _STENC_DEFAULT_TIME_COST,
+        _STENC_DEFAULT_MEMORY_COST,
+        _STENC_DEFAULT_PARALLELISM,
+        0,
+        _STENC_DEFAULT_CHUNK_SIZE,
+    )
+    key = _derive_stenc_key(
+        password,
+        salt,
+        _STENC_DEFAULT_TIME_COST,
+        _STENC_DEFAULT_MEMORY_COST,
+        _STENC_DEFAULT_PARALLELISM,
+    )
+    aesgcm = AESGCM(key)
+
+    total = max(1, os.path.getsize(file_path))
+    _emit_encrypt_progress(progress_cb, 0, total)
+    tmp_path = _atomic_sibling_temp(file_path, "stenc.tmp")
+    processed = 0
+
+    try:
+        with open(file_path, "rb") as fin, open(tmp_path, "wb") as fout:
+            fout.write(header_bytes)
+            chunk_index = 0
+            current = fin.read(_STENC_DEFAULT_CHUNK_SIZE)
+            while True:
+                if cancel_check and cancel_check():
+                    raise BackupCancelled()
+                nxt = fin.read(_STENC_DEFAULT_CHUNK_SIZE) if current else b""
+                is_final = 1 if not nxt else 0
+                nonce = os.urandom(12)
+                aad = header_bytes + struct.pack(">QB", chunk_index, is_final)
+                ct = aesgcm.encrypt(nonce, current, aad)
+                fout.write(_STENC_CHUNK_HDR_STRUCT.pack(nonce, len(ct)))
+                fout.write(ct)
+                processed += len(current)
+                _emit_encrypt_progress(progress_cb, min(total, processed), total)
+                if is_final == 1:
+                    break
+                chunk_index += 1
+                current = nxt
+            fout.flush()
+            os.fsync(fout.fileno())
+        os.replace(tmp_path, file_path)
+        _emit_encrypt_progress(progress_cb, total, total)
+    except BaseException:
+        if os.path.exists(tmp_path):
+            try:
+                os.remove(tmp_path)
+            except OSError:
+                pass
+        raise
 
 
 def resolve_backup_dir(profile: Any, server_id: str) -> Path:
@@ -587,9 +773,15 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
                         archive_path,
                         plain_encryption_password,
                         enc_reporter.emit,
+                        cancel_check=cancel_check_fn,
                     )
                 finally:
                     await enc_reporter.finish()
+                # EN: Append .enc suffix to encrypted archives before hashing and external upload.
+                # JA: 暗号化済みアーカイブへ .enc 拡張子を付与してからハッシュ計算および外部保存先への送信を行う。
+                enc_archive_path = f"{archive_path}.enc"
+                os.replace(archive_path, enc_archive_path)
+                archive_path = enc_archive_path
                 hash_reporter = _SubReporter(
                     db,
                     notif_id,

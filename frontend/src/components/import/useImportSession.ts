@@ -94,12 +94,12 @@ export function useImportSession(sessionId: string | null): UseImportSessionResu
       try {
         const data = await refresh()
         const status = data?.status || ''
-        const terminal = ['completed', 'failed', 'cancelled', 'expired'].includes(status)
+        const terminal = ['completed', 'failed', 'cancelled', 'expired', 'deleted'].includes(status)
+        if (terminal) {
+          return
+        }
         const active = ['uploading', 'extracting', 'processing', 'registering', 'commit_pending'].includes(status)
-        pollTimer.current = setTimeout(
-          tick,
-          terminal ? POLL_IDLE_MS : active ? POLL_ACTIVE_MS : POLL_IDLE_MS,
-        )
+        pollTimer.current = setTimeout(tick, active ? POLL_ACTIVE_MS : POLL_IDLE_MS)
       } catch {
         // 通信断は次回ポーリングに委ねる (無限リトライ防止のため失敗しても間隔は伸ばす)。
         pollTimer.current = setTimeout(tick, POLL_IDLE_MS)

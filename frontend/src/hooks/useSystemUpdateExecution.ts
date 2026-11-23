@@ -71,6 +71,7 @@ export function useSystemUpdateExecution(options: {
   const [job, setJob] = useState<SystemUpdateJobStatus | null>(null)
   const [restartElapsedSec, setRestartElapsedSec] = useState(0)
   const restartGraceMsRef = useRef<number>(POST_COMPLETION_GRACE_MS)
+  const expectedVersionRef = useRef<string | null>(null)
 
   const enterRestarting = useCallback((fromCompletedState: boolean) => {
     restartGraceMsRef.current = fromCompletedState ? POST_COMPLETION_GRACE_MS : POST_DISCONNECT_GRACE_MS
@@ -156,6 +157,7 @@ export function useSystemUpdateExecution(options: {
     let active = true
     let pollTimer: ReturnType<typeof setTimeout> | null = null
     let okStreak = 0
+    let sawDown = false
     const startedAt = Date.now()
 
     const elapsedInterval = setInterval(() => {
@@ -167,17 +169,29 @@ export function useSystemUpdateExecution(options: {
       try {
         const health = await checkSystemHealth()
         if (!active) return
-        if (health && health.status === 'ok') {
-          okStreak += 1
-          if (okStreak >= REQUIRED_HEALTH_STREAK) {
-            setPhase('reloading')
-            await clearCachesAndReload()
-            return
+        if (health && health.status === 'ok' && health.ready !== false) {
+          const expected = expectedVersionRef.current
+          const versionReady =
+            !expected ||
+            !health.version ||
+            health.version === expected ||
+            (sawDown && Date.now() - startedAt >= 45_000)
+          if (versionReady) {
+            okStreak += 1
+            if (okStreak >= REQUIRED_HEALTH_STREAK) {
+              setPhase('reloading')
+              await clearCachesAndReload()
+              return
+            }
+          } else {
+            okStreak = 0
           }
         } else {
+          sawDown = true
           okStreak = 0
         }
       } catch {
+        sawDown = true
         okStreak = 0
       }
       if (active) {
@@ -204,6 +218,7 @@ export function useSystemUpdateExecution(options: {
   const executeConfirmed = useCallback(
     async (opts: { stopRunningServers: boolean; restoreDb: boolean }) => {
       if (!confirmRequest) return
+      expectedVersionRef.current = confirmRequest.targetVersion || null
       setPhase('starting')
       setSystemRestarting(true)
       pauseNotificationPolling()

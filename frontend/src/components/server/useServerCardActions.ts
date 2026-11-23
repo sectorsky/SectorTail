@@ -1,0 +1,100 @@
+'use client'
+
+/**
+ * EN: Custom hook encapsulating ServerCard lifecycle, force-kill, and quick EULA confirmation actions.
+ * JA: ServerCard の電源操作、強制停止、およびクイック EULA 同意ロジックを分離するカスタムフック。
+ */
+
+import { useState } from 'react'
+import toast from 'react-hot-toast'
+import { useI18n } from '@/contexts/I18nContext'
+import { serverApi } from '@/lib/api'
+import { extractErrorMessage } from '@/lib/utils'
+import type { MinecraftServer } from '@/types'
+
+/**
+ * EN: Manage lifecycle action state, player-online warnings, and EULA confirmation handlers for ServerCard.
+ * JA: サーバーカード向けの起動・停止・再起動、プレイヤー確認、強制停止、および EULA 同意ハンドラーを提供する。
+ */
+export function useServerCardActions(server: MinecraftServer, onRefresh: () => void) {
+  const { t } = useI18n()
+  const [actionLoading, setActionLoading] = useState<'start' | 'stop' | 'restart' | 'force_kill' | 'eula' | null>(null)
+  const [confirmKill, setConfirmKill] = useState(false)
+  const [confirmEula, setConfirmEula] = useState(false)
+  const [confirmPower, setConfirmPower] = useState<{ action: 'stop' | 'restart'; count: number } | null>(null)
+
+  const runLifecycle = async (action: 'start' | 'stop' | 'restart') => {
+    if (actionLoading) return
+    setActionLoading(action)
+    try {
+      await serverApi[action](server.id)
+      toast.success(t(`server_detail.${action}_success`))
+      setTimeout(onRefresh, 1500)
+    } catch (err: any) {
+      toast.error(extractErrorMessage(err, t('server_detail.action_error'), t))
+      onRefresh()
+    } finally {
+      setActionLoading(null)
+    }
+  }
+
+  const requestStopOrRestart = async (action: 'stop' | 'restart') => {
+    if (actionLoading) return
+    let count = (server as MinecraftServer & { online_players?: number | null }).online_players ?? null
+    if (count == null) {
+      const statusRes = await serverApi.status(server.id).catch(() => null)
+      count = statusRes?.data?.online_players ?? 0
+    }
+    if ((count ?? 0) >= 1) {
+      setConfirmPower({ action, count: count ?? 1 })
+      return
+    }
+    await runLifecycle(action)
+  }
+
+  const executeForceKill = async () => {
+    if (actionLoading === 'force_kill') return
+    setActionLoading('force_kill')
+    try {
+      await serverApi.forceKill(server.id)
+      toast.success(t('server_detail.force_kill_success'))
+      setConfirmKill(false)
+      onRefresh()
+      setTimeout(onRefresh, 1500)
+    } catch (error: any) {
+      toast.error(extractErrorMessage(error, t('server_detail.force_kill_error'), t))
+      onRefresh()
+    } finally {
+      setActionLoading(null)
+    }
+  }
+
+  const executeAcceptEula = async () => {
+    if (actionLoading === 'eula') return
+    setActionLoading('eula')
+    try {
+      await serverApi.acceptEula(server.id)
+      toast.success(t('server_detail.eula_accepted_toast'))
+      setConfirmEula(false)
+      onRefresh()
+    } catch (error: any) {
+      toast.error(extractErrorMessage(error, t('server_detail.action_error'), t))
+    } finally {
+      setActionLoading(null)
+    }
+  }
+
+  return {
+    actionLoading,
+    confirmKill,
+    setConfirmKill,
+    confirmEula,
+    setConfirmEula,
+    confirmPower,
+    setConfirmPower,
+    runLifecycle,
+    requestStopOrRestart,
+    executeForceKill,
+    executeAcceptEula,
+  }
+}

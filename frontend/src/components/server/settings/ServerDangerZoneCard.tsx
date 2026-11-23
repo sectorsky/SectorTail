@@ -6,6 +6,7 @@
  */
 
 import { useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { Trash2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useI18n } from '@/contexts/I18nContext'
@@ -20,6 +21,7 @@ interface Props {
 
 export default function ServerDangerZoneCard({ server, canDeleteServer }: Props) {
   const { t } = useI18n()
+  const router = useRouter()
   const [showDelete, setShowDelete] = useState(false)
   const [deleteFiles, setDeleteFiles] = useState(false)
   const [deleteConfirm, setDeleteConfirm] = useState('')
@@ -34,7 +36,7 @@ export default function ServerDangerZoneCard({ server, canDeleteServer }: Props)
     try {
       await serverApi.delete(server.id, deleteFiles)
       toast.success(t('server_settings.danger_delete_success'))
-      window.location.href = '/servers'
+      router.push('/servers')
     } catch {
       toast.error(t('server_settings.danger_delete_error'))
     } finally {

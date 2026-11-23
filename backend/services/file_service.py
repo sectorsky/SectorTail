@@ -15,9 +15,27 @@ from typing import List
 import aiofiles
 
 from services import sevenzip
-from services.path_safety import resolve_within, validate_archive_members
+from services.path_safety import UnsafePathError, resolve_within, validate_archive_members
 
 logger = logging.getLogger(__name__)
+
+# EN: Maximum allowed size (5 MB) for inline text file editing in the web editor.
+# JA: Web コードエディタでのテキスト読み込み許可上限サイズ（5 MB）。
+MAX_EDITOR_READ_BYTES = 5 * 1024 * 1024
+
+
+class FileTooLargeError(ValueError):
+    """
+    EN: Exception raised when a target file exceeds the maximum allowed editor read size.
+    JA: エディタ読み込みの上限ファイルサイズを超過した際に送出される例外。
+    """
+
+
+class BinaryFileError(ValueError):
+    """
+    EN: Exception raised when a target file appears to contain binary content unsuited for text editing.
+    JA: テキスト編集に適さないバイナリデータと判定された際に送出される例外。
+    """
 
 
 def safe_path(base: str, rel: str) -> str:
@@ -86,10 +104,104 @@ def _normalize_encoding(encoding: str) -> str:
 
 
 async def read_file(base: str, rel_path: str, encoding: str = "utf-8") -> str:
+    """
+    EN: Read a UTF-8 or transcoded text file after checking size limits and rejecting binary payloads.
+    JA: 上限サイズ（5 MB）およびバイナリ判定を検証した上でテキストファイル内容をデコードして読み込む。
+    """
     path = safe_path(base, rel_path)
+    if not os.path.isfile(path):
+        raise FileNotFoundError(rel_path)
+    file_size = os.path.getsize(path)
+    if file_size > MAX_EDITOR_READ_BYTES:
+        raise FileTooLargeError(f"File exceeds {MAX_EDITOR_READ_BYTES} bytes limit")
+    async with aiofiles.open(path, "rb") as bf:
+        sample = await bf.read(8192)
+    if b"\x00" in sample:
+        raise BinaryFileError("Binary file detected")
     enc = _normalize_encoding(encoding)
     async with aiofiles.open(path, "r", encoding=enc, errors="replace") as f:
         return await f.read()
+
+
+async def search_files(
+    base: str,
+    query: str,
+    rel_path: str = "",
+    *,
+    max_results: int = 200,
+    max_depth: int = 8,
+) -> List[dict]:
+    """
+    EN: Recursively search filenames within a base directory using bounded depth, result limits, and symlink safety.
+    JA: 深さ上限・件数上限・シンボリックリンク境界チェックを伴いながらサーバー配下を再帰検索する。
+    """
+    needle = (query or "").strip().lower()
+    if not needle:
+        return []
+    start_dir = safe_path(base, rel_path)
+    if not os.path.isdir(start_dir):
+        return []
+
+    base_real = os.path.realpath(base)
+    cap = max(1, min(int(max_results), 500))
+    depth_cap = max(1, min(int(max_depth), 16))
+
+    def _walk() -> List[dict]:
+        matches: List[dict] = []
+        stack: list[tuple[str, int]] = [(start_dir, 0)]
+        while stack and len(matches) < cap:
+            cur_dir, depth = stack.pop()
+            if depth > depth_cap:
+                continue
+            try:
+                with os.scandir(cur_dir) as it:
+                    entries = sorted(it, key=lambda e: e.name.lower(), reverse=True)
+            except OSError:
+                continue
+            for entry in entries:
+                try:
+                    if entry.is_symlink():
+                        target_real = os.path.realpath(entry.path)
+                        if not (target_real == base_real or target_real.startswith(base_real + os.sep)):
+                            continue
+                    is_dir = entry.is_dir(follow_symlinks=False)
+                    stat = entry.stat(follow_symlinks=False)
+                except OSError:
+                    continue
+                if needle in entry.name.lower():
+                    matches.append(
+                        {
+                            "name": entry.name,
+                            "path": os.path.relpath(entry.path, base).replace("\\", "/"),
+                            "is_dir": is_dir,
+                            "size": 0 if is_dir else stat.st_size,
+                            "modified": stat.st_mtime,
+                        }
+                    )
+                    if len(matches) >= cap:
+                        break
+                if is_dir and depth < depth_cap:
+                    stack.append((entry.path, depth + 1))
+        matches.sort(key=lambda x: (not x["is_dir"], x["path"].lower()))
+        return matches
+
+    return await asyncio.to_thread(_walk)
+
+
+async def chmod_path(base: str, rel_path: str, mode: int) -> str:
+    """
+    EN: Update POSIX file permissions (chmod) on Unix hosts and reject unsupported Windows filesystems.
+    JA: POSIX ホスト上のファイル/ディレクトリ権限を変更する（Windows 環境では非対応例外を送出）。
+    """
+    if os.name == "nt":
+        raise NotImplementedError("chmod is only supported on POSIX systems")
+    if not 0 <= int(mode) <= 0o7777:
+        raise ValueError("Invalid permission mode")
+    target = safe_path(base, rel_path)
+    if not os.path.exists(target):
+        raise FileNotFoundError(rel_path)
+    await asyncio.to_thread(os.chmod, target, int(mode))
+    return oct(int(mode) & 0o7777)
 
 
 async def write_file(base: str, rel_path: str, content: str, encoding: str = "utf-8"):
@@ -186,12 +298,31 @@ async def rename_path(base: str, old_rel: str, new_name: str) -> bool:
         return False
 
 
-async def compress_paths(base: str, rel_paths: List[str], dest_zip_rel: str) -> bool:
-    dest_zip = safe_path(base, dest_zip_rel)
+async def compress_paths(
+    base: str,
+    rel_paths: List[str],
+    dest_archive_rel: str,
+    archive_format: str = "zip",
+) -> bool:
+    """
+    EN: Compress selected files and directories into either a .zip or .tar.gz archive within base directory.
+    JA: 指定されたファイル群およびディレクトリを .zip または .tar.gz 形式でサーバーディレクトリ配下に圧縮する。
+    """
+    dest_archive = safe_path(base, dest_archive_rel)
+    fmt = (archive_format or "zip").strip().lower()
+    if fmt not in {"zip", "tar.gz"}:
+        raise ValueError("Unsupported archive format")
     try:
 
-        def _zip():
-            with zipfile.ZipFile(dest_zip, "w", zipfile.ZIP_DEFLATED) as zf:
+        def _compress():
+            os.makedirs(os.path.dirname(dest_archive), exist_ok=True)
+            if fmt == "tar.gz":
+                with tarfile.open(dest_archive, "w:gz") as tf:
+                    for rel in rel_paths:
+                        src = safe_path(base, rel)
+                        tf.add(src, arcname=os.path.basename(src))
+                return
+            with zipfile.ZipFile(dest_archive, "w", zipfile.ZIP_DEFLATED) as zf:
                 for rel in rel_paths:
                     src = safe_path(base, rel)
                     if os.path.isdir(src):
@@ -203,23 +334,28 @@ async def compress_paths(base: str, rel_paths: List[str], dest_zip_rel: str) -> 
                     else:
                         zf.write(src, os.path.basename(src))
 
-        await asyncio.to_thread(_zip)
+        await asyncio.to_thread(_compress)
         return True
+    except UnsafePathError:
+        raise
     except Exception as e:  # noqa: BLE001
         logger.error(f"Compress error: {e}")
         return False
 
 
-async def extract_archive(base: str, rel_path: str) -> bool:
+async def extract_archive(base: str, rel_path: str, dest_rel: str = "") -> bool:
     """
-    EN: Safely extract `.zip`, `.tar.gz`, `.tgz`, `.7z`, or `.rar` archives inside base directory.
-    JA: ベースディレクトリ配下へ `.zip` / `.tar.gz` / `.tgz` / `.7z` / `.rar` アーカイブを安全に展開する。
+    EN: Safely extract `.zip`, `.tar.gz`, `.tgz`, `.7z`, or `.rar` archives inside base directory or explicit destination.
+    JA: ベースディレクトリ配下（または指定された展開先ディレクトリ）へアーカイブを安全に展開する。
     """
     src = safe_path(base, rel_path)
     lower_src = src.lower()
-    dest_dir = os.path.splitext(src)[0]
-    if lower_src.endswith(".tar.gz") or lower_src.endswith(".tgz"):
-        dest_dir = src[:-7] if lower_src.endswith(".tar.gz") else src[:-4]
+    if dest_rel and dest_rel.strip():
+        dest_dir = safe_path(base, dest_rel.strip())
+    else:
+        dest_dir = os.path.splitext(src)[0]
+        if lower_src.endswith(".tar.gz") or lower_src.endswith(".tgz"):
+            dest_dir = src[:-7] if lower_src.endswith(".tar.gz") else src[:-4]
 
     try:
         os.makedirs(dest_dir, exist_ok=True)

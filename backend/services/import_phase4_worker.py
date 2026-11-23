@@ -10,10 +10,11 @@ import json
 import logging
 import os
 import platform
+import re
 import shutil
 import stat
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 
 from core.config import settings
 from core.platform_utils import is_windows
@@ -358,7 +359,13 @@ async def run_import_phase4(task_id: str, session_id: str) -> None:
                 config.get("jar_file") or detected.jar_file or ("" if server_type == "bedrock" else "server.jar")
             )
             mc_version = str(config.get("mc_version") or detected.mc_version or "")
-            java_ver = get_required_java(mc_version, server_type=server_type) if server_type != "bedrock" else 25
+            cfg_java = str(config.get("java_version") or "").strip()
+            if server_type == "bedrock":
+                resolved_java_ver: Optional[str] = None
+            elif cfg_java and re.match(r"^[A-Za-z0-9._-]{1,32}$", cfg_java):
+                resolved_java_ver = cfg_java
+            else:
+                resolved_java_ver = str(get_required_java(mc_version, server_type=server_type))
 
             # ── ④ OS 補正 (REQ-024) ──
             fixups = await asyncio.to_thread(os_fixups.apply_os_fixups, work_root, server_type=server_type)
@@ -432,7 +439,7 @@ async def run_import_phase4(task_id: str, session_id: str) -> None:
                 display_name=session.display_name or session.target_server_name,
                 server_type=server_type,
                 mc_version=mc_version,
-                java_version=str(java_ver),
+                java_version=resolved_java_ver,
                 port=int(session.assigned_port),
                 port_secondary=session.port_secondary,
                 max_memory=max_memory,

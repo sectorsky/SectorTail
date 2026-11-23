@@ -17,17 +17,89 @@ interface Props {
   selectedPresetId?: string
 }
 
+function parseInitialEasyState(cron: string, presets: CronPresetDef[], selectedPresetId?: string) {
+  const matchedPreset = presets.find((p) => p.cron === cron)
+  const parts = (cron || '0 3 * * *').trim().split(/\s+/)
+  const minuteVal = /^\d+$/.test(parts[0] || '') ? Math.min(59, Math.max(0, Number(parts[0]))) : 0
+  const hourVal = /^\d+$/.test(parts[1] || '') ? Math.min(23, Math.max(0, Number(parts[1]))) : 3
+  const domPart = (parts[2] || '*').trim()
+  const dowPart = (parts[4] || '*').trim()
+
+  const dayVal = /^\d+$/.test(domPart) ? Math.min(31, Math.max(1, Number(domPart))) : 1
+  const weekdaysVal =
+    dowPart !== '*' && dowPart !== '?'
+      ? Array.from(
+          new Set(
+            dowPart
+              .split(',')
+              .map((tok) => {
+                const n = Number(tok.trim())
+                return Number.isInteger(n) ? (n % 7) : -1
+              })
+              .filter((d) => d >= 0 && d <= 6),
+          ),
+        )
+      : []
+
+  const inferredMode: 'daily' | 'weekly' | 'monthly' =
+    domPart !== '*' && domPart !== '?'
+      ? 'monthly'
+      : weekdaysVal.length > 0
+        ? 'weekly'
+        : 'daily'
+
+  return {
+    hour: hourVal,
+    minute: minuteVal,
+    weekdays: weekdaysVal,
+    dayOfMonth: dayVal,
+    bucket: matchedPreset?.id || selectedPresetId || `custom_${inferredMode}`,
+    customKind: inferredMode,
+  }
+}
+
 export default function CronEasyMode({ presets, cron, onChange, selectedPresetId }: Props) {
   const { t } = useI18n()
-  const [hour, setHour] = useState<number>(3)
-  const [minute, setMinute] = useState<number>(0)
-  const [weekdays, setWeekdays] = useState<number[]>([])
-  const [dayOfMonth, setDayOfMonth] = useState<number>(1)
-  const [bucket, setBucket] = useState<string>(selectedPresetId || 'daily_3am')
+  const initial = parseInitialEasyState(cron, presets, selectedPresetId)
+  const [hour, setHour] = useState<number>(initial.hour)
+  const [minute, setMinute] = useState<number>(initial.minute)
+  const [weekdays, setWeekdays] = useState<number[]>(initial.weekdays)
+  const [dayOfMonth, setDayOfMonth] = useState<number>(initial.dayOfMonth)
+  const [bucket, setBucket] = useState<string>(initial.bucket)
+  const [customKind, setCustomKind] = useState<'daily' | 'weekly' | 'monthly'>(initial.customKind)
 
   useEffect(() => {
-    if (selectedPresetId) setBucket(selectedPresetId)
-  }, [selectedPresetId])
+    const parsed = parseInitialEasyState(cron, presets, selectedPresetId)
+    setHour(parsed.hour)
+    setMinute(parsed.minute)
+    setWeekdays(parsed.weekdays)
+    setDayOfMonth(parsed.dayOfMonth)
+    setBucket(parsed.bucket)
+    setCustomKind(parsed.customKind)
+  }, [cron, presets, selectedPresetId])
+
+  const emitCustom = (
+    kind: 'daily' | 'weekly' | 'monthly',
+    h: number,
+    m: number,
+    days: number[],
+    dom: number,
+  ) => {
+    if (!Number.isFinite(h) || !Number.isFinite(m)) return
+    setCustomKind(kind)
+    if (kind === 'weekly' && days.length > 0) {
+      setBucket('custom_weekly')
+      onChange(`${m} ${h} * * ${days.join(',')}`, 'custom_weekly')
+      return
+    }
+    if (kind === 'monthly' && Number.isFinite(dom)) {
+      setBucket('custom_monthly')
+      onChange(`${m} ${h} ${dom} * *`, 'custom_monthly')
+      return
+    }
+    setBucket('custom_daily')
+    onChange(`${m} ${h} * * *`, 'custom_daily')
+  }
 
   const apply = (presetId: string) => {
     setBucket(presetId)
@@ -35,22 +107,29 @@ export default function CronEasyMode({ presets, cron, onChange, selectedPresetId
     if (preset) onChange(preset.cron, presetId)
   }
 
-  // EN: Guard against empty numeric draft inputs with `Number.isFinite` before generating cron strings.
-  // JA: ドラフト入力が空欄の状態で適用された場合は `Number.isFinite` で安全にスキップする。
-  const applyDaily = (h: number, m: number) => {
-    if (!Number.isFinite(h) || !Number.isFinite(m)) return
-    onChange(`${m} ${h} * * *`, 'custom_daily')
+  const handleHourChange = (nextHour: number) => {
+    setHour(nextHour)
+    emitCustom(customKind, nextHour, minute, weekdays, dayOfMonth)
   }
 
-  const applyWeekly = (h: number, m: number, days: number[]) => {
-    if (!Number.isFinite(h) || !Number.isFinite(m)) return
-    if (!days.length) return
-    onChange(`${m} ${h} * * ${days.join(',')}`, 'custom_weekly')
+  const handleMinuteChange = (nextMinute: number) => {
+    setMinute(nextMinute)
+    emitCustom(customKind, hour, nextMinute, weekdays, dayOfMonth)
   }
 
-  const applyMonthly = (h: number, m: number, d: number) => {
-    if (!Number.isFinite(h) || !Number.isFinite(m) || !Number.isFinite(d)) return
-    onChange(`${m} ${h} ${d} * *`, 'custom_monthly')
+  const handleToggleWeekday = (d: number) => {
+    const nextDays = weekdays.includes(d) ? weekdays.filter((x) => x !== d) : [...weekdays, d]
+    setWeekdays(nextDays)
+    if (nextDays.length > 0) {
+      emitCustom('weekly', hour, minute, nextDays, dayOfMonth)
+    } else {
+      emitCustom('daily', hour, minute, [], dayOfMonth)
+    }
+  }
+
+  const handleDayOfMonthChange = (nextDom: number) => {
+    setDayOfMonth(nextDom)
+    emitCustom('monthly', hour, minute, weekdays, nextDom)
   }
 
   const NUM_INPUT_CLS =
@@ -80,62 +159,53 @@ export default function CronEasyMode({ presets, cron, onChange, selectedPresetId
           {t('scheduler.easy.custom_title')}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <label className="text-xs text-gray-500">{t('scheduler.easy.hour')}</label>
-          {/* EN: Draft-tolerant numeric input for hour field. JA: 一時空欄を許容する「時」数値入力欄。 */}
+          <label className="text-xs text-gray-500 dark:text-gray-300">{t('scheduler.easy.hour')}</label>
+          {/* EN: Draft-tolerant numeric input for hour field syncing immediately on valid input. / JA: 入力確定ごとに即時同期される「時」数値入力欄。 */}
           <NumberDraftInput
             value={hour}
-            onChange={(n) => setHour(n)}
+            onChange={handleHourChange}
             min={0}
             max={23}
             className={NUM_INPUT_CLS}
             ariaLabel={t('scheduler.easy.hour')}
           />
-          <label className="text-xs text-gray-500">{t('scheduler.easy.minute')}</label>
+          <label className="text-xs text-gray-500 dark:text-gray-300">{t('scheduler.easy.minute')}</label>
           <NumberDraftInput
             value={minute}
-            onChange={(n) => setMinute(n)}
+            onChange={handleMinuteChange}
             min={0}
             max={59}
             className={NUM_INPUT_CLS}
             ariaLabel={t('scheduler.easy.minute')}
           />
-          <button type="button" onClick={() => applyDaily(hour, minute)} className="rounded-2xl bg-pastel-blue/20 px-3 py-1.5 text-xs font-bold text-gray-700 hover:bg-pastel-blue/40 dark:bg-dream-surface dark:text-white">
-            {t('scheduler.easy.apply_daily')}
-          </button>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <label className="text-xs text-gray-500">{t('scheduler.easy.weekly')}</label>
+          <label className="text-xs text-gray-500 dark:text-gray-300">{t('scheduler.easy.weekly')}</label>
           {[1, 2, 3, 4, 5, 6, 0].map((d) => (
             <button
               key={d}
               type="button"
-              onClick={() => setWeekdays((cur) => (cur.includes(d) ? cur.filter((x) => x !== d) : [...cur, d]))}
+              onClick={() => handleToggleWeekday(d)}
               className={`rounded-xl border px-2 py-1 text-xs font-bold transition ${
                 weekdays.includes(d)
-                  ? 'border-pastel-pink bg-pastel-pink/30 text-gray-800'
+                  ? 'border-pastel-pink bg-pastel-pink/30 text-gray-800 dark:text-white'
                   : 'border-pastel-blue/30 bg-white/70 text-gray-500 dark:border-dream-border dark:bg-dream-bg/60 dark:text-gray-300'
               }`}
             >
               {t(`scheduler.weekday.${['sun','mon','tue','wed','thu','fri','sat'][d]}`)}
             </button>
           ))}
-          <button type="button" onClick={() => applyWeekly(hour, minute, weekdays)} className="rounded-2xl bg-pastel-blue/20 px-3 py-1.5 text-xs font-bold text-gray-700 hover:bg-pastel-blue/40 dark:bg-dream-surface dark:text-white">
-            {t('scheduler.easy.apply_weekly')}
-          </button>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <label className="text-xs text-gray-500">{t('scheduler.easy.monthly')}</label>
+          <label className="text-xs text-gray-500 dark:text-gray-300">{t('scheduler.easy.monthly')}</label>
           <NumberDraftInput
             value={dayOfMonth}
-            onChange={(n) => setDayOfMonth(n)}
+            onChange={handleDayOfMonthChange}
             min={1}
             max={31}
             className={NUM_INPUT_CLS}
             ariaLabel={t('scheduler.easy.monthly')}
           />
-          <button type="button" onClick={() => applyMonthly(hour, minute, dayOfMonth)} className="rounded-2xl bg-pastel-blue/20 px-3 py-1.5 text-xs font-bold text-gray-700 hover:bg-pastel-blue/40 dark:bg-dream-surface dark:text-white">
-            {t('scheduler.easy.apply_monthly')}
-          </button>
         </div>
       </div>
     </div>

@@ -191,6 +191,7 @@ export type BackupStorageType =
   | 'sftp'
   | 'smb'
   | 'cifs'
+  | 'webdav'
 
 export type BackupCompressionPreset = 'none' | 'low' | 'medium' | 'high' | 'max' | 'store'
 
@@ -245,6 +246,7 @@ export interface MinecraftServer {
   level_seed?: string | null
   maintenance_mode?: boolean
   sort_order?: number
+  tags?: string[]
 }
 
 /**
@@ -276,6 +278,25 @@ export interface SchedulerConfirmationItem {
   expires_at: string
   decided_by: string
   decided_at?: string | null
+}
+
+/**
+ * EN: Persisted scheduler execution history log entry.
+ * JA: 永続化されたスケジューラ実行履歴ログエントリ。
+ */
+export interface SchedulerExecutionLog {
+  id: number
+  profile_id?: string | null
+  server_id?: string | null
+  profile_name: string
+  trigger_type: string
+  run_mode: string
+  status: string
+  started_at: string
+  finished_at?: string | null
+  duration_ms: number
+  summary: string
+  task_results_json: string
 }
 
 /**
@@ -338,6 +359,7 @@ export interface BackupStorageTarget {
   last_test_message?: string
   _saved_secret_keys?: string[]
   has_client_secret?: boolean
+  vault_configured?: boolean
   has_access_token?: boolean
   has_refresh_token?: boolean
   expires_at?: number | null
@@ -853,6 +875,9 @@ export interface DelegationRule {
   allowed_server_ids: string[]
   allowed_roles?: { id: string; name: string; is_system_role: boolean }[]
   allowed_permissions?: { key: string; description: string }[]
+  is_active?: boolean
+  expires_at?: string | null
+  is_expired?: boolean
   created_at: string
   updated_at?: string | null
 }
@@ -892,6 +917,9 @@ export interface Forecast {
   status: string; reason?: string | null; method?: string | null
   window_days?: number | null; points: number
   slope_per_day?: number | null; r2?: number | null
+  rmse?: number | null; seasonality_eta2?: number | null; horizon_days?: number
+  threshold?: number | null; days_until_threshold?: number | null
+  threshold_status?: string | null; threshold_reason?: string | null
   prediction?: ForecastPrediction | null
 }
 export interface SavedView {

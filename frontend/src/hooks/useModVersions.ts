@@ -7,12 +7,20 @@
 
 import { useState, useCallback, useEffect } from 'react'
 import { serverApi } from '@/lib/api'
+import { isPluginCapableProxy } from '@/lib/serverTypes'
 
-export function useModVersions(serverId: string, initialServerVersion?: string) {
-  const [serverVersion, setServerVersion] = useState(initialServerVersion || '')
-  const [version, setVersion] = useState(initialServerVersion || '')
+export function useModVersions(
+  serverId: string,
+  initialServerVersion?: string,
+  serverType?: string,
+) {
+  const skipProxyLock = isPluginCapableProxy(serverType)
+  const [serverVersion, setServerVersion] = useState(skipProxyLock ? '' : (initialServerVersion || ''))
+  const [version, setVersion] = useState(skipProxyLock ? '' : (initialServerVersion || ''))
   const [availableVersions, setAvailableVersions] = useState<string[]>([])
-  const [isServerVersionOnly, setIsServerVersionOnly] = useState(Boolean(initialServerVersion))
+  const [isServerVersionOnly, setIsServerVersionOnly] = useState(
+    Boolean(!skipProxyLock && initialServerVersion),
+  )
 
   useEffect(() => {
     let active = true
@@ -30,6 +38,13 @@ export function useModVersions(serverId: string, initialServerVersion?: string) 
             .map((v: any) => (typeof v === 'string' ? v : v.id))
           setAvailableVersions(releases)
         }
+        const resolvedType = serverType || srvRes?.data?.server_type
+        if (isPluginCapableProxy(resolvedType)) {
+          setServerVersion('')
+          setVersion('')
+          setIsServerVersionOnly(false)
+          return
+        }
         if (srvRes?.data?.mc_version) {
           const srvVer = srvRes.data.mc_version
           setServerVersion(srvVer)
@@ -38,11 +53,11 @@ export function useModVersions(serverId: string, initialServerVersion?: string) 
         }
       } catch {}
     }
-    initVersions()
+    void initVersions()
     return () => {
       active = false
     }
-  }, [serverId, initialServerVersion])
+  }, [serverId, initialServerVersion, serverType])
 
   const toggleServerVersionOnly = useCallback(() => {
     setIsServerVersionOnly((prev) => {
@@ -57,7 +72,7 @@ export function useModVersions(serverId: string, initialServerVersion?: string) 
       setVersion(newVer)
       setIsServerVersionOnly(Boolean(serverVersion && newVer === serverVersion))
     },
-    [serverVersion]
+    [serverVersion],
   )
 
   return {

@@ -87,6 +87,10 @@ async def run_modpack_install(task_id: str, server_id: str, file_url: str, provi
                 async with httpx.AsyncClient(timeout=60) as client:
                     for i, mfile in enumerate(files):
                         try:
+                            env = mfile.get("env")
+                            if isinstance(env, dict) and env.get("server") == "unsupported":
+                                continue
+
                             downloads = mfile.get("downloads", [])
                             if not downloads:
                                 continue

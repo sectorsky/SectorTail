@@ -5,10 +5,11 @@
  * JA: 永続サイドバー、ヘッダー、および権限制御ゲートを提供する認証済みメインレイアウト。
  */
 import { ReactNode, useEffect, useRef, useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import { useAuth } from '@/contexts/AuthContext'
 import Sidebar from '@/components/layout/Sidebar'
 import Header from '@/components/layout/Header'
+import CommandPaletteModal from '@/components/layout/CommandPaletteModal'
 import LoadingSpinner from '@/components/LoadingSpinner'
 import { useI18n } from '@/contexts/I18nContext'
 import PermissionGate from '@/components/PermissionGate'
@@ -17,6 +18,7 @@ import PermissionGate from '@/components/PermissionGate'
 import ReauthModal from '@/components/ReauthModal'
 import AppVersionBadge from '@/components/layout/AppVersionBadge'
 import UserSettingsModal from '@/components/users/UserSettingsModal'
+import FirstRunSetupWizard from '@/components/onboarding/FirstRunSetupWizard'
 import { YumekawaIcon } from '@/components/icons/YumekawaIcon'
 
 /**
@@ -47,22 +49,58 @@ export default function AppLayout({
   const { user, isLoading } = useAuth()
   const { t } = useI18n()
   const router = useRouter()
+  const pathname = usePathname()
   // EN: State controlling visibility of personal account settings and password change modal.
   // JA: 個人アカウント設定およびパスワード変更モーダルの表示状態。
   const [userSettingsOpen, setUserSettingsOpen] = useState(false)
-  // EN: Stabilize router reference via ref to avoid infinite redirect loops in React 19.
-  // JA: React 19 での無限リダイレクトループを防ぐため router 参照を ref で安定化。
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false)
+  const [setupWizardOpen, setSetupWizardOpen] = useState(false)
+  const setupWizardAutoShownRef = useRef(false)
+  // EN: Stabilize router and pathname references via refs to avoid redirect loops in React 19.
+  // JA: React 19 での無限リダイレクトループを防ぐため router と pathname 参照を ref で安定化。
   const routerRef = useRef(router)
+  const pathnameRef = useRef(pathname)
   useEffect(() => { routerRef.current = router }, [router])
+  useEffect(() => { pathnameRef.current = pathname }, [pathname])
 
   useEffect(() => {
     if (!isLoading && !user) {
-      routerRef.current.push('/')
+      const search = typeof window !== 'undefined' ? window.location.search : ''
+      const currentTarget = `${pathnameRef.current || ''}${search}`
+      const safeTarget = currentTarget && currentTarget.startsWith('/') && !currentTarget.startsWith('//') && currentTarget !== '/'
+        ? `/?next=${encodeURIComponent(currentTarget)}`
+        : '/'
+      routerRef.current.push(safeTarget)
     }
-   
   }, [user, isLoading])
-  // EN: Router intentionally omitted from dependencies and referenced through ref.
-  // JA: ref 経由で参照するため router は意図的に依存配列から除外。
+  // EN: Router and pathname intentionally omitted from dependencies and referenced through refs.
+  // JA: ref 経由で参照するため router と pathname は意図的に依存配列から除外。
+
+  useEffect(() => {
+    if (!user) return
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setCommandPaletteOpen(prev => !prev)
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [user])
+
+  useEffect(() => {
+    if (!user || user.role !== 'admin' || !user.default_password_active || setupWizardAutoShownRef.current) return
+    let dismissed = false
+    try {
+      dismissed = sessionStorage.getItem('sectortail_setup_wizard_dismissed') === '1'
+    } catch {
+      dismissed = false
+    }
+    if (dismissed) return
+    setupWizardAutoShownRef.current = true
+    const timer = window.setTimeout(() => setSetupWizardOpen(true), 0)
+    return () => window.clearTimeout(timer)
+  }, [user])
 
   if (isLoading) {
     return <LoadingSpinner fullPage />
@@ -74,7 +112,11 @@ export default function AppLayout({
     <div className="min-h-screen bg-gray-50 dark:bg-dream-bg flex">
       <Sidebar />
       <div className="flex-1 flex flex-col min-w-0">
-        <Header title={title} onOpenSettings={() => setUserSettingsOpen(true)} />
+        <Header
+          title={title}
+          onOpenSettings={() => setUserSettingsOpen(true)}
+          onOpenCommandPalette={() => setCommandPaletteOpen(true)}
+        />
         {/* EN: Prominent security alert banner prompting password change when default admin credentials are in use.
             JA: 初期管理者パスワードが使用されている場合にパスワード変更を促す重要セキュリティ警告バナー。 */}
         {user.default_password_active && (
@@ -83,13 +125,24 @@ export default function AppLayout({
               <YumekawaIcon name="warning" tone="yellow" size={18} />
               <span>{t('auth.default_password_warning')}</span>
             </div>
-            <button
-              type="button"
-              onClick={() => setUserSettingsOpen(true)}
-              className="btn-puffy text-xs whitespace-nowrap"
-            >
-              {t('auth.change_password')}
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              {user.role === 'admin' && (
+                <button
+                  type="button"
+                  onClick={() => setSetupWizardOpen(true)}
+                  className="btn-puffy btn-puffy-violet text-xs whitespace-nowrap"
+                >
+                  {t('onboarding.open_wizard_btn')}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setUserSettingsOpen(true)}
+                className="btn-puffy text-xs whitespace-nowrap"
+              >
+                {t('auth.change_password')}
+              </button>
+            </div>
           </div>
         )}
         {/* EN: Main content container. JA: メインコンテンツ描画領域。 */}
@@ -107,8 +160,15 @@ export default function AppLayout({
           <AppVersionBadge variant="footer" />
         </footer>
       </div>
+      {/* EN: Cmd+K / Ctrl+K quick navigation palette. JA: Cmd+K / Ctrl+K クイック移動コマンドパレット。 */}
+      <CommandPaletteModal open={commandPaletteOpen} onClose={() => setCommandPaletteOpen(false)} />
       {/* EN: Personal account settings and password change modal. JA: 個人アカウント設定およびパスワード変更モーダル。 */}
       <UserSettingsModal open={userSettingsOpen} onClose={() => setUserSettingsOpen(false)} />
+      {/* EN: First-run admin onboarding wizard retained across Step 1 password update.
+          JA: パスワード更新後もステップ 2・3 を継続できるよう管理者権限のみでマウント維持。 */}
+      {user.role === 'admin' && (
+        <FirstRunSetupWizard open={setupWizardOpen} onClose={() => setSetupWizardOpen(false)} />
+      )}
       {/* EN: Re-authentication modal for high-privilege actions. JA: 高危険操作用の再認証モーダル。 */}
       <ReauthModal />
     </div>

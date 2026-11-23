@@ -9,6 +9,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import toast from 'react-hot-toast'
 
 import { downloadServerLogFile, getServerLogContent, getServerLogFiles } from '@/lib/api'
+import { redactLogIpAddresses } from '@/lib/logIpRedactor'
 import { extractErrorMessage } from '@/lib/utils'
 import type {
   ServerLogContentResponse,
@@ -17,25 +18,13 @@ import type {
   ServerLogLineItem,
 } from '@/types'
 
+export { redactLogIpAddresses }
 export type LogFilterLevel = 'ALL' | 'INFO' | 'WARN' | 'ERROR' | 'DEBUG' | 'OTHER'
 export type LogViewMode = 'context' | 'filter'
-
-// EN: IPv4 address pattern with optional port suffix (e.g. /192.168.1.10:54321 or 203.0.113.5).
-// JA: オプションのポート番号を含むIPv4アドレス検出パターン（例: /192.168.1.10:54321 や 203.0.113.5）。
-const IPV4_REDACT_RE =
-  /(?<![0-9A-Za-z_])(\/?)(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?::\d{1,5})?(?![0-9A-Za-z_.])/g
+export const SERVER_LOG_TAIL_OPTIONS = [1000, 5000, 10000, 15000] as const
 
 const STACK_CONTINUATION_RE =
   /^(?:\s+at\s+\S+|\s*\.\.\.\s+\d+\s+more\b|Caused by:\s+|Suppressed:\s+|(?:java|javax|sun|jdk|net\.minecraft|org\.bukkit|io\.papermc|cpw\.mods|net\.minecraftforge|net\.neoforged|net\.fabricmc)\.[A-Za-z0-9_.$]+(?:Exception|Error|Throwable)\b)/
-
-/**
- * EN: Redact IPv4 addresses and optional ports in a log line when IP masking is enabled.
- * JA: IPマスク有効時にログ行内のIPv4アドレスおよびポート番号を [IP REDACTED] に置換する。
- */
-export function redactLogIpAddresses(text: string): string {
-  if (!text) return text
-  return text.replace(IPV4_REDACT_RE, (_match, leadingSlash: string) => `${leadingSlash || ''}[IP REDACTED]`)
-}
 
 /**
  * EN: Build structured lines from raw content if backend lines array is omitted, preserving stack trace level inheritance.
@@ -98,6 +87,7 @@ export function useServerLogs({ serverId, t }: UseServerLogsParams) {
   const [viewMode, setViewModeState] = useState<LogViewMode>('context')
   const [wordWrap, setWordWrap] = useState<boolean>(true)
   const [maskIp, setMaskIp] = useState<boolean>(false)
+  const [tailLines, setTailLines] = useState<number>(5000)
   const [activeMatchIndex, setActiveMatchIndex] = useState<number>(0)
   const [scrollRequestSeq, setScrollRequestSeq] = useState<number>(0)
 
@@ -122,14 +112,14 @@ export function useServerLogs({ serverId, t }: UseServerLogsParams) {
   )
 
   const loadContent = useCallback(
-    async (logId: string) => {
+    async (logId: string, lines = tailLines) => {
       if (!logId) {
         setLogData(null)
         return
       }
       setLoadingContent(true)
       try {
-        const res = await getServerLogContent(serverId, logId, 5000)
+        const res = await getServerLogContent(serverId, logId, lines)
         setLogData(res.data)
         setActiveMatchIndex(0)
       } catch (err: any) {
@@ -138,7 +128,7 @@ export function useServerLogs({ serverId, t }: UseServerLogsParams) {
         setLoadingContent(false)
       }
     },
-    [serverId, t],
+    [serverId, tailLines, t],
   )
 
   useEffect(() => {
@@ -146,14 +136,14 @@ export function useServerLogs({ serverId, t }: UseServerLogsParams) {
   }, [loadFiles])
 
   useEffect(() => {
-    if (selectedLogId) void loadContent(selectedLogId)
+    if (selectedLogId) void loadContent(selectedLogId, tailLines)
     else setLogData(null)
-  }, [selectedLogId, loadContent])
+  }, [selectedLogId, tailLines, loadContent])
 
   const refreshCurrent = useCallback(async () => {
     await loadFiles(true)
-    if (selectedLogId) await loadContent(selectedLogId)
-  }, [loadFiles, loadContent, selectedLogId])
+    if (selectedLogId) await loadContent(selectedLogId, tailLines)
+  }, [loadFiles, loadContent, selectedLogId, tailLines])
 
   const activeFiles = useMemo(() => files.filter((f) => f.category === 'active'), [files])
   const archiveFiles = useMemo(() => files.filter((f) => f.category === 'archive'), [files])
@@ -264,15 +254,17 @@ export function useServerLogs({ serverId, t }: UseServerLogsParams) {
     }
   }, [displayedLines, maskIp, t])
 
-  const handleDownload = useCallback(async () => {
+  const handleDownload = useCallback(async (decompress = true) => {
     if (!selectedLogId || downloading) return
     setDownloading(true)
     try {
-      const res = await downloadServerLogFile(serverId, selectedLogId, true)
-      const blob = new Blob([res.data], { type: 'text/plain;charset=utf-8' })
+      const res = await downloadServerLogFile(serverId, selectedLogId, decompress, maskIp)
+      const isRawGz = selectedLogId.toLowerCase().endsWith('.gz') && !decompress
+      const blob = new Blob([res.data], { type: isRawGz ? 'application/gzip' : 'text/plain;charset=utf-8' })
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
-      const cleanName = selectedLogId.replace(/^.*\//, '').replace(/\.gz$/i, '') || 'server.log'
+      const base = selectedLogId.replace(/^.*\//, '') || 'server.log'
+      const cleanName = isRawGz ? base : base.replace(/\.gz$/i, '')
       a.href = url
       a.download = cleanName === '__memory_console__' ? `console-${serverId}.log` : cleanName
       a.click()
@@ -282,13 +274,14 @@ export function useServerLogs({ serverId, t }: UseServerLogsParams) {
     } finally {
       setDownloading(false)
     }
-  }, [serverId, selectedLogId, downloading, t])
+  }, [serverId, selectedLogId, downloading, maskIp, t])
 
   return {
     files, activeFiles, archiveFiles, crashReportFiles, selectedLogId, setSelectedLogId,
     logData, loadingFiles, loadingContent, downloading, levelFilter, setLevelFilter, levelCounts,
     searchQuery, setSearchQuery, caseSensitive, setCaseSensitive, useRegex, setUseRegex,
     regexError, searchRegex, viewMode, setViewMode, wordWrap, setWordWrap, maskIp, setMaskIp,
+    tailLines, setTailLines,
     displayedLines, matchedLineNumbers, activeMatchIndex, activeMatchLineNumber, scrollRequestSeq,
     nextMatch, prevMatch, refreshCurrent, openLatestCrashReport, copyVisibleLogs, handleDownload,
   }

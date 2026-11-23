@@ -19,6 +19,8 @@ interface Props {
   onSort: (key: SortKey) => void
   selectedPaths: Set<string>
   onToggleSelect: (path: string, index: number, isShift: boolean, isCtrl: boolean) => void
+  onSelectAll: () => void
+  onClearSelection: () => void
   onContextMenu: (x: number, y: number, item: FileItem) => void
   onItemClick: (item: FileItem) => void
   onDrop: (files: FileList) => void
@@ -28,7 +30,7 @@ interface Props {
 
 export default function FileList({
   items, viewMode, sortKey, sortDirection, onSort,
-  selectedPaths, onToggleSelect, onContextMenu, onItemClick, onDrop, formatDate, t
+  selectedPaths, onToggleSelect, onSelectAll, onClearSelection, onContextMenu, onItemClick, onDrop, formatDate, t
 }: Props) {
   const [isDragging, setIsDragging] = useState(false)
   const dragCounter = useRef(0)
@@ -91,8 +93,19 @@ export default function FileList({
 
       {viewMode === 'table' && items.length > 0 && (
         <div className="flex items-center gap-3 px-4 py-2 mb-2 border-b border-pastel-blue/20 dark:border-dream-border">
-          <div className="w-9" /> {/* EN: Checkbox spacer. JA: チェックボックス用スペーサー。 */}
-          <div className="w-5" /> {/* EN: Icon spacer. JA: アイコン用スペーサー。 */}
+          <div className="w-9 flex items-center justify-center">
+            <input
+              type="checkbox"
+              checked={items.length > 0 && selectedPaths.size === items.length}
+              onChange={(e) => {
+                if (e.target.checked) onSelectAll()
+                else onClearSelection()
+              }}
+              aria-label={t('files.select_all')}
+              className="h-4 w-4 rounded cursor-pointer"
+            />
+          </div>
+          <div className="w-5" />
           <div className="flex-1 flex items-center gap-1 sm:gap-4">
             <button onClick={() => onSort('name')} className="flex-1 flex items-center gap-1 text-xs font-bold text-gray-400 hover:text-gray-600">
               {t('files.sort_name')} <SortIcon column="name" />

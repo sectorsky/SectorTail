@@ -44,7 +44,8 @@ function safeStringify(reason: unknown): string {
     const json = JSON.stringify(reason)
     if (json && json !== '{}') return json
   } catch {
-    /* ignore */
+    // EN: Ignore unserializable rejection values safely.
+    // JA: JSON 化できない拒否値を安全に無視する。
   }
   return Object.prototype.toString.call(reason)
 }
@@ -65,6 +66,7 @@ function isMonacoNoise(reason: unknown, message: string): boolean {
 
 interface UseEditorActionsArgs {
   serverId: string
+  canWrite?: boolean
   tabs: EditorTab[]
   activeTab: EditorTab | null
   openFile: (path: string, name: string, content: string, isReadOnly?: boolean) => void
@@ -78,6 +80,7 @@ interface UseEditorActionsArgs {
 
 export function useEditorActions({
   serverId,
+  canWrite = true,
   tabs,
   activeTab,
   openFile,
@@ -111,7 +114,8 @@ export function useEditorActions({
       try {
         toast.error(t('editor.runtime_error_hint'), { id: 'editor-runtime-noise' })
       } catch {
-        /* ignore before toast mounts */
+        // EN: Skip notification when toast provider is unmounted.
+        // JA: Toast 未マウント時のエラー通知をスキップする。
       }
     }
 
@@ -135,16 +139,17 @@ export function useEditorActions({
     const tid = toast.loading(t('editor.loading'))
     try {
       const res = await fileApi.read(serverId, path)
-      openFile(path, name, res.data.content)
+      openFile(path, name, res.data.content, !canWrite)
       toast.dismiss(tid)
       onMobileOpen?.()
     } catch (err) {
       logger.warn('[editor] open file failed', { error: err instanceof Error ? err.message : String(err) })
-      toast.error(t('editor.file_not_found'), { id: tid })
+      toast.error(extractErrorMessage(err, t('editor.file_not_found'), t), { id: tid })
     }
-  }, [serverId, openFile, onMobileOpen, t])
+  }, [serverId, canWrite, openFile, onMobileOpen, t])
 
   const performSave = useCallback(async (path: string, content: string, encoding?: string) => {
+    if (!canWrite) return
     setIsSaving(true)
     try {
       await fileApi.write(serverId, path, content, encoding)
@@ -156,11 +161,12 @@ export function useEditorActions({
     } finally {
       setIsSaving(false)
     }
-  }, [serverId, markSaved, t])
+  }, [canWrite, serverId, markSaved, t])
 
   const handleSaveRequest = useCallback((path: string) => {
+    if (!canWrite) return
     const tab = tabs.find(item => item.path === path)
-    if (!tab) return
+    if (!tab || tab.isReadOnly) return
     if (CRITICAL_CONFIG_EXT_RE.test(path) && !promptedBackupPathsRef.current.has(path)) {
       setPendingSavePath(path)
       setShowBackupModal(true)
@@ -169,7 +175,7 @@ export function useEditorActions({
     performSave(path, tab.content, tab.encoding).catch((err) => {
       logger.warn('[editor] save failed', { error: err instanceof Error ? err.message : String(err) })
     })
-  }, [tabs, performSave])
+  }, [canWrite, tabs, performSave])
 
   const handleConfirmBackupAndSave = useCallback(async () => {
     if (!pendingSavePath) return

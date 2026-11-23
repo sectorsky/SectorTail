@@ -39,7 +39,7 @@ export function useInstalledModsFilter(
     } else if (statusFilter === 'disabled') {
       result = result.filter((m) => m.status === 'disabled')
     } else if (statusFilter === 'updates') {
-      result = result.filter((m) => Boolean(updates[m.filename]))
+      result = result.filter((m) => updates[m.filename]?.status === 'update_available')
     }
 
     // ソート

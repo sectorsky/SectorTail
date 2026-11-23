@@ -10,7 +10,7 @@ import { motion } from 'framer-motion'
 import { Archive, Calendar, FileText, FolderOpen, Map, Package, Settings, Terminal, Users } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
-import { isProxyServerType } from '@/lib/serverTypes'
+import { isPluginCapableProxy, isProxyServerType } from '@/lib/serverTypes'
 import { useAuth } from '@/contexts/AuthContext'
 import { PERM } from '@/lib/permissions'
 
@@ -41,11 +41,12 @@ export default function ServerQuickLinks({ serverId, t, dynmapUrl, serverType }:
   const href = (key: string) => `/servers/${serverId}/${key === 'scheduler' ? 'scheduler' : key}`
   const label = (key: string) => (key === 'scheduler' ? t('nav.scheduler') : t(`server_detail.link_${key}`))
   const isProxy = isProxyServerType(serverType)
-  // EN: Filter navigation links by permission and edition applicability (e.g. omit mods on proxies).
-  // JA: サーバー単位の操作権限およびエディション適合性（プロキシでのMOD非表示等）に応じてリンクを抽出する。
+  const allowProxyPlugins = isPluginCapableProxy(serverType)
+  // EN: Filter navigation links by permission and edition applicability while allowing plugins on Velocity/BungeeCord/WaterdogPE.
+  // JA: 権限とエディション適合性に応じてリンクを抽出し、Velocity/BungeeCord/WaterdogPE のプラグイン管理を許可する。
   const visibleLinks = LINKS.filter(({ key, perm }) => {
     if (key === 'mods') {
-      if (isProxy || !hasPermission(PERM.MENU_MODS_READ)) return false
+      if ((isProxy && !allowProxyPlugins) || !hasPermission(PERM.MENU_MODS_READ)) return false
     }
     return hasServerPermission(perm, serverId)
   })

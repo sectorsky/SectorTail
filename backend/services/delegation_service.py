@@ -7,11 +7,35 @@ from __future__ import annotations
 
 import json
 import logging
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from models import DelegationRule, Role, User
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+
+
+def _as_utc(value: Optional[datetime]) -> Optional[datetime]:
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
+def is_rule_effective(rule: DelegationRule, now: Optional[datetime] = None) -> bool:
+    """
+    EN: Return True only when a delegation rule is active and has not passed its expiration deadline (fail-closed).
+    JA: 委任ルールが有効状態であり、かつ有効期限切れでない場合のみ True を返す（fail-closed 判定）。
+    """
+    if not bool(getattr(rule, "is_active", True)):
+        return False
+    exp = _as_utc(getattr(rule, "expires_at", None))
+    if exp is not None:
+        ref = now if now is not None else datetime.now(timezone.utc)
+        if exp <= ref:
+            return False
+    return True
 
 logger = logging.getLogger(__name__)
 
@@ -78,6 +102,8 @@ async def rule_to_dict(db: AsyncSession, rule: DelegationRule) -> dict:
         perm_map = {p.key: p for p in rows}
         perms = [{"key": k, "description": (perm_map[k].description if k in perm_map else "")} for k in perm_keys]
 
+    exp = _as_utc(getattr(rule, "expires_at", None))
+    is_expired = bool(exp is not None and exp <= datetime.now(timezone.utc))
     return {
         "id": rule.id,
         "granter_id": rule.granter_id,
@@ -90,6 +116,9 @@ async def rule_to_dict(db: AsyncSession, rule: DelegationRule) -> dict:
         "allowed_server_ids": _parse_server_scope(rule.allowed_server_ids),
         "allowed_roles": roles,
         "allowed_permissions": perms,
+        "is_active": bool(getattr(rule, "is_active", True)),
+        "expires_at": rule.expires_at,
+        "is_expired": is_expired,
         "created_at": rule.created_at,
         "updated_at": rule.updated_at,
     }
@@ -100,9 +129,17 @@ async def list_rules(db: AsyncSession) -> List[DelegationRule]:
     return list(rows)
 
 
-async def list_rules_for_delegatee(db: AsyncSession, user: User) -> List[DelegationRule]:
+async def list_rules_for_delegatee(
+    db: AsyncSession,
+    user: User,
+    *,
+    include_inactive: bool = False,
+) -> List[DelegationRule]:
     rows = (await db.execute(select(DelegationRule).where(DelegationRule.delegatee_id == user.id))).scalars().all()
-    return list(rows)
+    if include_inactive:
+        return list(rows)
+    now = datetime.now(timezone.utc)
+    return [rule for rule in rows if is_rule_effective(rule, now)]
 
 
 async def get_rule_or_none(db: AsyncSession, rule_id: str) -> Optional[DelegationRule]:

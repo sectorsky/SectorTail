@@ -29,6 +29,7 @@ export const REQUIRED_CREDS: Record<BackupStorageType, string[]> = {
   sftp: ['host', 'username'],
   smb: ['server', 'share'],
   cifs: ['server', 'share'],
+  webdav: ['url', 'username', 'password'],
 }
 
 /**
@@ -47,9 +48,16 @@ function nowSec(): number {
   return Math.floor(Date.now() / 1000)
 }
 
+export interface OAuthVaultClientInfo {
+  provider: string
+  client_id: string
+  has_client_secret: boolean
+  updated_at?: string | null
+}
+
 /**
- * EN: Infer authentication state from storage credentials and target metadata.
- * JA: 保存先クレデンシャルおよびターゲットメタデータから認証状態を導出する。
+ * EN: Infer authentication state from storage credentials, target metadata, and global OAuth vault state.
+ * JA: クレデンシャル、ターゲットメタデータ、および全体 OAuth 金庫の状態から保存先の認証状態を導出する。
  */
 export function deriveAuthState(
   type: BackupStorageType,
@@ -57,6 +65,7 @@ export function deriveAuthState(
   current: BackupDestinationAuthState | undefined,
   remotePath?: string,
   target?: BackupStorageTarget,
+  vaultClients?: OAuthVaultClientInfo[],
 ): BackupDestinationAuthState {
   if (type === 'local') {
     if (!remotePath && !credentials?.path) return 'not_configured'
@@ -64,32 +73,41 @@ export function deriveAuthState(
     return current || 'authenticated'
   }
 
-  const required = REQUIRED_CREDS[type] || []
-  const missing = required.filter((key) => !isSecretPresent(credentials?.[key]))
-  if (missing.length > 0) return 'not_configured'
-
-  // OAuth 系: access_token / refresh_token / expires_at を多角的に判定
+  // EN: Check OAuth credentials combining per-target overrides and global OAuth vault metadata.
+  // JA: OAuth 系保存先は個別入力と全体 OAuth 金庫設定を組み合わせて設定完了・トークン有効性を判定する。
   if (isOAuthType(type)) {
+    const vaultMatch = vaultClients?.find((c) => c.provider === type && c.client_id && c.has_client_secret)
+    const hasClientId = isSecretPresent(credentials?.client_id) || Boolean(vaultMatch?.client_id)
+    const hasClientSecret =
+      isSecretPresent(credentials?.client_secret) ||
+      Boolean(target?.has_client_secret) ||
+      Boolean(target?.vault_configured) ||
+      Boolean(vaultMatch?.has_client_secret)
+
+    if (!hasClientId || (type === 'google_drive' && !hasClientSecret)) {
+      return 'not_configured'
+    }
+
     const hasToken = isSecretPresent(credentials?.access_token) || !!target?.has_access_token
     const hasRefresh = isSecretPresent(credentials?.refresh_token) || !!target?.has_refresh_token
     if (!hasToken) {
-      // access_token なしでも client が揃っていれば `configured` (これから OAuth)
       return 'configured'
     }
 
-    // refresh_token が保存済みなら、サーバー側で自動 refresh できるので
-    // 期限切れでも UI 上は `authenticated` を維持する。これが今回の核心修正。
     if (hasRefresh) {
       if (current === 'error') return 'error'
       return 'authenticated'
     }
 
-    // refresh_token なし → expires_at で判定
     const expiresAt = Number(credentials?.expires_at || target?.expires_at || 0)
     if (expiresAt && expiresAt > 0 && expiresAt < nowSec() - 5) return 'expired'
     if (current === 'error') return 'error'
     return current === 'expired' ? 'expired' : 'authenticated'
   }
+
+  const required = REQUIRED_CREDS[type] || []
+  const missing = required.filter((key) => !isSecretPresent(credentials?.[key]))
+  if (missing.length > 0) return 'not_configured'
 
   // S3 / FTP 系 / SMB
   if (current === 'authenticated') return 'authenticated'
@@ -129,6 +147,7 @@ export function canBrowseDestination(
   if (type === 's3' && !(isSecretPresent(credentials?.access_key_id) && credentials?.bucket)) return false
   if ((type === 'ftp' || type === 'ftps' || type === 'sftp') && !credentials?.host) return false
   if ((type === 'smb' || type === 'cifs') && !(credentials?.server && credentials?.share)) return false
+  if (type === 'webdav' && !(credentials?.url && credentials?.username)) return false
   return true
 }
 

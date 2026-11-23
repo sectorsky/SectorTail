@@ -12,12 +12,13 @@ import NumberDraftInput from '../NumberDraftInput'
 interface Props {
   leaf: ConditionLeaf
   defs: SchedulerDefinitions
+  servers?: { id: string; name: string; display_name?: string }[]
   onChange: (patch: Partial<ConditionLeaf>) => void
   t: (key: string) => string
   inputCls: string
 }
 
-export default function ConditionModifierPanel({ leaf, defs, onChange, t, inputCls }: Props) {
+export default function ConditionModifierPanel({ leaf, defs, servers = [], onChange, t, inputCls }: Props) {
   return (
     <div className="mt-2 grid gap-2 rounded-2xl bg-pastel-blue/10 p-2 text-xs dark:bg-dream-bg/40 sm:grid-cols-2 md:grid-cols-3">
       <label className="flex min-w-0 items-center gap-1">
@@ -99,6 +100,24 @@ export default function ConditionModifierPanel({ leaf, defs, onChange, t, inputC
               {t(e.label_key)}
             </option>
           ))}
+        </select>
+      </label>
+      <label className="flex min-w-0 items-center gap-1 sm:col-span-2 md:col-span-2">
+        <span className="text-gray-500 shrink-0">{t('scheduler.target_server_override')}</span>
+        <select
+          value={leaf.target_server_id || ''}
+          onChange={(e) => onChange({ target_server_id: e.target.value })}
+          className={`${inputCls} ml-auto flex-1`}
+        >
+          <option value="">{t('scheduler.target_server_inherit')}</option>
+          {servers.map((srv) => (
+            <option key={srv.id} value={srv.id}>
+              {srv.display_name || srv.name} ({srv.id})
+            </option>
+          ))}
+          {leaf.target_server_id && !servers.some((srv) => srv.id === leaf.target_server_id) && (
+            <option value={leaf.target_server_id}>{leaf.target_server_id}</option>
+          )}
         </select>
       </label>
     </div>

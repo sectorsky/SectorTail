@@ -12,6 +12,8 @@ import {
 } from 'lucide-react'
 import {
   formatNotificationEta,
+  getNotificationStatusTone,
+  isEventNotification,
   parseNotificationDetail,
   resolveNotificationText,
   type NotificationItem,
@@ -59,6 +61,7 @@ interface Props {
   isRetrying: boolean
   t: (k: string, p?: any) => string
   onToggleDetail: () => void
+  onMarkRead?: () => void
   onCancel: () => void
   onConfirmationDecision: (confirmationId: string, approve: boolean) => void
   onProposalDecision: (incidentId: string, decision: 'approve' | 'reject', proposalAction?: string) => void
@@ -79,6 +82,7 @@ export default function NotificationCardItem({
   isRetrying,
   t,
   onToggleDetail,
+  onMarkRead,
   onCancel,
   onConfirmationDecision,
   onProposalDecision,
@@ -88,6 +92,7 @@ export default function NotificationCardItem({
 }: Props) {
   const tr = (raw: string) => resolveNotificationText(raw, t)
   const { sub, rest } = parseNotificationDetail(notif.detail || '')
+  const isEventCard = isEventNotification(notif)
   const resolvedServerName = serverLabel || (typeof rest.server_name === 'string' ? rest.server_name : '')
   const confirmationState = decidedConfirmation
     || (rest.decision === 'approved' || rest.decision === 'rejected' || rest.decision === 'expired'
@@ -109,18 +114,21 @@ export default function NotificationCardItem({
     ? rest.proposal_action
     : (notif.title.includes('backup_proposal') ? 'backup_proposal' : notif.title.includes('restart_proposal') ? 'restart_proposal' : '')
   const proposalState = decidedProposal || (rest.decision === 'approved' || rest.decision === 'rejected' ? rest.decision : undefined)
+  const incidentId = typeof rest.incident_id === 'string' ? rest.incident_id : ''
+  const statusTone = getNotificationStatusTone(notif, rest)
 
-  const statusTone =
-    notif.status === 'failed' ? 'border-red-200 bg-red-50 dark:border-red-900/30 dark:bg-red-900/10' :
-    notif.status === 'success' ? 'border-green-200 bg-green-50 dark:border-green-900/30 dark:bg-green-900/10' :
-    notif.status === 'cancelled' ? 'border-gray-200 bg-gray-50 dark:border-gray-700/30 dark:bg-gray-700/20' :
-    notif.status === 'cancelling' ? 'border-amber-200 bg-amber-50 dark:border-amber-900/30 dark:bg-amber-900/10' :
-    'border-pastel-blue/20 bg-pastel-blue/10 dark:border-dream-border dark:bg-dream-bg'
+  const handleCardInteract = () => {
+    if (!notif.is_read) onMarkRead?.()
+    onToggleDetail()
+  }
 
   return (
     <motion.div layout initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className={`space-y-2 rounded-2xl border p-3 ${statusTone}`}>
-      <div className="flex cursor-pointer items-center justify-between gap-2" onClick={onToggleDetail}>
+      <div className="flex cursor-pointer items-center justify-between gap-2" onClick={handleCardInteract}>
         <div className="flex min-w-0 items-center gap-2">
+          {!notif.is_read && (
+            <span className="h-2 w-2 shrink-0 rounded-full bg-pastel-pink" aria-label={t('notifications.unread')} title={t('notifications.unread')} />
+          )}
           <NotificationTypeIcon type={notif.type} />
           {notif.status === 'running' && <Loader2 size={13} className="shrink-0 animate-spin text-blue-400" />}
           {notif.status === 'cancelling' && <Loader2 size={13} className="shrink-0 animate-spin text-amber-500" />}
@@ -133,7 +141,9 @@ export default function NotificationCardItem({
           <span className="rounded-full bg-white/70 px-2 py-0.5 text-[10px] font-black uppercase text-gray-500 dark:bg-dream-surface dark:text-gray-300">
             {t(`notifications.status_${notif.status}`)}
           </span>
-          <span className="text-xs font-black text-gray-500">{notif.progress}%</span>
+          {!isEventCard && (
+            <span className="text-xs font-black text-gray-500">{notif.progress}%</span>
+          )}
         </div>
       </div>
 
@@ -148,15 +158,17 @@ export default function NotificationCardItem({
         </div>
       )}
 
-      <div className="space-y-1">
-        <div className="flex items-center justify-between text-[10px] font-bold text-gray-500 dark:text-gray-300">
-          <span>
-            {t('notifications.overall_progress')}
-            {showTaskCount && <> · {t('notifications.task_count', { current: sub.task_index, total: sub.task_total })}</>}
-          </span>
+      {!isEventCard && (
+        <div className="space-y-1">
+          <div className="flex items-center justify-between text-[10px] font-bold text-gray-500 dark:text-gray-300">
+            <span>
+              {t('notifications.overall_progress')}
+              {showTaskCount && <> · {t('notifications.task_count', { current: sub.task_index, total: sub.task_total })}</>}
+            </span>
+          </div>
+          <ProgressBar progress={notif.progress} status={notif.status} variant="main" />
         </div>
-        <ProgressBar progress={notif.progress} status={notif.status} variant="main" />
-      </div>
+      )}
 
       {showSub && (
         <div className="space-y-1">
@@ -233,27 +245,27 @@ export default function NotificationCardItem({
         </div>
       )}
 
-      {notif.type === 'alert' && typeof rest.incident_id === 'string' && proposalAction && (
+      {notif.type === 'alert' && incidentId && (
         <div className="flex flex-wrap items-center gap-2 pt-1">
-          {proposalState ? (
+          {proposalAction && (proposalState ? (
             <span className="rounded-lg bg-white/80 px-2.5 py-1 text-[11px] font-bold text-gray-600 dark:bg-dream-surface dark:text-gray-300">
               {proposalState === 'approved' ? t('alerts.proposal_approved') : t('alerts.proposal_rejected')}
             </span>
           ) : (
             <>
               <button type="button" disabled={isDecidingProposal}
-                onClick={(ev) => { ev.stopPropagation(); onProposalDecision(String(rest.incident_id), 'approve', proposalAction) }}
+                onClick={(ev) => { ev.stopPropagation(); if (!notif.is_read) onMarkRead?.(); onProposalDecision(incidentId, 'approve', proposalAction) }}
                 className="flex items-center gap-1 rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-emerald-600 shadow-sm hover:bg-emerald-50 disabled:opacity-40 dark:bg-gray-800 dark:text-emerald-300">
                 <CheckCircle2 size={12} /> {t('alerts.proposal_approve_btn')}
               </button>
               <button type="button" disabled={isDecidingProposal}
-                onClick={(ev) => { ev.stopPropagation(); onProposalDecision(String(rest.incident_id), 'reject', proposalAction) }}
+                onClick={(ev) => { ev.stopPropagation(); if (!notif.is_read) onMarkRead?.(); onProposalDecision(incidentId, 'reject', proposalAction) }}
                 className="flex items-center gap-1 rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-rose-600 shadow-sm hover:bg-rose-50 disabled:opacity-40 dark:bg-gray-800 dark:text-rose-300">
                 <X size={12} /> {t('alerts.proposal_reject_btn')}
               </button>
             </>
-          )}
-          <Link href={`/alerts/incidents/${rest.incident_id}`} onClick={(ev) => { ev.stopPropagation(); onClose() }}
+          ))}
+          <Link href={`/alerts/incidents/${incidentId}`} onClick={(ev) => { ev.stopPropagation(); if (!notif.is_read) onMarkRead?.(); onClose() }}
             className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-500 hover:underline">
             <ExternalLink size={11} /> {t('alerts.open_incident')}
           </Link>

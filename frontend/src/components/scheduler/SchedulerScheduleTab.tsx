@@ -5,6 +5,9 @@
  * JA: Cron 式、繰り返し間隔、1回のみ実行、およびタイムゾーンを設定するスケジュールタブ。
  */
 
+import { useState } from 'react'
+import { ChevronDown, ChevronRight, SlidersHorizontal } from 'lucide-react'
+
 import { useI18n } from '@/contexts/I18nContext'
 import { useAppSettings } from '@/contexts/SettingsContext'
 import CronBuilder from './cron/CronBuilder'
@@ -37,7 +40,7 @@ const INPUT_CLS =
  */
 function FieldLabel({ text, tip }: { text: string; tip?: string }) {
   return (
-    <label className="mb-1 flex items-center gap-1 text-xs font-bold text-gray-500">
+    <label className="mb-1 flex items-center gap-1 text-xs font-bold text-gray-500 dark:text-gray-300">
       <span>{text}</span>
       <Tooltip text={tip || ''} />
     </label>
@@ -55,44 +58,26 @@ export default function SchedulerScheduleTab({ config, presets, scheduleKinds, o
   const { t } = useI18n()
   const { timezone: globalTz } = useAppSettings()
   const kinds = scheduleKinds && scheduleKinds.length ? scheduleKinds : DEFAULT_KINDS
-  const setSched = (patch: any) =>
-    onChange({ schedule: { ...config.schedule, ...patch } })
+  const setSched = (patch: any) => onChange({ schedule: { ...config.schedule, ...patch } })
 
   const currentKindDef = kinds.find((k) => k.id === config.schedule.kind)
   const kindHelp = currentKindDef?.description_key ? t(currentKindDef.description_key) : ''
 
-  // 1回のみ実行日時の解釈に使う実効タイムゾーン
-  // (schedule.timezone が空ならグローバル TZ にフォールバック)
+  // EN: Fallback to application timezone when schedule.timezone is empty.
+  // JA: schedule.timezone が未指定の場合はアプリケーション共通タイムゾーンを使用する。
   const effectiveTz = resolveEffectiveTimezone(config.schedule.timezone, globalTz)
 
-  /**
-   * EN: Formatted datetime-local value in the effective target timezone.
-   * JA: 対象タイムゾーンにおける datetime-local 形式の表示日時文字列。
-   */
   const runAtLocal = isoToDatetimeLocal(config.schedule.run_at, effectiveTz)
   const startAtLocal = isoToDatetimeLocal(config.schedule.start_at, effectiveTz)
   const endAtLocal = isoToDatetimeLocal(config.schedule.end_at, effectiveTz)
 
-  /**
-   * EN: Change handler for datetime-local input converting local wall-clock to offset ISO string.
-   * JA: datetime-local 入力を対象タイムゾーンのオフセット付き ISO 文字列へ変換する変更ハンドラー。
-   */
-  const handleRunAtChange = (value: string) => {
+  const handleRunAtChange = (value: string) =>
     setSched({ run_at: value ? datetimeLocalToIso(value, effectiveTz) : '' })
-  }
-
-  const handleStartAtChange = (value: string) => {
+  const handleStartAtChange = (value: string) =>
     setSched({ start_at: value ? datetimeLocalToIso(value, effectiveTz) : '' })
-  }
-
-  const handleEndAtChange = (value: string) => {
+  const handleEndAtChange = (value: string) =>
     setSched({ end_at: value ? datetimeLocalToIso(value, effectiveTz) : '' })
-  }
 
-  /**
-   * EN: Timezone change handler re-encoding date triggers and bounds to preserve local wall-clock time.
-   * JA: タイムゾーン変更時に壁時計時刻を維持するよう1回実行日時および有効期間境界を再エンコードするハンドラー。
-   */
   const handleTimezoneChange = (newTz: string) => {
     const oldEffective = effectiveTz
     const newEffective = resolveEffectiveTimezone(newTz, globalTz)
@@ -111,46 +96,31 @@ export default function SchedulerScheduleTab({ config, presets, scheduleKinds, o
     setSched(patch)
   }
 
-  // --- 修正1: 数値欄を「文字列ドラフト」で扱う ---------------------------
-  // interval_seconds は kind === 'interval' のときだけ表示するが、
-  // フックはレンダリングに依存せず常時呼ぶ (React Hooks ルール)。
-  const intervalDraft = useNumberDraft({
-    value: config.schedule.interval_seconds,
-    onChange: (n) => setSched({ interval_seconds: n }),
-    min: 1,
-  })
-  const delayDraft = useNumberDraft({
-    value: config.schedule.delay_seconds,
-    onChange: (n) => setSched({ delay_seconds: n }),
-    min: 0,
-  })
-  const jitterDraft = useNumberDraft({
-    value: config.schedule.jitter_seconds,
-    onChange: (n) => setSched({ jitter_seconds: n }),
-    min: 0,
-  })
+  // EN: Always mount numeric draft hooks unconditionally per React Rules of Hooks.
+  // JA: React Hooks の呼び出し順序を保つため数値ドラフトフックは常時初期化する。
+  const intervalDraft = useNumberDraft({ value: config.schedule.interval_seconds, onChange: (n) => setSched({ interval_seconds: n }), min: 1 })
+  const delayDraft = useNumberDraft({ value: config.schedule.delay_seconds, onChange: (n) => setSched({ delay_seconds: n }), min: 0 })
+  const jitterDraft = useNumberDraft({ value: config.schedule.jitter_seconds, onChange: (n) => setSched({ jitter_seconds: n }), min: 0 })
+  const [showAdvancedTiming, setShowAdvancedTiming] = useState<boolean>(
+    () => Boolean(
+      config.schedule.delay_seconds || config.schedule.jitter_seconds ||
+      config.schedule.start_at || config.schedule.end_at ||
+      config.schedule.time_window_start || config.schedule.time_window_end,
+    ),
+  )
 
   return (
     <div className="space-y-3">
       <div>
-        <FieldLabel
-          text={t('scheduler.schedule_kind')}
-          tip={t('scheduler.schedule_kind_help')}
-        />
+        <FieldLabel text={t('scheduler.schedule_kind')} tip={t('scheduler.schedule_kind_help')} />
         <select
           value={config.schedule.kind}
           onChange={(e) => setSched({ kind: e.target.value as any })}
           className={INPUT_CLS}
         >
-          {kinds.map((k) => (
-            <option key={k.id} value={k.id}>
-              {t(k.label_key)}
-            </option>
-          ))}
+          {kinds.map((k) => <option key={k.id} value={k.id}>{t(k.label_key)}</option>)}
         </select>
-        {kindHelp && (
-          <p className="mt-1 text-xs text-gray-400">{kindHelp}</p>
-        )}
+        {kindHelp && <p className="mt-1 text-xs text-gray-400 dark:text-gray-400">{kindHelp}</p>}
       </div>
 
       {config.schedule.kind === 'cron' && (
@@ -177,10 +147,7 @@ export default function SchedulerScheduleTab({ config, presets, scheduleKinds, o
 
       {config.schedule.kind === 'interval' && (
         <div>
-          <FieldLabel
-            text={t('scheduler.interval_seconds')}
-            tip={t('scheduler.interval_seconds_help')}
-          />
+          <FieldLabel text={t('scheduler.interval_seconds')} tip={t('scheduler.interval_seconds_help')} />
           <input
             type="number"
             inputMode="numeric"
@@ -191,125 +158,92 @@ export default function SchedulerScheduleTab({ config, presets, scheduleKinds, o
             placeholder="60"
           />
           {intervalDraft.isEmpty && (
-            <p className="mt-1 text-xs text-amber-500">
-              {t('scheduler.interval_seconds_required_hint')}
-            </p>
+            <p className="mt-1 text-xs text-amber-500 dark:text-amber-400">{t('scheduler.interval_seconds_required_hint')}</p>
           )}
         </div>
       )}
 
       {config.schedule.kind === 'once' && (
         <div>
-          <FieldLabel
-            text={t('scheduler.run_at')}
-            tip={t('scheduler.run_at_help')}
-          />
-          <input
-            type="datetime-local"
-            value={runAtLocal}
-            onChange={(e) => handleRunAtChange(e.target.value)}
-            className={INPUT_CLS}
-          />
-          <p className="mt-1 text-xs text-gray-400">
-            {t('scheduler.run_at_tz_hint', { tz: effectiveTz })}
-          </p>
+          <FieldLabel text={t('scheduler.run_at')} tip={t('scheduler.run_at_help')} />
+          <input type="datetime-local" value={runAtLocal} onChange={(e) => handleRunAtChange(e.target.value)} className={INPUT_CLS} />
+          <p className="mt-1 text-xs text-gray-400 dark:text-gray-400">{t('scheduler.run_at_tz_hint', { tz: effectiveTz })}</p>
         </div>
       )}
 
-      <div className="grid gap-2 md:grid-cols-3">
-        <div>
-          <FieldLabel
-            text={t('scheduler.delay_seconds')}
-            tip={t('scheduler.delay_seconds_help')}
-          />
-          <input
-            type="number"
-            inputMode="numeric"
-            min={0}
-            value={delayDraft.text}
-            onChange={(e) => delayDraft.setText(e.target.value)}
-            className={INPUT_CLS}
-            placeholder="0"
-          />
-          <p className="mt-1 text-xs text-gray-400">{t('scheduler.delay_seconds_help_short')}</p>
-        </div>
-        <div>
-          <FieldLabel
-            text={t('scheduler.jitter_seconds')}
-            tip={t('scheduler.jitter_seconds_help')}
-          />
-          <input
-            type="number"
-            inputMode="numeric"
-            min={0}
-            value={jitterDraft.text}
-            onChange={(e) => jitterDraft.setText(e.target.value)}
-            className={INPUT_CLS}
-            placeholder="0"
-          />
-          <p className="mt-1 text-xs text-gray-400">{t('scheduler.jitter_seconds_help_short')}</p>
-        </div>
-        <div>
-          <TimezonePicker
-            value={config.schedule.timezone}
-            onChange={handleTimezoneChange}
-            label={t('scheduler.timezone_label')}
-            helperText={t('scheduler.timezone_help')}
-          />
-        </div>
-      </div>
+      <TimezonePicker
+        value={config.schedule.timezone}
+        onChange={handleTimezoneChange}
+        label={t('scheduler.timezone_label')}
+        helperText={t('scheduler.timezone_help')}
+      />
 
-      {/* EN: Optional execution date bounds and daily active time window controls.
-          JA: スケジュールの有効期間（開始/終了日時）および日次実行可能時間帯ウィンドウの設定。 */}
-      <div className="grid gap-2 md:grid-cols-2">
-        <div>
-          <FieldLabel
-            text={t('scheduler.start_at')}
-            tip={t('scheduler.start_at_help')}
-          />
-          <input
-            type="datetime-local"
-            value={startAtLocal}
-            onChange={(e) => handleStartAtChange(e.target.value)}
-            className={INPUT_CLS}
-          />
-        </div>
-        <div>
-          <FieldLabel
-            text={t('scheduler.end_at')}
-            tip={t('scheduler.end_at_help')}
-          />
-          <input
-            type="datetime-local"
-            value={endAtLocal}
-            onChange={(e) => handleEndAtChange(e.target.value)}
-            className={INPUT_CLS}
-          />
-        </div>
-        <div>
-          <FieldLabel
-            text={t('scheduler.time_window_start')}
-            tip={t('scheduler.time_window_help')}
-          />
-          <input
-            type="time"
-            value={config.schedule.time_window_start || ''}
-            onChange={(e) => setSched({ time_window_start: e.target.value })}
-            className={INPUT_CLS}
-          />
-        </div>
-        <div>
-          <FieldLabel
-            text={t('scheduler.time_window_end')}
-            tip={t('scheduler.time_window_help')}
-          />
-          <input
-            type="time"
-            value={config.schedule.time_window_end || ''}
-            onChange={(e) => setSched({ time_window_end: e.target.value })}
-            className={INPUT_CLS}
-          />
-        </div>
+      {/* EN: Collapsible timing options (delay, jitter, active window, and schedule bounds).
+          JA: 遅延・ジッター・実行可能期間・時間帯ウィンドウをまとめる折りたたみ詳細セクション。 */}
+      <div className="rounded-2xl border border-pastel-blue/30 dark:border-dream-border bg-white/60 dark:bg-dream-surface/40 overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setShowAdvancedTiming((v) => !v)}
+          className="w-full px-4 py-2.5 flex items-center justify-between text-xs font-black text-gray-600 dark:text-gray-200 hover:bg-pastel-blue/10 transition-colors"
+        >
+          <span className="flex items-center gap-1.5">
+            <SlidersHorizontal size={13} className="text-pastel-blue dark:text-dream-neon-blue" />
+            <span>{t('scheduler.advanced_timing_toggle')}</span>
+          </span>
+          {showAdvancedTiming ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+        </button>
+
+        {showAdvancedTiming && (
+          <div className="p-3.5 pt-2 border-t border-pastel-blue/20 dark:border-dream-border space-y-3">
+            <div className="grid gap-2 md:grid-cols-2">
+              <div>
+                <FieldLabel text={t('scheduler.delay_seconds')} tip={t('scheduler.delay_seconds_help')} />
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  value={delayDraft.text}
+                  onChange={(e) => delayDraft.setText(e.target.value)}
+                  className={INPUT_CLS}
+                  placeholder="0"
+                />
+                <p className="mt-1 text-xs text-gray-400 dark:text-gray-400">{t('scheduler.delay_seconds_help_short')}</p>
+              </div>
+              <div>
+                <FieldLabel text={t('scheduler.jitter_seconds')} tip={t('scheduler.jitter_seconds_help')} />
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  value={jitterDraft.text}
+                  onChange={(e) => jitterDraft.setText(e.target.value)}
+                  className={INPUT_CLS}
+                  placeholder="0"
+                />
+                <p className="mt-1 text-xs text-gray-400 dark:text-gray-400">{t('scheduler.jitter_seconds_help_short')}</p>
+              </div>
+            </div>
+
+            <div className="grid gap-2 md:grid-cols-2">
+              <div>
+                <FieldLabel text={t('scheduler.start_at')} tip={t('scheduler.start_at_help')} />
+                <input type="datetime-local" value={startAtLocal} onChange={(e) => handleStartAtChange(e.target.value)} className={INPUT_CLS} />
+              </div>
+              <div>
+                <FieldLabel text={t('scheduler.end_at')} tip={t('scheduler.end_at_help')} />
+                <input type="datetime-local" value={endAtLocal} onChange={(e) => handleEndAtChange(e.target.value)} className={INPUT_CLS} />
+              </div>
+              <div>
+                <FieldLabel text={t('scheduler.time_window_start')} tip={t('scheduler.time_window_help')} />
+                <input type="time" value={config.schedule.time_window_start || ''} onChange={(e) => setSched({ time_window_start: e.target.value })} className={INPUT_CLS} />
+              </div>
+              <div>
+                <FieldLabel text={t('scheduler.time_window_end')} tip={t('scheduler.time_window_help')} />
+                <input type="time" value={config.schedule.time_window_end || ''} onChange={(e) => setSched({ time_window_end: e.target.value })} className={INPUT_CLS} />
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   )

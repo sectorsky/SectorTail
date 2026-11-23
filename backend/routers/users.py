@@ -771,6 +771,7 @@ async def force_reset_user_mfa(
     user_id: str,
     request: Request,
     db: DbSession,
+    _reauth: ReauthDep,
     current_user: Annotated[User, Depends(require_permission("mfa.force_reset"))],
 ):
     """

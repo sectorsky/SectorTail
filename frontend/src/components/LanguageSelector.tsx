@@ -30,13 +30,18 @@ interface LanguageSelectorProps {
    * JA: トリガーボタンを横幅いっぱいに広げるかどうか（モーダル内フォーム向け）。
    */
   fullWidth?: boolean
+  /**
+   * EN: Disable language selection trigger when read-only.
+   * JA: 閲覧専用権限などの場合に言語選択ボタンを無効化する。
+   */
+  disabled?: boolean
 }
 
 /**
  * EN: LanguageSelector renders a styled button and searchable modal for switching active locales.
  * JA: アクティブな表示言語を切り替えるスタイル付きボタンおよび検索モーダルを描画します。
  */
-export default function LanguageSelector({ value, onChange, fullWidth = false }: LanguageSelectorProps) {
+export default function LanguageSelector({ value, onChange, fullWidth = false, disabled = false }: LanguageSelectorProps) {
   const { t, lang, applyLang, availableLanguages } = useI18n()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -64,11 +69,12 @@ export default function LanguageSelector({ value, onChange, fullWidth = false }:
       {/* EN: Trigger button (flag vector + language name + code). JA: トリガーボタン (ベクター国旗 + 言語名 + コード)。 */}
       <button
         type="button"
-        onClick={() => setOpen(true)}
+        disabled={disabled}
+        onClick={() => !disabled && setOpen(true)}
         aria-label={t('language.language')}
         title={t('language.language')}
         className={[
-          'flex items-center gap-2.5 px-3.5 py-2.5 rounded-2xl border-2 transition-all shadow-btn group',
+          'flex items-center gap-2.5 px-3.5 py-2.5 rounded-2xl border-2 transition-all shadow-btn group disabled:cursor-not-allowed disabled:opacity-50',
           'border-pastel-pink/50 bg-white hover:border-pastel-pink',
           'dark:bg-dream-surface dark:border-pastel-pink/30 dark:hover:border-pastel-pink',
           fullWidth ? 'w-full' : '',

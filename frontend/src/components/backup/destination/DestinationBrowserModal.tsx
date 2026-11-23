@@ -287,9 +287,12 @@ export default function DestinationBrowserModal({
     onClose()
   }
 
+  const currentDisplayPath = data?.current_display_path || ''
+  const currentBrowsePath = data?.current || path
+
   const breadcrumbs = useMemo(
-    () => buildBreadcrumbs(data?.current_display_path || '', data?.current || path),
-    [data?.current_display_path, data?.current, path],
+    () => buildBreadcrumbs(currentDisplayPath, currentBrowsePath),
+    [currentDisplayPath, currentBrowsePath],
   )
 
   if (!open) return null

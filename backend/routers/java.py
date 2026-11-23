@@ -11,11 +11,13 @@ import os
 from core.config import settings
 from core.dependencies import AdminUser, CurrentUser, DbSession
 from fastapi import APIRouter, HTTPException
+from services import permission_service as perms
 from services.java_manager import (
     SUPPORTED_JAVA_LTS_VERSIONS,
     delete_java,
     get_java_major_from_identifier,
     get_java_usage_counts,
+    get_java_usage_details,
     get_os_arch,
     get_required_java,
     list_installed_javas,
@@ -28,18 +30,30 @@ router = APIRouter()
 @router.get("/installed")
 async def installed_javas(*, db: DbSession, current_user: CurrentUser):
     """
-    EN: List installed Java runtimes including active server usage counts.
-    JA: インストール済みJavaランタイム一覧を取得する（各ランタイムの使用サーバー数を含む）。
+    EN: List installed Java runtimes including active server usage counts and scoped server details.
+    JA: インストール済みJavaランタイム一覧を取得する（使用サーバー数および権限範囲内の使用サーバー詳細を含む）。
     """
     javas = await list_installed_javas()
     usage = await get_java_usage_counts(db)
+    allowed = None if getattr(current_user, "role", "user") == "admin" else await perms.allowed_server_ids(db, current_user)
+    usage_details = await get_java_usage_details(db, allowed_server_ids=allowed)
     for j in javas:
         v_name = j.get("version", "")
         major = j.get("major")
         count = usage.get(v_name, 0)
+        lookup_keys = [v_name]
         if major is not None:
             count = max(count, usage.get(str(major), 0), usage.get(f"jdk-{major}", 0))
+            lookup_keys.extend([str(major), f"jdk-{major}"])
         j["server_count"] = count
+        seen_ids: set[str] = set()
+        servers_list: list[dict[str, str]] = []
+        for k in lookup_keys:
+            for srv in usage_details.get(k, []):
+                if srv["id"] not in seen_ids:
+                    seen_ids.add(srv["id"])
+                    servers_list.append(srv)
+        j["servers"] = servers_list
     return {"javas": javas, "supported_lts": list(SUPPORTED_JAVA_LTS_VERSIONS)}
 
 

@@ -5,18 +5,22 @@ JA: スケジュールプロファイルのCRUD、定義情報、プレビュー
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from typing import Annotated, Any, List, Optional
 
 from core.dependencies import CurrentUser, DbSession
 from core.security import require_permission
-from fastapi import APIRouter, Body, Depends, HTTPException, Request
-from models import MinecraftServer, SchedulerConfirmation, SchedulerProfile, User
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
+from models import MinecraftServer, SchedulerConfirmation, SchedulerExecutionLog, SchedulerProfile, User
 from schemas import (
     SchedulerConfirmationOut,
     SchedulerCronPreviewRequest,
+    SchedulerDraftDryRunRequest,
     SchedulerDryRunRequest,
+    SchedulerExecutionLogOut,
     SchedulerExternalEvent,
     SchedulerProfileCreate,
+    SchedulerProfileImportRequest,
     SchedulerProfileOut,
     SchedulerProfilePreviewRequest,
     SchedulerRunNowRequest,
@@ -381,6 +385,237 @@ async def dry_run_profile(
     return result
 
 
+@router.post("/dry-run/draft")
+async def dry_run_draft_profile(
+    *,
+    payload: SchedulerDraftDryRunRequest,
+    request: Request,
+    db: DbSession,
+    current_user: CurrentUser,
+):
+    """
+    EN: Execute isolated dry-run simulation for an unsaved scheduler profile draft.
+    JA: 未保存のスケジュールプロファイル下書きに対して完全隔離ドライランを実行する。
+    """
+    if payload.server_id:
+        await _require_sched_perm(db, current_user, payload.server_id, "server.scheduler.read")
+    else:
+        await _require_global_perm(db, current_user, "menu.scheduler.read")
+
+    draft = SimpleNamespace(
+        id="__draft__",
+        name=payload.name or "Draft",
+        server_id=payload.server_id,
+        trigger_type=payload.trigger_type,
+        trigger_config=payload.trigger_config,
+        tasks=payload.tasks,
+        is_enabled=payload.is_enabled,
+    )
+    sched = getattr(request.app.state, "scheduler", None)
+    live_tracker = sched.tracker if sched is not None else SchedulerStateTracker.instance()
+    run_history_status = getattr(sched, "_run_history_status", {}) if sched is not None else {}
+
+    result = await simulate_profile_dry_run(
+        db,
+        draft,
+        payload.dry_run,
+        live_tracker=live_tracker,
+        run_history_status=run_history_status,
+    )
+    audit_service.record(
+        db,
+        AuditAction.SCHEDULER_PROFILE_DRY_RUN,
+        actor=current_user,
+        target=str(draft.name),
+        detail={"profile_id": "__draft__", "bypass_conditions": payload.dry_run.bypass_conditions},
+        request=request,
+        server_id=payload.server_id,
+    )
+    await db.commit()
+    return result
+
+
+@router.get("/executions", response_model=List[SchedulerExecutionLogOut])
+async def list_execution_logs(
+    *,
+    server_id: Optional[str] = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    db: DbSession,
+    current_user: Annotated[User, Depends(_require_any_scheduler_access)],
+):
+    """
+    EN: List persisted scheduler execution history logs filtered by scope and permissions.
+    JA: 実行権限およびスコープに応じた永続化済みスケジューラ実行履歴ログ一覧を取得する。
+    """
+    stmt = select(SchedulerExecutionLog).order_by(
+        SchedulerExecutionLog.started_at.desc(),
+        SchedulerExecutionLog.id.desc(),
+    )
+    if server_id:
+        await _require_sched_perm(db, current_user, server_id, "server.scheduler.read")
+        stmt = stmt.where(SchedulerExecutionLog.server_id == server_id)
+    elif getattr(current_user, "role", "user") != "admin":
+        has_global = await perms.has_permission(db, current_user, "menu.scheduler.read")
+        allowed_ids = await perms.allowed_server_ids(db, current_user, "server.scheduler.read")
+        if has_global and allowed_ids is not None:
+            stmt = stmt.where(
+                (SchedulerExecutionLog.server_id.is_(None))
+                | (SchedulerExecutionLog.server_id.in_(list(allowed_ids)))
+            )
+        elif allowed_ids is not None:
+            stmt = stmt.where(SchedulerExecutionLog.server_id.in_(list(allowed_ids)))
+    rows = (await db.execute(stmt.limit(limit))).scalars().all()
+    return list(rows)
+
+
+@router.get("/profiles/{profile_id}/executions", response_model=List[SchedulerExecutionLogOut])
+async def list_profile_execution_logs(
+    *,
+    profile_id: str,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    db: DbSession,
+    current_user: CurrentUser,
+):
+    """
+    EN: List execution history logs recorded for a specific scheduler profile.
+    JA: 指定されたスケジュールプロファイルの実行履歴ログ一覧を取得する。
+    """
+    profile = await _resolve_profile(db, profile_id)
+    if profile.server_id:
+        await _require_sched_perm(db, current_user, profile.server_id, "server.scheduler.read")
+    else:
+        await _require_global_perm(db, current_user, "menu.scheduler.read")
+    rows = (
+        await db.execute(
+            select(SchedulerExecutionLog)
+            .where(SchedulerExecutionLog.profile_id == profile_id)
+            .order_by(SchedulerExecutionLog.started_at.desc(), SchedulerExecutionLog.id.desc())
+            .limit(limit)
+        )
+    ).scalars().all()
+    return list(rows)
+
+
+@router.post("/profiles/{profile_id}/duplicate", response_model=SchedulerProfileOut)
+async def duplicate_profile(
+    *,
+    profile_id: str,
+    request: Request,
+    db: DbSession,
+    current_user: CurrentUser,
+):
+    """
+    EN: Clone an existing scheduler profile into a disabled copy in the same target scope.
+    JA: 既存のスケジュールプロファイルを同一スコープ内の無効状態コピーとして複製する。
+    """
+    src = await _resolve_profile(db, profile_id)
+    if src.server_id:
+        await _require_sched_perm(db, current_user, src.server_id, "server.scheduler.write")
+    else:
+        if getattr(current_user, "role", "user") != "admin":
+            raise HTTPException(403, detail="i18n:api.scheduler.global_admin_only")
+    _check_script_task_permission(current_user, src.tasks, src.server_id)
+    clone = SchedulerProfile(
+        server_id=src.server_id,
+        name=f"{src.name[:120]} (Copy)",
+        trigger_type=src.trigger_type,
+        trigger_config=src.trigger_config,
+        tasks=src.tasks,
+        is_enabled=False,
+    )
+    db.add(clone)
+    await db.flush()
+    audit_service.record(
+        db,
+        AuditAction.SCHEDULER_PROFILE_CREATE,
+        actor=current_user,
+        target=clone.name,
+        detail={"profile_id": clone.id, "duplicated_from": src.id},
+        request=request,
+        server_id=clone.server_id,
+    )
+    await db.commit()
+    await db.refresh(clone)
+    sched = getattr(request.app.state, "scheduler", None)
+    if sched is not None:
+        await sched.reload_from_db()
+    return clone
+
+
+@router.get("/profiles/{profile_id}/export")
+async def export_profile(
+    *,
+    profile_id: str,
+    db: DbSession,
+    current_user: CurrentUser,
+):
+    """
+    EN: Export a portable JSON definition for an existing scheduler profile.
+    JA: スケジュールプロファイル設定を再利用可能な JSON 形式でエクスポートする。
+    """
+    profile = await _resolve_profile(db, profile_id)
+    if profile.server_id:
+        await _require_sched_perm(db, current_user, profile.server_id, "server.scheduler.read")
+    else:
+        await _require_global_perm(db, current_user, "menu.scheduler.read")
+    return {
+        "format_version": 1,
+        "name": profile.name,
+        "trigger_type": profile.trigger_type,
+        "trigger_config": profile.trigger_config,
+        "tasks": profile.tasks,
+        "is_enabled": bool(profile.is_enabled),
+    }
+
+
+@router.post("/profiles/import", response_model=SchedulerProfileOut)
+async def import_profile(
+    *,
+    payload: SchedulerProfileImportRequest,
+    request: Request,
+    db: DbSession,
+    current_user: CurrentUser,
+):
+    """
+    EN: Import a portable scheduler profile JSON definition into server or global scope.
+    JA: エクスポート済みスケジュールプロファイル JSON をサーバーまたはグローバルスコープへ取り込む。
+    """
+    if payload.server_id:
+        await _require_sched_perm(db, current_user, payload.server_id, "server.scheduler.write")
+    else:
+        if getattr(current_user, "role", "user") != "admin":
+            raise HTTPException(403, detail="i18n:api.scheduler.global_admin_only")
+    _check_script_task_permission(current_user, payload.tasks, payload.server_id)
+    normalize_profile_config(payload.trigger_type, payload.trigger_config, payload.server_id)
+    parse_tasks_field(payload.tasks, payload.server_id)
+
+    profile = SchedulerProfile(
+        server_id=payload.server_id,
+        name=payload.name,
+        trigger_type=payload.trigger_type,
+        trigger_config=payload.trigger_config,
+        tasks=payload.tasks,
+        is_enabled=payload.is_enabled,
+    )
+    db.add(profile)
+    await db.flush()
+    audit_service.record(
+        db,
+        AuditAction.SCHEDULER_PROFILE_CREATE,
+        actor=current_user,
+        target=profile.name,
+        detail={"profile_id": profile.id, "imported": True},
+        request=request,
+        server_id=profile.server_id,
+    )
+    await db.commit()
+    await db.refresh(profile)
+    sched = getattr(request.app.state, "scheduler", None)
+    if sched is not None:
+        await sched.reload_from_db()
+    return profile
+
+
 async def _serialize_confirmations(
     db: AsyncSession,
     rows: list[SchedulerConfirmation],
@@ -577,10 +812,31 @@ async def reject_confirmation(
 # -----------------------------------------------------------
 
 
+async def _require_any_scheduler_access(
+    current_user: CurrentUser,
+    db: DbSession,
+) -> User:
+    """
+    EN: Allow administrators, users with menu.scheduler.read, or users holding server-scoped scheduler permissions.
+    JA: 管理者、menu.scheduler.read 保持者、またはいずれかのサーバーで scheduler 権限を持つユーザーに定義・プレビュー参照を許可する。
+    """
+    if getattr(current_user, "role", "user") == "admin":
+        return current_user
+    if await perms.user_has_permission(db, current_user, "menu.scheduler.read"):
+        return current_user
+    server_ids = (await db.execute(select(MinecraftServer.id))).scalars().all()
+    for sid in server_ids:
+        if await perms.user_has_server_permission(db, current_user, "server.scheduler.read", sid):
+            return current_user
+        if await perms.user_has_server_permission(db, current_user, "server.scheduler.write", sid):
+            return current_user
+    raise HTTPException(403, detail="i18n:auth.permission_required?key=menu.scheduler.read")
+
+
 @router.get("/definitions")
 async def get_scheduler_definitions(
     *,
-    current_user: Annotated[User, Depends(require_permission("menu.scheduler.read"))],
+    current_user: Annotated[User, Depends(_require_any_scheduler_access)],
 ) -> dict[str, Any]:
     """
     EN: Return metadata definitions for categories, conditions, comparison operators, and cron presets.
@@ -600,14 +856,17 @@ async def get_scheduler_definitions(
 async def preview_cron(
     *,
     payload: SchedulerCronPreviewRequest,
-    # EN: Cron preview requires menu.scheduler.read permission.
-    # JA: Cron プレビューには menu.scheduler.read 権限を要求する。
-    current_user: Annotated[User, Depends(require_permission("menu.scheduler.read"))],
+    db: DbSession,
+    # EN: Cron preview allows menu.scheduler.read or server-scoped scheduler users.
+    # JA: Cron プレビューには menu.scheduler.read またはサーバー単位スケジュール権限を許可する。
+    current_user: Annotated[User, Depends(_require_any_scheduler_access)],
 ) -> dict[str, Any]:
     """
     EN: Validate cron expression, returning human-readable description and upcoming run timestamps.
     JA: Cron 式を検証し、自然文による説明および次回実行予定時刻一覧を返す。
     """
+    from services.scheduler_engine.tz_utils import get_app_timezone
+
     if payload.fields:
         cron5, seconds, year = build_cron_from_fields(payload.fields)
     else:
@@ -615,12 +874,13 @@ async def preview_cron(
         seconds = payload.seconds or "0"
         year = payload.year or "*"
     ok, reason = validate_cron(cron5)
+    tz_resolved = (payload.timezone or "").strip() or await get_app_timezone(db)
     schedule = ScheduleSpec(
         kind="cron",
         cron=cron5,
         seconds=str(seconds),
         year=str(year),
-        timezone=payload.timezone or "",
+        timezone=tz_resolved,
     )
     description = describe_schedule(schedule)
     next_runs = next_runs_for_schedule(schedule.to_dict(), count=payload.count or 5) if ok else []
@@ -640,19 +900,24 @@ async def preview_cron(
 async def preview_profile(
     *,
     payload: SchedulerProfilePreviewRequest,
-    # EN: Profile preview requires menu.scheduler.read permission.
-    # JA: プロファイルプレビューには menu.scheduler.read 権限を要求する。
-    current_user: Annotated[User, Depends(require_permission("menu.scheduler.read"))],
+    db: DbSession,
+    # EN: Profile preview allows menu.scheduler.read or server-scoped scheduler users.
+    # JA: プロファイルプレビューには menu.scheduler.read またはサーバー単位スケジュール権限を許可する。
+    current_user: Annotated[User, Depends(_require_any_scheduler_access)],
 ) -> dict[str, Any]:
     """
     EN: Return human-readable summary and upcoming run timestamps for profile trigger configuration.
     JA: プロファイルのトリガー設定に対する自然文サマリーおよび次回実行予定時刻一覧を返す。
     """
+    from services.scheduler_engine.tz_utils import get_app_timezone
+
     normalized = normalize_profile_config(
         payload.trigger_type or "composite",
         payload.trigger_config or "{}",
         payload.server_id,
     )
+    if not (normalized.schedule.timezone or "").strip():
+        normalized.schedule.timezone = await get_app_timezone(db)
     schedule_desc = describe_schedule(normalized.schedule)
     cond_desc = describe_conditions(normalized.conditions)
     exec_desc = describe_execution_control(normalized.execution)

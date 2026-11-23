@@ -5,9 +5,10 @@
  * JA: 権限レベルに基づく操作ボタン制御とローカライズ日時表示を備えたユーザー一覧データテーブル。
  */
 
-import { Pencil, Trash2, Lock } from 'lucide-react'
+import { Pencil, Trash2, Lock, ShieldCheck } from 'lucide-react'
 import { useI18n } from '@/contexts/I18nContext'
 import { useAuth } from '@/contexts/AuthContext'
+import { useAppSettings } from '@/contexts/SettingsContext'
 import { formatDate, langToBcp47 } from '@/lib/utils'
 import { User } from '@/types'
 
@@ -15,6 +16,7 @@ interface Props {
   users: User[]
   onEdit: (u: User) => void
   onDelete: (u: User) => void
+  onInspectPermissions?: (u: User) => void
   canUpdate?: boolean
   canDelete?: boolean
 }
@@ -23,12 +25,20 @@ interface Props {
  * EN: User accounts table rendering account types, roles, and administrative action buttons.
  * JA: アカウント種別、ロール、および管理操作ボタンを表示するユーザーアカウントテーブル。
  */
-export default function UserTable({ users, onEdit, onDelete, canUpdate = true, canDelete = true }: Props) {
+export default function UserTable({
+  users,
+  onEdit,
+  onDelete,
+  onInspectPermissions,
+  canUpdate = true,
+  canDelete = true,
+}: Props) {
   const { t, lang } = useI18n()
   const { user: me } = useAuth()
+  const { timezone } = useAppSettings()
   // EN: Convert internal language code to valid BCP-47 locale tag. JA: 内部言語コードを有効な BCP-47 ロケールタグへ変換。
   const locale = langToBcp47(lang)
-  const fmt = (iso?: string | null) => (iso ? formatDate(iso, 'Asia/Tokyo', locale) : '-')
+  const fmt = (iso?: string | null) => (iso ? formatDate(iso, timezone, locale) : '-')
 
   // EN: Permission-level editing rules: lower values have higher authority; equal/higher levels are locked. JA: 権限レベルに基づく編集制御ルール。
   const SUPERUSER_USERNAME = 'admin'
@@ -76,7 +86,7 @@ export default function UserTable({ users, onEdit, onDelete, canUpdate = true, c
                 <td className="py-3 text-gray-500 dark:text-gray-400">{u.display_name || '-'}</td>
                 <td className="py-3">
                   {/* EN: Account type badge. JA: アカウント種別バッジ。 */}
-                  <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${u.role === 'admin' ? 'bg-purple-100 text-purple-700' : 'bg-blue-100 text-blue-700'}`}>
+                  <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${u.role === 'admin' ? 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300' : 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300'}`}>
                     {u.role === 'admin' ? t('users.account_type_admin') : t('users.account_type_user')}
                   </span>
                 </td>
@@ -90,7 +100,7 @@ export default function UserTable({ users, onEdit, onDelete, canUpdate = true, c
                           key={r.id}
                           className={`inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded ${
                             r.is_system_role
-                              ? 'bg-yellow-100 text-yellow-700'
+                              ? 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-300'
                               : 'bg-pastel-blue/20 text-blue-700 dark:text-blue-200'
                           }`}
                           title={r.name}
@@ -106,13 +116,13 @@ export default function UserTable({ users, onEdit, onDelete, canUpdate = true, c
                   )}
                 </td>
                 <td className="py-3">
-                  <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${u.is_active ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
+                  <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${u.is_active ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' : 'bg-gray-100 text-gray-500 dark:bg-dream-surface dark:text-gray-400'}`}>
                     {u.is_active ? t('users.active') : t('users.inactive')}
                   </span>
                 </td>
                 <td className="py-3">
                   {u.role === 'admin'
-                    ? <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-purple-100 text-purple-700">{t('users.permission_admin')}</span>
+                    ? <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300">{t('users.permission_admin')}</span>
                     : <span className="text-xs font-bold text-gray-600 dark:text-gray-300">{t('users.permission_display', { level: u.permission_level })}</span>
                   }
                 </td>
@@ -121,6 +131,17 @@ export default function UserTable({ users, onEdit, onDelete, canUpdate = true, c
                 <td className="py-3 text-xs text-gray-400">{fmt(u.updated_at)}</td>
                 <td className="py-3 pr-2">
                   <div className="flex items-center gap-1">
+                    {onInspectPermissions && (
+                      <button
+                        type="button"
+                        onClick={() => onInspectPermissions(u)}
+                        className="p-1.5 rounded-lg hover:bg-purple-100 text-purple-500 dark:hover:bg-purple-900/30 dark:text-purple-300"
+                        aria-label={t('users.inspect_permissions')}
+                        title={t('users.inspect_permissions')}
+                      >
+                        <ShieldCheck size={14} />
+                      </button>
+                    )}
                     {canUpdate && canEditTarget(u) && (
                       <button onClick={() => onEdit(u)}
                         className="p-1.5 rounded-lg hover:bg-blue-100 text-blue-400"

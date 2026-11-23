@@ -25,7 +25,12 @@ from services.scheduler_engine import (
     normalize_profile_config,
     scan_logs_and_record,
 )
-from services.scheduler_engine.cron_utils import is_within_schedule_window, parse_schedule_bound
+from services.scheduler_engine.cron_utils import (
+    is_within_schedule_window,
+    normalize_apscheduler_day,
+    parse_schedule_bound,
+    posix_dow_to_apscheduler,
+)
 from services.scheduler_engine.legacy_resource_monitor import monitor_legacy_resource_profiles
 from services.scheduler_engine.runtime_resolver import (
     build_runtime_state,
@@ -40,6 +45,7 @@ from services.scheduler_engine.task_executor import run_profile_tasks
 # EN: Shared timezone resolution helper supporting environments without system tzdata (such as Android/Termux).
 # JA: システムtzdataが存在しない環境（Android/Termux等）でも動作するタイムゾーン解決ヘルパー。
 from services.scheduler_engine.timezone_resolver import resolve_tz
+from services.scheduler_engine.tz_utils import get_app_timezone
 
 logger = get_logger("tasks.scheduler")
 
@@ -109,24 +115,25 @@ class SchedulerService:
             from sqlalchemy import select
 
             async with AsyncSessionLocal() as db:
+                default_tz = await get_app_timezone(db)
                 result = await db.execute(
                     select(SchedulerProfile).where(SchedulerProfile.is_enabled == True)  # noqa: E712
                 )
                 profiles = result.scalars().all()
                 for p in profiles:
-                    self._register_profile(p)
+                    self._register_profile(p, default_tz=default_tz)
             logger.info("Scheduler: reloaded %d job(s) from DB", len(profiles))
         except Exception as exc:  # noqa: BLE001
             logger.error("Scheduler reload_from_db error: %s", exc)
 
-    def _register_profile(self, profile: Any) -> None:
+    def _register_profile(self, profile: Any, default_tz: str = "") -> None:
         try:
             normalized = normalize_profile_config(profile.trigger_type, profile.trigger_config, profile.server_id)
             schedule = normalized.schedule
             if schedule.kind == "manual":
                 logger.info("Profile %s is manual — no APScheduler job registered", profile.id)
                 return
-            trigger = self._build_trigger(schedule)
+            trigger = self._build_trigger(schedule, default_tz=default_tz)
             if trigger is None:
                 return
             self.scheduler.add_job(
@@ -140,8 +147,8 @@ class SchedulerService:
         except Exception as exc:  # noqa: BLE001
             logger.warning("Failed to schedule profile %s: %s", profile.id, exc)
 
-    def _build_trigger(self, schedule: Any) -> Any:
-        tz_name = str(getattr(schedule, "timezone", "") or "")
+    def _build_trigger(self, schedule: Any, default_tz: str = "") -> Any:
+        tz_name = str(getattr(schedule, "timezone", "") or "").strip() or default_tz
         start_date = parse_schedule_bound(getattr(schedule, "start_at", ""), tz_name)
         end_date = parse_schedule_bound(getattr(schedule, "end_at", ""), tz_name)
 
@@ -152,9 +159,9 @@ class SchedulerService:
             kwargs: dict[str, Any] = {
                 "minute": cron_parts[0],
                 "hour": cron_parts[1],
-                "day": cron_parts[2],
+                "day": normalize_apscheduler_day(cron_parts[2]),
                 "month": cron_parts[3],
-                "day_of_week": cron_parts[4],
+                "day_of_week": posix_dow_to_apscheduler(cron_parts[4]),
             }
             if schedule.seconds and schedule.seconds != "0":
                 kwargs["second"] = schedule.seconds
@@ -260,7 +267,10 @@ class SchedulerService:
                     self._running_tasks[profile_id] = cur_task
                 exclusive_acquired = False
                 run_status = "success"
-                run_started_at = datetime.now(timezone.utc).isoformat()
+                run_started_dt = datetime.now(timezone.utc)
+                run_started_at = run_started_dt.isoformat()
+                collected_results: list[dict[str, Any]] = []
+                exec_summary = ""
                 try:
                     if run_mode == "normal":
                         if normalized.schedule.delay_seconds and normalized.schedule.delay_seconds > 0:
@@ -273,6 +283,8 @@ class SchedulerService:
                             await asyncio.sleep(random.uniform(0, normalized.schedule.jitter_seconds))
 
                     if run_mode in ("normal", "compensate"):
+                        if not (normalized.schedule.timezone or "").strip():
+                            normalized.schedule.timezone = await get_app_timezone(db)
                         in_win, win_reason = is_within_schedule_window(normalized.schedule)
                         if not in_win:
                             await self._record_suppression(profile, win_reason)
@@ -338,8 +350,15 @@ class SchedulerService:
                             if run_mode != "test_safe":
                                 await self._record_suppression(profile, blocked, server_id=server_id)
                             continue
-                        await run_profile_tasks(db, profile, server_id, run_mode=run_mode)
+                        exec_out = await run_profile_tasks(db, profile, server_id, run_mode=run_mode)
                         executed_any = True
+                        if isinstance(exec_out, dict):
+                            if exec_out.get("status") == "failed":
+                                run_status = "failed"
+                            if isinstance(exec_out.get("results"), list):
+                                collected_results.extend(exec_out["results"])
+                            if exec_out.get("summary") and not exec_summary:
+                                exec_summary = str(exec_out["summary"])
 
                     if executed_any and run_mode != "test_safe":
                         self.tracker.mark_run(profile.id)
@@ -354,12 +373,38 @@ class SchedulerService:
                     raise
                 except Exception as exc:  # noqa: BLE001
                     run_status = "failed"
+                    exec_summary = exec_summary or str(exc)
                     logger.error("Profile %s execution error: %s", profile.id, exc)
                 finally:
                     if exclusive_acquired and normalized.execution.exclusive_group:
                         self.tracker.release_exclusive(normalized.execution.exclusive_group, profile.id)
                     if cur_task is not None and self._running_tasks.get(profile_id) is cur_task:
                         self._running_tasks.pop(profile_id, None)
+
+                if run_mode != "test_safe" and (executed_any or run_status != "success"):
+                    finished_dt = datetime.now(timezone.utc)
+                    duration_ms = max(0, int((finished_dt - run_started_dt).total_seconds() * 1000))
+                    try:
+                        from models import SchedulerExecutionLog
+
+                        db.add(
+                            SchedulerExecutionLog(
+                                profile_id=profile.id,
+                                server_id=profile.server_id,
+                                profile_name=profile.name,
+                                trigger_type=profile.trigger_type,
+                                run_mode=run_mode,
+                                status=run_status,
+                                started_at=run_started_dt,
+                                finished_at=finished_dt,
+                                duration_ms=duration_ms,
+                                summary=exec_summary,
+                                task_results_json=json.dumps(collected_results, ensure_ascii=False),
+                            )
+                        )
+                        await db.commit()
+                    except Exception:  # noqa: BLE001
+                        await db.rollback()
 
                 if run_mode != "test_safe":
                     self._run_history_status[profile.id] = {

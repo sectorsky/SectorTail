@@ -39,6 +39,7 @@ from core.logging import get_logger
 # EN: Permission checks combining global and server-scoped rights.
 # JA: グローバル権限およびサーバースコープ検査を組み合わせた権限検証。
 from core.security import (
+    require_any_permission,
     require_permission,
     require_server_permission,
 )
@@ -47,7 +48,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Qu
 # EN: FileResponse and StreamingResponse imports for serving server icons and log archive downloads.
 # JA: 認証付きブラウザ要求に対する server-icon.png およびログアーカイブ配信用のレスポンスクラス。
 from fastapi.responses import FileResponse, StreamingResponse
-from models import MinecraftServer, User
+from models import MinecraftServer, ServerTag, User
 from schemas import (
     DimensionResetRequest,
     DownloadPreviewOut,
@@ -66,6 +67,8 @@ from schemas import (
     ServerUpdate,
     ServerUpgradeRequest,
     ServerWorldInfoOut,
+    WorldResetBackupOut,
+    WorldRestoreResetRequest,
 )
 
 # EN: Record server lifecycle events for audit and event correlation.
@@ -86,6 +89,7 @@ from services import server_lifecycle_service as _lifecycle_svc
 # JA: 通知センターへ表示するサーバーライフサイクルイベント通知
 # (起動 / 停止 / 再起動 / 強制停止 / 削除 / 新規構築)。
 from services import server_notification_service as srvnotify
+from services.audit_service import AuditAction
 from services.java_manager import (
     ensure_java,
     resolve_java_path_for_version,
@@ -175,6 +179,7 @@ from services.server_properties import (
 from services.task_manager import TaskManager
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.background import BackgroundTask
 
 router = APIRouter()
 logger = get_logger(__name__)
@@ -373,6 +378,7 @@ def _server_to_dict(server: MinecraftServer) -> Dict[str, Any]:
         "rcon_enabled": bool(getattr(server, "rcon_enabled", False)),
         "rcon_port": getattr(server, "rcon_port", None),
         "rcon_password_set": bool(getattr(server, "rcon_password", "") or ""),
+        "maintenance_mode": bool(getattr(server, "maintenance_mode", False)),
         # EN: Flag indicating whether a custom server-icon.png exists in the server directory.
         # JA: サーバーディレクトリにカスタム server-icon.png が存在するかどうかを示すフラグ。
         "has_custom_icon": bool(
@@ -1264,8 +1270,19 @@ async def post_download_preview(
 
 @router.get("/system/info")
 async def system_info(
-    # EN: Require dashboard read permission; admin bypasses.
-    current_user: Annotated[User, Depends(require_permission("menu.dashboard.read"))],
+    # EN: Require dashboard, server creation, or settings read permission; admin bypasses.
+    # JA: ダッシュボード閲覧・サーバー作成・設定閲覧権限のいずれかを要求する（管理者はバイパス）。
+    current_user: Annotated[
+        User,
+        Depends(
+            require_any_permission(
+                "menu.dashboard.read",
+                "server.create",
+                "server.settings.read",
+                "server.update",
+            )
+        ),
+    ],
 ):
     # EN: Termux environment disk root support.
     # JA: Termux環境における適切なディスクルートの参照。
@@ -1336,6 +1353,17 @@ async def list_servers(
     _allowed = await perms.allowed_server_ids(db, current_user)
     result = await db.execute(select(MinecraftServer).order_by(*server_order_clauses()))
     servers = [s for s in result.scalars().all() if perms.server_scope_allows(_allowed, s.id)]
+    server_ids = [s.id for s in servers]
+    tags_by_server: Dict[str, List[str]] = {}
+    if server_ids:
+        tag_rows = await db.execute(
+            select(ServerTag.server_id, ServerTag.name)
+            .where(ServerTag.server_id.in_(server_ids))
+            .order_by(ServerTag.created_at.asc())
+        )
+        for srv_id, t_name in tag_rows.all():
+            if t_name:
+                tags_by_server.setdefault(srv_id, []).append(t_name)
     out = []
     props_dirty = False
     for s in servers:
@@ -1362,6 +1390,7 @@ async def list_servers(
                 proc.get_resource_usage()
                 s.status = proc.status
         d = _server_to_dict(s)
+        d["tags"] = tags_by_server.get(s.id, [])
         out.append(ServerOut(**d))
     if props_dirty:
         try:
@@ -1562,11 +1591,31 @@ async def create_server(
         if manual_url:
             extra_jvm = f"bedrock_manual_url={manual_url}"
 
-    # EN: Default RCON to disabled when unspecified.
-    # Bedrock では RCON 非対応のため常に無効として保持される (既定が False のため
-    # 明示指定がなければ自動的に無効)。
-    rcon_enabled = False if payload.rcon_enabled is None else bool(payload.rcon_enabled)
-    rcon_port = payload.rcon_port
+    # EN: Enforce basename-only JAR and launch filenames during creation to block path traversal.
+    # JA: 作成時にもパストラバーサルを防止するため JAR および起動ファイル名を単一ファイル名へ制限する。
+    launch_file_raw = (getattr(payload, "launch_file", "") or "").strip()
+    for _lf_candidate in (jar_file, launch_file_raw):
+        if _lf_candidate and (
+            _lf_candidate != os.path.basename(_lf_candidate.replace("\\", "/"))
+            or _lf_candidate in (".", "..")
+            or "\x00" in _lf_candidate
+        ):
+            raise HTTPException(400, detail="i18n:api.servers.invalid_launch_file")
+
+    # EN: Validate dynmap_url scheme on creation to prevent stored XSS.
+    # JA: ストアド XSS を防ぐため、作成時にも dynmap_url に http/https スキームのみを許容する。
+    dynmap_url_clean = (getattr(payload, "dynmap_url", "") or "").strip()
+    if dynmap_url_clean:
+        from urllib.parse import urlparse
+
+        _parsed_dynmap = urlparse(dynmap_url_clean)
+        if _parsed_dynmap.scheme not in ("http", "https") or not _parsed_dynmap.netloc:
+            raise HTTPException(400, detail="i18n:api.servers.dynmap_url_invalid")
+
+    # EN: Force RCON disabled on Bedrock and default to disabled when unspecified elsewhere.
+    # JA: Bedrock は RCON 非対応のため強制無効とし、他種別は未指定時に無効とする。
+    rcon_enabled = False if is_bedrock else (False if payload.rcon_enabled is None else bool(payload.rcon_enabled))
+    rcon_port = None if is_bedrock else payload.rcon_port
     # EN: Validate RCON port range and check conflicts against server ports.
     if rcon_port is not None:
         if not (1 <= rcon_port <= 65535):
@@ -1626,6 +1675,9 @@ async def create_server(
         crash_restart_delay_sec=payload.crash_restart_delay_sec,
         memory_max_mb=payload.memory_max_mb,
         cpu_quota_percent=payload.cpu_quota_percent,
+        metrics_retention_days=payload.metrics_retention_days,
+        maintenance_mode=bool(getattr(payload, "maintenance_mode", False)),
+        dynmap_url=dynmap_url_clean,
         discord_channel_id=(getattr(payload, "discord_channel_id", "") or "").strip(),
         discord_bot_token=encrypted_bot_token,
         discord_webhook_url=discord_webhook_url_clean,
@@ -1638,18 +1690,7 @@ async def create_server(
         # 自動生成→暗号化→DB 保存される (ここでは空のまま)。
         rcon_enabled=rcon_enabled,
         rcon_port=rcon_port,
-        eula_accepted=(
-            stype
-            in (
-                "velocity",
-                "bungeecord",
-                "waterdogpe",
-                "geyser_standalone",
-                "bedrock_connect",
-                "mc_xbox_broadcast",
-                "viaproxy",
-            )
-        ),
+        eula_accepted=(stype in _NON_EULA_TYPES) or bool(getattr(payload, "eula_accepted", False)),
         sort_order=await next_server_sort_order(db),
     )
     try:
@@ -1690,6 +1731,15 @@ async def create_server(
         "viaproxy",
     )
     _sync_server_properties_for(server, create=(not is_proxy_or_aux))
+    if getattr(payload, "eula_accepted", False) and stype not in _NON_EULA_TYPES and stype != "bedrock":
+        try:
+            eula_path = os.path.join(server.directory, "eula.txt")
+            with open(eula_path, "w", encoding="utf-8") as fh:
+                fh.write("# Generated by SectorTail\n")
+                fh.write("# https://aka.ms/MinecraftEULA\n")
+                fh.write("eula=true\n")
+        except OSError as exc:
+            logger.warning("Failed to write eula.txt for %s: %s", server.id, exc)
     if payload.level_seed and not is_proxy_or_aux:
         from services.server_properties import save_categorized_properties
 
@@ -1781,6 +1831,10 @@ async def get_server(
             proc.get_resource_usage()
             server.status = proc.status
     d = _server_to_dict(server)
+    tag_res = await db.execute(
+        select(ServerTag.name).where(ServerTag.server_id == server_id).order_by(ServerTag.created_at.asc())
+    )
+    d["tags"] = [row[0] for row in tag_res.all() if row[0]]
     return ServerOut(**d)
 
 
@@ -1975,7 +2029,11 @@ async def update_server_properties_endpoint(
 
     try:
         updates_data = payload.updates if payload.updates else payload.properties
-        updated = save_categorized_properties(server, updates_data)
+        updated = save_categorized_properties(
+            server,
+            updates_data,
+            deleted_keys=payload.deleted_keys,
+        )
         await _log_audit(
             db,
             current_user,
@@ -2042,6 +2100,7 @@ async def reset_world_dimension_endpoint(
             ip=request.client.host if request.client else "",
             server_id=server.id,
         )
+        await db.commit()
         return res
     except ValueError as exc:
         raise HTTPException(400, detail=str(exc)) from exc
@@ -2081,9 +2140,113 @@ async def import_world_endpoint(
             ip=request.client.host if request.client else "",
             server_id=server.id,
         )
+        await db.commit()
         return ServerWorldInfoOut(**updated)
     except ValueError as exc:
         raise HTTPException(400, detail=str(exc)) from exc
+
+
+@router.get("/{server_id}/world/export")
+async def export_world_endpoint(
+    *,
+    server_id: str,
+    request: Request,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.settings.read"))],
+):
+    """
+    EN: Package server world directories (excluding session.lock) into a downloadable ZIP archive.
+    JA: サーバーのワールドディレクトリ（session.lock を除く）をダウンロード用 ZIP アーカイブとして出力する。
+    """
+    result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
+    server = result.scalar_one_or_none()
+    if not server:
+        raise HTTPException(404, detail="i18n:api.servers.not_found")
+
+    from services.world_manager import export_world_zip
+
+    try:
+        zip_path, download_name = export_world_zip(server)
+    except ValueError as exc:
+        raise HTTPException(400, detail=str(exc)) from exc
+
+    await _log_audit(
+        db,
+        current_user,
+        AuditAction.WORLD_EXPORT,
+        server.name,
+        detail=download_name,
+        ip=request.client.host if request.client else "",
+        server_id=server.id,
+    )
+    await db.commit()
+    return FileResponse(
+        path=zip_path,
+        media_type="application/zip",
+        filename=download_name,
+        background=BackgroundTask(os.unlink, zip_path),
+    )
+
+
+@router.get("/{server_id}/world/reset-backups", response_model=List[WorldResetBackupOut])
+async def list_world_reset_backups_endpoint(
+    *,
+    server_id: str,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.settings.read"))],
+):
+    """
+    EN: List stored pre-reset dimension backup ZIP archives available for restoration.
+    JA: 復元可能なディメンション初期化前退避バックアップ ZIP 一覧を取得する。
+    """
+    result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
+    server = result.scalar_one_or_none()
+    if not server:
+        raise HTTPException(404, detail="i18n:api.servers.not_found")
+
+    from services.world_manager import list_dimension_backups
+
+    try:
+        return list_dimension_backups(server.id)
+    except ValueError as exc:
+        raise HTTPException(400, detail=str(exc)) from exc
+
+
+@router.post("/{server_id}/world/reset-backups/restore")
+async def restore_world_reset_backup_endpoint(
+    *,
+    server_id: str,
+    payload: WorldRestoreResetRequest,
+    request: Request,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.settings.write"))],
+):
+    """
+    EN: Restore a stored dimension reset backup ZIP back into the server world directory.
+    JA: 保存されたディメンション退避バックアップ ZIP を対象サーバーのワールドへ復元する。
+    """
+    result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
+    server = result.scalar_one_or_none()
+    if not server:
+        raise HTTPException(404, detail="i18n:api.servers.not_found")
+
+    from services.world_manager import restore_dimension_backup
+
+    try:
+        res = restore_dimension_backup(server, payload.filename)
+    except ValueError as exc:
+        raise HTTPException(400, detail=str(exc)) from exc
+
+    await _log_audit(
+        db,
+        current_user,
+        AuditAction.WORLD_RESTORE_RESET_BACKUP,
+        f"{server.name}:{payload.filename}",
+        ip=request.client.host if request.client else "",
+        server_id=server.id,
+    )
+    await db.commit()
+    return res
 
 
 @router.post("/{server_id}/upgrade")
@@ -2419,6 +2582,10 @@ async def update_server(
     except Exception:  # noqa: BLE001
         pass
     d = _server_to_dict(server)
+    tag_res = await db.execute(
+        select(ServerTag.name).where(ServerTag.server_id == server_id).order_by(ServerTag.created_at.asc())
+    )
+    d["tags"] = [row[0] for row in tag_res.all() if row[0]]
     return ServerOut(**d)
 
 
@@ -3207,12 +3374,13 @@ async def download_server_log_file(
     server_id: str,
     log_id: Annotated[str, Query(min_length=1, max_length=255)],
     decompress: Annotated[bool, Query()] = True,
+    mask_ip: Annotated[bool, Query()] = False,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.console.read"))],
 ):
     """
-    EN: Stream a server log or crash report as a downloadable attachment, optionally decompressing .gz archives.
-    JA: サーバーログまたはクラッシュレポートをダウンロード用ファイルとして配信する（オプションで .gz を展開）。
+    EN: Stream a server log or crash report as a downloadable attachment, optionally decompressing .gz archives and redacting IP addresses.
+    JA: サーバーログまたはクラッシュレポートをダウンロード用ファイルとして配信する（オプションで .gz 展開および IP アドレスのマスクに対応）。
     """
     from urllib.parse import quote as _url_quote
 
@@ -3225,6 +3393,7 @@ async def download_server_log_file(
         server,
         log_id,
         decompress=decompress,
+        mask_ip=mask_ip,
     )
     encoded_filename = _url_quote(filename)
     return StreamingResponse(

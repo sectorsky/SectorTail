@@ -11,11 +11,12 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 from typing import Annotated, List, Optional
 
 from core.dependencies import DbSession, ReauthDep
 from core.security import require_permission, require_reauth
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
 from models import AlertIncident, AlertIncidentEntry, AlertRule, AuditLog, MinecraftServer, Notification, User
 from schemas import (
     AlertActionApproveRequest,
@@ -28,7 +29,9 @@ from schemas import (
     AlertIncidentsResponse,
     AlertIncidentUpdateRequest,
     AlertRuleCreate,
+    AlertRuleDryRunRequest,
     AlertRuleOut,
+    AlertRuleSilenceRequest,
     AlertRuleUpdate,
 )
 from services import alert_engine, alert_notify, alert_service, audit_service
@@ -88,6 +91,7 @@ def _rule_out(rule: AlertRule) -> AlertRuleOut:
         schedule_config=_parse_json_dict(rule.schedule_config, {}),
         action_config=_parse_json_dict(rule.action_config, {"action": "none"}),
         is_enabled=rule.is_enabled,
+        silenced_until=getattr(rule, "silenced_until", None),
         created_by=rule.created_by or "",
         created_at=rule.created_at,
         updated_at=rule.updated_at,
@@ -356,14 +360,144 @@ async def toggle_rule(
     return _rule_out(rule)
 
 
+@router.post("/rules/{rule_id}/silence", response_model=AlertRuleOut)
+async def silence_rule(
+    *,
+    rule_id: str,
+    body: AlertRuleSilenceRequest,
+    request: Request,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_permission("alert.rule.write"))],
+):
+    """
+    EN: Temporarily silence an alert rule for N minutes / explicit timestamp or clear silencing.
+    JA: アラートルールを指定分数または日時まで一時サイレンス化、あるいは解除する。
+    """
+    rule = (await db.execute(select(AlertRule).where(AlertRule.id == rule_id))).scalars().first()
+    if rule is None:
+        raise HTTPException(404, detail="i18n:alerts.rule_not_found")
+    if not await _check_scope(db, current_user, rule.server_id):
+        raise HTTPException(403, detail="i18n:api.servers.forbidden_scope?key=alert.rule.write")
+
+    now = datetime.now(timezone.utc)
+    if body.clear:
+        rule.silenced_until = None
+    elif body.silenced_until is not None:
+        rule.silenced_until = _utc(body.silenced_until)
+    elif body.minutes is not None:
+        rule.silenced_until = now + timedelta(minutes=int(body.minutes))
+    else:
+        rule.silenced_until = now + timedelta(hours=1)
+    rule.updated_at = now
+    audit_service.record(
+        db,
+        AuditAction.ALERT_RULE_TOGGLE,
+        actor=current_user,
+        target=rule.name or rule.metric,
+        detail={"rule_id": rule.id, "silenced_until": rule.silenced_until.isoformat() if rule.silenced_until else None},
+        request=request,
+    )
+    await db.commit()
+    await db.refresh(rule)
+    return _rule_out(rule)
+
+
+async def _run_rule_dry_run(db: AsyncSession, current_user: User, rule_like) -> dict:
+    """
+    EN: Evaluate alert rule candidate across visible target servers without persisting DB side effects.
+    JA: 副作用なしでアクセス可能サーバー群に対してアラートルール候補の評価結果を集計する。
+    """
+    from services.app_settings_helper import get_app_setting_int
+
+    interval = max(1, await get_app_setting_int("metrics_interval_seconds", 10))
+    now = datetime.now(timezone.utc)
+    servers = (await db.execute(select(MinecraftServer))).scalars().all()
+    is_admin = getattr(current_user, "role", "user") == "admin"
+    allowed = None if is_admin else await perms.allowed_server_ids(db, current_user)
+    if getattr(rule_like, "server_id", None):
+        target_servers = [s for s in servers if s.id == rule_like.server_id]
+    else:
+        target_servers = [s for s in servers if is_admin or perms.server_scope_allows(allowed, s.id)]
+    results = [
+        await alert_service.evaluate_rule_for_server(
+            db,
+            rule_like,
+            s.id,
+            s.display_name or s.name,
+            interval,
+            now,
+        )
+        for s in target_servers
+    ]
+    return {
+        "dry_run": True,
+        "side_effects_guaranteed_zero": True,
+        "evaluated_at": now.isoformat(),
+        "would_fire_count": sum(1 for r in results if r["would_fire"]),
+        "results": results,
+    }
+
+
+@router.post("/rules/{rule_id}/dry-run")
+async def dry_run_saved_rule(
+    *,
+    rule_id: str,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_permission("alert.rule.read"))],
+):
+    """
+    EN: Side-effect-free dry-run evaluation of an existing saved alert rule against current telemetry.
+    JA: 保存済みアラートルールを最新テレメトリに対して副作用なしでドライラン評価する。
+    """
+    rule = (await db.execute(select(AlertRule).where(AlertRule.id == rule_id))).scalars().first()
+    if rule is None:
+        raise HTTPException(404, detail="i18n:alerts.rule_not_found")
+    if not await _check_scope(db, current_user, rule.server_id):
+        raise HTTPException(403, detail="i18n:api.servers.forbidden_scope?key=alert.rule.read")
+    return await _run_rule_dry_run(db, current_user, rule)
+
+
+@router.post("/rules/dry-run")
+async def dry_run_draft_rule(
+    *,
+    body: AlertRuleDryRunRequest,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_permission("alert.rule.read"))],
+):
+    """
+    EN: Side-effect-free dry-run evaluation for an unsaved draft alert rule configuration.
+    JA: 未保存のアラートルール設定下書きを最新テレメトリに対して副作用なしでドライラン評価する。
+    """
+    _validate_rule_fields(body.metric, body.operator, body.severity, None, None)
+    if not await _check_scope(db, current_user, body.server_id):
+        raise HTTPException(403, detail="i18n:api.servers.forbidden_scope?key=alert.rule.read")
+    draft = SimpleNamespace(
+        id="__draft__",
+        server_id=body.server_id,
+        name=body.name or "",
+        metric=body.metric,
+        operator=body.operator,
+        threshold=body.threshold,
+        unit=body.unit or "",
+        severity=body.severity,
+        duration_seconds=body.duration_seconds,
+        recover_threshold=body.recover_threshold,
+        schedule_config=json.dumps(body.schedule_config or {}, ensure_ascii=False),
+    )
+    return await _run_rule_dry_run(db, current_user, draft)
+
+
 # ──────────────────────────────────────────────────────────────
 # インシデント履歴
 # ──────────────────────────────────────────────────────────────
 @router.get("/incidents", response_model=AlertIncidentsResponse)
 async def list_incidents(
     *,
+    response: Response,
     status: Annotated[Optional[str], Query()] = None,
     server_id: Annotated[Optional[str], Query()] = None,
+    severity: Annotated[Optional[str], Query()] = None,
+    metric: Annotated[Optional[str], Query()] = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
     db: DbSession,
@@ -374,6 +508,10 @@ async def list_incidents(
         stmt = stmt.where(AlertIncident.status == status)
     if server_id:
         stmt = stmt.where(AlertIncident.server_id == server_id)
+    if severity:
+        stmt = stmt.where(AlertIncident.severity == severity)
+    if metric:
+        stmt = stmt.where(AlertIncident.metric == metric)
     rows = (await db.execute(stmt)).scalars().all()
 
     is_admin = getattr(current_user, "role", "user") == "admin"
@@ -384,6 +522,7 @@ async def list_incidents(
         if is_admin or (inc.server_id is not None and perms.server_scope_allows(allowed, inc.server_id))
     ]
     total = len(visible)
+    response.headers["X-Total-Count"] = str(total)
     page = visible[offset : offset + limit]
     return AlertIncidentsResponse(
         incidents=[await _incident_out(db, inc) for inc in page],
@@ -700,6 +839,25 @@ async def approve_incident_action(
         ok = await perms.user_has_server_permission(db, current_user, "alert.action.approve", inc.server_id)
         if not ok:
             raise HTTPException(403, detail="i18n:api.servers.forbidden_scope?key=alert.action.approve")
+
+    if inc.status not in alert_service.OPEN_STATUSES:
+        raise HTTPException(409, detail="i18n:alerts.incident_already_closed")
+
+    existing_actions = (
+        (
+            await db.execute(
+                select(AlertIncidentEntry)
+                .where(AlertIncidentEntry.incident_id == inc.id)
+                .where(AlertIncidentEntry.entry_type == "action")
+            )
+        )
+        .scalars()
+        .all()
+    )
+    for existing_entry in existing_actions:
+        existing_detail = _parse_json_dict(existing_entry.detail, {})
+        if existing_detail.get("decision") in ("approved", "rejected"):
+            raise HTTPException(409, detail="i18n:alerts.proposal_already_decided")
 
     actor = getattr(current_user, "username", "")
     target_action = await _resolve_incident_proposal_action(db, inc, body.action)

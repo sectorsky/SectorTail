@@ -18,7 +18,10 @@
     "error_label": "error",
     "description_label": "description",
     "pending_title": "Reading authorization information...",
-    "pending_description": "The URL contains neither code nor error. This page is used as the OAuth provider redirect target."
+    "pending_description": "The URL contains neither code nor error. This page is used as the OAuth provider redirect target.",
+    "bridge_saved": "Saved to browser handoff storage (copy the code manually if the main tab does not update automatically).",
+    "no_opener_title": "Parent Window Connection Not Detected",
+    "no_opener_desc": "Copy the Authorization Code below and paste it into the manual authorization modal in the backup storage tab."
   },
   "nav": {
     "dashboard": "Dashboard",
@@ -47,7 +50,11 @@
     "about": "About",
     "system_update": "System Update",
     "personal_security": "Account Security",
-    "admin_logs": "System Logs"
+    "admin_logs": "System Logs",
+    "open_menu": "Open navigation menu",
+    "admin_group_operations": "Operations",
+    "admin_group_access": "Access Control (RBAC)",
+    "admin_group_audit": "Audit & Logs"
   },
   "common": {
     "download": "Download",
@@ -110,7 +117,14 @@
     "empty": "Empty",
     "confirm_delete": "Are you sure you want to delete this?",
     "access_denied": "Access Denied",
-    "copied": "Copied to clipboard"
+    "copied": "Copied to clipboard",
+    "copy": "Copy",
+    "copy_failed": "Failed to copy to clipboard",
+    "next": "Next",
+    "prev": "Previous",
+    "select_all": "Select All",
+    "discard_title": "Discard unsaved changes",
+    "discard_btn": "Discard & Close"
   },
   "server": {
     "status": {
@@ -179,7 +193,8 @@
       "mc_xbox_broadcast": "Resident broadcast bot displaying server on Xbox Live friends list for console and mobile joining. Authenticate via Microsoft code in console on first launch.",
       "viaproxy": "Standalone proxy bridging and translating protocol versions between Java and Bedrock clients without plugins.",
       "youer": "MohistMC hybrid server supporting both NeoForge mods and plugins"
-    }
+    },
+    "not_found": "Server not found"
   },
   "dashboard": {
     "title": "Dashboard",
@@ -313,7 +328,13 @@
     "qa_scheduler": "Scheduler",
     "qa_users": "Users",
     "qa_logs": "System Logs",
-    "qa_update": "System Update"
+    "qa_update": "System Update",
+    "qa_create_server": "Create Server",
+    "qa_import_server": "Import Server",
+    "qa_java": "Manage Java",
+    "refresh_interval_label": "Auto Refresh Interval",
+    "refresh_off": "Auto-refresh: Off",
+    "refresh_seconds": "Auto-refresh: {sec}s"
   },
   "servers": {
     "title": "Servers",
@@ -457,7 +478,8 @@
       "rcon_note_plain": "The password is written to server.properties in plain text (Minecraft server specification)",
       "rcon_restart_note": "RCON changes take effect after the server restarts",
       "rcon_bedrock_unavailable": "RCON is not available on Bedrock Edition",
-      "rcon_proxy_unavailable": "RCON is not available on proxy servers (Velocity / BungeeCord)"
+      "rcon_proxy_unavailable": "RCON is not available on proxy servers (Velocity / BungeeCord)",
+      "rcon_explainer": "RCON is an internal management protocol used to send safe commands and inspect live player counts. You can usually leave default values untouched."
     },
     "import_tab_orphan": "Re-register orphaned server",
     "import_tab_folder": "Upload folder",
@@ -515,7 +537,56 @@
     "java_recommended": "Recommended",
     "java_latest_lts": "Latest LTS",
     "java_auto_follow": "Auto-follow recommended (Java {major})",
-    "java_recommended_hint": "Automatically selects the recommended runtime (Java {major}) for the chosen edition and version."
+    "java_recommended_hint": "Automatically selects the recommended runtime (Java {major}) for the chosen edition and version.",
+    "advanced_settings_toggle": "Show Advanced Options (JVM Args, MOTD, Java Pin)",
+    "eula_checkbox_label": "I accept the Minecraft End User License Agreement (EULA)",
+    "eula_required_error": "You must accept the Minecraft EULA before creating a Java Edition server.",
+    "host_ram_label": "Host Total RAM: ~{gb} GB",
+    "memory_host_limit_warning": "Selected memory approaches or exceeds host physical RAM ({gb} GB). Monitor system stability.",
+    "memory_min_gt_max_error": "Minimum memory (Xms) must not exceed maximum memory (Xmx).",
+    "memory_section_title": "Memory Size Presets",
+    "presets_title": "Server Presets (Quick Setup)",
+    "preset_friends_survival": "Friends Survival (Paper)",
+    "preset_friends_survival_desc": "Lightweight, stable survival core (Java Edition, 2 GB recommended)",
+    "preset_pure_vanilla": "Official Vanilla",
+    "preset_pure_vanilla_desc": "Pure unmodified official Minecraft server",
+    "preset_light_mod": "Lightweight Mods (Fabric)",
+    "preset_light_mod_desc": "Fast modular modding environment powered by Fabric",
+    "preset_bedrock": "Bedrock Edition",
+    "preset_bedrock_desc": "Official Bedrock Dedicated Server for mobile, console, and Windows",
+    "accept_eula_confirm": "Accept the Minecraft EULA for \"{name}\" so the server can start?",
+    "accept_eula_quick": "Accept EULA",
+    "adv_section_discord": "Discord Integration (Webhook & Relay)",
+    "adv_section_launch": "Launch Target, Java & JVM Args",
+    "adv_section_metrics_map": "Metrics Retention & Map URL",
+    "adv_section_os_limits": "OS Resource Limits (RSS & CPU Quota)",
+    "adv_section_rcon": "RCON Settings",
+    "adv_section_recovery": "Auto-Start, Recovery & Maintenance",
+    "adv_unlimited_placeholder": "Blank = unlimited",
+    "bulk_confirm": "Run \"{action}\" across the {count} selected server(s)?",
+    "bulk_done": "Bulk action completed: {succeeded} / {total} succeeded",
+    "bulk_partial_fail": "{failed} server(s) failed during bulk operation",
+    "bulk_restart": "Bulk Restart",
+    "bulk_start": "Bulk Start",
+    "bulk_stop": "Bulk Stop",
+    "clone_btn": "Clone Server",
+    "deselect_all": "Deselect All",
+    "filter_category_all": "All Categories",
+    "filter_no_match": "No servers match the active filters",
+    "filter_reset": "Reset Filters",
+    "filter_search_placeholder": "Search by name, tag, or version...",
+    "filter_status_all": "All Statuses",
+    "filter_tags": "Tags",
+    "metrics_retention_days": "Per-Server Metrics Retention (Days)",
+    "metrics_retention_placeholder": "Blank = system default (0 = keep forever)",
+    "mods_not_supported_bedrock_desc": "Bedrock Dedicated Server does not use Java mods or plugins. Manage add-ons and packs via the File Manager.",
+    "mods_not_supported_bedrock_title": "Mods & Plugins Not Supported on Bedrock",
+    "mods_not_supported_vanilla_desc": "Official Java Vanilla servers do not load mods or plugins. Switch to Paper, Fabric, Forge, or NeoForge to manage them.",
+    "mods_not_supported_vanilla_title": "Mods & Plugins Not Supported on Vanilla",
+    "select_all": "Select All",
+    "select_server": "Select server {name}",
+    "selected_count": "{count} selected",
+    "delete_type_name_prompt": "To permanently delete all server files, type the server name \"{name}\" below."
   },
   "console": {
     "title": "Server Console",
@@ -596,7 +667,38 @@
     "server_stopped_notice": "The server is stopped. The console will connect automatically when it starts",
     "ws_fallback_http": "WebSocket is unavailable; running in HTTP polling mode (console updates may be delayed)",
     "ws_connecting": "Connecting to WebSocket…",
-    "open_log_archives": "View Log Archives & Crash Reports"
+    "open_log_archives": "View Log Archives & Crash Reports",
+    "clear_view": "Clear View",
+    "clear_shared": "Clear Shared Buffer",
+    "clear_shared_confirm": "Clear the shared console log buffer for all connected viewers? Saved log archives on disk are preserved.",
+    "cleared_shared": "Shared console buffer cleared",
+    "add_macro": "Add Macro",
+    "ansi_toggle": "Toggle ANSI Color Rendering",
+    "bedrock_no_log_file": "Bedrock server does not generate a file-based log; view live console buffer instead",
+    "copy_visible": "Copy Visible Lines",
+    "filter_and_hint": "Log level and category filters combine with AND. Leave unchecked to show all.",
+    "filter_levels": "Log Levels",
+    "macro_command_placeholder": "Command to run (e.g., say Hello!)",
+    "macro_label_placeholder": "Button label",
+    "quick_clear_weather": "Clear Weather",
+    "quick_commands": "Quick Commands",
+    "quick_day": "Set Day",
+    "quick_end": "End Proxy",
+    "quick_glist": "List Players (glist)",
+    "quick_list": "List Players",
+    "quick_plugins": "Plugins",
+    "quick_reload": "Reload (greload)",
+    "quick_save_all": "Save All",
+    "quick_save_hold": "Pause Auto-Save",
+    "quick_save_resume": "Resume Auto-Save",
+    "quick_stop": "Stop Server",
+    "quick_tps": "Check TPS",
+    "quick_version": "Version",
+    "quick_whitelist_list": "Whitelist",
+    "regex_error": "Regex error: {error}",
+    "regex_toggle": "Toggle Regex Search",
+    "start_disabled_no_eula": "Cannot start until Minecraft EULA is accepted",
+    "start_disabled_no_jar": "Cannot start because the launch JAR/binary is missing"
   },
   "audit": {
     "title": "Audit Logs",
@@ -697,7 +799,26 @@
     "action_filter": {
       "label": "Action type",
       "all": "All actions"
-    }
+    },
+    "advanced_filters": "Advanced Filters",
+    "detail_payload": "Event Detail Payload",
+    "export_csv": "Export CSV",
+    "export_failed": "Failed to export audit logs",
+    "export_json": "Export JSON",
+    "export_success": "Audit logs exported",
+    "exporting": "Exporting...",
+    "filter_actor": "Actor username...",
+    "filter_date_from": "From Date",
+    "filter_date_to": "To Date",
+    "filter_detail": "Detail keyword...",
+    "filter_ip": "IP address...",
+    "load_failed": "Failed to load audit logs",
+    "no_detail": "No additional detail recorded",
+    "page_indicator": "Page {page} of {totalPages}",
+    "page_size": "Per Page",
+    "reset_filters": "Reset Filters",
+    "server_id": "Target Server ID",
+    "total_count": "Total: {count}"
   },
   "analytics": {
     "title": "Analytics & Metrics",
@@ -1067,7 +1188,38 @@
     "views_scope_all": "Shared with All Users",
     "views_shared_users": "Target Users",
     "views_updated": "Saved view updated",
-    "views_update_failed": "Failed to update saved view"
+    "views_update_failed": "Failed to update saved view",
+    "summary_never_collected": "Never collected (no data)",
+    "granularity": "Granularity",
+    "granularity_auto": "Auto",
+    "anomaly_sensitivity": "Anomaly Sensitivity",
+    "baseline_no_events": "No change events recorded yet",
+    "event_delete_confirm": "Delete change event \"{label}\"?",
+    "event_deleted": "Change event deleted",
+    "event_detail_placeholder": "Notes (optional, e.g., mod upgrade, config change)",
+    "event_occurred_at": "Occurred At",
+    "event_occurred_at_hint": "Defaults to the current time if left blank",
+    "export_fields_essential": "Essential Only",
+    "export_fields_toggle": "Export Fields ({count} / {total})",
+    "forecast_days_until": "Estimated {days} day(s) until threshold {threshold}",
+    "forecast_history_days": "History Window",
+    "forecast_history_option": "Last {days} days",
+    "forecast_horizon": "Forecast Horizon",
+    "forecast_slope": "Daily Slope",
+    "forecast_threshold_placeholder": "Target threshold (optional)",
+    "forecast_threshold_unreachable": "Threshold {threshold}: not reachable ({reason})",
+    "pu_consent_modal_title": "Consent for Player Analytics",
+    "pu_consent_point1_desc": "Player identifiers are anonymized using HMAC with local secrets and are never shared externally.",
+    "pu_consent_point1_title": "Privacy-Preserving Local Processing",
+    "pu_consent_point2_desc": "Aggregated behavioral metrics are automatically purged after the configured retention period ({days} days).",
+    "pu_consent_point2_title": "Automatic Retention Cleanup",
+    "pu_consent_point3_desc": "You can withdraw or update your consent at any time from Settings or Analytics.",
+    "pu_consent_point3_title": "Revocable Consent",
+    "pu_consent_toggle_label": "I understand the data policy above and consent to player analytics",
+    "pu_unconsented_desc": "Consent to the privacy policy is required before displaying unique user and retention analytics.",
+    "sensitivity_high": "High",
+    "sensitivity_low": "Low",
+    "sensitivity_medium": "Medium"
   },
   "settings": {
     "title": "Settings",
@@ -1129,7 +1281,11 @@
       "save_failed": "Failed to save",
       "delete_failed": "Failed to delete",
       "registered": "Registered",
-      "not_registered": "Not registered"
+      "not_registered": "Not registered",
+      "delete_confirm": "Delete stored {provider} OAuth client credentials? Cloud backup destinations may require re-authentication.",
+      "redirect_uri_label": "OAuth Redirect URI (register this exact URL in your cloud provider developer console)",
+      "copy_redirect_uri": "Copy URI",
+      "redirect_uri_copied": "Copied OAuth Redirect URI to clipboard"
     },
     "sftp_host": "Host",
     "sftp_port": "Port",
@@ -1147,8 +1303,22 @@
     "privacy_hash_policy": "If identifiers are ever stored, only irreversible SHA-256 hashes (256-bit salt, rotated every 90 days) are used and deleted within 30 days. User deletion / anonymization requests are supported.",
     "retention_policy_section": "Metrics Retention Policy",
     "retention_zero_days": "A retention of 0 days means \"keep forever (never delete)\". Raw data uses the per-server setting (global default: 30 days); rollup data is deleted per granularity (5m=90d / 1h=366d / 1d=1825d).",
-    "retention_preview_hint": "Use GET /api/metrics/retention/policy to preview when and what will be deleted after changing retention settings (deletion is idempotent and recorded in the audit log).",
-    "retention_keep_forever_short": "Keep forever"
+    "retention_preview_hint": "Preview when and what will be removed by your retention settings in the schedule summary below (deletion is idempotent and recorded in the audit log).",
+    "retention_keep_forever_short": "Keep forever",
+    "invalid_jmx_url": "JMX endpoint URL must target a loopback host (127.0.0.1, localhost, or ::1)",
+    "tab_general": "General",
+    "tab_integrations": "Integrations (Discord / OAuth / SFTP)",
+    "tab_advanced": "Advanced & Privacy",
+    "sftp_restart_confirm": "Restarting the SFTP server will briefly disconnect active SFTP sessions. Continue?",
+    "jmx_enabled_hint": "When enabled, collects JVM GC and heap metrics from the configured JMX/Jolokia endpoint.",
+    "jmx_enabled_label": "Enable JMX / JVM Extended Telemetry",
+    "jmx_loopback_hint": "For security, endpoints are restricted to loopback addresses (localhost / 127.0.0.1 / ::1).",
+    "jmx_section_desc": "Configure local JMX/Jolokia JVM telemetry and trigger privacy-aware metrics retention cleanup.",
+    "jmx_section_title": "Advanced Telemetry & Metrics Retention",
+    "jmx_url_label": "JMX / Jolokia Endpoint URL",
+    "retention_run_btn": "Run Retention Cleanup Now",
+    "retention_run_confirm": "Purge expired raw metrics and analytics rollup rows now? This action cannot be undone.",
+    "retention_run_success": "Retention cleanup completed ({count} rows purged)"
   },
   "login": {
     "title": "Welcome back!",
@@ -1163,7 +1333,9 @@
     "submitting": "Signing in...",
     "submit_btn": "Sign In",
     "disabled": "This account has been disabled",
-    "network_error": "Unable to connect to server. Please ensure the backend is running."
+    "network_error": "Unable to connect to server. Please ensure the backend is running.",
+    "show_password": "Show password",
+    "hide_password": "Hide password"
   },
   "backup": {
     "title": "Backup",
@@ -1408,7 +1580,13 @@
       "oauthRestoredFromBridge": "Received OAuth result from popup window",
       "uploadTest": "Test Upload",
       "uploadTestOk": "Test file uploaded successfully",
-      "uploadTestFail": "Test upload failed: {message}"
+      "uploadTestFail": "Test upload failed: {message}",
+      "customOauthToggle": "Advanced: Use custom OAuth client credentials",
+      "vaultMissingNotice": "No shared OAuth client is registered in Admin Settings yet. Ask an admin to register one or expand custom credentials below.",
+      "vaultReadyNotice": "Ready for 1-click authentication using the shared OAuth client configured by an administrator.",
+      "rootHelperWebdav": "Base folder path on the WebDAV server (e.g., /backups/sectortail/)",
+      "oauthBtn": "Authorize OAuth",
+      "oauthManualPlaceholder": "Paste the Authorization Code here"
     },
     "compression_preset_low": "Low",
     "compression_preset_medium": "Medium",
@@ -1488,7 +1666,9 @@
       "restore_completed": "Restore completed.",
       "restore_failed": "Restore failed: {error}",
       "decryption_password_required": "This backup archive is encrypted. Please enter the decryption password.",
-      "decryption_failed": "Failed to decrypt backup archive. Please verify your password."
+      "decryption_failed": "Failed to decrypt backup archive. Please verify your password.",
+      "restore_creating_safety_backup": "Creating pre-restore safety backup...",
+      "restore_safety_backup_failed": "Skipped pre-restore safety backup: {error}"
     },
     "target_hint_include": "Select files and folders to include in the backup.",
     "target_hint_exclude": "Select files and folders to exclude from the backup.",
@@ -1525,7 +1705,27 @@
     "notif_upload_title": "Upload: {name}",
     "notif_port_resynced_title": "Port resynchronized after restore",
     "notif_port_resynced_body": "The port in server.properties changed from {old_port} to {new_port}, so the registered port was updated automatically.",
-    "sevenzip_not_installed": "7-Zip is required for .7z backups and is not installed. (Ubuntu: sudo apt install p7zip-full / Termux: pkg install 7zip)"
+    "sevenzip_not_installed": "7-Zip is required for .7z backups and is not installed. (Ubuntu: sudo apt install p7zip-full / Termux: pkg install 7zip)",
+    "encryption_irreversible_warning": "Warning: If you lose the encryption password, the backup cannot be decrypted or restored. Keep it in a safe place.",
+    "encryption_pass_confirm": "Confirm Encryption Password",
+    "encryption_pass_confirm_placeholder": "Re-enter the same password",
+    "encryption_pass_mismatch": "Encryption passwords do not match.",
+    "opt_create_safety_backup": "Create automatic safety backup before restoring (Recommended)",
+    "opt_create_safety_backup_desc": "Saves a local snapshot of current world and config files before restoring so you can recover from mistakes.",
+    "recommended_profile_created": "Created recommended backup profile (keeps 7 snapshots)",
+    "recommended_profile_default_name": "Daily Local Backup (Recommended)",
+    "recommended_quick_btn": "Create Recommended Setup (Keep 7)",
+    "recommended_quick_desc": "Quickly create a safe local backup profile retaining the latest 7 snapshots with one click.",
+    "recommended_quick_title": "Quick Start: Recommended Backup Profile",
+    "restore_final_confirm_desc": "Restore server files from \"{name}\". Are you sure you want to continue?",
+    "restore_final_confirm_title": "Final Restore Confirmation",
+    "restore_final_safety_off": "Pre-restore safety backup: OFF (no snapshot before overwriting)",
+    "restore_final_safety_on": "Pre-restore safety backup: ON (snapshot created first)",
+    "restore_mode_clean": "Clean Restore (Replace extra files)",
+    "restore_mode_clean_desc": "Replaces target contents cleanly and removes extra files not present in the backup.",
+    "restore_mode_overwrite": "Overwrite Restore (Keep extra files)",
+    "restore_mode_overwrite_desc": "Extracts backup contents over existing files while keeping unrelated files untouched.",
+    "retention_count_helper": "Maximum snapshots to retain (default: 7, 0 inherits global default, -1 keeps unlimited)"
   },
   "users": {
     "title": "User Management",
@@ -1689,7 +1889,8 @@
     "missing_fallback": "Some keys are missing; English fallback will be used",
     "password_show": "Show password",
     "password_hide": "Hide password",
-    "error_language_not_found": "The specified language was not found"
+    "error_language_not_found": "The specified language was not found",
+    "inspect_permissions": "Inspect Effective Permissions"
   },
   "scheduler": {
     "title": "Scheduler",
@@ -1900,7 +2101,101 @@
       "guards_title": "Per-Server Guard Check",
       "guards_clear": "All guards passed",
       "task_steps_title": "Task Pipeline Simulation Trace",
-      "virtual_clock": "Virtual Clock Progression"
+      "virtual_clock": "Virtual Clock Progression",
+      "preset_idle_night": "Idle Night (03:00 / 0 players)",
+      "preset_active_players": "Active Players (21:00 / 6 players)",
+      "preset_maintenance_mode": "Maintenance Stopped",
+      "scenario_presets_label": "Quick Scenario Presets",
+      "toggle_raw_preview": "Toggle Raw Preview JSON",
+      "reason_schedule": {
+        "ok": "Within permitted date range and time window",
+        "before_start_at": "Skipped before start_at timestamp",
+        "after_end_at": "Skipped after end_at timestamp",
+        "outside_time_window": "Outside configured time window"
+      },
+      "reason_global": {
+        "ok": "Execution controls and rate limits passed",
+        "max_runs_reached": "Maximum runs per period reached",
+        "exclusive_group_busy": "Another profile in the exclusive group is already running"
+      },
+      "reason_guard": {
+        "skip_not_running": "Requires server running",
+        "skip_not_stopped": "Requires server stopped",
+        "skip_not_empty": "Requires server to be empty",
+        "skip_not_healthy": "Requires server healthy",
+        "skip_not_unhealthy": "Requires server unhealthy",
+        "skip_not_maintenance": "Requires maintenance mode enabled",
+        "cooldown_active": "Skipped due to execution cooldown",
+        "no_matching_target_servers": "No servers matched target filter",
+        "skip_no_include_tag": "Missing required server include tag",
+        "skip_excluded_tag": "Blocked by server exclude tag"
+      },
+      "reason_cond": {
+        "no_recent_logs": "No recent log lines available",
+        "leaf_cooldown": "Condition cooldown active ({target})",
+        "edge_not_triggered": "Edge transition not triggered ({target})",
+        "debouncing": "Waiting for debounce duration ({target})",
+        "unsupported_dep": "Unsupported dependency ({target})",
+        "obsolete_condition": "Deprecated condition type ({target})",
+        "server_not_running": "Server not running ({target})",
+        "missing_metric": "Metric unavailable ({target})",
+        "unsupported_condition": "Unsupported condition type ({target})",
+        "bad_regex": "Invalid regex pattern: {detail}",
+        "leaf_error": "Condition evaluation error: {detail}"
+      },
+      "os_state": {
+        "online": "Online",
+        "os_reboot": "Simulated OS Reboot",
+        "os_shutdown": "Simulated OS Shutdown",
+        "rebooting_simulated": "Rebooting (Simulated)",
+        "shutdown_simulated": "Shutting Down (Simulated)"
+      },
+      "step_status": {
+        "simulated": "Simulated",
+        "skipped": "Skipped",
+        "failed": "Failed",
+        "ok": "OK"
+      },
+      "step_msg": {
+        "server_id_required": "Target server ID is required",
+        "already_running_simulated": "Server already running; start skipped (simulated)",
+        "simulated_server_start": "Simulated server start",
+        "already_stopped_simulated": "Server already stopped; stop skipped (simulated)",
+        "simulated_server_stop": "Simulated server stop",
+        "simulated_server_restart": "Simulated server restart",
+        "simulated_server_kill": "Simulated server force stop",
+        "empty_command": "Command string is empty",
+        "server_not_running_simulated": "Server not running; command skipped (simulated)",
+        "simulated_command_dispatch": "Simulated console command dispatch",
+        "notify_title_required": "Notification title is required",
+        "notify_body_required": "Notification message body is required",
+        "simulated_notify_no_db_write": "Simulated notification write (no DB changes)",
+        "url_required": "Target URL is required",
+        "simulated_http_no_network": "Simulated HTTP request (no outbound traffic)",
+        "discord_credential_unavailable": "No enabled Discord credential set available",
+        "simulated_discord_no_network": "Simulated Discord message (no outbound traffic)",
+        "backup_profile_or_server_missing": "Backup profile or server is missing",
+        "backup_profile_not_found": "Backup profile not found",
+        "simulated_backup_no_io": "Simulated backup execution (no disk I/O)",
+        "source_server_not_found": "Source server not found",
+        "simulated_clone_no_io": "Simulated server clone (no file copy)",
+        "target_profile_id_required": "Target scheduler profile ID is required",
+        "target_profile_not_found": "Target scheduler profile not found",
+        "simulated_enable_profile_no_db_write": "Simulated profile enable (no DB changes)",
+        "simulated_disable_profile_no_db_write": "Simulated profile disable (no DB changes)",
+        "simulated_trigger_profile_no_db_write": "Simulated profile trigger (no DB changes)",
+        "empty_script": "Script body is empty",
+        "simulated_os_reboot_intercepted": "Intercepted OS reboot command safely in sandbox",
+        "simulated_os_shutdown_intercepted": "Intercepted OS shutdown command safely in sandbox",
+        "simulated_script_no_subprocess": "Simulated script execution (no subprocess spawned)",
+        "simulated_wait": "Simulated wait ({mode}: {seconds}s)",
+        "wait_skipped": "Wait skipped ({mode}: {reason})",
+        "ssrf_rejected": "Blocked by SSRF guard: {detail}",
+        "invalid_script": "Invalid script or security rejection: {detail}",
+        "simulated_generic": "Simulated task \"{task}\" safely"
+      },
+      "bypass_conditions": "Bypass condition evaluation",
+      "run_error": "Test run failed"
     },
     "start_at": "Active From",
     "start_at_help": "Do not trigger scheduled runs before this timestamp (leave empty for no start bound)",
@@ -2215,7 +2510,10 @@
       "leaf_duration": "{body} sustained for {seconds}s",
       "leaf_occurrences": "{body} {count} times within {window}s",
       "leaf_edge": "{body} ({edge})",
-      "task_clone_server": "Clone server '{name}' (port: {port_mode})"
+      "task_clone_server": "Clone server '{name}' (port: {port_mode})",
+      "group": "Condition group ({count})",
+      "unknown": "Unknown condition",
+      "leaf": "Condition leaf"
     },
     "cond": {
       "host": {
@@ -2773,7 +3071,7 @@
       "bearer_token": "Bearer token. Masked.",
       "basic_password": "Basic auth password. Masked.",
       "channel_id": "Discord channel ID.",
-      "credential_set_id": "Discord credential set (later round).",
+      "credential_set_id": "Select a registered Discord credential set.",
       "token": "Discord bot token. Masked.",
       "target_profile_id": "ID of the schedule to toggle.",
       "wait_mode": "Choose between relative time, a specific datetime, or a weekday+time.",
@@ -2820,7 +3118,13 @@
       "name_template": "Placeholders like {server_name} and {date} can be used.",
       "port_mode": "Choose whether to inherit original port or auto-assign a free port.",
       "overwrite_existing": "If a stopped clone server with the same name exists, sync and overwrite with latest data.",
-      "copy_tags": "Copy tags from the source server to the cloned server."
+      "copy_tags": "Copy tags from the source server to the cloned server.",
+      "category": "Category icon and severity displayed in the notification center.",
+      "content_type": "Content-Type header sent with the HTTP request.",
+      "headers": "Additional custom HTTP headers formatted as JSON.",
+      "profile_id": "Target scheduler profile to operate on.",
+      "timeout_seconds": "Execution timeout in seconds.",
+      "title": "Heading title of the notification message."
     },
     "task_field_ph": {
       "server_id": "Choose server",
@@ -2839,7 +3143,7 @@
       "bearer_token": "(masked)",
       "basic_password": "(masked)",
       "channel_id": "1234567890",
-      "credential_set_id": "(later round)",
+      "credential_set_id": "Select credential set",
       "token": "(masked)",
       "target_profile_id": "target schedule ID",
       "wait_mode": "relative",
@@ -2884,7 +3188,16 @@
       "discord_raw_json": "{ \"content\": \"hello\" }",
       "discord_timeout": "15",
       "discord_credential": "Select a credential set",
-      "name_template": "{server_name} - Clone"
+      "name_template": "{server_name} - Clone",
+      "category": "info / warning / error",
+      "content_type": "application/json",
+      "copy_tags": "Enable to copy server tags",
+      "headers": "{\"X-Custom\": \"value\"}",
+      "overwrite_existing": "Enable to overwrite existing",
+      "port_mode": "auto / inherit",
+      "profile_id": "Select target profile",
+      "timeout_seconds": "e.g. 30",
+      "title": "e.g. Scheduled Maintenance"
     },
     "task_common_meta": "Common settings",
     "task_common_meta_tip": "Per-task common settings: enable/disable, continue-on-failure, retry, timeout.",
@@ -2913,8 +3226,8 @@
     "task_no_tasks_in_category_hint": "This category has no tasks available in the current view (per-server / global). Pick a different category.",
     "task_form_placeholder_select_category": "Pick a category to see task types.",
     "task_form_placeholder_select_task": "Pick a task type to edit its settings.",
-    "task_pending_impl": "This task will be implemented in a later round. Settings save fine, but it is skipped at run time.",
-    "task_pending_suffix": "later round",
+    "task_pending_impl": "This task type is currently bypassed during execution (settings can still be saved).",
+    "task_pending_suffix": "Skipped on Run",
     "task_no_fields": "This task has no specific fields.",
     "task_move_up": "Move up",
     "task_move_down": "Move down",
@@ -3050,7 +3363,90 @@
     "suppressed_reason_outside_time_window": "Skipped because current time is outside the daily window",
     "suppressed_reason_already_running": "Skipped because the same profile is already running",
     "notif_confirmation_title": "Confirmation Required: {profile}",
-    "notif_confirmation_message": "Approval is required before running profile \"{profile}\""
+    "notif_confirmation_message": "Approval is required before running profile \"{profile}\"",
+    "advanced_task_meta_toggle": "Advanced Task Options (Label, Retries, Timeout, Failure Policy)",
+    "advanced_timing_toggle": "Advanced Timing (Delay, Jitter, Date Bounds, Time Window)",
+    "show_advanced_options": "Show Advanced Options (Controls & Condition Tree)",
+    "hide_advanced_options": "Hide Advanced Options",
+    "run_now_confirm": "Run scheduler profile \"{name}\" immediately?",
+    "resource_metric_memory": "Memory Usage (MB)",
+    "resource_metric_disk": "Disk Usage (%)",
+    "task_field_enum": {
+      "category": {
+        "info": "Info",
+        "success": "Success",
+        "warning": "Warning",
+        "error": "Error"
+      },
+      "content_type": {
+        "application/json": "JSON (application/json)",
+        "application/x-www-form-urlencoded": "Form URL-Encoded",
+        "text/plain": "Plain Text (text/plain)",
+        "application/xml": "XML (application/xml)"
+      },
+      "method": {
+        "GET": "GET",
+        "POST": "POST",
+        "PUT": "PUT",
+        "PATCH": "PATCH",
+        "DELETE": "DELETE",
+        "HEAD": "HEAD",
+        "OPTIONS": "OPTIONS"
+      },
+      "port_mode": {
+        "auto": "Auto-allocate free port",
+        "inherit": "Inherit source port"
+      },
+      "shell": {
+        "bash": "bash",
+        "sh": "sh",
+        "powershell": "PowerShell",
+        "cmd": "cmd"
+      }
+    },
+    "templates": {
+      "gallery_title": "Start from a Recommended Template",
+      "gallery_subtitle": "Pick a common automation scenario to prefill schedule and tasks cleanly.",
+      "back_to_gallery": "Back to Templates",
+      "condition_attached_badge": "Conditions Included",
+      "blank_custom_title": "Blank Custom Profile",
+      "blank_custom_desc": "Configure schedule, conditions, and tasks from scratch.",
+      "nightly_backup_title": "Nightly Backup (04:00 Daily)",
+      "nightly_backup_desc": "Automatically runs a backup profile every morning at 04:00.",
+      "nightly_backup_name": "Nightly Backup",
+      "countdown_restart_title": "Countdown Restart (05:00 Daily)",
+      "countdown_restart_desc": "Announces 5m & 1m warnings to players before restarting cleanly.",
+      "countdown_restart_name": "Daily Countdown Restart",
+      "countdown_msg_5m": "say [Maintenance] Server restarting in 5 minutes.",
+      "countdown_msg_1m": "say [Maintenance] Server restarting in 1 minute.",
+      "periodic_save_title": "Periodic World Save (Every 30m)",
+      "periodic_save_desc": "Dispatches save-all every 30 minutes while the server is running.",
+      "periodic_save_name": "Periodic Save",
+      "idle_auto_restart_title": "Idle Maintenance Restart (Conditional)",
+      "idle_auto_restart_desc": "Restarts automatically at night only when 0 players are online.",
+      "idle_auto_restart_name": "Idle Night Restart"
+    },
+    "draft_dry_run_btn": "Dry-Run Draft",
+    "draft_dry_run_default_name": "Draft Profile",
+    "draft_dry_run_rerun": "Re-run Dry-Run",
+    "draft_dry_run_title": "Schedule Draft Dry-Run",
+    "duplicate_profile": "Duplicate",
+    "duplicate_success": "Schedule profile duplicated",
+    "export_json": "Export JSON",
+    "history": {
+      "empty": "No execution history found",
+      "load_error": "Failed to load execution history",
+      "open_all": "All Executions",
+      "open_button": "Execution History",
+      "title": "Scheduler Execution History",
+      "title_profile": "Execution History: {name}"
+    },
+    "import_default_name": "Imported Schedule",
+    "import_error": "Failed to import schedule JSON",
+    "import_json": "Import JSON",
+    "import_success": "Schedule profile imported",
+    "target_server_inherit": "Inherit profile target server",
+    "target_server_override": "Override Task Target Server"
   },
   "players": {
     "title": "Player Management",
@@ -3089,7 +3485,50 @@
     "grant_op": "Grant OP",
     "deop": "Revoke OP",
     "deopped": "Revoked OP from {name}",
-    "ops_empty": "No operators found"
+    "ops_empty": "No operators found",
+    "applied_restart_required": "Settings saved (a server restart may be required for full effect)",
+    "reason_label": "Reason (optional)",
+    "reason_placeholder": "e.g. Rule violation / Maintenance",
+    "whitelist_enforce_title": "Whitelist Enforcement (Allow-listed players only)",
+    "whitelist_enforce_desc": "When enabled, only players listed on the whitelist/allowlist can join the server.",
+    "whitelist_enforce_on": "Enabled (ON)",
+    "whitelist_enforce_off": "Disabled (OFF)",
+    "whitelist_turned_on": "Whitelist enforcement enabled",
+    "whitelist_turned_off": "Whitelist enforcement disabled",
+    "confirm_kick_title": "Kick player: {name}",
+    "confirm_kick_desc": "Disconnect \"{name}\" from the server?",
+    "confirm_ban_title": "Ban player: {name}",
+    "confirm_ban_desc": "Permanently ban \"{name}\" from this server?",
+    "confirm_op_title": "Grant OP: {name}",
+    "confirm_op_desc": "Grant operator (OP) privileges to \"{name}\"?",
+    "confirm_deop_title": "Revoke OP: {name}",
+    "confirm_deop_desc": "Revoke operator (OP) privileges from \"{name}\"?",
+    "confirm_wl_remove_title": "Remove from whitelist: {name}",
+    "confirm_wl_remove_desc": "Remove \"{name}\" from the whitelist?",
+    "confirm_unban_title": "Unban player: {name}",
+    "confirm_unban_desc": "Lift the ban on \"{name}\"?",
+    "auto_refresh_off": "Auto-refresh: Off",
+    "auto_refresh_on": "Auto-refresh: On",
+    "ban_ip_btn": "Ban IP",
+    "confirm_unban_ip_desc": "Unban IP address {ip} and allow connections from it again?",
+    "confirm_unban_ip_title": "Unban IP {ip}?",
+    "ip_ban_empty": "No IP addresses are currently banned",
+    "ip_ban_title": "Banned IPs (banned-ips.json)",
+    "ip_ban_unsupported": "Bedrock Edition servers do not support banned-ips.json IP ban management.",
+    "ip_banned_toast": "Banned IP {ip}",
+    "ip_placeholder": "IPv4 or IPv6 address (e.g., 203.0.113.5)",
+    "ip_unbanned_toast": "Unbanned IP {ip}",
+    "op_bedrock_mode": "Bedrock (permissions.json)",
+    "op_bedrock_xuid_help": "Bedrock Edition uses permissions.json (operator/member/visitor) keyed by XUID or Gamertag.",
+    "op_help_aria": "OP Permission Level Help",
+    "op_java_mode": "Java (ops.json)",
+    "op_level_help": "Level 1: Bypass spawn protection | Level 2: Cheats & command blocks | Level 3: Moderation (ban/kick) | Level 4: Full admin (stop)",
+    "op_level_label": "OP Permission Level",
+    "op_level_option": "Lv.{level}",
+    "op_level_reload_hint": "Server restart or permission reload may be required to apply OP level changes in memory.",
+    "op_level_updated_toast": "Updated {name} to OP level {level}",
+    "search_placeholder": "Search by player name or UUID...",
+    "unban_ip_btn": "Unban IP"
   },
   "files": {
     "title": "File Manager",
@@ -3169,7 +3608,32 @@
     "notif_batch_download_title": "Batch download",
     "notif_prepared_items": "Prepared {count} items for download",
     "download_ticket_failed": "Failed to prepare the download",
-    "rar_extractor_unavailable": "No RAR extraction tool (unrar / 7z) is installed on this server"
+    "rar_extractor_unavailable": "No RAR extraction tool (unrar / 7z) is installed on this server",
+    "copy_failed": "Failed to copy file or directory",
+    "archive_modal_title": "Create Archive",
+    "chmod": "Permissions (chmod)",
+    "chmod_placeholder": "e.g. 755 or 0644",
+    "chmod_success": "Permissions updated",
+    "chmod_title": "Change Permissions (chmod)",
+    "clear_search": "Clear Search",
+    "confirm_delete_protected_desc": "Selected {count} item(s) include protected files (such as server.properties or binaries). Are you sure you want to delete them?",
+    "confirm_delete_title": "Delete {count} file(s) / folder(s)?",
+    "delete_failed": "Failed to delete file or directory",
+    "download_zip": "Download as ZIP",
+    "extract_dest_placeholder": "Extract destination path (blank for current folder)",
+    "extract_dest_title": "Extract Archive",
+    "file_created": "File created",
+    "file_name_placeholder": "New filename (e.g., config.yml)",
+    "mkdir_failed": "Failed to create folder",
+    "new_file": "New File",
+    "notif_created_dir": "Created directory {path}",
+    "notif_delete_title": "File Deleted",
+    "notif_deleted": "Deleted {path}",
+    "notif_mkdir_title": "Directory Created",
+    "search_error": "File search failed",
+    "search_placeholder": "Search files...",
+    "search_results_banner": "Search results for \"{query}\": {count} match(es)",
+    "select_all": "Select All"
   },
   "transfer": {
     "title": "File Transfer",
@@ -3415,7 +3879,14 @@
     "type_schedule_confirmation": "Schedule Confirmation",
     "type_schedule_suppressed": "Schedule Suppressed",
     "retry_dispatched": "Retry request dispatched",
-    "retry_failed": "Failed to dispatch retry"
+    "retry_failed": "Failed to dispatch retry",
+    "not_found": "Notification not found",
+    "mark_all_read": "Mark all read",
+    "mark_read": "Mark read",
+    "unread": "Unread",
+    "read": "Read",
+    "show_raw_detail": "Details (JSON)",
+    "hide_raw_detail": "Hide Details"
   },
   "server_detail": {
     "title": "Server Detail",
@@ -3516,7 +3987,16 @@
     "metrics_not_supported": "TPS/MSPT is not supported on this edition",
     "metrics_loading": "Loading…",
     "metrics_error": "Failed to load metrics",
-    "metrics_forbidden": "You do not have permission to view metrics"
+    "metrics_forbidden": "You do not have permission to view metrics",
+    "players_online_power_confirm": "Server \"{name}\" currently has {count} online player(s). Are you sure you want to {action}?",
+    "eula_accepted_toast": "Minecraft EULA accepted",
+    "copy_address_hint": "Click to copy connection address",
+    "address_copied": "Copied connection address ({address})",
+    "start_disabled_eula": "Accept the Minecraft EULA below before starting this server.",
+    "start_disabled_jar": "Download or prepare the server JAR/runtime below before starting.",
+    "start_disabled_task": "Wait for the active download or installation task to finish before starting.",
+    "advanced_telemetry_title": "Advanced JVM & World Telemetry",
+    "advanced_telemetry_desc": "Inspect heap allocation, GC pause duration, and loaded world chunks/entities"
   },
   "server_tags": {
     "title": "Tag Management",
@@ -3539,7 +4019,9 @@
     "error_invalid_chars": "Tag name contains invalid characters (only alphanumerics / Japanese / -_. allowed)",
     "error_duplicate": "A tag with the same name already exists",
     "error_save_failed": "Failed to save the tag",
-    "error_delete_failed": "Failed to delete the tag"
+    "error_delete_failed": "Failed to delete the tag",
+    "error_duplicate_named": "Tag \"{name}\" is already assigned to this server",
+    "error_not_found": "Server tag not found"
   },
   "server_settings": {
     "title": "Server Settings",
@@ -3719,7 +4201,34 @@
     "permission_delete_required": "Server delete permission (server.delete) is required to delete this server.",
     "display_name_invalid": "Please enter a display name",
     "dynmap_url_invalid": "Map URL must be a valid URL starting with http:// or https://",
-    "rcon_port_default_placeholder": "Default (25575)"
+    "rcon_port_default_placeholder": "Default (25575)",
+    "advanced_discord_creds_toggle": "Advanced: Discord Credential Sets (Webhook / Bot Setup)",
+    "advanced_runtime_toggle": "Advanced Launch & Resource Limits (JVM Args, Launch Script, RSS/CPU Caps)",
+    "apply_recommended_rss_btn": "Apply Recommended ({recommended} MB)",
+    "discord_setup_guide_title": "Quick Discord Integration Guide",
+    "discord_setup_guide_step1": "1. Open your Discord channel settings → Integrations → Webhooks and copy a Webhook URL.",
+    "discord_setup_guide_step2": "2. Only register a Bot Token below if you want bidirectional chat sync or slash commands.",
+    "discord_setup_guide_step3": "3. Choose which server events send notifications using the toggles below.",
+    "discord_setup_guide_step4": "4. Save and click Test Send to verify delivery.",
+    "gc_presets_label": "GC Tuning Presets",
+    "gc_preset_standard": "Standard",
+    "gc_preset_standard_desc": "Default JVM flags (best for small private worlds)",
+    "gc_preset_aikars": "Aikar's Flags",
+    "gc_preset_aikars_desc": "Proven G1GC tuning for Paper/Forge to minimize lag spikes",
+    "gc_preset_zgc": "ZGC (Low Latency)",
+    "gc_preset_zgc_desc": "Generational ZGC for Java 17+ high-RAM instances",
+    "rss_below_xmx_warning": "Warning: OS memory limit ({rss} MB) is close to or below Java max heap (-Xmx: {xmx} MB). We recommend at least {recommended} MB to prevent sudden OOM termination.",
+    "unsafe_rss_confirm_title": "Save Unsafe Memory Limit?",
+    "unsafe_rss_confirm_btn": "Save Anyway",
+    "cpu_quota_percent": "CPU Quota Limit (%)",
+    "discord_channel_id": "Discord Channel ID",
+    "discord_chat_relay": "Enable Discord Bidirectional Chat Relay",
+    "discord_webhook_url": "Discord Webhook URL",
+    "jar_file": "Launch JAR / Binary Filename",
+    "maintenance_mode": "Create in Maintenance Mode",
+    "memory_max_mb": "Process RSS Memory Cap (MB)",
+    "rcon_enabled_label": "Enable RCON",
+    "rcon_port": "RCON Port"
   },
   "motd_editor": {
     "title": "MOTD Editor",
@@ -3810,7 +4319,16 @@
     "close_without_saving": "Close without Saving",
     "unsaved_all_confirm_desc": "There are unsaved files. Are you sure you want to exit the editor?",
     "exit_editor": "Exit",
-    "runtime_error_hint": "An unexpected issue occurred in the editor. Reloading may resolve it."
+    "runtime_error_hint": "An unexpected issue occurred in the editor. Reloading may resolve it.",
+    "close_dirty_tabs_confirm": "One or more tabs have unsaved changes. Discard changes and close them?",
+    "convert_eol": "Switch Line Endings (LF / CRLF)",
+    "discard_and_close": "Discard & Close",
+    "minimap_toggle": "Toggle Minimap",
+    "read_only_perm": "Read-Only",
+    "read_only_permission_lock": "Read-only: missing server.file.write permission",
+    "syntax_ok": "Syntax OK",
+    "toggle_sidebar": "Toggle File Sidebar",
+    "whitespace_toggle": "Toggle Whitespace Rendering"
   },
   "googleDrive": {
     "auth": {
@@ -3879,7 +4397,19 @@
     },
     "help": {
       "credentialsRequired": "Please enter Access Key / Secret / Bucket first"
-    }
+    },
+    "advanced_options": "Advanced S3 Options & Provider Presets",
+    "force_path_style": "Force Path-Style Addressing (MinIO / S3-compatible)",
+    "multipart_threshold_mb": "Multipart Upload Threshold (MB)",
+    "preset_aws": "Amazon S3",
+    "preset_b2": "Backblaze B2",
+    "preset_minio": "MinIO",
+    "preset_r2": "Cloudflare R2",
+    "preset_wasabi": "Wasabi",
+    "provider_presets": "Provider Presets",
+    "storage_class": "Storage Class",
+    "storage_class_default": "Provider Default (STANDARD)",
+    "verify_ssl": "Verify SSL / TLS Certificate"
   },
   "ftp": {
     "form": {
@@ -4066,7 +4596,13 @@
       "folder_upload_expired": "The folder upload session has expired.",
       "forbidden_jvm_arg": "Forbidden JVM argument detected for security reasons (-XX:OnError, -javaagent, -agentlib, etc.)",
       "dynmap_url_invalid": "Map URL must be a valid http:// or https:// URL",
-      "reorder_invalid": "Invalid server order payload (empty or duplicate server IDs are not allowed)"
+      "reorder_invalid": "Invalid server order payload (empty or duplicate server IDs are not allowed)",
+      "clone_source_same_as_target": "Source and destination servers cannot be the same",
+      "clone_target_running": "Cannot overwrite the destination server while it is running",
+      "empty_file": "Uploaded file is empty",
+      "name_required": "Server name is required",
+      "server_dir_missing": "Source server directory was not found",
+      "server_name_exists": "A server with this name already exists"
     },
     "console": {
       "process_not_found": "Server process not found",
@@ -4081,7 +4617,12 @@
       "path_traversal": "Invalid path (access outside the base directory is not allowed)",
       "invalid_path": "The specified path is invalid",
       "download_ticket_invalid": "The download ticket is invalid, expired, or already used",
-      "global_write_forbidden": "Modifying, uploading, or deleting files in global root requires administrator privileges"
+      "global_write_forbidden": "Modifying, uploading, or deleting files in global root requires administrator privileges",
+      "binary_file": "Binary files cannot be opened in the text editor",
+      "chmod_updated": "File permissions updated",
+      "chmod_windows_unsupported": "Changing POSIX permissions via chmod is not supported on Windows",
+      "file_too_large": "File size exceeds the text editor limit",
+      "invalid_mode": "Invalid permission mode (expected 3 or 4 octal digits, e.g., 755)"
     },
     "scheduler": {
       "profile_not_found": "Scheduler profile not found",
@@ -4102,7 +4643,10 @@
       "invalid_strategy": "Invalid conflict resolution strategy",
       "invalid_path": "An invalid path was specified",
       "source_path_not_found": "Source file or folder not found",
-      "started": "Transfer started"
+      "started": "Transfer started",
+      "dst_not_found": "Destination server not found",
+      "same_server": "Source and destination servers must be different",
+      "src_not_found": "Source server not found"
     },
     "mods": {
       "file_url_required": "file_url and filename are required",
@@ -4237,14 +4781,20 @@
       "category_worldgen": "World Gen",
       "target_dir_label": "Target Directory",
       "target_dir_auto": "Auto-detect (JAR metadata)",
-      "invalid_target_dir": "Target directory must be 'mods' or 'plugins'"
+      "invalid_target_dir": "Target directory must be 'mods' or 'plugins'",
+      "env_compatible": "Compatible (Optional / Both)",
+      "filter_loader_curseforge": "Filter by Loader (CurseForge)",
+      "version_changelog": "Changelog",
+      "upload_complete": "Uploaded {count} file(s)",
+      "bulk_upload_failed": "Failed to upload {count} file(s)"
     },
     "settings": {
       "unknown_key": "Unknown setting key: {key}",
       "invalid_timezone": "Invalid timezone: {key}",
       "invalid_language": "Invalid language code: {key}",
       "saved": "Settings saved",
-      "invalid_webhook_url": "The webhook URL is invalid or not allowed ({reason})"
+      "invalid_webhook_url": "The webhook URL is invalid or not allowed ({reason})",
+      "invalid_range": "Value for \"{key}\" is out of range (must be an integer between {min} and {max})."
     },
     "oauth": {
       "invalid_provider": "Unknown OAuth provider",
@@ -4280,11 +4830,20 @@
       "legacy_removed": "This API has been removed. Use the new import API",
       "archive_unsupported": "Unsupported archive format",
       "too_large": "The archive exceeds the maximum extracted size or compression ratio",
-      "dir_running": "The directory is in use by a running server and cannot be registered"
+      "dir_running": "The directory is in use by a running server and cannot be registered",
+      "directory_admin_only": "Importing from a local server directory requires administrator privileges"
     },
     "players": {
       "invalid_player_name": "Invalid player name. Please specify a valid username containing alphanumeric characters",
-      "invalid_reason": "Reason cannot contain newline characters"
+      "invalid_reason": "Reason cannot contain newline characters",
+      "invalid_whitelist_flag": "Invalid whitelist setting value (expected boolean).",
+      "whitelist_unsupported": "Whitelist configuration via server.properties is not supported on proxy servers."
+    },
+    "audit": {
+      "invalid_date_range": "Start date must be before end date"
+    },
+    "storage": {
+      "unsafe_endpoint_url": "Endpoint URL is blocked for security reasons"
     }
   },
   "auth": {
@@ -4302,7 +4861,8 @@
     "not_authenticated": "Not authenticated. Please sign in again.",
     "session_expired": "Your session has expired or authentication was cleared. Please sign in again.",
     "default_password_warning": "The default administrator account password has not been changed. Please update it immediately for security.",
-    "change_password": "Change Password"
+    "change_password": "Change Password",
+    "forbidden": "You do not have permission to perform this action"
   },
   "roles": {
     "title": "Role Management",
@@ -4365,8 +4925,22 @@
       "backup": "Backup",
       "other": "Other",
       "group": "Groups",
-      "delegation": "Delegations"
-    }
+      "delegation": "Delegations",
+      "mfa": "MFA Management",
+      "alert": "Alerts",
+      "metrics": "Analytics & Metrics"
+    },
+    "page_description": "Manage user roles, permission sets, and accessible server scopes.",
+    "presets_title": "Quick Role Presets (One-Click Template)",
+    "preset_viewer_title": "Viewer",
+    "preset_viewer_desc": "Read-only access to dashboards, server status, console logs, and players",
+    "preset_moderator_title": "Moderator",
+    "preset_moderator_desc": "Viewer rights plus console commands, kick/ban, and whitelist control",
+    "preset_operator_title": "Operator",
+    "preset_operator_desc": "Server start/stop/restart, files, mods, backups, settings, and scheduler",
+    "preset_backup_title": "Backup Admin",
+    "preset_backup_desc": "Focused on creating, restoring, and managing server backups",
+    "clone": "Clone this role"
   },
   "server_scope": {
     "allow_all": "All servers",
@@ -4550,7 +5124,8 @@
     "source_grant_deny": "Individual deny",
     "grants_pending_hint": "Permission grant additions/removals take effect only when you press the \"Save\" button at the bottom of this dialog.",
     "grants_create_mode_hint": "Grants added here are held as pending and applied together with the group creation when you press the \"Save\" button at the bottom.",
-    "tab_save_hint": "Changes are applied together when you press the \"Save\" button at the bottom of this dialog."
+    "tab_save_hint": "Changes are applied together when you press the \"Save\" button at the bottom of this dialog.",
+    "roles_hint_create": "Select roles to assign immediately when creating this group (can be edited later)."
   },
   "delegation": {
     "title": "Delegations",
@@ -4615,7 +5190,20 @@
     "roles_count": "{count}",
     "delegatee_hint_edit": "Changing the delegatee is applied when you save.",
     "error_delegatee_unchanged": "The delegatee has not changed",
-    "error_delegatee_taken": "A delegation rule already exists for this delegatee"
+    "error_delegatee_taken": "A delegation rule already exists for this delegatee",
+    "clear_expiry": "Clear expiration",
+    "col_status": "Status",
+    "expires_at_hint": "Once the expiration timestamp passes, this delegation rule automatically ceases to grant access.",
+    "expires_at_label": "Expiration (Optional)",
+    "expires_on": "Expires: {date}",
+    "is_active_label": "Rule active (uncheck to pause delegation)",
+    "pause_btn": "Pause",
+    "paused_success": "Delegation rule paused",
+    "resume_btn": "Resume",
+    "resumed_success": "Delegation rule resumed",
+    "status_active": "Active",
+    "status_expired": "Expired",
+    "status_paused": "Paused"
   },
   "mfa": {
     "title": "Multi-Factor Authentication (MFA)",
@@ -4706,7 +5294,15 @@
     "recovery_verify_placeholder": "Current 6-digit TOTP code",
     "recovery_regenerate_confirm": "Invalidate old codes & regenerate",
     "recovery_regenerated": "New recovery codes have been generated",
-    "recovery_regenerate_error": "Failed to regenerate recovery codes"
+    "recovery_regenerate_error": "Failed to regenerate recovery codes",
+    "disable_code_label": "Authenticator or Recovery Code",
+    "disable_code_placeholder": "6-digit code or XXXX-XXXX",
+    "disable_code_hint": "Enter your current authenticator app code or an unused recovery code to disable MFA.",
+    "force_reset_done": "MFA has been forcefully reset for this user",
+    "copy_secret": "Copy Secret",
+    "secret_copied": "Setup secret copied to clipboard",
+    "show_otpauth_uri": "Advanced: Show otpauth:// URI",
+    "recovery_save_ack": "I confirm that I have saved these recovery codes in a safe place"
   },
   "reauth": {
     "title": "Re-authentication required",
@@ -4746,7 +5342,11 @@
     "login_time_label": "Signed in",
     "region_unknown": "Unknown",
     "region_lan": "LAN (local)",
-    "region_loopback": "Loopback"
+    "region_loopback": "Loopback",
+    "revoke_all_btn": "Revoke All Other Sessions",
+    "revoke_all_confirm": "Force sign-out for all active user sessions across the system except your current session? Re-authentication is required.",
+    "revoked_all": "Revoked all other active sessions across the system",
+    "revoked_all_count": "Revoked {count} active session(s); your current session was preserved"
   },
   "security": {
     "title": "Security Settings",
@@ -4754,7 +5354,28 @@
     "personal_title": "Account Security",
     "personal_desc": "Manage your password, multi-factor authentication (MFA), recovery codes, and active login sessions.",
     "password_revokes_others_hint": "Changing your password immediately signs out all other logged-in devices except your current session.",
-    "manage_mfa_and_sessions": "Manage MFA, recovery codes & sessions →"
+    "manage_mfa_and_sessions": "Manage MFA, recovery codes & sessions →",
+    "account_tools_desc": "Inspect your resolved effective permissions or export your personal account data in JSON format.",
+    "account_tools_title": "Account & Privacy Tools",
+    "data_export_error": "Failed to export personal data",
+    "data_export_success": "Personal data exported",
+    "effective_permissions_allowed_only": "Show allowed permissions only",
+    "effective_permissions_scoped_count": "{count} scoped server(s)",
+    "effective_permissions_self_title": "My Effective Permissions",
+    "effective_permissions_user_title": "Effective Permissions: {user}",
+    "export_my_data": "Export My Data",
+    "inspect_my_permissions": "Inspect My Permissions",
+    "perm_allowed": "Allowed",
+    "perm_denied": "Denied",
+    "admin_title": "Global Security Policy & Session Control",
+    "personal_banner_title": "Looking to configure your own MFA, Passkeys, or active devices?",
+    "personal_banner_desc": "Manage personal two-factor authentication, WebAuthn passkeys, and your own signed-in sessions on the Account Security page.",
+    "personal_link_btn": "Open Account Security",
+    "mfa_overview_title": "Organization MFA Adoption & Policy",
+    "mfa_overview_desc": "Inspect MFA enrollment status across accounts and enforce per-user MFA policies.",
+    "mfa_enabled_ratio": "MFA Enabled: {enabled}/{total} ({rate}%)",
+    "mfa_required_compliance": "Required Policy Compliant: {done}/{total}",
+    "mfa_search_user": "Search by username or display name..."
   },
   "players_api.ban_not_supported_bedrock": "The standard BAN command is not supported on Bedrock Edition. Please edit permissions.json or use an external tool.",
   "java": {
@@ -4788,7 +5409,11 @@
       "title": "Required Java version",
       "input_label": "Minecraft version",
       "check_button": "Check",
-      "result": "Required Java: {major} or newer"
+      "result": "Required Java: {major} or newer",
+      "already_installed": "Java {major} is already installed",
+      "install_cta": "Install Java {major}",
+      "server_type_any": "Unspecified / Any",
+      "server_type_label": "Server Type"
     },
     "download": {
       "title": "Download Java",
@@ -4818,7 +5443,15 @@
     "op_removed": "OP revoked",
     "kicked": "Player kicked",
     "whitelist_updated": "Whitelist updated",
-    "player_not_found": "Player not found"
+    "player_not_found": "Player not found",
+    "invalid_ip": "Please specify a valid IPv4 or IPv6 address",
+    "invalid_op_level": "OP level must be an integer between 1 and 4",
+    "ip_ban_bedrock_unsupported": "IP ban API is not supported for Bedrock Edition servers",
+    "ip_banned": "IP address banned",
+    "ip_unbanned": "IP address unbanned",
+    "op_level_bedrock_unsupported": "Numeric OP level updates are not supported on Bedrock Edition",
+    "op_level_updated": "OP permission level updated",
+    "op_not_found": "Player was not found in ops.json"
   },
   "user_settings": "User settings",
   "language": {
@@ -5056,7 +5689,36 @@
     "proposal_reject_btn": "Reject",
     "proposal_approved": "Proposal approved and action executed",
     "proposal_rejected": "Proposal rejected",
-    "open_incident": "Open Incident"
+    "open_incident": "Open Incident",
+    "incident_already_closed": "This incident has already been closed",
+    "proposal_already_decided": "This remediation proposal has already been decided",
+    "advanced_toggle": "Advanced Options (Operator, Sensitivity, Hysteresis, Schedule, Auto Action)",
+    "preset_high_cpu": "High CPU (≥85% / 180s)",
+    "preset_high_memory": "High Memory (≥4096MB / 180s)",
+    "preset_low_tps": "Low TPS (<16 / 120s)",
+    "preset_low_disk": "Low Disk Free (≤2048MB / 300s)",
+    "presets_title": "Quick Alert Presets (One-Click)",
+    "spike_hint": "Detects sudden percentage spikes or drops compared to the recent short-term baseline (e.g., 50%).",
+    "sensitivity_spike_low": "Low",
+    "sensitivity_spike_medium": "Medium",
+    "sensitivity_spike_high": "High",
+    "timeline_raw_json": "Raw Details (JSON)",
+    "all_metrics": "All Metrics",
+    "all_severities": "All Severities",
+    "dry_run_btn": "Dry Run",
+    "dry_run_error": "Failed to run alert rule dry-run",
+    "dry_run_ok": "OK (No fire)",
+    "dry_run_rerun": "Re-run Test",
+    "dry_run_samples": "Samples evaluated: {count}",
+    "dry_run_summary": "Dry-run result: {fired} of {total} servers would fire",
+    "dry_run_title": "Alert Rule Dry-Run",
+    "dry_run_would_fire": "Would Fire",
+    "dry_run_zero_side_effects": "Simulates evaluation safely with zero notifications, incidents, or actions.",
+    "silence_hours_title": "Silence for {hours}h",
+    "silenced_toast": "Alert rule silenced",
+    "silenced_until_badge": "Silenced until {time}",
+    "unsilence_btn": "Unsilence",
+    "unsilenced_toast": "Alert rule unsilenced"
   },
   "export": {
     "file_stem": "metrics",
@@ -5286,7 +5948,9 @@
     "upload_failed": "Upload failed",
     "folder_empty_error": "No files were found in the selected folder",
     "folder_selection_unsupported": "Folder selection is not supported in this browser",
-    "optional": "Optional"
+    "optional": "Optional",
+    "local_abs_path": "Source Directory (Absolute Path)",
+    "local_directory_admin_hint": "Import directly from an absolute directory path on the host machine (Administrator only)."
   },
   "notif": {
     "import_completed": "Server import completed ({name} / port {port})",
@@ -5403,6 +6067,9 @@
     "error": {
       "check_failed": "Failed to check for updates",
       "start_failed": "Could not start the operation"
+    },
+    "manual": {
+      "collapsible_title": "Offline / Manual ZIP Update (Advanced & Recovery)"
     }
   },
   "server_logs": {
@@ -5456,7 +6123,9 @@
     "jump_bottom": "Scroll to Bottom",
     "empty_lines": "No log lines to display (try adjusting your level filter or search query)",
     "fetch_files_error": "Failed to load log file list",
-    "fetch_content_error": "Failed to load log content"
+    "fetch_content_error": "Failed to load log content",
+    "download_raw_gz": "Download Raw (.gz)",
+    "tail_lines": "Tail Lines"
   },
   "server_properties": {
     "title": "Game Properties (server.properties)",
@@ -5475,7 +6144,22 @@
     "custom_key_name": "Key Name",
     "custom_key_val": "Value",
     "delete_custom_key": "Delete",
-    "empty_custom": "No custom keys defined"
+    "empty_custom": "No custom keys defined",
+    "presets_title": "Gameplay Presets (1-Click Apply)",
+    "preset_friends_survival": "Friends Survival",
+    "preset_friends_survival_desc": "Standard survival with Normal difficulty, online-mode ON, and PvP OFF",
+    "preset_creative": "Creative & Building",
+    "preset_creative_desc": "Creative gamemode with Peaceful difficulty and flight allowed",
+    "preset_public_pvp": "Public Multiplayer / PvP",
+    "preset_public_pvp_desc": "PvP enabled with balanced view distance for public play",
+    "mode_simple": "Simple",
+    "mode_detailed": "Detailed (All Keys)",
+    "open_code_editor": "Edit server.properties directly",
+    "bool_true": "Enabled (true)",
+    "bool_false": "Disabled (false)",
+    "online_mode_off_warning": "Warning: Setting online-mode=false disables Mojang/Microsoft account verification, allowing impersonation unless running behind a secured proxy.",
+    "invalid_int": "Please enter a valid integer.",
+    "range_error": "Value must be between {min} and {max}."
   },
   "world_manager": {
     "title": "World Management",
@@ -5504,7 +6188,21 @@
     "import_failed": "Failed to import world",
     "proxy_notice": "Proxy and Bridge servers do not have world data.",
     "cancel": "Cancel",
-    "execute_reset": "Execute Reset"
+    "execute_reset": "Execute Reset",
+    "import_confirm_title": "Confirm World ZIP Import",
+    "import_confirm_body": "This will overwrite current world data with archive \"{filename}\". Do you want to continue?",
+    "import_confirm_submit": "Import World",
+    "export_btn": "Export World ZIP",
+    "export_failed": "Failed to export world archive",
+    "export_success": "World archive exported",
+    "exporting": "Exporting...",
+    "reset_backups_empty": "No pre-reset world backups exist yet",
+    "reset_backups_title": "Pre-Reset Safety Backups",
+    "restore_backup_btn": "Restore",
+    "restore_backup_confirm_desc": "Restore dimension ({dimension}) from backup \"{filename}\"? Current data for that dimension will be overwritten.",
+    "restore_backup_confirm_title": "Restore World From Backup?",
+    "restore_backup_failed": "Failed to restore world backup",
+    "restore_backup_success": "World restored from \"{filename}\""
   },
   "server_upgrade": {
     "title": "Upgrade Version & Server Core",
@@ -5522,7 +6220,14 @@
     "executing": "Upgrading...",
     "success": "Server upgrade completed successfully (Backup: {backup})",
     "failed": "Upgrade failed",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "core_switch_notice": "Server core will change from {from} to {to}. Please verify plugin/mod compatibility first.",
+    "current_badge": "(Current)",
+    "downgrade_warning": "Warning: Downgrading to an older Minecraft version risks world corruption or incompatible chunk formats.",
+    "folia_plugin_warning": "Folia uses regionized multithreading; most standard Paper/Spigot plugins require explicit Folia builds.",
+    "java_missing_warning": "Recommended Java {recommended} is not installed yet. Install it under Java Runtimes or verify compatibility.",
+    "java_pin_incompatible_warning": "Pinned Java {pinned} differs from target recommended Java {recommended}. Consider switching back to Auto.",
+    "risk_ack_checkbox": "I have backed up the world or understand the upgrade/downgrade risks above"
   },
   "resource_limits": {
     "title": "Process Hard Resource Limits",
@@ -5541,7 +6246,8 @@
     "mode_os_hard_cap": "OS Hard Cap",
     "mode_priority_and_watchdog": "Priority + Watchdog",
     "mode_os_hard_cap_desc": "Hard OS CPU throttling (cgroup v2 / cpulimit / Windows Job Object) and sustained-overage watchdog alerts are active.",
-    "mode_priority_and_watchdog_desc": "This environment lowers process scheduling priority and raises watchdog notifications/alerts after sustained CPU overage (60s+)."
+    "mode_priority_and_watchdog_desc": "This environment lowers process scheduling priority and raises watchdog notifications/alerts after sustained CPU overage (60s+).",
+    "recommended_rss_hint": "Recommended safe OS RSS limit for current -Xmx heap: {mb} MB"
   },
   "player_detail": {
     "title": "Player Details & Inventory",
@@ -5592,7 +6298,11 @@
     "count": "Count",
     "loading_inventory": "Loading inventory data",
     "icon_generating": "Generating & loading item icons",
-    "icon_generating_progress": "{done} / {total} ready"
+    "icon_generating_progress": "{done} / {total} ready",
+    "dim_nether": "The Nether",
+    "dim_overworld": "Overworld",
+    "dim_the_end": "The End",
+    "offline_unknown_uuid": "Offline / Unknown UUID"
   },
   "players_api.player_not_found": "Player data not found",
   "server_properties_fields": {
@@ -5727,6 +6437,10 @@
     "max-threads": {
       "label": "Max Worker Threads",
       "desc": "Max worker threads for Bedrock server (0 = auto)"
+    },
+    "allow-list": {
+      "label": "Allowlist",
+      "desc": "Only allow listed players to join the server (Bedrock)"
     }
   },
   "notification": {
@@ -5777,7 +6491,15 @@
     "archive_empty": "No readable log files found in this ZIP archive",
     "archive_tail_failed": "Failed to load log from ZIP archive",
     "download_entry_btn": "Save Entry",
-    "download_archive_btn": "Save ZIP"
+    "download_archive_btn": "Save ZIP",
+    "auto_refresh": "Auto Refresh",
+    "auto_refresh_off": "Off",
+    "filtered_count": "Filtered: {count} lines",
+    "level_all": "All",
+    "max_size_mb": "Max file size (MB)",
+    "no_matching_lines": "No log lines match the filter criteria",
+    "search_placeholder": "Filter by text or pattern...",
+    "size_unlimited": "Unlimited"
   },
   "system_status": {
     "starting_badge": "Starting & Health Check",
@@ -5802,6 +6524,73 @@
     "elapsed_label": "Elapsed wait: {seconds}s",
     "retry_counter": "Auto checks: {count}",
     "diagnostic_label": "Status",
-    "session_preserved_hint": "Your sign-in session is preserved and will resume automatically upon recovery."
+    "session_preserved_hint": "Your sign-in session is preserved and will resume automatically upon recovery.",
+    "copy_diagnostics": "Copy Diagnostics",
+    "diagnostics_copied": "Diagnostic details copied to clipboard"
+  },
+  "item_icons": {
+    "batch_too_large": "Item icon batch size exceeds the allowed limit"
+  },
+  "webdav": {
+    "form": {
+      "password": "Password",
+      "url": "WebDAV URL",
+      "username": "Username",
+      "verify_ssl": "Verify SSL / TLS Certificate"
+    },
+    "help": {
+      "credentialsRequired": "Please enter the WebDAV URL, username, and password first"
+    }
+  },
+  "command_palette": {
+    "title": "Quick Jump (Command Palette)",
+    "trigger": "Quick Jump",
+    "placeholder": "Search pages, admin settings, or servers...",
+    "empty": "No matching destinations found",
+    "hint_arrows": "Use ↑↓ to select, Enter to jump",
+    "category_page": "Page",
+    "category_admin": "Admin",
+    "category_server": "Server",
+    "server_overview": "Overview",
+    "server_console": "Console",
+    "server_logs": "Logs",
+    "server_files": "Files",
+    "server_mods": "Mods/Plugins",
+    "server_backups": "Backups",
+    "server_settings": "Settings",
+    "server_metrics": "Metrics"
+  },
+  "rbac": {
+    "tabs_aria": "Access management navigation tabs",
+    "guide_toggle": "How to choose",
+    "guide_users": "Manage individual user accounts, status, and direct per-user exception grants.",
+    "guide_roles": "Define reusable permission sets and which servers each role can access.",
+    "guide_groups": "Bundle users into teams and apply shared roles or group grants together.",
+    "guide_delegation": "Delegate limited role or permission assignment capabilities safely to sub-admins.",
+    "search_permissions": "Search permissions by name or key...",
+    "show_raw_keys": "Show internal keys",
+    "select_all_group": "Select all",
+    "clear_group": "Clear",
+    "no_matching_permissions": "No permissions match your search"
+  },
+  "onboarding": {
+    "open_wizard_btn": "Open Setup Wizard",
+    "title": "SectorTail Initial Setup",
+    "subtitle": "Complete these quick steps to secure your admin account and configure your environment (skippable anytime).",
+    "step_indicator": "Step {current} of {total}",
+    "step1_title": "1. Change Default Admin Password",
+    "step1_desc": "Protect this instance by replacing the initial password with a strong unique password.",
+    "confirm_password": "Confirm New Password",
+    "password_mismatch": "New password and confirmation do not match",
+    "step2_title": "2. Language & Timezone",
+    "step2_desc": "Choose the default interface language and timezone used across logs and schedules.",
+    "step3_title": "3. Launch Your First Server",
+    "step3_desc": "Create a brand-new Minecraft server or import an existing server folder right away.",
+    "action_create_server": "Create New Server",
+    "action_import_server": "Import Existing Server",
+    "action_finish": "Finish & Go to Dashboard",
+    "save_and_next": "Save & Continue",
+    "skip_step": "Skip This Step",
+    "skip_all": "Set Up Later"
   }
 }

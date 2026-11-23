@@ -4,21 +4,24 @@
  * EN: Form component suite for configuring specific remote backup storage types and credentials.
  * JA: 特定の保存先プロトコルおよび認証情報を入力・設定するためのフォームコンポーネント群。
  */
+import { useState } from 'react'
 import {
+  ChevronDown,
+  ChevronRight,
   Lock,
   Server,
   Shield,
+  SlidersHorizontal,
 } from 'lucide-react'
 import AuthStateBadge from '@/components/backup/destination/AuthStateBadge'
+import S3AdvancedFields from '@/components/backup/destination/S3AdvancedFields'
+import WebDavForm from '@/components/backup/destination/WebDavForm'
 import { BackupDestinationAuthState, BackupStorageType } from '@/types'
 import { useI18n } from '@/contexts/I18nContext'
-import { SECRET_MASK } from '@/lib/authState'
+import { SECRET_MASK, type OAuthVaultClientInfo } from '@/lib/authState'
 
 export const INPUT =
   'w-full rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-2.5 text-sm text-gray-700 outline-none focus:border-pastel-pink/60 dark:border-dream-border dark:bg-dream-bg dark:text-white'
-
-const READONLY_INPUT =
-  'w-full rounded-2xl border-2 border-pastel-blue/30 bg-pastel-blue/10 px-4 py-2.5 text-sm text-gray-700 outline-none dark:border-dream-border dark:bg-dream-bg/40 dark:text-white'
 
 export interface FormProps {
   credentials: Record<string, any>
@@ -34,6 +37,7 @@ export interface FormProps {
 
   authState?: BackupDestinationAuthState
   authHint?: string
+  vaultClient?: OAuthVaultClientInfo | null
 
   onStartOAuth?: () => void
   onRefreshOAuth?: () => void
@@ -50,7 +54,7 @@ function Label({ children, hint }: { children: React.ReactNode; hint?: string })
   )
 }
 
-function Field({
+export function Field({
   label,
   hint,
   children,
@@ -67,7 +71,7 @@ function Field({
   )
 }
 
-function DestinationAuthFooter({
+export function DestinationAuthFooter({
   state,
   hint,
 }: {
@@ -95,7 +99,7 @@ function maskPlaceholder(credentials: Record<string, any>, key: string, savedLab
  *   (フォルダ ID は補助表示) の読み取り専用とし、フォルダ選択モーダル経由で変更させる。
  *   S3 / FTP / SMB / Local 等のパスベース保存先では `remotePath` を直接編集できるテキスト入力欄を表示する。
  */
-function RootPathField({
+export function RootPathField({
   storageType,
   remotePath,
   rootDisplayPath,
@@ -118,6 +122,7 @@ function RootPathField({
       case 'onedrive': return t('backup.destination.rootHelperOneDrive')
       case 'dropbox': return t('backup.destination.rootHelperDropbox')
       case 's3': return t('backup.destination.rootHelperS3')
+      case 'webdav': return t('backup.destination.rootHelperWebdav')
       case 'ftp':
       case 'ftps':
       case 'sftp': return t('backup.destination.rootHelperFtp')
@@ -134,29 +139,17 @@ function RootPathField({
       hint={helperLabelByType(storageType)}
     >
       <div className="flex items-stretch gap-2">
-        {isIdBased ? (
-          // 修正: 大きな欄には人間可読の表示パス。空のときはガイド文。
-          <input
-            value={rootDisplayPath || (remotePath ? '' : '')}
-            readOnly
-            className={`${READONLY_INPUT} flex-1`}
-            placeholder={t('backup.destination.rootIdBasedPlaceholder')}
-          />
-        ) : (
-          <input
-            value={remotePath}
-            onChange={(ev) => onRemotePathChange?.(ev.target.value)}
-            className={`${INPUT} flex-1`}
-            placeholder={placeholder || '/backups'}
-          />
-        )}
+        <input
+          value={remotePath}
+          onChange={(ev) => onRemotePathChange?.(ev.target.value)}
+          className={`${INPUT} flex-1 font-mono`}
+          placeholder={
+            isIdBased
+              ? t('backup.destination.rootIdBasedPlaceholder')
+              : placeholder || '/backups'
+          }
+        />
       </div>
-      {isIdBased && remotePath && (
-        // 修正: ID ベース保存先は ID を小さく補助表示する (UI は表示パス主体)
-        <p className="mt-1 truncate font-mono text-[10px] text-gray-400">
-          {t('backup.destination.rootIdHint', { id: remotePath })}
-        </p>
-      )}
       {isIdBased && rootDisplayPath && (
         <p className="mt-1 text-[11px] font-semibold text-gray-500 dark:text-gray-300">
           {t('backup.destination.rootSelectedDisplay', { path: rootDisplayPath })}
@@ -258,6 +251,10 @@ export function S3Form(props: FormProps) {
           placeholder={t('s3.form.bucketPlaceholder')}
         />
       </Field>
+      <S3AdvancedFields
+        credentials={credentials}
+        onCredentialsChange={onCredentialsChange}
+      />
       <div className="md:col-span-2">
         <RootPathField
           {...props}
@@ -277,46 +274,84 @@ export function S3Form(props: FormProps) {
 // ---------------------------------------------------------------------------
 // OAuth 系共通
 // ---------------------------------------------------------------------------
-function OAuthCommonFields({ credentials, onCredentialsChange }: FormProps) {
+function OAuthCommonFields({ credentials, onCredentialsChange, vaultClient }: FormProps) {
   const { t } = useI18n()
   const savedHint = t('googleDrive.help.savedSecretPlaceholder')
+  const hasVault = Boolean(vaultClient?.client_id && vaultClient?.has_client_secret)
+  const hasCustomOverride = Boolean(
+    (credentials.client_id && credentials.client_id !== vaultClient?.client_id) ||
+      credentials.client_secret,
+  )
+  const [showCustomOAuth, setShowCustomOAuth] = useState<boolean>(() => !hasVault || hasCustomOverride)
+
   return (
-    <div className="grid gap-3 md:grid-cols-2">
-      <Field label={t('googleDrive.form.clientId')}>
-        <input
-          value={credentials.client_id || ''}
-          onChange={(ev) => onCredentialsChange({ client_id: ev.target.value })}
-          className={INPUT}
-          placeholder={t('googleDrive.form.clientIdPlaceholder')}
-        />
-      </Field>
-      <Field label={t('googleDrive.form.clientSecret')} hint={credentials.client_secret === SECRET_MASK ? savedHint : undefined}>
-        <input
-          type="password"
-          value={credentials.client_secret || ''}
-          onChange={(ev) => onCredentialsChange({ client_secret: ev.target.value })}
-          className={INPUT}
-          placeholder={t('googleDrive.form.clientSecretPlaceholder')}
-        />
-      </Field>
-      <Field label={t('googleDrive.form.accessToken')} hint={credentials.access_token === SECRET_MASK ? savedHint : undefined}>
-        <input
-          type="password"
-          value={credentials.access_token || ''}
-          onChange={(ev) => onCredentialsChange({ access_token: ev.target.value })}
-          className={INPUT}
-          placeholder={t('googleDrive.form.autoAcquired')}
-        />
-      </Field>
-      <Field label={t('googleDrive.form.refreshToken')} hint={credentials.refresh_token === SECRET_MASK ? savedHint : undefined}>
-        <input
-          type="password"
-          value={credentials.refresh_token || ''}
-          onChange={(ev) => onCredentialsChange({ refresh_token: ev.target.value })}
-          className={INPUT}
-          placeholder={t('googleDrive.form.autoAcquired')}
-        />
-      </Field>
+    <div className="space-y-3">
+      <div
+        className={`rounded-2xl border px-3.5 py-2.5 text-xs ${
+          hasVault
+            ? 'border-emerald-300/60 bg-emerald-50 text-emerald-700 dark:border-emerald-700/40 dark:bg-emerald-900/20 dark:text-emerald-300'
+            : 'border-amber-300/60 bg-amber-50 text-amber-700 dark:border-amber-700/40 dark:bg-amber-900/20 dark:text-amber-300'
+        }`}
+      >
+        <p className="font-bold">
+          {hasVault
+            ? t('backup.destination.vaultReadyNotice')
+            : t('backup.destination.vaultMissingNotice')}
+        </p>
+      </div>
+
+      <div className="rounded-2xl border border-pastel-blue/30 dark:border-dream-border bg-white/60 dark:bg-dream-surface/40 overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setShowCustomOAuth((v) => !v)}
+          className="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-bold text-gray-600 dark:text-gray-200 hover:bg-pastel-blue/10 transition-colors"
+        >
+          <span className="flex items-center gap-1.5">
+            <SlidersHorizontal size={13} className="text-pastel-blue dark:text-dream-neon-blue" />
+            <span>{t('backup.destination.customOauthToggle')}</span>
+          </span>
+          {showCustomOAuth ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+        </button>
+        {showCustomOAuth && (
+          <div className="p-3.5 pt-2 border-t border-pastel-blue/20 dark:border-dream-border grid gap-3 md:grid-cols-2">
+            <Field label={t('googleDrive.form.clientId')}>
+              <input
+                value={credentials.client_id || ''}
+                onChange={(ev) => onCredentialsChange({ client_id: ev.target.value })}
+                className={INPUT}
+                placeholder={vaultClient?.client_id || t('googleDrive.form.clientIdPlaceholder')}
+              />
+            </Field>
+            <Field label={t('googleDrive.form.clientSecret')} hint={credentials.client_secret === SECRET_MASK ? savedHint : undefined}>
+              <input
+                type="password"
+                value={credentials.client_secret || ''}
+                onChange={(ev) => onCredentialsChange({ client_secret: ev.target.value })}
+                className={INPUT}
+                placeholder={t('googleDrive.form.clientSecretPlaceholder')}
+              />
+            </Field>
+            <Field label={t('googleDrive.form.accessToken')} hint={credentials.access_token === SECRET_MASK ? savedHint : undefined}>
+              <input
+                type="password"
+                value={credentials.access_token || ''}
+                onChange={(ev) => onCredentialsChange({ access_token: ev.target.value })}
+                className={INPUT}
+                placeholder={t('googleDrive.form.autoAcquired')}
+              />
+            </Field>
+            <Field label={t('googleDrive.form.refreshToken')} hint={credentials.refresh_token === SECRET_MASK ? savedHint : undefined}>
+              <input
+                type="password"
+                value={credentials.refresh_token || ''}
+                onChange={(ev) => onCredentialsChange({ refresh_token: ev.target.value })}
+                className={INPUT}
+                placeholder={t('googleDrive.form.autoAcquired')}
+              />
+            </Field>
+          </div>
+        )}
+      </div>
     </div>
   )
 }
@@ -328,14 +363,6 @@ export function GoogleDriveForm(props: FormProps) {
   return (
     <div className="space-y-3">
       <OAuthCommonFields {...props} />
-      <Field label={t('googleDrive.form.folderId')}>
-        <input
-          value={props.credentials.folder_id || ''}
-          onChange={(ev) => props.onCredentialsChange({ folder_id: ev.target.value })}
-          className={INPUT}
-          placeholder={t('googleDrive.form.folderIdPlaceholder')}
-        />
-      </Field>
       <p className="rounded-2xl bg-pastel-yellow/20 px-4 py-2 text-[11px] font-semibold text-gray-500 dark:bg-dream-bg dark:text-gray-300">
         {t('googleDrive.help.scopeNote')}
       </p>
@@ -360,14 +387,6 @@ export function OneDriveForm(props: FormProps) {
   return (
     <div className="space-y-3">
       <OAuthCommonFields {...props} />
-      <Field label={t('oneDrive.form.folderId')}>
-        <input
-          value={props.credentials.folder_id || ''}
-          onChange={(ev) => props.onCredentialsChange({ folder_id: ev.target.value })}
-          className={INPUT}
-          placeholder={t('oneDrive.form.folderIdPlaceholder')}
-        />
-      </Field>
       <RootPathField
         {...props}
         storageType="onedrive"
@@ -721,6 +740,8 @@ export function DestinationForm({ type, ...rest }: FormProps & { type: BackupSto
     case 'smb':
     case 'cifs':
       return <SmbForm {...rest} />
+    case 'webdav':
+      return <WebDavForm {...rest} />
     default:
       return (
         <div className="rounded-2xl bg-red-50 px-4 py-3 text-sm font-bold text-red-600 dark:bg-red-500/10">
@@ -742,6 +763,7 @@ export const STORAGE_TYPE_LABELS: Record<string, string> = {
   sftp: 'SFTP',
   smb: 'SMB / CIFS',
   cifs: 'SMB / CIFS',
+  webdav: 'WebDAV',
 }
 
 export function useStorageTypeLabel() {
@@ -759,4 +781,5 @@ export const ALL_STORAGE_TYPES: BackupStorageType[] = [
   'ftps',
   'sftp',
   'smb',
+  'webdav',
 ]

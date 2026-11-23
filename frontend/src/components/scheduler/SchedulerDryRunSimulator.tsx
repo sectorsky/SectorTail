@@ -12,6 +12,7 @@ import LoadingSpinner from '@/components/LoadingSpinner'
 import Tooltip from '@/components/Tooltip'
 import { useI18n } from '@/contexts/I18nContext'
 import type { MockServerStatus } from '@/hooks/useSchedulerDryRun'
+import { DRY_RUN_SCENARIO_PRESETS, buildPresetLocalDatetime } from './dryRunFormatters'
 import { buildSchedulerTriggerSummary } from '@/lib/schedulerUi'
 
 const MOCK_EVENT_OPTIONS = [
@@ -252,6 +253,28 @@ export default function SchedulerDryRunSimulator({
                 )
               })}
             </div>
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-pastel-blue/25 bg-pastel-blue/5 p-3 dark:border-dream-border dark:bg-dream-bg/40 space-y-2">
+          <p className="text-[11px] font-black text-gray-600 dark:text-gray-300">{t('scheduler.test_console.scenario_presets_label')}</p>
+          <div className="flex flex-wrap gap-1.5">
+            {DRY_RUN_SCENARIO_PRESETS.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => {
+                  onChangeMockServerStatus(p.mockServerStatus)
+                  onChangeMockPlayerCount(p.mockPlayerCount)
+                  onChangeMockTps(p.mockTps)
+                  onChangeMockMaintenanceMode(p.mockMaintenanceMode)
+                  onChangeSimulatedNow(buildPresetLocalDatetime(p.hour, p.minute))
+                }}
+                className="rounded-xl border border-pastel-blue/40 bg-white px-2.5 py-1 text-xs font-bold text-gray-700 shadow-sm transition hover:-translate-y-0.5 hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200 dark:hover:bg-dream-bg"
+              >
+                {t(p.labelKey)}
+              </button>
+            ))}
           </div>
         </div>
 

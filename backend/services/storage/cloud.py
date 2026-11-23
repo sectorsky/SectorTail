@@ -90,6 +90,39 @@ def _require_access_token(credentials: dict) -> str:
 # ---------------------------------------------------------------------------
 # S3 (S3 compatible)
 # ---------------------------------------------------------------------------
+def build_s3_client(credentials: dict[str, Any]):
+    """
+    EN: Construct an S3 boto3 client honoring custom endpoint SSRF guards, addressing style, and TLS verification.
+    JA: カスタムエンドポイント SSRF 検証、パススタイル、および SSL 検証設定を反映した S3 クライアントを生成する。
+    """
+    import boto3
+    from botocore.config import Config
+
+    from services.storage.url_guard import validate_storage_url
+
+    endpoint = str(credentials.get("endpoint_url") or "").strip() or None
+    if endpoint:
+        endpoint = validate_storage_url(endpoint)
+
+    addressing_style = str(credentials.get("addressing_style") or "").strip().lower()
+    if credentials.get("force_path_style"):
+        addressing_style = "path"
+    if addressing_style not in {"auto", "path", "virtual"}:
+        addressing_style = "auto"
+
+    verify_ssl = bool(credentials.get("verify_ssl", True))
+    cfg = Config(s3={"addressing_style": addressing_style})
+    return boto3.client(
+        "s3",
+        aws_access_key_id=credentials.get("access_key_id"),
+        aws_secret_access_key=credentials.get("secret_access_key"),
+        region_name=credentials.get("region"),
+        endpoint_url=endpoint,
+        verify=verify_ssl,
+        config=cfg,
+    )
+
+
 class S3StorageAdapter(BaseStorageAdapter):
     storage_type = "s3"
     required_credentials: tuple[str, ...] = ("access_key_id", "secret_access_key", "bucket")
@@ -98,15 +131,7 @@ class S3StorageAdapter(BaseStorageAdapter):
     MULTIPART_CHUNK = 8 * 1024 * 1024  # 8  MB
 
     def _client(self):
-        import boto3
-
-        return boto3.client(
-            "s3",
-            aws_access_key_id=self.credentials.get("access_key_id"),
-            aws_secret_access_key=self.credentials.get("secret_access_key"),
-            region_name=self.credentials.get("region"),
-            endpoint_url=self.credentials.get("endpoint_url") or None,
-        )
+        return build_s3_client(self.credentials)
 
     # ------------------------------------------------------------------
     async def test_connection(self) -> ConnectionTestResult:
@@ -191,16 +216,25 @@ class S3StorageAdapter(BaseStorageAdapter):
             from boto3.s3.transfer import TransferConfig
 
             client = self._client()
+            raw_mb = self.credentials.get("multipart_threshold_mb")
+            try:
+                threshold_bytes = int(raw_mb) * 1024 * 1024 if raw_mb is not None and int(raw_mb) > 0 else self.MULTIPART_THRESHOLD
+            except (TypeError, ValueError):
+                threshold_bytes = self.MULTIPART_THRESHOLD
             cfg = TransferConfig(
-                multipart_threshold=self.MULTIPART_THRESHOLD,
+                multipart_threshold=threshold_bytes,
                 multipart_chunksize=self.MULTIPART_CHUNK,
                 use_threads=True,
             )
+            extra_args: dict[str, Any] = {"Metadata": {"md5": md5, "sha256": sha256}}
+            storage_class = str(self.credentials.get("storage_class") or "").strip()
+            if storage_class:
+                extra_args["StorageClass"] = storage_class
             client.upload_file(
                 file_path,
                 bucket,
                 key,
-                ExtraArgs={"Metadata": {"md5": md5, "sha256": sha256}},
+                ExtraArgs=extra_args,
                 Config=cfg,
             )
             head = client.head_object(Bucket=bucket, Key=key)
@@ -549,10 +583,9 @@ class DriveStorageAdapter(BaseStorageAdapter):
         if not token:
             logger.warning("google_drive upload skipped: missing access_token")
             return UploadResult(False, "", False, _NO_ACCESS_TOKEN_MSG)
-        # 保存先 folder_id の取得順位を明確化。
-        #       1) credentials.folder_id (明示的に手入力されたフォルダ ID)
-        #       2) target.remote_path / root_path_or_id (フォルダ選択 UI で選んだフォルダ ID)
-        folder_id = self.credentials.get("folder_id") or (self.remote_path if self.remote_path else None)
+        # EN: Prefer unified remote_path folder ID with legacy fallback to credentials.folder_id.
+        # JA: 統一設定の remote_path を優先し、未設定時のみ旧 credentials.folder_id へフォールバックする。
+        folder_id = (self.remote_path if self.remote_path else None) or self.credentials.get("folder_id")
         # "root" 別名をそのまま `parents=[...]` に渡すと Drive API が 404 を返すため、
         #       別名の場合は明示的に "root" に正規化しておく。
         if folder_id and str(folder_id).strip().lower() in _DRIVE_ROOT_ALIASES:
@@ -738,7 +771,7 @@ class OneDriveStorageAdapter(BaseStorageAdapter):
         token = self.credentials.get("access_token")
         if not token:
             return ConnectionTestResult(False, "missing access_token", 0, "not_configured")
-        item_id = self.credentials.get("folder_id") or self.remote_path
+        item_id = self.remote_path or self.credentials.get("folder_id")
         if item_id:
             url = f"https://graph.microsoft.com/v1.0/me/drive/items/{item_id}"
         else:
@@ -756,7 +789,7 @@ class OneDriveStorageAdapter(BaseStorageAdapter):
     async def list_directory(self, path: str | None = None) -> BrowseResult:
         # access_token 欠落時の KeyError を ValueError に変更
         token = _require_access_token(self.credentials)
-        parent = path or self.credentials.get("folder_id") or ""
+        parent = path or self.remote_path or self.credentials.get("folder_id") or ""
         if parent:
             url = f"https://graph.microsoft.com/v1.0/me/drive/items/{parent}/children"
         else:
@@ -796,7 +829,9 @@ class OneDriveStorageAdapter(BaseStorageAdapter):
             return UploadResult(False, "", False, _NO_ACCESS_TOKEN_MSG)
         size = os.path.getsize(file_path)
         name = os.path.basename(file_path)
-        folder_id = self.credentials.get("folder_id")
+        folder_id = (
+            self.remote_path if self.remote_path and "/" not in self.remote_path else ""
+        ) or self.credentials.get("folder_id")
         try:
             if size < self.LARGE_THRESHOLD:
                 if folder_id:
@@ -844,9 +879,9 @@ class OneDriveStorageAdapter(BaseStorageAdapter):
             url = f"https://graph.microsoft.com/v1.0/me/drive/root:/{raw.lstrip('/')}"
         elif remote_filename:
             name = os.path.basename(remote_filename)
-            folder_id = self.credentials.get("folder_id") or (
+            folder_id = (
                 self.remote_path if self.remote_path and "/" not in self.remote_path else ""
-            )
+            ) or self.credentials.get("folder_id")
             if folder_id:
                 url = f"https://graph.microsoft.com/v1.0/me/drive/items/{folder_id}:/{name}"
             else:
@@ -863,8 +898,15 @@ class OneDriveStorageAdapter(BaseStorageAdapter):
 
     async def _session_upload(self, token: str, file_path: str, folder_id: str | None) -> httpx.Response:
         name = os.path.basename(file_path)
-        if folder_id:
-            create_url = f"https://graph.microsoft.com/v1.0/me/drive/items/{folder_id}:/{name}:/createUploadSession"
+        resolved_folder_id = (
+            folder_id
+            or (self.remote_path if self.remote_path and "/" not in self.remote_path else "")
+            or self.credentials.get("folder_id")
+        )
+        if resolved_folder_id:
+            create_url = (
+                f"https://graph.microsoft.com/v1.0/me/drive/items/{resolved_folder_id}:/{name}:/createUploadSession"
+            )
         else:
             remote = posixpath.join((self.remote_path or "").strip("/"), name).strip("/")
             create_url = f"https://graph.microsoft.com/v1.0/me/drive/root:/{remote}:/createUploadSession"

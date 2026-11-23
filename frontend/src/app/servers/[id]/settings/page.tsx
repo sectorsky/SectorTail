@@ -110,6 +110,7 @@ function ServerSettingsContent() {
               effectiveServerType={settings.effectiveServerType}
               installedJavas={settings.installedJavas}
               cpuQuotaMode={settings.cpuQuotaMode}
+              hostMemoryTotalMb={settings.hostMemoryTotalMb}
               recommendedMajor={settings.recommendedMajor}
               javaSelectOptions={settings.javaSelectOptions}
               launchPreview={settings.launchPreview}
@@ -143,6 +144,7 @@ function ServerSettingsContent() {
                 serverId={serverId}
                 serverStatus={server.status}
                 isProxy={isSavedProxy}
+                canWrite={settings.canWriteSettings}
               />
             </div>
           )}
@@ -199,6 +201,8 @@ function ServerSettingsContent() {
           serverId={serverId}
           currentVersion={server.mc_version}
           currentServerType={settings.savedServerType}
+          currentJavaVersion={server.java_version}
+          installedJavas={settings.installedJavas}
           serverStatus={server.status}
           onUpgraded={() => {
             void settings.reloadAfterExternalAction()

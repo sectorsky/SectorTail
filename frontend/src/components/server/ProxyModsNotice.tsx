@@ -1,8 +1,8 @@
 'use client'
 
 /**
- * EN: Informative guidance card displayed when mods management is requested on proxy servers.
- * JA: プロキシサーバーでMOD管理画面が開かれた際に表示される案内誘導カードコンポーネント。
+ * EN: Informative guidance card displayed when mods management is requested on unsupported proxies, Vanilla, or Bedrock servers.
+ * JA: 非対応プロキシ、公式バニラ、または統合版サーバーで MOD 管理画面が開かれた際に案内を表示する誘導カードコンポーネント。
  */
 
 import Link from 'next/link'
@@ -11,22 +11,31 @@ import { useI18n } from '@/contexts/I18nContext'
 
 interface Props {
   serverId: string
+  mode?: 'proxy' | 'vanilla' | 'bedrock'
 }
 
-export default function ProxyModsNotice({ serverId }: Props) {
+export default function ProxyModsNotice({ serverId, mode = 'proxy' }: Props) {
   const { t } = useI18n()
+  const titleKey =
+    mode === 'vanilla'
+      ? 'servers.mods_not_supported_vanilla_title'
+      : mode === 'bedrock'
+        ? 'servers.mods_not_supported_bedrock_title'
+        : 'servers.mods_not_supported_proxy_title'
+  const descKey =
+    mode === 'vanilla'
+      ? 'servers.mods_not_supported_vanilla_desc'
+      : mode === 'bedrock'
+        ? 'servers.mods_not_supported_bedrock_desc'
+        : 'servers.mods_not_supported_proxy_desc'
 
   return (
-    <div className="card-puffy p-8 sm:p-12 text-center space-y-4">
-      <div className="w-16 h-16 mx-auto rounded-3xl bg-pastel-blue/20 dark:bg-dream-surface flex items-center justify-center text-blue-600 dark:text-dream-neon-blue shadow-btn">
+    <div className="card-puffy space-y-4 p-8 text-center sm:p-12">
+      <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-3xl bg-pastel-blue/20 text-blue-600 shadow-btn dark:bg-dream-surface dark:text-dream-neon-blue">
         <Package size={32} />
       </div>
-      <h3 className="text-xl font-black text-gray-800 dark:text-white">
-        {t('servers.mods_not_supported_proxy_title')}
-      </h3>
-      <p className="text-sm text-gray-500 dark:text-gray-400 max-w-md mx-auto">
-        {t('servers.mods_not_supported_proxy_desc')}
-      </p>
+      <h3 className="text-xl font-black text-gray-800 dark:text-white">{t(titleKey)}</h3>
+      <p className="mx-auto max-w-md text-sm text-gray-500 dark:text-gray-400">{t(descKey)}</p>
       <div className="pt-2">
         <Link
           href={`/servers/${serverId}/files`}

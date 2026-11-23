@@ -5,7 +5,7 @@
  * JA: 新規発行された MFA バックアップリカバリーコードを一度限り表示し、コピー・.txt ダウンロードを提供するモーダル。
  */
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Check, Copy, Download, ShieldAlert, X } from 'lucide-react'
 import toast from 'react-hot-toast'
@@ -19,6 +19,10 @@ interface RecoveryCodesModalProps {
   confirmLabel?: string
 }
 
+/**
+ * EN: One-time modal presenting MFA recovery codes with mandatory save-acknowledgment guard prior to closing.
+ * JA: 新規発行された MFA リカバリーコードを表示し、保存確認チェック必須で誤閉じを防ぐワンタイムモーダル。
+ */
 export default function RecoveryCodesModal({
   open,
   codes,
@@ -27,6 +31,23 @@ export default function RecoveryCodesModal({
 }: RecoveryCodesModalProps) {
   const { t } = useI18n()
   const [copied, setCopied] = useState(false)
+  const [acknowledged, setAcknowledged] = useState(false)
+  const copyTimerRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const timer = window.setTimeout(() => {
+      setAcknowledged(false)
+      setCopied(false)
+    }, 0)
+    return () => window.clearTimeout(timer)
+  }, [open, codes])
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current)
+    }
+  }, [])
 
   const handleCopy = async () => {
     if (!codes.length) return
@@ -34,7 +55,8 @@ export default function RecoveryCodesModal({
       await navigator.clipboard.writeText(codes.join('\n'))
       setCopied(true)
       toast.success(t('mfa.recovery_copied'))
-      setTimeout(() => setCopied(false), 2000)
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current)
+      copyTimerRef.current = window.setTimeout(() => setCopied(false), 2000)
     } catch {
       toast.error(t('common.error'))
     }
@@ -81,9 +103,10 @@ export default function RecoveryCodesModal({
               </div>
               <button
                 type="button"
+                disabled={!acknowledged}
                 onClick={onClose}
-                className="rounded-xl p-1.5 text-gray-400 transition-colors hover:bg-pastel-blue/15 hover:text-gray-600 dark:hover:bg-dream-surface dark:hover:text-gray-200"
-                aria-label={t('common.cancel')}
+                className="rounded-xl p-1.5 text-gray-400 transition-colors hover:bg-pastel-blue/15 hover:text-gray-600 dark:hover:bg-dream-surface dark:hover:text-gray-200 disabled:opacity-40 disabled:cursor-not-allowed"
+                aria-label={t('common.close')}
               >
                 <X size={18} />
               </button>
@@ -123,12 +146,23 @@ export default function RecoveryCodesModal({
               </button>
             </div>
 
+            <label className="flex items-start gap-2.5 rounded-2xl border border-pastel-blue/30 bg-white/70 px-3.5 py-2.5 text-xs font-bold text-gray-700 dark:border-dream-border dark:bg-dream-surface/70 dark:text-gray-200 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={acknowledged}
+                onChange={(e) => setAcknowledged(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded accent-pastel-blue"
+              />
+              <span>{t('mfa.recovery_save_ack')}</span>
+            </label>
+
             <motion.button
               type="button"
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.98 }}
+              disabled={!acknowledged}
+              whileHover={{ scale: acknowledged ? 1.02 : 1 }}
+              whileTap={{ scale: acknowledged ? 0.98 : 1 }}
               onClick={onClose}
-              className="btn-puffy w-full rounded-2xl py-3 text-sm font-black text-gray-700 dark:text-gray-900"
+              className="btn-puffy w-full rounded-2xl py-3 text-sm font-black text-gray-700 dark:text-gray-900 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {confirmLabel || t('mfa.recovery_saved_btn')}
             </motion.button>

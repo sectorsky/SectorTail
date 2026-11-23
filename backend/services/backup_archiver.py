@@ -135,7 +135,7 @@ def create_archive(
         _create_zip(archive_path, level, items, progress_cb)
         return
     if fmt == "tar.gz":
-        _create_targz(archive_path, items, progress_cb)
+        _create_targz(archive_path, items, progress_cb, level=level)
         return
     if fmt == "7z":
         _create_7z(archive_path, level, items, progress_cb)
@@ -318,12 +318,15 @@ def _create_zip(
 def _create_targz(
     archive_path: str,
     items: List[Tuple[str, str]],
-    progress_cb: ProgressCb,
+    progress_cb: ProgressCb = None,
+    *,
+    level: int = 6,
 ) -> None:
+    comp_level = max(0, min(9, int(level)))
     total = _total_size(items)
     done = 0
     _emit(progress_cb, 0, total)
-    with tarfile.open(archive_path, "w:gz") as tf:
+    with tarfile.open(archive_path, "w:gz", compresslevel=comp_level) as tf:
         for file_path, rel in items:
             tf.add(file_path, arcname=rel)
             try:

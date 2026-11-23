@@ -15,6 +15,7 @@ import {
   type CronFieldsState,
   type CronPresetDef,
 } from '@/lib/scheduler'
+import { describeSchedule } from '@/lib/scheduler/describe'
 import CronEasyMode from './CronEasyMode'
 import CronAdvancedMode from './CronAdvancedMode'
 import CronDirectInput from './CronDirectInput'
@@ -175,11 +176,8 @@ export default function CronBuilder({
         />
       )}
 
-      {/*
-        Cron 式 + 自然文 (description.fallback) を 1 枚のサマリカードに集約。
-        次回実行予定は右側の SchedulerPreviewPanel に統一表示するため、
-        ここでは表示しない (Fix ④)。
-      */}
+      {/* EN: Aggregate cron expression and localized summary into a single card while keeping upcoming runs in SchedulerPreviewPanel.
+          JA: Cron 式とローカライズ済み自然文サマリーを 1 枚のカードに集約（次回実行予定は SchedulerPreviewPanel で表示）。 */}
       <div className="rounded-2xl bg-pastel-blue/10 p-3 dark:bg-dream-bg/60">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs font-bold text-gray-500">{t('scheduler.cron_summary')}</span>
@@ -198,7 +196,21 @@ export default function CronBuilder({
           )}
         </div>
         <p className="mt-2 text-sm text-gray-700 dark:text-gray-200">
-          {preview?.description?.fallback || t('scheduler.cron_preview_loading')}
+          {describeSchedule(t, {
+            kind: 'cron',
+            cron,
+            seconds,
+            year,
+            timezone,
+            interval_seconds: 0,
+            run_at: '',
+            start_at: '',
+            end_at: '',
+            time_window_start: '',
+            time_window_end: '',
+            jitter_seconds: 0,
+            delay_seconds: 0,
+          })}
         </p>
         <p className="mt-1 text-xs text-gray-400">{t('scheduler.cron_next_runs_hint')}</p>
       </div>

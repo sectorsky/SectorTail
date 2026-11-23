@@ -132,6 +132,11 @@ async def _dispatch_check(kind: str, source: dict[str, Any]) -> ExistenceResult:
         return await _check_sftp(creds, remote_path)
     if storage_type in ("smb", "cifs"):
         return await _check_smb(creds, remote_path)
+    if storage_type == "webdav":
+        from services.storage.webdav import webdav_check_exists
+
+        exists, reason, size_bytes = await webdav_check_exists(creds, remote_path)
+        return ExistenceResult(exists, reason, size_bytes)
     return ExistenceResult(None, "unsupported")
 
 
@@ -180,20 +185,17 @@ async def _check_s3(creds: dict[str, Any], key: str) -> ExistenceResult:
 
     def _run() -> ExistenceResult:
         try:
-            import boto3  # type: ignore
             from botocore.exceptions import ClientError  # type: ignore
+
+            from services.storage.cloud import build_s3_client
         except Exception:  # noqa: BLE001
             return ExistenceResult(None, "unsupported")
         try:
-            client = boto3.client(
-                "s3",
-                aws_access_key_id=creds.get("access_key_id"),
-                aws_secret_access_key=creds.get("secret_access_key"),
-                region_name=creds.get("region"),
-                endpoint_url=creds.get("endpoint_url") or None,
-            )
+            client = build_s3_client(creds)
             head = client.head_object(Bucket=bucket, Key=key.lstrip("/"))
             return ExistenceResult(True, None, int(head.get("ContentLength") or 0))
+        except ValueError:
+            return ExistenceResult(None, "unauthorized")
         except ClientError as exc:  # type: ignore
             code = (exc.response or {}).get("Error", {}).get("Code", "")
             if str(code) in {"404", "NoSuchKey", "NotFound"}:

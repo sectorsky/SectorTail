@@ -17,13 +17,15 @@ import { useModVersions } from '@/hooks/useModVersions'
 
 function buildAuthHeaders(extra?: Record<string, string>): Record<string, string> {
   const token = Cookies.get('token')
-  return {
-    ...(extra || {}),
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-  }
+  return { ...(extra || {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) }
 }
 
-export function useModSearch(serverId: string, onInstalled: () => void, initialServerVersion?: string) {
+export function useModSearch(
+  serverId: string,
+  onInstalled: () => void,
+  initialServerVersion?: string,
+  serverType?: string,
+) {
   const { t } = useI18n()
 
   const [provider, setProvider] = useState<'modrinth' | 'curseforge'>('modrinth')
@@ -39,22 +41,15 @@ export function useModSearch(serverId: string, onInstalled: () => void, initialS
   const [sort, setSort] = useState('relevance')
   const [category, setCategory] = useState('')
   const [envClient, setEnvClient] = useState('')
-  const [envServer, setEnvServer] = useState('')
+  const [envServer, setEnvServer] = useState('compatible')
+  const [filterLoader, setFilterLoader] = useState(false)
 
-  const {
-    version,
-    setVersion,
-    serverVersion,
-    availableVersions,
-    isServerVersionOnly,
-    toggleServerVersionOnly,
-    handleVersionChange,
-  } = useModVersions(serverId, initialServerVersion)
+  const versionsState = useModVersions(serverId, initialServerVersion, serverType)
+  const { version } = versionsState
 
   const [selectedModId, setSelectedModId] = useState<string | null>(null)
   const [modDetails, setModDetails] = useState<ModDetailData | null>(null)
   const [detailsLoading, setDetailsLoading] = useState(false)
-
   const [confirmVersion, setConfirmVersion] = useState<ModVersionItem | null>(null)
   const [installing, setInstalling] = useState(false)
   const [resolvedDeps, setResolvedDeps] = useState<DependencyItem[]>([])
@@ -70,33 +65,22 @@ export function useModSearch(serverId: string, onInstalled: () => void, initialS
     async (isLoadMore = false) => {
       if (isLoadMore && (loading || loadingMore)) return
       const currentOffset = isLoadMore ? offset + 50 : 0
-      if (!isLoadMore) {
-        setLoading(true)
-        setHits([])
-        setOffset(0)
-      } else {
-        setLoadingMore(true)
-      }
-
+      if (!isLoadMore) { setLoading(true); setHits([]); setOffset(0) } else { setLoadingMore(true) }
       try {
-        const encodedServerId = encodeURIComponent(serverId)
-        const url = new URL(`${getApiBase()}/api/servers/${encodedServerId}/mods/search`)
+        const url = new URL(`${getApiBase()}/api/servers/${encodeURIComponent(serverId)}/mods/search`)
         if (debouncedQuery.trim()) url.searchParams.set('query', debouncedQuery.trim())
         url.searchParams.set('provider', provider)
-        url.searchParams.set('offset', currentOffset.toString())
+        url.searchParams.set('offset', String(currentOffset))
         if (projectType !== 'auto') url.searchParams.set('project_type', projectType)
         if (sort) url.searchParams.set('sort', sort)
         if (category) url.searchParams.set('category', category)
         if (envClient) url.searchParams.set('env_client', envClient)
         if (envServer) url.searchParams.set('env_server', envServer)
         if (version) url.searchParams.set('version', version)
+        if (provider === 'curseforge' && filterLoader) url.searchParams.set('filter_loader', 'true')
 
-        const res = await fetch(url.toString(), {
-          headers: buildAuthHeaders(),
-        })
-        if (!res.ok) {
-          throw await extractFetchError(res, t('mods.search_error'), t)
-        }
+        const res = await fetch(url.toString(), { headers: buildAuthHeaders() })
+        if (!res.ok) throw await extractFetchError(res, t('mods.search_error'), t)
         const data = await res.json()
         setHits((prev) => (isLoadMore ? [...prev, ...(data.hits || [])] : data.hits || []))
         setTotalHits(data.total || 0)
@@ -108,13 +92,13 @@ export function useModSearch(serverId: string, onInstalled: () => void, initialS
         setLoadingMore(false)
       }
     },
-    [debouncedQuery, provider, projectType, sort, category, envClient, envServer, version, offset, serverId, loading, loadingMore, t]
+    [debouncedQuery, provider, projectType, sort, category, envClient, envServer, filterLoader, version, offset, serverId, loading, loadingMore, t],
   )
 
   useEffect(() => {
-    search(false)
+    void search(false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [debouncedQuery, provider, projectType, sort, category, envClient, envServer, version])
+  }, [debouncedQuery, provider, projectType, sort, category, envClient, envServer, filterLoader, version])
 
   const fetchDetails = useCallback(
     async (id: string) => {
@@ -123,15 +107,10 @@ export function useModSearch(serverId: string, onInstalled: () => void, initialS
       try {
         const res = await fetch(
           `${getApiBase()}/api/servers/${encodeURIComponent(serverId)}/mods/search/${encodeURIComponent(provider)}/${encodeURIComponent(id)}`,
-          {
-            headers: buildAuthHeaders(),
-          }
+          { headers: buildAuthHeaders() },
         )
-        if (!res.ok) {
-          throw await extractFetchError(res, t('common.error'), t)
-        }
-        const data = await res.json()
-        setModDetails(data)
+        if (!res.ok) throw await extractFetchError(res, t('common.error'), t)
+        setModDetails(await res.json())
       } catch (e: any) {
         toast.error(extractErrorMessage(e, t('common.error'), t))
         setSelectedModId(null)
@@ -139,7 +118,7 @@ export function useModSearch(serverId: string, onInstalled: () => void, initialS
         setDetailsLoading(false)
       }
     },
-    [provider, serverId, t]
+    [provider, serverId, t],
   )
 
   const handleInstallClick = useCallback(
@@ -147,64 +126,45 @@ export function useModSearch(serverId: string, onInstalled: () => void, initialS
       setConfirmVersion(targetVersion)
       setResolvedDeps([])
       setDepSelection({})
-
       if (projectType === 'modpack') return
-
-      const hasDeps = targetVersion.dependencies && targetVersion.dependencies.length > 0
-      if (hasDeps || provider === 'curseforge') {
-        setResolvingDeps(true)
-        try {
-          const res = await fetch(
-            `${getApiBase()}/api/servers/${encodeURIComponent(serverId)}/mods/resolve_dependencies`,
-            {
-              method: 'POST',
-              headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
-              body: JSON.stringify({
-                provider,
-                dependencies: targetVersion.dependencies || [],
-                mod_id: selectedModId,
-              }),
-            }
-          )
-          if (!res.ok) {
-            throw await extractFetchError(res, t('common.error'), t)
-          }
-          const data = await res.json()
-          const resolved: DependencyItem[] = data.resolved || []
-          setResolvedDeps(resolved)
-          const sel: Record<string, boolean> = {}
-          resolved.forEach((d) => {
-            const key = d.project_id || d.filename
-            sel[key] = !d.already_installed
-          })
-          setDepSelection(sel)
-        } catch (e: any) {
-          toast.error(extractErrorMessage(e, t('common.error'), t))
-        } finally {
-          setResolvingDeps(false)
-        }
+      const hasDeps = Boolean(targetVersion.dependencies?.length)
+      if (!hasDeps && provider !== 'curseforge') return
+      setResolvingDeps(true)
+      try {
+        const res = await fetch(
+          `${getApiBase()}/api/servers/${encodeURIComponent(serverId)}/mods/resolve_dependencies`,
+          {
+            method: 'POST',
+            headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({ provider, dependencies: targetVersion.dependencies || [], mod_id: selectedModId }),
+          },
+        )
+        if (!res.ok) throw await extractFetchError(res, t('common.error'), t)
+        const resolved: DependencyItem[] = (await res.json()).resolved || []
+        setResolvedDeps(resolved)
+        const sel: Record<string, boolean> = {}
+        resolved.forEach((d) => { sel[d.project_id || d.filename] = !d.already_installed })
+        setDepSelection(sel)
+      } catch (e: any) {
+        toast.error(extractErrorMessage(e, t('common.error'), t))
+      } finally {
+        setResolvingDeps(false)
       }
     },
-    [projectType, provider, serverId, selectedModId, t]
+    [projectType, provider, serverId, selectedModId, t],
   )
 
-  const toggleDep = useCallback((key: string) => {
-    setDepSelection((prev) => ({ ...prev, [key]: !prev[key] }))
-  }, [])
+  const toggleDep = useCallback((key: string) => setDepSelection((prev) => ({ ...prev, [key]: !prev[key] })), [])
 
   const confirmInstall = useCallback(async () => {
-    if (!confirmVersion || !confirmVersion.files || confirmVersion.files.length === 0) return
+    if (!confirmVersion?.files?.length) return
     const file = confirmVersion.files.find((f) => f.primary) || confirmVersion.files[0]
-    if (!file.url) {
-      toast.error(t('api.mods.external_download_required'))
-      return
-    }
-
+    if (!file.url) { toast.error(t('api.mods.external_download_required')); return }
     setInstalling(true)
     try {
-      const encodedServerId = encodeURIComponent(serverId)
+      const encodedId = encodeURIComponent(serverId)
       if (projectType === 'modpack') {
-        const res = await fetch(`${getApiBase()}/api/servers/${encodedServerId}/mods/install_modpack`, {
+        const res = await fetch(`${getApiBase()}/api/servers/${encodedId}/mods/install_modpack`, {
           method: 'POST',
           headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({ file_url: file.url, filename: file.filename, provider }),
@@ -216,49 +176,29 @@ export function useModSearch(serverId: string, onInstalled: () => void, initialS
         onInstalled()
         return
       }
-
-      const reqs = [
-        fetch(`${getApiBase()}/api/servers/${encodedServerId}/mods/install`, {
+      const postInstall = (file_url: string, filename: string) =>
+        fetch(`${getApiBase()}/api/servers/${encodedId}/mods/install`, {
           method: 'POST',
           headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({
-            file_url: file.url,
-            filename: file.filename,
+            file_url,
+            filename,
             provider,
             project_type: modDetails?.project_type,
             loaders: confirmVersion.loaders,
           }),
-        }),
-      ]
-
+        })
+      const reqs = [postInstall(file.url, file.filename)]
       for (const dep of resolvedDeps) {
-        if (depSelection[dep.project_id || dep.filename] && dep.file_url) {
-          reqs.push(
-            fetch(`${getApiBase()}/api/servers/${encodedServerId}/mods/install`, {
-              method: 'POST',
-              headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
-              body: JSON.stringify({
-                file_url: dep.file_url,
-                filename: dep.filename,
-                provider,
-                project_type: modDetails?.project_type,
-                loaders: confirmVersion.loaders,
-              }),
-            })
-          )
-        }
+        if (depSelection[dep.project_id || dep.filename] && dep.file_url) reqs.push(postInstall(dep.file_url, dep.filename))
       }
-
       const responses = await Promise.all(reqs)
       const taskIds: string[] = []
       let firstErrorRes: Response | null = null
       for (const res of responses) {
-        if (!res.ok) {
-          if (!firstErrorRes) firstErrorRes = res
-          continue
-        }
-        const taskId = await readTaskIdFromResponse(res)
-        if (taskId) taskIds.push(taskId)
+        if (!res.ok) { if (!firstErrorRes) firstErrorRes = res; continue }
+        const tid = await readTaskIdFromResponse(res)
+        if (tid) taskIds.push(tid)
       }
       if (firstErrorRes) {
         if (taskIds.length > 0) dispatchModTaskStarted(serverId, taskIds)
@@ -274,51 +214,15 @@ export function useModSearch(serverId: string, onInstalled: () => void, initialS
     }
   }, [confirmVersion, projectType, serverId, provider, modDetails, resolvedDeps, depSelection, t, onInstalled])
 
-  const isClientOnly = Boolean(
-    modDetails?.client_side === 'required' && modDetails?.server_side === 'unsupported'
-  )
+  const isClientOnly = Boolean(modDetails?.client_side === 'required' && modDetails?.server_side === 'unsupported')
 
   return {
-    provider,
-    setProvider,
-    projectType,
-    setProjectType,
-    query,
-    setQuery,
-    hits,
-    loading,
-    loadingMore,
-    totalHits,
-    sort,
-    setSort,
-    category,
-    setCategory,
-    envClient,
-    setEnvClient,
-    envServer,
-    setEnvServer,
-    version,
-    setVersion,
-    serverVersion,
-    availableVersions,
-    isServerVersionOnly,
-    toggleServerVersionOnly,
-    handleVersionChange,
-    selectedModId,
-    setSelectedModId,
-    modDetails,
-    detailsLoading,
-    confirmVersion,
-    setConfirmVersion,
-    installing,
-    resolvedDeps,
-    resolvingDeps,
-    depSelection,
-    isClientOnly,
-    search,
-    fetchDetails,
-    handleInstallClick,
-    toggleDep,
-    confirmInstall,
+    provider, setProvider, projectType, setProjectType, query, setQuery, hits, loading, loadingMore, totalHits,
+    sort, setSort, category, setCategory, envClient, setEnvClient, envServer, setEnvServer,
+    filterLoader, setFilterLoader,
+    ...versionsState,
+    selectedModId, setSelectedModId, modDetails, detailsLoading, confirmVersion, setConfirmVersion,
+    installing, resolvedDeps, resolvingDeps, depSelection, isClientOnly,
+    search, fetchDetails, handleInstallClick, toggleDep, confirmInstall,
   }
 }

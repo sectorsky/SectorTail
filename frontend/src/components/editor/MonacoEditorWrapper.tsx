@@ -20,12 +20,22 @@ interface Props {
   isDark: boolean
   isWrap: boolean
   isReadOnly: boolean
+  showMinimap?: boolean
+  showWhitespace?: boolean
   onChange: (value: string | undefined) => void
   onMount: (editor: any) => void
 }
 
 export default function MonacoEditorWrapper({
-  path, content, isDark, isWrap, isReadOnly, onChange, onMount
+  path,
+  content,
+  isDark,
+  isWrap,
+  isReadOnly,
+  showMinimap = true,
+  showWhitespace = false,
+  onChange,
+  onMount,
 }: Props) {
   useMonacoTheme(isDark)
   const editorRef = useRef<any>(null)
@@ -62,6 +72,7 @@ export default function MonacoEditorWrapper({
     <div className="w-full h-full rounded-3xl overflow-hidden shadow-puffy border-2 border-pastel-blue/30 dark:border-dream-border bg-white dark:bg-dream-surface p-1 sm:p-2">
       <Editor
         height="100%"
+        path={path}
         language={language}
         value={content}
         theme={isDark ? 'yumekawa-dark' : 'yumekawa-light'}
@@ -71,7 +82,7 @@ export default function MonacoEditorWrapper({
         options={{
           readOnly: isReadOnly,
           wordWrap: isWrap ? 'on' : 'off',
-          minimap: { enabled: true, scale: 0.75 },
+          minimap: { enabled: showMinimap, scale: 0.75 },
           fontSize: 14,
           fontFamily: "'Fira Code', 'Consolas', monospace",
           lineHeight: 24,
@@ -81,7 +92,7 @@ export default function MonacoEditorWrapper({
           cursorBlinking: 'smooth',
           cursorSmoothCaretAnimation: 'on',
           formatOnPaste: true,
-          renderWhitespace: 'boundary',
+          renderWhitespace: showWhitespace ? 'all' : 'boundary',
           bracketPairColorization: { enabled: true },
           folding: true,
           matchBrackets: 'always',

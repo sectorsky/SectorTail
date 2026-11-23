@@ -16,6 +16,8 @@ interface Props {
   setForm: React.Dispatch<React.SetStateAction<CreateServerFormState>>
   isBedrock: boolean
   isProxy: boolean
+  hideMemory?: boolean
+  showMotd?: boolean
   inputClassName: string
   existingServers?: MinecraftServer[]
   recommendedJava?: number
@@ -29,6 +31,8 @@ export default function CreateServerResourceFields({
   setForm,
   isBedrock,
   isProxy,
+  hideMemory = false,
+  showMotd = false,
   inputClassName,
   existingServers = [],
   recommendedJava,
@@ -96,27 +100,15 @@ export default function CreateServerResourceFields({
             value={selectedJava}
             onChange={(e) => {
               const nextVal = e.target.value
-              if (onChangeJavaVersion) {
-                onChangeJavaVersion(nextVal)
-              } else {
-                setForm({ ...form, java_version: nextVal })
-              }
+              if (onChangeJavaVersion) onChangeJavaVersion(nextVal)
+              else setForm({ ...form, java_version: nextVal })
             }}
             className={inputClassName}
           >
             {SUPPORTED_JAVA_LTS_VERSIONS.map((ver) => {
-              const baseLabel =
-                ver === 25
-                  ? t('java.option_lts_latest', { version: ver })
-                  : t('java.option_lts', { version: ver })
-              const recSuffix =
-                ver === effectiveRecommendedJava ? ` — ${t('servers.java_recommended')}` : ''
-              return (
-                <option key={ver} value={String(ver)}>
-                  {baseLabel}
-                  {recSuffix}
-                </option>
-              )
+              const baseLabel = ver === 25 ? t('java.option_lts_latest', { version: ver }) : t('java.option_lts', { version: ver })
+              const recSuffix = ver === effectiveRecommendedJava ? ` — ${t('servers.java_recommended')}` : ''
+              return <option key={ver} value={String(ver)}>{baseLabel}{recSuffix}</option>
             })}
           </select>
           <p className="text-[11px] text-gray-400 dark:text-gray-500 mt-1">
@@ -125,8 +117,8 @@ export default function CreateServerResourceFields({
         </div>
       )}
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        {!isBedrock && (
+      <div className={`grid grid-cols-1 ${hideMemory ? 'sm:grid-cols-2' : 'sm:grid-cols-3'} gap-4`}>
+        {!isBedrock && !hideMemory && (
           <>
             <div>
               <label className="text-xs font-bold text-gray-500 dark:text-gray-400 mb-1 block">
@@ -194,6 +186,21 @@ export default function CreateServerResourceFields({
               names: conflictingServerNames.join(', '),
             })}
           </span>
+        </div>
+      )}
+
+      {showMotd && !isProxy && (
+        <div>
+          <label className="text-xs font-bold text-gray-500 dark:text-gray-400 mb-1 block">
+            {t('server_settings.motd')}
+          </label>
+          <input
+            type="text"
+            value={form.motd}
+            onChange={(e) => setForm({ ...form, motd: e.target.value })}
+            placeholder={t('servers.default_motd')}
+            className={inputClassName}
+          />
         </div>
       )}
 

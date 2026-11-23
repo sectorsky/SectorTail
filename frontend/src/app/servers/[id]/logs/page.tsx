@@ -28,8 +28,7 @@ export default function ServerLogsPage() {
   const serverId = params.id as string
   const { t, lang } = useI18n()
   const locale = langToBcp47(lang)
-  const { settings } = useAppSettings()
-  const timezone = settings.timezone || 'Asia/Tokyo'
+  const { timezone } = useAppSettings()
   const { title: pageTitle } = useServerPageTitle(serverId, 'server_logs.title')
 
   const {
@@ -59,6 +58,8 @@ export default function ServerLogsPage() {
     setWordWrap,
     maskIp,
     setMaskIp,
+    tailLines,
+    setTailLines,
     displayedLines,
     matchedLineNumbers,
     activeMatchIndex,
@@ -128,8 +129,10 @@ export default function ServerLogsPage() {
           onToggleWordWrap={() => setWordWrap((v) => !v)}
           maskIp={maskIp}
           onToggleMaskIp={() => setMaskIp((v) => !v)}
+          tailLines={tailLines}
+          onChangeTailLines={setTailLines}
           onCopyLogs={() => void copyVisibleLogs()}
-          onDownloadLog={() => void handleDownload()}
+          onDownloadLog={(decompress) => void handleDownload(decompress ?? true)}
           hasLines={displayedLines.length > 0}
         />
 
@@ -147,7 +150,7 @@ export default function ServerLogsPage() {
           viewMode={viewMode}
           wordWrap={wordWrap}
           maskIp={maskIp}
-          onDownloadLog={() => void handleDownload()}
+          onDownloadLog={() => void handleDownload(true)}
         />
       </div>
     </AppLayout>

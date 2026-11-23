@@ -53,6 +53,8 @@ interface ModSearchFiltersProps {
   setEnvServer: (es: string) => void
   envClient: string
   setEnvClient: (ec: string) => void
+  filterLoader: boolean
+  setFilterLoader: (fl: boolean) => void
 }
 
 export default function ModSearchFilters({
@@ -77,6 +79,8 @@ export default function ModSearchFilters({
   setEnvServer,
   envClient,
   setEnvClient,
+  filterLoader,
+  setFilterLoader,
 }: ModSearchFiltersProps) {
   const { t } = useI18n()
 
@@ -224,9 +228,10 @@ export default function ModSearchFilters({
               <select
                 value={envServer}
                 onChange={(e) => setEnvServer(e.target.value)}
-                className="px-2 py-1 rounded-lg text-xs bg-gray-50 dark:bg-black/20 border border-pastel-blue/30 dark:border-dream-border font-bold dark:text-gray-200 max-w-[110px]"
+                className="px-2 py-1 rounded-lg text-xs bg-gray-50 dark:bg-black/20 border border-pastel-blue/30 dark:border-dream-border font-bold dark:text-gray-200 max-w-[130px]"
               >
                 <option value="">{t('api.mods.env_server')}</option>
+                <option value="compatible">{t('api.mods.env_compatible')}</option>
                 <option value="required">{t('api.mods.env_required')}</option>
                 <option value="optional">{t('api.mods.env_optional')}</option>
                 <option value="unsupported">{t('api.mods.env_unsupported')}</option>
@@ -242,6 +247,21 @@ export default function ModSearchFilters({
                 <option value="unsupported">{t('api.mods.env_unsupported')}</option>
               </select>
             </>
+          )}
+          {provider === 'curseforge' && (
+            <button
+              type="button"
+              onClick={() => setFilterLoader(!filterLoader)}
+              aria-pressed={filterLoader}
+              className={`btn-puffy px-2.5 py-1 text-xs font-bold inline-flex items-center gap-1 transition-all ${
+                filterLoader
+                  ? 'text-gray-900 dark:text-dream-bg ring-2 ring-blue-500/40 dark:ring-dream-neon-blue/60 shadow-sm'
+                  : 'opacity-70 text-gray-700 dark:text-gray-800'
+              }`}
+            >
+              <Check size={14} className={filterLoader ? 'opacity-100' : 'opacity-0'} />
+              <span>{t('api.mods.filter_loader_curseforge')}</span>
+            </button>
           )}
         </div>
       </div>

@@ -5,6 +5,7 @@
  * JA: 稼働サーバー数・オンライン総数・ホストリソース使用率と直近推移スパークラインを表示する KPI ウィジェット。
  */
 
+import Link from 'next/link'
 import { Cpu, HardDrive, MemoryStick, Server, Users } from 'lucide-react'
 import { useI18n } from '@/contexts/I18nContext'
 import { DashboardHostSnapshot, DashboardKpiHostData, DashboardWidgetWidth } from '@/types'
@@ -80,6 +81,7 @@ export default function KpiHostWidget({ data, widgetWidth = 'full' }: KpiHostWid
   const cards = [
     {
       key: 'servers',
+      href: '/servers',
       icon: Server,
       label: t('dashboard.running_servers'),
       value: `${runningServers}/${totalServers}`,
@@ -91,6 +93,7 @@ export default function KpiHostWidget({ data, widgetWidth = 'full' }: KpiHostWid
     },
     {
       key: 'cpu',
+      href: '/analytics',
       icon: Cpu,
       label: t('dashboard.cpu_usage'),
       value: `${(host?.cpu_percent ?? 0).toFixed(1)}%`,
@@ -105,6 +108,7 @@ export default function KpiHostWidget({ data, widgetWidth = 'full' }: KpiHostWid
     },
     {
       key: 'memory',
+      href: '/analytics',
       icon: MemoryStick,
       label: t('dashboard.memory_usage'),
       value: `${(host?.memory_percent ?? 0).toFixed(1)}%`,
@@ -116,6 +120,7 @@ export default function KpiHostWidget({ data, widgetWidth = 'full' }: KpiHostWid
     },
     {
       key: 'disk',
+      href: '/analytics',
       icon: HardDrive,
       label: t('dashboard.disk_usage'),
       value: `${(host?.disk_percent ?? 0).toFixed(1)}%`,
@@ -138,7 +143,11 @@ export default function KpiHostWidget({ data, widgetWidth = 'full' }: KpiHostWid
         const Icon = card.icon
         const SubIcon = card.subIcon
         return (
-          <div key={card.key} className="card-puffy p-3 sm:p-4 flex flex-col justify-between gap-2 sm:gap-3 min-w-0">
+          <Link
+            key={card.key}
+            href={card.href}
+            className="card-puffy p-3 sm:p-4 flex flex-col justify-between gap-2 sm:gap-3 min-w-0 hover:scale-[1.01] transition-transform"
+          >
             <div className="flex items-center gap-2 sm:gap-3.5 min-w-0">
               <div
                 className={`w-8 h-8 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl flex items-center justify-center shadow-btn shrink-0 ${card.iconBg}`}
@@ -161,7 +170,7 @@ export default function KpiHostWidget({ data, widgetWidth = 'full' }: KpiHostWid
               {SubIcon && <SubIcon size={13} className="shrink-0 text-gray-400 dark:text-dream-neon-blue" />}
               <span className="truncate">{card.sub}</span>
             </div>
-          </div>
+          </Link>
         )
       })}
     </div>

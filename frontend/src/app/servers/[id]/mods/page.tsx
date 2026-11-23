@@ -8,18 +8,11 @@
 import React, { useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { motion, AnimatePresence } from 'framer-motion'
-import {
-  Package,
-  Upload,
-  Plus,
-  CheckSquare,
-  Square,
-  RefreshCw,
-  DownloadCloud,
-} from 'lucide-react'
+import { Package, Upload, Plus, CheckSquare, Square, RefreshCw, DownloadCloud } from 'lucide-react'
 
 import AppLayout from '@/components/layout/AppLayout'
 import BackButton from '@/components/BackButton'
+import ConfirmActionModal from '@/components/ConfirmActionModal'
 import LoadingSpinner from '@/components/LoadingSpinner'
 import ModSearchModal from '@/components/server/ModSearchModal'
 import ModRestartBanner from '@/components/server/ModRestartBanner'
@@ -31,7 +24,7 @@ import ModTaskProgressList from '@/components/server/ModTaskProgressList'
 import { useI18n } from '@/contexts/I18nContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { PERM } from '@/lib/permissions'
-import { isProxyServerType } from '@/lib/serverTypes'
+import { isPluginCapableProxy, isProxyServerType, isVanillaOrBedrockType } from '@/lib/serverTypes'
 import { useServerPageTitle } from '@/hooks/useServerPageTitle'
 import { useServerMods } from '@/hooks/useServerMods'
 import { useInstalledModsFilter } from '@/hooks/useInstalledModsFilter'
@@ -54,45 +47,16 @@ export default function ServerModsPage() {
   const [searchOpen, setSearchOpen] = useState(false)
 
   const {
-    server,
-    mods,
-    updates,
-    loading,
-    checkingUpdates,
-    uploading,
-    uploadProgress,
-    uploadFilename,
-    uploadTargetDir,
-    setUploadTargetDir,
-    selectedMods,
-    activeTasks,
-    dismissTask,
-    fileInputRef,
-    needsRestart,
-    restarting,
-    configCandidatesData,
-    setConfigCandidatesData,
-    checkUpdates,
-    handleFileUpload,
-    toggleSelection,
-    bulkAction,
-    bulkUpdate,
-    performSingleUpdate,
-    rollbackMod,
-    openConfig,
-    handleRestartServer,
+    server, mods, updates, loading, checkingUpdates, uploading, uploadProgress, uploadFilename,
+    uploadTargetDir, setUploadTargetDir, selectedMods, activeTasks, dismissTask, fileInputRef,
+    needsRestart, restarting, configCandidatesData, setConfigCandidatesData, pendingConfirm, confirmBusy, closeConfirm, executePendingConfirm, checkUpdates,
+    handleFileUpload, toggleSelection, bulkAction, bulkUpdate, performSingleUpdate, rollbackMod,
+    openConfig, handleRestartServer,
   } = useServerMods(serverId, canRead, canWrite, canDelete)
 
   const {
-    searchQuery,
-    setSearchQuery,
-    statusFilter,
-    setStatusFilter,
-    sortBy,
-    setSortBy,
-    filteredMods,
-    allFilteredSelected,
-    handleToggleAll,
+    searchQuery, setSearchQuery, statusFilter, setStatusFilter, sortBy, setSortBy,
+    filteredMods, allFilteredSelected, handleToggleAll,
   } = useInstalledModsFilter(mods, updates, selectedMods, toggleSelection)
 
   if (!canRead) {
@@ -107,12 +71,19 @@ export default function ServerModsPage() {
     )
   }
 
-  if (isProxyServerType(server?.server_type)) {
+  const noticeMode =
+    isProxyServerType(server?.server_type) && !isPluginCapableProxy(server?.server_type)
+      ? 'proxy'
+      : isVanillaOrBedrockType(server?.server_type)
+        ? (server?.server_type?.toLowerCase() === 'bedrock' ? 'bedrock' : 'vanilla')
+        : null
+
+  if (noticeMode) {
     return (
       <AppLayout title={pageTitle}>
         <div className="p-4 lg:p-8 space-y-6 max-w-5xl mx-auto">
           <BackButton serverId={serverId} />
-          <ProxyModsNotice serverId={serverId} />
+          <ProxyModsNotice serverId={serverId} mode={noticeMode} />
         </div>
       </AppLayout>
     )
@@ -274,6 +245,7 @@ export default function ServerModsPage() {
           <ModSearchModal
             serverId={serverId}
             serverVersion={server?.mc_version}
+            serverType={server?.server_type}
             onClose={() => setSearchOpen(false)}
             onInstalled={() => setSearchOpen(false)}
           />
@@ -288,12 +260,23 @@ export default function ServerModsPage() {
             candidates={configCandidatesData.candidates}
             onSelect={(path) => {
               setConfigCandidatesData(null)
-              router.push(`/servers/${serverId}/files?path=${encodeURIComponent(path)}`)
+              router.push(`/servers/${serverId}/edit?file=${encodeURIComponent(path)}`)
             }}
             onClose={() => setConfigCandidatesData(null)}
           />
         )}
       </AnimatePresence>
+
+      <ConfirmActionModal
+        open={Boolean(pendingConfirm)}
+        title={pendingConfirm?.title || ''}
+        description={pendingConfirm?.description || ''}
+        confirmLabel={pendingConfirm?.confirmLabel || t('common.confirm')}
+        tone={pendingConfirm?.tone || 'warning'}
+        loading={confirmBusy}
+        onConfirm={() => void executePendingConfirm()}
+        onCancel={closeConfirm}
+      />
     </AppLayout>
   )
 }

@@ -11,8 +11,9 @@ import {
 } from 'lucide-react'
 
 import Tooltip from '@/components/Tooltip'
-import type { LogFilterLevel, LogViewMode } from '@/hooks/useServerLogs'
-import { cn, formatBytes } from '@/lib/utils'
+import { SERVER_LOG_TAIL_OPTIONS, type LogFilterLevel, type LogViewMode } from '@/hooks/useServerLogs'
+import { formatLogOptionLabel } from '@/lib/logIpRedactor'
+import { cn } from '@/lib/utils'
 import type { ServerLogFileItem } from '@/types'
 
 export interface ServerLogsToolbarProps {
@@ -49,32 +50,11 @@ export interface ServerLogsToolbarProps {
   onToggleWordWrap: () => void
   maskIp: boolean
   onToggleMaskIp: () => void
+  tailLines: number
+  onChangeTailLines: (lines: number) => void
   onCopyLogs: () => void
-  onDownloadLog: () => void
+  onDownloadLog: (decompress?: boolean) => void
   hasLines: boolean
-}
-
-/**
- * EN: Format a file item label with human-readable byte size and localized timestamp for dropdown options.
- * JA: プルダウン選択肢向けにファイル名・サイズ・更新日時を整形したラベル文字列を生成する。
- */
-function formatOptionLabel(
-  item: ServerLogFileItem,
-  locale: string,
-  timezone: string,
-  t: (key: string, params?: Record<string, string | number>) => string,
-): string {
-  const displayName = item.id === '__memory_console__' ? t('server_logs.memory_console_name') : item.name
-  const sizeStr = formatBytes(item.size_bytes)
-  if (!item.modified_at) return `${displayName} (${sizeStr})`
-  try {
-    const dt = new Intl.DateTimeFormat(locale, {
-      timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
-    }).format(new Date(item.modified_at))
-    return `${displayName} (${sizeStr} · ${dt})`
-  } catch {
-    return `${displayName} (${sizeStr} · ${item.modified_at.slice(0, 16).replace('T', ' ')})`
-  }
 }
 
 export default function ServerLogsToolbar(props: ServerLogsToolbarProps) {
@@ -85,8 +65,9 @@ export default function ServerLogsToolbar(props: ServerLogsToolbarProps) {
     searchQuery, onChangeSearchQuery, caseSensitive, onToggleCaseSensitive,
     useRegex, onToggleUseRegex, regexError, matchCount, activeMatchIndex,
     onPrevMatch, onNextMatch, viewMode, onChangeViewMode, wordWrap, onToggleWordWrap,
-    maskIp, onToggleMaskIp, onCopyLogs, onDownloadLog, hasLines,
+    maskIp, onToggleMaskIp, tailLines, onChangeTailLines, onCopyLogs, onDownloadLog, hasLines,
   } = props
+  const isSelectedGz = selectedLogId.toLowerCase().endsWith('.gz')
 
   const levelItems: { key: LogFilterLevel; label: string; count: number; activeCls: string }[] = [
     { key: 'ALL', label: t('server_logs.level_all'), count: levelCounts.ALL ?? 0, activeCls: 'bg-pastel-blue/40 text-gray-800 border-pastel-blue dark:bg-dream-neon-blue/25 dark:text-white dark:border-dream-neon-blue/60' },
@@ -122,7 +103,7 @@ export default function ServerLogsToolbar(props: ServerLogsToolbarProps) {
                 group.items.length > 0 ? (
                   <optgroup key={group.label} label={group.label}>
                     {group.items.map((item) => (
-                      <option key={item.id} value={item.id}>{formatOptionLabel(item, locale, timezone, t)}</option>
+                      <option key={item.id} value={item.id}>{formatLogOptionLabel(item, locale, timezone, t)}</option>
                     ))}
                   </optgroup>
                 ) : null,
@@ -144,14 +125,31 @@ export default function ServerLogsToolbar(props: ServerLogsToolbarProps) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <label className="flex items-center gap-1 rounded-2xl border border-pastel-blue/40 bg-white px-2.5 py-1.5 text-xs font-bold text-gray-600 dark:border-dream-border dark:bg-dream-bg dark:text-gray-200">
+            <span>{t('server_logs.tail_lines')}</span>
+            <select
+              value={tailLines}
+              disabled={loadingContent}
+              onChange={(e) => onChangeTailLines(Number(e.target.value))}
+              className="bg-transparent font-black text-gray-800 focus:outline-none dark:text-white"
+            >
+              {SERVER_LOG_TAIL_OPTIONS.map((cnt) => <option key={cnt} value={cnt}>{cnt}</option>)}
+            </select>
+          </label>
           <button type="button" onClick={onCopyLogs} disabled={!hasLines} className="flex items-center gap-1.5 rounded-2xl border border-pastel-blue/50 bg-white px-3.5 py-2 text-xs font-bold text-gray-700 shadow-btn transition-all hover:-translate-y-0.5 hover:bg-pastel-blue/15 disabled:cursor-not-allowed disabled:opacity-50 dark:border-dream-border dark:bg-dream-bg dark:text-gray-200">
             <Copy size={13} />
             <span>{t('server_logs.copy_visible')}</span>
           </button>
-          <button type="button" onClick={onDownloadLog} disabled={!selectedLogId || downloading} className="btn-puffy flex items-center gap-1.5 rounded-2xl px-4 py-2 text-xs font-bold text-gray-700 disabled:cursor-not-allowed disabled:opacity-50">
+          <button type="button" onClick={() => onDownloadLog(true)} disabled={!selectedLogId || downloading} className="btn-puffy flex items-center gap-1.5 rounded-2xl px-4 py-2 text-xs font-bold text-gray-700 disabled:cursor-not-allowed disabled:opacity-50">
             <Download size={13} />
             <span>{downloading ? t('server_logs.downloading') : t('server_logs.download_file')}</span>
           </button>
+          {isSelectedGz && (
+            <button type="button" onClick={() => onDownloadLog(false)} disabled={!selectedLogId || downloading} className="flex items-center gap-1.5 rounded-2xl border border-pastel-pink/50 bg-white px-3 py-2 text-xs font-bold text-gray-700 shadow-btn transition-all hover:-translate-y-0.5 hover:bg-pastel-pink/15 disabled:cursor-not-allowed disabled:opacity-50 dark:border-dream-border dark:bg-dream-bg dark:text-gray-200">
+              <Download size={13} />
+              <span>{t('server_logs.download_raw_gz')}</span>
+            </button>
+          )}
         </div>
       </div>
 

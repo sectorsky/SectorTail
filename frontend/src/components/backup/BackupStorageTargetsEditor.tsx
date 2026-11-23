@@ -4,7 +4,7 @@
  * EN: Editor component managing remote storage destinations and credentials for backup profiles.
  * JA: バックアッププロファイルの保存先ターゲットおよび認証情報を管理するエディタコンポーネント。
  */
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowDown,
   ArrowUp,
@@ -25,8 +25,9 @@ import {
   BackupStorageTarget,
   BackupStorageType,
 } from '@/types'
-import { backupDestApi } from '@/lib/api'
+import { backupApi, backupDestApi } from '@/lib/api'
 import { useI18n } from '@/contexts/I18nContext'
+import ConfirmActionModal from '@/components/ConfirmActionModal'
 import AuthStateBadge, {
   ConnectionResultBadge,
 } from '@/components/backup/destination/AuthStateBadge'
@@ -34,11 +35,11 @@ import {
   ALL_STORAGE_TYPES,
   DestinationForm,
   INPUT,
-  STORAGE_TYPE_LABELS,
   useStorageTypeLabel,
 } from '@/components/backup/destination/DestinationForms'
 import DestinationBrowserModal from '@/components/backup/destination/DestinationBrowserModal'
 import {
+  type OAuthVaultClientInfo,
   SECRET_MASK,
   canBrowseDestination,
   deriveAuthState,
@@ -197,6 +198,40 @@ export default function BackupStorageTargetsEditor({
   const [testingId, setTestingId] = useState<string | null>(null)
   const [oauthingId, setOauthingId] = useState<string | null>(null)
   const [uploadingId, setUploadingId] = useState<string | null>(null)
+  const [vaultClients, setVaultClients] = useState<OAuthVaultClientInfo[]>([])
+  const [oauthPromptOpen, setOauthPromptOpen] = useState(false)
+  const oauthManualResolveRef = useRef<((code: string | null) => void) | null>(null)
+
+  useEffect(() => {
+    return () => {
+      oauthManualResolveRef.current?.(null)
+      oauthManualResolveRef.current = null
+    }
+  }, [])
+
+  const requestManualOAuthCode = () =>
+    new Promise<string | null>((resolve) => {
+      oauthManualResolveRef.current = resolve
+      setOauthPromptOpen(true)
+    })
+
+  useEffect(() => {
+    if (!serverId) return
+    let cancelled = false
+    backupApi
+      .listOAuthClients(serverId)
+      .then((res) => {
+        if (!cancelled) {
+          setVaultClients((res.data?.clients || []) as OAuthVaultClientInfo[])
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setVaultClients([])
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [serverId])
 
   const sorted = useMemo(
     () =>
@@ -209,6 +244,7 @@ export default function BackupStorageTargetsEditor({
             target.auth_state,
             target.remote_path || target.root_path_or_id || '',
             target,
+            vaultClients,
           )
           return {
             ...target,
@@ -217,7 +253,7 @@ export default function BackupStorageTargetsEditor({
           }
         })
         .sort((a, b) => a.priority - b.priority || a.name.localeCompare(b.name)),
-    [value],
+    [value, vaultClients],
   )
 
   const commit = useCallback(
@@ -356,7 +392,9 @@ export default function BackupStorageTargetsEditor({
 
   const startOAuth = async (target: BackupStorageTarget) => {
     const creds = parseCredentials(target)
-    if (!creds.client_id) {
+    const vaultMatch = vaultClients.find((c) => c.provider === target.storage_type)
+    const effectiveClientId = (creds.client_id || vaultMatch?.client_id || '').trim()
+    if (!effectiveClientId) {
       toast.error(t('backup.destination.oauthClientIdRequired'))
       return
     }
@@ -374,7 +412,7 @@ export default function BackupStorageTargetsEditor({
     try {
       const start = await backupDestApi.oauthStart({
         type: target.storage_type,
-        client_id: creds.client_id,
+        client_id: effectiveClientId,
         redirect_uri,
         scope: creds.scope,
       })
@@ -392,9 +430,8 @@ export default function BackupStorageTargetsEditor({
         const result = await waitForOAuthMessage(state, popup)
         code = result.code
         receivedState = result.state
-      } catch (err: any) {
-        const manual =
-          window.prompt(t('backup.destination.oauthManualPrompt')) || ''
+      } catch {
+        const manual = (await requestManualOAuthCode()) || ''
         if (!manual) {
           toast(t('backup.destination.oauthManualCancelled'))
           return
@@ -406,8 +443,12 @@ export default function BackupStorageTargetsEditor({
         type: target.storage_type,
         code,
         state: receivedState,
-        client_id: creds.client_id,
+        client_id: effectiveClientId,
         redirect_uri,
+        ...(creds.client_secret && creds.client_secret !== SECRET_MASK
+          ? { client_secret: creds.client_secret }
+          : {}),
+        ...(profileId ? { profile_id: profileId, target_id: target.id } : {}),
       })
       const payload = token.data as {
         access_token: string
@@ -418,6 +459,7 @@ export default function BackupStorageTargetsEditor({
       const credsPatch: Record<string, any> = {
         access_token: payload.access_token,
         expires_at: payload.expires_at,
+        ...(creds.client_id ? {} : { client_id: effectiveClientId }),
       }
       if (payload.refresh_token) {
         credsPatch.refresh_token = payload.refresh_token
@@ -462,7 +504,9 @@ export default function BackupStorageTargetsEditor({
 
   const refreshOAuth = async (target: BackupStorageTarget) => {
     const creds = parseCredentials(target)
-    if (!creds.refresh_token || !creds.client_id) {
+    const vaultMatch = vaultClients.find((c) => c.provider === target.storage_type)
+    const effectiveClientId = (creds.client_id || vaultMatch?.client_id || '').trim()
+    if (!creds.refresh_token || !effectiveClientId) {
       toast.error(t('backup.destination.oauthRefreshMissing'))
       return
     }
@@ -471,7 +515,11 @@ export default function BackupStorageTargetsEditor({
       const res = await backupDestApi.oauthRefresh({
         type: target.storage_type,
         refresh_token: creds.refresh_token,
-        client_id: creds.client_id,
+        client_id: effectiveClientId,
+        ...(creds.client_secret && creds.client_secret !== SECRET_MASK
+          ? { client_secret: creds.client_secret }
+          : {}),
+        ...(profileId ? { profile_id: profileId, target_id: target.id } : {}),
       })
       const payload = res.data as { access_token: string; refresh_token?: string; expires_at?: number }
       const refreshPatch: Record<string, any> = {
@@ -648,11 +696,18 @@ export default function BackupStorageTargetsEditor({
               remotePath={target.remote_path || target.root_path_or_id || ''}
               rootDisplayPath={target.root_display_path || ''}
               onRemotePathChange={(p) =>
-                applyTargetPatch(target.id, { remote_path: p, root_path_or_id: p })
+                applyTargetPatch(
+                  target.id,
+                  { remote_path: p, root_path_or_id: p },
+                  target.storage_type === 'google_drive' || target.storage_type === 'onedrive'
+                    ? { folder_id: '' }
+                    : undefined,
+                )
               }
               onRootBrowseRequest={() => openFolderPicker(target)}
               authState={target.auth_state as BackupDestinationAuthState}
               authHint={hint}
+              vaultClient={vaultClients.find((c) => c.provider === target.storage_type) ?? null}
               busy={testingId === target.id || oauthingId === target.id}
             />
 
@@ -788,11 +843,17 @@ export default function BackupStorageTargetsEditor({
           onConfirm={(path, displayPath) => {
             // EN: Persist human-readable displayPath alongside backend root path identifier.
             // JA: バックエンド識別子と合わせて表示用ルートパス (root_display_path) を保存する。
-            applyTargetPatch(browserFor.id, {
-              remote_path: path,
-              root_path_or_id: path,
-              root_display_path: displayPath || '',
-            })
+            applyTargetPatch(
+              browserFor.id,
+              {
+                remote_path: path,
+                root_path_or_id: path,
+                root_display_path: displayPath || '',
+              },
+              browserFor.storage_type === 'google_drive' || browserFor.storage_type === 'onedrive'
+                ? { folder_id: '' }
+                : undefined,
+            )
             if (serverId && profileId) {
               void backupDestApi
                 .selectRoot(serverId, profileId, browserFor.id, {
@@ -807,6 +868,33 @@ export default function BackupStorageTargetsEditor({
           }}
         />
       )}
+
+      <ConfirmActionModal
+        open={oauthPromptOpen}
+        title={t('backup.destination.oauthBtn')}
+        description={t('backup.destination.oauthManualPrompt')}
+        confirmLabel={t('common.confirm')}
+        tone="info"
+        zIndexClass="z-[60]"
+        inputConfig={{
+          label: t('backup.destination.oauthManualPrompt'),
+          placeholder: t('backup.destination.oauthManualPlaceholder'),
+          required: true,
+          maxLength: 2048,
+        }}
+        onConfirm={(val) => {
+          setOauthPromptOpen(false)
+          const resolve = oauthManualResolveRef.current
+          oauthManualResolveRef.current = null
+          resolve?.((val || '').trim() || null)
+        }}
+        onCancel={() => {
+          setOauthPromptOpen(false)
+          const resolve = oauthManualResolveRef.current
+          oauthManualResolveRef.current = null
+          resolve?.(null)
+        }}
+      />
     </div>
   )
 }

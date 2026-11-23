@@ -215,14 +215,12 @@ SYSTEM_ROLE_USER = "user"
 # 既存の「一般ユーザー (role == 'user')」相当が最低限持つ permission。
 # 「自分の情報を見られる程度」の閲覧権限のみを想定。
 DEFAULT_USER_ROLE_PERMISSIONS: List[str] = [
-    "user.read",
-    "role.read",
-    # EN: Grant baseline read-only server list/status permissions to standard roles while keeping mutating actions explicit.
-    # JA: 一般ロールの既定としてサーバー一覧・状態の閲覧権限のみを付与し、起動・停止・削除等は明示付与とする (fail-safe)。
+    # EN: Grant baseline read-only server list/status permissions to standard roles while keeping admin-management and mutating actions explicit.
+    # JA: 一般ロールの既定としてサーバー一覧・状態の閲覧権限のみを付与し、ユーザー管理・変更操作・全体スケジューラ等は明示付与とする (fail-safe)。
     "server.read",
     "server.lifecycle.read",
-    # EN: Grant read-only menu visibility keys by default; write/execute actions require explicit assignment.
-    # JA: 一般ロールの既定として各メニューの閲覧権限のみを付与し、変更・実行権限は個別設定に委ねる (fail-safe)。
+    # EN: Grant read-only menu visibility keys by default (excluding menu.scheduler.read); write/execute actions require explicit assignment.
+    # JA: 一般ロールの既定として基本メニュー閲覧権限のみを付与し（menu.scheduler.read を除く）、変更・実行権限は個別設定に委ねる (fail-safe)。
     "menu.dashboard.read",
     "menu.servers.read",
     "menu.metrics.read",
@@ -231,7 +229,6 @@ DEFAULT_USER_ROLE_PERMISSIONS: List[str] = [
     # EN: Exclude deprecated `menu.transfer.read` from default roles.
     # JA: 不要となった `menu.transfer.read` は既定ロールへ付与しない。
     "menu.notifications.read",
-    "menu.scheduler.read",
 ]
 
 
@@ -310,6 +307,54 @@ async def seed_system_roles(db: AsyncSession) -> None:
             db.add(RolePermission(role_id=user_role.id, permission_id=p.id))
         logger.info("Created system role: user (with default permissions)")
 
+    await db.commit()
+
+
+_LEGACY_USER_ROLE_ADMIN_READ_KEYS: Tuple[str, ...] = (
+    "user.read",
+    "role.read",
+    "menu.scheduler.read",
+)
+_USER_ROLE_ADMIN_CLEANUP_SETTING_KEY = "migration_user_role_admin_reads_cleaned"
+
+
+async def cleanup_user_role_legacy_admin_permissions(db: AsyncSession) -> None:
+    """
+    EN: Run a one-time idempotent startup migration stripping legacy admin-read permissions from the built-in user role.
+    JA: 既定 user ロールに残存していた管理系閲覧権限を初回起動時に一度だけ除去し、以後の管理者による明示付与を保持する。
+    """
+    from models import AppSetting
+
+    marker = (
+        await db.execute(select(AppSetting).where(AppSetting.key == _USER_ROLE_ADMIN_CLEANUP_SETTING_KEY))
+    ).scalar_one_or_none()
+    if marker is not None and marker.value == "true":
+        return
+
+    user_role = await _get_role_by_name(db, SYSTEM_ROLE_USER)
+    if user_role is not None and bool(getattr(user_role, "is_system_role", False)):
+        perm_ids = (
+            (await db.execute(select(Permission.id).where(Permission.key.in_(_LEGACY_USER_ROLE_ADMIN_READ_KEYS))))
+            .scalars()
+            .all()
+        )
+        if perm_ids:
+            res = await db.execute(
+                delete(RolePermission).where(
+                    RolePermission.role_id == user_role.id,
+                    RolePermission.permission_id.in_(perm_ids),
+                )
+            )
+            if res.rowcount:
+                logger.info(
+                    "Migrated built-in user role: removed %d legacy admin/menu read permission(s)",
+                    res.rowcount,
+                )
+
+    if marker is None:
+        db.add(AppSetting(key=_USER_ROLE_ADMIN_CLEANUP_SETTING_KEY, value="true"))
+    else:
+        marker.value = "true"
     await db.commit()
 
 

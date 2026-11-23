@@ -14,6 +14,7 @@ interface Props {
   onAdd: (key: string, value: string) => void
   onDelete: (key: string) => void
   inputCls: string
+  disabled?: boolean
 }
 
 export default function ServerPropertiesCustomKeysTab({
@@ -21,12 +22,14 @@ export default function ServerPropertiesCustomKeysTab({
   onAdd,
   onDelete,
   inputCls,
+  disabled = false,
 }: Props) {
   const { t } = useI18n()
   const [newKey, setNewKey] = useState('')
   const [newVal, setNewVal] = useState('')
 
   const handleAdd = () => {
+    if (disabled) return
     const k = newKey.trim()
     if (!k) return
     onAdd(k, newVal)
@@ -42,19 +45,22 @@ export default function ServerPropertiesCustomKeysTab({
           placeholder={t('server_properties.custom_key_name')}
           value={newKey}
           onChange={(e) => setNewKey(e.target.value)}
-          className={`sm:col-span-2 ${inputCls}`}
+          disabled={disabled}
+          className={`sm:col-span-2 disabled:opacity-50 ${inputCls}`}
         />
         <input
           type="text"
           placeholder={t('server_properties.custom_key_val')}
           value={newVal}
           onChange={(e) => setNewVal(e.target.value)}
-          className={`sm:col-span-2 ${inputCls}`}
+          disabled={disabled}
+          className={`sm:col-span-2 disabled:opacity-50 ${inputCls}`}
         />
         <button
           type="button"
           onClick={handleAdd}
-          className="btn-puffy px-3 py-2 text-xs font-bold text-gray-700 dark:text-white flex items-center justify-center gap-1"
+          disabled={disabled}
+          className="btn-puffy px-3 py-2 text-xs font-bold text-gray-700 dark:text-white flex items-center justify-center gap-1 disabled:opacity-40"
         >
           <Plus size={14} />
           {t('server_properties.add_custom_key')}
@@ -75,7 +81,8 @@ export default function ServerPropertiesCustomKeysTab({
               <button
                 type="button"
                 onClick={() => onDelete(k)}
-                className="p-1.5 text-pastel-pink hover:bg-pastel-pink/10 rounded-lg transition"
+                disabled={disabled}
+                className="p-1.5 text-pastel-pink hover:bg-pastel-pink/10 rounded-lg transition disabled:opacity-40"
                 title={t('server_properties.delete_custom_key')}
               >
                 <Trash2 size={15} />

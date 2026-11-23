@@ -1,16 +1,16 @@
 'use client'
 
 /**
- * EN: Root application gate monitoring backend startup readiness and server connectivity failures.
- * JA: バックエンドの起動時ヘルスチェック状態と通信不能エラー (502 等) を監視し待機/オフライン画面を切り替えるゲート。
+ * EN: Root application gate monitoring backend startup readiness and connectivity failures with backoff polling.
+ * JA: バックエンドの起動待機および通信エラーをバックオフポーリングで監視し待機画面を切り替えるゲート。
  */
-
 import { ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { usePathname } from 'next/navigation'
 import SystemStatusScreen, { type SystemStatusMode } from '@/components/SystemStatusScreen'
 import { checkSystemHealth, getIsSystemRestarting } from '@/lib/api'
 
-const POLL_INTERVAL_MS = 2500
+const MIN_POLL_MS = 2500
+const MAX_POLL_MS = 10000
 const LAST_PATH_STORAGE_KEY = 'sectortail-last-path'
 
 interface GateState {
@@ -28,8 +28,8 @@ const READY_STATE: GateState = {
 }
 
 /**
- * EN: Wrap application routes to present dedicated Yumekawa status screens during startup or outages.
- * JA: 起動準備中およびサーバー停止/502 エラー時に専用画面を表示し、復帰検知で自動遷移するクライアントゲート。
+ * EN: Wrap routes to present pastel status screens during startup or outages with adaptive backoff recovery.
+ * JA: 起動準備中や接続不能時に待機画面を描画し、段階的バックオフで負荷を抑えつつ自動復旧検知を行う。
  */
 export default function StartupHealthGate({ children }: { children: ReactNode }) {
   const pathname = usePathname()
@@ -41,21 +41,19 @@ export default function StartupHealthGate({ children }: { children: ReactNode })
   const gateModeRef = useRef<GateState['mode']>('ready')
   const probeInFlightRef = useRef(false)
   const waitStartedAtRef = useRef<number | null>(null)
+  const nextDelayMsRef = useRef<number>(MIN_POLL_MS)
 
   useEffect(() => {
     gateModeRef.current = gate.mode
   }, [gate.mode])
 
-  // EN: Persist the last active application path so the offline fallback route can return accurately.
-  // JA: オフラインページからの復旧時に元の画面へ戻れるよう直近アクセスパスを sessionStorage へ保存する。
   useEffect(() => {
     if (typeof window === 'undefined' || !pathname || isOfflineRoute) return
     try {
       const fullPath = `${pathname}${window.location.search || ''}`
       sessionStorage.setItem(LAST_PATH_STORAGE_KEY, fullPath)
     } catch {
-      // EN: Ignore storage restrictions in private browsing environments.
-      // JA: プライベートブラウザ等でストレージ利用が制限されている場合は無視する。
+      // EN: Ignore storage restrictions cleanly. JA: ストレージ利用制限時は無視。
     }
   }, [pathname, isOfflineRoute])
 
@@ -66,12 +64,12 @@ export default function StartupHealthGate({ children }: { children: ReactNode })
     try {
       const data = await checkSystemHealth()
       const validPayload = data && typeof data === 'object' && typeof data.status === 'string'
-      if (!validPayload) {
-        throw new Error('INVALID_HEALTH_PAYLOAD')
-      }
+      if (!validPayload) throw new Error('INVALID_HEALTH_PAYLOAD')
+
       if (data.status === 'ok' && data.ready !== false) {
         const wasWaiting = gateModeRef.current !== 'ready'
         waitStartedAtRef.current = null
+        nextDelayMsRef.current = MIN_POLL_MS
         setElapsedSec(0)
         setGate(READY_STATE)
         if (wasWaiting && typeof window !== 'undefined') {
@@ -79,10 +77,8 @@ export default function StartupHealthGate({ children }: { children: ReactNode })
         }
         return
       }
-      if (waitStartedAtRef.current === null) {
-        waitStartedAtRef.current = Date.now()
-      }
-      setGate((prev) => ({
+      if (waitStartedAtRef.current === null) waitStartedAtRef.current = Date.now()
+      setGate(prev => ({
         mode: 'starting',
         phase: String(data.phase || 'starting'),
         diagnostic: `status=${data.status}`,
@@ -90,14 +86,12 @@ export default function StartupHealthGate({ children }: { children: ReactNode })
       }))
     } catch (err: any) {
       if (getIsSystemRestarting()) return
-      if (waitStartedAtRef.current === null) {
-        waitStartedAtRef.current = Date.now()
-      }
+      if (waitStartedAtRef.current === null) waitStartedAtRef.current = Date.now()
       const status = err?.response?.status
       const code = status
         ? `HTTP ${status}`
         : String(err?.code || (fromUnreachableEvent ? 'GATEWAY_ERROR' : 'ERR_NETWORK'))
-      setGate((prev) => ({
+      setGate(prev => ({
         mode: 'offline',
         phase: 'offline',
         diagnostic: code,
@@ -109,8 +103,6 @@ export default function StartupHealthGate({ children }: { children: ReactNode })
     }
   }, [isOfflineRoute])
 
-  // EN: Verify backend readiness on initial mount and subscribe to live API/browser outage signals.
-  // JA: 初回マウント時のヘルス確認と、API 通信エラー・ブラウザ offline/online イベント購読を登録する。
   useEffect(() => {
     if (isOfflineRoute) return
     void runHealthProbe(false)
@@ -118,10 +110,9 @@ export default function StartupHealthGate({ children }: { children: ReactNode })
     const onUnreachable = (ev: Event) => {
       if (getIsSystemRestarting()) return
       const detailCode = String((ev as CustomEvent)?.detail?.code || 'HTTP 502')
-      if (waitStartedAtRef.current === null) {
-        waitStartedAtRef.current = Date.now()
-      }
-      setGate((prev) => ({
+      if (waitStartedAtRef.current === null) waitStartedAtRef.current = Date.now()
+      nextDelayMsRef.current = MIN_POLL_MS
+      setGate(prev => ({
         mode: prev.mode === 'starting' ? 'starting' : 'offline',
         phase: prev.mode === 'starting' ? prev.phase : 'offline',
         diagnostic: detailCode,
@@ -131,10 +122,9 @@ export default function StartupHealthGate({ children }: { children: ReactNode })
     }
     const onBrowserOffline = () => {
       if (getIsSystemRestarting()) return
-      if (waitStartedAtRef.current === null) {
-        waitStartedAtRef.current = Date.now()
-      }
-      setGate((prev) => ({
+      if (waitStartedAtRef.current === null) waitStartedAtRef.current = Date.now()
+      nextDelayMsRef.current = MIN_POLL_MS
+      setGate(prev => ({
         mode: 'offline',
         phase: 'offline',
         diagnostic: 'NETWORK_OFFLINE',
@@ -142,6 +132,7 @@ export default function StartupHealthGate({ children }: { children: ReactNode })
       }))
     }
     const onBrowserOnline = () => {
+      nextDelayMsRef.current = MIN_POLL_MS
       void runHealthProbe(false)
     }
 
@@ -155,20 +146,32 @@ export default function StartupHealthGate({ children }: { children: ReactNode })
     }
   }, [isOfflineRoute, runHealthProbe])
 
-  // EN: Poll health endpoint automatically while startup or offline gate screen is visible.
-  // JA: 起動待機中またはオフライン画面の表示中は一定間隔で自動的にヘルスチェックを実行する。
   useEffect(() => {
     if (isOfflineRoute || gate.mode === 'ready') return
-    const pollTimer = setInterval(() => {
-      void runHealthProbe(false)
-    }, POLL_INTERVAL_MS)
+    let active = true
+    let pollTimer: ReturnType<typeof setTimeout> | null = null
+    nextDelayMsRef.current = MIN_POLL_MS
+
+    const scheduleNext = () => {
+      if (!active) return
+      const waitMs = nextDelayMsRef.current
+      nextDelayMsRef.current = Math.min(MAX_POLL_MS, waitMs * 2)
+      pollTimer = setTimeout(async () => {
+        await runHealthProbe(false)
+        scheduleNext()
+      }, waitMs)
+    }
+    scheduleNext()
+
     const elapsedTimer = setInterval(() => {
       if (waitStartedAtRef.current !== null) {
         setElapsedSec(Math.max(0, Math.floor((Date.now() - waitStartedAtRef.current) / 1000)))
       }
     }, 1000)
+
     return () => {
-      clearInterval(pollTimer)
+      active = false
+      if (pollTimer) clearTimeout(pollTimer)
       clearInterval(elapsedTimer)
     }
   }, [isOfflineRoute, gate.mode, runHealthProbe])
@@ -185,7 +188,10 @@ export default function StartupHealthGate({ children }: { children: ReactNode })
       retryCount={gate.retryCount}
       elapsedSec={elapsedSec}
       checking={checking}
-      onRetryNow={() => void runHealthProbe(false)}
+      onRetryNow={() => {
+        nextDelayMsRef.current = MIN_POLL_MS
+        void runHealthProbe(false)
+      }}
     />
   )
 }

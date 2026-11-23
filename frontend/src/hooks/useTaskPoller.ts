@@ -1,0 +1,76 @@
+'use client'
+
+/**
+ * EN: Periodic polling hook and type contract for tracking active background tasks.
+ * JA: 実行中バックグラウンドタスクの進捗・件数を定期ポーリング取得するカスタムフック。
+ */
+
+import { useCallback, useEffect, useRef, useState } from 'react'
+
+import api, { isBackgroundNetworkError, isDocumentHidden } from '@/lib/api'
+
+export interface BgTask {
+  id: string
+  label: string
+  type: string
+  progress: number
+  status: 'running' | 'done' | 'error'
+  detail?: string
+  server_id?: string
+  created_at: string
+}
+
+/**
+ * EN: Poll GET /tasks/ every 2s while tab is visible and react to task-started events.
+ * JA: タブ可視時に 2 秒間隔で GET /tasks/ をポーリングし、task-started イベントにも即時追従する。
+ */
+export function useTaskPoller() {
+  const [tasks, setTasks] = useState<BgTask[]>([])
+  const inFlightRef = useRef(false)
+
+  const poll = useCallback(async () => {
+    if (isDocumentHidden() || inFlightRef.current) return
+    inFlightRef.current = true
+    try {
+      const res = await api.get('/tasks/')
+      setTasks(res.data.tasks ?? [])
+    } catch (err) {
+      if (!isBackgroundNetworkError(err)) {
+        // EN: Preserve previous task snapshot on transient polling failures.
+        // JA: 一時的なポーリング失敗時は直近のタスク一覧を保持する。
+      }
+    } finally {
+      inFlightRef.current = false
+    }
+  }, [])
+
+  useEffect(() => {
+    void poll()
+    let timer = setInterval(poll, 2000)
+
+    const handleVisibilityChange = () => {
+      if (!isDocumentHidden()) {
+        clearInterval(timer)
+        void poll()
+        timer = setInterval(poll, 2000)
+      }
+    }
+
+    const handleTaskStarted = () => {
+      void poll()
+      setTimeout(() => { void poll() }, 500)
+      setTimeout(() => { void poll() }, 1500)
+    }
+
+    window.addEventListener('task-started', handleTaskStarted)
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+
+    return () => {
+      clearInterval(timer)
+      window.removeEventListener('task-started', handleTaskStarted)
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+    }
+  }, [poll])
+
+  return { tasks, runningCount: tasks.filter((t) => t.status === 'running').length }
+}

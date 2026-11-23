@@ -1,43 +1,45 @@
 'use client'
 
 /**
- * EN: Administrator security page (/admin/security) combining personal MFA, personal sessions, and global session management.
- * JA: 管理者向けセキュリティ設定ページ (/admin/security)。MFA・自己セッション・全ユーザーセッション管理を提供する。
+ * EN: Global security administration console (/admin/security) managing MFA compliance and active user sessions.
+ * JA: 管理者専用セキュリティ設定画面 (/admin/security)。全ユーザーの MFA 適合状況およびセッション管理を提供する。
  */
-
-import { ShieldCheck } from 'lucide-react'
-
+import Link from 'next/link'
+import { ArrowRight, KeyRound } from 'lucide-react'
 import AppLayout from '@/components/layout/AppLayout'
+import AdminMfaPolicyCard from '@/components/security/AdminMfaPolicyCard'
 import AdminSessionsCard from '@/components/security/AdminSessionsCard'
-import MfaSetupCard from '@/components/security/MfaSetupCard'
-import PersonalSessionsCard from '@/components/security/PersonalSessionsCard'
-import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
 
-export default function SecurityPage() {
+/**
+ * EN: Renders global admin-only MFA policy overview, cross-user session controls, and link to personal security.
+ * JA: 個人アカウントセキュリティへの誘導バナー、全体 MFA 運用カード、および全体セッション管理カードを描画。
+ */
+export default function AdminSecurityPage() {
   const { t } = useI18n()
-  const { user } = useAuth()
 
   return (
-    <AppLayout requiredPermission="user.read" title={t('security.title')}>
-      <div className="mx-auto max-w-3xl space-y-5">
-        <div className="flex items-center gap-3">
-          <ShieldCheck size={20} className="text-pastel-pink" />
-          <div>
-            <h2 className="text-xl font-black text-gray-800 dark:text-white">{t('security.title')}</h2>
-            <p className="text-xs text-gray-400">{t('security.desc')}</p>
+    <AppLayout title={t('security.admin_title')} adminOnly>
+      <div className="space-y-6">
+        <div className="card-puffy p-4 flex flex-wrap items-center justify-between gap-3 bg-gradient-to-r from-pastel-blue/15 to-pastel-pink/15 dark:from-dream-surface dark:to-dream-surface">
+          <div className="flex items-start gap-2.5">
+            <KeyRound size={18} className="text-blue-500 dark:text-dream-neon-blue mt-0.5 flex-shrink-0" />
+            <div className="text-xs space-y-0.5">
+              <p className="font-black text-gray-800 dark:text-white">{t('security.personal_banner_title')}</p>
+              <p className="font-semibold text-gray-500 dark:text-gray-300">{t('security.personal_banner_desc')}</p>
+            </div>
           </div>
+          <Link
+            href="/security"
+            className="btn-puffy px-3.5 py-2 text-xs font-black text-gray-700 inline-flex items-center gap-1.5 whitespace-nowrap"
+          >
+            <span>{t('security.personal_link_btn')}</span>
+            <ArrowRight size={13} />
+          </Link>
         </div>
 
-        {/* EN: MFA and recovery codes configuration card. / JA: MFA・リカバリーコード設定カード。 */}
-        <MfaSetupCard />
-
-        {/* EN: Personal active sessions card. / JA: 自分のアクティブセッション管理カード。 */}
-        <PersonalSessionsCard />
-
-        {/* EN: Administrator card for viewing and revoking active sessions across all users.
-            JA: 全ユーザーのアクティブセッションを確認・失効できる管理者向け専用カード。 */}
-        {user?.role === 'admin' && <AdminSessionsCard />}
+        <AdminMfaPolicyCard />
+        <AdminSessionsCard />
       </div>
     </AppLayout>
   )

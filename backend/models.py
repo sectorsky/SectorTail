@@ -417,6 +417,37 @@ class SchedulerConfirmation(Base):
     server = relationship("MinecraftServer")
 
 
+class SchedulerExecutionLog(Base):
+    """
+    EN: Persistent execution history log recording outcomes, timings, and task results for scheduler runs.
+    JA: スケジューラの実行結果、所要時間、およびタスク詳細を永続保存する実行履歴ログ。
+    """
+
+    __tablename__ = "scheduler_execution_logs"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    profile_id: Mapped[str | None] = mapped_column(
+        String,
+        ForeignKey("scheduler_profiles.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    server_id: Mapped[str | None] = mapped_column(
+        String,
+        ForeignKey("minecraft_servers.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    profile_name: Mapped[str] = mapped_column(String(128), default="", server_default="")
+    trigger_type: Mapped[str] = mapped_column(String(32), default="cron", server_default="cron")
+    run_mode: Mapped[str] = mapped_column(String(32), default="normal", server_default="normal")
+    status: Mapped[str] = mapped_column(String(32), default="success", server_default="success", index=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    duration_ms: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    summary: Mapped[str] = mapped_column(Text, default="", server_default="")
+    task_results_json: Mapped[str] = mapped_column(Text, default="[]", server_default="[]")
+
+
 class Notification(Base):
     """
     EN: Persistent notification record displayed in user notification center.
@@ -436,6 +467,28 @@ class Notification(Base):
     progress: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class NotificationRead(Base):
+    """
+    EN: Per-user read receipt record tracking which notifications a user has acknowledged.
+    JA: ユーザーごとの通知既読状態を記録する既読管理レコード。
+    """
+
+    __tablename__ = "notification_reads"
+    __table_args__ = (UniqueConstraint("notification_id", "user_id", name="uq_notification_reads_notif_user"),)
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    notification_id: Mapped[str] = mapped_column(
+        String,
+        ForeignKey("notifications.id", ondelete="CASCADE"),
+        index=True,
+    )
+    user_id: Mapped[str] = mapped_column(
+        String,
+        ForeignKey("users.id", ondelete="CASCADE"),
+        index=True,
+    )
+    read_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 class ScheduledTask(Base):
@@ -782,6 +835,8 @@ class DelegationRule(Base):
     allowed_role_ids: Mapped[str] = mapped_column(Text, default="[]", server_default="[]")
     allowed_permission_keys: Mapped[str] = mapped_column(Text, default="[]", server_default="[]")
     allowed_server_ids: Mapped[str] = mapped_column(Text, default="*", server_default="*")
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
@@ -866,6 +921,7 @@ class AlertRule(Base):
     schedule_config: Mapped[str] = mapped_column(Text, default="{}", server_default="{}")
     action_config: Mapped[str] = mapped_column(Text, default='{"action":"none"}', server_default='{"action":"none"}')
     is_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
+    silenced_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_by: Mapped[str] = mapped_column(String(64), default="", server_default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)

@@ -13,7 +13,6 @@ import { useI18n } from '@/contexts/I18nContext'
 interface Props {
   isOpen: boolean
   dimensionName: string
-  dimensionId: string
   onClose: () => void
   onConfirm: () => void
   loading: boolean
@@ -22,7 +21,6 @@ interface Props {
 export default function DimensionResetConfirmModal({
   isOpen,
   dimensionName,
-  dimensionId,
   onClose,
   onConfirm,
   loading,

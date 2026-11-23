@@ -186,6 +186,7 @@ async def _notify(
     value: Any,
     fired_at: datetime,
     resolved_at: Optional[datetime] = None,
+    incident_id: Optional[str] = None,
 ) -> Dict[str, str]:
     """
     EN: Deliver notifications to designated channels without blocking evaluation loop on failure.
@@ -195,7 +196,7 @@ async def _notify(
     from services.alert_engine import METRIC_DEFS
 
     unit = rule.unit or str(METRIC_DEFS.get(rule.metric, {}).get("unit", ""))
-    link = f"/analytics?server={server_id}" if server_id else "/analytics"
+    link = f"/alerts/incidents/{incident_id}" if incident_id else (f"/analytics?server={server_id}" if server_id else "/analytics")
     try:
         return await alert_notify.deliver(
             parse_rule_channels(rule),
@@ -211,6 +212,7 @@ async def _notify(
             fired_at=_iso(fired_at),
             resolved_at=_iso(resolved_at),
             link=link,
+            incident_id=incident_id,
         )
     except Exception as exc:  # noqa: BLE001
         logger.warning("alert notify failed (rule=%s): %s", rule.id, type(exc).__name__)
@@ -248,18 +250,19 @@ async def _run_auto_action(db, rule: Any, incident: Any, server_name: str) -> No
         proc = MinecraftManager.get(incident.server_id) if incident.server_id else None
         if proc is not None and getattr(proc, "status", "") == "running":
             try:
-                from services.alert_notify import _fmt, _load_templates
+                from services.alert_notify import _fmt, _load_templates_with_lang, localize_alert_fields
 
-                templates = await _load_templates()
+                templates, lang = await _load_templates_with_lang()
+                loc = localize_alert_fields(lang, rule.severity, rule.metric, rule.operator)
                 msg = _fmt(
                     templates.get("action_warning", ""),
                     {
-                        "severity": rule.severity.upper(),
+                        "severity": loc["severity"],
                         "server": server_name,
-                        "metric": rule.metric,
+                        "metric": loc["metric"],
                         "value": incident.fire_value,
                         "unit": rule.unit or "",
-                        "operator": rule.operator,
+                        "operator": loc["operator"],
                         "threshold": rule.threshold,
                         "fired_at": _iso(incident.fired_at),
                         "resolved_at": "",
@@ -283,17 +286,31 @@ async def _run_auto_action(db, rule: Any, incident: Any, server_name: str) -> No
         return
     # 提案型: 通知センターへ提案を記録する (実行は承認フロー経由)。
     try:
+        from urllib.parse import quote
+
         from database import AsyncSessionLocal
 
+        from services.alert_notify import _resolve_lang, localize_alert_fields
         from services.notification_service import NotificationService
+
+        lang = await _resolve_lang()
+        loc_metric = localize_alert_fields(lang, rule.severity, rule.metric, rule.operator)["metric"]
 
         async with AsyncSessionLocal() as session:
             notif = await NotificationService.create(
                 session,
                 type="alert",
                 title=f"i18n:alerts.{action}.title",
-                message=f"i18n:alerts.{action}.message?server={server_name}&metric={rule.metric}",
-                detail=json.dumps({"incident_id": incident.id, "proposal_action": action}, ensure_ascii=False),
+                message=f"i18n:alerts.{action}.message?server={quote(str(server_name), safe='')}&metric={quote(str(loc_metric), safe='')}",
+                detail=json.dumps(
+                    {
+                        "incident_id": incident.id,
+                        "proposal_action": action,
+                        "severity": rule.severity,
+                        "kind": "alert_proposal",
+                    },
+                    ensure_ascii=False,
+                ),
                 server_id=incident.server_id,
             )
             await NotificationService.update(session, notif.id, status="success", progress=100)
@@ -428,18 +445,33 @@ async def _evaluate_pair(db, rule: Any, server_id: str, server_name: str, interv
         if recovered and eval_status == alert_engine.EVAL_OK:
             # EN: Resolve incident when hysteresis recovery condition is satisfied.
             # JA: ヒステリシス復旧条件を満たした場合にインシデントを解決済みに遷移させる。
+            prev_status = open_incident.status
+            inc_id = open_incident.id
+            inc_fired_at = open_incident.fired_at
             open_incident.status = "resolved"
             open_incident.resolved_at = now
             open_incident.resolved_by = "system"
             open_incident.resolve_value = current_value
             await _add_entry(
                 db,
-                open_incident.id,
+                inc_id,
                 "status",
-                detail={"from": open_incident.status, "to": "resolved", "value": current_value},
+                detail={"from": prev_status, "to": "resolved", "value": current_value},
             )
-            results = await _notify(rule, server_name, server_id, "resolve", current_value, open_incident.fired_at, now)
-            await _add_entry(db, open_incident.id, "notify", detail={"kind": "resolve", "results": results})
+            # EN: Commit before notification delivery so SQLite write locks are released before secondary sessions write.
+            # JA: 別セッションで Web 通知を書き込む際に SQLite 書込ロック競合が起きないよう通知送信前にコミットする。
+            await db.commit()
+            results = await _notify(
+                rule,
+                server_name,
+                server_id,
+                "resolve",
+                current_value,
+                inc_fired_at,
+                now,
+                incident_id=inc_id,
+            )
+            await _add_entry(db, inc_id, "notify", detail={"kind": "resolve", "results": results})
         elif breaching:
             # 再通知 (通知嵐防止: 再通知間隔 + 最大通知数)。
             last = _utc(open_incident.last_notified_at)
@@ -451,12 +483,25 @@ async def _evaluate_pair(db, rule: Any, server_id: str, server_name: str, interv
                 and (now - last).total_seconds() >= renotify
                 and (max_notify == 0 or open_incident.notify_count < max_notify)
             ):
-                results = await _notify(rule, server_name, server_id, "fire", current_value, open_incident.fired_at)
+                inc_id = open_incident.id
+                inc_fired_at = open_incident.fired_at
                 open_incident.notify_count += 1
                 open_incident.last_notified_at = now
+                # EN: Release write lock before outbound and Web notification sessions execute.
+                # JA: 通知配送の別セッション書込によるロック競合を防ぐため先にトランザクションを確定する。
+                await db.commit()
+                results = await _notify(
+                    rule,
+                    server_name,
+                    server_id,
+                    "fire",
+                    current_value,
+                    inc_fired_at,
+                    incident_id=inc_id,
+                )
                 await _add_entry(
                     db,
-                    open_incident.id,
+                    inc_id,
                     "notify",
                     detail={"kind": "renotify", "results": results, "count": open_incident.notify_count},
                 )
@@ -518,9 +563,131 @@ async def _evaluate_pair(db, rule: Any, server_id: str, server_name: str, interv
         else:
             entry_body = f"平常時からの急変 ({eval_payload['deviation_str']}) を検出"
     await _add_entry(db, incident.id, "status", body=entry_body, detail=status_detail)
-    results = await _notify(rule, server_name, server_id, "fire", current_value, now)
-    await _add_entry(db, incident.id, "notify", detail={"kind": "fire", "results": results})
+    inc_id = incident.id
+    # EN: Release write lock before secondary notification/action sessions write records.
+    # JA: Web 通知および自動対応提案の別セッション書込とロック競合しないよう通知前にコミットする。
+    await db.commit()
+    results = await _notify(rule, server_name, server_id, "fire", current_value, now, incident_id=inc_id)
+    await _add_entry(db, inc_id, "notify", detail={"kind": "fire", "results": results})
+    await db.commit()
     await _run_auto_action(db, rule, incident, server_name)
+
+
+async def evaluate_rule_for_server(
+    db,
+    rule: Any,
+    server_id: str,
+    server_name: str,
+    interval: int,
+    now: datetime,
+) -> Dict[str, Any]:
+    """
+    EN: Execute side-effect-free evaluation of a rule against a server returning diagnostic details.
+    JA: DB 書込・通知送信・内部状態変更を一切行わずにルールを単一サーバーに対してドライラン評価する。
+    """
+    from services import alert_engine
+
+    duration = max(0, int(getattr(rule, "duration_seconds", 0) or 0))
+    lookback = max(duration + 10 * max(1, interval), MIN_LOOKBACK_SECONDS)
+    since = now - timedelta(seconds=lookback)
+    samples = await _fetch_window_samples(db, server_id, since)
+    metric = getattr(rule, "metric", "")
+    operator = getattr(rule, "operator", "gt")
+    threshold = float(getattr(rule, "threshold", 0.0) or 0.0)
+    recover_threshold = getattr(rule, "recover_threshold", None)
+
+    if not schedule_allows(rule, now):
+        return {
+            "server_id": server_id,
+            "server_name": server_name,
+            "eval_status": "skipped_schedule",
+            "would_fire": False,
+            "current_value": None,
+            "threshold": threshold,
+            "operator": operator,
+            "sample_count": len(samples),
+            "reason": "outside_schedule",
+            "detail": {},
+        }
+
+    if metric in DERIVED_METRICS:
+        value = _compute_derived_value(samples, metric)
+        if value is None:
+            return {
+                "server_id": server_id,
+                "server_name": server_name,
+                "eval_status": alert_engine.EVAL_NO_DATA,
+                "would_fire": False,
+                "current_value": None,
+                "threshold": threshold,
+                "operator": operator,
+                "sample_count": len(samples),
+                "reason": "no_samples",
+                "detail": {},
+            }
+        would_fire = alert_engine.compare(value, operator, threshold)
+        return {
+            "server_id": server_id,
+            "server_name": server_name,
+            "eval_status": alert_engine.EVAL_OK,
+            "would_fire": bool(would_fire),
+            "current_value": value,
+            "threshold": threshold,
+            "operator": operator,
+            "sample_count": len(samples),
+            "reason": "derived_breach" if would_fire else "ok",
+            "detail": {"derived": True},
+        }
+
+    baseline_stats = None
+    if operator in ("anomaly_zscore", "anomaly_spike"):
+        from models import MetricRollup
+        from sqlalchemy import select
+
+        from services import metrics_anomaly
+
+        cutoff_30d = now - timedelta(days=30)
+        roll_stmt = (
+            select(MetricRollup)
+            .where(MetricRollup.server_id == server_id)
+            .where(MetricRollup.bucket_start >= cutoff_30d)
+            .where(MetricRollup.granularity.in_(("1h", "1d")))
+            .order_by(MetricRollup.bucket_start.desc())
+            .limit(720)
+        )
+        rollups = list((await db.execute(roll_stmt)).scalars().all())
+        if rollups:
+            baseline_stats = metrics_anomaly.calculate_pooled_stats_from_rollups(rollups, metric)
+
+    res = alert_engine.evaluate_samples(
+        samples,
+        metric=metric,
+        operator=operator,
+        threshold=threshold,
+        duration_seconds=duration,
+        nominal_interval_seconds=max(1, interval),
+        recover_threshold=recover_threshold,
+        recover_operator=None,
+        baseline_stats=baseline_stats,
+    )
+    return {
+        "server_id": server_id,
+        "server_name": server_name,
+        "eval_status": res["eval_status"],
+        "would_fire": bool(res["breach"]),
+        "current_value": res["current_value"],
+        "threshold": threshold,
+        "operator": operator,
+        "sample_count": res.get("sample_count", 0),
+        "reason": res.get("reason", ""),
+        "detail": {
+            "missing_count": res.get("missing_count", 0),
+            "breach_elapsed": res.get("breach_elapsed", 0),
+            "z_score": res.get("z_score"),
+            "deviation_str": res.get("deviation_str", ""),
+            "anomaly_type": res.get("anomaly_type", ""),
+        },
+    }
 
 
 async def _watch_server_events(db, now: datetime) -> None:
@@ -599,6 +766,9 @@ async def run_evaluation_cycle() -> None:
         server_map = {s.id: s for s in servers}
 
         for rule in rules:
+            silenced = _utc(getattr(rule, "silenced_until", None))
+            if silenced is not None and silenced > now:
+                continue
             if not schedule_allows(rule, now):
                 continue
             targets = [rule.server_id] if rule.server_id else list(server_map.keys())

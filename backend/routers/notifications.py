@@ -9,17 +9,40 @@ from typing import Annotated, List, Optional
 
 from core.dependencies import DbSession
 from core.security import require_permission
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
-from models import Notification, User
+from models import Notification, NotificationRead, User
 from schemas import NotificationOut
+from services import permission_service as perms
 
 # EN: Resolve localized strings for CSV headers from data/lang/*.json dictionaries.
 # JA: data/lang/*.json 辞書からCSVヘッダーのローカライズ文言を解決する。
-from services.i18n_helper import translate
-from sqlalchemy import desc, or_, select
+from services.i18n_helper import resolve_i18n_text, translate
+from sqlalchemy import and_, desc, or_, select
 
 router = APIRouter()
+
+
+async def _visible_notifications_stmt(db: DbSession, current_user: User):
+    """
+    EN: Build a Notification query scoped to servers accessible to the current user.
+    JA: 現在ユーザーがアクセス可能なサーバーおよび非管理者向けグローバル通知に限定した Notification クエリを組み立てる。
+    """
+    stmt = select(Notification).where(Notification.type != "security")
+    if getattr(current_user, "role", "user") == "admin":
+        return stmt
+    allowed = await perms.allowed_server_ids(db, current_user)
+    if allowed is None:
+        return stmt
+    global_cond = and_(
+        Notification.server_id.is_(None),
+        Notification.type != "system_update",
+        or_(Notification.user_id.is_(None), Notification.user_id == current_user.id),
+    )
+    allowed_list = sorted(allowed)
+    if allowed_list:
+        return stmt.where(or_(Notification.server_id.in_(allowed_list), global_cond))
+    return stmt.where(global_cond)
 
 
 # EN: Route both trailing and non-trailing slash patterns to avoid FastAPI 307 redirects.
@@ -40,10 +63,10 @@ async def list_notifications(
     current_user: Annotated[User, Depends(require_permission("menu.notifications.read"))],  # noqa: F821
 ):
     """
-    EN: Return paginated notifications excluding security events, with running import progress items.
-    JA: セキュリティイベントを除外し、実行中インポート進捗項目を含めたページ分割通知一覧を返す。
+    EN: Return paginated notifications excluding security events, scoped to allowed servers with read receipts.
+    JA: セキュリティイベント除外・サーバー権限スコープ適用済みのページ分割通知一覧を既読状態付きで返す。
     """
-    stmt = select(Notification)
+    stmt = await _visible_notifications_stmt(db, current_user)
     if type:
         stmt = stmt.where(Notification.type == type)
     if status:
@@ -52,13 +75,25 @@ async def list_notifications(
         stmt = stmt.where(Notification.server_id == server_id)
     if keyword:
         stmt = stmt.where(or_(Notification.title.ilike(f"%{keyword}%"), Notification.message.ilike(f"%{keyword}%")))
-    # EN: Security notifications (authentication/authorization) are restricted to audit logs.
-    # JA: セキュリティ関連通知（認証・認可）は監査ログに集約し、通知センター一覧からは除外する。
-    stmt = stmt.where(Notification.type != "security")
 
     stmt = stmt.order_by(desc(Notification.created_at)).limit(limit).offset(offset)
     result = await db.execute(stmt)
     notifs = list(result.scalars().all())
+
+    read_ids: set[str] = set()
+    notif_ids = [n.id for n in notifs]
+    if notif_ids:
+        read_res = await db.execute(
+            select(NotificationRead.notification_id).where(
+                NotificationRead.user_id == current_user.id,
+                NotificationRead.notification_id.in_(notif_ids),
+            )
+        )
+        read_ids = {str(rid) for rid in read_res.scalars().all()}
+
+    items: List[NotificationOut] = [
+        NotificationOut.model_validate(n).model_copy(update={"is_read": n.id in read_ids}) for n in notifs
+    ]
 
     # EN: Append synthetic notification entries for active import upload sessions.
     # JA: アップロード中および確定待ちのインポートセッションを進捗通知として合成追加する。
@@ -76,11 +111,9 @@ async def list_notifications(
         for s in import_res.scalars().all():
             prog = await compute_session_progress(s)
             percent = prog.get("overall_percent", 0) if prog else 0
-            # EN: Represent active import as import notification to present non-cancellable task progress.
-            # JA: キャンセル不要な進捗表示専用タスクとして import 種別の合成通知を先頭へ挿入する。
-            notifs.insert(
+            items.insert(
                 0,
-                Notification(
+                NotificationOut(
                     id=s.id,
                     user_id=s.user_id,
                     server_id=s.server_id,
@@ -95,10 +128,60 @@ async def list_notifications(
                     progress=percent,
                     created_at=s.created_at,
                     completed_at=None,
+                    is_read=False,
                 ),
             )
 
-    return notifs
+    return items
+
+
+@router.post("/read-all")
+async def mark_all_notifications_read(
+    *,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_permission("menu.notifications.read"))],  # noqa: F821
+):
+    """
+    EN: Mark all visible notifications as read for the authenticated user idempotently.
+    JA: ログイン中ユーザーが閲覧可能な未読通知をすべて既読化する（冪等）。
+    """
+    already_read_subq = select(NotificationRead.notification_id).where(NotificationRead.user_id == current_user.id)
+    stmt = (await _visible_notifications_stmt(db, current_user)).where(~Notification.id.in_(already_read_subq))
+    unread_ids = list((await db.execute(stmt.with_only_columns(Notification.id))).scalars().all())
+    for nid in unread_ids:
+        db.add(NotificationRead(notification_id=nid, user_id=current_user.id))
+    if unread_ids:
+        await db.commit()
+    return {"marked": len(unread_ids)}
+
+
+@router.post("/{notification_id}/read")
+async def mark_notification_read(
+    *,
+    notification_id: str,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_permission("menu.notifications.read"))],  # noqa: F821
+):
+    """
+    EN: Mark a single visible notification as read for the authenticated user idempotently.
+    JA: 指定された閲覧可能通知をログイン中ユーザー向けに既読化する（冪等）。
+    """
+    stmt = (await _visible_notifications_stmt(db, current_user)).where(Notification.id == notification_id)
+    notif = (await db.execute(stmt)).scalar_one_or_none()
+    if notif is None:
+        raise HTTPException(404, detail="i18n:notifications.not_found")
+    existing = (
+        await db.execute(
+            select(NotificationRead).where(
+                NotificationRead.notification_id == notification_id,
+                NotificationRead.user_id == current_user.id,
+            )
+        )
+    ).scalar_one_or_none()
+    if existing is None:
+        db.add(NotificationRead(notification_id=notification_id, user_id=current_user.id))
+        await db.commit()
+    return {"id": notification_id, "is_read": True}
 
 
 @router.get("/export")
@@ -117,10 +200,10 @@ async def export_notifications(
     current_user: Annotated[User, Depends(require_permission("menu.notifications.read"))],  # noqa: F821
 ):
     """
-    EN: Stream filtered notifications as a localized CSV file attachment.
-    JA: フィルタリングされた通知レコードをローカライズ済み CSV 添付ファイルとしてストリーミング配信する。
+    EN: Stream filtered visible notifications as a localized CSV file attachment.
+    JA: 権限スコープでフィルタリングされた通知レコードをローカライズ済み CSV 添付ファイルとして配信する。
     """
-    stmt = select(Notification).order_by(desc(Notification.created_at))
+    stmt = (await _visible_notifications_stmt(db, current_user)).order_by(desc(Notification.created_at))
     if type:
         stmt = stmt.where(Notification.type == type)
     if status:
@@ -129,18 +212,32 @@ async def export_notifications(
         stmt = stmt.where(Notification.server_id == server_id)
     if keyword:
         stmt = stmt.where(or_(Notification.title.ilike(f"%{keyword}%"), Notification.message.ilike(f"%{keyword}%")))
-    # EN: Exclude security-related notifications from export stream.
-    # JA: エクスポート対象からもセキュリティ関連通知を除外する。
-    stmt = stmt.where(Notification.type != "security")
 
     result = await db.execute(stmt)
     notifications = result.scalars().all()
 
     output = io.StringIO()
+    output.write("\ufeff")
     writer = csv.writer(output)
     # EN: Format localized column headers using resolved language preference.
     # JA: 解決された言語設定に基づいてローカライズされた列ヘッダーを出力する。
     lang_pref = (lang or getattr(current_user, "language_preference", "") or "").strip() or None
+
+    def _safe_csv_cell(val: object) -> object:
+        if val is None:
+            return ""
+        text = str(val) if not isinstance(val, str) else val
+        if text.startswith(("=", "+", "-", "@", "\t", "\r")):
+            return f"'{text}"
+        return val
+
+    def _loc_enum(prefix: str, val: Optional[str]) -> str:
+        if not val:
+            return ""
+        key = f"{prefix}_{val}"
+        resolved = translate(key, lang_pref)
+        return resolved if resolved != key else val
+
     writer.writerow(
         [
             translate("notifications.csv.id", lang_pref),
@@ -154,11 +251,22 @@ async def export_notifications(
         ]
     )
     for n in notifications:
-        writer.writerow([n.id, n.type, n.status, n.title, n.message, n.progress, n.created_at, n.completed_at])
+        writer.writerow(
+            [
+                _safe_csv_cell(n.id),
+                _safe_csv_cell(_loc_enum("notifications.type", n.type)),
+                _safe_csv_cell(_loc_enum("notifications.status", n.status)),
+                _safe_csv_cell(resolve_i18n_text(n.title, lang_pref)),
+                _safe_csv_cell(resolve_i18n_text(n.message, lang_pref)),
+                _safe_csv_cell(n.progress),
+                _safe_csv_cell(n.created_at),
+                _safe_csv_cell(n.completed_at),
+            ]
+        )
 
     output.seek(0)
     return StreamingResponse(
         iter([output.getvalue()]),
-        media_type="text/csv",
+        media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": "attachment; filename=notifications.csv"},
     )

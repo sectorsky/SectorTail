@@ -5,12 +5,15 @@
  * JA: トリガー時のメトリクススナップショット、コメント、および解決操作を提供するインシデント詳細ページ。
  */
 
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import toast from 'react-hot-toast'
 import { ArrowLeft, CheckCircle2, PlayCircle, XCircle } from 'lucide-react'
 import AppLayout from '@/components/layout/AppLayout'
+import ConfirmActionModal from '@/components/ConfirmActionModal'
+import LoadingSpinner from '@/components/LoadingSpinner'
+import IncidentTimelineList from '@/components/alerts/IncidentTimelineList'
 import { alertApi, userApi } from '@/lib/api'
 import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
@@ -46,6 +49,8 @@ export default function AlertIncidentDetailPage() {
   const [view, setView] = useState<'loading' | 'ready' | 'error'>('loading')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [reloadSeq, setReloadSeq] = useState(0)
+  const [pendingAction, setPendingAction] = useState<'warning' | 'backup' | 'restart' | null>(null)
 
   const fmt = (iso: string | null) => {
     if (!iso) return '—'
@@ -57,21 +62,22 @@ export default function AlertIncidentDetailPage() {
     } catch { return iso }
   }
 
-  const load = useCallback(async () => {
+  useEffect(() => {
     if (!id) return
-    try {
-      const res = await alertApi.getIncident(id)
+    let active = true
+    alertApi.getIncident(id).then((res) => {
+      if (!active) return
       setIncident(res.data.incident)
       setEntries(res.data.entries || [])
       setAssignee(res.data.incident?.assignee_id || '')
       setView('ready')
-    } catch (e) {
+    }).catch((e) => {
+      if (!active) return
       setView('error')
       setError(extractErrorMessage(e, t('alerts.error_load'), t))
-    }
-  }, [id, t])
-
-  useEffect(() => { load() }, [load])
+    })
+    return () => { active = false }
+  }, [id, t, reloadSeq])
   useEffect(() => {
     if (!canUpdate) return
     userApi.list().then(r => setUsers(r.data || [])).catch(() => setUsers([]))
@@ -83,21 +89,21 @@ export default function AlertIncidentDetailPage() {
       await alertApi.updateIncident(id, payload)
       toast.success(t('alerts.incident_updated'))
       setComment('')
-      load()
+      setReloadSeq((n) => n + 1)
     } catch (e) {
       toast.error(extractErrorMessage(e, t('alerts.save_error'), t))
     } finally { setBusy(false) }
   }
 
   const doExecute = async (action: string) => {
-    if (!window.confirm(t('alerts.execute_confirm', { action: t(`alerts.execute_${action}`) }))) return
     setBusy(true)
     try {
       const res = await alertApi.executeAction(id, action)
       const ok = res.data?.result?.result === 'ok'
       if (ok) toast.success(t('alerts.execute_done'))
       else toast.error(t('alerts.execute_failed', { reason: res.data?.result?.reason || '' }))
-      load()
+      setPendingAction(null)
+      setReloadSeq((n) => n + 1)
     } catch (e) {
       toast.error(extractErrorMessage(e, t('alerts.execute_failed', { reason: '' }), t))
     } finally { setBusy(false) }
@@ -114,7 +120,7 @@ export default function AlertIncidentDetailPage() {
       } else {
         toast.error(t('alerts.execute_failed', { reason: res.data?.result?.reason || '' }))
       }
-      load()
+      setReloadSeq((n) => n + 1)
     } catch (e) {
       toast.error(extractErrorMessage(e, t('alerts.save_error'), t))
     } finally { setBusy(false) }
@@ -137,7 +143,7 @@ export default function AlertIncidentDetailPage() {
   })()
 
   if (view === 'loading') {
-    return <AppLayout requiredPermission="menu.alerts.read" title={t('alerts.detail_title')}><p className="text-sm font-semibold text-gray-400">{t('common.loading')}</p></AppLayout>
+    return <AppLayout requiredPermission="menu.alerts.read" title={t('alerts.detail_title')}><LoadingSpinner className="py-12" /></AppLayout>
   }
   if (view === 'error') {
     return <AppLayout requiredPermission="menu.alerts.read" title={t('alerts.detail_title')}><div className="card-puffy p-6 text-center text-sm font-bold text-red-500" role="alert">{error}</div></AppLayout>
@@ -145,6 +151,11 @@ export default function AlertIncidentDetailPage() {
 
   const inputCls = 'w-full rounded-xl border-2 border-pastel-blue/40 px-3 py-2 text-sm font-semibold dark:bg-dream-surface dark:text-white dark:border-dream-border focus:outline-none'
   const isOpen = ['open', 'acknowledged', 'in_progress'].includes(incident.status)
+  const sevTone: Record<string, string> = {
+    info: 'bg-pastel-blue/35 text-blue-700 dark:bg-blue-500/20 dark:text-blue-200',
+    warning: 'bg-pastel-yellow/55 text-amber-800 dark:bg-amber-500/20 dark:text-amber-200',
+    critical: 'bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-200',
+  }
 
   return (
     <AppLayout requiredPermission="menu.alerts.read" title={t('alerts.detail_title')}>
@@ -158,7 +169,7 @@ export default function AlertIncidentDetailPage() {
             <h1 className="text-lg font-black text-gray-800 dark:text-white">
               {incident.server_name || incident.server_id} — {t(`alerts.metric_${incident.metric}`)}
             </h1>
-            <span className="rounded-full bg-pastel-yellow px-2 py-0.5 text-[11px] font-black text-gray-700">
+            <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-black ${sevTone[incident.severity] || sevTone.warning}`}>
               {t(`alerts.severity_${incident.severity}`)}
             </span>
             <span className="text-sm font-black text-gray-500">{t(`alerts.status_${incident.status}`)}</span>
@@ -262,7 +273,7 @@ export default function AlertIncidentDetailPage() {
               {(['warning', 'backup', 'restart'] as const).map(a => (
                 <button
                   key={a} disabled={busy}
-                  onClick={() => doExecute(a)}
+                  onClick={() => setPendingAction(a)}
                   className="flex items-center gap-1 rounded-xl border-2 border-pastel-blue/40 px-3 py-2 text-xs font-black text-gray-600 disabled:opacity-50 dark:text-gray-300"
                 >
                   <PlayCircle size={14} /> {t(`alerts.execute_${a}`)}
@@ -274,22 +285,16 @@ export default function AlertIncidentDetailPage() {
 
         <div className="card-puffy p-6">
           <h2 className="mb-3 font-black text-gray-800 dark:text-white">{t('alerts.timeline')}</h2>
-          {entries.length === 0 && <p className="text-sm text-gray-400">{t('alerts.timeline_empty')}</p>}
-          <ul className="space-y-3">
-            {entries.map(e => (
-              <li key={e.id} className="border-l-2 border-pastel-blue/40 pl-3">
-                <p className="text-xs font-black text-gray-400">
-                  {fmt(e.created_at)} — {t(`alerts.entry_${e.entry_type}`)}{e.actor ? ` (${e.actor})` : ''}
-                </p>
-                {e.body && <p className="mt-0.5 whitespace-pre-wrap text-sm font-semibold text-gray-700 dark:text-gray-200">{e.body}</p>}
-                {e.detail && Object.keys(e.detail).length > 0 && (
-                  <p className="mt-0.5 break-all text-[11px] text-gray-400">{JSON.stringify(e.detail)}</p>
-                )}
-              </li>
-            ))}
-          </ul>
+          <IncidentTimelineList entries={entries} formatTimestamp={fmt} />
         </div>
       </div>
+
+      <ConfirmActionModal
+        open={Boolean(pendingAction)} tone={pendingAction === 'restart' ? 'danger' : 'warning'}
+        title={t('alerts.execute_action')} confirmLabel={pendingAction ? t(`alerts.execute_${pendingAction}`) : t('common.confirm')}
+        description={pendingAction ? t('alerts.execute_confirm', { action: t(`alerts.execute_${pendingAction}`) }) : ''}
+        loading={busy} onCancel={() => setPendingAction(null)} onConfirm={() => { if (pendingAction) void doExecute(pendingAction) }}
+      />
     </AppLayout>
   )
 }

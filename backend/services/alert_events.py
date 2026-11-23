@@ -76,24 +76,31 @@ _DEDUP_WINDOW_SECONDS = 5.0
 _last_emitted: Dict[str, float] = {}
 
 
-def _dedup_key(server_id: Optional[str], event_type: str, label: str) -> str:
+def _dedup_key(
+    server_id: Optional[str],
+    event_type: str,
+    label: str,
+    occurred_at: Optional[datetime] = None,
+) -> str:
     """
-    EN: Generate cache key string for event deduplication.
-    JA: イベントの重複判定用キャッシュキー文字列を生成する。
+    EN: Generate cache key string for event deduplication including custom event timestamp.
+    JA: カスタム発生時刻を含めたイベント重複判定用キャッシュキー文字列を生成する。
     """
-    return f"{server_id or ''}|{event_type}|{label}"
+    ts_part = occurred_at.isoformat() if occurred_at is not None else ""
+    return f"{server_id or ''}|{event_type}|{label}|{ts_part}"
 
 
-def _is_duplicate(server_id: Optional[str], event_type: str, label: str) -> bool:
+def _is_duplicate(
+    server_id: Optional[str],
+    event_type: str,
+    label: str,
+    occurred_at: Optional[datetime] = None,
+) -> bool:
     """
     EN: Check whether identical event was recently emitted within deduplication window.
     JA: 同一イベントが直近のデデュープ時間窓内に記録済みか判定する。
     """
-    """
-    EN: Check whether identical event was recently emitted within deduplication window.
-    JA: 同一イベントが直近のデデュープ時間窓内に記録済みか判定する。
-    """
-    key = _dedup_key(server_id, event_type, label)
+    key = _dedup_key(server_id, event_type, label, occurred_at=occurred_at)
     now = time.monotonic()
     last = _last_emitted.get(key)
     if last is not None and (now - last) < _DEDUP_WINDOW_SECONDS:
@@ -122,7 +129,7 @@ async def emit_event(
     JA: マスク処理済みの詳細情報を含め、単一のメトリクス時系列イベントを非同期に記録する。
     """
     try:
-        if _is_duplicate(server_id, event_type, label):
+        if source != "manual" and _is_duplicate(server_id, event_type, label, occurred_at=occurred_at):
             return
         from database import AsyncSessionLocal
         from models import ServerMetricEvent

@@ -35,6 +35,7 @@ from models import AuditLog, ImportSession, MinecraftServer, Notification, User 
 from routers import system as system_router  # noqa: E402
 from services import update_archive, update_service  # noqa: E402
 from services.audit_service import AuditAction  # noqa: E402
+from services.mfa_service import create_reauth_token  # noqa: E402
 from services.minecraft import MinecraftManager  # noqa: E402
 from services.task_manager import TaskManager  # noqa: E402
 
@@ -547,6 +548,7 @@ def test_offline_zip_update_skips_pip_and_npm_and_protects_user_data(
             apply_res = await client.post(
                 "/api/system/update/apply-zip",
                 json={"upload_token": token, "stop_running_servers": False},
+                headers={"X-Reauth-Token": create_reauth_token("admin")[0]},
             )
             assert apply_res.status_code == 202
             assert apply_res.json()["target_version"] == "0.2.0"
@@ -669,6 +671,7 @@ def test_build_failure_triggers_auto_rollback_and_prunes_old_backups(
             res = await client.post(
                 "/api/system/update/apply-zip",
                 json={"upload_token": token},
+                headers={"X-Reauth-Token": create_reauth_token("admin")[0]},
             )
             assert res.status_code == 202
 
@@ -758,9 +761,11 @@ def test_running_server_guard_and_manual_and_cli_rollback(
         async with _client(app) as client:
             # EN: Verify HTTP 409 Conflict when stop_running_servers is False.
             # JA: stop_running_servers=False の場合は 409 Conflict でブロックされることを確認する。
+            reauth_headers = {"X-Reauth-Token": create_reauth_token("admin")[0]}
             r_conflict = await client.post(
                 "/api/system/update/rollback",
                 json={"restore_db": True, "stop_running_servers": False},
+                headers=reauth_headers,
             )
             assert r_conflict.status_code == 409
 
@@ -769,6 +774,7 @@ def test_running_server_guard_and_manual_and_cli_rollback(
             r_ok = await client.post(
                 "/api/system/update/rollback",
                 json={"restore_db": True, "stop_running_servers": True},
+                headers=reauth_headers,
             )
             assert r_ok.status_code == 202
 
@@ -850,7 +856,10 @@ def test_online_update_apply_end_to_end(
 
     async def _run() -> None:
         async with _client(app) as client:
-            res = await client.post("/api/system/update/apply")
+            res = await client.post(
+                "/api/system/update/apply",
+                headers={"X-Reauth-Token": create_reauth_token("admin")[0]},
+            )
             assert res.status_code == 202
             assert res.json()["mode"] == "online"
 

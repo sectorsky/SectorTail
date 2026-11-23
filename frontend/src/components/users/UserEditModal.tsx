@@ -19,6 +19,7 @@ import UserPermissionPanel from './UserPermissionPanel'
 // EN: MFA management tab for admin controls. JA: 管理者用 MFA 運用区分・解除管理タブ。
 import UserMfaPanel from './UserMfaPanel'
 import { YumekawaIcon } from '@/components/icons/YumekawaIcon'
+import ConfirmActionModal from '@/components/ConfirmActionModal'
 
 interface Props {
   user: User
@@ -60,16 +61,14 @@ export default function UserEditModal({ user, onClose, onSaved }: Props) {
   )
   const [rolesLoaded, setRolesLoaded] = useState(false)
 
-  // 個別権限タブ (UserPermissionPanel) との連携。
-  // grantsSaveRef: 保存ボタン押下時に呼ぶ保留分の保存関数。
-  // grantsDirty: 未保存の保留変更があるか (キャンセル時の破棄確認用)。
   const grantsSaveRef = useRef<(() => Promise<boolean>) | null>(null)
   const [grantsDirty, setGrantsDirty] = useState(false)
+  const [discardConfirmOpen, setDiscardConfirmOpen] = useState(false)
 
   useEffect(() => {
     if (!canReadRoles) {
-      setRolesLoaded(true)
-      return
+      const doneTimer = window.setTimeout(() => setRolesLoaded(true), 0)
+      return () => window.clearTimeout(doneTimer)
     }
     let alive = true
     ;(async () => {
@@ -148,7 +147,10 @@ export default function UserEditModal({ user, onClose, onSaved }: Props) {
    * JA: 個別権限の未保存変更が存在する場合に破棄確認を表示するキャンセルハンドラー。
    */
   const handleCancel = () => {
-    if (grantsDirty && !confirm(t('common.discard_confirm'))) return
+    if (grantsDirty) {
+      setDiscardConfirmOpen(true)
+      return
+    }
     onClose()
   }
 
@@ -157,12 +159,26 @@ export default function UserEditModal({ user, onClose, onSaved }: Props) {
     'dark:bg-dream-surface dark:text-white font-semibold focus:outline-none disabled:opacity-50'
 
   return (
-    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4"
-      onClick={e => e.target === e.currentTarget && onClose()}>
-      <motion.div initial={{ scale: 0.9 }} animate={{ scale: 1 }} exit={{ scale: 0.9 }}
-        className="card-puffy w-full max-w-lg p-8 relative max-h-[90vh] flex flex-col">
-        <button onClick={onClose} className="absolute top-4 right-4 p-2 rounded-xl hover:bg-gray-100" aria-label={t('common.cancel')}>
+      onClick={e => e.target === e.currentTarget && handleCancel()}
+    >
+      <motion.div
+        initial={{ scale: 0.9, y: 20 }}
+        animate={{ scale: 1, y: 0 }}
+        exit={{ scale: 0.9, y: 20 }}
+        transition={{ type: 'spring', damping: 26, stiffness: 310 }}
+        className="card-puffy w-full max-w-lg p-8 relative max-h-[90vh] flex flex-col"
+      >
+        <button
+          type="button"
+          onClick={handleCancel}
+          className="absolute top-4 right-4 p-2 rounded-xl hover:bg-gray-100 dark:hover:bg-dream-surface"
+          aria-label={t('common.cancel')}
+        >
           <X size={18} />
         </button>
         <h2 className="flex items-center gap-2 text-xl font-black text-gray-800 dark:text-white mb-1 flex-shrink-0"><YumekawaIcon name="edit" tone="blue" size={20} />{t('users.edit_modal_title')}</h2>
@@ -182,11 +198,8 @@ export default function UserEditModal({ user, onClose, onSaved }: Props) {
           ))}
         </div>
 
-        {/* 保存 / キャンセルボタンを両タブ共通にするため、
-            フォーム (type=submit) をタブコンテンツ全体に広げ、
-            ボタン行をタブ表示の外 (下部) に配置する。
-            grants タブは display:none で DOM に残し、
-            タブ切替で保留中の個別権限 state が失われないようにする。 */}
+        {/* EN: Grants, MFA, and Basic Info tabs share one submit flow via CSS hidden state.
+            JA: 個別権限・MFA・基本情報タブの状態を保持するため hidden 切替で単一保存フォームへ集約。 */}
         <form onSubmit={submit} className="flex-1 flex flex-col min-h-0">
           <div className={`overflow-y-auto flex-1 pr-1 pb-1 ${activeTab === 'grants' ? '' : 'hidden'}`}>
             <UserPermissionPanel
@@ -196,8 +209,6 @@ export default function UserEditModal({ user, onClose, onSaved }: Props) {
               onRegisterSave={fn => { grantsSaveRef.current = fn }}
             />
           </div>
-          {/* EN: MFA management tab for updating target user policy or resetting MFA, kept mounted via CSS `hidden`.
-              JA: 他ユーザーの MFA 運用区分変更・強制解除タブ (タブ切替時の状態保持のため CSS の `hidden` でマウントを維持)。 */}
           <div className={`overflow-y-auto flex-1 pr-1 pb-1 ${activeTab === 'mfa' ? '' : 'hidden'}`}>
             {canSeeMfaTab && <UserMfaPanel user={user} />}
           </div>
@@ -206,11 +217,9 @@ export default function UserEditModal({ user, onClose, onSaved }: Props) {
           <div><label className="block text-xs font-bold text-gray-500 mb-1">{t('language.language')}</label><select value={form.language_preference} onChange={e => setForm({ ...form, language_preference: e.target.value })} className={inputCls}>{availableLanguages.map(l => <option key={l.code} value={l.code}>{l.label}</option>)}</select></div>
           <div>
             <label className="block text-xs font-bold text-gray-500 mb-1">{t('users.display_name')}</label>
-            <input type="text" value={form.display_name}
-              onChange={e => setForm({ ...form, display_name: e.target.value })} className={inputCls} />
+            <input type="text" value={form.display_name} onChange={e => setForm({ ...form, display_name: e.target.value })} className={inputCls} />
           </div>
           <div className="grid grid-cols-2 gap-3">
-            {/* EN: Account type selector. JA: アカウント種別セレクター。 */}
             <div>
               <label className="block text-xs font-bold text-gray-500 mb-1">{t('users.account_type')}</label>
               <select value={form.role} onChange={e => setForm({ ...form, role: e.target.value })} className={inputCls}>
@@ -228,63 +237,52 @@ export default function UserEditModal({ user, onClose, onSaved }: Props) {
           </div>
           <div>
             <label className="block text-xs font-bold text-gray-500 mb-1">{t('users.permission_level')}</label>
-            <input type="number" min={1} max={100} disabled={isAdminUser}
-              value={form.permission_level}
-              onChange={e => setForm({ ...form, permission_level: Number(e.target.value) })}
-              className={inputCls} />
-            <p className="text-[11px] text-gray-400 mt-1">
-              {isAdminUser ? t('users.permission_admin') : t('users.permission_hint')}
-            </p>
+            <input type="number" min={1} max={100} disabled={isAdminUser} value={form.permission_level} onChange={e => setForm({ ...form, permission_level: Number(e.target.value) })} className={inputCls} />
+            <p className="text-[11px] text-gray-400 mt-1">{isAdminUser ? t('users.permission_admin') : t('users.permission_hint')}</p>
           </div>
-
-          {/* EN: Assigned roles selector; locked for admin accounts because they inherently hold all permissions.
-              JA: 割り当てロール欄 (admin は常に全権限を持つため読み取り専用)。 */}
           <div>
             <label className="block text-xs font-bold text-gray-500 mb-1">{t('users.roles_section_label')}</label>
-            <UserRoleSelector
-              allRoles={allRoles}
-              selectedRoleIds={selectedRoleIds}
-              onToggleRole={toggleRole}
-              loaded={rolesLoaded}
-              disabled={isAdminUser}
-            />
+            <UserRoleSelector allRoles={allRoles} selectedRoleIds={selectedRoleIds} onToggleRole={toggleRole} loaded={rolesLoaded} disabled={isAdminUser} />
             <p className="text-[11px] text-gray-400 mt-1">
               {isAdminUser ? (
-                <span className="inline-flex items-center gap-1 text-yellow-600 dark:text-yellow-400 font-bold">
-                  <Lock size={11} /> {t('users.admin_roles_locked_hint')}
-                </span>
+                <span className="inline-flex items-center gap-1 text-amber-600 dark:text-dream-neon-yellow font-bold"><Lock size={11} /> {t('users.admin_roles_locked_hint')}</span>
               ) : t('users.roles_section_hint')}
             </p>
           </div>
-
-          {/* EN: Accessible server scopes are managed at the role level rather than per user.
-              JA: サーバーへのアクセス権は割り当てロールの「アクセス可能なサーバー」設定で管理される。 */}
           <p className="text-[11px] text-gray-400">{t('users.scope_managed_by_role_hint')}</p>
-
           <div>
             <label className="block text-xs font-bold text-gray-500 mb-1">{t('users.new_password_optional')}</label>
-            <input type="password" autoComplete="new-password" value={form.new_password}
-              onChange={e => setForm({ ...form, new_password: e.target.value })} className={inputCls} />
+            <input type="password" autoComplete="new-password" value={form.new_password} onChange={e => setForm({ ...form, new_password: e.target.value })} className={inputCls} />
             <p className="text-[11px] text-gray-400 mt-1">{t('users.password_rules_hint')}</p>
           </div>
           </div>
           </div>
 
-          {/* 保存 / キャンセルボタン: 基本情報・個別権限の
-              どちらのタブでも常に表示される共通フッター。
-              (ユーザー情報 + ロール + 個別権限の保留分をまとめて保存) */}
           <div className="pt-3 mt-2 flex-shrink-0 border-t border-pastel-blue/20 dark:border-dream-border flex gap-2">
             <button type="button" onClick={handleCancel} disabled={submitting}
               className="flex-1 py-3 rounded-xl border-2 border-pastel-blue/40 dark:border-dream-border text-gray-600 dark:text-gray-300 font-black hover:bg-pastel-blue/10 dark:hover:bg-dream-surface disabled:opacity-60">
               {t('common.cancel')}
             </button>
-            <button type="submit" disabled={submitting}
-              className="flex-1 btn-puffy py-3 text-gray-700 font-black disabled:opacity-70">
+            <button type="submit" disabled={submitting} className="flex-1 btn-puffy py-3 text-gray-700 font-black disabled:opacity-70">
               {submitting ? t('common.saving') : t('users.save_btn')}
             </button>
           </div>
         </form>
       </motion.div>
+
+      <ConfirmActionModal
+        open={discardConfirmOpen}
+        title={t('common.discard_title')}
+        description={t('common.discard_confirm')}
+        confirmLabel={t('common.discard_btn')}
+        tone="warning"
+        zIndexClass="z-[60]"
+        onConfirm={() => {
+          setDiscardConfirmOpen(false)
+          onClose()
+        }}
+        onCancel={() => setDiscardConfirmOpen(false)}
+      />
     </motion.div>
   )
 }

@@ -21,6 +21,8 @@ import ConditionModifierPanel from './ConditionModifierPanel'
 interface Props {
   leaf: ConditionLeaf
   defs: SchedulerDefinitions
+  schedulerProfiles?: { id: string; name: string }[]
+  servers?: { id: string; name: string; display_name?: string }[]
   onChange: (next: ConditionLeaf) => void
   onRemove: () => void
 }
@@ -34,7 +36,7 @@ function tOrEmpty(t: (k: string) => string, key?: string): string {
   return v && v !== key ? v : ''
 }
 
-export default function ConditionRow({ leaf, defs, onChange, onRemove }: Props) {
+export default function ConditionRow({ leaf, defs, schedulerProfiles, servers, onChange, onRemove }: Props) {
   const { t } = useI18n()
   const [showAdv, setShowAdv] = useState(false)
 
@@ -182,6 +184,7 @@ export default function ConditionRow({ leaf, defs, onChange, onRemove }: Props) 
           <ConditionValueInput
             leaf={leaf}
             kindDef={currentKindDef}
+            schedulerProfiles={schedulerProfiles}
             onChange={update}
             t={t}
             inputCls={INPUT_CLS}
@@ -229,6 +232,7 @@ export default function ConditionRow({ leaf, defs, onChange, onRemove }: Props) 
         <ConditionModifierPanel
           leaf={leaf}
           defs={defs}
+          servers={servers}
           onChange={update}
           t={t}
           inputCls={INPUT_CLS}

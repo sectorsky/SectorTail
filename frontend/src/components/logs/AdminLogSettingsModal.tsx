@@ -12,8 +12,10 @@ import toast from 'react-hot-toast'
 
 import { useI18n } from '@/contexts/I18nContext'
 import { adminLogsApi, type AdminLogSettings } from '@/lib/api'
+import { formatBytes } from '@/lib/utils'
 
 const LOG_LEVEL_OPTIONS = ['DEBUG', 'INFO', 'WARN', 'ERROR', 'FATAL'] as const
+const MAX_SIZE_PRESETS_MB = [0, 5, 10, 25, 50, 100] as const
 
 interface AdminLogSettingsModalProps {
   initialSettings: AdminLogSettings
@@ -21,9 +23,15 @@ interface AdminLogSettingsModalProps {
   onSaved: (updated: AdminLogSettings) => void
 }
 
+function bytesToMbInput(bytes: number): string {
+  if (!bytes || bytes <= 0) return '0'
+  const mb = bytes / (1024 * 1024)
+  return Number.isInteger(mb) ? String(mb) : mb.toFixed(2)
+}
+
 /**
- * EN: Modal dialog allowing administrators to configure runtime log level, retention days, and max file bytes.
- * JA: ランタイムログレベル、アーカイブ保持日数、および最大ログファイルサイズを変更・保存するモーダルダイアログ。
+ * EN: Modal dialog allowing administrators to configure runtime log level, retention days, and MB rotation size.
+ * JA: ランタイムログレベル、アーカイブ保持日数、および MB 単位のローテーション上限サイズを変更・保存するモーダルダイアログ。
  */
 export default function AdminLogSettingsModal({
   initialSettings,
@@ -33,17 +41,20 @@ export default function AdminLogSettingsModal({
   const { t } = useI18n()
   const [logLevel, setLogLevel] = useState(initialSettings.log_level || 'INFO')
   const [retentionDays, setRetentionDays] = useState(String(initialSettings.log_retention_days))
-  const [maxBytes, setMaxBytes] = useState(String(initialSettings.log_max_bytes))
+  const [maxMb, setMaxMb] = useState(bytesToMbInput(initialSettings.log_max_bytes))
   const [saving, setSaving] = useState(false)
 
   const parsedRetention = Number(retentionDays)
-  const parsedMaxBytes = Number(maxBytes)
+  const parsedMaxMb = Number(maxMb)
+  const parsedMaxBytes = Number.isFinite(parsedMaxMb)
+    ? (parsedMaxMb === 0 ? 0 : Math.round(parsedMaxMb * 1024 * 1024))
+    : -1
   const isFormValid =
     Number.isInteger(parsedRetention) &&
     parsedRetention >= 0 &&
     parsedRetention <= 3650 &&
-    Number.isInteger(parsedMaxBytes) &&
-    (parsedMaxBytes === 0 || (parsedMaxBytes >= 1024 && parsedMaxBytes <= 1073741824))
+    Number.isFinite(parsedMaxMb) &&
+    (parsedMaxMb === 0 || (parsedMaxBytes >= 1024 && parsedMaxBytes <= 1073741824))
 
   async function handleSave() {
     if (!isFormValid) return
@@ -126,21 +137,40 @@ export default function AdminLogSettingsModal({
           />
         </div>
 
-        <div className="space-y-1">
+        <div className="space-y-2">
           <label className="block text-xs font-bold text-gray-500 dark:text-gray-300">
-            {t('admin_logs.max_bytes')}
+            {t('admin_logs.max_size_mb')}
           </label>
+          <div className="flex flex-wrap gap-1.5">
+            {MAX_SIZE_PRESETS_MB.map((preset) => {
+              const active = Number(maxMb) === preset
+              return (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => setMaxMb(String(preset))}
+                  className={`rounded-xl border px-2.5 py-1 text-[11px] font-bold transition-colors ${
+                    active
+                      ? 'border-pastel-blue bg-pastel-blue/35 text-gray-800 dark:border-dream-neon-blue dark:bg-dream-neon-blue/25 dark:text-white'
+                      : 'border-pastel-blue/30 bg-white text-gray-600 hover:bg-pastel-blue/10 dark:border-dream-border dark:bg-dream-bg dark:text-gray-300'
+                  }`}
+                >
+                  {preset === 0 ? t('admin_logs.size_unlimited') : `${preset} MB`}
+                </button>
+              )
+            })}
+          </div>
           <input
             type="number"
             min={0}
-            max={1073741824}
-            step={1024}
-            value={maxBytes}
-            onChange={(e) => setMaxBytes(e.target.value)}
+            max={1024}
+            step="0.5"
+            value={maxMb}
+            onChange={(e) => setMaxMb(e.target.value)}
             className="w-full rounded-xl border-2 border-pastel-blue/40 bg-white px-3 py-2 text-sm font-semibold text-gray-700 focus:outline-none dark:border-dream-border dark:bg-dream-surface dark:text-white"
           />
           <p className="text-[11px] text-gray-400 dark:text-gray-400">
-            {t('admin_logs.max_bytes_hint')}
+            {t('admin_logs.max_bytes_hint')} ({parsedMaxBytes >= 0 ? formatBytes(parsedMaxBytes) : '-'})
           </p>
         </div>
 

@@ -10,6 +10,7 @@ import { AlertTriangle, CheckCircle2, FolderUp, HardDriveDownload, Loader2, Uplo
 
 import { serverApi } from '@/lib/api'
 import { useI18n } from '@/contexts/I18nContext'
+import { SUPPORTED_JAVA_LTS_VERSIONS, getRecommendedJava } from '@/lib/serverTypes'
 import { formatBytes } from '@/lib/utils'
 import ServerCategoryAppSelector from '@/components/server/ServerCategoryAppSelector'
 import McVersionSelector from '@/components/server/McVersionSelector'
@@ -132,20 +133,52 @@ export default function ImportUploadTab({ state }: { state: ReturnType<typeof us
             value={form.server_type}
             onChange={(nextType) => {
               userTouchedServerType.current = true
-              setForm((f) => ({ ...f, server_type: nextType, mc_version: '' }))
-              patchField({ server_type: nextType })
+              const nextJava = String(getRecommendedJava('', nextType))
+              setForm((f) => ({ ...f, server_type: nextType, mc_version: '', java_version: nextJava }))
+              patchField({ server_type: nextType, java_version: nextType === 'bedrock' ? '' : nextJava })
             }}
           />
           <McVersionSelector
             value={form.mc_version}
             serverType={form.server_type}
-            onChange={(v) => { setForm((f) => ({ ...f, mc_version: v })); patchField({ mc_version: v }) }}
+            onChange={(v) => {
+              const nextJava = String(getRecommendedJava(v, form.server_type))
+              setForm((f) => ({ ...f, mc_version: v, java_version: nextJava }))
+              patchField({ mc_version: v, java_version: isBedrock ? '' : nextJava })
+            }}
             showSnapshot={showSnapshot}
             setShowSnapshot={setShowSnapshot}
             onLoadingChange={setVersionsLoading}
           />
 
-          <div className={`grid gap-3 ${isBedrock ? 'grid-cols-2' : isProxy ? 'grid-cols-3' : 'grid-cols-4'}`}>
+          {!isBedrock && (
+            <div>
+              <label className="text-xs font-bold text-gray-500 dark:text-gray-400 mb-1 block">
+                {t('server_settings.java_version')}
+              </label>
+              <select
+                value={form.java_version}
+                onChange={(e) => {
+                  const v = e.target.value
+                  setForm((f) => ({ ...f, java_version: v }))
+                  patchField({ java_version: v })
+                }}
+                className={INPUT_CLS}
+              >
+                {SUPPORTED_JAVA_LTS_VERSIONS.map((ver) => {
+                  const rec = getRecommendedJava(form.mc_version, form.server_type)
+                  const baseLabel = ver === 25 ? t('java.option_lts_latest', { version: ver }) : t('java.option_lts', { version: ver })
+                  return (
+                    <option key={ver} value={String(ver)}>
+                      {baseLabel}{ver === rec ? ` — ${t('servers.java_recommended')}` : ''}
+                    </option>
+                  )
+                })}
+              </select>
+            </div>
+          )}
+
+          <div className={`grid gap-3 ${isBedrock ? 'grid-cols-1 sm:grid-cols-2' : isProxy ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-2 sm:grid-cols-4'}`}>
             {!isBedrock && (
               <>
                 <div>
@@ -236,24 +269,15 @@ export default function ImportUploadTab({ state }: { state: ReturnType<typeof us
           )}
           {!TERMINAL_IMPORT_STATES.includes(status) && (
             <div className="flex gap-3">
-              <button type="button" onClick={handleBackgroundClose} className="flex-1 py-2.5 rounded-2xl border-2 border-gray-200 dark:border-dream-border font-bold text-gray-500 hover:bg-gray-50 dark:hover:bg-dream-surface transition-colors text-sm">
-                {t('import.close_background')}
-              </button>
-              <motion.button
-                type="button" whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
-                disabled={busy || versionsLoading || (!isProxy && !eulaKnown && !eulaChecked)}
-                onClick={handleCommit}
-                className="flex-1 btn-puffy py-3 font-black text-gray-700 dark:text-white disabled:opacity-70 flex items-center justify-center gap-2 text-sm"
-              >
+              <button type="button" onClick={handleBackgroundClose} className="flex-1 py-2.5 rounded-2xl border-2 border-gray-200 dark:border-dream-border font-bold text-gray-500 hover:bg-gray-50 dark:hover:bg-dream-surface transition-colors text-sm">{t('import.close_background')}</button>
+              <motion.button type="button" whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }} disabled={busy || versionsLoading || (!isProxy && !eulaKnown && !eulaChecked)} onClick={handleCommit} className="flex-1 btn-puffy py-3 font-black text-gray-700 dark:text-white disabled:opacity-70 flex items-center justify-center gap-2 text-sm">
                 {busy ? <Loader2 size={15} className="animate-spin" /> : <HardDriveDownload size={15} />}
                 {commitLabel}
               </motion.button>
             </div>
           )}
           {status !== 'completed' && (
-            <button type="button" disabled={busy} onClick={() => { void handleDiscard() }} className="w-full py-2.5 rounded-2xl border-2 border-transparent disabled:opacity-50 hover:border-gray-200 dark:hover:border-dream-border font-bold text-gray-400 hover:text-gray-500 transition-colors text-sm">
-              {t('import.discard_session')}
-            </button>
+            <button type="button" disabled={busy} onClick={() => { void handleDiscard() }} className="w-full py-2.5 rounded-2xl border-2 border-transparent disabled:opacity-50 hover:border-gray-200 dark:hover:border-dream-border font-bold text-gray-400 hover:text-gray-500 transition-colors text-sm">{t('import.discard_session')}</button>
           )}
         </div>
       )}

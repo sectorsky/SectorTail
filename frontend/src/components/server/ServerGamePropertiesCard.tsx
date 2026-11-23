@@ -1,41 +1,34 @@
 'use client'
 
 /**
- * EN: Server game properties (server.properties) GUI editor card supporting Java, Bedrock, and Proxy modes.
- * JA: Java、Bedrock、Proxy に対応した server.properties GUI エディタ設定カードコンポーネント。
+ * EN: Server game properties (server.properties) GUI editor with quick presets, simple/all toggle, and validation.
+ * JA: クイックプリセット、簡易/詳細切替、および数値検証を備えた server.properties GUI エディタカード。
  */
 
-import React, { useEffect, useState, useCallback } from 'react'
+import { useState } from 'react'
 import Link from 'next/link'
-import { Sliders, ExternalLink, ShieldCheck, Globe, Gamepad2, Wrench } from 'lucide-react'
-import toast from 'react-hot-toast'
-import { useI18n } from '@/contexts/I18nContext'
-import { serverApi } from '@/lib/api'
-import { areFlatRecordsEqual } from '@/lib/serverSettings'
-import { extractErrorMessage } from '@/lib/utils'
+import {
+  AlertTriangle,
+  ExternalLink,
+  FileCode2,
+  Gamepad2,
+  Globe,
+  ShieldCheck,
+  Sliders,
+  Sparkles,
+  Wrench,
+} from 'lucide-react'
+
+import LoadingSpinner from '@/components/LoadingSpinner'
 import ServerPropertiesCustomKeysTab from '@/components/server/ServerPropertiesCustomKeysTab'
+import {
+  COMMON_SIMPLE_PROPERTY_KEYS,
+  GAME_PROPERTY_PRESETS,
+  sanitizePropertyEnumKey,
+} from '@/components/server/gamePropertyPresets'
 import ServerSettingsTabFooter from '@/components/server/settings/ServerSettingsTabFooter'
-
-interface PropertySpec {
-  key: string
-  category: 'gameplay' | 'world' | 'network'
-  type: 'bool' | 'enum' | 'int' | 'string' | 'boolean' | 'integer'
-  options?: string[]
-  default?: any
-  min?: number
-  max?: number
-}
-
-interface PropertiesResponse {
-  edition: string
-  server_type: string
-  has_game_properties: boolean
-  is_proxy: boolean
-  config_file?: string
-  properties: Record<string, string>
-  schema: PropertySpec[]
-  custom_properties: Record<string, string>
-}
+import { useI18n } from '@/contexts/I18nContext'
+import { useServerGameProperties } from '@/hooks/useServerGameProperties'
 
 interface Props {
   serverId: string | number
@@ -50,6 +43,10 @@ type TabType = 'gameplay' | 'world' | 'network' | 'custom'
 const INPUT_CLS =
   'w-full px-3 py-2 rounded-xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white focus:outline-none focus:border-pastel-blue bg-white text-sm font-semibold'
 
+/**
+ * EN: Render beginner presets, simple/detailed mode switcher, offline-mode security alert, and schema inputs.
+ * JA: 初心者プリセット、簡易/詳細モード切替、オフラインモード警告、およびスキーマ駆動入力フォームを描画する。
+ */
 export default function ServerGamePropertiesCard({
   serverId,
   isProxy,
@@ -57,74 +54,15 @@ export default function ServerGamePropertiesCard({
   onDirtyChange,
 }: Props) {
   const { t } = useI18n()
-  const [data, setData] = useState<PropertiesResponse | null>(null)
-  const [values, setValues] = useState<Record<string, any>>({})
-  const [customKeys, setCustomKeys] = useState<Record<string, string>>({})
-  const [baseline, setBaseline] = useState<{
-    props: Record<string, any>
-    custom: Record<string, string>
-  }>({ props: {}, custom: {} })
+  const [viewMode, setViewMode] = useState<'simple' | 'detailed'>('simple')
   const [activeTab, setActiveTab] = useState<TabType>('gameplay')
-  const [loading, setLoading] = useState(true)
-  const [saving, setSaving] = useState(false)
+  const propsState = useServerGameProperties(serverId, isProxy, onDirtyChange)
+  const { data, values, setValues, customKeys, setCustomKeys, baseline, setDeletedCustomKeys } =
+    propsState
 
-  const loadProperties = useCallback(async () => {
-    if (isProxy) {
-      setLoading(false)
-      return
-    }
-    setLoading(true)
-    try {
-      const res = await serverApi.getProperties(serverId)
-      const props = res.data.properties || {}
-      const custom = res.data.custom_properties || {}
-      setData(res.data)
-      setValues(props)
-      setCustomKeys(custom)
-      setBaseline({ props, custom })
-    } catch (err) {
-      toast.error(extractErrorMessage(err, t('server_properties.save_failed')))
-    } finally {
-      setLoading(false)
-    }
-  }, [serverId, isProxy, t])
-
-  useEffect(() => {
-    void loadProperties()
-  }, [loadProperties])
-
-  const isDirty =
-    !isProxy &&
-    (!areFlatRecordsEqual(values, baseline.props) ||
-      !areFlatRecordsEqual(customKeys, baseline.custom))
-
-  useEffect(() => {
-    onDirtyChange?.(isDirty)
-  }, [isDirty, onDirtyChange])
-
-  const handleSave = async () => {
-    setSaving(true)
-    try {
-      await serverApi.updateProperties(serverId, { ...values, ...customKeys })
-      setBaseline({ props: { ...values }, custom: { ...customKeys } })
-      toast.success(t('server_properties.saved'))
-    } catch (err) {
-      toast.error(extractErrorMessage(err, t('server_properties.save_failed')))
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  const handleDiscard = () => {
-    setValues({ ...baseline.props })
-    setCustomKeys({ ...baseline.custom })
-    toast.success(t('server_settings.discard_done'))
-  }
-
-  const resolvePropText = (key: string, suffix: 'label' | 'desc', fallback = '') => {
-    const i18nKey = `server_properties_fields.${key}.${suffix}`
-    const val = t(i18nKey)
-    return val !== i18nKey ? val : fallback
+  const tryT = (key: string, fallback: string) => {
+    const val = t(key)
+    return val !== key ? val : fallback
   }
 
   if (isProxy) {
@@ -148,7 +86,14 @@ export default function ServerGamePropertiesCard({
     )
   }
 
-  const specs = (data?.schema || []).filter((s) => s.category === activeTab)
+  const allSchema = data?.schema || []
+  const specs =
+    viewMode === 'simple'
+      ? allSchema.filter((s) => COMMON_SIMPLE_PROPERTY_KEYS.has(s.key))
+      : allSchema.filter((s) => s.category === activeTab)
+
+  const isOfflineMode = values['online-mode'] === false || values['online-mode'] === 'false'
+
   const tabItems = [
     { id: 'gameplay', label: t('server_properties.tab_gameplay'), icon: Gamepad2 },
     { id: 'world', label: t('server_properties.tab_world'), icon: Globe },
@@ -158,56 +103,116 @@ export default function ServerGamePropertiesCard({
 
   return (
     <div className="space-y-6">
-      <div className="card-puffy p-6 space-y-6">
-        <div>
-          <h2 className="font-black text-gray-800 dark:text-white text-xl flex items-center gap-2">
-            <Sliders size={20} className="text-pastel-blue" />
-            {t('server_properties.title')}
-          </h2>
-          <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-            {t('server_properties.subtitle')}
-          </p>
-        </div>
-
-        {/* EN: Category Tabs / JA: カテゴリ別タブ */}
-        <div className="flex flex-wrap gap-2 border-b border-pastel-blue/20 dark:border-dream-border/50 pb-3">
-          {tabItems.map((tab) => {
-            const Icon = tab.icon
-            const active = activeTab === tab.id
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
-                  active
-                    ? 'bg-pastel-blue text-white shadow-sm'
-                    : 'bg-pastel-blue/10 dark:bg-dream-surface text-gray-700 dark:text-gray-300 hover:bg-pastel-blue/20'
-                }`}
-              >
-                <Icon size={14} />
-                {tab.label}
-              </button>
-            )
-          })}
-        </div>
-
-        {loading ? (
-          <div className="py-8 text-center text-sm text-gray-500 dark:text-gray-400">
-            {t('common.loading')}
+      <div className="card-puffy p-6 space-y-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="font-black text-gray-800 dark:text-white text-xl flex items-center gap-2">
+              <Sliders size={20} className="text-pastel-blue" />
+              {t('server_properties.title')}
+            </h2>
+            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">{t('server_properties.subtitle')}</p>
           </div>
-        ) : activeTab === 'custom' ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-xl border border-pastel-blue/40 dark:border-dream-border bg-white/70 dark:bg-dream-bg p-0.5">
+              {(['simple', 'detailed'] as const).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => setViewMode(mode)}
+                  className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
+                    viewMode === mode
+                      ? 'bg-pastel-blue text-gray-800 dark:bg-dream-neon-blue dark:text-dream-bg shadow-sm'
+                      : 'text-gray-600 dark:text-gray-300 hover:bg-pastel-blue/15'
+                  }`}
+                >
+                  {mode === 'simple' ? t('server_properties.mode_simple') : t('server_properties.mode_detailed')}
+                </button>
+              ))}
+            </div>
+            <Link
+              href={`/servers/${serverId}/edit?file=server.properties`}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-pastel-blue/40 dark:border-dream-border bg-white/80 dark:bg-dream-surface text-xs font-bold text-gray-700 dark:text-gray-200 hover:bg-pastel-blue/20 transition-colors"
+            >
+              <FileCode2 size={14} className="text-pastel-blue dark:text-dream-neon-blue" />
+              <span>{t('server_properties.open_code_editor')}</span>
+            </Link>
+          </div>
+        </div>
+
+        {/* EN: Quick configuration presets for common server playstyles. / JA: 代表的な遊び方に応じたクイック設定プリセット。 */}
+        <div className="space-y-1.5">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-gray-600 dark:text-gray-300">
+            <Sparkles size={13} className="text-pastel-pink dark:text-dream-neon-pink" />
+            <span>{t('server_properties.presets_title')}</span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {GAME_PROPERTY_PRESETS.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                disabled={disabled || propsState.loading}
+                onClick={() => propsState.applyPreset(preset.values)}
+                title={t(preset.descKey)}
+                className="px-3.5 py-1.5 rounded-xl border border-pastel-blue/40 dark:border-dream-border bg-white/80 dark:bg-dream-surface hover:border-pastel-pink dark:hover:border-dream-neon-pink hover:bg-pastel-pink/15 text-xs font-bold text-gray-700 dark:text-gray-200 transition-all disabled:opacity-50"
+              >
+                {t(preset.labelKey)}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {isOfflineMode && (
+          <div className="p-3.5 rounded-2xl border-2 border-red-300/70 bg-red-50 dark:border-red-700/50 dark:bg-red-900/25 flex items-start gap-2.5 text-xs font-semibold text-red-700 dark:text-red-300">
+            <AlertTriangle size={16} className="shrink-0 mt-0.5" />
+            <span>{t('server_properties.online_mode_off_warning')}</span>
+          </div>
+        )}
+
+        {viewMode === 'detailed' && (
+          <div className="flex flex-wrap gap-2 border-b border-pastel-blue/20 dark:border-dream-border/50 pb-3">
+            {tabItems.map((tab) => {
+              const Icon = tab.icon
+              const active = activeTab === tab.id
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
+                    active
+                      ? 'bg-pastel-blue text-gray-800 dark:text-dream-bg shadow-sm'
+                      : 'bg-pastel-blue/10 dark:bg-dream-surface text-gray-700 dark:text-gray-300 hover:bg-pastel-blue/20'
+                  }`}
+                >
+                  <Icon size={14} />
+                  {tab.label}
+                </button>
+              )
+            })}
+          </div>
+        )}
+
+        {propsState.loading ? (
+          <LoadingSpinner className="py-10" />
+        ) : viewMode === 'detailed' && activeTab === 'custom' ? (
           <ServerPropertiesCustomKeysTab
             customKeys={customKeys}
-            onAdd={(key, val) => setCustomKeys((prev) => ({ ...prev, [key]: val }))}
-            onDelete={(k) =>
+            onAdd={(key, val) => {
+              setCustomKeys((prev) => ({ ...prev, [key]: val }))
+              setDeletedCustomKeys((prev) => prev.filter((item) => item !== key))
+            }}
+            onDelete={(k) => {
               setCustomKeys((prev) => {
                 const next = { ...prev }
                 delete next[k]
                 return next
               })
-            }
+              if (Object.prototype.hasOwnProperty.call(baseline.custom, k)) {
+                setDeletedCustomKeys((prev) => (prev.includes(k) ? prev : [...prev, k]))
+              }
+            }}
             inputCls={INPUT_CLS}
+            disabled={disabled}
           />
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -216,8 +221,10 @@ export default function ServerGamePropertiesCard({
               const isBool = prop.type === 'bool' || prop.type === 'boolean'
               const isInt = prop.type === 'int' || prop.type === 'integer'
               const isEnum = prop.type === 'enum' && Array.isArray(prop.options)
-              const labelText = resolvePropText(prop.key, 'label', prop.key)
-              const descText = resolvePropText(prop.key, 'desc')
+              const labelText = tryT(`server_properties_fields.${prop.key}.label`, prop.key)
+              const descText = tryT(`server_properties_fields.${prop.key}.desc`, '')
+              const fieldError = propsState.validationErrors[prop.key]
+              const boolChecked = curVal === true || curVal === 'true'
 
               return (
                 <div
@@ -228,48 +235,44 @@ export default function ServerGamePropertiesCard({
                     <span className="text-xs font-black text-gray-800 dark:text-white">{labelText}</span>
                     <span className="text-[10px] font-mono text-gray-400 dark:text-gray-500">{prop.key}</span>
                   </div>
-                  {descText && (
-                    <p className="text-[11px] text-gray-500 dark:text-gray-400 leading-snug">{descText}</p>
-                  )}
+                  {descText && <p className="text-[11px] text-gray-500 dark:text-gray-400 leading-snug">{descText}</p>}
 
                   <div className="pt-1">
                     {isBool ? (
                       <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-bold text-gray-700 dark:text-gray-300">
                         <input
                           type="checkbox"
-                          checked={curVal === true || curVal === 'true'}
+                          checked={boolChecked}
                           onChange={(e) => setValues((prev) => ({ ...prev, [prop.key]: e.target.checked }))}
                           disabled={disabled}
-                          className="w-4 h-4 rounded accent-pastel-blue cursor-pointer disabled:opacity-60"
+                          className="w-4 h-4 rounded cursor-pointer disabled:opacity-60"
                         />
-                        <span>{curVal === true || curVal === 'true' ? 'true' : 'false'}</span>
+                        <span>{boolChecked ? t('server_properties.bool_true') : t('server_properties.bool_false')}</span>
                       </label>
                     ) : isEnum && prop.options ? (
                       <select
-                        value={curVal ?? prop.options[0]}
+                        value={String(curVal ?? prop.options[0])}
                         onChange={(e) => setValues((prev) => ({ ...prev, [prop.key]: e.target.value }))}
                         disabled={disabled}
                         className={INPUT_CLS + ' disabled:opacity-60'}
                       >
                         {prop.options.map((opt) => (
-                          <option key={opt} value={opt}>
-                            {opt}
-                          </option>
+                          <option key={opt} value={opt}>{tryT(sanitizePropertyEnumKey(prop.key, opt), opt)}</option>
                         ))}
                       </select>
                     ) : (
-                      <input
-                        type={isInt ? 'number' : 'text'}
-                        value={curVal ?? ''}
-                        onChange={(e) =>
-                          setValues((prev) => ({
-                            ...prev,
-                            [prop.key]: isInt ? Number(e.target.value) : e.target.value,
-                          }))
-                        }
-                        disabled={disabled}
-                        className={INPUT_CLS + ' disabled:opacity-60'}
-                      />
+                      <>
+                        <input
+                          type={isInt ? 'number' : 'text'}
+                          min={isInt ? prop.min : undefined}
+                          max={isInt ? prop.max : undefined}
+                          value={curVal === undefined || curVal === null ? '' : String(curVal)}
+                          onChange={(e) => setValues((prev) => ({ ...prev, [prop.key]: e.target.value }))}
+                          disabled={disabled}
+                          className={`${INPUT_CLS} disabled:opacity-60 ${fieldError ? 'border-red-400 dark:border-red-500' : ''}`}
+                        />
+                        {fieldError && <p className="text-[11px] font-bold text-red-600 dark:text-red-400 mt-1">{fieldError}</p>}
+                      </>
                     )}
                   </div>
                 </div>
@@ -280,13 +283,13 @@ export default function ServerGamePropertiesCard({
       </div>
 
       <ServerSettingsTabFooter
-        isDirty={isDirty}
-        saving={saving || loading}
-        canSave={!disabled}
+        isDirty={propsState.isDirty}
+        saving={propsState.saving || propsState.loading}
+        canSave={!disabled && !propsState.hasValidationError}
         saveLabel={t('server_settings.save_changes_btn')}
         permissionMessageKey="server_settings.permission_settings_write_required"
-        onSave={handleSave}
-        onDiscard={handleDiscard}
+        onSave={propsState.handleSave}
+        onDiscard={propsState.handleDiscard}
       />
     </div>
   )

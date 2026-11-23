@@ -158,6 +158,37 @@ export function isCrossplayServerType(serverType: string | null | undefined): bo
   return (SERVER_TYPES_BY_CATEGORY.crossplay as readonly string[]).includes(normalized)
 }
 
+const PLUGIN_CAPABLE_PROXIES: readonly string[] = ['velocity', 'bungeecord', 'waterdogpe']
+
+/**
+ * EN: Check whether a proxy server edition supports installable proxy plugins (Velocity, BungeeCord, WaterdogPE).
+ * JA: Velocity / BungeeCord / WaterdogPE などプラグイン導入に対応したプロキシ種別かを判定する。
+ */
+export function isPluginCapableProxy(serverType: string | null | undefined): boolean {
+  const normalized = (serverType || '').trim().toLowerCase()
+  return PLUGIN_CAPABLE_PROXIES.includes(normalized)
+}
+
+/**
+ * EN: Check whether a server type runs unmodified official Vanilla or Bedrock software without plugin/mod loaders.
+ * JA: Mod やプラグインローダーを持たない公式 Vanilla / Bedrock サーバー種別であるかを判定する。
+ */
+export function isVanillaOrBedrockType(serverType: string | null | undefined): boolean {
+  const normalized = (serverType || '').trim().toLowerCase()
+  return normalized === 'vanilla' || normalized === 'bedrock'
+}
+
+/**
+ * EN: Check whether a server edition supports the integrated Mods & Plugins management screen.
+ * JA: Mod・プラグイン統合管理画面を利用可能なサーバーエディションかを判定する。
+ */
+export function supportsModsOrPlugins(serverType: string | null | undefined): boolean {
+  const normalized = (serverType || '').trim().toLowerCase()
+  if (!normalized) return false
+  if (isVanillaOrBedrockType(normalized)) return false
+  return !isProxyServerType(normalized) || isPluginCapableProxy(normalized)
+}
+
 /**
  * EN: Supported Java LTS major versions ordered from newest to oldest.
  * JA: サポート対象の Java LTS メジャーバージョン一覧（新しい順）。

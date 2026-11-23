@@ -70,22 +70,25 @@ async def upgrade_server_version(
         raise ValueError(f"Cross-architecture core upgrade from '{current_type}' to '{new_type}' is not supported")
 
     server_dir = getattr(server, "directory", "") or ""
-    current_jar = getattr(server, "jar_file", "server.jar") or "server.jar"
-    current_jar_path = os.path.join(server_dir, current_jar)
+    is_bedrock = new_type == "bedrock"
+    current_jar = getattr(server, "jar_file", "") or ("" if is_bedrock else "server.jar")
+    current_jar_path = os.path.join(server_dir, current_jar) if current_jar else ""
 
-    # EN: Create backup of current JAR or binary before overwriting.
-    # JA: 上書き前に現行の JAR またはバイナリの安全バックアップを作成。
-    backup_jar_path = f"{current_jar_path}.bak"
-    if os.path.isfile(current_jar_path):
+    # EN: Create backup of current JAR before overwriting Java/proxy cores (Bedrock does not use a JAR).
+    # JA: Java/Proxy コアの上書き前に現行 JAR の安全バックアップを作成する（Bedrock は JAR を使用しない）。
+    backup_jar_path = f"{current_jar_path}.bak" if current_jar_path else ""
+    if not is_bedrock and current_jar_path and os.path.isfile(current_jar_path):
         try:
             shutil.copy2(current_jar_path, backup_jar_path)
             logger.info("Backed up old JAR to %s", backup_jar_path)
         except Exception as exc:  # noqa: BLE001
             logger.warning("Failed to create JAR backup: %s", exc)
 
-    # EN: Derive appropriate jar filename for new version and core family.
-    # JA: 更新先バージョンおよびコアファミリに応じた適切な JAR ファイル名を算出。
-    if (
+    # EN: Derive appropriate jar filename for new version and core family (empty for Bedrock).
+    # JA: 更新先バージョンおよびコアファミリに応じた適切な JAR ファイル名を算出する（Bedrock は空文字を維持）。
+    if is_bedrock:
+        jar_filename = ""
+    elif (
         current_jar
         and current_jar.lower() == "server.jar"
         and not target_build
@@ -101,13 +104,14 @@ async def upgrade_server_version(
     else:
         jar_filename = f"{new_type}-{target_version}.jar"
 
-    target_file_path = os.path.join(server_dir, jar_filename)
+    target_file_path = os.path.join(server_dir, jar_filename) if jar_filename else ""
 
     prev_version = getattr(server, "mc_version", "") or ""
     server.mc_version = target_version
     server.server_type = new_type
     server.jar_file = jar_filename
-    server.launch_file = jar_filename
+    if not is_bedrock:
+        server.launch_file = jar_filename
 
     # EN: Update specialized mod loader metadata columns if applicable.
     # JA: 対応するモッドローダーメタデータカラムが存在する場合は値を更新。
@@ -122,7 +126,7 @@ async def upgrade_server_version(
         except Exception as exc:
             # EN: Restore backup JAR if download failed.
             # JA: ダウンロード失敗時はバックアップから元の JAR を復元。
-            if os.path.isfile(backup_jar_path) and not os.path.isfile(target_file_path):
+            if backup_jar_path and target_file_path and os.path.isfile(backup_jar_path) and not os.path.isfile(target_file_path):
                 shutil.copy2(backup_jar_path, target_file_path)
             try:
                 from services.scheduler_engine.state_tracker import SchedulerStateTracker
@@ -132,12 +136,13 @@ async def upgrade_server_version(
                 pass
             raise RuntimeError(f"Failed to install target version {target_version}: {exc}") from exc
 
-    # EN: Update database model fields.
-    # JA: サーバーレコードのバージョンおよび種別を更新。
+    # EN: Update database model fields while keeping jar_file empty and preserving launch_file on Bedrock.
+    # JA: サーバーレコードのバージョンおよび種別を更新する（Bedrock では jar_file を空に保ち launch_file を維持する）。
     server.mc_version = target_version
     server.server_type = new_type
     server.jar_file = jar_filename
-    server.launch_file = jar_filename
+    if not is_bedrock:
+        server.launch_file = jar_filename
 
     try:
         from services.scheduler_engine.state_tracker import SchedulerStateTracker

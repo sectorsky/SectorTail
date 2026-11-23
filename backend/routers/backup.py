@@ -9,6 +9,7 @@ validating backup integrity/existence, and performing full server restores.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
@@ -41,7 +42,7 @@ from services.backup_runtime import (
     decrypt_file_to,
     decrypt_profile_password,
     encrypt_profile_password,
-    is_fernet_encrypted_file,
+    is_encrypted_backup_file,
     parse_remote_artifacts,
 )
 from services.backup_state import (
@@ -70,6 +71,8 @@ _SECRET_KEYS = {
     "private_key",
     "host_key",
     "app_secret",
+    "app_password",
+    "token",
 }
 
 # EN: Locale-independent canonical identifier reserved for ungrouped backups.
@@ -78,7 +81,10 @@ OTHER_PROFILE_KEY = "__other__"
 LEGACY_OTHER_PROFILE_NAMES = ("その他", "Other", "Otros", "其他", "기타")
 
 
-def _build_ui_targets_json(storage_targets_raw: str | None) -> str:
+def _build_ui_targets_json(
+    storage_targets_raw: str | None,
+    vault_providers: set[str] | frozenset[str] = frozenset(),
+) -> str:
     try:
         targets = StorageService.normalize_targets(storage_targets_raw)
     except Exception:  # noqa: BLE001
@@ -94,11 +100,13 @@ def _build_ui_targets_json(storage_targets_raw: str | None) -> str:
             else:
                 masked_creds[key] = value
         saved_secret_keys = [key for key in _SECRET_KEYS if creds.get(key)]
+        storage_type = str(t.get("storage_type") or "")
         has_client_secret = bool(creds.get("client_secret"))
+        vault_configured = storage_type in vault_providers
         has_access_token = bool(creds.get("access_token"))
         has_refresh_token = bool(creds.get("refresh_token"))
         ui_auth_state = t.get("auth_state") or "not_configured"
-        if t.get("storage_type") in {"google_drive", "onedrive", "dropbox"}:
+        if storage_type in {"google_drive", "onedrive", "dropbox"}:
             if has_refresh_token and has_access_token:
                 ui_auth_state = "authenticated"
             elif has_access_token and not has_refresh_token:
@@ -112,7 +120,7 @@ def _build_ui_targets_json(storage_targets_raw: str | None) -> str:
                         ui_auth_state = "authenticated"
                 else:
                     ui_auth_state = "authenticated"
-            elif has_client_secret:
+            elif has_client_secret or vault_configured:
                 ui_auth_state = "configured"
             else:
                 ui_auth_state = "not_configured"
@@ -120,7 +128,7 @@ def _build_ui_targets_json(storage_targets_raw: str | None) -> str:
             {
                 "id": t.get("id"),
                 "name": t.get("name"),
-                "storage_type": t.get("storage_type"),
+                "storage_type": storage_type,
                 "remote_path": t.get("remote_path", ""),
                 "root_path_or_id": t.get("root_path_or_id") or t.get("remote_path", ""),
                 "root_display_path": t.get("root_display_path", "") or "",
@@ -134,6 +142,7 @@ def _build_ui_targets_json(storage_targets_raw: str | None) -> str:
                 "credentials_json": json.dumps(masked_creds, ensure_ascii=False),
                 "_saved_secret_keys": saved_secret_keys,
                 "has_client_secret": has_client_secret,
+                "vault_configured": vault_configured,
                 "has_access_token": has_access_token,
                 "has_refresh_token": has_refresh_token,
                 "expires_at": creds.get("expires_at") or None,
@@ -212,7 +221,10 @@ def _rewrite_targets_for_save(incoming_raw: Any, existing_raw: str | None) -> st
     return StorageService.to_storage_json(normalized)
 
 
-def _profile_to_ui_dict(profile: BackupProfile) -> dict[str, Any]:
+def _profile_to_ui_dict(
+    profile: BackupProfile,
+    vault_providers: set[str] | frozenset[str] = frozenset(),
+) -> dict[str, Any]:
     data: dict[str, Any] = {
         "id": profile.id,
         "server_id": profile.server_id,
@@ -230,7 +242,7 @@ def _profile_to_ui_dict(profile: BackupProfile) -> dict[str, Any]:
         "pre_tasks": profile.pre_tasks or "[]",
         "post_tasks": profile.post_tasks or "[]",
         "storage_path": profile.storage_path or "",
-        "storage_targets": _build_ui_targets_json(profile.storage_targets),
+        "storage_targets": _build_ui_targets_json(profile.storage_targets, vault_providers=vault_providers),
         "retry_limit": getattr(profile, "retry_limit", 2),
         "storage_id": getattr(profile, "storage_id", None),
         "encryption_password": _MASK_PLACEHOLDER if getattr(profile, "encryption_password", "") else "",
@@ -260,6 +272,23 @@ def _iso(value: datetime | None) -> str | None:
 # ---------------------------------------------------------------------------
 # Profile CRUD
 # ---------------------------------------------------------------------------
+@router.get("/{server_id}/oauth-clients")
+async def list_server_oauth_clients(
+    *,
+    server_id: str,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.backup.create"))],  # noqa: F821
+):
+    """
+    EN: Return global OAuth vault metadata (without secrets) for backup destination setup.
+    JA: バックアップ保存先設定向けに、シークレットを含まない OAuth クライアント金庫メタデータ一覧を返す。
+    """
+    from services import oauth_client_store
+
+    clients = await oauth_client_store.list_clients(db)
+    return {"clients": clients}
+
+
 @router.get("/{server_id}/profiles")
 async def list_profiles(
     *,
@@ -267,11 +296,19 @@ async def list_profiles(
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.backup.read"))],  # noqa: F821
 ):
+    from services import oauth_client_store
+
     result = await db.execute(
         select(BackupProfile).where(BackupProfile.server_id == server_id).order_by(BackupProfile.created_at.desc())
     )
     profiles = result.scalars().all()
-    return [_profile_to_ui_dict(p) for p in profiles]
+    vault_clients = await oauth_client_store.list_clients(db)
+    vault_providers = {
+        str(c.get("provider") or "")
+        for c in vault_clients
+        if c.get("client_id") and c.get("has_client_secret")
+    }
+    return [_profile_to_ui_dict(p, vault_providers=vault_providers) for p in profiles]
 
 
 def _enforce_admin_command_tasks(current_user: User, data: dict[str, Any]) -> None:
@@ -644,7 +681,7 @@ async def preview_backup(
     server_id: str,
     body: dict,
     db: DbSession,
-    current_user: Annotated[User, Depends(require_server_permission("server.backup.create"))],  # noqa: F821
+    current_user: Annotated[User, Depends(require_server_permission("server.backup.read"))],  # noqa: F821
 ):
     """
     EN: Preview contents and metadata of an archive before initiating restore.
@@ -714,6 +751,8 @@ async def restore_backup(
         raise HTTPException(404, detail="Server not found")
     backup_path = body.get("path", "")
     options = dict(body.get("options") or {})
+    if "create_safety_backup" in body and "create_safety_backup" not in options:
+        options["create_safety_backup"] = bool(body.get("create_safety_backup"))
 
     bak_row = await db.execute(select(Backup).where(Backup.server_id == server_id, Backup.path == backup_path))
     backup_record = bak_row.scalar_one_or_none()
@@ -894,8 +933,14 @@ async def _ensure_other_profile(db: AsyncSession, server_id: str) -> BackupProfi
     return profile
 
 
+def _strip_enc_suffix(filename: str) -> str:
+    if filename.lower().endswith(".enc"):
+        return filename[:-4]
+    return filename
+
+
 def _detect_format_from_filename(filename: str) -> str:
-    name = filename.lower()
+    name = _strip_enc_suffix(filename).lower()
     if name.endswith(".tar.gz") or name.endswith(".tgz"):
         return "tar.gz"
     if name.endswith(".7z"):
@@ -904,7 +949,7 @@ def _detect_format_from_filename(filename: str) -> str:
 
 
 def _strip_archive_ext(filename: str) -> str:
-    name = filename
+    name = _strip_enc_suffix(filename)
     for ext in (".tar.gz", ".tgz", ".7z", ".zip"):
         if name.lower().endswith(ext):
             return name[: -len(ext)]
@@ -977,6 +1022,7 @@ async def upload_backup(
             checksums = {"md5": "", "sha256": ""}
 
         fmt = _detect_format_from_filename(safe_name)
+        encrypted_upload = is_encrypted_backup_file(file_path)
         record = Backup(
             server_id=server_id,
             profile_id=matched.id,
@@ -989,6 +1035,7 @@ async def upload_backup(
             checksum_md5=checksums.get("md5", ""),
             checksum_sha256=checksums.get("sha256", ""),
             checksum_verified=bool(checksums.get("md5") and checksums.get("sha256")),
+            is_encrypted=encrypted_upload,
             verification_log=json.dumps({"manual_upload": True}),
         )
         db.add(record)
@@ -1053,7 +1100,7 @@ async def download_backup(
     if not os.path.exists(path) or not os.path.isfile(path):
         raise HTTPException(404, detail="Backup file does not exist on disk")
 
-    if decrypt and is_fernet_encrypted_file(path):
+    if decrypt and is_encrypted_backup_file(path):
         resolved_pw = (password or "").strip()
         if not resolved_pw and record and record.profile_id:
             prof_row = await db.execute(select(BackupProfile).where(BackupProfile.id == record.profile_id))
@@ -1063,9 +1110,10 @@ async def download_backup(
         if not resolved_pw:
             raise HTTPException(400, detail="i18n:backup.notif.decryption_password_required")
         dl_tmpdir = tempfile.mkdtemp(prefix="sectortail-dl-")
-        dec_path = os.path.join(dl_tmpdir, os.path.basename(path))
+        dl_filename = _strip_enc_suffix(os.path.basename(path)) or "archive.zip"
+        dec_path = os.path.join(dl_tmpdir, dl_filename)
         try:
-            decrypt_file_to(path, dec_path, resolved_pw)
+            await asyncio.to_thread(decrypt_file_to, path, dec_path, resolved_pw)
         except ValueError as exc:
             shutil.rmtree(dl_tmpdir, ignore_errors=True)
             raise HTTPException(400, detail=str(exc)) from exc
@@ -1073,7 +1121,7 @@ async def download_backup(
             shutil.rmtree(dl_tmpdir, ignore_errors=True)
             raise HTTPException(400, detail="i18n:backup.notif.decryption_failed") from exc
         background_tasks.add_task(shutil.rmtree, dl_tmpdir, True)
-        return FileResponse(dec_path, filename=os.path.basename(path))
+        return FileResponse(dec_path, filename=dl_filename)
 
     return FileResponse(path, filename=os.path.basename(path))
 
@@ -1121,6 +1169,43 @@ async def adhoc_browse(
         raise HTTPException(400, detail=msg) from exc
 
 
+async def _enrich_oauth_secret_from_target(
+    db: AsyncSession,
+    current_user: User,
+    body: dict[str, Any],
+) -> dict[str, Any]:
+    """
+    EN: Resolve encrypted per-target client_secret from a saved backup profile when masked or omitted.
+    JA: リクエストの client_secret が省略またはマスクされている場合、保存済みターゲットの暗号化シークレットを復号して補完する。
+    """
+    payload = dict(body or {})
+    inline = str(payload.get("client_secret") or "").strip()
+    if inline and inline != _MASK_PLACEHOLDER:
+        return payload
+    profile_id = str(payload.get("profile_id") or "").strip()
+    target_id = str(payload.get("target_id") or "").strip()
+    if not (profile_id and target_id):
+        return payload
+    profile = (await db.execute(select(BackupProfile).where(BackupProfile.id == profile_id))).scalar_one_or_none()
+    if profile is None:
+        return payload
+    if getattr(current_user, "role", "user") != "admin":
+        from services import permission_service as perms
+
+        allowed = await perms.user_has_server_permission(db, current_user, "server.backup.create", profile.server_id)
+        if not allowed:
+            raise HTTPException(403, detail="i18n:api.servers.forbidden_scope?key=server.backup.create")
+    targets = StorageService.normalize_targets(profile.storage_targets)
+    for t in targets:
+        if isinstance(t, dict) and str(t.get("id") or "") == target_id:
+            creds = t.get("credentials") or {}
+            saved_secret = str(creds.get("client_secret") or "").strip()
+            if saved_secret:
+                payload["client_secret"] = saved_secret
+            break
+    return payload
+
+
 @router.post("/destinations/oauth/start")
 async def oauth_start(
     *,
@@ -1140,10 +1225,11 @@ async def oauth_callback(
     db: DbSession,
     current_user: Annotated[User, Depends(require_permission("server.backup.create"))],  # noqa: F821
 ):
-    # EN: Resolve OAuth client_secret securely from backend vault rather than client payload.
-    # JA: client_secret はフロントから受け取らずバックエンド金庫から安全に参照する。
+    # EN: Resolve OAuth client_secret from explicit target input, encrypted profile target, or backend vault.
+    # JA: ターゲット入力値、暗号化保存済みプロファイル設定、またはバックエンド金庫の順で client_secret を解決する。
     try:
-        return await exchange_oauth_callback(body, db)
+        enriched = await _enrich_oauth_secret_from_target(db, current_user, body)
+        return await exchange_oauth_callback(enriched, db)
     except ValueError as exc:
         raise HTTPException(400, detail=str(exc)) from exc
 
@@ -1155,10 +1241,11 @@ async def oauth_refresh(
     db: DbSession,
     current_user: Annotated[User, Depends(require_permission("server.backup.create"))],  # noqa: F821
 ):
-    # EN: Resolve OAuth client_secret securely from backend vault rather than client payload.
-    # JA: client_secret はフロントから受け取らずバックエンド金庫から安全に参照する。
+    # EN: Resolve OAuth client_secret from explicit target input, encrypted profile target, or backend vault.
+    # JA: ターゲット入力値、暗号化保存済みプロファイル設定、またはバックエンド金庫の順で client_secret を解決する。
     try:
-        return await refresh_oauth(body, db)
+        enriched = await _enrich_oauth_secret_from_target(db, current_user, body)
+        return await refresh_oauth(enriched, db)
     except ValueError as exc:
         raise HTTPException(400, detail=str(exc)) from exc
 

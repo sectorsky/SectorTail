@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 from pathlib import Path
 from typing import Annotated, Optional
 
@@ -31,6 +32,8 @@ router = APIRouter()
 # JA: テスト時の dependency_overrides 差し替えを可能にするため、権限依存インスタンスを再利用する。
 _REQUIRE_CREATE = require_permission("server.create")
 
+_JAVA_VERSION_RE = re.compile(r"^[A-Za-z0-9._-]{1,32}$")
+
 # EN: Active server statuses treated as in-use/transitioning (any state other than stopped is rejected).
 # JA: 稼働中または状態遷移中とみなすサーバーステータス（stopped 以外は重複登録を拒否）。
 _RUNNING_STATUSES = ("running", "starting", "stopping", "restarting")
@@ -42,7 +45,7 @@ def _resolve_path(raw_path: str) -> Path:
     JA: 入力パスを検証解決し、設定されたサーバー基底ディレクトリの境界内であることを検証する。
     """
     raw = (raw_path or "").strip()
-    if not raw:
+    if not raw or "\x00" in raw:
         raise svc._err(400, "IMPORT_VALIDATION", "api.import.invalid_request", {"reason": "path_required"})
     try:
         p = Path(raw)
@@ -96,14 +99,31 @@ async def import_local(
             {"reason": "invalid_import_type", "import_type": import_type},
         )
 
+    # EN: Restrict arbitrary host directory registration exclusively to administrators before touching the filesystem.
+    # JA: パス存在プローブを防ぐため、ファイルシステム検証前に任意ディレクトリ取込を管理者限定とする。
+    if import_type == "directory" and getattr(current_user, "role", "user") != "admin":
+        raise svc._err(
+            403,
+            "IMPORT_FORBIDDEN",
+            "api.import.directory_admin_only",
+            {"import_type": import_type},
+        )
+
     dir_path = _resolve_path(str(body.get("path") or body.get("directory") or ""))
 
-    # EN: Enforce orphan server directories to reside directly within root servers directory.
-    # JA: 孤立サーバーのディレクトリはサーバー基底ディレクトリ直下に存在することを検証する。
+    # EN: Enforce orphan server directories under SERVERS_DIR and reject filesystem root or SERVERS_DIR itself.
+    # JA: 孤立サーバーは SERVERS_DIR 直下に限定し、ディレクトリ取込でもルート自体や SERVERS_DIR 本体の登録を拒否する。
+    base = Path(settings.SERVERS_DIR).resolve()
     if import_type == "orphan":
-        base = Path(settings.SERVERS_DIR).resolve()
         if dir_path == base or base not in dir_path.parents:
             raise svc._err(403, "IMPORT_FORBIDDEN", "api.import.invalid_request", {"reason": "orphan_out_of_root"})
+    elif dir_path.parent == dir_path or dir_path == base:
+        raise svc._err(
+            400,
+            "IMPORT_VALIDATION",
+            "api.import.invalid_request",
+            {"reason": "invalid_directory_root", "path": str(dir_path)},
+        )
 
     if not dir_path.is_dir():
         raise svc._err(
@@ -138,6 +158,17 @@ async def import_local(
             {"reason": "invalid_server_type", "server_type": server_type},
         )
 
+    # EN: Validate optional Java version identifier when explicitly specified.
+    # JA: 明示指定された任意の Java バージョン識別子を検証する。
+    java_version_raw = str(body.get("java_version") or "").strip()
+    if java_version_raw and not _JAVA_VERSION_RE.match(java_version_raw):
+        raise svc._err(
+            400,
+            "IMPORT_VALIDATION",
+            "api.servers.invalid_java_version",
+            {"java_version": java_version_raw},
+        )
+
     # EN: Resolve unique target server name without automatic renaming.
     # JA: 自動改名は行わず、指定名またはディレクトリ名から一意なサーバー名を決定する。
     name = str(body.get("target_server_name") or body.get("name") or "").strip() or dir_path.name
@@ -146,20 +177,30 @@ async def import_local(
     if await svc._is_name_in_use(db, name):
         raise svc._err(409, "IMPORT_NAME_IN_USE", "api.import.name_in_use", {"name": name})
 
-    # EN: Reserve required primary and secondary ports for server type.
-    # JA: サーバー種別に応じたメインポートおよび追加ポートを予約する。
+    # EN: Reserve required primary and optional secondary ports for server type.
+    # JA: サーバー種別に応じたメインポートおよび任意の追加ポートを予約する。
     preferred = body.get("assigned_port") or body.get("port")
     try:
-        preferred_port = int(preferred) if preferred is not None else None
+        preferred_port = int(preferred) if preferred not in (None, "") else None
     except (TypeError, ValueError):
         raise svc._err(409, "IMPORT_PORT_UNAVAILABLE", "api.import.port_unavailable", {"port": preferred}) from None
     port, port_secondary = await svc.reserve_port(db, server_type or "vanilla", preferred_port)
+    raw_secondary = body.get("port_secondary")
+    if raw_secondary not in (None, ""):
+        try:
+            sec_val = int(raw_secondary)
+        except (TypeError, ValueError):
+            raise svc._err(400, "IMPORT_VALIDATION", "api.servers.invalid_port", {"port": raw_secondary}) from None
+        if not (1 <= sec_val <= 65535):
+            raise svc._err(400, "IMPORT_VALIDATION", "api.servers.invalid_port", {"port": sec_val})
+        port_secondary = sec_val
 
     # EN: Initialize import session record (skipping upload phase since files already exist locally).
     # JA: ローカルにファイルが実在するためアップロードをスキップしたインポートセッション行を作成する。
     config = {
         "server_type": server_type,
         "mc_version": str(body.get("mc_version") or ""),
+        "java_version": java_version_raw if server_type != "bedrock" else "",
         "max_memory": str(body.get("max_memory") or ""),
         "min_memory": str(body.get("min_memory") or ""),
         "eula_accepted": bool(body.get("eula_accepted")),

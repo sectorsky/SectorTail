@@ -6,6 +6,7 @@
 export interface ModFileItem {
   url?: string | null
   filename: string
+  size?: number
   primary?: boolean
   downloadable?: boolean
 }
@@ -24,6 +25,12 @@ export interface ModVersionItem {
   id: string
   name: string
   version_number?: string
+  version_type?: string
+  release_type?: number
+  downloads?: number
+  download_count?: number
+  changelog?: string
+  file_length?: number
   game_versions?: string[]
   loaders?: string[]
   date_published?: string
