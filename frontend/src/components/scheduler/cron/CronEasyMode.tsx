@@ -132,6 +132,20 @@ export default function CronEasyMode({ presets, cron, onChange, selectedPresetId
     emitCustom('monthly', hour, minute, weekdays, nextDom)
   }
 
+  const switchFrequency = (kind: 'daily' | 'weekly' | 'monthly') => {
+    if (kind === 'daily') {
+      emitCustom('daily', hour, minute, [], dayOfMonth)
+      return
+    }
+    if (kind === 'weekly') {
+      const nextDays = weekdays.length > 0 ? weekdays : [1]
+      setWeekdays(nextDays)
+      emitCustom('weekly', hour, minute, nextDays, dayOfMonth)
+      return
+    }
+    emitCustom('monthly', hour, minute, [], dayOfMonth)
+  }
+
   const NUM_INPUT_CLS =
     'w-20 rounded-2xl border-2 border-pastel-blue/40 bg-white px-3 py-1.5 text-sm dark:border-dream-border dark:bg-dream-surface dark:text-white'
 
@@ -155,8 +169,26 @@ export default function CronEasyMode({ presets, cron, onChange, selectedPresetId
       </div>
 
       <div className="space-y-3 rounded-2xl border border-pastel-blue/30 bg-white/60 p-3 dark:border-dream-border dark:bg-dream-bg/60">
-        <div className="text-xs font-bold text-gray-500 dark:text-gray-300">
-          {t('scheduler.easy.custom_title')}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="text-xs font-bold text-gray-500 dark:text-gray-300">
+            {t('scheduler.easy.custom_title')}
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {(['daily', 'weekly', 'monthly'] as const).map((freq) => (
+              <button
+                key={freq}
+                type="button"
+                onClick={() => switchFrequency(freq)}
+                className={`rounded-xl border px-3 py-1 text-xs font-bold transition ${
+                  customKind === freq
+                    ? 'border-pastel-pink bg-pastel-pink/30 text-gray-800 dark:border-dream-neon-pink dark:bg-dream-neon-pink/20 dark:text-white'
+                    : 'border-pastel-blue/30 bg-white/70 text-gray-500 hover:bg-pastel-blue/20 dark:border-dream-border dark:bg-dream-bg/60 dark:text-gray-300'
+                }`}
+              >
+                {t(`scheduler.easy.freq_${freq}`)}
+              </button>
+            ))}
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <label className="text-xs text-gray-500 dark:text-gray-300">{t('scheduler.easy.hour')}</label>
@@ -179,34 +211,38 @@ export default function CronEasyMode({ presets, cron, onChange, selectedPresetId
             ariaLabel={t('scheduler.easy.minute')}
           />
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <label className="text-xs text-gray-500 dark:text-gray-300">{t('scheduler.easy.weekly')}</label>
-          {[1, 2, 3, 4, 5, 6, 0].map((d) => (
-            <button
-              key={d}
-              type="button"
-              onClick={() => handleToggleWeekday(d)}
-              className={`rounded-xl border px-2 py-1 text-xs font-bold transition ${
-                weekdays.includes(d)
-                  ? 'border-pastel-pink bg-pastel-pink/30 text-gray-800 dark:text-white'
-                  : 'border-pastel-blue/30 bg-white/70 text-gray-500 dark:border-dream-border dark:bg-dream-bg/60 dark:text-gray-300'
-              }`}
-            >
-              {t(`scheduler.weekday.${['sun','mon','tue','wed','thu','fri','sat'][d]}`)}
-            </button>
-          ))}
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <label className="text-xs text-gray-500 dark:text-gray-300">{t('scheduler.easy.monthly')}</label>
-          <NumberDraftInput
-            value={dayOfMonth}
-            onChange={handleDayOfMonthChange}
-            min={1}
-            max={31}
-            className={NUM_INPUT_CLS}
-            ariaLabel={t('scheduler.easy.monthly')}
-          />
-        </div>
+        {customKind === 'weekly' && (
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="text-xs text-gray-500 dark:text-gray-300">{t('scheduler.easy.weekly')}</label>
+            {[1, 2, 3, 4, 5, 6, 0].map((d) => (
+              <button
+                key={d}
+                type="button"
+                onClick={() => handleToggleWeekday(d)}
+                className={`rounded-xl border px-2 py-1 text-xs font-bold transition ${
+                  weekdays.includes(d)
+                    ? 'border-pastel-pink bg-pastel-pink/30 text-gray-800 dark:text-white'
+                    : 'border-pastel-blue/30 bg-white/70 text-gray-500 dark:border-dream-border dark:bg-dream-bg/60 dark:text-gray-300'
+                }`}
+              >
+                {t(`scheduler.weekday.${['sun','mon','tue','wed','thu','fri','sat'][d]}`)}
+              </button>
+            ))}
+          </div>
+        )}
+        {customKind === 'monthly' && (
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="text-xs text-gray-500 dark:text-gray-300">{t('scheduler.easy.monthly')}</label>
+            <NumberDraftInput
+              value={dayOfMonth}
+              onChange={handleDayOfMonthChange}
+              min={1}
+              max={31}
+              className={NUM_INPUT_CLS}
+              ariaLabel={t('scheduler.easy.monthly')}
+            />
+          </div>
+        )}
       </div>
     </div>
   )

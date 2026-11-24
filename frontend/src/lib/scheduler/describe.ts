@@ -108,61 +108,80 @@ export function describeConditions(
   t: Translator,
   node: ConditionNode | undefined,
   defs?: SchedulerDefinitions,
+  servers?: Array<{ id?: string; name?: string; display_name?: string }>,
 ): string {
   if (!node) return t('scheduler.desc.no_conditions')
   if (isGroup(node)) {
     if (!node.children?.length) return t('scheduler.desc.no_conditions')
     const joiner = node.op === 'or' ? t('scheduler.desc.join_or') : t('scheduler.desc.join_and')
     const body = node.children
-      .map((c) => describeConditions(t, c, defs))
+      .map((c) => describeConditions(t, c, defs, servers))
       .filter(Boolean)
       .join(` ${joiner} `)
     return node.negate ? t('scheduler.desc.not_wrap', { body }) : body
   }
-  return describeLeaf(t, node, defs)
+  return describeLeaf(t, node, defs, servers)
 }
 
-function describeLeaf(t: Translator, leaf: ConditionLeaf, defs?: SchedulerDefinitions): string {
-  const head = t(`scheduler.cond.${leaf.category}.${leaf.kind}`)
-  const op = t(`scheduler.op.${leaf.operator}`)
+function describeLeaf(
+  t: Translator,
+  leaf: ConditionLeaf,
+  defs?: SchedulerDefinitions,
+  servers?: Array<{ id?: string; name?: string; display_name?: string }>,
+): string {
+  // EN: Normalize legacy player.online_count alias onto canonical player.count key.
+  // JA: 既存設定に含まれる player.online_count を正式キー player.count へ読み替えて翻訳する。
+  const normalizedKind = leaf.category === 'player' && leaf.kind === 'online_count' ? 'count' : leaf.kind
+  const head = t(`scheduler.cond.${leaf.category}.${normalizedKind}`)
+  const summaryOpKey = `scheduler.summary_op.${leaf.operator}`
+  const summaryOpVal = t(summaryOpKey)
+  const op = summaryOpVal && summaryOpVal !== summaryOpKey ? summaryOpVal : t(`scheduler.op.${leaf.operator}`)
   const kindDef: ConditionKindDef | undefined = defs?.condition_kinds.find(
-    (k) => k.category === leaf.category && k.id === leaf.kind,
+    (k) => k.category === leaf.category && k.id === normalizedKind,
   )
   const unit = kindDef?.unit || ''
   const valueType = (kindDef?.value_type as string) || 'string'
   const isEvent = valueType === 'event'
 
+  let finalBody: string
   if (isEvent) {
     let body = t('scheduler.desc.leaf_event', { head })
     body = applyModifiers(t, leaf, body)
-    return leaf.negate ? t('scheduler.desc.not_wrap', { body }) : body
+    finalBody = leaf.negate ? t('scheduler.desc.not_wrap', { body }) : body
+  } else {
+    const value = formatValue(t, leaf.value, valueType, kindDef)
+    const value2 = formatValue(t, leaf.value2, valueType, kindDef)
+    let body: string
+    if (
+      (leaf.operator === 'between' || leaf.operator === 'not_between') &&
+      value !== '' &&
+      value2 !== ''
+    ) {
+      body = t('scheduler.desc.leaf_op_range', {
+        head,
+        value: value + unit,
+        value2: value2 + unit,
+        op,
+      })
+    } else if (value === '') {
+      body = t('scheduler.desc.leaf_op', { head, op })
+    } else {
+      body = t('scheduler.desc.leaf_op_value', {
+        head,
+        value: value + unit,
+        op,
+      })
+    }
+    body = applyModifiers(t, leaf, body)
+    finalBody = leaf.negate ? t('scheduler.desc.not_wrap', { body }) : body
   }
 
-  const value = formatValue(t, leaf.value, valueType, kindDef)
-  const value2 = formatValue(t, leaf.value2, valueType, kindDef)
-  let body: string
-  if (
-    (leaf.operator === 'between' || leaf.operator === 'not_between') &&
-    value !== '' &&
-    value2 !== ''
-  ) {
-    body = t('scheduler.desc.leaf_op_range', {
-      head,
-      value: value + unit,
-      value2: value2 + unit,
-      op,
-    })
-  } else if (value === '') {
-    body = t('scheduler.desc.leaf_op', { head, op })
-  } else {
-    body = t('scheduler.desc.leaf_op_value', {
-      head,
-      value: value + unit,
-      op,
-    })
+  if (leaf.target_server_id && servers && servers.length > 0) {
+    const matched = servers.find((s) => s.id === leaf.target_server_id)
+    const serverLabel = matched?.display_name || matched?.name || leaf.target_server_id
+    return t('scheduler.desc.leaf_server_prefix', { server: serverLabel, body: finalBody })
   }
-  body = applyModifiers(t, leaf, body)
-  return leaf.negate ? t('scheduler.desc.not_wrap', { body }) : body
+  return finalBody
 }
 
 function applyModifiers(t: Translator, leaf: ConditionLeaf, body: string): string {

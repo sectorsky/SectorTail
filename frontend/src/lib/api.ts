@@ -565,6 +565,7 @@ export const fileApi = {
 
 export const backupApi = {
   listOAuthClients: (serverId: string) => api.get(`/backup/${serverId}/oauth-clients`),
+  recommendedTargets: (serverId: string) => api.get(`/backup/${serverId}/recommended-targets`),
   listProfiles: (serverId: string) => api.get(`/backup/${serverId}/profiles`),
   createProfile: (serverId: string, data: any) => api.post(`/backup/${serverId}/profiles`, data),
   updateProfile: (serverId: string, profileId: string, data: any) => api.patch(`/backup/${serverId}/profiles/${profileId}`, data),

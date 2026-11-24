@@ -94,20 +94,23 @@ export default function BackupPage() {
     if (creatingRecommended) return
     setCreatingRecommended(true)
     try {
+      // EN: Query actual existing target paths on disk so recommended profiles never store ghost entries or unexpanded globs.
+      // JA: サーバー配下の実在パスを解決し、存在しないパスや未展開グロブが推奨対象へ混入するのを防ぐ。
+      let recommendedTargets: string[] = []
+      try {
+        const targetRes = await backupApi.recommendedTargets(serverId)
+        if (Array.isArray(targetRes.data?.targets)) {
+          recommendedTargets = targetRes.data.targets.filter(
+            (item: unknown): item is string => typeof item === 'string' && item.trim().length > 0,
+          )
+        }
+      } catch (err) {
+        logger.warn('[backup] failed to resolve recommended targets, falling back to full backup', err)
+      }
+
       await backupApi.createProfile(serverId, {
         name: t('backup.recommended_profile_default_name'),
-        target_include: JSON.stringify([
-          'world*',
-          'server.properties',
-          'ops.json',
-          'whitelist.json',
-          'allowlist.json',
-          'banned-players.json',
-          'banned-ips.json',
-          'plugins',
-          'mods',
-          'config',
-        ]),
+        target_include: JSON.stringify(recommendedTargets),
         target_exclude: JSON.stringify([]),
         max_keep_count: 7,
         max_keep_bytes: 0,

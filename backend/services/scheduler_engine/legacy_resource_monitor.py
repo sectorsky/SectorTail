@@ -12,8 +12,8 @@ from typing import Any, Awaitable, Callable, Optional
 
 from .condition_eval import evaluate_conditions
 from .cron_utils import is_within_schedule_window
-from .normalize import normalize_profile_config
-from .runtime_resolver import build_runtime_state, resolve_target_servers
+from .normalize import collect_referenced_server_ids, normalize_profile_config
+from .runtime_resolver import build_runtime_state
 from .server_status_bridge import check_server_tag_filter
 from .state_tracker import SchedulerStateTracker
 
@@ -100,21 +100,6 @@ async def _check_legacy_resource(
     asyncio.create_task(execute_profile(profile.id))
 
 
-def _manual_target_server_ids(profile: Any, normalized: Any) -> list[str]:
-    """
-    EN: Return list of target server IDs for conditional profile evaluation (empty indicates global).
-    JA: 条件評価の対象となるサーバーID一覧を返す（空はグローバル対象を示す）。
-    """
-    ids: list[str] = []
-    if profile.server_id:
-        ids.append(profile.server_id)
-    for sid in getattr(normalized.targets, "server_ids", []) or []:
-        if sid and sid not in ids:
-            ids.append(sid)
-    # 対象指定が無いプロファイルはグローバル (server_id 空) として 1 回評価する
-    return ids or [""]
-
-
 def _manual_cooldown_seconds(profile: Any, normalized: Any) -> int:
     """
     EN: Determine refire cooldown duration in seconds for condition-driven manual profiles.
@@ -135,8 +120,8 @@ async def _check_manual_condition_profile(
     deps_snapshot: Optional[dict[str, Any]] = None,
 ) -> None:
     """
-    EN: Evaluate conditions for a manual trigger profile across resolved targets and dispatch execution if met.
-    JA: ターゲット解決されたサーバー群に対して手動トリガープロファイルの条件・時間帯・依存関係を評価し実行する。
+    EN: Evaluate conditions for a manual trigger profile against profile/leaf target servers and dispatch execution if met.
+    JA: プロファイル範囲および各条件リーフの対象サーバーに対して手動トリガープロファイルの条件・時間帯・依存関係を評価し実行する。
     """
     try:
         normalized = normalize_profile_config(profile.trigger_type, profile.trigger_config, profile.server_id)
@@ -161,37 +146,33 @@ async def _check_manual_condition_profile(
     if tracker.cooldown_active(profile.id, cooldown):
         return
 
-    if all_servers is not None:
-        servers_by_id = {s.id: s for s in all_servers}
-        resolved = resolve_target_servers(normalized.targets.to_dict(), profile.server_id, all_servers)
-        candidate_ids: list[str] = resolved or _manual_target_server_ids(profile, normalized)
-    else:
-        servers_by_id = {}
-        candidate_ids = _manual_target_server_ids(profile, normalized)
+    referenced_sids = collect_referenced_server_ids(normalized, profile)
+    servers_by_id = {s.id: s for s in (all_servers or [])}
+    eval_sid: Optional[str] = profile.server_id or None
+    if eval_sid:
+        server_obj = servers_by_id.get(eval_sid)
+        if server_obj is not None and check_server_tag_filter(normalized.execution, server_obj):
+            return
 
     fired = False
-    for server_id in candidate_ids:
-        server_obj = servers_by_id.get(server_id) if server_id else None
-        if server_obj is not None and check_server_tag_filter(normalized.execution, server_obj):
-            continue
-        try:
-            runtime = build_runtime_state(server_id or None)
-            runtime["dependencies"] = dict(deps_snapshot or {})
-            runtime["profile_id"] = profile.id
-            reasons: list[str] = []
-            ok = evaluate_conditions(conditions, runtime, tracker, reasons)
-        except Exception as exc:  # noqa: BLE001
-            logger.debug(
-                "manual condition evaluation failed (%s, server=%s): %s",
-                profile.id,
-                server_id,
-                exc,
-            )
-            continue
-        if ok:
-            logger.info("Manual condition profile %s fired (server=%s)", profile.id, server_id)
-            fired = True
-            break
+    try:
+        runtime = build_runtime_state(eval_sid)
+        runtime["read_only"] = False
+        runtime["dependencies"] = dict(deps_snapshot or {})
+        runtime["profile_id"] = profile.id
+        if eval_sid is None and len(referenced_sids) == 1:
+            runtime["default_target_server_id"] = referenced_sids[0]
+        reasons: list[str] = []
+        fired = evaluate_conditions(conditions, runtime, tracker, reasons)
+        if fired:
+            logger.info("Manual condition profile %s fired (server=%s)", profile.id, eval_sid)
+    except Exception as exc:  # noqa: BLE001
+        logger.debug(
+            "manual condition evaluation failed (%s, server=%s): %s",
+            profile.id,
+            eval_sid,
+            exc,
+        )
 
     if fired:
         asyncio.create_task(execute_profile(profile.id))

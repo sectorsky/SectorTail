@@ -289,6 +289,20 @@ def _is_field_visible(field: dict[str, Any], params: dict[str, Any]) -> bool:
 # ---------------------------------------------------------------------------
 # バリデーション (バックエンド側)
 # ---------------------------------------------------------------------------
+SERVER_REQUIRED_TASKS: frozenset[str] = frozenset(
+    {
+        "server_start",
+        "server_stop",
+        "server_restart",
+        "server_force_stop",
+        "server_force_restart",
+        "backup_run_profile",
+        "clone_server",
+        "command",
+    }
+)
+
+
 def validate_task(task: dict[str, Any]) -> tuple[bool, str | None]:
     if not isinstance(task, dict):
         return False, "not a dict"
@@ -299,6 +313,8 @@ def validate_task(task: dict[str, Any]) -> tuple[bool, str | None]:
     if not df:
         return True, None
     params = task.get("params") or {}
+    if task_type in SERVER_REQUIRED_TASKS and not (task.get("server_id") or params.get("server_id")):
+        return False, "server_id is required"
     for field in df.get("schema") or []:
         if not _is_field_visible(field, params):
             continue

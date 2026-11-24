@@ -23,6 +23,7 @@ import {
 interface Props {
   config: NormalizedProfileConfig
   serverId?: string
+  servers?: Array<{ id?: string; name?: string; display_name?: string }>
   definitions?: SchedulerDefinitions | null
   /**
    * EN: True for global admin view; false for single-server scheduler.
@@ -31,7 +32,7 @@ interface Props {
   isAdminMode?: boolean
 }
 
-export default function SchedulerPreviewPanel({ config, serverId, definitions, isAdminMode = true }: Props) {
+export default function SchedulerPreviewPanel({ config, serverId, servers, definitions, isAdminMode = true }: Props) {
   const { t } = useI18n()
   const { timezone: globalTz } = useAppSettings()
   const [nextRuns, setNextRuns] = useState<string[]>([])
@@ -64,7 +65,7 @@ export default function SchedulerPreviewPanel({ config, serverId, definitions, i
   // EN: Pass `globalTimezone` so one-shot schedules format wall-clock time in the target timezone.
   // JA: once の日時文を対象 TZ の壁時計で表示するため `globalTimezone` を渡す。
   const scheduleText = describeSchedule(t, config.schedule, { globalTimezone: globalTz })
-  const condText = describeConditions(t, config.conditions, definitions || undefined)
+  const condText = describeConditions(t, config.conditions, definitions || undefined, servers)
   // EN: Omit `includeServerTags` lines when scoping to an individual server.
   // JA: サーバー単位設定時は include/exclude tags の要約行を抑制する。
   const execTexts = describeExecution(t, config.execution, { includeServerTags: isAdminMode })

@@ -137,6 +137,10 @@ function migrateLeafShape(node: any): any {
   if (category === 'mc_perf' && kind === 'chunk_load_load') {
     kind = 'chunk_loads_per_sec'
   }
+  // player.online_count → player.count
+  if (category === 'player' && kind === 'online_count') {
+    kind = 'count'
+  }
 
   // EN: Map unsupported/obsolete condition kinds to a safe disabled leaf (`negate: true`) so persisted
   //   profiles never evaluate an unknown condition as accidentally always-true.

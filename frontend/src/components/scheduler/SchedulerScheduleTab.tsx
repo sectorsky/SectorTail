@@ -54,6 +54,15 @@ const DEFAULT_KINDS: ScheduleKindDef[] = [
   { id: 'manual', label_key: 'scheduler.kind.manual', description_key: 'scheduler.kind_desc.manual' },
 ]
 
+const INTERVAL_PRESETS: readonly { key: string; seconds: number }[] = [
+  { key: '1m', seconds: 60 },
+  { key: '5m', seconds: 300 },
+  { key: '15m', seconds: 900 },
+  { key: '30m', seconds: 1800 },
+  { key: '1h', seconds: 3600 },
+  { key: '6h', seconds: 21600 },
+]
+
 export default function SchedulerScheduleTab({ config, presets, scheduleKinds, onChange }: Props) {
   const { t } = useI18n()
   const { timezone: globalTz } = useAppSettings()
@@ -146,8 +155,30 @@ export default function SchedulerScheduleTab({ config, presets, scheduleKinds, o
       )}
 
       {config.schedule.kind === 'interval' && (
-        <div>
+        <div className="space-y-2">
           <FieldLabel text={t('scheduler.interval_seconds')} tip={t('scheduler.interval_seconds_help')} />
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] font-bold text-gray-500 dark:text-gray-300">
+              {t('scheduler.interval_presets_label')}:
+            </span>
+            {INTERVAL_PRESETS.map((preset) => {
+              const active = Number(config.schedule.interval_seconds) === preset.seconds
+              return (
+                <button
+                  key={preset.key}
+                  type="button"
+                  onClick={() => setSched({ interval_seconds: preset.seconds })}
+                  className={`rounded-xl border px-2.5 py-1 text-xs font-bold transition ${
+                    active
+                      ? 'border-pastel-pink bg-pastel-pink/30 text-gray-800 dark:border-dream-neon-pink dark:bg-dream-neon-pink/20 dark:text-white'
+                      : 'border-pastel-blue/30 bg-white/70 text-gray-600 hover:bg-pastel-blue/20 dark:border-dream-border dark:bg-dream-surface dark:text-gray-300'
+                  }`}
+                >
+                  {t(`scheduler.interval_preset.${preset.key}`)}
+                </button>
+              )
+            })}
+          </div>
           <input
             type="number"
             inputMode="numeric"

@@ -150,7 +150,7 @@ export default function SchedulerTaskList({
         type="button"
         onClick={add}
         disabled={!hasDefs}
-        className="flex w-full items-center justify-center gap-2 rounded-2xl border border-white/70 bg-gradient-to-r from-pastel-blue via-pastel-pink to-pastel-yellow px-4 py-2 text-xs font-black text-slate-700 transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/10 dark:from-dream-surface dark:via-dream-neon-purple dark:to-dream-neon-blue dark:text-white"
+        className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-pastel-blue/50 bg-pastel-blue/35 px-4 py-2 text-xs font-black text-gray-800 shadow-btn transition hover:-translate-y-0.5 hover:bg-pastel-blue/50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-dream-border dark:bg-dream-surface dark:text-white dark:hover:bg-dream-border/60"
       >
         <Plus size={14} /> {t('scheduler.add_task')}
       </button>

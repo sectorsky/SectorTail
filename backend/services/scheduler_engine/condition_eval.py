@@ -64,6 +64,36 @@ _HOST_EVENT_KINDS: set[str] = {
 }
 
 
+_MAX_REGEX_LEN = 256
+_MAX_LOG_LINE_LEN = 2000
+_UNSAFE_REGEX_RE = re.compile(r"\([^)]*[+*][^)]*\)[+*?{]")
+
+
+def _resolve_leaf_runtime(runtime: dict[str, Any], server_id: str) -> dict[str, Any]:
+    """
+    EN: Resolve and cache per-server runtime snapshots when a condition leaf targets an explicit server ID.
+    JA: 条件リーフに個別サーバー ID が指定されている場合、対象サーバーのランタイム状態を遅延解決してキャッシュする。
+    """
+    if not server_id or server_id == (runtime.get("server_id") or ""):
+        return runtime
+    cache: dict[str, dict[str, Any]] = runtime.setdefault("_server_runtimes", {})
+    if server_id not in cache:
+        from .runtime_resolver import build_runtime_state
+
+        read_only = bool(runtime.get("read_only", True))
+        srv_rt = build_runtime_state(server_id, read_only=read_only)
+        if "now" in runtime:
+            srv_rt["now"] = runtime["now"]
+        srv_rt["dependencies"] = runtime.get("dependencies") or {}
+        srv_rt["profile_id"] = runtime.get("profile_id")
+        srv_rt["read_only"] = read_only
+        override_fn = runtime.get("_dry_run_override_fn")
+        if callable(override_fn):
+            override_fn(srv_rt, server_id)
+        cache[server_id] = srv_rt
+    return cache[server_id]
+
+
 def _leaf_tracker_key(leaf: ConditionLeaf, runtime: dict[str, Any]) -> str:
     scope_prefix = str(runtime.get("profile_id") or "_")
     base_id = leaf.id or f"{leaf.category}.{leaf.kind}:{leaf.operator}:{leaf.value}:{leaf.value2}:{leaf.edge}:{leaf.negate}"
@@ -76,9 +106,12 @@ def _evaluate_leaf(
     tracker: SchedulerStateTracker,
     reasons: list[str],
 ) -> Optional[bool]:
-    server_id = leaf.target_server_id or runtime.get("server_id") or ""
+    if leaf.category == "player" and leaf.kind == "online_count":
+        leaf = ConditionLeaf(**{**leaf.to_dict(), "kind": "count"})
+    server_id = leaf.target_server_id or runtime.get("server_id") or runtime.get("default_target_server_id") or ""
     leaf_key = _leaf_tracker_key(leaf, runtime)
-    raw_outcome, observed_value = _evaluate_leaf_raw(leaf, runtime, tracker, reasons, server_id, leaf_key)
+    leaf_runtime = _resolve_leaf_runtime(runtime, server_id)
+    raw_outcome, observed_value = _evaluate_leaf_raw(leaf, leaf_runtime, tracker, reasons, server_id, leaf_key)
     return _apply_leaf_modifiers(leaf, raw_outcome, observed_value, tracker, server_id, leaf_key, reasons)
 
 
@@ -164,14 +197,22 @@ def _evaluate_leaf_raw(
         if not pattern:
             return False, False
         if leaf.kind == "match_regex":
+            # EN: Enforce pattern length, nested quantifier guards, and line truncation to prevent ReDoS stalls.
+            # JA: パターン長上限・入れ子量指定子拒否・行長制限により正規表現の ReDoS 停滞を防止する。
+            if len(pattern) > _MAX_REGEX_LEN:
+                reasons.append("regex_too_long")
+                return False, False
+            if _UNSAFE_REGEX_RE.search(pattern):
+                reasons.append("unsafe_regex_pattern")
+                return False, False
             try:
                 rx = re.compile(pattern)
-                matched = any(rx.search(line) for line in logs)
+                matched = any(rx.search(str(line)[:_MAX_LOG_LINE_LEN]) for line in logs)
                 return matched, matched
             except re.error as exc:
                 reasons.append(f"bad_regex:{exc}")
                 return False, False
-        matched = any(pattern in line for line in logs)
+        matched = any(pattern in str(line)[:_MAX_LOG_LINE_LEN] for line in logs)
         return matched, matched
 
     if leaf.category == "log" and leaf.kind == "rcon_response":
@@ -448,7 +489,16 @@ def _metric_key_for(category: str, kind: str) -> str | None:
     return _METRIC_MAP.get((category, kind))
 
 
+_NON_EVENT_KINDS: set[tuple[str, str]] = {
+    ("log", "match_string"),
+    ("log", "match_regex"),
+    ("log", "rcon_response"),
+}
+
+
 def _is_event_kind(category: str, kind: str) -> bool:
+    if (category, kind) in _NON_EVENT_KINDS:
+        return False
     event_categories = {"server_state", "world", "backup", "update", "log", "manual", "player"}
     if category == "host" and kind in _HOST_EVENT_KINDS:
         return True

@@ -57,6 +57,8 @@ def normalize_profile_config(
         profile.schedule = ScheduleSpec(kind="manual")
     if server_id:
         profile.targets = TargetSelector(mode="single", server_ids=[server_id])
+    else:
+        profile.targets = TargetSelector(mode="global")
     return profile
 
 
@@ -79,13 +81,16 @@ def _from_v2(cfg: dict, server_id: Optional[str]) -> NormalizedProfile:
         builder_state=schedule_raw.get("builder_state") or {},
     )
 
-    conditions = _parse_condition_node(cfg.get("conditions") or {"type": "group", "op": "and", "children": []})
+    conditions = _parse_condition_node(
+        cfg.get("conditions") or {"type": "group", "op": "and", "children": []},
+        server_id=server_id,
+    )
     if not isinstance(conditions, ConditionGroup):
         conditions = ConditionGroup(op="and", children=[conditions])
 
     exec_raw = cfg.get("execution") or {}
-    # 削除済みフィールド (only_when_idle / require_user_approval / skip_when_maintenance)
-    # は明示的に無視する。
+    # EN: Parse active execution control flags while ignoring retired fields cleanly.
+    # JA: 現行の実行制御フラグを正規化して読み込む。
     execution = ExecutionControl(
         only_when_empty=bool(exec_raw.get("only_when_empty")),
         only_when_running=bool(exec_raw.get("only_when_running")),
@@ -97,7 +102,7 @@ def _from_v2(cfg: dict, server_id: Optional[str]) -> NormalizedProfile:
         exclusive_group=exec_raw.get("exclusive_group", ""),
         max_runs_per_period=int(exec_raw.get("max_runs_per_period") or 0),
         period_seconds=int(exec_raw.get("period_seconds") or 0),
-        # EN: Normalize legacy require_user_approval key cleanly into require_confirmation.
+        # EN: Normalize require_user_approval alias cleanly into require_confirmation.
         # JA: require_confirmation キーへ承認フラグを正規化する。
         require_confirmation=bool(exec_raw.get("require_confirmation") or exec_raw.get("require_user_approval")),
         include_tags=list(exec_raw.get("include_tags") or []),
@@ -105,12 +110,20 @@ def _from_v2(cfg: dict, server_id: Optional[str]) -> NormalizedProfile:
     )
 
     targets_raw = cfg.get("targets") or {}
-    targets = TargetSelector(
-        mode=targets_raw.get("mode") or ("single" if server_id else "all"),
-        server_ids=list(targets_raw.get("server_ids") or ([server_id] if server_id else [])),
-        tags=list(targets_raw.get("tags") or []),
-        status=list(targets_raw.get("status") or []),
-    )
+    if server_id:
+        targets = TargetSelector(
+            mode="single",
+            server_ids=[server_id],
+            tags=[],
+            status=[],
+        )
+    else:
+        targets = TargetSelector(
+            mode=targets_raw.get("mode") or "global",
+            server_ids=list(targets_raw.get("server_ids") or []),
+            tags=list(targets_raw.get("tags") or []),
+            status=list(targets_raw.get("status") or []),
+        )
 
     return NormalizedProfile(
         schedule=schedule,
@@ -121,11 +134,11 @@ def _from_v2(cfg: dict, server_id: Optional[str]) -> NormalizedProfile:
     )
 
 
-def _parse_condition_node(node: Any) -> Any:
+def _parse_condition_node(node: Any, server_id: Optional[str] = None) -> Any:
     if not isinstance(node, dict):
         return ConditionGroup(op="and")
     if node.get("type") == "group":
-        children = [_parse_condition_node(c) for c in node.get("children") or []]
+        children = [_parse_condition_node(c, server_id=server_id) for c in node.get("children") or []]
         return ConditionGroup(
             id=node.get("id", ""),
             op=node.get("op", "and"),
@@ -134,10 +147,17 @@ def _parse_condition_node(node: Any) -> Any:
         )
     category = node.get("category", "host")
     kind = node.get("kind", "")
+    # EN: Normalize player.online_count alias onto canonical player.count identifier.
+    # JA: テンプレートや既存データの player.online_count 表記を正式識別子 player.count へ正規化する。
+    if category == "player" and kind == "online_count":
+        kind = "count"
     # EN: Preserve inactive historical condition leaves so rule evaluation safely resolves them to False.
     # JA: サポート対象外の条件ノードもツリー構造上リーフとして保持し、評価層で False として安全に扱う。
     if is_obsolete_condition(category, kind):
         logger.info("Loaded obsolete condition (kept as no-op): %s.%s", category, kind)
+    # EN: Pin target_server_id on server-scoped profiles so conditions never inspect another server.
+    # JA: サーバー単位プロファイルでは他サーバーを参照しないよう条件の target_server_id を固定する。
+    pinned_target = server_id if server_id else str(node.get("target_server_id") or "")
     return ConditionLeaf(
         id=node.get("id", ""),
         category=category,
@@ -153,8 +173,42 @@ def _parse_condition_node(node: Any) -> Any:
         occurrences_window_seconds=int(node.get("occurrences_window_seconds") or 0),
         edge=node.get("edge", ""),
         negate=bool(node.get("negate")),
-        target_server_id=node.get("target_server_id", ""),
+        target_server_id=pinned_target,
     )
+
+
+def collect_referenced_server_ids(normalized: Any, profile: Any) -> list[str]:
+    """
+    EN: Collect distinct non-empty server IDs referenced by profile scope, enabled tasks, and condition leaves.
+    JA: プロファイル単位・有効タスク・条件リーフが参照する重複のないサーバー ID 一覧を抽出する。
+    """
+    from .task_normalize import parse_tasks_field
+
+    seen: list[str] = []
+
+    def _add(sid: Any) -> None:
+        val = str(sid or "").strip()
+        if val and val not in seen:
+            seen.append(val)
+
+    profile_sid = getattr(profile, "server_id", None)
+    _add(profile_sid)
+
+    tasks = parse_tasks_field(getattr(profile, "tasks", None), profile_sid)
+    for task in tasks:
+        if not task.get("enabled", True):
+            continue
+        _add(task.get("server_id") or (task.get("params") or {}).get("server_id"))
+
+    def _walk(node: Any) -> None:
+        if isinstance(node, ConditionGroup):
+            for child in node.children:
+                _walk(child)
+        elif isinstance(node, ConditionLeaf):
+            _add(node.target_server_id)
+
+    _walk(getattr(normalized, "conditions", None))
+    return seen
 
 
 def serialize_profile_config(profile: NormalizedProfile) -> str:

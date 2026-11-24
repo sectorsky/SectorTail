@@ -9,7 +9,7 @@ import logging
 import re
 import shlex
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from typing import Any, Optional
@@ -20,11 +20,11 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from .condition_eval import _metric_key_for, evaluate_conditions
+from .condition_eval import _metric_key_for, _resolve_leaf_runtime, evaluate_conditions
 from .cron_utils import is_within_schedule_window, next_runs_for_schedule
 from .models import ConditionGroup, ConditionLeaf, ExecutionControl
-from .normalize import normalize_profile_config
-from .runtime_resolver import build_runtime_state, resolve_target_servers
+from .normalize import collect_referenced_server_ids, normalize_profile_config
+from .runtime_resolver import build_runtime_state
 from .server_status_bridge import check_server_tag_filter
 from .state_tracker import SchedulerStateTracker
 from .task_definitions import get_task_definition
@@ -65,6 +65,26 @@ class VirtualSimState:
     tracker: SchedulerStateTracker
     os_power_state: str = "online"
     os_reboot_count: int = 0
+    server_statuses: dict[str, str] = field(default_factory=dict)
+
+    def get_status(self, target_server_id: Optional[str]) -> str:
+        """
+        EN: Read simulated server status for the given target server ID, falling back to profile default status.
+        JA: 指定された対象サーバー ID の仮想ステータスを返し、未登録時はプロファイル既定ステータスを返す。
+        """
+        if target_server_id and target_server_id in self.server_statuses:
+            return self.server_statuses[target_server_id]
+        return self.virtual_server_status
+
+    def set_status(self, target_server_id: Optional[str], status: str) -> None:
+        """
+        EN: Update simulated power status for target server ID and keep profile default status synchronized.
+        JA: 対象サーバー ID の仮想ステータスを更新し、必要に応じプロファイル既定ステータスと同期する。
+        """
+        if target_server_id:
+            self.server_statuses[target_server_id] = status
+        if not target_server_id or target_server_id == self.server_id:
+            self.virtual_server_status = status
 
 
 def _detect_os_power_command(raw_script: str) -> Optional[str]:
@@ -236,7 +256,6 @@ def _build_leaf_traces(
     """
     leaves = _collect_leaves(conditions)
     traces: list[dict[str, Any]] = []
-    metrics = runtime.get("metrics") or {}
     for idx, leaf in enumerate(leaves):
         leaf_reasons: list[str] = []
         single_group = ConditionGroup(op="and", children=[leaf])
@@ -244,29 +263,33 @@ def _build_leaf_traces(
         # JA: リーフ間の状態干渉を防ぐため個別複製トラッカーで評価する。
         leaf_tracker = _clone_tracker(base_tracker)
         passed = evaluate_conditions(single_group, runtime, leaf_tracker, leaf_reasons)
-        metric_key = _metric_key_for(leaf.category, leaf.kind)
-        observed: Any = metrics.get(metric_key) if metric_key else None
-        if observed is None and leaf.category == "server_state" and leaf.kind == "consecutive_start_failed":
+        eff_sid = leaf.target_server_id or runtime.get("server_id") or runtime.get("default_target_server_id") or ""
+        leaf_runtime = _resolve_leaf_runtime(runtime, eff_sid)
+        leaf_metrics = leaf_runtime.get("metrics") or {}
+        eff_kind = "count" if (leaf.category == "player" and leaf.kind == "online_count") else leaf.kind
+        metric_key = _metric_key_for(leaf.category, eff_kind)
+        observed: Any = leaf_metrics.get(metric_key) if metric_key else None
+        if observed is None and leaf.category == "server_state" and eff_kind == "consecutive_start_failed":
             observed = base_tracker.consecutive_events_since(
-                leaf.target_server_id or runtime.get("server_id") or "",
+                eff_sid,
                 ("server_state.start_failed",),
                 "server_state.start_complete",
             )
-        if observed is None and "." not in str(leaf.kind):
-            ev_key = f"{leaf.category}.{leaf.kind}"
-            sid = leaf.target_server_id or runtime.get("server_id") or ""
-            last_ev = base_tracker.last_event_at(sid, ev_key)
+        if observed is None and "." not in str(eff_kind):
+            ev_key = f"{leaf.category}.{eff_kind}"
+            last_ev = base_tracker.last_event_at(eff_sid, ev_key)
             if last_ev is not None:
                 observed = f"event@{last_ev.isoformat()}"
         traces.append(
             {
                 "index": idx,
                 "category": leaf.category,
-                "kind": leaf.kind,
+                "kind": eff_kind,
                 "operator": leaf.operator,
                 "expected": leaf.value,
                 "expected2": leaf.value2,
                 "negate": leaf.negate,
+                "target_server_id": leaf.target_server_id or "",
                 "observed": observed,
                 "passed": bool(passed),
                 "reasons": leaf_reasons,
@@ -378,8 +401,8 @@ async def _simulate_single_task(
     """
     task_type = str(task.get("task_type") or "")
     params = dict(task.get("params") or {})
-    task_sid = str(task.get("server_id") or sim_state.server_id or "").strip() or None
-    status_before = sim_state.virtual_server_status
+    task_sid = str(sim_state.server_id or task.get("server_id") or params.get("server_id") or "").strip() or None
+    status_before = sim_state.get_status(task_sid)
     clock_before = sim_state.virtual_clock.isoformat()
     masked_task = mask_task_for_log(task)
 
@@ -448,10 +471,10 @@ async def _simulate_single_task(
     if task_type == "server_start":
         if not task_sid:
             ok, step_status, message = False, "failed", "server_id_required"
-        elif sim_state.virtual_server_status == "running":
+        elif status_before == "running":
             step_status, skipped, message = "skipped", True, "already_running_simulated"
         else:
-            sim_state.virtual_server_status = "running"
+            sim_state.set_status(task_sid, "running")
             sim_state.tracker.record_event(task_sid, "server_state.start_complete", at=sim_state.virtual_clock)
             message = "simulated_server_start"
             preview["transition"] = f"{status_before} -> running"
@@ -459,10 +482,10 @@ async def _simulate_single_task(
     elif task_type in ("server_stop", "server_force_stop"):
         if not task_sid:
             ok, step_status, message = False, "failed", "server_id_required"
-        elif sim_state.virtual_server_status == "stopped":
+        elif status_before == "stopped":
             step_status, skipped, message = "skipped", True, "already_stopped_simulated"
         else:
-            sim_state.virtual_server_status = "stopped"
+            sim_state.set_status(task_sid, "stopped")
             sim_state.tracker.record_event(task_sid, "server_state.stop_complete", at=sim_state.virtual_clock)
             message = f"simulated_{task_type}"
             preview["transition"] = f"{status_before} -> stopped"
@@ -471,7 +494,7 @@ async def _simulate_single_task(
         if not task_sid:
             ok, step_status, message = False, "failed", "server_id_required"
         else:
-            sim_state.virtual_server_status = "running"
+            sim_state.set_status(task_sid, "running")
             sim_state.tracker.record_event(task_sid, "server_state.stop_complete", at=sim_state.virtual_clock)
             sim_state.tracker.record_event(task_sid, "server_state.start_complete", at=sim_state.virtual_clock)
             message = f"simulated_{task_type}"
@@ -483,9 +506,9 @@ async def _simulate_single_task(
             ok, step_status, message = False, "failed", "server_id_required"
         elif not cmd:
             ok, step_status, message = False, "failed", "empty_command"
-        elif sim_state.virtual_server_status != "running":
+        elif status_before != "running":
             step_status, skipped, message = "skipped", True, "server_not_running_simulated"
-            preview = {"command": cmd[:200], "virtual_server_status": sim_state.virtual_server_status}
+            preview = {"command": cmd[:200], "virtual_server_status": status_before}
         else:
             message = "simulated_command_dispatch"
             preview = {"command": cmd[:200], "delivery": "virtual_console_stdin"}
@@ -573,6 +596,8 @@ async def _simulate_single_task(
             bprof = bres.scalar_one_or_none()
             if not bprof:
                 ok, step_status, message = False, "failed", "backup_profile_not_found"
+            elif bprof.server_id and bprof.server_id != task_sid:
+                ok, step_status, message = False, "failed", "backup_profile_server_mismatch"
             else:
                 message = "simulated_backup_no_io"
                 sim_state.tracker.record_event(task_sid, "backup.completed", at=sim_state.virtual_clock)
@@ -634,11 +659,15 @@ async def _simulate_single_task(
                     sim_state.os_power_state = "rebooting_simulated"
                     sim_state.os_reboot_count += 1
                     sim_state.virtual_server_status = "stopped"
+                    for tracked_sid in list(sim_state.server_statuses):
+                        sim_state.server_statuses[tracked_sid] = "stopped"
                     sim_state.tracker.record_event("", "host.host_started", at=sim_state.virtual_clock)
                     message = "simulated_os_reboot_intercepted"
                 elif os_power_sim == "os_shutdown":
                     sim_state.os_power_state = "shutdown_simulated"
                     sim_state.virtual_server_status = "stopped"
+                    for tracked_sid in list(sim_state.server_statuses):
+                        sim_state.server_statuses[tracked_sid] = "stopped"
                     message = "simulated_os_shutdown_intercepted"
                 else:
                     message = "simulated_script_no_subprocess"
@@ -659,7 +688,7 @@ async def _simulate_single_task(
         "skipped": skipped,
         "message": message,
         "status_before": status_before,
-        "status_after": sim_state.virtual_server_status,
+        "status_after": sim_state.get_status(task_sid),
         "clock_before": clock_before,
         "clock_after": sim_state.virtual_clock.isoformat(),
         "os_power_simulated": os_power_sim,
@@ -728,21 +757,20 @@ async def simulate_profile_dry_run(
         live_status = getattr(proc, "status", None) if proc else None
         proxy_servers.append(_make_server_proxy(srv, live_status, request))
     servers_by_id = {s.id: s for s in proxy_servers}
+    referenced_sids = collect_referenced_server_ids(normalized, profile)
 
-    raw_target_ids = resolve_target_servers(normalized.targets.to_dict(), profile.server_id, proxy_servers)
+    if profile.server_id:
+        target_ids: list[Optional[str]] = [profile.server_id]
+    elif normalized.targets.mode == "single" and normalized.targets.server_ids:
+        target_ids = [normalized.targets.server_ids[0]]
+    else:
+        target_ids = [None]
+    raw_target_ids = list(referenced_sids)
     target_empty = False
-    target_ids: list[Optional[str]] = list(raw_target_ids)
-    if not target_ids:
-        if profile.server_id is not None:
-            target_ids = [profile.server_id]
-        elif normalized.targets.mode in ("single", "all"):
-            target_ids = [None]
-        else:
-            target_empty = True
-            target_ids = [None]
 
     sim_tracker = _clone_tracker(live_tracker)
-    applied_events = _inject_mock_events(sim_tracker, request.mock_events, target_ids, effective_now)
+    event_scopes: list[Optional[str]] = list(target_ids) + [sid for sid in referenced_sids if sid not in target_ids]
+    applied_events = _inject_mock_events(sim_tracker, request.mock_events, event_scopes, effective_now)
 
     exec_ctl = normalized.execution
     runs_in_period = (
@@ -764,18 +792,47 @@ async def simulate_profile_dry_run(
 
     deps_snapshot = dict(run_history_status)
     server_traces: list[dict[str, Any]] = []
+    initial_status_map = {s.id: s.status for s in proxy_servers}
 
     for sid in target_ids:
         proxy = servers_by_id.get(sid) if sid else None
         runtime = build_runtime_state(sid, read_only=True)
+        runtime["read_only"] = True
         runtime["dependencies"] = deps_snapshot
         runtime["profile_id"] = profile.id
+        runtime["_dry_run_override_fn"] = lambda srv_rt, target_sid: _apply_runtime_overrides(
+            srv_rt,
+            servers_by_id.get(target_sid),
+            request,
+            effective_now,
+        )
+        if sid is None and len(referenced_sids) == 1:
+            runtime["default_target_server_id"] = referenced_sids[0]
         _apply_runtime_overrides(runtime, proxy, request, effective_now)
 
         leaf_traces = _build_leaf_traces(normalized.conditions, runtime, sim_tracker)
         cond_reasons: list[str] = []
         cond_ok = evaluate_conditions(normalized.conditions, runtime, sim_tracker, cond_reasons)
-        guards_ok, guard_reasons = _check_per_server_guards(exec_ctl, runtime, proxy, sim_tracker, profile.id)
+        if sid is None and referenced_sids:
+            guard_reasons_acc: list[str] = []
+            guards_ok = True
+            for ref_sid in referenced_sids:
+                ref_rt = _resolve_leaf_runtime(runtime, ref_sid)
+                ref_ok, ref_reasons = _check_per_server_guards(
+                    exec_ctl,
+                    ref_rt,
+                    servers_by_id.get(ref_sid),
+                    sim_tracker,
+                    profile.id,
+                )
+                if not ref_ok:
+                    guards_ok = False
+                    for rr in ref_reasons:
+                        if rr not in guard_reasons_acc:
+                            guard_reasons_acc.append(rr)
+            guard_reasons = guard_reasons_acc
+        else:
+            guards_ok, guard_reasons = _check_per_server_guards(exec_ctl, runtime, proxy, sim_tracker, profile.id)
 
         if target_empty and not request.bypass_conditions:
             would_execute = False
@@ -785,20 +842,28 @@ async def simulate_profile_dry_run(
         else:
             would_execute = within_window and global_ok and cond_ok and guards_ok
 
-        initial_status = str(runtime.get("server_status") or (proxy.status if proxy else "stopped") or "stopped")
+        snap_rt = (
+            _resolve_leaf_runtime(runtime, referenced_sids[0])
+            if (sid is None and len(referenced_sids) == 1)
+            else runtime
+        )
+        snap_proxy = servers_by_id.get(referenced_sids[0]) if (sid is None and len(referenced_sids) == 1) else proxy
+        initial_status = str(snap_rt.get("server_status") or (snap_proxy.status if snap_proxy else "stopped") or "stopped")
         sim_state = VirtualSimState(
             server_id=sid,
             virtual_server_status=initial_status,
             virtual_clock=effective_now,
             tracker=_clone_tracker(sim_tracker),
+            server_statuses=dict(initial_status_map),
         )
 
         task_steps: list[dict[str, Any]] = []
         aborted = False
         for task in raw_tasks:
             if not would_execute or aborted:
+                task_sid = str(sid or task.get("server_id") or (task.get("params") or {}).get("server_id") or "").strip() or None
                 task_steps.append(
-                    _blocked_task_preview(task, sid, sim_state.virtual_server_status, sim_state.virtual_clock)
+                    _blocked_task_preview(task, sid, sim_state.get_status(task_sid), sim_state.virtual_clock)
                 )
                 continue
             step = await _simulate_single_task(db, task, sim_state, servers_by_id)
@@ -815,12 +880,12 @@ async def simulate_profile_dry_run(
                 "os_power_state": sim_state.os_power_state,
                 "os_reboot_count": sim_state.os_reboot_count,
                 "runtime_snapshot": {
-                    "server_status": runtime.get("server_status") or "unknown",
-                    "player_count": (runtime.get("metrics") or {}).get("player_count"),
-                    "mc_tps": (runtime.get("metrics") or {}).get("mc_tps"),
-                    "host_cpu_percent": (runtime.get("metrics") or {}).get("host_cpu_percent"),
-                    "host_ram_percent": (runtime.get("metrics") or {}).get("host_ram_percent"),
-                    "maintenance_mode": bool(getattr(proxy, "maintenance_mode", False)) if proxy else False,
+                    "server_status": snap_rt.get("server_status") or "unknown",
+                    "player_count": (snap_rt.get("metrics") or {}).get("player_count"),
+                    "mc_tps": (snap_rt.get("metrics") or {}).get("mc_tps"),
+                    "host_cpu_percent": (snap_rt.get("metrics") or {}).get("host_cpu_percent"),
+                    "host_ram_percent": (snap_rt.get("metrics") or {}).get("host_ram_percent"),
+                    "maintenance_mode": bool(getattr(snap_proxy, "maintenance_mode", False)) if snap_proxy else False,
                 },
                 "condition_check": {
                     "passed": bool(cond_ok),

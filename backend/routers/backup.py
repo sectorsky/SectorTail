@@ -27,7 +27,7 @@ from models import Backup, BackupProfile, MinecraftServer, Notification, User
 from schemas import BackupProfileCreate
 from services import audit_service, backup_service
 from services.audit_service import AuditAction
-from services.backup_archiver import calculate_hashes
+from services.backup_archiver import calculate_hashes, resolve_recommended_backup_targets
 from services.backup_destinations import (
     DESTINATION_TYPES,
     SUPPORTED_TYPE_SET,
@@ -287,6 +287,25 @@ async def list_server_oauth_clients(
 
     clients = await oauth_client_store.list_clients(db)
     return {"clients": clients}
+
+
+@router.get("/{server_id}/recommended-targets")
+async def get_recommended_targets(
+    *,
+    server_id: str,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.backup.create"))],  # noqa: F821
+):
+    """
+    EN: Resolve concrete existing recommended backup target paths for the specified server directory.
+    JA: 指定サーバーディレクトリ内に実在する推奨バックアップ対象パス一覧を解決して返す。
+    """
+    result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
+    server = result.scalar_one_or_none()
+    if not server:
+        raise HTTPException(404, detail="Server not found")
+    targets = await asyncio.to_thread(resolve_recommended_backup_targets, server.directory or "")
+    return {"targets": targets}
 
 
 @router.get("/{server_id}/profiles")

@@ -32,10 +32,8 @@ from services.scheduler_engine.cron_utils import (
     posix_dow_to_apscheduler,
 )
 from services.scheduler_engine.legacy_resource_monitor import monitor_legacy_resource_profiles
-from services.scheduler_engine.runtime_resolver import (
-    build_runtime_state,
-    resolve_target_servers,
-)
+from services.scheduler_engine.normalize import collect_referenced_server_ids
+from services.scheduler_engine.runtime_resolver import build_runtime_state
 from services.scheduler_engine.server_status_bridge import (
     check_server_tag_filter,
     emit_server_status_change,
@@ -295,10 +293,10 @@ class SchedulerService:
                     )
                     all_servers = srv_result.scalars().all()
                     servers_by_id = {s.id: s for s in all_servers}
-                    target_ids = (
-                        resolve_target_servers(normalized.targets.to_dict(), profile.server_id, all_servers)
-                        or [None]
-                    )
+                    # EN: Run single pipeline per trigger; global profiles scope each task/condition to its configured server ID.
+                    # JA: 1トリガーにつき1パイプラインのみ実行し、全体プロファイルでもサーバー数分の多重ループを発生させない。
+                    target_ids: list[Optional[str]] = [profile.server_id] if profile.server_id else [None]
+                    referenced_sids = collect_referenced_server_ids(normalized, profile)
 
                     suppressed = await self._check_global_execution(
                         profile,
@@ -325,8 +323,11 @@ class SchedulerService:
                                 await self._record_suppression(profile, blocked_by_tag, server_id=server_id)
                             continue
                         runtime = build_runtime_state(server_id, read_only=(run_mode == "test_safe"))
+                        runtime["read_only"] = run_mode == "test_safe"
                         runtime["dependencies"] = deps_snapshot
                         runtime["profile_id"] = profile.id
+                        if server_id is None and len(referenced_sids) == 1:
+                            runtime["default_target_server_id"] = referenced_sids[0]
                         reasons: list[str] = []
                         ok = evaluate_conditions(normalized.conditions, runtime, self.tracker, reasons)
                         if not ok:
@@ -341,11 +342,26 @@ class SchedulerService:
                                     profile, "conditions_not_met", server_id=server_id, reasons=reasons
                                 )
                             continue
-                        blocked = self._check_per_server_execution(
-                            normalized.execution,
-                            runtime,
-                            server_obj=server_obj,
-                        )
+                        blocked: Optional[str] = None
+                        if server_id is None and referenced_sids:
+                            cached_runtimes = runtime.get("_server_runtimes") or {}
+                            for ref_sid in referenced_sids:
+                                ref_rt = cached_runtimes.get(ref_sid) or build_runtime_state(
+                                    ref_sid, read_only=(run_mode == "test_safe")
+                                )
+                                blocked = self._check_per_server_execution(
+                                    normalized.execution,
+                                    ref_rt,
+                                    server_obj=servers_by_id.get(ref_sid),
+                                )
+                                if blocked:
+                                    break
+                        else:
+                            blocked = self._check_per_server_execution(
+                                normalized.execution,
+                                runtime,
+                                server_obj=server_obj,
+                            )
                         if blocked:
                             if run_mode != "test_safe":
                                 await self._record_suppression(profile, blocked, server_id=server_id)

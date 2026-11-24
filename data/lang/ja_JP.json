@@ -1725,7 +1725,14 @@
     "restore_mode_clean_desc": "対象ディレクトリの既存ファイルを入れ替え、アーカイブ外の残存ファイルを削除します。",
     "restore_mode_overwrite": "上書きリストア（既存ファイルを保持・上書き）",
     "restore_mode_overwrite_desc": "アーカイブに含まれるファイルのみを上書き展開し、他のファイルは残します。",
-    "retention_count_helper": "残す世代数の上限（推奨既定: 7、0 で全体設定値を継承、-1 で無制限）"
+    "retention_count_helper": "残す世代数の上限（推奨既定: 7、0 で全体設定値を継承、-1 で無制限）",
+    "clear_all_paths": "すべて解除",
+    "unmatched_badge_label": "+{count} 未検出",
+    "unmatched_paths_title": "サーバー内に見つからないパス / パターン指定 ({count})",
+    "unmatched_paths_desc": "削除されたファイルやワイルドカード指定が含まれています。不要な項目は削除するか、一致するフォルダへ展開してください。",
+    "unmatched_remove_all": "未検出をすべて削除",
+    "unmatched_expand_pattern": "展開",
+    "unmatched_remove_item": "このパスを削除"
   },
   "users": {
     "title": "ユーザー管理",
@@ -2192,7 +2199,8 @@
         "wait_skipped": "待機をスキップ ({mode}: {reason})",
         "ssrf_rejected": "SSRF セキュリティ検証により拒否: {detail}",
         "invalid_script": "スクリプト構文または安全性検証エラー: {detail}",
-        "simulated_generic": "タスク「{task}」を安全にシミュレーションしました"
+        "simulated_generic": "タスク「{task}」を安全にシミュレーションしました",
+        "backup_profile_server_mismatch": "選択されたバックアッププロファイルは対象サーバーに属していません"
       },
       "bypass_conditions": "条件判定をバイパスして検証",
       "run_error": "テスト実行に失敗しました"
@@ -2317,7 +2325,10 @@
       "monthly": "日付",
       "apply_daily": "毎日に適用",
       "apply_weekly": "毎週に適用",
-      "apply_monthly": "毎月に適用"
+      "apply_monthly": "毎月に適用",
+      "freq_daily": "毎日",
+      "freq_weekly": "毎週",
+      "freq_monthly": "毎月"
     },
     "preset": {
       "every_minute": "毎分",
@@ -2469,7 +2480,9 @@
       "tags_group_status": "状態タグ",
       "tags_group_custom": "ユーザー定義タグ",
       "tags_group_saved": "保存済みタグ",
-      "tags_hidden_in_server_scope": "サーバー単位スケジューラーでは対象が当該サーバーに固定されるため、対象/除外サーバータグの設定は表示されません (管理者用グローバルスケジューラーでのみ有効です)。"
+      "tags_hidden_in_server_scope": "サーバー単位スケジューラーでは対象が当該サーバーに固定されるため、対象/除外サーバータグの設定は表示されません (管理者用グローバルスケジューラーでのみ有効です)。",
+      "basic_title": "基本の実行ガード・重複制御",
+      "advanced_toggle": "上級者向け詳細制御（排他ロック・回数制限・健全性判定）"
     },
     "targets": {
       "mode": "対象選択モード",
@@ -2513,7 +2526,8 @@
       "task_clone_server": "サーバー「{name}」を複製 (ポート: {port_mode})",
       "group": "条件グループ ({count})",
       "unknown": "未定義の条件",
-      "leaf": "条件リーフ"
+      "leaf": "条件リーフ",
+      "leaf_server_prefix": "[{server}] {body}"
     },
     "cond": {
       "host": {
@@ -2653,7 +2667,9 @@
         "registered": "登録時",
         "updated": "更新時",
         "system_started": "システム起動時"
-      }
+      },
+      "target_server_label": "対象サーバー",
+      "target_server_select": "対象サーバーを選択..."
     },
     "cond_desc": {
       "host": {
@@ -3446,7 +3462,73 @@
     "import_json": "JSON インポート",
     "import_success": "スケジュールプロファイルをインポートしました",
     "target_server_inherit": "プロファイルの既定サーバーに従う",
-    "target_server_override": "タスク個別の対象サーバー"
+    "target_server_override": "タスク個別の対象サーバー",
+    "card": {
+      "run_now_btn": "今すぐ実行",
+      "run_now_tip": "次のスケジュール時刻を待たず、実行条件を確認したうえで今すぐ実行します",
+      "test_btn": "テスト",
+      "test_tip": "本番環境を変更せず、条件評価とタスク動作を安全にドライラン検証します",
+      "edit_btn": "編集",
+      "edit_tip": "プロファイル名、スケジュール、実行条件、およびタスク内容を編集します",
+      "history_btn": "履歴",
+      "history_tip": "過去の実行履歴（成否、所要時間、実行モード）を確認します",
+      "duplicate_btn": "複製",
+      "duplicate_tip": "この設定をコピーして無効状態の新しいプロファイルを作成します",
+      "export_btn": "JSON出力",
+      "export_tip": "このプロファイルの設定を JSON ファイルとしてダウンロードします",
+      "delete_btn": "削除",
+      "delete_tip": "このスケジューラプロファイルを完全に削除します",
+      "actions_tip": "「今すぐ実行」は本番処理を実行し、「テスト」は無副作用で動作確認のみ行います",
+      "toggle_enable_tip": "このスケジュールを有効化して自動実行を開始します",
+      "toggle_disable_tip": "このスケジュールを一時停止（無効化）します",
+      "tasks_count": "{count} タスク",
+      "conditions_count": "条件 {count}件",
+      "no_conditions": "常時（条件なし）",
+      "kind_cron": "Cron",
+      "kind_interval": "間隔",
+      "kind_once": "1回のみ",
+      "kind_manual": "条件 / 手動"
+    },
+    "summary_op": {
+      "eq": "と等しい",
+      "ne": "と異なる",
+      "gt": "より大きい",
+      "ge": "以上",
+      "lt": "より小さい",
+      "le": "以下",
+      "between": "範囲内",
+      "not_between": "範囲外",
+      "contains": "を含む",
+      "not_contains": "を含まない",
+      "starts_with": "で始まる",
+      "ends_with": "で終わる",
+      "regex": "に正規表現一致",
+      "exists": "が存在する",
+      "not_exists": "が存在しない",
+      "one_of": "のいずれかに一致",
+      "none_of": "のいずれにも一致しない",
+      "occurred": "が発生した"
+    },
+    "validation": {
+      "name_required": "プロファイル名を入力してください。",
+      "cron_invalid": "Cron 式の形式が正しくありません。",
+      "run_at_required": "実行日時を指定してください。",
+      "interval_invalid": "実行間隔は 1 秒以上の数値を入力してください。",
+      "tasks_empty": "実行するタスクを 1 件以上追加してください。",
+      "task_type_required": "{index} 番目のタスクの種別を選択してください。",
+      "task_server_required": "{index} 番目のタスクの対象サーバーを選択してください。",
+      "task_param_required": "{index} 番目のタスクの「{field}」を入力してください。",
+      "condition_server_required": "条件 {index} 行目の対象サーバーを選択してください。"
+    },
+    "interval_presets_label": "クイック選択",
+    "interval_preset": {
+      "1m": "1分 (60s)",
+      "5m": "5分 (300s)",
+      "15m": "15分 (900s)",
+      "30m": "30分 (1800s)",
+      "1h": "1時間 (3600s)",
+      "6h": "6時間 (21600s)"
+    }
   },
   "players": {
     "title": "プレイヤー管理",
@@ -4631,7 +4713,9 @@
       "unavailable": "スケジューラサービスが利用できません",
       "confirmation_not_found": "指定された実行承認リクエストが見つかりません",
       "confirmation_already_decided": "この承認リクエストは既に処理されています",
-      "confirmation_expired": "この承認リクエストは有効期限切れのため無効になりました"
+      "confirmation_expired": "この承認リクエストは有効期限切れのため無効になりました",
+      "global_task_forbidden_in_server_scope": "サーバー単位のスケジュールでは全体スケジュール制御タスクを登録できません",
+      "cross_server_target_forbidden": "サーバー単位のスケジュールから別サーバーを対象に指定することはできません"
     },
     "transfer": {
       "source_not_found": "転送元サーバーが見つかりません",

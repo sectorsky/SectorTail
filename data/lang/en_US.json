@@ -1725,7 +1725,14 @@
     "restore_mode_clean_desc": "Replaces target contents cleanly and removes extra files not present in the backup.",
     "restore_mode_overwrite": "Overwrite Restore (Keep extra files)",
     "restore_mode_overwrite_desc": "Extracts backup contents over existing files while keeping unrelated files untouched.",
-    "retention_count_helper": "Maximum snapshots to retain (default: 7, 0 inherits global default, -1 keeps unlimited)"
+    "retention_count_helper": "Maximum snapshots to retain (default: 7, 0 inherits global default, -1 keeps unlimited)",
+    "clear_all_paths": "Clear all",
+    "unmatched_badge_label": "+{count} missing",
+    "unmatched_paths_title": "Missing paths or wildcard patterns ({count})",
+    "unmatched_paths_desc": "Contains deleted files or wildcard patterns. Remove unused entries or expand matching patterns into existing folders.",
+    "unmatched_remove_all": "Remove all missing",
+    "unmatched_expand_pattern": "Expand",
+    "unmatched_remove_item": "Remove path"
   },
   "users": {
     "title": "User Management",
@@ -2192,7 +2199,8 @@
         "wait_skipped": "Wait skipped ({mode}: {reason})",
         "ssrf_rejected": "Blocked by SSRF guard: {detail}",
         "invalid_script": "Invalid script or security rejection: {detail}",
-        "simulated_generic": "Simulated task \"{task}\" safely"
+        "simulated_generic": "Simulated task \"{task}\" safely",
+        "backup_profile_server_mismatch": "The selected backup profile does not belong to the target server"
       },
       "bypass_conditions": "Bypass condition evaluation",
       "run_error": "Test run failed"
@@ -2317,7 +2325,10 @@
       "monthly": "Day of month",
       "apply_daily": "Apply daily",
       "apply_weekly": "Apply weekly",
-      "apply_monthly": "Apply monthly"
+      "apply_monthly": "Apply monthly",
+      "freq_daily": "Daily",
+      "freq_weekly": "Weekly",
+      "freq_monthly": "Monthly"
     },
     "preset": {
       "every_minute": "Every minute",
@@ -2469,7 +2480,9 @@
       "tags_group_status": "Status tags",
       "tags_group_custom": "User-defined tags",
       "tags_group_saved": "Saved tags",
-      "tags_hidden_in_server_scope": "In a server-scoped scheduler the target is fixed to this server, so target/excluded server tags are hidden (they only apply in the admin global scheduler)."
+      "tags_hidden_in_server_scope": "In a server-scoped scheduler the target is fixed to this server, so target/excluded server tags are hidden (they only apply in the admin global scheduler).",
+      "basic_title": "Basic Execution Guards & Concurrency",
+      "advanced_toggle": "Advanced Execution Controls (Exclusive Lock, Rate Limit, Health)"
     },
     "targets": {
       "mode": "Target mode",
@@ -2513,7 +2526,8 @@
       "task_clone_server": "Clone server '{name}' (port: {port_mode})",
       "group": "Condition group ({count})",
       "unknown": "Unknown condition",
-      "leaf": "Condition leaf"
+      "leaf": "Condition leaf",
+      "leaf_server_prefix": "[{server}] {body}"
     },
     "cond": {
       "host": {
@@ -2653,7 +2667,9 @@
         "registered": "Registered",
         "updated": "Updated",
         "system_started": "System started"
-      }
+      },
+      "target_server_label": "Target Server",
+      "target_server_select": "Select target server..."
     },
     "cond_desc": {
       "host": {
@@ -3446,7 +3462,73 @@
     "import_json": "Import JSON",
     "import_success": "Schedule profile imported",
     "target_server_inherit": "Inherit profile target server",
-    "target_server_override": "Override Task Target Server"
+    "target_server_override": "Override Task Target Server",
+    "card": {
+      "run_now_btn": "Run Now",
+      "run_now_tip": "Execute immediately after evaluating conditions without waiting for the next scheduled trigger",
+      "test_btn": "Test",
+      "test_tip": "Safely simulate condition checks and task execution in a side-effect-free dry run",
+      "edit_btn": "Edit",
+      "edit_tip": "Edit profile name, schedule timing, conditions, and task steps",
+      "history_btn": "History",
+      "history_tip": "View past execution history including status, duration, and run mode",
+      "duplicate_btn": "Duplicate",
+      "duplicate_tip": "Clone this configuration into a disabled copy for quick reuse",
+      "export_btn": "Export JSON",
+      "export_tip": "Download this profile configuration as a portable JSON file",
+      "delete_btn": "Delete",
+      "delete_tip": "Permanently delete this scheduler profile",
+      "actions_tip": "\"Run Now\" triggers production execution, while \"Test\" runs a safe simulation with zero side effects",
+      "toggle_enable_tip": "Enable this profile so automatic schedules are active",
+      "toggle_disable_tip": "Pause (disable) automatic triggers for this profile",
+      "tasks_count": "{count} task(s)",
+      "conditions_count": "{count} condition(s)",
+      "no_conditions": "Always (no conditions)",
+      "kind_cron": "Cron",
+      "kind_interval": "Interval",
+      "kind_once": "One-time",
+      "kind_manual": "Condition / Manual"
+    },
+    "summary_op": {
+      "eq": "equals",
+      "ne": "does not equal",
+      "gt": "is greater than",
+      "ge": "is at least",
+      "lt": "is less than",
+      "le": "is at most",
+      "between": "is between",
+      "not_between": "is outside",
+      "contains": "contains",
+      "not_contains": "does not contain",
+      "starts_with": "starts with",
+      "ends_with": "ends with",
+      "regex": "matches regex",
+      "exists": "exists",
+      "not_exists": "does not exist",
+      "one_of": "is one of",
+      "none_of": "is none of",
+      "occurred": "occurred"
+    },
+    "validation": {
+      "name_required": "Please enter a profile name.",
+      "cron_invalid": "The Cron expression format is invalid.",
+      "run_at_required": "Please specify the run-at datetime.",
+      "interval_invalid": "Interval must be at least 1 second.",
+      "tasks_empty": "Please add at least one task to execute.",
+      "task_type_required": "Please select a task type for task #{index}.",
+      "task_server_required": "Please select a target server for task #{index}.",
+      "task_param_required": "Please fill in required field \"{field}\" for task #{index}.",
+      "condition_server_required": "Please select a target server for condition row #{index}."
+    },
+    "interval_presets_label": "Quick presets",
+    "interval_preset": {
+      "1m": "1m (60s)",
+      "5m": "5m (300s)",
+      "15m": "15m (900s)",
+      "30m": "30m (1800s)",
+      "1h": "1h (3600s)",
+      "6h": "6h (21600s)"
+    }
   },
   "players": {
     "title": "Player Management",
@@ -4631,7 +4713,9 @@
       "unavailable": "Scheduler service is currently unavailable",
       "confirmation_not_found": "Scheduler confirmation request not found",
       "confirmation_already_decided": "This confirmation request has already been decided",
-      "confirmation_expired": "This confirmation request has expired"
+      "confirmation_expired": "This confirmation request has expired",
+      "global_task_forbidden_in_server_scope": "Global schedule control tasks cannot be registered inside a server-scoped profile",
+      "cross_server_target_forbidden": "A server-scoped profile cannot target a different server ID"
     },
     "transfer": {
       "source_not_found": "Source server not found",

@@ -30,10 +30,12 @@ async def _resolve_credential(
     db: Any,
     credential_id: str,
     kind_expected: str,
+    *,
+    profile_server_id: Optional[str] = None,
 ) -> Optional[DiscordCredentialSet]:
     """
-    EN: Resolve DiscordCredentialSet from database by ID verifying credential type and validity.
-    JA: 認証情報IDからデータベース上のDiscordCredentialSetを解決し種別と有効性を検証する。
+    EN: Resolve DiscordCredentialSet from database by ID verifying credential type, active flag, and server boundary.
+    JA: 認証情報 ID から DB 上の DiscordCredentialSet を解決し、種別・有効性・サーバー所属境界を検証する。
     """
     if not credential_id:
         return None
@@ -44,6 +46,8 @@ async def _resolve_credential(
     if cred.kind != kind_expected:
         return None
     if not cred.is_enabled:
+        return None
+    if profile_server_id and cred.scope == "server" and cred.server_id != profile_server_id:
         return None
     return cred
 
@@ -227,10 +231,7 @@ async def _send_via_bot(
     content = payload.get("content") or None
     embeds = _build_discord_embeds(payload)
 
-    target_server_id = (
-        getattr(ctx.default_server, "id", None)
-        or (ctx.params.get("server_id") if isinstance(ctx.params, dict) else None)
-    )
+    target_server_id = ctx.server_id or (ctx.params.get("server_id") if isinstance(ctx.params, dict) else None)
     if target_server_id:
         try:
             from services.discord_service import get_discord_service
@@ -338,8 +339,14 @@ async def _exec_webhook(
     direct_url = str(params.get("webhook_url") or "").strip()
 
     url = ""
+    profile_server_id = getattr(ctx.profile, "server_id", None)
     if cred_id:
-        cred = await _resolve_credential(ctx.db, cred_id, "webhook")
+        cred = await _resolve_credential(
+            ctx.db,
+            cred_id,
+            "webhook",
+            profile_server_id=profile_server_id,
+        )
         if not cred:
             return TaskExecResult(ok=False, message="webhook_credential_not_found")
         url = _decrypt_secret(cred)
@@ -398,7 +405,13 @@ async def _exec_bot(
     cred_id = str(params.get("bot_credential_id") or "").strip()
     if not cred_id:
         return TaskExecResult(ok=False, message="bot_credential_required")
-    cred = await _resolve_credential(ctx.db, cred_id, "bot")
+    profile_server_id = getattr(ctx.profile, "server_id", None)
+    cred = await _resolve_credential(
+        ctx.db,
+        cred_id,
+        "bot",
+        profile_server_id=profile_server_id,
+    )
     if not cred:
         return TaskExecResult(ok=False, message="bot_credential_not_found")
     token = _decrypt_secret(cred)

@@ -12,7 +12,6 @@ import {
   FlaskConical,
   ListOrdered,
   Save,
-  Server,
   Settings,
   ShieldCheck,
   SlidersHorizontal,
@@ -35,6 +34,7 @@ import {
   useSchedulerProfileForm,
 } from '@/components/scheduler/useSchedulerProfileForm'
 import { useI18n } from '@/contexts/I18nContext'
+import { countConditionLeaves } from '@/lib/scheduler'
 
 interface Props {
   profile?: any
@@ -108,19 +108,20 @@ export default function SchedulerProfileModal({
   }
 
   const isAdminMode = !serverId
-  const tabs: { id: SchedulerModalTab; label: string; icon: any; show: boolean }[] = [
+  const condCount = countConditionLeaves(state.config.conditions)
+  const taskCount = state.tasks.length
+  const tabs: { id: SchedulerModalTab; label: string; icon: any; show: boolean; count?: number }[] = [
     { id: 'basic', label: t('scheduler.tab_basic'), icon: Settings, show: true },
     { id: 'schedule', label: t('scheduler.tab_schedule'), icon: Calendar, show: true },
-    { id: 'tasks', label: t('scheduler.tab_tasks'), icon: ListOrdered, show: true },
-    { id: 'conditions', label: t('scheduler.tab_conditions'), icon: Filter, show: showAdvanced },
+    { id: 'tasks', label: t('scheduler.tab_tasks'), icon: ListOrdered, show: true, count: taskCount },
+    { id: 'conditions', label: t('scheduler.tab_conditions'), icon: Filter, show: showAdvanced, count: condCount },
     { id: 'execution', label: t('scheduler.tab_execution'), icon: ShieldCheck, show: showAdvanced },
-    { id: 'targets', label: t('scheduler.tab_targets'), icon: Server, show: isAdminMode && showAdvanced },
   ]
 
   const toggleAdvanced = () => {
     setShowAdvanced((prev) => {
       const next = !prev
-      if (!next && (tab === 'conditions' || tab === 'execution' || tab === 'targets')) setTab('basic')
+      if (!next && (tab === 'conditions' || tab === 'execution')) setTab('basic')
       return next
     })
   }
@@ -210,11 +211,17 @@ export default function SchedulerProfileModal({
                     key={tabDef.id}
                     type="button"
                     onClick={() => setTab(tabDef.id)}
-                    className={`rounded-2xl px-3 py-1.5 text-xs font-black transition ${
+                    className={`inline-flex items-center gap-1.5 rounded-2xl px-3 py-1.5 text-xs font-black transition ${
                       tab === tabDef.id ? TAB_ACTIVE : TAB_IDLE
                     }`}
                   >
-                    <tabDef.icon size={12} className="mr-1 inline" /> {tabDef.label}
+                    <tabDef.icon size={12} className="shrink-0" />
+                    <span>{tabDef.label}</span>
+                    {typeof tabDef.count === 'number' && (
+                      <span className="rounded-full bg-white/70 px-1.5 py-0.5 text-[10px] font-black text-gray-700 dark:bg-dream-bg/80 dark:text-gray-200">
+                        {tabDef.count}
+                      </span>
+                    )}
                   </button>
                 ))}
             </div>

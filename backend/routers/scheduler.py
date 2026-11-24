@@ -5,6 +5,7 @@ JA: スケジュールプロファイルのCRUD、定義情報、プレビュー
 
 from __future__ import annotations
 
+import json
 from types import SimpleNamespace
 from typing import Annotated, Any, List, Optional
 
@@ -55,6 +56,7 @@ from services.scheduler_engine.task_normalize import (
 )
 from services.scheduler_engine.task_normalize import (
     parse_tasks_field,
+    resolve_task_type,
 )
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -142,6 +144,67 @@ def _check_script_task_permission(current_user, tasks_raw: Any, server_id: Optio
         raise HTTPException(403, detail="i18n:api.scheduler.script_admin_only")
 
 
+def _validate_server_scope_boundaries(
+    server_id: Optional[str],
+    trigger_config_raw: Any,
+    tasks_raw: Any,
+) -> None:
+    """
+    EN: Reject global-only tasks and cross-server target references on server-scoped profiles.
+    JA: サーバー単位プロファイルにおける全体専用タスクの混入および他サーバー ID への越境参照を拒否する。
+    """
+    if not server_id:
+        return
+
+    raw_tasks = tasks_raw
+    if isinstance(raw_tasks, str):
+        try:
+            raw_tasks = json.loads(raw_tasks or "[]")
+        except Exception:  # noqa: BLE001
+            raw_tasks = []
+    if isinstance(raw_tasks, list):
+        for item in raw_tasks:
+            if not isinstance(item, dict):
+                continue
+            resolved_type = resolve_task_type(item.get("task_type") or item.get("type"))
+            if resolved_type in ("schedule_enable", "schedule_disable"):
+                raise HTTPException(
+                    403,
+                    detail="i18n:api.scheduler.global_task_forbidden_in_server_scope",
+                )
+            params = item.get("params") if isinstance(item.get("params"), dict) else {}
+            explicit_sid = str(item.get("server_id") or params.get("server_id") or "").strip()
+            if explicit_sid and explicit_sid != server_id:
+                raise HTTPException(
+                    403,
+                    detail="i18n:api.scheduler.cross_server_target_forbidden",
+                )
+
+    raw_cfg = trigger_config_raw
+    if isinstance(raw_cfg, str):
+        try:
+            raw_cfg = json.loads(raw_cfg or "{}")
+        except Exception:  # noqa: BLE001
+            raw_cfg = {}
+    if isinstance(raw_cfg, dict):
+
+        def _walk_cond(node: Any) -> None:
+            if not isinstance(node, dict):
+                return
+            if node.get("type") == "group":
+                for child in node.get("children") or []:
+                    _walk_cond(child)
+                return
+            leaf_sid = str(node.get("target_server_id") or "").strip()
+            if leaf_sid and leaf_sid != server_id:
+                raise HTTPException(
+                    403,
+                    detail="i18n:api.scheduler.cross_server_target_forbidden",
+                )
+
+        _walk_cond(raw_cfg.get("conditions"))
+
+
 @router.post("/profiles", response_model=SchedulerProfileOut)
 async def create_profile(
     *,
@@ -163,6 +226,7 @@ async def create_profile(
         if getattr(current_user, "role", "user") != "admin":
             raise HTTPException(403, detail="i18n:api.scheduler.global_admin_only")
     _check_script_task_permission(current_user, payload.tasks, server_id)
+    _validate_server_scope_boundaries(server_id, payload.trigger_config, payload.tasks)
     profile = SchedulerProfile(**payload.model_dump(), server_id=server_id)
     db.add(profile)
     await db.flush()
@@ -204,6 +268,7 @@ async def update_profile(
         if getattr(current_user, "role", "user") != "admin":
             raise HTTPException(403, detail="i18n:api.scheduler.global_admin_only")
     _check_script_task_permission(current_user, payload.tasks, profile.server_id)
+    _validate_server_scope_boundaries(profile.server_id, payload.trigger_config, payload.tasks)
     for k, v in payload.model_dump().items():
         setattr(profile, k, v)
     audit_service.record(
@@ -401,6 +466,7 @@ async def dry_run_draft_profile(
         await _require_sched_perm(db, current_user, payload.server_id, "server.scheduler.read")
     else:
         await _require_global_perm(db, current_user, "menu.scheduler.read")
+    _validate_server_scope_boundaries(payload.server_id, payload.trigger_config, payload.tasks)
 
     draft = SimpleNamespace(
         id="__draft__",
@@ -586,6 +652,7 @@ async def import_profile(
         if getattr(current_user, "role", "user") != "admin":
             raise HTTPException(403, detail="i18n:api.scheduler.global_admin_only")
     _check_script_task_permission(current_user, payload.tasks, payload.server_id)
+    _validate_server_scope_boundaries(payload.server_id, payload.trigger_config, payload.tasks)
     normalize_profile_config(payload.trigger_type, payload.trigger_config, payload.server_id)
     parse_tasks_field(payload.tasks, payload.server_id)
 

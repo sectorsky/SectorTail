@@ -9,7 +9,6 @@ import {
   defaultCronFields,
   defaultExecutionControl,
   defaultProfileConfig,
-  defaultTargets,
   FALLBACK_TASK_META,
   migrateTaskArray,
   newId,
@@ -126,9 +125,10 @@ export function buildFormStateFromTemplate(
           id: newId('c'),
           type: 'leaf' as const,
           category: 'player',
-          kind: 'online_count',
+          kind: 'count',
           operator: 'eq',
           value: 0,
+          ...(!serverId && targetServerId ? { target_server_id: targetServerId } : {}),
         },
       ],
     }
@@ -217,10 +217,11 @@ export function buildFormStateFromTemplate(
 }
 
 /**
- * EN: Determine whether a profile config uses conditions, non-default execution policies, or custom targets.
- * JA: プロファイル設定が発火条件・実行制御・カスタム対象のいずれかの詳細オプションを使用しているか判定する。
+ * EN: Determine whether a profile config uses conditions or non-default execution policies.
+ * JA: プロファイル設定が発火条件または既定以外の実行制御オプションを使用しているか判定する。
  */
-export function hasAdvancedSchedulerConfig(cfg: NormalizedProfileConfig, serverId?: string): boolean {
+export function hasAdvancedSchedulerConfig(cfg: NormalizedProfileConfig, _serverId?: string): boolean {
+  void _serverId
   if ((cfg.conditions?.children?.length ?? 0) > 0) return true
   const ex = cfg.execution
   if (
@@ -234,15 +235,9 @@ export function hasAdvancedSchedulerConfig(cfg: NormalizedProfileConfig, serverI
     Boolean(ex.exclusive_group) ||
     ex.max_runs_per_period > 0 ||
     ex.period_seconds > 0 ||
-    ex.require_confirmation ||
-    (ex.include_tags?.length ?? 0) > 0 ||
-    (ex.exclude_tags?.length ?? 0) > 0
+    ex.require_confirmation
   ) {
     return true
   }
-  const defaultMode = defaultTargets(serverId).mode
-  if (cfg.targets?.mode !== defaultMode) return true
-  if ((cfg.targets?.tags?.length ?? 0) > 0 || (cfg.targets?.status?.length ?? 0) > 0) return true
-  if (!serverId && (cfg.targets?.server_ids?.length ?? 0) > 0) return true
   return false
 }

@@ -9,11 +9,12 @@ import { Trash2, ChevronDown, ChevronRight } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useI18n } from '@/contexts/I18nContext'
 import Tooltip from '@/components/Tooltip'
-import type {
-  ConditionKindDef,
-  ConditionLeaf,
-  OperatorDef,
-  SchedulerDefinitions,
+import {
+  SERVER_SCOPED_CONDITION_CATEGORIES,
+  type ConditionKindDef,
+  type ConditionLeaf,
+  type OperatorDef,
+  type SchedulerDefinitions,
 } from '@/lib/scheduler'
 import ConditionValueInput from './ConditionValueInput'
 import ConditionModifierPanel from './ConditionModifierPanel'
@@ -23,6 +24,7 @@ interface Props {
   defs: SchedulerDefinitions
   schedulerProfiles?: { id: string; name: string }[]
   servers?: { id: string; name: string; display_name?: string }[]
+  serverId?: string
   onChange: (next: ConditionLeaf) => void
   onRemove: () => void
 }
@@ -36,9 +38,22 @@ function tOrEmpty(t: (k: string) => string, key?: string): string {
   return v && v !== key ? v : ''
 }
 
-export default function ConditionRow({ leaf, defs, schedulerProfiles, servers, onChange, onRemove }: Props) {
+export default function ConditionRow({
+  leaf,
+  defs,
+  schedulerProfiles,
+  servers = [],
+  serverId,
+  onChange,
+  onRemove,
+}: Props) {
   const { t } = useI18n()
   const [showAdv, setShowAdv] = useState(false)
+  const isGlobalScope = !serverId
+  const normalizedKind =
+    leaf.category === 'player' && leaf.kind === 'online_count' ? 'count' : leaf.kind
+  const showTargetServerSelector =
+    isGlobalScope && SERVER_SCOPED_CONDITION_CATEGORIES.has(leaf.category)
 
   const categoryKinds = useMemo<ConditionKindDef[]>(
     () => defs.condition_kinds.filter((k) => k.category === leaf.category),
@@ -46,8 +61,8 @@ export default function ConditionRow({ leaf, defs, schedulerProfiles, servers, o
   )
   const operators = useMemo<OperatorDef[]>(() => defs.operators, [defs])
   const currentKindDef = useMemo<ConditionKindDef | undefined>(
-    () => defs.condition_kinds.find((k) => k.category === leaf.category && k.id === leaf.kind),
-    [defs, leaf.category, leaf.kind],
+    () => defs.condition_kinds.find((k) => k.category === leaf.category && k.id === normalizedKind),
+    [defs, leaf.category, normalizedKind],
   )
   const currentCatDef = useMemo(
     () => defs.categories.find((c) => c.id === leaf.category),
@@ -122,6 +137,9 @@ export default function ConditionRow({ leaf, defs, schedulerProfiles, servers, o
                 operator: nextOp,
                 value: nextValue,
                 value2: '',
+                target_server_id: SERVER_SCOPED_CONDITION_CATEGORIES.has(newCat)
+                  ? leaf.target_server_id || ''
+                  : '',
               })
             }}
             className={INPUT_CLS}
@@ -138,7 +156,7 @@ export default function ConditionRow({ leaf, defs, schedulerProfiles, servers, o
         {/* トリガー (条件種別) */}
         <div className="flex min-w-0 items-center gap-1">
           <select
-            value={leaf.kind}
+            value={normalizedKind}
             onChange={(e) => onKindChange(e.target.value)}
             className={INPUT_CLS}
           >
@@ -228,11 +246,36 @@ export default function ConditionRow({ leaf, defs, schedulerProfiles, servers, o
         </button>
       </div>
 
+      {/* EN: Render target server selector below the category/kind row so switching categories keeps controls visually stable.
+          JA: カテゴリ変更時に対象選択欄が上部へ割り込んで入力欄が押し下げられないよう、対象サーバー選択行を下段に配置する。 */}
+      {showTargetServerSelector && (
+        <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-pastel-blue/20 pt-2 dark:border-dream-border">
+          <span className="text-[11px] font-bold text-gray-500 dark:text-gray-300">
+            {t('scheduler.cond.target_server_label')}:
+          </span>
+          <select
+            value={leaf.target_server_id || ''}
+            onChange={(e) => update({ target_server_id: e.target.value })}
+            aria-label={t('scheduler.cond.target_server_label')}
+            className={`${INPUT_CLS} ${!leaf.target_server_id ? 'border-amber-400/80 dark:border-amber-500/60' : ''}`}
+          >
+            <option value="">{t('scheduler.cond.target_server_select')}</option>
+            {servers.map((srv) => (
+              <option key={srv.id} value={srv.id}>
+                {srv.display_name || srv.name}
+              </option>
+            ))}
+            {leaf.target_server_id && !servers.some((srv) => srv.id === leaf.target_server_id) && (
+              <option value={leaf.target_server_id}>{leaf.target_server_id}</option>
+            )}
+          </select>
+        </div>
+      )}
+
       {showAdv && (
         <ConditionModifierPanel
           leaf={leaf}
           defs={defs}
-          servers={servers}
           onChange={update}
           t={t}
           inputCls={INPUT_CLS}

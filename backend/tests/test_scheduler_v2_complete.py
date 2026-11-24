@@ -12,6 +12,7 @@ import json
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from types import SimpleNamespace
 
 import database as db_module
 import pytest
@@ -1009,3 +1010,439 @@ async def test_dry_run_simulator_bypass_conditions_and_permissions(tmp_path, mon
         app.router.lifespan_context = orig_lifespan
         app.state.scheduler = orig_sched
         await engine.dispose()
+
+
+def test_global_profile_target_server_condition_eval_and_redos(monkeypatch):
+    """
+    EN: Verify per-leaf target_server_id resolution in global profiles, player.online_count normalization, and ReDoS guards.
+    JA: 全体プロファイルにおける条件リーフ単位の target_server_id 解決、player.online_count 正規化、および ReDoS 防御を検証する。
+    """
+    from services.scheduler_engine.models import ConditionGroup
+    from services.scheduler_engine.normalize import normalize_profile_config
+
+    proc_1 = SimpleNamespace(
+        status="running",
+        player_names=[],
+        last_exit_code=0,
+        log_buffer=["[INFO] Server ready"],
+        get_resource_usage=lambda: {"cpu": 5.0, "memory_mb": 256.0},
+        server_dir="",
+    )
+    proc_2 = SimpleNamespace(
+        status="running",
+        player_names=["Alice", "Bob", "Charlie", "Dave"],
+        last_exit_code=0,
+        log_buffer=["[WARN] Can't keep up! Overloaded!"],
+        get_resource_usage=lambda: {"cpu": 35.0, "memory_mb": 1024.0},
+        server_dir="",
+    )
+    _LATEST_METRICS["srv-g1"] = {"player_count": 0, "mc_tps": 20.0}
+    _LATEST_METRICS["srv-g2"] = {"player_count": 4, "mc_tps": 13.0}
+    monkeypatch.setattr(
+        "services.minecraft.MinecraftManager.get",
+        lambda sid: {"srv-g1": proc_1, "srv-g2": proc_2}.get(sid),
+    )
+
+    try:
+        raw_cfg = json.dumps(
+            {
+                "version": 2,
+                "schedule": {"kind": "cron", "cron": "0 4 * * *"},
+                "conditions": {
+                    "id": "g-root",
+                    "type": "group",
+                    "op": "and",
+                    "children": [
+                        {
+                            "id": "leaf-1",
+                            "type": "leaf",
+                            "category": "player",
+                            "kind": "online_count",
+                            "operator": "eq",
+                            "value": 0,
+                            "target_server_id": "srv-g1",
+                        },
+                        {
+                            "id": "leaf-2",
+                            "type": "leaf",
+                            "category": "log",
+                            "kind": "match_string",
+                            "operator": "contains",
+                            "value": "Overloaded!",
+                            "target_server_id": "srv-g2",
+                        },
+                    ],
+                },
+                "execution": {},
+            }
+        )
+        normalized = normalize_profile_config("composite", raw_cfg, None)
+        assert normalized.targets.mode == "global"
+        assert normalized.conditions.children[0].kind == "count"
+
+        tracker = SchedulerStateTracker()
+        reasons: list[str] = []
+        global_runtime = {"server_id": "", "metrics": {}, "recent_logs": [], "read_only": True}
+        assert evaluate_conditions(normalized.conditions, global_runtime, tracker, reasons) is True
+
+        # Mismatched count on srv-g2 must fail without reading srv-g1 cache
+        wrong_leaf = ConditionLeaf(
+            id="leaf-wrong",
+            category="player",
+            kind="count",
+            operator="eq",
+            value=0,
+            target_server_id="srv-g2",
+        )
+        assert evaluate_conditions(ConditionGroup(op="and", children=[wrong_leaf]), global_runtime, tracker) is False
+
+        # ReDoS length limit (> 256) and nested quantifier rejection
+        redos_long = ConditionLeaf(
+            id="rx-long",
+            category="log",
+            kind="match_regex",
+            operator="regex",
+            value="a" * 300,
+            target_server_id="srv-g2",
+        )
+        reasons_long: list[str] = []
+        assert evaluate_conditions(redos_long, global_runtime, tracker, reasons_long) is False
+        assert "regex_too_long" in reasons_long
+
+        redos_nested = ConditionLeaf(
+            id="rx-nest",
+            category="log",
+            kind="match_regex",
+            operator="regex",
+            value="(a+)+$",
+            target_server_id="srv-g2",
+        )
+        reasons_nest: list[str] = []
+        assert evaluate_conditions(redos_nested, global_runtime, tracker, reasons_nest) is False
+        assert "unsafe_regex_pattern" in reasons_nest
+    finally:
+        clear_latest_metrics("srv-g1")
+        clear_latest_metrics("srv-g2")
+
+
+@pytest.mark.asyncio
+async def test_global_profile_single_pipeline_and_referenced_guards(tmp_path, monkeypatch):
+    """
+    EN: Verify global profiles execute once per trigger instead of looping over all servers and check referenced server guards.
+    JA: 全体プロファイルが DB 全サーバー数分の重複ループを行わず1回のみ実行され、参照サーバーに対して実行制御ガードを評価することを検証する。
+    """
+    engine, session_maker = await _make_test_db(tmp_path)
+    _patch_async_session_local(monkeypatch, session_maker)
+    sched = SchedulerService()
+    sched.tracker = SchedulerStateTracker()
+
+    async with session_maker() as session:
+        for i in (1, 2, 3):
+            session.add(
+                MinecraftServer(
+                    id=f"srv-loop-{i}",
+                    name=f"loop-{i}",
+                    display_name=f"Loop {i}",
+                    server_type="paper",
+                    port=25600 + i,
+                    directory=str(tmp_path / f"loop-{i}"),
+                )
+            )
+        trig = {
+            "version": 2,
+            "schedule": {"kind": "manual"},
+            "conditions": {"id": "g", "type": "group", "op": "and", "children": []},
+            "execution": {"only_when_running": True},
+            "targets": {"mode": "all"},
+        }
+        prof = SchedulerProfile(
+            id="prof-single-global",
+            server_id=None,
+            name="Global Single Target",
+            trigger_type="composite",
+            trigger_config=json.dumps(trig),
+            tasks=json.dumps(
+                [
+                    {
+                        "task_type": "command",
+                        "server_id": "srv-loop-2",
+                        "params": {"server_id": "srv-loop-2", "command": "say hello"},
+                    }
+                ]
+            ),
+            is_enabled=True,
+        )
+        session.add(prof)
+        await session.commit()
+
+    server_status = {"srv-loop-2": "stopped"}
+
+    def _fake_get(sid: str):
+        st = server_status.get(sid)
+        if not st:
+            return None
+        return SimpleNamespace(
+            status=st,
+            player_names=[],
+            last_exit_code=0,
+            log_buffer=[],
+            get_resource_usage=lambda: {"cpu": 1.0, "memory_mb": 128.0},
+            server_dir="",
+        )
+
+    monkeypatch.setattr("services.minecraft.MinecraftManager.get", _fake_get)
+
+    ran_calls: list[str | None] = []
+
+    async def _record_run(db, profile, server_id, *, run_mode="normal"):
+        ran_calls.append(server_id)
+        return {"status": "success", "results": [], "summary": "1/1"}
+
+    monkeypatch.setattr("services.scheduler_service.run_profile_tasks", _record_run)
+
+    # While srv-loop-2 is stopped, only_when_running guard must block execution
+    res_blocked = await sched._execute_profile("prof-single-global", run_mode="manual")
+    assert res_blocked == {"status": "success"}
+    assert ran_calls == []
+
+    # Once srv-loop-2 runs, tasks execute exactly once even though 3 servers exist in DB
+    server_status["srv-loop-2"] = "running"
+    res_ok = await sched._execute_profile("prof-single-global", run_mode="manual")
+    assert res_ok == {"status": "success"}
+    assert ran_calls == [None]
+
+    await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_scheduler_cross_server_idor_and_discord_bot_reuse(tmp_path, monkeypatch):
+    """
+    EN: Verify server-scope IDOR enforcement across API/backup/discord handlers and managed bot reuse via ctx.server_id.
+    JA: API・バックアップ・Discord ハンドラにおけるサーバー越境 IDOR 防御と ctx.server_id を用いた稼働中 Bot 再利用を検証する。
+    """
+    from unittest.mock import AsyncMock
+
+    from core.crypto import encrypt_str
+    from models import BackupProfile, DiscordCredentialSet, Permission, Role, RolePermission, RoleServerScope, UserRole
+    from services.scheduler_engine.task_handler_discord import _h_discord_send
+
+    engine, session_maker = await _make_test_db(tmp_path)
+    _patch_async_session_local(monkeypatch, session_maker)
+    sched = SchedulerService()
+    sched.tracker = SchedulerStateTracker()
+
+    async with session_maker() as session:
+        user_a = User(
+            id="user-srv-a",
+            username="user_a",
+            display_name="User A",
+            hashed_password=hash_password("Pass12345!"),
+            role="user",
+            is_active=True,
+        )
+        srv_a = MinecraftServer(
+            id="srv-a",
+            name="srv-a",
+            display_name="Server A",
+            server_type="paper",
+            port=25610,
+            directory=str(tmp_path / "srv_a"),
+        )
+        srv_b = MinecraftServer(
+            id="srv-b",
+            name="srv-b",
+            display_name="Server B",
+            server_type="paper",
+            port=25611,
+            directory=str(tmp_path / "srv_b"),
+        )
+        role_a = Role(id="role-a", name="ScopeA", description="Scope A")
+        p_read = Permission(id="p-sr", key="server.scheduler.read", description="SR")
+        p_write = Permission(id="p-sw", key="server.scheduler.write", description="SW")
+        session.add_all(
+            [
+                user_a,
+                srv_a,
+                srv_b,
+                role_a,
+                p_read,
+                p_write,
+                RolePermission(role_id=role_a.id, permission_id=p_read.id),
+                RolePermission(role_id=role_a.id, permission_id=p_write.id),
+                RoleServerScope(role_id=role_a.id, server_id=srv_a.id),
+                UserRole(user_id=user_a.id, role_id=role_a.id),
+                BackupProfile(
+                    id="bp-b",
+                    server_id="srv-b",
+                    name="Backup B",
+                    storage_targets="[]",
+                ),
+                DiscordCredentialSet(
+                    id="cred-wh-b",
+                    name="Webhook B",
+                    kind="webhook",
+                    scope="server",
+                    server_id="srv-b",
+                    secret_value=encrypt_str("https://discord.com/api/webhooks/1/secret"),
+                    is_enabled=True,
+                ),
+                DiscordCredentialSet(
+                    id="cred-bot-a",
+                    name="Bot A",
+                    kind="bot",
+                    scope="server",
+                    server_id="srv-a",
+                    secret_value=encrypt_str("bot-token-a"),
+                    default_channel_id="123456789",
+                    is_enabled=True,
+                ),
+            ]
+        )
+        await session.flush()
+        token_a = create_access_token({"sub": "user_a", "role": "user"})
+        await session_registry.register_session(session, user_a, decode_access_token(token_a)["jti"], ip_address="127.0.0.1")
+        await session.commit()
+
+    @asynccontextmanager
+    async def _dummy_lifespan(a):
+        yield
+
+    orig_lifespan = app.router.lifespan_context
+    orig_sched = getattr(app.state, "scheduler", None)
+    app.router.lifespan_context = _dummy_lifespan
+    app.state.scheduler = sched
+
+    async def _override_get_db():
+        async with session_maker() as s:
+            yield s
+
+    monkeypatch.setattr(db_module, "get_db", _override_get_db)
+    app.dependency_overrides[get_db] = _override_get_db
+    headers_a = {"Authorization": f"Bearer {token_a}"}
+
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            base_cfg = {
+                "version": 2,
+                "schedule": {"kind": "manual"},
+                "conditions": {"id": "g", "type": "group", "op": "and", "children": []},
+            }
+
+            # Reject cross-server task targeting on server-scoped profile create
+            r_task_idor = await client.post(
+                "/api/scheduler/profiles?server_id=srv-a",
+                headers=headers_a,
+                json={
+                    "name": "IDOR Task",
+                    "trigger_type": "composite",
+                    "trigger_config": json.dumps(base_cfg),
+                    "tasks": json.dumps([{"task_type": "server_stop", "server_id": "srv-b", "params": {"server_id": "srv-b"}}]),
+                    "is_enabled": False,
+                },
+            )
+            assert r_task_idor.status_code == 403
+            assert "cross_server_target_forbidden" in r_task_idor.json()["detail"]
+
+            # Reject global-only schedule_enable task in server scope
+            r_global_task = await client.post(
+                "/api/scheduler/profiles?server_id=srv-a",
+                headers=headers_a,
+                json={
+                    "name": "Global Task",
+                    "trigger_type": "composite",
+                    "trigger_config": json.dumps(base_cfg),
+                    "tasks": json.dumps([{"task_type": "schedule_enable", "params": {"target_profile_id": "p1"}}]),
+                    "is_enabled": False,
+                },
+            )
+            assert r_global_task.status_code == 403
+            assert "global_task_forbidden_in_server_scope" in r_global_task.json()["detail"]
+
+            # Reject cross-server condition target_server_id in server-scoped draft dry-run
+            idor_cond_cfg = {
+                **base_cfg,
+                "conditions": {
+                    "id": "g",
+                    "type": "group",
+                    "op": "and",
+                    "children": [
+                        {
+                            "id": "c1",
+                            "type": "leaf",
+                            "category": "player",
+                            "kind": "count",
+                            "operator": "eq",
+                            "value": 0,
+                            "target_server_id": "srv-b",
+                        }
+                    ],
+                },
+            }
+            r_cond_idor = await client.post(
+                "/api/scheduler/dry-run/draft",
+                headers=headers_a,
+                json={
+                    "name": "Draft IDOR",
+                    "server_id": "srv-a",
+                    "trigger_type": "composite",
+                    "trigger_config": json.dumps(idor_cond_cfg),
+                    "tasks": "[]",
+                    "is_enabled": True,
+                },
+            )
+            assert r_cond_idor.status_code == 403
+            assert "cross_server_target_forbidden" in r_cond_idor.json()["detail"]
+
+        # Handler-level server ownership and managed Discord bot reuse assertions
+        async with session_maker() as s:
+            prof_a = SimpleNamespace(id="prof-a", server_id="srv-a", name="ProfA")
+            ctx_pin = TaskExecContext(
+                db=s,
+                profile=prof_a,
+                notif_id="n-pin",
+                task={"task_type": "backup_run_profile", "server_id": "srv-b", "params": {"server_id": "srv-b", "profile_id": "bp-b"}},
+                default_server="srv-a",
+            )
+            assert ctx_pin.server_id == "srv-a"
+            res_bp = await run_task(ctx_pin)
+            assert res_bp.ok is False
+            assert res_bp.message == "backup_profile_server_mismatch"
+
+            ctx_cred_idor = TaskExecContext(
+                db=s,
+                profile=prof_a,
+                notif_id="n-wh",
+                task={"task_type": "discord_send", "params": {"mode": "webhook", "webhook_credential_id": "cred-wh-b", "content": "hi"}},
+                default_server="srv-a",
+            )
+            res_wh = await _h_discord_send(ctx_cred_idor)
+            assert res_wh.ok is False
+            assert res_wh.message == "webhook_credential_not_found"
+
+            # Verify _send_via_bot reuses running managed bot keyed by srv-a
+            fake_ch = SimpleNamespace(send=AsyncMock())
+            fake_bot = SimpleNamespace(
+                is_closed=lambda: False,
+                get_channel=lambda cid: fake_ch if cid == 123456789 else None,
+            )
+            monkeypatch.setattr(
+                "services.discord_service.get_discord_service",
+                lambda: SimpleNamespace(bots={"srv-a": fake_bot}),
+            )
+            ctx_bot = TaskExecContext(
+                db=s,
+                profile=prof_a,
+                notif_id="n-bot",
+                task={"task_type": "discord_send", "params": {"mode": "bot", "bot_credential_id": "cred-bot-a", "content": "hello"}},
+                default_server="srv-a",
+            )
+            res_bot = await _h_discord_send(ctx_bot)
+            assert res_bot.ok is True
+            assert res_bot.message == "discord_bot:sent_via_managed_bot"
+            fake_ch.send.assert_awaited_once_with(content="hello")
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+        app.router.lifespan_context = orig_lifespan
+        app.state.scheduler = orig_sched
+        await engine.dispose()
+

@@ -6,33 +6,19 @@
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ChevronRight, FileText, Folder, FolderOpen } from 'lucide-react'
+import { AlertTriangle, ChevronRight, FileText, Folder, FolderOpen, Sparkles, Trash2, X } from 'lucide-react'
 
+import {
+  classifySelectedPaths,
+  dedupeBackupPaths,
+  hasGlobMagic,
+  isHiddenForBackupTree,
+  matchRootGlob,
+  visibleBackupTreeItems,
+} from '@/components/backup/backupPathUtils'
+import { useI18n } from '@/contexts/I18nContext'
 import { fileApi } from '@/lib/api'
 import { FileItem } from '@/types'
-import { useI18n } from '@/contexts/I18nContext'
-
-/**
- * EN: File names strictly hidden from backup path selection UI.
- * JA: バックアップ対象選択 UI から完全に除外・非表示とするファイル名。
- */
-const HIDDEN_FILE_NAMES = new Set<string>(['session.lock'])
-
-/**
- * EN: Determines whether a file item is hidden from UI display and calculations.
- * JA: ファイル項目が UI 表示および集計から除外される対象かを判定します。
- */
-function isHiddenForBackupTree(item: FileItem): boolean {
-  return !item.is_dir && HIDDEN_FILE_NAMES.has(item.name)
-}
-
-/**
- * EN: Filters out excluded system files such as session.lock from tree items.
- * JA: session.lock 等のシステムファイルを除外するツリー表示用フィルタ。
- */
-function visibleItems(items: FileItem[]): FileItem[] {
-  return items.filter((it) => !isHiddenForBackupTree(it))
-}
 
 interface Props {
   serverId: string
@@ -40,8 +26,8 @@ interface Props {
   selected: string[]
   onChange: (paths: string[]) => void
   /**
-   * EN: Optional disabled state.
-   * JA: 無効化状態フラグ。
+   * EN: Optional disabled state preventing path toggles or cleanup edits.
+   * JA: パスのチェック変更や整理操作を無効化する任意フラグ。
    */
   disabled?: boolean
 }
@@ -50,6 +36,7 @@ type SelState = 'checked' | 'indeterminate' | 'unchecked'
 
 interface TreeCtxValue {
   selected: string[]
+  disabled: boolean
   setSelected: (next: string[]) => void
   loadedMap: Map<string, FileItem[]>
   registerLoaded: (dirPath: string, items: FileItem[]) => void
@@ -87,18 +74,16 @@ function expandAncestorExcluding(
   const expand = (dirPath: string) => {
     const children = loadedMap.get(dirPath)
     if (!children || children.length === 0) {
-      // children 未ロード: 安全側に倒し、何も追加しない (= ancestor 全解除と同等)。
-      // UX 上はディレクトリを展開した状態で操作するため通常はここに来ない。
+      // EN: When children have not been loaded yet, omit unexpanded branches rather than guessing stale entries.
+      // JA: 子要素が未ロードの場合は安全側に倒し、未展開ブランチを追加せず解除扱いとする。
       return
     }
     for (const c of children) {
       if (isHiddenForBackupTree(c)) continue
       if (c.path === targetPath) continue
       if (targetPath.startsWith(c.path + '/')) {
-        // c は target への経路上 → さらに展開
         expand(c.path)
       } else {
-        // 無関係の枝 → 全選択維持
         result.push(c.path)
       }
     }
@@ -107,24 +92,38 @@ function expandAncestorExcluding(
   return result
 }
 
+/**
+ * EN: Interactive tri-state file tree component for backup include/exclude target configuration.
+ * JA: バックアップの対象および除外パスを3状態チェックボックスで選択するインタラクティブツリーコンポーネント。
+ */
 export default function BackupPathTree(props: Props) {
+  const { serverId, mode, selected: rawSelected, onChange, disabled = false } = props
   const [roots, setRoots] = useState<FileItem[]>([])
   const [loading, setLoading] = useState(true)
+  const [rootsReady, setRootsReady] = useState(false)
+  // EN: Cache fetched directory children keyed by relative path for tri-state and sibling expansion.
+  // JA: 3状態判定および兄弟展開のため、展開済みディレクトリの直下要素を相対パス単位でキャッシュする。
+  const [loadedMap, setLoadedMap] = useState<Map<string, FileItem[]>>(() => new Map())
   const { t } = useI18n()
 
-  // root fetch は serverId が変わったときのみ
+  // EN: Fetch root directory entries only when the target server identifier changes.
+  // JA: 対象サーバー ID が変更されたときのみルート直下のファイル一覧を取得する。
   useEffect(() => {
     let cancelled = false
     setLoading(true)
+    setRootsReady(false)
+    setLoadedMap(new Map())
     fileApi
-      .list(props.serverId)
+      .list(serverId)
       .then((res) => {
         if (cancelled) return
         setRoots(res.data.items || [])
+        setRootsReady(true)
       })
       .catch(() => {
         if (cancelled) return
         setRoots([])
+        setRootsReady(false)
       })
       .finally(() => {
         if (!cancelled) setLoading(false)
@@ -132,11 +131,8 @@ export default function BackupPathTree(props: Props) {
     return () => {
       cancelled = true
     }
-  }, [props.serverId])
+  }, [serverId])
 
-  // ----- 各ディレクトリの直下要素を蓄積 (tri-state 計算 / 兄弟展開に使う) -----
-  const [loadedMap, setLoadedMap] = useState<Map<string, FileItem[]>>(() => new Map())
-  // root を loadedMap に登録 (キー "" = root)
   useEffect(() => {
     setLoadedMap((prev) => {
       const next = new Map(prev)
@@ -153,23 +149,29 @@ export default function BackupPathTree(props: Props) {
     })
   }, [])
 
-  // ----- 状態計算 (tri-state) -----
-  // 再帰呼び出しで stack overflow しないよう、loadedMap が無いところは
-  // descendants 包含チェックでフォールバックする。
-  const selected = props.selected
+  const visibleRoots = useMemo(() => visibleBackupTreeItems(roots), [roots])
+
+  const {
+    normalized: normalizedSelected,
+    matched: matchedPaths,
+    unmatched: unmatchedPaths,
+  } = useMemo(
+    () => classifySelectedPaths(rawSelected, visibleRoots, loadedMap, rootsReady),
+    [rawSelected, visibleRoots, loadedMap, rootsReady],
+  )
+
   const computeState = useCallback(
     (item: FileItem): SelState => {
-      if (selected.includes(item.path)) return 'checked'
-      for (const s of selected) {
+      if (normalizedSelected.includes(item.path)) return 'checked'
+      for (const s of normalizedSelected) {
         if (isDescendantOf(item.path, s)) return 'checked'
       }
       if (!item.is_dir) return 'unchecked'
       const children = loadedMap.get(item.path)
       if (!children || children.length === 0) {
-        const hasDescendant = selected.some((s) => isDescendantOf(s, item.path))
+        const hasDescendant = normalizedSelected.some((s) => isDescendantOf(s, item.path))
         return hasDescendant ? 'indeterminate' : 'unchecked'
       }
-      // children ロード済み → 直下から再帰判定 (session.lock は除外)
       let allChecked = true
       let anyChecked = false
       let visibleCount = 0
@@ -191,93 +193,194 @@ export default function BackupPathTree(props: Props) {
       if (anyChecked) return 'indeterminate'
       return 'unchecked'
     },
-    [selected, loadedMap],
+    [normalizedSelected, loadedMap],
   )
 
   const toggleNode = useCallback(
     (item: FileItem) => {
-      if (isHiddenForBackupTree(item)) return
+      if (disabled || isHiddenForBackupTree(item)) return
       const state = computeState(item)
       if (state === 'checked') {
-        // 解除する
-        if (selected.includes(item.path)) {
-          const next = selected.filter(
+        if (normalizedSelected.includes(item.path)) {
+          const next = normalizedSelected.filter(
             (p) => p !== item.path && !isDescendantOf(p, item.path),
           )
-          props.onChange(next)
+          onChange(next)
           return
         }
-        // 祖先で覆われている → 兄弟へ展開
-        const ancestor = selected.find((p) => isDescendantOf(item.path, p))
+        const ancestor = normalizedSelected.find((p) => isDescendantOf(item.path, p))
         if (ancestor) {
-          const next = expandAncestorExcluding(selected, ancestor, item.path, loadedMap)
-          props.onChange(next)
+          const next = expandAncestorExcluding(normalizedSelected, ancestor, item.path, loadedMap)
+          onChange(next)
           return
         }
-        // 直下が全選択 → そこをまとめて外す
-        // (ここに到達するのは「item.path 自体は selected に無いが children が全選択
-        //  → checked と判定された」ケース。loadedMap 上の子孫から取り除く)
-        const next = selected.filter(
+        const next = normalizedSelected.filter(
           (p) => p !== item.path && !isDescendantOf(p, item.path),
         )
-        props.onChange(next)
+        onChange(next)
       } else {
-        // 選択する
-        // item.path 配下の既存選択は親に集約されるので削除
-        const filtered = selected.filter(
+        const filtered = normalizedSelected.filter(
           (p) => p !== item.path && !isDescendantOf(p, item.path),
         )
-        // 祖先で既に覆われている場合は何もしない (チェック表示は維持されている)
         const coveredByAncestor = filtered.some((p) => isDescendantOf(item.path, p))
         if (coveredByAncestor) {
-          // ロジック上ここに来ると state は既に 'checked' なので分岐外 — 念のため no-op。
-          props.onChange(filtered)
+          onChange(filtered)
           return
         }
-        props.onChange([...filtered, item.path])
+        onChange([...filtered, item.path])
       }
     },
-    [selected, loadedMap, computeState, props],
+    [disabled, normalizedSelected, loadedMap, computeState, onChange],
+  )
+
+  const handleClearAll = useCallback(() => {
+    if (disabled) return
+    onChange([])
+  }, [disabled, onChange])
+
+  const handleRemoveUnmatched = useCallback(
+    (target: string) => {
+      if (disabled) return
+      onChange(normalizedSelected.filter((p) => p !== target))
+    },
+    [disabled, normalizedSelected, onChange],
+  )
+
+  const handleRemoveAllUnmatched = useCallback(() => {
+    if (disabled) return
+    const unmatchedSet = new Set(unmatchedPaths)
+    onChange(normalizedSelected.filter((p) => !unmatchedSet.has(p)))
+  }, [disabled, normalizedSelected, onChange, unmatchedPaths])
+
+  const handleExpandGlob = useCallback(
+    (pattern: string) => {
+      if (disabled) return
+      const expanded = matchRootGlob(pattern, visibleRoots)
+      if (expanded.length === 0) return
+      const withoutPattern = normalizedSelected.filter((p) => p !== pattern)
+      const merged = dedupeBackupPaths([...withoutPattern, ...expanded])
+      // EN: Collapse redundant descendants already covered by a parent directory entry.
+      // JA: 親ディレクトリ展開結果に包含される子孫パスを取り除き、重複選択を防止する。
+      const compacted = merged.filter(
+        (candidate) => !merged.some((other) => other !== candidate && isDescendantOf(candidate, other)),
+      )
+      onChange(compacted)
+    },
+    [disabled, normalizedSelected, onChange, visibleRoots],
   )
 
   const ctxValue = useMemo<TreeCtxValue>(
     () => ({
-      selected,
-      setSelected: props.onChange,
+      selected: normalizedSelected,
+      disabled,
+      setSelected: onChange,
       loadedMap,
       registerLoaded,
       computeState,
       toggleNode,
     }),
-    [selected, props.onChange, loadedMap, registerLoaded, computeState, toggleNode],
+    [normalizedSelected, disabled, onChange, loadedMap, registerLoaded, computeState, toggleNode],
   )
 
-  // モードに応じた説明 / 注意書き
   const headerText =
-    props.mode === 'include' ? t('backup.target_hint_include') : t('backup.target_hint_exclude')
+    mode === 'include' ? t('backup.target_hint_include') : t('backup.target_hint_exclude')
   const emptyHint =
-    props.mode === 'include'
+    mode === 'include'
       ? t('backup.target_empty_full_backup_include')
       : t('backup.target_empty_full_backup_exclude')
-
-  const visibleRoots = visibleItems(roots)
 
   return (
     <TreeCtx.Provider value={ctxValue}>
       <div className="space-y-2 rounded-[28px] border border-pastel-blue/30 bg-white/60 p-4 dark:border-dream-border dark:bg-dream-surface/70">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <p className="text-sm font-black text-gray-700 dark:text-white">
-              {props.mode === 'include' ? t('backup.include_paths') : t('backup.exclude_paths')}
+              {mode === 'include' ? t('backup.include_paths') : t('backup.exclude_paths')}
             </p>
-            <p className="text-xs text-gray-400">{headerText}</p>
+            <p className="text-xs text-gray-400 dark:text-gray-300">{headerText}</p>
           </div>
-          <span className="rounded-full bg-pastel-blue/30 px-3 py-1 text-xs font-bold text-gray-600 dark:bg-dream-bg dark:text-gray-200">
-            {selected.length}
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            {normalizedSelected.length > 0 && (
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={handleClearAll}
+                className="inline-flex items-center gap-1 rounded-full border border-pastel-blue/40 bg-white/80 px-2.5 py-1 text-[11px] font-bold text-gray-600 shadow-sm transition hover:bg-pastel-pink/20 disabled:cursor-not-allowed disabled:opacity-50 dark:border-dream-border dark:bg-dream-bg dark:text-gray-200 dark:hover:bg-dream-surface"
+              >
+                <Trash2 size={12} />
+                {t('backup.clear_all_paths')}
+              </button>
+            )}
+            {unmatchedPaths.length > 0 && (
+              <span className="rounded-full border border-amber-300/60 bg-amber-50/80 px-2.5 py-1 text-[11px] font-bold text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200">
+                {t('backup.unmatched_badge_label', { count: unmatchedPaths.length })}
+              </span>
+            )}
+            {/* EN: Display count of paths matching visible tree items so clearing checkboxes reliably resets the badge to zero.
+                JA: ツリー上に実在・一致する選択数のみをメインバッジへ表示し、全チェック解除時に確実に 0 となるよう統一する。 */}
+            <span className="rounded-full bg-pastel-blue/30 px-3 py-1 text-xs font-bold text-gray-600 dark:bg-dream-bg dark:text-gray-200">
+              {matchedPaths.length}
+            </span>
+          </div>
         </div>
+        {/* EN: Surface missing files or legacy glob patterns cleanly so users can remove or expand stale rules directly.
+            JA: サーバー上に実在しないパスやワイルドカード指定を明示表示し、不要項目の削除または実体フォルダへの展開を行えるようにする。 */}
+        {rootsReady && unmatchedPaths.length > 0 && (
+          <div className="space-y-2 rounded-2xl border border-amber-200/70 bg-amber-50/70 p-3 shadow-sm dark:border-amber-500/30 dark:bg-amber-500/10">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-black text-amber-700 dark:text-amber-200">
+                <AlertTriangle size={14} className="shrink-0" />
+                <span>{t('backup.unmatched_paths_title', { count: unmatchedPaths.length })}</span>
+              </div>
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={handleRemoveAllUnmatched}
+                className="rounded-xl border border-amber-300/70 bg-white/90 px-2.5 py-1 text-[11px] font-bold text-amber-700 shadow-sm transition hover:bg-amber-100/80 disabled:cursor-not-allowed disabled:opacity-50 dark:border-amber-500/30 dark:bg-dream-bg dark:text-amber-200 dark:hover:bg-amber-500/20"
+              >
+                {t('backup.unmatched_remove_all')}
+              </button>
+            </div>
+            <p className="text-[11px] font-semibold text-amber-700/90 dark:text-amber-200/80">
+              {t('backup.unmatched_paths_desc')}
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {unmatchedPaths.map((entryPath) => {
+                const canExpand = hasGlobMagic(entryPath) && matchRootGlob(entryPath, visibleRoots).length > 0
+                return (
+                  <span
+                    key={entryPath}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300/60 bg-white/90 px-2.5 py-1 text-xs font-bold text-amber-800 shadow-sm dark:border-amber-500/30 dark:bg-dream-bg/90 dark:text-amber-200"
+                  >
+                    <span className="font-mono">{entryPath}</span>
+                    {canExpand && (
+                      <button
+                        type="button"
+                        disabled={disabled}
+                        onClick={() => handleExpandGlob(entryPath)}
+                        className="inline-flex items-center gap-0.5 rounded-lg bg-pastel-blue/30 px-1.5 py-0.5 text-[10px] font-black text-gray-700 transition hover:bg-pastel-blue/50 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-dream-surface dark:text-gray-100 dark:hover:bg-dream-border"
+                      >
+                        <Sparkles size={10} />
+                        {t('backup.unmatched_expand_pattern')}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={disabled}
+                      onClick={() => handleRemoveUnmatched(entryPath)}
+                      aria-label={t('backup.unmatched_remove_item')}
+                      className="rounded-lg p-0.5 text-amber-600 transition hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50 dark:text-amber-300 dark:hover:bg-amber-500/20"
+                    >
+                      <X size={12} />
+                    </button>
+                  </span>
+                )
+              })}
+            </div>
+          </div>
+        )}
         {/* EN: Clarifies behavior when no paths are explicitly selected. JA: 何も選択されていない場合の動作を明示する注記。 */}
-        {selected.length === 0 && (
+        {normalizedSelected.length === 0 && (
           <div className="rounded-2xl border border-amber-200/60 bg-amber-50/60 px-3 py-2 text-[11px] font-bold text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
             {emptyHint}
           </div>
@@ -293,7 +396,7 @@ export default function BackupPathTree(props: Props) {
             </div>
           ) : (
             visibleRoots.map((item) => (
-              <PathNode key={item.path} item={item} level={0} mode={props.mode} serverId={props.serverId} />
+              <PathNode key={item.path} item={item} level={0} mode={mode} serverId={serverId} />
             ))
           )}
         </div>
@@ -315,13 +418,10 @@ function PathNode({ serverId, item, level, mode }: NodeProps) {
   const [children, setChildren] = useState<FileItem[]>([])
   const [loaded, setLoaded] = useState(false)
 
-  // tri-state checkbox を反映するための DOM ref
   const checkboxRef = useRef<HTMLInputElement | null>(null)
 
-  // 不具合③: 直下を fetch して loadedMap にも反映する。
-  // 展開していなくても親 indeterminate を正しく出すため、初回マウント時に
-  // ディレクトリ直下を 1 回だけ取得しておくのが理想だが、サーバ負荷軽減のため
-  // ここではユーザーが展開した時に取得 + 親の状態は loadedMap キャッシュを利用する。
+  // EN: Fetch direct directory children on expansion and populate loadedMap for parent indeterminate state calculation.
+  // JA: サーバー負荷軽減のためディレクトリ展開時に直下要素を遅延取得し、親ノードの半選択状態計算用にキャッシュする。
   useEffect(() => {
     if (!expanded || !item.is_dir || loaded) return
     fileApi
@@ -338,20 +438,20 @@ function PathNode({ serverId, item, level, mode }: NodeProps) {
   const isChecked = state === 'checked'
   const isIndeterminate = state === 'indeterminate'
 
-  // ネイティブ checkbox の indeterminate は DOM プロパティで設定する必要あり
+  // EN: Sync native checkbox indeterminate DOM property because HTML attributes cannot express mixed state alone.
+  // JA: HTML 属性だけでは表せない半選択状態をネイティブチェックボックスの DOM プロパティへ反映する。
   useEffect(() => {
     if (checkboxRef.current) {
       checkboxRef.current.indeterminate = isIndeterminate
     }
   }, [isIndeterminate, isChecked])
 
-  // バッジ色 (mode に応じて変える / 再マウント不要)
   const badgeClass =
     mode === 'include'
       ? 'bg-pastel-pink/20 text-rose-500 dark:bg-pink-500/15 dark:text-pink-200'
       : 'bg-amber-100 text-amber-600 dark:bg-amber-500/15 dark:text-amber-200'
 
-  const visibleChildren = visibleItems(children)
+  const visibleChildren = visibleBackupTreeItems(children)
 
   return (
     <div>
@@ -374,9 +474,10 @@ function PathNode({ serverId, item, level, mode }: NodeProps) {
           <input
             ref={checkboxRef}
             type="checkbox"
+            disabled={ctx.disabled}
             checked={isChecked}
             onChange={() => ctx.toggleNode(item)}
-            className="h-4 w-4 accent-pink-500"
+            className="h-4 w-4 accent-pink-500 disabled:cursor-not-allowed disabled:opacity-50"
             aria-checked={isIndeterminate ? 'mixed' : isChecked}
           />
           {item.is_dir ? (

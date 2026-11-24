@@ -3,33 +3,43 @@ EN: Backup archiver collecting server files, filtering patterns, computing hashe
 JA: サーバーファイルの収集、パターン除外、ハッシュ計算、およびアーカイブ作成を行うバックアップアーカイバ。
 """
 
+import glob
 import hashlib
 import os
 import tarfile
 import zipfile
 from pathlib import Path
-from typing import Callable, Iterable, List, Optional, Tuple
+from typing import Callable, List, Optional, Tuple
 
 from services import sevenzip
+from services.path_safety import UnsafePathError, resolve_within
 
-# 進捗コールバック型: (done_bytes:int, total_bytes:int) -> None
+# EN: Progress callback signature: (done_bytes: int, total_bytes: int) -> None.
+# JA: 進捗コールバック型: (done_bytes: int, total_bytes: int) -> None。
 ProgressCb = Optional[Callable[[int, int], None]]
 
-
-# ---------------------------------------------------------------------------
-# 不具合 ① / ②: バックアップ対象として **常に除外する** ファイル名集合。
-#
-# - Minecraft の `session.lock` は world / world_nether / world_the_end など
-#   各レベルディレクトリ直下に存在する排他ロックファイル。
-# - サーバー起動中は OS レベルで掴まれており、コピーすると Permission/共有違反を
-#   起こす上、リストア時に他プロセスのセッションロックを巻き込む形になり有害。
-# - そのため UI / 実バックアップ / 整合性チェックのすべてで一貫して
-#   「対象に含めない」扱いにする。
-#
-# 注意: 「`session.lock` という名前のファイル」だけを除外する (ディレクトリは
-#        対象外)。他のファイル / ディレクトリは巻き込まないこと。
-# ---------------------------------------------------------------------------
+# EN: Basenames always excluded from backup collection, staging, and archive verification.
+#     Minecraft session.lock is exclusively locked by a running server process and harmful to restore.
+# JA: バックアップ収集・ステージング・アーカイブ検証のすべてで常に除外するファイル名集合。
+#     Minecraft の session.lock は稼働中に OS レベルで排他ロックされ、リストア時にも有害なため対象外とする。
 ALWAYS_SKIPPED_BASENAMES: frozenset[str] = frozenset({"session.lock"})
+
+# EN: Known standard Minecraft server configuration/directory names considered for recommended profiles.
+# JA: 推奨バックアッププロファイル作成時に実在確認を行う標準的なサーバー設定・ディレクトリ名一覧。
+RECOMMENDED_STATIC_NAMES: frozenset[str] = frozenset(
+    {
+        "server.properties",
+        "ops.json",
+        "whitelist.json",
+        "allowlist.json",
+        "permissions.json",
+        "banned-players.json",
+        "banned-ips.json",
+        "plugins",
+        "mods",
+        "config",
+    }
+)
 
 
 def _is_always_skipped_basename(name: str) -> bool:
@@ -38,6 +48,141 @@ def _is_always_skipped_basename(name: str) -> bool:
     JA: session.lock 等、実体ファイル名でアーカイブから常に除外すべきかを判定する。
     """
     return name in ALWAYS_SKIPPED_BASENAMES
+
+
+def _read_level_name(server_dir: str) -> Optional[str]:
+    """
+    EN: Read configured custom world name (level-name) from server.properties when safe and valid.
+    JA: server.properties が存在する場合に安全な level-name 設定値を読み取る。
+    """
+    try:
+        props_path = resolve_within(server_dir, "server.properties")
+    except UnsafePathError:
+        return None
+    if not props_path.is_file():
+        return None
+    try:
+        content = props_path.read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return None
+    for raw_line in content.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith(("#", "!")):
+            continue
+        if "=" not in line:
+            continue
+        key, val = line.split("=", 1)
+        if key.strip() != "level-name":
+            continue
+        level_name = val.strip()
+        if (
+            not level_name
+            or level_name in {".", "..", "backups"}
+            or "/" in level_name
+            or "\\" in level_name
+            or ".." in level_name
+            or "\x00" in level_name
+            or glob.has_magic(level_name)
+        ):
+            return None
+        return level_name
+    return None
+
+
+def resolve_recommended_backup_targets(server_dir: str) -> List[str]:
+    """
+    EN: Resolve concrete existing top-level files and world directories for recommended backup profiles.
+    JA: 推奨バックアッププロファイル向けにサーバーディレクトリ直下の実在ワールド・設定パス一覧を解決する。
+    """
+    if not server_dir or not os.path.isdir(server_dir):
+        return []
+
+    base_path = Path(server_dir).resolve()
+    level_name = _read_level_name(str(base_path))
+    world_exact_names = (
+        {level_name, f"{level_name}_nether", f"{level_name}_the_end"}
+        if level_name
+        else set()
+    )
+
+    matches: list[tuple[bool, str]] = []
+    try:
+        with os.scandir(base_path) as it:
+            for entry in it:
+                name = entry.name
+                if name == "backups" or _is_always_skipped_basename(name):
+                    continue
+                try:
+                    # EN: Ensure top-level symlinks do not resolve outside the server root directory.
+                    # JA: 直下のシンボリックリンクがサーバールート外を指していないことを検証する。
+                    resolve_within(base_path, name)
+                except UnsafePathError:
+                    continue
+                try:
+                    is_dir = entry.is_dir()
+                    is_file = entry.is_file()
+                except OSError:
+                    continue
+                if is_dir and (
+                    name.startswith("world")
+                    or name in world_exact_names
+                    or name in RECOMMENDED_STATIC_NAMES
+                ):
+                    matches.append((True, name))
+                elif is_file and name in RECOMMENDED_STATIC_NAMES:
+                    matches.append((False, name))
+    except OSError:
+        return []
+
+    matches.sort(key=lambda item: (not item[0], item[1].lower()))
+    return [name for _, name in matches]
+
+
+def _resolve_include_roots(base_path: Path, includes: List[str]) -> List[str]:
+    """
+    EN: Resolve include rules (concrete paths or globs) into safe existing root paths within base_path.
+    JA: 対象パス指定（具体パスまたはグロブ）をサーバーディレクトリ配下の安全な実在ルートパス一覧へ展開する。
+    """
+    if not includes:
+        return [str(base_path)]
+
+    roots: list[str] = []
+    seen_roots: set[str] = set()
+    for raw_item in includes:
+        norm = str(raw_item or "").replace("\\", "/").strip().strip("/")
+        if not norm or "\x00" in norm or ".." in norm.split("/"):
+            continue
+        if norm == "backups" or norm.startswith("backups/"):
+            continue
+
+        if glob.has_magic(norm):
+            matched_rels = sorted(
+                glob.glob(norm, root_dir=str(base_path), recursive=False)
+            )
+            for rel_match in matched_rels:
+                try:
+                    cand = resolve_within(base_path, rel_match)
+                    rel_parts = cand.relative_to(base_path).parts
+                except (UnsafePathError, ValueError):
+                    continue
+                if not rel_parts or rel_parts[0] == "backups":
+                    continue
+                cand_str = str(cand)
+                if cand_str not in seen_roots and cand.exists():
+                    roots.append(cand_str)
+                    seen_roots.add(cand_str)
+            continue
+
+        try:
+            cand = resolve_within(base_path, norm)
+        except UnsafePathError:
+            continue
+        cand_str = str(cand)
+        if cand_str not in seen_roots and cand.exists():
+            roots.append(cand_str)
+            seen_roots.add(cand_str)
+
+    return roots
 
 
 def preset_to_level(preset: str) -> int:
@@ -61,13 +206,11 @@ def resolve_level(mode: str, preset: str, custom_level: int) -> int:
 def collect_backup_items(server_dir: str, includes: List[str], excludes: List[str]) -> List[Tuple[str, str]]:
     """
     EN: Collect eligible server backup files returning list of (absolute_path, relative_path) tuples.
-    JA: 対象サーバーファイルを収集し、(絶対パス, 相対パス) タプルのリストおよび合計バイト数を返す。
+    JA: 対象サーバーファイルを収集し、(絶対パス, 相対パス) タプルのリストを返す。
     """
-    roots: Iterable[str]
-    if includes:
-        roots = [os.path.join(server_dir, item) for item in includes]
-    else:
-        roots = [server_dir]
+    base_path = Path(server_dir).resolve()
+    base_dir = str(base_path)
+    roots = _resolve_include_roots(base_path, includes)
     items: list[tuple[str, str]] = []
     seen: set[str] = set()
     for root in roots:
@@ -75,25 +218,25 @@ def collect_backup_items(server_dir: str, includes: List[str], excludes: List[st
             continue
         if os.path.isfile(root):
             base = os.path.basename(root)
-            # 不具合 ① / ②: include で session.lock 自体を直接指定しても収集しない。
+            # EN: Skip locked session files even when specified directly in include paths.
+            # JA: session.lock 自体が直接指定された場合でも安全のため収集対象から除外する。
             if _is_always_skipped_basename(base):
                 continue
-            rel = os.path.relpath(root, server_dir).replace("\\", "/")
+            rel = os.path.relpath(root, base_dir).replace("\\", "/")
             if _is_excluded(rel, excludes) or rel in seen:
                 continue
             items.append((root, rel))
             seen.add(rel)
             continue
         for current_root, dirs, files in os.walk(root):
-            rel_root = os.path.relpath(current_root, server_dir).replace("\\", "/")
+            rel_root = os.path.relpath(current_root, base_dir).replace("\\", "/")
             dirs[:] = [d for d in dirs if d != "backups"]
             dirs[:] = [d for d in dirs if not _is_excluded(f"{rel_root}/{d}".strip("./"), excludes)]
             for file_name in files:
-                # 不具合 ① / ②: session.lock は常時除外。
                 if _is_always_skipped_basename(file_name):
                     continue
                 full = os.path.join(current_root, file_name)
-                rel = os.path.relpath(full, server_dir).replace("\\", "/")
+                rel = os.path.relpath(full, base_dir).replace("\\", "/")
                 if _is_excluded(rel, excludes) or rel in seen:
                     continue
                 items.append((full, rel))
@@ -121,14 +264,8 @@ def create_archive(
     progress_cb: ProgressCb = None,
 ) -> None:
     """
-    アーカイブを作成する。
-
-    不具合②: ``progress_cb`` を受け取り、ファイル単位で done_bytes を通知する。
-              cb は worker thread から呼ばれる (asyncio.to_thread) 想定で、
-              呼び出し側は thread-safe な実装にしておくこと。
-    不具合①: 本関数は呼ばれた時点で ``server_dir`` 配下のファイルが
-              「コピー済みの安全な静止点」 になっている前提 (staging copy)。
-              呼び出し側 (backup_runtime) がその責任を持つ。
+    EN: Build a backup archive from pre-staged snapshot items while reporting byte-level progress.
+    JA: ステージング済みの静止点ファイル群からアーカイブを作成し、ファイル単位で進捗を通知する。
     """
     Path(os.path.dirname(archive_path)).mkdir(parents=True, exist_ok=True)
     if fmt == "zip":
@@ -183,9 +320,8 @@ def verify_archive_integrity(archive_path: str, fmt: str) -> bool:
     return False
 
 
-# ---------------------------------------------------------------------------
-# 不具合④対応: 対象ファイル一覧 vs アーカイブ内容の照合
-# ---------------------------------------------------------------------------
+# EN: Archive content inspection and manifest cross-verification helpers.
+# JA: 対象ファイル一覧と実アーカイブ内容を照合するための検証ヘルパー。
 def _list_archive_entries(archive_path: str, fmt: str) -> dict[str, int]:
     """
     EN: Inspect archive contents returning dictionary of normalized relative paths and uncompressed sizes.
@@ -225,22 +361,8 @@ def verify_archive_contents(
     expected: List[Tuple[str, int]],
 ) -> dict:
     """
-    事前確定した対象ファイル一覧 (rel, size) と、実アーカイブ内容を突き合わせる。
-
-    不具合 ① / ②:
-      ``expected`` リストは ``collect_backup_items`` / staging manifest 由来であり、
-      その時点で ``session.lock`` は既に取り除かれている。よってここでは
-      session.lock を「欠損」として扱うことはない。
-
-    Returns:
-        dict::
-            {
-              "ok": bool,
-              "missing": [rel, ...],            # アーカイブに含まれていない
-              "size_mismatch": [(rel, exp, got), ...],
-              "expected_count": int,
-              "found_count": int,
-            }
+    EN: Compare staged target manifest (rel, size) entries against written archive contents.
+    JA: 事前確定した対象ファイル一覧 (rel, size) と実アーカイブ内容を突き合わせて欠損・サイズ不一致を検証する。
     """
     actual = _list_archive_entries(archive_path, fmt)
     actual_norm = {k.replace("\\", "/").lstrip("/"): v for k, v in actual.items()}
@@ -250,7 +372,8 @@ def verify_archive_contents(
     found = 0
 
     for rel, exp_size in expected:
-        # 不具合 ① / ②: 念のため session.lock が混入しても欠損扱いにしない。
+        # EN: Always ignore excluded lock files so they are never reported as missing archive entries.
+        # JA: 常時除外対象のファイルが万一入力に含まれても欠損扱いにはしない。
         if _is_always_skipped_basename(os.path.basename(rel)):
             continue
         key = rel.replace("\\", "/").lstrip("/")
@@ -282,17 +405,13 @@ def _emit(progress_cb: ProgressCb, done: int, total: int) -> None:
     try:
         progress_cb(done, total)
     except Exception:  # noqa: BLE001
-        # 通知系の失敗で本体処理を倒さない
+        # EN: Never abort archiving when a progress UI listener throws.
+        # JA: 進捗通知コールバックの例外でアーカイブ作成本体を中断しない。
         pass
 
 
-# ---------------------------------------------------------------------------
-# zip / tar.gz / 7z 実装
-# 不具合②:
-#   いずれもファイル単位で done_bytes を加算し、progress_cb に通知する。
-#   ファイル内部の細粒度ストリーミング進捗までは取らない (zip/7z の API では
-#   実装が複雑になるため、ファイル境界で十分とする)。
-# ---------------------------------------------------------------------------
+# EN: Archive format writers reporting cumulative byte progress on each completed file boundary.
+# JA: ファイル境界ごとに累積バイト数の進捗を通知しながら各形式のアーカイブを作成する実装群。
 def _create_zip(
     archive_path: str,
     level: int,
@@ -353,8 +472,10 @@ def _create_7z(
 __all__ = [
     "ProgressCb",
     "ALWAYS_SKIPPED_BASENAMES",
+    "RECOMMENDED_STATIC_NAMES",
     "preset_to_level",
     "resolve_level",
+    "resolve_recommended_backup_targets",
     "collect_backup_items",
     "create_archive",
     "calculate_hashes",

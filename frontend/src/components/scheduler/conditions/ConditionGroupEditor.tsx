@@ -22,6 +22,7 @@ interface Props {
   defs: SchedulerDefinitions
   schedulerProfiles?: { id: string; name: string }[]
   servers?: { id: string; name: string; display_name?: string }[]
+  serverId?: string
   onChange: (next: ConditionGroup) => void
   onRemove?: () => void
   depth?: number
@@ -32,6 +33,7 @@ export default function ConditionGroupEditor({
   defs,
   schedulerProfiles,
   servers,
+  serverId,
   onChange,
   onRemove,
   depth = 0,
@@ -117,6 +119,7 @@ export default function ConditionGroupEditor({
                 defs={defs}
                 schedulerProfiles={schedulerProfiles}
                 servers={servers}
+                serverId={serverId}
                 group={child as ConditionGroup}
                 depth={depth + 1}
                 onChange={(next) => updateChild(idx, next)}
@@ -131,6 +134,7 @@ export default function ConditionGroupEditor({
               defs={defs}
               schedulerProfiles={schedulerProfiles}
               servers={servers}
+              serverId={serverId}
               onChange={(next) => updateChild(idx, next)}
               onRemove={() => removeChild(idx)}
             />

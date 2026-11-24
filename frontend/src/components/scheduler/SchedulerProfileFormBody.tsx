@@ -10,7 +10,6 @@ import ExecutionControlEditor from '@/components/scheduler/ExecutionControlEdito
 import SchedulerPreviewPanel from '@/components/scheduler/SchedulerPreviewPanel'
 import SchedulerScheduleTab from '@/components/scheduler/SchedulerScheduleTab'
 import SchedulerTaskList from '@/components/scheduler/SchedulerTaskList'
-import TargetsEditor from '@/components/scheduler/TargetsEditor'
 import ConditionGroupEditor from '@/components/scheduler/conditions/ConditionGroupEditor'
 import type {
   SchedulerFormState,
@@ -54,8 +53,8 @@ interface SchedulerProfileFormBodyProps {
 }
 
 /**
- * EN: Render active tab panel (basic/schedule/conditions/execution/targets/tasks) alongside schedule preview.
- * JA: 選択中タブの設定パネル（基本/スケジュール/条件/実行制御/対象/タスク）とプレビューを描画する。
+ * EN: Render active tab panel (basic/schedule/conditions/execution/tasks) alongside schedule preview.
+ * JA: 選択中タブの設定パネル（基本/スケジュール/条件/実行制御/タスク）とプレビューを描画する。
  */
 export default function SchedulerProfileFormBody({
   tab,
@@ -128,6 +127,7 @@ export default function SchedulerProfileFormBody({
               defs={definitions}
               schedulerProfiles={schedulerProfiles}
               servers={servers}
+              serverId={serverId}
               onChange={(next) => updateConfig({ conditions: next })}
             />
           ) : (
@@ -140,14 +140,6 @@ export default function SchedulerProfileFormBody({
             servers={servers}
             isAdminMode={isAdminMode}
             onChange={(next) => updateConfig({ execution: next })}
-          />
-        )}
-
-        {tab === 'targets' && isAdminMode && (
-          <TargetsEditor
-            value={state.config.targets}
-            servers={servers}
-            onChange={(next) => updateConfig({ targets: next })}
           />
         )}
 
@@ -172,6 +164,7 @@ export default function SchedulerProfileFormBody({
         <SchedulerPreviewPanel
           config={state.config}
           serverId={serverId}
+          servers={servers}
           definitions={definitions}
           isAdminMode={isAdminMode}
         />

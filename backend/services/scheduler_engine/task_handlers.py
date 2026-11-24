@@ -34,6 +34,11 @@ class TaskExecContext:
 
     @property
     def server_id(self) -> Optional[str]:
+        # EN: Pin target execution to profile.server_id when profile is scoped to an individual server.
+        # JA: サーバー単位プロファイルでは別サーバーへの越境実行を防ぐため profile.server_id を優先固定する。
+        profile_sid = getattr(self.profile, "server_id", None)
+        if profile_sid:
+            return str(profile_sid)
         return self.task.get("server_id") or self.params.get("server_id") or self.default_server
 
 
@@ -203,6 +208,8 @@ async def _h_backup_run_profile(ctx: TaskExecContext) -> TaskExecResult:
     srv = s_res.scalar_one_or_none()
     if not b_prof or not srv:
         return TaskExecResult(ok=False, message="backup_profile_or_server_not_found")
+    if b_prof.server_id and b_prof.server_id != ctx.server_id:
+        return TaskExecResult(ok=False, message="backup_profile_server_mismatch")
 
     # ハードコード英語 ("Backup: ...") を i18n キー形式へ変更。
     notif = await NotificationService.create(

@@ -100,7 +100,7 @@ export interface ExecutionControl {
 }
 
 export interface TargetSelector {
-  mode: 'single' | 'all' | 'list' | 'tags' | 'status'
+  mode: 'single' | 'all' | 'list' | 'tags' | 'status' | 'global'
   server_ids: string[]
   tags: string[]
   status: string[]
